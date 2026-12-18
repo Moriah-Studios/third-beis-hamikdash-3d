@@ -440,24 +440,88 @@ function roofDomeGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/** Add a lower pale stepped-ashlar trace (no watchtowers) representing an estimated/projected wall course. */
+function addEstimatedWallSegment(
+  target: THREE.BufferGeometry[],
+  ax: number, az: number,
+  bx: number, bz: number,
+  thickness: number,
+  height: number,
+  tile: readonly [number, number],
+  footDepth = 14,
+  stepLenTarget = 24,
+): void {
+  const dist = Math.hypot(bx - ax, bz - az);
+  const steps = Math.max(2, Math.ceil(dist / stepLenTarget));
+  const yaw = Math.atan2(az - bz, bx - ax);
+  const pushBox = (mx: number, mz: number, len: number, botY: number, topY: number, width: number): void => {
+    const raw = new THREE.BoxGeometry(len, topY - botY, width)
+      .rotateY(yaw)
+      .translate(mx, (topY + botY) * 0.5, mz);
+    const ni = raw.toNonIndexed();
+    raw.dispose();
+    target.push(applyBoxUV(ni, tile));
+  };
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps;
+    const mx = ax + (bx - ax) * t;
+    const mz = az + (bz - az) * t;
+    const segLen = dist / steps + 0.65;
+    const gH = terrainHeightAt(mx, mz);
+    const topY = gH + height;
+    const botY = footprintTerrainMin(
+      mx - segLen / 2, mx + segLen / 2, mz - thickness / 2, mz + thickness / 2, yaw,
+    ) - footDepth;
+    // Two-stepped ashlar profile (lower plinth + slightly recessed upper course + narrow coping)
+    const stepTop = Math.max(botY + 0.5, topY - 1.3);
+    pushBox(mx, mz, segLen, botY, stepTop, thickness);
+    pushBox(mx, mz, segLen, stepTop, topY - 0.35, thickness * 0.78);
+    pushBox(mx, mz, segLen, topY - 0.35, topY, thickness * 0.58);
+  }
+}
+
+/** Tier 1: Archaeologically excavated Second Temple wall stretches (full 8.5–9 m dressed limestone + watchtowers). */
 function ancientOuterWallGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const tile = TILE_METERS.jerusalemLimestone;
-  // First Wall crest wrapping the Upper City (Har Tzion) on the west
+  // First Wall crest wrapping the Upper City (Har Tzion) on the west & Citadel towers
   addWallSegment(parts, -210, 520, -490, 440, 2.8, 8.5, tile);
   // Run the crest through the three citadel towers, without smaller watchtowers inside them.
   addWallSegment(parts, -490, 440, -710, 210, 2.8, 9, tile);
   addWallSegment(parts, -710, 210, -735, 166, 2.8, 9, tile, 0);
   addWallSegment(parts, -735, 166, -721, 120, 2.8, 9, tile, 0);
   addWallSegment(parts, -721, 120, -620, -210, 2.8, 9, tile);
-  // Second Wall closing the northern Bezetha ridge
-  addWallSegment(parts, -620, -210, -340, -430, 2.6, 8, tile);
-  addWallSegment(parts, -340, -430, 115, -490, 2.6, 8, tile);
-  // Herodian eastern/southern Ir David ridge fortification linking up to Herod's SE corner
-  addWallSegment(parts, 134, 245, 138, 305, 2.8, 8, tile);
-  addWallSegment(parts, 138, 305, 126, 480, 2.8, 8, tile);
-  addWallSegment(parts, 126, 480, 82, 680, 2.8, 8, tile);
-  addWallSegment(parts, 82, 680, -88, 725, 2.6, 7.5, tile);
+  // Ophel & eastern Ir David ridge fortifications descending from Herod's SE corner to the Siloam Dam & Shiloach
+  const [seX, seZ] = HERODIAN_WORLD_METERS.se;
+  addWallSegment(parts, seX + 1.5, seZ - 0.5, 138, 305, 2.8, 8.5, tile);
+  addWallSegment(parts, 138, 305, 126, 480, 2.8, 8.5, tile);
+  addWallSegment(parts, 126, 480, 92, 680, 2.8, 8.5, tile);
+  addWallSegment(parts, 92, 680, 30, 825, 2.6, 8.5, tile);
+  addWallSegment(parts, 30, 825, -48, 882, 2.6, 8.5, tile);
+  const merged = mergeGeometries(parts, false)!;
+  for (const p of parts) p.dispose();
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/** Tier 2: Estimated/projected connecting wall courses per ridge topography & Josephus (Wars 5.4.2). */
+function ancientEstimatedWallGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const tile = TILE_METERS.jerusalemLimestone;
+  const [neX, neZ] = HERODIAN_WORLD_METERS.ne;
+  // Southern First Wall closure sweeping cleanly SOUTH of the 1-to-1 Shiloach Pool & Siloam Dam
+  addEstimatedWallSegment(parts, -210, 520, -200, 690, 2.5, 5.5, tile);
+  addEstimatedWallSegment(parts, -200, 690, -152, 855, 2.5, 5.5, tile);
+  addEstimatedWallSegment(parts, -152, 855, -118, 892, 2.5, 5.5, tile);
+  addEstimatedWallSegment(parts, -118, 892, -48, 882, 2.5, 5.5, tile);
+  // Northern Second Wall closure across Bezetha ridge tying cleanly down to Herod's NE corner (clear of Struthion & Breichas Yisrael)
+  addEstimatedWallSegment(parts, -620, -210, -340, -430, 2.4, 5.5, tile);
+  addEstimatedWallSegment(parts, -340, -430, 115, -490, 2.4, 5.5, tile);
+  addEstimatedWallSegment(parts, 115, -490, 142, -365, 2.4, 5.5, tile);
+  addEstimatedWallSegment(parts, 142, -365, neX + 0.5, neZ - 0.5, 2.4, 5.5, tile);
+  // Projected inner First Wall east-west cross-line from Citadel (Hippicus) south of Xystus to the Western Wall
+  addEstimatedWallSegment(parts, -718, 122, -478, 118, 2.4, 5.5, tile);
+  addEstimatedWallSegment(parts, -424, 118, -162, 118, 2.4, 5.5, tile);
   const merged = mergeGeometries(parts, false)!;
   for (const p of parts) p.dispose();
   merged.computeVertexNormals();
@@ -668,15 +732,29 @@ function addRoadStrip(
       const end = fixedGrades[s + 1];
       const nx = Math.sin(yaw);
       const nz = Math.cos(yaw);
-      const grade = Math.max(
-        terrainHeightAt(mx, mz),
-        terrainHeightAt(mx + nx * half, mz + nz * half),
-        terrainHeightAt(mx - nx * half, mz - nz * half),
-      ) + yOffset;
-      const gy = start !== undefined && end !== undefined
+      const tx = Math.cos(yaw);
+      const tz = -Math.sin(yaw);
+      const sampleHalf = plaza ? 8 : half + (curbHeight > 0 ? 0.9 : 0);
+      const crossOffsets = plaza ? [-8, -6, -4, -2, 0, 2, 4, 6, 8] : [-sampleHalf, -half * 0.5, 0, half * 0.5, sampleHalf];
+      const alongOffsets = [-len * 0.5, 0, len * 0.5];
+      let treadTerrainMax = -Infinity;
+      for (const ds of alongOffsets) {
+        for (const dw of crossOffsets) {
+          treadTerrainMax = Math.max(treadTerrainMax, terrainHeightAt(mx + tx * ds + nx * dw, mz + tz * ds + nz * dw));
+        }
+      }
+      const grade = treadTerrainMax + yOffset;
+      const endpointMax = (ex: number, ez: number): number => Math.max(
+        terrainHeightAt(ex, ez),
+        terrainHeightAt(ex + nx * sampleHalf, ez + nz * sampleHalf),
+        terrainHeightAt(ex - nx * sampleHalf, ez - nz * sampleHalf),
+      );
+      const rawGy = start !== undefined && end !== undefined
         ? THREE.MathUtils.lerp(start, end, t)
-        : grade + (start === undefined ? 0 : (start - terrainHeightAt(ax, az) - yOffset) * (1 - t))
-          + (end === undefined ? 0 : (end - terrainHeightAt(bx, bz) - yOffset) * t);
+        : grade + (start === undefined ? 0 : (start - endpointMax(ax, az) - yOffset) * (1 - t))
+          + (end === undefined ? 0 : (end - endpointMax(bx, bz) - yOffset) * t);
+      const minClear = pts === PILGRIMAGE_PATH ? 0.45 : 0;
+      const gy = Math.max(rawGy, treadTerrainMax + minClear);
       route?.push({ mx, mz, yaw, len, y: gy, start: i === 0 ? startShear : 0, end: i === n - 1 ? endShear : 0 });
       // Miter the first and last tread to the neighbouring strip at bends.
       const treadBox = (height: number, depth: number, lateral: number): THREE.BoxGeometry => {
@@ -1024,12 +1102,33 @@ function buildArchaeologicalLandmarks(
     }
     addBoxMeshPart(water, px0 + inset, px1 - inset, floorY, waterY, pz0 + inset, pz1 - inset, paveTile);
     // Stepped Pilgrimage Road climbing ~530 m from Shiloach north landing up the western slope to Tyropoeon Street.
-    // Lower Plaza terrace (s=5, z=596..622) sits gently sloped ~210 m north of the pool.
+    // Lower Plaza terrace (s=5, z=596..622) sits gently sloped ~210 m north of the pool, computed strictly
+    // above sampled terrain across its entire ±8 m width and 26 m length (+0.55 m minimum clearance).
     const plazaParts: THREE.BufferGeometry[] = [];
     const covers: THREE.Matrix4[] = [];
-    const plazaNorthY = -65.7;
-    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 2.5, 0.42, 0.78, 15,
-      { 0: rimY, 1: rimY, 5: -66.1, 6: plazaNorthY, 15: -81 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
+    const [pSouthX, pSouthZ] = PILGRIMAGE_PATH[5]!;
+    const [pNorthX, pNorthZ] = PILGRIMAGE_PATH[6]!;
+    const pClear = 0.55;
+    let plazaSouthSample = -Infinity;
+    let plazaNorthSample = -Infinity;
+    for (let dx = -8; dx <= 8; dx += 2) {
+      plazaSouthSample = Math.max(plazaSouthSample, terrainHeightAt(pSouthX + dx, pSouthZ));
+      plazaNorthSample = Math.max(plazaNorthSample, terrainHeightAt(pNorthX + dx, pNorthZ));
+    }
+    let plazaLift = 0;
+    for (let k = 0; k <= 26; k++) {
+      const f = k / 26;
+      const sx = THREE.MathUtils.lerp(pSouthX, pNorthX, f);
+      const sz = THREE.MathUtils.lerp(pSouthZ, pNorthZ, f);
+      const baseY = THREE.MathUtils.lerp(plazaSouthSample, plazaNorthSample, f) + pClear;
+      for (let dx = -8; dx <= 8; dx += 2) {
+        plazaLift = Math.max(plazaLift, terrainHeightAt(sx + dx, sz) + pClear - baseY);
+      }
+    }
+    const plazaSouthY = plazaSouthSample + pClear + plazaLift;
+    const plazaNorthY = plazaNorthSample + pClear + plazaLift;
+    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 2.5, pClear, 0.78, 15,
+      { 0: rimY, 5: plazaSouthY, 6: plazaNorthY, 15: -81 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
     const lids = own(new THREE.InstancedMesh(own(drainCoverGeometry()), mats.shish, covers.length));
     lids.name = 'pilgrimage-two-hole-covers';
     covers.forEach((matrix, i) => {
@@ -1834,6 +1933,13 @@ export function buildJerusalemCity(
   };
 
   // Shared distant materials (point-light free for fast fragment shader)
+  const estimatedWallMat = own(noPtLights(materials.jerusalemLimestone.clone()));
+  estimatedWallMat.name = 'city-estimated-wall-trace';
+  estimatedWallMat.color.setHex(0xece6d8);
+  estimatedWallMat.roughness = 0.95;
+  estimatedWallMat.metalness = 0;
+  estimatedWallMat.side = THREE.FrontSide;
+  estimatedWallMat.normalScale.set(0.32, 0.32);
   const domeMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-plaster-dome', color: 0xf4efe4, roughness: 0.88, metalness: 0,
   })));
@@ -2072,7 +2178,8 @@ export function buildJerusalemCity(
         }
       }
     }
-    // Illustrative returns meet the existing western ridge wall at both ends.
+    // Pale stepped-ashlar projected returns tie the excavated 65 m Broad Wall into the Western Hill crest.
+    const projected: THREE.BufferGeometry[] = [];
     const returns = [
       [[east, cz], [-268, 211], [-153, 222], [-54, 222]],
       [[west, cz], [-480, 230], [-519, 257], [-532, 320], [-519, 383],
@@ -2080,11 +2187,16 @@ export function buildJerusalemCity(
     ];
     for (const path of returns) for (let i = 1; i < path.length; i++) {
       const [x, z] = path[i - 1], [tx, tz] = path[i];
-      addWallSegment(wall, x, z, tx, tz, 4.2, 4, tile, 0, 2, 3);
+      addEstimatedWallSegment(projected, x, z, tx, tz, 3.6, 3.6, tile, 3, 4);
     }
-    const masonry = makeMergedMesh('broad-wall-and-western-defences', wall, landmarkMats.limestone, 'broad_wall', true)!;
+    const masonry = makeMergedMesh('broad-wall-excavated', wall, landmarkMats.limestone, 'broad_wall', true)!;
     own(masonry.geometry);
     district.add(masonry);
+    const trace = makeMergedMesh('broad-wall-estimated-trace', projected, estimatedWallMat, 'broad_wall', false);
+    if (trace) {
+      own(trace.geometry);
+      district.add(trace);
+    }
 
     // One four-room prototype. Two long side rooms flank an open court
     // with stone piers. A transverse room closes the uphill end.
@@ -2280,7 +2392,10 @@ export function buildJerusalemCity(
     // STRICTLY OPEN TO THE SKY in Bayis Sheni — Hadrianic twin barrel vaults were only added in 135 CE.
     const stX = -233.6, stZ = -250.5, stYaw = 0.68;
     const stCos = Math.cos(stYaw), stSin = Math.sin(stYaw);
-    const stY = terrainHeightAt(stX, stZ);
+    const stY = (
+      terrainHeightAt(stX + 12 * stSin, stZ + 12 * stCos) +
+      terrainHeightAt(stX - 12 * stSin, stZ - 12 * stCos)
+    ) * 0.5 + 0.2;
     const stWaterY = stY - 1.8;
     const stHalfL = 26.0, stHalfW = 7.0, stWall = 0.65, stParapet = 1.1;
     const stBox = (u: number, v: number, w: number, d: number, bot: number, top: number, target = stone) =>
@@ -2705,7 +2820,15 @@ export function buildJerusalemCity(
     cityWalls.name = 'herodian-outer-walls';
     cityWalls.castShadow = false;
     cityWalls.receiveShadow = false;
-    herodianCityGroup.add(cityWalls);
+    tagSource(cityWalls, 'jerusalem_city_walls_circuit');
+    herodianDetails.add(cityWalls);
+    const estWallGeo = own(ancientEstimatedWallGeometry());
+    const estCityWalls = new THREE.Mesh(estWallGeo, estimatedWallMat);
+    estCityWalls.name = 'herodian-estimated-walls';
+    estCityWalls.castShadow = false;
+    estCityWalls.receiveShadow = false;
+    tagSource(estCityWalls, 'jerusalem_city_walls_circuit');
+    herodianDetails.add(estCityWalls);
     registerLazySubtree(herodianCityGroup);
     registerLazySubtree(herodianDetails);
   };

@@ -12,10 +12,16 @@ const slabLength = 2.4;
 const slabCount = 70;
 const inspection = 30;
 
-/** The height callback accepts and returns amos. The returned group is scaled to world metres. */
+const FIRST_TEMPLE_Z_SHIFT_M = 15;
+
+/**
+ * The height callback accepts and returns amos at the caller's +15 m world-Z shifted frame
+ * (matching `templeEras.ts`). The returned group is scaled to world metres.
+ */
 export function buildFirstTempleArchaeology(
   mats: Materials,
-  terrainY = (xAmos: number, zAmos: number) => terrainHeightAt(xAmos * AMAH, zAmos * AMAH) / AMAH,
+  terrainY = (xAmos: number, zAmos: number) =>
+    terrainHeightAt(xAmos * AMAH, zAmos * AMAH + FIRST_TEMPLE_Z_SHIFT_M) / AMAH,
 ): { group: THREE.Group; disposables: Array<{ dispose(): void }> } {
   const group = new THREE.Group();
   group.name = 'firstTempleArchaeologyGivati';
@@ -212,31 +218,39 @@ export function buildFirstTempleArchaeology(
       }
     }
   }
-  // Key the masonry into both banks below the original twelve-metre face.
-  const bankFoot = (left: number, right: number): number => Math.min(
-    base, terrainY(left, damNorth), terrainY(right, damNorth),
-    terrainY(left, damSouth), terrainY(right, damSouth),
-  ) - 1 / AMAH;
-  box(damStone, west, east, bankFoot(west, east), base, damNorth, damSouth);
-  box(damStone, west - 6 / AMAH, west, bankFoot(west - 6 / AMAH, west), crest, damNorth, damSouth - 1.9 / AMAH);
-  box(damStone, east, east + 10 / AMAH, bankFoot(east, east + 10 / AMAH), crest, basinNorth, damSouth - 1.9 / AMAH);
+  // Key the masonry into both banks and the excavated Shiloach Pool floor below the original twelve-metre face.
+  const bankFoot = (left: number, right: number, north = damNorth, south = damSouth): number => {
+    const midX = (left + right) * 0.5;
+    const midZ = (north + south) * 0.5;
+    return Math.min(
+      base,
+      terrainY(left, north), terrainY(midX, north), terrainY(right, north),
+      terrainY(left, midZ), terrainY(midX, midZ), terrainY(right, midZ),
+      terrainY(left, south), terrainY(midX, south), terrainY(right, south),
+    ) - 3.5 / AMAH;
+  };
+  const damFoot = bankFoot(west, east, basinNorth, damSouth);
+  box(damStone, west, east, damFoot, base, damNorth, damSouth);
+  box(damStone, west - 6 / AMAH, west, bankFoot(west - 6 / AMAH, west, damNorth, damSouth), crest, damNorth, damSouth - 1.9 / AMAH);
+  box(damStone, east, east + 10 / AMAH, bankFoot(east, east + 10 / AMAH, basinNorth, damSouth), crest, basinNorth, damSouth - 1.9 / AMAH);
   for (const [left, right] of [[west, sluice - 1.5], [sluice + 1.5, east]]) {
     box(damStone, left, right, crest, crest + 0.32 / AMAH, damNorth, damNorth + 1.2 / AMAH);
   }
+  const spillwayFoot = bankFoot(sluice - 2.5, sluice + 2.5, damSouth - 4, damSouth + 6);
   for (let step = 0; step < 5; step++) {
     const start = damSouth - 4 + step * 2;
     const end = start + 2;
     const sill = crest - 4.4 / AMAH - step * 0.6;
-    box(damStone, sluice - 1.45, sluice + 1.45, base, sill, start, end);
-    box(damStone, sluice - 2.5, sluice - 1.45, base, sill + 1.2, start, end);
-    box(damStone, sluice + 1.45, sluice + 2.5, base, sill + 1.2, start, end);
+    box(damStone, sluice - 1.45, sluice + 1.45, spillwayFoot, sill, start, end);
+    box(damStone, sluice - 2.5, sluice - 1.45, spillwayFoot, sill + 1.2, start, end);
+    box(damStone, sluice + 1.45, sluice + 2.5, spillwayFoot, sill + 1.2, start, end);
   }
 
   const waterY = crest - 3.6 / AMAH;
   for (const [left, right] of [[west, west + 2], [east - 2, east]]) {
-    box(damStone, left, right, base, waterY + 0.8, basinNorth, damNorth);
+    box(damStone, left, right, damFoot, waterY + 0.8, basinNorth, damNorth);
   }
-  box(damStone, west + 2, east - 2, base, waterY + 0.8, basinNorth, basinNorth + 2);
+  box(damStone, west + 2, east - 2, damFoot, waterY + 0.8, basinNorth, basinNorth + 2);
   const water = new THREE.MeshStandardMaterial({
     color: 0x277b88, roughness: 0.27, side: THREE.FrontSide,
   });

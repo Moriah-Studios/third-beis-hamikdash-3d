@@ -469,6 +469,19 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     ],
   },
   {
+    id: 'jerusalem_city_walls_circuit', category: 'archaeology', era: 'bayis_sheni',
+    certainty: archaeologicalContext,
+    titleEn: 'Second Temple City Walls Circuit · Archaeological Context',
+    titleHe: 'מערך חומות ירושלים בימי הבית השני · הקשר ארכאולוגי',
+    dimension: 'Solid warm ashlar (8.5–9 m) = excavated · Lower pale stepped trace (5.5 m) = estimated',
+    summary: 'To keep excavated masonry visually distinct from conjectural closure lines, the model renders Jerusalem’s walls in two tiers. Solid warm dressed limestone (8.5–9 m with watchtowers) marks archaeologically excavated stretches — the Citadel and Mount Zion First Wall, plus the Ophel and eastern City of David ridge down to the Siloam Dam. The lower pale chalk-limestone stepped-ashlar trace (5.5 m, without watchtowers) marks estimated courses reconstructed from ridge topography and Josephus (Wars 5.4.2): the southern closure passing south of the Shiloach Pool, the northern Second Wall tying into the northeast corner of Har HaBayis, and the projected inner First Wall cross-line.',
+    citations: [
+      cite('Josephus, Wars', '5.4.2', 'Describes the First Wall from Hippicus east toward the Temple and around Mount Zion and Shiloach, and the Second Wall curving north from the Gate of Gennath to Antonia.'),
+      cite('Nahman Avigad, Jewish Quarter excavations', '1969–1983', 'Documents excavated First Wall stretches on the Western Hill and near the Citadel towers.'),
+      cite('City of David', '2004–2025', 'Documents eastern ridge fortifications descending above the Kidron Valley toward the Shiloach reservoir and dam.'),
+    ],
+  },
+  {
     id: 'menorah_graffito', category: 'archaeology', era: 'bayis_sheni',
     titleEn: 'Upper City Menorah Plaster Graffito · Archaeological Context',
     titleHe: 'חריטת המנורה בטיח מן הרובע היהודי · הקשר ארכאולוגי',

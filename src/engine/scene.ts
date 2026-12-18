@@ -853,6 +853,27 @@ export function terrainSouthDeltaAt(x: number, z: number): number {
   return (1 - ew) * (SOUTH(s) - LEGACY_SOUTH(s));
 }
 
+// Precomputed rotation for the Open-Sky Struthion Pool basin (NW of Antonia, [-233.6, -250.5], 52 × 14 m, yaw 0.68).
+const STRUTHION_CX = -233.6;
+const STRUTHION_CZ = -250.5;
+const STRUTHION_YAW = 0.68;
+const STRUTHION_COS = Math.cos(STRUTHION_YAW);
+const STRUTHION_SIN = Math.sin(STRUTHION_YAW);
+
+/** 1 inside the axis-aligned rectangle, tapering smoothly to 0 over `taper` metres outside. */
+function rectDepressionWeight(
+  px: number, pz: number,
+  x0: number, x1: number, z0: number, z1: number,
+  taper: number,
+): number {
+  const dx = Math.max(0, x0 - px, px - x1);
+  const dz = Math.max(0, z0 - pz, pz - z1);
+  const dist = Math.hypot(dx, dz);
+  if (dist >= taper) return 0;
+  if (dist <= 0) return 1;
+  return 1 - THREE.MathUtils.smoothstep(dist, 0, taper);
+}
+
 /** Ground height in metres at any point outside the platform. */
 export function terrainHeightAt(x: number, z: number): number {
   // A rounded square distance, so the valleys wrap the corners of the platform.
@@ -863,7 +884,28 @@ export function terrainHeightAt(x: number, z: number): number {
   const far = THREE.MathUtils.smoothstep(s, 180, 1100);
   const hills = fbm(x * 0.0021 + 5.2, z * 0.0021 - 3.1, 4) * lerp(3, 42, far);
   const knolls = fbm(x * 0.011 + 1.7, z * 0.011 + 8.3, 3) * lerp(1.6, 7, far);
-  return Math.min(base + hills + knolls, s < 175 ? -6 : Infinity);
+  let h = Math.min(base + hills + knolls, s < 175 ? -6 : Infinity);
+
+  // Excavate the 1-to-1 Shiloach Pool basin (floor -92.0 m, water -89.8 m, rim -86.2 m)
+  // smoothly below -93.5 m, tapering over 3.5 m outside the inner coping walls so zero Mount anchors drift.
+  if (x > -116.5 && x < -53.5 && z > 808.5 && z < 872.5) {
+    const w = rectDepressionWeight(x, z, -112.6, -57.6, 812.6, 868.6, 3.5);
+    if (w > 0 && h > -94.2) h = lerp(h, -94.2, w);
+  }
+
+  // Excavate the Open-Sky Struthion Pool basin (NW of Antonia, yaw 0.68, floor ~-21.7 m, water ~-18.2 m)
+  // smoothly below -23.0 m (target -25.5 m so polar mesh triangles stay strictly below water inside walls),
+  // tapering over 3.5 m outside the basin walls (35+ m clear of Mount NW corner).
+  if (x > -270 && x < -198 && z > -284 && z < -216) {
+    const dx = x - STRUTHION_CX;
+    const dz = z - STRUTHION_CZ;
+    const u = dx * STRUTHION_COS - dz * STRUTHION_SIN;
+    const v = dx * STRUTHION_SIN + dz * STRUTHION_COS;
+    const w = rectDepressionWeight(u, v, -26.3, 26.3, -7.3, 7.3, 3.5);
+    if (w > 0 && h > -25.5) h = lerp(h, -25.5, w);
+  }
+
+  return h;
 }
 function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
 
