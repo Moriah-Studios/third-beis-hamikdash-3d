@@ -13,13 +13,16 @@ pins = {
     "vertexfilter.cpp": "a773dcdc20bb4401a737d7cb0a0d047311a819e1efc55bfc0d1fb6e62c88d574",
 }
 for name, digest in pins.items():
-    with urlopen("https://raw.githubusercontent.com/zeux/meshoptimizer/v1.1/src/" + name, timeout=30) as response:
-        data = response.read()
-    if sha256(data).hexdigest() != digest:
-        raise ValueError(name)
-    # Keep third-party code out of Unreal unity builds and avoid PCH conflicts.
     path = target / name
     if name.endswith(".cpp"):
         path = path.with_suffix(".inl")
+    if not path.is_file() or sha256(path.read_bytes()).hexdigest() != digest:
+        url = "https://raw.githubusercontent.com/zeux/meshoptimizer/v1.1/src/" + name
+        with urlopen(url, timeout=30) as response:
+            data = response.read()
+        if sha256(data).hexdigest() != digest:
+            raise ValueError(name)
+        path.write_bytes(data)
+    # Keep third-party code out of Unreal unity builds and avoid PCH conflicts.
+    if name.endswith(".cpp"):
         (target / name).write_text('#include "meshoptimizer.h"\n#include "' + path.name + '"\n')
-    path.write_bytes(data)

@@ -82,14 +82,18 @@ void ATempleExperienceBootstrap::BeginPlay()
     Loader->OnLayersChanged.AddDynamic(this, &ATempleExperienceBootstrap::Refresh);
     Loader->OnError.AddDynamic(this, &ATempleExperienceBootstrap::Failed);
     SetSolarHour(SolarHour);
-    Previous = PC->GetPawn();
-    Explorer = GetWorld()->SpawnActor<ATempleExplorerPawn>(
-        Loader->GetActorLocation() + FVector(12500, 0, 4200), FRotator(0, 180, 0));
-    if (Explorer.IsValid())
+    const FVector Start = Loader->GetActorLocation() + FVector(12500, 0, 4200);
+    const FRotator Facing(0, 180, 0);
+    if (auto Existing = Cast<ATempleExplorerPawn>(PC->GetPawn()))
+        Existing->SetActorLocationAndRotation(Start, Facing);
+    else
     {
-        PC->Possess(Explorer.Get());
-        PC->SetControlRotation(FRotator(0, 180, 0));
+        Previous = PC->GetPawn();
+        Explorer = GetWorld()->SpawnActor<ATempleExplorerPawn>(Start, Facing);
+        if (Explorer.IsValid())
+            PC->Possess(Explorer.Get());
     }
+    PC->SetControlRotation(Facing);
     if (bShowBuiltInSlateHud && GetWorld()->GetGameViewport())
     {
         Overlay = SNew(STemplePackOverlay).Bootstrap(this);
@@ -98,6 +102,8 @@ void ATempleExperienceBootstrap::BeginPlay()
         PC->bShowMouseCursor = true;
         PC->SetInputMode(FInputModeGameAndUI());
     }
+    if (PackDirectory.IsEmpty())
+        PackDirectory = ATemplePackLoader::BundledPackDirectory();
     if (!PackDirectory.IsEmpty())
         Ready(true, PackDirectory);
     else

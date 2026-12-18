@@ -13,6 +13,7 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
 {
     GENERATED_BODY()
   public:
+    static FString BundledPackDirectory();
     ATemplePackLoader();
     UPROPERTY(EditAnywhere, Category = "Temple")
     bool bEnableNaniteOnImportedMeshes = false;

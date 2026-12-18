@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: MIT
+"""Generate a standalone Win64 host for the MIT Engine Pack plugin."""
+import argparse
+import hashlib
+import json
+from pathlib import Path, PureWindowsPath
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from urllib.request import urlopen
+import zipfile
+
+ROOT = Path(__file__).resolve().parent
+GAME = "ThirdBeisHaMikdash"
+PLUGIN = GAME + "EnginePack"
+RELEASES = "https://github.com/shliachtx/third-beis-hamikdash-3d/releases/download"
+
+
+def bundle(source, tag, destination):
+    with tempfile.TemporaryDirectory() as tmp:
+        if source == "download":
+            url = f"{RELEASES}/{tag}/third-beis-hamikdash-engine-pack-{tag}-desktop-hd.zip"
+            with urlopen(url + ".sha256", timeout=60) as response:
+                expected = response.read(4096).decode("ascii").split()[0]
+            source = Path(tmp) / "pack.zip"
+            digest = hashlib.sha256()
+            with urlopen(url, timeout=120) as response, source.open("wb") as output:
+                while chunk := response.read(1024 * 1024):
+                    digest.update(chunk)
+                    output.write(chunk)
+            if digest.hexdigest() != expected.lower():
+                raise ValueError("Desktop HD archive SHA-256 mismatch")
+        source = Path(source)
+        if source.is_dir():
+            shutil.copytree(source, destination)
+        else:
+            with zipfile.ZipFile(source) as archive:
+                seen = set()
+                for item in archive.infolist():
+                    path = PureWindowsPath(item.filename)
+                    if (path.anchor or ".." in path.parts or path in seen
+                            or any(part.endswith((" ", ".")) or re.search(r'[<>:"|?*]', part)
+                                   for part in path.parts)):
+                        raise ValueError(f"Unsafe or duplicate pack path: {path}")
+                    seen.add(path)
+                archive.extractall(destination)
+    for name in ("manifest.json", "LICENSE", "data", "models"):
+        if not (destination / name).exists():
+            raise ValueError(f"Missing {name} in pack")
+    json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
+
+
+def generate(args):
+    out = args.out.resolve()
+    if out.exists() and any(out.iterdir()):
+        raise ValueError("Choose an empty project directory to avoid stale content")
+    if not re.fullmatch(r"v[\w.-]{1,79}", args.release_tag, re.ASCII) or ".." in args.release_tag:
+        raise ValueError("Invalid release tag")
+    if not args.skip_codec:
+        subprocess.run([sys.executable, ROOT / "install_codec.py"], check=True)
+
+    def write(name, text):
+        path = out / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((text.strip() + "\n").encode("utf-8"))
+
+    vr = args.mode == "pcvr"
+    (out / "Content").mkdir(parents=True)
+    if args.bundle_pack:
+        bundle(args.bundle_pack, args.release_tag, out / "Content/TemplePack")
+    if args.copy_plugin:
+        plugin = out / "Plugins" / PLUGIN
+        shutil.copytree(ROOT / PLUGIN, plugin,
+                        ignore=shutil.ignore_patterns("Intermediate", "Binaries", "Saved"))
+        shutil.copyfile(ROOT / "LICENSE", plugin / "LICENSE")
+        descriptor = plugin / f"{PLUGIN}.uplugin"
+        metadata = json.loads(descriptor.read_text())
+        metadata["EngineVersion"] = args.ue_version + ".0"
+        write(descriptor, json.dumps(metadata, indent=2))
+    write(f"{GAME}.uproject", json.dumps({
+        "FileVersion": 3, "EngineAssociation": args.ue_version,
+        "Modules": [{"Name": GAME, "Type": "Runtime", "LoadingPhase": "Default"}],
+        "Plugins": [{"Name": PLUGIN, "Enabled": True}, {"Name": "Niagara", "Enabled": True},
+                    {"Name": "OpenXR", "Enabled": vr}],
+    }, indent=2))
+    for suffix in ("", "Editor"):
+        target = GAME + suffix
+        write(f"Source/{target}.Target.cs", f"""
+using UnrealBuildTool;
+
+public class {target}Target : TargetRules
+{{
+    public {target}Target(TargetInfo Target) : base(Target)
+    {{
+        Type = TargetType.{suffix or 'Game'};
+        DefaultBuildSettings = BuildSettingsVersion.V5;
+        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal{args.ue_version.replace('.', '_')};
+        ExtraModuleNames.Add("{GAME}");
+    }}
+}}
+""")
+    module = f"Source/{GAME}/{GAME}"
+    write(module + ".Build.cs", f"""
+using UnrealBuildTool;
+
+public class {GAME} : ModuleRules
+{{
+    public {GAME}(ReadOnlyTargetRules Target) : base(Target)
+    {{
+        PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+        PublicDependencyModuleNames.AddRange(new[] {{ "Core", "CoreUObject", "Engine", "{PLUGIN}" }});
+    }}
+}}
+""")
+    write(module + ".h", '#pragma once\n#include "CoreMinimal.h"')
+    write(module + ".cpp", f'''#include "{GAME}.h"
+#include "Modules/ModuleManager.h"
+IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, {GAME}, "{GAME}");''')
+    write("Config/DefaultEngine.ini", f"""
+[/Script/EngineSettings.GameMapsSettings]
+GameDefaultMap=/Engine/Maps/Entry
+EditorStartupMap=/Engine/Maps/Entry
+GlobalDefaultGameMode=/Script/{PLUGIN}.TempleExperienceGameMode
+
+[/Script/WindowsTargetPlatform.WindowsTargetSettings]
+DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
++D3D12TargetedShaderFormats=PCD3D_SM6
+
+[/Script/Engine.RendererSettings]
+r.GenerateMeshDistanceFields=True
+r.DynamicGlobalIlluminationMethod=1
+r.ReflectionMethod=1
+r.Nanite.ProjectEnabled=True
+r.SupportSkyAtmosphere=True
+r.Shadow.Virtual.Enable=1
+""")
+    staging = '+DirectoriesToAlwaysStageAsNonUFS=(Path="TemplePack")' if args.bundle_pack else ""
+    write("Config/DefaultGame.ini", f"""
+[/Script/EngineSettings.GeneralProjectSettings]
+ProjectName={GAME}
+ProjectDisplayedTitle="Third Beis HaMikdash 3D"
+bStartInVR={vr}
+
+[/Script/{PLUGIN}.TempleExperienceBootstrap]
+ReleaseTag={args.release_tag}
+
+[/Script/UnrealEd.ProjectPackagingSettings]
++MapsToCook=(FilePath="/Engine/Maps/Entry")
++DirectoriesToAlwaysCook=(Path="/Interchange")
+{staging}
+""")
+    # Desktop input is polled directly by the pawn. Keep XR axes separate to avoid doubling WASD.
+    inputs = ["[/Script/Engine.InputSettings]", "bCaptureMouseOnLaunch=False",
+              '+ActionMappings=(ActionName="ToggleCursor",Key=Escape)']
+    for axis, key, scale in (("MoveForward", "W", 1), ("MoveForward", "S", -1),
+                             ("MoveRight", "D", 1), ("MoveRight", "A", -1),
+                             ("LookX", "MouseX", 1), ("LookY", "MouseY", -1)):
+        inputs.append(f'+AxisMappings=(AxisName="{axis}",Key={key},Scale={scale}.0)')
+    if vr:
+        for device in ("OculusTouch", "ValveIndex"):
+            for axis, key in (("Forward", "Left_Thumbstick_Y"), ("Strafe", "Left_Thumbstick_X"),
+                              ("Turn", "Right_Thumbstick_X")):
+                inputs.append(f'+AxisMappings=(AxisName="Temple{axis}",Key={device}_{key},Scale=1.0)')
+    write("Config/DefaultInput.ini", "\n".join(inputs))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--mode", choices=["desktop", "pcvr"], default="desktop")
+    parser.add_argument("--ue-version", choices=["5.5", "5.4"], default="5.5")
+    parser.add_argument("--release-tag", default="v1.3.0")
+    parser.add_argument("--bundle-pack", nargs="?", const="download", metavar="ZIP_OR_DIRECTORY")
+    parser.add_argument("--copy-plugin", action="store_true")
+    parser.add_argument("--skip-codec", action="store_true")
+    generate(parser.parse_args())

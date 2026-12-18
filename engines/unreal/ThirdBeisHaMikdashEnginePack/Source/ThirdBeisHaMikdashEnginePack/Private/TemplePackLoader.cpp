@@ -33,8 +33,23 @@ ATemplePackLoader::ATemplePackLoader()
     InspectionRoot = CreateDefaultSubobject<USceneComponent>(TEXT("InspectionRoot"));
     InspectionRoot->SetupAttachment(RootComponent);
 }
+FString ATemplePackLoader::BundledPackDirectory()
+{
+    const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("TemplePack"));
+    return FPaths::FileExists(Root / TEXT("manifest.json")) ? Root : FString();
+}
+
 bool ATemplePackLoader::LoadPackFromDirectory(FString PackRootPath)
 {
+    if (PackRootPath.IsEmpty())
+    {
+        PackRootPath = BundledPackDirectory();
+        if (PackRootPath.IsEmpty())
+        {
+            OnError.Broadcast(TEXT("Missing bundled Temple Pack"));
+            return false;
+        }
+    }
     FTempleData Next;
     FString Error;
     if (!Next.Read(PackRootPath, Error))

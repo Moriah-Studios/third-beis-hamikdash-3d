@@ -23,7 +23,7 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleVfxBinding
     TSoftObjectPtr<UNiagaraSystem> Spring;
 };
 
-UCLASS()
+UCLASS(Config=Game)
 class THIRDBEISHAMIKDASHENGINEPACK_API ATempleExperienceBootstrap : public AActor
 {
     GENERATED_BODY()
@@ -31,8 +31,8 @@ public:
     ATempleExperienceBootstrap();
     UPROPERTY(EditAnywhere, Category="Temple")
     FString PackDirectory;
-    UPROPERTY(EditAnywhere, Category="Temple")
-    FString ReleaseTag = TEXT("v1.2.0");
+    UPROPERTY(Config, EditAnywhere, Category="Temple")
+    FString ReleaseTag = TEXT("v1.3.0");
     UPROPERTY(EditAnywhere, Category="Temple")
     bool bShowBuiltInSlateHud = true;
     UPROPERTY(EditAnywhere, Category="Temple")

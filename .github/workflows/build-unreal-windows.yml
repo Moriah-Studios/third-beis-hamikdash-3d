@@ -1,0 +1,84 @@
+name: Build Unreal Windows
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [Desktop, PCVR]
+        default: Desktop
+      ue_version:
+        type: choice
+        options: ['5.5', '5.4']
+        default: '5.5'
+      bundle_pack:
+        type: boolean
+        default: false
+      release_tag:
+        type: string
+        default: v1.3.0
+      run_packaged_build:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  UE_VERSION: ${{ inputs.ue_version }}
+  RELEASE_TAG: ${{ inputs.release_tag }}
+  BUNDLE_PACK: ${{ inputs.bundle_pack }}
+
+jobs:
+  scaffold-and-validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Parse build script and validate both hosts
+        shell: pwsh
+        run: |
+          $tokens = $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path engines/unreal/Build-Windows.ps1).Path, [ref]$tokens, [ref]$errors)
+          if ($errors) { throw ($errors | Out-String) }
+          foreach ($mode in 'desktop','pcvr') {
+            $dir = "hosts/$mode"
+            $options = @('--out', $dir, '--mode', $mode, '--ue-version', $env:UE_VERSION,
+              "--release-tag=$env:RELEASE_TAG", '--copy-plugin')
+            if ($env:BUNDLE_PACK -eq 'true') { $options += '--bundle-pack' }
+            python engines/unreal/scaffold_windows_project.py @options
+            if ($LASTEXITCODE) { throw "Generation failed for $mode" }
+            python engines/unreal/validate_windows_project.py $dir $mode $env:UE_VERSION $env:BUNDLE_PACK
+            if ($LASTEXITCODE) { throw "Validation failed for $mode" }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Unreal-Windows-Hosts-${{ inputs.ue_version }}
+          path: hosts/
+          if-no-files-found: error
+
+  package-win64-exe:
+    needs: scaffold-and-validate
+    if: inputs.run_packaged_build == true
+    runs-on: [self-hosted, windows, ue5]
+    env:
+      BUILD_MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Package Win64 Shipping
+        shell: powershell
+        run: |
+          $root = Join-Path $env:ProgramFiles "Epic Games\UE_$env:UE_VERSION"
+          $offline = $env:BUNDLE_PACK -eq 'true'
+          .\engines\unreal\Build-Windows.ps1 -UeRoot $root -Mode $env:BUILD_MODE -Config Shipping -ReleaseTag $env:RELEASE_TAG -BundlePack:$offline -OutDir Win64Build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Unreal-Win64-${{ inputs.mode }}-${{ inputs.ue_version }}
+          path: |
+            Win64Build/*.zip
+            Win64Build/*.zip.sha256
+          compression-level: 0
+          if-no-files-found: error

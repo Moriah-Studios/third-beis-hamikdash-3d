@@ -52,6 +52,14 @@ void ATempleExplorerPawn::Tick(float Dt)
     auto PC = Cast<APlayerController>(GetController());
     if (!PC || !PC->IsLocalController())
         return;
+    if (PC->WasInputKeyJustPressed(EKeys::Escape))
+    {
+        PC->bShowMouseCursor = !PC->bShowMouseCursor;
+        if (PC->bShowMouseCursor)
+            PC->SetInputMode(FInputModeGameAndUI());
+        else
+            PC->SetInputMode(FInputModeGameOnly());
+    }
     const bool VR = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
     auto Axis = [PC](FKey Key) { return PC->GetInputAnalogKeyState(Key); };
     auto Pair = [PC](FKey A, FKey B) { return int(PC->IsInputKeyDown(A)) - int(PC->IsInputKeyDown(B)); };
