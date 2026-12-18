@@ -28,9 +28,10 @@ import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
 import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
-import { AVODAH_REALISM_MODES, getSequenceForEra } from '../data/sequences';
-import type { AvodahRealismMode, AvodahSequence, SequenceId, SequenceStage } from '../data/sequences';
-import { getKorbanNote, KORBAN_STAGE_INFO } from '../data/korbanos';
+import { AVODAH_REALISM_MODES } from '../data/sequencesMeta';
+import type { AvodahRealismMode, SequenceId, SequenceLibrary } from '../data/sequencesMeta';
+import type { AvodahSequence, SequenceStage } from '../data/sequences';
+import type { ComparisonRow } from '../data/erasProse';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
@@ -42,7 +43,7 @@ import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
 import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
-  bindReportLinks, categoryPills, certaintyKey, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
+  bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
   readingShownIn, sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceTotal, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
@@ -73,6 +74,8 @@ export interface SceneState {
   } | null;
   /** Null until `loadEvents` has done its work. */
   readonly events: EventLibrary | null;
+  /** The stages of the daily service and of Yom Kippur. Null until `loadEvents` has done its work, as `events` is. */
+  readonly sequences: SequenceLibrary | null;
   /** What the sources place at this hour. `following` is true while the scene shows it. Null until the calendar has loaded. */
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
@@ -241,7 +244,7 @@ const realismToggle = (lang: Lang, place: 'settings' | 'stage'): string => {
 };
 
 /** The halachic class of a stage of the Order of the Offerings, and what the chosen view shows of it. */
-const korbanContext = (stage: SequenceStage, realism: AvodahRealismMode, lang: Lang): string => {
+const korbanContext = (stage: SequenceStage, realism: AvodahRealismMode, lang: Lang, { getKorbanNote, KORBAN_STAGE_INFO }: SequenceLibrary): string => {
   const kind = stage.sceneState.korbanStage;
   if (!kind) return '';
   const { classification } = KORBAN_STAGE_INFO[kind];
@@ -534,7 +537,10 @@ const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): strin
       </ol>`;
 
 /** The order of an ordinary day in the era in view, and beside it the Order of the Offerings. */
-const dailyPanel = (lang: Lang, era: TempleEraId): string => {
+const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | null): string => {
+  if (!sequences) return `${panelHead(lang, 'listDaily', 'dailyNote')}
+  <p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`;
+  const { getSequenceForEra } = sequences;
   const tamid = getSequenceForEra('tamid', era);
   const text = tamid[lang];
   const korbanos = getSequenceForEra('korbanos', era);
@@ -560,11 +566,11 @@ const dailyPanel = (lang: Lang, era: TempleEraId): string => {
 };
 
 /** Yom Kippur and the festivals in the era in view. All but Yom Kippur come with `events`, their names included. */
-const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | null): string => `
+const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | null, sequences: SequenceLibrary | null): string => `
   ${panelHead(lang, 'festivalsTitle', 'festivalsNote')}
-  ${events ? '' : `<p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`}
+  ${events && sequences ? '' : `<p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`}
   ${GATHERINGS.map((id) => {
-    const guide = isFestival(id) ? events?.getEventForEra(id, era) : getSequenceForEra(id, era);
+    const guide = isFestival(id) ? events?.getEventForEra(id, era) : sequences?.getSequenceForEra(id, era);
     if (!guide) return '';
     const text = guide[lang];
     return `
@@ -1130,7 +1136,9 @@ export class TempleHUD {
       }
     }
     if (this.changed('shittah', state.shittah)) this.syncShittah();
-    const listed = this.changed('events', state.events) || eraChanged;
+    const sequencesLoaded = this.changed('sequences', state.sequences);
+    const listed = this.changed('events', state.events) || sequencesLoaded || eraChanged;
+    if (sequencesLoaded && !eraChanged) this.syncDaily();
     if (listed) this.syncFestivals();
     const { sequence, live } = state;
     this.syncStage(sequence, listed);
@@ -1218,12 +1226,48 @@ export class TempleHUD {
     this.ref('tour').innerHTML = tourRows(
       lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway, this.actions.state.today !== 'off',
     );
-    this.ref('avodah').innerHTML = dailyPanel(lang, era);
+    this.syncDaily();
     if (this.tab === 'sources') this.listSources();
     this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
-    for (const cell of this.element.querySelectorAll<HTMLElement>('[data-column]')) cell.classList.toggle('is-current', cell.dataset.column === era);
+    // The table is drawn once for each language, so that it keeps its place when the era changes.
+    if (this.ref('eraMatrix').firstElementChild) this.markCurrentColumn();
+    else this.syncMatrix();
     this.minimap.setEra(era);
+  }
+
+  /** The order of the ordinary day, in the era in view. It waits for the stages, which load with the festivals. */
+  private syncDaily(): void {
+    const { era, sequences } = this.actions.state;
+    this.ref('avodah').innerHTML = dailyPanel(this.lang, era, sequences);
+  }
+
+  /** Rows of the comparison of the eras. They load when that table is first shown. */
+  private comparison: readonly ComparisonRow[] | null = null;
+  private comparisonTask: Promise<void> | null = null;
+
+  private loadComparison(): void {
+    if (this.comparison || this.comparisonTask) return;
+    const task: Promise<void> = import('../data/erasProse').then(({ ERA_COMPARISON_ROWS }) => {
+      this.comparison = ERA_COMPARISON_ROWS;
+      this.syncMatrix();
+    }, (error: unknown) => {
+      // The next time the tab is shown tries again.
+      console.error(error);
+    }).finally(() => { if (this.comparisonTask === task) this.comparisonTask = null; });
+    this.comparisonTask = task;
+  }
+
+  private syncMatrix(): void {
+    const rows = this.comparison;
+    this.ref('eraMatrix').innerHTML = rows ? comparisonTable(this.lang, rows) : `<p class="src-summary" role="status">${escapeHtml(t(this.lang, 'loadingComparison'))}</p>`;
+    this.write('comparisonCount', rows ? String(rows.length) : '');
+    this.markCurrentColumn();
+  }
+
+  private markCurrentColumn(): void {
+    const { era } = this.actions.state;
+    for (const cell of this.element.querySelectorAll<HTMLElement>('[data-column]')) cell.classList.toggle('is-current', cell.dataset.column === era);
   }
 
   /** The clock, the window of the Avodah and the slider follow the sky. The slider is left alone while it is being dragged. */
@@ -1258,10 +1302,10 @@ export class TempleHUD {
   }
 
   private syncFestivals(): void {
-    const { era, events } = this.actions.state;
+    const { era, events, sequences } = this.actions.state;
     const list = this.ref('festivals');
     const open = [...list.querySelectorAll<HTMLElement>('details[open]')].map((more) => more.dataset.festival);
-    list.innerHTML = festivalsPanel(this.lang, era, events);
+    list.innerHTML = festivalsPanel(this.lang, era, events, sequences);
     for (const more of list.querySelectorAll('details')) more.open = open.includes(more.dataset.festival);
   }
 
@@ -1323,7 +1367,7 @@ export class TempleHUD {
         this.ref('stageTitle').title = title;
         const body = this.ref('stageBody');
         body.innerHTML = stageBody(currentStage, this.lang);
-        if (sequence.id === 'korbanos') body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang));
+        if (sequence.id === 'korbanos') body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang, this.actions.state.sequences!));
         if ('practice' in guide) {
           body.querySelector('.stage-sub')!.insertAdjacentHTML('beforeend', practiceBadge(guide, this.actions.state.events!, this.lang));
           body.querySelector('.stage-narration')!.insertAdjacentHTML('afterend', eraNote(guide, this.lang));
@@ -1808,8 +1852,8 @@ export class TempleHUD {
 
   /** The stages of a sequence as they were in the era in view. */
   private sequenceOf(id: GuideId): AvodahSequence | FestivalEventSpec {
-    const { era, events } = this.actions.state;
-    return isFestival(id) ? events!.getEventForEra(id, era) : getSequenceForEra(id, era);
+    const { era, events, sequences } = this.actions.state;
+    return isFestival(id) ? events!.getEventForEra(id, era) : sequences!.getSequenceForEra(id, era);
   }
 
   /** Go to the era of what will be shown. A guided sequence waits while the viewer looks around. */
@@ -1922,6 +1966,7 @@ export class TempleHUD {
     this.tab = tab;
     this.ref('drawer').dataset.view = tab;
     if (tab === 'avodah') this.actions.loadEvents();
+    if (tab === 'eras') this.loadComparison();
     if (tab === 'sources') this.listSources();
     this.syncTabs();
     this.setDrawer(true);

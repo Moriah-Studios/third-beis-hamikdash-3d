@@ -76,8 +76,9 @@ import type { LiveMikdashMoment } from './data/liveSchedule';
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import type { AmbientAvodahSlotId } from './data/avodahSchedule';
 import type { LivingCast } from './builders/livingAvodah';
-import { AVODAH_REALISM_MODES, AVODAH_SEQUENCES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
-import type { AvodahRealismMode, SequenceId, SequenceStage } from './data/sequences';
+import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, SEQUENCE_IDS } from './data/sequencesMeta';
+import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequencesMeta';
+import type { SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP } from './data/sources';
@@ -930,16 +931,19 @@ async function boot(): Promise<Temple> {
   };
   const guideOf = (live: LiveMikdashMoment): GuideId => (live.kind === 'event' ? live.eventId : live.sequenceId);
   const asked = startLive ? '' : params.get('seq') ?? '';
-  const startId = Object.hasOwn(AVODAH_SEQUENCES, asked) ? asked as SequenceId : null;
+  const startId = (SEQUENCE_IDS as readonly string[]).includes(asked) ? asked as SequenceId : null;
   const startEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id ?? 'bayis_shlishi';
 
   // The festivals stay out of the start. An address that names one is the only case that waits for them here.
   let library: EventLibrary | null = null;
   const loadEvents = async (): Promise<EventLibrary> => (library ??= await import('./data/events'));
+  // So are the stages of the daily service and of Yom Kippur: their words are not part of the first download either.
+  let sequenceLib: SequenceLibrary | null = null;
+  const loadSequences = async (): Promise<SequenceLibrary> => (sequenceLib ??= await import('./data/sequences'));
   const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
-  /** The stages of a sequence or a festival in an era. A festival needs its library. */
+  /** The stages of a sequence or a festival in an era. Each needs its library, which `startSequence` waits for. */
   const stagesIn = (id: GuideId, inEra: TempleEraId): readonly (SequenceStage | FestivalStage)[] =>
-    (isFestival(id) ? library!.getEventForEra(id, inEra) : getSequenceForEra(id, inEra)).stages;
+    (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra)).stages;
   const stageIndex = (id: GuideId, stage: number | string, inEra: TempleEraId): number => {
     const stages = stagesIn(id, inEra);
     const named = stages.findIndex((one) => one.id === stage);
@@ -951,6 +955,7 @@ async function boot(): Promise<Temple> {
     console.error(error);
     return null;
   });
+  const sequenceTask = startId || startLive ? loadSequences().catch((error: unknown) => console.error(error)) : null;
   // Without the calendar or the festival of the day the app opens with the film.
   const momentTask = startLive ? loadSchedule().then(async (live) => {
     if (live.kind === 'event') await loadEvents();
@@ -1000,8 +1005,10 @@ async function boot(): Promise<Temple> {
     deferCharacters: !deterministic,
   });
   const marbles = attachMarbles(materials, engine.renderer);
-  const [startEvent, startMoment] = await Promise.all([eventTask, momentTask]);
-  const startGuide: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
+  const [startEvent, startMoment] = await Promise.all([eventTask, momentTask, sequenceTask]);
+  const asking: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
+  // Without the stages the app opens as if the address had named no sequence.
+  const startGuide: GuideId | null = asking && (isFestival(asking) || sequenceLib) ? asking : null;
   const startStage = startGuide ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra) : 0;
   const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
@@ -1864,9 +1871,9 @@ async function boot(): Promise<Temple> {
     const asked = ++request;
     // A festival is shown in its own era: no present-day dome or "Today only" view may stay over it.
     if (isFestival(id) && today !== 'off') setPresentDay('off');
-    if (isFestival(id) && !library) {
+    if (isFestival(id) ? !library : !sequenceLib) {
       film.pause();
-      const task: Promise<void> = loadEvents().then(() => {
+      const task: Promise<void> = (isFestival(id) ? loadEvents() : loadSequences()).then(() => {
         // In the era that is in view by now. Whoever started the film in the meantime wants to see that.
         if (asked === request && !film.playing) startSequence(id, index, playing);
       }, (error: unknown) => {
@@ -3544,6 +3551,7 @@ async function boot(): Promise<Temple> {
       get renderer() { return engine.activeBackend === 'webgpu' ? 'webgpu' : 'webgl'; },
       get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
       get events() { return library; },
+      get sequences() { return sequenceLib; },
       get live() { return moment && { moment, following: following && sequence !== null }; },
       get sound() { return audioEngine?.enabled ?? false; },
       get audioMixer() { return audioEngine?.state; },
@@ -3557,8 +3565,8 @@ async function boot(): Promise<Temple> {
       get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen); },
     },
     loadEvents() {
-      if (library) return;
-      loadEvents().then(() => hud.sync(), (error: unknown) => {
+      if (library && sequenceLib) return;
+      Promise.all([loadEvents(), loadSequences()]).then(() => hud.sync(), (error: unknown) => {
         console.error(error);
         hud.notify('eventFailed');
       });

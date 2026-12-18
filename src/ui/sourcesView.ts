@@ -6,15 +6,17 @@
 import { CERTAINTY_META, getSourceCertainty } from '../data/certainty';
 import type { CertaintyInfo, CertaintyLevel } from '../data/certainty';
 import { POI_LIST } from '../data/dimensions';
-import { ERA_COMPARISON_ROWS, ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
+import { ERA_LAYOUT, TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, EraText, TempleEraId } from '../data/eras';
 import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_GROUPS, STORY_MENU } from '../data/grandeur';
 import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import { POI_HE, UI_STRINGS, areHebrewSourcesLoaded, getLocalizedSource } from '../data/i18n';
 import type { Lang, LocalizedSourceEntry } from '../data/i18n';
-import { AVODAH_SEQUENCES, getEraKohenGadolSpotAmos, getSequenceForEra } from '../data/sequences';
-import type { SequenceId, SequenceStage } from '../data/sequences';
+import { SEQUENCE_IDS, getEraKohenGadolSpotAmos } from '../data/sequencesMeta';
+import type { SequenceLibrary } from '../data/sequencesMeta';
+import type { SequenceStage } from '../data/sequences';
+import type { ComparisonRow } from '../data/erasProse';
 import { SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_ADDENDA, SOURCE_LIBRARY, SOURCE_MAP, TORAH_SOURCE_CATEGORIES, isArchaeologySource } from '../data/sources';
@@ -287,6 +289,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   footprint: ['Footprint', 'שטח'], sanctuarySize: ['Sanctuary', 'המבנה'], altarSize: ['Altar', 'המזבח'],
   laver: ['Laver', 'הכיור'], aronStatus: ['Aron', 'הארון'], courtyardLayout: ['Courts', 'החצרות'],
   comparison: ['Side-by-Side Comparison', 'השוואה בין התקופות'], topic: ['Topic', 'נושא'],
+  loadingComparison: ['Loading the comparison…', 'ההשוואה נטענת…'],
   widen: ['Widen', 'הרחבה'], narrow: ['Narrow', 'צמצום'],
   avodahNote: ['Each sequence moves the camera, the light, the garments and the Kohen Gadol from stage to stage.',
     'בכל שלב משתנים המבט, התאורה, הבגדים ומקומו של הכהן הגדול.'],
@@ -780,21 +783,26 @@ export const erasPanel = (lang: Lang): string => `
   <div data-ref="eraDetail"></div>
   <section>
     <div class="src-section-head">
-      <h4>${t(lang, 'comparison')} <span>${ERA_COMPARISON_ROWS.length}</span></h4>
+      <h4>${t(lang, 'comparison')} <span data-ref="comparisonCount"></span></h4>
       <button type="button" class="src-expand era-widen" data-widen>${t(lang, 'widen')}</button>
     </div>
-    <div class="era-matrix" tabindex="0" role="region" aria-label="${t(lang, 'comparison')}">
+    <div class="era-matrix" data-ref="eraMatrix" tabindex="0" role="region" aria-label="${t(lang, 'comparison')}"></div>
+  </section>`;
+
+/**
+ * The side-by-side table of the six eras. Its rows are in `erasProse.ts`, which the Sources drawer loads when the table is first shown,
+ * so the table is drawn into the region of `erasPanel` and not as part of it.
+ */
+export const comparisonTable = (lang: Lang, rows: readonly ComparisonRow[]): string => `
       <table>
         <thead><tr><th scope="col">${t(lang, 'topic')}</th>${TEMPLE_ERAS.map((era) => `<th scope="col" data-column="${era.id}">${say(lang, era[lang].name)}</th>`).join('')}</tr></thead>
-        <tbody>${ERA_COMPARISON_ROWS.map((row) => `
+        <tbody>${rows.map((row) => `
           <tr>
             <th scope="row">${say(lang, lang === 'he' ? row.heLabel : row.enLabel)}<small>${say(lang, row.source[lang])}</small></th>
             ${TEMPLE_ERAS.map(({ id }) => `<td data-column="${id}">${say(lang, row.values[id][lang])}</td>`).join('')}
           </tr>`).join('')}
         </tbody>
-      </table>
-    </div>
-  </section>`;
+      </table>`;
 
 export function eraDetail(id: TempleEraId, lang: Lang): string {
   const era = TEMPLE_ERA_MAP[id];
@@ -819,12 +827,12 @@ export function eraDetail(id: TempleEraId, lang: Lang): string {
 // ---------------------------------------------------------------------------
 
 /** Both sequences, as the service was in that era. */
-export const avodahPanel = (lang: Lang, era: TempleEraId): string => `
+export const avodahPanel = (lang: Lang, era: TempleEraId, { getSequenceForEra }: SequenceLibrary): string => `
   <header class="panel-head">
     <h3>${t(lang, 'avodahTitle')}</h3>
     <p>${t(lang, 'avodahNote')}</p>
   </header>
-  ${(Object.keys(AVODAH_SEQUENCES) as SequenceId[]).map((id) => {
+  ${SEQUENCE_IDS.map((id) => {
     const sequence = getSequenceForEra(id, era);
     const text = sequence[lang];
     return `

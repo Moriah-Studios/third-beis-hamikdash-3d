@@ -1,46 +1,17 @@
-import { KIYOR, KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
+import { KIYOR, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
 import type { DailyAvodahSlotId } from './liveSchedule'
-import { getKorbanosSequenceForEra, KORBANOS_SEQUENCE, type KorbanStageKind } from './korbanos'
+import { getKorbanosSequenceForEra, KORBANOS_SEQUENCE } from './korbanos'
+import { ORDINARY_SCENE_STATE as ordinary, east, gadol, mishkanSpots, priestSpots, secondTempleSpots, standing } from './sequencesMeta'
+import type { PriestSpot, SequenceId, SequenceSceneState } from './sequencesMeta'
 import type { TorahCitation } from './sources'
 
+// What the entry of the app needs before any stage is loaded lives in `sequencesMeta.ts`. This module is the whole of it and the stages.
+export * from './sequencesMeta'
 export type { KorbanStageKind } from './korbanos'
+// The sequence of the Order of the Offerings is the only reader of these in the interface, and has this module loaded already.
+export { getKorbanNote, KORBAN_STAGE_INFO } from './korbanos'
 
-export type SequenceId = 'yom_kippur' | 'tamid' | 'korbanos'
-
-/**
- * How the rites are drawn. `classroom` shows clean, schematic motions and marks; `realistic` shows the halachic mechanics as they
- * were done (see `getKorbanNote` in `korbanos.ts`). It is orthogonal to the stage: seeking a stage never changes it.
- */
-export type AvodahRealismMode = 'classroom' | 'realistic'
-export const AVODAH_REALISM_MODES: readonly AvodahRealismMode[] = ['classroom', 'realistic']
-export const DEFAULT_AVODAH_REALISM: AvodahRealismMode = 'classroom'
-export type KohenGadolGarmentMode = 'bigdei_zahav' | 'bigdei_lavan'
-export type KohenGadolPoseSpot =
-  | 'default_heichal'
-  | 'azarah_bull'
-  | 'lottery_north'
-  | 'kodesh_hakodashim'
-  | 'paroches_sprinkle'
-  | 'ulam_steps'
-  | 'mizbeach_top'
-
-export interface SequenceSceneState {
-  active: boolean
-  sequenceId: SequenceId | null
-  stageIndex: number
-  lighting: 'tamid_morning' | 'midday' | 'tamid_afternoon' | 'twilight'
-  kohenGadolGarments: KohenGadolGarmentMode
-  kohenGadolSpot: KohenGadolPoseSpot
-  kalpiLotteryVisible: boolean
-  crimsonThread: 'none' | 'red' | 'white'
-  holyOfHoliesIncense: boolean
-  showBullOfferings: boolean
-  /** Which rite of Seder HaKorbanos is shown. Set on every stage of `KORBANOS_SEQUENCE` and absent elsewhere. */
-  korbanStage?: KorbanStageKind
-  /** The chosen view. Absent means `DEFAULT_AVODAH_REALISM`. */
-  realism?: AvodahRealismMode
-}
 
 interface StageText {
   title: string
@@ -66,21 +37,6 @@ export interface AvodahSequence {
   stages: readonly SequenceStage[]
 }
 
-// A complete snapshot per stage allows arbitrary seeking without retaining
-// the previous stage's offerings, smoke or garment changes.
-const ordinary: SequenceStage['sceneState'] = {
-  lighting: 'tamid_morning',
-  kohenGadolGarments: 'bigdei_zahav',
-  kohenGadolSpot: 'default_heichal',
-  kalpiLotteryVisible: false,
-  crimsonThread: 'none',
-  holyOfHoliesIncense: false,
-  showBullOfferings: false,
-}
-
-export const DEFAULT_SEQUENCE_STATE: SequenceSceneState = {
-  active: false, sequenceId: null, stageIndex: 0, ...ordinary,
-}
 
 const white = { ...ordinary, kohenGadolGarments: 'bigdei_lavan' } as const
 const camera = (pos: Vec3, target: Vec3, fov: number) => ({ pos, target, fov })
@@ -296,74 +252,8 @@ type YomKippurStageId =
   | 'morning_tamid' | 'white_linen' | 'first_viduy' | 'goat_lottery' | 'inner_ketores' | 'short_prayer'
   | 'hazaos_par' | 'hazaos_sair' | 'azazel' | 'torah_musaf' | 'retrieve_vessels' | 'evening_lamps'
 type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>
-type PriestSpot = { pos: Vec3; yaw: number }
-const west = -Math.PI / 2
-const east = Math.PI / 2
-const standing = (x: number, y: number, z = 0, yaw = west): PriestSpot => ({ pos: [x, y, z], yaw })
 const { mishkan, bayis_rishon: first, bayis_sheni: second, sacredPoint } = ERA_LAYOUT
 const { kohanim, ulam } = second.levels
-const gadol = KOHANIM_STATIONS.find(s => s.id === 'gadol')!
-const fire = MIZBEACH_HAOLAH.maarachos[0].position
-
-const mishkanSpots = {
-  default_heichal: standing(mishkan.incenseX + 1.5, 0.04),
-  azarah_bull: standing(-71, 0.04, -3),
-  lottery_north: standing(-49, 0.04, -10),
-  kodesh_hakodashim: standing(mishkan.aron[0] + 2.3, 0.04),
-  paroches_sprinkle: standing(mishkan.parochesX + 1.5, 0.04),
-  ulam_steps: standing(mishkan.tent.x1 + 2, 0.04, 0, east),
-  mizbeach_top: standing(mishkan.altar[0], 3.05, 2.35, Math.PI),
-}
-
-const secondTempleSpots = {
-  default_heichal: standing(-93.5, ulam + 0.08),
-  // East of the foot of the Ulam flight (x = -32, `secondTempleUlamTopAt`) and west of the altar (its west face is x = -29). The bull
-  // stands 1.13 amos west and 2.2 north of him (`avodahSequences.ts`), so it spans x = -31.6 to -30.4 and keeps clear of the treads.
-  azarah_bull: standing(-29.9, kohanim + 0.04, -3),
-  lottery_north: standing(8, kohanim + 0.04, -22),
-  kodesh_hakodashim: standing(sacredPoint[0] + 2, ulam + 0.08),
-  paroches_sprinkle: standing(-110, ulam + 0.08),
-  ulam_steps: standing(second.heichalEast + 0.5, ulam, 0, east),
-  mizbeach_top: standing(second.altar[0] + 2, second.altarTopY, 13, Math.PI),
-}
-
-// Feet rest on the finished meshes in templeEras.ts, including the stone pavement
-// and thin gold floors above the structural levels. Yaw is from local +Z.
-const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestSpot>> = {
-  mishkan: mishkanSpots,
-  shiloh: {
-    ...mishkanSpots,
-    default_heichal: standing(mishkan.incenseX + 1.5, 0.06),
-    kodesh_hakodashim: standing(mishkan.aron[0] + 2.3, 0.06),
-    paroches_sprinkle: standing(mishkan.parochesX + 1.5, 0.06),
-  },
-  bayis_rishon: {
-    default_heichal: standing(first.incenseX + 1.5, 0.08),
-    azarah_bull: standing(-38, 0.06, -3),
-    lottery_north: standing(9, 0.06, -18),
-    kodesh_hakodashim: standing(sacredPoint[0] + 2.3, 0.08),
-    paroches_sprinkle: standing(-112.6, 0.08, -1.4),
-    ulam_steps: standing(first.house.x1 + 9, 0.12, 0, east),
-    mizbeach_top: standing(first.altar[0], 10.1, 9.2, Math.PI),
-  },
-  bayis_sheni_ezra: secondTempleSpots,
-  bayis_sheni: secondTempleSpots,
-  // Keep the existing Avodah cast and its altar-fire bearing for the main scene.
-  bayis_shlishi: {
-    default_heichal: { pos: gadol.position, yaw: gadol.facing },
-    azarah_bull: standing(-30.2 + 1.13, 4, -2.4 + 2.2),
-    lottery_north: standing(24.3 + 1.75, 4, -26),
-    kodesh_hakodashim: standing(-121.3, 10),
-    paroches_sprinkle: standing(-108, 10),
-    ulam_steps: standing(-49.62, 10, 0, east),
-    mizbeach_top: standing(3.5, MIZBEACH_HAOLAH.topY, 4.5, Math.atan2(fire[0] - 3.5, fire[2] - 4.5)),
-  },
-}
-
-export function getEraKohenGadolSpotAmos(spot: KohenGadolPoseSpot, era: TempleEraId): PriestSpot {
-  return priestSpots[era][spot]
-}
-
 /** Where the vessels and offerings of a stage stand. `goat` is the one that is sent to Azazel. */
 export type RitePlace = 'immersion' | 'lots' | 'goat' | 'pan' | 'blood' | 'ashes' | 'lamb' | 'lamps' | 'ketores' | 'wine'
   // The daily service: the round of the watch and its fire, the washing, the wood on the altar, the afternoon lamb, the lottery, the row of
