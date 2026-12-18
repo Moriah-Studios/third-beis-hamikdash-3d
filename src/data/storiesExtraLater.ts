@@ -482,9 +482,9 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'outer_gates',
         glide: [
-          { t: 0, pos: [1160, 81, 54], target: [1044, 52, 0], fov: 54 },
-          { t: 4, pos: [786, 66, 40], target: [685, 38, 0], fov: 54 },
-          { t: 9, pos: [463, 48, 20], target: [390, 31, 0], fov: 52 },
+          { t: 0, pos: [410, 32, 22], target: [261, 14, 0], fov: 52 },
+          { t: 5, pos: [355, 24, 14], target: [261, 11.5, 0], fov: 52 },
+          { t: 10, pos: [308, 16, 5], target: [261, 9.8, 0], fov: 53 },
           { t: 14, pos: [281, 11, 0], target: [261, 8.8, 0], fov: 54 },
         ],
       },
@@ -776,9 +776,9 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Taanis 29a · Avos deRabbi Nosson 4', he: 'תענית כ״ט ע״א · אבות דרבי נתן פרק ד׳' },
         sourceId: 'tishah_beav_churban',
         glide: [
-          { t: 0, pos: [-40, 120, 13], target: [-61, 114.5, -1], fov: 52 },
-          { t: 5, pos: [-41, 119.5, 10], target: [-61, 115.5, -1], fov: 52 },
-          { t: 13, pos: [-38, 121, 8], target: [-62, 124, 0], fov: 56 },
+          { t: 0, pos: [-46, 124.5, 11], target: [-61, 115.2, -1], fov: 52 },
+          { t: 5, pos: [-47, 124.0, 8.5], target: [-61, 116.2, -1], fov: 52 },
+          { t: 13, pos: [-43, 125.0, 7], target: [-62, 123.5, 0], fov: 56 },
         ],
       },
       {

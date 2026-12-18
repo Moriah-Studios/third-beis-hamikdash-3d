@@ -2484,16 +2484,18 @@ const AVNET_STRIPES = { from: 0.665, width: 0.17 } as const;
  */
 function wrapAvnet(sculpt: Sculpt, o: {
   posture: Posture; detail: Detail; seed: number; walking: boolean; ends: readonly [number, number]; out?: number;
+  /** Minimum radial clearance outside the underlying robe surface at `(theta, y)`. */
+  envelope?: (theta: number, y: number) => number;
   /** The ends hang under a Me'il, so they follow the pleats closely. */
   under?: boolean;
 }): void {
   const p = new THREE.Vector3();
   const { tier } = o.detail;
-  const cols = by(o.detail, 64, 36, 12, 8);
+  const cols = Math.max(by(o.detail, 64, 36, 24, 16), o.detail.robeCols);
   // Far away the windings are one band.
   const layers = by(o.detail, 6, 6, 4, 1);
   const raise = o.out ?? 0;
-  const rows = by(o.detail, 8, 4, 2, 2);
+  const rows = by(o.detail, 8, 4, 4, 3);
   /** The last windings lie in the middle, on top of the first. */
   const order = [0, 3, 5, 4, 2, 1];
   // Under a Me'il only the hanging ends come into sight.
@@ -2502,7 +2504,7 @@ function wrapAvnet(sculpt: Sculpt, o: {
     const turn = k * 2.4 + o.seed;
     const tilt = 0.0062 + 0.0028 * Math.sin(k * 2.1 + o.seed);
     const half = layers > 1 ? 1.5 * ETZBA : 0.07;
-    const lift = raise + (layers > 1 ? 0.0035 + 0.0021 * order[k]! : 0.0105);
+    const lift = raise + (layers > 1 ? 0.0085 + 0.0024 * order[k]! : 0.0145);
     sculpt.grid(rows, cols, (i, j, v) => {
       // Two rows at each edge give the cloth its thickness.
       const s = tier < 2 ? Math.sin(((i / rows) * 2 - 1) * (Math.PI / 2)) : (i / rows) * 2 - 1;
@@ -2510,9 +2512,12 @@ function wrapAvnet(sculpt: Sculpt, o: {
       const wander = 0.0026 * Math.sin(2 * theta + k * 1.9 + o.seed) + 0.0013 * Math.sin(5 * theta + k);
       const y = mid + tilt * Math.cos(theta - turn) + wander - s * half;
       const edge = Math.sqrt(Math.max(0, 1 - Math.abs(s) ** 12));
+      const edgeClear = Math.abs(s) >= 0.999 ? 0.0012 : 0;
       // It is pulled tight, so it creases along its length.
       const crease = crest(s * 5.4 + 1.1 * Math.sin(theta * 2 + turn) + 0.6 * Math.sin(theta * 5 + k));
-      garmentPoint(theta, y, lift + 0.0034 * edge + (tier < 2 ? 0.0013 * crease : 0), p);
+      const baseOut = lift + 0.0034 * edge + edgeClear + (tier < 2 ? 0.0013 * crease : 0);
+      const avnetOut = o.envelope ? Math.max(baseOut, o.envelope(theta, y)) : baseOut;
+      garmentPoint(theta, y, avnetOut, p);
       v.m = clothMorph(theta, y, o.walking);
       o.posture.apply(p);
       v.x = p.x; v.y = p.y; v.z = p.z;
@@ -2522,7 +2527,7 @@ function wrapAvnet(sculpt: Sculpt, o: {
     }, { closed: true });
   }
   // Knot, a little to the left of the front.
-  const knot = o.posture.apply(v3(0.035, 1.124, torsoZ(0.035, 1.124, true, 0.0225 + raise)));
+  const knot = o.posture.apply(v3(0.035, 1.124, torsoZ(0.035, 1.124, true, 0.025 + raise + (tier >= 2 ? 0.006 : 0))));
   if (!o.under) {
     // The last turn comes up behind the windings, over them and back under, and pulls them together.
     const loop = by(o.detail, 16, 9, 4, 2);
@@ -4994,8 +4999,17 @@ class Sculptor {
       add('body', levi ? 'Sash' : 'Avnet', this.make(`sash|${id}`, () => {
         const sculpt = new Sculpt(targets);
         const bent = activity === 'kiyor_washing';
+        const sashEnvelope = (theta: number, y: number): number => (
+          tier >= 2
+            ? pleats(theta, y, seed).out + puff(y) + 0.011 + (bent ? 0.004 : 0)
+            : y <= 1.13
+              ? pleats(theta, y, seed).out + 0.0025 + (bent ? 0.0025 : 0)
+              : 0
+        );
         wrapAvnet(sculpt, {
-          posture, detail, seed, walking, under: gadol, ends: bent ? [0.68, 0.74] : levi ? [0.74, 0.8] : [0.3, 0.36],
+          posture, detail, seed, walking, under: gadol, out: bent ? 0.0025 : 0,
+          envelope: sashEnvelope,
+          ends: bent ? [0.68, 0.74] : levi ? [0.74, 0.8] : [0.3, 0.36],
         });
         return sculpt.build();
       }), sashKind === 'levi' ? 'leviSash' : lavan ? 'lavan' : 'avnet');
@@ -5048,7 +5062,7 @@ class Sculptor {
     };
     // The strands blend over each other from the inside outwards, so their meshes come in this order.
     // Across a court all layers take the solid core material, which needs no blending.
-    for (const part of tier < 3 ? (['core', 'wisps', 'flyaways'] as const) : (['core'] as const)) {
+    for (const part of tier < 2 ? (['core', 'wisps', 'flyaways'] as const) : (['core'] as const)) {
       add('skull', `Beard ${part}`, hair(part), tier < 2 ? part : 'core');
     }
     const style = gadol || lavan ? MITZNEFES : levi ? LEVI_TURBAN : MIGBAAS;
@@ -6196,7 +6210,7 @@ interface StationCast extends BuiltKohanim {
    * Show only the stations whose Avodah is performed at `hour` (24-hour solar clock), or every station when
    * `bypassGating` is true (guided tours, chapters, sequences, festivals). Never called: every station stays shown.
    */
-  setAvodahSchedule(hour: number, bypassGating: boolean): void;
+  setAvodahSchedule(hour: number, bypassGating: boolean, sunsetHour?: number): void;
 }
 
 const KOHANIM_LOD_SCALE: Record<QualityPreset, number> = {
@@ -6610,11 +6624,11 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         applyShadowQuality(station);
       }
     },
-    setAvodahSchedule(hour: number, bypassGating: boolean) {
+    setAvodahSchedule(hour: number, bypassGating: boolean, sunsetHour?: number) {
       dormant.clear();
       for (const station of figures) {
         const { figure } = station;
-        const active = bypassGating || isActivityActiveAtHour(figure.userData.activity as Activity, hour);
+        const active = bypassGating || isActivityActiveAtHour(figure.userData.activity as Activity, hour, sunsetHour);
         figure.visible = active;
         figure.userData.avodahActive = active;
         if (!active) dormant.add(figure.name);

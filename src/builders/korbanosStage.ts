@@ -1678,7 +1678,7 @@ function buildMenachos(c: Ctx): void {
   f.classroom.b.put(M.glow, G.ring, xf(pan.clone().add(new THREE.Vector3(0, 0.07, 0)), [0.2, 0.2, 0.2]))
   f.classroom.b.put(M.glowSoft, G.sphere, xf(pan.clone().add(new THREE.Vector3(0.03, 0.09, 0.02)), [0.06, 0.04, 0.06]))
   f.classroom.b.put(M.glow, G.sphere, xf(pan.clone().add(new THREE.Vector3(-0.1, 0.12, 0.04)), 0.014))
-  f.classroom.b.put(M.glow, G.cone, xf(corner.clone().add(new THREE.Vector3(sx * 0.1, 0.9, sz * 0.1)), [0.07, 0.2, 0.07], [Math.PI, 0, 0]))
+  f.classroom.b.put(M.glow, G.cone, xf(corner.clone().add(new THREE.Vector3(sx * 0.25, 0.92, sz * 0.25)), [0.07, 0.2, 0.07], [Math.PI, 0, 0]))
   // The remnant rests in a covered silver vessel beside him.
   const vessel = stand.clone().add(new THREE.Vector3(sx * 0.9, 0, 0.0))
   f.base.b.put(M.cedar, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.3, 0)), [0.2, 0.6, 0.2]))

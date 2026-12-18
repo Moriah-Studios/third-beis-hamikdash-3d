@@ -20,7 +20,7 @@ type Tick = (elapsed: number, sceneElapsed: number) => void;
 export interface StoryStageLaterHost {
   place(
     role: Role, x: number, z: number, lookX: number, lookZ: number, action: Action,
-    options?: { label?: BilingualText; fixedY?: number; phase?: number; walkTo?: readonly [number, number]; walkDur?: number },
+    options?: { label?: BilingualText; labelYOffsetM?: number; fixedY?: number; phase?: number; walkTo?: readonly [number, number]; walkDur?: number },
   ): DetailedHumanRig;
   putObj(object: THREE.Object3D, x: number, z: number, yaw?: number, fixedY?: number): Vec3;
   /** Called once with the effects pass. Run it after StoryStage poses and updates its actors. */
@@ -400,8 +400,8 @@ class Staging {
     return object;
   }
 
-  actor(role: Role, [x, y, z]: Vec3, [lookX, lookZ]: readonly [number, number], action: Action, label?: BilingualText): DetailedHumanRig {
-    return this.host.place(role, x, z, lookX, lookZ, action, { label, fixedY: y });
+  actor(role: Role, [x, y, z]: Vec3, [lookX, lookZ]: readonly [number, number], action: Action, label?: BilingualText, labelYOffsetM?: number): DetailedHumanRig {
+    return this.host.place(role, x, z, lookX, lookZ, action, { label, labelYOffsetM, fixedY: y });
   }
 
   walk(role: Role, from: Vec3, to: Vec3, seconds: number, floor: (x: number, z: number) => number = () => from[1],
@@ -1872,7 +1872,8 @@ function avKeysHeavenward(stage: Staging): void {
   const spots: readonly (readonly [number, number])[] = [[-57, 0], [-58.5, 4.4], [-58.5, -4.4], [-61.5, 8], [-61.5, -8], [-63, 2.4], [-63, -2.4]];
   const keys = spots.map(([x, z], i) => {
     const kohen = stage.actor('kohen_white', [x, SHENI_ROOF, z], [-30, z * 0.6], 'idle',
-      i === 0 ? { en: 'Young Kohanim return the keys', he: 'פרחי כהונה משיבים את המפתחות' } : undefined);
+      i === 0 ? { en: 'Young Kohanim return the keys', he: 'פרחי כהונה משיבים את המפתחות' } : undefined,
+      i === 0 ? 2.85 : undefined);
     stage.animate((elapsed, time) => {
       const lift = ease((time - 1.2 - i * 0.22) / 2.2);
       kohen.leftArm.rotation.set(-2.5 * lift, 0, 0.28 * lift);
@@ -1906,7 +1907,7 @@ function avKeysHeavenward(stage: Staging): void {
     });
   });
   smoke(stage, [[-92, -24], [-112, 20], [-134, -12], [-84, 24]].map(([x, z]): Plume => (
-    { at: [x!, SHENI_ROOF + 1, z!], height: 58, radius: 11 })), 12, 0x453b3a, 0.55);
+    { at: [x!, SHENI_ROOF + 1, z!], height: 48, radius: 17 })), 14, 0x5c504b, 0.28);
 }
 
 /** The paved street below the Kotel, as `robinsonsArch()` lays it: `u` runs south from Robinson's Arch, `d` west from the wall. */

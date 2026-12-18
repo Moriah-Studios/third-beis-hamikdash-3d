@@ -24,7 +24,7 @@ export interface StoryStageHost {
   spawnActor(role: Role, x: number, z: number, lookX: number, lookZ: number, pose: Pose,
     opts: { fixedY: number; label?: BilingualText; walkTo?: readonly [number, number]; walkDur?: number }): DetailedHumanRig;
   addProp(prop: THREE.Object3D, x: number, z: number, yaw: number, fixedY: number): void;
-  buildStoryOx(): THREE.Group;
+  buildStoryOx(options?: { gildedHorns?: boolean; garland?: boolean }): THREE.Group;
   buildStoryAron(): THREE.Group;
   addFx(update: Frame): void;
   trackDisposable(resource: Disposable): void;
@@ -676,7 +676,7 @@ function aravnahScenes(s: Stage, id: string) {
   const platform = court + 0.09 / AMAH;
   s.put(buildThreshingSledgeProp(s), ax, platform, 0);
   for (const sign of sides) {
-    s.put(s.host.buildStoryOx(), ax - 11.5, court, sign * 1.55, east);
+    s.put(s.host.buildStoryOx({ gildedHorns: false, garland: false }), ax - 11.5, court, sign * 1.55, east);
     for (let i = 0; i < 3; i++) {
       const elder = s.actor('pilgrim_biblical', ax + 9 + i, court, sign * (2 + i * 2.2), ax, 0, 'daven');
       s.elder(elder, 'pilgrim_biblical');
@@ -942,16 +942,66 @@ function ezraFoundation(s: Stage, id: string) {
   if (id === 'ezra_altar') {
     s.actor('pilgrim_herodian', 7.2, kohanim, -2.5, x, 0, 'speak_joy', label('Zerubavel', 'זרובבל'));
     s.actor('kohen_gadol_zahav', 7.2, kohanim, 1.6, x, 0, 'pray_arms_up', label('Yehoshua ben Yehotzadak', 'יהושע בן יהוצדק'));
-    const smoke = s.instances(s.own(new THREE.SphereGeometry(1, 10, 7)), s.glow(0xffe4c4, 0.09), 16);
-    s.put(smoke, x + 2, base + 9, 4.9);
-    const m = new THREE.Matrix4();
-    s.frames.push(t => {
-      for (let i = 0; i < smoke.count; i++) {
-        const u = (t * 0.11 + i / smoke.count) % 1;
-        const r = (0.55 + u * 2.4) * sin(PI * u);
-        smoke.setMatrixAt(i, m.makeScale(r, 1.4 * r, r).setPosition(0.7 * u * sin(6 * u + t), 12 * u, 1.9 * u * u));
+    // Soft multi-layered crossed-card smoke wisps (zero hard-edged sphere rings).
+    const size = 48;
+    const pixels = new Uint8Array(size * size * 4);
+    for (let j = 0; j < size; j++) {
+      for (let i = 0; i < size; i++) {
+        const px = ((i + 0.5) / size) * 2 - 1;
+        const py = ((j + 0.5) / size) * 2 - 1;
+        const r = Math.hypot(px, py);
+        const ripple = sin(px * 7 + py * 5) * sin(py * 9) * 0.08 * r;
+        const edge = 1 - smoothstep(r + ripple, 0.06, 0.92);
+        pixels.fill(Math.round(255 * edge * edge), (j * size + i) * 4, (j * size + i + 1) * 4);
       }
-      smoke.instanceMatrix.needsUpdate = true;
+    }
+    const alphaMap = s.own(new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat));
+    alphaMap.minFilter = THREE.LinearFilter;
+    alphaMap.magFilter = THREE.LinearFilter;
+    alphaMap.needsUpdate = true;
+    const smokeMat = s.own(new THREE.MeshBasicMaterial({
+      color: 0xe8dfd2,
+      alphaMap,
+      transparent: true,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    }));
+    const cards = [0, PI / 2, PI / 4].map((angle, i) => {
+      const card = new THREE.PlaneGeometry(2, 2);
+      if (i === 2) card.rotateX(PI / 3);
+      return card.rotateY(angle);
+    });
+    const puffGeo = mergeGeometries(cards)!;
+    for (const card of cards) card.dispose();
+    const count = 14;
+    const smoke = s.own(new THREE.BatchedMesh(count, puffGeo.getAttribute('position').count, puffGeo.index!.count, smokeMat));
+    const shape = smoke.addGeometry(puffGeo);
+    puffGeo.dispose();
+    for (let i = 0; i < count; i++) smoke.addInstance(shape);
+    smoke.name = 'Ezra altar smoke wisps';
+    smoke.frustumCulled = false;
+    smoke.perObjectFrustumCulled = false;
+    smoke.sortObjects = true;
+    s.put(smoke, x + 2, base + 8.6, 4.9);
+    const xf = new THREE.Object3D();
+    const tint = new THREE.Vector4();
+    s.frames.push(t => {
+      for (let i = 0; i < count; i++) {
+        const u = (t * 0.08 + i / count) % 1;
+        const r = (0.65 + u * 2.15) * (0.65 + 0.55 * sin(PI * u));
+        xf.position.set(
+          0.75 * u * sin(5.2 * u + t * 0.5 + i * 0.7),
+          11.5 * u,
+          1.8 * u * u + 0.25 * cos(4 * u + t * 0.4 + i),
+        );
+        xf.rotation.y = i * 0.85 + t * 0.08 * (i % 2 ? 1 : -1);
+        xf.scale.set(r, r * 1.25, r);
+        xf.updateMatrix();
+        smoke.setMatrixAt(i, xf.matrix);
+        smoke.setColorAt(i, tint.set(1, 1, 1, 0.24 * sin(PI * u)));
+      }
     });
     return;
   }

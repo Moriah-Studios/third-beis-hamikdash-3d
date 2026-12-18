@@ -122,6 +122,7 @@ interface LabelAnchor {
 interface StageMats {
   propVertexColor: THREE.MeshStandardMaterial;
   gold: THREE.MeshStandardMaterial;
+  satinGold: THREE.MeshStandardMaterial;
   bronze: THREE.MeshStandardMaterial;
   silver: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
@@ -158,6 +159,7 @@ function createStageMats(): StageMats {
   return {
     propVertexColor: std(0xffffff, 0.88, 0.03, true),
     gold: std(0xe6be4c, 0.22, 0.88),
+    satinGold: std(0xdcb04a, 0.36, 0.72),
     bronze: std(0x9f713a, 0.34, 0.76),
     silver: std(0xd8dde4, 0.22, 0.86),
     wood: std(0x6e4729, 0.86),
@@ -346,28 +348,128 @@ function buildBikkurimBasketProp(mats: StageMats, geo: GeoPool, isGold: boolean)
   return g;
 }
 
-function buildStoryOx(mats: StageMats, geo: GeoPool): THREE.Group {
-  const bodyGeo = geo.get('merged:story-ox-body', () => {
-    const leg = geo.cyl(0.072, 0.055, 0.78, 8);
-    const parts: THREE.BufferGeometry[] = [
-      coloredPart(geo.capsule(0.38, 0.90, 5, 10), 0x6c4022, [0, 1.05, 0], [Math.PI / 2, 0, 0]),
-      coloredPart(geo.capsule(0.17, 0.26, 4, 8), 0x3f2412, [0, 1.24, 0.92], [Math.PI * 0.56, 0, 0]),
-      coloredPart(geo.torus(0.20, 0.04, 6, 14), 0x506e3a, [0, 1.42, 0.86], [Math.PI / 2, 0, 0]),
-    ];
-    for (const [lx, lz] of [[-0.24, 0.52], [0.24, 0.52], [-0.24, -0.52], [0.24, -0.52]] as const) {
-      parts.push(coloredPart(leg, 0x6c4022, [lx, 0.39, lz]));
+interface StoryOxOptions {
+  gildedHorns?: boolean;
+  garland?: boolean;
+}
+
+function buildStoryOx(mats: StageMats, geo: GeoPool, options?: StoryOxOptions): THREE.Group {
+  const gilded = Boolean(options?.gildedHorns);
+  const garland = Boolean(options?.garland);
+  const COAT = 0x6b3e22;
+  const COAT_DARK = 0x452614;
+  const COAT_WARM = 0x7a4829;
+  const MUZZLE = 0xc9ab8b;
+  const NOSTRIL = 0x24150d;
+  const HOOF = 0x231710;
+  const HORN_BASE = 0xdccbb0;
+  const HORN_TIP = 0x6b543f;
+  const WREATH = 0x4d6b36;
+  const LEATHER = 0x462b18;
+
+  const hornParts = (tintBase: number | null, tintTip: number | null): THREE.BufferGeometry[] => {
+    const out: THREE.BufferGeometry[] = [];
+    for (const s of [-1, 1] as const) {
+      // Lower curved horn shaft
+      out.push(coloredPart(
+        geo.tube(`st-ox-hb-${s}`, [
+          [s * 0.11, 1.38, 0.87],
+          [s * 0.25, 1.41, 0.90],
+          [s * 0.36, 1.52, 0.95],
+        ], 0.032, 8, 7),
+        tintBase,
+      ));
+      // Tapered upper horn tip
+      out.push(coloredPart(
+        geo.cone(0.028, 0.20, 7),
+        tintTip,
+        [s * 0.39, 1.61, 0.98],
+        [0.24, 0, -s * 0.28],
+      ));
     }
+    return out;
+  };
+
+  const bodyKey = `merged:story-ox-body:${garland ? 'garland' : 'collar'}:${gilded ? 'gh' : 'nh'}`;
+  const bodyGeo = geo.get(bodyKey, () => {
+    const parts: THREE.BufferGeometry[] = [
+      // Main barrel torso, chest brisket, shoulder hump, and hindquarters
+      coloredPart(geo.capsule(0.35, 0.92, 6, 12), COAT, [0, 1.02, -0.04], [Math.PI / 2, 0, 0], [0.92, 1.0, 1.04]),
+      coloredPart(geo.sphere(0.34, 10, 8), COAT_WARM, [0, 0.98, 0.44], undefined, [0.96, 1.05, 0.92]),
+      coloredPart(geo.sphere(0.30, 10, 8), COAT_DARK, [0, 1.24, 0.34], undefined, [0.98, 0.84, 1.0]),
+      coloredPart(geo.sphere(0.20, 9, 7), COAT_DARK, [0, 1.38, 0.31], undefined, [0.90, 0.72, 1.08]),
+      coloredPart(geo.sphere(0.33, 10, 8), COAT, [0, 1.04, -0.46], undefined, [0.95, 1.02, 1.04]),
+      // Muscular tapered neck & dewlap
+      coloredPart(geo.cyl(0.165, 0.255, 0.48, 10), COAT_DARK, [0, 1.13, 0.62], [0.96, 0, 0]),
+      coloredPart(geo.capsule(0.068, 0.34, 4, 7), COAT_DARK, [0, 0.94, 0.68], [0.68, 0, 0], [0.55, 1.0, 1.0]),
+      // Sculpted skull, sloping face bridge, broad muzzle, nostrils, eyes & ears
+      coloredPart(geo.sphere(0.17, 10, 8), COAT_DARK, [0, 1.29, 0.89], undefined, [0.96, 0.98, 1.20]),
+      coloredPart(geo.cyl(0.092, 0.145, 0.28, 9), COAT_DARK, [0, 1.16, 1.07], [1.90, 0, 0]),
+      coloredPart(geo.sphere(0.095, 9, 7), MUZZLE, [0, 1.09, 1.18], undefined, [1.08, 0.86, 0.88]),
+      // Tail + dark tufted tip
+      coloredPart(geo.tube('st-ox-tail', [[0, 1.18, -0.78], [0.01, 0.92, -0.84], [0.025, 0.52, -0.83]], 0.024, 8, 6), COAT_DARK),
+      coloredPart(geo.cone(0.046, 0.18, 7), COAT_DARK, [0.025, 0.44, -0.83], [Math.PI, 0, 0]),
+    ];
+
+    for (const s of [-1, 1] as const) {
+      // Nostrils, dark eyes & alert ears
+      parts.push(
+        coloredPart(geo.sphere(0.019, 6, 5), NOSTRIL, [s * 0.046, 1.10, 1.255]),
+        coloredPart(geo.sphere(0.020, 6, 5), NOSTRIL, [s * 0.145, 1.30, 0.955]),
+        coloredPart(geo.sphere(0.068, 7, 5), COAT_DARK, [s * 0.22, 1.32, 0.80], [0.15, -s * 0.35, -s * 0.35], [1.35, 0.42, 0.65]),
+      );
+      // Front legs (flush at y = 0 with hooves)
+      const fx = s * 0.225;
+      parts.push(
+        coloredPart(geo.sphere(0.115, 8, 6), COAT_DARK, [fx, 0.90, 0.41], undefined, [0.88, 1.15, 1.05]),
+        coloredPart(geo.cyl(0.095, 0.068, 0.46, 8), COAT, [fx, 0.66, 0.42]),
+        coloredPart(geo.sphere(0.064, 7, 5), COAT_DARK, [fx, 0.44, 0.43]),
+        coloredPart(geo.cyl(0.060, 0.050, 0.355, 8), COAT_DARK, [fx, 0.262, 0.43]),
+        coloredPart(geo.cyl(0.055, 0.067, 0.085, 8), HOOF, [fx, 0.0425, 0.44]),
+      );
+      // Hind legs (angled hock, flush at y = 0 with hooves)
+      const hx = s * 0.22;
+      parts.push(
+        coloredPart(geo.sphere(0.135, 8, 6), COAT, [hx, 0.86, -0.46], undefined, [0.88, 1.25, 1.08]),
+        coloredPart(geo.cyl(0.094, 0.066, 0.44, 8), COAT, [hx, 0.60, -0.50], [0.18, 0, 0]),
+        coloredPart(geo.sphere(0.062, 7, 5), COAT_DARK, [hx, 0.38, -0.54]),
+        coloredPart(geo.cyl(0.058, 0.048, 0.305, 8), COAT_DARK, [hx, 0.232, -0.52], [-0.10, 0, 0]),
+        coloredPart(geo.cyl(0.054, 0.066, 0.085, 8), HOOF, [hx, 0.0425, -0.50]),
+      );
+    }
+
+    if (garland) {
+      // Snug seated olive-leaf wreath around the upper neck/poll (Bikkurim 3:3)
+      parts.push(coloredPart(geo.torus(0.195, 0.036, 7, 16), WREATH, [0, 1.21, 0.68], [0.82, 0, 0]));
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const lx = Math.cos(a) * 0.205;
+        const ly = Math.sin(a) * 0.14 + 1.21;
+        const lz = -Math.sin(a) * 0.14 + 0.68;
+        parts.push(coloredPart(geo.sphere(0.038, 6, 4), i % 2 === 0 ? WREATH : 0x5c7c41, [lx, ly, lz], [a, 0, 0], [1.2, 0.65, 0.9]));
+      }
+    } else {
+      // Snug dark leather working collar seated directly on the neck base/shoulders
+      parts.push(coloredPart(geo.torus(0.242, 0.034, 7, 16), LEATHER, [0, 1.11, 0.56], [0.92, 0, 0], [0.96, 1.14, 1.0]));
+    }
+
+    if (!gilded) {
+      parts.push(...hornParts(HORN_BASE, HORN_TIP));
+    }
+
     return mergeAndDispose(parts);
   });
-  const hornsGeo = geo.get('merged:story-ox-horns', () => mergeAndDispose([
-    coloredPart(geo.tube('st-ox-h--1', [[-0.13, 1.36, 0.84], [-0.34, 1.56, 0.90], [-0.44, 1.76, 0.95]], 0.036, 10, 6), null),
-    coloredPart(geo.tube('st-ox-h-1', [[0.13, 1.36, 0.84], [0.34, 1.56, 0.90], [0.44, 1.76, 0.95]], 0.036, 10, 6), null),
-  ]));
+
   const g = new THREE.Group();
-  const sh = new THREE.Mesh(geo.circle(0.9, 14), mats.contactShadow);
+  const sh = new THREE.Mesh(geo.circle(0.95, 14), mats.contactShadow);
   sh.rotation.x = -Math.PI / 2;
-  sh.position.y = 0.015;
-  g.add(sh, new THREE.Mesh(bodyGeo, mats.propVertexColor), new THREE.Mesh(hornsGeo, mats.gold));
+  sh.position.set(0, 0.015, 0.05);
+  sh.scale.set(0.68, 1.22, 1);
+  g.add(sh, new THREE.Mesh(bodyGeo, mats.propVertexColor));
+  if (gilded) {
+    const hornsGeo = geo.get('merged:story-ox-horns-gold', () => mergeAndDispose(hornParts(null, null)));
+    g.add(new THREE.Mesh(hornsGeo, mats.satinGold));
+  }
   return g;
 }
 
@@ -1305,7 +1407,7 @@ export function createStoryStage(): StoryStageController {
     const onFrame = (update: NonNullable<typeof fxUpdate>) => { fxUpdate = update; };
     if (setupEarlyExtraScene(sceneId, {
       stageGroup: group, mats, spawnActor: place, addProp: putObj,
-      buildStoryOx: () => buildStoryOx(mats, geo),
+      buildStoryOx: (options?: StoryOxOptions) => buildStoryOx(mats, geo, options),
       buildStoryAron: () => buildStoryAron(mats, geo),
       addFx: onFrame,
       trackDisposable(resource) { addCleanup(() => resource.dispose()); },
@@ -1693,7 +1795,7 @@ export function createStoryStage(): StoryStageController {
     // =========================================================================
     if (sceneId === 'agrippas_steps') {
       // Vibrant Bikkurim procession marching toward the Southern Steps!
-      const ox = buildStoryOx(mats, geo);
+      const ox = buildStoryOx(mats, geo, { gildedHorns: true, garland: true });
       const oxStart = standAt(-98, 552);
       const oxEnd = standAt(-98, 536);
       ox.position.set(oxStart[0] * AMAH, oxStart[1] * AMAH, oxStart[2] * AMAH);

@@ -2358,19 +2358,13 @@ class Workshop {
       gold.roughness = roughness;
       return gold;
     };
-    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.3), seam: even('era-floor-seam', 0.3, 0.55) });
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.3), seam: even('era-floor-seam', 0.78, 0.38) });
   }
 
-  /** A floor of golden plates, about 4 amos square, with fine recessed seams between them. */
+  /** Continuous seamless gold-plated cedar floor (I Melachim 6:30 · Middos 4:1). */
   goldFloor(x0: number, x1: number, y0: number, y1: number, half: number): void {
-    const { kit: k, floorGold: { plate, seam } } = this;
-    const gap = 0.03;
-    k.slab(seam, x0, x1, y0, y1 - 0.025, -half, half);
-    const [nx, nz] = [Math.round((x1 - x0) / 4), Math.round(half / 2)];
-    const [dx, dz] = [(x1 - x0) / nx, (half * 2) / nz];
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      k.slab(plate, x0 + i * dx + gap, x0 + (i + 1) * dx - gap, y0, y1, -half + j * dz + gap, -half + (j + 1) * dz - gap);
-    }
+    const { kit: k, floorGold: { plate } } = this;
+    k.slab(plate, x0, x1, y0, y1, -half, half);
   }
 
   /** A wood fire of `radius` amos: charred logs on a bed of ash and coals. Flames and smoke let a click through. */

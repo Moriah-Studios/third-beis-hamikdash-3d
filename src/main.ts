@@ -1980,8 +1980,9 @@ async function boot(): Promise<Temple> {
   };
 
   const startSequence = (
-    id: GuideId, index: number | string, playing: boolean, given?: LightingChoice,
+    id: GuideId, index: number | string, playing: boolean, given?: LightingChoice, fromStory = false,
   ): void => {
+    if (!fromStory && storyTheater?.active) storyTheater.close();
     // What to go back to when the sequence closes: the choice that was asked for, else the light as it stood. A free hour too.
     const lighting: LightingChoice = given ?? sequence?.lighting ?? film.lighting;
     const hour: number | null = given !== undefined ? null : sequence ? sequence.hour : film.manualSolarHour;
@@ -1992,7 +1993,7 @@ async function boot(): Promise<Temple> {
       film.pause();
       const task: Promise<void> = (isFestival(id) ? loadEvents() : loadSequences()).then(() => {
         // In the era that is in view by now. Whoever started the film in the meantime wants to see that.
-        if (asked === request && !film.playing) startSequence(id, index, playing);
+        if (asked === request && !film.playing) startSequence(id, index, playing, given, fromStory);
       }, (error: unknown) => {
         console.error(error);
         if (asked !== request) return;
@@ -2219,7 +2220,7 @@ async function boot(): Promise<Temple> {
               if (today !== 'off') setPresentDay('off');
               if (era !== scene.era) setEra(scene.era, false);
               if (scene.sequence) {
-                startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting);
+                startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting, true);
               } else {
                 leaveSequence();
               }
@@ -3123,6 +3124,7 @@ async function boot(): Promise<Temple> {
   let avodahEra: TempleEraId | '' = '';
   let avodahEarlier = false;
   let avodahAmbientKey: string | undefined;
+  let avodahSunset: number | undefined;
   let avodahSynced = false;
   const avodahBypass = (): boolean => Boolean(
     openAvodah() || openFestival() || storyTheater?.active || playthroughCtrl?.active || film.isTourActive() || guidedTour?.active,
@@ -3217,7 +3219,7 @@ async function boot(): Promise<Temple> {
     const ambientKey = ambientAvodah?.key;
     if (
       avodahSynced && window.id === avodahWindowId && bypassGating === avodahSyncedBypass && era === avodahEra
-      && isEarlier === avodahEarlier && ambientKey === avodahAmbientKey
+      && isEarlier === avodahEarlier && ambientKey === avodahAmbientKey && sunset === avodahSunset
     ) return;
     avodahSynced = true;
     avodahWindowId = window.id;
@@ -3225,7 +3227,8 @@ async function boot(): Promise<Temple> {
     avodahEra = era;
     avodahEarlier = isEarlier;
     avodahAmbientKey = ambientKey;
-    kohanim.setAvodahSchedule(hour, bypassGating);
+    avodahSunset = sunset;
+    kohanim.setAvodahSchedule(hour, bypassGating, sunset);
     makeWayForAmbient();
     earlier?.syncAvodahVisibility();
   };

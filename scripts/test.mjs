@@ -235,12 +235,23 @@ async function checkRambamPass(vite) {
   const anchors = avodahAnchorsFor(era);
   assert.deepEqual(anchors.watch.pos, FESTIVAL_SITES[era].meeting);
   for (const shabbos of [true, false]) {
-    const cast = buildDailyAvodahCast('daily_night_watch', anchors, {}, shabbos);
+    // Pre-dawn inspection (Tamid 1:3, 03:45–04:29 IST): 2 handheld torches on weekdays, 0 on Shabbos.
+    const cast = buildDailyAvodahCast('daily_night_watch', anchors, {}, shabbos, true);
     try {
       cast.update(0);
       assert.equal(cast.actors.filter(actor => actor.spec.prop === 'torch').length, shabbos ? 0 : 2);
+      assert.equal(cast.actors.filter(actor => actor.spec.action === 'warm_hands').length, 0, 'no open Azarah campfire warming party in Bayis Shlishi');
     } finally {
       cast.dispose();
+    }
+    // Earlier night watch (outside 03:45–04:29 IST): no pre-dawn inspection torches or open Azarah hearth.
+    const earlyWatch = buildDailyAvodahCast('daily_night_watch', anchors, {}, shabbos, false);
+    try {
+      earlyWatch.update(0);
+      assert.equal(earlyWatch.actors.filter(actor => actor.spec.prop === 'torch').length, 0);
+      assert.equal(earlyWatch.actors.filter(actor => actor.spec.action === 'warm_hands').length, 0);
+    } finally {
+      earlyWatch.dispose();
     }
     const neilah = buildDailyAvodahCast('daily_evening_neilah', anchors, {}, shabbos);
     try {
@@ -1065,8 +1076,8 @@ async function checkFestivalSurfacesPass5(vite) {
   const code = staging.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(code, /new\s+(?:THREE\.)?PointLight\b/, 'festivalStaging.ts must not allocate a PointLight');
   assert.doesNotMatch(code, /new\s+(?:THREE\.)?(?:SpotLight|RectAreaLight|DirectionalLight)\b/, 'festivalStaging.ts must not allocate any light');
-  assert.equal((code.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 2, "'festival-paint' and 'festival-card' must define TB_NO_POINT_LIGHTS");
-  console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint and festival-card');
+  assert.equal((code.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 3, "'festival-paint', 'festival-card', and 'sukkosLampGold' must define TB_NO_POINT_LIGHTS");
+  console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint, festival-card, and sukkosLampGold');
 }
 
 /**
@@ -3106,6 +3117,86 @@ async function checkPass25(vite) {
   assert.ok(vite, 'vite server required');
 }
 
+async function checkPass26(vite) {
+  console.log('\nPass #26 Gates, Halachic Night Watch, Simchah Glow & Visual Fixes');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Unreal TemplePackData.cpp safe Cite() / CiteList() for plain-string citations
+  const cppSrc = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackData.cpp');
+  assert.ok(
+    cppSrc.includes('V.V->Type == EJson::String')
+    && cppSrc.includes('static TArray<J> CiteList(')
+    && cppSrc.includes('CiteList(PresetEn["citations"])')
+    && cppSrc.includes('CiteList(PresetHe["citations"])'),
+    'TemplePackData.cpp must safely parse plain-string citations via Cite() / CiteList()'
+  );
+  console.log('  PASS  TemplePackData.cpp safe Cite() / CiteList() string citations');
+
+  // 2. All 7 Western Wall esplanade gates in both existingPlatform.ts & presentDayMount.ts, J3DB gate lanes & Kotel Plaza stairs
+  const existingSrc = read('src/builders/existingPlatform.ts');
+  const presentSrc = read('src/builders/presentDayMount.ts');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  for (const gate of ['Ablution', 'Ghawanima', 'Cotton', 'Iron', 'Inspector', 'Mughrabi', 'Chain']) {
+    assert.ok(existingSrc.includes(gate), `existingPlatform.ts must include ${gate} Gate`);
+    assert.ok(presentSrc.includes(gate), `presentDayMount.ts must include ${gate} Gate`);
+  }
+  assert.ok(existingSrc.includes('const addBothSidedGateDoor =') && presentSrc.includes('bothSides = false'),
+    'Western Wall gates must render doors on both sides in existingPlatform.ts and presentDayMount.ts');
+  assert.ok(citySrc.includes('const WESTERN_GATE_LANES:') && citySrc.includes('nearWesternGateLane('),
+    'jerusalemCity.ts must carve WESTERN_GATE_LANES clearances for J3DB buildings');
+  assert.ok(presentSrc.includes('Jewish Quarter western entrance stairs') && presentSrc.includes('Dung Gate'),
+    'presentDayMount.ts must include Jewish Quarter western entrance stairs and Dung Gate approach');
+  console.log('  PASS  All 7 Western Wall gates (both sides), J3DB gate lanes & Kotel Plaza stairs');
+
+  // 3. Night Watch halachic guards & sunsetHour forwarding
+  const seqSrc = read('src/builders/avodahSequences.ts');
+  const livingSrc = read('src/builders/livingAvodah.ts');
+  const mainSrc = read('src/main.ts');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const schedSrc = read('src/data/avodahSchedule.ts');
+  assert.ok(!seqSrc.includes('standBronze') && !seqSrc.includes('ceremonial bronze avukah torch stand'),
+    'avodahSequences.ts must not invent freestanding bronze Night Watch pedestals in the Azarah');
+  assert.ok(livingSrc.includes('export function isPreDawnNow(') && livingSrc.includes('a.tent ? [a.gate.fire, a.firePit.pos] : [a.gate.fire]'),
+    'livingAvodah.ts must gate pre-dawn inspection with isPreDawnNow and omit open Azarah campfire in bayis_shlishi');
+  assert.ok(
+    mainSrc.includes('kohanim.setAvodahSchedule(hour, bypassGating, sunset)')
+    && kohanimSrc.includes('setAvodahSchedule(hour: number, bypassGating: boolean, sunsetHour?: number)')
+    && kohanimSrc.includes('isActivityActiveAtHour(figure.userData.activity as Activity, hour, sunsetHour)')
+    && schedSrc.includes('export function isActivityActiveAtHour(activity: Activity, hour: number, sunsetHour?: number)'),
+    'sunsetHour must be forwarded from main.ts -> kohanim.setAvodahSchedule -> isActivityActiveAtHour'
+  );
+  const { isPreDawnNow } = await vite.ssrLoadModule('/src/builders/livingAvodah.ts');
+  assert.equal(isPreDawnNow(new Date('2026-12-18T02:00:00Z')), true, '04:00 IST is inside pre-dawn inspection');
+  assert.equal(isPreDawnNow(new Date('2026-12-18T20:00:00Z')), false, '22:00 IST is outside pre-dawn inspection');
+  console.log('  PASS  Night Watch halachah, isPreDawnNow & sunsetHour Levi’im forwarding');
+
+  // 4. Simchas Beis HaShoevah golden glow in WebGL2 & TSL
+  const festSrc = read('src/builders/festivalStaging.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    festSrc.includes("name: 'festival-pool'")
+    && festSrc.includes('sukkosLampGold')
+    && festSrc.includes('uSimchah')
+    && tslSrc.includes("case 'festival-pool':")
+    && tslSrc.includes('bindUniform(meta?.uSimchah, 0)'),
+    'festivalStaging.ts and tslShaders.ts must wire festival-pool, sukkosLampGold, and uSimchah'
+  );
+  console.log('  PASS  Simchas Beis HaShoevah festival-pool, sukkosLampGold & uSimchah TSL parity');
+
+  // 5. wrapAvnet clearance, fromStory dismissal, seamless goldFloor & Chuldah teardrop sconces
+  const erasSrc = read('src/builders/templeEras.ts');
+  const huldahSrc = read('src/builders/huldahInteriors.ts');
+  assert.ok(kohanimSrc.includes('envelope?: (theta: number, y: number) => number') && kohanimSrc.includes('sashEnvelope'),
+    'kohanim.ts must apply wrapAvnet envelope clearance');
+  assert.ok(mainSrc.includes('fromStory = false') && mainSrc.includes('if (!fromStory && storyTheater?.active) storyTheater.close();'),
+    'main.ts must support fromStory dismissal when launching sequences outside Story Theater');
+  assert.ok(!erasSrc.includes('const gap = 0.03;') && erasSrc.includes('k.slab(plate, x0, x1, y0, y1, -half, half);'),
+    'templeEras.ts goldFloor() must render a seamless continuous gold slab without dark grid gaps');
+  assert.ok(huldahSrc.includes('Sculpted teardrop oil flame') && huldahSrc.includes('bracketGeo'),
+    'huldahInteriors.ts must build bronze wall brackets and sculpted teardrop oil flames');
+  console.log('  PASS  wrapAvnet clearance, fromStory dismissal, seamless goldFloor & Chuldah teardrop sconces');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -3377,6 +3468,7 @@ async function main() {
     await checkPass23(vite);
     await checkPass24(vite);
     await checkPass25(vite);
+    await checkPass26(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
