@@ -2521,8 +2521,8 @@ async function checkSafariMemoryFixes() {
     && sceneSrc.includes('while (this.environments.size >= MAX_CACHED_ENVIRONMENTS)'),
     'TempleEngine must LRU-cap environments Map in both live and exact modes');
   assert.ok(sceneSrc.includes('if (!this.visibility.exact) {')
-    && sceneSrc.includes('const key = amount < 0.5 ? from : to;'),
-    'blendTimeOfDay must coarsen live solar environment bakes to canonical TimeOfDay presets');
+    && sceneSrc.includes('const nearKey = amount < 0.5 ? from : to;'),
+    'blendSolarKey must coarsen live solar environment bakes to canonical solar keyframes');
   assert.ok(sceneSrc.includes('this.envRig?.dispose();'), 'TempleEngine.dispose must dispose envRig');
   console.log('  PASS  Reusable EnvironmentRig, envSize<=256, LRU cap & coarse live solar bakes');
 
@@ -2957,6 +2957,83 @@ async function checkPass16(vite) {
   console.log(`  PASS  Changelog valid (${CHANGELOG_ENTRIES.length} releases, pure Hebrew, zero forbidden terms)`);
 }
 
+async function checkPass24(vite) {
+  console.log('\nPass #24 Night Sky, City/Terrain Perf, Devir AO, Arcade/Ramchal Polish & Ezra Grounding');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const sceneSrc = read('src/engine/scene.ts');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  const shittahSrc = read('src/builders/shittahVisuals.ts');
+  const pdmSrc = read('src/builders/presentDayMount.ts');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  const cssSrc = read('src/styles/main.css');
+
+  // 1. DEEP_NIGHT keyframe, terrain ring budget, preserved PRESETS.twilight & Safari LRU cap
+  assert.ok(sceneSrc.includes('const DEEP_NIGHT: Preset = {')
+    && sceneSrc.includes("[19.75, 'deep_night'], [24, 'deep_night']")
+    && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, deep_night: DEEP_NIGHT };'),
+    'scene.ts must define DEEP_NIGHT solar keyframe while preserving canonical PRESETS.twilight');
+  assert.ok(sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;')
+    && sceneSrc.includes('const around = 288;')
+    && sceneSrc.includes('const rings = 128;'),
+    'scene.ts must keep MAX_CACHED_ENVIRONMENTS = 4 and reduced 288x128 terrain grid');
+  console.log('  PASS  DEEP_NIGHT keyframe, PRESETS.twilight, MAX_CACHED_ENVIRONMENTS=4 & 288x128 terrain grid');
+
+  // 2. J3DB far-building culling + warm stone skyline tinting
+  assert.ok(citySrc.includes('const isFarLowRise =')
+    && citySrc.includes('distFromOrigin > 650')
+    && citySrc.includes('const warmMix = rawLuma > 0.72'),
+    'jerusalemCity.ts must cull far low-rise J3DB buildings and apply warm limestone skyline tinting');
+  console.log('  PASS  J3DB far low-rise culling & warm limestone skyline tinting');
+
+  // 3. Devir contact AO pads + dispose() (NormalBlending, depthWrite: false, TB_NO_POINT_LIGHTS)
+  assert.ok(shittahSrc.includes("name: 'devir-contact-ao'")
+    && shittahSrc.includes('blending: THREE.NormalBlending')
+    && shittahSrc.includes('depthWrite: false')
+    && shittahSrc.includes("TB_NO_POINT_LIGHTS: ''")
+    && shittahSrc.includes('aoGeo.dispose();')
+    && shittahSrc.includes('aoMat.dispose();')
+    && shittahSrc.includes('aoTex.dispose();'),
+    'shittahVisuals.ts must attach NormalBlending/depthWrite:false/TB_NO_POINT_LIGHTS Devir contact AO pads and dispose them');
+  console.log('  PASS  Devir contact AO pads & dispose() hygiene');
+
+  // 4. Kotel NW arcade recessed cedar doors & backing retaining parapet
+  assert.ok(pdmSrc.includes('Recessed weathered cedar twin service doors with iron strap hinges')
+    && pdmSrc.includes('Continuous recessed warm-masonry gallery wall behind the arcade'),
+    'presentDayMount.ts must include NW arcade recessed cedar doors and backing retaining parapet');
+  console.log('  PASS  Kotel NW arcade recessed cedar doors & backing parapet');
+
+  // 5. Ramchal buildGateEilim pier collars & buildLishkosRamchal dressWindow mullions
+  assert.ok(archSrc.includes('Dedicated masonry pier collar enclosing the gatehouse parapet/merlon line')
+    && archSrc.includes('const dressWindow = (axis: Axis,'),
+    'templeArchitecture.ts must include Ramchal pier collars and dressWindow mullions');
+  console.log('  PASS  Ramchal gateEilim pier collars & lishkos dressWindow mullions');
+
+  // 6. Ezra grounded posts, Rishon Yam clearance, Even HaMa'alos sourceId, pillarSilver & Crowd.finish matrix fix
+  const ezraBlock = lifeSrc.match(/const EZRA: Plan = \{[\s\S]*?\n\};/);
+  assert.ok(ezraBlock && ezraBlock[0].includes('5 gate posts on the paved gate ways inside oldMount')
+    && !ezraBlock[0].includes('...chelPosts('),
+    'harHabayisLife.ts EZRA.posts must be grounded inside oldMount without legacy chelPosts spread');
+  assert.ok(erasSrc.includes('const reach = 7.55 * Math.SQRT1_2;'),
+    'templeEras.ts bayis_rishon Yam washers must use 7.55 * Math.SQRT1_2 clearance');
+  assert.ok(erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');")
+    && erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] }, 1, 'menorah');"),
+    'templeEras.ts must tag Even HaMa’alos sourceId in both buildEzra and buildSheni');
+  assert.ok(erasSrc.includes('const pillarSilver = w.ownMaterial('),
+    'templeEras.ts must define pillarSilver for Mishkan pillar hardware');
+  assert.ok(erasSrc.includes('skinMat.premultiply(invInto);')
+    && !erasSrc.includes('worldToLocal.multiplyMatrices(invInto, e.mesh.matrixWorld);'),
+    'Crowd.finish() must premultiply skinMat by invInto only (never double-applying e.mesh.matrixWorld)');
+  console.log('  PASS  EZRA.posts grounding, Rishon Yam clearance, Even HaMa’alos sourceIds, pillarSilver & Crowd.finish()');
+
+  // 7. .apps-dialog solid #0d0b08 backing
+  assert.ok(cssSrc.includes('background: #0d0b08;'),
+    'src/styles/main.css .apps-dialog must use solid #0d0b08 backing');
+  console.log('  PASS  .apps-dialog solid #0d0b08 backing');
+  assert.ok(vite, 'vite server required');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -3226,6 +3303,7 @@ async function main() {
     await checkPass21(vite);
     checkPass22();
     await checkPass23(vite);
+    await checkPass24(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

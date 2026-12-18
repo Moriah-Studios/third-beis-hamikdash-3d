@@ -4162,7 +4162,7 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   max-height: min(calc(100dvh - 40px), 780px);
   border: 1px solid var(--hud-hair);
   border-radius: 3px;
-  background: rgba(13, 11, 8, 0.98);
+  background: #0d0b08;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(212, 175, 55, 0.18);
   color: var(--hud-ivory);
   transform: translateY(8px);
@@ -4227,8 +4227,8 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   padding-bottom: 28px;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
 }
 .hud .whats-new .apps-body:focus-visible { outline: 2px solid var(--hud-gold); outline-offset: -3px; }
 .news-entry { padding-top: 14px; border-top: 1px solid var(--hud-hair); }

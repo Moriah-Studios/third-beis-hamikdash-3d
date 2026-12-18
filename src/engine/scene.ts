@@ -365,12 +365,34 @@ const PRESETS: Record<TimeOfDay, Preset> = {
 };
 
 /**
- * The sky across 24 solar hours, anchored to the four presets. Deep night holds `twilight` (moon and stars) from
- * dusk until just before dawn. At an anchor hour the preset applies exactly, so the four canonical views are unchanged.
+ * Deep Jerusalem night sky after dusk (~19:45–04:30), distinct from the warm sunset horizon of canonical `twilight` (18:25).
+ * Lower environment and exposure let the moonlit limestone stay subtly legible while altar fires, watch torches,
+ * and the golden Heichal doorway glow dramatically.
  */
-const SOLAR_KEYFRAMES: readonly (readonly [number, TimeOfDay])[] = [
-  [0, 'twilight'], [5, 'twilight'], [6.5, 'tamid_morning'], [12, 'midday'],
-  [15.5, 'tamid_afternoon'], [18.25, 'twilight'], [24, 'twilight'],
+const DEEP_NIGHT: Preset = {
+  bearing: 100, elevation: 24, sunColor: [0.56, 0.72, 1.0], sunIntensity: 0.44,
+  glowBearing: 268, glowElevation: 1,
+  zenith: [0.0028, 0.0072, 0.028], middle: [0.0085, 0.021, 0.068],
+  horizonSun: [0.020, 0.032, 0.082], horizonAnti: [0.015, 0.026, 0.068],
+  glow: [0.006, 0.010, 0.026], discRadiance: 3.1, discSize: 0.014, moon: 1, stars: 1,
+  clouds: 0.45, cloudLit: [0.048, 0.068, 0.135], cloudShade: [0.006, 0.012, 0.030],
+  fogDensity: 0.00046, mist: 0.0022, mistColor: [0.018, 0.028, 0.064], hemisphere: 0.055, environment: 0.28,
+  exposure: 0.62, exposureIndoors: 1.0,
+  bloom: 0.30, bloomThreshold: 1.75, beams: 0.0, lampGlow: 1.15, rooms: 0.78,
+};
+
+type SolarKey = TimeOfDay | 'deep_night';
+const SOLAR_KEYS: readonly SolarKey[] = [...TIMES_OF_DAY, 'deep_night'];
+const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, deep_night: DEEP_NIGHT };
+
+/**
+ * The sky across 24 solar hours, anchored to the four canonical presets plus a post-dusk deep-night keyframe.
+ * After canonical `twilight` (18:25), the sky ramps smoothly down by 19:45 into crisp indigo-navy night until dawn.
+ * At each anchor hour the preset applies exactly, so the four canonical views are unchanged.
+ */
+const SOLAR_KEYFRAMES: readonly (readonly [number, SolarKey])[] = [
+  [0, 'deep_night'], [4.5, 'deep_night'], [6.5, 'tamid_morning'], [12, 'midday'],
+  [15.5, 'tamid_afternoon'], [18.25, 'twilight'], [19.75, 'deep_night'], [24, 'deep_night'],
 ];
 
 const SKY_COLORS = ['zenith', 'middle', 'horizonSun', 'horizonAnti', 'glow', 'cloudLit', 'cloudShade', 'mistColor'] as const;
@@ -383,19 +405,25 @@ const LIGHT_LEVELS = ['glowBearing', 'glowElevation', 'clouds', 'stars', 'fogDen
  */
 function mixPresets(a: Preset, b: Preset, amount: number, out: Preset): Preset {
   const near = amount < 0.5 ? a : b;
+  const sameLight = a.bearing === b.bearing && a.elevation === b.elevation && a.moon === b.moon;
   const light = THREE.MathUtils.smoothstep(Math.abs(amount - 0.5) * 2, 0, 1);
   out.bearing = near.bearing;
   out.elevation = near.elevation;
   out.sunColor = near.sunColor;
   out.discSize = near.discSize;
   out.moon = near.moon;
-  out.sunIntensity = near.sunIntensity * light;
-  out.discRadiance = near.discRadiance * light;
+  out.sunIntensity = sameLight ? lerp(a.sunIntensity, b.sunIntensity, amount) : near.sunIntensity * light;
+  out.discRadiance = sameLight ? lerp(a.discRadiance, b.discRadiance, amount) : near.discRadiance * light;
   for (const key of SKY_COLORS) {
     const color = out[key];
     for (let i = 0; i < 3; i++) color[i] = lerp(a[key][i]!, b[key][i]!, amount);
   }
   for (const key of LIGHT_LEVELS) out[key] = lerp(a[key], b[key], amount);
+  // Keep eastern dawn glow anchored east when ramping out of DEEP_NIGHT (avoid sweeping through south).
+  if (a === DEEP_NIGHT && b.moon === 0) {
+    out.glowBearing = b.glowBearing;
+    out.glowElevation = b.glowElevation;
+  }
   // Exposure is a ratio, so it moves in equal steps of light.
   out.exposure = a.exposure * (b.exposure / a.exposure) ** amount;
   out.exposureIndoors = a.exposureIndoors * (b.exposureIndoors / a.exposureIndoors) ** amount;
@@ -1456,8 +1484,9 @@ export function buildJerusalemTerrain(
   const own = <T extends { dispose(): void }>(item: T): T => { owned.push(item); return item; };
 
   // Polar grid: rings get wider with distance, so detail stays near the mount.
-  const around = 432;
-  const rings = 192;
+  // 288×128 saves 92,160 tris vs 432×192 while keeping Shiloach water basin < -92.0 m and Struthion < -17.84 m.
+  const around = 288;
+  const rings = 128;
   const inner = 112;
   const positions = new Float32Array(around * (rings + 1) * 3);
   for (let r = 0, o = 0; r <= rings; r++) {
@@ -1502,7 +1531,7 @@ export function buildJerusalemTerrain(
   ground.name = 'ground';
   ground.receiveShadow = true;
   group.add(ground);
-  const [tileA, tileR] = [36, 48];
+  const [tileA, tileR] = [24, 32];
   const tiles: Uint32Array[] = [];
   const coarseTiles: Uint32Array[] = [];
   const tileBounds: { box: THREE.Box3; spheres: THREE.Sphere[] }[] = [];
@@ -1977,10 +2006,10 @@ export function buildJerusalemTerrain(
   const copse = (x: number, z: number) => THREE.MathUtils.smoothstep(fbm(x * 0.009 + 31, z * 0.009 - 4, 3), 0.05, 0.3);
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.85]], 1740, 145, 620, grove, olive, 0.25, detailNear);
-  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.55]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.8]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
-  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.55]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.55]], 1740, 145, 620, grove, olive, 0.25, detailNear);
+  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.32]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
+  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
   scatter('outcrops', 200, [[rockGeometry(2), 0], [rockGeometry(1), 0.1], [rockGeometry(0), 0.26]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
 
@@ -2550,8 +2579,8 @@ export class TempleEngine {
   private lastSkyBakeTime = -1e9;
   private readonly sky: ReturnType<typeof createSkyDome>;
   private readonly pmrem: THREE.PMREMGenerator | null;
-  private readonly environments = new Map<TimeOfDay | number, { texture: THREE.Texture; dispose(): void }>();
-  private environmentKey: TimeOfDay | number = 'tamid_morning';
+  private readonly environments = new Map<SolarKey | number, { texture: THREE.Texture; dispose(): void }>();
+  private environmentKey: SolarKey | number = 'tamid_morning';
   private environmentLight = PRESETS.tamid_morning;
   private readonly stepLight = structuredClone(PRESETS.tamid_morning);
   private contextLost = false;
@@ -2875,29 +2904,40 @@ export class TempleEngine {
     const [h0, from] = SOLAR_KEYFRAMES[i - 1]!;
     const [h1, to] = SOLAR_KEYFRAMES[i]!;
     const t = (h - h0) / (h1 - h0);
-    if (from === to || t < 1e-6) this.setTimeOfDay(from);
-    else if (t > 1 - 1e-6) this.setTimeOfDay(to);
-    else this.blendTimeOfDay(from, to, THREE.MathUtils.smoothstep(t, 0, 1));
+    if (from === to || t < 1e-6) this.applySolarKey(from);
+    else if (t > 1 - 1e-6) this.applySolarKey(to);
+    else this.blendSolarKey(from, to, THREE.MathUtils.smoothstep(t, 0, 1));
     this.solarHour = h;
+  }
+
+  private applySolarKey(key: SolarKey): void {
+    this.preset = key === 'deep_night' ? 'twilight' : key;
+    this.applyPreset(SOLAR_PRESETS[key], key);
   }
 
   /** The light between two presets, 0..1. Reflections follow in fine steps only in exact capture mode. */
   blendTimeOfDay(from: TimeOfDay, to: TimeOfDay, amount: number): void {
-    this.preset = amount < 0.5 ? from : to;
+    this.blendSolarKey(from, to, amount);
+  }
+
+  private blendSolarKey(from: SolarKey, to: SolarKey, amount: number): void {
+    const nearKey = amount < 0.5 ? from : to;
+    this.preset = nearKey === 'deep_night' ? 'twilight' : nearKey;
+    const fromPreset = SOLAR_PRESETS[from];
+    const toPreset = SOLAR_PRESETS[to];
     if (!this.visibility.exact) {
       // Live scrubbing smoothly blends sky/sun/fog every frame while snapping the PMREM cubemap to the nearest
-      // canonical TimeOfDay preset so live 24h sweeps never churn GPU framebuffers or shader pipelines.
-      const key = amount < 0.5 ? from : to;
-      this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount, this.mixedLight), key, PRESETS[key]);
+      // solar keyframe so live 24h sweeps never churn GPU framebuffers or shader pipelines.
+      this.applyPreset(mixPresets(fromPreset, toPreset, amount, this.mixedLight), nearKey, SOLAR_PRESETS[nearKey]);
       return;
     }
     const steps = 16;
     const step = Math.round(amount * steps);
-    const key = step === 0 ? from : step === steps ? to : (TIMES_OF_DAY.indexOf(from) * TIMES_OF_DAY.length + TIMES_OF_DAY.indexOf(to)) * steps + step;
+    const key = step === 0 ? from : step === steps ? to : (SOLAR_KEYS.indexOf(from) * SOLAR_KEYS.length + SOLAR_KEYS.indexOf(to)) * steps + step;
     // Bake from the exact step, so that frames drawn in any order match.
     const light = typeof key === 'number'
-      ? mixPresets(PRESETS[from], PRESETS[to], step / steps, this.stepLight) : PRESETS[key];
-    this.applyPreset(mixPresets(PRESETS[from], PRESETS[to], amount, this.mixedLight), key, light);
+      ? mixPresets(fromPreset, toPreset, step / steps, this.stepLight) : SOLAR_PRESETS[key];
+    this.applyPreset(mixPresets(fromPreset, toPreset, amount, this.mixedLight), key, light);
   }
 
   private resetEnvironments(): void {
@@ -2959,7 +2999,7 @@ export class TempleEngine {
     u.uMist.value.set(...p.mistColor, p.mist);
   }
 
-  private applyPreset(p: Preset, key: TimeOfDay | number, environmentLight = p): void {
+  private applyPreset(p: Preset, key: SolarKey | number, environmentLight = p): void {
     this.light = p;
     this.environmentKey = key;
     this.environmentLight = environmentLight;

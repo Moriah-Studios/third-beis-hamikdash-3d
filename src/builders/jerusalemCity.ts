@@ -1481,7 +1481,17 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
     }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const radius = Math.hypot(x1 - x0, z1 - z0) / 2;
-    if (nearArchaeologicalLandmark(cx, cz, radius) || modernPerimeter(true).nearest(cx, cz, radius + 7)) {
+    const distFromOrigin = Math.hypot(cx, cz);
+    const buildingHeight = topY - botY;
+    // Cull distant low/mid-rise buildings covered by the Bing aerial terrain while keeping all
+    // foreground Old City buildings (<= 650 m), prominent midground structures (650..1200 m, >= 14 m),
+    // and tall Jerusalem skyline towers (>= 26 m or towerMix > 0.25). Saves ~199k tris in bayis_shlishi.
+    const isFarLowRise =
+      distFromOrigin > 650 &&
+      !(distFromOrigin <= 1200 && buildingHeight >= 14) &&
+      buildingHeight < 26 &&
+      towerMix <= 0.25;
+    if (isFarLowRise || nearArchaeologicalLandmark(cx, cz, radius) || modernPerimeter(true).nearest(cx, cz, radius + 7)) {
       off += n * 4 + triCount * 3;
       continue;
     }
@@ -1490,9 +1500,14 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
     botY += seatDy;
     topY += seatDy;
 
-    const linR = srgbByteToLinear(r);
-    const linG = srgbByteToLinear(g);
-    const linB = srgbByteToLinear(bl);
+    // Subtle warm Jerusalem limestone variation so distant towers never read as flat uniform white boxes.
+    const rawLuma = (r * 0.2126 + g * 0.7152 + bl * 0.0722) / 255;
+    const bHash = (((b * 2654435761) >>> 24) & 0xff) / 255;
+    const stoneTone = 0.86 + bHash * 0.14;
+    const warmMix = rawLuma > 0.72 ? (rawLuma - 0.72) * 1.15 : 0;
+    const linR = srgbByteToLinear(r) * stoneTone * (1 - warmMix * 0.06);
+    const linG = srgbByteToLinear(g) * stoneTone * (1 - warmMix * 0.11);
+    const linB = srgbByteToLinear(bl) * stoneTone * (1 - warmMix * 0.20);
 
     const rBaseVert = rVertCursor;
     for (let i = 0; i < n; i++) {
@@ -1623,9 +1638,9 @@ function buildModernHeroAccents(
   {
     const hx = -439.4, hz = 307.0;
     const crownY = Math.max(9.8, terrainHeightAt(hx, hz) + 23.0);
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(8.5, 8.8, 6.6, 24).translate(hx, crownY + 2.5, hz), shishTile));
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(9.0, 9.0, 0.9, 24).translate(hx, crownY + 5.6, hz), shishTile));
-    whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(8.4, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(hx, crownY + 5.8, hz), shishTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(8.5, 8.8, 6.6, 16).translate(hx, crownY + 2.5, hz), shishTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(9.0, 9.0, 0.9, 16).translate(hx, crownY + 5.6, hz), shishTile));
+    whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(8.4, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(hx, crownY + 5.8, hz), shishTile));
   }
 
   // 2. Tiferet Yisrael Synagogue (Reconstructed Jewish Quarter Landmark) at [-347.2, +244.5]
@@ -1634,9 +1649,9 @@ function buildModernHeroAccents(
     const ty = terrainHeightAt(tx, tz);
     addBoxMeshPart(limestone, tx - 10.5, tx + 10.5, ty - 8, ty + 20.5, tz - 10.5, tz + 10.5, stoneTile);
     addBoxMeshPart(trim, tx - 11.1, tx + 11.1, ty + 20.2, ty + 21.6, tz - 11.1, tz + 11.1, shishTile);
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 7.2, 5.4, 16).translate(tx, ty + 24.1, tz), shishTile));
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(7.3, 7.3, 0.8, 16).translate(tx, ty + 26.8, tz), shishTile));
-    whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(6.7, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(tx, ty + 27.0, tz), shishTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 7.2, 5.4, 14).translate(tx, ty + 24.1, tz), shishTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(7.3, 7.3, 0.8, 14).translate(tx, ty + 26.8, tz), shishTile));
+    whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(6.7, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(tx, ty + 27.0, tz), shishTile));
   }
 
   // 3. Tower of David / Jerusalem Citadel (Migdal David & Phasael Bastion) at [-727.6, +166.7]
@@ -1671,10 +1686,10 @@ function buildModernHeroAccents(
     const bx = -675.6, bz = 662.4;
     const by = terrainHeightAt(bx, bz);
     // Circular sandstone rotunda & iconic steep dark-slate conical dome
-    religiousStone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(13.5, 14.2, 18, 20).translate(bx, by + 6, bz), stoneTile));
-    religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(14.6, 14.6, 1.2, 20).translate(bx, by + 15.2, bz), shishTile));
-    religiousSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.6, 14.2, 14.5, 20).translate(bx, by + 22.8, bz), shishTile));
-    religiousWhiteDomes.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.8, 2.0, 3.6, 12).translate(bx, by + 31.2, bz), shishTile));
+    religiousStone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(13.5, 14.2, 18, 16).translate(bx, by + 6, bz), stoneTile));
+    religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(14.6, 14.6, 1.2, 16).translate(bx, by + 15.2, bz), shishTile));
+    religiousSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.6, 14.2, 14.5, 16).translate(bx, by + 22.8, bz), shishTile));
+    religiousWhiteDomes.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.8, 2.0, 3.6, 10).translate(bx, by + 31.2, bz), shishTile));
     // Adjacent tall square bell tower with pyramidal dark-slate roof
     const tx = bx + 20, tz = bz + 12;
     addBoxMeshPart(religiousStone, tx - 4.6, tx + 4.6, by - 6, by + 33, tz - 4.6, tz + 4.6, stoneTile);
@@ -1757,7 +1772,7 @@ function buildModernHeroAccents(
     const shx = -3135.1, shz = 545.7;
     const shy = terrainHeightAt(shx, shz);
     addBoxMeshPart(trim, shx - 24, shx + 24, shy - 8, shy + 3.5, shz - 22, shz + 22, shishTile);
-    whiteDome.push(makeOnionDome(shx, shy + 3.2, shz, 13.5, 16.5, 24));
+    whiteDome.push(makeOnionDome(shx, shy + 3.2, shz, 13.5, 16.5, 16));
     // Contrasting black basalt monolith wall beside the white dome (Sons of Light vs Sons of Darkness)
     addBoxMeshPart(darkSlate, shx + 17, shx + 20.5, shy + 2, shy + 21.5, shz - 16, shz + 16, shishTile);
   }
@@ -1812,9 +1827,9 @@ function buildModernHeroAccents(
     const ux = 710.8, uz = -1632.5;
     const uy = terrainHeightAt(ux, uz);
     addBoxMeshPart(limestone, ux - 18, ux + 18, uy - 10, uy + 14, uz - 16, uz + 16, stoneTile);
-    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(5.0, 5.8, 42, 16).translate(ux, uy + 33, uz), shishTile));
-    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 6.2, 4.5, 16).translate(ux, uy + 53, uz), shishTile));
-    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.6, 5.2, 4.0, 16).translate(ux, uy + 57, uz), shishTile));
+    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(5.0, 5.8, 42, 12).translate(ux, uy + 33, uz), shishTile));
+    trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 6.2, 4.5, 12).translate(ux, uy + 53, uz), shishTile));
+    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.6, 5.2, 4.0, 12).translate(ux, uy + 57, uz), shishTile));
   }
 
   // 15. Augusta Victoria Bell Tower Spire on Mount Scopus / Olive Ridge at [1228.4, -948.5]
@@ -1953,7 +1968,11 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <common>', '#include <common>\nvarying float vTowerMix;\nvarying vec2 vWallUv;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         // Cool glass-and-limestone tone on tall modern towers visible even across the skyline
-        vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.84, 0.94), vTowerMix * 0.55);
+        vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.74, 0.81, 0.90), vTowerMix * 0.62);
+        // Subtle macro facade bands remain softly legible at skyline distance so tall towers avoid flat white glare
+        float macroBand = smoothstep(0.32, 0.42, fract(vWallUv.y / 6.8)) * (1.0 - smoothstep(0.72, 0.82, fract(vWallUv.y / 6.8)));
+        float heightAo = mix(0.84, 1.0, smoothstep(0.0, 10.0, vWallUv.y));
+        baseTint *= mix(1.0, mix(0.95, 0.78, vTowerMix), macroBand * 0.65) * heightAo;
         diffuseColor.rgb = baseTint;
         float wPx = max(length(dFdx(vWallUv)), length(dFdy(vWallUv)));
         float wDetail = 1.0 - smoothstep(0.25, 1.4, wPx);

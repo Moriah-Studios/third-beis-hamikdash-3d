@@ -46,6 +46,8 @@ export interface ShittahController {
   update: (elapsed: number) => void;
   /** Light of the hour for the flames and the smoke. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
+  /** Dispose auxiliary variant resources (e.g. Devir contact AO texture/geometry/material). */
+  dispose?: () => void;
 }
 
 const signs = [-1, 1] as const;
@@ -1284,6 +1286,67 @@ export function buildShittahVisuals(
     return figure;
   };
 
+  // Shared soft radial contact AO decal (zero DOM dependency, NormalBlending, depthWrite: false, zero PointLights).
+  const aoSize = 64;
+  const aoPixels = new Uint8Array(aoSize * aoSize * 4);
+  for (let y = 0; y < aoSize; y++) {
+    for (let x = 0; x < aoSize; x++) {
+      const dx = (x + 0.5) / aoSize * 2 - 1;
+      const dy = (y + 0.5) / aoSize * 2 - 1;
+      const d = Math.min(1, Math.hypot(dx, dy));
+      const falloff = (1 - d * d);
+      const alpha = Math.round(falloff * falloff * 0.46 * 255);
+      const o = (y * aoSize + x) * 4;
+      aoPixels[o] = 36;
+      aoPixels[o + 1] = 22;
+      aoPixels[o + 2] = 6;
+      aoPixels[o + 3] = alpha;
+    }
+  }
+  const aoTex = new THREE.DataTexture(aoPixels, aoSize, aoSize, THREE.RGBAFormat);
+  aoTex.colorSpace = THREE.SRGBColorSpace;
+  aoTex.needsUpdate = true;
+  const aoGeo = new THREE.PlaneGeometry(1, 1);
+  aoGeo.rotateX(-Math.PI / 2);
+  const aoMat = new THREE.MeshStandardMaterial({
+    name: 'devir-contact-ao',
+    color: 0xffffff,
+    map: aoTex,
+    roughness: 1,
+    metalness: 0,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    side: THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  aoMat.defines = { ...aoMat.defines, TB_NO_POINT_LIGHTS: '' };
+  const aoMeshes: THREE.Mesh[] = [];
+  const attachContactAo = (parent: THREE.Object3D, tag: string, unitScale: number, sx: number, sz: number, ox = 0, oz = 0): void => {
+    if (parent.children.some((c) => c.userData.devirContactAo === tag)) return;
+    const decal = new THREE.Mesh(aoGeo, aoMat);
+    decal.name = `${tag} contact AO`;
+    decal.userData.devirContactAo = tag;
+    decal.userData.noHit = true;
+    decal.castShadow = false;
+    decal.receiveShadow = false;
+    decal.renderOrder = 1;
+    decal.position.set(ox * unitScale, 0.012 * unitScale, oz * unitScale);
+    decal.scale.set(sx * unitScale, 1, sz * unitScale);
+    parent.add(decal);
+    aoMeshes.push(decal);
+  };
+  const syncDevirContactAo = (root: THREE.Object3D, cheruvName: string, aronName: string, unitScale: number): void => {
+    root.traverse((o) => {
+      if (o.name === cheruvName) attachContactAo(o, 'cheruv-ao', unitScale, 1.85, 2.25, 0.22, 0);
+      else if (o.name === aronName) attachContactAo(o, 'aron-ao', unitScale, 2.15, 3.15, 0, 0);
+    });
+  };
+  // Bayis Shlishi vessels live inside refs.vessels in amos; AO decals follow shiftEvenHashtiyah automatically.
+  syncDevirContactAo(refs.vessels, 'Olivewood cheruv', 'Aron HaBris', 1);
+
   const DEV_SHIFT_VESSELS = new Set([
     'Aron HaBris',
     'Kapores',
@@ -1551,6 +1614,10 @@ export function buildShittahVisuals(
       }
       if (devirMoved) controller.onMoved?.();
     }
+    if (era === 'bayis_rishon') {
+      // Bayis Rishon vessel copies live in metres; attach matching contact AO decals synced with rambam_west shift.
+      syncDevirContactAo(root, 'copy: Olivewood cheruv', 'copy: Aron HaBris', AMAH);
+    }
     const outside = seferTorahPosition === 'outside_ryehudah';
     showInnerScroll(root, materials, !outside);
     for (const stand of all('copy: Aron HaBris')) {
@@ -1576,6 +1643,13 @@ export function buildShittahVisuals(
     setAtmosphere: (state) => {
       lastAtmosphere = state;
       for (const v of builtVessels) v.setAtmosphere?.(state);
+    },
+    dispose: () => {
+      for (const m of aoMeshes) m.parent?.remove(m);
+      aoMeshes.length = 0;
+      aoGeo.dispose();
+      aoMat.dispose();
+      aoTex.dispose();
     },
   };
   return controller;
