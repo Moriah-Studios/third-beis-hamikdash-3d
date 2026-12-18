@@ -13,6 +13,7 @@
     {"Name":"Interchange","Enabled":true},
     {"Name":"GLTFImporter","Enabled":true,"Optional":true,"TargetAllowList":["Editor"]},
     {"Name":"ProceduralMeshComponent","Enabled":true},
-    {"Name":"Niagara","Enabled":true,"Optional":true}
+    {"Name":"Niagara","Enabled":true},
+    {"Name":"XRBase","Enabled":true}
   ]
 }

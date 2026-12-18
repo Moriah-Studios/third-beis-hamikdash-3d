@@ -14,6 +14,8 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     GENERATED_BODY()
   public:
     ATemplePackLoader();
+    UPROPERTY(EditAnywhere, Category = "Temple")
+    bool bEnableNaniteOnImportedMeshes = false;
     UFUNCTION(BlueprintCallable, Category = "Temple")
     bool LoadPackFromDirectory(FString PackRootPath);
     UFUNCTION(BlueprintCallable, Category = "Temple")

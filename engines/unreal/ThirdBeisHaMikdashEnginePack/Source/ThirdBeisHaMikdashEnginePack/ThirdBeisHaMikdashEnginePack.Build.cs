@@ -6,11 +6,11 @@ public class ThirdBeisHaMikdashEnginePack : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "UMG", "HTTP"
+            "Core", "CoreUObject", "Engine", "UMG", "HTTP", "Slate", "SlateCore", "Niagara"
         });
         PrivateDependencyModuleNames.AddRange(new[] {
             "Json", "JsonUtilities", "InterchangeCore", "InterchangeEngine",
-            "InterchangeImport", "ProceduralMeshComponent", "Slate", "SlateCore"
+            "InterchangeImport", "ProceduralMeshComponent", "InputCore", "HeadMountedDisplay", "XRBase"
         });
         AddEngineThirdPartyPrivateStaticDependencies(Target, "zlib", "OpenSSL");
         bUseUnity = false;

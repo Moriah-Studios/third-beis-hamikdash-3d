@@ -1,0 +1,80 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "TempleExperienceBootstrap.generated.h"
+
+class UNiagaraSystem;
+class ATemplePackLoader;
+class STemplePackOverlay;
+
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleVfxBinding
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, Category="Temple")
+    TSoftObjectPtr<UNiagaraSystem> AltarFire;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    TSoftObjectPtr<UNiagaraSystem> SmokePillar;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    TSoftObjectPtr<UNiagaraSystem> Menorah;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    TSoftObjectPtr<UNiagaraSystem> Ketores;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    TSoftObjectPtr<UNiagaraSystem> Spring;
+};
+
+UCLASS()
+class THIRDBEISHAMIKDASHENGINEPACK_API ATempleExperienceBootstrap : public AActor
+{
+    GENERATED_BODY()
+public:
+    ATempleExperienceBootstrap();
+    UPROPERTY(EditAnywhere, Category="Temple")
+    FString PackDirectory;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    FString ReleaseTag = TEXT("v1.2.0");
+    UPROPERTY(EditAnywhere, Category="Temple")
+    bool bShowBuiltInSlateHud = true;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    bool bEnableNaniteOnImportedMeshes = false;
+    UPROPERTY(EditAnywhere, Category="Temple")
+    FTempleVfxBinding Effects;
+    UPROPERTY(EditAnywhere, Category="Temple", meta=(ClampMin="0", ClampMax="24"))
+    float SolarHour = 12;
+    UPROPERTY(Transient)
+    TObjectPtr<ATemplePackLoader> Loader;
+    UFUNCTION(BlueprintCallable, Category="Temple")
+    void SetSolarHour(float Hour);
+    FString AvodahLabel(bool Hebrew) const;
+    bool bFailed = false;
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+private:
+    UPROPERTY(Transient)
+    TObjectPtr<class UTemplePackDownloader> Downloader;
+    UPROPERTY(VisibleAnywhere, Category="Temple")
+    TObjectPtr<class UDirectionalLightComponent> Sun;
+    UPROPERTY(VisibleAnywhere, Category="Temple")
+    TObjectPtr<class UDirectionalLightComponent> Moon;
+    UPROPERTY()
+    TObjectPtr<class UStaticMesh> Shape;
+    UPROPERTY()
+    TObjectPtr<class UMaterialInterface> Tint;
+    TArray<TWeakObjectPtr<USceneComponent>> Spawned;
+    TSharedPtr<STemplePackOverlay> Overlay;
+    TWeakObjectPtr<APawn> Previous;
+    TWeakObjectPtr<APawn> Explorer;
+    bool bOwnLoader = false;
+    bool bOldCursor = false;
+    int32 Window = INDEX_NONE;
+    UFUNCTION()
+    void Ready(bool Success, FString Path);
+    UFUNCTION()
+    void Failed(FString Reason);
+    UFUNCTION()
+    void Refresh();
+    void RebindEffects();
+    void ClearEffects();
+};

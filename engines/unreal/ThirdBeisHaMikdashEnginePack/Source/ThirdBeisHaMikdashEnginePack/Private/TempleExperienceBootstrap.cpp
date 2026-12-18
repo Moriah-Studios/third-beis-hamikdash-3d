@@ -1,0 +1,269 @@
+#include "TempleExperienceBootstrap.h"
+#include "TempleExplorerPawn.h"
+#include "TemplePackDownloader.h"
+#include "TemplePackLoader.h"
+#include "TemplePackSlateOverlay.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/RectLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+struct FService
+{
+    float Until;
+    const TCHAR* Id;
+    const TCHAR* English;
+    const TCHAR* Hebrew;
+};
+constexpr FService Services[] = {
+    {9, TEXT("tamid_morning"), TEXT("Morning Tamid"), TEXT("תמיד של שחר")},
+    {14.5f, TEXT("midday_korbanos"), TEXT("Midday offerings"), TEXT("קרבנות היום")},
+    {17.25f, TEXT("tamid_afternoon"), TEXT("Afternoon Tamid"), TEXT("תמיד של בין הערביים")},
+    {19, TEXT("evening_lamps"), TEXT("Evening lamps"), TEXT("הדלקת הנרות")},
+    {24, TEXT("night_watch"), TEXT("Night watch"), TEXT("שמירת הלילה")}
+};
+}
+
+ATempleExperienceBootstrap::ATempleExperienceBootstrap()
+{
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Rig")));
+    Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
+    Moon = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Moon"));
+    auto Sky = CreateDefaultSubobject<USkyLightComponent>(TEXT("Sky"));
+    auto Air = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Air"));
+    auto Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
+    auto Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
+    USceneComponent* Parts[] = {Sun, Moon, Sky, Air, Fog, Clouds};
+    for (auto Part : Parts)
+    {
+        Part->SetupAttachment(RootComponent);
+        Part->SetMobility(EComponentMobility::Movable);
+    }
+    Sun->SetAtmosphereSunLight(true);
+    Moon->SetAtmosphereSunLight(true);
+    Moon->SetAtmosphereSunLightIndex(1);
+    Sun->SetUseTemperature(true);
+    Moon->SetUseTemperature(true);
+    Sky->SetRealTimeCapture(true);
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+    Shape = Sphere.Object;
+    Tint = Material.Object;
+}
+
+void ATempleExperienceBootstrap::BeginPlay()
+{
+    Super::BeginPlay();
+    auto PC = GetWorld()->GetFirstPlayerController();
+    if (!PC || !PC->IsLocalController())
+        return;
+    Loader = Cast<ATemplePackLoader>(UGameplayStatics::GetActorOfClass(this, ATemplePackLoader::StaticClass()));
+    bOwnLoader = !Loader;
+    if (bOwnLoader)
+        Loader = GetWorld()->SpawnActor<ATemplePackLoader>();
+    if (!Loader)
+        return;
+    Loader->bEnableNaniteOnImportedMeshes = bEnableNaniteOnImportedMeshes;
+    Loader->OnLayersChanged.AddDynamic(this, &ATempleExperienceBootstrap::Refresh);
+    Loader->OnError.AddDynamic(this, &ATempleExperienceBootstrap::Failed);
+    SetSolarHour(SolarHour);
+    Previous = PC->GetPawn();
+    Explorer = GetWorld()->SpawnActor<ATempleExplorerPawn>(
+        Loader->GetActorLocation() + FVector(12500, 0, 4200), FRotator(0, 180, 0));
+    if (Explorer.IsValid())
+    {
+        PC->Possess(Explorer.Get());
+        PC->SetControlRotation(FRotator(0, 180, 0));
+    }
+    if (bShowBuiltInSlateHud && GetWorld()->GetGameViewport())
+    {
+        Overlay = SNew(STemplePackOverlay).Bootstrap(this);
+        GetWorld()->GetGameViewport()->AddViewportWidgetContent(Overlay.ToSharedRef());
+        bOldCursor = PC->bShowMouseCursor;
+        PC->bShowMouseCursor = true;
+        PC->SetInputMode(FInputModeGameAndUI());
+    }
+    if (!PackDirectory.IsEmpty())
+        Ready(true, PackDirectory);
+    else
+    {
+        Downloader = NewObject<UTemplePackDownloader>(this);
+        Downloader->OnCompleted.AddDynamic(this, &ATempleExperienceBootstrap::Ready);
+        Downloader->Download(ReleaseTag);
+    }
+}
+
+void ATempleExperienceBootstrap::Ready(bool Success, FString Path)
+{
+    if (!Success)
+        Failed(Path);
+    else if (IsValid(Loader) && Loader->LoadPackFromDirectory(Path) && !Loader->LoadEra(TEXT("bayis_shlishi")))
+        Failed(TEXT("Missing initial era"));
+}
+
+void ATempleExperienceBootstrap::Failed(FString Reason)
+{
+    UE_LOG(LogTemp, Error, TEXT("Temple Pack: %s"), *Reason);
+    bFailed = true;
+    if (Overlay)
+        Overlay->Rebuild();
+}
+
+FString ATempleExperienceBootstrap::AvodahLabel(bool Hebrew) const
+{
+    const auto& Service = Services[Window == INDEX_NONE ? 4 : Window];
+    return Hebrew ? Service.Hebrew : Service.English;
+}
+
+void ATempleExperienceBootstrap::SetSolarHour(float Hour)
+{
+    SolarHour = FMath::IsFinite(Hour) ? FMath::Clamp(Hour, 0.f, 24.f) : 12.f;
+    // Equinox at Jerusalem latitude, local solar noon due south.
+    const double Angle = (SolarHour - 12.) * PI / 12.;
+    const double Lat = FMath::DegreesToRadians(31.78);
+    const FVector ToSun(-FMath::Sin(Angle), FMath::Sin(Lat)*FMath::Cos(Angle), FMath::Cos(Lat)*FMath::Cos(Angle));
+    Sun->SetWorldRotation((-ToSun).Rotation());
+    Moon->SetWorldRotation(ToSun.Rotation());
+    Sun->SetIntensity(85000 * FMath::Max(0., ToSun.Z));
+    Moon->SetIntensity(.3 * FMath::Max(0., -ToSun.Z));
+    Sun->SetTemperature(2600 + 3700 * FMath::Clamp(ToSun.Z * 2., 0., 1.));
+    Moon->SetTemperature(7500 - 800 * ToSun.Z);
+    int32 Next = SolarHour < 5.5f ? 4 : 0;
+    while (Next < 4 && SolarHour >= Services[Next].Until)
+        ++Next;
+    if (Next != Window)
+    {
+        Window = Next;
+        RebindEffects();
+    }
+}
+
+void ATempleExperienceBootstrap::ClearEffects()
+{
+    for (auto Part : Spawned)
+        if (Part.IsValid())
+            Part->DestroyComponent();
+    Spawned.Reset();
+}
+
+void ATempleExperienceBootstrap::Refresh()
+{
+    if (Overlay)
+        Overlay->Rebuild();
+    RebindEffects();
+}
+
+void ATempleExperienceBootstrap::RebindEffects()
+{
+    ClearEffects();
+    if (!IsValid(Loader))
+        return;
+    bool bLampGlow = false;
+    for (const auto& Anchor : Loader->Anchors)
+    {
+        USceneComponent* Socket = Anchor.Component;
+        if (!IsValid(Socket))
+            continue;
+        auto Spawn = [&](const TSoftObjectPtr<UNiagaraSystem>& Asset, FVector Size, FLinearColor Color)
+        {
+            if (auto System = Asset.LoadSynchronous())
+            {
+                auto FX = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Socket, FVector::ZeroVector,
+                    FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
+                if (FX)
+                    Spawned.Add(FX);
+                return;
+            }
+            auto Marker = NewObject<UStaticMeshComponent>(this);
+            Marker->SetupAttachment(Socket);
+            Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Marker->SetCastShadow(false);
+            Marker->SetStaticMesh(Shape);
+            Marker->SetAbsolute(false, true, true);
+            Marker->RegisterComponent();
+            Marker->SetWorldScale3D(Size / 100.);
+            Marker->SetWorldLocation(Socket->GetComponentLocation() + FVector(0, 0, Size.Z / 2));
+            if (auto MID = Marker->CreateDynamicMaterialInstance(0, Tint))
+                MID->SetVectorParameterValue(TEXT("Color"), Color);
+            Spawned.Add(Marker);
+
+            // Limit fallback lighting to the altar and one shared lamp glow.
+            const bool Lamp = Anchor.Id.StartsWith(TEXT("vfx-menorah-lamp-"));
+            if (Color.R > 1 && (!Lamp || !bLampGlow))
+            {
+                bLampGlow |= Lamp;
+                auto Glow = NewObject<URectLightComponent>(this);
+                Glow->SetMobility(EComponentMobility::Movable);
+                Glow->SetupAttachment(Socket);
+                Glow->SetAbsolute(false, true, true);
+                Glow->SetCastShadows(false);
+                Glow->SetLightColor(FLinearColor(1.f, .42f, .12f));
+                Glow->SetIntensity(Lamp ? 18.f : 450.f);
+                Glow->SetAttenuationRadius(Lamp ? 120.f : 450.f);
+                Glow->SetSourceWidth(Lamp ? 8.f : 80.f);
+                Glow->SetSourceHeight(Lamp ? 4.f : 80.f);
+                Glow->RegisterComponent();
+                Glow->SetWorldLocationAndRotation(Socket->GetComponentLocation() +
+                    FVector(0, 0, Lamp ? 6 : 65), FRotator(-90, 0, 0));
+                Spawned.Add(Glow);
+            }
+        };
+        if (Anchor.Id == "vfx-altar-fire")
+        {
+            Spawn(Effects.AltarFire, FVector(95,95,140), FLinearColor(12,3,.1));
+            // Avos 5:5, upright above the same exported fire anchor.
+            Spawn(Effects.SmokePillar, FVector(24,24,900), FLinearColor(.3,.3,.3));
+        }
+        else if (Anchor.Id == "vfx-ketores" && (Window == 0 || Window == 2))
+            Spawn(Effects.Ketores, FVector(8,8,100), FLinearColor(.6,.6,.55));
+        else if (Anchor.Id.StartsWith(TEXT("vfx-menorah-lamp-")) && Window >= 3)
+            Spawn(Effects.Menorah, FVector(2,2,5), FLinearColor(24,9,.3));
+        else if (Anchor.Id == "vfx-water-source")
+            Spawn(Effects.Spring, FVector(40,40,5), FLinearColor(.05,.45,.9));
+    }
+}
+
+void ATempleExperienceBootstrap::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (Downloader)
+        Downloader->Cancel();
+    ClearEffects();
+    if (auto PC = GetWorld()->GetFirstPlayerController())
+    {
+        if (Explorer.IsValid() && PC->GetPawn() == Explorer.Get() && Previous.IsValid())
+            PC->Possess(Previous.Get());
+        if (Overlay)
+        {
+            PC->bShowMouseCursor = bOldCursor;
+            PC->SetInputMode(FInputModeGameOnly());
+        }
+    }
+    if (Overlay && GetWorld()->GetGameViewport())
+        GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+    Overlay.Reset();
+    if (Explorer.IsValid())
+        Explorer->Destroy();
+    if (IsValid(Loader))
+    {
+        Loader->OnLayersChanged.RemoveAll(this);
+        Loader->OnError.RemoveAll(this);
+        if (bOwnLoader)
+            Loader->Destroy();
+    }
+    Super::EndPlay(Reason);
+}

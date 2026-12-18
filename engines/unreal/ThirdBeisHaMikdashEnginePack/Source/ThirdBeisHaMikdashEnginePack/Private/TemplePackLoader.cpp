@@ -54,6 +54,7 @@ bool ATemplePackLoader::LoadEra(FString EraId)
         return false;
     ActiveEra = EraId;
     Refresh();
+    OnLayersChanged.Broadcast();
     return true;
 }
 bool ATemplePackLoader::ApplyShittah(FString ControlId, FString OptionId)
@@ -241,6 +242,18 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         if (!Weak.IsValid() || !Ticket.IsValid() || Weak->Layers.FindRef(Path) != Ticket)
             return;
         auto Owner = Weak.Get();
+#if WITH_EDITOR
+        if (Owner->bEnableNaniteOnImportedMeshes)
+            for (auto& Entry : Meshes)
+            {
+                UStaticMesh* Mesh = Entry.Value;
+                if (Mesh->GetNumSourceModels() && Mesh->IsMeshDescriptionValid(0) && !Mesh->NaniteSettings.bEnabled)
+                {
+                    Mesh->NaniteSettings.bEnabled = true;
+                    Mesh->Build(false);
+                }
+            }
+#endif
         if (Meshes.Num() != File->MeshCount)
         {
             Owner->RemoveLayer(Path);

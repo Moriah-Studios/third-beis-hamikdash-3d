@@ -264,6 +264,35 @@ void FTempleGlb::Prepare(const FString &Source)
     Doc.Obj()->SetNumberField(TEXT("scene"), 0);
     Doc.Obj()->RemoveField(TEXT("animations"));
     Doc.Obj()->RemoveField(TEXT("skins"));
+    // Tune the temporary glTF before translation, preserving all authored texture maps.
+    for (auto Material : Doc["materials"].List(true))
+    {
+        const FString Name = Material.Get("name");
+        auto Pbr = Material["pbrMetallicRoughness"];
+        if (!Pbr.Has())
+            continue;
+        double Metal = 0, Rough = .84;
+        if (Name.Contains(TEXT("paroch")) || Name.Contains(TEXT("curtain")))
+        {
+            // Keep independent front and back tapestry primitives single-sided.
+            if (!Name.Contains(TEXT("Tapestry")))
+                Material.Obj()->SetBoolField(TEXT("doubleSided"), true);
+            Rough = .98;
+        }
+        else if (Name.Contains(TEXT("inGold")) || Name.Contains(TEXT("inCarved")) ||
+                 Name.Contains(TEXT("inSatin")) || Name.Contains(TEXT("pureGold (room)")) ||
+                 Name.Contains(TEXT("pureGold (carved)")) || Name.Contains(TEXT("pureGold (satin)")))
+        {
+            Metal = .97;
+            Rough = Name.Contains(TEXT("satin")) ? .32 : .19;
+        }
+        else if (Name.Contains(TEXT("water")))
+            Rough = .08;
+        else if (!Name.Contains(TEXT("limestone")))
+            continue;
+        Pbr.Obj()->SetNumberField(TEXT("metallicFactor"), Metal);
+        Pbr.Obj()->SetNumberField(TEXT("roughnessFactor"), Rough);
+    }
     FString Json = Doc.Dump();
     FTCHARToUTF8 Utf(*Json);
     int32 Len = Align(Utf.Length(), 4);
