@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-// The Soreg/Chel Shittah variants add the same twelve-step Chel to WalkGround (flythrough.ts `chelGround`)
+// The Soreg/Chel Shittah variants add the same level Chel (CHEL.height above the Outer Court) to WalkGround (flythrough.ts `chelGround`)
 // and to the declarative spec (src/specs/shittos.ts). Both are built from `chelStrips` in dimensions.ts.
 // This module compares what a walker can stand on in each, so the two cannot drift apart again.
 // Each case is the runtime state in which the listed spec ids apply together. The rear run augments either east fence.

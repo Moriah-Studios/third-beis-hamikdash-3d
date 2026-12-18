@@ -218,13 +218,12 @@ const nashim = spec('ezras_nashim_third', nashimParts.map((p): SpecPrimitive => 
 const fenceSource = 'outer_court_ritzpah';
 const fenceHeight = (10 * TEFACH) / AMAH;
 /**
- * The Soreg fence and the twelve steps of the Chel behind it. Both come from `soregRuns` and `chelStrips` in
+ * The Soreg fence and the level promenade of the Chel inside it. Both come from `soregRuns` and `chelStrips` in
  * dimensions.ts, the same data as the picture and WalkGround (flythrough.ts `chelGround`), so they cannot drift apart.
- * Each strip is a flight of CHEL.steps treads from the Soreg inward. The fence stops a walker (WalkGround compiles it from
+ * Each strip is one slab, CHEL.height above the Outer Court. The fence stops a walker (WalkGround compiles it from
  * here), with its openings left clear; its plinth is a visual only.
  */
 function fence(id: string, kind: SoregKind): ArchitecturalSpec {
-  const treadTops = Array.from({ length: CHEL.steps }, (_, j) => (j + 1) * CHEL.rise);
   return spec(id, [
     ...soregRuns(kind, 0).flatMap(({ axis, from, to, at }, i) => [
       slab(`soreg-plinth-${i}`, fenceSource, 'jerusalemLimestone',
@@ -232,11 +231,8 @@ function fence(id: string, kind: SoregKind): ArchitecturalSpec {
       wall(`soreg-${i}`, fenceSource, 'avneiShish', axis,
         along(axis, [from, to], [0.3 - 0.07, fenceHeight], [at - 0.25, at + 0.25]), undefined, 'noFloor'),
     ]),
-    ...chelStrips(kind).map(({ axis, a, b, inner, out }, i): SpecPrimitive => ({
-      kind: 'stairs', id: `chel-${i}`, sourceId: fenceSource, material: 'avneiShish', collider: 'walkable',
-      layout: { shape: 'straight', axis: axis === 'x' ? 'z' : 'x', from: inner + out * CHEL.width, to: inner,
-        across: [Math.min(a, b), Math.max(a, b)], base: 0, tops: treadTops },
-    })),
+    ...chelStrips(kind).map(({ axis, a, b, inner, out }, i) => slab(`chel-${i}`, fenceSource, 'avneiShish',
+      along(axis, [a, b], [0, CHEL.height], [Math.min(inner, inner + out * CHEL.width), Math.max(inner, inner + out * CHEL.width)]), 'walkable')),
   ]);
 }
 

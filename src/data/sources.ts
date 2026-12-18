@@ -1610,7 +1610,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       middos('2:3', 'The Greek kings breached the Soreg in thirteen places. When the breaches were repaired, thirteen bows were instituted facing them.'),
       house('5:3', 'The Rambam describes the Chel as a rampart ten amos high.'),
     ],
-    reconciliation: 'Here the twelve half-amah rises lift the court six amos above the surrounding pavement. In the Herodian view the thirteen repaired breaches carry markers for the bows. In the era of Ezra the Soreg shows no breaches, since they came after it. In the Bayis Shlishi Soreg view, the model takes the twelve Cheil steps from Middos 2:3 and spaces their rises evenly over the four-amah inner-court elevation used in its reading of Yechezkel 40.',
+    reconciliation: 'In Bayis Sheni the twelve steps of the Chel rise half an amah each to the Ezras Nashim terrace, six amos above the pavement (Middos 2:3). The Herodian view marks the thirteen repaired breaches for the bows. The Soreg was still whole in Ezra’s time. In Bayis Shlishi the Inner Court gates have their own eight steps (Yechezkel 40:31, 34, 37), so the optional Soreg & Chel view shows a level marble promenade ten amos wide inside the Soreg, with a quarter-amah kerb.',
   },
   {
     id: 'sheni_ezras_nashim', era: 'bayis_sheni', category: 'architecture',

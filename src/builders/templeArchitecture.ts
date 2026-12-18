@@ -2113,7 +2113,7 @@ function buildGate(kit: Kit, gate: Gate): void {
         kit.about('north_inner_gate_porch', () => kit.mould('shish', 'x', [-50, 0], inner, -s, 6.72, cornice(0.56, 0.56)));
       }
       kit.about(gate.material === 'bronze' ? 'east_gate_bronze_doors' : home, () => {
-        doorLeaf(kit, 'x', [-5.9, -0.95], [0.12, 14.1], s * 5.42, -s, 0.36, {
+        doorLeaf(kit, 'x', [-5.9, -0.95], [0.02, 14.1], s * 5.42, -s, 0.36, {
           frame: metal, panel: metal, boss: metal === 'bronze' ? 'boss' : 'bossGold', ring: metal === 'bronze' ? 'ring' : 'ringGold', free: 0,
         });
       });

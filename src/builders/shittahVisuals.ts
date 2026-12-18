@@ -654,7 +654,7 @@ function inCells(
   return group;
 }
 
-/** Plinth, posts and rail of the Soreg, with the twelve steps of the Chel behind it. Returns the places of the pierced bays. `rear` is the length behind the House, for the reading without a building there. */
+/** Plinth, posts and rail of the Soreg, with the level promenade of the Chel inside it. Returns the places of the pierced bays. `rear` is the length behind the House, for the reading without a building there. */
 function soregAndChel(kit: Kit, bays: THREE.Matrix4[], kind: SoregKind = 'ring'): void {
   const runs = (inset: number): SoregRun[] => soregRuns(kind, inset);
   const { height, opening, bay, thickness } = SOREG;
@@ -701,29 +701,39 @@ function soregAndChel(kit: Kit, bays: THREE.Matrix4[], kind: SoregKind = 'ring')
       bays.push(m);
     }
   }
-  // The Chel: ten amos wide, with twelve steps climbing from the Soreg toward the court (Middos 2:3). Each rises ⅓ amah
-  // (see CHEL), so the top step meets the level of the Inner Court. A body of limestone with a cap of pale marble, a band
-  // of blue along the Soreg, and a plain face on the inside, which stands on the Outer Court. The strips touch only at
-  // their ends, so no two surfaces share a plane. Everything is part of the limestone and marble batches.
+  // The Chel: a level promenade ten amos wide, one low kerb above the Outer Court (see CHEL). A field of pale marble in a
+  // frame of blue, with a coping on all its free sides that stands a little over a body of limestone. The bands lie side
+  // by side and touch only at their edges, so no two surfaces share a plane. Everything is part of the limestone and marble batches.
   kit.about('outer_court_ritzpah', () => {
-    const { width, steps, rise } = CHEL;
-    const tread = width / steps;
-    const cap = 0.05;
-    for (const { axis, a, b, inner, out } of chelStrips(kind)) {
-      for (let j = 0; j < steps; j++) {
-        const y = (j + 1) * rise;
-        // Distance from the inner edge: the lowest step is at the Soreg.
-        const [t0, t1] = [width - (j + 1) * tread, width - j * tread];
-        const put = (mat: 'shish' | 'kachal' | 'limestone', from: number, to: number, y0: number, y1: number) =>
-          kit.slab(mat, axis, [a, b], [y0, y1], [inner + out * from, inner + out * to]);
-        put('limestone', t0, t1, -0.02, y - cap);
-        if (j === 0) {
-          // The blue band along the Soreg.
-          put('shish', t0, t1 - 0.4, y - cap, y);
-          put('kachal', t1 - 0.4, t1, y - cap, y);
-        } else put('shish', t0, t1, y - cap, y);
+    const { width, height: top, margin } = CHEL;
+    const [coping, line, cap, nosing] = [0.9, 0.18, 0.08, 0.05];
+    /** A band from `from` to `to` amos inside the outer edge, stopping `short` amos before the openings in the Soreg. */
+    const band = (mat: 'shish' | 'kachal' | 'limestone', from: number, to: number, short: number, y: readonly [number, number]): void => {
+      for (const { axis, a, b, inner, out } of chelStrips(kind, margin + from, to - from)) {
+        const stop = (v: number, inward: 1 | -1): number => (Math.abs(Math.abs(v) - opening) < 0.01 ? v + inward * short : v);
+        kit.slab(mat, axis, [stop(a, 1), stop(b, -1)], y, [inner, inner + out * (to - from)]);
       }
-    }
+    };
+    /** The same frame across the ends at the openings, between the two long sides of it. */
+    const end = (mat: 'shish' | 'kachal', side: number, from: number, to: number): void => {
+      for (const { axis, a, b, inner, out } of chelStrips(kind, margin + side, width - 2 * side)) {
+        for (const [v, inward] of [[a, 1], [b, -1]] as const) {
+          if (Math.abs(Math.abs(v) - opening) > 0.01) continue;
+          const [u0, u1] = [v + inward * from, v + inward * to];
+          kit.slab(mat, axis, [Math.min(u0, u1), Math.max(u0, u1)], [top - cap, top], [inner, inner + out * (width - 2 * side)]);
+        }
+      }
+    };
+    const paving = [top - cap, top] as const;
+    const frame = coping + line;
+    band('limestone', nosing, width - nosing, nosing, [-0.02, top - cap]);
+    band('shish', 0, coping, 0, paving);
+    band('kachal', coping, frame, coping, paving);
+    band('shish', frame, width - frame, frame, paving);
+    band('kachal', width - frame, width - coping, coping, paving);
+    band('shish', width - coping, width, 0, paving);
+    end('shish', coping, 0, coping);
+    end('kachal', frame, coping, frame);
   });
 }
 

@@ -163,11 +163,14 @@ export const LISHKOS_HAKODESH = signs.map((s) => ({
  */
 export const SOREG_LINE = { east: 121, nashimEast: 197, side: 121, west: -202, rear: 51.5, opening: 12.5, thickness: 0.5 } as const
 /**
- * The Chel is ten amos wide, and twelve steps climb it toward the court (Middos 2:3). The model keeps all twelve in
- * the ten amos and scales the rise to ⅓ amah, so that the top step is at the level of the Inner Court (4 amos).
- * Steps are counted from the Soreg inward: step j covers `width / steps` of the width and rises to (j + 1) × `rise`.
+ * The Chel of the Third House (the Soreg and Chel reading): a level promenade ten amos wide inside the Soreg, the width
+ * of Middos 2:3. It stands on the Outer Court, which is at y = 0 on both of its sides, so it is one low kerb that a walker
+ * steps onto and off. No source gives the height of the kerb: ¼ amah is the choice of this model.
+ * The twelve steps of Middos 2:3 belong to the plan of the Second House. There they climb to a real terrace at 6 amos,
+ * and templeEras.ts and specs/eras.ts build them. Yechezkel's plan has no terrace here: the court rises only at the eight
+ * steps of each inner gate (x = 108 to 100 in the east), so a flight here would end in a drop on its inner side.
  */
-export const CHEL = { width: 10, steps: 12, rise: LEVELS.inner / 12, margin: SOREG_LINE.thickness / 2 + 0.09 } as const
+export const CHEL = { width: 10, height: 0.25, margin: SOREG_LINE.thickness / 2 + 0.09 } as const
 export type SoregKind = 'ring' | 'nashim' | 'rear'
 export interface SoregRun {
   readonly axis: 'x' | 'z'
@@ -190,7 +193,7 @@ export function soregRuns(kind: SoregKind, inset: number): SoregRun[] {
     { axis: 'z', from: s < 0 ? -side : rear, to: s < 0 ? -rear : side, at: west + inset, out: -1 },
   ])
 }
-/** One strip of the Chel: along `axis` from `a` to `b`, its inner (high) edge at `inner`, and the Soreg `out` of it. */
+/** One strip of the Chel: along `axis` from `a` to `b`, its inner edge at `inner`, and the Soreg `out` of it. */
 export interface ChelStrip {
   readonly axis: 'x' | 'z'
   readonly a: number
@@ -198,18 +201,16 @@ export interface ChelStrip {
   readonly inner: number
   readonly out: 1 | -1
 }
-/** The strips of the Chel. At the corners the strips along x run through and those along z stop against them. */
-export function chelStrips(kind: SoregKind): ChelStrip[] {
-  const corner = Math.abs(SOREG_LINE.side - CHEL.margin)
-  return soregRuns(kind, CHEL.margin).map(({ axis, from, to, at, out }) => {
-    const cut = (v: number) => (axis === 'z' && Math.abs(Math.abs(v) - corner) < 0.01 ? v - Math.sign(v) * CHEL.width : v)
-    return { axis, a: cut(from), b: cut(to), inner: at - out * CHEL.width, out }
+/**
+ * The strips of the Chel, or of a band of it: `width` amos wide, from `inset` amos inside the line of the Soreg.
+ * At the corners the strips along x run through and those along z stop against them.
+ */
+export function chelStrips(kind: SoregKind, inset: number = CHEL.margin, width: number = CHEL.width): ChelStrip[] {
+  const corner = Math.abs(SOREG_LINE.side - inset)
+  return soregRuns(kind, inset).map(({ axis, from, to, at, out }) => {
+    const cut = (v: number) => (axis === 'z' && Math.abs(Math.abs(v) - corner) < 0.01 ? v - Math.sign(v) * width : v)
+    return { axis, a: cut(from), b: cut(to), inner: at - out * width, out }
   })
-}
-/** Height of the Chel at `t` amos from its inner edge: a flight of twelve equal steps, the lowest at the Soreg. */
-export function chelHeightAt(t: number): number {
-  const j = Math.floor((CHEL.width - t) / (CHEL.width / CHEL.steps))
-  return (Math.min(CHEL.steps - 1, Math.max(0, j)) + 1) * CHEL.rise
 }
 export const GIZRAH = box(-170, -150, 0, 0.1, -50, 50)
 export const BINYAN_ACHORAI = {

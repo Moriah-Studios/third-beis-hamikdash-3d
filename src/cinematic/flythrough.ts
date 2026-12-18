@@ -19,7 +19,7 @@ import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInt
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_TABLES,
-  WALL_COLLIDERS, chelHeightAt, chelStrips, meters, rampY,
+  WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../data/dimensions';
 import { ERA_FILMS, ERA_LAYOUT, SECOND_TEMPLE_TREADS, classifyEraZone, walkSpotForEraZone } from '../data/eras';
@@ -1602,7 +1602,7 @@ function shittahGround(id: keyof typeof SHITTAH_SPECS): readonly Solid[] {
 }
 
 const SOREG_SPECS = { ring: 'soreg_chel', nashim: 'soreg_chel_nashim', rear: 'soreg_chel_rear' } as const satisfies Record<SoregKind, keyof typeof SHITTAH_SPECS>;
-/** The Soreg with the twelve steps of the Chel behind it (Middos 2:3), by reading. The fence comes from its spec, with its openings clear. The steps are compiled once, as `chelStrips` and `chelHeightAt` are the same as for the picture. */
+/** The Soreg with the level promenade of the Chel inside it (Middos 2:3), by reading. The fence comes from its spec, with its openings clear. The promenade is compiled once, from the same `chelStrips` and CHEL.height as the picture. */
 const CHEL_GROUND = new Map<SoregKind, readonly Solid[]>();
 function chelGround(kind: SoregKind): readonly Solid[] {
   let solids = CHEL_GROUND.get(kind);
@@ -1612,7 +1612,7 @@ function chelGround(kind: SoregKind): readonly Solid[] {
       const across: Span = [Math.min(inner, inner + out * CHEL.width), Math.max(inner, inner + out * CHEL.width)];
       return {
         x: axis === 'x' ? along : across, z: axis === 'x' ? across : along, base: 0,
-        top: (x, z) => chelHeightAt(out * ((axis === 'x' ? z : x) - inner)),
+        top: () => CHEL.height,
       };
     })]);
   }

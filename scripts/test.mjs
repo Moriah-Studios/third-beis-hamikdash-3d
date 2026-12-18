@@ -148,7 +148,7 @@ async function checkParochesWalk(vite) {
   console.log('  PASS Amah Traksin: both directions in both Second Temple eras at 48 and 57.6 cm');
 }
 
-/** The Soreg/Chel Shittah specs must give a walker the same twelve steps as WalkGround; the engine-pack export asserts the same. */
+/** The Soreg/Chel Shittah specs must give a walker the same level promenade as WalkGround; the engine-pack export asserts the same. */
 async function checkShittahChelSpecParity(vite) {
   const [{ WalkGround }, { SHITTAH_SPECS }, { compileToSolids, solidTop }, { DEFAULT_SHITTAH }] = await Promise.all([
     vite.ssrLoadModule('/src/cinematic/flythrough.ts'),
@@ -1359,7 +1359,9 @@ async function checkPass10(vite) {
   const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
   const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
   const { ERA_SPECS } = await vite.ssrLoadModule('/src/specs/eras.ts');
-  const { compileEraSpec, solidTop } = await vite.ssrLoadModule('/src/builders/specCompiler.ts');
+  const { compileEraSpec, compileToSolids, solidTop } = await vite.ssrLoadModule('/src/builders/specCompiler.ts');
+  const { SHITTAH_SPECS } = await vite.ssrLoadModule('/src/specs/shittos.ts');
+  const { CHEL, chelStrips } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const play = await vite.ssrLoadModule('/src/data/playthroughs.ts');
   const world = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
   const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
@@ -1402,6 +1404,48 @@ async function checkPass10(vite) {
       assert.ok(!fenced.blocked(x, 0), `${ezrasNashim}: the opening at (${x}, 0) must be clear`);
       assert.ok(westward(fenced, x, 0) < x - 3, `${ezrasNashim}: a walker must pass the opening at (${x}, 0)`);
       assert.ok(!open.blocked(x, 35) && westward(open, x, 35) < x - 3, `${ezrasNashim}: (${x}, 35) must be clear without the Soreg`);
+    }
+  });
+
+  check('C3. Third House Chel: a low level kerb that a walker crosses from both sides, with no drop before the inner gates', () => {
+    assert.ok(CHEL.height > 0 && CHEL.height <= 0.5, `the Chel is ${CHEL.height} amos high; the Outer Court lies at y = 0 on both sides of it`);
+    const cases = [
+      ['ring', 'soreg_chel', { ezrasNashim: 'omitted' }], ['nashim', 'soreg_chel_nashim', { ezrasNashim: 'included' }],
+      ['rear', 'soreg_chel_rear', { ezrasNashim: 'omitted', westernBuilding: 'open_yard' }],
+    ];
+    for (const [kind, id, reading] of cases) {
+      const on = ground('bayis_shlishi', { ...reading, outerCourt: 'soreg_chel' });
+      const off = ground('bayis_shlishi', { ...reading, outerCourt: 'yechezkel_open' });
+      const tops = compileToSolids(SHITTAH_SPECS[id]).filter((s) => !s.noFloor).map((s) => s.y1);
+      assert.ok(tops.length && Math.max(...tops) <= 0.5, `${id}: the spec has a Chel ${Math.max(...tops)} amos high`);
+      let crossed = 0;
+      for (const { axis, a, b, inner, out } of chelStrips(kind)) {
+        // Right across each strip, from 2 amos inside it: never more than half an amah above the court without the Chel.
+        const along = a + 0.37 * (b - a);
+        const at = (t) => (axis === 'x' ? [along, inner + out * t] : [inner + out * t, along]);
+        for (let t = -2; t <= CHEL.width; t += 0.1) {
+          const rise = on.height(...at(t)) - off.height(...at(t));
+          assert.ok(rise >= -1e-9 && rise <= 0.5, `${kind}: the Chel rises ${rise} amos at (${at(t).map((v) => v.toFixed(2))})`);
+        }
+        assert.ok(Math.abs(on.height(...at(5)) - CHEL.height) < 1e-9, `${kind}: no Chel at (${at(5)})`);
+        // Over the inner edge, up and down again. The wall of the Ezras Nashim stands ⅔ amah from its east strip, so nobody walks there.
+        if (off.blocked(...at(-1)) || off.blocked(...at(-0.6))) continue;
+        crossed++;
+        for (const way of [out, -out]) {
+          const [x, z] = at(way === out ? -0.6 : 1.5);
+          let feet = [x, on.height(x, z), z];
+          for (let i = 0; i < 8; i++) feet = on.walk.step(feet, ...(axis === 'x' ? [0, way * 0.25] : [way * 0.25, 0]));
+          const t = out * ((axis === 'x' ? feet[2] : feet[0]) - inner);
+          assert.ok(way === out ? t > 1 : t < -0.4, `${kind}: a walker stopped at t = ${t.toFixed(2)} on the inner edge near (${x.toFixed(1)}, ${z.toFixed(1)})`);
+        }
+      }
+      assert.ok(crossed >= (kind === 'rear' ? 1 : 6), `${kind}: only ${crossed} strips of the Chel can be crossed`);
+    }
+    // Through the openings the court stays at its own level, up to the eight steps of the East Gate.
+    const on = ground('bayis_shlishi', { ezrasNashim: 'omitted', outerCourt: 'soreg_chel' });
+    const off = ground('bayis_shlishi', { ezrasNashim: 'omitted', outerCourt: 'yechezkel_open' });
+    for (let x = 100.5; x < 121; x += 0.5) for (const z of [-12, -6, 0, 6, 12]) {
+      assert.equal(on.height(x, z), off.height(x, z), `the Chel reaches into the opening at (${x}, ${z})`);
     }
   });
 
@@ -1878,7 +1922,7 @@ async function main() {
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
-    const { CHEL, SOREG_LINE, chelStrips, chelHeightAt } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    const { CHEL, SOREG_LINE, chelStrips } = await vite.ssrLoadModule('/src/data/dimensions.ts');
     for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
       const { storyCamera } = worldDataMod.resolveStepLayout('yom_kippur_kohen_gadol', 3, era);
       const [x, , z] = storyCamera.pos;
@@ -1893,7 +1937,7 @@ async function main() {
       for (const { axis, a, b, inner, out } of chelStrips(kind)) {
         const [along, across] = axis === 'x' ? [gx, gz] : [gz, gx];
         const t = out * (across - inner);
-        if (along >= a && along <= b && t >= 0 && t <= CHEL.width) top = Math.max(top, chelHeightAt(t));
+        if (along >= a && along <= b && t >= 0 && t <= CHEL.width) top = Math.max(top, CHEL.height);
       }
       assert.ok(gy >= top - 0.05, kind + ' Chel buries the east gate trumpeters');
       console.log('  PASS  ' + kind + ' Chel height at east gate = ' + top);
