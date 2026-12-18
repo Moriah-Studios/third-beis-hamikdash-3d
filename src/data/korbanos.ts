@@ -606,24 +606,24 @@ const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_morning_tamid_slaughter`.
   korban_olah_semichah: view([-65.4, 4.14, -2], [-59.2, 1.44, -7.8], 48),
   // From the west, past the south-western corner, clear of the ramp and of the Kiyor.
-  korban_olah_zerikah: view([-71, 6.5, -4], [-61.7, 1.4, 2.2], 50),
-  // From the east, above the edge of the ramp, onto the south-eastern horn.
-  korban_chatas_karnos: view([-50, 6.2, 8.5], [-56.8, 2.8, 2.2], 50),
+  korban_olah_zerikah: view([-67.65, 5.79, -1.77], [-61.7, 1.4, 2.2], 50),
+  // From the east, north of the ramp and above its edge, onto the east face of the south-eastern horn, past the Kohen who stands south of it.
+  korban_chatas_karnos: view([-51, 5.3, 1], [-56.8, 3.1, 2.2], 50),
   // Inside the tent, east of the golden altar, toward the Paroches. Between the Shulchan and the Menorah.
   korban_chatas_pnimis: view([-103.5, 4.3, -2.8], [-116, 2.4, 0], 58),
   korban_hefsheit_tables: view([-52.5, 4.6, -9], [-60, 1.2, -5.5], 50),
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([-51.87, 4.64, -15.61], [-64.1, 1.74, -14.28], 48),
   korban_menachos: view([-66.5, 3.4, -1], [-61.3, 1, 2.2], 46),
-  // From the east, north of the ramp.
-  korban_haof: view([-49, 4.5, 0.5], [-56.6, 1.8, 2.3], 48),
+  // From the south-east of the south-eastern Kohen, who stands facing west with the dove in both hands, so that the east face of the altar shows.
+  korban_haof: view([-51.2, 4.3, 7], [-55.5, 2.6, 3.5], 48),
 }
 
 const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_morning_tamid_slaughter`.
   korban_olah_semichah: view([-18.8, 4.16, -14], [-12.6, 1.46, -19.8], 48),
-  korban_olah_zerikah: view([-36, 8, 20], [-22.5, 3.6, 9.5], 50),
-  korban_chatas_karnos: view([6, 15, 20], [-4.2, 9.6, 9.2], 50),
+  korban_olah_zerikah: view([-31.14, 7.38, 16.22], [-22.5, 3.6, 9.5], 50),
+  korban_chatas_karnos: view([2.33, 14.24, 16.11], [-4.2, 9.6, 9.2], 50),
   // East of the golden altar, between the rows of tables and lamps, toward the Devir.
   korban_chatas_pnimis: view([-88, 4.4, -3.4], [-104, 2.2, 0], 54),
   // The view of `rishon-mechonos` in eras.ts: the southern row of five Mechonos at z 28.
@@ -631,15 +631,15 @@ const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([4.13, 4.66, -34.61], [-8.1, 1.76, -33.28], 48),
   korban_menachos: view([-30, 6.5, 15], [-22.4, 2.6, 9.4], 48),
-  korban_haof: view([6, 8, 20], [-3.2, 4.5, 9.8], 50),
+  korban_haof: view([1.4, 12.8, 14.5], [-4.7, 11.4, 8.3], 50),
 }
 
 const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_morning_tamid_slaughter`.
   korban_olah_semichah: view([-28.4, 20.14, -17.9], [-22.2, 17.44, -23.7], 48),
   // South of the Ulam steps and east of the Kiyor, high enough to pass over the Kohen at the laver.
-  korban_olah_zerikah: view([-40, 27, 30], [-28, 18.5, 15], 50),
-  korban_chatas_karnos: view([12, 31, 25], [0.5, 24.4, 13.5], 50),
+  korban_olah_zerikah: view([-35.68, 25.81, 24.6], [-28, 18.5, 15], 50),
+  korban_chatas_karnos: view([7.86, 30.08, 20.86], [0.5, 24.4, 13.5], 50),
   // In the Heichal, east of the golden altar (x -95), toward the Paroches.
   korban_chatas_pnimis: view([-88, 26.5, -3.4], [-103, 24, 0], 54),
   // From the south-east of Beis HaMitbachayim, above the rings.
@@ -647,16 +647,16 @@ const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([4.13, 20.64, -47.61], [-8.1, 17.74, -46.28], 48),
   korban_menachos: view([-31, 23.5, 26], [-28.6, 17.2, 15.5], 48),
-  korban_haof: view([11, 25, 27], [3, 20.9, 16], 50),
+  korban_haof: view([6.4, 26, 21.5], [1.5, 23.6, 14.5], 50),
 }
 
 const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_morning_tamid_slaughter`.
   korban_olah_semichah: view([-15.4, 8.1, -17.9], [-9.2, 5.4, -23.7], 48),
   // From the south-west, west of the Kevesh tables and south of the Kiyor.
-  korban_olah_zerikah: view([-27, 10.5, 27], [-15, 6.2, 15], 50),
+  korban_olah_zerikah: view([-22.68, 9.9, 22.68], [-15, 6.2, 15], 50),
   // From the south-east, above the east side ramp, onto the south-eastern horn.
-  korban_chatas_karnos: view([25, 18.5, 25], [13.5, 12.4, 13.5], 50),
+  korban_chatas_karnos: view([20.86, 17.65, 20.86], [13.5, 12.4, 13.5], 50),
   // In the Heichal, east of the golden altar (x -95), toward the Paroches.
   korban_chatas_pnimis: view([-88, 14.6, -3.4], [-104, 12, 0], 54),
   // Above the rings, toward the pillars and the eight tables at z -34.
@@ -664,7 +664,7 @@ const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([17.13, 8.6, -44.61], [4.9, 5.7, -43.28], 48),
   korban_menachos: view([-22, 9.4, 23.5], [-15.4, 5.2, 15.4], 48),
-  korban_haof: view([24, 12.5, 27], [16, 8.9, 16], 50),
+  korban_haof: view([19.5, 14.3, 21.5], [14.5, 11.8, 14.5], 50),
 }
 
 const VIEWS_BY_ERA: Readonly<Record<TempleEraId, Readonly<Record<KorbanStageKind, View>>>> = {

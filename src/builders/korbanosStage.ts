@@ -152,8 +152,9 @@ function siteFor(era: TempleEraId): Site {
       pyre, pyreR: 4,
       rings: BEIS_HAMITBACHAYIM.rings.map(({ position: [x, , z] }) => [ax + x, base, z] as P3),
       tables: BEIS_HAMITBACHAYIM.tables.map(({ position: [x, , z] }) => [ax + x, base, z] as P3),
-      pillars: BEIS_HAMITBACHAYIM.nanasim.map(({ position: [x], hooks }) => [ax + x, base, hooks[1]![2]] as P3),
-      hookY: base + BEIS_HAMITBACHAYIM.nanasim[0]!.hooks[1]![1] - MIZBEACH_HAOLAH.position[1],
+      pillars: BEIS_HAMITBACHAYIM.nanasim.map(({ position: [x], hooks }) => [ax + x, base, hooks[0]![2]] as P3),
+      /** The lowest row of iron hooks: a fleece that hangs from it covers no hook of the rows above or below. */
+      hookY: base + BEIS_HAMITBACHAYIM.nanasim[0]!.hooks[0]![1] - MIZBEACH_HAOLAH.position[1],
       keveshTable: [ax + KEVESH.tables[0]!.position[0], base, KEVESH.tables[0]!.position[2]],
       lavers: [],
       holes: MIZBEACH_HAOLAH.shitin.map(([x, y, z]) => [ax + x, y + dy, z] as P3),
@@ -196,11 +197,121 @@ function siteFor(era: TempleEraId): Site {
 }
 
 // ---------------------------------------------------------------------------
+// The blood: an irregular splatter and its drips, made once as an alpha mask
+// ---------------------------------------------------------------------------
+
+/** Four tiles of 256 px in one atlas: three splatters with their drips, and the finger-dab of the Chatas. */
+const SPLAT_TILE = 256
+const SPLAT_TILES = 4
+
+/** The field of one tile: blobs and tapered drips that run together like drops of liquid, in pixels, top row first. */
+function splatField(tile: number): Float32Array {
+  const N = SPLAT_TILE
+  const f = new Float32Array(N * N)
+  const seed = tile * 53 + 7
+  const rnd = (i: number): number => hash(seed + i * 3.1)
+  const blob = (cx: number, cy: number, r: number, k = 1): void => {
+    const x0 = Math.max(0, Math.floor(cx - r * 3)), x1 = Math.min(N - 1, Math.ceil(cx + r * 3))
+    const y0 = Math.max(0, Math.floor(cy - r * 3)), y1 = Math.min(N - 1, Math.ceil(cy + r * 3))
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) f[y * N + x]! += k * Math.exp(-(((x - cx) ** 2 + (y - cy) ** 2) / (r * r)))
+  }
+  /** A drip that runs down from (cx, cy) for `len` px: wide at the top, tapering to a thin thread, with a small bead at the end. */
+  const drip = (cx: number, cy: number, len: number, w: number): void => {
+    for (let y = Math.floor(cy); y <= Math.min(N - 1, Math.ceil(cy + len)); y++) {
+      const t = (y - cy) / len
+      const hw = Math.max(1.2, w * (1 - 0.72 * t ** 0.8))
+      const wob = Math.sin(t * 5 + cx) * 1.2
+      for (let x = Math.max(0, Math.floor(cx - hw * 3 + wob)); x <= Math.min(N - 1, Math.ceil(cx + hw * 3 + wob)); x++) f[y * N + x]! += 1.15 * Math.exp(-(((x - cx - wob) / hw) ** 2))
+    }
+    blob(cx + Math.sin(len) * 0.8, cy + len, w * 0.62, 1.1)
+  }
+  if (tile === 3) {
+    // The finger-dab: an oval smear, longer than it is wide, with the lines of the finger and one short run.
+    blob(128, 112, 42, 1.0)
+    blob(120, 84, 30, 0.85)
+    blob(136, 140, 30, 0.8)
+    blob(126, 168, 20, 0.7)
+    drip(132, 170, 40, 9)
+    for (let i = 0; i < 5; i++) blob(86 + rnd(i) * 84, 58 + rnd(i + 9) * 120, 5 + rnd(i + 20) * 5, 0.5)
+    return f
+  }
+  // The impact: a heavy centre, a crown of smaller drops about it, and the drips that run down from its lower edge.
+  const cy = 74 + tile * 4
+  blob(128, cy, 36, 1.05)
+  for (let i = 0; i < 9; i++) {
+    const a = rnd(i) * TAU
+    const r = 30 + rnd(i + 11) * 24
+    blob(128 + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r * 0.8, 9 + rnd(i + 30) * 14, 0.95)
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = rnd(i + 50) * TAU
+    const r = 58 + rnd(i + 70) * 52
+    blob(128 + Math.cos(a) * r * 1.1, cy + Math.sin(a) * r * 0.75, 2.5 + rnd(i + 90) * 4.5, 0.7)
+  }
+  const drips = tile === 0 ? [[96, 26, 9], [128, 78, 11], [166, 40, 8.5]] : tile === 1 ? [[104, 70, 10], [150, 46, 8]] : [[84, 34, 8], [114, 66, 9], [146, 24, 8], [176, 52, 8]]
+  for (const [x, len, w] of drips) drip(x! + (rnd(x!) - 0.5) * 6, cy + 20, len! + rnd(x! + 5) * 18, w!)
+  return f
+}
+
+/** The atlas as RGBA bytes, top row first: crimson, darker where thick, and clear (alpha 0) outside the stain with a soft edge. */
+function splatPixels(): Uint8ClampedArray<ArrayBuffer> {
+  const N = SPLAT_TILE
+  const W = N * 2
+  const out = new Uint8ClampedArray(new ArrayBuffer(W * W * 4))
+  for (let tile = 0; tile < SPLAT_TILES; tile++) {
+    const f = splatField(tile)
+    const ox = (tile & 1) * N
+    const oy = (tile >> 1) * N
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const v = f[y * N + x]!
+        const edge = (x < 5 || y < 5 || x >= N - 5 || y >= N - 5) ? 0 : 1
+        const a = clamp((v - 0.42) / 0.22, 0, 1) * edge
+        const thick = clamp((v - 0.6) / 1.4, 0, 1)
+        const o = ((oy + y) * W + ox + x) * 4
+        out[o] = lerp(176, 118, thick)
+        out[o + 1] = lerp(14, 5, thick)
+        out[o + 2] = lerp(28, 14, thick)
+        out[o + 3] = a * a * (3 - 2 * a) * 255
+      }
+    }
+  }
+  return out
+}
+
+/** The atlas of the blood as a texture: a canvas where there is a DOM, and a plain data texture where there is none (tests, workers). */
+function makeSplatTexture(): { texture: THREE.Texture } {
+  const W = SPLAT_TILE * 2
+  const px = splatPixels()
+  let texture: THREE.Texture
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = W
+    canvas.getContext('2d')!.putImageData(new ImageData(px, W, W), 0, 0)
+    texture = new THREE.CanvasTexture(canvas)
+  } else {
+    const flipped = new Uint8Array(W * W * 4)
+    for (let y = 0; y < W; y++) flipped.set(px.subarray(y * W * 4, (y + 1) * W * 4), (W - 1 - y) * W * 4)
+    texture = new THREE.DataTexture(flipped, W, W, THREE.RGBAFormat)
+  }
+  texture.name = 'korban blood splatter'
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping
+  texture.anisotropy = 4
+  texture.generateMipmaps = true
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return { texture }
+}
+
+// ---------------------------------------------------------------------------
 // Materials and shapes
 // ---------------------------------------------------------------------------
 
 function makeMats(lib: MaterialLibrary) {
   const owned: THREE.Material[] = []
+  const splatTexture = makeSplatTexture()
   const std = (p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => {
     const m = new THREE.MeshStandardMaterial(p)
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' }
@@ -212,15 +323,21 @@ function makeMats(lib: MaterialLibrary) {
   const glow = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide } as const
   return {
     owned,
+    textures: [splatTexture.texture] as THREE.Texture[],
     gold: lib.pureGold, silver: lib.silverVessel, bronze: lib.corinthianBronze, cedar: lib.lebanonCedar, marble: lib.avneiShish,
-    blood: std({ name: 'korban blood', color: 0x8a0710, roughness: 0.14, ...decal }),
+    blood: std({ name: 'korban blood', color: 0x8a0710, roughness: 0.3, ...decal }),
     bloodDeep: std({ name: 'korban blood, dried', color: 0x4b0309, roughness: 0.55, ...decal }),
-    bloodFree: std({ name: 'korban blood, in the air', color: 0xa00c16, roughness: 0.1 }),
+    /** Blood in flight: vivid crimson with a faint emissive floor, so that the arcs stay legible in shade and in the midday sun. */
+    bloodFree: std({ name: 'korban blood, in the air', color: 0xc4101f, roughness: 0.3, emissive: 0x380505 }),
+    /** An irregular splatter and its drips, and the finger-dab of the Chatas, cut out by an alpha mask (no rectangle shows). */
+    splat: std({ name: 'korban blood splatter', color: 0xffffff, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.3, emissive: 0x240303, ...decal }),
     glow: basic({ name: 'halachic mark', color: 0xffc94f, opacity: 0.78, ...glow }),
     glowSoft: basic({ name: 'halachic field', color: 0xffe7a0, opacity: 0.26, ...glow }),
     glowTarget: basic({ name: 'halachic target', color: 0xffa23a, opacity: 0.4, ...glow }),
-    skin: std({ name: 'korban skin', color: 0xc99872, roughness: 0.78 }),
+    skin: std({ name: 'korban skin', color: 0xc48c62, roughness: 0.72 }),
     hair: std({ name: 'korban hair', color: 0x2b1e16, roughness: 0.9 }),
+    beard: std({ name: 'korban beard', color: 0x3a2a1e, roughness: 0.95 }),
+    turban: std({ name: 'mitznefes', color: 0xf7f3e8, roughness: 0.88 }),
     robe: std({ name: 'korban linen', color: 0xf0ebdd, roughness: 0.86 }),
     sash: std({ name: 'korban sash', color: 0x2d5b86, roughness: 0.7 }),
     tunic: std({ name: 'korban tunic', color: 0xb69057, roughness: 0.88 }),
@@ -241,6 +358,9 @@ function makeMats(lib: MaterialLibrary) {
     wicker: std({ name: 'tarkav', color: 0x9a7440, roughness: 0.95 }),
     feather: std({ name: 'feather', color: 0xfbfbf6, roughness: 0.9, side: THREE.DoubleSide }),
     dove: std({ name: 'tor', color: 0xf4f1ea, roughness: 0.82 }),
+    doveWing: std({ name: 'tor, wing', color: 0xc9c4b8, roughness: 0.85 }),
+    doveEye: std({ name: 'tor, eye', color: 0x1a1210, roughness: 0.3 }),
+    bone: std({ name: 'etzem', color: 0xeee6d2, roughness: 0.55 }),
     ash: std({ name: 'deshen', color: 0x6b6761, roughness: 1 }),
     coal: std({ name: 'maarachah coals', color: 0x2a1d16, roughness: 0.9, emissive: 0xff4a10, emissiveIntensity: 1.3 }),
     water: std({ name: 'water', color: 0x9ec6d6, roughness: 0.05, transparent: true, opacity: 0.8 }),
@@ -263,7 +383,39 @@ function makeGeos() {
     disc: new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2),
     dome: new THREE.SphereGeometry(1, 14, 8, 0, TAU, 0, Math.PI / 2),
     icos: new THREE.IcosahedronGeometry(1, 0),
-    robe: new THREE.CylinderGeometry(0.19, 0.29, 1.25, 14, 1).translate(0, 0.675, 0),
+    /** The kesones: from the hem at the ankle, in at the waist, out at the chest, up to the collar. A man 1.7 m tall; the width is in the scale. */
+    robe: lathe([[0.2, 0.07], [0.235, 0.07], [0.225, 0.4], [0.2, 0.78], [0.165, 1.0], [0.152, 1.06], [0.17, 1.2], [0.19, 1.33], [0.17, 1.42], [0.09, 1.47], [0.065, 1.48]], 18),
+    /** The tunic of the Israelite: shorter at the foot, wider at the chest. */
+    tunic: lathe([[0.19, 0.2], [0.215, 0.2], [0.21, 0.55], [0.185, 0.85], [0.155, 1.03], [0.17, 1.2], [0.2, 1.33], [0.17, 1.42], [0.09, 1.47], [0.065, 1.48]], 18),
+    /** Four equal tiles of the blood atlas, as quads that show one tile each. */
+    splat: [0, 1, 2, 3].map((k) => {
+      const g = new THREE.PlaneGeometry(1, 1)
+      const uv = g.getAttribute('uv') as THREE.BufferAttribute
+      const [kx, ky] = [k & 1, k >> 1]
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (kx + uv.getX(i)) / 2, 1 - (ky + 1) / 2 + uv.getY(i) / 2)
+      return g
+    }),
+    /** A flat arrow that points to +Z and lies on the ground: a shaft and a head, 1 long and 1 wide. */
+    arrow: (() => {
+      const sh = new THREE.Shape()
+      sh.moveTo(-0.18, -0.5); sh.lineTo(0.18, -0.5); sh.lineTo(0.18, 0.08); sh.lineTo(0.5, 0.08); sh.lineTo(0, 0.5); sh.lineTo(-0.5, 0.08); sh.lineTo(-0.18, 0.08); sh.closePath()
+      return new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2)
+    })(),
+    /** A lump of wool: a sphere pushed in and out by noise, longer than it is wide, with a ragged lower edge. */
+    wool: (() => {
+      const g = new THREE.SphereGeometry(1, 18, 14)
+      const pos = g.getAttribute('position') as THREE.BufferAttribute
+      const v = new THREE.Vector3()
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i)
+        const n = Math.sin(v.x * 7.1 + v.y * 3.3) * 0.5 + Math.sin(v.y * 9.7 - v.z * 6.1 + 1.3) * 0.35 + Math.sin(v.z * 8.3 + v.x * 5.2 + 2.1) * 0.25
+        const lock = v.y < -0.2 ? Math.sin(v.x * 13 + v.z * 11) * 0.12 * (-v.y) : 0
+        v.multiplyScalar(1 + 0.13 * n + lock)
+        pos.setXYZ(i, v.x, v.y, v.z)
+      }
+      g.computeVertexNormals()
+      return g
+    })(),
     /** A sprinkling bowl, 0.125 m across. */
     bowl: lathe([[0, 0.012], [0.03, 0.002], [0.05, 0.012], [0.095, 0.05], [0.118, 0.088], [0.124, 0.094], [0.119, 0.097], [0.11, 0.092], [0.088, 0.05], [0.045, 0.018], [0, 0.014]]),
     /** A shallow pan (Kli Shareis) 0.18 m across. */
@@ -379,21 +531,31 @@ function disposeFeature(f: Feature): void {
   f.owned.length = f.instanced.length = f.extra.length = f.ticks.length = 0
 }
 
-/** An instanced swarm of little spheres, each placed every frame by `place`, which returns its size (0 hides it). */
-function swarm(c: Ctx, into: THREE.Group, material: THREE.Material, count: number, place: (i: number, t: number, out: THREE.Vector3) => number, geo: THREE.BufferGeometry = c.G.sphere): void {
+/**
+ * An instanced swarm of little spheres, each placed every frame by `place`, which returns its size (0 hides it). When `place` also sets
+ * `tangent`, the drop is stretched along it into an ellipsoid, as a drop of liquid is when it flies.
+ */
+function swarm(c: Ctx, into: THREE.Group, material: THREE.Material, count: number, place: (i: number, t: number, out: THREE.Vector3, tangent: THREE.Vector3) => number, geo: THREE.BufferGeometry = c.G.sphere, stretch = 1.7): void {
   const mesh = new THREE.InstancedMesh(geo, material, count)
   mesh.frustumCulled = false
   mesh.castShadow = false
   mesh.name = c.f.id + ':swarm'
   const p = new THREE.Vector3()
+  const tan = new THREE.Vector3()
   const mat = new THREE.Matrix4()
   const q = new THREE.Quaternion()
+  const identity = new THREE.Quaternion()
   const sv = new THREE.Vector3()
   const tick = (t: number): void => {
     for (let i = 0; i < count; i++) {
       p.set(0, 0, 0)
-      const size = place(i, t, p)
-      mat.compose(p, q, sv.setScalar(Math.max(size, 1e-5)))
+      tan.set(0, 0, 0)
+      const size = Math.max(place(i, t, p, tan), 1e-5)
+      if (tan.lengthSq() > 1e-8) {
+        q.setFromUnitVectors(_u, tan.normalize())
+        sv.set(size, size * stretch, size)
+        mat.compose(p, q, sv)
+      } else mat.compose(p, identity, sv.setScalar(size))
       mesh.setMatrixAt(i, mat)
     }
     mesh.instanceMatrix.needsUpdate = true
@@ -404,17 +566,42 @@ function swarm(c: Ctx, into: THREE.Group, material: THREE.Material, count: numbe
   c.f.ticks.push(tick)
 }
 
-/** Drops thrown from `from` to `to` in an arc, one after another. */
+/**
+ * Drops thrown from `from` to `to` in an arc, one after another: a ribbon of ellipsoids that thins on its way (0.08 m across at the hand,
+ * 0.056 m at the wall, and 0.14 m long), each stretched along the flight. 0.016 m was under one pixel at the stage camera; these are not.
+ */
 function arcStream(c: Ctx, into: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, o: { count?: number; rise: number; period: number; size?: number; spread?: number }): void {
-  const count = o.count ?? 14
+  const count = o.count ?? 26
+  const size = o.size ?? 0.04
   const side = new THREE.Vector3(-(to.z - from.z), 0, to.x - from.x).normalize()
-  swarm(c, into, c.M.bloodFree, count, (i, t, out) => {
-    const u = fract(t / o.period + i / count)
-    const j = (hash(i) - 0.5) * (o.spread ?? 0.05)
+  const at = (u: number, out: THREE.Vector3, j: number): void => {
     out.lerpVectors(from, to, u)
     out.y += o.rise * 4 * u * (1 - u)
     out.addScaledVector(side, j * Math.sin(u * Math.PI))
-    return (o.size ?? 0.016) * (u > 0.96 ? 0.4 : 1)
+  }
+  const next = new THREE.Vector3()
+  swarm(c, into, c.M.bloodFree, count, (i, t, out, tangent) => {
+    const u = fract(t / o.period + i / count)
+    const j = (hash(i) - 0.5) * (o.spread ?? 0.05)
+    at(u, out, j)
+    at(Math.min(1, u + 0.02), next, j)
+    tangent.copy(next).sub(out)
+    return size * (1 - 0.3 * u) * (u > 0.94 ? 0.5 : 1)
+  })
+}
+
+/** The burst where a stream strikes a wall: droplets that spring away from `at` along `out` and fall, again and again. */
+function splashPulse(c: Ctx, into: THREE.Group, at: THREE.Vector3, out: THREE.Vector3, period: number): void {
+  const n = out.clone().setY(0).normalize()
+  const side = new THREE.Vector3(-n.z, 0, n.x)
+  const phase = (t: number): number => fract(t / period + 0.1)
+  swarm(c, into, c.M.bloodFree, 12, (i, t, p) => {
+    const f = phase(t) / 0.38
+    if (f >= 1) return 0
+    const h = hash(i + 80)
+    p.copy(at).addScaledVector(n, 0.05 + f * (0.1 + 0.2 * h)).addScaledVector(side, (hash(i + 5) - 0.5) * 0.5 * f)
+    p.y += (0.08 + 0.3 * hash(i + 21)) * f - 0.5 * f * f * (0.25 + 0.3 * h)
+    return (0.04 + 0.034 * hash(i + 8)) * (1 - f * 0.75)
   })
 }
 
@@ -475,7 +662,51 @@ interface PersonOpts {
 }
 interface Person { group: THREE.Group; hand: (side: 'r' | 'l') => THREE.Vector3 }
 
-/** A figure of 1.7 m, barefoot, with a robe, a sash and, for the Kohen, a turban. His arms are baked in the pose given. */
+const _pole = new THREE.Vector3()
+const _dir = new THREE.Vector3()
+/** The elbow of an arm of two bones (`l1` above the elbow, `l2` below) from the shoulder to the hand, bent down and outward. */
+function elbowOf(shoulder: THREE.Vector3, hand: THREE.Vector3, side: number, l1 = 0.3, l2 = 0.27): THREE.Vector3 {
+  const d = hand.clone().sub(shoulder)
+  const dist = Math.max(d.length(), 1e-3)
+  _dir.copy(d).divideScalar(dist)
+  if (dist >= l1 + l2 - 0.01) return shoulder.clone().addScaledVector(_dir, l1 * (dist / (l1 + l2)))
+  const along = (dist * dist + l1 * l1 - l2 * l2) / (2 * dist)
+  const h = Math.sqrt(Math.max(0, l1 * l1 - along * along))
+  _pole.set(side * 0.55, -1, -0.45)
+  _pole.addScaledVector(_dir, -_pole.dot(_dir)).normalize()
+  return shoulder.clone().addScaledVector(_dir, along).addScaledVector(_pole, h)
+}
+/** A unit shape that lies along `a`-`b` (its Y runs from one to the other), with the radii `rx` and `rz` across. */
+function along(a: THREE.Vector3, b: THREE.Vector3, rx: number, rz = rx, len = 0): THREE.Matrix4 {
+  const d = b.clone().sub(a)
+  const l = len || Math.max(d.length(), 1e-4)
+  _q.setFromUnitVectors(_u, d.normalize())
+  return new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), _q, _s.set(rx, l, rz))
+}
+
+/**
+ * A hand: palm, four fingers and a thumb, along the line from the wrist `w` to the fingertips at `tip`. The back of the hand turns to
+ * the side of the body (`sx`, -1 on the right of the figure).
+ */
+function handAt(b: Bake, M: Mats, G: Geos, wrist: THREE.Vector3, tip: THREE.Vector3, sx: number): void {
+  const d = tip.clone().sub(wrist)
+  const len = Math.max(d.length(), 0.05)
+  const dir = d.clone().divideScalar(len)
+  const palmEnd = wrist.clone().addScaledVector(dir, 0.085)
+  b.put(M.skin, G.sphere, along(wrist, palmEnd, 0.042, 0.024, 0.055))
+  const finger = palmEnd.clone().addScaledVector(dir, 0.045)
+  b.put(M.skin, G.sphere, along(palmEnd, finger, 0.04, 0.02, 0.05))
+  const tipEnd = wrist.clone().addScaledVector(dir, 0.17)
+  b.put(M.skin, G.sphere, along(finger, tipEnd, 0.034, 0.016, 0.04))
+  const side = new THREE.Vector3(sx, 0, 0)
+  b.put(M.skin, G.sphere, along(wrist.clone().addScaledVector(side, 0.035).addScaledVector(dir, 0.02), wrist.clone().addScaledVector(side, 0.048).addScaledVector(dir, 0.1), 0.017, 0.017, 0.045))
+}
+
+/**
+ * A man of 1.7 m, barefoot. The Kohen wears the white kesones with the blue avnet and the white mitznefes; the Israelite wears a tunic, a
+ * belt, a mantle on his shoulders and a head-cloth. The arms are baked in the pose given: a shoulder, an elbow that bends, a sleeve and a
+ * hand. The beard and the face are of the same man in both.
+ */
 function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   const { M, G } = c
   const b = new Bake()
@@ -486,28 +717,68 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   group.updateMatrixWorld(true)
   const inv = group.matrixWorld.clone().invert()
   const robe = o.kohen ? M.robe : M.tunic
-  const put = (mat: THREE.Material, g: THREE.BufferGeometry, p: P3, s: number | P3 = 1, rot: P3 = [0, 0, 0]): void => { b.put(mat, g, xf(new THREE.Vector3(...p), s, rot)) }
-  for (const sx of [-1, 1]) put(M.skin, G.sphere, [sx * 0.09, 0.035, 0.04], [0.06, 0.035, 0.13])
-  b.put(robe, G.robe, xf(new THREE.Vector3(0, 0, 0)))
-  put(o.kohen ? M.sash : M.mantle, G.ring, [0, 0.98, 0], [0.225, 0.5, 0.225])
-  put(M.skin, G.cyl, [0, 1.4, 0.01], [0.04, 0.1, 0.04])
-  put(M.skin, G.sphere, [0, 1.53, 0.02], [0.098, 0.115, 0.105])
-  put(M.hair, G.sphere, [0, 1.56, -0.012], [0.104, 0.1, 0.108])
-  if (o.kohen) put(M.robe, G.dome, [0, 1.6, 0.0], [0.118, 0.1, 0.12])
-  else put(M.mantle, G.dome, [0, 1.62, -0.005], [0.115, 0.07, 0.118])
-  const rest = { r: new THREE.Vector3(-0.24, 0.84, 0.12), l: new THREE.Vector3(0.24, 0.84, 0.12) }
+  const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z)
+  const put = (mat: THREE.Material, g: THREE.BufferGeometry, p: P3, s: number | P3 = 1, rot: P3 = [0, 0, 0]): void => { b.put(mat, g, xf(v(...p), s, rot)) }
+  // Feet on the floor, with the toes.
+  for (const sx of [-1, 1]) {
+    put(M.skin, G.sphere, [sx * 0.095, 0.03, 0.055], [0.04, 0.03, 0.11])
+    put(M.skin, G.sphere, [sx * 0.095, 0.022, 0.15], [0.035, 0.02, 0.04])
+  }
+  // The long robe, wider at the shoulders than it is deep.
+  b.put(robe, o.kohen ? G.robe : G.tunic, xf(v(0, 0, 0), [1.16, 1, 0.84]))
+  if (o.kohen) {
+    // The avnet: wound twice at the waist, with the end hanging down in front.
+    put(M.sash, G.ring, [0, 1.02, 0], [0.185, 0.42, 0.14])
+    put(M.sash, G.ring, [0, 1.09, 0], [0.19, 0.36, 0.142])
+    put(M.sash, G.box, [0.05, 0.8, 0.152], [0.065, 0.46, 0.014], [0, 0, 0.04])
+  } else {
+    put(M.mantle, G.ring, [0, 1.03, 0], [0.185, 0.3, 0.14])
+    // The mantle lies over both shoulders and hangs a little down the back.
+    put(M.mantle, G.sphere, [0, 1.36, -0.02], [0.27, 0.095, 0.17])
+    put(M.mantle, G.box, [0, 1.1, -0.145], [0.3, 0.55, 0.02], [0.06, 0, 0])
+  }
+  // The neck and the head, with the face of a bearded man.
+  put(M.skin, G.cyl, [0, 1.5, 0.01], [0.042, 0.1, 0.042])
+  put(M.skin, G.sphere, [0, 1.6, 0.012], [0.092, 0.115, 0.1])
+  for (const sx of [-1, 1]) {
+    put(M.skin, G.sphere, [sx * 0.092, 1.6, 0.0], [0.014, 0.03, 0.02])
+    // The eyes and the brows stand on the surface of the face (the head is 0.1 m deep at this height).
+    put(M.doveEye, G.sphere, [sx * 0.037, 1.625, 0.099], [0.009, 0.007, 0.006])
+    put(M.beard, G.sphere, [sx * 0.04, 1.65, 0.094], [0.02, 0.004, 0.006], [0, 0, sx * 0.2])
+  }
+  put(M.skin, G.sphere, [0, 1.6, 0.112], [0.016, 0.026, 0.022])
+  put(M.beard, G.sphere, [0, 1.505, 0.05], [0.08, 0.07, 0.056])
+  put(M.beard, G.sphere, [0, 1.565, 0.102], [0.042, 0.011, 0.016])
+  put(M.beard, G.sphere, [0, 1.49, 0.09], [0.034, 0.042, 0.026])
+  put(M.hair, G.sphere, [0, 1.65, -0.012], [0.1, 0.085, 0.105])
+  if (o.kohen) {
+    // The mitznefes: a white cloth wound about the head in a low turban, with a flat crown.
+    put(M.turban, G.dome, [0, 1.69, 0.0], [0.118, 0.09, 0.12])
+    for (const [y, r, t] of [[1.69, 0.123, 0.36], [1.712, 0.116, 0.36], [1.734, 0.104, 0.36]] as const) put(M.turban, G.ring, [0, y, 0.0], [r, t, r * 1.02])
+  } else {
+    // A cloth for the head, bound with a cord.
+    put(M.mantle, G.dome, [0, 1.66, -0.004], [0.115, 0.085, 0.118])
+    put(M.hair, G.ring, [0, 1.665, 0.0], [0.108, 0.2, 0.112])
+  }
+  const rest = { r: v(-0.26, 0.86, 0.14), l: v(0.26, 0.86, 0.14) }
   const hands = {
     r: o.handR ? o.handR.clone().applyMatrix4(inv) : rest.r,
     l: o.handL ? o.handL.clone().applyMatrix4(inv) : rest.l,
   }
   for (const side of o.noArms ? [] : (['r', 'l'] as const)) {
     const sx = side === 'r' ? -1 : 1
-    const shoulder = new THREE.Vector3(sx * 0.2, 1.36, 0)
+    const shoulder = v(sx * 0.2, 1.37, 0)
     const hand = hands[side]
-    const elbow = shoulder.clone().add(hand).multiplyScalar(0.5).add(new THREE.Vector3(sx * 0.06, -0.1, -0.05))
-    b.put(robe, G.cyl, between(shoulder, elbow, 0.048))
-    b.put(M.skin, G.cyl, between(elbow, hand, 0.035))
-    b.put(M.skin, G.sphere, xf(hand, 0.042))
+    const elbow = elbowOf(shoulder, hand, sx)
+    // The sleeve runs to the wrist; the hand is bare.
+    const dir = hand.clone().sub(elbow).normalize()
+    const wrist = hand.clone().addScaledVector(dir, -0.12)
+    b.put(robe, G.sphere, xf(shoulder, 0.07))
+    b.put(robe, G.cyl, between(shoulder, elbow, 0.052))
+    b.put(robe, G.sphere, xf(elbow, 0.05))
+    b.put(robe, G.cyl, between(elbow, wrist, 0.044))
+    b.put(M.skin, G.cyl, between(wrist.clone().addScaledVector(dir, -0.012), wrist.clone().addScaledVector(dir, 0.02), 0.028))
+    handAt(b, M, G, wrist, hand, sx)
   }
   o.carry?.(b, hands)
   b.flush(group, c.f.owned, c.f.id + ':person')
@@ -558,9 +829,9 @@ function lowerWall(s: Site, corner: Corner, face: 'x' | 'z', along: number, y: n
   return onWall(m3([s.ax + sx * (s.half - along), y, sz * (s.half + eps)]), sz > 0 ? 'S' : 'N', w * A, h * A)
 }
 /** The outer faces of a horn: one on x and one on z. */
-function hornFace(s: Site, corner: Corner, face: 'x' | 'z', y: number, w: number, h: number): THREE.Matrix4 {
+function hornFace(s: Site, corner: Corner, face: 'x' | 'z', y: number, w: number, h: number, reach = s.hornR): THREE.Matrix4 {
   const [sx, sz] = SIGN[corner]
-  const o = s.hornC + s.hornR + 0.015
+  const o = s.hornC + reach + 0.015
   if (face === 'x') return onWall(m3([s.ax + sx * o, y, sz * s.hornC]), sx > 0 ? 'E' : 'W', w * A, h * A)
   return onWall(m3([s.ax + sx * s.hornC, y, sz * o]), sz > 0 ? 'S' : 'N', w * A, h * A)
 }
@@ -614,7 +885,7 @@ function shirayimPour(c: Ctx, where: 'sw' | 'west'): void {
   const target: P3 = where === 'sw' ? holeCentre(s) : [s.ax - s.yesodHalf + 0.5, s.yesodTop, 0]
   const t = m3(target)
   // At the south-west he stands on the little ramp that leads to the Yesod, and beyond the Yesod at the other places.
-  const stand: P3 = where === 'west' ? [target[0] - 2.6, s.base, 0] : s.sideRamp ? s.sideRamp(target[2] + 2.6) : [target[0] - 0.4, s.base, target[2] + 2.6]
+  const stand: P3 = where === 'west' ? [target[0] - 1.7, s.base, 0] : s.sideRamp ? s.sideRamp(target[2] + 1.7) : [target[0] - 0.4, s.base, target[2] + 1.7]
   const pos = m3(stand)
   const bowl = t.clone().add(new THREE.Vector3(where === 'sw' ? 0.02 : -0.04, 0.62, where === 'sw' ? 0.18 : 0))
   const hand = bowl.clone().add(new THREE.Vector3(where === 'sw' ? 0 : -0.1, 0, where === 'sw' ? 0.06 : 0))
@@ -687,10 +958,42 @@ function buildSemichah(c: Ctx): void {
   for (let i = 0; i < 4; i++) mizrak(c, f.realistic.b, m3([table[0] - 0.8 + i * 0.55, topY, table[2] + (i % 2 ? 0.12 : -0.1)]), { metal: i % 2 ? M.silver : M.gold, blood: i === 1 })
 }
 
+/** A tube that follows an arc from `from` to `to`, with an arrow-head at the end: a schematic path in gold for the classroom view. */
+function arcTube(c: Ctx, b: Bake, from: THREE.Vector3, to: THREE.Vector3, rise: number, r: number): void {
+  const pts: THREE.Vector3[] = []
+  for (let i = 0; i <= 14; i++) {
+    const u = i / 14
+    const p = new THREE.Vector3().lerpVectors(from, to, u)
+    p.y += rise * 4 * u * (1 - u)
+    pts.push(p)
+  }
+  const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, r, 6, false)
+  b.put(c.M.glow, tube, new THREE.Matrix4())
+  tube.dispose()
+  const dir = pts[14]!.clone().sub(pts[13]!).normalize()
+  b.put(c.M.glow, c.G.cone, new THREE.Matrix4().compose(pts[14]!.clone().addScaledVector(dir, -0.1), new THREE.Quaternion().setFromUnitVectors(_u, dir), new THREE.Vector3(r * 3.2, r * 7, r * 3.2)))
+}
+
+/** A splatter of the blood atlas on a lower wall: its bottom stands at `bottom` (amos), so no drip hangs below the face. */
+function wallSplat(c: Ctx, b: Bake, corner: Corner, face: 'x' | 'z', along: number, bottom: number, w: number, h: number, variant: number): void {
+  b.put(c.M.splat, c.G.splat[variant]!, lowerWall(c.s, corner, face, along, bottom + h / 2, w, h))
+}
+
 function buildZerikah(c: Ctx): void {
   const { s, f, M, G } = c
   const lowH = s.lowBand[1] - s.lowBand[0]
   const lowY = (s.lowBand[0] + s.lowBand[1]) / 2
+  // Where each Kohen stands to throw, and what he throws: the stand is out from the corner, the hand a little forward and 1.12 m up.
+  const throws = (['NE', 'SW'] as const).map((corner) => {
+    // The south-western Kohen stands west of the corner, beside the way to the Yesod, so that he does not hide the corner from the south-west
+    // and does not stand with the Kohen who pours the Shirayim.
+    const stand = m3(corner === 'SW' ? [s.ax - (s.yesodHalf + (s.stone ? 2.7 : 3.6)), s.base, s.yesodHalf + 0.9] : throwerAt(s, corner))
+    const hit = cornerHit(s, corner)
+    const yaw = facing(stand, hit)
+    const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+    const hand = stand.clone().add(fwd.clone().multiplyScalar(0.42)).add(new THREE.Vector3(0, 1.12, 0))
+    return { corner, stand, hit, yaw, fwd, hand }
+  })
   // Classroom: brackets on both walls of the north-eastern and the south-western corner, below the red line.
   for (const corner of ['NE', 'SW'] as const) {
     for (const face of ['x', 'z'] as const) frame(c, f.classroom.b, lowerWall(s, corner, face, 1.4, lowY, 2.4, lowH), 2.4, lowH)
@@ -698,25 +1001,30 @@ function buildZerikah(c: Ctx): void {
     // The edge itself, and the red line above it.
     f.classroom.b.put(M.glow, G.box, xf(m3([s.ax + sx * (s.half + 0.03), lowY, sz * (s.half + 0.03)]), [0.07 * A, lowH * A, 0.07 * A]))
   }
+  // Classroom: the two arcs of the note, drawn in gold from each place of standing to the corner it strikes.
+  for (const t of throws) {
+    arcTube(c, f.classroom.b, t.hand.clone().add(t.fwd.clone().multiplyScalar(0.08)), t.hit, 0.55, 0.05)
+    f.classroom.b.put(M.glow, G.ring, xf(t.stand.clone().setY(t.stand.y + 0.04), 0.5 * A))
+    f.classroom.b.put(M.glowSoft, G.sphere, xf(t.hand, 0.16))
+  }
   holesAndArrow(c, f.classroom.b, true)
   // Realistic: a Kohen at each corner throws from the Mizrak; the blood strikes the two walls at the very edge.
-  for (const corner of ['NE', 'SW'] as const) {
-    const stand = m3(throwerAt(s, corner))
-    const hit = cornerHit(s, corner)
-    const yaw = facing(stand, hit)
-    const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))
-    const hand = stand.clone().add(fwd.clone().multiplyScalar(0.42)).add(new THREE.Vector3(0, 1.12, 0))
+  const bottom = s.lowBand[0] + 0.08
+  const h = Math.max(0.5, Math.min(lowH - 0.16, 3.6))
+  const w = Math.min(h * 0.95, 2.6)
+  for (const { corner, stand, hit, yaw, fwd, hand } of throws) {
     person(c, {
       at: stand, yaw, kohen: true, handR: hand.clone().add(new THREE.Vector3(0, 0.04, 0)), handL: hand.clone().add(new THREE.Vector3(0, -0.04, 0)),
       carry: (b) => mizrak(c, b, hand.clone().sub(stand).applyAxisAngle(_u, -yaw), { tilt: -0.55, blood: true }),
     }, f.realistic.g)
-    arcStream(c, f.realistic.g, hand.clone().add(fwd.clone().multiplyScalar(0.08)), hit, { rise: 0.32, period: 1.3, count: 16, size: 0.016, spread: 0.05 })
-    // Splash marks on both walls, below the red line.
+    const from = hand.clone().add(fwd.clone().multiplyScalar(0.08))
+    arcStream(c, f.realistic.g, from, hit, { rise: 0.42, period: 1.3, count: 26, spread: 0.05 })
+    const [sx, sz] = SIGN[corner]
+    splashPulse(c, f.realistic.g, hit, new THREE.Vector3(sx, 0, sz), 1.3)
+    // Splatters on both walls, below the red line: a heavy one at the edge and a smaller one beyond it, with their drips.
     for (const [k, face] of (['x', 'z'] as const).entries()) {
-      for (const [dx, dy, w, h] of [[0.55, 0.0, 1.5, 1.1], [1.15, -0.15, 0.7, 0.55], [0.2, -0.35, 0.5, 0.9]] as const) {
-        f.overlay.b.put(M.blood, G.quad, lowerWall(s, corner, face, dx + k * 0.0, lowY + dy * lowH, w, h * Math.min(1, lowH / 3.2)))
-      }
-      for (const along of [0.35, 0.8, 1.35]) f.overlay.b.put(M.bloodDeep, G.quad, lowerWall(s, corner, face, along, s.lowBand[0] + (lowY - s.lowBand[0]) * 0.5, 0.06, lowH * 0.45))
+      wallSplat(c, f.overlay.b, corner, face, w * 0.45, bottom, w, h, k === 0 ? 0 : 1)
+      wallSplat(c, f.overlay.b, corner, face, w * 0.9 + w * 0.34, bottom, w * 0.68, h * 0.74, k === 0 ? 2 : 0)
     }
   }
   holesAndArrow(c, f.overlay.b, false)
@@ -741,32 +1049,49 @@ function buildKarnos(c: Ctx): void {
     f.ticks.push((t) => { const p = 1 + 0.38 * Math.max(0, Math.sin((t * 0.9 - k * 0.7) * Math.PI)) ** 2; halo.scale.set(0.9 * A * p, 1, 0.9 * A * p) })
     for (const face of ['x', 'z'] as const) frame(c, f.classroom.b, hornFace(s, corner, face, hornY, 1.0, s.hornH * 0.9 + 0.1), 1.0, s.hornH * 0.9 + 0.1)
   })
-  // The way of the Kohen: arrows along the Sovev, turning to the right.
+  // The way of the Kohen: arrows along the Sovev, turning to the right (derech yamin). Each is 0.5 amos wide and 1.6 long, the width of
+  // the Sovev being one amah, so that it reads as an arrow from the stage camera and not as a chip.
   for (let k = 0; k < 4; k++) {
     const a = walkAt(s, DERECH_YAMIN[k]!)
     const b = walkAt(s, DERECH_YAMIN[(k + 1) % 4]!)
-    const dir = new THREE.Vector3(b[0] - a[0], 0, b[2] - a[2]).normalize()
+    const yaw = Math.atan2(b[0] - a[0], b[2] - a[2])
     for (let i = 1; i <= 5; i++) {
-      const p = m3([lerp(a[0], b[0], i / 6), a[1] + 0.06, lerp(a[2], b[2], i / 6)])
-      f.classroom.b.put(M.glow, G.cone, new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(_u, dir), new THREE.Vector3(0.14 * A, 0.5 * A, 0.14 * A)))
+      const p = m3([lerp(a[0], b[0], i / 6), a[1] + 0.08, lerp(a[2], b[2], i / 6)])
+      f.classroom.b.put(M.glow, G.arrow, xf(p, [0.5 * A, 1, 1.6 * A], [0, yaw, 0]))
     }
     if (!s.stone) break
   }
   holesAndArrow(c, f.classroom.b, true)
   // Realistic: one Kohen walks the Sovev from horn to horn, dips his finger, and the crimson stays on the upper outer faces of the horns.
-  const pts = DERECH_YAMIN.map((corner) => m3(walkAt(s, corner)))
+  // He stands on the Sovev a little before each horn, on the side he comes from, so that the Kohen does not hide the horn from the stage camera.
+  const pts = DERECH_YAMIN.map((corner, k) => {
+    const at = walkAt(s, corner)
+    if (!s.stone && s.era !== 'bayis_rishon') return m3(at)
+    const from = walkAt(s, DERECH_YAMIN[(k + 3) % 4]!)
+    const len = Math.hypot(at[0] - from[0], at[2] - from[2])
+    const back = 2.4 / len
+    return m3([at[0] - (at[0] - from[0]) * back, at[1], at[2] - (at[2] - from[2]) * back])
+  })
   const inward = (corner: Corner): number => { const [sx, sz] = SIGN[corner]; return Math.atan2(-sx, -sz) }
   const walker = person(c, {
     at: pts[0]!, yaw: inward('SE'), kohen: true,
-    handR: pts[0]!.clone().add(new THREE.Vector3(-0.12, 1.5, 0.0).applyAxisAngle(_u, inward('SE'))),
-    handL: pts[0]!.clone().add(new THREE.Vector3(0.2, 1.0, 0.28).applyAxisAngle(_u, inward('SE'))),
+    // The right finger dips into the Mizrak that the left hand holds before him, at the height of his belt, not raised to the face.
+    handR: pts[0]!.clone().add(new THREE.Vector3(0.1, 1.22, 0.3).applyAxisAngle(_u, inward('SE'))),
+    handL: pts[0]!.clone().add(new THREE.Vector3(0.24, 1.0, 0.26).applyAxisAngle(_u, inward('SE'))),
     carry: (b) => mizrak(c, b, new THREE.Vector3(0.2, 1.0, 0.28), { tilt: -0.2, blood: true }),
   }, f.realistic.g)
+  // The dab of crimson on the upper outer face of each horn, as wide as the horn is there, so that it shows from the stage camera. The stone
+  // horns are square; the horns of the tent and of the first House taper, so the dab sits on the narrower, higher surface of the cone.
+  const dabFrac = s.stone ? 0.58 : 0.4
+  const taper = s.stone ? 1 : 1 - 0.7 * dabFrac
+  const dabW = s.stone ? Math.min(2 * s.hornR * 0.94, 1.3) : Math.min(s.hornR * taper * 0.9, 0.9)
+  const dabH = Math.min(s.hornH * (s.stone ? 0.72 : 0.5), 1.5)
+  const dabY = s.topY + s.hornH * dabFrac
   const dabs: THREE.Mesh[] = []
   DERECH_YAMIN.forEach((corner) => {
     for (const face of ['x', 'z'] as const) {
-      const mesh = new THREE.Mesh(G.quad, M.bloodDeep)
-      const m = hornFace(s, corner, face, hornY + 0.1 * A, 0.34, 0.5)
+      const mesh = new THREE.Mesh(G.splat[3]!, M.splat)
+      const m = hornFace(s, corner, face, dabY, dabW, dabH, s.hornR * taper * (s.stone ? 1 : 0.9))
       m.decompose(mesh.position, mesh.quaternion, mesh.scale)
       mesh.userData.full = mesh.scale.clone()
       mesh.name = `dab-${corner}-${face}`
@@ -774,12 +1099,11 @@ function buildKarnos(c: Ctx): void {
       f.realistic.g.add(mesh)
     }
   })
-  const pulse = new THREE.Mesh(G.ring, M.glow)
-  pulse.scale.set(0.8 * A, 1, 0.8 * A)
-  f.realistic.g.add(pulse)
+  // Realistic: no ring of light and no halo is drawn here; the classroom view alone has them.
   const cycle = 4 * 3.2 + 2.4
+  // The picture at time 0 (a stopped clock, a thumbnail, a still) shows the first horn already marked, so the start of the loop is 2 s in.
   f.ticks.push((t) => {
-    const u = t % cycle
+    const u = (t + 2) % cycle
     const k = Math.min(3, Math.floor(u / 3.2))
     const local = u - k * 3.2
     const from = pts[Math.max(0, k - 1)]!
@@ -788,7 +1112,7 @@ function buildKarnos(c: Ctx): void {
     walker.group.position.lerpVectors(from, to, move)
     // On the corner he turns to face the altar, and between corners along the Sovev.
     walker.group.rotation.y = inward(DERECH_YAMIN[k]!)
-    DERECH_YAMIN.forEach((corner, i) => {
+    DERECH_YAMIN.forEach((_corner, i) => {
       for (const j of [0, 1]) {
         const d = dabs[i * 2 + j]!
         const full = d.userData.full as THREE.Vector3
@@ -796,14 +1120,7 @@ function buildKarnos(c: Ctx): void {
         d.scale.set(full.x * grow, full.y * grow, 1)
         d.visible = grow > 0.001
       }
-      if (i === k) {
-        const [hx, hz] = [s.ax + SIGN[corner][0] * s.hornC, SIGN[corner][1] * s.hornC]
-        pulse.position.copy(m3([hx, s.topY + s.hornH + 0.3, hz]))
-        const p = 1 + 0.4 * Math.max(0, Math.sin(Math.PI * clamp((local - 1.2) / 1, 0, 1)))
-        pulse.scale.set(0.8 * A * p, 1, 0.8 * A * p)
-      }
     })
-    pulse.visible = u < 4 * 3.2
   })
   shirayimPour(c, 'sw')
 }
@@ -873,10 +1190,26 @@ function buildHefsheit(c: Ctx): void {
   const { s, f, M, G } = c
   const stations: P3[] = s.tables ? [...s.tables] : [...s.lavers]
   const topOf = (p: P3): number => p[1] + (s.tables ? 1.5 : 0.76)
-  const portion = (b: Bake, p: THREE.Vector3, k: number, salted = false): void => {
-    b.put(M.flesh, G.sphere, xf(p.clone().add(new THREE.Vector3(0, 0.032, 0)), [0.085, 0.035, 0.06], [k * 0.7, 0, 0]))
-    b.put(M.fat, G.sphere, xf(p.clone().add(new THREE.Vector3(0.05, 0.04, 0.02)), [0.04, 0.025, 0.035], [0, k, 0]))
-    if (salted) for (let i = 0; i < 5; i++) b.put(M.salt, G.icos, xf(p.clone().add(new THREE.Vector3((hash(k * 7 + i) - 0.5) * 0.12, 0.062, (hash(k * 5 + i) - 0.5) * 0.08)), 0.008))
+  /**
+   * The Eivarim and the Emurim of one portion, laid out so that they read from the stage camera: a haunch 0.22 m long with the shank
+   * and its bone running on from it, a flank beside it, the cream fat on top and the fat of the kidneys by its side, each cut turned
+   * about its own way by `yaw`. About 0.34 m from the knuckle of the bone to the end of the haunch.
+   */
+  const portion = (b: Bake, p: THREE.Vector3, k: number, salted = false, scale = 1, yawIn?: number): void => {
+    const yaw = yawIn ?? ((hash(k * 3 + 1) - 0.5) * 1.5 + (k % 2) * 0.4)
+    const at = (x: number, y: number, z: number): THREE.Vector3 => p.clone().add(new THREE.Vector3(x, y, z).multiplyScalar(scale).applyAxisAngle(_u, yaw))
+    const sc = (x: number, y: number, z: number): P3 => [x * scale, y * scale, z * scale]
+    b.put(M.flesh, G.sphere, xf(at(0, 0.036, 0), sc(0.115, 0.038, 0.055), [0, yaw, 0]))
+    b.put(M.flesh, G.sphere, xf(at(0.05, 0.05, 0.012), sc(0.07, 0.03, 0.04), [0, yaw, 0.12]))
+    b.put(M.flesh, G.cyl, xf(at(0.2, 0.034, 0), sc(0.021, 0.21, 0.021), [0, yaw, Math.PI / 2 - 0.05]))
+    b.put(M.bone, G.sphere, xf(at(0.31, 0.034, 0), sc(0.026, 0.02, 0.02), [0, yaw, 0]))
+    for (const z of [-0.016, 0.016]) b.put(M.bone, G.sphere, xf(at(0.325, 0.034, z), sc(0.015, 0.015, 0.015)))
+    b.put(M.flesh, G.sphere, xf(at(-0.04, 0.03, 0.12), sc(0.08, 0.026, 0.05), [0, yaw + 0.25, 0]))
+    for (const x of [-0.08, -0.04, 0]) b.put(M.bone, G.box, xf(at(x, 0.052, 0.12), sc(0.008, 0.008, 0.07), [0, yaw + 0.25, 0]))
+    b.put(M.fat, G.sphere, xf(at(-0.05, 0.068, -0.005), sc(0.065, 0.022, 0.042), [0, yaw, 0]))
+    b.put(M.fat, G.sphere, xf(at(0.0, 0.03, -0.11), sc(0.06, 0.024, 0.04), [0, yaw - 0.2, 0]))
+    b.put(M.fat, G.sphere, xf(at(0.1, 0.034, -0.1), sc(0.032, 0.022, 0.03)))
+    if (salted) for (let i = 0; i < 9; i++) b.put(M.salt, G.icos, xf(at((hash(k * 7 + i) - 0.35) * 0.3, 0.078, (hash(k * 5 + i) - 0.5) * 0.12), 0.008 * scale))
   }
   const bowl = (b: Bake, p: THREE.Vector3, water: boolean): void => {
     b.put(M.silver, G.bowl, xf(p, 1.15))
@@ -899,17 +1232,23 @@ function buildHefsheit(c: Ctx): void {
     linen(f.classroom.b, c0.clone().add(new THREE.Vector3(-0.28, 0, 0)), i)
     bowl(f.classroom.b, c0.clone().add(new THREE.Vector3(0.3, 0, 0)), false)
     bowl(f.overlay.b, c0.clone().add(new THREE.Vector3(0.38, 0, 0.0)), true)
-    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.3, 0, 0.0)), i)
-    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.12, 0, -0.1)), i + 3)
-    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.12, 0, 0.12)), i + 5)
+    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.3, 0, -0.2)), i, false, 0.92)
+    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.3, 0, 0.03)), i + 3, false, 0.92)
+    portion(f.overlay.b, c0.clone().add(new THREE.Vector3(-0.3, 0, 0.24)), i + 5, false, 0.92)
   })
-  // The fleeces hang from the iron hooks of the cedar pillars.
+  // The fleeces hang from the iron hooks of the cedar pillars, each centred on its hook and drooping in front of the bar in locks of wool.
   if (s.pillars) {
     for (const [i, p] of s.pillars.entries()) {
-      const hook = m3([p[0], s.hookY, p[2] + 0.2])
-      f.realistic.b.put(M.steel, G.box, xf(hook.clone().add(new THREE.Vector3(0, 0, 0.0)), [0.02, 0.02, 0.1]))
-      f.realistic.b.put(M.fleece, G.sphere, xf(hook.clone().add(new THREE.Vector3(0, -0.34, 0.06)), [0.2, 0.36, 0.07], [0, (hash(i) - 0.5) * 0.4, 0]))
-      f.realistic.b.put(M.fleece, G.sphere, xf(hook.clone().add(new THREE.Vector3(0.05, -0.55, 0.09)), [0.11, 0.18, 0.05]))
+      const hook = m3([p[0], s.hookY, p[2]]).add(new THREE.Vector3(0, 0, 0.17))
+      f.realistic.b.put(M.steel, G.box, xf(hook.clone().add(new THREE.Vector3(0, 0.0, 0.0)), [0.03, 0.03, 0.1]))
+      const yaw = (hash(i) - 0.5) * 0.3
+      const wool = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rz = 0): void => {
+        f.realistic.b.put(M.fleece, G.wool, xf(hook.clone().add(new THREE.Vector3(x, y, z)), [sx, sy, sz], [0, yaw, rz]))
+      }
+      wool(0, -0.05, 0.03, 0.16, 0.08, 0.07)
+      wool(0, -0.26, 0.05, 0.19, 0.23, 0.078, (hash(i + 3) - 0.5) * 0.08)
+      wool(-0.075, -0.43, 0.065, 0.12, 0.12, 0.062, 0.08)
+      wool(0.08, -0.45, 0.065, 0.12, 0.13, 0.062, -0.08)
     }
   }
   // The marble table west of the Kevesh, and the salt (Melach Sedomis).
@@ -924,7 +1263,7 @@ function buildHefsheit(c: Ctx): void {
   if (s.keveshTable) {
     const t = m3([s.keveshTable[0], s.keveshTable[1] + 1.5, s.keveshTable[2]])
     salt(f.base.b, t.clone().add(new THREE.Vector3(0.35, 0, 0)), 16)
-    for (let i = 0; i < 3; i++) portion(f.overlay.b, t.clone().add(new THREE.Vector3(-0.25 + i * 0.05, i * 0.015, (i - 1) * 0.16)), i + 9, true)
+    for (let i = 0; i < 3; i++) portion(f.overlay.b, t.clone().add(new THREE.Vector3(-0.3 + i * 0.03, 0, (i - 1) * 0.2)), i + 9, true, 0.9)
   } else {
     const t = m3([westRamp[0] - 1.6, westRamp[1], westRamp[2]])
     salt(f.base.b, t, 14)
@@ -932,7 +1271,7 @@ function buildHefsheit(c: Ctx): void {
   // The salted portions on the lower half of the ramp, on its west (Tamid 4:3).
   for (let i = 0; i < 4; i++) {
     const p = rampAt(s, 0.12 + i * 0.1, -s.ramp.halfW * 0.55)
-    portion(f.overlay.b, m3([p[0], p[1] + 0.02, p[2]]), i + 20, true)
+    portion(f.overlay.b, m3([p[0], p[1] + 0.02, p[2]]), i + 20, true, 0.85)
   }
   // The Great Pyre. A plume of the altar in the classroom view; the limbs burning in the realistic view.
   const pyre = m3(s.pyre)
@@ -941,8 +1280,8 @@ function buildHefsheit(c: Ctx): void {
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * TAU
     const p = pyre.clone().add(new THREE.Vector3(Math.cos(a) * R * (0.35 + 0.4 * hash(i)), 0.1, Math.sin(a) * R * (0.35 + 0.4 * hash(i + 4))))
-    f.overlay.b.put(M.coal, G.sphere, xf(p, [0.13, 0.05, 0.1]))
-    f.overlay.b.put(i % 2 ? M.flesh : M.fat, G.sphere, xf(p.clone().add(new THREE.Vector3(0, 0.1, 0)), [0.11, 0.06, 0.08], [0, a, 0]))
+    f.overlay.b.put(M.coal, G.sphere, xf(p, [0.16, 0.06, 0.13]))
+    portion(f.overlay.b, p.clone().add(new THREE.Vector3(0, 0.06, 0)), i + 30, false, 0.8, -a + Math.PI / 2 + (hash(i + 9) - 0.5) * 0.6)
   }
   riseStream(c, f.overlay.g, M.smoke, pyre.clone().add(new THREE.Vector3(0, 0.3, 0)), { count: 12, height: 4, period: 7, size: 0.16, sway: 0.5 })
   riseStream(c, f.overlay.g, M.plume, pyre.clone().add(new THREE.Vector3(0, 0.3, 0)), { count: 8, height: 3, period: 5, size: 0.12, sway: 0.3 })
@@ -962,7 +1301,9 @@ function buildTodah(c: Ctx): void {
     { mat: M.matzahSoaked, geo: G.cyl, size: 0, name: 'revuchah' },
     { mat: M.chametz, geo: G.sphere, size: 0, name: 'chametz' },
   ] as const
-  const baskets = kinds.map((k, i) => ({ k, at: o.clone().add(new THREE.Vector3(-1.3 - (i % 2) * 0.62, 0, 0.95 + Math.floor(i / 2) * 0.6 - 0.3)) }))
+  // The baskets stand a little larger than life, so that the pile of nine loaves in each is seen from the stage camera.
+  const BS = 1.35
+  const baskets = kinds.map((k, i) => ({ k, at: o.clone().add(new THREE.Vector3(-1.4 - (i % 2) * 0.78, 0, 0.95 + Math.floor(i / 2) * 0.76 - 0.3)) }))
   const loaf = (k: (typeof kinds)[number], p: THREE.Vector3, n: number): THREE.Matrix4 => {
     if (k.name === 'challos') return xf(p, 1, [0, n, 0])
     if (k.name === 'rekikin') return xf(p, [0.1, 0.004, 0.1], [0, n, 0.04])
@@ -971,12 +1312,44 @@ function buildTodah(c: Ctx): void {
   }
   const loafGeo = (k: (typeof kinds)[number]): THREE.BufferGeometry => (k.name === 'challos' ? G.loafRing : k.name === 'chametz' ? G.sphere : G.cyl)
   for (const { k, at } of baskets) {
-    f.base.b.put(M.wicker, G.basket, xf(at, 1.0))
-    for (let i = 0; i < 9; i++) {
-      const lift = 0.07 + Math.floor(i / 3) * (k.name === 'chametz' ? 0.07 : k.name === 'challos' ? 0.04 : 0.02)
-      const a = (i % 3) * (TAU / 3) + Math.floor(i / 3) * 0.6
-      const r = i < 3 || k.name === 'chametz' ? 0.07 : 0.03
-      f.base.b.put(k.mat, loafGeo(k), loaf(k, at.clone().add(new THREE.Vector3(Math.cos(a) * r, lift + 0.03, Math.sin(a) * r)), a))
+    f.base.b.put(M.wicker, G.basket, xf(at, BS))
+    // Nine loaves, heaped so that they stand above the rim (0.36 m): the thin ones fan out and lean on it, the thick ones are stacked.
+    const rim = 0.265 * BS
+    const pile = (x: number, y: number, z: number, mat: THREE.Material, geo: THREE.BufferGeometry, scale: P3, rot: P3): void => {
+      f.base.b.put(mat, geo, xf(at.clone().add(new THREE.Vector3(x, y, z)), scale, rot))
+    }
+    if (k.name === 'rekikin' || k.name === 'revuchah') {
+      const r = k.name === 'rekikin' ? 0.1 * BS : 0.095 * BS
+      const th = k.name === 'rekikin' ? 0.004 : 0.011
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU + 0.3
+        // Each leans outward with its lower edge on the rim, so its upper edge shows above the basket.
+        const tilt = 0.95 + 0.1 * hash(i + 4)
+        pile(Math.sin(a) * (0.245 * BS - r * Math.cos(tilt)), rim + r * Math.sin(tilt) - 0.02, Math.cos(a) * (0.245 * BS - r * Math.cos(tilt)), k.mat, G.cyl, [r, th, r], [tilt, a, 0])
+      }
+      for (let i = 0; i < 2; i++) pile((i - 0.5) * 0.06, rim + 0.04 + i * 0.012, (i - 0.5) * 0.04, k.mat, G.cyl, [r * 0.95, th, r * 0.95], [0, i * 1.1, 0.03])
+    } else if (k.name === 'challos') {
+      // Rings of bread stacked in three tiers of three and a crown, up to 0.3 m above the rim.
+      const tiers = [3, 3, 2, 1]
+      let n = 0
+      tiers.forEach((count, t) => {
+        for (let j = 0; j < count; j++, n++) {
+          const a = (j / count) * TAU + t * 0.7
+          const rr = count === 1 ? 0 : 0.085 * BS
+          pile(Math.cos(a) * rr, 0.06 + t * 0.074 * BS, Math.sin(a) * rr, k.mat, G.loafRing, [1.3 * BS * 0.75, 1.3 * BS * 0.75, 1.3 * BS * 0.75], [0, a + n, 0])
+        }
+      })
+    } else {
+      // Puffed loaves of chametz, heaped in a dome: four, three, then two, and one at the top.
+      const tiers = [4, 3, 2, 1]
+      let n = 0
+      tiers.forEach((count, t) => {
+        for (let j = 0; j < count; j++, n++) {
+          const a = (j / count) * TAU + t * 0.8
+          const rr = count === 1 ? 0 : (0.12 - t * 0.025) * BS
+          pile(Math.cos(a) * rr, 0.1 + t * 0.085 * BS, Math.sin(a) * rr, k.mat, G.sphere, [0.095 * BS, 0.06 * BS, 0.095 * BS], [0, a, 0])
+        }
+      })
     }
   }
   // Four loaves are set apart for the Kohen, one of each kind, on a silver plate: they are not waved. Menachos 5:6.
@@ -1016,7 +1389,7 @@ function buildTodah(c: Ctx): void {
     return rig
   })
   // The arms that hold the tray follow it.
-  const arms: { upper: THREE.Mesh; fore: THREE.Mesh; hand: THREE.Mesh; shoulder: THREE.Vector3; grip: THREE.Vector3 }[] = []
+  const arms: { upper: THREE.Mesh; fore: THREE.Mesh; hand: THREE.Mesh; side: number; shoulder: THREE.Vector3; grip: THREE.Vector3 }[] = []
   for (const [p, isKohen] of [[owner, false], [kohen, true]] as const) {
     const yaw = facing(p, centre)
     person(c, { at: p, yaw, kohen: isKohen, noArms: true }, f.crew.g)
@@ -1025,7 +1398,7 @@ function buildTodah(c: Ctx): void {
     for (const side of [1, -1]) {
       const mk = (mat: THREE.Material, geo: THREE.BufferGeometry): THREE.Mesh => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; f.crew.g.add(m); return m }
       arms.push({
-        upper: mk(isKohen ? M.robe : M.tunic, G.cyl), fore: mk(M.skin, G.cyl), hand: mk(M.skin, G.sphere),
+        upper: mk(isKohen ? M.robe : M.tunic, G.cyl), fore: mk(isKohen ? M.robe : M.tunic, G.cyl), hand: mk(M.skin, G.sphere), side,
         shoulder: p.clone().add(new THREE.Vector3(0, 1.36, 0)).addScaledVector(right, side * 0.2),
         grip: toward.clone().addScaledVector(right, side * 0.15).add(new THREE.Vector3(0, -0.02, 0)),
       })
@@ -1041,10 +1414,10 @@ function buildTodah(c: Ctx): void {
     for (const g of rigGroups) g.position.copy(at)
     for (const arm of arms) {
       const target = at.clone().add(arm.grip)
-      const elbow = arm.shoulder.clone().add(target).multiplyScalar(0.5).add(new THREE.Vector3(0, -0.12, 0))
-      arm.upper.matrix.copy(between(arm.shoulder, elbow, 0.048))
-      arm.fore.matrix.copy(between(elbow, target, 0.035))
-      arm.hand.matrix.copy(xf(target, 0.042))
+      const elbow = elbowOf(arm.shoulder, target, arm.side)
+      arm.upper.matrix.copy(between(arm.shoulder, elbow, 0.052))
+      arm.fore.matrix.copy(between(elbow, target, 0.044))
+      arm.hand.matrix.copy(xf(target, [0.045, 0.05, 0.04]))
     }
   }
   wave(0)
@@ -1105,29 +1478,42 @@ function buildMenachos(c: Ctx): void {
 
 function buildHaof(c: Ctx): void {
   const { s, f, M, G } = c
+  /**
+   * A turtledove or a young pigeon of 0.27 m from beak to tail (2.5 times the size of the first model), held at `p` and facing `yaw`:
+   * a plump body with a breast, a small head and a beak, the folded wings with their tips crossed over a fanned tail, and pink feet.
+   */
   const dove = (b: Bake, p: THREE.Vector3, yaw: number): void => {
-    b.put(M.dove, G.sphere, xf(p, [0.05, 0.05, 0.085], [0.2, yaw, 0]))
-    b.put(M.dove, G.sphere, xf(p.clone().add(new THREE.Vector3(0.0, 0.035, 0.08).applyAxisAngle(_u, yaw)), 0.032))
-    b.put(M.bronze, G.cone, xf(p.clone().add(new THREE.Vector3(0, 0.03, 0.115).applyAxisAngle(_u, yaw)), [0.008, 0.026, 0.008], [Math.PI / 2, yaw, 0]))
-    b.put(M.dove, G.cone, xf(p.clone().add(new THREE.Vector3(0, 0.0, -0.1).applyAxisAngle(_u, yaw)), [0.03, 0.09, 0.012], [-Math.PI / 2 - 0.2, yaw, 0]))
-    for (const sx of [-1, 1]) b.put(M.dove, G.sphere, xf(p.clone().add(new THREE.Vector3(sx * 0.045, 0.01, -0.01).applyAxisAngle(_u, yaw)), [0.012, 0.036, 0.07], [0, yaw, sx * 0.1]))
+    const at = (x: number, y: number, z: number): THREE.Vector3 => p.clone().add(new THREE.Vector3(x, y, z).applyAxisAngle(_u, yaw))
+    b.put(M.dove, G.sphere, xf(at(0, 0, 0), [0.058, 0.055, 0.1], [0.18, yaw, 0]))
+    b.put(M.dove, G.sphere, xf(at(0, 0.0, 0.07), [0.05, 0.05, 0.05], [0, yaw, 0]))
+    b.put(M.dove, G.sphere, xf(at(0, 0.075, 0.12), 0.034))
+    b.put(M.bronze, G.cone, xf(at(0, 0.07, 0.165), [0.009, 0.03, 0.009], [Math.PI / 2, yaw, 0]))
+    for (const sx of [-1, 1]) {
+      b.put(M.doveEye, G.sphere, xf(at(sx * 0.024, 0.085, 0.14), 0.007))
+      b.put(M.doveWing, G.sphere, xf(at(sx * 0.052, 0.012, -0.012), [0.014, 0.05, 0.1], [-0.1, yaw, sx * 0.14]))
+      b.put(M.doveWing, G.sphere, xf(at(sx * 0.02, -0.002, -0.1), [0.02, 0.012, 0.06], [-0.12, yaw, sx * 0.1]))
+      b.put(M.bronze, G.cyl, xf(at(sx * 0.025, -0.06, 0.01), [0.004, 0.025, 0.004], [0, yaw, 0]))
+    }
+    for (const a of [-0.22, 0, 0.22]) b.put(M.dove, G.cone, xf(at(Math.sin(a) * 0.04, 0.0, -0.17), [0.02, 0.1, 0.006], [-Math.PI / 2 - 0.16, yaw + a, 0]))
   }
   // Olas HaOf: above the red line, at the south-eastern corner, from the Sovev. Chatas HaOf: below, at the south-western corner, from the floor.
+  // Each Kohen holds the bird up in both hands before him, at the height of his chest.
   const se = m3(walkAt(s, 'SE'))
   const seYawW = -Math.PI / 2
-  const seHand = se.clone().add(new THREE.Vector3(-0.32, 1.12, 0.05))
+  const seHand = se.clone().add(new THREE.Vector3(-0.4, 1.38, 0.0))
   person(c, {
-    at: se, yaw: seYawW, kohen: true, handR: seHand.clone().add(new THREE.Vector3(0, 0.04, 0)), handL: seHand.clone().add(new THREE.Vector3(0.02, -0.03, 0.06)),
-    carry: (b) => dove(b, seHand.clone().sub(se).applyAxisAngle(_u, -seYawW).add(new THREE.Vector3(0, 0.05, 0)), 0.5),
+    at: se, yaw: seYawW, kohen: true, handR: seHand.clone().add(new THREE.Vector3(0, 0, -0.07)), handL: seHand.clone().add(new THREE.Vector3(0, -0.01, 0.07)),
+    carry: (b) => dove(b, seHand.clone().sub(se).applyAxisAngle(_u, -seYawW).add(new THREE.Vector3(0, 0.1, 0)), 0.5),
   }, f.crew.g)
-  const sw = m3(throwerAt(s, 'SW', 1.4))
+  const sw = m3(throwerAt(s, 'SW', 1.7))
   const swFace = m3([s.ax - s.half, (s.lowBand[0] + s.lowBand[1]) / 2, s.half - 0.4])
   const swYaw = facing(sw, swFace)
   const swFwd = new THREE.Vector3(Math.sin(swYaw), 0, Math.cos(swYaw))
-  const swHand = sw.clone().add(swFwd.clone().multiplyScalar(0.4)).add(new THREE.Vector3(0, 1.1, 0))
+  const swHand = sw.clone().add(swFwd.clone().multiplyScalar(0.42)).add(new THREE.Vector3(0, 1.36, 0))
+  const swSide = new THREE.Vector3(Math.cos(swYaw), 0, -Math.sin(swYaw))
   person(c, {
-    at: sw, yaw: swYaw, kohen: true, handR: swHand.clone().add(new THREE.Vector3(0, 0.04, 0)), handL: swHand.clone().add(new THREE.Vector3(0, -0.03, 0.05)),
-    carry: (b) => dove(b, swHand.clone().sub(sw).applyAxisAngle(_u, -swYaw).add(new THREE.Vector3(0, 0.05, 0)), 0.3),
+    at: sw, yaw: swYaw, kohen: true, handR: swHand.clone().addScaledVector(swSide, -0.07), handL: swHand.clone().addScaledVector(swSide, 0.07),
+    carry: (b) => dove(b, swHand.clone().sub(sw).applyAxisAngle(_u, -swYaw).add(new THREE.Vector3(0, 0.1, 0)), 0),
   }, f.crew.g)
   // Classroom: a marker on the upper wall at the south-east, one on the lower wall at the south-west, and one at Beis HaDeshen.
   const upperY = (s.sovevY ?? s.topY - 2) + 1.4
@@ -1139,20 +1525,23 @@ function buildHaof(c: Ctx): void {
   f.classroom.b.put(M.glow, G.ring, xf(ash.clone().add(new THREE.Vector3(0, 0.04, 0)), [1.9 * A, 1.9 * A, 1.9 * A]))
   f.classroom.b.put(M.glowSoft, G.disc, xf(ash.clone().add(new THREE.Vector3(0, 0.03, 0)), [1.8 * A, 1, 1.8 * A]))
   holesAndArrow(c, f.classroom.b, true)
-  // Realistic: the draining streaks on the south-eastern upper wall, and the sprinkled lower wall of the south-west.
-  for (const [i, dz] of [-0.5, 0, 0.5, 0.9].entries()) {
-    const len = (1.6 - i * 0.25) * A
-    f.overlay.b.put(M.blood, G.quad, onWall(seWall.clone().add(new THREE.Vector3(0, (0.9 * A) - len / 2 - i * 0.03, dz * A * 0.6)), 'E', 0.07 * A, len))
-    f.overlay.b.put(M.bloodDeep, G.sphere, xf(seWall.clone().add(new THREE.Vector3(0.0, (0.9 * A) - len - i * 0.03, dz * A * 0.6)), [0.005, 0.014, 0.014]))
-  }
-  f.overlay.b.put(M.blood, G.quad, onWall(seWall.clone().add(new THREE.Vector3(0, 0.55 * A, 0.0)), 'E', 1.1 * A, 0.26 * A))
+  // Realistic: the blood that runs down the south-eastern upper wall, and the sprinkled lower wall of the south-west, as splatters with
+  // drips that end inside the face of the wall and never hang below its lower edge.
+  const upperBottom = s.stone ? (s.sovevY as number) + 0.18 : Math.max(s.base + 0.3, s.topY - 2.8)
+  const upperH = Math.min(3.2, (s.stone ? s.topY : s.topY - 0.2) - upperBottom - 0.3)
+  const wallHalf = s.stone ? s.upperHalf : s.half
+  const upperW = Math.min(2.2, upperH * 0.95 + 0.4, wallHalf * 0.8)
+  const seX = seWall.x / A
+  const seZ = wallHalf - upperW / 2 - 0.1
+  f.overlay.b.put(M.splat, G.splat[0]!, onWall(m3([seX, upperBottom + upperH / 2, seZ]), 'E', upperW * A, upperH * A))
+  f.overlay.b.put(M.splat, G.splat[2]!, onWall(m3([seX, upperBottom + upperH * 0.37, seZ - upperW * 0.66]), 'E', upperW * 0.62 * A, upperH * 0.74 * A))
   const target = m3([s.ax - s.half - 0.04, lowY + 0.3, s.half - 0.4])
-  arcStream(c, f.realistic.g, swHand.clone().add(swFwd.clone().multiplyScalar(0.06)), target, { rise: 0.1, period: 0.8, count: 10, size: 0.011, spread: 0.07 })
-  for (const [i, along] of [0.2, 0.55, 0.9, 1.3].entries()) {
-    f.overlay.b.put(M.blood, G.quad, lowerWall(s, 'SW', 'x', along, lowY + 0.4 * (s.lowBand[1] - s.lowBand[0]) * (i % 2 ? 0.6 : 1) - 0.1, 0.3, 0.3))
-  }
-  f.overlay.b.put(M.blood, G.quad, lowerWall(s, 'SW', 'x', 0.5, (s.lowBand[0] + lowY) / 2, 0.08, (lowY - s.lowBand[0]) * 1.4))
-  f.overlay.b.put(M.blood, G.quad, lowerWall(s, 'SW', 'x', 1.1, (s.lowBand[0] + lowY) / 2 - 0.2, 0.06, (lowY - s.lowBand[0]) * 1.0))
+  const lowBottom = s.lowBand[0] + 0.08
+  const lowHt = Math.max(0.5, Math.min(s.lowBand[1] - s.lowBand[0] - 0.16, 3.2))
+  arcStream(c, f.realistic.g, swHand.clone().add(swFwd.clone().multiplyScalar(0.06)), target, { rise: 0.24, period: 0.8, count: 24, size: 0.036, spread: 0.07 })
+  splashPulse(c, f.realistic.g, target, new THREE.Vector3(-1, 0, 0.2), 0.8)
+  wallSplat(c, f.overlay.b, 'SW', 'x', lowHt * 0.5, lowBottom, lowHt * 0.95, lowHt, 1)
+  wallSplat(c, f.overlay.b, 'SW', 'x', lowHt * 0.95 + 0.55, lowBottom, lowHt * 0.7, lowHt * 0.75, 2)
   if (s.holes) drain(c, f.overlay.g, f.overlay.b, [s.holes[0]![0], s.yesodTop, s.holes[0]![2] - 0.25], holeCentre(s), 0.3 * A)
   // Beis HaDeshen: a heap of ash and, beside it, the crop with its feathers, which are cast to the east of the altar.
   f.realistic.b.put(M.ash, G.sphere, xf(ash.clone().add(new THREE.Vector3(0, 0.02, 0)), [0.9 * A, 0.5 * A, 0.8 * A]))
@@ -1263,8 +1652,9 @@ export function buildKorbanosStage(materials: MaterialLibrary, beasts: KorbanBea
     dispose() {
       clear()
       group.removeFromParent()
-      for (const g of Object.values(G)) g.dispose()
+      for (const g of Object.values(G)) { if (Array.isArray(g)) for (const x of g) x.dispose(); else g.dispose() }
       for (const m of M.owned) m.dispose()
+      for (const t of M.textures) t.dispose()
     },
   }
 }
