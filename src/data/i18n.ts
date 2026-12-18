@@ -133,8 +133,8 @@ const messages: Record<string, readonly [string, string]> = {
   ],
   sanctuaryCutaway: ['Sanctuary Cutaway', 'חתך ההיכל'],
   sanctuaryCutawayHint: [
-    'Lift the Sanctuary roof to trace the Amah Traksin Z-path, 4 Yom Kippur entries and 14 m Huldah tunnel section',
-    'הרמת גג ההיכל לצפייה במסלול אמה טרקסין, 4 הכניסות ביום הכיפורים וחתך שערי חולדה',
+    'Lift the Sanctuary roof to trace the Amah Traksin Z-path, 4 Yom Kippur entries and the Chuldah rise and tunnel section',
+    'הרמת גג ההיכל לצפייה במסלול אמה טרקסין, 4 הכניסות ביום הכיפורים והעלייה וחתך המנהרה בשערי חולדה',
   ],
   keilimStudio: ['Keilim 3D Studio', 'סטודיו כלי המקדש'],
   keilimStudioHint: [

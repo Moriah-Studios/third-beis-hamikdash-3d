@@ -3,18 +3,21 @@
  *
  * When toggled on:
  *  1. Lifts/hides meshes tagged `userData.sanctuaryRoof === true` in the active sanctuary.
- *  2. Displays a lightweight (3 draw-call, zero PointLight) animated golden Z-path tracing
- *     the Kohen Gadol's Mishnah Yoma 5:1 route through the 1-amah Amah Traksin corridor
- *     (south outer opening -> north along the corridor -> north inner opening -> Even HaShtiyah).
+ *  2. Displays a lightweight (3 draw-call, zero PointLight) animated golden path of the Kohen Gadol, derived per era
+ *     from the era's own floor and curtain geometry: a straight central route to the Aron in the Mishkan, Shiloh,
+ *     Bayis Rishon and Bayis Shlishi, and the Mishnah Yoma 5:1 Z-route through the 1-amah Amah Traksin corridor
+ *     (south outer opening -> north along the corridor -> north inner opening -> Even HaShtiyah) in the Second Temple.
  *  3. Mounts a compact bilingual (EN / pure Hebrew RTL) architectural schematic card with:
  *     - Plan view comparing Single Veil (Josephus) vs. Two Offset Curtains (Yoma 5:1)
  *     - Interactive 4 Yom Kippur Entries tracker (click any entry to jump directly to its stage)
- *     - 14 m Huldah Gates subterranean tunnel cross-section beneath the Royal Stoa.
+ *     - Huldah Gates subterranean tunnel schematic beneath the Royal Stoa, labelled with the modeled vertical rise
+ *       (18.8 m at the existing entrances, about 34 m at the reconstructed Double and Triple Gates).
  */
 import * as THREE from 'three';
-import { AMAH } from '../data/dimensions';
+import { AMAH, LEVELS, MIZBEACH_HAZAHAV } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
-import type { TempleEraId } from '../data/eras';
+import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
+import { AMAH_TRAKSIN } from '../cinematic/flythrough';
 import type { Lang } from '../data/i18n';
 
 export type CutawayTab = 'traksin' | 'entries' | 'huldah';
@@ -34,61 +37,170 @@ export interface SanctuaryCutawayController {
   dispose(): void;
 }
 
+/** Where the Kohen Gadol's guide ribbon runs in one era, all in amos and all read from the era's own geometry. */
 interface EraCutawayGeom {
+  /** Finished floor the route is lifted from (the walking surface, not the platform below it). */
   floorAmos: number;
-  outerX: number;
-  innerX: number;
-  southZ: number;
-  northZ: number;
-  stoneX: number;
-  entryX: number;
+  /** Where the route begins, east of the door that leads into the House (or Tent). */
+  startX: number;
+  /** Lateral lane (z) the route holds on entering; 0 unless a pillar of the Masach stands on the axis. */
+  enterZ: number;
+  /** Golden Incense Altar on the axis. The route steps round its north side. */
+  altarX: number;
+  /** The curtain (or the folding Devir doors) that the route crosses on its way to the Aron. */
+  curtainX: number;
+  /** Final point east of the Aron, or on the Even HaShtiyah when no Aron stands in the era. */
+  endX: number;
+  /** Opposite-folded double Paroches (Amah Traksin, Yoma 5:1); null where a single curtain hangs on the axis. */
+  traksin: { outerX: number; innerX: number; southZ: number; northZ: number } | null;
+  /** Camera pose, as offsets above the floor so the pose follows the era's own floor height. */
+  cam: { pos: Vec3; target: Vec3; fov: number };
 }
 
+/** The Aron stands on the Even HaShtiyah at the sacred point (-124, 0). It is 1.5 amos in x and 2.5 in z. */
+const ARK_X = ERA_LAYOUT.sacredPoint[0];
+/** The route stops this far east of the Aron's centre: its east face is 0.75 amah away, and the tube needs room. */
+const ARK_STOP = 2.4;
+/** The Sanctuary of the Second and Third Temples: the Ulam is the room east of the Heichal door. */
+const ULAM_START_X = -64;
+/** The route bends this far (amos) north of the axis to pass the Incense Altar, which is 1 amah square. */
+const ALTAR_LANE_Z = -1.15;
+/** Radius of the guide tube in metres. The Amah Traksin corridor is one amah (0.48 m) wide, so the tube stays slim. */
+const TUBE_RADIUS = 0.055;
+/** Height of the route above the floor, in amos. */
+const ROUTE_LIFT = 0.55;
+
+const STONE_HOUSE_CAM = { pos: [-98, 34, 24], target: [-116, 2.5, 0], fov: 48 } as const;
+
 function eraGeom(era: TempleEraId): EraCutawayGeom {
-  if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+  const tent = ERA_LAYOUT.mishkan.tent;
+  if (era === 'mishkan') {
+    // Floor 0.04. Five pillars of the Masach stand on z = -4, -2, 0, 2, 4, so the route enters between two of them.
     return {
-      floorAmos: 22.08,
-      outerX: -113.05,
-      innerX: -113.95,
-      southZ: 7.7,
-      northZ: -7.7,
-      stoneX: -124,
-      entryX: -102,
+      floorAmos: 0.04,
+      startX: tent.x1 + 4,
+      enterZ: ALTAR_LANE_Z,
+      altarX: ERA_LAYOUT.mishkan.incenseX,
+      curtainX: ERA_LAYOUT.mishkan.parochesX + 0.36,
+      endX: ERA_LAYOUT.mishkan.aron[0] + ARK_STOP,
+      traksin: null,
+      cam: { pos: [-99, 18, 18], target: [-115, 1.2, 0], fov: 46 },
+    };
+  }
+  if (era === 'shiloh') {
+    // The slab inside the House is 0.02 above the court floor of 0.04.
+    return {
+      floorAmos: 0.06,
+      startX: ERA_LAYOUT.shiloh.doorpostX + 4,
+      enterZ: 0,
+      altarX: ERA_LAYOUT.shiloh.incenseX,
+      curtainX: ERA_LAYOUT.shiloh.parochesX + 0.36,
+      endX: ERA_LAYOUT.shiloh.aron[0] + ARK_STOP,
+      traksin: null,
+      cam: { pos: [-99, 18, 18], target: [-115, 1.2, 0], fov: 46 },
     };
   }
   if (era === 'bayis_rishon') {
+    // Solomon's Heichal doorway and the gilded Devir doors with their single curtain on x = -113.1 (templeEras.ts, Rishon Devir).
     return {
-      floorAmos: 9.0,
-      outerX: -113.0,
-      innerX: -113.5,
-      southZ: 6.5,
-      northZ: -6.5,
-      stoneX: -124,
-      entryX: -102,
+      floorAmos: 0.08,
+      startX: -66,
+      enterZ: 0,
+      altarX: ERA_LAYOUT.bayis_rishon.incenseX,
+      curtainX: -113.1,
+      endX: ARK_X + ARK_STOP,
+      traksin: null,
+      cam: STONE_HOUSE_CAM,
     };
   }
-  if (era === 'mishkan' || era === 'shiloh') {
+  if (era === 'bayis_shlishi') {
+    // The Third model: floor LEVELS.sanctuary + 0.08, through the centre of the folding Devir doors (templeArchitecture.ts devirDoors).
     return {
-      floorAmos: 0.1,
-      outerX: -20.0,
-      innerX: -20.4,
-      southZ: 3.4,
-      northZ: -3.4,
-      stoneX: -25.0,
-      entryX: -13.0,
+      floorAmos: LEVELS.sanctuary + 0.08,
+      startX: ULAM_START_X,
+      enterZ: 0,
+      altarX: MIZBEACH_HAZAHAV.position[0],
+      curtainX: -113,
+      endX: ARK_X + ARK_STOP,
+      traksin: null,
+      cam: STONE_HOUSE_CAM,
     };
   }
-  // Bayis Shlishi
+  // Bayis Sheni and its Ezra form: the two opposite-folded curtains of the Amah Traksin, floor U + 0.08.
   return {
-    floorAmos: 9.0,
-    outerX: -113.05,
-    innerX: -113.95,
-    southZ: 7.7,
-    northZ: -7.7,
-    stoneX: -124,
-    entryX: -102,
+    floorAmos: ERA_LAYOUT.bayis_sheni.levels.ulam + 0.08,
+    startX: ULAM_START_X,
+    enterZ: 0,
+    altarX: -95,
+    curtainX: (AMAH_TRAKSIN.outerX + AMAH_TRAKSIN.innerX) * 0.5,
+    endX: ARK_X,
+    traksin: { outerX: AMAH_TRAKSIN.outerX, innerX: AMAH_TRAKSIN.innerX, southZ: 7.7, northZ: -7.7 },
+    cam: STONE_HOUSE_CAM,
   };
 }
+
+/** The pure route of one era: the curve, its tube radius, and the points that carry a ring on the floor. */
+export interface CutawayRoute {
+  curve: THREE.CatmullRomCurve3;
+  tubeRadius: number;
+  floorAmos: number;
+  /** Key stations: start, the curtain or door crossing, and the end. Metres. */
+  stops: THREE.Vector3[];
+}
+
+/** Build the guide route of an era from its own geometry. The scene is in metres. */
+export function buildCutawayRoute(era: TempleEraId): CutawayRoute {
+  const g = eraGeom(era);
+  const y = (g.floorAmos + ROUTE_LIFT) * AMAH;
+  const at = (x: number, z: number, lift = 0): THREE.Vector3 => new THREE.Vector3(x * AMAH, y + lift * AMAH, z * AMAH);
+
+  // Walk the axis from the door, step round the north side of the Incense Altar, and return to the axis.
+  const pts: THREE.Vector3[] = [at(g.startX, g.enterZ)];
+  if (g.enterZ === 0) pts.push(at(g.altarX + 3, 0));
+  pts.push(at(g.altarX + 1.2, ALTAR_LANE_Z), at(g.altarX - 1.2, ALTAR_LANE_Z));
+  pts.push(at(g.altarX - 3, 0));
+  const stops: THREE.Vector3[] = [pts[0]!];
+
+  if (g.traksin) {
+    // Yoma 5:1. In by the south opening of the outer curtain, north along the one-amah corridor, out by the north
+    // opening of the inner curtain, then west to the Even HaShtiyah. The corridor stretch is exactly straight.
+    const { outerX, innerX, southZ, northZ } = g.traksin;
+    const mid = (outerX + innerX) * 0.5;
+    const edge = 0.9;
+    pts.push(
+      at(-103, 0.8),
+      at(outerX + 2.8, southZ),
+      at(outerX + 0.7, southZ),
+      at(mid, southZ - 0.5),
+      at(mid, southZ - edge * 2),
+      at(mid, 0),
+      at(mid, northZ + edge * 2),
+      at(mid, northZ + 0.5),
+      at(innerX - 0.4, northZ),
+      at(innerX - 2.8, northZ),
+      at(g.endX + 3, northZ * 0.5),
+      at(g.endX, 0, 0.08),
+    );
+    stops.push(at(outerX + 2.8, southZ), at(mid, 0), at(innerX - 2.8, northZ));
+  } else {
+    pts.push(at(g.endX, 0));
+    stops.push(at(g.curtainX, 0));
+  }
+  stops.push(pts[pts.length - 1]!);
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  return { curve, tubeRadius: TUBE_RADIUS, floorAmos: g.floorAmos, stops };
+}
+
+/**
+ * Modeled vertical rise of the Huldah tunnels, from the hall floor to the exit floor, in metres at base scale.
+ * Existing entrances: huldahLayout(true, …) gives exitY - hallY = -1.68 - (-20.48) = 18.80 for both gates.
+ * Reconstructed Double and Triple Gates: 33.69 and 34.26 (terrain dependent, see cinematic/flythrough.ts specs).
+ * Plan run (start to exit along the axis): 84.8 existing, 38.5 reconstructed. Rise is not tunnel length.
+ */
+const HULDAH_RISE_EXISTING_M = 18.8;
+const HULDAH_RISE_RECONSTRUCTED_M = 34;
+const HULDAH_RUN_EXISTING_M = 85;
+const HULDAH_RUN_RECONSTRUCTED_M = 38;
 
 const ENTRIES: readonly {
   stageId: string;
@@ -182,14 +294,14 @@ function svgAmahTraksin(lang: Lang): string {
 
 function svgHuldahSection(lang: Lang): string {
   const isHe = lang === 'he';
-  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? 'חתך מנהרות שערי חולדה בעומק 14 מטר' : '14 m Huldah Gates tunnel cross-section'}">
+  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? `חתך סכמטי של מנהרות שערי חולדה · עלייה אנכית מודלית של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מטר` : `Schematic Huldah Gates tunnel section, ${HULDAH_RISE_EXISTING_M} to ${HULDAH_RISE_RECONSTRUCTED_M} m modeled vertical rise`}">
     <defs>
       <marker id="tbClimbArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
         <path d="M0,1 L7,4 L0,7 Z" fill="#f3c96b"/>
       </marker>
     </defs>
     <rect x="6" y="8" width="408" height="168" rx="8" fill="rgba(22,19,16,0.82)" stroke="rgba(214,179,106,0.35)"/>
-    <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? 'חתך שערי חולדה · עלייה של 14 מ׳ תחת הסטיו המלכותי' : 'Huldah Gates Tunnel Section · 14 m Climb Beneath the Royal Stoa'}</text>
+    <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? `חתך שערי חולדה · עלייה של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מ׳ תחת הסטיו המלכותי` : `Huldah Gates Tunnel Section · ${HULDAH_RISE_EXISTING_M}–${HULDAH_RISE_RECONSTRUCTED_M} m Rise Beneath the Royal Stoa`}</text>
     <!-- Royal Stoa columns on top of Southern Wall -->
     <rect x="132" y="38" width="128" height="22" fill="rgba(214,179,106,0.18)" stroke="#c7a562" stroke-width="1.2"/>
     <line x1="150" y1="38" x2="150" y2="60" stroke="#c7a562" stroke-width="2"/>
@@ -206,13 +318,17 @@ function svgHuldahSection(lang: Lang): string {
     <!-- Southern Steps + Stepped Mikvaos at left -->
     <path d="M 22 152 L 56 152 L 56 144 L 84 144 L 84 136 L 132 136 L 132 152 Z" fill="rgba(185,165,130,0.34)" stroke="#b39a70"/>
     <rect x="28" y="143" width="22" height="9" fill="rgba(78,150,185,0.55)" stroke="#7cc2e0" stroke-width="1"/>
-    <!-- Dimension callout: 14 m rise -->
+    <!-- Dimension callout: vertical rise (not tunnel length), existing and reconstructed -->
     <line x1="366" y1="60" x2="366" y2="146" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
-    <text x="384" y="106" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? '14 מ׳' : '14 m'}</text>
+    <text x="388" y="88" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? `${HULDAH_RISE_EXISTING_M} מ׳` : `${HULDAH_RISE_EXISTING_M} m`}</text>
+    <text x="388" y="99" text-anchor="middle" fill="#e6dac2" font-size="8.5">${isHe ? 'קיים' : 'existing'}</text>
+    <text x="388" y="116" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? `כ־${HULDAH_RISE_RECONSTRUCTED_M} מ׳` : `≈${HULDAH_RISE_RECONSTRUCTED_M} m`}</text>
+    <text x="388" y="127" text-anchor="middle" fill="#e6dac2" font-size="8.5">${isHe ? 'משוחזר' : 'reconstructed'}</text>
+    <text x="388" y="139" text-anchor="middle" fill="#c9bca4" font-size="8">${isHe ? 'גובה אנכי' : 'vertical rise'}</text>
     <text x="58" y="128" text-anchor="middle" fill="#e6dac2" font-size="9.5">${isHe ? 'מקוואות ומעלות' : 'Mikva’os & Steps'}</text>
     <text x="218" y="142" text-anchor="middle" fill="#f0e4cc" font-size="9.5">${isHe ? 'מנהרה מקומרת' : 'Vaulted Tunnel'}</text>
     <text x="338" y="53" text-anchor="middle" fill="#f0e4cc" font-size="10">${isHe ? 'רחבת הר הבית' : 'Temple Plaza'}</text>
-    <text x="210" y="169" text-anchor="middle" fill="#c9bca4" font-size="9.5">${isHe ? 'מקוואות ← שער חולדה ← עלייה 14 מ׳ ← רחבת הר הבית' : 'Mikva’os → Huldah Gate → 14 m Tunnel → Temple Plaza'}</text>
+    <text x="210" y="169" text-anchor="middle" fill="#c9bca4" font-size="9.5">${isHe ? 'מקוואות ← שער חולדה ← מנהרה עולה ← רחבת הר הבית (סכמטי)' : 'Mikva’os → Huldah Gate → rising tunnel → Temple Plaza (schematic)'}</text>
   </svg>`;
 }
 
@@ -254,7 +370,7 @@ export function createSanctuaryCutaway(
 
   const nodeGeo = new THREE.RingGeometry(0.18, 0.34, 20);
   nodeGeo.rotateX(-Math.PI / 2);
-  const pulseGeo = new THREE.SphereGeometry(0.24, 12, 10);
+  const pulseGeo = new THREE.SphereGeometry(0.13, 12, 10);
   const pulseMesh = new THREE.Mesh(pulseGeo, pulseMat);
   pulseMesh.renderOrder = 6;
   group.add(pulseMesh);
@@ -300,30 +416,19 @@ export function createSanctuaryCutaway(
       nodesMesh.dispose();
       nodesMesh = null;
     }
-    const g = eraGeom(era);
-    const y = (g.floorAmos + 0.55) * AMAH;
-    const midX = ((g.outerX + g.innerX) * 0.5) * AMAH;
-    const pts = [
-      new THREE.Vector3(g.entryX * AMAH, y, 0.8 * AMAH),
-      new THREE.Vector3((g.outerX + 2.8) * AMAH, y, g.southZ * AMAH),
-      new THREE.Vector3(midX, y, g.southZ * AMAH),
-      new THREE.Vector3(midX, y, 0),
-      new THREE.Vector3(midX, y, g.northZ * AMAH),
-      new THREE.Vector3((g.innerX - 2.8) * AMAH, y, g.northZ * AMAH),
-      new THREE.Vector3(g.stoneX * AMAH, y + 0.08, 0),
-    ];
-    curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.2);
-    const tubeGeo = new THREE.TubeGeometry(curve, 72, 0.11, 6, false);
+    const route = buildCutawayRoute(era);
+    curve = route.curve;
+    const tubeGeo = new THREE.TubeGeometry(curve, 144, route.tubeRadius, 6, false);
     tubeMesh = new THREE.Mesh(tubeGeo, pathMat);
     tubeMesh.renderOrder = 5;
     group.add(tubeMesh);
 
-    const stops = [pts[0]!, pts[2]!, pts[3]!, pts[4]!, pts[6]!];
+    const stops = route.stops;
     nodesMesh = new THREE.InstancedMesh(nodeGeo, nodeMat, stops.length);
     const m4 = new THREE.Matrix4();
     for (let i = 0; i < stops.length; i++) {
       const p = stops[i]!;
-      m4.makeTranslation(p.x, (g.floorAmos + 0.12) * AMAH, p.z);
+      m4.makeTranslation(p.x, (route.floorAmos + 0.12) * AMAH, p.z);
       nodesMesh.setMatrixAt(i, m4);
     }
     nodesMesh.instanceMatrix.needsUpdate = true;
@@ -367,8 +472,8 @@ export function createSanctuaryCutaway(
       body = `
         ${svgHuldahSection(currentLang)}
         <p class="cutaway-note">${isHe
-          ? 'עולי הרגל טבלו במקוואות החצובים לרגלי המדרגות הדרומיות, נכנסו בשערי חולדה הכפול והמשולש, ועלו כ־14 מ׳ במנהרות מקומרות מתחת לסטיו המלכותי אל רחבת הר הבית.'
-          : 'Pilgrims immersed in the rock-cut mikva’os with central stair dividers beneath the Southern Steps, entered the Double and Triple Huldah Gates, and climbed ~14 m through vaulted tunnels beneath the Royal Stoa onto the Temple Mount plaza.'}</p>`;
+          ? `עולי הרגל טבלו במקוואות החצובים לרגלי המדרגות הדרומיות, נכנסו בשערי חולדה הכפול והמשולש, ועלו במנהרות מקומרות מתחת לסטיו המלכותי אל רחבת הר הבית. במודל העלייה האנכית מרצפת האולם עד היציאה היא <span dir="ltr">${HULDAH_RISE_EXISTING_M}</span> מ׳ בכניסות הקיימות וכ־<span dir="ltr">${HULDAH_RISE_RECONSTRUCTED_M}</span> מ׳ בשער הכפול ובשער המשולש המשוחזרים. זו עלייה אנכית ולא אורך המנהרה: אורכה במבט מלמעלה כ־<span dir="ltr">${HULDAH_RUN_EXISTING_M}</span> מ׳ בקיימות וכ־<span dir="ltr">${HULDAH_RUN_RECONSTRUCTED_M}</span> מ׳ במשוחזרות.`
+          : `Pilgrims immersed in the rock-cut mikva’os with central stair dividers beneath the Southern Steps, entered the Double and Triple Huldah Gates, and climbed through vaulted tunnels beneath the Royal Stoa onto the Temple Mount plaza. In this model the vertical rise from the hall floor to the exit is ${HULDAH_RISE_EXISTING_M} m at the existing entrances and about ${HULDAH_RISE_RECONSTRUCTED_M} m at the reconstructed Double and Triple Gates. That is rise, not tunnel length: the plan length is about ${HULDAH_RUN_EXISTING_M} m existing and ${HULDAH_RUN_RECONSTRUCTED_M} m reconstructed.`}</p>`;
     }
     card.innerHTML = `
       <div class="cutaway-head">
@@ -385,7 +490,7 @@ export function createSanctuaryCutaway(
       <div class="cutaway-tabs" role="tablist">
         ${tabBtn('traksin', 'Amah Traksin', 'אמה טרקסין')}
         ${tabBtn('entries', '4 Entries', '4 כניסות')}
-        ${tabBtn('huldah', 'Huldah 14 m', 'שערי חולדה')}
+        ${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה')}
       </div>
       <div class="cutaway-body">${body}</div>`}
     `;
@@ -448,15 +553,11 @@ export function createSanctuaryCutaway(
       if (active) renderCard();
     },
     getCutawayCamera(era) {
-      const g = eraGeom(era);
-      const yBase = g.floorAmos;
-      if (era === 'mishkan' || era === 'shiloh') {
-        return { pos: [-12, yBase + 16, 16], target: [-21, yBase + 1.2, 0], fov: 46 };
-      }
+      const { floorAmos, cam } = eraGeom(era);
       return {
-        pos: [-98, yBase + 34, 24],
-        target: [-116, yBase + 2.5, 0],
-        fov: 48,
+        pos: [cam.pos[0], floorAmos + cam.pos[1], cam.pos[2]],
+        target: [cam.target[0], floorAmos + cam.target[1], cam.target[2]],
+        fov: cam.fov,
       };
     },
     update(elapsed) {

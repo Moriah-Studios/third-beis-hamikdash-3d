@@ -1321,6 +1321,34 @@ async function checkKorbanosPass9(vite) {
   assert.equal(failures.length, 0, `Pass #9 Korbanos Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
 }
 
+async function checkPass13(vite) {
+  const { buildCutawayRoute } = await vite.ssrLoadModule('/src/builders/sanctuaryCutaway.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { CinematicFlythrough } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  assert.equal(typeof CinematicFlythrough.prototype.setUndergroundVaultMode, 'function');
+
+  // Finished floor and destination X in amos. Stop short of the Ark, or directly over the stone.
+  for (const [era, floor, endX] of [
+    ['mishkan', 0.04, -121.6],
+    ['shiloh', 0.06, -121.6],
+    ['bayis_rishon', 0.08, -121.6],
+    ['bayis_sheni_ezra', 22.08, -124],
+    ['bayis_sheni', 22.08, -124],
+    ['bayis_shlishi', 10.08, -121.6],
+  ]) {
+    const { curve, floorAmos, tubeRadius, stops } = buildCutawayRoute(era);
+    assert.equal(floorAmos, floor, era);
+    const samples = curve.getPoints(240);
+    for (const point of [...samples, ...stops]) {
+      assert.ok(point.toArray().every(Number.isFinite), `${era} non-finite cutaway point`);
+      assert.ok(point.y - tubeRadius > floor * AMAH, `${era} cutaway intersects floor`);
+    }
+    const end = samples.at(-1);
+    assert.ok(Math.hypot(end.x / AMAH - endX, end.z / AMAH) < 0.01, `${era} cutaway destination`);
+  }
+  console.log('Pass #13: six Sanctuary cutaway routes and underground vault mode passed');
+}
+
 /**
  * Pass #10: walker colliders that follow the reading in view (Ezras Nashim, the Soreg, the vessels), the floor inside the
  * House at Shiloh, the playthrough text of every playthrough/era pair, and the renderer flags that WebXR and Node need.
@@ -1773,6 +1801,7 @@ async function main() {
     await checkSystemicPass8(vite);
     await checkKorbanosPass9(vite);
     await checkPass10(vite);
+    await checkPass13(vite);
     await checkParochesWalk(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
