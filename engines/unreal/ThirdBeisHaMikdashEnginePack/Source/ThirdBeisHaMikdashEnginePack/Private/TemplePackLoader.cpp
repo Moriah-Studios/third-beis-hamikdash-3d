@@ -1,5 +1,15 @@
 #include "TemplePackLoader.h"
 #include "TempleGlb.h"
+#include "TemplePackFx.h"
+#include "TempleExplorerPawn.h"
+#include "TempleExperienceBootstrap.h"
+#include "Camera/CameraComponent.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Materials/MaterialInterface.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Async/Async.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
@@ -12,7 +22,7 @@
 
 namespace
 {
-template <class T> T *Part(ATemplePackLoader *Owner, USceneComponent *Parent)
+template <class T> T *Part(AActor *Owner, USceneComponent *Parent)
 {
     auto C = NewObject<T>(Owner);
     C->SetMobility(EComponentMobility::Movable);
@@ -27,11 +37,19 @@ const FTempleFile *FindModel(const TArray<FTempleFile> &Items, const FString &Id
 } // namespace
 ATemplePackLoader::ATemplePackLoader()
 {
+    PrimaryActorTick.bCanEverTick = true;
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Pack")));
     TempleRoot = CreateDefaultSubobject<USceneComponent>(TEXT("TempleRoot"));
     TempleRoot->SetupAttachment(RootComponent);
     InspectionRoot = CreateDefaultSubobject<USceneComponent>(TEXT("InspectionRoot"));
     InspectionRoot->SetupAttachment(RootComponent);
+    MeasureBar = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AmahRuler"));
+    MeasureBar->SetupAttachment(RootComponent);
+    MeasureBar->SetVisibility(false);
+    MeasureBar->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    MeasureBar->SetCastShadow(false);
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+    MeasureBar->SetStaticMesh(Cylinder.Object);
 }
 FString ATemplePackLoader::BundledPackDirectory()
 {
@@ -61,15 +79,25 @@ bool ATemplePackLoader::LoadPackFromDirectory(FString PackRootPath)
     Directory = FPaths::ConvertRelativePathToFull(PackRootPath);
     Pack = MoveTemp(Next);
     Options = Pack.Assembly.Defaults;
+    AppliedOptions = Options;
     return true;
 }
 bool ATemplePackLoader::LoadEra(FString EraId)
 {
     if (!FindModel(Pack.Manifest.Eras, EraId))
         return false;
-    ActiveEra = EraId;
+    StopProgram();
+    if (!InspectedKli.IsEmpty())
+        InspectKli(FString());
+    return RequestEra(EraId);
+}
+bool ATemplePackLoader::RequestEra(const FString &Era)
+{
+    if (!FindModel(Pack.Manifest.Eras, Era))
+        return false;
+    CancelPending();
+    RequestedEra = Era;
     Refresh();
-    OnLayersChanged.Broadcast();
     return true;
 }
 bool ATemplePackLoader::ApplyShittah(FString ControlId, FString OptionId)
@@ -80,9 +108,10 @@ bool ATemplePackLoader::ApplyShittah(FString ControlId, FString OptionId)
             return C.ControlId == ControlId && C.Id == OptionId;
         }))
         return false;
+    const FString Era = RequestedEra.IsEmpty() ? ActiveEra : RequestedEra;
     Options.Add(ControlId, OptionId);
-    Refresh();
-    OnLayersChanged.Broadcast();
+    if (!Era.IsEmpty())
+        RequestEra(Era);
     return true;
 }
 bool ATemplePackLoader::ApplyAmahStandard(FString StandardId)
@@ -92,8 +121,15 @@ bool ATemplePackLoader::ApplyAmahStandard(FString StandardId)
         return false;
     Options.Add(TEXT("amahStandard"), StandardId);
     double Scale = S->Meters / Pack.Assembly.BaseAmahMeters;
+    CurrentAmahScale = Scale;
+    AppliedOptions.Add(TEXT("amahStandard"), StandardId);
     FVector Pivot = GltfMetersToUnrealCm(Pack.Assembly.ScalePivotMeters);
     TempleRoot->SetRelativeTransform(FTransform(FQuat::Identity, Pivot * (1. - Scale), FVector(Scale)));
+    RulerPoints = 0;
+    DistanceMeters = DistanceAmos = 0.;
+    MeasureBar->SetVisibility(false);
+    FrameStep();
+    Notify();
     return true;
 }
 bool ATemplePackLoader::InspectKli(FString KliId)
@@ -101,10 +137,21 @@ bool ATemplePackLoader::InspectKli(FString KliId)
     auto Model = FindModel(Pack.Manifest.Keilim, KliId);
     if (!KliId.IsEmpty() && !Model)
         return false;
+    InspectedKli = KliId;
+    if (Model)
+    {
+        StopProgram();
+        // Reserve a separate display area above the architecture for the built-in viewer.
+        if (InspectionRoot->GetRelativeLocation().IsNearlyZero() &&
+            UGameplayStatics::GetActorOfClass(this, ATempleExperienceBootstrap::StaticClass()))
+            InspectionRoot->SetRelativeLocation(FVector(0, 0, 18000));
+    }
     for (auto &Item : Pack.Manifest.Keilim)
         RemoveLayer(Item.Path);
     if (Model)
         Mount(Model->Path, InspectionRoot);
+    else if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
+        Pawn->FlyTo(WorldAmos(FVector(260, 88, 0)), WorldAmos(FVector(-50, 10, 0)), 70., 1.25);
     return true;
 }
 void ATemplePackLoader::RemoveLayer(const FString &Path)
@@ -120,17 +167,56 @@ void ATemplePackLoader::RemoveLayer(const FString &Path)
             continue;
         TArray<USceneComponent *> All;
         Layer->GetChildrenComponents(true, All);
-        for (int I = All.Num() - 1; I >= 0; --I)
-            if (IsValid(All[I]))
-            {
-                Originals.Remove(All[I]);
-                All[I]->DestroyComponent();
-            }
-        Layer->DestroyComponent();
+        for (auto C : All)
+            Originals.Remove(C);
     }
+    if (Main && Main->GetOwner() != this)
+        Main->GetOwner()->Destroy();
+}
+void ATemplePackLoader::CancelPending()
+{
+    // A cancelled import may already have completed one hidden layer.
+    for (const auto &Path : Wanted)
+        if (auto Layer = Layers.FindRef(Path).Get())
+            if (Layer->GetOwner()->IsHidden() &&
+                (Pending.Contains(Path) || !Path.StartsWith(TEXT("models/shared/"))))
+                RemoveLayer(Path);
+    RequestedEra.Reset();
+    Wanted.Reset();
+    for (const auto &Entry : Layers)
+        if (Entry.Value.IsValid() && !Entry.Value->GetOwner()->IsHidden() &&
+            !Entry.Key.StartsWith(TEXT("models/keilim/")))
+            Wanted.Add(Entry.Key);
+}
+void ATemplePackLoader::FailedLayer(const FString &Path, const FString &Reason)
+{
+    RemoveLayer(Path);
+    if (!Path.StartsWith(TEXT("models/keilim/")))
+    {
+        CancelPending();
+        Options = AppliedOptions;
+        StopProgram();
+    }
+    OnError.Broadcast(Reason);
 }
 void ATemplePackLoader::UnloadPack()
 {
+    if (Program())
+        if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
+            Pawn->StopFlight();
+    ProgramIndex = INDEX_NONE;
+    bPlaying = false;
+    bRuler = false;
+    RulerPoints = 0;
+    DistanceMeters = DistanceAmos = 0.;
+    MeasureBar->SetVisibility(false);
+    CurrentAmahScale = 1.;
+    InspectedKli.Reset();
+    AppliedOptions.Reset();
+    CancelPending();
+    if (IsValid(Effects))
+        Effects->DestroyComponent();
+    Effects = nullptr;
     TArray<FString> Paths;
     Layers.GetKeys(Paths);
     for (auto &Path : Paths)
@@ -138,12 +224,14 @@ void ATemplePackLoader::UnloadPack()
     Originals.Reset();
     Anchors.Reset();
     ActiveRules.Reset();
+    Wanted.Reset();
     ActiveEra.Empty();
     Options.Reset();
     Pack = FTempleData();
     Directory.Empty();
     TempleRoot->SetRelativeTransform(FTransform::Identity);
     RebuildColliders();
+    ++UiRevision;
 }
 void ATemplePackLoader::EndPlay(const EEndPlayReason::Type Reason)
 {
@@ -152,53 +240,121 @@ void ATemplePackLoader::EndPlay(const EEndPlayReason::Type Reason)
 }
 void ATemplePackLoader::Refresh()
 {
-    auto Era = FindModel(Pack.Manifest.Eras, ActiveEra);
+    auto Era = FindModel(Pack.Manifest.Eras, RequestedEra);
     if (!Era)
         return;
-    ActiveRules.Reset();
-    TSet<FString> Wanted;
+    Wanted.Reset();
     Wanted.Add(Era->Path);
     for (auto &R : Pack.Assembly.Rules)
     {
         bool Match = true;
         for (auto &P : R.When)
-            if ((P.Key == "eraId" ? ActiveEra : Options.FindRef(P.Key)) != P.Value)
-            {
+            if ((P.Key == "eraId" ? RequestedEra : Options.FindRef(P.Key)) != P.Value)
                 Match = false;
-                break;
-            }
         if (Match)
-        {
-            ActiveRules.Add(&R);
             for (auto &Path : R.MountGlbs)
                 Wanted.Add(Path);
-        }
     }
-    TArray<FString> Paths;
-    Layers.GetKeys(Paths);
-    for (auto &Path : Paths)
-        if (!Wanted.Contains(Path) && !Path.StartsWith(TEXT("models/shared/")) &&
-            !Path.StartsWith(TEXT("models/keilim/")))
-            RemoveLayer(Path);
-    for (auto &S : Pack.Assembly.SharedLayers)
+    for (const auto &Shared : Pack.Assembly.SharedLayers)
+        if (Shared.Eras.Contains(RequestedEra))
+            Wanted.Add(Shared.Path);
+    for (const auto &Path : Wanted.Array())
     {
-        bool Show = S.Eras.Contains(ActiveEra);
-        if (Show)
-            Mount(S.Path, RootComponent);
-        if (auto L = Layers.FindRef(S.Path).Get())
-            L->SetVisibility(Show, true);
+        Mount(Path, Path.StartsWith(TEXT("models/shared/")) ? GetRootComponent() : TempleRoot.Get());
+        if (RequestedEra.IsEmpty())
+            return;
     }
-    for (auto &Path : Wanted)
-        Mount(Path, TempleRoot);
+    CommitLayers();
+}
+
+void ATemplePackLoader::CommitLayers()
+{
+    if (RequestedEra.IsEmpty())
+        return;
+    for (const auto &Path : Wanted)
+        if (Pending.Contains(Path) || !Layers.FindRef(Path).IsValid())
+            return;
+
+    // All Interchange callbacks and this transaction run on the game thread.
+    // Old actors and their collision remain live until the last layer is ready.
+    const bool ChangedEra = ActiveEra != RequestedEra;
+    ActiveEra = RequestedEra;
+    AppliedOptions = Options;
+    ActiveRules.Reset();
+    for (const auto &R : Pack.Assembly.Rules)
+    {
+        bool Match = true;
+        for (const auto &P : R.When)
+            if ((P.Key == "eraId" ? ActiveEra : Options.FindRef(P.Key)) != P.Value)
+                Match = false;
+        if (Match)
+            ActiveRules.Add(&R);
+    }
     ResetNodes();
     RebuildColliders();
     DiscoverVfxAnchors();
+    auto Main = Layers.FindChecked(FindModel(Pack.Manifest.Eras, ActiveEra)->Path).Get();
+    auto Previous = Effects.Get();
+    Effects = Part<UTemplePackFxComponent>(Main->GetOwner(), Main);
+    Effects->Build(ActiveEra, Anchors, Pack.WaterPath, Pack.Assembly.BaseAmahMeters, RootComponent);
+    for (const auto &Path : Wanted)
+        Effects->BindWater(Layers.FindChecked(Path).Get());
+    // Do not let the bootstrap add opaque placeholder shapes over native effects.
+    if (auto Host = Cast<ATempleExperienceBootstrap>(UGameplayStatics::GetActorOfClass(
+        this, ATempleExperienceBootstrap::StaticClass())))
+    {
+        Anchors.RemoveAll([Host](const FTempleVfxAnchor &A) {
+            const auto &V = Host->Effects;
+            if (A.Id == "vfx-altar-fire")
+                return V.AltarFire.IsNull() && V.SmokePillar.IsNull();
+            if (A.Id == "vfx-ketores")
+                return V.Ketores.IsNull();
+            return A.Id == "vfx-water-source" ? V.Spring.IsNull() : V.Menorah.IsNull();
+        });
+        Host->bFailed = false;
+    }
+    for (const auto &Path : Wanted)
+        Layers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(false);
+    if (IsValid(Previous))
+        Previous->DestroyComponent();
+
+    TArray<FString> Paths;
+    Layers.GetKeys(Paths);
+    for (const auto &Path : Paths)
+        if (!Wanted.Contains(Path) && !Path.StartsWith(TEXT("models/keilim/")))
+        {
+            if (Path.StartsWith(TEXT("models/shared/")))
+                Layers.FindChecked(Path)->GetOwner()->SetActorHiddenInGame(true);
+            else
+                RemoveLayer(Path);
+        }
+    RequestedEra.Reset();
+    RulerPoints = 0;
+    DistanceMeters = DistanceAmos = 0.;
+    MeasureBar->SetVisibility(false);
+    UpdatePicking();
+    if (ChangedEra)
+        FrameStep();
+    Notify();
+    OnLayersChanged.Broadcast();
 }
+
 void ATemplePackLoader::Mount(FString Path, USceneComponent *Parent)
 {
     if (Layers.FindRef(Path).IsValid())
         return;
-    auto Layer = Part<USceneComponent>(this, Parent);
+    auto Actor = GetWorld()->SpawnActor<AActor>();
+    if (!Actor)
+    {
+        FailedLayer(Path, TEXT("Could not create layer ") + Path);
+        return;
+    }
+    Actor->SetActorHiddenInGame(true);
+    Actor->SetOwner(this);
+    auto Layer = NewObject<USceneComponent>(Actor);
+    Actor->SetRootComponent(Layer);
+    Layer->SetupAttachment(Parent);
+    Layer->RegisterComponent();
     Layers.Add(Path, Layer);
     Pending.Add(Path);
     TWeakObjectPtr<ATemplePackLoader> Weak(this);
@@ -219,8 +375,7 @@ void ATemplePackLoader::Mount(FString Path, USceneComponent *Parent)
                 return;
             if (!Failure.IsEmpty())
             {
-                Weak->RemoveLayer(Path);
-                Weak->OnError.Broadcast(Path + TEXT(" ") + Failure);
+                Weak->FailedLayer(Path, Path + TEXT(" ") + Failure);
                 return;
             }
             Weak->Import(Path, Ticket.Get(), File);
@@ -271,22 +426,22 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
 #endif
         if (Meshes.Num() != File->MeshCount)
         {
-            Owner->RemoveLayer(Path);
-            Owner->OnError.Broadcast(TEXT("Interchange mesh mapping failed for ") + Path);
+            Owner->FailedLayer(Path, TEXT("Interchange mesh mapping failed for ") + Path);
             return;
         }
         TArray<USceneComponent *> Nodes;
         for (auto &N : File->Nodes)
         {
-            auto C = Part<USceneComponent>(Owner, Ticket.Get());
+            auto C = Part<USceneComponent>(Ticket->GetOwner(), Ticket.Get());
             Nodes.Add(C);
             if (!N.Name.IsEmpty())
                 C->ComponentTags.Add(FName(*N.Name));
             if (N.Mesh >= 0)
             {
-                auto M = Part<UStaticMeshComponent>(Owner, C);
+                auto M = Part<UStaticMeshComponent>(Ticket->GetOwner(), C);
                 M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 M->SetStaticMesh(Meshes.FindRef(N.Mesh));
+                M->SetCanEverAffectNavigation(false);
             }
         }
         for (int I = 0; I < Nodes.Num(); ++I)
@@ -300,22 +455,35 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         }
         if (Ticket->IsAttachedTo(Owner->TempleRoot))
         {
-            auto Transform = Owner->TempleRoot->GetRelativeTransform();
-            Owner->TempleRoot->SetRelativeTransform(FTransform::Identity);
+            // Reparent survey nodes using their unscaled transform without moving
+            // the visible era even temporarily.
             for (int I = 0; I < Nodes.Num(); ++I)
                 if (Owner->Pack.Assembly.UnscaledNodes.Contains(File->Nodes[I].Name))
                 {
                     auto &Survey = Owner->SurveyLayers.FindOrAdd(Path);
                     if (!Survey.IsValid())
-                        Survey = Part<USceneComponent>(Owner, Owner->GetRootComponent());
-                    Nodes[I]->AttachToComponent(Survey.Get(), FAttachmentTransformRules::KeepWorldTransform);
+                        Survey = Part<USceneComponent>(Ticket->GetOwner(), Owner->GetRootComponent());
+                    auto Local = Nodes[I]->GetComponentTransform().GetRelativeTransform(Ticket->GetComponentTransform());
+                    Nodes[I]->AttachToComponent(Survey.Get(), FAttachmentTransformRules::KeepRelativeTransform);
+                    Nodes[I]->SetRelativeTransform(Local);
                 }
-            Owner->TempleRoot->SetRelativeTransform(Transform);
+
         }
         Owner->Pending.Remove(Path);
-        Owner->ResetNodes();
-        Owner->DiscoverVfxAnchors();
-        Owner->OnLayersChanged.Broadcast();
+        if (Ticket->IsAttachedTo(Owner->InspectionRoot))
+        {
+            Ticket->GetOwner()->SetActorHiddenInGame(false);
+            if (auto Key = Owner->Pack.KliCameras.Find(Owner->InspectedKli))
+                if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(Owner, 0)))
+                {
+                    auto Transform = Owner->InspectionRoot->GetComponentTransform();
+                    Pawn->FlyTo(Transform.TransformPosition(GltfMetersToUnrealCm(Key->Position)),
+                                Transform.TransformPosition(GltfMetersToUnrealCm(Key->Target)), Key->Fov, 1.2);
+                }
+            Owner->OnLayersChanged.Broadcast();
+        }
+        else
+            Owner->CommitLayers();
     });
 }
 void ATemplePackLoader::ResetNodes()
@@ -323,11 +491,29 @@ void ATemplePackLoader::ResetNodes()
     TArray<USceneComponent *> Hidden;
     auto Era = FindModel(Pack.Manifest.Eras, ActiveEra);
     auto Layer = Era ? Layers.FindRef(Era->Path).Get() : nullptr;
+    TSet<FString> Names;
+    TArray<USceneComponent *> Turn;
+    TSet<AActor *> VariantActors;
+    for (const auto &Path : Wanted)
+        if (Path.StartsWith(TEXT("models/shittos/")))
+            if (auto Variant = Layers.FindRef(Path).Get())
+                VariantActors.Add(Variant->GetOwner());
+    const FString Orientation = Options.FindRef(TEXT("vesselOrientation"));
+    const bool Lamp = Orientation == "east_west";
+    const bool Third = ActiveEra == "bayis_shlishi";
+    const bool Tent = ActiveEra == "mishkan" || ActiveEra == "shiloh";
+    for (auto &P : Originals)
+        if (auto C = P.Key.Get())
+            if (Layer && C->IsAttachedTo(Layer) && !C->ComponentTags.IsEmpty())
+                Names.Add(C->ComponentTags[0].ToString());
     for (auto &P : Originals)
         if (auto C = P.Key.Get())
         {
 
-            if (!Layer || !C->IsAttachedTo(Layer))
+            if (!Layer)
+                continue;
+            const bool Base = C->IsAttachedTo(Layer);
+            if (!Base && !VariantActors.Contains(C->GetOwner()))
                 continue;
             C->SetRelativeTransform(P.Value);
             C->SetVisibility(true);
@@ -335,6 +521,37 @@ void ATemplePackLoader::ResetNodes()
                 continue;
             FString Id = C->ComponentTags[0].ToString();
 
+            if (bCutaway && (Id.Contains(TEXT("sanctuary-roof")) || Id == "devir_20" ||
+                              Id.Contains(TEXT("upper-story")) || Id.Contains(TEXT("aliyah"))))
+                Hidden.Add(C);
+            if (Id == "Olivewood cheruv" && ActiveEra == "bayis_shlishi" &&
+                Options.FindRef(TEXT("thirdTempleCheruvim")) == "omitted")
+                Hidden.Add(C);
+            if (ActiveEra != "bayis_rishon")
+            {
+                if (Lamp && (Id == "menorah_straight" || Id == "menorah_curved" ||
+                    Id == "copy: Menorah" || Id == "lamps" || Id == "Even HaMa’alos" ||
+                    Id == "copy: Even HaMa’alos" || Id == "lights"))
+                    Turn.Add(C);
+                if (Orientation == "north_south" && (Id == "copy: Shulchan" || Id == "bread" ||
+                    (Third && (Id == "Shulchan" || Id == "Senifim" || Id == "Kanim" ||
+                               Id == "Lechem HaPanim" || Id == "Bazichei Levonah"))))
+                    Turn.Add(C);
+            }
+            if (!Base)
+                continue;
+            // Older packs omit some alternatives. Keep the default visible in that case.
+            auto Pair = [&](const TCHAR *Key, const TCHAR *Value, const TCHAR *A, const TCHAR *B) {
+                if ((Id == A || Id == B) && Names.Contains(A) && Names.Contains(B) &&
+                    ((Id == A) != (Options.FindRef(Key) == Value)))
+                    Hidden.Add(C);
+            };
+            Pair(TEXT("heichalDoors"), TEXT("tanna_kamma"), TEXT("heichal-doors-tanna-kamma"), TEXT("heichal-doors-rabbi-yehudah"));
+            Pair(TEXT("lionFootprint"), TEXT("stepped"), TEXT("sheni-lion-stepped"), TEXT("sheni-lion-rambam-taper"));
+            Pair(TEXT("sheniChambersOrder"), TEXT("middos"), TEXT("sheni-chambers-middos"), TEXT("sheni-chambers-rambam"));
+            Pair(TEXT("ulamRovadin"), TEXT("stair_landings"), TEXT("sheni-ulam-landings"), TEXT("sheni-ulam-wall-bands"));
+            if (Id == "sheni-pishpesh-wall-walk" && Options.FindRef(TEXT("heichalDoors")) != "rabbi_yehudah")
+                Hidden.Add(C);
             for (auto Rule : ActiveRules)
             {
                 if (Rule->HideNodes.Contains(Id))
@@ -350,9 +567,21 @@ void ATemplePackLoader::ResetNodes()
                     }
             }
         }
-    for (auto &L : Layers)
-        if (auto C = L.Value.Get())
-            C->SetVisibility(C->IsVisible(), true);
+    // Rotate whole assemblies, including their flame anchors, about the vessel
+    // rather than the origin of a GLB or its material batches.
+    const FVector Pivot = WorldAmos(FVector(Tent ? -112. : Third ? -99. : -100., 0.,
+        (Tent ? 2.5 : 7.5) * (Lamp ? 1. : -1.)));
+    const FQuat Rotation(TempleRoot->GetUpVector(), (Lamp ? -1. : 1.) * UE_DOUBLE_PI * .5);
+    for (auto C : Turn)
+    {
+        if (Turn.ContainsByPredicate([C](auto Parent) { return C != Parent && C->IsAttachedTo(Parent); }))
+            continue;
+        C->SetWorldLocationAndRotation(Pivot + Rotation.RotateVector(C->GetComponentLocation() - Pivot),
+                                       Rotation * C->GetComponentQuat());
+    }
+    for (const auto &Path : Wanted)
+        if (auto C = Layers.FindRef(Path).Get())
+            C->SetVisibility(true, true);
     for (auto C : Hidden)
         C->SetVisibility(false, true);
 }
@@ -360,7 +589,13 @@ void ATemplePackLoader::DiscoverVfxAnchors()
 {
     Anchors.Reset();
     TArray<USceneComponent *> All;
-    TempleRoot->GetChildrenComponents(true, All);
+    for (const auto &Path : Wanted)
+        if (auto Layer = Layers.FindRef(Path).Get())
+        {
+            TArray<USceneComponent *> Children;
+            Layer->GetChildrenComponents(true, Children);
+            All.Append(Children);
+        }
     for (auto C : All)
         if (C->IsVisible())
             for (auto Tag : C->ComponentTags)
@@ -387,4 +622,333 @@ void ATemplePackLoader::ConfigureTempleAtmosphere()
     Sun->SetLightColor(FLinearColor(1.f, .84f, .68f));
     auto Sky = Part<USkyLightComponent>(this, RootComponent);
     Sky->RecaptureSky();
+}
+
+void ATemplePackLoader::Notify()
+{
+    ++UiRevision;
+    OnExperienceChanged.Broadcast();
+}
+
+FVector ATemplePackLoader::WorldAmos(FVector Amos) const
+{
+    return TempleRoot->GetComponentTransform().TransformPosition(GltfMetersToUnrealCm(Amos * Pack.Assembly.BaseAmahMeters));
+}
+
+FTempleText ATemplePackLoader::ZoneAt(FVector WorldPoint) const
+{
+    if (ActiveEra.IsEmpty())
+        return {};
+    const FVector Local = TempleRoot->GetComponentTransform().InverseTransformPosition(WorldPoint)
+        / (100. * Pack.Assembly.BaseAmahMeters);
+    const FVector2D P(Local.X, Local.Y);
+    for (const auto &Plan : Pack.Plans)
+    {
+        if (Plan.Era != ActiveEra)
+            continue;
+        bool Match = true;
+        for (const auto &Cond : Plan.When)
+            if (AppliedOptions.Contains(Cond.Key) && AppliedOptions.FindRef(Cond.Key) != Cond.Value)
+                Match = false;
+        if (!Match)
+            continue;
+        for (int32 I = Plan.Areas.Num() - 1; I >= 0; --I)
+        {
+            const auto &Area = Plan.Areas[I];
+            if (Area.bUnbounded || (P.X >= Area.Bounds.Min.X && P.X <= Area.Bounds.Max.X &&
+                                    P.Y >= Area.Bounds.Min.Y && P.Y <= Area.Bounds.Max.Y))
+                return Pack.Zones[Area.Zone].Title;
+        }
+        break;
+    }
+    bool Inside = false;
+    for (int32 I = 0, J = Pack.City.Num() - 1; I < Pack.City.Num(); J = I++)
+    {
+        const auto &A = Pack.City[J], &B = Pack.City[I];
+        if ((A.Y > P.Y) != (B.Y > P.Y) && P.X < A.X + (P.Y - A.Y) * (B.X - A.X) / (B.Y - A.Y))
+            Inside = !Inside;
+    }
+    const int32 Index = Inside ? Pack.Jerusalem : Pack.Outside;
+    return Pack.Zones.IsValidIndex(Index) ? Pack.Zones[Index].Title : FTempleText();
+}
+
+void ATemplePackLoader::TogglePanel()
+{
+    bPanelOpen = !bPanelOpen;
+    Notify();
+}
+
+void ATemplePackLoader::ToggleCutaway()
+{
+    if (!RequestedEra.IsEmpty() || ActiveEra.IsEmpty())
+        return;
+    bCutaway = !bCutaway;
+    if (bCutaway && !Program())
+        if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
+        {
+            const bool Tent = ActiveEra == "mishkan" || ActiveEra == "shiloh";
+            const double Floor = ActiveEra.StartsWith(TEXT("bayis_sheni")) ? 22.08 :
+                ActiveEra == "bayis_shlishi" ? 10.08 : ActiveEra == "mishkan" ? .04 : ActiveEra == "shiloh" ? .06 : .08;
+            const FVector Eye = Tent ? FVector(-100, Floor + 40., 22) : FVector(-85, Floor + 95., 12);
+            Pawn->FlyTo(WorldAmos(Eye), WorldAmos(FVector(-112, Floor + (Tent ? 3. : 2.), 0)), Tent ? 50. : 55., 1.3);
+        }
+    ResetNodes();
+    UpdatePicking();
+    Notify();
+}
+
+void ATemplePackLoader::UpdatePicking()
+{
+    for (const auto &Entry : Layers)
+    {
+        if (!Entry.Value.IsValid())
+            continue;
+        auto Actor = Entry.Value->GetOwner();
+        TInlineComponentArray<UStaticMeshComponent *> Meshes(Actor);
+        for (auto M : Meshes)
+        {
+            const bool Pick = bRuler && !Actor->IsHidden() && M->IsVisible();
+            M->SetCollisionResponseToAllChannels(ECR_Ignore);
+            M->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+            M->SetCollisionEnabled(Pick ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+        }
+    }
+}
+
+void ATemplePackLoader::ToggleRuler()
+{
+    bRuler = !bRuler;
+    RulerPoints = 0;
+    DistanceMeters = DistanceAmos = 0.;
+    MeasureBar->SetVisibility(false);
+    UpdatePicking();
+    Notify();
+}
+
+void ATemplePackLoader::MeasurePoint(FVector Point)
+{
+    if (!bRuler || ActiveEra.IsEmpty() || Point.ContainsNaN())
+        return;
+    if (RulerPoints != 1)
+    {
+        RulerStart = Point;
+        RulerPoints = 1;
+        DistanceMeters = DistanceAmos = 0.;
+        MeasureBar->SetVisibility(false);
+    }
+    else
+    {
+        RulerEnd = Point;
+        RulerPoints = 2;
+        const FVector Line = RulerEnd - RulerStart;
+        DistanceMeters = Line.Size() / 100.;
+        DistanceAmos = DistanceMeters / (CurrentAmahScale * Pack.Assembly.BaseAmahMeters);
+        if (DistanceMeters <= UE_SMALL_NUMBER)
+        {
+            Notify();
+            return;
+        }
+        MeasureBar->SetWorldLocationAndRotation((RulerStart + RulerEnd) * .5, FRotationMatrix::MakeFromZ(Line).Rotator());
+        MeasureBar->SetWorldScale3D(FVector(.035, .035, DistanceMeters));
+        auto Tint = Cast<UMaterialInstanceDynamic>(MeasureBar->GetMaterial(0));
+        if (!Tint)
+            Tint = MeasureBar->CreateDynamicMaterialInstance(0);
+        if (Tint)
+            Tint->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .57f, .09f));
+        MeasureBar->SetVisibility(DistanceMeters > 0.);
+    }
+    Notify();
+}
+
+const FTempleProgram *ATemplePackLoader::Program() const
+{
+    return Pack.Programs.IsValidIndex(ProgramIndex) ? &Pack.Programs[ProgramIndex] : nullptr;
+}
+const FTempleSequenceStage *ATemplePackLoader::Step() const
+{
+    auto P = Program();
+    return P && P->Steps.IsValidIndex(StepIndex) ? &P->Steps[StepIndex] : nullptr;
+}
+FTempleSequenceStage ATemplePackLoader::CurrentStep() const
+{
+    auto S = Step();
+    return S ? *S : FTempleSequenceStage();
+}
+
+bool ATemplePackLoader::StartProgram(FString Mode, FString Id)
+{
+    if (ActiveEra.IsEmpty())
+        return false;
+    auto Index = Pack.Programs.IndexOfByPredicate([&](const auto &P) {
+        return P.Id == Id && P.Mode == Mode && (P.Era == ActiveEra || P.Era == "all");
+    });
+    if (Index == INDEX_NONE)
+        Index = Pack.Programs.IndexOfByPredicate([&](const auto &P) {
+            return P.Id == Id && P.Mode == Mode && FindModel(Pack.Manifest.Eras, P.Era);
+        });
+    if (Index == INDEX_NONE || Pack.Programs[Index].Steps.IsEmpty())
+        return false;
+    for (const auto &S : Pack.Programs[Index].Steps)
+        if (S.Era != "all" && !FindModel(Pack.Manifest.Eras, S.Era))
+        {
+            OnError.Broadcast(TEXT("Missing era for ") + Id + TEXT(" / ") + S.Era);
+            return false;
+        }
+    StopProgram();
+    if (!InspectedKli.IsEmpty())
+        InspectKli(FString());
+    ProgramIndex = Index;
+    bPlaying = Mode != "play";
+    bPanelOpen = false;
+    return ShowStep(0);
+}
+
+void ATemplePackLoader::StopProgram()
+{
+    if (Program())
+    {
+        CancelPending();
+        Options = AppliedOptions;
+        if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
+            Pawn->StopFlight();
+    }
+    ProgramIndex = AnswerIndex = INDEX_NONE;
+    StepIndex = 0;
+    bPlaying = bCommentaries = false;
+    Notify();
+}
+
+bool ATemplePackLoader::ShowStep(int32 Index)
+{
+    if (!Program() || !Program()->Steps.IsValidIndex(Index))
+        return false;
+    StepIndex = Index;
+    AnswerIndex = INDEX_NONE;
+    GlideIndex = 0;
+    Elapsed = 0;
+    const FString Era = Step()->Era;
+    if (Era != "all" && Era != ActiveEra)
+    {
+        if (!RequestEra(Era))
+            return false;
+    }
+    else
+    {
+        if (!RequestedEra.IsEmpty())
+            CancelPending();
+        FrameStep();
+    }
+    Notify();
+    return true;
+}
+
+void ATemplePackLoader::FrameStep()
+{
+    auto S = Step();
+    if (!S || !RequestedEra.IsEmpty())
+        return;
+    auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
+    if (Pawn)
+        Pawn->FlyTo(WorldAmos(S->PositionAmos), WorldAmos(S->TargetAmos), S->Fov, 1.15);
+    if (auto Host = Cast<ATempleExperienceBootstrap>(UGameplayStatics::GetActorOfClass(
+        this, ATempleExperienceBootstrap::StaticClass())))
+    {
+        const auto &Light = S->Lighting;
+        Host->SetSolarHour(Light == "night" ? 21.f : Light == "twilight" ? 17.75f
+            : Light == "tamid_morning" ? 7.f : Light == "tamid_afternoon" ? 15.f : 12.f);
+    }
+}
+
+void ATemplePackLoader::TogglePlayback()
+{
+    if (!Step())
+        return;
+    if (!bPlaying && Step()->DurationSec > 0. && Elapsed >= Step()->DurationSec)
+        ShowStep(0);
+    bPlaying = !bPlaying;
+    if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
+        Pawn->SetFlightPaused(!bPlaying);
+    Notify();
+}
+
+void ATemplePackLoader::ToggleNotes()
+{
+    if (Program() && Program()->Mode == "story")
+        bCommentaries = !bCommentaries;
+    else
+        bRealistic = !bRealistic;
+    Notify();
+}
+
+bool ATemplePackLoader::Answer(int32 Index)
+{
+    auto S = Step();
+    if (!S || !S->Answers.IsValidIndex(Index) || !RequestedEra.IsEmpty())
+        return false;
+    AnswerIndex = Index;
+    Elapsed = 0.;
+    const bool Correct = S->Answers[Index].bCorrect;
+    Notify();
+    return Correct;
+}
+
+bool ATemplePackLoader::Advance(int32 Direction)
+{
+    auto S = Step();
+    if (!S || Direction == 0)
+        return false;
+    if (Direction > 0 && !S->Answers.IsEmpty() &&
+        (!S->Answers.IsValidIndex(AnswerIndex) || !S->Answers[AnswerIndex].bCorrect))
+        return false;
+    return ShowStep(StepIndex + (Direction > 0 ? 1 : -1));
+}
+
+FTempleText ATemplePackLoader::StudyNote() const
+{
+    auto S = Step();
+    if (!S)
+        return {};
+    if (Program()->Mode == "story" && bCommentaries)
+    {
+        if (auto Notes = Pack.Commentaries.Find(Program()->Id))
+            return *Notes;
+        for (const auto &Entry : Pack.Sources)
+            if (!S->SourceId.IsEmpty() && Entry.Id == S->SourceId)
+                return Entry.Reconciliation.En.IsEmpty() ? Entry.Summary : Entry.Reconciliation;
+        return Program()->Badge;
+    }
+    if (Program()->Mode != "sequence")
+        return S->Context;
+    if (auto Note = (bRealistic ? Pack.RealisticNotes : Pack.ClassroomNotes).Find(S->Id))
+        return *Note;
+    if (!bRealistic)
+        return S->Subtitle;
+    return S->Citations.IsEmpty() ? S->Garment : S->Citations[0];
+}
+
+void ATemplePackLoader::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    auto S = Step();
+    if (!S || !bPlaying || !RequestedEra.IsEmpty())
+        return;
+    Elapsed += DeltaSeconds;
+    if (!S->Answers.IsEmpty())
+    {
+        if (Elapsed >= 4. && S->Answers.IsValidIndex(AnswerIndex) && S->Answers[AnswerIndex].bCorrect)
+            if (!Advance(1))
+                TogglePlayback();
+        return;
+    }
+    if (S->Glide.IsValidIndex(GlideIndex + 1) && Elapsed >= S->Glide[GlideIndex].Time + 1.15)
+    {
+        const auto &Key = S->Glide[++GlideIndex];
+        if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
+            Pawn->FlyTo(WorldAmos(Key.Position), WorldAmos(Key.Target), Key.Fov, FMath::Max(.1, Key.Time + 1.15 - Elapsed));
+    }
+    if (Elapsed >= S->DurationSec && !Advance(1))
+    {
+        bPlaying = false;
+        Notify();
+    }
 }

@@ -189,6 +189,8 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
             "glTF/Unlit",
             "Universal Render Pipeline/Lit",
             "Universal Render Pipeline/Unlit",
+            TemplePackFx.ParticleShader,
+            TemplePackFx.ParticleLitShader,
             TempleAtmosphere.SkyShaderName,
             "Hidden/Universal Render Pipeline/UberPost",
             "Hidden/Universal Render Pipeline/LutBuilderLdr",
@@ -627,7 +629,24 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
                     }
                 }
             }
+            CreateFxKeepMaterials();
             AssetDatabase.SaveAssets();
+        }
+
+        // Fire, smoke and water. The runtime makes its materials with the same method, so the shader variants
+        // in the player are the ones it asks for.
+        private static void CreateFxKeepMaterials()
+        {
+            foreach (string shaderName in new[] { TemplePackFx.ParticleShader, TemplePackFx.ParticleLitShader, TemplePackFx.WaterShader })
+            {
+                if (Shader.Find(shaderName) == null)
+                    throw new BuildFailedException($"Required runtime shader missing: {shaderName}");
+                string label = shaderName.Substring("Universal Render Pipeline/".Length).Replace('/', '-');
+                foreach (TemplePackFx.Blend blend in new[] { TemplePackFx.Blend.Alpha, TemplePackFx.Blend.Additive })
+                {
+                    AssetDatabase.CreateAsset(TemplePackFx.CreateMaterial(shaderName, blend), $"{ShaderKeepPath}/Fx-{label}-{blend}.mat");
+                }
+            }
         }
 
         private static void EnsureAlwaysIncludedShaders()

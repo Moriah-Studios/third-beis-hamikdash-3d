@@ -20,6 +20,11 @@
 //   TerrainRoot, and ApplyShittahAsync joins the structures of each Shittah to the era under TempleRoot.
 //   ApplyAmahStandard scales TempleRoot only. Terrain, surveyed structures, cameras and XR rigs keep
 //   their size in meters. Packs up to v1.1.0 have one GLB per era with all of that in it, and load as before.
+//
+// Changing the era:
+//   LoadEraAsync builds the next era hidden, with its colliders, Shittah answers, fire and water, while the
+//   current one stays on screen. The two change places in a single frame. If the next era fails to load, or
+//   another one is asked for meanwhile, it is discarded and the current era stays.
 
 #if !GLTFAST && !UNITY_EDITOR
 #error "glTFast (GLTFAST scripting define) is required for player builds; check ThirdBeisHaMikdash.EnginePack.asmdef versionDefines."
@@ -70,6 +75,28 @@ namespace ThirdBeisHaMikdash.EnginePack
         public KedushahData Kedushah { get; private set; }
         public SequencesData Sequences { get; private set; }
 
+        /// <summary>The stories of data/stories.json. Empty for a pack that has none, like the lists below.</summary>
+        public IReadOnlyList<GuidedProgram> Stories => _stories;
+        /// <summary>The playthroughs as they were written. <see cref="PlaythroughForEra"/> fits one to an era.</summary>
+        public IReadOnlyList<GuidedProgram> Playthroughs => _playthroughs.Programs;
+        /// <summary>The festivals and calendar events of data/events.json.</summary>
+        public IReadOnlyList<GuidedProgram> Events => _events;
+        /// <summary>Every Shittah question with both opinions and their sources, from data/shittos.json.</summary>
+        public IReadOnlyList<ShittahControlData> ShittahControls => _shittahControls;
+
+        public GuidedProgram PlaythroughForEra(string playthroughId, string eraId) => _playthroughs.ForEra(playthroughId, eraId);
+
+        /// <summary>The daily Avodah, Yom Kippur and the order of the Korbanos in an era.</summary>
+        public IReadOnlyList<GuidedProgram> SequencesForEra(string eraId)
+        {
+            if (_sequencePrograms == null || _sequenceEra != eraId)
+            {
+                _sequencePrograms = TempleStudyData.SequencePrograms(Sequences, eraId, _studyNotes);
+                _sequenceEra = eraId;
+            }
+            return _sequencePrograms;
+        }
+
         public KedushahZoneData ZoneAt(Vector3 worldPosition, out KorbanosLawData law)
         {
             law = null;
@@ -78,9 +105,11 @@ namespace ThirdBeisHaMikdash.EnginePack
             return Kedushah.Resolve(CurrentEraId, CurrentShittah, -local.x, local.z, out law);
         }
 
-        public string CurrentEraId { get; private set; }
-        public GameObject CurrentEraRoot { get; private set; }
-        public GameObject ColliderRoot { get; private set; }
+        public string CurrentEraId => _era?.Id;
+        public GameObject CurrentEraRoot => _era?.Model.Root;
+        public GameObject ColliderRoot => _colliders?.Root;
+        /// <summary>The era that is being prepared behind the current one, or null.</summary>
+        public string PendingEraId { get; private set; }
 
         /// <summary>Everything that is measured in amos: the era, the Shittah variants and the colliders.</summary>
         public Transform TempleRoot => GetRoot(ref _templeRoot, "TempleRoot");
@@ -130,39 +159,139 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             public GameObject Root;
             public IDisposable Import;
+            public TemplePackFx Fx;
 
             public void Release()
             {
+                // Destroy waits for the end of the frame, and the import takes the meshes away at once.
+                if (Root != null) Root.SetActive(false);
+                // Unity does not call OnDestroy on a model that was never shown, so this cannot wait for it.
+                if (Fx != null) Fx.Release();
                 Import?.Dispose();
                 if (Root != null) Destroy(Root);
             }
         }
 
+        /// <summary>
+        /// One loaded era with everything that belongs to it alone. LoadEraAsync fills a second one while the
+        /// first is on screen, so nothing of an era may live outside this class.
+        /// </summary>
+        private sealed class EraInstance
+        {
+            public string Id;
+            public ImportedModel Model;
+            public readonly Dictionary<string, List<Transform>> Nodes = new Dictionary<string, List<Transform>>(StringComparer.Ordinal);
+            // What the current assembly changed in the era, to undo before the next one.
+            public readonly List<GameObject> HiddenNodes = new List<GameObject>();
+            public readonly Dictionary<Transform, (Vector3 Position, Quaternion Rotation)> MovedNodes =
+                new Dictionary<Transform, (Vector3 Position, Quaternion Rotation)>();
+            public Transform SurveyRoot; // surveyed structures that came inside the era GLB
+            public ColliderSet Colliders; // null until built, and in packs with one set for every era
+
+            public void Release()
+            {
+                Colliders?.Release();
+                Colliders = null;
+                if (SurveyRoot != null)
+                {
+                    SurveyRoot.gameObject.SetActive(false);
+                    Destroy(SurveyRoot.gameObject);
+                }
+                SurveyRoot = null;
+                Model.Release();
+            }
+        }
+
+        /// <summary>The wall colliders of one era, or the single set of an older pack.</summary>
+        private sealed class ColliderSet
+        {
+            public GameObject Root;
+            public EraCollidersData Era;
+            public readonly Dictionary<int, Collider> Removable = new Dictionary<int, Collider>();
+            public readonly List<Mesh> Meshes = new List<Mesh>();
+            private GameObject _shittahRoot;
+            private Mesh _shittahMesh;
+
+            /// <summary>Switches the solids that the Shittah answers add and remove.</summary>
+            public void ApplyDeltas(List<AssemblyRuleData> rules, float amah)
+            {
+                if (Era == null || Root == null) return;
+                foreach (Collider collider in Removable.Values) collider.enabled = true;
+                ReleaseShittah();
+
+                _shittahRoot = new GameObject("ShittahColliders");
+                _shittahRoot.transform.SetParent(Root.transform, false);
+                var shapes = new ColliderMesh(amah);
+                foreach (AssemblyRuleData rule in rules)
+                {
+                    ColliderDeltaData delta = Era.FindDelta(rule.colliderDelta);
+                    if (delta == null) continue;
+                    foreach (int index in delta.remove)
+                    {
+                        if (Removable.TryGetValue(index, out Collider collider)) collider.enabled = false;
+                    }
+                    foreach (TempleSolidData solid in delta.add)
+                    {
+                        if (solid.shape == null) AddBox(_shittahRoot, solid, amah);
+                        else shapes.Add(solid);
+                    }
+                }
+                AddMesh(_shittahRoot, shapes, out _shittahMesh);
+            }
+
+            private void ReleaseShittah()
+            {
+                if (_shittahRoot != null)
+                {
+                    _shittahRoot.SetActive(false); // Destroy waits for the end of the frame
+                    Destroy(_shittahRoot);
+                }
+                if (_shittahMesh != null) Destroy(_shittahMesh);
+                _shittahRoot = null;
+                _shittahMesh = null;
+            }
+
+            public void Release()
+            {
+                ReleaseShittah();
+                if (Root != null)
+                {
+                    Root.SetActive(false);
+                    Destroy(Root);
+                }
+                foreach (Mesh mesh in Meshes) Destroy(mesh);
+                Root = null;
+                Meshes.Clear();
+                Removable.Clear();
+            }
+        }
+
         private bool _packLoaded;
-        private ImportedModel _activeEra;
+        private EraInstance _era;
+        private ColliderSet _colliders; // _era.Colliders in a modular pack
+
+        private IReadOnlyList<GuidedProgram> _stories = Array.Empty<GuidedProgram>();
+        private IReadOnlyList<GuidedProgram> _events = Array.Empty<GuidedProgram>();
+        private IReadOnlyList<ShittahControlData> _shittahControls = Array.Empty<ShittahControlData>();
+        private TempleStudyData.PlaythroughCatalog _playthroughs = new TempleStudyData.PlaythroughCatalog();
+        private TempleStudyNotes _studyNotes;
+        private List<GuidedProgram> _sequencePrograms;
+        private string _sequenceEra;
+
+        // Roofs that the Sanctuary cutaway switched off. Their GameObjects stay as the Shittah answers left them.
+        private readonly List<Renderer> _cutawayRoofs = new List<Renderer>();
         private readonly Dictionary<int, ImportedModel> _ownedKeilim = new Dictionary<int, ImportedModel>();
 
         // Modular packs. Both caches hold GLBs by pack path until another pack is loaded.
         private readonly Dictionary<string, ImportedModel> _sharedLayers = new Dictionary<string, ImportedModel>(StringComparer.Ordinal);
         private readonly Dictionary<string, ImportedModel> _variants = new Dictionary<string, ImportedModel>(StringComparer.Ordinal);
-        private readonly Dictionary<string, List<Transform>> _eraNodes = new Dictionary<string, List<Transform>>(StringComparer.Ordinal);
-        // What the current assembly changed in the era, to undo before the next one.
-        private readonly List<GameObject> _hiddenNodes = new List<GameObject>();
-        private readonly Dictionary<Transform, (Vector3 Position, Quaternion Rotation)> _movedNodes =
-            new Dictionary<Transform, (Vector3 Position, Quaternion Rotation)>();
         private Transform _templeRoot;
         private Transform _terrainRoot;
-        private Transform _surveyRoot; // surveyed structures that came inside an era GLB
         private IReadOnlyDictionary<string, string> _shittah = new Dictionary<string, string>();
         private int _packGeneration; // changes when the caches are emptied
         private int _eraGeneration;  // changes when an era is loaded or cleared
 
         private bool _collidersWanted;
-        private EraCollidersData _colliderEra;
-        private readonly Dictionary<int, Collider> _removableColliders = new Dictionary<int, Collider>();
-        private readonly List<Mesh> _colliderMeshes = new List<Mesh>();
-        private GameObject _shittahColliders;
-        private Mesh _shittahColliderMesh;
 
         private struct KliPartBinding
         {
@@ -266,9 +395,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void OnDestroy()
         {
-            _eraGeneration++;
-            _activeEra?.Release();
-            _activeEra = null;
+            ReleaseEra();
             foreach (ImportedModel kli in _ownedKeilim.Values) kli.Release();
             _ownedKeilim.Clear();
             ReleaseModularAssets();
@@ -313,9 +440,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (!string.IsNullOrEmpty(dataSection?.kedushah?.path))
                 Kedushah = JsonUtility.FromJson<KedushahData>(await ReadTextFileAsync(
                     ResolveDataPath(dataSection.kedushah.path, "data/kedushah.json"), cancellationToken));
-            if (!string.IsNullOrEmpty(dataSection?.sequences?.path))
-                Sequences = JsonUtility.FromJson<SequencesData>(await ReadTextFileAsync(
-                    ResolveDataPath(dataSection.sequences.path, "data/sequences.json"), cancellationToken));
+            await LoadStudyDataAsync(dataSection, cancellationToken);
 
             string erasJson = await ReadTextFileAsync(ResolveDataPath(dataSection?.eras?.path ?? legacyPaths?.eras, "data/eras.json"), cancellationToken);
             if (!string.IsNullOrEmpty(erasJson))
@@ -351,6 +476,11 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (!string.IsNullOrEmpty(dimensionsJson))
             {
                 Dimensions = JsonUtility.FromJson<DimensionsData>(dimensionsJson);
+                if (Dimensions != null)
+                {
+                    Dimensions.WaterPath = await ReadStudyFileAsync("dimensions.json WATER_PATH",
+                        () => DimensionsData.ReadWaterPath(dimensionsJson), Array.Empty<float[]>(), cancellationToken);
+                }
             }
 
             string keilimJson = await ReadTextFileAsync(ResolveDataPath(dataSection?.keilim?.path ?? legacyPaths?.keilim, "data/keilim.json"), cancellationToken);
@@ -375,9 +505,61 @@ namespace ThirdBeisHaMikdash.EnginePack
         }
 
         /// <summary>
+        /// Reads the stories, playthroughs, festivals, Avodah sequences and Shittah texts. A pack may lack any of
+        /// them, and a file that cannot be read leaves its own list empty without stopping the rest of the pack.
+        /// </summary>
+        private async Task LoadStudyDataAsync(ManifestDataSection data, CancellationToken cancellationToken)
+        {
+            _stories = Array.Empty<GuidedProgram>();
+            _events = Array.Empty<GuidedProgram>();
+            _shittahControls = Array.Empty<ShittahControlData>();
+            _playthroughs = new TempleStudyData.PlaythroughCatalog();
+            _sequencePrograms = null;
+            _sequenceEra = null;
+
+            if (_studyNotes == null)
+            {
+                var asset = Resources.Load<TextAsset>(TempleStudyNotes.ResourcePath);
+                string notesJson = asset != null ? asset.text : null;
+                _studyNotes = await ReadStudyFileAsync("StudyNotes.json",
+                    () => TempleStudyNotes.FromJson(notesJson), new TempleStudyNotes(), cancellationToken);
+            }
+
+            async Task<T> Read<T>(ManifestDataEntry entry, string name, Func<string, T> parse, T fallback)
+            {
+                // Only what the manifest lists has a checked digest. A pack without a manifest uses the default path.
+                if (Manifest != null && string.IsNullOrEmpty(entry?.path)) return fallback;
+                string json = await ReadTextFileAsync(ResolveDataPath(entry?.path, "data/" + name), cancellationToken);
+                return string.IsNullOrEmpty(json) ? fallback
+                    : await ReadStudyFileAsync(name, () => parse(json), fallback, cancellationToken);
+            }
+
+            TempleStudyNotes notes = _studyNotes;
+            Sequences = await Read(data?.sequences, "sequences.json", TempleStudyData.ReadSequences, null);
+            _stories = await Read(data?.stories, "stories.json", json => TempleStudyData.ReadStories(json, notes), new List<GuidedProgram>());
+            _events = await Read(data?.events, "events.json", TempleStudyData.ReadFestivals, new List<GuidedProgram>());
+            _playthroughs = await Read(data?.playthroughs, "playthroughs.json", TempleStudyData.ReadPlaythroughs, _playthroughs);
+            _shittahControls = await Read(data?.shittos, "shittos.json", TempleStudyData.ReadShittos, new List<ShittahControlData>());
+        }
+
+        private async Task<T> ReadStudyFileAsync<T>(string name, Func<T> parse, T fallback, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await Task.Run(parse, cancellationToken);
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException))
+            {
+                Debug.LogWarning($"[TemplePackLoader] {name} could not be read, so its part of the app stays empty: {ex.Message}", this);
+                return fallback;
+            }
+        }
+
+        /// <summary>
         /// Loads models/eras/&lt;eraId&gt;.glb via glTFast, builds the colliders, and frames Camera.main
         /// (or targetCamera) from eras.json. In a modular pack this also shows the shared terrain, which is
-        /// read only the first time, and applies the current Shittah and amah.
+        /// read only the first time, and applies the current Shittah and amah. The era that is on screen stays
+        /// there until the new one is complete, and stays for good if the new one cannot be loaded.
         /// </summary>
         public async Task<GameObject> LoadEraAsync(string eraId, CancellationToken cancellationToken = default)
         {
@@ -385,39 +567,40 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (!_packLoaded) await LoadPackDataAsync(cancellationToken);
 
             string glbPath = ResolveEraGlbPath(eraId);
-            ReleaseEra();
-            int generation = _eraGeneration;
+            int generation = ++_eraGeneration; // an era that is still loading is now out of date
+            PendingEraId = eraId;
+            EraInstance next = null;
             try
             {
                 await LoadSharedLayersAsync(eraId, cancellationToken);
                 RequireLatestEra(generation);
-                // A modular era holds both answers to some questions, so it stays hidden until it is assembled.
-                ImportedModel era = await ImportModelAsync(glbPath, $"Era_{eraId}", TempleRoot, !IsModular, cancellationToken);
-                if (generation != _eraGeneration) era.Release();
+                ImportedModel model = await ImportModelAsync(glbPath, $"Era_{eraId}", TempleRoot, false, cancellationToken);
+                next = new EraInstance { Id = eraId, Model = model };
                 RequireLatestEra(generation);
 
-                _activeEra = era;
-                CurrentEraId = eraId;
-                CurrentEraRoot = era.Root;
                 if (buildCollidersOnLoad) _collidersWanted = true;
                 if (IsModular)
                 {
-                    IndexEraNodes(era.Root.transform);
+                    IndexEraNodes(next);
                     if (_collidersWanted && Colliders?.FindEra(eraId) is EraCollidersData eraColliders)
                     {
                         ColliderPlan plan = await Task.Run(() => new ColliderPlan(eraColliders, Assemblies.baseAmahMeters), cancellationToken);
                         RequireLatestEra(generation);
-                        BuildEraColliders(plan, null);
+                        next.Colliders = BuildEraColliders(plan, null);
+                        next.Colliders.Root.SetActive(false);
                     }
-                    await AssembleAsync(generation, cancellationToken);
-                    RequireLatestEra(generation);
-                    era.Root.SetActive(true);
                 }
+                AttachFx(model, eraId);
+                await AssembleAsync(next, generation, cancellationToken);
             }
             catch
             {
-                if (generation == _eraGeneration) ClearCurrentEra();
+                if (next != null && next != _era) next.Release();
                 throw;
+            }
+            finally
+            {
+                if (generation == _eraGeneration) PendingEraId = null;
             }
 
             if (buildCollidersOnLoad && ColliderRoot == null)
@@ -438,6 +621,131 @@ namespace ThirdBeisHaMikdash.EnginePack
         }
 
         /// <summary>
+        /// Puts a finished era in place of the one on screen. Nothing in here waits, so no frame shows both or neither.
+        /// The caller applies the Shittah answers next.
+        /// </summary>
+        private void SwapEra(EraInstance next)
+        {
+            EraInstance previous = _era;
+            _era = next;
+            // WALL_COLLIDERS serve every era of the older packs, so that one set stays.
+            if (next.Colliders != null || _colliders?.Era != null)
+            {
+                if (_colliders != null && _colliders != previous?.Colliders) _colliders.Release();
+                _colliders = next.Colliders;
+            }
+            previous?.Release();
+
+            ShowSharedLayers(next.Id);
+            next.Model.Root.SetActive(true);
+            if (next.SurveyRoot != null) next.SurveyRoot.gameObject.SetActive(true);
+            if (next.Colliders?.Root != null) next.Colliders.Root.SetActive(true);
+        }
+
+        private void AttachFx(ImportedModel model, string eraId)
+        {
+            try
+            {
+                model.Fx = TemplePackFx.Attach(model.Root, TempleRoot, eraId, AmahMeters, Dimensions?.WaterPath);
+            }
+            catch (Exception ex)
+            {
+                // Fire and water are decoration. An era must load without them.
+                Debug.LogException(ex, this);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Sanctuary cutaway
+        // ------------------------------------------------------------------
+
+        /// <summary>True while the roof of the Sanctuary is taken off.</summary>
+        public bool CutawayEnabled { get; private set; }
+
+        /// <summary>
+        /// Takes the roof off the Sanctuary, or puts it back. This switches renderers only, so it does not disturb
+        /// the Shittah answers, which switch whole nodes. The choice stays in force when the era changes.
+        /// Returns the number of roof parts that are off.
+        /// </summary>
+        public int SetCutaway(bool enabled)
+        {
+            CutawayEnabled = enabled;
+            ApplyCutaway();
+            return _cutawayRoofs.Count;
+        }
+
+        private bool _templeVisible = true;
+        private HashSet<string> _mountedVariants = new HashSet<string>();
+
+        /// <summary>
+        /// Hides the Temple and leaves the mountain and the city, for a story from before it stood or after it was
+        /// destroyed. An older pack has the mountain inside the model of the era, so nothing happens there.
+        /// </summary>
+        public void SetTempleVisible(bool visible)
+        {
+            if (_templeVisible == visible) return;
+            _templeVisible = visible;
+            ApplyTempleVisibility();
+        }
+
+        private void ApplyTempleVisibility()
+        {
+            if (!IsModular || _era == null) return;
+            _era.Model.Root.SetActive(_templeVisible);
+            foreach (KeyValuePair<string, ImportedModel> variant in _variants)
+                variant.Value.Root.SetActive(_templeVisible && _mountedVariants.Contains(variant.Key));
+        }
+
+        private void ApplyCutaway()
+        {
+            foreach (Renderer roof in _cutawayRoofs)
+            {
+                if (roof != null) roof.enabled = true;
+            }
+            _cutawayRoofs.Clear();
+            if (!CutawayEnabled || _era == null) return;
+            HideRoofs(_era.Model.Root.transform);
+            foreach (ImportedModel variant in _variants.Values) HideRoofs(variant.Root.transform);
+        }
+
+        private void HideRoofs(Transform node)
+        {
+            if (IsSanctuaryRoof(node.name))
+            {
+                foreach (Renderer roof in node.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (!roof.enabled) continue;
+                    roof.enabled = false;
+                    _cutawayRoofs.Add(roof);
+                }
+                return;
+            }
+            for (int i = 0; i < node.childCount; i++) HideRoofs(node.GetChild(i));
+        }
+
+        /// <summary>
+        /// The roofs, ceilings and upper storey of the House, and the coverings of the Mishkan. The export names them
+        /// "… sanctuary-roof …" and "era-era-…". Plain "roof" would also take the roofs of Jerusalem off.
+        /// </summary>
+        internal static bool IsSanctuaryRoof(string nodeName)
+        {
+            if (nodeName.IndexOf("sanctuary-roof", StringComparison.OrdinalIgnoreCase) >= 0
+                || nodeName.IndexOf("sanctuaryRoof", StringComparison.OrdinalIgnoreCase) >= 0
+                || nodeName.IndexOf("heichal-ceiling", StringComparison.OrdinalIgnoreCase) >= 0
+                || nodeName.IndexOf("heichal-aliyah", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            foreach (string covering in MishkanCoverings)
+            {
+                if (nodeName.StartsWith(covering, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static readonly string[] MishkanCoverings =
+        {
+            "era-era-yerios", "era-era-goat-hair", "era-era-ram-skins", "era-era-tachash-skins"
+        };
+
+        /// <summary>
         /// Builds the colliders, applying Unity's left-handed X-axis flip to match glTFast's coordinate
         /// conversion. They go under TempleRoot unless <paramref name="parent"/> is given.
         /// A modular pack has solids for each era in colliders.json. Before an era is loaded this returns null,
@@ -450,9 +758,9 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (Colliders != null)
             {
                 EraCollidersData era = Colliders.FindEra(CurrentEraId);
-                if (era == null) return null;
-                BuildEraColliders(new ColliderPlan(era, Assemblies.baseAmahMeters), parent);
-                ApplyColliderDeltas(MatchingRules());
+                if (era == null || _era == null) return null;
+                _colliders = _era.Colliders = BuildEraColliders(new ColliderPlan(era, Assemblies.baseAmahMeters), parent);
+                _colliders.ApplyDeltas(MatchingRules(CurrentEraId), Assemblies.baseAmahMeters);
                 return ColliderRoot;
             }
 
@@ -490,7 +798,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 box.size = new Vector3(sizeX, sizeY, sizeZ);
             }
 
-            ColliderRoot = host;
+            _colliders = new ColliderSet { Root = host };
             ApplyTempleScale();
             return host;
         }
@@ -586,7 +894,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (string.IsNullOrEmpty(kliId)) throw new ArgumentException("Missing vessel ID.", nameof(kliId));
             ImportedModel kli = await ImportModelAsync(ResolveKliGlbPath(kliId), $"Kli_{kliId}",
-                parent != null ? parent : transform, true, cancellationToken);
+                parent != null ? parent : transform, false, cancellationToken);
+            kli.Root.SetActive(true); // shown whole, not while its parts arrive
             _ownedKeilim[kli.Root.transform.GetInstanceID()] = kli;
             GetOrIndexKeilimParts(kli.Root.transform);
             return kli.Root;
@@ -914,19 +1223,14 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void ReleaseEra()
         {
             _eraGeneration++;
-            _hiddenNodes.Clear();
-            _movedNodes.Clear();
-            _eraNodes.Clear();
+            PendingEraId = null;
             foreach (ImportedModel variant in _variants.Values) variant.Root.SetActive(false);
-            if (_surveyRoot != null) Destroy(_surveyRoot.gameObject);
-            _surveyRoot = null;
+            if (_era == null) return;
             // WALL_COLLIDERS serve every era of the older packs. These belong to this era only.
-            if (_colliderEra != null) DestroyColliders();
-
-            _activeEra?.Release();
-            _activeEra = null;
-            CurrentEraRoot = null;
-            CurrentEraId = null;
+            if (_colliders?.Era != null) DestroyColliders();
+            _era.Release();
+            _era = null;
+            _cutawayRoofs.Clear();
         }
 
         // ------------------------------------------------------------------
@@ -1002,7 +1306,6 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
                 await CacheModelAsync(_sharedLayers, layer.path, "models/shared/", TerrainRoot, cancellationToken);
             }
-            ShowSharedLayers(eraId);
         }
 
         private void ShowSharedLayers(string eraId)
@@ -1028,8 +1331,13 @@ namespace ThirdBeisHaMikdash.EnginePack
                 throw new OperationCanceledException("Another Engine Pack was loaded meanwhile.");
             }
             // Two requests may have loaded the same file.
-            if (cache.ContainsKey(path)) model.Release();
-            else cache.Add(path, model);
+            if (cache.ContainsKey(path))
+            {
+                model.Release();
+                return;
+            }
+            cache.Add(path, model);
+            AttachFx(model, null);
         }
 
         private Dictionary<string, string> MergeWithDefaults(IDictionary<string, string> options)
@@ -1063,7 +1371,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (CurrentEraRoot == null) return true;
             try
             {
-                await AssembleAsync(_eraGeneration, cancellationToken);
+                await AssembleAsync(_era, null, cancellationToken);
             }
             catch
             {
@@ -1073,24 +1381,28 @@ namespace ThirdBeisHaMikdash.EnginePack
             return true;
         }
 
-        private List<AssemblyRuleData> MatchingRules()
+        private List<AssemblyRuleData> MatchingRules(string eraId)
         {
             var rules = new List<AssemblyRuleData>();
-            foreach (AssemblyRuleData rule in Assemblies.rules)
+            foreach (AssemblyRuleData rule in Assemblies?.rules ?? Array.Empty<AssemblyRuleData>())
             {
-                if (rule.Matches(CurrentEraId, _shittah)) rules.Add(rule);
+                if (rule.Matches(eraId, _shittah)) rules.Add(rule);
             }
             return rules;
         }
 
-        private async Task AssembleAsync(int generation, CancellationToken cancellationToken)
+        /// <summary>
+        /// Loads the variants that the Shittah answers need and applies them to an era. An era that is not on screen
+        /// yet needs the <paramref name="generation"/> of its load, and takes the place of the current one here.
+        /// </summary>
+        private async Task AssembleAsync(EraInstance era, int? generation, CancellationToken cancellationToken)
         {
             List<AssemblyRuleData> rules;
             IReadOnlyDictionary<string, string> options;
             do
             {
                 options = _shittah;
-                rules = MatchingRules();
+                rules = MatchingRules(era.Id);
                 foreach (AssemblyRuleData rule in rules)
                 {
                     foreach (string path in rule.mountGlbs)
@@ -1098,55 +1410,60 @@ namespace ThirdBeisHaMikdash.EnginePack
                         if (Manifest != null && !IsListed(Manifest.models?.shittos, path))
                             throw new InvalidDataException($"The Engine Pack manifest does not list '{path}'.");
                         await CacheModelAsync(_variants, path, "models/shittos/", TempleRoot, cancellationToken);
-                        if (generation != _eraGeneration) return; // the next era applies the answers itself
+                        if (generation.HasValue) RequireLatestEra(generation.Value);
+                        else if (era != _era) return; // the next era applies the answers itself
                     }
                 }
             } while (!ReferenceEquals(options, _shittah)); // the answers changed while a file loaded
 
-            RestoreEraNodes();
+            // Nothing below waits, so the change appears in one frame.
+            if (era != _era) SwapEra(era);
+            RestoreEraNodes(era);
             var mounted = new HashSet<string>(StringComparer.Ordinal);
             foreach (AssemblyRuleData rule in rules)
             {
                 foreach (string node in rule.hideNodes)
                 {
                     // Several nodes may share a name: a vessel has one for its solids and one for its flames.
-                    foreach (Transform found in EraNodes(node))
+                    foreach (Transform found in EraNodes(era, node))
                     {
                         if (!found.gameObject.activeSelf) continue;
                         found.gameObject.SetActive(false);
-                        _hiddenNodes.Add(found.gameObject);
+                        era.HiddenNodes.Add(found.gameObject);
                     }
                 }
                 foreach (NodeTransformData move in rule.nodeTransformsAmos)
                 {
-                    foreach (Transform found in EraNodes(move.node)) MoveNode(found, move);
+                    foreach (Transform found in EraNodes(era, move.node)) MoveNode(era, found, move);
                 }
                 mounted.UnionWith(rule.mountGlbs);
             }
             foreach (KeyValuePair<string, ImportedModel> variant in _variants) variant.Value.Root.SetActive(mounted.Contains(variant.Key));
-            if (_surveyRoot != null) _surveyRoot.gameObject.SetActive(true);
-            ApplyColliderDeltas(rules);
+            if (IsModular) era.Colliders?.ApplyDeltas(rules, Assemblies.baseAmahMeters);
+            _mountedVariants = mounted;
+            ApplyCutaway();
+            if (!_templeVisible) ApplyTempleVisibility();
         }
 
-        private void RestoreEraNodes()
+        private static void RestoreEraNodes(EraInstance era)
         {
-            foreach (GameObject node in _hiddenNodes)
+            foreach (GameObject node in era.HiddenNodes)
             {
                 if (node != null) node.SetActive(true);
             }
-            foreach (KeyValuePair<Transform, (Vector3 Position, Quaternion Rotation)> home in _movedNodes)
+            foreach (KeyValuePair<Transform, (Vector3 Position, Quaternion Rotation)> home in era.MovedNodes)
             {
                 if (home.Key == null) continue;
                 home.Key.localPosition = home.Value.Position;
                 home.Key.localRotation = home.Value.Rotation;
             }
-            _hiddenNodes.Clear();
-            _movedNodes.Clear();
+            era.HiddenNodes.Clear();
+            era.MovedNodes.Clear();
         }
 
-        private void MoveNode(Transform node, NodeTransformData move)
+        private void MoveNode(EraInstance era, Transform node, NodeTransformData move)
         {
-            if (!_movedNodes.ContainsKey(node)) _movedNodes.Add(node, (node.localPosition, node.localRotation));
+            if (!era.MovedNodes.ContainsKey(node)) era.MovedNodes.Add(node, (node.localPosition, node.localRotation));
             if (move.position != null)
             {
                 // Same X flip as glTFast. The scale of the chosen amah comes from TempleRoot.
@@ -1156,30 +1473,32 @@ namespace ThirdBeisHaMikdash.EnginePack
             node.localRotation *= Quaternion.AngleAxis(-move.rotationYDeltaRadians * Mathf.Rad2Deg, Vector3.up);
         }
 
-        private List<Transform> EraNodes(string nodeName)
+        private List<Transform> EraNodes(EraInstance era, string nodeName)
         {
-            if (_eraNodes.TryGetValue(nodeName, out List<Transform> nodes)) return nodes;
-            Debug.LogWarning($"[TemplePackLoader] Era '{CurrentEraId}' has no node '{nodeName}', which assemblies.json names.", this);
-            return _eraNodes[nodeName] = new List<Transform>();
+            if (era.Nodes.TryGetValue(nodeName, out List<Transform> nodes)) return nodes;
+            Debug.LogWarning($"[TemplePackLoader] Era '{era.Id}' has no node '{nodeName}', which assemblies.json names.", this);
+            return era.Nodes[nodeName] = new List<Transform>();
         }
 
-        private void IndexEraNodes(Transform eraRoot)
+        private void IndexEraNodes(EraInstance era)
         {
+            Transform eraRoot = era.Model.Root.transform;
             foreach (Transform node in eraRoot.GetComponentsInChildren<Transform>(true))
             {
                 if (node == eraRoot) continue;
-                if (!_eraNodes.TryGetValue(node.name, out List<Transform> nodes)) _eraNodes[node.name] = nodes = new List<Transform>();
+                if (!era.Nodes.TryGetValue(node.name, out List<Transform> nodes)) era.Nodes[node.name] = nodes = new List<Transform>();
                 nodes.Add(node);
             }
 
             // Move surveyed structures out of the Temple at their own size, so that the amah does not scale them.
+            // The Temple on screen returns to its scale before the frame is drawn.
             SetPivotScale(TempleRoot, 1f);
             foreach (string surveyed in Assemblies.unscaledNodes)
             {
                 // Most eras have none of these, so a missing node is not worth a warning.
-                if (!_eraNodes.TryGetValue(surveyed, out List<Transform> nodes)) continue;
-                if (_surveyRoot == null) GetRoot(ref _surveyRoot, "SurveyRoot").gameObject.SetActive(false);
-                foreach (Transform node in nodes) node.SetParent(_surveyRoot, true);
+                if (!era.Nodes.TryGetValue(surveyed, out List<Transform> nodes)) continue;
+                if (era.SurveyRoot == null) GetRoot(ref era.SurveyRoot, "SurveyRoot").gameObject.SetActive(false);
+                foreach (Transform node in nodes) node.SetParent(era.SurveyRoot, true);
             }
             ApplyTempleScale();
         }
@@ -1373,13 +1692,13 @@ namespace ThirdBeisHaMikdash.EnginePack
             return collider;
         }
 
-        private void BuildEraColliders(ColliderPlan plan, Transform parent)
+        private ColliderSet BuildEraColliders(ColliderPlan plan, Transform parent)
         {
-            DestroyColliders();
             var host = new GameObject("TempleWallColliders");
             host.transform.SetParent(parent != null ? parent : TempleRoot, false);
+            var built = new ColliderSet { Root = host, Era = plan.Era };
             AddMesh(host, plan.Fixed, out Mesh mesh);
-            if (mesh != null) _colliderMeshes.Add(mesh);
+            if (mesh != null) built.Meshes.Add(mesh);
 
             for (int i = 0; i < plan.Era.solids.Length; i++)
             {
@@ -1396,66 +1715,20 @@ namespace ThirdBeisHaMikdash.EnginePack
                     var single = new ColliderMesh(plan.Amah);
                     single.Add(solid);
                     collider = AddMesh(host, single, out mesh);
-                    if (mesh != null) _colliderMeshes.Add(mesh);
+                    if (mesh != null) built.Meshes.Add(mesh);
                 }
-                if (removable && collider != null) _removableColliders[i] = collider;
+                if (removable && collider != null) built.Removable[i] = collider;
             }
-            _colliderEra = plan.Era;
-            ColliderRoot = host;
-            ApplyTempleScale();
-        }
-
-        private void ApplyColliderDeltas(List<AssemblyRuleData> rules)
-        {
-            if (_colliderEra == null || ColliderRoot == null) return;
-            foreach (Collider collider in _removableColliders.Values) collider.enabled = true;
-            DestroyShittahColliders();
-
-            _shittahColliders = new GameObject("ShittahColliders");
-            _shittahColliders.transform.SetParent(ColliderRoot.transform, false);
-            var shapes = new ColliderMesh(Assemblies.baseAmahMeters);
-            foreach (AssemblyRuleData rule in rules)
-            {
-                ColliderDeltaData delta = _colliderEra.FindDelta(rule.colliderDelta);
-                if (delta == null) continue;
-                foreach (int index in delta.remove)
-                {
-                    if (_removableColliders.TryGetValue(index, out Collider collider)) collider.enabled = false;
-                }
-                foreach (TempleSolidData solid in delta.add)
-                {
-                    if (solid.shape == null) AddBox(_shittahColliders, solid, Assemblies.baseAmahMeters);
-                    else shapes.Add(solid);
-                }
-            }
-            AddMesh(_shittahColliders, shapes, out _shittahColliderMesh);
-        }
-
-        private void DestroyShittahColliders()
-        {
-            if (_shittahColliders != null)
-            {
-                _shittahColliders.SetActive(false); // Destroy waits for the end of the frame
-                Destroy(_shittahColliders);
-            }
-            if (_shittahColliderMesh != null) Destroy(_shittahColliderMesh);
-            _shittahColliders = null;
-            _shittahColliderMesh = null;
+            // A caller may want the colliders outside the Temple, where its scale does not reach them.
+            if (!host.transform.IsChildOf(TempleRoot)) SetPivotScale(host.transform, TempleScale);
+            return built;
         }
 
         private void DestroyColliders()
         {
-            DestroyShittahColliders();
-            if (ColliderRoot != null)
-            {
-                ColliderRoot.SetActive(false);
-                Destroy(ColliderRoot);
-            }
-            foreach (Mesh mesh in _colliderMeshes) Destroy(mesh);
-            ColliderRoot = null;
-            _colliderMeshes.Clear();
-            _removableColliders.Clear();
-            _colliderEra = null;
+            if (_era != null && _era.Colliders == _colliders) _era.Colliders = null;
+            _colliders?.Release();
+            _colliders = null;
         }
 
         private string ResolveKliGlbPath(string kliId)

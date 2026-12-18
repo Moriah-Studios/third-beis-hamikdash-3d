@@ -4,7 +4,8 @@
 //
 // Built entirely in code, so it needs no prefabs. On a phone one canvas unit is one dp:
 //   - portrait: one-row top bar and a bottom sheet that leaves the scene visible above it
-//   - landscape, tablet landscape and desktop: the same content in a side panel
+//   - landscape, tablet landscape and desktop: a slim rail of pages at the side, and a panel that folds away
+//   - stories, sequences, walks and festivals: a playback card at the bottom (TemplePackHudStudy.cs)
 //   - Meta Quest / PCVR / visionOS: the desktop layout on a floating World-Space panel driven by a laser pointer
 
 using System;
@@ -16,7 +17,7 @@ using UnityEngine.UI;
 namespace ThirdBeisHaMikdash.EnginePack
 {
     [AddComponentMenu("Third Beis HaMikdash/Temple Pack HUD")]
-    public sealed class TemplePackHud : MonoBehaviour
+    public sealed partial class TemplePackHud : MonoBehaviour
     {
         [Header("References")]
         [SerializeField] private TemplePackAppController appController;
@@ -34,22 +35,22 @@ namespace ThirdBeisHaMikdash.EnginePack
         private const float PanelAnimationSpeed = 11f;
 
         // Colours of the web app
-        private static readonly Color Obsidian = new Color32(11, 10, 13, 255);
-        private static readonly Color Glass = new Color32(13, 11, 8, 240);
-        private static readonly Color Hairline = new Color32(224, 190, 90, 107);
-        private static readonly Color Gold = new Color32(224, 190, 90, 255);
-        private static readonly Color Ivory = new Color32(246, 239, 224, 255);
-        private static readonly Color Dim = new Color32(205, 194, 172, 255);
-        private static readonly Color InkOnGold = new Color32(26, 20, 9, 255);
-        private static readonly Color ButtonFill = new Color32(38, 33, 25, 255);
-        private static readonly Color ActiveFill = new Color32(70, 56, 24, 255);
-        private static readonly Color TrackFill = new Color32(78, 70, 55, 255);
+        private static readonly Color Obsidian = new Color32(8, 7, 11, 255);
+        private static readonly Color Glass = new Color32(12, 11, 16, 226);
+        private static readonly Color Hairline = new Color32(214, 178, 92, 82);
+        private static readonly Color Divider = new Color32(214, 178, 92, 40);
+        private static readonly Color Gold = new Color32(232, 196, 104, 255);
+        private static readonly Color Ivory = new Color32(246, 240, 228, 255);
+        private static readonly Color Dim = new Color32(190, 182, 168, 255);
+        private static readonly Color InkOnGold = new Color32(24, 18, 8, 255);
+        private static readonly Color ActiveFill = new Color32(74, 57, 24, 235);
+        private static readonly Color TrackFill = new Color32(70, 64, 58, 255);
         private static readonly Color ErrorFill = new Color32(58, 20, 14, 250);
         private static readonly Color ErrorEdge = new Color32(240, 134, 92, 255);
         private static readonly Color ErrorText = new Color32(255, 214, 196, 255);
 
-        private enum Tab { Eras, Views, Keilim, Sources, Settings }
-        private const int TabCount = 5;
+        private enum Tab { Eras, Learn, Views, Keilim, Sources, Settings }
+        private const int TabCount = 6;
         private enum ButtonStyle { Plain, Active, Primary, Quiet }
 
         private struct Metrics
@@ -82,7 +83,10 @@ namespace ThirdBeisHaMikdash.EnginePack
         private RectTransform _safe, _controls, _topBar, _panel, _panelSkirt;
         private RectTransform _welcome, _welcomeCard, _welcomeContent;
         private RectTransform _stick, _toast;
-        private GameObject _restoreButton, _handle, _tabRow, _detailRow, _statusPill, _errorBanner, _modePill, _titleItem;
+        private GameObject _restoreButton, _handle, _tabRow, _headRow, _detailRow, _statusPill, _errorBanner, _modePill, _titleItem;
+        private GameObject _eraButton, _cutawayButton, _rulerButton;
+        private RectTransform _rail;
+        private CanvasGroup _panelGroup;
         private ScrollRect _scroll;
         private RectTransform _content;
         private HudText _eraBadge, _title, _langLabel, _keilimLabel, _restoreLabel, _statusLabel, _toastLabel;
@@ -94,8 +98,9 @@ namespace ThirdBeisHaMikdash.EnginePack
         private RectTransform _welcomeFill;
         private HudText _orbitLabel, _walkLabel, _explodeLabel, _backLabel;
         private Image _orbitBg, _walkBg, _keilimBg;
-        private readonly HudText[] _tabLabels = new HudText[TabCount];
-        private readonly GameObject[] _tabMarks = new GameObject[TabCount];
+        private HudText _headLabel, _cutawayLabel, _rulerLabel;
+        // One set in the bottom sheet and one in the side rail. Only one of them is on screen.
+        private readonly List<(Tab Tab, GameObject Button, HudText Label)> _tabButtons = new List<(Tab, GameObject, HudText)>();
         private Slider _explodeSlider;
         private HudText _solarLabel;
         private Slider _solarSlider;
@@ -112,7 +117,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private bool _detailFromTap;
         private readonly List<string> _alsoHere = new List<string>();
         private float _listScroll;
-        private bool _archaeology, _showStages;
+        private bool _archaeology;
         private int _roleIndex;
         private HudText _zoneLabel;
         private KedushahZoneData _zone;
@@ -145,13 +150,14 @@ namespace ThirdBeisHaMikdash.EnginePack
         private Slider _xrDraggingSlider;
         private GameObject _worldHover;
         private bool _worldOverPanel;
+        private ScrollRect _worldScroll;
         private Vector3 _worldHitPoint;
 
         public Canvas HudCanvas => _canvas;
         public bool IsWorldSpace => _isWorldSpace;
         /// <summary>The button or slider under the laser pointer, or null. Updated by <see cref="TryDispatchWorldPointer"/>.</summary>
         public GameObject HoveredSelectable => _worldHover;
-        /// <summary>True while the laser is over the side panel, so the thumbstick can scroll it.</summary>
+        /// <summary>True while the laser is over the side panel or the playback card, so the thumbstick can scroll it.</summary>
         public bool IsPointerOverWorldPanel => _worldOverPanel;
         public bool IsWorldHudVisible => _canvas != null && _canvas.enabled;
         private TemplePackXrRig Rig => _xrRig != null ? _xrRig : (_xrRig = FindFirstObjectByType<TemplePackXrRig>());
@@ -227,6 +233,10 @@ namespace ThirdBeisHaMikdash.EnginePack
                 appController.OnSourcesTapped += HandleSourcesTapped;
                 appController.OnKliPartTapped += HandleKliPartTapped;
                 appController.OnExitHint += HandleExitHint;
+                appController.OnGuideChanged += RefreshUi;
+                appController.OnMenuRequested += HandleMenuRequested;
+                appController.OnDiagnosticsRequested += ToggleDiagnostics;
+                appController.OnViewerPlaceRequested += PlaceViewer;
                 appController.BackHandler = HandleBack;
             }
             RefreshUi();
@@ -242,6 +252,10 @@ namespace ThirdBeisHaMikdash.EnginePack
             appController.OnSourcesTapped -= HandleSourcesTapped;
             appController.OnKliPartTapped -= HandleKliPartTapped;
             appController.OnExitHint -= HandleExitHint;
+            appController.OnGuideChanged -= RefreshUi;
+            appController.OnMenuRequested -= HandleMenuRequested;
+            appController.OnDiagnosticsRequested -= ToggleDiagnostics;
+            appController.OnViewerPlaceRequested -= PlaceViewer;
             appController.BackHandler = null;
             appController.ViewShift = Vector2.zero;
             appController.SetTouchMoveInput(Vector2.zero);
@@ -255,6 +269,12 @@ namespace ThirdBeisHaMikdash.EnginePack
                 Destroy(sprite.texture);
                 Destroy(sprite);
             }
+            foreach (Sprite sprite in _icons.Values)
+            {
+                Destroy(sprite.texture);
+                Destroy(sprite);
+            }
+            _icons.Clear();
         }
 
         private void Update()
@@ -278,25 +298,19 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
 
             AnimatePanel();
+            UpdatePlayer();
+            UpdateDiagnostics();
 
             if (_toast.gameObject.activeSelf && Time.unscaledTime > _toastUntil) _toast.gameObject.SetActive(false);
 
             if (appController == null) return;
             UpdateZone();
-            EventSystem es = EventSystem.current;
-            bool overUi = es != null && es.IsPointerOverGameObject();
-#if ENABLE_LEGACY_INPUT_MANAGER
-            for (int i = 0; es != null && !overUi && i < Input.touchCount; i++)
-            {
-                overUi = es.IsPointerOverGameObject(Input.GetTouch(i).fingerId);
-            }
-#endif
-            appController.PointerOverUi = overUi;
         }
 
         private void LateUpdate()
         {
             SettleScrollAtTop();
+            LayoutPlayer();
             if (!_welcome.gameObject.activeSelf) return;
             // Grow the card with its text, but never past the screen. Then its content scrolls.
             float available = ((RectTransform)_welcomeCard.parent).rect.height - 2f * Margin;
@@ -362,6 +376,9 @@ namespace ThirdBeisHaMikdash.EnginePack
                 return;
             }
 
+            // The HUD takes clicks from the first frame of the fade, not from its end.
+            _bootGroup.blocksRaycasts = false;
+            _bootGroup.interactable = false;
             float t = (now - _bootFadeStart) / BootFadeSeconds;
             _bootGroup.alpha = 1f - Mathf.Clamp01(t);
             if (t >= 1f)
@@ -413,7 +430,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void BuildSolarSettings()
         {
-            AddParagraph(T("Time of day", "שעת היום"), _m.Head, Gold);
+            AddHeading(T("Time of day", "שעת היום"));
             _solarLabel = AddParagraph(SolarText(appController.SolarHour), _m.Body, Ivory);
             _solarSlider = CreateSlider("SolarHourSlider", _content, appController.SolarHour);
             _solarSlider.minValue = TempleAtmosphere.MinSolarHour;
@@ -451,6 +468,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void HandleSourcesTapped(IReadOnlyList<string> sourceIds)
         {
             if (sourceIds == null || sourceIds.Count == 0 || _hudHidden) return;
+            if (appController.IsGuidePlaying) appController.ToggleGuidePlay(); // read the source first
             _alsoHere.Clear();
             _alsoHere.AddRange(sourceIds);
             _tab = Tab.Sources;
@@ -565,6 +583,25 @@ namespace ThirdBeisHaMikdash.EnginePack
         public bool TryDispatchWorldPointer(Ray worldRay, bool triggerDown, bool triggerHeld, bool triggerUp, out Vector3 worldHitPoint)
         {
             worldHitPoint = Vector3.zero;
+            GameObject lastHover = _worldHover;
+            bool hit = DispatchWorldPointer(worldRay, triggerDown, triggerHeld, triggerUp, out worldHitPoint);
+            if (_worldHover != lastHover) ShowWorldHover(lastHover, _worldHover);
+            // Off the panel the trigger sets a point of the ruler.
+            if (!hit && triggerDown && appController != null && appController.IsMeasuring) appController.Ruler.PlacePoint(worldRay);
+            return hit;
+        }
+
+        private static void ShowWorldHover(GameObject from, GameObject to)
+        {
+            if (EventSystem.current == null) return;
+            var data = new PointerEventData(EventSystem.current);
+            if (from != null) ExecuteEvents.Execute(from, data, ExecuteEvents.pointerExitHandler);
+            if (to != null) ExecuteEvents.Execute(to, data, ExecuteEvents.pointerEnterHandler);
+        }
+
+        private bool DispatchWorldPointer(Ray worldRay, bool triggerDown, bool triggerHeld, bool triggerUp, out Vector3 worldHitPoint)
+        {
+            worldHitPoint = Vector3.zero;
             _worldHover = null;
             _worldOverPanel = false;
             if (!_isWorldSpace || _canvasRect == null || _canvas == null || !_canvas.enabled)
@@ -588,7 +625,9 @@ namespace ThirdBeisHaMikdash.EnginePack
                 return false;
             }
 
-            _worldOverPanel = _panel != null && _panel.gameObject.activeInHierarchy && PointInRect(_panel, worldHitPoint);
+            _worldScroll = _panel != null && _panel.gameObject.activeInHierarchy && PointInRect(_panel, worldHitPoint) ? _scroll
+                : _card != null && _card.gameObject.activeInHierarchy && PointInRect(_card, worldHitPoint) ? _cardScroll : null;
+            _worldOverPanel = _worldScroll != null;
 
             if (_xrDraggingSlider != null)
             {
@@ -645,10 +684,11 @@ namespace ThirdBeisHaMikdash.EnginePack
         /// <summary>Scrolls the open panel with the thumbstick while the laser is on it. Positive scrolls down.</summary>
         public bool ScrollWorldPanel(float amount)
         {
-            if (!_isWorldSpace || !_worldOverPanel || _scroll == null || _content == null) return false;
-            float room = Mathf.Max(0f, _content.rect.height - _scroll.viewport.rect.height);
-            _scroll.StopMovement();
-            _content.anchoredPosition = new Vector2(0f, Mathf.Clamp(_content.anchoredPosition.y + amount, 0f, room));
+            if (!_isWorldSpace || !_worldOverPanel || _worldScroll == null) return false;
+            RectTransform list = _worldScroll.content;
+            float room = Mathf.Max(0f, list.rect.height - _worldScroll.viewport.rect.height);
+            _worldScroll.StopMovement();
+            list.anchoredPosition = new Vector2(0f, Mathf.Clamp(list.anchoredPosition.y + amount, 0f, room));
             return true;
         }
 
@@ -717,23 +757,70 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private static void EnsureEventSystem()
         {
-            if (EventSystem.current != null) return;
-            var esGo = new GameObject("TempleEventSystem");
-            esGo.AddComponent<EventSystem>();
+            // Some Linux window managers never tell the player that its window has the focus. uGUI then drops every
+            // click, while the camera, which reads the mouse directly, still turns. An app that runs in the background
+            // and ignores the focus takes pointer events without that message.
+            if (!Application.isMobilePlatform)
+            {
+                Application.runInBackground = true;
+                IgnoreWindowFocus();
+            }
 
-#if ENABLE_LEGACY_INPUT_MANAGER
-            esGo.AddComponent<StandaloneInputModule>();
+            EventSystem events = EventSystem.current != null ? EventSystem.current : FindFirstObjectByType<EventSystem>();
+            if (events == null) events = new GameObject("TempleEventSystem").AddComponent<EventSystem>();
+            events.sendNavigationEvents = false; // Space, Enter and the arrows are shortcuts, not button presses
+            if (events.GetComponent<BaseInputModule>() != null) return;
+            BaseInputModule module = AddInputSystemModule(events);
+            if (module == null) module = events.gameObject.AddComponent<StandaloneInputModule>();
+            Debug.Log($"[TemplePackHud] UI input: {module.GetType().Name}.");
+        }
+
+        /// <summary>
+        /// Tells the Input System package to keep the mouse on without the focus. By default it switches the mouse of an
+        /// app that runs in the background off when the focus goes.
+        /// </summary>
+        private static void IgnoreWindowFocus()
+        {
+            try
+            {
+                object settings = Type.GetType("UnityEngine.InputSystem.InputSystem, Unity.InputSystem")?.GetProperty("settings")?.GetValue(null);
+                System.Reflection.PropertyInfo behavior = settings?.GetType().GetProperty("backgroundBehavior");
+                behavior?.SetValue(settings, Enum.Parse(behavior.PropertyType, "IgnoreFocus"));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[TemplePackHud] The Input System still depends on the window focus: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// The UI module of the Input System package, or null where that package or its backend is missing. Reflection
+        /// keeps the package out of the assembly references, so link.xml must keep the type in a stripped build.
+        /// </summary>
+        private static BaseInputModule AddInputSystemModule(EventSystem events)
+        {
+#if ENABLE_INPUT_SYSTEM || !ENABLE_LEGACY_INPUT_MANAGER
+            BaseInputModule module = null;
+            try
+            {
+                Type type = Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
+                if (type == null) return null;
+                module = (BaseInputModule)events.gameObject.AddComponent(type);
+                // The module takes the default actions when it starts. Older versions need to be told.
+                if (type.GetProperty("actionsAsset")?.GetValue(module) == null)
+                    type.GetMethod("AssignDefaultActions", Type.EmptyTypes)?.Invoke(module, null);
+                // One notch of the wheel then scrolls as far as it does with StandaloneInputModule.
+                type.GetProperty("scrollDeltaPerTick")?.SetValue(module, 1f);
+                return module;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[TemplePackHud] The Input System UI module is not usable: {ex.Message}");
+                if (module != null) DestroyImmediate(module);
+                return null;
+            }
 #else
-            // Use reflection so the package works in Input System-only projects without a hard assembly reference.
-            Type newInputModule = Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
-            if (newInputModule != null)
-            {
-                esGo.AddComponent(newInputModule);
-            }
-            else
-            {
-                esGo.AddComponent<StandaloneInputModule>();
-            }
+            return null;
 #endif
         }
 
@@ -763,17 +850,21 @@ namespace ThirdBeisHaMikdash.EnginePack
             _explodeSlider = null;
             _solarLabel = null;
             _solarSlider = null;
+            _tabButtons.Clear();
 
             _safe = CreateRect("SafeArea", _canvasRect);
             _controls = CreateRect("Controls", _safe);
             BuildStick();
             BuildModePill();
+            BuildPlayer();
             BuildNotices();
             BuildPanel();
+            BuildRail();
             BuildTopBar();
             BuildRestoreButton();
             BuildWelcome();
             BuildToast();
+            BuildDiagnostics();
             ApplyLayout();
         }
 
@@ -829,6 +920,8 @@ namespace ThirdBeisHaMikdash.EnginePack
             float barHeight = TopBarHeightNow;
             Place(_topBar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(Margin, -Margin - barHeight), new Vector2(-Margin, -Margin));
             _titleItem.SetActive(safeSize.x >= 620f);
+            _cutawayButton.SetActive(safeSize.x >= 900f);
+            _rulerButton.SetActive(safeSize.x >= 900f);
 
             float panelTop = barHeight + 2f * Margin;
             if (_sheet)
@@ -842,7 +935,12 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 _panel.anchorMin = new Vector2(1f, 0f);
                 _panel.anchorMax = _panel.pivot = new Vector2(1f, 1f);
-                _panel.sizeDelta = new Vector2(Mathf.Min(_isWorldSpace ? 520f : SidePanelWidth, safeSize.x * 0.44f), -panelTop - Margin);
+                _panel.sizeDelta = new Vector2(Mathf.Min(_isWorldSpace ? 500f : SidePanelWidth, safeSize.x * 0.44f), -panelTop - Margin);
+
+                float railHeight = Mathf.Min(TabCount * (_isWorldSpace ? 84f : 64f) + 12f, safeSize.y - panelTop - Margin);
+                _rail.anchorMin = _rail.anchorMax = _rail.pivot = Vector2.one;
+                _rail.sizeDelta = new Vector2(RailWidth, railHeight);
+                _rail.anchoredPosition = new Vector2(-Margin, -panelTop);
             }
             // The sheet runs on behind the gesture bar with its rounded lower corners off the screen. Its content
             // stops at the safe area, so nothing sits under the gesture bar.
@@ -850,15 +948,16 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             float handleHeight = _sheet ? 22f : 0f;
             _handle.SetActive(_sheet);
-            foreach (GameObject row in new[] { _tabRow, _detailRow })
+            float rowHeight = _sheet ? Mathf.Max(_m.Control, 46f) : _m.Control + 4f;
+            foreach (GameObject row in new[] { _tabRow, _headRow, _detailRow })
             {
                 Place((RectTransform)row.transform, new Vector2(0f, 1f), Vector2.one,
-                    new Vector2(6f, -handleHeight - _m.Control - 4f), new Vector2(-6f, -handleHeight - 2f));
+                    new Vector2(6f, -handleHeight - rowHeight - 4f), new Vector2(-6f, -handleHeight - 2f));
             }
             RectTransform header = (RectTransform)_handle.transform.parent;
-            Place(header, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -handleHeight - _m.Control - 6f), Vector2.zero);
+            Place(header, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -handleHeight - rowHeight - 8f), Vector2.zero);
             Place((RectTransform)_scroll.transform, Vector2.zero, Vector2.one,
-                new Vector2(2f, 2f), new Vector2(-2f, -handleHeight - _m.Control - 7f));
+                new Vector2(2f, 2f), new Vector2(-2f, -handleHeight - rowHeight - 9f));
 
             _welcomeCard.sizeDelta = new Vector2(Mathf.Min(safeSize.x - 2f * Margin, 460f), Mathf.Max(_welcomeCard.sizeDelta.y, 200f));
 
@@ -881,6 +980,8 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private bool PanelAvailable => !_hudHidden && appController != null && appController.IsPackReady
             && !_welcome.gameObject.activeSelf;
+
+        private float RailWidth => _isWorldSpace ? 104f : _touchUi ? 70f : 78f;
 
         private void AnimatePanel()
         {
@@ -910,14 +1011,17 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
             else
             {
-                float width = _panel.sizeDelta.x + Margin;
-                float offset = hidden * (width + _rightInset + 20f);
-                _panel.anchoredPosition = new Vector2(offset - Margin, -top);
-                float covered = Mathf.Max(0f, width - offset);
-                Place(_controls, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-covered, -top));
-                shift = new Vector2(covered > 0f ? -(covered + _rightInset) / _units.x : 0f, 0f);
+                // The panel fades in beside the rail. The rail stays, also when the panel is folded away.
+                float rail = RailWidth + Margin;
+                _panel.anchoredPosition = new Vector2(hidden * 28f - rail - Margin, -top);
+                float covered = _panelAmount * (_panel.sizeDelta.x + Margin);
+                Place(_controls, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-covered - rail, -top));
+                shift = new Vector2(covered > 0f ? -(covered + rail + _rightInset) / _units.x : 0f, 0f);
             }
-            if (appController != null) appController.ViewShift = _isWorldSpace ? Vector2.zero : shift;
+            _panelGroup.alpha = _sheet ? 1f : _panelAmount;
+            _panelGroup.blocksRaycasts = _sheet || _panelAmount > 0.5f;
+
+            _panelShift = shift; // LayoutPlayer adds the playback card and gives it to the camera
 
             // A bottom sheet would sit on top of the Orbit/Walk pill, so the pill fades out while the sheet is open.
             if (_modeGroup != null)
@@ -971,8 +1075,31 @@ namespace ThirdBeisHaMikdash.EnginePack
             SetWidth(_titleItem, 190f);
 
             GameObject era = CreateButton("EraBtn", _topBar, "", () => ToggleTab(Tab.Eras), ButtonStyle.Plain, out _eraBadge, out _);
+            _eraButton = era;
             _eraBadge.color = Gold;
             SetWidth(era, 0f, 1f);
+
+            // Takes the place of the era name while a model loads. The scene under it stays usable.
+            Image status = CreateBox("StatusPill", _topBar, new Color(ActiveFill.r, ActiveFill.g, ActiveFill.b, 0.55f), Hairline);
+            status.raycastTarget = false;
+            _statusPill = status.gameObject;
+            SetWidth(_statusPill, 0f, 1f);
+            HorizontalLayoutGroup statusRow = AddRow(_statusPill, 8f, 4);
+            statusRow.padding = new RectOffset(12, 12, 4, 4);
+            // A small gold arc that turns while a model loads, so a slow era switch never looks frozen.
+            Image spinner = CreateImage("Spinner", status.transform, _circleEdge, Gold);
+            spinner.type = Image.Type.Filled;
+            spinner.fillMethod = Image.FillMethod.Radial360;
+            spinner.fillAmount = 0.3f;
+            spinner.raycastTarget = false;
+            _spinner = spinner.rectTransform;
+            SetSize(spinner.gameObject, 18f, 18f);
+            _statusLabel = CreateText("Label", status.transform, _m.Body, Gold, false, TextAnchor.MiddleCenter);
+
+            _cutawayButton = CreateButton("CutawayBtn", _topBar, "", ToggleCutaway, ButtonStyle.Plain, out _cutawayLabel, out _);
+            SetWidth(_cutawayButton, 104f);
+            _rulerButton = CreateButton("RulerBtn", _topBar, "", ToggleRuler, ButtonStyle.Plain, out _rulerLabel, out _);
+            SetWidth(_rulerButton, 96f);
 
             GameObject lang = CreateButton("LangBtn", _topBar, "", ToggleLanguage, ButtonStyle.Plain, out _langLabel, out _);
             SetWidth(lang, _touchUi ? 54f : 62f);
@@ -981,13 +1108,15 @@ namespace ThirdBeisHaMikdash.EnginePack
             SetWidth(keilim, 88f);
             if (!_isWorldSpace)
             {
-                foreach (GameObject item in new[] { menu, era, lang, keilim }) SetHeight(item, TopBarHeight - 8f);
+                foreach (GameObject item in new[] { menu, era, _statusPill, _cutawayButton, _rulerButton, lang, keilim })
+                    SetHeight(item, TopBarHeight - 8f);
             }
         }
 
         private void BuildPanel()
         {
             _panel = CreateRect("Panel", _safe);
+            _panelGroup = _panel.gameObject.AddComponent<CanvasGroup>();
             Image skirt = CreateBox("Background", _panel, Glass, Hairline);
             _panelSkirt = skirt.rectTransform;
             skirt.raycastTarget = true;
@@ -1011,22 +1140,18 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             RectTransform tabs = CreateRect("Tabs", header);
             _tabRow = tabs.gameObject;
-            AddRow(_tabRow, 2f, 0).childForceExpandHeight = true;
-            for (int i = 0; i < TabCount; i++)
-            {
-                Tab tab = (Tab)i;
-                GameObject button = CreateButton($"Tab{tab}", tabs, "", () => SelectTab(tab), ButtonStyle.Quiet, out _tabLabels[i], out _);
-                SetWidth(button, 0f, 1f);
-                // Five tabs share one row, also on a 320 dp phone.
-                button.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(1, 1, 6, 6);
-                _tabLabels[i].fontSize = _isWorldSpace ? _m.Body : _m.Small + 1;
-                Image mark = CreateImage("Mark", button.transform, null, Gold);
-                mark.raycastTarget = false;
-                Ignore(mark.gameObject);
-                Place(mark.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(10f, 2f), new Vector2(-10f, 4f));
-                _tabMarks[i] = mark.gameObject;
-            }
-            AddCloseButton(tabs);
+            AddRow(_tabRow, 3f, 0).childForceExpandHeight = true;
+            AddTabButtons(tabs);
+
+            RectTransform head = CreateRect("HeadBar", header);
+            _headRow = head.gameObject;
+            AddRow(_headRow, 2f, 0).childForceExpandHeight = true;
+            _headLabel = CreateText("Title", head, _m.Head + 2, Gold, false);
+            SetWidth(_headLabel.gameObject, 0f, 1f);
+            AddCloseButton(head);
+            Image rule = CreateImage("Divider", header, null, Divider);
+            rule.raycastTarget = false;
+            Place(rule.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(14f, 0f), new Vector2(-14f, 1f));
 
             RectTransform detail = CreateRect("DetailBar", header);
             _detailRow = detail.gameObject;
@@ -1042,13 +1167,44 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void AddCloseButton(Transform parent)
         {
-            GameObject close = CreateButton("CloseBtn", parent, "\u00D7", () =>
+            GameObject close = CreateIconButton("CloseBtn", parent, HudIcon.Close, () =>
             {
                 ClearDetail();
                 SetPanelOpen(false);
-            }, ButtonStyle.Quiet, out HudText label, out _);
-            label.fontSize = _m.Head + 8;
+            }, ButtonStyle.Quiet, out _);
             SetWidth(close, _m.Control);
+        }
+
+        /// <summary>The pages on a slim pill at the side. A click on the open page folds the panel away.</summary>
+        private void BuildRail()
+        {
+            Image box = CreateBox("Rail", _safe, Glass, Hairline);
+            _rail = box.rectTransform;
+            VerticalLayoutGroup column = AddColumn(_rail.gameObject, 3f, 6);
+            column.childForceExpandHeight = true;
+            AddTabButtons(_rail);
+        }
+
+        private void AddTabButtons(Transform parent)
+        {
+            bool rail = parent == _rail;
+            for (int i = 0; i < TabCount; i++)
+            {
+                Tab tab = (Tab)i;
+                GameObject button = CreateIconButton($"Tab{tab}", parent, TabIcons[i], () =>
+                {
+                    if (rail) ToggleTab(tab);
+                    else SelectTab(tab);
+                }, ButtonStyle.Quiet, out _, rail ? 24f : 20f);
+                VerticalLayoutGroup column = button.GetComponent<VerticalLayoutGroup>();
+                column.padding = new RectOffset(1, 1, 3, 3); // six tabs share one row, also on a 320 dp phone
+                column.spacing = rail ? 3f : 0f;
+                SetHeight(button, 0f);
+                if (!rail) SetWidth(button, 0f, 1f);
+                HudText label = CreateText("Label", button.transform, rail ? _m.Small : 11, Dim, false, TextAnchor.MiddleCenter);
+                button.GetComponent<ButtonSkin>().Label = label;
+                _tabButtons.Add((tab, button, label));
+            }
         }
 
         private void BuildStick()
@@ -1107,24 +1263,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             column.childForceExpandWidth = false;
             stack.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            Image status = CreateBox("StatusPill", stack, Glass, Hairline);
-            status.raycastTarget = false;
-            _statusPill = status.gameObject;
-            HorizontalLayoutGroup statusRow = AddRow(_statusPill, 8f, 12);
-            statusRow.padding = new RectOffset(14, 14, 6, 6);
-
-            // A small gold arc that turns while a model loads, so a slow era switch never looks frozen.
-            Image spinner = CreateImage("Spinner", status.transform, _circleEdge, Gold);
-            spinner.type = Image.Type.Filled;
-            spinner.fillMethod = Image.FillMethod.Radial360;
-            spinner.fillAmount = 0.3f;
-            spinner.raycastTarget = false;
-            _spinner = spinner.rectTransform;
-            Element(spinner.gameObject).preferredWidth = 18f;
-            Element(spinner.gameObject).preferredHeight = 18f;
-            Element(spinner.gameObject).minWidth = 18f;
-            Element(spinner.gameObject).minHeight = 18f;
-            _statusLabel = CreateText("Label", status.transform, _m.Body, Gold, false, TextAnchor.MiddleCenter);
+            BuildRulerCard(stack);
 
             Image error = CreateBox("ErrorBanner", stack, ErrorFill, ErrorEdge);
             _errorBanner = error.gameObject;
@@ -1136,7 +1275,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             AddRow(buttons.gameObject, 8f, 0);
             _errorRetry = CreateButton("RetryBtn", buttons, "", Retry, ButtonStyle.Primary, out _errorRetryLabel, out _);
             SetWidth(_errorRetry, 0f, 1f);
-            SetWidth(CreateButton("DismissBtn", buttons, "\u00D7", () => appController.DismissError(), ButtonStyle.Plain, out _, out _), _m.Control);
+            SetWidth(CreateIconButton("DismissBtn", buttons, HudIcon.Close, () => appController.DismissError(), ButtonStyle.Plain, out _), _m.Control);
         }
 
         private void BuildRestoreButton()
@@ -1343,36 +1482,44 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 _sceneShown = true;
             }
-            bool welcome = !appController.IsPackReady || !_sceneShown;
+            // Once there is something to see, the opening screen never comes back over it and takes clicks.
+            bool welcome = !_sceneShown;
             _welcome.gameObject.SetActive(welcome);
             if (welcome) RefreshWelcome(hasError);
 
             _topBar.gameObject.SetActive(!welcome && !_hudHidden);
+            _rail.gameObject.SetActive(!welcome && !_hudHidden && !_sheet);
             _restoreButton.SetActive(!welcome && _hudHidden);
             _restoreLabel.Set(T("Show", "הצגה"), he);
 
             _topBar.GetComponent<HorizontalLayoutGroup>().reverseArrangement = he;
             _tabRow.GetComponent<HorizontalLayoutGroup>().reverseArrangement = he;
+            _headRow.GetComponent<HorizontalLayoutGroup>().reverseArrangement = he;
             _detailRow.GetComponent<HorizontalLayoutGroup>().reverseArrangement = he;
             _title.Set(T("Third Beis HaMikdash", "בית המקדש השלישי"), he);
             _langLabel.Set(he ? "EN" : "עב", !he);
             _keilimLabel.Set(studio ? T("Mikdash", "המקדש") : T("Keilim", "כלים"), he);
-            _keilimBg.color = studio ? ActiveFill : ButtonFill;
+            Paint(_keilimBg.gameObject, studio ? ButtonStyle.Active : ButtonStyle.Plain);
+            _cutawayLabel.Set(T("Cutaway", "חתך ההיכל"), he);
+            Paint(_cutawayButton, appController.IsCutaway ? ButtonStyle.Active : ButtonStyle.Plain);
+            _rulerLabel.Set(T("Measure", "מדידה"), he);
+            Paint(_rulerButton, appController.IsMeasuring ? ButtonStyle.Active : ButtonStyle.Plain);
             _eraBadge.Set(BadgeText(studio), he);
 
             // Walk stick and camera mode
             bool walking = appController.ActiveCameraMode == TemplePackAppController.CameraControlMode.Walk;
             bool scene = !welcome && !_isWorldSpace;
             _stick.gameObject.SetActive(scene && walking && _touchUi);
-            _modePill.SetActive(scene && !studio && !_hudHidden);
+            _modePill.SetActive(scene && !studio && !_hudHidden && appController.ActiveProgram == null);
             _orbitLabel.Set(T("Orbit", "סיבוב"), he);
             _walkLabel.Set(T("Walk", "הליכה"), he);
-            StyleSegment(_orbitBg, _orbitLabel, !walking);
-            StyleSegment(_walkBg, _walkLabel, walking);
+            Paint(_orbitBg.gameObject, walking ? ButtonStyle.Quiet : ButtonStyle.Primary);
+            Paint(_walkBg.gameObject, walking ? ButtonStyle.Primary : ButtonStyle.Quiet);
 
             // Notices
             bool loading = !welcome && appController.IsBusy;
             _statusPill.SetActive(loading);
+            _eraButton.SetActive(!loading);
             if (loading) _statusLabel.Set(StatusText(), he);
             _errorBanner.SetActive(!welcome && hasError);
             if (!welcome && hasError)
@@ -1384,6 +1531,8 @@ namespace ThirdBeisHaMikdash.EnginePack
                 _errorRetryLabel.Set(T("Try again", "ניסיון נוסף"), he);
             }
 
+            RefreshRulerCard(!welcome && !_hudHidden);
+            RefreshPlayer(!welcome && !_hudHidden);
             if (!welcome) RefreshPanel();
         }
 
@@ -1515,19 +1664,21 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             bool he = IsHebrew;
             bool detail = HasDetail;
-            _tabRow.SetActive(!detail);
+            _tabRow.SetActive(!detail && _sheet);
+            _headRow.SetActive(!detail && !_sheet);
             _detailRow.SetActive(detail);
             _backLabel.Set(T("\u2039 Back", "\u2039 חזרה"), he);
             string[] names =
             {
-                T("Eras", "תקופות"), T("Views", "מבטים"), T("Keilim", "כלים"), T("Sources", "מקורות"), T("Settings", "הגדרות")
+                T("Eras", "תקופות"), T("Learn", "לימוד"), T("Views", "מבטים"), T("Keilim", "כלים"), T("Sources", "מקורות"),
+                T("Settings", "הגדרות")
             };
-            for (int i = 0; i < names.Length && i < TabCount; i++)
+            _headLabel.alignment = Start;
+            _headLabel.Set(names[(int)_tab], he);
+            foreach ((Tab tab, GameObject button, HudText label) in _tabButtons)
             {
-                bool active = (int)_tab == i;
-                _tabLabels[i].Set(names[i], he);
-                _tabLabels[i].color = active ? Gold : Dim;
-                _tabMarks[i].SetActive(active);
+                label.Set(names[(int)tab], he);
+                Paint(button, tab == _tab && (_panelOpen || _sheet) ? ButtonStyle.Active : ButtonStyle.Quiet);
             }
             if (!_panelOpen) return;
 
@@ -1544,7 +1695,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             TemplePackXrRig rig = Rig;
             string key = string.Join("|", _tab, _detailSourceId, _detailPartId, Lang, appController.ActiveViewMode,
                 appController.Loader.CurrentEraId, appController.CurrentKliId, appController.SelectedPartId,
-                appController.IsXRayEnabled, _filterSourcesByEra, _archaeology, _showStages, _roleIndex, string.Join(",", _alsoHere),
+                appController.IsXRayEnabled, _filterSourcesByEra, _archaeology, _roleIndex, StudyKey, string.Join(",", _alsoHere),
                 rig != null ? rig.SettingsKey : "", appController.IsBusy, appController.Loader.CurrentAmahStandard,
                 _tab == Tab.Settings && appController.Loader.IsModular
                     ? string.Join(",", appController.Loader.CurrentShittah) : "");
@@ -1563,6 +1714,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (_detailSourceId.Length > 0) BuildSourceDetail();
             else if (_detailPartId.Length > 0) BuildPartDetail();
             else if (_tab == Tab.Eras) BuildEras();
+            else if (_tab == Tab.Learn) BuildLearn();
             else if (_tab == Tab.Views) BuildViews();
             else if (_tab == Tab.Keilim) BuildKeilim();
             else if (_tab == Tab.Settings) BuildSettings();
@@ -1606,11 +1758,9 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void BuildModularSettings()
         {
             TemplePackLoader loader = appController.Loader;
-            if (!loader.IsModular) return;
-
-            if (loader.Assemblies.amahStandards.Length > 0)
+            if (loader.IsModular && loader.Assemblies.amahStandards.Length > 0)
             {
-                AddParagraph(T("Shiur HaAmah", "שיעור האמה"), _m.Head, Gold);
+                AddHeading(T("Shiur HaAmah", "שיעור האמה"));
                 foreach (AmahStandardData standard in loader.Assemblies.amahStandards)
                 {
                     string id = standard.id;
@@ -1626,38 +1776,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
             }
 
-            var available = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            foreach (AssemblyRuleData rule in loader.Assemblies.rules)
-            {
-                if (rule.eraId != loader.CurrentEraId) continue;
-                foreach (ShittahChoiceData choice in rule.when)
-                {
-                    if (!available.TryGetValue(choice.key, out List<string> options))
-                        available.Add(choice.key, options = new List<string>());
-                    if (!options.Contains(choice.value)) options.Add(choice.value);
-                }
-            }
-
-            bool hasHeading = false;
-            foreach (ShittahChoiceData choice in loader.Assemblies.defaults)
-            {
-                string key = choice.key;
-                if (!available.TryGetValue(key, out List<string> options)) continue;
-                if (!options.Contains(choice.value)) options.Insert(0, choice.value);
-                if (options.Count < 2) continue;
-
-                if (!hasHeading)
-                {
-                    AddParagraph(T("Shittos", "שיטות"), _m.Head, Gold);
-                    hasHeading = true;
-                }
-
-                AddParagraph(AssemblyLabel(key), _m.Body, Ivory);
-                loader.CurrentShittah.TryGetValue(key, out string current);
-                foreach (string option in options)
-                    AddAssemblyButton(option, AssemblyLabel(option), option == current,
-                        () => _ = appController.SetShittahOption(key, option));
-            }
+            BuildShittos();
         }
 
         private void AddAssemblyButton(string id, string label, bool selected, Action apply)
@@ -1711,6 +1830,26 @@ namespace ThirdBeisHaMikdash.EnginePack
             "ezrasNashim" => T("Ezras Nashim", "עזרת נשים"),
             "omitted" => T("Omitted", "ללא"),
             "included" => T("Included", "כלול"),
+            "amahStandard" => T("Length of the amah", "שיעור האמה"),
+            "vesselOrientation" => T("Direction of the Menorah and the Shulchan", "כיוון המנורה והשולחן"),
+            "rambam_mixed" => T("Rambam · Menorah N–S, Shulchan E–W", "רמב״ם · מנורה צפון ודרום, שולחן מזרח ומערב"),
+            "east_west" => T("Rabbi · East–West", "רבי · מזרח ומערב"),
+            "north_south" => T("R’ Elazar b’R’ Shimon · North–South", "רבי אלעזר ברבי שמעון · צפון ודרום"),
+            "seferTorahPosition" => T("Place of the Sefer Torah by the Aron", "מקום ספר התורה אצל הארון"),
+            "inside_rmeir" => T("Rabbi Meir · inside the Aron", "רבי מאיר · בתוך הארון"),
+            "outside_ryehudah" => T("Rabbi Yehudah · on a shelf outside", "רבי יהודה · על מדף מבחוץ"),
+            "heichalDoors" => T("Doors of the Heichal", "דלתות ההיכל"),
+            "tanna_kamma" => T("Tanna Kamma · four leaves", "תנא קמא · ארבע דלתות"),
+            "rabbi_yehudah" => T("R’ Yehudah · folding Artzmita", "רבי יהודה · כמין איצטרמיטה"),
+            "lionFootprint" => T("Lion-shaped plan of the Second House", "צורת הארי של בית שני"),
+            "stepped" => T("Stepped · 100 and 70 amos", "מדורג · מאה ושבעים אמה"),
+            "rambam_taper" => T("Rambam · gradual taper", "רמב״ם · היצרות הדרגתית"),
+            "sheniChambersOrder" => T("Six chambers of the Azarah in the Second House", "שש לשכות העזרה בבית שני"),
+            "middos" => T("Middos · HaGazis in the south", "משנת מדות · לשכת הגזית בדרום"),
+            "rambam" => T("Rambam · HaGazis in the north", "רמב״ם · לשכת הגזית בצפון"),
+            "ulamRovadin" => T("The Rovadin of the Ulam in the Second House", "הרובדים של האולם בבית שני"),
+            "stair_landings" => T("Landings in the stair", "רובדים במעלות"),
+            "rambam_wall_bands" => T("Rambam · bands on the walls", "רמב״ם · רובדים בכותלי האולם"),
             "thirdTempleCheruvim" => T("Standing Keruvim in the Kodesh HaKodashim", "הכרובים העומדים בקודש הקודשים"),
             _ => T(id, "אפשרות נוספת")
         };
@@ -1719,14 +1858,14 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             TemplePackXrRig rig = Rig;
 
-            AddParagraph(T("Language", "שפה"), _m.Head, Gold);
+            AddHeading(T("Language", "שפה"));
             CreateButton("LanguageSetting", _content, IsHebrew ? "English" : "עברית", ToggleLanguage, ButtonStyle.Plain, out HudText langLabel, out _);
             langLabel.Set(IsHebrew ? "English" : "עברית", !IsHebrew);
 
             BuildModularSettings();
             BuildSolarSettings();
 
-            AddParagraph(T("Virtual reality", "מציאות מדומה"), _m.Head, Gold);
+            AddHeading(T("Virtual reality", "מציאות מדומה"));
             AddParagraph(T("These settings work in a Meta Quest or PC headset.", "ההגדרות פועלות באוזניות מציאות מדומה."), _m.Small, Dim);
             if (rig != null)
             {
@@ -1756,7 +1895,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                     () => rig.SetSnapTurn(!rig.SnapTurnEnabled));
             }
 
-            AddParagraph(T("3D models", "דגמי תלת־ממד"), _m.Head, Gold);
+            AddHeading(T("3D models", "דגמי תלת־ממד"));
             AddParagraph(T("Fetch a fresh copy if a model looks damaged.", "הורדת עותק חדש אם דגם נראה פגום."), _m.Small, Dim);
             CreateButton("RedownloadPack", _content,
                 T($"Download the models again ({PackDownloadMegabytes} MB)", $"הורדה מחדש של הדגמים ({PackDownloadMegabytes} מ״ב)"),
@@ -1797,16 +1936,21 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void BuildViews()
         {
             string current = appController.Loader.CurrentEraId;
+            BuildTools();
             if (!string.IsNullOrEmpty(current) && appController.Loader.TryGetEra(current, out EraSpecData era) && era.highlights != null)
             {
-                AddParagraph(EraName(current), _m.Head, Gold);
+                AddHeading(EraName(current));
                 foreach (EraHighlightData highlight in era.highlights)
                 {
                     if (highlight == null) continue;
                     string id = highlight.id;
                     EraHighlightTextData text = IsHebrew && !string.IsNullOrEmpty(highlight.he?.label) ? highlight.he : highlight.en;
                     AddListButton($"View_{id}", string.IsNullOrEmpty(text?.label) ? id : text.label, text?.detail, false,
-                        () => appController.FocusEraHighlight(id));
+                        () =>
+                        {
+                            appController.FocusEraHighlight(id);
+                            if (_sheet) SetPanelOpen(false); // the sheet would hide half of the view
+                        });
                 }
             }
             else
@@ -1947,22 +2091,6 @@ namespace ThirdBeisHaMikdash.EnginePack
                 _zoneLabel = AddParagraph("…", _m.Small, Ivory);
                 _zone = null;
                 UpdateZone();
-            }
-            var stages = loader.Sequences?.ForEra(loader.CurrentEraId)?.korbanos?.stages;
-            if (stages == null || stages.Length == 0) return;
-            AddListButton("Korbanos", T("Seder HaKorbanos", "סדר הקרבנות"), null, _showStages, () =>
-            {
-                _showStages = !_showStages;
-                RefreshUi();
-            });
-            if (!_showStages) return;
-            foreach (var stage in stages)
-            {
-                var prose = IsHebrew ? stage.he : stage.en;
-                AddParagraph(prose.title, _m.Body, Gold);
-                AddParagraph(prose.narration, _m.Body, Ivory);
-                foreach (var citation in prose.citations)
-                    AddParagraph($"{citation.work} {citation.@ref} · {citation.note}", _m.Small, Dim);
             }
         }
 
@@ -2153,13 +2281,8 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private GameObject CreateButton(string name, Transform parent, string label, Action onClick, ButtonStyle style, out HudText text, out Image background)
         {
-            Color fill = style == ButtonStyle.Primary ? Gold
-                : style == ButtonStyle.Active ? ActiveFill
-                : style == ButtonStyle.Quiet ? Color.clear : ButtonFill;
-            background = style == ButtonStyle.Quiet
-                ? CreateImage(name, parent, _roundFill, fill)
-                : CreateBox(name, parent, fill, style == ButtonStyle.Plain ? new Color(Hairline.r, Hairline.g, Hairline.b, 0.24f) : Gold);
-
+            // The graphic is white, and the colours of the button state tint it. A state can then be lighter than the rest.
+            background = CreateBox(name, parent, Color.white, Color.clear);
             GameObject go = background.gameObject;
             Button button = go.AddComponent<Button>();
             button.targetGraphic = background;
@@ -2167,24 +2290,87 @@ namespace ThirdBeisHaMikdash.EnginePack
             button.onClick.AddListener(() => onClick?.Invoke());
 
             VerticalLayoutGroup column = AddColumn(go, 1f, 6);
-            int side = style == ButtonStyle.Quiet ? 4 : 10; // four tabs must fit on a 320 dp screen
+            int side = style == ButtonStyle.Quiet ? 4 : 10; // the tabs must fit on a 320 dp screen
             column.padding = new RectOffset(side, side, 6, 6);
             column.childAlignment = TextAnchor.MiddleCenter;
             SetHeight(go, _m.Control);
 
+            ButtonSkin skin = go.AddComponent<ButtonSkin>();
+            skin.Button = button;
+            skin.Edge = go.transform.Find("Edge").GetComponent<Image>();
+
             text = null;
-            if (label == null) return go;
-            text = CreateText("Label", go.transform, _m.Body,
-                style == ButtonStyle.Primary ? InkOnGold : style == ButtonStyle.Active ? Gold : Ivory,
-                style == ButtonStyle.Primary, TextAnchor.MiddleCenter);
-            text.Set(label, IsHebrew);
+            if (label != null)
+            {
+                text = CreateText("Label", go.transform, _m.Body, Ivory, style == ButtonStyle.Primary, TextAnchor.MiddleCenter);
+                text.Set(label, IsHebrew);
+                skin.Label = text;
+            }
+            Paint(go, style);
             return go;
         }
 
-        private static void StyleSegment(Image background, HudText label, bool active)
+        /// <summary>The parts of a button that change with its style.</summary>
+        private sealed class ButtonSkin : MonoBehaviour
         {
-            background.color = active ? Gold : Color.clear;
-            label.color = active ? InkOnGold : Ivory;
+            public Button Button;
+            public Image Edge;
+            public Image Icon;
+            public HudText Label;
+            public ButtonStyle Style = (ButtonStyle)(-1);
+        }
+
+        private static void Paint(GameObject go, ButtonStyle style)
+        {
+            ButtonSkin skin = go.GetComponent<ButtonSkin>();
+            if (skin == null || skin.Style == style) return;
+            bool isNew = skin.Style < 0;
+            skin.Style = style;
+
+            Color fill, hover, press, ink, edge;
+            switch (style)
+            {
+                case ButtonStyle.Primary:
+                    fill = new Color32(222, 184, 92, 255);
+                    hover = new Color32(242, 210, 128, 255);
+                    press = new Color32(190, 152, 66, 255);
+                    ink = InkOnGold;
+                    edge = new Color32(255, 232, 170, 120);
+                    break;
+                case ButtonStyle.Active:
+                    fill = ActiveFill;
+                    hover = new Color32(92, 72, 32, 245);
+                    press = new Color32(58, 44, 18, 245);
+                    ink = Gold;
+                    edge = new Color32(232, 196, 104, 170);
+                    break;
+                case ButtonStyle.Quiet:
+                    fill = new Color(1f, 0.93f, 0.78f, 0f);
+                    hover = new Color(1f, 0.93f, 0.78f, 0.10f);
+                    press = new Color(1f, 0.93f, 0.78f, 0.18f);
+                    ink = Dim;
+                    edge = Color.clear;
+                    break;
+                default:
+                    fill = new Color(1f, 0.95f, 0.85f, 0.07f);
+                    hover = new Color(1f, 0.93f, 0.78f, 0.16f);
+                    press = new Color(1f, 0.93f, 0.78f, 0.24f);
+                    ink = Ivory;
+                    edge = new Color32(232, 196, 104, 46);
+                    break;
+            }
+            ColorBlock colors = ColorBlock.defaultColorBlock;
+            colors.normalColor = colors.selectedColor = fill;
+            colors.highlightedColor = hover;
+            colors.pressedColor = press;
+            // The chosen option is switched off as a button, but it must still look chosen.
+            colors.disabledColor = style == ButtonStyle.Active ? fill : new Color(fill.r, fill.g, fill.b, fill.a * 0.5f);
+            colors.fadeDuration = 0.09f;
+            if (isNew) skin.Button.targetGraphic.canvasRenderer.SetColor(fill); // a new button must not fade in from white
+            skin.Button.colors = colors;
+            skin.Edge.color = edge;
+            if (skin.Label != null) skin.Label.color = ink;
+            if (skin.Icon != null) skin.Icon.color = style == ButtonStyle.Plain ? Gold : ink;
         }
 
         private static VerticalLayoutGroup AddColumn(GameObject go, float spacing, int padding)
@@ -2221,6 +2407,13 @@ namespace ThirdBeisHaMikdash.EnginePack
         private static void Ignore(GameObject go) => Element(go).ignoreLayout = true;
 
         private static void SetHeight(GameObject go, float height) => Element(go).minHeight = height;
+
+        private static void SetSize(GameObject go, float width, float height)
+        {
+            LayoutElement element = Element(go);
+            element.minWidth = element.preferredWidth = width;
+            element.minHeight = element.preferredHeight = height;
+        }
 
         private static void SetWidth(GameObject go, float width, float flexible = 0f)
         {

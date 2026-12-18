@@ -5,6 +5,7 @@
 //   - Auto-detects bundled StreamingAssets/engine-pack or persistentDataPath/engine-pack
 //   - One-click first-launch download from GitHub Releases with SHA-256 verification
 //   - Orbit / Pan / Zoom camera & First-Person Walk mode (BoxColliders) for mouse, keyboard and touch
+//   - Stories, Avodah sequences, playthroughs, festivals, cutaway and shortcuts: see TemplePackGuide.cs
 //   - Tap a structure or a vessel part to open its Torah source, and Android Back handling
 //   - 6-Era Switcher + Highlight Camera Presets
 //   - Keilim 3D Studio Mode (all 6 vessels, smooth Explode slider 0..1, part selection & focus)
@@ -26,7 +27,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 {
     [AddComponentMenu("Third Beis HaMikdash/Temple Pack App Controller")]
     [RequireComponent(typeof(TemplePackLoader))]
-    public sealed class TemplePackAppController : MonoBehaviour
+    public sealed partial class TemplePackAppController : MonoBehaviour
     {
         public enum ViewMode { Era, KeilimStudio }
         public enum CameraControlMode { Orbit, Walk }
@@ -129,6 +130,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         public float TargetExplode => _targetExplode;
         public bool IsXRayEnabled => _xrayEnabled;
         public bool ShowBuiltInHud { get => showBuiltInHud; set => showBuiltInHud = value; }
+        /// <summary>For a UI of your own that the event system does not know. True keeps the camera still.</summary>
         public bool PointerOverUi { get; set; }
 
         /// <summary>Requested Jerusalem solar hour in [0, 24). Morning Tamid (06:30) at start.</summary>
@@ -183,6 +185,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private const float TapSlopPixels = 18f;
         private const float OrbitDegreesPerDp = 0.45f;
         private const float LookDegreesPerDp = 0.32f;
+        private const float WalkDegreesPerPixel = 0.16f;
         private const float QuitPressSeconds = 2.5f;
 
         private struct Finger
@@ -194,7 +197,6 @@ namespace ThirdBeisHaMikdash.EnginePack
         }
 
         private readonly Dictionary<int, Finger> _fingers = new Dictionary<int, Finger>();
-        private readonly List<RaycastResult> _uiHits = new List<RaycastResult>();
         private readonly List<string> _tapResults = new List<string>();
         private TempleTapIndex _tapIndex;
         private Vector2 _touchMove;
@@ -403,11 +405,17 @@ namespace ThirdBeisHaMikdash.EnginePack
         }
 
         // Fallback key state used when the project only enables the new Input System
+#if !ENABLE_LEGACY_INPUT_MANAGER
         private bool _keyW, _keyA, _keyS, _keyD, _keyShift;
+        private readonly HashSet<KeyCode> _heldShortcuts = new HashSet<KeyCode>();
+        private int _shortcutFrame = -1;
+        private bool _pressOnScene;
+#endif
 
         private void Update()
         {
             UpdateSolarHour();
+            UpdateGuide();
             if (_viewMode == ViewMode.KeilimStudio && _currentKliRoot != null)
             {
                 float diff = _targetExplode - _currentExplode;
@@ -424,14 +432,9 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
 
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.H))
+            foreach (KeyCode key in ShortcutKeys)
             {
-                ToggleHudVisibility();
-            }
-            // Android reports the Back button and gesture as Escape.
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                HandleBackButton();
+                if (Input.GetKeyDown(key)) HandleShortcut(key);
             }
             bool sceneReady = _packReady && controlledCamera != null && !SuspendDesktopCamera;
             TrackTouches(sceneReady);
@@ -519,6 +522,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void ReframeOnRotation()
         {
             if (_viewMode != ViewMode.Era || _cameraMode != CameraControlMode.Orbit || _isBusy) return;
+            if (ActiveProgram != null || _flying) return;
             if (IsPortrait == _framedPortrait || string.IsNullOrEmpty(_loader.CurrentEraId)) return;
             _framedPortrait = IsPortrait;
             SyncOrbitFromCamera(_lastEraId);
@@ -532,7 +536,22 @@ namespace ThirdBeisHaMikdash.EnginePack
         /// </summary>
         public void HandleBackButton()
         {
+            if (IsMeasuring)
+            {
+                SetMeasuring(false);
+                return;
+            }
             if (BackHandler != null && BackHandler()) return;
+            if (ActiveProgram != null)
+            {
+                StopProgram();
+                return;
+            }
+            if (_packReady && _viewMode == ViewMode.Era && IsCutaway)
+            {
+                SetCutaway(false);
+                return;
+            }
 
             if (_packReady && _viewMode == ViewMode.KeilimStudio)
             {
@@ -679,40 +698,65 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             _loader.BuildWallColliders();
             _packReady = true;
-            await LoadEraInternalAsync("bayis_shlishi");
+            await LoadEraInternalAsync("bayis_shlishi", ++_eraRequest);
             return true;
         }
 
-        public async Task SwitchToEraAsync(string eraId)
+        /// <summary>
+        /// Shows another era. The era on screen stays until the new one is complete, and stays for good if the new one
+        /// cannot be loaded. A second choice during the load replaces the first.
+        /// </summary>
+        public Task SwitchToEraAsync(string eraId)
         {
-            if (!_packReady || _isBusy) return;
+            StopProgram();
+            return ShowEraAsync(eraId);
+        }
+
+        private int _eraRequest;
+
+        private async Task ShowEraAsync(string eraId)
+        {
+            if (!_packReady || string.IsNullOrEmpty(eraId)) return;
+            if (_isBusy && (!CanReplaceLoad || _loadingId == eraId)) return;
+            int request = ++_eraRequest;
             _isBusy = true;
             try
             {
-                await LoadEraInternalAsync(eraId);
+                await LoadEraInternalAsync(eraId, request);
             }
             finally
             {
-                _isBusy = false;
-                SetStage(LoadStage.Idle);
+                if (request == _eraRequest)
+                {
+                    _isBusy = false;
+                    SetStage(LoadStage.Idle);
+                }
             }
         }
 
-        private async Task LoadEraInternalAsync(string eraId)
+        /// <summary>True while an era loads behind another one. The very first load cannot be replaced.</summary>
+        private bool CanReplaceLoad => _stage == LoadStage.LoadingEra
+            && (_loader.CurrentEraRoot != null || _viewMode == ViewMode.KeilimStudio);
+
+        private async Task LoadEraInternalAsync(string eraId, int request)
         {
             ClearError();
             _statusMessage = $"Loading era: {eraId}...";
-            _viewMode = ViewMode.Era;
-            _tapIndex = null;
             SetStage(LoadStage.LoadingEra, eraId);
 
             try
             {
-                ClearCurrentKli();
                 GameObject root = await _loader.LoadEraAsync(eraId, _cts.Token);
+                if (this == null || request != _eraRequest) return;
                 RequireModel(root, eraId);
 
+                // Everything from here to the camera happens in the frame in which the new era appears.
+                ClearCurrentKli();
+                _viewMode = ViewMode.Era;
+                _tapIndex = null;
                 _lastEraId = eraId;
+                _flying = false;
+                if (_ruler != null) _ruler.Clear(); // its points were on the walls of the old era
                 RevealScene();
                 if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(true);
                 if (!SuspendDesktopCamera) SyncOrbitFromCamera(eraId);
@@ -721,11 +765,12 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
             catch (OperationCanceledException)
             {
-                // Component destroyed during load
+                // Another era was chosen meanwhile, or the component was destroyed.
             }
             catch (Exception ex)
             {
-                Fail(ex, () => SwitchToEraAsync(eraId));
+                if (request == _eraRequest) Fail(ex, () => SwitchToEraAsync(eraId));
+                else Debug.LogException(ex, this);
             }
         }
 
@@ -776,6 +821,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         public async Task SwitchToKeilimAsync(string kliId)
         {
             if (!_packReady || _isBusy) return;
+            StopProgram();
+            SetMeasuring(false);
             _isBusy = true;
             ClearError();
             _statusMessage = $"Loading vessel: {kliId}...";
@@ -783,8 +830,23 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             try
             {
+                // The era or the last vessel stays on screen until the new vessel is there.
+                GameObject kli = await _loader.LoadKliAsync(kliId, transform, _cts.Token);
+                if (this == null) return;
+                try
+                {
+                    RequireModel(kli, kliId);
+                }
+                catch
+                {
+                    _loader.UnloadKli(kli);
+                    throw;
+                }
+
                 SetCameraMode(CameraControlMode.Orbit);
                 _tapIndex = null;
+                _flying = false;
+                _loader.SetCutaway(false);
                 _loader.ClearCurrentEra();
                 if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(false);
                 ClearCurrentKli();
@@ -793,8 +855,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 _targetExplode = 0f;
                 _currentExplode = 0f;
                 _xrayEnabled = false;
-                _currentKliRoot = await _loader.LoadKliAsync(kliId, transform, _cts.Token);
-                RequireModel(_currentKliRoot, kliId);
+                _currentKliRoot = kli;
                 _currentKliId = kliId;
 
                 if (!SuspendDesktopCamera) FrameBounds(_currentKliRoot, 2.6f);
@@ -855,9 +916,15 @@ namespace ThirdBeisHaMikdash.EnginePack
         public void FocusEraHighlight(string highlightId)
         {
             if (!_packReady || _viewMode != ViewMode.Era || string.IsNullOrEmpty(_loader.CurrentEraId) || SuspendDesktopCamera) return;
+            StopProgram();
             SetCameraMode(CameraControlMode.Orbit);
+            // The stored pose is the goal of a flight, so the viewer sees where in the Temple it lies.
+            ViewPose start = CurrentPose();
             _loader.FrameEraCamera(controlledCamera, _loader.CurrentEraId, highlightId);
             SyncOrbitFromCamera(_loader.CurrentEraId, highlightId);
+            ViewPose goal = CurrentPose();
+            ApplyPose(start);
+            FlyTo(goal);
             NotifyStateChanged();
         }
 
@@ -886,11 +953,9 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             if (SuspendDesktopCamera) return true;
 
+            StopProgram();
             SetCameraMode(CameraControlMode.Orbit);
-            Vector3 pos = _loader.AmosToUnityPosition(raw.focusAmos.pos);
-            Vector3 tgt = _loader.AmosToUnityPosition(raw.focusAmos.target);
-            controlledCamera.fieldOfView = raw.focusAmos.fov > 0f ? raw.focusAmos.fov : TemplePackLoader.DefaultCameraFov;
-            SetOrbitFromEndpoints(pos, tgt);
+            FlyTo(ToPose(raw.focusAmos.pos, raw.focusAmos.target, raw.focusAmos.fov));
             NotifyStateChanged();
             return true;
         }
@@ -912,11 +977,9 @@ namespace ThirdBeisHaMikdash.EnginePack
                 return false;
             }
 
+            StopProgram();
             SetCameraMode(CameraControlMode.Orbit);
-            Vector3 pos = _loader.AmosToUnityPosition(raw.focusAmos.pos);
-            Vector3 tgt = _loader.AmosToUnityPosition(raw.focusAmos.target);
-            controlledCamera.fieldOfView = raw.focusAmos.fov > 0f ? raw.focusAmos.fov : TemplePackLoader.DefaultCameraFov;
-            SetOrbitFromEndpoints(pos, tgt);
+            FlyTo(ToPose(raw.focusAmos.pos, raw.focusAmos.target, raw.focusAmos.fov));
             NotifyStateChanged();
             return true;
         }
@@ -932,6 +995,11 @@ namespace ThirdBeisHaMikdash.EnginePack
             bool changed = _cameraMode != mode;
             _cameraMode = mode;
             _touchMove = Vector2.zero;
+            if (changed && mode == CameraControlMode.Walk)
+            {
+                StopProgram();
+                _flying = false;
+            }
 
             if (changed && mode == CameraControlMode.Orbit && controlledCamera != null && !SuspendDesktopCamera)
             {
@@ -1104,9 +1172,6 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void UpdateOrbitCamera()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
-            // Ignore pointer drag starting over HUD / UI
-            bool overHud = PointerOverUi || (showBuiltInHud && Input.mousePosition.x < 330f);
-
             // Touches also arrive as emulated mouse buttons, so handle them here only.
             if (Input.touchCount > 0)
             {
@@ -1119,14 +1184,15 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             if (Input.GetMouseButtonDown(0))
             {
-                _isDraggingOrbit = !overHud;
+                // A press on the HUD belongs to the HUD until it ends, so a button never turns the view as well.
+                _isDraggingOrbit = !IsOverHud(Input.mousePosition);
                 _lastPointerPos = Input.mousePosition;
             }
             if (Input.GetMouseButtonUp(0)) _isDraggingOrbit = false;
 
             if (Input.GetMouseButtonDown(1))
             {
-                _isDraggingPan = !overHud;
+                _isDraggingPan = !IsOverHud(Input.mousePosition);
                 _lastPointerPos = Input.mousePosition;
             }
             if (Input.GetMouseButtonUp(1)) _isDraggingPan = false;
@@ -1135,6 +1201,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 Vector2 delta = (Vector2)Input.mousePosition - _lastPointerPos;
                 _lastPointerPos = Input.mousePosition;
+                if (delta.sqrMagnitude > 2f) InterruptFlight();
                 _orbitYaw += delta.x * orbitSensitivity;
                 _orbitPitch = Mathf.Clamp(_orbitPitch - delta.y * orbitSensitivity, -85f, 85f);
             }
@@ -1142,14 +1209,16 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 Vector2 delta = (Vector2)Input.mousePosition - _lastPointerPos;
                 _lastPointerPos = Input.mousePosition;
+                if (delta.sqrMagnitude > 2f) InterruptFlight();
                 float panScale = _orbitDistance * 0.0018f;
                 _orbitTarget -= controlledCamera.transform.right * (delta.x * panScale);
                 _orbitTarget -= controlledCamera.transform.up * (delta.y * panScale);
             }
 
             float scroll = Input.mouseScrollDelta.y;
-            if (Mathf.Abs(scroll) > 0.01f && !overHud)
+            if (Mathf.Abs(scroll) > 0.01f && !IsOverHud(Input.mousePosition))
             {
+                InterruptFlight();
                 _orbitDistance = Mathf.Clamp(_orbitDistance * Mathf.Pow(1f - zoomSensitivity, scroll), 0.6f, 900f);
             }
 #endif
@@ -1179,7 +1248,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 {
                     _fingers[touch.fingerId] = new Finger
                     {
-                        OverUi = IsOverUi(touch.position, touch.fingerId),
+                        OverUi = IsOverHud(touch.position),
                         Start = touch.position,
                         StartTime = Time.unscaledTime
                     };
@@ -1207,17 +1276,6 @@ namespace ThirdBeisHaMikdash.EnginePack
                 if (!finger.OverUi) onScene++;
             }
             if (onScene > 1) _multiTouch = true;
-        }
-
-        private bool IsOverUi(Vector2 screenPosition, int fingerId)
-        {
-            EventSystem events = EventSystem.current;
-            if (events == null) return false;
-            if (events.IsPointerOverGameObject(fingerId)) return true;
-            // The event system may not have seen a finger that landed this frame, so ask it directly.
-            _uiHits.Clear();
-            events.RaycastAll(new PointerEventData(events) { position = screenPosition }, _uiHits);
-            return _uiHits.Count > 0;
         }
 
         /// <summary>The first one or two fingers that move the camera.</summary>
@@ -1262,6 +1320,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             _gestureCenter = center;
             _gestureSpread = spread;
             if (!continues || holding) return;
+            InterruptFlight();
 
             if (count == 1)
             {
@@ -1306,13 +1365,16 @@ namespace ThirdBeisHaMikdash.EnginePack
             Vector2 position = Input.mousePosition;
             if (Input.GetMouseButtonDown(0))
             {
-                bool overHud = PointerOverUi || (showBuiltInHud && position.x < 330f);
                 _clickStart = position;
-                _clickStartTime = overHud ? -1f : Time.unscaledTime;
+                _clickStartTime = IsOverHud(position) ? -1f : Time.unscaledTime;
             }
             if (Input.GetMouseButtonUp(0)) FinishClick(position);
         }
 #endif
+
+        /// <summary>True over the HUD, or over the built-in panel that stands in for it.</summary>
+        private bool IsOverHud(Vector2 screenPosition) =>
+            PointerOverUi || (showBuiltInHud && screenPosition.x < 330f) || IsUiAt(screenPosition);
 
         private void FinishClick(Vector2 screenPosition)
         {
@@ -1327,6 +1389,11 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (!_packReady || _isBusy || controlledCamera == null) return;
             Ray ray = controlledCamera.ScreenPointToRay(screenPosition);
+            if (IsMeasuring)
+            {
+                _ruler.PlacePoint(ray);
+                return;
+            }
 
             if (_viewMode == ViewMode.KeilimStudio)
             {
@@ -1412,7 +1479,6 @@ namespace ThirdBeisHaMikdash.EnginePack
             bool sprint = false;
 
 #if ENABLE_LEGACY_INPUT_MANAGER
-            bool overHud = PointerOverUi || (showBuiltInHud && Input.mousePosition.x < 330f);
             if (Input.touchCount > 0)
             {
                 if (TryGetLookDelta(out Vector2 look))
@@ -1421,13 +1487,24 @@ namespace ThirdBeisHaMikdash.EnginePack
                     _walkPitch = Mathf.Clamp(_walkPitch - look.y * LookDegreesPerDp, -80f, 80f);
                 }
             }
-            else if (Input.GetMouseButton(0) && !overHud)
+            else
             {
-                _walkYaw += Input.GetAxis("Mouse X") * 3.0f;
-                _walkPitch = Mathf.Clamp(_walkPitch - Input.GetAxis("Mouse Y") * 3.0f, -80f, 80f);
+                // Positions and keys instead of named axes, which a project may have removed from its Input Manager.
+                Vector2 pointer = Input.mousePosition;
+                if (Input.GetMouseButtonDown(0)) _isDraggingOrbit = !IsOverHud(pointer);
+                else if (!Input.GetMouseButton(0)) _isDraggingOrbit = false;
+                else if (_isDraggingOrbit)
+                {
+                    Vector2 delta = (pointer - _lastPointerPos) * WalkDegreesPerPixel;
+                    _walkYaw += delta.x;
+                    _walkPitch = Mathf.Clamp(_walkPitch - delta.y, -80f, 80f);
+                }
+                _lastPointerPos = pointer;
             }
-            h = Input.GetAxisRaw("Horizontal");
-            v = Input.GetAxisRaw("Vertical");
+            h = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f)
+                - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+            v = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f)
+                - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
             sprint = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 #else
             h = (_keyD ? 1f : 0f) - (_keyA ? 1f : 0f);
@@ -1659,13 +1736,20 @@ namespace ThirdBeisHaMikdash.EnginePack
         private void HandleImguiInputFallback(Event e)
         {
             if (e == null) return;
-            bool overHud = PointerOverUi || (showBuiltInHud && e.mousePosition.x < 330f);
+            // IMGUI measures from the top of the screen.
+            Vector2 screenPosition = new Vector2(e.mousePosition.x, Screen.height - e.mousePosition.y);
+            bool overHud = IsOverHud(screenPosition);
 
             if (e.type == EventType.KeyDown)
             {
-                if (e.keyCode == KeyCode.H) ToggleHudVisibility();
-                else if (e.keyCode == KeyCode.Escape) HandleBackButton();
-                else if (e.keyCode == KeyCode.W || e.keyCode == KeyCode.UpArrow) _keyW = true;
+                // Holding a key down repeats the event.
+                if (Array.IndexOf(ShortcutKeys, e.keyCode) >= 0 && _shortcutFrame != Time.frameCount && !_heldShortcuts.Contains(e.keyCode))
+                {
+                    _shortcutFrame = Time.frameCount;
+                    _heldShortcuts.Add(e.keyCode);
+                    HandleShortcut(e.keyCode);
+                }
+                if (e.keyCode == KeyCode.W || e.keyCode == KeyCode.UpArrow) _keyW = true;
                 else if (e.keyCode == KeyCode.S || e.keyCode == KeyCode.DownArrow) _keyS = true;
                 else if (e.keyCode == KeyCode.A || e.keyCode == KeyCode.LeftArrow) _keyA = true;
                 else if (e.keyCode == KeyCode.D || e.keyCode == KeyCode.RightArrow) _keyD = true;
@@ -1673,6 +1757,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
             else if (e.type == EventType.KeyUp)
             {
+                _heldShortcuts.Remove(e.keyCode);
                 if (e.keyCode == KeyCode.W || e.keyCode == KeyCode.UpArrow) _keyW = false;
                 else if (e.keyCode == KeyCode.S || e.keyCode == KeyCode.DownArrow) _keyS = false;
                 else if (e.keyCode == KeyCode.A || e.keyCode == KeyCode.LeftArrow) _keyA = false;
@@ -1680,14 +1765,15 @@ namespace ThirdBeisHaMikdash.EnginePack
                 else if (e.keyCode == KeyCode.LeftShift || e.keyCode == KeyCode.RightShift) _keyShift = false;
             }
 
-            if (!_packReady || controlledCamera == null || SuspendDesktopCamera || overHud)
+            if (e.type == EventType.MouseDown) _pressOnScene = !overHud;
+            if (!_packReady || controlledCamera == null || SuspendDesktopCamera
+                || (e.type == EventType.ScrollWheel ? overHud : !_pressOnScene))
             {
                 if (e.type == EventType.MouseDown || e.type == EventType.MouseUp) _clickStartTime = -1f;
                 return;
             }
 
-            // IMGUI measures from the top of the screen.
-            Vector2 screenPosition = new Vector2(e.mousePosition.x, Screen.height - e.mousePosition.y);
+            if (e.type == EventType.MouseDrag || e.type == EventType.ScrollWheel) InterruptFlight();
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 _clickStart = screenPosition;

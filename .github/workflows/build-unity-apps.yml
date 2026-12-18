@@ -138,18 +138,20 @@ jobs:
           );
           EOF
 
-      - name: Verify XR package versions on packages.unity.com (Quest / PCVR only)
-        if: steps.cfg.outputs.xr_target != 'None'
+      - name: Verify pinned package versions on packages.unity.com
+        env:
+          XR_TARGET: ${{ steps.cfg.outputs.xr_target }}
         run: |
           node --input-type=module <<'EOF'
           // Unity 6000.3-compatible versions, checked against the registry on every run.
           // com.unity.xr.openxr 1.18.1 needs unity >= 6000.0 and depends on
           // com.unity.xr.management >= 4.4.0 and com.unity.inputsystem >= 1.6.3.
-          const pins = {
-            'com.unity.xr.management': '4.6.1',
-            'com.unity.xr.openxr': '1.18.1',
-            'com.unity.inputsystem': '1.20.2',
-          };
+          // Every target uses the Input System. Only Quest and PCVR use the XR packages.
+          const pins = { 'com.unity.inputsystem': '1.20.2' };
+          if (process.env.XR_TARGET !== 'None') {
+            pins['com.unity.xr.management'] = '4.6.1';
+            pins['com.unity.xr.openxr'] = '1.18.1';
+          }
           for (const [name, version] of Object.entries(pins)) {
             const res = await fetch(`https://packages.unity.com/${name}`);
             if (!res.ok) throw new Error(`packages.unity.com/${name} returned ${res.status}`);
@@ -197,6 +199,8 @@ jobs:
           const dependencies = {
             'app.mikdash': 'file:../../engines/unity',
             'com.unity.cloud.gltfast': '6.10.1',
+            // Pointer and touch for every target. The legacy module alone lost clicks on Wayland (Hyprland).
+            'com.unity.inputsystem': '1.20.2',
             'com.unity.meshopt.decompress': '0.2.0-exp.1',
             'com.unity.render-pipelines.universal': '17.3.0',
             'com.unity.ugui': '2.0.0',
@@ -205,6 +209,7 @@ jobs:
             'com.unity.modules.imageconversion': '1.0.0',
             'com.unity.modules.imgui': '1.0.0',
             'com.unity.modules.jsonserialize': '1.0.0',
+            'com.unity.modules.particlesystem': '1.0.0',
             'com.unity.modules.physics': '1.0.0',
             'com.unity.modules.ui': '1.0.0',
             'com.unity.modules.unitywebrequest': '1.0.0',
@@ -218,7 +223,6 @@ jobs:
             Object.assign(dependencies, {
               'com.unity.xr.management': '4.6.1',
               'com.unity.xr.openxr': '1.18.1',
-              'com.unity.inputsystem': '1.20.2',
               'com.unity.modules.androidjni': '1.0.0',
             });
           }
@@ -226,6 +230,13 @@ jobs:
             'ci-unity-project/Packages/manifest.json',
             JSON.stringify({ dependencies }, null, 2) + '\n',
           );
+          EOF
+
+          # The HUD reaches the Input System by reflection, so tell the managed code stripper to keep it.
+          cat > ci-unity-project/Assets/link.xml <<'EOF'
+          <linker>
+            <assembly fullname="Unity.InputSystem" preserve="all"/>
+          </linker>
           EOF
 
           cp LICENSE ci-unity-project/Assets/LICENSE.txt

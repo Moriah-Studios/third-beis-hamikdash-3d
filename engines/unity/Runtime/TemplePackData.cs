@@ -295,6 +295,23 @@ namespace ThirdBeisHaMikdash.EnginePack
         public WallColliderData[] WALL_COLLIDERS;
         public WallColliderData[] wallColliders;
 
+        /// <summary>
+        /// WATER_PATH: the points of the stream of Yechezkel 47 in amos, from the House to the valley. JsonUtility
+        /// cannot read a list of lists, so <see cref="ReadWaterPath"/> fills this in.
+        /// </summary>
+        [NonSerialized] public float[][] WaterPath = Array.Empty<float[]>();
+
+        internal static float[][] ReadWaterPath(string json)
+        {
+            var points = new List<float[]>();
+            foreach (PackJson point in PackJson.Parse(json)["WATER_PATH"].Items)
+            {
+                float[] amos = point.Array(v => v.Number);
+                if (amos.Length >= 3) points.Add(amos);
+            }
+            return points.ToArray();
+        }
+
         public float GetAmahMeters()
         {
             if (AMAH > 0f) return AMAH;
@@ -467,18 +484,34 @@ namespace ThirdBeisHaMikdash.EnginePack
         [Serializable] public class Prose
         {
             public string title, subtitle, narration;
+            /// <summary>Only on a whole sequence.</summary>
+            public string overview;
+            /// <summary>What the Kohen wears, or the time of day. Only on a stage, and not on all of them.</summary>
+            public string garmentBadge;
             public TorahCitationData[] citations;
         }
         public string id;
         public float durationSec;
         public EraCameraData cameraAmos;
+        public SequenceSceneStateData sceneState;
         public Prose en, he;
+    }
+
+    /// <summary>The part of a stage's scene state that the app uses.</summary>
+    [Serializable]
+    public class SequenceSceneStateData
+    {
+        public string lighting;
+        public string kohenGadolGarments;
+        /// <summary>Only in the order of the Korbanos.</summary>
+        public string korbanStage;
     }
 
     [Serializable]
     public class AvodahSequenceData
     {
         public string id;
+        public SequenceStageData.Prose en, he;
         public SequenceStageData[] stages;
     }
 

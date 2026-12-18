@@ -40,8 +40,67 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     {
         return Pending.Num() != 0;
     }
+    virtual void Tick(float DeltaSeconds) override;
     UPROPERTY(BlueprintAssignable, Category = "Temple")
     FTempleChanged OnLayersChanged;
+    UPROPERTY(BlueprintAssignable, Category = "Temple")
+    FTempleChanged OnExperienceChanged;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double CurrentAmahScale = 1.;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bPanelOpen = true;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bCutaway = false;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bRuler = false;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    int32 RulerPoints = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double DistanceMeters = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double DistanceAmos = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    int32 StepIndex = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    int32 AnswerIndex = INDEX_NONE;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bPlaying = false;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bRealistic = false;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bCommentaries = false;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString RequestedEra;
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    void TogglePanel();
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    void ToggleCutaway();
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    void ToggleRuler();
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    void MeasurePoint(FVector Point);
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    bool StartProgram(FString Mode, FString Id);
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    void StopProgram();
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    void TogglePlayback();
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    void ToggleNotes();
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    bool Advance(int32 Direction);
+    UFUNCTION(BlueprintCallable, Category = "Temple")
+    bool Answer(int32 Index);
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    FTempleText ZoneAt(FVector WorldPoint) const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    FTempleSequenceStage CurrentStep() const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    FTempleText StudyNote() const;
+    const FTempleProgram *Program() const;
+    const FTempleSequenceStage *Step() const;
+    FVector WorldAmos(FVector Amos) const;
+    int32 UiRevision = 0;
     UPROPERTY(BlueprintAssignable, Category = "Temple")
     FTempleFailure OnError;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
@@ -75,7 +134,27 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     TMap<TWeakObjectPtr<USceneComponent>, FTransform> Originals;
     TArray<TWeakObjectPtr<USceneComponent>> Collisions;
     TArray<const FTempleShittahRule *> ActiveRules;
+    TSet<FString> Wanted;
+    TMap<FString, FString> AppliedOptions;
+    UPROPERTY(Transient)
+    TObjectPtr<class UTemplePackFxComponent> Effects;
+    int32 ProgramIndex = INDEX_NONE;
+    double Elapsed = 0;
+    int32 GlideIndex = 0;
+    UPROPERTY()
+    TObjectPtr<class UStaticMeshComponent> MeasureBar;
+    FVector RulerStart = FVector::ZeroVector;
+    FVector RulerEnd = FVector::ZeroVector;
+    FString InspectedKli;
+    void Notify();
     void Refresh();
+    void CommitLayers();
+    void FailedLayer(const FString &Path, const FString &Reason);
+    bool RequestEra(const FString &Era);
+    bool ShowStep(int32 Index);
+    void FrameStep();
+    void UpdatePicking();
+    void CancelPending();
     void ResetNodes();
     void RemoveLayer(const FString &Path);
     void Mount(FString Path, USceneComponent *Parent);

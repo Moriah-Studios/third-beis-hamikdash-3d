@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: ./engines/unreal/Build-Linux.sh [options]
+  --ue-root PATH                 UE 5.4 or 5.5 installation (defaults to $UE_ROOT)
+  --mode Desktop|PCVR            Vulkan desktop or OpenXR (default Desktop)
+  --config Shipping|Development  Build configuration (default Shipping)
+  --release-tag TAG              Engine Pack release (default v1.4.0)
+  --bundle-pack                  Download, verify and stage the Desktop HD pack
+  --out-dir PATH                 Archive directory (default ./LinuxBuild)
+  --help                         Show this help
+EOF
+}
+
+fail() {
+    printf 'Build-Linux: %s\n' "$*" >&2
+    exit 1
+}
+
+ue_root=${UE_ROOT:-}
+mode=Desktop
+config=Shipping
+release_tag=v1.4.0
+out_dir=LinuxBuild
+delivery=online
+while (( $# )); do
+    case "$1" in
+        --help) usage; exit 0 ;;
+        --bundle-pack) delivery=offline; shift; continue ;;
+        --ue-root|--mode|--config|--release-tag|--out-dir)
+            [[ -n ${2:-} && $2 != --* ]] || fail "Missing value for $1 (see --help)"
+            ;;
+        *) fail "Unknown option $1 (see --help)" ;;
+    esac
+    case "$1" in
+        --ue-root) ue_root=$2 ;;
+        --mode) mode=$2 ;;
+        --config) config=$2 ;;
+        --release-tag) release_tag=$2 ;;
+        --out-dir) out_dir=$2 ;;
+    esac
+    shift 2
+done
+[[ $mode == Desktop || $mode == PCVR ]] || fail "--mode must be Desktop or PCVR"
+[[ $config == Shipping || $config == Development ]] || fail "--config must be Shipping or Development"
+
+uat="$ue_root/Engine/Build/BatchFiles/RunUAT.sh"
+[[ -n $ue_root && -f $uat && -x $uat ]] ||
+    fail "Missing or non-executable ${ue_root:-<UE_ROOT>}/Engine/Build/BatchFiles/RunUAT.sh. Install Unreal Engine 5.4 or 5.5 for Linux and set UE_ROOT or pass --ue-root /opt/UE_5.5."
+engine="$ue_root/Engine"
+build="$engine/Build/BatchFiles/Linux/Build.sh"
+[[ -x $build ]] || fail "Missing executable $build. Install the Linux editor and build tools."
+[[ -f $engine/Content/Maps/Entry.umap ]] || fail "Missing engine Entry map in $engine/Content/Maps"
+[[ -r $engine/Build/Build.version ]] || fail "Cannot read $engine/Build/Build.version"
+version=$(python3 - "$engine/Build/Build.version" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8-sig") as source:
+    build = json.load(source)
+print(f"{build['MajorVersion']}.{build['MinorVersion']}")
+PY
+)
+[[ $version == 5.4 || $version == 5.5 ]] || fail "Unsupported Unreal version $version. Use 5.4 or 5.5."
+[[ -z ${UE_VERSION:-} || $version == "$UE_VERSION" ]] ||
+    fail "Expected UE $UE_VERSION but found $version in $ue_root"
+
+scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+mkdir -p -- "$out_dir"
+out_dir=$(cd -- "$out_dir" && pwd -P)
+work=$(mktemp -d "$out_dir/build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+host="$work/Host"
+archive="$work/Archive"
+game=ThirdBeisHaMikdash
+project="$host/$game.uproject"
+generator=(--platform Linux --out "$host" --mode "${mode,,}" --ue-version "$version"
+           "--release-tag=$release_tag" --copy-plugin)
+if [[ $delivery == offline ]]; then
+    generator+=(--bundle-pack)
+fi
+python3 "$scripts/scaffold_windows_project.py" "${generator[@]}"
+
+# The cooker loads the freshly generated C++ project's editor modules.
+"$build" "${game}Editor" Linux Development "-Project=$project" -WaitMutex
+"$uat" BuildCookRun "-project=$project" -noP4 -platform=Linux "-clientconfig=$config" \
+    -cook -build -stage -pak -package -archive "-archivedirectory=$archive" -utf8output -unattended
+
+linux="$archive/Linux"
+[[ -f $linux/$game.sh ]] || fail "Missing packaged launcher $linux/$game.sh"
+chmod +x "$linux/$game.sh"
+if [[ $delivery == offline ]]; then
+    for entry in manifest.json data models LICENSE; do
+        [[ -e $linux/$game/Content/TemplePack/$entry ]] || fail "Missing staged TemplePack/$entry"
+    done
+fi
+name="$game-UE5-Linux-${mode,,}-$delivery.tar.gz"
+tar -czf "$work/$name" -C "$archive" Linux
+(cd "$work" && sha256sum "$name" > "$name.sha256")
+mv -- "$work/$name" "$work/$name.sha256" "$out_dir/"
+printf 'Created %s and %s.sha256\n' "$out_dir/$name" "$out_dir/$name"

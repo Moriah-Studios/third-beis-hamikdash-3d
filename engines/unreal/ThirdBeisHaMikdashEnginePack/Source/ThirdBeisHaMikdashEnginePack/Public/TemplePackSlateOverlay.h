@@ -4,6 +4,9 @@
 
 class ATempleExperienceBootstrap;
 class SVerticalBox;
+class SScrollBox;
+class ATemplePackLoader;
+struct FTempleText;
 
 class THIRDBEISHAMIKDASHENGINEPACK_API STemplePackOverlay : public SCompoundWidget
 {
@@ -13,9 +16,21 @@ public:
     SLATE_END_ARGS()
     void Construct(const FArguments& Args);
     void Rebuild();
+    virtual void Tick(const FGeometry& Geometry, const double Time, const float Delta) override;
 private:
     TWeakObjectPtr<ATempleExperienceBootstrap> Host;
     TSharedPtr<SVerticalBox> Menu;
+    TSharedPtr<SScrollBox> Scroll;
+    int32 Revision = INDEX_NONE;
+    bool bCompact = false;
+    bool bResetScroll = true;
+    FString Tab = TEXT("era");
+    FString Local(const FTempleText& Value) const;
+    TSharedRef<SWidget> Button(FString Label, FString Group, FString Id, bool Selected = false);
+    TSharedRef<SWidget> Cinema(ATemplePackLoader *Loader);
+    void BuildRail(ATemplePackLoader *Loader);
+    FText ZoneLabel() const;
+    FText StatusLabel() const;
     bool bHebrew = false;
     bool bAllEras = false;
     FString Study;

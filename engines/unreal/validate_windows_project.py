@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: MIT
 """Smoke checks for the generated project on machines without Unreal."""
+import argparse
 import json
 from pathlib import Path
-import sys
 
-root, mode, version, bundled = sys.argv[1:]
-root = Path(root)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("root", type=Path)
+parser.add_argument("mode")
+parser.add_argument("version")
+parser.add_argument("bundled")
+parser.add_argument("--platform", choices=["Win64", "Linux"], default="Win64")
+args = parser.parse_args()
+root, mode, version = args.root, args.mode, args.version
 game = "ThirdBeisHaMikdash"
 plugin = game + "EnginePack"
 vr = mode == "pcvr"
-offline = bundled.lower() == "true"
+offline = args.bundled.lower() == "true"
 
 
 def check(file, *values):
@@ -22,9 +28,10 @@ def check(file, *values):
 project = json.loads(check(f"{game}.uproject"))
 assert project["EngineAssociation"] == version
 assert project["Modules"][0]["Name"] == game
-enabled = {item["Name"]: item["Enabled"] for item in project["Plugins"]}
-assert enabled[plugin] and enabled["Niagara"] and enabled["OpenXR"] == vr
-check(f"Plugins/{plugin}/{plugin}.uplugin", version + ".0")
+plugins = {item["Name"]: item for item in project["Plugins"]}
+assert plugins[plugin]["Enabled"] and plugins["Niagara"]["Enabled"] and plugins["OpenXR"]["Enabled"] == vr
+descriptor = json.loads(check(f"Plugins/{plugin}/{plugin}.uplugin", version + ".0"))
+assert args.platform in descriptor["SupportedTargetPlatforms"]
 for suffix in ("", "Editor"):
     check(f"Source/{game}{suffix}.Target.cs", f"class {game}{suffix}Target : TargetRules",
           f"TargetType.{suffix or 'Game'}", f'ExtraModuleNames.Add("{game}")',
@@ -32,10 +39,20 @@ for suffix in ("", "Editor"):
 check(f"Source/{game}/{game}.Build.cs", f"class {game} : ModuleRules", plugin)
 check(f"Source/{game}/{game}.h", "CoreMinimal.h")
 check(f"Source/{game}/{game}.cpp", "IMPLEMENT_PRIMARY_GAME_MODULE")
-check("Config/DefaultEngine.ini", "GameDefaultMap=/Engine/Maps/Entry",
-      f"GlobalDefaultGameMode=/Script/{plugin}.TempleExperienceGameMode",
-      "DefaultGraphicsRHI_DX12", "r.DynamicGlobalIlluminationMethod=1", "r.ReflectionMethod=1",
-      "r.Nanite.ProjectEnabled=True", "r.SupportSkyAtmosphere=True")
+engine = check("Config/DefaultEngine.ini", "GameDefaultMap=/Engine/Maps/Entry",
+               f"GlobalDefaultGameMode=/Script/{plugin}.TempleExperienceGameMode",
+               "r.DynamicGlobalIlluminationMethod=1", "r.ReflectionMethod=1",
+               "r.Nanite.ProjectEnabled=True", "r.SupportSkyAtmosphere=True")
+if args.platform == "Linux":
+    assert "Linux" in project["TargetPlatforms"]
+    assert "Linux" in plugins[plugin]["SupportedTargetPlatforms"]
+    check("Config/DefaultEngine.ini", "[/Script/LinuxTargetPlatform.LinuxTargetSettings]",
+          "DefaultGraphicsRHI=DefaultGraphicsRHI_Vulkan", "+TargetedRHIs=SF_VULKAN_SM6")
+    assert "WindowsTargetPlatform" not in engine and "DX12" not in engine
+else:
+    check("Config/DefaultEngine.ini", "[/Script/WindowsTargetPlatform.WindowsTargetSettings]",
+          "DefaultGraphicsRHI=DefaultGraphicsRHI_DX12", "+D3D12TargetedShaderFormats=PCD3D_SM6")
+    assert "LinuxTargetPlatform" not in engine
 settings = check("Config/DefaultGame.ini", f"ProjectName={game}", f"bStartInVR={vr}",
                  'ProjectDisplayedTitle="Third Beis HaMikdash 3D"', "ReleaseTag=")
 assert ('+DirectoriesToAlwaysStageAsNonUFS=(Path="TemplePack")' in settings) == offline

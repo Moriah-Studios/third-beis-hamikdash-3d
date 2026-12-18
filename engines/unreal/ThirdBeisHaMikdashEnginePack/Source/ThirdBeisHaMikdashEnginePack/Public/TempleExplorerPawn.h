@@ -23,7 +23,24 @@ public:
     TObjectPtr<class USceneComponent> VROrigin;
     UPROPERTY(VisibleAnywhere, Category="Temple")
     TObjectPtr<class UCameraComponent> Camera;
+    UFUNCTION(BlueprintCallable, Category="Temple")
+    void FlyTo(FVector Position, FVector Target, double Fov, double Duration);
+    void StopFlight();
+    void SetFlightPaused(bool bPause) { bFlightPaused = bPause; }
 private:
+    TWeakObjectPtr<class ATemplePackLoader> Loader;
+    FVector FromEye = FVector::ZeroVector;
+    FVector ToEye = FVector::ZeroVector;
+    FQuat FromRotation = FQuat::Identity;
+    FQuat ToRotation = FQuat::Identity;
+    double FromFov = 90;
+    double ToFov = 90;
+    double FlightTime = 0;
+    double FlightLength = 0;
+    bool bFlightPaused = false;
+    bool bCut = false;
+    bool bDragging = false;
+    bool bInputReady = false;
     FVector2D Stick = FVector2D::ZeroVector;
     float TurnAxis = 0;
     void Forward(float V) { Stick.X = V; }

@@ -253,6 +253,10 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleChoice
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
     FTempleText Label;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Description;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Citation;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
     FString Json;
 };
 
@@ -327,6 +331,36 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleTzafonStrip
 };
 
 USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleCameraKey
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double Time = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FVector Position = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FVector Target = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    double Fov = 55;
+};
+
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleAnswer
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Id;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Label;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Feedback;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Citation;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bCorrect = false;
+};
+
+USTRUCT(BlueprintType)
 struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSequenceStage
 {
     GENERATED_BODY()
@@ -352,8 +386,72 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSequenceStage
     FTempleText Narration;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
     TArray<FTempleText> Citations;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString SourceId;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Lighting;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Prompt;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Context;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Garment;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TArray<FTempleAnswer> Answers;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TArray<FTempleCameraKey> Glide;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Json;
 };
 
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleProgram
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Mode;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Id;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Era;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Title;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Overview;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Badge;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText CompletionTitle;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText CompletionSummary;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TArray<FTempleSequenceStage> Steps;
+};
+
+USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleStackLayer
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    int32 Height = 0;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    bool bHollow = false;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Label;
+};
+
+struct FTempleZonePlan
+{
+    FString Era;
+    TMap<FString, FString> When;
+    struct FArea
+    {
+        int32 Zone;
+        FBox2D Bounds;
+        bool bUnbounded;
+    };
+    TArray<FArea> Areas;
+};
 struct FTempleDelta
 {
     TArray<int32> Remove;
@@ -374,5 +472,16 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleData
     TArray<FTempleTzafonStrip> Strips;
     TArray<FTempleSequenceStage> Stages;
     TArray<FTempleChoice> Choices;
+    TArray<FTempleProgram> Programs;
+    TMap<FString, FTempleText> Commentaries;
+    TMap<FString, FTempleText> ClassroomNotes;
+    TMap<FString, FTempleText> RealisticNotes;
+    TArray<FTempleZonePlan> Plans;
+    TArray<FVector2D> City;
+    int32 Outside = INDEX_NONE;
+    int32 Jerusalem = INDEX_NONE;
+    TArray<FVector> WaterPath;
+    TMap<FString, FTempleCameraKey> KliCameras;
+    static TArray<FTempleStackLayer> SanctuaryStack();
     bool Read(const FString &Root, FString &Error);
 };

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Generate a standalone Win64 host for the MIT Engine Pack plugin."""
+"""Generate a standalone Win64 or Linux host for the MIT Engine Pack plugin."""
 import argparse
 import hashlib
 import json
@@ -79,12 +79,17 @@ def generate(args):
         metadata = json.loads(descriptor.read_text())
         metadata["EngineVersion"] = args.ue_version + ".0"
         write(descriptor, json.dumps(metadata, indent=2))
-    write(f"{GAME}.uproject", json.dumps({
+    pack_plugin = {"Name": PLUGIN, "Enabled": True}
+    project = {
         "FileVersion": 3, "EngineAssociation": args.ue_version,
         "Modules": [{"Name": GAME, "Type": "Runtime", "LoadingPhase": "Default"}],
-        "Plugins": [{"Name": PLUGIN, "Enabled": True}, {"Name": "Niagara", "Enabled": True},
+        "Plugins": [pack_plugin, {"Name": "Niagara", "Enabled": True},
                     {"Name": "OpenXR", "Enabled": vr}],
-    }, indent=2))
+    }
+    if args.platform == "Linux":
+        project["TargetPlatforms"] = ["Linux"]
+        pack_plugin["SupportedTargetPlatforms"] = ["Linux"]
+    write(f"{GAME}.uproject", json.dumps(project, indent=2))
     for suffix in ("", "Editor"):
         target = GAME + suffix
         write(f"Source/{target}.Target.cs", f"""
@@ -118,15 +123,22 @@ public class {GAME} : ModuleRules
     write(module + ".cpp", f'''#include "{GAME}.h"
 #include "Modules/ModuleManager.h"
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, {GAME}, "{GAME}");''')
+    if args.platform == "Linux":
+        graphics = """[/Script/LinuxTargetPlatform.LinuxTargetSettings]
+DefaultGraphicsRHI=DefaultGraphicsRHI_Vulkan
+-TargetedRHIs=SF_VULKAN_SM5
++TargetedRHIs=SF_VULKAN_SM6"""
+    else:
+        graphics = """[/Script/WindowsTargetPlatform.WindowsTargetSettings]
+DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
++D3D12TargetedShaderFormats=PCD3D_SM6"""
     write("Config/DefaultEngine.ini", f"""
 [/Script/EngineSettings.GameMapsSettings]
 GameDefaultMap=/Engine/Maps/Entry
 EditorStartupMap=/Engine/Maps/Entry
 GlobalDefaultGameMode=/Script/{PLUGIN}.TempleExperienceGameMode
 
-[/Script/WindowsTargetPlatform.WindowsTargetSettings]
-DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
-+D3D12TargetedShaderFormats=PCD3D_SM6
+{graphics}
 
 [/Script/Engine.RendererSettings]
 r.GenerateMeshDistanceFields=True
@@ -169,6 +181,7 @@ ReleaseTag={args.release_tag}
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--platform", choices=["Win64", "Linux"], default="Win64")
     parser.add_argument("--mode", choices=["desktop", "pcvr"], default="desktop")
     parser.add_argument("--ue-version", choices=["5.5", "5.4"], default="5.5")
     parser.add_argument("--release-tag", default="v1.4.0")

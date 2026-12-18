@@ -7,6 +7,14 @@ FText UTemplePackHudWidget::Localize(const FTempleText &Value) const
 }
 FText UTemplePackHudWidget::Heading(FString Group) const
 {
+    if (Group == "story")
+        return FText::FromString(bHebrew ? TEXT("סיפורים") : TEXT("Stories"));
+    if (Group == "sequence")
+        return FText::FromString(bHebrew ? TEXT("עבודה וקרבנות") : TEXT("Avodah and Korbanos"));
+    if (Group == "play")
+        return FText::FromString(bHebrew ? TEXT("מסעות") : TEXT("Play"));
+    if (Group == "festival")
+        return FText::FromString(bHebrew ? TEXT("מועדים") : TEXT("Festivals"));
     if (Group == "era")
         return FText::FromString(bHebrew ? TEXT("תקופה") : TEXT("Era"));
     if (Group == "control")
@@ -40,6 +48,14 @@ TArray<FTempleChoice> UTemplePackHudWidget::Choices(FString Group) const
         }
         return Out;
     }
+    for (const auto &P : D.Programs)
+        if (P.Mode == Group && !Out.ContainsByPredicate([&](const auto &C) { return C.Id == P.Id; }))
+        {
+            auto &Item = Out.AddDefaulted_GetRef();
+            Item.Id = P.Id;
+            Item.Label = P.Title;
+            Item.ControlId = Group;
+        }
     for (auto &C : D.Choices)
         if (C.ControlId == Group)
         {
@@ -71,6 +87,8 @@ bool UTemplePackHudWidget::SelectChoice(FString Group, FString Id)
             }
         return false;
     }
+    if (Group == "story" || Group == "sequence" || Group == "play" || Group == "festival")
+        return Loader->StartProgram(Group, Id);
     return Loader->ApplyShittah(Group, Id);
 }
 TArray<FTempleSourceEntry> UTemplePackHudWidget::Sources(FString EraId) const
@@ -113,4 +131,14 @@ TArray<FTempleSequenceStage> UTemplePackHudWidget::SequenceStages(FString EraId,
             if ((S.Era == EraId || S.Era == "all") && S.SequenceId == SequenceId)
                 Out.Add(S);
     return Out;
+}
+
+TArray<FTempleStackLayer> UTemplePackHudWidget::SanctuaryStack() const
+{
+    return FTempleData::SanctuaryStack();
+}
+
+FTempleProgram UTemplePackHudWidget::ActiveProgram() const
+{
+    return IsValid(Loader) && Loader->Program() ? *Loader->Program() : FTempleProgram();
 }

@@ -1,0 +1,159 @@
+name: Build Unreal Linux
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [Desktop, PCVR]
+        default: Desktop
+      ue_version:
+        type: choice
+        options: ['5.5', '5.4']
+        default: '5.5'
+      bundle_pack:
+        type: boolean
+        default: false
+      release_tag:
+        type: string
+        default: v1.4.0
+      run_packaged_build:
+        type: boolean
+        default: false
+      use_epic_container:
+        description: Use Epic's UE development image instead of a local installation
+        type: boolean
+        default: false
+      runner_label:
+        description: Larger Linux runner label for the container build (100 GB or more)
+        type: string
+        default: 'ubuntu-latest-16-cores'
+      attach_to_release:
+        description: Upload the package and checksum to the existing release, replacing matching assets
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  UE_VERSION: ${{ inputs.ue_version }}
+  RELEASE_TAG: ${{ inputs.release_tag }}
+  BUNDLE_PACK: ${{ inputs.bundle_pack }}
+
+jobs:
+  scaffold-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Parse build script and validate both Linux hosts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n engines/unreal/Build-Linux.sh
+          options=(--platform Linux --ue-version "$UE_VERSION" "--release-tag=$RELEASE_TAG" --copy-plugin)
+          if [[ $BUNDLE_PACK == true ]]; then
+            options+=(--bundle-pack)
+          fi
+          for mode in desktop pcvr; do
+            dir="hosts/$mode"
+            python3 engines/unreal/scaffold_windows_project.py --out "$dir" --mode "$mode" "${options[@]}"
+            python3 engines/unreal/validate_windows_project.py "$dir" "$mode" "$UE_VERSION" "$BUNDLE_PACK" --platform Linux
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Unreal-Linux-Hosts-${{ inputs.ue_version }}
+          path: hosts/
+          if-no-files-found: error
+
+  package-linux-app:
+    needs: scaffold-and-validate
+    if: inputs.run_packaged_build == true && inputs.use_epic_container == false
+    permissions:
+      contents: write
+    runs-on: [self-hosted, linux, ue5]
+    env:
+      BUILD_MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Package Linux Shipping
+        shell: bash
+        run: |
+          set -euo pipefail
+          options=(--ue-root "${UE_ROOT:-/opt/UE_$UE_VERSION}" --mode "$BUILD_MODE" --config Shipping
+                   --release-tag "$RELEASE_TAG" --out-dir LinuxBuild)
+          if [[ $BUNDLE_PACK == true ]]; then
+            options+=(--bundle-pack)
+          fi
+          ./engines/unreal/Build-Linux.sh "${options[@]}"
+      - &upload-linux-artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Unreal-Linux-${{ inputs.mode }}-${{ inputs.ue_version }}
+          path: |
+            LinuxBuild/*.tar.gz
+            LinuxBuild/*.tar.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
+      - &attach-linux-release
+        name: Attach Linux package and checksum to release
+        if: inputs.attach_to_release == true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd LinuxBuild
+          delivery=online
+          if [[ $BUNDLE_PACK == true ]]; then delivery=offline; fi
+          archive="ThirdBeisHaMikdash-UE5-Linux-${BUILD_MODE,,}-$delivery.tar.gz"
+          asset="${archive/-UE5-/-Unreal-}"
+          mv -- "$archive" "$asset"
+          sha256sum "$asset" > "$asset.sha256"
+          gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$RELEASE_TAG" "$asset" "$asset.sha256"
+
+  package-linux-container:
+    environment: unreal-build
+    needs: scaffold-and-validate
+    if: inputs.run_packaged_build == true && inputs.use_epic_container == true
+    runs-on: ${{ inputs.runner_label }}
+    permissions:
+      contents: write
+    container:
+      image: ghcr.io/epicgames/unreal-engine:dev-${{ inputs.ue_version }}
+      credentials:
+        username: ${{ secrets.EPIC_GHCR_USERNAME }}
+        password: ${{ secrets.EPIC_GHCR_TOKEN }}
+      # Actions needs write access to runner mounts. Run Unreal itself as ue4.
+      options: --user root
+    env:
+      BUILD_MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install GitHub CLI for release uploads
+        if: inputs.attach_to_release == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v gh >/dev/null; then
+            apt-get update
+            apt-get install -y --no-install-recommends gh
+          fi
+      - name: Package Linux Shipping in Epic's container
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -o ue4 LinuxBuild
+          options=(--ue-root /home/ue4/UnrealEngine --mode "$BUILD_MODE" --config Shipping
+                   --release-tag "$RELEASE_TAG" --out-dir LinuxBuild)
+          if [[ $BUNDLE_PACK == true ]]; then
+            options+=(--bundle-pack)
+          fi
+          runuser -u ue4 -- ./engines/unreal/Build-Linux.sh "${options[@]}"
+      - *upload-linux-artifact
+      - *attach-linux-release

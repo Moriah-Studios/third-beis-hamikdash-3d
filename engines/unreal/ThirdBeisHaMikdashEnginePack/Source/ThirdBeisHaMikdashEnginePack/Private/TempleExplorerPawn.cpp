@@ -1,5 +1,11 @@
 #include "TempleExplorerPawn.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "TemplePackLoader.h"
+#include "Engine/World.h"
+#include "Engine/EngineTypes.h"
+#include "CollisionQueryParams.h"
+#include "Kismet/GameplayStatics.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "GameFramework/FloatingPawnMovement.h"
@@ -46,21 +52,111 @@ void ATempleExplorerPawn::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAxis(TEXT("TempleTurn"), this, &ATempleExplorerPawn::TurnStick);
 }
 
+void ATempleExplorerPawn::StopFlight()
+{
+    if (bCut && FlightLength > 0 && FlightTime < FlightLength * .5)
+        if (auto PC = Cast<APlayerController>(GetController()))
+            if (PC->PlayerCameraManager)
+                PC->PlayerCameraManager->StopCameraFade();
+    FlightLength = 0;
+    bFlightPaused = false;
+}
+
+void ATempleExplorerPawn::FlyTo(FVector Position, FVector Target, double Fov, double Duration)
+{
+    if (UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled())
+        return;
+    StopFlight();
+    Movement->StopMovementImmediately();
+    bWalk = false;
+    FromEye = Camera->GetComponentLocation();
+    FromRotation = Camera->GetComponentQuat();
+    FromFov = Camera->FieldOfView;
+    ToEye = Position;
+    ToRotation = (Target - Position).Rotation().Quaternion();
+    ToFov = FMath::Clamp(Fov, 15., 110.);
+    FlightLength = FMath::Max(.01, Duration);
+    FlightTime = 0.;
+    bFlightPaused = false;
+    // A dissolve across an obstructed segment avoids a camera travelling through a solid.
+    FCollisionQueryParams Query;
+    Query.AddIgnoredActor(this);
+    bCut = GetWorld()->LineTraceTestByChannel(FromEye, ToEye, ECC_Pawn, Query);
+    if (bCut)
+    {
+        FlightLength = FMath::Min(.48, FlightLength);
+        if (auto PC = Cast<APlayerController>(GetController()))
+            if (PC->PlayerCameraManager)
+                PC->PlayerCameraManager->StartCameraFade(0, 1, FlightLength * .5, FLinearColor::Black, false, true);
+    }
+}
+
 void ATempleExplorerPawn::Tick(float Dt)
 {
     Super::Tick(Dt);
     auto PC = Cast<APlayerController>(GetController());
     if (!PC || !PC->IsLocalController())
         return;
-    if (PC->WasInputKeyJustPressed(EKeys::Escape))
-    {
-        PC->bShowMouseCursor = !PC->bShowMouseCursor;
-        if (PC->bShowMouseCursor)
-            PC->SetInputMode(FInputModeGameAndUI());
-        else
-            PC->SetInputMode(FInputModeGameOnly());
-    }
     const bool VR = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
+    const bool Drag = !VR && PC->IsInputKeyDown(EKeys::RightMouseButton);
+    if (!VR && (!bInputReady || bDragging != Drag))
+    {
+        bInputReady = true;
+        bDragging = Drag;
+        PC->bShowMouseCursor = !Drag;
+        FInputModeGameAndUI Mode;
+        Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        Mode.SetHideCursorDuringCapture(false);
+        // Changing input mode during a drag releases capture on some Linux desktops.
+        if (!Drag)
+            PC->SetInputMode(Mode);
+    }
+    if (!Loader.IsValid())
+        Loader = Cast<ATemplePackLoader>(UGameplayStatics::GetActorOfClass(this, ATemplePackLoader::StaticClass()));
+    if (auto L = Loader.Get())
+    {
+        if (PC->WasInputKeyJustPressed(EKeys::M) || PC->WasInputKeyJustPressed(EKeys::Tab))
+            L->TogglePanel();
+        if (PC->WasInputKeyJustPressed(EKeys::C))
+            L->ToggleCutaway();
+        if (PC->WasInputKeyJustPressed(EKeys::R))
+            L->ToggleRuler();
+        if (PC->WasInputKeyJustPressed(EKeys::SpaceBar))
+            L->TogglePlayback();
+        if (PC->WasInputKeyJustPressed(EKeys::Escape))
+            L->StopProgram();
+        const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+        const TCHAR *Eras[] = {TEXT("mishkan"), TEXT("shiloh"), TEXT("bayis_rishon"),
+                               TEXT("bayis_sheni_ezra"), TEXT("bayis_sheni"), TEXT("bayis_shlishi")};
+        for (int32 I = 0; I < 6; ++I)
+            if (PC->WasInputKeyJustPressed(Keys[I]))
+                L->LoadEra(Eras[I]);
+        if (L->bRuler && !Drag && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+        {
+            FHitResult Pick;
+            if (PC->GetHitResultUnderCursorByChannel(UEngineTypes::ConvertToTraceType(ECC_Visibility), true, Pick))
+                L->MeasurePoint(Pick.ImpactPoint);
+        }
+    }
+    if (!VR && FlightLength > 0.)
+    {
+        if (bFlightPaused && !bCut)
+            return;
+        const double Old = FlightTime;
+        FlightTime += Dt;
+        const double T = FMath::Min(1., FlightTime / FlightLength);
+        if (bCut && Old < FlightLength * .5 && T >= .5 && PC->PlayerCameraManager)
+            PC->PlayerCameraManager->StartCameraFade(1, 0, FlightLength * .5, FLinearColor::Black);
+        const double Alpha = bCut ? (T >= .5 ? 1. : 0.) : T * T * (3. - 2. * T);
+        const FRotator ViewAngle = FQuat::Slerp(FromRotation, ToRotation, Alpha).Rotator();
+        const FVector Eye = FMath::Lerp(FromEye, ToEye, Alpha);
+        SetActorLocationAndRotation(Eye - FVector(0, 0, 77), FRotator(0, ViewAngle.Yaw, 0));
+        Camera->SetRelativeRotation(FRotator(ViewAngle.Pitch, 0, 0));
+        Camera->SetFieldOfView(FMath::Lerp(FromFov, ToFov, Alpha));
+        if (T >= 1.)
+            StopFlight();
+        return;
+    }
     auto Axis = [PC](FKey Key) { return PC->GetInputAnalogKeyState(Key); };
     auto Pair = [PC](FKey A, FKey B) { return int(PC->IsInputKeyDown(A)) - int(PC->IsInputKeyDown(B)); };
     if (VR)
@@ -80,7 +176,7 @@ void ATempleExplorerPawn::Tick(float Dt)
         AddActorWorldRotation(FRotator(0, FMath::Sign(Turn) * SnapDegrees, 0));
         bTurnHeld = true;
     }
-    if (!VR && (PC->IsInputKeyDown(EKeys::RightMouseButton) || !PC->bShowMouseCursor))
+    if (Drag)
     {
         float X, Y;
         PC->GetInputMouseDelta(X, Y);

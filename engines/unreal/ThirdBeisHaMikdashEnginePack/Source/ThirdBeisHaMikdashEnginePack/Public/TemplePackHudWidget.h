@@ -33,6 +33,10 @@ class THIRDBEISHAMIKDASHENGINEPACK_API UTemplePackHudWidget : public UUserWidget
     TArray<FTempleTzafonStrip> TzafonStrips() const;
     UFUNCTION(BlueprintPure, Category = "Temple")
     TArray<FTempleSequenceStage> SequenceStages(FString EraId, FString SequenceId) const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    TArray<FTempleStackLayer> SanctuaryStack() const;
+    UFUNCTION(BlueprintPure, Category = "Temple")
+    FTempleProgram ActiveProgram() const;
     UFUNCTION(BlueprintImplementableEvent, Category = "Temple")
     void ShowSource(const FTempleSourceEntry &Entry);
 };
