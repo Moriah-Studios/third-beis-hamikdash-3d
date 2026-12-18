@@ -1283,6 +1283,158 @@ async function checkKorbanosPass9(vite) {
   assert.equal(failures.length, 0, `Pass #9 Korbanos Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
 }
 
+/**
+ * Pass #10: walker colliders that follow the reading in view (Ezras Nashim, the Soreg, the vessels), the floor inside the
+ * House at Shiloh, the playthrough text of every playthrough/era pair, and the renderer flags that WebXR and Node need.
+ */
+async function checkPass10(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { WalkGround, groundElevationAt } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { ERA_SPECS } = await vite.ssrLoadModule('/src/specs/eras.ts');
+  const { compileEraSpec, solidTop } = await vite.ssrLoadModule('/src/builders/specCompiler.ts');
+  const play = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const world = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const checks = [];
+  const check = (label, fn) => checks.push([label, fn]);
+
+  const ground = (era, reading = {}) => {
+    const walk = new WalkGround();
+    walk.setEra(era);
+    walk.setShittah({ ...DEFAULT_SHITTAH, ...reading });
+    const height = (x, z) => groundElevationAt(x, z, era, true, walk.activeReading);
+    return { walk, height, blocked: (x, z) => walk.blocked(x, z, height(x, z)) };
+  };
+  /** Walk up to eight amos west from four amos east of `x`, and tell where the walker ends. */
+  const westward = ({ walk, height }, x, z) => {
+    let at = [x + 4, height(x + 4, z), z];
+    for (let i = 0; i < 32; i++) at = walk.step(at, -0.25, 0);
+    return at[0];
+  };
+
+  check('C1. Third House Ezras Nashim: walls stop a walker, gates stay open and the fifteen steps carry him', () => {
+    const court = ground('bayis_shlishi', { ezrasNashim: 'included', outerCourt: 'yechezkel_open' });
+    const open = ground('bayis_shlishi', { ezrasNashim: 'omitted', outerCourt: 'yechezkel_open' });
+    for (const [x, z] of [[185, 22], [101, 35]]) {
+      assert.ok(court.blocked(x, z), `the wall at (${x}, ${z}) must stop a walker`);
+      assert.ok(!open.blocked(x, z), `(${x}, ${z}) must be clear without the Ezras Nashim`);
+    }
+    for (const [x, z] of [[144, 66], [185, 0]]) assert.ok(!court.blocked(x, z), `the gate at (${x}, ${z}) must be open`);
+    assert.ok(!court.blocked(105, 13), 'the steps at (105, 13) must be walkable');
+    assert.ok(court.height(105, 13) > 1 && court.height(105, 13) < 4.1, `the steps at (105, 13) stand at ${court.height(105, 13)}`);
+    assert.ok(open.height(105, 13) < 0.1, 'there must be no steps at (105, 13) without the Ezras Nashim');
+  });
+
+  check('C2. Soreg: the fence stops a walker at (121, 35), or at (197, 35) round the Ezras Nashim, and is open at z = 0', () => {
+    for (const [ezrasNashim, x] of [['omitted', 121], ['included', 197]]) {
+      const fenced = ground('bayis_shlishi', { ezrasNashim, outerCourt: 'soreg_chel' });
+      const open = ground('bayis_shlishi', { ezrasNashim, outerCourt: 'yechezkel_open' });
+      assert.ok(fenced.blocked(x, 35), `${ezrasNashim}: the Soreg at (${x}, 35) must stop a walker`);
+      assert.ok(westward(fenced, x, 35) > x, `${ezrasNashim}: a walker crossed the Soreg at (${x}, 35)`);
+      assert.ok(!fenced.blocked(x, 0), `${ezrasNashim}: the opening at (${x}, 0) must be clear`);
+      assert.ok(westward(fenced, x, 0) < x - 3, `${ezrasNashim}: a walker must pass the opening at (${x}, 0)`);
+      assert.ok(!open.blocked(x, 35) && westward(open, x, 35) < x - 3, `${ezrasNashim}: (${x}, 35) must be clear without the Soreg`);
+    }
+  });
+
+  check('H3. Vessel colliders turn with the reading of the vessels (Mishkan, Shiloh and both Second Houses)', () => {
+    const footprints = (era, vesselOrientation) => {
+      const { vesselsX: x = -100, vesselsZ: z = 7.5 } = ERA_LAYOUT[era];
+      const { walk } = ground(era, { vesselOrientation });
+      return [z, -z].map((at) => {
+        const found = walk.solids.filter((s) => s.noFloor && s.x[1] - s.x[0] < 4 && s.z[1] - s.z[0] < 4
+          && Math.abs((s.x[0] + s.x[1]) / 2 - x) < 1e-6 && Math.abs((s.z[0] + s.z[1]) / 2 - at) < 1e-6);
+        assert.equal(found.length, 1, `${era}/${vesselOrientation}: one vessel body expected at (${x}, ${at})`);
+        return found[0].x[1] - found[0].x[0] > found[0].z[1] - found[0].z[0] ? 'x' : 'z';
+      });
+    };
+    for (const era of ['mishkan', 'shiloh', 'bayis_sheni_ezra', 'bayis_sheni']) {
+      // The long side of the Menorah, then of the Shulchan.
+      assert.deepEqual(footprints(era, 'rambam_mixed'), ['z', 'x'], `${era}: rambam_mixed`);
+      assert.deepEqual(footprints(era, 'north_south'), ['z', 'z'], `${era}: north_south`);
+      assert.deepEqual(footprints(era, 'east_west'), ['x', 'x'], `${era}: east_west`);
+    }
+  });
+
+  check('P1. Shiloh: the floor inside the House is 0.06 and the court 0.04, in WalkGround and in the era spec', () => {
+    const { height } = ground('shiloh');
+    const { solids } = compileEraSpec(ERA_SPECS.shiloh);
+    const specHeight = (x, z) => Math.max(...solids
+      .filter((s) => !s.noFloor && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1).map((s) => solidTop(s, x, z)));
+    for (const [x, z, y] of [[-120, 0, 0.06], [-105, 0, 0.06], [-98, 0, 0.06], [-96, 0, 0.04], [-70, 15, 0.04], [-120, 15, 0.04]]) {
+      assert.ok(Math.abs(height(x, z) - y) < 1e-9, `WalkGround at (${x}, ${z}) is ${height(x, z)}, not ${y}`);
+      assert.ok(Math.abs(specHeight(x, z) - y) < 1e-9, `SHILOH_SPEC at (${x}, ${z}) is ${specHeight(x, z)}, not ${y}`);
+    }
+  });
+
+  check('N1–N4. All 27 playthrough/era pairs resolve: pure Hebrew, known sources, nothing of a later House in the Mishkan or Shiloh', () => {
+    const LATER = /jerusalem|yerushalayim|ben katin|muchni|har habayis|chuldah|huldah|herod|even hashtiyah|amah traksin|\bulam\b|ezras nashim|fifteen steps/i;
+    const LATER_HE = /ירושלים|בן קטין|מוכני(?![א-ת])|הר הבית|חולדה|הורדוס|אבן השתייה|טרקסין|אולם|עזרת (?:ה)?נשים|חמש עשרה מעלות/;
+    // What a visitor reads. Citations name the place in the Mishnah, and ids are never shown.
+    const visit = (node, trace, tent) => {
+      if (!node || typeof node !== 'object') return;
+      if (typeof node.sourceId === 'string') assert.ok(node.sourceId in SOURCE_MAP, `${trace}: unknown sourceId ${node.sourceId}`);
+      for (const [key, value] of Object.entries(node)) {
+        if (key === 'citation') continue;
+        if (typeof value !== 'string') visit(value, `${trace}.${key}`, tent);
+        else if (tent && (key === 'en' || key === 'he')) assert.ok(!(key === 'en' ? LATER : LATER_HE).test(value), `${trace}.${key} names a later House: ${value}`);
+      }
+    };
+    let pairs = 0;
+    for (const [id, spec] of Object.entries(play.PLAYTHROUGHS)) {
+      for (const era of world.PLAYTHROUGH_META[id].availableEras) {
+        pairs++;
+        const tent = era === 'mishkan' || era === 'shiloh';
+        for (const base of spec.steps) {
+          const at = `${id}/${era}/${base.id}`;
+          const resolved = play.resolvePlaythroughStep(id, base.id, era, DEFAULT_SHITTAH);
+          checkAllHeFields(resolved, at);
+          visit(resolved, at, tent);
+          assert.deepEqual(resolved.step.choices.map((c) => [c.id, c.correct]), base.choices.map((c) => [c.id, c.correct]), `${at}: choices and scoring must not change`);
+          if (id === 'kohen_morning_payis' && era !== 'bayis_sheni') {
+            assert.ok(!/ben katin/i.test(JSON.stringify(resolved)), `${at}: Ben Katin belongs to the later Second House`);
+          }
+        }
+        const people = world.getJourneyBystanders(id, era);
+        checkAllHeFields(people, `${id}/${era}/bystanders`);
+        visit(people, `${id}/${era}/bystanders`, tent);
+      }
+    }
+    assert.equal(pairs, 27, 'playthrough/era pairs');
+    const sea = play.resolvePlaythroughStep('kohen_morning_payis', 'kohen_kiyor', 'bayis_rishon', DEFAULT_SHITTAH);
+    assert.match(sea.step.title.en, /Yam Shel Shlomo/);
+  });
+
+  check('R1. The canvas keeps MSAA for WebXR, and the Keilim Studio loads a vessel with no DOM', async () => {
+    assert.match(read('src/engine/scene.ts'), /new THREE\.WebGLRenderer\(\{[^}]*?\n\s*antialias: true,/);
+    const THREE = await import('three');
+    const { createKeilimInspector } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
+    const stub = new THREE.MeshStandardMaterial();
+    const stage = createKeilimInspector(new Proxy({}, { get: (_, key) => (key === 'tiled' ? () => stub : stub) }), { localClippingEnabled: false });
+    try {
+      const { camera } = stage.load('menorah');
+      assert.ok([...camera.pos.toArray(), ...camera.target.toArray()].every(Number.isFinite), 'the camera preset must be finite');
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  const failures = [];
+  console.log('\nPass #10 Colliders by reading, Shiloh floor, playthroughs by era & headless Studio');
+  for (const [label, fn] of checks) {
+    try {
+      await fn();
+      console.log(`  PASS  ${label}`);
+    } catch (err) {
+      console.log(`  FAIL  ${label}\n        ${String(err?.message ?? err).split('\n')[0]}`);
+      failures.push(`${label}: ${err?.message ?? err}`);
+    }
+  }
+  assert.equal(failures.length, 0, `Pass #10 Guardrails failed (${failures.length}/${checks.length}):\n - ${failures.join('\n - ')}`);
+}
+
 async function checkYomKippurPass7(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const eras = await vite.ssrLoadModule('/src/data/eras.ts');
@@ -1582,6 +1734,7 @@ async function main() {
     await checkYomKippurPass7(vite);
     await checkSystemicPass8(vite);
     await checkKorbanosPass9(vite);
+    await checkPass10(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

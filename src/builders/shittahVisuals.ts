@@ -14,11 +14,12 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, CHEL, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
+import { AMAH, ARON, CHEL, GIZRAH, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
 import type { SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
+import { CEDAR_ALTAR as CEDAR_ALTAR_SIZE, EZRAS_NASHIM_THIRD, NASHIM_STEPS, vesselTurns } from '../specs/shittos';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, markShadowOnly } from '../engine/visibility';
@@ -83,8 +84,8 @@ function eastRamp(w: Workshop): void {
   });
 }
 
-/** Yechezkel 41:22: "the altar, of wood, three amos high and two amos long, with its corners". */
-const CEDAR_ALTAR = { size: 2, height: 3, horn: [0.27, 0.42, 0.27] as Vec3 };
+/** Yechezkel 41:22: "the altar, of wood, three amos high and two amos long, with its corners". Its size is shared with the walkers' ground. */
+const CEDAR_ALTAR = { ...CEDAR_ALTAR_SIZE, horn: [0.27, 0.42, 0.27] as Vec3 };
 function cedarAltar(w: Workshop): void {
   const { m } = w;
   const { size, height, horn } = CEDAR_ALTAR;
@@ -207,9 +208,10 @@ function scrollLedge(w: Workshop): void {
 // ---------------------------------------------------------------------------
 
 const homesOf = new WeakMap<THREE.Object3D, { readonly position: THREE.Vector3; readonly turn: number }>();
-/** The middle flame of a batch of Menorah flames as it was built: its place in the batch (the bodies and the halos have each their own) and the way it leans (they share it). */
-const flameHomes = new WeakMap<THREE.InstancedMesh, THREE.Matrix4>();
-const leanHomes = new WeakMap<THREE.InstancedBufferAttribute, readonly [number, number]>();
+/** The places and the leans of a batch of Menorah flames as they were built. Meshes may share these buffers, so each buffer has one home. */
+const flameHomes = new WeakMap<THREE.BufferAttribute, Float32Array>();
+/** How far the middle flames of a batch have turned back by now. */
+const flameTurns = new WeakMap<THREE.InstancedMesh, number>();
 
 /** Where it was built, in the units of its parent. */
 const homeOf = (object: THREE.Object3D): THREE.Vector3 => homesOf.get(object)?.position ?? object.position;
@@ -228,8 +230,49 @@ function turnAbout(object: THREE.Object3D, pivot: THREE.Vector3, angle: number):
   object.updateWorldMatrix(true, true);
 }
 
-/** The vessels are built with the Menorah from north to south and the Shulchan from east to west. */
-const turned = (o: ShittahOptions['vesselOrientation']) => ({ menorah: o === 'east_west', shulchan: o === 'north_south' });
+/** Turn the bowl of a middle lamp back about its own middle, against a stand that has turned by `angle`. Returns whether it moved. */
+function turnBowlBack(bowl: THREE.Object3D, angle: number): boolean {
+  let home = homesOf.get(bowl);
+  if (!home) homesOf.set(bowl, home = { position: bowl.position.clone(), turn: bowl.rotation.y });
+  if (bowl.rotation.y === home.turn - angle) return false;
+  bowl.rotation.y = home.turn - angle;
+  bowl.updateMatrix();
+  bowl.updateWorldMatrix(true, true);
+  return true;
+}
+
+/**
+ * The same for the middle flames of a batch (or for their halos), about the middle of the bowl. `bowl` is in the units of the
+ * batch, from where it was built. Everything is counted from the flames as they were built, so calls never add up. Returns whether they moved.
+ */
+function turnFlamesBack(o: THREE.Object3D, middles: readonly number[], bowl: { readonly x: number; readonly z: number }, angle: number): boolean {
+  const flames = o as THREE.InstancedMesh;
+  if (!flames.isInstancedMesh || (flameTurns.get(flames) ?? 0) === angle) return false;
+  const tilt = flames.geometry.getAttribute('aTilt') as THREE.InstancedBufferAttribute;
+  const homeOfBuffer = (buffer: THREE.BufferAttribute, known?: Float32Array): Float32Array => {
+    let home = known ?? flameHomes.get(buffer);
+    if (!home) flameHomes.set(buffer, home = Float32Array.from(buffer.array));
+    return home;
+  };
+  const places = homeOfBuffer(flames.instanceMatrix, flames.userData.homeMatrices as Float32Array | undefined);
+  const leans = homeOfBuffer(tilt, flames.userData.homeTilts as Float32Array | undefined);
+  // What lies (x, z) from the bowl now lies there turned by -angle, and the stand turns it round again.
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const place = new THREE.Matrix4();
+  for (const i of middles) {
+    place.fromArray(places, i * 16);
+    const [x, y, z] = [place.elements[12]! - bowl.x, place.elements[13]!, place.elements[14]! - bowl.z];
+    flames.setMatrixAt(i, place.setPosition(bowl.x + x * cos - z * sin, y, bowl.z + x * sin + z * cos));
+    const [lx, lz] = [leans[i * 2]!, leans[i * 2 + 1]!];
+    tilt.setXY(i, lx * cos - lz * sin, lx * sin + lz * cos);
+  }
+  flames.instanceMatrix.needsUpdate = true;
+  tilt.needsUpdate = true;
+  if (flames.boundingBox) flames.computeBoundingBox();
+  flames.computeBoundingSphere();
+  flameTurns.set(flames, angle);
+  return true;
+}
 
 const SHULCHAN_SECTIONS = ['Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'] as const;
 
@@ -244,6 +287,9 @@ function quarterTurn(from: THREE.Vector3, wallSide: number): number {
   return from.z > 0 ? Math.PI / 2 : -Math.PI / 2;
 }
 
+/** Meshes that are smaller than this on every side, in metres, throw no shadow: half an amah, as in specCompiler.ts. */
+const TINY_CASTER = amah(0.5);
+
 /**
  * The finest version of every mesh in `source`, in metres. The culling tests a vessel with versions by the rooms of the
  * Third House, so an earlier era takes plain meshes. It also switches layers off, which a copy must not inherit.
@@ -256,8 +302,11 @@ function finestCopy(source: THREE.Object3D): THREE.Group {
     if (o instanceof THREE.Mesh) {
       const mesh = new THREE.Mesh(o.geometry, o.material);
       mesh.name = o.name;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.receiveShadow = true;
       mesh.applyMatrix4(inverse.clone().multiply(o.matrixWorld));
+      // Small details stay out of the shadow pass.
+      const { min, max } = new THREE.Box3().setFromObject(mesh);
+      mesh.castShadow = Math.max(max.x - min.x, max.y - min.y, max.z - min.z) >= TINY_CASTER;
       copy.add(mesh);
     } else for (const child of o.userData.detailErrors ? o.children.slice(0, 1) : o.children) take(child);
   };
@@ -844,11 +893,7 @@ function beyondZ(points: readonly number[], c: number): number[] {
 
 /** Enclosed eastern court with 4 open-sky corner chambers, elevated gallery & 15 semicircular steps. */
 function ezrasNashimThird(kit: Kit): void {
-  const [x0, x1] = [100, 186];
-  const half = 67.5;
-  const wallT = 2.5;
-  const wallH = 14;
-  const floor = 0.07;
+  const { x: [x0, x1], half, wall: wallT, height: wallH, floor, westOpening, eastGate, sideGate, sidePosts, eastPosts, postHalf, deck: deckY0 } = EZRAS_NASHIM_THIRD;
 
   // 15 semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה").
   // Sweep one stair profile. Adjacent rings share the same angles, so the treads
@@ -870,19 +915,17 @@ function ezrasNashimThird(kit: Kit): void {
   };
   // The eight steps of the inner east gate (Yechezkel 40:31) stay as they are. The semicircle is cut back from them,
   // so its steps and landing flank the gate stair on both sides and never cover it.
-  const gateSteps = INNER_GATES.find((g) => g.side === 'east')!.steps;
-  const notch = Math.max(...gateSteps.map((b) => b.z[1])) + 0.25;
-  const ring = (i: number) => ({ r: 11.2 + i * 0.62, y: 4.02 - i * (4.02 - 0.30) / 15 });
-  let inner = 0, previous = 4.02;
+  const { notch, treads } = NASHIM_STEPS;
+  const ring = (i: number) => ({ r: treads[i]!.radius, y: treads[i]!.top });
+  let inner = 0, previous = ring(0).y;
   for (let i = 0; i <= 15; i++) {
-    const r = 11.2 + i * 0.62;
-    const y = 4.02 - i * (4.02 - 0.30) / 15;
+    const { r, y } = ring(i);
     const gilded = i > 0 && i % 5 === 0;
     const top = gilded ? y + 0.01 : y;
     const lip = gilded ? y - 0.08 : y;
     // Keep every level in the shadow, omitting the fine projecting metal lips.
     band(caster, inner, y, r, y);
-    band(caster, r, y, r, i === 15 ? 0.02 : 4.02 - (i + 1) * (4.02 - 0.30) / 15);
+    band(caster, r, y, r, i === 15 ? 0.02 : ring(i + 1).y);
     if (i) band(marble, inner, previous, inner, top);
     if (gilded) {
       band(gold, inner, top, r + 0.04, top);
@@ -923,19 +966,19 @@ function ezrasNashimThird(kit: Kit): void {
 
   // Perimeter limestone enclosure walls with marble coping & stepped crenelated battlements.
   for (const s of signs) {
-    const [zw0, zw1] = s < 0 ? [-half, -12.5] : [12.5, half];
+    const [zw0, zw1] = s < 0 ? [-half, -westOpening] : [westOpening, half];
     kit.box('limestone', x0, x0 + wallT, 0, wallH, zw0, zw1);
     kit.box('shish', x0 - 0.12, x0 + wallT + 0.12, wallH, wallH + 0.45, zw0, zw1);
     kit.crenels('limestone', 'z', [zw0, zw1], x0 + wallT / 2, 1.3, wallH + 0.45, 1.1);
 
     const [zs0, zs1] = s < 0 ? [-half, -half + wallT] : [half - wallT, half];
-    kit.wall('limestone', 'x', [x0, x1], [0, wallH], [zs0, zs1], [{ a: [140, 148], y: [0, 10], arch: true }]);
+    kit.wall('limestone', 'x', [x0, x1], [0, wallH], [zs0, zs1], [{ a: [...sideGate.x], y: [0, sideGate.top], arch: true }]);
     kit.archivolt('shish', 'x', 144, 6, 4, 0.65, [zs0 - 0.12, zs1 + 0.12], 'gold');
     kit.box('shish', x0, x1, wallH, wallH + 0.45, zs0 - 0.12, zs1 + 0.12);
     kit.crenels('limestone', 'x', [x0 + 2, x1 - 2], (zs0 + zs1) / 2, 1.3, wallH + 0.45, 1.1);
   }
   // Eastern wall with central gate portal facing outer-east gate.
-  kit.wall('limestone', 'z', [-half, half], [0, wallH], [x1 - wallT, x1], [{ a: [-6, 6], y: [0, 11] }]);
+  kit.wall('limestone', 'z', [-half, half], [0, wallH], [x1 - wallT, x1], [{ a: [-eastGate.half, eastGate.half], y: [0, eastGate.top] }]);
   kit.box('cedar', x1 - wallT - 0.15, x1 + 0.15, 11, 12.1, -7.2, 7.2);
   kit.box('gold', x1 - 0.18, x1 + 0.24, 11.4, 11.75, -6.5, 6.5);
   kit.box('shish', x1 - wallT - 0.15, x1 + 0.15, wallH, wallH + 0.45, -half - 0.15, half + 0.15);
@@ -946,7 +989,6 @@ function ezrasNashimThird(kit: Kit): void {
   }
 
   // Elevated Women's Balcony (Gzoshtra) along North, South, and East walls between corner chambers.
-  const deckY0 = 6.2;
   const deckY1 = 6.6;
   const railH = 8.4;
   for (const s of signs) {
@@ -955,13 +997,13 @@ function ezrasNashimThird(kit: Kit): void {
     const railZ = s < 0 ? [-61.4, -60.95] : [60.95, 61.4];
     kit.box('shish', 125, 161, deckY1, railH, railZ[0]!, railZ[1]!);
     kit.box('kachal', 125, 161, railH - 0.3, railH, railZ[0]! - 0.05, railZ[1]! + 0.05);
-    for (let x = 128; x <= 158; x += 10) kit.box('shish', x - 0.25, x + 0.25, floor, deckY0, s * 61.3 - 0.25, s * 61.3 + 0.25);
+    for (const x of sidePosts.x) kit.box('shish', x - postHalf, x + postHalf, floor, deckY0, s * sidePosts.z - postHalf, s * sidePosts.z + postHalf);
 
     const [ze0, ze1] = s < 0 ? [-42.5, -7.2] : [7.2, 42.5];
     kit.box('cedar', 179.5, x1 - wallT, deckY0, deckY1, ze0, ze1);
     kit.box('shish', 179.5, 179.95, deckY1, railH, ze0, ze1);
     kit.box('kachal', 179.45, 180.0, railH - 0.3, railH, ze0, ze1);
-    for (const z of [11, 21, 31, 40]) kit.box('shish', 179.6, 180.1, floor, deckY0, s * z - 0.25, s * z + 0.25);
+    for (const z of eastPosts.z) kit.box('shish', eastPosts.x - postHalf, eastPosts.x + postHalf, floor, deckY0, s * z - postHalf, s * z + postHalf);
   }
 
   // Four unroofed corner Lishkos (22 × 22 amos each, 10 amos high walls, open skyward, Middos 2:5).
@@ -1138,35 +1180,10 @@ export function buildShittahVisuals(
    * Called with 0 it puts them as they were built.
    */
   const keepNerMaaravi = (menorah: THREE.Object3D, angle: number): void => {
-    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     menorah.traverse((o) => {
-      if (o.userData.nerMaaravi) {
-        let home = homesOf.get(o);
-        if (!home) homesOf.set(o, home = { position: o.position.clone(), turn: o.rotation.y });
-        o.rotation.y = home.turn - angle;
-        o.updateMatrix();
-        o.updateWorldMatrix(true, true);
-        return;
-      }
-      if (o.name !== 'menorah-flames' && o.name !== 'menorah-halos') return;
-      const flames = o as THREE.InstancedMesh;
-      const tilt = flames.geometry.getAttribute('aTilt') as THREE.InstancedBufferAttribute | undefined;
-      if (!flames.isInstancedMesh || !tilt) return;
-      // The middle flame is the fourth of seven. It is the origin of the batch, and stands 0.18 amah (in metres) west of its bowl.
-      const middle = 3;
-      let home = flameHomes.get(flames);
-      if (!home) flameHomes.set(flames, home = new THREE.Matrix4().fromArray(flames.instanceMatrix.array, middle * 16));
-      let lean = leanHomes.get(tilt);
-      if (!lean) leanHomes.set(tilt, lean = [tilt.getX(middle), tilt.getY(middle)]);
-      // To stand `w` west of the bowl once the stand has turned `angle`, it must stand `w` turned by -angle before that.
-      const w = -0.18 * AMAH;
-      const place = home.clone();
-      place.setPosition(w * (cos - 1), 0, w * sin);
-      flames.setMatrixAt(middle, place);
-      flames.instanceMatrix.needsUpdate = true;
-      flames.computeBoundingSphere();
-      tilt.setXY(middle, lean[0] * cos - lean[1] * sin, lean[0] * sin + lean[1] * cos);
-      tilt.needsUpdate = true;
+      if (o.userData.nerMaaravi) turnBowlBack(o, angle);
+      // The flame of the middle lamp is the origin of its batch, and the fourth of the seven. It stands 0.18 amah west of its bowl.
+      if (o.name === 'menorah-flames' || o.name === 'menorah-halos') turnFlamesBack(o, [3], { x: 0.18 * AMAH, z: 0 }, angle);
     });
   };
 
@@ -1214,7 +1231,7 @@ export function buildShittahVisuals(
       show(defaults, 'menorah_straight', !on);
       menorahCurved = showMenorahCurved(on);
       // It may have been built just now, and has to stand as the straight one does.
-      if (on && turned(current.vesselOrientation).menorah) {
+      if (on && vesselTurns(current.vesselOrientation).menorah) {
         menorahTurn(true);
         controller.onMoved?.();
       }
@@ -1261,8 +1278,8 @@ export function buildShittahVisuals(
     // The whole Temple is scaled in main.ts, without new geometry.
     amahStandard: () => {},
     vesselOrientation: (v) => {
-      menorahTurn(turned(v).menorah);
-      shulchanTurn(turned(v).shulchan);
+      menorahTurn(vesselTurns(v).menorah);
+      shulchanTurn(vesselTurns(v).shulchan);
       controller.onMoved?.();
     },
     seferTorahPosition: (v) => {
@@ -1303,10 +1320,10 @@ export function buildShittahVisuals(
     };
     // Eleven Menoros and eleven tables stand in close rows in Bayis Rishon, and none of them has room to turn.
     if (era !== 'bayis_rishon') {
-      const wants = turned(vesselOrientation);
+      const wants = vesselTurns(vesselOrientation);
       let moved = false;
       /** Turn these about the middle of a vessel, with whoever tends it. He stays in his place if the turned vessel leaves him room. */
-      const turn = (vessel: string, on: boolean, others: readonly string[], station: string, alongX: boolean): void => {
+      const turn = (vessel: string, on: boolean, others: readonly string[], station: string, alongX: boolean): number => {
         const stands = all(vessel);
         const pivot = stands[0]?.position;
         if (!pivot) throw new Error(`No vessel is named "${vessel}" in ${era}`);
@@ -1327,9 +1344,26 @@ export function buildShittahVisuals(
           if (figures.includes(o)) updateFigureBounds(o);
           moved = true;
         }
+        return angle;
       };
-      // The flames of an earlier era are one batch, and that of the middle lamp has a light of its own.
-      turn('copy: Menorah', wants.menorah, ['copy: Even HaMa’alos', 'lamps', 'menorah-flame'], 'lights', true);
+      // The flames of an earlier era are one batch. The Ner HaMa'aravi still looks west (see `keepNerMaaravi`): its bowl and its
+      // flame turn back, and its light ('menorah-flame'), which stands west of the bowl in the middle of the stand, stays where it is.
+      const angle = turn('copy: Menorah', wants.menorah, ['copy: Even HaMa’alos', 'lamps'], 'lights', true);
+      const stands = all('copy: Menorah');
+      const middle = homeOf(stands[0]!).clone();
+      for (const stand of stands) {
+        stand.traverse((o) => {
+          if (!o.userData.nerMaaravi) return;
+          if (turnBowlBack(o, angle)) moved = true;
+          middle.copy(homeOf(stand)).add(homeOf(o));
+        });
+      }
+      for (const lamps of all('lamps')) {
+        lamps.traverse((o) => {
+          const middles = o.userData.nerMaaraviInstances as readonly number[] | undefined;
+          if (middles && turnFlamesBack(o, middles, middle, angle)) moved = true;
+        });
+      }
       turn('copy: Shulchan', wants.shulchan, [], 'bread', false);
       if (moved) controller.onMoved?.();
     }

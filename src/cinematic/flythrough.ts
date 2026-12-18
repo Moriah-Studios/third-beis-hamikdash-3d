@@ -38,7 +38,7 @@ import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
-import { SHITTAH_SPECS } from '../specs/shittos';
+import { CEDAR_ALTAR, SHITTAH_SPECS, vesselTurns } from '../specs/shittos';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
@@ -607,13 +607,13 @@ const FIXED_TEMPLE: readonly Solid[] = [
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
   ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
   ...FLIGHTS.flatMap((steps) => steps === ULAM.stairs ? steps.map(flat) : [flight(steps)]),
-  ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings, ...DUCHAN.steps, ...MENORAH.evenHamaalos].map(flat),
+  ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings, ...DUCHAN.steps].map(flat),
   // The fires and the mound of ash, so that nobody walks into them.
   ...MIZBEACH_HAOLAH.maarachos.map(({ position: [x, y, z], radius: r }): Solid =>
     ({ x: [x - r, x + r], z: [z - r, z + r], base: y, top: () => y + 3, noFloor: true })),
   ...[
     ...MIZBEACH_HAOLAH.karnos, MIZBEACH_HAOLAH.tapuach, ...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim,
-    ...NORTH_GATE_SERVICE.tables, KIYOR, KIYOR.kano, KIYOR.muchni, ...ULAM_TABLES, MENORAH, SHULCHAN, MIZBEACH_HAZAHAV, ARON,
+    ...NORTH_GATE_SERVICE.tables, KIYOR, KIYOR.kano, KIYOR.muchni, ...ULAM_TABLES, ARON,
   ].map((item) => around(item as Item)),
 ];
 
@@ -1056,24 +1056,47 @@ const enclosure = (
 /** The platform of the mount, above the approach terrace. */
 const mount = (y: number): Solid => ({ x: [-250, 250], z: [-250, 250], base: LEVELS.approach, top: () => y });
 
+/** Which vessels have turned a quarter in their place (Menachos 98b–99a). */
+type VesselTurns = ReturnType<typeof vesselTurns>;
+/** A body round the middle of a vessel, by half its length along x and along z. A quarter turn exchanges them. */
+const vesselBody = (x: number, z: number, hx: number, hz: number, y0: number, y1: number, turned: boolean): Solid => {
+  const [a, b] = turned ? [hz, hx] : [hx, hz];
+  return body(x - a, x + a, z - b, z + b, y0, y1);
+};
 /** The Menorah (2 × 3.4 amos, 3.4 high), the Shulchan (2.4 × 1.6, 2.5 high) and the golden altar (1.1 square, 2.2 high), by their centres. */
-const menorahBody = (x: number, z: number, y: number): Solid => body(x - 1, x + 1, z - 1.7, z + 1.7, y, y + 3.4);
-const shulchanBody = (x: number, z: number, y: number): Solid => body(x - 1.2, x + 1.2, z - 0.8, z + 0.8, y, y + 2.5);
+const menorahBody = (x: number, z: number, y: number, turned = false): Solid => vesselBody(x, z, 1, 1.7, y, y + 3.4, turned);
+const shulchanBody = (x: number, z: number, y: number, turned = false): Solid => vesselBody(x, z, 1.2, 0.8, y, y + 2.5, turned);
 const censerBody = (x: number, y: number): Solid => body(x - 0.55, x + 0.55, -0.55, 0.55, y, y + 2.2);
 /** The Paroches, the vessels, the altar and the Kiyor. They stand in the same places in the Mishkan and at Shiloh. */
-function vesselsOfMoshe(floor: number): Solid[] {
+function vesselsOfMoshe(floor: number, turns: VesselTurns): Solid[] {
   const { parochesX, aron, altar: [ax], kiyor, vesselsX, vesselsZ, incenseX } = ERA_LAYOUT.mishkan;
   return [
     ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
     // The Menorah in the south and the Shulchan in the north stand at `vesselsX`, the golden altar at `incenseX` (`buildMishkan`).
-    menorahBody(vesselsX, vesselsZ, floor), shulchanBody(vesselsX, -vesselsZ, floor), censerBody(incenseX, floor),
+    menorahBody(vesselsX, vesselsZ, floor, turns.menorah), shulchanBody(vesselsX, -vesselsZ, floor, turns.shulchan), censerBody(incenseX, floor),
     body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3),
     slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4),
     drum(kiyor[0], kiyor[2], 1.95, floor, 2.4), drum(ax + 4.9, -1.6, 1.1, floor, 0.9),
   ];
 }
 
-function mishkanGround(): Solid[] {
+/**
+ * The vessels in the Heichal of the Second House: the Menorah with its stone, the Shulchan and the golden altar. `stone` is the
+ * reach of the stone along x from the middle of the Menorah. When the Menorah turns, the stone goes with it to the side of the
+ * room and away from the wall, as `quarterTurn` in builders/shittahVisuals.ts has it.
+ */
+function heichalVessels(floor: number, stone: Span, turns: VesselTurns): Solid[] {
+  const [x, z] = [-100, 7.5];
+  const [near, far] = stone.map(Math.abs).sort((a, b) => a - b) as [number, number];
+  return [
+    vesselBody(x, z, 1, 1.6, floor, 26, turns.menorah),
+    turns.menorah ? body(x - 1.1, x + 1.1, z - far, z - near, floor, 23) : body(x + stone[0], x + stone[1], z - 1.1, z + 1.1, floor, 23),
+    vesselBody(x, -z, 1.2, 0.8, floor, 25, turns.shulchan),
+    body(-95.55, -94.45, -0.55, 0.55, floor, 24.3),
+  ];
+}
+
+function mishkanGround(turns: VesselTurns): Solid[] {
   const { courtyard: c } = ERA_LAYOUT.mishkan;
   const floor = 0.04;
   return [
@@ -1088,16 +1111,18 @@ function mishkanGround(): Solid[] {
     // The five posts of the entrance stand two amos apart. A narrow outline lets the walker pass between them.
     ...[-4, -2, 0, 2, 4].map((z) => drum(tent.x1 + 0.5, z, 0.06, floor, 9)),
     ...[-1, 1].map((s) => body(tent.x1, tent.x1 + 1, Math.min(s * 2.6, s * 5), Math.max(s * 2.6, s * 5), floor, 9)),
-    ...vesselsOfMoshe(floor),
+    ...vesselsOfMoshe(floor, turns),
   ];
 }
 
-function shilohGround(): Solid[] {
+function shilohGround(turns: VesselTurns): Solid[] {
   const { courtyard: c, doorpostX: door } = ERA_LAYOUT.shiloh;
   const floor = 0.04;
   return [
     ...SHARED_APPROACHES,
     mount(floor),
+    // The floor inside the House and through its doorway, a little above the court (`inside` in `buildShiloh`).
+    slab(tent.x0, door + 2, -tent.halfWidth, tent.halfWidth, floor + 0.02),
     // The wall of the court, with the piers of its gate.
     ...enclosure(c.x0, c.x1, c.z0, c.z1, 1.5, floor, 5.35, { e: [{ a: -5, b: 5 }] }),
     ...[-6.5, 6.5].map((z) => body(c.x1 - 0.8, c.x1 + 2.3, z - 1.7, z + 1.7, floor, 8.3)),
@@ -1112,7 +1137,7 @@ function shilohGround(): Solid[] {
       body(door + 2, door + 2.8, Math.min(s * 2.7, s * 4.1), Math.max(s * 2.7, s * 4.1), floor, 8),
     ]),
     body(door + 2.6, door + 5.3, 4, 6.3, floor, 3.6),
-    ...vesselsOfMoshe(floor),
+    ...vesselsOfMoshe(floor, turns),
   ];
 }
 
@@ -1226,7 +1251,7 @@ const room = (x0: number, x1: number, z0: number, z1: number, y: number, h: numb
   return enclosure(x0 + 0.8, x1 - 0.8, z0 + 0.8, z1 - 0.8, 0.8, y, y + h, door === 'n' ? { n: opening } : { s: opening });
 };
 
-function ezraGround(): Solid[] {
+function ezraGround(turns: VesselTurns): Solid[] {
   const { azarah: az, nashim: nz, levels: lv, house: h, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni_ezra;
   const half = az.halfWidth;
   const out = half + 3;
@@ -1277,7 +1302,7 @@ function ezraGround(): Solid[] {
     // Outer curtain at x ≈ -113.05 open on the SOUTH (+Z: z > 6.2), inner at x ≈ -113.95 open on the NORTH (-Z: z < -6.2).
     body(-113.05, -112.88, -10, 6.2, lv.ulam, 52),
     body(-114.12, -113.95, -6.2, 10, lv.ulam, 52),
-    body(-101, -99, 5.9, 9.1, floor, 26), body(-103, -101.5, 6.4, 8.6, floor, 23), body(-101.2, -98.8, -8.3, -6.7, floor, 25), body(-95.55, -94.45, -0.55, 0.55, floor, 24.3),
+    ...heichalVessels(floor, [-3, -1.5], turns),
   ];
 }
 
@@ -1334,7 +1359,7 @@ function herodianHouse(): Solid[] {
   return solids;
 }
 
-function sheniGround(): Solid[] {
+function sheniGround(turns: VesselTurns): Solid[] {
   const { soreg, azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
   const half = az.halfWidth;
   const out = half + 3;
@@ -1530,48 +1555,80 @@ function sheniGround(): Solid[] {
     // Outer curtain at x ≈ -113.05 open on the SOUTH (+Z: z > 6.2), inner at x ≈ -113.95 open on the NORTH (-Z: z < -6.2).
     body(-113.05, -112.88, -10, 6.2, lv.ulam, 62),
     body(-114.12, -113.95, -6.2, 10, lv.ulam, 62),
-    body(-101, -99, 5.9, 9.1, floor, 26), body(-98.5, -97, 6.4, 8.6, floor, 23), body(-101.2, -98.8, -8.3, -6.7, floor, 25), body(-95.55, -94.45, -0.55, 0.55, floor, 24.3),
+    ...heichalVessels(floor, [1.5, 3], turns),
   ];
 }
 
-const ERA_GROUNDS: Readonly<Record<EarlierEra, () => Solid[]>> = {
+const ERA_GROUNDS: Readonly<Record<EarlierEra, (turns: VesselTurns) => Solid[]>> = {
   mishkan: mishkanGround, shiloh: shilohGround, bayis_rishon: rishonGround, bayis_sheni_ezra: ezraGround, bayis_sheni: sheniGround,
 };
-const eraGrounds = new Map<EarlierEra, readonly Solid[]>();
+/** By era and by the only reading that moves anything in it, the way its vessels face. */
+const eraGrounds = new Map<string, readonly Solid[]>();
 
-// Compile once. Shittah changes only select which canonical solids to use.
-function shittahGround(id: keyof typeof SHITTAH_SPECS): Solid[] {
-  return compileToSolids(SHITTAH_SPECS[id]).map((solid) => ({
+// Compile each once, when it is first asked for. Shittah changes only select which canonical solids to use.
+const shittahGrounds = new Map<keyof typeof SHITTAH_SPECS, readonly Solid[]>();
+function shittahGround(id: keyof typeof SHITTAH_SPECS): readonly Solid[] {
+  let solids = shittahGrounds.get(id);
+  if (!solids) shittahGrounds.set(id, solids = compileToSolids(SHITTAH_SPECS[id]).map((solid): Solid => ({
     x: [solid.x0, solid.x1], z: [solid.z0, solid.z1], base: solid.y0,
     top: (x, z) => solidTop(solid, x, z),
     ...(solid.noFloor ? { noFloor: true } : {}),
-  }));
+  })));
+  return solids;
 }
-const YESOD_ALL_ROUND = shittahGround('yesod_all_round');
-const PAROCHES_OFFSET = shittahGround('paroches_offset');
-const RITZPAH_ON_COLUMNS = shittahGround('ritzpah_on_columns');
 
-/** The twelve steps of the Chel behind the Soreg (Middos 2:3), by reading. Compiled once, as `chelStrips` and `chelHeightAt` are the same as for the picture. */
+const SOREG_SPECS = { ring: 'soreg_chel', nashim: 'soreg_chel_nashim', rear: 'soreg_chel_rear' } as const satisfies Record<SoregKind, keyof typeof SHITTAH_SPECS>;
+/** The Soreg with the twelve steps of the Chel behind it (Middos 2:3), by reading. The fence comes from its spec, with its openings clear. The steps are compiled once, as `chelStrips` and `chelHeightAt` are the same as for the picture. */
 const CHEL_GROUND = new Map<SoregKind, readonly Solid[]>();
 function chelGround(kind: SoregKind): readonly Solid[] {
   let solids = CHEL_GROUND.get(kind);
   if (!solids) {
-    CHEL_GROUND.set(kind, solids = chelStrips(kind).map(({ axis, a, b, inner, out }): Solid => {
+    CHEL_GROUND.set(kind, solids = [...shittahGround(SOREG_SPECS[kind]).filter(({ noFloor }) => noFloor), ...chelStrips(kind).map(({ axis, a, b, inner, out }): Solid => {
       const along: Span = [Math.min(a, b), Math.max(a, b)];
       const across: Span = [Math.min(inner, inner + out * CHEL.width), Math.max(inner, inner + out * CHEL.width)];
       return {
         x: axis === 'x' ? along : across, z: axis === 'x' ? across : along, base: 0,
         top: (x, z) => chelHeightAt(out * ((axis === 'x' ? z : x) - inner)),
       };
-    }));
+    })]);
   }
   return solids;
 }
-/** Which lengths of the Chel stand with this reading: round the Inner Court, wider to the east for Ezras Nashim, and behind the House with no building there. */
+/** Which lengths of the Soreg and the Chel stand with this reading: round the Inner Court, wider to the east for Ezras Nashim, and behind the House with no building there. */
 const chelOf = ({ outerCourt, ezrasNashim, westernBuilding }: ShittahOptions): readonly Solid[] => outerCourt !== 'soreg_chel' ? [] : [
   ...chelGround(ezrasNashim === 'included' ? 'nashim' : 'ring'),
   ...(westernBuilding === 'open_yard' ? chelGround('rear') : []),
 ];
+
+/** An upright vessel of the Third House that has turned a quarter about its own middle. */
+const turnedItem = ({ size: [w, h, d], ...rest }: Item): Item => ({ ...rest, size: [d, h, w] });
+/**
+ * A step of the stone before the Menorah after the quarter turn. It stands east of the Menorah and goes round to the north,
+ * to the side of the room: (x, z) from the middle comes to (z, -x). See `quarterTurn` in builders/shittahVisuals.ts.
+ */
+const turnedStep = ({ x, y, z }: Bounds): Bounds => {
+  const [px, , pz] = MENORAH.position;
+  return { x: [px + z[0] - pz, px + z[1] - pz], y, z: [pz - x[1] + px, pz - x[0] + px] };
+};
+/** The figures of the great Cheruvim reach 1.24 amos from their middle below the wings. */
+const KERUV_RADIUS = 1.2;
+/** The great Cheruvim from their feet up, without the wings, so that the room under the wings stays clear. */
+const KERUVIM_BODIES: readonly Solid[] = ARON.solomonCheruvim.map(({ position: [x, y, z], size: [, h] }) => drum(x, z, KERUV_RADIUS, y, y + h));
+
+/** The vessels of the Third House that a reading turns, enlarges or takes away. */
+function thirdVessels({ vesselOrientation, incenseAltar, thirdTempleCheruvim }: ShittahOptions): Solid[] {
+  const turns = vesselTurns(vesselOrientation);
+  const altar: Item = incenseAltar === 'yechezkel_2x2x3'
+    ? { ...MIZBEACH_HAZAHAV, size: [CEDAR_ALTAR.size, CEDAR_ALTAR.height, CEDAR_ALTAR.size] }
+    : MIZBEACH_HAZAHAV;
+  return [
+    ...MENORAH.evenHamaalos.map((step) => flat(turns.menorah ? turnedStep(step) : step)),
+    around(turns.menorah ? turnedItem(MENORAH) : MENORAH),
+    around(turns.shulchan ? turnedItem(SHULCHAN) : SHULCHAN),
+    around(altar),
+    ...(thirdTempleCheruvim === 'included' ? KERUVIM_BODIES : []),
+  ];
+}
 
 const thirdGround = (
   reading: ShittahOptions,
@@ -1580,11 +1637,13 @@ const thirdGround = (
   ...chelOf(reading),
   ...(existingPlatformOn ? existingPlatformGround() : SHARED_APPROACHES),
   ...FIXED_TEMPLE,
+  ...thirdVessels(reading),
   ...kevesh(reading.keveshDirection),
   ...(reading.westernBuilding === 'binyan' ? [wallBlock(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
-  ...(reading.altarYesod === 'all_round' ? YESOD_ALL_ROUND : []),
-  ...(reading.paroches === 'offset' ? PAROCHES_OFFSET : PARTITION.paroches.map(wallBlock)),
-  ...(reading.ritzpah === 'on_columns' ? RITZPAH_ON_COLUMNS : []),
+  ...(reading.altarYesod === 'all_round' ? shittahGround('yesod_all_round') : []),
+  ...(reading.paroches === 'offset' ? shittahGround('paroches_offset') : PARTITION.paroches.map(wallBlock)),
+  ...(reading.ritzpah === 'on_columns' ? shittahGround('ritzpah_on_columns') : []),
+  ...(reading.ezrasNashim === 'included' ? shittahGround('ezras_nashim_third') : []),
 ];
 
 /** Everything that carries or stops a walker in an era. */
@@ -1594,18 +1653,23 @@ function groundOf(
   existingPlatformOn = true,
 ): readonly Solid[] {
   if (era === 'bayis_shlishi') return thirdGround(reading, existingPlatformOn);
-  let solids = eraGrounds.get(era);
-  if (!solids) eraGrounds.set(era, solids = ERA_GROUNDS[era]());
+  // The close rows of vessels in Bayis Rishon have no room to turn, and stay as they are (see `applyToEra` in builders/shittahVisuals.ts).
+  const orientation = era === 'bayis_rishon' ? DEFAULT_SHITTAH.vesselOrientation : reading.vesselOrientation;
+  const key = `${era}:${orientation}`;
+  let solids = eraGrounds.get(key);
+  if (!solids) eraGrounds.set(key, solids = ERA_GROUNDS[era](vesselTurns(orientation)));
   return solids;
 }
 
 /**
  * Height of the ground in an era, in amos: the courts, the steps as even slopes, the ramp and the top of
- * the altar, and the floors of the House. Walls and vessels do not count as ground.
+ * the altar, and the floors of the House. Walls and vessels do not count as ground. `reading` is the one in view.
  */
-export function groundElevationAt(x: number, z: number, era: TempleEraId = 'bayis_shlishi', existingPlatformOn = true): number {
+export function groundElevationAt(
+  x: number, z: number, era: TempleEraId = 'bayis_shlishi', existingPlatformOn = true, reading: ShittahOptions = DEFAULT_SHITTAH,
+): number {
   let best: number = LEVELS.approach;
-  for (const solid of groundOf(era, DEFAULT_SHITTAH, existingPlatformOn)) {
+  for (const solid of groundOf(era, reading, existingPlatformOn)) {
     if (solid.noFloor || x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1]) continue;
     const top = solid.top(x, z);
     if (top <= HIGHEST[era] && top > best) best = top;
@@ -1641,6 +1705,9 @@ export class WalkGround {
 
   private amahMeters = BASE_AMAH_METERS;
 
+  /** The reading and the platform that this ground shows, for `groundElevationAt`. */
+  get activeReading(): ShittahOptions { return this.reading; }
+  get existingPlatformOn(): boolean { return this.existingPlatform; }
   get activeAmahMeters(): number { return this.amahMeters; }
   get eyeHeightAmos(): number { return EYE_HEIGHT_METERS / this.amahMeters; }
   get walkSpeedAmosPerSec(): number { return WALK_SPEED_METERS_PER_SEC / this.amahMeters; }
@@ -2215,7 +2282,7 @@ export class CinematicFlythrough {
   }
   /** Find a valid walkable floor coordinate `[x, y, z]` in amos near `(xAmos, zAmos)`. */
   standPoint(xAmos: number, zAmos: number, preferredEyeAmos?: number): Vec3 {
-    return this.ground.stand(xAmos, zAmos, preferredEyeAmos) ?? [xAmos, groundElevationAt(xAmos, zAmos, this.era), zAmos];
+    return this.ground.stand(xAmos, zAmos, preferredEyeAmos) ?? [xAmos, groundElevationAt(xAmos, zAmos, this.era, this.ground.existingPlatformOn, this.ground.activeReading), zAmos];
   }
   /** Query the active walker's floor in world metres without moving the camera. */
   getFloorHeight(x: number, z: number, y: number): number | null {

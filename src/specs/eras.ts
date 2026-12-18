@@ -100,6 +100,9 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
 
   if (stone) {
     const door = ERA_LAYOUT.shiloh.doorpostX;
+    // The floor inside the House and through its doorway, as `shilohGround` has it. The vessels stand on it.
+    primitives.push({ ...slab('house-floor', houseSource, 'judean',
+      [tent.x0, door + 2], [-tent.halfWidth, tent.halfWidth], [-10, floor + 0.02], 'walkable'), collisionOnly: true });
     for (const z of [-6.5, 6.5]) primitives.push(slab(`gate-pier-${z}`, courtSource, 'judean',
       [c.x1 - 0.8, c.x1 + 2.3], [z - 1.7, z + 1.7], [floor, 8.3]));
     for (const z of [-7.5, 7.5]) primitives.push(slab(`gate-leaf-${z}`, courtSource, 'cedar',

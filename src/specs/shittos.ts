@@ -1,18 +1,26 @@
-import { AMAH, CHEL, GIZRAH, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH, chelStrips, soregRuns } from '../data/dimensions';
+import { AMAH, CHEL, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH, chelStrips, soregRuns } from '../data/dimensions';
 import type { SoregKind } from '../data/dimensions';
+import type { ShittahOptions } from '../data/shittos';
 import { SCALE_PIVOT_AMOS } from '../data/units';
 import type { ArchitecturalSpec, MeasureBounds, MeasureSpan, Slab, SpecPrimitive, Wall } from './schema';
 
 const signs = [-1, 1] as const;
 const slab = (id: string, sourceId: string, material: string, bounds: MeasureBounds, collider?: Slab['collider']): Slab =>
   ({ kind: 'slab', id, sourceId, material, bounds, collider });
-const wall = (id: string, sourceId: string, material: string, axis: 'x' | 'z', bounds: MeasureBounds, holes?: Wall['holes']): Wall =>
-  ({ kind: 'wall', id, sourceId, material, axis, bounds, holes });
+const wall = (id: string, sourceId: string, material: string, axis: 'x' | 'z', bounds: MeasureBounds, holes?: Wall['holes'], collider?: Wall['collider']): Wall =>
+  ({ kind: 'wall', id, sourceId, material, axis, bounds, holes, collider });
 const along = (axis: 'x' | 'z', span: MeasureSpan, y: MeasureSpan, across: MeasureSpan): MeasureBounds =>
   axis === 'x' ? { x: span, y, z: across } : { x: across, y, z: span };
 const side = (s: number, a: number, b: number): readonly [number, number] => s < 0 ? [-b, -a] : [a, b];
 const spec = (id: string, primitives: readonly SpecPrimitive[], clearances?: ArchitecturalSpec['clearances']): ArchitecturalSpec =>
   ({ id, datum: SCALE_PIVOT_AMOS, defaultUnit: 'amah', primitives, clearances });
+
+/** Which vessels have turned a quarter from the way they are built: the Menorah from north to south and the Shulchan from east to west. */
+export const vesselTurns = (reading: ShittahOptions['vesselOrientation']): { readonly menorah: boolean; readonly shulchan: boolean } =>
+  ({ menorah: reading === 'east_west', shulchan: reading === 'north_south' });
+
+/** Yechezkel 41:22: "the altar, of wood, three amos high and two amos long, with its corners". */
+export const CEDAR_ALTAR = { size: 2, height: 3 } as const;
 
 const [, middle, corner] = MIZBEACH_HAOLAH.yesod;
 const [inner, outer] = [middle!.x[1], corner!.z[1]];
@@ -106,33 +114,85 @@ const yard = spec('open_yard', [
 ]);
 
 const nashimSource = 'sheni_ezras_nashim';
-const [courtWest, courtEast, courtHalf, courtWall, courtHeight, courtFloor] = [100, 186, 67.5, 2.5, 14, 0.07];
+/**
+ * The optional Ezras Nashim of the Third House, in amos. Shared by the picture (`ezrasNashimThird` in shittahVisuals.ts)
+ * and by the walkers' ground, so the two cannot drift apart.
+ */
+export const EZRAS_NASHIM_THIRD = {
+  x: [100, 186], half: 67.5, wall: 2.5, height: 14, floor: 0.07,
+  /** Half the width left open in the west wall, where the inner east gate stands. */
+  westOpening: 12.5,
+  eastGate: { half: 6, top: 11 },
+  sideGate: { x: [140, 148], top: 10 },
+  /** The posts under the balconies: along the north and south walls (by x), and along the east wall (by |z|). */
+  sidePosts: { x: [128, 138, 148, 158], z: 61.3 },
+  eastPosts: { x: 179.85, z: [11, 21, 31, 40] },
+  postHalf: 0.25, deck: 6.2,
+} as const;
+/** The landing and the fifteen steps "like half of a round threshing floor" (Middos 2:5), from the top down. */
+export const NASHIM_STEPS = {
+  /** The straight steps of the inner east gate (Yechezkel 40:31) stay clear: the half round begins this far on each side of them. */
+  notch: Math.max(...INNER_GATES.find((g) => g.side === 'east')!.steps.map((b) => b.z[1])) + 0.25,
+  treads: Array.from({ length: 16 }, (_, i) => ({ radius: 11.2 + i * 0.62, top: 4.02 - i * (4.02 - 0.30) / 15 })),
+} as const;
+const [courtWest, courtEast] = EZRAS_NASHIM_THIRD.x;
+const { half: courtHalf, wall: courtWall, height: courtHeight, floor: courtFloor } = EZRAS_NASHIM_THIRD;
+
+/**
+ * What a walker stands on: the half round without its middle, as narrow straight flights side by side. The edges of the
+ * flights meet the ends of the steps along the west wall, and each flight follows the curve at its own middle.
+ */
+function nashimFlights(): SpecPrimitive[] {
+  const { notch, treads } = NASHIM_STEPS;
+  const landing = treads[0]!.radius;
+  const inner = Math.ceil((landing - notch) / 0.75);
+  const edges = [...Array.from({ length: inner }, (_, i) => notch + ((landing - notch) * i) / inner), ...treads.map(({ radius }) => radius)];
+  return signs.flatMap((s) => edges.slice(1).map((outer, i): SpecPrimitive => {
+    const at = (edges[i]! + outer) / 2;
+    // From the foot up, as a flight is written.
+    const steps = treads.filter(({ radius }) => radius > at).reverse();
+    const ends = [...steps.map(({ radius }) => courtWest + Math.sqrt(radius * radius - at * at)), courtWest];
+    return {
+      kind: 'stairs', id: `levitical-flight-${s}-${i}`, sourceId: nashimSource, material: 'avneiShish', collider: 'walkable', collisionOnly: true,
+      layout: {
+        shape: 'straight', axis: 'x', from: ends[0]!, to: courtWest, across: side(s, edges[i]!, outer), base: 0.02,
+        tops: steps.map(({ top }) => top), depths: steps.map((_, j) => ends[j]! - ends[j + 1]!),
+      },
+    };
+  }));
+}
+
 const courtWallHeight = [0, courtHeight] as const;
 const courtInnerEast = courtEast - courtWall;
 const courtInnerHalf = courtHalf - courtWall;
-const nashim = spec('ezras_nashim_third', [
+/** The posts under the two balconies on one side of the court. */
+const balconyPosts = (s: number): Slab[] => {
+  const { sidePosts, eastPosts, postHalf: h, deck } = EZRAS_NASHIM_THIRD;
+  return [...sidePosts.x.map((x) => [x, s * sidePosts.z] as const), ...eastPosts.z.map((z) => [eastPosts.x, s * z] as const)].map(([x, z], i) =>
+    slab(`balcony-post-${s}-${i}`, nashimSource, 'avneiShish', { x: [x - h, x + h], y: [courtFloor, deck], z: [z - h, z + h] }, 'noFloor'));
+};
+const nashimParts: readonly SpecPrimitive[] = [
   {
     kind: 'stairs', id: 'levitical-steps', sourceId: nashimSource, material: 'avneiShish',
     layout: {
       shape: 'semicircular', center: [courtWest, 0], base: 0.02,
-      treads: Array.from({ length: 16 }, (_, i) => ({
-        radius: 11.2 + i * 0.62,
-        top: 4.02 - i * (4.02 - 0.30) / 15,
-      })),
+      treads: NASHIM_STEPS.treads,
     },
   },
+  ...nashimFlights(),
   slab('court-paving', nashimSource, 'courtyardPavement', {
     x: [courtWest + 0.2, courtInnerEast], y: [0, courtFloor], z: [-courtInnerHalf, courtInnerHalf],
-  }),
+  }, 'walkable'),
   wall('court-east', nashimSource, 'jerusalemLimestone', 'z',
     { x: [courtInnerEast, courtEast], y: courtWallHeight, z: [-courtHalf, courtHalf] },
-    [{ start: -6, end: 6, y0: 0, y1: 11 }]),
+    [{ start: -EZRAS_NASHIM_THIRD.eastGate.half, end: EZRAS_NASHIM_THIRD.eastGate.half, y0: 0, y1: EZRAS_NASHIM_THIRD.eastGate.top }]),
   ...signs.flatMap((s) => [
     wall(`court-west-${s}`, nashimSource, 'jerusalemLimestone', 'z',
-      { x: [courtWest, courtWest + courtWall], y: courtWallHeight, z: side(s, 12.5, courtHalf) }),
+      { x: [courtWest, courtWest + courtWall], y: courtWallHeight, z: side(s, EZRAS_NASHIM_THIRD.westOpening, courtHalf) }),
     wall(`court-side-${s}`, nashimSource, 'jerusalemLimestone', 'x',
       { x: [courtWest, courtEast], y: courtWallHeight, z: side(s, courtInnerHalf, courtHalf) },
-      [{ start: 140, end: 148, y0: 0, y1: 10 }]),
+      [{ start: EZRAS_NASHIM_THIRD.sideGate.x[0], end: EZRAS_NASHIM_THIRD.sideGate.x[1], y0: 0, y1: EZRAS_NASHIM_THIRD.sideGate.top }]),
+    ...balconyPosts(s),
     slab(`court-side-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [125, 161], y: [6.2, 6.6], z: side(s, 61, 65) }),
     wall(`court-side-balustrade-${s}`, nashimSource, 'avneiShish', 'x', { x: [125, 161], y: [6.6, 8.4], z: side(s, 60.95, 61.4) }),
     slab(`court-east-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [179.5, courtInnerEast], y: [6.2, 6.6], z: side(s, 7.2, 42.5) }),
@@ -151,14 +211,17 @@ const nashim = spec('ezras_nashim_third', [
       ];
     }),
   ]),
-]);
+];
+/** The flights and the paving carry a walker. Walls, posts and balconies stop him and the camera, and nobody stands on them. The round stairs are the picture of the flights. */
+const nashim = spec('ezras_nashim_third', nashimParts.map((p): SpecPrimitive => (p.collider || p.kind === 'stairs' ? p : { ...p, collider: 'noFloor' })));
 
 const fenceSource = 'outer_court_ritzpah';
 const fenceHeight = (10 * TEFACH) / AMAH;
 /**
  * The Soreg fence and the twelve steps of the Chel behind it. Both come from `soregRuns` and `chelStrips` in
  * dimensions.ts, the same data as the picture and WalkGround (flythrough.ts `chelGround`), so they cannot drift apart.
- * Each strip is a flight of CHEL.steps treads from the Soreg inward; the Soreg fence itself is a visual only.
+ * Each strip is a flight of CHEL.steps treads from the Soreg inward. The fence stops a walker (WalkGround compiles it from
+ * here), with its openings left clear; its plinth is a visual only.
  */
 function fence(id: string, kind: SoregKind): ArchitecturalSpec {
   const treadTops = Array.from({ length: CHEL.steps }, (_, j) => (j + 1) * CHEL.rise);
@@ -167,7 +230,7 @@ function fence(id: string, kind: SoregKind): ArchitecturalSpec {
       slab(`soreg-plinth-${i}`, fenceSource, 'jerusalemLimestone',
         along(axis, [from, to], [-0.02, 0.3 - 0.07], [at - 0.25 - 0.07, at + 0.25 + 0.07])),
       wall(`soreg-${i}`, fenceSource, 'avneiShish', axis,
-        along(axis, [from, to], [0.3 - 0.07, fenceHeight], [at - 0.25, at + 0.25])),
+        along(axis, [from, to], [0.3 - 0.07, fenceHeight], [at - 0.25, at + 0.25]), undefined, 'noFloor'),
     ]),
     ...chelStrips(kind).map(({ axis, a, b, inner, out }, i): SpecPrimitive => ({
       kind: 'stairs', id: `chel-${i}`, sourceId: fenceSource, material: 'avneiShish', collider: 'walkable',
