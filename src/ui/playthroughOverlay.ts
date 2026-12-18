@@ -20,7 +20,7 @@ import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { getLocalizedSource, type Lang } from '../data/i18n';
 import type { SourceEntry } from '../data/sources';
-import type { WalkPerspective } from '../cinematic/flythrough';
+import { sceneKeysBlocked, type WalkPerspective } from '../cinematic/flythrough';
 import type { SfxKind } from '../engine/playthroughSfx';
 import {
   PLAYTHROUGHS,
@@ -610,7 +610,26 @@ export function createPlaythroughOverlay(
     `}
   `;
 
+  const focusAction = (): void => {
+    if (card.hidden || sceneKeysBlocked()) return;
+    const action = card.querySelector<HTMLElement>('[data-pt-advance], [data-pt-next-journey]')
+      ?? card.querySelector<HTMLElement>('button:enabled:not(.pt-mini-btn):not([data-pt-topic])')
+      ?? card.querySelector<HTMLElement>('button:enabled');
+    action?.focus();
+  };
+
   const renderCard = (): void => {
+    const active = document.activeElement;
+    const key = active && card.contains(active) ? active.getAttributeNames().find(name => name.startsWith('data-pt-')) : null;
+    const value = key && active?.getAttribute(key);
+    drawCard();
+    if (!key || card.hidden) return;
+    const replacement = [...card.querySelectorAll<HTMLElement>('button:enabled')].find(el => el.getAttribute(key) === value);
+    if (replacement) replacement.focus({ preventScroll: true });
+    else focusAction();
+  };
+
+  const drawCard = (): void => {
     if (!spec) {
       card.hidden = true;
       card.innerHTML = '';
@@ -805,9 +824,7 @@ export function createPlaythroughOverlay(
     renderCard();
     renderActionBar();
     renderControlsHint();
-    if (!spec || mode === 'story' || stationOpen || completed || !nearestTarget) {
-      interactBtn.hidden = true;
-    }
+    interactBtn.hidden = !spec || mode === 'story' || stationOpen || completed || !nearestTarget;
     if (!spec || mode === 'story') {
       for (const el of calloutEls) el.hidden = true;
     }
@@ -864,6 +881,7 @@ export function createPlaythroughOverlay(
       return;
     }
     spec = null;
+    detailOpener = null;
     picked = null;
     completed = false;
     stationOpen = false;
@@ -903,6 +921,8 @@ export function createPlaythroughOverlay(
     }
     renderAll();
     syncWalkBodyClass();
+    if (next === 'story') focusAction();
+    else compass.querySelector<HTMLElement>('[data-pt-mode][aria-pressed="true"]')?.focus();
   };
 
   const setEra = (nextEra: TempleEraId): void => {
@@ -923,8 +943,26 @@ export function createPlaythroughOverlay(
     renderAll();
   };
 
+  let detailOpener: HTMLElement | null = null;
+  const rememberTrigger = (): void => {
+    const active = document.activeElement;
+    detailOpener = active instanceof HTMLElement && active !== document.body && !card.contains(active) ? active : null;
+  };
+
+  const dismissDetails = (): void => {
+    stationOpen = false;
+    openBystander = null;
+    inspectedLandmark = null;
+    renderAll();
+    const back = detailOpener?.isConnected && detailOpener.getClientRects().length ? detailOpener
+      : !interactBtn.hidden ? interactBtn : compass.querySelector<HTMLElement>('[data-pt-autowalk], [data-pt-close]');
+    detailOpener = null;
+    back?.focus({ preventScroll: true });
+  };
+
   const triggerAutoWalkToStation = (): void => {
     if (!spec || completed || mode === 'story') return;
+    rememberTrigger();
     const layout = resolveStepLayout(spec.id, stepIdx, era);
     stationOpen = false;
     openBystander = null;
@@ -933,6 +971,7 @@ export function createPlaythroughOverlay(
       host.playSfx('interact');
       stationOpen = true;
       renderAll();
+      focusAction();
     });
     isAutoWalking = true;
     renderAll();
@@ -942,6 +981,7 @@ export function createPlaythroughOverlay(
     if (!spec || completed) return;
     const chosen = target ?? nearestTarget?.info ?? null;
     if (!chosen) return;
+    rememberTrigger();
     host.playSfx('interact');
     inspectedLandmark = null;
     if (chosen.kind === 'station') {
@@ -949,6 +989,7 @@ export function createPlaythroughOverlay(
       openBystander = null;
       stationOpen = true;
       renderAll();
+      focusAction();
       return;
     }
     if (chosen.kind === 'bystander' && chosen.bystander) {
@@ -957,6 +998,7 @@ export function createPlaythroughOverlay(
       openBystander = chosen.bystander;
       bystanderTactileDone = false;
       renderAll();
+      focusAction();
     }
   };
 
@@ -964,8 +1006,10 @@ export function createPlaythroughOverlay(
     if (!spec || mode === 'story' || stationOpen) return;
     host.playSfx('interact');
     openBystander = null;
+    rememberTrigger();
     inspectedLandmark = entry;
-    renderCard();
+    renderAll();
+    focusAction();
   };
 
   const runQuickAction = (act: string): void => {
@@ -1226,10 +1270,7 @@ export function createPlaythroughOverlay(
 
     if ('ptClose' in btn.dataset) { close(); return; }
     if ('ptDismiss' in btn.dataset) {
-      stationOpen = false;
-      openBystander = null;
-      inspectedLandmark = null;
-      renderAll();
+      dismissDetails();
       return;
     }
     if ('ptToggle' in btn.dataset) { collapsed = !collapsed; renderCard(); return; }
@@ -1299,8 +1340,21 @@ export function createPlaythroughOverlay(
 
   const onKeyDown = (ev: KeyboardEvent): void => {
     if (!spec || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const t = ev.target as HTMLElement | null;
-    if (t?.closest?.('input, select, textarea')) return;
+    if (sceneKeysBlocked(ev)) return;
+    if (ev.code === 'Escape') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (ev.repeat) return;
+      if (!completed && mode === 'story' && !collapsed) {
+        collapsed = true;
+        renderCard();
+        card.querySelector<HTMLElement>('[data-pt-toggle]')?.focus();
+      } else if (!completed && mode !== 'story' && (stationOpen || openBystander || inspectedLandmark)) {
+        dismissDetails();
+      } else close();
+      return;
+    }
+    if (openBystander || inspectedLandmark) return;
     if (ev.code === 'KeyE' && mode !== 'story' && !stationOpen && !completed && nearestTarget) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -1317,13 +1371,6 @@ export function createPlaythroughOverlay(
       ev.preventDefault();
       ev.stopImmediatePropagation();
       runQuickAction('ask_dir');
-    } else if (ev.code === 'Escape' && (stationOpen || openBystander || inspectedLandmark) && mode !== 'story') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      stationOpen = false;
-      openBystander = null;
-      inspectedLandmark = null;
-      renderAll();
     }
   };
   window.addEventListener('keydown', onKeyDown, true);
@@ -1563,10 +1610,7 @@ export function createPlaythroughOverlay(
     if (!spec) return;
     if (action === 'close') { close(); return; }
     if (action === 'dismiss') {
-      stationOpen = false;
-      openBystander = null;
-      inspectedLandmark = null;
-      renderAll();
+      dismissDetails();
       return;
     }
     if (action === 'open_station') {

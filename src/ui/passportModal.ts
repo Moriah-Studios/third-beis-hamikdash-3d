@@ -10,6 +10,7 @@
  *   - One-click Offline Classroom Pre-Cache with live progress, cancel, clear, export & confirmed reset
  */
 import '../styles/passport.css';
+import { topDialog } from '../cinematic/flythrough';
 import type { TempleEraId } from '../data/eras';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
 import type { Lang } from '../data/i18n';
@@ -69,7 +70,7 @@ const WORDS = {
   title: ['Learning Passport & Offline Classroom', 'ספר מסעות והכנה לכיתה לא־מקוונת'],
   subtitle: [
     'Track your journey across all six Sanctuaries, sacred vessels, stories, and halachic opinions — stored privately on this device.',
-    'עקבו אחר המסע שלכם בשש תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות — שמור באופן מקומי ופרטי במכשיר זה בלבד.',
+    'עקבו אחר המסע שלכם בשש תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות. ההתקדמות נשמרת באופן פרטי במכשיר זה בלבד.',
   ],
   close: ['Close', 'סגירה'],
   masteryTitle: ['Overall Sefer Masa’os Mastery', 'שליטה כוללת בספר המסעות'],
@@ -499,13 +500,32 @@ export function createPassportModal(
     `;
   };
 
+  // Capture before replacing either the whole dialog or its independently refreshed offline controls.
+  const rememberFocus = (scope: HTMLElement) => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !scope.contains(active)) return;
+    const { ppAction, ppLaunch, ppId } = active.dataset;
+    return () => {
+      let action = ppAction;
+      if (!confirmResetOpen && (action === 'reset-confirm' || action === 'reset-cancel')) action = 'reset-ask';
+      if (action === 'prepare-cache' || action === 'cancel-cache') action = precacheAbort ? 'cancel-cache' : 'prepare-cache';
+      const control = getFocusable().find(({ dataset }) => action ? dataset.ppAction === action
+        : ppId && dataset.ppLaunch === ppLaunch && dataset.ppId === ppId);
+      (control ?? root.querySelector<HTMLElement>('h2'))?.focus();
+    };
+  };
+
   const updateOfflineSection = (): void => {
     const existing = root.querySelector<HTMLElement>('[data-pp-offline]');
     if (!existing) return;
     const temp = document.createElement('div');
     temp.innerHTML = renderOfflineCardHtml().trim();
     const next = temp.firstElementChild;
-    if (next) existing.replaceWith(next);
+    if (next) {
+      const restore = rememberFocus(existing);
+      existing.replaceWith(next);
+      restore?.();
+    }
   };
 
   const renderCategoryCard = (
@@ -609,6 +629,7 @@ export function createPassportModal(
             .join('')}</ul>`
         : `<p class="pp-empty">${esc(w(lang, 'shiurimEmpty'))}</p>`;
 
+    const restore = rememberFocus(root);
     root.innerHTML = `
       <div
         class="pp-dialog"
@@ -621,7 +642,7 @@ export function createPassportModal(
         <header class="pp-head">
           <div class="pp-head-titles">
             <p class="pp-kicker">${esc(w(lang, 'kicker'))}</p>
-            <h2 id="${uid}-title">${esc(w(lang, 'title'))}</h2>
+            <h2 tabindex="-1" id="${uid}-title">${esc(w(lang, 'title'))}</h2>
             <p id="${uid}-sub" class="pp-subtitle">${esc(w(lang, 'subtitle'))}</p>
           </div>
           <button
@@ -695,6 +716,7 @@ export function createPassportModal(
         </div>
       </div>
     `;
+    restore?.();
   };
 
   // -------------------------------------------------------------------------
@@ -797,7 +819,7 @@ export function createPassportModal(
     if (!opened) {
       const active = document.activeElement;
       returnFocus =
-        active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible')
+        active instanceof HTMLElement && active !== document.body
           ? active
           : null;
     }
@@ -822,7 +844,9 @@ export function createPassportModal(
     root.inert = true;
     const back = returnFocus;
     returnFocus = null;
-    if (back?.isConnected) back.focus({ preventScroll: true });
+    const launcher = back?.isConnected && !back.closest('[hidden], [inert]') && back.getClientRects().length
+      ? back : document.querySelector<HTMLElement>('[data-ref="guide"]');
+    launcher?.focus({ preventScroll: true });
     callbacks.onClose?.();
   };
 
@@ -847,6 +871,7 @@ export function createPassportModal(
       else if (action === 'reset-ask') {
         confirmResetOpen = true;
         updateOfflineSection();
+        root.querySelector<HTMLElement>('[data-pp-action="reset-cancel"]')?.focus();
       } else if (action === 'reset-cancel') {
         confirmResetOpen = false;
         updateOfflineSection();
@@ -873,58 +898,28 @@ export function createPassportModal(
   };
 
   const handleKeyDown = (event: KeyboardEvent): void => {
-    if (!opened) return;
+    if (!opened || event.defaultPrevented || !root.contains(topDialog() ?? null)) return;
+    // Keep native button activation intact, but never bubble shortcuts to the scene.
+    event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
-      event.stopPropagation();
       close();
-      return;
-    }
-    if (event.key === 'Tab') {
+    } else if (event.key === 'Tab') {
       const list = getFocusable();
-      if (list.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = list[0]!;
-      const last = list[list.length - 1]!;
+      const first = list[0], last = list.at(-1);
       const active = document.activeElement;
-      if (event.shiftKey) {
-        if (active === first || !root.contains(active)) {
-          event.preventDefault();
-          last.focus({ preventScroll: true });
-        }
-      } else if (active === last || !root.contains(active)) {
+      if (active === (event.shiftKey ? first : last) || !(active instanceof HTMLElement) || !list.includes(active)) {
         event.preventDefault();
-        first.focus({ preventScroll: true });
+        (event.shiftKey ? last : first)?.focus();
       }
-      event.stopPropagation();
     }
   };
 
   root.addEventListener('click', handleClick, { signal });
   root.addEventListener('keydown', handleKeyDown, { signal });
-
-  // Capture Escape/Tab globally while modal is open so underlying HUD/3D shortcuts never hijack them.
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (!opened) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      } else if (event.key === 'Tab' && !root.contains(event.target as Node | null)) {
-        event.preventDefault();
-        event.stopPropagation();
-        focusFirst();
-      } else if (!root.contains(event.target as Node | null)) {
-        // Prevent single-key HUD shortcuts (Space, I, S, H, arrows) while dialog is open.
-        event.stopPropagation();
-      }
-    },
-    { signal, capture: true },
-  );
+  window.addEventListener('keydown', (event) => {
+    if (!root.contains(event.target as Node)) handleKeyDown(event);
+  }, { signal, capture: true });
 
   // Reflect live online/offline changes immediately while open.
   const onConnectivityChange = (): void => {

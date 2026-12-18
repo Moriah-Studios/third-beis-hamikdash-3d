@@ -1363,7 +1363,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'avodah_kiyor', category: 'avodah', titleEn: 'Kiddush Yadayim VeRaglayim', titleHe: 'קידוש ידיים ורגליים',
-    focusAmos: view([-23.2, 7.4, 10.4], [-26.5, 5.2, 7], 45),
+    focusAmos: view([-17.5, 8, 22.5], [-20.9, 4, 16], 55),
     summary: 'Two Kohanim bend beside the laver. Each places his right hand over his right foot and his left hand over his left foot to wash together.',
     citations: [
       ex('30:19–21', 'Requires washing hands and feet before entering or approaching for service.'),

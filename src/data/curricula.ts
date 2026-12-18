@@ -2,11 +2,11 @@
  * Three built-in Shiurim. Each has four stops and mixes multiple-choice questions with
  * "Find It in 3D!" tap challenges.
  *
- * Every `sourceId` and `targetSourceIds` entry is a key of `SOURCE_ENTRIES`. Cameras are the
- * `focusAmos` of the same entries, so the era of a stop matches the coordinates it uses:
- * entries that name an era use that era, and entries with no era use `bayis_shlishi`.
+ * Every `sourceId` and `targetSourceIds` entry is a key of `SOURCE_ENTRIES`. Cameras follow the
+ * source views, including the Sheni Azarah highlight for the shared outer altar source.
  * Every `he` string is pure Hebrew.
  */
+import { ERA_LAYOUT } from './eras';
 import type { ShiurLesson } from './lessonSchema';
 
 export const MIDDOS_INTRO: ShiurLesson = {
@@ -73,7 +73,7 @@ export const MIDDOS_INTRO: ShiurLesson = {
         he: 'המזבח היה שלושים ושתים אמה על שלושים ושתים אמה בבסיסו, ומשם נסוג בהדרגה אל הסובב ואל מקום המערכה (מידות ג, א). הכבש, בדרום המזבח, ארכו שלושים ושתים אמה ורחבו שש עשרה (מידות ג, ג).',
       },
       era: 'bayis_sheni',
-      cameraAmos: { pos: [37, 30, 29], target: [0, 10, 0], fov: 58 },
+      cameraAmos: { pos: [18, 38, 52], target: [-13, ERA_LAYOUT.bayis_sheni.altarTopY, 0], fov: 55 },
       sourceId: 'mizbeach_haolah',
       challenge: {
         kind: 'mc',
@@ -206,15 +206,15 @@ export const KEILIM_HALACHAH: ShiurLesson = {
       title: { en: 'The Kiyor', he: 'הכיור' },
       note: {
         en: 'The Kiyor stood between the Ulam and the Mizbeach, a little to the south (Middos 3:6). The Kohanim sanctified their hands and feet from it before each service (Shmos 30:18–21). Ben Katin gave it twelve spouts where it had two, so that many Kohanim could wash at once (Yoma 3:10).',
-        he: 'הכיור עמד בין האולם למזבח, משוך מעט לדרום (מידות ג, ו). הכהנים קידשו ממנו ידיים ורגליים לפני כל עבודה (שמות ל, יח–כא). בן קטין עשה לו שנים עשר דדים, והיו בו שניים בלבד, כדי שיוכלו כהנים רבים לקדש בבת אחת (יומא ג, י).',
+        he: 'הכיור עמד בין האולם למזבח, משוך מעט לדרום (מידות ג, ו). הכהנים קידשו ממנו ידיים ורגליים לפני כל עבודה (שמות ל, יח–כא). בתחילה היו לכיור שני דדים בלבד. בן קטין התקין בו שנים עשר דדים כדי שכהנים רבים יוכלו לקדש ידיים ורגליים בבת אחת (יומא ג, י).',
       },
       era: 'bayis_shlishi',
-      cameraAmos: { pos: [-22, 10, 14], target: [-29, 5.7, 7], fov: 46 },
+      cameraAmos: { pos: [-16, 10, 23], target: [-24, 5.7, 16], fov: 46 },
       keilimId: 'kiyor',
       sourceId: 'kiyor',
       challenge: {
         kind: 'find3d',
-        prompt: { en: 'Click the Kiyor, the copper basin between the Ulam and the Mizbeach.', he: 'לחצו על הכיור, גיגית הנחושת שבין האולם למזבח.' },
+        prompt: { en: 'Click the Kiyor, the copper basin between the Ulam and the Mizbeach.', he: 'לחצו על הכיור, כלי הנחושת שבין האולם למזבח.' },
         targetSourceIds: ['kiyor', 'avodah_kiyor'],
         hint: { en: 'Look just south of the line from the Mizbeach to the Ulam.', he: 'חפשו מעט מדרום לקו שבין המזבח לאולם.' },
         explanation: {

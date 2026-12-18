@@ -7,6 +7,7 @@
  *
  * Every `he` string is 100% pure Hebrew (zero Latin letters).
  */
+import { sceneKeysBlocked } from '../cinematic/flythrough';
 import type { Lang } from '../data/i18n';
 import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
@@ -99,6 +100,7 @@ export function createStoryTheater(
   let playing = true;
   let soundOn = true;
   let progFill: HTMLElement | null = null;
+  let opener: HTMLElement | null = null;
   let resumeAfterReading = false;
 
   // The theater bar can scroll on phones. Anchor the card alongside it so the
@@ -152,6 +154,9 @@ export function createStoryTheater(
     const scene = spec.scenes[sceneIdx]!;
     const total = spec.scenes.length;
 
+    const active = document.activeElement;
+    const control = active && bar.contains(active) ? active.getAttributeNames().find(name => name.startsWith('data-st-')) : null;
+    const jump = active?.getAttribute('data-st-jump');
     bar.innerHTML = `
       <div class="st-top">
         <div class="st-meta">
@@ -182,6 +187,10 @@ export function createStoryTheater(
       </div>
     `;
     progFill = bar.querySelector('[data-st-fill]');
+    if (control) {
+      const selector = jump != null ? `[data-st-jump="${jump}"]` : `[${control}]:not(:disabled)`;
+      (bar.querySelector<HTMLElement>(selector) ?? bar.querySelector<HTMLElement>('[data-st-play]'))?.focus({ preventScroll: true });
+    }
     positionCommentary();
   };
 
@@ -202,6 +211,7 @@ export function createStoryTheater(
   const start = (id: StoryId): void => {
     commentary.hidden = true;
     resumeAfterReading = false;
+    if (!spec) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     spec = TANACH_STORIES[id];
     playing = true;
     syncBodyClasses(true);
@@ -220,13 +230,26 @@ export function createStoryTheater(
     resumeAfterReading = false;
     render();
     host.onExit();
+    const back = opener?.isConnected && opener !== document.body && !opener.closest('[hidden], [inert]') && opener.getClientRects().length
+      ? opener : document.querySelector<HTMLElement>('[data-ref="guide"]');
+    back?.focus({ preventScroll: true });
+    opener = null;
+  };
+
+  const syncProgress = (ratio: number): void => {
+    if (!progFill) return;
+    const percent = Math.min(100, ratio * 100);
+    progFill.style.width = `${percent.toFixed(1)}%`;
+    const slider = progFill.parentElement;
+    const value = String(Math.round(percent));
+    if (slider && slider.getAttribute('aria-valuenow') !== value) slider.setAttribute('aria-valuenow', value);
   };
 
   const update = (dt: number): void => {
     if (!spec || !playing) return;
     const scene = spec.scenes[sceneIdx]!;
     elapsed += dt;
-    if (progFill) progFill.style.width = `${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%`;
+    syncProgress(elapsed / scene.durationSec);
     if (elapsed >= scene.durationSec) {
       if (sceneIdx + 1 < spec.scenes.length) {
         enterScene(sceneIdx + 1);
@@ -303,8 +326,7 @@ export function createStoryTheater(
         const raw = (ev.clientX - rect.left) / rect.width;
         const ratio = Math.max(0, Math.min(0.99, lang === 'he' ? 1 - raw : raw));
         elapsed = ratio * spec.scenes[sceneIdx]!.durationSec;
-        if (progFill) progFill.style.width = `${(ratio * 100).toFixed(1)}%`;
-        scrub.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+        syncProgress(ratio);
       }
       return;
     }
@@ -322,11 +344,21 @@ export function createStoryTheater(
 
   const onKeyDown = (ev: KeyboardEvent): void => {
     if (!spec || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.code !== 'Escape' && ev.code !== 'Space' && ev.code !== 'ArrowLeft' && ev.code !== 'ArrowRight') return;
+    if (sceneKeysBlocked(ev)) return;
     const target = ev.target as HTMLElement | null;
-    if (target?.closest?.('input, select, textarea')) return;
-    if (document.querySelector('.hud.has-drawer, .hud.has-more')
-      || [...document.querySelectorAll('[aria-modal="true"]')].some(el => el.getClientRects().length > 0)) return;
+    if (target?.closest?.('[data-st-scrub]') && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.code)) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const duration = spec.scenes[sceneIdx]!.durationSec;
+      const forward = ev.code === 'ArrowUp' || ev.code === (lang === 'he' ? 'ArrowLeft' : 'ArrowRight');
+      const ratio = ev.code === 'Home' ? 0 : ev.code === 'End' ? 1
+        : Math.max(0, Math.min(1, elapsed / duration + (forward ? 0.05 : -0.05)));
+      elapsed = duration * ratio;
+      // Hold the last frame so End cannot trigger an automatic scene change.
+      if (ratio === 1 && playing) togglePlay();
+      syncProgress(ratio);
+      return;
+    }
     if (ev.code !== 'Escape' && target && commentary.contains(target)) return;
     if (ev.code === 'Space') {
       if (target?.closest?.('button')) return;

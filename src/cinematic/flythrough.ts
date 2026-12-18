@@ -1691,6 +1691,13 @@ function solidContainsPoint(solid: Solid, x: number, y: number, z: number): bool
   return y <= solid.top(x, z);
 }
 
+// e is eased progress. Sampling it uniformly covers the fast middle of the flight too.
+function flightPoint(out: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, rise: number, e: number): THREE.Vector3 {
+  out.lerpVectors(from, to, e);
+  out.y += Math.sin(Math.PI * e) * rise;
+  return out;
+}
+
 const FOOT_PROBES = [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const;
 const BODY_PROBE_DIRS: readonly (readonly [number, number])[] = Array.from(
   { length: 8 },
@@ -1940,6 +1947,37 @@ export class WalkGround {
     return 1;
   }
 
+  /** Clip the horizontal line to each footprint first, including even a grazing curtain crossing. */
+  flightBlocked(from: THREE.Vector3, to: THREE.Vector3, rise: number): boolean {
+    const x = this.amosX(from.x), z = from.z / this.amahMeters;
+    const dx = this.amosX(to.x) - x, dz = to.z / this.amahMeters - z;
+    const speedBound = (from.distanceTo(to) + Math.PI * rise) / this.amahMeters;
+    const point = new THREE.Vector3();
+    for (const solid of this.solids) {
+      let enter = 0, leave = 1;
+      if (dx === 0) {
+        if (x < solid.x[0] || x > solid.x[1]) continue;
+      } else {
+        enter = Math.max(enter, (solid.x[dx > 0 ? 0 : 1] - x) / dx);
+        leave = Math.min(leave, (solid.x[dx > 0 ? 1 : 0] - x) / dx);
+      }
+      if (dz === 0) {
+        if (z < solid.z[0] || z > solid.z[1]) continue;
+      } else {
+        enter = Math.max(enter, (solid.z[dz > 0 ? 0 : 1] - z) / dz);
+        leave = Math.min(leave, (solid.z[dz > 0 ? 1 : 0] - z) / dz);
+      }
+      if (leave < enter) continue;
+      // Include the midpoint even if the clipped segment is shorter than one sample.
+      const steps = 2 * Math.max(1, Math.ceil((leave - enter) * speedBound / 0.2));
+      for (let i = 0; i <= steps; i++) {
+        flightPoint(point, from, to, rise, enter + (leave - enter) * i / steps);
+        if (solidContainsPoint(solid, this.amosX(point.x), point.y / this.amahMeters, point.z / this.amahMeters)) return true;
+      }
+    }
+    return false;
+  }
+
   /** True when `(x, y, z)` in amos lies within `pad` amos of any tall (`>= 6` amos) `noFloor` wall solid. */
   hitsTallWall(x: number, y: number, z: number, pad = 0.75): boolean {
     for (let s = 0; s < this.solids.length; s++) {
@@ -1993,6 +2031,7 @@ export interface FlythroughOptions {
 }
 
 interface Flight {
+  readonly rise: number;
   fromPosition: THREE.Vector3;
   fromTarget: THREE.Vector3;
   toPosition: THREE.Vector3;
@@ -2048,6 +2087,18 @@ const INDOOR_SHADOW: Readonly<Record<TempleEraId, readonly [centre: Vec3, reach:
 };
 /** Below this distance, in metres, two views in one room are joined by a flight and not a cut. */
 const ROOM_FLIGHT = 8;
+
+/** Ignore dialogs retained inside a hidden or inert overlay. Native modal dialogs sit above the HUD. */
+export function topDialog(): Element | undefined {
+  return document.querySelector('dialog:modal') ?? [...document.querySelectorAll('[aria-modal="true"]:not([hidden])')]
+    .filter(el => !el.closest('[hidden], [inert]') && el.getClientRects().length > 0).at(-1);
+}
+
+export function sceneKeysBlocked(event?: KeyboardEvent): boolean {
+  const target = event?.target ?? document.activeElement;
+  return !!(event?.defaultPrevented || (target instanceof Element && target.closest('input, textarea, select, [contenteditable]'))
+    || document.querySelector('.hud.has-drawer, .hud.has-more') || topDialog());
+}
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
 /** While walking, the arrows move and turn. */
@@ -2179,8 +2230,11 @@ export class CinematicFlythrough {
 
     const { signal } = this.listeners;
     window.addEventListener('keydown', (e) => this.onKey(e), { signal });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal, capture: true });
     window.addEventListener('blur', () => this.keys.clear(), { signal });
+    document.addEventListener('focusin', () => {
+      if (this.keys.size && sceneKeysBlocked()) this.keys.clear();
+    }, { signal });
     const canvas = engine.renderer.domElement;
     const activeTouches = new Map<number, { x: number; y: number }>();
     let lastPinchDist = 0;
@@ -2907,7 +2961,9 @@ export class CinematicFlythrough {
     const toModel = this.modelMeters(toPosition);
     const to = interiorAmount(toModel, this.era);
     const sameRoom = from > 0.98 && to > 0.98 && distance < ROOM_FLIGHT
-      && !PARTITION_X[this.era].some((x) => (fromX - x) * (toModel.x - x) < 0);
+      && !PARTITION_X[this.era].some((x) => x >= Math.min(fromX, toModel.x) - 1e-8
+        && x <= Math.max(fromX, toModel.x) + 1e-8);
+    const rise = Math.min(24, distance * 0.22);
     this.controls.enabled = false;
     this.flight = {
       fromPosition: camera.position.clone(),
@@ -2919,7 +2975,9 @@ export class CinematicFlythrough {
       autoFov: fov === undefined,
       progress: 0,
       duration: THREE.MathUtils.clamp(distance / 45, 1.4, 3.2),
-      cut: !sameRoom && (from > 0.02 || to > 0.02),
+      rise,
+      cut: (!sameRoom && (from > 0.02 || to > 0.02))
+        || this.ground.flightBlocked(camera.position, toPosition, rise),
     };
   }
 
@@ -2957,6 +3015,7 @@ export class CinematicFlythrough {
 
   /** Advance the interactive loop. Frame capture uses `seek` instead. */
   update(dt: number, glideTime?: number): void {
+    if (this.keys.size && sceneKeysBlocked()) this.keys.clear();
     if (this.currentMode === 'cinematic') {
       if (this.isPlaying && !this.deterministic) {
         this.currentTime = clampTime(this.currentTime + dt, this.era);
@@ -3196,9 +3255,7 @@ export class CinematicFlythrough {
       }
     } else {
       const e = p * p * p * (p * (p * 6 - 15) + 10);
-      const position = this.position.lerpVectors(flight.fromPosition, flight.toPosition, e);
-      // Rise over walls and roofs on long flights.
-      position.y += Math.sin(Math.PI * e) * Math.min(24, flight.fromPosition.distanceTo(flight.toPosition) * 0.22);
+      const position = flightPoint(this.position, flight.fromPosition, flight.toPosition, flight.rise, e);
       this.place(position, this.target.lerpVectors(flight.fromTarget, flight.toTarget, e));
       this.fixedFov = THREE.MathUtils.lerp(flight.fromFov, flight.toFov, e);
     }
@@ -3212,8 +3269,7 @@ export class CinematicFlythrough {
 
   private onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest?.('input, select, textarea')) return;
+    if (sceneKeysBlocked(event) || (event.repeat && !this.keys.has(event.code))) return;
     // In the film, S belongs to the HUD, which opens the sources. In explore mode it walks back.
     if (event.code === 'KeyS' && this.currentMode === 'cinematic') return;
     const shift = event.code === 'ShiftLeft' || event.code === 'ShiftRight';

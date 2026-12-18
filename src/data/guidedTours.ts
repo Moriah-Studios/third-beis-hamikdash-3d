@@ -46,7 +46,7 @@ export interface GuidedTourStop {
   readonly shots: readonly GuidedTourShot[];
   /** The vessel of this stop, for the Keilim Studio. */
   readonly vesselId?: InspectableKliId;
-  /** A stage of the daily service to show. It is an id, because the order of the stages may change. */
+  /** A stage of the service to show. It is an id, because the order of the stages may change. */
   readonly sequence?: { readonly id: SequenceId; readonly stage: string };
 }
 
@@ -78,15 +78,15 @@ function card(id: string): EraCamera {
 const shots = (first: EraCamera, ...later: readonly (readonly [number, EraCamera])[]): readonly GuidedTourShot[] =>
   [{ at: 0, camera: first }, ...later.map(([at, camera]) => ({ at, camera }))];
 
-/** A stage of the daily service in Bayis Shlishi, with its own light and pose. */
-function service(stage: string, ...later: readonly (readonly [number, EraCamera])[]): Pick<GuidedTourStop, 'era' | 'lighting' | 'sequence' | 'shots'> {
+/** A stage of the service in Bayis Shlishi, with its own light and pose. */
+function service(id: SequenceId, stage: string, ...later: readonly (readonly [number, EraCamera])[]): Pick<GuidedTourStop, 'era' | 'lighting' | 'sequence' | 'shots'> {
   const era = 'bayis_shlishi';
-  const found = getSequenceForEra('tamid', era).stages.find((item) => item.id === stage);
+  const found = getSequenceForEra(id, era).stages.find((item) => item.id === stage);
   if (!found) throw new Error(`Guided tour: no stage ${stage}`);
   return {
     era,
     lighting: found.sceneState.lighting,
-    sequence: { id: 'tamid', stage },
+    sequence: { id, stage },
     shots: shots(found.cameraAmos, ...later),
   };
 }
@@ -381,7 +381,7 @@ const DAY_IN_MIKDASH: GuidedTour = {
   },
   stops: [
     {
-      ...service('daily_terumas_hadeshen'),
+      ...service('tamid', 'daily_terumas_hadeshen'),
       id: 'day_terumas_hadeshen',
       title: { en: 'Before Dawn: Terumas HaDeshen', he: 'לפני עלות השחר: תרומת הדשן' },
       full: {
@@ -399,7 +399,7 @@ const DAY_IN_MIKDASH: GuidedTour = {
       sourceId: 'avodah_ramp',
     },
     {
-      ...service('daily_morning_tamid_slaughter'),
+      ...service('tamid', 'daily_morning_tamid_slaughter'),
       id: 'day_morning_tamid',
       title: { en: 'Sunrise: the Morning Tamid', he: 'עם אור היום: תמיד של שחר' },
       full: {
@@ -417,7 +417,7 @@ const DAY_IN_MIKDASH: GuidedTour = {
       sourceId: 'beis_hamitbachayim',
     },
     {
-      ...service('daily_menorah_dishun'),
+      ...service('tamid', 'daily_menorah_dishun'),
       id: 'day_menorah',
       title: { en: 'In the Heichal: Tending the Menorah', he: 'בהיכל: הטבת הנרות' },
       full: {
@@ -435,7 +435,7 @@ const DAY_IN_MIKDASH: GuidedTour = {
       sourceId: 'avodah_menorah',
     },
     {
-      ...service('daily_morning_ketores_eivarim'),
+      ...service('tamid', 'daily_morning_ketores_eivarim'),
       id: 'day_ketores',
       title: { en: 'The Ketores', he: 'הקטורת' },
       full: {
@@ -453,7 +453,7 @@ const DAY_IN_MIKDASH: GuidedTour = {
       sourceId: 'avodah_ketores',
     },
     {
-      ...service('daily_birkas_kohanim_shir', [0.25, card('leviim_choir')]),
+      ...service('tamid', 'daily_birkas_kohanim_shir', [0.25, card('leviim_choir')]),
       id: 'day_shir',
       title: { en: 'The Blessing and the Song of the Day', he: 'ברכת כהנים ושיר של יום' },
       full: {
@@ -471,7 +471,22 @@ const DAY_IN_MIKDASH: GuidedTour = {
       sourceId: 'leviim_choir',
     },
     {
-      ...service('daily_afternoon_tamid_menorah'),
+      ...service('korbanos', 'korban_olah_semichah'),
+      id: 'day_seder_hakorbanos',
+      title: { en: 'Order of the Offerings (Seder HaKorbanos)', he: 'סדר הקרבנות' },
+      full: {
+        en: 'Between the morning and afternoon offerings, watch how an Olah is brought. The owner leans both hands on its head and confesses. The animal is slaughtered immediately afterward, north of the altar. A Kohen receives the blood in a Mizrak and carries it to the altar.',
+        he: 'בין תמיד של שחר לתמיד של בין הערביים נראה כיצד מקריבים עולה. הבעלים סומך את שתי ידיו על ראש הבהמה ומתוודה. מיד לאחר הסמיכה שוחטים אותה מצפון למזבח. כהן מקבל את הדם במזרק ומוליך אותו למזבח.',
+      },
+      simple: {
+        en: 'Look north of the altar. The man bringing an Olah leans both hands on the animal’s head. This is called Semichah. Can you see the bowl the Kohen holds? It is called a Mizrak.',
+        he: 'הביטו מצפון למזבח. מי שמביא עולה סומך את שתי ידיו על ראש הבהמה. זוהי סמיכה. רואים את הכלי שבידי הכהן? שמו מזרק.',
+      },
+      citation: { en: 'Vayikra 1:3–5, 11 · Mishnah Zevachim 5:4', he: 'ויקרא א׳, ג׳–ה׳, י״א · משנה זבחים ה׳, ד׳' },
+      sourceId: 'korbanos_seder',
+    },
+    {
+      ...service('tamid', 'daily_afternoon_tamid_menorah'),
       id: 'day_evening_tamid',
       title: { en: 'Afternoon: the Second Tamid', he: 'בין הערביים: התמיד השני' },
       full: {
@@ -489,7 +504,7 @@ const DAY_IN_MIKDASH: GuidedTour = {
       sourceId: 'avodah_mizbeach',
     },
     {
-      ...service('daily_night_watch'),
+      ...service('tamid', 'daily_night_watch'),
       id: 'day_night_watch',
       title: { en: 'Night: the Guards of the Mikdash', he: 'לילה: שמירת המקדש' },
       full: {

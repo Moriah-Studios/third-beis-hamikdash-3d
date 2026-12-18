@@ -10,6 +10,7 @@
  * Every `he` string here is pure Hebrew.
  */
 import '../styles/shiur.css';
+import { topDialog } from '../cinematic/flythrough';
 import { STARTER_SHIURIM } from '../data/curricula';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { ensureHebrewSources, getLocalizedSource, type Lang } from '../data/i18n';
@@ -172,6 +173,7 @@ const S = {
   hintEn: ['Hint (English, optional)', 'רמז (אנגלית, לא חובה)'],
   hintHe: ['Hint (Hebrew, optional)', 'רמז (עברית, לא חובה)'],
   preview: ['Preview Shiur', 'תצוגה מקדימה של השיעור'],
+  invalidHebrew: ['Hebrew fields cannot contain Latin letters. Please correct the highlighted field before sharing.', 'אין לכתוב אותיות לועזיות בשדות העברית. יש לתקן את השדה המסומן לפני השיתוף.'],
   copyLink: ['Copy Shareable Link', 'העתקת קישור לשיתוף'],
   linkCopied: ['Link copied ({0} characters).', 'הקישור הועתק ({0} תווים).'],
   linkManual: ['Copy the link from the box below.', 'העתיקו את הקישור מהתיבה שלמטה.'],
@@ -251,7 +253,7 @@ const setHidden = (el: HTMLElement, hidden: boolean): void => {
   el.toggleAttribute('inert', hidden);
 };
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'summary, a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 // ---------------------------------------------------------------------------
 // Results of one run
@@ -329,7 +331,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   const root = h('div', { class: 'shiur-root' });
   const modal = h('div', { class: 'shiur-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'shiur-modal-title', tabindex: '-1' });
-  const modalBody = h('div', { class: 'shiur-modal-body' });
+  const modalBody = h('div', { class: 'shiur-modal-body', id: 'shiur-panel' });
   const tabBar = h('div', { class: 'shiur-tabs', role: 'tablist' });
   const player = h('section', { class: 'shiur-player', role: 'region' });
   const toastEl = h('div', { class: 'shiur-toast', role: 'status', 'aria-live': 'polite' });
@@ -350,28 +352,82 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   // ---- keyboard -----------------------------------------------------------
 
-  root.addEventListener('keydown', (event) => {
-    const target = event.target as HTMLElement | null;
-    const typing = !!target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
-    if (modalOpen || typing) event.stopPropagation();
-    if (!modalOpen) return;
+  function focusTab(): void {
+    modal.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }
+
+  function selectTab(next: typeof tab): void {
+    tab = next;
+    renderModal();
+    modalBody.scrollTop = 0;
+    focusTab();
+  }
+
+  function modalKey(event: KeyboardEvent): void {
+    if (!modalOpen || event.defaultPrevented || topDialog() !== modal) return;
+    event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
       closeLibrary();
     } else if (event.key === 'Tab') {
-      const items = [...modal.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
-      if (!items.length) return;
-      const first = items[0]!, last = items[items.length - 1]!;
+      const items = [...modal.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => el.tabIndex >= 0 && el.getClientRects().length);
+      const first = items[0], last = items.at(-1);
       const here = document.activeElement;
-      if (event.shiftKey && (here === first || !modal.contains(here))) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && (here === last || !modal.contains(here))) { event.preventDefault(); first.focus(); }
+      if (!modal.contains(here) || here === modal || here === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    } else if (tabBar.contains(event.target as Node)) {
+      const tabs = ['library', 'builder'] as const;
+      const direction = lang === 'he' ? -1 : 1;
+      let index = tabs.indexOf(tab);
+      if (event.key === 'Home') index = 0;
+      else if (event.key === 'End') index = tabs.length - 1;
+      else if (event.key === 'ArrowLeft') index -= direction;
+      else if (event.key === 'ArrowRight') index += direction;
+      else return;
+      event.preventDefault();
+      selectTab(tabs[(index + tabs.length) % tabs.length]!);
     }
+  }
+
+  root.addEventListener('keydown', event => {
+    if (modalOpen) modalKey(event);
+    else if ((event.target as Element).closest('input, textarea, select, [contenteditable]')) event.stopPropagation();
   });
+  const outsideKey = (event: KeyboardEvent): void => {
+    if (!modal.contains(event.target as Node)) modalKey(event);
+  };
+  document.addEventListener('keydown', outsideKey, true);
   modal.addEventListener('pointerdown', (event) => { if (event.target === modal) closeLibrary(); });
 
   // ---- modal --------------------------------------------------------------
 
+  // Keep editor controls associated with their stop even when the stop moves.
+  const stopKeys = new WeakMap<ShiurStop, number>();
+  let nextStopKey = 0;
+  function rememberEditorFocus() {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !modal.contains(active)) return;
+    const stop = active.closest<HTMLElement>('[data-stop-key]');
+    const scope = stop ?? modal;
+    const selector = active.dataset.field ? `[data-field="${active.dataset.field}"]` : active.tagName;
+    const matches = (element: HTMLElement) => [...element.querySelectorAll<HTMLElement>(selector)]
+      .filter(el => stop || !el.closest('[data-stop-key]'));
+    const index = matches(scope).indexOf(active);
+    return () => {
+      const next = stop ? modal.querySelector<HTMLElement>(`[data-stop-key="${stop.dataset.stopKey}"]`) : modal;
+      const controls = next && matches(next);
+      const control = controls?.[Math.min(index, controls.length - 1)];
+      if (active.getAttribute('role') === 'tab') focusTab();
+      else if (control && !control.matches(':disabled') && control.getClientRects().length) control.focus();
+      else if (next && stop) next.querySelector('summary')?.focus();
+      else focusTab();
+    };
+  }
+
   function renderModal(): void {
+    const restore = rememberEditorFocus();
     root.lang = lang;
     root.dir = lang === 'he' ? 'rtl' : 'ltr';
     const close = h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': t('close'), onclick: closeLibrary }, '×');
@@ -379,7 +435,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       h('button', {
         type: 'button', role: 'tab', id: 'shiur-tab-' + id, class: 'shiur-tab', 'aria-selected': tab === id ? 'true' : 'false',
         tabindex: tab === id ? '0' : '-1',
-        onclick: () => { tab = id; renderModal(); },
+        'aria-controls': modalBody.id, onclick: () => selectTab(id),
       }, label);
     tabBar.replaceChildren(tabButton('library', t('tabStarter')), tabButton('builder', t('tabBuilder')));
     modalBody.setAttribute('role', 'tabpanel');
@@ -394,6 +450,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           close),
         tabBar,
         modalBody));
+    restore?.();
   }
 
   function renderLibrary(): HTMLElement {
@@ -434,17 +491,17 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     draft.id = newShiurId();
     delete draft.author;
     lastLink = '';
-    tab = 'builder';
-    renderModal();
-    modalBody.scrollTop = 0;
+    selectTab('builder');
   }
 
   // ---- builder ------------------------------------------------------------
 
   function rerenderBuilder(): void {
+    const restore = rememberEditorFocus();
     const scroll = modalBody.scrollTop;
     modalBody.replaceChildren(renderBuilder());
     modalBody.scrollTop = scroll;
+    restore?.();
   }
 
   function setText(target: Record<string, unknown>, key: string, part: 'en' | 'he', value: string): void {
@@ -457,7 +514,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   function textField(labelKey: StringKey, value: string, max: number, onInput: (v: string) => void, opts: { area?: boolean; he?: boolean; labelText?: string } = {}): HTMLElement {
     const attrs: Attrs = {
-      class: 'shiur-input', maxlength: max, value, dir: opts.he ? 'rtl' : 'ltr', lang: opts.he ? 'he' : 'en',
+      'data-field': labelKey, class: 'shiur-input', maxlength: max, value, dir: opts.he ? 'rtl' : 'ltr', lang: opts.he ? 'he' : 'en',
       oninput: (event: Event) => onInput((event.target as HTMLInputElement).value),
     };
     const control = opts.area ? h('textarea', { ...attrs, rows: 3 }, value) : h('input', { ...attrs, type: 'text' });
@@ -473,7 +530,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   }
 
   function selectField(labelKey: StringKey, options: { value: string; label: string }[], value: string, onChange: (v: string) => void): HTMLElement {
-    const select = h('select', { class: 'shiur-input', onchange: (event: Event) => onChange((event.target as HTMLSelectElement).value) },
+    const select = h('select', { 'data-field': labelKey, class: 'shiur-input', onchange: (event: Event) => onChange((event.target as HTMLSelectElement).value) },
       ...options.map((o) => h('option', { value: o.value, ...(o.value === value ? { selected: true } : {}) }, o.label)));
     return h('label', { class: 'shiur-field' }, h('span', {}, t(labelKey)), select);
   }
@@ -487,7 +544,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   /** A filter box above a select of every source. The picked source stays listed whatever the filter says. */
   function sourcePicker(current: string | undefined, allowNone: boolean, onPick: (id: string | undefined) => void, labelKey: StringKey): HTMLElement {
-    const select = h('select', { class: 'shiur-input', 'aria-label': t(labelKey), onchange: (event: Event) => {
+    const select = h('select', { 'data-field': labelKey, class: 'shiur-input', 'aria-label': t(labelKey), onchange: (event: Event) => {
       const value = (event.target as HTMLSelectElement).value;
       selected = value || undefined;
       onPick(selected);
@@ -520,6 +577,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       openStops.add(stop);
       draft.stops.push(stop);
       rerenderBuilder();
+      modalBody.querySelector<HTMLElement>('.shiur-stop:last-child [data-field="stopTitleEn"]')?.focus();
     } }, t('addStop'));
     if (draft.stops.length >= SHIUR_LIMITS.stops) addButton.setAttribute('disabled', '');
 
@@ -589,7 +647,12 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           h('span', {}, t('kedushah'))),
         sourcePicker(stop.sourceId, true, (id) => { if (id) stop.sourceId = id; else delete stop.sourceId; }, 'source'),
         renderChallengeEditor(stop, i)));
-    details.addEventListener('toggle', () => { if (details.open) openStops.add(stop); });
+    if (!stopKeys.has(stop)) stopKeys.set(stop, ++nextStopKey);
+    details.dataset.stopKey = String(stopKeys.get(stop));
+    details.addEventListener('toggle', () => {
+      if (details.open) openStops.add(stop);
+      else openStops.delete(stop);
+    });
     return details;
   }
 
@@ -599,6 +662,10 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const stops = draft.stops;
     [stops[i], stops[j]] = [stops[j]!, stops[i]!];
     rerenderBuilder();
+  }
+
+  function focusChoice(stopIndex: number, choiceIndex: number): void {
+    modalBody.querySelectorAll('.shiur-stop')[stopIndex]?.querySelectorAll<HTMLElement>('[data-field="choiceEn"]')[choiceIndex]?.focus();
   }
 
   function renderChallengeEditor(stop: ShiurStop, stopIndex: number): HTMLElement {
@@ -631,10 +698,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
               if (c.correctIndex >= c.choices.length) c.correctIndex = c.choices.length - 1;
               else if (c.correctIndex > k) c.correctIndex -= 1;
               rerenderBuilder();
+              focusChoice(stopIndex, Math.min(k, c.choices.length - 1));
             } }, t('removeChoice'))
             : null));
       });
-      if (c.choices.length < SHIUR_LIMITS.maxChoices) box.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { c.choices.push({ en: '' }); rerenderBuilder(); } }, t('addChoice')));
+      if (c.choices.length < SHIUR_LIMITS.maxChoices) box.append(h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', onclick: () => { c.choices.push({ en: '' }); rerenderBuilder(); focusChoice(stopIndex, c.choices.length - 1); } }, t('addChoice')));
       box.append(pairFields('explainEn', 'explainHe', rec, 'explanation', SHIUR_LIMITS.explanation, true));
       box.append(sourcePicker(c.sourceId, true, (id) => { if (id) c.sourceId = id; else delete c.sourceId; }, 'source'));
     } else {
@@ -654,8 +722,31 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     return box;
   }
 
+  function hasLatinInHebrew(value: unknown): boolean {
+    if (!value || typeof value !== 'object') return false;
+    return Object.entries(value).some(([key, v]) => key === 'he' && typeof v === 'string' ? /[A-Za-z]/.test(v) : hasLatinInHebrew(v));
+  }
+
+  function showHebrewError(): void {
+    const field = [...modalBody.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[lang="he"], textarea[lang="he"]')]
+      .find(el => /[A-Za-z]/.test(el.value));
+    if (field) {
+      const details = field.closest('details');
+      if (details) details.open = true;
+      field.setAttribute('aria-invalid', 'true');
+      field.setCustomValidity(t('invalidHebrew'));
+      field.addEventListener('input', () => {
+        field.removeAttribute('aria-invalid');
+        field.setCustomValidity('');
+      }, { once: true });
+      field.focus();
+    }
+    toast(t('invalidHebrew'));
+  }
+
   /** The draft as a clean lesson, or null after showing what is missing. */
   function cleanDraft(): ShiurLesson | null {
+    if (hasLatinInHebrew(draft)) { showHebrewError(); return null; }
     const issues = shiurIssues(draft);
     const first = issues[0];
     if (first) {
@@ -715,7 +806,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (!modalOpen) return;
     modalOpen = false;
     setHidden(modal, true);
-    returnFocus?.focus?.();
+    const launcher = returnFocus?.isConnected && returnFocus !== document.body && returnFocus.getClientRects().length
+      && !returnFocus.closest('[hidden], [inert]') ? returnFocus : document.querySelector<HTMLElement>('[data-ref="guide"]');
+    launcher?.focus();
     returnFocus = null;
     emit();
   }
@@ -726,6 +819,13 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (disposed) return;
     const clean = sanitizeShiurLesson(next);
     if (!clean) { toast(t('badLink')); return; }
+    if (hasLatinInHebrew(clean)) {
+      draft = clean;
+      lastLink = '';
+      openLibrary('builder');
+      showHebrewError();
+      return;
+    }
     const wasModal = modalOpen;
     if (lesson) callbacks.onExit?.();
     lesson = clean;
@@ -1067,6 +1167,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       const hadLesson = lesson !== null;
       lesson = null;
       ++applySeq;
+      document.removeEventListener('keydown', outsideKey, true);
       root.remove();
       if (hadLesson) callbacks.onExit?.();
     },
