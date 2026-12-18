@@ -108,6 +108,7 @@ export const STORY_GROUPS = [
   { id: 'bayis_sheni_ezra', en: 'Ezra', he: 'ימי עזרא' },
   { id: 'bayis_sheni', en: 'Herodian', he: 'ימי הורדוס' },
   { id: 'third_temple', en: 'Third Temple', he: 'בית שלישי' },
+  { id: 'arba_tzomos', en: 'Four Fast Days', he: 'ארבעת הצומות' },
 ] as const;
 export type StoryGroupId = typeof STORY_GROUPS[number]['id'];
 
@@ -130,7 +131,11 @@ export type StoryId =
   | 'esrog_nisuch'
   | 'rabban_gamliel_shohevah'
   | 'rabbi_akiva_promise'
-  | 'shechinah_return';
+  | 'shechinah_return'
+  | 'asarah_beteves'
+  | 'shivah_asar_betammuz'
+  | 'tishah_beav'
+  | 'tzom_gedalyah';
 
 export interface StoryMenuItem {
   readonly id: StoryId;
@@ -405,6 +410,62 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'שוב כבוד ה׳ אל הבית השלישי והשער הסגור',
       subtitle: 'נבואת יחזקאל מתקיימת — כבוד ה׳ שב מדרך הקדים, ממלא את הבית השלישי והשער המזרחי נסגר לעולם',
       badge: 'יחזקאל מ״ג–מ״ד · 4 סצנות',
+    },
+  },
+  {
+    id: 'asarah_beteves',
+    group: 'arba_tzomos',
+    en: {
+      title: 'Tenth of Teves: The Siege of Jerusalem',
+      subtitle: 'Watchers sound the shofar as the siege closes, the Tamid goes on inside & the fast becomes joy',
+      badge: 'Melachim II 25 · 4 Scenes',
+    },
+    he: {
+      title: 'עשרה בטבת — המצור על ירושלים',
+      subtitle: 'הצופים תוקעים בשופר כשהמצור נסגר, התמיד נמשך בעזרה והצום נהפך לשמחה',
+      badge: 'מלכים ב׳ כ״ה · 4 סצנות',
+    },
+  },
+  {
+    id: 'shivah_asar_betammuz',
+    group: 'arba_tzomos',
+    en: {
+      title: 'Seventeenth of Tammuz: The Walls Are Breached',
+      subtitle: 'The Luchos and their fragments rest together, the wall is breached, the Tamid ceases & the gates open again',
+      badge: 'Taanis 4:6 · 4 Scenes',
+    },
+    he: {
+      title: 'שבעה עשר בתמוז — הובקעה העיר',
+      subtitle: 'הלוחות ושבריהם מונחים יחד, החומה נפרצת, התמיד בטל והשערים נפתחים מחדש',
+      badge: 'תענית ד׳, ו׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'tishah_beav',
+    group: 'arba_tzomos',
+    en: {
+      title: 'Tishah BeAv: Two Destructions and an Unbroken Promise',
+      subtitle: 'Smoke over Shlomo’s House, the keys returned to Heaven, the enduring Kotel & the joy of Jerusalem',
+      badge: 'Taanis 29a–30b · 4 Scenes',
+    },
+    he: {
+      title: 'תשעה באב — שני החורבנות והבטחה שלא פסקה',
+      subtitle: 'עשן מעל בית שלמה, המפתחות המושבים לשמים, הכותל העומד על תילו ושמחת ירושלים',
+      badge: 'תענית כ״ט–ל׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'tzom_gedalyah',
+    group: 'arba_tzomos',
+    en: {
+      title: 'Tzom Gedalyah: The Last Ember and Ezra’s Return',
+      subtitle: 'Pilgrims bring Minchah to a ruined mount, the last ember goes out & the returning exiles light the altar again',
+      badge: 'Yirmiyahu 40–41 · Ezra 3 · 4 Scenes',
+    },
+    he: {
+      title: 'צום גדליה — הגחלת האחרונה ושיבת ציון',
+      subtitle: 'עולים נושאים מנחה אל ההר החרב, הגחלת האחרונה כבתה ושבי ציון מחדשים את אש המזבח',
+      badge: 'ירמיהו מ׳–מ״א · עזרא ג׳ · 4 סצנות',
     },
   },
 ];

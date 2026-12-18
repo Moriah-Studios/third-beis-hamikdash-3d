@@ -1549,6 +1549,73 @@ async function checkYomKippurPass7(vite) {
   console.log('  PASS  Bayis Sheni: second immersion on the roof of Lishkas HaParvah, with Middos 5:3 in both languages');
 }
 
+const fastStoryIds = ['asarah_beteves', 'shivah_asar_betammuz', 'tishah_beav', 'tzom_gedalyah'];
+
+async function checkArbaTzomos(vite, sources, hebrew, stories) {
+  const sourceIds = [
+    'arba_tzomos_zechariah', 'asarah_beteves_siege', 'shivah_asar_betammuz_breach',
+    'tishah_beav_churban', 'tzom_gedalyah_remnant',
+  ];
+  for (const id of sourceIds) {
+    const entry = sources.SOURCE_ENTRIES.find(e => e.id === id);
+    assert.equal(entry?.category, 'avodah', id);
+    assert.ok(entry.certainty?.en && entry.certainty.he, id);
+    assertPureHebrewValue(entry.certainty.he, id);
+    const translated = hebrew.SOURCE_ENTRIES_HE[id];
+    assert.equal(translated.title, entry.titleHe, id);
+    assertPureHebrewValue(translated, id);
+    assert.ok(entry.citations.length && entry.citations.length === translated.citations.length, id);
+    for (const c of [...entry.citations, ...translated.citations]) {
+      assert.ok(c.work.trim() && c.ref.trim() && c.note.trim(), id);
+    }
+  }
+
+  const { fastDayForDate, getLiveMikdashMoment } = await vite.ssrLoadModule('/src/data/liveSchedule.ts');
+  const ordinary = getLiveMikdashMoment(new Date(2025, 0, 8, 9));
+  for (const [date, month, day, id, postponed = false] of [
+    ['2023-01-03', 10, 10, 'asarah_beteves'],
+    ['2025-01-10', 10, 10, 'asarah_beteves'], // Friday
+    ['2024-07-23', 4, 17, 'shivah_asar_betammuz'],
+    ['2022-07-17', 4, 18, 'shivah_asar_betammuz', true],
+    ['2024-08-13', 5, 9, 'tishah_beav'],
+    ['2022-08-07', 5, 10, 'tishah_beav', true],
+    ['2025-09-25', 7, 3, 'tzom_gedalyah'],
+    ['2024-10-06', 7, 4, 'tzom_gedalyah', true],
+  ]) {
+    const morning = new Date(date + 'T09:00:00');
+    const moment = getLiveMikdashMoment(morning);
+    const hd = moment.hebrewDate;
+    assert.deepEqual([hd.month, hd.day], [month, day], date);
+    const fast = fastDayForDate(hd);
+    assert.equal(fast?.id, id, date);
+    assert.equal(fast.postponed, postponed, date);
+    checkAllHeFields(fast, id);
+    assert.ok(moment.notes.some(n => n.en === fast.note.en && n.he === fast.note.he), date);
+    assert.equal(moment.sequenceId, 'tamid', date);
+    assert.equal(moment.stageId, ordinary.stageId, date);
+    for (const offset of [-1, 1]) {
+      const neighbor = new Date(morning);
+      neighbor.setDate(neighbor.getDate() + offset);
+      const other = getLiveMikdashMoment(neighbor);
+      assert.equal(fastDayForDate(other.hebrewDate), null, neighbor.toDateString());
+      if (postponed && offset === -1) assert.ok(other.hebrewDate.isShabbos);
+    }
+  }
+
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8'), /\bPointLight\b/);
+  // The calendar and source library can ship before the story collection.
+  if (!fastStoryIds.some(id => Object.hasOwn(stories, id))) return;
+  for (const id of fastStoryIds) {
+    const story = stories[id];
+    assert.equal(story?.scenes.length, 4, id);
+    checkAllHeFields(story, id);
+    for (const scene of story.scenes) {
+      assert.ok(scene.citation?.en.trim() && scene.citation.he.trim(), scene.id);
+      assert.ok(sources.SOURCE_MAP[scene.sourceId]?.citations.length, scene.id);
+    }
+  }
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -1671,7 +1738,8 @@ async function main() {
       'geulah_chorus',
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
-    assert.equal(storyList.length, 19, 'Expected 19 stories');
+    await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 19);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -1680,7 +1748,11 @@ async function main() {
       'Forbidden source or Ulam step count in story commentaries');
     const { STORY_GROUPS, STORY_MENU } = grandeurMod;
     assert.deepEqual(STORY_MENU.map(s => s.id).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
-    assert.deepEqual(STORY_GROUPS.map(g => STORY_MENU.filter(s => s.group === g.id).length), [3, 4, 3, 7, 2]);
+    const groupCounts = STORY_GROUPS.map(g => STORY_MENU.filter(s => s.group === g.id).length);
+    assert.ok(groupCounts.every(count => count > 0));
+    assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
+    const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [3, 4, 3, 7, 2]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -1701,7 +1773,7 @@ async function main() {
         if (scene.sourceId) assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId ${scene.sourceId} in story scene ${scene.id}`);
       }
     }
-    assert.equal(sceneCount, 76, 'Expected 76 story scenes across 19 stories');
+    assert.equal(sceneCount, 4 * storyList.length);
 
     const checkSourceIds = (node, trace) => {
       if (Array.isArray(node)) { node.forEach((v, i) => checkSourceIds(v, `${trace}[${i}]`)); return; }

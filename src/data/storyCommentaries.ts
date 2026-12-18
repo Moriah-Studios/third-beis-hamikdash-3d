@@ -316,4 +316,68 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'הרמב״ם מייחס את תבנית יחזקאל למקדש העתיד ומציין שפרטיה אינם מפורשים לגמרי בנבואה. בוני הבית השני בנו כבניין שלמה ושילבו בו פרטים שנתבארו להם מתוך דברי יחזקאל.',
     }),
   ],
+  asarah_beteves: [
+    commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:1', he: 'משנה תורה, הלכות תעניות ה׳, א׳' }, {
+      en: 'Rambam explains why Israel fasts on these days. The fast is meant to awaken the heart and open the way to teshuvah, by recalling our own deeds and the deeds of our ancestors that brought these troubles.',
+      he: 'הרמב״ם מסביר מדוע ישראל מתענים בימים אלו: כדי לעורר את הלבבות ולפתוח דרכי התשובה, בזיכרון מעשינו ומעשי אבותינו שגרמו לצרות.',
+    }),
+    commentary(rashi, { en: 'Rosh Hashanah 18b · When there is peace', he: 'ראש השנה י״ח ע״ב · בזמן שיש שלום' }, {
+      en: 'The Gemara asks how one day can be called both a fast and a joy. When there is peace, it is a day of joy. Rashi explains peace here as a time when the nations do not hold power over Israel.',
+      he: 'הגמרא שואלת כיצד נקרא יום אחד גם צום וגם שמחה, ומשיבה שבזמן שיש שלום הוא יום של שמחה. רש״י מפרש ששלום הוא זמן שאין יד האומות תקיפה על ישראל.',
+    }),
+    commentary({ en: 'Avudraham', he: 'אבודרהם' }, { en: 'Laws of the fasts', he: 'הלכות תעניות' }, {
+      en: 'Yechezkel calls the tenth of Teves “this very day,” the same words that the Torah uses for Yom Kippur. From this Avudraham reasons that the fast would be kept even if it fell on Shabbos. In our fixed calendar it never does, though it can fall on a Friday.',
+      he: 'יחזקאל קורא לעשרה בטבת ״עצם היום הזה״, כלשון התורה ביום הכיפורים. מכאן לומד האבודרהם שאילו חל בשבת היו מתענים בו. בלוח הקבוע שבידינו אינו חל בשבת, אך הוא יכול לחול ביום שישי.',
+    }),
+  ],
+  shivah_asar_betammuz: [
+    commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:2', he: 'משנה תורה, הלכות תעניות ה׳, ב׳' }, {
+      en: 'Rambam assigns the five sorrows of the day to different eras. He places the end of the Tamid in the First Temple and the breach of Jerusalem in the destruction of the Second.',
+      he: 'הרמב״ם משייך את חמש הצרות של היום לתקופות שונות. את ביטול התמיד הוא מייחס לבית ראשון, ואת הבקעת ירושלים לחורבן הבית השני.',
+    }),
+    commentary(rashi, { en: 'Shemos 32:19 · He threw down the Luchos', he: 'שמות ל״ב, י״ט · וישלך מידיו' }, {
+      en: 'Rashi gives Moshe’s reasoning. The Torah bars one who is estranged from it from a single mitzvah, the Korban Pesach. How then could the whole Torah be given while the people had turned away?',
+      he: 'רש״י מביא את שיקול דעתו של משה: בפסח, שהוא אחת מן המצוות, אמרה תורה ״כל בן נכר לא יאכל בו״. כיצד אפוא תינתן כל התורה כולה בשעה שהעם סר מן הדרך?',
+    }),
+    commentary(tosafos, { en: 'Rosh Hashanah 18b · The ninth of Tammuz', he: 'ראש השנה י״ח ע״ב · זה תשעה בתמוז' }, {
+      en: 'Tanach dates the first breach to the ninth of Tammuz, yet the fast is on the seventeenth. Tosafos bring the Yerushalmi, which holds that this breach too was on the seventeenth and that the people lost count of the days in their distress.',
+      he: 'במקרא נאמר שהעיר הובקעה בתשעה בתמוז, והצום נקבע בשבעה עשר. התוספות מביאים את הירושלמי, שלפיו גם אז הובקעה העיר בשבעה עשר, ומרוב הצרות טעו בחשבון הימים.',
+    }),
+  ],
+  tishah_beav: [
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 6:16', he: 'משנה תורה, הלכות בית הבחירה ו׳, ט״ז' }, {
+      en: 'Rambam rules that the holiness of the Mikdash and Jerusalem comes from the Shechinah, and the Shechinah is never annulled. Even when they lie desolate, they remain holy.',
+      he: 'הרמב״ם פוסק שקדושת המקדש וירושלים היא מפני השכינה, ושכינה אינה בטלה. אף על פי ששוממים הם, בקדושתם הם עומדים.',
+    }),
+    commentary({ en: 'Talmud Bavli, Rabbi Yochanan', he: 'תלמוד בבלי, רבי יוחנן' }, { en: 'Taanis 29a', he: 'תענית כ״ט ע״א' }, {
+      en: 'Most of the Heichal burned on the tenth of Av. Rabbi Yochanan said that had he lived then, he would have set the fast on the tenth. The Sages chose the ninth, because the beginning of the calamity weighs more.',
+      he: 'רובו של ההיכל נשרף בעשירי באב. רבי יוחנן אמר שאילו היה באותו הדור, היה קובע את הצום בעשירי. חכמים קבעוהו בתשיעי, מפני שתחילת הפורענות חמורה יותר.',
+    }),
+    commentary({ en: 'Rabbi Yosef Karo', he: 'רבי יוסף קארו' }, { en: 'Shulchan Aruch, Orach Chaim 554:25', he: 'שולחן ערוך, אורח חיים תקנ״ד, כ״ה' }, {
+      en: 'The Shulchan Aruch closes the laws of this day’s fast with the words of the Gemara: whoever mourns for Jerusalem merits to see her joy. Mourning for the House is itself bound to the hope of its rebuilding.',
+      he: 'השולחן ערוך מביא בסיום הלכות התענית את דברי הגמרא: כל המתאבל על ירושלים זוכה ורואה בשמחתה. האבלות על הבית קשורה בעצמה בתקווה לבניינו.',
+    }),
+    commentary(
+      { en: 'Archaeological Context', he: 'הקשר ארכאולוגי' },
+      { en: 'Excavations below Robinson’s Arch', he: 'החפירות למרגלות קשת רובינסון' },
+      {
+        en: 'Excavators uncovered a paved street along the foot of the Western Wall, crushed under heaps of great ashlars that fell in the destruction of the year 70. Part of the heap has been left where it was found.',
+        he: 'למרגלות הכותל המערבי נחשף רחוב מרוצף, שנמעך תחת ערמות אבני גזית גדולות שנפלו בחורבן הבית השני. חלק מן הערמה הושאר במקום שבו נמצא.',
+      },
+    ),
+  ],
+  tzom_gedalyah: [
+    commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:2', he: 'משנה תורה, הלכות תעניות ה׳, ב׳' }, {
+      en: 'Rambam says that when Gedalyah was killed, the remaining ember of Israel was put out, and this completed the exile. The fast recalls the loss of the whole remnant as well as the death of one man.',
+      he: 'הרמב״ם כותב שבהריגת גדליה נכבתה גחלת ישראל הנשארת, והדבר סיבב להשלמת הגלות. הצום מזכיר את אובדן השארית כולה ולא רק את מותו של אדם אחד.',
+    }),
+    commentary(radak, { en: 'Yirmiyahu 41:1', he: 'ירמיהו מ״א, א׳' }, {
+      en: 'Radak writes that Gedalyah was killed on the first of the month, which is Rosh Hashanah. Because that day is a festival, the fast was set for after Rosh Hashanah.',
+      he: 'הרד״ק כותב שגדליה נהרג באחד לחודש, שהוא ראש השנה. מפני שהיום הוא יום טוב, נקבע הצום למוצאי ראש השנה.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Taaniyos 5:19', he: 'משנה תורה, הלכות תעניות ה׳, י״ט' }, {
+      en: 'All these fasts will be annulled in the days of Mashiach. More than that, they will become festivals and days of joy and gladness. Rambam brings Zecharyah’s promise as his proof, up to its closing words, “love truth and peace.”',
+      he: 'כל הצומות האלו עתידים ליבטל לימות המשיח. ולא עוד, אלא שהם עתידים להיות ימים טובים וימי ששון ושמחה. הרמב״ם מביא כראיה את הבטחת זכריה, עד סיומה: ״והאמת והשלום אהבו״.',
+    }),
+  ],
 };

@@ -162,6 +162,7 @@ export type LiveMikdashMoment = LiveEventMoment | LiveYomKippurMoment | LiveTami
 
 const NISSAN = 1
 const SIVAN = 3
+const TAMMUZ = 4
 const AV = 5
 const TISHREI = 7
 const CHESHVAN = 8
@@ -388,6 +389,59 @@ function lightingAt(minute: number): LiveLightingPreset {
 export const getLiveLighting = (date: Date = new Date()): LiveLightingPreset => lightingAt(minuteOfDay(date))
 
 const text = (en: string, he: string): LiveText => ({ en, he })
+
+interface FastDay {
+  id: 'asarah_beteves' | 'shivah_asar_betammuz' | 'tishah_beav' | 'tzom_gedalyah'
+  title: LiveText
+  note: LiveText
+  source: LiveText
+  postponed: boolean
+}
+
+const FAST_DAYS = [
+  {
+    id: 'asarah_beteves', month: TEVES, day: 10,
+    title: text('Asarah BeTeves', 'עשרה בטבת'),
+    history: text('The king of Bavel laid siege to Jerusalem.', 'מלך בבל הטיל מצור על ירושלים.'),
+  },
+  {
+    id: 'shivah_asar_betammuz', month: TAMMUZ, day: 17,
+    title: text('Shivah Asar BeTammuz', 'שבעה עשר בתמוז'),
+    history: text('We recall five calamities, including the breach of Jerusalem’s wall and the loss of the Tamid.',
+      'אנו זוכרים חמש פורענויות, ובהן הבקעת חומת ירושלים וביטול התמיד.'),
+  },
+  {
+    id: 'tishah_beav', month: AV, day: 9,
+    title: text('Tishah BeAv', 'תשעה באב'),
+    history: text('We mourn the destruction of both Batei Mikdash.', 'אנו מתאבלים על חורבן הבית הראשון והבית השני.'),
+  },
+  {
+    id: 'tzom_gedalyah', month: TISHREI, day: 3,
+    title: text('Tzom Gedalyah', 'צום גדליה'),
+    history: text('We remember Gedalyah ben Achikam and the remnant of Yehudah scattered after his murder.',
+      'אנו זוכרים את גדליה בן אחיקם ואת שארית יהודה שהתפזרה לאחר הירצחו.'),
+  },
+] as const
+
+/** Calendar observance, independent of the hours of fasting and the daily Avodah. */
+export function fastDayForDate({ month, day, isShabbos, dayOfWeek }: HebrewDate): FastDay | null {
+  const fast = FAST_DAYS.find(f => f.month === month && (
+    // In the fixed calendar 10 Teves can fall on Friday but never on Shabbos.
+    f.month === TEVES ? day === f.day : (day === f.day && !isShabbos) || (day === f.day + 1 && dayOfWeek === 0)
+  ))
+  if (!fast) return null
+  const postponed = day !== fast.day
+  const { id, title, history } = fast
+  return {
+    id, title, postponed,
+    source: text('Zecharyah 8:19 · Rambam, Hilchos Ta’aniyos 5:1–5, 19', 'זכריה ח׳, י״ט · רמב״ם הלכות תעניות ה׳, א׳–ה׳, י״ט'),
+    note: text(
+      `${title.en}${postponed ? ' (postponed from Shabbos)' : ''} · ${history.en} When the Beis HaMikdash stands in peace, the daily Tamid is offered and the fast becomes a day of joy and gladness (Zecharyah 8:19).`,
+      `${title.he}${postponed ? ' (נדחה משבת)' : ''} · ${history.he} כשבית המקדש עומד ויש שלום, מקריבים את קרבן התמיד בכל יום והצום נהפך לששון ולשמחה (זכריה ח׳, י״ט).`,
+    ),
+  }
+}
+
 
 // ---------------------------------------------------------------------------
 // The song of the day
@@ -965,7 +1019,8 @@ export function getLiveMikdashMoment(date: Date = new Date()): LiveMikdashMoment
   const hebrewDate = gregorianToHebrew(date)
   const minute = minuteOfDay(date)
   const today = EVENT_RULES.filter(rule => rule.falls(hebrewDate))
-  const notes: LiveText[] = []
+  const fast = fastDayForDate(hebrewDate)
+  const notes: LiveText[] = fast ? [fast.note] : []
   const current = today.flatMap(rule => {
     const stage = rule.stages.find(candidate => contains(candidate, minute))
     if (!stage) return []

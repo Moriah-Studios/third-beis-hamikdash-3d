@@ -1809,6 +1809,87 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     },
   },
   {
+    id: 'arba_tzomos_zechariah', category: 'avodah', titleEn: 'The Four Fasts Turned to Joy (Arba Tzomos)', titleHe: 'ארבעת הצומות נהפכים לששון ולשמחה',
+    summary: 'Zecharyah names four fasts by month and promises joy and gladness to the house of Yehudah. His prophecy ends with a charge to love truth and peace. The Rambam teaches that remembering the causes of our troubles moves us to teshuvah.',
+    citations: [
+      cite('Zecharyah', '8:19', 'The fasts of the fourth, fifth, seventh and tenth months become festivals.'),
+      cite('Bavli Rosh Hashanah', '18b', 'The meaning of each fast and the role of peace.'),
+      cite('Rambam, Hilchos Ta’aniyos', '5:1–5', 'The purpose of fasting, the dates and postponement after Shabbos.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'The promise is explicit. The Gemara distinguishes times of peace from times of persecution.',
+      he: 'ההבטחה מפורשת בנבואה. הגמרא מבחינה בין שעת שלום לשעת גזרה.',
+    },
+  },
+  {
+    id: 'asarah_beteves_siege', category: 'avodah', titleEn: 'Tenth of Teves: The Siege of Jerusalem', titleHe: 'עשרה בטבת · המצור על ירושלים',
+    summary: 'On the tenth of Teves, Nevuchadnetzar encamped against Jerusalem and built siegeworks around her. In exile, Yechezkel was told to record that very day.',
+    citations: [
+      cite('Melachim II', '25:1', 'The army surrounds Jerusalem in Tzidkiyahu’s ninth year.'),
+      cite('Yechezkel', '24:1–2', 'The prophet records the date of the siege.'),
+      cite('Bavli Rosh Hashanah', '18b', 'Rabbi Akiva identifies the tenth fast with the siege.'),
+      cite('Rambam, Hilchos Ta’aniyos', '5:2', 'The fast is fixed on the tenth of Teves.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'The date marks the beginning of the siege. The wall was breached later.',
+      he: 'היום מציין את ראשית המצור. החומה הובקעה לאחר מכן.',
+    },
+  },
+  {
+    id: 'shivah_asar_betammuz_breach', category: 'avodah', titleEn: 'Seventeenth of Tammuz: The Five Tragedies & Breach of the Wall', titleHe: 'שבעה עשר בתמוז · חמש הפורענויות והבקעת החומה',
+    summary: 'The Luchos were broken, the Tamid ceased, the city was breached, Apostomos burned the Torah and an idol was set up in the Heichal. The Mishnah gathers these events from different generations on one date.',
+    citations: [
+      cite('Mishnah Taanis', '4:6', 'The five calamities of the seventeenth.'),
+      cite('Yerushalmi Taanis', '4:5', 'Confusion over the count of days during the calamity.'),
+      cite('Yirmiyahu', '39:2', 'The ninth of the fourth month in Tzidkiyahu’s reign.'),
+      cite('Bavli Taanis', '28b', 'The breaches in the two eras are distinguished.'),
+      cite('Bavli Sotah', '49b', 'A separate siege account tells how lambs for the Tamid were raised up the wall.'),
+      cite('Bavli Berachos', '8b', 'Both the whole and broken Luchos lay in the Aron.'),
+      cite('Rambam, Hilchos Ta’aniyos', '5:2', 'The breach during the second Churban and the other four calamities.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'The Bavli distinguishes the first breach on the ninth from the second on the seventeenth. The Yerushalmi explains the difference through confusion in reckoning.',
+      he: 'הבבלי מבחין בין הבקעת העיר בתשעה בחודש בבית ראשון להבקעתה בשבעה עשר בבית שני. הירושלמי מסביר את ההבדל בקלקול החשבונות.',
+    },
+  },
+  {
+    id: 'tishah_beav_churban', category: 'avodah', titleEn: 'Tishah BeAv: The Two Destructions & Eternal Presence', titleHe: 'תשעה באב · חורבן שני הבתים והשראת השכינה',
+    summary: 'On the ninth of Av we mourn both Batei Mikdash. Chazal trace the burning of the first Bayis from late on the ninth into the tenth and teach that whoever mourns Jerusalem will merit to see her joy.',
+    citations: [
+      cite('Melachim II', '25:8–9', 'The account of the burning opens with the seventh of Av.'),
+      cite('Yirmiyahu', '52:12–13', 'The parallel account gives the tenth.'),
+      cite('Mishnah Taanis', '4:6', 'Both destructions are commemorated on the ninth.'),
+      cite('Bavli Taanis', '29a', 'Entry on the seventh, fire on the ninth and burning through the tenth.'),
+      cite('Bavli Taanis', '30b', 'Those who mourn Jerusalem will see her joy.'),
+      cite('Shmos Rabbah', '2:2', 'The Shechinah remains at the western wall.'),
+      cite('Rambam, Hilchos Ta’aniyos', '5:3', 'The five calamities of Tishah BeAv.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'The Midrash speaks of the enduring Shechinah at the western wall without identifying a particular surviving course of stones.',
+      he: 'המדרש מלמד שהשכינה אינה זזה מן הכותל המערבי ואינו מזהה נדבך מסוים של אבנים שנותר לפנינו.',
+    },
+  },
+  {
+    id: 'tzom_gedalyah_remnant', category: 'avodah', titleEn: 'Tzom Gedalyah (3 Tishrei): The Remnant & Return', titleHe: 'צום גדליה בג׳ בתשרי · השארית והשיבה',
+    summary: 'Gedalyah ben Achikam urged the remnant to gather wine, summer fruit and oil. After his murder at Mitzpah, fear drove the people to Egypt. Generations later the returning exiles gathered in Jerusalem and restored the Tamid.',
+    citations: [
+      cite('Melachim II', '25:22–26', 'Appointment, murder and flight to Egypt.'),
+      cite('Yirmiyahu', '40:10–41:5', 'The harvest, the warning and the murder at Mitzpah.'),
+      cite('Bavli Rosh Hashanah', '18b', 'The death of the righteous is weighed like the burning of the House.'),
+      cite('Ezra', '3:1–6', 'Morning and evening offerings resume before the foundations are laid.'),
+      cite('Rambam, Hilchos Ta’aniyos', '5:2', 'The fast recalls the loss of the remnant on the third of Tishrei.'),
+    ],
+    certainty: {
+      level: 'explicit',
+      en: 'Tanach names the seventh month. Chazal specify the third of Tishrei. Ezra describes a later return.',
+      he: 'המקרא מציין את החודש השביעי וחז״ל מפרשים שהיה זה בשלושה בתשרי. ספר עזרא מתאר שיבה מאוחרת יותר.',
+    },
+  },
+  {
     id: 'adar_shulchanim', category: 'avodah', titleEn: 'The tables of Adar · the half-shekel', titleHe: 'השולחנות של אדר · מחצית השקל',
     summary: 'On the first of Adar the call goes out for the half-shekel, which pays for the offerings of the community. On the fifteenth the money changers set up their tables in the towns, and on the twenty-fifth in the Mikdash. In the Mikdash one who needs libations pays the officer of the tokens (Chosamos) and receives his drink-offering for the token.',
     citations: [

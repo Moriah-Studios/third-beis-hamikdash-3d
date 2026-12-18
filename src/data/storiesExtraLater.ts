@@ -1,5 +1,5 @@
 /**
- * Additional Live 3D Animated Stories — Second & Third Beis HaMikdash (5 Stories, 20 Scenes).
+ * Additional Live 3D Animated Stories — Second & Third Beis HaMikdash and the Four Fast Days (9 Stories, 36 Scenes).
  *
  * Coordinates are in amos (+X east, -X west, -Z north, +Z south, +Y up; 1 amah = 0.48 m),
  * verified against `src/builders/templeEras.ts` (Bayis Sheni), `src/data/herodianMount.ts`,
@@ -565,6 +565,341 @@ export const LATER_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [176, 8.2, 14], target: [200, 5.5, 0], fov: 48 },
           { t: 10, pos: [162, 14.0, 24], target: [204, 8.0, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  asarah_beteves: {
+    id: 'asarah_beteves',
+    title: { en: 'Tenth of Teves: The Siege of Jerusalem', he: 'עשרה בטבת — המצור על ירושלים' },
+    sourceBadge: {
+      en: 'Melachim II 25:1–3 · Yechezkel 24:1–2 · Zecharyah 8:19',
+      he: 'מלכים ב׳ כ״ה, א׳–ג׳ · יחזקאל כ״ד, א׳–ב׳ · זכריה ח׳, י״ט',
+    },
+    scenes: [
+      {
+        id: 'teves_siege_rings',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 13,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'Siegeworks Close Around Jerusalem', he: '״ויבנו עליה דיק סביב״' },
+        narration: {
+          en: 'On the tenth of Teves, in the ninth year of King Tzidkiyahu, Nevuchadnetzar camps against Jerusalem and builds siegeworks all around her. Yechezkel describes the duty of a watchman: when he sees the sword coming, he must blow the shofar and warn the people. Here the watchers on the wall of Har HaBayis sound that alarm across Nachal Kidron.',
+          he: 'בעשרה בטבת, בשנת תשע לצדקיהו המלך, חונה נבוכדנצר על ירושלים ובונה עליה דיק סביב. יחזקאל מתאר את חובת הצופה: ״וראה את החרב באה על הארץ, ותקע בשופר והזהיר את העם״. כאן תוקעים הצופים שעל חומת הר הבית, וקול השופר נשמע מעבר לנחל קדרון.',
+        },
+        citation: { en: 'Melachim II 25:1 · Yechezkel 33:3–6', he: 'מלכים ב׳ כ״ה, א׳ · יחזקאל ל״ג, ג׳–ו׳' },
+        sourceId: 'asarah_beteves_siege',
+        glide: [
+          { t: 0, pos: [222, 13, 44], target: [262, 1, 12], fov: 54 },
+          { t: 12, pos: [228, 21, 37], target: [420, -44, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'teves_yechezkel_day',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 13,
+        audioCue: 'ketores_hush',
+        title: { en: '“Write the Name of the Day, This Very Day”', he: '״כתוב לך את שם היום, את עצם היום הזה״' },
+        narration: {
+          en: 'On that same day, far away in Bavel, Hashem tells Yechezkel to write down the date: “This very day the king of Bavel has laid siege to Jerusalem.” In the Azarah of the First Temple the service goes on. The Kohanim carry wood up the Kevesh, keep the fire burning and bring the daily Tamid.',
+          he: 'באותו יום עצמו, הרחק בבבל, מצווה ה׳ את יחזקאל לכתוב את התאריך: ״סמך מלך בבל אל ירושלים בעצם היום הזה״. ובעזרת הבית הראשון העבודה נמשכת. הכהנים מעלים עצים בכבש, שומרים על אש המזבח ומקריבים את קורבן התמיד.',
+        },
+        citation: { en: 'Yechezkel 24:1–2 · Vayikra 6:5–6', he: 'יחזקאל כ״ד, א׳–ב׳ · ויקרא ו׳, ה׳–ו׳' },
+        sourceId: 'asarah_beteves_siege',
+        glide: [
+          { t: 0, pos: [19, 14, 37], target: [-9, 6.5, 17], fov: 52 },
+          { t: 12, pos: [10, 13, 33], target: [-13, 8.5, 10], fov: 50 },
+        ],
+      },
+      {
+        id: 'teves_water_ration',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 13,
+        audioCue: 'ruin_wind',
+        title: { en: 'Water and Bread Under Siege', he: 'מים ולחם במידה' },
+        narration: {
+          en: 'The siege tightens around the Ophel and the City of David. King Chizkiyahu had long ago brought the waters of Gichon inside the city, and now every jar counts. Bread runs lower still, until “the famine was severe in the city, and there was no bread for the people of the land.” The defenders share what is left and stay at their posts.',
+          he: 'המצור מתהדק סביב העופל ועיר דוד. שנים רבות לפני כן הביא חזקיהו המלך את מי הגיחון אל תוך העיר, ועתה כל כד יקר. הלחם הולך ואוזל, עד ש״ויחזק הרעב בעיר ולא היה לחם לעם הארץ״. המגינים מחלקים את הנותר ואינם עוזבים את משמרתם.',
+        },
+        citation: { en: 'Melachim II 25:2–3 · 20:20 · Divrei HaYamim II 32:30', he: 'מלכים ב׳ כ״ה, ב׳–ג׳ · כ׳, כ׳ · דברי הימים ב׳ ל״ב, ל׳' },
+        sourceId: 'asarah_beteves_siege',
+        glide: [
+          { t: 0, pos: [-14, 10, 206], target: [6, 1.5, 230], fov: 54 },
+          { t: 12, pos: [-22, 20, 208], target: [12, -14, 290], fov: 54 },
+        ],
+      },
+      {
+        id: 'teves_zechariah_joy',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The Fast of the Tenth Month Becomes Joy', he: '״וצום העשירי… לששון ולשמחה״' },
+        narration: {
+          en: 'The sun rises over the Third Beis HaMikdash. Zecharyah promises that the fast of the tenth month, with the other three, “shall become joy and gladness and cheerful festivals” for the house of Yehudah. Families fill the outer court where their ancestors once watched an army gather.',
+          he: 'השמש זורחת על בית המקדש השלישי. זכריה מבטיח שצום העשירי, יחד עם שלושת הצומות האחרים, ״יהיה לבית יהודה לששון ולשמחה ולמועדים טובים״. המשפחות ממלאות את העזרה החיצונה, במקום שבו ראו אבותיהם צבא צר על העיר.',
+        },
+        citation: { en: 'Zecharyah 8:19 · Rosh Hashanah 18b', he: 'זכריה ח׳, י״ט · ראש השנה י״ח ע״ב' },
+        sourceId: 'arba_tzomos_zechariah',
+        glide: [
+          { t: 0, pos: [190, 15, 31], target: [128, 9, 4], fov: 54 },
+          { t: 11, pos: [180, 12, 14], target: [108, 16, 0], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  shivah_asar_betammuz: {
+    id: 'shivah_asar_betammuz',
+    title: { en: 'Seventeenth of Tammuz: The Walls Are Breached', he: 'שבעה עשר בתמוז — הובקעה העיר' },
+    sourceBadge: {
+      en: 'Taanis 4:6 · 28b · Yerushalmi Taanis 4:5 · Sotah 49b · Zecharyah 8:19',
+      he: 'תענית ד׳, ו׳ · כ״ח ע״ב · ירושלמי תענית ד׳, ה׳ · סוטה מ״ט ע״ב · זכריה ח׳, י״ט',
+    },
+    scenes: [
+      {
+        id: 'tammuz_luchos',
+        era: 'mishkan',
+        lighting: 'twilight',
+        durationSec: 13,
+        audioCue: 'ketores_hush',
+        title: { en: 'Whole Luchos and Broken Luchos, Together', he: '״לוחות ושברי לוחות מונחות בארון״' },
+        narration: {
+          en: 'The first sorrow of the seventeenth of Tammuz is the breaking of the first Luchos. Nothing holy was thrown away. The whole second Luchos and the fragments of the first rest together in the Aron HaBris, and the Gemara learns from this to honor an elder who has forgotten his learning. They are drawn here beside the Aron so that you can see them. In truth they lie inside it.',
+          he: 'הצרה הראשונה של שבעה עשר בתמוז היא שבירת הלוחות הראשונים. דבר שבקדושה לא הושלך. הלוחות השניים השלמים ושברי הראשונים מונחים יחד בארון הברית, ומכאן למדה הגמרא לכבד זקן ששכח את תלמודו. כאן הם מצוירים לצד הארון כדי שנוכל לראותם, ובאמת הם מונחים בתוכו.',
+        },
+        citation: { en: 'Mishnah Taanis 4:6 · Berachos 8b · Bava Basra 14a–b', he: 'משנה תענית ד׳, ו׳ · ברכות ח׳ ע״ב · בבא בתרא י״ד ע״א–ע״ב' },
+        sourceId: 'shivah_asar_betammuz_breach',
+        glide: [
+          { t: 0, pos: [-120.3, 4.5, 3], target: [-122.9, 1.5, -1.2], fov: 66 },
+          { t: 12, pos: [-120.4, 3.8, 1], target: [-121.8, 1.1, -3], fov: 58 },
+        ],
+      },
+      {
+        id: 'tammuz_wall_breach',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 13,
+        audioCue: 'ruin_wind',
+        title: { en: 'The Wall of the City Is Breached', he: '״והובקעה העיר״' },
+        narration: {
+          en: 'In the days of the First Temple the city was breached on the ninth of Tammuz. In the days of the Second it was breached on the seventeenth, and that is the date we keep. The Yerushalmi explains that in such trouble the count of the days itself became confused. Smoke drifts beyond the northern rampart, and the defenders stand fast around Har HaBayis.',
+          he: 'בבית ראשון הובקעה העיר בתשעה בתמוז, ובבית שני בשבעה עשר בו, וזה היום שנקבע לצום. הירושלמי מסביר שמרוב הצרות התקלקל אף חשבון הימים. עשן עולה מעבר לחומה הצפונית, והמגינים עומדים על משמרתם סביב הר הבית.',
+        },
+        citation: { en: 'Yirmiyahu 52:6–7 · Taanis 28b · Yerushalmi Taanis 4:5', he: 'ירמיהו נ״ב, ו׳–ז׳ · תענית כ״ח ע״ב · ירושלמי תענית ד׳, ה׳' },
+        sourceId: 'shivah_asar_betammuz_breach',
+        glide: [
+          { t: 0, pos: [22, 13, -402], target: [52, 8, -480], fov: 56 },
+          { t: 12, pos: [34, 48, -428], target: [60, -2, -540], fov: 54 },
+        ],
+      },
+      {
+        id: 'tammuz_tamid_ceases',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 13,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Daily Tamid Ceases', he: '״ובטל התמיד״' },
+        narration: {
+          en: 'For generations a lamb was offered every morning and every afternoon. Sotah 49b tells of an earlier siege, when baskets were let down from the wall to bring lambs for the Tamid. Now the baskets hang empty and no lamb remains. The Kohanim bow in silence beside the Mizbeach. The Mishnah does not say in which era the Tamid ceased on this day, and Rambam places it in the First Temple.',
+          he: 'דורות על דורות הקריבו כבש בכל בוקר ובכל בין הערביים. במסכת סוטה מסופר על מצור קודם, שבו שלשלו קופות מן החומה כדי להעלות כבשים לתמיד. עתה הקופות תלויות ריקות ואין עוד כבש. הכהנים כורעים בדממה ליד המזבח. המשנה אינה מפרשת באיזה בית בטל התמיד ביום זה, והרמב״ם כותב שהיה זה בבית ראשון.',
+        },
+        citation: { en: 'Mishnah Taanis 4:6 · Sotah 49b · Rambam, Taaniyos 5:2', he: 'משנה תענית ד׳, ו׳ · סוטה מ״ט ע״ב · רמב״ם הלכות תעניות ה׳, ב׳' },
+        sourceId: 'shivah_asar_betammuz_breach',
+        glide: [
+          { t: 0, pos: [16, 21, -2], target: [6, 18.5, -18], fov: 54 },
+          { t: 12, pos: [15, 22, -6], target: [9, 26, -50], fov: 54 },
+        ],
+      },
+      {
+        id: 'tammuz_fourth_joy',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'levitical_choir',
+        title: { en: 'Open Gates, and a Tamid That Never Ceases', he: '״צום הרביעי… לששון ולשמחה״' },
+        narration: {
+          en: 'The gates of the Third Beis HaMikdash stand wide open, and no one comes to break through them. “The fast of the fourth month shall become joy and gladness.” The Levi’im sing over the morning Tamid, which will not cease again.',
+          he: 'שערי בית המקדש השלישי פתוחים לרווחה, ואין פורץ ואין צר. ״צום הרביעי יהיה לבית יהודה לששון ולשמחה״. הלוויים שרים על תמיד של שחר, שלא ייבטל עוד.',
+        },
+        citation: { en: 'Zecharyah 8:19 · Yeshayahu 60:11', he: 'זכריה ח׳, י״ט · ישעיהו ס׳, י״א' },
+        sourceId: 'arba_tzomos_zechariah',
+        glide: [
+          { t: 0, pos: [184, 11, 0], target: [110, 11, 0], fov: 54 },
+          { t: 11, pos: [158, 11.5, 0], target: [60, 16, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  tishah_beav: {
+    id: 'tishah_beav',
+    title: { en: 'Tishah BeAv: Two Destructions and an Unbroken Promise', he: 'תשעה באב — שני החורבנות והבטחה שלא פסקה' },
+    sourceBadge: {
+      en: 'Melachim II 25:8–9 · Taanis 29a, 30b · Shemos Rabbah 2:2 · Zecharyah 8:19',
+      he: 'מלכים ב׳ כ״ה, ח׳–ט׳ · תענית כ״ט ע״א, ל׳ ע״ב · שמות רבה ב׳, ב׳ · זכריה ח׳, י״ט',
+    },
+    scenes: [
+      {
+        id: 'av_first_temple_dusk',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 13,
+        audioCue: 'ruin_wind',
+        title: { en: 'Toward Evening on the Ninth of Av', he: 'תשעה באב סמוך לחשכה' },
+        narration: {
+          en: 'The enemy entered the Heichal on the seventh of Av. Toward evening on the ninth they set it alight, and it burned through the whole of the tenth. Smoke rises over the House that Shlomo built. The Aron HaBris is not taken: on the view recorded in Yoma, King Yoshiyahu had hidden it in its place deep below.',
+          he: 'בשבעה באב נכנסו אויבים להיכל, ובתשעה באב סמוך לחשכה הציתו בו את האור, והיה דולק כל יום העשירי. עשן עולה מעל הבית שבנה שלמה. ארון הברית לא נפל בידם: לפי הדעה המובאת ביומא גנזו יאשיהו המלך במקומו, עמוק מתחת לבית.',
+        },
+        citation: { en: 'Melachim II 25:8–9 · Yirmiyahu 52:12–13 · Taanis 29a · Yoma 52b–54a', he: 'מלכים ב׳ כ״ה, ח׳–ט׳ · ירמיהו נ״ב, י״ב–י״ג · תענית כ״ט ע״א · יומא נ״ב ע״ב–נ״ד ע״א' },
+        sourceId: 'tishah_beav_churban',
+        glide: [
+          { t: 0, pos: [66, 17, 36], target: [-20, 12, 2], fov: 54 },
+          { t: 12, pos: [76, 32, 52], target: [-66, 30, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'av_keys_heavenward',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 14,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'The Keys Are Returned to Heaven', he: '״יהיו מפתחות מסורות לך״' },
+        narration: {
+          en: 'Young Kohanim climb to the roof of the Heichal with its keys in their hands. “Master of the Universe, since we did not merit to be faithful stewards, let the keys be returned to You!” They cast the keys toward Heaven. Taanis 29a tells this of the First Temple. Avos deRabbi Nosson tells of Kohanim who did the same when the Second was lost, and that is the House shown here.',
+          he: 'פרחי כהונה עולים לגג ההיכל ומפתחותיו בידיהם. ״ריבונו של עולם, הואיל ולא זכינו להיות גזברים נאמנים, יהיו מפתחות מסורות לך!״ והם זורקים אותם כלפי מעלה. במסכת תענית נאמר הדבר על הבית הראשון. באבות דרבי נתן מסופר על כהנים שעשו כן בחורבן הבית השני, והוא הבית הנראה כאן.',
+        },
+        citation: { en: 'Taanis 29a · Avos deRabbi Nosson 4', he: 'תענית כ״ט ע״א · אבות דרבי נתן פרק ד׳' },
+        sourceId: 'tishah_beav_churban',
+        glide: [
+          { t: 0, pos: [-40, 120, 13], target: [-61, 114.5, -1], fov: 52 },
+          { t: 5, pos: [-41, 119.5, 10], target: [-61, 115.5, -1], fov: 52 },
+          { t: 13, pos: [-38, 121, 8], target: [-62, 124, 0], fov: 56 },
+        ],
+      },
+      {
+        id: 'av_kotel_endures',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 13,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'The Western Wall Endures', he: '״אין השכינה זזה מכותל המערבי״' },
+        narration: {
+          en: '“The Shechinah has never departed from the Western Wall.” Great stones from the destruction lie fallen on the street below the wall, where excavators uncovered them. The wall itself still stands, and Jews have come to pray toward it in every generation.',
+          he: '״לעולם אין השכינה זזה מכותל המערבי״. אבנים גדולות מן החורבן מוטלות על הרחוב שלרגלי הכותל, במקום שבו חשפו אותן החופרים. הכותל עצמו עומד על תילו, ויהודים באים להתפלל לפניו בכל דור ודור.',
+        },
+        citation: { en: 'Shemos Rabbah 2:2 · Rambam, Beis HaBechirah 6:16', he: 'שמות רבה ב׳, ב׳ · רמב״ם הלכות בית הבחירה ו׳, ט״ז' },
+        sourceId: 'tishah_beav_churban',
+        glide: [
+          { t: 0, pos: [-354.5, -35.5, 303], target: [-339, -42, 324], fov: 54 },
+          { t: 12, pos: [-351, -37, 312], target: [-339, -42, 332], fov: 54 },
+        ],
+      },
+      {
+        id: 'av_fifth_joy',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Those Who Mourned Her See Her Joy', he: '״זוכה ורואה בשמחתה״' },
+        narration: {
+          en: '“Whoever mourns for Jerusalem merits to see her joy.” Golden light spreads over the eternal Third Beis HaMikdash, and the fast of the fifth month has become a festival. The grandchildren of the mourners dance in its courts.',
+          he: '״כל המתאבל על ירושלים זוכה ורואה בשמחתה״. אור של זהב נפרש על בית המקדש השלישי הנצחי, וצום החמישי נהפך למועד. נכדיהם של האבלים רוקדים בחצרותיו.',
+        },
+        citation: { en: 'Taanis 30b · Zecharyah 8:19 · Yeshayahu 66:10', he: 'תענית ל׳ ע״ב · זכריה ח׳, י״ט · ישעיהו ס״ו, י׳' },
+        sourceId: 'arba_tzomos_zechariah',
+        glide: [
+          { t: 0, pos: [182, 30, 52], target: [134, 4, 6], fov: 54 },
+          { t: 11, pos: [184, 40, 34], target: [60, 20, 0], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  tzom_gedalyah: {
+    id: 'tzom_gedalyah',
+    title: { en: 'Tzom Gedalyah: The Last Ember and Ezra’s Return', he: 'צום גדליה — הגחלת האחרונה ושיבת ציון' },
+    sourceBadge: {
+      en: 'Melachim II 25:22–26 · Yirmiyahu 40–41 · Rosh Hashanah 18b · Ezra 3:1–6',
+      he: 'מלכים ב׳ כ״ה, כ״ב–כ״ו · ירמיהו מ׳–מ״א · ראש השנה י״ח ע״ב · עזרא ג׳, א׳–ו׳',
+    },
+    scenes: [
+      {
+        id: 'gedalyah_pilgrims',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        hideTemple: true,
+        durationSec: 14,
+        audioCue: 'ruin_wind',
+        title: { en: 'A Remnant Gathers, and Pilgrims Set Out', he: '״ומנחה ולבונה בידם״' },
+        narration: {
+          en: 'After the destruction Gedalyah ben Achikam gathers the remnant of Yehudah at Mitzpah. “Dwell in the land,” he tells them, and they bring in wine and summer fruit in plenty. Soon eighty men set out from Shechem, Shiloh and Shomron, with Minchah and Levonah in their hands for the House of Hashem. They do not know that Gedalyah has just been killed. This view shows the ruined mount they hoped to reach.',
+          he: 'אחרי החורבן מקבץ גדליה בן אחיקם את שארית יהודה במצפה. ״שבו בארץ״, הוא אומר להם, והם אוספים יין וקיץ הרבה מאוד. זמן קצר אחר כך יוצאים שמונים איש משכם, משילה ומשומרון, ״ומנחה ולבונה בידם להביא בית ה׳״. הם אינם יודעים שגדליה נהרג זה עתה. כאן נראה ההר החרב שאליו ביקשו להגיע.',
+        },
+        citation: { en: 'Yirmiyahu 40:7–12 · 41:4–5', he: 'ירמיהו מ׳, ז׳–י״ב · מ״א, ד׳–ה׳' },
+        sourceId: 'tzom_gedalyah_remnant',
+        glide: [
+          { t: 0, pos: [17, 6, -2], target: [6.5, 2.4, -21], fov: 54 },
+          { t: 13, pos: [22, 7.5, 8], target: [-8, 2.6, -8], fov: 54 },
+        ],
+      },
+      {
+        id: 'gedalyah_ember_out',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        hideTemple: true,
+        durationSec: 13,
+        audioCue: 'ruin_wind',
+        title: { en: 'The Last Ember Goes Out', he: 'הגחלת האחרונה כבתה' },
+        narration: {
+          en: 'On the third of Tishrei Gedalyah is murdered at Mitzpah by Yishmael ben Nesanyah, and the remnant flees to Egypt in fear. Rambam says that the last ember of Israel was put out. We fast for him because “the death of the righteous is equal to the burning of the House of our G-d.”',
+          he: 'בשלושה בתשרי נרצח גדליה במצפה בידי ישמעאל בן נתניה, והשארית בורחת מפחד למצרים. הרמב״ם כותב שבכך כבתה גחלתם האחרונה של ישראל. אנו צמים עליו, ״ללמדך ששקולה מיתתן של צדיקים כשריפת בית אלוקינו״.',
+        },
+        citation: { en: 'Yirmiyahu 41:1–3 · Rosh Hashanah 18b · Rambam, Taaniyos 5:2', he: 'ירמיהו מ״א, א׳–ג׳ · ראש השנה י״ח ע״ב · רמב״ם הלכות תעניות ה׳, ב׳' },
+        sourceId: 'tzom_gedalyah_remnant',
+        glide: [
+          { t: 0, pos: [19, 7, 9], target: [6.5, 2.2, 0], fov: 50 },
+          { t: 12, pos: [15.5, 5.4, 6.5], target: [7, 1.8, -0.4], fov: 48 },
+        ],
+      },
+      {
+        id: 'gedalyah_ezra_altar',
+        era: 'bayis_sheni_ezra',
+        lighting: 'tamid_morning',
+        durationSec: 13,
+        audioCue: 'celestial_fire',
+        title: { en: 'In the Seventh Month the Fire Returns', he: '״ויכינו המזבח על מכונותיו״' },
+        narration: {
+          en: 'Bavel’s seventy years of rule come to an end, and the exiles return. In Tishrei, the very month of Gedalyah’s death, they gather in Jerusalem as one. Yeshua ben Yotzadak and Zerubavel set the Mizbeach on its exact foundations, and the Tamid is offered again morning and afternoon. The ember burns once more. The House was not yet founded; you see it here as it would later stand.',
+          he: 'מלאו לבבל שבעים שנה, והגולים שבים. בחודש תשרי, החודש שבו נהרג גדליה, הם נאספים ״כאיש אחד אל ירושלים״. ישוע בן יוצדק וזרובבל מכינים את המזבח על מכונותיו, ושוב מקריבים את התמיד בבוקר ובערב. הגחלת שבה לבעור. היכל ה׳ עוד לא יוסד אז, וכאן הוא נראה כפי שעמד לאחר מכן.',
+        },
+        citation: { en: 'Ezra 3:1–6 · Yirmiyahu 29:10', he: 'עזרא ג׳, א׳–ו׳ · ירמיהו כ״ט, י׳' },
+        sourceId: 'tzom_gedalyah_remnant',
+        glide: [
+          { t: 0, pos: [11, 25, 43], target: [-8, 20, 22], fov: 54 },
+          { t: 12, pos: [13, 28, 36], target: [-8, 20.5, 11], fov: 56 },
+        ],
+      },
+      {
+        id: 'gedalyah_seventh_joy',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: '“Love Truth and Peace”', he: '״והאמת והשלום אהבו״' },
+        narration: {
+          en: '“The fast of the seventh month shall become joy and gladness.” Gedalyah tried to hold a broken people together in peace. Zecharyah ends his promise with the same charge: “Love truth and peace.” At the southern gate of the Third Beis HaMikdash, all Israel comes in together.',
+          he: '״וצום השביעי יהיה לבית יהודה לששון ולשמחה״. גדליה ביקש לאחד בשלום עם שבור, וזכריה חותם את הבטחתו באותה בקשה: ״והאמת והשלום אהבו״. בשער הדרום של בית המקדש השלישי נכנסים כל ישראל יחד.',
+        },
+        citation: { en: 'Zecharyah 8:19 · Yechezkel 40:24–28', he: 'זכריה ח׳, י״ט · יחזקאל מ׳, כ״ד–כ״ח' },
+        sourceId: 'arba_tzomos_zechariah',
+        glide: [
+          { t: 0, pos: [16, 15, 158], target: [0, 7, 118], fov: 54 },
+          { t: 11, pos: [3, 13, 150], target: [0, 18, 70], fov: 54 },
         ],
       },
     ],
