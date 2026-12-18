@@ -322,7 +322,8 @@ function readShittah(text: string): Partial<ShittahOptions> {
     const [key, value] = part.split(':');
     const preset = SHITTAH_PRESETS.find(({ id }) => id === key);
     const control = SHITTAH_CONTROLS.find((c) => c.key === key);
-    if (preset) Object.assign(chosen, preset.options);
+    if (key === 'default') Object.assign(chosen, DEFAULT_SHITTAH);
+    else if (preset) Object.assign(chosen, preset.options);
     else if (control && value !== undefined) {
       const option = resolveShittahValue(control.key, value);
       if (option !== undefined) chosen[control.key] = option;
@@ -2534,6 +2535,7 @@ async function boot(): Promise<Temple> {
     hiddenObjs: THREE.Object3D[];
     background: THREE.Scene['background'];
     fogDensity: number;
+    wasTimeOfDay: TimeOfDay;
     near: number;
     far: number;
     fov: number;
@@ -2576,6 +2578,7 @@ async function boot(): Promise<Temple> {
     }
     if (studioSaved) {
       for (const obj of studioSaved.hiddenObjs) obj.visible = true;
+      engine.setTimeOfDay(studioSaved.wasTimeOfDay);
       engine.scene.background = studioSaved.background;
       if (engine.scene.fog && 'density' in engine.scene.fog) {
         (engine.scene.fog as THREE.FogExp2).density = studioSaved.fogDensity;
@@ -2707,6 +2710,7 @@ async function boot(): Promise<Temple> {
           hiddenObjs,
           background: engine.scene.background,
           fogDensity: engine.scene.fog && 'density' in engine.scene.fog ? (engine.scene.fog as THREE.FogExp2).density : 0,
+          wasTimeOfDay: engine.timeOfDay,
           near: engine.camera.near,
           far: engine.camera.far,
           fov: engine.camera.fov,
@@ -2751,8 +2755,9 @@ async function boot(): Promise<Temple> {
         const st = reused ?? keilimStage.load(kliId, aspect);
         // Whatever vessel the stage holds now was built under the Shittos and quality in force now.
         if (!reused) keilimStageMadeFor = keilimStageKey();
-        recordKeliInspected(kliId);
-        if (!immediateCam) audioEngine?.playStudioFoley(kliFoleyKind(kliId));
+        const resolvedId = st.kli.id;
+        recordKeliInspected(resolvedId);
+        if (!immediateCam) audioEngine?.playStudioFoley(kliFoleyKind(resolvedId));
         if (explodePreset > 0) {
           keilimStage.setExplode(explodePreset);
           const cam = keilimStage.getCameraPreset(aspect, explodePreset);
@@ -3848,6 +3853,17 @@ async function boot(): Promise<Temple> {
     if (event.persisted) return;
     walkthrough?.dispose();
     walkthrough = undefined;
+    variants?.dispose?.();
+    variants = undefined;
+    cutaway?.dispose?.();
+    cutaway = undefined;
+    festival?.dispose?.();
+    festival = undefined;
+    if (keilimControls) {
+      keilimControls.dispose();
+      keilimControls = undefined;
+    }
+    dropKeilimStage();
   });
 
   // The hills are in the list so that they hide what stands behind them.

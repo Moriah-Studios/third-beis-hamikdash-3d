@@ -1324,12 +1324,16 @@ export function buildShittahVisuals(
   });
   aoMat.defines = { ...aoMat.defines, TB_NO_POINT_LIGHTS: '' };
   const aoMeshes: THREE.Mesh[] = [];
+  let disposed = false;
   const attachContactAo = (parent: THREE.Object3D, tag: string, unitScale: number, sx: number, sz: number, ox = 0, oz = 0): void => {
     if (parent.children.some((c) => c.userData.devirContactAo === tag)) return;
     const decal = new THREE.Mesh(aoGeo, aoMat);
     decal.name = `${tag} contact AO`;
     decal.userData.devirContactAo = tag;
     decal.userData.noHit = true;
+    // Shared across Bayis Shlishi and Bayis Rishon — prevent BuiltEra.dispose() LRU eviction from double-disposing aoGeo/aoMat/aoTex.
+    decal.userData.__eraShared = true;
+    decal.userData.__eraSharedGeo = true;
     decal.castShadow = false;
     decal.receiveShadow = false;
     decal.renderOrder = 1;
@@ -1645,11 +1649,30 @@ export function buildShittahVisuals(
       for (const v of builtVessels) v.setAtmosphere?.(state);
     },
     dispose: () => {
+      if (disposed) return;
+      disposed = true;
       for (const m of aoMeshes) m.parent?.remove(m);
       aoMeshes.length = 0;
-      aoGeo.dispose();
+      const geos = new Set<THREE.BufferGeometry>([aoGeo]);
+      if (lattice) for (const g of lattice) geos.add(g);
+      if (latticeShadow) geos.add(latticeShadow);
+      lattice = undefined;
+      latticeShadow = undefined;
+      const collect = (root: THREE.Object3D): void => {
+        root.traverse((o) => {
+          if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+          const mesh = o as THREE.Mesh;
+          if (mesh.geometry) geos.add(mesh.geometry);
+        });
+      };
+      for (const v of builtVessels) collect(v.group);
+      collect(group);
+      builtVessels.length = 0;
+      for (const g of geos) g.dispose();
       aoMat.dispose();
       aoTex.dispose();
+      group.removeFromParent();
+      group.clear();
     },
   };
   return controller;

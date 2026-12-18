@@ -786,6 +786,7 @@ export function createSanctuaryCutaway(
     dispose() {
       if (disposed) return;
       disposed = true;
+      active = false;
       document.body.classList.remove('has-cutaway-expanded');
       restoreRoofs();
       card.removeEventListener('click', onClick);
@@ -798,14 +799,22 @@ export function createSanctuaryCutaway(
         section.removeFromParent();
         section = undefined;
       }
-      if (tubeMesh) tubeMesh.geometry.dispose();
-      if (nodesMesh) nodesMesh.dispose();
+      if (tubeMesh) {
+        tubeMesh.geometry.dispose();
+        tubeMesh = null;
+      }
+      if (nodesMesh) {
+        nodesMesh.dispose();
+        nodesMesh = null;
+      }
+      curve = null;
       nodeGeo.dispose();
       pulseGeo.dispose();
       pathMat.dispose();
       nodeMat.dispose();
       pulseMat.dispose();
       group.removeFromParent();
+      group.clear();
     },
   };
 }

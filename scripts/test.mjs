@@ -2992,7 +2992,8 @@ async function checkPass24(vite) {
     && shittahSrc.includes('blending: THREE.NormalBlending')
     && shittahSrc.includes('depthWrite: false')
     && shittahSrc.includes("TB_NO_POINT_LIGHTS: ''")
-    && shittahSrc.includes('aoGeo.dispose();')
+    && shittahSrc.includes('const geos = new Set<THREE.BufferGeometry>([aoGeo]);')
+    && shittahSrc.includes('for (const g of geos) g.dispose();')
     && shittahSrc.includes('aoMat.dispose();')
     && shittahSrc.includes('aoTex.dispose();'),
     'shittahVisuals.ts must attach NormalBlending/depthWrite:false/TB_NO_POINT_LIGHTS Devir contact AO pads and dispose them');
@@ -3031,6 +3032,77 @@ async function checkPass24(vite) {
   assert.ok(cssSrc.includes('background: #0d0b08;'),
     'src/styles/main.css .apps-dialog must use solid #0d0b08 backing');
   console.log('  PASS  .apps-dialog solid #0d0b08 backing');
+  assert.ok(vite, 'vite server required');
+}
+
+async function checkPass25(vite) {
+  console.log('\nPass #25 Natural Poses, Bronze Oxen, Volumetric Fire, TSL Parity & GPU Lifecycle');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const livingSrc = read('src/builders/livingAvodah.ts');
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  const stageSrc = read('src/builders/storyStage.ts');
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  const festSrc = read('src/builders/festivalStaging.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  const shittahSrc = read('src/builders/shittahVisuals.ts');
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  const mainSrc = read('src/main.ts');
+
+  // 1. kohanim.ts kiyor_washing natural lean & livingAvodah.ts 420e3b7 night torch pools intact
+  const kiyorBlock = kohanimSrc.match(/case 'kiyor_washing': \{[\s\S]*?\n\s*\}/);
+  assert.ok(kiyorBlock, 'kohanim.ts must define kiyor_washing pose');
+  const leanMatch = kiyorBlock[0].match(/lean:\s*([0-9.]+)/);
+  assert.ok(leanMatch && Number(leanMatch[1]) <= 0.7 && !kiyorBlock[0].includes('1.88'),
+    `kiyor_washing lean must be <= 0.7 (got ${leanMatch?.[1]})`);
+  assert.ok(livingSrc.includes('pow(fall, 1.35)') && livingSrc.includes('body * 0.78'),
+    'livingAvodah.ts must preserve 420e3b7 night torch floor-pool falloff & body alpha');
+  console.log('  PASS  kiyor_washing natural lean & 420e3b7 night torch pools intact');
+
+  // 2. Story/Festival staging: aravnah_fire t=0 + soft Fresnel beam, flamePillar, grounded risers, sculpted heifer, attached feet & carried lamb
+  assert.ok(earlySrc.includes('createSoftGlowMaterial')
+    && earlySrc.includes('ray.visible = true;')
+    && earlySrc.includes('tongues.visible = true;')
+    && earlySrc.includes('pow(facing, 2.35)')
+    && earlySrc.includes('USE_INSTANCING'),
+    'storyStageExtraEarly.ts must keep aravnah_fire visible at t=0 with soft instancing-safe Fresnel glow/beam');
+  assert.ok(stageSrc.includes('flamePillar: THREE.MeshBasicMaterial;')
+    && stageSrc.includes('shlomo-fire-outer'),
+    'storyStage.ts must define flamePillar and shlomo-fire-outer beam layers');
+  assert.ok(laterSrc.includes('barrelProfile')
+    && laterSrc.includes('Organic sculpted matte reddish-chestnut heifer')
+    && laterSrc.includes('const radius = inner + 0.66;'),
+    'storyStageExtraLater.ts must include organic sculpted heifer & grounded Sanhedrin riser spacing');
+  assert.ok(festSrc.includes('Connect ankles cleanly beneath trouser/robe legs')
+    && festSrc.includes('Softly curved lamb torso hugging behind the neck'),
+    'festivalStaging.ts must include grounded attached feet and curved carried lamb');
+  console.log('  PASS  Story/Festival fire, risers, heifer, feet & carried lamb');
+
+  // 3. TSL WebGPU parity & WGSL safety + night mist smoothing in both scene.ts & tslShaders.ts
+  assert.ok(tslSrc.includes('max(h.add(78), -20).div(-24)')
+    && tslSrc.includes('pow(max(float(1).sub(life), float(0.0001)), 1.7)')
+    && tslSrc.includes('const starField = wgslFn')
+    && tslSrc.includes('const evalFlameVolume =')
+    && tslSrc.includes('getSharedCrackleTexture'),
+    'tslShaders.ts must preserve -78/24 mist math, WGSL pow guard, starField, evalFlameVolume & getSharedCrackleTexture');
+  assert.ok(sceneSrc.includes('tbMistLuma') && sceneSrc.includes('tbNight')
+    && tslSrc.includes('const mistLuma =') && tslSrc.includes('const night ='),
+    'scene.ts and tslShaders.ts must both smooth night-time valley mist banks');
+  console.log('  PASS  TSL WebGPU parity, WGSL pow guard & smoothed night valley mist');
+
+  // 4. Shared era geometry guard, Keilim ID aliases & main.ts disposal/default reset
+  assert.ok(shittahSrc.includes('decal.userData.__eraSharedGeo = true;'),
+    'shittahVisuals.ts must tag shared contact AO geometry with __eraSharedGeo = true');
+  assert.ok(keilimSrc.includes('const KLI_ID_ALIASES:')
+    && keilimSrc.includes('export function resolveInspectableKliId('),
+    'keilimInspector.ts must export resolveInspectableKliId with KLI_ID_ALIASES');
+  assert.ok(mainSrc.includes('variants?.dispose?.();')
+    && mainSrc.includes('cutaway?.dispose?.();')
+    && mainSrc.includes('festival?.dispose?.();')
+    && mainSrc.includes("if (key === 'default') Object.assign(chosen, DEFAULT_SHITTAH);"),
+    'main.ts must dispose variants/cutaway/festival on pagehide and handle readShittah("default")');
+  console.log('  PASS  __eraSharedGeo guard, Keilim alias resolver & pagehide/default lifecycle');
   assert.ok(vite, 'vite server required');
 }
 
@@ -3304,6 +3376,7 @@ async function main() {
     checkPass22();
     await checkPass23(vite);
     await checkPass24(vite);
+    await checkPass25(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

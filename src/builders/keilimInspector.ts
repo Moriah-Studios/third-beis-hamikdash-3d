@@ -3204,6 +3204,26 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
 // Studio Stage Controller Factory
 // ---------------------------------------------------------------------------
 
+const KLI_ID_ALIASES: Readonly<Record<string, InspectableKliId>> = {
+  aron: 'aron_habris',
+  ark: 'aron_habris',
+  cheruvim: 'solomon_cheruvim',
+  paroches: 'double_paroches',
+  mizbeach: 'mizbeach_haolah',
+  ketores: 'ketores_machtah',
+  incense_altar: 'mizbeach_hazahav',
+  yam: 'yam_shel_shlomo',
+};
+
+/** Resolve an exact vessel ID, shorthand alias (e.g. 'aron' -> 'aron_habris'), or fall back safely to the first valid vessel. */
+export function resolveInspectableKliId(rawId: string | null | undefined): InspectableKliId {
+  if (rawId) {
+    if (INSPECTABLE_KEILIM.some((k) => k.id === rawId)) return rawId as InspectableKliId;
+    if (Object.hasOwn(KLI_ID_ALIASES, rawId)) return KLI_ID_ALIASES[rawId]!;
+  }
+  return INSPECTABLE_KEILIM[0]!.id;
+}
+
 export function createKeilimInspector(
   materials: MaterialLibrary,
   renderer: THREE.WebGLRenderer,
@@ -3741,7 +3761,11 @@ export function createKeilimInspector(
     return shellFallbackId;
   }
 
-  function load(id: InspectableKliId, aspect?: number): KliInspectionState {
+  function load(rawId: InspectableKliId, aspect?: number): KliInspectionState {
+    const id = resolveInspectableKliId(rawId);
+    if (id !== rawId) {
+      console.warn(`[keilimInspector] Unknown or aliased kli id "${String(rawId)}" resolved to "${id}"`);
+    }
     clearCurrentVessel();
     currentId = id;
     if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) {
@@ -3876,6 +3900,12 @@ export function createKeilimInspector(
             : inPack(EXTRA_SPECIALIST_KEILIM_IDS, id)
               ? buildExtraSpecialistVessel(id, materials, registerPart, addEffect, { lechemShape: studioShittah().lechemShape })
               : buildArchaeologyArtifact(id, materials, registerPart, addEffect);
+        if (!vessel) {
+          console.warn(`[keilimInspector] Pack builder returned no vessel for "${id}"; falling back to aron_habris`);
+          currentId = 'aron_habris';
+          rawCamera = buildAronHaBris(ctx);
+          break;
+        }
         vesselPivot.add(vessel.root);
         disposeVesselExtras = vessel.disposeExtras;
         rawCamera = {
@@ -3972,7 +4002,7 @@ export function createKeilimInspector(
     applyMaterialStates();
 
     const camera = getCameraPreset(aspect, 0);
-    const kli = INSPECTABLE_KEILIM.find((k) => k.id === id)!;
+    const kli = INSPECTABLE_KEILIM.find((k) => k.id === currentId) ?? INSPECTABLE_KEILIM[0]!;
     return {
       kli,
       camera,
@@ -4114,6 +4144,7 @@ export function createKeilimInspector(
     sliceSheetGeo.dispose();
     sliceSheetMat.dispose();
 
+    group.removeFromParent();
     group.clear();
   }
 

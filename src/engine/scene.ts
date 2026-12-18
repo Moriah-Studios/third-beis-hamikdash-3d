@@ -1083,13 +1083,16 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
         float tbFall = tbRay.y / ${MIST_DEPTH.toFixed(1)};
         float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd : (tbEye - tbEnd) / tbFall);
         // Slow drifting banks, and more light where the ray looks towards the glow.
-        float tbBank = 0.45 + 1.1 * tbTexFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
+        // Smooth bank contrast and peak opacity at night so dark slopes never show patchy bright mist blobs.
+        float tbMistLuma = dot(uMist.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float tbNight = 1.0 - smoothstep(0.05, 0.25, tbMistLuma);
+        float tbBank = mix(0.45, 0.72, tbNight) + mix(1.1, 0.28, tbNight) * tbTexFbm2(vTbWorld.xz * 0.0046 + vec2(uMistTime * 0.0035, uMistTime * 0.0012));
         float tbMist = 1.0 - exp(-uMist.w * max(tbDepth, 0.0) * tbBank);
         float tbToGlow = pow(max(tbHorizonCosine(tbDir), 0.0), 3.0);
         vec3 tbGold = uMist.rgb * (0.62 + 0.55 * tbToGlow);
         // Far off, the mist takes the colour of the horizon, so the last hills still melt into the sky.
         tbGold = mix(tbGold, tbAir, smoothstep(900.0, 3600.0, tbDist));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, tbGold, min(tbMist, 0.80));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, tbGold, min(tbMist, mix(0.80, 0.48, tbNight)));
       }
       gl_FragColor.rgb = mix(gl_FragColor.rgb, tbAir, tbHaze);
     #endif`);

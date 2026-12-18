@@ -91,7 +91,7 @@ import {
   instanceColor,
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
-import { getSharedNoise2D } from './shaders';
+import { getSharedCrackleTexture, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public contracts
@@ -495,6 +495,27 @@ fn pillarFragment(vUv: vec2f, vWorld: vec3f, vRight: vec3f, vToCam: vec3f, camer
 }
 `, [effectNoise]);
 
+const starField = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn starField(d: vec3f, uTime: f32) -> vec3f {
+  var total = vec3f(0.0);
+  for (var layer = 0; layer < 2; layer++) {
+    let scale = select(170.0, 90.0, layer == 0);
+    let p = d * scale;
+    let c = floor(p);
+    let h = tbHash13(c + f32(layer) * 57.0);
+    if (h > 0.972) {
+      let o = vec3f(tbHash13(c + 11.0), tbHash13(c + 23.0), tbHash13(c + 37.0)) * 0.6 + 0.2;
+      let r = length(p - c - o);
+      let mag = pow(max(tbHash13(c + 71.0), 0.0), 5.0);
+      let twinkle = 0.75 + 0.25 * sin(uTime * (1.5 + 4.0 * tbHash13(c + 5.0)) + h * 900.0);
+      let tint = mix(vec3f(0.72, 0.82, 1.0), vec3f(1.0, 0.86, 0.68), tbHash13(c + 91.0));
+      total += tint * (0.16 + 2.6 * mag) * twinkle * (1.0 - smoothstep(0.02, 0.13 + 0.07 * mag, r));
+    }
+  }
+  return total;
+}
+`, [effectNoise]);
+
 // Columns carry albedo and the bevel's two slopes from a single course lookup.
 const dressedStone = (filtered: boolean) => {
   // r187 omits sampler bindings for nearest-only textures, including DataTexture placeholders.
@@ -781,11 +802,12 @@ function syncMaterialMirror(mirror: MaterialMirror): void {
     target.needsUpdate = true;
   }
   if (target.colorWrite !== source.colorWrite) target.colorWrite = source.colorWrite;
-  if (target.polygonOffset !== source.polygonOffset) {
+  if (target.polygonOffset !== source.polygonOffset || target.polygonOffsetFactor !== source.polygonOffsetFactor || target.polygonOffsetUnits !== source.polygonOffsetUnits) {
+    const toggled = target.polygonOffset !== source.polygonOffset;
     target.polygonOffset = source.polygonOffset;
     target.polygonOffsetFactor = source.polygonOffsetFactor;
     target.polygonOffsetUnits = source.polygonOffsetUnits;
-    target.needsUpdate = true;
+    if (toggled) target.needsUpdate = true;
   }
   if (target.clippingPlanes !== source.clippingPlanes) {
     target.clippingPlanes = source.clippingPlanes;
@@ -945,15 +967,16 @@ export function createTslSceneBridge(options: {
 
       const warp = fbm2Fast(pWind.mul(0.9).add(3.0));
       const wisps = fbm2Fast(vec2(pWind.x.mul(0.85), pWind.y.mul(3.3)).add(warp.mul(1.9)));
+      const hair = fbm2Fast(vec2(pWind.x.mul(2.1).add(pWind.y.mul(1.3)), pWind.y.mul(13.0)).add(warp.mul(3.4)));
       const patches = smoothstep(float(0.36), float(0.68), fbm2Fast(pWind.mul(0.55).add(21.0)));
       const cloudMask = smoothstep(float(0.012), float(0.20), d.y);
-      const density = smoothstep(float(0.42), float(0.84), wisps).mul(patches).mul(sn.uClouds).mul(cloudMask);
+      const density = smoothstep(float(0.42), float(0.84), wisps.mul(0.80).add(hair.mul(0.24))).mul(patches).mul(sn.uClouds).mul(cloudMask);
 
       const back = cosGlow.mul(0.5).add(0.5);
       const silver = pow(max(cosGlow, float(0.0)), float(10.0));
-      const reached = mix(float(1.0), pow(back, float(5.0)), sn.uStars);
+      const reached = mix(float(1.0), pow(max(back, float(0.0)), float(5.0)), sn.uStars);
       const lit = clamp(
-        float(0.46).add(back.mul(back).mul(0.54)).mul(float(1.2).sub(density.mul(0.45))),
+        float(0.46).add(back.mul(back).mul(0.54)).mul(float(1.2).sub(density.mul(0.45))).add(hair.sub(0.5).mul(0.35)),
         float(0.0),
         float(1.0),
       ).mul(reached);
@@ -984,23 +1007,11 @@ export function createTslSceneBridge(options: {
       col = mix(horizon, col, smoothstep(float(-0.02), float(0.012), d.y));
 
       if (includeDiscAndStars) {
-        // Twinkling twilight starfield
-        const starUv = vec2(
-          atan(d.z, d.x).mul(0.15915494).add(0.5),
-          asin(clamp(d.y, float(-1.0), float(1.0))).mul(0.31830989).add(0.5),
-        );
-        const cell = starUv.mul(vec2(512, 256));
-        const starSample = sampleNoise2(floor(cell));
-        const radius = length(fract(cell).sub(0.5));
-        const starBright = smoothstep(0.97, 1, starSample).mul(float(1).sub(smoothstep(0.015, 0.22, radius)));
-        const twinkle = float(0.78).add(sin(sn.uTime.mul(2.8).add(starSample.mul(90.0))).mul(0.22));
+        // 2-layer 3D hash-cell starfield (matches WebGL2 SKY_FRAGMENT in scene.ts, no polar pinching)
         col = col.add(
-          vec3(0.92, 0.94, 1.0)
-            .mul(starBright)
-            .mul(twinkle)
+          (starField({ d, uTime: sn.uTime }) as Node<'vec3'>)
             .mul(sn.uStars)
-            .mul(smoothstep(float(0.03), float(0.32), d.y))
-            .mul(2.2),
+            .mul(smoothstep(float(0.03), float(0.32), d.y)),
         );
 
         // Sun / Moon disc & halo
@@ -1088,15 +1099,18 @@ export function createTslSceneBridge(options: {
       const dist = length(ray);
       const dir = ray.div(max(dist, 1e-6));
       const air = horizonColorNode(dir, mainSkyNodes);
-      const layer = (h: Node<'float'>) => exp(max(h.add(58), -20).div(-21));
+      const layer = (h: Node<'float'>) => exp(max(h.add(78), -20).div(-24));
       const end = layer(positionWorld.y);
-      const fall = ray.y.div(21);
+      const fall = ray.y.div(24);
       const depth = dist.mul(select(abs(fall).lessThan(0.01), end, layer(cameraPosition.y).sub(end).div(fall)));
-      const bank = fbm2Fast(positionWorld.xz.mul(0.0046).add(vec2(0.0035, 0.0012).mul(uTime)), true).mul(1.1).add(0.45);
+      const mistLuma = dot(uMist.rgb, vec3(0.2126, 0.7152, 0.0722));
+      const night = float(1).sub(smoothstep(0.05, 0.25, mistLuma));
+      const bankNoise = fbm2Fast(positionWorld.xz.mul(0.0046).add(vec2(0.0035, 0.0012).mul(uTime)), true);
+      const bank = mix(float(0.45), float(0.72), night).add(bankNoise.mul(mix(float(1.1), float(0.28), night)));
       const mist = float(1).sub(exp(uMist.w.negate().mul(max(depth, 0)).mul(bank)));
       const glow = pow(max(horizonCosine(dir, mainSkyNodes), 0), 3);
       const gold = mix(uMist.rgb.mul(glow.mul(0.55).add(0.62)), air, smoothstep(900, 3600, dist));
-      const valley = mix(rgba.rgb, gold, select(uMist.w.greaterThan(0.0005), min(mist, 0.8), float(0)));
+      const valley = mix(rgba.rgb, gold, select(uMist.w.greaterThan(0.0005), min(mist, mix(float(0.8), float(0.48), night)), float(0)));
       const opticalDepth = density.mul(dist);
       return vec4(mix(air, valley, exp(opticalDepth.mul(opticalDepth).negate())), rgba.a);
     };
@@ -1151,7 +1165,11 @@ export function createTslSceneBridge(options: {
       .add(sampleNoise2(positionWorld.xy.mul(4.8).add(19.3)).mul(triW.z));
     const micro = mix(float(0.5), micro1.mul(0.62).add(micro2.mul(0.38)), closeEnv);
     const strataNoise = sampleNoise2(vec2(positionWorld.x.add(positionWorld.z).mul(0.45), positionWorld.y.mul(2.1).add(broad.mul(0.6))));
-    const strataBand = sin(positionWorld.y.mul(2.1).add(broad.mul(0.6)).add(strataNoise.mul(0.35)).mul(6.2831853)).mul(0.5).add(0.5);
+    const strataBand = mix(
+      float(0.5),
+      sin(positionWorld.y.mul(2.1).add(broad.mul(0.6)).add(strataNoise.mul(0.35)).mul(6.2831853)).mul(0.5).add(0.5),
+      step(float(0.001), closeEnv),
+    );
 
     // Dry-stone contour terraces
     const level = positionWorld.y.div(3.4).add(broad.sub(0.5).mul(1.1));
@@ -1168,7 +1186,7 @@ export function createTslSceneBridge(options: {
     const gx = fbm2Fast(p.add(vec2(0.35, 0)).mul(0.5)).sub(g);
     const gz = fbm2Fast(p.add(vec2(0, 0.35)).mul(0.5)).sub(g);
     const coarseNw = normalize(n.sub(vec3(gx, 0, gz).mul(1.15).mul(near)));
-    const em = vec2(0.14 * 2.6, 0.0);
+    const em = vec2(0.14, 0.0);
     const uYz = positionWorld.yz.mul(2.6);
     const uXz = positionWorld.xz.mul(2.6);
     const uXy = positionWorld.xy.mul(2.6);
@@ -1293,15 +1311,18 @@ export function createTslSceneBridge(options: {
     mat.colorNode = Fn(() => {
       if (!near) {
         const tone = mix(noise.mul(0.32).add(0.84), noise.mul(0.48).add(0.76), leaf);
-        return materialColor.mul(tone).mul(leaf.mul(0.10).add(1));
+        const base = materialColor.rgb.mul(tone);
+        return mix(base, base.mul(1.16).add(vec3(0.016, 0.014, 0.009)), leaf.mul(0.65));
       }
       const tone = mix(noise, float(0.56), far.mul(0.7));
       const diffuse = mix(tone.mul(0.4).add(0.8), tone.mul(1.15).add(0.38), leaf);
       const silver = smoothstep(0.5, 0.72, sampleNoise3(positionWorld.mul(3.1).add(7)))
         .mul(float(1).sub(far.mul(0.5))).mul(leaf);
       // setupDiffuseColor multiplies in both the painted canopy and the instance tint.
-      return materialColor.mul(diffuse).mul(vec3(1).add(vec3(0.24, 0.25, 0.18).mul(silver)))
-        .mul(far.mul(leaf).mul(0.18).add(1));
+      const base = materialColor.rgb.mul(diffuse);
+      const luma = dot(base, vec3(0.3, 0.55, 0.15));
+      const underside = mix(base, vec3(1.42, 1.46, 1.26).mul(luma), silver.mul(0.55));
+      return mix(underside, underside.mul(1.18).add(vec3(0.018, 0.016, 0.010)), far.mul(leaf));
     })();
     return mat;
   };
@@ -1401,7 +1422,8 @@ export function createTslSceneBridge(options: {
     const tilt = waveSlope(q).mul(ripple).mul(near);
     const nView = normalize(normalViewGeometry.sub(tbT.mul(tilt.x)).sub(tbB.mul(tilt.y)));
     mat.normalNode = nView;
-    mat.roughnessNode = sqrt(dot(ripple, ripple).mul(float(1).sub(near.mul(near))).add(0.0064));
+    const baseRoughSq = src.roughness * src.roughness;
+    mat.roughnessNode = sqrt(dot(ripple, ripple).mul(float(1).sub(near.mul(near))).add(baseRoughSq));
 
     const tbEye = normalize(positionView.negate());
     const fresnel = pow(float(1).sub(clamp(abs(dot(nView, tbEye)), 0, 1)), 4).mul(0.965).add(0.035);
@@ -1438,6 +1460,22 @@ export function createTslSceneBridge(options: {
     const sunGain = clamp(length(mainSkyNodes.uSunRad).mul(0.28), float(0.08), float(1.4));
     const tbLine = max(tbNet.sub(1.3), vec3(0));
     mat.emissiveNode = floorCol.mul(tbLine).mul(tbLine).mul(0.18).mul(open).div(cover).mul(sunGain);
+    // Boost sky/environment reflection on clear water (matches WebGL2 WATER_LIGHT indirectSpecular *= 2.2 / tbCover).
+    const waterBaseKey = mat.customProgramCacheKey.bind(mat);
+    mat.customProgramCacheKey = () => 'tb-water-light/' + waterBaseKey();
+    const waterSetup = mat.setupLightingModel.bind(mat);
+    mat.setupLightingModel = () => {
+      const model = waterSetup();
+      const indirect = model.indirect.bind(model);
+      model.indirect = (builder) => {
+        indirect(builder);
+        const { reflectedLight } = builder.context as {
+          reflectedLight: Record<'directDiffuse' | 'directSpecular' | 'indirectDiffuse' | 'indirectSpecular', Node<'vec3'>>;
+        };
+        reflectedLight.indirectSpecular.mulAssign(float(2.2).div(cover));
+      };
+      return model;
+    };
     // The film's RGBA vertex color carries its edge fade. Water replaces the painted RGB.
     if (src.customProgramCacheKey() === 'festival-film') {
       mat.vertexColors = false;
@@ -1452,63 +1490,203 @@ export function createTslSceneBridge(options: {
   const createHearthMaterial = (
     src: THREE.MeshStandardMaterial,
     kind: 'ash' | 'coal' | 'log' | 'hearth',
+    mesh?: THREE.Mesh,
   ): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
     const u = effectUniforms(src);
     const uTime = bindUniform(u.uHTime, 0);
-    const gain = bindUniform(u.uHIntensity, 1).mul(bindUniform(u.uHHeat, 1));
-    const hearth = positionLocal.mul(bindUniform(u.uHFrequency, 1));
+    const uIntensity = bindUniform(u.uHIntensity, 1);
+    const uHeat = bindUniform(u.uHHeat, 1);
+    const uFrequency = bindUniform(u.uHFrequency, 1);
+    const hearth = positionLocal.mul(uFrequency);
+    const nGeo = normalize(normalGeometry);
 
-    mat.colorNode = Fn(() => {
-      const n = sampleNoise3(hearth.mul(kind === 'ash' ? 9.0 : 16.0));
-      const ashCol = mix(vec3(0.013, 0.010, 0.008), vec3(0.18, 0.16, 0.14), n);
-      if (kind === 'ash') return ashCol;
-      const coalCol = mix(vec3(0.008, 0.006, 0.005), vec3(0.028, 0.016, 0.012), n);
-      if (kind === 'coal') return coalCol;
+    const hasGrain = Boolean(mesh?.geometry.hasAttribute('aGrain'));
+    const hasLog = Boolean(mesh?.geometry.hasAttribute('aLog'));
+    const hasKind = Boolean(mesh?.geometry.hasAttribute('aKind'));
+    const vGrain = hasGrain ? attribute('aGrain', 'vec3') : vec3(0, 0, 0);
+    const vLog = hasLog ? attribute('aLog', 'vec3') : vec3(0, 0, 0);
+    const vKind = kind === 'ash' ? float(0) : kind === 'coal' ? float(1) : kind === 'log' ? float(2) : (hasKind ? attribute('aKind', 'float') : float(2));
+
+    const crackleTex = kind === 'ash' ? null : getSharedCrackleTexture();
+    const tbCrackleTex = (p: Node<'vec3'>, n: Node<'vec3'>): Node<'vec2'> => {
+      if (!crackleTex) return vec2(0.5, 0.5);
+      const a = abs(n);
+      const w2 = a.mul(a);
+      const w4 = w2.mul(w2);
+      const w = w4.div(w4.x.add(w4.y).add(w4.z).add(1e-5));
+      const cx = texture(crackleTex, p.yz.mul(0.125));
+      const cy = texture(crackleTex, p.xz.mul(0.125));
+      const cz = texture(crackleTex, p.xy.mul(0.125));
+      const distAvg = cx.r.mul(w.x).add(cy.r.mul(w.y)).add(cz.r.mul(w.z));
+      const distMin = min(cx.r, min(cy.r, cz.r));
+      const dist = mix(distAvg, distMin, float(1).sub(max(w.x, max(w.y, w.z))).mul(0.35));
+      const tone = clamp(
+        float(0.5)
+          .add(cx.b.sub(0.5).mul(w.x)).add(cy.b.sub(0.5).mul(w.y)).add(cz.b.sub(0.5).mul(w.z))
+          .add(cx.a.sub(0.5).mul(0.45).mul(w.x)).add(cy.a.sub(0.5).mul(0.45).mul(w.y)).add(cz.a.sub(0.5).mul(0.45).mul(w.z)),
+        float(0),
+        float(1),
+      );
+      return vec2(dist, tone);
+    };
+
+    const uChar = vec3(0.007, 0.005, 0.004);
+    const uBark = vec3(0.017, 0.010, 0.006);
+    const uDryBark = vec3(0.088, 0.058, 0.042);
+    const uWood = vec3(0.195, 0.094, 0.036);
+    const uAshDark = vec3(0.012, 0.009, 0.007);
+    const uAshPale = vec3(0.195, 0.172, 0.150);
+    const uCoal = vec3(0.011, 0.007, 0.006);
+
+    const evalAsh = () => {
       const r = length(hearth.xz);
-      const charMask = float(1.0).sub(smoothstep(float(0.28), float(0.82), r));
-      const logCol = mix(vec3(0.16, 0.09, 0.04).mul(float(0.75).add(n.mul(0.45))), vec3(0.009, 0.007, 0.005), charMask);
-      if (kind === 'log') return logCol;
-      const k = attribute('aKind', 'float');
-      return select(k.lessThan(0.5), ashCol, select(k.lessThan(1.5), coalCol, logCol));
-    })();
+      const lump = sampleNoise3(hearth.mul(5.2)).mul(0.55)
+        .add(sampleNoise3(hearth.mul(10.5).add(11.7)).mul(0.30))
+        .add(sampleNoise3(hearth.mul(21.2).add(23.4)).mul(0.15));
+      const grit = sampleNoise3(hearth.mul(47.0)).mul(0.6).add(sampleNoise3(hearth.mul(110.0)).mul(0.4));
+      const patch = sampleNoise3(hearth.mul(2.3).add(17.0)).mul(0.65)
+        .add(sampleNoise3(hearth.mul(4.7).add(28.7)).mul(0.35));
+      const hot = smoothstep(float(1.2), float(1.6), uHeat);
+      const pale = smoothstep(float(0.36), float(0.66), patch.mul(0.62).add(lump.mul(0.30)).add(r.mul(0.10)))
+        .mul(float(1).sub(hot.mul(0.80)));
+      let col: Node<'vec3'> = mix(uAshDark, uAshPale.mul(1.25), pale).mul(grit.mul(0.60).add(0.66));
+      col = mix(col, uChar, smoothstep(float(0.66), float(0.78), sampleNoise3(hearth.mul(21.0).add(3.0))).mul(0.75));
+      const rimFade = smoothstep(float(0.74), float(0.98), r.add(lump.sub(0.5).mul(0.16)));
+      col = mix(col, uAshDark.mul(0.55), rimFade.mul(0.75));
+      const breath = float(0.72).add(sin(uTime.mul(1.3).add(patch.mul(19.0))).mul(sin(uTime.mul(0.57).add(hearth.x.mul(5.0)))).mul(0.28));
+      const vein = float(1).sub(smoothstep(float(0), float(0.10), abs(sampleNoise3(hearth.mul(12.0).add(8.0)).sub(0.5)).add(abs(lump.sub(0.5)).mul(0.28))));
+      const live = smoothstep(float(0.46), float(0.74), sampleNoise3(hearth.mul(4.1).add(41.0)).mul(0.7).add(lump.mul(0.4)).sub(smoothstep(float(0.35), float(0.95), r).mul(0.30)));
+      const glow = live.mul(smoothstep(float(0.50), float(0.80), grit).mul(0.75).add(vein.mul(0.40).mul(smoothstep(float(0.35), float(0.65), grit)))).mul(breath)
+        .add(hot.mul(float(0.10).add(smoothstep(float(0.30), float(0.75), patch).mul(0.34)).add(grit.mul(lump).mul(0.30))).mul(breath).mul(float(1).sub(smoothstep(float(0.55), float(1), r))))
+        .mul(float(1).sub(rimFade));
+      const height = lump.mul(0.055).add(sampleNoise3(hearth.mul(15.0)).mul(0.022)).add(grit.mul(0.009)).mul(float(1).sub(rimFade.mul(0.6)));
+      return { col, glow, height };
+    };
 
-    const emission = Fn(() => {
-      const pulse = float(0.82).add(sin(uTime.mul(3.4).add(hearth.x.mul(7.0)).add(hearth.z.mul(5.3))).mul(0.18));
-      const hotNoise = sampleNoise3(hearth.mul(12.0).add(vec3(0.0, uTime.mul(0.25), 0.0)));
-      const fineCrack = sampleNoise3(hearth.mul(26.0).add(vec3(4.1, uTime.mul(0.18), -2.7)));
+    const evalCoal = () => {
+      const seed = vLog.x.mul(53.0);
+      const grit = sampleNoise3(hearth.mul(70.0).add(seed)).mul(0.55).add(sampleNoise3(hearth.mul(160.0)).mul(0.45));
+      const cell = tbCrackleTex(hearth.mul(21.0).add(seed).add(sampleNoise3(hearth.mul(37.0)).sub(0.5).mul(0.9)), nGeo);
+      const split = cell.x.mul(1.4);
+      const crack = float(1).sub(smoothstep(float(0.02), float(0.22), split));
+      const dust = smoothstep(float(0.25), float(0.9), nGeo.y)
+        .mul(smoothstep(float(0.40), float(0.72), sampleNoise3(hearth.mul(24.0).add(seed.mul(2))).mul(0.65).add(grit.mul(0.45))));
+      const col = mix(uCoal.mul(grit.mul(1.1).add(0.45)), uAshPale.mul(0.95), dust.mul(mix(float(0.50), float(0.20), vLog.y)))
+        .mul(float(1).sub(crack.mul(0.7)));
+      const breath = float(0.66).add(sin(uTime.mul(mix(float(0.9), float(1.9), vLog.x)).add(seed)).mul(sin(uTime.mul(0.61).add(seed.mul(1.7)))).mul(0.34));
+      const under = float(1).sub(smoothstep(float(-0.75), float(0.25), nGeo.y));
+      const broken = smoothstep(float(0.42), float(0.68), sampleNoise3(hearth.mul(31.0).add(seed.mul(3))));
+      const glow = float(1).sub(smoothstep(float(0), float(0.16), split)).mul(vLog.y.mul(0.40).add(0.10)).mul(broken)
+        .add(under.mul(vLog.y.mul(0.55).add(0.30)).mul(grit.mul(0.7).add(0.55)))
+        .add(smoothstep(float(0.72), float(1), vLog.y).mul(smoothstep(float(0.45), float(0.75), sampleNoise3(hearth.mul(11.0).add(seed)))).mul(0.5))
+        .mul(breath).mul(float(1).sub(dust.mul(0.6)));
+      const height = grit.mul(0.0022).sub(crack.mul(0.006));
+      return { col, glow, height };
+    };
+
+    const evalLog = () => {
+      const seed = vLog.x.mul(37.0);
       const r = length(hearth.xz);
-      const centerHeat = float(1.0).sub(smoothstep(float(0.18), float(1.25), r));
-      const coalEmit = () => {
-        const heat = clamp(
-          smoothstep(float(0.16), float(0.80), hotNoise.mul(0.65).add(fineCrack.mul(0.35)))
-            .mul(float(0.35).add(centerHeat.mul(0.65)))
-            .mul(pulse),
-          float(0.0),
-          float(1.0),
-        );
-        // Deep crimson -> fiery red-orange -> incandescent amber core (compressed cleanly for bloom)
-        let emberCol: Node<'vec3'> = mix(vec3(0.52, 0.025, 0.003), vec3(1.9, 0.34, 0.022), smoothstep(float(0.08), float(0.55), heat));
-        emberCol = mix(emberCol, vec3(3.4, 1.25, 0.16), smoothstep(float(0.55), float(0.95), heat));
-        return emberCol.mul(heat.mul(1.85));
-      };
-      const ashEmit = () => {
-        const ember = smoothstep(float(0.48), float(0.86), hotNoise).mul(centerHeat).mul(pulse);
-        return mix(vec3(0.65, 0.05, 0.005), vec3(1.8, 0.42, 0.04), ember).mul(ember.mul(0.85));
-      };
-      const logEmit = () => {
-        const crack = smoothstep(float(0.56), float(0.88), hotNoise.mul(0.6).add(fineCrack.mul(0.4))).mul(centerHeat).mul(pulse);
-        return mix(vec3(0.85, 0.08, 0.008), vec3(2.4, 0.62, 0.06), crack).mul(crack.mul(1.25));
-      };
-      if (kind === 'coal') return coalEmit();
-      if (kind === 'ash') return ashEmit();
-      if (kind === 'log') return logEmit();
-      const k = attribute('aKind', 'float');
-      return select(k.lessThan(0.5), ashEmit(), select(k.lessThan(1.5), coalEmit(), logEmit()));
-    })();
+      const inVec = normalize(vec3(hearth.x.negate(), float(-0.42), hearth.z.negate()).add(1e-4));
+      const inward = dot(nGeo, inVec).mul(0.5).add(0.5);
+      const burn = float(1).sub(smoothstep(float(0.30), float(0.82), r.add(sampleNoise3(hearth.mul(5.0).add(seed)).sub(0.5).mul(0.34)).add(hearth.y.mul(0.10))));
+      const g = vGrain.add(vec3(0, 0, seed));
+      const gN = select(vLog.z.greaterThan(1.5), vec3(0, 0, 1), normalize(vec3(vGrain.x, vGrain.y, float(0)).add(vec3(1e-4, 0, 0))));
+      const fibre = sampleNoise3(g.mul(vec3(58.0, 58.0, 5.0))).mul(0.6).add(sampleNoise3(g.mul(vec3(130.0, 130.0, 14.0))).mul(0.4));
+      const w12 = sampleNoise3Pair(g.mul(19.0)).sub(0.5);
+      const warp = vec3(w12, sampleNoise3(g.mul(23.0).add(3.0)).sub(0.5));
+      const scaleCell = tbCrackleTex(g.mul(vec3(17.0, 17.0, 10.5)).add(warp.mul(0.75)), gN);
+      const fineCell = tbCrackleTex(g.mul(vec3(43.0, 43.0, 15.0)).add(warp.mul(1.3)).add(9.0), gN);
+      const plates = smoothstep(float(0), float(0.42), scaleCell.x)
+        .mul(smoothstep(float(0), float(0.4), fineCell.x).mul(0.38).add(0.62))
+        .mul(scaleCell.y.mul(0.30).add(0.70));
+      const gape = float(0.02).add(smoothstep(float(0.30), float(0.75), sampleNoise3(g.mul(vec3(13.0, 13.0, 8.0)).add(33.0))).mul(0.16));
+      const crack = max(
+        float(1).sub(smoothstep(float(0), gape.add(0.05), scaleCell.x)),
+        float(1).sub(smoothstep(float(0), float(0.14), fineCell.x)).mul(0.5),
+      );
+      const fissure = float(1).sub(smoothstep(float(0), gape, scaleCell.x));
+      const species = select(
+        vLog.y.lessThan(0.5),
+        vec3(1.0, 1.02, 1.04),
+        select(vLog.y.lessThan(1.5), vec3(1.0, 0.94, 0.84), vec3(1.14, 0.92, 0.76)),
+      );
+      const barkC = mix(uBark, uDryBark, smoothstep(float(0.25), float(0.85), plates.mul(0.7).add(fibre.mul(0.45))).mul(0.62)).mul(species);
+      const rings = sin(length(vGrain.xy).mul(190.0).add(sampleNoise3(g.mul(20.0)).mul(4.0))).mul(0.5).add(0.5);
+      const woodC = uWood.mul(species).mul(fibre.mul(0.42).add(0.58)).mul(select(vLog.z.greaterThan(1.5), rings.mul(0.28).add(0.72), float(0.92)));
+      let col: Node<'vec3'> = mix(barkC, woodC, step(float(0.5), vLog.z));
+      col = mix(col, uChar.mul(fibre.mul(0.9).add(0.7)), smoothstep(float(0.02), float(0.42), burn.add(fibre.sub(0.5).mul(0.25))));
+      col = col.mul(float(1).sub(crack.mul(0.72))).mul(scaleCell.y.mul(0.55).add(0.70));
+      const dust = smoothstep(float(0.35), float(0.95), nGeo.y)
+        .mul(smoothstep(float(0.42), float(0.75), sampleNoise3(hearth.mul(13.0).add(seed)).mul(0.7).add(fibre.mul(0.4))))
+        .mul(smoothstep(float(0.15), float(0.6), burn));
+      col = mix(col, uAshPale.mul(fibre.mul(0.4).add(0.7)), dust.mul(0.62).mul(float(1).sub(crack)));
+      const breath = float(0.70).add(sin(uTime.mul(1.7).add(seed).add(hearth.y.mul(5.0))).mul(sin(uTime.mul(0.71).add(hearth.x.mul(4.0)).add(seed.mul(2)))).mul(0.30));
+      const live = smoothstep(float(0.30), float(0.95), burn.mul(inward.mul(0.85).add(0.35)).add(sampleNoise3(hearth.mul(6.5).add(13.0).add(seed)).sub(0.5).mul(0.55)));
+      const glow = fissure.mul(live).mul(breath).add(pow(max(live, float(0)), 3.0).mul(0.16).mul(breath).mul(fibre.add(0.5)));
+      const height = fibre.mul(0.0035).sub(crack.mul(0.005)).add(plates.mul(0.011));
+      return { col, glow, height };
+    };
 
-    mat.emissiveNode = emission.mul(gain);
+    const ash = kind === 'ash' || kind === 'hearth' ? evalAsh() : null;
+    const coal = kind === 'coal' || kind === 'hearth' ? evalCoal() : null;
+    const log = kind === 'log' || kind === 'hearth' ? evalLog() : null;
+    const col = kind === 'ash' ? ash!.col
+      : kind === 'coal' ? coal!.col
+        : kind === 'log' ? log!.col
+          : select(vKind.lessThan(0.5), ash!.col, select(vKind.lessThan(1.5), coal!.col, log!.col));
+    const glow = kind === 'ash' ? ash!.glow
+      : kind === 'coal' ? coal!.glow
+        : kind === 'log' ? log!.glow
+          : select(vKind.lessThan(0.5), ash!.glow, select(vKind.lessThan(1.5), coal!.glow, log!.glow));
+    const height = kind === 'ash' ? ash!.height
+      : kind === 'coal' ? coal!.height
+        : kind === 'log' ? log!.height
+          : select(vKind.lessThan(0.5), ash!.height, select(vKind.lessThan(1.5), coal!.height, log!.height));
+
+    mat.colorNode = col;
+
+    // Height-field bump normal (matches WebGL2 shaders.ts:935-947)
+    const tbScale = length(dFdx(hearth)).add(length(dFdy(hearth)));
+    const tbKeep = float(1).sub(smoothstep(float(0.012), float(0.07), tbScale));
+    const tbSlope = vec2(dFdx(height), dFdy(height)).div(max(uFrequency, float(1e-4))).mul(1.6).mul(tbKeep);
+    const tbDx = dFdx(positionView.negate());
+    const tbDy = dFdy(positionView.negate());
+    const tbUnit = length(tbDx).div(max(length(dFdx(positionLocal)), float(1e-9)));
+    const tbR1 = cross(tbDy, normalView);
+    const tbR2 = cross(normalView, tbDx);
+    const tbDet = dot(tbDx, tbR1);
+    const tbGrad = sign(tbDet).mul(tbSlope.x.mul(tbR1).add(tbSlope.y.mul(tbR2))).mul(tbUnit);
+    mat.normalNode = normalize(normalView.mul(max(abs(tbDet), float(1e-12))).sub(tbGrad));
+
+    // Stationary crimson-to-amber ember emission ramp (matches WebGL2 shaders.ts:949-953)
+    const clampedGlow = clamp(glow.mul(uHeat), float(0), float(1.4));
+    let emberCol: Node<'vec3'> = mix(vec3(0.42, 0.012, 0.001), vec3(1.0, 0.085, 0.006), smoothstep(float(0.04), float(0.42), clampedGlow));
+    emberCol = mix(emberCol, vec3(1.0, 0.30, 0.035), smoothstep(float(0.45), float(1.15), clampedGlow));
+    mat.emissiveNode = emberCol.mul(clampedGlow).mul(2.7).mul(uIntensity);
+
+    // Compress nearby fire-lamp diffuse so wood/coals do not bleach white (matches WebGL2 shaders.ts:954-958)
+    const hearthBaseKey = mat.customProgramCacheKey.bind(mat);
+    mat.customProgramCacheKey = () => `tb-hearth-${kind}/` + hearthBaseKey();
+    const hearthSetup = mat.setupLightingModel.bind(mat);
+    mat.setupLightingModel = () => {
+      const model = hearthSetup();
+      const indirect = model.indirect.bind(model);
+      model.indirect = (builder) => {
+        indirect(builder);
+        const { reflectedLight } = builder.context as {
+          reflectedLight: Record<'directDiffuse' | 'directSpecular' | 'indirectDiffuse' | 'indirectSpecular', Node<'vec3'>>;
+        };
+        const lum = dot(reflectedLight.directDiffuse, vec3(0.3, 0.6, 0.1));
+        const muted = mix(vec3(lum), reflectedLight.directDiffuse, float(kind === 'ash' ? 0.25 : 0.55));
+        const peak = max(muted.r, muted.g);
+        reflectedLight.directDiffuse.assign(muted.div(float(1.0).add(peak.mul(3.2))));
+        reflectedLight.directSpecular.mulAssign(0.15);
+      };
+      return model;
+    };
     return mat;
   };
 
@@ -1663,6 +1841,49 @@ export function createTslSceneBridge(options: {
     const centre = vec3(0, 1.3, 0);
     const aSlice = attribute('aSlice', 'float');
 
+    const evalFlameVolume = (p: Node<'vec3'>) => {
+      const eyeObj = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+      const along = normalize(p.sub(eyeObj));
+      const drift = vec3(p.x, p.y.mul(0.72).sub(time.mul(1.35)), p.z).mul(1.55).add(seed);
+      const roll = sampleNoise3Pair(drift).sub(0.5);
+      const xz = p.xz.add(roll.mul(p.y.mul(0.42).add(0.1)));
+      const warped = vec3(xz.x, p.y, xz.y);
+      // Anti-comb projection along the line of sight so fine licks bridge across slices.
+      const f = warped.sub(along.mul(dot(warped.sub(centre), along).mul(0.8)));
+      const radius = length(xz).mul(p.y.mul(0.2).add(1));
+      const tongue = smoothstep(0.12, 0.88, sampleNoise2(f.xz.mul(3.1).add(vec2(0.42, -0.33).mul(time)).add(seed)));
+      const top = mix(float(0.75), float(2.35), exp(radius.mul(radius).mul(-2))).mul(tongue.mul(0.8).add(0.55));
+      const h = p.y.div(top);
+      const lick = vec3(f.x.mul(3.3).add(roll.x.mul(1.6)), f.y.mul(1.45).sub(time.mul(2.35)), f.z.mul(3.3).add(roll.y.mul(1.6))).add(seed.mul(1.7));
+      const fine = sampleNoise3(lick.mul(vec3(2.3, 1.7, 2.3)).add(vec3(0, time.mul(-1.3), 4.1)));
+      const tear = sampleNoise3(lick).mul(0.48)
+        .add(fine.mul(0.33))
+        .add(sampleNoise3(lick.mul(vec3(4.9, 3.1, 4.9)).add(vec3(9.2, time.mul(-2.1), 0.0))).mul(0.19));
+      const baseThin = mix(float(0.42), float(1.0), smoothstep(0.45, 1.05, p.y));
+      const inBounds = step(float(0.0), p.y)
+        .mul(step(p.y, float(2.95)))
+        .mul(step(dot(p.xz, p.xz), float(1.45)))
+        .mul(step(radius, float(1.05)))
+        .mul(step(h, float(1.75)));
+      const rawDensity = tear.mul(2.5).sub(0.66).sub(h.mul(0.92))
+        .mul(float(1).sub(smoothstep(0.55, 1, radius))).mul(smoothstep(0.02, 0.28, p.y))
+        .mul(baseThin);
+      const density = rawDensity.mul(inBounds).mul(step(float(0.004), rawDensity));
+      const heat = clamp(
+        density.mul(2.4).mul(float(1.15).sub(h.mul(0.5))).mul(float(1.10).sub(radius.mul(0.40))).add(fine.sub(0.5).mul(0.24)),
+        0,
+        1,
+      );
+      let col: Node<'vec3'> = mix(vec3(0.70, 0.050, 0.002), vec3(1.60, 0.270, 0.016), smoothstep(0.00, 0.20, heat));
+      col = mix(col, vec3(2.9, 0.90, 0.085), smoothstep(0.14, 0.44, heat));
+      col = mix(col, vec3(4.3, 1.62, 0.22), smoothstep(0.36, 0.84, heat));
+      // Smoke begins inside the last red wisps.
+      col = col.mul(float(1.0).sub(smoothstep(0.70, 1.45, h).mul(0.45)));
+      const thick = smoothstep(0, 0.14, density).mul(depth).mul(3.6).mul(mix(float(0.40), float(1.0), smoothstep(0.55, 1.25, p.y)));
+      const alpha = float(1).sub(exp(thick.negate())).mul(clamp(intensity, 0, 1));
+      return { col, alpha };
+    };
+
     if (hasSparks) {
       mat.blending = THREE.CustomBlending;
       mat.blendSrc = THREE.OneFactor;
@@ -1691,7 +1912,7 @@ export function createTslSceneBridge(options: {
         const angle = fract(aSeed.z.add(k.mul(0.618034))).mul(2 * Math.PI);
         const rad = sqrt(fract(aSeed.w.add(k.mul(0.754878)))).mul(uRadius).mul(0.75).mul(float(1).sub(life.mul(0.4)));
         const curl = uRadius.mul(0.32).mul(life);
-        const height = uRise.mul(aSeed.w.mul(0.55).add(0.45)).mul(float(1).sub(pow(float(1).sub(life), 1.7)));
+        const height = uRise.mul(aSeed.w.mul(0.55).add(0.45)).mul(float(1).sub(pow(max(float(1).sub(life), float(0.0001)), 1.7)));
         const spCenter = vec3(
           cos(angle).mul(rad).add(sin(life.mul(9).add(aSeed.x.mul(40))).mul(curl)),
           uRadius.mul(0.25).add(height),
@@ -1703,24 +1924,8 @@ export function createTslSceneBridge(options: {
       })();
 
       mat.colorNode = Fn(() => {
-        const p = positionLocal;
-        const drift = vec3(p.x, p.y.mul(0.72).sub(time.mul(1.35)), p.z).mul(1.55).add(seed);
-        const roll = sampleNoise3Pair(drift).sub(0.5);
-        const xz = p.xz.add(roll.mul(p.y.mul(0.42).add(0.1)));
-        const radius = length(xz).mul(p.y.mul(0.2).add(1));
-        const tongue = smoothstep(0.12, 0.88, sampleNoise2(xz.mul(3.1).add(vec2(0.42, -0.33).mul(time)).add(seed)));
-        const top = mix(float(0.75), float(2.35), exp(radius.mul(radius).mul(-2))).mul(tongue.mul(0.8).add(0.55));
-        const h = p.y.div(top);
-        const lick = vec3(xz.x.mul(3.3), p.y.mul(1.45).sub(time.mul(2.35)), xz.y.mul(3.3)).add(seed);
-        const fine = sampleNoise3(lick.mul(vec3(2.3, 1.7, 2.3)).add(vec3(0, time.mul(-1.3), 4.1)));
-        const tear = sampleNoise3(lick).mul(0.62).add(fine.mul(0.38));
-        const density = tear.mul(2.5).sub(0.66).sub(h.mul(0.92))
-          .mul(float(1).sub(smoothstep(0.55, 1, radius))).mul(smoothstep(0.02, 0.28, p.y));
-        const heat = clamp(density.mul(2.4).mul(float(1.15).sub(h.mul(0.5))), 0, 1);
-        const red = mix(vec3(0.7, 0.05, 0.002), vec3(2.9, 0.90, 0.085), smoothstep(0, 0.44, heat));
-        const hot = mix(red, vec3(4.3, 1.62, 0.22), smoothstep(0.36, 0.84, heat));
-        const alpha = float(1).sub(exp(smoothstep(0, 0.14, density).mul(depth).mul(-3.6))).mul(clamp(intensity, 0, 1));
-        const flameCol = vec4(hot.mul(max(intensity, 1)).mul(alpha), alpha);
+        const { col, alpha } = evalFlameVolume(positionLocal);
+        const flameCol = vec4(col.mul(max(intensity, 1)).mul(alpha), alpha);
 
         const spUv = positionGeometry.xy.mul(0.5);
         const spFade = float(1).sub(smoothstep(0.1, 0.5, length(spUv)))
@@ -1743,25 +1948,9 @@ export function createTslSceneBridge(options: {
     })();
 
     mat.colorNode = Fn(() => {
-      const p = positionLocal;
-      const drift = vec3(p.x, p.y.mul(0.72).sub(time.mul(1.35)), p.z).mul(1.55).add(seed);
-      const roll = sampleNoise3Pair(drift).sub(0.5);
-      const xz = p.xz.add(roll.mul(p.y.mul(0.42).add(0.1)));
-      const radius = length(xz).mul(p.y.mul(0.2).add(1));
-      const tongue = smoothstep(0.12, 0.88, sampleNoise2(xz.mul(3.1).add(vec2(0.42, -0.33).mul(time)).add(seed)));
-      const top = mix(float(0.75), float(2.35), exp(radius.mul(radius).mul(-2))).mul(tongue.mul(0.8).add(0.55));
-      const h = p.y.div(top);
-      const lick = vec3(xz.x.mul(3.3), p.y.mul(1.45).sub(time.mul(2.35)), xz.y.mul(3.3)).add(seed);
-      const fine = sampleNoise3(lick.mul(vec3(2.3, 1.7, 2.3)).add(vec3(0, time.mul(-1.3), 4.1)));
-      const tear = sampleNoise3(lick).mul(0.62).add(fine.mul(0.38));
-      const density = tear.mul(2.5).sub(0.66).sub(h.mul(0.92))
-        .mul(float(1).sub(smoothstep(0.55, 1, radius))).mul(smoothstep(0.02, 0.28, p.y));
-      const heat = clamp(density.mul(2.4).mul(float(1.15).sub(h.mul(0.5))), 0, 1);
-      const red = mix(vec3(0.7, 0.05, 0.002), vec3(2.9, 0.90, 0.085), smoothstep(0, 0.44, heat));
-      const hot = mix(red, vec3(4.3, 1.62, 0.22), smoothstep(0.36, 0.84, heat));
+      const { col, alpha } = evalFlameVolume(positionLocal);
       // Beer-Lambert transmittance keeps the 16- and 34-slice quality modes consistent.
-      const alpha = float(1).sub(exp(smoothstep(0, 0.14, density).mul(depth).mul(-3.6)));
-      return vec4(hot.mul(max(intensity, 1)), alpha.mul(clamp(intensity, 0, 1)));
+      return vec4(col.mul(max(intensity, 1)), alpha);
     })();
 
     bridgeShaderHandle(src, mat);
@@ -1789,7 +1978,7 @@ export function createTslSceneBridge(options: {
       const angle = fract(seed.z.add(k.mul(0.618034))).mul(2 * Math.PI);
       const rad = sqrt(fract(seed.w.add(k.mul(0.754878)))).mul(uRadius).mul(0.75).mul(float(1).sub(life.mul(0.4)));
       const curl = uRadius.mul(0.32).mul(life);
-      const height = uRise.mul(seed.w.mul(0.55).add(0.45)).mul(float(1).sub(pow(float(1).sub(life), 1.7)));
+      const height = uRise.mul(seed.w.mul(0.55).add(0.45)).mul(float(1).sub(pow(max(float(1).sub(life), float(0.0001)), 1.7)));
       const center = vec3(
         cos(angle).mul(rad).add(sin(life.mul(9).add(seed.x.mul(40))).mul(curl)),
         uRadius.mul(0.25).add(height),
@@ -2445,7 +2634,9 @@ export function createTslSceneBridge(options: {
         const map = texture(src.map);
         const course = geo.hasAttribute('course') ? attribute('course', 'float') : float(0);
         const filtered = src.map.minFilter !== THREE.NearestFilter || src.map.magFilter !== THREE.NearestFilter;
-        const block = (dressedStone(filtered)({ pdP: coords, vCourse: course, photoMap: map, photoSampler: map }) as Node<'mat3'>).toVar();
+        const block = (dressedStone(filtered)(
+          filtered ? { pdP: coords, vCourse: course, photoMap: map, photoSampler: map } : { pdP: coords, vCourse: course, photoMap: map },
+        ) as Node<'mat3'>).toVar();
         mat.colorNode = block.mul(vec3(1, 0, 0));
         const tilt = block.mul(vec3(0, 1, 0));
         const vertical = normalize(cameraViewMatrix.mul(vec4(up, 0)).xyz);
@@ -2459,7 +2650,7 @@ export function createTslSceneBridge(options: {
         const dx = length(dFdx(p)), dy = length(dFdy(p));
         const metric = mix(min(dx, dy), max(dx, dy), float(0.3));
         const near = float(1).sub(smoothstep(0.1, 0.32, min(dx, dy)));
-        const tone = (c: Node<'vec3'>) => pow(c, vec3(0.8, 0.82, 0.86)).mul(vec3(0.8, 0.765, 0.7));
+        const tone = (c: Node<'vec3'>) => pow(max(c, vec3(0)), vec3(0.8, 0.82, 0.86)).mul(vec3(0.8, 0.765, 0.7));
         const calm = tone(texture(src.map, coords).level(float(3.5)).rgb);
         const paved = near.mul(smoothstep(0.1, 0.28, dot(calm, vec3(0.333))));
         const cell = vec2(p.x.div(1.05).add(floor(p.y.div(0.62)).mul(0.37)), p.y.div(0.62));
@@ -2725,13 +2916,13 @@ export function createTslSceneBridge(options: {
       } else if (cacheKey.startsWith('tb-water-') || cacheKey === 'festival-film') {
         nodeMat = createWaterMaterial(src, mesh);
       } else if (cacheKey === 'tb-hearth-ash') {
-        nodeMat = createHearthMaterial(src, 'ash');
+        nodeMat = createHearthMaterial(src, 'ash', mesh);
       } else if (cacheKey === 'tb-hearth-coal') {
-        nodeMat = createHearthMaterial(src, 'coal');
+        nodeMat = createHearthMaterial(src, 'coal', mesh);
       } else if (cacheKey === 'tb-hearth-log') {
-        nodeMat = createHearthMaterial(src, 'log');
+        nodeMat = createHearthMaterial(src, 'log', mesh);
       } else if (cacheKey === 'tb-hearth-hearth') {
-        nodeMat = createHearthMaterial(src, 'hearth');
+        nodeMat = createHearthMaterial(src, 'hearth', mesh);
       } else if (cacheKey === 'tb-beaten-gold-v2' || cacheKey === 'tb-beaten-gold-v3') {
         nodeMat = createBeatenGoldMaterial(src);
       } else if (cacheKey === 'har-habayis-cloth-dye') {
