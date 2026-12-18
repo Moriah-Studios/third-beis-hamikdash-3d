@@ -39,6 +39,8 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'An optional Ramchal (Mishkanei Elyon) preset adds sixty-amah gate pillars and pillared three-storey chambers beside the House in Bayis Shlishi.',
       'The Stepped Pilgrimage Road and open-air Shiloach Pool now span their full 1-to-1 ~600 m scale, with visible Western Wall entrances (Barclay’s Gate, Warren’s Gate, seven-arch Robinson’s Arch) and the open-sky Struthion Pool.',
       'New Keilim Studio exhibits add the Upper City Menorah plaster sketch, strictly rolled Ketef Hinnom silver amulets, all eleven Ketores spices (368 maneh) with four supporting ingredients, reed Chalil flutes, and the thread-ply board.',
+      'Exact 5-tefach altar setbacks (32 → 30⅓ → 28⅔ → 24⅔ amos), the Azarah Amah blood drainage channel, the hollow Beis HaMoked dome with a walkable underground tunnel to Beis HaTevilah, walkable Levi’im instrument vaults, and Rambam’s nested thirty-eight Ta’im and Yetzi’im in Bayis Sheni.',
+      'Two new Shittah controls bring the total to 26 across Web, Unity, and Unreal: Even HaShtiyah western placement (Rambam) and the nested Bayis Sheni Ta’im plan, plus automatic clearing of Mishneh cypress trees under the Broad Wall in Bayis Rishon.',
       'The Unity and Unreal Engine apps gain matching study and navigation tools, with moving fire and water.',
     ],
     he: [
@@ -52,6 +54,8 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'שיטת רמח״ל (משכני עליון) נוספה כאפשרות בחירה בבית שלישי, ובה עמודי שער בני שישים אמה ולשכות בנות שלוש קומות הנסמכות על עמודים.',
       'דרך עולי הרגל המדורגת ובריכת השילוח הפתוחה מוצגות כעת ביחס מלא של כ־600 מטר, עם שערי הכותל המערבי (שער ברקלי, שער וורן וקשת רובינסון בת שבע קשתות) ובריכת סטרותיון הפתוחה לשמים.',
       'בסטודיו הכלים נוספו חריטת המנורה מן הרובע היהודי, גלילי הכסף המגולגלים מכתף הינום, אחד עשר סממני הקטורת (368 מנה) וארבעת חומרי העזר, חלילי קנה ולוח שזירת החוטים.',
+      'נוספו נסיגות מדויקות של חמישה טפחים במזבח (32 עד 24⅔ אמות), אמת המים בעזרה, כיפה חלולה בבית המוקד עם מסיבה תת־קרקעית לבית הטבילה, לשכות כלי השיר הפתוחות לסיור, ומבנה שלושים ושמונה התאים המקבילים והיציעים לרמב״ם בבית שני.',
+      'נוספו שתי שיטות חדשות (סה״כ 26) ברשת, ביוניטי ובאנריאל: הצבת אבן השתייה במערב קודש הקודשים לרמב״ם ותוכנית התאים המקבילים בבית שני, וכן פינוי הברושים והזיתים מתחת לחומה הרחבה ובמשנה בבית ראשון.',
       'ביישומים במנועי יוניטי ואנריאל נוספו כלי לימוד וניווט תואמים, עם אש ומים בתנועה.',
     ],
   },

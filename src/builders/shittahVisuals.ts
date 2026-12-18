@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, ARON, CHEL, GIZRAH, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
+import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, KEVESH, KODESH_HAKODASHIM, LEVELS, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, RITZPAH, SHULCHAN, SOREG_LINE, TEFACH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
 import type { SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittos';
@@ -80,7 +80,7 @@ function eastRamp(w: Workshop): void {
     width: EAST_RAMP_WIDTH,
     turn: Math.PI / 2,
     opening: 'culvert',
-    sideRamps: [{ foot: [6.25, rampY(30), 30], head: [9.2, 4 + 35 / 6, 15.04], width: 0.9 }],
+    sideRamps: [{ foot: [6.25, rampY(30), 30], head: [9.2, 4 + 35 / 6, MIZBEACH_HAOLAH.sovev.x[1] + KEVESH.gap], width: 0.9 }],
   });
 }
 
@@ -207,7 +207,7 @@ function scrollLedge(w: Workshop): void {
 // Vessels that turn in their place. Menachos 98b–99a.
 // ---------------------------------------------------------------------------
 
-const homesOf = new WeakMap<THREE.Object3D, { readonly position: THREE.Vector3; readonly turn: number }>();
+const homesOf = new WeakMap<THREE.Object3D, { readonly position: THREE.Vector3; readonly turn: number; readonly scaleX: number }>();
 /** The places and the leans of a batch of Menorah flames as they were built. Meshes may share these buffers, so each buffer has one home. */
 const flameHomes = new WeakMap<THREE.BufferAttribute, Float32Array>();
 /** How far the middle flames of a batch have turned back by now. */
@@ -216,10 +216,24 @@ const flameTurns = new WeakMap<THREE.InstancedMesh, number>();
 /** Where it was built, in the units of its parent. */
 const homeOf = (object: THREE.Object3D): THREE.Vector3 => homesOf.get(object)?.position ?? object.position;
 
+function getHome(object: THREE.Object3D) {
+  let home = homesOf.get(object);
+  if (!home) homesOf.set(object, home = { position: object.position.clone(), turn: object.rotation.y, scaleX: object.scale.x });
+  return home;
+}
+
+/** Shift `object` along X from its built position, keeping Y/Z and rotation unchanged. */
+function shiftX(object: THREE.Object3D, dx: number, scaleXFactor = 1): void {
+  const home = getHome(object);
+  object.position.x = home.position.x + dx;
+  object.scale.x = home.scaleX * scaleXFactor;
+  object.updateMatrix();
+  object.updateWorldMatrix(true, true);
+}
+
 /** Turn `object` by `angle` about the upright line through `pivot`, counted from where it was built. The pivot is in the units of its parent. */
 function turnAbout(object: THREE.Object3D, pivot: THREE.Vector3, angle: number): void {
-  let home = homesOf.get(object);
-  if (!home) homesOf.set(object, home = { position: object.position.clone(), turn: object.rotation.y });
+  const home = getHome(object);
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const [x, z] = [home.position.x - pivot.x, home.position.z - pivot.z];
   if (angle) object.position.set(pivot.x + x * cos + z * sin, home.position.y, pivot.z - x * sin + z * cos);
@@ -232,8 +246,7 @@ function turnAbout(object: THREE.Object3D, pivot: THREE.Vector3, angle: number):
 
 /** Turn the bowl of a middle lamp back about its own middle, against a stand that has turned by `angle`. Returns whether it moved. */
 function turnBowlBack(bowl: THREE.Object3D, angle: number): boolean {
-  let home = homesOf.get(bowl);
-  if (!home) homesOf.set(bowl, home = { position: bowl.position.clone(), turn: bowl.rotation.y });
+  const home = getHome(bowl);
   if (bowl.rotation.y === home.turn - angle) return false;
   bowl.rotation.y = home.turn - angle;
   bowl.updateMatrix();
@@ -894,6 +907,8 @@ const SECOND_TEMPLE_GROUPS: Readonly<Record<string, (options: ShittahOptions) =>
   'sheni-chambers-rambam': ({ sheniChambersOrder }) => sheniChambersOrder === 'rambam',
   'sheni-ulam-landings': ({ ulamRovadin }) => ulamRovadin === 'stair_landings',
   'sheni-ulam-wall-bands': ({ ulamRovadin }) => ulamRovadin === 'rambam_wall_bands',
+  'sheni-taim-row': ({ taimPlan, lionFootprint }) => !(taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper'),
+  'sheni-taim-nested': ({ taimPlan, lionFootprint }) => taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper',
 };
 
 /** Where a figure goes in a variant: position in amos, and a turn added to his own. */
@@ -1120,6 +1135,7 @@ export function buildShittahVisuals(
 
   let menorahCurved: BuiltVessels | undefined;
   let incenseYechezkel: BuiltVessels | undefined;
+  let scrollOutside: BuiltVessels | undefined;
   const showMenorahCurved = lazyVessel('menorah_curved', (w) => buildLampstand(w, curvedBranch));
   const showKeveshEast = lazyVessel('kevesh_east', eastRamp);
   const showIncenseYechezkel = lazyVessel('incense_altar_yechezkel', cedarAltar);
@@ -1265,6 +1281,37 @@ export function buildShittahVisuals(
     return figure;
   };
 
+  const DEV_SHIFT_VESSELS = new Set([
+    'Aron HaBris',
+    'Kapores',
+    'Kapores cheruv',
+    'Kapores cheruv facing the House',
+    'Luchos and Sefer Torah',
+    'Tzintzenes HaMan',
+    'Mateh Aharon',
+    'Olivewood cheruv',
+  ]);
+  const shiftEvenHashtiyah = (dx: number): void => {
+    // 1. Foundation stone lives inside refs.architecture (in metres).
+    refs.architecture.traverse((o) => {
+      if (o.name === 'Kodesh HaKodashim: even_hashtiyah') shiftX(o, amah(dx));
+    });
+    // 2. Ark, Cheruvim, Solomon's Cheruvim, jar & staff live inside 'Sacred vessels' (amos).
+    refs.vessels.traverse((o) => {
+      if (o.name === 'Aron poles' && o.parent?.name === 'Sacred vessels') {
+        // West end starts at -125.0 (local x = -1.0 from ARON.position = -124.0); east end stays pinned at -114.5.
+        const len = ARON.poles[0].size[0];
+        const s = (len - dx) / len;
+        shiftX(o, dx + (s - 1), s);
+      } else if (DEV_SHIFT_VESSELS.has(o.name) && o.parent?.name === 'Sacred vessels') {
+        shiftX(o, dx);
+      }
+    });
+    // 3. Lazy external Sefer Torah ledge (group root is in metres).
+    if (scrollOutside) shiftX(scrollOutside.group, amah(dx));
+    controller.onMoved?.();
+  };
+
   const defaults = [refs.architecture, refs.vessels, refs.kohanim];
   /** One entry for each dispute. It runs only when that answer changes. */
   const appliers: { [K in keyof ShittahOptions]: (value: ShittahOptions[K]) => void } = {
@@ -1326,7 +1373,8 @@ export function buildShittahVisuals(
     },
     seferTorahPosition: (v) => {
       const outside = v === 'outside_ryehudah';
-      showScrollOutside(outside);
+      scrollOutside = showScrollOutside(outside);
+      if (scrollOutside && current.evenHashtiyah === 'rambam_west') shiftX(scrollOutside.group, amah(EVEN_HASHTIYAH_WEST_DX));
       showInnerScroll(refs.vessels, materials, !outside);
     },
     thirdTempleCheruvim: (v) => show([refs.vessels], 'Olivewood cheruv', v === 'included'),
@@ -1346,6 +1394,11 @@ export function buildShittahVisuals(
       for (const name of LISHKOS_AREAS) show([refs.architecture], name, !on);
       showLishkosRamchal(on);
     },
+    evenHashtiyah: (v) => {
+      shiftEvenHashtiyah(v === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0);
+    },
+    // Second House Ta'im plan — toggled inside `applyToEra` via SECOND_TEMPLE_GROUPS.
+    taimPlan: () => {},
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -1458,9 +1511,39 @@ export function buildShittahVisuals(
       turn('copy: Shulchan', wants.shulchan, [], 'bread', false);
       if (moved) controller.onMoved?.();
     }
-    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') structuresOfEra(root, options);
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+      structuresOfEra(root, options);
+      const dx = options.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
+      let stoneMoved = false;
+      for (const stone of all('copy: Kodesh HaKodashim: even_hashtiyah')) {
+        if (dx || homesOf.has(stone)) { shiftX(stone, amah(dx)); stoneMoved = true; }
+      }
+      if (stoneMoved) controller.onMoved?.();
+    }
     // Shlomo's House was gold throughout (I Melachim 6:22). The bare stone behind the doors is told of the Second House.
-    if (era === 'bayis_rishon') for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
+    if (era === 'bayis_rishon') {
+      for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
+      const dx = options.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
+      let devirMoved = false;
+      const rishonShift = [
+        'copy: Kodesh HaKodashim: even_hashtiyah',
+        'copy: Aron HaBris',
+        'copy: Tzintzenes HaMan',
+        'copy: Mateh Aharon',
+        'copy: Olivewood cheruv',
+      ];
+      for (const name of rishonShift) {
+        for (const o of all(name)) {
+          if (dx || homesOf.has(o)) { shiftX(o, amah(dx)); devirMoved = true; }
+        }
+      }
+      // Rishon poles originate at west end (-125) and press the Devir Paroches at x = -113.1 (base reach 11.9).
+      const rishonReach0 = -113.1 - (ARON.poles[0].position[0] - ARON.poles[0].size[0] / 2);
+      for (const poles of all('copy: Aron poles')) {
+        if (dx || homesOf.has(poles)) { shiftX(poles, amah(dx), (rishonReach0 - dx) / rishonReach0); devirMoved = true; }
+      }
+      if (devirMoved) controller.onMoved?.();
+    }
     const outside = seferTorahPosition === 'outside_ryehudah';
     showInnerScroll(root, materials, !outside);
     for (const stand of all('copy: Aron HaBris')) {

@@ -450,11 +450,14 @@ function secondTempleAltar(plan: Plan, [ax, ay]: Vec3, topY: number, heaps: read
   const source = 'mizbeach_haolah';
   const scaleY = (topY - ay) / (MIZBEACH_HAOLAH.topY - LEVELS.inner);
   const toY = (y: number) => ay + (y - LEVELS.inner) * scaleY;
+  const sHalf = MIZBEACH_HAOLAH.sovev.x[1];
+  const tHalf = MIZBEACH_HAOLAH.top.x[1];
+  const kHalf = tHalf - 0.5;
   const [head, foot] = [KEVESH.head[2], KEVESH.foot[2]];
   return plan.ids(() => {
     plan.ground('altar-yesod', source, 'altar', ax - 16, ax + 16, -16, 16, ay + 0.85);
-    plan.ground('altar-sovev', source, 'altar', ax - 15, ax + 15, -15, 15, ay + 5.94);
-    plan.ground('altar-top', source, 'altar', ax - 14, ax + 14, -14, 14, topY);
+    plan.ground('altar-sovev', source, 'altar', ax - sHalf, ax + sHalf, -sHalf, sHalf, ay + 5.94);
+    plan.ground('altar-top', source, 'altar', ax - tHalf, ax + tHalf, -tHalf, tHalf, topY);
     plan.add({
       kind: 'ramp', id: 'kevesh', sourceId: 'kevesh', material: 'altar', axis: 'z', from: head, to: foot,
       fromY: toY(rampY(head)), toY: toY(rampY(foot)), across: [ax - KEVESH.width / 2 - 0.15, ax + KEVESH.width / 2 + 0.15],
@@ -468,8 +471,8 @@ function secondTempleAltar(plan: Plan, [ax, ay]: Vec3, topY: number, heaps: read
       });
     }
     heaps.forEach(([x, z, r], i) => plan.drum(`maarachah-${i + 1}`, source, 'altar', ax + x, z, r, topY, topY + 3));
-    for (const x of [-13.5, 13.5]) for (const z of [-13.5, 13.5]) {
-      plan.body(`keren-${x}-${z}`, source, 'altar', ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, topY, topY + 1.2);
+    for (const x of [-kHalf, kHalf]) for (const z of [-kHalf, kHalf]) {
+      plan.body(`keren-${x.toFixed(2)}-${z.toFixed(2)}`, source, 'altar', ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, topY, topY + 1.2);
     }
     const service: readonly (readonly [string, readonly Item[]])[] = [
       ['kevesh', KEVESH.tables], ['beis_hamitbachayim', BEIS_HAMITBACHAYIM.tables], ['beis_hamitbachayim', BEIS_HAMITBACHAYIM.nanasim],
@@ -776,18 +779,32 @@ function sheniSpec(): HouseEraArchitecturalSpec {
   plan.body('dir-haetzim-woodpile', 'sheni_ezras_nashim', 'cedar', nz.x1 - 34, nz.x1 - 8, -half + 12, -half + 16.5, nashim, 9);
   const gzuztra = galleryColumns(plan, nz.x0, nz.x1, half, lv.nashim);
   const fifteen = nikanorSteps(plan, nz.x0, lv.nashim);
-  // The gate of Nikanor, with its leaves against the passage, and Ezras Yisrael behind it.
+  // The gate of Nikanor, split into two height bands exposing all 4 Levi'im vault arches (Middos 2:6).
   const nikanor = plan.ids(() => {
-    plan.wall('shaar-nikanor', 'sheni_nikanor_doors', 'judean', 'z', -out, out, az.x1, nz.x0, 0, 35, [{ a: -5, b: 5, to: 33 }]);
+    plan.wall('shaar-nikanor-lower', 'sheni_nikanor_doors', 'judean', 'z', -out, out, az.x1, nz.x0, 0, 12, [
+      { a: -25.4, b: -21.6 }, { a: -19.4, b: -15.6 }, { a: -5, b: 5 }, { a: 15.6, b: 19.4 }, { a: 21.6, b: 25.4 },
+    ]);
+    plan.wall('shaar-nikanor', 'sheni_nikanor_doors', 'judean', 'z', -out, out, az.x1, nz.x0, 12, 35, [{ a: -5, b: 5, to: 33 }]);
     plan.body('nikanor-leaf-south', 'sheni_nikanor_doors', 'bronze', 19.6, 24.6, 4.6, 5, yisrael, 33);
     plan.body('nikanor-leaf-north', 'sheni_nikanor_doors', 'bronze', 19.6, 24.6, -5, -4.6, yisrael, 33);
   });
-  plan.ground('ezras-yisrael-floor', 'azarah', 'ashlar', 14, nz.x0, -out, out, yisrael);
+  // Ezras Yisrael floor split around the walkable Levi'im instrument vaults (x ∈ [16, 25], |z| ∈ [15, 26]).
+  plan.ground('ezras-yisrael-west', 'azarah', 'ashlar', 14, 16, -out, out, yisrael);
+  plan.ground('ezras-yisrael-center', 'azarah', 'ashlar', 16, nz.x0, -15, 15, yisrael);
+  plan.ground('ezras-yisrael-north', 'azarah', 'ashlar', 16, nz.x0, -out, -26, yisrael);
+  plan.ground('ezras-yisrael-south', 'azarah', 'ashlar', 16, nz.x0, 26, out, yisrael);
+  for (const s of sides) {
+    const name = sideName(s);
+    const [z0, z1] = s < 0 ? [-26, -15] as const : [15, 26] as const;
+    plan.add(slab(`ezras-yisrael-vault-deck-${name}`, 'azarah', 'ashlar', [16, 25], [z0, z1], [12.8, yisrael], 'walkable'));
+    plan.add(slab(`levite-vault-floor-${name}`, 'sheni_levite_vaults', 'ashlar', [16, nz.x0], [z0, z1], [5.0, nashim], 'walkable'));
+    plan.body(`levite-vault-shelf-${name}`, 'sheni_levite_vaults', 'cedar', 16.0, 17.2, z0, z1, nashim, nashim + 5.5);
+  }
   // A rise of an amah, and three of half an amah with treads of half an amah (Beis HaBechirah 6:3). The top one joins the court at x = 12.
   plan.slope('duchan', 'duchan', 'judean', 'x', 14, 12, yisrael, court, -half, half);
   plan.ground('ezras-kohanim-floor', 'azarah', 'ashlar', w0, 12, -out, out, court);
   plan.wall('azarah-west', 'azarah', 'judean', 'z', -half, half, w0, az.x0, 0, 46);
-  plan.wall('azarah-north', 'azarah', 'judean', 'x', w0, az.x1, -out, -half, 0, 46);
+  plan.wall('azarah-north', 'azarah', 'judean', 'x', w0, az.x1, -out, -half, 0, 46, [{ a: -92, b: -68, to: 46 }]);
   plan.wall('azarah-south', 'azarah', 'judean', 'x', w0, az.x1, half, out, 0, 46, [{ a: 3.8, b: 22.2, to: 28.3 }]);
   // The chambers of Pinchas HaMalbish and Osei Chavitin open towards the central passage.
   const malbish = plan.ids(() => {
@@ -856,8 +873,9 @@ function sheniSpec(): HouseEraArchitecturalSpec {
   });
   const house = herodianHouse(plan);
   const sanctum = secondTempleSanctum(plan, floor, 62, [-99.5, -97.5]);
-  // Beis HaMoked, half within the Azarah, at the westernmost of the northern gates (Middos 1:6). Not a collider here.
+  // Beis HaMoked, half within the Azarah, at the westernmost of the northern gates (Middos 1:6), plus subterranean Beis HaTevilah (Middos 1:9).
   const moked = plan.add({ kind: 'anchor', id: 'beis-hamoked', sourceId: 'sheni_beis_hamoked', material: 'judean', at: [-80, lv.kohanim, -68.2] }).id;
+  plan.add({ kind: 'anchor', id: 'beis-hamoked-mikveh', sourceId: 'moked_mikveh_tunnel', material: 'judean', at: [-102, -8.55, -99] });
 
   return {
     id: 'bayis_sheni', datum: ERA_LAYOUT.sacredPoint, primitives: plan.primitives, courts: secondTempleCourts(true),

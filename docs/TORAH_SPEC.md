@@ -137,6 +137,12 @@ Four toggles show other readings of the Second House. `heichalDoors` also applie
 | `lionFootprint` | `stepped`: the Ulam is 100 amos wide and the House behind it is 70 (Middos 4:7) | `rambam_taper`: the long walls lean in evenly from 100 amos wide at x = −73 to 94 at x = −151, which is 3 amos in 78 on each side (Rambam, Commentary to Middos 4:7). The 94 is a **Model** choice |
 | `sheniChambersOrder` | `middos`: the order in the table above | `rambam`: the two sides change places (Beis HaBechirah 5:17). *HaGazis* is in the north, its inner door is at x = 18 and its outer door at x = 8, and its western half (x = 3 to 13) is the *Chol* half |
 | `ulamRovadin` | `stair_landings`: the *Rovadin* are landings of 3, 3 and 4 amos in the stair (Middos 3:6) | `rambam_wall_bands`: twelve equal steps, with the *Rovadin* as bands on the walls of the Ulam (Rambam, Commentary to Middos 3:6, Beis HaBechirah 4:9) |
+| `evenHashtiyah` | `center`: *Even HaShtiyah* and Ark stand at the centre of the *Kodesh HaKodashim* (X = −124) | `rambam_west`: shifts the stone, Ark, Cheruvim and relics 5 amos west (X = −129) while stretching the poles to press the *Paroches* (Beis HaBechirah 4:1, Yoma 54a). The 5-amah numeric offset is a **Model** reconstruction |
+| `taimPlan` | `row_cells`: five rooms in a row east-to-west on each flank, five-door room on ground floor | `rambam_nested`: five nested parallel hollow spaces (`6 / 6 / 5 / 3 / 5 = 25` a per flank × 3 storeys = `15 N + 15 S + 8 W = 38` *Ta'im*), five-door cell on the middle storey above the *Mesibah*, *pishpesh* entry west to X = −100, and exterior *Yetzi'im* galleries (`5 / 6 / 7` a) inside the tapered flanks (≤ 42 a). Coupled to `lionFootprint: 'rambam_taper'` (Beis HaBechirah 4:5–11, Commentary to Middos 4:3) |
+
+* **Azarah *Amah* Blood Drainage Channel (`bayis_sheni` & `bayis_sheni_ezra`):** A 1-amah recessed marble gutter drains the SW *Shitin* tributary (`x ∈ [-29.6, -28.6], z ∈ [19.5, 50.5]`) into the E–W *Amah* (`z ∈ [49.5, 50.5], x ∈ [-51.0, 10.0]`) to a grated culvert at the Duchan toward the Kidron Valley (Middos 3:2, Beis HaBechirah 2:11–12).
+* **Walkable *Beis HaMoked* & Underground *Beis HaTevilah* (`bayis_sheni`):** A hollow pierced pendentive ring (`rIn = 8.8`) opens into an inward-facing drum and ribbed dome. From the NW stairwell cutout (`[-88.8, -86.2] × [-76.8, -71.75]`), a 3-flight *Mesibah* descends below the Herodian esplanade (`y = -8.55`, vault crown `-2.2`) through a lamp-lit winding corridor into the vaulted *Beis HaTevilah* (`[-108, -96] × [-106, -92]`, sunken *mikveh*, warming hearth, and private alcove; Middos 1:9, Tamid 1:1).
+* **Walkable Levi'im Instrument Vaults (`bayis_sheni`):** Both vaulted stores beneath *Ezras Yisrael* (`x ∈ [16, 25], |z| ∈ [15, 26]`) open into *Ezras Nashim* through four arched doorways (`|z| = 17.5 ± 1.9, 23.5 ± 1.9`), paved in marble with cedar shelves, harps, lyres, bronze cymbals, and wall oil-lamps (Middos 2:6).
 
 #### Bayis Shlishi: optional Ramchal (*Mishkanei Elyon*) readings
 
@@ -168,19 +174,19 @@ Positions below are base centres unless otherwise specified. The exported childr
 
 ### Mizbeach HaOlah and Kevesh
 
-[Yechezkel 43:13–17 with Rashi](https://www.chabad.org/library/bible_cdo/aid/16141/showrashi/true), Middos 3:1–5 and [Beis HaBechirah 2:5–15](https://www.chabad.org/library/article_cdo/aid/1007195/jewish/Beit-Habechirah-Chapter-2.htm) need a measurement convention. Reading 12 a from centre to each side produces a 24 a / 11.52 m nominal fire area. The requested horizontal plan uses the whole-amah labels in Middos. Rambam measures setbacks with five-tefach units, giving actual upper widths of 30 a + 2 tefachim / 14.56 m and 28 a + 4 tefachim / 13.76 m. `rambamWidths` preserves those alternatives. The rendered plan uses 30 and 28 and **does not claim simultaneous exact compliance with both width systems**. The vertical profile follows Rambam’s handbreadths.
+[Yechezkel 43:13–17 with Rashi](https://www.chabad.org/library/bible_cdo/aid/16141/showrashi/true), Middos 3:1–5 and [Beis HaBechirah 2:5–15](https://www.chabad.org/library/article_cdo/aid/1007195/jewish/Beit-Habechirah-Chapter-2.htm) give the altar profile. Rambam measures the two setbacks (*kenisos*) with five-tefach units (`5/6` a each side), yielding exact widths of **32 a** (Yesod), **30⅓ a** (`30 a + 2 t = 14.56 m`, Sovev), **28⅔ a** (`28 a + 4 t = 13.76 m`, Hearth deck), and **24⅔ a** (`24 a + 4 t = 11.84 m`, fire area). *Peirush HaMishnayos Middos* 3:1 explains that the Mishnah’s `30`, `28` and `24` are rounded nominal labels. The rendered model uses the exact five-tefach setbacks and handbreadth heights across *Bayis Shlishi*, *Bayis Sheni*, *Bayis Sheni Ezra*, *Keilim Studio* and *WalkGround*.
 
-| Face | Nominal width a / m | Above court in tefachim | Absolute Y a / m |
+| Face | Exact width a / m | Above court in tefachim | Absolute Y a / m |
 |---|---:|---:|---:|
 | Yesod top | 32 / 15.36 | 5 | 4⅚ / 2.32 |
-| Chut HaSikra centre | 30 / 14.40 | 29 | 8⅚ / 4.24 |
-| Sovev top | 30 / 14.40 | 35 | 9⅚ / 4.72 |
-| Hearth deck | 28 / 13.44 | 53 | 12⅚ / 6.16 |
+| Chut HaSikra centre | 30⅓ / 14.56 | 29 | 8⅚ / 4.24 |
+| Sovev top | 30⅓ / 14.56 | 35 | 9⅚ / 4.72 |
+| Hearth deck | 28⅔ / 13.76 | 53 | 12⅚ / 6.16 |
 | Four hollow horns, each | 1 / 0.48 | 58 | 13⅔ / 6.56 |
 
-* The Yesod projects along the whole north and west and returns just 1 a / 0.48 m along east and south. Do not draw a square slab with a little southeast notch. Two Shitin openings lie in the southwest. Keep their drainage separate from the prophetic water.
+* The Yesod projects along the whole north and west and returns just 1 a / 0.48 m along east and south. Do not draw a square slab with a little southeast notch. Two Shitin openings lie in the southwest (`z = 15.38, 15.78` inside the `5/6`-amah ledge), feeding the 1-amah Azarah *Amah* drainage channel in *Bayis Sheni* and *Ezra*. Keep their drainage separate from the prophetic water.
 * Three wood arrangements, a central Tapuach and a vertical smoke column borrow from Tamid 2, Yoma 45a, Avos 5:5 and Yoma 21b. Fire radii and the third location serve the film.
-* The southern ramp projects 32 × 16 a / 15.36 × 7.68 m horizontally. Its main ascent runs from Z 46.04 to 14.04 a / 22.0992 to 6.7392 m. The 0.04 a / 19.2 mm gap visualises separation. Its sloped underside clears the ledge. Extrude `KEVESH.profile` across X ±8 a. `rampY(z)` places feet on its inclined face. Two narrow branches reach the Yesod and Sovev. Two tables stand west of both ramps at X −18 a / −8.64 m, marble for portions and silver for vessels.
+* The southern ramp projects 32 × 16 a / 15.36 × 7.68 m horizontally. Its main ascent runs from Z 46.3733 (`46⅓ + 0.04`) to 14.3733 (`14⅓ + 0.04`) a. The 0.04 a / 19.2 mm gap visualises separation. Its sloped underside clears the `15⅙` Sovev ledge. Extrude `KEVESH.profile` across X ±8 a. `rampY(z)` places feet on its inclined face. Two narrow branches reach the Yesod (`z = 16.04`) and Sovev (`z = 15.2067`). Two tables stand west of both ramps at X −18 a / −8.64 m, marble for portions and silver for vessels.
 * North of the altar the 24 rings use four rows of six. Eight marble tables and eight low pillars with cedar caps and hook levels follow Middos 3:5 and Tamid 3:5. The grid spacing and the model’s orientation of the rows are choices.
 * The split Duchan leaves the central aisle open. Six Kinoros and two Nevalim are held by the eight visible musicians. Two silver Chatzotzros belong to priests. Mizrakim rest on the silver table. The Magrefah north of the Ulam steps marks Tamid 5:6. Its exact form is uncertain. This is a sample of performers, without asserting a full Levitical complement (Arachin 2:5–6, Klei HaMikdash 3).
 

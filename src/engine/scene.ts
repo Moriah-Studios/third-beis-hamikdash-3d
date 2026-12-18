@@ -1091,6 +1091,7 @@ function createFoliageMaterial(
   sky: SkyUniforms,
   herodClear: { value: number },
   modernUrban: { value: number },
+  broadWallClear: { value: number },
   allowDiscard = true,
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
@@ -1102,6 +1103,7 @@ function createFoliageMaterial(
     shader.uniforms.uNoise2D = { value: getSharedNoise2D() };
     shader.uniforms.uHerodClear = herodClear;
     shader.uniforms.uModernUrban = modernUrban;
+    shader.uniforms.uBroadWallClear = broadWallClear;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aLeaf;
@@ -1109,6 +1111,7 @@ varying float vLeaf;
 varying vec3 vTbWorld;
 uniform float uHerodClear;
 uniform float uModernUrban;
+uniform float uBroadWallClear;
 bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z && p.y < b.w; }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
         vTbWorld = tbWorld4.xyz;\nvLeaf = aLeaf;`)
@@ -1120,6 +1123,10 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
             tbHerodInside(tbHerodAt, vec4(-190.0, -286.0, 152.0, 286.0)) ||
             tbHerodInside(tbHerodAt, vec4(-225.0, 195.0, -150.0, 275.0)) ||
             tbHerodInside(tbHerodAt, vec4(-430.0, 92.0, -155.0, 118.0))
+          )) || (uBroadWallClear > 0.5 && (
+            tbHerodInside(tbHerodAt, vec4(-510.0, 210.0, -240.0, 405.0)) ||
+            tbHerodInside(tbHerodAt, vec4(-540.0, 220.0, -475.0, 435.0)) ||
+            tbHerodInside(tbHerodAt, vec4(-490.0, 400.0, -58.0, 490.0))
           )) || (uModernUrban > 0.5 && length(tbHerodAt - vec2(-59.52, 0.0)) < 2200.0)) {
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
           }
@@ -1297,6 +1304,8 @@ export interface JerusalemTerrain {
   setCoarse(coarse: boolean): void;
   /** Enable the modern grade. With both maps, drape the aerial and clear urban trees. */
   setModernAerial(near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean): void;
+  /** Clear cypress/olive trees & outcrops under Bayis Rishon's Broad Wall & Mishneh quarter when active. */
+  setBroadWallClear(active: boolean): void;
   /** Live aerial uniform handles shared with the lazy TSL terrain shader in WebGPU mode. */
   readonly aerialUniforms?: GroundAerialUniformRefs;
   /** Live Herodian/modern clearing handles shared with the lazy TSL foliage shader in WebGPU mode. */
@@ -1632,6 +1641,7 @@ export function buildJerusalemTerrain(
   let underlyingHill: THREE.Mesh | undefined;
   const herodClear = { value: 0 };
   const modernUrban = { value: 0 };
+  const broadWallClear = { value: 0 };
 
   const pave = (half: number, y: number, name: string) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
@@ -1649,8 +1659,8 @@ export function buildJerusalemTerrain(
 
   // Trees and rocks, placed by seeded rejection sampling.
   // Near trees keep ragged leaf-edge discard; rocks & far ridge trees (7,900/9,780 instances) use opaque Early-Z material!
-  const detailNear = own(createFoliageMaterial(sky, herodClear, modernUrban, true));
-  const detailOpaque = own(createFoliageMaterial(sky, herodClear, modernUrban, false));
+  const detailNear = own(createFoliageMaterial(sky, herodClear, modernUrban, broadWallClear, true));
+  const detailOpaque = own(createFoliageMaterial(sky, herodClear, modernUrban, broadWallClear, false));
   const rand = seededRandom(770);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -1869,7 +1879,10 @@ export function buildJerusalemTerrain(
       return grade && road ? road.height + grade.deck : gradedHeight(x, z);
     },
     aerialUniforms,
-    clearUniforms: { herodClear, modernUrban },
+    clearUniforms: { herodClear, modernUrban, broadWallClear },
+    setBroadWallClear(active) {
+      broadWallClear.value = active ? 1 : 0;
+    },
     setMountMode,
     setPlatformVisible(visible) {
       setMountMode(visible ? 'square' : 'none');

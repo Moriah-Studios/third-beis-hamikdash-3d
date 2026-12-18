@@ -38,6 +38,8 @@ export interface ShittahOptions {
   ulamRovadin: 'stair_landings' | 'rambam_wall_bands'
   gateEilim: 'gatehouse' | 'sixty_amos'
   lishkosHakodesh: 'two_rows' | 'ramchal_pillars'
+  evenHashtiyah: 'center' | 'rambam_west'
+  taimPlan: 'row_cells' | 'rambam_nested'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -67,6 +69,8 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   ulamRovadin: 'stair_landings',
   gateEilim: 'gatehouse',
   lishkosHakodesh: 'two_rows',
+  evenHashtiyah: 'center',
+  taimPlan: 'row_cells',
 }
 
 interface PresetText {
@@ -102,7 +106,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'rambam_rebbe',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
       summary: 'Rambam’s Hilchos Beis HaBechirah blueprint as expounded in the Lubavitcher Rebbe’s Likkutei Sichos: straight diagonal Menorah with conical inverted goblets and 3-legged base, 12 Ulam steps, Ezras Nashim with 4 unroofed corner chambers and 15 semicircular steps, Soreg & Chel, south Kevesh, partial Yesod, and 72 bells — uniting the Heavenly Temple’s descent with King Moshiach’s earthly completion. The Ezras Nashim is a schematic adaptation, 86 × 135 amos, fitted into the court of Yechezkel’s vision.',
@@ -638,6 +642,34 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'הלשכות שבצדי הבית',
       optionA: choice('שתי שורות ומהלך', 'שורה של מאה אמה ושורה של חמישים משני צדי מהלך של עשר אמות. הקומות העליונות נסוגות וגזוזטראות פתוחות לפניהן.', 'יחזקאל מב, א–ח'),
       optionB: choice('רמח״ל · בניין אחד על עמודים', 'בכל צד בניין אחד של מאה על חמישים אמה, בן שלוש קומות, במרחק חמש אמות מבית החליפות. בעובי כל כותל ארוך שלושה עמודים, אחד בכל קצה ואחד באמצע, ועליהם נסמכת הקומה העליונה הצרה. אלה האתיקים לדבריו. מקום הבישול לכהנים בצפון בלבד. הגבהים, שיעור הנסיגה ומידת העמודים הם שחזור.', 'יחזקאל מב, ג; מב, ה–ו · רמח״ל, משכני עליון א, ח–י'),
+    },
+  },
+  {
+    key: 'evenHashtiyah', values: ['center', 'rambam_west'],
+    focusAmos: { pos: [-118.8, 13.6, 2.8], target: [-126.5, 11.4, 0], fov: 58 },
+    en: {
+      title: 'Place of the Even HaShtiyah and Aron',
+      optionA: choice('Center of the Kodesh HaKodashim', 'Places the Foundation Stone, the Aron, the jar of manna and the staff of Aharon at the center of the twenty-amah Devir.', 'Yoma 5:2, 53b · I Melachim 6:20'),
+      optionB: choice('Rambam · West of the Kodesh HaKodashim', 'Rambam states that the stone stood “in its western part” without giving a numeric distance. The model reconstructs a shift of five amos west of center, moving the Aron, Solomon’s Cheruvim, the jar and the staff with it while stretching the poles to press the Paroches.', 'Rambam, Hilchos Beis HaBechirah 4:1 · Yoma 54a'),
+    },
+    he: {
+      title: 'מקום אבן השתייה והארון',
+      optionA: choice('במרכז קודש הקודשים', 'אבן השתייה, הארון, צנצנת המן ומטה אהרון מוצבים במרכז חלל הדביר שרוחבו עשרים אמה.', 'משנה יומא ה, ב; בבלי יומא נג ע״ב · מלכים א׳ ו, כ'),
+      optionB: choice('רמב״ם · במערב קודש הקודשים', 'הרמב״ם כותב שהאבן הייתה במערבו של קודש הקודשים בלי לציין מרחק מספרי. בדגם שוחזרה הזזה של חמש אמות מערבה מן המרכז, ויחד עמה נעים הארון, כרובי שלמה, הצנצנת והמטה, והבדים נמתחים עד הפרוכת.', 'רמב״ם הלכות בית הבחירה ד, א · בבלי יומא נד ע״א'),
+    },
+  },
+  {
+    key: 'taimPlan', values: ['row_cells', 'rambam_nested'],
+    focusAmos: { pos: [-78, 92, -62], target: [-106, 36, -24], fov: 56 },
+    en: {
+      title: 'Plan of the thirty-eight Ta’im in Bayis Sheni',
+      optionA: choice('Row of chambers along the House', 'Five rooms run east to west between solid masonry walls, with the five-door chamber on the ground storey.', 'Mishnah Middos 4:3–4'),
+      optionB: choice('Rambam · nested parallel spaces & Yetzi’im', 'Five nested parallel spaces per side (6 / 6 / 5 / 3 / 5 = 25 amos) plus three western tiers (3 + 3 + 2 = 8), totalling thirty-eight Ta’im, with the five-door cell on the middle storey above the Mesibah and exterior galleries of 5, 6 and 7 amos. Automatically pairs with Rambam’s tapered lion plan. Wall thickness of 0.8 amah and the passage at x = -100 are reconstructed.', 'Rambam, Hilchos Beis HaBechirah 4:4–6, 4:9–11 · Commentary to Middos 4:2–4'),
+    },
+    he: {
+      title: 'מבנה שלושים ושמונה התאים בבית שני',
+      optionA: choice('טור חדרים לאורך הבית', 'חמישה חדרים סדורים ממזרח למערב בין כתלים אטומים, ותא חמש הדלתות נמצא בקומה התחתונה.', 'משנה מדות ד, ג–ד'),
+      optionB: choice('רמב״ם · תאים מקבילים ויציעים', 'חמישה חללים מקבילים מכל צד (6, 6, 5, 3 ו־5 אמות) ועוד שלושה טורים במערב (3, 3 ו־2), סך הכול שלושים ושמונה תאים. תא חמש הדלתות עולה לקומה האמצעית שמעל המסיבה, ובחוץ נבנים יציעים ברוחב חמש, שש ושבע אמות. נבחר יחד עם תבנית ההיצרות של הרמב״ם. עובי המחיצות ושער הפשפש הם שחזור.', 'רמב״ם הלכות בית הבחירה ד, ד–ו; ד, ט–יא · פירוש המשנה למדות ד, ב–ד'),
     },
   },
 ]

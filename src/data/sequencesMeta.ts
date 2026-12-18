@@ -1,6 +1,7 @@
-import { KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
+import { EVEN_HASHTIYAH_WEST_DX, KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, type TempleEraId } from './eras'
 import type { KorbanStageKind } from './korbanos'
+import type { ShittahOptions } from './shittos'
 
 /**
  * What the entry of the app needs of the guided sequences before any stage text is loaded: the names of the sequences, the realism
@@ -131,6 +132,29 @@ export const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestS
   },
 }
 
-export function getEraKohenGadolSpotAmos(spot: KohenGadolPoseSpot, era: TempleEraId): PriestSpot {
-  return priestSpots[era][spot]
+/** Eras where Even HaShtiyah shifts west under Rambam's Hilchos Beis HaBechirah 4:1 reading. */
+export const EVEN_HASHTIYAH_ERAS: ReadonlySet<TempleEraId> = new Set([
+  'bayis_rishon',
+  'bayis_sheni_ezra',
+  'bayis_sheni',
+  'bayis_shlishi',
+])
+
+export function evenHashtiyahDxFor(
+  era: TempleEraId,
+  evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
+): number {
+  return evenHashtiyah === 'rambam_west' && EVEN_HASHTIYAH_ERAS.has(era) ? EVEN_HASHTIYAH_WEST_DX : 0
+}
+
+export function getEraKohenGadolSpotAmos(
+  spot: KohenGadolPoseSpot,
+  era: TempleEraId,
+  evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
+): PriestSpot {
+  const base = priestSpots[era][spot]
+  if (spot !== 'kodesh_hakodashim') return base
+  const dx = evenHashtiyahDxFor(era, evenHashtiyah)
+  if (!dx) return base
+  return { ...base, pos: [base.pos[0] + dx, base.pos[1], base.pos[2]] }
 }

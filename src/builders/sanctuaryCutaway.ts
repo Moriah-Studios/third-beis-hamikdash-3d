@@ -19,6 +19,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, LEVELS, MIZBEACH_HAZAHAV } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
+import { evenHashtiyahDxFor } from '../data/sequencesMeta';
+import type { ShittahOptions } from '../data/shittos';
 import { AMAH_TRAKSIN } from '../cinematic/flythrough';
 import type { Lang } from '../data/i18n';
 
@@ -31,8 +33,9 @@ export interface SanctuaryCutawayCallbacks {
 
 export interface SanctuaryCutawayController {
   readonly group: THREE.Group;
-  setActive(on: boolean, era: TempleEraId, roots: readonly THREE.Object3D[]): void;
-  setEra(era: TempleEraId, roots: readonly THREE.Object3D[]): void;
+  setActive(on: boolean, era: TempleEraId, roots: readonly THREE.Object3D[], evenHashtiyah?: ShittahOptions['evenHashtiyah']): void;
+  setEra(era: TempleEraId, roots: readonly THREE.Object3D[], evenHashtiyah?: ShittahOptions['evenHashtiyah']): void;
+  setEvenHashtiyah?(reading: ShittahOptions['evenHashtiyah']): void;
   setLanguage(lang: Lang): void;
   getCutawayCamera(era: TempleEraId): { pos: Vec3; target: Vec3; fov: number };
   update(elapsed: number): void;
@@ -81,8 +84,9 @@ const TENT_CAM = { pos: [-100, 40, 22], target: [-112, 3, 0], fov: 50 } as const
  */
 const STONE_HOUSE_CAM = { pos: [-85, 95, 12], target: [-112, 2, 0], fov: 55 } as const;
 
-function eraGeom(era: TempleEraId): EraCutawayGeom {
+function eraGeom(era: TempleEraId, evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center'): EraCutawayGeom {
   const tent = ERA_LAYOUT.mishkan.tent;
+  const dx = evenHashtiyahDxFor(era, evenHashtiyah);
   if (era === 'mishkan') {
     // Floor 0.04. Five pillars of the Masach stand on z = -4, -2, 0, 2, 4, so the route enters between two of them.
     return {
@@ -117,7 +121,7 @@ function eraGeom(era: TempleEraId): EraCutawayGeom {
       enterZ: 0,
       altarX: ERA_LAYOUT.bayis_rishon.incenseX,
       curtainX: -113.1,
-      endX: ARK_X + ARK_STOP,
+      endX: ARK_X + dx + ARK_STOP,
       traksin: null,
       cam: STONE_HOUSE_CAM,
     };
@@ -130,7 +134,7 @@ function eraGeom(era: TempleEraId): EraCutawayGeom {
       enterZ: 0,
       altarX: MIZBEACH_HAZAHAV.position[0],
       curtainX: -113,
-      endX: ARK_X + ARK_STOP,
+      endX: ARK_X + dx + ARK_STOP,
       traksin: null,
       cam: STONE_HOUSE_CAM,
     };
@@ -142,7 +146,7 @@ function eraGeom(era: TempleEraId): EraCutawayGeom {
     enterZ: 0,
     altarX: -95,
     curtainX: (AMAH_TRAKSIN.outerX + AMAH_TRAKSIN.innerX) * 0.5,
-    endX: ARK_X,
+    endX: ARK_X + dx,
     traksin: { outerX: AMAH_TRAKSIN.outerX, innerX: AMAH_TRAKSIN.innerX, southZ: 7.7, northZ: -7.7 },
     cam: STONE_HOUSE_CAM,
   };
@@ -158,8 +162,11 @@ export interface CutawayRoute {
 }
 
 /** Build the guide route of an era from its own geometry. The scene is in metres. */
-export function buildCutawayRoute(era: TempleEraId): CutawayRoute {
-  const g = eraGeom(era);
+export function buildCutawayRoute(
+  era: TempleEraId,
+  evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
+): CutawayRoute {
+  const g = eraGeom(era, evenHashtiyah);
   const y = (g.floorAmos + ROUTE_LIFT) * AMAH;
   const at = (x: number, z: number, lift = 0): THREE.Vector3 => new THREE.Vector3(x * AMAH, y + lift * AMAH, z * AMAH);
 
@@ -539,6 +546,7 @@ export function createSanctuaryCutaway(
   let tubeMesh: THREE.Mesh | null = null;
   let nodesMesh: THREE.InstancedMesh | null = null;
   let builtEra: TempleEraId | null = null;
+  let builtEvenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center';
 
   const hiddenRoofs: { object: THREE.Object3D; prev: boolean }[] = [];
   let active = false;
@@ -576,9 +584,10 @@ export function createSanctuaryCutaway(
     }
   };
 
-  const rebuildPath = (era: TempleEraId): void => {
-    if (builtEra === era && tubeMesh) return;
+  const rebuildPath = (era: TempleEraId, reading: ShittahOptions['evenHashtiyah'] = builtEvenHashtiyah): void => {
+    if (builtEra === era && builtEvenHashtiyah === reading && tubeMesh) return;
     builtEra = era;
+    builtEvenHashtiyah = reading;
     if (tubeMesh) {
       tubeMesh.removeFromParent();
       tubeMesh.geometry.dispose();
@@ -589,7 +598,7 @@ export function createSanctuaryCutaway(
       nodesMesh.dispose();
       nodesMesh = null;
     }
-    const route = buildCutawayRoute(era);
+    const route = buildCutawayRoute(era, reading);
     curve = route.curve;
     const tubeGeo = new THREE.TubeGeometry(curve, 144, route.tubeRadius, 6, false);
     tubeMesh = new THREE.Mesh(tubeGeo, pathMat);
@@ -711,14 +720,14 @@ export function createSanctuaryCutaway(
 
   return {
     group,
-    setActive(on, era, roots) {
+    setActive(on, era, roots, reading) {
       if (disposed) return;
       if (on && !active) minimized = window.matchMedia('(max-height: 500px)').matches;
       active = on;
       group.visible = on;
       card.hidden = !on;
       if (on) {
-        rebuildPath(era);
+        rebuildPath(era, reading ?? builtEvenHashtiyah);
         hideRoofs(roots);
         renderCard();
       } else {
@@ -727,13 +736,19 @@ export function createSanctuaryCutaway(
       }
       syncSection();
     },
-    setEra(era, roots) {
+    setEra(era, roots, reading) {
       if (disposed) return;
       if (!active) return;
-      rebuildPath(era);
+      rebuildPath(era, reading ?? builtEvenHashtiyah);
       hideRoofs(roots);
       syncSection();
       renderCard();
+    },
+    setEvenHashtiyah(reading) {
+      if (disposed || reading === builtEvenHashtiyah) return;
+      if (!active || !builtEra) { builtEvenHashtiyah = reading; return; }
+      rebuildPath(builtEra, reading);
+      syncSection();
     },
     setLanguage(lang) {
       if (currentLang === lang) return;

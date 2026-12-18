@@ -955,7 +955,7 @@ async function boot(): Promise<Temple> {
   const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
   /** The stages of a sequence or a festival in an era. Each needs its library, which `startSequence` waits for. */
   const stagesIn = (id: GuideId, inEra: TempleEraId): readonly (SequenceStage | FestivalStage)[] =>
-    (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra)).stages;
+    (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra, shittah.evenHashtiyah)).stages;
   const stageIndex = (id: GuideId, stage: number | string, inEra: TempleEraId): number => {
     const stages = stagesIn(id, inEra);
     const named = stages.findIndex((one) => one.id === stage);
@@ -1366,18 +1366,25 @@ async function boot(): Promise<Temple> {
         controller.applyShittah(shittah);
         controller.setSequenceActive(openAvodah() !== null);
         // An era that is built now copies the vessels from where they stand in the model, so they stand as they were made.
-        const asTurned = variants && shittah.vesselOrientation !== DEFAULT_SHITTAH.vesselOrientation;
-        if (asTurned) variants!.apply({ ...shittah, vesselOrientation: DEFAULT_SHITTAH.vesselOrientation });
+        const asBuilt = variants && (
+          shittah.vesselOrientation !== DEFAULT_SHITTAH.vesselOrientation
+          || shittah.evenHashtiyah !== DEFAULT_SHITTAH.evenHashtiyah
+        );
+        if (asBuilt) variants!.apply({
+          ...shittah,
+          vesselOrientation: DEFAULT_SHITTAH.vesselOrientation,
+          evenHashtiyah: DEFAULT_SHITTAH.evenHashtiyah,
+        });
         try {
           controller.setEra(era);
         } finally {
-          if (asTurned) variants!.apply(shittah);
+          if (asBuilt) variants!.apply(shittah);
         }
         readEra();
       });
       if (builtEra !== era) recordEraVisited(era);
       builtEra = era;
-      if (cutawayOn) cutaway?.setEra(era, [temples]);
+      if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       trackAssets(controller.ready);
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
       if (openFestival()) syncFestival(false);
@@ -1443,6 +1450,7 @@ async function boot(): Promise<Temple> {
       service.setQuality(engine.quality);
       service.setRealismMode(realismMode);
       service.setKeveshDirection?.(shittah.keveshDirection);
+      service.setEvenHashtiyah?.(shittah.evenHashtiyah);
       // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
       temples.add(service.eraGroup);
       modelRoots.push(service.eraGroup);
@@ -1571,6 +1579,7 @@ async function boot(): Promise<Temple> {
     (city) => {
       city.setQuality(engine.quality);
       city.setRishonBroadWall(rishonBroadWall);
+      engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
       city.setEra(era);
       city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
@@ -1583,6 +1592,7 @@ async function boot(): Promise<Temple> {
   const setRishonBroadWall = (on: boolean): void => {
     rishonBroadWall = on;
     jerusalemCity?.setRishonBroadWall(on);
+    engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
     engine.visibility.invalidateShadows();
   };
 
@@ -1695,7 +1705,7 @@ async function boot(): Promise<Temple> {
     },
     (ctrl) => {
       ctrl.setLanguage(lang);
-      ctrl.setActive(cutawayOn, era, [temples]);
+      ctrl.setActive(cutawayOn, era, [temples], shittah.evenHashtiyah);
       engine.visibility.invalidateShadows();
       if (cutawayOn && !vr?.isPresenting) {
         film.pause();
@@ -1721,6 +1731,7 @@ async function boot(): Promise<Temple> {
     engine.terrain?.setMountMode(
       today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square',
     );
+    engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
     existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
     const herodianOutlet = architecture.group.getObjectByName('spring-outlet-herodian');
     const squareOutlet = architecture.group.getObjectByName('spring-outlet-square');
@@ -1815,7 +1826,7 @@ async function boot(): Promise<Temple> {
       jerusalemCity?.setEra(era);
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
       scaleRef?.setEra(era);
-      if (cutawayOn) cutaway?.setEra(era, [temples]);
+      if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       film.setEra(next);
       labelPage(next);
     }
@@ -1860,7 +1871,13 @@ async function boot(): Promise<Temple> {
   const applyShittah = (options: Partial<ShittahOptions>): void => {
     const prevLechem = shittah.lechemShape;
     const prevBells = shittah.meilBells;
-    shittah = { ...shittah, ...options };
+    const prevEven = shittah.evenHashtiyah;
+    const next: ShittahOptions = { ...shittah, ...options };
+    // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
+    if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
+    else if (options.lionFootprint === 'stepped' && options.taimPlan === undefined) next.taimPlan = 'row_cells';
+    else if (next.taimPlan === 'rambam_nested' && next.lionFootprint !== 'rambam_taper') next.taimPlan = 'row_cells';
+    shittah = next;
     scaleTo(shittah.amahStandard);
     setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
     setLechemShape(vessels.group, shittah.lechemShape);
@@ -1872,9 +1889,14 @@ async function boot(): Promise<Temple> {
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
     life?.setSheniChambersOrder(shittah.sheniChambersOrder);
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
+    avodah?.setEvenHashtiyah?.(shittah.evenHashtiyah);
+    cutaway?.setEvenHashtiyah?.(shittah.evenHashtiyah);
     syncFestivalShittah();
     film.setShittah(shittah);
     keilimStudioSetShittah?.(shittah);
+    if (shittah.evenHashtiyah !== prevEven && sequence && openAvodah()) {
+      startSequence(sequence.id, sequence.stage, sequence.playing);
+    }
     if (shittah.lechemShape !== prevLechem || shittah.meilBells !== prevBells) {
       reloadKeilimStudioForShittah?.(shittah.lechemShape !== prevLechem, shittah.meilBells !== prevBells);
     }

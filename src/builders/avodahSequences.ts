@@ -22,7 +22,8 @@ import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
-import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
+import type { ShittahOptions } from '../data/shittos';
+import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra } from '../data/sequences';
 import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
@@ -54,6 +55,8 @@ export interface AvodahSequenceController {
   setQuality: (quality: QualityPreset) => void;
   /** Sync Bayis Shlishi daily ramp Kohanim & Terumas HaDeshen ash heap with south/east Kevesh Shittah. */
   setKeveshDirection?: (dir: 'south' | 'east') => void;
+  /** Shift Devir priest, fire-pan and incense cloud west under Rambam BHB 4:1 reading. */
+  setEvenHashtiyah?: (reading: ShittahOptions['evenHashtiyah']) => void;
   /** Light of the hour for the cloud of Ketores. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
   /**
@@ -2265,6 +2268,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       : getEraRitePlaceAmos(spot, era);
     group.position.set(...meters(at.pos));
     group.rotation.y = at.yaw;
+    if (spot === 'pan') group.userData.isDevirPan = true;
     return group;
   };
   const borrowed = (beast: THREE.Object3D): THREE.Object3D => {
@@ -2824,6 +2828,32 @@ export function buildAvodahSequences(
 
   let quality: QualityPreset = 'medium';
   let eastKevesh = false;
+  let evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center';
+  const devirDx = (era: TempleEraId): number => evenHashtiyahDxFor(era, evenHashtiyah);
+  const placeCloudForShift = (cloud: ReturnType<typeof buildHolyCloud>, era: TempleEraId): void => {
+    cloud.group.position.x = amah(devirDx(era));
+    cloud.group.updateMatrix();
+    cloud.group.updateMatrixWorld(true);
+  };
+  const placeDevirPanForShift = (rite: THREE.Object3D | null, era: TempleEraId): void => {
+    if (!rite) return;
+    const dx = devirDx(era);
+    rite.traverse((o) => {
+      if (!o.userData.isDevirPan) return;
+      if (o.userData.homePanX === undefined) o.userData.homePanX = o.position.x;
+      o.position.x = (o.userData.homePanX as number) + amah(dx);
+      o.updateMatrix();
+      o.updateMatrixWorld(true);
+    });
+  };
+  const placeDevirFigureForShift = (fig: THREE.Object3D, era: TempleEraId): void => {
+    const dx = devirDx(era);
+    if (fig.userData.homeDevirX === undefined) fig.userData.homeDevirX = fig.position.x;
+    fig.position.x = (fig.userData.homeDevirX as number) + amah(dx);
+    fig.updateMatrix();
+    fig.updateMatrixWorld(true);
+    updateFigureBounds(fig);
+  };
 
   const clothBumpFor = (q: QualityPreset): THREE.Texture | null => {
     if (q !== 'high' && q !== 'ultra') return null;
@@ -2895,10 +2925,17 @@ export function buildAvodahSequences(
       // Before the golden altar he takes the place of the main figure, which a shittah can move.
       figure.group.position.set(...(station ? meters(station.at) : main.position.toArray()));
       figure.group.rotation.y = station ? station.facing : main.rotation.y;
-      updateFigureBounds(figure.group);
+      if (spot === 'kodesh_hakodashim') {
+        figure.group.userData.homeDevirX = figure.group.position.x;
+        placeDevirFigureForShift(figure.group, 'bayis_shlishi');
+      } else {
+        updateFigureBounds(figure.group);
+      }
       applyQualityToSubtree(figure.group);
       group.add(figure.group);
       figures.set(key, figure);
+    } else if (spot === 'kodesh_hakodashim') {
+      placeDevirFigureForShift(figure.group, 'bayis_shlishi');
     }
     return figure;
   };
@@ -2980,10 +3017,13 @@ export function buildAvodahSequences(
           rite = buildRite(stage, era, stock, beasts, era === 'bayis_shlishi' && eastKevesh);
           built.set(stage, rite);
           if (rite) {
+            placeDevirPanForShift(rite, era);
             applyQualityToSubtree(rite);
             root.add(rite);
             rite.updateMatrixWorld(true);
           }
+        } else {
+          placeDevirPanForShift(rite, era);
         }
         return rite;
       },
@@ -3026,9 +3066,9 @@ export function buildAvodahSequences(
       },
     };
   };
-  // The smoke starts at the fire-pan between the poles.
+  // The smoke starts at the fire-pan between the poles (base center; cloud group shifts by evenHashtiyahDx).
   const smokeFrom = (era: TempleEraId): Vec3 => {
-    const [x, y, z] = meters(getEraRitePlaceAmos('pan', era).pos);
+    const [x, y, z] = meters(getEraRitePlaceAmos('pan', era, 'center').pos);
     return [x, y + 0.1, z];
   };
   const getCloud = (): ReturnType<typeof buildHolyCloud> => {
@@ -3037,8 +3077,8 @@ export function buildAvodahSequences(
       if (atmosphere) cloudMaster.setAtmosphere(atmosphere);
       cloudMaster.group.visible = false;
       group.add(cloudMaster.group);
-      cloudMaster.group.updateMatrixWorld(true);
     }
+    placeCloudForShift(cloudMaster, 'bayis_shlishi');
     return cloudMaster;
   };
   /** The animals of Seder HaKorbanos: new ones each time, which the stage frees with its rite. */
@@ -3120,8 +3160,15 @@ export function buildAvodahSequences(
         });
         applyQualityToSubtree(figure.group);
         root.add(figure.group);
-        updateFigureBounds(figure.group);
+        if (spot === 'kodesh_hakodashim') {
+          figure.group.userData.homeDevirX = figure.group.position.x;
+          placeDevirFigureForShift(figure.group, era);
+        } else {
+          updateFigureBounds(figure.group);
+        }
         cast.set(key, figure);
+      } else if (spot === 'kodesh_hakodashim') {
+        placeDevirFigureForShift(figure.group, era);
       }
       return figure;
     };
@@ -3168,8 +3215,8 @@ export function buildAvodahSequences(
         if (atmosphere) eraCloud.setAtmosphere(atmosphere);
         eraCloud.group.visible = false;
         root.add(eraCloud.group);
-        eraCloud.group.updateMatrixWorld(true);
       }
+      placeCloudForShift(eraCloud, era);
       return eraCloud;
     };
     const ensureEraThread = (): ReturnType<typeof buildCrimsonThread> | null => {
@@ -3440,6 +3487,19 @@ export function buildAvodahSequences(
       thirdRites.free();
       thirdCasts.freeCasts();
       if (present === 'bayis_shlishi' && current.sequenceId !== null) apply(current, present);
+    },
+    setEvenHashtiyah(reading) {
+      if (reading === evenHashtiyah) return;
+      evenHashtiyah = reading;
+      if (cloudMaster) placeCloudForShift(cloudMaster, 'bayis_shlishi');
+      for (const [era, sc] of scenes) {
+        if (sc.cloud) placeCloudForShift(sc.cloud, era);
+      }
+      if (rites) placeDevirPanForShift(rites, present);
+      for (const fig of figures.values()) {
+        if (fig.group.userData.homeDevirX !== undefined) placeDevirFigureForShift(fig.group, 'bayis_shlishi');
+      }
+      if (current.active && current.sequenceId !== null) apply(current, present);
     },
     setAtmosphere(state) {
       atmosphere = state;

@@ -825,10 +825,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'sovev',
       name: { en: 'Sovev Middle Tier & Chut HaSikra', he: 'הסובב וחוט הסיקרא' },
-      measure: { en: '30 × 30 amos · top at 35 tefachim · red line at 29', he: '30 × 30 אמות · גובה 35 טפחים · חוט הסיקרא ב־29' },
+      measure: { en: '30⅓ × 30⅓ amos (30 amos 2 tefachim) · top at 35 tefachim · red line at 29', he: '30⅓ × 30⅓ אמות (30 אמות ו־2 טפחים) · גובה 35 טפחים · חוט הסיקרא ב־29' },
       detail: {
-        en: 'Stepped inward by 1 amah to create a walkway for the Kohanim, encircled mid-height by the crimson Chut HaSikra line separating upper and lower blood applications.',
-        he: 'כונס אמה מן היסוד ויוצר שביל להילוך הכהנים, ומוקף באמצעו בחוט הסיקרא האדום המבדיל בין דמים עליונים לתחתונים.',
+        en: 'Stepped inward by one 5-tefach amah on each side (rounded to 30 in Middos 3:1) to create a walkway for the Kohanim, encircled mid-height by the crimson Chut HaSikra line separating upper and lower blood applications.',
+        he: 'כונס אמה בת חמישה טפחים מכל צד (מעוגל ל־30 במשנת מדות ג׳, א׳) ויוצר שביל להילוך הכהנים, ומוקף באמצעו בחוט הסיקרא האדום המבדיל בין דמים עליונים לתחתונים.',
       },
       citation: { en: 'Middos 3:1 · Beis HaBechirah 2:7, 9', he: 'מידות ג׳, א׳ · הלכות בית הבחירה ב׳, ז׳, ט׳' },
       explodeOffset: [0, 0.14, 0],
@@ -836,10 +836,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'maarachah_karnos',
       name: { en: 'Hearth Deck (Ma’arachah) & 4 Hollow Karnos', he: 'מקום המערכה וארבע הקרנות החלולות' },
-      measure: { en: '28 × 28 amos · deck 53 tefachim · horns 1 × 1 × 5/6 amah', he: '28 × 28 אמות · גג 53 טפחים · קרנות אמה על אמה × 5 טפחים' },
+      measure: { en: '28⅔ × 28⅔ amos (28 amos 4 tefachim) · deck 53 tefachim · horns 1 × 1 × 5/6 amah', he: '28⅔ × 28⅔ אמות (28 אמות ו־4 טפחים) · גג 53 טפחים · קרנות אמה על אמה × 5 טפחים' },
       detail: {
-        en: 'Top altar deck rising to 53 handbreadths with four 1-amah square hollow corner horns (5 tefachim tall). The 24 × 24 Makom HaMa’arachah is marked by a low whitewashed kerb around a soot-darkened bed, inside the 1-amah walk of the Kohanim. Turn on X-Ray to inspect the whole-stone unhewn masonry core and hollow horn cavities.',
-        he: 'גג המזבח בגובה 53 טפחים ועליו ארבע קרנות חלולות בפינות. מקום המערכה, עשרים וארבע על עשרים וארבע, מסומן בשפה נמוכה מסוידת סביב קרקע מושחרת מפיח האש, בתוך אמה הילוך הכוהנים. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
+        en: 'Top altar deck rising to 53 handbreadths (rounded to 28 in Middos 3:1) with four 1-amah square hollow corner horns (5 tefachim tall). The 24⅔ × 24⅔ (24 amos 4 tefachim; rounded to 24 in Middos 3:1) Makom HaMa’arachah is marked by a low whitewashed kerb around a soot-darkened bed, inside the 1-amah walk of the Kohanim. Turn on X-Ray to inspect the whole-stone unhewn masonry core and hollow horn cavities.',
+        he: 'גג המזבח בגובה 53 טפחים (מעוגל ל־28 במשנת מדות ג׳, א׳) ועליו ארבע קרנות חלולות בפינות. מקום המערכה, עשרים וארבע אמות וארבעה טפחים על עשרים וארבע אמות וארבעה טפחים (מעוגל ל־24 במשנת מדות), מסומן בשפה נמוכה מסוידת סביב קרקע מושחרת מפיח האש, בתוך אמה הילוך הכוהנים. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
       },
       citation: { en: 'Yechezkel 43:15–16 · Middos 3:1, 4 · Beis HaBechirah 2:8', he: 'יחזקאל מ״ג, ט״ו–ט״ז · מידות ג׳, א׳, ד׳ · בית הבחירה ב׳, ח׳' },
       explodeOffset: [0, 0.56, 0],
@@ -2346,26 +2346,27 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     const shitinShifted = a.shitin.map(([sx, sy, sz]): Vec3 => [sx, sy - yOff, sz + zOff]);
     const [plateX, plateZ] = [shitinShifted[0]![0], mid(shitinShifted[0]![2], shitinShifted[1]![2])];
     const plate = new THREE.Shape();
-    plate.moveTo(-0.33, -0.48).lineTo(0.33, -0.48).lineTo(0.33, 0.48).lineTo(-0.33, 0.48).closePath();
+    // Sized inside the exact 5/6-amah (5-tefach) SW Yesod ledge (z ∈ [15⅙, 16]).
+    plate.moveTo(-0.30, -0.36).lineTo(0.30, -0.36).lineTo(0.30, 0.36).lineTo(-0.30, 0.36).closePath();
     for (const [sx, sy, sz] of shitinShifted) {
       const hole = new THREE.Path();
-      hole.absarc(sx, -sz, 0.185, 0, tau, false);
+      hole.absarc(sx, -sz, 0.14, 0, tau, false);
       drain.holes.push(hole);
       const opening = new THREE.Path();
-      opening.absarc(sx - plateX, plateZ - sz, 0.2, 0, tau, false);
+      opening.absarc(sx - plateX, plateZ - sz, 0.155, 0, tau, false);
       plate.holes.push(opening);
-      rod(g, dark, [sx, sy - 0.075, sz], [sx, sy - 0.062, sz], 0.15, 0.15, 24);
+      rod(g, dark, [sx, sy - 0.075, sz], [sx, sy - 0.062, sz], 0.115, 0.115, 24);
       turned(
         g,
         marble,
         [sx, sy, sz],
         [
-          [0.216, 0.03],
-          [0.213, 0.052],
-          [0.2, 0.06],
-          [0.184, 0.05],
-          [0.152, 0.008],
-          [0.134, -0.064],
+          [0.168, 0.03],
+          [0.165, 0.052],
+          [0.155, 0.06],
+          [0.142, 0.05],
+          [0.118, 0.008],
+          [0.104, -0.064],
         ],
         24,
       );
@@ -2384,7 +2385,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     dark.dispose();
   }
 
-  // 2. Sovev Middle Tier (30×30 amos) + Crimson Chut HaSikra
+  // 2. Sovev Middle Tier (30⅓×30⅓ amos) + Crimson Chut HaSikra
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('sovev'));
     slab(g, lime, shiftBounds(a.sovev), 0.029);
@@ -2400,11 +2401,11 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     );
   }
 
-  // 3. Top Hearth Deck (Ma'arachah, 28×28 amos) & 4 Hollow Karnos + Internal Unhewn Stones Core
+  // 3. Top Hearth Deck (Ma'arachah, 28⅔×28⅔ amos) & 4 Hollow Karnos + Internal Unhewn Stones Core
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
     slab(g, lime, shiftBounds(a.top), 0.023);
-    // Makom HaMa'arachah (Middos 3:1), as in the Third House: the 24 × 24 for the fires, with a low kerb of the same stone
+    // Makom HaMa'arachah (BHB 2:8, Middos 3:1), as in the Third House: the 24⅔ × 24⅔ for the fires, with a low kerb of the same stone
     // and a bed darkened by the soot of the fires, inside the 1-amah walk of the Kohanim and the horns.
     const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
     const soot = ctx.finish({ color: new THREE.Color(lime.color).multiplyScalar(0.46), roughness: lime.roughness });

@@ -2,8 +2,9 @@ import { KIYOR, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
 import { gregorianToHebrew, type DailyAvodahSlotId } from './liveSchedule'
 import { getKorbanosSequenceForEra, KORBANOS_SEQUENCE } from './korbanos'
-import { ORDINARY_SCENE_STATE as ordinary, east, gadol, mishkanSpots, priestSpots, secondTempleSpots, standing } from './sequencesMeta'
+import { evenHashtiyahDxFor, ORDINARY_SCENE_STATE as ordinary, east, gadol, mishkanSpots, priestSpots, secondTempleSpots, standing } from './sequencesMeta'
 import type { PriestSpot, SequenceId, SequenceSceneState } from './sequencesMeta'
+import type { ShittahOptions } from './shittos'
 import type { TorahCitation } from './sources'
 
 // What the entry of the app needs before any stage is loaded lives in `sequencesMeta.ts`. This module is the whole of it and the stages.
@@ -398,8 +399,16 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   },
 }
 
-export function getEraRitePlaceAmos(place: RitePlace, era: TempleEraId): PriestSpot {
-  return ritePlaces[era][place]
+export function getEraRitePlaceAmos(
+  place: RitePlace,
+  era: TempleEraId,
+  evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
+): PriestSpot {
+  const base = ritePlaces[era][place]
+  if (place !== 'pan') return base
+  const dx = evenHashtiyahDxFor(era, evenHashtiyah)
+  if (!dx) return base
+  return { ...base, pos: [base.pos[0] + dx, base.pos[1], base.pos[2]] }
 }
 
 /** A view of a rite from a point beside it. Both points turn with the place: +z is the way it faces. */
@@ -1268,14 +1277,54 @@ function adaptSequence(sequenceId: Exclude<SequenceId, 'korbanos'>, era: Earlier
 
 const eraSequences = new Map<string, AvodahSequence>()
 
-export function getSequenceForEra(sequenceId: SequenceId, era: TempleEraId): AvodahSequence {
+function shiftDevirSequence(
+  sequence: AvodahSequence,
+  era: TempleEraId,
+  evenHashtiyah: ShittahOptions['evenHashtiyah'],
+): AvodahSequence {
+  const dx = evenHashtiyahDxFor(era, evenHashtiyah)
+  if (!dx) return sequence
+  const clampDevirX = (x: number): number => Math.min(-115.2, Math.max(-132.5, x))
+  return {
+    ...sequence,
+    stages: sequence.stages.map((stage) => {
+      if (stage.sceneState.kohenGadolSpot !== 'kodesh_hakodashim') return stage
+      const { pos, target, fov } = stage.cameraAmos
+      return {
+        ...stage,
+        cameraAmos: {
+          pos: [clampDevirX(pos[0] + dx), pos[1], pos[2]],
+          target: [clampDevirX(target[0] + dx), target[1], target[2]],
+          fov,
+        },
+      }
+    }),
+  }
+}
+
+export function getSequenceForEra(
+  sequenceId: SequenceId,
+  era: TempleEraId,
+  evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
+): AvodahSequence {
   // Seder HaKorbanos carries its own views and era text for all six eras.
   if (sequenceId === 'korbanos') return getKorbanosSequenceForEra(era)
-  if (era === 'bayis_shlishi') return AVODAH_SEQUENCES[sequenceId]
-  const key = era + ':' + sequenceId
+  const dx = evenHashtiyahDxFor(era, evenHashtiyah)
+  if (era === 'bayis_shlishi') {
+    if (!dx) return AVODAH_SEQUENCES[sequenceId]
+    const key = `${era}:${sequenceId}:${evenHashtiyah}`
+    let cached = eraSequences.get(key)
+    if (!cached) {
+      cached = shiftDevirSequence(AVODAH_SEQUENCES[sequenceId], era, evenHashtiyah)
+      eraSequences.set(key, cached)
+    }
+    return cached
+  }
+  const key = dx ? `${era}:${sequenceId}:${evenHashtiyah}` : `${era}:${sequenceId}`
   const cached = eraSequences.get(key)
   if (cached) return cached
-  const sequence = adaptSequence(sequenceId, era)
+  const base = adaptSequence(sequenceId, era)
+  const sequence = dx ? shiftDevirSequence(base, era, evenHashtiyah) : base
   eraSequences.set(key, sequence)
   return sequence
 }

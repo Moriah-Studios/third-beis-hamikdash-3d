@@ -1763,7 +1763,8 @@ namespace ThirdBeisHaMikdash.EnginePack
             "vesselOrientation" => era != "bayis_rishon",
             "seferTorahPosition" => era is "mishkan" or "shiloh" or "bayis_rishon" or "bayis_shlishi",
             "heichalDoors" => era is "bayis_sheni_ezra" or "bayis_sheni" or "bayis_shlishi",
-            "lionFootprint" or "sheniChambersOrder" => era == "bayis_sheni",
+            "lionFootprint" or "sheniChambersOrder" or "taimPlan" => era == "bayis_sheni",
+            "evenHashtiyah" => era is "bayis_rishon" or "bayis_sheni_ezra" or "bayis_sheni" or "bayis_shlishi",
             "ulamRovadin" => era is "bayis_sheni_ezra" or "bayis_sheni",
             "gateEilim" or "lishkosHakodesh" => era == "bayis_shlishi",
             _ => era == "bayis_shlishi"
@@ -1932,6 +1933,12 @@ namespace ThirdBeisHaMikdash.EnginePack
             "lishkosHakodesh" => T("Chambers beside the House", "הלשכות שבצדי הבית"),
             "two_rows" => T("Two rows and a walk", "שתי שורות ומהלך"),
             "ramchal_pillars" => T("Ramchal · one block on pillars", "רמח״ל · בניין אחד על עמודים"),
+            "evenHashtiyah" => T("Place of the Even HaShtiyah and Aron", "מקום אבן השתייה והארון"),
+            "center" => T("Center of the Kodesh HaKodashim", "במרכז קודש הקודשים"),
+            "rambam_west" => T("Rambam · West of the Kodesh HaKodashim", "רמב״ם · במערב קודש הקודשים"),
+            "taimPlan" => T("Plan of the thirty-eight Ta’im in Bayis Sheni", "מבנה שלושים ושמונה התאים בבית שני"),
+            "row_cells" => T("Row of chambers along the House", "טור חדרים לאורך הבית"),
+            "rambam_nested" => T("Rambam · nested parallel spaces & Yetzi’im", "רמב״ם · תאים מקבילים ויציעים"),
             "thirdTempleCheruvim" => T("Standing Keruvim in the Kodesh HaKodashim", "הכרובים העומדים בקודש הקודשים"),
             _ => T(id, "אפשרות נוספת")
         };

@@ -2475,26 +2475,27 @@ function exteriorAltar(w: Workshop) {
   const marble = m.avneiKachal;
   const [plateX, plateZ] = [a.shitin[0][0], mid(a.shitin[0][2], a.shitin[1][2])];
   const plate = new THREE.Shape();
-  plate.moveTo(-0.33, -0.48).lineTo(0.33, -0.48).lineTo(0.33, 0.48).lineTo(-0.33, 0.48).closePath();
+  // Sized inside the exact 5/6-amah (5-tefach) SW Yesod ledge (z ∈ [15⅙, 16]), keeping >= 0.05 amah stone rim on both sides.
+  plate.moveTo(-0.30, -0.36).lineTo(0.30, -0.36).lineTo(0.30, 0.36).lineTo(-0.30, 0.36).closePath();
   for (const [x, y, z] of a.shitin) {
     const hole = new THREE.Path();
-    hole.absarc(x, -z, 0.185, 0, tau, false);
+    hole.absarc(x, -z, 0.14, 0, tau, false);
     drain.holes.push(hole);
     const opening = new THREE.Path();
-    opening.absarc(x - plateX, plateZ - z, 0.2, 0, tau, false);
+    opening.absarc(x - plateX, plateZ - z, 0.155, 0, tau, false);
     plate.holes.push(opening);
-    rod(base, dark, [x, y - 0.075, z], [x, y - 0.062, z], 0.15, 0.15, 24);
+    rod(base, dark, [x, y - 0.075, z], [x, y - 0.062, z], 0.115, 0.115, 24);
     turned(
       base,
       marble,
       [x, y, z],
       [
-        [0.216, 0.03],
-        [0.213, 0.052],
-        [0.2, 0.06],
-        [0.184, 0.05],
-        [0.152, 0.008],
-        [0.134, -0.064],
+        [0.168, 0.03],
+        [0.165, 0.052],
+        [0.155, 0.06],
+        [0.142, 0.05],
+        [0.118, 0.008],
+        [0.104, -0.064],
       ],
       24,
     );
@@ -2524,7 +2525,7 @@ function exteriorAltar(w: Workshop) {
     a.chutHasikra.height,
     0.018,
   );
-  // Makom HaMa'arachah (Middos 3:1): the 24 × 24 for the fires, inside the 1-amah walk of the Kohanim and the horns.
+  // Makom HaMa'arachah (BHB 2:8, Middos 3:1): the 24⅔ × 24⅔ for the fires, inside the 1-amah walk of the Kohanim and the horns.
   // A low kerb of the same whitewashed stone marks its edge, and the bed inside is darkened by the soot of the fires.
   const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
   slab(tiers, sootBed(lime), { x: [fx0, fx1], y: [a.topY, a.topY + 0.012], z: [fz0, fz1] });

@@ -360,6 +360,12 @@ export const PARTITION = {
 } as const
 /** The Foundation Stone stands three etzba'os above the floor: 3/24 of an amah (Yoma 53b). */
 const shtiyahTop = F + 3 / 24
+/**
+ * Western shift (amos) for the Rambam reading of Even HaShtiyah (Hilchos Beis HaBechirah 4:1:
+ * "in its western part", without a numeric distance). Centers the stone at x = -129 inside the
+ * 20-amah Devir [-134, -114]. Reconstructed offset; never moves ERA_LAYOUT.sacredPoint or SCALE_PIVOT_AMOS.
+ */
+export const EVEN_HASHTIYAH_WEST_DX = -5 as const
 export const KODESH_HAKODASHIM = {
   center: pt(-124, F, 0),
   interior: box(-134, -114, F, F + 20, -10, 10),
@@ -563,30 +569,39 @@ export const MIZBEACH_HAZAHAV = {
 const altarSource = 'Yechezkel 43:13–17 • Middos 3:1–3 • Beis HaBechirah 2:5–15'
 const altarTop = 4 + t(53)
 const rampGap = 0.04
-export const rampY = (z: number): number => 4 + ((46 + rampGap - z) * t(53)) / 32
+// Exact 5-tefach altar setbacks (Beis HaBechirah 2:5–8, Peirush HaMishnah Middos 3:1, Zevachim 54a):
+// Yesod 32 (192t) -> Sovev 30⅓ (182t, half 15⅙) -> Top 28⅔ (172t, half 14⅓) -> Fire area 24⅔ (148t, half 12⅓).
+const altarYesodHalf = 16
+const altarSovevHalf = 15 + t(1)
+const altarTopHalf = 14 + t(2)
+const altarKerenCenter = altarTopHalf - 0.5
+const altarFireHalf = 12 + t(2)
+const rampHeadZ = altarTopHalf + rampGap
+const rampFootZ = rampHeadZ + 32
+export const rampY = (z: number): number => 4 + ((rampFootZ - z) * t(53)) / 32
 export const KEVESH = {
   length: 32,
   width: 16,
-  foot: pt(0, 4, 46 + rampGap),
-  head: pt(0, altarTop, 14 + rampGap),
+  foot: pt(0, 4, rampFootZ),
+  head: pt(0, altarTop, rampHeadZ),
   gap: rampGap,
   material: 'limestone',
   source: altarSource,
-  // Side profile (z,y). The ramp meets the pavement for 30 amos, from z = 46 to 16. From there it reaches one amah over the line of the
-  // Yesod and one more over the Sovev, to its length of 32 (Beis HaBechirah 2:13, Peirush HaMishnayos Middos 3:3).
+  // Side profile (z,y). The ramp meets the pavement for 30⅓ amos, from z = 46⅓ to 16. From there it reaches 5/6 amah over the line of the
+  // Yesod and 5/6 more over the Sovev, to its exact length of 32 (Beis HaBechirah 2:6–8, 2:13, Peirush HaMishnayos Middos 3:1, 3:3).
   profile: [
-    [46 + rampGap, 4],
-    [14 + rampGap, altarTop],
-    [15 + rampGap, 4 + t(35)],
-    [15 + rampGap, 4 + t(5)],
-    [16 + rampGap, 4 + t(5)],
-    [16 + rampGap, 4],
+    [rampFootZ, 4],
+    [rampHeadZ, altarTop],
+    [altarSovevHalf + rampGap, 4 + t(35)],
+    [altarSovevHalf + rampGap, 4 + t(5)],
+    [altarYesodHalf + rampGap, 4 + t(5)],
+    [altarYesodHalf + rampGap, 4],
   ],
   sideRamps: [
     // Two 1-amah-wide auxiliary masonry ramps (Zevachim 62b; Rambam Beis HaBechirah 2:14):
     // west ramp branches near Yesod level to the SW Yesod; east ramp branches higher to the SE Sovev.
-    { to: 'yesod', foot: pt(-8.5, rampY(43.2), 43.2), head: pt(-15.5, 4 + t(5), 16 + rampGap), width: 1 },
-    { to: 'sovev', foot: pt(8.5, rampY(30), 30), head: pt(12.5, 4 + t(35), 15 + rampGap), width: 1 },
+    { to: 'yesod', foot: pt(-8.5, rampY(43.2 + t(2)), 43.2 + t(2)), head: pt(-15.5, 4 + t(5), altarYesodHalf + rampGap), width: 1 },
+    { to: 'sovev', foot: pt(8.5, rampY(30), 30), head: pt(12.5, 4 + t(35), altarSovevHalf + rampGap), width: 1 },
   ],
   tables: [
     item(pt(-18, 4, 24), pt(2, 1.5, 1), 'marmora', altarSource),
@@ -597,26 +612,26 @@ export const MIZBEACH_HAOLAH = {
   position: pt(0, 4, 0),
   material: 'limestone',
   source: altarSource,
-  // Nominal Middos plan, Rambam verticals. Alternative precise widths are metadata only.
-  widths: [32, 30, 28],
+  // Exact 5-tefach setbacks (Beis HaBechirah 2:5–8; Middos 3:1 rounds 30⅓ and 28⅔ to 30 and 28).
+  widths: [32, 30 + t(2), 28 + t(4)],
   rambamWidths: [32, 30 + t(2), 28 + t(4)],
   topY: altarTop,
   yesod: [
-    box(-16, 16, 4, 4 + t(5), -16, -15),
-    box(-16, 15, 4, 4 + t(5), -15, 15),
-    box(-16, -15, 4, 4 + t(5), 15, 16),
+    box(-altarYesodHalf, altarYesodHalf, 4, 4 + t(5), -altarYesodHalf, -altarSovevHalf),
+    box(-altarYesodHalf, altarSovevHalf, 4, 4 + t(5), -altarSovevHalf, altarSovevHalf),
+    box(-altarYesodHalf, -15, 4, 4 + t(5), altarSovevHalf, altarYesodHalf),
   ],
-  sovev: box(-15, 15, 4 + t(5), 4 + t(35), -15, 15),
-  top: box(-14, 14, 4 + t(35), altarTop, -14, 14),
+  sovev: box(-altarSovevHalf, altarSovevHalf, 4 + t(5), 4 + t(35), -altarSovevHalf, altarSovevHalf),
+  top: box(-altarTopHalf, altarTopHalf, 4 + t(35), altarTop, -altarTopHalf, altarTopHalf),
   karnos: signs.flatMap((i) =>
     signs.map((j) => ({
-      ...item(pt(i * 13.5, altarTop, j * 13.5), pt(1, t(5), 1), 'limestone', altarSource),
+      ...item(pt(i * altarKerenCenter, altarTop, j * altarKerenCenter), pt(1, t(5), 1), 'limestone', altarSource),
       hollow: true,
     })),
   ),
   chutHasikra: { y: 4 + t(29), height: 0.1, material: 'tolaasShani' },
-  // Within the horns, one amah all round for the walk of the Kohanim; the 24 × 24 inside it is the place of the fires (Middos 3:1).
-  makomHamaarachah: { x: [-12, 12] as Span, z: [-12, 12] as Span, walkway: 1, source: 'Middos 3:1' },
+  // Within the horns, one amah all round for the walk of the Kohanim; the 24⅔ × 24⅔ inside it is the place of the fires (BHB 2:8, Middos 3:1).
+  makomHamaarachah: { x: [-altarFireHalf, altarFireHalf] as Span, z: [-altarFireHalf, altarFireHalf] as Span, walkway: 1, source: 'Middos 3:1 • Beis HaBechirah 2:8' },
   maarachos: [
     { position: pt(7, altarTop, 0), radius: 4 },
     { position: pt(-8, altarTop, 8), radius: 2 },
@@ -624,7 +639,8 @@ export const MIZBEACH_HAOLAH = {
   ],
   smoke: { origin: pt(7, altarTop + 2, 0), direction: pt(0, 1, 0), source: 'Avos 5:5 • Yoma 21b' },
   tapuach: item(pt(0, altarTop, 0), pt(5, 1.8, 5), 'ash', 'Tamid 2:2'),
-  shitin: [pt(-15.5, 4 + t(5), 15.25), pt(-15.5, 4 + t(5), 15.75)],
+  // Seated inside the 5/6-amah SW Yesod ledge (z ∈ [15⅙, 16]).
+  shitin: [pt(-15.5, 4 + t(5), 15.38), pt(-15.5, 4 + t(5), 15.78)],
   kevesh: KEVESH,
 } as const
 export const KIYOR = {
@@ -1236,7 +1252,7 @@ const branchesOfRamp = KEVESH.sideRamps.map(({ foot, head, width }) =>
     foot[2],
   ),
 )
-const rampEnvelope = box(-8, 8, 4, altarTop, 14 + rampGap, 46 + rampGap)
+const rampEnvelope = box(-8, 8, 4, altarTop, rampHeadZ, rampFootZ)
 const equipment: Bounds[] = [
   ...MIZBEACH_HAOLAH.yesod,
   MIZBEACH_HAOLAH.sovev,

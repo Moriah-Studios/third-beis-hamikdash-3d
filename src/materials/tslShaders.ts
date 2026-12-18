@@ -126,6 +126,7 @@ export interface GroundAerialUniformRefs {
 export interface TerrainClearUniformRefs {
   herodClear: { value: number };
   modernUrban: { value: number };
+  broadWallClear?: { value: number };
   uPdClear?: { value: number };
   pdClear?: { value: number };
 }
@@ -1188,6 +1189,7 @@ export function createTslSceneBridge(options: {
     if (mesh instanceof THREE.InstancedMesh) {
       const herod = bindUniform(clear?.herodClear, 0);
       const modern = bindUniform(clear?.modernUrban, 0);
+      const broadWall = bindUniform(clear?.broadWallClear, 0);
       // Today can load after this material has already been converted.
       const today = uniform(0).onRenderUpdate(() => (mat.userData.tsl?.uPdClear ??
         src.userData.tsl?.uPdClear ?? clear?.uPdClear ?? clear?.pdClear)?.value ?? 0);
@@ -1200,8 +1202,12 @@ export function createTslSceneBridge(options: {
           p.x.greaterThan(x0).and(p.x.lessThan(x1)).and(p.y.greaterThan(z0)).and(p.y.lessThan(z1));
         const enclosure = inside(-190, -286, 152, 286)
           .or(inside(-225, 195, -150, 275)).or(inside(-430, 92, -155, 118));
+        const mishneh = inside(-510, 210, -240, 405)
+          .or(inside(-540, 220, -475, 435)).or(inside(-490, 400, -58, 490));
         const urban = distance(p, vec2(-59.52, 0)).lessThan(2200);
-        const cleared = herod.greaterThan(0.5).and(enclosure).or(modern.greaterThan(0.5).and(urban));
+        const cleared = herod.greaterThan(0.5).and(enclosure)
+          .or(broadWall.greaterThan(0.5).and(mishneh))
+          .or(modern.greaterThan(0.5).and(urban));
         if (!near) return select(cleared, vec3(0), positionLocal);
         const courts = inside(...photoWorldMeters(560, 165), ...photoWorldMeters(1708, 1960))
           .or(inside(...photoWorldMeters(290, 1436), ...photoWorldMeters(620, 1760)))

@@ -35,8 +35,10 @@ bool ShittahAppliesToEra(const FString &Key, const FString &Era)
         return Era == "mishkan" || Era == "shiloh" || Era == "bayis_rishon" || Era == "bayis_shlishi";
     if (Key == "heichalDoors")
         return Era == "bayis_sheni_ezra" || Era == "bayis_sheni" || Era == "bayis_shlishi";
-    if (Key == "lionFootprint" || Key == "sheniChambersOrder")
+    if (Key == "lionFootprint" || Key == "sheniChambersOrder" || Key == "taimPlan")
         return Era == "bayis_sheni";
+    if (Key == "evenHashtiyah")
+        return Era == "bayis_rishon" || Era == "bayis_sheni_ezra" || Era == "bayis_sheni" || Era == "bayis_shlishi";
     if (Key == "ulamRovadin")
         return Era == "bayis_sheni_ezra" || Era == "bayis_sheni";
     if (Key == "gateEilim" || Key == "lishkosHakodesh")

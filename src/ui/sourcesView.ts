@@ -84,6 +84,8 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   ulamRovadin: SECOND_HOUSE,
   lionFootprint: HEROD_ONLY,
   sheniChambersOrder: HEROD_ONLY,
+  taimPlan: HEROD_ONLY,
+  evenHashtiyah: ['bayis_rishon', ...SECOND_HOUSE, 'bayis_shlishi'],
   // The plan and the vessels of Bayis Shlishi. The earlier eras keep one form of each of these.
   lechemShape: THIRD_ONLY,
   keveshDirection: THIRD_ONLY,
@@ -146,6 +148,11 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'heichalDoors': return { pos: [-61, 27, -2.4], target: [-70.5, 26, 5], fov: 62 };
     case 'lionFootprint': return { pos: [-6, 168, 144], target: [-96, 65, 0], fov: 55 };
     case 'sheniChambersOrder': return { pos: [48, 112, 0], target: [-9, 20, 0], fov: 65 };
+    case 'taimPlan': return { pos: [-78, 92, -62], target: [-106, 36, -24], fov: 56 };
+    case 'evenHashtiyah':
+      return era === 'bayis_rishon'
+        ? { pos: [-117.8, 4.2, 2.8], target: [-126.5, 1.8, 0], fov: 58 }
+        : { pos: [-117.8, 25.4, 2.8], target: [-126.5, 22.2, 0], fov: 56 };
     case 'ulamRovadin': return { pos: [-24, 46, 34], target: [-51, 28, 0], fov: 66 };
     case 'menorahBranches': return LAMP_VIEWS[era];
     case 'meilBells': return hemView(era);

@@ -17,7 +17,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
-  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
+  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_TABLES,
   WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
@@ -639,7 +639,7 @@ const FIXED_TEMPLE: readonly Solid[] = [
     ({ x: [x - r, x + r], z: [z - r, z + r], base: y, top: () => y + 3, noFloor: true })),
   ...[
     ...MIZBEACH_HAOLAH.karnos, MIZBEACH_HAOLAH.tapuach, ...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim,
-    ...NORTH_GATE_SERVICE.tables, KIYOR, KIYOR.kano, KIYOR.muchni, ...ULAM_TABLES, ARON,
+    ...NORTH_GATE_SERVICE.tables, KIYOR, KIYOR.kano, KIYOR.muchni, ...ULAM_TABLES,
   ].map((item) => around(item as Item)),
 ];
 
@@ -1065,7 +1065,7 @@ function wall(axis: 'x' | 'z', a0: number, a1: number, c0: number, c1: number, y
   let at = a0;
   for (const { a, b, to } of openings) {
     if (a > at) parts.push(part(at, a, y0));
-    if (to !== undefined) parts.push(part(a, b, to));
+    if (to !== undefined && to < y1) parts.push(part(a, b, to));
     at = b;
   }
   if (at < a1) parts.push(part(at, a1, y0));
@@ -1167,7 +1167,12 @@ function shilohGround(turns: VesselTurns): Solid[] {
   ];
 }
 
-function rishonGround(): Solid[] {
+/** Western offset of Even HaShtiyah & Aron when Rambam BHB 4:1 toggle is active (0 or -5 amos). */
+const evenHashtiyahDx = (reading: ShittahOptions): number =>
+  reading.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
+
+function rishonGround(_turns: VesselTurns, reading: ShittahOptions): Solid[] {
+  const dx = evenHashtiyahDx(reading);
   const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, vesselsX, vesselsZ, incenseX } = ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
   return [
@@ -1191,7 +1196,7 @@ function rishonGround(): Solid[] {
     // Ten Menoros in the south and ten Shulchanos in the north, with those of Moshe between them, and the golden altar. Menachos 98b–99a.
     ...rowsZ.flatMap((z) => rowsX.flatMap((x) => [menorahBody(x, z, floor), shulchanBody(x, -z, floor)])),
     menorahBody(vesselsX, vesselsZ, floor), shulchanBody(vesselsX, -vesselsZ, floor), censerBody(incenseX, floor),
-    body(-124.9, -123.1, -1.4, 1.4, floor, 3), ...[-5, 5].map((z) => drum(-126, z, 1.2, floor, 10)),
+    body(-124.9 + dx, -123.1 + dx, -1.4, 1.4, floor, 3), ...[-5, 5].map((z) => drum(-126 + dx, z, 1.2, floor, 10)),
     slab(ax - 10.3, ax + 10.3, -10.3, 10.3, 10.1), slope('z', 40, 10, 0, 10, ax - 4, ax + 4),
     drum(ax, 2.2, 5, 10.1, 13), drum(ax, -6.6, 1.7, 10.1, 12),
     ...[-9.2, 9.2].flatMap((x) => [-9.2, 9.2].map((z) => drum(ax + x, z, 0.7, 10.1, 12))),
@@ -1251,10 +1256,13 @@ function secondTempleAltar([ax, ay]: Vec3, topY: number, heaps: readonly Vec3[])
   const rise = topY - ay;
   const scaleY = rise / (MIZBEACH_HAOLAH.topY - LEVELS.inner);
   const toY = (y: number) => ay + (y - LEVELS.inner) * scaleY;
+  const sHalf = MIZBEACH_HAOLAH.sovev.x[1];
+  const tHalf = MIZBEACH_HAOLAH.top.x[1];
+  const kHalf = tHalf - 0.5;
   const moved = (item: Item): Solid => around({ ...item, position: [item.position[0] + ax, item.position[1] + ay - LEVELS.inner, item.position[2]] });
   const mainSouth = kevesh('south')[0]!;
   return [
-    slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - 15, ax + 15, -15, 15, ay + 5.94), slab(ax - 14, ax + 14, -14, 14, topY),
+    slab(ax - 16, ax + 16, -16, 16, ay + 0.85), slab(ax - sHalf, ax + sHalf, -sHalf, sHalf, ay + 5.94), slab(ax - tHalf, ax + tHalf, -tHalf, tHalf, topY),
     { ...mainSouth, x: [ax - KEVESH.width / 2 - 0.15, ax + KEVESH.width / 2 + 0.15], base: ay, top: (_x, z) => THREE.MathUtils.clamp(toY(rampY(z)), ay, topY) },
     ...KEVESH.sideRamps.map((r) =>
       sideRampSolid(
@@ -1267,7 +1275,7 @@ function secondTempleAltar([ax, ay]: Vec3, topY: number, heaps: readonly Vec3[])
       ),
     ),
     ...heaps.map(([x, z, r]) => drum(ax + x, z, r, topY, topY + 3)),
-    ...[-13.5, 13.5].flatMap((x) => [-13.5, 13.5].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, topY, topY + 1.2))),
+    ...[-kHalf, kHalf].flatMap((x) => [-kHalf, kHalf].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, topY, topY + 1.2))),
     ...[...KEVESH.tables, ...BEIS_HAMITBACHAYIM.tables, ...BEIS_HAMITBACHAYIM.nanasim].map((item) => moved(item as Item)),
   ];
 }
@@ -1356,7 +1364,7 @@ function ezraGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
  * in the north, south and west, the Mesibah that climbs the north and the west to the Aliyah, and the Aliyah itself.
  * Ground-floor walls stand to the underside of the ceiling. The Aliyah has its own walls, so a walker on its floor passes over the rooms.
  */
-function herodianHouse(): Solid[] {
+function herodianHouse(taimPlan: ShittahOptions['taimPlan'] = 'row_cells'): Solid[] {
   const { levels: { ulam: u }, mesibah: { startX, endX, z0, z1, aliyahY } } = ERA_LAYOUT.bayis_sheni;
   const ceiling = aliyahY - 5; // the ceiling is five amos thick
   const high = aliyahY + 40; // the Aliyah is forty amos high
@@ -1365,30 +1373,59 @@ function herodianHouse(): Solid[] {
   const deck = (x0: number, x1: number, z0_: number, z1_: number, y: number, hole?: (x: number, z: number) => boolean): Solid =>
     ({ x: [x0, x1], z: [z0_, z1_], base: ceiling, top: (x, z) => (hole?.(x, z) ? -Infinity : y) });
   const solids: Solid[] = [];
-  for (const side of [-1, 1] as const) {
-    const northEast = side < 0;
-    const [in0, in1] = along(side, 10, 17);
-    const [mid0, mid1] = along(side, 22, 27);
+  if (taimPlan === 'rambam_nested') {
+    // Rambam nested Ta'im (BHB 4:5/10, PM 4:3 fol. 293r): 0.8-amah thin hollow wall skins,
+    // walkable pishpesh passage inside |z| ∈ [16, 22] west to x = -100 into the Heichal, and link at x = -76.
+    const wt = 0.8;
+    const skins = [10, 16, 22, 27, 30, 35] as const;
+    for (const side of [-1, 1] as const) {
+      const north = side < 0;
+      for (const [idx, zPos] of skins.entries()) {
+        const wallLo = idx === 0 ? 10 : idx === 5 ? 35 - wt : zPos - wt / 2;
+        const wallHi = idx === 0 ? 10 + wt : idx === 5 ? 35 : zPos + wt / 2;
+        const xStart = idx <= 1 ? -140 : idx <= 3 ? -146 : -151;
+        const gaps: Opening[] = [];
+        if (north && (idx === 0 || idx === 1)) gaps.push(doorAt(-100, u), doorAt(-76, u));
+        else if (north && idx === 2) gaps.push(doorAt(-76, u));
+        solids.push(...wall('x', xStart, -73, ...along(side, wallLo, wallHi), u, ceiling, gaps));
+      }
+      solids.push(body(-146, -73, ...along(side, 30, 35), aliyahY, high));
+    }
     solids.push(
-      // The wall of the Heichal, and the wall of the rooms. The north-east room has a wicket in each, at x = -76.
-      ...wall('x', -140, -73, in0, in1, u, ceiling, northEast ? [doorAt(-76, u)] : []),
-      ...wall('x', -146, -73, mid0, mid1, u, ceiling, northEast ? [doorAt(-76, u)] : []),
-      body(-151, -73, ...along(side, 30, 35), u, ceiling), body(-151, -146, ...along(side, 22, 30), u, ceiling),
-      // Partitions between the rooms, each with a door at 19.5 amos from the axis.
-      ...[0, 1, 2, 3, 4].flatMap((i) => {
-        const x = -139 + i * 13.2;
-        const [a, b] = along(side, 17, 22);
-        const door = side * 19.5;
-        return wall('z', a, b, i ? x - 0.45 : -140, i ? x + 0.45 : -139, u, ceiling, [{ a: door - 1.25, b: door + 1.25, to: u + 6 }]);
-      }),
-      // The Aliyah: its walls, the wall between the passage and the room, and the passage along the south.
-      body(-146, -73, ...along(side, 30, 35), aliyahY, high),
+      // West nested walls: x = -134..-134.8, -139.6..-140.4, -145.6..-146.4, -150.2..-151.
+      body(-134.8, -134, -10, 10, u, ceiling),
+      body(-140.4, -139.6, -16, 16, u, ceiling),
+      body(-146.4, -145.6, -22, 22, u, ceiling),
+      body(-151, -150.2, -27, 27, u, ceiling),
+    );
+  } else {
+    for (const side of [-1, 1] as const) {
+      const northEast = side < 0;
+      const [in0, in1] = along(side, 10, 17);
+      const [mid0, mid1] = along(side, 22, 27);
+      solids.push(
+        // The wall of the Heichal, and the wall of the rooms. The north-east room has a wicket in each, at x = -76.
+        ...wall('x', -140, -73, in0, in1, u, ceiling, northEast ? [doorAt(-76, u)] : []),
+        ...wall('x', -146, -73, mid0, mid1, u, ceiling, northEast ? [doorAt(-76, u)] : []),
+        body(-151, -73, ...along(side, 30, 35), u, ceiling), body(-151, -146, ...along(side, 22, 30), u, ceiling),
+        // Partitions between the rooms, each with a door at 19.5 amos from the axis.
+        ...[0, 1, 2, 3, 4].flatMap((i) => {
+          const x = -139 + i * 13.2;
+          const [a, b] = along(side, 17, 22);
+          const door = side * 19.5;
+          return wall('z', a, b, i ? x - 0.45 : -140, i ? x + 0.45 : -139, u, ceiling, [{ a: door - 1.25, b: door + 1.25, to: u + 6 }]);
+        }),
+        // The Aliyah: its walls, the wall between the passage and the room, and the passage along the south.
+        body(-146, -73, ...along(side, 30, 35), aliyahY, high),
+      );
+    }
+    solids.push(
+      // The cells behind the Devir, in three rooms on each floor, with a door in each partition.
+      body(-151, -145, -22, 22, u, ceiling), body(-140, -134, -10, 10, u, ceiling),
+      ...[1, 2].flatMap((i) => wall('x', -145, -140, -22 + (i * 44) / 3 - 0.45, -22 + (i * 44) / 3 + 0.45, u, ceiling, [doorAt(-142.5, u)])),
     );
   }
   solids.push(
-    // The cells behind the Devir, in three rooms on each floor, with a door in each partition.
-    body(-151, -145, -22, 22, u, ceiling), body(-140, -134, -10, 10, u, ceiling),
-    ...[1, 2].flatMap((i) => wall('x', -145, -140, -22 + (i * 44) / 3 - 0.45, -22 + (i * 44) / 3 + 0.45, u, ceiling, [doorAt(-142.5, u)])),
     // The wall of the Ulam, with the wicket from the north-east room.
     ...wall('z', -45, 45, -73, -67, u, ceiling, [{ a: -20.25, b: -17.75, to: u + 6 }, { a: -5, b: 5, to: u + 20 }]),
     body(-73, -67, -50, 50, aliyahY, high),
@@ -1402,6 +1439,132 @@ function herodianHouse(): Solid[] {
     deck(-86.25, -83.75, 10, 27, aliyahY), deck(-146, -73, 27, 30, aliyahY), deck(-146, -141, -30, 30, aliyahY),
   );
   return solids;
+}
+
+const inMokedFootprint = (x: number, z: number): boolean =>
+  x >= -92 && x <= -68 && z >= -79.4 && z <= -57;
+
+/** Check whether `(xAmos, zAmos, camYAmos)` sits inside the subterranean Beis HaMoked / Beis HaTevilah passage. */
+export function sheniMokedTunnelInfo(
+  xAmos: number,
+  zAmos: number,
+  camYAmos: number,
+): { floorAmos: number; openShaft: boolean } | null {
+  // Flight 1 (S->N): x ∈ [-88.8, -86.2], z ∈ [-76.7, -71.75], y: 16.05 -> 12.45 (open shaft in NW room)
+  if (xAmos >= -89.0 && xAmos <= -86.0 && zAmos >= -76.9 && zAmos <= -71.75 && camYAmos < 23.0) {
+    const t = THREE.MathUtils.clamp((-71.75 - zAmos) / 4.95, 0, 1);
+    return { floorAmos: 16.05 - t * 3.6, openShaft: true };
+  }
+  // Below Moked deck (camYAmos < 15.3): Landings 1/2/3 & Flights 2/3
+  if (camYAmos < 15.3) {
+    if (xAmos >= -89.0 && xAmos <= -86.0 && zAmos >= -79.2 && zAmos <= -76.7) {
+      return { floorAmos: 12.45, openShaft: false };
+    }
+    if (xAmos >= -86.2 && xAmos <= -73.0 && zAmos >= -79.2 && zAmos <= -76.3) {
+      const t = THREE.MathUtils.clamp((xAmos - -86.2) / 13.2, 0, 1);
+      return { floorAmos: 12.45 - t * 9.6, openShaft: false };
+    }
+    if (xAmos >= -73.0 && xAmos <= -70.2 && zAmos >= -79.2 && zAmos <= -73.5) {
+      return { floorAmos: 2.85, openShaft: false };
+    }
+    if (xAmos >= -88.4 && xAmos <= -73.0 && zAmos >= -76.3 && zAmos <= -73.4) {
+      const t = THREE.MathUtils.clamp((-73.0 - xAmos) / 15.4, 0, 1);
+      return { floorAmos: 2.85 - t * 11.4, openShaft: false };
+    }
+    if (xAmos >= -91.2 && xAmos <= -88.4 && zAmos >= -76.3 && zAmos <= -73.4) {
+      return { floorAmos: -8.55, openShaft: false };
+    }
+  }
+  // North of Moked podium (camYAmos < -1.8): Corridor N, L-Turn W, Beis HaTevilah
+  if (camYAmos < -1.8) {
+    if (xAmos >= -91.2 && xAmos <= -87.2 && zAmos >= -96.2 && zAmos <= -76.0) {
+      return { floorAmos: -8.55, openShaft: false };
+    }
+    if (xAmos >= -98.2 && xAmos <= -87.2 && zAmos >= -99.8 && zAmos <= -95.8) {
+      return { floorAmos: -8.55, openShaft: false };
+    }
+    if (xAmos >= -108.2 && xAmos <= -95.8 && zAmos >= -106.2 && zAmos <= -91.8) {
+      return { floorAmos: -8.55, openShaft: false };
+    }
+  }
+  return null;
+}
+
+/** Walkable thin floors, slopes, and explicit noFloor side-walls for Beis HaMoked + subterranean Beis HaTevilah (Middos 1:9). */
+function mokedUndergroundSolids(floor: number): Solid[] {
+  const y = floor + 0.05;
+  const thinFloor = (x0: number, x1: number, z0: number, z1: number, topY: number): Solid =>
+    ({ x: [x0, x1], z: [z0, z1], base: topY - 0.8, top: () => topY });
+  return [
+    // Thin Moked hall floor slab pierced by the NW stairwell cutout (and extended east along Flight 2 head clearance).
+    {
+      x: [-92, -68], z: [-79.4, -57], base: 15.2,
+      top: (x, z) => (
+        (x > -88.8 && x < -86.2 && z > -79.0 && z < -71.75) ||
+        (x >= -86.2 && x < -82.5 && z > -79.0 && z < -76.4)
+          ? -Infinity : y
+      ),
+    },
+    // Moked perimeter walls (south arch open at x ∈ [-85, -75]; north wall clears Landing 1 & Flight 2 headroom below y = 17.8).
+    body(-92, -89.8, -79.4, -57, floor, 50),
+    body(-70.2, -68, -79.4, -57, floor, 50),
+    body(-92, -89.0, -79.4, -77.2, floor, 50),
+    body(-89.0, -70.2, -79.4, -77.2, 17.8, 50),
+    body(-70.2, -68, -79.4, -77.2, floor, 50),
+    ...wall('x', -92, -68, -59.2, -57, floor, 50, [{ a: -85, b: -75, to: 34 }]),
+    // Four corner kitonos partition walls (open 2.6-amah doorways), central hearth drum, and stone ledges.
+    ...[-1, 1].flatMap((side) => [-1, 1].flatMap((half) => {
+      const west = side < 0 ? -89.8 : -75.0;
+      const east = west + 4.8;
+      const center = (west + east) / 2;
+      const front = half < 0 ? -71.2 : -65.2;
+      const back = half < 0 ? -77.2 : -59.2;
+      const lo = Math.min(front, back), hi = Math.max(front, back);
+      const part = side < 0 ? east - 0.4 : west;
+      return [
+        body(part, part + 0.4, lo, hi, y, y + 7),
+        ...wall('x', side < 0 ? west : west + 0.4, side < 0 ? east - 0.4 : east,
+          Math.min(front, front + half * 0.4), Math.max(front, front + half * 0.4),
+          y, y + 7, [{ a: center - 1.3, b: center + 1.3, to: y + 6 }]),
+      ];
+    })),
+    drum(-80, -68.2, 2.6, y, y + 2),
+    body(-89.8, -88.1, -70.9, -65.5, y, y + 0.8),
+    body(-71.9, -70.2, -70.9, -65.5, y, y + 0.8),
+    // Stairwell east curb balustrade.
+    body(-86.2, -85.95, -76.8, -71.75, y, y + 1.6),
+    // Flight 1 (S->N), Landing 1, Flight 2 (W->E), Landing 2, Flight 3 (E->W), Landing 3.
+    { ...slope('z', -71.75, -76.7, y, 12.45, -88.8, -86.2), base: 11.65 },
+    thinFloor(-88.8, -86.2, -79.0, -76.7, 12.45),
+    { ...slope('x', -86.2, -73.0, 12.45, 2.85, -79.0, -76.4), base: 2.05 },
+    thinFloor(-73.0, -70.4, -79.0, -73.6, 2.85),
+    { ...slope('x', -73.0, -88.4, 2.85, -8.55, -76.2, -73.6), base: -9.35 },
+    thinFloor(-91.0, -88.4, -76.2, -73.6, -8.55),
+    // Corridor N, L-Turn W, Beis HaTevilah floor, Mikveh steps, and Medurah hearth drum.
+    thinFloor(-91.0, -87.4, -96.0, -76.2, -8.55),
+    thinFloor(-98.0, -87.4, -99.6, -96.0, -8.55),
+    thinFloor(-108.0, -96.0, -106.0, -92.0, -8.55),
+    { ...slope('x', -101.5, -103.5, -8.55, -9.5, -100.5, -97.5), base: -10.8 },
+    drum(-98.5, -103.2, 1.5, -8.55, -7.65),
+    // Explicit noFloor side-wall colliders along every flight, landing, corridor, and chamber edge.
+    body(-89.2, -88.8, -79.2, -71.75, 11.8, floor),
+    body(-86.2, -85.8, -76.8, -71.75, 11.8, floor),
+    body(-88.8, -70.0, -79.4, -79.0, 2.2, 18.2),
+    body(-86.2, -73.0, -76.4, -76.2, 2.2, 15.2),
+    body(-70.4, -70.0, -79.2, -73.4, -9.0, 9.6),
+    body(-91.2, -70.4, -73.6, -73.2, -9.2, 9.0),
+    body(-91.5, -91.0, -96.0, -73.4, -9.15, -2.0),
+    body(-87.4, -86.9, -99.6, -76.2, -9.15, -2.0),
+    body(-96.0, -86.9, -100.1, -99.6, -9.15, -2.0),
+    body(-96.0, -91.0, -96.0, -95.5, -9.15, -2.0),
+    body(-108.5, -108.0, -106.5, -91.5, -11.2, -2.0),
+    body(-108.5, -95.5, -106.5, -106.0, -11.2, -2.0),
+    body(-108.5, -95.5, -92.0, -91.5, -11.2, -2.0),
+    body(-96.0, -95.5, -106.0, -99.6, -11.2, -2.0),
+    body(-96.0, -95.5, -96.0, -92.0, -11.2, -2.0),
+    // Respectful closed alcove door collider.
+    body(-106.2, -102.8, -105.6, -105.3, -8.55, -3.8),
+  ];
 }
 
 function sheniAzarahChambers(reading: ShittahOptions): Solid[] {
@@ -1418,8 +1581,10 @@ function sheniAzarahChambers(reading: ShittahOptions): Solid[] {
   const tread = (u: number): number => y - 0.5 * THREE.MathUtils.clamp(Math.ceil((u - 2) * 2), 0, 20);
   const solids: Solid[] = [
     ...[-1, 1].flatMap((s) => [
-      ...wall('x', x0 - 3, x1, ...span(s, half, half + 3), 0, 46,
-        s === side ? [{ a: 3.8, b: 22.2, to: y + 12.3 }] : []),
+      ...wall('x', x0 - 3, x1, ...span(s, half, half + 3), 0, 46, [
+        ...(s < 0 ? [{ a: -92, b: -68, to: 46 }] : []),
+        ...(s === side ? [{ a: 3.8, b: 22.2, to: y + 12.3 }] : []),
+      ]),
       ...[[-42, -26], [-13, 3], ...(s === side ? [] : [[3, 23]])].flatMap(([west, east]) => [
         ...room(west, east, ...span(s, half - 12, half), y, 12, s > 0 ? 'n' : 's'),
         slab(west, east, ...span(s, half - 12, half), y + 0.04),
@@ -1511,7 +1676,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     x: [-364, 290],
     z: [-502, 520],
     base: -2.0,
-    top: (x, z) => (pointInPolygon(x, z, perimeter) && !inSheniExitHole(x, z) ? 0.035 : -Infinity),
+    top: (x, z) => (pointInPolygon(x, z, perimeter) && !inSheniExitHole(x, z) && !inMokedFootprint(x, z) ? 0.035 : -Infinity),
   };
 
   // Upper perimeter enclosure walls (y = 0..12, East wall 6.4) with openings ONLY at Shushan, Tadi, Wilson & Robinson.
@@ -1630,12 +1795,12 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     herodianEsplanade,
     ...herodianUpperWalls,
     ...herodianRetainingSkirts,
-    slab(-175, 176, -80.5, 80.5, 0.05),
+    { x: [-175, 176], z: [-80.5, 80.5], base: -1, top: (x, z) => (inMokedFootprint(x, z) ? -Infinity : 0.05) },
     ...soregSides(soreg.x0, soreg.x1, soreg.halfWidth, 0.46),
-    // The twelve steps of the Chel run round the walls on all sides.
+    // The twelve steps of the Chel run round the walls on all sides (excluding Beis HaMoked footprint).
     {
       x: [w0 - 6, w1 + 6], z: [-out - 6, out + 6], base: -1,
-      top: (x, z) => 6 - THREE.MathUtils.clamp(Math.max(w0 - x, x - w1, Math.abs(z) - out), 0, 6),
+      top: (x, z) => (inMokedFootprint(x, z) ? -Infinity : 6 - THREE.MathUtils.clamp(Math.max(w0 - x, x - w1, Math.abs(z) - out), 0, 6)),
     },
     // Ezras Nashim with its four gates, its chambers and the columns of the gallery.
     slab(nz.x0, w1, -out, out, nashim),
@@ -1646,10 +1811,31 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...galleryColumns(nz.x0, nz.x1, half, lv.nashim),
     // Half a round threshing floor of fifteen steps.
     nikanorSteps(nz.x0, lv.nashim),
-    // The gate of Nikanor, with its leaves against the passage, and Ezras Yisrael behind it.
-    ...wall('z', -out, out, az.x1, nz.x0, 0, 35, [{ a: -5, b: 5, to: 33 }]),
+    // The gate of Nikanor, split into two height bands so all 4 Levi'im vault arches (Middos 2:6) stay open!
+    ...wall('z', -out, out, az.x1, nz.x0, 0, 12, [
+      { a: -25.4, b: -21.6 }, { a: -19.4, b: -15.6 }, { a: -5, b: 5 }, { a: 15.6, b: 19.4 }, { a: 21.6, b: 25.4 },
+    ]),
+    ...wall('z', -out, out, az.x1, nz.x0, 12, 35, [{ a: -5, b: 5, to: 33 }]),
     body(19.6, 24.6, 4.6, 5, yisrael, 33), body(19.6, 24.6, -5, -4.6, yisrael, 33),
-    slab(14, nz.x0, -out, out, yisrael), ...duchanGround(yisrael, court, half), slab(w0, 10, -out, out, court),
+    // Ezras Yisrael floor split cleanly around the walkable Levi'im instrument vaults (x ∈ [16, 25], |z| ∈ [15, 26]).
+    slab(14, 16, -out, out, yisrael),
+    slab(16, nz.x0, -15, 15, yisrael),
+    slab(16, nz.x0, -out, -26, yisrael),
+    slab(16, nz.x0, 26, out, yisrael),
+    ...[-1, 1].flatMap((s) => {
+      const [z0, z1] = s < 0 ? [-26, -15] : [15, 26];
+      return [
+        // Thin Ezras Yisrael roof deck (base 12.8 > camY inside vault so cameraFloor never snaps up!).
+        { x: [16, 25] as Span, z: [z0, z1] as Span, base: 12.8, top: () => yisrael },
+        // Walkable vault floor flush with Ezras Nashim (y = 6.04).
+        { x: [16, nz.x0] as Span, z: [z0, z1] as Span, base: 5.0, top: () => nashim },
+        // Instrument shelf collider against the west wall (noFloor).
+        body(16.0, 17.2, z0, z1, nashim, nashim + 5.5),
+      ];
+    }),
+    ...duchanGround(yisrael, court, half),
+    { x: [w0, 10], z: [-out, out], base: -1, top: (x, z) => (inMokedFootprint(x, z) ? -Infinity : court) },
+    ...mokedUndergroundSolids(lv.kohanim),
     ...wall('z', -half, half, w0, az.x0, 0, 46),
     ...sheniAzarahChambers(reading),
     // The chambers of Pinchas HaMalbish and Osei Chavitin open towards the central passage.
@@ -1668,7 +1854,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       body(-65, -58, s * 44.7 - 0.3, s * 44.7 + 0.3, lv.ulam + 2.16, lv.ulam + 3.81),
     ]),
     // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
-    ...herodianHouse(), ...lionFlanks(reading, lv.kohanim),
+    ...herodianHouse(reading.taimPlan), ...lionFlanks(reading, lv.kohanim),
     // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
     // The outer curtain is open on the SOUTH (+Z), the inner one on the NORTH (-Z), each beyond `AMAH_TRAKSIN.clearEdge`.
     body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 62),
@@ -1730,21 +1916,24 @@ const turnedStep = ({ x, y, z }: Bounds): Bounds => {
 };
 /** The figures of the great Cheruvim reach 1.24 amos from their middle below the wings. */
 const KERUV_RADIUS = 1.2;
-/** The great Cheruvim from their feet up, without the wings, so that the room under the wings stays clear. */
-const KERUVIM_BODIES: readonly Solid[] = ARON.solomonCheruvim.map(({ position: [x, y, z], size: [, h] }) => drum(x, z, KERUV_RADIUS, y, y + h));
 
 /** The vessels of the Third House that a reading turns, enlarges or takes away. */
-function thirdVessels({ vesselOrientation, incenseAltar, thirdTempleCheruvim }: ShittahOptions): Solid[] {
+function thirdVessels(reading: ShittahOptions): Solid[] {
+  const { vesselOrientation, incenseAltar, thirdTempleCheruvim } = reading;
+  const dx = evenHashtiyahDx(reading);
   const turns = vesselTurns(vesselOrientation);
   const altar: Item = incenseAltar === 'yechezkel_2x2x3'
     ? { ...MIZBEACH_HAZAHAV, size: [CEDAR_ALTAR.size, CEDAR_ALTAR.height, CEDAR_ALTAR.size] }
     : MIZBEACH_HAZAHAV;
+  const aron: Item = { ...ARON, position: [ARON.position[0] + dx, ARON.position[1], ARON.position[2]] };
+  const cheruvim = ARON.solomonCheruvim.map(({ position: [x, y, z], size: [, h] }) => drum(x + dx, z, KERUV_RADIUS, y, y + h));
   return [
     ...MENORAH.evenHamaalos.map((step) => flat(turns.menorah ? turnedStep(step) : step)),
     around(turns.menorah ? turnedItem(MENORAH) : MENORAH),
     around(turns.shulchan ? turnedItem(SHULCHAN) : SHULCHAN),
     around(altar),
-    ...(thirdTempleCheruvim === 'included' ? KERUVIM_BODIES : []),
+    around(aron),
+    ...(thirdTempleCheruvim === 'included' ? cheruvim : []),
   ];
 }
 
@@ -1777,8 +1966,9 @@ function groundOf(
   // The close rows of vessels in Bayis Rishon have no room to turn, and stay as they are (see `applyToEra` in builders/shittahVisuals.ts).
   const orientation = era === 'bayis_rishon' ? DEFAULT_SHITTAH.vesselOrientation : reading.vesselOrientation;
   const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? `:${reading.heichalDoors}:${reading.ulamRovadin}` : '';
-  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}` : '';
-  const key = `${era}:${orientation}${entrance}${plan}`;
+  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}` : '';
+  const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
+  const key = `${era}:${orientation}${entrance}${plan}${stone}`;
   let solids = eraGrounds.get(key);
   if (!solids) eraGrounds.set(key, solids = ERA_GROUNDS[era](vesselTurns(orientation), reading));
   return solids;
@@ -1941,7 +2131,9 @@ export class WalkGround {
 
   /** The floor under a walker: the highest surface that he can step on from that height. */
   floor(x: number, z: number, feet: number): number {
-    let best = this.baseFloor(x, z);
+    const inMokedSub = this.era === 'bayis_sheni' && sheniMokedTunnelInfo(x, z, feet) !== null;
+    const base = this.baseFloor(x, z);
+    let best = !inMokedSub && base <= feet + STEP ? base : -Infinity;
     // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
     for (const [dx, dz] of FOOT_PROBES) {
       for (const solid of this.solids) {
@@ -1950,7 +2142,7 @@ export class WalkGround {
         if (top <= feet + STEP && top > best) best = top;
       }
     }
-    return best;
+    return best > -Infinity ? best : base;
   }
 
   /**
@@ -2806,9 +2998,14 @@ export class CinematicFlythrough {
     const surveyUnit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
     let floorY = terrainHeightAt(cam.x, cam.z);
     let inTunnel = false;
+    // Check navigable Beis HaMoked / Beis HaTevilah underground tunnel BEFORE the |modelCam| <= 120.5 sacred-square clamp!
+    const mokedTunnel = this.era === 'bayis_sheni' ? sheniMokedTunnelInfo(xAmos, zAmos, camYAmos) : null;
     // Inside the 500×500 amah sacred square (240×240 m) the floor is at y = 0 (or higher on raised Azarah courts, Kevesh ramp & Mizbeach).
     const modelCam = this.modelMeters(cam);
-    if (Math.abs(modelCam.x) <= 120.5 && Math.abs(modelCam.z) <= 120.5) {
+    if (mokedTunnel) {
+      floorY = mokedTunnel.floorAmos * this.amahMeters;
+      inTunnel = true;
+    } else if (Math.abs(modelCam.x) <= 120.5 && Math.abs(modelCam.z) <= 120.5) {
       floorY = Math.max(floorY, 0);
     } else if (
       (this.era === 'bayis_sheni' || (this.era === 'bayis_shlishi' && this.existingPlatformOn))

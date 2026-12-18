@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 24);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 26);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -1930,6 +1930,149 @@ async function checkPass17(vite) {
   console.log('  PASS  Keilim Studio Tier 2 replicas, 11 spices = 368 maneh + 4 supporting, chalil & thread_ply_board verified');
 }
 
+async function checkPass18(vite) {
+  console.log('\nPass #18 Rambam Altar Setbacks, Even HaShtiyah West, Moked Tunnel, Levi\'im Vaults & Nested Ta\'im');
+  const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { EVEN_HASHTIYAH_WEST_DX, KEVESH, MIZBEACH_HAOLAH, rampY } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { evenHashtiyahDxFor, getEraKohenGadolSpotAmos } = await vite.ssrLoadModule('/src/data/sequencesMeta.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const { WalkGround, sheniMokedTunnelInfo } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const near = (a, b, msg, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${msg}: expected ${b}, got ${a}`);
+
+  // 1. Exact 5-tefach altar setbacks (32 -> 30⅓ -> 28⅔ -> 24⅔) & KEVESH (14⅓ + 0.04 to 46⅓ + 0.04, length 32)
+  const expectedWidths = [32, 30 + 2 / 6, 28 + 4 / 6];
+  expectedWidths.forEach((w, i) => {
+    near(MIZBEACH_HAOLAH.widths[i], w, `MIZBEACH_HAOLAH.widths[${i}]`);
+    near(MIZBEACH_HAOLAH.rambamWidths[i], w, `MIZBEACH_HAOLAH.rambamWidths[${i}]`);
+  });
+  near(MIZBEACH_HAOLAH.sovev.x[1] - MIZBEACH_HAOLAH.sovev.x[0], 30 + 2 / 6, 'Sovev width');
+  near(MIZBEACH_HAOLAH.top.x[1] - MIZBEACH_HAOLAH.top.x[0], 28 + 4 / 6, 'Altar top width');
+  near(MIZBEACH_HAOLAH.makomHamaarachah.x[1] - MIZBEACH_HAOLAH.makomHamaarachah.x[0], 24 + 4 / 6, 'Fire area width');
+  near(KEVESH.length, 32, 'KEVESH.length');
+  near(KEVESH.head[2], 14 + 2 / 6 + 0.04, 'KEVESH.head z');
+  near(KEVESH.foot[2], 46 + 2 / 6 + 0.04, 'KEVESH.foot z');
+  near(rampY(KEVESH.foot[2]), 4, 'rampY at foot');
+  near(rampY(KEVESH.head[2]), MIZBEACH_HAOLAH.topY, 'rampY at head');
+  console.log('  PASS  Exact 5-tefach altar setbacks (32 -> 30⅓ -> 28⅔ -> 24⅔) & 32-amah KEVESH');
+
+  // 2. evenHashtiyah: 'rambam_west' shifts stone/Aron/poles/cameras while leaving ERA_LAYOUT.sacredPoint unchanged
+  assert.equal(EVEN_HASHTIYAH_WEST_DX, -5);
+  assert.equal(DEFAULT_SHITTAH.evenHashtiyah, 'center');
+  assert.equal(DEFAULT_SHITTAH.taimPlan, 'row_cells');
+  const rambamRebbe = SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe');
+  assert.ok(rambamRebbe, 'Missing rambam_rebbe preset');
+  assert.equal(rambamRebbe.options.evenHashtiyah, 'rambam_west');
+  assert.equal(rambamRebbe.options.taimPlan, 'rambam_nested');
+  assert.deepEqual(ERA_LAYOUT.sacredPoint, [-124, 0, 0], 'ERA_LAYOUT.sacredPoint must never move');
+  for (const era of ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+    assert.equal(evenHashtiyahDxFor(era, 'center'), 0);
+    assert.equal(evenHashtiyahDxFor(era, 'rambam_west'), EVEN_HASHTIYAH_WEST_DX);
+    const baseSpot = getEraKohenGadolSpotAmos('kodesh_hakodashim', era, 'center');
+    const westSpot = getEraKohenGadolSpotAmos('kodesh_hakodashim', era, 'rambam_west');
+    near(westSpot.pos[0] - baseSpot.pos[0], EVEN_HASHTIYAH_WEST_DX, `${era} kodesh_hakodashim camera/KG shift`);
+  }
+  const walkShift = new WalkGround();
+  for (const era of ['bayis_rishon', 'bayis_shlishi']) {
+    walkShift.setEra(era);
+    walkShift.setShittah({ ...DEFAULT_SHITTAH, evenHashtiyah: 'center' });
+    const yFloor = era === 'bayis_rishon' ? 0.08 : 10.0;
+    assert.ok(walkShift.blocked(-124, 0, yFloor), `${era}: centered Aron must block x=-124`);
+    walkShift.setShittah({ ...DEFAULT_SHITTAH, evenHashtiyah: 'rambam_west' });
+    assert.ok(walkShift.blocked(-124 + EVEN_HASHTIYAH_WEST_DX, 0, yFloor), `${era}: west Aron must block x=-129`);
+    assert.ok(!walkShift.blocked(-124, 0, yFloor), `${era}: former center x=-124 must clear when shifted west`);
+  }
+  console.log('  PASS  evenHashtiyah: rambam_west shifts Aron/stone/cameras while preserving ERA_LAYOUT.sacredPoint');
+
+  // 3. Continuous WalkGround.step() down Beis HaMoked NW stairs -> underground corridor -> Beis HaTevilah and back up + camera clamp
+  const walkSheni = new WalkGround();
+  walkSheni.setEra('bayis_sheni');
+  walkSheni.setShittah({ ...DEFAULT_SHITTAH });
+  const mokedRoute = [
+    [-87.5, -70.5],
+    [-87.5, -76.7],
+    [-87.5, -77.7],
+    [-73.0, -77.7],
+    [-71.7, -77.7],
+    [-71.7, -74.9],
+    [-88.4, -74.9],
+    [-89.2, -74.9],
+    [-89.2, -97.8],
+    [-100.0, -97.8],
+  ];
+  const stepChain = (startPt, pts, label) => {
+    let at = startPt;
+    assert.ok(walkSheni.holds(at), `${label}: invalid start ${at}`);
+    for (const [tx, tz] of pts) {
+      at = walkSheni.step(at, tx - at[0], tz - at[2]);
+      assert.ok(Math.hypot(at[0] - tx, at[2] - tz) < 0.05 && walkSheni.holds(at),
+        `${label}: expected (${tx}, ${tz}), reached (${at[0].toFixed(2)}, ${at[1].toFixed(2)}, ${at[2].toFixed(2)})`);
+    }
+    return at;
+  };
+  const mikvehFloor = stepChain([-87.5, 16.05, -70.5], mokedRoute.slice(1), 'Moked descent');
+  near(mikvehFloor[0], -100.0, 'Beis HaTevilah x', 0.05);
+  near(mikvehFloor[1], -8.55, 'Beis HaTevilah y', 0.05);
+  near(mikvehFloor[2], -97.8, 'Beis HaTevilah z', 0.05);
+  const backUp = stepChain(mikvehFloor, [...mokedRoute].reverse().slice(1), 'Moked ascent');
+  near(backUp[1], 16.05, 'Returned Moked hall floor y', 0.08);
+  const tunnelInfo = sheniMokedTunnelInfo(-100.0, -97.8, -5.2);
+  assert.ok(tunnelInfo && !tunnelInfo.openShaft, 'sheniMokedTunnelInfo must be active in Beis HaTevilah');
+  near(tunnelInfo.floorAmos, -8.55, 'sheniMokedTunnelInfo floorAmos');
+  const shaftInfo = sheniMokedTunnelInfo(-87.5, -74.0, 18.0);
+  assert.ok(shaftInfo && shaftInfo.openShaft, 'sheniMokedTunnelInfo must mark NW stair shaft open');
+  assert.equal(sheniMokedTunnelInfo(-100.0, -97.8, 5.0), null, 'Above ground must not trigger Moked underground clamp');
+  console.log('  PASS  Beis HaMoked NW stairs -> corridor -> Beis HaTevilah round-trip & sheniMokedTunnelInfo clamp');
+
+  // 4. Continuous WalkGround.step() from Ezras Nashim into both north & south Levi'im instrument vaults
+  for (const z of [-17.5, -23.5, 17.5, 23.5]) {
+    const start = [27.0, 6.04, z];
+    assert.ok(walkSheni.holds(start), `Ezras Nashim start invalid at z=${z}`);
+    const inside = walkSheni.step(start, 20.0 - start[0], 0);
+    near(inside[0], 20.0, `Levi'im vault x at z=${z}`, 0.05);
+    near(inside[1], 6.04, `Levi'im vault y at z=${z}`, 0.05);
+    near(inside[2], z, `Levi'im vault z at z=${z}`, 0.05);
+    const camFloor = walkSheni.cameraFloor(20.0, z, 6.04 + 3.4, 1.4);
+    assert.ok(camFloor === null || camFloor <= 6.1, `Levi'im vault cameraFloor snapped up to ${camFloor} at z=${z}`);
+  }
+  console.log('  PASS  Walkable north & south Levi\'im instrument vaults (x=20, y=6.04, z=±17.5/±23.5)');
+
+  // 5. taimPlan: 'rambam_nested' walkable x = -100 pishpesh corridor
+  walkSheni.setShittah({ ...DEFAULT_SHITTAH, lionFootprint: 'rambam_taper', taimPlan: 'rambam_nested' });
+  const u = 22.0;
+  assert.ok(!walkSheni.blocked(-100, -10.4, u), 'Nested Ta\'im inner pishpesh wall must be open at x=-100');
+  assert.ok(!walkSheni.blocked(-100, -16.0, u), 'Nested Ta\'im outer pishpesh wall must be open at x=-100');
+  const pishpeshEnd = walkSheni.step([-100, u, -19.0], 0, 10.0);
+  near(pishpeshEnd[2], -9.0, 'Pishpesh walk from Ta\'im into Heichal (clear of inner z=-10 wall, north of Shulchan)', 0.05);
+  console.log('  PASS  taimPlan: rambam_nested walkable x=-100 pishpesh corridor');
+
+  // 6. broadWallClear uniform present in both scene.ts and tslShaders.ts
+  const sceneSrc = fs.readFileSync(path.join(ROOT, 'src/engine/scene.ts'), 'utf8');
+  const tslSrc = fs.readFileSync(path.join(ROOT, 'src/materials/tslShaders.ts'), 'utf8');
+  assert.ok(sceneSrc.includes('broadWallClear') && sceneSrc.includes('uBroadWallClear'), 'scene.ts missing broadWallClear / uBroadWallClear');
+  assert.ok(tslSrc.includes('broadWallClear'), 'tslShaders.ts missing broadWallClear');
+  console.log('  PASS  broadWallClear uniform present in scene.ts and tslShaders.ts');
+
+  // 7. All 5 new bilingual source cards exist and are 100% pure Hebrew
+  const newCards = [
+    'even_hashtiyah_west',
+    'rambam_nested_taim',
+    'azarah_amah_channel',
+    'moked_mikveh_tunnel',
+    'leviim_instrument_vaults',
+  ];
+  for (const id of newCards) {
+    const entry = SOURCE_MAP[id];
+    assert.ok(entry, `Missing Pass #18 source card ${id}`);
+    assert.ok(entry.titleHe, `Source card ${id} missing titleHe`);
+    assert.ok(SOURCE_ENTRIES_HE[id], `Source card ${id} missing SOURCE_ENTRIES_HE entry`);
+    assertPureHebrewValue(entry.titleHe, `${id}.titleHe`);
+    assertPureHebrewValue(SOURCE_ENTRIES_HE[id], `SOURCE_ENTRIES_HE.${id}`);
+  }
+  console.log(`  PASS  All ${newCards.length} Pass #18 bilingual source cards exist and are 100% pure Hebrew`);
+}
+
 async function checkPass16(vite) {
   console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
   const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -2009,10 +2152,10 @@ async function checkPass16(vite) {
   const expectedEraCounts = {
     mishkan: 5,
     shiloh: 5,
-    bayis_rishon: 4,
-    bayis_sheni_ezra: 6,
-    bayis_sheni: 8,
-    bayis_shlishi: 21,
+    bayis_rishon: 5,
+    bayis_sheni_ezra: 7,
+    bayis_sheni: 10,
+    bayis_shlishi: 22,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -2021,16 +2164,26 @@ async function checkPass16(vite) {
   for (const key of ['gateEilim', 'lishkosHakodesh']) {
     assert.deepEqual(eraIds.filter((era) => readingShownIn(key, era)), ['bayis_shlishi'], `${key} must map to bayis_shlishi only`);
   }
+  assert.deepEqual(
+    eraIds.filter((era) => readingShownIn('evenHashtiyah', era)),
+    ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+    'evenHashtiyah must map to rishon, sheni_ezra, sheni, and shlishi',
+  );
+  assert.deepEqual(
+    eraIds.filter((era) => readingShownIn('taimPlan', era)),
+    ['bayis_sheni'],
+    'taimPlan must map to bayis_sheni only',
+  );
   const unityHud = fs.readFileSync(path.join(ROOT, 'engines/unity/Runtime/TemplePackHud.cs'), 'utf8');
   const unrealHud = fs.readFileSync(
     path.join(ROOT, 'engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp'),
     'utf8',
   );
-  for (const token of ['gateEilim', 'lishkosHakodesh']) {
+  for (const token of ['gateEilim', 'lishkosHakodesh', 'evenHashtiyah', 'taimPlan']) {
     assert.ok(unityHud.includes(`"${token}"`), `Unity HUD missing ${token}`);
     assert.ok(unrealHud.includes(`"${token}"`), `Unreal overlay missing ${token}`);
   }
-  console.log('  PASS  All 24 Shittos controls have explicit era mappings (Bayis Shlishi 21, Sheni 8, Ezra 6, Rishon 4, Mishkan/Shiloh 5)');
+  console.log('  PASS  All 26 Shittos controls have explicit era mappings (Bayis Shlishi 22, Sheni 10, Ezra 7, Rishon 5, Mishkan/Shiloh 5)');
 
   // 4. Changelog entries invariants
   assert.ok(Array.isArray(CHANGELOG_ENTRIES) && CHANGELOG_ENTRIES.length > 0, 'CHANGELOG_ENTRIES must be non-empty');
@@ -2126,7 +2279,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 24, 'Expected 24 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 26, 'Expected 26 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -2309,6 +2462,7 @@ async function main() {
     await checkParochesWalk(vite);
     await checkPass16(vite);
     await checkPass17(vite);
+    await checkPass18(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

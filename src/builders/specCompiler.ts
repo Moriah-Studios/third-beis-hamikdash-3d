@@ -1331,7 +1331,7 @@ function validateThirdEra(spec: ThirdEraArchitecturalSpec): string[] {
   }
   const [ramp] = built('Kevesh', spec.altar.kevesh.primitiveIds);
   if (ramp?.kind !== 'ramp' || ramp.axis !== 'z' || !base || innerLevel === undefined ||
-      !near(Math.min(resolve(ramp.from), resolve(ramp.to)), base.z1 - 2, 0.1) || !near(Math.abs(resolve(ramp.to) - resolve(ramp.from)), 32) ||
+      !near(Math.min(resolve(ramp.from), resolve(ramp.to)), base.z1 - 5 / 3, 0.1) || !near(Math.abs(resolve(ramp.to) - resolve(ramp.from)), 32) ||
       !near(Math.max(resolve(ramp.fromY), resolve(ramp.toY)), topY) || !near(Math.min(resolve(ramp.fromY), resolve(ramp.toY)), innerLevel)) {
     issues.push('The Kevesh must rise thirty-two amos from the south to the top of the altar (Middos 3:3)');
   }
