@@ -130,7 +130,7 @@ const PROMENADE_PATH: readonly [number, number][] = [[0, 244], [0, 310], [-10, 4
 const EZRA_PROMENADE_PATH: readonly [number, number][] = [[0, 218], [0, 310], [-10, 420], [-13, 607.6]];
 
 const LANDMARK_BOUNDS = [
-  [68, 152, 258, 358], // HaMillo and crest retaining wall
+  [52, 152, 258, 358], // HaMillo, crest terrace and retaining wall
   [110, 156, 388, 436], // Gihon Spring Tower and outlet
   [-58, 98, 174, 274], // Solomonic Ophel wall and Royal Palace
   [-72, 48, 272, 320], // Ophel Mikva'os Plaza
@@ -695,22 +695,95 @@ function buildArchaeologicalLandmarks(
     const shish: THREE.BufferGeometry[] = [];
     const water: THREE.BufferGeometry[] = [];
 
-    // Stepped Stone Structure (HaMillo): 12 cascading dressed limestone tiers on the upper eastern Kidron slope
-    const tiers = 12;
-    for (let i = 0; i < tiers; i++) {
-      const frac = i / (tiers - 1);
-      const x0 = 76 + frac * 52;
-      const x1 = x0 + 9.5;
-      const zMid = 308;
-      const halfZ = 34 + frac * 8;
-      const topY = -28 - frac * 28.5;
-      const botY = footprintTerrainMin(x0, x1, zMid - halfZ, zMid + halfZ) - 16;
-      addBoxMeshPart(stone, x0, x1, Math.min(botY, topY - 12), topY, zMid - halfZ, zMid + halfZ, stoneTile);
-      addBoxMeshPart(shish, x0 - 0.15, x1 + 0.15, topY - 0.25, topY + 0.15, zMid - halfZ, zMid + halfZ, shishTile);
+    // Stepped Stone Structure (HaMillo, Shmuel II 5:9 / Melachim I 9:15): a terraced limestone retaining
+    // glacis that hugs the eastern Kidron slope and carries the fortified upper ridge terrace (the
+    // "Large Stone Structure" podium). Every height is sampled from the real terrain, never hardcoded.
+    const millo0 = 272, millo1 = 344, slices = 6;
+    const sliceZ = (j: number): [number, number] => [
+      millo0 + (j / slices) * (millo1 - millo0),
+      millo0 + ((j + 1) / slices) * (millo1 - millo0),
+    ];
+    // Ridge crest elevation from the western ridge terrain, plus a modest 4.5 m podium rise.
+    const crestTopY = Math.max(
+      terrainHeightAt(68, 285), terrainHeightAt(68, 308), terrainHeightAt(68, 330),
+    ) + 4.5;
+    // Podium top per z-slice: follows the ridge crest, never more than 4.5 m above local ground.
+    const podiumTops: number[] = [];
+    for (let j = 0; j < slices; j++) {
+      const [za, zb] = sliceZ(j);
+      let groundMax = -Infinity;
+      for (let x = 56; x <= 82; x += 6.5) groundMax = Math.max(groundMax, terrainHeightAt(x, za), terrainHeightAt(x, zb));
+      podiumTops.push(Math.min(crestTopY, groundMax + 4.5));
     }
-    // Mantle crest retaining bastion crowning HaMillo
-    const crestFoot = footprintTerrainMin(68, 82, 272, 344) - 12;
-    addBoxMeshPart(stone, 68, 82, crestFoot, -26.5, 272, 344, stoneTile);
+    const podiumTopAt = (z: number): number =>
+      podiumTops[Math.max(0, Math.min(slices - 1, Math.floor(((z - millo0) / (millo1 - millo0)) * slices)))]!;
+
+    // Upper crest terrace: stepped podium courses sinking into the western ridge slope (x = 56..80).
+    const px0 = 56, px1 = 80, pz0 = 276, pz1 = 340;
+    for (let j = 0; j < slices; j++) {
+      const [za, zb] = sliceZ(j);
+      const z0 = Math.max(za, pz0), z1 = Math.min(zb, pz1);
+      if (z1 - z0 < 0.5) continue;
+      const top = podiumTops[j]!;
+      const foot = Math.min(footprintTerrainMin(px0, px1, z0, z1) - 3, top - 1.5);
+      addBoxMeshPart(stone, px0, px1, foot, top, z0, z1, stoneTile);
+    }
+    // Low parapet around the terrace (west, north, south and east edges).
+    const parapetH = 1.15, parapetT = 0.8;
+    for (let j = 0; j < slices; j++) {
+      const [za, zb] = sliceZ(j);
+      const z0 = Math.max(za, pz0), z1 = Math.min(zb, pz1);
+      if (z1 - z0 < 0.5) continue;
+      const top = podiumTops[j]!;
+      addBoxMeshPart(stone, px0, px0 + parapetT, top - 0.2, top + parapetH, z0, z1, stoneTile);
+      addBoxMeshPart(stone, px1 - parapetT, px1, top - 0.2, top + parapetH, z0, z1, stoneTile);
+    }
+    addBoxMeshPart(stone, px0, px1, podiumTops[0]! - 0.2, podiumTops[0]! + parapetH, pz0, pz0 + parapetT, stoneTile);
+    addBoxMeshPart(stone, px0, px1, podiumTops[slices - 1]! - 0.2, podiumTops[slices - 1]! + parapetH, pz1 - parapetT, pz1, stoneTile);
+    // Two modest limestone terrace halls with flat roof slabs, flanking a central courtyard.
+    const hall = (hx0: number, hx1: number, hz0: number, hz1: number): void => {
+      const tops = [hz0, (hz0 + hz1) * 0.5, hz1].map(podiumTopAt);
+      const base = Math.max(...tops);
+      const lowest = Math.min(...tops);
+      addBoxMeshPart(stone, hx0, hx1, lowest - 0.5, base + 3.6, hz0, hz1, stoneTile);
+      addBoxMeshPart(stone, hx0 - 0.4, hx1 + 0.4, base + 3.6, base + 4.1, hz0 - 0.4, hz1 + 0.4, stoneTile);
+    };
+    hall(60, 72, 282, 298);
+    hall(60, 72, 318, 334);
+    // Courtyard walls tying the halls together, with an opening toward the eastern stairs.
+    addBoxMeshPart(stone, 60, 61.0, podiumTopAt(308) - 0.2, podiumTopAt(308) + 1.7, 298, 318, stoneTile);
+    addBoxMeshPart(stone, 72, 79.2, podiumTopAt(290) - 0.2, podiumTopAt(290) + 1.5, 289.2, 290.2, stoneTile);
+    addBoxMeshPart(stone, 72, 79.2, podiumTopAt(326) - 0.2, podiumTopAt(326) + 1.5, 325.8, 326.8, stoneTile);
+
+    // Ten stepped limestone retaining courses cascading from the crest podium down the eastern slope
+    // to the Kidron foot. Per-slice tops stay just above local ground so the mantle hugs the hillside.
+    const tiers = 10;
+    const tierStep = 5.4;
+    for (let j = 0; j < slices; j++) {
+      const [za, zb] = sliceZ(j);
+      const zc = (za + zb) * 0.5;
+      const crestJ = podiumTops[j]! - 0.8;
+      const footJ = terrainHeightAt(126, zc) + 0.8;
+      for (let i = 0; i < tiers; i++) {
+        const frac = i / (tiers - 1);
+        const x0 = 76 + i * tierStep;
+        const x1 = x0 + tierStep + 4.2;
+        const halfZ = 34 + frac * 6;
+        const z0 = Math.max(za, 308 - halfZ), z1 = Math.min(zb, 308 + halfZ);
+        if (z1 - z0 < 0.5) continue;
+        // Edge slices stretch to cover the tapering flare of the lower tiers.
+        const sz0 = j === 0 ? 308 - halfZ : z0;
+        const sz1 = j === slices - 1 ? 308 + halfZ : z1;
+        const localGround = Math.max(
+          terrainHeightAt(x0, zc), terrainHeightAt(x1, zc), terrainHeightAt(x0, sz0), terrainHeightAt(x1, sz1),
+        );
+        const baseTop = crestJ + (footJ - crestJ) * frac;
+        // Hug the slope: keep each course 0.5..3.2 m (tapering seaward) above the ground it retains.
+        const topY = Math.max(localGround + 0.5, Math.min(baseTop, localGround + 3.2 * (1 - frac) + 0.9));
+        const botY = Math.min(footprintTerrainMin(x0, x1, sz0, sz1) - 3, topY - 1.2);
+        addBoxMeshPart(stone, x0, x1, botY, topY, sz0, sz1, stoneTile);
+      }
+    }
 
     // Gihon Spring Fortified Tower ("Spring Tower") guarding the lower Kidron spring (Melachim I 1:33-38)
     const gx0 = 118, gx1 = 144, gz0 = 396, gz1 = 426;
