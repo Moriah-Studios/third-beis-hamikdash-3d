@@ -23,6 +23,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
 import {
@@ -581,6 +582,7 @@ function addRoadStrip(
   curbHeight = 0.72,
   skirtDepth = 8,
   fixedGrades: Readonly<Record<number, number>> = {},
+  route?: PilgrimTread[],
 ): void {
   const half = width * 0.5;
   for (let s = 0; s < pts.length - 1; s++) {
@@ -616,6 +618,7 @@ function addRoadStrip(
         ? THREE.MathUtils.lerp(start, end, t)
         : grade + (start === undefined ? 0 : (start - terrainHeightAt(ax, az) - yOffset) * (1 - t))
           + (end === undefined ? 0 : (end - terrainHeightAt(bx, bz) - yOffset) * t);
+      route?.push({ mx, mz, yaw, len, y: gy, start: i === 0 ? startShear : 0, end: i === n - 1 ? endShear : 0 });
       // Miter the first and last tread to the neighbouring strip at bends.
       const treadBox = (height: number, depth: number, lateral: number): THREE.BoxGeometry => {
         const box = new THREE.BoxGeometry(len, height, depth);
@@ -655,6 +658,7 @@ function addRoadStrip(
 function buildArchaeologicalLandmarks(
   pickable: THREE.Group,
   mats: LandmarkMaterials,
+  roads: { ezra: PilgrimTread[]; herodian: PilgrimTread[]; spur: PilgrimTread[] },
 ): LandmarkGroups {
   const ownedGeos: THREE.BufferGeometry[] = [];
   const register = (group: THREE.Group, mesh: THREE.Mesh | null): void => {
@@ -811,7 +815,8 @@ function buildArchaeologicalLandmarks(
     const tGround = terrainHeightAt(82, 232);
     const tFoot = footprintTerrainMin(75, 92, 224, 240) - 16;
     addBoxMeshPart(stone, 75, 92, tFoot, tGround + 12.5, 224, 240, stoneTile);
-    addRoadStrip(pave, stone, EZRA_PROMENADE_PATH, 6.0, paveTile, stoneTile, 7, 0.35, 0.45, 12, { 3: -61.2 });
+    // Short courses keep the uphill edge clear of the terrain on the steep Ezra ridge.
+    addRoadStrip(pave, stone, EZRA_PROMENADE_PATH, 6.0, paveTile, stoneTile, 2, 0.35, 0.45, 12, { 3: -61.2 }, roads.ezra);
 
     register(ezraOphel, makeMergedMesh('ir-david-ezra-stone', stone, mats.limestone, 'ir_david'));
     register(ezraOphel, makeMergedMesh('ir-david-ezra-pave', pave, mats.pave, 'ir_david'));
@@ -863,11 +868,11 @@ function buildArchaeologicalLandmarks(
     const innerIn = 1.5 + flights * 1.45;
     addBoxMeshPart(water, px0 + innerIn - 0.4, px1 - innerIn + 0.4, waterY - 0.2, waterY + 0.05, pz0 + innerIn - 0.4, pz1 - innerIn + 0.4, paveTile);
     // Stepped Pilgrimage Road climbing from Shiloach north landing up the western slope to Tyropoeon Street & Ophel Spur
-    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 3, 0.42, 0.78, 15, { 0: rimY, 9: -81 * 0.48 });
+    addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 3, 0.42, 0.78, 15, { 0: rimY, 9: -81 * 0.48 }, roads.herodian);
     const [plazaX, plazaZ] = HULDAH_APPROACH[0]!;
     const plazaY = terrainHeightAt(plazaX, plazaZ) + 0.7;
     addRoadStrip(pave, stone, OPHEL_SPUR_PATH, 7.2, paveTile, stoneTile, 2.8, 0.42, 0.5, 8,
-      { 3: plazaY });
+      { 3: plazaY }, roads.spur);
     addRoadStrip(pave, stone, HULDAH_APPROACH, 3, paveTile, stoneTile, 2, 0.42, 0, 8,
       { 0: plazaY });
 
@@ -1648,7 +1653,10 @@ export function buildJerusalemCity(
     cedar: distantMat(materials.lebanonCedar),
     water: waterMat,
   };
-  const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats);
+  const roads = { ezra: [], herodian: [], spur: [] };
+  const landmarks = buildArchaeologicalLandmarks(pickable, landmarkMats, roads);
+  const pilgrims = buildJerusalemPilgrims(materials, terrainHeightAt, roads);
+  quarters.add(pilgrims.group);
 
   // Batch Builder Helpers
   const dummy = new THREE.Object3D();
@@ -2071,31 +2079,6 @@ export function buildJerusalemCity(
     return ancientPilgrimGeo;
   };
 
-  let modernPilgrimGeo: THREE.BufferGeometry | undefined;
-  const getModernPilgrimGeo = (): THREE.BufferGeometry => {
-    if (modernPilgrimGeo) return modernPilgrimGeo;
-    // Sculpted modern-frum profile: coat/suit hem, dark hat brim & crown
-    const profile: [number, number][] = [
-      [0.21, 0.0], [0.18, 0.94], [0.23, 1.38],
-      [0.07, 1.52], [0.105, 1.68], [0.17, 1.72], [0.0, 1.85],
-    ];
-    const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 6);
-    g.scale(1.04, 1, 0.78);
-    const pos = g.getAttribute('position');
-    const col = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      let r = 1, gr = 1, b = 1;
-      if (y > 1.24 && y < 1.49) { r = 0.96; gr = 0.96; b = 0.96; } // crisp white shirt collar/chest hint
-      else if (y >= 1.49 && y < 1.69) { r = 0.84; gr = 0.67; b = 0.54; }
-      else if (y >= 1.69) { r = 0.14; gr = 0.14; b = 0.17; } // black hat/kapel
-      col[i * 3] = r; col[i * 3 + 1] = gr; col[i * 3 + 2] = b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    modernPilgrimGeo = own(g);
-    return modernPilgrimGeo;
-  };
-
   let ancientWomanPilgrimGeo: THREE.BufferGeometry | undefined;
   const getAncientWomanPilgrimGeo = (): THREE.BufferGeometry => {
     if (ancientWomanPilgrimGeo) return ancientWomanPilgrimGeo;
@@ -2127,40 +2110,7 @@ export function buildJerusalemCity(
     return ancientWomanPilgrimGeo;
   };
 
-  let modernWomanPilgrimGeo: THREE.BufferGeometry | undefined;
-  const getModernWomanPilgrimGeo = (): THREE.BufferGeometry => {
-    if (modernWomanPilgrimGeo) return modernWomanPilgrimGeo;
-    // Modest modern Yom Tov floor/ankle-length A-line dress + tichel / modest hair covering
-    const profile: [number, number][] = [
-      [0.27, 0.0], [0.22, 0.54], [0.155, 0.98], [0.195, 1.36],
-      [0.08, 1.48], [0.118, 1.62], [0.125, 1.72], [0.0, 1.79],
-    ];
-    const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 6);
-    g.scale(0.98, 1, 0.80);
-    const pos = g.getAttribute('position');
-    const col = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      const ang = Math.atan2(x, z);
-      const fold = 0.90 + 0.10 * Math.cos(ang * 6);
-      let r = fold, gr = fold, b = fold;
-      if (y > 0.90 && y < 1.04) { r *= 0.72; gr *= 0.72; b *= 0.72; }
-      else if (y >= 1.46 && y < 1.66) {
-        if (z > 0.025) { r = 0.88; gr = 0.72; b = 0.60; }
-        else { r = 0.34; gr = 0.25; b = 0.20; }
-      } else if (y >= 1.66) {
-        r = 0.82; gr = 0.78; b = 0.74;
-      }
-      col[i * 3] = r; col[i * 3 + 1] = gr; col[i * 3 + 2] = b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    modernWomanPilgrimGeo = own(g);
-    return modernWomanPilgrimGeo;
-  };
-
   const ANCIENT_WOMEN_PALETTE = [0xb36454, 0x3b5882, 0x6f8463, 0xe4dac4, 0x704a62, 0xc49545] as const;
-  const MODERN_WOMEN_PALETTE = [0x1c2b48, 0x6b2234, 0x1f4b3c, 0x4b2848, 0x3b5370, 0xd8cdb8, 0x2f5448] as const;
-
   let quality: QualityPreset = 'medium';
 
   const applyPilgrimQuality = (holder: THREE.Group | undefined): void => {
@@ -2222,9 +2172,6 @@ export function buildJerusalemCity(
   };
 
   let ridgePilgrims: THREE.Group | undefined;
-  let ancientPilgrims: THREE.Group | undefined;
-  let modernPilgrims: THREE.Group | undefined;
-
   // Circling Jerusalem Doves
   const doves = buildCirclingDoves();
   group.add(doves.mesh);
@@ -2240,7 +2187,6 @@ export function buildJerusalemCity(
     quarters.visible = show || (presentOnly && aerialActive && showPresentDayReligiousLandmarks);
     presentDayReligiousLandmarks.visible = aerialActive && showPresentDayReligiousLandmarks;
     const isRishon = era === 'bayis_rishon';
-    const isEzra = era === 'bayis_sheni_ezra';
     const isSheni = era === 'bayis_sheni';
     const isShlishi = era === 'bayis_shlishi';
 
@@ -2249,6 +2195,10 @@ export function buildJerusalemCity(
     // in Bayis Shlishi (they remain visible across ancient eras and when Modern City is toggled off).
     const showAncientLandmarks = show && (!isShlishi || !existingPlatformOn);
     landmarks.setVisibility(showAncientLandmarks, era, registerLazySubtree);
+    const previousBatch = pilgrims.group.children[0];
+    pilgrims.setModernAerialVisible(aerialActive || !showAncientLandmarks);
+    pilgrims.setEra(era);
+    if (pilgrims.group.visible && pilgrims.group.children[0] !== previousBatch) registerLazySubtree(pilgrims.group);
 
     // Ancient quarters & pilgrims (lazy per era)
     const showRidge = show && !isShlishi;
@@ -2259,7 +2209,7 @@ export function buildJerusalemCity(
     if (showHerodian) ensureHerodianBuilt();
     herodianCityGroup.visible = showHerodian;
 
-    const showRidgePilgrims = show && (isRishon || isEzra);
+    const showRidgePilgrims = show && isRishon;
     if (showRidgePilgrims && !ridgePilgrims) {
       ridgePilgrims = buildPilgrims(
         'city-pilgrim-stream-ridge',
@@ -2270,30 +2220,9 @@ export function buildJerusalemCity(
     }
     if (ridgePilgrims) ridgePilgrims.visible = showRidgePilgrims;
 
-    const showAncientPilgrims = show && isSheni;
-    if (showAncientPilgrims && !ancientPilgrims) {
-      ancientPilgrims = buildPilgrims(
-        'city-pilgrim-stream-ancient',
-        getAncientPilgrimGeo(), [0xd8ccb2, 0xc7a77b, 0x8a5a44, 0x5c6f7e, 0xa86b4c, 0xe2d9c5],
-        getAncientWomanPilgrimGeo(), ANCIENT_WOMEN_PALETTE,
-        PILGRIMAGE_PATH,
-      );
-    }
-    if (ancientPilgrims) ancientPilgrims.visible = showAncientPilgrims;
-
     // Modern-Day Jerusalem in Bayis Shlishi (gated by existingPlatformOn)
     const showModern = show && isShlishi && existingPlatformOn && aerialActive;
     modernGroup.visible = showModern;
-    if (showModern && !modernPilgrims) {
-      modernPilgrims = buildPilgrims(
-        'city-pilgrim-stream-modern',
-        getModernPilgrimGeo(), [0x1c1e24, 0x262933, 0x1a2234, 0x33353c, 0x3a2a32, 0x21242b],
-        getModernWomanPilgrimGeo(), MODERN_WOMEN_PALETTE,
-        PILGRIMAGE_PATH,
-      );
-    }
-    if (modernPilgrims) modernPilgrims.visible = showModern;
-
     if (aerialActive) ensureModernLoaded();
     syncRoad();
 
@@ -2331,16 +2260,16 @@ export function buildJerusalemCity(
       if (next === quality || disposed) return;
       quality = next;
       applyPilgrimQuality(ridgePilgrims);
-      applyPilgrimQuality(ancientPilgrims);
-      applyPilgrimQuality(modernPilgrims);
     },
     update(elapsed: number) {
+      pilgrims.update(elapsed);
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;
     },
     dispose() {
       disposed = true;
       opts.onModernAerial?.(null, null, false);
       doves.dispose();
+      pilgrims.dispose();
       landmarks.dispose();
       for (const item of owned) item.dispose();
       group.removeFromParent();
