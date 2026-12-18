@@ -24,6 +24,7 @@ import type { WalkPerspective } from '../cinematic/flythrough';
 import type { SfxKind } from '../engine/playthroughSfx';
 import {
   PLAYTHROUGHS,
+  resolvePlaythroughStep,
   PLAYTHROUGH_SUMMARIES,
   type BilingualText,
   type PlaythroughChoice,
@@ -36,18 +37,16 @@ import {
   ERA_SHORT_LABELS,
   getBystanderDirection,
   getDressNote,
-  getEraStepContext,
-  getStationConversation,
   PLAYTHROUGH_META,
   resolveStepLayout,
   SHEEP_CANDIDATES,
   SHEEP_INSPECTION_GUIDE,
-  STEP_INTERACTIONS,
   type JourneyBystander,
   type PlayerPropId,
   type StepWorldLayout,
   type TactileEffectKind,
 } from '../data/playthroughWorldData';
+import { DEFAULT_SHITTAH, SHITTAH_PRESETS } from '../data/shittos';
 import type {
   InteractableInfo,
   PlayerGestureKind,
@@ -241,6 +240,48 @@ export function createPlaythroughOverlay(
   const badges: BilingualText[] = [];
   const props = new Set<PlayerPropId>();
 
+  // The host exposes live readings through its canonical share URL, including
+  // programmatic changes that never touch local storage or the address bar.
+  let reading = DEFAULT_SHITTAH;
+  let resolved: ReturnType<typeof resolvePlaythroughStep> | undefined;
+  let resolvedKey = '';
+  const current = () => {
+    const id = spec!.id;
+    const stepId = spec!.steps[stepIdx]!.id;
+    const key = [id, stepId, era, reading.paroches, reading.ezrasNashim].join('/');
+    if (!resolved || resolvedKey !== key) {
+      resolved = resolvePlaythroughStep(id, stepId, era, reading);
+      resolvedKey = key;
+    }
+    return resolved;
+  };
+  const syncReading = () => {
+    if (era !== 'bayis_shlishi') return false;
+    const url = window.__TEMPLE_APP__?.getShareUrl?.();
+    const encoded = url && new URL(url).searchParams.get('shittah');
+    const preset = SHITTAH_PRESETS.find(p => p.id === encoded);
+    const values = encoded?.split(',') ?? [];
+    const options = preset?.options ?? {
+      ...DEFAULT_SHITTAH,
+      paroches: values.includes('paroches:offset') ? 'offset' : 'drawn',
+      ezrasNashim: values.includes('ezrasNashim:included') ? 'included' : 'omitted',
+    } as const;
+    if (options.paroches === reading.paroches && options.ezrasNashim === reading.ezrasNashim) return false;
+    reading = options;
+    return true;
+  };
+  const refreshSelection = () => {
+    const choiceId = picked?.id;
+    picked = current().step.choices.find(c => c.id === choiceId) ?? null;
+    activeTopicReply = null;
+    badges.length = 0;
+    for (const previous of spec!.steps.slice(0, stepIdx + Number(!!picked?.correct))) {
+      const { step } = resolvePlaythroughStep(spec!.id, previous.id, era, reading);
+      const badge = step.choices.find(c => c.correct)?.badge;
+      if (badge) badges.push(badge);
+    }
+  };
+
   // Mini-game state (reset cleanly per step)
   let sheepIdx = 0;
   const sheepChecked = new Map<string, Set<string>>();
@@ -287,7 +328,7 @@ export function createPlaythroughOverlay(
 
   const solveCurrentStep = (choiceId?: string): void => {
     if (!spec) return;
-    const step = spec.steps[stepIdx]!;
+    const { step } = current();
     const validChoice = (choiceId ? step.choices.find((c) => c.id === choiceId) : null)
       ?? step.choices.find((c) => c.correct)
       ?? step.choices[0]!;
@@ -295,7 +336,7 @@ export function createPlaythroughOverlay(
     if (validChoice.correct) {
       host.playSfx('success');
       const pos = lastStationPos ?? lastFeet;
-      const actorKind = STEP_INTERACTIONS[spec.id][stepIdx]?.actorKind;
+      const actorKind = current().interaction.actorKind;
       if (actorKind === 'kiyor_basin' || actorKind === 'shiloach_spring' || actorKind === 'nisuch_sefalim') {
         host.playSfx('water');
         host.triggerEffect('water', pos);
@@ -315,7 +356,7 @@ export function createPlaythroughOverlay(
       if (validChoice.badge && !badges.some((b) => b.en === validChoice.badge!.en)) {
         badges.push(validChoice.badge);
       }
-      const grant = STEP_INTERACTIONS[spec.id][stepIdx]?.grantProp;
+      const grant = current().interaction.grantProp;
       if (grant && !props.has(grant)) {
         props.add(grant);
         applyCurrentScene(false);
@@ -395,8 +436,7 @@ export function createPlaythroughOverlay(
     }
     const isHe = lang === 'he';
     const meta = PLAYTHROUGH_META[spec.id];
-    const step = spec.steps[stepIdx]!;
-    const interact = STEP_INTERACTIONS[spec.id][stepIdx]!;
+    const { step, interaction: interact } = current();
     const total = spec.steps.length;
     const dress = getDressNote(meta.role, era, props.has('bigdei_lavan'));
 
@@ -551,21 +591,21 @@ export function createPlaythroughOverlay(
 
   /** Render hands-on Yom Kippur Golden Kalpi Draw for Step 1! */
   const renderGoralMiniGame = (isHe: boolean): string => `
-    <div class="pt-prompt">${esc(isHe ? 'הגרלת שני השעירים לפני הקלפי:' : 'Drawing the Two Golden Lots from the Kalpi:')}</div>
+    <div class="pt-prompt">${esc(isHe ? 'הגרלת שני השעירים לפני הקלפי:' : 'Drawing the Two Lots from the Kalpi:')}</div>
     ${goralStage === 'ready' ? `
       <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="shake">${esc(isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Wooden Kalpi Urn')}</button>
+        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="shake">${esc(isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi')}</button>
       </div>
     ` : goralStage === 'shaken' ? `
       <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(isHe ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את שני גורלות הזהב!' : 'The golden lots are mixed inside the urn. Plunge both hands in at once to draw!')}</p>
+        <p class="pt-fb-text">${esc(isHe ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את שני הגורלות!' : 'The lots are mixed inside the urn. Plunge both hands in at once to draw!')}</p>
       </div>
       <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="draw">${esc(isHe ? 'העלה את שני הגורלות בשתי ידיך!' : 'Draw Both Golden Lots!')}</button>
+        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="draw">${esc(isHe ? 'העלה את שני הגורלות בשתי ידיך!' : 'Draw Both Lots!')}</button>
       </div>
     ` : `
       <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(isHe ? 'גורל ״לה׳״ עלה בימינך! הסגן קורא בשמחה: ״אישי כהן גדול, הגבה ימינך!״' : 'The golden lot “LaHashem” rose in your right hand! The Segan cries joyfully: “My master Kohen Gadol, raise your right hand high!”')}</p>
+        <p class="pt-fb-text">${esc(isHe ? 'גורל ״לה׳״ עלה בימינך! הסגן קורא בשמחה: ״אישי כהן גדול, הגבה ימינך!״' : 'The lot “LaHashem” rose in your right hand! The Segan cries joyfully: “My master Kohen Gadol, raise your right hand high!”')}</p>
       </div>
     `}
   `;
@@ -594,8 +634,8 @@ export function createPlaythroughOverlay(
             <button type="button" class="pt-mini-btn" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
           </div>
         </div>
-        <h3 class="pt-title pt-done-title">${esc(spec.completionTitle[lang])}</h3>
-        <p class="pt-body">${esc(spec.completionSummary[lang])}</p>
+        <h3 class="pt-title pt-done-title">${esc(current().completion.title[lang])}</h3>
+        <p class="pt-body">${esc(current().completion.summary[lang])}</p>
         ${badges.length ? `<div class="pt-badges">${badges.map((b) => `<span class="pt-badge">• ${esc(b[lang])}</span>`).join('')}</div>` : ''}
         <div class="pt-footer">
           <button type="button" class="pt-btn pt-btn-primary" data-pt-next-journey="${nextSummary.id}">
@@ -635,7 +675,7 @@ export function createPlaythroughOverlay(
     // Bystander / Tactile Surroundings conversation & live directions card
     if (openBystander && !stationOpen && mode !== 'story') {
       const b = openBystander;
-      const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos);
+      const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
       card.hidden = false;
       card.classList.remove('is-collapsed');
       card.innerHTML = `
@@ -674,10 +714,9 @@ export function createPlaythroughOverlay(
 
     card.hidden = false;
     card.classList.toggle('is-collapsed', collapsed);
-    const step = spec.steps[stepIdx]!;
-    const interact = STEP_INTERACTIONS[spec.id][stepIdx]!;
-    const eraNote = getEraStepContext(spec.id, stepIdx, era);
-    const topics = getStationConversation(interact.actorKind);
+    const { step, interaction: interact } = current();
+    const eraNote = step.note;
+    const topics = interact.topics;
     const total = spec.steps.length;
     const canAdvance = picked?.correct === true;
     const nextBtnLabel = stepIdx + 1 < total
@@ -705,7 +744,7 @@ export function createPlaythroughOverlay(
       </div>
       <div class="pt-bar"><i style="width:${((stepIdx + (canAdvance ? 1 : 0.2)) / total) * 100}%"></i></div>
       ${collapsed && mode === 'story' ? `<div class="pt-collapsed-title">${esc(step.title[lang])}</div>` : `
-        <div class="pt-loc">${esc(era === PLAYTHROUGH_META[spec.id].defaultEra ? `${step.location[lang]} · ${ERA_SHORT_LABELS[era][lang]}` : ERA_SHORT_LABELS[era][lang])}</div>
+        <div class="pt-loc">${esc(`${step.location[lang]} · ${ERA_SHORT_LABELS[era][lang]}`)}</div>
         <h3 class="pt-title">${esc(step.title[lang])}</h3>
         <p class="pt-body">${esc(mode === 'story' ? step.narrative[lang] : interact.greeting[lang])}</p>
         ${eraNote ? `<p class="pt-dir-box">${esc(eraNote[lang])}</p>` : ''}
@@ -776,7 +815,8 @@ export function createPlaythroughOverlay(
 
   const applyCurrentScene = (repositionWalker: boolean): void => {
     if (!spec) return;
-    const step = spec.steps[stepIdx]!;
+    if (syncReading()) refreshSelection();
+    const { step } = current();
     const layout = resolveStepLayout(spec.id, stepIdx, era);
     host.applyScene({
       spec,
@@ -870,6 +910,12 @@ export function createPlaythroughOverlay(
     const meta = PLAYTHROUGH_META[spec.id];
     if (!meta.availableEras.includes(nextEra) || nextEra === era) return;
     era = nextEra;
+    syncReading();
+    refreshSelection();
+    nearestTarget = null;
+    lastStationPos = null;
+    lastPillText = '';
+    lastDistText = '';
     host.cancelAutoWalk();
     openBystander = null;
     inspectedLandmark = null;
@@ -943,7 +989,7 @@ export function createPlaythroughOverlay(
       );
     } else if (act === 'ask_dir') {
       host.playSfx('interact');
-      const interactMeta = STEP_INTERACTIONS[spec.id][stepIdx]!;
+      const interactMeta = current().interaction;
       const st = lastStationPos;
       if (st) {
         const { arrow, distM } = relativeArrow(lastFeet, lastYaw, st);
@@ -954,13 +1000,25 @@ export function createPlaythroughOverlay(
     }
   };
 
+  let nextReadingCheck = 0;
   const updateProximity: PlaythroughController['updateProximity'] = ({
     feetAmos, yaw, autoWalking, nearest, stationPos, callouts,
   }) => {
     if (!spec) return;
+    if (era === 'bayis_shlishi' && performance.now() >= nextReadingCheck) {
+      nextReadingCheck = performance.now() + 500;
+      if (syncReading()) {
+        refreshSelection();
+        renderAll();
+      }
+    }
     lastFeet = feetAmos;
     lastYaw = yaw;
     lastStationPos = stationPos;
+    if (nearest?.info.kind === 'station') {
+      const { actorName, actionVerb } = current().interaction;
+      nearest = { ...nearest, info: { ...nearest.info, name: actorName, verb: actionVerb } };
+    }
     nearestTarget = nearest;
 
     if (autoWalking !== isAutoWalking) {
@@ -1009,10 +1067,11 @@ export function createPlaythroughOverlay(
       el.hidden = false;
       el.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) translate(-50%, -100%)`;
       el.style.opacity = c.opacity.toFixed(2);
-      const txt = `${c.text[lang]}`;
+      const station = c.id === 'station' ? current().interaction : null;
+      const txt = (station?.greeting ?? c.text)[lang];
       if (el.dataset.lastTxt !== txt) {
         el.dataset.lastTxt = txt;
-        el.innerHTML = `<span class="pt-callout-name">${esc(c.speaker[lang])}</span><span class="pt-callout-txt">${esc(txt)}</span>`;
+        el.innerHTML = `<span class="pt-callout-name">${esc((station?.actorName ?? c.speaker)[lang])}</span><span class="pt-callout-txt">${esc(txt)}</span>`;
       }
     }
 
@@ -1034,8 +1093,8 @@ export function createPlaythroughOverlay(
 
   const pickTopic = (topicId: string): void => {
     if (!spec) return;
-    const interactMeta = STEP_INTERACTIONS[spec.id][stepIdx]!;
-    const topic = getStationConversation(interactMeta.actorKind).find((tp) => tp.id === topicId);
+    const interactMeta = current().interaction;
+    const topic = interactMeta.topics.find((tp) => tp.id === topicId);
     if (!topic) return;
     host.playSfx('interact');
     activeTopicReply = topic;
@@ -1103,7 +1162,8 @@ export function createPlaythroughOverlay(
 
   const handlePayis = (val: string): void => {
     if (val === 'two') {
-      const wrong = spec?.steps[stepIdx]?.choices.find((c) => c.id === 'two_fingers');
+      if (!spec) return;
+      const wrong = current().step.choices.find((c) => c.id === 'two_fingers');
       payisWrongMsg = wrong
         ? { text: wrong.feedback, citation: wrong.citation, sourceId: wrong.sourceId }
         : {
@@ -1272,16 +1332,14 @@ export function createPlaythroughOverlay(
     if (!spec) return null;
     const isHe = lang === 'he';
     const meta = PLAYTHROUGH_META[spec.id];
-    const step = spec.steps[stepIdx]!;
-    const interactMeta = STEP_INTERACTIONS[spec.id][stepIdx]!;
+    const { step, interaction: interactMeta } = current();
     const total = spec.steps.length;
     const availableEras = meta.availableEras.map((e) => ({ id: e, label: ERA_SHORT_LABELS[e][lang] }));
     const distInfo = lastStationPos ? relativeArrow(lastFeet, 0, lastStationPos) : null;
     const distText = distInfo
       ? (distInfo.distM <= 3 ? (isHe ? '◉ הגעת!' : '◉ Arrived!') : (isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`))
       : (isHe ? '● קרוב' : '● Nearby');
-    const summary = PLAYTHROUGH_SUMMARIES.find((s) => s.id === spec!.id);
-    const title = summary?.[lang].title ?? step.title[lang];
+    const title = current().title[lang];
 
     let panelMode: VRPlaythroughView['panelMode'] = 'objective';
     let heading = '';
@@ -1292,8 +1350,8 @@ export function createPlaythroughOverlay(
 
     if (completed) {
       panelMode = 'completed';
-      heading = spec.completionTitle[lang];
-      body = spec.completionSummary[lang];
+      heading = current().completion.title[lang];
+      body = current().completion.summary[lang];
       if (badges.length) extraNote = badges.map((b) => b[lang]).join(' · ');
       const nextIdx = (PLAYTHROUGH_SUMMARIES.findIndex((s) => s.id === spec!.id) + 1) % PLAYTHROUGH_SUMMARIES.length;
       const nextSummary = PLAYTHROUGH_SUMMARIES[nextIdx]!;
@@ -1305,7 +1363,7 @@ export function createPlaythroughOverlay(
     } else if (openBystander && !stationOpen) {
       panelMode = 'bystander';
       const b = openBystander;
-      const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos);
+      const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
       heading = `${b.name[lang]} · ${b.role[lang]}`;
       body = b.speech[lang];
       extraNote = dir ? dir[lang] : b.citation[lang];
@@ -1321,8 +1379,8 @@ export function createPlaythroughOverlay(
       buttons.push({ action: 'dismiss', label: isHe ? 'חזור להליכה' : 'Keep Walking' });
     } else if (stationOpen) {
       panelMode = 'station';
-      const eraNote = getEraStepContext(spec.id, stepIdx, era);
-      const topics = getStationConversation(interactMeta.actorKind);
+      const eraNote = step.note;
+      const topics = interactMeta.topics;
       const canAdvance = picked?.correct === true;
       const useSheepGame = !canAdvance && step.id === 'pesach_acquire';
       const useBikkurimGame = !canAdvance && step.id === 'bikkurim_species';
@@ -1330,7 +1388,7 @@ export function createPlaythroughOverlay(
       const useGoralGame = !canAdvance && step.id === 'yk_goralos';
 
       heading = `${interactMeta.actorName[lang]} — ${step.title[lang]}`;
-      body = interactMeta.greeting[lang];
+      body = mode === 'story' ? step.narrative[lang] : interactMeta.greeting[lang];
       if (activeTopicReply) {
         extraNote = activeTopicReply.reply[lang];
       } else if (useSheepGame) {
@@ -1398,15 +1456,15 @@ export function createPlaythroughOverlay(
         }
       } else if (useGoralGame) {
         if (goralStage === 'ready') {
-          buttons.push({ action: 'goral:shake', label: isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Golden Kalpi', accent: 'gold' });
+          buttons.push({ action: 'goral:shake', label: isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi', accent: 'gold' });
         } else {
           feedback = {
             ok: true,
             text: isHe
               ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את גורל לה׳!'
-              : 'Golden lots mixed in the urn. Plunge both hands at once to draw!',
+              : 'Lots mixed in the urn. Plunge both hands at once to draw!',
           };
-          buttons.push({ action: 'goral:draw', label: isHe ? 'העלה את שני הגורלות' : 'Draw Both Golden Lots', accent: 'gold' });
+          buttons.push({ action: 'goral:draw', label: isHe ? 'העלה את שני הגורלות' : 'Draw Both Lots', accent: 'gold' });
         }
       } else {
         if (picked) {
@@ -1463,7 +1521,7 @@ export function createPlaythroughOverlay(
     }
 
     const signature = [
-      spec.id,
+      resolvedKey,
       era,
       stepIdx,
       panelMode,

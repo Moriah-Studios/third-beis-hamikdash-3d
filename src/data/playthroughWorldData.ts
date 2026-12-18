@@ -671,8 +671,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-20, 26], stationAmos: [-27, 25], autoWalkVia: [[-27, 25]], interactRadius: 11, storyCamera: camAt(-18, 28, -32, 32, 0.06) },
-        { spawnAmos: [-27, 25], stationAmos: [6, 28], autoWalkVia: [[6, 28]], interactRadius: 10, storyCamera: camAt(16, 30, -13, 0, 0.06) },
+        { spawnAmos: [-20, 26], stationAmos: [-31, 46], autoWalkVia: [[-24, 38], [-31, 46]], interactRadius: 11, storyCamera: camAt(-29, 46, -38, 46, 0.06) },
+        { spawnAmos: [-31, 46], stationAmos: [6, 28], autoWalkVia: [[-13, 46], [4, 43], [6, 28]], interactRadius: 10, storyCamera: camAt(16, 30, -13, 0, 0.06) },
         { spawnAmos: [6, 28], stationAmos: [-50, 0], autoWalkVia: [[-36, 12], [-50, 0]], interactRadius: 10, storyCamera: camAt(-42, 4, -68, 0, 0.06) },
         { spawnAmos: [-50, 0], stationAmos: [-103, 0], autoWalkVia: [[-68, 0], [-85, 0], ...aroundIncense(-96, 'inward'), [-103, 0]], interactRadius: 8, storyCamera: camAt(-94, 2, -110, 0, 0.08) },
         { spawnAmos: [-103, 0], stationAmos: [-58, 0], autoWalkVia: [...aroundIncense(-96, 'outward'), [-85, 0], [-70, 0], [-58, 0]], interactRadius: 10, storyCamera: camAt(-60, 0, -10, 0, 0.12) },
@@ -847,7 +847,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       { spawnAmos: [112, 22], stationAmos: [104, 18], autoWalkVia: [[104, 18]], interactRadius: 12, storyCamera: camAt(120, 26, 104, 18, 0) },
       { spawnAmos: [104, 18], stationAmos: [20, 26], autoWalkVia: [[85, 0], [25, 0], [20, 26]], interactRadius: 11, storyCamera: camAt(22, 28, -10, 14, 0) },
       { spawnAmos: [20, 26], stationAmos: [-18, 9], autoWalkVia: [[-5, 43], [-13, 43], [-13, 18], [-13, 9], [-18, 9]], interactRadius: 9, storyCamera: camAt(-20, 12, -13, 0, 10) },
-      { spawnAmos: [-18, 9], stationAmos: [54, 14], autoWalkVia: [[-18, 9], [-13, 9], [-13, 18], [-13, 43], [-5, 43], [14, 30], [14, 0], [25, 0], [54, 14]], interactRadius: 12, storyCamera: camAt(68, 20, 40, 0, 0) },
+      { spawnAmos: [-18, 9], stationAmos: [18.5, 14], autoWalkVia: [[-13, 9], [-13, 18], [-13, 43], [-5, 43], [14, 30], [14, 14], [18.5, 14]], interactRadius: 12, storyCamera: camAt(13, 14, 20, 14, 0) },
     ];
     return steps[stepIdx] ?? steps[0]!;
   }
@@ -916,7 +916,10 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         name: { en: 'Levite of Kehas', he: 'לוי מבני קהת' },
         role: { en: 'Sanctuary Guard', he: 'שומר המשכן' },
         posAmos: [-33, -10],
-        speech: {
+        speech: era === 'shiloh' ? {
+          en: 'Our ancestors carried the holy vessels on their shoulders through the wilderness.',
+          he: 'אבותינו נשאו את כלי הקודש בכתף במדבר.',
+        } : {
           en: '“We camp right beside the Courtyard to guard the sacred vessels and lift them on our shoulders whenever the Cloud rises!”',
           he: '״אנו חונים סביב החצר לשמור את כלי הקודש ולשאתם בכתף בכל עת שיתעלה הענן!״',
         },
@@ -941,12 +944,15 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         name: { en: 'Woman of Ephraim at the Entrance', he: 'אישה משבט אפרים בפתח החצר' },
         role: { en: 'Pilgrim Mother in the Outer Camp', he: 'עולה לרגל במחנה החיצון' },
         posAmos: [-24, -14],
-        ambientCallout: { en: '“Pray from the heart, like Chanah at Shiloh.”', he: '״תפילה מן הלב, כחנה בשילה.״' },
-        speech: {
+        ambientCallout: era === 'mishkan' ? undefined : { en: '“Pray from the heart, like Chanah at Shiloh.”', he: '״תפילה מן הלב, כחנה בשילה.״' },
+        speech: era === 'mishkan' ? {
+          en: 'Each family camps under its banner around the Ohel Moed.',
+          he: 'כל משפחה חונה על דגלה סביב אוהל מועד.',
+        } : {
           en: '“Here by the outer entrance we pour out our hearts in quiet prayer — just as Chanah’s lips moved silently at Shiloh and her prayer became the guide for every generation of Israel.”',
           he: '״כאן בפתח המחנה אנו שופכות את ליבנו בתפילה חרישית — כשם ששפתיה של חנה נעות וקולה לא יישמע בשילה, ותפילתה הפכה למופת לכל הדורות בישראל.״',
         },
-        citation: { en: 'Shmuel I 1:13 · Berachos 31a', he: 'שמואל א׳ א׳, י״ג · ברכות ל״א ע״א' },
+        citation: era === 'mishkan' ? { en: 'Bamidbar 2:2', he: 'במדבר ב׳, ב׳' } : { en: 'Shmuel I 1:13 · Berachos 31a', he: 'שמואל א׳ א׳, י״ג · ברכות ל״א ע״א' },
         sourceId: era === 'shiloh' ? 'shiloh_stone_walls_curtains' : 'mishkan_courtyard_pillars',
       },
     ];
@@ -962,8 +968,8 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [48, -10] : [248, -8],
         ambientCallout: { en: '“Chag Sameach! Look at the East Gate!”', he: '״חג שמח! הבט בשער המזרחי!״' },
         speech: {
-          en: '“Bimheirah b’yameinu! To finally walk barefoot across the 500×500 amah Mount we learned about in Yechezkel and Middos!”',
-          he: '״במהרה בימינו! סוף סוף לצעוד יחפים ברחבת חמש מאות על חמש מאות אמה שלמדנו ביחזקאל ובמידות!״',
+          en: '“Bimheirah b’yameinu! To finally walk barefoot across the Mount we learned about in Yechezkel and Middos!”',
+          he: '״במהרה בימינו! סוף סוף לצעוד יחפים בהר הבית שלמדנו ביחזקאל ובמידות!״',
         },
         citation: { en: 'Yechezkel 42:15–20 · Middos 2:1', he: 'יחזקאל מ״ב, ט״ו–כ׳ · משנה מידות ב׳, א׳' },
         sourceId: 'har_habayis',
@@ -1078,8 +1084,8 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         posAmos: [16, 10],
         ambientCallout: { en: '“All Israel awaits your Avodah!”', he: '״כל ישראל מצפים לעבודתך!״' },
         speech: {
-          en: '“Here on the 16-amah Azarah floor before Nikanor, the Kohanim keep the bull’s blood stirred and watch the Ulam entrance in hushed awe.”',
-          he: '״כאן בעזרת הכהנים לפני שער ניקנור ממרסים הכהנים את דם הפר ומביטים אל פתח האולם ביראת קודש.״',
+          en: '“Here in the Azarah, the Kohanim keep the bull’s blood stirred and watch the Ulam entrance in hushed awe.”',
+          he: '״כאן בעזרת הכהנים ממרסים הכהנים את דם הפר ומביטים אל פתח האולם ביראת קודש.״',
         },
         citation: { en: 'Yoma 4:3 · Middos 2:6', he: 'משנה יומא ד׳, ג׳ · מידות ב׳, ו׳' },
         sourceId: 'azarah',
@@ -1109,26 +1115,26 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       role: { en: 'Fellow Pilgrim', he: 'עולה לרגל' },
       posAmos: isHerod ? [DG[0] + 10, DG[1] + 34] : [188, -10],
       ambientCallout: { en: '“Shalom aleichem! From Tzippori!”', he: '״שלום עליכם! עלינו מציפורי!״' },
-      speech: {
+      speech: !isHerod ? { en: 'The returnees celebrated Pesach with joy after rebuilding the House.', he: 'שבי ציון חגגו את הפסח בשמחה לאחר בניין הבית.' } : {
         en: '“We walked four days from Tzippori! Look up at those massive ashlar stones — who has ever seen a building like this?”',
         he: '״צעדנו ארבעה ימים מציפורי! הבט למעלה באבני הגזית העצומות — מי שלא ראה בניין הורדוס לא ראה בניין נאה מימיו!״',
       },
-      citation: { en: 'Bava Basra 4a', he: 'בבא בתרא ד׳ ע״א' },
-      sourceId: 'herodian_retaining_enclosure',
+      citation: !isHerod ? { en: 'Ezra 6:19–22', he: 'עזרא ו׳, י״ט–כ״ב' } : { en: 'Bava Basra 4a', he: 'בבא בתרא ד׳ ע״א' },
+      sourceId: 'har_habayis',
     },
     {
       id: 'bystander_sheni_huldah_mother',
       kind: 'woman',
-      name: { en: 'Galil Mother on the Southern Steps', he: 'אם מן הגליל במעלות הדרומיות' },
-      role: { en: 'Pilgrim Family at Sha’arei Chuldah', he: 'משפחת עולי רגל בשערי חולדה' },
+      name: !isHerod ? { en: 'Pilgrim mother', he: 'אם עולה לרגל' } : { en: 'Galil Mother on the Southern Steps', he: 'אם מן הגליל במעלות הדרומיות' },
+      role: !isHerod ? { en: 'Pilgrim family', he: 'משפחת עולים לרגל' } : { en: 'Pilgrim Family at Sha’arei Chuldah', he: 'משפחת עולי רגל בשערי חולדה' },
       posAmos: isHerod ? [DG[0] - 8, DG[1] + 24] : [184, 12],
       ambientCallout: { en: '“Ascending with our whole family for the Regel!”', he: '״עולים עם כל המשפחה לשלוש רגלים!״' },
-      speech: {
+      speech: !isHerod ? { en: 'We bring our family to celebrate before Hashem.', he: 'באנו עם משפחתנו לשמוח לפני ה׳.' } : {
         en: '“Three times a year our whole family ascends from the Galil up these broad Southern Steps toward the Double Chuldah Gate — parents and children rejoicing together before Hashem on the Shalosh Regalim!”',
         he: '״שלוש פעמים בשנה עולה משפחתנו מן הגליל במעלות הדרומיות הרחבות אל שער חולדה הכפול — הורים וילדים שמחים יחד לפני ה׳ בשלוש הרגלים!״',
       },
       citation: { en: 'Devarim 16:16 · Pesachim 64b', he: 'דברים ט״ז, ט״ז · פסחים ס״ד ע״ב' },
-      sourceId: 'sheni_chuldah_gates',
+      sourceId: 'har_habayis',
     },
     {
       id: 'bystander_mikveh_pool',
@@ -1137,7 +1143,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       role: { en: 'Purification Basin', he: 'מקווה טהרה' },
       posAmos: isHerod ? [DG[0] - 18, DG[1] + 38] : [192, 16],
       ambientCallout: { en: 'Purify before ascending', he: 'טבול לפני העלייה' },
-      speech: {
+      speech: !isHerod ? { en: 'Pilgrims prepare to approach the Sanctuary in purity.', he: 'עולי הרגל מתכוננים לבוא למקדש בטהרה.' } : {
         en: 'Dozens of rock-cut mikva’os lined the Southern Steps so tens of thousands of pilgrims could immerse in taharah before entering Har HaBayis.',
         he: 'עשרות מקוואות טהרה חצובים באבן ניצבו למרגלות המעלות הדרומיות לטבילת עולי הרגל קודם הכניסה להר הבית.',
       },
@@ -1189,7 +1195,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       role: { en: 'Ten-Tefach Fence', he: 'מחיצת עשרה טפחים' },
       posAmos: [174, 14],
       ambientCallout: { en: 'Read Soreg Inscription', he: 'קרא את כתובת הסורג' },
-      speech: {
+      speech: !isHerod ? { en: 'The Soreg marks the boundary of the Chel.', he: 'הסורג מציין את גבול החיל.' } : {
         en: 'Carved stone warning along the 10-tefach Soreg lattice marking the boundary of the Chel (13 breaches repaired after the Greeks).',
         he: 'כתובת אבן לאורך הסורג שגובהו עשרה טפחים, המציין את גבול החיל ואת שלוש עשרה הפרצות שפרצו מלכי יוון.',
       },
@@ -1229,9 +1235,10 @@ export function getBystanderDirection(
   era: TempleEraId,
   playerAmos: readonly [number, number, number],
   stationAmos: readonly [number, number, number] | null,
+  interact = STEP_INTERACTIONS[specId][stepIdx],
 ): BilingualText | null {
   if (bystander.kind === 'tablet' || !stationAmos) return null;
-  const interact = STEP_INTERACTIONS[specId][stepIdx];
+
   if (!interact) return null;
 
   const dx = stationAmos[0] - playerAmos[0];
@@ -1257,8 +1264,8 @@ export function getBystanderDirection(
     if (role === 'kohen_gadol') {
       return stepIdx >= 2
         ? {
-          en: 'All Kohanim have withdrawn from Bein HaUlam VeLaMizbeach so you may enter in utter awe.',
-          he: 'כל הכהנים פרשו מבין האולם ולמזבח כדי שתיכנס בקדושה ובדממה.',
+          en: 'All Kohanim have withdrawn from the Sanctuary so you may enter in utter awe.',
+          he: 'כל הכהנים פרשו מן הקודש כדי שתיכנס בקדושה ובדממה.',
         }
         : {
           en: 'The Segan and your brother Kohanim await your step in the Azarah.',
@@ -1300,53 +1307,23 @@ export function getBystanderDirection(
  */
 export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: TempleEraId): BilingualText | null {
   if (specId === 'yom_kippur_kohen_gadol' && stepIdx === 2) {
-    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
-      return {
-        en: 'Second Temple note: The Aron was hidden by King Yoshiyahu; the Kohen Gadol passes between the two folded Parochos (Amah Traksin, open south and then north) and sets the golden pan of Ketores directly upon the Even HaShtiyah (Yoma 5:1–2).',
-        he: 'הלכת בית שני: הארון נגנז בימי יאשיהו המלך; הכהן הגדול עובר בין שתי הפרוכות המקופלות (אמה טרקסין, פתוחה בדרום ואחר כך בצפון) ומניח את מחתת הקטורת ישירות על אבן השתייה (יומא ה׳, א׳–ב׳).',
-      };
-    }
-    if (era === 'mishkan' || era === 'shiloh') {
-      return {
-        en: 'Mishkan note: One Paroches hangs on four pillars before the Aron. The Kohen Gadol passes it into the Kodesh HaKodashim and puts the Ketores on the coals before Hashem, so that the cloud covers the Kapores (Shemos 26:31–34; Vayikra 16:12–13). The two folded curtains of the Second Temple do not apply here.',
-        he: 'משכן ושילה: פרוכת אחת תלויה על ארבעה עמודים לפני הארון. הכהן הגדול עובר בה אל קודש הקודשים ונותן את הקטורת על האש לפני ה׳, וענן הקטורת מכסה את הכפורת (שמות כ״ו, ל״א–ל״ד; ויקרא ט״ז, י״ב–י״ג). שתי הפרוכות המקופלות של בית שני אינן כאן.',
-      };
-    }
-    if (era === 'bayis_rishon') {
-      return {
-        en: 'First Temple note: The Aron stands in the Devir behind the gilded olivewood doors and the Paroches (Melachim I 6:19–31; Divrei HaYamim II 3:14). The entry between two folded curtains belongs to the Second Temple (Yoma 5:1–2).',
-        he: 'בית ראשון: הארון שוכן בדביר, מאחורי דלתות עצי השמן המצופות זהב והפרוכת (מלכים א׳ ו׳, י״ט–ל״א; דברי הימים ב׳ ג׳, י״ד). הכניסה בין שתי פרוכות מקופלות שייכת לבית שני (יומא ה׳, א׳–ב׳).',
-      };
-    }
+    if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') return {
+      en: 'The Even HaShtiyah rose three fingerbreadths above the floor (Yoma 5:2).',
+      he: 'אבן השתייה הייתה גבוהה שלוש אצבעות מן הרצפה (יומא ה׳, ב׳).',
+    };
     return {
-      en: 'Aron HaBris present: Here the Ark of the Covenant with its Cheruvim rests inside Kodesh HaKodashim; the Kohen Gadol sets the Ketores pan between its staves (Yoma 5:1).',
-      he: 'הארון במקומו: בתקופה זו ארון הברית וכרוביו שוכנים בקודש הקודשים, והכהן הגדול מניח את המחתה בין שני הבדים (יומא ה׳, א׳).',
+      en: 'The incense cloud covers the Kapores above the Aron HaBris (Vayikra 16:12–13).',
+      he: 'ענן הקטורת מכסה את הכפורת שעל ארון הברית (ויקרא ט״ז, י״ב–י״ג).',
     };
   }
-  if (specId === 'kohen_morning_payis' && stepIdx === 0) {
-    if (era === 'bayis_rishon') {
-      return {
-        en: 'First Temple note: King Shlomo’s bronze Sea, resting on twelve oxen, was for the Kohanim to wash in; the ten Kiyoros were for rinsing the parts of the burnt offering (Divrei HaYamim II 4:6). Ben Katin’s wheel for the Kiyor belongs to the Second Temple (Yoma 3:10).',
-        he: 'בית ראשון: הים של שלמה, שעמד על שנים עשר בקר, נועד לרחצת הכהנים, ועשרת הכיורים נועדו לרחוץ בהם את מעשה העולה (דברי הימים ב׳ ד׳, ו׳). מוכני בן קטין שייך לבית שני (יומא ג׳, י׳).',
-      };
-    }
-    if (era === 'mishkan' || era === 'shiloh') {
-      return {
-        en: 'Mishkan note: The copper Kiyor, made from the bronze mirrors of the righteous women of Israel (Shemos 38:8), stood between the Ohel Moed and the Mizbeach, and the Kohanim washed their hands and feet from it (Shemos 30:18–21). It had no wheel: Ben Katin’s wheel was made in the Second Temple (Yoma 3:10).',
-        he: 'משכן ושילה: כיור הנחושת נעשה ממראות הצובאות של נשות ישראל הצדקניות (שמות ל״ח, ח׳), עמד בין אוהל מועד למזבח, והכהנים רחצו ממנו ידיהם ורגליהם (שמות ל׳, י״ח–כ״א). לא היה בו מוכני; מוכני בן קטין נעשה בבית שני (יומא ג׳, י׳).',
-      };
-    }
-  }
-  if (specId === 'kohen_morning_payis' && stepIdx === 4 && (era === 'mishkan' || era === 'shiloh')) {
+  if (specId === 'kohen_morning_payis' && stepIdx === 0 && era === 'bayis_rishon') return {
+    en: 'Yam Shel Shlomo measured ten amos across and five amos high (Melachim I 7:23–26).',
+    he: 'קוטר ים שלמה עשר אמות וגובהו חמש אמות (מלכים א׳ ז׳, כ״ג–כ״ו).',
+  };
+  if (specId === 'kohen_morning_payis' && stepIdx === 0 && (era === 'mishkan' || era === 'shiloh')) {
     return {
-      en: 'Mishkan note: There is no Ulam and no flight of steps here. Aharon raised his hands toward the people and blessed them, and then came down from the Mizbeach (Vayikra 9:22).',
-      he: 'משכן ושילה: אין כאן אולם ואין מעלות. אהרן נשא את ידיו אל העם וברכם, וירד מן המזבח (ויקרא ט׳, כ״ב).',
-    };
-  }
-  if (specId === 'sukkos_simchas_beis_hashoevah' && stepIdx === 3 && era === 'bayis_rishon') {
-    return {
-      en: 'First Temple note: The fifteen semicircular steps and the golden lampstands of the Ezras Nashim are those of the Second Temple (Middos 2:5; Sukkah 5:2–4). Here the Levi’im stand east of the Mizbeach in Shlomo’s court (Divrei HaYamim II 5:12).',
-      he: 'בית ראשון: חמש עשרה המעלות ומנורות הזהב של עזרת הנשים הן של בית שני (מידות ב׳, ה׳; סוכה ה׳, ב׳–ד׳). כאן עומדים הלוויים ממזרח למזבח בעזרת שלמה (דברי הימים ב׳ ה׳, י״ב).',
+      en: 'The copper Kiyor was made from the women’s mirrors (Shemos 38:8). It stood between the Ohel Moed and the altar (Shemos 30:18–21).',
+      he: 'כיור הנחושת נעשה ממראות הצובאות (שמות ל״ח, ח׳) ועמד בין אוהל מועד למזבח (שמות ל׳, י״ח–כ״א).',
     };
   }
   if (specId === 'oleh_regel_pesach' && stepIdx === 0 && era !== 'bayis_sheni') {
@@ -1368,8 +1345,8 @@ export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: T
         he: 'שיבת ציון: הפסח השמח של עולי בבל עם חנוכת בית שני בימי עזרא וזרובבל (עזרא ו׳, י״ט–כ״ב).',
       },
       bayis_shlishi: {
-        en: 'Third Temple (Yechezkel 45:21–24): Modern-day pilgrims ascending barefoot onto the 500 × 500 amah Har HaBayis.',
-        he: 'בית שלישי (יחזקאל מ״ה, כ״א–כ״ד): עולי רגל בני־זמננו עולים יחפים אל רחבת חמש מאות על חמש מאות אמה.',
+        en: 'Third Temple (Yechezkel 45:21–24): Modern-day pilgrims ascending barefoot onto Har HaBayis.',
+        he: 'בית שלישי (יחזקאל מ״ה, כ״א–כ״ד): עולי רגל בני־זמננו עולים יחפים אל הר הבית.',
       },
     };
     return notes[era] ?? null;
@@ -1391,7 +1368,41 @@ export interface ConversationTopic {
 }
 
 /** Natural, warm conversational prompts for every playthrough NPC so encounters feel like real conversations, not just quizzes. */
-export function getStationConversation(kind: StationActorKind): readonly ConversationTopic[] {
+export function getStationConversation(kind: StationActorKind, era: TempleEraId = 'bayis_sheni'): readonly ConversationTopic[] {
+  if (era !== 'bayis_sheni') {
+    const tent = era === 'mishkan' || era === 'shiloh';
+    const lesson = (en: string, he: string, citeEn: string, citeHe: string) => [{
+      id: 'learn_more', ask: { en: 'Tell me more about this mitzvah.', he: 'ספר לי עוד על המצווה.' },
+      reply: { en, he }, citation: { en: citeEn, he: citeHe },
+    }];
+    switch (kind) {
+      case 'kiyor_basin':
+        if (era === 'bayis_rishon') return lesson('The Sea rested on twelve oxen, three facing each direction.', 'הים עמד על שנים עשר בקר, שלושה לכל רוח.', 'Melachim I 7:25', 'מלכים א׳ ז׳, כ״ה');
+        return lesson('The Kohanim wash before entering the Sanctuary or approaching the altar to serve.', 'הכהנים רוחצים לפני הכניסה אל הקודש או הגישה למזבח לעבודה.', 'Shemos 30:19–21', 'שמות ל׳, י״ט–כ״א');
+      case 'torch_dancer':
+        if (era === 'bayis_rishon') return lesson('At the dedication the singers praised Hashem with one voice.', 'בחנוכת הבית היללו המשוררים את ה׳ בקול אחד.', 'Divrei HaYamim II 5:12–13', 'דברי הימים ב׳ ה׳, י״ב–י״ג');
+        break;
+      case 'shepherd_pen':
+        return stationTopics(kind).slice(1);
+      case 'chuldah_gatekeeper':
+        if (tent) return lesson('The courtyard opens to the east through a woven screen.', 'בחצר פתח במזרח ובו מסך מעשה רוקם.', 'Shemos 27:16', 'שמות כ״ז, ט״ז');
+        break;
+      case 'chosamos_treasurer':
+        return lesson('Shekalim describes four seals, each for a different measure of libations.', 'במסכת שקלים מתוארים ארבעה חותמות לסוגי הנסכים השונים.', 'Shekalim 5:3–4', 'שקלים ה׳, ג׳–ד׳');
+      case 'azarah_kohen':
+        return lesson('The Mishnah describes rows of Kohanim passing full basins toward the altar.', 'המשנה מתארת שורות כהנים המעבירים מזרקים מלאים לעבר המזבח.', 'Pesachim 5:5–6', 'פסחים ה׳, ה׳–ו׳');
+      case 'gilded_ox_artisan':
+        return lesson('The artisans honor a mitzvah at the moment it is performed.', 'בעלי המלאכה מכבדים מצווה בשעתה.', 'Kiddushin 33a', 'קידושין ל״ג ע״א');
+      case 'shiloach_spring':
+        return lesson('The Mishnah describes filling a golden flask at the Shiloach.', 'המשנה מתארת מילוי צלוחית זהב מן השילוח.', 'Sukkah 4:9', 'סוכה ד׳, ט׳');
+      case 'payis_memuneh':
+        return lesson('Yoma explains how a lottery prevented dangerous races up the ramp.', 'במסכת יומא מוסבר כיצד מנע הפיס תחרות מסוכנת בעלייה בכבש.', 'Yoma 2:1–2', 'יומא ב׳, א׳–ב׳');
+    }
+  }
+  return stationTopics(kind);
+}
+
+function stationTopics(kind: StationActorKind): readonly ConversationTopic[] {
   switch (kind) {
     case 'shepherd_pen':
       return [
@@ -1516,8 +1527,8 @@ export function getStationConversation(kind: StationActorKind): readonly Convers
           id: 'whats_happening',
           ask: { en: '“Tell me more about this moment.”', he: '״ספר לי עוד על הרגע הזה.״' },
           reply: {
-            en: '“Pause and look around at the stones, the vessels, and the people gathered here — every single step follows the exact measurements and order handed down in the Mishnah and Gemara.”',
-            he: '״עצור והבט סביבך באבנים, בכלים ובקהל המתכנס — כל צעד כאן מבוסס על המידות והסדר המדויק שבמשנה ובגמרא.״',
+            en: '“Look at the vessels and the people around you. Which part of the service takes place here?”',
+            he: '״הבט בכלים ובאנשים סביבך. איזה חלק מן העבודה נעשה כאן?״',
           },
         },
       ];

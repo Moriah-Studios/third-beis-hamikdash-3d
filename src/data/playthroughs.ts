@@ -12,6 +12,8 @@ import type { TempleEraId } from './eras';
 import type { TimeOfDay } from '../engine/scene';
 import type { GuideId } from '../ui/hud';
 import { PILGRIM_EYE } from './grandeur';
+import type { ShittahOptions } from './shittos';
+import { STEP_INTERACTIONS, getEraStepContext, getStationConversation } from './playthroughWorldData';
 
 export type PlaythroughId =
   | 'oleh_regel_pesach'
@@ -77,12 +79,12 @@ export const PLAYTHROUGH_SUMMARIES: readonly PlaythroughSummary[] = [
     id: 'oleh_regel_pesach',
     en: {
       title: 'Oleh Regel on Erev Pesach',
-      subtitle: 'Acquire your Korban Pesach, ascend the Chuldah Steps, buy Nesachim tokens & stand in the Azarah',
+      subtitle: 'Choose a lamb, study the Nesachim seals and bring the Pesach with your group',
       badge: '5 Steps · Pilgrim',
     },
     he: {
       title: 'עולה רגל בערב פסח',
-      subtitle: 'בחירת קרבן פסח תמים, עלייה במעלות חולדה, רכישת חותמות נסכים והקרבה בעזרה',
+      subtitle: 'בחירת שה תמים, לימוד על חותמות הנסכים והבאת הפסח בחבורה',
       badge: '5 שלבים · עולה רגל',
     },
   },
@@ -90,12 +92,12 @@ export const PLAYTHROUGH_SUMMARIES: readonly PlaythroughSummary[] = [
     id: 'kohen_morning_payis',
     en: {
       title: 'Kohen on Watch: The Morning Payis',
-      subtitle: 'Wash at the Kiyor, win the Payis lottery, clear Terumas HaDeshen & offer the Ketores in the Heichal',
+      subtitle: 'Sanctify hands and feet, study the Payis and offer Ketores',
       badge: '5 Steps · Kohen',
     },
     he: {
       title: 'כהן במשמר — הפיס השחרי',
-      subtitle: 'קידוש ידיים ורגליים בכיור, זכייה בפיס, תרומת הדשן והקטרת הקטורת בהיכל הזהב',
+      subtitle: 'קידוש ידיים ורגליים, לימוד הפיס והקטרת הקטורת',
       badge: '5 שלבים · כהן',
     },
   },
@@ -116,12 +118,12 @@ export const PLAYTHROUGH_SUMMARIES: readonly PlaythroughSummary[] = [
     id: 'yom_kippur_kohen_gadol',
     en: {
       title: 'Yom Kippur: In the Kohen Gadol’s Footsteps',
-      subtitle: 'Draw the golden Goralos, vest in Bigdei Lavan, enter the Kodesh HaKodashim & witness the crimson wool',
+      subtitle: 'Draw the lots, enter in white linen and study the sign of the crimson thread',
       badge: '4 Steps · Kohen Gadol',
     },
     he: {
       title: 'יום הכיפורים — בעקבות הכהן הגדול',
-      subtitle: 'הטלת הגורלות, לבישת בגדי לבן, הכניסה לקודש הקודשים ולשון של זהורית המלבינה',
+      subtitle: 'הטלת הגורלות, הכניסה בבגדי לבן ולימוד על סימן לשון הזהורית',
       badge: '4 שלבים · כהן גדול',
     },
   },
@@ -129,12 +131,12 @@ export const PLAYTHROUGH_SUMMARIES: readonly PlaythroughSummary[] = [
     id: 'sukkos_simchas_beis_hashoevah',
     en: {
       title: 'Sukkos: Water Drawing & Torch Dance',
-      subtitle: 'Fill the golden flask at Shiloach, enter Sha’ar HaMayim to trumpets & join the 50-amah lampstands',
+      subtitle: 'Follow the golden flask from Shiloach and celebrate the water drawing',
       badge: '4 Steps · Festival',
     },
     he: {
       title: 'סוכות — שמחת בית השואבה וניסוך המים',
-      subtitle: 'שאיבה בצלוחית הזהב מהשילוח, כניסה בשער המים לתרועת חצוצרות וריקוד האבוקות בלילה',
+      subtitle: 'ליווי צלוחית הזהב מן השילוח ושמחת בית השואבה',
       badge: '4 שלבים · שמחת החג',
     },
   },
@@ -177,7 +179,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
               he: 'כשר למהדרין! קרבן פסח חייב להיות שה זכר — מן הכבשים או מן העזים — תמים ובן שנתו.',
             },
             citation: { en: 'Shemos 12:5 · Rambam, Korban Pesach 1:1', he: 'שמות י״ב, ה׳ · רמב״ם הל׳ קרבן פסח א׳, א׳' },
-            sourceId: 'herodian_retaining_enclosure',
+            sourceId: 'har_habayis',
             badge: { en: 'Korban Pesach', he: 'שה תמים לפסח' },
           },
           {
@@ -313,7 +315,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
       },
       {
         id: 'pesach_chaburah',
-        title: { en: 'Carrying the Pesach to Your Chaburah', he: 'נשיאת קרבן הפסח אל החבורה בירושלים' },
+        title: { en: 'Carrying the Pesach to Your Chaburah', he: 'נשיאת קרבן הפסח אל החבורה' },
         location: { en: 'Leaving Har HaBayis at Twilight', he: 'יציאה מהר הבית לעת ערב' },
         narrative: {
           en: 'Golden dusk settles across Jerusalem as thousands of pilgrims exit with their flayed Pesach lambs slung cleanly over their shoulders, heading to rooftop ovens across the Upper and Lower City to eat the Pesach with Matzah and Maror.',
@@ -620,7 +622,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
               he: 'חביבה מצווה בשעתה! אף שאין בעלי אומנויות רשאים לעמוד מפני תלמידי חכמים בשעת מלאכתם, מפני מביאי ביכורים הם עומדים ומברכים אותם לשלום.',
             },
             citation: { en: 'Bikkurim 3:3 · Kiddushin 33a', he: 'משנה ביכורים ג׳, ג׳ · קידושין ל״ג ע״א' },
-            sourceId: 'herodian_retaining_enclosure',
+            sourceId: 'har_habayis',
             badge: { en: 'Jerusalem Welcome', he: 'קבלת פנים בירושלים' },
           },
           {
@@ -637,7 +639,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
       },
       {
         id: 'bikkurim_shoulder',
-        title: { en: 'Lifting the Basket onto Your Shoulder', he: 'נשיאת הטנא על הכתף בהר הבית' },
+        title: { en: 'Lifting the Basket onto Your Shoulder', he: 'נשיאת הטנא על הכתף' },
         location: { en: 'Crossing Har HaBayis Toward the Azarah', he: 'חציית הר הבית לעבר העזרה' },
         narrative: {
           en: 'You step onto Har HaBayis itself, and the monumental 100-amah marble sanctuary rises ahead. The flute continues playing right up to the Azarah gate.',
@@ -1040,3 +1042,271 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
     ],
   },
 };
+
+const bi = (en: string, he: string): BilingualText => ({ en, he });
+
+/** Preserve the authored sequence, choice identities and scoring. Only presentation varies. */
+export function resolvePlaythroughStep(
+  playthroughId: PlaythroughId, stepId: string, era: TempleEraId,
+  shittah: Partial<ShittahOptions> = {},
+) {
+  const spec = PLAYTHROUGHS[playthroughId];
+  const index = spec.steps.findIndex(s => s.id === stepId);
+  const base = spec.steps[index];
+  if (!base) throw new RangeError(`Unknown step ${playthroughId}/${stepId}`);
+  const meta = STEP_INTERACTIONS[playthroughId][index]!;
+  let { title, location, narrative, prompt } = base;
+  let { actorName, actionVerb } = meta;
+  let { completionSummary, subtitle } = spec;
+  let journeyTitle = spec.title;
+  const edits: Record<string, Partial<Omit<PlaythroughChoice, 'id' | 'correct'>>> = {};
+  const tent = era === 'mishkan' || era === 'shiloh';
+  const first = era === 'bayis_rishon';
+  const herod = era === 'bayis_sheni';
+  const second = herod || era === 'bayis_sheni_ezra';
+  const entrance = era === 'mishkan' ? bi('Entrance of the Ohel Moed', 'פתח אוהל מועד')
+    : era === 'shiloh' ? bi('Entrance of the House at Shiloh', 'פתח בית ה׳ בשילה')
+    : bi('Entrance of the Heichal', 'פתח ההיכל');
+  const court = tent ? bi('Sanctuary courtyard', 'חצר המשכן') : bi('Azarah', 'העזרה');
+  const approach = era === 'mishkan' ? bi('Israelite camp at Sinai', 'מחנה ישראל בסיני')
+    : era === 'shiloh' ? bi('Hills of Ephraim near Shiloh', 'הרי אפרים סמוך לשילה')
+    : first ? bi('Ascent to Shlomo’s House', 'העלייה לבית שלמה')
+    : second ? bi('Ascent to the rebuilt House', 'העלייה לבית שנבנה מחדש')
+    : bi('Approach to the outer court', 'בדרך לחצר החיצונה');
+
+  if (playthroughId === 'kohen_morning_payis' && !herod) {
+    const vessel = first ? bi('Yam Shel Shlomo', 'ים שלמה') : bi('Kiyor', 'הכיור');
+    subtitle = bi(`From the ${vessel.en} to the golden altar`, `מן ${vessel.he} אל מזבח הזהב`);
+    completionSummary = bi(`You sanctified hands and feet at the ${vessel.en}, studied the Payis and the morning Tamid, offered Ketores and blessed Israel.`,
+      `קידשת ידיים ורגליים במי ${vessel.he}, למדת על הפיס ועל תמיד של שחר, הקטרת קטורת ובירכת את ישראל.`);
+    switch (stepId) {
+      case 'kohen_kiyor':
+        actorName = vessel;
+        location = court;
+        if (first) {
+          title = bi('Sanctification at Yam Shel Shlomo', 'קידוש ידיים ורגליים בים שלמה');
+          narrative = bi('Twelve bronze oxen carry Yam Shel Shlomo. The Kohanim wash from the Sea. The ten wheeled basins serve to rinse the offerings.',
+            'שנים עשר בקר נחושת נושאים את ים שלמה. הכהנים רוחצים ממימיו ובעשרת הכיורים שעל המכונות רוחצים את מעשה העולה.');
+          prompt = bi('How do you sanctify hands and feet with water from Yam Shel Shlomo?', 'כיצד מקדשים ידיים ורגליים במי ים שלמה?');
+          const citation = bi('Melachim I 7:23–26 · Divrei HaYamim II 4:6 · Zevachim 19b', 'מלכים א׳ ז׳, כ״ג–כ״ו · דברי הימים ב׳ ד׳, ו׳ · זבחים י״ט ע״ב');
+          edits.right_hand_right_foot = { citation, sourceId: 'rishon_yam_shel_shlomo',
+            label: bi('Stand and wash each hand with the corresponding foot from Yam Shel Shlomo', 'לעמוד ולקדש כל יד עם הרגל שבאותו צד במי ים שלמה'),
+            feedback: bi('The Sea supplies the water. Place right hand on right foot and left hand on left foot together.', 'המים באים מן הים. מניחים יד ימין על רגל ימין ויד שמאל על רגל שמאל כאחת.') };
+          edits.sit_wash = { citation, label: bi('Sit beside Yam Shel Shlomo and wash only your hands', 'לשבת ליד ים שלמה ולרחוץ ידיים בלבד'),
+            feedback: bi('Stand for the service and sanctify both hands and feet.', 'יש לעמוד בשעת העבודה ולקדש גם ידיים וגם רגליים.') };
+        } else {
+          narrative = tent || second
+            ? bi('At dawn water flows from the two spouts of the copper Kiyor. Stand barefoot to prepare for the Avodah.', 'עם שחר זורמים מים משני ברזי כיור הנחושת. עמוד יחף לקראת העבודה.')
+            : bi('At dawn you approach the Kiyor to sanctify hands and feet in flowing water.', 'עם שחר אתה ניגש לכיור לקדש ידיים ורגליים במים הזורמים ממנו.');
+          edits.sit_wash = { label: bi('Sit and dip your hands in the basin', 'לשבת ולטבול את הידיים בכיור') };
+        }
+        break;
+      case 'kohen_payis':
+        if (tent || first) {
+          narrative = bi('The first task is to lift ashes from the altar. Study how the Mishnah assigns this service by lot (Yoma 2:1–2).',
+            'תחילה תורמים מן הדשן שעל המזבח. למד כיצד מחלקים עבודה זו בפיס לפי המשנה ביומא ב׳, א׳–ב׳.');
+          prompt = bi('How does the Mishnah count the participants?', 'כיצד מונים את המשתתפים לפי המשנה?');
+          edits.extend_one_finger = { feedback: bi('The officer counts fingers to avoid counting people directly.', 'הממונה מונה אצבעות כדי שלא למנות את האנשים עצמם.') };
+        }
+        break;
+      case 'kohen_tamid':
+        title = bi('Daybreak and the morning Tamid', 'עלות השחר ותמיד של שחר');
+        actorName = bi('Kohen watching for dawn', 'כהן הצופה לזריחה');
+        location = entrance;
+        narrative = bi('Light spreads over the eastern sky. The Kohanim prepare the morning offering at the open entrance to the Sanctuary.', 'האור מתפשט במזרח. הכהנים מכינים את תמיד של שחר מול פתח המקדש הפתוח.');
+        prompt = bi('When may the morning Tamid be slaughtered?', 'מתי אפשר לשחוט את תמיד של שחר?');
+        edits.gate_sound = { label: bi('After daybreak, with the Sanctuary entrance open', 'לאחר עלות השחר כשפתח המקדש פתוח'),
+          feedback: bi('Wait for daylight and the opening of the Sanctuary.', 'ממתינים לאור היום ולפתיחת המקדש.'),
+          citation: bi('Shemos 29:38–42 · Tamid 3:2, 7', 'שמות כ״ט, ל״ח–מ״ב · תמיד ג׳, ב׳, ז׳'), sourceId: undefined };
+        break;
+      case 'kohen_ketores':
+        if (tent || first) {
+          title = bi('Morning Ketores', 'קטורת של שחר');
+          location = bi('Golden altar', 'מזבח הזהב');
+          narrative = bi('You stand before the golden altar with fragrant incense. Tamid 6:3 describes the signal to begin.', 'אתה עומד לפני מזבח הזהב ובידך קטורת סמים. המשנה בתמיד ו׳, ג׳ מתארת את האות להתחלה.');
+          edits.wait_haktiru = { label: bi('Wait for everyone to withdraw and for the call “Haktiru!”', 'להמתין עד שיפרשו כולם ויקראו ״הקטירו״'),
+            feedback: bi('Alone at the altar, spread the incense over the coals, bow and withdraw.', 'לבדך ליד המזבח פזר את הקטורת על הגחלים, השתחווה וצא.') };
+          edits.offer_with_crowd = { label: bi('Invite the other Kohanim to stay', 'להזמין את שאר הכהנים להישאר'),
+            feedback: bi('The other Kohanim withdraw before the incense is offered.', 'שאר הכהנים פורשים לפני ההקטרה.') };
+        }
+        break;
+      case 'kohen_birkas':
+        location = entrance;
+        actorName = bi('Fellow Kohanim', 'אחיך הכהנים');
+        narrative = bi('You face the people and lift your hands to bless Israel, as Aharon did (Vayikra 9:22).', 'אתה פונה אל העם ונושא את כפיך לברך את ישראל כמעשה אהרן (ויקרא ט׳, כ״ב).');
+        edits.shem_meforash_one = { sourceId: undefined };
+    }
+  }
+
+  if (playthroughId === 'yom_kippur_kohen_gadol') {
+    const place = second ? bi('Even HaShtiyah', 'אבן השתייה') : bi('Aron HaBris', 'ארון הברית');
+    const route = tent ? bi('Pass the single Paroches hanging on four pillars.', 'עבור מבעד לפרוכת האחת התלויה על ארבעה עמודים.')
+      : first ? bi('Pass through the gilded olivewood doors of the Devir and beyond the Paroches.', 'עבור בדלתות הדביר העשויות עצי שמן ומצופות זהב ואל מעבר לפרוכת.')
+      : second ? bi('Enter the Amah Traksin through the southern fold of the outer Paroches. Walk north to the opening of the inner Paroches.', 'היכנס לאמה טרקסין בקפל הדרומי של הפרוכת החיצונה ולך צפונה עד לפתח הפרוכת הפנימית.')
+      : shittah.paroches === 'offset' ? bi('Pass the two offset Parochos, outer open south and inner open north.', 'עבור בין שתי הפרוכות, החיצונה פתוחה בדרום והפנימית בצפון.')
+      : bi('Pass through the doorway where the curtains are drawn apart.', 'עבור בפתח שהפרוכות מוסתות לצדדיו.');
+    const reference = tent ? bi('Vayikra 16:12–13 · Shemos 26:31–34', 'ויקרא ט״ז, י״ב–י״ג · שמות כ״ו, ל״א–ל״ד')
+      : first ? bi('Melachim I 6:31–32 · Divrei HaYamim II 3:14', 'מלכים א׳ ו׳, ל״א–ל״ב · דברי הימים ב׳ ג׳, י״ד')
+      : second ? bi('Yoma 5:1–2', 'יומא ה׳, א׳–ב׳')
+      : shittah.paroches === 'offset' ? bi('Malbim on Yechezkel 41:3', 'מלבי״ם על יחזקאל מ״א, ג׳')
+      : bi('Yechezkel 41:3 · Rashi', 'יחזקאל מ״א, ג׳ · רש״י');
+    completionSummary = bi(`You drew the lots, learned why the Kohen Gadol wears linen and offered Ketores by the ${place.en}. You studied the sign of the crimson thread.`,
+      `העלית גורלות, למדת מדוע הכהן הגדול לובש בגדי לבן והקטרת קטורת ליד ${place.he}. למדת על סימן לשון הזהורית.`);
+    switch (stepId) {
+      case 'yk_goralos':
+        if (!herod) {
+          title = actionVerb = bi('Draw the two lots', 'העלאת שני הגורלות');
+          location = court;
+          actorName = bi('Two goats before Hashem', 'שני השעירים לפני ה׳');
+          narrative = bi('One lot is for Hashem and one for Azazel (Vayikra 16:7–10). Follow the drawing described in Yoma 4:1.', 'גורל אחד לה׳ וגורל אחד לעזאזל (ויקרא ט״ז, ז׳–י׳). למד את סדר ההגרלה במשנה ביומא ד׳, א׳.');
+          prompt = bi('In the Mishnah, what does the Segan say when the lot for Hashem rises in the right hand?', 'לפי המשנה, מה אומר הסגן כשגורל לה׳ עולה בימין?');
+        }
+        break;
+      case 'yk_bigdei_lavan':
+        actorName = title = bi('Immersion and white linen', 'טבילה ובגדי לבן');
+        location = entrance;
+        narrative = bi('Recall the preparation for the inner service. The Kohen Gadol bathes and puts on the linen tunic, breeches, sash and turban (Vayikra 16:4).', 'היזכר בהכנה לעבודת פנים. הכהן הגדול טובל ולובש כתונת בד, מכנסי בד, אבנט בד ומצנפת בד (ויקרא ט״ז, ד׳).');
+        break;
+      case 'yk_devir': {
+        location = place;
+        title = bi(`Entering the Kodesh HaKodashim · ${place.en}`, `כניסה לקודש הקודשים · ${place.he}`);
+        const pan = second ? bi('Set the pan on the Even HaShtiyah and place the incense on the coals.', 'הנח את המחתה על אבן השתייה ותן את הקטורת על הגחלים.')
+          : bi('Set the pan between the staves of the Aron HaBris. The incense cloud covers the Kapores.', 'הנח את המחתה בין בדי ארון הברית. ענן הקטורת מכסה את הכפורת.');
+        narrative = bi(`${route.en} ${pan.en}`, `${route.he} ${pan.he}`);
+        prompt = bi(`As the cloud rises by the ${place.en}, how do you leave?`, `כשעולה הענן ליד ${place.he}, כיצד תצא?`);
+        const citation = second ? reference : bi(`${reference.en} · Yoma 5:1`, `${reference.he} · יומא ה׳, א׳`);
+        edits.back_out_short_prayer = { citation, sourceId: second ? 'even_hashtiyah' : 'aron_habris',
+          label: bi('Back out facing the Holy, then pray briefly outside the inner chamber', 'לצאת לאחור כשפניך לקודש ולהתפלל תפילה קצרה בחוץ'),
+          feedback: bi('Retrace your path with reverence. Keep the prayer short so Israel will not worry.', 'חזור בדרך כניסתך ביראה וקצר בתפילה כדי שלא להדאיג את ישראל.') };
+        edits.long_prayer_inside = { citation };
+        break;
+      }
+      case 'yk_crimson_wool':
+        title = actorName = bi('The sign of the crimson thread', 'סימן לשון הזהורית');
+        location = entrance;
+        actionVerb = bi('Study the sign', 'למד על הסימן');
+        narrative = bi('In Yoma 6:8 Rabbi Yishmael recalls a Second Temple sign. When the goat reached the wilderness, crimson wool at the Heichal entrance would turn white.', 'במשנה ביומא ו׳, ח׳ רבי ישמעאל מספר על סימן בימי בית שני. כשהגיע השעיר למדבר הייתה לשון זהורית שבפתח ההיכל מלבינה.');
+        prompt = bi('Which verse does Rabbi Yishmael cite for this sign?', 'איזה פסוק מביא רבי ישמעאל לסימן זה?');
+        edits.yeshayahu_white = { sourceId: undefined, feedback: bi('The change from scarlet to white conveys the promise of forgiveness.', 'המעבר משני ללבן מבטא את הבטחת הסליחה.') };
+    }
+  }
+
+  if (playthroughId === 'oleh_regel_pesach' && !herod) {
+    subtitle = bi('Bring a Korban Pesach with your group', 'הבא קרבן פסח עם חבורתך');
+    completionSummary = bi(`From the ${approach.en} you brought an unblemished lamb, studied the seals and the blood service, and returned to roast the Pesach with your group.`,
+      `יצאת מאזור ${approach.he}, הבאת שה תמים, למדת על החותמות ועל עבודת הדם וחזרת לצלות את הפסח עם חבורתך.`);
+    switch (stepId) {
+      case 'pesach_acquire':
+        location = approach;
+        narrative = bi('It is the fourteenth of Nissan. Your group is counting on you to inspect the flock and select its Pesach offering.', 'היום י״ד בניסן. בני החבורה סומכים עליך שתבדוק את הצאן ותבחר שה לפסח.');
+        edits.lamb_valid = { sourceId: undefined };
+        break;
+      case 'pesach_chuldah':
+        title = bi('Approaching in purity', 'כניסה בטהרה');
+        location = tent ? bi('Eastern courtyard screen', 'מסך שער החצר במזרח') : bi('Entrance to Har HaBayis', 'הכניסה להר הבית');
+        narrative = bi('Pause at the entrance. Prepare to join the people bringing the Pesach in purity.', 'עצור בפתח והתכונן להצטרף למביאי הפסח בטהרה.');
+        edits.shortcut_left = { label: bi('Take a shortcut through the holy precinct', 'לקצר את הדרך דרך מקום הקודש'),
+          feedback: bi('Respect the sanctity of the place as you approach.', 'יש לגשת ביראת כבוד למקום הקודש.') };
+        if (tent) {
+          prompt = bi('How should you approach the courtyard?', 'כיצד ניגשים אל החצר?');
+          edits.enter_right_clean = { label: bi('Approach in purity through the eastern entrance', 'לגשת בטהרה דרך הפתח המזרחי'),
+            feedback: bi('The screen marks the court entrance. Purity matters when bringing the Pesach.', 'המסך מציין את פתח החצר. יש להקפיד על טהרה בהבאת הפסח.'),
+            citation: bi('Shemos 27:13–16 · Bamidbar 9:6–11', 'שמות כ״ז, י״ג–ט״ז · במדבר ט׳, ו׳–י״א'), sourceId: undefined };
+        }
+        break;
+      case 'pesach_chosamos':
+        title = actorName = bi('Nesachim seals in the Mishnah', 'חותמות הנסכים במשנה');
+        actionVerb = bi('Study the seals', 'למד על החותמות');
+        location = tent ? court : bi('Har HaBayis', 'הר הבית');
+        narrative = bi('The Pesach itself requires no Nesachim. Compare the Temple system for offerings that require flour, oil and wine (Shekalim 5:3–4).',
+          'הפסח עצמו אינו טעון נסכים. עיין בסדר הנהוג במקדש לקרבנות הטעונים סולת, שמן ויין (שקלים ה׳, ג׳–ד׳).');
+        prompt = bi('How does a pilgrim obtain Nesachim in the Mishnah?', 'כיצד מקבלים נסכים לפי המשנה?');
+        edits.buy_seal = { sourceId: undefined, badge: bi('Laws of Nesachim', 'דיני נסכים'),
+          feedback: bi('One officer issued a seal against payment. Another exchanged it for the measured ingredients.', 'ממונה אחד מסר חותם תמורת התשלום וממונה אחר נתן כנגדו את הנסכים במידה.') };
+        break;
+      case 'pesach_azarah':
+        title = bi('Passing the blood to the altar', 'העברת הדם למזבח');
+        location = court;
+        narrative = bi('Study the rows of Kohanim in Pesachim 5:5–6. A full basin passes toward the altar and an empty one comes back.', 'למד על שורות הכהנים בפסחים ה׳, ה׳–ו׳. מזרק מלא עובר לעבר המזבח ומזרק ריק חוזר.');
+        edits.pointed_bottom = { badge: bi('Blood service', 'עבודת הדם') };
+        break;
+      case 'pesach_chaburah':
+        location = era === 'mishkan' ? bi('Back in camp', 'בחזרה במחנה') : era === 'shiloh' ? bi('Within sight of Shiloh', 'בכל הרואה את שילה') : bi('Jerusalem at dusk', 'ירושלים לעת ערב');
+        narrative = bi('Your group gathers at dusk. The matzah and maror are ready. How will you prepare the meat?', 'עם ערב מתכנסת החבורה. המצה והמרור מוכנים. כיצד תכינו את הבשר?');
+        edits.roast_pomegranate = { sourceId: era === 'shiloh' ? 'shiloh_kodashim_kalim' : undefined, badge: bi('Pesach with the group', 'פסח בחבורה'),
+          feedback: bi('Roast over fire and eat with matzah and maror. Take care to leave the bones whole.', 'צולים באש ואוכלים עם מצה ומרור. נזהרים שלא לשבור עצם.') };
+    }
+  }
+
+  if (playthroughId === 'bikkurim_shavuos' && !herod) {
+    subtitle = bi('Carry the first fruits to the altar', 'הבא את ראשית הפרי אל המזבח');
+    completionSummary = bi(`You brought first fruits from the Seven Species via the ${approach.en}, carried the basket yourself and waved it with the Kohen.`,
+      `הבאת ביכורים משבעת המינים דרך ${approach.he}, נשאת בעצמך את הטנא והנפת אותו עם הכהן.`);
+    switch (stepId) {
+      case 'bikkurim_species':
+        location = approach;
+        narrative = bi('In your orchard you tied a reed around the first ripe fig and declared it Bikkurim. Now fill the basket for the journey.', 'במטע כרכת גמי סביב התאנה הראשונה שביכרה ואמרת ״הרי אלו ביכורים״. כעת מלא את הטנא לקראת הדרך.');
+        edits.seven_species = { sourceId: undefined };
+        break;
+      case 'bikkurim_procession':
+        title = bi('Welcoming the procession', 'קבלת פני מביאי הביכורים');
+        location = approach;
+        actorName = bi('Artisan beside the procession', 'בעל מלאכה לצד השיירה');
+        narrative = bi('Your companions approach together with their baskets. Bikkurim 3:3 describes the welcome given to such pilgrims.', 'חבריך מתקרבים יחד וטנאיהם בידיהם. המשנה בביכורים ג׳, ג׳ מספרת כיצד קיבלו את פניהם.');
+        prompt = bi('How do the artisans greet the pilgrims in the Mishnah?', 'כיצד מקבלים בעלי המלאכה את פני העולים לפי המשנה?');
+        edits.artisans_rise = { badge: bi('Honoring the pilgrims', 'כבוד העולים'), sourceId: undefined };
+        edits.remain_seated = { feedback: bi('They rise from their work in honor of those bringing Bikkurim.', 'הם קמים ממלאכתם לכבוד מביאי הביכורים.') };
+        break;
+      case 'bikkurim_shoulder':
+        location = court;
+        actorName = bi('Courtyard entrance', 'פתח החצר');
+        actionVerb = bi('Lift the basket', 'הרם את הטנא');
+        narrative = bi('The entrance is near. Your basket is heavy with the first fruits of your land.', 'הפתח קרוב. הטנא כבד מראשית פרי אדמתך.');
+        prompt = bi('Who carries the basket into the courtyard?', 'מי נושא את הטנא אל החצר?');
+        edits.own_shoulder = { label: bi('Carry it on your own shoulder', 'לשאת אותו על כתפך'), sourceId: undefined,
+          badge: bi('Basket on your shoulder', 'טנא על הכתף'), feedback: bi('The pilgrim personally carries the basket in, even a king.', 'מביא הביכורים נושא בעצמו את הטנא, אפילו הוא מלך.') };
+        edits.hand_to_servant = { feedback: bi('Honor the mitzvah by carrying the basket yourself.', 'כבד את המצווה ונשא את הטנא בעצמך.') };
+        break;
+      case 'bikkurim_tenufah':
+        edits.place_beside_altar = { label: bi('Set it beside the altar and bow before Hashem', 'להניחו ליד המזבח ולהשתחוות לפני ה׳'),
+          feedback: bi('After the declaration, place the basket beside the altar and bow.', 'לאחר הקריאה הנח את הטנא לצד המזבח והשתחווה.') };
+        edits.leave_immediately = { feedback: bi('The fruits are a gift to the Kohanim.', 'הביכורים הם מתנה לכהנים.') };
+    }
+  }
+
+  if (playthroughId === 'sukkos_simchas_beis_hashoevah' && !herod) {
+    journeyTitle = bi('Sukkos · Water drawing and song', 'סוכות · שאיבת המים ושירה');
+    const steps = second || (!first && shittah.ezrasNashim === 'included');
+    subtitle = bi('From the Shiloach to the joy of the festival', 'מן השילוח לשמחת החג');
+    completionSummary = bi('You followed the water from the Shiloach to the altar and joined the joy of Sukkos in song.', 'ליווית את המים מן השילוח למזבח והצטרפת בשירה לשמחת הסוכות.');
+    if (stepId === 'sukkos_water_gate') {
+      title = bi('Bringing the water in joy', 'הבאת המים בשמחה');
+      location = court;
+      actorName = bi('Water carriers', 'נושאי המים');
+      actionVerb = bi('Follow the flask', 'לווה את הצלוחית');
+      narrative = bi('The golden flask comes up from the Shiloach. Recall the verse about drawing water with joy.', 'צלוחית הזהב עולה מן השילוח. היזכר בפסוק על שאיבת מים בששון.');
+      edits.ushavtem_mayim = { badge: bi('Drawing water in joy', 'שאיבת מים בששון') };
+    } else if (stepId === 'sukkos_nisuch') {
+      narrative = bi('Follow the Kohen to the southwest corner in the account of Sukkah 4:9. The western bowl receives water and the eastern one wine.', 'עקוב אחר הכהן בקרן הדרומית מערבית לפי המשנה בסוכה ד׳, ט׳. לספל המערבי מנסכים מים ולמזרחי יין.');
+      edits.hagbah_yadecha = { feedback: bi('The raised hand lets the people see the water poured into the bowl.', 'כשהיד מורמת העם רואה את ניסוך המים לספל.') };
+    } else if (stepId === 'sukkos_torchlight') {
+      title = bi('Music and the joy of Sukkos', 'שירה ושמחת הסוכות');
+      location = first ? bi('Levite platform east of the altar', 'דוכן הלוויים ממזרח למזבח')
+        : steps ? bi('Ezras Nashim · fifteen steps', 'עזרת נשים · חמש עשרה מעלות') : bi('Outer court', 'החצר החיצונה');
+      actorName = bi('Leviim in song', 'הלוויים בשירה');
+      actionVerb = bi('Listen to the music', 'האזן לנגינה');
+      narrative = first ? bi('At the dedication of Shlomo’s House the Leviim stood east of the altar. Cymbals, harps, lyres and trumpets sounded as one (Divrei HaYamim II 5:12–13).', 'בחנוכת בית שלמה עמדו הלוויים ממזרח למזבח. המצלתיים, הנבלים, הכינורות והחצוצרות השמיעו קול אחד (דברי הימים ב׳ ה׳, י״ב–י״ג).')
+        : bi('Hear the music of the festival. The Mishnah recalls the extraordinary joy of Simchas Beis HaShoevah.', 'הקשב לנגינת החג. המשנה מספרת על השמחה המיוחדת של שמחת בית השואבה.');
+      edits.never_saw_joy = { sourceId: steps ? 'sheni_ezras_nashim' : undefined,
+        feedback: bi('The Sages describe the celebration as a measure of true joy.', 'חכמים תיארו שמחה זו כאמת מידה לשמחה אמיתית.') };
+    }
+  }
+
+  const choices = base.choices.map(c => edits[c.id] ? { ...c, ...edits[c.id] } : c);
+  const note = getEraStepContext(playthroughId, index, era);
+  const step = { ...base, title, location, narrative, prompt, choices, note, summary: note ?? narrative };
+  const greeting = narrative === base.narrative ? meta.greeting : narrative;
+  const topics = getStationConversation(meta.actorKind, era);
+  const interaction = { ...meta, actorName, actionVerb, greeting, prompt, options: choices, topics };
+  return { step, interaction, title: journeyTitle, subtitle, completion: { title: spec.completionTitle, summary: completionSummary } };
+}
