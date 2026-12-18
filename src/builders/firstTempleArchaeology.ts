@@ -187,16 +187,16 @@ export function buildFirstTempleArchaeology(
   };
   flush(SOURCE_ID);
 
-  // The Rishon display is translated 15 m south by its caller. Keep the dam
-  // near the existing Shiloach landmark, on the projected Givati channel axis.
-  const basinNorth = (573 - 15) / AMAH;
-  const damNorth = (595 - 15) / AMAH;
-  const damSouth = damNorth + 8.8 / AMAH;
-  const west = -48 / AMAH;
-  const east = -8 / AMAH;
-  const base = -77 / AMAH;
-  const crest = -65 / AMAH;
-  const sluice = channelX + 5;
+  // The Rishon display is translated 15 m south by its caller. Place the Siloam Dam
+  // at the exact southern retaining edge of the 1-to-1 Shiloach Pool (x=-112..-58, z=864..872 m).
+  const basinNorth = (842 - 15) / AMAH;
+  const damNorth = (864 - 15) / AMAH;
+  const damSouth = (872 - 15) / AMAH;
+  const west = -112 / AMAH;
+  const east = -58 / AMAH;
+  const base = -93 / AMAH;
+  const crest = -84 / AMAH;
+  const sluice = (west + east) / 2;
   for (let row = 0; row < 12; row++) {
     const bottom = base + row / AMAH;
     const south = damSouth - row * 0.17 / AMAH;
@@ -226,7 +226,7 @@ export function buildFirstTempleArchaeology(
   for (let step = 0; step < 5; step++) {
     const start = damSouth - 4 + step * 2;
     const end = start + 2;
-    const sill = -69.4 / AMAH - step * 0.6;
+    const sill = crest - 4.4 / AMAH - step * 0.6;
     box(damStone, sluice - 1.45, sluice + 1.45, base, sill, start, end);
     box(damStone, sluice - 2.5, sluice - 1.45, base, sill + 1.2, start, end);
     box(damStone, sluice + 1.45, sluice + 2.5, base, sill + 1.2, start, end);

@@ -196,7 +196,7 @@ const VR_VIEWPOINTS: readonly ViewpointSpec[] = [
   { id: 'ulam', en: 'Ulam & Steps', he: 'האולם והמעלות', pos: [-17, 4.3, 0], target: [-35, 6, 0], fly: false },
   { id: 'heichal', en: 'Heichal', he: 'פנים ההיכל', pos: [-41, 4.3, 0], target: [-56, 4.3, 0], fly: false },
   { id: 'devir', en: 'Kodesh HaKodashim', he: 'קודש הקדשים', pos: [-56.5, 4.3, 0], target: [-62, 4.3, 0], fly: false },
-  { id: 'ir_david', en: 'Ir David & Ophel', he: 'עיר דוד והעופל', pos: [145, 42, 310], target: [10, -45, 420], fly: true },
+  { id: 'ir_david', en: 'Ir David & Ophel', he: 'עיר דוד והעופל', pos: [-138, -72, 792], target: [-85, -88, 841], fly: true },
   { id: 'gazis', en: 'Lishkas HaGazis', he: 'לשכת הגזית', pos: [13, 20.5, 61], target: [13, 17.8, 70.5], fly: true, era: 'bayis_sheni' },
   { id: 'matmoniyos', en: 'Matmoniyos Vault', he: 'מערת המטמוניות', pos: [-53, -4.5, 5.5], target: [-59.5, -5.2, 0], fly: true, era: 'bayis_shlishi', matmoniyos: true },
 ];

@@ -37,6 +37,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'The site opens ready to explore, and a short walkthrough guides your first visit.',
       'The Shittos tab puts the opinions that change the era in view first, and marks the others with their eras.',
       'An optional Ramchal (Mishkanei Elyon) preset adds sixty-amah gate pillars and pillared three-storey chambers beside the House in Bayis Shlishi.',
+      'The Stepped Pilgrimage Road and open-air Shiloach Pool now span their full 1-to-1 ~600 m scale, with visible Western Wall entrances (Barclay’s Gate, Warren’s Gate, seven-arch Robinson’s Arch) and the open-sky Struthion Pool.',
       'The Unity and Unreal Engine apps gain matching study and navigation tools, with moving fire and water.',
     ],
     he: [
@@ -48,6 +49,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'האתר נפתח מוכן לסיור חופשי, והדרכה קצרה מלווה את הביקור הראשון.',
       'בלשונית השיטות מופיעות תחילה השיטות המשנות את התקופה המוצגת, ולצד האחרות רשומות תקופותיהן.',
       'שיטת רמח״ל (משכני עליון) נוספה כאפשרות בחירה בבית שלישי, ובה עמודי שער בני שישים אמה ולשכות בנות שלוש קומות הנסמכות על עמודים.',
+      'דרך עולי הרגל המדורגת ובריכת השילוח הפתוחה מוצגות כעת ביחס מלא של כ־600 מטר, עם שערי הכותל המערבי (שער ברקלי, שער וורן וקשת רובינסון בת שבע קשתות) ובריכת סטרותיון הפתוחה לשמים.',
       'ביישומים במנועי יוניטי ואנריאל נוספו כלי לימוד וניווט תואמים, עם אש ומים בתנועה.',
     ],
   },

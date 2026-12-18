@@ -271,6 +271,10 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   const uWilson = proj(sw, bend, wilson);
   const uWilsonUp = proj(bend, nw, wilson);
   const uRobinson = proj(sw, bend, robinson);
+  const uBarclay = 82.0; // Barclay's Gate & Mughrabi Gate directly above it (82 m N of sw along sw -> bend)
+  const uCotton = uWilsonUp + 86.0; // Cotton Merchants' Gate (Shaar HaKatanim)
+  const uIron = uWilsonUp + 138.0; // Iron Gate (Shaar HaBarzel)
+  const uInspector = uWilsonUp + 196.0; // Inspector's Gate (Shaar HaNazir)
   const { shushan } = HERODIAN_WORLD_METERS;
   const uEastGate = proj(ne, se, shushan); // Axial Third Temple East Gate & Parah Adumah bridgehead (z = 0)
   const uStream = proj(ne, se, [shushan[0] - 0.19, 10.26 * AMAH]); // Yechezkel 47 living stream sluice south of bridge (z ≈ +10.3 amos)
@@ -278,11 +282,110 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   addParapetWall(nw, ne);
   addParapetWall(ne, se, [[uEastGate - 3.1, uEastGate + 3.1], [uStream - 1.25, uStream + 1.25]]);
   addParapetWall(se, sw);
-  addParapetWall(sw, bend, [[uWilson - 7.5, uWilson + 7.5]]);
-  addParapetWall(bend, nw, [[0, uWilsonUp + 7.5]]);
+  addParapetWall(sw, bend, [[uBarclay - 2.4, uBarclay + 2.4], [uWilson - 7.5, uWilson + 7.5]]);
+  addParapetWall(bend, nw, [
+    [0, uWilsonUp + 7.5],
+    [uCotton - 2.8, uCotton + 2.8],
+    [uIron - 2.4, uIron + 2.4],
+    [uInspector - 2.4, uInspector + 2.4],
+  ]);
+
+  // 4b. Western Wall Entrances & Herodian Courses (OUTWARD WEST = -c on both sw->bend and bend->nw)
+  const kotelPlazaY = -13.2;
+  // Barclay's Gate (southern Kotel Plaza, 82 m N of SW corner): 5.06 m portal + monumental 7.2 × 2.1 m lintel
+  {
+    const barclayLintelBot = -8.2;
+    const barclayLintelTop = barclayLintelBot + 2.1;
+    // Recessed blocked stone infill visible above the Kotel Plaza floor
+    addSegmentBox(paveParts, sw, bend, uBarclay - 2.53, uBarclay + 2.53, kotelPlazaY, barclayLintelBot, -0.14, 0.04, 3.6);
+    // Flanking proud Herodian drafted jamb piers
+    for (const s of [-1, 1] as const) {
+      const j0 = s < 0 ? uBarclay - 3.28 : uBarclay + 2.53;
+      const j1 = s < 0 ? uBarclay - 2.53 : uBarclay + 3.28;
+      addSegmentBox(stoneParts, sw, bend, j0, j1, kotelPlazaY, barclayLintelBot, -0.34, 0.04, 4.8);
+    }
+    // Monumental 7.20 × 2.10 m monolithic Herodian lintel + proud boss face + cornice lip
+    addSegmentBox(stoneParts, sw, bend, uBarclay - 3.6, uBarclay + 3.6, barclayLintelBot, barclayLintelTop, -0.52, 0.04, 4.8);
+    addSegmentBox(paveParts, sw, bend, uBarclay - 3.44, uBarclay + 3.44, barclayLintelBot + 0.16, barclayLintelTop - 0.16, -0.62, -0.48, 4.8);
+    addSegmentBox(stoneParts, sw, bend, uBarclay - 3.72, uBarclay + 3.72, barclayLintelTop, barclayLintelTop + 0.24, -0.56, 0.04, 4.8);
+  }
+
+  // Mughrabi Gate (Shaar HaRambam) arched portal in the upper parapet directly above Barclay's Gate
+  {
+    const mgHW = 2.4;
+    const mgOuter = 3.55;
+    const mgSpring = ESPLANADE_Y + 2.4;
+    const mgRise = 1.45;
+    const mgTop = mgSpring + mgRise + 0.65;
+    // Open-centered stone archway hood spanning the parapet gap
+    addSegmentExtrusion(stoneParts, sw, bend, vaultArchShape(mgHW, mgOuter, ESPLANADE_Y, mgSpring, mgRise, mgTop, 12), uBarclay, -0.48, 1.95, [4.8, 4.8]);
+    addSegmentBox(stoneParts, sw, bend, uBarclay - mgOuter - 0.18, uBarclay + mgOuter + 0.18, mgTop, mgTop + 0.34, -0.62, 2.12, 4.8);
+    // Short exterior landing balcony projecting west with flanking side parapets (zero plaza obstruction)
+    addSegmentBox(stoneParts, sw, bend, uBarclay - 2.6, uBarclay + 2.6, ESPLANADE_Y - 0.95, ESPLANADE_Y, -3.6, 0.05, 4.8);
+    addSegmentBox(paveParts, sw, bend, uBarclay - 2.4, uBarclay + 2.4, ESPLANADE_Y - 0.02, ESPLANADE_Y + 0.04, -3.45, 0.05, 3.6);
+    for (const s of [-1, 1] as const) {
+      addSegmentBox(stoneParts, sw, bend, uBarclay + s * 2.4 - 0.25, uBarclay + s * 2.4 + 0.25, ESPLANADE_Y, ESPLANADE_Y + 1.05, -3.6, -0.4, 4.8);
+    }
+  }
+
+  // Western Stone Master Course (13.55 × 3.30 m + 2.00 / 12.12 / 8.00 m flanking blocks along bend -> nw)
+  {
+    const courseY0 = -18.5;
+    const courseY1 = courseY0 + 3.30;
+    const margin = 0.14;
+    const seam = 0.05;
+    const blocks: readonly (readonly [number, number])[] = [
+      [12.0, 2.00], // South flanking block
+      [14.0, 13.55], // The Western Stone (master block)
+      [27.55, 12.12], // North flanking block #1
+      [39.67, 8.00], // North flanking block #2
+    ];
+    addSegmentBox(stoneParts, bend, nw, uWilsonUp + 11.6, uWilsonUp + 48.0, courseY0 - 4.0, courseY0, -0.30, 0.05, 6.0);
+    for (const [startM, lenM] of blocks) {
+      const u0 = uWilsonUp + startM + seam * 0.5;
+      const u1 = uWilsonUp + startM + lenM - seam * 0.5;
+      // Marginal draft frame + proud bossed Herodian ashlar relief (-c = WEST)
+      addSegmentBox(stoneParts, bend, nw, u0, u1, courseY0, courseY1, -0.24, 0.05, 6.0);
+      addSegmentBox(paveParts, bend, nw, u0 + margin, u1 - margin, courseY0 + margin, courseY1 - margin, -0.48, -0.22, 6.0);
+    }
+  }
+
+  // Warren's Gate (46.0 m N of Wilson along bend -> nw), seated cleanly above the Master Course
+  {
+    const uWarren = uWilsonUp + 46.0;
+    const wgHW = 3.0;
+    const wgSill = -15.1;
+    const wgOpenH = 7.5;
+    const wgLintelHW = 3.7;
+    const wgLintelH = 1.6;
+    addSegmentBox(stoneParts, bend, nw, uWarren - wgLintelHW, uWarren + wgLintelHW, wgSill - 3.4, wgSill, -0.42, 0.05, 4.8);
+    // Recessed blocked stone arch outline
+    addSegmentBox(paveParts, bend, nw, uWarren - wgHW, uWarren + wgHW, wgSill, wgSill + wgOpenH, -0.18, 0.05, 3.6);
+    for (const s of [-1, 1] as const) {
+      const j0 = s < 0 ? uWarren - wgHW - 0.85 : uWarren + wgHW;
+      const j1 = s < 0 ? uWarren - wgHW : uWarren + wgHW + 0.85;
+      addSegmentBox(stoneParts, bend, nw, j0, j1, wgSill, wgSill + wgOpenH, -0.58, 0.05, 4.8);
+    }
+    // Monumental 7.4 × 1.6 m monolithic lintel + cornice lip
+    addSegmentBox(stoneParts, bend, nw, uWarren - wgLintelHW, uWarren + wgLintelHW, wgSill + wgOpenH, wgSill + wgOpenH + wgLintelH, -0.68, 0.05, 4.8);
+    addSegmentBox(stoneParts, bend, nw, uWarren - wgLintelHW - 0.16, uWarren + wgLintelHW + 0.16, wgSill + wgOpenH + wgLintelH, wgSill + wgOpenH + wgLintelH + 0.24, -0.76, 0.05, 4.8);
+  }
+
+  // Northern Western Wall Gate Portals (Cotton Merchants', Iron, Inspector's) along bend -> nw
+  for (const [uGate, hw, springH, rise] of [
+    [uCotton, 2.8, 2.7, 1.55],
+    [uIron, 2.4, 2.2, 1.3],
+    [uInspector, 2.4, 2.2, 1.3],
+  ] as const) {
+    const outerW = hw + 1.05;
+    const topY = ESPLANADE_Y + springH + rise + 0.6;
+    addSegmentExtrusion(stoneParts, bend, nw, vaultArchShape(hw, outerW, ESPLANADE_Y, ESPLANADE_Y + springH, rise, topY, 12), uGate, -0.55, 1.95, [4.8, 4.8]);
+    addSegmentBox(stoneParts, bend, nw, uGate - outerW - 0.18, uGate + outerW + 0.18, topY, topY + 0.34, -0.68, 2.12, 4.8);
+    // Subtle recessed stone gate leaf backing so portals read clearly from both inside & outside
+    addSegmentBox(paveParts, bend, nw, uGate - hw + 0.06, uGate + hw - 0.06, ESPLANADE_Y, ESPLANADE_Y + springH + rise - 0.06, 0.55, 0.92, 3.6);
+  }
 
   // 5. Excavated Kotel Prayer Plaza along the Western Wall (OUTWARD WEST = -c, between Robinson's Arch and Wilson's Arch, y = -13.2 m)
-  const kotelPlazaY = -13.2;
   // Solid masonry terrace foundation beneath the entire Kotel Plaza so it never floats above the Tyropoeon slope
   addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uWilson - 10, FOOTING_Y + 18, kotelPlazaY - 0.15, -46.5, -0.1, [7.2, 7.2]);
   addSegmentBox(paveParts, sw, bend, uRobinson + 14, uWilson - 10, kotelPlazaY - 0.15, kotelPlazaY, -46.2, -0.1, 3.6);
@@ -359,6 +462,15 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     bridgeDeckY - 9, 6.8, bridgeDeckY - 1.3, 32);
   addSegmentExtrusion(stoneParts, [bridgeEndX, bridgeZ], [bridgeStartX, bridgeZ],
     vault, halfSpan, -bridgeHalfW - 0.7, bridgeHalfW + 0.7);
+  // Chain Gate (Shaar HaShalsheles) dressed stone portal framing the top of Wilson's Arch,
+  // keeping the entire 10.4 m wide walkable opening completely unobstructed!
+  // Segment runs south -> north so +c points EAST (+X), seating the portal at wilson[0]-0.5..wilson[0]+1.7.
+  addSegmentExtrusion(stoneParts, [wilson[0] - 0.5, bridgeZ + 6.8], [wilson[0] - 0.5, bridgeZ - 6.8],
+    vaultArchShape(5.2, 6.8, bridgeDeckY, bridgeDeckY + 3.8, 2.0, bridgeDeckY + 6.4, 14), 6.8, 0, 2.2, [4.8, 4.8]);
+  stoneParts.push(toNonIndexedBoxUV(
+    new THREE.BoxGeometry(2.55, 0.36, 14.0).translate(wilson[0] + 0.6, bridgeDeckY + 6.58, bridgeZ),
+    [4.8, 4.8],
+  ));
 
   // 7. Davidson Park, in the same wall frame and metres as presentDayMount.
   // u runs north from the springer, d west. The prayer terrace starts at u = 14.

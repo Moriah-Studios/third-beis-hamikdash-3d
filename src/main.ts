@@ -626,7 +626,8 @@ function inHillClearing(x: number, z: number): boolean {
   // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
   if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
   if (nearWaterPath(x / AMAH, z / AMAH, 3.5 / AMAH)) return true;
-  if (x >= -95 && x <= 148 && z >= 134 && z <= 675) return true;
+  if (x >= -175 && x <= 148 && z >= 134 && z <= 895) return true;
+  if (x >= -265 && x <= -185 && z >= -285 && z <= -210) return true;
   if (x >= -245 && x <= 125 && z >= 105 && z <= 315) return true;
   return false;
 }

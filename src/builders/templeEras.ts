@@ -25,6 +25,7 @@ import {
   HERODIAN_SURVEY,
   HERODIAN_WALLS_AMOS,
   HERODIAN_WORLD_METERS,
+  lerpPoint,
   pointDist,
   segmentBearing,
   type Point2,
@@ -7945,7 +7946,7 @@ function robinsonsArch(w: Workshop): void {
   f.box(m.limestone, archHalfW - 1.1, archHalfW, 0, 2.2, 0.2, pierD0);
   f.box(m.shish, archHalfW - 1.25, archHalfW + 0.15, 2.2, 2.6, 0.1, pierD0);
 
-  // Grand stepped staircase turning SOUTH (+u = +15.8..+110 amos) supported on 5 descending stone arches!
+  // Grand stepped staircase turning SOUTH (+u = +15.8..+110 amos) supported on 7 graduated descending stone arches!
   const stairU0 = archHalfW;
   const stairLen = 94;
   const stairDrop = 81;
@@ -7962,8 +7963,9 @@ function robinsonsArch(w: Workshop): void {
       f.box(m.shish, u0, u1, topY + 2.1, topY + 2.45, p0 - 0.12, p1 + 0.12);
     }
   }
-  // Five graduated supporting arches beneath the southern flight down to the street (-90 amos)
-  const arches = 5;
+  // Seven graduated supporting arches beneath the southern flight down to the street (-90 amos),
+  // matching the 7-pier excavation of B. Mazar / Reich & Billig.
+  const arches = 7;
   const bayLen = stairLen / arches;
   for (let i = 0; i < arches; i++) {
     const bu0 = stairU0 + i * bayLen;
@@ -7977,6 +7979,16 @@ function robinsonsArch(w: Workshop): void {
         { depth: pierD1 - pierD0, bevelEnabled: false, curveSegments: 8 },
       ).translate(buMid, 0, pierD0);
       f.add(m.limestone, subArch);
+      // Dressed voussoir trim rings framing each graduated arch on east & west faces
+      for (const faceD of [pierD0 - 0.22, pierD1]) {
+        f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), faceD, faceD + 0.22, 8);
+      }
+      // Subtle recessed taberna shop doorways beneath the taller northern bays
+      if (i < 4 && sp > -60) {
+        const doorTop = Math.min(sp - 0.5, upperStreetY + 8.0);
+        f.box(m.dark, buMid - r * 0.55, buMid + r * 0.55, upperStreetY + 0.4, doorTop, pierD0 + 1.2, pierD0 + 1.65);
+        f.box(m.shish, buMid - r * 0.65, buMid + r * 0.65, doorTop, doorTop + 0.65, pierD0 + 1.0, pierD0 + 1.9);
+      }
     } else {
       f.box(m.limestone, bu0, bu0 + bayLen, -90, topHere + 2.2, pierD0, pierD1);
     }
@@ -8120,6 +8132,126 @@ function trumpetingStoneTextures(): { map: THREE.CanvasTexture; bumpMap: THREE.C
   const map = draw('#d2bf9e', '#7b6a52', '#e2d3b6', '#b7a384');
   map.colorSpace = THREE.SRGBColorSpace;
   return { map, bumpMap: draw('#dedede', '#252525', '#b4b4b4', '#8a8a8a') };
+}
+
+/**
+ * Barclay's Gate on the Herodian Western Wall (82.0 m north of SW corner, [-160.82, 166.42] m):
+ * clear 5.06 × 8.80 m portal opening crowned by a monolithic 7.20 × 2.10 m marginal-drafted lintel.
+ * Sealed with recessed bronze-clad Herodian leaves so the retaining plinth stays watertight.
+ */
+function barclaysGate(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { sw, bend } = HERODIAN_AMOS;
+  const distAmos = 82.0 / AMAH;
+  const pos = lerpPoint(sw, bend, distAmos / pointDist(sw, bend));
+  // westLowerYaw + Math.PI: +u = SOUTH, +d = OUTWARD WEST (-X), -d = INWARD EAST (+X)
+  const f = new Face(k, [pos[0], 0, pos[1]], HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI);
+
+  // Align sill cleanly with the terraced Tyropoeon Street rising north of Robinson's Arch (~-50.04 amos)
+  const streetSill = -50.04;
+  const groundSill = terrainHeightAt(pos[0] * AMAH, pos[1] * AMAH) / AMAH;
+  const sill = Math.max(streetSill, groundSill);
+  const hw = (5.06 / 2) / AMAH; // 5.27 amos
+  const openH = 8.80 / AMAH; // 18.33 amos
+  const lintelHW = (7.20 / 2) / AMAH; // 7.50 amos
+  const lintelH = 2.10 / AMAH; // 4.375 amos
+  const lintelTop = sill + openH + lintelH;
+
+  // Threshold & stepped stone sill meeting Tyropoeon sidewalk
+  f.box(m.shish, -hw - 1.1, hw + 1.1, sill - 3.5, sill, -0.4, 0.72);
+  // Flanking Herodian drafted ashlar jamb piers (proud of inset plinth face)
+  for (const s of signs) {
+    const j0 = s < 0 ? -hw - 1.25 : hw;
+    const j1 = s < 0 ? -hw : hw + 1.25;
+    f.box(m.ashlar, j0, j1, sill, sill + openH, -0.4, 0.48);
+    f.box(m.shish, s < 0 ? -hw - 0.3 : hw - 0.05, s < 0 ? -hw + 0.05 : hw + 0.3, sill, sill + openH, 0.16, 0.56);
+  }
+  // Recessed dark bronze-clad gate leaves (no open hole through the retaining plinth)
+  f.box(m.dark, -hw, hw, sill, sill + openH, -0.35, -0.05);
+  for (const s of signs) {
+    const lx0 = s < 0 ? -hw + 0.12 : 0.08;
+    const lx1 = s < 0 ? -0.08 : hw - 0.12;
+    f.box(m.darkBronze, lx0, lx1, sill + 0.08, sill + openH - 0.12, -0.05, 0.18);
+    f.box(m.bronze, (lx0 + lx1) * 0.5 - 0.16, (lx0 + lx1) * 0.5 + 0.16, sill + 0.15, sill + openH - 0.2, 0.16, 0.24);
+  }
+  for (const ry of [0.22, 0.5, 0.78]) {
+    f.box(m.bronze, -hw + 0.14, hw - 0.14, sill + openH * ry - 0.16, sill + openH * ry + 0.16, 0.16, 0.26);
+  }
+  // Monumental monolithic Herodian lintel (7.20 × 2.10 m) with recessed marginal draft & proud boss
+  const margin = 0.14 / AMAH;
+  f.box(m.ashlar, -lintelHW, lintelHW, sill + openH, lintelTop, -0.45, 0.42);
+  f.box(m.limestone, -lintelHW + margin, lintelHW - margin, sill + openH + margin, lintelTop - margin, 0.42, 0.72);
+  f.box(m.shish, -lintelHW - 0.18, lintelHW + 0.18, lintelTop, lintelTop + 0.36, -0.2, 0.62);
+}
+
+/**
+ * The Western Stone Master Course (13.55 × 3.30 m plus 2.00 / 12.12 / 8.00 m flanking drafted ashlars)
+ * along `westUp` (bend -> nw) north of Wilson's Arch, matching Western Wall Tunnel measurements.
+ */
+function westernStoneMasterCourse(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { wilson } = HERODIAN_AMOS;
+  // westUpperYaw + Math.PI: +u = SOUTH, -u = NORTH, +d = OUTWARD WEST (-X)
+  const f = new Face(k, [wilson[0], 0, wilson[1]], HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI);
+
+  const courseY0 = -18.5 / AMAH; // -38.54 amos
+  const courseH = 3.30 / AMAH; // 6.875 amos
+  const courseY1 = courseY0 + courseH;
+  const margin = 0.12 / AMAH;
+  const seam = 0.08;
+  // Sequence running north from 12.0 m north of Wilson's Arch: [southOffsetM, lengthM]
+  const blocks: readonly (readonly [number, number])[] = [
+    [12.0, 2.00], // South flanking block
+    [14.0, 13.55], // The Western Stone (master block, center ~20.8 m N of Wilson)
+    [27.55, 12.12], // North flanking block #1
+    [39.67, 8.00], // North flanking block #2
+  ];
+  for (const [startM, lenM] of blocks) {
+    // -u goes north, so south edge is -startM/AMAH and north edge is -(startM+lenM)/AMAH
+    const uHi = -startM / AMAH - seam * 0.5;
+    const uLo = -(startM + lenM) / AMAH + seam * 0.5;
+    // Recessed Herodian marginal draft frame + proud bossed face (0.18 m = 0.375 amos relief)
+    f.box(m.ashlar, uLo, uHi, courseY0, courseY1, -0.35, 0.12);
+    f.box(m.limestone, uLo + margin, uHi - margin, courseY0 + margin, courseY1 - margin, 0.12, 0.50);
+  }
+  // Grounded stone apron ledge running beneath the master course into bedrock
+  f.box(m.ashlar, -48.0 / AMAH, -11.6 / AMAH, courseY0 - 6.0, courseY0, -0.35, 0.32);
+}
+
+/**
+ * Warren's Gate exterior outline on the Western Wall (46.0 m north of Wilson's Arch, [-163.22, 58.07] m),
+ * directly west of the Kodesh HaKodashim axis. Seated above the Master Course top so both read cleanly
+ * with zero overlap and zero interior breach.
+ */
+function warrensGate(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { wilson } = HERODIAN_AMOS;
+  const f = new Face(k, [wilson[0], 0, wilson[1]], HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI);
+
+  const uCenter = -46.0 / AMAH; // 46.0 m north of Wilson's Arch
+  const hw = (6.0 / 2) / AMAH; // 6.25 amos half-width
+  const sill = -15.1 / AMAH; // cleanly above the -15.2 m top of the Western Stone master course
+  const openH = 7.5 / AMAH; // 15.625 amos
+  const lintelHW = (7.4 / 2) / AMAH; // 7.71 amos
+  const lintelH = 1.6 / AMAH; // 3.33 amos
+
+  // Grounded stone threshold plinth connecting down to the master course
+  f.box(m.ashlar, uCenter - lintelHW, uCenter + lintelHW, sill - 6.0, sill, -0.35, 0.58);
+  // Drafted jamb piers framing the recessed sealed portal
+  for (const s of signs) {
+    const j0 = s < 0 ? uCenter - hw - 1.15 : uCenter + hw;
+    const j1 = s < 0 ? uCenter - hw : uCenter + hw + 1.15;
+    f.box(m.ashlar, j0, j1, sill, sill + openH, -0.35, 0.62);
+  }
+  // Recessed dark timber/stone sealed portal interior
+  f.box(m.dark, uCenter - hw, uCenter + hw, sill, sill + openH, -0.25, 0.02);
+  f.box(m.olive, uCenter - hw + 0.16, uCenter + hw - 0.16, sill + 0.1, sill + openH - 0.15, 0.02, 0.20);
+  f.box(m.darkBronze, uCenter - 0.12, uCenter + 0.12, sill + 0.1, sill + openH - 0.15, 0.18, 0.28);
+  // Monolithic Herodian lintel (7.4 × 1.6 m) + projecting cornice cap
+  const margin = 0.12 / AMAH;
+  f.box(m.ashlar, uCenter - lintelHW, uCenter + lintelHW, sill + openH, sill + openH + lintelH, -0.4, 0.56);
+  f.box(m.limestone, uCenter - lintelHW + margin, uCenter + lintelHW - margin, sill + openH + margin, sill + openH + lintelH - margin, 0.56, 0.84);
+  f.box(m.shish, uCenter - lintelHW - 0.18, uCenter + lintelHW + 0.18, sill + openH + lintelH, sill + openH + lintelH + 0.34, -0.2, 0.72);
 }
 
 /**
@@ -8687,9 +8819,38 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
         { n: [{ a: center - 1, b: center + 0.65, y0: y, y1: y + 1.4 }] });
       k.slab(m.limestone, west + 0.5, west + 1.7, y, y + 0.4, d - 3.6, d - 0.35);
     } else {
-      // SE Osei Lechem HaPanim, kneading slab and open oven hearth.
+      // SE Osei Lechem HaPanim: marble kneading slab, open oven hearth, and the 3 metal baking molds
+      // (Menachos 94a-96a; Rambam Temidin U'Musafin 5:9): dough-shaping, iron oven, and gold cooling molds.
+      const ironMat = w.ownMaterial(eraSurface({ name: 'era-garmu-iron-mold', color: '#4d4c52', metalness: 0.72, roughness: 0.46 }));
       k.slab(m.shish, east - 1.6, east - 0.1, y, y + 1.95, d - 4.7, d - 2);
       k.lathe(m.limestone, west + 1.65, y, d - 1.2, [[1, 0], [1, 1], [0.65, 1.8], [0.46, 1.8], [0.75, 1], [0.75, 0.3], [0, 0.3]], 16);
+      const slabTop = y + 1.95;
+      const mxCenter = east - 0.85;
+      const addHornedMold = (mat: THREE.Material, zCenter: number, fillMat?: THREE.Material, handle?: boolean): void => {
+        const hw = 0.44, hd = 0.23, mh = 0.22, wt = 0.04;
+        // Flat base plate + two long upright walls with raised corner horns (open short ends)
+        k.slab(mat, mxCenter - hw, mxCenter + hw, slabTop, slabTop + 0.035, zCenter - hd, zCenter + hd, false);
+        for (const s of signs) {
+          const z0 = s < 0 ? zCenter - hd : zCenter + hd - wt;
+          k.slab(mat, mxCenter - hw, mxCenter + hw, slabTop + 0.035, slabTop + mh, z0, z0 + wt, false);
+          for (const ex of signs) {
+            const x0 = ex < 0 ? mxCenter - hw : mxCenter + hw - 0.09;
+            k.slab(mat, x0, x0 + 0.09, slabTop + mh, slabTop + mh + 0.09, z0, z0 + wt, false);
+          }
+        }
+        if (fillMat) {
+          k.slab(fillMat, mxCenter - hw + 0.03, mxCenter + hw - 0.03, slabTop + 0.035, slabTop + mh - 0.015, zCenter - hd + wt + 0.01, zCenter + hd - wt - 0.01, false);
+        }
+        if (handle) {
+          k.rod(mat, [mxCenter - hw, slabTop + 0.08, zCenter], [mxCenter - hw - 0.38, slabTop + 0.14, zCenter], 0.025, 6);
+        }
+      };
+      // 1. Cold dough-shaping mold (bronze/tin) holding raw shaped dough
+      addHornedMold(m.bronze, d - 4.05, m.linen);
+      // 2. Heavy blackened forged-iron oven baking mold (with peel handle toward oven)
+      addHornedMold(ironMat, d - 3.25, undefined, true);
+      // 3. Burnished gold cooling/resting mold cradling a baked Lechem HaPanim loaf
+      addHornedMold(m.gold, d - 2.50, m.bread);
     }
   }
   fine(w, 'moked-rooms', 70, (kit) => {
@@ -9127,6 +9288,9 @@ function buildSheni(store: Store): BuiltEra {
     w.about('sheni_kiponus_gate', () => {
       kiponusGate(w);
     });
+    w.about('barclays_gate', () => barclaysGate(w));
+    w.about('warrens_gate', () => warrensGate(w));
+    w.about('western_stone_tunnel', () => westernStoneMasterCourse(w));
     w.about('trumpeting_place_stone', () => beisHaTekiah(w));
     w.about('sheni_tadi_gate', () => tadiGate(w, workOfHerod(m), {
       at: [HERODIAN_AMOS.tadi[0], 0, HERODIAN_AMOS.tadi[1]],
@@ -9316,17 +9480,45 @@ function buildSheni(store: Store): BuiltEra {
     // Beis Avtinas, over the Water Gate and beside the first immersion of Yom Kippur (Yoma 19a, Middos 5:3). It ends below
     // the brackets of Beis HaTevilah.
     watch(1, -25.6, -14.4, 0.9, 7);
-    // Eleven Sammanim (Kerisos 6a), mortar and pestle.
+    // Eleven Sammanim (Kerisos 6a), bronze Machteshes (mortar & pestle), and the 4 supporting ingredients
+    // (Borit Karshinah, Yein Kafrisin, Melach Sedomis, and Ma'aleh Ashan).
     const [gate, z, table] = [-20, HALF - 4, level + 1.95];
-    for (const d of [-3, 2.5]) k.slab(m.limestone, gate + d, gate + d + 0.5, level, table - 0.25, z - 1, z + 1);
-    k.slab(m.shish, gate - 3.5, gate + 3.5, table - 0.25, table, z - 1.2, z + 1.2);
+    for (const d of [-4.1, 2.5]) k.slab(m.limestone, gate + d, gate + d + 0.5, level, table - 0.25, z - 1, z + 1);
+    k.slab(m.shish, gate - 4.35, gate + 3.5, table - 0.25, table, z - 1.2, z + 1.2);
     for (let i = 0; i < 11; i++) {
       const h = 0.64 + (i % 3) * 0.1;
       k.lathe(m.bronze, gate - 2.9 + (i % 6) * 0.78, table, z + 0.55 - Math.floor(i / 6) * 1.1,
         [[0.21, 0], [0.31, 0.25], [0.28, h - 0.2], [0.17, h - 0.1], [0.2, h], [0, h]], 12);
     }
+    // Bronze Machteshes (mortar) + leaning pestle
     k.lathe(m.bronze, gate + 2.45, table, z, [[0.45, 0], [0.36, 0.25], [0.72, 0.92], [0.6, 0.92], [0.28, 0.3], [0, 0.3]], 18);
     k.rod(m.bronze, [gate + 2.45, table + 0.35, z], [gate + 3.15, table + 1.6, z], 0.13, 10);
+    // Supporting ingredient 1: Borit Karshinah (pale chalk-white lye pitcher, 9 kav) on west table deck
+    const chalkMat = w.ownMaterial(eraSurface({ name: 'era-avtinas-borit-chalk', color: '#ebe6d8', roughness: 0.88 }));
+    k.lathe(chalkMat, gate - 3.9, table, z - 0.55,
+      [[0.16, 0], [0.24, 0.26], [0.22, 0.52], [0.10, 0.72], [0.13, 0.86], [0.09, 0.86], [0.07, 0.66], [0, 0.66]], 12);
+    // Supporting ingredient 2: Melach Sedomis (Sodom salt bowl heaped with white crystals, 1/4 kav)
+    const saltMat = w.ownMaterial(eraSurface({ name: 'era-avtinas-sodom-salt', color: '#f3f1ea', roughness: 0.62 }));
+    k.lathe(m.limestone, gate - 3.85, table, z + 0.52,
+      [[0.14, 0], [0.26, 0.14], [0.24, 0.20], [0.18, 0.11], [0, 0.11]], 12);
+    k.add(saltMat, new THREE.ConeGeometry(0.18, 0.18, 10).translate(gate - 3.85, table + 0.20, z + 0.52), false);
+    // Supporting ingredient 3: Ma'aleh Ashan (bound smoke-raising herb sprig, kol shehu)
+    const herbMat = w.ownMaterial(eraSurface({ name: 'era-avtinas-maaleh-ashan', color: '#6b6f42', roughness: 0.92 }));
+    k.rod(herbMat, [gate - 4.18, table + 0.05, z + 0.94], [gate - 3.52, table + 0.09, z + 0.94], 0.032, 6);
+    for (const off of [-0.08, 0, 0.08]) {
+      k.rod(herbMat, [gate - 3.72, table + 0.07, z + 0.94], [gate - 3.45, table + 0.14, z + 0.94 + off], 0.022, 5);
+    }
+    // Supporting ingredient 4: 2 terracotta amphorae of Yein Kafrisin (Cyprus wine, 3 se'ah + 3 kav) on floor west of table
+    const wineClay = w.ownMaterial(eraSurface({ name: 'era-avtinas-yein-kafrisin', color: '#a85d3c', roughness: 0.85 }));
+    for (const axOff of [-3.9, -2.85]) {
+      const [wx, wz] = [gate + axOff, z - 2.05];
+      k.lathe(wineClay, wx, level, wz,
+        [[0.18, 0], [0.36, 0.42], [0.38, 0.78], [0.14, 1.12], [0.14, 1.38], [0.19, 1.46], [0.11, 1.46], [0.09, 1.12], [0, 1.12]], 12);
+      for (const s of signs) {
+        k.rod(wineClay, [wx + s * 0.14, level + 1.28, wz], [wx + s * 0.34, level + 1.10, wz], 0.036, 6);
+        k.rod(wineClay, [wx + s * 0.34, level + 1.10, wz], [wx + s * 0.32, level + 0.78, wz], 0.036, 6);
+      }
+    }
     // Beis HaNitzotz, raised watch ledge overlooking the court.
     const edge = -HALF + 6.8;
     k.slab(m.limestone, -55, -49, level, level + 1.8, edge - 2, edge);

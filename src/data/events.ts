@@ -278,13 +278,13 @@ const barrelBeside = ({ center: [x, y, z], rampHalf, foot }: FestivalAltar, tent
 const CAUSEWAY_END = { x1: MOUNTAIN_PYRE[0] - 13, y1: MOUNTAIN_PYRE[1] }
 
 /**
- * Places in the land round Jerusalem. The pool lies in the valley south of Har HaBayis, about 500 metres from
- * the Azarah, as the Shiloach does. The field is in the valley of Kidron: the Omer comes "from what is near",
- * and no source names this valley. The land of the model is not a map, so the other mountains stand where its
- * ridges are.
+ * Places in the land round Jerusalem. The pool lies in the valley south of Har HaBayis at true 1-to-1 scale,
+ * about 600 metres from the SW corner ([-85.1, -88.3, 841.5] m = [-177, -184, 1753] amos). The field is in
+ * the valley of Kidron: the Omer comes "from what is near", and no source names this valley. The land of the
+ * model is not a map, so the other mountains stand where its ridges are.
  */
 const JERUSALEM = {
-  shiloach: [4, -149.4, 1080], field: [524, -130.2, 25], market: [924, -33, -36], beacon: [1574, 148, -415],
+  shiloach: [-177, -184, 1753], field: [524, -130.2, 25], market: [924, -33, -36], beacon: [1574, 148, -415],
 } as const satisfies Partial<Record<keyof FestivalSite, Vec3>>
 
 /** The Mishkan and Shiloh share one plan. The court is 50 amos wide, so every set piece is smaller. */

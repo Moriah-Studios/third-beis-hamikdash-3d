@@ -114,8 +114,8 @@ export function buildJerusalemPilgrims(
         list.forEach((p, i) => mesh.setColorAt(i, color.setHex(p.color)));
         if (moving) {
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          // Conservative bounds cover the full loop, including the Ezra ridge.
-          mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-80, -45, 415), 240);
+          // Conservative bounds cover the full 1-to-1 600 m Pilgrimage Road & Shiloach Pool.
+          mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-95, -58, 545), 385);
         } else upload(batch);
         batches.push(batch);
         group.add(mesh);
@@ -198,7 +198,7 @@ export function buildJerusalemPilgrims(
     if (!ezra) {
       // Beyond the intersecting curbs, follow the spur towards Chuldah.
       // Stop before it turns across the excavated Ophel plaza.
-      const spur = roads.spur.filter(t => t.mx > -124 && t.mx < -68);
+      const spur = roads.spur.filter(t => t.mx > -136 && t.mx < -68);
       if (spur.length) for (let i = 0; i < 4; i++) {
         const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 1);
         walkers.push(w);
@@ -340,10 +340,11 @@ export function buildJerusalemPilgrims(
         person(i + 3);
       }
     });
-    // Between columns on the dry coping, outside the north landing.
-    for (const [i, [x, z, yaw]] of [[-34, 602, 0.2], [-32.8, 602, -0.7], [-11, 602, 0],
-      [13.6, 624, -1.4], [13.5, 625.2, -2.1], [-37.7, 641, 1.5]].entries()) {
-      frame = place(x, -60.5, z, yaw);
+    // Standing pilgrims on the dry coping of the 1-to-1 open-air Shiloach Pool (y = -86.2 m),
+    // clear of the north road landing (x=-96.4) and NE Gihon outlet (x=-66).
+    for (const [i, [x, z, yaw]] of [[-108, 811.2, 0.2], [-106.5, 811.2, -0.7], [-82, 811.2, 0],
+      [-56.0, 835, -1.4], [-56.0, 836.5, -2.1], [-114.0, 848, 1.5]].entries()) {
+      frame = place(x, -86.2, z, yaw);
       person(i);
       if (i % 2) basket(0.4, 0, 0.14);
     }

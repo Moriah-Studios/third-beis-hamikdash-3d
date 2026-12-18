@@ -836,8 +836,22 @@ function curve(points: readonly (readonly [number, number])[]): (x: number) => n
 // Hinnom junction to the south, and higher ridges to the north.
 const EAST = curve([[120, -22], [165, -36], [245, -64], [290, -62], [430, -22], [600, 34], [790, 76], [930, 70], [1300, 12], [1900, -10], [2700, 30], [4600, 60]]);
 const WEST = curve([[120, -9], [160, -14], [225, -24], [300, -19], [470, 10], [680, 33], [1000, 26], [1500, 52], [2300, 64], [4600, 120]]);
-const SOUTH = curve([[120, -18], [190, -30], [340, -56], [520, -76], [640, -70], [900, -18], [1250, 36], [1700, 22], [2500, 62], [4600, 90]]);
+const LEGACY_SOUTH = curve([[120, -18], [190, -30], [340, -56], [520, -76], [640, -70], [900, -18], [1250, 36], [1700, 22], [2500, 62], [4600, 90]]);
+const SOUTH_EXTENDED = curve([[120, -18], [190, -30], [340, -56], [430, -66], [620, -76], [850, -86], [1000, -72], [1280, 20], [1700, 22], [2500, 62], [4600, 90]]);
+// Preserve bit-for-bit elevations inside s <= 340 (sw, robinson, doubleGate, tripleGate,
+// tyropoeonLanding) while extending the downhill Tyropoeon grade to the 1-to-1 Shiloach Pool.
+const SOUTH = (s: number): number => (s <= 340 ? LEGACY_SOUTH(s) : SOUTH_EXTENDED(s));
 const NORTH = curve([[120, -9], [165, -14], [240, -15], [420, 6], [700, 24], [1050, 20], [1500, 74], [2300, 66], [4600, 120]]);
+
+/** Elevation delta (m) between the 1-to-1 southern terrain profile and LEGACY_SOUTH, used to re-seat pre-baked J3DB buildings. */
+export function terrainSouthDeltaAt(x: number, z: number): number {
+  if (z <= 0) return 0;
+  const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
+  if (s <= 340 || s >= 2500) return 0;
+  const r2 = x * x + z * z || 1;
+  const ew = (x * x) / r2;
+  return (1 - ew) * (SOUTH(s) - LEGACY_SOUTH(s));
+}
 
 /** Ground height in metres at any point outside the platform. */
 export function terrainHeightAt(x: number, z: number): number {
@@ -922,8 +936,8 @@ export function modernPerimeter(aerial: boolean) {
 }
 
 /** Height where the valley mist has the density of `uMist.w`, and how fast it thins upwards, in metres. */
-const MIST_FLOOR = -58;
-const MIST_DEPTH = 21;
+const MIST_FLOOR = -78;
+const MIST_DEPTH = 24;
 
 /**
  * Replace three's flat fog with haze that matches the sky behind each pixel, and

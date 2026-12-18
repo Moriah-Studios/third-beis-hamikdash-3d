@@ -732,8 +732,13 @@ function davidsonPark(stone: Masonry, x: number, z: number, yaw: number) {
 
 function westernWall(stone: Masonry) {
   const yaw = bearing(sw, bend)
+  const yawUp = bearing(bend, nw)
+  const westLowLen = distance(sw, bend)
+  const westUpLen = distance(bend, nw)
   const along = (v: number): Point => between(sw, bend, (1956 - v) / (1956 - 1440))
-  // Here +X runs north along the wall and +Z runs into the Mount, so the plaza is at -Z.
+  const alongLowM = (m: number): Point => between(sw, bend, m / westLowLen)
+  const alongUpM = (m: number): Point => between(bend, nw, m / westUpLen)
+  // Here +X runs north along the wall and +Z runs into the Mount, so the plaza/west is at -Z.
   // Wilson's Arch springs from the wall at the northern end of the prayer court.
   const [wx, wz] = along(1428)
   stone.orient(wx, wz, yaw).use(ASHLAR, LIMESTONE)
@@ -741,6 +746,11 @@ function westernWall(stone: Masonry) {
   stone.use(DRESSED, PALE).arch(0, plaza + 2.6, -6.8, 6.6, 14, Math.PI / 2, 6.9, 12)
   stone.box(0, plaza + 11.3, -8, 14.6, 0.4, 17.6).box(0.3, plaza - 12, -7, 13.4, 13.5, 14).box(0, plaza - 12, -7, 14.6, 12.75, 14)
   stone.use(DRESSED, SHADE).box(6.6, plaza, -7, 0.4, 9.4, 13.6)
+  // Chain Gate (Shaar HaShalsheles) stone portal rising above Wilson's Arch bridgehead (center stays open).
+  stone.use(ASHLAR, LIMESTONE)
+  for (const side of [-5.8, 5.8]) stone.box(side, plaza + 11.7, -0.8, 2.0, esplanade + 4.8 - (plaza + 11.7), 2.4)
+  stone.use(DRESSED, PALE).arch(0, esplanade - 0.3, -0.8, 4.8, 2.4, 0, 5.1, 10)
+  stone.box(0, esplanade + 4.8, -0.8, 14.0, 0.4, 2.8)
   // A low arcade closes the court on the north.
   stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
   for (let i = 0; i < 7; i++) {
@@ -750,6 +760,30 @@ function westernWall(stone: Masonry) {
   stone.box(64, plaza - 9, -1.2, 2.5, 15, 2.4)
   stone.use(DRESSED, SHADE).box(33, plaza - 5, -3.2, 64, 11, 0.4)
   stone.use(DRESSED, PALE).box(32.5, plaza + 6, -1.3, 66, 0.4, 3.2)
+  // Barclay's Gate (82 m N of SW corner, southern Kotel Plaza): blocked Herodian portal & 7.2 × 2.1 m lintel.
+  const [bx, bz] = alongLowM(82.0)
+  stone.orient(bx, bz, yaw)
+  stone.use(ASHLAR, 0xb6a381).box(0, plaza - 1.5, -0.18, 5.06, 6.7, 0.36)
+  stone.use(ASHLAR, LIMESTONE)
+  for (const side of [-2.95, 2.95]) stone.box(side, plaza - 1.5, -0.28, 0.84, 6.7, 0.56)
+  stone.use(DRESSED, 0xdccba6).box(0, plaza + 5.2, -0.38, 7.2, 2.1, 0.76)
+  stone.use(DRESSED, PALE).box(0, plaza + 7.3, -0.44, 7.5, 0.28, 0.88)
+  // Mughrabi Gate (Shaar HaRambam) portal directly above Barclay's Gate + elevated ramp to the SW plaza.
+  stone.use(ASHLAR, LIMESTONE)
+  for (const side of [-3.1, 3.1]) stone.box(side, esplanade, -0.5, 1.4, 5.3, 2.2)
+  stone.use(DRESSED, PALE).arch(0, esplanade + 2.2, -0.5, 2.4, 2.2, 0, 3.1, 10)
+  stone.box(0, esplanade + 5.3, -0.5, 7.9, 0.36, 2.6)
+  stone.use(DRESSED, SHADE).panel(0, esplanade, -0.16, 4.7, 4.3, Math.PI)
+  const rampSegs = 8
+  const rampDrop = esplanade - (plaza + 3.2)
+  for (let i = 0; i < rampSegs; i++) {
+    const t = i / rampSegs
+    const rz = -2.2 - t * 22.0
+    const ry = esplanade - t * rampDrop
+    stone.use(DRESSED, 0x9a7d56).box(0, ry - 0.35, rz, 2.4, 0.35, 3.25)
+    for (const edge of [-1.05, 1.05]) stone.box(edge, ry, rz, 0.16, 1.05, 3.25)
+    if (i % 2 === 1) stone.use(ASHLAR, 0x7e6d56).box(0, plaza - 0.8, rz, 0.9, ry - plaza + 0.45, 0.9)
+  }
   // Robinson's Arch: the courses that still project near the southwest corner.
   const [rx, rz] = along(1885)
   stone.orient(rx, rz, yaw).use(DRESSED, 0xdccba6)
@@ -759,6 +793,39 @@ function westernWall(stone: Masonry) {
   const [mx, mz] = along(1561)
   stone.orient(mx, mz, yaw).use(DRESSED, 0xe9dfc8).box(0, plaza - 1, -17, 0.22, 2.7, 33)
   for (let i = 0; i < 9; i++) stone.box(0, plaza - 1, -0.8 - i * 4.05, 0.42, 2.95, 0.3)
+  // Western Stone Master Course (13.55 × 3.30 m + 2.00 / 12.12 / 8.00 m flanking blocks) & Warren's Gate along bend -> nw.
+  const wilsonFromBend = distance(bend, [wx, wz])
+  const courseY0 = -18.2
+  const courseH = 3.3
+  const blocks: readonly (readonly [number, number])[] = [
+    [12.0, 2.00], [14.0, 13.55], [27.55, 12.12], [39.67, 8.00],
+  ]
+  for (const [startM, lenM] of blocks) {
+    const [cx, cz] = alongUpM(wilsonFromBend + startM + lenM * 0.5)
+    stone.orient(cx, cz, yawUp)
+    stone.use(ASHLAR, LIMESTONE).box(0, courseY0, -0.14, lenM - 0.06, courseH, 0.28)
+    stone.use(DRESSED, 0xdccba6).box(0, courseY0 + 0.14, -0.34, lenM - 0.34, courseH - 0.28, 0.22)
+  }
+  // Warren's Gate (46.0 m north of Wilson's Arch, directly west of Kodesh HaKodashim axis).
+  const [wgx, wgz] = alongUpM(wilsonFromBend + 46.0)
+  stone.orient(wgx, wgz, yawUp)
+  stone.use(ASHLAR, LIMESTONE)
+  for (const side of [-3.42, 3.42]) stone.box(side, -14.8, -0.32, 0.85, 7.5, 0.64)
+  stone.use(DRESSED, SHADE).panel(0, -14.8, -0.16, 6.0, 7.5, Math.PI)
+  stone.use(DRESSED, 0xdccba6).box(0, -7.3, -0.42, 7.4, 1.6, 0.84)
+  stone.use(DRESSED, PALE).box(0, -5.7, -0.48, 7.7, 0.28, 0.96)
+  // Northern Western Wall gate portals (Cotton Merchants', Iron, Inspector's) along bend -> nw.
+  for (const [distM, halfW, archRise] of [[86.0, 2.8, 3.6], [138.0, 2.4, 3.0], [196.0, 2.4, 3.0]] as const) {
+    const [gx, gz] = alongUpM(wilsonFromBend + distM)
+    const springH = archRise * 0.58
+    const totalH = springH + halfW + 0.65
+    stone.orient(gx, gz, yawUp)
+    stone.use(ASHLAR, LIMESTONE)
+    for (const side of [-halfW - 0.7, halfW + 0.7]) stone.box(side, esplanade, -0.5, 1.4, totalH, 2.2)
+    stone.use(DRESSED, PALE).arch(0, esplanade + springH, -0.5, halfW, 2.2, 0, halfW + 0.65, 10)
+    stone.box(0, esplanade + totalH, -0.5, (halfW + 1.5) * 2, 0.36, 2.6)
+    stone.use(DRESSED, SHADE).panel(0, esplanade, -0.16, halfW * 2 - 0.1, springH + halfW - 0.1, Math.PI)
+  }
   stone.orient()
 }
 

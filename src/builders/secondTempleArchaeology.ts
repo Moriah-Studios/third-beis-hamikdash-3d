@@ -4,8 +4,8 @@ import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials } from '../materials/textures';
 
-/** The straight stretch of the Pilgrimage Road beside the exhibit, in world metres (`PILGRIMAGE_PATH` in jerusalemCity.ts), and the outer face of its curb. */
-const ROAD = { from: [-72, 480], to: [-90, 432], curb: 8.6 / 2 + 0.9 } as const;
+/** The straight stretch of the 1-to-1 Pilgrimage Road beside the exhibit, in world metres (`PILGRIMAGE_PATH` in jerusalemCity.ts), and the outer face of its curb. */
+const ROAD = { from: [-123.0, 535.0], to: [-125.0, 505.0], curb: 8.6 / 2 + 0.9 } as const;
 
 /**
  * Roadside exhibit in world metres: a masonry terrace against the eastern curb of the Pilgrimage Road. The open section is for viewing from it.
@@ -28,7 +28,7 @@ export function buildSecondTempleArchaeology(
   const [dx, dz] = [ROAD.from[0] - ROAD.to[0], ROAD.from[1] - ROAD.to[1]];
   const turn = Math.atan2(dx, dz);
   const beside = 8.9;
-  const along = (456 - ROAD.to[1]) / dz;
+  const along = (520 - ROAD.to[1]) / dz;
   const at = [ROAD.to[0] + dx * along + Math.cos(turn) * beside, ROAD.to[1] + dz * along - Math.sin(turn) * beside] as const;
   const ground = (u: number, v: number): number =>
     terrainY(at[0] + u * Math.cos(turn) + v * Math.sin(turn), at[1] - u * Math.sin(turn) + v * Math.cos(turn));

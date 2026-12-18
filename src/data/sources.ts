@@ -437,6 +437,38 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     ],
   },
   {
+    id: 'barclays_gate', category: 'archaeology', era: 'bayis_sheni',
+    titleEn: 'Barclay’s Gate · Archaeological Context',
+    titleHe: 'שער ברקלי · הקשר ארכאולוגי',
+    dimension: '5.06 × 8.80 m opening · 7.2 × 2.1 m Herodian lintel',
+    summary: 'Located about 82 m north of the southwest corner of the Herodian platform, Barclay’s Gate survives as a monumental blocked western entrance (5.06 × 8.80 m opening) beneath a single 7.2 × 2.1 m drafted lintel. Scholars have cautiously proposed identifying it with the Kiponos Gate named in Mishnah Middos 1:3; this remains a scholarly proposal rather than an established halachic fact.',
+    citations: [
+      cite('Western Wall Heritage Foundation', '10812', 'Documents the surviving Herodian jambs and monumental lintel roughly 82 m north of the southwest corner.'),
+      cite('Mishnah Middos', '1:3', 'Names Kiponos as the sole western gate of Har HaBayis; linking it to Barclay’s Gate is a cautious scholarly proposal, not a halachic ruling.'),
+    ],
+  },
+  {
+    id: 'warrens_gate', category: 'archaeology', era: 'bayis_sheni',
+    titleEn: 'Warren’s Gate · Archaeological Context',
+    titleHe: 'שער וורן · הקשר ארכאולוגי',
+    dimension: '46 m north of Wilson’s Arch · Western Wall Tunnels',
+    summary: 'Situated in the Western Wall Tunnels roughly 46 m north of Wilson’s Arch, Warren’s Gate is a sealed Herodian western portal lying nearly opposite the Kodesh HaKodashim axis.',
+    citations: [
+      cite('Dan Bahat, The Jerusalem Western Wall Tunnel', '2013', 'Records the sealed Herodian portal roughly 46 m north of Wilson’s Arch inside the Western Wall Tunnels.'),
+    ],
+  },
+  {
+    id: 'struthion_pool', category: 'archaeology', era: 'bayis_sheni',
+    titleEn: 'Open-Sky Struthion Pool · Archaeological Context',
+    titleHe: 'בריכת סטרותיון הפתוחה · הקשר ארכאולוגי',
+    dimension: '52 × 14 m · Open to the sky in Second Temple times',
+    summary: 'Northwest of the Antonia Fortress lies the rock-cut Struthion Pool (about 52 × 14 m), fed by a northern Hasmonean aqueduct. In Second Temple times the reservoir stood open to the sky; the twin barrel vaults visible today were built by Hadrian only in the 2nd century CE.',
+    citations: [
+      cite('Josephus, Wars', '5.11.4', 'Mentions the Struthion Pool adjacent to the Antonia earthworks during the Roman siege.'),
+      cite('Western Wall Heritage Foundation', '10812', 'Notes the Hasmonean conduit and the later 2nd-century CE vaulting added over the earlier open-air basin.'),
+    ],
+  },
+  {
     id: 'ophel_beis_hamikvaos', category: 'archaeology', era: 'bayis_sheni',
     titleEn: "Ophel Pilgrim Purification Complex (Beis HaMikva'os) · Archaeological Context", titleHe: 'בית המקוואות בעופל שלמרגלות שער חולדה המשולש · רקע ארכיאולוגי',
     summary: 'Excavations directed by Uzi Leibner and Orit Peleg-Barkat revealed a public complex of ritual baths, including a large stepped pool and a vaulted bath. The layout shown is an interpretation.',
@@ -2757,15 +2789,15 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       'המראה מימי שלמה מתמקד בשלוחה המזרחית. במראה משלהי בית ראשון מתווספת הגבעה המערבית.',
     ],
     certainty: ['reconstruction', 'The buildings reconstruct several phases of occupation.', 'המבנים משחזרים כמה שלבים בתולדות היישוב.'],
-    focusAmos: view([420, 145, 780], [60, -85, 640], 50),
+    focusAmos: view([120, 40, 1020], [-250, -135, 1260], 50),
   },
   {
     id: 'shiloach_pilgrimage', era: 'bayis_sheni', category: 'archaeology',
     title: ['Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva’os · Archaeological Context', 'בריכת השילוח, דרך עולי הרגל ומקוואות העופל · רקע ארכיאולוגי'],
-    dimension: ['Monumental stepped reservoir · ~600 m stepped ascent · public immersion pools', 'בריכה מדורגת · רחוב עולי הרגל המדורג · מקוואות טהרה בעופל'],
+    dimension: ['Open-air 3×5-step pool · true 1-to-1 ~600 m stepped road · Lower Plaza & Podium', 'בריכה מדורגת פתוחה · דרך עולי הרגל באורך מלא (~600 מ׳) · רחבה תחתונה ובימה'],
     summary: [
-      'Mishnah Sukkah describes drawing water from Shiloach for Nisuch HaMayim. Excavations revealed the stepped pool, the street leading north and immersion pools on the Ophel. The model shows three flights of five steps with estimated 1.4 m landings.',
-      'משנה סוכה מתארת את שאיבת מי השילוח לניסוך המים. בחפירות נחשפו הבריכה המדורגת, הרחוב העולה צפונה ומקוואות בעופל. בדגם שלושה גרמי מדרגות ובהם חמש מדרגות בכל גרם. רוחב משטחי הביניים המשוער הוא 1.4 מטרים.',
+      'Mishnah Sukkah describes drawing water from Shiloach for Nisuch HaMayim. The model lays out the true 1-to-1 ~600 m Stepped Pilgrimage Road descending from Robinson’s Arch past the Conical Measuring Table, Stepped Podium, and Lower Plaza to the open-air 3×5-step Shiloach Pool, alongside public immersion pools on the Ophel.',
+      'משנה סוכה מתארת את שאיבת מי השילוח לניסוך המים. הדגם מציג ביחס אמת של אחד לאחד את דרך עולי הרגל המדורגת באורך כ־600 מטר, היורדת מקשת רובינסון על פני שולחן המידות החרוטי, הבימה המדורגת והרחבה התחתונה אל בריכת השילוח הפתוחה בת שלושה גרמי חמש מדרגות, לצד מקוואות הטהרה בעופל.',
     ],
     passages: [
       sefer('Mishnah Sukkah', 'משנה סוכה')('4:9', 'A golden flask was filled at Shiloach and brought through the Water Gate.', 'מילאו צלוחית זהב מן השילוח והביאוה דרך שער המים.'),
@@ -2775,15 +2807,15 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     details: [
       point(['Excavation evidence', 'ממצאי החפירות'], [
         sefer('Ronny Reich and Eli Shukron', 'רוני רייך ואלי שוקרון')('2004', 'Excavations exposed steps descending to the pool and sections of the street.', 'בחפירות נחשפו מדרגות היורדות לבריכה וקטעים מן הרחוב.'),
-        sefer('IAA, Joe Uziel and Nahshon Szanton', 'רשות העתיקות, ג׳ו עוזיאל ונחשון זנטון')('25046, 26183', 'Later excavations documented the paved street and Lower Plaza.', 'בחפירות מאוחרות תועדו הרחוב המרוצף והרחבה התחתונה.'),
+        sefer('IAA, Joe Uziel and Nahshon Szanton', 'רשות העתיקות, ג׳ו עוזיאל ונחשון זנטון')('25046, 26183', 'Later excavations documented the paved street, Stepped Podium, Conical Measuring Table, and Lower Plaza.', 'בחפירות מאוחרות תועדו הרחוב המרוצף, הבימה המדורגת, שולחן המידות החרוטי והרחבה התחתונה.'),
       ]),
     ],
     reconciliation: [
-      'The model shortens the southern city by about 200 m. Positions along the Pilgrimage Road are proportional. The four-sided pool colonnade is conjectural.',
-      'דרום העיר קוצר בדגם בכ־200 מטרים. האתרים לאורך דרך עולי הרגל מוצבים לפי המרחקים היחסיים. שדרת העמודים המקיפה את הבריכה מארבעת צדדיה משוערת.',
+      'The Stepped Pilgrimage Road, Lower Plaza, Stepped Podium, Conical Measuring Table, and open-air 3×5-step Shiloach Pool are modeled at true 1-to-1 scale (~600 m south from Robinson’s Arch).',
+      'דרך עולי הרגל המדורגת, הרחבה התחתונה, הבימה המדורגת, שולחן המידות החרוטי ובריכת השילוח הפתוחה בת שלושה גרמי חמש מדרגות מוצגים ביחס אמת מלא (~600 מטר מדרום לקשת רובינסון).',
     ],
     certainty: ['reconstruction', archaeologicalContext.en, archaeologicalContext.he],
-    focusAmos: view([-260, 35, 1180], [-30, -135, 1260], 50),
+    focusAmos: view([-340, -120, 1620], [-177, -184, 1753], 50),
   },
   {
     id: 'sheni_beis_hatekiah', era: 'bayis_sheni', category: 'architecture',

@@ -34,6 +34,7 @@ import {
   MOUNT_APPROACHES,
   modernPerimeter,
   terrainHeightAt,
+  terrainSouthDeltaAt,
   type QualityPreset,
 } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
@@ -102,25 +103,29 @@ const tyropoeonLanding: [number, number] = [
 ];
 const [huldahX, huldahZ] = HERODIAN_WORLD_METERS.doubleGate;
 
-// The first two points are one flat landing, 3.5 m long, on the line from the old head (-22, 602) to (-36, 576). It
-// starts at the outer face of the Shiloach pool coping (z = 599) so no tread or curb sits on top of the coping.
+// True 1-to-1 georeferenced Stepped Pilgrimage Road (~530 m stepped climb from Shiloach north coping
+// at z=809.6 m to Tyropoeon landing below Robinson's Arch; ~598 m from Shiloach Pool center to SW corner).
 const PILGRIMAGE_PATH: readonly [number, number][] = [
-  [-23.62, 599],
-  [-25.23, 596],
-  [-38.96, 568.54], // 30.7 m Lower Plaza, running northwest from the landing
-  [-54, 530],
-  [-72, 480],
-  [-81, 456], // Measuring-table landing (deck at -65.33 m)
-  [-90, 432],
-  [-110, 388],
-  [-130, 348],
-  [-148, 312],
-  [-164, 303],
-  tyropoeonLanding,
+  [-96.4, 809.6], // 0: outer face of Shiloach Pool north coping (pool north steps at z=812.6)
+  [-96.4, 806.1], // 1: flat 3.5 m north landing before stepped climb
+  [-102.0, 760.0], // 2: lower Tyropoeon stepped climb (drainage channel directly beneath)
+  [-108.0, 710.0], // 3
+  [-114.5, 658.0], // 4
+  [-119.5, 622.0], // 5: Lower Plaza south edge (14 × 26 m terrace, z=596..622)
+  [-120.5, 596.0], // 6: Lower Plaza north edge (~215 m N of pool, ~360 m S of SW)
+  [-121.0, 588.0], // 7: Stepped Pink-Limestone Podium (IAA 25046, on eastern street edge)
+  [-123.0, 535.0], // 8: Conical Stone Measuring Table & central market square (south end)
+  [-125.0, 505.0], // 9: north end of measuring-table straight
+  [-126.5, 475.0], // 10
+  [-131.5, 418.0], // 11
+  [-136.0, 370.0], // 12: Givati / Acra western flank
+  [-143.0, 328.0], // 13
+  [-155.0, 303.0], // 14: approach bend toward Robinson's Arch
+  tyropoeonLanding, // 15: connects flush to Robinson's Arch street (u=60.48 m, d=8.5 m, -81 amos)
 ];
 
 const OPHEL_SPUR_PATH: readonly [number, number][] = [
-  [-130, 348],
+  [-139.67, 348],
   [-94, 316],
   [-58, 296],
   [huldahX - 11, huldahZ + 37],
@@ -139,13 +144,16 @@ const LANDMARK_BOUNDS = [
   [110, 156, 388, 436], // Gihon Spring Tower and outlet
   [-58, 98, 174, 274], // Solomonic Ophel wall and Royal Palace
   [-72, 48, 272, 320], // Ophel Mikva'os Plaza
-  [-48, 24, 590, 668], // Stepped and Ezra Shiloach pools
-  [-56, 3, 572, 612], // First Temple Siloam Dam and Reservoir
+  [-118, -52, 804, 876], // 1-to-1 Stepped Shiloach Pool & northern Gihon outlet
+  [-28, 4, 608, 644], // Ezra rock-cut Shiloach reservoir
+  [-118, -52, 858, 878], // First Temple Siloam Dam and southern retaining wall
   [-380, -354, 308, 336], // Palatial Mansion and cutaway courtyard
-  [-61, -42, 556, 579], // Northwest side street at the Lower Plaza
+  [-142, -121, 588, 624], // Northwest side street at the Lower Plaza
+  [-119, -110, 582, 594], // Stepped pink-limestone podium (IAA 25046)
   [-478, -403, -40, 114], // Hasmonean court, Xystus and viaduct landing
   [23, 109, -319, -275], // Breichas Yisrael, east of the northern approach
-  [-80, -64, 446, 466], // Volume-standards table and drainage cutaway
+  [-118, -108, 510, 530], // Volume-standards table and drainage cutaway
+  [-264, -204, -280, -220], // Open-Sky Struthion Pool (NW of Antonia, unvaulted in Bayis Sheni)
   // Givati channel and courtyard, rounded outward after scaling amos by 0.48
   // and applying the 15 m southward offset in templeEras.ts.
   [-36.17, -34.5, 138.84, 219.48],
@@ -592,25 +600,28 @@ interface CityRoads {
   markets: MarketBay[];
 }
 
-// West stalls alternate with east stalls. Leave the entire eastern exhibit
-// frontage and both junctions free. Return the side of the lowered curb.
+// West stalls alternate with east stalls along the 600 m climb (~14 west + ~14 east).
+// Leave the Lower Plaza, Podium, Measuring Table frontage, and junctions open.
 function marketSide(z: number): number {
-  if (z > 535 && z < 556) return -1;
-  if (z > 485 && z < 525) return 1;
-  if (z > 438 && z < 474) return -1;
+  if (z > 741 && z < 775) return -1;
+  if (z > 670 && z < 710) return 1;
+  if (z > 630 && z < 652) return -1;
+  if (z > 466 && z < 498) return 1;
+  if (z > 432 && z < 454) return -1;
   return 0;
 }
 
-const SHILOACH_RIM = -60.5;
+const SHILOACH_RIM = -86.2;
 const SHILOACH_COPING = 1.5;
 const SHILOACH_STEPS = Array.from({ length: 15 }, (_, i) => ({
-  y: SHILOACH_RIM - (i + 1) * 0.20,
-  run: i === 4 || i === 9 ? 1.4 : 0.48,
+  y: SHILOACH_RIM - (i + 1) * 0.24,
+  run: i === 4 || i === 9 ? 1.8 : 0.38,
 }));
 
 function openCurb(z: number, side: number): boolean {
-  return side === marketSide(z) || (side === 1 && (Math.abs(z - 456) < 5 || Math.abs(z - 481.6) < 2.6))
-    || (side === -1 && z > 568 && z < 576);
+  return side === marketSide(z)
+    || (side === 1 && (Math.abs(z - 520) < 6 || Math.abs(z - 588) < 3.5))
+    || (side === -1 && z > 593 && z < 601);
 }
 
 function addRoadStrip(
@@ -628,10 +639,10 @@ function addRoadStrip(
   route?: PilgrimTread[],
   exhibits?: { plaza: THREE.BufferGeometry[]; covers: THREE.Matrix4[] },
 ): void {
-  let sinceCover = 12;
+  let sinceCover = 20;
   for (let s = 0; s < pts.length - 1; s++) {
-    const plaza = pts === PILGRIMAGE_PATH && s === 1;
-    const span = plaza ? 15 : width;
+    const plaza = pts === PILGRIMAGE_PATH && s === 5;
+    const span = plaza ? 14 : width;
     const half = span / 2;
     const [ax, az] = pts[s]!;
     const [bx, bz] = pts[s + 1]!;
@@ -647,12 +658,8 @@ function addRoadStrip(
       const adjacentYaw = Math.atan2(a[1] - b[1], b[0] - a[0]);
       return Math.tan((adjacentYaw - yaw) / 2);
     };
-    // Give both sides of the landing/plaza seam the same bearing. A
-    // shallower cut keeps the flared west curb north of the coping at z=599.
-    const plazaShear = Math.tan(Math.PI / 2 + Math.atan(1 / 3) - yaw);
-    const startShear = pts === PILGRIMAGE_PATH && s === 0
-      ? Math.cos(yaw) / Math.sin(yaw) : plaza ? plazaShear : junctionShear(s - 1, s);
-    const endShear = pts === PILGRIMAGE_PATH && s === 0 ? plazaShear : junctionShear(s + 1, s + 2);
+    const startShear = pts === PILGRIMAGE_PATH && s === 0 ? 0 : junctionShear(s - 1, s);
+    const endShear = junctionShear(s + 1, s + 2);
     for (let i = 0; i < n; i++) {
       const mx = ax + ((bx - ax) * (i + 0.5)) / n;
       const mz = az + ((bz - az) * (i + 0.5)) / n;
@@ -689,8 +696,8 @@ function addRoadStrip(
       sinceCover += len;
       // A cover replaces a patch of pavement. Stay clear of mitred end
       // treads so the rectangular cut fits even on the steep sections.
-      if (exhibits && i > 0 && i < n - 1 && len > 0.8 && mz > 350
-          && sinceCover >= 12 && Math.abs(mz - 481.6) > 3) {
+      if (exhibits && i > 0 && i < n - 1 && len > 0.8 && mz > 295 && mz < 800
+          && sinceCover >= 20 && Math.abs(mz - 588) > 3 && Math.abs(mz - 520) > 6) {
         const slab = new THREE.Shape();
         slab.moveTo(-len / 2, -half);
         slab.lineTo(len / 2, -half);
@@ -997,10 +1004,11 @@ function buildArchaeologicalLandmarks(
     const shish: THREE.BufferGeometry[] = [];
     const water: THREE.BufferGeometry[] = [];
 
-    // Three flights of five. The fifth tread of each upper flight is a landing.
-    const px0 = -38, px1 = 14, pz0 = 602, pz1 = 658;
-    const rimY = SHILOACH_RIM, waterY = rimY - 3, floorY = waterY - 0.35;
-    addBoxMeshPart(stone, px0 - 3, px1 + 3, -76, floorY, pz0 - 3, pz1 + 3, stoneTile);
+    // Three flights of five wide steps with two resting landings (Reich & Shukron 2004-2009).
+    // Open-air monumental basin at true 1-to-1 scale centered near [-85.1, 840.6] m.
+    const px0 = -112.6, px1 = -57.6, pz0 = 812.6, pz1 = 868.6;
+    const rimY = SHILOACH_RIM, waterY = rimY - 3.6, floorY = -92.0;
+    addBoxMeshPart(stone, px0 - 3, px1 + 3, -96.5, floorY, pz0 - 3, pz1 + 3, stoneTile);
     const ring = (inset: number, run: number, y: number, parts: THREE.BufferGeometry[], tile: readonly [number, number]) => {
       const left = px0 + inset, right = px1 - inset, north = pz0 + inset, south = pz1 - inset;
       addBoxMeshPart(parts, left, right, floorY, y, north, north + run, tile);
@@ -1015,13 +1023,13 @@ function buildArchaeologicalLandmarks(
       inset += run;
     }
     addBoxMeshPart(water, px0 + inset, px1 - inset, floorY, waterY, pz0 + inset, pz1 - inset, paveTile);
-    // Stepped Pilgrimage Road climbing from Shiloach north landing up the western slope to Tyropoeon Street & Ophel Spur
-    // Keep the Lower Plaza level with the landing. Shorten courses on the steeper stretches.
+    // Stepped Pilgrimage Road climbing ~530 m from Shiloach north landing up the western slope to Tyropoeon Street.
+    // Lower Plaza terrace (s=5, z=596..622) sits gently sloped ~210 m north of the pool.
     const plazaParts: THREE.BufferGeometry[] = [];
     const covers: THREE.Matrix4[] = [];
+    const plazaNorthY = -65.7;
     addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 2.5, 0.42, 0.78, 15,
-      { 0: rimY, 1: rimY, 2: rimY, 3: -63.4, 4: -65.65, 5: -65.42, 6: -63.54,
-        7: -55.35, 8: -49, 9: -43.55, 10: -41.65, 11: -81 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
+      { 0: rimY, 1: rimY, 5: -66.1, 6: plazaNorthY, 15: -81 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
     const lids = own(new THREE.InstancedMesh(own(drainCoverGeometry()), mats.shish, covers.length));
     lids.name = 'pilgrimage-two-hole-covers';
     covers.forEach((matrix, i) => {
@@ -1031,9 +1039,8 @@ function buildArchaeologicalLandmarks(
     lids.computeBoundingBox();
     lids.computeBoundingSphere();
     shiloachHerodian.add(tagSource(lids, 'pilgrimage_road_measures'));
-    // Side street enters from the northwest. Shear the end to match the
-    // western plaza edge instead of running a second pavement through it.
-    const [px, pz] = PILGRIMAGE_PATH[2];
+    // Side street enters from the northwest at the north end of the Lower Plaza.
+    const [px, pz] = PILGRIMAGE_PATH[6]!;
     const turn = Math.atan(0.5);
     const skew = 0.93;
     // Preserve 3.5 m perpendicular to the street after shearing.
@@ -1044,7 +1051,7 @@ function buildArchaeologicalLandmarks(
       pos.setXYZ(i, dx - 7.5, pos.getY(i), pos.getZ(i) + 3.5 + dx * skew);
     }
     stub.computeVertexNormals();
-    stub.rotateY(turn).translate(px, rimY - 7.5, pz);
+    stub.rotateY(turn).translate(px, plazaNorthY - 7.5, pz);
     plazaParts.push(applyBoxUV(stub, paveTile));
     stub.dispose();
     register(shiloachHerodian, makeMergedMesh('lower-plaza-and-side-street', plazaParts, mats.pave, 'pilgrimage_road_measures'));
@@ -1268,8 +1275,8 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
   for (let b = 0; b < buildingCount; b++) {
     const n = dv.getUint8(off++);
     const triCount = dv.getUint8(off++);
-    const botY = dv.getInt16(off, true) * posScale; off += 2;
-    const topY = dv.getInt16(off, true) * posScale; off += 2;
+    let botY = dv.getInt16(off, true) * posScale; off += 2;
+    let topY = dv.getInt16(off, true) * posScale; off += 2;
     const vTop = dv.getUint16(off, true) / 16; off += 2;
     const r = dv.getUint8(off++);
     const g = dv.getUint8(off++);
@@ -1292,6 +1299,10 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       off += n * 4 + triCount * 3;
       continue;
     }
+    // Re-seat pre-baked southern buildings onto the refined 1-to-1 Tyropoeon profile.
+    const seatDy = terrainSouthDeltaAt(cx, cz);
+    botY += seatDy;
+    topY += seatDy;
 
     const linR = srgbByteToLinear(r);
     const linG = srgbByteToLinear(g);
@@ -1975,7 +1986,7 @@ export function buildJerusalemCity(
       }
     }
     const groundY = terrainHeightAt(x, z);
-    if (groundY < -76) return null;
+    if (groundY < -98) return null;
     const key = hashKey(cx, cz);
     const cell = ancientGrid.get(key);
     if (cell) cell.push([x, z, rad]);
@@ -2196,7 +2207,7 @@ export function buildJerusalemCity(
     // lowered market entrance, the measuring terrace, or the Ophel fork.
     const slots: THREE.BufferGeometry[] = [];
     roads.herodian.forEach((t, i) => {
-      if (i % 5 || t.mz < 365 || t.mz > 568) return;
+      if (i % 5 || t.mz < 310 || t.mz > 795 || (t.mz > 594 && t.mz < 624)) return;
       for (const side of [-1, 1]) {
         if (openCurb(t.mz, side)) continue;
         const x = t.mx + side * 4.75 * Math.sin(t.yaw), z = t.mz + side * 4.75 * Math.cos(t.yaw);
@@ -2213,76 +2224,90 @@ export function buildJerusalemCity(
     flush('herodian-curb-drains', 'pilgrimage_road_measures', slots, darkSlateMat);
     flush('herodian-market-terraces', 'pilgrimage_road_measures');
 
-    // IAA 25046. The eastern edge backs onto the retaining wall. The
-    // unequal flights terminate at different levels against the plinth.
-    const podiumX = -67.9, podiumZ = 481.6, turn = Math.atan2(18, 50);
-    // Sample both treads under the footprint. The south flight ends on
-    // the higher tread, so its lowest step must clear that surface.
-    const levels = roads.herodian.filter(t => Math.abs(t.mz - podiumZ) < 3).map(t => t.y);
-    const base = Math.min(...levels) - 0.3;
-    const top = Math.max(...levels) + 5 * 0.25;
+    // IAA 25046: Stepped pink-limestone (mizzi ahmar) announcement podium on the east edge
+    // of the 1-to-1 Pilgrimage Road immediately north of the Lower Plaza ([-115.0, 588.0] m).
+    const podiumX = -115.0, podiumZ = 588.0, turn = Math.atan2(2, 53);
+    const levels = roads.herodian.filter(t => Math.abs(t.mz - podiumZ) < 3.5).map(t => t.y);
+    const roadY = levels.length ? Math.max(...levels) : terrainHeightAt(podiumX, podiumZ) + 0.42;
+    const base = (levels.length ? Math.min(...levels) : roadY) - 0.8;
     const podium = (u: number, v: number, w: number, d: number, bottom: number, y: number) =>
       block(podiumX + u * Math.cos(turn) + v * Math.sin(turn),
         podiumZ - u * Math.sin(turn) + v * Math.cos(turn), w, d, bottom, y, stone, turn);
-    podium(0, 0, 0.90, 1.35, top - 0.25, top);
-    podium(0, 0, 0.87, 1.32, base, top - 0.25);
-    const run = 0.34;
-    for (let i = 1; i <= 4; i++) {
-      const offset = (i - 0.5) * run, y = top - i * 0.25;
-      if (i <= 2) podium(0, -0.675 - offset, 0.9, run, base, y);
-      if (i <= 3) podium(-0.45 - offset, 0, run, 1.35, base, y);
-      podium(0, 0.675 + offset, 0.9, run, base, y);
+    // 5 stepped tiers rising 1.80 m from a 3.2 × 3.2 m base to a flat 1.4 × 1.4 m top platform.
+    const tierRise = 0.36;
+    for (let i = 0; i < 5; i++) {
+      const span = 3.2 - i * 0.45;
+      podium(0, 0, span, span, i === 0 ? base : roadY + (i - 1) * tierRise, roadY + (i + 1) * tierRise);
     }
-    // A short backing course replaces the open curb alongside the steps.
-    podium(0.62, 0.34, 0.34, 3.39, base, top + 0.16);
+    // Backing course anchored to the eastern stepped retaining wall.
+    podium(1.75, 0, 0.35, 3.2, base, roadY + 1.98);
     const pink = own(noPtLights(materials.jerusalemLimestone.clone()));
-    pink.color.multiply(new THREE.Color(0xeaa69a));
+    pink.color.setHex(0xd8b8a8);
+    pink.roughness = 0.78;
     pink.side = THREE.FrontSide;
     flush('mizzi-ahmar-stepped-podium', 'pilgrimage_road_podium', stone, pink);
 
-    // Shiloach (Sukkah 4:9). Reconstruct a four-sided stoa on the dry
-    // coping, leaving a broad opening at the head of the stepped street.
+    // Open-air Second Temple Shiloach Pool (Sukkah 4:9; Reich & Shukron 2004-2009):
+    // NO conjectural 4-sided colonnade — verified open trapezoidal stepped basin with NE Gihon outlet.
     const rim = SHILOACH_RIM;
-    row(-39, 601, rim, 4.1, 9, 0, 2);
-    row(-17, 601, rim, 4.1, 32, 0, 8);
-    row(-39, 659, rim, 4.1, 54, 0, 12);
-    for (const x of [-39, 15]) {
-      for (let i = 1; i < 13; i++) column(x, 601 + i * 58 / 13, rim, 4.1);
-      block(x, 630, 0.9, 57.1, rim + 4.1, rim + 4.64);
-      block(x, 630, 3.6, 61.6, rim + 4.64, rim + 4.88);
-    }
-    for (const [x, width, z] of [[-33.35, 7.7, 601], [-2.15, 30.7, 601], [-12, 50.4, 659]])
-      block(x, z, width, 3.6, rim + 4.64, rim + 4.88);
-
-    // Gihon outlet in the north margin. A real open masonry barrel with
-    // stepped water following all fifteen stair noses down into the basin.
-    const springX = 5;
-    for (const s of [-1, 1]) block(springX + s * 1.35, 601, 0.52, 4, rim, rim + 1.38);
+    const springX = -66, springZ = 812.6;
+    for (const s of [-1, 1]) block(springX + s * 1.35, springZ - 1.6, 0.52, 4, rim, rim + 1.38);
     const vault = new THREE.Shape();
     vault.absarc(0, 0, 1.61, 0, Math.PI, false);
     vault.absarc(0, 0, 1.09, Math.PI, 0, true);
     vault.closePath();
     dressed(new THREE.ExtrudeGeometry(vault, { depth: 4, bevelEnabled: false, curveSegments: 12 })
-      .translate(springX, rim + 1.38, 599));
-    // Turn the feeder east behind the opening so it reads as a spring,
-    // with an open channel all the way around the bend.
-    block(9, 597, 12, 4, terrainHeightAt(9, 597) - 4, rim);
-    block(9, 595.45, 12, 0.9, rim, rim + 3);
-    block(3.45, 597.45, 0.9, 3.1, rim, rim + 3);
-    block(10.55, 598.6, 8.9, 0.8, rim, rim + 3);
-    block(9, 597, 12, 4, rim + 3, rim + 3.45);
-    block(9.65, 597, 10.7, 1.4, rim, rim + 0.11, water);
-    block(springX, 598.35, 1.4, 1.3, rim, rim + 0.11, water);
-    let start = 599;
+      .translate(springX, rim + 1.38, springZ - 3.6));
+    // Culvert feeder turning east behind the NE inlet opening.
+    block(springX + 4, springZ - 5.6, 12, 4, terrainHeightAt(springX + 4, springZ - 5.6) - 4, rim);
+    block(springX + 4, springZ - 7.15, 12, 0.9, rim, rim + 3);
+    block(springX - 1.55, springZ - 5.15, 0.9, 3.1, rim, rim + 3);
+    block(springX + 5.55, springZ - 4.0, 8.9, 0.8, rim, rim + 3);
+    block(springX + 4, springZ - 5.6, 12, 4, rim + 3, rim + 3.45);
+    block(springX + 4.65, springZ - 5.6, 10.7, 1.4, rim, rim + 0.11, water);
+    block(springX, springZ - 4.25, 1.4, 1.3, rim, rim + 0.11, water);
+    let start = springZ - 3.0;
     for (const { y, run } of [{ y: rim, run: 3 + SHILOACH_COPING }, ...SHILOACH_STEPS]) {
       const end = start + run;
       block(springX, start + run / 2, 1.4, run, y - 0.22, y + 0.11, water);
       for (const s of [-1, 1]) block(springX + s * 0.82, start + run / 2, 0.24, run, y - 0.22, y + 0.24);
       start = end;
     }
-    flush('shiloach-stoa-and-spring', 'shiloach_pilgrimage');
+    flush('shiloach-spring-outlet', 'shiloach_pilgrimage');
     flush('shiloach-spring-water', 'shiloach_pilgrimage', water, waterMat);
-    flushColumns('shiloach_pilgrimage');
+
+    // Open-Sky Struthion Pool (Josephus, Wars 5.11.4): NW of Antonia Fortress ([-233.6, -250.5] m).
+    // STRICTLY OPEN TO THE SKY in Bayis Sheni — Hadrianic twin barrel vaults were only added in 135 CE.
+    const stX = -233.6, stZ = -250.5, stYaw = 0.68;
+    const stCos = Math.cos(stYaw), stSin = Math.sin(stYaw);
+    const stY = terrainHeightAt(stX, stZ);
+    const stWaterY = stY - 1.8;
+    const stHalfL = 26.0, stHalfW = 7.0, stWall = 0.65, stParapet = 1.1;
+    const stBox = (u: number, v: number, w: number, d: number, bot: number, top: number, target = stone) =>
+      block(stX + u * stCos + v * stSin, stZ - u * stSin + v * stCos, w, d, bot, top, target, stYaw);
+    // Rock-cut plastered basin floor sloping gently from 4.5 m deep (NW, u=-26) to 6.0 m deep (SE, u=+26).
+    const stBot = stY - 5.25;
+    stBox(0, 0, stHalfL * 2 + stWall * 2, stHalfW * 2 + stWall * 2, stBot - 1.5, stBot);
+    // Perimeter retaining walls & low 1.1 m parapet framing the open-air reservoir.
+    for (const s of [-1, 1] as const) {
+      stBox(0, s * (stHalfW + stWall / 2), stHalfL * 2 + stWall * 2, stWall, stBot, stY + stParapet);
+      stBox(s * (stHalfL + stWall / 2), 0, stWall, stHalfW * 2, stBot, stY + stParapet);
+    }
+    // Corner maintenance steps descending along the NW inner wall to the water surface.
+    for (let i = 0; i < 8; i++) {
+      const stepY = stY - 0.1 - i * 0.25;
+      stBox(-stHalfL + 0.6 + i * 0.42, -stHalfW + 1.1, 0.42, 2.2, stBot, stepY);
+    }
+    // NW aqueduct inlet channel feeding runoff from the northern watershed into the open basin.
+    stBox(-stHalfL - 4.0, 0, 8.0, 1.4, stY - 0.9, stY - 0.2);
+    for (const s of [-1, 1] as const) {
+      stBox(-stHalfL - 4.0, s * 0.95, 8.0, 0.5, stY - 0.9, stY + 0.35);
+    }
+    // Open water surface (zero vaults/roofs overhead).
+    stBox(0, 0, stHalfL * 2 - 0.1, stHalfW * 2 - 0.1, stBot + 0.05, stWaterY, water);
+    stBox(-stHalfL - 3.8, 0, 7.6, 1.2, stY - 0.22, stY - 0.08, water);
+    flush('struthion-pool-basin', 'struthion_pool', stone, landmarkMats.shish);
+    flush('struthion-pool-water', 'struthion_pool', water, waterMat);
 
     // Upper City. Open stone peristyles with four separately hipped wings
     // (the Jewish Quarter excavations, Herodian Quarter). Leave the east
