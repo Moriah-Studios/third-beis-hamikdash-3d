@@ -75,14 +75,15 @@ export function getRendererMaxTextureSize(renderer: THREE.WebGLRenderer): number
   return webgpu.backend?.device?.limits?.maxTextureDimension2D ?? 8192;
 }
 
-/** Quality-aware anisotropy caps: ORM maps stay capped at 4 across all tiers. */
+/** Quality-aware anisotropy caps: ORM maps stay capped at 4 on low/medium and rise to 8 on high/ultra. */
 export function anisotropyFor(
   quality: MaterialQuality | undefined,
   maxAnisotropy: number,
 ): { color: number; orm: number } {
   const tier = quality ?? activeQuality;
   const color = Math.max(1, Math.min(maxAnisotropy, tier === 'low' ? 2 : tier === 'medium' ? 4 : 8));
-  return { color, orm: Math.min(4, color) };
+  const orm = Math.max(1, Math.min(color, tier === 'low' || tier === 'medium' ? 4 : 8));
+  return { color, orm };
 }
 
 export interface MaterialLibrary {
@@ -956,17 +957,18 @@ function limestonePainter(): Painter {
     mixColor(t, grey, smooth(0.55, 0.9, tap(n.low2, u + ox, v * 3)) * 0.45);
     // Fossil pits and quarry grain.
     const pit = smooth(0.70, 0.86, tap(n.mid, u * 5 + ox, v * 5 + 0.2));
-    scaleColor(t, 0.93 + tone * 0.11 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.10);
-    mixColor(t, [0.60, 0.50, 0.36], pit * 0.38);
+    scaleColor(t, 0.91 + tone * 0.14 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.10);
+    mixColor(t, [0.58, 0.48, 0.34], pit * 0.42);
     // Comb-tool strokes on the margin only.
-    const comb = boss < 0.5 ? (tap(n.grain, u * 2, v * 2) - 0.5) * 0.05 : 0;
+    const comb = boss < 0.5 ? (tap(n.grain, u * 2, v * 2) - 0.5) * 0.075 : 0;
     const joint = 1 - smooth(0.0006, 0.0026, d);
-    mixColor(t, [0.44, 0.37, 0.27], joint * 0.72);
-    // Rain streaks below each joint.
+    mixColor(t, [0.42, 0.35, 0.25], joint * 0.76);
+    // Rain streaks and subtle weathering gradient beneath each bed joint.
     const streak = smooth(0.55, 0.8, tap(n.mid, u * 3, v * 0 + row * 0.17)) * smooth(0.4, 1, fy);
-    scaleColor(t, 1 - streak * 0.09);
-    t.h = 0.12 + face * 0.42 + boss * 0.22 + (mid - 0.5) * 0.16 * boss + (fine - 0.5) * 0.06 + comb - pit * 0.10;
-    t.rough = clamp(0.80 + (fine - 0.5) * 0.16 + joint * 0.1 - boss * 0.04, 0, 1);
+    const bedWeather = (1 - smooth(0, 0.18, 1 - fy)) * 0.05;
+    scaleColor(t, 1 - streak * 0.10 - bedWeather);
+    t.h = 0.10 + face * 0.44 + boss * 0.24 + (mid - 0.5) * 0.16 * boss + (fine - 0.5) * 0.075 + comb - pit * 0.12;
+    t.rough = clamp(0.80 + (fine - 0.5) * 0.16 + joint * 0.12 - boss * 0.06, 0, 1);
   };
 }
 
@@ -1580,7 +1582,7 @@ const RECIPES: Record<MaterialName, Recipe> = {
   altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5] },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {
-    size: 512, bump: 7, cavity: 0.2,
+    size: 512, bump: 7, cavity: 0.2, macro: [0.06, 8],
     // A deeper albedo and a broader highlight keep the beaten relief legible on boards that face the sun.
     painter: () => metalPainter(hex('#EABA57'), hex('#C98C30'), {
       metal: 0.97, rough: 0.2, cells: 26, dent: 0.5, patinaAmount: 0.3, seed: 61,
@@ -1590,7 +1592,7 @@ const RECIPES: Record<MaterialName, Recipe> = {
   corinthianBronze: {
     size: 512, bump: 7, cavity: 0.3,
     painter: () => metalPainter(hex('#CFA05A'), hex('#80562B'), {
-      metal: 0.94, rough: 0.21, cells: 20, dent: 0.5, patinaAmount: 0.5, seed: 67,
+      metal: 0.94, rough: 0.28, cells: 20, dent: 0.5, patinaAmount: 0.52, seed: 67,
     }),
   },
   lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4] },
@@ -1836,7 +1838,7 @@ export function createMaterialLibrary(
     setAnisotropy(colorAnisotropy: number, ormAnisotropy = Math.min(4, colorAnisotropy)) {
       aniso = {
         color: Math.max(1, Math.min(colorAnisotropy, maxAnisotropy)),
-        orm: Math.max(1, Math.min(ormAnisotropy, 4, maxAnisotropy)),
+        orm: Math.max(1, Math.min(ormAnisotropy, 8, maxAnisotropy)),
       };
       for (const m of base.values()) applyAnisotropyTo(m);
       for (const m of tiles.values()) applyAnisotropyTo(m);

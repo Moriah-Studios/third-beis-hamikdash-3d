@@ -1871,6 +1871,12 @@ export interface PropheticWaterOptions {
   shallowColor?: THREE.ColorRepresentation;
   /** How much the water hides what lies under it: 0 nothing, 1 all. Grazing angles always hide more. Default 0.58. */
   clarity?: number;
+  /** Render both sides (use only for vertical waterfall ribbons). Default true for backwards compatibility. */
+  doubleSide?: boolean;
+  /** Skip dynamic PointLight loops on exterior water materials. Default true. */
+  noPointLights?: boolean;
+  /** Colour of the basin/channel floor tinted by refractive caustics. */
+  floorColor?: THREE.ColorRepresentation;
 }
 
 /** Trains of waves that cross. For each: direction in radians, wave number in pattern units, and steepness. */
@@ -1903,7 +1909,7 @@ varying vec2 vTbUv;
 varying float vTbShore;
 uniform float uTbTime, uTbFoam, uTbClarity;
 uniform vec2 uTbScale, uTbFlow, uTbRipple;
-uniform vec3 uTbDeep, uTbShallow;
+uniform vec3 uTbDeep, uTbShallow, uTbFloor;
 ${GLSL_SAMPLE_NOISE_2D}
 ${GLSL_WAVES}`;
 
@@ -1941,13 +1947,19 @@ const WATER_SURFACE = /* glsl */ `#include <normal_fragment_maps>
 
   // The waves are lenses. They gather the light into a moving net of lines on the floor. Follow the bent ray
   // down to the floor, and find the part of the surface that sends its light there.
-  float tbNet = 0.8;
+  vec3 tbNet = vec3(0.8);
   if (tbPixel < 0.55) {
     vec2 tbAside = vec2(dot(tbEye, tbT), dot(tbEye, tbB));
     vec2 tbFloor = tbQ - uTbScale * tbAside * 0.165 / sqrt(1.0 - 0.5625 * min(dot(tbAside, tbAside), 1.0));
     vec3 tbLens = tbBend(tbFloor + tbSlope(tbFloor) * ${FOCUS.toFixed(2)}) * ${FOCUS.toFixed(2)};
     float tbSpread = (1.0 - tbLens.x) * (1.0 - tbLens.z) - tbLens.y * tbLens.y;
-    tbNet = mix(min(1.0 / (0.06 + abs(tbSpread)), 7.0), tbNet, smoothstep(0.12, 0.55, tbPixel));
+    float tbNetFade = smoothstep(0.12, 0.55, tbPixel);
+    vec3 tbDisp = vec3(
+      min(1.0 / (0.06 + abs(tbSpread + 0.012)), 7.0),
+      min(1.0 / (0.06 + abs(tbSpread)), 7.0),
+      min(1.0 / (0.06 + abs(tbSpread - 0.012)), 7.0)
+    );
+    tbNet = mix(tbDisp, tbNet, tbNetFade);
   }
 
   // Clear at the shore, where it is shallow.
@@ -1968,15 +1980,10 @@ const WATER_LIGHT = /* glsl */ `#include <lights_fragment_end>
   float tbCover = 1.0 - tbOpen;
   vec3 tbLamp = reflectedLight.directDiffuse / max(material.diffuseContribution, vec3(1e-3));
   float tbMilk = (1.0 - (1.0 - tbBody) * (1.0 - tbWhite)) * (1.0 - tbSky);
-  // The lines take the colour of the floor that they fall on. The pools all have a floor of bronze.
-  #ifdef TB_WATER_WORLD
-    vec3 tbGround = vec3(0.150, 0.132, 0.090);
-  #else
-    vec3 tbGround = vec3(0.120, 0.144, 0.132);
-  #endif
-  float tbLine = max(tbNet - 1.3, 0.0);
-  reflectedLight.directDiffuse = (reflectedLight.directDiffuse * tbMilk * (0.75 + 0.25 * tbNet)
-    + tbLamp * tbGround * tbLine * tbLine * 0.18 * tbOpen) / tbCover;
+  // The lines take the colour of the floor that they fall on (bronze basins by default in world mode).
+  vec3 tbLine = max(tbNet - 1.3, 0.0);
+  reflectedLight.directDiffuse = (reflectedLight.directDiffuse * tbMilk * (0.75 + 0.25 * tbNet.g)
+    + tbLamp * uTbFloor * tbLine * tbLine * 0.18 * tbOpen) / tbCover;
   reflectedLight.indirectDiffuse *= tbMilk / tbCover;
   reflectedLight.directSpecular /= tbCover;
   reflectedLight.indirectSpecular *= 2.2 / tbCover;
@@ -1993,8 +2000,14 @@ export function createPropheticWaterMaterial(
   const {
     mapping = 'uv', scale = [6, 6], flow = [0, 0.12], ripple = 0.32, foam = 0.12,
     deepColor = '#0c5f6b', shallowColor = '#7fd8d4', clarity = 0.58,
+    doubleSide = true, noPointLights = true, floorColor,
   } = options;
   const pool = mapping === 'world';
+  const floorVal = floorColor !== undefined
+    ? new THREE.Color(floorColor)
+    : pool
+      ? new THREE.Color(0.150, 0.132, 0.090)
+      : new THREE.Color(0.120, 0.144, 0.132);
   // A pool has short waves, and even a wide river has none much longer than a metre.
   const fine = Math.max(pool ? 2.3 : 1, 2.2 / Math.max(...scale));
   // Waves drawn out along one axis are less steep along it.
@@ -2007,6 +2020,7 @@ export function createPropheticWaterMaterial(
     uTbFoam: { value: foam },
     uTbDeep: { value: new THREE.Color(deepColor) },
     uTbShallow: { value: new THREE.Color(shallowColor) },
+    uTbFloor: { value: floorVal },
     uTbClarity: { value: clarity },
     uNoise2D: { value: getSharedNoise2D() },
   };
@@ -2016,13 +2030,17 @@ export function createPropheticWaterMaterial(
     metalness: 0,
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
     // The eye meets the water once. Two passes would draw every pixel twice.
     forceSinglePass: true,
     envMapIntensity: 1.25,
   });
   currents.set(material, pool ? null : Math.abs(flow[0]) > Math.abs(flow[1]) ? 0 : 1);
-  material.defines = { ...material.defines, ...(pool ? { TB_WATER_WORLD: '' } : {}) };
+  material.defines = {
+    ...material.defines,
+    ...(pool ? { TB_WATER_WORLD: '' } : {}),
+    ...(noPointLights ? { TB_NO_POINT_LIGHTS: '' } : {}),
+  };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader

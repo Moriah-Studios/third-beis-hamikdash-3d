@@ -1458,6 +1458,7 @@ async function boot(): Promise<Temple> {
       variants = controller;
       atBaseScale(() => {
         controller.apply(shittah);
+        freezeStaticTransforms(controller.group);
         readEra();
       });
       if (openFestival()) syncFestival(false);
@@ -1751,9 +1752,9 @@ async function boot(): Promise<Temple> {
 
   const syncMountMode = (): void => {
     const useHerodianMount = era === 'bayis_sheni' || (era === 'bayis_shlishi' && existingPlatformOn);
-    engine.terrain?.setMountMode(
-      today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square',
-    );
+    const mountMode = today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square';
+    engine.terrain?.setMountMode(mountMode);
+    engine.setMountShadowMode(mountMode);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
     existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
     const herodianOutlet = architecture.group.getObjectByName('spring-outlet-herodian');
@@ -1772,6 +1773,7 @@ async function boot(): Promise<Temple> {
       const { buildPresentDayMount, PRESENT_DAY_LANDMARKS } = await import('./builders/presentDayMount');
       presentDay = buildPresentDayMount(() => [temples, surveyed]);
       engine.scene.add(presentDay.group);
+      freezeStaticTransforms(presentDay.group);
       engine.visibility.add(presentDay.group);
       pickRoots.push(presentDay.group);
       return { mount: presentDay, landmarks: PRESENT_DAY_LANDMARKS };

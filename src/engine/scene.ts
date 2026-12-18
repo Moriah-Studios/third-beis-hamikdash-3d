@@ -722,7 +722,7 @@ function bakeEnvironment(
   const dome = createSkyDome(uniforms, 400);
   scene.add(dome);
   const stone = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     uniforms,
     vertexShader: /* glsl */ `
       varying vec3 vP;
@@ -1982,6 +1982,10 @@ interface Beam {
   aim(sun: THREE.Vector3): number;
 }
 
+const USE_AGX = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tm') === 'agx';
+const AGX_EXPOSURE_SCALE = 1.15;
+const HERODIAN_SHADOW_MIN = new THREE.Vector3(-186, APPROACH_LEVEL, -254);
+const HERODIAN_SHADOW_MAX = new THREE.Vector3(152, 109 * AMAH + 1, 264);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -2027,9 +2031,8 @@ class ContactShadePass extends GTAOPass {
   private readonly screen = new FullScreenQuad(this.shade);
   private readonly hidden: THREE.Object3D[] = [];
   private readonly cachedTransparents: THREE.Object3D[] = [];
+  private readonly transparentSet = new Set<THREE.Object3D>();
   private transparentsDirty = true;
-  private scanTick = 0;
-  private lastSceneChildren = -1;
   private resolutionScale = 0.5;
 
   setResolutionScale(scale: number): void {
@@ -2038,6 +2041,17 @@ class ContactShadePass extends GTAOPass {
 
   invalidateTransparents(): void {
     this.transparentsDirty = true;
+  }
+
+  /** Incrementally register a newly added scene object if it is transparent or writes no depth. */
+  trackObject(object: THREE.Object3D): void {
+    const material = (object as THREE.Mesh).material;
+    if (!material) return;
+    const first = Array.isArray(material) ? material[0] : material;
+    if (first && (first.transparent || !first.depthWrite) && !this.transparentSet.has(object)) {
+      this.transparentSet.add(object);
+      this.cachedTransparents.push(object);
+    }
   }
 
   override setSize(width: number, height: number): void {
@@ -2049,9 +2063,9 @@ class ContactShadePass extends GTAOPass {
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     super(scene, camera, 16, 16);
     this.output = GTAOPass.OUTPUT.Off;
-    this.normalMaterial.side = THREE.DoubleSide;
+    this.normalMaterial.side = THREE.FrontSide;
     this.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.5, thickness: 1, distanceFallOff: 1, scale: 1.1, samples: 12 });
-    this.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 12 });
+    this.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 8 });
     this.setSceneClipBox(CONTACT_BOX);
     const rand = seededRandom(9041);
     const size = 64;
@@ -2068,22 +2082,16 @@ class ContactShadePass extends GTAOPass {
     renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
     deltaTime: number, maskActive: boolean,
   ): void {
-    const { hidden, cachedTransparents } = this;
-    const childCount = this.scene.children.length;
-    if (this.transparentsDirty || childCount !== this.lastSceneChildren || (this.scanTick++ % 30 === 0)) {
+    const { hidden, cachedTransparents, transparentSet } = this;
+    if (this.transparentsDirty) {
       cachedTransparents.length = 0;
-      this.scene.traverse((object) => {
-        const material = (object as THREE.Mesh).material;
-        if (!material) return;
-        const first = Array.isArray(material) ? material[0] : material;
-        if (first && (first.transparent || !first.depthWrite)) cachedTransparents.push(object);
-      });
+      transparentSet.clear();
+      this.scene.traverse((object) => { this.trackObject(object); });
       this.transparentsDirty = false;
-      this.lastSceneChildren = childCount;
     }
     for (let i = 0; i < cachedTransparents.length; i++) {
       const object = cachedTransparents[i]!;
-      if (object.visible) {
+      if (object.visible && object.parent) {
         object.visible = false;
         hidden.push(object);
       }
@@ -2364,6 +2372,8 @@ export class TempleEngine {
   private govRaisedAt = -Infinity;
   private govHoldMs = 15_000;
   private readonly skyUniforms = createSkyUniforms();
+  private readonly envSkyUniforms = createSkyUniforms();
+  private readonly sunTint = new THREE.Color();
   private readonly skyBaker: SkyBaker | null;
   private readonly envSkyBaker: SkyBaker | null;
   private skyDirty = true;
@@ -2401,6 +2411,8 @@ export class TempleEngine {
   /** The light and the region for which the shadow map was last drawn. */
   private readonly drawnSun = new THREE.Vector3();
   private readonly drawnBox = new THREE.Box3();
+  private mountShadowMode: MountTerrainMode = 'square';
+  private shadowFocused = false;
   private readonly shadowBox = new THREE.Box3(
     new THREE.Vector3(-PLATFORM_HALF - 4, APPROACH_LEVEL, -PLATFORM_HALF - 4),
     new THREE.Vector3(PLATFORM_HALF + 4, 109 * AMAH + 1, PLATFORM_HALF + 4));
@@ -2484,7 +2496,7 @@ export class TempleEngine {
       }, { signal });
     }
 
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = USE_AGX ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     // Update the headset pose before our visibility pass, once per stereo frame.
     this.renderer.xr.cameraAutoUpdate = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2728,11 +2740,12 @@ export class TempleEngine {
       }
     }
     if (!env) {
-      // Bake the rounded step independently. The camera light, exposure and
-      // atmosphere stay at the exact time, even after a context restoration.
-      const sky = createSkyUniforms();
+      // Bake the rounded step independently using the shared scratch uniforms.
+      const sky = this.envSkyUniforms;
       this.setSky(sky, this.environmentLight);
-      const envSize = this.qualityPreset === 'low' ? 128 : 256;
+      const desktopMem = typeof navigator === 'undefined'
+        || ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) >= 4;
+      const envSize = this.qualityPreset === 'low' ? 128 : this.qualityPreset === 'ultra' && desktopMem ? 512 : 256;
       env = this.webgpu && this.tslBridge
         ? this.webgpu.bakeEnvironment(sky, this.tslBridge, envSize)
         : bakeEnvironment(this.renderer, this.pmrem!, this.envSkyBaker!, sky, envSize);
@@ -2773,7 +2786,14 @@ export class TempleEngine {
     const haze = fog.color.copy(u.uHorizonAnti.value).lerp(u.uHorizonSun.value, 0.3);
     fog.density = p.fogDensity;
     this.hemisphere.color.copy(u.uMiddle.value).lerp(haze, 0.4);
-    this.hemisphere.groundColor.setRGB(0.74, 0.62, 0.45).multiply(haze);
+    // Warm sunlit Jerusalem limestone bounce: prevent cool midday sky haze from draining underside warmth.
+    this.sunTint.copy(u.uSunRadiance.value).multiplyScalar(0.18).add(haze);
+    this.sunTint.setRGB(
+      Math.min(this.sunTint.r, 1.35),
+      Math.min(this.sunTint.g, 1.25),
+      Math.min(this.sunTint.b, 1.15),
+    );
+    this.hemisphere.groundColor.setRGB(0.74, 0.62, 0.45).multiply(this.sunTint);
 
     this.selectEnvironment();
 
@@ -2804,7 +2824,7 @@ export class TempleEngine {
     const dim = lerp(1, 0.34, this.interior);
     this.scene.environmentIntensity = p.environment * dim;
     this.hemisphere.intensity = p.hemisphere * dim;
-    this.renderer.toneMappingExposure = lerp(p.exposure, p.exposureIndoors, this.interior);
+    this.renderer.toneMappingExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
   }
 
   /** Add a fire, flame or incense effect to the scene and keep it in step with time and light. */
@@ -2846,6 +2866,7 @@ export class TempleEngine {
     part.addEventListener('childadded', this.onPart);
     const { geometry, material } = part as THREE.Mesh;
     if (material && !Array.isArray(material)) markLightLayer(material);
+    this.contactPass?.trackObject(part);
     if (geometry?.hasAttribute('aSlice')) {
       setFireSlices(part as THREE.Mesh, this.qualityPreset === 'low' && !this.visibility.exact);
     }
@@ -2969,17 +2990,38 @@ export class TempleEngine {
     beam.mesh.visible = p.beams > 0;
   }
 
-  /**
-   * Limit shadows to a smaller region for close shots, which makes them
-   * sharper. Call without arguments to cover the whole platform again.
-   */
-  focusShadow(center?: THREE.Vector3Like, radius = 40): void {
-    if (center) {
-      this.shadowBox.min.set(center.x - radius, Math.max(center.y - radius, APPROACH_LEVEL), center.z - radius);
-      this.shadowBox.max.set(center.x + radius, center.y + radius, center.z + radius);
+  private applyMountShadowBounds(): void {
+    if (this.mountShadowMode === 'herodian') {
+      this.shadowBox.min.copy(HERODIAN_SHADOW_MIN);
+      this.shadowBox.max.copy(HERODIAN_SHADOW_MAX);
     } else {
       this.shadowBox.min.set(-PLATFORM_HALF - 4, APPROACH_LEVEL, -PLATFORM_HALF - 4);
       this.shadowBox.max.set(PLATFORM_HALF + 4, 109 * AMAH + 1, PLATFORM_HALF + 4);
+    }
+  }
+
+  /** Adapt the base shadow frustum between the tight square platform and Herod's expanded enclosure. */
+  setMountShadowMode(mode: MountTerrainMode): void {
+    if (this.mountShadowMode === mode) return;
+    this.mountShadowMode = mode;
+    if (!this.shadowFocused) {
+      this.applyMountShadowBounds();
+      this.placeSun();
+    }
+  }
+
+  /**
+   * Limit shadows to a smaller region for close shots, which makes them
+   * sharper. Call without arguments to cover the active mount platform again.
+   */
+  focusShadow(center?: THREE.Vector3Like, radius = 40): void {
+    if (center) {
+      this.shadowFocused = true;
+      this.shadowBox.min.set(center.x - radius, Math.max(center.y - radius, APPROACH_LEVEL), center.z - radius);
+      this.shadowBox.max.set(center.x + radius, center.y + radius, center.z + radius);
+    } else {
+      this.shadowFocused = false;
+      this.applyMountShadowBounds();
     }
     this.placeSun();
   }
@@ -3025,7 +3067,9 @@ export class TempleEngine {
       camera.updateProjectionMatrix();
       this.visibility.invalidateShadows();
     }
-    return Math.max(right - left, top - bottom) / mapSize.x;
+    const texel = Math.max(right - left, top - bottom) / mapSize.x;
+    this.sun.shadow.normalBias = THREE.MathUtils.clamp(texel * 0.65, 0.04, 0.14);
+    return texel;
   }
 
   /**
@@ -3034,8 +3078,8 @@ export class TempleEngine {
    */
   update(_dt: number, elapsed: number): void {
     this.skyUniforms.uTime.value = elapsed;
-    // Gently refresh cached cloud sky every 2.0 s in live mode (or whenever time changes in exact capture) instead of every frame.
-    if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 2.0) {
+    // Gently refresh cached cloud sky every 6.0 s in live mode (or whenever time changes in exact capture) instead of every frame.
+    if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0) {
       this.skyDirty = true;
     }
     // Pose sources are also used by earlier eras, even when the original

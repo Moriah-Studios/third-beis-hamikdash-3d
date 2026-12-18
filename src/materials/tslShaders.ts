@@ -958,7 +958,27 @@ export function createTslSceneBridge(options: {
         float(1.0),
       ).mul(reached);
       const cloudCol = mix(sn.uCloudShade, sn.uCloudLit, lit).mul(float(1.0).add(silver.mul(0.7)));
-      col = mix(col, cloudCol, clamp(density.mul(0.85), float(0.0), float(0.80)));
+      col = mix(col, cloudCol, clamp(density.mul(0.9), float(0.0), float(0.82)));
+
+      // Second cumulus deck (matches WebGL2 SKY_BAKE_FRAGMENT in scene.ts)
+      const sunward = normalize(sn.uGlowDir.xz.add(vec2(1e-4, 0))).div(float(0.35).add(abs(sn.uGlowDir.y).mul(2.0)));
+      const pRawQ = d.xz.div(dySafe.add(0.07));
+      const qWind = vec2(
+        pRawQ.x.mul(0.92).add(pRawQ.y.mul(0.39)),
+        pRawQ.x.mul(-0.39).add(pRawQ.y.mul(0.92)),
+      ).mul(0.62).add(vec2(sn.uTime.mul(0.0030), sn.uTime.mul(0.0011)));
+      const field = smoothstep(float(0.44), float(0.66), fbm2Fast(qWind.mul(0.34).add(57.0)));
+      const puff = fbm2Fast(qWind.mul(1.55).add(warp.mul(0.35)));
+      const toSun = fbm2Fast(qWind.add(sunward.mul(0.16)).mul(1.55).add(warp.mul(0.35)));
+      const heap = smoothstep(float(0.50), float(0.72), puff)
+        .mul(field)
+        .mul(min(sn.uClouds.mul(1.15), float(1.0)))
+        .mul(smoothstep(float(0.02), float(0.10), d.y))
+        .mul(float(1.0).sub(smoothstep(float(0.34), float(0.62), d.y)));
+      const shade = clamp(float(0.50).add(puff.sub(toSun).mul(3.4)).add(back.mul(0.26)), float(0.0), float(1.0)).mul(reached);
+      const body = mix(sn.uCloudShade.mul(1.06), sn.uCloudLit, shade).mul(float(1.0).add(silver.mul(float(1.0).sub(heap)).mul(1.2)));
+      col = mix(col, body, clamp(heap.mul(0.86), float(0.0), float(0.86)));
+      col = mix(col, horizon, float(1.0).sub(smoothstep(float(0.012), float(0.16), d.y)).mul(0.45).mul(smoothstep(float(0.0), float(0.01), sn.uClouds)));
 
       // Soft horizon blend below eye level
       col = mix(horizon, col, smoothstep(float(-0.02), float(0.012), d.y));
@@ -1245,8 +1265,13 @@ export function createTslSceneBridge(options: {
   };
 
   // -------------------------------------------------------------------------
-  // 6. Prophetic Water (`tb-water-uv` / `tb-water-world`)
+  // 6. Prophetic Water (`tb-water-uv` / `tb-water-world`) — 5-wave analytical + caustics parity
   // -------------------------------------------------------------------------
+  const WATER_WAVES = [
+    [0.35, 2.1, 1], [1.62, 2.9, 0.95], [2.75, 3.7, 0.85], [4.10, 4.9, 0.75], [5.25, 6.3, 0.6],
+  ] as const;
+  const WATER_FOCUS = 0.15;
+
   const createWaterMaterial = (src: THREE.MeshStandardMaterial, mesh: THREE.Mesh): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
@@ -1260,24 +1285,117 @@ export function createTslSceneBridge(options: {
     const shallow = bindUniform(u.uTbShallow, new THREE.Color('#7fd8d4'));
     const clarity = bindUniform(u.uTbClarity, 0.58);
     const world = 'TB_WATER_WORLD' in (src.defines ?? {}) || !mesh.geometry.hasAttribute('uv');
+    const floorCol = bindUniform(
+      u.uTbFloor,
+      world ? new THREE.Color(0.150, 0.132, 0.090) : new THREE.Color(0.120, 0.144, 0.132),
+    );
     const p = world ? positionWorld.xz : uv();
     const shore = mesh.geometry.hasAttribute('aShore')
       ? smoothstep(0.55, 1, clamp(attribute('aShore', 'float').sub(1), 0, 1)) : float(0);
-    const q = p.sub(flow.mul(time)).mul(scale);
-    const near = float(1).sub(smoothstep(0.25, 1.1, length(fwidth(q))));
-    const waves = sampleNoise2Pair(q.mul(0.55).add(vec2(time.mul(0.1), 0))).sub(0.5);
-    const tilt = waves.mul(ripple).mul(near).mul(2);
-    const perturb = cameraViewMatrix.mul(vec4(tilt.x, 0, tilt.y, 0)).xyz;
-    mat.normalNode = normalize(normalViewGeometry.sub(perturb));
+
+    // Derivatives stay in uniform control flow for valid WGSL.
+    const qRaw = p.sub(flow.mul(time)).mul(scale);
+    const tbPixel = max(length(dFdx(qRaw)), length(dFdy(qRaw)));
+    const tbT = world
+      ? normalize(cameraViewMatrix.mul(vec4(1, 0, 0, 0)).xyz)
+      : (() => {
+        const tbDpx = dFdx(positionView);
+        const tbDpy = dFdy(positionView);
+        const tbDux = dFdx(p);
+        const tbDuy = dFdy(p);
+        const tbDet = tbDux.x.mul(tbDuy.y).sub(tbDuy.x.mul(tbDux.y));
+        const tbSgn = select(tbDet.lessThan(0), float(-1), float(1));
+        return normalize(tbDpx.mul(tbDuy.y).sub(tbDpy.mul(tbDux.y)).mul(tbSgn).add(1e-9));
+      })();
+    const tbB = world
+      ? normalize(cameraViewMatrix.mul(vec4(0, 0, 1, 0)).xyz)
+      : (() => {
+        const tbDpx = dFdx(positionView);
+        const tbDpy = dFdy(positionView);
+        const tbDux = dFdx(p);
+        const tbDuy = dFdy(p);
+        const tbDet = tbDux.x.mul(tbDuy.y).sub(tbDuy.x.mul(tbDux.y));
+        const tbSgn = select(tbDet.lessThan(0), float(-1), float(1));
+        return normalize(tbDpy.mul(tbDux.x).sub(tbDpx.mul(tbDuy.x)).mul(tbSgn).add(1e-9));
+      })();
+
+    // Slow noise bends the 5 wave trains so they never align into a visible grid.
+    const warp = vec2(
+      sampleNoise2(qRaw.mul(0.55).add(vec2(time.mul(0.10), 0))),
+      sampleNoise2(qRaw.mul(0.55).add(vec2(31.7, time.mul(-0.10)))),
+    ).sub(0.5);
+    const q = qRaw.add(warp);
+
+    const waveSlope = (pos: Node<'vec2'>): Node<'vec2'> => {
+      let sum: Node<'vec2'> = vec2(0, 0);
+      for (let i = 0; i < WATER_WAVES.length; i++) {
+        const [angle, k, steep] = WATER_WAVES[i]!;
+        const cx = Math.cos(angle);
+        const cy = Math.sin(angle);
+        const phase = dot(pos, vec2(cx * k, cy * k)).sub(time.mul(1.1 * Math.sqrt(k))).add(i * 1.9);
+        const term = vec2(cx * steep, cy * steep).mul(cos(phase));
+        sum = i === 0 ? term : sum.add(term);
+      }
+      return sum;
+    };
+    const waveBend = (pos: Node<'vec2'>): Node<'vec3'> => {
+      let sum: Node<'vec3'> = vec3(0, 0, 0);
+      for (let i = 0; i < WATER_WAVES.length; i++) {
+        const [angle, k, steep] = WATER_WAVES[i]!;
+        const cx = Math.cos(angle);
+        const cy = Math.sin(angle);
+        const sx = cx * steep;
+        const sy = cy * steep;
+        const kx = cx * k;
+        const ky = cy * k;
+        const phase = dot(pos, vec2(kx, ky)).sub(time.mul(1.1 * Math.sqrt(k))).add(i * 1.9);
+        const term = vec3(-sx * kx, -sx * ky, -sy * ky).mul(sin(phase));
+        sum = i === 0 ? term : sum.add(term);
+      }
+      return sum;
+    };
+
+    const near = float(1).sub(smoothstep(0.25, 1.1, tbPixel));
+    const tilt = waveSlope(q).mul(ripple).mul(near);
+    const nView = normalize(normalViewGeometry.sub(tbT.mul(tilt.x)).sub(tbB.mul(tilt.y)));
+    mat.normalNode = nView;
     mat.roughnessNode = sqrt(dot(ripple, ripple).mul(float(1).sub(near.mul(near))).add(0.0064));
-    const froth = fbm2Fast(q.add(waves).mul(1.7).add(3));
-    const white = smoothstep(0.48, 0.74, froth.add(shore.mul(0.1))).mul(foam).mul(near);
+
+    const tbEye = normalize(positionView.negate());
+    const fresnel = pow(float(1).sub(clamp(abs(dot(nView, tbEye)), 0, 1)), 4).mul(0.965).add(0.035);
+
+    // Analytical lens caustics (tbNet) with cheap ±0.012 chromatic edge dispersion.
+    const tbAside = vec2(dot(tbEye, tbT), dot(tbEye, tbB));
+    const tbFloor = q.sub(scale.mul(tbAside).mul(0.165).div(sqrt(float(1).sub(float(0.5625).mul(min(dot(tbAside, tbAside), float(1)))))));
+    const tbLens = waveBend(tbFloor.add(waveSlope(tbFloor).mul(WATER_FOCUS))).mul(WATER_FOCUS);
+    const tbSpread = float(1).sub(tbLens.x).mul(float(1).sub(tbLens.z)).sub(tbLens.y.mul(tbLens.y));
+    const tbNetFade = smoothstep(0.12, 0.55, tbPixel);
+    const tbNetDisp = vec3(
+      mix(min(float(1).div(float(0.06).add(abs(tbSpread.add(0.012)))), float(7)), float(0.8), tbNetFade),
+      mix(min(float(1).div(float(0.06).add(abs(tbSpread))), float(7)), float(0.8), tbNetFade),
+      mix(min(float(1).div(float(0.06).add(abs(tbSpread.sub(0.012)))), float(7)), float(0.8), tbNetFade),
+    );
+    const tbNet = select(tbPixel.lessThan(0.55), tbNetDisp, vec3(0.8));
+
+    // 3-octave foam matches WebGL2 WATER_SURFACE.
+    const froth = sampleNoise2(q.mul(1.7).add(3.0)).mul(0.50)
+      .add(sampleNoise2(vec2(q.x.mul(0.8).sub(q.y.mul(0.6)), q.x.mul(0.6).add(q.y.mul(0.8))).mul(3.9)).mul(0.30))
+      .add(sampleNoise2(q.mul(8.3).add(9.0)).mul(0.20));
+    const white = select(
+      foam.greaterThan(0.15),
+      foam.mul(smoothstep(0.48, 0.74, froth.add(shore.mul(0.1)))).mul(float(1).sub(shore.mul(0.5))),
+      float(0),
+    );
     const body = clarity.mul(clarity).mul(float(1).sub(shore.mul(0.7)));
-    const view = normalize(cameraPosition.sub(positionWorld));
-    const fresnel = pow(float(1).sub(clamp(abs(dot(normalWorld, view)), 0, 1)), 4).mul(0.965).add(0.035);
     const open = float(1).sub(body).mul(float(1).sub(fresnel)).mul(float(1).sub(white));
+    const cover = max(float(1).sub(open), float(1e-3));
     const water = mix(deep, shallow, shore.mul(0.4).add(0.34));
-    mat.colorNode = mix(water, vec3(0.86, 0.92, 0.93), white.div(max(white.add(body.mul(float(1).sub(white))), 0.001)));
+    mat.colorNode = mix(water, vec3(0.86, 0.92, 0.93), white.div(max(white.add(body.mul(float(1).sub(white))), 0.001)))
+      .mul(tbNet.y.mul(0.25).add(0.75));
+    // Refractive caustic lines on the submerged floor, scaled softly by active sun radiance so twilight stays subtle.
+    const sunGain = clamp(length(mainSkyNodes.uSunRad).mul(0.28), float(0.08), float(1.4));
+    const tbLine = max(tbNet.sub(1.3), vec3(0));
+    mat.emissiveNode = floorCol.mul(tbLine).mul(tbLine).mul(0.18).mul(open).div(cover).mul(sunGain);
     // The film's RGBA vertex color carries its edge fade. Water replaces the painted RGB.
     if (src.customProgramCacheKey() === 'festival-film') {
       mat.vertexColors = false;

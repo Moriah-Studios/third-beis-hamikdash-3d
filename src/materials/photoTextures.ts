@@ -89,8 +89,28 @@ function mobileVariant(url: string, cap: number | undefined): string | null {
   return size ? `${base}-${size}.webp${query ?? ''}` : null;
 }
 
-/** Derived maps are never larger than this, which keeps start-up fast. */
+/** Derived maps stay at 256 on low/medium/low-memory tiers and unlock to 512 on high/ultra desktop tiers. */
 const DERIVED_SIZE = 256;
+const DERIVED_SIZE_HIGH = 512;
+
+function derivedSizeFor(quality: MaterialQuality): number {
+  if (quality === 'low' || quality === 'medium') return DERIVED_SIZE;
+  const deviceMem = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+    : undefined;
+  if (deviceMem !== undefined && deviceMem < 4) return DERIVED_SIZE;
+  return DERIVED_SIZE_HIGH;
+}
+
+/** Recycled scratch canvas to keep memory tight while deriving normal/ORM maps. */
+let scratchCanvas: HTMLCanvasElement | null = null;
+let scratchCtx: CanvasRenderingContext2D | null = null;
+
+function releaseScratchCanvas(): void {
+  if (!scratchCanvas) return;
+  scratchCanvas.width = 1;
+  scratchCanvas.height = 1;
+}
 
 /** Photographs of the earlier eras. They are fetched only when somebody opens the first of those eras. */
 const ERA_FILES = {
@@ -130,14 +150,18 @@ function readPixels(texture: THREE.Texture, size = DERIVED_SIZE): Pixels | null 
       }
       return { width, height, data };
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image, 0, 0, width, height);
+    if (!scratchCanvas) {
+      scratchCanvas = document.createElement('canvas');
+      scratchCtx = scratchCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (!scratchCanvas || !scratchCtx) return null;
+    if (scratchCanvas.width !== width) scratchCanvas.width = width;
+    if (scratchCanvas.height !== height) scratchCanvas.height = height;
+    scratchCtx.clearRect(0, 0, width, height);
+    scratchCtx.imageSmoothingQuality = 'high';
+    scratchCtx.drawImage(image, 0, 0, width, height);
     // Throws when the page runs from file:// and the canvas is tainted.
-    return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+    return { width, height, data: scratchCtx.getImageData(0, 0, width, height).data };
   } catch {
     return null;
   }
@@ -335,16 +359,21 @@ function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions):
       encodeNormal(normal, o, nx * gain, ny * gain);
       if (!packed || !around) continue;
       const delta = (lum[i]! - around[i]!) / 255;
+      const ao = 1 - Math.min(0.65, Math.max(0, -delta) * cavity * 2);
       let rough = 1 - polish * Math.min(1, Math.max(0, 0.5 + delta * 4));
       let metalness = metal === 'all' ? 1 : 0;
-      if (metal === 'thread') {
+      if (metal === 'all') {
+        // Antique patina contrast: recessed relief hollows lose a little metalness and turn slightly rougher.
+        metalness = 0.76 + 0.24 * ao;
+        rough = Math.min(1, rough + (1 - ao) * 0.35);
+      } else if (metal === 'thread') {
         const rgba = i * 4;
         const b = data[rgba + 2]!;
         metalness = THREE.MathUtils.smoothstep((data[rgba]! - b) / 255, 0.14, 0.34)
           * THREE.MathUtils.smoothstep((data[rgba + 1]! - b) / 255, 0.08, 0.22);
         rough *= 1 - metalness * 0.45;
       }
-      packed[o] = 255 * (1 - Math.min(0.65, Math.max(0, -delta) * cavity * 2));
+      packed[o] = 255 * ao;
       packed[o + 1] = rough * 255;
       packed[o + 2] = metalness * 255;
     }
@@ -525,6 +554,7 @@ export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisot
       console.warn(`Texture ${url} did not load. The plainer surface stays in use.`);
     }
   }));
+  releaseScratchCanvas();
 }
 
 /**
@@ -538,7 +568,9 @@ export async function loadPhotorealisticTextures(
 ): Promise<PhotorealisticSkinMaps> {
   preferRgbaLinear = isWebGpuRenderer(renderer);
   const maxAnisotropy = getRendererMaxAnisotropy(renderer);
-  const { orm: ormAnisotropy } = anisotropyFor(options?.quality, maxAnisotropy);
+  const activeQuality = options?.quality ?? textureQuality();
+  const { orm: ormAnisotropy } = anisotropyFor(activeQuality, maxAnisotropy);
+  const derivedSize = derivedSizeFor(activeQuality);
   const deferCharacters = options?.deferCharacters ?? false;
   /** Whole pictures. Everything else is a tile and repeats. */
   const pictures = new Set<PhotoName>(['paroches', 'parochesBack', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
@@ -572,16 +604,16 @@ export async function loadPhotorealisticTextures(
 
   const apply = (name: MaterialName, photo: PhotoName, opts: Upgrade): void => {
     try {
-      upgrade(materials[name], photos[photo] ?? null, { ...opts, ormAnisotropy });
+      upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy });
     } catch (error) {
       console.warn(`Could not upgrade ${name}. The procedural version stays in use.`, error);
     }
   };
-  apply('marbleWaveWall', 'marbleWave', { strength: 1.1, roughness: 0.26, polish: 0.3 });
-  apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.15, cavity: 1.5 });
-  apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.2, cavity: 1.3 });
+  apply('marbleWaveWall', 'marbleWave', { strength: 1.35, roughness: 0.24, polish: 0.34 });
+  apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.22, cavity: 1.75 });
+  apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.36, cavity: 1.65 });
   apply('goldCheruvimRelief', 'goldRelief', {
-    strength: 2.15, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.35, cavity: 1.6, tint: [1.5, 1.4, 1.15],
+    strength: 2.15, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.38, cavity: 1.65, tint: [1.16, 1.02, 0.78],
   });
   // Rashi, Shemos 26:1 and Yoma 72b: lion east, eagle west.
   const paroches: Upgrade = {
@@ -590,11 +622,12 @@ export async function loadPhotorealisticTextures(
   };
   apply('parochesTapestry', 'paroches', paroches);
   apply('parochesBackTapestry', 'parochesBack', paroches);
-  apply('lebanonCedar', 'cedar', { strength: 1.6, roughness: 0.55, polish: 0.25, cavity: 1.4 });
+  apply('lebanonCedar', 'cedar', { strength: 1.85, roughness: 0.55, polish: 0.34, cavity: 1.6 });
   // Smooth lime that a hand has trowelled over river stones. The tint keeps the noon sun from clipping it to white.
   apply('altarWhitewash', 'whitewash', { strength: 1.15, roughness: 0.95, polish: 0.06, cavity: 0.8, tint: [0.925, 0.905, 0.865] });
   apply('tashbetzLinen', 'tashbetz', { strength: 1.4 * LINEN_RELIEF, roughness: 0.9, polish: 0.1, cavity: 0.5 });
   apply('avnetFabric', 'avnet', { strength: 1.8, roughness: 0.82, polish: 0.15, cavity: 0.8 });
+  releaseScratchCanvas();
 
   const kohenGadolFace = photos.kohenGadolFace ?? plainTexture('#b98a68');
   const kohenFace = photos.kohenFace ?? plainTexture('#b98a68');
