@@ -207,6 +207,9 @@ function scrollLedge(w: Workshop): void {
 // ---------------------------------------------------------------------------
 
 const homesOf = new WeakMap<THREE.Object3D, { readonly position: THREE.Vector3; readonly turn: number }>();
+/** The middle flame of a batch of Menorah flames as it was built: its place in the batch (the bodies and the halos have each their own) and the way it leans (they share it). */
+const flameHomes = new WeakMap<THREE.InstancedMesh, THREE.Matrix4>();
+const leanHomes = new WeakMap<THREE.InstancedBufferAttribute, readonly [number, number]>();
 
 /** Where it was built, in the units of its parent. */
 const homeOf = (object: THREE.Object3D): THREE.Vector3 => homesOf.get(object)?.position ?? object.position;
@@ -1129,6 +1132,45 @@ export function buildShittahVisuals(
   };
 
   /**
+   * The middle lamp, the Ner HaMa'aravi, looks west to the Kodesh HaKodashim (Shabbos 22b, Menachos 98b), and the other six
+   * look to it. When the Menorah lies east and west, the whole stand has turned `angle`, and the middle lamp turns back by as
+   * much: its bowl about its own middle, its flame (and the halo of it) to the west of the bowl and leaning west again.
+   * Called with 0 it puts them as they were built.
+   */
+  const keepNerMaaravi = (menorah: THREE.Object3D, angle: number): void => {
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    menorah.traverse((o) => {
+      if (o.userData.nerMaaravi) {
+        let home = homesOf.get(o);
+        if (!home) homesOf.set(o, home = { position: o.position.clone(), turn: o.rotation.y });
+        o.rotation.y = home.turn - angle;
+        o.updateMatrix();
+        o.updateWorldMatrix(true, true);
+        return;
+      }
+      if (o.name !== 'menorah-flames' && o.name !== 'menorah-halos') return;
+      const flames = o as THREE.InstancedMesh;
+      const tilt = flames.geometry.getAttribute('aTilt') as THREE.InstancedBufferAttribute | undefined;
+      if (!flames.isInstancedMesh || !tilt) return;
+      // The middle flame is the fourth of seven. It is the origin of the batch, and stands 0.18 amah (in metres) west of its bowl.
+      const middle = 3;
+      let home = flameHomes.get(flames);
+      if (!home) flameHomes.set(flames, home = new THREE.Matrix4().fromArray(flames.instanceMatrix.array, middle * 16));
+      let lean = leanHomes.get(tilt);
+      if (!lean) leanHomes.set(tilt, lean = [tilt.getX(middle), tilt.getY(middle)]);
+      // To stand `w` west of the bowl once the stand has turned `angle`, it must stand `w` turned by -angle before that.
+      const w = -0.18 * AMAH;
+      const place = home.clone();
+      place.setPosition(w * (cos - 1), 0, w * sin);
+      flames.setMatrixAt(middle, place);
+      flames.instanceMatrix.needsUpdate = true;
+      flames.computeBoundingSphere();
+      tilt.setXY(middle, lean[0] * cos - lean[1] * sin, lean[0] * sin + lean[1] * cos);
+      tilt.needsUpdate = true;
+    });
+  };
+
+  /**
    * Turn the Menorah of the Third House with its stone, its flames and the Kohen who tends it. Its solids are in amos and
    * its flames in metres, and so are the round branches, which may be built after the turn was chosen.
    */
@@ -1139,7 +1181,10 @@ export function buildShittahVisuals(
     for (const root of [refs.vessels, group]) {
       const found: THREE.Object3D[] = [];
       root.traverse((o) => { if (o.name === 'menorah_straight' || o.name === 'menorah_curved' || o.name === 'Even HaMa’alos') found.push(o); });
-      for (const o of found) turnAbout(o, new THREE.Vector3(...(o.parent!.name === 'Sacred vessels' ? pivot : meters(pivot))), angle);
+      for (const o of found) {
+        turnAbout(o, new THREE.Vector3(...(o.parent!.name === 'Sacred vessels' ? pivot : meters(pivot))), angle);
+        if (o.name !== 'Even HaMa’alos') keepNerMaaravi(o, angle);
+      }
     }
     turnAbout(lights, new THREE.Vector3(...meters(pivot)), angle);
     updateFigureBounds(lights);

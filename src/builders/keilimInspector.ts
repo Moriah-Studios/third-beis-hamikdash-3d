@@ -29,6 +29,7 @@ import {
   amah,
   type Vec3,
 } from '../data/dimensions';
+import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue, type ShittahOptions } from '../data/shittos';
 import type { MaterialLibrary } from '../materials/textures';
 import {
   createAltarFireSystem,
@@ -39,6 +40,7 @@ import {
   type AnimatedEffect,
 } from '../materials/shaders';
 import {
+  altarRings,
   around,
   ashHeapGeometry,
   at,
@@ -698,10 +700,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Two Frankincense Bowls (Bazichei Levonah)', he: 'שני בזיכי הלבונה' },
       measure: { en: '2 gold cups · 1 kometz frankincense each', he: '2 גביעי זהב · קומץ לבונה זכה בכל אחד' },
       detail: {
-        en: 'Paired pure gold cups heaped with fragrant white frankincense resin (Levonah Zakah), set beside or atop the two bread rows and burned on the Outer Altar each Shabbos as the Azkarah.',
-        he: 'שני בזיכי זהב טהור מלאים לבונה זכה, מונחים לצד שתי המערכות ומוקטרים על מזבח העולה בכל שבת לאזכרה.',
+        en: 'Paired pure gold cups heaped with fragrant white frankincense resin (Levonah Zakah). One bowl is set on top of each of the two stacks of six loaves — “and you shall put pure frankincense upon the row” — and both are burned on the Outer Altar each Shabbos as the Azkarah. (Abba Shaul places them between the stacks.)',
+        he: 'שני בזיכי זהב טהור מלאים לבונה זכה. בזיך אחד מונח על כל אחת משתי המערכות, שש חלות בכל מערכה — «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה» — ושניהם מוקטרים על מזבח העולה בכל שבת לאזכרה. (אבא שאול: בין שתי המערכות.)',
       },
-      citation: { en: 'Vayikra 24:7 · Temidin UMusafin 5:2–3', he: 'ויקרא כ״ד, ז׳ · הלכות תמידין ומוספין ה׳, ב׳–ג׳' },
+      citation: { en: 'Vayikra 24:7 · Menachos 11:5 · Temidin UMusafin 5:2–3', he: 'ויקרא כ״ד, ז׳ · מנחות י״א, ה׳ · הלכות תמידין ומוספין ה׳, ב׳–ג׳' },
       explodeOffset: [0, 1.42, 0],
     },
   ],
@@ -712,8 +714,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Outer Pure Gold Overlay & Poles', he: 'ציפוי הזהב החיצון והבדים' },
       measure: { en: '1 × 1 × 2 amos · 48 × 48 × 96 cm', he: '1 × 1 × 2 אמות · 48 × 48 × 96 ס״מ' },
       detail: {
-        en: 'Pure hammered gold encasing all four sides, decorative panels, horizontal moldings, corner rings, and gold-clad acacia carrying poles (Badim). Switch on X-Ray to peer directly through to the wood core.',
-        he: 'ציפוי זהב טהור סביב ארבעת הצדדים עם פיתוחים, מסגרות, טבעות ובדים. הפעילו שקיפות מעטפת לצפייה בליבת עצי השיטים שבתוכו.',
+        en: 'Pure hammered gold encasing all four sides, decorative panels, horizontal moldings, two golden rings under the Zer at two opposite corners (Shemos 30:4 — not four, unlike the Aron and the Shulchan), and the gold-clad acacia carrying poles (Badim) that pass through them. Switch on X-Ray to peer directly through to the wood core.',
+        he: 'ציפוי זהב טהור סביב ארבעת הצדדים עם פיתוחים ומסגרות, שתי טבעות זהב מתחת לזרו בשתי זויות מנוגדות (שמות ל׳, ד׳), ושני בדי עצי שיטים מצופי זהב העוברים בהן. הפעילו שקיפות מעטפת לצפייה בליבת עצי השיטים שבתוכו.',
       },
       citation: { en: 'Shemos 30:3–5 · Beis HaBechirah 3:17', he: 'שמות ל׳, ג׳–ה׳ · הלכות בית הבחירה ג׳, י״ז' },
       explodeOffset: [0, -0.14, 0.36],
@@ -830,8 +832,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Hearth Deck (Ma’arachah) & 4 Hollow Karnos', he: 'מקום המערכה וארבע הקרנות החלולות' },
       measure: { en: '28 × 28 amos · deck 53 tefachim · horns 1 × 1 × 5/6 amah', he: '28 × 28 אמות · גג 53 טפחים · קרנות אמה על אמה × 5 טפחים' },
       detail: {
-        en: 'Top altar deck rising to 53 handbreadths with four 1-amah square hollow corner horns (5 tefachim tall). Turn on X-Ray to inspect the whole-stone unhewn masonry core and hollow horn cavities.',
-        he: 'גג המזבח בגובה 53 טפחים ועליו ארבע קרנות חלולות בפינות. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
+        en: 'Top altar deck rising to 53 handbreadths with four 1-amah square hollow corner horns (5 tefachim tall). The 24 × 24 Makom HaMa’arachah is marked by a low whitewashed kerb around a soot-darkened bed, inside the 1-amah walk of the Kohanim. Turn on X-Ray to inspect the whole-stone unhewn masonry core and hollow horn cavities.',
+        he: 'גג המזבח בגובה 53 טפחים ועליו ארבע קרנות חלולות בפינות. מקום המערכה, עשרים וארבע על עשרים וארבע, מסומן בשפה נמוכה מסוידת סביב קרקע מושחרת מפיח האש, בתוך אמה הילוך הכוהנים. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
       },
       citation: { en: 'Yechezkel 43:15–16 · Middos 3:1, 4 · Beis HaBechirah 2:8', he: 'יחזקאל מ״ג, ט״ו–ט״ז · מידות ג׳, א׳, ד׳ · בית הבחירה ב׳, ח׳' },
       explodeOffset: [0, 0.56, 0],
@@ -864,8 +866,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Kevesh Ramp, Side Ramps & Ravuvah', he: 'הכבש הדרומי, כבשים קטנים ורבודה' },
       measure: { en: '32 × 16 amos · 15.36 × 7.68 m · 0.04 amah gap', he: '32 × 16 אמות · 15.36 × 7.68 מ׳ · אוויר בין הכבש למזבח' },
       detail: {
-        en: 'Smooth whitewashed ramp fulfilling “Do not ascend My altar by steps” (Shemos 20:23), with the western Ravuvah niche and two 1-amah auxiliary ramps branching to the Yesod and Sovev.',
-        he: 'כבש חלק המגשים את הציווי ״לא תעלה במעלות על מזבחי״ (שמות כ׳, כ״ג), כולל חלון הרבודה במערב ושני כבשים קטנים ליסוד ולסובב.',
+        en: 'Smooth whitewashed ramp fulfilling “Do not ascend My altar by steps” (Shemos 20:23), with the western Ravuvah niche (one amah by one amah, Middos 3:3) and two 1-amah auxiliary ramps branching to the Yesod and Sovev.',
+        he: 'כבש חלק המגשים את הציווי ״לא תעלה במעלות על מזבחי״ (שמות כ׳, כ״ג), כולל חלון הרבודה במערב, אמה על אמה, ושני כבשים קטנים ליסוד ולסובב.',
       },
       citation: { en: 'Shemos 20:23 · Middos 3:3 · Zevachim 62b · Beis HaBechirah 2:13–14', he: 'שמות כ׳, כ״ג · מידות ג׳, ג׳ · זבחים ס״ב ע״ב · בית הבחירה ב׳, י״ג–י״ד' },
       explodeOffset: [0, -0.05, 0.85],
@@ -1070,6 +1072,45 @@ interface VesselBuildContext {
   addPart(info: KliPartInfo): { root: THREE.Group; amosGroup: THREE.Group };
   ownTexture(tex: THREE.Texture): THREE.Texture;
 }
+
+/** The Shittos that the Studio follows: the loaf shape and the bells of the Me'il. */
+type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'>;
+let chosenShittah: Partial<StudioShittah> | null = null;
+
+/** Tell the Studio which Shittos are in force. Pass null to read them again from the address and the browser storage. */
+export function setKeilimStudioShittah(options: Partial<ShittahOptions> | null): void {
+  chosenShittah = options;
+}
+
+/** The Shittos in force when a vessel is built: the choice made with `setKeilimStudioShittah`, else the one the page remembers. */
+function studioShittah(): StudioShittah {
+  let chosen: Partial<ShittahOptions> | null = chosenShittah;
+  if (!chosen && typeof window !== 'undefined') {
+    let text: string | null = new URLSearchParams(window.location.search).get('shittah');
+    try {
+      text ??= window.localStorage.getItem('beis-hamikdash:shittah');
+    } catch {
+      // Storage can be closed to the page.
+    }
+    const read: Record<string, unknown> = {};
+    for (const part of (text ?? '').split(',')) {
+      const [key, value] = part.split(':');
+      const preset = SHITTAH_PRESETS.find(({ id }) => id === key);
+      const control = SHITTAH_CONTROLS.find((c) => c.key === key);
+      if (preset) Object.assign(read, preset.options);
+      else if (control && value !== undefined) {
+        const option = resolveShittahValue(control.key, value);
+        if (option !== undefined) read[control.key] = option;
+      }
+    }
+    chosen = read as Partial<ShittahOptions>;
+  }
+  return { lechemShape: chosen?.lechemShape ?? DEFAULT_SHITTAH.lechemShape, meilBells: chosen?.meilBells ?? DEFAULT_SHITTAH.meilBells };
+}
+
+/** The Studio header takes about this many pixels from the top of the canvas, and a canvas shorter than the second number needs room for it. */
+const STUDIO_HEADER_PX = 190;
+const STUDIO_SHORT_SCREEN = 760;
 
 const hand = TEFACH / AMAH;
 const sides = [-1, 1] as const;
@@ -1792,7 +1833,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('shulchan_frame'));
     const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true);
     crown(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
-    poles(tbl, gold, 0.864, h - 0.22, 0.574, 3.1, 0.043);
+    poles(tbl, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
     // Inner acacia core slab inside tabletop (remains opaque when X-Ray turns outer gold translucent!)
     const coreMesh = box(tbl, acacia, [0, h - 0.081, 0], [w - 0.09, 0.095, d - 0.09], 0.012);
     coreMesh.userData.noXray = true;
@@ -1880,14 +1921,15 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 4. Lechem HaPanim (12 boat-shaped folded loaves in two 6-loaf stacks)
+  // 4. Lechem HaPanim (12 folded loaves in two 6-loaf stacks): box-shaped (Rambam) or boat-shaped (Rashi), as the Shittah chooses
   const bread = crustMaterial();
   if (bread.map) ctx.ownTexture(bread.map);
   const rng = seededRandom(183);
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('lechem_hapanim'));
+    const boat = studioShittah().lechemShape === 'rashi_boat';
     for (const { position, size } of SHULCHAN.loaves) {
-      mesh(g, bread, loafGeometry(size, rng() * tau), rel(position));
+      mesh(g, bread, loafGeometry(size, rng() * tau, boat), rel(position));
     }
   }
 
@@ -1966,7 +2008,7 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
     for (const fy of [0.054, 0.134, h - 0.145]) {
       frame(g, gold, fy, w + 0.064, d + 0.064, 0.079, 0.059);
     }
-    poles(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
+    altarRings(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
   }
 
   // 2. Acacia Wood Core (1 × 1 × 2 amos interior timber block)
@@ -2346,10 +2388,10 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
       lineNode,
       m.chutHaSikra,
       a.chutHasikra.y - yOff,
-      a.widths[1] + 0.06,
-      a.widths[1] + 0.06,
-      a.chutHasikra.height * 1.6,
-      0.04,
+      a.widths[1] + 0.022,
+      a.widths[1] + 0.022,
+      a.chutHasikra.height,
+      0.018,
     );
   }
 
@@ -2357,6 +2399,12 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
     slab(g, lime, shiftBounds(a.top), 0.023);
+    // Makom HaMa'arachah (Middos 3:1), as in the Third House: the 24 × 24 for the fires, with a low kerb of the same stone
+    // and a bed darkened by the soot of the fires, inside the 1-amah walk of the Kohanim and the horns.
+    const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
+    const soot = ctx.finish({ color: new THREE.Color(lime.color).multiplyScalar(0.46), roughness: lime.roughness });
+    slab(g, soot, { x: [fx0, fx1], y: [a.topY - yOff, a.topY - yOff + 0.012], z: [fz0 + zOff, fz1 + zOff] });
+    frame(at(g, [0, 0, zOff]), lime, a.topY - yOff + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
     for (const { position, size } of a.karnos) {
       const horn = at(g, [position[0], position[1] - yOff, position[2] + zOff]);
       frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);
@@ -2452,10 +2500,11 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     };
     extrude(width / 2, width - recess);
     const niche = new THREE.Path();
-    niche.moveTo(23, 5.28).lineTo(25, 5.28).lineTo(25, 6.45).quadraticCurveTo(24, 7.02, 23, 6.45).closePath();
+    // Exactly one amah wide and one amah high (Middos 3:3: «אמה על אמה»), as in the Third House.
+    niche.moveTo(23.5, 5.28).lineTo(24.5, 5.28).lineTo(24.5, 6.28).lineTo(23.5, 6.28).closePath();
     cross.holes.push(niche);
     extrude(-width / 2 + recess, recess);
-    box(rampRoot, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 2.13], 0.018);
+    box(rampRoot, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 1], 0.018);
 
     // Side curbs
     for (const s of sides) {
@@ -2750,13 +2799,17 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     const a = tau * i / 6;
     oval(motifs[1], [scarlet, purple, blue][i % 3], [0.019 * Math.sin(a), -0.051, 0.019 * Math.cos(a)], [0.019, 0.046, 0.019], 8);
   }
+  // 72 bells and 72 pomegranates (Rambam, Klei HaMikdash 9:4) or 36 of each (Rashi). Zevachim 88b.
+  const pairs = studioShittah().meilBells === 'rashi_36' ? 36 : 72;
+  // At 72 the motifs are scaled down, as in the Third House, so that they do not touch.
+  const hemSize = pairs === 72 ? 0.72 : 1;
   for (const [index, motif] of motifs.entries()) {
     batchStudioGroup(motif);
     for (const piece of motif.children) {
       if (!(piece instanceof THREE.Mesh)) continue;
-      studioInstances(robe, piece.geometry, piece.material, 36, (i) => {
-        const a = (i + index / 2) * tau / 36;
-        return new THREE.Matrix4().makeRotationY(a).scale(new THREE.Vector3(0.53, 0.83, 0.53)).setPosition(0.548 * Math.sin(a), 0.726, 0.385 * Math.cos(a));
+      studioInstances(robe, piece.geometry, piece.material, pairs, (i) => {
+        const a = (i + index / 2) * tau / pairs;
+        return new THREE.Matrix4().makeRotationY(a).scale(new THREE.Vector3(0.53 * hemSize, 0.83 * hemSize, 0.53 * hemSize)).setPosition(0.548 * Math.sin(a), 0.726, 0.385 * Math.cos(a));
       });
     }
     motif.clear();
@@ -2778,13 +2831,16 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     for (const z of [-0.235, 0.235]) box(strap, brocade, [0, -0.33, z], [0.18, 0.701, 0.039], 0.018);
     oval(ephod, gold, [x, 3.045, 0.093], [0.104, 0.044, 0.142], 24);
     oval(ephod, onyx, [x, 3.067, 0.093], [0.087, 0.048, 0.12], 24);
-    for (const y of [2.33, 2.77]) ring(face, gold, [s * 0.257, y, 0.438], 0.029, 0.008, 'z');
+    // The upper rings are on the border at the shoulder. The lower ones are on the inner edge that faces the Ephod,
+    // behind the Choshen (Shemos 28:26 «עַל שְׂפָתוֹ אֲשֶׁר אֶל עֵבֶר הָאֵפוֹד בָּיְתָה»).
+    ring(face, gold, [s * 0.257, 2.77, 0.438], 0.029, 0.008, 'z');
+    ring(face, gold, [s * 0.257, 2.33, 0.42], 0.029, 0.008, 'z');
     for (let i = 0; i <= 17; i++) {
       const t = i / 17;
       ring(face, gold, [s * (0.257 + t * 0.095), 2.789 + 0.261 * t, 0.436 - 0.267 * t * t],
         0.015, 0.005, i % 2 ? 'x' : 'z', 5, 10);
     }
-    tube(face, blue, [[s * 0.257, 2.33, 0.438], [s * 0.322, 2.26, 0.34], [s * 0.342, 2.195, 0.253]], 0.014);
+    tube(face, blue, [[s * 0.257, 2.33, 0.42], [s * 0.322, 2.26, 0.34], [s * 0.342, 2.195, 0.253]], 0.014);
     box(face, gold, [s * 0.24, 2.55, 0.456], [0.014, 0.474, 0.016], 0.004);
     box(face, gold, [0, 2.55 + s * 0.24, 0.455], [0.486, 0.014, 0.019], 0.004);
   }
@@ -3462,6 +3518,16 @@ export function createKeilimInspector(
       : 1;
     if (packed && !portrait) target.y += offset.length() * 0.056;
     offset.multiplyScalar(aspectScale * explodeScale * clearance);
+    // On a short screen (a 1024 × 640 window, say) the Studio header covers about 190 px at the top of the canvas.
+    // Stand back a little and aim above the vessel, so that it sits in the part below the header: the seven lamps of the
+    // Menorah and the horns and hearth of the Golden Altar are then clear of it.
+    const canvasHeight = renderer.domElement.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0);
+    if (canvasHeight > 0 && canvasHeight < STUDIO_SHORT_SCREEN) {
+      const covered = Math.min(0.42, STUDIO_HEADER_PX / canvasHeight);
+      offset.multiplyScalar(1 + 0.55 * covered);
+      // The view is 42 degrees tall, so the canvas shows 2 tan 21° = 0.77 of the distance. Half of the header's share moves the centre down.
+      target.y += 0.5 * covered * 0.77 * offset.length();
+    }
     if (exp > 0) {
       target.y += exp * maxUp * 0.34;
       offset.y += exp * maxUp * 0.12;

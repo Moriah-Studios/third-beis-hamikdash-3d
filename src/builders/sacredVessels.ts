@@ -575,6 +575,20 @@ export function poleRods(g: Group, gold: Mat, y: number, z: number, length: numb
   }
 }
 
+/**
+ * The two rings and two poles of the golden altar. Shemos 30:4 says "two golden rings", one on each of two sides under the
+ * Zer, and Rashi reads these as two corners. They stand at opposite corners (south-east and north-west), each with its pole
+ * running through it, so the altar is carried by one pole on each side. The Aron and the Shulchan keep four rings (`poles`).
+ */
+export function altarRings(g: Group, gold: Mat, x: number, y: number, z: number, length: number, radius: number) {
+  for (const s of sides) {
+    ring(g, gold, [s * x, y, s * z], radius * 1.48, radius * 0.39, 'x');
+    oval(g, gold, [s * x, y, s * (z - radius * 1.65)], [radius * 1.2, radius * 1.4, radius]);
+    rod(g, gold, [s * x - length / 2, y, s * z], [s * x + length / 2, y, s * z], radius, radius, 24);
+    for (const end of sides) ring(g, gold, [s * x + end * (length / 2 - radius), y, s * z], radius, radius * 0.22, 'x');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Cheruvim
 // ---------------------------------------------------------------------------
@@ -1600,10 +1614,10 @@ interface MenorahLampSpec {
   lean: readonly [number, number];
 }
 
-/** Batch all 7 flames of a Menorah into 2 InstancedMeshes (bodies + halos) plus 1 central PointLight (14 draws -> 2). */
+/** Batch all 7 flames of a Menorah into 2 InstancedMeshes (bodies + halos) with no light of their own (14 draws -> 2). */
 function createMenorahFlameBatch(lamps: readonly MenorahLampSpec[], centerIndex: number): AnimatedEffect {
   const center = lamps[centerIndex]!;
-  const base = createMenorahFlame(0.86, { seed: center.seed, light: true, lightGain: 3.8 });
+  const base = createMenorahFlame(0.86, { seed: center.seed, light: false });
   const flameRoot = base.object.children[0]!;
   const [body, halo] = flameRoot.children as [
     THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>,
@@ -1803,8 +1817,13 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     spout,
   );
   const lampSpecs: MenorahLampSpec[] = [];
+  // The middle lamp, the Ner HaMa'aravi, is a part of its own at its own place. When the Menorah is turned to lie east and
+  // west, it turns back and its wick still looks west to the Kodesh HaKodashim (Shabbos 22b, Menachos 98b). It keeps the name
+  // 'Menorah', so that an earlier era that borrows the Menorah takes it too.
+  const nerMaaravi = section('Menorah', 'menorah', MENORAH.lamps[3]!);
+  nerMaaravi.userData.nerMaaravi = true;
   MENORAH.lamps.forEach((p, i) => {
-    const lamp = at(menorah, p);
+    const lamp = i === 3 ? at(nerMaaravi, origin) : at(menorah, p);
     const dz = Math.sign(3 - i),
       dx = dz ? 0 : -1;
     lamp.rotation.y = Math.atan2(dx, dz);
@@ -1842,9 +1861,10 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     });
   });
   bowl.dispose();
-  // Batch all 7 flames into 2 InstancedMesh draw calls (bodies + halos) with 1 consolidated PointLight at the central Ner HaMa'aravi.
+  // Batch all 7 flames into 2 InstancedMesh draw calls (bodies + halos). The warm fill around the Ner HaMa'aravi is a halo, not a light.
   const batchedFlames = createMenorahFlameBatch(lampSpecs, 3);
   effect(batchedFlames, lampSpecs[3]!.p, 5.6);
+  effect(glowHalo({ color: 0xffa14a, size: amah(5.2), opacity: 0.4, flicker: 0.1, seed: 9 }), [MENORAH.lamps[3]![0], lampSpecs[3]!.p[1] + 0.12, MENORAH.lamps[3]![2]], 0);
 }
 
 /** The stone with three steps in front of the Menorah, and the tools that rest on it. */
@@ -2207,7 +2227,7 @@ function buildGoldenAltar({ m, section }: Workshop) {
   panels(g, gold, w, h, d);
   for (const y of [0.054, 0.134, h - 0.145]) frame(g, gold, y, w + 0.064, d + 0.064, 0.079, 0.059);
   crown(g, gold, a.zerZahav.y - a.position[1] - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
-  poles(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
+  altarRings(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
 }
 
 /** The top of an incense altar. The horns may be of any size. */
@@ -2221,7 +2241,7 @@ export interface IncenseHearth {
 }
 
 /** Horns, coals, glow and the live smoke of the Ketores. */
-export function buildIncenseHearth({ m, section, effect, animate }: Workshop, a: IncenseHearth) {
+export function buildIncenseHearth({ m, section, effect }: Workshop, a: IncenseHearth) {
   const gold = m.pureGold;
   const spread = a.spread ?? 1;
   const hearth = section('Karnos and hearth', 'mizbeach_hazahav');
@@ -2265,21 +2285,15 @@ export function buildIncenseHearth({ m, section, effect, animate }: Workshop, a:
     ],
     36,
   );
-  const glow = new THREE.PointLight(0xff7939, 0.6, 1.8);
-  // The effect brings its own live coals. Keep it and the light outside static batching.
+  // The effect brings its own live coals. Keep it outside static batching.
   const incenseFX = createKetoresIncenseSystem({ spread });
   // Seat the coals on the plate, leaving the wisps at the higher smoke datum.
   incenseFX.object.getObjectByName('ketores-coals')!.position.y = amah(a.coals[1] - 0.016 * spread - a.smoke[1]);
   lighten(incenseFX, 1, [0.0015, 0.003, 0.006, 0.012]);
   tagSolids(incenseFX, 'mizbeach_hazahav');
-  incenseFX.object.add(glow);
-  glow.position.y = amah(0.19);
-  animate({
-    update(t) {
-      glow.intensity = 0.40 + 0.07 * Math.sin(7 * t) + 0.026 * Math.sin(13.24 * t);
-    },
-  });
   effect(incenseFX, a.smoke, 0);
+  // The glow of the coals is a halo, not a light.
+  effect(glowHalo({ color: 0xff7939, size: amah(2.6 * spread), opacity: 0.55, flicker: 0.12, seed: 4 }), [a.smoke[0], a.smoke[1] + 0.19, a.smoke[2]], 0);
 }
 
 export interface RampForm {
@@ -2310,13 +2324,14 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
   extrude(width / 2, width - recess);
   const niche = new THREE.Path();
   if (form.opening === 'ravuvah') {
-    niche.moveTo(23, 5.28).lineTo(25, 5.28).lineTo(25, 6.45).quadraticCurveTo(24, 7.02, 23, 6.45).closePath();
+    // One amah wide and one amah high (Middos 3:3: «אמה על אמה»), centred on the last course at z = 24.
+    niche.moveTo(23.5, 5.28).lineTo(24.5, 5.28).lineTo(24.5, 6.28).lineTo(23.5, 6.28).closePath();
   } else {
     niche.moveTo(22.9, 4.02).lineTo(25.5, 4.02).lineTo(25.5, 5.1).absarc(24.2, 5.1, 1.3, 0, Math.PI, false).closePath();
   }
   cross.holes.push(niche);
   extrude(-width / 2 + recess, recess);
-  if (form.opening === 'ravuvah') box(g, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 2.13], 0.018);
+  if (form.opening === 'ravuvah') box(g, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 1], 0.018);
   for (const s of sides) {
     const x = s * (width / 2 - 0.072);
     const rise = head[1] - foot[1];
@@ -2419,7 +2434,7 @@ export function ashHeapGeometry(radius: number, height: number, seed: number): T
 
 const sootBeds = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
 /** The whitewash of the altar, darkened where the fires burn. */
-function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   let bed = sootBeds.get(lime);
   if (!bed) {
     bed = lime.clone();
@@ -2536,10 +2551,12 @@ function exteriorAltar(w: Workshop) {
     mesh(mound, heap, g, [r * Math.cos(angle), y + size * 0.2, r * Math.sin(angle)]).rotation.set(rng() * 6, rng() * 6, 0);
   }
   a.maarachos.forEach(({ position, radius }, i) => {
-    const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, light: true, seed: 81 + i });
+    const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, light: false, seed: 81 + i });
     const pillar = fire.object.getObjectByName('altar-smoke-pillar');
     if (pillar) pillar.position.y = amah(a.smoke.origin[1] - position[1]);
     effect(fire, position, amah(radius * 6));
+    // A halo in place of the light of the fire: wider than the fire itself, and brighter after dark.
+    effect(glowHalo({ color: 0xff6a00, size: amah(radius * 4.4), lift: amah(radius * 0.9), opacity: 0.38, flicker: 0.16, seed: 81 + i }), position, 0);
     // The logs, ash and coals are part of the effect, so that they burn together.
     lighten(fire, amah(radius), [0.006, 0.012, 0.025, 0.05, 0.1], ['logs']);
     tagSolids(fire, 'mizbeach_haolah');
@@ -2962,6 +2979,74 @@ function music({ m, section }: Workshop) {
     );
   }
   shofarGeo.dispose();
+}
+
+/** A soft round halo, white at the middle and clear at the edge. It is raw data, so it needs no canvas. */
+function haloTexture(): THREE.DataTexture {
+  const n = 64;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const r = Math.hypot(((x + 0.5) / n) * 2 - 1, ((y + 0.5) / n) * 2 - 1);
+      const fall = Math.max(0, 1 - r);
+      data.set([255, 255, 255, Math.round(255 * fall * fall * (0.35 + 0.65 * Math.exp(-5 * r * r)))], (y * n + x) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  texture.name = 'sacred-glow-halo';
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * The glow of a flame or of coals as one warm additive sprite and not as a light (Constitution VI.2 and AGENTS.md
+ * invariant 4: no extra dynamic point light). `size` is the width of the halo in metres, `lift` its height above the
+ * effect's origin, and `opacity` its strength at full lamp glow. The light of the hour (`lampGlow`) brings it up at night.
+ */
+function glowHalo({ color, size, lift = 0, opacity, flicker = 0.1, seed = 1 }: {
+  color: THREE.ColorRepresentation; size: number; lift?: number; opacity: number; flicker?: number; seed?: number;
+}): AnimatedEffect {
+  const map = haloTexture();
+  const material = new THREE.SpriteMaterial({
+    name: 'sacred-glow-halo', map, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.name = 'sacred-glow-halo';
+  sprite.position.y = lift;
+  sprite.scale.setScalar(size);
+  sprite.renderOrder = 5;
+  const object = new THREE.Group();
+  object.name = 'sacred-glow';
+  object.add(sprite);
+  let [glow, strength, flick] = [1, 1, 1];
+  const paint = () => {
+    material.opacity = opacity * glow * strength * flick;
+    sprite.visible = material.opacity > 0.004;
+  };
+  return {
+    object,
+    light: null,
+    update(elapsed) {
+      flick = 1 + flicker * (0.5 * Math.sin(7.3 * elapsed + seed * 12.9898) + 0.3 * Math.sin(13.7 * elapsed + seed * 7.1) + 0.2 * Math.sin(23.1 * elapsed + seed * 3.3));
+      paint();
+    },
+    setIntensity(value) {
+      strength = Math.max(0, value);
+      paint();
+    },
+    setAtmosphere(state) {
+      glow = state.lampGlow;
+      paint();
+    },
+    dispose() {
+      material.dispose();
+      map.dispose();
+      sprite.removeFromParent();
+    },
+  };
 }
 
 /** An empty collection of vessels and the workshop that fills it. Call `finish` once everything is built. */

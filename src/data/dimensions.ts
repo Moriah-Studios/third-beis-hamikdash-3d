@@ -468,7 +468,9 @@ export const SHULCHAN = {
       ),
     ).flat(),
   ),
-  bazichim: signs.map((s) => item(pt(-99, shulchanFloor + shulchanHeight, -7.5 + s * 0.25), pt(0.18, 0.25, 0.18), 'gold', tableSource)),
+  // One bowl of frankincense on each stack of six (Vayikra 24:7 «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה», Menachos 11:5: the Sages;
+  // Beis HaBechirah 3:12). It sits in the hollow of the top loaf, whose floor is 0.07 above the loaf's foot, so that it stays below the Senifim.
+  bazichim: signs.map((s) => item(pt(-99 + s * 0.55, shulchanFloor + shulchanHeight + 5 * 0.4 + 0.07, -7.5), pt(0.18, 0.25, 0.18), 'gold', tableSource)),
 } as const
 export const MIZBEACH_HAZAHAV = {
   ...item(pt(-95, F, 0), pt(1, 2, 1), 'gold', 'Shemos 30:1–10 • Yoma 33b • Beis HaBechirah 3:17'),
