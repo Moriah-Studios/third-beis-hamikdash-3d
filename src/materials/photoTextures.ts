@@ -20,7 +20,7 @@
  */
 import * as THREE from 'three';
 import {
-  anisotropyFor, disposeMaps, getRendererMaxAnisotropy, isWebGpuRenderer, rgbToRgba,
+  anisotropyFor, cappedDimensions, textureCap, textureQuality, disposeMaps, getRendererMaxAnisotropy, isWebGpuRenderer, rgbToRgba,
   type MaterialLibrary, type MaterialName, type MaterialQuality,
 } from './textures';
 
@@ -393,7 +393,7 @@ function plainTexture(color: string): THREE.Texture {
   return t;
 }
 
-/** Upgrade a placeholder Texture in-place with a decoded HTMLImageElement and refresh any derived normal maps. */
+/** Upgrade a placeholder Texture in-place with a decoded image or canvas and refresh any derived normal maps. */
 function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture): void {
   // WebGPU GPUTextures have immutable dimensions; release the small placeholder GPU texture before resizing.
   if (preferRgbaLinear) target.dispose();
@@ -417,6 +417,31 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture): vo
     normalTex.anisotropy = target.anisotropy;
     normalTex.needsUpdate = true;
   }
+}
+
+/** Resize before upload. A detached canvas preserves Three's flipY semantics
+ * for both renderers and keeps derived normal/ORM pixels in source order. */
+export async function loadCappedPhoto(
+  url: string,
+  quality: MaterialQuality = textureQuality(),
+  aerial = false,
+): Promise<THREE.Texture> {
+  const image = await new THREE.ImageLoader().loadAsync(url);
+  await image.decode?.().catch(() => {});
+  const [width, height] = cappedDimensions(image.width, image.height, textureCap(quality, aerial));
+  if (width === image.width && height === image.height) {
+    const texture = new THREE.Texture(image);
+    texture.needsUpdate = true;
+    return texture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Cannot resize photo without a 2D canvas');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, 0, 0, width, height);
+  return new THREE.CanvasTexture(canvas);
 }
 
 /** Set how a photograph is sampled. Everything but a whole picture is a tile and repeats. */
@@ -450,14 +475,12 @@ export interface EraPhotoTarget {
  * where one does not load, a material keeps the maps that it has. They may belong to the library and stay intact.
  */
 export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisotropy: number): Promise<void> {
-  const loader = new THREE.TextureLoader();
-  const ormAnisotropy = Math.min(4, anisotropy);
+  const quality = textureQuality();
+  const { color, orm: ormAnisotropy } = anisotropyFor(quality, anisotropy);
   await Promise.all((Object.keys(ERA_FILES) as EraPhotoName[]).map(async (name) => {
     const url = `./textures/${ERA_FILES[name]}.webp`;
     try {
-      const photo = prepare(await loader.loadAsync(url), ERA_FILES[name], anisotropy);
-      // Decoded away from the main thread, so the first frame that shows it does not wait.
-      await (photo.image as HTMLImageElement).decode?.().catch(() => {});
+      const photo = prepare(await loadCappedPhoto(url, quality), ERA_FILES[name], color);
       for (const { material, photo: wanted, tint } of targets) {
         if (wanted === name) {
           upgrade(material, photo, { ...ERA_LOOKS[name], size: ERA_DERIVED_SIZE, ormAnisotropy, tint }, true);
@@ -479,11 +502,8 @@ export async function loadPhotorealisticTextures(
   options?: LoadPhotorealisticOptions,
 ): Promise<PhotorealisticSkinMaps> {
   preferRgbaLinear = isWebGpuRenderer(renderer);
-  const loader = new THREE.TextureLoader();
-  const { color: anisotropy, orm: ormAnisotropy } = anisotropyFor(
-    options?.quality,
-    getRendererMaxAnisotropy(renderer),
-  );
+  const maxAnisotropy = getRendererMaxAnisotropy(renderer);
+  const { orm: ormAnisotropy } = anisotropyFor(options?.quality, maxAnisotropy);
   const deferCharacters = options?.deferCharacters ?? false;
   /** Whole pictures. Everything else is a tile and repeats. */
   const pictures = new Set<PhotoName>(['paroches', 'parochesBack', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
@@ -492,8 +512,9 @@ export async function loadPhotorealisticTextures(
     const url = `./textures/${FILES[name]}.webp`;
     try {
       const wrap = pictures.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-      const tex = prepare(await loader.loadAsync(url), FILES[name], anisotropy, wrap);
-      await (tex.image as HTMLImageElement).decode?.().catch(() => {});
+      const quality = deferCharacters && CHARACTER_PHOTOS.has(name) ? textureQuality() : options?.quality ?? textureQuality();
+      const { color } = anisotropyFor(quality, maxAnisotropy);
+      const tex = prepare(await loadCappedPhoto(url, quality), FILES[name], color, wrap);
       return [name, tex];
     } catch {
       console.warn(`Texture ${url} did not load. The procedural version stays in use.`);

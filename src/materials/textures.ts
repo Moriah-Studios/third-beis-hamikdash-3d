@@ -24,6 +24,23 @@ import { GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, getSharedNoise2D } from './s
 
 export type MaterialQuality = 'low' | 'medium' | 'high' | 'ultra';
 
+// Lazy photo loads (including earlier eras) share the scene's active preset.
+let activeQuality: MaterialQuality = 'low';
+export function textureQuality(): MaterialQuality {
+  return activeQuality;
+}
+
+export function textureCap(quality: MaterialQuality, aerial = false): number | undefined {
+  if (quality === 'low') return aerial ? 1024 : 512;
+  if (quality === 'medium') return aerial ? 2048 : 1024;
+  return undefined;
+}
+
+export function cappedDimensions(width: number, height: number, cap?: number): readonly [number, number] {
+  const scale = cap ? Math.min(1, cap / Math.max(width, height)) : 1;
+  return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
+}
+
 /** Return true when `renderer` is Three.js's WebGPURenderer (which forbids 3-channel RGB8 textures). */
 export function isWebGpuRenderer(renderer: THREE.WebGLRenderer): boolean {
   return Boolean((renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer);
@@ -63,11 +80,9 @@ export function anisotropyFor(
   quality: MaterialQuality | undefined,
   maxAnisotropy: number,
 ): { color: number; orm: number } {
-  const colorCap = quality === 'high' || quality === 'ultra' ? 16 : 8;
-  return {
-    color: Math.min(colorCap, maxAnisotropy),
-    orm: Math.min(4, maxAnisotropy),
-  };
+  const tier = quality ?? activeQuality;
+  const color = Math.max(1, Math.min(maxAnisotropy, tier === 'low' ? 2 : tier === 'medium' ? 4 : 8));
+  return { color, orm: Math.min(4, color) };
 }
 
 export interface MaterialLibrary {
@@ -1593,10 +1608,7 @@ const RECIPES: Record<MaterialName, Recipe> = {
 };
 
 function recipeDimensions(recipe: Recipe, maxProceduralSize?: number): readonly [width: number, height: number] {
-  const width = maxProceduralSize ? Math.min(recipe.size, maxProceduralSize) : recipe.size;
-  const rawH = recipe.height ?? recipe.size;
-  const height = maxProceduralSize ? Math.min(rawH, Math.round((rawH * width) / recipe.size)) : rawH;
-  return [width, height];
+  return cappedDimensions(recipe.size, recipe.height ?? recipe.size, maxProceduralSize);
 }
 
 const paintRecipe = (name: MaterialName, maxProceduralSize?: number): MapPixels => {
@@ -1645,7 +1657,7 @@ export function prepareMarbles(create: () => Worker, quality?: MaterialQuality) 
   let worker: Worker;
   try { worker = create(); }
   catch { return () => Promise.resolve(); }
-  const maxSize = quality === 'low' ? 512 : undefined;
+  const maxSize = textureCap(quality ?? activeQuality);
   const pixels = new Promise<readonly MapPixels[] | null>((resolve) => {
     worker.onmessage = ({ data }) => resolve(data);
     worker.onerror = worker.onmessageerror = () => resolve(null);
@@ -1665,7 +1677,7 @@ async function attachPainted(
 ): Promise<void> {
   const forceRgba = isWebGpuRenderer(renderer);
   const { color: colorAniso, orm: ormAniso } = anisotropyFor(quality, getRendererMaxAnisotropy(renderer));
-  const maxSize = quality === 'low' ? 512 : undefined;
+  const maxSize = textureCap(quality ?? activeQuality);
   const targets = PAINTED_EARLY.map((name) => {
     const material = materials[name];
     // Something has read this one already, so it has its maps.
@@ -1746,10 +1758,11 @@ export function createMaterialLibrary(
   const maxAnisotropy = getRendererMaxAnisotropy(renderer);
   const maxTextureSize = getRendererMaxTextureSize(renderer);
   const forceRgba = isWebGpuRenderer(renderer);
-  let currentQuality: MaterialQuality | undefined = quality;
+  let currentQuality = quality ?? 'low';
+  activeQuality = currentQuality;
   let aniso = anisotropyFor(currentQuality, maxAnisotropy);
   const getAniso = () => aniso;
-  const getMaxSize = () => (currentQuality === 'low' ? 512 : undefined);
+  const getMaxSize = () => textureCap(currentQuality);
   const base = new Map<MaterialName, THREE.MeshStandardMaterial>();
   const tiles = new Map<string, THREE.MeshStandardMaterial>();
 
@@ -1827,7 +1840,7 @@ export function createMaterialLibrary(
       for (const m of tiles.values()) applyAnisotropyTo(m);
     },
     setQuality(next: MaterialQuality) {
-      currentQuality = next;
+      activeQuality = currentQuality = next;
       const { color, orm } = anisotropyFor(next, maxAnisotropy);
       library.setAnisotropy(color, orm);
     },

@@ -568,9 +568,9 @@ function glassMaterial(hidden: boolean) {
   return { material, strength }
 }
 
-/** 0 for an eye below the esplanade, 1 once it is well above. */
+/** 0.3 for an eye below the esplanade (the superimposition stays legible, quieter), 1 once it is well above. */
 const overview = (camera: THREE.Camera) =>
-  THREE.MathUtils.smoothstep(camera.matrixWorld.elements[13]!, esplanade + 3, esplanade + 26)
+  0.3 + 0.7 * THREE.MathUtils.smoothstep(camera.matrixWorld.elements[13]!, esplanade + 3, esplanade + 26)
 
 // ---------------------------------------------------------------------------
 // The courts
@@ -1381,7 +1381,9 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
       if (material.transparent === solid) {
         material.transparent = !solid
         material.polygonOffset = !solid
-        material.polygonOffsetFactor = material.polygonOffsetUnits = 2
+        // Pull today's surface towards the eye. Where it coincides with the era's own wall or floor
+        // (always so on the existing Herodian platform) a push away lets the era hide it entirely.
+        material.polygonOffsetFactor = material.polygonOffsetUnits = -2
         material.needsUpdate = true
       }
     }
@@ -1391,8 +1393,11 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     stone.opacity = court.opacity = strength
     // At zero they would still write depth, so leave them out of the frame.
     stone.visible = court.visible = strength > 0.01
-    front.strength.value = strength * 0.95
-    base.veiled = strength * 0.9
+    // The glass fill is only 0.2 of its strength face-on, so the upper half of the slider lifts the
+    // glass well past 1. Without that, 100% looked the same as 35%.
+    const glass = alpha < 0.35 ? (alpha / 0.35) * 0.95 : 0.95 + ((alpha - 0.35) / 0.65) * 2.2
+    front.strength.value = glass
+    base.veiled = glass * 0.9
     line.material.opacity = strength
     base.faint = strength * 0.7
     // The measured squares stay legible even when the slider reaches zero.

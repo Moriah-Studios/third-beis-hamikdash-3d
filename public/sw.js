@@ -8,7 +8,7 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v5';
+const CACHE_NAME = 'mikdash-v6';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
@@ -175,7 +175,7 @@ self.addEventListener('activate', (event) => {
   if (IS_LEGACY_HOST) {
     event.waitUntil(
       caches.keys()
-        .then((keys) => Promise.all(keys.filter((key) => key.startsWith('mikdash-v')).map((key) => caches.delete(key))))
+        .then((keys) => Promise.all(keys.filter((key) => key.startsWith('mikdash-')).map((key) => caches.delete(key))))
         .finally(() => self.registration.unregister()),
     );
     return;

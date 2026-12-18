@@ -36,7 +36,8 @@ import {
 import { tagSource } from '../engine/sourceTags';
 import { clearExternalTileFailure, detectFilteredOrOfflineNetwork, recordExternalTileFailure } from '../engine/offlineCache';
 import { seededRandom } from '../materials/shaders';
-import { TILE_METERS, applyBoxUV, type MaterialLibrary } from '../materials/textures';
+import { TILE_METERS, anisotropyFor, applyBoxUV, textureQuality, type MaterialLibrary } from '../materials/textures';
+import { loadCappedPhoto } from '../materials/photoTextures';
 
 export interface JerusalemCityOptions {
   onModernAerial?: (near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean) => void;
@@ -1956,23 +1957,24 @@ export function buildJerusalemCity(
 
   const ensureModernLoaded = (): void => {
     if (disposed || modernLoadPromise) return;
-    const loader = new THREE.TextureLoader();
     const configureAerialTex = (tex: THREE.Texture): THREE.Texture => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = 8;
+      // Quality-aware: three clamps this to the renderer's real maximum.
+      tex.anisotropy = anisotropyFor(textureQuality(), 16).color;
       tex.needsUpdate = true;
       return tex;
     };
 
     modernLoadPromise = (async () => {
       try {
+        const quality = textureQuality();
         const [nearRaw, wideRaw, binResp] = await Promise.all([
-          loader.loadAsync(assetUrl('textures/jerusalem-aerial-near.webp')),
-          loader.loadAsync(assetUrl('textures/jerusalem-aerial-wide.webp')),
+          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-near.webp'), quality, true),
+          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-wide.webp'), quality, true),
           fetch(assetUrl('data/jerusalem-3d-buildings.bin')),
         ]);
         if (!binResp.ok) throw new Error(`HTTP ${binResp.status} loading jerusalem-3d-buildings.bin`);
