@@ -171,7 +171,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--mode", choices=["desktop", "pcvr"], default="desktop")
     parser.add_argument("--ue-version", choices=["5.5", "5.4"], default="5.5")
-    parser.add_argument("--release-tag", default="v1.3.0")
+    parser.add_argument("--release-tag", default="v1.4.0")
     parser.add_argument("--bundle-pack", nargs="?", const="download", metavar="ZIP_OR_DIRECTORY")
     parser.add_argument("--copy-plugin", action="store_true")
     parser.add_argument("--skip-codec", action="store_true")

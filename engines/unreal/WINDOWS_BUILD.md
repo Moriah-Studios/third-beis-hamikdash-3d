@@ -18,7 +18,7 @@ Choose one command for a Shipping build that works without a network connection 
 The script looks under `C:\Program Files\Epic Games` for UE_5.5 then UE_5.4. To override the installation, release, output folder or configuration, use for example
 
 ```powershell
-.\engines\unreal\Build-Windows.ps1 -Mode Desktop -UeRoot D:\Epic\UE_5.4 -Config Development -ReleaseTag v1.3.0 -OutDir C:\Builds
+.\engines\unreal\Build-Windows.ps1 -Mode Desktop -UeRoot D:\Epic\UE_5.4 -Config Development -ReleaseTag v1.4.0 -OutDir C:\Builds
 ```
 
 Omit `-BundlePack` for an online build. The bootstrap checks an explicit pack directory first, then `Content/TemplePack/manifest.json`, then the configured GitHub release. Offline builds download the desktop HD ZIP at build time, verify the release's SHA-256 sidecar and stage the extracted pack as loose files. A missing HD release or checksum fails the offline build. See [licensing and distribution](README.md#licensing-and-distribution) before distributing an offline package.

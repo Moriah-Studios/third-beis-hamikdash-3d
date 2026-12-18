@@ -15,7 +15,7 @@ on:
         default: false
       release_tag:
         type: string
-        default: v1.3.0
+        default: v1.4.0
       run_packaged_build:
         type: boolean
         default: false

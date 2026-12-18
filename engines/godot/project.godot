@@ -17,8 +17,8 @@
 ;      panel (`TempleSolarHud.gd`) that drive the DirectionalLight3D and WorldEnvironment.
 ;      Call `set_solar_hour(hour)` on the loader to change the time of day from code.
 ;
-; Release: this template matches engine-pack release `v1.3.0`
-;   (`third-beis-hamikdash-engine-pack-v1.3.0-godot.zip`). Packs from older releases still load.
+; Release: this template matches engine-pack release `v1.4.0`
+;   (`third-beis-hamikdash-engine-pack-v1.4.0-godot.zip`). Packs from older releases still load.
 
 config_version=5
 

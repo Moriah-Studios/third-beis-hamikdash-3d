@@ -15,8 +15,8 @@ Drop-in Unity URP package for loading the Third Beis HaMikdash 3D models (`.glb`
    - Click **Install `com.unity.meshopt.decompress`** (if not installed yet).
    - Click **Create Playable Scene** to spawn `Main Camera`, `Directional Light`, `TemplePackLoader`, and `TemplePackAppController`.
    - Choose either:
-     - **Download Offline Pack to `StreamingAssets/engine-pack/`** (embeds `v1.3.0-meshopt.zip` directly in your build), or
-     - Leave `StreamingAssets` empty — `TemplePackAppController` prompts and downloads `v1.3.0-meshopt.zip` into `Application.persistentDataPath/engine-pack/` on first launch with SHA-256 verification.
+     - **Download Offline Pack to `StreamingAssets/engine-pack/`** (embeds `v1.4.0-meshopt.zip` directly in your build), or
+     - Leave `StreamingAssets` empty — `TemplePackAppController` prompts and downloads `v1.4.0-meshopt.zip` into `Application.persistentDataPath/engine-pack/` on first launch with SHA-256 verification.
 5. Press **Play**.
 
 ## Included Components

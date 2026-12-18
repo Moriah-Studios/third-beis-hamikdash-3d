@@ -32,7 +32,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Temple")
     FString PackDirectory;
     UPROPERTY(Config, EditAnywhere, Category="Temple")
-    FString ReleaseTag = TEXT("v1.3.0");
+    FString ReleaseTag = TEXT("v1.4.0");
     UPROPERTY(EditAnywhere, Category="Temple")
     bool bShowBuiltInSlateHud = true;
     UPROPERTY(EditAnywhere, Category="Temple")

@@ -26,7 +26,7 @@ const DEFAULT_AMAH: float = 0.48
 const DEFAULT_CAMERA_FOV: float = 50.0
 
 # Release that this template matches. A pack from an older release, such as v1.1.0, still loads.
-const DEFAULT_RELEASE_TAG: String = "v1.3.0"
+const DEFAULT_RELEASE_TAG: String = "v1.4.0"
 const DEFAULT_RELEASE_REPOSITORY: String = "shliachtx/third-beis-hamikdash-3d"
 const GODOT_PACK_VARIANT: String = "godot"
 
@@ -166,7 +166,7 @@ func set_language(lang: String) -> void:
 
 
 ## Name of the release ZIP of a pack variant, such as
-## "third-beis-hamikdash-engine-pack-v1.3.0-godot.zip". Godot reads the "godot" variant directly.
+## "third-beis-hamikdash-engine-pack-v1.4.0-godot.zip". Godot reads the "godot" variant directly.
 static func release_zip_name(tag: String = DEFAULT_RELEASE_TAG, variant: String = GODOT_PACK_VARIANT) -> String:
 	return "third-beis-hamikdash-engine-pack-%s-%s.zip" % [tag, variant]
 

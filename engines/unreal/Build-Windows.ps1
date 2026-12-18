@@ -4,7 +4,7 @@ param(
     [string]$UeRoot,
     [ValidateSet('Desktop', 'PCVR')][string]$Mode = 'Desktop',
     [switch]$BundlePack,
-    [string]$ReleaseTag = 'v1.3.0',
+    [string]$ReleaseTag = 'v1.4.0',
     [ValidateSet('Shipping', 'Development')][string]$Config = 'Shipping',
     [string]$OutDir = (Join-Path $PWD 'Win64Build')
 )
