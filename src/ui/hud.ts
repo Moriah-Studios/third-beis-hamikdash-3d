@@ -1054,8 +1054,18 @@ export class TempleHUD {
     }
     const mix = state.audioMixer;
     if (mix) {
-      const mixKey = `${mix.ambient.toFixed(2)}|${mix.music.toFixed(2)}|${mix.sfx.toFixed(2)}|${mix.ui.toFixed(2)}|${mix.hrtf}`;
-      if (this.changed('audioMixer', mixKey)) {
+      // Compared number by number against the last values written, so this per-frame check builds no string.
+      const seen = this.mixSeen;
+      if (
+        !seen.valid || seen.ambient !== mix.ambient || seen.music !== mix.music
+        || seen.sfx !== mix.sfx || seen.ui !== mix.ui || seen.hrtf !== mix.hrtf
+      ) {
+        seen.valid = true;
+        seen.ambient = mix.ambient;
+        seen.music = mix.music;
+        seen.sfx = mix.sfx;
+        seen.ui = mix.ui;
+        seen.hrtf = mix.hrtf;
         for (const slider of this.ref('audioMixer').querySelectorAll<HTMLInputElement>('[data-mix-bus]')) {
           const bus = slider.dataset.mixBus as AudioBusName;
           const nextVal = String(mix[bus]);
@@ -1125,6 +1135,8 @@ export class TempleHUD {
     this.element.innerHTML = template(this.lang);
     this.refs.clear();
     this.written.clear();
+    // The sliders are new too, so the next sync must write them.
+    this.mixSeen.valid = false;
     for (const node of this.element.querySelectorAll<HTMLElement>('[data-ref]')) this.refs.set(node.dataset.ref!, node);
     this.minimap.setLanguage(this.lang);
     this.element.insertBefore(this.minimap.element, this.ref('drawer'));
@@ -2291,6 +2303,9 @@ export class TempleHUD {
   private ref<T extends HTMLElement = HTMLElement>(name: string): T {
     return this.refs.get(name) as T;
   }
+
+  /** The audio mixer values last written to the sliders. */
+  private readonly mixSeen = { valid: false, ambient: 0, music: 0, sfx: 0, ui: 0, hrtf: false };
 
   private changed(key: string, value: unknown): boolean {
     if (this.written.get(key) === value) return false;

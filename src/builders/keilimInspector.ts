@@ -187,6 +187,11 @@ export interface KeilimInspectorStage {
   readonly group: THREE.Group;
   readonly currentId: InspectableKliId | null;
   load(id: InspectableKliId, aspect?: number): KliInspectionState;
+  /**
+   * Put the loaded vessel back to its resting state (assembled, no cutaway, no x-ray, nothing selected) without
+   * rebuilding it, so a parked Studio can open again with no new buffers or programs. Returns null while no vessel is loaded.
+   */
+  reset(aspect?: number): KliInspectionState | null;
   getCameraPreset(aspect?: number, explodeFactor?: number): KliCameraPreset;
   pickPart(ndcX: number, ndcY: number, camera: THREE.Camera): string | null;
   setExplode(t: number): void;
@@ -3521,7 +3526,7 @@ export function createKeilimInspector(
     // On a short screen (a 1024 × 640 window, say) the Studio header covers about 190 px at the top of the canvas.
     // Stand back a little and aim above the vessel, so that it sits in the part below the header: the seven lamps of the
     // Menorah and the horns and hearth of the Golden Altar are then clear of it.
-    const canvasHeight = renderer.domElement.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0);
+    const canvasHeight = renderer.domElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0);
     if (canvasHeight > 0 && canvasHeight < STUDIO_SHORT_SCREEN) {
       const covered = Math.min(0.42, STUDIO_HEADER_PX / canvasHeight);
       offset.multiplyScalar(1 + 0.55 * covered);
@@ -3812,6 +3817,34 @@ export function createKeilimInspector(
     };
   }
 
+  function reset(aspect?: number): KliInspectionState | null {
+    if (!currentId) return null;
+    if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) lastAspect = aspect;
+    const dirty = xrayOn || selectedPartId !== null || cutawayAxis !== 'off';
+    targetExplode = 0;
+    currentExplode = 0;
+    cutawayAxis = 'off';
+    cutawayNorm = 0.5;
+    cutawayFlip = false;
+    xrayOn = false;
+    selectedPartId = null;
+    // A parked stage must leave the renderer as it found it.
+    renderer.localClippingEnabled = prevLocalClipping;
+    (vesselPivot as unknown as { enabled?: boolean }).enabled = false;
+    sliceGuideGroup.visible = false;
+    vesselPivot.rotation.set(0, 0, 0);
+    applyExplodePositions(0);
+    recomputeBounds();
+    // Rewriting every material marks it for a new check, so do it only when something was changed.
+    if (dirty) applyMaterialStates();
+    const kli = INSPECTABLE_KEILIM.find((k) => k.id === currentId)!;
+    return {
+      kli,
+      camera: getCameraPreset(aspect, 0),
+      parts: parts.map(({ info }) => info),
+    };
+  }
+
   function setExplode(t: number): void {
     targetExplode = clamp01(t);
   }
@@ -3927,6 +3960,7 @@ export function createKeilimInspector(
       return currentId;
     },
     load,
+    reset,
     getCameraPreset,
     pickPart,
     setExplode,

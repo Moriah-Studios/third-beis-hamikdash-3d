@@ -96,8 +96,21 @@ export interface VRController {
   openPanel(view?: 'menu' | 'activity'): void;
   /** Seconds since the previous XR frame, before rendering. */
   update(dt: number): void;
+  /** Fixed foveation: 0.5, 0.75 or 1 (the default). Lower values keep the edges of the view sharper and cost more. */
+  readonly foveationLevel: VRFoveationLevel;
+  setFoveationLevel(level: number): VRFoveationLevel;
+  /** The share of the render target in use now, between 0.75 and 1. Falls on a slow headset and recovers. */
+  readonly renderScale: number;
   dispose(): void;
 }
+
+export type VRFoveationLevel = 0.5 | 0.75 | 1;
+const FOVEATION_LEVELS: readonly VRFoveationLevel[] = [0.5, 0.75, 1];
+const VR_SCALE_MIN = 0.75;
+const VR_SCALE_MAX = 1;
+/** Standalone headsets (Quest, Pico) start a little below full size; a PC headset starts at full size. */
+const standaloneHeadset = (): boolean =>
+  typeof navigator !== 'undefined' && /Android|OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
 
 type VRTabId = 'move' | 'eras' | 'shittos' | 'play' | 'options';
 type VRShittahSubTab = 'presets' | 'all';
@@ -278,7 +291,23 @@ export function createVRController(options: VRControllerOptions): VRController {
   const desktop = new THREE.PerspectiveCamera();
   let desktopParent: THREE.Object3D | null = null;
   let enabled = false;
+  /** The foveation that was set before the session, put back when it ends. */
   let foveation = 0;
+  /** The foveation the viewer chose for headsets. */
+  let foveationLevel: VRFoveationLevel = 1;
+  // Dynamic render scale: the share of the render target in use, adjusted by `governRenderScale`.
+  let renderScale = VR_SCALE_MAX;
+  let scaleSent = 0;
+  let govEma = 0;
+  let govFrames = 0;
+  let govCalmSince = 0;
+  let govChangedAt = 0;
+  let govRaisedAt = -Infinity;
+  let govNoRaiseUntil = 0;
+  let govHoldMs = 15_000;
+  let govMinPeriod = Infinity;
+  let govFast = 0;
+  let govClock = 0;
   let session: XRSession | null = null;
   let entering: Promise<boolean> | null = null;
   let exiting: Promise<void> | null = null;
@@ -2168,8 +2197,91 @@ export function createVRController(options: VRControllerOptions): VRController {
   const hands = [bind(0), bind(1)];
   hands[0]!.controller.add(wristBadge);
 
+  /** Ask the headset for 72 Hz when it offers it. A headset without frame-rate control keeps its own rate. */
+  function requestFrameRate(target: XRSession): void {
+    try {
+      const rates = target.supportedFrameRates;
+      if (!rates || !target.updateTargetFrameRate || !Array.from(rates).includes(72)) return;
+      target.updateTargetFrameRate(72).catch(() => { /* The headset may refuse; its own rate is fine. */ });
+    } catch {
+      // Frame-rate control is optional.
+    }
+  }
+
+  function resetRenderScale(): void {
+    renderScale = standaloneHeadset() ? 0.95 : VR_SCALE_MAX;
+    scaleSent = 0;
+    govEma = govFrames = govCalmSince = govChangedAt = govNoRaiseUntil = govFast = govClock = 0;
+    govRaisedAt = -Infinity;
+    govHoldMs = 15_000;
+    govMinPeriod = Infinity;
+  }
+
+  /** Pass the render scale to the headset for the frames to come. Only headsets with viewport scaling honour it. */
+  function sendRenderScale(): void {
+    if (typeof XRView === 'undefined' || !('requestViewportScale' in XRView.prototype)) return;
+    try {
+      const frame = xr.getFrame?.();
+      const space = xr.getReferenceSpace();
+      const pose = frame && space ? frame.getViewerPose(space) : null;
+      if (!pose) return;
+      for (const view of pose.views) view.requestViewportScale(renderScale);
+      scaleSent = renderScale;
+    } catch {
+      // A headset may refuse a scale it cannot give.
+    }
+  }
+
+  /**
+   * Keep the frame time of the headset in range. A frame time above 15.5 ms for a second and a half lowers the
+   * render scale by 0.05 (to 0.75 at the least); a calm frame time for 3 s raises it again. The refresh period of
+   * the display is the lowest frame time there can be, so "calm" means close to that period, and never below 11 ms.
+   */
+  function governRenderScale(dtSeconds: number): void {
+    const ms = dtSeconds * 1000;
+    // Long gaps are hitches or a paused session, not a measure of speed. Let a new session settle first.
+    if (ms <= 0 || ms > 100) return;
+    govClock += ms;
+    govFrames++;
+    govEma = govFrames === 1 ? ms : govEma + (ms - govEma) * 0.08;
+    // Without a reported rate, take the shortest steady frame time as the period.
+    govFast = govFast === 0 ? ms : govFast + (ms - govFast) * 0.25;
+    if (govFrames > 30 && govFast < govMinPeriod) govMinPeriod = govFast;
+    if ((govFrames === 1 || govFrames % 30 === 0) && scaleSent !== renderScale) sendRenderScale();
+    if (govFrames < 120) return;
+    const reported = session?.frameRate;
+    const period = reported && reported > 0 ? 1000 / reported : govMinPeriod;
+    // 15.5 ms is reachable at 72 Hz or 90 Hz. A slower display never delivers frames that fast, so allow it 12% over its period.
+    const slowAbove = period > 15.5 / 1.08 ? period * 1.12 : 15.5;
+    const calmBelow = Math.max(11, period * 1.04);
+    const now = govClock;
+    if (govEma > slowAbove) {
+      govCalmSince = 0;
+      if (now - govChangedAt < 1500 || renderScale <= VR_SCALE_MIN + 1e-6) return;
+      // A drop soon after a rise means the higher scale is too heavy: wait longer before trying it again.
+      if (now - govRaisedAt < 20_000) {
+        govNoRaiseUntil = now + govHoldMs;
+        govHoldMs = Math.min(govHoldMs * 2, 120_000);
+      }
+      renderScale = Math.max(VR_SCALE_MIN, Math.round((renderScale - 0.05) * 100) / 100);
+      govChangedAt = now;
+      sendRenderScale();
+    } else if (govEma < calmBelow) {
+      if (govCalmSince === 0) govCalmSince = now;
+      if (now - govCalmSince < 3000 || now < govNoRaiseUntil || renderScale >= VR_SCALE_MAX - 1e-6) return;
+      renderScale = Math.min(VR_SCALE_MAX, Math.round((renderScale + 0.05) * 100) / 100);
+      govChangedAt = now;
+      govRaisedAt = now;
+      govCalmSince = now;
+      sendRenderScale();
+    } else {
+      govCalmSince = 0;
+    }
+  }
+
   function update(dt: number): void {
     if (!presenting || !session || disposed) return;
+    governRenderScale(dt);
     const delta = THREE.MathUtils.clamp(dt, 0, 0.1);
     cooldown = Math.max(0, cooldown - delta);
 
@@ -2478,7 +2590,9 @@ export function createVRController(options: VRControllerOptions): VRController {
       xr.enabled = true;
       xr.setReferenceSpaceType(useFloor ? 'local-floor' : 'local');
       xr.setFramebufferScaleFactor(1);
-      xr.setFoveation?.(1);
+      xr.setFoveation?.(foveationLevel);
+      resetRenderScale();
+      requestFrameRate(requested);
       const ready = xr.setSession(requested);
       requested.addEventListener('end', finish);
       requested.addEventListener('inputsourceschange', onInputSourcesChange);
@@ -2533,6 +2647,16 @@ export function createVRController(options: VRControllerOptions): VRController {
   return {
     rig,
     get isPresenting() { return presenting; },
+    get foveationLevel() { return foveationLevel; },
+    setFoveationLevel(level: number): VRFoveationLevel {
+      // The nearest of the three levels.
+      let best: VRFoveationLevel = 1;
+      for (const candidate of FOVEATION_LEVELS) if (Math.abs(candidate - level) < Math.abs(best - level)) best = candidate;
+      foveationLevel = best;
+      if (presenting) xr.setFoveation?.(best);
+      return best;
+    },
+    get renderScale() { return renderScale; },
     isSupported,
     enterVR,
     exitVR,

@@ -591,6 +591,8 @@ export function compileToThree(
   const materials = new Map<THREE.Material, THREE.Material>();
   const batches = new Map<THREE.Material, Map<string, THREE.BufferGeometry[]>>();
   const scale = BASE_AMAH_METERS;
+  /** Pieces smaller than this on every side cast no shadow: half an amah, in metres. */
+  const TINY_CASTER_METERS = 0.5 * BASE_AMAH_METERS;
   const materialFor = (alias: string): THREE.Material | undefined =>
     (mats as Readonly<Record<string, THREE.Material | undefined>>)[alias];
 
@@ -642,7 +644,9 @@ export function compileToThree(
       columns.computeBoundingSphere();
       columns.name = id;
       columns.userData.sourceId = sourceId;
-      columns.castShadow = columns.receiveShadow = true;
+      // Columns under half an amah across and high stay out of the shadow pass.
+      columns.castShadow = Math.max(radius * 2, (y1 - y0) * scale) >= TINY_CASTER_METERS;
+      columns.receiveShadow = true;
       group.add(columns);
       continue;
     }
@@ -664,12 +668,23 @@ export function compileToThree(
   for (const [material, sources] of batches) {
     for (const [sourceId, parts] of sources) {
       if (!parts.length) continue;
+      // Decide before the parts are merged: a batch of only tiny markers never enters the shadow pass.
+      let tiny = true;
+      for (const part of parts) {
+        part.computeBoundingBox();
+        const box = part.boundingBox!;
+        if (Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) >= TINY_CASTER_METERS) {
+          tiny = false;
+          break;
+        }
+      }
       const geometry = parts.length === 1 ? parts[0]! : mergeGeometries(parts)!;
       if (parts.length > 1) for (const part of parts) part.dispose();
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = sourceId;
       mesh.userData.sourceId = sourceId;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = !tiny;
+      mesh.receiveShadow = true;
       group.add(mesh);
     }
   }

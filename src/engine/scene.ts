@@ -2115,6 +2115,13 @@ const QUALITY: Record<QualityPreset, Quality> = {
 const DEFAULT_QUALITY: QualityPreset = 'low';
 
 /** Frame capture drives the engine moment by moment, and each moment must always look the same. */
+/** Lowest pixel ratio the frame-time governor will use. */
+const GOVERNOR_FLOOR = 0.85;
+/**
+ * Average frame time below which the governor may raise the resolution again. A 60 Hz display delivers frames every
+ * 16.7 ms at best, so 16 ms could never be reached there; 18.5 ms still sits well below the 28 ms step-down limit.
+ */
+const GOVERNOR_FAST_MS = 18.5;
 const isCapture = (): boolean => new URLSearchParams(window.location.search).get('deterministic') === '1';
 
 /** The choice in the address, such as `?q=ultra`. */
@@ -2272,6 +2279,20 @@ export class TempleEngine {
   private readonly webgpuPost: ReturnType<WebGpuRuntimeHandle['createPostProcessing']> | null;
   private readonly container: HTMLElement;
   private readonly fixedPixelRatio: number | undefined;
+  /** Size in CSS pixels of the last `resize`, so the governor can change only the pixel ratio. */
+  private drawWidth = 0;
+  private drawHeight = 0;
+  /** Frame-time governor for touch devices. `governedRatio` caps the pixel ratio below the preset; null means no cap. */
+  private readonly governorEligible: boolean;
+  private governedRatio: number | null = null;
+  private govLast = 0;
+  private govEma = 0;
+  private govSamples = 0;
+  private govChangedAt = 0;
+  private govFastSince = 0;
+  private govNoRaiseUntil = 0;
+  private govRaisedAt = -Infinity;
+  private govHoldMs = 15_000;
   private readonly skyUniforms = createSkyUniforms();
   private readonly skyBaker: SkyBaker | null;
   private readonly envSkyBaker: SkyBaker | null;
@@ -2328,6 +2349,9 @@ export class TempleEngine {
     const { container = document.body, timeOfDay = 'tamid_morning', fov = 42, samples = 4 } = options;
     this.container = container;
     this.fixedPixelRatio = options.pixelRatio;
+    // Deterministic capture and callers that fix the pixel ratio must get the same picture every time.
+    this.governorEligible = !isCapture() && options.pixelRatio === undefined && typeof window !== 'undefined'
+      && ((typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window);
     const initialQuality = options.quality ?? requestedQuality() ?? DEFAULT_QUALITY;
     this.qualityPreset = initialQuality;
 
@@ -2363,7 +2387,8 @@ export class TempleEngine {
       this.renderer = gpuRenderer as unknown as THREE.WebGLRenderer;
     } else {
       this.renderer = new THREE.WebGLRenderer({
-        // Canvas MSAA is immutable, and any preset can switch to direct rendering.
+        // Canvas MSAA is immutable, and any preset can switch to direct rendering. WebXR also reads this flag
+        // for its own framebuffer, so without it a headset that starts above 'low' would get no MSAA.
         antialias: true,
         // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
         // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
@@ -2521,6 +2546,7 @@ export class TempleEngine {
   setQuality(preset: QualityPreset): void {
     const resizeSky = (this.qualityPreset === 'low') !== (preset === 'low');
     this.qualityPreset = preset;
+    this.resetGovernor();
     if (resizeSky) {
       this.skyBaker?.resize(preset === 'low' ? 1024 : 2048, preset === 'low' ? 512 : 1024);
       this.skyDirty = true;
@@ -3022,7 +3048,24 @@ export class TempleEngine {
     this.fixedSize = [width, height];
     const w = Math.max(1, Math.round(width ?? (this.container.clientWidth || window.innerWidth)));
     const h = Math.max(1, Math.round(height ?? (this.container.clientHeight || window.innerHeight)));
+    this.drawWidth = w;
+    this.drawHeight = h;
+    this.applyDrawSize();
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.visibility.invalidateShadows();
+  }
+
+  /** The pixel ratio in use: the device's, within the preset's cap and the governor's. */
+  private effectiveRatio(): number {
     const ratio = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), QUALITY[this.qualityPreset].pixelRatio);
+    return this.governedRatio === null ? ratio : Math.min(ratio, this.governedRatio);
+  }
+
+  /** Apply the pixel ratio and size to the renderer and composer. Leaves the camera and shadows alone. */
+  private applyDrawSize(): void {
+    const { drawWidth: w, drawHeight: h } = this;
+    const ratio = this.effectiveRatio();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     // On 'low' quality we render straight to the canvas — keep composer render targets dormant (16x16) to save ~40-60 MB VRAM.
@@ -3038,9 +3081,68 @@ export class TempleEngine {
         this.composerActive = false;
       }
     }
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.visibility.invalidateShadows();
+  }
+
+  private resetGovernor(): void {
+    this.governedRatio = null;
+    this.govLast = 0;
+    this.govEma = 0;
+    this.govSamples = 0;
+    this.govFastSince = 0;
+    this.govRaisedAt = -Infinity;
+    this.govNoRaiseUntil = 0;
+    this.govHoldMs = 15_000;
+  }
+
+  /**
+   * Adaptive resolution for phones and tablets. Call once per frame that is about to be drawn, before `render`,
+   * with the frame's timestamp and whether the view is moving. Frames of a static view are paced on purpose
+   * and say nothing about speed, so they are skipped. When the average frame time stays above 28 ms the pixel
+   * ratio steps down by 0.1 (not below 0.85); when it stays fast for 4 s it steps back up toward the preset's cap.
+   */
+  noteFrame(now: number, moving: boolean): void {
+    if (!this.governorEligible || this.disposed || this.renderer.xr.isPresenting) return;
+    if (this.qualityPreset !== 'low' && this.qualityPreset !== 'medium') return;
+    const last = this.govLast;
+    this.govLast = moving ? now : 0;
+    // A gap, a first frame or a static frame in between does not measure the speed of drawing.
+    if (!moving || last === 0) return;
+    const dt = now - last;
+    if (dt <= 0 || dt > 250) return;
+    // About 45 frames: alpha = 2 / (45 + 1).
+    this.govEma = this.govSamples === 0 ? dt : this.govEma + (dt - this.govEma) * 0.0435;
+    this.govSamples++;
+    if (this.govSamples < 45) return;
+    const base = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), QUALITY[this.qualityPreset].pixelRatio);
+    const current = this.governedRatio ?? base;
+    if (this.govEma > 28) {
+      this.govFastSince = 0;
+      if (now - this.govChangedAt < 2500 || current <= GOVERNOR_FLOOR + 1e-6) return;
+      // A step down soon after a step up means the higher ratio is too heavy: wait longer before trying again.
+      if (now - this.govRaisedAt < 20_000) {
+        this.govNoRaiseUntil = now + this.govHoldMs;
+        this.govHoldMs = Math.min(this.govHoldMs * 2, 120_000);
+      }
+      this.stepGovernor(Math.max(GOVERNOR_FLOOR, Math.round((current - 0.1) * 100) / 100), now);
+    } else if (this.govEma < GOVERNOR_FAST_MS && this.governedRatio !== null) {
+      if (this.govFastSince === 0) this.govFastSince = now;
+      if (now - this.govFastSince < 4000 || now < this.govNoRaiseUntil || now - this.govChangedAt < 2500) return;
+      const next = Math.round((current + 0.1) * 100) / 100;
+      this.govRaisedAt = now;
+      this.stepGovernor(next >= base - 1e-6 ? null : next, now);
+    } else {
+      this.govFastSince = 0;
+    }
+  }
+
+  private stepGovernor(ratio: number | null, now: number): void {
+    this.governedRatio = ratio;
+    this.govChangedAt = now;
+    this.govFastSince = 0;
+    // The average describes the old size. Collect fresh frames before the next decision.
+    this.govSamples = 0;
+    this.govLast = 0;
+    if (this.drawWidth > 0 && !this.renderer.xr.isPresenting) this.applyDrawSize();
   }
 
   dispose(): void {

@@ -1018,8 +1018,9 @@ async function boot(): Promise<Temple> {
   const { buildKohanim, MEIL_HEMS } = await kohanimModTask;
   const kohanim = buildKohanim(materials, skinMaps);
   kohanim.setQuality(engine.quality);
-  kohanim.onHydrated = (figure) => {
-    void skinMaps.loadCharacterPhotos();
+  kohanim.onHydrated = (figure, tier) => {
+    // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
+    if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
     engine.visibility.refreshObject(figure);
   };
   if (!deterministic && typeof Worker !== 'undefined') {
@@ -2393,6 +2394,15 @@ async function boot(): Promise<Temple> {
   // Lazy-Loaded 3D Keilim Studio (Exploded View, Cutaway Slicing & X-Ray)
   // ------------------------------------------------------------------------
   let keilimStage: KeilimInspectorStage | undefined;
+  /** What the parked stage's vessel was built for. The stage is built again when any of these has changed. */
+  let keilimStageMadeFor = '';
+  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${engine.quality}`;
+  const dropKeilimStage = (): void => {
+    if (!keilimStage) return;
+    engine.scene.remove(keilimStage.group);
+    keilimStage.dispose();
+    keilimStage = undefined;
+  };
   let keilimUi: KeilimInspectorUi | undefined;
   let keilimControls: OrbitControls | undefined;
   let studioElapsed = 0;
@@ -2432,9 +2442,11 @@ async function boot(): Promise<Temple> {
     studioCamGoal = null;
     keilimUi?.close();
     if (keilimStage) {
+      // Park the stage instead of tearing it down: its buffers and programs are reused on the next open.
+      // It is hidden and out of the scene, and the frame loop only updates it while the Studio is open.
+      keilimStage.reset();
+      keilimStage.group.visible = false;
       engine.scene.remove(keilimStage.group);
-      keilimStage.dispose();
-      keilimStage = undefined;
     }
     if (keilimControls) {
       keilimControls.dispose();
@@ -2473,6 +2485,7 @@ async function boot(): Promise<Temple> {
     if ((currentKli === 'shulchan' && lechemChanged) || (currentKli === 'bigdei_kehunah' && bellsChanged)) {
       const prevExplode = keilimUi.explode;
       const st = keilimStage.load(currentKli, studioAspect());
+      keilimStageMadeFor = keilimStageKey();
       keilimUi.open(st, prevExplode);
       if (prevExplode > 0) {
         keilimStage.setExplode(prevExplode);
@@ -2591,10 +2604,13 @@ async function boot(): Promise<Temple> {
         engine.camera.fov = 42;
         engine.camera.updateProjectionMatrix();
       }
+      if (keilimStage && keilimStageMadeFor !== keilimStageKey()) dropKeilimStage();
       if (!keilimStage) {
         keilimStage = createKeilimInspector(materials, engine.renderer);
-        engine.scene.add(keilimStage.group);
+        keilimStageMadeFor = keilimStageKey();
       }
+      keilimStage.group.visible = true;
+      if (keilimStage.group.parent !== engine.scene) engine.scene.add(keilimStage.group);
       if (!keilimControls) {
         keilimControls = new OrbitControlsCtor(engine.camera, engine.renderer.domElement);
         keilimControls.enableDamping = true;
@@ -2605,10 +2621,14 @@ async function boot(): Promise<Temple> {
         keilimControls.maxPolarAngle = Math.PI - 0.1;
         keilimControls.addEventListener('start', () => { studioCamGoal = null; });
       }
-      const loadVessel = (kliId: InspectableKliId, immediateCam: boolean, explodePreset = 0) => {
+      const loadVessel = (kliId: InspectableKliId, immediateCam: boolean, explodePreset = 0, reuse = false) => {
         if (!keilimStage) return null;
         const aspect = studioAspect();
-        const st = keilimStage.load(kliId, aspect);
+        // A parked stage that still holds this vessel opens as it is. Another vessel replaces and frees the old one.
+        const reused = reuse && keilimStage.currentId === kliId ? keilimStage.reset(aspect) : null;
+        const st = reused ?? keilimStage.load(kliId, aspect);
+        // Whatever vessel the stage holds now was built under the Shittos and quality in force now.
+        if (!reused) keilimStageMadeFor = keilimStageKey();
         recordKeliInspected(kliId);
         if (!immediateCam) audioEngine?.playStudioFoley(kliFoleyKind(kliId));
         if (explodePreset > 0) {
@@ -2664,7 +2684,7 @@ async function boot(): Promise<Temple> {
           },
         });
       }
-      const initialState = loadVessel(id, true, initialExplode);
+      const initialState = loadVessel(id, true, initialExplode, true);
       if (initialState) {
         keilimUi.setLanguage(lang);
         keilimUi.open(initialState, initialExplode);
@@ -2955,7 +2975,13 @@ async function boot(): Promise<Temple> {
    * film, a sequence, a festival, a Story or a Playthrough tells its own tale and shows every actor it needs.
    * Cheap: it returns early while window, mode and era stay as they were, so scrubbing in one window costs nothing.
    */
-  let avodahKey = '';
+  // The five inputs of the last schedule sync, compared one by one so the per-frame check builds no string.
+  let avodahWindowId = '';
+  let avodahSyncedBypass = false;
+  let avodahEra: TempleEraId | '' = '';
+  let avodahEarlier = false;
+  let avodahAmbientKey: string | undefined;
+  let avodahSynced = false;
   const avodahBypass = (): boolean => Boolean(
     openAvodah() || openFestival() || storyTheater?.active || playthroughCtrl?.active || film.isTourActive() || guidedTour?.active,
   );
@@ -3041,9 +3067,18 @@ async function boot(): Promise<Temple> {
     const bypassGating = avodahBypass();
     syncLifeNight();
     syncAmbientAvodah();
-    const key = `${window.id}|${bypassGating}|${era}|${earlier ? 1 : 0}|${ambientAvodah?.key ?? '-'}`;
-    if (key === avodahKey) return;
-    avodahKey = key;
+    const isEarlier = Boolean(earlier);
+    const ambientKey = ambientAvodah?.key;
+    if (
+      avodahSynced && window.id === avodahWindowId && bypassGating === avodahSyncedBypass && era === avodahEra
+      && isEarlier === avodahEarlier && ambientKey === avodahAmbientKey
+    ) return;
+    avodahSynced = true;
+    avodahWindowId = window.id;
+    avodahSyncedBypass = bypassGating;
+    avodahEra = era;
+    avodahEarlier = isEarlier;
+    avodahAmbientKey = ambientKey;
     kohanim.setAvodahSchedule(hour, bypassGating);
     makeWayForAmbient();
     earlier?.syncAvodahVisibility();
@@ -3758,6 +3793,18 @@ async function boot(): Promise<Temple> {
     let last: number | null = null;
     let idleSince = 0;
     let lastDraw = 0;
+    // Touch devices save power once the viewer has stopped touching a static view. Any input restores full rate.
+    const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    let lastInput = performance.now();
+    const noteInput = (): void => {
+      lastInput = performance.now();
+      idleSince = lastInput;
+    };
+    if (coarsePointer) {
+      for (const type of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown']) {
+        window.addEventListener(type, noteInput, { capture: true, passive: true });
+      }
+    }
     const sound: NonNullable<Parameters<TempleAudio['update']>[1]> = {};
     engine.renderer.setAnimationLoop((now: number) => {
       if ((document.hidden || !document.body.classList.contains('is-ready')) && !vr?.isPresenting) {
@@ -3823,9 +3870,11 @@ async function boot(): Promise<Temple> {
         advanceSequence(dt);
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
         const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
-        const idleInterval = engine.quality === 'low' ? 38 : 33;
+        // After 8 s without input on a static touch view the decorative effects redraw at about 16 fps.
+        const deepIdle = coarsePointer && now - lastInput > 8000 && !playthroughCtrl?.active && exporting === null;
+        const idleInterval = deepIdle ? 60 : engine.quality === 'low' ? 38 : 33;
         if (!activePre && now - idleSince > 600 && now - lastDraw < idleInterval) {
-          // Gently pace completely static views (~26–30 fps) BEFORE per-frame shader/NPC/GTAO work.
+          // Gently pace completely static views (~26–30 fps, ~16 fps when deeply idle) BEFORE per-frame shader/NPC/GTAO work.
           return;
         }
         if (now - checked > 5000) {
@@ -3838,6 +3887,8 @@ async function boot(): Promise<Temple> {
       const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
       if (activeMotion) idleSince = now;
       lastDraw = now;
+      // Only frames of a moving view tell the resolution governor how fast drawing is.
+      engine.noteFrame(now, activeMotion);
       if (audio && audioEngine?.enabled) {
         audioEngine.syncListener(engine.camera);
         const stage = sequence && stageOf(sequence);
