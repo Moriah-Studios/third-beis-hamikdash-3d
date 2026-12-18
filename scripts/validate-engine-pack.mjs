@@ -563,6 +563,19 @@ function validateStudyData(data, manifest, check) {
       k.roles.every(r => zone.access.some(a => a.role === r.id && bilingual(a.rule) &&
         ['permitted', 'conditional', 'restricted'].includes(a.access))), 'kedushah: invalid zone ' + zone.id);
   }
+  check(Array.isArray(data.shittos?.SHITTAH_PRESETS) && data.shittos.SHITTAH_PRESETS.length >= 9,
+    'shittos: expected at least 9 SHITTAH_PRESETS');
+  const controlMap = new Map(data.shittos.SHITTAH_CONTROLS.map((c) => [c.key, new Set(c.values)]));
+  for (const preset of data.shittos.SHITTAH_PRESETS) {
+    check(text(preset.id) && preset.options && typeof preset.options === 'object' &&
+      text(preset.en?.name) && text(preset.he?.name) && !/[A-Za-z]/.test(preset.he.name),
+      'shittos: invalid preset ' + (preset?.id ?? '(unnamed)'));
+    for (const [optKey, optVal] of Object.entries(preset.options ?? {})) {
+      const allowed = controlMap.get(optKey);
+      check(Boolean(allowed && allowed.has(optVal)),
+        'shittos: preset ' + preset.id + ' has unknown option ' + optKey + '=' + optVal);
+    }
+  }
   const keys = k.defaults.map(d => d.key);
   check(new Set(keys).size === 5 && k.defaults.every(d => d.value === data.shittos.DEFAULT_SHITTAH[d.key]),
     'kedushah: inconsistent Shittah defaults');

@@ -2743,6 +2743,94 @@ function checkPass22() {
   console.log('  PASS  Safari 3e8c280 memory hygiene symbols preserved');
 }
 
+async function checkPass23(vite) {
+  console.log('\nPass #23 Draw-Call Batching, Close-Up Terrain Detail, Interiors & Unity/Unreal 9-Preset Shittos');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Close-up tri-planar limestone/earth micro-detail in WebGL2 & WebGPU TSL (no tbDist redefinition, 0 extra textures).
+  const sceneSrc = read('src/engine/scene.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(sceneSrc.includes('float tbDetailDist =') && sceneSrc.includes('float tbClose =') && sceneSrc.includes('float tbSteep ='),
+    'src/engine/scene.ts must include tbDetailDist/tbClose/tbSteep close-up terrain micro-detail');
+  assert.ok(!sceneSrc.includes('float tbDist = length(vTbWorld - cameraPosition);'),
+    'src/engine/scene.ts must not redefine tbDist in the terrain fragment shader (conflicts with USE_FOG)');
+  assert.ok(tslSrc.includes('const closeEnv =') && tslSrc.includes('const steep =') && tslSrc.includes('const triW ='),
+    'src/materials/tslShaders.ts must mirror closeEnv/steep/triW tri-planar limestone micro-detail');
+  console.log('  PASS  Terrain close-up micro-detail in WebGL2 & WebGPU TSL (zero tbDist redefinition)');
+
+  // 2. Merged hearth (aKind) & altar flames+sparks (aIsSpark) parity in shaders.ts and tslShaders.ts.
+  const shadersSrc = read('src/materials/shaders.ts');
+  for (const attr of ['aKind', 'aIsSpark']) {
+    assert.ok(shadersSrc.includes(attr), `src/materials/shaders.ts must define ${attr}`);
+    assert.ok(tslSrc.includes(attr), `src/materials/tslShaders.ts must mirror ${attr}`);
+  }
+  console.log('  PASS  Merged hearth (aKind) and flames+sparks (aIsSpark) parity');
+
+  // 3. Cross-section coalescing, inGold roughness (0.46) & inFloor normalMap = null.
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes('class Merged extends THREE.Mesh'), 'templeArchitecture.ts must define Merged');
+  assert.ok(archSrc.includes('const outerPool = new Map<Mat, SourceParts[]>()'), 'templeArchitecture.ts must coalesce outer-mount areas via outerPool');
+  assert.ok(archSrc.includes('inGold: { rough: 0.46 }'), 'templeArchitecture.ts must calibrate inGold roughness to 0.46');
+  assert.ok(archSrc.includes("copy.normalMap = mat === 'inFloor' ? null : source.normalMap"),
+    'templeArchitecture.ts must keep inFloor normalMap = null');
+  console.log('  PASS  Cross-section Merged/outerPool, inGold 0.46 & inFloor normalMap = null');
+
+  // 4. Distant figure & outer crowd batching.
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(kohanimSrc.includes("'distant-figures-batch'"), 'kohanim.ts must merge distant-figures-batch');
+  assert.ok(lifeSrc.includes('class FarBatch'), 'harHabayisLife.ts must batch far actors via FarBatch');
+  assert.ok(erasSrc.includes("'distant-era-figures-batch'"), 'templeEras.ts must merge borrowed distant figures into distant-era-figures-batch');
+  console.log('  PASS  distant-figures-batch, FarBatch & distant-era-figures-batch');
+
+  // 5. Recessed Western Wall doors, C2 Yisrael mantle + 0.48 shadow, RICH = 20000, coursed Medurah/jambs & Keilim marble veining.
+  const pdSrc = read('src/builders/presentDayMount.ts');
+  const korbanSrc = read('src/builders/korbanosStage.ts');
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  assert.ok(pdSrc.includes('const recessedDoor ='), 'presentDayMount.ts must define recessedDoor');
+  assert.ok(korbanSrc.includes('function sculptedMantleGeo()'), 'korbanosStage.ts must define sculptedMantleGeo');
+  assert.ok(korbanSrc.includes("name: 'korban-contact-shadow'") && korbanSrc.includes('opacity: 0.48'),
+    'korbanosStage.ts must keep korban-contact-shadow opacity at 0.48');
+  assert.ok(erasSrc.includes('const RICH = 20000;'), 'templeEras.ts must keep RICH = 20000');
+  assert.ok(erasSrc.includes('Warming hearth (Medurah, Tamid 1:1)') && erasSrc.includes("'moked-medurah-embers'"),
+    'templeEras.ts must include coursed stone Medurah and moked-medurah-embers');
+  assert.ok(erasSrc.includes('dressed stone jambs, sill, lintel & closed cedar door'),
+    'templeEras.ts must preserve Beis HaTevilah door jambs and lintel');
+  assert.ok(keilimSrc.includes('procedural veining') && keilimSrc.includes('float vein ='),
+    'keilimInspector.ts must include procedural marble floor veining');
+  console.log('  PASS  Recessed doors, sculptedMantleGeo/0.48, RICH=20000, Medurah/jambs & Keilim marble veining');
+
+  // 6. Unity & Unreal 9-preset Shittos parity & zero Latin in Hebrew literals.
+  const { SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  assert.equal(SHITTAH_PRESETS.length, 9, 'Expected 9 SHITTAH_PRESETS');
+  const unityStudy = read('engines/unity/Runtime/TemplePackStudyData.cs');
+  const unityHud = read('engines/unity/Runtime/TemplePackHud.cs');
+  const ueHeader = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Public/TemplePackData.h');
+  const ueCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackData.cpp');
+  const ueSlate = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
+  assert.ok(unityStudy.includes('class ShittahPresetData') && unityStudy.includes('LastReadPresets'),
+    'TemplePackStudyData.cs must parse ShittahPresetData');
+  assert.ok(unityHud.includes('BuildShittahPresets()') && unityHud.includes('ApplyShittahPreset('),
+    'TemplePackHud.cs must render and apply Shittos presets');
+  assert.ok(ueHeader.includes('struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleShittahPreset') && ueHeader.includes('ShittahPresets'),
+    'TemplePackData.h must declare FTempleShittahPreset & ShittahPresets');
+  assert.ok(ueCpp.includes('ShittahPresets') || ueCpp.includes('presets'),
+    'TemplePackData.cpp must load ShittahPresets');
+  assert.ok(ueSlate.includes('Pack.ShittahPresets') && ueSlate.includes('TEXT("preset")'),
+    'TemplePackSlateOverlay.cpp must render ShittahPresets buttons');
+  for (const [label, text] of [
+    ['TemplePackHud.cs', unityHud],
+    ['TemplePackSlateOverlay.cpp', ueSlate],
+  ]) {
+    for (const m of text.matchAll(/(?:T\("[^"]*",\s*"([^"]*)"\)|TEXT\("([^"]*[\u0590-\u05FF][^"]*)"\))/g)) {
+      const heStr = m[1] ?? m[2] ?? '';
+      assert.ok(!/[A-Za-z]/.test(heStr), `${label} Hebrew literal contains Latin characters: ${heStr}`);
+    }
+  }
+  console.log('  PASS  Unity & Unreal 9-preset Shittos parity & pure Hebrew literals');
+}
+
 async function checkPass16(vite) {
   console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
   const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -3137,6 +3225,7 @@ async function main() {
     await checkPass20(vite);
     await checkPass21(vite);
     checkPass22();
+    await checkPass23(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

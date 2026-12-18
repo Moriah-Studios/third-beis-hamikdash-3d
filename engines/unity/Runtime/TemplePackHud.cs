@@ -1782,6 +1782,68 @@ namespace ThirdBeisHaMikdash.EnginePack
             return string.Join(" · ", names);
         }
 
+        private bool _applyingPreset;
+
+        private void BuildShittahPresets()
+        {
+            IReadOnlyList<ShittahPresetData> presets = TempleStudyData.LastReadPresets;
+            if (presets == null || presets.Count == 0 || !appController.Loader.IsModular) return;
+
+            AddHeading(T("Shittah presets", "מערכות שיטות"));
+            ShittahPresetData activePreset = null;
+            for (int i = 0; i < presets.Count; i++)
+            {
+                ShittahPresetData preset = presets[i];
+                bool matched = preset.Matches(appController.Loader.CurrentShittah, appController.Loader.CurrentAmahStandard);
+                if (matched) activePreset = preset;
+                string label = preset.Name?.Get(Lang);
+                if (string.IsNullOrEmpty(label)) label = preset.Id;
+                GameObject btn = CreateButton($"ShittahPreset_{preset.Id}", _content, label,
+                    () => ApplyShittahPreset(preset), matched ? ButtonStyle.Active : ButtonStyle.Plain, out _, out _);
+                btn.GetComponent<Button>().interactable = !appController.IsBusy && !_applyingPreset && !matched;
+            }
+            if (activePreset != null)
+            {
+                string summary = activePreset.Summary?.Get(Lang);
+                if (!string.IsNullOrEmpty(summary)) AddParagraph(summary, _m.Small, Ivory);
+                foreach (BilingualTextData cite in activePreset.Citations)
+                {
+                    string line = cite?.Get(Lang);
+                    if (!string.IsNullOrEmpty(line)) AddParagraph(line, _m.Small, Dim);
+                }
+            }
+        }
+
+        private async void ApplyShittahPreset(ShittahPresetData preset)
+        {
+            TemplePackLoader loader = appController != null ? appController.Loader : null;
+            if (preset == null || loader == null || !loader.IsModular || appController.IsBusy || _applyingPreset) return;
+
+            var next = new Dictionary<string, string>(loader.CurrentShittah, StringComparer.Ordinal);
+            foreach (KeyValuePair<string, string> pair in preset.Options)
+            {
+                if (pair.Key != "amahStandard" && loader.CurrentShittah.ContainsKey(pair.Key))
+                    next[pair.Key] = pair.Value;
+            }
+            _applyingPreset = true;
+            RefreshUi();
+            try
+            {
+                if (preset.Options.TryGetValue("amahStandard", out string amah) && !string.IsNullOrEmpty(amah))
+                    loader.ApplyAmahStandard(amah);
+                await loader.ApplyShittahAsync(next);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[TemplePackHud] Failed to apply preset '{preset.Id}': {ex.Message}", this);
+            }
+            finally
+            {
+                _applyingPreset = false;
+                if (this != null) RefreshUi();
+            }
+        }
+
         private void BuildModularSettings()
         {
             TemplePackLoader loader = appController.Loader;
@@ -1815,6 +1877,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
 
             if (_content.childCount == start) AddHeading(T("Shittos", "שיטות"));
+            BuildShittahPresets();
             if (!string.IsNullOrEmpty(era))
                 AddParagraph(T("Relevant to " + EraName(era), "רלוונטי לתקופה זו"), _m.Head, Gold);
             BuildAmahStandards();

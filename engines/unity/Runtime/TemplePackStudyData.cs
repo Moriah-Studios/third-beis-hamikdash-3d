@@ -100,6 +100,35 @@ namespace ThirdBeisHaMikdash.EnginePack
         public BilingualTextData Citation;
     }
 
+    /// <summary>One bundled preset of Shittah options in data/shittos.json.</summary>
+    public sealed class ShittahPresetData
+    {
+        public string Id = "";
+        public BilingualTextData Name;
+        public BilingualTextData Summary;
+        public BilingualTextData[] Citations = Array.Empty<BilingualTextData>();
+        public Dictionary<string, string> Options = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        public bool Matches(IReadOnlyDictionary<string, string> current, string currentAmahStandard = null)
+        {
+            if (current == null || Options == null || Options.Count == 0) return false;
+            int compared = 0;
+            foreach (KeyValuePair<string, string> pair in Options)
+            {
+                if (pair.Key == "amahStandard" && !string.IsNullOrEmpty(currentAmahStandard))
+                {
+                    compared++;
+                    if (currentAmahStandard != pair.Value) return false;
+                    continue;
+                }
+                if (!current.TryGetValue(pair.Key, out string active)) continue;
+                compared++;
+                if (active != pair.Value) return false;
+            }
+            return compared > 0;
+        }
+    }
+
     public sealed class ShittahControlData
     {
         public string Key;
@@ -525,10 +554,45 @@ namespace ThirdBeisHaMikdash.EnginePack
         // data/shittos.json
         // ------------------------------------------------------------------
 
+        /// <summary>Most recently parsed SHITTAH_PRESETS from data/shittos.json.</summary>
+        public static IReadOnlyList<ShittahPresetData> LastReadPresets { get; private set; } = Array.Empty<ShittahPresetData>();
+
+        public static List<ShittahPresetData> ReadShittahPresets(string json)
+        {
+            var presets = new List<ShittahPresetData>();
+            PackJson root = PackJson.Parse(json);
+            foreach (PackJson item in root["SHITTAH_PRESETS"].Items)
+            {
+                var options = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (KeyValuePair<string, PackJson> member in item["options"].Members)
+                {
+                    if (member.Value.Exists) options[member.Key] = member.Value.TextOr("");
+                }
+                string[] enCites = item["en"]["citations"].Array(v => v.TextOr(""));
+                string[] heCites = item["he"]["citations"].Array(v => v.TextOr(""));
+                int citeCount = Math.Max(enCites.Length, heCites.Length);
+                var citations = new BilingualTextData[citeCount];
+                for (int i = 0; i < citeCount; i++)
+                {
+                    citations[i] = Say(i < enCites.Length ? enCites[i] : "", i < heCites.Length ? heCites[i] : "");
+                }
+                presets.Add(new ShittahPresetData
+                {
+                    Id = item["id"].TextOr(""),
+                    Name = Say(item["en"]["name"].TextOr(""), item["he"]["name"].TextOr("")),
+                    Summary = Say(item["en"]["summary"].TextOr(""), item["he"]["summary"].TextOr("")),
+                    Citations = citations,
+                    Options = options
+                });
+            }
+            return presets;
+        }
+
         public static List<ShittahControlData> ReadShittos(string json)
         {
             var controls = new List<ShittahControlData>();
-            foreach (PackJson item in PackJson.Parse(json)["SHITTAH_CONTROLS"].Items)
+            PackJson root = PackJson.Parse(json);
+            foreach (PackJson item in root["SHITTAH_CONTROLS"].Items)
             {
                 string[] values = item["values"].Array(v => v.Text);
                 var options = new List<ShittahOptionData>();
@@ -551,6 +615,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                     Focus = ReadCamera(item["focusAmos"])
                 });
             }
+            LastReadPresets = ReadShittahPresets(json);
             return controls;
         }
 

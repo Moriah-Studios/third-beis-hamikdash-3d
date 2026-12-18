@@ -261,6 +261,22 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleChoice
 };
 
 USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleShittahPreset
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Id;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Name;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleText Summary;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TArray<FTempleText> Citations;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    TMap<FString, FString> Options;
+};
+
+USTRUCT(BlueprintType)
 struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleVfxAnchor
 {
     GENERATED_BODY()
@@ -472,6 +488,7 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleData
     TArray<FTempleTzafonStrip> Strips;
     TArray<FTempleSequenceStage> Stages;
     TArray<FTempleChoice> Choices;
+    TArray<FTempleShittahPreset> ShittahPresets;
     TArray<FTempleProgram> Programs;
     TMap<FString, FTempleText> Commentaries;
     TMap<FString, FTempleText> ClassroomNotes;

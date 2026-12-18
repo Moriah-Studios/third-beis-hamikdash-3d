@@ -44,6 +44,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'The Unity and Unreal Engine apps gain matching study and navigation tools, with moving fire and water.',
       'Higher-tier visual polish unlocks 512 normal and ORM maps, WebGPU water caustics parity, animated Shiloach Pool, Azarah Amah channel, and Beis HaMoked Mikveh water, zero-cost baked contact AO, architectural micro-LOD (quoins, dentils, step nosings, chamfered merlons, Mughrabi Gate corbels), and a faster ContactShadePass.',
       'Rendering and visual upgrade: over 30% fewer draw calls via merged Azarah sunbeams, lamp glows, and coalesced Jerusalem landmarks; automatic culling of unseen subterranean tunnels and the closed Devir; crisp Kotel Plaza masonry; richer five-tone Judean limestone and terraced hillsides; sculpted Yisrael mantle and woven tashbetz linen with soft ground contact shadows; warm vaulted oil-lamp interiors; and preserved Safari GPU memory hygiene.',
+      'Pass #23 polish & performance: cross-section, crowd, distant-figure, and altar-fire batching cut draw calls by over 40% in Bayis Shlishi and streamline Bayis Sheni; tri-planar limestone and earth micro-detail sharpens close-up slopes in WebGL2 & WebGPU with zero extra textures; calibrated interior gold and Keilim marble veining enrich the Sanctuary & Studio; Western Wall gates gain recessed timber/iron doors, Beis HaTevilah gains a coursed stone Medurah and door jambs, and Unity & Unreal gain the 9-preset Shittos bar.',
     ],
     he: [
       'הבית נבנה ביתר דיוק לפי משנה תורה ופירוש המשנה לרמב״ם: דלתות מתקפלות כמין איצטרמיטה כדעת רבי יהודה, צורת הארי לפי הרמב״ם והרובדים שבכותלי האולם.',
@@ -61,6 +62,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       'ביישומים במנועי יוניטי ואנריאל נוספו כלי לימוד וניווט תואמים, עם אש ומים בתנועה.',
       'שדרוג חזותי ברמות האיכות הגבוהות פותח מפות עומק וחומר ברזולוציה של 512 פיקסלים, תאימות שובלי אור במים במנוע החדש, מים נעים בבריכת השילוח, באמת המים שבעזרה ובמקווה שבבית המוקד, הצללת מגע אפויה ללא עלות עיבוד נוספת, פרטי אבן ועיטור מדויקים (אבני פינה, שיני כרכוב, שפות מדרגות מעוגלות, שיני חומה קטומות ותומכות שער המוגרבים), ומעבר הצללה מהיר יותר.',
       'שדרוג ביצועים וחזותיות: הפחתה של למעלה מ־30% בקריאות הציור באמצעות איחוד קרני השמש בעזרה, הילות המנורות ומונומנטים בירושלים; הסתרה אוטומטית של מנהרות תת־קרקעיות ושל קודש הקודשים כשהם סגורים; ריצוף חד יותר ברחבת הכותל; מגוון אבן ירושלמית בחמישה גוונים וטרסות מדורגות במדרונות; גלימת ישראל מפוסלת ואריג תשבץ עם צללי מגע רכים על הקרקע; חללים מקומרים מוארים במנורות שמן חמימות; ושמירה מלאה על חיסכון הזיכרון במעבד הגרפי של ספארי.',
+      'ליטוש וביצועים: איחוד חתכי הבניין, הקהל, הדמויות המרוחקות ואש המזבח מפחית את קריאות הציור בלמעלה מ־40% בבית שלישי ומייעל את בית שני; פירוט אבן ועפר מקרוב ללא מרקמים נוספים בשני מנועי התצוגה; כיול זהב ההיכל ועורקי שיש בסטודיו הכלים; דלתות עץ וברזל שקועות בשערי הכותל המערבי, מדורת אבן מסותתת ומזוזות שער בבית הטבילה; וסרגל תשע מערכות השיטות גם ביוניטי ובאנריאל.',
     ],
   },
   {

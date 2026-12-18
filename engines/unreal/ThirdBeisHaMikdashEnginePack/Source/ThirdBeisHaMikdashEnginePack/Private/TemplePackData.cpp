@@ -630,7 +630,9 @@ bool FTempleData::Read(const FString &Root, FString &Error)
                     KliCameras.Add(V["id"].Str(), Camera(V["cameraPreset"]));
             }
         if (F.bModular)
-            for (J V : Data(TEXT("shittos"))["SHITTAH_CONTROLS"].List())
+        {
+            J ShittosJson = Data(TEXT("shittos"));
+            for (J V : ShittosJson["SHITTAH_CONTROLS"].List())
             {
                 FString Key = V["key"].Str();
                 Add(TEXT("control"), Key, Label(V["en"]["title"].Str(), V["he"]["title"].Str()), V);
@@ -646,6 +648,23 @@ bool FTempleData::Read(const FString &Root, FString &Error)
                     Choices.Last().Citation = Label(En.Get("citation"), He.Get("citation"));
                 }
             }
+            for (J PresetVal : ShittosJson["SHITTAH_PRESETS"].List(true))
+            {
+                auto &Preset = ShittahPresets.AddDefaulted_GetRef();
+                Preset.Id = PresetVal["id"].Str();
+                J PresetEn = PresetVal["en"];
+                J PresetHe = PresetVal["he"];
+                Preset.Name = Label(PresetEn["name"].Str(), PresetHe["name"].Str());
+                Preset.Summary = Label(PresetEn.Get("summary"), PresetHe.Get("summary"));
+                auto PresetEnCites = PresetEn["citations"].List(true);
+                auto PresetHeCites = PresetHe["citations"].List(true);
+                for (int32 CiteIdx = 0; CiteIdx < FMath::Max(PresetEnCites.Num(), PresetHeCites.Num()); ++CiteIdx)
+                    Preset.Citations.Add(Label(PresetEnCites.IsValidIndex(CiteIdx) ? Cite(PresetEnCites[CiteIdx]) : FString(),
+                                               PresetHeCites.IsValidIndex(CiteIdx) ? Cite(PresetHeCites[CiteIdx]) : FString()));
+                if (PresetVal["options"].Has())
+                    Preset.Options = PresetVal["options"].Map();
+            }
+        }
         return true;
     }
     catch (const FString &Why)

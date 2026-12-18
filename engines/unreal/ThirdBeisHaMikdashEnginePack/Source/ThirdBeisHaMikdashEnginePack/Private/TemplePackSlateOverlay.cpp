@@ -177,6 +177,34 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
         bCompact = false;
         L->StartProgram(Group, Id);
     }
+    else if (Group == "preset")
+    {
+        const FTempleShittahPreset *Preset = L->GetPack().ShittahPresets.FindByPredicate(
+            [&](const FTempleShittahPreset &PresetEntry) { return PresetEntry.Id == Id; });
+        if (Preset)
+        {
+            FString LastKey;
+            FString LastVal;
+            for (const auto &Opt : Preset->Options)
+            {
+                if (Opt.Key == TEXT("amahStandard"))
+                {
+                    L->ApplyAmahStandard(Opt.Value);
+                    continue;
+                }
+                const bool bValid = L->Options.Contains(Opt.Key) && L->GetPack().Choices.ContainsByPredicate(
+                    [&](const FTempleChoice &ChoiceEntry) { return ChoiceEntry.ControlId == Opt.Key && ChoiceEntry.Id == Opt.Value; });
+                if (bValid)
+                {
+                    L->Options.Add(Opt.Key, Opt.Value);
+                    LastKey = Opt.Key;
+                    LastVal = Opt.Value;
+                }
+            }
+            if (!LastKey.IsEmpty())
+                L->ApplyShittah(LastKey, LastVal);
+        }
+    }
     else L->ApplyShittah(Group, Id);
     Revision = INDEX_NONE;
 }
@@ -294,6 +322,39 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
     }
     if (Tab == "settings" || Tab == "control")
     {
+        if (Tab == "control" && !Pack.ShittahPresets.IsEmpty())
+        {
+            Heading(bHebrew ? TEXT("מערכות שיטות") : TEXT("Shittah presets"), true);
+            const FTempleShittahPreset *ActivePreset = nullptr;
+            for (const auto &Preset : Pack.ShittahPresets)
+            {
+                bool bMatched = !Preset.Options.IsEmpty();
+                int32 ComparedKeys = 0;
+                for (const auto &Opt : Preset.Options)
+                {
+                    const FString *CurrentVal = Loader->Options.Find(Opt.Key);
+                    if (!CurrentVal)
+                        continue;
+                    ++ComparedKeys;
+                    if (*CurrentVal != Opt.Value)
+                    {
+                        bMatched = false;
+                        break;
+                    }
+                }
+                bMatched = bMatched && ComparedKeys > 0;
+                if (bMatched)
+                    ActivePreset = &Preset;
+                Menu->AddSlot().AutoHeight().Padding(2, 2, 7, 2)
+                    [Button(Local(Preset.Name), TEXT("preset"), Preset.Id, bMatched)];
+            }
+            if (ActivePreset)
+            {
+                Heading(Local(ActivePreset->Summary));
+                for (const auto &PresetCite : ActivePreset->Citations)
+                    Heading(Local(PresetCite));
+            }
+        }
         if (Tab == "control" && !Loader->ActiveEra.IsEmpty())
         {
             const auto *Era = Pack.Choices.FindByPredicate([&](const FTempleChoice &C) {
