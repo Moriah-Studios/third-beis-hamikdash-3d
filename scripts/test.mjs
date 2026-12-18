@@ -2486,6 +2486,65 @@ async function checkPass20(vite) {
   console.log('  PASS  Baked contact AO, drafted quoins, cornice dentils, beveled step nosings, chamfered merlons & Mughrabi corbels');
 }
 
+async function checkPass21(vite) {
+  console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
+  const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { readingHome, readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+
+  // 1. setEra must exit present_only when explicitly selecting an era (fly = true).
+  const setEraMatch = mainSrc.match(/const setEra = \(next: TempleEraId, fly: boolean\): void => \{([\s\S]*?)\n  \};/);
+  assert.ok(setEraMatch, 'Could not locate setEra in src/main.ts');
+  assert.ok(
+    setEraMatch[1].includes("if (fly && today === 'present_only') setPresentDay('off');"),
+    'setEra must exit present_only when fly is true (including clicking the active era)',
+  );
+  // Must run before `if (changed)` so clicking the already-selected era while in present_only also exits it.
+  const exitIdx = setEraMatch[1].indexOf("if (fly && today === 'present_only') setPresentDay('off');");
+  const changedIdx = setEraMatch[1].indexOf('if (changed)');
+  assert.ok(exitIdx < changedIdx, 'setEra present_only exit must execute before the `if (changed)` guard');
+  console.log('  PASS  setEra exits present_only on explicit era selection (before changed guard)');
+
+  // 2. setShittah must keep the current era on presets/resets when at least one changed reading applies there.
+  const setShittahMatch = mainSrc.match(/const setShittah = \(options: Partial<ShittahOptions>\): void => \{([\s\S]*?)\n  \};/);
+  assert.ok(setShittahMatch, 'Could not locate setShittah in src/main.ts');
+  const body = setShittahMatch[1];
+  assert.ok(
+    !body.includes("if (away) setEra(Object.keys(options).length === 1 ? readingHome(away.key, era) : 'bayis_shlishi', false);"),
+    'Old preset era-yank ternary must be removed from setShittah',
+  );
+  assert.ok(
+    body.includes('if (Object.keys(options).length === 1)')
+      && body.includes('if (away) setEra(readingHome(away.key, era), false);')
+      && body.includes("else if (changed.length > 0 && changed.every(({ key }) => !readingShownIn(key, era)))")
+      && body.includes("setEra('bayis_shlishi', false);"),
+    'setShittah must jump only for single hidden toggles or presets where zero changed readings apply in the current era',
+  );
+
+  // Verify the era-switch decision across representative cases.
+  const nextEraFor = (era, current, options) => {
+    const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== current[key]);
+    const away = changed.find(({ key }) => !readingShownIn(key, era));
+    if (Object.keys(options).length === 1) return away ? readingHome(away.key, era) : era;
+    if (changed.length > 0 && changed.every(({ key }) => !readingShownIn(key, era))) return 'bayis_shlishi';
+    return era;
+  };
+  const rambamRebbe = SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe');
+  const tosefos = SHITTAH_PRESETS.find((p) => p.id === 'tosefos_yom_tov');
+  assert.ok(rambamRebbe && tosefos, 'Expected rambam_rebbe and tosefos_yom_tov presets');
+  assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, rambamRebbe.options), 'bayis_sheni',
+    'rambam_rebbe preset must stay in bayis_sheni');
+  assert.equal(nextEraFor('bayis_sheni', rambamRebbe.options, DEFAULT_SHITTAH), 'bayis_sheni',
+    'Resetting from rambam_rebbe must stay in bayis_sheni');
+  assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, tosefos.options), 'bayis_shlishi',
+    'Preset with zero bayis_sheni controls should switch to bayis_shlishi');
+  assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, { ezrasNashim: 'included' }), 'bayis_shlishi',
+    'Single Bayis Shlishi toggle from bayis_sheni should switch to bayis_shlishi');
+  assert.equal(nextEraFor('bayis_shlishi', DEFAULT_SHITTAH, { taimPlan: 'rambam_nested' }), 'bayis_sheni',
+    'Single Bayis Sheni toggle from bayis_shlishi should switch to bayis_sheni');
+  console.log('  PASS  setShittah preset/toggle era-retention matrix verified');
+}
+
 async function checkPass16(vite) {
   console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
   const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
@@ -2878,6 +2937,7 @@ async function main() {
     await checkPass18(vite);
     await checkPass19(vite);
     await checkPass20(vite);
+    await checkPass21(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

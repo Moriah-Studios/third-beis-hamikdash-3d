@@ -1819,6 +1819,8 @@ async function boot(): Promise<Temple> {
   const setEra = (next: TempleEraId, fly: boolean): void => {
     const prevEra = era;
     const changed = next !== era;
+    // Explicitly selecting an era (fly = true) exits "Today only" so the chosen Temple is visible.
+    if (fly && today === 'present_only') setPresentDay('off');
     // The vault closes first, so that the new era opens at the view from before it and not under the ground.
     // At the start the address may ask for both an era and the vault.
     if (changed && started && matmoniyosOn) {
@@ -1931,8 +1933,13 @@ async function boot(): Promise<Temple> {
     applyShittah(options);
     for (const { key } of changed) recordShittahExplored(key);
     const away = changed.find(({ key }) => !readingShownIn(key, era));
-    // Three readings belong to the Second House alone. A preset or a reset touches many, and stays with Bayis Shlishi.
-    if (away) setEra(Object.keys(options).length === 1 ? readingHome(away.key, era) : 'bayis_shlishi', false);
+    // Single toggle not shown in this era: jump to its home era. A preset or reset stays in the
+    // current era as long as at least one changed reading applies here, switching only if none do.
+    if (Object.keys(options).length === 1) {
+      if (away) setEra(readingHome(away.key, era), false);
+    } else if (changed.length > 0 && changed.every(({ key }) => !readingShownIn(key, era))) {
+      setEra('bayis_shlishi', false);
+    }
   };
 
   /** Counts what the viewer asked for, so that a festival that loads slowly does not open over a later choice. */
