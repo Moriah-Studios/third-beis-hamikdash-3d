@@ -603,8 +603,8 @@ const ERA_OVERVIEW: Readonly<Record<EarlierEra, Bilingual>> = {
 const view = (pos: Vec3, target: Vec3, fov: number): View => ({ pos, target, fov })
 
 const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`.
-  korban_olah_semichah: view([-65.4, 4.14, -2], [-59.2, 1.44, -7.8], 48),
+  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card.
+  korban_olah_semichah: view([-64.6, 4.54, -0.2], [-57.4, 1.44, -7.4], 50),
   // From the west, past the south-western corner, clear of the ramp and of the Kiyor.
   korban_olah_zerikah: view([-67.65, 5.79, -1.77], [-61.7, 1.4, 2.2], 50),
   // From the east, north of the ramp and above its edge, onto the east face of the south-eastern horn, past the Kohen who stands south of it.
@@ -620,8 +620,8 @@ const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
 }
 
 const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`.
-  korban_olah_semichah: view([-18.8, 4.16, -14], [-12.6, 1.46, -19.8], 48),
+  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card.
+  korban_olah_semichah: view([-18.0, 4.56, -12.2], [-10.8, 1.46, -19.4], 50),
   korban_olah_zerikah: view([-31.14, 7.38, 16.22], [-22.5, 3.6, 9.5], 50),
   korban_chatas_karnos: view([2.33, 14.24, 16.11], [-4.2, 9.6, 9.2], 50),
   // East of the golden altar, between the rows of tables and lamps, toward the Devir.
@@ -635,8 +635,8 @@ const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
 }
 
 const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`.
-  korban_olah_semichah: view([-28.4, 20.14, -17.9], [-22.2, 17.44, -23.7], 48),
+  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card and altar north edge (z < -16.5).
+  korban_olah_semichah: view([-27.6, 20.54, -17.2], [-20.4, 17.44, -23.5], 50),
   // South of the Ulam steps and east of the Kiyor, high enough to pass over the Kohen at the laver.
   korban_olah_zerikah: view([-35.68, 25.81, 24.6], [-28, 18.5, 15], 50),
   korban_chatas_karnos: view([7.86, 30.08, 20.86], [0.5, 24.4, 13.5], 50),
@@ -647,12 +647,12 @@ const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([4.13, 20.64, -47.61], [-8.1, 17.74, -46.28], 48),
   korban_menachos: view([-31, 23.5, 26], [-28.6, 17.2, 15.5], 48),
-  korban_haof: view([6.4, 26, 21.5], [1.5, 23.6, 14.5], 50),
+  korban_haof: view([9.0, 26.2, 19.6], [1.5, 23.6, 14.5], 50),
 }
 
 const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`.
-  korban_olah_semichah: view([-15.4, 8.1, -17.9], [-9.2, 5.4, -23.7], 48),
+  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card and altar north edge (z < -16.5).
+  korban_olah_semichah: view([-14.6, 8.5, -17.2], [-7.4, 5.4, -23.5], 50),
   // From the south-west, west of the Kevesh tables and south of the Kiyor.
   korban_olah_zerikah: view([-22.68, 9.9, 22.68], [-15, 6.2, 15], 50),
   // From the south-east, above the east side ramp, onto the south-eastern horn.
@@ -664,7 +664,7 @@ const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([17.13, 8.6, -44.61], [4.9, 5.7, -43.28], 48),
   korban_menachos: view([-22, 9.4, 23.5], [-15.4, 5.2, 15.4], 48),
-  korban_haof: view([19.5, 14.3, 21.5], [14.5, 11.8, 14.5], 50),
+  korban_haof: view([22.1, 14.5, 19.6], [14.5, 11.8, 14.5], 50),
 }
 
 const VIEWS_BY_ERA: Readonly<Record<TempleEraId, Readonly<Record<KorbanStageKind, View>>>> = {

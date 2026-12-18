@@ -76,7 +76,7 @@ export const MOUNT_APPROACHES: readonly MountApproachSpec[] = [
   { id: 'south', kind: 'stairs', axis: 'z', from: TERRACE_OUTER, to: 216, cross: 0, halfWidth: 7, yFrom: APPROACH_LEVEL, yTo: -34.8, spans: 4 },
   { id: 'north', kind: 'viaduct', axis: 'z', from: -TERRACE_OUTER, to: -374, cross: 0, halfWidth: 5, yFrom: APPROACH_LEVEL, yTo: APPROACH_LEVEL, spans: 10 },
   { id: 'west', kind: 'viaduct', axis: 'x', from: -TERRACE_OUTER, to: -396, cross: 0, halfWidth: 5, yFrom: APPROACH_LEVEL, yTo: APPROACH_LEVEL, spans: 11 },
-  { id: 'east', kind: 'stairs', axis: 'x', from: TERRACE_OUTER, to: 196, cross: -18, halfWidth: 3.75, yFrom: APPROACH_LEVEL, yTo: -49.6, spans: 4 },
+  { id: 'east', kind: 'stairs', axis: 'x', from: TERRACE_OUTER, to: 196, cross: -18, halfWidth: 5.0, yFrom: APPROACH_LEVEL, yTo: -49.6, spans: 4 },
 ];
 
 const SKY_RADIUS = 6000;
@@ -1318,7 +1318,7 @@ function rockGeometry(level: number): THREE.BufferGeometry {
   roughen(g, 0.55, 1.15, 21);
   g.scale(1.25, 0.62, 0.95);
   g.computeVertexNormals();
-  return tint(g, [0.34, 0.28, 0.20], [0.66, 0.59, 0.46], 0);
+  return tint(g, [0.30, 0.25, 0.18], [0.56, 0.49, 0.38], 0);
 }
 
 export interface JerusalemTerrainOptions {
@@ -1510,11 +1510,17 @@ export function buildJerusalemTerrain(
   const outer = PLATFORM_HALF + APRON_WIDTH;
   let lowest = 0;
   for (let t = -outer; t <= outer; t += 6) {
-    lowest = Math.min(lowest, terrainHeightAt(outer, t), terrainHeightAt(-outer, t), terrainHeightAt(t, outer), terrainHeightAt(t, -outer));
+    lowest = Math.min(
+      lowest,
+      terrainHeightAt(outer, t), terrainHeightAt(outer + 6, t),
+      terrainHeightAt(-outer, t), terrainHeightAt(-outer - 6, t),
+      terrainHeightAt(t, outer), terrainHeightAt(t, -outer),
+    );
   }
   const stone = materials.jerusalemLimestone;
   const blockTile: [number, number] = [7.2, 7.2]; // courses of 1.2 m, larger than in the buildings
-  const stages = Math.ceil((APPROACH_LEVEL - lowest) / stage) + 1;
+  // Extra 12 m footing margin keeps the east retaining wall solidly rooted into the steep Kidron slope.
+  const stages = Math.ceil((APPROACH_LEVEL - (lowest - 12)) / stage) + 1;
   const wallParts: THREE.BufferGeometry[] = [];
   const westBridgeParts: THREE.BufferGeometry[] = [];
   const addStone = (target: THREE.BufferGeometry[], g: THREE.BufferGeometry) => {
@@ -1632,6 +1638,26 @@ export function buildJerusalemTerrain(
         arch.translate(spec.axis === 'x' ? bayMid : spec.cross, 0, spec.axis === 'x' ? spec.cross : bayMid);
         addStone(target, arch);
       }
+      // Monumental limestone hillside abutment + stepped wing piers so viaducts never terminate abruptly in bare slope.
+      const ab0 = spec.to - dir * 1.4;
+      const ab1 = spec.to + dir * 6.4;
+      const abBot = Math.min(deckY - 8, groundUnder(spec.to + dir * 6) - 6);
+      const wingHalf = fullWidth / 2 + 2.2;
+      placeBox(ab0, ab1, abBot, deckY - 0.04, spec.cross - wingHalf, spec.cross + wingHalf);
+      for (const s of [-1, 1] as const) {
+        const pMid = spec.cross + s * (spec.halfWidth + 1.35);
+        placeBox(ab0, ab1, deckY, deckY + 1.55, pMid - 1.1, pMid + 1.1);
+        placeBox(ab0 - dir * 0.2, ab1 + dir * 0.2, deckY + 1.55, deckY + 1.85, pMid - 1.3, pMid + 1.3);
+        // Outer descending wing cheek wall bedding the abutment into the ridge.
+        const wStart = spec.to + dir * 6.4;
+        const wEnd = spec.to + dir * 13.0;
+        const wBot = Math.min(deckY - 6, groundUnder(wEnd) - 6);
+        const wMid = spec.cross + s * (spec.halfWidth + 2.1);
+        placeBox(wStart, wEnd, wBot, deckY - 0.15, wMid - 0.9, wMid + 0.9);
+      }
+      const apronEnd = spec.to + dir * 13.0;
+      const apronBot = Math.min(deckY - 6, groundUnder(apronEnd) - 6);
+      placeBox(ab1, apronEnd, apronBot, deckY - 0.08, spec.cross - wingHalf, spec.cross + wingHalf);
     } else {
       // Monumental stepped pilgrim staircase with broad landings, arched piers underneath, and stepped parapets.
       const totalDrop = spec.yFrom - spec.yTo;
@@ -1642,7 +1668,7 @@ export function buildJerusalemTerrain(
         const a0 = spec.from + dir * i * tread;
         const a1 = spec.from + dir * (i + 1) * tread + dir * 0.06;
         const yTop = spec.yFrom - i * rise;
-        const yGround = Math.min(yTop - 2.6, groundUnder((a0 + a1) / 2) - 3.5);
+        const yGround = Math.min(yTop - 3.6, groundUnder((a0 + a1) / 2) - 6.0);
         // Solid stone masonry bed beneath each broad tread.
         placeBox(a0, a1, yGround, yTop, spec.cross - fullWidth / 2, spec.cross + fullWidth / 2);
         // Stepped cheek parapets on both flanks.
@@ -1654,8 +1680,8 @@ export function buildJerusalemTerrain(
       }
       // Foot apron blending cleanly into the hillside.
       const footStart = spec.to;
-      const footEnd = spec.to + dir * 4.5;
-      const footGround = groundUnder(footEnd) - 3;
+      const footEnd = spec.to + dir * 6.5;
+      const footGround = groundUnder(footEnd) - 6;
       placeBox(footStart, footEnd, footGround, spec.yTo, spec.cross - fullWidth / 2, spec.cross + fullWidth / 2);
     }
   };

@@ -320,7 +320,7 @@ function makeMats(lib: MaterialLibrary) {
   }
   const basic = (p: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial => { const m = new THREE.MeshBasicMaterial(p); owned.push(m); return m }
   const decal = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } as const
-  const glow = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide } as const
+  const glow = { transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide, ...decal } as const
   return {
     owned,
     textures: [splatTexture.texture] as THREE.Texture[],
@@ -331,9 +331,9 @@ function makeMats(lib: MaterialLibrary) {
     bloodFree: std({ name: 'korban blood, in the air', color: 0xc4101f, roughness: 0.3, emissive: 0x380505 }),
     /** An irregular splatter and its drips, and the finger-dab of the Chatas, cut out by an alpha mask (no rectangle shows). */
     splat: std({ name: 'korban blood splatter', color: 0xffffff, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.3, emissive: 0x240303, ...decal }),
-    glow: basic({ name: 'halachic mark', color: 0xffc94f, opacity: 0.78, ...glow }),
-    glowSoft: basic({ name: 'halachic field', color: 0xffe7a0, opacity: 0.26, ...glow }),
-    glowTarget: basic({ name: 'halachic target', color: 0xffa23a, opacity: 0.4, ...glow }),
+    glow: basic({ name: 'halachic mark', color: 0xc98818, opacity: 0.62, ...glow }),
+    glowSoft: basic({ name: 'halachic field', color: 0xd9a134, opacity: 0.2, ...glow }),
+    glowTarget: basic({ name: 'halachic target', color: 0xb85c18, opacity: 0.56, ...glow }),
     skin: std({ name: 'korban skin', color: 0xc48c62, roughness: 0.72 }),
     hair: std({ name: 'korban hair', color: 0x2b1e16, roughness: 0.9 }),
     beard: std({ name: 'korban beard', color: 0x3a2a1e, roughness: 0.95 }),
@@ -908,18 +908,32 @@ function buildSemichah(c: Ctx): void {
   // Kodshei Kodashim are slaughtered in the north: at the rings of the later House, north of the altar before it.
   const ring = s.rings ? s.rings.reduce((best, r) => (Math.hypot(r[0] - at[0], r[2] - at[2]) < Math.hypot(best[0] - at[0], best[2] - at[2]) ? r : best)) : null
   const spot: P3 = ring ? [ring[0], s.base, ring[2]] : [at[0], at[1], at[2]]
+  const clampReach = (at: THREE.Vector3, yaw: number, sx: -1 | 1, target: THREE.Vector3, max = 0.52): THREE.Vector3 => {
+    const shoulder = new THREE.Vector3(sx * 0.2, 1.37, 0).applyAxisAngle(_u, yaw).add(at)
+    const d = target.clone().sub(shoulder)
+    const len = d.length()
+    return len > max ? shoulder.addScaledVector(d, max / len) : target.clone()
+  }
   const bull = beast(c, 'bull', spot, 0, f.base.g)
   bull.name = 'korban_olah'
   const head = m3(spot).add(new THREE.Vector3(0.0, 1.3, 1.2))
   // The owner stands east of the head, facing west, with both hands on it. Vayikra 1:4.
-  const owner = m3([spot[0] + 1.13, spot[1], spot[2] + 2.2])
-  person(c, { at: owner, yaw: -Math.PI / 2, lean: 0.12, handR: head.clone().add(new THREE.Vector3(0.0, 0.02, -0.05)), handL: head.clone().add(new THREE.Vector3(0.0, 0.0, 0.07)) }, f.crew.g)
-  // The Kohen stands north-east of the beast with a clean Mizrak.
-  const kohen = m3([spot[0] + 3.2, spot[1], spot[2] - 1.6])
-  const bowlAt = kohen.clone().add(new THREE.Vector3(-0.22, 1.05, -0.2))
+  const owner = m3([spot[0] + 1.02, spot[1], spot[2] + 2.4])
+  const ownerYaw = -Math.PI / 2
   person(c, {
-    at: kohen, yaw: facing(kohen, m3(spot)), kohen: true, handR: bowlAt.clone().add(new THREE.Vector3(0, 0.03, 0.06)), handL: bowlAt.clone().add(new THREE.Vector3(0.03, -0.03, -0.06)),
-    carry: (b) => mizrak(c, b, bowlAt.clone().sub(kohen).applyAxisAngle(_u, -facing(kohen, m3(spot))), { metal: M.gold }),
+    at: owner, yaw: ownerYaw, lean: 0.1,
+    handR: clampReach(owner, ownerYaw, -1, head.clone().add(new THREE.Vector3(0.0, 0.02, -0.05)), 0.52),
+    handL: clampReach(owner, ownerYaw, 1, head.clone().add(new THREE.Vector3(0.0, 0.0, 0.07)), 0.52),
+  }, f.crew.g)
+  // The Kohen stands north-east of the beast with a clean Mizrak held naturally in front of his chest.
+  const kohen = m3([spot[0] + 3.2, spot[1], spot[2] - 1.6])
+  const kohenYaw = facing(kohen, m3(spot))
+  const bowlLocal = new THREE.Vector3(0, 1.05, 0.34)
+  person(c, {
+    at: kohen, yaw: kohenYaw, kohen: true,
+    handR: new THREE.Vector3(-0.11, 1.06, 0.34).applyAxisAngle(_u, kohenYaw).add(kohen),
+    handL: new THREE.Vector3(0.11, 1.04, 0.34).applyAxisAngle(_u, kohenYaw).add(kohen),
+    carry: (b) => mizrak(c, b, bowlLocal, { metal: M.gold }),
   }, f.crew.g)
   // Classroom: a soft ring of light round the northern place of slaughter, and a halo on each ring in the floor.
   if (ring && s.rings) {
@@ -930,23 +944,29 @@ function buildSemichah(c: Ctx): void {
     f.classroom.b.put(M.glowSoft, G.disc, xf(m3([spot[0] + 0.8, s.base + 0.03, spot[2] + 0.5]), [4.6 * A, 1, 4.6 * A]))
   }
   // Realistic: the shochet with the Chalaf at the throat, a Mizrak with blood ready for Kabbalah, and the vessels on the northern table.
-  const shochet = m3([spot[0] - 1.9, spot[1], spot[2] + 2.0])
-  const neck = m3(spot).add(new THREE.Vector3(0.1, 1.15, 1.25))
-  const knifeBase = neck.clone().add(new THREE.Vector3(-0.28, 0.05, 0))
+  const shochet = m3([spot[0] - 0.9, spot[1], spot[2] + 1.55])
+  const neck = m3(spot).add(new THREE.Vector3(0.06, 1.12, 1.18))
+  const shochetYaw = facing(shochet, neck)
+  const shochetHandR = clampReach(shochet, shochetYaw, -1, neck.clone().add(new THREE.Vector3(-0.18, 0.04, -0.02)), 0.52)
+  const shochetHandL = clampReach(shochet, shochetYaw, 1, neck.clone().add(new THREE.Vector3(-0.08, 0.1, 0.12)), 0.52)
   person(c, {
-    at: shochet, yaw: facing(shochet, neck), kohen: true, handR: knifeBase.clone().add(new THREE.Vector3(0, 0, 0)), handL: neck.clone().add(new THREE.Vector3(-0.1, 0.12, 0.15)),
+    at: shochet, yaw: shochetYaw, kohen: true, handR: shochetHandR, handL: shochetHandL,
     carry: (b) => {
-      const local = knifeBase.clone().sub(shochet).applyAxisAngle(_u, -facing(shochet, neck))
+      const local = shochetHandR.clone().sub(shochet).applyAxisAngle(_u, -shochetYaw)
       // A smooth, straight blade, longer than the width of the throat (Chullin 17b).
-      b.put(M.steel, G.box, xf(local.clone().add(new THREE.Vector3(0.0, 0, 0.26)), [0.014, 0.004, 0.52], [0, 0, 0]))
+      b.put(M.steel, G.box, xf(local.clone().add(new THREE.Vector3(0.0, 0, 0.24)), [0.014, 0.004, 0.48], [0, 0, 0]))
       b.put(M.bronze, G.cyl, xf(local.clone().add(new THREE.Vector3(0.0, 0, -0.04)), [0.014, 0.12, 0.014], [Math.PI / 2, 0, 0]))
     },
   }, f.realistic.g)
-  const receiver = m3([spot[0] + 1.2, spot[1], spot[2] + 3.6])
-  const bowlR = m3(spot).add(new THREE.Vector3(-0.1, 0.78, 1.28))
+  // Offset the blood-receiver slightly west and south of the head so the owner performing Semichah stays unobstructed.
+  const receiver = m3([spot[0] - 0.45, spot[1], spot[2] + 3.55])
+  const receiverYaw = facing(receiver, neck)
+  const bowlRLocal = new THREE.Vector3(0, 0.96, 0.34)
   person(c, {
-    at: receiver, yaw: facing(receiver, bowlR), kohen: true, handR: bowlR.clone().add(new THREE.Vector3(0.03, 0.03, 0)), handL: bowlR.clone().add(new THREE.Vector3(-0.03, -0.03, 0)),
-    carry: (b) => mizrak(c, b, bowlR.clone().sub(receiver).applyAxisAngle(_u, -facing(receiver, bowlR)), { metal: M.gold, blood: true }),
+    at: receiver, yaw: receiverYaw, kohen: true,
+    handR: new THREE.Vector3(-0.1, 0.97, 0.34).applyAxisAngle(_u, receiverYaw).add(receiver),
+    handL: new THREE.Vector3(0.1, 0.95, 0.34).applyAxisAngle(_u, receiverYaw).add(receiver),
+    carry: (b) => mizrak(c, b, bowlRLocal, { metal: M.gold, blood: true }),
   }, f.realistic.g)
   // The vessels wait on the marble table nearest to the place.
   const table: P3 = s.tables ? s.tables.reduce((best, r) => (Math.hypot(r[0] - spot[0], r[2] - spot[2]) < Math.hypot(best[0] - spot[0], best[2] - spot[2]) ? r : best)) : [spot[0] - 3.5, s.base, spot[2] - 2.4]

@@ -5870,7 +5870,6 @@ function buildEzra(store: Store): BuiltEra {
   w.about('herod_vs_ezra_renovation', () => {
     const nashimSub = lv.nashim - 0.45;
     k.slab(m.old, nz.x0, nz.x1, 0, nashimSub, -HALF, HALF);
-    for (const s of signs) k.slab(m.old, nz.x0, wx1, 0, lv.nashim, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz);
     for (const [za, zb] of [[-HALF, -5], [5, HALF]] as const) k.slab(m.old, nz.x1, wx1, 0, lv.nashim, za, zb);
     k.slab(m.old, nz.x1, wx1, 0, nashimSub, -5, 5);
     k.slab(m.fieldstone, nz.x0, nz.x1, nashimSub, lv.nashim + 0.04, -HALF, HALF);
@@ -7540,6 +7539,11 @@ function herodianPlatformAndWalls(w: Workshop): void {
   k.add(m.limestone, extrudeY(plinthPts, -1.5, -0.48, esplanadeHoles));
   k.add(m.flagstone, extrudeY(plinthPts, -0.48, 0.015, [...esplanadeHoles, sacredSquare]));
   k.slab(m.pave, -250, 250, -0.48, 0.035, -250, 250);
+  // Flush dressed limestone border curb softening the transition between the sacred 500×500 marble and outer flagstone.
+  for (const s of signs) {
+    k.slab(m.ashlar, -251.2, 251.2, 0.015, 0.09, s * 250 - 0.9, s * 250 + 0.9);
+    k.slab(m.ashlar, s * 250 - 0.9, s * 250 + 0.9, 0.015, 0.09, -250 + 0.9, 250 - 0.9);
+  }
 
   // 3. Upper perimeter enclosure walls (6 amos thick, d = 0.22..6.22 inward) + water-table belt at y = 0
 
@@ -7770,17 +7774,32 @@ function herodianChuldahGates(w: Workshop): void {
       const u1 = s < 0 ? -clearHalf : outerHalf;
       f.box(m.limestone, u0, u1, shaftFloorY - 2.6, yTarget + 0.05, exitD, shaftStartD + 0.06);
     }
-    // Barrel-vaulted stone hood above the open esplanade stairwell, wide open to daylight at north portal (d = -82.0)
-    f.cut(m.limestone, vaultArch(clearHalf, outerHalf, yTarget, hoodSpring, hoodRise, hoodTop, 14), exitD, shaftStartD, 1);
-    f.box(m.shish, -outerHalf - 0.5, outerHalf + 0.5, hoodTop, hoodTop + 0.72, exitD - 0.45, shaftStartD + 0.45);
+    // Barrel-vaulted coursed ashlar hood above the open esplanade stairwell, wide open to daylight at north portal (d = -82.0)
+    f.cut(m.ashlar, vaultArch(clearHalf, outerHalf, yTarget, hoodSpring, hoodRise, hoodTop, 14), exitD, shaftStartD, 1);
+    f.box(m.shish, -outerHalf - 0.55, outerHalf + 0.55, hoodTop, hoodTop + 0.72, exitD - 0.5, shaftStartD + 0.5);
+    // Mid-wall molded belt course along outer side walls and solid south gable (keeps north portal wide open).
+    for (const s of signs) {
+      const bx0 = s < 0 ? -outerHalf - 0.32 : clearHalf;
+      const bx1 = s < 0 ? -clearHalf : outerHalf + 0.32;
+      f.box(m.shish, bx0, bx1, yTarget + 7.2, yTarget + 7.62, exitD - 0.25, shaftStartD + 0.35);
+    }
+    f.box(m.shish, -outerHalf - 0.32, outerHalf + 0.32, yTarget + 7.2, yTarget + 7.62, shaftStartD - 0.22, shaftStartD + 1.52);
     f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.85, 14), exitD - 0.42, exitD + 0.06, 1);
+    // Corner pilasters framing the exit hood walls against the flat esplanade.
+    for (const s of signs) {
+      for (const pz of [exitD + 0.4, shaftStartD - 0.4]) {
+        const px0 = s < 0 ? -outerHalf - 0.28 : outerHalf - 0.65;
+        const px1 = s < 0 ? -outerHalf + 0.65 : outerHalf + 0.28;
+        f.box(m.shish, px0, px1, yTarget, hoodTop, pz - 0.55, pz + 0.55);
+      }
+    }
     // South gable back wall of the exit hood strictly ABOVE the esplanade deck underside (yTarget - 1.55) — OPEN below into tunnel!
-    f.box(m.limestone, -outerHalf, outerHalf, yTarget - 1.55, hoodTop, shaftStartD - 0.2, shaftStartD + 1.35);
+    f.box(m.ashlar, -outerHalf, outerHalf, yTarget - 1.55, hoodTop, shaftStartD - 0.2, shaftStartD + 1.35);
     // Flanking esplanade parapet balustrades guiding pilgrims northward onto Har HaBayis (d = -96.0..-82.0)
     for (const s of signs) {
       const u0 = s < 0 ? -outerHalf : clearHalf;
       const u1 = s < 0 ? -clearHalf : outerHalf;
-      f.box(m.limestone, u0, u1, yTarget, yTarget + 3.4, exitD - 14.0, exitD);
+      f.box(m.ashlar, u0, u1, yTarget, yTarget + 3.4, exitD - 14.0, exitD);
       f.box(m.shish, u0 - 0.15, u1 + 0.15, yTarget + 3.4, yTarget + 3.85, exitD - 14.3, exitD + 0.1);
       f.box(m.shish, u0 - 0.25, u1 + 0.25, yTarget, yTarget + 4.3, exitD - 15.8, exitD - 14.0);
     }

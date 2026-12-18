@@ -763,7 +763,8 @@ export function createSanctuaryCutaway(
           const fov = window.innerWidth < window.innerHeight ? 51 : 74;
           return { pos: [SECTION_X, 146, 152], target: [SECTION_X, 26, SECTION_Z], fov };
         }
-        return { pos: [SECTION_X, 122, 113], target: [SECTION_X, 79, SECTION_Z], fov: 62 };
+        // Pull back so the full 100-amah vertical column clears the top HUD and hint bar.
+        return { pos: [SECTION_X, 128, 148], target: [SECTION_X, 72, SECTION_Z], fov: 62 };
       }
       const { floorAmos, cam } = eraGeom(era);
       return {

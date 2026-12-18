@@ -746,11 +746,18 @@ function westernWall(stone: Masonry) {
   stone.use(DRESSED, PALE).arch(0, plaza + 2.6, -6.8, 6.6, 14, Math.PI / 2, 6.9, 12)
   stone.box(0, plaza + 11.3, -8, 14.6, 0.4, 17.6).box(0.3, plaza - 12, -7, 13.4, 13.5, 14).box(0, plaza - 12, -7, 14.6, 12.75, 14)
   stone.use(DRESSED, SHADE).box(6.6, plaza, -7, 0.4, 9.4, 13.6)
-  // Chain Gate (Shaar HaShalsheles) stone portal rising above Wilson's Arch bridgehead (center stays open).
+  // Chain Gate (Shaar HaShalsheles) monumental stone gatehouse rising above Wilson's Arch bridgehead.
   stone.use(ASHLAR, LIMESTONE)
-  for (const side of [-5.8, 5.8]) stone.box(side, plaza + 11.7, -0.8, 2.0, esplanade + 4.8 - (plaza + 11.7), 2.4)
-  stone.use(DRESSED, PALE).arch(0, esplanade - 0.3, -0.8, 4.8, 2.4, 0, 5.1, 10)
-  stone.box(0, esplanade + 4.8, -0.8, 14.0, 0.4, 2.8)
+  for (const side of [-5.8, 5.8]) {
+    stone.box(side, plaza + 11.7, -2.1, 2.0, esplanade + 4.8 - (plaza + 11.7), 4.4)
+    // Wing return cheeks anchoring the gatehouse flanks cleanly onto the bridgehead deck.
+    stone.box(side * 1.15, plaza + 11.7, -3.9, 1.4, esplanade + 0.9 - (plaza + 11.7), 2.8)
+  }
+  stone.use(DRESSED, PALE).arch(0, esplanade - 0.3, -2.1, 4.8, 4.4, 0, 5.1, 10)
+  stone.box(0, esplanade + 4.8, -2.1, 14.2, 0.45, 4.9)
+  // Deep recessed shaded gate passage backing the arch so empty sky never shows straight through.
+  stone.use(DRESSED, SHADE).box(0, plaza + 11.7, -0.55, 9.8, esplanade + 4.7 - (plaza + 11.7), 0.7)
+  stone.use(ASHLAR, 0x9b8a6e).box(0, esplanade - 0.3, -0.25, 9.6, 5.0, 0.35)
   // A low arcade closes the court on the north.
   stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
   for (let i = 0; i < 7; i++) {
@@ -774,16 +781,46 @@ function westernWall(stone: Masonry) {
   stone.use(DRESSED, PALE).arch(0, esplanade + 2.2, -0.5, 2.4, 2.2, 0, 3.1, 10)
   stone.box(0, esplanade + 5.3, -0.5, 7.9, 0.36, 2.6)
   stone.use(DRESSED, SHADE).panel(0, esplanade, -0.16, 4.7, 4.3, Math.PI)
-  const rampSegs = 8
-  const rampDrop = esplanade - (plaza + 3.2)
-  for (let i = 0; i < rampSegs; i++) {
-    const t = i / rampSegs
-    const rz = -2.2 - t * 22.0
-    const ry = esplanade - t * rampDrop
-    stone.use(DRESSED, 0x9a7d56).box(0, ry - 0.35, rz, 2.4, 0.35, 3.25)
-    for (const edge of [-1.05, 1.05]) stone.box(edge, ry, rz, 0.16, 1.05, 3.25)
-    if (i % 2 === 1) stone.use(ASHLAR, 0x7e6d56).box(0, plaza - 0.8, rz, 0.9, ry - plaza + 0.45, 0.9)
+  // Continuous sloped timber Mughrabi Ramp descending cleanly from the gate portal to a grounded plaza landing.
+  const rampStartZ = -0.5
+  const rampRun = 23.0
+  const rampEndZ = rampStartZ - rampRun
+  const rampEndY = plaza + 3.2
+  const rampDrop = esplanade - rampEndY
+  const rampSlopeLen = Math.hypot(rampRun, rampDrop)
+  const rampPitch = -Math.atan2(rampDrop, rampRun)
+  const rampMidZ = (rampStartZ + rampEndZ) / 2
+  const rampMidY = (esplanade + rampEndY) / 2
+  const deckYAt = (z: number) => esplanade - ((rampStartZ - z) / rampRun) * rampDrop
+  // Solid continuous sloped timber deck + deep side stringers.
+  stone.use(DRESSED, 0x9a7d56)
+    .add(new THREE.BoxGeometry(2.5, 0.42, rampSlopeLen + 0.3).rotateX(rampPitch), 0, rampMidY - 0.21, rampMidZ)
+  // Continuous sloped enclosed timber side parapets & top handrails seated flush on the deck.
+  for (const edge of [-1.17, 1.17]) {
+    stone.use(DRESSED, 0x8a6d48)
+      .add(new THREE.BoxGeometry(0.16, 1.15, rampSlopeLen + 0.25).rotateX(rampPitch), edge, rampMidY + 0.56, rampMidZ)
+    stone.use(DRESSED, 0xb09064)
+      .add(new THREE.BoxGeometry(0.24, 0.14, rampSlopeLen + 0.3).rotateX(rampPitch), edge, rampMidY + 1.18, rampMidZ)
   }
+  // Five grounded trestle support bents extending cleanly from below the plaza grade up into the sloped deck.
+  for (let i = 1; i <= 5; i++) {
+    const t = i / 5.4
+    const bz = rampStartZ - t * rampRun
+    const topY = deckYAt(bz) - 0.24
+    const colH = topY - (plaza - 1.0)
+    stone.use(ASHLAR, 0x7e6d56)
+    for (const px of [-0.9, 0.9]) stone.box(px, plaza - 1.0, bz, 0.42, colH, 0.48)
+    // Transverse cap beam & mid-height tie beam bracing each bent.
+    stone.use(DRESSED, 0x745c3d).box(0, topY - 0.36, bz, 2.3, 0.34, 0.52)
+    if (colH > 4.5) stone.box(0, plaza + colH * 0.42 - 1.0, bz, 2.1, 0.24, 0.34)
+    // Concrete footing plinth anchoring the bent solidly into the plaza.
+    stone.use(ASHLAR, 0xb0a38e).box(0, plaza - 1.0, bz, 2.4, 1.35, 0.95)
+  }
+  // Solid lower stone landing abutment & stair return grounding the western end of the ramp into the plaza.
+  stone.use(ASHLAR, 0xb8a88c).box(0, plaza - 1.0, rampEndZ - 1.1, 3.0, rampEndY - (plaza - 1.0), 2.6)
+  stone.use(DRESSED, 0x8a6d48)
+  for (const edge of [-1.17, 1.17]) stone.box(edge, rampEndY, rampEndZ - 1.1, 0.18, 1.15, 2.5)
+  stone.box(0, rampEndY, rampEndZ - 2.3, 2.5, 1.15, 0.18)
   // Robinson's Arch: the courses that still project near the southwest corner.
   const [rx, rz] = along(1885)
   stone.orient(rx, rz, yaw).use(DRESSED, 0xdccba6)
@@ -1214,8 +1251,8 @@ function plantGroves(group: THREE.Group, sheet: HTMLCanvasElement) {
       const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!]
       if (g < r * 1.03 || g < b * 1.12 || g > 135 || g < 34) continue
       const tint = new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace)
-      tint.lerp(new THREE.Color(0x5d6b3c), 0.55).multiplyScalar(0.9 + random() * 0.35)
-      trees.push({ at, tint, size: 2.5 + random() * 1.5, lean: random() * Math.PI })
+      tint.lerp(new THREE.Color(0x6e7d52), 0.58).multiplyScalar(0.98 + random() * 0.28)
+      trees.push({ at, tint, size: 2.35 + random() * 1.4, lean: random() * Math.PI })
     }
   }
   // An even thinning keeps the spread of the groves.
@@ -1233,23 +1270,33 @@ function plantGroves(group: THREE.Group, sheet: HTMLCanvasElement) {
     return ball.scale(1, 0.78, 1).translate(x, y, z)
   }
   const leaves = merge([
-    crown(0.96, 0, 1.12, 0),
-    crown(0.72, 0.56, 1.48, 0.34),
-    crown(0.66, -0.48, 1.28, -0.34),
+    crown(0.96, 0, 1.62, 0),
+    crown(0.72, 0.56, 1.98, 0.34),
+    crown(0.66, -0.48, 1.78, -0.34),
   ])
+  const bark = new THREE.CylinderGeometry(0.11, 0.21, 1.35, 7).translate(0, 0.62, 0)
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b5a47, roughness: 0.94, metalness: 0 })
+  barkMat.defines = { ...barkMat.defines, TB_NO_POINT_LIGHTS: '' }
+  const trunks = new THREE.InstancedMesh(bark, barkMat, kept.length)
+  trunks.name = 'Olive trunks'
+  trunks.castShadow = false
+  trunks.receiveShadow = true
   const groves = new THREE.InstancedMesh(leaves, foliageMaterial(), kept.length)
   const pose = new THREE.Object3D()
   kept.forEach(({ at: [x, z], tint, size: s, lean }, i) => {
-    pose.position.set(x, esplanade - 0.4, z)
+    pose.position.set(x, esplanade - 0.12, z)
     pose.rotation.set(0, lean, 0)
-    pose.scale.set(s, s * 1.15, s)
+    pose.scale.set(s, s * 1.08, s)
     pose.updateMatrix()
     groves.setMatrixAt(i, pose.matrix)
     groves.setColorAt(i, tint)
+    pose.scale.set(s * 0.85, s * 0.95, s * 0.85)
+    pose.updateMatrix()
+    trunks.setMatrixAt(i, pose.matrix)
   })
   groves.name = 'Olive groves'
   groves.receiveShadow = true
-  group.add(groves)
+  group.add(trunks, groves)
   return groves
 }
 
