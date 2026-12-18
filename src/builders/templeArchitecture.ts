@@ -671,14 +671,20 @@ export class Kit {
     piece(cap, w * 1.28, y[1] - unit * 0.25, y[1], depth);
   }
 
-  /** Stepped battlements along a line. */
-  crenels(mat: Mat, axis: Axis, a: P2, centre: number, thickness: number, y: number, height: number, pitch = 3.2): void {
-    const n = Math.max(1, Math.round((a[1] - a[0]) / pitch));
-    const w = ((a[1] - a[0]) / n) * 0.31;
-    const t: P2 = [centre - thickness / 2, centre + thickness / 2];
-    for (const c of bays(a[0], a[1], n)) {
-      this.slab(mat, axis, [c - w, c + w], [y, y + height * 0.62], t);
-      this.slab(mat, axis, [c - w * 0.5, c + w * 0.5], [y + height * 0.62, y + height], t);
+  /**
+   * Battlements along a line: upright merlons of one size, each with a projecting capstone, and gaps as wide as the merlons.
+   * A merlon stands flush with each end of the line, so two lines that meet close their corner. The pitch is the nearest to `pitch` that fits.
+   */
+  crenels(mat: Mat, axis: Axis, a: P2, centre: number, thickness: number, y: number, height: number, pitch = height * 1.9): void {
+    const span = a[1] - a[0];
+    const n = Math.max(1, Math.round(span / pitch - 0.5));
+    const w = span / (n + 0.5) / 4; // half the width of a merlon
+    const cap = height * 0.2;
+    const lip = Math.min(0.07, height * 0.06);
+    for (let i = 0; i <= n; i++) {
+      const c = lerp(a[0] + w, a[1] - w, i / n);
+      this.slab(mat, axis, [c - w, c + w], [y, y + height - cap], [centre - thickness / 2, centre + thickness / 2]);
+      this.slab(mat, axis, [c - w - lip, c + w + lip], [y + height - cap, y + height], [centre - thickness / 2 - lip, centre + thickness / 2 + lip]);
     }
   }
 

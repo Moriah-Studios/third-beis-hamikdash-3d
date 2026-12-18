@@ -59,6 +59,28 @@ export interface WalkerState {
 }
 type WalkerBuffer = { -readonly [K in keyof WalkerState]: WalkerState[K] };
 /** A chapter of the film of one era. Those of the earlier eras hold their own words in both languages. */
+/**
+ * The double Parochos of Bayis Sheni (Yoma 5:1), in amos: the line of each curtain, and where the free edge of its cloth hangs.
+ * The cloth, the screens that hide the rooms behind it (templeEras.ts) and the walker's ground below all read it from here.
+ * src/specs/eras.ts declares the same bounds.
+ */
+export const AMAH_TRAKSIN = {
+  outerX: -113.05, innerX: -113.95,
+  /** The free edge at the floor, as a distance from the middle. A walker passes between it and the side wall. */
+  clearEdge: 6.2,
+  /** How far the clasp draws the edge in beyond that. The opening is widest there. */
+  gather: 0.27,
+} as const;
+
+/** The free edge of either curtain `rise` amos above the floor. It is drawn in to the clasp, and above that it widens to the side wall. */
+export function parochesEdgeAt(rise: number, clasp: number, height: number, half: number): number {
+  const { clearEdge, gather } = AMAH_TRAKSIN;
+  const { lerp, smoothstep } = THREE.MathUtils;
+  return rise < clasp
+    ? lerp(clearEdge, clearEdge - gather, smoothstep(rise, 0, clasp))
+    : lerp(clearEdge - gather, half, smoothstep(rise, clasp, height) ** 1.3);
+}
+
 export type FilmChapter = FlythroughChapter | EraFilmChapter;
 
 export interface CameraPose {
@@ -1299,9 +1321,9 @@ function ezraGround(turns: VesselTurns): Solid[] {
     ]),
     ...wall('z', -22, 22, -73, -67, lv.ulam, 76, [{ a: -5, b: 5, to: 42 }]), body(h.x0 - 0.6, -133.8, -10, 10, lv.kohanim, 76),
     // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
-    // Outer curtain at x ≈ -113.05 open on the SOUTH (+Z: z > 6.2), inner at x ≈ -113.95 open on the NORTH (-Z: z < -6.2).
-    body(-113.05, -112.88, -10, 6.2, lv.ulam, 52),
-    body(-114.12, -113.95, -6.2, 10, lv.ulam, 52),
+    // The outer curtain is open on the SOUTH (+Z), the inner one on the NORTH (-Z), each beyond `AMAH_TRAKSIN.clearEdge`.
+    body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 52),
+    body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 52),
     ...heichalVessels(floor, [-3, -1.5], turns),
   ];
 }
@@ -1552,9 +1574,9 @@ function sheniGround(turns: VesselTurns): Solid[] {
     // The thirty-eight Ta'im round the Heichal, the Mesibah and the Aliyah (with the wall of the Ulam, whose wicket opens into the north-east room).
     ...herodianHouse(),
     // Opposite-folded Double Parochos (Amah Traksin, Yoma 5:1):
-    // Outer curtain at x ≈ -113.05 open on the SOUTH (+Z: z > 6.2), inner at x ≈ -113.95 open on the NORTH (-Z: z < -6.2).
-    body(-113.05, -112.88, -10, 6.2, lv.ulam, 62),
-    body(-114.12, -113.95, -6.2, 10, lv.ulam, 62),
+    // The outer curtain is open on the SOUTH (+Z), the inner one on the NORTH (-Z), each beyond `AMAH_TRAKSIN.clearEdge`.
+    body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 62),
+    body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 62),
     ...heichalVessels(floor, [1.5, 3], turns),
   ];
 }

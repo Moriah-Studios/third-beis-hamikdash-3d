@@ -323,16 +323,17 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     exposure: 0.74, exposureIndoors: 1.10,
     bloom: 0.26, bloomThreshold: 2.3, beams: 1.0, lampGlow: 0.18, rooms: 1,
   },
-  // White marble in full sun has to stay below white, so that its joints and veins still show.
+  // White marble in full sun has to stay below white, so that its joints and veins still show. The sun is warm and the sky deep,
+  // so that the limestone keeps its honey tone in the light and the joints stay cool in the shade.
   midday: {
-    bearing: 172, elevation: 62, sunColor: [1.0, 0.93, 0.81], sunIntensity: 4.9,
+    bearing: 172, elevation: 62, sunColor: [1.0, 0.915, 0.765], sunIntensity: 4.5,
     glowBearing: 172, glowElevation: 62,
-    zenith: [0.038, 0.145, 0.49], middle: [0.13, 0.33, 0.71],
+    zenith: [0.031, 0.125, 0.45], middle: [0.115, 0.305, 0.68],
     horizonSun: [0.66, 0.76, 0.87], horizonAnti: [0.58, 0.70, 0.84],
     glow: [0.55, 0.52, 0.44], discRadiance: 40, discSize: 0.0105, moon: 0, stars: 0,
     clouds: 0.55, cloudLit: [1.35, 1.35, 1.35], cloudShade: [0.60, 0.67, 0.78],
     fogDensity: 0.00032, mist: 0.0004, mistColor: [0.74, 0.78, 0.80], hemisphere: 0.15, environment: 0.62,
-    exposure: 0.66, exposureIndoors: 1.08,
+    exposure: 0.60, exposureIndoors: 1.08,
     bloom: 0.16, bloomThreshold: 2.8, beams: 0.3, lampGlow: 0.12, rooms: 1,
   },
   // The ninth hour of a winter day, between the slaughter of the afternoon Tamid and its offering. From here

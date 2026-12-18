@@ -110,6 +110,44 @@ async function checkSceneBatches(vite) {
   base.dispose();
 }
 
+// Yoma 5:1 — enter at the south end, walk between the curtains and leave at the north end.
+async function checkParochesWalk(vite) {
+  const { AMAH_TRAKSIN, parochesEdgeAt, WalkGround, groundElevationAt } =
+    await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { outerX, innerX, clearEdge } = AMAH_TRAKSIN;
+  const middle = (outerX + innerX) / 2;
+  const edge = parochesEdgeAt(0, 11, 40, 9.75);
+  assert.equal(edge, clearEdge, 'The cloth and walk boundary must meet at the floor');
+
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+    for (const meters of [0.48, 0.576]) {
+      const walk = new WalkGround();
+      walk.setEra(era);
+      walk.setAmahMeters(meters);
+      const label = `${era} at ${meters} m`;
+      const south = edge + walk.girthAmos + 0.05;
+      const north = -south;
+      const floor = groundElevationAt(middle, 0, era, true, walk.activeReading);
+      for (const [name, x, opening] of [['outer', outerX, south], ['inner', innerX, north]]) {
+        assert.ok(!walk.blocked(x, opening, floor), `${label} ${name} opening blocked`);
+        assert.ok(walk.blocked(x, 0, floor), `${label} ${name} center open`);
+        assert.ok(walk.blocked(x, -opening, floor), `${label} ${name} wrong end open`);
+      }
+
+      const start = [outerX + 1, floor, south];
+      let at = start;
+      assert.ok(walk.holds(at), `${label} invalid starting point`);
+      const route = [[middle, south], [middle, north], [innerX - 1, north]];
+      for (const [x, z] of [...route, ...route.slice(0, -1).reverse(), [start[0], south]]) {
+        at = walk.step(at, x - at[0], z - at[2]);
+        assert.ok(Math.hypot(at[0] - x, at[1] - floor, at[2] - z) < 1e-6 && walk.holds(at),
+          `${label} expected (${x}, ${floor}, ${z}), reached (${at})`);
+      }
+    }
+  }
+  console.log('  PASS Amah Traksin: both directions in both Second Temple eras at 48 and 57.6 cm');
+}
+
 /** The Soreg/Chel Shittah specs must give a walker the same twelve steps as WalkGround; the engine-pack export asserts the same. */
 async function checkShittahChelSpecParity(vite) {
   const [{ WalkGround }, { SHITTAH_SPECS }, { compileToSolids, solidTop }, { DEFAULT_SHITTAH }] = await Promise.all([
@@ -1735,6 +1773,7 @@ async function main() {
     await checkSystemicPass8(vite);
     await checkKorbanosPass9(vite);
     await checkPass10(vite);
+    await checkParochesWalk(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

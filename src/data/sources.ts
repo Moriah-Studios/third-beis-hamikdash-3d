@@ -623,14 +623,14 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'roof_kalai_orev', category: 'architecture', titleEn: 'Ma’akeh and Kal’ei Orev', titleHe: 'מעקה וכלה עורב',
     focusAmos: view([-37, 117, 32], [-51, 108, 27], 38),
-    dimension: 'Parapet 3 amos · 1.44 m. Points 1 amah · 0.48 m',
-    summary: 'A capped parapet three amos high and two rows of gold-coloured points, one amah high, trace the roofline.',
+    dimension: 'Parapet 3 amos · 1.44 m. Blades 1 amah · 0.48 m',
+    summary: 'A capped parapet three amos high and two rows of iron blades, one amah high and drawn with gold plating, trace the roofline.',
     citations: [
       middos('4:6', 'Counts a parapet of three amos and a Kal’ei Orev of one amah in the height of the House, and records a different reckoning by R. Yehudah.'),
       house('4:3', 'Describes an iron blade one amah high that keeps birds from settling.'),
       bavli('Menachos', '107a', 'Connects the roof fitting with donations of iron.'),
     ],
-    reconciliation: 'The gilded double row is the artist’s treatment of a fitting described in iron.',
+    reconciliation: 'The sources describe the fitting in iron. The gold plating over the iron core and the double row are the artist’s treatment, in both Herod’s House and the Third.',
   },
   {
     id: 'ulam', category: 'architecture', titleEn: 'Ulam · entrance hall', titleHe: 'האולם',

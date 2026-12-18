@@ -32,6 +32,7 @@ import {
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
 import { DEFAULT_SHITTAH } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
+import { AMAH_TRAKSIN, parochesEdgeAt } from '../cinematic/flythrough';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { indexGeometry, simplifyGeometry } from '../engine/visibility';
@@ -1076,6 +1077,12 @@ interface ScreenGap { x: number; open?: number; z0?: number; z1?: number; top?: 
  * When `roofOpen?.()` is true (Sanctuary Cutaway active), interior rooms stay visible from above.
  */
 interface Screens { x0: number; x1: number; half: number; top: number; gaps: readonly ScreenGap[]; windows?: boolean; roofOpen?: () => boolean }
+
+/** The openings of the double Parochos, as wide as they are at the clasp, so that nothing in view through them is ever hidden. */
+const parochesGaps = (half: number): ScreenGap[] => {
+  const edge = AMAH_TRAKSIN.clearEdge - AMAH_TRAKSIN.gather;
+  return [{ x: AMAH_TRAKSIN.innerX, z0: -half, z1: -edge }, { x: AMAH_TRAKSIN.outerX, z0: edge, z1: half }];
+};
 
 /** So far from everything that every part shows its coarsest level. */
 const FAR_AWAY = new THREE.PerspectiveCamera();
@@ -2820,7 +2827,7 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
 /**
  * Opposite-end folded Paroches (Mishnah Yoma 5:1, Amah Traksin).
  * Spans solidly from the fixed wall (`-open * half`) past the center (`z = 0`), then folds back at its
- * free end (`open = +1` south, `-1` north) with a golden clasp ring and pin to leave a clear `gapWidth` passage.
+ * free end (`open = +1` south, `-1` north) with a golden clasp ring and pin, along the edge of `parochesEdgeAt`.
  * Uses 3 pleated surface LOD densities via `Detail` (`THREE.LOD`) so triangle count stays light.
  */
 function foldedDrape(
@@ -2832,16 +2839,11 @@ function foldedDrape(
   half: number,
   out: 1 | -1,
   open: 1 | -1,
-  { tiers = 2, depth = 0.28, gapWidth = 3.5 } = {},
+  { tiers = 2, depth = 0.28 } = {},
 ): void {
   const { smoothstep } = THREE.MathUtils;
   const clasp = y0 + Math.min(11, (y1 - y0) * 0.35);
-  const clearEdge = half - gapWidth;
-  const edge = (y: number): number => (
-    y < clasp
-      ? lerp(clearEdge + 0.12, clearEdge - 0.15, smoothstep(y, y0, clasp))
-      : lerp(clearEdge - 0.15, half, smoothstep(y, clasp, y1) ** 1.3)
-  );
+  const edge = (y: number): number => parochesEdgeAt(y - y0, clasp - y0, y1 - y0, half);
   const cloth = (nu: number, nv: number, face: number): THREE.BufferGeometry => {
     const position: number[] = [];
     const uv: number[] = [];
@@ -5068,6 +5070,8 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
     const [[r0, y0], [r1, y1]] = [bowl[i - 1]!, bowl[i]!];
     return r0 + ((r1 - r0) * (h - y0)) / (y1 - y0);
   };
+  /** The middle of a cord round the bowl, `h` above the foot of the capital. */
+  const cordRadius = (h: number): number => radius(H + h) + 0.06;
   /** `fine` is 2 beside it, 1 from some steps away, and 0 from afar. */
   const pillar = (fine: 0 | 1 | 2): Version['parts'] => shapesOf((add) => {
     const of = <T>(list: readonly [T, T, T]): T => list[fine];
@@ -5089,7 +5093,7 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
     }
     add(m.brightBronze, net.build());
     // Cords close the net above and below, and two more carry the fruit.
-    for (const h of [lo, hi, ...FRUIT_CORDS.map((y) => H + y)]) add(m.brightBronze, new THREE.TorusGeometry(radius(h) + 0.06, 0.085, of([3, 4, 6]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, h, 0));
+    for (const h of [lo, hi, ...FRUIT_CORDS.map((y) => H + y)]) add(m.brightBronze, new THREE.TorusGeometry(cordRadius(h - H), 0.085, of([3, 4, 6]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, h, 0));
     // Seven festoons of chain to each capital. I Melachim 7:17.
     if (fine) {
       const chains = new Sculpt();
@@ -5124,14 +5128,35 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
     add(m.brightBronze, lily.build());
   });
   flock(w, 'yachin-boaz', at, [{ from: 0, parts: pillar(2) }, { from: 15, parts: pillar(1) }, { from: 75, parts: pillar(0) }]);
-  // "Two hundred pomegranates in rows round about" each capital, a hundred on each of two cords. Each second one hangs lower, so that all have room.
-  const fruit = new THREE.LatheGeometry([[0.001, -0.36], [0.055, -0.3], [0.03, -0.25], [0.105, -0.17], [0.105, -0.07], [0.04, 0], [0.02, 0.14]].map(([x, y]) => new THREE.Vector2(x, y)), 6);
-  const hung = places.flatMap(([x, y, z]) => FRUIT_CORDS.flatMap((h, row) => range(100).map((i) => {
-    const a = ((i + row / 2) / 100) * TAU;
-    return mx([x + Math.cos(a) * 2.74, y + H + h - 0.08 - (i % 2) * 0.16, z + Math.sin(a) * 2.74]);
-  })));
+  // "Two hundred pomegranates in rows round about" each capital, a hundred on each of two cords. Each second one hangs lower, so that all
+  // have room. They are cast in pairs, one on a short stem and one on a long stem. Both stems start in the cord itself.
+  const apart = TAU / 100;
+  const drops = [0.08, 0.24] as const;
+  const grip = 0.07; // the stem starts this far out from the middle of the cord, inside its bronze
+  const body = 0.105;
+  /** Two fruits side by side on the cord, each on its own stem. */
+  const pair = (one: (drop: number) => THREE.BufferGeometry): THREE.BufferGeometry => {
+    const r = cordRadius(FRUIT_CORDS[0]) + grip;
+    return mergeGeometries(drops.map((drop, n) => one(drop).translate(r, 0, 0).rotateY(-n * apart).translate(-r, 0, 0)))!;
+  };
+  const turned = (sides: number, line: Profile) => (drop: number): THREE.BufferGeometry =>
+    new THREE.LatheGeometry([...line, [0.02, drop + 0.03] as const].map(([x, y]) => new THREE.Vector2(x, y - drop)), sides);
+  const fruit = pair(turned(6, [[0.001, -0.36], [0.055, -0.3], [0.03, -0.25], [body, -0.17], [body, -0.07], [0.04, 0]]));
+  const farFruit = pair(turned(4, [[0.001, -0.36], [0.12, -0.13], [0.03, 0]]));
+  const hung = places.flatMap(([x, y, z]) => FRUIT_CORDS.flatMap((h, row) => {
+    const r = cordRadius(h) + grip;
+    // Below the upper cord the bowl still swells, so the stems lean out along it until the fruit lies clear of the bronze.
+    const lean = Math.max(0, ...drops.map((drop) => {
+      const down = drop + 0.12;
+      return Math.atan2(radius(H + h - down) + body + 0.03 - r, down);
+    }));
+    return range(50).map((i) => {
+      const a = (2 * i + row / 2) * apart;
+      return mx([x + Math.cos(a) * r, y + H + h, z + Math.sin(a) * r], [0, -a, 0]).multiply(new THREE.Matrix4().makeRotationZ(lean));
+    });
+  }));
   // The bowl throws the shadow. That of the fruit would not be seen.
-  batch(w, m.brightBronze, fruit, hung, 'yachin-boaz-pomegranates', { shadow: null, far: [{ shape: new THREE.OctahedronGeometry(0.13).scale(1, 1.35, 1).translate(0, -0.15, 0), from: 24 }] });
+  batch(w, m.brightBronze, fruit, hung, 'yachin-boaz-pomegranates', { shadow: null, far: [{ shape: farFruit, from: 24 }] });
 }
 
 /**
@@ -6000,14 +6025,13 @@ function buildEzra(store: Store): BuiltEra {
   // Opposite-folded Double Parochos with 1-amah Amah Traksin corridor between them. Mishnah Yoma 5:1.
   w.about('paroches', () => {
     k.slab(w.floorGold.plate, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.75, 9.75);
-    foldedDrape(w, m.tapestry, -113.05, floor + 0.1, ceiling - 1.4, 9.75, 1, 1, { depth: 0.28, gapWidth: 3.5 });
-    foldedDrape(w, m.tapestry, -113.95, floor + 0.1, ceiling - 1.4, 9.75, -1, -1, { depth: 0.28, gapWidth: 3.5 });
+    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, floor, ceiling - 1.4, 9.75, 1, 1, { depth: 0.28 });
+    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, floor, ceiling - 1.4, 9.75, -1, -1, { depth: 0.28 });
   });
   w.screens = {
     x0: H.x0, x1: H.x1, half: 23, top: ceiling + 1,
     gaps: [
-      { x: -113.95, z0: -9.75, z1: -6.0 },
-      { x: -113.05, z0: 6.0, z1: 9.75 },
+      ...parochesGaps(9.75),
       { x: -70, open: 5, top: U + 20 },
       { x: -53.5, open: door.half, top: door.top },
     ],
@@ -6059,17 +6083,18 @@ function wallPiers(w: Workshop): void {
   const { m } = w;
   const places: THREE.Matrix4[] = [];
   const { nw, ne, se, sw, bend, robinson, wilson, shushan, tadi } = HERODIAN_AMOS;
-  const runEdge = (
-    a: Point2, b: Point2, y0: number, y1: number,
-    free: (u: number, len: number) => boolean,
-  ): void => {
+  /** Piers on each stretch of the wall between its `gates` ([middle, half its width]), all as near to 8 amos apart as the stretch allows. */
+  const runEdge = (a: Point2, b: Point2, y0: number, y1: number, gates: readonly (readonly [number, number])[] = [], ends: readonly [number, number] = [0, 0]): void => {
     const len = pointDist(a, b);
     const yaw = segmentBearing(b, a); // +X runs b -> a, +Z points OUTWARD away from Mount
     const turn = mx([b[0], 0, b[1]], [0, yaw, 0]);
-    for (let u = 8; u <= len - 8; u += 8) {
-      if (free(u, len)) {
-        places.push(turn.clone().multiply(mx([u, y0, 0], [0, 0, 0], [1, (y1 - y0) / 10, 1])));
-      }
+    let from = ends[0];
+    for (const [u, half] of [...gates].sort((p, q) => p[0] - q[0]).concat([[len - ends[1], 0]])) {
+      const [first, last] = [from + 4, u - half - 4];
+      from = u + half;
+      if (last < first) continue;
+      const n = Math.max(1, Math.round((last - first) / 8));
+      for (let i = 0; i <= n; i++) places.push(turn.clone().multiply(mx([lerp(first, last, i / n), y0, 0], [0, 0, 0], [1, (y1 - y0) / 10, 1])));
     }
   };
   const uOn = (from: Point2, to: Point2, pt: Point2): number => {
@@ -6078,29 +6103,28 @@ function wallPiers(w: Workshop): void {
     return ((pt[0] - from[0]) * dx + (pt[1] - from[1]) * dz) / len;
   };
   // South (se -> sw reversed = sw -> se, +Z outward SOUTH)
-  const southLen = pointDist(sw, se);
-  runEdge(se, sw, 1.6, 11.6, () => true);
-  runEdge(se, sw, 12.9, 20.2, (u) => u > 44 && u < southLen - 44);
+  runEdge(se, sw, 1.6, 11.6);
+  runEdge(se, sw, 12.9, 20.2, [], [44, 44]);
   // West lower (sw -> bend reversed = bend -> sw, +Z outward WEST)
   const uRob = uOn(bend, sw, robinson);
   const uWilLow = uOn(bend, sw, wilson);
-  runEdge(sw, bend, 1.6, 11.6, (u) => Math.abs(u - uRob) > 17 && Math.abs(u - uWilLow) > 15);
+  runEdge(sw, bend, 1.6, 11.6, [[uRob, 13], [uWilLow, 11]]);
   // West upper (bend -> nw reversed = nw -> bend, +Z outward WEST)
   const uWilUp = uOn(nw, bend, wilson);
-  runEdge(bend, nw, 1.6, 11.6, (u) => Math.abs(u - uWilUp) > 15 && u > 12);
+  runEdge(bend, nw, 1.6, 11.6, [[uWilUp, 11]], [8, 0]);
   // North (nw -> ne reversed = ne -> nw, +Z outward NORTH)
   const uTad = uOn(ne, nw, tadi);
-  const northLen = pointDist(nw, ne);
-  runEdge(nw, ne, 1.6, 11.6, (u) => Math.abs(u - uTad) > 12 && u < northLen - 108);
+  runEdge(nw, ne, 1.6, 11.6, [[uTad, 8]], [0, 108]);
   // East (ne -> se reversed = se -> ne, +Z outward EAST; low wall per Middos 2:4)
   const uShu = uOn(se, ne, shushan);
-  runEdge(ne, se, 1.2, 6.2, (u) => Math.abs(u - uShu) > 12);
+  runEdge(ne, se, 1.2, 6.2, [[uShu, 8]]);
 
+  // Dressed pale stone, as on the piers of the Azarah and the gates. Blocks like those of the wall behind would hide the piers, and only their sunlit edges would show.
   repeated(w, 'wall-piers', places, (add) => {
-    add(m.limestone, boss(2.2, 10, 0.5));
-    add(m.limestone, boss(2.6, 0.7, 0.7));
-    add(m.limestone, boss(2.6, 0.5, 0.75).translate(0, 9.5, 0));
-  }, { from: 75, build: (add) => add(m.limestone, boss(2.2, 10, 0.5)) }, { shadow: null });
+    add(m.shish, boss(2.2, 10, 0.5));
+    add(m.shish, boss(2.7, 0.7, 0.72));
+    add(m.shish, boss(2.7, 0.5, 0.75).translate(0, 9.5, 0));
+  }, undefined, { shadow: null });
 }
 
 /**
@@ -8869,16 +8893,33 @@ function buildSheni(store: Store): BuiltEra {
       const outline: readonly (readonly [number, number])[] = [
         [E, -50], [E, 50], [-73, 50], [-73, 35], [-151, 35], [-151, -35], [-73, -35], [-73, -50],
       ];
-      const spikes: THREE.Matrix4[] = [];
+      // The ma'akeh, 3 amos high with its foot and its coping. A gilded band runs under the coping.
       outline.forEach(([px, pz], i) => {
         const [qx, qz] = outline[(i + 1) % outline.length]!;
-        const len = Math.hypot(qx - px, qz - pz);
-        rk.slab(m.shish, Math.min(px, qx) - 0.35, Math.max(px, qx) + 0.35, top100, top100 + 3, Math.min(pz, qz) - 0.35, Math.max(pz, qz) + 0.35);
-        const n = Math.round(len / 1.1);
-        for (let j = 0; j < n; j++) spikes.push(mx([lerp(px, qx, (j + 0.5) / n), top100 + 3, lerp(pz, qz, (j + 0.5) / n)], [0, px === qx ? Math.PI / 2 : 0, 0]));
+        for (const [mat, d, lo, hi] of [[m.shish, 0.5, 0, 0.4], [m.shish, 0.35, 0.4, 2.65], [m.gold, 0.4, 2.45, 2.65], [m.shish, 0.5, 2.65, 3]] as const) {
+          rk.slab(mat, Math.min(px, qx) - d, Math.max(px, qx) + d, top100 + lo, top100 + hi, Math.min(pz, qz) - d, Math.max(pz, qz) + d);
+        }
       });
-      // Blades of an amah, like swords, on which no bird can settle.
-      batch(w, m.gold, new THREE.ConeGeometry(0.3, 1, 4).scale(1, 1, 0.3).translate(0, 0.5, 0), spikes, 'kalei-orev');
+      // Two rows of blades, an amah high and an amah apart. Those of the inner row stand between those of the outer row.
+      const spikes: THREE.Matrix4[] = [];
+      const out = (i: number): readonly [number, number] => {
+        const [[px, pz], [qx, qz]] = [outline[i % outline.length]!, outline[(i + 1) % outline.length]!];
+        return [Math.sign(qz - pz), -Math.sign(qx - px)];
+      };
+      for (const [d, phase] of [[0.26, 0], [-0.26, 0.5]] as const) {
+        const line = outline.map(([x, z], i) => {
+          const [[ax, az], [bx, bz]] = [out(i + outline.length - 1), out(i)];
+          return [x + d * (ax + bx), z + d * (az + bz)] as const;
+        });
+        line.forEach(([px, pz], i) => {
+          const [qx, qz] = line[(i + 1) % line.length]!;
+          const n = Math.round(Math.hypot(qx - px, qz - pz));
+          for (let j = 0; j < n; j++) spikes.push(mx([lerp(px, qx, (j + phase) / n), top100 + 3, lerp(pz, qz, (j + phase) / n)], [0, out(i)[0] ? Math.PI / 2 : 0, 0]));
+        });
+      }
+      // A foot, a neck and a blade like a sword, on which no bird can settle. One shape for all distances keeps the crest to one batch.
+      const blade = new THREE.LatheGeometry([[0.19, 0], [0.17, 0.09], [0.06, 0.2], [0.15, 0.36], [0.001, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 4).scale(1, 1, 0.55);
+      batch(w, m.gold, blade, spikes, 'kalei-orev', { cells: [], shadow: new THREE.ConeGeometry(0.16, 1, 3, 1, true).translate(0, 0.5, 0) });
       // The roof within the parapet is plastered with lime. A hatch of cedar leads down to the upper chamber. Middos 4:5–6.
       rk.slab(m.lime, -72.6, E - 0.4, top100, top100 + 0.06, -49.6, 49.6);
     });
@@ -8978,7 +9019,7 @@ function buildSheni(store: Store): BuiltEra {
   // (Shekalim 8:5, Tamid 7:1, Middos 3:7/4:1, Rambam Klei HaMikdash 7:17, Josephus War 5.5.4), plus
   // opposite-folded Double Parochos with the 1-amah Amah Traksin corridor (Yoma 5:1).
   w.about('paroches', () => {
-    drape(w, m.tapestry, -66.7, floor + 0.1, U + 19.75, 4.92, 3.15, { depth: 0.22 });
+    drape(w, m.tapestry, -66.7, U + 0.05, U + 19.75, 4.92, 3.15, { depth: 0.22 });
     k.rod(m.gold, [-66.7, U + 19.88, -5.05], [-66.7, U + 19.88, 5.05], 0.11, 10);
     for (const s of signs) {
       for (let i = 0; i < 6; i++) {
@@ -8987,15 +9028,14 @@ function buildSheni(store: Store): BuiltEra {
       }
     }
     k.slab(w.floorGold.plate, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.7, 9.7);
-    foldedDrape(w, m.tapestry, -113.05, floor + 0.1, lowerTop - 0.9, 9.7, 1, 1, { tiers: 1, depth: 0.28, gapWidth: 3.5 });
-    foldedDrape(w, m.tapestry, -113.95, floor + 0.1, lowerTop - 0.9, 9.7, -1, -1, { tiers: 1, depth: 0.28, gapWidth: 3.5 });
+    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, floor, lowerTop - 0.9, 9.7, 1, 1, { tiers: 1, depth: 0.28 });
+    foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, floor, lowerTop - 0.9, 9.7, -1, -1, { tiers: 1, depth: 0.28 });
   });
   // --- Heichal furnishings ---------------------------------------------------------------------
   w.screens = {
     x0: -151, x1: E - 0.1, half: 45.1, top: lowerTop + 0.1,
     gaps: [
-      { x: -113.95, z0: -9.7, z1: -6.0 },
-      { x: -113.05, z0: 6.0, z1: 9.7 },
+      ...parochesGaps(9.7),
       { x: -70, open: 5, top: U + 20 },
       { x: -53.5, open: 10, top: lowerTop },
     ],
@@ -9020,7 +9060,7 @@ function buildSheni(store: Store): BuiltEra {
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 10, 0], { at: [-124, floor, 0] });
 
   const built = w.finish();
-  const archaeology = buildSecondTempleArchaeology();
+  const archaeology = buildSecondTempleArchaeology(store.library);
   built.group.add(archaeology.group);
   const dispose = built.dispose;
   built.dispose = () => {
