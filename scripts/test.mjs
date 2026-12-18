@@ -1931,7 +1931,7 @@ async function checkArbaTzomos(vite, sources, hebrew, stories) {
   if (!fastStoryIds.some(id => Object.hasOwn(stories, id))) return;
   for (const id of fastStoryIds) {
     const story = stories[id];
-    assert.equal(story?.scenes.length, 4, id);
+    assert.equal(story?.scenes.length, id === 'asarah_beteves' ? 6 : 4, id);
     checkAllHeFields(story, id);
     for (const scene of story.scenes) {
       assert.ok(scene.citation?.en.trim() && scene.citation.he.trim(), scene.id);
@@ -3285,6 +3285,148 @@ async function checkPass27(vite) {
   console.log('  PASS  Yam spout collars, 3-step m.shish Nikanor corbels & sukkos_lampstands camera framing');
 }
 
+async function checkPass28(vite) {
+  console.log('\nPass #28 Asarah BeTeves 6-Scene Flagship Story, Broad Wall Auto-Toggle & 3-Point Calendar Promotion');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const [liveMod, storiesMod, commMod, sourcesMod, sourcesHeMod] = await Promise.all([
+    vite.ssrLoadModule('/src/data/liveSchedule.ts'),
+    vite.ssrLoadModule('/src/data/stories.ts'),
+    vite.ssrLoadModule('/src/data/storyCommentaries.ts'),
+    vite.ssrLoadModule('/src/data/sources.ts'),
+    vite.ssrLoadModule('/src/data/sourcesHe.ts'),
+  ]);
+  const { featuredStoryForDate, fastDayForDate, gregorianToHebrew, getLiveMikdashMoment } = liveMod;
+  const makeDate = (month, day, dayOfWeek = 2) => ({
+    year: 5787,
+    month,
+    day,
+    isLeapYear: false,
+    isShabbos: dayOfWeek === 6,
+    isRoshChodesh: day === 1 || day === 30,
+    dayOfWeek,
+    monthName: { en: 'Month', he: 'חודש' },
+    formatted: { en: `${day}`, he: `${day}` },
+  });
+
+  // 1. featuredStoryForDate window rules & Shabbos postponements + fastDayForDate unchanged
+  assert.equal(featuredStoryForDate(makeDate(10, 7)), null, '7 Teves must not show promo');
+  for (const d of [8, 9]) {
+    const hd = makeDate(10, d);
+    const promo = featuredStoryForDate(hd);
+    assert.equal(promo?.storyId, 'asarah_beteves', `${d} Teves storyId`);
+    assert.equal(promo?.timing, 'upcoming', `${d} Teves timing`);
+    checkAllHeFields(promo, `featuredStory.teves.${d}`);
+    assert.equal(fastDayForDate(hd), null, `fastDayForDate must remain null on ${d} Teves`);
+  }
+  for (const dow of [0, 2, 5]) {
+    const promo = featuredStoryForDate(makeDate(10, 10, dow));
+    assert.equal(promo?.storyId, 'asarah_beteves', `10 Teves (dow=${dow}) storyId`);
+    assert.equal(promo?.timing, 'today', `10 Teves (dow=${dow}) timing`);
+    checkAllHeFields(promo, `featuredStory.teves.10.${dow}`);
+  }
+  for (const d of [11, 12]) {
+    assert.equal(featuredStoryForDate(makeDate(10, d)), null, `${d} Teves must not show promo`);
+  }
+  for (const d of [1, 2]) {
+    const hd = makeDate(7, d);
+    assert.equal(featuredStoryForDate(hd), null, `${d} Tishrei (Rosh Hashanah) must stay uncluttered`);
+    assert.equal(fastDayForDate(hd), null, `fastDayForDate must remain null on ${d} Tishrei`);
+  }
+
+  // 17 Tammuz normal & Shabbos postponement
+  for (const d of [15, 16]) {
+    assert.equal(featuredStoryForDate(makeDate(4, d, 2))?.timing, 'upcoming', `${d} Tammuz upcoming`);
+    assert.equal(fastDayForDate(makeDate(4, d, 2)), null, `fastDayForDate null on ${d} Tammuz`);
+  }
+  assert.equal(featuredStoryForDate(makeDate(4, 17, 2))?.timing, 'today', '17 Tammuz weekday today');
+  assert.equal(featuredStoryForDate(makeDate(4, 17, 6))?.timing, 'upcoming', '17 Tammuz Shabbos upcoming');
+  assert.equal(featuredStoryForDate(makeDate(4, 18, 0))?.timing, 'today', '18 Tammuz Sunday postponed today');
+  assert.equal(featuredStoryForDate(makeDate(4, 18, 2)), null, '18 Tammuz weekday null');
+
+  // 9 Av normal & Shabbos postponement
+  for (const d of [7, 8]) {
+    assert.equal(featuredStoryForDate(makeDate(5, d, 2))?.timing, 'upcoming', `${d} Av upcoming`);
+    assert.equal(fastDayForDate(makeDate(5, d, 2)), null, `fastDayForDate null on ${d} Av`);
+  }
+  assert.equal(featuredStoryForDate(makeDate(5, 9, 2))?.timing, 'today', '9 Av weekday today');
+  assert.equal(featuredStoryForDate(makeDate(5, 9, 6))?.timing, 'upcoming', '9 Av Shabbos upcoming');
+  assert.equal(featuredStoryForDate(makeDate(5, 10, 0))?.timing, 'today', '10 Av Sunday postponed today');
+  assert.equal(featuredStoryForDate(makeDate(5, 10, 2)), null, '10 Av weekday null');
+
+  // 3 Tishrei normal & Shabbos postponement
+  assert.equal(featuredStoryForDate(makeDate(7, 3, 2))?.timing, 'today', '3 Tishrei weekday today');
+  assert.equal(featuredStoryForDate(makeDate(7, 3, 6))?.timing, 'upcoming', '3 Tishrei Shabbos upcoming');
+  assert.equal(featuredStoryForDate(makeDate(7, 4, 0))?.timing, 'today', '4 Tishrei Sunday postponed today');
+  assert.equal(featuredStoryForDate(makeDate(7, 4, 2)), null, '4 Tishrei weekday null');
+
+  // Real Gregorian live dates used in Chromium verification
+  const dec20 = getLiveMikdashMoment(new Date('2026-12-20T12:00:00Z'));
+  const dec22 = getLiveMikdashMoment(new Date('2026-12-22T12:00:00Z'));
+  assert.equal(gregorianToHebrew(new Date('2026-12-20T12:00:00Z')).day, 10);
+  assert.equal(dec20.featuredStory?.storyId, 'asarah_beteves');
+  assert.equal(dec20.featuredStory?.timing, 'today');
+  assert.equal(dec22.featuredStory, null, '2026-12-22 (12 Teves) must auto-hide featuredStory');
+  console.log('  PASS  featuredStoryForDate windows, postponements, RH exclusion & fastDayForDate untouched');
+
+  // 2. asarah_beteves flagship 6 scenes, 6 commentaries, 8 EN/HE citations & pure Hebrew
+  const teves = storiesMod.TANACH_STORIES.asarah_beteves;
+  const expectedScenes = [
+    'teves_siege_rings',
+    'teves_yirmiyahu_teshuvah',
+    'teves_yechezkel_day',
+    'teves_water_ration',
+    'teves_broad_wall_watch',
+    'teves_zechariah_joy',
+  ];
+  assert.deepEqual(teves.scenes.map((s) => s.id), expectedScenes, 'asarah_beteves must have exact 6 scene IDs');
+  assert.equal(commMod.STORY_COMMENTARIES.asarah_beteves.length, 6, 'asarah_beteves must have 6 commentaries');
+  assert.equal(sourcesMod.SOURCE_MAP.asarah_beteves_siege.citations.length, 8, 'asarah_beteves_siege must have 8 EN citations');
+  assert.equal(sourcesHeMod.SOURCE_ENTRIES_HE.asarah_beteves_siege.citations.length, 8, 'asarah_beteves_siege must have 8 HE citations');
+  checkAllHeFields(teves, 'TANACH_STORIES.asarah_beteves');
+  checkAllHeFields(commMod.STORY_COMMENTARIES.asarah_beteves, 'STORY_COMMENTARIES.asarah_beteves');
+  assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE.asarah_beteves_siege, 'SOURCE_ENTRIES_HE.asarah_beteves_siege');
+  console.log('  PASS  asarah_beteves has 6 scenes, 6 commentaries, 8 EN/HE citations & 0 Latin in Hebrew');
+
+  // 3. Broad Wall auto-toggle, 3-point promo wiring & Safari 3e8c280 hygiene
+  const mainSrc = read('src/main.ts');
+  const hudSrc = read('src/ui/hud.ts');
+  const cssSrc = read('src/styles/main.css');
+  const svSrc = read('src/ui/sourcesView.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+
+  assert.ok(
+    mainSrc.includes('let storyPrevBroadWall: boolean | null = null;')
+    && mainSrc.includes("scene.id === 'teves_broad_wall_watch'")
+    && mainSrc.includes('setRishonBroadWall(true)')
+    && mainSrc.includes('loaderFeaturedPromo')
+    && mainSrc.includes('class="loader-featured-btn"'),
+    'main.ts must wire teves_broad_wall_watch auto-toggle and .loader-featured-btn'
+  );
+  assert.ok(
+    hudSrc.includes('class="hud-live-promo"') && hudSrc.includes('syncFeaturedPlay()')
+    && cssSrc.includes('.hud-live-promo') && cssSrc.includes('.loader-featured-btn'),
+    'hud.ts and main.css must wire .hud-live-promo and .loader-featured-btn'
+  );
+  assert.ok(
+    svSrc.includes('featuredStory?: FeaturedStoryPromo | null') && svSrc.includes('is-featured-today'),
+    'sourcesView.ts must spotlight featuredStory inside Play tab'
+  );
+  assert.ok(
+    laterSrc.includes('chizkiyahuCistern(')
+    && laterSrc.includes('tevesYirmiyahuTeshuvah')
+    && laterSrc.includes('tevesBroadWallWatch')
+    && laterSrc.includes('lyrePlayers('),
+    'storyStageExtraLater.ts must build cistern, Yirmiyahu, Broad Wall watch & lyre players'
+  );
+  assert.ok(
+    sceneSrc.includes('MAX_CACHED_ENVIRONMENTS = 4') && /safari|webkit/i.test(sceneSrc),
+    'Safari 3e8c280 memory guards must remain intact'
+  );
+  console.log('  PASS  Broad Wall auto-toggle, 3-point promo UI wiring, 3D builders & Safari guards intact');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -3431,9 +3573,10 @@ async function main() {
     let sceneCount = 0;
     for (const story of storyList) {
       const commentaryCount = STORY_COMMENTARIES[story.id].length;
-      assert.ok(commentaryCount >= 3 && commentaryCount <= 4, `Expected 3–4 commentaries for ${story.id}`);
+      const maxCommentaries = story.id === 'asarah_beteves' ? 6 : 4;
+      assert.ok(commentaryCount >= 3 && commentaryCount <= maxCommentaries, `Expected 3–${maxCommentaries} commentaries for ${story.id}`);
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
-      assert.equal(story.scenes.length, 4, story.id);
+      assert.equal(story.scenes.length, story.id === 'asarah_beteves' ? 6 : 4, story.id);
       for (const scene of story.scenes) {
         assert.ok(!sceneIds.has(scene.id), `Duplicate scene ${scene.id}`);
         sceneIds.add(scene.id);
@@ -3444,7 +3587,7 @@ async function main() {
         if (scene.sourceId) assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId ${scene.sourceId} in story scene ${scene.id}`);
       }
     }
-    assert.equal(sceneCount, 4 * storyList.length);
+    assert.equal(sceneCount, 4 * storyList.length + 2);
 
     const checkSourceIds = (node, trace) => {
       if (Array.isArray(node)) { node.forEach((v, i) => checkSourceIds(v, `${trace}[${i}]`)); return; }
@@ -3558,6 +3701,7 @@ async function main() {
     await checkPass25(vite);
     await checkPass26(vite);
     await checkPass27(vite);
+    await checkPass28(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

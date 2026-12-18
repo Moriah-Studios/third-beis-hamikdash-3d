@@ -13,6 +13,7 @@ import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import { POI_HE, UI_STRINGS, areHebrewSourcesLoaded, getLocalizedSource } from '../data/i18n';
 import type { Lang, LocalizedSourceEntry } from '../data/i18n';
+import type { FeaturedStoryPromo } from '../data/liveSchedule';
 import { SEQUENCE_IDS, getEraKohenGadolSpotAmos } from '../data/sequencesMeta';
 import type { SequenceLibrary } from '../data/sequencesMeta';
 import type { SequenceStage } from '../data/sequences';
@@ -652,7 +653,9 @@ const highlightRows = (lang: Lang, era: EarlierEra): string => TEMPLE_ERA_MAP[er
       </li>`).join('');
 
 /** Dedicated Playthroughs & Tanach/Gemara Stories drawer panel accessible in 1 click from the top toolbar. */
-export const playPanel = (lang: Lang): string => `
+export const playPanel = (lang: Lang, featuredStory?: FeaturedStoryPromo | null): string => {
+  const activeGroup = featuredStory?.group ?? STORY_GROUPS[0]!.id;
+  return `
   <div class="panel-head">
     <h3>${t(lang, 'playthroughSectionTitle')}</h3>
     <p>${t(lang, 'playPanelIntro')}</p>
@@ -672,22 +675,27 @@ export const playPanel = (lang: Lang): string => `
     <p>${t(lang, 'storiesSectionIntro')}</p>
   </div>
   <div class="src-pills story-groups" role="group" aria-label="${t(lang, 'storiesSectionTitle')}">
-    ${STORY_GROUPS.map((group, i) => `
-      <button type="button" data-story-group="${group.id}" aria-pressed="${i === 0}">
+    ${STORY_GROUPS.map((group) => `
+      <button type="button" data-story-group="${group.id}" aria-pressed="${group.id === activeGroup}">
         ${escapeHtml(group[lang])} <span>(${STORY_MENU.filter(s => s.group === group.id).length})</span>
       </button>`).join('')}
   </div>
-  ${STORY_GROUPS.map((group, i) => `
-  <div class="awe-grid pt-menu-grid" data-story-list="${group.id}" ${i ? 'hidden' : ''}>
-    ${STORY_MENU.filter(s => s.group === group.id).map((s) => `
-      <button type="button" class="awe-card story-menu-card" data-story="${s.id}">
+  ${STORY_GROUPS.map((group) => `
+  <div class="awe-grid pt-menu-grid" data-story-list="${group.id}" ${group.id !== activeGroup ? 'hidden' : ''}>
+    ${STORY_MENU.filter(s => s.group === group.id).map((s) => {
+      const isFeatured = featuredStory?.storyId === s.id;
+      return `
+      <button type="button" class="awe-card story-menu-card${isFeatured ? ' is-featured-today' : ''}" data-story="${s.id}">
         <span class="awe-card-top">
+          ${isFeatured && featuredStory ? `<span class="story-featured-badge" data-featured-badge="${featuredStory.timing}">${escapeHtml(featuredStory.badge[lang])}</span>` : ''}
           <span class="awe-card-title">${escapeHtml(s[lang].title)}</span>
           <span class="awe-badge story-menu-badge">${escapeHtml(s[lang].badge)}</span>
         </span>
         <span class="awe-card-sub">${escapeHtml(s[lang].subtitle)}</span>
-      </button>`).join('')}
+      </button>`;
+    }).join('')}
   </div>`).join('')}`;
+};
 
 /** Curated Awe & Grandeur moments, Existing Platform, Matmoniyos & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
 const aweSection = (

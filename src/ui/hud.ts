@@ -396,12 +396,21 @@ function template(lang: Lang): string {
   <button type="button" class="hud-button hud-icon hud-more" data-ref="more" aria-expanded="false" aria-controls="hud-menu" title="${w('menu')}" aria-label="${w('menu')}">${ICONS.more}</button>
 </header>
 
-<button type="button" class="hud-live" data-ref="live" aria-describedby="hud-live-more" hidden>
-  <i class="live-dot" aria-hidden="true"></i>
-  <span class="live-text"><b>${w('live')}</b> <span data-ref="liveWhat"></span></span>
-  <span class="live-sub" data-ref="liveSub"></span>
-</button>
-<div class="hud-live-more hud-panel" data-ref="liveMore" id="hud-live-more" role="tooltip"></div>
+<div class="hud-live-row" data-ref="liveRow">
+  <button type="button" class="hud-live" data-ref="live" aria-describedby="hud-live-more" hidden>
+    <i class="live-dot" aria-hidden="true"></i>
+    <span class="live-text"><b>${w('live')}</b> <span data-ref="liveWhat"></span></span>
+    <span class="live-sub" data-ref="liveSub"></span>
+  </button>
+  <div class="hud-live-more hud-panel" data-ref="liveMore" id="hud-live-more" role="tooltip"></div>
+  <div class="hud-live-promo" data-ref="livePromo" role="region" aria-label="${w('featuredPromoLabel')}" hidden>
+    <button type="button" class="hud-live-promo-cta" data-ref="livePromoBtn">
+      <i class="hud-live-promo-dot" aria-hidden="true"></i>
+      <span class="hud-live-promo-text" data-ref="livePromoText"></span>
+    </button>
+    <button type="button" class="hud-live-promo-dismiss" data-ref="livePromoDismiss" title="${w('featuredPromoDismiss')}" aria-label="${w('featuredPromoDismiss')}">${ICONS.close}</button>
+  </div>
+</div>
 
 <section class="hud-card" data-ref="card" aria-live="polite">
   <p class="hud-card-he" data-ref="cardHebrew" lang="he" dir="rtl"></p>
@@ -461,6 +470,7 @@ function template(lang: Lang): string {
   <div class="src-panel" data-panel="play" data-ref="playPanel">
     <div class="hud-study">
       <button type="button" class="hud-button hud-button-gold" data-ref="spotlight" hidden></button>
+      <button type="button" class="hud-button hud-button-gold hud-story-spotlight" data-ref="storySpotlight" hidden></button>
       <button type="button" class="hud-button" data-ref="guidedTour">${w('guidedTour')}</button>
       <button type="button" class="hud-button" data-ref="shiur">${w('shiurBuilder')}</button>
       <button type="button" class="hud-button" data-ref="passport">${w('learningPassport')}</button>
@@ -873,6 +883,10 @@ export class TempleHUD {
   /** The controls of the other eras are unfolded. Kept while the era and the language change. */
   private otherErasOpen = false;
   private measuring = false;
+  /** Session-scoped dismissal for the seasonal fast-story pill beside `.hud-live`. */
+  private promoDismissedKey: string | null = null;
+  private lastPromoKey: string | null = null;
+  private storyGroupUserPicked = false;
   /** Nodes of other modules that live in the root, and come back after the interface is written anew. */
   private readonly attached = new Set<HTMLElement>();
   private listeners = new AbortController();
@@ -1390,18 +1404,106 @@ export class TempleHUD {
     }
   }
 
+  private promoStorageKey(moment: LiveMikdashMoment): string | null {
+    const promo = moment.featuredStory;
+    return promo ? `mikdash_featured_dismissed:${promo.storyId}:${moment.hebrewDate.year}` : null;
+  }
+
+  private isPromoDismissed(key: string): boolean {
+    if (this.promoDismissedKey === key) return true;
+    try {
+      return window.sessionStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private selectStoryGroup(groupId: string): void {
+    const panel = this.refs.get('playPanel');
+    if (!panel) return;
+    for (const filter of panel.querySelectorAll<HTMLElement>('[data-story-group]')) {
+      filter.setAttribute('aria-pressed', String(filter.dataset.storyGroup === groupId));
+    }
+    for (const grid of panel.querySelectorAll<HTMLElement>('[data-story-list]')) {
+      grid.hidden = grid.dataset.storyList !== groupId;
+    }
+  }
+
+  private syncFeaturedPlay(): void {
+    const promo = this.actions.state.live?.moment.featuredStory ?? null;
+    const spotlightBtn = this.refs.get('storySpotlight') as HTMLButtonElement | undefined;
+    if (spotlightBtn) {
+      if (!promo) {
+        spotlightBtn.hidden = true;
+        spotlightBtn.onclick = null;
+      } else {
+        spotlightBtn.dataset.timing = promo.timing;
+        spotlightBtn.innerHTML = `<span class="hud-story-spotlight-badge">${escapeHtml(promo.badge[this.lang])}</span><span class="hud-story-spotlight-text">${escapeHtml(promo.cta[this.lang])}</span>`;
+        spotlightBtn.title = promo.loaderTitle[this.lang];
+        spotlightBtn.onclick = () => {
+          this.closeOverlays();
+          this.actions.watchStory(promo.storyId);
+        };
+        spotlightBtn.hidden = false;
+      }
+    }
+    const panel = this.refs.get('playPanel');
+    if (!panel) return;
+    for (const card of panel.querySelectorAll<HTMLElement>('.story-menu-card')) {
+      card.classList.remove('is-featured-today');
+      card.querySelector('[data-featured-badge]')?.remove();
+    }
+    if (promo) {
+      const card = panel.querySelector<HTMLElement>(`.story-menu-card[data-story="${promo.storyId}"]`);
+      if (card) {
+        card.classList.add('is-featured-today');
+        const top = card.querySelector('.awe-card-top');
+        if (top) {
+          const badge = document.createElement('span');
+          badge.className = 'story-featured-badge';
+          badge.dataset.featuredBadge = promo.timing;
+          badge.textContent = promo.badge[this.lang];
+          top.prepend(badge);
+        }
+      }
+      if (!this.storyGroupUserPicked) this.selectStoryGroup(promo.group);
+    }
+  }
+
   private syncLive(live: SceneState['live']): void {
     const { lang } = this;
     const pill = this.ref('live');
+    const promoEl = this.ref('livePromo');
     pill.hidden = !live;
     this.element.classList.toggle('has-live', live !== null);
-    if (!live) return;
+    if (!live) {
+      promoEl.hidden = true;
+      this.element.classList.remove('has-live-promo');
+      this.syncFeaturedPlay();
+      return;
+    }
     const { moment, following } = live;
     pill.classList.toggle('is-following', following);
     pill.setAttribute('aria-pressed', String(following));
     this.write('liveWhat', `· ${shortDate(moment, lang)} · ${moment.title[lang]}`);
     this.write('liveSub', shirOf(moment, lang));
     this.ref('liveMore').innerHTML = liveDetail(moment, following, lang);
+
+    const promo = moment.featuredStory;
+    const promoKey = this.promoStorageKey(moment);
+    if (promoKey !== this.lastPromoKey) {
+      this.lastPromoKey = promoKey;
+      this.storyGroupUserPicked = false;
+    }
+    const showPromo = Boolean(promo && promoKey && !this.isPromoDismissed(promoKey));
+    promoEl.hidden = !showPromo;
+    this.element.classList.toggle('has-live-promo', showPromo);
+    if (showPromo && promo) {
+      promoEl.dataset.timing = promo.timing;
+      this.write('livePromoText', promo.cta[lang]);
+      this.ref('livePromoBtn').title = promo.loaderTitle[lang];
+    }
+    this.syncFeaturedPlay();
   }
 
   private syncFestivals(): void {
@@ -1598,6 +1700,26 @@ export class TempleHUD {
     click(this.ref('live'), () => {
       this.actions.goLive();
       this.makeRoom();
+    });
+    click(this.ref('livePromoBtn'), () => {
+      const promo = this.actions.state.live?.moment.featuredStory;
+      if (!promo) return;
+      this.closeOverlays();
+      this.actions.watchStory(promo.storyId);
+    });
+    click(this.ref('livePromoDismiss'), () => {
+      const live = this.actions.state.live;
+      if (!live) return;
+      const key = this.promoStorageKey(live.moment);
+      if (!key) return;
+      this.promoDismissedKey = key;
+      try {
+        window.sessionStorage.setItem(key, '1');
+      } catch {
+        // Private browsing may block sessionStorage; in-memory dismissal still holds for this session.
+      }
+      this.ref('livePromo').hidden = true;
+      this.element.classList.remove('has-live-promo');
     });
     click(this.ref('modeFilm'), () => this.film.setMode('cinematic'));
     click(this.ref('modeExplore'), () => this.film.setMode('explore'));
@@ -1817,13 +1939,8 @@ export class TempleHUD {
       actions.startPlaythrough(playthrough as PlaythroughMenuId);
       this.setDrawer(false);
     } else if (button.dataset.storyGroup) {
-      const panel = this.ref('playPanel');
-      for (const filter of panel.querySelectorAll('[data-story-group]')) {
-        filter.setAttribute('aria-pressed', String(filter === button));
-      }
-      for (const grid of panel.querySelectorAll<HTMLElement>('[data-story-list]')) {
-        grid.hidden = grid.dataset.storyList !== button.dataset.storyGroup;
-      }
+      this.storyGroupUserPicked = true;
+      this.selectStoryGroup(button.dataset.storyGroup);
     } else if (story) {
       actions.watchStory(story as StoryId);
       this.setDrawer(false);
@@ -2103,7 +2220,10 @@ export class TempleHUD {
   }
 
   private showTab(tab: DrawerTab): void {
-    if (tab === 'play') void this.loadSpotlight();
+    if (tab === 'play') {
+      void this.loadSpotlight();
+      this.syncFeaturedPlay();
+    }
     this.tab = tab;
     this.ref('drawer').dataset.view = tab;
     if (tab === 'avodah') this.actions.loadEvents();

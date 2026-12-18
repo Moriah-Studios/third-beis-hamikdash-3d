@@ -45,6 +45,10 @@ const side = HAR_HABAYIS.size
 // Numeric replacement slots can be interpolated without introducing Latin text.
 const messages: Record<string, readonly [string, string]> = {
   thisWeek: ['This Week: {0}', 'השבוע: {0}'],
+  featuredPromoLabel: ['Featured 3D story', 'סיפור מומלץ בתלת־ממד'],
+  featuredPromoDismiss: ['Dismiss featured story banner', 'הסתרת התראת הסיפור המומלץ'],
+  featuredPromoUpcoming: ['Approaching', 'מתקרב'],
+  featuredPromoToday: ['Today', 'היום'],
   guidedTour: ['Guided Tour (Read-Aloud)', 'סיור מודרך בהקראה'],
   classroomMode: ['Classroom / Shiur Mode', 'מצב כיתה ושיעור'],
   printSheet: ['Print Source Sheet', 'הדפסת מראי מקומות'],

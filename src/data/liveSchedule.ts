@@ -135,6 +135,19 @@ export interface LiveRelatedEvent {
   title: LiveText
 }
 
+export type FeaturedFastStoryId = 'asarah_beteves' | 'shivah_asar_betammuz' | 'tishah_beav' | 'tzom_gedalyah'
+
+export interface FeaturedStoryPromo {
+  readonly storyId: FeaturedFastStoryId
+  readonly group: 'arba_tzomos'
+  /** 'today' on the fast day itself (respecting Shabbos postponement); 'upcoming' during the 2-day lead-in window. */
+  readonly timing: 'today' | 'upcoming'
+  readonly badge: LiveText
+  readonly cta: LiveText
+  readonly loaderTitle: LiveText
+  readonly loaderSub: LiveText
+}
+
 interface LiveMomentBase {
   hebrewDate: HebrewDate
   lighting: LiveLightingPreset
@@ -154,6 +167,8 @@ interface LiveMomentBase {
   notes: readonly LiveText[]
   /** A projection only. See `isYovelYear`. */
   isYovelYear: boolean
+  /** Calendar-driven seasonal 3D story promotion for the four fast days (and 2-day lead-in, excluding Rosh Hashanah). */
+  featuredStory: FeaturedStoryPromo | null
 }
 
 export interface LiveEventMoment extends LiveMomentBase {
@@ -605,6 +620,100 @@ export function fastDayForDate({ month, day, isShabbos, dayOfWeek }: HebrewDate)
       `${title.en}${postponed ? ' (postponed from Shabbos)' : ''} · ${history.en} When the Beis HaMikdash stands in peace, the daily Tamid is offered and the fast becomes a day of joy and gladness (Zecharyah 8:19).`,
       `${title.he}${postponed ? ' (נדחה משבת)' : ''} · ${history.he} כשבית המקדש עומד ויש שלום, מקריבים את קרבן התמיד בכל יום והצום נהפך לששון ולשמחה (זכריה ח׳, י״ט).`,
     ),
+  }
+}
+
+const FEATURED_STORY_COPY: Readonly<Record<FeaturedFastStoryId, Readonly<Record<'upcoming' | 'today', Omit<FeaturedStoryPromo, 'storyId' | 'group' | 'timing'>>>>> = {
+  asarah_beteves: {
+    upcoming: {
+      badge: text('10 Teves', 'עשרה בטבת'),
+      cta: text('10 Teves · Siege of Jerusalem 3D →', 'עשרה בטבת · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Watch 10 Teves: The Siege of Jerusalem (3D)', 'צפו בעשרה בטבת: המצור על ירושלים'),
+      loaderSub: text('Animated 3D story · Bayis Rishon to Bayis Shlishi', 'סיפור מונפש בתלת־ממד · מבית ראשון לבית שלישי'),
+    },
+    today: {
+      badge: text('Today · 10 Teves', 'היום · עשרה בטבת'),
+      cta: text('Today: 10 Teves · Watch 3D Story →', 'היום עשרה בטבת · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Today: 10 Teves · The Siege of Jerusalem (3D)', 'היום עשרה בטבת: המצור על ירושלים'),
+      loaderSub: text('The siege of Jerusalem & Zecharyah’s promise', 'המצור על ירושלים והבטחת זכריה'),
+    },
+  },
+  shivah_asar_betammuz: {
+    upcoming: {
+      badge: text('17 Tammuz', 'י״ז בתמוז'),
+      cta: text('17 Tammuz · Breach of the Wall 3D →', 'י״ז בתמוז · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Watch 17 Tammuz: The Walls Breached (3D)', 'צפו בי״ז בתמוז: הבקעת החומה'),
+      loaderSub: text('Animated 3D story · From the Luchos to the Tamid', 'סיפור מונפש בתלת־ממד · מן הלוחות עד התמיד'),
+    },
+    today: {
+      badge: text('Today · 17 Tammuz', 'היום · י״ז בתמוז'),
+      cta: text('Today: 17 Tammuz · Watch 3D Story →', 'היום י״ז בתמוז · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Today: 17 Tammuz · The Walls Breached (3D)', 'היום י״ז בתמוז: הבקעת החומה'),
+      loaderSub: text('Five calamities & Zecharyah’s promise of joy', 'חמש הפורענויות והבטחת זכריה לששון'),
+    },
+  },
+  tishah_beav: {
+    upcoming: {
+      badge: text('Tishah BeAv', 'תשעה באב'),
+      cta: text('Tishah BeAv · Remember the Mikdash 3D →', 'תשעה באב · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Watch Tishah BeAv: Remembering the Mikdash (3D)', 'צפו בתשעה באב: זכר לחורבן המקדש'),
+      loaderSub: text('Animated 3D story · Both Batei Mikdash & rebuilding', 'סיפור מונפש בתלת־ממד · החורבן והבניין לעתיד'),
+    },
+    today: {
+      badge: text('Today · Tishah BeAv', 'היום · תשעה באב'),
+      cta: text('Today: Tishah BeAv · Watch 3D Story →', 'היום תשעה באב · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Today: Tishah BeAv · Remembering the Mikdash (3D)', 'היום תשעה באב: זכר לחורבן המקדש'),
+      loaderSub: text('From the burning Sanctuary to Bayis Shlishi', 'מן השרפה בהיכל ועד בניין בית שלישי'),
+    },
+  },
+  tzom_gedalyah: {
+    upcoming: {
+      badge: text('Tzom Gedalyah', 'צום גדליה'),
+      cta: text('Tzom Gedalyah · Remnant of Yehudah 3D →', 'צום גדליה · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Watch Tzom Gedalyah: Remnant of Yehudah (3D)', 'צפו בצום גדליה: שארית יהודה'),
+      loaderSub: text('Animated 3D story · Memory & consolation', 'סיפור מונפש בתלת־ממד · זיכרון ונחמה'),
+    },
+    today: {
+      badge: text('Today · Tzom Gedalyah', 'היום · צום גדליה'),
+      cta: text('Today: Tzom Gedalyah · Watch 3D Story →', 'היום צום גדליה · צפו בסיפור בתלת־ממד ←'),
+      loaderTitle: text('Today: Tzom Gedalyah · Remnant of Yehudah (3D)', 'היום צום גדליה: שארית יהודה'),
+      loaderSub: text('Gedalyah ben Achikam & Zecharyah’s promise', 'גדליה בן אחיקם והבטחת זכריה'),
+    },
+  },
+}
+
+/**
+ * Seasonal 3D story promotion for the four fast days and their 2-day approach window.
+ * Keeps `fastDayForDate()` untouched (returning `null` on non-fast neighbor days),
+ * and intentionally skips 1–2 Tishrei so Rosh Hashanah stays uncluttered.
+ */
+export function featuredStoryForDate(hd: HebrewDate): FeaturedStoryPromo | null {
+  const { month, day, isShabbos, dayOfWeek } = hd
+  let storyId: FeaturedFastStoryId | null = null
+  let timing: 'today' | 'upcoming' | null = null
+
+  if (month === TEVES) {
+    // 10 Teves can fall on Friday but never on Shabbos in the fixed calendar.
+    if (day === 10) { storyId = 'asarah_beteves'; timing = 'today' }
+    else if (day === 8 || day === 9) { storyId = 'asarah_beteves'; timing = 'upcoming' }
+  } else if (month === TAMMUZ) {
+    if ((day === 17 && !isShabbos) || (day === 18 && dayOfWeek === 0)) { storyId = 'shivah_asar_betammuz'; timing = 'today' }
+    else if (day === 15 || day === 16 || (day === 17 && isShabbos)) { storyId = 'shivah_asar_betammuz'; timing = 'upcoming' }
+  } else if (month === AV) {
+    if ((day === 9 && !isShabbos) || (day === 10 && dayOfWeek === 0)) { storyId = 'tishah_beav'; timing = 'today' }
+    else if (day === 7 || day === 8 || (day === 9 && isShabbos)) { storyId = 'tishah_beav'; timing = 'upcoming' }
+  } else if (month === TISHREI) {
+    // Never show a fast promo on 1–2 Tishrei (Rosh Hashanah).
+    if ((day === 3 && !isShabbos) || (day === 4 && dayOfWeek === 0)) { storyId = 'tzom_gedalyah'; timing = 'today' }
+    else if (day === 3 && isShabbos) { storyId = 'tzom_gedalyah'; timing = 'upcoming' }
+  }
+
+  if (!storyId || !timing) return null
+  return {
+    storyId,
+    group: 'arba_tzomos',
+    timing,
+    ...FEATURED_STORY_COPY[storyId][timing],
   }
 }
 
@@ -1268,6 +1377,7 @@ export function getLiveMikdashMoment(
     also,
     notes,
     isYovelYear: yovelYear,
+    featuredStory: featuredStoryForDate(hebrewDate),
   }
   const windowOf = ({ start, end, startMinute, endMinute }: LiveWindow): LiveWindow => {
     // What comes before the early Tamid of Erev Pesach ends when that begins.

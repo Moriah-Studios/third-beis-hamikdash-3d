@@ -75,7 +75,7 @@ import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
 import { FESTIVAL_IDS, areHebrewSourcesLoaded, ensureHebrewSources, getLocalizedSource } from './data/i18n';
 import type { Lang } from './data/i18n';
-import type { LiveMikdashMoment } from './data/liveSchedule';
+import type { FeaturedStoryPromo, LiveMikdashMoment } from './data/liveSchedule';
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import type { AmbientAvodahSlotId } from './data/avodahSchedule';
 import type { LivingCast } from './builders/livingAvodah';
@@ -381,11 +381,11 @@ function persistRealism(mode: AvodahRealismMode): void {
 
 type Temple = Required<Omit<TempleAppApi, 'ready'>>;
 
-type LoaderOptionId = 'live' | 'oleh_regel' | 'existing_platform' | 'pilgrims_ascent' | 'kohen_payis' | 'explore' | 'keilim_studio';
+type LoaderOptionId = 'live' | 'featured_story' | 'oleh_regel' | 'existing_platform' | 'pilgrims_ascent' | 'kohen_payis' | 'explore' | 'keilim_studio';
 type LoaderChoice = LoaderOptionId | 'default';
 type LoaderMenuId = 'play' | 'more';
 /** These load an activity that takes the screen. */
-const LOADER_ACTIVITIES: ReadonlySet<LoaderChoice> = new Set(['oleh_regel', 'kohen_payis', 'keilim_studio']);
+const LOADER_ACTIVITIES: ReadonlySet<LoaderChoice> = new Set(['featured_story', 'oleh_regel', 'kohen_payis', 'keilim_studio']);
 
 interface LoaderText {
   readonly en: string;
@@ -396,7 +396,7 @@ interface LoaderItem {
   readonly sub: LoaderText;
 }
 
-const LOADER_OPTIONS: Readonly<Record<LoaderOptionId, LoaderItem>> = {
+const LOADER_OPTIONS: Readonly<Record<Exclude<LoaderOptionId, 'featured_story'>, LoaderItem>> = {
   live: {
     title: { en: 'Happening Right Now', he: 'עכשיו בבית המקדש' },
     sub: { en: 'The Avodah of this very hour', he: 'העבודה של השעה הזו ממש' },
@@ -465,6 +465,7 @@ let openLoaderMenu: LoaderMenuId | null = null;
 let sceneLoadedForPicker = false;
 let launchStartOption: ((id: LoaderChoice) => void) | null = null;
 let syncLoaderLanguage: ((next: Lang) => void) | null = null;
+let loaderFeaturedPromo: FeaturedStoryPromo | null = null;
 
 const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || startHud === 'hidden'
@@ -486,11 +487,16 @@ function renderLoaderOptions(): void {
   const isHe = lang === 'he';
   const other: Lang = isHe ? 'en' : 'he';
   const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
-  const option = (id: LoaderOptionId, className = ''): string => `
+  const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
     <button type="button" class="loader-opt ${className}" data-loader-opt="${id}" aria-pressed="false">
       <span class="loader-opt-title">${LOADER_OPTIONS[id].title[lang]}</span>
       <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[lang]}</span>
     </button>`;
+  const featuredBtn = loaderFeaturedPromo ? `
+    <button type="button" class="loader-featured-btn" data-loader-opt="featured_story" data-timing="${loaderFeaturedPromo.timing}" aria-pressed="false">
+      <span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i>${loaderFeaturedPromo.loaderTitle[lang]}</span>
+      <span class="loader-featured-sub">${loaderFeaturedPromo.loaderSub[lang]}</span>
+    </button>` : '';
   const play = LOADER_MENUS.play;
 
   const langEl = document.getElementById('loader-lang');
@@ -515,6 +521,7 @@ function renderLoaderOptions(): void {
     <div id="loader-menu-play" class="loader-menu is-wide" role="group" aria-label="${play.title[lang]}" hidden>
       ${option('oleh_regel')}${option('kohen_payis')}
     </div>
+    ${featuredBtn}
     <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[lang]}${chevron}</button>
     <div id="loader-menu-more" class="loader-menu" role="group" aria-label="${LOADER_MENUS.more.title[lang]}" hidden>
       <div class="loader-play-group is-narrow" role="group" aria-labelledby="loader-play-label">
@@ -549,6 +556,11 @@ function syncLoaderOptions(): void {
     const id = button.dataset.loaderOpt as LoaderOptionId;
     const chosen = pendingStartOption === id;
     button.setAttribute('aria-pressed', String(chosen));
+    if (id === 'featured_story') {
+      const sub = button.querySelector('.loader-featured-sub');
+      if (sub && loaderFeaturedPromo) sub.textContent = chosen ? LOADER_TEXT.opensSoon[lang] : loaderFeaturedPromo.loaderSub[lang];
+      continue;
+    }
     const sub = button.querySelector('.loader-opt-sub');
     if (sub) sub.textContent = chosen ? LOADER_TEXT.opensSoon[lang] : LOADER_OPTIONS[id].sub[lang];
   }
@@ -563,6 +575,13 @@ function syncLoaderOptions(): void {
 function initLoaderPicker(): void {
   if (bypassLoaderPicker) return;
   renderLoaderOptions();
+  void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
+    if (document.body.classList.contains('is-ready')) return;
+    const promo = featuredStoryForDate(gregorianToHebrew(liveNow()));
+    if (!promo) return;
+    loaderFeaturedPromo = promo;
+    renderLoaderOptions();
+  }).catch(() => {});
   const loader = document.getElementById('loader');
   if (!loader) return;
   const choose = (choice: LoaderChoice): void => {
@@ -1557,6 +1576,7 @@ async function boot(): Promise<Temple> {
   let playthroughSfx: PlaythroughSfx | undefined;
   let lastFootstepIdx = -1;
   let storyTheater: StoryTheaterController | undefined;
+  let storyPrevBroadWall: boolean | null = null;
   let storyStage: StoryStageController | undefined;
   let storyHidingTemple = false;
   let jerusalemCity: JerusalemCityController | undefined;
@@ -2219,6 +2239,14 @@ async function boot(): Promise<Temple> {
               // Neither "Today only" nor the translucent overlay may stand in a story's Temple scene.
               if (today !== 'off') setPresentDay('off');
               if (era !== scene.era) setEra(scene.era, false);
+              if (scene.id === 'teves_broad_wall_watch') {
+                if (storyPrevBroadWall === null) storyPrevBroadWall = rishonBroadWall;
+                if (!rishonBroadWall) setRishonBroadWall(true);
+              } else if (storyPrevBroadWall !== null) {
+                const prev = storyPrevBroadWall;
+                storyPrevBroadWall = null;
+                if (rishonBroadWall !== prev) setRishonBroadWall(prev);
+              }
               if (scene.sequence) {
                 startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting, true);
               } else {
@@ -2265,6 +2293,11 @@ async function boot(): Promise<Temple> {
             onExit() {
               playthroughSfx?.stopStoryAmbience();
               setStoryTempleHidden(false);
+              if (storyPrevBroadWall !== null) {
+                const prev = storyPrevBroadWall;
+                storyPrevBroadWall = null;
+                if (rishonBroadWall !== prev) setRishonBroadWall(prev);
+              }
               if (storyStage) {
                 overlays.delete(storyStage.group);
                 storyStage.dispose();
@@ -3977,6 +4010,9 @@ async function boot(): Promise<Temple> {
       openExplore();
     } else if (choice === 'live') {
       goLive();
+    } else if (choice === 'featured_story') {
+      if (loaderFeaturedPromo) startStory(loaderFeaturedPromo.storyId);
+      else openExplore();
     } else if (choice === 'oleh_regel') {
       startPlaythrough('oleh_regel_pesach');
     } else if (choice === 'existing_platform') {
@@ -4009,7 +4045,7 @@ async function boot(): Promise<Temple> {
   if (!deterministic) {
     if (filmRequested && autoplay && !startClassroom && !startShiur && !keilimUi?.active && film.mode === 'cinematic') film.play();
     // Any other view offers the present hour too, once the app has opened.
-    if (!moment) loadSchedule().catch((error: unknown) => console.error(error));
+    if (!moment) loadSchedule().then(() => hud.sync()).catch((error: unknown) => console.error(error));
     let checked = 0;
     let last: number | null = null;
     let idleSince = 0;
