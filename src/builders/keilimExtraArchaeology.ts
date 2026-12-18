@@ -125,7 +125,7 @@ export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMet
     title: label('“To the Place of Trumpeting” Corner Stone', 'אבן ״לבית התקיעה״ מפינת ההר'),
     shortTitle: label('Place of Trumpeting', 'לבית התקיעה'),
     subtitle: label('Archaeological Context · a parapet stone from the southwest corner', 'הקשר ארכאולוגי · אבן מעקה מהפינה הדרומית־מערבית'),
-    measure: label('Surviving text לבית התקיעה לה[—] · 2.43 × 1.00 m original block', 'הטקסט ששרד ״לבית התקיעה לה[—]״ · גוש מקורי 2.43 × 1.00 מ׳'),
+    measure: label('Surviving text “L’Beis HaTekiah Le[—]” · 2.43 × 1.00 m original block', 'הטקסט ששרד ״לבית התקיעה לה[—]״ · גוש מקורי 2.43 × 1.00 מ׳'),
     summary: label(
       'Benjamin Mazar’s excavation found this drafted-margin stone in 1968 on the Herodian street below the southwest corner of the Temple Mount; it is thought to have fallen from the top of the corner. The surviving inscription breaks cleanly after the letters לה (“לבית התקיעה לה”). No conjectural letter is carved onto the stone itself. Two side-by-side comparison plaques show the main scholarly completions: להכריז (“to proclaim”, B. Mazar, 1970) and להבדיל (“to distinguish between holy and weekday”, A. Demsky, 1986, citing Sukkah 53b and Shabbos 35b).',
       'בחפירות בנימין מזר נמצאה בשנת 1968 אבן זו, מסותתת בשוליים ובזיז, על הרחוב ההרודיאני שלמרגלות הפינה הדרומית־מערבית של הר הבית; משערים שנפלה מראש הפינה. הכתובת ששרדה נשברת מיד אחרי האותיות לה (״לבית התקיעה לה״). אף אות משוערת אינה חקוקה על האבן עצמה. שני לוחות השוואה המוצבים לצדה מציגים את שתי ההשלמות המרכזיות במחקר: ״להכריז״ (בנימין מזר, 1970) ו״להבדיל״ בין קודש לחול (אהרן דמסקי, 1986, על פי סוכה נ״ג ע״ב ושבת ל״ה ע״ב).',
@@ -1745,7 +1745,7 @@ function buildKetefHinnomScrolls(b: ArchaeologyBuild): Layout {
     label('Studio mount · 12× macro display', 'מעמד תצוגה · הגדלה פי 12'),
     label('Dark slate and linen conservation plinth with brass micro-cradle rests and a calibrated 1 cm scale bar (12 cm on the enlarged display) to convey the miniature scale of the actual silver rolls.',
       'מעמד שימור מצפחה ופשתן כהה עם תושבות פליז וסרגל כיול של סנטימטר אחד (12 ס״מ בתצוגה המוגדלת) כדי להמחיש את גודלם הזעיר של גלילי הכסף המקוריים.'),
-    displayAid, [0, -0.1, 0]));
+    displayAid, [0, 0, 0]));
   {
     mesh(mount, mountMat, ashlar([0.72, MOUNT_H, 0.36], 0.008, 0, 0, 2), [0, MOUNT_H / 2, 0]);
     mesh(mount, linenPad, ashlar([0.66, 0.008, 0.3], 0.003, 0, 0, 2), [0, MOUNT_H + 0.004, 0]);

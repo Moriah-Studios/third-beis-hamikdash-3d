@@ -1095,7 +1095,7 @@ function westernWall(stone: Masonry) {
     stone.use(ASHLAR, LIMESTONE).box(s * 6.8, dgY - 1.0, 0.2, 1.35, 3.6, 1.45)
     stone.use(DRESSED, PALE).box(s * 6.8, dgY + 2.6, 0.2, 1.72, 0.3, 1.8)
   }
-  stone.use(DRESSED, 0xd8cbb2).box(0, dgY - 0.25, -4.2, 12.6, 0.3, 9.0)
+  stone.use(DRESSED, 0xd8cbb2).box(0, dgY - 0.30, -4.2, 12.6, 0.3, 9.0)
   stone.orient()
 }
 

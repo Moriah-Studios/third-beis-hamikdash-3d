@@ -365,8 +365,8 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
   const cedar = lib.lebanonCedar;
   const gold = lib.pureGold;
   const bronze = lib.corinthianBronze;
-  const iron = b.metal(0x2b2c30, 0.58, 0.82);
-  const ironEdge = b.metal(0x4b4d54, 0.42, 0.86);
+  const iron = b.metal(0x565a62, 0.42, 0.78);
+  const ironEdge = b.metal(0x707580, 0.36, 0.82);
   const crust = b.crust();
   const length = 1.8;
 

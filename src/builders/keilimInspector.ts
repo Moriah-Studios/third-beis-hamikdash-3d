@@ -2168,7 +2168,7 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
 
   // 2. Kiyor Basin (hammered ribbed copper bowl + living water volume inside)
   {
-    const { amosGroup: g } = ctx.addPart(infoOf('kiyor_basin'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('kiyor_basin'));
     const bowl = at(g, [0, 1, 0]);
     turned(
       bowl,
@@ -2446,7 +2446,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 4. Tapuach Ash Mound & 3 Sacred Ma'arachos Fires (ZERO PointLights!)
   {
-    const { root, amosGroup: g } = ctx.addPart(infoOf('tapuach'));
+    const { root, amosGroup: g } = addStaticPart(ctx, infoOf('tapuach'));
     const mound = at(g, [a.tapuach.position[0], a.tapuach.position[1] - yOff, a.tapuach.position[2] + zOff]);
     const heap = makeNoPointLightStd({ name: 'Tapuach ash', roughness: 0.97, vertexColors: true });
     mesh(mound, heap, ashHeapGeometry(a.tapuach.size[0] / 2, a.tapuach.size[1], 340));
@@ -3480,6 +3480,7 @@ export function createKeilimInspector(
   let ownedGeometries: THREE.BufferGeometry[] = [];
   let ownedMaterials: THREE.Material[] = [];
   let ownedTextures: THREE.Texture[] = [];
+  let activeEffectObjects = new WeakSet<THREE.Object3D>();
 
   let targetExplode = 0;
   let currentExplode = 0;
@@ -3498,6 +3499,8 @@ export function createKeilimInspector(
   const highlightEmissive = new THREE.Color(0x735214);
 
   function clearCurrentVessel(): void {
+    const effectObjs = activeEffectObjects;
+    activeEffectObjects = new WeakSet<THREE.Object3D>();
     for (const fx of effects) fx.dispose();
     effects = [];
     animatedMats = [];
@@ -3526,12 +3529,20 @@ export function createKeilimInspector(
     }
     ownedTextures = [];
     parts = [];
-    // The service pack owns its instance buffers along with its source materials.
-    if (!currentId || !inPack(EXTRA_SERVICE_KEILIM_IDS, currentId)) {
-      vesselPivot.traverse((node) => {
-        if (node instanceof THREE.InstancedMesh) node.dispose();
-      });
-    }
+    // Dispose any remaining untracked non-effect geometries and non-service-pack instance buffers
+    // so WebGLBindingStates releases all VAOs cleanly across repeated Studio open/close cycles.
+    const isServicePack = Boolean(currentId && inPack(EXTRA_SERVICE_KEILIM_IDS, currentId));
+    vesselPivot.traverse((node) => {
+      if (effectObjs.has(node)) return;
+      if (!isServicePack && node instanceof THREE.InstancedMesh) node.dispose();
+      if ((node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points) && node.geometry) {
+        const g = node.geometry as THREE.BufferGeometry;
+        if (!disposedGeos.has(g)) {
+          disposedGeos.add(g);
+          g.dispose();
+        }
+      }
+    });
     disposeVesselExtras?.();
     disposeVesselExtras = undefined;
     vesselPivot.clear();
@@ -3946,6 +3957,7 @@ export function createKeilimInspector(
     // Their update and disposal callbacks retain the original meshes and shaders.
     const effectObjects = new WeakSet<THREE.Object3D>();
     for (const effect of effects) effect.object.traverse((node) => effectObjects.add(node));
+    activeEffectObjects = effectObjects;
     for (const part of parts) {
       const staticAssembly = part.amosGroup.userData.batchStatic === true;
       const frontOnly = staticAssembly && part.amosGroup.userData.keepSides !== true;

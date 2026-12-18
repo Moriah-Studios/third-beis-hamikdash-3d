@@ -962,10 +962,11 @@ export function terrainHeightAt(x: number, z: number): number {
   let h = Math.min(base + hills + knolls, s < 175 ? -6 : Infinity);
 
   // Excavate the 1-to-1 Shiloach Pool basin (floor -92.0 m, water -89.8 m, rim -86.2 m)
-  // smoothly below -93.5 m, tapering over 3.5 m outside the inner coping walls so zero Mount anchors drift.
-  if (x > -116.5 && x < -53.5 && z > 808.5 && z < 872.5) {
-    const w = rectDepressionWeight(x, z, -112.6, -57.6, 812.6, 868.6, 3.5);
-    if (w > 0 && h > -94.2) h = lerp(h, -94.2, w);
+  // smoothly below -96.5 m with widened inner flat footprint so coarse 288×128 polar triangles
+  // stay strictly below water at all 4 corners (incl. NW), tapering over 4.5 m so zero Mount anchors drift.
+  if (x > -119.5 && x < -51.0 && z > 806.0 && z < 875.5) {
+    const w = rectDepressionWeight(x, z, -114.6, -55.6, 810.6, 870.6, 4.5);
+    if (w > 0 && h > -96.5) h = lerp(h, -96.5, w);
   }
 
   // Excavate the Open-Sky Struthion Pool basin (NW of Antonia, yaw 0.68, floor ~-21.7 m, water ~-18.2 m)

@@ -721,7 +721,7 @@ const SUKKOS: EventDraft = {
     {
       id: 'sukkos_lampstands', durationSec: 15, lighting: 'twilight', audioCue: 'night_fire',
       props: ['sukkos_lampstands', 'sukkos_musicians'],
-      look: atGathering, shot: [[56, 10, 3], [-8, 28, 0], 62],
+      look: atGathering, shot: [[68, 16, 8], [-4, 32, 0], 66],
       shots: { tent: [[24, 13, 10], [-10, 3.5, -1], 52], shiloh: [[25, 19, 9], [-9, 2, -1], 50], bayis_rishon: [[58, 24, 4], [-10, 14, 0], 52], bayis_shlishi: [[16, 43, 94], [0, 22, 0], 56] },
       title: ['The golden lampstands', 'מנורות של זהב'],
       subtitle: ['Fifty amos high', 'חמישים אמה גובהן'],

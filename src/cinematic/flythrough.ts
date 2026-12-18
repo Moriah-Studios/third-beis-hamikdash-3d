@@ -429,8 +429,9 @@ const HIGHEST: Readonly<Record<TempleEraId, number>> = {
 const UPPER_FLOOR: Partial<Record<TempleEraId, number>> = { bayis_sheni: ERA_LAYOUT.bayis_sheni.mesibah.aliyahY + 0.1 };
 /** Half the width of the approach terrace, up to its parapet (134 m). */
 const TERRACE = 134 / AMAH;
-/** Outer walking limit on the surrounding Jerusalem hills and bridges (~576 m from center). */
+/** Outer walking limit on the surrounding Jerusalem hills and bridges (~576 m north/east/west; ~936 m south for the 600 m Pilgrimage Road & Shiloach Pool). */
 const OUTER_WALK = 1200;
+const OUTER_WALK_SOUTH = 1950;
 
 /** Ground elevation in amos beneath any point: terrace inside ±TERRACE, Jerusalem hills beyond. */
 const baseGround = (x: number, z: number): number =>
@@ -693,6 +694,7 @@ function orientedSlope(
   ya: number,
   yb: number,
   base: number,
+  noFloor = false,
 ): Solid {
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
   const ox = origin[0], oz = origin[1];
@@ -707,6 +709,7 @@ function orientedSlope(
     x: [Math.min(x00, x10, x11, x01), Math.max(x00, x10, x11, x01)],
     z: [Math.min(z00, z10, z11, z01), Math.max(z00, z10, z11, z01)],
     base,
+    noFloor,
     top(x, z) {
       const dx = x - ox, dz = z - oz;
       const u = dx * cos - dz * sin;
@@ -938,13 +941,45 @@ function buildExistingPlatformGround(): readonly Solid[] {
     );
   }
 
-  // 4. Excavated Kotel Prayer Plaza, west/south terrace parapets, and ceremonial steps + landing up to Wilson's Bridge
+  // 4. Excavated Kotel Prayer Plaza, west/south terrace parapets (split for JQ stairs & Dung Gate), and ceremonial steps + landing up to Wilson's Bridge
   const westLowYaw = segmentBearing(sw, bend);
   const kotelY = -13.2 / AMAH;
+  const uBarclay = 82.0 / AMAH;
+  const jqStairBays: readonly (readonly [number, number])[] = [
+    [uBarclay - 11.0 / AMAH, uBarclay - 1.0 / AMAH],
+    [uWilson - 50.0 / AMAH, uWilson - 38.0 / AMAH],
+  ];
+  const jqTopY = kotelY + 7.2 / AMAH;
+  const jqWestC = -58.0 / AMAH;
+  const jqEastC = -46.0 / AMAH;
   solids.push(
     orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 10 / AMAH, -46.2 / AMAH, -0.1, kotelY - 1.5, kotelY, false),
-    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 10 / AMAH, -47.4 / AMAH, -45.8 / AMAH, foundation, kotelY + 1.15 / AMAH, true),
-    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -47.4 / AMAH, -0.1, foundation, kotelY + 1.15 / AMAH, true),
+  );
+  // West parapet split cleanly around both Jewish Quarter entrance stairways (mirrors existingPlatform.ts:561-596)
+  let jqCursor = uRobinson + 14 / AMAH;
+  for (const [s0, s1] of jqStairBays) {
+    if (s0 > jqCursor + 0.2 / AMAH) {
+      solids.push(orientedBox(sw, westLowYaw, jqCursor, s0, -47.4 / AMAH, -45.8 / AMAH, foundation, kotelY + 1.15 / AMAH, true));
+    }
+    // Walkable sloped flight, upper western landing apron & sloped cheek parapets (noFloor: true)
+    solids.push(
+      orientedSlope(sw, westLowYaw, s0, s1, jqWestC, jqEastC + 0.1 / AMAH, 'd', jqWestC, jqEastC, jqTopY, kotelY, kotelY - 1.5 / AMAH),
+      orientedBox(sw, westLowYaw, s0 - 0.85 / AMAH, s1 + 0.85 / AMAH, jqWestC - 4.0 / AMAH, jqWestC + 0.05 / AMAH, kotelY - 1.5 / AMAH, jqTopY, false),
+      orientedSlope(sw, westLowYaw, s0 - 0.85 / AMAH, s0, jqWestC, jqEastC, 'd', jqWestC, jqEastC, jqTopY + 1.15 / AMAH, kotelY + 1.15 / AMAH, kotelY - 1.5 / AMAH, true),
+      orientedSlope(sw, westLowYaw, s1, s1 + 0.85 / AMAH, jqWestC, jqEastC, 'd', jqWestC, jqEastC, jqTopY + 1.15 / AMAH, kotelY + 1.15 / AMAH, kotelY - 1.5 / AMAH, true),
+    );
+    jqCursor = s1;
+  }
+  if (uWilson - 10 / AMAH > jqCursor + 0.2 / AMAH) {
+    solids.push(orientedBox(sw, westLowYaw, jqCursor, uWilson - 10 / AMAH, -47.4 / AMAH, -45.8 / AMAH, foundation, kotelY + 1.15 / AMAH, true));
+  }
+  // South parapet split around Dung Gate opening (c = -34.0..-21.0 m), flanking piers & southern approach apron (mirrors existingPlatform.ts:598-606)
+  solids.push(
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -47.4 / AMAH, -34.0 / AMAH, foundation, kotelY + 1.15 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -21.0 / AMAH, -0.1, foundation, kotelY + 1.15 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 13.7 / AMAH, uRobinson + 15.5 / AMAH, -34.6 / AMAH, -33.4 / AMAH, kotelY, kotelY + 2.75 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 13.7 / AMAH, uRobinson + 15.5 / AMAH, -21.6 / AMAH, -20.4 / AMAH, kotelY, kotelY + 2.75 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 5.0 / AMAH, uRobinson + 14.2 / AMAH, -34.2 / AMAH, -20.8 / AMAH, kotelY - 1.5, kotelY, false),
     orientedSlope(
       sw, westLowYaw,
       uWilson - 24 / AMAH, uWilson - 10 / AMAH,
@@ -2098,7 +2133,7 @@ export class WalkGround {
 
   /** True when a walker whose feet are at that height has no room there. */
   blocked(x: number, z: number, feet: number): boolean {
-    if (Math.abs(x) > OUTER_WALK || Math.abs(z) > OUTER_WALK) return true;
+    if (Math.abs(x) > OUTER_WALK || z < -OUTER_WALK || z > OUTER_WALK_SOUTH) return true;
     const ceilY = feet + BODY_HEIGHT_METERS / this.amahMeters;
     const stepY = feet + STEP;
     const girth = this.girthAmos;
@@ -2666,7 +2701,7 @@ export class CinematicFlythrough {
   /** Query the active walker's floor in world metres without moving the camera. */
   getFloorHeight(x: number, z: number, y: number): number | null {
     const px = this.ground.amosX(x), pz = z / this.amahMeters;
-    if (Math.abs(px) > OUTER_WALK || Math.abs(pz) > OUTER_WALK) {
+    if (Math.abs(px) > OUTER_WALK || pz < -OUTER_WALK || pz > OUTER_WALK_SOUTH) {
       return this.engine.terrain?.heightAt(x, z) ?? null;
     }
     // An aerial starting camera must not make rooftops into walkable floors.
@@ -3250,8 +3285,8 @@ export class CinematicFlythrough {
     const { x, y, z } = this.engine.camera.position;
     const px = this.ground.amosX(x), pz = z / this.amahMeters;
     const away = this.amahMeters === BASE_AMAH_METERS
-      ? Math.max(Math.abs(x), Math.abs(z)) / AMAH > OUTER_WALK - 40
-      : Math.max(Math.abs(px), Math.abs(pz)) > OUTER_WALK - 40;
+      ? Math.abs(x) / AMAH > OUTER_WALK - 40 || z / AMAH < -(OUTER_WALK - 40) || z / AMAH > OUTER_WALK_SOUTH - 40
+      : Math.abs(px) > OUTER_WALK - 40 || pz < -(OUTER_WALK - 40) || pz > OUTER_WALK_SOUTH - 40;
     const from: Vec3 = away ? EAST_GATE[this.era] : [px, 0, pz];
     const forward = this.engine.camera.getWorldDirection(new THREE.Vector3());
     if (away || Math.hypot(forward.x, forward.z) < 0.05) forward.set(-1, 0, 0);
@@ -3265,7 +3300,8 @@ export class CinematicFlythrough {
     const camera = this.engine.camera;
     const forward = camera.getWorldDirection(new THREE.Vector3());
     const edge = OUTER_WALK - 4;
-    const spot = this.ground.stand(THREE.MathUtils.clamp(xAmos, -edge, edge), THREE.MathUtils.clamp(zAmos, -edge, edge));
+    const southEdge = OUTER_WALK_SOUTH - 4;
+    const spot = this.ground.stand(THREE.MathUtils.clamp(xAmos, -edge, edge), THREE.MathUtils.clamp(zAmos, -edge, southEdge));
     if (this.isWalking && spot) {
       this.walkTo(spot, forward);
       return;
