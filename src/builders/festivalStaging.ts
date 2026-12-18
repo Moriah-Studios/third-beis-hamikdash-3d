@@ -16,12 +16,14 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, MENORAH, ulamTopAt } from '../data/dimensions';
+import { AMAH, INNER_GATES, MENORAH, ulamTopAt } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, SECOND_TEMPLE_GALLERY, secondTempleUlamTopAt } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { FESTIVAL_SITES, getEventForEra } from '../data/events';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
+import { WalkGround } from '../cinematic/flythrough';
+import { EZRAS_NASHIM_THIRD, NASHIM_STEPS } from '../specs/shittos';
 import { terrainHeightAt } from '../engine/scene';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
@@ -2461,10 +2463,20 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         spots.push([32.4 + Math.abs(z) * 0.12 + ((k >> 1) % 2) * 1.5, 0.03, z, EAST - z * 0.025]);
       }
     } else {
+      const gate = INNER_GATES.find((gate) => gate.side === 'east')!;
       for (const [i, zs] of [[2, [-3.9, -1.4, 1]], [5, [-4, -1.5, 1]]] as const) {
-        for (const z of zs) spots.push([108.5 - i + 0.1, 0.5 * i, z, EAST]);
+        const step = gate.steps[i - 1]!;
+        for (const z of zs) spots.push([(step.x[0] + step.x[1]) / 2, step.y[1], z, EAST]);
       }
-      for (const z of [-11.6, -9, 9, 11.6]) spots.push([110.6, 0, z, EAST - z * 0.03]);
+      if (shittos.ezrasNashim) {
+        // The curved treads are only 0.62 wide. Keep both feet and the instruments
+        // on the broad upper landing, between the straight flight and the first riser.
+        const landing = NASHIM_STEPS.treads[0]!;
+        const x = EZRAS_NASHIM_THIRD.x[0] + 4.5;
+        for (const z of [-9, -6.6, 6.6, 9]) spots.push([x, landing.top, z, EAST - z * 0.03]);
+      } else {
+        for (const z of [-11.6, -9, 9, 11.6]) spots.push([110.6, 0, z, EAST - z * 0.03]);
+      }
     }
     const order = [0, 1, 2, 0, 3, 1, 4, 0, 1, 2, 3, 0];
     pieces.push(piece(['sukkos_musicians'], [
@@ -2848,7 +2860,6 @@ function scatter(
   attempt: for (let tries = 0; places.length < count && tries < count * 90; tries++) {
     const x = lerp(x0, x1, rand());
     const z = lerp(z0, z1, rand());
-    if (taken?.(x, z)) continue;
     const cell = (1 + Math.floor((z - z0) / gap)) * stride + 1 + Math.floor((x - x0) / gap);
     for (let row = cell - stride; row <= cell + stride; row += stride) {
       for (let col = row - 1; col <= row + 1; col++) {
@@ -2858,6 +2869,8 @@ function scatter(
         }
       }
     }
+    // Check the more expensive architectural exclusions only after spacing succeeds.
+    if (taken?.(x, z)) continue;
     next[places.length] = cells[cell]!;
     cells[cell] = places.length + 1;
     places.push([x, z]);
@@ -3129,6 +3142,39 @@ const camp: Field = { box: [-33, -3, -23, 23], floor: 0.04 };
 /** The Shittos of Bayis Shlishi that change where a crowd may stand. See `setShittah`. */
 const shittos = { soregChel: false, ezrasNashim: false };
 
+/** Festival figures and Temple solids share the same scaled parent. Probe in canonical
+ * amos so changing the amah scales the body and the clearance together. */
+function festivalGround(era: TempleEraId) {
+  const ground = new WalkGround();
+  ground.setEra(era);
+  ground.setShittah({
+    ezrasNashim: shittos.ezrasNashim ? 'included' : 'omitted',
+    outerCourt: shittos.soregChel ? 'soreg_chel' : 'yechezkel_open',
+  });
+  const enclosed = era === 'bayis_shlishi' && shittos.ezrasNashim;
+  const court = EZRAS_NASHIM_THIRD;
+  const floor = (x: number, z: number, y: number): number =>
+    enclosed && x > court.x[0] && x < court.x[1] - court.wall && Math.abs(z) < court.half - court.wall ? court.floor : y;
+
+  // Walkers can climb a low riser. A stationary figure needs level ground even
+  // on the first tread. Overlap the walker's probes from head to foot when prone.
+  function clear(x: number, y: number, z: number, radius: number, prone = false): boolean {
+    const west = prone ? x - 2.1 : x - radius;
+    const east = prone ? x + 1.7 : x + radius;
+    if (prone && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')
+      && west <= -32 && east >= -51 && Math.abs(z) <= 12 + radius) return false;
+    const inset = Math.max(0, radius - ground.girthAmos);
+    const n = prone ? 6 : 1;
+    for (let i = 0; i <= n; i++) {
+      const px = lerp(west + ground.girthAmos, east - ground.girthAmos, i / n);
+      if (ground.cameraFloor(px, z, y + 0.09, 0) !== null) return false;
+      if (ground.blocked(px, z - inset, y) || ground.blocked(px, z + inset, y)) return false;
+    }
+    return true;
+  }
+  return { floor, clear };
+}
+
 /** Public floor at each site. Only the later Second Temple has four walled corners and a gallery. */
 function outerCourt(era: TempleEraId): Field {
   if (isTent(era)) return innerCourt(era);
@@ -3270,6 +3316,7 @@ function congregation(kit: Kit, era: TempleEraId, focus: Vec3, total: number, se
  * Stagger the ranks, then sample without replacement so small gatherings cover both flanks. */
 function bowingMultitude(kit: Kit, era: TempleEraId, dedication: boolean): THREE.Mesh[] {
   const rand = randomFrom(dedication ? 71 : 41);
+  const ground = festivalGround(era);
   const rows = (field: Field, count: number): Spot[] => {
     const [x0, x1, z0, z1] = field.box;
     const spots: Spot[] = [];
@@ -3277,7 +3324,7 @@ function bowingMultitude(kit: Kit, era: TempleEraId, dedication: boolean): THREE
       for (let x = x0 + 2 + rand() * 0.3; x < x1 - 1.5; x += 4.1) {
         if (field.blocked?.(x - 2, z) || field.blocked?.(x, z) || field.blocked?.(x + 1.6, z)) continue;
         const at: Vec3 = [x, field.floor, z];
-        if (!kit.viewDistance(at)) continue;
+        if (!kit.viewDistance(at) || !ground.clear(x, field.floor, z, 0.6, true)) continue;
         spots.push({ at, turn: WEST, color: dyeOf(spots.length), size: 0.94 + rand() * 0.07 });
       }
     }
@@ -3295,7 +3342,7 @@ function bowingMultitude(kit: Kit, era: TempleEraId, dedication: boolean): THREE
     // Overflow beyond the Soreg, or around the north and south sides of the First Temple.
     const extra: Field = tent ? camp : era === 'bayis_rishon'
       ? { box: [-150, 30, -101, 101], floor: 0.03, blocked: (_, z) => Math.abs(z) < 74 }
-      : { box: [180, 223, -98, 98], floor: 0.04, blocked: (_, z) => Math.abs(z) < 7 };
+      : { box: [era === 'bayis_shlishi' ? 198 : 180, 223, -98, 98], floor: 0.04, blocked: (_, z) => Math.abs(z) < 7 };
     spots.push(...rows(extra, target - spots.length));
   }
   // At this distance four sides of a folded cloak, the headcloth and two extended
@@ -3315,7 +3362,7 @@ function bowingMultitude(kit: Kit, era: TempleEraId, dedication: boolean): THREE
   const meshes = [kit.many('people who bow', tent ? courtSource(era) : 'azarah', bowing, spots, { shadow: false })];
   if (!tent) {
     const box: Plot = era === 'bayis_rishon' ? [-46, -26, -23, -10]
-      : era === 'bayis_shlishi' ? [-38, -21, -37, -14] : [-39, -31, -36, -6];
+      : era === 'bayis_shlishi' ? [-38, -21, -37, -14] : [-44, -31, -36, -14];
     const priests = rows({ box, floor: FESTIVAL_SITES[era].altar.center[1] }, 20);
     const priest = kit.shape('bowing Kohen', () => model((m) => sculptBowing(m, KOHEN)));
     meshes.push(kit.many('Kohanim who bow', 'kohen_hedyot', priest, priests, { shadow: false }));
@@ -3852,19 +3899,22 @@ function drawLoaf(m: Model): void {
 function approach(era: TempleEraId): Plot {
   if (isTent(era)) return [-33, -3, -21, 21];
   if (era === 'bayis_rishon') return [37, 81, -46, 46];
-  if (era === 'bayis_shlishi') return [115, 197, -40, 40];
+  if (era === 'bayis_shlishi') return [shittos.ezrasNashim || shittos.soregChel ? 123 : 115, 197, -40, 40];
   return [179, 222, -46, 46];
 }
 
 function roadside(kit: Kit, era: TempleEraId, site: FestivalSite, wood: boolean): THREE.Mesh[] {
   const tent = isTent(era);
   const [x, y, z] = site.ox;
+  const ground = festivalGround(era);
   const box = approach(era);
   const places = scatter(wood ? 37 : 17, tent ? 105 : wood ? 770 : 940, box, 1.42, (px, pz) => {
     if (Math.abs(pz) < (tent ? 6 : 15)) return true;
+    if (era === 'bayis_shlishi' && shittos.ezrasNashim && px > 178) return true;
+    if (!ground.clear(px, ground.floor(px, pz, y), pz, 0.65)) return true;
     // Keep the family and the stacks outside the wood chamber visible too.
     return wood && Math.abs(px - site.woodStore[0]) < 12 && Math.abs(pz - site.woodStore[2]) < 12;
-  }).map(([px, pz]): Vec3 => [px, y, pz]);
+  }).map(([px, pz]): Vec3 => [px, ground.floor(px, pz, y), pz]);
   return multitude(kit, 'har_habayis', places, [x + 8, y, z], 'families', 16, 'families beside the procession');
 }
 
@@ -3877,7 +3927,9 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   // --- The procession ---------------------------------------------------------
   {
-    const [x, y, z] = ox;
+    const [x, , z] = ox;
+    const ground = festivalGround(era);
+    const y = ground.floor(x, z, ox[1]);
     const bearer = (kind: BasketKind, seed: number): THREE.BufferGeometry => kit.figure(`pilgrim ${kind} ${seed}`, 'mid', {
       ...MAN, robe: WOOL, mantle: 'dye', hatTint: seed % 2 ? LINEN : WOOL, hair: seed % 2 ? BROWN_HAIR : DARK_HAIR,
     }, {
@@ -3931,10 +3983,13 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const third = era === 'bayis_shlishi';
     const end = tent ? -4 : era === 'bayis_rishon' ? 81 : third ? 197 : 239;
     for (let px = x + (tent ? 9 : 15.2); px < end; px += 1.72) {
-      const width = tent ? 4 : px > 223 ? 5.5 : 13.5;
+      const width = third && shittos.ezrasNashim ? clamp(5 + (181 - px) * 0.7, 5, 13.5)
+        : tent ? 4 : px > 223 ? 5.5 : 13.5;
       for (let pz = -width; pz < (third ? 1 : width); pz += 1.62) {
         const i = trail.length;
-        const at: Vec3 = [px + Math.sin(i * 1.72) * 0.16, y, pz + Math.sin(i * 2.32) * 0.09];
+        const tx = px + Math.sin(i * 1.72) * 0.16, tz = pz + Math.sin(i * 2.32) * 0.09;
+        const at: Vec3 = [tx, ground.floor(tx, tz, ox[1]), tz];
+        if (!ground.clear(...at, 0.7)) continue;
         if (kit.viewDistance(at)) trail.push({ at, turn: WEST + Math.sin(i * 1.07) * 0.07, color: dyeOf(i), size: 0.94 + (i % 6) * 0.02 });
       }
     }
@@ -4925,8 +4980,8 @@ const WATCH: Record<TempleEraId, { kohanim: number; posts: readonly Post[] }> = 
       kohanim: 3,
       posts: [
         ...each(4, [[-24.6, -29.7], [38.5, 30], [-38, 16]]),
-        ...each(0, [[197, -15], [197, 15], [-15, -197], [15, -197], [-15, 197], [15, 197]]), ...each(0.1, [[211, 201], [211, -201], [-211, 201], [-211, -201]]),
-        ...each(0.05, [[112, -8], [112, 8], [-8, -112], [8, -112], [-8, 112], [8, 112]]), ...each(0, [[57.5, 57.5], [57.5, -57.5], [-130, -120], [-130, 120], [-57.5, -112]]),
+        ...each(0, [[199, -15], [199, 15], [-15, -197], [15, -197], [-15, 197], [15, 197]]), ...each(0.1, [[211, 201], [211, -201], [-211, 201], [-211, -201]]),
+        ...each(0.05, [[124, -8], [124, 8], [-8, -112], [8, -112], [-8, 112], [8, 112]]), ...each(0, [[57.5, 57.5], [57.5, -57.5], [-130, -124], [-130, 124], [-57.5, -124]]),
       ],
     },
   };
@@ -5246,7 +5301,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
           const k = s < 0 ? i : i - n / 2;
           const dz = middle ? s * (2.3 + k * ((half - 2.3) / (n / 2 - 1))) : -half + (i * 2 * half) / (n - 1);
           // The northern half of the first row is the nearest to the camera.
-          const px = onStairs ? x + r * 3 : x - r * 3 + r * 0.6;
+          const px = x + r * (onStairs ? 3 : 2.4);
           const py = onStairs ? (stairAt(px, z + dz) ?? y) + 0.02 : y;
           parts.push({ shape: r || s > 0 ? back : front, at: [px, py, z + dz], turn: EAST });
         }
@@ -6036,9 +6091,11 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     pieces.push(piece(['lechem_bazichim'], [kit.still('two Kohanim with the frankincense', 'mizbeach_haolah', men), flames.mesh]));
 
     // Those who leave share in the south, and those who come in share in the north.
-    const [bx, by, bz] = basket;
+    // Keep both boards and their outermost recipients off the steps and wash stations.
+    const [bx, by, bz] = era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? [-36, 16.04, 28] as const
+      : era === 'bayis_shlishi' ? [-24, 4, 29] as const : basket;
     const north = ({
-      mishkan: [-68.5, 0.04, -8], shiloh: [-68.5, 0.04, -8], bayis_rishon: [-29, 0.06, -15], bayis_sheni_ezra: [-34.5, 16.04, -12], bayis_sheni: [-34.5, 16.04, -12],
+      mishkan: [-68.5, 0.04, -8], shiloh: [-68.5, 0.04, -8], bayis_rishon: [-29, 0.06, -15], bayis_sheni_ezra: [-37, 16.04, -19], bayis_sheni: [-37, 16.04, -19],
       bayis_shlishi: [-25, 4, -14],
     } as const)[era];
     const board = kit.shape('board with six loaves', () => model((m) => {
@@ -7639,7 +7696,9 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   // --- The procession -----------------------------------------------------------
   {
-    const [x, y, z] = site.ox;
+    const [x, , z] = site.ox;
+    const ground = festivalGround(era);
+    const y = ground.floor(x, z, site.ox[1]);
     const at = (dx: number, dz: number): Vec3 => [x + dx, y, z + dz];
     /** A bundle on the right shoulder, and the right hand on it. */
     const bearer = (seed: number): THREE.BufferGeometry => kit.figure(`man with wood ${seed}`, 'mid', {
@@ -7685,9 +7744,10 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const gate = ({ mishkan: x + 17, shiloh: x + 17, bayis_rishon: 84, bayis_sheni_ezra: 246, bayis_sheni: 264, bayis_shlishi: 197 } as const)[era];
     // Wide enough apart for the wood on their shoulders. In the House of the future the stream leaves less room.
     const [come, go] = [z + (era === 'bayis_shlishi' ? 1.7 : 2.6), z];
+    const gateY = ground.floor(gate, go, site.ox[1]);
     const way = [
-      { at: [heap[0], y, heap[2] + 1.7] as const, pause: 3.4, face: NORTH }, { at: [heap[0] + 2.4, y, go] as const }, { at: [gate, y, go] as const },
-      { at: [gate + 1.6, y, (come + go) / 2] as const, pause: 2.8, face: EAST }, { at: [gate, y, come] as const }, { at: [heap[0] + 1.2, y, come] as const },
+      { at: [heap[0], y, heap[2] + 1.7] as const, pause: 3.4, face: NORTH }, { at: [heap[0] + 2.4, y, go] as const }, { at: [gate, gateY, go] as const },
+      { at: [gate + 1.6, gateY, (come + go) / 2] as const, pause: 2.8, face: EAST }, { at: [gate, gateY, come] as const }, { at: [heap[0] + 1.2, y, come] as const },
     ];
     const speed = 0.95;
     const count = tent ? 5 : 7;
@@ -7703,8 +7763,11 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         m.within(frame(-0.5, 3.14, 0.08), () => drawWoodBundle(m, 1.28, 0.28, 4, 5, 4));
       });
       for (let px = x + 2; px < approach(era)[1]; px += 3.4) {
-        for (const pz of [-13, -11.3, 7.5, 9.2, 10.9]) {
-          const at: Vec3 = [px, y, pz];
+        // The moving bearers use the middle of the opening. Flank them on the north, clear of the stream.
+        const lanes = era === 'bayis_shlishi' && shittos.ezrasNashim && px > 178 ? [-5, -3.4] : [-13, -11.3, 7.5, 9.2, 10.9];
+        for (const pz of lanes) {
+          const at: Vec3 = [px, ground.floor(px, pz, site.ox[1]), pz];
+          if (!ground.clear(...at, 0.7)) continue;
           if (kit.viewDistance(at)) carriers.push({ at, turn: WEST, color: dyeOf(carriers.length) });
         }
       }
