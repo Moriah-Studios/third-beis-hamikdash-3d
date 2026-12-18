@@ -13,10 +13,11 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createHearthGlow, createKetoresPlume, createLampGlows } from './ambientAvodahFx';
 import { tagSource } from '../engine/sourceTags';
 import { markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import { GLSL_NOISE } from '../materials/shaders';
-import { AMAH, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
+import { AMAH, MENORAH, MIZBEACH_HAZAHAV, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos } from '../data/sequences';
 import { Course, MAN, Sculpt, place, plainFoot, plainHand, plainHead, plainSheet, plainSleeve, play, randomFrom, spline, toeLift, treadAt } from './kohanim';
@@ -2479,8 +2480,8 @@ export interface AvodahAnchors {
   /** Where the wine is poured. */
   readonly wine: AvodahAnchor;
   /** In the Kodesh, one who comes to the Menorah or to the golden altar stops at the first point. He comes from the second one and goes back there. `late` is the way in the afternoon. */
-  readonly menorah: { readonly way: readonly [Amos, Amos]; readonly late: readonly [Amos, Amos]; readonly stand: AvodahAnchor; /** A Kohen of the model already tends the lamps. */ readonly tended: boolean };
-  readonly ketores: { readonly way: readonly [Amos, Amos] };
+  readonly menorah: { readonly base: Amos; readonly way: readonly [Amos, Amos]; readonly late: readonly [Amos, Amos]; readonly stand: AvodahAnchor; /** A Kohen of the model already tends the lamps. */ readonly tended: boolean };
+  readonly ketores: { readonly smoke: Amos; readonly rise: number; readonly way: readonly [Amos, Amos] };
   /** The gate at evening, with the fire beside it. `leaves` is the width of the gate that two men shut, and 0 where there is no passage for one. */
   readonly gate: AvodahAnchor & { readonly fire: Amos; readonly leaves: number };
 }
@@ -2558,10 +2559,13 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
     ulamSteps: { ...at('blessing'), row: tent ? [-3.2, -1.6, 0, 1.6, 3.2] : [-8, -5.4, -0.6, 2, 4.6, 7.2] },
     signals: at('signals'), wine: at('wine'),
     menorah: {
+      base: third ? MENORAH.position : [lampsX, inner, lampsZ],
       way: lamps, late: tent || third || rishon ? lamps : way([-101.6, 4.4], [-90, 4.5]),
       stand: { pos: [lampsX + 0.95, inner, lampsZ], yaw: -EAST }, tended: true,
     },
     ketores: {
+      smoke: [tent ? tentLayout.incenseX : rishon ? firstLayout.incenseX : MIZBEACH_HAZAHAV.position[0], inner + 2.15, 0],
+      rise: tent ? 7 : rishon ? 26 : 36,
       // On the side where the viewer sees past the Kohen Gadol.
       // The golden altar stands at `incenseX`. In the tents and in the House of Shlomo the aisle on the axis, between the Menorah and the Shulchan, is free.
       way: tent ? way([tentLayout.incenseX - 1.6, -0.85], [tentLayout.incenseX - 5, -0.85])
@@ -2904,7 +2908,30 @@ function gather(name: string, specs: readonly LivingActorSpec[], materials: Mate
  * stage, and call `update` with the running time.
  */
 export function buildDailyAvodahCast(stageId: AmbientAvodahSlotId, anchors: AvodahAnchors, materials: MaterialLibrary): LivingCast {
-  return gather(`living: ${stageId}`, CASTS[stageId](anchors), materials);
+  const cast = gather(`living: ${stageId}`, CASTS[stageId](anchors), materials);
+  const fx = dailyEffect(stageId, anchors);
+  if (!fx) return cast;
+  cast.group.add(fx.mesh);
+  return {
+    group: cast.group, actors: cast.actors,
+    update(elapsed) { cast.update(elapsed); fx.update(elapsed); },
+    dispose() { fx.dispose(); cast.dispose(); },
+  };
+}
+
+function dailyEffect(stage: AmbientAvodahSlotId, a: AvodahAnchors) {
+  switch (stage) {
+    case 'daily_morning_ketores_eivarim':
+    case 'daily_afternoon_tamid_menorah':
+      return createKetoresPlume(a.ketores.smoke, a.ketores.rise);
+    case 'daily_evening_lamps':
+      return createLampGlows(a.menorah.base);
+    case 'daily_night_watch':
+      // In these views the warming party stands at a separate hearth.
+      return createHearthGlow(a.tent || a.third ? [a.gate.fire, a.firePit.pos] : [a.gate.fire]);
+    default:
+      return null;
+  }
 }
 
 /** People for a scene of a festival. Their places are in the space of the group, in metres, so the whole group can be put anywhere. */

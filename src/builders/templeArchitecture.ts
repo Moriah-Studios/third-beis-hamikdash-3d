@@ -12,6 +12,7 @@
  * Not built here: the altar, the ramp, the vessels, the tables and the people.
  */
 import * as THREE from 'three';
+import { createSunbeamShafts } from './ambientAvodahFx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AMAH, AZARAH, BEIS_HACHALIFOS, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GIZRAH, GOLDEN_VINE, HEICHAL,
@@ -23,7 +24,7 @@ import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
-  createPropheticWaterMaterial, createSunbeamGeometry, createVolumetricSunbeamMaterial, seededRandom,
+  createPropheticWaterMaterial, seededRandom,
 } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -3201,7 +3202,9 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
 /** The carved register of both rooms, between the middles of its two borders. */
 const CARVED: P2 = [FLOOR + 6.3, FLOOR + 17.7];
 
-function buildHeichal(kit: Kit): void {
+function buildHeichal(kit: Kit, beams: ReturnType<typeof createSunbeamShafts>): void {
+  beams.userData.shadowWidth = NO_SHADOW;
+  kit.group.add(beams);
   const [x0, x1] = HEICHAL.interior.x;
   const rect: Rect = [x0, x1, -10, 10];
   goldFloor(kit, rect);
@@ -3661,7 +3664,7 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
 const DAY_INTENSITY = 4.6;
 
 /** Shafts through the ten clerestory windows, and warm fill lights that cast no shadows. */
-function buildLight(group: THREE.Group): Updater[] {
+function buildLight(group: THREE.Group, beams: ReturnType<typeof createSunbeamShafts>): Updater[] {
   const warm = '#ffc27a';
   for (const [name, x, y, power, reach] of [
     ['Ulam', -60.5, FLOOR + 25, 22, 13], ['Heichal east', -81, FLOOR + 18, 28, 14.5], ['Heichal west', -102, FLOOR + 18, 27, 14.5], ['Kodesh HaKodashim', -121, FLOOR + 13.5, 18, 10.5],
@@ -3672,33 +3675,6 @@ function buildLight(group: THREE.Group): Updater[] {
     group.add(light);
   }
 
-  const down = new THREE.Vector3(0, -1, 0);
-  // All shafts on one side run the same way, so they are one mesh. It stands at the first window of that side.
-  const beams = signs.map((s) => {
-    const windows = HEICHAL.windows.filter(({ z }) => Math.sign(z[0] + z[1]) === s);
-    const { x: first, y, z } = windows[0]!;
-    const height = (y[1] - y[0]) * AMAH;
-    const turn = new THREE.Quaternion().setFromUnitVectors(down, new THREE.Vector3(-0.22, -0.82, -s * 0.56).normalize());
-    const back = turn.clone().invert();
-    const shafts = windows.map(({ x }) => {
-      const shaft = createSunbeamGeometry(17, height * 0.44, height * 0.7, (x[1] - x[0]) / (y[1] - y[0]));
-      shaft.rotateY(Math.PI / 2); // the narrow side of the window lies along x
-      return shaft.translate(...new THREE.Vector3((x[0] - first[0]) * AMAH, 0, 0).applyQuaternion(back).toArray());
-    });
-    const geometry = mergeGeometries(shafts)!;
-    for (const shaft of shafts) shaft.dispose();
-    const strength = s > 0 ? 0.055 : 0.03; // the sun stands in the south
-    const material = createVolumetricSunbeamMaterial({ strength, softness: 1.9, dust: 0.75 });
-    material.uniforms.uSeed!.value = s * 2.17;
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = 'sunbeams';
-    mesh.userData.shadowWidth = NO_SHADOW;
-    mesh.renderOrder = 30;
-    mesh.position.set(((first[0] + first[1]) / 2) * AMAH, ((y[0] + y[1]) / 2) * AMAH, ((z[0] + z[1]) / 2 > 0 ? 1 : -1) * 10.2 * AMAH);
-    mesh.quaternion.copy(turn);
-    group.add(mesh);
-    return { mesh, material, strength };
-  });
   let sun: THREE.DirectionalLight | null = null;
   return [(elapsed) => {
     // Follow the light preset of the scene that holds this group. Each frame depends only on current state.
@@ -3706,12 +3682,9 @@ function buildLight(group: THREE.Group): Updater[] {
       sun = (group.parent.parent ?? group.parent).children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight) ?? null;
     }
     const day = sun ? Math.min(1, sun.intensity / DAY_INTENSITY) : 1;
-    for (const { mesh, material, strength } of beams) {
-      material.update(elapsed);
-      material.uniforms.uStrength!.value = strength * day;
-      if (sun) (material.uniforms.uColor!.value as THREE.Color).copy(sun.color).multiplyScalar(2.4);
-      mesh.visible = day > 0.2;
-    }
+    beams.material.uniforms.uTime!.value = elapsed;
+    beams.material.uniforms.uDay!.value = day;
+    beams.visible = day > 0.2;
   }];
 }
 
@@ -3763,7 +3736,8 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     buildBody(kit);
   });
   area('Ulam', 'ulam', buildUlam);
-  area('Heichal', 'heichal', buildHeichal);
+  const beams = createSunbeamShafts();
+  area('Heichal', 'heichal', (kit) => buildHeichal(kit, beams));
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
   // These area outlines are already in metres, with identity local transforms.
   // Leave the animated stream and later shittah additions independent.
@@ -3774,7 +3748,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   batchShadowOutlines(group, outlines);
   const updaters: Updater[] = [];
   area('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)));
-  updaters.push(...buildLight(group));
+  updaters.push(...buildLight(group, beams));
 
   return {
     group,

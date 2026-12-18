@@ -144,13 +144,13 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       sceneState: { ...white, kohenGadolSpot: 'lottery_north', kalpiLotteryVisible: true, crimsonThread: 'red', showBullOfferings: true },
       en: {
         title: 'The two lots', subtitle: 'East of the altar, to the north', garmentBadge: 'Bigdei Lavan',
-        narration: 'He draws two gold lots from the Kalpi, one for Hashem and one for Azazel. A crimson strip marks the goat to be sent away. He returns to the bull to confess for the priests.',
-        citations: [yoma('3:9–4:2', 'The lots, the crimson strip and the second confession.'), cite('Bavli Yoma', '39a', 'Rava describes a wooden box. The lots were gold.')],
+        narration: 'He draws two gold lots from the Kalpi, one for Hashem and one for Azazel. A crimson strip is tied on the head of the goat to be sent away, and another at the throat of the goat for Hashem, facing its place of slaughter. He returns to the bull to confess for the priests.',
+        citations: [yoma('3:9–4:2', 'The lots, the crimson strips on both goats and the second confession.'), cite('Bavli Yoma', '39a', 'Rava describes a wooden box. The lots were gold.')],
       },
       he: {
         title: 'הגרלת שני השעירים', subtitle: 'במזרח העזרה, לצפון המזבח', garmentBadge: 'בגדי לבן',
-        narration: 'הכהן הגדול מעלה מן הקלפי שני גורלות זהב, אחד לה׳ ואחד לעזאזל. הוא קושר לשון של זהורית בראש השעיר המשתלח וחוזר להתוודות על הפר גם בעד הכהנים.',
-        citations: [yomaHe('ג, ט–ד, ב', 'הגורלות, לשון הזהורית והווידוי השני.'), cite('בבלי יומא', 'לט ע״א', 'לדברי רבא הקלפי הייתה של עץ. הגורלות היו של זהב.')],
+        narration: 'הכהן הגדול מעלה מן הקלפי שני גורלות זהב, אחד לה׳ ואחד לעזאזל. הוא קושר לשון של זהורית בראש השעיר המשתלח, ולשעיר לה׳ כנגד בית שחיטתו, וחוזר להתוודות על הפר גם בעד הכהנים.',
+        citations: [yomaHe('ג, ט–ד, ב', 'הגורלות, לשון הזהורית בשני השעירים והווידוי השני.'), cite('בבלי יומא', 'לט ע״א', 'לדברי רבא הקלפי הייתה של עץ. הגורלות היו של זהב.')],
       },
     },
     {
@@ -215,7 +215,8 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
     },
     {
       id: 'azazel', durationSec: 11,
-      cameraAmos: camera([-21.5, 11.5, 6.5], [-46, 10.6, 0.4], 60),
+      // Low and level with the goat and the Kohen Gadol at its head (x -28.5 to -27.4, y 4, z 1.8 to 2.9), and looking up the flight at the strip on the Ulam doorway.
+      cameraAmos: camera([-21, 7, 4.4], [-44, 7.8, 2], 62),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'ulam_steps', crimsonThread: 'white' },
       en: {
         title: 'The goat sent to Azazel', subtitle: 'The crimson strip turns white', garmentBadge: 'Bigdei Lavan',
@@ -301,7 +302,9 @@ const mishkanSpots = {
 
 const secondTempleSpots = {
   default_heichal: standing(-93.5, ulam + 0.08),
-  azarah_bull: standing(-33, kohanim + 0.04, -3),
+  // East of the foot of the Ulam flight (x = -32, `secondTempleUlamTopAt`) and west of the altar (its west face is x = -29). The bull
+  // stands 1.13 amos west and 2.2 north of him (`avodahSequences.ts`), so it spans x = -31.6 to -30.4 and keeps clear of the treads.
+  azarah_bull: standing(-29.9, kohanim + 0.04, -3),
   lottery_north: standing(8, kohanim + 0.04, -22),
   kodesh_hakodashim: standing(sacredPoint[0] + 2, ulam + 0.08),
   paroches_sprinkle: standing(-110, ulam + 0.08),
@@ -382,7 +385,7 @@ const tentPlaces: Record<RitePlace, PriestSpot> = {
 const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   immersion: standing(-40, kohanim + 0.04, -24, bearing.southEast),
   lots: standing(secondTempleSpots.lottery_north.pos[0] - 1.75, kohanim + 0.04, secondTempleSpots.lottery_north.pos[2]),
-  // South of the steps. On the other side the laver would hide it.
+  // South of the steps, on the same side as the Kiyor (-35, 16.5), which is 7.7 amos away.
   goat: standing(-42.5, kohanim + 0.04, 14.6, east),
   pan: standing(sacredPoint[0] + 0.5, ulam + 0.08 + 3 / 24),
   blood: standing(-109.4, ulam + 0.08, 2.4, 0),
@@ -403,7 +406,8 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   // On the top landing of the twelve steps, half an amah each, with the later rows below it. Middos 3:6.
   // The flight stands at x = -51 and its top tread (22) is four amos deep (`secondTempleUlamTopAt`).
   blessing: standing(-48.5, ulam + 0.04, 0, east),
-  signals: standing(-37.6, kohanim + 0.04, -4.6, east),
+  // Between the foot of the Ulam flight (x = -32) and the altar (west face x = -29), never on the treads. Tamid 7:3.
+  signals: standing(-31, kohanim + 0.04, -4.6, east),
   midday: standing(-8, kohanim + 0.04, -46, 1.9),
   kindling: standing(-99.6, ulam + 0.08, 3.4, 0),
   // Inside the gate of Nikanor, below the court of the Kohanim.
@@ -442,8 +446,14 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     gate: standing(19, 0.06, 0, east),
   },
   bayis_sheni_ezra: secondTemplePlaces,
-  // The round hearth in the middle of the great hall.
-  bayis_sheni: { ...secondTemplePlaces, hearth: standing(-80, kohanim + 0.05, -68.2, 0) },
+  // The round hearth in the middle of the great hall, and the bath of the Kohen Gadol on the roof of Lishkas HaParvah (Middos 5:3).
+  // The roof of the chamber (x -140 to -120, z -67.5 to -55.5) tops at `kohanim + 12.8` and the bath (x -132 to -128, z -64.5 to -60.5)
+  // stands in it. He stands south-west of the bath on the roof, with the screen of linen before him.
+  bayis_sheni: {
+    ...secondTemplePlaces,
+    hearth: standing(-80, kohanim + 0.05, -68.2, 0),
+    immersion: standing(-134, kohanim + 12.84, -58.3, bearing.southEast),
+  },
   bayis_shlishi: {
     immersion: standing(-32.5, 4, -15.5, bearing.southEast),
     lots: standing(24.3, 4, -26),
@@ -515,7 +525,10 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
   return {
     morning_tamid: camera([tx + reach, ty + 5, tz + 5], [tx, ty + 1.7, tz], 54),
     white_linen: immersionView(era),
-    first_viduy: camera([bx + 2, by + 5, bz + 8], [bx - 1, by + 1.5, bz], 55),
+    // In the Second Temple the bull stands 3 amos from the altar's west face, so the view comes from above the foot of the flight.
+    first_viduy: sheni
+      ? camera([bx - 3.6, by + 4.8, bz + 8], [bx - 1.2, by + 1.5, bz - 0.5], 55)
+      : camera([bx + 2, by + 5, bz + 8], [bx - 1, by + 1.5, bz], 55),
     goat_lottery: lotteryView(era),
     // Devir cameras sit cleanly inside the Devir (x < -114.2) so opposite-folded Bayis Sheni Parochos never block sightlines.
     inner_ketores: camera([dx + (tent ? 1.6 : 4), dy + 4, tent ? 3.8 : 5], innerTarget, tent ? 65 : 59),
@@ -529,10 +542,12 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
       ? camera([-103.5, ulam + 4.4, -4.6], [-110.5, ulam + 2.4, 0], 56)
       : camera([px + 5, py + 4.6, -3.7], [px, py + 2, pz], 57),
     // In the House of Hordos the wool hangs high in the doorway, so that view stands far back, south of the altar.
+    // The goat and the Kohen Gadol at its head stand south of the flight at z = 14.6 to 15.7 (`goat` and `stationFor`), so both views take them
+    // in, together with the wool in the doorway in the House of Hordos, at 16:9 and in portrait.
     azazel: era === 'bayis_sheni'
-      ? camera([-24, 27, 20], [-46.5, 24.6, 0.5], 60)
+      ? camera([-27, 26, 27], [-48, 22.5, 10.5], 54)
       : sheni
-        ? camera([-31, ulam + 1.8, 21], [-46.5, ulam - 1.2, 5.5], 55)
+        ? camera([-36, ulam - 1, 26], [-43.5, ulam - 3.8, 13], 56)
         : camera([ex + (tent ? 11 : 15), ey + 4.4, 7.5], [ex + 1.5, ey + 1.6, 0.8], 55),
     torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
     retrieve_vessels: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
@@ -925,7 +940,22 @@ const changesByEra: Record<EarlierEra, Changes> = {
       },
     },
   },
-  bayis_sheni: secondTempleRites,
+  // Bayis Sheni of Herod has the roof bath of the Kohen Gadol over Lishkas HaParvah, which the model builds. Middos 5:3, Yoma 3:3.
+  bayis_sheni: {
+    ...secondTempleRites,
+    white_linen: {
+      en: {
+        subtitle: 'Second immersion · On the roof of Lishkas HaParvah',
+        narration: 'On the roof of Lishkas HaParvah, in the north of the Azarah, a sheet of linen is spread between him and the people. He sanctifies his hands and feet, removes the gold garments and immerses in the bath of the Kohen Gadol. Now dressed in a linen tunic, breeches, sash and turban, he sanctifies again.',
+        citations: [cite('Vayikra', '16:4', 'The four linen garments.'), yoma('3:3, 3:6–7', 'The four later immersions are in the Kodesh, over the chamber of HaParvah.'), cite('Mishnah Middos', '5:3', 'The bath of the Kohen Gadol was on the roof of Lishkas HaParvah.')],
+      },
+      he: {
+        subtitle: 'טבילה שנייה · על גג לשכת הפרווה',
+        narration: 'על גג לשכת הפרווה שבצפון העזרה פורשים סדין של בוץ בינו לבין העם. הכהן הגדול מקדש ידיים ורגליים, פושט בגדי זהב וטובל בבית הטבילה שלו. הוא לובש כתונת, מכנסיים, אבנט ומצנפת של בד ושב ומקדש ידיים ורגליים.',
+        citations: [cite('ויקרא', 'טז, ד', 'ארבעת בגדי הבד.'), yomaHe('ג, ג וכן ג, ו–ז', 'ארבע הטבילות האחרונות בקודש, על גבי בית הפרווה.'), cite('משנה מדות', 'ה, ג', 'בית הטבילה של הכהן הגדול היה על גג לשכת הפרווה.')],
+      },
+    },
+  },
 }
 
 // ---------------------------------------------------------------------------

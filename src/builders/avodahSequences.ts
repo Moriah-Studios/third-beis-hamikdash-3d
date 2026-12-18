@@ -244,8 +244,12 @@ const LAMB: Beast = {
 /** Horn also covers the hooves and the eyes, so that a beast needs two or three meshes. */
 interface BeastMaterials { coat: THREE.Material; horn: THREE.Material; wool: THREE.Material }
 
-/** Looks towards +Z, with its feet on y = 0. `wool`: the crimson strip on the head of the goat that is sent away. */
-function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed: number, wool = false): THREE.Group {
+/**
+ * Looks towards +Z, with its feet on y = 0. `wool`: the crimson strip of Yom Kippur. `'horns'` ties it on the head of the goat that is
+ * sent away, between the horns. `'neck'` ties it around the neck of the goat for Hashem, on the side of the throat that faces its
+ * place of slaughter (Yoma 4:2). `true` is `'horns'`.
+ */
+function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed: number, wool: boolean | 'horns' | 'neck' = false): THREE.Group {
   const group = new THREE.Group();
   group.name = name;
   const rand = seededRandom(seed);
@@ -263,6 +267,8 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
   const skin = new Sculpt();
   const horn = new Sculpt();
   const red = new Sculpt();
+  /** The strip of the neck is in the frame of the body, since the head turns on its own. */
+  const redBody = new Sculpt();
 
   // Trunk and neck: one skin over a row of rings. The shoulder, the ribs and the haunch swell out of it.
   const n = spec.trunk.length;
@@ -407,7 +413,7 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
       });
     }
   }
-  if (wool) {
+  if (wool === true || wool === 'horns') {
     // A skein wound between the horns (Yoma 4:2), knotted on the brow, with two long ends that can be seen across the court.
     const y = 0.026;
     const x = spec.horn.path[1]![0];
@@ -424,6 +430,26 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
     }
     red.blob(place(0, y + 0.036, 0.034, 0.027, 0.023, 0.02), 14);
   }
+  if (wool === 'neck') {
+    // Three turns of the skein around the neck, a hand's breadth behind the head, knotted under the throat with two ends hanging.
+    const [t0, d] = [0.8, 0.02];
+    const mid = v3(0, cy(t0), cz(t0));
+    const along = v3(0, cy(t0 + d) - cy(t0 - d), cz(t0 + d) - cz(t0 - d)).normalize();
+    // Across the neck and out of its back, the same frame as the rings of the trunk.
+    const upward = v3(0, along.z, -along.y).normalize();
+    const ring = (shift: number, count: number): THREE.Vector3[] => Array.from({ length: count + 1 }, (_, i) => {
+      const a = (i / count) * Math.PI * 2;
+      const [s, c] = [Math.sin(a), Math.cos(a)];
+      const narrow = c > 0 ? 1 - 0.26 * c ** 3 : 1 - 0.1 * c * c;
+      return mid.clone().addScaledVector(along, shift).addScaledVector(v3(1, 0, 0), s * wide(t0) * narrow * 1.09).addScaledVector(upward, c * (c > 0 ? up(t0) : down(t0)) * 1.09);
+    });
+    for (let k = 0; k < 3; k++) redBody.tube(ring(-0.012 + k * 0.012, 24), () => 0.0085, 9);
+    const knot = ring(0, 24)[12]!.clone();
+    knot.addScaledVector(along, 0.006);
+    const hang = (sign: number): THREE.Vector3[] => [knot.clone(), knot.clone().add(v3(sign * 0.024, -0.03, 0.02)), knot.clone().add(v3(sign * 0.04, -0.09, 0.034)), knot.clone().add(v3(sign * 0.036, -0.17, 0.05))];
+    for (const e of signs) redBody.tube(spline(hang(e), 20), (t) => 0.0085 + 0.006 * t, 10, { domeEnd: true });
+    redBody.blob(place(knot.x, knot.y - 0.002, knot.z + 0.004, 0.022, 0.02, 0.02), 14);
+  }
 
   // The head is joined to the body, so that each material needs one mesh.
   head.updateMatrix();
@@ -438,7 +464,7 @@ function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed:
   };
   add('hide', skin, face, materials.coat);
   add('horns, hooves and eyes', horn, horns, materials.horn);
-  add('crimson wool', null, red, materials.wool);
+  add('crimson wool', wool === 'neck' ? redBody : null, red, materials.wool);
   return tagSource(group, 'beis_hamitbachayim');
 }
 
@@ -2275,6 +2301,9 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     case 'inner_ketores':
     case 'short_prayer':
     case 'hazaos_par':
+    // Yoma 7:4: both vessels still lie in the Devir where he left them (the Machtah on the Even HaShtiyah, or between the Badim with
+    // the Aron), and he comes to take them out in the fourth entry.
+    case 'retrieve_vessels':
       return machtah(p, true);
     case 'hazaos_sair': {
       // Two golden stands in the outer Heichal before the Paroches for the bull's and goat's blood (Yoma 5:4),
@@ -2743,12 +2772,22 @@ function stationFor(stage: string, spot: KohenGadolPoseSpot, era: TempleEraId): 
     const px = (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') ? -108 : x;
     return { pos: [px, y, z], yaw, pose: 'prayer' };
   }
+  if (stage === 'azazel') {
+    // He leans both hands on the head of the live goat and confesses (Yoma 6:2). He stands at its side, level with its head, and faces
+    // it, as he does at the bull (`SPOTS.azarah_bull`): not on the steps of the Ulam, up to 17 amos from it and 6 amos higher.
+    const { pos: [x, y, z] } = getEraRitePlaceAmos('goat', era);
+    return { pos: [x + HE_GOAT.poll[2] / AMAH, y, z + 1.13], yaw: Math.PI, pose: 'viduy' };
+  }
   const stone = (WITHOUT_ARON as readonly TempleEraId[]).includes(era);
   if (spot !== 'kodesh_hakodashim') return null;
   const { pos: [x, y, z], yaw } = getEraKohenGadolSpotAmos(spot, era);
+  // The Machtah lies in the Devir through all four entries, 0.55 to 0.95 amah west of his spot, with its handle toward the south-east
+  // (`machtah`). With the Aron he steps 0.95 amah east of it, so that the handle does not run under his feet or his hem.
+  // On the stone the handle points north and the Kaf lies on its west, so he keeps his place.
+  const clear: Vec3 = [x + (stone ? 0 : 0.95), y, z];
   // The pan is down. He keeps his hands at his sash here. The short prayer comes outside the Devir (Yoma 5:1).
-  if (stage === 'inner_ketores') return { pos: [x + (stone ? 0 : 0.95), y, z], yaw, pose: 'hands_lowered' };
-  if (stage === 'hazaos_par' || stage === 'hazaos_sair') return { pos: [x, y, z], yaw, pose: 'sprinkling' };
+  if (stage === 'inner_ketores' || stage === 'retrieve_vessels') return { pos: clear, yaw, pose: 'hands_lowered' };
+  if (stage === 'hazaos_par' || stage === 'hazaos_sair') return { pos: clear, yaw, pose: 'sprinkling' };
   return null;
 }
 
@@ -2887,7 +2926,7 @@ export function buildAvodahSequences(
       goatsMaster = new THREE.Group();
       goatsMaster.name = 'seirei_yom_hakippurim';
       for (const side of signs) {
-        const goat = sculptBeast(side < 0 ? 'seir_lashem' : 'seir_laazazel', HE_GOAT, beastMaterials, 23, side > 0);
+        const goat = sculptBeast(side < 0 ? 'seir_lashem' : 'seir_laazazel', HE_GOAT, beastMaterials, 23, side > 0 ? 'horns' : 'neck');
         goat.position.set(...meters([KALPI[0] + 0.6, 4, KALPI[2] + side * 2.9]));
         goat.rotation.y = WEST;
         goatsMaster.add(goat);

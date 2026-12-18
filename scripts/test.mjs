@@ -861,6 +861,59 @@ async function checkFestivalSurfacesPass5(vite) {
   console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint and festival-card');
 }
 
+/**
+ * Pass #7 Yom Kippur staging guardrails. No Sheni or Ezra rite place or Kohen Gadol spot is buried in the 12-step Ulam flight, the
+ * Par Kohen Gadol and its Kohen stand between the foot of the flight and the west face of the altar, and the builder stages the
+ * Kaf and Machtah of "Retrieving the Kaf and Machtah" (Yoma 7:4).
+ */
+async function checkYomKippurPass7(vite) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const eras = await vite.ssrLoadModule('/src/data/eras.ts');
+  const seq = await vite.ssrLoadModule('/src/data/sequences.ts');
+  console.log('\nPass #7 Yom Kippur Staging Guardrails');
+
+  // 1. No Sheni or Ezra rite place or Kohen Gadol spot lies under the treads of the Ulam flight (secondTempleUlamTopAt). The flight is
+  // the full 24 amos wide, |z| <= 12, and the helper only takes x, so a place off its width (the goat at z = 14.6) is never on it.
+  const FLIGHT_HALF_WIDTH = 12;
+  const flightTop = (x, z) => (Math.abs(z) <= FLIGHT_HALF_WIDTH ? eras.secondTempleUlamTopAt(x) : null);
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
+    for (const [group, spots] of [['rite place', seq.ritePlaces[era]], ['Kohen Gadol spot', Object.fromEntries(['default_heichal', 'azarah_bull', 'lottery_north', 'kodesh_hakodashim', 'paroches_sprinkle', 'ulam_steps', 'mizbeach_top'].map((id) => [id, seq.getEraKohenGadolSpotAmos(id, era)]))]]) {
+      for (const [id, spot] of Object.entries(spots)) {
+        const [x, y, z] = spot.pos;
+        const top = flightTop(x, z);
+        assert.ok(top === null || y >= top - 0.05, `${era} ${group} '${id}' (${x}, ${y}, ${z}) is buried in the Ulam flight (top ${top})`);
+      }
+    }
+    // 2. The bull stands 1.13 amos west and 2.2 amos north of its Kohen (avodahSequences.ts). Its body is 0.7 amah wide at most.
+    const [bx, , bz] = seq.getEraKohenGadolSpotAmos('azarah_bull', era).pos;
+    for (const dx of [-0.7, 0, 0.7]) {
+      assert.equal(flightTop(bx - 1.13 + dx, bz - 2.2), null, `${era} Par Kohen Gadol at x = ${bx - 1.13 + dx} stands on the Ulam flight`);
+    }
+    assert.equal(flightTop(bx, bz), null, `${era} Kohen Gadol at the bull stands on the Ulam flight`);
+    const [altarX] = seq.getEraKohenGadolSpotAmos('mizbeach_top', era).pos;
+    assert.ok(bx < altarX - 18 && bz < 0, `${era} Kohen Gadol at the bull must stand west of the altar's west face`);
+  }
+  assert.equal(eras.secondTempleUlamTopAt(-32), 16.5, 'the foot of the Sheni flight is x = -32');
+  console.log('  PASS  Bayis Sheni and Ezra: no rite place, Kohen Gadol spot or bull buried in the Ulam flight; bull and signals are east of its foot');
+
+  // 3. Builder: the Kaf and Machtah are staged for the retrieval, he steps clear of the handle at every entry, and each goat has its strip.
+  const builder = read('src/builders/avodahSequences.ts');
+  assert.match(builder, /case 'retrieve_vessels':\s*return machtah\(p, true\)/, "buildRite must stage the Kaf and Machtah at 'retrieve_vessels' (Yoma 7:4)");
+  assert.match(builder, /stage === 'inner_ketores' \|\| stage === 'retrieve_vessels'/, "stationFor must move the Kohen Gadol clear of the Machtah handle at 'retrieve_vessels'");
+  assert.match(builder, /stage === 'hazaos_par' \|\| stage === 'hazaos_sair'\) return \{ pos: clear/, 'stationFor must move the Kohen Gadol clear of the Machtah handle while he sprinkles');
+  assert.match(builder, /stage === 'azazel'[\s\S]*?pose: 'viduy'/, "stationFor must put the Kohen Gadol beside the live goat at 'azazel' (Yoma 6:2)");
+  assert.match(builder, /side > 0 \? 'horns' : 'neck'/, 'the goat for Hashem must have its crimson strip on the neck (Yoma 4:2)');
+  console.log("  PASS  avodahSequences.ts: 'retrieve_vessels' stages the Kaf and Machtah; the Machtah handle clears him; Viduy beside the goat; neck strip on Se'ir LaHashem");
+
+  // 4. Herodian Bayis Sheni immerses on the roof of Lishkas HaParvah (Middos 5:3), cited in both languages. Ezra has no such chamber.
+  const roof = seq.getEraRitePlaceAmos('immersion', 'bayis_sheni');
+  assert.ok(roof.pos[1] > 28.5 && roof.pos[0] < -120 && roof.pos[2] < -55, `Herodian immersion must stand on the roof of HaParvah, not at ${roof.pos}`);
+  const stage = seq.getSequenceForEra('yom_kippur', 'bayis_sheni').stages.find((s) => s.id === 'white_linen');
+  assert.ok(stage.en.citations.some((c) => c.work === 'Mishnah Middos' && c.ref === '5:3'), 'white_linen must cite Mishnah Middos 5:3 in English');
+  assert.ok(stage.he.citations.some((c) => c.work === 'משנה מדות' && c.ref === 'ה, ג'), 'white_linen must cite Middos 5:3 in Hebrew');
+  console.log('  PASS  Bayis Sheni: second immersion on the roof of Lishkas HaParvah, with Middos 5:3 in both languages');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -1109,6 +1162,7 @@ async function main() {
     await checkEraSpecsPass5(vite);
     await checkShittahChelSpecParity(vite);
     await checkFestivalSurfacesPass5(vite);
+    await checkYomKippurPass7(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
