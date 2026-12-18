@@ -4,11 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Unity build target (Android = phone/tablet APK; Quest = Meta Quest OpenXR APK; PCVR = Windows OpenXR build; iOS/VisionOS export an Xcode project)'
+        description: 'Unity build target (All = Android + Quest + StandaloneLinux64 with one approval; AllDesktop = Linux + Windows + macOS; Android/Quest = APK; PCVR/Desktop = .zip; iOS/VisionOS = Xcode project)'
         required: true
         default: 'Android'
         type: choice
         options:
+          - All
+          - AllDesktop
           - Android
           - Quest
           - PCVR
@@ -18,7 +20,7 @@ on:
           - iOS
           - VisionOS
       release_tag:
-        description: 'GitHub Release tag for bundling the Engine Pack or attaching the APK'
+        description: 'GitHub Release tag for bundling the Engine Pack or attaching release assets'
         required: false
         default: 'v1.4.0'
         type: string
@@ -28,7 +30,7 @@ on:
         default: false
         type: boolean
       attach_to_release:
-        description: 'Upload the Android or Quest APK and checksum to release_tag, replacing existing files (enable bundle_pack for offline use)'
+        description: 'Upload Android/Quest APKs or Desktop/PCVR .zip archives and SHA-256 checksums to release_tag, replacing existing files (enable bundle_pack for offline use)'
         required: false
         default: false
         type: boolean
@@ -46,12 +48,62 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.resolve.outputs.targets }}
+    steps:
+      - name: Resolve build matrix targets
+        id: resolve
+        env:
+          INPUT_TARGET: ${{ inputs.target }}
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+
+          const PRESETS = {
+            All: ['Android', 'Quest', 'StandaloneLinux64'],
+            AllDesktop: ['StandaloneLinux64', 'StandaloneWindows64', 'StandaloneOSX'],
+          };
+          const SINGLE_TARGETS = new Set([
+            'Android',
+            'Quest',
+            'PCVR',
+            'StandaloneWindows64',
+            'StandaloneOSX',
+            'StandaloneLinux64',
+            'iOS',
+            'VisionOS',
+          ]);
+
+          const raw = (process.env.INPUT_TARGET || 'Android').trim();
+          let targets;
+          if (Object.prototype.hasOwnProperty.call(PRESETS, raw)) {
+            targets = PRESETS[raw];
+          } else if (SINGLE_TARGETS.has(raw)) {
+            targets = [raw];
+          } else {
+            throw new Error(`Unsupported build target: ${raw}`);
+          }
+
+          const serialized = JSON.stringify(targets);
+          console.log(`Resolved matrix targets for ${raw}: ${serialized}`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `targets=${serialized}\n`);
+          EOF
+
   build-unity:
+    needs: prepare
     # Protected GitHub Environment: configure required reviewers & main-only branch rule
     # in Settings -> Environments -> unity-build and store UNITY_* secrets there.
+    # Keeping unity-build on this single matrix job triggers ONE approval per workflow run.
     environment: unity-build
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.prepare.outputs.targets) }}
     # GameCI requires macOS runners for VisionOS builds; all other targets run on ubuntu-latest.
-    runs-on: ${{ inputs.target == 'VisionOS' && 'macos-15' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.target == 'VisionOS' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - name: Verify Unity CI license secrets
@@ -75,7 +127,7 @@ jobs:
       - name: Validate workflow inputs
         id: cfg
         env:
-          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_TARGET: ${{ matrix.target }}
           INPUT_TAG: ${{ inputs.release_tag }}
           INPUT_BUNDLE: ${{ inputs.bundle_pack }}
           INPUT_UNITY: ${{ inputs.unity_version }}
@@ -413,24 +465,85 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Attach APK and SHA-256 checksum to GitHub Release
-        if: inputs.attach_to_release == true && (inputs.target == 'Android' || inputs.target == 'Quest')
+      - name: Attach build and SHA-256 checksum to GitHub Release
+        if: inputs.attach_to_release == true && matrix.target != 'iOS' && matrix.target != 'VisionOS'
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.cfg.outputs.release_tag }}
           TARGET: ${{ steps.cfg.outputs.target }}
+          ARTIFACT_NAME: ${{ steps.cfg.outputs.artifact_name }}
         run: |
           set -euo pipefail
           shopt -s globstar nullglob
-          apks=(build/Android/**/*.apk)
-          if (( ${#apks[@]} != 1 )); then
-            echo "::error::Expected one verified APK in build/Android, found ${#apks[@]}"
+          case "$TARGET" in
+            Android)
+              apks=(build/Android/**/*.apk)
+              if (( ${#apks[@]} != 1 )); then
+                echo "::error::Expected one verified APK in build/Android, found ${#apks[@]}"
+                exit 1
+              fi
+              src="${apks[0]}"
+              asset=ThirdBeisHaMikdash-Android.apk
+              ;;
+            Quest)
+              apks=(build/Android/**/*.apk)
+              if (( ${#apks[@]} != 1 )); then
+                echo "::error::Expected one verified APK in build/Android, found ${#apks[@]}"
+                exit 1
+              fi
+              src="${apks[0]}"
+              asset=ThirdBeisHaMikdash-MetaQuest.apk
+              ;;
+            StandaloneLinux64)
+              src="out/unity-release/${ARTIFACT_NAME}.zip"
+              asset=ThirdBeisHaMikdash-Linux.zip
+              ;;
+            StandaloneWindows64)
+              src="out/unity-release/${ARTIFACT_NAME}.zip"
+              asset=ThirdBeisHaMikdash-Windows.zip
+              ;;
+            StandaloneOSX)
+              src="out/unity-release/${ARTIFACT_NAME}.zip"
+              asset=ThirdBeisHaMikdash-macOS.zip
+              ;;
+            PCVR)
+              src="out/unity-release/${ARTIFACT_NAME}.zip"
+              asset=ThirdBeisHaMikdash-PCVR.zip
+              ;;
+            *)
+              echo "::error::Release upload is not supported for target ${TARGET}"
+              exit 1
+              ;;
+          esac
+          if [[ ! -f "$src" ]]; then
+            echo "::error::Expected build asset not found at ${src}"
             exit 1
           fi
-          asset=ThirdBeisHaMikdash-Android.apk
-          if [[ "$TARGET" == Quest ]]; then
-            asset=ThirdBeisHaMikdash-MetaQuest.apk
+          STAGE_ASSET_DIR="$(mktemp -d)"
+          trap 'rm -rf "$STAGE_ASSET_DIR"' EXIT
+          cp "$src" "${STAGE_ASSET_DIR}/${asset}"
+          (
+            cd "$STAGE_ASSET_DIR"
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "$asset" > "$asset.sha256"
+            else
+              shasum -a 256 "$asset" > "$asset.sha256"
+            fi
+            cat "$asset.sha256"
+          )
+          upload_ok=0
+          for attempt in 1 2 3; do
+            if gh release upload --repo "${REPO}" "${RELEASE_TAG}" "${STAGE_ASSET_DIR}/${asset}" "${STAGE_ASSET_DIR}/${asset}.sha256" --clobber; then
+              upload_ok=1
+              break
+            fi
+            if (( attempt < 3 )); then
+              echo "::warning::gh release upload failed for ${asset} (attempt ${attempt}/3); retrying in 5s..."
+              sleep 5
+            fi
+          done
+          if (( upload_ok != 1 )); then
+            echo "::error::gh release upload failed for ${asset} after 3 attempts"
+            exit 1
           fi
-          cp "${apks[0]}" "$asset"
-          sha256sum "$asset" > "$asset.sha256"
-          gh release upload "${RELEASE_TAG}" "$asset" "$asset.sha256" --clobber
