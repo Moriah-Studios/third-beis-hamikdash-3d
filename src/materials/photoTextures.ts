@@ -65,6 +65,30 @@ const FILES = {
 type PhotoName = keyof typeof FILES;
 const CHARACTER_PHOTOS = new Set<PhotoName>(['choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
 
+/**
+ * Smaller copies that `npm run build` writes beside the originals (`mobileTextures` in `vite.config.ts`). Keep both lists
+ * the same. A name that is only here costs one failed request, and then the original loads.
+ */
+const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
+  'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
+  'tashbetz-linen', 'gold-cheruvim-relief-v3', 'paroches-lion-v4', 'paroches-eagle-v4',
+  'choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin',
+]);
+const MOBILE_1024_KEYS: ReadonlySet<string> = new Set(['jerusalem-aerial-near', 'jerusalem-aerial-wide']);
+
+/** Captures and exports read the originals, whatever their quality. */
+const originalsOnly = (): boolean =>
+  typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1';
+
+/** The smaller copy of `url` that already fits under `cap`, or null when the original is wanted. */
+function mobileVariant(url: string, cap: number | undefined): string | null {
+  if (!cap || originalsOnly()) return null;
+  const [, base, key, query] = /^(.*?([^/?#]+))\.webp([?#].*)?$/.exec(url) ?? [];
+  if (!base || !key) return null;
+  const size = cap <= 512 && MOBILE_512_KEYS.has(key) ? 512 : cap <= 1024 && MOBILE_1024_KEYS.has(key) ? 1024 : 0;
+  return size ? `${base}-${size}.webp${query ?? ''}` : null;
+}
+
 /** Derived maps are never larger than this, which keeps start-up fast. */
 const DERIVED_SIZE = 256;
 
@@ -419,16 +443,27 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture): vo
   }
 }
 
+async function loadImage(url: string): Promise<HTMLImageElement> {
+  const image = await new THREE.ImageLoader().loadAsync(url);
+  await image.decode?.().catch(() => {});
+  return image;
+}
+
 /** Resize before upload. A detached canvas preserves Three's flipY semantics
- * for both renderers and keeps derived normal/ORM pixels in source order. */
+ * for both renderers and keeps derived normal/ORM pixels in source order.
+ * Under a low cap the smaller copy from the build is tried first. Where there
+ * is none, as in `vite dev`, the original loads and is resized here. */
 export async function loadCappedPhoto(
   url: string,
   quality: MaterialQuality = textureQuality(),
   aerial = false,
 ): Promise<THREE.Texture> {
-  const image = await new THREE.ImageLoader().loadAsync(url);
-  await image.decode?.().catch(() => {});
-  const [width, height] = cappedDimensions(image.width, image.height, textureCap(quality, aerial));
+  const cap = textureCap(quality, aerial);
+  const variant = mobileVariant(url, cap);
+  const image = variant
+    ? await loadImage(variant).catch(() => loadImage(url))
+    : await loadImage(url);
+  const [width, height] = cappedDimensions(image.width, image.height, cap);
   if (width === image.width && height === image.height) {
     const texture = new THREE.Texture(image);
     texture.needsUpdate = true;
@@ -522,10 +557,18 @@ export async function loadPhotorealisticTextures(
     }
   };
 
+  /** The photograph shows twelve settings across, so this many tiles in the space of one make them as fine as damask. */
+  const LINEN_REPEAT = 3;
+  /** Share of the relief that a caller asks for. Six-ply linen is nearly flat. */
+  const LINEN_RELIEF = 0.45;
+
   const bootNames = (Object.keys(FILES) as PhotoName[]).filter((n) => !deferCharacters || !CHARACTER_PHOTOS.has(n));
   const photos = Object.fromEntries(
     await Promise.all(bootNames.map(load)),
   ) as Partial<Record<PhotoName, THREE.Texture | null>>;
+
+  // Before any map is derived from it, because those copy its repeat.
+  photos.tashbetz?.repeat.setScalar(LINEN_REPEAT);
 
   const apply = (name: MaterialName, photo: PhotoName, opts: Upgrade): void => {
     try {
@@ -548,8 +591,9 @@ export async function loadPhotorealisticTextures(
   apply('parochesTapestry', 'paroches', paroches);
   apply('parochesBackTapestry', 'parochesBack', paroches);
   apply('lebanonCedar', 'cedar', { strength: 1.6, roughness: 0.55, polish: 0.25, cavity: 1.4 });
-  apply('altarWhitewash', 'whitewash', { strength: 2.6, roughness: 0.88, polish: 0.1, cavity: 1.4 });
-  apply('tashbetzLinen', 'tashbetz', { strength: 1.4, roughness: 0.9, polish: 0.1, cavity: 0.8 });
+  // Smooth lime that a hand has trowelled over river stones. The tint keeps the noon sun from clipping it to white.
+  apply('altarWhitewash', 'whitewash', { strength: 1.15, roughness: 0.95, polish: 0.06, cavity: 0.8, tint: [0.925, 0.905, 0.865] });
+  apply('tashbetzLinen', 'tashbetz', { strength: 1.4 * LINEN_RELIEF, roughness: 0.9, polish: 0.1, cavity: 0.5 });
   apply('avnetFabric', 'avnet', { strength: 1.8, roughness: 0.82, polish: 0.15, cavity: 0.8 });
 
   const kohenGadolFace = photos.kohenGadolFace ?? plainTexture('#b98a68');
@@ -583,7 +627,7 @@ export async function loadPhotorealisticTextures(
     choshenBreastplate,
     tashbetzLinen: photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6'),
     avnetEmbroidery: photos.avnet ?? materials.avnetFabric.map ?? plainTexture('#8c3d52'),
-    normalFromAlbedo,
+    normalFromAlbedo: (tex, strength = 2) => normalFromAlbedo(tex, tex === photos.tashbetz ? strength * LINEN_RELIEF : strength),
     loadCharacterPhotos,
   };
 }

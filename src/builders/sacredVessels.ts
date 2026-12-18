@@ -2016,6 +2016,9 @@ export function crustMaterial() {
     map: crust,
     bumpMap: crust,
     bumpScale: 0.0014,
+    emissive: 0xc88a3c,
+    emissiveMap: crust,
+    emissiveIntensity: 0.22,
   });
 }
 
@@ -2169,7 +2172,10 @@ function showbread({ m, section }: Workshop) {
     for (const { position, size } of SHULCHAN.loaves) mesh(loaves, bread, loafGeometry(size, rng() * tau, shape === 'rashi_boat'), position);
   }
   // Frankincense: a heap of white tears of resin in each of the two bowls (Vayikra 24:7).
-  const resin = new THREE.MeshStandardMaterial({ name: 'Frankincense', color: 0xfff6e4, roughness: 0.42, flatShading: true });
+  const resin = new THREE.MeshStandardMaterial({
+    name: 'Frankincense', color: 0xfff6e4, emissive: 0xfff0d8, emissiveIntensity: 0.15,
+    roughness: 0.42, flatShading: true,
+  });
   const bowls = section('Bazichei Levonah', 'shulchan');
   for (const { position } of SHULCHAN.bazichim) {
     const cup = at(bowls, position);

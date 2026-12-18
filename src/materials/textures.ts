@@ -1031,13 +1031,14 @@ function whitewashPainter(): Painter {
     const fine = tap(n.high, u * 2, v * 2);
     // Brushed lime: faint strokes running along the wall.
     const brush = tap(n.mid, u, v * 4 + 0.3);
-    setColor(t, [0.965, 0.958, 0.935]);
+    // Lime a little below paper white, so that the noon sun leaves the hand-trowelled surface legible.
+    setColor(t, [0.895, 0.882, 0.85]);
     scaleColor(t, 0.965 + id * 0.025 + (brush - 0.5) * 0.06 + (fine - 0.5) * 0.04);
-    mixColor(t, [0.80, 0.76, 0.69], (1 - smooth(0.0, 0.14, gap)) * 0.42);
+    mixColor(t, [0.75, 0.71, 0.645], (1 - smooth(0.0, 0.14, gap)) * 0.42);
     const worn = smooth(0.72, 0.92, tap(n.low, u * 3, v * 3));
-    mixColor(t, [0.83, 0.78, 0.68], worn * 0.3);
+    mixColor(t, [0.775, 0.73, 0.64], worn * 0.3);
     t.h = 0.1 + stone * 0.42 + dome * stone * 0.40 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.05 + (brush - 0.5) * 0.04;
-    t.rough = 0.90 + (fine - 0.5) * 0.12;
+    t.rough = 0.94 + (fine - 0.5) * 0.10;
   };
 }
 
@@ -1425,7 +1426,7 @@ function parochesPainter(w: number, h: number): Painter {
 
 function tashbetzPainter(): Painter {
   const n = noiseBank();
-  const boxes = 8;
+  const boxes = 16;
   return (u, v, t) => {
     // Box check: small squares, each woven as a sunken setting with a raised rim.
     const x = frac(u * boxes) - 0.5;
@@ -1434,7 +1435,7 @@ function tashbetzPainter(): Painter {
     const rim = smooth(0, 0.08, d) * (1 - smooth(0.12, 0.22, d));
     const bowl = smooth(0.15, 0.5, d);
     const alt = (Math.floor(u * boxes) + Math.floor(v * boxes)) & 1;
-    const th = weave(u, v, 96);
+    const th = weave(u, v, 160);
     const fine = tap(n.high, u * 2, v * 2) - 0.5;
     setColor(t, [0.965, 0.955, 0.925]);
     scaleColor(t, 0.90 + th.h * 0.09 + rim * 0.035 - bowl * (alt ? 0.075 : 0.035) - (1 - smooth(0, 0.07, d)) * 0.10 + fine * 0.03);
@@ -1576,12 +1577,13 @@ const RECIPES: Record<MaterialName, Recipe> = {
   marbleWaveWall: { size: 1024, bump: 10, cavity: 1.1, painter: marbleWaveWallPainter, macro: [0.08, 14] },
   jerusalemLimestone: { size: 1024, bump: 7, cavity: 1.1, painter: limestonePainter, macro: [0.15, 13] },
   courtyardPavement: { size: 1024, bump: 7, cavity: 1.0, painter: pavementPainter, macro: [0.11, 16] },
-  altarWhitewash: { size: 1024, bump: 15, cavity: 0.65, painter: whitewashPainter, macro: [0.05, 5] },
+  altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5] },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {
     size: 512, bump: 7, cavity: 0.2,
-    painter: () => metalPainter(hex('#F5C862'), hex('#D89A35'), {
-      metal: 0.97, rough: 0.155, cells: 26, dent: 0.5, patinaAmount: 0.3, seed: 61,
+    // A deeper albedo and a broader highlight keep the beaten relief legible on boards that face the sun.
+    painter: () => metalPainter(hex('#EABA57'), hex('#C98C30'), {
+      metal: 0.97, rough: 0.2, cells: 26, dent: 0.5, patinaAmount: 0.3, seed: 61,
     }),
   },
   goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024) },
@@ -1594,7 +1596,7 @@ const RECIPES: Record<MaterialName, Recipe> = {
   lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4] },
   parochesTapestry: parochesRecipe,
   parochesBackTapestry: parochesRecipe,
-  tashbetzLinen: { size: 512, bump: 9, cavity: 0.7, painter: tashbetzPainter, cloth: { sheen: [1, 0.98, 0.94], amount: 0.25 } },
+  tashbetzLinen: { size: 1024, bump: 3.2, cavity: 0.45, painter: tashbetzPainter, cloth: { sheen: [1, 0.98, 0.94], amount: 0.25 } },
   avnetFabric: { size: 512, bump: 9, cavity: 0.7, painter: avnetPainter, cloth: { sheen: [0.9, 0.85, 0.9], amount: 0.25 } },
   meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, cloth: { sheen: [0.35, 0.55, 0.92], amount: 0.8, roughness: 0.45 } },
   ephodFabric: { size: 512, bump: 9, cavity: 0.7, painter: ephodPainter, cloth: { sheen: [0.86, 0.66, 0.66], amount: 0.4, roughness: 0.45 } },
@@ -1634,7 +1636,7 @@ const EARLY_PLACEHOLDER_RGB: Readonly<Record<EarlyMaterialName, RGB>> = {
   avneiMarmora: hex('#92AC95'),
   evenHaShtiyah: hex('#A0927D'),
   chutHaSikra: hex('#B51D24'),
-  pureGold: hex('#E8B750'),
+  pureGold: hex('#DDAA48'),
   corinthianBronze: hex('#B88A4B'),
   silverVessel: hex('#DEDFE0'),
   meilTecheiles: hex('#1A4B8C'),

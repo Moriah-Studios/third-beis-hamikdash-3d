@@ -1,9 +1,58 @@
-import { defineConfig } from 'vite';
+import sharp from 'sharp';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Photographs that phones get in a smaller copy, by the longest side in pixels. `materials/photoTextures.ts` asks for
+ * these copies by name (`MOBILE_512_KEYS`, `MOBILE_1024_KEYS`). Keep the lists the same.
+ */
+const MOBILE_TEXTURES: readonly { label: string; size: number; names: readonly string[] }[] = [
+  {
+    label: 'opening surfaces', size: 512, names: [
+      'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
+      'tashbetz-linen', 'gold-cheruvim-relief-v3', 'paroches-lion-v4', 'paroches-eagle-v4',
+    ],
+  },
+  { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin'] },
+  { label: 'aerials', size: 1024, names: ['jerusalem-aerial-near', 'jerusalem-aerial-wide'] },
+];
+
+/** Write `<name>-512.webp` and `<name>-1024.webp` into `textures/` of the build. Nothing is added to `public/`. */
+function mobileTextures(): Plugin {
+  let publicDir = '';
+  return {
+    name: 'mobile-textures',
+    apply: 'build',
+    configResolved(config) { publicDir = config.publicDir; },
+    async generateBundle() {
+      const kB = (bytes: number): string => `${(bytes / 1000).toFixed(1)} kB`;
+      let total = 0;
+      for (const { label, size, names } of MOBILE_TEXTURES) {
+        const sizes = await Promise.all(names.map(async (name) => {
+          const original = await this.fs.readFile(`${publicDir}/textures/${name}.webp`);
+          const { data, info } = await sharp(original)
+            .resize(size, size, { fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 82 })
+            .toBuffer({ resolveWithObject: true });
+          if (Math.max(info.width, info.height) > size || data.byteLength >= original.byteLength) {
+            this.error(`${name}-${size}.webp is not smaller than its original`);
+          }
+          this.emitFile({ type: 'asset', fileName: `textures/${name}-${size}.webp`, source: data });
+          return [original.byteLength, data.byteLength] as const;
+        }));
+        const [before, after] = sizes.reduce(([a, b], [x, y]) => [a + x, b + y], [0, 0]);
+        total += before - after;
+        this.info(`${label}: ${kB(before)} -> ${kB(after)}, saves ${kB(before - after)} (${before - after} bytes)`);
+      }
+      this.info(`phones download ${kB(total)} less in all (${total} bytes)`);
+    },
+  };
+}
 
 // `base: './'` keeps every asset URL relative, so the same build works from
 // GitHub Pages sub-paths, a local static server and the dev server.
 export default defineConfig({
   base: './',
+  plugins: [mobileTextures()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
   worker: {

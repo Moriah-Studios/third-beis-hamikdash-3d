@@ -192,7 +192,7 @@ interface Mats {
 }
 
 /** Materials for the rooms of the House. They mirror a golden room where the plain ones mirror the open sky. */
-interface RoomMats { gold: THREE.Material; floor: THREE.Material; relief: THREE.Material; cedar: THREE.Material; joint: THREE.Material }
+interface RoomMats { gold: THREE.Material; floor: THREE.Material; relief: THREE.Material; cedar: THREE.Material }
 /** Tile sizes in metres, where they differ from that of the library. The relief has registers of 6 amos, as in the Third model. */
 const ROOM_TILES = new WeakMap<THREE.Material, readonly [number, number]>();
 
@@ -207,7 +207,7 @@ function roomMats(m: Mats, roots: readonly THREE.Object3D[]): RoomMats {
     [...found].filter((x) => x.name === `${source.name} (room)`).sort((a, b) => a.envMapIntensity - b.envMapIntensity);
   const room: RoomMats = {
     gold: like(m.gold)[0] ?? m.gold, floor: like(m.gold).at(-1) ?? m.gold, relief: like(m.relief)[0] ?? m.relief,
-    cedar: like(m.cedar)[0] ?? m.cedar, joint: like(m.kachal)[0] ?? m.kachal,
+    cedar: like(m.cedar)[0] ?? m.cedar,
   };
   ROOM_TILES.set(room.relief, [12 * AMAH, 12 * AMAH]);
   return room;
@@ -2084,14 +2084,38 @@ class Workshop {
     this.group.add(light);
   }
 
-  /** A floor of golden plates, about 4 amos square, with dark joints. */
+  /**
+   * The gold underfoot: one even sheen, with no painted cloud or hammer pattern that would break the lamplight into ripples.
+   * The plates and the bed under their seams are both gold (I Melachim 6:30).
+   */
+  private floorMats: { plate: THREE.Material; seam: THREE.Material } | null = null;
+  get floorGold(): { plate: THREE.Material; seam: THREE.Material } {
+    if (this.floorMats) return this.floorMats;
+    const source = this.store.room.floor as THREE.MeshStandardMaterial;
+    const even = (name: string, shade: number, roughness: number): THREE.MeshStandardMaterial => {
+      const gold = this.ownMaterial(source.clone());
+      gold.name = name;
+      // `engine/scene.ts` bends every metal that has a normal map into broad waves, whatever its `normalScale`. On a floor
+      // they look like wet sand, so this one has none.
+      gold.map = gold.normalMap = gold.aoMap = gold.roughnessMap = gold.metalnessMap = null;
+      // The average colour of the painted gold, which the map carried.
+      gold.color.copy(source.color).multiply(new THREE.Color('#ddaa48')).multiplyScalar(shade);
+      gold.metalness = 0.97;
+      gold.roughness = roughness;
+      return gold;
+    };
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.3), seam: even('era-floor-seam', 0.3, 0.55) });
+  }
+
+  /** A floor of golden plates, about 4 amos square, with fine recessed seams between them. */
   goldFloor(x0: number, x1: number, y0: number, y1: number, half: number): void {
-    const { kit: k, store: { room } } = this;
-    k.slab(room.joint, x0, x1, y0, y1 - 0.025, -half, half);
+    const { kit: k, floorGold: { plate, seam } } = this;
+    const gap = 0.03;
+    k.slab(seam, x0, x1, y0, y1 - 0.025, -half, half);
     const [nx, nz] = [Math.round((x1 - x0) / 4), Math.round(half / 2)];
     const [dx, dz] = [(x1 - x0) / nx, (half * 2) / nz];
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      k.slab(room.floor, x0 + i * dx + 0.07, x0 + (i + 1) * dx - 0.07, y1 - 0.025, y1, -half + j * dz + 0.07, -half + (j + 1) * dz - 0.07);
+      k.slab(plate, x0 + i * dx + gap, x0 + (i + 1) * dx - gap, y1 - 0.025, y1, -half + j * dz + gap, -half + (j + 1) * dz - gap);
     }
   }
 
@@ -5975,7 +5999,7 @@ function buildEzra(store: Store): BuiltEra {
   });
   // Opposite-folded Double Parochos with 1-amah Amah Traksin corridor between them. Mishnah Yoma 5:1.
   w.about('paroches', () => {
-    k.slab(room.floor, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.75, 9.75);
+    k.slab(w.floorGold.plate, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.75, 9.75);
     foldedDrape(w, m.tapestry, -113.05, floor + 0.1, ceiling - 1.4, 9.75, 1, 1, { depth: 0.28, gapWidth: 3.5 });
     foldedDrape(w, m.tapestry, -113.95, floor + 0.1, ceiling - 1.4, 9.75, -1, -1, { depth: 0.28, gapWidth: 3.5 });
   });
@@ -8224,6 +8248,11 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   k.slab(m.shish, x0 - 0.3, x0, wall, wall + 0.9, -70.8, -67.2);
   k.slab(m.shish, x1, x1 + 0.3, wall, wall + 0.9, -70.8, -67.2);
   // The four kitonos open toward the hearth. Their footprints and fittings are illustrative.
+  // Within, the stone lies in shade, so that each opening reads as the doorway of a room.
+  const shaded = w.ownMaterial((m.limestone as THREE.MeshStandardMaterial).clone());
+  shaded.name = 'moked-shaded-stone';
+  shaded.color.multiplyScalar(0.2);
+  shaded.defines = { ...shaded.defines, TB_NO_POINT_LIGHTS: '' };
   for (const side of signs) for (const half of signs) {
     const west = side < 0 ? a : b - 4.8;
     const east = west + 4.8;
@@ -8238,8 +8267,16 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
       y, y + 7, [{ a: center - 1.3, b: center + 1.3, y0: y, y1: y + 6 }]);
     k.slab(m.shish, west, east, y + 7, y + 7.35, lo, hi);
     const face = new Face(k, [center, y, front], northRoom ? SOUTH : NORTH);
-    for (const s of signs) face.box(m.shish, s * 1.47 - 0.17, s * 1.47 + 0.17, 0, 6, 0, 0.15);
-    face.box(m.shish, -1.8, 1.8, 6, 6.45, 0, 0.2);
+    // Marble lines the opening through the whole wall and stands out round it.
+    for (const s of signs) face.box(m.shish, s * 1.46 - 0.2, s * 1.46 + 0.2, 0, 5.96, -0.44, 0.22);
+    face.box(m.shish, -1.85, 1.85, 5.96, 6.5, -0.44, 0.28);
+    // The shaded lining covers the walls and the ceiling. On the outer walls it also stands before the glow of the hearth.
+    const [inWest, inEast] = side < 0 ? [west, partition] : [partition + 0.4, east];
+    const [inLo, inHi] = northRoom ? [lo, hi - 0.4] : [lo + 0.4, hi];
+    k.slab(shaded, inWest, inWest + (side < 0 ? 0.16 : 0.05), y, y + 7, inLo, inHi);
+    k.slab(shaded, inEast - (side < 0 ? 0.05 : 0.16), inEast, y, y + 7, inLo, inHi);
+    k.slab(shaded, inWest, inEast, y, y + 7, northRoom ? inLo : inHi - 0.16, northRoom ? inLo + 0.16 : inHi);
+    k.slab(shaded, inWest, inEast, y + 6.9, y + 7, inLo, inHi);
     if (northRoom && side < 0) {
       // NW doorway over the first flight toward Beis HaTevilah.
       k.wall(m.shish, 'x', west, east - 0.4, stairEnd, stairEnd + 0.32, y, y + 7,
@@ -8257,19 +8294,19 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
       k.slab(m.limestone, west + 0.5, west + 1.7, y, y + 0.4, d - 3.6, d - 0.35);
     } else {
       // SE Osei Lechem HaPanim, kneading slab and open oven hearth.
-      for (const z of [d - 4.5, d - 2.5]) k.slab(m.limestone, east - 1.45, east - 0.25, y, y + 1.7, z, z + 0.3);
-      k.slab(m.shish, east - 1.6, east - 0.1, y + 1.7, y + 1.95, d - 4.7, d - 2);
+      k.slab(m.shish, east - 1.6, east - 0.1, y, y + 1.95, d - 4.7, d - 2);
       k.lathe(m.limestone, west + 1.65, y, d - 1.2, [[1, 0], [1, 1], [0.65, 1.8], [0.46, 1.8], [0.75, 1], [0.75, 0.3], [0, 0.3]], 16);
     }
   }
   fine(w, 'moked-rooms', 70, (kit) => {
-    // Stone ledges along the walls, on which the elders of the watch slept. Their bedding lies on them.
+    // Stone ledges along the walls, on which the elders of the watch slept. Each is one block of pale marble
+    // down to the floor, set off from the courses of the wall. Their bedding lies on them.
     for (const [e, n] of [[a, a + 1.7], [b - 1.7, b]] as const) {
-      kit.slab(m.limestone, e, n, y, y + 0.8, middle - 2.7, middle + 2.7);
+      kit.slab(m.shish, e, n, y, y + 0.8, middle - 2.7, middle + 2.7);
       for (const z of [-1.7, 1.2]) kit.slab(m.linen, e + 0.25, n - 0.2, y + 0.8, y + 0.98, middle + z - 0.9, middle + z + 0.9);
     }
-    kit.slab(m.limestone, x - 5, x + 5, y, y + 0.8, c, c + 1.7);
-    kit.slab(m.limestone, x - 5, x + 5, y + 0.8, y + 1.6, c, c + 0.8);
+    kit.slab(m.shish, x - 5, x + 5, y, y + 0.8, c, c + 1.7);
+    kit.slab(m.shish, x - 5, x + 5, y + 0.8, y + 1.6, c, c + 0.8);
     // Heads of stone in a row, between the holy and the common. The line is that of the wall of the Azarah.
     for (let i = 0; i < 24; i++) kit.slab(i % 2 ? m.marmora : m.shish, a + 0.2 + i * 0.8, a + 0.75 + i * 0.8, y, y + 0.04, -67.75, -67.2);
     // Two leaves of cedar with gold stand open in the passage.
@@ -8949,7 +8986,7 @@ function buildSheni(store: Store): BuiltEra {
         k.add(m.gold, new THREE.TorusGeometry(0.18, 0.036, 6, 12).rotateY(Math.PI / 2).translate(-66.7, U + 19.82, rz), false);
       }
     }
-    k.slab(room.floor, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.7, 9.7);
+    k.slab(w.floorGold.plate, -114.0, -113.0, floor - 0.02, floor + 0.005, -9.7, 9.7);
     foldedDrape(w, m.tapestry, -113.05, floor + 0.1, lowerTop - 0.9, 9.7, 1, 1, { tiers: 1, depth: 0.28, gapWidth: 3.5 });
     foldedDrape(w, m.tapestry, -113.95, floor + 0.1, lowerTop - 0.9, 9.7, -1, -1, { tiers: 1, depth: 0.28, gapWidth: 3.5 });
   });

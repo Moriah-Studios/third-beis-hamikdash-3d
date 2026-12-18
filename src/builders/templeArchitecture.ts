@@ -155,8 +155,7 @@ function createPalette(library: MaterialLibrary): Palette {
   const inherit = (mat: Mat, copy: THREE.MeshStandardMaterial, source: THREE.MeshStandardMaterial) => {
     const { shade = 1, rough, tint } = FINISH[mat] ?? {};
     copy.map = source.map;
-    copy.normalMap = source.normalMap;
-    if (mat === 'inFloor') copy.normalScale.copy(source.normalScale).multiplyScalar(0.16);
+    copy.normalMap = mat === 'inFloor' ? null : source.normalMap;
     copy.aoMap = source.aoMap;
     copy.roughnessMap = source.roughnessMap;
     copy.metalnessMap = source.metalnessMap;
