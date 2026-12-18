@@ -123,6 +123,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private KedushahZoneData _zone;
         private KorbanosLawData _law;
         private bool _filterSourcesByEra = true;
+        private bool _showOtherEraShittos;
         private bool _hudHidden;
         private bool _sceneShown;
         private bool _walkHintShown;
@@ -462,7 +463,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private string ExplodeText(float value)
         {
             int percent = Mathf.RoundToInt(value * 100f);
-            return T($"Exploded view: {percent}%", $"תצוגה מפורקת: {percent}%");
+            return T("Exploded view: ", "תצוגה מפורקת: ") + percent + "%";
         }
 
         private void HandleSourcesTapped(IReadOnlyList<string> sourceIds)
@@ -1568,10 +1569,10 @@ namespace ThirdBeisHaMikdash.EnginePack
                 case TemplePackAppController.LoadStage.ApplyingShittah:
                     return T("Applying Shittah…", "מעדכן שיטה…");
                 case TemplePackAppController.LoadStage.LoadingEra:
-                    return T($"Opening {EraName(id)}…", $"פותח: {EraName(id)}…");
+                    return T("Opening ", "פותח: ") + EraName(id) + "…";
                 case TemplePackAppController.LoadStage.LoadingKli:
                     string name = appController.Loader.TryGetKli(id, out KeilimSpecData kli) ? KliName(kli) : id;
-                    return T($"Opening {name}…", $"פותח: {name}…");
+                    return T("Opening ", "פותח: ") + name + "…";
                 case TemplePackAppController.LoadStage.Downloading:
                 case TemplePackAppController.LoadStage.Preparing:
                     return ProgressText();
@@ -1592,12 +1593,12 @@ namespace ThirdBeisHaMikdash.EnginePack
             int percent = Mathf.RoundToInt(Mathf.Clamp01(appController.DownloadProgress) * 100f);
             if (appController.Stage == TemplePackAppController.LoadStage.Preparing)
             {
-                return T($"{percent}% · Checking and unpacking…", $"{percent}% · בדיקה ופתיחת הקבצים…");
+                return percent + T("% · Checking and unpacking…", "% · בדיקה ופתיחת הקבצים…");
             }
-            if (appController.DownloadTotalMegabytes <= 0f) return T($"{percent}% · Downloading…", $"{percent}% · מוריד…");
+            if (appController.DownloadTotalMegabytes <= 0f) return percent + T("% · Downloading…", "% · מוריד…");
             string done = appController.DownloadedMegabytes.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
             int total = Mathf.RoundToInt(appController.DownloadTotalMegabytes);
-            return T($"{percent}% · {done} of {total} MB", $"{percent}% · {done} מתוך {total} מ״ב");
+            return string.Format(T("{0}% · {1} of {2} MB", "{0}% · {1} מתוך {2} מ״ב"), percent, done, total);
         }
 
         private void RefreshWelcome(bool hasError)
@@ -1611,9 +1612,9 @@ namespace ThirdBeisHaMikdash.EnginePack
             string body;
             if (downloading) body = T("Getting the 3D models. Keep the app open until this finishes.", "הדגמים בהורדה. השאירו את היישום פתוח עד הסיום.");
             else if (opening) body = T("Opening the Beis HaMikdash…", "פותח את בית המקדש…");
-            else body = T(
-                $"Walk through the Mishkan, every Beis HaMikdash and the sacred Keilim in 3D. The models are a one-time download of about {PackDownloadMegabytes} MB. After that the app works offline.",
-                $"סיור בתלת־ממד במשכן, בבתי המקדש ובכלי הקודש. הדגמים יורדים פעם אחת, כ־{PackDownloadMegabytes} מ״ב, ולאחר מכן היישום פועל ללא חיבור.");
+            else body = string.Format(T(
+                "Walk through the Mishkan, every Beis HaMikdash and the sacred Keilim in 3D. The models are a one-time download of about {0} MB. After that the app works offline.",
+                "סיור בתלת־ממד במשכן, בבתי המקדש ובכלי הקודש. הדגמים יורדים פעם אחת, כ־{0} מ״ב, ולאחר מכן היישום פועל ללא חיבור."), PackDownloadMegabytes);
             _welcomeBody.Set(body, he);
 
             bool offer = !busy && !appController.IsPackReady;
@@ -1646,13 +1647,13 @@ namespace ThirdBeisHaMikdash.EnginePack
             _welcomePrimaryLabel.Set(
                 hasError && appController.CanRetry
                     ? T("Try again", "ניסיון נוסף")
-                    : T($"Download 3D Temple Pack ({PackDownloadMegabytes} MB)", $"הורדת דגמי המקדש ({PackDownloadMegabytes} מ״ב)"),
+                    : string.Format(T("Download 3D Temple Pack ({0} MB)", "הורדת דגמי המקדש ({0} מ״ב)"), PackDownloadMegabytes),
                 he);
             // Models that will not open may be damaged, so offer a fresh copy too.
             bool redownload = !busy && hasError && appController.IsPackReady;
             _welcomeSecondary.SetActive(downloading || redownload);
             _welcomeSecondaryLabel.Set(
-                downloading ? T("Cancel", "ביטול") : T($"Download again ({PackDownloadMegabytes} MB)", $"הורדה מחדש ({PackDownloadMegabytes} מ״ב)"), he);
+                downloading ? T("Cancel", "ביטול") : string.Format(T("Download again ({0} MB)", "הורדה מחדש ({0} מ״ב)"), PackDownloadMegabytes), he);
             _welcomeLangLabel.Set(he ? "English" : "עברית", !he);
         }
 
@@ -1667,7 +1668,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             _tabRow.SetActive(!detail && _sheet);
             _headRow.SetActive(!detail && !_sheet);
             _detailRow.SetActive(detail);
-            _backLabel.Set(T("\u2039 Back", "\u2039 חזרה"), he);
+            _backLabel.Set("‹ " + T("Back", "חזרה"), he);
             string[] names =
             {
                 T("Eras", "תקופות"), T("Learn", "לימוד"), T("Views", "מבטים"), T("Keilim", "כלים"), T("Sources", "מקורות"),
@@ -1695,7 +1696,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             TemplePackXrRig rig = Rig;
             string key = string.Join("|", _tab, _detailSourceId, _detailPartId, Lang, appController.ActiveViewMode,
                 appController.Loader.CurrentEraId, appController.CurrentKliId, appController.SelectedPartId,
-                appController.IsXRayEnabled, _filterSourcesByEra, _archaeology, _roleIndex, StudyKey, string.Join(",", _alsoHere),
+                appController.IsXRayEnabled, _filterSourcesByEra, _archaeology, _roleIndex, StudyKey, _showOtherEraShittos, string.Join(",", _alsoHere),
                 rig != null ? rig.SettingsKey : "", appController.IsBusy, appController.Loader.CurrentAmahStandard,
                 _tab == Tab.Settings && appController.Loader.IsModular
                     ? string.Join(",", appController.Loader.CurrentShittah) : "");
@@ -1755,7 +1756,84 @@ namespace ThirdBeisHaMikdash.EnginePack
             PinScrollToTop();
         }
 
+        // Match READING_ERAS in src/ui/sourcesView.ts. The remaining readings concern Bayis Shlishi.
+        private static bool ShittahAppliesToEra(string key, string era) => key switch
+        {
+            "amahStandard" or "menorahBranches" or "meilBells" => true,
+            "vesselOrientation" => era != "bayis_rishon",
+            "seferTorahPosition" => era is "mishkan" or "shiloh" or "bayis_rishon" or "bayis_shlishi",
+            "heichalDoors" => era is "bayis_sheni_ezra" or "bayis_sheni" or "bayis_shlishi",
+            "lionFootprint" or "sheniChambersOrder" => era == "bayis_sheni",
+            "ulamRovadin" => era is "bayis_sheni_ezra" or "bayis_sheni",
+            "gateEilim" or "lishkosHakodesh" => era == "bayis_shlishi",
+            _ => era == "bayis_shlishi"
+        };
+
+        private string ShittahEraTag(string key)
+        {
+            var names = new List<string>();
+            foreach (string id in TemplePackAppController.OrderedEraIds)
+            {
+                if (!ShittahAppliesToEra(key, id) || !appController.Loader.TryGetEra(id, out EraSpecData era)) continue;
+                string name = IsHebrew ? era.he?.name : era.en?.name;
+                if (!string.IsNullOrEmpty(name)) names.Add(name);
+            }
+            return string.Join(" · ", names);
+        }
+
         private void BuildModularSettings()
+        {
+            TemplePackLoader loader = appController.Loader;
+            string era = loader.CurrentEraId;
+            int start = _content.childCount;
+            BuildShittos();
+            if (_content.childCount == start && (!loader.IsModular || loader.Assemblies.amahStandards.Length == 0)) return;
+
+            // BuildShittos emits each Shittah_<key> button followed by its expanded options and sources.
+            // Keep those siblings together and leave the section heading in place.
+            const string prefix = "Shittah_";
+            var relevant = new List<Transform>();
+            var others = new List<Transform>();
+            List<Transform> group = null;
+            int otherCount = 0;
+            for (int i = start; i < _content.childCount; i++)
+            {
+                Transform row = _content.GetChild(i);
+                if (row.name.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    string key = row.name.Substring(prefix.Length);
+                    group = string.IsNullOrEmpty(era) || ShittahAppliesToEra(key, era) ? relevant : others;
+                    if (group == others)
+                    {
+                        otherCount++;
+                        if (_showOtherEraShittos)
+                            CreateText("EraTag", row, _m.Small, Gold, true, Start).Set(ShittahEraTag(key), IsHebrew);
+                    }
+                }
+                group?.Add(row);
+            }
+
+            if (_content.childCount == start) AddHeading(T("Shittos", "שיטות"));
+            if (!string.IsNullOrEmpty(era))
+                AddParagraph(T("Relevant to " + EraName(era), "רלוונטי לתקופה זו"), _m.Head, Gold);
+            BuildAmahStandards();
+            foreach (Transform row in relevant) row.SetAsLastSibling();
+            if (otherCount == 0) return;
+
+            string label = T("Other Eras", "תקופות אחרות") + " (" + otherCount + ")";
+            CreateButton("OtherEraShittos", _content, (_showOtherEraShittos ? "− " : "+ ") + label, () =>
+            {
+                _showOtherEraShittos = !_showOtherEraShittos;
+                RefreshUi();
+            }, _showOtherEraShittos ? ButtonStyle.Active : ButtonStyle.Plain, out _, out _);
+            foreach (Transform row in others)
+            {
+                if (_showOtherEraShittos) row.SetAsLastSibling();
+                else row.gameObject.SetActive(false);
+            }
+        }
+
+        private void BuildAmahStandards()
         {
             TemplePackLoader loader = appController.Loader;
             if (loader.IsModular && loader.Assemblies.amahStandards.Length > 0)
@@ -1775,8 +1853,6 @@ namespace ThirdBeisHaMikdash.EnginePack
                     AddAssemblyButton(id, label, selected, () => appController.SetAmahStandard(id));
                 }
             }
-
-            BuildShittos();
         }
 
         private void AddAssemblyButton(string id, string label, bool selected, Action apply)
@@ -1850,6 +1926,12 @@ namespace ThirdBeisHaMikdash.EnginePack
             "ulamRovadin" => T("The Rovadin of the Ulam in the Second House", "הרובדים של האולם בבית שני"),
             "stair_landings" => T("Landings in the stair", "רובדים במעלות"),
             "rambam_wall_bands" => T("Rambam · bands on the walls", "רמב״ם · רובדים בכותלי האולם"),
+            "gateEilim" => T("Pillars of the gates", "עמודי השערים"),
+            "gatehouse" => T("Within the gatehouse", "בתוך בית השער"),
+            "sixty_amos" => T("Sixty amos high", "שישים אמה"),
+            "lishkosHakodesh" => T("Chambers beside the House", "הלשכות שבצדי הבית"),
+            "two_rows" => T("Two rows and a walk", "שתי שורות ומהלך"),
+            "ramchal_pillars" => T("Ramchal · one block on pillars", "רמח״ל · בניין אחד על עמודים"),
             "thirdTempleCheruvim" => T("Standing Keruvim in the Kodesh HaKodashim", "הכרובים העומדים בקודש הקודשים"),
             _ => T(id, "אפשרות נוספת")
         };
@@ -1898,7 +1980,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             AddHeading(T("3D models", "דגמי תלת־ממד"));
             AddParagraph(T("Fetch a fresh copy if a model looks damaged.", "הורדת עותק חדש אם דגם נראה פגום."), _m.Small, Dim);
             CreateButton("RedownloadPack", _content,
-                T($"Download the models again ({PackDownloadMegabytes} MB)", $"הורדה מחדש של הדגמים ({PackDownloadMegabytes} מ״ב)"),
+                string.Format(T("Download the models again ({0} MB)", "הורדה מחדש של הדגמים ({0} מ״ב)"), PackDownloadMegabytes),
                 () =>
                 {
                     if (appController != null && !appController.IsBusy) _ = appController.DownloadAndInitializeAsync();
@@ -1998,7 +2080,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             if (kli.parts != null)
             {
-                AddParagraph(T($"Parts ({kli.parts.Length})", $"חלקים ({kli.parts.Length})"), _m.Head, Gold);
+                AddParagraph(T("Parts", "חלקים") + " (" + kli.parts.Length + ")", _m.Head, Gold);
                 foreach (KliPartData part in kli.parts)
                 {
                     if (part == null) continue;

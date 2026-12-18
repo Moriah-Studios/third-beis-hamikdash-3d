@@ -11,6 +11,7 @@ export type ShittahPresetId =
   | 'radak'
   | 'metzudos'
   | 'malbim'
+  | 'ramchal_mishkanei_elyon'
 
 export interface ShittahOptions {
   lechemShape: 'rambam_box' | 'rashi_boat'
@@ -35,6 +36,8 @@ export interface ShittahOptions {
   lionFootprint: 'stepped' | 'rambam_taper'
   sheniChambersOrder: 'middos' | 'rambam'
   ulamRovadin: 'stair_landings' | 'rambam_wall_bands'
+  gateEilim: 'gatehouse' | 'sixty_amos'
+  lishkosHakodesh: 'two_rows' | 'ramchal_pillars'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -62,6 +65,8 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   lionFootprint: 'stepped',
   sheniChambersOrder: 'middos',
   ulamRovadin: 'stair_landings',
+  gateEilim: 'gatehouse',
+  lishkosHakodesh: 'two_rows',
 }
 
 interface PresetText {
@@ -210,6 +215,23 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       name: 'מלבי״ם',
       summary: 'שתי פרוכות תלויות בכותל שרוחבו שתי אמות, החיצונה פתוחה מן הדרום והפנימית מן הצפון. המזבח הפנימי מעץ ומידתו שתים על שתים על שלוש אמות, הרצפה מונחת על הקרקע, והר הבית 3,000 אמה לכל צד.',
       citations: ['מלבי״ם על יחזקאל מ, יז; מא, ג; מא, יב; מא, כב; מב, כ; מג, יז'],
+    },
+  },
+  {
+    id: 'ramchal_mishkanei_elyon',
+    options: {
+      ...DEFAULT_SHITTAH, harHaBayisScale: 'kanim_500', outerCourt: 'soreg_chel', ritzpah: 'on_columns',
+      westernBuilding: 'open_yard', gateEilim: 'sixty_amos', lishkosHakodesh: 'ramchal_pillars',
+    },
+    en: {
+      name: 'Ramchal · Mishkanei Elyon',
+      summary: 'Ramchal’s plan of the future House: a mount of 3,000 amos, pillars of sixty amos at every gate, a raised Ritzpah, a south ramp, and chambers of three storeys carried on pillars within their walls. No separate building stands in the west. The model keeps its own court plan: he gives the outer court 317 × 312 amos, sets the Soreg and the Chel outside it, raises the Ritzpah to the height of the gates and leaves eleven amos behind the House. Readings that he does not discuss keep their defaults.',
+      citations: ['Ramchal, Mishkanei Elyon 1:1, 1:3–4, 1:7–9, 2:2, 2:4–5, 3:2, 4:1, 5:1–3', 'Yechezkel 40:9–17, 41:12–15, 42:1–20'],
+    },
+    he: {
+      name: 'רמח״ל · משכני עליון',
+      summary: 'תבנית הבית העתיד לפי הרמח״ל: הר הבית שלושת אלפים אמה, עמודים של שישים אמה בכל שער, רצפה מוגבהת, כבש בדרום, ולשכות בנות שלוש קומות הנשענות על עמודים שבעובי הכותל. אין בניין נפרד במערב. הדגם שומר על תבנית החצרות שלו: לפי הרמח״ל מידת החצר החיצונה 317 על 312 אמה, הסורג והחיל מחוץ לה, הרצפה בגובה השערים, ומאחורי הבית אחת עשרה אמה. בעניינים שלא דן בהם נשארת ברירת המחדל.',
+      citations: ['רמח״ל, משכני עליון א, א; א, ג–ד; א, ז–ט; ב, ב; ב, ד–ה; ג, ב; ד, א; ה, א–ג', 'יחזקאל מ, ט–יז; מא, יב–טו; מב, א–כ'],
     },
   },
 ]
@@ -588,6 +610,34 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'הרובדים של האולם בבית שני',
       optionA: choice('רובדים במעלות', 'בשתים עשרה המעלות שלושה רובדים רחבים של שלוש, שלוש וארבע אמות, ואורך המעלות כולן תשע עשרה אמה.', 'משנה מדות ג, ו'),
       optionB: choice('רמב״ם · רובדים בכותלי האולם', 'שתים עשרה המעלות שוות, רום כל אחת חצי אמה ושלחה אמה. הרובדים הם פסים הבולטים מכותלי האולם: אמה חלקה ורובד של שלוש אמות, וחוזר חלילה עד למעלה, והרובד העליון ארבע אמות. שיעור הבליטה הוא שחזור.', 'רמב״ם פירוש המשנה למדות ג, ו · רמב״ם הלכות בית הבחירה ד, ט; ו, ד'),
+    },
+  },
+  {
+    key: 'gateEilim', values: ['gatehouse', 'sixty_amos'],
+    focusAmos: { pos: [150, 10, 22], target: [104, 26, 0], fov: 70 },
+    en: {
+      title: 'Pillars of the gates',
+      optionA: choice('Within the gatehouse', 'The posts of each gate are the pilasters on its front and rise to its roof, 25 amos above its floor. The sixty amos of the verse are not shown.', 'Yechezkel 40:9, 16, 21'),
+      optionB: choice('Sixty amos high', 'Two pillars, two amos thick and sixty high, with palms on them, stand at the ends of the Ulam of every gate. The outer gates have their Ulam inside and the inner gates outside, so the pairs face each other across the court. Ramchal makes the gates fifty amos high. The model keeps its lower gatehouses.', 'Yechezkel 40:9, 14, 16 · Ramchal, Mishkanei Elyon 1:4, 2:2'),
+    },
+    he: {
+      title: 'עמודי השערים',
+      optionA: choice('בתוך בית השער', 'אילי השער הם האומנות שבחזיתו, וגובהם עד הגג, עשרים וחמש אמה מרצפתו. שישים האמה שבפסוק אינן מוצגות.', 'יחזקאל מ, ט; מ, טז; מ, כא'),
+      optionB: choice('שישים אמה', 'שני עמודים, עוביים שתי אמות וגובהם שישים, ועליהם דקלים, עומדים בקצות האולם של כל שער. אולמות השערים החיצונים מבפנים ואולמות הפנימיים מבחוץ, והעמודים עומדים זה מול זה משני צדי החצר. לפי הרמח״ל גובה השערים חמישים אמה. בדגם נשארו בתי השער הנמוכים.', 'יחזקאל מ, ט; מ, יד; מ, טז · רמח״ל, משכני עליון א, ד; ב, ב'),
+    },
+  },
+  {
+    key: 'lishkosHakodesh', values: ['two_rows', 'ramchal_pillars'],
+    focusAmos: { pos: [-18, 46, -152], target: [-100, 9, -80], fov: 56 },
+    en: {
+      title: 'Chambers beside the House',
+      optionA: choice('Two rows and a walk', 'A row of a hundred amos and a row of fifty stand on each side of a ten-amah walk. The upper storeys step back behind open galleries.', 'Yechezkel 42:1–8'),
+      optionB: choice('Ramchal · one block on pillars', 'One block of 100 × 50 amos on each side, three storeys high, five amos from Beis HaChalifos. Three pillars stand in the thickness of each long wall, one at each end and one in the middle, and carry the narrower top storey. He calls these pillars Atikim. The cooking place of the Kohanim is in the north only. The heights, the setback and the size of the pillars are reconstructed.', 'Yechezkel 42:3, 5–6 · Ramchal, Mishkanei Elyon 1:8–10'),
+    },
+    he: {
+      title: 'הלשכות שבצדי הבית',
+      optionA: choice('שתי שורות ומהלך', 'שורה של מאה אמה ושורה של חמישים משני צדי מהלך של עשר אמות. הקומות העליונות נסוגות וגזוזטראות פתוחות לפניהן.', 'יחזקאל מב, א–ח'),
+      optionB: choice('רמח״ל · בניין אחד על עמודים', 'בכל צד בניין אחד של מאה על חמישים אמה, בן שלוש קומות, במרחק חמש אמות מבית החליפות. בעובי כל כותל ארוך שלושה עמודים, אחד בכל קצה ואחד באמצע, ועליהם נסמכת הקומה העליונה הצרה. אלה האתיקים לדבריו. מקום הבישול לכהנים בצפון בלבד. הגבהים, שיעור הנסיגה ומידת העמודים הם שחזור.', 'יחזקאל מב, ג; מב, ה–ו · רמח״ל, משכני עליון א, ח–י'),
     },
   },
 ]

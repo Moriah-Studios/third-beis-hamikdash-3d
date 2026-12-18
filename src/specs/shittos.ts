@@ -1,4 +1,4 @@
-import { AMAH, CHEL, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH, chelStrips, soregRuns } from '../data/dimensions';
+import { AMAH, CHEL, GATE_EILIM, GIZRAH, INNER_GATES, KODESH_HAKODASHIM, LISHKOS_RAMCHAL, MIZBEACH_HAOLAH, PARTITION, RITZPAH, TEFACH, chelStrips, soregRuns } from '../data/dimensions';
 import type { SoregKind } from '../data/dimensions';
 import type { ShittahOptions } from '../data/shittos';
 import { SCALE_PIVOT_AMOS } from '../data/units';
@@ -236,6 +236,11 @@ function fence(id: string, kind: SoregKind): ArchitecturalSpec {
   ]);
 }
 
+/** One solid for each pillar, and one for each block with its pillars. The rooms are closed, as in the default. */
+const gateEilim = spec('gate_eilim_60', GATE_EILIM.map((b, i) => slab(`gate-ayil-${i + 1}`, 'ramchal_gate_eilim', 'jerusalemLimestone', b, 'noFloor')));
+const lishkosRamchal = spec('lishkos_ramchal', LISHKOS_RAMCHAL.map(({ side: name, plot }) =>
+  slab(`lishkos-ramchal-${name}`, 'ramchal_lishkos_hakodesh', 'jerusalemLimestone', plot, 'noFloor')));
+
 export const SHITTAH_SPECS = {
   paroches_offset: curtains,
   yesod_all_round: yesod,
@@ -246,4 +251,6 @@ export const SHITTAH_SPECS = {
   soreg_chel: fence('soreg_chel', 'ring'),
   soreg_chel_nashim: fence('soreg_chel_nashim', 'nashim'),
   soreg_chel_rear: fence('soreg_chel_rear', 'rear'),
+  gate_eilim_60: gateEilim,
+  lishkos_ramchal: lishkosRamchal,
 } as const;

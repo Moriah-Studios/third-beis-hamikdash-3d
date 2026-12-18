@@ -33,6 +33,7 @@ private:
     FText StatusLabel() const;
     bool bHebrew = false;
     bool bAllEras = false;
+    bool bShowOtherEraShittos = false;
     FString Study;
     FString Detail;
     FText ClockLabel() const;

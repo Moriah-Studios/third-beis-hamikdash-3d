@@ -1,0 +1,101 @@
+/**
+ * What each version added, newest first, in English and Hebrew.
+ *
+ * The window behind "What's New" in the settings imports this file when it is first opened. Import only its types
+ * elsewhere, so that the words stay out of the first download.
+ */
+
+type Pair = Readonly<Record<'en' | 'he', string>>;
+
+export interface ChangelogEntry {
+  /** Digits and dots alone. The window writes the word for "version" in its own language. */
+  readonly version: string;
+  /** The day of the release, as YYYY-MM-DD. */
+  readonly released: string;
+  readonly date: Pair;
+  readonly title: Pair;
+  /** The highlights. Both languages give the same ones in the same order. */
+  readonly en: readonly string[];
+  readonly he: readonly string[];
+}
+
+export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
+  {
+    version: '1.5.0',
+    released: '2026-12-18',
+    date: { en: 'December 18, 2026', he: '18 בדצמבר 2026' },
+    title: {
+      en: 'The Rambam’s Mikdash and Second Temple Jerusalem',
+      he: 'המקדש לפי הרמב״ם וירושלים בימי בית שני',
+    },
+    en: [
+      'The House follows the Rambam’s Mishneh Torah and Peirush HaMishnah more closely: R’ Yehudah’s folding Artzmita doors, the Rambam’s lion-shaped plan and his bands on the walls of the Ulam.',
+      'A new cutaway shows the full 100 amos of the House, with the hollow Beis Dilfa between its ceilings and the iron Koleh Orev on its parapet.',
+      'Lishkas HaGazis stands in the east of the Azarah, with an outer door on its Chol side and stairs of its own.',
+      'All 24 guard posts are in place, and on Shabbos the Kohanim inspect the Azarah by lamps lit before Shabbos.',
+      'Second Temple Jerusalem surrounds the Mount, based on verified archaeology. In Bayis Rishon you can show or hide Chizkiyahu’s Broad Wall.',
+      'The site opens ready to explore, and a short walkthrough guides your first visit.',
+      'The Shittos tab puts the opinions that change the era in view first, and marks the others with their eras.',
+      'An optional Ramchal (Mishkanei Elyon) preset adds sixty-amah gate pillars and pillared three-storey chambers beside the House in Bayis Shlishi.',
+      'The Unity and Unreal Engine apps gain matching study and navigation tools, with moving fire and water.',
+    ],
+    he: [
+      'הבית נבנה ביתר דיוק לפי משנה תורה ופירוש המשנה לרמב״ם: דלתות מתקפלות כמין איצטרמיטה כדעת רבי יהודה, צורת הארי לפי הרמב״ם והרובדים שבכותלי האולם.',
+      'חתך חדש מציג את מלוא מאה האמות של גובה הבית, ובו חלל בית דילפא שבין התקרות וכלה עורב מברזל שעל המעקה.',
+      'לשכת הגזית עומדת במזרח העזרה, ולה פתח חיצון בצד החול ומדרגות משלה.',
+      'כל עשרים וארבעה מקומות השמירה מוצגים, ובשבת הכהנים בודקים את העזרה לאור נרות שהודלקו מערב שבת.',
+      'ירושלים של ימי בית שני מקיפה את ההר, על יסוד ממצאים ארכיאולוגיים מאומתים. בבית ראשון אפשר להציג או להסתיר את החומה הרחבה של חזקיהו.',
+      'האתר נפתח מוכן לסיור חופשי, והדרכה קצרה מלווה את הביקור הראשון.',
+      'בלשונית השיטות מופיעות תחילה השיטות המשנות את התקופה המוצגת, ולצד האחרות רשומות תקופותיהן.',
+      'שיטת רמח״ל (משכני עליון) נוספה כאפשרות בחירה בבית שלישי, ובה עמודי שער בני שישים אמה ולשכות בנות שלוש קומות הנסמכות על עמודים.',
+      'ביישומים במנועי יוניטי ואנריאל נוספו כלי לימוד וניווט תואמים, עם אש ומים בתנועה.',
+    ],
+  },
+  {
+    version: '1.4.0',
+    released: '2026-12-18',
+    date: { en: 'December 18, 2026', he: '18 בדצמבר 2026' },
+    title: { en: 'Seder HaKorbanos and the levels of Kedushah', he: 'סדר הקרבנות ומעלות הקדושה' },
+    en: [
+      'Follow Seder HaKorbanos in eight interactive stages, and switch between the Classroom and Realistic views at any time.',
+      'The ten levels of Kedushah show, as you move, where each offering may be slaughtered and eaten.',
+      'New 3D stories tell of the four fast days, the Arba Tzomos.',
+      'Pilgrims, shops and mikva’os bring the streets of Jerusalem to life.',
+      'Stone, marble, cedar and linen have sharper, seamless textures, and phones download smaller copies.',
+      'Apps for Android, Meta Quest and Linux work without a network.',
+    ],
+    he: [
+      'סדר הקרבנות מוצג בשמונה שלבים אינטראקטיביים, ובכל רגע אפשר לעבור בין תצוגת כיתה לתצוגה מציאותית.',
+      'עשר מעלות הקדושה מראות, תוך כדי תנועה, היכן כל קרבן נשחט והיכן הוא נאכל.',
+      'סיפורי תלת־ממד חדשים מספרים על ארבעת הצומות.',
+      'עולי רגל, חנויות ומקוואות מחיים את רחובות ירושלים.',
+      'מרקמי האבן, השיש, הארז והפשתן חדים ורציפים יותר, וטלפונים מורידים עותקים קטנים יותר.',
+      'יישומים לאנדרואיד, למשקפי מטא קווסט וללינוקס פועלים ללא רשת.',
+    ],
+  },
+  {
+    version: '1.3.0',
+    released: '2026-12-17',
+    date: { en: 'December 17, 2026', he: '17 בדצמבר 2026' },
+    title: { en: 'Six eras and the living Avodah', he: 'שש תקופות ועבודה חיה במקדש' },
+    en: [
+      'Visit all six eras: the Mishkan, Shiloh, Bayis Rishon, Bayis Sheni in the days of Ezra and of Herod, and Bayis Shlishi.',
+      'Turn, open and look inside each vessel in the 3D Keilim Studio.',
+      'The daily Avodah follows a 24-hour clock, and 14 festivals and ceremonies are staged step by step.',
+      'Archaeological Context has its own list, apart from the Torah and Chazal sources.',
+      'See the Mikdash within today’s Jerusalem, or lay the present-day Mount over it.',
+    ],
+    he: [
+      'אפשר לבקר בכל שש התקופות: המשכן, שילה, בית ראשון, בית שני בימי עזרא ובימי הורדוס ובית שלישי.',
+      'בסטודיו הכלים בתלת־ממד אפשר לסובב כל כלי, לפתוח אותו ולהביט אל תוכו.',
+      'העבודה היומית מתנהלת לפי שעון של 24 שעות, וארבעה עשר מועדים ומעמדות מוצגים שלב אחר שלב.',
+      'לרקע הארכיאולוגי רשימה משלו, בנפרד ממקורות התורה וחז״ל.',
+      'אפשר לראות את המקדש בתוך ירושלים של ימינו, או להציג מעליו את הר הבית כיום.',
+    ],
+  },
+];
+
+for (const { version, date, title, en, he } of CHANGELOG_ENTRIES) {
+  if (/\p{Script=Latin}/u.test([date.he, title.he, ...he].join(' '))) throw new Error(`Latin letters in the Hebrew text of version ${version}`);
+  if (en.length !== he.length) throw new Error(`Version ${version} does not say the same in both languages`);
+}

@@ -63,25 +63,50 @@ function certaintyOf(e: SourceEntry): CertaintyInfo {
 // ---------------------------------------------------------------------------
 
 const EVERY_ERA: readonly TempleEraId[] = TEMPLE_ERAS.map(({ id }) => id);
-/** Readings about what other eras have too: a vessel, a garment or the amah itself. The rest are about the plan of Bayis Shlishi. */
-const READING_ERAS: { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] } = {
-  heichalDoors: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
-  lionFootprint: ['bayis_sheni'],
-  sheniChambersOrder: ['bayis_sheni'],
-  ulamRovadin: ['bayis_sheni_ezra', 'bayis_sheni'],
+const SECOND_HOUSE: readonly TempleEraId[] = ['bayis_sheni_ezra', 'bayis_sheni'];
+const HEROD_ONLY: readonly TempleEraId[] = ['bayis_sheni'];
+const THIRD_ONLY: readonly TempleEraId[] = ['bayis_shlishi'];
+/**
+ * The eras whose model changes with each reading, oldest first. Every control is named, so a new one cannot be left out.
+ * Keep it in step with `applyToEra` in shittahVisuals.ts and `applyShittah` in templeEras.ts.
+ */
+const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId[] } = {
+  // The amah, a vessel or a garment.
+  amahStandard: EVERY_ERA,
   menorahBranches: EVERY_ERA,
   meilBells: EVERY_ERA,
-  amahStandard: EVERY_ERA,
   // Eleven Menoros and eleven tables fill the Heichal of Bayis Rishon. Their rows leave no room to turn one of them.
   vesselOrientation: EVERY_ERA.filter((era) => era !== 'bayis_rishon'),
   // There was no Aron in the Second House.
   seferTorahPosition: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_shlishi'],
+  // The plan of the Second House.
+  heichalDoors: [...SECOND_HOUSE, 'bayis_shlishi'],
+  ulamRovadin: SECOND_HOUSE,
+  lionFootprint: HEROD_ONLY,
+  sheniChambersOrder: HEROD_ONLY,
+  // The plan and the vessels of Bayis Shlishi. The earlier eras keep one form of each of these.
+  lechemShape: THIRD_ONLY,
+  keveshDirection: THIRD_ONLY,
+  incenseAltar: THIRD_ONLY,
+  outerCourt: THIRD_ONLY,
+  harHaBayisScale: THIRD_ONLY,
+  altarYesod: THIRD_ONLY,
+  ritzpah: THIRD_ONLY,
+  cheruvimFacing: THIRD_ONLY,
+  paroches: THIRD_ONLY,
+  devirCeiling: THIRD_ONLY,
+  westernBuilding: THIRD_ONLY,
+  ezrasNashim: THIRD_ONLY,
+  thirdTempleCheruvim: THIRD_ONLY,
+  gateEilim: THIRD_ONLY,
+  lishkosHakodesh: THIRD_ONLY,
 };
-const THIRD_ONLY: readonly TempleEraId[] = ['bayis_shlishi'];
-const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions] ?? THIRD_ONLY;
+const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
 /** Whether the model of that era changes with this reading. */
 export const readingShownIn = (key: string, era: TempleEraId): boolean => readingEras(key).includes(era);
+/** Where to go to see a reading: the era in view if it shows it, otherwise the latest era that does. */
+export const readingHome = (key: string, era: TempleEraId): TempleEraId => (readingShownIn(key, era) ? era : readingEras(key).at(-1)!);
 
 type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 
@@ -312,7 +337,6 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   sourceCount: ['Sources shown: {0}', 'מקורות ברשימה: {0}'],
   eraMishkan: ['Mishkan', 'המשכן'], eraShiloh: ['Shiloh', 'שילה'], eraRishon: ['Bayis Rishon', 'בית ראשון'],
   eraOleiBavel: ['Olei Bavel', 'עולי בבל'], eraSheni: ['Bayis Sheni', 'בית שני'], eraShlishi: ['Bayis Shlishi', 'בית שלישי'],
-  inThirdOnly: ['Shown in Bayis Shlishi', 'מוצג בבית השלישי'],
   inTheseEras: ['Shown in: {0}', 'מוצג ב: {0}'],
   reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],
   todayQuickHint: ['Overlay today’s Temple Mount retaining walls & landmarks over the Sanctuary', 'הצגת שכבת הר הבית כיום, הכותל והמצודה מעל המקדש'],
@@ -729,11 +753,32 @@ export const tourRows = (
 function shownWhere(lang: Lang, key: keyof ShittahOptions): string {
   const eras = readingEras(key);
   if (eras.length === TEMPLE_ERAS.length) return t(lang, 'inEveryEra');
-  if (eras.length === 1) return t(lang, 'inThirdOnly');
-  return t(lang, 'inTheseEras', eras.map((era) => TEMPLE_ERA_MAP[era][lang].name).join(' · '));
+  return t(lang, 'inTheseEras', eras.map((era) => t(lang, `shittosEra_${era}`)).join(', '));
 }
 
-/** The choice itself is marked by hud.ts, with aria-pressed. */
+/** One control. A reading of another era names its eras beside the title, so it is clear where a choice leads. */
+function disputeCard(control: (typeof SHITTAH_CONTROLS)[number], lang: Lang, elsewhere: boolean): string {
+  const text = control[lang];
+  const choices = shittahChoices(control, lang);
+  return `
+  <section class="dispute" role="group" aria-label="${escapeHtml(text.title)}">
+    <div class="src-section-head">
+      <h5>${say(lang, text.title)}</h5>
+      <button type="button" class="hud-button hud-button-gold" data-shittah-view="${control.key}">${t(lang, 'viewIn3d')}</button>
+    </div>${elsewhere ? `
+    <p class="dispute-eras">${readingEras(control.key).map((era) => `<span>${escapeHtml(t(lang, `shittosEra_${era}`))}</span>`).join(' ')}</p>` : ''}
+    <div class="${choices.length > 2 ? 'choice-list' : 'choice-pair'}">${choices.map((option, i) => `
+      <button type="button" class="choice" data-shittah="${control.key}" data-option="${i}" aria-pressed="false">
+        <strong>${say(lang, option.label)}</strong>
+        <span>${say(lang, option.description)}</span>
+        <cite>${say(lang, option.citation)}</cite>
+      </button>`).join('')}
+    </div>${elsewhere ? '' : `
+    <p class="src-count">${escapeHtml(shownWhere(lang, control.key))}</p>`}
+  </section>`;
+}
+
+/** The presets. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
 export const shittosPanel = (lang: Lang): string => `
   <header class="panel-head">
     <h3>${t(lang, 'shittosTitle')}</h3>
@@ -747,29 +792,30 @@ export const shittosPanel = (lang: Lang): string => `
       <cite>${text.citations.map((c) => say(lang, c)).join(' · ')}</cite>
     </button>`).join('')}
   </div>
-  <div class="src-section-head">
-    <h4>${t(lang, 'individualOptions')} <span>${SHITTAH_CONTROLS.length}</span></h4>
-    <button type="button" class="src-expand" data-shittah-reset>${t(lang, 'resetDefaults')}</button>
-  </div>
-  ${SHITTAH_CONTROLS.map((control) => {
-    const text = control[lang];
-    const choices = shittahChoices(control, lang);
-    return `
-  <section class="dispute" role="group" aria-label="${escapeHtml(text.title)}">
+  <div data-ref="shittahGroups"></div>`;
+
+/** The controls that change the era in view, and below them, folded away, those of the other eras. The choice itself is marked by hud.ts, with aria-pressed. */
+export function shittosGroups(lang: Lang, era: TempleEraId, othersOpen: boolean): string {
+  // What belongs to this era alone comes before what every era shares.
+  const here = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era))
+    .sort((a, b) => readingEras(a.key).length - readingEras(b.key).length);
+  const others = SHITTAH_CONTROLS.filter(({ key }) => !readingShownIn(key, era));
+  const heading = t(lang, 'shittosRelevant', t(lang, `shittosFor_${era}`), here.length);
+  return `
+  <section class="shittos-here" data-era-group="${era}" aria-label="${escapeHtml(heading)}">
     <div class="src-section-head">
-      <h5>${say(lang, text.title)}</h5>
-      <button type="button" class="hud-button hud-button-gold" data-shittah-view="${control.key}">${t(lang, 'viewIn3d')}</button>
+      <h4>${escapeHtml(heading)}</h4>
+      <button type="button" class="src-expand" data-shittah-reset>${t(lang, 'resetDefaults')}</button>
     </div>
-    <div class="${choices.length > 2 ? 'choice-list' : 'choice-pair'}">${choices.map((option, i) => `
-      <button type="button" class="choice" data-shittah="${control.key}" data-option="${i}" aria-pressed="false">
-        <strong>${say(lang, option.label)}</strong>
-        <span>${say(lang, option.description)}</span>
-        <cite>${say(lang, option.citation)}</cite>
-      </button>`).join('')}
+    ${here.map((control) => disputeCard(control, lang, false)).join('')}
+  </section>${others.length ? `
+  <details class="src-sub shittos-others" data-shittos-others${othersOpen ? ' open' : ''}>
+    <summary><span class="src-sub-label">${escapeHtml(t(lang, 'shittosOthers', others.length))}</span></summary>
+    <div class="shittos-others-body">
+      ${others.map((control) => disputeCard(control, lang, true)).join('')}
     </div>
-    <p class="src-count">${shownWhere(lang, control.key)}</p>
-  </section>`;
-  }).join('')}`;
+  </details>` : ''}`;
+}
 
 // ---------------------------------------------------------------------------
 // Six eras

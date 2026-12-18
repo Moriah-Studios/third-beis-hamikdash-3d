@@ -16,7 +16,7 @@ import { createSunbeamShafts } from './ambientAvodahFx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AMAH, AZARAH, BEIS_HACHALIFOS, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GIZRAH, GOLDEN_VINE, HEICHAL,
-  INNER_WALLS, KODESH_HAKODASHIM, KOHANIM_CHAMBERS, LISHKOS_HAKODESH, NORTH_GATE_SERVICE,
+  GATE_EILIM, INNER_WALLS, KODESH_HAKODASHIM, KOHANIM_CHAMBERS, LISHKOS_HAKODESH, LISHKOS_RAMCHAL, NORTH_GATE_SERVICE,
   LEVELS, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, ULAM, WATER_PATH,
 } from '../data/dimensions';
 import type { Bounds } from '../data/dimensions';
@@ -2397,6 +2397,12 @@ function buildLishkos(kit: Kit, { side: name, walk, stories, kitchen }: (typeof 
     });
   });
 
+  buildPriestlyKitchen(kit, s, kitchen);
+}
+
+function buildPriestlyKitchen(kit: Kit, s: number, kitchen: Bounds): void {
+  const toWalk = s > 0 ? ('south' as const) : ('north' as const);
+  const away = s > 0 ? ('north' as const) : ('south' as const);
   kit.about('priestly_kitchens', () => {
     // Cooking house of the Kohanim on the western side (46:19–20).
     const rect: Rect = [...kitchen.x, ...kitchen.z];
@@ -2413,6 +2419,79 @@ function buildLishkos(kit: Kit, { side: name, walk, stories, kitchen }: (typeof 
       kit.ring('shish', [x - 1.6, x + 1.6, ...z], 16.5, cornice(0.9, 0.4));
       kit.box('dark', x - 1, x + 1, 17.4, 17.43, z[0] + 0.7, z[1] - 0.7);
     }
+  });
+}
+
+/** The names of the two areas that `buildLishkosRamchal` takes the place of. */
+export const LISHKOS_AREAS = LISHKOS_HAKODESH.map(({ side: name }) => `Lishkos HaKodesh, ${name}`);
+
+/** Ramchal, Mishkanei Elyon 1:8–10: a block on pillars on each side of the House, and the cooking place in the north only. */
+export function buildLishkosRamchal(kit: Kit): void {
+  for (const { side: name, lower, upper, pillars, lane } of LISHKOS_RAMCHAL) {
+    const s = name === 'north' ? -1 : 1;
+    const inner = s > 0 ? ('north' as const) : ('south' as const);
+    const outer = s > 0 ? ('south' as const) : ('north' as const);
+    kit.wing(name, () => {
+      kit.bounds('pave', lane);
+      const [x0, x1] = lower.x;
+      // Two storeys of full width. Each half has its own door: one to the space beside the House and one to the court.
+      for (const [from, to, face] of [[56, 80, inner], [80, 104, outer]] as const) {
+        const rect: Rect = [x0, x1, ...side(s, from, to)];
+        for (const [y0, y1] of [[0, 8], [8, 16]] as const) {
+          block(kit, rect, y0, y1, {
+            sides: { [face]: 10, east: 2, west: 2 },
+            window: { w: 2, h: 3.4, sill: 2.4 },
+            door: y0 ? undefined : { on: face, bay: 2, w: 3, h: 5.6 },
+            mat: y0 ? 'wave' : 'limestone',
+            base: false,
+          });
+        }
+      }
+      const low: Rect = [x0, x1, ...lower.z];
+      const high: Rect = [x0, x1, ...upper.z];
+      kit.ring('shish', low, 7.3, fillet(0.6, 0.35));
+      kit.ring('shish', low, 15, cornice(1, 0.5));
+      kit.box('pave', x0 + 0.1, x1 - 0.1, 16, 16.06, lower.z[0] + 0.1, lower.z[1] - 0.1);
+      // The narrower top storey, whose long walls rest on the pillars.
+      block(kit, high, 16, 24, { sides: { [inner]: 10, [outer]: 10, east: 4, west: 4 }, window: { w: 2, h: 3.4, sill: 2.4, arch: true }, base: false });
+      kit.ring('shish', high, 22.9, cornice(1.1, 0.5));
+      kit.box('pave', x0 + 0.6, x1 - 0.6, 23.9, 24.1, upper.z[0] + 0.6, upper.z[1] - 0.6);
+      kit.parapet('limestone', high, 24, 0.9, 1.1);
+      for (const { x, z } of pillars) {
+        const foot: Rect = [...x, ...z];
+        kit.box('limestone', ...x, 0, 16.6, ...z);
+        kit.ring('shish', foot, 0, plinth(1.6, 0.3));
+        kit.ring('shish', foot, 15.2, cornice(1.4, 0.45));
+        kit.box('shish', ...x, 16.6, 16.75, ...z);
+      }
+    });
+  }
+  const north = LISHKOS_HAKODESH.find(({ side: name }) => name === 'north')!;
+  buildPriestlyKitchen(kit, -1, north.kitchen);
+}
+
+/** Ramchal, Mishkanei Elyon 1:4, 2:2: two pillars of sixty amos at the Ulam of every gate, "and on them a kind of palms". */
+export function buildGateEilim(kit: Kit): void {
+  GATE_EILIM.forEach(({ x, y: [y0, y1], z }, i) => {
+    const gate = GATES[Math.floor(i / 2)]!;
+    kit.wing(gate.id, () => {
+      const foot: Rect = [...x, ...z];
+      const [cx, cz] = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2];
+      kit.box('limestone', ...x, y0, y1 - 0.2, ...z);
+      kit.box('shish', ...x, y1 - 0.2, y1, ...z);
+      kit.ring('shish', foot, y0, plinth(1.6, 0.3));
+      kit.ring('shish', foot, y1 - 2.2, cornice(2.2, 0.75));
+      for (const y of [15, 29.6, 44.2]) kit.ring('shish', foot, y, fillet(0.7, 0.22));
+      // Four palms on each face that is clear of the gatehouse.
+      for (const [axis, out] of [['x', -1], ['x', 1], ['z', -1], ['z', 1]] as const) {
+        const front = (gate.side === 'east') === (axis === 'z') && out === (gate.inner ? 1 : -1) * (gate.side === 'north' ? -1 : 1);
+        for (const base of [2, 16.2, 30.8, 45.4]) {
+          if (!front && base < gate.roof.y[1] + 2) continue;
+          const at: P3 = axis === 'x' ? [cx, base, (out < 0 ? z[0] : z[1]) - out * 0.02] : [(out < 0 ? x[0] : x[1]) - out * 0.02, base, cz];
+          kit.put('palm', at, { ry: look(axis, out), s: [0.36, 1.1, 0.8] });
+        }
+      }
+    });
   });
 }
 

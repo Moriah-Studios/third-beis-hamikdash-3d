@@ -782,6 +782,14 @@ body.deterministic.is-ready #loader { display: none; }
 .dispute .src-section-head { margin-top: 12px; }
 .hud .dispute .hud-button { min-height: 28px; }
 .choice-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.dispute-eras { display: flex; flex-wrap: wrap; gap: 4px; }
+.src-panel .dispute-eras { margin-top: 5px; }
+.dispute-eras span { padding: 1px 8px; border: 1px solid var(--hud-hair); border-radius: 999px; font: 500 0.7rem/1.5 var(--font-ui); color: var(--hud-gold); }
+.hud:lang(he) .dispute-eras span { font-size: 0.86rem; }
+.shittos-others { margin-top: 22px; }
+.shittos-others > summary { min-height: 40px; }
+.shittos-others .src-sub-label { color: var(--hud-gold); }
+.shittos-others-body { padding: 0 12px 14px; }
 
 .today-card {
   display: grid;
@@ -4085,6 +4093,8 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   z-index: var(--z-modal);
   inset: 0;
   display: grid;
+  /* One row and column of the window's own size, so that a long dialog scrolls inside and is not cut off. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   background: rgba(6, 5, 4, 0.66);
@@ -4159,6 +4169,21 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .apps-list { grid-template-columns: minmax(0, 1fr); }
   .apps-head, .apps-body { padding-inline: 14px; }
 }
+
+/* What each version added, in the same window. */
+.whats-new .apps-dialog { width: min(620px, 100%); }
+.whats-new .apps-body { min-height: 0; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.hud .whats-new .apps-body:focus-visible { outline: 2px solid var(--hud-gold); outline-offset: -3px; }
+.news-entry { padding-top: 14px; border-top: 1px solid var(--hud-hair); }
+.news-entry :is(h3, p, ul) { margin: 0; }
+.news-entry h3 { margin-top: 3px; font: 500 1.06rem/1.3 var(--font-display); }
+.news-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font: 400 0.8rem/1.4 var(--font-ui); color: var(--hud-dim); }
+.news-meta b { font-weight: 600; color: var(--hud-gold); }
+.news-entry ul { display: grid; gap: 6px; margin-top: 8px; padding-inline-start: 18px; font: 400 0.9rem/1.5 var(--font-ui); }
+.news-entry li::marker { color: var(--hud-gold); }
+.whats-new:lang(he) .news-entry h3 { font-size: 1.2rem; }
+.whats-new:lang(he) .news-meta { font-size: 0.95rem; }
+.whats-new:lang(he) .news-entry ul { font-size: 1.04rem; }
 
 /* The ruler: the readout floats over the scene above the timeline. */
 .hud .measure-pill {

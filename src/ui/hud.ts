@@ -32,6 +32,7 @@ import { AVODAH_REALISM_MODES } from '../data/sequencesMeta';
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from '../data/sequencesMeta';
 import type { AvodahSequence, SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
+import type { ChangelogEntry } from '../data/changelog';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
@@ -44,7 +45,7 @@ import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  readingShownIn, sharedReadingView, shittosPanel, sourceDetail, sourceRows, sourceTotal, sourceView, stageBody, t, tourRows,
+  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceRows, sourceTotal, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 
@@ -289,6 +290,7 @@ const ICONS = {
   share: icon('<path d="M8.4 11.6a3 3 0 0 0 4.3 0l3-3a3 3 0 0 0-4.3-4.3l-1 1M11.6 8.4a3 3 0 0 0-4.3 0l-3 3a3 3 0 0 0 4.3 4.3l1-1"/>'),
   export: icon('<path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 13v3.5h13V13"/>'),
   apps: icon('<rect x="3" y="3.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3.5" width="5.5" height="5.5" rx="1"/><rect x="3" y="11" width="5.5" height="5.5" rx="1"/><path d="M14.2 11v5.5M11.5 13.8H17"/>'),
+  news: icon('<path d="M10 2.8 11.8 8.2 17.2 10l-5.4 1.8L10 17.2l-1.8-5.4L2.8 10l5.4-1.8z"/>'),
   ruler: icon('<path d="m3 13.5 10.5-10 3.5 3.5-10.5 10z"/><path d="m6.2 10.4 1.7 1.7M8.8 7.9l1.2 1.2M11.4 5.4l1.7 1.7"/>'),
   hud: icon('<path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/>'),
   eye: icon('<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.2"/>'),
@@ -378,6 +380,7 @@ function template(lang: Lang): string {
     <button type="button" class="hud-button hud-text-button" data-ref="measure" aria-pressed="false" title="${w('measureHint')}">${ICONS.ruler}<span>${w('measureTool')}</span></button>
     <button type="button" class="hud-button hud-text-button" data-ref="appsOpen" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
     <button type="button" class="hud-button" data-ref="replayWalkthrough">${w('walkthroughReplay')}</button>
+    <button type="button" class="hud-button hud-text-button" data-ref="whatsNew" aria-haspopup="dialog" title="${w('whatsNewHint')}">${ICONS.news}<span>${w('whatsNew')}</span></button>
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export', 'exportHint')}
     ${iconButton('hud', 'hud', 'hudHint')}
@@ -656,20 +659,19 @@ const APP_CARDS: readonly AppCard[] = [
   { id: 'godot', title: 'appsGodotTitle', body: 'appsGodotBody', tags: ['Godot 4.3+', 'godot'], downloadUrl: LATEST_RELEASE, guide: `${REPOSITORY}/blob/main/docs/ENGINE_PIPELINE.md` },
 ];
 
-const DIALOG_FOCUSABLE = 'a[href], button:not([disabled])';
+const DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), [tabindex="0"]';
 
-/** The window of the native apps. It lives in the root of the HUD, over the scene, and is inert while it is closed. */
-class AppsModal {
+/** A window of the HUD. It lives in the root, over the scene, and is inert while it is closed. Its words are written when it opens. */
+abstract class HudWindow {
   readonly element = document.createElement('div');
   private readonly listeners = new AbortController();
-  private lang: Lang;
+  protected lang: Lang;
   private opened = false;
   private frame = 0;
-  private returnFocus: HTMLElement | null = null;
 
-  constructor(lang: Lang) {
+  constructor(lang: Lang, name: string) {
     this.lang = lang;
-    this.element.className = 'apps-modal';
+    this.element.className = `apps-modal ${name}`;
     this.element.hidden = true;
     this.element.inert = true;
     const { signal } = this.listeners;
@@ -688,7 +690,6 @@ class AppsModal {
         this.trap(event);
       }
     }, { signal, capture: true });
-    this.render();
   }
 
   get isOpen(): boolean { return this.opened; }
@@ -696,19 +697,18 @@ class AppsModal {
   setLanguage(lang: Lang): void {
     if (lang === this.lang) return;
     this.lang = lang;
-    this.render();
+    if (this.opened) this.render();
   }
 
   open(): void {
     if (this.opened) return;
-    const active = document.activeElement;
-    this.returnFocus = active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible') ? active : null;
+    this.noteOpener();
     this.opened = true;
     this.element.hidden = false;
     this.element.inert = false;
     window.cancelAnimationFrame(this.frame);
     this.frame = window.requestAnimationFrame(() => this.element.classList.add('is-open'));
-    this.element.querySelector<HTMLElement>('.apps-dialog')?.focus({ preventScroll: true });
+    this.render();
   }
 
   close(): void {
@@ -718,15 +718,26 @@ class AppsModal {
     this.element.classList.remove('is-open');
     this.element.hidden = true;
     this.element.inert = true;
-    const back = this.returnFocus;
-    this.returnFocus = null;
-    if (back?.isConnected) back.focus({ preventScroll: true });
+    this.giveFocusBack();
   }
 
   dispose(): void {
     this.listeners.abort();
     window.cancelAnimationFrame(this.frame);
     this.element.remove();
+  }
+
+  protected noteOpener(): void {}
+  protected abstract giveFocusBack(): void;
+  /** The dialog, with the class `apps-dialog`. */
+  protected abstract markup(w: (key: string) => string): string;
+
+  private render(): void {
+    const { lang } = this;
+    this.element.lang = lang;
+    this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
+    this.element.innerHTML = this.markup((key) => escapeHtml(t(lang, key)));
+    this.element.querySelector<HTMLElement>('.apps-dialog')?.focus({ preventScroll: true });
   }
 
   private trap(event: KeyboardEvent): void {
@@ -743,10 +754,27 @@ class AppsModal {
       first.focus();
     }
   }
+}
 
-  private render(): void {
+/** The window of the native apps. */
+class AppsModal extends HudWindow {
+  private returnFocus: HTMLElement | null = null;
+
+  constructor(lang: Lang) { super(lang, 'apps-native'); }
+
+  protected override noteOpener(): void {
+    const active = document.activeElement;
+    this.returnFocus = active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible') ? active : null;
+  }
+
+  protected giveFocusBack(): void {
+    const back = this.returnFocus;
+    this.returnFocus = null;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+  }
+
+  protected markup(w: (key: string) => string): string {
     const { lang } = this;
-    const w = (key: string): string => escapeHtml(t(lang, key));
     const link = (href: string): string => `href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"`;
     const cards = APP_CARDS.map((card) => `
       <li class="apps-card" data-app="${card.id}">
@@ -759,9 +787,7 @@ class AppsModal {
           <a class="hud-button" ${link(card.guide)}>${w('appsGuide')}</a>
         </p>
       </li>`).join('');
-    this.element.lang = lang;
-    this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
-    this.element.innerHTML = `
+    return `
 <section class="apps-dialog" role="dialog" aria-modal="true" aria-labelledby="apps-title" aria-describedby="apps-lede" tabindex="-1">
   <header class="apps-head">
     <h2 id="apps-title">${w('appsVr')}</h2>
@@ -773,7 +799,37 @@ class AppsModal {
     <p class="apps-foot"><a class="hud-button" ${link(RELEASES_URL)}>${w('appsReleases')}</a></p>
   </div>
 </section>`;
-    if (this.opened) this.element.querySelector<HTMLElement>('.apps-dialog')?.focus({ preventScroll: true });
+  }
+}
+
+/** What each version added. The entries load when the window is first asked for. */
+class WhatsNewModal extends HudWindow {
+  constructor(lang: Lang, private readonly entries: readonly ChangelogEntry[], protected readonly giveFocusBack: () => void) {
+    super(lang, 'whats-new');
+  }
+
+  protected markup(w: (key: string) => string): string {
+    const { lang } = this;
+    const version = (number: string): string => {
+      const [before, after] = t(lang, 'whatsNewVersion').split('{0}');
+      return `${escapeHtml(before!)}<bdi dir="ltr">${escapeHtml(number)}</bdi>${escapeHtml(after!)}`;
+    };
+    return `
+<section class="apps-dialog" role="dialog" aria-modal="true" aria-labelledby="whats-new-title" aria-describedby="whats-new-lede" tabindex="-1">
+  <header class="apps-head">
+    <h2 id="whats-new-title">${w('whatsNew')}</h2>
+    <button type="button" class="hud-button hud-icon" data-apps="close" title="${w('close')}" aria-label="${w('close')}">${ICONS.close}</button>
+  </header>
+  <div class="apps-body" tabindex="0" role="region" aria-labelledby="whats-new-title">
+    <p class="apps-lede" id="whats-new-lede">${w('whatsNewLede')}</p>
+    ${this.entries.map((entry) => `
+    <article class="news-entry" data-version="${escapeHtml(entry.version)}">
+      <p class="news-meta"><b>${version(entry.version)}</b> <time datetime="${escapeHtml(entry.released)}">${escapeHtml(entry.date[lang])}</time></p>
+      <h3>${escapeHtml(entry.title[lang])}</h3>
+      <ul>${entry[lang].map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+    </article>`).join('')}
+  </div>
+</section>`;
   }
 }
 
@@ -813,6 +869,9 @@ export class TempleHUD {
   private readonly minimap: TempleMinimap;
   private feedback?: FeedbackModal;
   private apps?: AppsModal;
+  private whatsNew?: WhatsNewModal;
+  /** The controls of the other eras are unfolded. Kept while the era and the language change. */
+  private otherErasOpen = false;
   private measuring = false;
   /** Nodes of other modules that live in the root, and come back after the interface is written anew. */
   private readonly attached = new Set<HTMLElement>();
@@ -885,6 +944,7 @@ export class TempleHUD {
     this.minimap.setVisible(mode === 'full');
     if (mode !== 'full') {
       this.feedback?.close();
+      this.whatsNew?.close();
       this.setDrawer(false);
       this.setMore(false);
       this.showTip(null, 0, 0);
@@ -982,7 +1042,7 @@ export class TempleHUD {
   /** True while a drawer, the menu, a window or the ruler of the HUD is open over the scene. */
   get overlayOpen(): boolean {
     return this.drawerOpen || this.measuring || this.element.classList.contains('has-more')
-      || Boolean(this.apps?.isOpen || this.feedback?.isOpen());
+      || Boolean(this.apps?.isOpen || this.whatsNew?.isOpen || this.feedback?.isOpen());
   }
 
   /** Close any open HUD drawer, More popover, or hover tooltip (e.g. when entering Studio/Story/Playthrough). */
@@ -995,7 +1055,12 @@ export class TempleHUD {
   openShittah(key: keyof ShittahOptions): void {
     if (!this.openTab('shittos')) return;
     this.viewControl(key);
-    this.element.querySelector<HTMLElement>(`[data-shittah="${key}"][aria-pressed="true"]`)?.focus();
+    // The view may be in another era, whose list puts this control at the top.
+    this.sync();
+    const choice = this.element.querySelector<HTMLElement>(`[data-shittah="${key}"][aria-pressed="true"]`);
+    const folded = choice?.closest('details');
+    if (folded) folded.open = true;
+    choice?.focus();
   }
 
   /** Bring up one list of the drawer. False outside the full interface. */
@@ -1181,6 +1246,7 @@ export class TempleHUD {
     this.minimap.dispose();
     this.feedback?.dispose();
     this.apps?.dispose();
+    this.whatsNew?.dispose();
     this.attached.clear();
     this.element.remove();
   }
@@ -1201,9 +1267,10 @@ export class TempleHUD {
     this.element.insertBefore(this.minimap.element, this.ref('drawer'));
     // The window of the reporter lives in the root, so that the cinema and hidden modes cover it too.
     if (this.feedback) this.element.appendChild(this.feedback.element);
-    if (this.apps) {
-      this.apps.setLanguage(this.lang);
-      this.element.appendChild(this.apps.element);
+    for (const dialog of [this.apps, this.whatsNew]) {
+      if (!dialog) continue;
+      dialog.setLanguage(this.lang);
+      this.element.appendChild(dialog.element);
     }
     for (const node of this.attached) this.element.appendChild(node);
     this.syncMeasuring();
@@ -1254,6 +1321,7 @@ export class TempleHUD {
       lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway, this.actions.state.today !== 'off',
     );
     this.syncDaily();
+    this.syncShittosGroups();
     if (this.tab === 'sources') this.listSources();
     this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
@@ -1346,6 +1414,27 @@ export class TempleHUD {
     this.ref('avodah').hidden = list !== 'daily';
     this.ref('festivals').hidden = list !== 'festivals';
     this.ref('guided').scrollTop = 0;
+  }
+
+  /** The controls of the era in view stand first, and those of the other eras are folded away below them. */
+  private syncShittosGroups(): void {
+    this.ref('shittahGroups').innerHTML = shittosGroups(this.lang, this.actions.state.era, this.otherErasOpen);
+    this.syncShittah();
+  }
+
+  /** Press a button of the Shittos. If that changes the era, the lists are written anew, so follow the button to its new place. */
+  private pressShittah(button: HTMLElement, run: () => void): void {
+    const { shittah, option, shittahView } = button.dataset;
+    const keyboard = button.matches(':focus-visible');
+    run();
+    this.sync();
+    if (button.isConnected || !this.drawerOpen) return;
+    const again = this.ref('shittahGroups').querySelector<HTMLElement>(
+      shittah ? `[data-shittah="${shittah}"][data-option="${option}"]` : `[data-shittah-view="${shittahView}"]`);
+    if (!again) return;
+    const panel = again.closest('.src-panel')!;
+    panel.scrollTop += again.closest('.dispute')!.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
+    if (keyboard) again.focus({ preventScroll: true });
   }
 
   private syncShittah(): void {
@@ -1527,6 +1616,8 @@ export class TempleHUD {
       const btn = (event.target as Element).closest<HTMLElement>('button');
       if (!this.compact.matches || !btn) return;
       if (btn.dataset.ref === 'sound' || btn.dataset.ref === 'audioHrtf') return;
+      // The window of the versions opens over the menu, and gives the focus back to this button.
+      if (btn.dataset.ref === 'whatsNew') return;
       this.setMore(false);
     }, { signal });
     this.bindSheet(signal);
@@ -1538,6 +1629,7 @@ export class TempleHUD {
     });
     click(this.ref('appsOpen'), () => this.openApps());
     click(this.ref('appsFooter'), () => this.openApps());
+    click(this.ref('whatsNew'), () => void this.openWhatsNew());
     click(this.ref('feedback'), () => this.openFeedback());
     click(this.ref('feedbackQuick'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
@@ -1640,6 +1732,7 @@ export class TempleHUD {
       if (e.pointerType === 'touch') this.element.classList.add('has-touch');
       const target = e.target as Element;
       this.lastTap = { y: e.clientY, scene: !target.closest?.('.hud'), at: performance.now() };
+      if (this.whatsNew?.isOpen) return;
       // On a phone the whole menu is one sheet. Otherwise only the folded controls are.
       if (!target.closest?.(this.compact.matches ? '.hud-menu, .hud-more' : '.hud-extras, .hud-more')) this.setMore(false);
     }, { signal, capture: true });
@@ -1661,6 +1754,12 @@ export class TempleHUD {
       if (event.detail > 0) button.blur();
       if (!button.dataset.storyGroup) this.actions.refresh();
     }, { signal });
+    // A `toggle` event does not bubble, so it is caught on the way down.
+    this.ref('shittahGroups').addEventListener('toggle', (event) => {
+      const others = event.target as HTMLDetailsElement;
+      // A list that was replaced still reports its last change.
+      if (others.isConnected) this.otherErasOpen = others.open;
+    }, { signal, capture: true });
     const search = this.ref<HTMLInputElement>('sourceSearch');
     search.addEventListener('input', () => this.listSources(), { signal });
     search.addEventListener('keydown', (event) => {
@@ -1750,11 +1849,13 @@ export class TempleHUD {
       this.applyShittah(DEFAULT_SHITTAH);
     } else if (shittah) {
       const control = SHITTAH_CONTROLS.find((c) => c.key === shittah)!;
-      this.applyShittah({ [control.key]: control.values[Number(button.dataset.option)] } as Partial<ShittahOptions>);
+      this.pressShittah(button, () => this.applyShittah({ [control.key]: control.values[Number(button.dataset.option)] } as Partial<ShittahOptions>));
     } else if (shittahView) {
-      actions.playSequence(false);
-      this.viewControl(shittahView);
-      this.makeRoom();
+      this.pressShittah(button, () => {
+        actions.playSequence(false);
+        this.viewControl(shittahView);
+        this.makeRoom();
+      });
     } else if (button.dataset.today) {
       actions.setPresentDay(button.dataset.today as PresentDayMode);
     } else if (button.dataset.landmark) {
@@ -1908,13 +2009,14 @@ export class TempleHUD {
     else this.film.flyToPoi(poiId!);
   }
 
-  /** Look at the matter in dispute: in the era in view if it has it, otherwise in Bayis Shlishi. */
+  /** Look at the matter in dispute: in the era in view if it has it, otherwise in an era that does. */
   private viewControl(key: string): void {
     recordShittahExplored(key);
     const control = SHITTAH_CONTROLS.find((c) => c.key === key)!;
-    const here = sharedReadingView(key, this.actions.state.era);
-    if (!here) this.enterEra('bayis_shlishi');
-    this.flyTo(here ?? control.focusAmos);
+    const { era } = this.actions.state;
+    const home = readingHome(key, era);
+    if (home !== era) this.enterEra(home);
+    this.flyTo(sharedReadingView(key, home) ?? control.focusAmos);
     this.setFocus(`shittah:${key}:${this.actions.state.shittah[control.key]}`, (lang) => {
       const option = (from: Lang) => shittahChoice(control, from, this.actions.state.shittah);
       return {
@@ -2321,6 +2423,28 @@ export class TempleHUD {
     this.apps.setLanguage(this.lang);
     if (!this.apps.element.isConnected) this.element.appendChild(this.apps.element);
     this.apps.open();
+  }
+
+  /** Settings stay open under the window, so that the focus can return to the button that opened it. */
+  private async openWhatsNew(): Promise<void> {
+    this.showTip(null, 0, 0);
+    if (this.measuring) this.actions.setMeasure(false);
+    try {
+      const { CHANGELOG_ENTRIES } = await import('../data/changelog');
+      if (this.listeners.signal.aborted || this.currentMode !== 'full') return;
+      this.whatsNew ??= new WhatsNewModal(this.lang, CHANGELOG_ENTRIES, () => {
+        const button = this.ref('whatsNew');
+        button.focus({ preventScroll: true });
+        // The menu was closed in the meantime, and the button with it.
+        this.focusVisibleOpener(button);
+      });
+      this.whatsNew.setLanguage(this.lang);
+      if (!this.whatsNew.element.isConnected) this.element.appendChild(this.whatsNew.element);
+      this.whatsNew.open();
+    } catch (error) {
+      console.error(error);
+      this.notify('loadingFailed');
+    }
   }
 
   /** What the reporter knows of the scene. Read when the window opens, and again when the language changes. */

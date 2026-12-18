@@ -104,6 +104,8 @@ const VARIANTS = {
   soreg_chel: [{ outerCourt: 'soreg_chel', ezrasNashim: 'omitted' }],
   soreg_chel_nashim: [{ outerCourt: 'soreg_chel', ezrasNashim: 'included' }],
   soreg_chel_rear: [{ outerCourt: 'soreg_chel', westernBuilding: 'open_yard' }],
+  gate_eilim_60: [{ gateEilim: 'sixty_amos' }],
+  lishkos_ramchal: [{ lishkosHakodesh: 'ramchal_pillars' }, ['Lishkos HaKodesh, north', 'Lishkos HaKodesh, south']],
 };
 
 const VALID_TEXTURE_MODES = ['auto', 'webp', 'png', 'none'];
@@ -499,7 +501,7 @@ async function modularData(vite, { eras, dataOnly }, { rampY }, { DEFAULT_SHITTA
     const rule = (id, when, hide, mountGlbs = [], nodeTransformsAmos = []) => {
       deltas[id] = { add: [], remove: [] };
       if (dataOnly || eras.includes(eraId)) {
-        rules.push({ when: { eraId, ...when }, hideNodes: hide ? [hide] : [], mountGlbs, nodeTransformsAmos, colliderDelta: id });
+        rules.push({ when: { eraId, ...when }, hideNodes: hide ? [hide].flat() : [], mountGlbs, nodeTransformsAmos, colliderDelta: id });
       }
     };
     for (const [meilBells, other] of [['rambam_72', 'rashi_36'], ['rashi_36', 'rambam_72']]) {

@@ -2120,7 +2120,54 @@ const inBoth = ({ id, era, category, title, dimension, summary, passages, detail
   },
 })
 
+const ramchal = sefer('Ramchal, Mishkanei Elyon', 'רמח״ל, משכני עליון')
+
 const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
+  // The reading of Ramchal in Bayis Shlishi.
+  {
+    id: 'ramchal_gate_eilim', era: 'bayis_shlishi', category: 'architecture',
+    title: ['Sixty-amah pillars of the gates · Ramchal', 'עמודי השערים בני שישים אמה · רמח״ל'],
+    dimension: ['12 pillars · 2 amos thick · 60 amos high · 0.96 × 28.8 m', '12 עמודים · עובי 2 אמות · גובה 60 אמה · 0.96 על 28.8 מ׳'],
+    summary: [
+      'Yechezkel says that the man “made posts of sixty amos”. Ramchal reads them as two pillars at the ends of the Ulam of each gate, with palms on them. He counts the same at the three gates of the outer court and the three of the inner court.',
+      'ביחזקאל נאמר ״ויעש את אילים ששים אמה״. הרמח״ל מפרש שהם שני עמודים בסוף כותלי האולם של כל שער, ועליהם כמין דקלים, וכן בשלושת שערי החצר החיצונה ובשלושת שערי הפנימית.',
+    ],
+    passages: [
+      yechezkel('40:9, 14, 16', 'Gives the posts two amos, then sixty amos, and places palms on each post.', 'האילים שתי אמות, ״ויעש את אילים ששים אמה״, ואל כל איל תמרים.'),
+      yechezkel('40:31, 34, 37', 'The Ulam of each inner gate faces the outer court.', 'אולמות השערים הפנימיים פונים אל החצר החיצונה.'),
+      ramchal('1:4', 'Two pillars stand at the ends of the walls of the Ulam, sixty amos high and two amos thick, with the likeness of palms.', '״ושתי עמודים עומדים לסוף כתליו, א׳ לימינו וא׳ לשמאלו, ועליהם עשוי כמין דקלים. גבהן של עמודים שישים אמה, ועביים שתים אמות.״'),
+      ramchal('2:2', 'The inner gates are like the outer gates, except that the outer gates have their Ulam inside and the inner gates outside.', '״כשעריה של תחתונה שעריה של עליונה, אלא שאולמות התחתונה מבפנים, ואולמות העליונה מבחוץ.״'),
+    ],
+    reconciliation: [
+      'He makes the gates themselves fifty amos high. The gatehouses of the model stay at 25. The pillars stand within the front of the gatehouse, rise from the level of the outer court, and have four palms on a face. Those are choices of the model.',
+      'לפי הרמח״ל גובה השערים עצמם חמישים אמה, ובדגם נשארו בתי השער בגובה עשרים וחמש. העמודים משולבים בחזית בית השער, עולים ממפלס החצר החיצונה, ועל כל פאה ארבעה דקלים. אלה בחירות הדגם.',
+    ],
+    certainty: ['explicit', 'The height, the thickness, the palms and the place at the ends of the Ulam are stated. The form of the capital is reconstructed.',
+      'הגובה, העובי, הדקלים והמקום בקצות האולם מפורשים. צורת הכותרת משוחזרת.'],
+    focusAmos: view([150, 10, 22], [104, 26, 0], 70),
+  },
+  {
+    id: 'ramchal_lishkos_hakodesh', era: 'bayis_shlishi', category: 'architecture',
+    title: ['Chambers on pillars beside the House · Ramchal', 'הלשכות הנסמכות על עמודים · רמח״ל'],
+    dimension: ['Each block 100 × 50 amos · three storeys · 48 × 24 m', 'כל בניין 100 על 50 אמה · שלוש קומות · 48 על 24 מ׳'],
+    summary: [
+      'Ramchal describes one block on each side of the House, as long as the House and fifty amos wide. Pillars within the long walls reach from the top storey to the ground. The top storey rests on them and is narrower. Kodshei Kodashim are eaten here, with the holiness of the inner court.',
+      'הרמח״ל מתאר בניין אחד בכל צד, אורכו כאורך הבית ורוחבו חמישים אמה. עמודים שבעובי הכתלים הארוכים יורדים מן הקומה העליונה עד הארץ, והיא נסמכת עליהם וצרה מן התחתונות. כאן אוכלים קודשי קודשים, וקדושת הלשכות כלפנים.',
+    ],
+    passages: [
+      yechezkel('42:3, 5–6', 'Speaks of Atik facing Atik in three storeys, of shorter upper chambers, and of no pillars like those of the courts.', '״אתיק אל פני אתיק בשלשים״, ״והלשכות העליונת קצרות״, ״ואין להן עמודים כעמודי החצרות״.'),
+      ramchal('1:8', 'Three pillars enter the thickness of the wall, one at each end and one in the middle, and three stand in the wall opposite. The walls of the upper chambers rest on them.', '״וג׳ עמודים נכנסים בתוך עביו של כותל, א׳ מכאן וא׳ מכאן וא׳ באמצע, ובולטים לשני הצדדים, וג׳ בכותל שכנגדם.״'),
+      ramchal('1:9', 'Five amos lie between the chambers and Beis HaChalifos, and twenty between them and the building. One door opens to the court and one to the space beside the House.', '״מן הלשכות עד בית החליפות חמש אמות. מן הלשכות עד הבנין כ׳ אמה.״'),
+      ramchal('1:10', 'Places the baking of the Minchah and the cooking of Kodshei Kodashim in the north, at the end of the chambers.', '״ומקום יהיה במערבה של עזרה – לצפון, בסופן של לשכות מבפנים, ששם הכהנים אופים את המנחה, ושם מבשלים את קדשי הקדשים.״'),
+    ],
+    reconciliation: [
+      'He explains that these pillars differ from those of the courts because they enter the wall and hold up the building. Storeys of eight amos, a setback of two, pillars of four amos, and the windows and doors are choices of the model. The fifty amos are measured over the pillars.',
+      'הרמח״ל מבאר שאין אלה כעמודי החצרות, שהרי הם נכנסים בעובי הכותל ומחזיקים את הבניין. קומות של שמונה אמות, נסיגה של שתי אמות, עמודים בני ארבע אמות, החלונות והפתחים הם בחירות הדגם. חמישים האמה נמדדות עם העמודים.',
+    ],
+    certainty: ['explicit', 'The length, the width, the three storeys and the places of the pillars are stated. Heights and thicknesses are reconstructed.',
+      'האורך, הרוחב, שלוש הקומות ומקומות העמודים מפורשים. הגבהים והעוביים משוחזרים.'],
+    focusAmos: view([-18, 46, -152], [-100, 9, -80], 56),
+  },
   // The one Yisrael who stands in Beis HaMitbachayim with his lamb.
   {
     id: 'semichah_yisrael', category: 'avodah',

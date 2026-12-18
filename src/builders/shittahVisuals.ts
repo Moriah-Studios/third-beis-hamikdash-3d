@@ -29,7 +29,7 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setCheruvimFacing, setLechemShape, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
-import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, buildArea, buildArtzmitaDoors } from './templeArchitecture';
+import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
 export interface ShittahController {
@@ -1127,11 +1127,11 @@ export function buildShittahVisuals(
   const showScrollOutside = lazyVessel('sefer_torah_outside', scrollLedge);
 
   // Lazy area builder helper so unused shittah variants cost zero startup CPU / GPU memory.
-  const lazyArea = (name: string, source: string, build: (kit: Kit) => void): ((visible: boolean) => THREE.Group | undefined) => {
+  const lazyArea = (name: string, source: string, build: (kit: Kit) => void, distant = false): ((visible: boolean) => THREE.Group | undefined) => {
     let area: THREE.Group | undefined;
     return (visible: boolean): THREE.Group | undefined => {
       if (!area && visible) {
-        area = buildArea(refs.architecture, name, source, build);
+        area = buildArea(refs.architecture, name, source, build, distant);
         group.add(area);
       }
       if (area) area.visible = visible;
@@ -1164,6 +1164,9 @@ export function buildShittahVisuals(
 
   const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird);
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
+  // Far from every lamp, so both use the materials without point lights.
+  const showGateEilim = lazyArea('gate_eilim_60', 'ramchal_gate_eilim', buildGateEilim, true);
+  const showLishkosRamchal = lazyArea('lishkos_ramchal', 'ramchal_lishkos_hakodesh', buildLishkosRamchal, true);
   const showOpenYard = lazyArea('open_yard', 'gizrah', openYard);
   const showDevir40 = lazyArea('devir_40', 'kodesh_hakodashim', upperDevir);
   // Not a part of the Ulam that starts hidden: the earlier Temples copy its doors whatever is hidden there, and would get both readings.
@@ -1337,6 +1340,12 @@ export function buildShittahVisuals(
     lionFootprint: () => {},
     sheniChambersOrder: () => {},
     ulamRovadin: () => {},
+    gateEilim: (v) => { showGateEilim(v === 'sixty_amos'); },
+    lishkosHakodesh: (v) => {
+      const on = v === 'ramchal_pillars';
+      for (const name of LISHKOS_AREAS) show([refs.architecture], name, !on);
+      showLishkosRamchal(on);
+    },
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };

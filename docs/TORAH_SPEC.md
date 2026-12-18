@@ -138,6 +138,15 @@ Four toggles show other readings of the Second House. `heichalDoors` also applie
 | `sheniChambersOrder` | `middos`: the order in the table above | `rambam`: the two sides change places (Beis HaBechirah 5:17). *HaGazis* is in the north, its inner door is at x = 18 and its outer door at x = 8, and its western half (x = 3 to 13) is the *Chol* half |
 | `ulamRovadin` | `stair_landings`: the *Rovadin* are landings of 3, 3 and 4 amos in the stair (Middos 3:6) | `rambam_wall_bands`: twelve equal steps, with the *Rovadin* as bands on the walls of the Ulam (Rambam, Commentary to Middos 3:6, Beis HaBechirah 4:9) |
 
+#### Bayis Shlishi: optional Ramchal (*Mishkanei Elyon*) readings
+
+Two optional, non-default toggles model Ramchal’s distinctive architectural readings of Yechezkel 40–42 in *Bayis Shlishi* (bundled with his compatible court and mount readings in the optional `ramchal_mishkanei_elyon` preset; default solids and existing presets remain unchanged):
+
+| Toggle | Default | Optional Ramchal reading |
+|---|---|---|
+| `gateEilim` | `gatehouse`: gatehouse pilasters rise to the 25-amah roof (Yechezkel 40:9, 16, 21) | `sixty_amos`: twelve pillars (`GATE_EILIM`, 2 × 2 × 60 amos) with palm reliefs stand 6½–8½ amos from each gate axis at the Ulam ends of all six outer and inner gates (Yechezkel 40:9, 14, 16; Ramchal, *Mishkanei Elyon* 1:4, 2:2). Gatehouse roof height (25 a) and palm spacing are **Model** choices |
+| `lishkosHakodesh` | `two_rows`: a 100-amah row and a 50-amah row flanking a 10-amah walk on each side, with north and south priestly kitchens (Yechezkel 42:1–8, 46:19–20) | `ramchal_pillars`: one 100 × 50 amah three-storey block on each side (`LISHKOS_RAMCHAL`, x −150…−50, \|z\| 55–105) with a 5-amah lane beside *Beis HaChalifos*, three 4-amah wall-embedded *Atikim* pillars per long wall carrying the narrower top storey, and the priestly cooking place in the north only (Yechezkel 42:3, 5–6; Ramchal, *Mishkanei Elyon* 1:8–10). Storey heights (8 a), top setback (2 a), and pillar thickness are **Model** choices |
+
 ## Keilim and service areas
 
 Positions below are base centres unless otherwise specified. The exported children of `KEILIM` carry the individual positions and component sizes. Array entries representing ornament points or fire centres have no implied solid volume.

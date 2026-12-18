@@ -373,7 +373,7 @@ function validateKeilimPartNodes(json, expectedNodes, label, check) {
 const VARIANTS = [
   'menorah_curved', 'kevesh_east', 'incense_altar_yechezkel', 'ezras_nashim_third',
   'yesod_all_round', 'ritzpah_on_columns', 'paroches_offset', 'devir_40', 'open_yard',
-  'har_habayis_kanim_500', 'soreg_chel', 'soreg_chel_nashim', 'soreg_chel_rear',
+  'har_habayis_kanim_500', 'soreg_chel', 'soreg_chel_nashim', 'soreg_chel_rear', 'gate_eilim_60', 'lishkos_ramchal',
 ];
 
 function validateLayer(json, kind, id, check) {

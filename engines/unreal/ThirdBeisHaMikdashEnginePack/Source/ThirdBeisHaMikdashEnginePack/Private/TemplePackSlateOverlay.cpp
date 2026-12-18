@@ -1,10 +1,13 @@
 #include "TemplePackSlateOverlay.h"
 #include "TempleExperienceBootstrap.h"
+#include "TemplePackData.h"
 #include "TemplePackLoader.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Framework/Text/TextLayout.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/SlateTypes.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
@@ -20,6 +23,26 @@ const FLinearColor Ink = FLinearColor::FromSRGBColor(FColor(14, 13, 11, 232));
 const FLinearColor Ivory(.94f, .88f, .75f);
 const FLinearColor Honey(.19f, .117f, .044f, .92f);
 const FLinearColor Hairline(Gold.R, Gold.G, Gold.B, .31f);
+
+// Match READING_ERAS in src/ui/sourcesView.ts, including its Bayis Shlishi fallback.
+bool ShittahAppliesToEra(const FString &Key, const FString &Era)
+{
+    if (Key == "amahStandard" || Key == "menorahBranches" || Key == "meilBells")
+        return true;
+    if (Key == "vesselOrientation")
+        return Era != "bayis_rishon";
+    if (Key == "seferTorahPosition")
+        return Era == "mishkan" || Era == "shiloh" || Era == "bayis_rishon" || Era == "bayis_shlishi";
+    if (Key == "heichalDoors")
+        return Era == "bayis_sheni_ezra" || Era == "bayis_sheni" || Era == "bayis_shlishi";
+    if (Key == "lionFootprint" || Key == "sheniChambersOrder")
+        return Era == "bayis_sheni";
+    if (Key == "ulamRovadin")
+        return Era == "bayis_sheni_ezra" || Era == "bayis_sheni";
+    if (Key == "gateEilim" || Key == "lishkosHakodesh")
+        return Era == "bayis_shlishi";
+    return Era == "bayis_shlishi";
+}
 
 const FButtonStyle &Pill(bool Active)
 {
@@ -126,6 +149,7 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     else if (Group == "action")
     {
         if (Id == "language") bHebrew = !bHebrew;
+        if (Id == "otherEraShittos") bShowOtherEraShittos = !bShowOtherEraShittos;
         if (Id == "compact") bCompact = !bCompact;
         if (Id == "panel") L->TogglePanel();
         if (Id == "cut") L->ToggleCutaway();
@@ -268,27 +292,68 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
     }
     if (Tab == "settings" || Tab == "control")
     {
+        if (Tab == "control" && !Loader->ActiveEra.IsEmpty())
+        {
+            const auto *Era = Pack.Choices.FindByPredicate([&](const FTempleChoice &C) {
+                return C.ControlId == "era" && C.Id == Loader->ActiveEra;
+            });
+            Heading(bHebrew ? FString(TEXT("רלוונטי לתקופה זו")) :
+                FString(TEXT("Relevant to ")) + (Era ? Era->Label.En : FString(TEXT("this era"))), true);
+        }
         if (!Pack.Assembly.AmahStandards.IsEmpty())
             Heading(bHebrew ? TEXT("שיעור האמה") : TEXT("Amah standard"), true);
         for (const auto &Pair : Pack.Assembly.AmahStandards)
             Item(TEXT("amahStandard"), Pair.Key, Local(Pair.Value.Label) + TEXT(" · ") +
                 FString::SanitizeFloat(Pair.Value.Meters * 100., 0) + (bHebrew ? TEXT(" ס״מ") : TEXT(" cm")));
-        if (Tab == "control")
-            for (const auto &Control : Pack.Choices)
-                if (Control.ControlId == "control" && Control.Id != "amahStandard")
+        if (Tab == "settings")
+            return;
+
+        auto AddControl = [&](const FTempleChoice &Control, bool bShowEras) {
+            Heading(Local(Control.Label), true);
+            if (bShowEras)
+            {
+                TArray<FString> Names;
+                for (const auto &Era : Pack.Choices)
+                    if (Era.ControlId == "era" && ShittahAppliesToEra(Control.Id, Era.Id))
+                        Names.Add(Local(Era.Label));
+                static const FSlateRoundedBoxBrush Badge(Honey, 6.f, Hairline, 1.f);
+                Menu->AddSlot().AutoHeight().Padding(6, 0, 8, 4)
+                    [SNew(SBorder).BorderImage(&Badge).Padding(FMargin(7, 3))
+                        [Caption(FString::Join(Names, TEXT(" · ")), bHebrew)]];
+            }
+            for (const auto &C : Pack.Choices)
+            {
+                if (C.ControlId != Control.Id)
+                    continue;
+                Item(C.ControlId, C.Id, Local(C.Label));
+                if (Loader->Options.FindRef(C.ControlId) == C.Id)
                 {
-                    Heading(Local(Control.Label), true);
-                    for (const auto &C : Pack.Choices)
-                        if (C.ControlId == Control.Id)
-                        {
-                            Item(C.ControlId, C.Id, Local(C.Label));
-                            if (Loader->Options.FindRef(C.ControlId) == C.Id)
-                            {
-                                Heading(Local(C.Description));
-                                Heading(Local(C.Citation));
-                            }
-                        }
+                    Heading(Local(C.Description));
+                    Heading(Local(C.Citation));
                 }
+            }
+        };
+        TArray<const FTempleChoice *> Others;
+        for (const auto &Control : Pack.Choices)
+        {
+            if (Control.ControlId != "control" || Control.Id == "amahStandard")
+                continue;
+            if (Loader->ActiveEra.IsEmpty() || ShittahAppliesToEra(Control.Id, Loader->ActiveEra))
+                AddControl(Control, false);
+            else
+                Others.Add(&Control);
+        }
+        if (!Others.IsEmpty())
+        {
+            FString Label = bShowOtherEraShittos ? TEXT("− ") : TEXT("+ ");
+            Label += bHebrew ? TEXT("תקופות אחרות") : TEXT("Other Eras");
+            Label += FString::Printf(TEXT(" (%d)"), Others.Num());
+            Menu->AddSlot().AutoHeight().Padding(2, 12, 7, 3)
+                [Button(Label, TEXT("action"), TEXT("otherEraShittos"), bShowOtherEraShittos)];
+            if (bShowOtherEraShittos)
+                for (const auto *Control : Others)
+                    AddControl(*Control, true);
+        }
         return;
     }
     if (Tab == "era" || Tab == "kli")

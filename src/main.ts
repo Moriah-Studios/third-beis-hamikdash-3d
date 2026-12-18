@@ -101,7 +101,7 @@ import { setMinimapAmahScale } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import { Walkthrough, offersWalkthrough } from './ui/onboarding';
 import { SceneInspector } from './ui/sceneInspector';
-import { readingShownIn, t } from './ui/sourcesView';
+import { readingHome, readingShownIn, t } from './ui/sourcesView';
 
 interface ExportOptions { maxTextureSize?: number }
 
@@ -119,6 +119,8 @@ const VARIANT_OPTIONS = {
   soreg_chel: { outerCourt: 'soreg_chel', ezrasNashim: 'omitted' },
   soreg_chel_nashim: { outerCourt: 'soreg_chel', ezrasNashim: 'included' },
   soreg_chel_rear: { outerCourt: 'soreg_chel', westernBuilding: 'open_yard' },
+  gate_eilim_60: { gateEilim: 'sixty_amos' },
+  lishkos_ramchal: { lishkosHakodesh: 'ramchal_pillars' },
 } satisfies Record<string, Partial<ShittahOptions>>;
 type VariantId = keyof typeof VARIANT_OPTIONS;
 
@@ -189,8 +191,8 @@ export interface TempleAppApi {
   /** Close the 3D Keilim Studio and return to the Temple scene. */
   closeKeilimStudio(): void;
   /**
-   * Change some readings, or all of them by a preset. A reading that the era in view does not show returns to
-   * Bayis Shlishi. `readingShownIn` in src/ui/sourcesView.ts lists the eras of each one.
+   * Change some readings, or all of them by a preset. One reading that the era in view does not show opens an era that
+   * does. Several at once return to Bayis Shlishi. `READING_ERAS` in src/ui/sourcesView.ts lists the eras of each one.
    */
   setShittah(options: Partial<ShittahOptions> | ShittahPresetId): Promise<void>;
   /** Show a stage of a sequence in the era in view, and hold it. The stage counts from 0. */
@@ -1879,7 +1881,9 @@ async function boot(): Promise<Temple> {
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
     applyShittah(options);
     for (const { key } of changed) recordShittahExplored(key);
-    if (changed.some(({ key }) => !readingShownIn(key, era))) setEra('bayis_shlishi', false);
+    const away = changed.find(({ key }) => !readingShownIn(key, era));
+    // Three readings belong to the Second House alone. A preset or a reset touches many, and stays with Bayis Shlishi.
+    if (away) setEra(Object.keys(options).length === 1 ? readingHome(away.key, era) : 'bayis_shlishi', false);
   };
 
   /** Counts what the viewer asked for, so that a festival that loads slowly does not open over a later choice. */

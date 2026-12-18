@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 22);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 24);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -1835,6 +1835,122 @@ function checkEntryAndWalkthrough(he) {
   assert.ok(!fs.existsSync(path.join(ROOT, '.github/workflows/deploy-pages.yml')), 'Cloudflare Workers serves the site');
 }
 
+async function checkPass16(vite) {
+  console.log('\nPass #16 Ramchal (Mishkanei Elyon), Era-Relevant Shittos & Changelog Guardrails');
+  const { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { GATE_EILIM, LISHKOS_RAMCHAL, WALL_COLLIDERS } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { TEMPLE_ERAS } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { readingHome, readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  // 1. Optional Ramchal preset and unchanged defaults
+  assert.equal(SHITTAH_PRESETS.length, 9, 'Expected 9 Shittos presets');
+  assert.equal(DEFAULT_SHITTAH.gateEilim, 'gatehouse', 'gateEilim must default to gatehouse');
+  assert.equal(DEFAULT_SHITTAH.lishkosHakodesh, 'two_rows', 'lishkosHakodesh must default to two_rows');
+  const ramchalPreset = SHITTAH_PRESETS.find((p) => p.id === 'ramchal_mishkanei_elyon');
+  assert.ok(ramchalPreset, 'Missing ramchal_mishkanei_elyon preset');
+  assert.equal(ramchalPreset.options.gateEilim, 'sixty_amos');
+  assert.equal(ramchalPreset.options.lishkosHakodesh, 'ramchal_pillars');
+  for (const id of ['ramchal_gate_eilim', 'ramchal_lishkos_hakodesh']) {
+    const entry = SOURCE_MAP[id];
+    assert.ok(entry, `Missing Ramchal source entry ${id}`);
+    assertPureHebrewValue(entry.hebrew, id);
+  }
+  const wallSet = new Set(WALL_COLLIDERS);
+  for (const b of GATE_EILIM) assert.ok(!wallSet.has(b), 'GATE_EILIM must not be in default WALL_COLLIDERS');
+  for (const l of LISHKOS_RAMCHAL) assert.ok(!wallSet.has(l.plot), 'LISHKOS_RAMCHAL must not be in default WALL_COLLIDERS');
+
+  // 2. Ramchal gate passage & lane walkability + default solids unchanged
+  const walk = new WalkGround();
+  walk.setEra('bayis_shlishi');
+  walk.setShittah({ ...DEFAULT_SHITTAH });
+  const snap = () => walk.solids.map((s) => [
+    ...s.x, ...s.z, s.top((s.x[0] + s.x[1]) / 2, (s.z[0] + s.z[1]) / 2), s.base, !!s.noFloor,
+  ]);
+  const defaultSolids = snap();
+
+  walk.setShittah({ ...DEFAULT_SHITTAH, gateEilim: 'sixty_amos' });
+  assert.equal(GATE_EILIM.length, 12, 'Expected 12 sixty-amah gate pillars');
+  for (let i = 0; i < GATE_EILIM.length; i += 2) {
+    const a = GATE_EILIM[i];
+    const b = GATE_EILIM[i + 1];
+    for (const p of [a, b]) {
+      const px = (p.x[0] + p.x[1]) / 2;
+      const pz = (p.z[0] + p.z[1]) / 2;
+      assert.ok(walk.blocked(px, pz, 5), `Gate pillar ${i} must block at (${px}, ${pz})`);
+    }
+    // Midpoint between the two pillars lies on the open central gate axis.
+    const cx = (a.x[0] + a.x[1] + b.x[0] + b.x[1]) / 4;
+    const cz = (a.z[0] + a.z[1] + b.z[0] + b.z[1]) / 4;
+    const isInner = Math.abs(cx) < 150 && Math.abs(cz) < 150;
+    const axisY = isInner ? 4.2 : 0.2;
+    assert.ok(!walk.blocked(cx, cz, axisY), `Gate axis between pillars ${i}/${i + 1} must stay walkable at (${cx}, ${cz}, y=${axisY})`);
+  }
+
+  walk.setShittah({ ...DEFAULT_SHITTAH, lishkosHakodesh: 'ramchal_pillars' });
+  assert.ok(!walk.blocked(-100, -52.5, 0.5), 'North 5-amah lane beside Beis HaChalifos must stay walkable');
+  assert.ok(!walk.blocked(-100, 52.5, 0.5), 'South 5-amah lane beside Beis HaChalifos must stay walkable');
+  assert.ok(!walk.blocked(-170, 70, 0.5), 'Freed south priestly kitchen site must be open in Ramchal reading');
+  assert.ok(walk.blocked(-170, -70, 0.5), 'North priestly kitchen must remain solid in Ramchal reading');
+  assert.ok(walk.blocked(-100, -80, 0.5), 'North Ramchal chamber block must stop walkers');
+  assert.ok(walk.blocked(-100, 80, 0.5), 'South Ramchal chamber block must stop walkers');
+
+  walk.setShittah({ ...DEFAULT_SHITTAH });
+  assert.deepEqual(snap(), defaultSolids, 'Resetting from Ramchal readings must restore default solids exactly');
+  console.log('  PASS  Ramchal preset optional, gate axes & 5-amah lanes walkable, default solids unchanged');
+
+  // 3. Every control has an explicit era mapping in sourcesView.ts (READING_ERAS) + Unity/Unreal parity
+  const eraIds = TEMPLE_ERAS.map((e) => e.id);
+  for (const { key } of SHITTAH_CONTROLS) {
+    const shownEras = eraIds.filter((era) => readingShownIn(key, era));
+    assert.ok(shownEras.length > 0, `${key} must apply to at least one era in READING_ERAS`);
+    for (const era of eraIds) {
+      const home = readingHome(key, era);
+      assert.ok(eraIds.includes(home) && readingShownIn(key, home), `${key}: invalid readingHome(${era}) = ${home}`);
+    }
+  }
+  const expectedEraCounts = {
+    mishkan: 5,
+    shiloh: 5,
+    bayis_rishon: 4,
+    bayis_sheni_ezra: 6,
+    bayis_sheni: 8,
+    bayis_shlishi: 21,
+  };
+  for (const [era, expected] of Object.entries(expectedEraCounts)) {
+    const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
+    assert.equal(count, expected, `Era ${era} should show ${expected} relevant Shittos controls, got ${count}`);
+  }
+  for (const key of ['gateEilim', 'lishkosHakodesh']) {
+    assert.deepEqual(eraIds.filter((era) => readingShownIn(key, era)), ['bayis_shlishi'], `${key} must map to bayis_shlishi only`);
+  }
+  const unityHud = fs.readFileSync(path.join(ROOT, 'engines/unity/Runtime/TemplePackHud.cs'), 'utf8');
+  const unrealHud = fs.readFileSync(
+    path.join(ROOT, 'engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp'),
+    'utf8',
+  );
+  for (const token of ['gateEilim', 'lishkosHakodesh']) {
+    assert.ok(unityHud.includes(`"${token}"`), `Unity HUD missing ${token}`);
+    assert.ok(unrealHud.includes(`"${token}"`), `Unreal overlay missing ${token}`);
+  }
+  console.log('  PASS  All 24 Shittos controls have explicit era mappings (Bayis Shlishi 21, Sheni 8, Ezra 6, Rishon 4, Mishkan/Shiloh 5)');
+
+  // 4. Changelog entries invariants
+  assert.ok(Array.isArray(CHANGELOG_ENTRIES) && CHANGELOG_ENTRIES.length > 0, 'CHANGELOG_ENTRIES must be non-empty');
+  assert.ok(CHANGELOG_ENTRIES.some((e) => e.version === '1.5.0'), 'CHANGELOG_ENTRIES must include v1.5.0');
+  const forbidden = /sefaria|septuagint|התרגום היווני|תרגום השבעים|ulam_steps_10|mikdash\.farbreng\.org|org\.farbreng\.mikdash|(?:10|ten)[\s-]+steps?[^.!?]{0,24}\bulam\b/i;
+  for (const entry of CHANGELOG_ENTRIES) {
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/, `Invalid version ${entry.version}`);
+    assert.match(entry.released, /^\d{4}-\d{2}-\d{2}$/, `Invalid release date ${entry.released}`);
+    assert.ok(entry.en.length > 0 && entry.en.length === entry.he.length, `Changelog ${entry.version} EN/HE bullet mismatch`);
+    assertPureHebrewValue([entry.date.he, entry.title.he, ...entry.he], `changelog ${entry.version}`);
+    assert.doesNotMatch(JSON.stringify(entry), forbidden, `Forbidden term in changelog ${entry.version}`);
+  }
+  console.log(`  PASS  Changelog valid (${CHANGELOG_ENTRIES.length} releases, pure Hebrew, zero forbidden terms)`);
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -1915,7 +2031,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 22, 'Expected 22 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 24, 'Expected 24 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -2096,6 +2212,7 @@ async function main() {
     await checkPass10(vite);
     await checkPass13(vite);
     await checkParochesWalk(vite);
+    await checkPass16(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

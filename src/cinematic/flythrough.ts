@@ -17,7 +17,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
 import {
-  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS,
+  AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_TABLES,
   WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
@@ -625,7 +625,9 @@ const FLOOR_COLLIDERS = new Set<Bounds>([
   ...GATES.flatMap((g) => (g.plinth ? [g.plinth] : [])),
 ]);
 /** Colliders that some reading takes away. See `thirdGround`. */
-const DISPUTED = new Set<Bounds>([BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches, ...HEICHAL.doors]);
+/** What the pillared chambers of Ramchal replace: both plots, and the kitchen in the south. He has one in the north only. */
+const TWO_ROW_LISHKOS: readonly Bounds[] = LISHKOS_HAKODESH.flatMap((l) => (l.side === 'south' ? [l.plot, l.kitchen] : [l.plot]));
+const DISPUTED = new Set<Bounds>([...TWO_ROW_LISHKOS, BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches, ...HEICHAL.doors]);
 const FIXED_TEMPLE: readonly Solid[] = [
   // The sacred 500×500 amah platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
@@ -1761,6 +1763,8 @@ const thirdGround = (
   ...(reading.paroches === 'offset' ? shittahGround('paroches_offset') : PARTITION.paroches.map(wallBlock)),
   ...(reading.ritzpah === 'on_columns' ? shittahGround('ritzpah_on_columns') : []),
   ...(reading.ezrasNashim === 'included' ? shittahGround('ezras_nashim_third') : []),
+  ...(reading.gateEilim === 'sixty_amos' ? shittahGround('gate_eilim_60') : []),
+  ...(reading.lishkosHakodesh === 'ramchal_pillars' ? shittahGround('lishkos_ramchal') : TWO_ROW_LISHKOS.map(wallBlock)),
 ];
 
 /** Everything that carries or stops a walker in an era. */

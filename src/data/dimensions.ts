@@ -123,6 +123,22 @@ export const OUTER_GATES = [gate('east', false), gate('north', false), gate('sou
 export const INNER_GATES = [gate('east', true), gate('north', true), gate('south', true)]
 export const GATES = [...OUTER_GATES, ...INNER_GATES]
 export const GATE_FOUNDATIONS = OUTER_GATES.map(({ bounds: { x, z } }) => box(...x, -3.5, 0, ...z))
+/**
+ * The two pillars at the ends of the Ulam of each gate in the reading of Ramchal: sixty amos high, two amos thick, palms
+ * on them (Yechezkel 40:9, 14, 16; Mishkanei Elyon 1:4, 2:2). The Ulam of an outer gate is on its inner end and that of
+ * an inner gate on its outer end, so the pairs face each other across the court. Their faces stand 6½ amos from the axis,
+ * half the thirteen amos that he gives the Ulam. Model choice: each stands in the mass of the gatehouse, 0.7 amah proud
+ * of its front, and all twelve rise from the Outer Court.
+ */
+export const GATE_EILIM = GATES.flatMap((g) => {
+  const ulamEnd = g.inner ? g.face : g.face - GATE.depth
+  const [d0, d1] = g.inner ? [ulamEnd - 1.3, ulamEnd + 0.7] : [ulamEnd - 0.7, ulamEnd + 1.3]
+  const depth = reflected(g.side === 'north' ? -1 : 1, d0, d1)
+  return signs.map((s) => {
+    const width = reflected(s, 6.5, 8.5)
+    return g.side === 'east' ? box(...depth, 0, 60, ...width) : box(...width, 0, 60, ...depth)
+  })
+})
 // Service building reservations, including walls. Long dimension of kitchen runs N–S.
 export const CORNER_KITCHENS = signs.flatMap((i) =>
   signs.map((j) => {
@@ -155,6 +171,20 @@ export const LISHKOS_HAKODESH = signs.map((s) => ({
   ]),
   kitchen: box(-190, -150, 0, 14, ...reflected(s, 55, 85)),
   source: 'Yechezkel 42:1–14, 46:19–20',
+}))
+/**
+ * Lishkos HaKodesh in the reading of Ramchal (Mishkanei Elyon 1:8–10): on each side one block of 100 × 50 amos, five amos
+ * from Beis HaChalifos, with three pillars in each long wall and a narrower top storey resting on them. `wall`, `setback`
+ * and the size of a pillar are choices of this model. The 50 amos are measured over the pillars.
+ */
+export const LISHKOS_RAMCHAL = signs.map((s) => ({
+  side: s === -1 ? 'north' : 'south',
+  plot: box(-150, -50, 0, 24, ...reflected(s, 55, 105)),
+  lower: box(-150, -50, 0, 16, ...reflected(s, 56, 104)),
+  upper: box(-150, -50, 16, 24, ...reflected(s, 58, 102)),
+  pillars: [-148, -100, -52].flatMap((x) => [box(x - 2, x + 2, 0, 16, ...reflected(s, 55, 59)), box(x - 2, x + 2, 0, 16, ...reflected(s, 101, 105))]),
+  lane: box(-150, -50, 0, 0.1, ...reflected(s, 50, 55)),
+  source: 'Yechezkel 42:1–13 • Mishkanei Elyon 1:8–9',
 }))
 /**
  * The line of the Soreg round the Inner Court, in amos (Middos 2:3), and the Chel inside it. Shared by the picture

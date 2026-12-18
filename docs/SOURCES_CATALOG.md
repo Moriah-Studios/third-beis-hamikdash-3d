@@ -14,9 +14,9 @@ Follow the approach through the gates, then compare the fittings, clothes and ac
 
 ## Find a detail
 
-**[Architecture](#architecture)** · 30 entries
+**[Architecture](#architecture)** · 32 entries
 
-[Har HaBayis](#har_habayis) · [Perimeter wall](#outer_wall) · [Outer gates](#outer_gates) · [Bronze doors of the eastern gates](#east_gate_bronze_doors) · [Outer court and Ritzpah](#outer_court_ritzpah) · [Thirty outer chambers](#outer_lishkos) · [Four corner cooking courts](#corner_kitchens) · [Inner gates and eight steps](#inner_gates) · [Northern gate](#north_inner_gate_porch) · [Azarah](#azarah) · [Priests’ duty chambers](#kohanim_chambers) · [Sacred chambers and galleries](#lishkos_hakodesh) · [Priestly cooking houses](#priestly_kitchens) · [Duchan](#duchan) · [Ascent to the Ulam](#ulam_steps) · [Sanctuary façade and five lintels](#sanctuary_facade) · [Yachin and Boaz](#yachin_boaz) · [Gefen Shel Zahav](#golden_vine) · [Ma’akeh and Kal’ei Orev](#roof_kalai_orev) · [Ulam](#ulam) · [Folding doors of the Heichal](#heichal_doors) · [Heichal](#heichal) · [High, outward-splayed windows](#clerestory_windows) · [Paroches](#paroches) · [Kodesh HaKodashim](#kodesh_hakodashim) · [Even HaShtiyah](#even_hashtiyah) · [Ta’im](#taim_side_chambers) · [Gizrah](#gizrah) · [Binyan Achorai](#binyan_achorai) · [Water from the threshold](#prophetic_spring)
+[Har HaBayis](#har_habayis) · [Perimeter wall](#outer_wall) · [Outer gates](#outer_gates) · [Bronze doors of the eastern gates](#east_gate_bronze_doors) · [Outer court and Ritzpah](#outer_court_ritzpah) · [Thirty outer chambers](#outer_lishkos) · [Four corner cooking courts](#corner_kitchens) · [Inner gates and eight steps](#inner_gates) · [Northern gate](#north_inner_gate_porch) · [Azarah](#azarah) · [Priests’ duty chambers](#kohanim_chambers) · [Sacred chambers and galleries](#lishkos_hakodesh) · [Priestly cooking houses](#priestly_kitchens) · [Duchan](#duchan) · [Ascent to the Ulam](#ulam_steps) · [Sanctuary façade and five lintels](#sanctuary_facade) · [Yachin and Boaz](#yachin_boaz) · [Gefen Shel Zahav](#golden_vine) · [Ma’akeh and Kal’ei Orev](#roof_kalai_orev) · [Ulam](#ulam) · [Folding doors of the Heichal](#heichal_doors) · [Heichal](#heichal) · [High, outward-splayed windows](#clerestory_windows) · [Paroches](#paroches) · [Kodesh HaKodashim](#kodesh_hakodashim) · [Even HaShtiyah](#even_hashtiyah) · [Ta’im](#taim_side_chambers) · [Gizrah](#gizrah) · [Binyan Achorai](#binyan_achorai) · [Water from the threshold](#prophetic_spring) · [Sixty-amah gate pillars (Ramchal)](#ramchal_gate_eilim) · [Chambers on pillars beside the House (Ramchal)](#ramchal_lishkos_hakodesh)
 
 **[Materials and colours](#materials)** · 8 entries
 
@@ -490,6 +490,36 @@ Water emerges beneath the southern side of the threshold, passes south of the al
 - Bavli Yoma 77b–78a — Discusses the flow from the House and its increasing depth.
 
 **Reading used here.** The channel, stepped crossings, hidden run under the ramp, Kidron terrain and turquoise colour are staged. Altar drains are separate.
+
+<a id="ramchal_gate_eilim"></a>
+
+### Sixty-amah pillars of the gates · Ramchal · עמודי השערים בני שישים אמה · רמח״ל
+
+Yechezkel says that the man “made posts of sixty amos”. Ramchal reads them as two pillars at the ends of the Ulam of each gate, with palms on them. He counts the same at the three gates of the outer court and the three of the inner court.
+
+**12 pillars · 2 amos thick · 60 amos high · 0.96 × 28.8 m**
+
+- Yechezkel 40:9, 14, 16 — Gives the posts two amos, then sixty amos, and places palms on each post.
+- Yechezkel 40:31, 34, 37 — The Ulam of each inner gate faces the outer court.
+- Ramchal, Mishkanei Elyon 1:4 — Two pillars stand at the ends of the walls of the Ulam, sixty amos high and two amos thick, with the likeness of palms.
+- Ramchal, Mishkanei Elyon 2:2 — The inner gates are like the outer gates, except that the outer gates have their Ulam inside and the inner gates outside.
+
+**Reading used here.** He makes the gates themselves fifty amos high. The gatehouses of the model stay at 25. The pillars stand within the front of the gatehouse, rise from the level of the outer court, and have four palms on a face. Those are choices of the model.
+
+<a id="ramchal_lishkos_hakodesh"></a>
+
+### Chambers on pillars beside the House · Ramchal · הלשכות הנסמכות על עמודים · רמח״ל
+
+Ramchal describes one block on each side of the House, as long as the House and fifty amos wide. Pillars within the long walls reach from the top storey to the ground. The top storey rests on them and is narrower. Kodshei Kodashim are eaten here, with the holiness of the inner court.
+
+**Each block 100 × 50 amos · three storeys · 48 × 24 m**
+
+- Yechezkel 42:3, 5–6 — Speaks of Atik facing Atik in three storeys, of shorter upper chambers, and of no pillars like those of the courts.
+- Ramchal, Mishkanei Elyon 1:8 — Three pillars enter the thickness of the wall, one at each end and one in the middle, and three stand in the wall opposite. The walls of the upper chambers rest on them.
+- Ramchal, Mishkanei Elyon 1:9 — Five amos lie between the chambers and Beis HaChalifos, and twenty between them and the building. One door opens to the court and one to the space beside the House.
+- Ramchal, Mishkanei Elyon 1:10 — Places the baking of the Minchah and the cooking of Kodshei Kodashim in the north, at the end of the chambers.
+
+**Reading used here.** He explains that these pillars differ from those of the courts because they enter the wall and hold up the building. Storeys of eight amos, a setback of two, pillars of four amos, and the windows and doors are choices of the model. The fifty amos are measured over the pillars.
 
 [Back to the index](#find-a-detail)
 
