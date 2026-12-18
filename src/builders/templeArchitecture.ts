@@ -129,7 +129,7 @@ const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>
   // Brushed, warmer old gold on the grounds of the walls and the hollows of the ceilings.
   inSatin: { shade: 0.9, rough: 1.8, tint: [1, 0.92, 0.78] },
   // A quiet floor, so the vessels on it stand out.
-  inFloor: { shade: 0.78, rough: 1.55, tint: [1, 0.95, 0.86] },
+  inFloor: { shade: 0.78, rough: 1.7, tint: [1, 0.95, 0.86] },
   // The carved figures and the plaques have the highest polish.
   inCarved: { rough: 1.05 },
 };
@@ -156,6 +156,7 @@ function createPalette(library: MaterialLibrary): Palette {
     const { shade = 1, rough, tint } = FINISH[mat] ?? {};
     copy.map = source.map;
     copy.normalMap = source.normalMap;
+    if (mat === 'inFloor') copy.normalScale.copy(source.normalScale).multiplyScalar(0.16);
     copy.aoMap = source.aoMap;
     copy.roughnessMap = source.roughnessMap;
     copy.metalnessMap = source.metalnessMap;
