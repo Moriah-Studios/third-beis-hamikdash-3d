@@ -622,7 +622,7 @@ export function buildHuldahInterior(
     instances(extrude(archSection(hw - 0.11, VAULT_RISE - 0.13, 0.23, 0, Math.PI), 0.24).translate(0, 0, -0.12), trim, poses);
   }
 
-  const lamps: Pose[] = [], flames: Pose[] = [], corbels: Pose[] = [], glowPoses: Pose[] = [];
+  const lamps: Pose[] = [], brackets: Pose[] = [], flames: Pose[] = [], haloPoses: Pose[] = [], corbels: Pose[] = [], glowPoses: Pose[] = [];
   for (const [front, back] of baysForWalls) {
     const hall = front > hallEnd;
     const d = (front + back) / 2;
@@ -655,41 +655,67 @@ export function buildHuldahInterior(
       add(extrude(niche, 0.48).rotateY(s * Math.PI / 2).translate(wallX - s * 0.012, 0, d));
       corbels.push([wallX + s * 0.21, y - 0.15, d, 0.43, 0.19, 0.36, 0]);
       lamps.push([wallX + s * 0.18, y, d, 1, 1, 1, -s * Math.PI / 2]);
-      flames.push([wallX + s * 0.10, y + 0.175, d, 1, 1, 1, 0]);
-      glowPoses.push([wallX + s * 0.443, y + 0.26, d, 0.65, 0.95, 1, -s * Math.PI / 2]);
+      brackets.push([wallX + s * 0.09, y - 0.04, d, 1, 1, 1, -s * Math.PI / 2]);
+      flames.push([wallX + s * 0.10, y + 0.14, d, 1, 1, 1, 0]);
+      haloPoses.push([wallX + s * 0.11, y + 0.19, d, 0.52, 0.56, 1, -s * Math.PI / 2]);
+      glowPoses.push([wallX + s * 0.443, y + 0.26, d, 0.78, 1.05, 1, -s * Math.PI / 2]);
     }
   }
 
   instances(new THREE.BoxGeometry(), trim, corbels);
+  // Warm bronze wall brackets supporting each clay oil lamp inside its arched niche (1 instanced draw call).
+  const bronze = material(Object.assign(stoneMaterial({ color: 0x6f4d28, roughness: 0.42, metalness: 0.78 }), { defines: { TB_NO_POINT_LIGHTS: '' } }));
+  const bracketParts = [
+    new THREE.BoxGeometry(0.18, 0.28, 0.035).translate(0, -0.02, -0.14).toNonIndexed(),
+    new THREE.BoxGeometry(0.05, 0.04, 0.24).translate(0, -0.09, -0.03).toNonIndexed(),
+    new THREE.TorusGeometry(0.11, 0.018, 6, 14).rotateX(Math.PI / 2).translate(0, -0.02, 0.07).toNonIndexed(),
+  ];
+  const bracketGeo = mergeGeometries(bracketParts, false)!;
+  for (const p of bracketParts) p.dispose();
+  instances(bracketGeo, bronze, brackets);
   instances(new THREE.LatheGeometry([
     new THREE.Vector2(0, -0.061), new THREE.Vector2(0.095, -0.061), new THREE.Vector2(0.143, -0.018),
     new THREE.Vector2(0.143, 0.031), new THREE.Vector2(0.105, 0.061), new THREE.Vector2(0.03, 0.065),
   ], 16).scale(1, 1, 1.36), clay, lamps);
-  const cone = new THREE.ConeGeometry(0.041, 0.20, 8).scale(0.86, 1, 1);
+  // Sculpted teardrop oil flame (replaces flat pale-ivory cone) with warm amber emissive glow.
+  const teardrop = new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, -0.04),
+    new THREE.Vector2(0.032, -0.02),
+    new THREE.Vector2(0.044, 0.02),
+    new THREE.Vector2(0.036, 0.075),
+    new THREE.Vector2(0.019, 0.135),
+    new THREE.Vector2(0.005, 0.185),
+    new THREE.Vector2(0.001, 0.205),
+  ], 10).scale(0.92, 1, 0.92);
   if (owner.flameParts) {
     for (const [u, y, d] of flames) {
-      const g = cone.clone().translate(u, y, d).applyMatrix4(group.matrix);
+      const g = teardrop.clone().translate(u, y, d).applyMatrix4(group.matrix);
       const raw = g.toNonIndexed();
       g.dispose();
       owner.flameParts.push(raw);
     }
-    cone.dispose();
+    teardrop.dispose();
   } else {
-    instances(cone, material(stoneMaterial({ color: 0xffd893, emissive: 0xffa033, emissiveIntensity: 2 })), flames);
+    instances(teardrop, material(stoneMaterial({ color: 0xffd27a, emissive: 0xff7b14, emissiveIntensity: 2.35 })), flames);
   }
 
   const glow = canvas2d(128);
   const gradient = glow.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gradient.addColorStop(0, 'rgba(255,255,255,0.95)');
-  gradient.addColorStop(0.4, 'rgba(255,255,255,0.42)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  gradient.addColorStop(0, 'rgba(255,215,125,0.95)');
+  gradient.addColorStop(0.32, 'rgba(255,145,45,0.52)');
+  gradient.addColorStop(0.68, 'rgba(255,95,18,0.16)');
+  gradient.addColorStop(1, 'rgba(255,70,0,0)');
   glow.fillStyle = gradient;
   glow.fillRect(0, 0, 128, 128);
   const texture = new THREE.CanvasTexture(glow.canvas);
+  const haloMat = material(Object.assign(new THREE.MeshBasicMaterial({
+    map: texture, color: 0xffaa44, transparent: true, opacity: 0.72, depthWrite: false, blending: THREE.AdditiveBlending,
+  }), { defines: { TB_NO_POINT_LIGHTS: '' } }));
   const spill = material(Object.assign(new THREE.MeshBasicMaterial({
-    map: texture, color: 0xffb96c, transparent: true, opacity: 0.34, depthWrite: false,
+    map: texture, color: 0xff9a3c, transparent: true, opacity: 0.44, depthWrite: false,
   }), { defines: { TB_NO_POINT_LIGHTS: '' } }));
   spill.addEventListener('dispose', () => texture.dispose());
+  instances(new THREE.PlaneGeometry(), haloMat, haloPoses);
   instances(new THREE.PlaneGeometry(), spill, glowPoses);
 
   const decalStart = start + 0.04;

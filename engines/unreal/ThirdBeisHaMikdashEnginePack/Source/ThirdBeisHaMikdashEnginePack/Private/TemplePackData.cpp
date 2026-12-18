@@ -174,7 +174,24 @@ static TArray<J> Records(J V, std::initializer_list<const char *> Keys)
 }
 static FString Cite(J V)
 {
-    return V.Get("work") + TEXT(" ") + V.Get("ref") + TEXT(" ") + V.Get("note");
+    if (!V.Has())
+        return FString();
+    if (V.V->Type == EJson::String)
+        return V.Str();
+    if (V.V->Type == EJson::Object)
+        return (V.Get("work") + TEXT(" ") + V.Get("ref") + TEXT(" ") + V.Get("note")).TrimStartAndEnd();
+    return FString();
+}
+static TArray<J> CiteList(J V)
+{
+    TArray<J> Out;
+    if (!V.Has())
+        return Out;
+    if (V.V->Type == EJson::Array)
+        return V.List();
+    if (V.V->Type == EJson::String || V.V->Type == EJson::Object)
+        Out.Add(V);
+    return Out;
 }
 static FTempleKorbanosLaw Law(J V)
 {
@@ -656,8 +673,8 @@ bool FTempleData::Read(const FString &Root, FString &Error)
                 J PresetHe = PresetVal["he"];
                 Preset.Name = Label(PresetEn["name"].Str(), PresetHe["name"].Str());
                 Preset.Summary = Label(PresetEn.Get("summary"), PresetHe.Get("summary"));
-                auto PresetEnCites = PresetEn["citations"].List(true);
-                auto PresetHeCites = PresetHe["citations"].List(true);
+                auto PresetEnCites = CiteList(PresetEn["citations"]);
+                auto PresetHeCites = CiteList(PresetHe["citations"]);
                 for (int32 CiteIdx = 0; CiteIdx < FMath::Max(PresetEnCites.Num(), PresetHeCites.Num()); ++CiteIdx)
                     Preset.Citations.Add(Label(PresetEnCites.IsValidIndex(CiteIdx) ? Cite(PresetEnCites[CiteIdx]) : FString(),
                                                PresetHeCites.IsValidIndex(CiteIdx) ? Cite(PresetHeCites[CiteIdx]) : FString()));

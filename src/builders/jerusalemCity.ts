@@ -168,6 +168,35 @@ const LANDMARK_ROADS = [
   [EZRA_PROMENADE_PATH, 3.75 + 4.0],
 ] as const;
 
+// Narrow Old City street-lane clearances (~10 m west of the Western Wall) outside
+// Ablution, Cotton Merchants', Iron, Inspector's, and Ghawanima Gates so J3DB houses never bury them.
+const WESTERN_GATE_LANES: readonly (readonly [ax: number, az: number, bx: number, bz: number])[] = (() => {
+  const { bend, nw, wilson } = HERODIAN_WORLD_METERS;
+  const dx = nw[0] - bend[0];
+  const dz = nw[1] - bend[1];
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  // Normal pointing outward WEST (-X) along bend -> nw
+  const nx = -uz, nz = ux;
+  const uWilsonUp = (wilson[0] - bend[0]) * ux + (wilson[1] - bend[1]) * uz;
+  const laneLen = 14.0;
+  return [48.0, 86.0, 138.0, 196.0, 258.0].map((off) => {
+    const u = uWilsonUp + off;
+    const gx = bend[0] + ux * u;
+    const gz = bend[1] + uz * u;
+    const dir = nx < 0 ? 1 : -1;
+    return [gx, gz, gx + dir * nx * laneLen, gz + dir * nz * laneLen] as const;
+  });
+})();
+
+function nearWesternGateLane(x: number, z: number, pad: number): boolean {
+  const halfLane = 5.2 + Math.min(pad, 4.5);
+  for (const [ax, az, bx, bz] of WESTERN_GATE_LANES) {
+    if (nearSegment(x, z, ax, az, bx, bz, halfLane)) return true;
+  }
+  return false;
+}
+
 function nearArchaeologicalLandmark(x: number, z: number, pad: number): boolean {
   for (const [x0, x1, z0, z1] of LANDMARK_BOUNDS) {
     if (x >= x0 - pad && x <= x1 + pad && z >= z0 - pad && z <= z1 + pad) return true;
@@ -1491,7 +1520,12 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       !(distFromOrigin <= 1200 && buildingHeight >= 14) &&
       buildingHeight < 26 &&
       towerMix <= 0.25;
-    if (isFarLowRise || nearArchaeologicalLandmark(cx, cz, radius) || modernPerimeter(true).nearest(cx, cz, radius + 7)) {
+    if (
+      isFarLowRise ||
+      nearArchaeologicalLandmark(cx, cz, radius) ||
+      nearWesternGateLane(cx, cz, radius) ||
+      modernPerimeter(true).nearest(cx, cz, radius + 7)
+    ) {
       off += n * 4 + triCount * 3;
       continue;
     }

@@ -665,20 +665,49 @@ class Court {
 
 function retainingWalls(stone: Masonry) {
   const top = esplanade + 1.5
-  function wall(a: Point, b: Point, battlements: readonly [number, number]) {
+  const westLowLen = distance(sw, bend)
+  const wilsonPt = between(sw, bend, (1956 - 1428) / (1956 - 1440))
+  const wilsonFromBend = distance(bend, wilsonPt)
+  function wall(a: Point, b: Point, battlements: readonly [number, number], gaps: readonly (readonly [number, number])[] = []) {
     const length = distance(a, b)
     stone.orient().use(HERODIAN, 0xffffff).face(b, a, foundation, top)
     stone.orient(a[0], a[1], bearing(a, b))
     // The frame runs along the wall with the Mount on its +Z side.
-    stone.use(ASHLAR, LIMESTONE).box(length / 2, esplanade - 0.3, 0.85, length, 1.8, 1.5)
-    stone.use(DRESSED, PALE).box(length / 2, top, 0.7, length + 0.4, 0.28, 2)
-    for (let u = battlements[0] * length + 1; u < battlements[1] * length; u += 3.1) stone.box(u, top + 0.28, 0.35, 1.6, 1, 0.7)
+    const sorted = [...gaps].sort((p, q) => p[0] - q[0])
+    const emit = (u0: number, u1: number) => {
+      const segLen = u1 - u0
+      if (segLen <= 0.15) return
+      const um = (u0 + u1) * 0.5
+      stone.use(ASHLAR, LIMESTONE).box(um, esplanade - 0.3, 0.85, segLen, 1.8, 1.5)
+      stone.use(DRESSED, PALE).box(um, top, 0.7, segLen + 0.08, 0.28, 2)
+    }
+    let cursor = 0
+    for (const [g0, g1] of sorted) {
+      emit(cursor, Math.max(cursor, g0))
+      cursor = Math.max(cursor, g1)
+    }
+    emit(cursor, length)
+    for (let u = battlements[0] * length + 1; u < battlements[1] * length; u += 3.1) {
+      if (sorted.some(([g0, g1]) => u + 0.8 > g0 && u - 0.8 < g1)) continue
+      stone.use(DRESSED, PALE).box(u, top + 0.28, 0.35, 1.6, 1, 0.7)
+    }
   }
   wall(nw, ne, [0, 0])
   wall(ne, se, [0.02, 0.99])
   wall(se, sw, [0, 0.36])
-  wall(sw, bend, [0, 0])
-  wall(bend, nw, [0, 0])
+  // Cut parapet openings for all 7 Western Wall esplanade gates (Mughrabi, Chain, Ablution, Cotton, Iron, Inspector, Ghawanima).
+  wall(sw, bend, [0, 0], [
+    [82.0 - 2.4, 82.0 + 2.4], // Mughrabi Gate
+    [westLowLen - 4.5, westLowLen], // Chain Gate south wing
+  ])
+  wall(bend, nw, [0, 0], [
+    [0, wilsonFromBend + 7.5], // Chain Gate
+    [wilsonFromBend + 48.0 - 2.4, wilsonFromBend + 48.0 + 2.4], // Ablution Gate (Bab al-Mathara)
+    [wilsonFromBend + 86.0 - 2.8, wilsonFromBend + 86.0 + 2.8], // Cotton Merchants' Gate
+    [wilsonFromBend + 138.0 - 2.4, wilsonFromBend + 138.0 + 2.4], // Iron Gate
+    [wilsonFromBend + 196.0 - 2.4, wilsonFromBend + 196.0 + 2.4], // Inspector's Gate
+    [wilsonFromBend + 258.0 - 2.4, wilsonFromBend + 258.0 + 2.4], // Ghawanima Gate
+  ])
   stone.orient()
 }
 
@@ -785,16 +814,17 @@ function westernWall(stone: Masonry) {
     leaves = 2,
     arched = true,
     blocked = false,
+    bothSides = false,
   ) => {
-    const revealD = 0.72;
+    const revealD = bothSides ? 1.85 : 0.72;
     const zBack = recessZ + 0.42;
     const springH = arched ? Math.max(0.8, height - halfW) : height;
     // Recessed inner stone reveal jambs + stone threshold sill.
     stone.use(DRESSED, 0xb8a686);
     for (const side of [-1, 1]) {
-      stone.box(side * (halfW - 0.14), base, recessZ + revealD * 0.25, 0.28, springH + 0.1, revealD);
+      stone.box(side * (halfW - 0.14), base, bothSides ? zBack - 0.04 : recessZ + revealD * 0.25, 0.28, springH + 0.1, revealD);
     }
-    stone.use(DRESSED, 0xcebca0).box(0, base - 0.08, recessZ + 0.08, halfW * 2 + 0.3, 0.22, 0.85);
+    stone.use(DRESSED, 0xcebca0).box(0, base - 0.08, bothSides ? zBack - 0.04 : recessZ + 0.08, halfW * 2 + 0.3, 0.22, bothSides ? revealD + 0.12 : 0.85);
     if (blocked) {
       // Stepped coursed Herodian blocking masonry (no flat void).
       const courses = Math.max(3, Math.round(height / 1.18));
@@ -812,39 +842,44 @@ function westernWall(stone: Masonry) {
       stone.use(DRESSED, 0x4b4032).box(0, base + height - 0.16, zBack - 0.16, halfW * 2 - 0.48, 0.14, 0.22);
       return;
     }
-    // Recessed warm-shadowed limestone tympanum + iron/timber transom grille backing the arched head.
-    if (arched) {
+    // Recessed warm-shadowed limestone tympanum backing the arched head (omitted on two-sided gates so +Z plaza side sees the full arch & fanlight).
+    if (arched && !bothSides) {
       stone.use(DRESSED, 0x6c5e4c).panel(0, base + 0.1, zBack + 0.14, halfW * 2 - 0.32, height - 0.1, Math.PI);
     }
     const leafSpan = halfW * 2 - 0.58;
     const leafH = arched ? springH + Math.min(0.45, halfW * 0.18) : height - 0.2;
     const leafW = leafSpan / leaves;
     const leafZ = zBack - 0.04;
+    const leafThick = bothSides ? 0.22 : 0.14;
+    const faceSigns = bothSides ? ([-1, 1] as const) : ([-1] as const);
     // Weathered cedar door leaves.
     for (let i = 0; i < leaves; i++) {
       const lx = -leafSpan * 0.5 + (i + 0.5) * leafW;
-      stone.use(DRESSED, i % 2 === 0 ? 0x4a3626 : 0x433022).box(lx, base + 0.14, leafZ, leafW - 0.06, leafH, 0.14);
-      // Recessed vertical center/plank seams.
-      stone.use(DRESSED, 0x2a1f16).box(lx, base + 0.14, leafZ - 0.075, 0.04, leafH, 0.02);
-      // Three iron strap hinges / lock rails per leaf + bronze dome studs.
-      for (const f of [0.16, 0.5, 0.84]) {
-        const sy = base + 0.14 + leafH * f;
-        stone.use(DRESSED, 0x2f2a26).box(lx, sy - 0.08, leafZ - 0.085, leafW - 0.08, 0.16, 0.035);
-        for (const sf of [-0.34, 0, 0.34]) {
-          stone.use(DRESSED, 0x8c6d3f).box(lx + sf * leafW, sy - 0.035, leafZ - 0.11, 0.07, 0.07, 0.035);
+      stone.use(DRESSED, i % 2 === 0 ? 0x4a3626 : 0x433022).box(lx, base + 0.14, leafZ, leafW - 0.06, leafH, leafThick);
+      for (const fz of faceSigns) {
+        const faceZ = leafZ + fz * (leafThick * 0.5 + 0.006);
+        // Recessed vertical center/plank seams.
+        stone.use(DRESSED, 0x2a1f16).box(lx, base + 0.14, faceZ, 0.04, leafH, 0.02);
+        // Three iron strap hinges / lock rails per leaf + bronze dome studs.
+        for (const f of [0.16, 0.5, 0.84]) {
+          const sy = base + 0.14 + leafH * f;
+          stone.use(DRESSED, 0x2f2a26).box(lx, sy - 0.08, faceZ + fz * 0.012, leafW - 0.08, 0.16, 0.035);
+          for (const sf of [-0.34, 0, 0.34]) {
+            stone.use(DRESSED, 0x8c6d3f).box(lx + sf * leafW, sy - 0.035, faceZ + fz * 0.035, 0.07, 0.07, 0.035);
+          }
         }
       }
     }
     // Center meeting stile shadow seam for double leaves.
     if (leaves >= 2) {
-      stone.use(DRESSED, 0x211912).box(0, base + 0.14, leafZ - 0.08, 0.08, leafH, 0.04);
+      stone.use(DRESSED, 0x211912).box(0, base + 0.14, leafZ, 0.08, leafH, leafThick + 0.06);
     }
     // Upper transom lintel beam + vertical/horizontal fanlight grille under the arch.
     if (arched) {
       const transY = base + 0.14 + leafH;
       const archCrownY = base + height - 0.18;
       const tympH = Math.max(0.2, archCrownY - transY);
-      stone.use(DRESSED, 0x3b2c1e).box(0, transY, leafZ - 0.02, leafSpan + 0.12, 0.24, 0.22);
+      stone.use(DRESSED, 0x3b2c1e).box(0, transY, leafZ, leafSpan + 0.12, 0.24, leafThick + 0.08);
       // Vertical iron/timber fanlight bars clipped neatly beneath the semicircular arch profile.
       const barCount = Math.max(5, Math.round(leafSpan / 0.85));
       for (let b = 1; b < barCount; b++) {
@@ -852,23 +887,25 @@ function westernWall(stone: Masonry) {
         const frac = Math.min(0.98, Math.abs(bx) / (halfW - 0.2));
         const maxBarH = Math.sqrt(Math.max(0, 1 - frac * frac)) * tympH - 0.06;
         if (maxBarH > 0.25) {
-          stone.use(DRESSED, 0x2c2621).box(bx, transY + 0.22, leafZ + 0.04, 0.09, maxBarH, 0.08);
+          stone.use(DRESSED, 0x2c2621).box(bx, transY + 0.22, leafZ, 0.09, maxBarH, 0.08);
         }
       }
       // Mid-tympanum horizontal transom tie rail.
       if (tympH > 1.2) {
         const railY = transY + tympH * 0.48;
         const railHalf = Math.sqrt(Math.max(0, 1 - 0.48 * 0.48)) * (halfW - 0.24);
-        stone.use(DRESSED, 0x3b2c1e).box(0, railY, leafZ + 0.02, railHalf * 2, 0.16, 0.12);
+        stone.use(DRESSED, 0x3b2c1e).box(0, railY, leafZ, railHalf * 2, 0.16, 0.12);
       }
-      // Subtle recessed pale inner arch reveal molding.
+      // Subtle recessed pale inner arch reveal molding on west (-Z) and, for two-sided gates, east (+Z) too.
       stone.use(DRESSED, 0xb8a686).arch(0, base + springH, zBack - 0.26, halfW - 0.22, 0.34, 0, height - springH - 0.12, 10);
+      if (bothSides) {
+        stone.use(DRESSED, 0xb8a686).arch(0, base + springH, zBack + 0.26, halfW - 0.22, 0.34, 0, height - springH - 0.12, 10);
+      }
     }
   };
 
-  // Deep recessed warm-stone gate passage & bronze-studded twin cedar/iron doors inside Chain Gate.
-  stone.use(DRESSED, 0x6a5c4a).box(0, plaza + 11.7, -0.15, 9.8, esplanade + 4.7 - (plaza + 11.7), 0.4);
-  recessedDoor(esplanade - 0.1, 4.4, 4.85, -1.05, 2, true, false);
+  // Deep recessed warm-stone gate passage & bronze-studded twin cedar/iron doors inside Chain Gate (visible from BOTH sides).
+  recessedDoor(esplanade - 0.1, 4.4, 4.85, -1.05, 2, true, false, true);
   // A low arcade closes the court on the north (recessed reveals, doors & fanlights facing plaza +Z).
   stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
   for (let i = 0; i < 7; i++) {
@@ -930,10 +967,10 @@ function westernWall(stone: Masonry) {
   stone.use(DRESSED, PALE).box(0, plaza + 7.3, -0.44, 7.5, 0.28, 0.88)
   // Mughrabi Gate (Shaar HaRambam) portal directly above Barclay's Gate + elevated ramp to the SW plaza.
   stone.use(ASHLAR, LIMESTONE)
-  for (const side of [-3.1, 3.1]) stone.box(side, esplanade, -0.5, 1.4, 5.3, 2.2)
-  stone.use(DRESSED, PALE).arch(0, esplanade + 2.2, -0.5, 2.4, 2.2, 0, 3.1, 10)
-  stone.box(0, esplanade + 5.3, -0.5, 7.9, 0.36, 2.6)
-  recessedDoor(esplanade, 2.35, 4.3, -0.62, 2, true, false)
+  for (const side of [-3.1, 3.1]) stone.box(side, esplanade, 0.2, 1.4, 5.3, 2.8)
+  stone.use(DRESSED, PALE).arch(0, esplanade + 2.2, 0.2, 2.4, 2.8, 0, 3.1, 10)
+  stone.box(0, esplanade + 5.3, 0.2, 7.9, 0.36, 3.1)
+  recessedDoor(esplanade, 2.35, 4.3, -0.22, 2, true, false, true)
   // Continuous sloped timber Mughrabi Ramp descending cleanly from the gate portal to a grounded plaza landing.
   const rampStartZ = -0.5
   const rampRun = 23.0
@@ -1005,18 +1042,60 @@ function westernWall(stone: Masonry) {
   recessedDoor(-14.8, 3.0, 7.5, -0.52, 2, false, true)
   stone.use(DRESSED, 0xdccba6).box(0, -7.3, -0.42, 7.4, 1.6, 0.84)
   stone.use(DRESSED, PALE).box(0, -5.7, -0.48, 7.7, 0.28, 0.96)
-  // Northern Western Wall gate portals (Cotton Merchants', Iron, Inspector's) along bend -> nw.
-  for (const [distM, halfW, archRise] of [[86.0, 2.8, 3.6], [138.0, 2.4, 3.0], [196.0, 2.4, 3.0]] as const) {
+  // All 5 Northern Western Wall gate portals (Ablution, Cotton Merchants', Iron, Inspector's, Ghawanima) along bend -> nw, visible from BOTH west & east faces.
+  for (const [distM, halfW, archRise] of [
+    [48.0, 2.4, 3.0],   // Ablution Gate (Bab al-Mathara), directly above Warren's Gate
+    [86.0, 2.8, 3.6],   // Cotton Merchants' Gate (Shaar HaKatanim)
+    [138.0, 2.4, 3.0],  // Iron Gate (Shaar HaBarzel)
+    [196.0, 2.4, 3.0],  // Inspector's Gate (Shaar HaNazir)
+    [258.0, 2.4, 3.0],  // Ghawanima Gate (Shaar Bani Ghanim)
+  ] as const) {
     const [gx, gz] = alongUpM(wilsonFromBend + distM)
     const springH = archRise * 0.58
     const totalH = springH + halfW + 0.65
     stone.orient(gx, gz, yawUp)
     stone.use(ASHLAR, LIMESTONE)
-    for (const side of [-halfW - 0.7, halfW + 0.7]) stone.box(side, esplanade, -0.5, 1.4, totalH, 2.2)
-    stone.use(DRESSED, PALE).arch(0, esplanade + springH, -0.5, halfW, 2.2, 0, halfW + 0.65, 10)
-    stone.box(0, esplanade + totalH, -0.5, (halfW + 1.5) * 2, 0.36, 2.6)
-    recessedDoor(esplanade, halfW - 0.05, springH + halfW - 0.1, -0.62, 2, true, false)
+    for (const side of [-halfW - 0.7, halfW + 0.7]) stone.box(side, esplanade, 0.35, 1.4, totalH, 2.7)
+    stone.use(DRESSED, PALE).arch(0, esplanade + springH, 0.35, halfW, 2.7, 0, halfW + 0.65, 10)
+    stone.box(0, esplanade + totalH, 0.35, (halfW + 1.5) * 2, 0.36, 3.0)
+    recessedDoor(esplanade, halfW - 0.05, springH + halfW - 0.1, -0.08, 2, true, false, true)
   }
+  // Jewish Quarter western entrance stairs descending into the west edge of the Kotel Prayer Plaza (with stepped cheek parapets).
+  const jqWestTop = prayerCourt[0]!
+  const jqWestBot = prayerCourt[prayerCourt.length - 1]!
+  const jqYaw = bearing(jqWestBot, jqWestTop)
+  const jqLen = distance(jqWestBot, jqWestTop)
+  stone.orient(jqWestBot[0], jqWestBot[1], jqYaw)
+  for (const [uCenter, stairW] of [[jqLen * 0.28, 10.0], [jqLen * 0.68, 12.0]] as const) {
+    const footY = prayerLevel(jqWestBot[0])
+    const topY = footY + 7.2
+    const steps = 18
+    const westZ = -12.0
+    const eastZ = 0.2
+    for (let i = 0; i < steps; i++) {
+      const f0 = i / steps
+      const f1 = (i + 1) / steps
+      const sz = westZ + (f0 + f1) * 0.5 * (eastZ - westZ)
+      const treadD = (eastZ - westZ) / steps
+      const sy = topY - f0 * (topY - footY)
+      stone.use(ASHLAR, LIMESTONE).box(uCenter, footY - 1.5, sz, stairW, Math.max(0.2, sy - (footY - 1.5)), treadD + 0.04)
+      stone.use(DRESSED, PALE).box(uCenter, sy - 0.08, sz, stairW - 0.08, 0.1, treadD + 0.05)
+      for (const s of [-1, 1] as const) {
+        stone.use(ASHLAR, 0xcab99c).box(uCenter + s * (stairW * 0.5 + 0.42), footY - 1.5, sz, 0.84, sy + 1.15 - (footY - 1.5), treadD + 0.04)
+      }
+    }
+    stone.use(DRESSED, PALE).box(uCenter, footY - 1.5, westZ - 2.0, stairW + 1.68, topY - (footY - 1.5), 4.0)
+  }
+  // Dung Gate / southern plaza entrance opening (dressed stone gate piers & paved approach apron on south edge of Kotel Plaza).
+  const dgMid = between(photo(308, 1748), photo(436, 1748), 0.56)
+  const dgYaw = bearing(photo(308, 1748), photo(436, 1748))
+  const dgY = prayerLevel(dgMid[0])
+  stone.orient(dgMid[0], dgMid[1], dgYaw)
+  for (const s of [-1, 1] as const) {
+    stone.use(ASHLAR, LIMESTONE).box(s * 6.8, dgY - 1.0, 0.2, 1.35, 3.6, 1.45)
+    stone.use(DRESSED, PALE).box(s * 6.8, dgY + 2.6, 0.2, 1.72, 0.3, 1.8)
+  }
+  stone.use(DRESSED, 0xd8cbb2).box(0, dgY - 0.25, -4.2, 12.6, 0.3, 9.0)
   stone.orient()
 }
 
@@ -1071,10 +1150,14 @@ function gateOfMercy(stone: Masonry) {
 
 /** A low kerb around both lower courts, with a retaining face down to the hill. */
 function lowerKerbs(stone: Masonry) {
-  function kerb(a: Point, b: Point, level: (x: number, z: number) => number, depth: number) {
+  function kerb(a: Point, b: Point, level: (x: number, z: number) => number, depth: number, gaps: readonly (readonly [number, number])[] = []) {
     const steps = Math.max(1, Math.ceil(distance(a, b) / 14))
+    const total = distance(a, b)
     for (let i = 0; i < steps; i++) {
-      const p = between(a, b, i / steps), q = between(a, b, (i + 1) / steps)
+      const f0 = i / steps, f1 = (i + 1) / steps
+      const midU = (f0 + f1) * 0.5 * total
+      if (gaps.some(([g0, g1]) => midU >= g0 && midU <= g1)) continue
+      const p = between(a, b, f0), q = between(a, b, f1)
       const [yp, yq] = [level(...p), level(...q)]
       stone.orient().use(ASHLAR, LIMESTONE).face(q, p, yq - depth, yq + 0.55, yp - depth, yp + 0.55)
       const run = distance(p, q), slope = Math.atan2(yq - yp, run)
@@ -1082,7 +1165,16 @@ function lowerKerbs(stone: Masonry) {
         .add(new THREE.BoxGeometry(run / Math.cos(slope) + 0.1, 0.6, 0.9).rotateZ(slope), run / 2, (yp + yq) / 2 + 0.4, 0.4)
     }
   }
-  for (let i = 2; i < prayerCourt.length; i++) kerb(prayerCourt[i]!, prayerCourt[(i + 1) % prayerCourt.length]!, prayerLevel, 26)
+  const dgEdgeLen = distance(prayerCourt[5]!, prayerCourt[6]!)
+  const jqEdgeLen = distance(prayerCourt[6]!, prayerCourt[0]!)
+  for (let i = 2; i < prayerCourt.length; i++) {
+    const gaps = i === 5
+      ? [[dgEdgeLen * 0.44 - 7.0, dgEdgeLen * 0.44 + 7.0] as const]
+      : i === 6
+        ? [[jqEdgeLen * 0.28 - 5.5, jqEdgeLen * 0.28 + 5.5] as const, [jqEdgeLen * 0.68 - 6.5, jqEdgeLen * 0.68 + 6.5] as const]
+        : []
+    kerb(prayerCourt[i]!, prayerCourt[(i + 1) % prayerCourt.length]!, prayerLevel, 26, gaps)
+  }
   const edge = [photo(1636, 1931.5), photo(1590, 2042), photo(440, 2042), photo(440, 1957), photo(486, 1700), photo(610, 1692)]
   for (let i = 0; i + 1 < edge.length; i++) kerb(edge[i]!, edge[i + 1]!, groundAt, 5)
 }

@@ -207,7 +207,103 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   const stoneParts: THREE.BufferGeometry[] = [];
   const paveParts: THREE.BufferGeometry[] = [];
   const accentParts: THREE.BufferGeometry[] = [];
+  const doorParts: THREE.BufferGeometry[] = [];
   const sconceParts: THREE.BufferGeometry[] = [];
+
+  // Colored segment box helper (non-indexed + linear vertex color, no UV needed) for merged dark-cedar/iron/bronze doors.
+  const tmpColor = new THREE.Color();
+  const addColoredSegmentBox = (
+    target: THREE.BufferGeometry[],
+    a: Point2,
+    b: Point2,
+    u0: number,
+    u1: number,
+    y0: number,
+    y1: number,
+    c0: number,
+    c1: number,
+    hex: number,
+  ): void => {
+    const lu = u1 - u0;
+    const ly = y1 - y0;
+    const lc = c1 - c0;
+    if (lu < 0.01 || ly < 0.01 || lc < 0.01) return;
+    const yaw = segmentBearing(a, b);
+    const ux = Math.cos(yaw), uz = -Math.sin(yaw);
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    const um = (u0 + u1) * 0.5;
+    const cm = (c0 + c1) * 0.5;
+    const wx = a[0] + ux * um + nx * cm;
+    const wz = a[1] + uz * um + nz * cm;
+    const g = new THREE.BoxGeometry(lu, ly, lc).rotateY(yaw).translate(wx, (y0 + y1) * 0.5, wz).toNonIndexed();
+    tmpColor.setHex(hex);
+    const count = g.getAttribute('position').count;
+    const col = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      col[i * 3] = tmpColor.r;
+      col[i * 3 + 1] = tmpColor.g;
+      col[i * 3 + 2] = tmpColor.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    target.push(g);
+  };
+
+  // Both-sided recessed dark-cedar double-leaf arched gate door with iron strap hinges, bronze studs, and fanlight grille.
+  const addBothSidedGateDoor = (a: Point2, b: Point2, uGate: number, hw: number, baseY: number, springH: number, rise: number): void => {
+    const doorW = Math.max(0.8, hw - 0.12);
+    const leafSpan = doorW * 2;
+    const leafH = springH + Math.min(0.28, rise * 0.18);
+    const archCrown = baseY + springH + rise - 0.14;
+    const leafW = leafSpan * 0.5;
+    // Dressed stone inner threshold sill & jamb reveal cheeks spanning both west (-c) and east (+c) faces
+    addSegmentBox(paveParts, a, b, uGate - hw - 0.08, uGate + hw + 0.08, baseY - 0.02, baseY + 0.12, -0.58, 1.98, 3.6);
+    for (const s of [-1, 1] as const) {
+      const j0 = s < 0 ? uGate - hw - 0.04 : uGate + doorW;
+      const j1 = s < 0 ? uGate - doorW : uGate + hw + 0.04;
+      addSegmentBox(paveParts, a, b, j0, j1, baseY + 0.12, baseY + springH, -0.50, 1.92, 3.6);
+    }
+    // Recessed dark-cedar double leaves (centered at c = 0.70 so both -c west and +c east show deep ~1.1 m reveals)
+    for (const s of [-1, 1] as const) {
+      const u0 = s < 0 ? uGate - doorW + 0.02 : uGate + 0.03;
+      const u1 = s < 0 ? uGate - 0.03 : uGate + doorW - 0.02;
+      addColoredSegmentBox(doorParts, a, b, u0, u1, baseY + 0.12, baseY + leafH, 0.58, 0.82, s < 0 ? 0x47311f : 0x3e2a1b);
+      // Center plank seam & vertical stile
+      const uMid = (u0 + u1) * 0.5;
+      for (const [c0, c1] of [[0.56, 0.585], [0.815, 0.84]] as const) {
+        addColoredSegmentBox(doorParts, a, b, uMid - 0.025, uMid + 0.025, baseY + 0.12, baseY + leafH, c0, c1, 0x22170f);
+      }
+      // Three iron strap hinges & bronze dome studs on BOTH west and east faces
+      for (const f of [0.16, 0.5, 0.84]) {
+        const sy = baseY + 0.12 + (leafH - 0.12) * f;
+        for (const [c0, c1, s0, s1] of [[0.545, 0.58, 0.525, 0.555], [0.82, 0.855, 0.845, 0.875]] as const) {
+          addColoredSegmentBox(doorParts, a, b, u0 + 0.04, u1 - 0.04, sy - 0.075, sy + 0.075, c0, c1, 0x2a2520);
+          for (const sf of [-0.32, 0, 0.32]) {
+            const su = uMid + sf * leafW;
+            addColoredSegmentBox(doorParts, a, b, su - 0.038, su + 0.038, sy - 0.038, sy + 0.038, s0, s1, 0xa88242);
+          }
+        }
+      }
+    }
+    // Center meeting stile shadow seam
+    addColoredSegmentBox(doorParts, a, b, uGate - 0.035, uGate + 0.035, baseY + 0.12, baseY + leafH, 0.555, 0.845, 0x1d140e);
+    // Transom lintel beam & vertical bronze-iron fanlight grille under the semicircular arch (open sky/depth visible from both sides)
+    const transY = baseY + leafH;
+    addColoredSegmentBox(doorParts, a, b, uGate - doorW - 0.04, uGate + doorW + 0.04, transY, transY + 0.22, 0.56, 0.84, 0x352518);
+    const barCount = Math.max(5, Math.round(leafSpan / 0.78));
+    for (let i = 1; i < barCount; i++) {
+      const bu = uGate - doorW + (i / barCount) * leafSpan;
+      const frac = Math.min(0.96, Math.abs(bu - uGate) / Math.max(0.2, hw - 0.12));
+      const archY = baseY + springH + Math.sqrt(Math.max(0, 1 - frac * frac)) * rise - 0.08;
+      if (archY > transY + 0.3) {
+        addColoredSegmentBox(doorParts, a, b, bu - 0.042, bu + 0.042, transY + 0.20, Math.min(archCrown, archY), 0.65, 0.75, 0x26201b);
+      }
+    }
+    if (archCrown - transY > 0.95) {
+      const midRailY = transY + (archCrown - transY) * 0.52;
+      const railHalf = Math.sqrt(Math.max(0, 1 - 0.52 * 0.52)) * doorW;
+      addColoredSegmentBox(doorParts, a, b, uGate - railHalf, uGate + railHalf, midRailY - 0.06, midRailY + 0.06, 0.64, 0.76, 0x3a291b);
+    }
+  };
 
   // Project a point onto segment a -> b
   const proj = (a: Point2, b: Point2, p: Point2): number => {
@@ -312,9 +408,11 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   const uWilsonUp = proj(bend, nw, wilson);
   const uRobinson = proj(sw, bend, robinson);
   const uBarclay = 82.0; // Barclay's Gate & Mughrabi Gate directly above it (82 m N of sw along sw -> bend)
+  const uAblution = uWilsonUp + 48.0; // Ablution Gate (Bab al-Mathara), directly above Warren's Gate
   const uCotton = uWilsonUp + 86.0; // Cotton Merchants' Gate (Shaar HaKatanim)
   const uIron = uWilsonUp + 138.0; // Iron Gate (Shaar HaBarzel)
   const uInspector = uWilsonUp + 196.0; // Inspector's Gate (Shaar HaNazir)
+  const uGhawanima = uWilsonUp + 258.0; // Ghawanima Gate (Shaar Bani Ghanim), near NW corner
   const { shushan } = HERODIAN_WORLD_METERS;
   const uEastGate = proj(ne, se, shushan); // Axial Third Temple East Gate & Parah Adumah bridgehead (z = 0)
   const uStream = proj(ne, se, [shushan[0] - 0.19, 10.26 * AMAH]); // Yechezkel 47 living stream sluice south of bridge (z ≈ +10.3 amos)
@@ -325,9 +423,11 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   addParapetWall(sw, bend, [[uBarclay - 2.4, uBarclay + 2.4], [uWilson - 7.5, uWilson + 7.5]]);
   addParapetWall(bend, nw, [
     [0, uWilsonUp + 7.5],
+    [uAblution - 2.4, uAblution + 2.4],
     [uCotton - 2.8, uCotton + 2.8],
     [uIron - 2.4, uIron + 2.4],
     [uInspector - 2.4, uInspector + 2.4],
+    [uGhawanima - 2.4, uGhawanima + 2.4],
   ]);
 
   // 4b. Western Wall Entrances & Herodian Courses (OUTWARD WEST = -c on both sw->bend and bend->nw)
@@ -357,9 +457,10 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const mgSpring = ESPLANADE_Y + 2.4;
     const mgRise = 1.45;
     const mgTop = mgSpring + mgRise + 0.65;
-    // Open-centered stone archway hood spanning the parapet gap
+    // Open-centered stone archway hood spanning the parapet gap + both-sided dark-cedar double doors
     addSegmentExtrusion(stoneParts, sw, bend, vaultArchShape(mgHW, mgOuter, ESPLANADE_Y, mgSpring, mgRise, mgTop, 12), uBarclay, -0.48, 1.95, [4.8, 4.8]);
     addSegmentBox(stoneParts, sw, bend, uBarclay - mgOuter - 0.18, uBarclay + mgOuter + 0.18, mgTop, mgTop + 0.34, -0.62, 2.12, 4.8);
+    addBothSidedGateDoor(sw, bend, uBarclay, mgHW, ESPLANADE_Y, mgSpring - ESPLANADE_Y, mgRise);
     // Short exterior landing balcony projecting west with flanking side parapets & solid corbelled stone brackets.
     addSegmentBox(stoneParts, sw, bend, uBarclay - 2.6, uBarclay + 2.6, ESPLANADE_Y - 0.95, ESPLANADE_Y, -3.6, 0.05, 4.8);
     addSegmentBox(paveParts, sw, bend, uBarclay - 2.4, uBarclay + 2.4, ESPLANADE_Y - 0.02, ESPLANADE_Y + 0.04, -3.45, 0.05, 3.6);
@@ -436,27 +537,73 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     addSegmentBox(stoneParts, bend, nw, uWarren - wgLintelHW - 0.16, uWarren + wgLintelHW + 0.16, wgSill + wgOpenH + wgLintelH, wgSill + wgOpenH + wgLintelH + 0.24, -0.76, 0.05, 4.8);
   }
 
-  // Northern Western Wall Gate Portals (Cotton Merchants', Iron, Inspector's) along bend -> nw
+  // All 5 Northern Western Wall Gate Portals (Ablution, Cotton Merchants', Iron, Inspector's, Ghawanima) along bend -> nw
   for (const [uGate, hw, springH, rise] of [
+    [uAblution, 2.4, 2.2, 1.3],
     [uCotton, 2.8, 2.7, 1.55],
     [uIron, 2.4, 2.2, 1.3],
     [uInspector, 2.4, 2.2, 1.3],
+    [uGhawanima, 2.4, 2.2, 1.3],
   ] as const) {
     const outerW = hw + 1.05;
     const topY = ESPLANADE_Y + springH + rise + 0.6;
     addSegmentExtrusion(stoneParts, bend, nw, vaultArchShape(hw, outerW, ESPLANADE_Y, ESPLANADE_Y + springH, rise, topY, 12), uGate, -0.55, 1.95, [4.8, 4.8]);
     addSegmentBox(stoneParts, bend, nw, uGate - outerW - 0.18, uGate + outerW + 0.18, topY, topY + 0.34, -0.68, 2.12, 4.8);
-    // Subtle recessed stone gate leaf backing so portals read clearly from both inside & outside
-    addSegmentBox(paveParts, bend, nw, uGate - hw + 0.06, uGate + hw - 0.06, ESPLANADE_Y, ESPLANADE_Y + springH + rise - 0.06, 0.55, 0.92, 3.6);
+    // Deep recessed dark-cedar/bronze double-leaf arched gate doors & dressed reveals visible from BOTH west & east faces
+    addBothSidedGateDoor(bend, nw, uGate, hw, ESPLANADE_Y, springH, rise);
   }
 
   // 5. Excavated Kotel Prayer Plaza along the Western Wall (OUTWARD WEST = -c, between Robinson's Arch and Wilson's Arch, y = -13.2 m)
   // Solid masonry terrace foundation beneath the entire Kotel Plaza so it never floats above the Tyropoeon slope
   addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uWilson - 10, FOOTING_Y + 18, kotelPlazaY - 0.15, -46.5, -0.1, [7.2, 7.2]);
   addSegmentBox(paveParts, sw, bend, uRobinson + 14, uWilson - 10, kotelPlazaY - 0.15, kotelPlazaY, -46.2, -0.1, 3.6);
-  // Retaining parapet wall bordering the west and south edges of the Kotel Plaza
-  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uWilson - 10, kotelPlazaY, kotelPlazaY + 1.15, -47.4, -45.8);
-  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uRobinson + 15.2, kotelPlazaY, kotelPlazaY + 1.15, -47.4, -0.1);
+  // West retaining parapet wall split around two broad Jewish Quarter entrance stairways descending into the plaza
+  const jqStairBays: readonly (readonly [number, number])[] = [
+    [uBarclay - 11.0, uBarclay - 1.0],
+    [uWilson - 50.0, uWilson - 38.0],
+  ];
+  let jqCursor = uRobinson + 14;
+  for (const [s0, s1] of jqStairBays) {
+    if (s0 > jqCursor + 0.2) {
+      addSegmentBox(stoneParts, sw, bend, jqCursor, s0, kotelPlazaY, kotelPlazaY + 1.15, -47.4, -45.8);
+    }
+    // Broad dressed limestone stairway descending eastward from Jewish Quarter upper terrace into western plaza edge
+    const jqSteps = 18;
+    const jqTopY = kotelPlazaY + 7.2;
+    const jqWestC = -58.0;
+    const jqEastC = -46.0;
+    for (let i = 0; i < jqSteps; i++) {
+      const f0 = i / jqSteps;
+      const f1 = (i + 1) / jqSteps;
+      const sc0 = jqWestC + f0 * (jqEastC - jqWestC);
+      const sc1 = jqWestC + f1 * (jqEastC - jqWestC);
+      const sy = jqTopY - f0 * (jqTopY - kotelPlazaY);
+      const soffit = kotelPlazaY - 1.5;
+      addSegmentBox(stoneParts, sw, bend, s0, s1, soffit, sy - 0.08, sc0, sc1, 4.8);
+      addSegmentBox(paveParts, sw, bend, s0 + 0.05, s1 - 0.05, sy - 0.08, sy, sc0, sc1, 3.6);
+      // Stepped stone cheek parapets following the tread slope
+      for (const [cu0, cu1] of [[s0 - 0.85, s0], [s1, s1 + 0.85]] as const) {
+        addSegmentBox(stoneParts, sw, bend, cu0, cu1, soffit, sy + 1.15, sc0, sc1, 4.8);
+      }
+    }
+    // Upper western Jewish Quarter landing apron
+    addSegmentBox(stoneParts, sw, bend, s0 - 0.85, s1 + 0.85, kotelPlazaY - 1.5, jqTopY - 0.1, jqWestC - 4.0, jqWestC, 4.8);
+    addSegmentBox(paveParts, sw, bend, s0 - 0.2, s1 + 0.2, jqTopY - 0.1, jqTopY, jqWestC - 3.9, jqWestC, 3.6);
+    jqCursor = s1;
+  }
+  if (uWilson - 10 > jqCursor + 0.2) {
+    addSegmentBox(stoneParts, sw, bend, jqCursor, uWilson - 10, kotelPlazaY, kotelPlazaY + 1.15, -47.4, -45.8);
+  }
+  // South retaining parapet with open Dung Gate / southern plaza entrance opening (c = -34.0..-21.0)
+  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uRobinson + 15.2, kotelPlazaY, kotelPlazaY + 1.15, -47.4, -34.0);
+  addSegmentBox(stoneParts, sw, bend, uRobinson + 14, uRobinson + 15.2, kotelPlazaY, kotelPlazaY + 1.15, -21.0, -0.1);
+  // Flanking dressed limestone Dung Gate plaza entry piers + paved southern approach apron
+  for (const [pc0, pc1] of [[-34.6, -33.4], [-21.6, -20.4]] as const) {
+    addSegmentBox(stoneParts, sw, bend, uRobinson + 13.7, uRobinson + 15.5, kotelPlazaY, kotelPlazaY + 2.45, pc0, pc1, 4.8);
+    addSegmentBox(stoneParts, sw, bend, uRobinson + 13.5, uRobinson + 15.7, kotelPlazaY + 2.45, kotelPlazaY + 2.75, pc0 - 0.18, pc1 + 0.18, 4.8);
+  }
+  addSegmentBox(stoneParts, sw, bend, uRobinson + 5.0, uRobinson + 14.2, FOOTING_Y + 18, kotelPlazaY - 0.15, -34.2, -20.8, [7.2, 7.2]);
+  addSegmentBox(paveParts, sw, bend, uRobinson + 5.0, uRobinson + 14.2, kotelPlazaY - 0.15, kotelPlazaY, -34.0, -21.0, 3.6);
   // Broad ceremonial steps connecting the Kotel Plaza flush up to a top landing meeting Wilson's Bridge (c = -14.0..0)
   const kotelSteps = 18;
   const kotelStartU = uWilson - 24;
@@ -536,6 +683,16 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     new THREE.BoxGeometry(2.55, 0.36, 14.0).translate(wilson[0] + 0.6, bridgeDeckY + 6.58, bridgeZ),
     [4.8, 4.8],
   ));
+  // Open-pinned dark-cedar double gate leaves inside Chain Gate's jambs so the portal reads from both sides while staying fully walkable.
+  for (const s of [-1, 1] as const) {
+    addColoredSegmentBox(doorParts, [wilson[0] - 0.5, bridgeZ + 6.8], [wilson[0] - 0.5, bridgeZ - 6.8],
+      6.8 - s * 5.1 - 0.11, 6.8 - s * 5.1 + 0.11, bridgeDeckY + 0.05, bridgeDeckY + 3.85, 0.25, 1.95, 0x45301f);
+    for (const f of [0.22, 0.55, 0.84]) {
+      const sy = bridgeDeckY + 0.05 + 3.8 * f;
+      addColoredSegmentBox(doorParts, [wilson[0] - 0.5, bridgeZ + 6.8], [wilson[0] - 0.5, bridgeZ - 6.8],
+        6.8 - s * 5.1 - 0.14, 6.8 - s * 5.1 + 0.14, sy - 0.07, sy + 0.07, 0.3, 1.9, 0x2a2520);
+    }
+  }
 
   // 7. Davidson Park, in the same wall frame and metres as presentDayMount.
   // u runs north from the springer, d west. The prayer terrace starts at u = 14.
@@ -752,12 +909,26 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   tagSource(accentMesh, 'har_habayis');
   group.add(accentMesh);
 
+  const doorMat = own(new THREE.MeshStandardMaterial({
+    name: 'existing-western-gate-doors',
+    vertexColors: true,
+    roughness: 0.78,
+    metalness: 0.18,
+  }));
+  doorMat.defines = { ...doorMat.defines, TB_NO_POINT_LIGHTS: '' };
+  const doorMesh = new THREE.Mesh(own(mergeAndDispose(doorParts)), doorMat);
+  doorMesh.name = 'existing-western-gate-doors';
+  doorMesh.castShadow = false;
+  doorMesh.receiveShadow = true;
+  tagSource(doorMesh, 'herodian_retaining_enclosure');
+  group.add(doorMesh);
+
   const sconceMat = own(new THREE.MeshStandardMaterial({
     name: 'existing-chuldah-sconce-glow',
-    color: 0xffe0a8,
-    emissive: 0xffaa44,
-    emissiveIntensity: 1.85,
-    roughness: 0.4,
+    color: 0xffd27a,
+    emissive: 0xff7b14,
+    emissiveIntensity: 2.35,
+    roughness: 0.35,
     metalness: 0,
   }));
   sconceMat.defines = { ...sconceMat.defines, TB_NO_POINT_LIGHTS: '' };
