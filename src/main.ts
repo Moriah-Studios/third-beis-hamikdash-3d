@@ -70,7 +70,9 @@ import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/ev
 import { FESTIVAL_IDS, areHebrewSourcesLoaded, ensureHebrewSources, getLocalizedSource } from './data/i18n';
 import type { Lang } from './data/i18n';
 import type { LiveMikdashMoment } from './data/liveSchedule';
-import { avodahWindowForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
+import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
+import type { AmbientAvodahSlotId } from './data/avodahSchedule';
+import type { LivingCast } from './builders/livingAvodah';
 import { AVODAH_SEQUENCES, DEFAULT_SEQUENCE_STATE, getSequenceForEra } from './data/sequences';
 import type { SequenceId, SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
@@ -124,7 +126,11 @@ export interface TempleAppApi {
   /** Set the sky and the Avodah that stands at its post to any hour of the solar clock of Jerusalem, `[0, 24)`. */
   setSolarHour(hour: number): void;
   /** The hour, its window of the Avodah, whether a tale shows every station, and which stations stand now (Third model and the era in view). */
-  getAvodahState(): { hour: number; window: string; bypass: boolean; shown: string[]; hidden: string[]; earlierShown: string[]; earlierHidden: string[] };
+  /** `ambientAvodahSlot`: the living cast of free roam that is in the courts now, or null. `ambientActors`: how many men it has. */
+  getAvodahState(): {
+    hour: number; window: string; bypass: boolean; shown: string[]; hidden: string[]; earlierShown: string[]; earlierHidden: string[];
+    ambientAvodahSlot: AmbientAvodahSlotId | null; ambientActors: number;
+  };
   setHudMode(mode: HudMode): void;
   /** Draw synchronously unless a requested scene module is still loading. */
   renderFrame(): void | Promise<void>;
@@ -2851,15 +2857,89 @@ async function boot(): Promise<Temple> {
   const syncLifeNight = (): void => {
     life?.setTimeOfDay(avodahBypass() ? engine.timeOfDay : avodahWindowForHour(film.solarHour).isNight ? 'twilight' : 'midday');
   };
+  /**
+   * The living Avodah of the hour in free roam, in every era: one cast of ./builders/livingAvodah.ts at a time. It is
+   * built only when the era, the part of the day or the side of the Kevesh changes, so scrubbing within one part costs
+   * nothing. It stands inside `temples`, and so takes the length of the amah with the rest of the model. A tale, a
+   * hidden Temple, the Keilim studio and the cutaway take it away. Only `dispose` frees it: its shapes are shared and counted.
+   */
+  const ambientRoot = new THREE.Group();
+  ambientRoot.name = 'Ambient living Avodah';
+  temples.add(ambientRoot);
+  // As for the people of the sequences, the engine keeps the shadows of the moving men up to date and releases them.
+  engine.visibility.watchChildren(ambientRoot);
+  let ambientAvodah: { key: string; slot: AmbientAvodahSlotId; cast: LivingCast } | null = null;
+  let livingAvodah: typeof import('./builders/livingAvodah') | undefined;
+  let livingLoading = false;
+  /** A key whose module or cast failed to load, so that it is not tried again in every frame. The next part of the day tries again. */
+  let ambientFailedKey = '';
+  const ambientWanted = (): { key: string; slot: AmbientAvodahSlotId; eastKevesh: boolean } | null => {
+    if (avodahBypass() || cutawayOn || keilimUi?.active || storyHidingTemple || !temples.visible) return null;
+    const slot = dailyAvodahSlotForHour(film.solarHour);
+    const eastKevesh = era === 'bayis_shlishi' && shittah.keveshDirection === 'east';
+    return { key: `${era}|${slot}|${eastKevesh ? 'east' : 'south'}`, slot, eastKevesh };
+  };
+  const dropAmbientAvodah = (): void => {
+    if (!ambientAvodah) return;
+    const { cast } = ambientAvodah;
+    ambientAvodah = null;
+    cast.group.visible = false;
+    cast.dispose();
+    engine.visibility.invalidateShadows();
+  };
+  const syncAmbientAvodah = (): void => {
+    const wanted = ambientWanted();
+    if (ambientAvodah?.key === wanted?.key) return;
+    dropAmbientAvodah();
+    if (!wanted || wanted.key === ambientFailedKey) return;
+    if (!livingAvodah) {
+      if (livingLoading) return;
+      livingLoading = true;
+      import('./builders/livingAvodah')
+        .then((module) => { livingAvodah = module; })
+        .catch((error: unknown) => { ambientFailedKey = wanted.key; console.error(error); })
+        .finally(() => {
+          livingLoading = false;
+          // What is wanted may have changed while it loaded: look again.
+          syncAvodahClock();
+        });
+      return;
+    }
+    try {
+      const cast = livingAvodah.buildDailyAvodahCast(wanted.slot, livingAvodah.avodahAnchorsFor(era, wanted.eastKevesh), materials);
+      ambientRoot.add(cast.group);
+      cast.update(film.elapsed);
+      cast.group.updateMatrixWorld(true);
+      ambientAvodah = { key: wanted.key, slot: wanted.slot, cast };
+      engine.visibility.invalidateShadows();
+    } catch (error) {
+      ambientFailedKey = wanted.key;
+      console.error(error);
+    }
+  };
+  /** The men of the model whose place or service the living cast takes now make way. `setAvodahSchedule` brings them back. */
+  const makeWayForAmbient = (): void => {
+    if (!ambientAvodah) return;
+    const dormant = kohanim.group.userData.dormantStations as Set<string> | undefined;
+    for (const name of ambientSupersededStations(ambientAvodah.slot, era)) {
+      dormant?.add(name);
+      const figure = kohanim.group.children.find((child) => child.name === name);
+      if (!figure) continue;
+      figure.visible = false;
+      figure.userData.avodahActive = false;
+    }
+  };
   const syncAvodahClock = (): void => {
     const hour = film.solarHour;
     const window = avodahWindowForHour(hour);
     const bypassGating = avodahBypass();
     syncLifeNight();
-    const key = `${window.id}|${bypassGating}|${era}|${earlier ? 1 : 0}`;
+    syncAmbientAvodah();
+    const key = `${window.id}|${bypassGating}|${era}|${earlier ? 1 : 0}|${ambientAvodah?.key ?? '-'}`;
     if (key === avodahKey) return;
     avodahKey = key;
     kohanim.setAvodahSchedule(hour, bypassGating);
+    makeWayForAmbient();
     earlier?.syncAvodahVisibility();
   };
   const ahead = new THREE.Vector3();
@@ -2870,6 +2950,7 @@ async function boot(): Promise<Temple> {
     if (film.mode === 'cinematic') exitSequence();
     engine.update(0, film.elapsed);
     animateFestival(film.elapsed);
+    ambientAvodah?.cast.update(film.elapsed);
     syncPlaythroughFrame(dt);
     syncStoryFrame();
     if (kedushahOn) updateKedushah();
@@ -3577,6 +3658,8 @@ async function boot(): Promise<Temple> {
         vrElapsed += dt;
         engine.update(dt, vrElapsed);
         animateFestival(vrElapsed);
+        syncAvodahClock();
+        ambientAvodah?.cast.update(vrElapsed);
         if (storyTheater?.active && storyStage) {
           const [stage, at] = [storyStage, storyTheater.sceneElapsed];
           overlayAtBase(stage.group, () => stage.update(vrElapsed, at));
@@ -3587,6 +3670,8 @@ async function boot(): Promise<Temple> {
         syncPlaythroughVrFrame(dt);
         if (kedushahOn) updateKedushah();
       } else if (keilimUi?.active && keilimStage) {
+        // The studio hides the courts, and the living cast of free roam goes with them.
+        if (ambientAvodah) syncAvodahClock();
         studioElapsed += dt;
         if (studioCamGoal && keilimControls) {
           const alpha = 1 - Math.exp(-8 * dt);
@@ -3818,7 +3903,10 @@ async function boot(): Promise<Temple> {
         if (!o.userData.__eraShared || o.userData.activity === undefined) return;
         (o.visible ? earlierShown : earlierHidden).push(`${o.name}:${String(o.userData.activity)}`);
       });
-      return { hour, window: avodahWindowForHour(hour).id, bypass: avodahBypass(), shown, hidden, earlierShown, earlierHidden };
+      return {
+        hour, window: avodahWindowForHour(hour).id, bypass: avodahBypass(), shown, hidden, earlierShown, earlierHidden,
+        ambientAvodahSlot: ambientAvodah?.slot ?? null, ambientActors: ambientAvodah?.cast.actors.length ?? 0,
+      };
     },
   };
 }

@@ -7,6 +7,8 @@
  */
 import type { Activity } from './dimensions';
 import type { TimeOfDay } from '../engine/scene';
+import type { TempleEraId } from './eras';
+import type { DailyAvodahSlotId } from './liveSchedule';
 
 export type AvodahWindowId = 'night_watch' | 'tamid_morning' | 'midday_korbanos' | 'tamid_afternoon' | 'evening_lamps';
 
@@ -110,4 +112,73 @@ export function formatSolarHour(hour: number): string {
   const hh = Math.floor(total / 60);
   const mm = total % 60;
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------------------
+// The living Avodah of free roam
+// ---------------------------------------------------------------------------
+
+/**
+ * A part of the day that has a living cast in `../builders/livingAvodah.ts`. The eleven slots of the live schedule,
+ * and the lighting of the lamps at evening, which only free roam shows on its own. Shemos 30:8.
+ */
+export type AmbientAvodahSlotId = DailyAvodahSlotId | 'daily_evening_lamps';
+
+export interface AmbientAvodahSlotMeta {
+  id: AmbientAvodahSlotId;
+  /** Inclusive start, in solar hours. The last slot starts at 19 and wraps past midnight to `endHour`. */
+  startHour: number;
+  /** Exclusive end, in solar hours. */
+  endHour: number;
+}
+
+/**
+ * Which living cast walks the courts at each hour of free roam. The morning window of `AVODAH_WINDOWS` is split in two:
+ * first the lamb of the Tamid and its blood (Tamid 3–4), then the Ketores and the limbs (Tamid 5:4–6:3).
+ */
+export const AMBIENT_AVODAH_SLOTS: readonly AmbientAvodahSlotMeta[] = [
+  { id: 'daily_morning_tamid_slaughter', startHour: 5.5, endHour: 7.25 },
+  { id: 'daily_morning_ketores_eivarim', startHour: 7.25, endHour: 9 },
+  { id: 'daily_midday_korbanos', startHour: 9, endHour: 14.5 },
+  { id: 'daily_afternoon_tamid_menorah', startHour: 14.5, endHour: 17.25 },
+  { id: 'daily_evening_lamps', startHour: 17.25, endHour: 19 },
+  // The gates are shut, the Kohanim go round with torches and the fire of Beis HaMoked burns. Tamid 1:1, 1:3.
+  // Free roam shows the night watch (it has its own hearth in the model); `daily_evening_neilah` mimes a fire that only the sequence player has.
+  { id: 'daily_night_watch', startHour: 19, endHour: 5.5 },
+];
+
+/** The living cast of free roam at this hour. */
+export function dailyAvodahSlotForHour(hour: number): AmbientAvodahSlotId {
+  const h = normalizeSolarHour(hour);
+  for (const slot of AMBIENT_AVODAH_SLOTS) {
+    if (slot.startHour < slot.endHour && h >= slot.startHour && h < slot.endHour) return slot.id;
+  }
+  return 'daily_night_watch';
+}
+
+const RAMP_STATIONS = ['ramp-0', 'ramp-1', 'ramp-2', 'ramp-3'] as const;
+
+/**
+ * The men of the model (ids of `KOHANIM_STATIONS`, and their doubles in the earlier eras) who make way while the living
+ * cast of a slot is shown, so that no two men stand in one place and no service is done twice.
+ * - The ramp of an earlier era is too narrow for its own men and the cast, as in the sequence player (`MAKE_WAY`).
+ *   The ramp of the Third House is wide enough for both.
+ * - One Kohen offers the Ketores, the one whom the lot chose (Yoma 2:4, Tamid 6:3), so the Kohen of the model at the golden altar steps aside.
+ * - One Kohen lights the lamps at evening (Shemos 30:8), so the Kohen of the model at the Menorah steps aside.
+ */
+export function ambientSupersededStations(slot: AmbientAvodahSlotId, era: TempleEraId): readonly string[] {
+  const earlier = era !== 'bayis_shlishi';
+  switch (slot) {
+    case 'daily_morning_ketores_eivarim':
+      return earlier ? ['gadol', ...RAMP_STATIONS] : ['gadol'];
+    case 'daily_afternoon_tamid_menorah':
+    case 'daily_evening_neilah':
+      return earlier ? RAMP_STATIONS : [];
+    case 'daily_evening_lamps':
+      return earlier ? ['lights', ...RAMP_STATIONS] : ['lights'];
+    case 'daily_midday_korbanos':
+      return earlier ? ['north-1'] : [];
+    default:
+      return [];
+  }
 }

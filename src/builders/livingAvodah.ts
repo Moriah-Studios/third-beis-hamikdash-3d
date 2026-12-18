@@ -23,7 +23,7 @@ import { Course, MAN, Sculpt, place, plainFoot, plainHand, plainHead, plainSheet
 import type { PlainHand, Track } from './kohanim';
 import type { TempleEraId } from '../data/eras';
 import type { RitePlace } from '../data/sequences';
-import type { DailyAvodahSlotId } from '../data/liveSchedule';
+import type { AmbientAvodahSlotId } from '../data/avodahSchedule';
 import type { MaterialLibrary } from '../materials/textures';
 
 type V3 = THREE.Vector3;
@@ -2688,7 +2688,7 @@ const around = (fire: Amos, angle: number, reach = 1.85): { position: [number, n
   return { position: metres(pos), yaw: towards(pos, fire) };
 };
 
-const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActorSpec[]>> = {
+const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors) => LivingActorSpec[]>> = {
   // Tamid 1:3: the Kohanim go round in two groups with two torches, and where they meet they say: "Shalom, hakol shalom". Tamid 1:1: others warm themselves at the fire of Beis HaMoked.
   daily_night_watch: ({ watch, firePit, tent, third }) => [
     ...inspection(watch, 1, tent ? 1 : 2, 2), ...inspection(watch, -1, tent ? 1 : 2, 5),
@@ -2834,6 +2834,19 @@ const CASTS: Readonly<Record<DailyAvodahSlotId, (a: AvodahAnchors) => LivingActo
     ...(a.menorah.tended ? [] : [{ role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, seed: 102, source: 'menorah' } as const]),
   ],
 
+  // Bein HaArbayim Aharon lights the lamps (Shemos 30:8): one Kohen trims and lights the seven lamps, and in the Heichal
+  // another brings the Kuz of oil. The limbs and fats of the day go up to the fire, which burns all night (Vayikra 6:2),
+  // and those who serve wash first at the Kiyor (Shemos 30:19-20). In the narrow Kodesh of the tent only the one at the lamps goes in.
+  // He takes the place of the Kohen of the model at the Menorah, see `ambientSupersededStations`.
+  daily_evening_lamps: (a) => {
+    const [inner, outer] = a.menorah.late;
+    const men: LivingActorSpec[] = [
+      { role: 'kohen', action: 'tend_menorah', position: metres(a.menorah.stand.pos), yaw: a.menorah.stand.yaw, seed: 120, source: 'menorah' },
+    ];
+    if (!a.tent) men.push({ role: 'kohen', action: 'stand', prop: 'kuz', path: [point(inner, 5.2), point(outer, 2.4)], speed: 0.62, phase: 1.2, seed: 121, source: 'menorah' });
+    return [...men, ...climbers(a, ['limb', 'limb'], 122), ...washers(a.laver.spouts, 125)];
+  },
+
   // The gates are shut and the limbs of the day go up for the night. Tamid 1:1, Middos 1:8-9, Berachos 1:1.
   daily_evening_neilah: (a) => {
     const { gate } = a;
@@ -2890,7 +2903,7 @@ function gather(name: string, specs: readonly LivingActorSpec[], materials: Mate
  * The people of one part of the day. The group stays at the origin of the world, in metres. Show it only at its own
  * stage, and call `update` with the running time.
  */
-export function buildDailyAvodahCast(stageId: DailyAvodahSlotId, anchors: AvodahAnchors, materials: MaterialLibrary): LivingCast {
+export function buildDailyAvodahCast(stageId: AmbientAvodahSlotId, anchors: AvodahAnchors, materials: MaterialLibrary): LivingCast {
   return gather(`living: ${stageId}`, CASTS[stageId](anchors), materials);
 }
 
