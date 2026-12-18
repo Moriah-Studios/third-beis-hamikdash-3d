@@ -544,7 +544,7 @@ function buildDrapedSleeveGeo(
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= rings; i++) {
     const f = i / rings;
-    pts.push(v3(0, (isUpper ? 0.024 : 0.018) - f * (len + 0.022), 0));
+    pts.push(v3(0, (isUpper ? 0.008 : 0.018) - f * (len + (isUpper ? 0.012 : 0.022)), 0));
   }
   const scaleW = slimSuit ? 0.86 : 1.04;
   s.domeRows = 3;
@@ -552,13 +552,15 @@ function buildDrapedSleeveGeo(
     pts,
     (t, a) => {
       const fullT = isUpper ? t * 0.52 : 0.52 + t * 0.48;
-      const baseR = plainSleeve(fullT) * scaleW;
+      // Taper upper-sleeve root inward into the torso shoulder slope (no proud ball-joint cap).
+      const rootTaper = isUpper ? THREE.MathUtils.lerp(0.64, 1.0, THREE.MathUtils.smoothstep(t, 0, 0.24)) : 1.0;
+      const baseR = plainSleeve(fullT) * scaleW * rootTaper;
       const fold = 1 + 0.065 * Math.sin(a * 3 + t * 12) * Math.sin(t * Math.PI);
       return baseR * fold;
     },
     12,
     {
-      domeStart: true,
+      domeStart: !isUpper,
       domeEnd: !isUpper,
       color: (t, a) => {
         if (!isUpper && cuffColor && t > 0.89) return cuffColor;
@@ -1640,14 +1642,14 @@ export function buildDetailedHuman(
   torso.add(head);
 
   const leftArm = new THREE.Bone();
-  leftArm.position.set(SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
+  leftArm.position.set(SHOULDER_X - 0.018, SHOULDER_Y, SHOULDER_Z);
   torso.add(leftArm);
   const leftForearm = new THREE.Bone();
   leftForearm.position.set(0, -MAN.upperArm, 0);
   leftArm.add(leftForearm);
 
   const rightArm = new THREE.Bone();
-  rightArm.position.set(-SHOULDER_X, SHOULDER_Y, SHOULDER_Z);
+  rightArm.position.set(-(SHOULDER_X - 0.018), SHOULDER_Y, SHOULDER_Z);
   torso.add(rightArm);
   const rightForearm = new THREE.Bone();
   rightForearm.position.set(0, -MAN.upperArm, 0);

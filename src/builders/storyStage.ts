@@ -132,6 +132,7 @@ interface StageMats {
   cloudGlow: THREE.MeshBasicMaterial;
   fireCore: THREE.MeshBasicMaterial;
   fireOuter: THREE.MeshBasicMaterial;
+  flamePillar: THREE.MeshBasicMaterial;
   waterSpark: THREE.MeshBasicMaterial;
   dawnGlow: THREE.MeshBasicMaterial;
   contactShadow: THREE.MeshBasicMaterial;
@@ -167,6 +168,9 @@ function createStageMats(): StageMats {
     cloudGlow: track(new THREE.MeshBasicMaterial({ color: 0xfff8e2, transparent: true, opacity: 0.34, depthWrite: false })),
     fireCore: track(new THREE.MeshBasicMaterial({ color: 0xffcf6e, transparent: true, opacity: 0.86, depthWrite: false })),
     fireOuter: track(new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.54, depthWrite: false })),
+    flamePillar: track(new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+    })),
     waterSpark: track(new THREE.MeshBasicMaterial({ color: 0x8beeff, transparent: true, opacity: 0.85, depthWrite: false })),
     dawnGlow: track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.32, depthWrite: false })),
@@ -835,12 +839,18 @@ function buildIronSpitMenorahProp(mats: StageMats, geo: GeoPool, lit: boolean): 
     g.add(cup);
     if (lit) {
       const f = new THREE.Group();
-      f.position.set(0, 1.54, bz);
-      const outer = new THREE.Mesh(geo.cone(0.052, 0.22, 7), mats.fireOuter);
-      outer.position.y = 0.10;
-      const core = new THREE.Mesh(geo.cone(0.028, 0.14, 7), mats.fireCore);
-      core.position.y = 0.06;
-      f.add(outer, core);
+      f.position.set(0, 1.52, bz);
+      const outerGeo = geo.lathe('oil-flame-outer', [
+        [0.0, 0.0], [0.042, 0.028], [0.054, 0.072], [0.044, 0.135], [0.022, 0.195], [0.002, 0.24],
+      ], 12);
+      const coreGeo = geo.lathe('oil-flame-core', [
+        [0.0, 0.0], [0.024, 0.02], [0.032, 0.052], [0.024, 0.095], [0.01, 0.135], [0.001, 0.158],
+      ], 10);
+      const outer = new THREE.Mesh(outerGeo, mats.fireOuter);
+      const core = new THREE.Mesh(coreGeo, mats.fireCore);
+      const halo = new THREE.Mesh(geo.sphere(0.085, 8, 6), mats.dawnGlow);
+      halo.position.y = 0.085;
+      f.add(outer, core, halo);
       flames.push(f);
       g.add(f);
     }
@@ -1214,6 +1224,7 @@ export function createStoryStage(): StoryStageController {
       opts: {
         label?: BilingualText;
         labelId?: string;
+        labelYOffsetM?: number;
         walkTo?: readonly [number, number];
         /** Corner points (amos x,z) between the start and `walkTo`, so a walker passes gates and avoids walls. */
         via?: readonly (readonly [number, number])[];
@@ -1258,7 +1269,7 @@ export function createStoryStage(): StoryStageController {
           id: opts.labelId ?? `lbl-${labels.length}`,
           text: opts.label,
           target: rig.root,
-          yOffsetM: role.startsWith('child_') ? 1.35 : 2.05,
+          yOffsetM: opts.labelYOffsetM ?? (role.startsWith('child_') ? 1.35 : 2.05),
         });
       }
       return rig;
@@ -1482,26 +1493,51 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shlomo_fire') {
-      // Heavenly pillar of fire descending straight down onto the Bronze Altar (-13, 0)!
+      // Soft tapered translucent heavenly fire pillar grounded directly onto the Bronze Altar (-13, 0)!
       const fireColumn = new THREE.Group();
-      const outerBeam = new THREE.Mesh(geo.cyl(1.1, 2.3, 28, 12), mats.fireOuter);
-      outerBeam.position.y = 14;
-      fireColumn.add(outerBeam);
-      const innerBeam = new THREE.Mesh(geo.cyl(0.48, 1.15, 28, 10), mats.fireCore);
-      innerBeam.position.y = 14;
-      fireColumn.add(innerBeam);
-      fireColumn.position.set(-13 * AMAH, 10.5 * AMAH, 0);
+      const buildPillarLayer = (key: string, rBot: number, rTop: number, h: number, cBot: number, cMid: number, cTop: number) =>
+        geo.get(key, () => {
+          const g = new THREE.CylinderGeometry(rTop, rBot, h, 18, 12, true).translate(0, h / 2, 0);
+          const pos = g.getAttribute('position');
+          const colors = new Float32Array(pos.count * 3);
+          const bot = new THREE.Color(cBot);
+          const mid = new THREE.Color(cMid);
+          const top = new THREE.Color(cTop);
+          const black = new THREE.Color(0x000000);
+          const tmp = new THREE.Color();
+          for (let i = 0; i < pos.count; i++) {
+            const f = THREE.MathUtils.clamp(pos.getY(i) / h, 0, 1);
+            if (f < 0.08) tmp.copy(black).lerp(bot, f / 0.08);
+            else if (f < 0.42) tmp.copy(bot).lerp(mid, (f - 0.08) / 0.34);
+            else if (f < 0.78) tmp.copy(mid).lerp(top, (f - 0.42) / 0.36);
+            else tmp.copy(top).lerp(black, (f - 0.78) / 0.22);
+            colors[i * 3] = tmp.r;
+            colors[i * 3 + 1] = tmp.g;
+            colors[i * 3 + 2] = tmp.b;
+          }
+          g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+          return g;
+        });
+      const outerBeam = new THREE.Mesh(buildPillarLayer('shlomo-fire-outer', 3.4, 1.35, 38, 0x8a2c04, 0xff7014, 0x260800), mats.flamePillar);
+      const midBeam = new THREE.Mesh(buildPillarLayer('shlomo-fire-mid', 2.05, 0.78, 36, 0xff8a1e, 0xffc24d, 0x4a1600), mats.flamePillar);
+      const innerBeam = new THREE.Mesh(buildPillarLayer('shlomo-fire-inner', 1.0, 0.36, 33, 0xffe49c, 0xfff3c8, 0x803806), mats.flamePillar);
+      const baseGlow = new THREE.Mesh(geo.sphere(2.8, 12, 8), mats.cloudGlow);
+      baseGlow.scale.set(1.25, 0.42, 1.25);
+      baseGlow.position.y = 0.5;
+      fireColumn.add(outerBeam, midBeam, innerBeam, baseGlow);
+      fireColumn.position.set(-13 * AMAH, 9.9 * AMAH, 0);
       group.add(fireColumn);
       labels.push({
         id: 'heavenly-fire',
         text: { en: 'Heavenly Fire Descends', he: 'אש יורדת מן השמיים' },
         target: fireColumn,
-        yOffsetM: 6.2,
+        yOffsetM: 7.4,
       });
 
       // King Shlomo & all Israel bowing prostrate inside the court right before the Altar!
-      place('king_shlomo', 9, 4, -13, 0, 'prostrate', {
+      place('king_shlomo', 9, 2.2, -13, 0, 'prostrate', {
         label: { en: 'King Shlomo & Israel Bowing', he: 'שלמה וישראל משתחווים' },
+        labelYOffsetM: 3.35,
         fixedY: 0.06,
       });
       for (const [px, pz] of [[12, 11], [15, 5], [15, -4], [12, -11], [7, 13], [7, -12]] as const) {
@@ -1509,12 +1545,16 @@ export function createStoryStage(): StoryStageController {
       }
 
       fxUpdate = (elapsed, sceneElapsed) => {
-        const drop = Math.min(1, sceneElapsed / 1.8);
-        // Starts already clearly visible in upper frame and plunges straight onto the Altar!
-        fireColumn.position.y = (10.5 + (1 - drop) * 6.5) * AMAH;
-        const flicker = 0.92 + 0.16 * Math.sin(elapsed * 14);
+        const drop = Math.min(1, sceneElapsed / 1.4);
+        // Grounded solidly on the Altar fire at t=0 with subtle vertical pulse as it settles.
+        fireColumn.position.y = (9.9 + (1 - drop) * 0.4) * AMAH;
+        const flicker = 0.92 + 0.14 * Math.sin(elapsed * 14);
         outerBeam.scale.set(flicker, 1, flicker);
-        innerBeam.scale.set(0.95 + 0.12 * Math.cos(elapsed * 18), 1, 0.95 + 0.12 * Math.cos(elapsed * 18));
+        const midF = 0.94 + 0.11 * Math.sin(elapsed * 17 + 1.1);
+        midBeam.scale.set(midF, 1, midF);
+        const inF = 0.95 + 0.12 * Math.cos(elapsed * 18);
+        innerBeam.scale.set(inF, 1, inF);
+        baseGlow.scale.set(1.2 * flicker, 0.42 + 0.06 * Math.sin(elapsed * 11), 1.2 * flicker);
       };
       return;
     }
@@ -2793,11 +2833,12 @@ export function createStoryStage(): StoryStageController {
         id: 'chanukah-miracle-flames',
         text: { en: 'Eight Days of Miraculous Light', he: 'נס האור הדולק שמונה ימים' },
         target: litMenorah.group,
-        yOffsetM: 2.05,
+        yOffsetM: 2.38,
       });
 
       const kindler = place('kohen_white', -97.0, 4.6, -98.2, 5.6, 'tend_menorah', {
         label: { en: 'Kindling the Seven Lamps', he: 'הדלקת שבעת הנרות' },
+        labelYOffsetM: 1.72,
         fixedY: 22.08,
       });
       kindler.handHold.add(buildSealedCruseProp(mats, geo));

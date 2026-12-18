@@ -1101,7 +1101,7 @@ function settle(): void {
   const p = pose;
   // Standing, his legs are all but straight.
   let low = MAN.hip + 0.01 - p.crouch + p.rise;
-  const z = -0.15 * Math.sin(Math.max(0, p.bow));
+  const z = -0.10 * Math.sin(Math.max(0, p.bow));
   for (let side = 0; side < 2; side++) {
     const f = p.feet[side]!;
     const apart = flat(f.x - p.side - SIDES[side]! * HIP.x, f.z - z);
@@ -1497,11 +1497,11 @@ class Person implements LivingActor {
       if (turning > 0) f.y += 0.035 * turning * Math.max(0, Math.sin(way.since * 8 + side * Math.PI));
     }
     const beat = (steps / this.scale) * TAU;
-    p.bow += (0.03 + 0.3 * Math.max(0, grade)) * go;
+    p.bow += (0.015 + 0.22 * Math.max(0, grade)) * go;
     p.twist += 0.05 * Math.sin(beat + 1.3) * go;
     p.tilt += 0.018 * Math.sin(beat + 0.4) * go;
     p.side += 0.016 * Math.sin(beat + 0.4) * go;
-    p.rise += -0.012 * go + 0.01 * Math.cos(beat * 2 + 0.6) * go;
+    p.rise += -0.008 * go + 0.008 * Math.cos(beat * 2 + 0.6) * go;
     p.yaw *= 1 - 0.5 * go;
     p.yaw -= p.twist * 0.6;
   }
@@ -1745,15 +1745,15 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       // He rubs his hands, and then holds them out to the fire.
       const out = smoothstep(u, 4, 5) * (1 - smoothstep(u, 9.6, 10.8));
       const rub = Math.sin(t * 9) * (1 - out);
-      p.crouch = 0.1 + 0.04 * out + 0.012 * Math.sin(t * 1.1 + man.seed);
-      p.bow = 0.34 + 0.12 * out + 0.02 * Math.sin(t * 0.9);
-      p.pitch = -0.04 + 0.1 * out + 0.03 * drift(t, 0.5, man.seed);
+      p.crouch = 0.05 + 0.02 * out + 0.01 * Math.sin(t * 1.1 + man.seed);
+      p.bow = 0.24 + 0.08 * out + 0.02 * Math.sin(t * 0.9);
+      p.pitch = -0.02 + 0.08 * out + 0.03 * drift(t, 0.5, man.seed);
       p.yaw *= 2;
       settle();
       const turned = 0.12 * Math.sin(t * 1.9) * out;
       for (let side = 0; side < 2; side++) {
         const s = SIDES[side]!;
-        chest(s * lerp(0.018, 0.13, out), lerp(1.1, 1.04, out) + turned * s * 0.12, lerp(0.31, 0.43, out) + 0.035 * rub * s, va);
+        chest(s * lerp(0.025, 0.13, out), lerp(1.14, 1.09, out) + turned * s * 0.1, lerp(0.32, 0.42, out) + 0.035 * rub * s, va);
         aim(side, va, -s * lerp(0.3, 0.1, out), lerp(0.1, 0.35, out), 0.94, -s * lerp(0, 0.95, out), lerp(1, 0.1 + turned, out), 0);
       }
     },

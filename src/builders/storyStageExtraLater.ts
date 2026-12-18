@@ -64,9 +64,9 @@ const finishes = {
   ink: [0x574032, 0.93, 0],
   wool: [0x9f242d, 0.94, 0],
   hyssop: [0x536744, 0.97, 0],
-  hide: [0x8a3024, 0.8, 0],
-  muzzle: [0x70231c, 0.69, 0],
-  horn: [0x7e4b37, 0.66, 0],
+  hide: [0x763722, 0.94, 0],
+  muzzle: [0x592b1e, 0.90, 0],
+  horn: [0x8c7054, 0.82, 0],
   bread: [0xc28a44, 0.92, 0],
   shofar: [0x80603f, 0.62, 0],
   earth: [0x9c8159, 0.98, 0],
@@ -212,8 +212,10 @@ function halfRing(r0: number, r1: number, y: number, height: number): THREE.Buff
 export function buildSanhedrinAmphitheaterProp(existingBenches = false): THREE.Group {
   const p = new PropModel();
   for (const { inner, rise } of GAZIS_ROWS) {
-    if (!existingBenches) for (const part of halfRing(inner, inner + 1.2, 0, rise)) p.add('stone', part);
-    for (const part of halfRing(inner + 0.43, inner + 1.19, rise + 0.002, 0.21)) p.add('marble', part);
+    // Always include solid grounded stone bench risers under the marble slabs so elders never appear to float.
+    const r0 = existingBenches ? inner + 0.36 : inner;
+    for (const part of halfRing(r0, inner + 1.2, 0, rise + 0.002)) p.add('stone', part);
+    for (const part of halfRing(inner + 0.36, inner + 1.19, rise + 0.002, 0.21)) p.add('marble', part);
   }
   if (!existingBenches) {
     for (const side of SIGNS) {
@@ -829,7 +831,7 @@ function gazisCourt(stage: Staging, approval: boolean): void {
   // The Nasi has the chair in the middle of the way.
   seat(Math.PI / 2, 5.34, 1.04);
   for (const { inner, rise, wing } of GAZIS_ROWS) {
-    const radius = inner + 0.59;
+    const radius = inner + 0.66;
     const edge = Math.acos((GAZIS_AISLE + 0.42) / radius);
     for (let i = 0; i < wing; i++) {
       const angle = lerp(0.10, edge, i / (wing - 1));
@@ -920,32 +922,48 @@ function gazisTorah(stage: Staging): void {
 }
 
 function heiferBody(): { group: THREE.Group; head: THREE.Group; legs: THREE.Group[] } {
-  // Same capsule/leg proportions as StoryStage's ox. Separate the joints so
-  // the unmarked red body can walk and turn its head along with the procession.
+  // Organic sculpted matte reddish-chestnut heifer (not a glossy capsule): tapered barrel,
+  // deep brisket, muscular haunches/shoulders, contoured legs & fewer draw calls.
   const p = new PropModel();
-  p.add('hide', new THREE.CapsuleGeometry(0.36, 0.83, 5, 12).rotateX(Math.PI / 2).translate(0, 1.01, 0));
-  p.oval('hide', [0.30, 0.39, 0.34], [0, 1.04, 0.47]);
-  p.rod('hide', [0, 1.19, -0.71], [0.03, 0.67, -0.99], 0.036, 0.018);
-  p.oval('muzzle', [0.037, 0.085, 0.031], [0.035, 0.636, -1.015]);
+  const barrelProfile = [
+    [0.01, -0.78], [0.21, -0.72], [0.32, -0.52], [0.35, -0.22],
+    [0.37, 0.14], [0.38, 0.44], [0.31, 0.66], [0.16, 0.80], [0.01, 0.83],
+  ].map(([r, z]) => new THREE.Vector2(r, z));
+  p.add('hide', new THREE.LatheGeometry(barrelProfile, 14).rotateX(Math.PI / 2).scale(0.92, 1.06, 1.0).translate(0, 1.03, 0));
+  // Shoulder hump & broad chest/brisket + neck rising cleanly into the head
+  p.oval('hide', [0.31, 0.37, 0.34], [0, 1.08, 0.44]);
+  p.oval('hide', [0.28, 0.32, 0.28], [0, 1.02, -0.44]);
+  p.rod('hide', [0, 1.12, 0.48], [0, 1.24, 0.72], 0.22, 0.17);
+  p.oval('hide', [0.10, 0.17, 0.20], [0, 0.90, 0.62]); // dewlap
+  // Flowing tail with chestnut tuft
+  p.rod('hide', [0, 1.16, -0.70], [0.02, 0.88, -0.84], 0.038, 0.028);
+  p.rod('hide', [0.02, 0.88, -0.84], [0.03, 0.60, -0.90], 0.028, 0.018);
+  p.oval('muzzle', [0.045, 0.095, 0.042], [0.032, 0.56, -0.91]);
   const group = p.finish('Red heifer');
+
   const h = new PropModel();
-  h.oval('hide', [0.183, 0.213, 0.29], [0, -0.09, 0.16]);
-  h.oval('muzzle', [0.143, 0.112, 0.125], [0, -0.17, 0.37]);
+  // Elongated bovine skull, brow ridge, broad muzzle & gentle swept ears
+  h.oval('hide', [0.175, 0.195, 0.28], [0, -0.08, 0.15]);
+  h.oval('hide', [0.135, 0.125, 0.14], [0, -0.14, 0.31]);
+  h.oval('muzzle', [0.118, 0.092, 0.11], [0, -0.18, 0.41]);
   for (const s of SIGNS) {
-    h.oval('hide', [0.115, 0.044, 0.065], [s * 0.198, 0.018, 0.063]);
-    h.oval('ink', [0.018, 0.023, 0.017], [s * 0.152, -0.07, 0.255]);
-    h.rod('horn', [s * 0.105, 0.055, 0.054], [s * 0.166, 0.147, 0.024], 0.032, 0.024);
-    h.rod('horn', [s * 0.166, 0.147, 0.024], [s * 0.218, 0.21, 0.061], 0.023, 0.004);
+    h.oval('hide', [0.125, 0.038, 0.058], [s * 0.205, 0.012, 0.05]);
+    h.oval('ink', [0.017, 0.022, 0.016], [s * 0.146, -0.06, 0.245]);
+    h.rod('horn', [s * 0.098, 0.052, 0.052], [s * 0.162, 0.138, 0.025], 0.028, 0.020);
+    h.rod('horn', [s * 0.162, 0.138, 0.025], [s * 0.208, 0.195, 0.058], 0.019, 0.004);
   }
   const head = h.finish('Red heifer head');
-  head.position.set(0, 1.27, 0.63);
+  head.position.set(0, 1.24, 0.64);
   group.add(head);
+
   const legs: THREE.Group[] = [];
-  for (const [x, z] of [[-0.233, 0.48], [0.233, 0.48], [-0.233, -0.46], [0.233, -0.46]]) {
+  for (const [x, z] of [[-0.225, 0.44], [0.225, 0.44], [-0.225, -0.44], [0.225, -0.44]]) {
     const l = new PropModel();
-    l.rod('hide', [0, 0, 0], [0, -0.44, 0.015], 0.083, 0.051);
-    l.rod('hide', [0, -0.44, 0.015], [0, -0.70, -0.019], 0.050, 0.043);
-    l.box('muzzle', [0.112, 0.092, 0.14], [0, -0.714, 0.002]);
+    const hind = z < 0;
+    // Upper muscular thigh/forearm tapering into hock/knee, cannon bone, and hoof (1 mesh per leg -> -4 draw calls)
+    l.rod('hide', [0, 0.04, 0], [0, -0.34, hind ? -0.04 : 0.01], hind ? 0.105 : 0.092, 0.058);
+    l.rod('hide', [0, -0.34, hind ? -0.04 : 0.01], [0, -0.68, hind ? -0.01 : -0.015], 0.054, 0.046);
+    l.box('hide', [0.108, 0.088, 0.136], [0, -0.716, 0.004]);
     const leg = l.finish('Heifer leg');
     leg.position.set(x, 0.76, z);
     group.add(leg);

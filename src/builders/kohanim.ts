@@ -1939,7 +1939,7 @@ class Posture {
     if (geometry.attributes.follow) return;
     const position = geometry.getAttribute('position');
     const a = this.folds ? 0.8 : this.lean / 2;
-    const [from, to] = this.folds ? [0.02, 0.17] : [-0.05, 0.25];
+    const [from, to] = this.folds ? [0.02, 0.17] : [-0.04, 0.28];
     const follow = new Float32Array(position.count);
     for (let i = 0; i < position.count; i++) {
       follow[i] = smoothstep((position.getY(i) - this.hipY) * Math.cos(a) + (position.getZ(i) - this.hipZ) * Math.sin(a), from, to);
@@ -3940,13 +3940,12 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       return { body: { lean: 0.1 }, headPitch: 0.02, feet: STANCE, joint: false, carrier: 'body', right: HANGING, left: mirrorHold(HANGING) };
     }
     case 'kiyor_washing': {
-      // The toes stop at the stone channel under the spouts.
-      // Right hand on the right foot, left hand on the left foot, bent under the spout. Zevachim 19b.
-      const right: Hold = { at: v3(-0.112, 0.132, 0.055), forward: v3(0.02, -0.46, 0.88), thumb: v3(1, 0.05, 0), hand: 'rest', pole: v3(-0.9, 0.2, -0.3) };
+      // Natural forward lean toward the bronze spigot without collapsing the waist or clipping the spout.
+      const right: Hold = { at: v3(-0.085, 0.86, 0.33), forward: v3(0.18, -0.14, 0.96), thumb: v3(0.65, 0.75, 0.08), hand: 'rest', pole: v3(-0.75, -0.25, -0.55) };
       return {
-        body: { lean: 1.88, hipY: 0.675, hipZ: -0.2, hinge: 1.1 }, headPitch: 1.22, turn: 0.62, shift: [0.0, -0.05], joint: false, carrier: 'body',
+        body: { lean: 0.54, hipY: 0.86, hipZ: -0.05, hinge: 1.32 }, headPitch: 0.42, turn: 0.45, shift: [0.0, -0.18], joint: false, carrier: 'body',
         feet: { left: [0.11, 0.015, 0.12], right: [-0.11, 0.045, -0.08] },
-        right, left: { ...mirrorHold(right), at: v3(0.112, 0.135, 0.025) },
+        right, left: { ...mirrorHold(right), at: v3(0.085, 0.88, 0.31) },
       };
     }
     case 'trumpet_blowing': {
@@ -4996,7 +4995,7 @@ class Sculptor {
         const sculpt = new Sculpt(targets);
         const bent = activity === 'kiyor_washing';
         wrapAvnet(sculpt, {
-          posture, detail, seed, walking, under: gadol, ends: bent ? [0.82, 0.86] : levi ? [0.74, 0.8] : [0.3, 0.36],
+          posture, detail, seed, walking, under: gadol, ends: bent ? [0.68, 0.74] : levi ? [0.74, 0.8] : [0.3, 0.36],
         });
         return sculpt.build();
       }), sashKind === 'levi' ? 'leviSash' : lavan ? 'lavan' : 'avnet');
@@ -5614,8 +5613,8 @@ function animate(f: Figure, t: number): void {
       const up = play(WASH_RISE, t + p);
       const down = 1 - up;
       const rub = Math.sin(t * 6.2 + p);
-      m.bow = -0.92 * up + 0.015 * down * rub;
-      m.y = 0.05 * up;
+      m.bow = -0.26 * up + 0.015 * down * rub;
+      m.y = 0.04 * up;
       m.rightX = 0.1 * up + 0.075 * down * rub;
       m.leftX = 0.1 * up - 0.075 * down * rub;
       m.rightY = 0.2 * up + 0.05 * up * rub;
@@ -5624,11 +5623,11 @@ function animate(f: Figure, t: number): void {
       m.handLX = -0.35 * up - 0.16 * down * rub;
       m.handRY = 0.25 * up * rub;
       m.handLY = 0.25 * up * rub;
-      m.pitch = -0.1 * up + 0.05 * rub * down;
+      m.pitch = -0.12 * up + 0.04 * rub * down;
       m.yaw *= 0.5;
       m.tilt = m.lean = m.lift = 0;
       m.swayX *= 0.6;
-      m.swayZ = m.swayZ * 0.5 + 2 * up;
+      m.swayZ = m.swayZ * 0.5 + 0.8 * up;
       break;
     }
     case 'trumpet_blowing': {

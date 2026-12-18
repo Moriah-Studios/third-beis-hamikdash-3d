@@ -1253,7 +1253,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
         const rings: Ring[] = jacketYs.map((y) => {
           const k = smoothstep(y, 1.1, 2.1);
           place.set(0, y, 0).applyMatrix4(trunkAt(k));
-          return { y: place.y, z: place.z, w: ROBE_W(y) * (y < 1.9 ? 1.01 : 1), d: ROBE_D(y) * (y < 1.9 ? 1.02 : 1), pitch: -lean * k, fold: ROBE_FOLD(y) * 0.4 };
+          return { y: place.y, z: place.z, w: ROBE_W(y) * (y < 1.9 ? 1.01 : 1), d: ROBE_D(y) * (y < 1.9 ? 1.02 : 1), pitch: -lean * k, fold: ROBE_FOLD(y) * 0.72 };
         });
         const vStart = isNoTie ? 2.46 : 2.32;
         const vMax = isNoTie ? 0.34 : 0.45;
@@ -1279,7 +1279,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
             [o.r, o.g, o.b] = shade(col, k);
             return;
           }
-          const k = i === 0 ? 0.82 : 1 - 0.14 * Math.abs(Math.sin(a)) ** 4 * (y > 2.2 ? 1 : 0);
+          const k = i === 0 ? 0.82 : 1 - 0.22 * Math.abs(Math.sin(a)) ** 3 * (y > 1.6 ? 1 : 0.6);
           o.u = jacketDye;
           o.r *= jacketBase[0] * k;
           o.g *= jacketBase[1] * k;
@@ -1383,16 +1383,22 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
       [o.r, o.g, o.b] = c;
     });
     if (!sit && !isFar(tier)) {
-      // The ends of the sash hang down in front.
-      for (const [k, x] of [-0.07, 0.06].entries()) {
+      // The ends of the sash hang gently against the pleated robe front with natural cloth wave.
+      for (const [k, x] of [-0.075, 0.065].entries()) {
         const c = colors[k % colors.length]!;
-        const low = 0.42 + k * 0.12;
-        const way = [v3(x * 0.6, 1.95, ROBE_D(1.95) + 0.03), v3(x, 1.3, ROBE_D(1.3) + 0.07), v3(x * 1.2, low, ROBE_D(low) + 0.075)];
-        const wide = [0.035, 0.05, 0.056];
-        if (near) m.limb(way, [0.032, 0.045, 0.05], 3, c);
+        const low = 0.46 + k * 0.12;
+        const flare = k ? 0.022 : -0.028;
+        const way = [
+          v3(x * 0.6, 1.94, ROBE_D(1.94) + 0.026),
+          v3(x * 0.95 + flare * 0.35, 1.56, ROBE_D(1.56) + 0.038),
+          v3(x * 1.15 + flare * 0.75, 1.10, ROBE_D(1.10) + 0.044),
+          v3(x * 1.32 + flare, low, ROBE_D(low) + 0.046),
+        ];
+        const wide = [0.034, 0.042, 0.048, 0.054];
+        if (near) m.limb(way, [0.03, 0.036, 0.042, 0.046], 3, c);
         else {
           // From afar only the front of the ribbon shows.
-          m.grid(2, 1, (i, j, o) => {
+          m.grid(way.length - 1, 1, (i, j, o) => {
             const p = way[i]!;
             o.x = p.x + (j ? 1 : -1) * wide[i]!; o.y = p.y; o.z = p.z;
             [o.r, o.g, o.b] = c;
@@ -1405,7 +1411,15 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
   if (feet && !sit && !isFar(tier)) {
     m.take(skin);
     for (const side of [-1, 1]) {
-      m.ball(v3(side * 0.17, 0.055, 0.42), v3(0.085, 0.06, 0.19), skin, near ? 6 : 4, tier === 'near' ? 3 : 2);
+      // Connect ankles cleanly beneath trouser/robe legs (no floating forward foot gap).
+      m.limb(
+        [v3(side * 0.165, 0.14, 0.02), v3(side * 0.168, 0.055, 0.05)],
+        [0.068, 0.062],
+        near ? 6 : 4,
+        shade(skin, 0.90),
+        true,
+      );
+      m.ball(v3(side * 0.17, 0.052, 0.16), v3(0.082, 0.056, 0.175), skin, near ? 6 : 4, tier === 'near' ? 3 : 2);
     }
   }
 
@@ -2834,14 +2848,29 @@ function drawLamb(m: Model, tier: Tier, coat: RGB = FLEECE, horns?: 'ram' | 'goa
   m.take(WHITE);
 }
 
-/** A lamb that lies across the shoulders, with its legs held in front. */
+/** A lamb draped naturally across the shoulders, with head, drooping ears, and legs held in front. */
 function drawCarriedLamb(m: Model): void {
-  m.take(FLEECE);
+  const wool = shade(FLEECE, 0.78);
+  const darkWool = shade(FLEECE, 0.62);
+  const hoof = linear(0x4a3a2c);
+  m.take(wool);
+  // Softly curved lamb torso hugging behind the neck and drooping down across both shoulders.
   m.limb([
-    v3(-0.5, 2.66, 0.16), v3(-0.34, 2.96, -0.14), v3(0, 3.0, -0.3), v3(0.34, 2.96, -0.14), v3(0.48, 2.72, 0.14),
-  ], [0.12, 0.21, 0.23, 0.2, 0.1], 6, (i) => shade(FLEECE, 0.86 + 0.05 * i), true);
-  m.limb([v3(-0.46, 2.82, 0.08), v3(-0.5, 2.86, 0.3), v3(-0.46, 2.74, 0.48)], [0.1, 0.1, 0.05], 5, shade(FLEECE, 0.85), true);
-  for (const s of [-1, 1]) m.limb([v3(s * 0.36, 2.74, 0.12), v3(s * 0.22, 2.3, 0.34)], [0.07, 0.035], 3, shade(FLEECE, 0.75), true);
+    v3(-0.46, 2.58, 0.22), v3(-0.34, 2.86, -0.06), v3(-0.14, 2.98, -0.24),
+    v3(0.14, 2.97, -0.23), v3(0.34, 2.82, -0.04), v3(0.45, 2.58, 0.18),
+  ], [0.11, 0.17, 0.20, 0.19, 0.16, 0.09], 7, (i) => shade(wool, i === 2 || i === 3 ? 1.04 : 0.86), true);
+  // Sculpted lamb head, tapered snout & soft drooping ears peeking forward over left shoulder.
+  m.limb([v3(-0.44, 2.74, 0.12), v3(-0.47, 2.72, 0.30), v3(-0.44, 2.60, 0.46)], [0.105, 0.095, 0.048], 6, shade(wool, 0.84), true);
+  for (const s of [-1, 1]) {
+    m.limb([v3(-0.46 + s * 0.08, 2.76, 0.22), v3(-0.46 + s * 0.15, 2.64, 0.20)], [0.036, 0.018], 4, darkWool, true);
+  }
+  // Short curled wool tail on the right rump.
+  m.limb([v3(0.43, 2.62, 0.10), v3(0.48, 2.48, 0.16)], [0.055, 0.032], 4, darkWool, true);
+  // Fore & hind legs tucked gently forward to meet the bearer's raised hands with hooves.
+  for (const s of [-1, 1]) {
+    m.limb([v3(s * 0.35, 2.64, 0.14), v3(s * 0.29, 2.46, 0.28), v3(s * 0.22, 2.30, 0.39)], [0.068, 0.045, 0.036], 4,
+      (i) => (i === 2 ? hoof : shade(darkWool, 0.92)), true);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3228,9 +3257,11 @@ function multitude(
   const flock = bearer && kit.shape(`distant lamb bearer${modern ? ':modern' : ''}`, () => {
     const lamb = model((m) => {
       m.alive = 1;
-      m.take(FLEECE);
-      m.limb([v3(-0.51, 2.7, 0.19), v3(-0.32, 3, -0.23), v3(0.32, 3, -0.23), v3(0.5, 2.7, 0.18)], [0.12, 0.22, 0.22, 0.1], 4, FLEECE, true);
-      m.ball(v3(-0.49, 2.8, 0.32), v3(0.13, 0.13, 0.19), FLEECE, 4, 2);
+      const wool = shade(FLEECE, 0.76);
+      m.take(wool);
+      m.limb([v3(-0.46, 2.60, 0.20), v3(-0.30, 2.92, -0.16), v3(0.30, 2.92, -0.16), v3(0.46, 2.60, 0.18)], [0.10, 0.19, 0.19, 0.09], 5,
+        (i) => shade(wool, i === 1 || i === 2 ? 1.0 : 0.82), true);
+      m.ball(v3(-0.44, 2.72, 0.30), v3(0.11, 0.11, 0.16), shade(wool, 0.84), 4, 2);
     });
     const merged = mergeGeometries([distant, lamb]);
     lamb.dispose();
@@ -3944,9 +3975,11 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       });
     });
     const flute = kit.figure('flute before them', 'close', { ...MAN, robe: linear(0xb98d45), mantle: linear(0x5b7391), sash: CRIMSON }, {
-      left: [0.1, 2.45, 0.75], right: [-0.1, 2.3, 0.85], lean: 0.05,
+      left: [0.08, 2.86, 0.48], right: [-0.08, 2.74, 0.62], nod: 0.08, lean: 0.04,
+      elbows: { left: [0.75, -0.55, 0.1], right: [-0.75, -0.55, 0.1] },
     }, (m, { mouth }) => {
-      for (const s of [-1, 1]) m.limb([mouth, mouth.clone().add(v3(s * 0.12, -0.76, 0.7))], [0.026, 0.045], 6, linear(0x9a6a3a));
+      // Compact double chalil reed pipes held squarely to the lips with hands gripping the shafts.
+      for (const s of [-1, 1]) m.limb([mouth, mouth.clone().add(v3(s * 0.095, -0.34, 0.56))], [0.022, 0.036], 6, linear(0xa87842));
     });
     const woman = people(kit).woman;
     const child = people(kit).child;
@@ -6897,8 +6930,8 @@ function drawStraightShofar(m: Model, mouth: V3): V3 {
   const rows = 34;
   const cols = 10;
   const radius = curve([[0, 0.036], [0.03, 0.026], [0.2, 0.04], [0.5, 0.066], [0.8, 0.096], [1, 0.116]]);
-  const pale = linear(0xc79a5c);
-  const dark = linear(0x3b2618);
+  const pale = linear(0xdec08a);
+  const dark = linear(0x7c5b38);
   m.take(WHITE);
   m.within(along(mouth, dir), () => {
     m.grid(rows + 2, cols, (i, j, o) => {
@@ -6935,14 +6968,17 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
       right: [-0.17, 3.07, 0.94], left: [0.15, 3.0, 0.62], nod: -0.1, curl: 1.3, palms: { right: [0.75, 0.65, 0], left: [-0.75, 0.65, 0] },
       elbows: { right: [-1, -0.7, 0], left: [0.9, -0.9, 0] },
     }, (m, { mouth }) => [drawStraightShofar(m, mouth)]);
-    // They hold the trumpets high, so that their sound passes over the head of the one in the middle.
-    const raised = v3(0, 0.62, 1);
-    const trumpeter = kit.figure('Kohen with a raised trumpet', 'close', KOHEN, { right: [-0.1, 3.46, 0.78], left: [0.12, 3.28, 0.52], nod: -0.46 }, (m, { mouth }) => {
+    // They hold the trumpets slightly raised and well spaced so all three silhouettes read cleanly.
+    const raised = v3(0, 0.36, 1);
+    const trumpeter = kit.figure('Kohen with a raised trumpet', 'close', KOHEN, {
+      right: [-0.09, 3.24, 0.82], left: [0.11, 3.12, 0.54], nod: -0.24,
+      elbows: { right: [-0.85, -0.55, -0.1], left: [0.85, -0.65, -0.15] },
+    }, (m, { mouth }) => {
       drawTrumpet(m, mouth, raised, 'close', 1.5);
       return [mouth.clone().addScaledVector(raised.clone().normalize(), 1.5)];
     });
-    const men: Part[] = [{ shape: blower, at: [gx + 0.4, gy, gz], turn: EAST }];
-    for (const s of [-1, 1]) men.push({ shape: trumpeter, at: [gx - 0.3, gy, gz + s * 2.8], turn: EAST + s * 0.05 });
+    const men: Part[] = [{ shape: blower, at: [gx + 0.55, gy, gz], turn: EAST }];
+    for (const s of [-1, 1]) men.push({ shape: trumpeter, at: [gx - 0.35, gy, gz + s * 3.45], turn: EAST + s * 0.06 });
     // The round is nine seconds. All three begin together, the trumpets end after three seconds, and the shofar goes on
     // for three seconds more. The round starts near its end, so that the first picture shows what the Mishnah tells.
     const births = (count: number): number[] => range(count).map((i) => ((9 - 5.2 + i * 0.55) / 9) % 1);

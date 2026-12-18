@@ -285,8 +285,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'parah_adumah_causeway',
         glide: [
-          { t: 0, pos: [308, 12.5, 26], target: [282, 4.5, 0], fov: 54 },
-          { t: 11, pos: [362, 14.5, 28], target: [320, 2.5, 0], fov: 54 },
+          { t: 0, pos: [312, 8.0, 52], target: [294, -15.5, 0], fov: 56 },
+          { t: 11, pos: [364, 9.0, 50], target: [326, -14.5, 0], fov: 56 },
         ],
       },
       {

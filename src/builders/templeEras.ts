@@ -5142,8 +5142,8 @@ function oxGeometry(): THREE.BufferGeometry {
     ox.tube(spline([v3(0.84, 1.6, s * 0.42), v3(0.92, 1.15, s * 0.42), v3(0.91, 0.7, s * 0.41), v3(0.95, 0.14, s * 0.41)], 9),
       (t) => 0.2 * Math.exp(-t * 3) + 0.11 + (t > 0.5 && t < 0.7 ? 0.03 : 0), 8, { domeStart: true });
     for (const x of [-1.14, 0.97]) ox.turned([[0.18, 0], [0.165, 0.1], [0.12, 0.22], [0.001, 0.24]], 8, place(x, 0, s * (x < 0 ? 0.42 : 0.41)));
-    // Horns: out from the poll, then forward and up.
-    ox.tube(spline([v3(1.72, 2.98, s * 0.14), v3(1.74, 3.06, s * 0.46), v3(1.88, 3.24, s * 0.7), v3(2.04, 3.56, s * 0.66)], 9), (t) => 0.115 * (1 - t) ** 0.8 + 0.012, 8, { domeEnd: true });
+    // Horns: out from the poll, then forward and up — swept cleanly inward so adjacent oxen never clip.
+    ox.tube(spline([v3(1.72, 2.98, s * 0.14), v3(1.74, 3.07, s * 0.40), v3(1.88, 3.24, s * 0.56), v3(2.04, 3.55, s * 0.52)], 9), (t) => 0.105 * (1 - t) ** 0.8 + 0.012, 8, { domeEnd: true });
     const [ex, ey] = onFace(0.14, -0.14);
     ox.blob(place(ex, ey, s * 0.43, 0.07, 0.1, 0.2), 8); // ear
     const [vx, vy] = onFace(0.36, 0.0);
@@ -5154,14 +5154,29 @@ function oxGeometry(): THREE.BufferGeometry {
     ox.blob(place(nx, ny, s * 0.11, 0.05, 0.05, 0.045), 6); // nostril
   }
   ox.tube(spline([v3(-1.58, 2.36, 0), v3(-1.8, 2.1, 0.03), v3(-1.78, 1.5, 0.06), v3(-1.76, 1.0, 0.04)], 10), (t) => (t < 0.72 ? 0.055 : 0.055 + 0.1 * Math.sin(((t - 0.72) / 0.28) * Math.PI)), 6, { domeEnd: true });
-  return ox.build();
+  const geo = ox.build();
+  // Unify UV scale across torso/skull grids, blob masses, turned hooves, and tubed limbs/neck/dewlap
+  // using smooth box projection so the cast bronze reads as one seamless sculpture.
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const uvs = geo.getAttribute('uv') as THREE.BufferAttribute;
+  const invTile = 1 / 1.8;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i));
+    if (ny >= nx && ny >= nz) uvs.setXY(i, px * invTile, pz * invTile);
+    else if (nx >= nz) uvs.setXY(i, pz * invTile, py * invTile);
+    else uvs.setXY(i, px * invTile, py * invTile);
+  }
+  uvs.needsUpdate = true;
+  return geo;
 }
 
 /** The Yam Shel Shlomo on its twelve oxen, three towards each quarter of the sky. I Melachim 7:23–26. */
 function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   const { kit: k, m } = w;
-  // Three stand side by side in each quarter, and look the same way. Their backs are together inside.
-  const oxen = range(4).flatMap((q) => [-1, 0, 1].map((i) => mx([cx, y0 + 0.4, cz], [0, (-q * Math.PI) / 2, 0]).multiply(mx([4.12 - Math.abs(i) * 0.1, 0, i * 1.76]))));
+  // Three stand side by side in each quarter, spaced outward so corner oxen and horns clear neighboring flanks.
+  const oxen = range(4).flatMap((q) => [-1, 0, 1].map((i) => mx([cx, y0 + 0.4, cz], [0, (-q * Math.PI) / 2, 0]).multiply(mx([4.38 - Math.abs(i) * 0.08, 0, i * 1.56]))));
   const ox = oxGeometry();
   batch(w, m.bronze, ox, oxen, 'yam-oxen', { cells: [0.035, 0.09, 0.2], shadow: simplifyGeometry(ox, 0.36) });
   // Eruvin 14b. Match the inspector's square lower three amos and round upper two,
