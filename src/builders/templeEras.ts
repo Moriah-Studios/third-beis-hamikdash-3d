@@ -82,6 +82,11 @@ export interface TempleErasOptions {
   skinMaps?: PhotorealisticSkinMaps;
   /** The people of the Third Beis HaMikdash, see `buildKohanim`. Without them the eras stand empty. */
   kohanimGroup?: THREE.Group;
+  /**
+   * Takes the excavation exhibits. They stand on surveyed ground in world metres, so this group must not take the scale
+   * of the amah as the rest of the Temple does. Without it they stay inside their era.
+   */
+  surveyRoot?: THREE.Object3D;
 }
 
 // ---------------------------------------------------------------------------
@@ -1865,6 +1870,8 @@ interface BuiltEra {
   group: THREE.Group;
   /** The part of `group` that takes the place of the hills of Yerushalayim, if the era was elsewhere. */
   land: THREE.Object3D | null;
+  /** The excavation exhibit of the era, in world metres. See `TempleErasOptions.surveyRoot`. */
+  survey?: THREE.Group;
   update: (elapsed: number) => void;
   setAtmosphere: (state: AtmosphereState) => void;
   applyShittah: (options: ShittahOptions) => void;
@@ -5589,7 +5596,7 @@ function buildRishon(store: Store): BuiltEra {
   const archaeology = buildFirstTempleArchaeology(store.library, (x, z) =>
     terrainHeightAt(x * AMAH, z * AMAH + channelShift) / AMAH);
   archaeology.group.position.z = channelShift;
-  built.group.add(archaeology.group);
+  built.survey = archaeology.group;
   const dispose = built.dispose;
   built.dispose = () => {
     archaeology.group.removeFromParent();
@@ -9061,7 +9068,7 @@ function buildSheni(store: Store): BuiltEra {
 
   const built = w.finish();
   const archaeology = buildSecondTempleArchaeology(store.library);
-  built.group.add(archaeology.group);
+  built.survey = archaeology.group;
   const dispose = built.dispose;
   built.dispose = () => {
     archaeology.group.removeFromParent();
@@ -9191,6 +9198,11 @@ export function buildTempleEras(
       next.syncAvodah(dormantNow());
       group.add(next.group);
       next.group.updateMatrixWorld(true);
+      if (next.survey) {
+        if (options.surveyRoot) next.survey.visible = false;
+        (options.surveyRoot ?? next.group).add(next.survey);
+        next.survey.updateWorldMatrix(true, true);
+      }
     } catch (error) {
       // childadded can throw during a WebGPU material upgrade after attachment.
       next.dispose();
@@ -9212,7 +9224,10 @@ export function buildTempleEras(
       const activeEra = third ? null : show(next);
       era = next;
       for (const o of thirdTempleGroups) o.visible = third;
-      for (const [id, b] of built) b.group.visible = id === next;
+      for (const [id, b] of built) {
+        b.group.visible = id === next;
+        if (b.survey && options.surveyRoot) b.survey.visible = id === next;
+      }
       if (options.kohanimGroup) {
         options.kohanimGroup.userData.neededStations = activeEra ? activeEra.borrowedStations : undefined;
       }

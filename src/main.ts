@@ -59,7 +59,7 @@ import {
 import { buildSacredVessels, setCheruvimFacing, setLechemShape } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
-import type { LightingChoice, WalkerState } from './cinematic/flythrough';
+import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, MOUNTAIN_PYRE, WATER_PATH, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
 import {
@@ -1041,6 +1041,12 @@ async function boot(): Promise<Temple> {
   temples.matrixAutoUpdate = false;
   // Portal culling keeps Temple boxes in canonical metres and draws them at the scale of the amah standard.
   engine.visibility.setAmahScale(1, temples);
+  // The excavation exhibits of the earlier eras stand on surveyed ground. They keep their place in world metres at every
+  // length of the amah, like the terrain, but come and go with the Temple.
+  const surveyed = new THREE.Group();
+  surveyed.name = 'Surveyed archaeology';
+  engine.scene.add(surveyed);
+  engine.visibility.watchChildren(surveyed);
   // What explains the Temple from outside of the model: the Kedushah lens, the cutaways, and the casts of stories and
   // playthroughs. Each takes the scale of the Temple, so that it stays on the same floors at every length of the amah.
   // They stay children of the scene itself, where the shadow plan looks for what comes and goes.
@@ -1089,8 +1095,8 @@ async function boot(): Promise<Temple> {
   // Readings, guided sequences and earlier Temples. At their defaults nothing differs from the plain model.
   const bases = { architecture: architecture.group, vessels: vessels.group, kohanim: kohanim.group };
   const thirdTemple = [...modules.map((module) => module.group), beams];
-  const modelRoots = [...thirdTemple];
-  const pickRoots = [temples, ...(engine.terrain ? [engine.terrain.group] : [])];
+  const modelRoots: THREE.Object3D[] = [...thirdTemple, surveyed];
+  const pickRoots = [temples, surveyed, ...(engine.terrain ? [engine.terrain.group] : [])];
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   let audio: TempleAudio | undefined;
   let audioEngine: AudioEngine | undefined;
@@ -1337,7 +1343,7 @@ async function boot(): Promise<Temple> {
     async () => {
       void skinMaps.loadCharacterPhotos();
       return attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
-        skinMaps, kohanimGroup: kohanim.group,
+        skinMaps, kohanimGroup: kohanim.group, surveyRoot: surveyed,
       }), false);
     },
     (controller) => {
@@ -1492,6 +1498,9 @@ async function boot(): Promise<Temple> {
   let matmoniyosOn = params.get('matmoniyos') === '1';
   let matmoniyos: MatmoniyosController | undefined;
   let matmoniyosCam: { pos: readonly [number, number, number]; target: readonly [number, number, number]; fov: number } | undefined;
+  let matmoniyosBounds: UndergroundBounds | undefined;
+  /** The view from which the vault was opened, in amos. Closing the vault returns to it. */
+  let beforeMatmoniyos: { pos: Vec3; target: Vec3; fov: number | undefined } | undefined;
   let cutawayOn = params.get('cutaway') === '1';
   let cutaway: SanctuaryCutawayController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
@@ -1600,8 +1609,9 @@ async function boot(): Promise<Temple> {
   // Subterranean Matmoniyos cutaway chamber beneath Even HaShtiyah (lazy-loaded on demand).
   const syncMatmoniyos = onDemand(
     async () => {
-      const { buildMatmoniyosCutaway, MATMONIYOS_CAMERA } = await import('./builders/matmoniyosCutaway');
+      const { buildMatmoniyosCutaway, MATMONIYOS_BOUNDS, MATMONIYOS_CAMERA } = await import('./builders/matmoniyosCutaway');
       matmoniyosCam = MATMONIYOS_CAMERA;
+      matmoniyosBounds = MATMONIYOS_BOUNDS;
       matmoniyos = buildMatmoniyosCutaway(materials);
       setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
       addOverlay(matmoniyos.group);
@@ -1613,8 +1623,13 @@ async function boot(): Promise<Temple> {
       vault.group.visible = matmoniyosOn;
       if (matmoniyosOn && matmoniyosCam) {
         if (!vr?.isPresenting) {
+          if (!film.inUndergroundVault) {
+            const { position, target: look } = film.view;
+            beforeMatmoniyos = { pos: templeAmos(position), target: templeAmos(look), fov: film.heldFov ?? undefined };
+          }
           film.pause();
           film.setWalking(false);
+          film.setUndergroundVaultMode(true, matmoniyosBounds);
           const pos = templeMeters(matmoniyosCam.pos);
           const target = templeMeters(matmoniyosCam.target);
           if (deterministic) film.setCamera(pos, target, matmoniyosCam.fov);
@@ -1627,6 +1642,15 @@ async function boot(): Promise<Temple> {
     matmoniyosOn = on;
     audioEngine?.playStudioFoley(on ? 'cutaway_open' : 'cutaway_close');
     syncMatmoniyos(on);
+    if (on) return;
+    const inside = film.inUndergroundVault;
+    // Above the ground at once, then back to where the viewer came from, unless the viewer has already left.
+    film.setUndergroundVaultMode(false);
+    const back = beforeMatmoniyos;
+    beforeMatmoniyos = undefined;
+    if (!inside || !back || vr?.isPresenting) return;
+    if (deterministic) film.setCamera(templeMeters(back.pos), templeMeters(back.target), back.fov);
+    else film.flyTo(templeMeters(back.pos), templeMeters(back.target), back.fov);
   };
 
   // Lazy-loaded Sanctuary Cutaway (roof-off Heichal/Devir, glowing Amah Traksin Z-path & architectural schematics).
@@ -1690,7 +1714,7 @@ async function boot(): Promise<Temple> {
   const syncToday = onDemand(
     async () => {
       const { buildPresentDayMount, PRESENT_DAY_LANDMARKS } = await import('./builders/presentDayMount');
-      presentDay = buildPresentDayMount(() => [temples]);
+      presentDay = buildPresentDayMount(() => [temples, surveyed]);
       engine.scene.add(presentDay.group);
       engine.visibility.add(presentDay.group);
       pickRoots.push(presentDay.group);
@@ -1737,6 +1761,12 @@ async function boot(): Promise<Temple> {
   const setEra = (next: TempleEraId, fly: boolean): void => {
     const prevEra = era;
     const changed = next !== era;
+    // The vault closes first, so that the new era opens at the view from before it and not under the ground.
+    // At the start the address may ask for both an era and the vault.
+    if (changed && started && matmoniyosOn) {
+      setMatmoniyos(false);
+      hud.sync();
+    }
     const wasWalking = film.walking;
     const prevView = film.view;
     const unit = AMAH * temples.scale.x;
@@ -2060,7 +2090,7 @@ async function boot(): Promise<Temple> {
   const setStoryTempleHidden = (hidden: boolean): void => {
     if (storyHidingTemple === hidden) return;
     storyHidingTemple = hidden;
-    temples.visible = !hidden;
+    temples.visible = surveyed.visible = !hidden;
     if (life) life.setVisible(!hidden && lifeAllowed() && engine.visibility.exteriorVisible);
     engine.visibility.invalidateShadows();
   };
@@ -3202,7 +3232,7 @@ async function boot(): Promise<Temple> {
       await settleScene();
       if (builtEra !== id) throw new Error('Era unavailable: ' + id);
       prepareFigures();
-      const roots = id === 'bayis_shlishi' ? modules.map((m) => m.group) : [earlier!.group];
+      const roots = id === 'bayis_shlishi' ? modules.map((m) => m.group) : [earlier!.group, surveyed];
       if (life?.group.visible) roots.push(life.group);
       if (id === 'bayis_shlishi') {
         if (!variants) throw new Error('Shittah module unavailable');

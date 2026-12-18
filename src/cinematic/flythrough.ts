@@ -46,6 +46,8 @@ import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
 export type CameraMode = 'cinematic' | 'explore';
 export type WalkPerspective = 'first_person' | 'overhead';
 export type LightingChoice = TimeOfDay | 'auto';
+/** A room under the courts, in amos of the Temple, in which the free camera may stay. See `setUndergroundVaultMode`. */
+export interface UndergroundBounds { readonly x: Span; readonly y: Span; readonly z: Span }
 export interface WalkerState {
   readonly feetAmos: Vec3;
   readonly yaw: number;
@@ -2208,12 +2210,18 @@ export class CinematicFlythrough {
   private stick: Stick = { side: 0, ahead: 0 };
   private serial = 0;
   private cutawayOn = false;
+  /** The room under the courts that stands open now, in amos. Null when none does. */
+  private vaultBounds: UndergroundBounds | null = null;
+  /** True while the view in explore mode is one inside `vaultBounds`. Any view elsewhere keeps the ground clamp. */
+  private inVault = false;
   private exploreOrbitDist: number | null = null;
   private exploreClampedDist: number | null = null;
   private hasExplorePrevCam = false;
   private readonly exploreDir = new THREE.Vector3();
   private readonly explorePrevCam = new THREE.Vector3();
   private readonly modelPoint = new THREE.Vector3();
+  private readonly vaultMin = new THREE.Vector3();
+  private readonly vaultMax = new THREE.Vector3();
 
   private get amahMeters(): number { return this.ground.activeAmahMeters; }
 
@@ -2501,6 +2509,7 @@ export class CinematicFlythrough {
     }));
     const first = parsed[0]!;
     const last = parsed[parsed.length - 1]!;
+    this.inVault = false;
     this.fixedFov = first.fov;
     this.place(first.pos, first.target);
     this.controls.enabled = false;
@@ -2535,6 +2544,7 @@ export class CinematicFlythrough {
     if (era === this.era) return;
     this.clearExploreWallClamp();
     this.hasExplorePrevCam = false;
+    this.setUndergroundVaultMode(false);
     const prevEra = this.era;
     const prevFeet: Vec3 = [this.feet[0], this.feet[1], this.feet[2]];
     const prevLook: Vec3 = [
@@ -2587,6 +2597,72 @@ export class CinematicFlythrough {
       this.clearExploreWallClamp();
       this.hasExplorePrevCam = false;
     }
+  }
+
+  /** True while the view, or the flight on its way, is inside the open underground vault. */
+  get inUndergroundVault(): boolean { return this.inVault; }
+
+  /**
+   * Open or close an underground room for the free camera. While it is open, a view that was placed inside `bounds`
+   * (amos) stays in that box and the ground clamp leaves it alone. Every other view keeps the normal collision.
+   * Closing it brings a camera that is still below back above the ground at once.
+   */
+  setUndergroundVaultMode(active: boolean, bounds?: UndergroundBounds): void {
+    if (active && bounds) {
+      this.vaultBounds = bounds;
+      const { position } = this.view;
+      this.inVault = this.currentMode === 'explore' && !this.isWalking && !this.glide && this.withinVault(position);
+      return;
+    }
+    const wasInside = this.inVault;
+    this.vaultBounds = null;
+    this.inVault = false;
+    if (!wasInside) return;
+    this.flight = null;
+    this.fixedFov = null;
+    this.clearExploreWallClamp();
+    this.hasExplorePrevCam = false;
+    this.controls.enabled = true;
+    this.lastClampEra = null;
+    this.clampCameraAboveGround();
+    this.applyExplore(1);
+  }
+
+  private withinVault(position: THREE.Vector3Like): boolean {
+    const b = this.vaultBounds;
+    if (!b) return false;
+    const x = this.ground.amosX(position.x), y = position.y / this.amahMeters, z = position.z / this.amahMeters;
+    return x >= b.x[0] && x <= b.x[1] && y >= b.y[0] && y <= b.y[1] && z >= b.z[0] && z <= b.z[1];
+  }
+
+  /**
+   * Keep the orbit inside the open vault. The target stays a little away from the walls and takes the camera with it.
+   * The camera then comes nearer along its own line of sight, so turning against a wall neither tilts nor jumps.
+   */
+  private clampToVault(): void {
+    const b = this.vaultBounds!;
+    const unit = this.amahMeters;
+    const cam = this.engine.camera.position;
+    const tgt = this.controls.target;
+    const min = this.vaultMin.set(this.ground.worldX(b.x[0]), b.y[0] * unit, b.z[0] * unit);
+    const max = this.vaultMax.set(this.ground.worldX(b.x[1]), b.y[1] * unit, b.z[1] * unit);
+    const inset = 1.5 * unit;
+    this.exploreDir.copy(tgt);
+    for (const k of ['x', 'y', 'z'] as const) tgt[k] = THREE.MathUtils.clamp(tgt[k], min[k] + inset, max[k] - inset);
+    cam.add(this.exploreDir.subVectors(tgt, this.exploreDir));
+    this.exploreDir.subVectors(cam, tgt);
+    let clear = 1;
+    for (const k of ['x', 'y', 'z'] as const) {
+      const way = this.exploreDir[k];
+      if (way > 0) clear = Math.min(clear, (max[k] - tgt[k]) / way);
+      else if (way < 0) clear = Math.min(clear, (min[k] - tgt[k]) / way);
+    }
+    this.clearExploreWallClamp();
+    if (clear >= 1) return;
+    // update() gives the orbit its full length back as soon as there is room again.
+    this.exploreOrbitDist = this.exploreDir.length();
+    this.exploreClampedDist = this.exploreOrbitDist * clear;
+    cam.copy(tgt).addScaledVector(this.exploreDir, clear);
   }
 
   /** Inform explore ground-clamping and walk colliders whether Bayis Shlishi is seated on today's existing Herodian platform. */
@@ -2681,7 +2757,15 @@ export class CinematicFlythrough {
     const wasInTunnel = this.isWalkerInTunnel();
     const [x, y, z] = this.feet;
     const worldX = this.ground.worldX(x);
+    // The vault takes the new scale with the Temple, so a view inside of it goes along.
+    const inside = this.inVault
+      ? [this.engine.camera.position, this.controls.target, ...(this.flight ? [this.flight.toPosition, this.flight.toTarget] : [])]
+        .map((point) => ({ point, x: this.ground.amosX(point.x) }))
+      : [];
     this.ground.setAmahMeters(amahMeters);
+    for (const { point, x: at } of inside) {
+      point.set(this.ground.worldX(at), point.y * amahMeters / previous, point.z * amahMeters / previous);
+    }
     this.lastClampEra = null;
     this.hasExplorePrevCam = false;
     this.clearExploreWallClamp();
@@ -2792,6 +2876,7 @@ export class CinematicFlythrough {
       }
     }
     this.isWalking = true;
+    this.inVault = false;
     this.feet = spot;
     this.eyeHeight = spot[1] + this.ground.eyeHeightAmos;
     this.yaw = Math.atan2(-forward.x, -forward.z);
@@ -2968,6 +3053,7 @@ export class CinematicFlythrough {
     const camera = this.engine.camera;
     const toPosition = new THREE.Vector3(...position);
     const toTarget = new THREE.Vector3(...target);
+    this.inVault = !this.isWalking && this.withinVault(toPosition);
     const lens = this.fixedFov ?? this.roomFov();
     if (this.deterministic) {
       this.flight = null;
@@ -3024,6 +3110,7 @@ export class CinematicFlythrough {
     this.serial++;
     this.fixedFov = fov ?? null;
     this.place(new THREE.Vector3(...position), new THREE.Vector3(...target));
+    this.inVault = this.withinVault(this.engine.camera.position);
     this.controls.enabled = true;
     this.glide = null;
     this.applyExplore(1);
@@ -3089,8 +3176,12 @@ export class CinematicFlythrough {
       }
       this.moveByKeys(dt);
       this.controls.update();
-      this.clampExploreWalls(this.explorePrevCam);
-      this.clampCameraAboveGround();
+      if (this.inVault) {
+        this.clampToVault();
+      } else {
+        this.clampExploreWalls(this.explorePrevCam);
+        this.clampCameraAboveGround();
+      }
       this.explorePrevCam.copy(cam);
       this.hasExplorePrevCam = true;
     }
@@ -3147,6 +3238,7 @@ export class CinematicFlythrough {
     this.hasExplorePrevCam = false;
     if (this.currentMode !== 'cinematic') this.serial++;
     this.currentMode = 'cinematic';
+    this.inVault = false;
     this.isWalking = false;
     this.autoWalk = null;
     this.walkSpeed = 0;
@@ -3514,14 +3606,14 @@ export class CinematicFlythrough {
     this.clearExploreWallClamp();
     this.poiId = null;
     this.serial++;
-    this.fixedFov = null;
+    if (!this.inVault) this.fixedFov = null;
     const camera = this.engine.camera;
     const forward = camera.getWorldDirection(this.position).setY(0).normalize();
     const right = this.target.crossVectors(forward, UP);
     const move = forward.multiplyScalar(ahead).addScaledVector(right, side).addScaledVector(UP, rise).clampLength(0, 1);
     const distance = camera.position.distanceTo(this.controls.target);
     const inside = interiorAmount(this.modelMeters(camera.position), this.era) > 0.5;
-    const base = inside ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
+    const base = inside || this.inVault ? 4 : THREE.MathUtils.clamp(distance * 0.9, 5, 60);
     move.multiplyScalar(base * (this.hurried ? 3 : 1) * dt);
     if (inside && !this.cutawayOn) {
       const cx = this.ground.amosX(camera.position.x);

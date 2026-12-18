@@ -26,6 +26,17 @@ export const MATMONIYOS_CAMERA = {
   fov: 50,
 };
 
+/**
+ * Where the camera may go while the vault is open, in amos. The box lies between the chamber floor (-13.25) and the
+ * springing of the ceiling, and reaches past the open south-east section to take in `MATMONIYOS_CAMERA`.
+ * It stays below the courts, so a camera above ground is never inside it.
+ */
+export const MATMONIYOS_BOUNDS = {
+  x: [-130.6, -109.5],
+  y: [-12.4, -5.6],
+  z: [-6.8, 13.5],
+} as const;
+
 export interface MatmoniyosController {
   readonly group: THREE.Group;
   update(elapsed: number): void;
@@ -213,7 +224,7 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
 
   // ---------------------------------------------------------------------------
   // 1. SUBTERRANEAN CUTAWAY CHAMBER (x ∈ [-133, -115], y ∈ [-16, -6], z ∈ [-9, 9])
-  // Open along South & East edges so MATMONIYOS_CAMERA at [-112, -9.5, 11.5] has
+  // Open along South & East edges so `MATMONIYOS_CAMERA` has
   // an unobstructed view of the dais, stairs, vault ribs & descending beam.
   // ---------------------------------------------------------------------------
   const vaultGroup = new THREE.Group();
