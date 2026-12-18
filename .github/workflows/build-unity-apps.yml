@@ -20,7 +20,7 @@ on:
       release_tag:
         description: 'Engine Pack GitHub Release tag to bundle (only used when bundle_pack=true)'
         required: false
-        default: 'v1.1.0'
+        default: 'v1.2.0'
         type: string
       bundle_pack:
         description: 'Bundle full -meshopt.zip into StreamingAssets for 100% offline builds (false = thin app that downloads on first launch)'
@@ -99,7 +99,7 @@ jobs:
           }
           const { unity: unityTarget, xr: xrTarget } = TARGET_MAP[target];
 
-          const tag = (process.env.INPUT_TAG || 'v1.1.0').trim();
+          const tag = (process.env.INPUT_TAG || 'v1.2.0').trim();
           if (!/^[A-Za-z0-9._-]+$/.test(tag)) {
             throw new Error(`Invalid release_tag: ${JSON.stringify(tag)}`);
           }

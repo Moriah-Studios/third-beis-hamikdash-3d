@@ -19,7 +19,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 {
     public static class TemplePackDownloader
     {
-        public const string DefaultReleaseTag = "v1.1.0";
+        public const string DefaultReleaseTag = "v1.2.0";
         public const string DefaultRepository = "shliachtx/third-beis-hamikdash-3d";
 
         /// <summary>The pack that every release has. As a variant it also means "the best pack for this device".</summary>

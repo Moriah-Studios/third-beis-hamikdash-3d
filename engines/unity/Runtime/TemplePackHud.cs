@@ -97,6 +97,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         private readonly HudText[] _tabLabels = new HudText[TabCount];
         private readonly GameObject[] _tabMarks = new GameObject[TabCount];
         private Slider _explodeSlider;
+        private HudText _solarLabel;
+        private Slider _solarSlider;
         private TouchStick _stickInput;
 
         private Tab _tab = Tab.Eras;
@@ -215,6 +217,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             {
                 appController.OnStateChanged += RefreshUi;
                 appController.OnExplodeChanged += HandleExplodeChanged;
+                appController.OnSolarHourChanged += HandleSolarHourChanged;
                 appController.OnToggleHudRequested += HandleToggleHudRequested;
                 appController.OnSourcesTapped += HandleSourcesTapped;
                 appController.OnKliPartTapped += HandleKliPartTapped;
@@ -229,6 +232,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (appController == null) return;
             appController.OnStateChanged -= RefreshUi;
             appController.OnExplodeChanged -= HandleExplodeChanged;
+            appController.OnSolarHourChanged -= HandleSolarHourChanged;
             appController.OnToggleHudRequested -= HandleToggleHudRequested;
             appController.OnSourcesTapped -= HandleSourcesTapped;
             appController.OnKliPartTapped -= HandleKliPartTapped;
@@ -373,6 +377,63 @@ namespace ThirdBeisHaMikdash.EnginePack
         {
             if (_explodeLabel != null) _explodeLabel.Set(ExplodeText(value), IsHebrew);
             if (_explodeSlider != null) _explodeSlider.SetValueWithoutNotify(value);
+        }
+
+        private void HandleSolarHourChanged(float hour)
+        {
+            if (_solarLabel != null) _solarLabel.Set(SolarText(hour), IsHebrew);
+            if (_solarSlider != null) _solarSlider.SetValueWithoutNotify(hour);
+        }
+
+        private string SolarWindowName(TempleAtmosphere.SolarWindow window)
+        {
+            switch (window)
+            {
+                case TempleAtmosphere.SolarWindow.MorningTamid: return T("Morning Tamid", "תמיד של שחר");
+                case TempleAtmosphere.SolarWindow.MiddayOfferings: return T("Midday Offerings", "קרבנות היום");
+                case TempleAtmosphere.SolarWindow.AfternoonTamid: return T("Afternoon Tamid", "תמיד של בין הערביים");
+                case TempleAtmosphere.SolarWindow.EveningLamps: return T("Evening Lamps", "הדלקת המנורה");
+                default: return T("Night Watch", "משמרות הלילה");
+            }
+        }
+
+        /// <summary>"HH:mm" and the halachic window of the hour. The time is digits only, so it needs no Hebrew form.</summary>
+        private string SolarText(float hour)
+        {
+            int quarters = Mathf.RoundToInt(TempleAtmosphere.WrapHour(hour) * 4f) % 96;
+            string clock = $"{quarters / 4:00}:{quarters % 4 * 15:00}";
+            return $"{clock} · {SolarWindowName(TempleAtmosphere.WindowOf(hour))}";
+        }
+
+        private void BuildSolarSettings()
+        {
+            AddParagraph(T("Time of day", "שעת היום"), _m.Head, Gold);
+            _solarLabel = AddParagraph(SolarText(appController.SolarHour), _m.Body, Ivory);
+            _solarSlider = CreateSlider("SolarHourSlider", _content, appController.SolarHour);
+            _solarSlider.minValue = TempleAtmosphere.MinSolarHour;
+            _solarSlider.maxValue = TempleAtmosphere.MaxSolarHour;
+            _solarSlider.SetValueWithoutNotify(Mathf.Clamp(appController.SolarHour, TempleAtmosphere.MinSolarHour, TempleAtmosphere.MaxSolarHour));
+            _solarSlider.onValueChanged.AddListener(v => appController.SetSolarHour(Mathf.Round(v * 4f) / 4f));
+
+            TempleAtmosphere.SolarWindow[] windows =
+            {
+                TempleAtmosphere.SolarWindow.MorningTamid, TempleAtmosphere.SolarWindow.MiddayOfferings,
+                TempleAtmosphere.SolarWindow.AfternoonTamid, TempleAtmosphere.SolarWindow.EveningLamps,
+                TempleAtmosphere.SolarWindow.NightWatch
+            };
+            RectTransform row = null;
+            for (int i = 0; i < windows.Length; i++)
+            {
+                if (i % 2 == 0)
+                {
+                    row = CreateRect($"SolarRow{i / 2}", _content);
+                    AddRow(row.gameObject, 8f, 0).reverseArrangement = IsHebrew;
+                }
+                TempleAtmosphere.SolarWindow window = windows[i];
+                GameObject button = CreateButton($"Solar_{window}", row, SolarWindowName(window),
+                    () => appController.SetLightingPreset(window), ButtonStyle.Plain, out _, out _);
+                SetWidth(button, 0f, 1f);
+            }
         }
 
         private string ExplodeText(float value)
@@ -694,6 +755,8 @@ namespace ThirdBeisHaMikdash.EnginePack
             _panelKey = null;
             _explodeLabel = null;
             _explodeSlider = null;
+            _solarLabel = null;
+            _solarSlider = null;
 
             _safe = CreateRect("SafeArea", _canvasRect);
             _controls = CreateRect("Controls", _safe);
@@ -1486,6 +1549,8 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             _explodeLabel = null;
             _explodeSlider = null;
+            _solarLabel = null;
+            _solarSlider = null;
             ClearChildren(_content);
             if (_detailSourceId.Length > 0) BuildSourceDetail();
             else if (_detailPartId.Length > 0) BuildPartDetail();
@@ -1651,6 +1716,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             langLabel.Set(IsHebrew ? "English" : "עברית", !IsHebrew);
 
             BuildModularSettings();
+            BuildSolarSettings();
 
             AddParagraph(T("Virtual reality", "מציאות מדומה"), _m.Head, Gold);
             AddParagraph(T("These settings work in a Meta Quest or PC headset.", "ההגדרות פועלות באוזניות מציאות מדומה."), _m.Small, Dim);

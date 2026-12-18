@@ -800,7 +800,23 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
 #endif
             SetStereoRenderingInstancing();
             WriteQuestManifest();
-            report.Add("Quest: minSdk 29, ARM64, Vulkan, Activity entry, instanced stereo, VR manifest");
+            string msaa = TuneQuestUrpAsset();
+            report.Add($"Quest: minSdk 29, ARM64, Vulkan, Activity entry, instanced stereo, VR manifest, {msaa}");
+        }
+
+        /// <summary>
+        /// 4x MSAA on the Engine Pack's own URP asset, which keeps edges clean in the headset. Quest GPUs resolve MSAA
+        /// in tile memory, so it is cheap there. Only the asset this package created is changed, never the host project's own.
+        /// The property is set by name, so a project without URP, or a URP without the property, is left alone.
+        /// </summary>
+        private static string TuneQuestUrpAsset()
+        {
+            const string UrpAssetPath = "Assets/Settings/TempleURPAsset.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(UrpAssetPath);
+            if (asset == null) return "MSAA unchanged (no Engine Pack URP asset yet)";
+            if (!TempleAtmosphere.TrySet(asset, "msaaSampleCount", 4)) return "MSAA unchanged (not available in this URP)";
+            EditorUtility.SetDirty(asset);
+            return "4x MSAA";
         }
 
         /// <summary>PlayerSettings.stereoRenderingPath is obsolete in newer editors, so it is set by name when present.</summary>
@@ -961,7 +977,9 @@ namespace ThirdBeisHaMikdash.EnginePack.Editor
                 throw new BuildFailedException($"0 OpenXR features enabled for {group}. OpenXR settings were not created.");
 
             // Stereo in one pass, as OpenXR's default.
-            TempleAtmosphere.TrySet(settings, "renderMode", "SinglePassInstanced");
+            // Set by name, so a project without the OpenXR package never fails to compile. Quest needs it for performance.
+            if (!TempleAtmosphere.TrySet(settings, "renderMode", "SinglePassInstanced"))
+                Debug.LogWarning($"[TempleXrEditorSetup] OpenXR renderMode could not be set to SinglePassInstanced for {group}.");
 
             var wanted = new List<(string name, string id)>
             {

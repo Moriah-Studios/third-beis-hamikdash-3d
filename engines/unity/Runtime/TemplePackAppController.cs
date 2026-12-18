@@ -96,6 +96,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         public event Action<float> OnExplodeChanged;
         public event Action<string, GameObject> OnKliChanged;
         public event Action OnToggleHudRequested;
+        /// <summary>The time of day was changed. The value is the requested Jerusalem solar hour in [0, 24).</summary>
+        public event Action<float> OnSolarHourChanged;
 
         /// <summary>Source IDs under a tap, best match first (at most three).</summary>
         public event Action<IReadOnlyList<string>> OnSourcesTapped;
@@ -128,6 +130,9 @@ namespace ThirdBeisHaMikdash.EnginePack
         public bool IsXRayEnabled => _xrayEnabled;
         public bool ShowBuiltInHud { get => showBuiltInHud; set => showBuiltInHud = value; }
         public bool PointerOverUi { get; set; }
+
+        /// <summary>Requested Jerusalem solar hour in [0, 24). Morning Tamid (06:30) at start.</summary>
+        public float SolarHour { get; private set; } = TempleAtmosphere.DefaultSolarHour;
         public bool SuspendDesktopCamera { get; set; }
 
         /// <summary>Called first on Android Back / Escape. Return true when the HUD closed something.</summary>
@@ -230,6 +235,47 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             _groundSkirt = TempleAtmosphere.Apply(controlledCamera, transform);
             if (_groundSkirt != null) _groundSkirt.SetActive(false);
+
+            _displayedSolarHour = SolarHour;
+            TempleAtmosphere.ApplySolarHour(_displayedSolarHour);
+        }
+
+        // Smoothly eased hour that is on screen. It trails SolarHour along the shorter way round the clock.
+        private float _displayedSolarHour = TempleAtmosphere.DefaultSolarHour;
+        private const float SolarEaseSpeed = 7f;
+
+        /// <summary>
+        /// Sets the time of day, in hours on the Jerusalem solar clock (0 = midnight). Values wrap into [0, 24).
+        /// The sun or moon, sky, ambient light and haze glide to the new hour.
+        /// </summary>
+        public void SetSolarHour(float hour)
+        {
+            if (float.IsNaN(hour) || float.IsInfinity(hour)) return;
+            SolarHour = TempleAtmosphere.WrapHour(hour);
+            OnSolarHourChanged?.Invoke(SolarHour);
+        }
+
+        /// <summary>Jumps to the canonical hour of one of the five halachic windows.</summary>
+        public void SetLightingPreset(TempleAtmosphere.SolarWindow window)
+        {
+            SetSolarHour(TempleAtmosphere.PresetHour(window));
+        }
+
+        private void UpdateSolarHour()
+        {
+            float diff = TempleAtmosphere.HourDelta(_displayedSolarHour, SolarHour);
+            if (Mathf.Abs(diff) < 0.0005f)
+            {
+                if (!Mathf.Approximately(_displayedSolarHour, SolarHour))
+                {
+                    _displayedSolarHour = SolarHour;
+                    TempleAtmosphere.ApplySolarHour(_displayedSolarHour);
+                }
+                return;
+            }
+            float alpha = 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, 0.1f) * SolarEaseSpeed);
+            _displayedSolarHour = TempleAtmosphere.WrapHour(_displayedSolarHour + diff * alpha);
+            TempleAtmosphere.ApplySolarHour(_displayedSolarHour);
         }
 
         /// <summary>The sky and ground show only once there is something to stand on.</summary>
@@ -361,6 +407,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void Update()
         {
+            UpdateSolarHour();
             if (_viewMode == ViewMode.KeilimStudio && _currentKliRoot != null)
             {
                 float diff = _targetExplode - _currentExplode;
@@ -1753,6 +1800,167 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (material.HasProperty("_AtmosphereThickness")) material.SetFloat("_AtmosphereThickness", 0.85f);
             if (material.HasProperty("_Exposure")) material.SetFloat("_Exposure", 0.9f);
             if (material.HasProperty("_SunSize")) material.SetFloat("_SunSize", 0.045f);
+        }
+
+        // ---------------------------------------------------------------- 24-hour Jerusalem solar clock
+
+        /// <summary>The five halachic windows of the Temple day, in the order of the day.</summary>
+        public enum SolarWindow { MorningTamid, MiddayOfferings, AfternoonTamid, EveningLamps, NightWatch }
+
+        public const float DefaultSolarHour = 6.5f;
+        public const float MinSolarHour = 0f;
+        public const float MaxSolarHour = 23.75f;
+
+        private const float DawnHour = 5.5f;            // start of the Morning Tamid window, sun on the horizon
+        private const float DuskHour = 19f;             // end of the Evening Lamps window, sun on the horizon
+        private const float PeakSunElevation = 72f;     // degrees at midday in Jerusalem in summer
+        private const float PeakMoonElevation = 52f;
+        private const float MoonIntensity = 0.16f;
+        private static readonly Color MoonColor = new Color(0.62f, 0.72f, 1.0f);
+        private static readonly Color HorizonSunColor = new Color(1.0f, 0.58f, 0.34f);
+
+        private static Light _solarLight;
+
+        private struct SkyKey
+        {
+            public float Hour;
+            public Color SkyTint, Ground, AmbSky, AmbEquator, AmbGround, Fog;
+            public float Thickness, Exposure, FogDensity;
+        }
+
+        private static SkyKey Key(float hour, uint sky, uint ground, uint ambSky, uint ambEq, uint ambGround, uint fog,
+            float thickness, float exposure, float fogDensity) => new SkyKey
+        {
+            Hour = hour, SkyTint = Hex(sky), Ground = Hex(ground), AmbSky = Hex(ambSky), AmbEquator = Hex(ambEq),
+            AmbGround = Hex(ambGround), Fog = Hex(fog), Thickness = thickness, Exposure = exposure, FogDensity = fogDensity
+        };
+
+        private static Color Hex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+
+        // Sorted by hour. The last key (24) repeats the first, so the clock wraps without a seam.
+        private static readonly SkyKey[] SkyKeys =
+        {
+            Key(0.00f, 0x0B1230, 0x151A24, 0x1B2540, 0x242C44, 0x14171F, 0x151B30, 0.55f, 0.34f, 0.00045f),
+            Key(4.75f, 0x101A3C, 0x1A1F2B, 0x222E52, 0x2C3552, 0x181B25, 0x1C2542, 0.60f, 0.40f, 0.00045f),
+            Key(5.75f, 0xC98B6B, 0x8A6E5A, 0x8C86A0, 0xC9A58A, 0x6E5C4B, 0xCFA68A, 0.95f, 0.72f, 0.00042f),
+            Key(6.50f, 0x86A6CC, 0xB59E7C, 0xA3B4D0, 0xE0C8A6, 0x8F7D65, 0xE0CBAA, 0.90f, 0.85f, 0.00036f),
+            Key(12.0f, 0x6E98C8, 0xB59E7C, 0x9BB8D8, 0xD8C8AE, 0x8F7D65, 0xD8C8AE, 0.85f, 0.90f, 0.00032f),
+            Key(15.5f, 0x7499C4, 0xB59E7C, 0x9BB0CE, 0xDCC8A4, 0x8F7D65, 0xDCC8A6, 0.88f, 0.88f, 0.00034f),
+            Key(18.25f, 0xD28A5C, 0x9A7A5C, 0xA39AA6, 0xE0B48A, 0x7C6652, 0xE0B48C, 1.10f, 0.78f, 0.00040f),
+            Key(19.25f, 0x5B4E80, 0x3A3340, 0x4E4A78, 0x7A5E78, 0x2E2A38, 0x6A5878, 0.90f, 0.52f, 0.00044f),
+            Key(21.50f, 0x0F1838, 0x181C28, 0x1F2A4A, 0x293350, 0x161923, 0x182040, 0.60f, 0.38f, 0.00045f),
+            Key(24.0f, 0x0B1230, 0x151A24, 0x1B2540, 0x242C44, 0x14171F, 0x151B30, 0.55f, 0.34f, 0.00045f),
+        };
+
+        /// <summary>Wraps any hour into [0, 24).</summary>
+        public static float WrapHour(float hour)
+        {
+            float h = hour % 24f;
+            return h < 0f ? h + 24f : h;
+        }
+
+        /// <summary>Signed hours to travel from one hour to another, by the shorter way round the clock.</summary>
+        public static float HourDelta(float from, float to)
+        {
+            float d = WrapHour(to) - WrapHour(from);
+            if (d > 12f) d -= 24f;
+            else if (d < -12f) d += 24f;
+            return d;
+        }
+
+        /// <summary>Which halachic window an hour falls in: 05:30 to 09:00, 09:00 to 14:30, 14:30 to 17:15, 17:15 to 19:00, else night.</summary>
+        public static SolarWindow WindowOf(float hour)
+        {
+            float h = WrapHour(hour);
+            if (h >= 5.5f && h < 9f) return SolarWindow.MorningTamid;
+            if (h >= 9f && h < 14.5f) return SolarWindow.MiddayOfferings;
+            if (h >= 14.5f && h < 17.25f) return SolarWindow.AfternoonTamid;
+            if (h >= 17.25f && h < 19f) return SolarWindow.EveningLamps;
+            return SolarWindow.NightWatch;
+        }
+
+        /// <summary>Canonical hour of a window: 06:30, 12:00, 15:30, 18:15 and 21:30.</summary>
+        public static float PresetHour(SolarWindow window)
+        {
+            switch (window)
+            {
+                case SolarWindow.MiddayOfferings: return 12.0f;
+                case SolarWindow.AfternoonTamid: return 15.5f;
+                case SolarWindow.EveningLamps: return 18.25f;
+                case SolarWindow.NightWatch: return 21.5f;
+                default: return 6.5f;
+            }
+        }
+
+        /// <summary>
+        /// Moves the sun or moon, the procedural sky, the trilight ambient and the haze to a solar hour.
+        /// Cheap enough to call every frame while the clock eases. Missing parts (no sun, no sky) are skipped.
+        /// </summary>
+        public static void ApplySolarHour(float hour)
+        {
+            float h = WrapHour(hour);
+            if (_solarLight == null) _solarLight = FindSun();
+            if (_solarLight != null) ApplySolarLight(_solarLight, h);
+
+            // Blend between the two keys that bracket the hour.
+            int next = 1;
+            while (next < SkyKeys.Length - 1 && SkyKeys[next].Hour <= h) next++;
+            SkyKey a = SkyKeys[next - 1], b = SkyKeys[next];
+            float t = Mathf.Clamp01((h - a.Hour) / Mathf.Max(0.0001f, b.Hour - a.Hour));
+            t = t * t * (3f - 2f * t);
+
+            Material sky = RenderSettings.skybox;
+            if (sky != null)
+            {
+                if (sky.HasProperty("_SkyTint")) sky.SetColor("_SkyTint", Color.Lerp(a.SkyTint, b.SkyTint, t));
+                if (sky.HasProperty("_GroundColor")) sky.SetColor("_GroundColor", Color.Lerp(a.Ground, b.Ground, t));
+                if (sky.HasProperty("_AtmosphereThickness")) sky.SetFloat("_AtmosphereThickness", Mathf.Lerp(a.Thickness, b.Thickness, t));
+                if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", Mathf.Lerp(a.Exposure, b.Exposure, t));
+            }
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Color.Lerp(a.AmbSky, b.AmbSky, t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(a.AmbEquator, b.AmbEquator, t);
+            RenderSettings.ambientGroundColor = Color.Lerp(a.AmbGround, b.AmbGround, t);
+            RenderSettings.fog = true;
+            RenderSettings.fogColor = Color.Lerp(a.Fog, b.Fog, t);
+            RenderSettings.fogDensity = Mathf.Lerp(a.FogDensity, b.FogDensity, t);
+        }
+
+        private static void ApplySolarLight(Light light, float h)
+        {
+            bool day = h >= DawnHour && h < DuskHour;
+            float elevation, azimuthT, intensity;
+            Color color;
+            if (day)
+            {
+                azimuthT = (h - DawnHour) / (DuskHour - DawnHour);
+                elevation = Mathf.Sin(azimuthT * Mathf.PI) * PeakSunElevation;
+                float low = Mathf.Clamp01(elevation / 35f);
+                low = low * low * (3f - 2f * low);
+                color = Color.Lerp(HorizonSunColor, SunColor, low);
+                float fade = Mathf.Clamp01(elevation / 10f);
+                intensity = SunIntensity * Mathf.Lerp(0.05f, 1f, fade * fade * (3f - 2f * fade)) * Mathf.Clamp01(elevation / 1.5f);
+            }
+            else
+            {
+                float night = WrapHour(h - DuskHour) / (24f - (DuskHour - DawnHour));
+                azimuthT = night;
+                elevation = Mathf.Sin(night * Mathf.PI) * PeakMoonElevation;
+                color = MoonColor;
+                float fade = Mathf.Clamp01(elevation / 10f);
+                intensity = MoonIntensity * fade * fade * (3f - 2f * fade);
+            }
+
+            // Unity space: East is -X (glTFast flips X) and South is +Z. The sun rises in the east, crosses the south, sets in the west.
+            float phi = azimuthT * Mathf.PI;
+            float el = elevation * Mathf.Deg2Rad;
+            var toLight = new Vector3(-Mathf.Cos(phi) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(phi) * Mathf.Cos(el));
+            if (toLight.sqrMagnitude < 1e-6f) toLight = Vector3.up;
+            light.transform.rotation = Quaternion.LookRotation(-toLight.normalized, Vector3.up);
+            light.color = color;
+            light.intensity = intensity;
+            light.shadows = intensity > 0.02f ? LightShadows.Soft : LightShadows.None;
         }
 
         /// <summary>Warm, softly shadowed sun. Shadow bias suits a 240 m Temple Mount.</summary>

@@ -36,6 +36,16 @@ namespace ThirdBeisHaMikdash.EnginePack
         [SerializeField] private float snapTurnDegrees = 30f;
         [SerializeField] private float smoothTurnDegreesPerSec = 80f;
         [SerializeField] private float snapTurnDeadzone = 0.65f;
+        [Tooltip("Thumbstick radius below which the left stick is ignored. The rest of the travel is rescaled to 0..1.")]
+        [SerializeField, Range(0.05f, 0.4f)] private float moveDeadzone = 0.18f;
+        [Tooltip("Smooth turn ignores the right stick below this horizontal tilt.")]
+        [SerializeField, Range(0.05f, 0.4f)] private float smoothTurnDeadzone01 = 0.2f;
+        [Tooltip("Longest frame time, in seconds, that walking and turning use. A hitch then never throws the viewer across the floor.")]
+        [SerializeField, Range(0.02f, 0.1f)] private float maxComfortDelta = 0.05f;
+
+        [Header("Quest rendering")]
+        [Tooltip("Fixed foveated rendering level on Android headsets, 0 (off) to 1 (strongest). Ignored where unsupported.")]
+        [SerializeField, Range(0f, 1f)] private float foveatedRenderingLevel = 0.5f;
         [SerializeField] private float hudDistanceMeters = 1.65f;
 
         [Header("Teleport")]
@@ -212,6 +222,42 @@ namespace ThirdBeisHaMikdash.EnginePack
             return false;
         }
 
+        /// <summary>
+        /// Turns on fixed foveated rendering on a standalone Android headset such as Meta Quest. The property is read
+        /// by name, because older Unity versions or runtimes may not have it. Where it is missing, read-only or the
+        /// runtime refuses it, this does nothing and the app renders at full resolution everywhere.
+        /// </summary>
+        private void EnableFoveatedRendering()
+        {
+            if (Application.platform != RuntimePlatform.Android || foveatedRenderingLevel <= 0f) return;
+            try
+            {
+                SubsystemManager.GetSubsystems(_displaySubsystems);
+                for (int i = 0; i < _displaySubsystems.Count; i++)
+                {
+                    XRDisplaySubsystem display = _displaySubsystems[i];
+                    if (display == null || !display.running) continue;
+                    System.Reflection.PropertyInfo level = display.GetType().GetProperty(
+                        "foveatedRenderingLevel", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    if (level == null || !level.CanWrite || level.PropertyType != typeof(float)) continue;
+                    level.SetValue(display, Mathf.Clamp01(foveatedRenderingLevel));
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Debug.Log($"[TemplePackXrRig] Foveated rendering is not available on this device: {ex.Message}");
+            }
+        }
+
+        /// <summary>Round dead zone with the remaining travel rescaled to 0..1, so a stick at rest never drifts the viewer.</summary>
+        private static Vector2 RadialDeadzone(Vector2 axis, float deadzone)
+        {
+            float magnitude = axis.magnitude;
+            if (magnitude <= deadzone) return Vector2.zero;
+            float scaled = Mathf.Clamp01((magnitude - deadzone) / (1f - deadzone));
+            return axis / magnitude * scaled;
+        }
+
         private void OnXrStateChanged(bool active)
         {
             if (appController != null)
@@ -235,6 +281,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             EnsureVisualAids();
             ConfigureTrackingOrigin();
             ApplyHeightOffset();
+            EnableFoveatedRendering();
             Application.onBeforeRender -= OnBeforeRender;
             Application.onBeforeRender += OnBeforeRender;
 
@@ -388,11 +435,14 @@ namespace ThirdBeisHaMikdash.EnginePack
             float moveStrength = 0f;
             if (left.isValid)
             {
-                if (left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 moveAxis)
-                    && eraMode && !_blinking && moveAxis.sqrMagnitude > 0.04f)
+                if (left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 rawMoveAxis) && eraMode && !_blinking)
                 {
-                    moveStrength = Mathf.Clamp01(moveAxis.magnitude);
-                    ApplyXrLocomotion(moveAxis);
+                    Vector2 moveAxis = RadialDeadzone(rawMoveAxis, moveDeadzone);
+                    if (moveAxis.sqrMagnitude > 0f)
+                    {
+                        moveStrength = Mathf.Clamp01(moveAxis.magnitude);
+                        ApplyXrLocomotion(moveAxis);
+                    }
                 }
 
                 if (left.TryGetFeatureValue(CommonUsages.menuButton, out bool menu))
@@ -445,7 +495,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 }
                 else
                 {
-                    turnStrength = HandleTurn(rightAxis.x);
+                    turnStrength = HandleTurn(rightAxis);
                     HandleTeleportAim(right, rightAxis);
                 }
             }
@@ -531,7 +581,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             Vector3 forward = Vector3.ProjectOnPlane(xrCamera.transform.forward, Vector3.up).normalized;
             Vector3 right = Vector3.ProjectOnPlane(xrCamera.transform.right, Vector3.up).normalized;
             Vector3 move = (forward * axis.y + right * axis.x) * moveSpeedMetersPerSec;
-            _xrWalker.Move(move * Time.deltaTime);
+            _xrWalker.Move(move * Mathf.Min(Time.deltaTime, maxComfortDelta));
 
             Vector3 p = _xrOrigin.position;
             if (!Mathf.Approximately(p.y, _floorY))
@@ -544,14 +594,24 @@ namespace ThirdBeisHaMikdash.EnginePack
         }
 
         /// <summary>Snap turn by 30 degrees, or smooth turn when snap turn is off. Returns how hard the viewer is turning (0..1).</summary>
-        private float HandleTurn(float xAxis)
+        private float HandleTurn(Vector2 axis)
         {
             if (_xrOrigin == null) return 0f;
+            float xAxis = axis.x;
+            // Pushing the stick forward aims a teleport. A slightly crooked push must not also turn the viewer.
+            bool mostlySideways = Mathf.Abs(xAxis) > Mathf.Abs(axis.y) * 1.25f;
+            if (_aiming || !mostlySideways)
+            {
+                if (Mathf.Abs(xAxis) < 0.25f) _snapTurnReady = true;
+                return 0f;
+            }
+
             if (!_snapTurn)
             {
-                if (Mathf.Abs(xAxis) < 0.2f) return 0f;
-                RotateAroundHead(xAxis * smoothTurnDegreesPerSec * Time.deltaTime);
-                return Mathf.Clamp01(Mathf.Abs(xAxis));
+                if (Mathf.Abs(xAxis) < smoothTurnDeadzone01) return 0f;
+                float scaled = Mathf.Sign(xAxis) * Mathf.Clamp01((Mathf.Abs(xAxis) - smoothTurnDeadzone01) / (1f - smoothTurnDeadzone01));
+                RotateAroundHead(scaled * smoothTurnDegreesPerSec * Mathf.Min(Time.deltaTime, maxComfortDelta));
+                return Mathf.Clamp01(Mathf.Abs(scaled));
             }
 
             if (Mathf.Abs(xAxis) >= snapTurnDeadzone)
