@@ -72,8 +72,17 @@ export function kedushahAccess({ level }: KedushahZone, role: KedushahRoleId): K
   return 'permitted'
 }
 
-/** Explain the first applicable restriction even when the viewer has moved far beyond it. */
 export function kedushahRule(zone: KedushahZone, role: KedushahRoleId): Text {
+  const entry = entryRule(zone, role)
+  if (zone.id !== yisrael.id && zone.id !== kohanim.id && zone.id !== between.id && zone.id !== 'bein_haulam') return entry
+  return {
+    en: `${entry.en} No sitting in the Azarah except kings of the House of David (Yoma 25a; Rambam, Beis HaBechirah 7:6).`,
+    he: `${entry.he} אין ישיבה בעזרה אלא למלכי בית דוד בלבד (יומא כ״ה ע״א; רמב״ם בית הבחירה ז׳, ו׳).`,
+  }
+}
+
+/** Explain the first applicable restriction even when the viewer has moved far beyond it. */
+function entryRule(zone: KedushahZone, role: KedushahRoleId): Text {
   if (role === 'levi' && zone.level >= 7) return zone.camp ? {
     en: 'A Levi serves at his assigned post. His duties do not permit entry into the Kodesh.',
     he: 'הלוי עובד במקום שנקבע לו. תפקידו אינו מתיר לו להיכנס לקודש.',
