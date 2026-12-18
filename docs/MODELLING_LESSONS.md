@@ -75,7 +75,7 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - Match each playthrough's `era` to its halachic setting (e.g., Yom Kippur *Amah Traksin* / bare *Even HaShtiyah* belongs in `bayis_sheni`, not `bayis_shlishi`).
   - Whenever stages are added, split, or reordered in `src/data/sequences.ts`, audit every numeric stage index in `src/data/playthroughs.ts`, `src/data/stories.ts`, and `src/data/liveSchedule.ts`.
 - **Forbidden Citations & Non-Masoretic Variants:**
-  - Always cite primary Hebrew/Rabbinic texts directly (Tanach, Mishnah, Bavli, Yerushalmi, Rambam, Rashi, Tosafos, Radak, Metzudos) and keep the Masoretic 12-step Ulam (*Middos* 3:6) — never link third-party web aggregators or non-Masoretic Greek-translation 10-step variants anywhere in `src/` or `docs/` (enforced automatically by `npm test`).
+  - Always cite primary Hebrew/Rabbinic texts directly (Tanach, Mishnah, Bavli, Yerushalmi, Rambam, Rashi, Tosafos, Radak, Metzudos) and keep the Masoretic 12-step Ulam (*Middos* 3:6).
 - **Zero Avodah Zarah / Non-Torah Iconography in Textures, Reliefs & Tapestries:**
   - Generated or hand-painted art (`public/textures/paroches-tapestry-v2.webp`, `yerios-tapestry-v2.webp`, `gold-cheruvim-relief-v2.webp`, and the procedural fallbacks in `src/materials/textures.ts`) must never borrow Christian, Byzantine, Renaissance, Assyrian, or pagan imagery: no church angels, praying/folded hands, halos, four-winged seraphs, or Mesopotamian bearded genies. Reject any generated image that shows them, even if it looks "ancient".
   - Draw only what primary sources describe. *Paroches* & *Yerios*: *Shemos* 26:1/31, *Rashi* and *Yoma* 71b–72b — four yarns (*Techeiles*, *Argaman*, *Tola'as Shani*, *Shesh*), **no gold thread**, lion & eagle. The procedural *Paroches* fallback is pure geometric brocade (medallions, rosettes, pomegranates) with no figures, so nothing unsourced shows before the WebP loads.
@@ -84,10 +84,20 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
 
 ---
 
+### Regression checks from passes 7–12
+
+- In `presentDayMount.ts`, use a polygon offset of `-2` for overlays. A positive offset of `+2` pushes them behind the surface.
+- Keep `normalMap = null` on `inFloor` and `goldFloor`. Applying normal maps in `scene.ts` breaks reflections on metallic gold into ripples.
+- Parent surveyed archaeology in world metres outside `temples`. At 57.6 cm per amah the root scales by 1.2×, displacing exhibits from their sampled terrain positions.
+- Guard DOM access before reading `clientHeight`. The Node exporter in `export-engine-pack.mjs` runs without a document.
+- Preflight the entire camera flight arc against solids. Check `start.x === partitionX` explicitly so a flight starting on the partition cannot skip the opening test.
+- Dispose each `SkinnedMesh.skeleton` on era eviction to release bone textures. When copying the Shulchan into earlier eras, use one loaf shape per position. A `box` and a `boat` together double the bread.
+
 ## 5. 3D Rendering Performance & GPU Budget Guardrails
 
-- **Zero extra dynamic `PointLight`s:**
-  - Every `MeshStandardMaterial` added outside the core light rig MUST set `defines: { ...mat.defines, TB_NO_POINT_LIGHTS: '' }` so Three.js skips expensive per-fragment point-light loops.
+- **Audit 10B M7 — zero new dynamic `PointLight`s**
+  - The existing shader-integrated rig has six constructor sites. `templeArchitecture.ts` supplies the Sanctuary fills, `templeEras.ts` supplies earlier room fills and the pillar of fire, `kohanim.ts` supplies Menorah glow, and `shaders.ts` has separate wood-fire and lamp-flame lights. A site can create several lights. These six sites give no allowance for additional lights.
+  - Every new `MeshStandardMaterial` must set `defines: { ...mat.defines, TB_NO_POINT_LIGHTS: '' }` so Three.js skips expensive per-fragment point-light loops.
   - Use warm emissive geometry, lightweight glow sprites, and restrained directional/hemisphere lighting for torches, Menorah flames, coals, and studio rims.
 - **Static batching & GPU instancing:**
   - Merge static meshes by material (`Kit` / `mergeGeometries`) and use `InstancedMesh` for repeated elements (stelae, mikva'os, crowds, lulavim, flying esrogim). Never spawn dozens of individual `THREE.Mesh` objects for repeating props.

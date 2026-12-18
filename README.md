@@ -16,11 +16,13 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | [Six Sanctuaries](#six-sanctuaries) | A model, a film, a minimap and a comparison table for each era |
 | [Today’s Mount & Modern Jerusalem](#todays-har-habayis) | Bayis Shlishi opens seated inside today’s existing Kotel & Herodian retaining walls surrounded by reconstructed 3D Modern Jerusalem (toggle off to hide both), plus Overlay and Today Only comparison modes |
 | [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with Kohanim who walk and serve in all 11 stages of the daily Avodah |
+| **Order of the Offerings (*Seder HaKorbanos*)** | Explore eight interactive stages and switch live between **Classroom** (default) and **Realistic** detail |
+| **10 Levels of *Kedushah*** | See where offerings may be slaughtered and eaten as you move. *Kodshei Kodashim* require *Tzafon* for animal slaughter, while *Kodashim Kalim* may be slaughtered anywhere in the Azarah |
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
 | [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 5 playable first-person/overhead walkthroughs, 19 animated Tanach & Gemara stories (76 scenes), 7 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
 | [Shittos](#eight-shittos-and-eighteen-controls) | 8 presets and 18 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 101 entries in English and in Hebrew, with a right-to-left interface |
+| [Torah sources](#torah-source-explorer) | 133 Torah & Chazal entries in English and Hebrew, with 20 separate Archaeological Context entries |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -52,7 +54,9 @@ The present-day Mount uses a 560 m aerial photograph and photographed Kotel maso
 
 When you open the site, it reads the clock of your device. It shows the Hebrew date and opens the service that the model places at that hour. On a festival, a Rosh Chodesh or a Shabbos it opens the stage for that day.
 
-The daily Avodah has 11 stages that fill 24 hours:
+Move the **24-hour Jerusalem time-of-day slider** to change the light and the people on duty in all six eras. The slider follows five service windows, from the morning *Tamid* through the night watch.
+
+The live calendar follows 11 stages on your local clock.
 
 | Local time | Stage |
 |---|---|
@@ -75,6 +79,8 @@ The sources give the order of the service and only a few of its times. The hours
 A link to a certain view opens that view instead. Add `?live=0` to open the film, or `?liveDate=2026-12-08T17:00` to see another date and hour.
 
 ### Everyday life on Har HaBayis
+
+**Living Jerusalem** follows *Aliyah LaRegel* caravans into the city. Explore the shops (*tabernae*) by Robinson’s Arch, the *mikva’os* at the Western Wall and Ophel, and the *Shulchanim* in the Royal Stoa.
 
 Ten stations show what went on around the daily Avodah. About 290 people take part by day in each of the four built Temples. By night only the watch remains, with torches.
 
@@ -152,27 +158,30 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 
 ### Torah source explorer
 
-In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse the **101 entries** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse **Torah & Chazal Sources** or **Archaeological Context** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
+
+**Keilim Studio** lets you inspect 30 artifacts up close, including the Magdala Stone.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 
 ### Walk mode, VR and export
 
+- **Two-point ruler** — Pick two points to measure their distance in amos and metres.
 - **Walk mode:** Walk with your eyes 1.65 m above the ground. Walls, steps and vessels are solid, and the side ramps of the altar lead up to the Yesod and the Sovev.
 - **WebXR:** In a browser that offers immersive VR, the model opens at a scale of 1:1. Tap the trigger or pinch to read about an object. Hold it to aim, and release it to move.
 - **Phones and tablets:** Panels open as sheets from the bottom of the screen, and the minimap closes to a small compass.
 - **GLB export:** Download the architecture, vessels and figures as binary glTF in metres, Y up. The sky, terrain, particles and shader effects are left out.
 - **Sound:** The browser synthesizes the instruments, the voices of the court, the water and the fire.
 
-### Engine Packs
+### Modular Engine Packs
 
-GitHub Releases provide the models from [mikdash.app](https://mikdash.app) as modular packs with separate terrain, era models, Shittah variants, assembly instructions and colliders. Choose the ZIP for your engine and verify it against the matching `.sha256` file.
+GitHub Releases provide the models from [mikdash.app](https://mikdash.app) as modular packs with separate terrain, era models, Shittah variants, assembly instructions and colliders. Current exports include the sanctity zones and rules in `data/kedushah.json` and sequences resolved for each era. The native and VR app identifier is `app.mikdash`. Choose the ZIP for your engine and verify it against the matching `.sha256` file.
 
 | Engine | Release ZIP suffix | Integration |
 |---|---|---|
-| Unity / Quest | `-meshopt.zip` | [Unity setup](engines/unity/README.md) |
-| Unreal Engine 5.4/5.5 | `-desktop-hd.zip` | [MIT-licensed C++ plugin and setup](engines/unreal/README.md) in `engines/unreal/` |
-| Godot | `-godot.zip` | [Godot project](engines/godot/) |
+| Unity / Meta Quest 3 | `-meshopt.zip` | [Unity setup](engines/unity/README.md) |
+| Unreal Engine 5.4/5.5 (Windows and PCVR) | `-desktop-hd.zip` | [MIT-licensed C++ plugin and setup](engines/unreal/README.md) in `engines/unreal/` |
+| Godot 4.3+ | `-godot.zip` | [Godot project](engines/godot/) |
 
 The exported models and data retain their own GPL-3.0 license.
 
@@ -210,7 +219,7 @@ The [Torah specification](docs/TORAH_SPEC.md) records the readings, alternatives
 | [Inner gates](docs/SOURCES_CATALOG.md#inner_gates) and [northern porch](docs/SOURCES_CATALOG.md#north_inner_gate_porch) | Three 50 × 25 gatehouses have eight steps each (Yechezkel 40:28–37). The north gate has a washing room, stone tables and hooks (40:38–43). |
 | [Azarah](docs/SOURCES_CATALOG.md#azarah) and [duty chambers](docs/SOURCES_CATALOG.md#kohanim_chambers) | The altar stands before the House in a 100 × 100 amah court. Two rooms recall the keepers of the House and altar (Yechezkel 40:44–47). The eastern room faces west in this drawing, although 40:46 describes a north-facing room. |
 | [Lishkos HaKodesh](docs/SOURCES_CATALOG.md#lishkos_hakodesh) | Three receding storeys flank a ten-amah walk. The upper galleries have no freestanding pillars (Yechezkel 42:1–14, especially 42:6). |
-| [Ulam](docs/SOURCES_CATALOG.md#ulam) and [steps](docs/SOURCES_CATALOG.md#ulam_steps) | The model follows Rashi on Yechezkel 40:49 and Middos 3:6 in counting twelve steps. They span the five-amah rise to the House floor, 4.32 m above the outer pavement. |
+| [Ulam](docs/SOURCES_CATALOG.md#ulam) and [steps](docs/SOURCES_CATALOG.md#ulam_steps) | The model follows Rashi on Yechezkel 40:49 and Middos 3:6 in counting twelve steps. The 19-amah run includes landings of 3, 3 and 4 amos. The steps rise six amos to the House floor, 4.80 m above the outer pavement. |
 | [Façade](docs/SOURCES_CATALOG.md#sanctuary_facade) and [roof](docs/SOURCES_CATALOG.md#roof_kalai_orev) | The 100 × 100 front, five stepped lintels, parapet and one-amah bird deterrents adapt Yechezkel 41:13–14, Middos 3:7, 4:6–7 and Beis HaBechirah 4:3, 8. The gold-coloured points interpret an iron fitting (Menachos 107a). |
 | [Yachin and Boaz](docs/SOURCES_CATALOG.md#yachin_boaz) | Paired columns flank the entrance (Yechezkel 40:49). Bronze shafts, chain networks, lilies, pomegranates and names follow Melachim I 7:15–22 and Divrei HaYamim II 3:17. |
 | [Doors](docs/SOURCES_CATALOG.md#heichal_doors), [Heichal](docs/SOURCES_CATALOG.md#heichal) and [clerestory](docs/SOURCES_CATALOG.md#clerestory_windows) | Four gilded leaves frame a 40 × 20 amah hall (Yechezkel 41:1–2, 23–25, Middos 4:1). Its 40-amah height borrows from Middos 4:6. Ten windows illustrate the outward splay of Melachim I 6:4, Menachos 86b and Vayikra Rabbah 31:7. |
@@ -257,8 +266,8 @@ The [palette](src/data/dimensions.ts) records rendering targets. Historical mine
 | Lechem HaPanim, each | 0.9 × 1 × ⅓ | 0.432 × 0.48 × 0.16 | Two stacks of six U-shaped loaves | [Vayikra 24:5–9 · Menachos 94b · Mishnah Menachos 11:5](docs/SOURCES_CATALOG.md#shulchan) |
 | Four Senifim, each | 0.08 × 0.08 × 3.86 | 0.0384 × 0.0384 × 1.8528 | Forked supports standing on the floor beside the table | [Mishnah Menachos 11:6 · Beis HaBechirah 3:13](docs/SOURCES_CATALOG.md#shulchan) |
 | 28 Kanim, each | 1 × 0.06 × 1/15 | 0.48 × 0.0288 × 0.032 | 3 + 3 + 3 + 3 + 2 per stack | [Beis HaBechirah 3:14–15](docs/SOURCES_CATALOG.md#shulchan) |
-| Two Bazichim, each | 0.18 diameter × 0.25 | 0.0864 × 0.12 | Frankincense cups | [Vayikra 24:7 · Temidin UMusafin 5:2–3](docs/SOURCES_CATALOG.md#shulchan) |
-| Mizbeach HaZahav | 1 × 1 × 2 | 0.48 × 0.48 × 0.96 | Four horns, gold rim and coals, 4 amos east of the table and lampstand | [Shmos 30:1–10 · Yoma 33b · Tamid 6:2](docs/SOURCES_CATALOG.md#mizbeach_hazahav) |
+| Two Bazichim, each | 0.18 diameter × 0.25 | 0.0864 × 0.12 | One frankincense cup atop each stack of six loaves | [Vayikra 24:7 · Temidin UMusafin 5:2–3](docs/SOURCES_CATALOG.md#shulchan) |
+| Mizbeach HaZahav | 1 × 1 × 2 | 0.48 × 0.48 × 0.96 | Four horns, two carrying rings, gold rim and coals, 4 amos east of the table and lampstand | [Shmos 30:1–10 · Yoma 33b · Tamid 6:2](docs/SOURCES_CATALOG.md#mizbeach_hazahav) |
 | Mizbeach HaOlah, tier widths | 32 / 30 / 28 | 15.36 / 14.40 / 13.44 | Yesod, Sovev, hearth deck | [Yechezkel 43:13–17 · Middos 3:1](docs/SOURCES_CATALOG.md#mizbeach_haolah) |
 | Hearth and horn tops above court | 8⅚ / 9⅔ | 4.24 / 4.64 | 53 and 58 tefachim, respectively | [Beis HaBechirah 2:6–8](docs/SOURCES_CATALOG.md#mizbeach_haolah) |
 | Four Karnos, each | 1 × 1 × ⅚ | 0.48 × 0.48 × 0.40 | Hollow horns | [Beis HaBechirah 2:8](docs/SOURCES_CATALOG.md#mizbeach_haolah) |
@@ -420,12 +429,15 @@ Uncompressed boot texture VRAM is roughly ~75–85 MB on `low` (512² low-tier p
 
 ### How the scene stays light
 
+- **Seamless 1024 px PBR textures** have smaller variants generated at build time, saving about 4.7 MB on phones.
+- **Adaptive era caching** limits how many models stay in memory. Mobile and VR frame-time governors adjust rendering load as scenes get busier.
+
 - **Pre-baked noise & Voronoi textures**: Flames, smoke, ketores, volumetric sunbeams, hearth embers, water, terrain, foliage and hammered gold sample shared 2D/3D noise and crackle textures instead of running heavy per-fragment GLSL hash or 3D Voronoi loops.
 - **Hardware Early-Z & front-face culling**: Altar flames avoid `gl_FragDepth`, hearth ash and present-day foliage avoid `discard`, and sunbeams and camera-facing billboards render `FrontSide`.
 - **Portal, frustum & shadow culling**: Rooms outside the camera’s portals and casters whose swept shadow volumes cannot reach a visible surface are skipped; enclosed Kodesh HaKodashim vessels do not cast directional shadows, moving actors use simplified skinned shadow proxies, and shadow maps update only on change.
 - **Distant lighting opt-out (`TB_NO_POINT_LIGHTS`)**: Terrain, foliage, city landmarks, retaining walls and outer-mount structures skip the interior/altar point-light loop.
 - **Instancing, skinning & LOD**: Merged architectural batches, per-person near/far instanced Har HaBayis crowds, instanced Menorah flames, 1–2 draw-call `SkinnedMesh` figures in playthroughs and stories, and worker-hydrated 4-tier `THREE.LOD` Kohanim.
-- **Off-thread painting & bounded memory**: All active procedural textures paint in a Web Worker (`MarbleWorker`); photo decoding runs off the main thread (`image.decode()`); alternate eras use LRU eviction (at most 2 resident); `festivalStaging`, `playthroughWorld`, `storyStage` and inactive composer targets free GPU resources on exit or downgrade; and static views gently pace their frame rate.
+- **Off-thread painting & bounded memory**: All active procedural textures paint in a Web Worker (`MarbleWorker`); photo decoding runs off the main thread (`image.decode()`); `festivalStaging`, `playthroughWorld`, `storyStage` and inactive composer targets free GPU resources on exit or downgrade; and static views gently pace their frame rate.
 
 ### Quality settings
 
