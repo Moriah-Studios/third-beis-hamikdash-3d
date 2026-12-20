@@ -10275,6 +10275,141 @@ async function checkPass82(vite) {
   console.log('  PASS  Global invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, 0 Latin in HE (1.6.3)');
 }
 
+async function checkPass83(vite) {
+  console.log('\nPass #83: Collapsible Sound Settings Dropdown, Physical Jerusalem Sky (WebGL2+TSL), Chamfered Stone/Gold Edges & Unreal/Unity Sync');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 83A: Collapsible Sound Settings Dropdown across all 5 languages + HUD click guard
+  const i18nSrc = read('src/data/i18n.ts');
+  assert.ok(
+    i18nSrc.includes("soundSettings: ['Sound settings', 'הגדרות שמע']"),
+    'i18n.ts missing soundSettings EN/HE entry',
+  );
+  assertPureHebrewValue('הגדרות שמע', 'i18n.ts soundSettings HE');
+  const frSrc = read('src/data/locales/fr.ts');
+  const ruSrc = read('src/data/locales/ru.ts');
+  const esSrc = read('src/data/locales/es.ts');
+  assert.ok(
+    frSrc.includes("soundSettings: 'Paramètres audio'")
+      && ruSrc.includes("soundSettings: 'Настройки звука'")
+      && esSrc.includes("soundSettings: 'Ajustes de sonido'"),
+    'One or more locales (fr/ru/es) missing soundSettings key',
+  );
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes('<details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>')
+      && hudSrc.includes('data-ref="audioDropdownSummary"')
+      && hudSrc.includes('data-ref="audioDropdownLabel"')
+      && hudSrc.includes('data-ref="audioMixer"')
+      && hudSrc.includes('dropdown.hidden = !state.sound;')
+      && hudSrc.includes('if (!state.sound) dropdown.open = false;')
+      && hudSrc.includes("this.ref('audioDropdownLabel').textContent = t(lang, 'soundSettings');")
+      && hudSrc.includes("if (target.closest?.('.hud-sound-dropdown')) return;"),
+    'hud.ts missing Track 83A audioDropdown wrapping audioMixer, state sync, or #hud-menu click guard',
+  );
+  const dropdownIdx = hudSrc.indexOf('data-ref="audioDropdown"');
+  const mixerIdx = hudSrc.indexOf('data-ref="audioMixer"');
+  assert.ok(dropdownIdx > 0 && mixerIdx > dropdownIdx, 'hud.ts must nest audioMixer inside audioDropdown');
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('.hud-sound-dropdown')
+      && cssSrc.includes('.hud-sound-dropdown[hidden] { display: none; }')
+      && cssSrc.includes('.hud .hud-menu .hud-extras .hud-sound-summary { min-height: 36px; }')
+      && cssSrc.includes('.hud .hud-menu .hud-sound-summary { min-height: 44px; }'),
+    'main.css missing Track 83A sound dropdown styles or 44px/36px touch targets',
+  );
+  console.log('  PASS  Track 83A: soundSettings in all 5 locales (pure HE), audioDropdown closed by default & click guard verified');
+
+  // 2. Track 83B: Physical Jerusalem 750 m Rayleigh + Two-Lobe Mie + Chappuis Ozone Sky (WebGL2 + TSL parity)
+  const sceneSrc = read('src/engine/scene.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const skyStart = tslSrc.indexOf('const kyAirmass =');
+  const skyEnd = tslSrc.indexOf('if (includeDiscAndStars)', skyStart);
+  assert.ok(skyStart > 0 && skyEnd > skyStart, 'tslShaders.ts missing Track 83B sky block');
+  const tslSkyBody = tslSrc.slice(skyStart, skyEnd);
+  assert.ok(
+    sceneSrc.includes('float kyAirmass(float e)')
+      && sceneSrc.includes('const float JERUSALEM_AIR_DENSITY = 0.91;')
+      && sceneSrc.includes('hg(cosGlow, 0.84) * 0.82 + hg(cosGlow, 0.36) * 0.78')
+      && sceneSrc.includes('Chappuis Ozone Belt of Venus')
+      && sceneSrc.includes('smoothstep(-0.01, 0.05, d.y)'),
+    'scene.ts missing Track 83B Kasten-Young airmass, Jerusalem Rayleigh/Ozone, two-lobe Mie (0.84/0.36), Belt of Venus, or horizon lock',
+  );
+  assert.ok(
+    tslSkyBody.includes('const kyAirmass =')
+      && tslSkyBody.includes('0.055 * 0.91 + 0.0085')
+      && tslSkyBody.includes('hg(cosGlow, 0.84).mul(0.82).add(hg(cosGlow, 0.36).mul(0.78))')
+      && tslSkyBody.includes('Chappuis Ozone Belt of Venus')
+      && tslSkyBody.includes('smoothstep(float(-0.01), float(0.05), d.y)')
+      && !tslSkyBody.includes('tslFallback'),
+    'tslShaders.ts missing Track 83B WebGPU TSL sky parity or contains tslFallback',
+  );
+  console.log('  PASS  Track 83B: kyAirmass, Jerusalem Rayleigh/Ozone, two-lobe Mie (0.84/0.36), Chappuis Belt of Venus & horizon lock (WebGL2+TSL, 0 tslFallback)');
+
+  // 3. Track 83C: Chamfered stone/gold edges + Unreal 5 & Unity URP sync
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('export function chamferBox(')
+      && archSrc.includes('chamferBox(mat: Mat,')
+      && archSrc.includes('chamferSlab(mat: Mat,'),
+    'templeArchitecture.ts missing chamferBox export, Kit.chamferBox, or Kit.chamferSlab',
+  );
+  const fnSlice = (sig) => {
+    const start = archSrc.indexOf(sig);
+    assert.ok(start >= 0, `templeArchitecture.ts missing ${sig}`);
+    const next = archSrc.indexOf('\n}\n', start);
+    return archSrc.slice(start, next > start ? next : start + 4000);
+  };
+  assert.ok(fnSlice('function buildGate(').includes('kit.chamferSlab('), 'buildGate must apply chamferSlab');
+  assert.ok(fnSlice('export function buildGateEilim(').includes('kit.chamferBox('), 'buildGateEilim must apply chamferBox');
+  assert.ok(fnSlice('function buildPlinthAndStairs(').includes('kit.chamferBox('), 'buildPlinthAndStairs (Ulam) must apply chamferBox');
+  assert.ok(fnSlice('export function buildUlamSteps(').includes('kit.chamferBox('), 'buildUlamSteps must apply chamferBox');
+  assert.ok(fnSlice('function buildFront(').includes('kit.chamferBox('), 'buildFront (Ulam facade) must apply chamferBox');
+
+  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
+  assert.ok(
+    ueBoot.includes('OtherAbsorptionScale')
+      && ueBoot.includes('MultiScatteringFactor')
+      && ueBoot.includes('bEnableLightShaftOcclusion')
+      && ueBoot.includes('bEnableLightShaftBloom'),
+    'Unreal TempleExperienceBootstrap.cpp missing Track 83C ozone/multi-scattering/light-shaft settings',
+  );
+  const unityCtrl = read('engines/unity/Runtime/TemplePackAppController.cs');
+  assert.ok(
+    unityCtrl.includes('DynamicGI.UpdateEnvironment()')
+      && unityCtrl.includes('sun.shadowNormalBias = 0.25f;'),
+    'Unity TemplePackAppController.cs missing Track 83C DynamicGI.UpdateEnvironment() or shadowNormalBias = 0.25f',
+  );
+  console.log('  PASS  Track 83C: chamferBox/Kit.chamferBox/Kit.chamferSlab across gates/Eilim/Ulam + Unreal 5 & Unity URP sync verified');
+
+  // 4. Global invariants & changelog 1.6.4
+  const srcFiles = [];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|mjs|css)$/.test(ent.name)) srcFiles.push(full);
+    }
+  };
+  walk(path.join(ROOT, 'src'));
+  let pointLightCount = 0;
+  for (const file of srcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+    assert.ok(!/sefaria|septuagint|10-step|ten-step/i.test(text), `Forbidden reference in ${path.relative(ROOT, file)}`);
+  }
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight(, got ${pointLightCount}`);
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl164 = CHANGELOG_ENTRIES.find((e) => e.version === '1.6.4');
+  assert.ok(cl164, 'changelog.ts missing 1.6.4 entry');
+  assertPureHebrewValue(cl164.he, 'CHANGELOG_ENTRIES[1.6.4].he');
+  assertPureHebrewValue(cl164.title.he, 'CHANGELOG_ENTRIES[1.6.4].title.he');
+  console.log('  PASS  Global invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, 0 Latin in HE (1.6.4)');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -10604,6 +10739,7 @@ async function main() {
     await checkPass80(vite);
     await checkPass81(vite);
     await checkPass82(vite);
+    await checkPass83(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

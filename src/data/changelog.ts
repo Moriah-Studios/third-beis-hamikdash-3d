@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.6.4',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Collapsible Sound Settings, Jerusalem Sky Atmosphere & Bevelled Stonework',
+      he: 'הגדרות שמע מתקפלות, אטמוספירת שמי ירושלים ועידון קצות האבן והזהב',
+    },
+    en: [
+      'The sound mixer and spatial audio controls now sit cleanly inside a collapsible Sound Settings dropdown that stays closed by default when sound is turned on and hides completely when sound is off.',
+      'The sky now reflects Jerusalem’s clear high-altitude light with a deeper cobalt zenith, a warm golden-hour solar halo, and a subtle rose-violet twilight horizon glow that seamlessly meets the distant haze and reflects across gold and marble surfaces.',
+      'Bevelled stone and gold edges now catch crisp angled highlights across the Sanctuary facade, courtyard gates, entry pillars, and front steps, paired with matching sky, reflection, and lighting refinements in the Unreal and Unity editions.',
+    ],
+    he: [
+      'בקרי העוצמה והשמע המרחבי מסודרים כעת בתפריט הגדרות שמע מתקפל שנשאר סגור כברירת מחדל בעת הפעלת השמע ומוסתר לחלוטין כשהשמע כבוי.',
+      'השמים מדמים כעת את אור ההר הצלול של ירושלים עם כיפת שמים כחולה ועמוקה יותר, הילה זהובה וחמה סביב השמש בשעות הזהב וזוהר דמדומים עדין בגוון ורדרד־סגלגל באופק הנגדי, המשתלב ברציפות עם האובך ומשתקף בזהב ובשיש.',
+      'קצוות האבן והזהב המשויפים תופסים כעת הבזקי אור חדים וטבעיים לאורך חזית ההיכל, שערי העזרה, אילי השערים ומדרגות האולם, לצד שדרוגי שמים, השתקפויות ותאורה תואמים בגרסאות האנריל והיוניטי.',
+    ],
+  },
+  {
     version: '1.6.3',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
