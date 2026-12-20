@@ -460,11 +460,27 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
     ownUV: true, coarse: ([[120, 17, 0.045], [60, 9, 0.12]] as const).map(([nu, nv, error]) => ({ geometry: cloth(nu, nv, face), error })),
   });
   const gold = (g: THREE.BufferGeometry, px: number, py: number, pz: number) => kit.add('inGold', g.translate(px, py, pz));
-  // Clasp: a broad ring with a boss, and a pin through the fold.
-  const at = open * (edge(clasp) - 0.42);
-  gold(new THREE.TorusGeometry(0.5, 0.1, 12, 36).rotateY(Math.PI / 2), x + out * 0.5, clasp, at);
-  gold(new THREE.SphereGeometry(0.24, 20, 12).scale(0.6, 1, 1), x + out * 0.52, clasp, at);
-  gold(new THREE.CylinderGeometry(0.07, 0.07, 1.5, 12).rotateX(Math.PI / 2), x + out * 0.52, clasp, at);
+  // Clasp: a sculpted gold tie-back cuff hugging the gathered free edge, with rolled bead rims and a front boss.
+  const zInner = edge(clasp) - 0.56;
+  const zOuter = edge(clasp) + 0.08;
+  const at = open * ((zInner + zOuter) / 2);
+  const zHalf = (zOuter - zInner) / 2;
+  const xMin = -0.23;
+  const xMax = 0.34;
+  const cx = x + out * ((xMin + xMax) / 2);
+  const xHalf = (xMax - xMin) / 2;
+  const cuffShape = new THREE.Shape().absellipse(0, 0, xHalf, zHalf, 0, Math.PI * 2, false, 0);
+  cuffShape.holes.push(new THREE.Path().absellipse(0, 0, xHalf - 0.065, zHalf - 0.065, 0, Math.PI * 2, true, 0));
+  gold(new THREE.ExtrudeGeometry(cuffShape, { depth: 0.34, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).translate(0, 0.17, 0), cx, clasp, at);
+  const rimCurve = new THREE.CatmullRomCurve3(
+    Array.from({ length: 24 }, (_, i) => {
+      const a = (i / 24) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(a) * (xHalf - 0.03), 0, Math.sin(a) * (zHalf - 0.03));
+    }),
+    true,
+  );
+  for (const dy of [-0.17, 0.17]) gold(new THREE.TubeGeometry(rimCurve, 24, 0.036, 8, true), cx, clasp + dy, at);
+  gold(new THREE.SphereGeometry(0.14, 16, 10).scale(0.5, 1, 1), x + out * (xMax + 0.02), clasp, at);
   // The rod with its rings, and the pillars of cedar cased in gold (Shmos 26:32).
   gold(new THREE.CylinderGeometry(0.16, 0.16, 19.9, 14).rotateX(Math.PI / 2), x, top + 0.32, 0);
   for (let i = 0; i < 24; i++) kit.put('curtainRing', [x, top + 0.2, -9.6 + (i * 19.2) / 23], { s: [0.3, 0.34, 0.3] });
@@ -1131,12 +1147,14 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
   // 3. NW: Lishkas HaMetzora'im — marble-rimmed sunken Mikveh immersion basin with translucent water & steps.
   chamberWalls(102.5, 124.5, -65, -43, 124.5, -43, -54);
   kit.ring('shish', [109, 118, -59, -50], floor, [[0, 0], [0.85, 0], [0.85, 1.02], [0, 1.02]]);
-  kit.box('kachal', 109.2, 117.8, floor + 0.02, floor + 0.14, -58.8, -50.2);
+  kit.box('kachal', 109.0, 118.0, floor + 0.02, floor + 0.14, -59.0, -50.0);
   for (let s = 0; s < 2; s++) {
-    kit.box('shish', 118.0 + s * 0.72, 118.72 + s * 0.72, floor, floor + 0.76 - s * 0.34, -56.4, -52.6);
+    const x0 = 118.85 + s * 0.75;
+    kit.box('shish', x0, x0 + 0.75, floor, floor + 0.68 - s * 0.34, -56.4, -52.6);
   }
   for (let s = 0; s < 4; s++) {
-    kit.box('marmora', 116.2 - s * 0.78, 117.0 - s * 0.78, floor + 0.14, floor + 0.88 - s * 0.20, -58.8, -50.2);
+    const x1 = 118.0 - s * 0.80;
+    kit.box('marmora', x1 - 0.80, x1, floor + 0.14, floor + 0.88 - s * 0.20, -59.0, -50.0);
   }
   const mikvehWaterMat = new THREE.MeshStandardMaterial({
     name: 'ezras-nashim-third-mikveh-water',
@@ -1150,7 +1168,7 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
   mikvehWaterMat.defines = { ...mikvehWaterMat.defines, TB_NO_POINT_LIGHTS: '' };
   extraMaterials.push(mikvehWaterMat);
   const mikvehWater = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.5 * AMAH, 8.5 * AMAH).rotateX(-Math.PI / 2).translate(113.5 * AMAH, (floor + 0.80) * AMAH, -54.5 * AMAH),
+    new THREE.PlaneGeometry(9.0 * AMAH, 9.0 * AMAH).rotateX(-Math.PI / 2).translate(113.5 * AMAH, (floor + 0.80) * AMAH, -54.5 * AMAH),
     mikvehWaterMat,
   );
   mikvehWater.name = 'lishkas-metzoraim-water';
@@ -1165,7 +1183,7 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
   kit.box('limestone', 105.5, 121.5, floor + 1.38, floor + 2.38, 60.95, 62.6);
   kit.box('shish', 105.4, 121.6, floor + 2.38, floor + 2.50, 60.85, 62.65);
   const amphoraProfile = [
-    [0, 0], [0.22, 0.04], [0.54, 0.62], [0.56, 1.08], [0.24, 1.48], [0.19, 1.72], [0.30, 1.88], [0.24, 1.88], [0.15, 1.70], [0, 1.62],
+    [0, 0], [0.29, 0], [0.31, 0.06], [0.24, 0.10], [0.54, 0.62], [0.56, 1.08], [0.24, 1.48], [0.19, 1.72], [0.30, 1.88], [0.24, 1.88], [0.15, 1.70], [0, 1.62],
   ].map(([r, h]) => new THREE.Vector2(r!, h!));
   const addAmphora = (ax: number, ay: number, az: number, scale: number, mat: 'bronze' | 'gold' | 'limestone'): void => {
     kit.add(mat, new THREE.LatheGeometry(amphoraProfile, 12).scale(scale, scale, scale).translate(ax, ay, az));

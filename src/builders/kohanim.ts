@@ -3945,12 +3945,12 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       return { body: { lean: 0.1 }, headPitch: 0.02, feet: STANCE, joint: false, carrier: 'body', right: HANGING, left: mirrorHold(HANGING) };
     }
     case 'kiyor_washing': {
-      // Natural forward lean toward the bronze spigot without collapsing the waist or clipping the spout.
-      const right: Hold = { at: v3(-0.085, 0.86, 0.33), forward: v3(0.18, -0.14, 0.96), thumb: v3(0.65, 0.75, 0.08), hand: 'rest', pole: v3(-0.75, -0.25, -0.55) };
+      // Natural forward lean toward the bronze spigot with neck/head aligned to the torso slope and relaxed waist/avnet seating.
+      const right: Hold = { at: v3(-0.085, 0.875, 0.33), forward: v3(0.18, -0.14, 0.96), thumb: v3(0.65, 0.75, 0.08), hand: 'rest', pole: v3(-0.75, -0.25, -0.55) };
       return {
-        body: { lean: 0.54, hipY: 0.86, hipZ: -0.05, hinge: 1.32 }, headPitch: 0.42, turn: 0.45, shift: [0.0, -0.18], joint: false, carrier: 'body',
+        body: { lean: 0.44, hipY: 0.89, hipZ: -0.04, hinge: 1.32 }, headPitch: 0.42, turn: 0.45, shift: [0.0, -0.18], joint: false, carrier: 'body',
         feet: { left: [0.11, 0.015, 0.12], right: [-0.11, 0.045, -0.08] },
-        right, left: { ...mirrorHold(right), at: v3(0.085, 0.88, 0.31) },
+        right, left: { ...mirrorHold(right), at: v3(0.085, 0.895, 0.31) },
       };
     }
     case 'trumpet_blowing': {

@@ -3666,13 +3666,30 @@ function foldedDrape(
   tagSource(lod, w.kit.source);
   w.solids.add(lod);
 
-  // Gold clasp ring, boss, and pin holding the folded free edge, plus rod and hanging rings.
+  // Gold tie-back cuff hugging the folded free edge with rolled bead rims and a front boss, plus rod and hanging rings.
   const k = w.kit;
-  const claspZ = open * (edge(clasp) - 0.28);
-  const cx = x + out * 0.32;
-  k.add(w.m.gold, new THREE.TorusGeometry(0.42, 0.085, 10, 28).rotateY(Math.PI / 2).translate(cx, clasp, claspZ), false);
-  k.add(w.m.gold, new THREE.SphereGeometry(0.2, 14, 10).scale(0.6, 1, 1).translate(cx + out * 0.03, clasp, claspZ), false);
-  k.add(w.m.gold, new THREE.CylinderGeometry(0.06, 0.06, 1.25, 10).rotateX(Math.PI / 2).translate(cx + out * 0.03, clasp, claspZ), false);
+  const zInner = edge(clasp) - 0.50;
+  const zOuter = edge(clasp) + 0.08;
+  const claspZ = open * ((zInner + zOuter) / 2);
+  const zHalf = (zOuter - zInner) / 2;
+  const xMin = -0.11;
+  const xMax = 0.16;
+  const cx = x + out * ((xMin + xMax) / 2);
+  const xHalf = (xMax - xMin) / 2;
+  const cuffShape = new THREE.Shape().absellipse(0, 0, xHalf, zHalf, 0, Math.PI * 2, false, 0);
+  cuffShape.holes.push(new THREE.Path().absellipse(0, 0, xHalf - 0.055, zHalf - 0.055, 0, Math.PI * 2, true, 0));
+  k.add(w.m.gold, new THREE.ExtrudeGeometry(cuffShape, { depth: 0.30, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).translate(cx, clasp + 0.15, claspZ), false);
+  const rimCurve = new THREE.CatmullRomCurve3(
+    Array.from({ length: 24 }, (_, i) => {
+      const a = (i / 24) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(a) * (xHalf - 0.025), 0, Math.sin(a) * (zHalf - 0.025));
+    }),
+    true,
+  );
+  for (const dy of [-0.15, 0.15]) {
+    k.add(w.m.gold, new THREE.TubeGeometry(rimCurve, 24, 0.032, 8, true).translate(cx, clasp + dy, claspZ), false);
+  }
+  k.add(w.m.gold, new THREE.SphereGeometry(0.12, 14, 10).scale(0.5, 1, 1).translate(x + out * (xMax + 0.02), clasp, claspZ), false);
   k.rod(w.m.gold, [x, y1 + 0.22, -half - 0.1], [x, y1 + 0.22, half + 0.1], 0.12, 12);
   for (let i = 0; i < 18; i++) {
     const rz = lerp(-half + 0.25, half - 0.25, i / 17);
@@ -8404,9 +8421,9 @@ function herodianPlatformAndWalls(w: Workshop): void {
   const archTop = (5.2 + 2.2) / AMAH;
   const gateAperture = (gateAmos: Point2, gateMeters: Point2, arches: number) => {
     const u = project(pSW, pSE, gateAmos);
-    const half = ((arches - 1) * bayPitch) / 2 + archR + 0.12;
+    const half = ((arches - 1) * bayPitch) / 2 + archR;
     const y0 = (terrainHeightAt(gateMeters[0], gateMeters[1] + 12) + 1.1 + 6.5) / AMAH;
-    return { a: u - half, b: u + half, y0, y1: y0 + archTop + 0.12 };
+    return { a: u - half, b: u + half, y0, y1: y0 + archTop };
   };
   const southHoles = [
     gateAperture(doubleGate, doubleM, 2),
@@ -8604,10 +8621,10 @@ function herodianChuldahGates(w: Workshop): void {
     }));
 
     // Recessed Herodian portal facade projecting cleanly from the Southern Retaining Wall
-    f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 10);
+    f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 12);
     for (const bay of bays) {
-      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.1), 1.35, 1.75, 10);
-      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.55) - 0.55, bay.c + s * (bay.r + 0.55) + 0.55, 0, bay.spring, 1.35, 1.75);
+      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.15), 1.23, 1.75, 12);
+      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.55) - 0.55, bay.c + s * (bay.r + 0.55) + 0.55, 0, bay.spring, 1.23, 1.75);
     }
     // Flush stone threshold floor bridging Southern Steps landing cleanly through the portal bays into the tunnel
     f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 2.0);
@@ -8682,7 +8699,7 @@ function herodianChuldahGates(w: Workshop): void {
       f.box(m.shish, bx0, bx1, yTarget + 7.2, yTarget + 7.62, exitD - 0.25, shaftStartD + 0.35);
     }
     f.box(m.shish, -outerHalf - 0.32, outerHalf + 0.32, yTarget + 7.2, yTarget + 7.62, shaftStartD - 0.22, shaftStartD + 1.52);
-    f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.85, 14), exitD - 0.42, exitD + 0.06, 1);
+    f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.42, 14), exitD - 0.42, exitD + 0.02, 1);
     // Corner pilasters framing the exit hood walls against the flat esplanade.
     for (const s of signs) {
       for (const pz of [exitD + 0.4, shaftStartD - 0.4]) {

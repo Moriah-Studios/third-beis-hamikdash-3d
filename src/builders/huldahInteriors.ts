@@ -619,7 +619,7 @@ export function buildHuldahInterior(
     }
   }
   for (const [hw, poses] of ribs) {
-    instances(extrude(archSection(hw - 0.11, VAULT_RISE - 0.13, 0.23, 0, Math.PI), 0.24).translate(0, 0, -0.12), trim, poses);
+    instances(extrude(archSection(hw - 0.11, VAULT_RISE - 0.13, 0.15, 0, Math.PI), 0.24).translate(0, 0, -0.12), trim, poses);
   }
 
   const lamps: Pose[] = [], brackets: Pose[] = [], flames: Pose[] = [], haloPoses: Pose[] = [], corbels: Pose[] = [], glowPoses: Pose[] = [];
