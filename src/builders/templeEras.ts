@@ -13189,54 +13189,56 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
     };
 
     // Flight 1 (S -> N): x ∈ [-88.8, -86.2], z ∈ [-76.7, -71.75], y: 16.05 -> 12.45 (9 treads, 0.55 x 0.40).
+    // Inset tread X faces by 0.04 amos from the shaft walls and cap tread depth at 0.40 so zero coplanar faces z-fight.
+    const deckUnder = floor - 0.82;
     for (let i = 0; i < 9; i++) {
       const z1 = -71.75 - i * 0.55;
       const z0 = z1 - 0.55;
       const yTop = floor + 0.05 - (i + 1) * 0.4;
-      k.slab(stepMat, -88.8, -86.2, yTop - 0.45, yTop, z0, z1);
+      k.slab(stepMat, -88.76, -86.24, yTop - 0.40, yTop, z0, z1);
     }
-    // Shaft walls framing Flight 1 below deck.
-    warmSlab(-89.2, -88.8, 11.8, floor, -76.8, -71.75);
-    warmSlab(-86.2, -85.8, 11.8, floor, -76.8, -71.75);
-    warmSlab(-88.8, -86.2, 11.8, floor, -71.75, -71.35);
+    // Shaft walls framing Flight 1 strictly below the Moked deck (y <= deckUnder) and offset from cutout reveals.
+    warmSlab(-89.24, -88.84, 11.8, deckUnder, -76.76, -71.75);
+    warmSlab(-86.16, -85.76, 11.8, deckUnder, -76.76, -71.75);
+    warmSlab(-88.84, -86.16, 11.8, deckUnder, -71.71, -71.31);
 
-    // Landing 1: x ∈ [-88.8, -86.2], z ∈ [-79.0, -76.7], floor 12.45, ceiling 17.8.
-    k.slab(stepMat, -88.8, -86.2, 11.9, 12.45, -79.0, -76.7);
-    warmSlab(-89.2, -86.2, 17.6, 18.2, -79.2, -76.7);
-    warmSlab(-89.2, -88.8, 11.9, 17.8, -79.2, -76.7);
-    warmSlab(-88.8, -70.0, 11.9, 18.2, -79.4, -79.0); // north perimeter backing
+    // Landing 1: x ∈ [-88.8, -86.2], z ∈ [-79.0, -76.7], floor 12.45; keep ceiling & backing strictly below Moked deck (15.18) and north of the -76.95 marble curb!
+    k.slab(stepMat, -88.76, -86.24, 11.9, 12.45, -78.96, -76.71);
+    warmSlab(-89.2, -86.2, 14.8, deckUnder, -79.0, -76.98);
+    warmSlab(-89.24, -88.84, 11.9, deckUnder, -79.2, -76.78);
+    warmSlab(-88.84, -70.0, 11.9, deckUnder, -79.44, -79.04); // north perimeter backing
 
     // Flight 2 (W -> E): x ∈ [-86.2, -73.0], z ∈ [-79.0, -76.4], y: 12.45 -> 2.85 (24 treads, 0.55 x 0.40).
     for (let i = 0; i < 24; i++) {
       const x0 = -86.2 + i * 0.55;
       const x1 = x0 + 0.55;
       const yTop = 12.45 - (i + 1) * 0.4;
-      k.slab(stepMat, x0, x1, yTop - 0.5, yTop, -79.0, -76.4);
-      const ceilLo = 17.8 - (i / 24) * 8.8;
-      warmSlab(x0, x1, ceilLo, Math.min(ceilLo + 0.6, floor - 0.4), -79.0, -76.4);
+      k.slab(stepMat, x0, x1, yTop - 0.40, yTop, -78.96, -76.44);
+      const ceilLo = Math.min(deckUnder - 0.42, 15.2 - (i / 24) * 6.4);
+      warmSlab(x0, x1, ceilLo, Math.min(ceilLo + 0.4, deckUnder), -78.94, -76.46);
     }
-    warmSlab(-86.2, -73.0, 2.2, 15.2, -76.4, -76.2); // south wall separating Flight 2 from Flight 3 (open east of -73.0 for Landing 2!)
+    warmSlab(-86.2, -73.0, 2.2, deckUnder, -76.42, -76.22); // south wall separating Flight 2 from Flight 3 (open east of -73.0 for Landing 2!)
 
     // Landing 2: x ∈ [-73.0, -70.4], z ∈ [-79.0, -73.6] (full turn to Flight 3), floor 2.85, ceiling 9.0.
-    k.slab(stepMat, -73.0, -70.4, 2.2, 2.85, -79.0, -73.6);
+    k.slab(stepMat, -72.98, -70.44, 2.2, 2.85, -78.96, -73.64);
     warmSlab(-70.4, -70.0, -9.0, 9.6, -79.2, -73.4);
-    warmSlab(-73.0, -70.4, 8.8, 9.4, -79.2, -73.4);
+    warmSlab(-72.96, -70.44, 8.8, 9.35, -78.96, -73.64);
 
     // Flight 3 (E -> W): x ∈ [-88.4, -73.0], z ∈ [-76.2, -73.6], y: 2.85 -> -8.55 (28 treads, 0.55 x 0.407).
     for (let i = 0; i < 28; i++) {
       const x1 = -73.0 - i * 0.55;
       const x0 = x1 - 0.55;
       const yTop = 2.85 - (i + 1) * (11.4 / 28);
-      k.slab(stepMat, x0, x1, yTop - 0.55, yTop, -76.2, -73.6);
-      const ceilLo = 9.0 - (i / 28) * 11.2;
-      warmSlab(x0, x1, ceilLo, ceilLo + 0.55, -76.2, -73.6);
+      k.slab(stepMat, x0, x1, yTop - 0.41, yTop, -76.16, -73.64);
+      const ceilLo = 8.95 - (i / 28) * 11.15;
+      warmSlab(x0, x1, ceilLo, ceilLo + 0.42, -76.14, -73.66);
     }
-    warmSlab(-91.2, -70.4, -9.2, 9.0, -73.6, -73.2); // south backing wall for Flight 3
+    warmSlab(-91.2, -70.4, -9.2, 9.0, -73.62, -73.22); // south backing wall for Flight 3
 
     // Landing 3: x ∈ [-91.0, -88.4], z ∈ [-76.2, -73.6], floor -8.55, ceiling -2.2.
-    k.slab(stepMat, -91.0, -88.4, -9.15, -8.55, -76.2, -73.6);
-    warmSlab(-91.5, -91.0, -9.15, -2.0, -76.5, -73.4);
-    warmSlab(-91.2, -87.4, -2.4, -1.8, -76.5, -73.4);
+    k.slab(stepMat, -90.96, -88.42, -9.15, -8.55, -76.16, -73.64);
+    warmSlab(-91.5, -91.02, -9.15, -2.0, -76.5, -73.4);
+    warmSlab(-90.98, -87.42, -2.4, -1.85, -76.48, -73.66);
 
     // Winding Mesibah Corridor N: x ∈ [-91.0, -87.4], z ∈ [-96.0, -76.2], floor -8.55, crown -2.2 (strictly below -2.0 esplanade).
     k.slab(stepMat, -91.0, -87.4, -9.15, -8.55, -96.0, -76.2);
