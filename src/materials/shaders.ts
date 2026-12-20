@@ -227,6 +227,102 @@ function smoothstepJS(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function makeNeutralDetailTex(r: number, g: number, b: number, srgb = false): THREE.DataTexture {
+  const tex = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Shared Nano Banana PBR detail & VFX textures, populated in-place once `loadPhotorealisticTextures()` decodes them. */
+export const SHARED_DETAIL_MAPS: {
+  stoneMicroNormal: { value: THREE.Texture };
+  beatenGoldNormal: { value: THREE.Texture };
+  judeanRockDetail: { value: THREE.Texture };
+  fireTurbulenceDetail: { value: THREE.Texture };
+  skinMicroNormal: { value: THREE.Texture };
+  clothMicroNormal: { value: THREE.Texture };
+  /** 0 until photographic detail maps finish decoding, 1 once live. */
+  ready: { value: number };
+} = {
+  stoneMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
+  beatenGoldNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
+  judeanRockDetail: { value: makeNeutralDetailTex(165, 145, 118, true) },
+  fireTurbulenceDetail: { value: makeNeutralDetailTex(255, 255, 255, true) },
+  skinMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
+  clothMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
+  ready: { value: 0 },
+};
+
+const detailFallbacks = new Set<THREE.Texture>([
+  SHARED_DETAIL_MAPS.stoneMicroNormal.value,
+  SHARED_DETAIL_MAPS.beatenGoldNormal.value,
+  SHARED_DETAIL_MAPS.judeanRockDetail.value,
+  SHARED_DETAIL_MAPS.fireTurbulenceDetail.value,
+  SHARED_DETAIL_MAPS.skinMicroNormal.value,
+  SHARED_DETAIL_MAPS.clothMicroNormal.value,
+]);
+
+export function resetSharedDetailMaps(): void {
+  const defs: readonly [keyof typeof SHARED_DETAIL_MAPS, [number, number, number, boolean]][] = [
+    ['stoneMicroNormal', [128, 128, 255, false]],
+    ['beatenGoldNormal', [128, 128, 255, false]],
+    ['judeanRockDetail', [165, 145, 118, true]],
+    ['fireTurbulenceDetail', [255, 255, 255, true]],
+    ['skinMicroNormal', [128, 128, 255, false]],
+    ['clothMicroNormal', [128, 128, 255, false]],
+  ];
+  for (const [k, [r, g, b, srgb]] of defs) {
+    const u = SHARED_DETAIL_MAPS[k] as { value: THREE.Texture };
+    if (!detailFallbacks.has(u.value)) {
+      const fb = makeNeutralDetailTex(r, g, b, srgb);
+      detailFallbacks.add(fb);
+      u.value = fb;
+    }
+  }
+  SHARED_DETAIL_MAPS.ready.value = 0;
+}
+
+/**
+ * 3-slot live dynamic firelight pool (zero extra Three.js PointLight constructors).
+ * Updated each frame in TempleEngine from active altar pyres / twilight hearths.
+ * Read by tb-macro v3 walls/pavement/altar AND tb-human-surface figures (even when TB_NO_POINT_LIGHTS is set).
+ */
+export const SHARED_FIRE_LIGHTS: {
+  uPos: { value: THREE.Vector3[] };
+  uCol: { value: THREE.Vector3[] };
+} = {
+  uPos: { value: [new THREE.Vector3(3.36, 5.2, 0), new THREE.Vector3(-3.84, 5.2, 3.84), new THREE.Vector3(-3.36, 5.2, -3.36)] },
+  uCol: { value: [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0)] },
+};
+
+export const GLSL_FIRE_LIGHTS = /* glsl */ `
+uniform vec3 uTbFirePos[3];
+uniform vec3 uTbFireCol[3];
+vec3 tbEvalFireLights(vec3 worldPos, vec3 worldN, vec3 viewDirW, vec3 albedo, float rough) {
+  vec3 sum = vec3(0.0);
+  float shininess = mix(42.0, 5.0, clamp(rough, 0.05, 1.0));
+  for (int i = 0; i < 3; i++) {
+    vec3 col = uTbFireCol[i];
+    if (col.r + col.g + col.b < 0.001) continue;
+    vec3 toL = uTbFirePos[i] - worldPos;
+    float d2 = dot(toL, toL);
+    if (d2 > 2200.0) continue;
+    float d = sqrt(max(d2, 0.04));
+    vec3 L = toL / d;
+    float atten = 1.0 / (1.0 + d2 * 0.028);
+    atten *= smoothstep(46.0, 8.0, d);
+    // Soft firelight wrap so rough whitewashed stones and robes glow naturally around pyres.
+    float ndl = max(0.0, (dot(worldN, L) + 0.25) / 1.25);
+    vec3 H = normalize(L + viewDirW);
+    float spec = pow(max(dot(worldN, H), 0.0), shininess) * mix(0.28, 0.02, clamp(rough, 0.05, 1.0));
+    sum += col * atten * (albedo * ndl * 0.34 + spec);
+  }
+  return sum;
+}
+`;
+
 let sharedNoise2D: THREE.DataTexture | null = null;
 /**
  * Lazily baked seamless 256×256 RGBA value-noise texture.
@@ -697,6 +793,8 @@ uniform float uTime;
 uniform float uIntensity;
 uniform float uSeed;
 uniform float uSliceDepth;
+uniform sampler2D uFireTex;
+uniform float uFireTexReady;
 ${GLSL_SAMPLE_NOISE_2D}
 void main() {
   if (vIsSpark > 0.5) {
@@ -726,11 +824,19 @@ void main() {
   float top = mix(0.75, 2.35, exp(-r * r * 2.0)) * (0.55 + 0.80 * tongue);
   float h = p.y / top;
   if (h > 1.55) discard;
-  // Long licks, then fine tearing that runs faster than the body.
+  // Long licks, then fine tearing blended with fluid-simulated fire turbulence texture (Nano Banana VFX).
   vec3 lick = vec3(f.x * 3.3 + roll.x * 1.6, f.y * 1.45 - t * 2.35, f.z * 3.3 + roll.y * 1.6) + uSeed * 1.7;
   float fine = tbTexNoise3(lick * vec3(2.3, 1.7, 2.3) + vec3(0.0, -t * 1.3, 4.1));
   float tear = tbTexNoise3(lick) * 0.48 + fine * 0.33
              + tbTexNoise3(lick * vec3(4.9, 3.1, 4.9) + vec3(9.2, -t * 2.1, 0.0)) * 0.19;
+  if (uFireTexReady > 0.5) {
+    vec2 fUvA = vec2(f.x * 0.55 + f.z * 0.35 + roll.x * 0.22, f.y * 0.48 - t * 0.62) + uSeed * 0.17;
+    vec2 fUvB = vec2(f.z * 0.72 - f.x * 0.42 - roll.y * 0.18, f.y * 0.78 - t * 0.94) + uSeed * 0.31;
+    float turbA = dot(texture2D(uFireTex, fUvA).rgb, vec3(0.55, 0.35, 0.10));
+    float turbB = dot(texture2D(uFireTex, fUvB).rgb, vec3(0.55, 0.35, 0.10));
+    float turb = clamp(turbA * 0.62 + turbB * 0.38, 0.0, 1.0);
+    tear = mix(tear, tear * 0.48 + turb * 0.72, 0.55);
+  }
   float d = tear * 2.5 - 0.66 - h * 0.92;
   // Smooth upper envelope prevents detached horizontal orange fire-slices above the main pyre.
   float topFade = (1.0 - smoothstep(1.85, 2.75, p.y)) * (1.0 - smoothstep(1.0, 1.5, h));
@@ -743,12 +849,12 @@ void main() {
   #else
     const vec2 ramp = vec2(2.4, 0.14);
   #endif
-  // Hot where the gas is dense and low. It cools to deep red as it thins. The camera turns a strong orange
-  // into yellow by itself, so the colours stay orange here: anything paler would end as white.
-  float heat = clamp(d * ramp.x * (1.15 - 0.50 * h) * (1.10 - 0.40 * r) + (fine - 0.5) * 0.24, 0.0, 1.0);
-  vec3 col = mix(vec3(0.70, 0.050, 0.002), vec3(1.60, 0.270, 0.016), smoothstep(0.00, 0.20, heat));
-  col = mix(col, vec3(2.9, 0.90, 0.085), smoothstep(0.14, 0.44, heat));
-  col = mix(col, vec3(4.3, 1.62, 0.22), smoothstep(0.36, 0.84, heat));
+  // Physical blackbody Kelvin curve (1400K crimson wisps -> 2800K amber tongues -> 4500K incandescent core).
+  float heat = clamp(d * ramp.x * (1.18 - 0.52 * h) * (1.12 - 0.42 * r) + (fine - 0.5) * 0.24, 0.0, 1.0);
+  vec3 col = mix(vec3(0.62, 0.032, 0.002), vec3(1.55, 0.24, 0.014), smoothstep(0.00, 0.20, heat));
+  col = mix(col, vec3(3.0, 0.88, 0.09), smoothstep(0.14, 0.46, heat));
+  col = mix(col, vec3(4.6, 1.85, 0.34), smoothstep(0.38, 0.82, heat));
+  col = mix(col, vec3(5.6, 3.6, 1.45), smoothstep(0.76, 1.00, heat));
   // Smoke begins inside the last red wisps.
   col *= 1.0 - 0.45 * smoothstep(0.70, 1.45, h);
   float thick = smoothstep(0.0, ramp.y, d) * uSliceDepth * 3.6 * mix(0.40, 1.0, smoothstep(0.55, 1.25, p.y));
@@ -1294,6 +1400,8 @@ uniform vec3 uSunDirection;
 uniform vec3 uSunRadiance;
 uniform vec3 uAmbient;
 uniform vec3 uFireGlow;
+uniform sampler2D uFireTex;
+uniform float uFireTexReady;
 ${GLSL_SAMPLE_NOISE_2D}
 float heap(vec3 q) {
   vec3 q2 = vec3(q.x * 1.73 - q.z * 1.29, q.y * 2.31 + 3.7, q.z * 1.67 + q.x * 1.13) + vec3(5.1, 1.9, 8.3);
@@ -1321,14 +1429,20 @@ void main() {
   float dy = heap(q + vec3(0.0, 0.24, 0.0)) - big;
   float fine = tbTexNoise3(q * vec3(2.93, 2.67, 3.07) + big * 2.4 + vec3(1.7, 0.0, 3.1)) * 0.62
              + tbTexNoise3(q * vec3(6.47, 5.83, 6.91) + big * 3.1 - vec3(0.0, uTime * 0.183, 0.0)) * 0.38;
+  if (uFireTexReady > 0.5) {
+    float wisp = dot(texture2D(uFireTex, vec2(x / (uRadius1 * 3.4) + 0.5, yy / (uRadius1 * 5.2))).rgb, vec3(0.45, 0.40, 0.15));
+    fine = mix(fine, fine * 0.58 + clamp(wisp, 0.0, 1.0) * 0.65, 0.42);
+  }
   vec3 n = normalize(vRight * (nx - dx * 3.4) + vToCam * (nz + 0.20) - vec3(0.0, dy * 3.4, 0.0));
   // Light goes on from drop to drop inside the smoke. So it shades softly, the folds between two billows
   // are darker, and even in full sun it is less bright than white stone.
-  float open = mix(0.62, 1.06, smoothstep(0.25, 0.72, big * 0.7 + fine * 0.3));
+  float open = mix(0.58, 1.08, smoothstep(0.24, 0.72, big * 0.68 + fine * 0.32));
   float lit = smoothstep(-0.60, 1.0, dot(n, uSunDirection)) * open;
-  // Thin rims scatter sunlight forwards when the sun is behind the column.
+  // Henyey-Greenstein forward solar scattering makes backlit smoke rims glow golden.
   vec3 viewDir = normalize(vWorld - cameraPosition);
-  float through = pow(max(dot(viewDir, uSunDirection), 0.0), 5.0) * (1.0 - 0.8 * rim);
+  float cosSun = dot(viewDir, uSunDirection);
+  float hgFwd = (1.0 - 0.62 * 0.62) / (4.0 * 3.14159 * pow(max(1.0 + 0.62 * 0.62 - 1.24 * cosSun, 0.05), 1.5));
+  float through = (pow(max(cosSun, 0.0), 4.0) * 0.6 + min(hgFwd * 0.55, 1.4)) * (1.0 - 0.75 * rim);
   // Gently dampen upper-plume sky/moon scatter after dark so it blends naturally into deep indigo night.
   float ambLum = dot(uAmbient, vec3(0.2126, 0.7152, 0.0722));
   float sunLum = dot(uSunRadiance, vec3(0.2126, 0.7152, 0.0722));
@@ -1523,6 +1637,8 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       uRise: { value: 3.1 },
       uSize: { value: 0.011 },
       uNoise2D: { value: getSharedNoise2D() },
+      uFireTex: SHARED_DETAIL_MAPS.fireTurbulenceDetail,
+      uFireTexReady: SHARED_DETAIL_MAPS.ready,
     },
   }));
   setFireSlices(flames, false);
@@ -1553,6 +1669,8 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
         uTint: { value: new THREE.Color(0.96, 0.92, 0.84) },
         uFireGlow,
         uNoise2D: { value: getSharedNoise2D() },
+        uFireTex: SHARED_DETAIL_MAPS.fireTurbulenceDetail,
+        uFireTexReady: SHARED_DETAIL_MAPS.ready,
       },
     }));
     pillar.name = 'altar-smoke-pillar';
@@ -2083,16 +2201,31 @@ const WATER_SURFACE = /* glsl */ `#include <normal_fragment_maps>
     tbNet = mix(tbDisp, tbNet, tbNetFade);
   }
 
-  // Clear at the shore, where it is shallow.
+  // Beer-Lambert depth absorption: shallow turquoise edges transition smoothly into rich deep jade-teal.
   float tbShore = smoothstep(0.55, 1.0, vTbShore);
-  float tbBody = uTbClarity * uTbClarity * (1.0 - 0.70 * tbShore);
-  float tbWhite = 0.0;
-  if (uTbFoam > 0.15) {
-    float tbFroth = tbTexNoise2(tbQ * 1.7 + 3.0) * 0.50 + tbTexNoise2(tbTexRot * tbQ * 3.9) * 0.30 + tbTexNoise2(tbQ * 8.3 + 9.0) * 0.20;
-    tbWhite = uTbFoam * smoothstep(0.48, 0.74, tbFroth + 0.10 * tbShore) * (1.0 - 0.5 * tbShore);
+  float tbDepth = mix(1.0, 0.16, tbShore) * (0.65 + 0.70 * uTbClarity);
+  vec3 tbBeer = exp(-tbDepth * vec3(1.15, 0.28, 0.22));
+  float tbBody = clamp(1.0 - (tbBeer.r * 0.3 + tbBeer.g * 0.45 + tbBeer.b * 0.25), 0.10, 0.92);
+  // Dual-layer Voronoi-like moving cellular caustics for luminous submerged stone.
+  float tbCaust = 1.0;
+  if (tbPixel < 0.65) {
+    vec2 cA = tbQ * 1.45 + vec2(uTbTime * 0.19, -uTbTime * 0.13);
+    vec2 cB = tbTexRot * tbQ * 1.85 + vec2(-uTbTime * 0.14, uTbTime * 0.21);
+    float nA = abs(tbTexNoise2(cA) - 0.5);
+    float nB = abs(tbTexNoise2(cB) - 0.5);
+    float ridge = pow(1.0 - clamp(min(nA, nB) * 2.0, 0.0, 1.0), 4.0);
+    tbCaust = 1.0 + ridge * (1.0 - smoothstep(0.18, 0.65, tbPixel)) * 0.85;
   }
-  diffuseColor.rgb = mix(uTbDeep, uTbShallow, 0.34 + 0.40 * tbShore);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.93), tbWhite / max(tbWhite + tbBody * (1.0 - tbWhite), 1e-3));`;
+  tbNet *= tbCaust;
+  // Subtle aerated meniscus foam along channel walls and Kiyor rim, plus crest froth on fast streams.
+  float tbFroth = tbTexNoise2(tbQ * 1.7 + 3.0) * 0.50 + tbTexNoise2(tbTexRot * tbQ * 3.9) * 0.30 + tbTexNoise2(tbQ * 8.3 + 9.0) * 0.20;
+  float tbMeniscus = smoothstep(0.50, 0.96, tbShore) * smoothstep(0.32, 0.68, tbFroth) * 0.32;
+  float tbWhite = tbMeniscus;
+  if (uTbFoam > 0.15) {
+    tbWhite = max(tbWhite, uTbFoam * smoothstep(0.46, 0.72, tbFroth + 0.12 * tbShore) * (1.0 - 0.35 * tbShore));
+  }
+  diffuseColor.rgb = mix(uTbDeep, uTbShallow, tbBeer.g * (0.55 + 0.45 * tbShore));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.94, 0.95), tbWhite / max(tbWhite + tbBody * (1.0 - tbWhite), 1e-3));`;
 
 const WATER_LIGHT = /* glsl */ `#include <lights_fragment_end>
   // What is left of the floor shows through. The blending multiplies by the cover, so divide by it here: the

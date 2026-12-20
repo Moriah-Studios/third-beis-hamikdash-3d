@@ -66,11 +66,11 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Sun->ContactShadowCastingIntensity = 0.85f;
     Moon->ContactShadowLength = 0.025f;
     Moon->ContactShadowCastingIntensity = 0.65f;
-    // Subtle golden-hour atmospheric light shafts through the Temple gates and colonnades.
+    // Golden-hour volumetric atmospheric light shafts through the Temple gates and colonnades (synced with web GodraysPass).
     Sun->bEnableLightShaftOcclusion = true;
-    Sun->OcclusionMaskDarkness = 0.25f;
+    Sun->OcclusionMaskDarkness = 0.30f;
     Sun->bEnableLightShaftBloom = true;
-    Sun->BloomScale = 0.14f;
+    Sun->BloomScale = 0.18f;
     Sun->BloomThreshold = 1.2f;
     // Jerusalem (~750 m ASL) physical atmosphere with warm limestone ground bounce and ozone Chappuis/multi-scattering parity.
     Air->BottomRadius = 6360.0f;
@@ -81,31 +81,47 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Air->OtherAbsorptionScale = 1.0f; // UE5 ozone/Chappuis absorption scale (OtherAbsorption slot).
     Air->MultiScatteringFactor = 1.0f;
     Air->AerialPespectiveViewDistanceScale = 1.0f;
-    // Crisp Jerusalem dry-air aerial perspective; 45 m clear foreground keeps courtyards razor-sharp.
+    // Crisp Jerusalem dry-air aerial perspective with volumetric shafts; 45 m clear foreground keeps courtyards razor-sharp.
     Fog->FogDensity = 0.0045f;
     Fog->FogHeightFalloff = 0.25f;
     Fog->StartDistance = 4500.0f;
     Fog->FogInscatteringLuminance = FLinearColor(0.46f, 0.62f, 0.84f);
+    Fog->bEnableVolumetricFog = true;
+    Fog->VolumetricFogScatteringDistribution = 0.35f;
+    Fog->VolumetricFogExtinctionScale = 0.65f;
+    Fog->VolumetricFogDistance = 18000.0f;
     // Warm limestone bounce in the lower sky hemisphere.
     Sky->bRealTimeCapture = true;
     Sky->bLowerHemisphereIsBlack = true;
     Sky->LowerHemisphereColor = FLinearColor(0.28f, 0.24f, 0.18f, 1.0f);
-    // Unbound filmic ACES tone curve, balanced bloom, SSAO, and clamped auto-exposure.
+    // Unbound filmic tone curve, Lumen GI & reflections, balanced bloom, SSAO, vignette, and clamped auto-exposure.
     PostProcess->bUnbound = true;
     PostProcess->bEnabled = true;
     auto& PP = PostProcess->Settings;
+    PP.bOverride_DynamicGlobalIlluminationMethod = true;
+    PP.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
+    PP.bOverride_ReflectionMethod = true;
+    PP.ReflectionMethod = EReflectionMethod::Lumen;
+    PP.bOverride_LumenSceneLightingQuality = true;
+    PP.LumenSceneLightingQuality = 1.5f;
+    PP.bOverride_LumenFinalGatherQuality = true;
+    PP.LumenFinalGatherQuality = 1.5f;
+    PP.bOverride_LumenReflectionQuality = true;
+    PP.LumenReflectionQuality = 1.5f;
     PP.bOverride_ToneCurveAmount = true;
     PP.ToneCurveAmount = 1.0f;
     PP.bOverride_FilmSlope = true;
-    PP.FilmSlope = 0.88f;
+    PP.FilmSlope = 0.92f;
     PP.bOverride_FilmToe = true;
-    PP.FilmToe = 0.55f;
+    PP.FilmToe = 0.56f;
     PP.bOverride_FilmShoulder = true;
     PP.FilmShoulder = 0.26f;
     PP.bOverride_FilmBlackClip = true;
     PP.FilmBlackClip = 0.0f;
     PP.bOverride_FilmWhiteClip = true;
     PP.FilmWhiteClip = 0.04f;
+    PP.bOverride_VignetteIntensity = true;
+    PP.VignetteIntensity = 0.22f;
     PP.bOverride_BloomIntensity = true;
     PP.BloomIntensity = 0.28f;
     PP.bOverride_BloomThreshold = true;

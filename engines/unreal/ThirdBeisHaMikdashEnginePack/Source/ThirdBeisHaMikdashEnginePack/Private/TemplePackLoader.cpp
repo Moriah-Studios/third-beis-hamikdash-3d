@@ -234,6 +234,44 @@ void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &N
         MeshComp->bCastContactShadow = true;
     }
 }
+
+void TuneSanctuaryFloorAndWetStone(UStaticMeshComponent *MeshComp, const FString &NodeName)
+{
+    if (!MeshComp || !MeshComp->GetStaticMesh())
+        return;
+
+    const FString LowerNode = NodeName.ToLower();
+    const int32 SlotCount = MeshComp->GetNumMaterials();
+    for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+    {
+        UMaterialInterface *Mat = MeshComp->GetMaterial(Slot);
+        if (!Mat)
+            continue;
+        const FString LowerMat = Mat->GetName().ToLower();
+        const bool bGoldFloor = LowerMat.Contains(TEXT("infloor")) || LowerMat.Contains(TEXT("goldfloor")) ||
+                                LowerMat.Contains(TEXT("sanctuary-floor")) || LowerNode.Contains(TEXT("sanctuary-floor"));
+        const bool bWetStone = LowerMat.Contains(TEXT("wet-stone")) || LowerMat.Contains(TEXT("wet_stone")) ||
+                               LowerMat.Contains(TEXT("kiyor-basin")) || LowerMat.Contains(TEXT("stream-edge"));
+        if (!bGoldFloor && !bWetStone)
+            continue;
+        UMaterialInstanceDynamic *MID = Cast<UMaterialInstanceDynamic>(Mat);
+        if (!MID)
+            MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
+        if (!MID)
+            continue;
+        if (bGoldFloor)
+        {
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.96f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.34f);
+            MID->SetScalarParameterValue(TEXT("NormalScale"), 0.04f);
+        }
+        else if (bWetStone)
+        {
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.22f);
+        }
+    }
+}
 } // namespace
 ATemplePackLoader::ATemplePackLoader()
 {
@@ -643,6 +681,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 M->SetStaticMesh(Meshes.FindRef(N.Mesh));
                 M->SetCanEverAffectNavigation(false);
                 TuneCharacterMeshMaterials(M, N.Name);
+                TuneSanctuaryFloorAndWetStone(M, N.Name);
             }
         }
         for (int I = 0; I < Nodes.Num(); ++I)

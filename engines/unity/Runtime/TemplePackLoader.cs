@@ -1058,25 +1058,48 @@ namespace ThirdBeisHaMikdash.EnginePack
                     }
                     else if (isOpaque)
                     {
-                        // 2. Specular-AA smoothness clamping (suppresses distant masonry fireflies while keeping gold gleaming).
-                        bool isMetal = IsMetallicMaterial(mat);
-                        float maxSmoothness = isMetal ? MaxMetalSmoothness : MaxDielectricSmoothness;
-                        float minRoughness = 1f - maxSmoothness;
+                        string lowerMat = (mat.name ?? string.Empty).ToLowerInvariant();
+                        bool isGoldFloor = lowerMat.Contains("infloor") || lowerMat.Contains("goldfloor")
+                            || lowerMat.Contains("sanctuary-floor");
+                        bool isWetStone = lowerMat.Contains("wet-stone") || lowerMat.Contains("wet_stone")
+                            || lowerMat.Contains("kiyor-basin") || lowerMat.Contains("stream-edge");
 
-                        if (mat.HasProperty("_Smoothness"))
+                        if (isGoldFloor)
                         {
-                            float s = mat.GetFloat("_Smoothness");
-                            if (s > maxSmoothness) mat.SetFloat("_Smoothness", maxSmoothness);
+                            // Phase 6 brushed reflective gilded Sanctuary floor (roughness 0.34 / smoothness 0.66).
+                            SetSmoothnessAndRoughness(mat, 0.66f);
+                            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.96f);
+                            if (mat.HasProperty("metallicFactor")) mat.SetFloat("metallicFactor", 0.96f);
+                            if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", Mathf.Min(mat.GetFloat("_BumpScale"), 0.04f));
                         }
-                        if (mat.HasProperty("_Glossiness"))
+                        else if (isWetStone)
                         {
-                            float g = mat.GetFloat("_Glossiness");
-                            if (g > maxSmoothness) mat.SetFloat("_Glossiness", maxSmoothness);
+                            // Wet stone margins beside the Kiyor and prophetic water channel.
+                            SetSmoothnessAndRoughness(mat, 0.78f);
+                            SetMetallicZero(mat);
                         }
-                        if (mat.HasProperty("roughnessFactor"))
+                        else
                         {
-                            float r = mat.GetFloat("roughnessFactor");
-                            if (r < minRoughness) mat.SetFloat("roughnessFactor", minRoughness);
+                            // 2. Specular-AA smoothness clamping (suppresses distant masonry fireflies while keeping gold gleaming).
+                            bool isMetal = IsMetallicMaterial(mat);
+                            float maxSmoothness = isMetal ? MaxMetalSmoothness : MaxDielectricSmoothness;
+                            float minRoughness = 1f - maxSmoothness;
+
+                            if (mat.HasProperty("_Smoothness"))
+                            {
+                                float s = mat.GetFloat("_Smoothness");
+                                if (s > maxSmoothness) mat.SetFloat("_Smoothness", maxSmoothness);
+                            }
+                            if (mat.HasProperty("_Glossiness"))
+                            {
+                                float g = mat.GetFloat("_Glossiness");
+                                if (g > maxSmoothness) mat.SetFloat("_Glossiness", maxSmoothness);
+                            }
+                            if (mat.HasProperty("roughnessFactor"))
+                            {
+                                float r = mat.GetFloat("roughnessFactor");
+                                if (r < minRoughness) mat.SetFloat("roughnessFactor", minRoughness);
+                            }
                         }
 
                         // 4. Enable GPU instancing on opaque materials.

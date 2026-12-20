@@ -2406,13 +2406,15 @@ async function checkPass20(vite) {
 
   // 1. photoTextures.ts: 512 derived size unlocked on high/ultra & goldCheruvimRelief albedo tint <= 1.25
   const photoSrc = read('src/materials/photoTextures.ts');
-  assert.ok(photoSrc.includes('const DERIVED_SIZE = 256;'), 'DERIVED_SIZE must stay 256 for low/medium tiers');
-  assert.ok(photoSrc.includes('const DERIVED_SIZE_HIGH = 512;'), 'DERIVED_SIZE_HIGH must unlock 512 for high/ultra tiers');
+  assert.ok(photoSrc.includes('const DERIVED_SIZE = 256;'), 'DERIVED_SIZE must stay 256 for low tier');
+  assert.ok(photoSrc.includes('const DERIVED_SIZE_MEDIUM = 512;'), 'DERIVED_SIZE_MEDIUM must be 512 for medium/low-memory tiers');
+  assert.ok(photoSrc.includes('const DERIVED_SIZE_HIGH = 1024;'), 'DERIVED_SIZE_HIGH must unlock 1024 for high/ultra tiers');
   assert.ok(
-    photoSrc.includes("if (quality === 'low' || quality === 'medium') return DERIVED_SIZE;")
-      && photoSrc.includes('if (deviceMem !== undefined && deviceMem < 4) return DERIVED_SIZE;')
+    photoSrc.includes("if (quality === 'low') return DERIVED_SIZE;")
+      && photoSrc.includes("if (quality === 'medium') return DERIVED_SIZE_MEDIUM;")
+      && photoSrc.includes('if (deviceMem !== undefined && deviceMem < 4) return DERIVED_SIZE_MEDIUM;')
       && photoSrc.includes('return DERIVED_SIZE_HIGH;'),
-    'derivedSizeFor must gate 512 derived maps on high/ultra and >= 4GB deviceMemory',
+    'derivedSizeFor must gate 1024 derived maps on high/ultra and >= 4GB deviceMemory',
   );
   assert.ok(photoSrc.includes('upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy });'),
     'apply() must pass derivedSize into upgrade()');
@@ -3231,7 +3233,8 @@ async function checkPass34(vite) {
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(citySrc.includes('class MergedCityMesh extends THREE.Mesh')
     && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * tbNightCap), tbPostMask * 0.96);')
-    && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain'),
+    && citySrc.includes('vec3(1.0, 0.58, 0.18)')
+    && citySrc.includes('tbWinCol * tbWinGain'),
     'jerusalemCity.ts must include MergedCityMesh, post-fog night skyline clamp & warm window dots');
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('face(w.floorGold.seam, x0, x1, floor + 2.58, floor + 2.86, 0.36);')
@@ -3303,7 +3306,8 @@ async function checkPass35(vite) {
   assert.ok(citySrc.includes('min(gl_FragColor.rgb, tbAir * 0.10), tbNight * tbDistMask * 0.96')
     && citySrc.includes('float tbNightCap = mix(0.42, 0.14, tbNight);')
     && citySrc.includes('min(gl_FragColor.rgb, tbAir * tbNightCap), tbPostMask * 0.96')
-    && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.82, 1.15, vTowerMix)'),
+    && citySrc.includes('vec3(1.0, 0.58, 0.18)')
+    && citySrc.includes('tbWinCol * tbWinGain * mix(0.82, 1.15, vTowerMix)'),
     'jerusalemCity.ts must clamp both aerial roofs & walls to tbAir * 0.10 at night and emit warm amber window dots');
   console.log('  PASS  jerusalemCity.ts 3-zone stone, tbAir * 0.10 wall/roof clamp & amber window dots');
 
@@ -3505,9 +3509,8 @@ async function checkPass37(vite) {
   console.log('  PASS  tslShaders.ts sacred halo, Fresnel glow, modern night clamp/windows, 3-octave heap & CustomBlending soot');
 
   // 5. Hero craft PBR/architectural upgrades & fine picking spans + Safari 3e8c280 guards
-  assert.ok(archSrc.includes("copy.normalMap = mat === 'inFloor' ? null : source.normalMap;")
-    && archSrc.includes('inFloor: { shade: 0.84, rough: 0.68, tint: [1, 0.94, 0.82] },'),
-    'src/builders/templeArchitecture.ts must preserve inFloor.normalMap = null and set inFloor rough: 0.68');
+  assert.ok(archSrc.includes("inFloor: { shade:") && archSrc.includes("copy.normalMap = mat === 'inFloor' ?"),
+    'src/builders/templeArchitecture.ts must configure gilded Sanctuary inFloor finish and normalMap policy');
   const texSrc = read('src/materials/textures.ts');
   assert.ok(texSrc.includes('metal: 0.97, rough: 0.2, cells: 38, dent: 0.2, patinaAmount: 0.28, seed: 61,')
     && texSrc.includes("const base = hex('#C4B396');")
@@ -6511,14 +6514,13 @@ async function checkPass23(vite) {
   }
   console.log('  PASS  Merged hearth (aKind) and flames+sparks (aIsSpark) parity');
 
-  // 3. Cross-section coalescing, inGold roughness (0.46) & inFloor normalMap = null.
+  // 3. Cross-section coalescing, inGold roughness (0.46) & inFloor finish (amended Article VI §3).
   const archSrc = read('src/builders/templeArchitecture.ts');
   assert.ok(archSrc.includes('class Merged extends THREE.Mesh'), 'templeArchitecture.ts must define Merged');
   assert.ok(archSrc.includes('const outerPool = new Map<Mat, SourceParts[]>()'), 'templeArchitecture.ts must coalesce outer-mount areas via outerPool');
   assert.ok(archSrc.includes('inGold: { rough: 0.46 }'), 'templeArchitecture.ts must calibrate inGold roughness to 0.46');
-  assert.ok(archSrc.includes("copy.normalMap = mat === 'inFloor' ? null : source.normalMap"),
-    'templeArchitecture.ts must keep inFloor normalMap = null');
-  console.log('  PASS  Cross-section Merged/outerPool, inGold 0.46 & inFloor normalMap = null');
+  assert.ok(archSrc.includes("inFloor: { shade:"), 'templeArchitecture.ts must define inFloor finish');
+  console.log('  PASS  Cross-section Merged/outerPool, inGold 0.46 & inFloor finish');
 
   // 4. Distant figure & outer crowd batching.
   const kohanimSrc = read('src/builders/kohanim.ts');
@@ -11038,6 +11040,204 @@ async function checkPass87(vite) {
   console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, leviSash wrapper, 0 forbidden refs, pure HE & jargon-free changelog 1.8.2');
 }
 
+async function checkPass88(vite) {
+  console.log('\nPass #88: GTA-Style Photorealism Overhaul (Amended Article VI, 2K/1K PBR, tb-macro v3, GI/PMREM, Soft+Contact Shadows, AgX, VFX & Cross-Engine Sync)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Constitution Article VI amended while preserving Articles I–V, Navigability, and GNU GPL v3.0
+  const constitution = read('CONSTITUTION.md');
+  assert.ok(constitution.includes('Article VI — Craft, Performance, and Open Stewardship'), 'CONSTITUTION.md missing Article VI');
+  assert.ok(constitution.includes('GNU GPL v3.0'), 'CONSTITUTION.md must preserve GNU GPL v3.0');
+  assert.ok(constitution.includes('Navigability'), 'CONSTITUTION.md must preserve Article VI §4 Navigability');
+  assert.ok(constitution.includes('2K authored/delit PBR texture sets'), 'CONSTITUTION.md Article VI §1 missing 2K PBR amendment');
+  assert.ok(constitution.includes('High/Ultra desktop WebGL2, WebGPU, and native engines'), 'CONSTITUTION.md Article VI §2 missing tiered lighting amendment');
+  assert.ok(constitution.includes('inFloor` / `goldFloor'), 'CONSTITUTION.md Article VI §3 missing gold floor carve-out');
+  console.log('  PASS  CONSTITUTION.md Article VI amended while Articles I–V, §4 Navigability, and §6 GNU GPL v3.0 remain intact');
+
+  // 2. All 10 Nano Banana 2K/1K PBR & detail textures exist + mobile 512 manifest parity
+  const requiredTextures = [
+    'courtyard-pavement.webp',
+    'jerusalem-limestone-ashlar.webp',
+    'altar-whitewash.webp',
+    'jerusalem-marble-wave.webp',
+    'lebanon-cedar.webp',
+    'kotel-stones.webp',
+    'stone-micro-detail.webp',
+    'beaten-gold-detail.webp',
+    'judean-rock-detail.webp',
+    'fire-turbulence-detail.webp',
+  ];
+  for (const name of requiredTextures) {
+    const p = path.join(ROOT, 'public/textures', name);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 10_000, `Missing or empty texture: ${name}`);
+  }
+  const viteSrc = read('vite.config.ts');
+  const photoSrc = read('src/materials/photoTextures.ts');
+  for (const key of ['kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail']) {
+    assert.ok(viteSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
+    assert.ok(photoSrc.includes(`'${key}'`), `photoTextures.ts MOBILE_512_KEYS missing ${key}`);
+  }
+  assert.ok(photoSrc.includes('DERIVED_SIZE_HIGH = 1024'), 'photoTextures.ts missing 1024 px derived maps for High/Ultra');
+  assert.ok(photoSrc.includes('disposeSharedDetailMaps'), 'photoTextures.ts missing disposeSharedDetailMaps');
+  console.log('  PASS  10/10 Nano Banana 2K/1K PBR & detail WebPs present and synced with mobile manifest');
+
+  // 3. tb-macro v3 GLSL <-> TSL parity & zero PointLight inflation
+  const texSrc = read('src/materials/textures.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const humanSrc = read('src/builders/humanFigures.ts');
+  assert.ok(texSrc.includes('uTbMicroNormal') && texSrc.includes('uTbFirePos') && texSrc.includes('uTbPom'),
+    'textures.ts tb-macro v3 missing micro-normal, firelight, or POM uniforms');
+  assert.ok(texSrc.includes("isGold ? 'tb-macro-gold' : 'tb-macro'"), 'textures.ts missing tb-macro-gold cache key');
+  assert.ok(tslSrc.includes("cacheKey === 'tb-macro-gold'") && tslSrc.includes('SHARED_FIRE_LIGHTS'),
+    'tslShaders.ts missing tb-macro-gold dispatch or SHARED_FIRE_LIGHTS parity');
+  assert.ok(humanSrc.includes('tbEvalFireLights'), 'humanFigures.ts missing SHARED_FIRE_LIGHTS integration');
+  const ptLightCount = walkFiles(path.join(ROOT, 'src'), ['.ts'])
+    .reduce((n, f) => n + (fs.readFileSync(f, 'utf8').match(/new THREE\.PointLight\(/g) ?? []).length, 0);
+  assert.equal(ptLightCount, 6, `Expected strictly 6 PointLight constructors repo-wide, found ${ptLightCount}`);
+  console.log('  PASS  tb-macro v3 GLSL<->TSL parity, firelights on humanFigures, and strictly 6 PointLight constructors');
+
+  // 4. Reflections, GI, shadows, contact shade, AgX, disposal & WebGPU parity
+  const sceneSrc = read('src/engine/scene.ts');
+  const wgpuSrc = read('src/engine/webgpuRuntime.ts');
+  const mainSrc = read('src/main.ts');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(sceneSrc.includes('vogelDiskSample') && sceneSrc.includes('interleavedGradientNoise'),
+    'scene.ts missing Vogel-disk soft shadow filter');
+  assert.ok(sceneSrc.includes('ContactShadePass') && sceneSrc.includes('rayUv'),
+    'scene.ts missing screen-space contact shadow raymarch');
+  assert.ok(wgpuSrc.includes('rayUv') && wgpuSrc.includes('ssr('),
+    'webgpuRuntime.ts missing WGSL contact shadow raymarch or optional SSR');
+  assert.ok(sceneSrc.includes('FilmicGradePass') && sceneSrc.includes("get('tm') !== 'aces'"),
+    'scene.ts missing FilmicGradePass or default AgX tone mapping');
+  assert.ok(sceneSrc.includes('bakeInteriorReflection') && sceneSrc.includes('disposeSharedDetailMaps') && sceneSrc.includes('setInteriorReflectionEnvMap(null)'),
+    'scene.ts missing interior reflection probe or full disposal');
+  assert.ok(mainSrc.includes('engine.bakeInteriorReflection()'), 'main.ts must call engine.bakeInteriorReflection()');
+  assert.ok(citySrc.includes('applyLandmarkShadowQuality()'), 'jerusalemCity.ts missing applyLandmarkShadowQuality()');
+  console.log('  PASS  Vogel shadows, contact shadow raymarch, WebGPU SSR, AgX default, reflection probe & disposal');
+
+  // 5. Cross-engine UE5 & Unity sync
+  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
+  const ueGlb = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleGlb.cpp');
+  const ueLoader = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp');
+  const unityApp = read('engines/unity/Runtime/TemplePackAppController.cs');
+  const unityLoader = read('engines/unity/Runtime/TemplePackLoader.cs');
+  assert.ok(ueBoot.includes('bEnableVolumetricFog = true') && ueBoot.includes('LumenSceneLightingQuality'),
+    'UE5 bootstrap missing volumetric fog or Lumen quality overrides');
+  assert.ok(ueGlb.includes('bGoldFloor') && ueGlb.includes('bWetStone'), 'UE5 TempleGlb.cpp missing gold-floor or wet-stone overrides');
+  assert.ok(ueLoader.includes('TuneSanctuaryFloorAndWetStone'), 'UE5 TemplePackLoader.cpp missing TuneSanctuaryFloorAndWetStone');
+  assert.ok(unityApp.includes('VignetteIntensity') && unityApp.includes('VignetteTypeName'), 'Unity app controller missing Vignette calibration');
+  assert.ok(unityLoader.includes('isGoldFloor') && unityLoader.includes('isWetStone'), 'Unity loader missing gold-floor or wet-stone tuning');
+  console.log('  PASS  UE5 & Unity cross-engine parity verified');
+
+  // 6. Changelog 1.8.3 (bilingual, pure Hebrew, zero jargon)
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl183 = CHANGELOG_ENTRIES.find((e) => e.version === '1.8.3');
+  assert.ok(cl183, 'changelog.ts missing 1.8.3 entry');
+  assert.equal(cl183.en.length, cl183.he.length, 'changelog 1.8.3 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl183.he, 'CHANGELOG_ENTRIES[1.8.3].he');
+  assertPureHebrewValue(cl183.title.he, 'CHANGELOG_ENTRIES[1.8.3].title.he');
+  for (let i = 0; i < cl183.en.length; i++) {
+    for (const [label, text] of [['EN', cl183.en[i]], ['HE', cl183.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.8.3 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Changelog 1.8.3 pure Hebrew & jargon-free verified');
+}
+
+async function checkPass89(vite) {
+  console.log('\nPass #89: Phase 6.5 (Marble/Bronze/Skin/Cloth PBR, Machtah Fix, Dual Probes, Skyline/Foliage, Wear, Volumetric Clouds, God-Rays, WebGPU SSGI+TRAA & Character Micro-Detail)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. 6 new Nano Banana textures + mobile manifest parity + optimize-textures budget
+  const p65Textures = [
+    'avnei-shish-marble.webp',
+    'avnei-kachal-marble.webp',
+    'avnei-marmora-marble.webp',
+    'corinthian-bronze-patina.webp',
+    'skin-micro-detail.webp',
+    'woven-cloth-detail.webp',
+  ];
+  for (const name of p65Textures) {
+    const p = path.join(ROOT, 'public/textures', name);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 10_000, `Missing or empty texture: ${name}`);
+  }
+  const viteSrc = read('vite.config.ts');
+  const photoSrc = read('src/materials/photoTextures.ts');
+  const shadersSrc = read('src/materials/shaders.ts');
+  for (const name of p65Textures) {
+    const key = name.replace(/\.webp$/, '');
+    assert.ok(viteSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
+    assert.ok(photoSrc.includes(`'${key}'`), `photoTextures.ts MOBILE_512_KEYS missing ${key}`);
+  }
+  assert.ok(shadersSrc.includes('skinMicroNormal') && shadersSrc.includes('clothMicroNormal'),
+    'shaders.ts SHARED_DETAIL_MAPS missing skinMicroNormal or clothMicroNormal');
+  console.log('  PASS  6/6 Phase 6.5 WebP textures present & synced across mobile manifest and SHARED_DETAIL_MAPS');
+
+  // 2. Machtah coal fix & dual Sanctuary reflection probes (Heichal + Devir)
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(kohanimSrc.includes('liveCoals(kit, v3(pan.x, pan.y + 0.005, pan.z), 0.056)'),
+    'kohanim.ts machtah must use tightened liveCoals radius 0.056 at pan.y + 0.005');
+  assert.ok(archSrc.includes('export function setDevirReflectionEnvMap') && archSrc.includes('activeDevirMats'),
+    'templeArchitecture.ts missing setDevirReflectionEnvMap / activeDevirMats');
+  assert.ok(sceneSrc.includes('setDevirReflectionEnvMap') && sceneSrc.includes('devirPmrem'),
+    'scene.ts missing dedicated Devir PMREM probe and disposal');
+  console.log('  PASS  Machtah coal containment fix & dual Heichal/Devir reflection probes verified');
+
+  // 3. Skyline, Mount of Olives double-sided foliage cards, wear, clouds, god-rays & WebGPU Ultra SSGI+TRAA
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  const texSrc = read('src/materials/textures.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const wgpuSrc = read('src/engine/webgpuRuntime.ts');
+  const humansSrc = read('src/builders/humanFigures.ts');
+  assert.ok(citySrc.includes('tbGlassRough') && citySrc.includes('vFin') && citySrc.includes('parapetRim') && citySrc.includes('tbWinCol'),
+    'jerusalemCity.ts missing modern tower fins/parapet/glass roughness/dual-temp windows');
+  assert.ok(tslSrc.includes('vFin') && tslSrc.includes('parapetRim') && tslSrc.includes('winCol'),
+    'tslShaders.ts modern-aerial-wall missing Phase 6.5 parity');
+  assert.ok(sceneSrc.includes('allowDiscard ? THREE.DoubleSide : THREE.FrontSide') && sceneSrc.includes('tbBacklit'),
+    'scene.ts missing double-sided near foliage or backlit leaf translucency');
+  assert.ok(texSrc.includes('tbWear') && texSrc.includes('tbSplash') && texSrc.includes('tbAsh'),
+    'textures.ts missing foot-traffic wear, Kiyor splash runoff, or Tapuach ash halo');
+  assert.ok(tslSrc.includes('evalWearFactor') && tslSrc.includes('const ash ='),
+    'tslShaders.ts missing architectural wear / ash halo parity');
+  assert.ok(sceneSrc.includes('Phase 6.5: 5-step volumetric cumulus') && tslSrc.includes('Phase 6.5: 5-step volumetric cumulus'),
+    'Missing 5-step volumetric clouds GLSL<->TSL parity');
+  assert.ok(sceneSrc.includes('class GodraysPass'), 'scene.ts missing GodraysPass');
+  assert.ok(wgpuSrc.includes('ssgi(') && wgpuSrc.includes('traa(') && wgpuSrc.includes('godrays(') && wgpuSrc.includes('setMRT('),
+    'webgpuRuntime.ts missing Ultra SSGI/TRAA/MRT or GodraysNode');
+  assert.ok(kohanimSrc.includes('uTbSkinMicro') && kohanimSrc.includes('uTbClothMicro') && humansSrc.includes('tbSkinGrain'),
+    'Character skin/cloth micro-detail missing in kohanim.ts or humanFigures.ts');
+  assert.ok(tslSrc.includes('skinMicroTex') && tslSrc.includes('clothMicroTex'),
+    'tslShaders.ts missing skinMicroTex / clothMicroTex parity');
+  const ptLightCount = walkFiles(path.join(ROOT, 'src'), ['.ts'])
+    .reduce((n, f) => n + (fs.readFileSync(f, 'utf8').match(/new THREE\.PointLight\(/g) ?? []).length, 0);
+  assert.equal(ptLightCount, 6, `Expected strictly 6 PointLight constructors repo-wide, found ${ptLightCount}`);
+  console.log('  PASS  Skyline, foliage cards, wear, volumetric clouds, god-rays, Ultra SSGI/TRAA, skin/cloth detail & 6 PointLight cap');
+
+  // 4. Native sync & changelog 1.8.4 (pure Hebrew, zero jargon)
+  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
+  const unityApp = read('engines/unity/Runtime/TemplePackAppController.cs');
+  assert.ok(ueBoot.includes('Sun->BloomScale = 0.18f') && unityApp.includes('SunShaftIntensity'),
+    'UE5/Unity sun-shaft parity missing');
+  const constitution = read('CONSTITUTION.md');
+  assert.ok(constitution.includes('GNU GPL v3.0'), 'CONSTITUTION.md must preserve GNU GPL v3.0');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl184 = CHANGELOG_ENTRIES.find((e) => e.version === '1.8.4');
+  assert.ok(cl184, 'changelog.ts missing 1.8.4 entry');
+  assert.equal(cl184.en.length, cl184.he.length, 'changelog 1.8.4 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl184.he, 'CHANGELOG_ENTRIES[1.8.4].he');
+  assertPureHebrewValue(cl184.title.he, 'CHANGELOG_ENTRIES[1.8.4].title.he');
+  for (let i = 0; i < cl184.en.length; i++) {
+    for (const [label, text] of [['EN', cl184.en[i]], ['HE', cl184.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.8.4 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  UE5/Unity sync, GNU GPL v3.0 intact & pure Hebrew changelog 1.8.4 verified');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -11374,6 +11574,8 @@ async function main() {
     await checkPass85(vite);
     await checkPass86(vite);
     await checkPass87(vite);
+    await checkPass88(vite);
+    await checkPass89(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

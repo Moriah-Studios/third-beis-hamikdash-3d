@@ -11,10 +11,16 @@ const groups = [
   { size: 1024, quality: 84, names: [
     'gold-cheruvim-relief', 'paroches-tapestry', 'choshen-breastplate',
     'kohen-gadol-face-skin', 'kohen-face-skin', 'kohen-young-face-skin',
+    'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+    'skin-micro-detail', 'woven-cloth-detail',
+  ] },
+  { size: 2048, quality: 88, names: [
+    'jerusalem-marble-wave', 'jerusalem-limestone-ashlar', 'courtyard-pavement',
+    'altar-whitewash', 'lebanon-cedar', 'kotel-stones',
+    'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina',
   ] },
   { size: 512, quality: 82, names: [
-    'jerusalem-marble-wave', 'jerusalem-limestone-ashlar', 'courtyard-pavement',
-    'altar-whitewash', 'lebanon-cedar', 'tashbetz-linen', 'avnet-embroidery',
+    'tashbetz-linen', 'avnet-embroidery',
   ] },
 ];
 
@@ -44,4 +50,4 @@ for (const { size, quality, names } of groups) {
 }
 if (before) console.log(`JPEG input: ${before} bytes`);
 console.log(`${count} WebP textures: ${after} bytes`);
-if (after > 2_200_000) throw new Error('WebP payload exceeds 2.2 MB');
+if (after > 13_500_000) throw new Error('WebP payload exceeds 13.5 MB');

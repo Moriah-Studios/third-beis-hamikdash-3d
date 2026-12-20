@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, getSharedNoise2D } from './shaders';
+import { GLSL_FIRE_LIGHTS, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -221,14 +221,18 @@ export interface MacroVariationOptions {
   roughAmount?: number;
   /** Multiplier for horizontal ledge dust & deep outer-wall base grounding (default 0.8). */
   weathering?: number;
+  /** Enable tangent-space 6-step Parallax Occlusion Mapping using ORM alpha height channel (default false). */
+  pom?: boolean;
+  /** Use beaten-gold micro-normal detail map instead of crystalline limestone micro-normal (default false). */
+  isGold?: boolean;
 }
 
 /**
- * Break up visible repetition on large surfaces with slow brightness and
- * warmth changes taken from world position, plus Phase 1 geometric specular AA
- * (`dFdx`/`dFdy` normal-variance roughness clamp) and Phase 2 distance-faded
- * micro-roughness breakup & subtle height-blended masonry weathering.
- * Safe on any standard material (never attaches a normalMap).
+ * Break up visible repetition on large surfaces with slow brightness/warmth
+ * variation + stochastic per-tile block tinting, Phase 1 geometric specular AA
+ * (`dFdx`/`dFdy` normal-variance roughness clamp), Phase 2 distance-faded
+ * micro-roughness & weathering, AND Phase 6 RNM micro-normals, 6-step POM,
+ * Kiyor/stream wet-stone margins, Mizbeach hearth grounding, and 3-slot live firelight pool.
  */
 export function addMacroVariation(
   material: THREE.MeshStandardMaterial,
@@ -238,10 +242,18 @@ export function addMacroVariation(
 ): void {
   const roughAmount = options?.roughAmount ?? 1.0;
   const weathering = options?.weathering ?? 0.8;
+  const pomStrength = options?.pom ? 0.022 : 0.0;
+  const isGold = options?.isGold === true;
   const noiseTex = getSharedNoise2D();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTbMacro = { value: new THREE.Vector2(amount, 1 / metres) };
     shader.uniforms.uTbMacroOpt = { value: new THREE.Vector2(roughAmount, weathering) };
+    shader.uniforms.uTbPom = { value: pomStrength };
+    shader.uniforms.uTbMicroScale = { value: isGold ? 3.2 : 4.2 };
+    shader.uniforms.uTbMicroNormal = isGold ? SHARED_DETAIL_MAPS.beatenGoldNormal : SHARED_DETAIL_MAPS.stoneMicroNormal;
+    shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
+    shader.uniforms.uTbFirePos = SHARED_FIRE_LIGHTS.uPos;
+    shader.uniforms.uTbFireCol = SHARED_FIRE_LIGHTS.uCol;
     shader.uniforms.uNoise2D = { value: noiseTex };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;')
@@ -261,17 +273,66 @@ export function addMacroVariation(
         + `mat3 tbMm = mat3(modelMatrix);\n`
         + `tbWN /= max(vec3(dot(tbMm[0], tbMm[0]), dot(tbMm[1], tbMm[1]), dot(tbMm[2], tbMm[2])), vec3(1e-8));\n`
         + `vTbMacroN = tbMm * tbWN;`);
-    shader.fragmentShader = shader.fragmentShader
+
+    let frag = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\n${GLSL_SAMPLE_NOISE_2D}`)
-      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
-        // Fast 2-tap texture macro noise (2 texture2D taps vs 12 2D hashes on every wall & floor pixel).
+        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}`);
+
+    // Compute 6-step tangent-space Parallax Occlusion Mapping offset unconditionally before map sampling.
+    const pomHeader = /* glsl */ `
+      vec2 tbPomOff = vec2(0.0);
+      vec3 tbWorldN = length(vTbMacroN) > 1e-6 ? normalize(vTbMacroN) : vec3(0.0, 1.0, 0.0);
+      vec3 tbCamVec = vTbMacro - cameraPosition;
+      float tbCamDist = length(tbCamVec);
+      #if defined( USE_MAP ) && defined( USE_ROUGHNESSMAP )
+        vec3 tbDpx = dFdx(vTbMacro);
+        vec3 tbDpy = dFdy(vTbMacro);
+        vec2 tbDux = dFdx(vMapUv);
+        vec2 tbDuy = dFdy(vMapUv);
+        float tbPomFade = (1.0 - smoothstep(4.0, 22.0, tbCamDist)) * step(0.001, uTbPom) * uTbDetailReady;
+        if (tbPomFade > 0.01) {
+          vec3 tbVdir = -tbCamVec / max(tbCamDist, 1e-4);
+          vec3 tbR1 = cross(tbDpy, tbWorldN);
+          vec3 tbR2 = cross(tbWorldN, tbDpx);
+          float tbDet = dot(tbDpx, tbR1);
+          if (abs(tbDet) > 1e-6) {
+            float tbSgn = sign(tbDet);
+            vec3 tbT = normalize(tbR1 * tbDux.x + tbR2 * tbDuy.x + 1e-6) * tbSgn;
+            vec3 tbB = normalize(tbR1 * tbDux.y + tbR2 * tbDuy.y + 1e-6) * tbSgn;
+            float tbVz = max(abs(dot(tbWorldN, tbVdir)), 0.25);
+            vec2 tbRay = vec2(dot(tbT, tbVdir), dot(tbB, tbVdir)) * (uTbPom * tbPomFade / tbVz);
+            tbRay = clamp(tbRay, vec2(-0.028), vec2(0.028));
+            float tbCurLayer = 1.0;
+            vec2 tbStepUv = tbRay / 6.0;
+            vec2 tbCurUv = vMapUv;
+            float tbH = textureLod(roughnessMap, tbCurUv, 0.0).a;
+            float tbPrevDiff = 0.0;
+            for (int k = 0; k < 6; k++) {
+              if (tbH >= tbCurLayer) break;
+              tbPrevDiff = tbCurLayer - tbH;
+              tbCurUv -= tbStepUv;
+              tbCurLayer -= 1.0 / 6.0;
+              tbH = textureLod(roughnessMap, tbCurUv, 0.0).a;
+            }
+            float tbCurDiff = tbH - tbCurLayer;
+            float tbWt = tbCurDiff / max(tbCurDiff + tbPrevDiff, 1e-4);
+            tbPomOff = (tbCurUv + tbStepUv * clamp(tbWt, 0.0, 1.0)) - vMapUv;
+          }
+        }
+      #endif
+    `;
+
+    frag = frag
+      .replace('#include <map_fragment>', /* glsl */ `${pomHeader}
+        ${THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv + tbPomOff )')}
+        // Fast 2-tap texture macro noise + stochastic per-patch anti-tiling across huge Har HaBayis courts.
         vec2 tbMp = (vTbMacro.xz + vec2(vTbMacro.y * 0.61, -vTbMacro.y * 0.47)) * uTbMacro.y;
         vec2 tbPair = tbTexNoise2Pair(tbMp);
         float tbM = (tbPair.x * 0.67 + tbTexNoise2(tbMp * 2.03 + 17.3) * 0.33) - 0.5;
         float tbM2 = tbPair.y - 0.5;
-        diffuseColor.rgb *= 1.0 + tbM * 2.0 * uTbMacro.x;
-        diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * tbM2 * uTbMacro.x;
+        float tbStoch = tbTexNoise2(vTbMacro.xz * 0.085 + vec2(11.4, -7.2)) - 0.5;
+        diffuseColor.rgb *= 1.0 + (tbM * 2.0 + tbStoch * 0.45) * uTbMacro.x;
+        diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * (tbM2 + tbStoch * 0.25) * uTbMacro.x;
         // Phase 2: distance-faded micro-grain mineral depth (zero moiré at distance).
         vec2 tbGrainP = tbMp * 6.7 + 41.2;
         float tbGrainRate = max(length(dFdx(tbGrainP)), length(dFdy(tbGrainP)));
@@ -279,15 +340,53 @@ export function addMacroVariation(
         float tbMicro = tbTexNoise2(tbGrainP);
         diffuseColor.rgb *= 1.0 + (tbMicro - 0.5) * 0.03 * tbGrainFade * uTbMacroOpt.x;
         // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.
-        vec3 tbWorldN = length(vTbMacroN) > 1e-6 ? normalize(vTbMacroN) : vec3(0.0, 1.0, 0.0);
         float tbUp = smoothstep(0.65, 0.96, tbWorldN.y);
         float tbDustNoise = clamp(tbPair.x * 1.15 - 0.15, 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.58, 0.40), tbUp * tbDustNoise * 0.055 * uTbMacroOpt.y);
         float tbBaseDark = (1.0 - smoothstep(-16.0, -1.5, vTbMacro.y)) * (0.7 + 0.3 * tbPair.y);
-        diffuseColor.rgb *= 1.0 - tbBaseDark * 0.14 * uTbMacroOpt.y;`)
-      .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
+        diffuseColor.rgb *= 1.0 - tbBaseDark * 0.14 * uTbMacroOpt.y;
+        // Phase 6: Wet stone margins around the Kiyor & prophetic water stream + damp splash runoff + Ulam/gate wear + Tapuach ash halo & pyre soot.
+        float tbWet = 0.0;
+        float tbWear = 0.0;
+        if (uTbMacroOpt.y > 0.05 && vTbMacro.y > -0.4 && vTbMacro.y < 5.25) {
+          float tbKiyorD = length(vTbMacro.xz - vec2(-11.52, 7.68));
+          if (tbUp > 0.35 && vTbMacro.y < 2.5) {
+            float tbWetK = (1.0 - smoothstep(1.15, 2.75 + tbStoch * 0.65, tbKiyorD));
+            float tbEW = (1.0 - smoothstep(0.28, 1.15 + abs(tbStoch) * 0.45, abs(vTbMacro.z - 1.44)))
+              * (smoothstep(-34.0, -32.0, vTbMacro.x) * (1.0 - smoothstep(-15.5, -13.5, vTbMacro.x))
+               + smoothstep(16.0, 19.0, vTbMacro.x) * (1.0 - smoothstep(123.0, 127.0, vTbMacro.x)));
+            float tbAzS = (1.0 - smoothstep(0.28, 1.10, abs(vTbMacro.z - 9.60)))
+              * smoothstep(-6.5, -5.0, vTbMacro.x) * (1.0 - smoothstep(8.0, 9.5, vTbMacro.x));
+            tbWet = clamp(max(tbWetK, max(tbEW, tbAzS)) * tbUp, 0.0, 1.0);
+          }
+          // Damp splash runoff extending vertically on lower Kiyor pedestal/step margins
+          float tbSplash = (1.0 - smoothstep(0.95, 2.25, tbKiyorD)) * (1.0 - smoothstep(0.25, 1.55, vTbMacro.y)) * smoothstep(-0.3, 0.05, vTbMacro.y);
+          tbWet = max(tbWet, tbSplash * 0.65);
+          // Foot-traffic polish along the 12 Ulam steps and Eastern/Nikanor Gate thresholds
+          float tbUlamTread = smoothstep(-32.8, -31.8, vTbMacro.x) * (1.0 - smoothstep(-25.2, -24.2, vTbMacro.x))
+            * (1.0 - smoothstep(2.6, 4.5, abs(vTbMacro.z))) * smoothstep(1.6, 2.0, vTbMacro.y) * (1.0 - smoothstep(4.9, 5.25, vTbMacro.y));
+          float tbGateTread = smoothstep(17.5, 20.0, vTbMacro.x) * (1.0 - smoothstep(120.0, 123.0, vTbMacro.x))
+            * (1.0 - smoothstep(2.4, 4.8, abs(vTbMacro.z))) * (1.0 - smoothstep(1.6, 2.2, vTbMacro.y));
+          tbWear = clamp(max(tbUlamTread, tbGateTread * 0.85) * tbUp, 0.0, 1.0);
+          diffuseColor.rgb *= mix(1.0, 0.62, tbWet);
+          diffuseColor.rgb *= mix(1.0, 0.94, tbWear);
+        }
+        if (vTbMacro.y > 5.3 && vTbMacro.y < 6.4 && abs(vTbMacro.x) < 6.8 && abs(vTbMacro.z) < 6.8 && tbUp > 0.65) {
+          float tbPyreD = min(length(vTbMacro.xz - vec2(3.36, 0.0)) * 0.85,
+            min(length(vTbMacro.xz - vec2(-3.84, 3.84)), length(vTbMacro.xz - vec2(-3.36, -3.36))));
+          float tbScorch = (1.0 - smoothstep(1.2, 2.85 + tbStoch * 0.5, tbPyreD)) * tbUp;
+          diffuseColor.rgb *= mix(1.0, 0.42, tbScorch * 0.55);
+          // Soft pale-ash ring around the central Tapuach ash mound
+          float tbTapD = length(vTbMacro.xz - vec2(-0.96, 0.96));
+          float tbAsh = smoothstep(0.9, 1.65, tbTapD) * (1.0 - smoothstep(2.5, 3.45 + tbStoch * 0.35, tbTapD)) * tbUp;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.52, 0.49), tbAsh * 0.46);
+        }`)
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `${THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'texture2D( roughnessMap, vRoughnessMapUv + tbPomOff )')}
         // Phase 2: distance-faded micro-roughness breakup (reuses tbMicro/tbGrainFade from map_fragment).
         roughnessFactor = clamp(roughnessFactor + (tbMicro - 0.5) * 0.09 * tbGrainFade * uTbMacroOpt.x, 0.04, 1.0);
+        // Phase 6: wet stone drops roughness sharply for realistic specular sheen near Kiyor & water channel; worn steps subtly polish.
+        roughnessFactor = max(0.04, roughnessFactor - tbWear * 0.14);
+        roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.14), tbWet);
         // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
         #ifdef FLAT_SHADED
           vec3 tbCross = cross(dFdx(vTbMacro), dFdy(vTbMacro));
@@ -298,10 +397,37 @@ export function addMacroVariation(
         vec3 tbNdX = dFdx(tbGeoN);
         vec3 tbNdY = dFdy(tbGeoN);
         float tbNVar = clamp(dot(tbNdX, tbNdX) + dot(tbNdY, tbNdY), 0.0, 0.25);
-        roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + tbNVar * 0.45), 0.04, 1.0);`);
+        roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + tbNVar * 0.45), 0.04, 1.0);`)
+      .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'texture2D( aoMap, vAoMapUv + tbPomOff )'))
+      .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'texture2D( metalnessMap, vMetalnessMapUv + tbPomOff )'))
+      .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps
+        .replace('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vNormalMapUv + tbPomOff )')
+        .replace(
+          'mapN.xy *= normalScale;',
+          /* glsl */ `mapN.xy *= normalScale;
+          if (uTbDetailReady > 0.5) {
+            float tbMicroFade = (1.0 - smoothstep(4.0, 30.0, tbCamDist)) * (0.45 + 0.55 * uTbMacroOpt.x);
+            if (tbMicroFade > 0.01) {
+              vec3 tbMN = texture2D(uTbMicroNormal, (vNormalMapUv + tbPomOff) * uTbMicroScale).xyz * 2.0 - 1.0;
+              tbMN.xy *= ${isGold ? '0.24' : '0.48'} * tbMicroFade;
+              vec3 tbT1 = normalize(mapN) + vec3(0.0, 0.0, 1.0);
+              vec3 tbU2 = normalize(tbMN) * vec3(-1.0, -1.0, 1.0);
+              mapN = normalize(tbT1 * dot(tbT1, tbU2) - tbU2 * tbT1.z);
+            }
+          }`,
+        )}`)
+      .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+        {
+          vec3 tbFireView = -tbCamVec / max(tbCamDist, 1e-4);
+          vec3 tbFireAdd = tbEvalFireLights(vTbMacro, tbWorldN, tbFireView, diffuseColor.rgb, roughnessFactor);
+          reflectedLight.directDiffuse += tbFireAdd * 0.85;
+          reflectedLight.directSpecular += tbFireAdd * 0.28;
+        }`);
+
+    shader.fragmentShader = frag;
   };
-  material.customProgramCacheKey = () => 'tb-macro';
-  material.userData.tsl = { kind: 'macro', amount, metres, roughAmount, weathering };
+  material.customProgramCacheKey = () => (isGold ? 'tb-macro-gold' : 'tb-macro');
+  material.userData.tsl = { kind: 'macro', amount, metres, roughAmount, weathering, pom: pomStrength > 0, isGold };
 }
 
 // ---------------------------------------------------------------------------
@@ -1650,25 +1776,25 @@ const RECIPES: Record<MaterialName, Recipe> = {
   avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
   avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
   marbleWaveWall: { size: 1024, bump: 10, cavity: 1.22, painter: marbleWaveWallPainter, macro: [0.08, 14], macroOpt: { roughAmount: 0.85, weathering: 0.65 } },
-  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0 } },
-  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.11, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65 } },
-  altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5], macroOpt: { roughAmount: 0.6, weathering: 0.2 } },
+  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0, pom: true } },
+  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.11, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65, pom: true } },
+  altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5], macroOpt: { roughAmount: 0.6, weathering: 0.2, pom: true } },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {
-    size: 512, bump: 3.2, cavity: 0.16, macro: [0.05, 8], macroOpt: { roughAmount: 0.3, weathering: 0.0 },
+    size: 512, bump: 3.2, cavity: 0.16, macro: [0.05, 8], macroOpt: { roughAmount: 0.3, weathering: 0.0, isGold: true },
     // Finer, softer hammered facets keep close-up vessels (kuz, Tzintzenes HaMan, Keruvim) smooth and luminous.
     painter: () => metalPainter(hex('#EABA57'), hex('#C98C30'), {
       metal: 0.97, rough: 0.2, cells: 38, dent: 0.2, patinaAmount: 0.28, seed: 61,
     }),
   },
-  goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024) },
+  goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024), macro: [0.04, 8], macroOpt: { roughAmount: 0.35, weathering: 0.0, pom: true, isGold: true } },
   corinthianBronze: {
     size: 512, bump: 7, cavity: 0.3,
     painter: () => metalPainter(hex('#CFA05A'), hex('#80562B'), {
       metal: 0.94, rough: 0.28, cells: 20, dent: 0.5, patinaAmount: 0.52, seed: 67,
     }),
   },
-  lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4], macroOpt: { roughAmount: 0.85, weathering: 0.3 } },
+  lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4], macroOpt: { roughAmount: 0.85, weathering: 0.3, pom: true } },
   parochesTapestry: parochesRecipe,
   parochesBackTapestry: parochesRecipe,
   tashbetzLinen: { size: 1024, bump: 3.2, cavity: 0.45, painter: tashbetzPainter, cloth: { sheen: [1, 0.98, 0.94], amount: 0.25 } },

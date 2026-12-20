@@ -10,6 +10,8 @@ const MOBILE_TEXTURES: readonly { label: string; size: number; names: readonly s
     label: 'opening surfaces', size: 512, names: [
       'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
       'tashbetz-linen', 'gold-cheruvim-relief-v3', 'paroches-lion-v4', 'paroches-eagle-v4',
+      'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+      'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
     ],
   },
   { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin'] },

@@ -23,6 +23,8 @@ import {
   anisotropyFor, cappedDimensions, textureCap, textureQuality, disposeMaps, getRendererMaxAnisotropy, isWebGpuRenderer, rgbToRgba,
   type MaterialLibrary, type MaterialName, type MaterialQuality,
 } from './textures';
+import { SHARED_DETAIL_MAPS, resetSharedDetailMaps } from './shaders';
+export { SHARED_DETAIL_MAPS };
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -61,6 +63,10 @@ const FILES = {
   avnet: 'avnet-embroidery',
   cedar: 'lebanon-cedar',
   whitewash: 'altar-whitewash',
+  shish: 'avnei-shish-marble',
+  kachal: 'avnei-kachal-marble',
+  marmora: 'avnei-marmora-marble',
+  bronze: 'corinthian-bronze-patina',
 } as const;
 type PhotoName = keyof typeof FILES;
 const CHARACTER_PHOTOS = new Set<PhotoName>(['choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
@@ -72,9 +78,27 @@ const CHARACTER_PHOTOS = new Set<PhotoName>(['choshen', 'kohenFace', 'kohenGadol
 const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
   'tashbetz-linen', 'gold-cheruvim-relief-v3', 'paroches-lion-v4', 'paroches-eagle-v4',
+  'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+  'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
   'choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin',
 ]);
 const MOBILE_1024_KEYS: ReadonlySet<string> = new Set(['jerusalem-aerial-near', 'jerusalem-aerial-wide']);
+
+const DETAIL_FILES = {
+  stoneMicro: 'stone-micro-detail',
+  beatenGold: 'beaten-gold-detail',
+  judeanRock: 'judean-rock-detail',
+  fireTurbulence: 'fire-turbulence-detail',
+  skinMicro: 'skin-micro-detail',
+  clothMicro: 'woven-cloth-detail',
+} as const;
+const ownedDetailTextures = new Set<THREE.Texture>();
+
+export function disposeSharedDetailMaps(): void {
+  for (const t of ownedDetailTextures) t.dispose();
+  ownedDetailTextures.clear();
+  resetSharedDetailMaps();
+}
 
 /** Captures and exports read the originals, whatever their quality. */
 const originalsOnly = (): boolean =>
@@ -89,16 +113,18 @@ function mobileVariant(url: string, cap: number | undefined): string | null {
   return size ? `${base}-${size}.webp${query ?? ''}` : null;
 }
 
-/** Derived maps stay at 256 on low/medium/low-memory tiers and unlock to 512 on high/ultra desktop tiers. */
+/** Derived maps stay at 256 on low, 512 on medium/low-memory tiers, and unlock to 1024 on high/ultra desktop tiers. */
 const DERIVED_SIZE = 256;
-const DERIVED_SIZE_HIGH = 512;
+const DERIVED_SIZE_MEDIUM = 512;
+const DERIVED_SIZE_HIGH = 1024;
 
 function derivedSizeFor(quality: MaterialQuality): number {
-  if (quality === 'low' || quality === 'medium') return DERIVED_SIZE;
+  if (quality === 'low') return DERIVED_SIZE;
+  if (quality === 'medium') return DERIVED_SIZE_MEDIUM;
   const deviceMem = typeof navigator !== 'undefined'
     ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
     : undefined;
-  if (deviceMem !== undefined && deviceMem < 4) return DERIVED_SIZE;
+  if (deviceMem !== undefined && deviceMem < 4) return DERIVED_SIZE_MEDIUM;
   return DERIVED_SIZE_HIGH;
 }
 
@@ -277,7 +303,33 @@ function encodeNormal(out: Uint8Array, o: number, x: number, y: number): void {
   out[o + 2] = k + 127.5;
 }
 
-/** Encode tangent-space normal RGB bytes from an albedo texture's luminance Sobel gradients. */
+/** Wrap 4-channel RGBA bytes (ORM+Height) in a linear DataTexture compatible with both WebGL2 and WebGPU. */
+function linearRgbaTexture(
+  data: Uint8Array<ArrayBuffer>,
+  w: number,
+  h: number,
+  source: THREE.Texture,
+  anisotropy = source.anisotropy,
+): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.unpackAlignment = 1;
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = source.wrapS;
+  t.wrapT = source.wrapT;
+  t.repeat.copy(source.repeat);
+  t.offset.copy(source.offset);
+  t.center.copy(source.center);
+  t.rotation = source.rotation;
+  t.flipY = source.flipY;
+  t.anisotropy = anisotropy;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Encode tangent-space normal RGB bytes from an albedo texture using a 2-scale height field and 3x3 Scharr operator. */
 function buildNormalData(
   tex: THREE.Texture,
   strength: number,
@@ -290,13 +342,17 @@ function buildNormalData(
   const wrapX = tex.wrapS !== THREE.ClampToEdgeWrapping;
   const wrapY = tex.wrapT !== THREE.ClampToEdgeWrapping;
   const lum = luminance(pixels);
-  const soft = metal === 'all' ? lum : boxBlur(lum, w, h, 1, wrapX, wrapY);
+  const micro = metal === 'all' ? lum : boxBlur(lum, w, h, 1, wrapX, wrapY);
+  const macro = boxBlur(lum, w, h, Math.max(2, Math.min(4, Math.round(w / 256))), wrapX, wrapY);
   const height = new Uint16Array(w * h);
-  for (let i = 0; i < height.length; i++) height[i] = Math.round(16 * (soft[i]! * 0.65 + lum[i]! * 0.35));
+  for (let i = 0; i < height.length; i++) {
+    height[i] = Math.round(16 * (macro[i]! * 0.42 + micro[i]! * 0.36 + lum[i]! * 0.22));
+  }
   const xs = neighbours(w, wrapX, 1);
   const ys = neighbours(h, wrapY, 1);
   const normal = new Uint8Array(w * h * 3);
-  const gain = strength * Math.max(w, h) / (DERIVED_SIZE * 255 * 16);
+  // Scharr 3x3 sum has weight 32 instead of Sobel's 8 -> divide by 4 to match existing relief gain.
+  const gain = (strength * Math.max(w, h)) / (DERIVED_SIZE * 255 * 16 * 4);
   const signY = tex.flipY ? 1 : -1;
   for (let y = 0, o = 0; y < h; y++) {
     const up = ys[y]! * w;
@@ -305,17 +361,17 @@ function buildNormalData(
     for (let x = 0; x < w; x++, o += 3) {
       const l = xs[x]!;
       const r = xs[x + 2]!;
-      const nx = height[up + l]! + 2 * height[row + l]! + height[down + l]!
-        - height[up + r]! - 2 * height[row + r]! - height[down + r]!;
-      const ny = signY * (height[down + l]! + 2 * height[down + x]! + height[down + r]!
-        - height[up + l]! - 2 * height[up + x]! - height[up + r]!);
+      const nx = 3 * height[up + l]! + 10 * height[row + l]! + 3 * height[down + l]!
+        - 3 * height[up + r]! - 10 * height[row + r]! - 3 * height[down + r]!;
+      const ny = signY * (3 * height[down + l]! + 10 * height[down + x]! + 3 * height[down + r]!
+        - 3 * height[up + l]! - 10 * height[up + x]! - 3 * height[up + r]!);
       encodeNormal(normal, o, nx * gain, ny * gain);
     }
   }
   return { data: normal, width: w, height: h };
 }
 
-/** One readback and one shared output pass for the normal and packed surface. No temporary slopes are retained. */
+/** One readback and one shared output pass for 2-scale Scharr normals and packed 4-channel RGBA ORM+Height (A = height). */
 function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions): DerivedMaps {
   const cached = derived.get(tex);
   if (cached) return cached;
@@ -332,30 +388,36 @@ function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions):
   const wrapX = tex.wrapS !== THREE.ClampToEdgeWrapping;
   const wrapY = tex.wrapT !== THREE.ClampToEdgeWrapping;
   const lum = luminance(pixels);
-  // Downsampling the gold relief already filters its fine engraving. A
-  // second blur flattens the highlights at this resolution.
-  const soft = metal === 'all' ? lum : boxBlur(lum, w, h, 1, wrapX, wrapY);
-  const around = options && boxBlur(lum, w, h, Math.round(w / 48), wrapX, wrapY);
-  // Retain the original 65% smoothing to suppress high-frequency sparkle.
+  const micro = metal === 'all' ? lum : boxBlur(lum, w, h, 1, wrapX, wrapY);
+  const macro = boxBlur(lum, w, h, Math.max(2, Math.min(4, Math.round(w / 256))), wrapX, wrapY);
+  const around = options && boxBlur(lum, w, h, Math.max(2, Math.round(w / 48)), wrapX, wrapY);
   const height = new Uint16Array(w * h);
-  for (let i = 0; i < height.length; i++) height[i] = Math.round(16 * (soft[i]! * 0.65 + lum[i]! * 0.35));
+  let hMin = 65535;
+  let hMax = 0;
+  for (let i = 0; i < height.length; i++) {
+    const hv = Math.round(16 * (macro[i]! * 0.42 + micro[i]! * 0.36 + lum[i]! * 0.22));
+    height[i] = hv;
+    if (hv < hMin) hMin = hv;
+    if (hv > hMax) hMax = hv;
+  }
+  const hSpan = Math.max(1, hMax - hMin);
   const xs = neighbours(w, wrapX, 1);
   const ys = neighbours(h, wrapY, 1);
   const normal = new Uint8Array(w * h * 3);
-  const packed = options && new Uint8Array(w * h * 3);
-  const gain = strength * Math.max(w, h) / (DERIVED_SIZE * 255 * 16);
+  const packed = options && new Uint8Array(w * h * 4);
+  const gain = (strength * Math.max(w, h)) / (DERIVED_SIZE * 255 * 16 * 4);
   const signY = tex.flipY ? 1 : -1;
-  for (let y = 0, i = 0, o = 0; y < h; y++) {
+  for (let y = 0, i = 0, o = 0, q = 0; y < h; y++) {
     const up = ys[y]! * w;
     const row = y * w;
     const down = ys[y + 2]! * w;
-    for (let x = 0; x < w; x++, i++, o += 3) {
+    for (let x = 0; x < w; x++, i++, o += 3, q += 4) {
       const l = xs[x]!;
       const r = xs[x + 2]!;
-      const nx = height[up + l]! + 2 * height[row + l]! + height[down + l]!
-        - height[up + r]! - 2 * height[row + r]! - height[down + r]!;
-      const ny = signY * (height[down + l]! + 2 * height[down + x]! + height[down + r]!
-        - height[up + l]! - 2 * height[up + x]! - height[up + r]!);
+      const nx = 3 * height[up + l]! + 10 * height[row + l]! + 3 * height[down + l]!
+        - 3 * height[up + r]! - 10 * height[row + r]! - 3 * height[down + r]!;
+      const ny = signY * (3 * height[down + l]! + 10 * height[down + x]! + 3 * height[down + r]!
+        - 3 * height[up + l]! - 10 * height[up + x]! - 3 * height[up + r]!);
       encodeNormal(normal, o, nx * gain, ny * gain);
       if (!packed || !around) continue;
       const delta = (lum[i]! - around[i]!) / 255;
@@ -363,7 +425,6 @@ function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions):
       let rough = 1 - polish * Math.min(1, Math.max(0, 0.5 + delta * 4));
       let metalness = metal === 'all' ? 1 : 0;
       if (metal === 'all') {
-        // Antique patina contrast: recessed relief hollows lose a little metalness and turn slightly rougher.
         metalness = 0.76 + 0.24 * ao;
         rough = Math.min(1, rough + (1 - ao) * 0.35);
       } else if (metal === 'thread') {
@@ -373,14 +434,16 @@ function derive(tex: THREE.Texture, strength: number, options?: SurfaceOptions):
           * THREE.MathUtils.smoothstep((data[rgba + 1]! - b) / 255, 0.08, 0.22);
         rough *= 1 - metalness * 0.45;
       }
-      packed[o] = 255 * ao;
-      packed[o + 1] = rough * 255;
-      packed[o + 2] = metalness * 255;
+      packed[q] = 255 * ao;
+      packed[q + 1] = rough * 255;
+      packed[q + 2] = metalness * 255;
+      // Normalized 0..255 height field for tangent-space Parallax Occlusion Mapping (POM).
+      packed[q + 3] = Math.round(((height[i]! - hMin) / hSpan) * 255);
     }
   }
   const ormAniso = options?.ormAnisotropy ?? Math.min(4, tex.anisotropy);
   const normals = new Map([[strength, linearTexture(normal, w, h, tex)]]);
-  const surface = packed ? linearTexture(packed, w, h, tex, ormAniso) : null;
+  const surface = packed ? linearRgbaTexture(packed, w, h, tex, ormAniso) : null;
   const result: DerivedMaps = { normals, surface, size: targetSize };
   derived.set(tex, result);
   return result;
@@ -646,9 +709,72 @@ export async function loadPhotorealisticTextures(
   const LINEN_RELIEF = 0.45;
 
   const bootNames = (Object.keys(FILES) as PhotoName[]).filter((n) => !deferCharacters || !CHARACTER_PHOTOS.has(n));
-  const photos = Object.fromEntries(
-    await Promise.all(bootNames.map(load)),
-  ) as Partial<Record<PhotoName, THREE.Texture | null>>;
+  const detailSize = activeQuality === 'low' ? 256 : 512;
+  const loadDetail = async (key: keyof typeof DETAIL_FILES): Promise<[keyof typeof DETAIL_FILES, THREE.Texture | null]> => {
+    const url = `./textures/${DETAIL_FILES[key]}.webp`;
+    try {
+      const { color } = anisotropyFor(activeQuality, maxAnisotropy);
+      const tex = prepare(await loadCappedPhoto(url, activeQuality), DETAIL_FILES[key], color, THREE.RepeatWrapping);
+      return [key, tex];
+    } catch {
+      return [key, null];
+    }
+  };
+  const [photosList, detailList] = await Promise.all([
+    Promise.all(bootNames.map(load)),
+    Promise.all((Object.keys(DETAIL_FILES) as (keyof typeof DETAIL_FILES)[]).map(loadDetail)),
+  ]);
+  const photos = Object.fromEntries(photosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
+  const details = Object.fromEntries(detailList) as Partial<Record<keyof typeof DETAIL_FILES, THREE.Texture | null>>;
+
+  // Derive seamless high-frequency micro-normal detail maps & bind shared detail uniforms.
+  if (details.stoneMicro) {
+    const built = buildNormalData(details.stoneMicro, 1.35, detailSize, 'none');
+    if (built) {
+      const nTex = linearTexture(built.data, built.width, built.height, details.stoneMicro);
+      SHARED_DETAIL_MAPS.stoneMicroNormal.value = nTex;
+      ownedDetailTextures.add(nTex);
+    }
+    details.stoneMicro.dispose();
+  }
+  if (details.beatenGold) {
+    const built = buildNormalData(details.beatenGold, 0.22, detailSize, 'none');
+    if (built) {
+      const nTex = linearTexture(built.data, built.width, built.height, details.beatenGold);
+      SHARED_DETAIL_MAPS.beatenGoldNormal.value = nTex;
+      ownedDetailTextures.add(nTex);
+    }
+    details.beatenGold.dispose();
+  }
+  if (details.judeanRock) {
+    SHARED_DETAIL_MAPS.judeanRockDetail.value = details.judeanRock;
+    ownedDetailTextures.add(details.judeanRock);
+  }
+  if (details.fireTurbulence) {
+    SHARED_DETAIL_MAPS.fireTurbulenceDetail.value = details.fireTurbulence;
+    ownedDetailTextures.add(details.fireTurbulence);
+  }
+  if (details.skinMicro) {
+    const built = buildNormalData(details.skinMicro, 0.55, detailSize, 'none');
+    if (built) {
+      const nTex = linearTexture(built.data, built.width, built.height, details.skinMicro);
+      SHARED_DETAIL_MAPS.skinMicroNormal.value = nTex;
+      ownedDetailTextures.add(nTex);
+    }
+    details.skinMicro.dispose();
+  }
+  if (details.clothMicro) {
+    const built = buildNormalData(details.clothMicro, 0.90, detailSize, 'none');
+    if (built) {
+      const nTex = linearTexture(built.data, built.width, built.height, details.clothMicro);
+      SHARED_DETAIL_MAPS.clothMicroNormal.value = nTex;
+      ownedDetailTextures.add(nTex);
+    }
+    details.clothMicro.dispose();
+  }
+  if (details.stoneMicro || details.beatenGold || details.judeanRock || details.fireTurbulence || details.skinMicro || details.clothMicro) {
+    SHARED_DETAIL_MAPS.ready.value = 1;
+  }
 
   // Before any map is derived from it, because those copy its repeat.
   photos.tashbetz?.repeat.setScalar(LINEN_REPEAT);
@@ -661,6 +787,10 @@ export async function loadPhotorealisticTextures(
     }
   };
   apply('marbleWaveWall', 'marbleWave', { strength: 1.35, roughness: 0.24, polish: 0.34 });
+  apply('avneiShish', 'shish', { strength: 0.75, roughness: 0.34, polish: 0.42, cavity: 0.7 });
+  apply('avneiKachal', 'kachal', { strength: 0.75, roughness: 0.36, polish: 0.40, cavity: 0.7 });
+  apply('avneiMarmora', 'marmora', { strength: 0.75, roughness: 0.36, polish: 0.40, cavity: 0.7 });
+  apply('corinthianBronze', 'bronze', { strength: 0.95, roughness: 0.30, metalness: 0.92, metal: 'all', polish: 0.42, cavity: 0.85 });
   apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.22, cavity: 1.75 });
   apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.36, cavity: 1.65 });
   apply('goldCheruvimRelief', 'goldRelief', {
@@ -674,13 +804,13 @@ export async function loadPhotorealisticTextures(
   };
   apply('parochesTapestry', 'paroches', paroches);
   apply('parochesBackTapestry', 'parochesBack', paroches);
-  // Subtle warm Menorah-bounce emissive preserves legibility in dusk/evening Heichal scenes with TB_NO_POINT_LIGHTS.
+  // Subtle warm Menorah-bounce emissive preserves legibility without washing out woven fabric folds.
   for (const name of ['parochesTapestry', 'parochesBackTapestry'] as const) {
     const mat = materials[name];
     if (mat.map) {
       mat.emissiveMap = mat.map;
       mat.emissive.set('#ffe0b8');
-      mat.emissiveIntensity = 0.42;
+      mat.emissiveIntensity = 0.14;
       mat.needsUpdate = true;
     }
   }
