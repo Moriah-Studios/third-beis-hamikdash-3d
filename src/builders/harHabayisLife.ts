@@ -3550,6 +3550,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       const outI = this.idx;
       let vOff = 0;
       let iOff = 0;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
       for (let s = 0; s < sources.length; s++) {
         const inst = sources[s]!;
         const count = inst.count;
@@ -3584,9 +3586,18 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
             const j3 = j * 3;
             const px = pArr[j3]!, py = pArr[j3 + 1]!, pz = pArr[j3 + 2]!;
             const o3 = vo + j3;
-            outP[o3] = m0 * px + m4 * py + m8 * pz + m12;
-            outP[o3 + 1] = m1 * px + m5 * py + m9 * pz + m13;
-            outP[o3 + 2] = m2 * px + m6 * py + m10 * pz + m14;
+            const wx = m0 * px + m4 * py + m8 * pz + m12;
+            const wy = m1 * px + m5 * py + m9 * pz + m13;
+            const wz = m2 * px + m6 * py + m10 * pz + m14;
+            outP[o3] = wx;
+            outP[o3 + 1] = wy;
+            outP[o3 + 2] = wz;
+            if (wx < minX) minX = wx;
+            if (wy < minY) minY = wy;
+            if (wz < minZ) minZ = wz;
+            if (wx > maxX) maxX = wx;
+            if (wy > maxY) maxY = wy;
+            if (wz > maxZ) maxZ = wz;
             const nx = nArr[j3]!, ny = nArr[j3 + 1]!, nz = nArr[j3 + 2]!;
             const tnx = m0 * nx + m4 * ny + m8 * nz;
             const tny = m1 * nx + m5 * ny + m9 * nz;
@@ -3639,6 +3650,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       this.colAttr.needsUpdate = true;
       this.idxAttr.needsUpdate = true;
       this.mesh.geometry.setDrawRange(0, iOff);
+      if (iOff > 0 && minX <= maxX) {
+        const geo = this.mesh.geometry;
+        if (!geo.boundingBox) geo.boundingBox = new THREE.Box3();
+        geo.boundingBox.min.set(minX, minY, minZ);
+        geo.boundingBox.max.set(maxX, maxY, maxZ);
+        if (!geo.boundingSphere) geo.boundingSphere = new THREE.Sphere();
+        geo.boundingBox.getBoundingSphere(geo.boundingSphere);
+      }
       this.mesh.visible = iOff > 0;
     }
 
@@ -3865,6 +3884,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       useFar = viewDist >= detailDepth + bounds.radius;
     }
     const skipFarLimbs = useFar && viewDist > 160;
+    const skipFarProps = useFar && viewDist > 160;
     const bodyBucket = useFar ? partByName[p.kind].far : partByName[p.kind].near;
     const body = bodyBucket.matrices;
     let o = slot(bodyBucket, p.body) * 16;
@@ -3893,14 +3913,16 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const sp = sin(pose.nod);
     const cr = cos(pose.tilt);
     const sr = sin(pose.tilt);
-    // Turn about Y, then about X, then about Z.
-    const headBucket = useFar ? partByName[p.face].far : partByName[p.face].near;
-    const head = headBucket.matrices;
-    o = slot(headBucket, p.head) * 16;
-    column(head, o, (cy * cr + sy * sp * sr) * size, cp * sr * size, (-sy * cr + cy * sp * sr) * size);
-    column(head, o + 4, (-cy * sr + sy * sp * cr) * size, cp * cr * size, (sy * sr + cy * sp * cr) * size);
-    column(head, o + 8, sy * cp * size, -sp * size, cy * cp * size);
-    column(head, o + 12, out[0]!, out[1]!, out[2]!);
+    // Turn about Y, then about X, then about Z. Beyond 160 m skip sub-pixel far head props so far-props batch stays lean.
+    if (!skipFarProps) {
+      const headBucket = useFar ? partByName[p.face].far : partByName[p.face].near;
+      const head = headBucket.matrices;
+      o = slot(headBucket, p.head) * 16;
+      column(head, o, (cy * cr + sy * sp * sr) * size, cp * sr * size, (-sy * cr + cy * sp * sr) * size);
+      column(head, o + 4, (-cy * sr + sy * sp * cr) * size, cp * cr * size, (sy * sr + cy * sp * cr) * size);
+      column(head, o + 8, sy * cp * size, -sp * size, cy * cp * size);
+      column(head, o + 12, out[0]!, out[1]!, out[2]!);
+    }
 
     if (p.arms >= 0 && !skipFarLimbs) {
       const armBucket = useFar ? partByName.arm.far : partByName.arm.near;

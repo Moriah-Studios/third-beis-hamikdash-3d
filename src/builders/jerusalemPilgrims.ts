@@ -104,7 +104,8 @@ export function buildJerusalemPilgrims(
       parts[index].push({ frame, local, color });
     };
     const box = shape(0), drum = shape(1), oval = shape(2), flare = shape(3);
-    function flush(name: string, moving = false) {
+    function flush(name: string, moving = false, maxDistance = 0) {
+      const created: THREE.InstancedMesh[] = [];
       parts.forEach((list, index) => {
         if (!list.length) return;
         const mesh = new THREE.InstancedMesh(shapes[index], material, list.length);
@@ -116,11 +117,38 @@ export function buildJerusalemPilgrims(
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           // Conservative bounds cover the full 1-to-1 600 m Pilgrimage Road & Shiloach Pool.
           mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-95, -58, 545), 385);
-        } else upload(batch);
+        } else {
+          upload(batch);
+          mesh.computeBoundingSphere();
+        }
         batches.push(batch);
-        group.add(mesh);
+        created.push(mesh);
         parts[index] = [];
       });
+      if (maxDistance > 0 && created.length) {
+        const bounds = new THREE.Box3();
+        for (const m of created) {
+          m.computeBoundingBox();
+          if (m.boundingBox) bounds.union(m.boundingBox);
+        }
+        const center = bounds.getCenter(new THREE.Vector3());
+        const lod = new THREE.LOD();
+        lod.name = name + '-lod';
+        lod.position.copy(center);
+        const near = new THREE.Group();
+        near.name = name + '-near';
+        for (const m of created) {
+          m.position.set(-center.x, -center.y, -center.z);
+          near.add(m);
+        }
+        const far = new THREE.Group();
+        far.name = name + '-far-hidden';
+        lod.addLevel(near, 0);
+        lod.addLevel(far, maxDistance);
+        group.add(lod);
+      } else {
+        for (const m of created) group.add(m);
+      }
     }
 
     function person(i: number, barefoot = false, seated = false) {
@@ -141,7 +169,6 @@ export function buildJerusalemPilgrims(
       drum(skin, 0, waist + 0.54, 0, 0.14, 0.16, 0.14);
       oval(skin, 0, waist + 0.71, 0.02, 0.274, 0.35, 0.29);
       oval(skin, 0, waist + 0.69, 0.159, 0.054, 0.074, 0.059);
-      for (const s of [-1, 1]) oval(ink, s * 0.053, waist + 0.735, 0.151, 0.021, 0.018, 0.02);
       oval(dress ? coat : cedar, 0, waist + 0.75, -0.039, 0.295, 0.32, 0.25);
       if (!modern) {
         drum(cedar, 0, waist + 0.035, 0, 0.46, 0.07, 0.34);
@@ -269,11 +296,9 @@ export function buildJerusalemPilgrims(
       person(i + 4);
       frame = face(robinson, west, u, -62.6, 8.05);
       for (const side of [-1, 1]) box(cedar, side * 1.48, 1.18, 0, 0.075, 2.36, 0.075);
-      for (let stripe = -4; stripe <= 4; stripe++) {
-        const color = stripe % 2 ? linen : 0xd49a45;
-        box(color, stripe * 0.36, 2.36, 0.71, 0.36, 0.055, 1.47);
-        box(color, stripe * 0.36, 2.28, 1.43, 0.36, 0.16, 0.049);
-      }
+      // Merged awning canopy & valance (avoids 18 sub-pixel stripe boxes per stall).
+      box(linen, 0, 2.36, 0.71, 3.24, 0.055, 1.47);
+      box(0xd49a45, 0, 2.28, 1.43, 3.24, 0.16, 0.049);
       frame = face(robinson, west, u - 1.17, -62.6 + 1.95, 6.3);
       basket(-0.81, 0, 0);
       stock(i);
@@ -301,7 +326,8 @@ export function buildJerusalemPilgrims(
       } else {
         for (const y of [0.025, 0.422]) box(cedar, -0.08, y, 0, 0.81, 0.05, 0.45);
         for (const s of [-1, 1]) {
-          for (let j = -4; j <= 4; j++) box(reed, -0.08 + j * 0.095, 0.22, s * 0.21, 0.018, 0.4, 0.018);
+          // Single slatted reed panel per side instead of 9 sub-pixel vertical bars.
+          box(reed, -0.08, 0.22, s * 0.21, 0.78, 0.38, 0.018);
           box(reed, -0.08 + s * 0.38, 0.22, 0, 0.018, 0.4, 0.41);
           oval(wool, -0.08 + s * 0.17, 0.146, 0, 0.18, 0.192, 0.285);
           oval(wool, -0.08 + s * 0.17, 0.247, 0.087, 0.119, 0.126, 0.119);
@@ -318,13 +344,11 @@ export function buildJerusalemPilgrims(
       box(cedar, 0, 2.43, 1.51, 3.86, 0.105, 0.105);
       box(cedar, 0, 2.85, -0.61, 3.86, 0.105, 0.105);
       const tilt = bay.clone().multiply(place(0, 2.7, 0.49)).multiply(new THREE.Matrix4().makeRotationX(0.18));
-      for (let j = -5; j <= 5; j++) {
-        const cloth = Math.abs(j) % 4 === 0 ? band : linen;
-        box(cloth, j * 0.36, 2.4, 1.61, 0.36, 0.21, 0.055);
-        frame = tilt;
-        box(cloth, j * 0.36, 0, 0, 0.36, 0.045, 2.3);
-        frame = bay;
-      }
+      // Collapsed canopy & valance (avoids 22 sub-pixel stripe boxes per market bay).
+      box(band, 0, 2.4, 1.61, 3.96, 0.21, 0.055);
+      frame = tilt;
+      box(linen, 0, 0, 0, 3.96, 0.045, 2.3);
+      frame = bay;
       frame = bay.clone().multiply(place(0, 0.89, 0));
       stock(i);
       for (const side of [-1, 1]) {
@@ -362,8 +386,10 @@ export function buildJerusalemPilgrims(
         drum(brass, x, 1.19, 0, 0.012, 0.32, 0.012);
         drum(brass, x, 1.03, 0, 0.24, 0.035, 0.24);
       }
-      for (let j = 0; j < 4; j++) for (let k = 0; k <= j + 2; k++)
-        drum(k % 2 ? 0xcbd1d6 : 0xe6ebef, 0.3 + j * 0.097, 0.817 + k * 0.014, 0.08, 0.071, 0.014, 0.071);
+      for (let j = 0; j < 4; j++) {
+        const h = (j + 3) * 0.014;
+        drum(j % 2 ? 0xcbd1d6 : 0xe6ebef, 0.3 + j * 0.097, 0.81 + h / 2, 0.08, 0.071, h, 0.071);
+      }
       frame = aisle.clone().multiply(place(0, 0, -0.78));
       drum(cedar, 0, 0.2, 0, 0.399, 0.4, 0.399);
       person(u, true, true);
@@ -372,7 +398,8 @@ export function buildJerusalemPilgrims(
         person(z < 1 ? 1 : 3, true);
       }
     }
-    flush('tabernae-and-shulchanim');
+    // Gate tabernae & shulchanim out beyond 220 m so overview renders incur zero sub-pixel draw calls.
+    flush('tabernae-and-shulchanim', false, 220);
   }
 
   function sync() {

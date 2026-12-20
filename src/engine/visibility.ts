@@ -1273,7 +1273,7 @@ export class VisibilitySet {
     const dx = eye.x - door.max.x;
     const cy = (door.min.y + door.max.y) * 0.5;
     const dist = Math.hypot(dx, eye.y - cy, eye.z);
-    if (dist <= 120 * this.amahScale) return false;
+    if (dist <= Math.min(55, 114.6 * this.amahScale)) return false;
     return dx < 0 || Math.abs(eye.z) > dx * 0.45 || eye.y > door.max.y + dx * 0.16;
   }
 
@@ -1512,11 +1512,40 @@ function distXZToBox(p: THREE.Vector3, b: THREE.Box3): number {
   return Math.hypot(dx, dz);
 }
 
+/** Interior Kodesh & Devir vessel sections inside 'Sacred vessels' (never exterior Kiyor, Mizbeach HaOlah, or Kevesh). */
+const SANCTUARY_VESSEL_SECTIONS = new Set([
+  'Kapores cheruv',
+  'Kapores cheruv facing the House',
+  'Olivewood cheruv',
+  'Aron HaBris',
+  'Aron poles',
+  'Kapores',
+  'Luchos and Sefer Torah',
+  'Tzintzenes HaMan',
+  'Mateh Aharon',
+  'Menorah',
+  'Even HaMa’alos',
+  'Shulchan',
+  'Senifim',
+  'Kanim',
+  'Lechem HaPanim',
+  'Bazichei Levonah',
+  'Mizbeach HaZahav',
+  'Karnos and hearth',
+]);
+
 function classifySanctuaryInterior(object: THREE.Object3D): boolean {
   const name = object.name;
-  if (name !== 'Ulam: inGold' && name !== 'Ulam: inBronze' && name !== 'paroches' && !name.endsWith(': paroches')) return false;
-  for (let at: THREE.Object3D | null = object.parent; at; at = at.parent) {
-    if (at.name === 'Ulam' || at.name === 'Kodesh HaKodashim' || at.name.startsWith('Kodesh HaKodashim:')) return true;
+  if (name === 'Ulam: inGold' || name === 'Ulam: inBronze' || name === 'paroches' || name.endsWith(': paroches')) {
+    for (let at: THREE.Object3D | null = object.parent; at; at = at.parent) {
+      if (at.name === 'Ulam' || at.name === 'Kodesh HaKodashim' || at.name.startsWith('Kodesh HaKodashim:')) return true;
+    }
+    return false;
+  }
+  let inVesselSection = false;
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    if (SANCTUARY_VESSEL_SECTIONS.has(at.name)) inVesselSection = true;
+    if (at.name === 'Sacred vessels') return inVesselSection;
   }
   return false;
 }

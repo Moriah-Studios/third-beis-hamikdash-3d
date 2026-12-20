@@ -725,14 +725,16 @@ void main() {
   float tongue = smoothstep(0.12, 0.88, tbTexNoise2(f.xz * 3.1 + vec2(t * 0.42, -t * 0.33) + uSeed));
   float top = mix(0.75, 2.35, exp(-r * r * 2.0)) * (0.55 + 0.80 * tongue);
   float h = p.y / top;
-  if (h > 1.75) discard;
+  if (h > 1.55) discard;
   // Long licks, then fine tearing that runs faster than the body.
   vec3 lick = vec3(f.x * 3.3 + roll.x * 1.6, f.y * 1.45 - t * 2.35, f.z * 3.3 + roll.y * 1.6) + uSeed * 1.7;
   float fine = tbTexNoise3(lick * vec3(2.3, 1.7, 2.3) + vec3(0.0, -t * 1.3, 4.1));
   float tear = tbTexNoise3(lick) * 0.48 + fine * 0.33
              + tbTexNoise3(lick * vec3(4.9, 3.1, 4.9) + vec3(9.2, -t * 2.1, 0.0)) * 0.19;
   float d = tear * 2.5 - 0.66 - h * 0.92;
-  d *= (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(0.02, 0.28, p.y);
+  // Smooth upper envelope prevents detached horizontal orange fire-slices above the main pyre.
+  float topFade = (1.0 - smoothstep(1.85, 2.75, p.y)) * (1.0 - smoothstep(1.0, 1.5, h));
+  d *= (1.0 - smoothstep(0.55, 1.0, r)) * smoothstep(0.02, 0.28, p.y) * topFade;
   // Between the logs there is only thin gas. The wood itself shows the heat there.
   d *= mix(0.42, 1.0, smoothstep(0.45, 1.05, p.y));
   if (d < 0.004) discard;
@@ -976,8 +978,8 @@ const LOG_SIDES = 18;
  */
 function logGeometry(
   rand: () => number, length: number, radius: number, species: number, split: boolean,
+  sides = LOG_SIDES, rings = 16,
 ): THREE.BufferGeometry {
-  const rings = 16;
   const seed = rand() * 60;
   const id = rand();
   const taper = 0.10 + rand() * 0.16;
@@ -1013,12 +1015,12 @@ function logGeometry(
     log.push(id, species, face);
   };
   for (let j = 0; j <= rings; j++) {
-    for (let i = 0; i <= LOG_SIDES; i++) {
-      const [x, y, face] = outline(j / rings, ((i % LOG_SIDES) / LOG_SIDES) * Math.PI * 2);
+    for (let i = 0; i <= sides; i++) {
+      const [x, y, face] = outline(j / rings, ((i % sides) / sides) * Math.PI * 2);
       add(x, y, (j / rings - 0.5) * length, face);
-      if (j < rings && i < LOG_SIDES) {
-        const p = j * (LOG_SIDES + 1) + i;
-        index.push(p, p + 1, p + LOG_SIDES + 2, p, p + LOG_SIDES + 2, p + LOG_SIDES + 1);
+      if (j < rings && i < sides) {
+        const p = j * (sides + 1) + i;
+        index.push(p, p + 1, p + sides + 2, p, p + sides + 2, p + sides + 1);
       }
     }
   }
@@ -1028,16 +1030,16 @@ function logGeometry(
     const first = position.length / 3;
     const slant = [(rand() - 0.5) * 0.4, (rand() - 0.5) * 0.4];
     for (const k of [1, 0.86, 0.45, 0]) {
-      for (let i = 0; i <= LOG_SIDES; i++) {
-        const [x, y] = outline(v, ((i % LOG_SIDES) / LOG_SIDES) * Math.PI * 2);
+      for (let i = 0; i <= sides; i++) {
+        const [x, y] = outline(v, ((i % sides) / sides) * Math.PI * 2);
         const out = k === 1 ? 0 : radius * (0.16 + 0.05 * wobble(x * 30, y * 30, seed, seed)) + (x * slant[0]! + y * slant[1]!) * k;
         add(x * k, y * k, s * (length / 2 + Math.max(0, out)), k === 1 ? 0 : 2);
       }
     }
     for (let k = 0; k < 3; k++) {
-      for (let i = 0; i < LOG_SIDES; i++) {
-        const p = first + k * (LOG_SIDES + 1) + i;
-        const q = p + LOG_SIDES + 1;
+      for (let i = 0; i < sides; i++) {
+        const p = first + k * (sides + 1) + i;
+        const q = p + sides + 1;
         if (v) index.push(p, p + 1, q + 1, p, q + 1, q);
         else index.push(p, q + 1, p + 1, p, q, q + 1);
       }
@@ -1052,8 +1054,8 @@ function logGeometry(
   // Close the seam along the length.
   const n = g.getAttribute('normal');
   for (let j = 0; j <= rings; j++) {
-    const a = j * (LOG_SIDES + 1);
-    const b = a + LOG_SIDES;
+    const a = j * (sides + 1);
+    const b = a + sides;
     const v = new THREE.Vector3(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize();
     n.setXYZ(a, v.x, v.y, v.z);
     n.setXYZ(b, v.x, v.y, v.z);
@@ -1402,7 +1404,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       g.setAttribute('aKind', new THREE.BufferAttribute(kinds, 1));
       return g;
     };
-    const ash = tagHearth(lean ? ashGeometry(0.21, seed, 24, 72) : ashGeometry(0.21, seed, 40, 128), 0);
+    const ash = tagHearth(lean ? ashGeometry(0.21, seed, 18, 48) : ashGeometry(0.21, seed, 24, 72), 0);
 
     const matrix = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
@@ -1410,15 +1412,16 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     const place = (g: THREE.BufferGeometry, p: THREE.Vector3, size = 1) =>
       g.applyMatrix4(matrix.compose(p, turn.setFromEuler(euler), new THREE.Vector3().setScalar(size)));
 
-    // Glowing pieces half sunk in the ash, thickest under the wood.
-    const pieces = lean ? 190 : 260;
+    // Glowing pieces half sunk in the ash, thickest under the wood (subdiv-1 full / subdiv-0 lean saves ~35k overview tris).
+    const pieces = lean ? 110 : 180;
+    const coalDetail = lean ? 0 : 1;
     const coals = Array.from({ length: pieces }, (_, i) => {
       const a = i * 2.39996 + rand() * 0.5;
       const r = 1.12 * Math.pow((i + 0.5) / pieces, 0.55);
       const size = (0.010 + 0.046 * rand() ** 2.4) * (1.2 - 0.45 * r);
       euler.set(rand() * 6.3, rand() * 6.3, rand() * 6.3);
       const ground = 0.21 * Math.max(0, 1 - r * r) ** 1.15;
-      return place(coalGeometry(rand, lean ? 1 : 2), new THREE.Vector3(Math.cos(a) * r, ground + size * 0.22, Math.sin(a) * r), size);
+      return place(coalGeometry(rand, coalDetail), new THREE.Vector3(Math.cos(a) * r, ground + size * 0.22, Math.sin(a) * r), size);
     });
     const coalMeshGeo = tagHearth(mergeGeometries(coals)!, 1);
     for (const c of coals) c.dispose();
@@ -1427,6 +1430,8 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     // the logs for the kindling. Fig, nut and pine (Tamid 2:3). A hand laid them, not a machine.
     const wood: THREE.BufferGeometry[] = [];
     const layers = [5, 5, 4, 4, 2];
+    const logSides = lean ? 10 : 14;
+    const logRings = lean ? 6 : 10;
     let rise = 0.10;
     layers.forEach((count, l) => {
       const alongX = l % 2 === 1;
@@ -1440,17 +1445,18 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
         const yaw = (rand() - 0.5) * 0.17;
         euler.set((rand() - 0.5) * 0.05, (alongX ? Math.PI / 2 : 0) + yaw, rand() * Math.PI * 2, 'YXZ');
         const p = new THREE.Vector3(alongX ? shift : across, rise + thick + (rand() - 0.5) * 0.018, alongX ? across : shift);
-        wood.push(place(logGeometry(rand, length, radius, Math.floor(rand() * 3), rand() < 0.55), p));
+        wood.push(place(logGeometry(rand, length, radius, Math.floor(rand() * 3), rand() < 0.55, logSides, logRings), p));
       }
       rise += thick * 1.72;
     });
-    // Kindling pushed into the gaps.
-    for (let i = 0; i < 16; i++) {
+    // Kindling pushed into the gaps (omitted on distant/lean hearths).
+    const kindlingCount = lean ? 0 : 10;
+    for (let i = 0; i < kindlingCount; i++) {
       const alongX = rand() < 0.5;
       const level = 0.16 + Math.floor(rand() * 3) * 0.19;
       euler.set((rand() - 0.5) * 0.5, (alongX ? Math.PI / 2 : 0) + (rand() - 0.5) * 0.9, 0, 'YXZ');
       wood.push(place(
-        logGeometry(rand, 0.55 + rand() * 0.75, 0.014 + rand() * 0.016, Math.floor(rand() * 3), false),
+        logGeometry(rand, 0.55 + rand() * 0.75, 0.014 + rand() * 0.016, Math.floor(rand() * 3), false, 8, 4),
         new THREE.Vector3((rand() - 0.5) * 1.0, level, (rand() - 0.5) * 1.0)));
     }
     euler.order = 'XYZ';
@@ -1495,8 +1501,8 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       uSeed: { value: (seed * 3.71) % 50 },
       uSliceDepth: { value: 0 },
       uRadius: { value: 1 },
-      uRise: { value: 4.2 },
-      uSize: { value: 0.012 },
+      uRise: { value: 3.1 },
+      uSize: { value: 0.011 },
       uNoise2D: { value: getSharedNoise2D() },
     },
   }));

@@ -474,6 +474,21 @@ function flatHouseGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+/** Lean ~36-tri rooftop silhouette for distant Herodian Lower/Northern quarters (drops micro-merlons, bulkhead & cornice). */
+function flatFarHouseGeometry(): THREE.BufferGeometry {
+  const body = windowedStoryBox(1, 8);
+  const cap = new THREE.BoxGeometry(1.02, 0.14, 1.02).translate(0, 1.07, 0);
+  const capNI = cap.toNonIndexed();
+  cap.dispose();
+  const u = capNI.getAttribute('uv');
+  for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i), 0.15);
+  const merged = mergeGeometries([body, capNI], false)!;
+  body.dispose();
+  capNI.dispose();
+  merged.computeVertexNormals();
+  return merged;
+}
+
 function terraceUnitGeometry(): THREE.BufferGeometry {
   // Battered dry-stone rubble lower course (wider base, sloped outer face) + slightly overhanging cap coping
   const wall = new THREE.BoxGeometry(1, 0.86, 1).translate(0, -0.07, 0);
@@ -2232,6 +2247,7 @@ export function buildJerusalemCity(
   let ancientStoneMat: THREE.MeshStandardMaterial | undefined;
   let roofMat: THREE.MeshStandardMaterial | undefined;
   let flatGeo: THREE.BufferGeometry | undefined;
+  let flatFarGeo: THREE.BufferGeometry | undefined;
   let domeGeo: THREE.BufferGeometry | undefined;
   let villaGeo: THREE.BufferGeometry | undefined;
   let hipRoofGeo: THREE.BufferGeometry | undefined;
@@ -2248,6 +2264,7 @@ export function buildJerusalemCity(
         name: 'city-terracotta', color: 0xffffff, roughness: 0.85, metalness: 0,
       })));
       flatGeo = own(flatHouseGeometry());
+      flatFarGeo = own(flatFarHouseGeometry());
       domeGeo = own(roofDomeGeometry());
       villaGeo = own(villaBodyGeometry());
       hipRoofGeo = own(hipRoofGeometry());
@@ -3020,9 +3037,9 @@ export function buildJerusalemCity(
       }
     }
 
-    makeBatch(herodianCityGroup, 'city-herodian-lower', flatGeo!, ancientStoneMat!, lowerMatrices, lowerColors);
+    makeBatch(herodianCityGroup, 'city-herodian-lower', flatFarGeo!, ancientStoneMat!, lowerMatrices, lowerColors);
     makeBatch(herodianCityGroup, 'city-herodian-lower-domes', domeGeo!, domeMat, lowerDomeMats, lowerDomeCols);
-    makeBatch(herodianCityGroup, 'city-north-houses', flatGeo!, ancientStoneMat!, northMatrices, northColors);
+    makeBatch(herodianCityGroup, 'city-north-houses', flatFarGeo!, ancientStoneMat!, northMatrices, northColors);
     makeBatch(herodianCityGroup, 'city-north-domes', domeGeo!, domeMat, northDomeMats, northDomeCols);
     makeBatch(herodianCityGroup, 'city-upper-villas', villaGeo!, ancientStoneMat!, villaMatrices, villaColors);
     makeBatch(herodianCityGroup, 'city-villa-roofs', hipRoofGeo!, roofMat!, roofMatrices, roofColors);

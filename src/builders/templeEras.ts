@@ -1173,7 +1173,7 @@ const CELLS = [0.016, 0.035, 0.065, 0.088, 0.12, 0.24] as const;
 /** How far a copy strays from the first on most of its surface, as a part of its cell. */
 const STRAY = 0.45;
 /** The shadow map cannot hold detail finer than this, in metres. In the shadow of a long part the eye misses more than that. */
-const SHADOW_CELL = { least: 0.088, most: 0.26, ofLength: 0.045 } as const;
+const SHADOW_CELL = { least: 0.14, most: 0.36, ofLength: 0.06 } as const;
 
 /** Throws a shadow and is not in the picture. */
 const PROXY = new THREE.MeshBasicMaterial({ name: 'era-shadow', colorWrite: false, depthWrite: false });
@@ -1370,7 +1370,7 @@ class Flock extends THREE.LOD {
         mesh.instanceMatrix = lots[0]!.to;
         mesh.instanceColor = lots.find(({ trait }) => trait === 'color')?.to ?? null;
         mesh.count = 0;
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = true;
         return mesh;
       });
       const level = new THREE.Group();
@@ -1636,8 +1636,8 @@ function settleCaster(mesh: THREE.Mesh): void {
   mesh.raycast = () => undefined;
 }
 
-/** Beyond these distances in metres a man is less than 57, 35 and 22 pixels tall, and the corners of his body merge in these cells. */
-const DISTANT_MEN = [{ from: 34, cell: 0.025 }, { from: 58, cell: 0.05 }, { from: 92, cell: 0.1 }] as const;
+/** Beyond these distances in metres a man is less than 40, 26 and 18 pixels tall, and the corners of his body merge in these cells. */
+const DISTANT_MEN = [{ from: 48, cell: 0.025 }, { from: 76, cell: 0.05 }, { from: 112, cell: 0.1 }] as const;
 const distantMen = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
 /** What throws the shadow of a man from afar: a robe, shoulders and a head, 1.75 m high. */
 const MAN_SHADOW = new THREE.LatheGeometry([[0.27, 0], [0.2, 1.0], [0.25, 1.36], [0.1, 1.5], [0.11, 1.72], [0, 1.75]].map(([r, h]) => new THREE.Vector2(r, h)), 6);
@@ -1649,9 +1649,8 @@ function distantMan(geometry: THREE.BufferGeometry, cell: number): THREE.BufferG
   let shape = known.get(cell);
   if (shape) return shape;
   shape = simplifyGeometry(geometry, cell);
-  const [from, to] = [geometry.getAttribute('skinWeight') as THREE.BufferAttribute, shape.getAttribute('skinWeight') as THREE.BufferAttribute];
-  // The copy holds the weights as they are stored, so it needs the mark that says how to read them.
-  if (from.normalized) to.array.forEach((weight, i) => { to.array[i] = weight / (from.array instanceof Uint16Array ? 65535 : 255); });
+  // simplifyGeometry() already preserves typed-array storage (e.g. Uint8Array/Uint16Array) and `normalized`,
+  // so never divide normalized integer skin weights in-place or they truncate to 0.
   type Range = { end: number; source?: string };
   let start = 0;
   let widest = { size: 0, source: undefined as string | undefined };
@@ -1823,6 +1822,7 @@ class Crowd {
       for (let i = 0; i < count; i++) {
         const sArr = skinMat.elements;
         sArr.fill(0);
+        let wSum = 0;
         for (let k = 0; k < 4; k++) {
           const w = srcSw.getComponent(i, k);
           if (w <= 0) continue;
@@ -1830,14 +1830,18 @@ class Crowd {
           boneMat.fromArray(bm, b * 16);
           const bArr = boneMat.elements;
           for (let j = 0; j < 16; j++) sArr[j] = sArr[j]! + bArr[j]! * w;
+          wSum += w;
         }
-        skinMat.premultiply(invInto);
+        if (wSum <= 1e-6) skinMat.copy(invInto);
+        else skinMat.premultiply(invInto);
         v.fromBufferAttribute(srcPos, i).applyMatrix4(skinMat);
         pos[i * 3] = v.x;
         pos[i * 3 + 1] = v.y;
         pos[i * 3 + 2] = v.z;
         nrmMat.getNormalMatrix(skinMat);
-        v.fromBufferAttribute(srcNrm, i).applyMatrix3(nrmMat).normalize();
+        v.fromBufferAttribute(srcNrm, i).applyMatrix3(nrmMat);
+        if (v.lengthSq() > 1e-12) v.normalize();
+        else v.set(0, 1, 0);
         nrm[i * 3] = v.x;
         nrm[i * 3 + 1] = v.y;
         nrm[i * 3 + 2] = v.z;
@@ -1981,19 +1985,23 @@ function copyFigure(from: THREE.Object3D, crowd: Crowd): Double {
       }
       lod.addLevel(level, distance);
     }
+    // Keep Sanctuary-interior Kohanim (tending Menorah/Shulchan) at full hero detail; batch only exterior crowds.
+    const keepHero = from.name === 'lights' || from.name === 'bread';
     // The Third model has no people as far from the eye as these.
     let batchCandidate: { mesh: THREE.SkinnedMesh; geo: THREE.BufferGeometry } | null = null;
-    for (const { from: distance, cell } of DISTANT_MEN) {
-      const far = copyLevel(body.levels.at(-1)!.object);
-      far.traverse((o) => {
-        if (!isMesh(o)) return;
-        o.geometry = distantMan(o.geometry, cell);
-        o.castShadow = false;
-        if (!batchCandidate && cell === 0.05 && (o as THREE.SkinnedMesh).isSkinnedMesh) {
-          batchCandidate = { mesh: o as THREE.SkinnedMesh, geo: o.geometry };
-        }
-      });
-      lod.addLevel(far, distance);
+    if (!keepHero) {
+      for (const { from: distance, cell } of DISTANT_MEN) {
+        const far = copyLevel(body.levels.at(-1)!.object);
+        far.traverse((o) => {
+          if (!isMesh(o)) return;
+          o.geometry = distantMan(o.geometry, cell);
+          o.castShadow = false;
+          if (!batchCandidate && cell === 0.05 && (o as THREE.SkinnedMesh).isSkinnedMesh) {
+            batchCandidate = { mesh: o as THREE.SkinnedMesh, geo: o.geometry };
+          }
+        });
+        lod.addLevel(far, distance);
+      }
     }
     if (batchCandidate) {
       const { mesh, geo } = batchCandidate as { mesh: THREE.SkinnedMesh; geo: THREE.BufferGeometry };
@@ -2847,7 +2855,30 @@ const SHULCHAN_PARTS = ['Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazic
 
 /** The table with its frames, tubes, twelve loaves and two bowls of Levonah. The long side runs along X. */
 function shulchan(w: Workshop, at: V3): void {
-  w.exhibit(w.store.parts(...SHULCHAN_PARTS), SHULCHAN.position, { at });
+  const stand = w.exhibit(w.store.parts(...SHULCHAN_PARTS), SHULCHAN.position, { at });
+  // Match bayis_shlishi's golden-baked wheat tint on copied Lechem HaPanim without mutating shared materials.
+  const bakedClones = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+  stand.traverse((obj) => {
+    if (!isMesh(obj)) return;
+    let isLoaf = false;
+    for (let cur: THREE.Object3D | null = obj; cur; cur = cur.parent) {
+      if (cur.name === 'Lechem HaPanim') { isLoaf = true; break; }
+    }
+    if (!isLoaf || !(obj.material instanceof THREE.MeshStandardMaterial)) return;
+    const orig = obj.material;
+    let baked = bakedClones.get(orig);
+    if (!baked) {
+      baked = w.ownMaterial(orig.clone());
+      baked.name = 'lechem-hapanim-baked';
+      baked.color.setHex(0xffd794);
+      baked.roughness = Math.max(baked.roughness, 0.8);
+      baked.metalness = 0;
+      if (baked.vertexColors && !obj.geometry.getAttribute('color')) baked.vertexColors = false;
+      baked.defines = { ...baked.defines, TB_NO_POINT_LIGHTS: '' };
+      bakedClones.set(orig, baked);
+    }
+    obj.material = baked;
+  });
 }
 
 /** Mizbeach HaZahav, 1 × 1 × 2 amos, with the smoke of the Ketores. */
@@ -3075,9 +3106,11 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
       }, { outward: v3(face, 0, 0) });
       w.kit.add(face > 0 ? mat : w.m.tapestryBack, sheet.build(), false);
     }
-    // The cord that holds the folds back.
-    const y = y0 + (y1 - y0) * 0.38;
-    w.kit.rod(w.m.gold, [x + depth * 0.7, y, z0 + s * (open - 0.06)], [x + depth * 0.7, y + 0.5, z0 + s * half], 0.05, 6);
+    // The cord that holds the folds back (only when the curtain is parted open).
+    if (open > 0.01) {
+      const y = y0 + (y1 - y0) * 0.38;
+      w.kit.rod(w.m.gold, [x + depth * 0.7, y, z0 + s * (open - 0.06)], [x + depth * 0.7, y + 0.5, z0 + s * half], 0.05, 6);
+    }
   }
 }
 
@@ -4194,13 +4227,13 @@ function buildMishkan(store: Store): BuiltEra {
     drape(w, m.masach, tentE + 0.72, 0.4, 9.6, 4.85, 2.4, { depth: 0.36 });
   });
 
-  // --- Paroches on four pillars in silver sockets --------------------------------------------
+  // --- Paroches on four pillars in silver sockets (closed continuously across the width; Shemos 26:33, Yoma 5:1) ---
   w.about('paroches', () => {
     poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, socketSilver);
-    drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 1.75, { depth: 0.34 });
+    drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });
   });
 
-  w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: L.parochesX + 0.36, open: 1.75 }, { x: tentE + 0.72, open: 2.4 }] };
+  w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: tentE + 0.72, open: 2.4 }] };
 
   // --- Vessels of the Kodesh and the Aron ---------------------------------------------------
   aron(w, [L.aron[0], 0.04, L.aron[2]], true);
@@ -5045,10 +5078,11 @@ function buildShiloh(store: Store): BuiltEra {
     drape(w, m.masach, east + 0.55, 0.25, door.top - 0.2, door.half - 0.03, 1.9, { depth: 0.24 });
     k.rod(m.gold, [east + 0.55, door.top - 0.15, -door.half], [east + 0.55, door.top - 0.15, door.half], 0.07, 10);
     poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, m.silver);
-    drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 1.75, { depth: 0.34 });
+    // Continuous closed Paroches shielding the Aron HaBris during daily service (Shemos 26:33, Yoma 5:1).
+    drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 0, { depth: 0.34 });
   });
 
-  w.screens = { x0: tx0, x1: wx1, half, top: H, gaps: [{ x: L.parochesX + 0.36, open: 1.75 }, { x: east + 0.55, open: 1.9 }] };
+  w.screens = { x0: tx0, x1: wx1, half, top: H, gaps: [{ x: east + 0.55, open: 1.9 }] };
 
   // --- The vessels that Moshe made -------------------------------------------------------------
   aron(w, [L.aron[0], inside, L.aron[2]], true);
@@ -6700,8 +6734,9 @@ function stoas(w: Workshop): void {
   runStoa(bend, nw, Math.max(4, uWilUp + 12), westUpLen - 6, high, []);
 
   const marble = (shape: THREE.BufferGeometry): THREE.BufferGeometry => wrapped(shape, m.shish, 0.85);
+  const farShaft = marble(new THREE.CylinderGeometry(0.75, 0.85, high, 4, 1, true).translate(0, high / 2, 0));
   batch(w, m.shish, marble(flutedColumn(high, 0.85)), columns, 'stoa-columns', {
-    far: [{ shape: marble(plainColumn(high, 0.85)), from: 30 }, { shape: marble(plainColumn(high, 0.85, 8)), from: 60 }, { shape: marble(plainColumn(high, 0.85, 6)), from: 105 }],
+    far: [{ shape: marble(plainColumn(high, 0.85)), from: 30 }, { shape: marble(plainColumn(high, 0.85, 8)), from: 60 }, { shape: marble(plainColumn(high, 0.85, 6)), from: 105 }, { shape: farShaft, from: 155 }],
     shadow: new THREE.CylinderGeometry(0.6, 0.7, high, 6, 1, true).translate(0, high / 2, 0).toNonIndexed(),
   });
   const eastPierGeo = dressed(w, block(1.5, 4.8, 1.5, 0, 9.6), m.shish);
@@ -6933,9 +6968,11 @@ function royalStoa(w: Workshop): void {
     frame.clone().multiply(mx([-uMax + 4 + stepX * i, 0, d], [0, d === 18 ? Math.PI : 0, 0])),
   ));
   const bay: Bay = { c: 0, r: 2.1, spring: 33.8 };
-  const stoaWinLime = new THREE.ExtrudeGeometry(archedOutline(-4, 4, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75).toNonIndexed();
+  const stoaWinLimeRaw = new THREE.ExtrudeGeometry(archedOutline(-4, 4, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75);
+  const stoaWinLime = stoaWinLimeRaw.index ? stoaWinLimeRaw.toNonIndexed() : stoaWinLimeRaw;
+  const stoaArchRaw = new THREE.ExtrudeGeometry(archRing(0, bay.spring, 2.1, 2.65), { depth: 2, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -1);
   const stoaWinTrim = mergeGeometries([
-    new THREE.ExtrudeGeometry(archRing(0, bay.spring, 2.1, 2.65), { depth: 2, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -1).toNonIndexed(),
+    stoaArchRaw.index ? stoaArchRaw.toNonIndexed() : stoaArchRaw,
     ...signs.map((e) => block(0.5, bay.spring - sill, 2, e * 2.35, mid(sill, bay.spring)).toNonIndexed()),
     block(5.6, 0.5, 2.3, 0, sill + 0.1).toNonIndexed(),
   ], false)!;
@@ -9582,12 +9619,12 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
         const r = i === 0 ? 0.04 : 0.16 + ((i * 0.19) % 0.62);
         const a = i * 2.39996; // golden angle scatter
         const s = i < 4 ? 0.22 : 0.13 + ((i * 0.07) % 0.1);
-        const g = new THREE.IcosahedronGeometry(s, 0)
+        const raw = new THREE.IcosahedronGeometry(s, 0)
           .scale(1.15, 0.55 + (i % 3) * 0.12, 0.9)
           .rotateX(i * 0.7)
           .rotateY(a)
-          .translate(hx + Math.cos(a) * r, hy + 0.54 + (1 - r) * 0.1, hz + Math.sin(a) * r)
-          .toNonIndexed();
+          .translate(hx + Math.cos(a) * r, hy + 0.54 + (1 - r) * 0.1, hz + Math.sin(a) * r);
+        const g = raw.index ? raw.toNonIndexed() : raw;
         coalGeos.push(g);
       }
       const medurahEmbers = new THREE.Mesh(mergeGeometries(coalGeos, false)!, EMBERS);

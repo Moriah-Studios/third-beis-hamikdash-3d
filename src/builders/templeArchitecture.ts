@@ -125,7 +125,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
 const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>> = {
   limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
   shish: { shade: 0.74, rough: 1.35 }, marmora: { shade: 0.85, rough: 1.25 }, kachal: { rough: 1.2 }, gold: { rough: 1.15 },
-  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.8, rough: 1.3 },
+  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.76, rough: 1.4 },
   // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
   // Bright burnished gold on mouldings, stiles, rosettes and pillars.
   inGold: { rough: 0.46 },
@@ -1213,6 +1213,84 @@ function outline(parts: readonly Float32Array[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(positions.slice(0, unique * 3), 3));
   g.setIndex(new THREE.BufferAttribute(unique < 65536 ? new Uint16Array(index) : index, 1));
+  return g;
+}
+
+/** Cluster position-only shadow-outline vertices inside `cell`-metre cubes, preserving silhouette and index stream. */
+function simplifyShadowOutline(source: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const posAttr = source.getAttribute('position');
+  const idxAttr = source.index;
+  if (!posAttr || !idxAttr || idxAttr.count < 120) return source;
+  const n = posAttr.count;
+  const pos = posAttr.array as Float32Array;
+  const mask = (1 << Math.ceil(Math.log2(Math.max(4, n * 2)))) - 1;
+  const table = new Int32Array(mask + 1).fill(-1);
+  const cxArr = new Int32Array(n);
+  const cyArr = new Int32Array(n);
+  const czArr = new Int32Array(n);
+  const sum = new Float64Array(n * 4);
+  const map = new Uint32Array(n);
+  let unique = 0;
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3]!, y = pos[i * 3 + 1]!, z = pos[i * 3 + 2]!;
+    const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
+    let slot = (Math.imul(cx, 0x9e3779b1) ^ Math.imul(cy, 0x85ebca6b) ^ Math.imul(cz, 0xc2b2ae35)) & mask;
+    let id = table[slot]!;
+    while (id !== -1 && (cxArr[id] !== cx || cyArr[id] !== cy || czArr[id] !== cz)) {
+      slot = (slot + 1) & mask;
+      id = table[slot]!;
+    }
+    if (id === -1) {
+      id = unique++;
+      table[slot] = id;
+      cxArr[id] = cx; cyArr[id] = cy; czArr[id] = cz;
+    }
+    sum[id * 4]! += x;
+    sum[id * 4 + 1]! += y;
+    sum[id * 4 + 2]! += z;
+    sum[id * 4 + 3]! += 1;
+    map[i] = id;
+  }
+  const total = idxAttr.count;
+  const outIdx = new Uint32Array(total);
+  const seenMask = (1 << Math.ceil(Math.log2(Math.max(4, (total / 3) * 2)))) - 1;
+  const seenAt = new Int32Array(seenMask + 1).fill(-1);
+  const seen = new Uint32Array(total);
+  let used = 0;
+  let highest = 0;
+  for (let i = 0; i + 2 < total; i += 3) {
+    let a = map[idxAttr.getX(i)]!;
+    let b = map[idxAttr.getX(i + 1)]!;
+    let c = map[idxAttr.getX(i + 2)]!;
+    if (a === b || b === c || a === c) continue;
+    if (b < a && b < c) [a, b, c] = [b, c, a];
+    else if (c < a && c < b) [a, b, c] = [c, a, b];
+    let slot = (Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca6b) ^ Math.imul(c, 0xc2b2ae35)) & seenMask;
+    let at = seenAt[slot]!;
+    while (at !== -1 && (seen[at] !== a || seen[at + 1] !== b || seen[at + 2] !== c)) {
+      slot = (slot + 1) & seenMask;
+      at = seenAt[slot]!;
+    }
+    if (at !== -1) continue;
+    seenAt[slot] = used;
+    seen[used] = a; seen[used + 1] = b; seen[used + 2] = c;
+    outIdx[used] = a; outIdx[used + 1] = b; outIdx[used + 2] = c;
+    used += 3;
+    if (a > highest) highest = a;
+    if (b > highest) highest = b;
+    if (c > highest) highest = c;
+  }
+  if (!used || used >= total * 0.92) return source;
+  const outPos = new Float32Array(unique * 3);
+  for (let i = 0; i < unique; i++) {
+    const w = sum[i * 4 + 3]!;
+    outPos[i * 3] = sum[i * 4]! / w;
+    outPos[i * 3 + 1] = sum[i * 4 + 1]! / w;
+    outPos[i * 3 + 2] = sum[i * 4 + 2]! / w;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+  g.setIndex(new THREE.BufferAttribute(highest < 65535 ? Uint16Array.from(outIdx.subarray(0, used)) : outIdx.slice(0, used), 1));
   return g;
 }
 
@@ -3359,7 +3437,8 @@ function buildUlam(kit: Kit): void {
     kit.box('inShish', a, b, FLOOR - 0.6, FLOOR, -z + 0.8, STAIR_SLOT[0]);
     kit.box('inShish', a, b, FLOOR - 0.6, FLOOR, STAIR_SLOT[1], z - 0.8);
   }
-  kit.box('shish', x0, FACE, FLOOR - 0.7, FLOOR - FLOOR_CUT, ...STAIR_SLOT);
+  // Raised marble stream bed keeps the Ulam prophetic channel legible as turquoise water rather than a dark trench.
+  kit.box('inShish', x0, FACE, FLOOR - 0.55, FLOOR - 0.26, ...STAIR_SLOT);
 
   const [doorA, doorY]: [P2, P2] = [[BEIS_HACHALIFOS[0]!.door.x[0], BEIS_HACHALIFOS[0]!.door.x[1]], [BEIS_HACHALIFOS[0]!.door.y[0], BEIS_HACHALIFOS[0]!.door.y[1]]];
   const chalifos: Opening[] = [{ a: doorA, y: doorY }];
@@ -4032,7 +4111,7 @@ function raisedChannel(kit: Kit, points: readonly Reach[], floor: number): void 
 }
 
 function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updater[] {
-  const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.1, clarity: 0.5, doubleSide: false, noPointLights: true, floorColor: '#2a332f' });
+  const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.14, clarity: 0.62, shallowColor: '#8adfd9', doubleSide: false, noPointLights: true, floorColor: '#6d9b98' });
   const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8', doubleSide: true, noPointLights: true, floorColor: '#2a332f' });
   const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.74, doubleSide: false, noPointLights: true, floorColor: '#2a332f' });
   // Reaches that flow alike are one sheet. The eye meets the water once, so one pass shows both of its sides.
@@ -4041,8 +4120,8 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material) => laid.get(material)!.push(geometry);
 
   // Through the Ulam, down the steps, across the Azarah and through the inner gate.
-  lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.2))), calm);
-  lay(waterGeometry(rowsOf(reaches(-50, STAIR_FOOT, (x) => lerp(FLOOR - 0.2, 3.86, (x + 50) / (STAIR_FOOT + 50))))), rapid);
+  lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.12))), calm);
+  lay(waterGeometry(rowsOf(reaches(-50, STAIR_FOOT, (x) => lerp(FLOOR - 0.12, 3.86, (x + 50) / (STAIR_FOOT + 50))))), rapid);
   lay(waterGeometry(rowsOf(reaches(STAIR_FOOT, 100, (_, y) => Math.min(y, 3.86)))), calm);
   lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
 
@@ -4341,6 +4420,14 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   group.traverse(part => {
     if (part instanceof THREE.Mesh && part.material === CASTER) outlines.push(part);
   });
+  for (const part of outlines) {
+    if (part.name === 'Ulam: shadow') continue;
+    const simplified = simplifyShadowOutline(part.geometry, 0.22);
+    if (simplified !== part.geometry) {
+      part.geometry.dispose();
+      part.geometry = simplified;
+    }
+  }
   batchShadowOutlines(group, outlines);
   updaters.push(...buildLight(group, beams));
 
