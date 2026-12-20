@@ -507,6 +507,7 @@ export class TempleMinimap {
   private readonly plan = document.createElement('canvas')
   private readonly toggle = document.createElement('button')
   private readonly label = document.createElement('span')
+  private readonly toggleIcon = document.createElement('span')
   private readonly zoom = document.createElement('button')
   private readonly dot = document.createElement('i')
   private readonly pill = document.createElement('div')
@@ -557,7 +558,14 @@ export class TempleMinimap {
       .temple-minimap button { display:flex; align-items:center; justify-content:center; gap:7px }
       .temple-minimap [hidden] { display:none !important }
       .temple-minimap .mm-bar { display:flex }
-      .temple-minimap .mm-toggle { flex:1; min-width:0 }
+      .temple-minimap .mm-toggle { flex:1; min-width:0; padding-inline:8px }
+      .temple-minimap .mm-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+      .temple-minimap .mm-toggle-icon { display:inline-grid; place-items:center; flex:none; width:18px; height:18px;
+        margin-inline-start:auto; border:1px solid #d8b37155; border-radius:4px; background:#d8b37114;
+        font:600 13px/1 system-ui,sans-serif; color:#f0cb88 }
+      .temple-minimap[data-collapsed=true] .mm-toggle-icon { margin-inline-start:0 }
+      .temple-minimap[data-compact=true] .mm-toggle { padding-inline:6px; gap:5px }
+      .temple-minimap[data-compact=true][data-collapsed=true] .mm-toggle-icon { display:none }
       .temple-minimap .mm-zoom { flex:none; width:38px; padding:0; border-inline-start:1px solid #d8b37133 }
       .temple-minimap .mm-glyph { display:none; line-height:0 }
       .temple-minimap .mm-dot { display:none; flex:none; width:9px; height:9px; border-radius:50%; background:var(--zone-color,#8d9199);
@@ -581,9 +589,11 @@ export class TempleMinimap {
     glyph.className = 'mm-glyph'
     glyph.innerHTML = compassGlyph
     this.label.className = 'mm-label'
+    this.toggleIcon.className = 'mm-toggle-icon'
+    this.toggleIcon.setAttribute('aria-hidden', 'true')
     this.dot.className = 'mm-dot'
     this.toggle.className = 'mm-toggle'
-    this.toggle.append(glyph, this.label, this.dot)
+    this.toggle.append(glyph, this.label, this.toggleIcon, this.dot)
     this.zoom.type = 'button'
     this.zoom.className = 'mm-zoom'
     const bar = document.createElement('div')
@@ -685,7 +695,8 @@ export class TempleMinimap {
     const name = hebrew
       ? (this.presentOnly ? 'הר הבית' : 'מפת המקדש')
       : (this.presentOnly ? 'Har HaBayis' : 'Temple map')
-    this.label.textContent = name + (this.collapsed ? '  +' : '  −')
+    this.label.textContent = name
+    this.toggleIcon.textContent = this.collapsed ? '+' : '−'
     // The badge has no words, so its name says where the viewer stands.
     const place = this.current ? this.current[this.lang].name : ''
     const action = hebrew ? (this.collapsed ? 'לחצו להרחבה' : 'לחצו לכיווץ') : (this.collapsed ? 'tap to open' : 'tap to fold')

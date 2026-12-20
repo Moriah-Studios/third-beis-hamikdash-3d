@@ -5569,11 +5569,11 @@ async function checkPass52(vite) {
   );
   const mainCss = read('src/styles/main.css');
   assert.ok(
-    mainCss.includes('max-height: min(56dvh, 212px);')
+    mainCss.includes('max-height: min(40dvh, 156px);')
       && mainCss.includes('.pt-era-select { max-width: 156px; }')
       && !/\(max-height:\s*500px\)\s*and\s*\(pointer:\s*coarse\)/.test(mainCss)
       && /\.shortcuts-modal \.apps-body\s*\{[\s\S]*?mask-image:\s*linear-gradient\(to bottom,\s*#000 calc\(100% - 28px\),\s*transparent 100%\)/.test(mainCss),
-    'main.css must pin .story-theater (212px), widen .pt-era-select (156px), drop (pointer: coarse) from max-height: 500px queries, and add 28px scroll-fade on .shortcuts-modal .apps-body',
+    'main.css must pin .story-theater (156px), widen .pt-era-select (156px), drop (pointer: coarse) from max-height: 500px queries, and add 28px scroll-fade on .shortcuts-modal .apps-body',
   );
   console.log('  PASS  shiur.css, kedushah.css & main.css landscape + shortcuts scroll-fade rules');
 
@@ -7400,8 +7400,8 @@ async function checkPass60(vite) {
     'playthroughOverlay.ts missing clearToast() in start()/close() or setMode() runtime validation',
   );
   assert.ok(
-    cssSrc.includes('max-height: min(36dvh, 304px);'),
-    'main.css missing portrait-phone .story-theater max-height: min(36dvh, 304px)',
+    cssSrc.includes('max-height: min(42dvh, 354px);'),
+    'main.css missing portrait-phone .story-theater max-height: min(42dvh, 354px)',
   );
   console.log('  PASS  hud.ts, playthroughOverlay.ts & main.css Escape/toast/setMode/portrait Story verified');
 
@@ -9377,13 +9377,119 @@ function checkPass75() {
   );
   console.log('  PASS  storyStageExtraLater.ts shofar clamp, siege embers, Tammuz merlons/rubble, Nikanor +3.15 & garment tinting');
 
-  // 6. main.css: taller .st-reading
+  // 6. main.css: taller .st-reading (updated to min(24dvh, 168px) in Pass #76)
   const mainCss = read('src/styles/main.css');
   assert.ok(
-    mainCss.includes('max-height: min(21dvh, 148px);'),
-    'main.css .st-reading must use max-height: min(21dvh, 148px)',
+    mainCss.includes('max-height: min(24dvh, 168px);'),
+    'main.css .st-reading must use max-height: min(24dvh, 168px)',
   );
-  console.log('  PASS  main.css .st-reading max-height: min(21dvh, 148px)');
+  console.log('  PASS  main.css .st-reading max-height: min(24dvh, 168px)');
+}
+
+function checkPass76() {
+  console.log('\nPass #76: Nikanor/Watch Suppression, Natural Pesach Lamb Arms, Yoash Torah Grip, Silent Tammuz/Nesiim, Hakhel/RH LOD, Bikkurim/Eilim/Ketores Craft, Compact Landscape Story Theater & Touch Targets');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeEras.ts & storyStageExtraLater.ts: sheni_nikanor_open_leaves hide & tammuz_tamid_ceases silent mourners
+  const erasSrc = read('src/builders/templeEras.ts');
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    erasSrc.includes("leavesGroup.name = 'sheni_nikanor_open_leaves';")
+      && laterSrc.includes("stage.host.hideByName?.('sheni_nikanor_open_leaves');")
+      && laterSrc.includes("stage.host.replaceFixed?.('Bayis Sheni', 'silver-1', 'silver--1', 'service-1', 'service--1', 'north-1', 'north--1');"),
+    'templeEras.ts / storyStageExtraLater.ts missing sheni_nikanor_open_leaves emission/hide or tammuz_tamid_ceases ambient trumpeter suppression',
+  );
+  console.log('  PASS  templeEras.ts emits sheni_nikanor_open_leaves; storyStageExtraLater.ts hides leaves & suppresses Tammuz trumpeters');
+
+  // 2. main.ts: setStoryWatchHidden (har_watch_24_posts during teves_siege_rings), setStoryHoldGadol (nesiim_voice) & syncAvodahVisibility after story staging
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('const setStoryWatchHidden = (hidden: boolean): void => {')
+      && mainSrc.includes("setStationHidden?.('har_watch_24_posts', hidden)")
+      && mainSrc.includes("setStoryWatchHidden(scene.id === 'teves_siege_rings');")
+      && mainSrc.includes("setStoryHoldGadol(scene.id === 'shimon_menorah' || scene.id === 'nesiim_voice');")
+      && erasSrc.includes('get isParked(): boolean { return this.parked; }')
+      && erasSrc.includes('if (group.visible === !away && (!body || body.isParked === away)) continue;')
+      && mainSrc.includes('if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));\n                    earlier?.syncAvodahVisibility();'),
+    'main.ts / templeEras.ts missing setStoryWatchHidden, setStoryHoldGadol (nesiim_voice), or Man.isParked / syncAvodahVisibility after story staging',
+  );
+  console.log('  PASS  main.ts wires setStoryWatchHidden, setStoryHoldGadol & syncAvodahVisibility (with Man.isParked)');
+
+  // 3. festivalStaging.ts: lambArms elbows + 0.075 sleeves, Hakhel 70 & RH 64 mid-LOD, Bikkurim shift, eitzim_lishkah rings + AO, exact 6 TB_NO_POINT_LIGHTS
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes('elbows: { right: [-0.95, -0.78, -0.14] as Vec3, left: [0.92, -0.74, -0.10] as Vec3 }')
+      && festSrc.includes('sleeve: 0.075')
+      && festSrc.includes('const sleeveW = modern ? Math.min(sleeve, 0.095) : sleeve;')
+      && festSrc.includes("...multitude(kit, court, places, reader.toArray(), 'families', 70, 'the people who gather'),")
+      && festSrc.includes("multitude(kit, gate, places, site.gateSteps, 'men', 64)")
+      && festSrc.includes('[x - 2.6 - i * 0.45, y, z + 2.1 + i * 1.15]')
+      && festSrc.includes('const heart = shade(CUT_WOOD, 0.72);')
+      && festSrc.includes("refusedAo.name = 'refused wood grounding shadow';"),
+    'festivalStaging.ts missing Pass #76 lambArms elbows/0.075 sleeves, Hakhel 70 / RH 64 LOD, Bikkurim shift, or eitzim_lishkah rings + AO',
+  );
+  const noPtCount = (festSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(noPtCount, 6, `festivalStaging.ts must contain exact 6 TB_NO_POINT_LIGHTS markers, got ${noPtCount}`);
+  console.log('  PASS  festivalStaging.ts lambArms elbows/sleeves, Hakhel 70/RH 64 LOD, Bikkurim shift, log rings + AO & exact 6 TB_NO_POINT_LIGHTS');
+
+  // 4. storyStage.ts: Yoash Sefer Torah on torso, bronze collar on buildRoyalPillarProp, shohevah_dawn staggered phases
+  const stSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stSrc.includes('yoash.torso.add(seferTorah);')
+      && stSrc.includes('// Stepped bronze capital collar & abacus frame bands matching the gilded wall')
+      && stSrc.includes("geo.get('merged:yoash-royal-pillar-gold-trim'")
+      && stSrc.includes('const dawnSpots: readonly (readonly [number, number, ActorAction, number])[] = [')
+      && stSrc.includes("[90, -2, 'pray_arms_up', 1.85],")
+      && stSrc.includes("[92, 6, 'cheer', 4.65],"),
+    'storyStage.ts missing Pass #76 yoash.torso Sefer Torah, royal pillar bronze/gold collars, or shohevah_dawn staggered phases',
+  );
+  console.log('  PASS  storyStage.ts yoash.torso Sefer Torah grip, royal pillar collars & shohevah_dawn staggered phases');
+
+  // 5. avodahSequences.ts CLOUD_FRAGMENT peak alpha 0.38 & templeArchitecture.ts reinforced buildGateEilim plinth
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    avodahSrc.includes('float alpha = 0.38 * density * vFade * near * room.x * room.y * room.z;')
+      && archSrc.includes("kit.ring('shish', foot, y0, plinth(2.2, 0.42));"),
+    'avodahSequences.ts missing 0.38 CLOUD_FRAGMENT peak alpha or templeArchitecture.ts missing reinforced buildGateEilim plinth(2.2, 0.42)',
+  );
+  console.log('  PASS  avodahSequences.ts peak alpha 0.38 & templeArchitecture.ts reinforced buildGateEilim plinth');
+
+  // 6. main.css: landscape .story-theater min(40dvh, 156px), .st-reading 44px landscape / min(24dvh, 168px) portrait, 44px portrait & 36px landscape touch targets
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('max-height: min(40dvh, 156px);')
+      && cssSrc.includes('max-height: 44px;')
+      && cssSrc.includes('max-height: min(24dvh, 168px);')
+      && cssSrc.includes('max-height: min(42dvh, 354px);')
+      && /\.story-theater \.st-controls \.pt-mini-btn\s*\{\s*min-width:\s*44px;\s*min-height:\s*44px;\s*\}/.test(cssSrc)
+      && /\.story-theater \.st-controls \.pt-mini-btn\s*\{\s*flex:\s*0 0 auto;\s*min-width:\s*36px;\s*min-height:\s*36px;/.test(cssSrc)
+      && /\.hud \.hud-stage \.stage-dots button\s*\{[\s\S]{0,120}min-width:\s*44px;\s*min-height:\s*44px;/.test(cssSrc)
+      && /\.sequence li button\s*\{\s*min-height:\s*44px;/.test(cssSrc),
+    'main.css missing Pass #76 Story Theater caps or 44px portrait / 36px landscape touch targets',
+  );
+  console.log('  PASS  main.css Story Theater 156px/44px/168px caps & 44px portrait / 36px landscape touch targets');
+
+  // 7. storyTheater.ts: .st-commentary-close with pure HE 'סגירת מפרשים' & focus return to [data-st-commentary]
+  const thSrc = read('src/ui/storyTheater.ts');
+  assert.ok(
+    thSrc.includes('class="st-commentary-close"')
+      && thSrc.includes("const closeLabel = lang === 'he' ? 'סגירת מפרשים' : 'Close commentaries';")
+      && !/[A-Za-z]/.test('סגירת מפרשים')
+      && thSrc.includes("bar.querySelector<HTMLButtonElement>('[data-st-commentary]')?.focus({ preventScroll: true });"),
+    'storyTheater.ts missing .st-commentary-close, pure HE label סגירת מפרשים, or focus return to [data-st-commentary]',
+  );
+  console.log('  PASS  storyTheater.ts .st-commentary-close with pure Hebrew label & focus return');
+
+  // 8. minimap.ts: .mm-toggle-icon badge instead of raw '  −' / '  +'
+  const mmSrc = read('src/ui/minimap.ts');
+  assert.ok(
+    mmSrc.includes("this.toggleIcon.className = 'mm-toggle-icon'")
+      && mmSrc.includes("this.toggleIcon.textContent = this.collapsed ? '+' : '−'")
+      && !mmSrc.includes("name + (this.collapsed ? '  +' : '  −')"),
+    'minimap.ts missing .mm-toggle-icon badge or still appends raw spaced +/− to label',
+  );
+  console.log('  PASS  minimap.ts renders .mm-toggle-icon badge without raw spaced +/−');
 }
 
 async function main() {
@@ -9708,6 +9814,7 @@ async function main() {
     await checkPass73(vite);
     await checkPass74(vite);
     checkPass75();
+    checkPass76();
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

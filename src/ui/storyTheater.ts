@@ -160,15 +160,21 @@ export function createStoryTheater(
     if (!spec) return;
     commentary.lang = lang;
     commentary.dir = lang === 'he' ? 'rtl' : 'ltr';
+    const closeLabel = lang === 'he' ? 'סגירת מפרשים' : 'Close commentaries';
     commentary.innerHTML = `
-      <h3 class="st-commentary-title" id="st-commentary-title">${commentaryTitle()}</h3>
-      ${STORY_COMMENTARIES[spec.id].map(({ commentator, work, explanation }) => `
-        <article class="st-commentary-card">
-          <h4 class="st-commentary-name">${esc(commentator[lang])}</h4>
-          <span class="st-commentary-work">${esc(work[lang])}</span>
-          <p class="st-commentary-text">${esc(explanation[lang])}</p>
-        </article>
-      `).join('')}
+      <div class="st-commentary-head">
+        <h3 class="st-commentary-title" id="st-commentary-title">${commentaryTitle()}</h3>
+        <button type="button" class="st-commentary-close" data-st-commentary-close aria-label="${closeLabel}" title="${closeLabel}"><span aria-hidden="true">${ST_ICONS.close}</span></button>
+      </div>
+      <div class="st-commentary-body">
+        ${STORY_COMMENTARIES[spec.id].map(({ commentator, work, explanation }) => `
+          <article class="st-commentary-card">
+            <h4 class="st-commentary-name">${esc(commentator[lang])}</h4>
+            <span class="st-commentary-work">${esc(work[lang])}</span>
+            <p class="st-commentary-text">${esc(explanation[lang])}</p>
+          </article>
+        `).join('')}
+      </div>
     `;
   };
 
@@ -340,7 +346,8 @@ export function createStoryTheater(
       playing = false;
       renderCommentary();
       commentary.hidden = false;
-      commentary.scrollTop = 0;
+      const body = commentary.querySelector<HTMLElement>('.st-commentary-body');
+      if (body) body.scrollTop = 0;
       render();
       commentary.focus({ preventScroll: true });
     } else {
@@ -369,6 +376,14 @@ export function createStoryTheater(
     }
     if (wasReading) bar.querySelector<HTMLButtonElement>('[data-st-play]')?.focus({ preventScroll: true });
   };
+
+  commentary.addEventListener('click', (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-st-commentary-close]');
+    if (!btn || commentary.hidden) return;
+    closeCommentary(true);
+    render();
+    bar.querySelector<HTMLButtonElement>('[data-st-commentary]')?.focus({ preventScroll: true });
+  });
 
   bar.addEventListener('click', (ev) => {
     const scrub = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-st-scrub]');
