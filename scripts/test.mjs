@@ -2279,7 +2279,7 @@ async function checkPass19(vite) {
     }
   }
   // Verify two-tier wall helpers & source tag exist
-  assert.ok(jerusalemSrc.includes("tagSource(cityWalls, 'jerusalem_city_walls_circuit')"), 'Excavated city walls missing source tag');
+  assert.ok(jerusalemSrc.includes("{ parts: [ancientOuterWallGeometry()], source: 'jerusalem_city_walls_circuit' }"), 'Excavated city walls missing source span in MergedCityMesh');
   assert.ok(jerusalemSrc.includes("tagSource(estCityWalls, 'jerusalem_city_walls_circuit')"), 'Estimated city walls missing source tag');
   console.log('  PASS  Pilgrimage Road & Lower Plaza full-width clearance >= +0.25 m & two-tier city wall tagging');
 
@@ -2965,8 +2965,7 @@ async function checkPass32(vite) {
     'harHabayisLife.ts must skip sub-pixel far head props beyond 160 m');
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(citySrc.includes('function flatFarHouseGeometry(): THREE.BufferGeometry')
-    && citySrc.includes("makeBatch(herodianCityGroup, 'city-herodian-lower', flatFarGeo!")
-    && citySrc.includes("makeBatch(herodianCityGroup, 'city-north-houses', flatFarGeo!"),
+    && citySrc.includes("makeBatch(herodianCityGroup, 'city-herodian-houses', flatFarGeo!"),
     'jerusalemCity.ts must use flatFarHouseGeometry for distant Herodian quarters');
   const pilgSrc = read('src/builders/jerusalemPilgrims.ts');
   assert.ok(pilgSrc.includes("flush('tabernae-and-shulchanim', false, 220);"),
@@ -3117,7 +3116,7 @@ async function checkPass33(vite) {
     && erasSrc.includes('nashimTop - 0.12, nashimTop + 0.8')
     && erasSrc.includes('function getSatinGoldFloorMaps()')
     && erasSrc.includes('function coalesceStaticSolids(')
-    && erasSrc.includes('coalesceStaticSolids([this.home.solids')
+    && erasSrc.includes('[this.home.solids, this.home.group, ...(this.land ? [this.land.solids] : [])]')
     && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.42, 0.0, 9.45, 4.95, 0, { depth: 0.24 });'),
     'templeEras.ts must seal Sheni coping (wallTop - 0.12), add satin gold floor maps, coalesceStaticSolids & seat Shiloh Paroches flush at y=0');
   const archSrc = read('src/builders/templeArchitecture.ts');
@@ -3151,6 +3150,111 @@ async function checkPass33(vite) {
     assert.ok(!walk.blocked(sp[0], sp[1], sy), `bayis_shlishi spawn [15.5, 11.5] blocked at y=${sy}`);
   }
   console.log('  PASS  Track 33B (Kohanim, coping seal, satin gold floor, coalescing, tinyBodyShape, Nasi backing, spawn)');
+}
+
+async function checkPass34(vite) {
+  console.log('\nPass #34 Kohanim Hydration, Critical Story Fixes, iOS Audio, Night Skyline & Perf Round 8');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 34A: kohanim.ts hydrateStations & main.ts ordering + story/audio hooks
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(kohanimSrc.includes('hydrateStations(names: readonly string[], targetTier?: number): void;')
+    && kohanimSrc.includes('hydrateStations(names, targetTier = HERO.tier)')
+    && kohanimSrc.includes("station.figure.name === 'lights' || station.figure.name === 'bread'"),
+    'kohanim.ts must expose hydrateStations and exclude lights/bread from static far batching');
+  const mainSrc = read('src/main.ts');
+  const hydrateIdx = mainSrc.indexOf("kohanim.hydrateStations(['lights', 'bread', 'blessing--1', 'blessing-1'], 0);");
+  const buildErasIdx = mainSrc.indexOf('buildTempleEras(');
+  assert.ok(hydrateIdx > 0 && buildErasIdx > hydrateIdx,
+    'main.ts must call kohanim.hydrateStations before buildTempleEras');
+  assert.ok(mainSrc.includes('const storyHiddenDeckObjects = new Map<THREE.Object3D, boolean>();')
+    && mainSrc.includes("for (const name of ['approach-terrace', 'platform-deck'])")
+    && mainSrc.includes("setStationHidden?.('har_sanhedrin_71'")
+    && mainSrc.includes('let storyHoldingGadol = false;')
+    && mainSrc.includes('const createPreAudioContext = (): AudioContext | undefined =>'),
+    'main.ts must hide approach-terrace/platform-deck, suppress duplicate har_sanhedrin_71, hold Kohen Gadol, and pre-create AudioContext');
+  console.log('  PASS  kohanim.ts hydrateStations & main.ts ordering/story/audio hooks');
+
+  // 2. Story staging: gilded Aron, Ner HaMa'aravi halo, crypt hatch, clamped Hakhel & ashlar causeway, Mishneh roofs
+  const stageSrc = read('src/builders/storyStage.ts');
+  assert.ok(stageSrc.includes('function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group')
+    && stageSrc.includes('Zer Zahav')
+    && stageSrc.includes('TorusGeometry(0.056, 0.014')
+    && stageSrc.includes('clean-shaven youthful ravyah figures, strictly two outstretched wings')
+    && stageSrc.includes("if (sceneId === 'shimon_menorah')")
+    && stageSrc.includes('blending: THREE.AdditiveBlending'),
+    'storyStage.ts must upgrade buildStoryAron and add a soft additive Ner HaMa\'aravi halo for shimon_menorah');
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(earlySrc.includes('function buildSubterraneanHatchProp(s: Stage)'),
+    'storyStageExtraEarly.ts must define buildSubterraneanHatchProp');
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(laterSrc.includes('function buildLowPolyHakhelCrowd(stage: Staging, spots: readonly CrowdSpot[]): void')
+    && laterSrc.includes('const eastX = SHENI.nashim.x1 - 5.4;')
+    && laterSrc.includes('for (const s of SIGNS) for (const oz of [11.0, 21.5])')
+    && laterSrc.includes('function makeAshlarTexture(): THREE.CanvasTexture | null')
+    && laterSrc.includes('export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group')
+    && laterSrc.includes("roofInst.name = 'Mishneh compacted-earth roofs';"),
+    'storyStageExtraLater.ts must clamp hakhelAudience, batch low-poly crowd, apply ashlar causeway texture & add Mishneh roofs');
+  console.log('  PASS  Story staging (Aron, halo, hatch, Hakhel clamp/LOD, ashlar causeway, Mishneh roofs)');
+
+  // 3. iOS Safari Web Audio hardening
+  const audioSrc = read('src/engine/audioEngine.ts');
+  assert.ok(audioSrc.includes('private armUnlockListeners(): void')
+    && audioSrc.includes("window.addEventListener('touchend', this.unlock, options);")
+    && audioSrc.includes("window.addEventListener('click', this.unlock, options);")
+    && audioSrc.indexOf('this.armUnlockListeners();') < audioSrc.indexOf('await this.ctx.resume();'),
+    'audioEngine.ts must arm touchend/click unlock listeners before awaiting ctx.resume()');
+  const sfxSrc = read('src/engine/playthroughSfx.ts');
+  assert.ok(sfxSrc.includes('const launchPendingSceneIfReady = (): void =>')
+    && sfxSrc.includes("boundEngine.ctx.state !== 'running'")
+    && sfxSrc.includes('unsubscribeStateChange'),
+    'playthroughSfx.ts must defer story audio until AudioContext reaches running state');
+  const templeAudioSrc = read('src/engine/templeAudio.ts');
+  assert.ok(templeAudioSrc.includes('private readonly fadingFestivals = new Set<FestivalScene>()')
+    && templeAudioSrc.includes('for (const old of this.fadingFestivals) old.stop(true)')
+    && templeAudioSrc.includes('this.fadingFestivals.clear()'),
+    'templeAudio.ts must track and clean up fadingFestivals');
+  console.log('  PASS  iOS Safari Web Audio hardening (pre-await unlock, deferral, fadingFestivals cleanup)');
+
+  // 4. Track 34B: night skyline clamp + window dots, MergedCityMesh, Ezra seam, split East balcony, Perf Round 8
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes('class MergedCityMesh extends THREE.Mesh')
+    && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.45), tbPostMask * 0.85);')
+    && citySrc.includes('vec3(1.0, 0.72, 0.36) * tbWinGain'),
+    'jerusalemCity.ts must include MergedCityMesh, post-fog night skyline clamp & warm window dots');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('face(w.floorGold.seam, x0, x1, floor + 2.58, floor + 2.86, 0.36);')
+    && erasSrc.includes('k.slab(w.floorGold.seam, -133.8, -133.62, floor + 2.58, floor + 2.86, -9.7, 9.7);')
+    && erasSrc.includes('const eastSeg = rail - gateHalf;')
+    && erasSrc.includes('function leanHearthGeometry(seed: number): THREE.BufferGeometry')
+    && erasSrc.includes('function copyProgram<T extends THREE.MeshStandardMaterial>(dst: T, src: THREE.MeshStandardMaterial): T')
+    && erasSrc.includes('const collect = (obj: THREE.Object3D, inSharedCopy: boolean): void =>'),
+    'templeEras.ts must seal Ezra floorGold.seam, split East balcony eastSeg, share leanHearthGeometry, copyProgram & recursively coalesceStaticSolids');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes('function bakeOrnamentIntoPool(')
+    && archSrc.includes('private readonly poolAllow?: ReadonlySet<Mat>')
+    && archSrc.includes('EXTERIOR_INNER_MATS'),
+    'templeArchitecture.ts must define bakeOrnamentIntoPool & poolAllow for exterior inner-court batching');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(lifeSrc.includes("const MERGED_PROP_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>(['rod', 'cage', 'basket']);")
+    && lifeSrc.includes('setStationHidden(id, hidden)'),
+    'harHabayisLife.ts must merge static prop layers and support setStationHidden');
+  const pilgrimsSrc = read('src/builders/jerusalemPilgrims.ts');
+  assert.ok(pilgrimsSrc.includes('mesh.name = `${name}-merged`;')
+    && pilgrimsSrc.includes("flush('mikvaos');"),
+    'jerusalemPilgrims.ts must coalesce static mikvaos meshes');
+  console.log('  PASS  Track 34B (night skyline, MergedCityMesh, Ezra seam, eastSeg, Perf Round 8)');
+
+  // 5. Safari 3e8c280 guards intact in scene.ts & main.ts
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  for (const sym of ['scheduleResize', 'dropKeilimStage']) {
+    assert.ok(mainSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/main.ts`);
+  }
+  assert.ok(vite, 'vite server required');
+  console.log('  PASS  Safari 3e8c280 guards intact in scene.ts & main.ts');
 }
 
 async function checkPass21(vite) {
@@ -3281,7 +3385,7 @@ function checkPass22() {
   assert.ok(citySrc.includes('0xdfd1b1') && citySrc.includes('0xebe3d2') && citySrc.includes('0xd4bc92') && citySrc.includes('0xc4ad88') && citySrc.includes('0xd2b18d'),
     'jerusalemCity.ts must preserve the 5-stop Judean limestone palette');
   assert.ok(citySrc.includes('function terraceUnitGeometry()'), 'jerusalemCity.ts must define terraceUnitGeometry()');
-  for (const batchName of ['herodian-south-stone', 'herodian-city-water', 'herodian-recesses']) {
+  for (const batchName of ['herodian-stone', 'herodian-city-water', 'herodian-recesses']) {
     assert.ok(citySrc.includes(`'${batchName}'`), `jerusalemCity.ts must coalesce ${batchName}`);
   }
   console.log('  PASS  Jerusalem 5-stop limestone palette, terraceUnitGeometry & coalesced Herodian batches');
@@ -4286,6 +4390,7 @@ async function main() {
     await checkPass31(vite);
     await checkPass32(vite);
     await checkPass33(vite);
+    await checkPass34(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

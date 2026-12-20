@@ -285,7 +285,7 @@ interface Section { source: string; roof: boolean; variant: readonly string[]; p
 /** A crowd of ornaments or a shadow with more triangles than this is cut in two, so that a view needs only the near half in full. */
 const SECTOR = 60000;
 /** Larger sector threshold for static single-material instanced ornaments (reduces splits on pooled columns & palms). */
-const INSTANCED_SECTOR = 180000;
+const INSTANCED_SECTOR = 360000;
 /** Parts with a smaller radius than this, in metres, throw no shadow: studs, sills and small mouldings. */
 const TINY = 0.35;
 /** Nor do parts thinner than this, in metres. Their shadow would be finer than the shadow map. */
@@ -441,6 +441,7 @@ export class Kit {
     private readonly distant = false,
     private readonly outerPool?: Map<Mat, SourceParts[]>,
     private readonly placedPool?: Map<string, { source: string; matrices: THREE.Matrix4[] }[]>,
+    private readonly poolAllow?: ReadonlySet<Mat>,
   ) {
     this.group.name = name;
     tagSource(this.group, source);
@@ -907,8 +908,17 @@ export class Kit {
           parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
         }
       } else if (this.outerPool && !isRoof && variant.length === 0) {
-        // Fixed outer-mount areas coalesce across areas into a single outer pool per material.
+        // Fixed outer/inner areas coalesce matching static materials into their shared pool.
         for (const [mat, list] of parts) {
+          if (this.poolAllow && !this.poolAllow.has(mat)) {
+            const groupKey = `body|${variant.join('|')}`;
+            let bucket = coalescedParts.get(groupKey);
+            if (!bucket) coalescedParts.set(groupKey, (bucket = { parent: this.group, isRoof: false, byMat: new Map() }));
+            let entries = bucket.byMat.get(mat);
+            if (!entries) bucket.byMat.set(mat, (entries = []));
+            entries.push({ source, parts: list });
+            continue;
+          }
           let entries = this.outerPool.get(mat);
           if (!entries) this.outerPool.set(mat, (entries = []));
           entries.push({ source, parts: list });
@@ -950,7 +960,8 @@ export class Kit {
       }
       for (const [name, matrices] of coalesced) {
         const ornament = this.ornaments(name);
-        if (this.placedPool && !isRoof && variant.length === 0 && !UNMERGED.has(source)) {
+        const allowOrnPool = !this.poolAllow || ornament.every((p) => this.poolAllow!.has(p.mat));
+        if (this.placedPool && allowOrnPool && !isRoof && variant.length === 0 && !UNMERGED.has(source)) {
           // Preserve per-instance shadow outlines inside this area's own shadow caster.
           for (const { shadow } of ornament) {
             if (shadow instanceof THREE.BufferGeometry) {
@@ -965,6 +976,23 @@ export class Kit {
           if (!list) this.placedPool.set(name, (list = []));
           list.push({ source, matrices });
           continue;
+        }
+        // Bake small single-material non-LOD ornaments directly into their section's matching material bucket
+        // (keeps Ulam: inGold, Heichal: inGold, etc. intact while cutting redundant InstancedMesh calls).
+        if (!UNMERGED.has(source) && ornament.length === 1) {
+          const only = ornament[0]!;
+          const targetKey = `${isRoof ? 'roof' : 'body'}|${variant.join('|')}`;
+          const targetBucket = coalescedParts.get(targetKey);
+          if (targetBucket && targetBucket.byMat.has(only.mat) && bakeOrnamentIntoPool(targetBucket.byMat, ornament, [{ source, matrices }], 6000)) {
+            if (only.shadow instanceof THREE.BufferGeometry) {
+              for (const m of matrices) {
+                const copy = only.shadow.clone().applyMatrix4(m);
+                this.shadows.push(shapeOf(copy).position);
+                copy.dispose();
+              }
+            }
+            continue;
+          }
         }
         const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
         for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), INSTANCED_SECTOR)) {
@@ -1049,6 +1077,39 @@ const shapeOf = (g: THREE.BufferGeometry): Shape => ({
   normal: g.getAttribute('normal').array as Float32Array,
   uv: g.getAttribute('uv').array as Float32Array,
 });
+
+/**
+ * Bake small single-material static ornaments into a shared material pool to cut tiny InstancedMesh draw calls.
+ * Preserves per-source `Span` picking and leaves heavy/LOD ornaments instanced.
+ */
+function bakeOrnamentIntoPool(
+  targetPool: Map<Mat, SourceParts[]>,
+  ornament: readonly OrnamentPart[],
+  groups: readonly { source: string; matrices: THREE.Matrix4[] }[],
+  maxTris = 8000,
+): boolean {
+  if (ornament.length !== 1) return false;
+  const part = ornament[0]!;
+  if (part.coarse?.length) return false;
+  if (!part.geometry.getAttribute('position') || !part.geometry.getAttribute('normal') || !part.geometry.getAttribute('uv')) return false;
+  const count = groups.reduce((n, g) => n + g.matrices.length, 0);
+  const totalTris = count * triangles(part.geometry);
+  if (count === 0 || totalTris > maxTris || (part.gone && totalTris > 2000)) return false;
+  const srcGeo = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
+  let list = targetPool.get(part.mat);
+  if (!list) targetPool.set(part.mat, (list = []));
+  for (const { source, matrices } of groups) {
+    const shapes: Shape[] = [];
+    for (const m of matrices) {
+      const c = srcGeo.clone().applyMatrix4(m);
+      shapes.push(shapeOf(c));
+      c.dispose();
+    }
+    if (shapes.length) list.push({ source, parts: [{ shapes, errors: [0], casts: false }] });
+  }
+  if (srcGeo !== part.geometry) srcGeo.dispose();
+  return true;
+}
 
 /** Put shapes one after another into a single geometry. */
 function stack(shapes: readonly Shape[]): THREE.BufferGeometry {
@@ -4369,6 +4430,12 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       mesh.userData.shadowWidth = NO_SHADOW;
       return mesh;
     };
+    const remainingPlaced: Array<{ ornamentName: string; groups: { source: string; matrices: THREE.Matrix4[] }[] }> = [];
+    for (const [ornamentName, groups] of placedPool) {
+      const ornament = ornaments(ornamentName);
+      if (bakeOrnamentIntoPool(pool, ornament, groups, 8000)) continue;
+      remainingPlaced.push({ ornamentName, groups });
+    }
     for (const [mat, entries] of pool) {
       const allParts = entries.flatMap((e) => e.parts);
       const maxPartLevels = Math.max(...allParts.map((part) => part.shapes.length));
@@ -4404,7 +4471,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       }
       batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
     }
-    for (const [ornamentName, groups] of placedPool) {
+    for (const { ornamentName, groups } of remainingPlaced) {
       const matrices = groups.flatMap((g) => g.matrices);
       const primarySource = groups[0]!.source;
       const ornament = ornaments(ornamentName);
@@ -4450,11 +4517,13 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     build(kit);
     group.add(kit.finish());
   };
-  // Static inner court areas (inner gates + Azarah) share one innerPool (neither is toggled independently at runtime).
+  // Static inner court & exterior sanctuary masonry share one innerPool.
+  // Interior mats (in*), paroches, variants, sanctuary-roof, the House, Kodesh HaKodashim, Gizrah, ulam_steps_12, and spring-outlet-herodian stay untouched.
+  const EXTERIOR_INNER_MATS: ReadonlySet<Mat> = new Set<Mat>(['shish', 'limestone', 'gold', 'bronze', 'cedar', 'pave', 'kachal']);
   const innerPool = new Map<Mat, SourceParts[]>();
   const innerPlacedPool = new Map<string, { source: string; matrices: THREE.Matrix4[] }[]>();
-  const innerArea = (name: string, source: string, build: (kit: Kit) => void): void => {
-    const kit = new Kit(name, source, palette, ornaments, false, innerPool, innerPlacedPool);
+  const innerArea = (name: string, source: string, build: (kit: Kit) => void, poolAllow?: ReadonlySet<Mat>): void => {
+    const kit = new Kit(name, source, palette, ornaments, false, innerPool, innerPlacedPool, poolAllow);
     build(kit);
     group.add(kit.finish());
   };
@@ -4468,8 +4537,6 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   outerArea('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
   innerArea('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
   for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
-  flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
-  flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
   // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
   area('ulam_steps_12', 'ulam_steps', buildUlamSteps);
@@ -4478,12 +4545,14 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     kit.about('sanctuary_facade', () => buildFront(kit));
     buildBody(kit);
   });
-  area('Ulam', 'ulam', buildUlam);
+  innerArea('Ulam', 'ulam', buildUlam, EXTERIOR_INNER_MATS);
   const beams = createSunbeamShafts();
-  area('Heichal', 'heichal', (kit) => buildHeichal(kit, beams));
+  innerArea('Heichal', 'heichal', (kit) => buildHeichal(kit, beams), EXTERIOR_INNER_MATS);
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
   const updaters: Updater[] = [];
-  area('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)));
+  innerArea('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)), EXTERIOR_INNER_MATS);
+  flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
+  flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
   // These area outlines are already in metres, with identity local transforms (including spring outlets).
   // `batchShadowOutlines` checks `standing(part)` so toggling `ulam_steps_12`, `open_yard`, or spring outlets updates shadows cleanly.
   const outlines: THREE.Mesh[] = [];

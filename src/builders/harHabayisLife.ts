@@ -44,6 +44,8 @@ export interface HarHabayisLifeController {
   setEzrasNashim(included: boolean): void;
   /** The place of Lishkas HaGazis in Herod's Azarah: in the south by the Mishnah, or in the north by the Rambam (Middos 5:4, Beis HaBechirah 5:17). */
   setSheniChambersOrder(order: ShittahOptions['sheniChambersOrder']): void;
+  /** Temporarily suppress/restore an individual station (e.g. `har_sanhedrin_71` during `gazis_*` stories). */
+  setStationHidden(id: HarHabayisStationId | string, hidden: boolean): void;
   setVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
   /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
@@ -3233,10 +3235,19 @@ function holdTorch(m: Matrix, pole: number, { flame, glow }: Torch, t: number, s
   upright(m('glow'), glow, out, 0, size, 1);
 }
 
-function makeStage(era: TempleEraId, night: boolean, holyDay: boolean, ezrasNashim: boolean, gazisInNorth: boolean, m: Matrix): Stage {
+function makeStage(
+  era: TempleEraId,
+  night: boolean,
+  holyDay: boolean,
+  ezrasNashim: boolean,
+  gazisInNorth: boolean,
+  m: Matrix,
+  hiddenStations: ReadonlySet<string>,
+): Stage {
   const stage = new Stage(era);
   const plan = era === 'bayis_shlishi' && ezrasNashim ? THIRD_EZRAS_NASHIM : era === 'bayis_sheni' && gazisInNorth ? SHENI_RAMBAM : PLANS[era];
   const here = (id: HarHabayisStationId): boolean => {
+    if (hiddenStations.has(id)) return false;
     const { eras, schedule, weekdayOnly } = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!;
     return eras.includes(era) && (!night || schedule === 'always') && !(holyDay && weekdayOnly);
   };
@@ -3284,15 +3295,16 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const capacities = new Map<LayerName, number>();
   const m: Matrix = (name) => matrices.get(name)!;
   let gazisInNorth = false;
-  // Build stages lazily per (era, night, holyDay, reading of the plan) instead of eagerly constructing all upfront.
+  const hiddenStations = new Set<string>();
+  // Build stages lazily per (era, night, holyDay, reading of the plan, hiddenStations) instead of eagerly constructing all upfront.
   const stageKey = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): string =>
-    `${id}:${dark}:${holy}:${(id === 'bayis_shlishi' && nashim) || (id === 'bayis_sheni' && gazisInNorth)}`;
+    `${id}:${dark}:${holy}:${(id === 'bayis_shlishi' && nashim) || (id === 'bayis_sheni' && gazisInNorth)}:${hiddenStations.size ? [...hiddenStations].sort().join(',') : ''}`;
   const stages = new Map<string, Stage>();
   const getStage = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): Stage => {
     const key = stageKey(id, dark, holy, nashim);
     let built = stages.get(key);
     if (!built) {
-      built = makeStage(id, dark, holy, nashim, gazisInNorth, m);
+      built = makeStage(id, dark, holy, nashim, gazisInNorth, m, hiddenStations);
       stages.set(key, built);
     }
     return built;
@@ -3365,6 +3377,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     if (addToGroup) group.add(mesh);
   };
 
+  const MERGED_PROP_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>(['rod', 'cage', 'basket']);
+
   for (const name of LAYERS) {
     const room = max(1, stage.countOf(name));
     capacities.set(name, room);
@@ -3383,7 +3397,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       mesh.instanceColor = name === 'sleeve' ? layers.get('arm')!.instanceColor
         : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
     }
-    configureLayerMesh(mesh, name);
+    configureLayerMesh(mesh, name, !MERGED_PROP_LAYERS.has(name));
     layers.set(name, mesh);
   }
 
@@ -3526,7 +3540,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       }
     }
 
-    update(sources: readonly THREE.InstancedMesh[]): void {
+    update(sources: readonly THREE.InstancedMesh[], staticGeo?: THREE.BufferGeometry | null): void {
       let needV = 0;
       let needI = 0;
       for (let s = 0; s < sources.length; s++) {
@@ -3537,6 +3551,12 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         if (!pv) continue;
         needV += pv.count * inst.count;
         needI += (g.index ? g.index.count : pv.count) * inst.count;
+      }
+      const sPos = staticGeo?.getAttribute('position');
+      const sNrm = staticGeo?.getAttribute('normal');
+      if (staticGeo && sPos && sNrm && sPos.count) {
+        needV += sPos.count;
+        needI += staticGeo.index ? staticGeo.index.count : sPos.count;
       }
       if (!needV || !needI) {
         this.mesh.visible = false;
@@ -3634,6 +3654,49 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
           iOff += gI;
         }
       }
+      if (staticGeo && sPos && sNrm && sPos.count) {
+        const gV = sPos.count;
+        const gIdx = staticGeo.index;
+        const gI = gIdx ? gIdx.count : gV;
+        const pArr = sPos.array as Float32Array;
+        const nArr = sNrm.array as Float32Array;
+        const cAttr = staticGeo.getAttribute('color');
+        const cArr = cAttr ? (cAttr.array as Float32Array) : null;
+        const cItemSize = cAttr ? cAttr.itemSize : 0;
+        for (let j = 0; j < gV; j++) {
+          const j3 = j * 3;
+          const o3 = vOff * 3 + j3;
+          const wx = pArr[j3]!, wy = pArr[j3 + 1]!, wz = pArr[j3 + 2]!;
+          outP[o3] = wx;
+          outP[o3 + 1] = wy;
+          outP[o3 + 2] = wz;
+          if (wx < minX) minX = wx;
+          if (wy < minY) minY = wy;
+          if (wz < minZ) minZ = wz;
+          if (wx > maxX) maxX = wx;
+          if (wy > maxY) maxY = wy;
+          if (wz > maxZ) maxZ = wz;
+          outN[o3] = nArr[j3]!;
+          outN[o3 + 1] = nArr[j3 + 1]!;
+          outN[o3 + 2] = nArr[j3 + 2]!;
+          if (cArr) {
+            const cj = j * cItemSize;
+            outC[o3] = cArr[cj]!;
+            outC[o3 + 1] = cArr[cj + 1]!;
+            outC[o3 + 2] = cArr[cj + 2]!;
+          } else {
+            outC[o3] = 1; outC[o3 + 1] = 1; outC[o3 + 2] = 1;
+          }
+        }
+        if (gIdx) {
+          const idxArr = gIdx.array;
+          for (let j = 0; j < gI; j++) outI[iOff + j] = (idxArr[j] as number) + vOff;
+        } else {
+          for (let j = 0; j < gI; j++) outI[iOff + j] = vOff + j;
+        }
+        vOff += gV;
+        iOff += gI;
+      }
       this.posAttr.clearUpdateRanges();
       this.nrmAttr.clearUpdateRanges();
       this.colAttr.clearUpdateRanges();
@@ -3722,8 +3785,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     else if (MATERIAL_OF[name] === 'matte') farMatteSources.push(farMesh);
   }
   for (const tinyMesh of tinyMeshes.values()) farClothSources.push(tinyMesh);
+  for (const propName of MERGED_PROP_LAYERS) farMatteSources.push(layers.get(propName)!);
   const farClothBatch = new FarBatch('har-habayis-far: cloth', farClothMat, true);
   const farMatteBatch = new FarBatch('har-habayis-far: props', own.matte, false);
+  let waresGeo: THREE.BufferGeometry | null = null;
 
   const furniture = [materials[STONE], materials[BRONZE], own.matte].map((material, i) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
@@ -3884,14 +3949,22 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         }
         continue;
       }
-      movingProps.push({ mesh, range: { start: 0, count: 0 } });
+      if (!MERGED_PROP_LAYERS.has(name)) {
+        movingProps.push({ mesh, range: { start: 0, count: 0 } });
+      }
       const colors = mesh.instanceColor!;
       stage.colors.get(name)!.forEach(([r, g, b], i) => colors.setXYZ(i, r, g, b));
       colors.needsUpdate = true;
     }
     stage.solids(materials).forEach((geometry, i) => {
-      furniture[i]!.geometry = geometry ?? nothing[i]!;
-      furniture[i]!.visible = geometry !== null;
+      if (i === 2) {
+        waresGeo = geometry;
+        furniture[2]!.geometry = nothing[2]!;
+        furniture[2]!.visible = false;
+      } else {
+        furniture[i]!.geometry = geometry ?? nothing[i]!;
+        furniture[i]!.visible = geometry !== null;
+      }
     });
     for (const target of targets) {
       target.people.length = 0;
@@ -4111,7 +4184,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       mesh.visible = mesh.count > 0 && !(isFar && (MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'matte'));
     }
     farClothBatch.update(farClothSources);
-    farMatteBatch.update(farMatteSources);
+    farMatteBatch.update(farMatteSources, waresGeo);
     // Upload prop matrices that are in use.
     for (let i = 0; i < movingProps.length; i++) {
       const { mesh, range } = movingProps[i]!;
@@ -4190,6 +4263,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if ((order === 'rambam') === gazisInNorth || disposed) return;
       gazisInNorth = order === 'rambam';
       if (era === 'bayis_sheni') show();
+    },
+    setStationHidden(id, hidden) {
+      if (disposed) return;
+      const has = hiddenStations.has(id);
+      if (hidden === has) return;
+      if (hidden) hiddenStations.add(id);
+      else hiddenStations.delete(id);
+      show();
     },
     setVisible(visible) {
       if (visible === group.visible || disposed) return;

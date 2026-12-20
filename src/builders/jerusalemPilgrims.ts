@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
@@ -60,13 +61,17 @@ export function buildJerusalemPilgrims(
   group.visible = false;
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.FrontSide });
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+  const staticMaterial = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.FrontSide, vertexColors: true });
+  staticMaterial.defines = { ...staticMaterial.defines, TB_NO_POINT_LIGHTS: '' };
   const shapes = [
     new THREE.BoxGeometry(),
     new THREE.CylinderGeometry(0.5, 0.5, 1, 6),
     new THREE.SphereGeometry(0.5, 5, 4),
     new THREE.CylinderGeometry(0.34, 0.5, 1, 6),
   ];
+  const staticShapes = shapes.map((s) => (s.index ? s.toNonIndexed() : s.clone()));
   const batches: Batch[] = [];
+  const staticGeos: THREE.BufferGeometry[] = [];
   const walkers: ReturnType<typeof walker>[] = [];
   const scratch = new THREE.Matrix4();
   let era: TempleEraId | undefined;
@@ -75,8 +80,9 @@ export function buildJerusalemPilgrims(
 
   function clear() {
     for (const { mesh } of batches) mesh.dispose();
+    for (const g of staticGeos) g.dispose();
     group.clear();
-    batches.length = walkers.length = 0;
+    batches.length = staticGeos.length = walkers.length = 0;
   }
 
   function upload({ mesh, parts }: Batch) {
@@ -105,31 +111,69 @@ export function buildJerusalemPilgrims(
     };
     const box = shape(0), drum = shape(1), oval = shape(2), flare = shape(3);
     function flush(name: string, moving = false, maxDistance = 0) {
-      const created: THREE.InstancedMesh[] = [];
-      parts.forEach((list, index) => {
-        if (!list.length) return;
-        const mesh = new THREE.InstancedMesh(shapes[index], material, list.length);
-        mesh.name = name + '-' + index;
-        const batch = { mesh, parts: list };
-        const color = new THREE.Color();
-        list.forEach((p, i) => mesh.setColorAt(i, color.setHex(p.color)));
-        if (moving) {
+      const created: THREE.Object3D[] = [];
+      if (!moving) {
+        // Coalesce static shape InstancedMeshes sharing the same material into 1 vertex-colored Mesh (-3 calls per group).
+        const mergedParts: THREE.BufferGeometry[] = [];
+        const tmpColor = new THREE.Color();
+        parts.forEach((list, index) => {
+          if (!list.length) return;
+          const base = staticShapes[index]!;
+          for (const p of list) {
+            const g = base.clone();
+            g.applyMatrix4(scratch.multiplyMatrices(p.frame, p.local));
+            tmpColor.setHex(p.color);
+            const vCount = g.getAttribute('position').count;
+            const cols = new Float32Array(vCount * 3);
+            for (let v = 0; v < vCount; v++) {
+              cols[v * 3] = tmpColor.r;
+              cols[v * 3 + 1] = tmpColor.g;
+              cols[v * 3 + 2] = tmpColor.b;
+            }
+            g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+            mergedParts.push(g);
+          }
+          parts[index] = [];
+        });
+        if (mergedParts.length) {
+          const merged = mergeGeometries(mergedParts, false);
+          for (const p of mergedParts) p.dispose();
+          if (merged) {
+            merged.computeBoundingBox();
+            merged.computeBoundingSphere();
+            staticGeos.push(merged);
+            const mesh = new THREE.Mesh(merged, staticMaterial);
+            mesh.name = `${name}-merged`;
+            mesh.castShadow = false;
+            mesh.receiveShadow = false;
+            created.push(mesh);
+          }
+        }
+      } else {
+        parts.forEach((list, index) => {
+          if (!list.length) return;
+          const mesh = new THREE.InstancedMesh(shapes[index], material, list.length);
+          mesh.name = name + '-' + index;
+          const batch = { mesh, parts: list };
+          const color = new THREE.Color();
+          list.forEach((p, i) => mesh.setColorAt(i, color.setHex(p.color)));
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           // Conservative bounds cover the full 1-to-1 600 m Pilgrimage Road & Shiloach Pool.
           mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-95, -58, 545), 385);
-        } else {
-          upload(batch);
-          mesh.computeBoundingSphere();
-        }
-        batches.push(batch);
-        created.push(mesh);
-        parts[index] = [];
-      });
+          batches.push(batch);
+          created.push(mesh);
+          parts[index] = [];
+        });
+      }
       if (maxDistance > 0 && created.length) {
         const bounds = new THREE.Box3();
-        for (const m of created) {
-          m.computeBoundingBox();
-          if (m.boundingBox) bounds.union(m.boundingBox);
+        for (const obj of created) {
+          if (obj instanceof THREE.InstancedMesh) {
+            obj.computeBoundingBox();
+            if (obj.boundingBox) bounds.union(obj.boundingBox);
+          } else if (obj instanceof THREE.Mesh && obj.geometry.boundingBox) {
+            bounds.union(obj.geometry.boundingBox);
+          }
         }
         const center = bounds.getCenter(new THREE.Vector3());
         const lod = new THREE.LOD();
@@ -137,9 +181,9 @@ export function buildJerusalemPilgrims(
         lod.position.copy(center);
         const near = new THREE.Group();
         near.name = name + '-near';
-        for (const m of created) {
-          m.position.set(-center.x, -center.y, -center.z);
-          near.add(m);
+        for (const obj of created) {
+          obj.position.set(-center.x, -center.y, -center.z);
+          near.add(obj);
         }
         const far = new THREE.Group();
         far.name = name + '-far-hidden';
@@ -147,7 +191,7 @@ export function buildJerusalemPilgrims(
         lod.addLevel(far, maxDistance);
         group.add(lod);
       } else {
-        for (const m of created) group.add(m);
+        for (const obj of created) group.add(obj);
       }
     }
 
@@ -429,7 +473,9 @@ export function buildJerusalemPilgrims(
       group.visible = false;
       clear();
       for (const shape of shapes) shape.dispose();
+      for (const shape of staticShapes) shape.dispose();
       material.dispose();
+      staticMaterial.dispose();
       group.removeFromParent();
     },
   };

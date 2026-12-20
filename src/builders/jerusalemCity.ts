@@ -337,6 +337,26 @@ function addWaterPlanePart(
   target.push(applyBoxUV(ni, tile));
 }
 
+interface CitySourceSpan { end: number; source: string }
+
+/** Single draw call carrying multiple sourceId zones for exact raycast picking. */
+class MergedCityMesh extends THREE.Mesh {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly spans: readonly CitySourceSpan[]) {
+    super(geometry, material);
+  }
+  override raycast(raycaster: THREE.Raycaster, hits: THREE.Intersection[]): void {
+    const first = hits.length;
+    super.raycast(raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const face = nearest.faceIndex ?? 0;
+    const source = this.spans.find(({ end }) => face < end)?.source;
+    if (source) tagSource(this, source);
+    else delete this.userData.sourceId;
+  }
+}
+
 function makeMergedMesh(
   name: string,
   parts: THREE.BufferGeometry[],
@@ -406,10 +426,36 @@ function createCityFacadeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Strip hidden bottom/top horizontal faces from a non-indexed box geometry to save distant GPU tris. */
+function dropBoxCaps(src: THREE.BufferGeometry, dropBottom: boolean, dropTop: boolean): THREE.BufferGeometry {
+  const pos = src.getAttribute('position');
+  const norm = src.getAttribute('normal');
+  const uv = src.getAttribute('uv');
+  const outPos: number[] = [];
+  const outNorm: number[] = [];
+  const outUv: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const ny = norm.getY(i);
+    if ((dropBottom && ny < -0.5) || (dropTop && ny > 0.5)) continue;
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      outPos.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
+      outNorm.push(norm.getX(idx), norm.getY(idx), norm.getZ(idx));
+      outUv.push(uv.getX(idx), uv.getY(idx));
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(outNorm, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  src.dispose();
+  return out;
+}
+
 /** Unit box with windowed upper story (y = 0..1) and plain limestone foundation skirt (y = -skirt..0). */
 function windowedStoryBox(uRepeat = 1, skirtDepth = 8, skirtTiles = 1): THREE.BufferGeometry {
   const storyRaw = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const story = storyRaw.toNonIndexed();
+  const story = dropBoxCaps(storyRaw.toNonIndexed(), true, false);
   storyRaw.dispose();
   const pos = story.getAttribute('position');
   const norm = story.getAttribute('normal');
@@ -424,7 +470,7 @@ function windowedStoryBox(uRepeat = 1, skirtDepth = 8, skirtTiles = 1): THREE.Bu
     }
   }
   const skirtRaw = new THREE.BoxGeometry(1, skirtDepth, 1).translate(0, -skirtDepth * 0.5, 0);
-  const skirt = skirtRaw.toNonIndexed();
+  const skirt = dropBoxCaps(skirtRaw.toNonIndexed(), true, true);
   skirtRaw.dispose();
   const sPos = skirt.getAttribute('position');
   const sNorm = skirt.getAttribute('normal');
@@ -490,23 +536,17 @@ function flatFarHouseGeometry(): THREE.BufferGeometry {
 }
 
 function terraceUnitGeometry(): THREE.BufferGeometry {
-  // Battered dry-stone rubble lower course (wider base, sloped outer face) + slightly overhanging cap coping
-  const wall = new THREE.BoxGeometry(1, 0.86, 1).translate(0, -0.07, 0);
+  // Lean 10-tri battered dry-stone rubble ribbon segment (wider base, sloped outer face, flat coping top, hidden bottom omitted).
+  const wall = new THREE.BoxGeometry(1, 1.0, 1).translate(0, 0.0, 0);
   const wPos = wall.getAttribute('position');
   for (let i = 0; i < wPos.count; i++) {
     const isTop = wPos.getY(i) > 0;
-    wPos.setX(i, wPos.getX(i) * (isTop ? 0.86 : 1.08));
+    wPos.setX(i, wPos.getX(i) * (isTop ? 0.88 : 1.08));
   }
-  const wallNI = wall.toNonIndexed();
+  const wallNI = dropBoxCaps(wall.toNonIndexed(), true, false);
   wall.dispose();
-  const cap = new THREE.BoxGeometry(0.98, 0.15, 1.01).translate(0, 0.425, 0);
-  const capNI = cap.toNonIndexed();
-  cap.dispose();
-  const merged = mergeGeometries([wallNI, capNI], false)!;
-  wallNI.dispose();
-  capNI.dispose();
-  merged.computeVertexNormals();
-  return merged;
+  wallNI.computeVertexNormals();
+  return wallNI;
 }
 
 function villaBodyGeometry(): THREE.BufferGeometry {
@@ -2088,13 +2128,30 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
         }`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
-        // Dampen distant high-rise ambient/env glare at twilight & night so skyline towers settle behind the dark horizon mist.
+        // Dampen distant high-rise ambient/env glare at twilight & night so skyline towers match the dark Bing hillside.
         float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
         float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
-        float tbDistMask = smoothstep(850.0, 2300.0, vWallDist);
-        gl_FragColor.rgb *= mix(1.0, 0.42, tbNight * tbDistMask * (0.45 + 0.55 * vTowerMix));
+        float tbDistMask = smoothstep(380.0, 1450.0, vWallDist);
+        gl_FragColor.rgb *= mix(1.0, 0.16, tbNight * tbDistMask * (0.70 + 0.30 * vTowerMix));
       #endif
-      #include <fog_fragment>`);
+      #include <fog_fragment>
+      #ifdef USE_FOG
+        // Post-fog clamp so distant night skyline towers stop lifting into pale blue-grey cardboard silhouettes.
+        float tbPostMask = tbNight * tbDistMask;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.45), tbPostMask * 0.85);
+        // Subtle warm-amber hashed architectural window dots on night towers & mid-far facades (zero lights, zero daytime effect).
+        vec2 tbWinScale = vec2(vWallUv.x / mix(2.9, 2.5, vTowerMix), vWallUv.y / 3.4);
+        vec2 tbWinCell = floor(tbWinScale);
+        vec2 tbWinF = fract(tbWinScale);
+        float tbWinHash = fract(sin(dot(tbWinCell, vec2(127.1, 311.7))) * 43758.5453);
+        float tbFloorHash = fract(sin(tbWinCell.y * 91.7 + 17.3) * 14375.3);
+        float tbLit = step(mix(0.87, 0.80, vTowerMix), tbWinHash) * step(0.22, tbFloorHash);
+        float tbDot = smoothstep(0.22, 0.34, tbWinF.y) * (1.0 - smoothstep(0.66, 0.78, tbWinF.y))
+          * smoothstep(0.20, 0.32, tbWinF.x) * (1.0 - smoothstep(0.68, 0.80, tbWinF.x));
+        float tbWinDist = smoothstep(90.0, 260.0, vWallDist) * (1.0 - smoothstep(2400.0, 4600.0, vWallDist));
+        float tbWinGain = tbNight * smoothstep(2.5, 9.0, vWallUv.y) * tbWinDist * tbLit * tbDot;
+        gl_FragColor.rgb += vec3(1.0, 0.72, 0.36) * tbWinGain * mix(0.26, 0.42, vTowerMix) * (0.65 + 0.35 * tbWinHash);
+      #endif`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-wall';
   return mat;
@@ -2236,24 +2293,25 @@ export function buildJerusalemCity(
   const fieldStones: THREE.Matrix4[] = [], tones: THREE.Color[] = [];
   const fieldRand = seededRandom(748);
   const terracePalette = [0xc9bca1, 0xb4a68b, 0xd4c8af, 0x9e9078];
+  const terraceStep = 5.5;
   for (const [x0, z0, rows] of [[335, -175, 5], [394, -20, 6], [353, 140, 4], [468, 225, 5]]) {
     for (let row = 0; row < rows; row++) {
       const seed = x0 + row * 15;
       const level = terrainHeightAt(seed, z0);
       let x = seed;
-      for (let z = z0; z < z0 + 85 + row * 5; z += 3) {
+      for (let z = z0; z < z0 + 85 + row * 5; z += terraceStep) {
         const gradient = (terrainHeightAt(x + 2, z) - terrainHeightAt(x - 2, z)) / 4;
         if (gradient < 0.08) break;
-        const dx = THREE.MathUtils.clamp((level - terrainHeightAt(x, z + 3)) / gradient, -2, 2);
-        const y = terrainHeightAt(x + dx / 2, z + 1.5);
+        const dx = THREE.MathUtils.clamp((level - terrainHeightAt(x, z + terraceStep)) / gradient, -2.5, 2.5);
+        const y = terrainHeightAt(x + dx / 2, z + terraceStep / 2);
         if (Math.abs(y - level) < 1.2 && fieldRand() > 0.045) {
-          dummy.position.set(x + dx / 2, y - 0.38, z + 1.5);
+          dummy.position.set(x + dx / 2, y - 0.38, z + terraceStep / 2);
           dummy.rotation.set(
             (fieldRand() - 0.5) * 0.05,
-            Math.atan2(dx, 3),
+            Math.atan2(dx, terraceStep),
             (fieldRand() - 0.5) * 0.05,
           );
-          dummy.scale.set(0.85, 2.1 + fieldRand() * 0.7, Math.hypot(dx, 3) + 0.18);
+          dummy.scale.set(0.85, 2.1 + fieldRand() * 0.7, Math.hypot(dx, terraceStep) + 0.28);
           dummy.updateMatrix();
           fieldStones.push(dummy.matrix.clone());
           const hex = terracePalette[Math.floor(fieldRand() * terracePalette.length)]!;
@@ -2552,7 +2610,7 @@ export function buildJerusalemCity(
         matrices.map((_, i) => new THREE.Color(colors[i % colors.length])));
       if (mesh) tagSource(mesh, source);
     };
-    const shaft = own(new THREE.CylinderGeometry(0.79, 1, 1, 12));
+    const shaft = own(new THREE.CylinderGeometry(0.79, 1, 1, 8, 1, true));
     const flushColumns = (source: string) => {
       batch(source + '-columns', source, shaft, landmarkMats.shish, shafts, [0xf6ead7, 0xfff9ef]);
       shafts.length = 0;
@@ -2984,10 +3042,42 @@ export function buildJerusalemCity(
     const linen = own(new THREE.ExtrudeGeometry(section, { depth: 5.4, bevelEnabled: false }).translate(0, 0, -2.7));
     batch('pilgrim-linen-tents', 'jerusalem_citadel_reservoirs', linen, roofMat!, tents, [0xf2d6a6, 0xf7e9cc, 0xd3a775, 0xe6ba89]);
     stash(stone, eastNorthStone);
-    // Coalesce static Herodian landmark geometry into 3 limestone zones + 1 water + 1 openings batch
-    flush('herodian-south-stone', 'shiloach_pilgrimage', southStone, landmarkMats.limestone);
-    flush('herodian-west-stone', 'upper_city_houses', westStone, landmarkMats.limestone);
-    flush('herodian-east-north-stone', 'kidron_tombs', eastNorthStone, landmarkMats.limestone);
+    // Coalesce static Herodian landmark stone zones + outer excavated walls into 1 MergedCityMesh (exact per-face picking preserved)
+    const zoneEntries: Array<{ parts: THREE.BufferGeometry[]; source: string }> = [
+      { parts: southStone, source: 'shiloach_pilgrimage' },
+      { parts: westStone, source: 'upper_city_houses' },
+      { parts: eastNorthStone, source: 'kidron_tombs' },
+      { parts: [ancientOuterWallGeometry()], source: 'jerusalem_city_walls_circuit' },
+    ];
+    const allStoneParts: THREE.BufferGeometry[] = [];
+    const spans: CitySourceSpan[] = [];
+    let faceEnd = 0;
+    for (const { parts, source } of zoneEntries) {
+      if (!parts.length) continue;
+      let tris = 0;
+      for (const g of parts) {
+        tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+        allStoneParts.push(g);
+      }
+      faceEnd += tris;
+      spans.push({ end: faceEnd, source });
+      parts.length = 0;
+    }
+    if (allStoneParts.length) {
+      const merged = mergeGeometries(allStoneParts, false);
+      for (const g of allStoneParts) g.dispose();
+      if (merged) {
+        own(merged);
+        merged.computeBoundingBox();
+        merged.computeBoundingSphere();
+        const combined = new MergedCityMesh(merged, landmarkMats.limestone, spans);
+        combined.name = 'herodian-stone';
+        combined.castShadow = false;
+        combined.receiveShadow = true;
+        if (spans[0]?.source) tagSource(combined, spans[0].source);
+        herodianDetails.add(combined);
+      }
+    }
     flush('herodian-city-water', 'jerusalem_citadel_reservoirs', allWater, waterMat);
     flush('herodian-recesses', 'jerusalem_citadel_reservoirs', allOpenings, darkSlateMat);
   }
@@ -3072,20 +3162,13 @@ export function buildJerusalemCity(
       }
     }
 
-    makeBatch(herodianCityGroup, 'city-herodian-lower', flatFarGeo!, ancientStoneMat!, lowerMatrices, lowerColors);
-    makeBatch(herodianCityGroup, 'city-herodian-lower-domes', domeGeo!, domeMat, lowerDomeMats, lowerDomeCols);
-    makeBatch(herodianCityGroup, 'city-north-houses', flatFarGeo!, ancientStoneMat!, northMatrices, northColors);
-    makeBatch(herodianCityGroup, 'city-north-domes', domeGeo!, domeMat, northDomeMats, northDomeCols);
+    makeBatch(herodianCityGroup, 'city-herodian-houses', flatFarGeo!, ancientStoneMat!,
+      [...lowerMatrices, ...northMatrices], [...lowerColors, ...northColors]);
+    makeBatch(herodianCityGroup, 'city-herodian-domes', domeGeo!, domeMat,
+      [...lowerDomeMats, ...northDomeMats], [...lowerDomeCols, ...northDomeCols]);
     makeBatch(herodianCityGroup, 'city-upper-villas', villaGeo!, ancientStoneMat!, villaMatrices, villaColors);
     makeBatch(herodianCityGroup, 'city-villa-roofs', hipRoofGeo!, roofMat!, roofMatrices, roofColors);
 
-    const wallGeo = own(ancientOuterWallGeometry());
-    const cityWalls = new THREE.Mesh(wallGeo, landmarkMats.limestone);
-    cityWalls.name = 'herodian-outer-walls';
-    cityWalls.castShadow = false;
-    cityWalls.receiveShadow = false;
-    tagSource(cityWalls, 'jerusalem_city_walls_circuit');
-    herodianDetails.add(cityWalls);
     const estWallGeo = own(ancientEstimatedWallGeometry());
     const estCityWalls = new THREE.Mesh(estWallGeo, estimatedWallMat);
     estCityWalls.name = 'herodian-estimated-walls';
