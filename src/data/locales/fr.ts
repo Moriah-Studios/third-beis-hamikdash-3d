@@ -693,6 +693,10 @@ export const LOCALE_FR: LocalePack = {
     beis_garmu_avtinas: 'Beit Garmou et Beit Avtinas : l’art sacré',
     ben_kamtzar_yishmael_pabi: 'Ben Kamtsar et Yichmaël ben Pabi',
     nakdimon_twelve_cisterns: 'Nakdimon ben Gourion et les douze citernes d’eau',
+    omer_night_harvest: 'La moisson nocturne de l’Omer et les Chtei HaLé’hem',
+    ten_miracles_mikdash: 'Les dix miracles manifestes du Beit HaMikdach',
+    choni_hameagel_rain: '‘Honi HaMeaguel et la prière pour la pluie',
+    chashmonaim_altar_stones: 'Les ‘Hachmonaïm et les pierres de l’Autel mises en gueniza',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

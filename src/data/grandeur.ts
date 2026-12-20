@@ -148,6 +148,7 @@ export type StoryId =
   | 'shimon_hatzaddik'
   | 'shimon_alexander'
   | 'chanukah_menorah'
+  | 'chashmonaim_altar_stones'
   | 'nikanor_doors'
   | 'yochanan_bas_kol'
   | 'terumas_hadeshen_payis'
@@ -157,6 +158,9 @@ export type StoryId =
   | 'beis_garmu_avtinas'
   | 'ben_kamtzar_yishmael_pabi'
   | 'nakdimon_twelve_cisterns'
+  | 'omer_night_harvest'
+  | 'ten_miracles_mikdash'
+  | 'choni_hameagel_rain'
   | 'sanhedrin_gazis'
   | 'hillel_pesach_shabbos'
   | 'hillel_simchas_hashoevah'
@@ -679,6 +683,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'chashmonaim_altar_stones',
+    group: 'bayis_sheni_ezra',
+    en: {
+      title: 'The Chashmonaim & the Stored Altar Stones',
+      subtitle: 'Defiled Altar stones are put away with respect, and a new Altar of whole stones is built and whitened without iron',
+      badge: 'Middos 1:6 · Avodah Zarah 52b · 4 Scenes',
+    },
+    he: {
+      title: 'אבני המזבח הגנוזות בבית המוקד',
+      subtitle: 'האבנים ששיקצו מלכי יוון נגנזות בכבוד, ומזבח חדש של אבנים שלמות נבנה ומתלבן בלי ברזל',
+      badge: 'מידות א׳, ו׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'nikanor_doors',
     group: 'bayis_sheni',
     en: {
@@ -802,6 +820,48 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'נקדימון בן גוריון ושנים־עשר מעיינות המים',
       subtitle: 'הוא לווה מים לעולי הרגל ומתפלל בבית המקדש, הגשמים יורדים והחמה זורחת בעבורו',
       badge: 'תענית י״ט–כ׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'omer_night_harvest',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Omer Night Harvest & Shtei HaLechem',
+      subtitle: 'Barley is cut at night, sifted through thirteen sieves and offered, and fifty days later two loaves are waved',
+      badge: 'Menachos 65a, 76b · 4 Scenes',
+    },
+    he: {
+      title: 'קציר העומר בלילה ושתי הלחם',
+      subtitle: 'השעורים נקצרות בלילה ומנופות בשלוש עשרה נפה, וכעבור חמישים יום מניפים את שתי הלחם',
+      badge: 'מנחות ס״ה, ע״ו · 4 סצנות',
+    },
+  },
+  {
+    id: 'ten_miracles_mikdash',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Ten Open Miracles of the Beis HaMikdash',
+      subtitle: 'Smoke that the wind cannot scatter, fire that rain cannot put out & room for everyone to bow',
+      badge: 'Avos 5:5 · Yoma 21a–b · 4 Scenes',
+    },
+    he: {
+      title: 'עשרה ניסים שנעשו לאבותינו בבית המקדש',
+      subtitle: 'עשן שהרוח אינה מפזרת, אש שהגשמים אינם מכבים, ומקום לכל אדם להשתחוות',
+      badge: 'אבות ה׳, ה׳ · יומא כ״א · 4 סצנות',
+    },
+  },
+  {
+    id: 'choni_hameagel_rain',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Choni HaMe’agel & the Rain Prayer',
+      subtitle: 'When no rain falls he draws a circle, stands inside it and pleads like a son before his father until the rain comes',
+      badge: 'Ta’anis 23a · 4 Scenes',
+    },
+    he: {
+      title: 'חוני המעגל ותפילת הגשמים',
+      subtitle: 'כשאין יורדים גשמים הוא עג עוגה, עומד בתוכה ומתחנן כבן לפני אביו עד שיורדים גשמי ברכה',
+      badge: 'תענית כ״ג · 4 סצנות',
     },
   },
   {

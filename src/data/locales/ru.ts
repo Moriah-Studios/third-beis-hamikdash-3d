@@ -822,6 +822,10 @@ export const LOCALE_RU = {
     beis_garmu_avtinas: 'Бейт Гарму и Бейт Автинас: священное мастерство',
     ben_kamtzar_yishmael_pabi: 'Бен Камцар и Ишмаэль бен Паби',
     nakdimon_twelve_cisterns: 'Накдимон бен Гурион и двенадцать водоёмов',
+    omer_night_harvest: 'Ночная жатва Омера и Штей а-Лехем',
+    ten_miracles_mikdash: 'Десять явных чудес Храма',
+    choni_hameagel_rain: 'Хони а-Меагель и молитва о дожде',
+    chashmonaim_altar_stones: 'Хашмонаим и сокрытые камни жертвенника',
   },
 
   festivals: {

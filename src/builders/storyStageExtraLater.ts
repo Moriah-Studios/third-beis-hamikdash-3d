@@ -5661,7 +5661,464 @@ function nakdimonPrayer(stage: Staging) {
   radiance(stage, [95, NASHIM_FLOOR + 4.6, 14], 3, 2, .25);
 }
 
+// Wave 11. World anchors use amos, local prop and particle coordinates use metres.
+function movingInstances(stage: Staging, at: Vec3, name: string, count: number, geometry: THREE.BufferGeometry,
+  material: THREE.Material, place: (pose: THREE.Object3D, i: number, t: number) => void) {
+  const batch = stage.put(new THREE.InstancedMesh(geometry, material, count), at);
+  batch.name = name;
+  batch.frustumCulled = false;
+  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const pose = new THREE.Object3D();
+  stage.animate((_, t) => {
+    for (let i = 0; i < count; i++) {
+      place(pose, i, t);
+      pose.updateMatrix();
+      batch.setMatrixAt(i, pose.matrix);
+    }
+    batch.instanceMatrix.needsUpdate = true;
+  });
+}
+
+function airTint(color: number, opacity: number) {
+  return new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false });
+}
+
+function omerHarvest(stage: Staging) {
+  const y = HAR_HABAYIS_FLOOR;
+  const plot = new PropModel();
+  plot.box('earth', [4.6, .06, 1.56], [0, .03, 0]);
+  for (let i = -4; i <= 4; i++) plot.rod('bark', [-2.3, .06, i * .17], [2.3, .06, i * .17], .035);
+  stage.put(plot.finish('Furrows'), [205, y, 14]);
+  const stalk = new PropModel();
+  stalk.rod('ochre', [0, 0, 0], [0, .66, 0], .008, .005);
+  for (const s of SIGNS) {
+    stalk.rod('ochre', [0, .26, 0], [s * .09, .49, 0], .014, .001);
+    for (let i = 0; i < 5; i++) {
+      const h = .53 + i * .029;
+      stalk.rod('ochre', [0, h, 0], [s * .024, h + .046, 0], .014, .006);
+      stalk.rod('ochre', [s * .024, h + .046, 0], [s * .046, h + .16, 0], .003, .001);
+    }
+  }
+  const ear = stalk.finish('Barley').children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  ear.material.color.setHex(0xe6b94e);
+  movingInstances(stage, [205, y, 14], 'Ripening barley', 288, ear.geometry, ear.material, (p, i, t) => {
+    p.position.set((i % 32 - 15.5) * .14 + .03 * Math.sin(i), .08, (Math.floor(i / 32) - 4) * .17);
+    p.rotation.set(.07 * Math.cos(i + t), i * 2.4, .14 * Math.sin(t * 2 + i * .18));
+    p.scale.setScalar(.94 + .14 * Math.sin(i * 7));
+  });
+  const tool = new PropModel();
+  tool.rod('cedar', [0, -.1, 0], [0, .14, 0], .022);
+  tool.add('bronze', new THREE.TorusGeometry(.16, .023, 6, 22, Math.PI * 1.22)
+    .rotateZ(-Math.PI / 2).rotateY(-Math.PI / 2).translate(0, .30, 0));
+  const sickle = tool.finish('Bronze sickle'), basket = wickerBasket();
+  basket.scale.setScalar(.4);
+  basket.children.forEach(mesh => mesh.position.y = -.64);
+  for (const i of [-1, 0, 1]) {
+    const x = 205 + i * 3;
+    const man = stage.actor('pilgrim_herodian', [x, y, 16.1], [x, 14], 'idle');
+    carry(stage, man, sickle.clone());
+    carry(stage, man, basket.clone(), true);
+    stage.animate(t => {
+      man.torso.rotation.x = .4 + .22 * Math.sin(t * 2 + i);
+      man.rightArm.rotation.x = -.43 + .38 * Math.cos(t * 2 + i);
+      man.leftArm.rotation.z = .43;
+    });
+  }
+  const torch = shoevahTorch(), flames: FlameSource[] = [];
+  for (const s of SIGNS) for (const z of [12, 16]) {
+    const x = 205 + s * 5.8;
+    const man = stage.actor('pilgrim_herodian', [x, y, z], [205, 14], 'idle');
+    stage.animate(() => { man.rightArm.rotation.x = -1.95; });
+    flames.push(holdTorch(stage, man, torch));
+    radiance(stage, [x - s, y + 4.7, z], 1.3, 1.5, .5);
+  }
+  flameField(stage, flames);
+  for (let i = 0; i < 6; i++) stage.actor('pilgrim_herodian', [200.5 + 1.8 * i, y, 10.8], [205, 15], 'cheer',
+    i === 2 ? { en: 'Hin!', he: 'הין!' } : undefined);
+}
+
+// Both palms follow the rim in torso space.
+function offeringGrip(stage: Staging, man: DetailedHumanRig, dish: THREE.Group, radius: number) {
+  stage.grip(dish, man.torso);
+  const left = handReach(man, true), right = handReach(man);
+  return (x: number, y: number, z: number) => {
+    dish.position.set(x, y, z);
+    left(x + radius, y, z);
+    right(x - radius, y, z);
+  };
+}
+
+function omerSieves(stage: Staging) {
+  const p = new PropModel();
+  p.box('cedar', [4.9, .08, 1.05], [0, .78, 0]);
+  for (const s of SIGNS) for (const k of SIGNS)
+    p.rod('cedar', [s * 2, 0, k * .48], [s * 2, .75, k * .28], .06);
+  const rim = new PropModel();
+  turned(rim, 'endgrain', [[.145, 0], [.16, 0], [.16, .065], [.145, .065], [.145, 0]]);
+  for (let i = -9; i <= 9; i++) {
+    const x = i * .015, z = Math.sqrt(.146 ** 2 - x ** 2);
+    rim.rod('relief', [x, .01, -z], [x, .01, z], .0018);
+    rim.rod('relief', [-z, .012, x], [z, .012, x], .0018);
+  }
+  const sieve = rim.finish('Brass mesh sieve');
+  const table = p.finish('Cedar sifting trestle');
+  for (let i = 0; i < 10; i++) {
+    const rest = sieve.clone();
+    rest.position.set((i - 4.5) * .36, .82, .28);
+    table.add(rest);
+  }
+  const pan = new PropModel();
+  turned(pan, 'bronze', [[.17, 0], [.19, 0], [.2, .08], [.19, .08], [.17, 0]]);
+  pan.rod('cedar', [0, .05, 0], [0, .05, -.36], .023);
+  for (let i = -7; i <= 7; i++) {
+    const x = i * .023, z = Math.sqrt(.175 ** 2 - x ** 2);
+    pan.box('bronze', [.017, .009, 2 * z], [x, .01, 0]);
+    pan.box('bronze', [2 * z, .009, .017], [0, .02, x]);
+  }
+  const avuv = pan.finish('Perforated avuv'), bowl = basin('gold', 'flour');
+  avuv.position.set(-2.11, .82, .12);
+  bowl.position.set(2.11, .82, .12);
+  bowl.scale.setScalar(1.6);
+  table.add(avuv, bowl);
+  stage.put(table, [-22, AZARAH_FLOOR, 34]);
+  for (const i of [-1, 0, 1]) {
+    const x = -22 + 3 * i;
+    const man = stage.actor('kohen_white', [x, AZARAH_FLOOR, 32.55], [x, 34], 'idle');
+    const sift = offeringGrip(stage, man, sieve.clone(), .16);
+    stage.animate(t => sift(.068 * Math.sin(t * 5 + i), .32, .48));
+    const cup = basin('gold', 'flour');
+    cup.position.set(3 * i * AMAH, .82, .48 - 1.45 * AMAH);
+    table.add(cup);
+    movingInstances(stage, [x, AZARAH_FLOOR, 32.55], 'Flour falling into issaron', 65,
+      new THREE.OctahedronGeometry(.004), airTint(0xfff4dd, .8), (p, j, t) => {
+        const k = (j * .618 + t * 1.8) % 1;
+        p.position.set(.058 * Math.sin(j + t) + .045 * Math.sin(t * 5 + i - k), 1.17 - k * .23, .48 + .065 * Math.cos(j));
+      });
+  }
+}
+
+function omerWave(stage: Staging, bread: boolean) {
+  const x = bread ? 6 : -28, z = bread ? 18 : 24;
+  const man = stage.actor('kohen_white', [x, AZARAH_FLOOR, z], bread ? [-13, 0] : [-27, 15], 'tenufah');
+  const p = new PropModel();
+  if (bread) {
+    p.box('gold', [.65, .032, .43], [0, 0, 0]);
+    const lamb = pesachLamb(false);
+    for (const s of SIGNS) {
+      p.box('bread', [.26, .085, .35], [s * .15, .06, 0]);
+      p.oval('bread', [.132, .057, .18], [s * .15, .098, 0]);
+      for (const a of SIGNS) for (const b of SIGNS)
+        p.rod('bread', [s * .15 + a * .10, .08, b * .15], [s * .15 + a * .12, .19, b * .17], .032, .014);
+      stage.put(lamb.clone(), [x + 2.1 * s, AZARAH_FLOOR, z + .5], -1.9);
+    }
+  } else {
+    turned(p, 'gold', [[0, 0], [.14, 0], [.25, .09], [.24, .105], [.13, .035], [0, .035]]);
+    p.oval('flour', [.224, .076, .224], [0, .082, 0]);
+    p.oval('figGold', [.075, .012, .06], [0, .153, 0]);
+    for (let i = 0; i < 8; i++) p.oval('linen', [.014, .016, .014], [.106 * Math.cos(i), .15, .106 * Math.sin(i)]);
+  }
+  const wave = offeringGrip(stage, man, p.finish(bread ? 'Shtei HaLechem' : 'Omer offering'), bread ? .31 : .23);
+  stage.animate((_, t) => {
+    const phase = t % 6;
+    wave(0, .25 + .35 * Math.sin(Math.max(0, phase - 3) * Math.PI / 3) ** 2,
+      .31 + .25 * Math.sin(Math.min(3, phase) * Math.PI / 3) ** 2);
+  });
+  radiance(stage, [x, AZARAH_FLOOR + 2.9, z - 1], 1.3, .9, .26);
+  for (let i = 0; i < (bread ? 4 : 3); i++)
+    stage.actor('kohen_white', [x + (i - (bread ? 1.5 : 1)) * 1.95, AZARAH_FLOOR, z + 2.8], [x, z], bread ? 'cheer' : 'idle');
+}
+
+function blessingRain(stage: Staging, courtyard: boolean) {
+  const at: Vec3 = courtyard ? [-13, AZARAH_FLOOR, 0] : [85, HAR_HABAYIS_FLOOR, 112];
+  const span = courtyard ? 24 : 9, height = courtyard ? 14 : 7;
+  movingInstances(stage, at, 'Silver rain', courtyard ? 1050 : 460,
+    new THREE.CylinderGeometry(.005, .002, .26, 4), airTint(0xd4edff, .58), (p, i, t) => {
+      const settle = courtyard ? 0 : ease(t / 4);
+      const lean = lerp(.35, .075, settle);
+      const y = height * (1 - (i * .618034 + t * 8 / height) % 1);
+      p.position.set(span * ((i * .75488) % 1 - .5) + (height / 2 - y) * lean, y, span * ((i * .41421) % 1 - .5));
+      p.rotation.z = Math.atan(lean);
+      p.scale.set(1, lerp(1.45, .58, settle), 1);
+    });
+}
+
+function renewedHearth(stage: Staging) {
+  flameField(stage, Array.from({ length: 27 }, (_, i) => {
+    const r = .29 * Math.sqrt(i);
+    const base = world([-11, 24.85, 6.6]);
+    base.x += r * Math.cos(i * 2.4);
+    base.z += r * Math.sin(i * 2.4);
+    return { size: 9 - 3 * r, at: out => out.copy(base) };
+  }));
+  radiance(stage, [-11, 27, 6.6], 4.6, 3.8, .8);
+}
+
+function altarMiracle(stage: Staging, rain: boolean) {
+  for (const k of [-1, -.33, .33, 1]) {
+    const man = stage.actor('kohen_white', [8, AZARAH_FLOOR, k * (rain ? 8 : 10)], [-13, 0], 'idle');
+    stage.animate(t => { man.head.rotation.x = (rain ? -.32 : -.68) + .04 * Math.sin(t + k); });
+  }
+  if (rain) {
+    blessingRain(stage, true);
+    renewedHearth(stage);
+    return;
+  }
+  const base: Vec3 = [-11, 24.9, 6.6], height = (44 - base[1]) * AMAH;
+  stage.put(new THREE.Mesh(new THREE.CylinderGeometry(.43, .43, height, 24).translate(0, height / 2, 0),
+    airTint(0xfff6de, .48)), base);
+  const column = veil(stage, 'Straight smoke', 36, 0xfff9eb, THREE.NormalBlending, base, THREE.FrontSide);
+  stage.animate(t => {
+    for (let i = 0; i < 36; i++) {
+      const h = (i / 36 + t * .105) % 1;
+      column.set(i, 0, h * height, 0, .91 + .08 * Math.sin(i * 4 + t), .87, .7 * ease((1 - h) * 8));
+    }
+  });
+  movingInstances(stage, base, 'Crosswind', 70, new THREE.CylinderGeometry(.009, .002, 2, 4),
+    airTint(0xe5f6ff, .29), (p, i, t) => {
+      const x = 21 * ((i * .618 + t * .42) % 1 - .5);
+      p.rotation.z = -1.49;
+      p.position.set(x, 1 + 8 * ((i * .75488) % 1) + .08 * x, 4 * Math.sin(i));
+    });
+}
+
+function spaciousBowing(stage: Staging) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.51, .55, 48).rotateX(-Math.PI / 2), airTint(0xffda75, .5));
+  for (let i = 0; i < 18; i++) {
+    const row = Math.floor(i / 6) - 1, col = i % 6 - 2.5;
+    const man = stage.actor('pilgrim_herodian', [68 + row * 1.6, NASHIM_FLOOR, 10 + col * 1.45], [0, 10 + col * 1.45], 'idle');
+    const halo = stage.put(ring.clone(), [68, NASHIM_FLOOR + .02, 10]);
+    stage.animate((_, t) => {
+      const cycle = .5 - .5 * Math.cos(t * TAU / 10);
+      const space = ease(cycle / .5), bow = ease((cycle - .34) / .52);
+      man.root.position.x = halo.position.x = (68 + row * lerp(1.6, 5.4, space)) * AMAH;
+      man.root.position.z = halo.position.z = (10 + col * lerp(1.45, 2.6, space)) * AMAH;
+      halo.material.opacity = bow * .76;
+      applyProstrationPose(man, bow);
+    });
+  }
+}
+
+function spotlessTables(stage: Staging) {
+  for (const s of SIGNS) {
+    const x = 2 + s * 2;
+    const p = new PropModel();
+    p.box('marble', [1.54, .12, .74], [0, .85, 0]);
+    for (const k of SIGNS) {
+      p.box('marble', [.17, .79, .65], [.57 * k, .395, 0]);
+      stage.put(basin('gold'), [x + k * .75, AZARAH_FLOOR + .91 / AMAH, -36]);
+      const man = stage.actor('kohen_white', [x, AZARAH_FLOOR, -36 + k * 1.65], [x, -36], 'idle');
+      stage.animate(t => { man.head.rotation.x = .48; man.head.rotation.y = .35 * Math.sin(t + k); });
+    }
+    stage.put(p.finish('Marble inspection table'), [x, AZARAH_FLOOR, -36]);
+  }
+  westernSun(stage, [2, AZARAH_FLOOR, -36], 7);
+  movingInstances(stage, [2, AZARAH_FLOOR, -36], 'Sunlit motes', 95, new THREE.OctahedronGeometry(.009),
+    airTint(0xfff2ba, .67), (p, i, t) => p.position.set(6 * ((i * .618 + t * .025) % 1 - .5),
+      1.5 + Math.sin(i * 2 + .35 * t), 2 * Math.cos(i + t * .13)));
+}
+
+const choniName = { en: 'Choni HaMe’agel', he: 'חוני המעגל' };
+
+function choniPrayer(stage: Staging, mode: 'dry' | 'circle' | 'rain') {
+  const y = HAR_HABAYIS_FLOOR, wet = mode === 'rain';
+  const choni = elder(stage, [85, y, 112], [82, 113], choniName);
+  stage.animate(t => {
+    choni.head.rotation.x = -.46 + .04 * Math.sin(t);
+    if (mode !== 'circle') {
+      choni.leftArm.rotation.x = choni.rightArm.rotation.x = -1.75 + .1 * Math.sin(t);
+      choni.leftForearm.rotation.x = choni.rightForearm.rotation.x = -.61;
+    }
+  });
+  if (mode === 'dry') {
+    const dust = new PropModel();
+    dust.add('earth', new THREE.CylinderGeometry(2.6, 2.65, .015, 40));
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4;
+      const x = Math.sin(a), z = Math.cos(a);
+      dust.rod('bark', [x * .35, .01, z * .35], [x + .15, .01, z], .009);
+      dust.rod('bark', [x + .15, .01, z], [x * 2.4, .01, z * 2.4], .009, .002);
+      dust.rod('bark', [x + .15, .01, z], [x * 1.4 + .43, .01, z * 1.4], .007, .001);
+    }
+    stage.put(dust.finish('Parched earth'), [85, y, 112]);
+  } else {
+    stage.put(new THREE.Mesh(new THREE.RingGeometry(1.55 * AMAH, 1.65 * AMAH, 80).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })), [85, y + .02, 112]);
+    radiance(stage, [85, y + .45, 112], 1.12, .74, .35);
+    if (wet) {
+      blessingRain(stage, false);
+      movingInstances(stage, [85, y + .015, 112], 'Rain pools', 13, new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
+        airTint(0x96c5df, .58), (p, i, t) => {
+          const r = 1.36 + i % 3 * .57, size = .38 * ease(t / 4) * (1 + .07 * Math.sin(i + t * 3));
+          p.position.set(r * Math.cos(i * 2.4), 0, r * Math.sin(i * 2.4));
+          p.scale.set(size, 1, size * .61);
+        });
+    } else {
+      const staff = new PropModel();
+      staff.rod('cedar', [0, 0, 0], [0, 1.64, 0], .025);
+      const stick = stage.grip(staff.finish('Cedar staff'), choni.root);
+      stick.position.set(-.29, 0, .36);
+      const reach = handReach(choni);
+      stage.animate(() => reach(-.29, .22, .36));
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = TAU * i / 8;
+    const man = stage.host.place('pilgrim_herodian', 85 + 4 * Math.cos(a), 112 + 4 * Math.sin(a), 85, 112,
+      wet ? 'cheer' : mode === 'dry' ? 'pray_arms_up' : 'idle', { fixedY: y, elder: mode !== 'dry' || i % 2 === 0 });
+    if (mode !== 'circle') stage.animate(t => { man.head.rotation.x = -.54 + .08 * Math.sin(t + i); });
+  }
+}
+
+function choniThanks(stage: Staging) {
+  const y = HAR_HABAYIS_FLOOR;
+  const { group, head } = heiferBody();
+  group.name = 'Thanksgiving bull';
+  const markings = new PropModel();
+  for (const s of SIGNS) markings.oval('linen', [.068, .21, .26], [s * .29, 1.06, -.14]);
+  group.add(markings.finish('White markings'));
+  stage.put(group, [72, y, 92.8], -1.3);
+  stage.animate(t => { head.rotation.x = .09 * Math.sin(t); });
+  for (const s of SIGNS) {
+    const sage = elder(stage, [72 + s * 1.25, y, 96], [72, 96],
+      s < 0 ? choniName : { en: 'Messenger of Shimon ben Shetach', he: 'שליח שמעון בן שטח' }, true);
+    stage.animate(t => { sage.torso.rotation.x = .12 + .09 * Math.cos(t + s * .4); });
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = i * TAU / 12;
+    stage.actor('pilgrim_herodian', [72 + 6 * Math.cos(a), y, 96 + 5.5 * Math.sin(a)], [72, 96], 'cheer');
+  }
+}
+
+function altarBlock(p: PropModel, x: number, y: number, z: number, index: number) {
+  const shape = new THREE.BoxGeometry(.48, .28, .38, 3, 2, 3);
+  const points = shape.attributes.position;
+  // Perturb by coordinate so coincident vertices on adjacent faces stay together.
+  for (let i = 0; i < points.count; i++) {
+    const a = points.getX(i), b = points.getY(i), c = points.getZ(i);
+    const chip = .013 * Math.sin(53 * a + 27 * b + 38 * c + index);
+    points.setXYZ(i, a + chip, b + .5 * chip, c - chip);
+  }
+  shape.computeVertexNormals();
+  p.add(index % 2 ? 'stone' : 'stonePale', shape.translate(x, y + .14, z));
+}
+
+function stoneCouncil(stage: Staging) {
+  const stones = new PropModel();
+  stones.box('linen', [1.86, .018, 1.16], [0, .009, 0]);
+  for (let i = -17; i <= 17; i++) for (const s of SIGNS)
+    stones.rod('cord', [i * .052, .01, .56 * s], [i * .052, .01, .66 * s], .006);
+  for (let i = 0; i < 5; i++) altarBlock(stones, (i % 3 - (i < 3 ? 1 : .5)) * .54, .02, i < 3 ? -.23 : .23, i);
+  stage.put(stones.finish('Dismantled altar stones on linen'), [-30, AZARAH_FLOOR, -36]);
+  for (let i = 0; i < 6; i++) {
+    const a = i * TAU / 6;
+    const at: Vec3 = [-30 + 3.5 * Math.cos(a), AZARAH_FLOOR, -36 + 3 * Math.sin(a)];
+    const man = stage.actor('kohen_white', at, [-30, -36], 'idle');
+    stage.animate(t => {
+      const speak = Math.max(0, Math.cos(t * .56 - a)) ** 8;
+      man.head.rotation.x = .47 - .37 * speak;
+      man.rightForearm.rotation.x = -.32 - .89 * speak;
+    });
+  }
+}
+
+function stoneStorage(stage: Staging) {
+  const stack = new PropModel();
+  for (let i = 0; i < 8; i++) altarBlock(stack, (i % 4 - 1.5) * .51, Math.floor(i / 4) * .29, -.58, i);
+  stack.box('linen', [2.09, .023, .44], [0, .59, -.58]);
+  stack.box('linen', [2.09, .19, .018], [0, .5, -.36]);
+  stack.box('cedar', [2.65, .09, .08], [0, .82, -.93]);
+  for (const s of SIGNS) stack.box('cedar', [.09, .9, .09], [1.2 * s, .45, -.93]);
+  stage.put(stack.finish('Covered genizah'), [-72, AZARAH_FLOOR, -52]);
+  for (const s of SIGNS) {
+    const x = -72 + s * 1.95;
+    const p = new PropModel();
+    altarBlock(p, 0, 0, 0, s);
+    const support = new PropModel();
+    altarBlock(support, 0, 0, 0, 0);
+    stage.put(support.finish('Lower course'), [x, AZARAH_FLOOR, -51]);
+    const block = stage.put(p.finish('Stone carried in pairs'), [x, AZARAH_FLOOR, -51]);
+    const pair = SIGNS.map(k => {
+      const man = stage.actor('kohen_white', [x + k * 1.28, AZARAH_FLOOR, -51], [x, -51], 'idle');
+      return { man, left: handReach(man, true), right: handReach(man) };
+    });
+    stage.animate((_, t) => {
+      const down = ease((t - 1.3 - s * .6) / 4);
+      block.position.y = AZARAH_FLOOR * AMAH + lerp(.94, .29, down);
+      for (const { man, left, right } of pair) {
+        const bend = down * 1.38;
+        man.torso.rotation.x = bend;
+        const dy = block.position.y - man.root.position.y + .12 - man.torso.position.y;
+        const dz = 1.28 * AMAH - .24;
+        const h = dy * Math.cos(bend) + dz * Math.sin(bend);
+        const reach = dz * Math.cos(bend) - dy * Math.sin(bend);
+        left(.14, h, reach);
+        right(-.14, h, reach);
+      }
+    });
+  }
+}
+
+function wholeStones(stage: Staging) {
+  const sled = new PropModel();
+  for (const s of SIGNS) sled.box('cedar', [2.76, .12, .14], [0, .06, s * .39]);
+  for (let i = -5; i <= 5; i++) sled.box('endgrain', [.22, .055, 1.1], [i * .24, .148, 0]);
+  for (let i = 0; i < 10; i++) {
+    const h = .15 + .046 * Math.cos(i);
+    sled.oval(i % 2 ? 'stonePale' : 'stone', [.225, h, .19 + .03 * Math.sin(i)],
+      [(i % 5 - 2) * .5, .175 + h, i < 5 ? -.26 : .26]);
+  }
+  stage.put(sled.finish('Whole fieldstones on timber sled'), [6, AZARAH_FLOOR, 20]);
+  const ruler = new PropModel();
+  ruler.rod('cedar', [0, -.8, 0], [0, .36, 0], .018);
+  for (let i = -8; i <= 3; i++) ruler.rod('cord', [0, i * .1, 0], [0, i * .1 + .009, 0], .02);
+  const rod = ruler.finish('Wooden measuring rod');
+  for (let i = 0; i < 5; i++) {
+    const a = TAU * i / 5;
+    const man = stage.actor('kohen_white', [6 + 4 * Math.cos(a), AZARAH_FLOOR, 20 + 2.65 * Math.sin(a)], [6, 20], 'idle');
+    carry(stage, man, rod.clone());
+    stage.animate(t => { man.head.rotation.x = .55; man.rightArm.rotation.x = -.63 + .17 * Math.sin(t + i); });
+  }
+}
+
+function whitewashTamid(stage: Staging) {
+  renewedHearth(stage);
+  const brush = new PropModel();
+  brush.rod('cedar', [0, -.24, -.34], [0, .42, 1.30], .022);
+  brush.box('flour', [.36, .16, .105], [0, .42, 1.30]);
+  for (let i = -4; i <= 4; i++) brush.box('linen', [.027, .195, .11], [i * .038, .42, 1.30]);
+  const pole = brush.finish('Linen lime-wash pole');
+  for (const z of [12.7, 14.6]) {
+    const man = stage.actor('kohen_white', [6, AZARAH_FLOOR, z], [3, z], 'idle');
+    // Keep the cloth against the east face of the Sovev throughout each stroke.
+    const handle = stage.grip(pole.clone(), man.root);
+    const reach = handReach(man);
+    stage.animate(t => {
+      const h = .38 + .23 * Math.sin(t * 2 + z);
+      handle.position.set(-.19, man.torso.position.y + h, .49);
+      reach(-.19, h, .49);
+    });
+  }
+  radiance(stage, [3.2, AZARAH_FLOOR + 1.8, 14], 2.2, 2, .25);
+  trumpetPair(stage, Array.from({ length: 6 }, (_, i): Vec3 => [6 + i % 3 * 2, AZARAH_FLOOR, 18 + Math.floor(i / 3) * 2.5]), [-13, 0]);
+}
+
 const scenes = {
+  omer_kidron_reaping: omerHarvest,
+  omer_thirteen_sieves: omerSieves,
+  omer_tenufah_waving: stage => omerWave(stage, false),
+  omer_shtei_halechem: stage => omerWave(stage, true),
+  miracle_straight_smoke: stage => altarMiracle(stage, false),
+  miracle_rain_altar_fire: stage => altarMiracle(stage, true),
+  miracle_standing_prostrating: spaciousBowing,
+  miracle_spotless_azarah: spotlessTables,
+  choni_adar_drought: stage => choniPrayer(stage, 'dry'),
+  choni_chalk_circle: stage => choniPrayer(stage, 'circle'),
+  choni_rain_of_blessing: stage => choniPrayer(stage, 'rain'),
+  choni_thanksgiving_mount: choniThanks,
+  chashmonaim_stone_council: stoneCouncil,
+  chashmonaim_moked_storage: stoneStorage,
+  chashmonaim_new_whole_stones: wholeStones,
+  chashmonaim_whitewash_tamid: whitewashTamid,
   gamla_boxwood_lots: stage => gamlaLots(stage, 'wood'),
   gamla_golden_lots: stage => gamlaLots(stage, 'gift'),
   gamla_yom_kippur_draw: stage => gamlaLots(stage, 'draw'),

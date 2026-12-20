@@ -6,7 +6,7 @@
 
 ---
 
-## Already Implemented Stories (65 Stories — Do Not Duplicate)
+## Already Implemented Stories (69 Stories — Do Not Duplicate)
 
 Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src/data/storiesExtraEarly.ts`](../src/data/storiesExtraEarly.ts), and [`src/data/storiesExtraLater.ts`](../src/data/storiesExtraLater.ts):
 
@@ -47,48 +47,52 @@ Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src
 | 33 | `shimon_hatzaddik` | Shimon HaTzaddik’s Forty Years of Miracles | `bayis_sheni_ezra` | `stories.ts` |
 | 34 | `shimon_alexander` | Shimon HaTzaddik & Alexander the Great at the Gates | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
 | 35 | `chanukah_menorah` | Chashmonaim Purify the Temple & Oil Miracle | `bayis_sheni_ezra` | `stories.ts` |
-| 36 | `nikanor_doors` | The Miracle of Nikanor’s Bronze Doors | `bayis_sheni` | `storiesExtraLater.ts` |
-| 37 | `terumas_hadeshen_payis` | The *Terumas HaDeshen* Race & Birth of the *Payis* Lottery | `bayis_sheni` | `storiesExtraLater.ts` |
-| 38 | `helene_golden_nivreshes` | Helene HaMalkah’s Golden *Nivreshes* & *Sotah* Tablet | `bayis_sheni` | `storiesExtraLater.ts` |
-| 39 | `ben_katin_kiyor_wheel` | Ben Katin’s Twelve-Spigot *Kiyor* & Immersion Wheel | `bayis_sheni` | `storiesExtraLater.ts` |
-| 40 | `yehoshua_ben_gamla_kalpi` | Yehoshua ben Gamla’s Golden *Kalpi* Lots | `bayis_sheni` | `storiesExtraLater.ts` |
-| 41 | `beis_garmu_avtinas` | Beis Garmu & Beis Avtinas — Artisans Who Guarded Sacred Craft | `bayis_sheni` | `storiesExtraLater.ts` |
-| 42 | `ben_kamtzar_yishmael_pabi` | Ben Kamtzar & Yishmael ben Pabi (Four-Letter Writing & High Priesthood) | `bayis_sheni` | `storiesExtraLater.ts` |
-| 43 | `nakdimon_twelve_cisterns` | Nakdimon ben Gurion & the Twelve Water Cisterns | `bayis_sheni` | `storiesExtraLater.ts` |
-| 44 | `sanhedrin_gazis` | The Sanhedrin of Seventy-One in Lishkas HaGazis | `bayis_sheni` | `storiesExtraLater.ts` |
-| 45 | `parah_adumah` | The Parah Adumah Procession Across the Eastern Causeway | `bayis_sheni` | `storiesExtraLater.ts` |
-| 46 | `hakhel_king` | Hakhel — The King Reads the Torah in Ezras Nashim | `bayis_sheni` | `storiesExtraLater.ts` |
-| 47 | `agrippas_bikkurim` | King Agrippas Carrying His Bikkurim Basket | `bayis_sheni` | `stories.ts` |
-| 48 | `esrog_nisuch` | The Esrogim of Sukkos — Nisuch HaMayim | `bayis_sheni` | `stories.ts` |
-| 49 | `rabban_gamliel_shohevah` | Rabban Shimon ben Gamliel & The Eight Torches | `bayis_sheni` | `stories.ts` |
-| 50 | `hillel_simchas_hashoevah` | Hillel’s *Simchas Beis HaSho’evah*: “If I Am Here, All Are Here!” | `bayis_sheni` | `storiesExtraLater.ts` |
-| 51 | `hillel_pesach_shabbos` | Hillel & the *Pesach* on Shabbos | `bayis_sheni` | `storiesExtraLater.ts` |
-| 52 | `bava_ben_buta_semichah` | Bava ben Buta’s 3,000 Sheep & *Semichah* on Yom Tov | `bayis_sheni` | `storiesExtraLater.ts` |
-| 53 | `yochanan_bas_kol` | Yochanan Kohen Gadol & the *Bas Kol* From *Kodesh HaKodashim* | `bayis_sheni` | `storiesExtraLater.ts` |
-| 54 | `rabbi_yishmael_lifnai` | Rabbi Yishmael ben Elisha Entering *Lifnai VeLifnim* | `bayis_sheni` | `storiesExtraLater.ts` |
-| 55 | `kamtza_bar_kamtza` | Kamtza & Bar Kamtza’s Blemished Offering | `bayis_sheni` | `storiesExtraLater.ts` |
-| 56 | `dir_haeitzim_aron` | The Broken Floor Tile in *Lishkas Dir HaEitzim* | `bayis_sheni` | `storiesExtraLater.ts` |
-| 57 | `yochanan_ben_zakkai_doors` | Rabban Yochanan ben Zakkai & the Doors Opening Themselves | `bayis_sheni` | `storiesExtraLater.ts` |
-| 58 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 59 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 60 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 61 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 62 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
-| 63 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
-| 64 | `yechezkel_measuring_reed` | *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed | `bayis_shlishi` | `storiesExtraLater.ts` |
-| 65 | `yechezkel_healing_river` | The River of Healing Flowing to the Dead Sea | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 36 | `chashmonaim_altar_stones` | The *Chashmonaim* & the *Beis HaMoked* Altar Stones | `bayis_sheni_ezra` | `storiesExtraLater.ts` |
+| 37 | `nikanor_doors` | The Miracle of Nikanor’s Bronze Doors | `bayis_sheni` | `storiesExtraLater.ts` |
+| 38 | `terumas_hadeshen_payis` | The *Terumas HaDeshen* Race & Birth of the *Payis* Lottery | `bayis_sheni` | `storiesExtraLater.ts` |
+| 39 | `helene_golden_nivreshes` | Helene HaMalkah’s Golden *Nivreshes* & *Sotah* Tablet | `bayis_sheni` | `storiesExtraLater.ts` |
+| 40 | `ben_katin_kiyor_wheel` | Ben Katin’s Twelve-Spigot *Kiyor* & Immersion Wheel | `bayis_sheni` | `storiesExtraLater.ts` |
+| 41 | `yehoshua_ben_gamla_kalpi` | Yehoshua ben Gamla’s Golden *Kalpi* Lots | `bayis_sheni` | `storiesExtraLater.ts` |
+| 42 | `beis_garmu_avtinas` | Beis Garmu & Beis Avtinas — Artisans Who Guarded Sacred Craft | `bayis_sheni` | `storiesExtraLater.ts` |
+| 43 | `ben_kamtzar_yishmael_pabi` | Ben Kamtzar & Yishmael ben Pabi (Four-Letter Writing & High Priesthood) | `bayis_sheni` | `storiesExtraLater.ts` |
+| 44 | `nakdimon_twelve_cisterns` | Nakdimon ben Gurion & the Twelve Water Cisterns | `bayis_sheni` | `storiesExtraLater.ts` |
+| 45 | `omer_night_harvest` | The *Omer* Night Harvest & *Shtei HaLechem* Miracle | `bayis_sheni` | `storiesExtraLater.ts` |
+| 46 | `ten_miracles_mikdash` | The Ten Open Miracles of the Beis HaMikdash | `bayis_sheni` | `storiesExtraLater.ts` |
+| 47 | `choni_hameagel_rain` | Choni HaMe’agel & the *Mishnah Ta’anis* Rain Prayer | `bayis_sheni` | `storiesExtraLater.ts` |
+| 48 | `sanhedrin_gazis` | The Sanhedrin of Seventy-One in Lishkas HaGazis | `bayis_sheni` | `storiesExtraLater.ts` |
+| 49 | `parah_adumah` | The Parah Adumah Procession Across the Eastern Causeway | `bayis_sheni` | `storiesExtraLater.ts` |
+| 50 | `hakhel_king` | Hakhel — The King Reads the Torah in Ezras Nashim | `bayis_sheni` | `storiesExtraLater.ts` |
+| 51 | `agrippas_bikkurim` | King Agrippas Carrying His Bikkurim Basket | `bayis_sheni` | `stories.ts` |
+| 52 | `esrog_nisuch` | The Esrogim of Sukkos — Nisuch HaMayim | `bayis_sheni` | `stories.ts` |
+| 53 | `rabban_gamliel_shohevah` | Rabban Shimon ben Gamliel & The Eight Torches | `bayis_sheni` | `stories.ts` |
+| 54 | `hillel_simchas_hashoevah` | Hillel’s *Simchas Beis HaSho’evah*: “If I Am Here, All Are Here!” | `bayis_sheni` | `storiesExtraLater.ts` |
+| 55 | `hillel_pesach_shabbos` | Hillel & the *Pesach* on Shabbos | `bayis_sheni` | `storiesExtraLater.ts` |
+| 56 | `bava_ben_buta_semichah` | Bava ben Buta’s 3,000 Sheep & *Semichah* on Yom Tov | `bayis_sheni` | `storiesExtraLater.ts` |
+| 57 | `yochanan_bas_kol` | Yochanan Kohen Gadol & the *Bas Kol* From *Kodesh HaKodashim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 58 | `rabbi_yishmael_lifnai` | Rabbi Yishmael ben Elisha Entering *Lifnai VeLifnim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 59 | `kamtza_bar_kamtza` | Kamtza & Bar Kamtza’s Blemished Offering | `bayis_sheni` | `storiesExtraLater.ts` |
+| 60 | `dir_haeitzim_aron` | The Broken Floor Tile in *Lishkas Dir HaEitzim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 61 | `yochanan_ben_zakkai_doors` | Rabban Yochanan ben Zakkai & the Doors Opening Themselves | `bayis_sheni` | `storiesExtraLater.ts` |
+| 62 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 63 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 64 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 65 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 66 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
+| 67 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 68 | `yechezkel_measuring_reed` | *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 69 | `yechezkel_healing_river` | The River of Healing Flowing to the Dead Sea | `bayis_shlishi` | `storiesExtraLater.ts` |
 
-> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98**, Ranks #5–#8 in **Pass #99**, Ranks #9–#12 in **Pass #100**, Ranks #13–#16 in **Pass #101** (marking Tier-1 **14/14 100% COMPLETE!**), Ranks #17–#20 in **Pass #102**, Ranks #21–#24 in **Pass #103**, Ranks #25–#28 in **Pass #104** (marking **100% OF BOTH TIER 1 (14/14) AND TIER 2 (14/14) COMPLETE**), Ranks #29–#32 in **Pass #105** (launching Tier 3 and marking **100% OF ALL MISHKAN AND SHILOH ROADMAP STORIES COMPLETE**), Ranks #33–#36 in **Pass #106** (marking **100% OF ALL MISHKAN, SHILOH & BAYIS RISHON TIER 1–3 STORIES COMPLETE**), and Ranks #37–#40 in **Pass #107** (marking **100% OF ALL TIER 1, TIER 2 & TIER 3 STORIES COMPLETE [40/40] = 65 STORIES!**); every single one of the **12 remaining queued stories** (Ranks #41–#52) covers a distinct episode from the 65 already built.
+> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98**, Ranks #5–#8 in **Pass #99**, Ranks #9–#12 in **Pass #100**, Ranks #13–#16 in **Pass #101** (marking Tier-1 **14/14 100% COMPLETE!**), Ranks #17–#20 in **Pass #102**, Ranks #21–#24 in **Pass #103**, Ranks #25–#28 in **Pass #104** (marking **100% OF BOTH TIER 1 (14/14) AND TIER 2 (14/14) COMPLETE**), Ranks #29–#32 in **Pass #105** (launching Tier 3 and marking **100% OF ALL MISHKAN AND SHILOH ROADMAP STORIES COMPLETE**), Ranks #33–#36 in **Pass #106** (marking **100% OF ALL MISHKAN, SHILOH & BAYIS RISHON TIER 1–3 STORIES COMPLETE**), Ranks #37–#40 in **Pass #107** (marking **100% OF ALL TIER 1, TIER 2 & TIER 3 STORIES COMPLETE [40/40]**), and Ranks #41–#44 in **Pass #108** (launching Tier 4 → **69 STORIES!**); every single one of the **8 remaining queued stories** (Ranks #45–#52) covers a distinct episode from the 69 already built.
 
 ---
 
-## Master Catalog: 52 Primary-Source Stories (40 Implemented in Passes #98–#107 · 12 Queued, Next: Rank #41 — 100% OF ALL TIER 1, TIER 2 & TIER 3 STORIES COMPLETE [40/40]!)
+## Master Catalog: 52 Primary-Source Stories (44 Implemented in Passes #98–#108 · 8 Queued, Next: Rank #45 — Tier-4 Launched [44/52]!)
 
-Era distribution across the 52 catalog stories (40 implemented in Passes #98–#107 · 12 remaining queued):
+Era distribution across the 52 catalog stories (44 implemented in Passes #98–#108 · 8 remaining queued):
 - **Mishkan** (7 total: 7 implemented in Passes #98–#99 & #105, 0 queued — **100% COMPLETE!**)
 - **Shiloh / Nov / Givon** (6 total: 5 implemented in Passes #98, #101–#102 & #105 — **100% of pure Shiloh/Nov/Givon stories complete!**; 1 queued: Rank #49 Ramah blueprint preview → *Bayis Rishon*)
 - **Bayis Rishon** (11 total: 10 implemented in Passes #98–#99, #101–#103 & #106 — **100% of Tier 1–3 Bayis Rishon stories complete!**; 1 queued: Rank #48)
-- **Bayis Sheni — Ezra & Herod** (24 total: 16/24 implemented in Passes #99–#100, #103–#104 & #106–#107, 8 queued: 2 `bayis_sheni_ezra`, 6 `bayis_sheni`)
+- **Bayis Sheni — Ezra & Herod** (24 total: 20/24 implemented in Passes #99–#100, #103–#104 & #106–#108, 4 queued: 1 `bayis_sheni_ezra`, 3 `bayis_sheni`)
 - **Bayis Shlishi** (4 total: 2 implemented in Passes #100–#101, 2 queued)
 
 ---
@@ -441,31 +445,35 @@ Era distribution across the 52 catalog stories (40 implemented in Passes #98–#
 
 ---
 
-### Tier 4 — Deep Gems & Specialized Chronicles (Ranks 41–52)
+### Tier 4 — Deep Gems & Specialized Chronicles (Ranks 41–52 · #41–#44 Implemented, Next: #45)
 
-#### Rank #41 — The *Omer* Night Harvest & *Shtei HaLechem* Miracle
+#### Rank #41 — The *Omer* Night Harvest & *Shtei HaLechem* Miracle `[IMPLEMENTED — Pass #108]`
+- **StoryId:** `omer_night_harvest`
 - **Era:** `bayis_sheni`
-- **Primary Citations:** *Menachos* 65a–b, 68b, 76b · *Mishnah Menachos* 10:3–4 · *Avos* 5:5
+- **Primary Citations:** *Mishnah Menachos* 10:3–4 · *Menachos* 62a, 65a–b, 68a–b, 76b · *Mishnah Avos* 5:5
 - **3D Location:** *Kidron* barley field outside the eastern wall → *Azarah* wind-sifting sieve & *Mizbeach* southwest corner.
-- **Storyboard (3 scenes):** (1) Torchlit procession descends past the eastern valley on the night after Pesach: *“Has this sun set? — Yes! With this sickle? — Yes! On this Shabbos? — Yes!”*; (2) Thirteen fine sieves sift the glowing fresh barley flour inside the bright morning *Azarah*; (3) *Tenufah* waving of the *Omer* before the *Mizbeach* opens blessing across every field in Israel.
+- **Storyboard (4 scenes — expanded in Pass #108 to 4 scenes):** (1) Torchlit procession descends past the eastern valley after the first day of Pesach in great public fanfare to refute the Boethusians: *“Has this sun set? — Yes! With this sickle? — Yes! In this basket? — Yes! On this Shabbos? — Yes!”*; (2) Parching the fresh barley in a perforated iron pan (*avuv menukav*), grinding, and passing the flour through thirteen sieves in the sunlit *Azarah* to yield one pure *issaron*; (3) *Tenufah* waving in all four compass directions and up/down (*Menachos* 62a) plus *hagashah* at the *Mizbeach* southwest corner, permitting *chadash* across Israel; (4) Linking the barley *Omer* to *Shtei HaLechem* of new wheat fifty days later on Shavuos and *Avos* 5:5’s open miracle that neither offering ever became disqualified.
 
-#### Rank #42 — The Ten Open Miracles of the Beis HaMikdash (*Avos* 5:5)
+#### Rank #42 — The Ten Open Miracles of the Beis HaMikdash (*Avos* 5:5) `[IMPLEMENTED — Pass #108]`
+- **StoryId:** `ten_miracles_mikdash`
 - **Era:** `bayis_sheni`
-- **Primary Citations:** *Mishnah Avos* 5:5 · *Yoma* 21a–b · *Bava Basra* 99a
+- **Primary Citations:** *Mishnah Avos* 5:5 · *Yoma* 21a–b · *Bava Basra* 99a · *Rambam, Commentary on Mishnah Avos* 5:5
 - **3D Location:** Fast vignette tour across *Beis HaMitbachayim*, *Mizbeach* smoke column, *Nikanor* crowd space, *Ulam* floor, and *Har HaBayis* stone court.
-- **Storyboard (4 scenes):** (1) Wind blows strongly around the city yet the white Altar smoke pillar rises laser-straight into Heaven; (2) Rain pours over Jerusalem yet never extinguishes the roaring Altar woodpile; (3) Pilgrims pack tightly shoulder-to-shoulder standing, yet when they prostrate *“omdim tzefufim u’mishtachavim revachim”*, every person magically has four amos of open stone around them; (4) Morning breeze sweeps the marble *Azarah* spotless, leaving zero flies or spoiled meat.
+- **Storyboard (4 scenes):** (1) Wind sweeps strongly across Jerusalem yet the Altar smoke pillar rises straight as a palm tree, and winter rain never extinguishes the roaring Altar woodpile (*Yoma* 21b); (2) Pilgrims stand packed shoulder-to-shoulder, yet when they prostrate *“omdim tzefufim u’mishtachavim revachim”*, four amos of open space appear around every person so no one overhears his neighbor’s confession (*Yoma* 21a); (3) No fly is ever seen in *Beis HaMitbachayim* and sacrificial meat never spoils (*Avos* 5:5); (4) Daily miracles extend from the Sanctuary across Jerusalem, where no one ever said *"The place is too cramped for me to lodge in Jerusalem"* (*Rambam on Avos* 5:5).
 
-#### Rank #43 — Choni HaMe’agel & the *Mishnah Ta’anis* Rain Prayer
+#### Rank #43 — Choni HaMe’agel & the *Mishnah Ta’anis* Rain Prayer `[IMPLEMENTED — Pass #108]`
+- **StoryId:** `choni_hameagel_rain`
 - **Era:** `bayis_sheni`
 - **Primary Citations:** *Mishnah Ta’anis* 3:8 · *Ta’anis* 23a
 - **3D Location:** Open outer *Har HaBayis* southern esplanade overlooking the dry Judean hills, transitioning to lush rain showers & *Hallel*.
-- **Storyboard (3 scenes):** (1) Drought grips Adar as elders stand anxious beneath the harsh midday sun of Har HaBayis; (2) Choni draws a simple chalk circle on the dusty flagstone and stands calmly within it like a beloved child pleading before his Father; (3) Gentle drops swell into soaking rain until the crowd climbs to the higher steps of the Temple Mount singing *Nishmas* and offering a thanksgiving bull.
+- **Storyboard (4 scenes — expanded in Pass #108 to 4 scenes):** (1) Late Adar drought grips the land as Choni draws a circle (*ugah*) on the flagstone and pleads calmly like a cherished child before his Father (*k’ven ha’mischatei al aviv*); (2) Asking neither for meager drops nor violent torrents, Choni prays for *gishmei ratzon, berachah u’nedavah* — rains of goodwill, blessing, and generosity; (3) When the valleys overflow and Jerusalemites ascend to *Har HaBayis*, Choni requests a *par hoda’ah* (thanksgiving bull), teaching we do not pray away an excess of blessing while still praying for measured mercy; (4) Shimon ben Shetach’s famous tribute (*Mishlei* 23:25) crowns the sunlit hills as clouds part over thriving fields.
 
-#### Rank #44 — The *Chashmonaim* & the *B’nei* Altar *Beis HaMoked* Dedication Feast
+#### Rank #44 — The *Chashmonaim* & the *B’nei* Altar *Beis HaMoked* Dedication Feast `[IMPLEMENTED — Pass #108]`
+- **StoryId:** `chashmonaim_altar_stones`
 - **Era:** `bayis_sheni_ezra`
-- **Primary Citations:** *Mishnah Middos* 1:6 · *Avodah Zarah* 52b · *Megillas Ta’anis* (23 Cheshvan) · *Rambam, Beis HaBechirah* 1:17
-- **3D Location:** *Beis HaMoked* northwest chamber & newly quarried whole-stone *Mizbeach HaOlah*.
-- **Storyboard (3 scenes):** *(Distinct from `chanukah_menorah`, focusing strictly on halachic altar sanctity!)* (1) Halachic council in the *Azarah* debates whether defiled altar stones may be reused, smashed, or buried — deciding gently to store them in dignity; (2) Pure untouched fieldstones unscarred by iron rise course by course into a brand-new 32 × 32 *Mizbeach*; (3) Whitewashed with glistening chalk, the Altar welcomes renewed *Tamid* fires while the stored stones wait peacefully in *Beis HaMoked* for Eliyahu HaNavi.
+- **Primary Citations:** *Mishnah Middos* 1:6, 3:4 · *Avodah Zarah* 52b · *Megillas Ta’anis* (23 Cheshvan) · *Rambam, Beis HaBechirah* 1:14–17
+- **3D Location:** *Beis HaMoked* northeast chamber (*Middos* 1:6) & newly quarried whole-stone *Mizbeach HaOlah*.
+- **Storyboard (4 scenes — expanded in Pass #108 to 4 scenes):** *(Distinct from `chanukah_menorah`, focusing strictly on halachic altar sanctity!)* (1) Halachic council in the *Azarah* cites *“u’va’u vah paritzim v’chileluha”* (*Avodah Zarah* 52b), deciding neither to reuse nor destroy the defiled Altar stones, but to store them in honored *genizah* inside the northeast chamber of *Beis HaMoked* (*Middos* 1:6); (2) Virgin whole stones (*avanim sheleimos*) unscarred by iron rise course by course into a brand-new 32 × 32 *Mizbeach* (*Middos* 3:4; *Beis HaBechirah* 1:14–17); (3) Kohanim whitewash the Altar with lime using a linen cloth rather than an iron trowel, honoring the Altar that lengthens human life; (4) Celebrating 23 Cheshvan (*Megillas Ta’anis*) as renewed *Tamid* fires welcome pure service while the stored stones rest peacefully in *Beis HaMoked*.
 
 #### Rank #45 — *Sha’ar Nikanor* & the *Sotah* / *Metzora* / *Yoledes* Threshold
 - **Era:** `bayis_sheni`
@@ -529,5 +537,6 @@ Era distribution across the 52 catalog stories (40 implemented in Passes #98–#
 8. **Wave 8 (`[IMPLEMENTED — Pass #105]` — Tier-3 Launch & 100% of All Mishkan & Shiloh Roadmap Stories Complete! All 4 expanded to 4 scenes):** Ranks **#29** (`eldad_meidad_elders`), **#30** (`miriam_ohel_moed`), **#31** (`tzelofchad_daughters`), **#32** (`yehoshua_shiloh_lots`).
 9. **Wave 9 (`[IMPLEMENTED — Pass #106]` — 100% of ALL Mishkan, Shiloh & Bayis Rishon Tier 1–3 Stories Complete! #34, #35 & #36 expanded to 4 scenes):** Ranks **#33** (`david_aron_jerusalem`), **#34** (`terumas_hadeshen_payis`), **#35** (`helene_golden_nivreshes`), **#36** (`ben_katin_kiyor_wheel`).
 10. **Wave 10 (`[IMPLEMENTED — Pass #107]` — 100% OF ALL TIER 1, TIER 2 & TIER 3 STORIES COMPLETE [40/40]! #37, #38 & #39 expanded to 4 scenes):** Ranks **#37** (`yehoshua_ben_gamla_kalpi`), **#38** (`beis_garmu_avtinas`), **#39** (`ben_kamtzar_yishmael_pabi`), **#40** (`nakdimon_twelve_cisterns`).
-11. **Next Wave (Wave 11 — Tier-4 Launch):** Ranks **#41** (The *Omer* Night Harvest & *Shtei HaLechem* Miracle), **#42** (The Ten Open Miracles of the Beis HaMikdash), **#43** (Choni HaMe’agel & the *Mishnah Ta’anis* Rain Prayer), **#44** (The *Chashmonaim* & the *B’nei* Altar *Beis HaMoked* Dedication Feast).
-12. **Waves 12–13 (Complete Primary-Source Encyclopedia):** Remaining Tier 4 stories (#45–#52).
+11. **Wave 11 (`[IMPLEMENTED — Pass #108]` — Tier-4 Launch [44/52] = 69 Stories! #41, #43 & #44 expanded to 4 scenes):** Ranks **#41** (`omer_night_harvest`), **#42** (`ten_miracles_mikdash`), **#43** (`choni_hameagel_rain`), **#44** (`chashmonaim_altar_stones`).
+12. **Next Wave (Wave 12 — Tier-4 Continuation):** Ranks **#45** (*Sha’ar Nikanor* & the *Sotah* / *Metzora* / *Yoledes* Threshold), **#46** (The *Tzitz* & *Choshen* — Kohen Gadol’s Morning Dressing), **#47** (*Sefiras HaShekel* — The Half-Shekel Vault & *Terumas HaLishkah*), **#48** (*Parashas HaMelech* — The Royal *Shalmei Simchah* & *Sotah* / *Sefer Torah* Scroll).
+13. **Wave 13 (Complete Primary-Source Encyclopedia):** Final Tier-4 stories (#49–#52).

@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.7',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Stories: The Omer Night Harvest, Ten Miracles of the Beis HaMikdash, Choni HaMe’agel & the Chashmonaim’s Stored Altar Stones',
+      he: 'ארבעה סיפורים חדשים בתלת־ממד: קציר העומר בלילה, עשרה ניסים בבית המקדש, חוני המעגל ואבני המזבח הגנוזות של החשמונאים',
+    },
+    en: [
+      'The Omer Night Harvest & Shtei HaLechem: join the torchlit Pesach-night barley reaping dialogue, thirteen fine morning sieves, Tenufah waving and bringing near at the Altar, and the two Shavuos wheat loaves fifty days later.',
+      'The Ten Open Miracles of the Beis HaMikdash: watch the Altar smoke rise unbroken against Jerusalem’s winds, rain fall without quenching the Altar fire, crowded festival worshippers prostrate with ample room, and the spotless Azarah.',
+      'Choni HaMe’agel & the Rain Prayer: stand on the parched southern esplanade as Choni draws a circle on the flagstones and pleads for rains of goodwill and blessing, followed by thanksgiving on the Temple Mount.',
+      'The Chashmonaim & the Stored Altar Stones: witness the Kohanim’s halachic council over the defiled Altar blocks, their respectful storage in Beis HaMoked, virgin whole stones untouched by iron, and the whitewashed Altar welcoming the renewed Tamid flame.',
+    ],
+    he: [
+      'קציר העומר בלילה ושתי הלחם: הצטרפו לקציר השעורים לאור הלפידים במוצאי יום טוב ראשון של פסח, לניפוי בשלוש־עשרה נפות בבוקר, לתנופה ולהגשה במזבח, ולשתי הלחם בחג השבועות כעבור חמישים יום.',
+      'עשרה ניסים שנעשו לאבותינו בבית המקדש: צפו בעמוד העשן העולה בלי להתפזר ברוח, בגשם שאינו מכבה את אש המערכה, בהמוני העולים העומדים צפופים ומשתחווים רווחים, ובטהרת העזרה הנקייה.',
+      'חוני המעגל ותפילת הגשמים: עמדו ברחבה הדרומית בימי הבצורת כשחוני עג עוגה באבן ומתפלל לגשמי רצון ברכה ונדבה, ועד להודאה בהר הבית.',
+      'אבני המזבח הגנוזות של החשמונאים: צפו בהתייעצות הכהנים על אבני המזבח ששוקצו, בגניזתן בכבוד בבית המוקד, בהבאת אבנים שלמות שלא הונף עליהן ברזל, ובמזבח המלובן המקבל את אש התמיד המחודשת.',
+    ],
+  },
+  {
     version: '1.10.6',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

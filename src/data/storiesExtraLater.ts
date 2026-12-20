@@ -10,6 +10,88 @@
 import type { TanachStorySpec } from './stories';
 
 export const LATER_EXTRA_STORIES = {
+  chashmonaim_altar_stones: {
+    id: 'chashmonaim_altar_stones',
+    title: { en: 'The Chashmonaim & the Stored Altar Stones', he: 'אבני המזבח הגנוזות בבית המוקד' },
+    sourceBadge: { en: 'Mishnah Middos 1:6 · Avodah Zarah 52b · Rambam, Beis HaBechirah 1:17', he: 'משנה מידות א׳, ו׳ · עבודה זרה נ״ב ע״ב · רמב״ם בית הבחירה א׳, י״ז' },
+    // Middos 1:6: the stones lay in the northeast chamber of Beis HaMoked. The model of Ezra’s Temple has no Beis HaMoked, so scene 2 is staged on the open northern floor of the Azarah.
+    // Megillas Ta’anis, 25 Kislev: the Chashmonaim built the Altar and whitewashed it with lime. The gloss on 23 Marcheshvan speaks of stones put away until Eliyahu comes.
+    scenes: [
+      {
+        id: 'chashmonaim_stone_council',
+        era: 'bayis_sheni_ezra',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'What Should Be Done With the Stones?', he: '״היכי נעביד?״' },
+        narration: {
+          en: 'The Greek kings have defiled the stones of the Mizbeach. The Chashmonaim ask what can be done. If they break the stones, the stones will not be whole, as the Torah requires for the Mizbeach. If they cut them, iron will be lifted over them, which the Torah forbids. And stones that served Hashem should not be put to ordinary use.',
+          he: 'מלכי יוון שיקצו את אבני המזבח, ובני חשמונאי דנים מה לעשות בהן. אם ישברו אותן, לא יהיו עוד ״אבנים שלמות״ כפי שאמרה תורה. אם ינסרו אותן, יעברו על ״לא תניף עליהם ברזל״. ואבנים ששימשו לגבוה, אין זה מן הראוי שישתמש בהן הדיוט.',
+        },
+        citation: { en: 'Avodah Zarah 52b · Devarim 27:5–6', he: 'עבודה זרה נ״ב ע״ב · דברים כ״ז, ה׳–ו׳' },
+        sourceId: 'sheni_beis_hamoked',
+        glide: [
+          { t: 0, pos: [-44, 22.8, -50], target: [-30, 17.8, -36], fov: 54 },
+          { t: 10, pos: [-40, 20.8, -46], target: [-30, 18, -36], fov: 52 },
+        ],
+      },
+      {
+        id: 'chashmonaim_moked_storage',
+        era: 'bayis_sheni_ezra',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Stored in the Northeast Chamber', he: '״בה גנזו בני חשמונאי את אבני המזבח״' },
+        narration: {
+          en: 'Beis HaMoked has four small chambers. In the northeast one the Chashmonaim put away the stones of the Mizbeach with respect. Megillas Ta’anis tells of stones kept until Eliyahu comes and says whether they are tamei or tahor. This model has no Beis HaMoked for that time, so the stones are shown in the north of the Azarah.',
+          he: 'ארבע לשכות היו בבית המוקד. ״מזרחית צפונית, בה גנזו בני חשמונאי את אבני המזבח ששיקצום מלכי יוון״. במגילת תענית מסופר על אבנים שהונחו ״עד שיבוא אליהו ויעיד עליהם אם טמאות ואם טהורות״. בדגם של ימי עזרא אין בית המוקד, ולכן האבנים מוצגות כאן בצפון העזרה.',
+        },
+        citation: { en: 'Mishnah Middos 1:6 · Avodah Zarah 52b · Megillas Ta’anis, 23 Marcheshvan', he: 'משנה מידות א׳, ו׳ · עבודה זרה נ״ב ע״ב · מגילת תענית, כ״ג במרחשוון' },
+        sourceId: 'sheni_beis_hamoked',
+        glide: [
+          { t: 0, pos: [-57, 22.6, -39.5], target: [-72, 17.8, -52], fov: 54 },
+          { t: 10, pos: [-61, 20.8, -43], target: [-72, 18, -52], fov: 52 },
+        ],
+      },
+      {
+        id: 'chashmonaim_new_whole_stones',
+        era: 'bayis_sheni_ezra',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Whole Stones, Untouched by Iron', he: '״אבנים שלמות שלא הונף עליהן ברזל״' },
+        narration: {
+          en: 'New stones are dug from deep, untouched soil. The Kohanim check each one, because a chip or the touch of iron makes it unfit. The Mishnah explains: iron was made to shorten a person’s life, and the Mizbeach was made to lengthen it. What shortens should not be lifted over what lengthens.',
+          he: 'חופרים ״למטה מן הבתולה״ ומביאים אבנים חדשות ושלמות. הכהנים בודקים כל אבן, שהרי הברזל פוסל בנגיעה, ופגימה פוסלת. ״הברזל נברא לקצר ימיו של אדם, והמזבח נברא להאריך ימיו של אדם. אינו בדין שיונף המקצר על המאריך״.',
+        },
+        citation: { en: 'Mishnah Middos 3:4 · Devarim 27:5–6 · Rambam, Beis HaBechirah 1:14–16', he: 'משנה מידות ג׳, ד׳ · דברים כ״ז, ה׳–ו׳ · רמב״ם הלכות בית הבחירה א׳, י״ד–ט״ז' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [19, 22.8, 31], target: [6, 18, 20], fov: 54 },
+          { t: 10, pos: [15, 20.8, 27.5], target: [6, 18, 20], fov: 52 },
+        ],
+      },
+      {
+        id: 'chashmonaim_whitewash_tamid',
+        era: 'bayis_sheni_ezra',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'White With Lime and Ready for the Tamid', he: '״ובנו את המזבח ושדוהו בשיד״' },
+        narration: {
+          en: 'The Chashmonaim build the Mizbeach and whiten it with lime. The Mishnah teaches that no iron trowel may be used for this, so that iron will not touch a stone and make it unfit. A cloth is used instead. Now the Mizbeach is pure, and the Tamid is offered on it again.',
+          he: 'בית חשמונאי נכנסים להיכל, ״ובנו את המזבח ושדוהו בשיד״. את הסיד מורחים במפה ולא ״בכפיס של ברזל, שמא ייגע וייפסל״. המזבח עומד בטהרתו, והתמיד קרב עליו שוב.',
+        },
+        citation: { en: 'Megillas Ta’anis, 25 Kislev · Mishnah Middos 3:4', he: 'מגילת תענית, כ״ה בכסלו · משנה מידות ג׳, ד׳' },
+        sourceId: 'avodah_mizbeach',
+        glide: [
+          { t: 0, pos: [19, 22.6, 24], target: [4, 18.4, 13], fov: 54 },
+          { t: 10, pos: [16, 29, 28], target: [-13, 24.5, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
   nikanor_doors: {
     id: 'nikanor_doors',
     title: {
@@ -767,6 +849,254 @@ export const LATER_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [114, 12, 141], target: [100, 3, 122], fov: 54 },
           { t: 10, pos: [107, 8.5, 137], target: [100, 3.6, 122], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  omer_night_harvest: {
+    id: 'omer_night_harvest',
+    title: { en: 'The Omer Night Harvest & Shtei HaLechem', he: 'קציר העומר בלילה ושתי הלחם' },
+    sourceBadge: { en: 'Mishnah Menachos 10:3–4 · Menachos 65a–b, 76b · Avos 5:5', he: 'משנה מנחות י׳, ג׳–ד׳ · מנחות ס״ה ע״א–ע״ב, ע״ו ע״ב · אבות ה׳, ה׳' },
+    // Tosefta Menachos 10 puts the barley field in Nachal Kidron. It is staged on the eastern side of Har HaBayis, not planted there.
+    // Mishnah Menachos 5:6 and Rambam, Temidin 7:12: the Omer is waved on the east, then brought near the southwest corner. Scene 3 shows the southwest corner.
+    // The engine has no separate night preset. Night scenes use `twilight`.
+    scenes: [
+      {
+        id: 'omer_kidron_reaping',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: '“Shall I Reap?” “Reap!”', he: '״אקצור?״ ״קצור!״' },
+        narration: {
+          en: 'It is the night after the first day of Pesach. Crowds from the nearby towns gather at a barley field in the Kidron valley, shown here beside the eastern approach. “Has the sun set?” “Yes!” “With this sickle?” “Yes!” “In this basket?” “Yes!” On Shabbos he also asks, “On this Shabbos?” “Yes!” “Shall I reap?” “Reap!” Each question is asked three times.',
+          he: 'מוצאי יום טוב הראשון של פסח. בני העיירות הסמוכות מתכנסים אצל שדה שעורים בנחל קדרון, וכאן הוא מוצג ליד הגישה המזרחית. ״בא השמש?״ ״הין!״ ״מגל זו?״ ״הין!״ ״קופה זו?״ ״הין!״ ובשבת שואל גם: ״שבת זו?״ ״הין!״ ״אקצור?״ ״קצור!״ שלוש פעמים על כל דבר ודבר.',
+        },
+        citation: { en: 'Mishnah Menachos 10:3 · Menachos 65a · Tosefta Menachos 10', he: 'משנה מנחות י׳, ג׳ · מנחות ס״ה ע״א · תוספתא מנחות י׳' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [221, 9.2, 28], target: [205, 2.2, 14], fov: 54 },
+          { t: 10, pos: [215, 6.8, 23.5], target: [205, 2.4, 14], fov: 52 },
+        ],
+      },
+      {
+        id: 'omer_thirteen_sieves',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Thirteen Sieves, One Issaron', he: '״מנופה בשלוש עשרה נפה״' },
+        narration: {
+          en: 'The barley is brought to the Azarah. It is roasted in a pan full of holes, so that the fire reaches every grain, and spread out for the wind to blow through it. It is coarsely ground and then sifted through thirteen sieves, until one issaron of fine barley flour is left for the Omer.',
+          he: 'מביאים את השעורים לעזרה וקולים אותן באבוב מנוקב, ״כדי שיהא האור שולט בכולו״. שוטחים אותן בעזרה והרוח מנשבת בהן, וטוחנים אותן בריחיים של גרוסות. מן הקמח מוציאים עשרון אחד, ״שהוא מנופה בשלוש עשרה נפה״.',
+        },
+        citation: { en: 'Mishnah Menachos 10:4 · Menachos 76b', he: 'משנה מנחות י׳, ד׳ · מנחות ע״ו ע״ב' },
+        sourceId: 'azarah',
+        glide: [
+          { t: 0, pos: [-30, 22.2, 46], target: [-22, 18, 33.5], fov: 54 },
+          { t: 10, pos: [-27, 20.4, 42], target: [-22, 18.2, 33.5], fov: 52 },
+        ],
+      },
+      {
+        id: 'omer_tenufah_waving',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'The New Grain Is Permitted', he: '״משקרב העומר הותר החדש מיד״' },
+        narration: {
+          en: 'The Kohen mixes the flour with oil and adds levonah. He waves the Omer east of the Mizbeach, forward and back, up and down. Then he brings it near the southwest corner, shown here, and burns the kometz on the Mizbeach. Now all Israel may eat from the new grain.',
+          he: 'הכהן בולל את הקמח בשמן ונותן עליו לבונה. הוא מניף את העומר במזרח, ״מוליך ומביא, מעלה ומוריד״. אחר כך הוא מגיש אותו לקרן דרומית מערבית של המזבח, כפי שנראה כאן, קומץ ומקטיר. ״משקרב העומר הותר החדש מיד״.',
+        },
+        citation: { en: 'Mishnah Menachos 5:6, 10:4–5 · Menachos 68a–b · Rambam, Temidin 7:12', he: 'משנה מנחות ה׳, ו׳; י׳, ד׳–ה׳ · מנחות ס״ח ע״א–ע״ב · רמב״ם הלכות תמידין ומוספין ז׳, י״ב' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [-42, 22.4, 23.5], target: [-28, 18.2, 23], fov: 54 },
+          { t: 10, pos: [-38.5, 20.6, 23], target: [-28, 18.4, 23], fov: 52 },
+        ],
+      },
+      {
+        id: 'omer_shtei_halechem',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Fifty Days Later, Two Loaves', he: '״לחם תנופה שתיים״' },
+        narration: {
+          en: 'Israel counts seven weeks from the Omer, and on the fiftieth day comes Shavuos. Two loaves of new wheat, baked as chametz, are waved together with two lambs, a communal peace offering. The Mishnah counts this among the ten miracles: no disqualification was ever found in the Omer or in the Shtei HaLechem.',
+          he: 'ישראל סופרים שבעה שבועות מן העומר, וביום החמישים חל חג השבועות. ״ממושבותיכם תביאו לחם תנופה שתיים… חמץ תאפינה״. מניפים את שתי הלחם עם שני כבשי עצרת, שלמי ציבור. ואחד מעשרת הניסים הוא ש״לא נמצא פסול בעומר ובשתי הלחם״.',
+        },
+        citation: { en: 'Vayikra 23:15–20 · Mishnah Menachos 5:6 · Avos 5:5', he: 'ויקרא כ״ג, ט״ו–כ׳ · משנה מנחות ה׳, ו׳ · אבות ה׳, ה׳' },
+        sourceId: 'lechem_hapanim',
+        glide: [
+          { t: 0, pos: [17.5, 22.8, 6], target: [6, 18, 18], fov: 54 },
+          { t: 10, pos: [14, 20.8, 9.5], target: [6, 18.2, 18], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  ten_miracles_mikdash: {
+    id: 'ten_miracles_mikdash',
+    title: { en: 'The Ten Open Miracles of the Beis HaMikdash', he: 'עשרה ניסים שנעשו לאבותינו בבית המקדש' },
+    sourceBadge: { en: 'Mishnah Avos 5:5 · Yoma 21a–b', he: 'משנה אבות ה׳, ה׳ · יומא כ״א ע״א–ע״ב' },
+    // Yoma 21b: the smoke could lean and sway like a palm tree, but it never scattered.
+    // Yoma 21b also counts the Shechinah among five things that the Second Temple lacked, or had in a lesser way. The narration does not describe it as fully present in this era.
+    // The crowd bows in the Azarah. Ezras Nashim is used here because the camera has room.
+    scenes: [
+      {
+        id: 'miracle_straight_smoke',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Wind Did Not Win', he: '״ולא נצחה הרוח את עמוד העשן״' },
+        narration: {
+          en: 'The Mishnah lists ten miracles that were done for our fathers in the Beis HaMikdash. This is one of them: the wind never overcame the pillar of smoke that rose from the Mizbeach. The Gemara explains that it could sway like a palm tree, but it never scattered.',
+          he: '״עשרה ניסים נעשו לאבותינו בבית המקדש״. אחד מהם הוא ש״לא נצחה הרוח את עמוד העשן״ העולה מן המזבח. הגמרא מפרשת שהעשן הולך ובא כדקל, אבל אינו מתפזר.',
+        },
+        citation: { en: 'Mishnah Avos 5:5 · Yoma 21a–b', he: 'משנה אבות ה׳, ה׳ · יומא כ״א ע״א–ע״ב' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [8, 22, 44], target: [-13, 25, 0], fov: 60 },
+          { t: 10, pos: [7, 21, 37], target: [-13, 30, 0], fov: 62 },
+        ],
+      },
+      {
+        id: 'miracle_rain_altar_fire',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Rain Did Not Put Out the Fire', he: '״ולא כבו גשמים אש של עצי המערכה״' },
+        narration: {
+          en: 'The Mizbeach stands under the open sky. Rain falls on the courtyard, on the Kohanim and on the woodpile itself. Yet the rain never put out the fire of the wood on the Mizbeach.',
+          he: 'המזבח עומד במקום מגולה, תחת כיפת השמים. הגשם יורד על העזרה, על הכהנים ועל עצי המערכה עצמם. ואף על פי כן, ״מעולם לא כבו גשמים אש של עצי המערכה״.',
+        },
+        citation: { en: 'Mishnah Avos 5:5, Bartenura · Yoma 21a', he: 'משנה אבות ה׳, ה׳ וברטנורא · יומא כ״א ע״א' },
+        sourceId: 'avodah_mizbeach',
+        glide: [
+          { t: 0, pos: [17, 32, -25], target: [-13, 25, 0], fov: 54 },
+          { t: 10, pos: [11, 30, -20], target: [-13, 25, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'miracle_standing_prostrating',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Crowded Standing, Roomy Bowing', he: '״עומדים צפופים ומשתחווים רווחים״' },
+        narration: {
+          en: 'On the festivals the people stand pressed together. But when they bow down, there is room for everyone. Rashi explains that four amos open up between one person and the next, so that nobody hears his neighbor’s confession and nobody is shamed. The crowd is shown here in Ezras Nashim.',
+          he: 'ברגל עומדים ישראל צפופים ודחוקים זה אצל זה. וכשהם משתחווים, יש מקום לכולם. רש״י מפרש שהמקום מרחיב עד שיש ביניהם ארבע אמות, ״שלא ישמע איש וידוי של חבירו, שלא יכלם״. כאן נראה הקהל בעזרת נשים.',
+        },
+        citation: { en: 'Mishnah Avos 5:5 · Yoma 21a, Rashi', he: 'משנה אבות ה׳, ה׳ · יומא כ״א ע״א, רש״י' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [87, 18, 28], target: [68, 7.5, 10], fov: 54 },
+          { t: 10, pos: [82, 15, 24], target: [67, 7.5, 10], fov: 54 },
+        ],
+      },
+      {
+        id: 'miracle_spotless_azarah',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'No Fly and No Spoiled Meat', he: '״ולא נראה זבוב בבית המטבחיים״' },
+        narration: {
+          en: 'North of the Mizbeach is Beis HaMitbachayim, where the korbanos are prepared on marble tables in the heat of the day. No fly was ever seen there, and the holy meat never spoiled. Whoever came to serve Hashem in His House could see these miracles.',
+          he: 'מצפון למזבח נמצא בית המטבחיים, ושם מכינים את הקורבנות על שולחנות של שיש בחום היום. ״ולא הסריח בשר הקודש מעולם, ולא נראה זבוב בבית המטבחיים״. כל הבא לעבוד את ה׳ בביתו היה יכול לראות את הניסים האלה.',
+        },
+        citation: { en: 'Mishnah Avos 5:5 · Yoma 21a · Mishnah Middos 3:5', he: 'משנה אבות ה׳, ה׳ · יומא כ״א ע״א · משנה מידות ג׳, ה׳' },
+        sourceId: 'azarah',
+        glide: [
+          { t: 0, pos: [17, 23, -48], target: [2, 18, -36], fov: 54 },
+          { t: 10, pos: [12.5, 20.8, -44.5], target: [2, 18.2, -36], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  choni_hameagel_rain: {
+    id: 'choni_hameagel_rain',
+    title: { en: 'Choni HaMe’agel & the Rain Prayer', he: 'חוני המעגל ותפילת הגשמים' },
+    sourceBadge: { en: 'Mishnah Ta’anis 3:8 · Ta’anis 23a', he: 'משנה תענית ג׳, ח׳ · תענית כ״ג ע״א' },
+    // The sources do not say where Choni drew his circle. It is staged on the southern plaza. The people go up to Har HaBayis only after the rain (Ta’anis 23a).
+    // Adar and the thanksgiving bull come from the Gemara on 23a. They are not in the Mishnah.
+    scenes: [
+      {
+        id: 'choni_adar_drought',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Adar, and Still No Rain', he: '״יצא רוב אדר ולא ירדו גשמים״' },
+        narration: {
+          en: 'Most of Adar has passed, and no rain has fallen. The people ask Choni HaMe’agel to pray. He is so sure of an answer that he tells them to bring in their clay Pesach ovens, so that the rain will not ruin them. He prays, but no rain comes. The scene is set on the southern plaza of Har HaBayis.',
+          he: '״פעם אחת יצא רוב אדר ולא ירדו גשמים״. אומרים לחוני המעגל: ״התפלל שירדו גשמים״. הוא בטוח שייענה, ואומר להם: ״צאו והכניסו תנורי פסחים, בשביל שלא יימוקו״. הוא מתפלל, והגשמים אינם יורדים. המעמד מוצג כאן ברחבה הדרומית של הר הבית.',
+        },
+        citation: { en: 'Mishnah Ta’anis 3:8 · Ta’anis 23a', he: 'משנה תענית ג׳, ח׳ · תענית כ״ג ע״א' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [80, 10.5, 132], target: [85, 2.2, 112], fov: 54 },
+          { t: 10, pos: [81, 7.8, 127], target: [85, 2.4, 112], fov: 52 },
+        ],
+      },
+      {
+        id: 'choni_chalk_circle',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'He Draws a Circle and Stands Inside', he: '״עג עוגה ועמד בתוכה״' },
+        narration: {
+          en: 'Choni draws a circle and stands inside it. “Master of the Universe, Your children have turned to me, because I am like a member of Your household. I swear by Your great Name that I will not move from here until You have mercy on Your children.”',
+          he: 'חוני ״עג עוגה ועמד בתוכה״, ואומר: ״רבונו של עולם, בניך שמו פניהם עליי, שאני כבן בית לפניך. נשבע אני בשמך הגדול שאיני זז מכאן עד שתרחם על בניך״.',
+        },
+        citation: { en: 'Mishnah Ta’anis 3:8 · Ta’anis 23a', he: 'משנה תענית ג׳, ח׳ · תענית כ״ג ע״א' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [74, 9.8, 122], target: [85, 2, 112], fov: 52 },
+          { t: 10, pos: [77, 7.6, 119], target: [85, 2.2, 112], fov: 48 },
+        ],
+      },
+      {
+        id: 'choni_rain_of_blessing',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Rain of Goodwill, Blessing and Generosity', he: '״גשמי רצון, ברכה ונדבה״' },
+        narration: {
+          en: 'A few drops fall. “This is not what I asked for, but rain to fill cisterns, ditches and caves.” Then it pours down in fury. “This is not what I asked for, but rain of goodwill, blessing and generosity.” Now the rain falls as it should.',
+          he: '״התחילו גשמים מנטפין״. אומר חוני: ״לא כך שאלתי, אלא גשמי בורות, שיחין ומערות״. מתחילים הגשמים לירד בזעף. ״לא כך שאלתי, אלא גשמי רצון, ברכה ונדבה״. עכשיו הם יורדים כתיקונם.',
+        },
+        citation: { en: 'Mishnah Ta’anis 3:8 · Ta’anis 23a', he: 'משנה תענית ג׳, ח׳ · תענית כ״ג ע״א' },
+        sourceId: 'bor_hagolah_cisterns',
+        glide: [
+          { t: 0, pos: [97, 12.5, 131], target: [85, 3, 112], fov: 54 },
+          { t: 10, pos: [93, 9, 126], target: [85, 3, 112], fov: 54 },
+        ],
+      },
+      {
+        id: 'choni_thanksgiving_mount',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'A Bull of Thanks on Har HaBayis', he: '״הביאו לי פר הודאה״' },
+        narration: {
+          en: 'So much rain falls that the people go up to Har HaBayis. Choni asks for a bull of thanksgiving, lays both hands on it and prays for relief. The clouds part and the sun shines. Shimon ben Shetach sends word: “If you were not Choni, I would place you under a ban. But you are like a son whose father does what he asks. ‘Let your father and mother rejoice.’”',
+          he: 'הגשמים רבים כל כך עד שהעם עולים להר הבית. חוני מבקש: ״הביאו לי פר הודאה״, סומך עליו את שתי ידיו ומתפלל שייפסקו הגשמים. העבים מתפזרים והחמה זורחת. שמעון בן שטח שולח לו: ״אלמלא חוני אתה, גוזרני עליך נידוי״, אבל אתה ״כבן שהוא מתחטא על אביו ועושה לו רצונו״. ״ישמח אביך ואמך״.',
+        },
+        citation: { en: 'Mishnah Ta’anis 3:8 · Ta’anis 23a · Mishlei 23:25', he: 'משנה תענית ג׳, ח׳ · תענית כ״ג ע״א · משלי כ״ג, כ״ה' },
+        sourceId: 'sheni_chuldah_gates',
+        glide: [
+          { t: 0, pos: [85, 11.5, 114], target: [72, 2.6, 95.5], fov: 54 },
+          { t: 10, pos: [81, 8.8, 109.5], target: [72, 2.8, 95.5], fov: 52 },
         ],
       },
     ],

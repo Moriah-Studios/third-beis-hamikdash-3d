@@ -820,6 +820,10 @@ export const LOCALE_ES = {
     beis_garmu_avtinas: 'Bet Garmu y Bet Avtinas: el arte sagrado',
     ben_kamtzar_yishmael_pabi: 'Ben Kamtzar e Ishmael ben Pabi',
     nakdimon_twelve_cisterns: 'Nakdimón ben Gurión y las doce cisternas de agua',
+    omer_night_harvest: 'La siega nocturna del Ómer y Shtei HaLejem',
+    ten_miracles_mikdash: 'Los diez milagros manifiestos del Beit HaMikdash',
+    choni_hameagel_rain: 'Joni HaMe’aguel y la plegaria por la lluvia',
+    chashmonaim_altar_stones: 'Los Jashmonaim y las piedras guardadas del Altar',
   },
 
   festivals: {
