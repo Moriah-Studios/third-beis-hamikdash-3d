@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seededRandom, SHARED_WEATHER } from '../materials/shaders';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, HEICHAL, MENORAH } from '../data/dimensions';
 
@@ -176,4 +177,70 @@ export function createHearthGlow(places: readonly Amos[]) {
       put(2 * i + 1, x, y + .27, z, 1.5, flicker, flicker);
     });
   });
+}
+
+export function createAzarahDustMotes() {
+  const random = seededRandom(9302);
+  const centers = new Float32Array(260 * 3);
+  for (let i = 0; i < 260; i++) {
+    const gate = i >= 180 && i < 220;
+    const steps = i >= 220;
+    const x = gate ? 50 + random() * 50 : steps ? -31 - random() * 19 : random() * 88 - 44;
+    const y = (steps ? 11 : 5) + random() * 9;
+    const z = (random() * 2 - 1) * (gate ? 4 : steps ? 9 : 46);
+    centers.set([x * AMAH, y * AMAH, z * AMAH], i * 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(centers, 3));
+  const uniforms = { uTime: { value: 0 }, uWind: SHARED_WEATHER.uWind, uFade: { value: 0 } };
+  const material = new THREE.ShaderMaterial({
+    name: 'azarah-dust-motes', uniforms,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    vertexShader: `
+      uniform float uTime;
+      uniform vec2 uWind;
+      void main() {
+        float a = uTime * 0.39 + position.x + position.z;
+        vec3 p = position + vec3(sin(a), cos(a * 0.73), sin(a * 0.6)) * 0.24;
+        p.xz += uWind * sin(a * 0.4);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = 3.0;
+      }`,
+    fragmentShader: `
+      uniform float uFade;
+      void main() {
+        float glow = 1.0 - smoothstep(0.0, 0.5, length(gl_PointCoord - 0.5));
+        gl_FragColor = vec4(1.0, 0.72, 0.29, glow * uFade);
+        ${output}
+      }`,
+  });
+  material.userData.tsl = { kind: 'azarah_dust_motes', uniforms };
+  const mesh = new THREE.Points(geometry, material);
+  // Native WebGPU points are one pixel. Feed the same centers to instanced point sprites.
+  function sprites() {
+    const plane = new THREE.PlaneGeometry();
+    const quad = new THREE.InstancedBufferGeometry();
+    quad.setIndex(plane.index);
+    quad.setAttribute('position', plane.attributes.position!);
+    quad.setAttribute('uv', plane.attributes.uv!);
+    quad.setAttribute('aCenter', new THREE.InstancedBufferAttribute(centers, 3));
+    quad.instanceCount = centers.length / 3;
+    plane.dispose();
+    const sprite = new THREE.Mesh(quad, material);
+    sprite.frustumCulled = false;
+    return sprite;
+  }
+  return {
+    mesh, sprites,
+    update(dt: number, dayFactor: number, rainFactor: number, elapsed = uniforms.uTime.value + dt) {
+      uniforms.uTime.value = elapsed;
+      uniforms.uFade.value = 0.26 * dayFactor * (1 - rainFactor);
+      mesh.visible = uniforms.uFade.value > 0;
+    },
+    dispose() {
+      mesh.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
 }

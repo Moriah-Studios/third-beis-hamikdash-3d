@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.2',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Sculpted Vessels & Gates, Living Atmosphere & Weather, Lifelike People Wave 2 & Exposure Fix',
+      he: 'פיסול כלי המקדש והשערים, אטמוספירה ומזג אוויר חי, שדרוג דמויות שני ותיקון חשיפה',
+    },
+    en: [
+      'Fixed an exposure bug that could darken or blacken the live view when exiting an Avodah sequence or switching from night to day, eliminated lighting-change reflection stalls, and fixed walking Kohanim shins clipping through the lower tunic hem.',
+      'Sculpted hero architectural and vessel craftsmanship: fluted rosette spouts on the bronze Kiyor basin, hammered almond-fluted goblets, gadrooned knops, and layered blossoms on the Menorah, coffered bronze gate leaves with bevelled ring pulls, and chamfered marble tables, forged hooks, and recessed floor rings in the Beis HaMitbachayim.',
+      'Added real-time Jerusalem atmosphere and weather: sunlit golden dust motes drifting through the Courtyard, winter rain streaks with shimmering wet courtyard puddles and concentric raindrop ripples, and gentle wind sway on gate curtains and upper smoke plumes while keeping the lower Altar smoke column strictly upright.',
+      'Deepened human realism across the Kohanim and Har HaBayis crowds with distinct skin, beard, and hair tones, fine hanging garment fold depth, natural staggered eye-blinks, and subtle gaze tracking on nearby idle guards.',
+      'Completed a full technical evaluation of The Forge native rendering framework as an optional companion target alongside our web, Unity, Unreal, and Godot builds.',
+    ],
+    he: [
+      'תוקנה תקלת חשיפה שגרמה למסך להתכהות או להשחיר ביציאה מסדר עבודה או במעבר מלילה ליום, הוסרו השהיות חישוב השתקפות בעת שינוי תאורה, ותוקנה חריגת שוקיים דרך שולי כתונת הכהנים ההולכים.',
+      'פוסלו מחדש כלי הקודש והשערים המרכזיים: שנים־עשר דדי נחושת מחורצים בעיטור שושנה על הכיור, גביעים מחורצים מרוקעים, כפתורים ופרחים רב־שכבתיים במנורה, דלתות נחושת שקועות עם טבעות משיכה משופעות, ושולחנות שיש, ווים וטבעות רצפה בבית המטבחיים.',
+      'נוספו אטמוספירה ומזג אוויר חי בירושלים: חלקיקי אבק מוזהבים מרחפים באור השמש בעזרה, גשמי חורף עם שלוליות מבריקות ואדוות טיפות על רצפת העזרה, ותנועת רוח עדינה במסכי השערים ובקצה העשן העליון תוך שמירה על עמוד העשן התחתון של המזבח זקוף לחלוטין.',
+      'שודרגה טבעיות הדמויות בקרב הכהנים ובאי הר הבית עם גווני עור, זקן ושיער מגוונים, קפלי אריג עדינים, מצמוץ עיניים טבעי ומדורג, והטיית מבט עדינה של שומרים עומדים לעבר המתבונן הקרוב.',
+      'הושלמה הערכה טכנית מלאה של שלד הרינדור המקומי החופשי כיעד נלווה אופציונלי לצד גרסאות הדפדפן ושאר המנועים.',
+    ],
+  },
+  {
     version: '1.9.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

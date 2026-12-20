@@ -15,12 +15,13 @@
 import * as THREE from 'three';
 import {
   type Node,
+  PointsNodeMaterial, LineBasicNodeMaterial,
   MeshBasicNodeMaterial,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
 } from 'three/webgpu';
 import {
-  Fn,
+  Fn, If,
   wgsl,
   wgslFn,
   context,
@@ -93,7 +94,7 @@ import {
   instanceColor,
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
-import { SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, getSharedCrackleTexture, getSharedNoise2D } from './shaders';
+import { SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_WEATHER, getSharedCrackleTexture, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public contracts
@@ -1198,6 +1199,36 @@ export function createTslSceneBridge(options: {
     return total;
   };
 
+  const weatherWind = bindUniform(SHARED_WEATHER.uWind, new THREE.Vector2());
+  const weatherTime = bindUniform(SHARED_WEATHER.uTime, 0);
+  const rain = bindUniform(SHARED_WEATHER.uRain, 0);
+  const wetness = bindUniform(SHARED_WEATHER.uWetness, 0);
+  const sheltered = (p: Node<'vec3'>) => p.y.lessThan(0).or(p.x.lessThan(-25).and(p.x.greaterThan(-66))
+    .and(abs(p.z).lessThan(5)).and(p.y.lessThan(24)));
+  const wetAmount = () => select(sheltered(positionWorld), float(0), wetness.mul(smoothstep(0.65, 0.92, normalWorldGeometry.y)));
+  const puddle = () => {
+    const p = positionWorld.xz;
+    const stoch = sampleNoise2(p.mul(0.085).add(vec2(11.4, -7.2))).sub(0.5);
+    const low = sin(p.x.mul(1.7).add(sin(p.y.mul(2.3)))).add(cos(p.y.mul(1.4).add(p.x.mul(0.7)))).add(stoch.mul(2));
+    return smoothstep(0.38, 0.95, low).mul(wetAmount());
+  };
+  const rippleNormal = (base: Node<'vec3'>) => {
+    const n = base.toVar();
+    If(wetness.greaterThan(0.001).and(rain.greaterThan(0.01)), () => {
+      const pool = puddle().toVar();
+      If(pool.greaterThan(0.001), () => {
+        const cell = positionWorld.xz.mul(1.8);
+        const q = fract(cell).sub(0.5);
+        const age = fract(weatherTime.mul(1.7).add(dot(floor(cell), vec2(0.317, 0.713))));
+        const r = length(q);
+        const ring = sin(r.mul(65).sub(age.mul(25))).mul(float(1).sub(smoothstep(0, 0.10, abs(r.sub(age.mul(0.38))))));
+        const slope = q.mul(ring).mul(float(1).sub(age)).mul(pool).mul(rain).mul(0.42);
+        n.assign(normalize(n.add(cameraViewMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz)));
+      });
+    });
+    return n;
+  };
+
   const createMacroStandardMaterial = (
     src: THREE.MeshStandardMaterial,
     amount = 0.12,
@@ -1210,6 +1241,7 @@ export function createTslSceneBridge(options: {
     copyStandardProps(src, mat);
     mat.userData._tbAllowNormalAA = true;
     const invMetres = 1 / Math.max(0.1, metres);
+    const receivesRain = !isGold && src.name !== 'lebanonCedar';
     const microTex = isGold ? beatenGoldTex : stoneMicroTex;
     const microScale = isGold ? 3.2 : 4.2;
 
@@ -1248,6 +1280,11 @@ export function createTslSceneBridge(options: {
       const tapD = length(positionWorld.xz.sub(vec2(-0.96, 0.96)));
       const ash = smoothstep(float(0.9), float(1.65), tapD).mul(float(1.0).sub(smoothstep(float(2.5), float(3.45).add(stoch.mul(0.35)), tapD))).mul(inAltarDeck);
       rgb = mix(rgb, vec3(0.54, 0.52, 0.49), ash.mul(0.46));
+      if (receivesRain) {
+        const color = rgb.toVar();
+        If(wetness.greaterThan(0.001), () => { color.mulAssign(mix(float(1), float(0.64), wetAmount())); });
+        return vec4(color, col.a);
+      }
       return vec4(rgb, col.a);
     })();
 
@@ -1267,7 +1304,9 @@ export function createTslSceneBridge(options: {
       const ndx = dFdx(geoN);
       const ndy = dFdy(geoN);
       const nVar = clamp(dot(ndx, ndx).add(dot(ndy, ndy)), 0.0, 0.25);
-      return clamp(sqrt(rBreakup.mul(rBreakup).add(nVar.mul(0.45))), 0.04, 1.0);
+      const rough = clamp(sqrt(rBreakup.mul(rBreakup).add(nVar.mul(0.45))), 0.04, 1.0).toVar();
+      if (receivesRain) If(wetness.greaterThan(0.001), () => { rough.assign(mix(rough, float(0.09), puddle())); });
+      return rough;
     })();
 
     if (src.normalMap) {
@@ -1292,10 +1331,12 @@ export function createTslSceneBridge(options: {
         const mnStrength = isGold ? 0.24 : 0.48;
         const mnSample = microTex.sample(uv().mul(microScale)).xyz.mul(2.0).sub(1.0);
         const mn = vec3(mnSample.x.mul(mnStrength).mul(microFade).mul(detOk), mnSample.y.mul(mnStrength).mul(microFade).mul(detOk), mnSample.z);
-        return normalize(baseN.add(tView.mul(mn.x).add(bView.mul(mn.y))));
+        const n = normalize(baseN.add(tView.mul(mn.x).add(bView.mul(mn.y))));
+        return receivesRain ? rippleNormal(n) : n;
       })();
     }
 
+    if (receivesRain && !src.normalMap) mat.normalNode = Fn(() => rippleNormal(materialNormal))();
     mat.emissiveNode = Fn(() => materialEmissive.add(evalFireLightsTsl(positionWorld, normalize(normalWorldGeometry), (convert(materialColor, 'vec4') as Node<'vec4'>).rgb)))();
 
     return mat;
@@ -2278,7 +2319,8 @@ export function createTslSceneBridge(options: {
     mat.positionNode = Fn(() => {
       // Keep the pillar world-vertical, rotating only the width toward the camera.
       const width = right.mul(positionGeometry.x).mul(uHalfWidth).mul(2);
-      const delta = width.add(vec3(0, positionGeometry.y.mul(uHeight), 0));
+      const drift = weatherWind.mul(smoothstep(0.55, 1, positionGeometry.y));
+      const delta = width.add(vec3(drift.x, positionGeometry.y.mul(uHeight), drift.y));
       return modelWorldMatrixInverse.mul(vec4(delta, 0)).xyz;
     })();
 
@@ -3408,29 +3450,39 @@ export function createTslSceneBridge(options: {
         const tint = bindUniform(meta?.uSheenTint, new THREE.Color(0xfaf0dc));
         const strength = bindUniform(meta?.uSheenStrength, 0.22);
         attachClothSheenModel(mat, key, tint, strength);
-        if (src.normalMap && geo.hasAttribute('uv')) {
-          const baseN = materialNormal;
-          mat.normalNode = Fn(() => {
-            const camDist = length(positionWorld.sub(cameraPosition));
-            const fade = float(1.0).sub(smoothstep(float(0.5), float(6.5), camDist)).mul(detailReadyNode);
-            const geoN = normalize(normalViewGeometry);
-            const dpx = dFdx(positionView);
-            const dpy = dFdy(positionView);
-            const dux = dFdx(uv());
-            const duy = dFdy(uv());
-            const r1 = cross(dpy, geoN);
-            const r2 = cross(geoN, dpx);
-            const det = dot(dpx, r1);
-            const safeDet = max(abs(det), float(1e-6));
-            const sgn = sign(det);
-            const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
-            const tView = normalize(r1.mul(dux.x).add(r2.mul(duy.x)).mul(sgn).div(safeDet).add(vec3(1e-6, 0.0, 0.0)));
-            const bView = normalize(r1.mul(dux.y).add(r2.mul(duy.y)).mul(sgn).div(safeDet).add(vec3(0.0, 1e-6, 0.0)));
-            const cm = clothMicroTex.sample(uv().mul(8.5)).xyz.mul(2.0).sub(1.0);
-            const cAmt = float(0.30).mul(fade).mul(detOk);
-            return normalize(baseN.add(tView.mul(cm.x.mul(cAmt)).add(bView.mul(cm.y.mul(cAmt)))));
-          })();
-        }
+        const baseN = materialNormal;
+        const hasClothMicro = Boolean(src.normalMap && geo.hasAttribute('uv'));
+        mat.normalNode = Fn(() => {
+          const camDist = length(positionWorld.sub(cameraPosition));
+          const geoN = normalize(normalViewGeometry);
+          const dpx = dFdx(positionView);
+          const dpy = dFdy(positionView);
+          // Procedural garment fold depth matching CLOTH_FOLD_GLSL (masked off headwear above neck height).
+          const fp = positionGeometry;
+          const foldCrease = sin(fp.x.mul(58.0).add(sin(fp.y.mul(6.5).add(fp.z.mul(9.0))).mul(1.7)).add(fp.z.mul(31.0)));
+          const foldFine = sin(fp.x.mul(131.0).sub(fp.z.mul(73.0)).add(fp.y.mul(11.0))).mul(0.28);
+          const foldHang = float(0.55).add(sin(fp.y.mul(4.3).add(0.6)).mul(0.45));
+          const foldH = foldCrease.mul(0.72).add(foldFine).mul(foldHang);
+          const foldMask = float(1.0).sub(smoothstep(float(1.38), float(1.48), fp.y));
+          const foldFade = float(1.0).sub(smoothstep(float(2.2), float(7.5), camDist)).mul(foldMask);
+          const r1 = cross(dpy, geoN);
+          const r2 = cross(geoN, dpx);
+          const det = dot(dpx, r1);
+          const safeDet = max(abs(det), float(1e-6));
+          const sgn = sign(det);
+          const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
+          const surfGrad = r1.mul(dFdx(foldH)).add(r2.mul(dFdy(foldH))).mul(sgn).div(safeDet);
+          const foldN = normalize(baseN.sub(surfGrad.mul(float(0.012).mul(foldFade).mul(detOk))));
+          if (!hasClothMicro) return foldN;
+          const fade = float(1.0).sub(smoothstep(float(0.5), float(6.5), camDist)).mul(detailReadyNode);
+          const dux = dFdx(uv());
+          const duy = dFdy(uv());
+          const tView = normalize(r1.mul(dux.x).add(r2.mul(duy.x)).mul(sgn).div(safeDet).add(vec3(1e-6, 0.0, 0.0)));
+          const bView = normalize(r1.mul(dux.y).add(r2.mul(duy.y)).mul(sgn).div(safeDet).add(vec3(0.0, 1e-6, 0.0)));
+          const cm = clothMicroTex.sample(uv().mul(8.5)).xyz.mul(2.0).sub(1.0);
+          const cAmt = float(0.30).mul(fade).mul(detOk);
+          return normalize(foldN.add(tView.mul(cm.x.mul(cAmt)).add(bView.mul(cm.y.mul(cAmt)))));
+        })();
         if (key === 'tb-cloth-sheen-night') {
           const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
           const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
@@ -3469,6 +3521,31 @@ export function createTslSceneBridge(options: {
         );
         attachSkinSSSModel(mat, 'tb-human-surface-sss', 0.38, 0.24, 0.30, select(isSkin, float(1), float(0)));
         attachClothSheenModel(mat, 'tb-human-surface-sheen', sheenTint, sheenStr);
+        {
+          const isGarment = surf.lessThanEqual(0.5);
+          const baseN = materialNormal;
+          mat.normalNode = Fn(() => {
+            const camDist = length(positionWorld.sub(cameraPosition));
+            const fp = positionGeometry;
+            const foldCrease = sin(fp.x.mul(58.0).add(sin(fp.y.mul(6.5).add(fp.z.mul(9.0))).mul(1.7)).add(fp.z.mul(31.0)));
+            const foldFine = sin(fp.x.mul(131.0).sub(fp.z.mul(73.0)).add(fp.y.mul(11.0))).mul(0.28);
+            const foldHang = float(0.55).add(sin(fp.y.mul(4.3).add(0.6)).mul(0.45));
+            const foldH = foldCrease.mul(0.72).add(foldFine).mul(foldHang);
+            const foldMask = select(isGarment, float(1.0).sub(smoothstep(float(1.38), float(1.48), fp.y)), float(0.0));
+            const foldFade = float(1.0).sub(smoothstep(float(2.2), float(7.5), camDist)).mul(foldMask);
+            const geoN = normalize(normalViewGeometry);
+            const dpx = dFdx(positionView);
+            const dpy = dFdy(positionView);
+            const r1 = cross(dpy, geoN);
+            const r2 = cross(geoN, dpx);
+            const det = dot(dpx, r1);
+            const safeDet = max(abs(det), float(1e-6));
+            const sgn = sign(det);
+            const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
+            const surfGrad = r1.mul(dFdx(foldH)).add(r2.mul(dFdy(foldH))).mul(sgn).div(safeDet);
+            return normalize(baseN.sub(surfGrad.mul(float(0.011).mul(foldFade).mul(detOk))));
+          })();
+        }
         break;
       }
       case 'living-avodah-cloth-warm': {
@@ -3724,7 +3801,32 @@ export function createTslSceneBridge(options: {
       const name = sm.name || mesh.name;
       const kind = (sm.userData?.tsl as { kind?: unknown } | undefined)?.kind;
 
-      if (kind === 'ari-ravutz-fire') {
+      if (kind === 'azarah_dust_motes') {
+        const mat = new PointsNodeMaterial();
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.blending = THREE.AdditiveBlending;
+        mat.sizeAttenuation = false;
+        mat.sizeNode = float(3);
+        const center = geometry.hasAttribute('aCenter') ? attribute('aCenter', 'vec3') : positionGeometry;
+        const a = bindUniform(u.uTime, 0).mul(0.39).add(center.x).add(center.z);
+        const drift = weatherWind.mul(sin(a.mul(0.4)));
+        mat.positionNode = center.add(vec3(sin(a), cos(a.mul(0.73)), sin(a.mul(0.6))).mul(0.24)).add(vec3(drift.x, 0, drift.y));
+        mat.colorNode = vec3(1, 0.72, 0.29);
+        mat.opacityNode = float(1).sub(smoothstep(0, 0.5, length(uv().sub(0.5)))).mul(bindUniform(u.uFade, 0));
+        nodeMat = mat;
+      } else if (kind === 'rain_streaks') {
+        const mat = new LineBasicNodeMaterial();
+        mat.transparent = true;
+        mat.depthWrite = false;
+        const velocity = vec3(weatherWind.x.mul(3), -12, weatherWind.y.mul(3));
+        const offset = positionGeometry.add(velocity.mul(weatherTime)).sub(cameraPosition).add(16);
+        mat.positionNode = fract(offset.div(32)).mul(32).sub(16).add(cameraPosition)
+          .add(velocity.mul(attribute('aEnd', 'float').mul(0.026)));
+        mat.colorNode = vec3(0.66, 0.78, 0.91);
+        mat.opacityNode = select(sheltered(positionWorld), float(0), rain.mul(0.29));
+        nodeMat = mat;
+      } else if (kind === 'ari-ravutz-fire') {
         nodeMat = createAriRavutzFireMaterial(sm);
       } else if (kind === 'avodah-sunbeams') {
         nodeMat = createAvodahSunbeamMaterial(sm);
@@ -3781,6 +3883,14 @@ export function createTslSceneBridge(options: {
           tslMeta?.weathering ?? 0.8,
           false,
         );
+      } else if (cacheKey === 'tb-gate-sway') {
+        const mat = createGenericStandardNodeMaterial(src);
+        const gate = world(positionGeometry);
+        const outside = abs(gate.z).greaterThan(23).or(gate.x.greaterThan(10)).or(abs(gate.x.add(24.768)).lessThan(0.3));
+        const wave = sin(weatherTime.mul(1.35).add(gate.y.mul(0.8)).add(gate.z.mul(0.55)));
+        const sway = weatherWind.mul(0.038).mul(length(weatherWind).mul(0.35).add(1)).mul(wave).mul(float(1).sub(uv().y));
+        mat.positionNode = positionGeometry.add(select(outside, vec3(sway.x, 0, sway.y), vec3(0)));
+        nodeMat = mat;
       } else if (cacheKey === 'tb-macro-gold') {
         nodeMat = createMacroStandardMaterial(
           src,

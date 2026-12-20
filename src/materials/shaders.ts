@@ -284,6 +284,27 @@ export function resetSharedDetailMaps(): void {
   SHARED_DETAIL_MAPS.ready.value = 0;
 }
 
+export const SHARED_WEATHER = {
+  uRain: { value: 0 }, uWetness: { value: 0 },
+  uWind: { value: new THREE.Vector2(0.35, 0.12) }, uTime: { value: 0 },
+};
+
+// Both woven faces share a displacement. Pin the rail and exclude the interior partitions.
+export function addGateSway(mat: THREE.MeshStandardMaterial): void {
+  mat.customProgramCacheKey = () => 'tb-gate-sway';
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uWind = SHARED_WEATHER.uWind;
+    shader.uniforms.uWeatherTime = SHARED_WEATHER.uTime;
+    shader.vertexShader = 'uniform vec2 uWind; uniform float uWeatherTime;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', `#include <begin_vertex>
+      vec3 gate = (modelMatrix * vec4(position, 1.0)).xyz;
+      if (abs(gate.z) > 23.0 || gate.x > 10.0 || abs(gate.x + 24.768) < 0.3) {
+        float wave = sin(uWeatherTime * 1.35 + gate.y * 0.8 + gate.z * 0.55);
+        transformed.xz += 0.038 * uWind * (1.0 + 0.35 * length(uWind)) * wave * (1.0 - uv.y);
+      }`);
+  };
+}
+
 /**
  * 3-slot live dynamic firelight pool (zero extra Three.js PointLight constructors).
  * Updated each frame in TempleEngine from active altar pyres / twilight hearths.
@@ -1367,6 +1388,7 @@ varying vec2 vUv;
 varying vec3 vRight;
 varying vec3 vToCam;
 varying vec3 vWorld;
+uniform vec2 uWind;
 uniform float uHeight;
 uniform float uHalfWidth;
 void main() {
@@ -1375,8 +1397,9 @@ void main() {
   vec3 flatCam = vec3(cameraPosition.x - base.x, 0.0, cameraPosition.z - base.z);
   vToCam = normalize(flatCam + vec3(0.0, 0.0, 1e-4));
   vRight = vec3(vToCam.z, 0.0, -vToCam.x);
-  // The axis is exactly world-up. No wind term exists in this shader (Avos 5:5).
+  // Avos 5:5 — only the upper dispersion veil moves.
   vec3 p = base + vRight * position.x * 2.0 * uHalfWidth + vec3(0.0, position.y * uHeight, 0.0);
+  p.xz += uWind * smoothstep(0.55, 1.0, position.y);
   vWorld = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }
@@ -1650,7 +1673,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     const r0 = 0.62 * scale;
     const r1 = 1.75 * scale;
     const halfWidth = r1 * 1.3;
-    const quad = new THREE.PlaneGeometry(1, 1);
+    const quad = new THREE.PlaneGeometry(1, 1, 1, 20);
     quad.translate(0, 0.5, 0);
     quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, smokeHeight / 2, 0), smokeHeight / 2 + halfWidth);
     const pillar = new THREE.Mesh(quad, new THREE.ShaderMaterial({
@@ -1660,6 +1683,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       fragmentShader: SMOKE_FRAGMENT,
       uniforms: {
         ...shared,
+        uWind: SHARED_WEATHER.uWind,
         uHeight: { value: smokeHeight },
         uHalfWidth: { value: halfWidth },
         uRadius0: { value: r0 },

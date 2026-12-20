@@ -50,9 +50,13 @@ export interface HarHabayisLifeController {
   setStrikeListener(cb: ((worldPos: { x: number; y: number; z: number }) => void) | null): void;
   setVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
-  /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
-  update(elapsed: number): void;
-  updateForView(elapsed: number, frustum: THREE.Frustum, camera: THREE.PerspectiveCamera, height: number): void;
+  /**
+   * Set everyone for one moment, in seconds. The same time always gives the same picture.
+   * `viewerWorldPos`, when given, is the viewer's eye in world metres. Guards who stand idle by day then turn their heads a little
+   * towards a viewer who is 1.8–7.5 m in front of them. Without it, nobody ever looks at the viewer.
+   */
+  update(elapsed: number, viewerWorldPos?: THREE.Vector3): void;
+  updateForView(elapsed: number, frustum: THREE.Frustum, camera: THREE.PerspectiveCamera, height: number, viewerWorldPos?: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -500,13 +504,15 @@ function addFaceSculpt(
   const eyeZ = woman ? 0.186 : 0.202;
   const browY = woman ? 0.302 : 0.312;
   const browColor = shade(hair, woman ? 0.82 : 0.72);
+  const flush = (k: number): RGB => [SKIN[0] * k * 1.07, SKIN[1] * k * 0.95, SKIN[2] * k * 0.93];
   for (const s of signs) {
     // Sculpted ear shell on each side of the head
+    // Blood shows through the thin skin of the ear: a little redder than the cheek beside it.
     shape.loft([
-      { y: 0.175, w: 0.026, d: 0.032, c: shade(SKIN, 0.88) },
-      { y: 0.235, w: 0.036, d: 0.044, c: shade(SKIN, 0.96) },
-      { y: 0.285, w: 0.028, d: 0.036, c: shade(SKIN, 0.90) },
-    ], 6, { color: shade(SKIN, 0.92), top: 0.305, base: true, at: spot(s * earX, 0, 0.008) });
+      { y: 0.175, w: 0.026, d: 0.032, c: flush(0.88) },
+      { y: 0.235, w: 0.036, d: 0.044, c: flush(0.96) },
+      { y: 0.285, w: 0.028, d: 0.036, c: flush(0.90) },
+    ], 6, { color: flush(0.92), top: 0.305, base: true, at: spot(s * earX, 0, 0.008) });
     // Eye sclera/iris & upper brow ridge on +Z
     shape.loft([
       { y: eyeY - 0.015, w: 0.022, d: 0.014, c: EYE_DARK },
@@ -584,6 +590,8 @@ function headShape(detail: MeshDetail, hair: RGB, { beard, turban }: { beard: nu
         ripple: (r, a) => 1 + 0.03 * sin(a * 3 + r * 1.4),
         top: 0.69,
         topAt: -0.02,
+        // Linen takes no skin tone.
+        dye: 0,
       });
   } else {
     const crown: Ring = { y: 0.49, w: 0.15, d: 0.165, z: -0.01 };
@@ -1255,7 +1263,7 @@ function womanVeilShape(detail: MeshDetail, modern: boolean): THREE.BufferGeomet
         return [w * wave * sin(a), y, zOff + d * wave * cos(a)];
       }),
     );
-    shape.sheet(grid, (r, j) => shade(TURBAN, 0.98 - r * 0.055 - (j % 2 ? 0.05 : 0)));
+    shape.sheet(grid, (r, j) => shade(TURBAN, 0.98 - r * 0.055 - (j % 2 ? 0.05 : 0)), 0);
   }
   return shape.build();
 }
@@ -1526,6 +1534,8 @@ const pose = {
   rightUp: 0, leftUp: 0,
   /** Subtle deterministic breathing lift in amos (~0.014 m / AMAH). */
   breath: 0,
+  /** 0 to 1: how far he may turn his head to a viewer. Only an idle, standing person with nothing to do sets it. */
+  watch: 0,
 };
 /** How far a foot goes ahead on stairs. A stair of half an amah has room for no more. */
 const STAIR_REACH = 0.12;
@@ -2144,8 +2154,22 @@ const PLANS: Record<TempleEraId, Plan> = {
 
 type Act = (t: number) => void;
 
+/**
+ * Skin tones of the people of Har HaBayis, as multipliers over the skin of the figures: warm fair olive, sun-warmed Mediterranean tan,
+ * golden ochre, rich bronze, and olive. Their mean is near the 0.95 that the figures had before.
+ */
+const SKIN_RANGE: readonly RGB[] = [
+  [1.04, 1.0, 0.95],
+  [0.93, 0.86, 0.76],
+  [1.0, 0.93, 0.74],
+  [0.8, 0.66, 0.52],
+  [0.98, 0.93, 0.88],
+];
+
 class Person {
   x = 0; y = 0; z = 0; yaw = 0;
+  /** How far his head has turned to the viewer (yaw, pitch, share), and the moment it was set. See `glance`. */
+  lookYaw = 0; lookPitch = 0; lookWeight = 0; lookT = -1e9;
   readonly body: number;
   readonly head: number;
   readonly arms: number;
@@ -2160,9 +2184,13 @@ class Person {
     this.yaw = home.turn;
     this.boundR = (then ? 4.2 : 3.2) * size * AMAH;
     const n = stage.people.length;
-    const tone = 0.84 + 0.22 * chance(n * 3 + 1);
+    const tone = 0.94 + 0.12 * chance(n * 3 + 1);
     this.body = stage.slot(kind, dye);
-    const skin: RGB = [tone, tone * (0.97 + 0.05 * chance(n)), tone];
+    // The colour of an instance multiplies the whole head, beard included, so a white-haired elder takes only a share of it.
+    const range = SKIN_RANGE[Math.floor(chance(n * 7 + 3) * SKIN_RANGE.length)]!;
+    const share = face === 'elder' ? 0.35 : 1;
+    const warm = (k: number): number => lerp(1, tone * k, share);
+    const skin: RGB = [warm(range[0]), warm(range[1]) * (0.985 + 0.03 * chance(n)), warm(range[2])];
     this.head = stage.slot(face, skin);
     this.arms = armed ? stage.slot('arm', dye) : -1;
     if (armed) {
@@ -3455,6 +3483,8 @@ function watch(
         const k = during(c, 2, 6, 1);
         left(1.02, 2.3 + 0.08 * sin(t * 1.8), 0.6, k);
         pose.twist += 0.6 * k;
+        // Idle by day, and not pointing the way: he greets a visitor with his eyes. Never the sleeping Levite, who is a weekday night.
+        pose.watch = isSleepy ? 0 : 1 - k;
       },
       then: light ? (t) => {
         holdTorch(m, pole, light, t, seed);
@@ -4401,6 +4431,50 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     return i;
   };
   const bounds = new THREE.Sphere();
+  /** The eye of the viewer in amos, and whether `update` was given one. Nobody looks at a viewer who is not given. */
+  const viewer = { on: false, x: 0, y: 0, z: 0 };
+  /**
+   * Turn the head of a person who stands idle a little towards a viewer who is 1.8–7.5 m away and in front of him: at most 15° to the
+   * side and 6° up or down. His own turn gives way as his head follows the viewer. The turn is damped by the time between two
+   * frames (at most 0.1 s), so it never jumps, and a person who nobody sets as `pose.watch` only eases back to nothing.
+   */
+  const glance = (p: Person, t: number): void => {
+    const dt = clamp(t - p.lookT, 0, 0.1);
+    p.lookT = t;
+    let yaw = 0;
+    let pitch = 0;
+    let weight = 0;
+    if (viewer.on && pose.watch > 0) {
+      const dx = viewer.x - pose.x;
+      const dz = viewer.z - pose.z;
+      const dy = viewer.y - (pose.y + (JOINTS[p.kind].neck + 0.3) * p.size);
+      const across = hypot(dx, dz);
+      const metres = hypot(across, dy) * AMAH;
+      // The body faces (sin yaw, cos yaw). `ahead` is the cosine of the angle between that and the viewer.
+      const ahead = across > 1e-6 ? (dx * sin(pose.yaw) + dz * cos(pose.yaw)) / hypot(across, dy) : 0;
+      weight = pose.watch * smoothstep(metres, 1.5, 1.8) * (1 - smoothstep(metres, 7, 7.5)) * smoothstep(ahead, 0.25, 0.45);
+      let turn = atan2(dx, dz) - pose.yaw;
+      turn -= TAU * Math.round(turn / TAU);
+      yaw = clamp(turn, -0.26, 0.26) * weight;
+      pitch = clamp(atan2(-dy, across), -0.1, 0.1) * weight;
+    }
+    const k = 1 - Math.exp(-4.5 * dt);
+    p.lookYaw += (yaw - p.lookYaw) * k;
+    p.lookPitch += (pitch - p.lookPitch) * k;
+    p.lookWeight += (weight - p.lookWeight) * k;
+    // Once it has eased back, it is exactly nothing again, and the person is left alone.
+    if (weight === 0 && abs(p.lookYaw) < 1e-5 && abs(p.lookPitch) < 1e-5 && p.lookWeight < 1e-4) p.lookYaw = p.lookPitch = p.lookWeight = 0;
+    pose.twist = pose.twist * (1 - 0.85 * p.lookWeight) + p.lookYaw;
+    pose.nod += p.lookPitch;
+  };
+  const setViewer = (at: THREE.Vector3 | undefined): void => {
+    viewer.on = at !== undefined;
+    if (at) {
+      viewer.x = at.x / AMAH;
+      viewer.y = at.y / AMAH;
+      viewer.z = at.z / AMAH;
+    }
+  };
   /** Set the parts of one person from `pose`. */
   const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number, alreadyTestedVisible: boolean): void => {
     // Only lift figures standing on the 15 semicircular steps (outside the straight gate-stair notch |z| >= NASHIM_STEPS.notch).
@@ -4639,10 +4713,13 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
       pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = pose.breath = 0;
       pose.reach = 0.42;
+      pose.watch = 0;
       if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
       else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
       else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
       p.act(t);
+      // Only a person who has been set to watch, or whose head has not yet come back, is touched. Everyone else is as he always was.
+      if (pose.watch > 0 || p.lookWeight > 1e-4 || p.lookYaw !== 0 || p.lookPitch !== 0) glance(p, t);
       place(p, frustum, detailDepth, testedVisible);
       if (p.then) p.then(t);
     }
@@ -4769,15 +4846,17 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (next === quality || disposed) return;
       applyQuality(next);
     },
-    update(elapsed) {
+    update(elapsed, viewerWorldPos) {
       // The time is kept, so that everyone is in his place when the group is shown again.
       time = elapsed;
       if (!group.visible || disposed) return;
+      setViewer(viewerWorldPos);
       draw(elapsed);
     },
-    updateForView(elapsed, frustum, camera, height) {
+    updateForView(elapsed, frustum, camera, height, viewerWorldPos) {
       time = elapsed;
       if (!group.visible || disposed) return;
+      setViewer(viewerWorldPos);
       // Use the full 8–14 sided figures for people who reach `nearPx` pixels; distant people stay on low-poly `far`.
       draw(
         elapsed,

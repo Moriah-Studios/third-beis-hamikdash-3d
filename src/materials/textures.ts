@@ -16,11 +16,13 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_FIRE_LIGHTS, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, getSharedNoise2D } from './shaders';
+import { GLSL_FIRE_LIGHTS, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
+
+export { SHARED_WEATHER };
 
 export type MaterialQuality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -246,6 +248,10 @@ export function addMacroVariation(
   const isGold = options?.isGold === true;
   const noiseTex = getSharedNoise2D();
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      uTbWeatherRain: SHARED_WEATHER.uRain, uTbWeatherWet: material.name === 'lebanonCedar' ? { value: 0 } : SHARED_WEATHER.uWetness,
+      uTbWeatherTime: SHARED_WEATHER.uTime,
+    });
     shader.uniforms.uTbMacro = { value: new THREE.Vector2(amount, 1 / metres) };
     shader.uniforms.uTbMacroOpt = { value: new THREE.Vector2(roughAmount, weathering) };
     shader.uniforms.uTbPom = { value: pomStrength };
@@ -276,7 +282,7 @@ export function addMacroVariation(
 
     let frag = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}`);
+        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}`);
 
     // Compute 6-step tangent-space Parallax Occlusion Mapping offset unconditionally before map sampling.
     const pomHeader = /* glsl */ `
@@ -397,7 +403,19 @@ export function addMacroVariation(
         vec3 tbNdX = dFdx(tbGeoN);
         vec3 tbNdY = dFdy(tbGeoN);
         float tbNVar = clamp(dot(tbNdX, tbNdX) + dot(tbNdY, tbNdY), 0.0, 0.25);
-        roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + tbNVar * 0.45), 0.04, 1.0);`)
+        roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + tbNVar * 0.45), 0.04, 1.0);
+        ${isGold ? '' : `
+        float tbPool = 0.0;
+        if (uTbWeatherWet > 0.001) {
+          // Keep the covered Sanctuary axis and underground passages dry.
+          bool sheltered = vTbMacro.y < 0.0 || (vTbMacro.x < -25.0 && vTbMacro.x > -66.0 && abs(vTbMacro.z) < 5.0 && vTbMacro.y < 24.0);
+          float wetAmt = sheltered ? 0.0 : uTbWeatherWet * smoothstep(0.65, 0.92, tbWorldN.y);
+          diffuseColor.rgb *= mix(1.0, 0.64, wetAmt);
+          vec2 p = vTbMacro.xz;
+          float low = sin(p.x * 1.7 + sin(p.y * 2.3)) + cos(p.y * 1.4 + p.x * 0.7) + tbStoch * 2.0;
+          tbPool = smoothstep(0.38, 0.95, low) * wetAmt;
+          roughnessFactor = mix(roughnessFactor, 0.09, tbPool);
+        }`}`)
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'texture2D( aoMap, vAoMapUv + tbPomOff )'))
       .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'texture2D( metalnessMap, vMetalnessMapUv + tbPomOff )'))
       .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps
@@ -415,7 +433,17 @@ export function addMacroVariation(
               mapN = normalize(tbT1 * dot(tbT1, tbU2) - tbU2 * tbT1.z);
             }
           }`,
-        )}`)
+        )}
+        ${isGold ? '' : `
+        if (uTbWeatherRain > 0.01 && tbPool > 0.001) {
+          vec2 cell = vTbMacro.xz * 1.8;
+          vec2 q = fract(cell) - 0.5;
+          float age = fract(uTbWeatherTime * 1.7 + dot(floor(cell), vec2(0.317, 0.713)));
+          float r = length(q);
+          float ring = sin(65.0 * r - age * 25.0) * (1.0 - smoothstep(0.0, 0.10, abs(r - age * 0.38)));
+          vec2 slope = q * ring * (1.0 - age) * tbPool * uTbWeatherRain * 0.42;
+          normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));
+        }`}`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         {
           vec3 tbFireView = -tbCamVec / max(tbCamDist, 1e-4);
@@ -1996,6 +2024,7 @@ export function createMaterialLibrary(
       ? clothMaterial(name, recipe.cloth)
       : new THREE.MeshStandardMaterial({ name, roughness: 1, metalness: 1 });
     if (recipe === parochesRecipe) {
+      addGateSway(material);
       material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
       material.side = THREE.FrontSide;
       material.metalness = 0;

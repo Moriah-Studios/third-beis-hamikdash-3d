@@ -29,7 +29,7 @@ import {
 import type { ShittahOptions } from '../data/shittos';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, simplifyGeometry } from '../engine/visibility';
-import { goldenRoom } from './templeArchitecture';
+import { chamferBox, goldenRoom } from './templeArchitecture';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import {
   createAltarFireSystem,
@@ -126,6 +126,11 @@ export function mapped(g: THREE.BufferGeometry, m: Mat, p: Vec3) {
 export function box(parent: Group, mat: Mat, p: Vec3, size: Vec3, bevel = 0) {
   const geometry = bevel ? new RoundedBoxGeometry(...size, 1, bevel) : new THREE.BoxGeometry(...size);
   return mesh(parent, mat, mapped(geometry, mat, p), p);
+}
+
+/** A block with crisp 45-degree arrises, as dressed stone has. It has 44 triangles, and a rounded `box` has 108. */
+function hewn(parent: Group, mat: Mat, p: Vec3, size: Vec3, bevel: number) {
+  return mesh(parent, mat, mapped(chamferBox(...size, bevel), mat, p), p);
 }
 
 export function slab(parent: Group, mat: Mat, { x, y, z }: Bounds, bevel = 0) {
@@ -232,16 +237,16 @@ function radialNormals(g: THREE.BufferGeometry, segments: number, lathe = false)
   ensureUnitNormals(g);
 }
 
-/** A tube whose radius changes on the way, from f = 0 to f = 1. */
-function tapered(curve: THREE.Curve<THREE.Vector3>, steps: number, around: number, radius: (f: number) => number) {
-  const thick = Math.max(radius(0), radius(1));
+/** A tube whose radius changes on the way, from f = 0 to f = 1. `turn` runs from 0 to 1 around it, for flutes. */
+function tapered(curve: THREE.Curve<THREE.Vector3>, steps: number, around: number, radius: (f: number, turn: number) => number) {
+  const thick = Math.max(radius(0, 0), radius(1, 0));
   const g = new THREE.TubeGeometry(curve, steps, thick, around);
   const pos = g.getAttribute('position');
   const p = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const f = Math.floor(i / (around + 1)) / steps;
     const center = curve.getPointAt(f);
-    p.fromBufferAttribute(pos, i).sub(center).multiplyScalar(radius(f) / thick).add(center);
+    p.fromBufferAttribute(pos, i).sub(center).multiplyScalar(radius(f, (i % (around + 1)) / around) / thick).add(center);
     pos.setXYZ(i, p.x, p.y, p.z);
   }
   radialNormals(g, around);
@@ -327,6 +332,15 @@ export function chased(
   }
   g.setIndex(kept);
   return tone(g, (i) => profile[i % n]![2] ?? 1);
+}
+
+/** A turned fitting in plain metal that lies along `axis`. Its profile is that of `chased`. */
+function fitting(parent: Group, mat: Mat, p: Vec3, axis: 'x' | 'y' | 'z', profile: Profile, segments: number, press?: Parameters<typeof chased>[2]) {
+  const g = chased(profile, segments, press);
+  g.deleteAttribute('color');
+  if (axis === 'z') g.rotateX(Math.PI / 2);
+  if (axis === 'x') g.rotateZ(-Math.PI / 2);
+  return mesh(parent, mat, g, p);
 }
 
 export function around(parent: Group, count: number, make: (node: Group, i: number) => void) {
@@ -1589,13 +1603,18 @@ function gobletWall(t: number): [number, number] {
   return [0.084 * a + 0.056 * b + 0.032 * c, -0.042 * a - 0.004 * b + 0.036 * c];
 }
 
+/** Corners around a chased goblet or knop. Each of its twelve ribs takes three, the fewest whose normals still lean to both sides. */
+const ribbed = 36;
+/** 0 on the ridge of a rib, 1 in the hollow between two. A ridge lies at angle 0, so one runs down the middle of each almond. */
+const hollow = (angle: number) => (1 - Math.cos((ribbed / 3) * angle)) / 1.5;
+
 /**
  * A goblet (gevia) like the cups of Alexandria, with a wide mouth and a narrow foot (Menachos 28b). The mouth is
  * below, as in the drawing of the Rambam that the straight branches follow. Six almonds stand out of the wall
- * (meshukadim, Shemos 25:33).
+ * (meshukadim, Shemos 25:33). Between them the wall has fine hammered ribs, and a row of beads runs around the mouth and the foot.
  */
 export function gobletGeometry() {
-  const wall = [0, 0.33, 0.67, 1].map((t) => [...gobletWall(t), 0.42] as const);
+  const wall = [0, 0.25, 0.5, 0.75, 1].map((t) => [...gobletWall(t), 0.42] as const);
   const cup = chased(
     [
       [0.03, -0.034, 0],
@@ -1606,10 +1625,17 @@ export function gobletGeometry() {
       [0.08, -0.035, 0.6],
       ...wall,
       [0.047, 0.035],
+      [0.051, 0.04],
       [0.048, 0.044],
       [0.03, 0.048, 0.6],
     ],
-    18,
+    ribbed,
+    (angle, r, y) => {
+      if (y < -0.034) return [r - 0.0045 * ease(0.08, 0.085, r) * hollow(angle), y];
+      if (y > 0.034) return [r - 0.0035 * ease(0.04, 0.047, r) * hollow(angle), y];
+      // The hollows stay shallower than the rims of the almonds, which lie 0.002 behind the wall.
+      return [r - 0.0018 * hollow(angle), y];
+    },
   );
   const [position, light, index]: [number[], number[], number[]] = [[], [], []];
   const rows = 6;
@@ -1645,7 +1671,7 @@ export function gobletGeometry() {
   return merged;
 }
 
-/** A knop (kaftor): a smooth egg between two collars, like the apples of Crete (Menachos 28b). */
+/** A knop (kaftor): an egg between two collars, like the apples of Crete (Menachos 28b), with fine gadroons that meet at a beaded band around its middle. */
 export function knopGeometry() {
   const half = [
     [0.034, 0.108, 0.5],
@@ -1657,18 +1683,26 @@ export function knopGeometry() {
     const a = ((i - 3) / 3) * 0.98;
     return [0.082 * Math.cos(a), 0.1 * Math.sin(a), Math.abs(i - 3) === 3 ? 0.45 : 1] as const;
   });
-  return chased([...half.map(([r, y, light = 1]) => [r, -y, light] as const), ...egg, ...[...half].reverse()], 18);
+  const band = [[0.0772, -0.013, 0.4], [0.0805, -0.009], egg[3]!, [0.0805, 0.009], [0.0772, 0.013, 0.4]] as const;
+  return chased(
+    [...half.map(([r, y, light = 1]) => [r, -y, light] as const), ...egg.slice(0, 3), ...band, ...egg.slice(4), ...[...half].reverse()],
+    ribbed,
+    (angle, r, y) => [r - 0.0034 * ease(0.085, 0.05, Math.abs(y)) * hollow(angle), y],
+  );
 }
 
-/** A flower (perach): a bowl whose lip is folded outwards (Beis HaBechirah 3:9), with the five petals of the almond. */
+/** A flower (perach): a bowl whose lip is folded outwards (Beis HaBechirah 3:9), with the five petals of the almond. A crisp calyx holds it, and a rib runs out along each petal. */
 export function flowerGeometry() {
   const petals = 5;
   return chased(
     [
       [0.03, -0.054, 0.5],
-      [0.048, -0.05],
-      [0.05, -0.04],
-      [0.041, -0.034, 0.3],
+      [0.048, -0.051],
+      [0.052, -0.046],
+      [0.052, -0.046],
+      [0.051, -0.04],
+      [0.041, -0.036, 0.3],
+      [0.041, -0.036, 0.3],
       [0.053, -0.016, 0.8],
       [0.06, 0.006, 0.6],
       [0.074, 0.02, 0.3],
@@ -1679,12 +1713,14 @@ export function flowerGeometry() {
       [0.055, 0.022, 0.3],
       [0.03, 0.012, 0],
     ],
-    petals * 6,
+    petals * 8,
     (angle, r, y) => {
       const petal = Math.abs(Math.cos((petals / 2) * angle)) ** 0.5;
+      const [fifth, half] = [tau / petals, tau / petals / 2];
+      const rib = bell(((angle + tau + half) % fifth) - half, 0.13);
       const lip = ease(0.05, 0.11, r) * ease(-0.02, 0.02, y);
       // Deep notches divide the lip, and a crease runs on from each of them down the bowl.
-      return [r * (1 - (0.4 * lip + 0.13 * ease(-0.034, -0.01, y)) * (1 - petal)), y - 0.01 * lip * (1 - petal)];
+      return [r * (1 - (0.4 * lip + 0.13 * ease(-0.034, -0.01, y)) * (1 - petal)), y - lip * (0.01 * (1 - petal) + 0.0035 * (1 - rib))];
     },
   );
 }
@@ -2097,13 +2133,26 @@ export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, 
   const g = at(parent, item.position);
   const [w, h, d] = item.size;
   const top = drain ? h - 0.045 : h;
-  box(g, mat, [0, top - 0.081, 0], [w, 0.162, d], 0.023);
-  if (!omitMisgeres) frame(g, mat, top - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
   if (drain) {
-    box(g, mat, [0, h - 0.028, -d / 2 + 0.04], [w - 0.16, 0.056, 0.07], 0.016);
+    // A hewn slab with bevelled arrises over a narrower bed, so that a shadow line parts it from the frieze.
+    hewn(g, mat, [0, top - 0.06, 0], [w, 0.12, d], 0.027);
+    hewn(g, mat, [0, top - 0.137, 0], [w - 0.06, 0.05, d - 0.06], 0.011);
+    // The frieze lies back between the legs, over a fillet that stands proud of it.
+    const [apron, low] = [hand + 0.05, top - 0.16 - hand - 0.05];
     for (const s of sides) {
-      box(g, mat, [s * (w / 2 - 0.043), h - 0.028, 0], [0.074, 0.056, d], 0.016);
-      box(g, mat, [s * w * 0.251, h - 0.028, d / 2 - 0.04], [w / 2 - 0.165, 0.056, 0.07], 0.016);
+      hewn(g, mat, [0, low + apron / 2, s * (d / 2 - 0.142)], [w - 0.4, apron, 0.07], 0.008);
+      hewn(g, mat, [s * (w / 2 - 0.142), low + apron / 2, 0], [0.07, apron, d - 0.4], 0.008);
+      hewn(g, mat, [0, low + 0.018, s * (d / 2 - 0.107)], [w - 0.4, 0.046, 0.07], 0.012);
+      hewn(g, mat, [s * (w / 2 - 0.107), low + 0.018, 0], [0.07, 0.046, d - 0.4], 0.012);
+    }
+  } else box(g, mat, [0, top - 0.081, 0], [w, 0.162, d], 0.023);
+  if (!omitMisgeres && !drain) frame(g, mat, top - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
+  if (drain) {
+    // The rim stands back from the edge, so that the bevel of the slab shows all around.
+    box(g, mat, [0, h - 0.028, -d / 2 + 0.067], [w - 0.16, 0.056, 0.07], 0.016);
+    for (const s of sides) {
+      box(g, mat, [s * (w / 2 - 0.07), h - 0.028, 0], [0.074, 0.056, d - 0.064], 0.016);
+      box(g, mat, [s * w * 0.251, h - 0.028, d / 2 - 0.067], [w / 2 - 0.165, 0.056, 0.07], 0.016);
     }
   }
   for (const i of sides)
@@ -2132,8 +2181,11 @@ export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, 
           18,
         );
       } else {
-        box(g, mat, [foot[0], (top - 0.16) / 2, foot[2]], [0.229, top - 0.16, 0.229], 0.018);
-        box(g, mat, [foot[0], 0.058, foot[2]], [0.26, 0.116, 0.26], 0.012);
+        // A square pedestal with a stepped foot and a moulded head under the slab.
+        hewn(g, mat, [foot[0], (top - 0.15) / 2, foot[2]], [0.205, top - 0.15, 0.205], 0.024);
+        hewn(g, mat, [foot[0], 0.045, foot[2]], [0.264, 0.09, 0.264], 0.014);
+        hewn(g, mat, [foot[0], 0.112, foot[2]], [0.236, 0.056, 0.236], 0.012);
+        hewn(g, mat, [foot[0], top - 0.187, foot[2]], [0.236, 0.056, 0.236], 0.012);
       }
     }
   return g;
@@ -2910,14 +2962,29 @@ function exteriorAltar(w: Workshop) {
   );
 }
 
-/** Plain circular fitting, with the outlet at the spigot datum. */
+/**
+ * One of the twelve spouts, with the outlet at the spigot datum. A stepped rosette seats it on the wall of the basin, and a
+ * fluted neck runs through the boss of the stopcock to a bevelled drip lip. The work is plain turned bronze, without figures.
+ */
 export function kiyorSpout(tap: Group, bronze: Mat): void {
-  rod(tap, bronze, [0, 0.124, -0.76], [0, 0.124, -0.50], 0.16, 0.16, 24);
-  rod(tap, bronze, [0, 0.124, -0.50], [0, 0.124, -0.44], 0.16, 0.095, 24);
-  tube(tap, bronze, [[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin], 0.069, 9);
-  ring(tap, bronze, [0, 0.014, 0], 0.066, 0.018);
-  rod(tap, bronze, [0, 0.151, -0.206], [0, 0.291, -0.206], 0.032, 0.032, 8);
-  rod(tap, bronze, [-0.116, 0.291, -0.206], [0.116, 0.291, -0.206], 0.026, 0.026, 8);
+  fitting(tap, bronze, [0, 0.124, 0], 'z', [
+    [0.205, -0.76], [0.205, -0.468], [0.188, -0.446], [0.188, -0.446],
+    [0.142, -0.44], [0.142, -0.44], [0.142, -0.418], [0.124, -0.4], [0.124, -0.4], [0.092, -0.394], [0.07, -0.365],
+  ], 24, (angle, r, z) => [r * (1 - 0.1 * ease(0.15, 0.185, r) * (1 - Math.cos(8 * angle)) / 1.5), z]);
+  const neck = new THREE.CatmullRomCurve3(([[0, 0.124, -0.49], [0, 0.122, -0.184], [0, 0.099, -0.034], origin] as Vec3[]).map(vec));
+  // Eight flutes, which fade out at the rosette and at the lip.
+  mesh(tap, bronze, tapered(neck, 12, 24, (f, turn) =>
+    (0.076 - 0.012 * f) * (1 - 0.13 * ease(0.12, 0.3, f) * ease(1, 0.82, f) * (1 - Math.cos(8 * tau * turn)) / 1.5)));
+  fitting(tap, bronze, origin, 'y', [
+    [0.046, 0.014], [0.056, -0.006], [0.072, -0.006], [0.072, -0.006], [0.086, 0.01], [0.086, 0.01], [0.086, 0.026], [0.058, 0.046],
+  ], 16);
+  fitting(tap, bronze, [0, 0.122, -0.206], 'z', [
+    [0.062, -0.052], [0.084, -0.046], [0.084, -0.046], [0.1, -0.022], [0.1, 0.022], [0.084, 0.046], [0.084, 0.046], [0.062, 0.052],
+  ], 16);
+  fitting(tap, bronze, [0, 0, -0.206], 'y', [[0.05, 0.19], [0.05, 0.236], [0.05, 0.236], [0.03, 0.248], [0.03, 0.312], [0, 0.32]], 10);
+  fitting(tap, bronze, [0, 0.291, -0.206], 'x', [
+    [0, -0.126], [0.032, -0.116], [0.032, -0.094], [0.021, -0.084], [0.021, 0.084], [0.032, 0.094], [0.032, 0.116], [0, 0.126],
+  ], 8);
 }
 
 function basin({ m, section, animate }: Workshop) {
@@ -3104,12 +3171,21 @@ function serviceAreas({ m, section }: Workshop) {
   const rings = section('Taba’os', 'beis_hamitbachayim');
   crowd(rings, BEIS_HAMITBACHAYIM.rings.map(({ position }) => place(position)), (socket) => {
     const { size } = BEIS_HAMITBACHAYIM.rings[0]!;
-    // A ring that turns on a pin, between two lugs on a plate that is let into the floor.
-    ring(socket, bronze, [0, size[1] / 2, 0], (size[0] - size[1]) / 2, size[1] / 2);
-    box(socket, bronze, [0, 0.012, -0.43], [0.46, 0.036, 0.3], 0.01);
-    for (const s of sides) box(socket, bronze, [s * 0.125, 0.075, -0.43], [0.07, 0.15, 0.2], 0.02);
-    rod(socket, bronze, [-0.19, 0.086, -0.43], [0.19, 0.086, -0.43], 0.04, 0.04, 8);
+    // A bow-shaped ring, round in front, whose two legs turn on a pin between lugs on a plate that is let into the floor.
+    const [r, wire, hinge] = [(size[0] - size[1]) / 2, size[1] / 2, -0.36];
+    const bow: Vec3[] = [[-r, wire, hinge], [-r, wire, hinge / 2]];
+    for (let i = 0; i <= 8; i++) bow.push([-r * Math.cos((i * Math.PI) / 8), wire, r * Math.sin((i * Math.PI) / 8)]);
+    tube(socket, bronze, [...bow, [r, wire, hinge / 2], [r, wire, hinge]], wire, 24);
+    hewn(socket, bronze, [0, 0.014, hinge], [1.02, 0.04, 0.2], 0.009);
+    for (const s of sides) hewn(socket, bronze, [s * r, 0.08, hinge], [0.2, 0.16, 0.17], 0.028);
+    rod(socket, bronze, [-0.56, 0.08, hinge], [0.56, 0.08, hinge], 0.035, 0.035, 8);
   });
+  // The socket of each ring: a dressed collar of marble that stands a little proud of the paving, with the ring sunk within it.
+  // One mesh for all 24, so that it joins the other marble of the court in a single draw.
+  for (const { position } of BEIS_HAMITBACHAYIM.rings) {
+    const collar = turned(rings, marble, position, [[0.83, 0], [0.83, 0.026], [0.8, 0.048], [0.7, 0.048], [0.665, 0.02], [0.665, 0]], 24);
+    collar.geometry = mapped(collar.geometry, marble, position);
+  }
   /** A hook that comes out of a plate towards +Z, bends down and ends in a point. `size` is its length in amos. */
   function hook(parent: Group, mat: Mat, p: Vec3, size: number, angle = 0) {
     const fitting = at(parent, p);
@@ -3125,7 +3201,8 @@ function serviceAreas({ m, section }: Workshop) {
         [0, -0.38, 1.2],
       ].map((q) => new THREE.Vector3(...q)),
     );
-    mesh(fitting, mat, tapered(bend, 12, 6, (f) => 0.115 * Math.min(1, 4.5 * (1 - f)) ** 0.8));
+    // Forged: thick at the root, drawn out along the curve, and hammered to a point.
+    mesh(fitting, mat, tapered(bend, 14, 6, (f) => (0.135 - 0.04 * f) * Math.min(1, 4.5 * (1 - f)) ** 0.8));
     relief(fitting, mat, [0, 0.02, -0.02], [0.24, 0.24, 0.16], 'z');
   }
   const posts = section('Nanasim and Ankalios', 'beis_hamitbachayim');
@@ -3133,9 +3210,13 @@ function serviceAreas({ m, section }: Workshop) {
     const [post] = BEIS_HAMITBACHAYIM.nanasim;
     const [x, h, z] = post!.size;
     // Low pillars of stone with squares of cedar on them, and three rows of iron hooks in each (Middos 3:5).
-    box(pier, marble, [0, (h - 0.39) / 2, 0], [x, h - 0.39, z], 0.045);
-    box(pier, marble, [0, 0.16, 0], [x + 0.13, 0.32, z + 0.13], 0.026);
-    box(pier, marble, [0, h - 0.44, 0], [x + 0.1, 0.1, z + 0.1], 0.03);
+    hewn(pier, marble, [0, (h - 0.39) / 2, 0], [x, h - 0.39, z], 0.05);
+    // A stepped plinth with chamfered arrises.
+    hewn(pier, marble, [0, 0.12, 0], [x + 0.16, 0.24, z + 0.16], 0.03);
+    hewn(pier, marble, [0, 0.285, 0], [x + 0.09, 0.11, z + 0.09], 0.024);
+    // A moulded cap: an astragal and an abacus that carries the cedar, with the highest bar of hooks clear between them.
+    hewn(pier, marble, [0, h - 0.605, 0], [x + 0.06, 0.05, z + 0.06], 0.011);
+    hewn(pier, marble, [0, h - 0.405, 0], [x + 0.15, 0.05, z + 0.15], 0.011);
     box(pier, m.lebanonCedar, [0, h - 0.2, 0], [x + 0.24, 0.4, z + 0.24], 0.038);
     for (const y of [h - 0.33, h - 0.07]) {
       for (const s of sides) {
@@ -3145,7 +3226,9 @@ function serviceAreas({ m, section }: Workshop) {
     }
     for (const p of post!.hooks) {
       const [dx, dy, dz] = vec(p).sub(vec(post!.position)).toArray();
-      box(pier, iron, [dx, dy, dz - 0.02], [0.6, 0.14, 0.06], 0.014);
+      // A forged bar, held by a rivet at either side of the middle hook.
+      hewn(pier, iron, [dx, dy, dz - 0.02], [0.62, 0.14, 0.06], 0.013);
+      for (const side of [-0.1, 0.1]) relief(pier, iron, [dx + side, dy, dz + 0.008], [0.026, 0.026, 0.018], 'z');
       for (const side of [-0.2, 0, 0.2]) hook(pier, iron, [dx + side, dy, dz + 0.02], 0.27);
     }
   });

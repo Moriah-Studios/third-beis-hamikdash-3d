@@ -148,6 +148,12 @@ export interface TempleAppApi {
   /** Hold an exact camera. World metres (1 amah = 0.48 m), +X east, -Z north, +Y up. */
   setCamera(pos: [number, number, number], target: [number, number, number], fov?: number): void;
   setLighting(preset: TimeOfDay): void;
+  /** Set atmospheric weather ('clear' | 'rain') with optional smooth transition. */
+  setWeather(mode: 'clear' | 'rain', transition?: boolean): void;
+  /** Current weather state (mode, rain intensity 0..1, stone wetness 0..1). */
+  getWeather(): { mode: 'clear' | 'rain'; rain: number; wetness: number };
+  /** Current tone-mapping exposure of the live renderer (regression guard against exposure decay). */
+  getExposure(): number;
   /** Set the sky and the Avodah that stands at its post to any hour of the solar clock, `[0, 24)`. */
   setSolarHour(hour: number): void;
   /** The hour, its window of the Avodah, whether a tale shows every station, and which stations stand now (Third model and the era in view). */
@@ -4948,6 +4954,7 @@ async function boot(): Promise<Temple> {
   else syncLife(lifeAllowed());
   if (startMoment) tickLiveHour();
   if (startHour !== null && !startLighting && !startMoment) film.setSolarHour(startHour);
+  if (params.get('weather')?.toLowerCase() === 'rain') engine.setWeather('rain', false);
   await waitForScene();
   film.land();
   if (!filmRequested) openExplore();
@@ -5212,6 +5219,12 @@ async function boot(): Promise<Temple> {
       hud.sync();
       settle();
     },
+    setWeather(mode, transition = !deterministic) {
+      engine.setWeather(mode, transition);
+      settle();
+    },
+    getWeather: () => engine.getWeather(),
+    getExposure: () => engine.renderer.toneMappingExposure,
     setHudMode(mode) {
       hud.setMode(mode);
       cutaway?.setHudHidden?.(mode === 'hidden');
@@ -5408,6 +5421,9 @@ window.__TEMPLE_APP__ = {
   seek: (seconds) => built().seek(seconds),
   setCamera: (pos, target, fov) => built().setCamera(pos, target, fov),
   setLighting: (preset) => built().setLighting(preset),
+  setWeather: (mode, transition) => built().setWeather(mode, transition),
+  getWeather: () => built().getWeather(),
+  getExposure: () => built().getExposure(),
   setSolarHour: (hour) => built().setSolarHour(hour),
   getAvodahState: () => built().getAvodahState(),
   setHudMode: (mode) => built().setHudMode(mode),

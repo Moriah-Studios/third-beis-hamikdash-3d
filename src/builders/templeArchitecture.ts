@@ -2399,6 +2399,16 @@ function doorRing(): THREE.BufferGeometry {
   plate.scale(0.5, 0.5, 0.7);
   return merge([ring, plate]);
 }
+/** Ring pull, radius 1, for a panel of a cast gate leaf: a bevelled octagonal plate, and a ring of square stock that hangs from it. */
+function ringPull(): THREE.BufferGeometry {
+  const hoop = new THREE.TorusGeometry(0.72, 0.12, 4, 16).toNonIndexed();
+  hoop.rotateX(-0.1);
+  hoop.translate(0, -0.6, 0.3);
+  const plate = lathe([[0.62, 0], [0.62, 0.1], [0.5, 0.2], [0.26, 0.22], [0.2, 0.44], [0, 0.5]], 8).rotateX(Math.PI / 2);
+  // Flat facets, so that every bevel has its own highlight.
+  for (const g of [hoop, plate]) g.computeVertexNormals();
+  return merge([hoop, plate].map((g) => applyBoxUV(g, 1.2)));
+}
 function boulderGeometry(detail: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.getAttribute('position');
@@ -2545,6 +2555,27 @@ interface DoorOptions {
    * I Melachim 6:32), sized to sit inside its frame, so no rail ever cuts through a figure. The names are ornaments.
    */
   carved?: { palm: string; flower: string };
+  /** Cast leaves of the gates: coffered panels with open flowers, moulded lock rails and a bevelled ring pull. `frame` is also the metal of the panels. */
+  sculpted?: boolean;
+}
+
+/**
+ * Sunk panel: rings of facets that step from the frame down to the board behind. `steps` gives the distance from the edge of
+ * the panel and the height over `face`. The distance grows with every step, so each facet looks out of the wall.
+ */
+function coffer(kit: Kit, mat: Mat, axis: Axis, a: P2, y: P2, face: number, out: number, steps: readonly P2[]): void {
+  const at = (u: number, v: number, d: number): P3 => (axis === 'x' ? [u, v, face + out * d] : [face + out * d, v, u]);
+  const loops = steps.map(([i, d]) => [at(a[0] + i, y[0] + i, d), at(a[1] - i, y[0] + i, d), at(a[1] - i, y[1] - i, d), at(a[0] + i, y[1] - i, d)]);
+  // Counter-clockwise in (a, y) looks to +Z along the x axis and to -X along the z axis.
+  const ccw = axis === 'x' ? out > 0 : out < 0;
+  const points: number[] = [];
+  for (let k = 0; k + 1 < loops.length; k++) {
+    for (const i of range(4)) {
+      const [p, q, r, s] = [loops[k]![i]!, loops[k]![(i + 1) % 4]!, loops[k + 1]![(i + 1) % 4]!, loops[k + 1]![i]!];
+      points.push(...(ccw ? [p, q, r, p, r, s] : [p, r, q, p, s, r]).flat());
+    }
+  }
+  kit.add(mat, fromTriangles(points, false));
 }
 
 /** Door leaf standing in front of `face`, with raised panels, bosses and a ring by the free edge. */
@@ -2559,7 +2590,9 @@ function doorLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number,
   const stile = w * 0.09;
   const core = depth * 0.6;
   kit.slab(o.panel, axis, a, y, [face, face + out * core], { from: axis === 'x' ? [a[0], y[0], 0] : [0, y[0], a[0]] });
-  const raise = (p: P2, q: P2, d = depth) => kit.slab(o.frame, axis, p, q, [face, face + out * d]);
+  const raise = (p: P2, q: P2, d = depth) => (o.sculpted
+    ? kit.chamferSlab(o.frame, axis, p, q, [face, face + out * d], 0.03)
+    : kit.slab(o.frame, axis, p, q, [face, face + out * d]));
   raise([a[0], a[0] + stile], y);
   raise([a[1] - stile, a[1]], y);
   for (let i = 0; i <= rows; i++) {
@@ -2569,6 +2602,10 @@ function doorLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number,
       const p: P3 = axis === 'x' ? [u, mid, face + out * depth * 0.94] : [face + out * depth * 0.94, mid, u];
       kit.put(o.boss, p, { ry: look(axis, out), s: [stile * 0.36, stile * 0.36, 0.12] });
     }
+  }
+  if (o.sculpted) {
+    castPanels(kit, axis, a, y, face, out, depth, o, { rows, stile, core });
+    return;
   }
   if (o.panel === o.frame) {
     // Plain metal leaves: a centre stile and a stepped field in every panel, so the metal catches light.
@@ -2586,6 +2623,39 @@ function doorLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number,
   const u = o.free ? a[1] - stile * 2.2 : a[0] + stile * 2.2;
   const p: P3 = axis === 'x' ? [u, y[0] + h * 0.3, face + out * core] : [face + out * core, y[0] + h * 0.3, u];
   kit.put(o.ring, p, { ry: look(axis, out), s: [w * 0.09, w * 0.09, 0.25] });
+}
+
+/** The relief of a cast leaf. It stays within 0.06 of the stiles, so that the aisle of the gate stays clear. */
+function castPanels(
+  kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number, depth: number, o: DoorOptions,
+  { rows, stile, core }: { rows: number; stile: number; core: number },
+): void {
+  const h = y[1] - y[0];
+  const ry = look(axis, out);
+  const centre = (a[0] + a[1]) / 2;
+  const at = (u: number, v: number): P3 => (axis === 'x' ? [u, v, face + out * core] : [face + out * core, v, u]);
+  const halves: P2[] = [[a[0] + stile, centre - stile / 2], [centre + stile / 2, a[1] - stile]];
+  for (let i = 0; i < rows; i++) {
+    const [v0, v1] = [y[0] + (h * i) / rows, y[0] + (h * (i + 1)) / rows];
+    // The outer rails stand wholly within the leaf, and the others are halved by the line between two rows.
+    const row: P2 = [v0 + (i ? stile / 2 : stile), v1 - (i < rows - 1 ? stile / 2 : stile)];
+    // Centre stile between the rails.
+    kit.chamferSlab(o.frame, axis, [centre - stile / 2, centre + stile / 2], row, [face, face + out * depth * 0.92], 0.03);
+    halves.forEach((half, k) => {
+      const rise = depth * 0.88 - core;
+      coffer(kit, o.frame, axis, half, row, face, out, [
+        [0, core + rise], [0.1, core + rise * 0.5], [0.2, core + rise * 0.5], [0.27, core + rise * 0.16], [0.34, core + rise * 0.16], [0.37, core - 0.002],
+      ]);
+      const middle = at((half[0] + half[1]) / 2, (row[0] + row[1]) / 2);
+      // The pull takes the place of the flower in the second row, by the free edge.
+      if (i === 1 && k === o.free) kit.fix(o.frame, ringPull(), [middle[0], middle[1] + 0.25, middle[2]], { ry, s: [0.5, 0.5, 0.42] });
+      else kit.fix(o.frame, rosetteGeometry(1), middle, { ry, s: [0.5, 0.5, 0.46] });
+    });
+    // Two fillets on every inner rail, above and below its bosses.
+    if (i) {
+      for (const s of signs) kit.mould(o.frame, axis, [a[0] + 0.04, a[1] - 0.04], face + out * depth * 0.96, out, v0 + s * stile * 0.36 - 0.05, fillet(0.1, 0.06));
+    }
+  }
 }
 
 /**
@@ -2950,6 +3020,8 @@ function buildGate(kit: Kit, gate: Gate): void {
       kit.about(gate.material === 'bronze' ? 'east_gate_bronze_doors' : home, () => {
         doorLeaf(kit, 'x', [-5.9, -0.95], [0.02, 14.1], s * 5.42, -s, 0.36, {
           frame: metal, panel: metal, boss: metal === 'bronze' ? 'boss' : 'bossGold', ring: metal === 'bronze' ? 'ring' : 'ringGold', free: 0,
+          // The leaves of the inner gates, and the bronze ones of both eastern gates, are cast in relief.
+          sculpted: gate.inner || metal === 'bronze',
         });
       });
 

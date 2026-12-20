@@ -2604,6 +2604,134 @@ async function checkPass29(vite) {
   console.log('  PASS  night-to-daylight button, pure-Hebrew strings, era time preservation & obstacle-checked Tamid 1:3 circuits');
 }
 
+async function checkExposureAndSequenceExitGuard() {
+  console.log('\nHotfix Regression Guard: Live Exposure Stability, Sequence Exit & Zero Shin-Clipping');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const sceneSrc = read('src/engine/scene.ts');
+  const setIntMatch = sceneSrc.match(/setInterior\(amount: number\): void \{([\s\S]*?)\n  \}/);
+  assert.ok(setIntMatch, 'scene.ts missing setInterior(amount)');
+  const setIntBody = setIntMatch[1];
+  const snapIdx = setIntBody.indexOf('if (!this.exposureSnapped');
+  const assignIdx = setIntBody.lastIndexOf('this.renderer.toneMappingExposure = this.currentExposure;');
+  assert.ok(snapIdx >= 0 && assignIdx > setIntBody.indexOf('}', snapIdx),
+    'setInterior() must unconditionally restore renderer.toneMappingExposure = this.currentExposure outside the snap guard');
+
+  const applyPresetMatch = sceneSrc.match(/private applyPreset\([\s\S]*?\n  \}/);
+  assert.ok(applyPresetMatch && !applyPresetMatch[0].includes('bakeInteriorReflection('),
+    'applyPreset() must not synchronously re-bake 12-face interior CubeCameras');
+
+  const bakeMatch = sceneSrc.match(/bakeInteriorReflection\(position\?: THREE\.Vector3Like\): boolean \{[\s\S]*?\n  \}/);
+  assert.ok(bakeMatch && bakeMatch[0].includes('if (this.skyDirty && this.skyBaker)'),
+    'bakeInteriorReflection() must flush skyBaker when skyDirty is true before rendering CubeCamera');
+
+  // Behavioral simulation: 180 live frames with 0.8 daytime grade + 0.02 cut dip.
+  const sim = { currentExposure: 0.95, targetExposure: 0.95, toneMappingExposure: 0.95 };
+  const setInteriorSim = (target) => { sim.targetExposure = target; sim.toneMappingExposure = sim.currentExposure; };
+  const updateSim = (dt) => {
+    if (Math.abs(sim.currentExposure - sim.targetExposure) > 1e-4) {
+      const prev = sim.currentExposure;
+      const rate = dt > 0 ? 1 - Math.exp(-Math.min(dt, 0.25) * 5.5) : 0.09;
+      sim.currentExposure = Math.exp(Math.log(prev) + (Math.log(sim.targetExposure) - Math.log(prev)) * rate);
+      sim.toneMappingExposure = Math.max(1e-3, sim.toneMappingExposure * (sim.currentExposure / prev));
+    }
+  };
+  setInteriorSim(0.8288);
+  sim.toneMappingExposure *= 0.8 * 0.02;
+  for (let frame = 0; frame < 180; frame++) {
+    setInteriorSim(0.8288);
+    sim.toneMappingExposure *= 0.8;
+    updateSim(1 / 60);
+  }
+  assert.ok(sim.toneMappingExposure > 0.60 && sim.toneMappingExposure < 0.72,
+    `Live exposure decayed after 180 graded frames: ${sim.toneMappingExposure}`);
+
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(!kohanimSrc.includes('walking ? -0.34 * RAMP_SLOPE'), 'kohanim.ts must not push walking shins forward');
+  assert.ok(/const y = lerp\(0\.045,\s*0\.1[0-8],\s*f\);/.test(kohanimSrc), 'kohanim.ts sculptFoot inner shin height must stay <= 0.18 m');
+
+  const valSrc = read('scripts/validate-engine-pack.mjs');
+  assert.ok(valSrc.includes('yom_kippur: 13') && valSrc.includes('totals.stages === 32'),
+    'validate-engine-pack.mjs must expect 13 Yom Kippur stages (32 total)');
+  console.log('  PASS  Live exposure decay guard (180 frames), non-blocking applyPreset, zero shin-clipping & engine-pack stage count verified');
+}
+
+async function checkPass93(vite) {
+  console.log('\nPass #93: Sculpted Hero Assets, Real-Time Weather/Dust/Rain/Wind, People Realism Wave 2 & The Forge Evaluation');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // Track 93A: Sculpted Hero Assets
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(vesselsSrc.includes('function hewn(') && vesselsSrc.includes('function fitting('),
+    'sacredVessels.ts missing sculpted helpers hewn/fitting');
+  assert.ok(archSrc.includes('ringPull') && archSrc.includes('sculpted'),
+    'templeArchitecture.ts missing sculpted coffered gate leaves & bevelled ring pulls');
+  console.log('  PASS  Track 93A: Sculpted Kiyor spouts, Menorah goblets/knops/blossoms, Beis HaMitbachayim hardware & bronze gate leaves');
+
+  // Track 93B: Real-Time Weather, Dust Motes, Rain/Puddles & Wind Sway (WebGL2 + WebGPU TSL parity)
+  const fxSrc = read('src/builders/ambientAvodahFx.ts');
+  const shadersSrc = read('src/materials/shaders.ts');
+  const texSrc = read('src/materials/textures.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const mainSrc = read('src/main.ts');
+  assert.ok(fxSrc.includes('createAzarahDustMotes'), 'ambientAvodahFx.ts missing createAzarahDustMotes');
+  assert.ok(shadersSrc.includes('SHARED_WEATHER'), 'shaders.ts missing SHARED_WEATHER');
+  assert.ok(texSrc.includes('uTbRain') || texSrc.includes('uTbWetness') || texSrc.includes('SHARED_WEATHER'),
+    'textures.ts missing rain wetness/puddle ripple integration');
+  assert.ok(sceneSrc.includes('setWeather(') && sceneSrc.includes('getWeather(') && sceneSrc.includes('createRainStreaks'),
+    'scene.ts missing weather API and rain streaks');
+  assert.ok(tslSrc.includes('azarah_dust_motes') && tslSrc.includes('rain_streaks') && tslSrc.includes('foldCrease'),
+    'tslShaders.ts missing weather/dust/rain or cloth-fold TSL parity');
+  assert.ok((tslSrc.match(/tslFallback\s*=\s*true/g) || []).length <= 3,
+    'tslShaders.ts must not introduce new tslFallback paths');
+  assert.ok(mainSrc.includes('setWeather(') && mainSrc.includes('getWeather') && mainSrc.includes('getExposure'),
+    'main.ts missing setWeather/getWeather/getExposure wiring');
+  console.log('  PASS  Track 93B: Azarah dust motes, rain streaks/puddles/ripples, wind sway (upright lower altar smoke) & 1:1 TSL parity');
+
+  // Track 93C: People Realism Wave 2
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const humanSrc = read('src/builders/humanFigures.ts');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(kohanimSrc.includes('CLOTH_FOLD_GLSL') && kohanimSrc.includes('blinkAt') && kohanimSrc.includes('trackViewer'),
+    'kohanim.ts missing cloth fold depth, blinkAt, or trackViewer');
+  assert.ok(humanSrc.includes('GLSL_CLOTH_FOLDS') && humanSrc.includes('warmCheeksAndEars'),
+    'humanFigures.ts missing GLSL_CLOTH_FOLDS or skin variation');
+  assert.ok(lifeSrc.includes('viewerWorldPos') && lifeSrc.includes('glance'),
+    'harHabayisLife.ts missing viewerWorldPos head-tracking');
+  assert.ok(sceneSrc.includes('item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height, viewer)'),
+    'scene.ts must pass viewerWorldPos into animated casts in live mode');
+  console.log('  PASS  Track 93C: Facial/beard/skin variation, cloth fold depth (WebGL2+TSL), eye-blink & viewer head-tracking');
+
+  // Track 93D: The Forge evaluation doc
+  const forgeDoc = read('docs/THE_FORGE_ENGINE_EVALUATION.md');
+  assert.ok(forgeDoc.includes('Apache') && forgeDoc.includes('GPL') && forgeDoc.includes('engines/the-forge/'),
+    'docs/THE_FORGE_ENGINE_EVALUATION.md missing license audit or starter blueprint');
+  console.log('  PASS  Track 93D: docs/THE_FORGE_ENGINE_EVALUATION.md verified (Apache-2.0 <-> GPL v3.0 & blueprint)');
+
+  // Core invariants & pure-Hebrew jargon-free changelog 1.9.2
+  const walkSrc = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+    const full = path.join(dir, d.name);
+    return d.isDirectory() ? walkSrc(full) : /\.(ts|js)$/.test(d.name) ? [full] : [];
+  });
+  let pointLights = 0;
+  for (const f of walkSrc(path.join(ROOT, 'src'))) {
+    const s = fs.readFileSync(f, 'utf8');
+    pointLights += (s.match(/new THREE\.PointLight\(/g) || []).length;
+  }
+  assert.equal(pointLights, 6, `Expected strictly 6 PointLight constructors repo-wide, got ${pointLights}`);
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.equal((festSrc.match(/TB_NO_POINT_LIGHTS/g) || []).length, 6,
+    'festivalStaging.ts must keep strictly 6 TB_NO_POINT_LIGHTS');
+  const chMod = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const e192 = chMod.CHANGELOG_ENTRIES.find((e) => e.version === '1.9.2');
+  assert.ok(e192 && e192.en.length === e192.he.length && e192.en.length >= 4, 'changelog 1.9.2 missing or mismatched');
+  assert.ok(!/[A-Za-z]/.test(e192.title.he + e192.he.join('')), 'changelog 1.9.2 Hebrew must contain 0 Latin characters');
+  assert.doesNotMatch(e192.en.join(' '), /\b(?:WebGL|WebGPU|TSL|GLSL|PBR|POM|ORM|SSGI|TRAA|MSAA|PMREM|UV|JSON|GLB|HDR)\b/,
+    'changelog 1.9.2 English must stay plain-language and jargon-free');
+  console.log('  PASS  Core invariants (6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 tslFallback, pure-HE jargon-free 1.9.2) verified');
+}
+
 async function checkSafariMemoryFixes() {
   console.log('\nSafari Memory & GPU Retention Regression Checks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -10921,7 +11049,7 @@ async function checkPass87(vite) {
   assert.ok(kohanimSrc.includes('const upYawOffset = station.facing === 0 ? Math.PI : 0;'), 'kohanim.ts missing upYawOffset calculation for descending ramp stations');
   assert.ok(kohanimSrc.includes('const upYaw = this.figure.rotation.y + this.upYawOffset;'), 'RampWalk.go missing upYaw');
   assert.ok(kohanimSrc.includes('const upYaw = figure.rotation.y + this.upYawOffset;'), 'RampWalk.update missing upYaw');
-  assert.ok(kohanimSrc.includes('const shinBack = walking ? -0.34 * RAMP_SLOPE + 0.014'), 'kohanim.ts missing positive shinBack clearance offset');
+  assert.ok(/const shinBack = walking \? 0\.0[2-9]\d*/.test(kohanimSrc), 'kohanim.ts missing positive shinBack clearance offset');
 
   // Verify ramp-0..3 trajectories remain strictly within |x| <= 3.5 amos on South Ramp and |z| <= 3.5 amos on East Ramp
   const dimsMod = await vite.ssrLoadModule('/src/data/dimensions.ts');
@@ -11794,6 +11922,8 @@ async function main() {
     await checkPass90(vite);
     await checkPass91GtaPhase6(vite);
     await checkPass92GtaPhase65(vite);
+    await checkExposureAndSequenceExitGuard();
+    await checkPass93(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

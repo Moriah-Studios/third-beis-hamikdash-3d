@@ -7,8 +7,10 @@
  *   The origin is the centre of the 500 × 500 amah platform; its floor is y = 0.
  *
  * Determinism: the picture depends only on `elapsed`, the preset and the
- * camera. Nothing reads the clock and nothing is integrated between frames.
+ * camera, plus any weather transition requested by the caller.
  */
+import { createAzarahDustMotes } from '../builders/ambientAvodahFx';
+import { SHARED_WEATHER } from '../materials/textures';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -3273,7 +3275,103 @@ export interface TempleEngineOptions {
   webgpuFallbackReason?: string | null;
 }
 
+function createRainStreaks() {
+  const random = seededRandom(9303);
+  const geometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(650 * 6);
+  const ends = new Float32Array(650 * 2);
+  for (let i = 0; i < ends.length; i += 2) {
+    const p = [random() * 32, random() * 32, random() * 32];
+    positions.set(p, i * 3);
+    positions.set(p, i * 3 + 3);
+    ends[i + 1] = 1;
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aEnd', new THREE.BufferAttribute(ends, 1));
+  const uniforms = { uTime: SHARED_WEATHER.uTime, uWind: SHARED_WEATHER.uWind, uRain: SHARED_WEATHER.uRain };
+  const material = new THREE.ShaderMaterial({
+    name: 'rain-streaks', uniforms, transparent: true, depthWrite: false,
+    vertexShader: `
+      varying vec3 vDrop;
+      attribute float aEnd;
+      uniform float uTime;
+      uniform vec2 uWind;
+      void main() {
+        vec3 velocity = vec3(uWind.x * 3.0, -12.0, uWind.y * 3.0);
+        vec3 p = mod(position + velocity * uTime - cameraPosition + 16.0, 32.0) - 16.0;
+        p += cameraPosition + velocity * (0.026 * aEnd);
+        vDrop = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vDrop;
+      uniform float uRain;
+      void main() {
+        if (vDrop.y < 0.0 || (vDrop.x < -25.0 && vDrop.x > -66.0 && abs(vDrop.z) < 5.0 && vDrop.y < 24.0)) discard;
+        gl_FragColor = vec4(0.66, 0.78, 0.91, 0.29 * uRain);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  material.userData.tsl = { kind: 'rain_streaks', uniforms };
+  const mesh = new THREE.LineSegments(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  return { mesh, dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); } };
+}
+
 export class TempleEngine {
+  private readonly streaks = createRainStreaks();
+  private dust?: ReturnType<typeof createAzarahDustMotes>;
+  private dustSprites?: THREE.Mesh;
+  private weatherMode: 'clear' | 'rain' = 'clear';
+  private weatherTarget = 0;
+
+  setWeather(mode: 'clear' | 'rain', transition = true): void {
+    this.weatherMode = mode;
+    this.weatherTarget = mode === 'rain' ? 1 : 0;
+    if (!transition) {
+      this.updateWeather(6);
+      this.updateDust(this.skyUniforms.uTime.value);
+    }
+  }
+
+  getWeather() {
+    return { mode: this.weatherMode, rain: SHARED_WEATHER.uRain.value, wetness: SHARED_WEATHER.uWetness.value };
+  }
+
+  private updateDust(elapsed: number): void {
+    if (!this.dust || (this.qualityPreset !== 'high' && this.qualityPreset !== 'ultra')) return;
+    this.dust.update(0, 1 - this.light.stars, SHARED_WEATHER.uRain.value, elapsed);
+    if (this.dustSprites) this.dustSprites.visible = this.dust.mesh.visible;
+  }
+
+  private updateWeather(dt: number): void {
+    const { uRain, uWetness } = SHARED_WEATHER;
+    const before = uRain.value;
+    if (before === this.weatherTarget && uWetness.value === this.weatherTarget) return;
+    const approach = (v: number, seconds: number) => v + THREE.MathUtils.clamp(this.weatherTarget - v, -dt / seconds, dt / seconds);
+    uRain.value = approach(before, 2);
+    uWetness.value = approach(uWetness.value, this.weatherTarget ? 3 : 6);
+    this.streaks.mesh.visible = uRain.value > 0.01;
+    if (before !== uRain.value) this.applyWeatherLight();
+  }
+
+  private applyWeatherLight(): void {
+    const rain = SHARED_WEATHER.uRain.value;
+    const p = this.light;
+    this.sun.intensity = p.sunIntensity * (1 - 0.46 * rain);
+    if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = p.fogDensity * (1 + rain * 0.65);
+    this.skyUniforms.uClouds.value = lerp(p.clouds, 1, rain);
+    this.skyUniforms.uCloudLit.value.setRGB(...p.cloudLit).multiplyScalar(1 - rain * 0.34);
+    // Reuse the cached sky between coarse transition steps.
+    if (rain === this.weatherTarget || Math.abs(rain - this.lastCloudRain) >= 0.2) {
+      this.lastCloudRain = rain;
+      this.skyDirty = true;
+    }
+  }
+  private lastCloudRain = 0;
+
   readonly renderer: THREE.WebGLRenderer;
   readonly activeBackend: 'webgl2' | 'webgpu';
   readonly webgpuFallbackReason: string | null;
@@ -3349,13 +3447,13 @@ export class TempleEngine {
   private readonly effects = new Set<AnimatedEffect>();
   private readonly lightListeners = new Set<(state: AtmosphereState) => void>();
   private readonly animated = new Set<{
-    update(elapsed: number): void;
+    update(elapsed: number, viewerWorldPos?: THREE.Vector3): void;
     group?: THREE.Object3D;
     object?: THREE.Object3D;
     eraGroup?: THREE.Object3D;
     getEra?: () => string;
     updateForCamera?: unknown;
-    updateForView?(elapsed: number, frustum: THREE.Frustum, camera: THREE.PerspectiveCamera, height: number): void;
+    updateForView?(elapsed: number, frustum: THREE.Frustum, camera: THREE.PerspectiveCamera, height: number, viewerWorldPos?: THREE.Vector3): void;
   }>();
   private readonly beams = new Set<Beam>();
   private readonly checked = new WeakSet<THREE.BufferGeometry>();
@@ -3526,6 +3624,7 @@ export class TempleEngine {
     }
 
     this.receive(this.scene);
+    this.scene.add(this.streaks.mesh);
     this.sky = createSkyDome(this.skyUniforms, SKY_RADIUS);
     this.scene.add(this.sky);
 
@@ -3601,6 +3700,7 @@ export class TempleEngine {
     }
 
     if (timeOfDay) this.setTimeOfDay(timeOfDay);
+    this.setWeather('clear', false);
     this.setQuality(initialQuality);
     this.update(0, 0);
   }
@@ -3616,6 +3716,15 @@ export class TempleEngine {
     const resizeSky = prevSky[0] !== nextSky[0] || prevSky[1] !== nextSky[1]
       || isFastPreset(this.qualityPreset) !== isFastPreset(preset);
     this.qualityPreset = preset;
+    if ((preset === 'high' || preset === 'ultra') && !this.dust) {
+      this.dust = createAzarahDustMotes();
+      if (this.tslBridge) this.dustSprites = this.dust.sprites();
+      this.scene.add(this.dustSprites ?? this.dust.mesh);
+    }
+    if (this.dust) {
+      if (preset === 'high' || preset === 'ultra') this.updateDust(this.skyUniforms.uTime.value);
+      else (this.dustSprites ?? this.dust.mesh).visible = false;
+    }
     this.resetGovernor();
     if (resizeSky) {
       this.skyBaker?.resize(nextSky[0], nextSky[1]);
@@ -3815,6 +3924,7 @@ export class TempleEngine {
     const fog = this.scene.fog as THREE.FogExp2;
     const haze = fog.color.copy(u.uHorizonAnti.value).lerp(u.uHorizonSun.value, 0.3);
     fog.density = p.fogDensity;
+    if (SHARED_WEATHER.uRain.value) this.applyWeatherLight();
     this.hemisphere.color.copy(u.uMiddle.value).lerp(haze, 0.4);
     // Warm sunlit Jerusalem limestone bounce: prevent cool midday sky haze from draining underside warmth.
     this.sunTint.copy(u.uSunRadiance.value).multiplyScalar(0.18).add(haze);
@@ -3844,7 +3954,6 @@ export class TempleEngine {
     this.setInterior(this.interior);
     this.contactPass?.setSunDirection(u.uSunDirection.value);
     this.godrays?.setSun(u.uSunDirection.value, this.sun.color, 0.22);
-    if (this.interiorBakedOnce) this.bakeInteriorReflection();
   }
 
   /**
@@ -3873,6 +3982,11 @@ export class TempleEngine {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = false;
     try {
+      if (this.skyDirty && this.skyBaker) {
+        this.skyBaker.bake(this.renderer, this.skyUniforms);
+        this.lastSkyBakeTime = this.skyUniforms.uTime.value;
+        this.skyDirty = false;
+      }
       this.interiorCubeCamera.update(this.renderer, this.scene);
       const nextPmrem = this.pmrem.fromCubemap(this.interiorCubeTarget.texture);
       this.interiorPmrem?.dispose();
@@ -3912,9 +4026,11 @@ export class TempleEngine {
     this.targetExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
     if (!this.exposureSnapped || isCapture()) {
       this.currentExposure = this.targetExposure;
-      this.renderer.toneMappingExposure = this.currentExposure;
       this.exposureSnapped = true;
     }
+    // Always restore base exposure so callers (e.g. flythrough.applySurroundings) multiplying
+    // by grade or cut factors are strictly idempotent and can never decay exposure toward 0.
+    this.renderer.toneMappingExposure = this.currentExposure;
   }
 
   /** Add a fire, flame or incense effect to the scene and keep it in step with time and light. */
@@ -4217,11 +4333,11 @@ export class TempleEngine {
     return texel;
   }
 
-  /**
-   * Set every animation to the absolute time `elapsed`, in seconds. `dt` is
-   * accepted for callers with an interactive loop; the picture does not use it.
-   */
-  update(_dt: number, elapsed: number): void {
+  /** Film playback supplies absolute time only. VR also supplies a frame delta. */
+  update(dt: number, elapsed: number): void {
+    SHARED_WEATHER.uTime.value = elapsed;
+    this.updateWeather(dt > 0 ? dt : Math.max(0, elapsed - this.skyUniforms.uTime.value));
+    this.updateDust(elapsed);
     this.skyUniforms.uTime.value = elapsed;
     // Update the 3-slot shared dynamic firelight pool (zero extra PointLight constructors).
     const lamp = this.atmosphere.lampGlow;
@@ -4239,10 +4355,16 @@ export class TempleEngine {
     colArr[2]!.set(1.15 * fireGain * f2, 0.42 * fireGain * f2, 0.09 * fireGain * f2);
     // Smooth log-space eye adaptation in live sessions (deterministic captures snap immediately).
     if (!isCapture() && Math.abs(this.currentExposure - this.targetExposure) > 1e-4) {
-      const logCur = Math.log(Math.max(this.currentExposure, 1e-3));
+      const prevExposure = this.currentExposure;
+      const logCur = Math.log(Math.max(prevExposure, 1e-3));
       const logDst = Math.log(Math.max(this.targetExposure, 1e-3));
-      this.currentExposure = Math.exp(lerp(logCur, logDst, 0.09));
-      this.renderer.toneMappingExposure = this.currentExposure;
+      const rate = dt > 0 ? 1 - Math.exp(-Math.min(dt, 0.25) * 5.5) : 0.09;
+      this.currentExposure = Math.exp(lerp(logCur, logDst, rate));
+      if (prevExposure > 1e-4) {
+        this.renderer.toneMappingExposure = Math.max(1e-3, this.renderer.toneMappingExposure * (this.currentExposure / prevExposure));
+      } else {
+        this.renderer.toneMappingExposure = this.currentExposure;
+      }
     }
     // Gently refresh cached cloud sky every 6.0 s in live mode (or whenever time changes in exact capture) instead of every frame.
     if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0) {
@@ -4250,11 +4372,13 @@ export class TempleEngine {
     }
     // Pose sources are also used by earlier eras, even when the original
     // figures are hidden. Keep them current for exports and shadow planning.
-    for (const item of this.animated) if (item.updateForCamera || item.eraGroup) item.update(elapsed);
+    const viewer = !isCapture() ? this.eye.setFromMatrixPosition(this.camera.matrixWorld) : undefined;
+    for (const item of this.animated) if (item.updateForCamera || item.eraGroup) item.update(elapsed, viewer);
   }
 
   private animateVisible(elapsed: number): void {
     const { frustum } = this.visibility;
+    const viewer = !isCapture() ? this.eye : undefined;
     for (const effect of this.effects) {
       if (animationVisible(effect.object, frustum, effect.light)) effect.update(elapsed);
     }
@@ -4263,8 +4387,8 @@ export class TempleEngine {
       const root = item.group ?? item.object;
       if (root && !animationVisible(root, frustum)) continue;
       if (item.updateForView && !this.renderer.xr.isPresenting) {
-        item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height);
-      } else item.update(elapsed);
+        item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height, viewer);
+      } else item.update(elapsed, viewer);
     }
     for (const { mesh } of this.beams) {
       if (animationVisible(mesh, frustum)) mesh.material.update(elapsed);
@@ -4462,6 +4586,10 @@ export class TempleEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.streaks.dispose();
+    this.dustSprites?.removeFromParent();
+    this.dustSprites?.geometry.dispose();
+    this.dust?.dispose();
     this.contextEvents.abort();
     for (const effect of this.effects) effect.dispose();
     for (const beam of this.beams) {

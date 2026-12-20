@@ -34,7 +34,11 @@ import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 
 export interface BuiltKohanim {
   group: THREE.Group;
-  update: (elapsed: number, onlyStations?: ReadonlySet<string>) => void;
+  /**
+   * `viewerWorldPos` (optional, either as the second or the third argument) is the eye of the viewer. Idle standing Kohanim then turn
+   * their heads a little towards a viewer who is 1.8–7.5 m in front of them. Without it every figure is a pure function of `elapsed`.
+   */
+  update: (elapsed: number, onlyStations?: ReadonlySet<string> | THREE.Vector3, viewerWorldPos?: THREE.Vector3) => void;
   dispose?: () => void;
 }
 
@@ -1811,7 +1815,8 @@ function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THR
   const cols = by(detail, 16, 10, 6, 4);
   sculpt.grid(shin, cols, (i, j, o) => {
     const f = i / shin;
-    const y = lerp(0.045, 0.34, f);
+    // Cap inner shin cleanly above the 0.066 m walking hem so ramped stride pitch never pokes through the Ketones.
+    const y = lerp(0.045, 0.16, f);
     const a = (j / cols) * TAU;
     const r = curve([[0, 0.022], [0.14, 0.0325], [0.3, 0.034], [1, 0.046]])(f);
     const heel = Math.cos(a) < 0 ? lerp(0.92, 1.12, smoothstep(f, 0, 0.3)) : 1;
@@ -4218,6 +4223,8 @@ interface Wardrobe {
   readonly tone: Readonly<Record<ScanName, Float64Array>>;
   readonly eye: Readonly<Record<ScanName, THREE.Material>>;
   readonly hair: Readonly<Record<ScanName, HairSet>>;
+  /** The hair of `scan` in one of the `HAIR_TONES`, built on first use from the same fibre maps. */
+  hairTone(scan: ScanName, tone: number): HairSet;
   readonly linen: THREE.Material;
   /** Bleached linen of the Bigdei Lavan. */
   readonly lavan: THREE.Material;
@@ -4505,10 +4512,15 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       shader.uniforms.uSheenStrength = uSheenStrength;
       shader.uniforms.uTbClothMicro = SHARED_DETAIL_MAPS.clothMicroNormal;
       shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
+      // The garment stands in the space of its joint at rest, so folds that are a function of that position stay on the cloth when it moves.
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTbFoldP;\nvarying float vTbFoldK;')
+        // Folds hang from the shoulders and the waist. A turban is wound round the skull joint (bone 1), so it gets none.
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTbFoldP = position;\n#ifdef USE_SKINNING\nvTbFoldK = abs( skinIndex.x - 1.0 ) < 0.5 ? 0.0 : 1.0;\n#else\nvTbFoldK = 1.0;\n#endif');
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\n${hasNightLift ? 'uniform vec3 uNightMoon;\nuniform vec3 uNightWarm;\n' : ''}uniform vec3 uSheenTint;\nuniform float uSheenStrength;\nuniform sampler2D uTbClothMicro;\nuniform float uTbDetailReady;`,
+          `#include <common>\n${hasNightLift ? 'uniform vec3 uNightMoon;\nuniform vec3 uNightWarm;\n' : ''}uniform vec3 uSheenTint;\nuniform float uSheenStrength;\nuniform sampler2D uTbClothMicro;\nuniform float uTbDetailReady;\n${CLOTH_FOLD_GLSL}`,
         )
         .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps}
           #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -4521,13 +4533,35 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
                 normal = normalize(normal + tbn[0] * tbCM.x + tbn[1] * tbCM.y);
               }
             }
-          #endif`)
+          #endif
+          // Draped folds: a bump from derivatives of a procedural height, with no texture fetch. Fades out beyond about 7 m.
+          float tbFoldCrease = 0.0;
+          {
+            float tbFoldFade = ( 1.0 - smoothstep( 0.6, 7.0, length( vViewPosition ) ) ) * vTbFoldK;
+            if ( tbFoldFade > 0.01 ) {
+              float tbH = tbFoldHeight( vTbFoldP );
+              vec3 tbDpx = dFdx( - vViewPosition );
+              vec3 tbDpy = dFdy( - vViewPosition );
+              vec3 tbR1 = cross( tbDpy, normal );
+              vec3 tbR2 = cross( normal, tbDpx );
+              float tbDet = dot( tbDpx, tbR1 ) * faceDirection;
+              if ( abs( tbDet ) > 1e-12 ) {
+                vec3 tbGrad = sign( tbDet ) * ( dFdx( tbH ) * tbR1 + dFdy( tbH ) * tbR2 ) / abs( tbDet );
+                vec3 tbTilt = tbGrad * ( 0.0030 * tbFoldFade );
+                float tbTiltLen = length( tbTilt );
+                if ( tbTiltLen > 0.22 ) tbTilt *= 0.22 / tbTiltLen;
+                normal = normalize( normal - tbTilt );
+              }
+              tbFoldCrease = ( 1.0 - smoothstep( -0.95, -0.2, tbH ) ) * tbFoldFade;
+            }
+          }`)
         .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
           {
             float tbNdotV = saturate( dot( normal, normalize( vViewPosition ) ) );
             float tbRim = pow( 1.0 - tbNdotV, 3.0 );
             float tbFold = mix( 0.88, 1.0, smoothstep( 0.08, 0.52, dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ) ) );
-            reflectedLight.directDiffuse *= tbFold;
+            reflectedLight.directDiffuse *= tbFold * ( 1.0 - 0.07 * tbFoldCrease );
+            reflectedLight.indirectDiffuse *= 1.0 - 0.1 * tbFoldCrease;
             reflectedLight.indirectSpecular += uSheenTint * ( tbRim * uSheenStrength * 0.42 ) * mix( vec3( 0.45 ), max( diffuseColor.rgb, vec3( 0.22 ) ), 0.45 );
           }`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
@@ -4590,8 +4624,19 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...p });
 
   const faces: Readonly<Record<ScanName, THREE.Texture>> = { gadol: maps.kohenGadolFace, kohen: maps.kohenFace, young: maps.kohenYoungFace };
-  const skinTones: Readonly<Record<ScanName, readonly number[]>> = {
-    gadol: [0xfff4ea], kohen: [0xfff3e8, 0xf0d9c6, 0xfffaf4], young: [0xffeee0, 0xe9cdb6, 0xfff8f0],
+  // Multipliers over the photographed skin, not skin colours. The first of each scan is the scan as it was lit.
+  // After them: warm fair olive, sun-warmed Mediterranean tan, golden ochre and rich bronze, as Levantine men are.
+  // `warm` is how rosy the sheen is on the ears and the cheeks, which catch the light at a grazing angle.
+  const skinTones: Readonly<Record<ScanName, readonly { readonly color: number; readonly warm: number }[]>> = {
+    gadol: [{ color: 0xfff4ea, warm: 0.3 }],
+    kohen: [
+      { color: 0xfff3e8, warm: 0.3 }, { color: 0xf0d9c6, warm: 0.5 }, { color: 0xfffaf4, warm: 0.2 },
+      { color: 0xf4dcb4, warm: 0.4 }, { color: 0xe3c4a2, warm: 0.6 }, { color: 0xf8e6d2, warm: 0.35 },
+    ],
+    young: [
+      { color: 0xffeee0, warm: 0.3 }, { color: 0xe9cdb6, warm: 0.5 }, { color: 0xfff8f0, warm: 0.2 },
+      { color: 0xf7dfb8, warm: 0.4 }, { color: 0xdfbd9a, warm: 0.6 }, { color: 0xfbe9d8, warm: 0.35 },
+    ],
   };
   // The scans were lit by warm lamps. Under the warm film light their skin would turn brick red.
   const neutral = new THREE.Color().setRGB(0.95, 1.1, 1.32);
@@ -4601,9 +4646,9 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     const map = faces[name];
     const normalMap = maps.normalFromAlbedo(map, 1.4);
     const roughnessMap = createSkinRoughnessMap(SCANS[name]);
-    skin[name] = skinTones[name].map((color, i) => applySkinSSS(physical({
+    skin[name] = skinTones[name].map(({ color, warm }, i) => applySkinSSS(physical({
       name: `skin-${name}-${i}`, map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(color).multiply(neutral),
-      roughness: 0.64, sheen: 0.14, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffe4cc),
+      roughness: 0.64, sheen: 0.14, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffe4cc).lerp(new THREE.Color(0xff9a78), warm * 0.55),
     })));
     const gloss = physical({
       name: `eye-${name}`, map, roughness: 0.09, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.376, specularIntensity: 0.65,
@@ -4622,14 +4667,17 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
 
   // Defer procedural hair CanvasTextures & tzitz until first hydration past FAR.
   let hairCache: Readonly<Record<ScanName, HairSet>> | undefined;
+  /** One more hair colour from the fibre maps that are already built. Set when the hair is. */
+  let makeHair: ((tone: HairTone, scan: ScanName) => HairSet) | undefined;
+  const hairTones = new Map<string, HairSet>();
   let tzitzCache: THREE.Material | undefined;
   const buildHairSets = (): Readonly<Record<ScanName, HairSet>> => {
     const fibres = layFibres(14);
     const dense = createFibreAlpha(fibres, 3);
     const thin = createFibreAlpha(fibres.filter((f) => f.stray), 4);
     const strandNormal = createFibreNormal(fibres);
-    const hairSet = (name: string, ground: string, palette: readonly (readonly [string, number])[], sheen: number, color = 0xffffff): HairSet => {
-      const map = createFibreColor(fibres, ground, palette);
+    const hairSet = (name: string, ground: string, palette: readonly (readonly [string, number])[], sheen: THREE.ColorRepresentation, color: THREE.ColorRepresentation = 0xffffff, shared?: THREE.Texture): HairSet => {
+      const map = shared ?? createFibreColor(fibres, ground, palette);
       const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => applyNightLift(physical({
         name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.68, 0.68), side: THREE.DoubleSide,
         roughness: 0.86, specularIntensity: 0.14, sheen: 0.08, sheenRoughness: 0.65, sheenColor: new THREE.Color(sheen), color, ...p,
@@ -4642,13 +4690,19 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
         flyaways: hair('flyaways', { alphaMap: thin, ...soft }),
       };
     };
-    return {
+    const sets: Readonly<Record<ScanName, HairSet>> = {
       gadol: hairSet('gadol', '#1d1815', [
         ['#26201c', 20], ['#3a312b', 25], ['#4f453c', 20], ['#8b857b', 14], ['#9c968b', 12], ['#aca8a0', 9],
       ], 0xb8a894, 0xf8eee4),
       kohen: hairSet('kohen', '#150f0c', [['#221914', 34], ['#30231b', 34], ['#3d2c22', 24], ['#543d2d', 8]], 0x8a6a50),
       young: hairSet('young', '#130e0b', [['#1f1712', 38], ['#2b1f18', 34], ['#3a2a20', 22], ['#4c3728', 6]], 0x846650),
     };
+    // Another colour of the same strands: the fibre map, normal map and alpha maps are shared, and only a tint differs.
+    makeHair = ({ name, palette, tint }, scan) => {
+      const base = sets[palette ?? scan].core as THREE.MeshPhysicalMaterial;
+      return hairSet(`${name}-${scan}`, '', [], base.sheenColor, new THREE.Color().setRGB(tint[0], tint[1], tint[2]), base.map!);
+    };
+    return sets;
   };
 
   const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.4);
@@ -4690,6 +4744,15 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     // Tones measured on the photographed beards (built lazily on first close hydration).
     get hair(): Readonly<Record<ScanName, HairSet>> {
       return (hairCache ??= buildHairSets());
+    },
+    hairTone(scan: ScanName, tone: number): HairSet {
+      const base = (hairCache ??= buildHairSets())[scan];
+      const style = HAIR_TONES[tone];
+      if (!style || !makeHair || (!style.palette && style.name === 'natural')) return base;
+      const key = `${scan}|${tone}`;
+      let set = hairTones.get(key);
+      if (!set) hairTones.set(key, (set = makeHair(style, scan)));
+      return set;
     },
     linen: linen('kesones', 0xfffcf4),
     lavan: lavan(),
@@ -4734,6 +4797,8 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
 interface Look {
   readonly scan: ScanName;
   readonly skin: THREE.Material;
+  /** Index into `HAIR_TONES`. 0 or none is the hair of the photograph. */
+  readonly hair?: number;
   readonly beard: string;
   /** Breadth, height and depth of the head, so no two men share one face. */
   readonly build: readonly [number, number, number];
@@ -4849,6 +4914,8 @@ interface Skeleton {
   /** His trunk above the hips, with the head and the arms. */
   readonly waist: THREE.Object3D;
   readonly head: THREE.Object3D;
+  /** The two eyeballs, on a joint of their own in the space of the skull. Its vertical scale is the blink. */
+  readonly eyes: THREE.Object3D;
   readonly arms: THREE.Object3D;
   /** Where `arms` is at rest. */
   readonly chest: V3;
@@ -4867,10 +4934,10 @@ interface Skeleton {
 }
 
 /** Joints that carry geometry. The numbers are the bone indices of the vertices. */
-const JOINTS = ['body', 'skull', 'arms', 'armR', 'armL', 'handR', 'handL', 'footR', 'footL', 'trunk'] as const;
+const JOINTS = ['body', 'skull', 'arms', 'armR', 'armL', 'handR', 'handL', 'footR', 'footL', 'trunk', 'eyes'] as const;
 type Joint = (typeof JOINTS)[number];
 
-type Surface = keyof Omit<Wardrobe, 'tone' | 'hair' | 'props'> | keyof HairSet | PropMaterial;
+type Surface = keyof Omit<Wardrobe, 'tone' | 'hair' | 'hairTone' | 'props'> | keyof HairSet | PropMaterial;
 
 /** One sculpted part before parts of one material are joined. It stands in the space of its joint. */
 interface Piece {
@@ -5061,12 +5128,56 @@ function createDistantMaterial(): THREE.MeshStandardMaterial {
   return material;
 }
 
+/**
+ * Hair and beard colours that the Kohanim and Leviim share out between them. The strands keep the fibre map of one scan, and a tint
+ * moves its brown. `palette` takes the fibre map of another scan instead: the grey and black of the Kohen Gadol is salt-and-pepper.
+ * The scans already hold the photographed beard and the scalp, so every tone stays near the photograph.
+ */
+interface HairTone {
+  readonly name: string;
+  /** Fibre palette of this scan, if not the man's own. */
+  readonly palette?: ScanName;
+  /** Multiplies the fibre map. Above 1 lifts the very dark map of the scans towards brown. */
+  readonly tint: RGB;
+  /** The same colour as one flat tone across a court. */
+  readonly distant: string;
+}
+const HAIR_TONES: readonly HairTone[] = [
+  { name: 'natural', tint: [1, 1, 1], distant: '' },
+  { name: 'jet-black', tint: [0.72, 0.72, 0.76], distant: '#1a1512' },
+  { name: 'deep-espresso', tint: [1.1, 0.96, 0.86], distant: '#2a1c14' },
+  { name: 'warm-chestnut', tint: [2.0, 1.4, 0.98], distant: '#4a301f' },
+  { name: 'auburn-brown', tint: [2.5, 1.35, 0.84], distant: '#58311c' },
+  { name: 'salt-and-pepper', palette: 'gadol', tint: [0.9, 0.88, 0.86], distant: '#6a645d' },
+];
+/** Which tones each scan may take. The younger man has no grey. */
+const HAIR_CHOICES: Readonly<Record<ScanName, readonly number[]>> = {
+  gadol: [0],
+  kohen: [0, 1, 2, 3, 4, 5, 0, 2],
+  young: [0, 1, 2, 3, 4, 0, 1, 3],
+};
+
 const DISTANT_HAIR_COLOR: Readonly<Record<ScanName, THREE.Color>> = {
   gadol: new THREE.Color('#5a4f46'),
   kohen: new THREE.Color('#2d211a'),
   young: new THREE.Color('#281e17'),
 };
+const DISTANT_HAIR_TONES: readonly (THREE.Color | undefined)[] = HAIR_TONES.map(({ distant }) => (distant ? new THREE.Color(distant) : undefined));
 const DISTANT_TZITZ_COLOR = new THREE.Color('#d6aa44');
+
+/**
+ * Height of the folds of draped cloth at a point of the garment at rest: long creases that run down with the hang of the cloth,
+ * bent a little as the cloth bends, and finer ones across them. About -1 in the hollows and +1 on the ridges.
+ */
+const CLOTH_FOLD_GLSL = /* glsl */ `
+varying vec3 vTbFoldP;
+varying float vTbFoldK;
+float tbFoldHeight( vec3 p ) {
+  float crease = sin( p.x * 58.0 + sin( p.y * 6.5 + p.z * 9.0 ) * 1.7 + p.z * 31.0 );
+  float fine = sin( p.x * 131.0 - p.z * 73.0 + p.y * 11.0 ) * 0.28;
+  float hang = 0.55 + 0.45 * sin( p.y * 4.3 + 0.6 );
+  return ( crease * 0.72 + fine ) * hang;
+}`;
 
 class FigureWorkshop {
   // Only the renderer needs this material. The worker only makes the geometry.
@@ -5082,7 +5193,7 @@ class FigureWorkshop {
   private material(key: Surface, look: Look): THREE.Material {
     if (key === 'skin') return look.skin;
     if (key === 'eye') return this.wardrobe.eye[look.scan];
-    if (key === 'core' || key === 'wisps' || key === 'flyaways') return this.wardrobe.hair[look.scan][key];
+    if (key === 'core' || key === 'wisps' || key === 'flyaways') return this.wardrobe.hairTone(look.scan, look.hair ?? 0)[key];
     if (key === 'gold' || key === 'silver' || key === 'wood' || key === 'bronze' || key === 'matte' || key === 'ember') {
       return this.wardrobe.props[key];
     }
@@ -5105,7 +5216,8 @@ class FigureWorkshop {
     const out = new Float32Array(own.count * 4);
     // Avoid triggering lazy procedural CanvasTextures (hair / tzitz) during FAR assembly.
     if (material === 'core' || material === 'wisps' || material === 'flyaways') {
-      const c = DISTANT_HAIR_COLOR[look.scan];
+      const tone = HAIR_TONES[look.hair ?? 0];
+      const c = tone?.distant ? DISTANT_HAIR_TONES[look.hair!]! : DISTANT_HAIR_COLOR[look.scan];
       for (let i = 0; i < own.count; i++) {
         out[i * 4] = c.r * own.getX(i);
         out[i * 4 + 1] = c.g * own.getY(i);
@@ -5173,6 +5285,8 @@ class FigureWorkshop {
     const skull = joint(head, 'skull');
     skull.position.set(0, EYE_ABOVE_PIVOT, 0.012);
     skull.scale.set(...look.build);
+    // The eyes share the space of the skull, and close about the line between them.
+    const eyes = joint(skull, 'eyes');
 
     // Geometry of the arms stays in body space. Each arm turns about its shoulder.
     const arms = joint(trunk, 'both arms');
@@ -5208,14 +5322,14 @@ class FigureWorkshop {
     const footL = foot(false);
 
     const bones: Readonly<Record<Joint, THREE.Bone>> = {
-      body, skull, arms: inArms, armR: right.inner, armL: left.inner, handR: right.hand, handL: left.hand, footR: footR.inner, footL: footL.inner, trunk,
+      body, skull, arms: inArms, armR: right.inner, armL: left.inner, handR: right.hand, handL: left.hand, footR: footR.inner, footL: footL.inner, trunk, eyes,
     };
     // Parts stand in the space of their joint, so the joints need no inverse of the pose at rest.
     const skin = new THREE.Skeleton(JOINTS.map((name) => bones[name]), JOINTS.map(() => new THREE.Matrix4()));
     root.updateMatrixWorld(true);
     return {
       rest: skin.bones.map((bone) => bone.matrixWorld.clone()),
-      root, stance, waist, head, arms, chest, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR: footR.group, footL: footL.group, stand: spec.feet, skin,
+      root, stance, waist, head, eyes, arms, chest, armR: right.group, armL: left.group, handR: right.hand, handL: left.hand, footR: footR.group, footL: footL.group, stand: spec.feet, skin,
       cloth: new Array<number>(walking ? 5 : 3).fill(0),
     };
   }
@@ -5224,7 +5338,8 @@ class FigureWorkshop {
   private readonly templates = new Map<string, readonly GarmentMesh[]>();
 
   key(role: Role, variant: number, look: Look, detail: Detail): string {
-    return `${poseKey(role, variant, detail)}|${look.scan}|${look.beard}${detail === FAR ? '|' + look.skin.name : ''}`;
+    // The distant figure carries the colour of his skin and hair in his vertices, so those two belong to its key.
+    return `${poseKey(role, variant, detail)}|${look.scan}|${look.beard}${detail === FAR ? '|' + look.skin.name + (look.hair ? '|h' + look.hair : '') : ''}`;
   }
 
   has(key: string): boolean { return this.templates.has(key); }
@@ -5485,7 +5600,7 @@ class Sculptor {
     const limb = tone(...skinUV(0.5, 0.5));
     add('skull', 'Face', this.make(`face|${job.scan}|${tier}`, () => createSculptedHeadGeometry(scan, detail, tone)), 'skin');
     // The gloss of an eye needs its own material. Across a court the same photograph on the skin is enough.
-    if (tier < 3) add('skull', 'Eyes', this.make(`eyes|${job.scan}|${tier}`, () => createEyeGeometry(scan, detail)), tier < 2 ? 'eye' : 'skin');
+    if (tier < 3) add('eyes', 'Eyes', this.make(`eyes|${job.scan}|${tier}`, () => createEyeGeometry(scan, detail)), tier < 2 ? 'eye' : 'skin');
     const hair = (part: keyof BeardLayers): THREE.BufferGeometry => {
       const key = `beard|${job.beard}|${job.scan}|${tier}`;
       if (!this.cache.has(`${key}|${part}`)) {
@@ -5542,8 +5657,8 @@ class Sculptor {
         const sculpt = new Sculpt();
         sculpt.domeRows = by(detail, 2, 2, 1, 1);
         sculpt.tint = limb;
-        // The shin of the foot that stands further back leans forward to the knee. On the ramp align cleanly under the robe.
-        const shinBack = walking ? -0.34 * RAMP_SLOPE + 0.014 : 0.5 * Math.min(0, z) - 0.42 * (spec.body.hipZ ?? 0);
+        // The shin of the foot that stands further back leans forward to the knee. Keep walking shins tucked back inside the Ketones.
+        const shinBack = walking ? 0.025 : 0.5 * Math.min(0, z) - 0.42 * (spec.body.hipZ ?? 0);
         sculptFoot(sculpt, detail, mirror, new THREE.Matrix4().makeRotationY(walking ? 0 : yaw).setPosition(x, 0, z), shinBack);
         return sculpt.build();
       }), 'skin');
@@ -5776,6 +5891,10 @@ interface Figure {
   readonly joint: boolean;
   /** The size of the man against the model. His steps grow with it. */
   readonly scale: number;
+  /** Seeds the blink, so that no two men blink together. Equal to `phase` unless a caller sets it. */
+  readonly blinkSeed: number;
+  /** How far his head has turned to a viewer. All zero until `trackViewer` has a viewer for him. */
+  readonly track: { yaw: number; pitch: number; weight: number; t: number };
 }
 
 /** Sum of two slow waves. It never repeats obviously and stays inside −1..1. */
@@ -5798,6 +5917,20 @@ const gaze = (t: number, period: number, seed: number): number => {
   const k = Math.floor(f);
   return lerp(scatter(k, seed), scatter(k + 1, seed), smoothstep(f - k, 0.8, 1));
 };
+
+/** A blink lasts this many seconds. */
+const BLINK_SECONDS = 0.14;
+/**
+ * How far the eyelids are closed at `t`, from 0 (open) to 1: a smooth dip of 0.14 s that repeats every 3.4–5.8 s. The
+ * period and the moment in it belong to `seed`, so that neighbours never blink together. A pure function of `t`.
+ */
+const blinkAt = (t: number, seed: number): number => {
+  const period = 3.4 + 2.4 * (0.5 + 0.5 * scatter(3, seed * 1.37 + 0.11));
+  const at = euclideanModulo(t + period * (0.5 + 0.5 * scatter(5, seed * 0.77 + 0.3)), period);
+  return at < BLINK_SECONDS ? Math.sin((Math.PI * at) / BLINK_SECONDS) ** 2 : 0;
+};
+/** How far the eyeball shrinks upright when the lids close. A sliver stays, so that the eyeball never has zero height. */
+const BLINK_DEPTH = 0.88;
 
 /** A movement as a row of moments: second, value, second, value… It begins at second 0 and starts again after the last. */
 export type Track = readonly number[];
@@ -6226,7 +6359,14 @@ function animate(f: Figure, t: number): void {
     }
   }
 
+  // A viewer in front of him draws his eyes a little. His own wandering gaze gives way as the head turns. All zero without a viewer.
+  const seen = f.track.weight;
+  m.yaw = m.yaw * (1 - 0.85 * seen) + f.track.yaw;
+  m.twist *= 1 - 0.85 * seen;
+  m.pitch += f.track.pitch;
+
   const r = f.skeleton;
+  r.eyes.scale.y = 1 - BLINK_DEPTH * blinkAt(t, f.blinkSeed);
   r.stance.rotation.set(m.lean, 0, m.tilt);
   r.stance.position.set(m.x, m.y, m.z);
   r.waist.rotation.set(m.bow, m.twist, m.side);
@@ -6492,7 +6632,7 @@ interface StationFigure {
   finest: number;
 }
 
-function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: Look, height: number, phase: number, batch?: Sculptor): StationFigure {
+function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: Look, height: number, phase: number, batch?: Sculptor, blinkSeed = phase): StationFigure {
   const figure = new THREE.Group();
   figure.scale.setScalar(height / MODEL_HEIGHT);
   const lod = new THREE.LOD();
@@ -6524,7 +6664,10 @@ function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: L
   }
   figure.add(lod, skeleton.root);
   const spec = poseFor(role.activity, role.garment, variant);
-  const motion = { activity: role.activity, variant, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint, scale: height / MODEL_HEIGHT };
+  const motion: Figure = {
+    activity: role.activity, variant, skeleton, phase, headPitch: spec.headPitch, joint: spec.joint, scale: height / MODEL_HEIGHT,
+    blinkSeed, track: { yaw: 0, pitch: 0, weight: 0, t: -Infinity },
+  };
   return { figure, motion, lod, role, variant, look, shadow, finest: FAR.tier };
 }
 
@@ -6588,7 +6731,9 @@ export function createKohenGadolFigure(
   const variant = pose === 'altar_fire' ? 1 : 0;
   const look = gadolLook(wardrobe);
   const role: Role = { garment, activity: pose };
-  const station = assemble(workshop, role, variant, look, KOHEN_GADOL_HEIGHT, 0);
+  // Every Kohen Gadol has phase 0, so his blink is seeded from his garments and his pose.
+  const blinkSeed = [...`${mode}|${pose}`].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7) / 97;
+  const station = assemble(workshop, role, variant, look, KOHEN_GADOL_HEIGHT, 0, undefined, blinkSeed);
   const { figure, motion } = station;
   figure.name = `kohen_gadol_${mode}_${pose}`;
   figure.userData.kohenGadolMats = {
@@ -6667,6 +6812,7 @@ export function createKohenGadolFigure(
     };
     launchNext();
   }
+  // The Kohen Gadol serves in the Heichal and the Kodesh HaKodashim, or at the Yom Kippur Avodah: his head never turns to a visitor.
   const update = (elapsed: number): void => animate(motion, elapsed);
   const dispose = (): void => {
     disposed = true;
@@ -6677,12 +6823,67 @@ export function createKohenGadolFigure(
   return { group: figure, update, dispose };
 }
 
+/**
+ * Standing Kohanim who may turn their heads to a visitor. Only the guard of the court waits idle and looks about him.
+ * Everyone else is at his Avodah, with his eyes on it.
+ */
+const WELCOMING: ReadonlySet<Pose> = new Set<Pose>(['gate_guard']);
+/**
+ * Never turn the head: Ketores, the blessing of the Kohanim, the table and the Menorah are done with the mind on the Avodah, and so are
+ * the washing, the offering of the Korban, the trumpet at the lips, the confession, the prayer, the Yom Kippur Avodah and the climb.
+ */
+const SOLEMN: ReadonlySet<Pose> = new Set<Pose>([
+  'incense_offering', 'birchas_kohanim', 'shulchan_service', 'menorah_tending', 'altar_fire', 'ascending_ramp', 'kiyor_washing',
+  'trumpet_blowing', 'carrying_mizrak', 'levite_harp', 'viduy', 'prayer', 'ketores_lifnim', 'sprinkling', 'hands_lowered',
+]);
+/** The head turns this far at most, in radians, and rises or falls this far at most. */
+const LOOK_YAW = 0.26;
+const LOOK_PITCH = 0.1;
+const trackInverse = new THREE.Matrix4();
+const trackFrom = new THREE.Vector3();
+const trackHead = new THREE.Vector3();
+
+/**
+ * Turn the head of a standing, idle Kohen a little towards a viewer 1.8–7.5 m away and in front of him. The turn is damped, so it
+ * is the same on every frame and never flickers. With no viewer, the turn eases back to nothing. Call it before `animate`.
+ */
+function trackViewer(station: StationFigure, t: number, viewer: V3 | undefined): void {
+  const { activity, track } = station.motion;
+  if (!WELCOMING.has(activity) || SOLEMN.has(activity)) return;
+  // A jump back in time, or the same moment twice, must not move the head.
+  const dt = clamp(t - track.t, 0, 0.1);
+  track.t = t;
+  let yaw = 0;
+  let pitch = 0;
+  let weight = 0;
+  const { figure } = station;
+  if (viewer && figure.visible) {
+    // Last frame's matrix is near enough. The head is 1.6 m or so above his feet, in the space of the model.
+    trackInverse.copy(figure.matrixWorld).invert();
+    trackFrom.copy(viewer).applyMatrix4(trackInverse);
+    const headY = NECK_PIVOT_Y + EYE_ABOVE_PIVOT;
+    trackHead.set(0, headY, 0).applyMatrix4(figure.matrixWorld);
+    const metres = viewer.distanceTo(trackHead);
+    const dy = trackFrom.y - headY;
+    const across = Math.hypot(trackFrom.x, trackFrom.z);
+    const ahead = across > 1e-6 ? trackFrom.z / Math.hypot(across, dy) : 0;
+    weight = smoothstep(metres, 1.5, 1.8) * (1 - smoothstep(metres, 7, 7.5)) * smoothstep(ahead, 0.25, 0.45);
+    // Positive yaw turns the face from +Z towards +X, and a positive pitch looks down.
+    yaw = clamp(Math.atan2(trackFrom.x, trackFrom.z), -LOOK_YAW, LOOK_YAW) * weight;
+    pitch = clamp(Math.atan2(-dy, across), -LOOK_PITCH, LOOK_PITCH) * weight;
+  }
+  const k = 1 - Math.exp(-4.5 * dt);
+  track.yaw += (yaw - track.yaw) * k;
+  track.pitch += (pitch - track.pitch) * k;
+  track.weight += (weight - track.weight) * k;
+}
+
 interface StationCast extends BuiltKohanim {
   /** `tier` is the detail level just installed (0 = HERO, 1 = NEAR, ...). One-argument callers stay valid. */
   onHydrated?: (figure: THREE.Group, tier?: number) => void;
   createWorker?: () => Worker;
   setQuality(quality: QualityPreset): void;
-  updateSubset(elapsed: number, needed?: ReadonlySet<string>): void;
+  updateSubset(elapsed: number, needed?: ReadonlySet<string>, viewerWorldPos?: THREE.Vector3): void;
   updateForCamera(camera: THREE.Camera, options?: { immediate?: boolean }): void;
   hydrateAtCamera(camera: THREE.Camera): void;
   hydrateStations(names: readonly string[], targetTier?: number): void;
@@ -6728,9 +6929,12 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     const scan: ScanName = gadol ? 'gadol' : index % 2 ? 'kohen' : 'young';
     const tones = wardrobe.skin[scan];
     const trait = randomFrom(index * 31 + 7);
+    // Each man has his own skin and hair, fixed by his station alone. Stepping by 5 over 6 tones never gives neighbours the same one.
+    const hairs = HAIR_CHOICES[scan];
     const look: Look = gadol ? gadolLook(wardrobe) : {
       scan,
-      skin: tones[Math.floor(index / 2) % tones.length]!,
+      skin: tones[(Math.floor(index / 2) * 5 + (index >> 3)) % tones.length]!,
+      hair: hairs[Math.floor(randomFrom(index * 43 + 19)() * hairs.length)]!,
       beard: beards[index % beards.length]!,
       build: station.activity === 'trumpet_blowing' ? [1, 1, 1] : [0.955 + 0.09 * trait(), 0.975 + 0.055 * trait(), 0.97 + 0.07 * trait()],
     };
@@ -6837,12 +7041,15 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   const dormant = new Set<string>();
   group.userData.dormantStations = dormant;
 
-  const updateSubset = (elapsed: number, needed?: ReadonlySet<string>): void => {
+  const updateSubset = (elapsed: number, needed?: ReadonlySet<string>, viewerWorldPos?: THREE.Vector3): void => {
     if (needed) {
       if (needed.size === 0) return;
       for (const figure of figures) {
         const id = figure.figure.name;
-        if (needed.has(id) && !dormant.has(id)) animate(figure.motion, elapsed);
+        if (needed.has(id) && !dormant.has(id)) {
+          trackViewer(figure, elapsed, viewerWorldPos);
+          animate(figure.motion, elapsed);
+        }
       }
       for (const climber of climbers) {
         if (needed.has(climber.id) && !dormant.has(climber.id)) climber.walker.update(elapsed);
@@ -6851,7 +7058,10 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       return;
     }
     for (const figure of figures) {
-      if (figure.figure.visible) animate(figure.motion, elapsed);
+      if (figure.figure.visible) {
+        trackViewer(figure, elapsed, viewerWorldPos);
+        animate(figure.motion, elapsed);
+      }
     }
     for (const climber of climbers) {
       if (!dormant.has(climber.id)) climber.walker.update(elapsed);
@@ -6859,9 +7069,13 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     syncContactShadows();
   };
 
-  const update = (elapsed: number, onlyStations?: ReadonlySet<string>): void => {
+  const update = (elapsed: number, only?: ReadonlySet<string> | THREE.Vector3, viewerArg?: THREE.Vector3): void => {
+    // The viewer may come second, where the set of stations is optional, or third.
+    const looker = (only as THREE.Vector3 | undefined)?.isVector3 ? (only as THREE.Vector3) : viewerArg;
+    const onlyStations = (only as THREE.Vector3 | undefined)?.isVector3 ? undefined : (only as ReadonlySet<string> | undefined);
     if (onlyStations) {
-      updateSubset(elapsed, onlyStations);
+      // A station that another era has borrowed stands elsewhere, and its head must not follow a viewer measured from here.
+      updateSubset(elapsed, onlyStations, isGroupHierarchyVisible() ? looker : undefined);
       return;
     }
     if (!isGroupHierarchyVisible()) {
@@ -6869,10 +7083,11 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       // only animate stations explicitly borrowed by an active visible era.
       if (group.parent && !group.parent.visible) return;
       const needed = group.userData.neededStations as ReadonlySet<string> | undefined;
+      // Borrowed by an era that is shown: it stands in another place, so nobody follows the viewer.
       if (needed) updateSubset(elapsed, needed);
       return;
     }
-    updateSubset(elapsed);
+    updateSubset(elapsed, undefined, looker);
   };
   updateSubset(0);
   // The culling needs a box that holds each figure in every pose.

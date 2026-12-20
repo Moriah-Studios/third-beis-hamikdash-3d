@@ -120,6 +120,25 @@ const HAIR_GREY = linear(0xd5d0c6);
 const HAIR_WOMAN = linear(0x2d1d14);
 const HAIR_CHESTNUT = linear(0x523421);
 
+/**
+ * Skin and hair of one man, for the people of one crowd who do not look alike. Levantine and Mediterranean: warm fair olive,
+ * sun-warmed tan, golden ochre and rich bronze. Women and children take the same range, a shade lighter. `hair` is null where
+ * the dress and the age fix it: elders keep their silver and women their own palette. Index 0 is the figure before there were any.
+ */
+interface Complexion { readonly man: RGB; readonly light: RGB; readonly hair: RGB | null }
+const COMPLEXIONS: readonly Complexion[] = [
+  { man: SKIN_MALE, light: SKIN_LIGHT, hair: null },
+  { man: linear(0xd7a883), light: linear(0xe0b595), hair: linear(0x17110d) },
+  { man: linear(0xb98262), light: linear(0xc99673), hair: linear(0x2a1a12) },
+  { man: linear(0xd1a064), light: linear(0xdbb078), hair: linear(0x5a3a24) },
+  { man: linear(0xa86f4c), light: linear(0xb98059), hair: linear(0x1c140f) },
+  { man: linear(0xc28a64), light: linear(0xd09c7a), hair: linear(0x5e341f) },
+  { man: linear(0xb88a62), light: linear(0xc89b76), hair: linear(0x6b645c) },
+];
+/** The complexion that belongs to a seed, or 0 for a figure without one. The same seed always gives the same man. */
+const complexionOf = (seed: number | undefined): number =>
+  seed === undefined ? 0 : Math.floor((Math.abs(Math.sin(seed * 91.7 + 3.3) * 43758.5453) % 1) * COMPLEXIONS.length);
+
 const WOMAN_SHENI_PALETTES: readonly { tunic: RGB; mantle: RGB; veil: RGB; trim: RGB; sash: RGB }[] = [
   { tunic: linear(0x9c4f3b), mantle: linear(0xe8dec9), veil: linear(0xefe6d4), trim: linear(0x6d2940), sash: linear(0x7c3a2b) }, // Judean terracotta & cream
   { tunic: linear(0x324c6e), mantle: linear(0xe1d5bc), veil: linear(0xe8ddc8), trim: linear(0xb58a48), sash: linear(0x263954) }, // Judean indigo & sandstone
@@ -207,6 +226,27 @@ function tagHeadSurf(cranium: THREE.BufferGeometry, skin: RGB, hair: RGB): void 
     arr[i] = isDarkHair ? SURF_HAIR : SURF_SKIN;
   }
   cranium.setAttribute('aSurf', new THREE.Float32BufferAttribute(arr, 1));
+}
+
+/** Blood shows through the thin skin of the ears and over the cheekbones: a subtle warm flush on bare skin only. */
+function warmCheeksAndEars(cranium: THREE.BufferGeometry): void {
+  const pos = cranium.getAttribute('position');
+  const col = cranium.getAttribute('color');
+  const surf = cranium.getAttribute('aSurf');
+  const { smoothstep } = THREE.MathUtils;
+  for (let i = 0; i < pos.count; i++) {
+    // The attribute is single precision, so 0.6 is not exactly SURF_SKIN.
+    if (Math.abs(surf.getX(i) - SURF_SKIN) > 0.05) continue;
+    const x = Math.abs(pos.getX(i));
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const cheek = z > 0.03 ? Math.exp(-(((y + 0.032) / 0.026) ** 2) - ((x - 0.044) / 0.024) ** 2) : 0;
+    const ear = smoothstep(x, 0.056, 0.07) * Math.exp(-(((y + 0.012) / 0.022) ** 2) - ((z + 0.015) / 0.03) ** 2);
+    const w = Math.min(1, 0.5 * cheek + 0.9 * ear);
+    if (w < 0.01) continue;
+    col.setXYZ(i, col.getX(i) * (1 + 0.07 * w), col.getY(i) * (1 - 0.05 * w), col.getZ(i) * (1 - 0.07 * w));
+  }
+  col.needsUpdate = true;
 }
 
 function tagEyeAndBeardSurf(geo: THREE.BufferGeometry, eyeOnly: boolean): void {
@@ -877,6 +917,15 @@ export function getSharedHumanAssetBank(): HumanAssetBank {
 }
 
 /** Shared geometry & material cache per scene controller so disposal is 100% clean. */
+/** Height of draped folds on a part of a garment, in the space of its bone. About -1 in the hollows and +1 on the ridges. */
+const GLSL_CLOTH_FOLDS = /* glsl */ `
+float tbHumanFolds( vec3 p ) {
+  float crease = sin( p.x * 52.0 + sin( p.y * 6.0 + p.z * 8.0 ) * 1.6 + p.z * 28.0 );
+  float fine = sin( p.x * 118.0 - p.z * 66.0 + p.y * 10.0 ) * 0.26;
+  float hang = 0.55 + 0.45 * sin( p.y * 4.0 + 0.9 );
+  return ( crease * 0.72 + fine ) * hang;
+}`;
+
 export class HumanAssetBank {
   private readonly cache = new Map<string, CachedDressSet>();
   private readonly shadowGeo: THREE.CircleGeometry;
@@ -903,8 +952,9 @@ export class HumanAssetBank {
       shader.uniforms.uTbFirePos = SHARED_FIRE_LIGHTS.uPos;
       shader.uniforms.uTbFireCol = SHARED_FIRE_LIGHTS.uCol;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;')
+        .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;')
+        // Folds run down a hang of cloth, so they stay off the head bone: turbans and hats are wound round it, not hung.
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;\nvTbHumanP = position;\n#ifdef USE_SKINNING\nvTbHumanK = abs( skinIndex.x - 2.0 ) < 0.5 ? 0.0 : 1.0;\n#else\nvTbHumanK = 1.0;\n#endif')
         .replace('#include <project_vertex>', `#include <project_vertex>\n{\n  vec4 tbHPos = vec4( transformed, 1.0 );\n  #ifdef USE_INSTANCING\n    tbHPos = instanceMatrix * tbHPos;\n  #endif\n  vTbHumanW = ( modelMatrix * tbHPos ).xyz;\n  vTbHumanN = normalize( mat3( modelMatrix ) * objectNormal );\n}`);
       const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
         'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
@@ -919,8 +969,30 @@ export class HumanAssetBank {
         }`,
       );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\n${GLSL_FIRE_LIGHTS}`)
+        .replace('#include <common>', `#include <common>\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;\n${GLSL_CLOTH_FOLDS}\n${GLSL_FIRE_LIGHTS}`)
         .replace('#include <lights_physical_pars_fragment>', physChunk)
+        // Cloth, satin and velvet only: a bump of draped folds from derivatives of a procedural height. No texture fetch, no tangents.
+        .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+          if ( vSurf < 0.5 ) {
+            float tbFoldFade = ( 1.0 - smoothstep( 0.6, 7.0, length( vViewPosition ) ) ) * vTbHumanK;
+            if ( tbFoldFade > 0.01 ) {
+              float tbH = tbHumanFolds( vTbHumanP );
+              vec3 tbDpx = dFdx( - vViewPosition );
+              vec3 tbDpy = dFdy( - vViewPosition );
+              vec3 tbR1 = cross( tbDpy, normal );
+              vec3 tbR2 = cross( normal, tbDpx );
+              float tbDet = dot( tbDpx, tbR1 ) * faceDirection;
+              if ( abs( tbDet ) > 1e-12 ) {
+                vec3 tbGrad = sign( tbDet ) * ( dFdx( tbH ) * tbR1 + dFdy( tbH ) * tbR2 ) / abs( tbDet );
+                vec3 tbTilt = tbGrad * ( 0.0030 * tbFoldFade );
+                float tbTiltLen = length( tbTilt );
+                if ( tbTiltLen > 0.2 ) tbTilt *= 0.2 / tbTiltLen;
+                normal = normalize( normal - tbTilt );
+              }
+              // The hollows of a fold hold a little less light.
+              diffuseColor.rgb *= 1.0 - 0.07 * ( 1.0 - smoothstep( -0.95, -0.2, tbH ) ) * tbFoldFade;
+            }
+          }`)
         .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
           {
             if ( vSurf > 0.9 ) roughnessFactor = 0.09;
@@ -1049,16 +1121,19 @@ export class HumanAssetBank {
     seated = false,
     modernStyle: ModernStyle = 'chabad',
     womanVariant = 0,
+    complexion = 0,
+    hairVaries = false,
   ): CachedDressSet {
     const styleKey = dress === 'civilian_shlishi_frum'
       ? `:${modernStyle}`
       : dress === 'woman_modern' || dress === 'woman_sheni'
         ? `:w${womanVariant}`
         : '';
-    const key = `${dress}:${elder ? 1 : 0}:${beardShade}:${seated ? 1 : 0}${styleKey}`;
+    // Colour is baked into the vertices, so each complexion is its own cached set. Figure 0 keeps its old key.
+    const key = `${dress}:${elder ? 1 : 0}:${beardShade}:${seated ? 1 : 0}${styleKey}${complexion ? `:c${complexion}${hairVaries ? 'h' : ''}` : ''}`;
     let set = this.cache.get(key);
     if (!set) {
-      set = buildDressSet(dress, elder, beardShade, seated, modernStyle, womanVariant);
+      set = buildDressSet(dress, elder, beardShade, seated, modernStyle, womanVariant, complexion, hairVaries);
       this.cache.set(key, set);
     }
     return set;
@@ -1093,6 +1168,8 @@ function buildDressSet(
   seated = false,
   modernStyle: ModernStyle = 'chabad',
   womanVariant = 0,
+  complexion = 0,
+  hairVaries = false,
 ): CachedDressSet {
   const isChild = dress === 'child_shmuel' || dress === 'child_modern';
   const isWoman = dress === 'woman_shiloh' || dress === 'woman_sheni' || dress === 'woman_modern';
@@ -1107,16 +1184,18 @@ function buildDressSet(
   const sheniWomanPal = WOMAN_SHENI_PALETTES[((womanVariant % WOMAN_SHENI_PALETTES.length) + WOMAN_SHENI_PALETTES.length) % WOMAN_SHENI_PALETTES.length]!;
   const modernWomanPal = WOMAN_MODERN_PALETTES[((womanVariant % WOMAN_MODERN_PALETTES.length) + WOMAN_MODERN_PALETTES.length) % WOMAN_MODERN_PALETTES.length]!;
 
-  const skin = isWoman || isChild ? SKIN_LIGHT : SKIN_MALE;
+  // The Kohen Gadol is one man, and his complexion never varies.
+  const own = isKGZahav || isKGLavan ? COMPLEXIONS[0]! : COMPLEXIONS[complexion] ?? COMPLEXIONS[0]!;
+  const skin = isWoman || isChild ? own.light : own.man;
   const hair = dress === 'woman_modern'
     ? modernWomanPal.hair
     : isWoman
       ? HAIR_WOMAN
       : beardShade === 'grey' || elder
         ? HAIR_GREY
-        : beardShade === 'brown'
+        : (hairVaries && !isChild ? own.hair : null) ?? (beardShade === 'brown'
           ? HAIR_BROWN
-          : HAIR_DARK;
+          : HAIR_DARK);
 
   const tunicRgb: RGB = (() => {
     switch (dress) {
@@ -1588,6 +1667,7 @@ function buildDressSet(
   }) as [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry];
 
   tagHeadSurf(cranium, skin, hair);
+  if (!isWoman && !isChild) warmCheeksAndEars(cranium);
   tagSurf(neck, SURF_SKIN);
   if (isWoman || isChild) {
     cleanBeardlessFace(cranium, skin, hair);
@@ -1797,7 +1877,10 @@ export function buildDetailedHuman(
       ? (opts.seed !== undefined ? ((Math.floor(opts.seed) % WOMAN_SHENI_PALETTES.length) + WOMAN_SHENI_PALETTES.length) % WOMAN_SHENI_PALETTES.length : (elder ? 1 : 0))
       : 0;
 
-  const set = bank.getDressSet(dress, elder, beardShade, seated, modernStyle, womanVariant);
+  // Distinct men and women of one crowd: the seed fixes skin and hair, and the Kohen Gadol keeps his own.
+  const complexion = isKG ? 0 : complexionOf(opts.seed);
+  // A caller who names the beard shade has chosen the hair, and a child has none to vary: only skin varies for them.
+  const set = bank.getDressSet(dress, elder, beardShade, seated, modernStyle, womanVariant, complexion, opts.beardShade === undefined);
 
   // Soft ground contact shadow
   const shadow = new THREE.Mesh(bank.getShadowGeo(), bank.contactShadow);
