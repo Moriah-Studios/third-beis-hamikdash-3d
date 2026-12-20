@@ -537,7 +537,7 @@ vec3 tbHorizon(vec3 d) {
 }
 `;
 
-/** Equirectangular bake shader: computes the exact Rayleigh/Mie gradient + 2-deck clouds once per lighting update. */
+/** Equirectangular bake shader: Jerusalem (~750 m ASL) Kasten-Young Rayleigh + two-lobe Mie + Chappuis Ozone scattering + 2-deck clouds, baked once per lighting update. */
 const SKY_BAKE_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform float uTime, uSkyEncode;
@@ -546,7 +546,12 @@ uniform float uClouds, uStars;
 ${GLSL_NOISE}
 ${GLSL_HORIZON}
 float hg(float c, float g) {
-  return (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5));
+  return (1.0 - g * g) / (12.5663706 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5));
+}
+float kyAirmass(float e) {
+  float elev = max(e, 0.0);
+  float deg = asin(clamp(elev, 0.0, 1.0)) * 57.2957795;
+  return 1.0 / max(elev + 0.15 * pow(max(deg + 3.885, 0.5), -1.253), 0.027);
 }
 void main() {
   float phi = (vUv.x - 0.5) * 6.28318530718;
@@ -554,12 +559,49 @@ void main() {
   float ct = cos(theta);
   vec3 d = vec3(cos(phi) * ct, sin(theta), sin(phi) * ct);
   float e = max(d.y, 0.0);
-  float cosGlow = dot(d, uGlowDirection);
+  float sunY = uGlowDirection.y;
+  float cosGlow = clamp(dot(d, uGlowDirection), -1.0, 1.0);
   vec3 horizon = tbHorizon(d);
-  vec3 col = mix(horizon, uMiddle, 1.0 - exp(-e * (7.5 + 5.5 * uStars)));
-  col = mix(col, uZenith, 1.0 - exp(-e * e * 4.2 - e * 0.75));
-  float mie = hg(cosGlow, 0.76) * 1.5 + hg(cosGlow, 0.35) * 0.9;
-  col += uGlow * mie * exp(-e * 1.4);
+
+  // Jerusalem (~750 m ASL) physical optical depth: Rayleigh + stratospheric Chappuis Ozone
+  const float JERUSALEM_AIR_DENSITY = 0.91;
+  const vec3 BETA_R = vec3(0.055, 0.130, 0.224);
+  const vec3 BETA_O3 = vec3(0.0085, 0.0260, 0.0018);
+  vec3 betaExt = BETA_R * JERUSALEM_AIR_DENSITY + BETA_O3;
+  float dayW = 1.0 - clamp(uStars, 0.0, 1.0);
+  float amView = min(kyAirmass(e), 24.0);
+  float amSun = min(kyAirmass(max(sunY, 0.0)), 22.0);
+
+  float rayDepthMid = 1.0 - exp(-e * (7.5 + 5.5 * uStars));
+  float rayDepthZen = 1.0 - exp(-e * e * 4.2 - e * 0.75);
+  vec3 col = mix(horizon, uMiddle, rayDepthMid);
+  col = mix(col, uZenith, rayDepthZen);
+
+  // High-altitude Rayleigh chromaticity, polarization band & cobalt-cerulean zenith purity
+  vec3 viewTrans = exp(-betaExt * max(amView - 1.0, 0.0) * 0.14);
+  float rayPhase = 0.75 * (1.0 + cosGlow * cosGlow);
+  float rayMod = smoothstep(0.05, 0.32, e) * dayW;
+  vec3 cobaltGain = vec3(0.92, 0.98, 1.12);
+  float rayLift = mix(1.0, 0.88 + 0.16 * rayPhase, rayMod * smoothstep(0.25, 0.85, e));
+  col *= mix(vec3(1.0), viewTrans, rayMod * 0.48) * mix(vec3(1.0), cobaltGain, rayMod * rayDepthZen * 0.55) * rayLift;
+
+  // Two-lobe Henyey-Greenstein Mie: tight crisp solar aureole (0.84) + warm desert-dust halo (0.36)
+  vec3 sunTrans = exp(-betaExt * max(amSun - 1.0, 0.0) * 0.18);
+  vec3 mieTint = mix(vec3(1.0), sunTrans / max(sunTrans.r, 0.001), 0.32 * dayW);
+  float mieNorm = mix(1.0, 0.65, clamp(uStars, 0.0, 1.0));
+  float mie = (hg(cosGlow, 0.84) * 0.82 + hg(cosGlow, 0.36) * 0.78) * mieNorm;
+  float mieDecay = exp(-e * (1.35 + 0.35 * uStars)) * (1.0 - 0.12 * clamp(sunY, 0.0, 1.0)) * smoothstep(0.0, 0.09, e);
+  col += uGlow * mieTint * mie * mieDecay;
+
+  // Chappuis Ozone Belt of Venus: anti-solar rose-violet twilight arch opposite low sun
+  float hSunLuma = dot(uHorizonSun, vec3(0.2126, 0.7152, 0.0722));
+  float beltWin = smoothstep(-0.08, 0.14, sunY) * (1.0 - smoothstep(0.26, 0.55, sunY)) * smoothstep(0.04, 0.18, hSunLuma);
+  float antiBase = max(-cosGlow, 0.0);
+  float antiW = antiBase * pow(max(antiBase, 1e-4), 0.6);
+  float beltBand = exp(-e * 5.2) * smoothstep(0.015, 0.075, e);
+  float venusLow = smoothstep(0.02, 0.18, sunY);
+  vec3 venusTint = mix(vec3(0.11, 0.055, 0.135), vec3(0.22, 0.10, 0.17), venusLow);
+  col += venusTint * beltWin * antiW * beltBand * mix(0.65, 1.0, dayW);
 
   if (uClouds > 0.0 && d.y > 0.012) {
     vec2 sunward = normalize(uGlowDirection.xz + vec2(1e-4)) / (0.35 + abs(uGlowDirection.y) * 2.0);
@@ -591,7 +633,7 @@ void main() {
     }
     col = mix(col, horizon, (1.0 - smoothstep(0.012, 0.16, d.y)) * 0.45);
   }
-  col = mix(horizon, col, smoothstep(-0.02, 0.012, d.y));
+  col = mix(horizon, col, smoothstep(-0.01, 0.05, d.y));
   gl_FragColor = vec4(col * uSkyEncode, 1.0);
 }
 `;

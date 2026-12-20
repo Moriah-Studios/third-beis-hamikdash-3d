@@ -459,6 +459,91 @@ function fromTriangles(points: number[], closed: boolean): THREE.BufferGeometry 
 }
 
 /**
+ * Closed outward-winding box with 45-degree chamfered edges and clipped triangular corners.
+ * Produces 44 flat-shaded triangles (6 main faces + 12 edge bevels + 8 corner facets) so
+ * stone and gold arrises catch crisp raking highlights instead of razor-sharp 90-degree edges.
+ */
+export function chamferBox(w: number, h: number, d: number, bevel: number, tile: readonly [number, number] = TILE_METERS.jerusalemLimestone): THREE.BufferGeometry {
+  const hx = w / 2;
+  const hy = h / 2;
+  const hz = d / 2;
+  const b = Math.min(bevel, hx * 0.45, hy * 0.45, hz * 0.45);
+  if (!(b > 1e-4)) return new THREE.BoxGeometry(w, h, d);
+  const ix = hx - b;
+  const iy = hy - b;
+  const iz = hz - b;
+  const [tu, tv] = tile;
+  const pos = new Float32Array(44 * 9);
+  const norm = new Float32Array(44 * 9);
+  const uv = new Float32Array(44 * 6);
+  let pv = 0;
+  let uvO = 0;
+
+  const tri = (a: P3, bPt: P3, c: P3, nx: number, ny: number, nz: number): void => {
+    const ux = bPt[0] - a[0], uy = bPt[1] - a[1], uz = bPt[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const cx = uy * vz - uz * vy;
+    const cy = uz * vx - ux * vz;
+    const cz = ux * vy - uy * vx;
+    const flip = cx * nx + cy * ny + cz * nz < 0;
+    const p1 = flip ? c : bPt;
+    const p2 = flip ? bPt : c;
+    const inv = 1 / Math.hypot(nx, ny, nz);
+    const unx = nx * inv, uny = ny * inv, unz = nz * inv;
+    const ax = Math.abs(unx), ay = Math.abs(uny), az = Math.abs(unz);
+    for (const pt of [a, p1, p2]) {
+      pos[pv] = pt[0]; pos[pv + 1] = pt[1]; pos[pv + 2] = pt[2];
+      norm[pv] = unx; norm[pv + 1] = uny; norm[pv + 2] = unz;
+      pv += 3;
+      const mx = pt[0] * AMAH, my = pt[1] * AMAH, mz = pt[2] * AMAH;
+      let u: number;
+      let v: number;
+      if (ay >= ax && ay >= az) { u = mx; v = -mz * (uny >= 0 ? 1 : -1); }
+      else if (ax >= az) { u = -mz * (unx >= 0 ? 1 : -1); v = my; }
+      else { u = mx * (unz >= 0 ? 1 : -1); v = my; }
+      uv[uvO] = u / tu; uv[uvO + 1] = v / tv;
+      uvO += 2;
+    }
+  };
+  const quad = (a: P3, bPt: P3, c: P3, dPt: P3, nx: number, ny: number, nz: number): void => {
+    tri(a, bPt, c, nx, ny, nz);
+    tri(a, c, dPt, nx, ny, nz);
+  };
+  const vX = (sx: number, sy: number, sz: number): P3 => [sx * hx, sy * iy, sz * iz];
+  const vY = (sx: number, sy: number, sz: number): P3 => [sx * ix, sy * hy, sz * iz];
+  const vZ = (sx: number, sy: number, sz: number): P3 => [sx * ix, sy * iy, sz * hz];
+
+  // 6 main faces
+  for (const s of signs) {
+    quad(vX(s, -1, -1), vX(s, -1, 1), vX(s, 1, 1), vX(s, 1, -1), s, 0, 0);
+    quad(vY(-1, s, -1), vY(-1, s, 1), vY(1, s, 1), vY(1, s, -1), 0, s, 0);
+    quad(vZ(-1, -1, s), vZ(1, -1, s), vZ(1, 1, s), vZ(-1, 1, s), 0, 0, s);
+  }
+  // 12 45-degree edge chamfers
+  for (const s1 of signs) {
+    for (const s2 of signs) {
+      quad(vX(s1, s2, -1), vX(s1, s2, 1), vY(s1, s2, 1), vY(s1, s2, -1), s1, s2, 0);
+      quad(vX(s1, -1, s2), vX(s1, 1, s2), vZ(s1, 1, s2), vZ(s1, -1, s2), s1, 0, s2);
+      quad(vY(-1, s1, s2), vY(1, s1, s2), vZ(1, s1, s2), vZ(-1, s1, s2), 0, s1, s2);
+    }
+  }
+  // 8 corner bevel triangles
+  for (const sx of signs) {
+    for (const sy of signs) {
+      for (const sz of signs) {
+        tri(vX(sx, sy, sz), vY(sx, sy, sz), vZ(sx, sy, sz), sx, sy, sz);
+      }
+    }
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+/**
  * The solid blocks of an area. Walls are built up from blocks, with mouldings and pilasters let
  * into them, so many faces lie inside another block or flat against it. Nobody can ever see those.
  */
@@ -664,6 +749,29 @@ export class Kit {
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     this.add(mat, g, o);
     this.solid(x0, x1, y0, y1, z0, z1);
+  }
+
+  /** Axis-aligned block with 45-degree chamfered edges and corner facets. */
+  chamferBox(mat: Mat, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, bevel = 0.08, o?: AddOptions): void {
+    const w = x1 - x0;
+    const h = y1 - y0;
+    const d = z1 - z0;
+    if (w < 1e-6 || h < 1e-6 || d < 1e-6) return;
+    const b = Math.min(bevel, w * 0.225, h * 0.225, d * 0.225);
+    const g = chamferBox(w, h, d, b, o?.tile ?? this.palette.tile(mat));
+    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    this.add(mat, g, o);
+    // Register only the un-chamfered inner core so 45-degree bevel faces are never culled as buried.
+    if (w > b * 2 + 1e-4 && h > b * 2 + 1e-4 && d > b * 2 + 1e-4) {
+      this.solid(x0 + b, x1 - b, y0 + b, y1 - b, z0 + b, z1 - b);
+    }
+  }
+
+  /** Chamfered block given along a wall (a), upwards (y) and through it (t). */
+  chamferSlab(mat: Mat, axis: Axis, a: P2, y: P2, t: P2, bevel = 0.08, o?: AddOptions): void {
+    const [t0, t1] = t[0] < t[1] ? t : [t[1], t[0]];
+    if (axis === 'x') this.chamferBox(mat, a[0], a[1], y[0], y[1], t0, t1, bevel, o);
+    else this.chamferBox(mat, t0, t1, y[0], y[1], a[0], a[1], bevel, o);
   }
 
   bounds(mat: Mat, { x, y, z }: Bounds, o?: AddOptions): void { this.box(mat, ...x, ...y, ...z, o); }
@@ -1521,7 +1629,7 @@ const look = (axis: Axis, out: number): number => (axis === 'x' ? (out > 0 ? 0 :
 // Moulding profiles: [depth, height], from the wall outwards. A small negative depth sinks them in.
 export const cornice = (h: number, d: number): P2[] => [
   [-0.05, 0], [d * 0.16, 0], [d * 0.16, h * 0.18], [d * 0.3, h * 0.26], [d * 0.36, h * 0.4], [d * 0.62, h * 0.55],
-  [d * 0.68, h * 0.62], [d, h * 0.66], [d, h * 0.88], [d * 0.9, h], [-0.05, h]];
+  [d * 0.68, h * 0.62], [d * 0.94, h * 0.66], [d, h * 0.72], [d, h * 0.88], [d * 0.9, h], [-0.05, h]];
 export const plinth = (h: number, d: number): P2[] => [
   [-0.05, 0], [d, 0], [d, h * 0.5], [d * 0.86, h * 0.56], [d * 0.8, h * 0.7], [d * 0.5, h * 0.8], [d * 0.36, h * 0.86],
   [d * 0.36, h], [-0.05, h]];
@@ -2622,7 +2730,7 @@ function buildGate(kit: Kit, gate: Gate): void {
         kit.mould('shish', 'x', [w.a[0] - 0.5, w.a[1] + 0.5], s * W, s, w.y[1], cornice(0.8, 0.5));
       }
       for (const [a, b] of piers) {
-        kit.slab('limestone', 'x', [a, b], [0, 21], t(face, 11));
+        kit.chamferSlab('limestone', 'x', [a, b], [0, 21], t(face, 11), 0.1);
         const from = b === 0 ? -0.6 : b;
         if (b < 0) kit.mould('shish', 'x', [a, from], inner, -s, 0, plinth(1.3, 0.42));
       }
@@ -2634,7 +2742,7 @@ function buildGate(kit: Kit, gate: Gate): void {
         kit.archivolt('shish', 'x', c, 4.74, 1.7, 0.42, s > 0 ? [face - 0.2, face + 0.12] : [-face - 0.12, -face + 0.2], metal);
         for (const e of signs) {
           const u = side(e, 1.7, 2.12);
-          kit.slab('shish', 'x', [c + u[0], c + u[1]], [0, 4.74], t(face - 0.2, face + 0.12));
+          kit.chamferSlab('shish', 'x', [c + u[0], c + u[1]], [0, 4.74], t(face - 0.2, face + 0.12), 0.06);
         }
         kit.quad('cedar', [[a, 9.98, s * 6.2], [b, 9.98, s * 6.2], [b, 9.98, s * 11], [a, 9.98, s * 11]], [c, 5, s * 8]);
         // Blind window above each guardroom.
@@ -2686,7 +2794,7 @@ function buildGate(kit: Kit, gate: Gate): void {
       kit.archivolt('shish', 'z', 0, 15.2, 5, 1.05, t, metal);
       for (const s of signs) {
         // Jamb of the arch, then a giant pilaster pair with a blind niche between them.
-        kit.slab('shish', 'z', side(s, 5, 6.05), [0, 15.2], t);
+        kit.chamferSlab('shish', 'z', side(s, 5, 6.05), [0, 15.2], t, 0.08);
         kit.pilaster('shish', 'z', s * 11.2, 2, [0, 20.4], x, out, 0.55, metal);
         kit.pilaster('shish', 'z', s * 7.2, 1.7, [0, 20.4], x, out, 0.55, metal);
         kit.slab('kachal', 'z', side(s, 8.35, 9.95), [2.4, 8.6], [x, x + out * 0.08]);
@@ -2698,7 +2806,7 @@ function buildGate(kit: Kit, gate: Gate): void {
     }
 
     // Entablature, cornice dentils, roof and battlements (merged into existing shish/limestone batches).
-    kit.box('limestone', -50, 0, 21, 22.2, -W, W);
+    kit.chamferBox('limestone', -50, 0, 21, 22.2, -W, W, 0.12);
     kit.ring('shish', [-50, 0, -W, W], 20.5, cornice(1.7, 0.9));
     for (const [x, out] of [[0, 1], [-50, -1]] as const) {
       for (let z = -W + 0.6; z <= W - 0.6; z += 1.35) {
@@ -3097,21 +3205,21 @@ export function buildGateEilim(kit: Kit): void {
       const foot: Rect = [...x, ...z];
       const [cx, cz] = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2];
       const roofTop = gate.roof.y[1];
-      kit.box('limestone', ...x, y0, y1 - 1.2, ...z);
+      kit.chamferBox('limestone', ...x, y0, y1 - 1.2, ...z, 0.1);
       // Wider stepped stone plinth & subtle lower shaft fullness so the 60-amah pillars read monumentally.
       kit.ring('shish', foot, y0, plinth(2.2, 0.42));
-      kit.box('limestone', x[0] - 0.32, x[1] + 0.32, y0 + 2.1, y0 + 13.5, z[0] - 0.32, z[1] + 0.32);
+      kit.chamferBox('limestone', x[0] - 0.32, x[1] + 0.32, y0 + 2.1, y0 + 13.5, z[0] - 0.32, z[1] + 0.32, 0.12);
       kit.ring('shish', [x[0] - 0.32, x[1] + 0.32, z[0] - 0.32, z[1] + 0.32], y0 + 13.3, fillet(0.72, 0.24));
-      kit.box('limestone', x[0] - 0.16, x[1] + 0.16, y0 + 13.7, roofTop + 1.0, z[0] - 0.16, z[1] + 0.16);
+      kit.chamferBox('limestone', x[0] - 0.16, x[1] + 0.16, y0 + 13.7, roofTop + 1.0, z[0] - 0.16, z[1] + 0.16, 0.1);
       // Dedicated masonry pier collar enclosing the gatehouse parapet/merlon line (y = 22.2..25.0)
       // so zero crenellations slice through bare pillar shafts.
       const collar: Rect = [x[0] - 0.72, x[1] + 0.72, z[0] - 0.72, z[1] + 0.72];
-      kit.box('limestone', collar[0], collar[1], roofTop - 0.35, roofTop + 3.25, collar[2], collar[3]);
+      kit.chamferBox('limestone', collar[0], collar[1], roofTop - 0.35, roofTop + 3.25, collar[2], collar[3], 0.12);
       kit.ring('shish', collar, roofTop - 0.55, fillet(0.85, 0.28));
       kit.ring('shish', collar, roofTop + 2.85, cornice(1.05, 0.46));
-      kit.box('shish', collar[0] - 0.16, collar[1] + 0.16, roofTop + 3.75, roofTop + 4.10, collar[2] - 0.16, collar[3] + 0.16);
+      kit.chamferBox('shish', collar[0] - 0.16, collar[1] + 0.16, roofTop + 3.75, roofTop + 4.10, collar[2] - 0.16, collar[3] + 0.16, 0.07);
       // Subtle mid-height shaft fullness above the roofline collar + horizontal fillets.
-      kit.box('limestone', x[0] - 0.16, x[1] + 0.16, roofTop + 4.10, 39.0, z[0] - 0.16, z[1] + 0.16);
+      kit.chamferBox('limestone', x[0] - 0.16, x[1] + 0.16, roofTop + 4.10, 39.0, z[0] - 0.16, z[1] + 0.16, 0.1);
       kit.ring('shish', [x[0] - 0.16, x[1] + 0.16, z[0] - 0.16, z[1] + 0.16], 38.8, fillet(0.75, 0.24));
       for (const y of [15, 31.0, 45.2]) kit.ring('shish', foot, y, fillet(0.76, 0.24));
       // Monumental tapered lotus/palmette crowning capital flare & abacus slab (y = 55.2..60.0).
@@ -3121,7 +3229,7 @@ export function buildGateEilim(kit: Kit): void {
         [0, 0], [0.22, 0.45], [0.58, 1.25], [1.05, 2.05], [1.38, 2.55], [1.45, 2.95], [0, 2.95],
       ]);
       kit.ring('gold', [x[0] - 1.45, x[1] + 1.45, z[0] - 1.45, z[1] + 1.45], y1 - 0.9, fillet(0.32, 0.12));
-      kit.box('shish', x[0] - 1.55, x[1] + 1.55, y1 - 0.62, y1, z[0] - 1.55, z[1] + 1.55);
+      kit.chamferBox('shish', x[0] - 1.55, x[1] + 1.55, y1 - 0.62, y1, z[0] - 1.55, z[1] + 1.55, 0.08);
       // Four palms on each face that is clear of the gatehouse.
       for (const [axis, out] of [['x', -1], ['x', 1], ['z', -1], ['z', 1]] as const) {
         const front = (gate.side === 'east') === (axis === 'z') && out === (gate.inner ? 1 : -1) * (gate.side === 'north' ? -1 : 1);
@@ -3247,7 +3355,7 @@ function buildPlinthAndStairs(kit: Kit): void {
         const t = side(s, 12, 14.3);
         kit.box('wave', x0, x1, LEVELS.inner, h - 0.35, ...t);
         kit.ring('shish', [x0, x1, ...t], h - 0.35, [[-0.05, 0], [0.14, 0.08], [0.14, 0.3], [0.05, 0.35], [-0.05, 0.35]]);
-        kit.box('shish', x0, x1, h - 0.35, h, ...t);
+        kit.chamferBox('shish', x0, x1, h - 0.35, h, ...t, 0.06);
         kit.put('cauldron', [(x0 + x1) / 2, h - 0.03, s * 13.15], { s: 0.8 });
       }
       kit.mould('shish', 'x', [head.x[0], foot.x[1] + 0.6], s * 14.3, s, LEVELS.inner, plinth(0.8, 0.2));
@@ -3261,7 +3369,12 @@ function buildPlinthAndStairs(kit: Kit): void {
  */
 export function buildUlamSteps(kit: Kit): void {
   for (const { x, y, z } of ULAM.stairs) {
-    step(kit, 'shish', x[0], x[1], y[0], y[1], [[z[0], STAIR_SLOT[0] - STRING_WIDTH / 2], [STAIR_SLOT[1] + STRING_WIDTH / 2, z[1]]]);
+    const widths: P2[] = [[z[0], STAIR_SLOT[0] - STRING_WIDTH / 2], [STAIR_SLOT[1] + STRING_WIDTH / 2, z[1]]];
+    for (const [z0, z1] of widths) {
+      kit.box('shish', x[0], x[1] - 0.12, y[0], y[1] - 0.17, z0, z1);
+      // 45-degree chamfered step nosings catch crisp sunlit highlights along both tread fronts and stream-slot ends.
+      kit.chamferBox('shish', x[0], x[1] + 0.04, y[1] - 0.17, y[1], z0, z1, 0.055);
+    }
   }
 }
 
@@ -3296,20 +3409,20 @@ function buildFront(kit: Kit): void {
   // Portal: gilded jambs, then the five beams of the amaltra, each 1 amah wider on both sides (Middos 3:7).
   for (const s of signs) {
     const [a, b] = side(s, door, door + 1.5);
-    kit.box('shish', FACE - 0.1, FACE + 0.5, FLOOR, head, a, b);
-    kit.box('gold', FACE - 0.1, FACE + 0.66, FLOOR, head, ...side(s, door, door + 0.35));
-    kit.box('gold', FACE - 0.1, FACE + 0.6, FLOOR, head, ...side(s, door + 1.2, door + 1.5));
+    kit.chamferBox('shish', FACE - 0.1, FACE + 0.5, FLOOR, head, a, b, 0.08);
+    kit.chamferBox('gold', FACE - 0.1, FACE + 0.66, FLOOR, head, ...side(s, door, door + 0.35), 0.05);
+    kit.chamferBox('gold', FACE - 0.1, FACE + 0.6, FLOOR, head, ...side(s, door + 1.2, door + 1.5), 0.05);
     for (const y of bays(FLOOR + 1, head - 1, 9)) kit.put('rosette', [FACE + 0.48, y, s * (door + 0.78)], { ry: Math.PI / 2, s: 0.38 });
   }
   for (const i of range(5)) {
     const w = door + 1 + i;
     const y = head + i * 2;
     const out = 0.7 + i * 0.12;
-    kit.box('cedar', FACE - 0.2, FACE + out, y, y + 1, -w, w);
-    kit.box('gold', FACE - 0.2, FACE + out + 0.07, y, y + 0.16, -w - 0.07, w + 0.07);
-    kit.box('gold', FACE - 0.2, FACE + out + 0.07, y + 0.84, y + 1, -w - 0.07, w + 0.07);
+    kit.chamferBox('cedar', FACE - 0.2, FACE + out, y, y + 1, -w, w, 0.07);
+    kit.chamferBox('gold', FACE - 0.2, FACE + out + 0.07, y, y + 0.16, -w - 0.07, w + 0.07, 0.03);
+    kit.chamferBox('gold', FACE - 0.2, FACE + out + 0.07, y + 0.84, y + 1, -w - 0.07, w + 0.07, 0.03);
     for (const z of bays(-w, w, 8 + i)) kit.put('rosette', [FACE + out, y + 0.5, z], { ry: Math.PI / 2, s: 0.3 });
-    if (i < 4) kit.box('shish', FACE - 0.2, FACE + 0.45, y + 1, y + 2, -w - 0.4, w + 0.4);
+    if (i < 4) kit.chamferBox('shish', FACE - 0.2, FACE + 0.45, y + 1, y + 2, -w - 0.4, w + 0.4, 0.06);
   }
 
   // Giant pilasters from the base to the main cornice.
@@ -3341,7 +3454,7 @@ function buildFront(kit: Kit): void {
   const relief: P2 = [FLOOR + 58, FLOOR + 76];
   kit.box('relief', FACE - 0.1, FACE + 0.22, ...relief, -13.5, 13.5, { from: [0, relief[0], 1.5] });
   for (const [y0, y1, z0, z1] of [[relief[0] - 0.9, relief[0], -14.4, 14.4], [relief[1], relief[1] + 0.9, -14.4, 14.4], [...relief, -14.4, -13.5], [...relief, 13.5, 14.4]] as const) {
-    kit.box('gold', FACE - 0.1, FACE + 0.45, y0, y1, z0, z1);
+    kit.chamferBox('gold', FACE - 0.1, FACE + 0.45, y0, y1, z0, z1, 0.06);
   }
   kit.mould('shish', 'z', [-15.4, 15.4], FACE, 1, relief[1] + 0.9, cornice(1.6, 1.1));
   for (const z of bays(-14, 14, 5)) {
@@ -3373,8 +3486,8 @@ function frontWindow(kit: Kit, z: number, y0: number, y1: number, w: number): vo
   const t: P2 = [FACE - 0.1, FACE + 0.6];
   kit.box('dark', FACE, FACE + 0.06, y0, y1, z - w, z + w);
   for (const s of signs) kit.box('shish', ...t, y0, y1, z + side(s, w, w + 0.8)[0], z + side(s, w, w + 0.8)[1]);
-  kit.box('shish', FACE - 0.1, FACE + 0.95, y0 - 0.9, y0, z - w - 1.2, z + w + 1.2);
-  kit.box('shish', ...t, y1, y1 + 0.9, z - w - 0.8, z + w + 0.8);
+  kit.chamferBox('shish', FACE - 0.1, FACE + 0.95, y0 - 0.9, y0, z - w - 1.2, z + w + 1.2, 0.07);
+  kit.chamferBox('shish', ...t, y1, y1 + 0.9, z - w - 0.8, z + w + 0.8, 0.07);
   kit.mould('shish', 'z', [z - w - 1.2, z + w + 1.2], FACE, 1, y1 + 0.9, cornice(1.3, 1.2));
   for (const u of bays(z - w, z + w, 4)) kit.box('gold', FACE + 0.1, FACE + 0.24, y0, y1, u - 0.09, u + 0.09);
   for (const v of bays(y0, y1, 11)) kit.box('gold', FACE + 0.12, FACE + 0.2, v - 0.08, v + 0.08, z - w, z + w);
@@ -3393,7 +3506,7 @@ function topOfHouse(kit: Kit, rect: Rect, y: number): void {
   const [x0, x1, z0, z1] = rect;
   const roof = y + ROOF_SLAB;
   const maakeh = ROOF.parapet;
-  kit.box('shish', x0 + 0.2, x1 - 0.2, y, roof, z0 + 0.2, z1 - 0.2);
+  kit.chamferBox('shish', x0 + 0.2, x1 - 0.2, y, roof, z0 + 0.2, z1 - 0.2, 0.12);
   kit.ring('shish', rect, y - 0.6, cornice(2.2, 1.6));
   kit.ring('gold', rect, y + 1.1, [[1, 0], [1.72, 0.03], [1.72, 0.36], [1, 0.4]]);
   // The ma'akeh: a wall of 3 amos round the roof, with a moulded base and a gilded coping.

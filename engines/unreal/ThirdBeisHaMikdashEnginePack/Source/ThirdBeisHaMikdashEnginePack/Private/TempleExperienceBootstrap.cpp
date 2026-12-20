@@ -63,12 +63,20 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Moon->SetUseTemperature(true);
     // Screen-space contact shadows keep thin vessel legs, Menorah branches, and columns grounded.
     Sun->ContactShadowLength = 0.04f;
-    // Jerusalem (~750 m ASL) physical atmosphere with warm limestone ground bounce.
+    // Subtle golden-hour atmospheric light shafts through the Temple gates and colonnades.
+    Sun->bEnableLightShaftOcclusion = true;
+    Sun->OcclusionMaskDarkness = 0.25f;
+    Sun->bEnableLightShaftBloom = true;
+    Sun->BloomScale = 0.14f;
+    Sun->BloomThreshold = 1.2f;
+    // Jerusalem (~750 m ASL) physical atmosphere with warm limestone ground bounce and ozone Chappuis/multi-scattering parity.
     Air->BottomRadius = 6360.0f;
     Air->GroundAlbedo = FColor(186, 166, 134);
     Air->RayleighScatteringScale = 0.0331f;
     Air->MieScatteringScale = 0.003996f;
     Air->MieAnisotropy = 0.80f;
+    Air->OtherAbsorptionScale = 1.0f; // UE5 ozone/Chappuis absorption scale (OtherAbsorption slot).
+    Air->MultiScatteringFactor = 1.0f;
     Air->AerialPespectiveViewDistanceScale = 1.0f;
     // Crisp Jerusalem dry-air aerial perspective; 45 m clear foreground keeps courtyards razor-sharp.
     Fog->FogDensity = 0.0045f;

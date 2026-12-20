@@ -950,29 +950,70 @@ export function createTslSceneBridge(options: {
     const hg = (c: Node<'float'>, g: number) => {
       const g2 = g * g;
       return float(1.0 - g2).div(
-        float(12.566).mul(pow(max(float(1.0 + g2).sub(c.mul(2.0 * g)), float(1e-4)), float(1.5))),
+        float(12.5663706).mul(pow(max(float(1.0 + g2).sub(c.mul(2.0 * g)), float(1e-4)), float(1.5))),
       );
+    };
+    const kyAirmass = (elevIn: Node<'float'>) => {
+      const elev = max(elevIn, float(0.0));
+      const deg = asin(clamp(elev, float(0.0), float(1.0))).mul(57.2957795);
+      return float(1.0).div(max(elev.add(float(0.15).mul(pow(max(deg.add(3.885), float(0.5)), float(-1.253)))), float(0.027)));
     };
 
     mat.colorNode = Fn(() => {
       const d = normalize(positionLocal);
       const e = max(d.y, float(0.0));
-      const cosGlow = clamp(dot(d, sn.uGlowDir), -1, 1);
+      const sunY = sn.uGlowDir.y;
+      const cosGlow = clamp(dot(d, sn.uGlowDir), float(-1.0), float(1.0));
       const horizon = horizonColorNode(d, sn);
 
-      let col: Node<'vec3'> = mix(
-        horizon,
-        sn.uMiddle,
-        float(1.0).sub(exp(e.mul(float(7.5).add(sn.uStars.mul(5.5))).negate())),
+      // Jerusalem (~750 m ASL) physical optical depth: Rayleigh + stratospheric Chappuis Ozone
+      const betaExt = vec3(
+        0.055 * 0.91 + 0.0085,
+        0.130 * 0.91 + 0.0260,
+        0.224 * 0.91 + 0.0018,
       );
-      col = mix(
-        col,
-        sn.uZenith,
-        float(1.0).sub(exp(e.mul(e).mul(4.2).add(e.mul(0.75)).negate())),
-      );
+      const starsClamped = clamp(sn.uStars, float(0.0), float(1.0));
+      const dayW = float(1.0).sub(starsClamped);
+      const amView = min(kyAirmass(e), float(24.0));
+      const amSun = min(kyAirmass(max(sunY, float(0.0))), float(22.0));
 
-      const mie = hg(cosGlow, 0.76).mul(1.5).add(hg(cosGlow, 0.35).mul(0.9));
-      col = col.add(sn.uGlow.mul(mie).mul(exp(e.mul(-1.4))));
+      const rayDepthMid = float(1.0).sub(exp(e.mul(float(7.5).add(sn.uStars.mul(5.5))).negate()));
+      const rayDepthZen = float(1.0).sub(exp(e.mul(e).mul(4.2).add(e.mul(0.75)).negate()));
+      let col: Node<'vec3'> = mix(horizon, sn.uMiddle, rayDepthMid);
+      col = mix(col, sn.uZenith, rayDepthZen);
+
+      // High-altitude Rayleigh chromaticity, polarization band & cobalt-cerulean zenith purity
+      const viewTrans = exp(betaExt.mul(max(amView.sub(1.0), float(0.0)).mul(0.14)).negate());
+      const rayPhase = float(0.75).mul(float(1.0).add(cosGlow.mul(cosGlow)));
+      const rayMod = smoothstep(float(0.05), float(0.32), e).mul(dayW);
+      const cobaltGain = vec3(0.92, 0.98, 1.12);
+      const rayLift = mix(float(1.0), float(0.88).add(rayPhase.mul(0.16)), rayMod.mul(smoothstep(float(0.25), float(0.85), e)));
+      col = col
+        .mul(mix(vec3(1.0, 1.0, 1.0), viewTrans, rayMod.mul(0.48)))
+        .mul(mix(vec3(1.0, 1.0, 1.0), cobaltGain, rayMod.mul(rayDepthZen).mul(0.55)))
+        .mul(rayLift);
+
+      // Two-lobe Henyey-Greenstein Mie: tight crisp solar aureole (0.84) + warm desert-dust halo (0.36)
+      const sunTrans = exp(betaExt.mul(max(amSun.sub(1.0), float(0.0)).mul(0.18)).negate());
+      const mieTint = mix(vec3(1.0, 1.0, 1.0), sunTrans.div(max(sunTrans.x, float(0.001))), dayW.mul(0.32));
+      const mieNorm = mix(float(1.0), float(0.65), starsClamped);
+      const mie = hg(cosGlow, 0.84).mul(0.82).add(hg(cosGlow, 0.36).mul(0.78)).mul(mieNorm);
+      const mieDecay = exp(e.mul(float(1.35).add(sn.uStars.mul(0.35))).negate())
+        .mul(float(1.0).sub(clamp(sunY, float(0.0), float(1.0)).mul(0.12)))
+        .mul(smoothstep(float(0.0), float(0.09), e));
+      col = col.add(sn.uGlow.mul(mieTint).mul(mie).mul(mieDecay));
+
+      // Chappuis Ozone Belt of Venus: anti-solar rose-violet twilight arch opposite low sun
+      const hSunLuma = dot(sn.uHorizonSun, vec3(0.2126, 0.7152, 0.0722));
+      const beltWin = smoothstep(float(-0.08), float(0.14), sunY)
+        .mul(float(1.0).sub(smoothstep(float(0.26), float(0.55), sunY)))
+        .mul(smoothstep(float(0.04), float(0.18), hSunLuma));
+      const antiBase = max(cosGlow.negate(), float(0.0));
+      const antiW = antiBase.mul(pow(max(antiBase, float(1e-4)), float(0.6)));
+      const beltBand = exp(e.mul(-5.2)).mul(smoothstep(float(0.015), float(0.075), e));
+      const venusLow = smoothstep(float(0.02), float(0.18), sunY);
+      const venusTint = mix(vec3(0.11, 0.055, 0.135), vec3(0.22, 0.10, 0.17), venusLow);
+      col = col.add(venusTint.mul(beltWin).mul(antiW).mul(beltBand).mul(mix(float(0.65), float(1.0), dayW)));
 
       // Procedural dual-deck drifting clouds above the horizon
       const dySafe = max(d.y, float(0.015));
@@ -1020,8 +1061,8 @@ export function createTslSceneBridge(options: {
       col = mix(col, body, clamp(heap.mul(0.86), float(0.0), float(0.86)));
       col = mix(col, horizon, float(1.0).sub(smoothstep(float(0.012), float(0.16), d.y)).mul(0.45).mul(smoothstep(float(0.0), float(0.01), sn.uClouds)));
 
-      // Soft horizon blend below eye level
-      col = mix(horizon, col, smoothstep(float(-0.02), float(0.012), d.y));
+      // Soft horizon blend below ~3 deg for seamless tbHorizon fog seam
+      col = mix(horizon, col, smoothstep(float(-0.01), float(0.05), d.y));
 
       if (includeDiscAndStars) {
         // 2-layer 3D hash-cell starfield (matches WebGL2 SKY_FRAGMENT in scene.ts, no polar pinching)

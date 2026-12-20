@@ -1921,6 +1921,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private static readonly Color HorizonSunColor = new Color(1.0f, 0.58f, 0.34f);
 
         private static Light _solarLight;
+        private static float _lastEnvHour = float.NaN;
 
         private struct SkyKey
         {
@@ -1938,17 +1939,18 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private static Color Hex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
 
-        // Sorted by hour (~750 m ASL Jerusalem clarity, warm limestone bounce, golden sunset haze, deep moonlit indigo night).
+        // Sorted by hour (~750 m ASL Jerusalem clarity, warm limestone bounce, Chappuis warm-rose sunrise/twilight haze, deep moonlit indigo night).
         // The last key (24) repeats the first, so the clock wraps without a seam.
         private static readonly SkyKey[] SkyKeys =
         {
             Key(0.00f, 0x0A1233, 0x121826, 0x1A2648, 0x222D4A, 0x141824, 0x131B36, 0.58f, 0.36f, 0.00052f),
             Key(4.75f, 0x0F193E, 0x181E2C, 0x202D54, 0x2A3454, 0x171B26, 0x192344, 0.62f, 0.42f, 0.00050f),
             Key(5.75f, 0xCE8964, 0x947359, 0x8F88A2, 0xD2AA8B, 0x765F4C, 0xD4A88B, 1.05f, 0.76f, 0.00044f),
+            Key(6.00f, 0xCE8C72, 0xA67D62, 0x9A8EAE, 0xDDA692, 0x806654, 0xDCA894, 1.02f, 0.82f, 0.00040f),
             Key(6.50f, 0x7CA2D0, 0xBE9F7A, 0xA0B5D4, 0xE2CA9E, 0x927D63, 0xE0CBA8, 0.88f, 0.88f, 0.00032f),
             Key(12.0f, 0x6292CC, 0xC4AD87, 0x94B6DC, 0xDCCAAD, 0x9C886C, 0xDCCAAD, 0.78f, 0.96f, 0.00024f),
             Key(15.5f, 0x6F96C8, 0xC2A882, 0x96B0D2, 0xDEC8A2, 0x968266, 0xDEC9A4, 0.86f, 0.92f, 0.00030f),
-            Key(18.25f, 0xD88752, 0xA67F5C, 0xA49AA6, 0xE4B284, 0x826850, 0xE2B286, 1.18f, 0.80f, 0.00048f),
+            Key(18.25f, 0xDC8460, 0xA87D5E, 0xA696AE, 0xE8A88E, 0x846854, 0xE6A890, 1.18f, 0.80f, 0.00048f),
             Key(19.25f, 0x52487E, 0x3A3142, 0x4A467A, 0x765C7A, 0x2F293A, 0x645478, 0.94f, 0.50f, 0.00050f),
             Key(21.50f, 0x0E173B, 0x161B2A, 0x1E2A4E, 0x273252, 0x161A26, 0x162042, 0.60f, 0.39f, 0.00052f),
             Key(24.0f, 0x0A1233, 0x121826, 0x1A2648, 0x222D4A, 0x141824, 0x131B36, 0.58f, 0.36f, 0.00052f),
@@ -2037,6 +2039,12 @@ namespace ThirdBeisHaMikdash.EnginePack
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = Color.Lerp(a.Fog, b.Fog, t);
             RenderSettings.fogDensity = Mathf.Lerp(a.FogDensity, b.FogDensity, t);
+            // Refresh environment probes/SH on preset switches or meaningful solar steps so gold/bronze reflections track the sky.
+            if (sky != null && (float.IsNaN(_lastEnvHour) || WindowOf(_lastEnvHour) != WindowOf(h) || Mathf.Abs(HourDelta(_lastEnvHour, h)) >= 0.08f))
+            {
+                _lastEnvHour = h;
+                DynamicGI.UpdateEnvironment();
+            }
         }
 
         private static void ApplySolarLight(Light light, float h)
@@ -2084,8 +2092,8 @@ namespace ThirdBeisHaMikdash.EnginePack
             sun.intensity = SunIntensity;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.92f;
-            sun.shadowBias = 0.04f;
-            sun.shadowNormalBias = 0.6f;
+            sun.shadowBias = 0.03f;
+            sun.shadowNormalBias = 0.25f;
             sun.shadowNearPlane = 0.2f;
         }
 
