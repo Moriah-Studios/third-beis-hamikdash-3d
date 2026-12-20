@@ -4112,13 +4112,26 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const northZ = z - (era === 'bayis_rishon' ? 6 : era === 'bayis_shlishi' ? 5.5 : 8);
     const minX = ax - (era === 'bayis_rishon' ? 14 : 18);
     const maxX = from.x + (era === 'bayis_shlishi' ? 4.5 : 4.8);
-    // In createPropheticWaterMaterial, clarity^2 sets body opacity (0.80^2 = 0.64 rich crimson blood sheet over wet stone).
-    const bloodPoolMat = kit.film({
-      scale: [0.95, 0.95], flow: [0.03, 0.08], ripple: 0.12, foam: 0.015,
-      deepColor: '#5c0711', shallowColor: '#9c1622', floorColor: '#45080f', clarity: 0.80,
-    });
+    // Rich wet crimson blood pool on the Azarah pavement (Pesachim 65b), keeping envMapIntensity restrained
+    // so bright afternoon sky reflections do not wash out the crimson tone over sunlit white marble.
+    const bloodPoolMat = kit.own(new THREE.MeshStandardMaterial({
+      name: 'pesach-blood-pool',
+      color: '#7a0610',
+      roughness: 0.14,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      vertexColors: true,
+      envMapIntensity: 0.20,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    bloodPoolMat.defines = { ...kit.paint.defines };
     const bloodPool = new THREE.Mesh(
-      featheredSheet(maxX - minX, southZ - northZ, (minX + maxX) * 0.5, floor + 0.032, (northZ + southZ) * 0.5, 10),
+      featheredSheet(maxX - minX, southZ - northZ, (minX + maxX) * 0.5, floor + 0.055, (northZ + southZ) * 0.5, 10),
       bloodPoolMat,
     );
     bloodPool.name = 'pesach blood pool on the Azarah floor';
@@ -4184,15 +4197,18 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       return kit.own(g);
     };
     const crimsonFlushMat = kit.film({
-      scale: [1.0, 1.0], flow: [0.22, -0.34], ripple: 0.28, foam: 0.14,
-      deepColor: '#6d0e18', shallowColor: '#b5333d', floorColor: '#5c141b', clarity: 0.68,
+      scale: [1.0, 1.0], flow: [0.22, -0.34], ripple: 0.24, foam: 0.08,
+      deepColor: '#48040a', shallowColor: '#9c1a24', floorColor: '#36060a', clarity: 0.88,
     });
-    const crimsonFlush = new THREE.Mesh(makeSheet(x + 2, floor + 0.041, centerZ + 1.5, half.x * 0.92, half.z * 0.88), crimsonFlushMat);
+    crimsonFlushMat.opacity = 0.72;
+    crimsonFlushMat.roughness = 0.12;
+    crimsonFlushMat.envMapIntensity = 0.42;
+    const crimsonFlush = new THREE.Mesh(makeSheet(x + 2, floor + 0.068, centerZ + 1.5, half.x * 0.92, half.z * 0.88), crimsonFlushMat);
     crimsonFlush.name = 'crimson flush receding toward the Amah drain';
     crimsonFlush.receiveShadow = true;
     crimsonFlush.renderOrder = 1;
 
-    const water = new THREE.Mesh(makeSheet(x, floor + 0.045, centerZ, half.x, half.z), kit.film());
+    const water = new THREE.Mesh(makeSheet(x, floor + 0.075, centerZ, half.x, half.z), kit.film());
     water.name = 'water on the floor';
     water.receiveShadow = true;
     water.renderOrder = 2;
@@ -4206,7 +4222,7 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       update: (t) => {
         // Gentle looping flush drifting from the Mizbeach side toward the Amah drainage channel.
         const cycle = (t * 0.12) % 1;
-        const fade = Math.max(0.12, 1 - cycle * 0.82);
+        const fade = Math.max(0, 0.72 * (1 - cycle));
         crimsonFlush.position.x = cycle * 7.5;
         crimsonFlush.position.z = -cycle * 2.2;
         crimsonFlushMat.opacity = fade;
