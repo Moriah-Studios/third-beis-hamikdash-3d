@@ -205,6 +205,248 @@ export const LATER_EXTRA_STORIES = {
     ],
   },
 
+  terumas_hadeshen_payis: {
+    id: 'terumas_hadeshen_payis',
+    title: { en: 'The Terumas HaDeshen Race & Birth of the Payis Lottery', he: 'תרומת הדשן וייסוד הפיס בלשכת הגזית' },
+    sourceBadge: { en: 'Mishnah Yoma 2:1–2 · Yoma 23a', he: 'משנה יומא ב׳, א׳–ב׳ · יומא כ״ג ע״א' },
+    // The Payis was held in Lishkas HaGazis itself (Yoma 25a). The circle is staged on the floor of Ezras Yisrael beside the chamber, where the camera has room.
+    scenes: [
+      {
+        id: 'payis_predawn_race',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'The Race Up the Kevesh', he: '״רצין ועולין בכבש״' },
+        narration: {
+          en: 'It is still before dawn. At first, any Kohen who wishes to remove the ashes from the Mizbeach may do so. When many come, they run up the Kevesh, the ramp that is thirty-two amos long. The first to come within four amos of the top wins the mitzvah.',
+          he: 'עוד לפני עלות השחר. בראשונה כל כהן שרוצה לתרום את המזבח תורם. וכשהם מרובים הם רצים ועולים בכבש, שאורכו שלושים ושתיים אמה. ״כל הקודם את חברו בארבע אמות זכה״.',
+        },
+        citation: { en: 'Mishnah Yoma 2:1 · Yoma 22a · Middos 3:3', he: 'משנה יומא ב׳, א׳ · יומא כ״ב ע״א · מדות ג׳, ג׳' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [8, 30, 50], target: [-13, 21, 32], fov: 54 },
+          { t: 10, pos: [5, 29, 42], target: [-13, 23, 26], fov: 52 },
+        ],
+      },
+      {
+        id: 'payis_ramp_slip',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'A Fall on the Ramp', he: '״ונשברה רגלו״' },
+        narration: {
+          en: 'One morning two Kohanim run up the Kevesh side by side. One pushes the other, who falls and breaks his leg. The others stop and hurry to help him. Beis Din sees that this race puts people in danger, and they decide that love of the mitzvah needs an orderly way.',
+          he: 'פעם אחת היו שניים שווים, רצים ועולים בכבש. דחף אחד מהם את חברו, והוא נפל ונשברה רגלו. אחיו הכהנים עוצרים וממהרים לעזור לו. ״וכיוון שראו בית דין שבאין לידי סכנה״, הם קובעים שגם חביבות המצווה צריכה סדר.',
+        },
+        citation: { en: 'Mishnah Yoma 2:2 · Yoma 23a', he: 'משנה יומא ב׳, ב׳ · יומא כ״ג ע״א' },
+        sourceId: 'avodah_mizbeach',
+        glide: [
+          { t: 0, pos: [4, 28, 42], target: [-13, 21.5, 30], fov: 52 },
+          { t: 10, pos: [0, 26.5, 37], target: [-13, 21.8, 30], fov: 48 },
+        ],
+      },
+      {
+        id: 'payis_gazis_circle',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'One Finger Each, in a Circle', he: '״הצביעו״ — הפיס בלשכת הגזית' },
+        narration: {
+          en: 'From now on only the Payis decides who removes the ashes. The Kohanim stand in a circle at Lishkas HaGazis, and each puts out a finger. The Memuneh lifts the turban of one Kohen to mark the start. He counts the fingers, because Jews are not counted directly, and the Kohen at whom the agreed number ends has won.',
+          he: 'מעתה אין תורמים את המזבח אלא בפיס. הכהנים עומדים בעיגול בלשכת הגזית וכל אחד מוציא אצבע. הממונה נוטל את מצנפתו של אחד מהם, וממנו מתחיל המניין. הוא מונה אצבעות, כי אסור למנות את ישראל, ומי שהמניין כלה בו זכה.',
+        },
+        citation: { en: 'Mishnah Yoma 2:1–2 · Yoma 22b, 25a', he: 'משנה יומא ב׳, א׳–ב׳ · יומא כ״ב ע״ב, כ״ה ע״א' },
+        sourceId: 'har_sanhedrin_71',
+        glide: [
+          { t: 0, pos: [12, 21, 41], target: [20.5, 15.2, 51], fov: 54 },
+          { t: 10, pos: [14.5, 19.5, 43.5], target: [20.5, 15, 51], fov: 50 },
+        ],
+      },
+      {
+        id: 'payis_peaceful_service',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'One Kohen Goes Up in Peace', he: 'כהן אחד עולה בנחת' },
+        narration: {
+          en: 'Now one Kohen goes up the Kevesh, without haste. With the silver Machtah he scoops from the inner coals on the Mizbeach that have burned through. He comes down, walks to the east of the ramp and sets the coals on the floor, three tefachim from the ramp.',
+          he: 'עתה עולה כהן אחד בכבש, בנחת. במחתת הכסף הוא חותה ״מן המאוכלות הפנימיות״, הגחלים שנתאכלו בלב האש על המזבח. הוא יורד, הולך למזרחו של הכבש וצובר את הגחלים על הרצפה, ״רחוק מן הכבש שלושה טפחים״.',
+        },
+        citation: { en: 'Mishnah Tamid 1:4 · Vayikra 6:3', he: 'משנה תמיד א׳, ד׳ · ויקרא ו׳, ג׳' },
+        sourceId: 'avodah_mizbeach',
+        glide: [
+          { t: 0, pos: [6, 28, 40], target: [-13, 22, 28], fov: 54 },
+          { t: 10, pos: [3, 29, 30], target: [-11, 23.5, 20], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  helene_golden_nivreshes: {
+    id: 'helene_golden_nivreshes',
+    title: { en: 'Helene HaMalkah’s Golden Candlestick & Sotah Tablet', he: 'נברשת הזהב וטבלת סוטה של הילני המלכה' },
+    sourceBadge: { en: 'Mishnah Yoma 3:10 · Yoma 37a–b', he: 'משנה יומא ג׳, י׳ · יומא ל״ז ע״א–ע״ב' },
+    scenes: [
+      {
+        id: 'helene_hoist_disc',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'A Gift of Gold From Queen Helene', he: '״נברשת של זהב על פתחו של היכל״' },
+        narration: {
+          en: 'Queen Helene of Adiabene and her son King Monbaz give generously to the Beis HaMikdash. Today the craftsmen raise her gift with ropes: a golden Nivreshes, to hang above the entrance of the Heichal. Here it is shown high on the eastern front, where it faces the rising sun.',
+          he: 'הילני מלכת חדייב ובנה מונבז המלך מרבים לתת למקדש. היום מעלים האומנים בחבלים את מתנתה: נברשת של זהב על פתחו של היכל. כאן היא נראית גבוה בחזית המזרחית, מול השמש העולה.',
+        },
+        citation: { en: 'Mishnah Yoma 3:10 · Yoma 37a–b', he: 'משנה יומא ג׳, י׳ · יומא ל״ז ע״א–ע״ב' },
+        sourceId: 'sheni_lion_sanctuary',
+        glide: [
+          { t: 0, pos: [-24, 40, 20], target: [-49.5, 47.5, 0], fov: 54 },
+          { t: 10, pos: [-28, 44, 14], target: [-49.5, 51.5, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'helene_sunrise_flash',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: 'The Sparks That Tell the Time of Shema', he: '״ניצוצות יוצאין ממנה״' },
+        narration: {
+          en: 'The sun rises in the east, and its light strikes the golden Nivreshes. Sparks of light flash out from it, and everyone knows that the time for Krias Shema has come. Abaye explains that this sign was for the rest of the people of Jerusalem.',
+          he: 'השמש זורחת במזרח ואורה פוגע בנברשת הזהב. ״בשעה שהחמה זורחת ניצוצות יוצאין ממנה, והכול יודעין שהגיע זמן קריאת שמע״. אביי מבאר שהסימן היה לשאר העם שבירושלים.',
+        },
+        citation: { en: 'Yoma 37b', he: 'יומא ל״ז ע״ב' },
+        sourceId: 'sheni_lion_sanctuary',
+        glide: [
+          { t: 0, pos: [-20, 50, 16], target: [-49.5, 52, 0], fov: 50 },
+          { t: 10, pos: [6, 56, 24], target: [-49.5, 52, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'helene_sotah_tablet',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Golden Tablet of Parashas Sotah', he: '״טבלא של זהב שפרשת סוטה כתובה עליה״' },
+        narration: {
+          en: 'Helene’s second gift is a golden tablet with Parashas Sotah written on it. Reish Lakish says that it was written in alef-beis, which Rashi explains as the first letters of the words. A Kohen can look at the tablet and write the scroll, and there is no need to bring a Sefer Torah each time.',
+          he: 'מתנתה השנייה של הילני היא טבלה של זהב שפרשת סוטה כתובה עליה. ריש לקיש אומר שהייתה כתובה באל״ף בי״ת, ורש״י מפרש: ראשי התיבות. הכהן ״רואה וכותב מה שכתוב בטבלא״, ואין צורך להביא ספר תורה בכל פעם.',
+        },
+        citation: { en: 'Mishnah Yoma 3:10 · Yoma 37b, Rashi · Bamidbar 5:23', he: 'משנה יומא ג׳, י׳ · יומא ל״ז ע״ב ורש״י · במדבר ה׳, כ״ג' },
+        sourceId: 'heichal_doors',
+        glide: [
+          { t: 0, pos: [-53.5, 27.8, 0.5], target: [-56.5, 24.2, -4.5], fov: 54 },
+          { t: 10, pos: [-53, 26.6, -4.5], target: [-56.5, 24.4, -4.5], fov: 48 },
+        ],
+      },
+      {
+        id: 'helene_remembered_good',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Remembered With Praise', he: 'זכורים לשבח' },
+        narration: {
+          en: 'Here Queen Helene is shown in Ezras Nashim. She looks west, past Sha’ar Nikanor, toward the Azarah and the golden Nivreshes on the front of the House. The Mishnah names Helene and Monbaz beside Ben Katin and Nikanor, all of whom gave to the Beis HaMikdash and are remembered with praise.',
+          he: 'כאן נראית הילני המלכה בעזרת נשים. היא מביטה מערבה, מעבר לשער ניקנור, אל העזרה ואל נברשת הזהב שבחזית הבית. המשנה מונה את הילני ואת מונבז עם בן קטין ועם ניקנור, שכולם הידרו את בית המקדש וזכרם לשבח.',
+        },
+        citation: { en: 'Mishnah Yoma 3:10 · Yoma 37a–38a', he: 'משנה יומא ג׳, י׳ · יומא ל״ז ע״א–ל״ח ע״א' },
+        sourceId: 'sheni_nikanor_doors',
+        glide: [
+          { t: 0, pos: [110, 27, 12], target: [40, 22, 0], fov: 54 },
+          { t: 10, pos: [102, 27, 8], target: [38, 22, 0], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  ben_katin_kiyor_wheel: {
+    id: 'ben_katin_kiyor_wheel',
+    title: { en: 'Ben Katin’s Twelve-Spigot Kiyor & Immersion Wheel', he: 'שנים עשר דדי הכיור והמוכני של בן קטין' },
+    sourceBadge: { en: 'Mishnah Yoma 3:10 · Yoma 37a · Zevachim 20a', he: 'משנה יומא ג׳, י׳ · יומא ל״ז ע״א · זבחים כ׳ ע״א' },
+    // The scenes follow Abaye (Yoma 37a): the Muchni is a wheel that lowers the Kiyor into the water. The Rambam (Beis HaBechirah 3:18) describes a vessel, not holy, that always holds water.
+    scenes: [
+      {
+        id: 'katin_twelve_spigots',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'Twelve Spigots Instead of Two', he: '״שנים עשר דד לכיור״' },
+        narration: {
+          en: 'The bronze Kiyor used to have only two spigots. Ben Katin made twelve. Now all twelve Kohanim who are busy with the morning Tamid can sanctify their hands and feet at the same time, right hand on right foot and left hand on left foot.',
+          he: 'לכיור הנחושת היו רק שני דדים, ובן קטין עשה לו שנים עשר. עתה יכולים שנים עשר הכהנים העסוקים בתמיד לקדש ידיהם ורגליהם בבת אחת, יד ימין על רגל ימין ויד שמאל על רגל שמאל.',
+        },
+        citation: { en: 'Mishnah Yoma 3:10 · Yoma 37a · Zevachim 19b', he: 'משנה יומא ג׳, י׳ · יומא ל״ז ע״א · זבחים י״ט ע״ב' },
+        sourceId: 'kiyor',
+        glide: [
+          { t: 0, pos: [-25, 23, 26], target: [-35, 17.8, 16.5], fov: 54 },
+          { t: 10, pos: [-28, 21, 23.5], target: [-35, 17.8, 16.5], fov: 50 },
+        ],
+      },
+      {
+        id: 'katin_linah_problem',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'Water That May Not Stay Overnight', he: '״שלא יהיו מימיו נפסלין בלינה״' },
+        narration: {
+          en: 'The Kiyor is a holy vessel, and its water becomes holy with it. If that water stays in the vessel overnight, it becomes unfit through linah. The Kohanim talk it over beside the Kiyor, and Ben Katin shows them his plan for a wooden wheel, the Muchni.',
+          he: 'הכיור הוא כלי שרת, ומימיו מתקדשים בו. אם ילונו בו המים לילה ייפסלו בלינה. הכהנים מתייעצים ליד הכיור, ובן קטין מראה להם את תוכניתו: גלגל של עץ, הוא המוכני.',
+        },
+        citation: { en: 'Mishnah Yoma 3:10 · Zevachim 20a', he: 'משנה יומא ג׳, י׳ · זבחים כ׳ ע״א' },
+        sourceId: 'kiyor',
+        glide: [
+          { t: 0, pos: [-31, 22.5, 4.5], target: [-32.5, 18, 15.5], fov: 54 },
+          { t: 10, pos: [-32.5, 21, 7.5], target: [-32, 18, 15.5], fov: 50 },
+        ],
+      },
+      {
+        id: 'katin_muchni_dusk',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Wheel Lowers the Kiyor', he: 'המוכני מוריד את הכיור' },
+        narration: {
+          en: 'At dusk the Kohanim turn the wheel, and the Kiyor sinks slowly into its cistern. This follows Abaye, who explains the Muchni as a wheel that lowered the Kiyor. Its water joins the water below, so it does not become unfit overnight.',
+          he: 'עם חשכה מסובבים הכהנים את הגלגל, והכיור יורד לאיטו אל הבור. כך מפרש אביי את המוכני: ״גלגלא דהוה משקעא ליה״ — גלגל שהיה משקע אותו. מימיו מתחברים אל המים שבבור, ואינם נפסלים בלינה.',
+        },
+        citation: { en: 'Yoma 37a, Rashi · Rambam, Beis HaBechirah 3:18, gives another description', he: 'יומא ל״ז ע״א ורש״י · ותיאור אחר ברמב״ם בית הבחירה ג׳, י״ח' },
+        sourceId: 'kiyor',
+        glide: [
+          { t: 0, pos: [-41, 22.5, 30.2], target: [-35, 17.8, 21.8], fov: 52 },
+          { t: 10, pos: [-38, 20.8, 28.7], target: [-35, 17.6, 22.0], fov: 48 },
+        ],
+      },
+      {
+        id: 'katin_dawn_raise',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'The Sound Heard as Far as Jericho', he: '״מיריחו היו שומעין״' },
+        narration: {
+          en: 'Before the morning Avodah the wheel turns again and raises the Kiyor back to its place. When the Kohanim hear the sound of the wood, they know that the time has come. The Mishnah tells that this sound was heard as far away as Jericho.',
+          he: 'לפני עבודת הבוקר שב הגלגל ומסתובב ומעלה את הכיור למקומו. כשהכהנים שומעים את קול העץ הם יודעים שהגיעה השעה. ובמשנה שנינו: ״מיריחו היו שומעין קול העץ שעשה בן קטין מוכני לכיור״.',
+        },
+        citation: { en: 'Mishnah Tamid 1:4, 3:8', he: 'משנה תמיד א׳, ד׳, ג׳, ח׳' },
+        sourceId: 'kiyor',
+        glide: [
+          { t: 0, pos: [-29, 20, 29.2], target: [-35, 17.6, 22.0], fov: 50 },
+          { t: 10, pos: [-27, 22.5, 31.2], target: [-35, 18.2, 21.4], fov: 54 },
+        ],
+      },
+    ],
+  },
+
   sanhedrin_gazis: {
     id: 'sanhedrin_gazis',
     title: {

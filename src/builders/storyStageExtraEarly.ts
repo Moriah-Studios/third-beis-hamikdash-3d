@@ -619,7 +619,7 @@ function buildUnhewnStoneAltarProp(s: Stage) {
   return p.finish(s, 'Unhewn stones and pyre');
 }
 
-function buildSummit(s: Stage) {
+function buildSummit(s: Stage, centre: number = ax, threshing = true) {
   // With the temple hidden the Jerusalem terrain is several metres below the court datum.
   const hill = new Parts();
   const earth = s.surface(0xffffff);
@@ -675,9 +675,10 @@ function buildSummit(s: Stage) {
     hill.add(outcrop, new THREE.DodecahedronGeometry(1).rotateY(i * 1.15).scale(1.35 + 0.45 * sin(i * 2.2), 0.22 + 0.10 * Math.abs(cos(i * 1.7)), 0.85 + 0.4 * cos(i * 3.3)),
       r * cos(a), slopeY, r * sin(a));
   }
-  s.put(hill.finish(s, 'Mount Moriah'), ax, court, 0);
+  s.put(hill.finish(s, 'Mount Moriah'), centre, court, 0);
+  if (!threshing) return;
   const chaff = s.instances(s.own(new THREE.BoxGeometry(0.064, 0.012, 0.011)), outcrop, 68);
-  s.put(chaff, ax, court, 0);
+  s.put(chaff, centre, court, 0);
   const m = new THREE.Matrix4();
   s.frames.push(t => {
     for (let i = 0; i < chaff.count; i++) {
@@ -1098,7 +1099,8 @@ function buildStoneTimberCourseProp(s: Stage) {
   return p.finish(s, 'Three courses of stone and one of cedar');
 }
 
-function musicians(s: Stage, firstTemple = false, festival = false) {
+/** The silver chatzotzrah, bronze cymbal and (for the First Temple) seven-string kinnor that the Levi'im carry. */
+function musicProps(s: Stage, firstTemple = false, festival = false) {
   const horn = new Parts();
   horn.turn(s.m.silver, [[0, -0.33], [0.029, -0.33], [0.019, -0.28], [0.024, 0.32],
     [0.046, 0.47], [0.126, 0.58], [0.118, 0.585], [0.032, 0.47], [0, 0.33]]);
@@ -1118,22 +1120,48 @@ function musicians(s: Stage, firstTemple = false, festival = false) {
     harp.add(s.m.gold, new THREE.TorusGeometry(0.036, 0.005, 6, 14), 0, 0.042, 0.18);
   }
   const kinnor = harp.finish(s, 'Seven-string kinnor');
+  return { trumpet, cymbal, kinnor };
+}
+
+/** Put a silver trumpet in a Kohen's hands and aim its mouthpiece at his lips every frame. */
+function raiseTrumpet(s: Stage, priest: DetailedHumanRig, trumpet: THREE.Object3D) {
+  const instrument = trumpet.clone();
+  const grip = s.hold(priest, instrument);
+  const mouth = new THREE.Vector3();
+  const forward = new THREE.Vector3(0, 1, 0);
+  s.frames.push(() => {
+    // Aim the mouthpiece from the grasp back to the lips.
+    mouth.set(0, 0.034, 0.109);
+    grip.worldToLocal(priest.head.localToWorld(mouth));
+    instrument.scale.y = mouth.length() / 0.33;
+    instrument.quaternion.setFromUnitVectors(forward, mouth.normalize().negate());
+  });
+}
+
+/** Bronze cymbals clashed together in both of a Levi's hands. */
+function clashCymbals(s: Stage, levi: DetailedHumanRig, cymbal: THREE.Object3D, phase: number) {
+  s.frames.push(t => {
+    const close = 0.5 + 0.5 * cos(5.4 * t + phase);
+    levi.leftArm.rotation.x = levi.rightArm.rotation.x = -0.73;
+    levi.leftForearm.rotation.x = levi.rightForearm.rotation.x = -0.84;
+    levi.leftForearm.rotation.z = -0.393 * close;
+    levi.rightForearm.rotation.z = 0.393 * close;
+  });
+  for (const hand of sides) {
+    const plate = cymbal.clone();
+    plate.rotation.z = hand * east;
+    s.hold(levi, plate, hand > 0 ? 'left' : 'right');
+  }
+}
+
+function musicians(s: Stage, firstTemple = false, festival = false) {
+  const { trumpet, cymbal, kinnor } = musicProps(s, firstTemple, festival);
   for (const sign of sides) {
     for (let i = 0; i < 3; i++) {
       const z = sign * (1.35 + i * 2.65);
       const y = firstTemple ? court : kohanim, target = firstTemple ? -38 : 17;
       const priest = s.actor('kohen_white', firstTemple ? -33 : 6.4, y, z, target, firstTemple ? 0 : z + 6, 'blow_trumpet');
-      const instrument = trumpet.clone();
-      const grip = s.hold(priest, instrument);
-      const mouth = new THREE.Vector3();
-      const forward = new THREE.Vector3(0, 1, 0);
-      s.frames.push(() => {
-        // Aim the mouthpiece from the grasp back to the lips.
-        mouth.set(0, 0.034, 0.109);
-        grip.worldToLocal(priest.head.localToWorld(mouth));
-        instrument.scale.y = mouth.length() / 0.33;
-        instrument.quaternion.setFromUnitVectors(forward, mouth.normalize().negate());
-      });
+      raiseTrumpet(s, priest, trumpet);
       if (festival && i === 1) {
         const harpist = s.actor('levi_choir', -27, court, sign * 4, -38, 0, 'play_harp');
         harpist.handHold.add(kinnor.clone());
@@ -1144,18 +1172,7 @@ function musicians(s: Stage, firstTemple = false, festival = false) {
         continue;
       }
       const levi = s.actor('levi_choir', firstTemple ? -30 : 8.9, y, z + 0.55, target, firstTemple ? 0 : z + 6);
-      s.frames.push(t => {
-        const close = 0.5 + 0.5 * cos(5.4 * t + i * 0.18);
-        levi.leftArm.rotation.x = levi.rightArm.rotation.x = -0.73;
-        levi.leftForearm.rotation.x = levi.rightForearm.rotation.x = -0.84;
-        levi.leftForearm.rotation.z = -0.393 * close;
-        levi.rightForearm.rotation.z = 0.393 * close;
-      });
-      for (const hand of sides) {
-        const plate = cymbal.clone();
-        plate.rotation.z = hand * east;
-        s.hold(levi, plate, hand > 0 ? 'left' : 'right');
-      }
+      clashCymbals(s, levi, cymbal, i * 0.18);
     }
   }
 }
@@ -2871,6 +2888,272 @@ function shilohPrince(s: Stage, x: number, z: number, pose: Pose) {
   return s.host.spawnActor('pilgrim_biblical', x, z, -83, 0, pose, { fixedY: sand, dress: 'civilian_shiloh', elder: true });
 }
 
+// ── David brings the Aron to Jerusalem (Shmuel II 6:12–19 · Divrei HaYamim I 15:25–29 · Sotah 35a) ──
+
+/** The Aron on its two gilded Badim under a Techeiles travelling cover (Bamidbar 4:6), with golden corner gleams. */
+function buildDavidAronProp(s: Stage) {
+  const p = new Parts();
+  const blue = s.surface(0x234b99);
+  const hem = s.surface(0x17366d);
+  p.box(blue, [1.22, 0.79, 0.74], [0, 0.32, 0]);
+  p.box(s.m.gold, [1.25, 0.03, 0.77], [0, 0.72, 0]);
+  for (const sign of sides) {
+    const z = sign * 0.395;
+    p.add(s.m.gold, new THREE.CylinderGeometry(0.036, 0.036, 3.02, 16).rotateZ(east), 0, 0, z);
+    p.box(hem, [1.25, 0.045, 0.024], [0, -0.08, z]);
+    for (let i = -4; i <= 4; i++) p.add(blue, new THREE.CylinderGeometry(0.026, 0.058, 0.79, 10), i * 0.14, 0.32, sign * 0.365);
+    for (const end of sides) p.add(s.m.gold, new THREE.SphereGeometry(0.058, 12, 8), end * 0.61, 0.72, sign * 0.37);
+  }
+  const ark = p.finish(s, 'Techeiles-covered Aron on gilded Badim');
+  const gleamMat = s.glow(0xffd36a, 0.5);
+  const gleamGeo = s.own(new THREE.SphereGeometry(0.17, 10, 8));
+  const gleams: THREE.Mesh[] = [];
+  for (const sign of sides) for (const end of sides) {
+    const gleam = new THREE.Mesh(gleamGeo, gleamMat);
+    gleam.position.set(end * 0.61, 0.74, sign * 0.37);
+    ark.add(gleam);
+    gleams.push(gleam);
+  }
+  s.frames.push(t => gleams.forEach((gleam, i) => gleam.scale.setScalar(0.85 + 0.25 * sin(3.2 * t + i * 1.7))));
+  return ark;
+}
+
+interface AronCarry {
+  /** Where the middle of the Aron starts, and how far west (negative) or east it travels, in amos. */
+  from: number; travel: number; duration: number;
+  /** When the four Levi'im crouch to set the Aron down on its trestles, then let go. */
+  setDown?: { start: number; end: number };
+}
+
+/** Four Levi'im carry the Aron on their shoulders on its poles, never on a cart (Divrei HaYamim I 15:2, 15). */
+function carryDavidAron(s: Stage, ark: THREE.Object3D, floor: number, { from, travel, duration, setDown }: AronCarry) {
+  const lookX = from + (travel > 0 ? 10 : -10);
+  const bearers = sides.flatMap(sign => [-2.2, 2.2].map(dx => {
+    const x = from + dx;
+    const rig = s.actor('levi_choir', x, floor, sign * 1.2, lookX, sign * 1.2, travel ? 'walk' : 'idle',
+      sign < 0 && dx < 0 ? label('Levi’im Bearers', 'נושאי הארון') : undefined, travel ? [x + travel, sign * 1.2] : undefined, duration);
+    // The inner arm and elbow lift the pole to the shoulder; heading west the inner arm of the south bearers is the right.
+    const inner = (sign > 0) === (travel <= 0) ? 'right' : 'left';
+    return { rig, sign, arm: inner === 'right' ? rig.rightArm : rig.leftArm, elbow: inner === 'right' ? rig.rightForearm : rig.leftForearm };
+  }));
+  const ground = floor * AMAH;
+  s.frames.push((_, time) => {
+    const dip = setDown ? smoothstep(time, setDown.start, setDown.end) : 0;
+    const release = setDown ? smoothstep(time, setDown.end + 0.8, setDown.end + 2.8) : 0;
+    let x = 0, torso = 0;
+    for (const { rig, arm, elbow } of bearers) {
+      arm.rotation.set(lerp(-0.66, -0.12, release), 0, 0);
+      elbow.rotation.set(lerp(-2.24, -0.18, release), 0, 0);
+      if (dip > 0) {
+        const lowered = dip * (1 - release);
+        rig.torso.position.y = 0.82 - 0.3 * lowered;
+        for (const leg of [rig.leftLeg, rig.rightLeg]) {
+          leg.position.y = 0.82 - 0.3 * lowered;
+          leg.rotation.x = -Math.acos((0.82 - 0.3 * lowered) / 0.82);
+        }
+      }
+      x += rig.root.position.x / 4;
+      torso += rig.torso.position.y / 4;
+    }
+    ark.position.x = x;
+    ark.position.y = ground + 0.62 + (dip > 0 ? 0.82 - 0.3 * dip : torso);
+  });
+  return bearers.map(b => b.rig);
+}
+
+/** A white linen ephod over the simple tunic: front and back panels, shoulder straps and a linen girdle (Shmuel II 6:14). */
+function linenEphod(s: Stage, man: DetailedHumanRig) {
+  const p = new Parts();
+  const linen = s.surface(0xfbf7ec);
+  const band = s.surface(0xe6dcc3);
+  for (const side of sides) {
+    p.box(linen, [0.34, 0.62, 0.03], [0, 0.2, side * 0.125]);
+    p.box(linen, [0.07, 0.03, 0.27], [side * 0.11, 0.55, 0]);
+    p.add(s.m.gold, new THREE.SphereGeometry(0.03, 10, 8), side * 0.11, 0.575, 0);
+  }
+  p.box(band, [0.36, 0.07, 0.29], [0, -0.04, 0]);
+  p.box(band, [0.37, 0.05, 0.034], [0, 0.0, 0.125]);
+  man.torso.add(p.finish(s, 'White linen ephod'));
+}
+
+function fieldstoneAltar(s: Stage) {
+  const p = new Parts();
+  const rock = s.surface(0xb9a07d);
+  const ash = s.surface(0x3a2b21);
+  for (let layer = 0; layer < 3; layer++) {
+    const n = 7 - layer;
+    for (let i = 0; i < n; i++) for (const side of sides) {
+      const seed = i * 7 + layer * 3 + (side > 0 ? 1 : 0);
+      p.add(rock, new THREE.DodecahedronGeometry(1).rotateY(seed).scale(0.2 + 0.03 * sin(seed), 0.15, 0.19),
+        (i - (n - 1) / 2) * 0.27, 0.15 + layer * 0.24, side * (0.42 - layer * 0.06));
+    }
+    p.add(rock, new THREE.DodecahedronGeometry(1).rotateY(layer).scale(0.2, 0.15, 0.2), 0.45 - layer * 0.1, 0.15 + layer * 0.24, 0);
+    p.add(rock, new THREE.DodecahedronGeometry(1).rotateY(layer + 4).scale(0.2, 0.15, 0.2), -0.45 + layer * 0.1, 0.15 + layer * 0.24, 0);
+  }
+  p.box(ash, [1.4, 0.06, 0.74], [0, 0.78, 0]);
+  for (let i = -2; i <= 2; i++) p.box(s.m.wood, [1.2, 0.07, 0.07], [0, 0.85, i * 0.14]);
+  return p.finish(s, 'Fieldstone thanksgiving altar');
+}
+
+function altarFire(s: Stage, x: number, z: number) {
+  const altar = s.put(fieldstoneAltar(s), x, court, z);
+  const flames = [0, 1, 2, 3].map(i => {
+    const flame = new THREE.Mesh(s.own(new THREE.ConeGeometry(0.15 - 0.02 * (i % 2), 0.5, 9)), i % 2 ? s.m.fireOuter : s.m.fireCore);
+    flame.position.set((i - 1.5) * 0.22, 1.12, 0.08 * (i % 3 - 1));
+    altar.add(flame);
+    return flame;
+  });
+  const smoke = s.own(createVolumePlume({ mode: 'siege_smoke', name: 'Altar of thanksgiving smoke', base: [0, 1.0, 0],
+    size: [1.1, 3.4, 1.1], colorA: 0xf0e8dc, colorB: 0xb3a899, glow: 0x4a2410, density: 2.2, rise: 0.24 }));
+  altar.add(smoke.mesh);
+  buildCloudGlow(s, [x, court + 1.15 / AMAH, z], [0.95, 0.7, 0.8], 0xff9a3c, 0.17);
+  s.frames.push(t => {
+    flames.forEach((flame, i) => flame.scale.set(1, 0.85 + 0.3 * sin(9 * t + i * 2.1), 1));
+    smoke.update(t);
+  });
+  return altar;
+}
+
+/** Six Levi'im with trumpets, harps and cymbals, placed where the scene needs them and facing (lookX, lookZ). */
+function davidBand(s: Stage, spots: readonly (readonly [number, number])[], look: readonly [number, number],
+  travel = 0, duration = 10) {
+  const { trumpet, cymbal, kinnor } = musicProps(s, true, true);
+  spots.forEach(([x, z], i) => {
+    const walkTo = travel ? [x + travel, z] as const : undefined;
+    const kind = i % 3;
+    if (kind === 0) {
+      raiseTrumpet(s, s.actor('kohen_white', x, court, z, look[0], look[1], 'blow_trumpet', undefined, walkTo, duration), trumpet);
+    } else if (kind === 1) {
+      s.actor('levi_choir', x, court, z, look[0], look[1], 'play_harp', undefined, walkTo, duration).handHold.add(kinnor.clone());
+    } else {
+      clashCymbals(s, s.actor('levi_choir', x, court, z, look[0], look[1], 'walk', undefined, walkTo, duration), cymbal, i * 0.4);
+    }
+  });
+}
+
+function judeans(s: Stage, spots: readonly (readonly [number, number])[], look: readonly [number, number], pose: Pose = 'cheer') {
+  return spots.map(([x, z]) => civilian(s, 'civilian_rishon', [x, court, z], look[0], look[1], pose));
+}
+
+function davidAronJerusalem(s: Stage, id: string) {
+  const king = () => label('King David', 'דוד המלך');
+  if (id === 'david_levite_shoulders') {
+    buildSummit(s, 18, false);
+    const ark = s.put(buildDavidAronProp(s), 24, court, 0);
+    carryDavidAron(s, ark, court, { from: 24, travel: -8, duration: 13 });
+    davidBand(s, [[22.5, -3.4], [24.5, -5.4], [26, -7.4], [22.5, 3.4], [24.5, 5.4], [26, 7.4]], [8, 0], -8, 13);
+    return;
+  }
+  if (id === 'david_six_paces') {
+    buildSummit(s, 12, false);
+    const ark = s.put(buildDavidAronProp(s), 10, court, 0);
+    carryDavidAron(s, ark, court, { from: 10, travel: 0, duration: 0 });
+    altarFire(s, 15, 7.5);
+    for (const x of [13.1, 16.9]) {
+      const offering = s.actor('kohen_white', x, court, 7.5, 15, 7.5, 'idle');
+      if (x < 15) s.hold(offering, firepan(s, true, true));
+      s.frames.push(t => {
+        offering.rightArm.rotation.x = -1.0 + 0.06 * sin(2 * t);
+        offering.rightForearm.rotation.x = -0.75;
+        if (x > 15) { offering.leftArm.rotation.x = -1.25; offering.leftForearm.rotation.x = -0.6; }
+      });
+    }
+    davidBand(s, [[4, -7.5], [4, -4.5], [4, -1.5], [4, 1.5], [4, 4.5], [4, 7.5]], [10, 0]);
+    judeans(s, [[8, -10], [11, -12], [14, -10.5], [17, -9], [9, 11.5], [12, 13], [19, 11], [20, 4]], [10, 0]);
+    return;
+  }
+  if (id === 'david_linen_dance') {
+    buildSummit(s, 5, false);
+    const ark = s.put(buildDavidAronProp(s), 8, court, 0);
+    carryDavidAron(s, ark, court, { from: 8, travel: 0, duration: 0 });
+    const dancer = civilian(s, 'civilian_rishon', [2, court, 0], 8, 0, 'cheer', king());
+    linenEphod(s, dancer);
+    const yaw = dancer.root.rotation.y;
+    s.frames.push(t => {
+      const beat = sin(6 * t);
+      dancer.root.position.set((2 + 0.9 * sin(1.5 * t)) * AMAH, court * AMAH + 0.1 * Math.abs(beat), 0.7 * cos(1.5 * t));
+      dancer.root.rotation.y = yaw + 0.45 * sin(1.5 * t);
+      dancer.torso.rotation.y = 0.28 * beat;
+      dancer.leftArm.rotation.set(-2.25 + 0.3 * beat, 0, 0.42);
+      dancer.rightArm.rotation.set(-2.25 - 0.3 * beat, 0, -0.42);
+      dancer.leftForearm.rotation.x = dancer.rightForearm.rotation.x = -0.35;
+      dancer.leftLeg.rotation.x = 0.55 * beat;
+      dancer.rightLeg.rotation.x = -0.55 * beat;
+    });
+    davidBand(s, [[-3, -6], [0, -8], [3, -5.5], [6, -8], [9, -5.5], [12, -7.5]], [5, 0]);
+    judeans(s, [[-3, 6.5], [0, 8.5], [3, 5.5], [6, 8], [9, 5.5], [12, 7.5]], [5, 0]);
+    return;
+  }
+  // david_tent_zion
+  buildSummit(s, -10, false);
+  s.put(buildZionTent(s), -18, court, 0);
+  const ark = s.put(buildDavidAronProp(s), -14, court, 0);
+  carryDavidAron(s, ark, court, { from: -14, travel: -4, duration: 6, setDown: { start: 7, end: 9 } });
+  const blessing = civilian(s, 'civilian_rishon', [-9, court, 0], 0, 0, 'bless', king());
+  linenEphod(s, blessing);
+  for (const side of sides) s.put(buildFestivalBasket(s), -6, court, side * 3.5, side * 0.6);
+  judeans(s, [[-4, -9], [-1, -11], [-5.5, -6.5], [1, -7], [-4, -1.5], [-3.5, 1.5], [-5.5, 6.5], [1, 7], [-4, 9], [-1, 11]], [-9, 0], 'cheer');
+}
+
+/** David's tent on Zion: six turned cedar posts, a crimson-and-indigo-and-gold canopy over a woven floor, open to the east. */
+function buildZionTent(s: Stage) {
+  const p = new Parts();
+  const cedar = s.surface(0x93603a);
+  const crimson = s.surface(0x8a1e24);
+  const indigo = s.surface(0x284369);
+  const rug = s.surface(0x6b2248);
+  const postProfile: [number, number][] = [[0, 0], [0.16, 0], [0.16, 0.08], [0.09, 0.16], [0.085, 2.78], [0.12, 2.9], [0.12, 3.08], [0, 3.08]];
+  for (const x of [-2.4, 0, 2.4]) for (const side of sides) {
+    p.turn(cedar, postProfile, x, 0, side * 2.3);
+    p.add(s.m.gold, new THREE.SphereGeometry(0.08, 10, 8), x, 3.12, side * 2.3);
+  }
+  p.box(rug, [5.6, 0.04, 4.9], [0, 0.02, 0]);
+  p.box(s.m.gold, [5.7, 0.045, 0.1], [0, 0.025, -2.45]);
+  p.box(s.m.gold, [5.7, 0.045, 0.1], [0, 0.025, 2.45]);
+  // The canopy rises to a cedar ridge beam from eaves that are 3.1 m above the floor, so a man carrying the Aron passes beneath.
+  const pitch = Math.atan2(0.62, 2.45);
+  const slope = Math.hypot(2.45, 0.62) + 0.2;
+  for (const side of sides) {
+    const z = side * 1.22;
+    p.add(crimson, new THREE.BoxGeometry(6.3, 0.07, slope).rotateX(side * pitch), 0, 3.4, z);
+    for (const x of [-1.6, 0, 1.6]) p.add(indigo, new THREE.BoxGeometry(0.72, 0.078, slope * 0.96).rotateX(side * pitch), x, 3.405, z);
+    for (const x of [-1.96, -1.24, -0.36, 0.36, 1.24, 1.96]) p.add(s.m.gold, new THREE.BoxGeometry(0.035, 0.082, slope * 0.96).rotateX(side * pitch), x, 3.407, z);
+    p.box(cedar, [6.3, 0.14, 0.14], [0, 3.1, side * 2.3]);
+    p.box(crimson, [6.3, 0.55, 0.05], [0, 2.75, side * 2.46]);
+    p.box(s.m.gold, [6.3, 0.05, 0.06], [0, 2.46, side * 2.46]);
+  }
+  p.box(cedar, [6.5, 0.16, 0.16], [0, 3.72, 0]);
+  p.box(indigo, [0.06, 2.9, 4.6], [-2.6, 1.55, 0]);
+  p.box(crimson, [0.05, 0.5, 4.6], [-2.56, 2.7, 0]);
+  p.box(s.m.gold, [0.07, 0.05, 4.6], [-2.6, 2.44, 0]);
+  // The eastern entrance is hung open: curtains gathered to the front posts with golden tiebacks.
+  for (const side of sides) {
+    p.box(crimson, [0.07, 2.5, 0.8], [2.46, 1.5, side * 1.9]);
+    p.add(s.m.gold, new THREE.TorusGeometry(0.34, 0.03, 8, 20).rotateY(east), 2.5, 1.3, side * 1.9);
+    p.add(s.m.gold, new THREE.SphereGeometry(0.07, 10, 8), 2.5, 1.3, side * 1.55);
+  }
+  // Two cedar trestles take the poles of the Aron: it rests 1.14 m above the floor.
+  for (const x of [-1.4, 1.4]) {
+    p.box(cedar, [0.14, 0.1, 1.0], [x, 1.05, 0]);
+    for (const side of sides) p.box(cedar, [0.11, 1.0, 0.11], [x, 0.5, side * 0.47]);
+  }
+  return p.finish(s, 'Tent of David on Zion');
+}
+
+function buildFestivalBasket(s: Stage) {
+  const p = new Parts();
+  const wicker = s.surface(0xa8773b);
+  const bread = s.surface(0xd89339);
+  const dates = s.surface(0x5a331f);
+  const raisin = s.surface(0x4b2a46);
+  p.turn(wicker, [[0, 0], [0.24, 0], [0.4, 0.28], [0.43, 0.32], [0.39, 0.32], [0.32, 0.12], [0, 0.05]]);
+  for (let i = 0; i < 3; i++) p.add(bread, new THREE.SphereGeometry(1, 14, 8).scale(0.15, 0.065, 0.15), 0.18 * cos(i * 2.1), 0.27, 0.18 * sin(i * 2.1));
+  for (let i = 0; i < 3; i++) p.box(dates, [0.16, 0.07, 0.11], [0.2 * cos(i * 2.1 + 1), 0.3, 0.2 * sin(i * 2.1 + 1)], i);
+  for (let i = 0; i < 3; i++) p.add(raisin, new THREE.CylinderGeometry(0.09, 0.095, 0.07, 12), 0.06 * cos(i * 2.1 + 2), 0.35, 0.06 * sin(i * 2.1 + 2));
+  p.add(bread, new THREE.SphereGeometry(1, 14, 8).scale(0.16, 0.07, 0.16), 0, 0.4, 0);
+  return p.finish(s, 'Basket of loaves, date-cakes and raisin-cakes');
+}
+
 const scenes = new Map<string, (s: Stage, id: string) => void>();
 for (const id of ['eldad_seventy_gather', 'eldad_cloud_prophecy', 'eldad_camp_report', 'eldad_moshe_humility']) scenes.set(id, eldadScenes);
 for (const id of ['miriam_sudden_call', 'miriam_pillar_cloud', 'miriam_keil_na', 'miriam_seven_days']) scenes.set(id, miriamScenes);
@@ -2900,6 +3183,7 @@ for (const id of ['nesiim_wagons', 'nesiim_leviyim', 'nesiim_nachshon', 'nesiim_
 for (const id of ['aravnah_floor', 'aravnah_purchase', 'aravnah_fire', 'aravnah_temple']) scenes.set(id, aravnahScenes);
 for (const id of ['yoshiyahu_decree', 'yoshiyahu_lift', 'yoshiyahu_descent', 'yoshiyahu_stone']) scenes.set(id, yoshiyahu);
 for (const id of ['ezra_altar', 'ezra_trumpets', 'ezra_tears_joy', 'ezra_chaggai']) scenes.set(id, ezraFoundation);
+for (const id of ['david_levite_shoulders', 'david_six_paces', 'david_linen_dance', 'david_tent_zion']) scenes.set(id, davidAronJerusalem);
 
 export const EARLY_EXTRA_SCENE_IDS: ReadonlySet<string> = new Set(scenes.keys());
 

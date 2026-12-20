@@ -685,6 +685,10 @@ export const LOCALE_FR: LocalePack = {
     miriam_ohel_moed: 'Myriam, Aharon et Moché appelés à l’Ohel Moed',
     tzelofchad_daughters: 'Les filles de Tselof’had à l’Ohel Moed',
     yehoshua_shiloh_lots: 'Yehochoua et Élazar partagent Erets Israël à Chilo',
+    david_aron_jerusalem: 'Le roi David fait monter l’Aron à Jérusalem',
+    terumas_hadeshen_payis: 'La course de la Teroumat HaDéchen et l’institution du Payis',
+    helene_golden_nivreshes: 'La Nivréchet d’or et la tablette de Sota de la reine Hélène',
+    ben_katin_kiyor_wheel: 'Les douze robinets du Kiyor et la roue de Ben Katin',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

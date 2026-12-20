@@ -814,6 +814,10 @@ export const LOCALE_RU = {
     miriam_ohel_moed: 'Мирьям, Аарон и Моше призваны к Оэль Моэд',
     tzelofchad_daughters: 'Дочери Цлофхада у Оэль Моэд',
     yehoshua_shiloh_lots: 'Йеошуа и Элазар делят Эрец Исраэль в Шило',
+    david_aron_jerusalem: 'Царь Давид переносит Арон в Иерусалим',
+    terumas_hadeshen_payis: 'Состязание за Трумат а-Дешен и установление жребия Паис',
+    helene_golden_nivreshes: 'Золотая ниврешет и табличка Соты царицы Элени',
+    ben_katin_kiyor_wheel: 'Двенадцать кранов Кийора и колесо Бен Катина',
   },
 
   festivals: {

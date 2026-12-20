@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.5',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Stories: King David Brings the Aron to Jerusalem, the Dawn Payis Lottery, Queen Helene’s Golden Disc & Ben Katin’s Kiyor Wheel',
+      he: 'ארבעה סיפורים חדשים בתלת־ממד: העלאת הארון לירושלים, פייס תרומת הדשן, נברשת הזהב של הלני המלכה ומוכני הכיור של בן קטין',
+    },
+    en: [
+      'King David Bringing the Aron to Jerusalem: follow the Kohanim and Levi’im carrying the Aron on their shoulders with trumpets and song, an offering every six paces, King David dancing in a white linen ephod, and the Aron resting inside the tent in the City of David.',
+      'Terumas HaDeshen & the Dawn Payis Lottery: see how an overly eager pre-dawn race up the Altar ramp led Beis Din to establish the peaceful finger-counting lottery beside Lishkas HaGazis.',
+      'Queen Helene’s Golden Nivreshes & Sotah Tablet: watch the radiant golden disc hoisted above the Ulam entrance flash at sunrise to signal Shema across Jerusalem, alongside her golden plaque of the Sotah passage.',
+      'Ben Katin’s Twelve-Spigot Kiyor & Muchni Wheel: inspect the Kiyor expanded to twelve spigots for simultaneous morning washing and the wooden pulley mechanism that lowered it into the cistern at dusk to keep its waters fresh overnight.',
+    ],
+    he: [
+      'דוד המלך מעלה את ארון הברית לירושלים: לוו את הכהנים והלוויים הנושאים את הארון בכתף בשופר ובשיר, הקרבנות כל שישה צעדים, דוד המלך מכרכר באפוד בד לבן, והכנסת הארון אל האוהל שנטה לו בעיר דוד.',
+      'תרומת הדשן וייסוד הפייס עם שחר: צפו כיצד הריצה הנלהבת בכבש המזבח לפנות בוקר הובילה את בית הדין לייסד את הפייס השלו במניין אצבעות בסמוך ללשכת הגזית.',
+      'נברשת הזהב של הלני המלכה וטבלת הסוטה: ראו את נברשת הזהב התלויה מעל פתח האולם מנצנצת עם זריחת החמה ומבשרת את זמן קריאת שמע לירושלים, ולצדה טבלת הזהב שכתובה עליה פרשת סוטה.',
+      'שנים־עשר הדדים של הכיור והמוכני של בן קטין: התבוננו בכיור המורחב לשנים־עשר דדים לקידוש ידיים ורגליים בבת אחת, ובגלגל המוכני המשקע את הכיור במים לעת ערב כדי שלא ייפסלו מימיו בלינה.',
+    ],
+  },
+  {
     version: '1.10.4',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

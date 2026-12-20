@@ -1140,6 +1140,92 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  david_aron_jerusalem: {
+    id: 'david_aron_jerusalem',
+    title: { en: 'King David Bringing the Aron to Jerusalem', he: 'דוד המלך מעלה את ארון הברית לירושלים' },
+    sourceBadge: { en: 'Shmuel II 6:12–19 · Divrei HaYamim I 15 · Sotah 35a', he: 'שמואל ב׳ ו׳, י״ב–י״ט · דברי הימים א׳ ט״ו · סוטה ל״ה ע״א' },
+    // The bare hilltop of the model stands in for the City of David, which lies south of Har HaMoriah. The procession goes west along z = 0 to the tent at [-18, 0, 0].
+    // The cameras stay west of x = 23 because the court wall of Bayis Rishon still blocks at x = 25 when the Temple is hidden.
+    scenes: [
+      {
+        id: 'david_levite_shoulders',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'On Their Shoulders, With the Poles', he: '״בכתפם במוטות עליהם״' },
+        narration: {
+          en: 'The first time, the Aron was placed on an ox-drawn cart, and Uzzah died when he took hold of it. David now gathers the Kohanim and the Levi’im and tells them to prepare themselves. Dressed in white linen, the Levi’im lift the Aron by its Badim and carry it on their shoulders, as Moshe commanded.',
+          he: 'בפעם הראשונה הוסע הארון על עגלה, ועוזה מת כשאחז בו. עתה אוסף דוד את הכהנים ואת הלוויים ומצווה עליהם להתקדש. הלוויים, לבושים בגדי בוץ לבנים, נושאים את הארון בבדיו על כתפיהם, ״כאשר ציווה משה כדבר ה׳״.',
+        },
+        citation: { en: 'Divrei HaYamim I 15:2, 15:11–15, 15:27 · Shmuel II 6:3–7 · Sotah 35a', he: 'דברי הימים א׳ ט״ו, ב׳, י״א–ט״ו, כ״ז · שמואל ב׳ ו׳, ג׳–ז׳ · סוטה ל״ה ע״א' },
+        sourceId: 'aron_badim_orientation',
+        glide: [
+          { t: 0, pos: [7, 6.4, 15], target: [20, 2.2, 0], fov: 54 },
+          { t: 10, pos: [9, 5, 11.5], target: [18.5, 2.4, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'david_six_paces',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'An Offering Every Six Paces', he: '״כי צעדו נושאי ארון ה׳ שישה צעדים״' },
+        narration: {
+          en: 'When the bearers have gone six paces, David offers an ox and a fattened calf. In the Gemara, Rav Chisda explains that this was done at every six paces along the way. The Levi’im sound shofaros, trumpets and cymbals, and they play harps and lyres.',
+          he: 'כשצעדו נושאי הארון שישה צעדים זובח דוד שור ומריא. בגמרא מבאר רב חסדא שכך עשו על כל שישה צעדים לאורך הדרך. הלוויים משמיעים קול בשופר, בחצוצרות ובמצלתיים ומנגנים בנבלים ובכינורות.',
+        },
+        citation: { en: 'Shmuel II 6:13 · Divrei HaYamim I 15:26, 15:28 · Sotah 35b', he: 'שמואל ב׳ ו׳, י״ג · דברי הימים א׳ ט״ו, כ״ו, כ״ח · סוטה ל״ה ע״ב' },
+        sourceId: 'goren_aravnah',
+        glide: [
+          { t: 0, pos: [6, 7.4, -15.5], target: [13, 2.0, 2.5], fov: 54 },
+          { t: 10, pos: [4.5, 5.6, -12.5], target: [12.5, 2.0, 2.5], fov: 52 },
+        ],
+      },
+      {
+        id: 'david_linen_dance',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'David Dances With All His Might', he: '״ודוד מכרכר בכל עוז לפני ה׳״' },
+        narration: {
+          en: 'King David wears a simple linen ephod. He leaps and dances before Hashem with all his might and gives no thought to his own honor. All Israel brings up the Aron with shouts of joy and the sound of the shofar.',
+          he: 'דוד המלך חגור אפוד בד פשוט. הוא מפזז ומכרכר בכל עוז לפני ה׳ ואינו חושש לכבוד עצמו. ״ודוד וכל בית ישראל מעלים את ארון ה׳ בתרועה ובקול שופר״.',
+        },
+        citation: { en: 'Shmuel II 6:14–16, 6:21–22 · Divrei HaYamim I 15:27–29', he: 'שמואל ב׳ ו׳, י״ד–ט״ז, כ״א–כ״ב · דברי הימים א׳ ט״ו, כ״ז–כ״ט' },
+        sourceId: 'aron_habris',
+        glide: [
+          { t: 0, pos: [-1, 5.6, 15], target: [4, 2, 0], fov: 52 },
+          { t: 10, pos: [7, 4.6, 11.5], target: [2, 2.2, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'david_tent_zion',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The Aron Rests in the Tent of David', he: '״בתוך האוהל אשר נטה לו דוד״' },
+        narration: {
+          en: 'The Aron is set in its place inside the tent that David pitched for it in the City of David. David brings offerings and blesses the people in the Name of Hashem. He gives every man and woman a loaf of bread, an eshpar and an ashishah. The Gemara explains these as a portion of meat and a cake of fine flour.',
+          he: 'הארון מוצג במקומו בתוך האוהל שנטה לו דוד בעיר דוד. דוד מעלה עולות ושלמים ומברך את העם בשם ה׳. הוא מחלק לכל איש ואישה ״חלת לחם אחת ואשפר אחד ואשישה אחת״. בגמרא מבואר שאשפר הוא חלק מן הפר, ואשישה עשויה מן האיפה.',
+        },
+        citation: { en: 'Shmuel II 6:17–19 · Divrei HaYamim I 16:1–3 · Pesachim 36b', he: 'שמואל ב׳ ו׳, י״ז–י״ט · דברי הימים א׳ ט״ז, א׳–ג׳ · פסחים ל״ו ע״ב' },
+        sourceId: 'aron_habris',
+        glide: [
+          { t: 0, pos: [6, 8, 18], target: [-14, 3, 0], fov: 54 },
+          { t: 10, pos: [-1, 6, 13], target: [-16, 3, 0], fov: 50 },
+        ],
+      },
+    ],
+  },
+
   david_aravnah: {
     id: 'david_aravnah',
     title: { en: 'King David Purchases Goren Aravnah', he: 'דוד המלך קונה את גורן ארוונה היבוסי' },

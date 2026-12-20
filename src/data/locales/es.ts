@@ -812,6 +812,10 @@ export const LOCALE_ES = {
     miriam_ohel_moed: 'Miriam, Aharón y Moshé convocados a Ohel Moed',
     tzelofchad_daughters: 'Las hijas de Tzelofjad en Ohel Moed',
     yehoshua_shiloh_lots: 'Yehoshúa y Elazar reparten Éretz Israel en Shiló',
+    david_aron_jerusalem: 'El rey David sube el Arón a Jerusalén',
+    terumas_hadeshen_payis: 'La carrera de Terumat HaDeshen y el origen del sorteo Payis',
+    helene_golden_nivreshes: 'La Nivréshet de oro y la tablilla de Sotá de la reina Helena',
+    ben_katin_kiyor_wheel: 'Los doce grifos del Kiyor y la rueda de Ben Katín',
   },
 
   festivals: {

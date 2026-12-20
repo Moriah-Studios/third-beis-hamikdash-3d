@@ -128,6 +128,7 @@ export type StoryId =
   | 'shiloh_aron_capture'
   | 'david_nov_lechem'
   | 'shlomo_givon_dream'
+  | 'david_aron_jerusalem'
   | 'david_aravnah'
   | 'rishon_shamir_build'
   | 'shlomo_dedication'
@@ -149,6 +150,9 @@ export type StoryId =
   | 'chanukah_menorah'
   | 'nikanor_doors'
   | 'yochanan_bas_kol'
+  | 'terumas_hadeshen_payis'
+  | 'helene_golden_nivreshes'
+  | 'ben_katin_kiyor_wheel'
   | 'sanhedrin_gazis'
   | 'hillel_pesach_shabbos'
   | 'hillel_simchas_hashoevah'
@@ -388,6 +392,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'חלום שלמה המלך בגבעון — לב שומע',
       subtitle: 'אלף עולות על מזבח בצלאל, חלום בלילה שבו מבקש שלמה רק לב שומע, והשיבה לירושלים',
       badge: 'מלכים א׳ ג׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'david_aron_jerusalem',
+    group: 'bayis_rishon',
+    en: {
+      title: 'King David Bringing the Aron to Jerusalem',
+      subtitle: 'The Levi’im carry the Aron on their shoulders, David dances before Hashem in plain linen & the Aron rests in the tent he pitched',
+      badge: 'Shmuel II 6 · 4 Scenes',
+    },
+    he: {
+      title: 'דוד המלך מעלה את ארון הברית לירושלים',
+      subtitle: 'הלוויים נושאים את הארון בכתף, דוד מכרכר בכל עוז לפני ה׳ באפוד בד, והארון מוצג באוהל שנטה לו',
+      badge: 'שמואל ב׳ ו׳ · 4 סצנות',
     },
   },
   {
@@ -682,6 +700,48 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'יוחנן כהן גדול ובת הקול מקודש הקודשים',
       subtitle: 'בת קול בלשון ארמי מבשרת לכהן גדול על ניצחון רחוק, והשעה שצוינה מתבררת כמדויקת',
       badge: 'סוטה ל״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'terumas_hadeshen_payis',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Terumas HaDeshen Race & Birth of the Payis Lottery',
+      subtitle: 'Kohanim race up the Kevesh before dawn, one falls & breaks his leg, and Beis Din has the Payis decide instead',
+      badge: 'Yoma 2:1–2 · 4 Scenes',
+    },
+    he: {
+      title: 'תרומת הדשן וייסוד הפיס בלשכת הגזית',
+      subtitle: 'כהנים רצים בכבש לפני עלות השחר, אחד נופל ונשברת רגלו, ובית דין מתקינים שלא יתרמו אלא בפיס',
+      badge: 'יומא ב׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'helene_golden_nivreshes',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Helene HaMalkah’s Golden Candlestick & Sotah Tablet',
+      subtitle: 'A golden Nivreshes flashes at sunrise to mark the time of Krias Shema & a golden tablet holds Parashas Sotah',
+      badge: 'Yoma 37a–b · 4 Scenes',
+    },
+    he: {
+      title: 'נברשת הזהב וטבלת סוטה של הילני המלכה',
+      subtitle: 'נברשת זהב שניצוצותיה מודיעים על זמן קריאת שמע, וטבלה של זהב שפרשת סוטה כתובה עליה',
+      badge: 'יומא ל״ז · 4 סצנות',
+    },
+  },
+  {
+    id: 'ben_katin_kiyor_wheel',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Ben Katin’s Twelve-Spigot Kiyor & Immersion Wheel',
+      subtitle: 'Twelve Kohanim wash at once, and a wooden wheel lowers the Kiyor at dusk so that its water stays fit',
+      badge: 'Yoma 37a · 4 Scenes',
+    },
+    he: {
+      title: 'שנים עשר דדי הכיור והמוכני של בן קטין',
+      subtitle: 'שנים עשר כהנים מקדשים ידיהם ורגליהם בבת אחת, וגלגל של עץ מוריד את הכיור עם חשכה כדי שלא ייפסלו מימיו',
+      badge: 'יומא ל״ז · 4 סצנות',
     },
   },
   {
