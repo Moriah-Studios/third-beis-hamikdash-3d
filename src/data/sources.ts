@@ -405,6 +405,20 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     focusAmos: view([-55, -38, 353], [-77, -49, 333]),
   },
   {
+    id: 'givati_first_temple_moat', era: 'bayis_rishon', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'First Temple Rock-Cut Defensive Moat (Givati) · Archaeological Context',
+    titleHe: 'החפיר החצוב מימי בית ראשון (חניון גבעתי) · רקע ארכיאולוגי',
+    dimension: 'At least 9 m deep × 30 m wide · 70 m east–west documented',
+    focusAmos: view([12, 4, 765], [-48, -40, 715], 54),
+    summary: 'Reported in July 2024 by the Israel Antiquities Authority and Tel Aviv University (directed by Dr. Yiftah Shalev and Prof. Yuval Gadot), a monumental rock-cut defensive moat separates the southern City of David ridge from the royal Ophel and Temple Mount acropolis. Documented at least 9 m deep, 30 m wide, and 70 m east–west with steep vertical quarried limestone cliff faces, it offers archaeological terrain context alongside the Millo and Ophel described in Tanach and does not override primary Torah or Chazal sources.',
+    citations: [
+      cite('Israel Antiquities Authority and Tel Aviv University', '2024', 'Excavation at Givati Parking Lot directed by Dr. Yiftah Shalev and Prof. Yuval Gadot (July 2024) exposed the monumental quarried bedrock trench (at least 9 m deep, 30 m wide, and 70 m east–west) with steep vertical limestone cliff faces dividing the southern City of David ridge from the Ophel.'),
+      cite('Shmuel II', '5:9', 'Records Dovid HaMelech building from the Millo inward; the excavated trench supplies topographical context alongside the primary Tanach account.'),
+      cite('Melachim I', '9:15', 'Notes Shlomo HaMelech’s building of the Millo and the wall of Jerusalem; the moat illustrates terrain context rather than a halachic ruling.'),
+    ],
+  },
+  {
     id: 'givati_babylonian_destruction', category: 'archaeology', era: 'bayis_rishon',
     titleEn: 'Givati Parking Lot · Babylonian Destruction · Archaeological Context',
     titleHe: 'חורבן ירושלים בחניון גבעתי · רקע ארכיאולוגי',
@@ -434,11 +448,14 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'wilsons_arch_public_building', category: 'archaeology', era: 'bayis_sheni',
+    certainty: archaeologicalContext,
     titleEn: 'Public Building West of Wilson’s Arch · Archaeological Context',
     titleHe: 'מבנה הציבור ממערב לקשת וילסון · רקע ארכיאולוגי',
-    summary: 'Around 20–30 CE, builders set two ashlar reception halls on either side of a fountain. Water flowed through Corinthian capitals. A later renovation added a mikveh before 70 CE.',
+    focusAmos: view([-442, -2, 294], [-402, -30, 256], 52),
+    summary: 'In the 2021 Israel Antiquities Authority excavation west of Wilson’s Arch, builders around 20–30 CE constructed two Herodian dressed-ashlar reception halls flanking a central courtyard fountain framed by Corinthian pilasters. In a later phase before 70 CE, a stepped rock-cut mikveh was installed inside one of the rooms. This complex provides archaeological context only and does not override primary Torah or Chazal sources.',
     citations: [
-      cite('Israel Antiquities Authority, Western Wall excavations', '2021', 'Excavations revealed successive uses of the reception complex.'),
+      cite('Israel Antiquities Authority, Western Wall excavations', '2021', 'Documents the two Herodian dressed-ashlar reception halls (20–30 CE) flanking a central courtyard fountain with Corinthian pilasters, plus the pre-70 CE stepped rock-cut mikveh installed in one room.'),
+      cite('Mishnah Keilim', '1:8', 'Lists impurity restrictions governing entry to Har HaBayis, offering primary halachic context for pre-70 CE ritual baths near the western approach.'),
     ],
   },
   {
@@ -567,6 +584,21 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Mishnah Keilim', '1:8', 'Lists the forms of impurity that bar entry to Har HaBayis.'),
       cite('Rambam, Hilchos Bi’as HaMikdash', '3:1', 'Explains the duty to exclude ritual impurity from the sacred camps.'),
       cite('Mishnah Yoma', '3:3', 'Describes immersion before entering the Azarah for service.'),
+    ],
+  },
+  {
+    id: 'western_wall_plaza_70ce_mikveh', category: 'archaeology', era: 'bayis_sheni',
+    certainty: archaeologicalContext,
+    titleEn: 'Western Wall Plaza 70 CE Destruction-Sealed Mikveh · Archaeological Context',
+    titleHe: 'מקווה טהרה מרחבת הכותל החתום בשכבת החורבן · רקע ארכיאולוגי',
+    dimension: '3.05 × 1.35 × 1.85 m · 4 descending south steps',
+    focusAmos: view([-446, -8, 362], [-410, -34, 329], 50),
+    summary: 'Excavated in December 2025 by the Israel Antiquities Authority and the Western Wall Heritage Foundation (directed by Ari Levy), this rectangular rock-cut plastered mikveh measures 3.05 × 1.35 × 1.85 m with four descending rock-cut steps from the south. Sealed beneath a thick 70 CE charcoal-and-ash destruction layer containing chalk stone vessels near the Great Bridge and Western Wall Plaza approach, it complements the broader Western Wall and Davidson Park pilgrim baths (western_wall_mikvaos) as archaeological context and does not override primary Torah or Chazal sources.',
+    citations: [
+      cite('Israel Antiquities Authority, Western Wall excavations', '2025', 'December 2025 excavation directed by Ari Levy exposing the 3.05 × 1.35 × 1.85 m rectangular plastered rock-cut mikveh with four descending southern steps, sealed under a thick 70 CE charcoal-and-ash destruction layer containing chalk stone vessels.'),
+      cite('Western Wall Heritage Foundation', '2025', 'Documents the discovery near the Great Bridge and Western Wall Plaza approach, cross-referenced with western_wall_mikvaos.'),
+      cite('Mishnah Keilim', '1:8', 'Lists the forms of impurity barring entry to Har HaBayis, providing primary halachic context for pre-70 CE ritual baths.'),
+      cite('Rambam, Hilchos Bi’as HaMikdash', '3:1', 'States the obligation to exclude ritual impurity from the sacred camps.'),
     ],
   },
   {

@@ -10505,9 +10505,9 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 182, `Expected 182 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 182, 'Expected 182 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 217, `Expected 217 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 184, `Expected 184 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 184, 'Expected 184 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 219, `Expected 219 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
@@ -10689,11 +10689,11 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 182, 'Expected 182 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 182, 'Expected 182 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 182, 'Expected 182 SOURCE_TEXTS_HE');
-  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 217, 'Expected 217 SOURCE_LIBRARY');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 217, 'Expected 217 SOURCE_CERTAINTY');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 184, 'Expected 184 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 184, 'Expected 184 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 184, 'Expected 184 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 219, 'Expected 219 SOURCE_LIBRARY');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 219, 'Expected 219 SOURCE_CERTAINTY');
   const newIds = [
     'shushan_amah_rods', 'silver_kevesh_table', 'yechezkel_altar_tiers',
     'mishkan_kerashim_taper', 'mishkan_tent_roof', 'aron_badim_orientation',
@@ -10779,6 +10779,85 @@ async function checkPass85(vite) {
   assertPureHebrewValue(cl180.he, 'CHANGELOG_ENTRIES[1.8.0].he');
   assertPureHebrewValue(cl180.title.he, 'CHANGELOG_ENTRIES[1.8.0].title.he');
   console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, pure HE changelog 1.8.0');
+}
+
+async function checkPass86(vite) {
+  console.log('\nPass #86: Archaeological Context Pack #4 — Wilson’s Arch Public Building, Givati First Temple Moat, Western Wall Plaza 70 CE Mikveh & Palatial Mansion Tag Fix');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
+
+  const specs = [
+    { id: 'wilsons_arch_public_building', era: 'bayis_sheni' },
+    { id: 'givati_first_temple_moat', era: 'bayis_rishon' },
+    { id: 'western_wall_plaza_70ce_mikveh', era: 'bayis_sheni' },
+  ];
+  for (const { id, era } of specs) {
+    const en = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === id);
+    assert.ok(en, `SOURCE_ENTRIES missing ${id}`);
+    assert.equal(en.category, 'archaeology', `${id} category must be 'archaeology'`);
+    assert.equal(en.era, era, `${id} era must be '${era}'`);
+    assert.ok(en.focusAmos && Array.isArray(en.focusAmos.pos) && Array.isArray(en.focusAmos.target), `${id} missing focusAmos`);
+    const cert = certaintyMod.SOURCE_CERTAINTY[id];
+    assert.ok(cert, `SOURCE_CERTAINTY missing ${id}`);
+    assert.equal(cert.level, 'reconstruction', `${id} certainty level must be 'reconstruction'`);
+    const he = sourcesHeMod.SOURCE_ENTRIES_HE[id];
+    assert.ok(he, `SOURCE_ENTRIES_HE missing ${id}`);
+    assertPureHebrewValue(he, `SOURCE_ENTRIES_HE.${id}`);
+    assert.ok(sourcesHeMod.SOURCE_TEXTS_HE[id], `SOURCE_TEXTS_HE missing ${id}`);
+    assertPureHebrewValue(sourcesHeMod.SOURCE_TEXTS_HE[id], `SOURCE_TEXTS_HE.${id}`);
+    assertPureHebrewValue(cert.he, `SOURCE_CERTAINTY.${id}.he`);
+  }
+  console.log('  PASS  3 archaeology entries (focusAmos, era, reconstruction badge, EN+HE parity & 0 Latin in HE)');
+
+  // Builder picking tags and LANDMARK_BOUNDS clearance
+  const firstTempleArchSrc = read('src/builders/firstTempleArchaeology.ts');
+  const jerusalemCitySrc = read('src/builders/jerusalemCity.ts');
+  const presentDaySrc = read('src/builders/presentDayMount.ts');
+  assert.ok(firstTempleArchSrc.includes("'givati_first_temple_moat'"), 'firstTempleArchaeology.ts missing givati_first_temple_moat tag');
+  assert.ok(jerusalemCitySrc.includes('[-70, 24, 324, 362]'), 'jerusalemCity.ts LANDMARK_BOUNDS missing [-70, 24, 324, 362]');
+  assert.ok(jerusalemCitySrc.includes("stashSpan(stone, westStone, 'wilsons_arch_public_building')"), 'jerusalemCity.ts missing wilsons_arch_public_building tag');
+  assert.ok(jerusalemCitySrc.includes("stashSpan(stone, westStone, 'western_wall_plaza_70ce_mikveh')"), 'jerusalemCity.ts missing western_wall_plaza_70ce_mikveh tag');
+  assert.ok(presentDaySrc.includes("'western_wall_plaza_70ce_mikveh'"), 'presentDayMount.ts missing western_wall_plaza_70ce_mikveh tag');
+  assert.ok(jerusalemCitySrc.includes("stashSpan(stone, westStone, 'palatial_mansion')"), 'jerusalemCity.ts missing palatial_mansion picking-tag fix');
+  console.log('  PASS  Builder picking tags (givati moat + bounds, wilsons_arch_public_building, western_wall_plaza_70ce_mikveh in both builders, palatial_mansion)');
+
+  // Core invariants & changelog 1.8.1
+  const srcFiles = [];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|mjs|css)$/.test(ent.name)) srcFiles.push(full);
+    }
+  };
+  walk(path.join(ROOT, 'src'));
+  let pointLightCount = 0;
+  for (const file of srcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+    assert.ok(!/sefaria|septuagint|10-step|ten-step/i.test(text), `Forbidden reference in ${path.relative(ROOT, file)}`);
+  }
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight(, got ${pointLightCount}`);
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl181 = CHANGELOG_ENTRIES.find((e) => e.version === '1.8.1');
+  assert.ok(cl181, 'changelog.ts missing 1.8.1 entry');
+  assert.equal(cl181.en.length, cl181.he.length, 'changelog 1.8.1 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl181.he, 'CHANGELOG_ENTRIES[1.8.1].he');
+  assertPureHebrewValue(cl181.title.he, 'CHANGELOG_ENTRIES[1.8.1].title.he');
+  for (let i = 0; i < cl181.en.length; i++) {
+    for (const [label, text] of [['EN', cl181.en[i]], ['HE', cl181.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.8.1 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, pure HE & jargon-free changelog 1.8.1');
 }
 
 async function main() {
@@ -11115,6 +11194,7 @@ async function main() {
     await checkPass83(vite);
     await checkPass84(vite);
     await checkPass85(vite);
+    await checkPass86(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

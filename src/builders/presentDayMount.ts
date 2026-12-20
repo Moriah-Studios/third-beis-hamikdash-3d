@@ -787,6 +787,137 @@ function davidsonPark(stone: Masonry, x: number, z: number, yaw: number) {
   for (const u of [-13, 14, 23]) excavatedBath(stone, point(u, 20), yaw)
 }
 
+/**
+ * Exposed 2025 IAA & Western Wall Heritage Foundation 70 CE destruction-sealed mikveh cutaway
+ * in the Western Wall Plaza at world [-197, 158] m (footprint strictly inside [-202, -192] × [154, 162]).
+ * Shares the batched stone material (zero extra materials/textures, TB_NO_POINT_LIGHTS, FrontSide).
+ */
+function westernWallPlazaMikveh(stone: Masonry) {
+  const cx = -197 - originX
+  const cz = 158
+  let maxGround = -Infinity
+  let minGround = Infinity
+  for (let ix = -2; ix <= 2; ix++) {
+    for (let iz = -2; iz <= 2; iz++) {
+      const lx = cx + ix * 1.8
+      const lz = cz + iz * 1.6
+      const py = prayerLevel(lx)
+      const ty = terrainHeightAt(lx + originX, lz)
+      maxGround = Math.max(maxGround, py, ty)
+      minGround = Math.min(minGround, py, ty)
+    }
+  }
+  const bed = maxGround + 0.22
+  const footing = minGround - 2.2
+  const depth = 1.85
+  const rim = bed + depth
+  const innerW = 1.35
+  const innerL = 3.05
+  const halfW = innerW * 0.5
+  const halfL = innerL * 0.5
+  const totalH = rim - footing
+
+  stone.orient(cx, cz, 0)
+
+  // Outer dressed limestone cutaway baulk & deep foundation skirt framing the 1.35 × 3.05 m immersion bath.
+  // Inner west/north shelves are wider to support the 70 CE black ash stratigraphic horizon & chalk vessels.
+  stone.use(ASHLAR, 0xd6c4a4)
+    .box(-1.4125, footing, -0.15, 1.475, totalH, 5.0) // West baulk (-2.15..-0.675, -2.65..2.35)
+    .box(0.4375, footing, -2.0875, 2.225, totalH, 1.125) // North baulk (-0.675..1.55, -2.65..-1.525)
+    .box(1.1125, footing, 0.4125, 0.875, totalH, 3.875) // East viewing wall (0.675..1.55, -1.525..2.35)
+    .box(0.0, footing, 1.9375, innerW, totalH, 0.825) // South entry wall (-0.675..0.675, 1.525..2.35)
+
+  // Solid base slab beneath the bath floor so zero gaps appear on any side.
+  stone.use(ASHLAR, 0xcab795).box(0, footing, 0, innerW + 0.1, bed - footing, innerL + 0.1)
+
+  // Hydraulic grey-beige mikveh plaster lining the floor and lower vertical walls.
+  const plaster = 0xa8a190
+  const plasterWall = 0x9c9586
+  stone.use(DRESSED, plaster).box(0, bed, 0, innerW, 0.08, innerL)
+  stone.use(DRESSED, plasterWall)
+    .box(-halfW + 0.03, bed + 0.08, 0, 0.06, depth - 0.08, innerL)
+    .box(halfW - 0.03, bed + 0.08, 0, 0.06, depth - 0.08, innerL)
+    .box(0, bed + 0.08, -halfL + 0.03, innerW - 0.12, depth - 0.08, 0.06)
+    .box(0, bed + 0.08, halfL - 0.03, innerW - 0.12, depth - 0.08, 0.06)
+
+  // Four rock-cut plastered steps descending northward (+Z → -Z) from the south lip into the 1.85 m basin.
+  const stepCount = 4
+  const stepD = 0.34
+  const stepRise = depth / (stepCount + 1)
+  for (let i = 0; i < stepCount; i++) {
+    const zCenter = halfL - (i + 0.5) * stepD
+    const stepH = (stepCount - i) * stepRise
+    stone.use(DRESSED, plaster).box(0, bed + 0.08, zCenter, innerW - 0.12, stepH - 0.08, stepD)
+    stone.use(DRESSED, 0xc4bcae).box(0, bed + stepH - 0.05, zCenter - stepD * 0.5 + 0.05, innerW - 0.12, 0.05, 0.1)
+  }
+
+  // Dressed east viewing steps descending from the cutaway rim back to the plaza floor.
+  for (let i = 0; i < 4; i++) {
+    const stepTop = rim - (i + 1) * stepRise
+    const xCenter = 1.55 + (i + 0.5) * 0.42
+    stone.use(ASHLAR, 0xcfbda0).box(xCenter, footing, 0.25, 0.44, stepTop - footing, 2.6)
+    stone.use(DRESSED, PALE).box(xCenter, stepTop - 0.06, 0.25, 0.44, 0.07, 2.6)
+  }
+
+  // Low protective IAA plaza border curb & corner bollards strictly inside [-4.4, 4.4] × [-3.5, 3.5].
+  const curbH = 0.24
+  const curbTop = maxGround + 0.16
+  stone.use(ASHLAR, 0xcfc2ab)
+    .box(0, footing, -3.45, 8.8, curbTop + curbH - footing, 0.28)
+    .box(0, footing, 3.45, 8.8, curbTop + curbH - footing, 0.28)
+    .box(-4.26, footing, 0, 0.28, curbTop + curbH - footing, 6.62)
+    .box(4.26, footing, 0, 0.28, curbTop + curbH - footing, 6.62)
+  for (const bx of [-4.26, 4.26]) for (const bz of [-3.45, 3.45]) {
+    stone.use(DRESSED, PALE).box(bx, curbTop, bz, 0.36, 0.72, 0.36)
+  }
+
+  // 70 CE Black Charcoal & Ash Destruction Horizon Rim (0.22 m thick) capping the west & north cut baulk.
+  const ash = 0x1f1c19
+  const ashThick = 0.22
+  stone.use(DRESSED, ash)
+    .box(-1.43, rim, -0.165, 1.42, ashThick, 4.97) // West arm (-2.14..-0.72, -2.65..2.32)
+    .box(0.40, rim, -2.115, 2.24, ashThick, 1.07) // North arm (-0.72..1.52, -2.65..-1.58)
+  // Subtle irregular soot/charcoal overhang clods along the exposed inner cut face facing the mikveh bath.
+  for (let k = 0; k < 5; k++) {
+    const zOff = -1.35 + k * 0.72
+    stone.box(-0.71, rim - 0.02, zOff, 0.10, 0.12 + (k % 2) * 0.05, 0.32)
+  }
+  for (let k = 0; k < 3; k++) {
+    const xOff = -0.35 + k * 0.45
+    stone.box(xOff, rim - 0.02, -1.56, 0.26, 0.11 + (k % 2) * 0.05, 0.10)
+  }
+  // Thin weathered crushed-limestone cap set slightly back so the black 70 CE ash band reads cleanly.
+  stone.use(ASHLAR, 0xc7b89c)
+    .box(-1.76, rim + ashThick, -0.165, 0.76, 0.14, 4.92)
+    .box(0.40, rim + ashThick, -2.35, 2.20, 0.14, 0.56)
+
+  // Three lathe-turned pale white-chalk ritual vessels (Klei Even) nestled beside the 70 CE ash layer.
+  const chalk = 0xf2ede3
+  const vesselY = rim + ashThick
+  const latheVessel = (profile: readonly (readonly [r: number, y: number])[], segs: number, x: number, y: number, z: number) => {
+    const pts = profile.map(([r, h]) => new THREE.Vector2(r, h))
+    stone.use(DRESSED, chalk).add(new THREE.LatheGeometry(pts, segs), x, y, z)
+  }
+  // 1. Tall kallal jar on the NW corner shelf beside the black ash baulk.
+  latheVessel([
+    [0.02, 0.0], [0.09, 0.0], [0.10, 0.05], [0.16, 0.18], [0.155, 0.30],
+    [0.105, 0.39], [0.09, 0.43], [0.12, 0.47], [0.105, 0.48], [0.075, 0.42], [0.02, 0.34],
+  ], 14, -1.16, vesselY, -1.94)
+  // 2. Flared kli even measuring cup with carved lug handle on the west ash shelf.
+  latheVessel([
+    [0.018, 0.0], [0.072, 0.0], [0.085, 0.09], [0.102, 0.21], [0.108, 0.24],
+    [0.092, 0.24], [0.078, 0.11], [0.018, 0.03],
+  ], 12, -1.08, vesselY, -0.35)
+  stone.use(DRESSED, chalk).box(-1.08, vesselY + 0.08, -0.23, 0.045, 0.11, 0.055)
+  // 3. Carved chalk bowl / vessel base nestled along the north ash rim.
+  latheVessel([
+    [0.02, 0.0], [0.085, 0.0], [0.135, 0.07], [0.148, 0.17], [0.142, 0.19],
+    [0.122, 0.185], [0.105, 0.08], [0.02, 0.025],
+  ], 12, 0.42, vesselY, -1.92)
+
+  stone.orient()
+}
+
 function westernWall(stone: Masonry) {
   const yaw = bearing(sw, bend)
   const yawUp = bearing(bend, nw)
@@ -1872,6 +2003,14 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     lowerKerbs(outer)
     const walls = add(group, outer.finish(), stone, 'Herodian walls, arches and gates')
     walls.renderOrder = 1
+
+    const mikvehBatch = new Masonry()
+    westernWallPlazaMikveh(mikvehBatch)
+    const mikvehGroup = tagSource(new THREE.Group(), 'western_wall_plaza_70ce_mikveh')
+    mikvehGroup.name = 'Western Wall Plaza 70 CE Mikveh Cutaway'
+    const mikvehMesh = add(mikvehGroup, mikvehBatch.finish(), stone, '70 CE destruction-sealed mikveh cutaway')
+    mikvehMesh.renderOrder = 3
+    group.add(mikvehGroup)
 
     const courts = new Court()
     courts.polygon(perimeter, () => esplanade)

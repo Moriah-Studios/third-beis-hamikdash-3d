@@ -6,6 +6,7 @@ import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials } from '../materials/textures';
 
 const SOURCE_ID = 'givati_first_temple_channel';
+const MOAT_SOURCE_ID = 'givati_first_temple_moat';
 const channelX = -74;
 const channelStart = 258;
 const slabLength = 2.4;
@@ -39,6 +40,9 @@ export function buildFirstTempleArchaeology(
     return owned;
   };
   const stone = material(mats.jerusalemLimestone, 0xe7d3b5);
+  const quarryLedge = material(mats.jerusalemLimestone, 0xcab697);
+  const darkBedrock = material(mats.jerusalemLimestone, 0x5c5246);
+  darkBedrock.roughness = 0.95;
   const damStone = mats.jerusalemLimestone;
   const floor = material(mats.altarWhitewash, 0x9e886d);
   const lining = material(mats.altarWhitewash, 0x695f50);
@@ -62,7 +66,7 @@ export function buildFirstTempleArchaeology(
   const box = (mat: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
     const geometry = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)
       .translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    add(mat, mat === stone || mat === damStone ? applyBoxUV(geometry, limestoneTile) : geometry.toNonIndexed());
+    add(mat, mat === stone || mat === quarryLedge || mat === darkBedrock || mat === damStone ? applyBoxUV(geometry, limestoneTile) : geometry.toNonIndexed());
     geometry.dispose();
   };
 
@@ -179,7 +183,7 @@ export function buildFirstTempleArchaeology(
       .translate(roofX + 0.8 + (i % 2) * 0.93, terrace - 0.018, z0 + 1.4 + i * 1.65));
   }
 
-  const flush = (sourceId: string): void => {
+  const flush = (sourceId: string, target: THREE.Group = group): void => {
     for (const [mat, parts] of batches) {
       const geometry = mergeGeometries(parts);
       for (const part of parts) part.dispose();
@@ -187,11 +191,135 @@ export function buildFirstTempleArchaeology(
       disposables.push(geometry);
       const mesh = tagSource(new THREE.Mesh(geometry, mat), sourceId);
       mesh.receiveShadow = true;
-      group.add(mesh);
+      target.add(mesh);
     }
     batches.clear();
   };
   flush(SOURCE_ID);
+
+  // First Temple Givati rock-cut defensive moat separating the City of David ridge from the Ophel.
+  // World-metre footprint: x ∈ [-68, 22] m (90 m E–W), z ∈ [326, 360] m (34 m N–S), relief ≥ 10 m;
+  // outer buttress flanks stay inside LANDMARK_BOUNDS [-70, 24, 324, 362].
+  const moatGroup = new THREE.Group();
+  moatGroup.name = 'givatiFirstTempleMoat';
+  tagSource(moatGroup, MOAT_SOURCE_ID);
+  group.add(moatGroup);
+
+  const mToAmah = (m: number): number => m / AMAH;
+  const mzToAmah = (zWorldM: number): number => (zWorldM - FIRST_TEMPLE_Z_SHIFT_M) / AMAH;
+  const moatX0M = -68;
+  const moatX1M = 22;
+  const moatZ0M = 326;
+  const moatZ1M = 360;
+  const moatBays = 6;
+  const bayWidthM = (moatX1M - moatX0M) / moatBays;
+
+  for (let b = 0; b < moatBays; b++) {
+    const bx0M = moatX0M + b * bayWidthM;
+    const bx1M = bx0M + bayWidthM;
+    const bx0 = mToAmah(bx0M);
+    const bx1 = mToAmah(bx1M);
+    const ov0 = b > 0 ? bx0 - 0.04 : bx0;
+    const ov1 = b < moatBays - 1 ? bx1 + 0.04 : bx1;
+
+    let minAll = Infinity;
+    let maxCenter = -Infinity;
+    let maxNorthRim = -Infinity;
+    let maxSouthRim = -Infinity;
+    for (let ix = 0; ix <= 4; ix++) {
+      const x = mToAmah(bx0M + (bayWidthM * ix) / 4);
+      for (const zm of [324.5, 326, 329]) {
+        const y = terrainY(x, mzToAmah(zm));
+        minAll = Math.min(minAll, y);
+        maxNorthRim = Math.max(maxNorthRim, y);
+      }
+      for (const zm of [333, 338, 343, 348, 353]) {
+        const y = terrainY(x, mzToAmah(zm));
+        minAll = Math.min(minAll, y);
+        maxCenter = Math.max(maxCenter, y);
+      }
+      for (const zm of [357, 360, 361.5]) {
+        const y = terrainY(x, mzToAmah(zm));
+        minAll = Math.min(minAll, y);
+        maxSouthRim = Math.max(maxSouthRim, y);
+      }
+    }
+
+    const bayMin = minAll - mToAmah(6.5);
+    const bayFloor = maxCenter + mToAmah(0.32);
+    const northCrest = Math.max(bayFloor + mToAmah(10.2), maxNorthRim + mToAmah(2.4));
+    const southCrest = Math.max(bayFloor + mToAmah(9.4), maxSouthRim + mToAmah(2.0));
+    const ledgeMid = bayFloor + mToAmah(4.4);
+    const ledgeTop = bayFloor + mToAmah(5.9);
+    const southMid = bayFloor + mToAmah(4.0);
+    const southTop = bayFloor + mToAmah(5.4);
+
+    // Central shadowed quarried bedrock trench floor + recessed shadow-depth curb lips.
+    const zChasmN = mzToAmah(338.2);
+    const zChasmS = mzToAmah(347.8);
+    box(darkBedrock, ov0, ov1, bayMin, bayFloor, mzToAmah(331.5), mzToAmah(354.5));
+    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.55), zChasmN - mToAmah(1.1), zChasmN);
+    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.55), zChasmS, zChasmS + mToAmah(1.1));
+    // Staggered quarried bedrock shelf outcrops along chasm edges (natural quarry relief, no center stripe).
+    const offA = ((b * 7) % 3) * 0.45;
+    box(quarryLedge, mToAmah(bx0M + 1.2 + offA), mToAmah(bx0M + 6.4 + offA), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.28), zChasmN, zChasmN + mToAmah(1.05));
+    const offB = ((b * 5 + 1) % 3) * 0.55;
+    box(quarryLedge, mToAmah(bx1M - 6.8 - offB), mToAmah(bx1M - 1.5 - offB), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.24), zChasmS - mToAmah(1.05), zChasmS);
+
+    // Lower stepped quarry benches flanking the central chasm.
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.15), mzToAmah(332.2), mzToAmah(337.1));
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(2.25), mzToAmah(332.0), mzToAmah(334.4));
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.05), mzToAmah(348.9), mzToAmah(353.8));
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(2.05), mzToAmah(351.6), mzToAmah(354.0));
+
+    // Steep north Ophel rock-cut cliff scarp (10.2 m total vertical relief).
+    box(darkBedrock, ov0, ov1, bayMin, ledgeMid, mzToAmah(moatZ0M), mzToAmah(332.4));
+    box(quarryLedge, ov0, ov1, bayMin, ledgeTop, mzToAmah(moatZ0M), mzToAmah(331.3));
+    box(stone, ov0, ov1, ledgeTop, northCrest, mzToAmah(moatZ0M), mzToAmah(329.8));
+    // North stepped rim coping & quarry back-ledge seated cleanly into terrain within z ≥ 324.4 m.
+    box(quarryLedge, ov0, ov1, northCrest - mToAmah(0.7), northCrest + mToAmah(0.28), mzToAmah(moatZ0M - 0.6), mzToAmah(329.3));
+    box(stone, ov0, ov1, bayMin, northCrest - mToAmah(1.9), mzToAmah(moatZ0M - 1.4), mzToAmah(moatZ0M + 0.1));
+
+    // Steep south City of David rock-cut cliff scarp (9.4 m total vertical relief).
+    box(darkBedrock, ov0, ov1, bayMin, southMid, mzToAmah(353.6), mzToAmah(moatZ1M));
+    box(quarryLedge, ov0, ov1, bayMin, southTop, mzToAmah(354.7), mzToAmah(moatZ1M));
+    box(stone, ov0, ov1, southTop, southCrest, mzToAmah(356.2), mzToAmah(moatZ1M));
+    box(quarryLedge, ov0, ov1, southCrest - mToAmah(0.65), southCrest + mToAmah(0.24), mzToAmah(356.7), mzToAmah(moatZ1M + 0.6));
+    box(stone, ov0, ov1, bayMin, southCrest - mToAmah(1.8), mzToAmah(moatZ1M - 0.1), mzToAmah(moatZ1M + 1.4));
+
+    // Tool-cut vertical bedrock pilasters/channels breaking each bay into quarry strata.
+    for (let p = 0; p < 2; p++) {
+      const pxM = bx0M + (p + 0.5) * (bayWidthM / 2);
+      const pw = mToAmah(0.95);
+      const jitter = ((b * 3 + p) % 3) * mToAmah(0.28);
+      box(stone, mToAmah(pxM) - pw, mToAmah(pxM) + pw, ledgeMid, northCrest - jitter, mzToAmah(329.7), mzToAmah(330.75));
+      box(quarryLedge, mToAmah(pxM) - pw * 0.85, mToAmah(pxM) + pw * 0.85, bayFloor + mToAmah(1.0), ledgeTop, mzToAmah(331.2), mzToAmah(332.5));
+      box(stone, mToAmah(pxM) - pw, mToAmah(pxM) + pw, southMid, southCrest - jitter, mzToAmah(355.25), mzToAmah(356.3));
+      box(quarryLedge, mToAmah(pxM) - pw * 0.85, mToAmah(pxM) + pw * 0.85, bayFloor + mToAmah(1.0), southTop, mzToAmah(353.5), mzToAmah(354.8));
+    }
+
+    // Stepped east (Kidron) & west (Tyropoeon) rock-cut buttress flanks kept within [-70, 24] m.
+    if (b === 0 || b === moatBays - 1) {
+      const dir = b === 0 ? -1 : 1;
+      const edgeX = b === 0 ? mToAmah(moatX0M) : mToAmah(moatX1M);
+      for (let t = 0; t < 3; t++) {
+        const w0 = mToAmah(t * 0.6);
+        const w1 = mToAmah((t + 1) * 0.6);
+        const xA = dir < 0 ? edgeX - w1 : edgeX + w0;
+        const xB = dir < 0 ? edgeX - w0 : edgeX + w1;
+        const stepN = northCrest - mToAmah(2.1 * (t + 1));
+        const stepS = southCrest - mToAmah(1.9 * (t + 1));
+        const mat = t % 2 === 0 ? quarryLedge : darkBedrock;
+        box(mat, xA, xB, bayMin, stepN, mzToAmah(moatZ0M + t * 0.5), mzToAmah(332.4 - t * 0.4));
+        box(mat, xA, xB, bayMin, stepS, mzToAmah(353.6 + t * 0.4), mzToAmah(moatZ1M - t * 0.5));
+      }
+      // Subtle transverse rock-cut end lip closing the outer trench mouth without blocking the chasm.
+      const lipA = dir < 0 ? edgeX - mToAmah(1.2) : edgeX;
+      const lipB = dir < 0 ? edgeX : edgeX + mToAmah(1.2);
+      box(quarryLedge, lipA, lipB, bayMin, bayFloor + mToAmah(1.4), mzToAmah(332.2), mzToAmah(353.8));
+    }
+  }
+  flush(MOAT_SOURCE_ID, moatGroup);
 
   // The Rishon display is translated 15 m south by its caller. Place the Siloam Dam
   // at the exact southern retaining edge of the 1-to-1 Shiloach Pool (x=-112..-58, z=864..872 m).

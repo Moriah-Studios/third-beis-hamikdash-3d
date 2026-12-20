@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.8.1',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'New Archaeological Context Sites: Wilson’s Arch Reception Complex, First Temple Defensive Moat & 70 CE Mikveh',
+      he: 'אתרי הקשר ארכאולוגי חדשים: מבנה הציבור ליד קשת וילסון, חפיר עיר דוד ומקווה החורבן',
+    },
+    en: [
+      'In the Second Temple era, the public reception building west of Wilson’s Arch now rises with two dressed-ashlar halls flanking an open courtyard fountain framed by Corinthian pilasters, together with a stepped rock-cut ritual bath added before the destruction.',
+      'In the First Temple era, the Givati Parking Lot ridge now reveals the monumental rock-cut defensive moat with steep quarried limestone cliff faces dividing the City of David from the Ophel, kept clear of surrounding houses.',
+      'Along the Western Wall Plaza approach, the newly excavated rectangular rock-cut ritual bath with four southern steps appears both filled with clear water and white chalk stone vessels in the Second Temple era and as an exposed excavation cutaway capped by a dark charcoal-and-ash destruction layer in the present-day view.',
+      'Clicking the Palatial Mansion in the Upper City now opens its dedicated source entry directly, and the Sources library adds two bilingual Archaeological Context entries explaining each excavation alongside primary Torah and Chazal sources.',
+    ],
+    he: [
+      'בתקופת בית שני מופיע כעת מבנה הציבור ממערב לקשת וילסון ובו שני אולמות אירוח מאבני גזית משני עברי מזרקה בחצר מרכזית המעוטרת בפילסטרים קורינתיים, לצד מקווה טהרה מדורג חצוב בסלע שנוסף לפני החורבן.',
+      'בתקופת בית ראשון נחשף כעת בשלוחת חניון גבעתי חפיר ההגנה המרשים החצוב בסלע, בעל מצוקי גיר תלולים המפרידים בין עיר דוד לעופל, ללא בתים החודרים אל תחום החפיר.',
+      'במבוא רחבת הכותל המערבי מופיע כעת המקווה המלבני החצוב בסלע עם ארבע מדרגות יורדות מדרום — הן כמקווה פעיל עם מים צלולים ושני כלי אבן מקירטון בתקופת בית שני, והן כחתך חפירה חשוף החתום בשכבת פחם ואפר כהה של החורבן בתצוגת ימינו.',
+      'לחיצה על בית המידות שבעיר העליונה פותחת כעת ישירות את ערך המקור הייעודי שלו, וספריית המקורות מתרחבת בשני ערכי הקשר ארכאולוגי דו־לשוניים המבהירים כל חפירה לצד מקורות התורה וחז״ל.',
+    ],
+  },
+  {
     version: '1.8.0',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

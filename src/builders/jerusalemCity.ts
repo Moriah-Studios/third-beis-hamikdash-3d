@@ -161,6 +161,9 @@ const LANDMARK_BOUNDS = [
   // and applying the 15 m southward offset in templeEras.ts.
   [-36.17, -34.5, 138.84, 219.48],
   [-45.6, -35.93, 171.28, 178.01],
+  [-206, -180, 112, 134], // Herodian Ceremonial Public Building West of Wilson's Arch
+  [-204, -190, 152, 164], // Western Wall Plaza 70 CE Destruction-Sealed Mikveh
+  [-70, 24, 324, 362], // First Temple Rock-Cut Defensive Moat (Givati Parking Lot)
 ] as const;
 
 const LANDMARK_ROADS = [
@@ -3095,8 +3098,267 @@ export function buildJerusalemCity(
         for (let i = 0; i < 8; i++) dressed(new THREE.ShapeGeometry(petal).scale(r, r, 1)
           .rotateZ(i * Math.PI / 4).rotateX(-Math.PI / 2).translate(x + cx, floor + 0.015, z + cz), inlay);
       }
-      stashSpan(stone, westStone, 'upper_city_houses');
+      stashSpan(stone, westStone, 'palatial_mansion');
       stash(inlay, allOpenings);
+      stash(water, allWater);
+    }
+
+    // Herodian Ceremonial Public Building West of Wilson's Arch (20–30 CE; IAA 2021).
+    // Two dressed-ashlar reception halls flanking an open courtyard with a stepped
+    // octagonal fountain, 4 geometric Corinthian-style pilasters, and a pre-70 CE
+    // stepped mikveh cutaway in the east/south room. Footprint: x [-204,-182], z [114,132].
+    {
+      const cx = -193, cz = 123;
+      const hw = 11, hd = 9; // 22 × 18 m total footprint in world metres
+      let high = -Infinity, low = Infinity;
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+        const ty = terrainHeightAt(cx + (i / 8 - 0.5) * (hw * 2), cz + (j / 8 - 0.5) * (hd * 2));
+        high = Math.max(high, ty);
+        low = Math.min(low, ty);
+      }
+      const skirt = low - 3.5;
+      const bed = high + 0.35;
+      const floor = bed + 1.75; // Raised terrace so the recessed mikveh stays strictly above terrain
+      const mikFloor = bed + 0.10; // 1.65 m deep sunken chamber
+      const wall = (u: number, v: number, w: number, d: number, h: number, base = 0, target = stone) =>
+        block(cx + u, cz + v, w, d, floor + base, floor + h, target);
+      const inlay: THREE.BufferGeometry[] = [];
+
+      // Partitioned podium slabs from skirt up to floor, framing the real 2.6 × 4.0 m mikveh void
+      // at u [5.4, 8.0], v [0.8, 4.8] AND recessed north/south entry stairwells (u [-2.0, 2.0]).
+      const podium = (u0: number, u1: number, v0: number, v1: number, top = floor) =>
+        addBoxMeshPart(stone, cx + u0, cx + u1, skirt, top, cz + v0, cz + v1, tile);
+      podium(-hw, -2.0, -hd, hd);
+      podium(-2.0, 2.0, -hd + 2.2, hd - 2.2);
+      podium(2.0, 5.4, -hd, hd);
+      podium(8.0, hw, -hd, hd);
+      podium(5.4, 8.0, -hd, 0.8);
+      podium(5.4, 8.0, 4.8, hd);
+      // Stepped north & south entry aprons descending cleanly from floor down to bed
+      for (let i = 0; i < 4; i++) {
+        const stepH = Math.max(bed, floor - 0.40 * (i + 1));
+        podium(-2.0, 2.0, -hd + (3 - i) * 0.55, -hd + (4 - i) * 0.55, stepH);
+        podium(-2.0, 2.0, hd - (4 - i) * 0.55, hd - (3 - i) * 0.55, stepH);
+      }
+
+      // West & East dressed-ashlar reception halls (cutaway height 3.8 m with projecting cornices).
+      const wallH = 3.8;
+      for (const side of [-1, 1]) {
+        const outerU = side * 10.12; // inner edge ~9.84, outer edge ~10.40
+        const courtU = side * 2.88; // courtyard edge ~2.60, hall inner edge ~3.16
+        const midU = side * 6.5;
+        // Outer longitudinal wall (east/west), cutaway with cornice molding
+        wall(outerU, 0, 0.56, 12.4, wallH);
+        wall(outerU, 0, 0.78, 12.64, wallH, wallH - 0.26);
+        // North & south gable walls of each hall
+        for (const zs of [-1, 1]) {
+          wall(midU, zs * 5.92, 7.8, 0.56, wallH);
+          wall(midU, zs * 5.92, 8.02, 0.78, wallH, wallH - 0.26);
+        }
+        // Courtyard-facing wall with recessed 2.4 m doorway centered at v = 0
+        for (const zs of [-1, 1]) {
+          wall(courtU, zs * 3.7, 0.56, 5.0, wallH);
+          wall(courtU, zs * 3.7, 0.76, 5.2, wallH, wallH - 0.26);
+          // Doorway stone jamb piers
+          wall(courtU, zs * 1.24, 0.70, 0.28, 2.75);
+        }
+        // Lintel header spanning the doorway
+        wall(courtU, 0, 0.58, 2.4, wallH, 2.68);
+        wall(courtU, 0, 0.78, 2.64, wallH, wallH - 0.26);
+        // Dark doorway threshold reveal
+        wall(courtU, 0, 0.58, 2.2, 0.035, 0, openings);
+        // Exterior wall dressed-ashlar blind pilasters (real limestone articulation, zero dark voids)
+        for (const vOff of [-3.4, 0, 3.4]) {
+          wall(outerU + side * 0.34, vOff, 0.14, 0.64, wallH - 0.26, 0);
+        }
+        // Interior reception bench ledge along the north wall (both halls)
+        wall(midU, -5.36, 6.2, 0.58, 0.48);
+        // Continuous carved architrave linking each pair of courtyard pilasters
+        wall(side * 2.44, 0, 0.52, 6.8, 3.98, 3.76);
+      }
+      // West hall south & west reception benches + geometric limestone inlay
+      wall(-6.5, 5.36, 6.2, 0.58, 0.48);
+      wall(-9.55, 0, 0.58, 10.1, 0.48);
+      dressed(new THREE.RingGeometry(1.45, 1.58, 32).rotateX(-Math.PI / 2)
+        .translate(cx - 6.45, floor + 0.015, cz), inlay);
+      dressed(new THREE.RingGeometry(0.62, 0.74, 8).rotateX(-Math.PI / 2)
+        .translate(cx - 6.45, floor + 0.015, cz), inlay);
+      // East hall north bench only (south half holds the pre-70 CE mikveh cutaway)
+      wall(9.55, -2.6, 0.58, 5.0, 0.48);
+
+      // Low cutaway north/south courtyard parapet walls with wide 2.2 m axial entry gaps
+      for (const zs of [-1, 1]) {
+        for (const us of [-1, 1]) {
+          wall(us * 1.85, zs * 5.92, 1.5, 0.48, 1.55);
+          wall(us * 1.18, zs * 5.92, 0.36, 0.62, 1.75);
+        }
+      }
+
+      // 4 fluted/capitaled Corinthian-style pilasters flanking the courtyard (pure geometric/botanical).
+      const bellPts = [
+        new THREE.Vector2(0.20, 0.0),
+        new THREE.Vector2(0.22, 0.14),
+        new THREE.Vector2(0.27, 0.30),
+        new THREE.Vector2(0.35, 0.46),
+        new THREE.Vector2(0.38, 0.52),
+        new THREE.Vector2(0.28, 0.52),
+      ];
+      for (const side of [-1, 1]) for (const vPos of [-3.05, 3.05]) {
+        const px = side * 2.44;
+        // Stepped attic plinth base
+        wall(px, vPos, 0.68, 0.68, 0.16);
+        wall(px, vPos, 0.58, 0.58, 0.28, 0.16);
+        // Fluted engaged shaft: recessed core + 3 proud vertical arris fillets creating crisp flutes
+        wall(px, vPos, 0.40, 0.46, 3.12, 0.28);
+        for (const fOff of [-0.19, 0, 0.19]) {
+          wall(px - side * 0.21, vPos + fOff, 0.06, 0.08, 3.06, 0.31);
+        }
+        // Abstract acanthus bell capital (zero figurative motifs)
+        dressed(new THREE.LatheGeometry(bellPts, 10).translate(cx + px, floor + 3.12, cz + vPos));
+        // 4 simplified upright corner volute/leaf ribs + stepped abacus slab
+        for (const du of [-0.22, 0.22]) for (const dv of [-0.22, 0.22]) {
+          wall(px + du, vPos + dv, 0.13, 0.13, 3.60, 3.32);
+        }
+        wall(px, vPos, 0.72, 0.72, 3.76, 3.60);
+      }
+
+      // Central stepped octagonal stone fountain basin inside the open courtyard
+      dressed(new THREE.CylinderGeometry(2.08, 2.22, 0.22, 8).translate(cx, floor + 0.11, cz));
+      for (let i = 0; i < 8; i++) {
+        const ang = (i + 0.5) * (Math.PI / 4);
+        const rx = Math.cos(ang) * 1.62;
+        const rz = Math.sin(ang) * 1.62;
+        // Mitered curb segments + projecting coping lip
+        addBoxMeshPart(stone, cx + rx - 0.73, cx + rx + 0.73, floor + 0.22, floor + 0.72,
+          cz + rz - 0.15, cz + rz + 0.15, tile, -ang + Math.PI / 2);
+        addBoxMeshPart(stone, cx + rx - 0.78, cx + rx + 0.78, floor + 0.72, floor + 0.84,
+          cz + rz - 0.19, cz + rz + 0.19, tile, -ang + Math.PI / 2);
+      }
+      dressed(new THREE.CylinderGeometry(1.48, 1.48, 0.08, 8).translate(cx, floor + 0.18, cz), inlay);
+      dressed(new THREE.CylinderGeometry(1.46, 1.46, 0.10, 8).translate(cx, floor + 0.56, cz), water);
+      // Central carved stone spout pedestal channeling water through an abstract capital dish
+      const spoutPts = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.32, 0.0),
+        new THREE.Vector2(0.28, 0.16),
+        new THREE.Vector2(0.16, 0.28),
+        new THREE.Vector2(0.15, 0.82),
+        new THREE.Vector2(0.24, 0.96),
+        new THREE.Vector2(0.42, 1.12),
+        new THREE.Vector2(0.36, 1.16),
+        new THREE.Vector2(0.0, 1.04),
+      ];
+      dressed(new THREE.LatheGeometry(spoutPts, 12).translate(cx, floor + 0.22, cz));
+      dressed(new THREE.CylinderGeometry(0.30, 0.30, 0.04, 12).translate(cx, floor + 1.32, cz), water);
+
+      // Pre-70 CE stepped rock-cut mikveh cutaway in the east/south reception room (u [5.4,8.0], v [0.8,4.8])
+      addBoxMeshPart(stone, cx + 5.4, cx + 8.0, skirt, mikFloor, cz + 0.8, cz + 4.8, tile);
+      // Low plaster-lined curb on west, east, and south edges; open entry on north (v = 0.8)
+      wall(5.26, 2.8, 0.28, 4.28, 0.30);
+      wall(8.14, 2.8, 0.28, 4.28, 0.30);
+      wall(6.7, 4.94, 3.08, 0.28, 0.30);
+      // 4 descending steps going south from v = 0.8 to v = 2.8 into the deep immersion basin
+      for (let i = 0; i < 4; i++) {
+        const sv0 = 0.8 + i * 0.50;
+        const stepTop = floor - 0.33 * (i + 1);
+        addBoxMeshPart(stone, cx + 5.4, cx + 8.0, mikFloor, stepTop, cz + sv0, cz + sv0 + 0.50, tile);
+      }
+      // Subtle dark rim band proud inside the cutaway lip (offset off slab face to avoid z-fighting)
+      addBoxMeshPart(inlay, cx + 5.42, cx + 7.98, floor - 0.06, floor - 0.01, cz + 4.72, cz + 4.78, tile);
+      addBoxMeshPart(inlay, cx + 5.42, cx + 5.48, floor - 0.06, floor - 0.01, cz + 0.82, cz + 4.72, tile);
+      addBoxMeshPart(inlay, cx + 7.92, cx + 7.98, floor - 0.06, floor - 0.01, cz + 0.82, cz + 4.72, tile);
+      // Clear water filling lower basin and meeting Step 1 riser cleanly (no dry gap on Step 2)
+      addBoxMeshPart(water, cx + 5.42, cx + 7.98, mikFloor + 0.06, floor - 0.85, cz + 1.81, cz + 4.78, tile);
+
+      stashSpan(stone, westStone, 'wilsons_arch_public_building');
+      stash(inlay, allOpenings);
+      stash(openings, allOpenings);
+      stash(water, allWater);
+    }
+
+    // Active Second Temple Western Wall Plaza 70 CE Mikveh ([-197, 158] m world metres).
+    // Rock-cut plastered immersion bath (3.05 m N–S × 1.35 m E–W × 1.85 m deep) with
+    // 4 descending steps from the south, clear water, and 2 white chalk stone ritual vessels.
+    {
+      const cx = -197, cz = 158;
+      const hw = 5, hd = 4; // 10 × 8 m stone apron footprint: x [-202,-192], z [154,162]
+      let high = -Infinity, low = Infinity;
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+        const ty = terrainHeightAt(cx + (i / 8 - 0.5) * (hw * 2), cz + (j / 8 - 0.5) * (hd * 2));
+        high = Math.max(high, ty);
+        low = Math.min(low, ty);
+      }
+      const skirt = low - 3.5;
+      const bed = high + 0.25;
+      const apronTop = bed + 1.95; // Raised so the 1.85 m deep bath bottom sits strictly above terrain
+      const mikFloor = apronTop - 1.85; // = bed + 0.10
+      const bx = 0.675, bz = 1.525; // Half-extents for exact 1.35 m E–W × 3.05 m N–S bath
+
+      const slab = (u0: number, u1: number, v0: number, v1: number, top = apronTop, target = stone) =>
+        addBoxMeshPart(target, cx + u0, cx + u1, skirt, top, cz + v0, cz + v1, tile);
+
+      // Non-overlapping apron slabs framing the real hollow bath void AND south entry stairwell
+      const stDepth = 1.68; // 4 × 0.42 m treads
+      slab(-hw, -1.6, -hd, hd);
+      slab(1.6, hw, -hd, hd);
+      slab(-1.6, -bx, -hd, hd - stDepth);
+      slab(bx, 1.6, -hd, hd - stDepth);
+      slab(-bx, bx, -hd, -bz);
+      slab(-bx, bx, bz, hd - stDepth);
+      // Solid plaster-lined basin bottom
+      slab(-bx, bx, -bz, bz, mikFloor);
+
+      // Stepped access apron descending cleanly on the south side from apronTop down toward bed
+      for (let i = 0; i < 4; i++) {
+        const st = Math.max(bed, apronTop - 0.42 * (i + 1));
+        slab(-1.6, 1.6, hd - (4 - i) * 0.42, hd - (3 - i) * 0.42, st);
+      }
+
+      // Low stone retaining curb on north, east, and west sides (south entry open)
+      addBoxMeshPart(stone, cx - bx - 0.28, cx - bx, apronTop, apronTop + 0.36, cz - bz - 0.28, cz + bz + 0.28, tile);
+      addBoxMeshPart(stone, cx + bx, cx + bx + 0.28, apronTop, apronTop + 0.36, cz - bz - 0.28, cz + bz + 0.28, tile);
+      addBoxMeshPart(stone, cx - bx, cx + bx, apronTop, apronTop + 0.36, cz - bz - 0.28, cz - bz, tile);
+
+      // 4 descending rock-cut steps from the south (z = +1.525 north to -0.155, 0.42 m tread each)
+      for (let i = 0; i < 4; i++) {
+        const sv1 = bz - i * 0.42;
+        const sv0 = sv1 - 0.42;
+        const stepTop = apronTop - 0.37 * (i + 1);
+        addBoxMeshPart(stone, cx - bx, cx + bx, mikFloor, stepTop, cz + sv0, cz + sv1, tile);
+      }
+
+      // Clear water filling the lower immersion basin and meeting Step 1 riser cleanly
+      addBoxMeshPart(water, cx - bx + 0.01, cx + bx - 0.01, mikFloor + 0.04, apronTop - 0.78, cz - bz + 0.01, cz + 0.675, tile);
+
+      // 2 white chalk stone ritual vessels (k'lei avnim) beside the top curb (pure FrontSide LatheGeometry)
+      const kalalPts = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.11, 0.0),
+        new THREE.Vector2(0.08, 0.06),
+        new THREE.Vector2(0.06, 0.14),
+        new THREE.Vector2(0.15, 0.28),
+        new THREE.Vector2(0.19, 0.46),
+        new THREE.Vector2(0.16, 0.46),
+        new THREE.Vector2(0.12, 0.29),
+        new THREE.Vector2(0.0, 0.19),
+      ];
+      dressed(new THREE.LatheGeometry(kalalPts, 14).translate(cx - 1.28, apronTop, cz + 0.35));
+
+      const pitcherPts = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.09, 0.0),
+        new THREE.Vector2(0.14, 0.12),
+        new THREE.Vector2(0.13, 0.24),
+        new THREE.Vector2(0.075, 0.31),
+        new THREE.Vector2(0.09, 0.38),
+        new THREE.Vector2(0.065, 0.38),
+        new THREE.Vector2(0.055, 0.31),
+        new THREE.Vector2(0.0, 0.10),
+      ];
+      dressed(new THREE.LatheGeometry(pitcherPts, 14).translate(cx + 1.28, apronTop, cz - 0.55));
+
+      stashSpan(stone, westStone, 'western_wall_plaza_70ce_mikveh');
+      stash(openings, allOpenings);
       stash(water, allWater);
     }
 
