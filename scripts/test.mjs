@@ -5115,7 +5115,7 @@ async function checkPass49(vite) {
   assert.ok(mishkanFn, 'buildMishkan must exist in templeEras.ts');
   assert.ok(
     mishkanFn[0].includes('k.slab(socketSilver, tentW - 0.88, tentW - 0.12, -0.25, by0, -5.9, 5.9);')
-      && mishkanFn[0].includes('s * 5.5 - 0.38, s * 5.5 + 0.38'),
+      && mishkanFn[0].includes('s * 5.5 - 0.50, s * 5.5 + 0.50'),
     'buildMishkan must seal Ohel Moed south sockets below sand plane',
   );
   assert.ok(
@@ -8309,7 +8309,8 @@ async function checkPass67(vite) {
       && stageSrc.includes("mat.userData.tsl = { kind: 'story-fire-column' };")
       && stageSrc.includes('flamePillar: track(createStoryFireColumnMaterial(0.84)),')
       && stageSrc.includes("geo.get('merged:shimon-wool-tongue', () => {")
-      && stageSrc.includes('putObj(stripGroup, -50.95, 0, 0, 30.2);')
+      && stageSrc.includes('const spanM = 13.96 * AMAH;')
+      && stageSrc.includes('putObj(stripGroup, -51.6, 0, 0, 30.2);')
       && stageSrc.includes('cruseSeal: stdEmissive(0xf2cb56, 0.18, 0.86, false, 0xffc648, 0.55),')
       && stageSrc.includes('g.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(sealGeo, mats.cruseSeal));')
       && stageSrc.includes('g.scale.setScalar(1.3);'),
@@ -8399,6 +8400,100 @@ async function checkPass67(vite) {
     'sanctuaryCutaway.ts missing amahCm interpolation in mishkan/shiloh prose or contains Latin in HE text',
   );
   console.log('  PASS  sanctuaryCutaway.ts mishkan & shiloh amahCm prose with 0 Latin in HE');
+}
+
+async function checkPass68(vite) {
+  void vite;
+  console.log('\nPass #68 Ezra Ulam Wool Reveal, Unified 6-PointLight Era Shader Suite, Mishkan Seam & Watch Posts, Bayis Rishon Contact AO & Devir Lintel, Shiur Desktop/Mobile Polish & Synced Counts');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. storyStage.ts: recessed shimon_wool crossbar inside Ezra Ulam stone doorway reveal
+  const stageSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stageSrc.includes('const spanM = 13.96 * AMAH;')
+      && stageSrc.includes('putObj(stripGroup, -51.6, 0, 0, 30.2);'),
+    'storyStage.ts missing Pass #68 recessed shimon_wool crossbar (13.96 * AMAH, -51.6)',
+  );
+  console.log('  PASS  storyStage.ts shimon_wool recessed crossbar (13.96 * AMAH, -51.6)');
+
+  // 2. templeEras.ts: unified 6 PointLights, widened Mishkan socketSilver & ohelFloor, continuous Devir upper lintel slab, batched Heichal contact AO
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes("w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1]);")
+      && erasSrc.includes('for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, -0.25, by0, s * 5.5 - 0.50, s * 5.5 + 0.50);')
+      && erasSrc.includes('k.slab(ohelFloor, tentW - 0.12, tentE + 0.45, -0.02, 0.052, -5.25, 5.25);')
+      && erasSrc.includes("k.wall(devirGold, 'z', -10, 10, -114.5, -113.5, 0, 10, [{ a: -3, b: 3, y0: 0, y1: 10 }]);")
+      && erasSrc.includes('k.slab(devirGold, -114.5, -113.5, 10, 20, -10, 10);')
+      && erasSrc.includes("heichalAo.name = 'rishon-heichal-contact-ao';"),
+    'templeEras.ts missing one or more Pass #68 lighting/seam/lintel/AO invariants',
+  );
+  console.log('  PASS  templeEras.ts [1] Rishon Menorah light, widened Mishkan socketSilver/ohelFloor, continuous Devir lintel & rishon-heichal-contact-ao');
+
+  // 3. harHabayisLife.ts: softened south watch-post rhythm stagger
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  const campStart = lifeSrc.indexOf('const campPlan =');
+  const campEnd = campStart >= 0 ? lifeSrc.indexOf('...[-24, -12, 0, 12, 24]', campStart) : -1;
+  const campBlock = campStart >= 0 && campEnd > campStart ? lifeSrc.slice(campStart, campEnd) : '';
+  assert.ok(
+    campBlock.includes('const southDx = s > 0 ?')
+      && campBlock.includes('const southDz = s > 0 ?'),
+    'harHabayisLife.ts campPlan missing southDx/southDz watch-post stagger',
+  );
+  console.log('  PASS  harHabayisLife.ts campPlan southDx/southDz watch-post stagger');
+
+  // 4. shiur.css: desktop bottom-start docking, 44px mobile/coarse touch targets, static .shiur-actions on <=480px
+  const shiurCss = read('src/styles/shiur.css');
+  const deskIdx = shiurCss.indexOf('@media (min-width: 900px) and (min-height: 521px)');
+  const deskBlock = deskIdx >= 0 ? shiurCss.slice(deskIdx, deskIdx + 800) : '';
+  const touchIdx = shiurCss.indexOf('@media (max-width: 740px), (pointer: coarse)');
+  const touchBlock = touchIdx >= 0 ? shiurCss.slice(touchIdx, touchIdx + 950) : '';
+  const mob480Idx = shiurCss.indexOf('@media (max-width: 480px)');
+  const mob480Block = mob480Idx >= 0 ? shiurCss.slice(mob480Idx, mob480Idx + 350) : '';
+  assert.ok(
+    deskBlock.includes('.shiur-player')
+      && deskBlock.includes('inset-inline-start: 14px;')
+      && touchBlock.includes('min-height: 44px;')
+      && mob480Block.includes('.shiur-actions')
+      && mob480Block.includes('position: static;'),
+    'shiur.css missing Pass #68 desktop bottom-start docking, 44px touch targets, or static mobile .shiur-actions',
+  );
+  console.log('  PASS  shiur.css desktop bottom-start docking, 44px mobile/coarse targets & static <=480px .shiur-actions');
+
+  // 5. Synced live counts across docs & Unity package
+  const readme = read('README.md');
+  assert.ok(
+    readme.includes('23 animated Tanach & Gemara stories (94 scenes)')
+      && readme.includes('23 Animated 3D Stories (94 scenes)')
+      && readme.includes('145 Torah & Chazal entries in English and Hebrew, with 38 separate Archaeological Context entries (183 total)')
+      && readme.includes('32 artifacts'),
+    'README.md counts out of sync (expected 23/94 stories, 145/38/183 sources, 32 artifacts)',
+  );
+  const torahSpec = read('docs/TORAH_SPEC.md');
+  assert.ok(
+    torahSpec.includes('**Torah & Chazal Sources** (145 entries)')
+      && torahSpec.includes('**Archaeological Context** (38 entries)'),
+    'docs/TORAH_SPEC.md counts out of sync (expected 145/38)',
+  );
+  const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
+  assert.ok(
+    sourcesCatalog.includes('full in-app library of 183 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 183 entries)',
+  );
+  const enginePipeline = read('docs/ENGINE_PIPELINE.md');
+  assert.ok(
+    enginePipeline.includes('sources.json             # Unified bilingual catalog (183 entries')
+      && enginePipeline.includes('stories.json             # TANACH_STORIES (23 multi-scene stories, 94 scenes)')
+      && enginePipeline.includes('183-entry Torah Sources Drawer'),
+    'docs/ENGINE_PIPELINE.md counts out of sync (expected 183/23/94)',
+  );
+  const unityReadme = read('engines/unity/README.md');
+  assert.ok(
+    unityReadme.includes('183-entry Torah Sources Drawer'),
+    'engines/unity/README.md count out of sync (expected 183-entry)',
+  );
+  const unityPkg = JSON.parse(read('engines/unity/package.json'));
+  assert.equal(unityPkg.version, '1.4.0', `engines/unity/package.json version expected 1.4.0, got ${unityPkg.version}`);
+  console.log('  PASS  Synced docs & Unity counts (145/38/183 sources, 23/94 stories, 32 artifacts, Unity 1.4.0)');
 }
 
 async function main() {
@@ -8715,6 +8810,7 @@ async function main() {
     await checkPass65(vite);
     await checkPass66(vite);
     await checkPass67(vite);
+    await checkPass68(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

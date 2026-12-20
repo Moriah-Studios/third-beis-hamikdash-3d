@@ -20,9 +20,9 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | **10 Levels of *Kedushah*** | See where offerings may be slaughtered and eaten as you move. *Kodshei Kodashim* require *Tzafon* for animal slaughter, while *Kodashim Kalim* may be slaughtered anywhere in the Azarah |
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
-| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 5 playable first-person/overhead walkthroughs, 19 animated Tanach & Gemara stories (76 scenes), 7 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
+| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 5 playable first-person/overhead walkthroughs, 23 animated Tanach & Gemara stories (94 scenes), 7 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
 | [Shittos](#nine-shittos-and-twenty-six-controls) | 9 presets and 26 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 140 Torah & Chazal entries in English and Hebrew, with 32 separate Archaeological Context entries |
+| [Torah sources](#torah-source-explorer) | 145 Torah & Chazal entries in English and Hebrew, with 38 separate Archaeological Context entries (183 total) |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -126,7 +126,7 @@ Stages change with the era in view. A note for each era says how it kept the day
 ### Interactive playthroughs, 3D stories and Awe moments
 
 - **5 Interactive Mini Playthroughs** (*Walk in Their Footsteps*): Playable in first-person, overhead follow camera, or story-card mode across eras — *Pesach Oleh Regel*, *Kohen’s Morning Payis*, *Shavuos Bikkurim*, *Yom Kippur Kohen Gadol*, and *Sukkos Simchas Beis HaSho’evah*.
-- **19 Animated 3D Stories (76 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
+- **23 Animated 3D Stories (94 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
 - **Awe & Grandeur, Matmoniyos & Scale Reference**: 7 curated awe moments, a subterranean cutaway of the *Matmoniyos* vault beneath *Even HaShtiyah* (`?matmoniyos=1`), and toggleable real-world scale benchmarks (15-story ruler, human silhouette and 100 m field).
 
 ### Nine shittos and twenty-six controls
@@ -168,7 +168,7 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 
 In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse **Torah & Chazal Sources** or **Archaeological Context** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
-**Keilim Studio** lets you inspect 30 artifacts up close, including the Magdala Stone.
+**Keilim Studio** lets you inspect 32 artifacts up close, including the Magdala Stone.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 

@@ -10,7 +10,7 @@ Read each dimension in one of three ways.
 * **Precedent** means the Mishkan, Solomon’s Temple, Second Temple practice or an identified commentator supplies a detail. Beis HaBechirah 1–6 covers the building, altar, furnishings, House, courts and level changes. Klei HaMikdash 1–10 covers sacred materials, service, personnel, vessels and garments.
 * **Model** means a choice needed to draw the scene. Unless a source specifically measures them, all absolute coordinates, heights, finishes, internal subdivisions, poses, clearances and timings fall here. Source fields in [dimensions.ts](../src/data/dimensions.ts) refer to the object or practice. They do not authenticate every mesh parameter.
 
-The explorer separates **Torah & Chazal Sources** (133 entries) from **Archaeological Context** (20 entries). Excavated sites and objects illustrate the historical setting. Only primary texts establish the sacred measurements and laws.
+The explorer separates **Torah & Chazal Sources** (145 entries) from **Archaeological Context** (38 entries). Excavated sites and objects illustrate the historical setting. Only primary texts establish the sacred measurements and laws.
 
 ## Survey datum and arithmetic
 

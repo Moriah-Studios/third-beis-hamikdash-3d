@@ -1,6 +1,6 @@
 {
   "name": "app.mikdash",
-  "version": "1.1.0",
+  "version": "1.4.0",
   "displayName": "Third Beis HaMikdash Engine Pack",
   "description": "Unity URP runtime loader, on-demand release downloader, interactive Era/Keilim controller, phone/tablet HUD, Meta Quest and PCVR (OpenXR) rig, and Editor/CI build tools for the Third Beis HaMikdash GLB + Torah metadata engine-pack.",
   "unity": "2022.3",
