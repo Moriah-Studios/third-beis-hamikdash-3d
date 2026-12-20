@@ -95,6 +95,10 @@ const LABELS = {
     goTo: 'Go to stop',
     readOn: 'Read aloud: On',
     readOff: 'Read aloud: Muted',
+    captionsOn: 'Captions: On',
+    captionsOff: 'Captions: Off',
+    details: 'Details',
+    subtitles: 'Subtitles',
     noVoice: 'This device has no English voice. The captions move on by themselves.',
     speed: 'Reading speed',
     style: 'Caption style',
@@ -124,6 +128,10 @@ const LABELS = {
     goTo: 'מעבר לתחנה',
     readOn: 'הקראה: פועלת',
     readOff: 'הקראה: מושתקת',
+    captionsOn: 'כתוביות: פועל',
+    captionsOff: 'כתוביות: כבוי',
+    details: 'פרטים',
+    subtitles: 'כתוביות',
     noVoice: 'אין במכשיר הזה קול בעברית. הכתוביות מתקדמות מעצמן.',
     speed: 'מהירות ההקראה',
     style: 'סגנון הכתוביות',
@@ -181,6 +189,7 @@ const BAR_HTML = `
     </div>
     <div class="gt-options">
       <button type="button" class="gt-btn gt-read" data-gt="read"></button>
+      <button type="button" class="gt-btn gt-captions" data-gt="captions"></button>
       <button type="button" class="gt-btn gt-rate" data-gt="rate"></button>
       <div class="gt-seg" data-gt="style" role="group">
         <button type="button" data-gt-level="full"></button>
@@ -256,6 +265,8 @@ export function createGuidedTourController(
   let amahStandard: AmahStandardId = initialAmahStandard;
   let level: TourTextLevel = 'full';
   let readAloud = true;
+  let subtitleMode = true;
+  let showCaptions = true;
   let rate: NarratorRate = 1;
 
   let tour: GuidedTour | null = null;
@@ -345,8 +356,11 @@ export function createGuidedTourController(
     setShown(ui('vessel'), Boolean(stop.vesselId && callbacks.onInspectVessel));
     setText(ui('tours'), t.tours);
     const compact = bar.classList.contains('is-compact');
-    setText(ui('toggle'), compact ? (lang === 'he' ? 'קרא' : 'Read') : (lang === 'he' ? 'מזער' : 'Hide'));
-    ui('toggle').setAttribute('aria-expanded', String(!compact));
+    bar.classList.toggle('is-subtitle', subtitleMode && !compact);
+    const hideCaptions = !showCaptions && readAloud && narrator.canSpeak(lang);
+    bar.classList.toggle('is-captions-off', hideCaptions);
+    setText(ui('toggle'), compact ? (lang === 'he' ? 'קרא' : 'Read') : (subtitleMode ? t.details : t.subtitles));
+    ui('toggle').setAttribute('aria-expanded', String(!compact && !subtitleMode));
     const exitButton = ui('exit');
     const exitMode = compact ? 'icon' : 'text';
     if (exitButton.dataset.exitMode !== exitMode) {
@@ -376,6 +390,9 @@ export function createGuidedTourController(
     readButton.setAttribute('aria-pressed', String(readAloud));
     readButton.classList.toggle('is-warn', noVoice);
     readButton.title = noVoice ? t.noVoice : '';
+    const captionsButton = ui('captions');
+    setText(captionsButton, showCaptions ? t.captionsOn : t.captionsOff);
+    captionsButton.setAttribute('aria-pressed', String(showCaptions));
     const rateButton = ui('rate');
     setText(rateButton, `${rate}×`);
     rateButton.dir = 'ltr';
@@ -612,7 +629,15 @@ export function createGuidedTourController(
     if (gtStop !== undefined) goTo(Number(gtStop));
     else if (gtLevel) setLevel(gtLevel as TourTextLevel);
     else if (gt === 'toggle') {
-      bar.classList.toggle('is-compact');
+      if (bar.classList.contains('is-compact')) {
+        bar.classList.remove('is-compact');
+        subtitleMode = false;
+      } else {
+        subtitleMode = !subtitleMode;
+      }
+      sync();
+    } else if (gt === 'captions') {
+      showCaptions = !showCaptions;
       sync();
     } else if (gt === 'play') (playing ? pause : play)();
     else if (gt === 'prev') goTo(stopIdx - 1);

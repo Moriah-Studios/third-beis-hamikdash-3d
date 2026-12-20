@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.15.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Immersive View, Quiet Entry & Voice Narration Across Stories, Tours & Playthroughs',
+      he: 'תצוגה שקטה וממוקדת במקדש, כניסה נקייה וקריינות קולית בסיפורים, בסיורים ובמסלולים',
+    },
+    en: [
+      'Minimal Interface mode (enabled by default, switchable anytime in Settings): a floating split top bar keeps only essential controls visible, softly fades peripheral bars while you explore, hides the film timeline during Free Explore and Walk modes, trims hover tooltips to the structure name, collapses the live-hour bar into a single compact pill, and keeps the title card compact until you tap Details.',
+      'Cleaner entry screen: once the sanctuary finishes loading, the sunlit scene shines clearly behind the title with one primary Enter button and a collapsible menu for choosing specific starting modes.',
+      'Quieter first visit: a brief welcome message replaces the automatic four-card tutorial, while Replay Walkthrough remains available in Settings whenever you want it. Ambient speech bubbles above nearby figures now start off by default and remain optional in Settings.',
+      'Cinema subtitles and voice narration in 3D Stories and Guided Tours: both now open in a translucent subtitle view so the sanctuary stays unobstructed, with read-aloud narration, optional caption hiding during audio playback, and brief character labels that fade away smoothly after each scene opens.',
+      'Streamlined Interactive Playthroughs: the outer top bar hides while you walk in a role, attire notes tuck neatly behind an info button on the single-row compass, control hints fade after you begin moving, distant callouts thin out, and dialogue cards include one-tap Listen narration.',
+    ],
+    he: [
+      'תצוגה נקייה (פעילה כברירת מחדל וניתנת להחלפה בכל עת בהגדרות): שורת כלים צפה ומפוצלת משאירה רק את הפקדים החיוניים, מעמעמת בעדינות את המסגרת בזמן הסיור, מסתירה את ציר הסרט במצב סיור חופשי והליכה, מקצרת חלוניות ריחוף לשם המבנה בלבד, מאחדת את סרגל השעה החיה לתגית קצרה אחת, ומצמצמת את כרטיס הכותרת עד ללחיצה על פרטים.',
+      'מסך פתיחה נקי יותר: לאחר טעינת המקדש המראה המואר בולט מאחורי הכותרת, עם כפתור כניסה ראשי אחד ותפריט מתקפל לבחירת מצב התחלה מסוים.',
+      'ביקור ראשון שקט: הודעת ברוכים הבאים קצרה מחליפה את סדרת הכרטיסים האוטומטית, וההדרכה המלאה נשארת זמינה בהגדרות בכל עת. בועות הדיבור מעל הדמויות בסצנה כבויות כברירת מחדל וניתנות להפעלה בהגדרות.',
+      'כתוביות קולנוע וקריינות בסיפורים ובסיורים מודרכים: שניהם נפתחים כעת בתצוגת כתוביות שקופה כדי להשאיר את המראה פתוח, עם הקראה קולית, אפשרות להסתיר כתוביות בזמן ההאזנה, ותוויות דמויות קצרות שנעלמות בעדינות לאחר פתיחת כל סצנה.',
+      'מסלולי חוויה ממוקדים יותר: הסרגל החיצוני מוסתר בזמן השתתפות בתפקיד, פרטי הלבוש נשמרים מאחורי כפתור מידע בשורת המצפן היחידה, רמזי השליטה נעלמים לאחר תחילת התנועה, קריאות מרוחקות מופחתות, ובכרטיסי השיחה נוסף כפתור האזנה.',
+    ],
+  },
+  {
     version: '1.14.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

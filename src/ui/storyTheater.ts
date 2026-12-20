@@ -14,6 +14,7 @@ import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
 import { TANACH_STORIES, type StoryScene, type TanachStorySpec } from '../data/stories';
 import { STORY_COMMENTARIES } from '../data/storyCommentaries';
+import { createNarrator, type Narrator } from '../engine/narrator';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
 
 export interface VRStoryView {
@@ -36,6 +37,7 @@ export interface StoryTheaterHost {
   playStoryCue?(cue: StoryAudioCue, sceneId?: string): void;
   stopStoryAmbience?(): void;
   setSfxEnabled?(on: boolean): void;
+  onSpeakingChange?(speaking: boolean): void;
   openSource(sourceId: string): void;
   onExit(): void;
 }
@@ -123,6 +125,13 @@ export function createStoryTheater(
   let elapsed = 0;
   let playing = true;
   let soundOn = true;
+  let subtitleMode = true;
+  let voiceOn = true;
+  let labelsMode: 'brief' | 'on' | 'off' = 'brief';
+  let currentChunk = '';
+  let narrationDone = true;
+  let narrator: Narrator | null = null;
+  const interactive = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deterministic') !== '1';
   let progFill: HTMLElement | null = null;
   let opener: HTMLElement | null = null;
   let resumeAfterReading = false;
@@ -185,11 +194,53 @@ export function createStoryTheater(
     document.body.classList.toggle('has-story-theater', on);
   };
 
+  const firstSentence = (text: string): string => {
+    const match = text.trim().match(/^.+?[.!?]+["”״’)]*(?=\s|$)/);
+    return match ? match[0] : text.trim();
+  };
+
+  const syncSubtitleLine = (): void => {
+    const el = bar.querySelector<HTMLElement>('[data-st-subtitle]');
+    if (!el || !spec) return;
+    const text = currentChunk || firstSentence(spec.scenes[sceneIdx]!.narration[baseLang(lang)]);
+    if (el.textContent !== text) el.textContent = text;
+  };
+
+  const stopNarration = (): void => {
+    narrator?.stop();
+    narrationDone = true;
+    currentChunk = '';
+  };
+
+  const startSceneNarration = (): void => {
+    if (!spec || !interactive || !voiceOn || !soundOn || !playing) {
+      stopNarration();
+      syncSubtitleLine();
+      return;
+    }
+    narrator ??= createNarrator({
+      onSpeakingChange: (speaking) => host.onSpeakingChange?.(speaking),
+      onChunk: (chunk) => {
+        currentChunk = chunk;
+        syncSubtitleLine();
+      },
+    });
+    narrator.setMuted(false);
+    narrationDone = false;
+    currentChunk = '';
+    const text = spec.scenes[sceneIdx]!.narration[baseLang(lang)];
+    narrator.speak(text, lang, () => {
+      narrationDone = true;
+    });
+    syncSubtitleLine();
+  };
+
   let compact = false;
   const render = (): void => {
     if (!spec) {
       bar.hidden = true;
       bar.innerHTML = '';
+      bar.classList.remove('is-subtitle', 'is-compact');
       labelLayer.hidden = true;
       for (const el of labelEls) el.hidden = true;
       syncBodyClasses(false);
@@ -198,10 +249,11 @@ export function createStoryTheater(
     }
     bar.hidden = false;
     bar.classList.toggle('is-compact', compact);
+    bar.classList.toggle('is-subtitle', subtitleMode && !compact);
     const scrollTop = bar.querySelector('.st-reading')?.scrollTop ?? 0;
     const sameScene = bar.dataset.scene === `${spec.id}-${sceneIdx}`;
     bar.dataset.scene = `${spec.id}-${sceneIdx}`;
-    labelLayer.hidden = false;
+    labelLayer.hidden = labelsMode === 'off';
     syncBodyClasses(true);
     const isHe = lang === 'he';
     const eff = baseLang(lang);
@@ -211,7 +263,16 @@ export function createStoryTheater(
     const active = document.activeElement;
     const control = active && bar.contains(active) ? active.getAttributeNames().find(name => name.startsWith('data-st-')) : null;
     const jump = active?.getAttribute('data-st-jump');
+    const toggleLabel = subtitleMode ? (isHe ? 'קרא' : 'Read') : (isHe ? 'כתוביות' : 'Subtitles');
+    const voiceLabel = voiceOn ? (isHe ? 'קריינות' : 'Voice') : (isHe ? 'ללא קול' : 'Voice Off');
+    const labelsText = labelsMode === 'brief'
+      ? (isHe ? 'תוויות קצרות' : 'Labels')
+      : labelsMode === 'on'
+        ? (isHe ? 'תוויות קבועות' : 'Labels On')
+        : (isHe ? 'ללא תוויות' : 'Labels Off');
+    const subtitleText = currentChunk || firstSentence(scene.narration[eff]);
     bar.innerHTML = `
+      <p class="st-subtitle-line" data-st-subtitle aria-live="polite">${esc(subtitleText)}</p>
       <div class="st-top">
         <div class="st-meta">
           <span class="st-badge">${esc(isHe ? 'סיפור בתלת־ממד' : '3D Story')}</span>
@@ -222,8 +283,10 @@ export function createStoryTheater(
           <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.prev}</span><span class="st-label">${esc(isHe ? 'הקודם' : 'Prev')}</span></button>
           <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? (isHe ? 'השהה' : 'Pause') : (isHe ? 'נגן' : 'Play'))}</button>
           <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(isHe ? 'צלילים ואווירה' : 'Toggle story soundscape')}"><span class="st-symbol" aria-hidden="true">${soundOn ? ST_ICONS.soundOn : ST_ICONS.soundOff}</span><span class="st-label">${esc(soundOn ? (isHe ? 'צליל' : 'Sound On') : (isHe ? 'מושתק' : 'Muted'))}</span></button>
+          <button type="button" class="pt-mini-btn${voiceOn ? ' is-sfx-on' : ''}" data-st-voice aria-pressed="${voiceOn}">${esc(voiceLabel)}</button>
+          <button type="button" class="pt-mini-btn" data-st-labels aria-pressed="${labelsMode !== 'off'}">${esc(labelsText)}</button>
           <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.next}</span><span class="st-label">${esc(isHe ? 'הבא' : 'Next')}</span></button>
-          <button type="button" class="pt-mini-btn" data-st-toggle aria-expanded="${!compact}">${compact ? (isHe ? 'קרא' : 'Read') : (isHe ? 'מזער' : 'Hide')}</button>
+          <button type="button" class="pt-mini-btn" data-st-toggle aria-expanded="${!subtitleMode}">${esc(toggleLabel)}</button>
           <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">${ST_ICONS.close}</span><span class="st-label">${esc(isHe ? 'סיום' : 'Exit')}</span></button>
         </div>
       </div>
@@ -262,7 +325,9 @@ export function createStoryTheater(
     if (!soundOn || !playing) {
       host.stopStoryAmbience?.();
     }
+    currentChunk = '';
     render();
+    startSceneNarration();
   };
 
   const start = (id: StoryId, initialSoundOn?: boolean): void => {
@@ -277,6 +342,7 @@ export function createStoryTheater(
   };
 
   const close = (): void => {
+    stopNarration();
     host.stopStoryAmbience?.();
     if (!spec) {
       syncBodyClasses(false);
@@ -308,11 +374,13 @@ export function createStoryTheater(
     const scene = spec.scenes[sceneIdx]!;
     elapsed += dt;
     syncProgress(elapsed / scene.durationSec);
-    if (elapsed >= scene.durationSec) {
+    const readyToAdvance = elapsed >= scene.durationSec && (!interactive || !voiceOn || !soundOn || narrationDone);
+    if (readyToAdvance) {
       if (sceneIdx + 1 < spec.scenes.length) {
         enterScene(sceneIdx + 1);
       } else {
         playing = false;
+        stopNarration();
         host.stopStoryAmbience?.();
         render();
       }
@@ -324,10 +392,12 @@ export function createStoryTheater(
     soundOn = !soundOn;
     host.setSfxEnabled?.(soundOn);
     if (!soundOn) {
+      stopNarration();
       host.stopStoryAmbience?.();
     } else if (playing) {
       const sc = spec.scenes[sceneIdx]!;
       host.playStoryCue?.(sc.audioCue, sc.id);
+      startSceneNarration();
     }
     render();
   };
@@ -338,6 +408,8 @@ export function createStoryTheater(
       playing = true;
       const sc = spec.scenes[sceneIdx]!;
       if (soundOn) host.playStoryCue?.(sc.audioCue, sc.id);
+      if (narrator?.paused) narrator.resume();
+      else startSceneNarration();
     }
     resumeAfterReading = false;
   };
@@ -345,7 +417,10 @@ export function createStoryTheater(
   const toggleCommentary = (): void => {
     if (commentary.hidden) {
       resumeAfterReading = playing;
-      if (playing) host.stopStoryAmbience?.();
+      if (playing) {
+        narrator?.pause();
+        host.stopStoryAmbience?.();
+      }
       playing = false;
       renderCommentary();
       commentary.hidden = false;
@@ -372,7 +447,10 @@ export function createStoryTheater(
       if (playing && soundOn) {
         const sc = spec.scenes[sceneIdx]!;
         host.playStoryCue?.(sc.audioCue, sc.id);
+        if (!narrationDone && narrator?.paused) narrator.resume();
+        else startSceneNarration();
       } else if (!playing) {
+        narrator?.pause();
         host.stopStoryAmbience?.();
       }
       render();
@@ -403,8 +481,23 @@ export function createStoryTheater(
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn || !spec) return;
     if ('stToggle' in btn.dataset) {
-      compact = !compact;
-      if (compact) closeCommentary(true);
+      subtitleMode = !subtitleMode;
+      compact = false;
+      if (subtitleMode) closeCommentary(true);
+      render();
+      return;
+    }
+    if ('stVoice' in btn.dataset) {
+      voiceOn = !voiceOn;
+      if (voiceOn && playing && soundOn) startSceneNarration();
+      else stopNarration();
+      render();
+      return;
+    }
+    if ('stLabels' in btn.dataset) {
+      labelsMode = labelsMode === 'brief' ? 'on' : labelsMode === 'on' ? 'off' : 'brief';
+      labelLayer.hidden = labelsMode === 'off';
+      if (labelsMode === 'off') for (const el of labelEls) el.hidden = true;
       render();
       return;
     }
@@ -505,7 +598,14 @@ export function createStoryTheater(
   };
 
   const updateLabels = (labels: readonly StoryLabelProjection[]): void => {
-    if (!spec || !labels.length) {
+    if (!spec || !labels.length || labelsMode === 'off') {
+      for (const el of labelEls) el.hidden = true;
+      return;
+    }
+    const briefFade = labelsMode === 'brief'
+      ? (elapsed <= 3.5 ? 1 : Math.max(0, 1 - (elapsed - 3.5) / 0.8))
+      : 1;
+    if (briefFade <= 0.02) {
       for (const el of labelEls) el.hidden = true;
       return;
     }
@@ -602,7 +702,7 @@ export function createStoryTheater(
       slot.h = pillH;
       el.hidden = false;
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-      el.style.opacity = lbl.opacity.toFixed(2);
+      el.style.opacity = (lbl.opacity * briefFade).toFixed(2);
     }
   };
 
@@ -647,16 +747,23 @@ export function createStoryTheater(
       bar.setAttribute('aria-label', next === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
       for (const m of labelMetrics) { m.w = 0; m.h = 0; }
       invalidateObstacles();
+      currentChunk = '';
       if (!commentary.hidden) renderCommentary();
-      if (spec) render();
+      if (spec) {
+        render();
+        if (playing) startSceneNarration();
+      }
     },
     syncSound(on: boolean) {
       if (soundOn === on) return;
       soundOn = on;
-      if (!soundOn) host.stopStoryAmbience?.();
-      else if (spec && playing) {
+      if (!soundOn) {
+        stopNarration();
+        host.stopStoryAmbience?.();
+      } else if (spec && playing) {
         const sc = spec.scenes[sceneIdx];
         if (sc) host.playStoryCue?.(sc.audioCue, sc.id);
+        startSceneNarration();
       }
       if (spec) render();
     },
@@ -672,6 +779,9 @@ export function createStoryTheater(
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', onResize);
       barObserver.disconnect();
+      stopNarration();
+      narrator?.dispose();
+      narrator = null;
       host.stopStoryAmbience?.();
       syncBodyClasses(false);
       labelLayer.remove();

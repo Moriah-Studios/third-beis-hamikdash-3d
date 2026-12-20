@@ -96,6 +96,7 @@ export interface SceneState {
   readonly quality: Quality;
   readonly showPeople?: boolean;
   readonly overheardVoices?: boolean;
+  readonly immersiveUi?: boolean;
   readonly renderer?: 'webgl' | 'webgpu';
   readonly webgpuSupported?: boolean;
   readonly sound: boolean;
@@ -165,6 +166,7 @@ export interface HudActions {
   setQuality(quality: Quality): void;
   setShowPeople?(on: boolean): void;
   setOverheardVoices?(on: boolean): void;
+  setImmersiveUi?(on: boolean): void;
   setRenderer?(mode: 'webgl' | 'webgpu'): void;
   /** Resolves to true when sound plays. */
   toggleSound(): Promise<boolean>;
@@ -415,6 +417,7 @@ function template(lang: Lang): string {
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
     <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
     <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="true">${w('overheardVoicesToggle')}</button>
+    <button type="button" class="hud-button" data-ref="immersiveUi" aria-pressed="true">${w('immersiveUiToggle')}</button>
     <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
     ${iconButton('sound', 'soundOff')}
     <details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>
@@ -486,6 +489,7 @@ function template(lang: Lang): string {
   <p class="hud-card-dim" data-ref="cardDim"></p>
   <p class="hud-card-caption" data-ref="cardCaption"></p>
   <p class="hud-card-source" data-ref="cardSource"></p>
+  <button type="button" class="hud-card-toggle" data-ref="cardToggle" aria-expanded="false" hidden>${w('cardMore')}</button>
 </section>
 
 <section class="hud-stage hud-panel is-compact" data-ref="stage" aria-label="${w('avodahTitle')}" hidden>
@@ -1109,6 +1113,12 @@ export class TempleHUD {
   private drawerOpen = false;
   /** Compact stage bar by default so the 3D ceremony remains unobstructed; click Details to read full narration. */
   private stageExpanded = false;
+  private cardExpanded = false;
+  private helpDismissed = false;
+  private helpTimer = 0;
+  private walkHelpShown = false;
+  private chromeIdleTimer = 0;
+  private readonly interactive = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deterministic') !== '1';
   /** The list that is open, or that a source card returns to. */
   private tab: DrawerTab = 'tour';
   private guideList: GuideList = 'daily';
@@ -1462,6 +1472,12 @@ export class TempleHUD {
       this.element.dataset.camera = film.mode;
       this.ref('modeFilm').setAttribute('aria-pressed', String(film.mode === 'cinematic'));
       this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore'));
+      if (film.mode === 'explore') {
+        if (!this.helpDismissed) this.scheduleHelpDismiss(5000);
+        this.scheduleChromeQuiet();
+      } else {
+        this.wakeChrome();
+      }
     }
     const walkingChanged = this.changed('walking', film.walking);
     if (walkingChanged || modeChanged) {
@@ -1472,6 +1488,12 @@ export class TempleHUD {
         walk.setAttribute('aria-pressed', String(film.walking));
       }
       this.write('help', t(lang, film.walking ? 'walkHelp' : 'help'));
+      if (film.walking && !this.walkHelpShown && this.interactive) {
+        this.walkHelpShown = true;
+        this.helpDismissed = false;
+        this.ref('help').classList.remove('is-dismissed');
+        this.scheduleHelpDismiss(4500);
+      }
     }
     this.syncTime(film.solarHour);
     if (this.changed('timeLive', state.live?.following ?? false)) {
@@ -1505,6 +1527,13 @@ export class TempleHUD {
     const voicesOn = state.overheardVoices ?? false;
     if (this.changed('overheardVoices', voicesOn)) {
       this.ref('overheardVoices').setAttribute('aria-pressed', String(voicesOn));
+    }
+    const immersiveOn = state.immersiveUi ?? true;
+    if (this.changed('immersiveUi', immersiveOn)) {
+      this.element.dataset.ui = immersiveOn ? 'immersive' : 'full';
+      this.ref('immersiveUi').setAttribute('aria-pressed', String(immersiveOn));
+      if (!immersiveOn) this.wakeChrome();
+      else this.scheduleChromeQuiet();
     }
     const rendererMode = state.renderer ?? 'webgl';
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
@@ -1593,6 +1622,9 @@ export class TempleHUD {
     if (momentChanged || followingChanged || livePillChanged) this.syncLive(live, isNight);
     this.syncNightHint(state);
     this.syncCard(chapter, sequence);
+    if (this.drawerOpen || this.overlayOpen || sequence || !immersiveOn || film.mode !== 'explore') {
+      this.wakeChrome();
+    }
   }
 
   dispose(): void {
@@ -1601,6 +1633,8 @@ export class TempleHUD {
     this.liveRowResizeObserver?.disconnect();
     this.compact.removeEventListener('change', this.onCompactChange);
     window.clearTimeout(this.toastTimer);
+    window.clearTimeout(this.helpTimer);
+    window.clearTimeout(this.chromeIdleTimer);
     this.minimap.dispose();
     this.feedback?.dispose();
     this.apps?.dispose();
@@ -1632,11 +1666,72 @@ export class TempleHUD {
       this.element.appendChild(dialog.element);
     }
     for (const node of this.attached) this.element.appendChild(node);
+    if (this.helpDismissed) this.ref('help').classList.add('is-dismissed');
     this.syncMeasuring();
+    this.syncCardExpanded();
     this.bind();
     this.observeStageHeight();
     this.observeLiveRowHeight();
     this.showGuideList(this.guideList);
+  }
+
+  private scheduleHelpDismiss(ms: number): void {
+    if (!this.interactive) return;
+    window.clearTimeout(this.helpTimer);
+    this.helpTimer = window.setTimeout(() => this.dismissHelp(), ms);
+  }
+
+  private dismissHelp(): void {
+    if (this.helpDismissed) return;
+    this.helpDismissed = true;
+    window.clearTimeout(this.helpTimer);
+    this.helpTimer = 0;
+    this.refs.get('help')?.classList.add('is-dismissed');
+  }
+
+  private wakeChrome(): void {
+    window.clearTimeout(this.chromeIdleTimer);
+    this.chromeIdleTimer = 0;
+    this.element.classList.remove('is-chrome-quiet');
+    this.scheduleChromeQuiet();
+  }
+
+  private scheduleChromeQuiet(): void {
+    if (!this.interactive) return;
+    window.clearTimeout(this.chromeIdleTimer);
+    this.chromeIdleTimer = 0;
+    if (
+      this.currentMode !== 'full'
+      || !(this.actions.state.immersiveUi ?? true)
+      || this.film.mode !== 'explore'
+      || this.overlayOpen
+      || Boolean(this.actions.state.sequence)
+      || this.actions.state.studyModalOpen
+    ) {
+      return;
+    }
+    this.chromeIdleTimer = window.setTimeout(() => {
+      this.chromeIdleTimer = 0;
+      if (
+        this.currentMode === 'full'
+        && (this.actions.state.immersiveUi ?? true)
+        && this.film.mode === 'explore'
+        && !this.overlayOpen
+        && !this.actions.state.sequence
+        && !this.actions.state.studyModalOpen
+      ) {
+        this.element.classList.add('is-chrome-quiet');
+      }
+    }, 4500);
+  }
+
+  private syncCardExpanded(): void {
+    const card = this.refs.get('card');
+    const btn = this.refs.get('cardToggle');
+    if (!card || !btn) return;
+    card.classList.toggle('is-expanded', this.cardExpanded);
+    btn.setAttribute('aria-expanded', String(this.cardExpanded));
+    btn.textContent = t(this.lang, this.cardExpanded ? 'cardLess' : 'cardMore');
   }
 
   private publishLiveRowHeight(): void {
@@ -2089,6 +2184,10 @@ export class TempleHUD {
     this.write('cardDim', formatHalachicMetric(content.dimension, this.actions.state.shittah.amahStandard));
     this.write('cardCaption', content.caption);
     this.write('cardSource', content.source);
+    const hasDetails = Boolean(content.dimension || content.caption || content.source);
+    this.ref('cardToggle').hidden = !hasDetails;
+    this.cardExpanded = false;
+    this.syncCardExpanded();
   }
 
   private bind(): void {
@@ -2268,6 +2367,15 @@ export class TempleHUD {
       this.actions.setOverheardVoices?.(next);
       this.actions.refresh();
     });
+    click(this.ref('immersiveUi'), () => {
+      const next = !(this.actions.state.immersiveUi ?? true);
+      this.actions.setImmersiveUi?.(next);
+      this.actions.refresh();
+    });
+    click(this.ref('cardToggle'), () => {
+      this.cardExpanded = !this.cardExpanded;
+      this.syncCardExpanded();
+    });
     choose('renderer', (value) => {
       const next = value === 'webgpu' ? 'webgpu' : 'webgl';
       if (next === 'webgpu' && !this.actions.state.webgpuSupported) {
@@ -2326,7 +2434,35 @@ export class TempleHUD {
       if (this.whatsNew?.isOpen || this.shortcuts?.isOpen) return;
       // On a phone the whole menu is one sheet. Otherwise only the folded controls are.
       if (!target.closest?.(this.compact.matches ? '.hud-menu, .hud-more' : '.hud-extras, .hud-more')) this.setMore(false);
+      if (target.closest?.('.hud-top, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
+      else this.scheduleChromeQuiet();
     }, { signal, capture: true });
+    window.addEventListener('pointermove', (e) => {
+      const target = e.target as Element | null;
+      if (target?.closest?.('.hud-top, .hud-live-row, .temple-minimap')) {
+        this.wakeChrome();
+        return;
+      }
+      if (e.buttons !== 0 && !target?.closest?.('.hud')) {
+        this.dismissHelp();
+        this.scheduleChromeQuiet();
+      }
+    }, { signal, passive: true });
+    window.addEventListener('wheel', (e) => {
+      const target = e.target as Element | null;
+      if (!target?.closest?.('.hud')) {
+        this.dismissHelp();
+        this.scheduleChromeQuiet();
+      }
+    }, { signal, passive: true });
+    window.addEventListener('keydown', (e) => {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code) && !(e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]')) {
+        this.dismissHelp();
+      }
+    }, { signal, passive: true });
+    this.element.addEventListener('focusin', (e) => {
+      if ((e.target as Element | null)?.closest?.('.hud-top, .hud-live-row, .temple-minimap, .hud-card')) this.wakeChrome();
+    }, { signal });
   }
 
   private bindDrawer(signal: AbortSignal): void {
@@ -3018,6 +3154,7 @@ export class TempleHUD {
     this.element.classList.toggle('has-drawer', open);
     this.ref('drawer').inert = !open;
     if (open) {
+      this.wakeChrome();
       this.setMore(false);
       if (!wasOpen) {
         // Move focus into the drawer without drawing a focus ring on the Close button on touch taps.
@@ -3120,6 +3257,7 @@ export class TempleHUD {
 
   /** The lighting, quality, sound, share and export controls, which fold away on narrow screens. */
   private setMore(open: boolean): void {
+    if (open) this.wakeChrome();
     if (open && this.drawerOpen) this.setDrawer(false, false);
     if (open && this.element.classList.contains('has-era-menu')) this.setEraMenu(false);
     this.element.classList.toggle('has-more', open);
@@ -3386,7 +3524,7 @@ export class TempleHUD {
     }
   }
 
-  private toast(message: string, forMs: number): void {
+  toast(message: string, forMs: number): void {
     const toast = this.ref('toast');
     toast.textContent = message;
     toast.classList.add('is-shown');
