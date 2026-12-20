@@ -2995,6 +2995,26 @@ async function checkPass97(vite) {
   console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
 }
 
+async function checkPass107(vite) {
+  console.log('\nPass #107: Tier-3 12/12 Finale (Yehoshua ben Gamla, Beis Garmu & Avtinas, Ben Kamtzar & Yishmael ben Pabi, Nakdimon — 65 Stories / 260 Scenes)');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const laterSrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
+  for (const id of ['yehoshua_ben_gamla_kalpi', 'beis_garmu_avtinas', 'ben_kamtzar_yishmael_pabi', 'nakdimon_twelve_cisterns']) {
+    const st = TANACH_STORIES[id];
+    assert.ok(st && st.scenes.length === 4, 'Missing 4-scene Pass #107 story: ' + id);
+    assert.equal(STORY_COMMENTARIES[id]?.length, 4, id + ' must have 4 commentaries');
+    for (const sc of st.scenes) {
+      assert.ok(laterSrc.includes(sc.id), 'Missing later 3D scene ' + sc.id);
+    }
+  }
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl107 = CHANGELOG_ENTRIES.find(e => e.version === '1.10.6');
+  assert.ok(cl107, 'Missing changelog entry 1.10.6');
+  checkAllHeFields(cl107, 'CHANGELOG 1.10.6');
+  console.log('  PASS  Pass #107 4 new Tier-3 Finale stories (16 scenes, 65 stories / 260 scenes, Tiers 1-3 100% complete), 16 commentaries & pure-HE changelog 1.10.6 verified');
+}
+
 async function checkPass106(vite) {
   console.log('\nPass #106: Tier-3 Wave 9 (David Brings Aron, Dawn Payis Lottery, Queen Helene Nivreshes, Ben Katin Kiyor Wheel — 61 Stories / 244 Scenes)');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -12201,7 +12221,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 57);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 61);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -12214,7 +12234,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [15, 16, 4, 18, 4]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [15, 16, 4, 22, 4]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -12432,6 +12452,7 @@ async function main() {
     await checkPass104(vite);
     await checkPass105(vite);
     await checkPass106(vite);
+    await checkPass107(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

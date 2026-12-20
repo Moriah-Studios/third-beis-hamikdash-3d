@@ -689,6 +689,10 @@ export const LOCALE_FR: LocalePack = {
     terumas_hadeshen_payis: 'La course de la Teroumat HaDéchen et l’institution du Payis',
     helene_golden_nivreshes: 'La Nivréchet d’or et la tablette de Sota de la reine Hélène',
     ben_katin_kiyor_wheel: 'Les douze robinets du Kiyor et la roue de Ben Katin',
+    yehoshua_ben_gamla_kalpi: 'Les lots d’or du Kalpi de Yehochoua ben Gamla',
+    beis_garmu_avtinas: 'Beit Garmou et Beit Avtinas : l’art sacré',
+    ben_kamtzar_yishmael_pabi: 'Ben Kamtsar et Yichmaël ben Pabi',
+    nakdimon_twelve_cisterns: 'Nakdimon ben Gourion et les douze citernes d’eau',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

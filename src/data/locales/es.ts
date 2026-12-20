@@ -816,6 +816,10 @@ export const LOCALE_ES = {
     terumas_hadeshen_payis: 'La carrera de Terumat HaDeshen y el origen del sorteo Payis',
     helene_golden_nivreshes: 'La Nivréshet de oro y la tablilla de Sotá de la reina Helena',
     ben_katin_kiyor_wheel: 'Los doce grifos del Kiyor y la rueda de Ben Katín',
+    yehoshua_ben_gamla_kalpi: 'Las suertes de oro del Kalpi de Yehoshúa ben Gamla',
+    beis_garmu_avtinas: 'Bet Garmu y Bet Avtinas: el arte sagrado',
+    ben_kamtzar_yishmael_pabi: 'Ben Kamtzar e Ishmael ben Pabi',
+    nakdimon_twelve_cisterns: 'Nakdimón ben Gurión y las doce cisternas de agua',
   },
 
   festivals: {

@@ -818,6 +818,10 @@ export const LOCALE_RU = {
     terumas_hadeshen_payis: 'Состязание за Трумат а-Дешен и установление жребия Паис',
     helene_golden_nivreshes: 'Золотая ниврешет и табличка Соты царицы Элени',
     ben_katin_kiyor_wheel: 'Двенадцать кранов Кийора и колесо Бен Катина',
+    yehoshua_ben_gamla_kalpi: 'Золотые жребии в Кальпи Йеошуа бен Гамлы',
+    beis_garmu_avtinas: 'Бейт Гарму и Бейт Автинас: священное мастерство',
+    ben_kamtzar_yishmael_pabi: 'Бен Камцар и Ишмаэль бен Паби',
+    nakdimon_twelve_cisterns: 'Накдимон бен Гурион и двенадцать водоёмов',
   },
 
   festivals: {

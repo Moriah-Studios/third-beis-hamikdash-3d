@@ -447,6 +447,331 @@ export const LATER_EXTRA_STORIES = {
     ],
   },
 
+  yehoshua_ben_gamla_kalpi: {
+    id: 'yehoshua_ben_gamla_kalpi',
+    title: { en: 'Yehoshua ben Gamla’s Golden Kalpi Lots', he: 'גורלות הזהב בקלפי של יהושע בן גמלא' },
+    sourceBadge: { en: 'Mishnah Yoma 3:9 · Yoma 37a · Bava Basra 21a', he: 'משנה יומא ג׳, ט׳ · יומא ל״ז ע״א · בבא בתרא כ״א ע״א' },
+    // The Mishnah says only “Ben Gamla”. The Bartenura there names him as Yehoshua ben Gamla, who made the lots when he became Kohen Gadol.
+    scenes: [
+      {
+        id: 'gamla_boxwood_lots',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Two Lots of Boxwood', he: '״של אשכרוע היו״' },
+        narration: {
+          en: 'In the east of the Azarah, north of the Mizbeach, stands a wooden urn, the Kalpi. Inside it are the two lots of Yom Kippur. In the days of Shimon HaTzaddik, and for years after him, they are plain boxwood, called eshkeroa.',
+          he: 'במזרח העזרה, מצפון למזבח, עומדת הקלפי, כלי של עץ, ובה שני הגורלות של יום הכיפורים. בימי שמעון הצדיק, ועוד שנים אחריו, הגורלות עשויים עץ פשוט: ״של אשכרוע היו״.',
+        },
+        citation: { en: 'Mishnah Yoma 3:9 · Yoma 37a, 39a', he: 'משנה יומא ג׳, ט׳ · יומא ל״ז ע״א, ל״ט ע״א' },
+        sourceId: 'kalpi_goralos',
+        glide: [
+          { t: 0, pos: [15.8, 21.8, -11.5], target: [6.5, 18.2, -15.5], fov: 54 },
+          { t: 10, pos: [12.5, 20.4, -12], target: [6.5, 18.4, -15.7], fov: 50 },
+        ],
+      },
+      {
+        id: 'gamla_golden_lots',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Ben Gamla Makes Them of Gold', he: '״ועשאן בן גמלא של זהב״' },
+        narration: {
+          en: 'When Yehoshua ben Gamla becomes Kohen Gadol, he has two new lots made of gold to honor the Avodah of Yom Kippur. One says “LaHashem” and the other “LaAzazel”. The Mishnah says that he was remembered with praise.',
+          he: 'כשנתמנה יהושע בן גמלא לכהן גדול הוא עושה שני גורלות חדשים של זהב, לכבוד עבודת יום הכיפורים. על האחד כתוב ״לה׳״ ועל האחר ״לעזאזל״. ״והיו מזכירין אותו לשבח״.',
+        },
+        citation: { en: 'Mishnah Yoma 3:9, Bartenura · Yoma 37a', he: 'משנה יומא ג׳, ט׳ וברטנורא · יומא ל״ז ע״א' },
+        sourceId: 'kalpi_goralos',
+        glide: [
+          { t: 0, pos: [11.5, 22.5, -4], target: [6.5, 18.2, -15.5], fov: 54 },
+          { t: 10, pos: [9.2, 20.6, -9.2], target: [6.5, 18.6, -15.8], fov: 50 },
+        ],
+      },
+      {
+        id: 'gamla_yom_kippur_draw',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'Both Hands Into the Kalpi', he: '״טרף בקלפי והעלה שני גורלות״' },
+        narration: {
+          en: 'On Yom Kippur the Kohen Gadol, in Bigdei Lavan, stands before the two goats. The Segan is at his right and the Rosh Beis Av at his left. He stirs the Kalpi so that he cannot choose, and quickly brings up both lots together, one in each hand.',
+          he: 'ביום הכיפורים עומד הכהן הגדול בבגדי לבן לפני שני השעירים, הסגן מימינו וראש בית אב משמאלו. הוא טורף בקלפי, כדי שלא יתכוון לבחור, ומעלה את שני הגורלות יחד, אחד בכל יד.',
+        },
+        citation: { en: 'Mishnah Yoma 3:9, 4:1 · Yoma 39a', he: 'משנה יומא ג׳, ט׳, ד׳, א׳ · יומא ל״ט ע״א' },
+        sourceId: 'kalpi_goralos',
+        glide: [
+          { t: 0, pos: [14.5, 23.5, -4.5], target: [6.5, 18, -15], fov: 54 },
+          { t: 10, pos: [11.8, 21, -8], target: [6.5, 18.4, -15.6], fov: 50 },
+        ],
+      },
+      {
+        id: 'gamla_torah_schools',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'A Teacher for Every Child', he: '״זכור אותו האיש לטוב״' },
+        narration: {
+          en: 'The Gemara praises Yehoshua ben Gamla even more for the children. He had teachers placed in every province and every town, and children began at age six or seven. Without him, Torah would have been forgotten from Israel. Here the teachers and children are shown in Ezras Nashim.',
+          he: 'שבח גדול עוד יותר נאמר עליו בזכות הילדים: ״זכור אותו האיש לטוב, ויהושע בן גמלא שמו, שאלמלא הוא נשתכח תורה מישראל״. הוא תיקן שיושיבו מלמדי תינוקות בכל מדינה ובכל עיר, מגיל שש או שבע. כאן הם נראים בעזרת נשים.',
+        },
+        citation: { en: 'Bava Basra 21a', he: 'בבא בתרא כ״א ע״א' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [91, 14.5, 31], target: [78, 7.8, 18.5], fov: 54 },
+          { t: 10, pos: [85.5, 11.2, 27], target: [78, 8, 18.5], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  beis_garmu_avtinas: {
+    id: 'beis_garmu_avtinas',
+    title: { en: 'Beis Garmu & Beis Avtinas: Sacred Craft', he: 'בית גרמו ובית אבטינס — אומני הקודש' },
+    sourceBadge: { en: 'Mishnah Yoma 3:11 · Yoma 38a', he: 'משנה יומא ג׳, י״א · יומא ל״ח ע״א' },
+    // Middos 1:6 puts the chamber of the Lechem HaPanim makers in Beis HaMoked. The oven is staged on the southern floor of the Azarah, where the camera has room.
+    // Yoma 38a: both families came back when their pay was doubled (“כפלו להם שכרן ובאו”). They did not refuse it.
+    scenes: [
+      {
+        id: 'garmu_lechem_bakery',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Bread of Beis Garmu', he: 'מעשה לחם הפנים של בית גרמו' },
+        narration: {
+          en: 'Beis Garmu bake the Lechem HaPanim, shown here on the southern side of the Azarah. Each loaf has an open shape with raised sides. Others can bake it, but only Beis Garmu know how to take it out of the oven without breaking it, and their bread does not grow moldy.',
+          he: 'בית גרמו אופים את לחם הפנים, וכאן הם נראים בדרום העזרה. כל לחם עשוי כתיבה פרוצה, ודפנותיו זקופות. אחרים יודעים לאפות כמותם, אך רק בית גרמו יודעים לרדות את הלחם מן התנור בלי שיישבר. ״הללו אין פיתן מתעפשת״.',
+        },
+        citation: { en: 'Yoma 38a · Mishnah Yoma 3:11, Bartenura · Menachos 94a–b', he: 'יומא ל״ח ע״א · משנה יומא ג׳, י״א וברטנורא · מנחות צ״ד ע״א–ע״ב' },
+        sourceId: 'lechem_hapanim',
+        glide: [
+          { t: 0, pos: [-1, 22.5, 53], target: [9.5, 17.8, 45], fov: 54 },
+          { t: 10, pos: [2.2, 20.2, 50], target: [9.5, 17.8, 45], fov: 52 },
+        ],
+      },
+      {
+        id: 'avtinas_ketores_chamber',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Smoke That Rises Straight as a Rod', he: '״מתמר ועולה כמקל״' },
+        narration: {
+          en: 'In their upper chamber above the Water Gate, Beis Avtinas grind and blend the eleven spices of the Ketores. They also know the herb called ma’aleh ashan, which makes smoke rise. With it, the smoke goes up straight as a rod and does not scatter to the sides.',
+          he: 'בעליית בית אבטינס שמעל שער המים שוחקים ומפטמים את אחד עשר סממני הקטורת. הם מכירים גם את העשב ״מעלה עשן״, ובזכותו עשן הקטורת ״מתמר ועולה כמקל״, ואינו מתפזר לכאן ולכאן.',
+        },
+        citation: { en: 'Yoma 19a, 38a · Krisos 6a', he: 'יומא י״ט ע״א, ל״ח ע״א · כריתות ו׳ ע״א' },
+        sourceId: 'avodah_ketores',
+        glide: [
+          { t: 0, pos: [-20, 42.8, 43.5], target: [-19, 39.8, 64], fov: 46 },
+          { t: 10, pos: [-19.4, 41.2, 49.5], target: [-18.8, 39.8, 64], fov: 46 },
+        ],
+      },
+      {
+        id: 'artisans_return_humility',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Why They Would Not Teach', he: '״מה ראיתם שלא ללמד?״' },
+        narration: {
+          en: 'The Sages bring craftsmen from Alexandria, but they cannot match the work. The Sages double the pay, and both families return. Asked why they will not teach, they answer: “Our fathers knew that this House will be destroyed. An unworthy person might learn the craft and use it for avodah zarah.”',
+          he: 'חכמים מביאים אומנים מאלכסנדריה, ואלה אינם מצליחים כמותם. ״כפלו להם שכרן ובאו״, ושתי המשפחות חוזרות למקומן. ״מה ראיתם שלא ללמד?״ והן משיבות: יודעים היו בבית אבא שבית זה עתיד ליחרב, ״שמא ילמוד אדם שאינו מהוגן״ וישתמש בכך לעבודה זרה.',
+        },
+        citation: { en: 'Yoma 38a · Mishnah Yoma 3:11', he: 'יומא ל״ח ע״א · משנה יומא ג׳, י״א' },
+        sourceId: 'sheni_azarah_six_chambers',
+        glide: [
+          { t: 0, pos: [16.5, 23, 56.5], target: [8.3, 17.8, 48.5], fov: 54 },
+          { t: 10, pos: [14.5, 21, 53.8], target: [8.3, 17.8, 48.5], fov: 52 },
+        ],
+      },
+      {
+        id: 'artisans_pure_children',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Clean Before Hashem and Israel', he: '״והייתם נקיים מה׳ ומישראל״' },
+        narration: {
+          en: 'For this both families are praised. Fine bread was never found in the hands of Beis Garmu’s children, so that nobody would say they ate from the Lechem HaPanim. No bride of Beis Avtinas wore perfume, so that nobody would suspect her of using the Ketores.',
+          he: 'ועל דבר זה מזכירים אותם לשבח: ״מעולם לא נמצאת פת נקיה ביד בניהם״ של בית גרמו, שלא יאמרו שהם ניזונים מלחם הפנים. ומעולם לא יצאה כלה מבושמת מבית אבטינס, שלא יאמרו שהיא מתבשמת מן הקטורת.',
+        },
+        citation: { en: 'Yoma 38a · Bamidbar 32:22', he: 'יומא ל״ח ע״א · במדבר ל״ב, כ״ב' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [86, 13.5, -3.5], target: [78, 7.8, -18], fov: 54 },
+          { t: 10, pos: [81.8, 10.8, -8], target: [78, 7.8, -18], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  ben_kamtzar_yishmael_pabi: {
+    id: 'ben_kamtzar_yishmael_pabi',
+    title: { en: 'Ben Kamtzar & Yishmael ben Pabi', he: 'בן קמצר וישמעאל בן פאבי' },
+    sourceBadge: { en: 'Mishnah Yoma 3:11 · Yoma 38a–b · Pesachim 57a', he: 'משנה יומא ג׳, י״א · יומא ל״ח ע״א–ע״ב · פסחים נ״ז ע״א' },
+    // Pesachim 57a: the Azarah itself called for Yishmael ben Piachi to come in and serve. The lament “אוי לי” about his household is Abba Shaul ben Batnis’s.
+    scenes: [
+      {
+        id: 'kamtzar_four_quills',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Four Pens, One Word', he: 'ארבעה קולמוסים בין אצבעותיו' },
+        narration: {
+          en: 'Ben Kamtzar holds four pens between his fingers and writes a word of four letters all at once. The Bartenura explains that he wrote the four-letter Name this way. He would not teach his skill to others. When the Sages asked him why, he had no answer.',
+          he: 'בן קמצר נוטל ארבעה קולמוסים בין אצבעותיו, וכותב תיבה של ארבע אותיות בבת אחת. הברטנורא מפרש שכך כתב את השם בן ארבע האותיות. הוא לא רצה ללמד את מעשה הכתב. אמרו לו ״מה ראית שלא ללמד?״, ולא מצא תשובה לדבריו.',
+        },
+        citation: { en: 'Mishnah Yoma 3:11, Bartenura · Yoma 38b', he: 'משנה יומא ג׳, י״א וברטנורא · יומא ל״ח ע״ב' },
+        sourceId: 'tzitz',
+        glide: [
+          { t: 0, pos: [120.5, 12.5, -17.5], target: [112, 8, -22.5], fov: 54 },
+          { t: 10, pos: [117, 10.2, -20.8], target: [112, 8.2, -22.8], fov: 46 },
+        ],
+      },
+      {
+        id: 'pabi_avodah_integrity',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'A Tunic Given to the Public', he: 'כתונת של מאה מנה' },
+        narration: {
+          en: 'The mother of Yishmael ben Pabi made him a tunic worth a hundred maneh. He wore it for his own part of the Avodah and gave it to the public. The Azarah itself called for him to enter and serve. Yet Abba Shaul ben Batnis laments over his household, whose servants beat the people with sticks.',
+          he: 'אמו של ישמעאל בן פאבי עשתה לו כתונת של מאה מנה. הוא עבד בה עבודת יחיד ומסרה לציבור. העזרה עצמה צווחה: ״שאו שערים ראשיכם ויכנס ישמעאל״. ועם זאת קונן אבא שאול בן בטנית על ביתו: ״אוי לי מאגרופן״, כי עבדיהם חובטים את העם במקלות.',
+        },
+        citation: { en: 'Yoma 35b · Pesachim 57a', he: 'יומא ל״ה ע״ב · פסחים נ״ז ע״א' },
+        sourceId: 'kohen_gadol',
+        glide: [
+          { t: 0, pos: [21.6, 18.8, 13.8], target: [21.0, 16.2, 21.0], fov: 52 },
+          { t: 10, pos: [21.4, 18.0, 15.0], target: [21.0, 16.0, 21.0], fov: 48 },
+        ],
+      },
+      {
+        id: 'sages_measure_legacy',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Two Lists in the Mishnah', he: 'אלו לשבח ואלו לגנאי' },
+        narration: {
+          en: 'Here the Sages sit facing Sha’ar Nikanor and study two lists. Ben Gamla, Ben Katin, Monbaz, Helene and Nikanor gave to the Beis HaMikdash and are praised. The second list names those who would not teach. The Gemara says that the others found an answer, but Ben Kamtzar did not.',
+          he: 'כאן נראים חכמים יושבים מול שער ניקנור ולומדים שתי רשימות. בן גמלא, בן קטין, מונבז, הילני וניקנור הידרו את המקדש ונזכרים לשבח. ״ואלו לגנאי״: אלה שלא רצו ללמד. ״כולן מצאו תשובה לדבריהם, בן קמצר לא מצא תשובה לדבריו״.',
+        },
+        citation: { en: 'Mishnah Yoma 3:9–11 · Yoma 38a–b', he: 'משנה יומא ג׳, ט׳–י״א · יומא ל״ח ע״א–ע״ב' },
+        sourceId: 'sheni_nikanor_doors',
+        glide: [
+          { t: 0, pos: [76, 14.5, -24], target: [32, 12.5, 0], fov: 56 },
+          { t: 10, pos: [67, 12, -19], target: [32, 12.5, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'zecher_tzaddik_livrachah',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The Memory of the Righteous', he: '״זכר צדיק לברכה״' },
+        narration: {
+          en: 'Afternoon light comes through Sha’ar Nikanor and falls on the fifteen round steps. Of those who gave to honor the Beis HaMikdash, the Mishnah says: “Zecher tzaddik livrachah”, the memory of the righteous is for a blessing. Whoever mentions a tzaddik should bless him.',
+          he: 'אור אחר הצהריים בוקע משער ניקנור ונופל על חמש עשרה המעלות העגולות. על הראשונים, שנתנו והידרו, נאמר במשנה: ״זכר צדיק לברכה״. וכל המזכיר את הצדיק נותן לו ברכה.',
+        },
+        citation: { en: 'Mishnah Yoma 3:11 · Yoma 37a, 38b · Mishlei 10:7', he: 'משנה יומא ג׳, י״א · יומא ל״ז ע״א, ל״ח ע״ב · משלי י׳, ז׳' },
+        sourceId: 'sheni_nikanor_fifteen_steps',
+        glide: [
+          { t: 0, pos: [88, 15, 6], target: [30, 14, 0], fov: 54 },
+          { t: 10, pos: [74, 11.5, 2.5], target: [30, 14, 0], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  nakdimon_twelve_cisterns: {
+    id: 'nakdimon_twelve_cisterns',
+    title: { en: 'Nakdimon ben Gurion & the Twelve Water Cisterns', he: 'נקדימון בן גוריון ושנים־עשר מעיינות המים' },
+    sourceBadge: { en: 'Ta’anis 19b–20a · Avos deRabbi Nosson 6', he: 'תענית י״ט ע״ב–כ׳ ע״א · אבות דרבי נתן ו׳' },
+    // The Gemara does not say where the twelve cisterns were. They are staged on the southern plaza of Har HaBayis.
+    scenes: [
+      {
+        id: 'nakdimon_parched_pilgrims',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'Water for the Olei Regel', he: '״הלויני שתים עשרה מעיינות מים״' },
+        narration: {
+          en: 'All Israel comes up to Jerusalem for the festival, and there is no water to drink. Nakdimon ben Gurion goes to an official and borrows twelve cisterns of water for the pilgrims. He promises to return twelve cisterns of water by a set day, or to pay twelve talents of silver.',
+          he: 'כל ישראל עולים לרגל לירושלים, ואין להם מים לשתות. נקדימון בן גוריון הולך אצל הגמון אחד ולווה ממנו שתים עשרה מעיינות מים לעולי הרגל. הוא מתחייב להשיב לו מים כנגדם עד יום קבוע, או לשלם שתים עשרה כיכר כסף.',
+        },
+        citation: { en: 'Ta’anis 19b', he: 'תענית י״ט ע״ב' },
+        sourceId: 'bor_hagolah_cisterns',
+        glide: [
+          { t: 0, pos: [107, 9.5, 143], target: [100, 2, 122], fov: 54 },
+          { t: 10, pos: [103, 6.8, 138], target: [100, 2.2, 122], fov: 54 },
+        ],
+      },
+      {
+        id: 'nakdimon_creditor_deadline',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“I Still Have Time Today”', he: '״עדיין יש לי שהות ביום״' },
+        narration: {
+          en: 'The day arrives, and no rain has fallen. In the morning, at noon and again in the afternoon the official demands his water or his silver. Each time Nakdimon answers that the day is not over. The official laughs: “All year there was no rain, and now it will rain?”',
+          he: 'הגיע הזמן, ולא ירדו גשמים. בשחרית, בצהריים ובמנחה תובע ההגמון את המים או את הכסף, ונקדימון משיב: ״עדיין יש לי שהות ביום״. ההגמון לועג לו: ״כל השנה כולה לא ירדו גשמים, ועכשיו ירדו גשמים?!״',
+        },
+        citation: { en: 'Ta’anis 19b–20a', he: 'תענית י״ט ע״ב–כ׳ ע״א' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [91, 8, 139], target: [100.5, 2.2, 126.5], fov: 54 },
+          { t: 10, pos: [95, 5.8, 135], target: [100.5, 2.4, 126.5], fov: 50 },
+        ],
+      },
+      {
+        id: 'nakdimon_mikdash_prayer',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“For Your Honor I Did It”', he: '״אלא לכבודך עשיתי״' },
+        narration: {
+          en: 'Nakdimon enters the Beis HaMikdash in sorrow, wraps himself and prays. Here he is shown in Ezras Nashim. “Master of the Universe, it is known before You that I did not do this for my own honor or for my father’s house, but for Your honor, so that the pilgrims would have water!”',
+          he: 'נקדימון נכנס לבית המקדש כשהוא עצוב, מתעטף ועומד בתפילה. כאן הוא נראה בעזרת נשים. ״רבונו של עולם! גלוי וידוע לפניך שלא לכבודי עשיתי, ולא לכבוד בית אבא עשיתי, אלא לכבודך עשיתי, שיהו מים מצויין לעולי רגלים״.',
+        },
+        citation: { en: 'Ta’anis 20a', he: 'תענית כ׳ ע״א' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [109, 12.5, 21], target: [92, 8.8, 13.5], fov: 54 },
+          { t: 10, pos: [102, 10, 18], target: [90, 9, 13.5], fov: 52 },
+        ],
+      },
+      {
+        id: 'nakdimon_rain_and_sun',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Rain, and Then the Sun', he: '״נתפזרו העבים וזרחה החמה״' },
+        narration: {
+          en: 'At once rain falls, and the twelve cisterns fill and overflow. The official claims that the sun has already set and the rain is his. Nakdimon goes back into the Beis HaMikdash and prays again. The clouds part and the sun shines: the day is not over. For this he is called Nakdimon.',
+          he: 'מיד יורדים גשמים, עד שנתמלאו שתים עשרה המעיינות והותירו. ההגמון טוען: כבר שקעה חמה, והגשמים ברשותי ירדו. נקדימון חוזר ונכנס לבית המקדש ומתפלל שוב. ״מיד נתפזרו העבים וזרחה החמה״. לכן נקרא שמו נקדימון, ״שנקדרה חמה בעבורו״.',
+        },
+        citation: { en: 'Ta’anis 20a · Avos deRabbi Nosson 6', he: 'תענית כ׳ ע״א · אבות דרבי נתן ו׳' },
+        sourceId: 'bor_hagolah_cisterns',
+        glide: [
+          { t: 0, pos: [114, 12, 141], target: [100, 3, 122], fov: 54 },
+          { t: 10, pos: [107, 8.5, 137], target: [100, 3.6, 122], fov: 54 },
+        ],
+      },
+    ],
+  },
+
   sanhedrin_gazis: {
     id: 'sanhedrin_gazis',
     title: {

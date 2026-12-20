@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.6',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Second Temple Stories: Yehoshua ben Gamla’s Golden Lots, Beis Garmu & Beis Avtinas, Ben Kamtzar & Yishmael ben Pabi, and Nakdimon’s Twelve Cisterns',
+      he: 'ארבעה סיפורי בית שני חדשים בתלת־ממד: גורלות הזהב של יהושע בן גמלא, בית גרמו ובית אבטינס, בן קמצר וישמעאל בן פאבי, ושנים־עשר מעיינות נקדימון',
+    },
+    en: [
+      'Yehoshua ben Gamla’s Golden Kalpi Lots: compare the earlier boxwood lots with the gleaming solid-gold Yom Kippur lots he fashioned, watch the Kohen Gadol draw both lots simultaneously, and honor his ordinance establishing Torah teachers for children in every town.',
+      'Beis Garmu & Beis Avtinas — Artisans of Sacred Craft: step inside the Lechem HaPanim bakery and the upper incense chamber of Beis Avtinas over the Water Gate where straight-rising Ketores was compounded, learning why both families guarded their craft and kept their households above suspicion.',
+      'Ben Kamtzar & Yishmael ben Pabi: reflect beside Sha’ar Nikanor on Ben Kamtzar’s four-quill stroke, Yishmael ben Pabi’s linen tunic donated to the public, and the Mishnah’s enduring teaching that the memory of the righteous is for a blessing.',
+      'Nakdimon ben Gurion & the Twelve Water Cisterns: witness thirsty festival pilgrims on the southern plaza, Nakdimon’s quiet prayer inside the Beis HaMikdash, the sudden rain filling all twelve cisterns to overflowing, and the sun shining forth through the clouds before sunset.',
+    ],
+    he: [
+      'גורלות הזהב בקלפי של יהושע בן גמלא: השוו בין גורלות עץ האשכרוע הקדומים לגורלות הזהב שתרם ליום הכיפורים, צפו בכהן הגדול טורף בקלפי ומעלה את שני הגורלות כאחד, והכירו את תקנתו להושיב מלמדי תינוקות בכל עיר ועיר.',
+      'בית גרמו ובית אבטינס — אומני הקודש: היכנסו אל אפיית לחם הפנים השלם ואל עליית בית אבטינס שמעל שער המים שבה פוטמה הקטורת העולה זקופה כמקל, ולמדו מדוע שמרו שתי המשפחות על סוד מלאכתן ונקיות בתיהן.',
+      'בן קמצר וישמעאל בן פאבי: התבוננו לצד שער ניקנור בכתיבת ארבעת הקולמוסים של בן קמצר, בכתונת המאה מנה שמסר ישמעאל בן פאבי לציבור, ובדברי המשנה כי זכר צדיק לברכה.',
+      'נקדימון בן גוריון ושנים־עשר מעיינות המים: צפו בעולי הרגל הצמאים ברחבה הדרומית, בתפילתו השקטה של נקדימון במקדש, בגשמי הברכה הממלאים את שנים־עשר המעיינות עד שפתם, ובחמה שנקדה מבעד לעבים.',
+    ],
+  },
+  {
     version: '1.10.5',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

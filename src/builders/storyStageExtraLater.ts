@@ -4978,24 +4978,26 @@ function heleneHoistDisc(stage: Staging) {
 }
 
 /** Solve a two-link reach in torso space, keeping the elbow down and outside the robe. */
-function rightHandReach(rig: DetailedHumanRig) {
-  const upper = rig.rightForearm.position.length();
+function handReach(rig: DetailedHumanRig, left = false) {
+  const arm = left ? rig.leftArm : rig.rightArm;
+  const forearm = left ? rig.leftForearm : rig.rightForearm;
+  const upper = forearm.position.length();
   const lower = rig.handHold.position.length();
   const down = new THREE.Vector3(0, -1, 0);
   const palm = rig.handHold.position.clone().normalize();
   const direction = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3();
   const inverse = new THREE.Quaternion();
   return (x: number, y: number, z: number) => {
-    direction.set(x, y, z).sub(rig.rightArm.position);
+    direction.set(x, y, z).sub(arm.position);
     const distance = THREE.MathUtils.clamp(direction.length(), Math.abs(upper - lower) + 0.001, upper + lower - 0.001);
     direction.normalize();
     const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
-    elbow.set(-0.55, -1, 0.25).projectOnPlane(direction).setLength(Math.sqrt(Math.max(0, upper ** 2 - along ** 2)))
+    elbow.set(left ? 0.55 : -0.55, -1, 0.25).projectOnPlane(direction).setLength(Math.sqrt(Math.max(0, upper ** 2 - along ** 2)))
       .addScaledVector(direction, along);
     wrist.copy(direction).multiplyScalar(distance).sub(elbow).normalize();
-    rig.rightArm.quaternion.setFromUnitVectors(down, elbow.normalize());
-    wrist.applyQuaternion(inverse.copy(rig.rightArm.quaternion).invert());
-    rig.rightForearm.quaternion.setFromUnitVectors(palm, wrist);
+    arm.quaternion.setFromUnitVectors(down, elbow.normalize());
+    wrist.applyQuaternion(inverse.copy(arm.quaternion).invert());
+    forearm.quaternion.setFromUnitVectors(palm, wrist);
   };
 }
 
@@ -5004,7 +5006,7 @@ function heleneSunriseFlash(stage: Staging) {
   for (const s of SIGNS) for (let i = 0; i < 4; i++) {
     const z = s * (21 + i % 2 * 3);
     const viewer = stage.actor(i % 2 ? 'pilgrim_herodian' : 'kohen_white', [-24 + 4.6 * i, AZARAH_FLOOR, z], [30, z], 'idle');
-    const reach = rightHandReach(viewer);
+    const reach = handReach(viewer);
     stage.animate((_, time) => {
       const lift = ease((time - 0.12 * i) / 1.3);
       reach(lerp(-0.23, -0.02, lift), lerp(0.02, 0.79, lift), 0.15 + 0.28 * Math.sin(lift * Math.PI));
@@ -5167,7 +5169,7 @@ function katinMuchni(stage: Staging, raise: boolean) {
   });
   for (const s of SIGNS) {
     const rig = stage.actor('kohen_white', [-35 + s * 3.25, AZARAH_FLOOR, 22.8], [-35, 22.8], 'idle');
-    const reach = rightHandReach(rig);
+    const reach = handReach(rig);
     const handle = new THREE.Vector3();
     stage.animate(() => {
       // Transform the handle into the actor's space after the wheel and idle pose have updated.
@@ -5196,7 +5198,486 @@ function katinMuchni(stage: Staging, raise: boolean) {
   });
 }
 
+// Yoma 3:9–11 and Ta'anis 19b–20a. Stage anchors are in amos, prop profiles in metres.
+const gamlaLabel = { en: 'Yehoshua ben Gamla', he: 'יהושע בן גמלא' };
+const nakdimonLabel = { en: 'Nakdimon ben Gurion', he: 'נקדימון בן גוריון' };
+const HAR_HABAYIS_FLOOR = 0.04;
+
+function turned(p: PropModel, finish: Finish, profile: number[][], x = 0, z = 0) {
+  p.add(finish, new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 24).translate(x, 0, z));
+}
+
+// Keep a tool upright while following the animated palm, including during the host's idle sway.
+function carry(stage: Staging, rig: DetailedHumanRig, prop: THREE.Group, left = false) {
+  const wrist = left ? rig.leftForearm : rig.rightForearm;
+  stage.grip(prop, wrist);
+  prop.position.copy(rig.handHold.position);
+  const facing = new THREE.Quaternion();
+  stage.animate(() => {
+    wrist.getWorldQuaternion(prop.quaternion).invert().multiply(rig.root.getWorldQuaternion(facing));
+  });
+}
+
+function gamlaLots(stage: Staging, mode: 'wood' | 'gift' | 'draw') {
+  const p = new PropModel();
+  turned(p, 'stonePale', [[0, 0], [.38, 0], [.38, .09], [.23, .15], [.2, .59], [.34, .66], [.34, .71], [0, .71]]);
+  for (let i = 0; i < 12; i++) {
+    const a = i * TAU / 12;
+    p.rod('stone', [.22 * Math.cos(a), .15, .22 * Math.sin(a)], [.2 * Math.cos(a), .59, .2 * Math.sin(a)], .025);
+  }
+  turned(p, 'cedar', [[0, .71], [.23, .71], [.34, .88], [.32, 1.04], [.35, 1.08], [.30, 1.08], [.28, .89], [.2, .76], [0, .76]]);
+  for (const h of [.87, 1.055]) p.add('endgrain', new THREE.TorusGeometry(.333, .014, 6, 32).rotateX(Math.PI / 2).translate(0, h, 0));
+  stage.put(p.finish('Carved pedestal and open Kalpi'), [6.5, AZARAH_FLOOR, -15]);
+  const gift = mode === 'gift';
+  const priest = stage.actor(gift ? 'kohen_gadol_zahav' : 'kohen_gadol_lavan',
+    [6.5, AZARAH_FLOOR, -16.2], [6.5, -15], 'idle', gift ? gamlaLabel : undefined);
+  for (const s of SIGNS) {
+    stage.actor('kohen_white', [6.5 + s * 2.2, AZARAH_FLOOR, -16], [6.5, -15], 'idle',
+      s < 0 ? { en: 'Segan', he: 'סגן' } : { en: 'Rosh Beis Av', he: 'ראש בית אב' });
+    if (!gift) stage.put(kedarGoat(), [s < 0 ? 6.5 : 9, AZARAH_FLOOR, -11.5], Math.PI + s * .17);
+    if (mode !== 'wood') {
+      stage.host.place('kohen_white', 6.5 + s * 3.6, -14, 6.5, -15, 'idle', { elder: gift, fixedY: AZARAH_FLOOR });
+    }
+    const tablet = new PropModel();
+    tablet.box(mode === 'wood' ? 'parchment' : 'gold', [.15, .19, .037], [0, .05, 0]);
+    for (let i = 0; i < (s < 0 ? 2 : 4); i++) {
+      tablet.box('bronze', [.095 - i * .009, .009, .002], [0, .105 - .026 * i, .019]);
+    }
+    const lot = tablet.finish(mode === 'wood' ? 'Boxwood lot' : 'Engraved gold lot');
+    if (mode === 'wood') {
+      stage.put(lot, [6.5 + s * .32, AZARAH_FLOOR + 1.99, -15.43]).rotation.x = -.42;
+      continue;
+    }
+    const reach = handReach(priest, s > 0);
+    stage.animate((_, time) => {
+      const dip = gift ? 0 : ease(time / 1.6) - ease((time - 2) / 2.2);
+      priest.torso.rotation.x = .34 * dip;
+      reach(s * (.19 - .07 * dip), .93 - .61 * dip, .36 + .15 * dip);
+      lot.visible = gift || time >= 1.65;
+    });
+    carry(stage, priest, lot, s > 0);
+  }
+  if (mode !== 'wood') radiance(stage, [6.5, AZARAH_FLOOR + 3.65, -15.4], 1.4, .74, .36);
+}
+
+function childListener(stage: Staging, x: number, z: number, tx: number, tz: number) {
+  const child = stage.actor('pilgrim_herodian', [x, NASHIM_FLOOR, z], [tx, tz], 'idle');
+  child.root.scale.setScalar(.72);
+  stage.animate(t => { child.head.rotation.x = -.12 + .05 * Math.sin(t + x); });
+}
+
+function cedarSeat(stage: Staging, x: number, z: number, yaw = 0) {
+  const bench = new PropModel();
+  bench.box('endgrain', [.83, .075, .38], [0, .405, 0]);
+  for (const s of SIGNS) bench.box('cedar', [.085, .37, .32], [s * .31, .185, 0]);
+  stage.put(bench.finish('Cedar bench'), [x, NASHIM_FLOOR, z], yaw);
+}
+
+function gamlaSchools(stage: Staging) {
+  for (const i of [-1, 0, 1]) {
+    const x = 78 + i * 2;
+    cedarSeat(stage, x, 18);
+    const teacher = stage.actor('tanna_sage', [x, NASHIM_FLOOR, 18], [x, 22], 'seated_watch', i ? undefined : gamlaLabel);
+    const scroll = stage.grip(buildSeferTorahProp(true), teacher.torso);
+    scroll.position.set(0, .15, .39);
+    scroll.rotation.x = -1.22;
+    stage.animate(t => { teacher.head.rotation.y = .29 * Math.sin(.8 * t + i); });
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i - 2.5) * .42;
+    childListener(stage, 78 + 5 * Math.sin(a), 18 + 4 * Math.cos(a), 78, 18);
+  }
+  radiance(stage, [78, NASHIM_FLOOR + 4, 19], 6, 3, .12);
+}
+
+function showbread(p: PropModel, x: number, y: number, z: number) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-.21, .22);
+  shape.quadraticCurveTo(-.24, 0, -.15, 0);
+  shape.lineTo(.15, 0);
+  shape.quadraticCurveTo(.24, 0, .21, .22);
+  shape.lineTo(.16, .18);
+  shape.quadraticCurveTo(.17, .055, .12, .055);
+  shape.lineTo(-.12, .055);
+  shape.quadraticCurveTo(-.17, .055, -.16, .18);
+  shape.closePath();
+  p.add('bread', new THREE.ExtrudeGeometry(shape, { depth: .23, bevelSize: .009, bevelThickness: .009, bevelSegments: 2 })
+    .translate(x, y + .009, z - .115));
+}
+
+function bakery(stage: Staging, wages: boolean) {
+  const oven = new PropModel();
+  turned(oven, 'stoneWarm', [[0, 0], [.83, 0], [.83, .55], [.88, .62], [0, .62]]);
+  // Stagger the radial brick joints, leaving the mouth open on the south.
+  for (let row = 0; row < 7; row++) {
+    const a = row * Math.PI / 14;
+    for (let i = 0; i < 18; i++) {
+      const theta = (i + (row % 2) * .5) * TAU / 18;
+      if (row < 3 && Math.cos(theta + Math.PI / 18) > .79) continue;
+      oven.add((i + row) % 3 ? 'clay' : 'endgrain', new THREE.SphereGeometry(.82, 4, 3,
+        Math.PI / 2 + theta, TAU / 18 - .006, Math.PI / 2 - a - Math.PI / 14, Math.PI / 14 - .004).translate(0, .62, 0));
+    }
+  }
+  oven.oval('char', [.59, .04, .58], [0, .64, 0]);
+  for (let i = -2; i <= 2; i++) oven.oval('ochre', [.09, .11, .14], [i * .16, .68, .25]);
+  oven.box('endgrain', [.35, .032, .46], [0, .74, .67]);
+  oven.rod('cedar', [0, .74, .86], [0, 1.03, 1.68], .029);
+  stage.put(oven.finish('Domed brick oven and peel'), [8, AZARAH_FLOOR, 44]);
+  radiance(stage, [8, AZARAH_FLOOR + 1.68, 45.1], 1.22, .74, .92);
+  const table = new PropModel();
+  for (const s of SIGNS) table.box('stone', [.15, .86, .72], [s * .61, .43, 0]);
+  table.box('marble', [1.75, .1, .88], [0, .91, 0]);
+  for (let i = -1; i <= 1; i++) for (const s of SIGNS) showbread(table, i * .55, .96, s * .2);
+  stage.put(table.finish('Six loaves of Lechem HaPanim'), [12, AZARAH_FLOOR, 44]);
+  if (!wages) {
+    const baker = stage.actor('kohen_white', [7.5, AZARAH_FLOOR, 47.95], [7.5, 44], 'idle');
+    const reach = handReach(baker);
+    stage.animate(t => { reach(-.24, .22 + .025 * Math.sin(t), .22); });
+    const inspector = stage.actor('kohen_white', [12, AZARAH_FLOOR, 45.9], [12, 44], 'idle');
+    const loaf = new PropModel();
+    showbread(loaf, .15, 0, 0);
+    const lift = handReach(inspector);
+    stage.animate(t => {
+      lift(-.15, .29 + .075 * Math.sin(t), .39);
+      inspector.leftArm.rotation.x = -.55;
+      inspector.leftForearm.rotation.x = -1;
+      inspector.head.rotation.x = .29;
+    });
+    carry(stage, inspector, loaf.finish('Unbroken loaf'));
+    radiance(stage, [12, AZARAH_FLOOR + 2.55, 45.1], .85, .48, .25);
+    stage.actor('kohen_white', [14.3, AZARAH_FLOOR, 45.4], [12, 45], 'idle');
+    return;
+  }
+  const stand = new PropModel();
+  turned(stand, 'stone', [[0, 0], [.39, 0], [.21, .15], [.21, .82], [.38, .9], [0, .9]]);
+  turned(stand, 'bronze', [[0, .9], [.19, .9], [.32, 1.26], [.27, 1.26], [.13, .99], [0, .99]]);
+  stand.rod('bronze', [0, 1, 0], [.31, 1.52, 0], .05);
+  stage.put(stand.finish('Incense mortar'), [4.8, AZARAH_FLOOR, 44]);
+  for (let i = -1; i <= 1; i++) {
+    const sage = stage.host.place('kohen_white', 8.5 + i * 2, 49.8, 8.5, 47, 'idle', { elder: true, fixedY: AZARAH_FLOOR });
+    if (i) continue;
+    const tray = new PropModel();
+    turned(tray, 'bronze', [[0, 0], [.23, 0], [.27, .06], [.24, .06], [.22, .024], [0, .024]]);
+    for (const s of SIGNS) tray.rod('silver', [.1 * s, .024, 0], [.1 * s, .115, 0], .067);
+    const offer = handReach(sage);
+    stage.animate(t => offer(-.12, .25, .47 + .055 * Math.sin(t)));
+    carry(stage, sage, tray.finish('Double wages'));
+  }
+  for (let i = 0; i < 4; i++) {
+    const artisan = stage.host.place('kohen_white', 5.7 + i * 1.85, 47.8, 8.5, 49.8, 'idle',
+      { fixedY: AZARAH_FLOOR, elder: true, label: i === 0 ? { en: 'Beis Avtinas', he: 'בית אבטינס' }
+        : i === 3 ? { en: 'Beis Garmu', he: 'בית גרמו' } : undefined });
+    stage.animate(t => {
+      artisan.head.rotation.x = .22 + .07 * Math.sin(t + i);
+      artisan.leftArm.rotation.x = artisan.rightArm.rotation.x = -.48;
+      artisan.leftForearm.rotation.x = artisan.rightForearm.rotation.x = -1.48 + .14 * Math.sin(t + i);
+      artisan.leftForearm.rotation.z = .42;
+      artisan.rightForearm.rotation.z = -.42;
+    });
+  }
+}
+
+function avtinasChamber(stage: Staging) {
+  const measurer = stage.actor('kohen_white', [-20.8, 37.3, 65.2], [-20.8, 63.5], 'idle');
+  const grinder = stage.actor('kohen_white', [-17.4, 37.3, 65.2], [-17.4, 63.5], 'idle');
+  const scoop = new PropModel();
+  scoop.rod('bronze', [0, 0, 0], [0, 0, .18], .014);
+  scoop.oval('bronze', [.076, .03, .1], [0, 0, .2]);
+  scoop.oval('hyssop', [.065, .026, .09], [0, .02, .2]);
+  const measure = handReach(measurer);
+  const grind = handReach(grinder);
+  const pestle = new PropModel();
+  pestle.rod('bronze', [0, .1, -.08], [.07, -.25, .19], .034, .062);
+  stage.animate(t => {
+    measurer.head.rotation.x = grinder.head.rotation.x = .22;
+    measure(-.13 + .16 * Math.sin(t), .59 + .08 * Math.cos(t * 2), .38);
+    grinder.torso.rotation.x = .24;
+    grind(.03 + .04 * Math.sin(4 * t), .72 + .055 * Math.cos(4 * t), .48);
+  });
+  carry(stage, measurer, scoop.finish('Measured herbs'));
+  carry(stage, grinder, pestle.finish('Working pestle'));
+  const bowl = new PropModel();
+  turned(bowl, 'bronze', [[0, 0], [.25, 0], [.13, .11], [.12, .39], [.32, .55], [.29, .55], [0, .46]]);
+  bowl.oval('ash', [.21, .045, .21], [0, .52, 0]);
+  const censer = stage.put(bowl.finish('Test censer'), [-15.7, 37.3, 62.6]);
+  const height = 5.7 * AMAH - .54;
+  const smoke = new THREE.Mesh(new THREE.CylinderGeometry(.065, .054, height, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: .48, depthWrite: false }));
+  smoke.position.y = .54 + height / 2;
+  censer.add(smoke);
+  stage.animate(t => { smoke.material.opacity = .48 + .07 * Math.sin(t * 2); });
+}
+
+function artisansFamilies(stage: Staging) {
+  for (const s of SIGNS) {
+    const parent = stage.actor('pilgrim_herodian', [78 + s * 2.2, NASHIM_FLOOR, -19], [78, -16], 'idle');
+    const basket = wickerBasket();
+    basket.scale.setScalar(.42);
+    const bread = new PropModel();
+    for (let i = -1; i <= 1; i++) bread.oval('bread', [.14, .13, .33], [i * .28, .6, 0]);
+    basket.add(bread.finish('Barley bread'));
+    stage.put(basket, [78 + s * 2.2, NASHIM_FLOOR, -17.55]);
+    const sage = elder(stage, [78 + s * 4, NASHIM_FLOOR, -16], [78, -18]);
+    stage.animate(t => {
+      parent.head.rotation.x = .22;
+      sage.head.rotation.x = .16 + .13 * Math.sin(1.6 * t + s);
+    });
+  }
+  for (let i = -1; i <= 1; i++) childListener(stage, 78 + i * 1.4, -16, 78, -19);
+  radiance(stage, [78, NASHIM_FLOOR + 4, -18], 6, 3, .13);
+}
+
+function studyLectern(stage: Staging, writing: boolean) {
+  const x = writing ? 112 : 52, z = writing ? -22 : -12;
+  const p = new PropModel();
+  turned(p, 'cedar', [[0, 0], [.37, 0], [.37, .07], [.14, .14], [.08, .23], [.08, .81], [.24, .94], [0, .94]]);
+  for (const h of [.23, .76]) p.add('endgrain', new THREE.TorusGeometry(.084, .022, 6, 20).rotateX(Math.PI / 2).translate(0, h, 0));
+  p.add('cedar', new THREE.BoxGeometry(1, .065, .62).rotateX(-.21).translate(0, .97, 0));
+  if (writing) {
+    p.add('parchment', new THREE.BoxGeometry(.64, .006, .49).rotateX(-.21).translate(0, 1.008, 0));
+    turned(p, 'bronze', [[0, .97], [.079, .97], [.06, 1.1], [.042, 1.1], [0, 1.06]], -.4, -.11);
+    p.oval('ink', [.043, .009, .043], [-.4, 1.09, -.11]);
+  }
+  const desk = stage.put(p.finish('Carved cedar lectern'), [x, NASHIM_FLOOR, z], writing ? 0 : -Math.PI / 2);
+  if (!writing) {
+    const scroll = buildSeferTorahProp(true);
+    scroll.position.y = 1.07;
+    scroll.rotation.x = -Math.PI / 2 - .21;
+    desk.add(scroll);
+    for (let i = 0; i < 6; i++) {
+      const a = (i - 2.5) * .47;
+      const sx = x + 4 * Math.cos(a), sz = z + 5 * Math.sin(a);
+      if (i % 2) cedarSeat(stage, sx, sz, Math.atan2(x - sx, z - sz));
+      stage.actor('tanna_sage', [sx, NASHIM_FLOOR, sz], [x, z], i % 2 ? 'seated_watch' : 'speak_joy');
+    }
+    return;
+  }
+  const scribe = elder(stage, [112, NASHIM_FLOOR, -23.35], [112, -22], { en: 'Ben Kamtzar', he: 'בן קמצר' });
+  const quills = new PropModel();
+  for (let i = 0; i < 4; i++) {
+    const dx = (i - 1.5) * .036;
+    const nib: Vec3 = [0, -.115 + i * .00255, .1 + i * .012];
+    quills.rod('endgrain', nib, [dx * 2, .31, -.075], .004, .009);
+    quills.add('linen', new THREE.SphereGeometry(1, 8, 6).scale(.024, .128, .009)
+      .rotateX(-.39).rotateZ(-dx * 3).translate(dx * 1.8, .215, -.035));
+    quills.oval('ink', [.006, .01, .006], nib);
+  }
+  const write = handReach(scribe);
+  const target = new THREE.Vector3();
+  // Keep the four nibs on the sloped sheet as the torso leans and breathes.
+  const ink = new PropModel();
+  for (let i = 0; i < 4; i++) ink.box('ink', [.36, .002, .005], [-.18, 0, i * .012]);
+  const strokes = ink.finish('Four parallel ink marks');
+  strokes.position.set(.13, .995, -.09);
+  strokes.rotation.x = -.21;
+  desk.add(strokes);
+  stage.animate((_, t) => {
+    scribe.torso.rotation.x = .26;
+    scribe.head.rotation.x = .23;
+    scribe.leftArm.rotation.x = -.89;
+    scribe.leftForearm.rotation.set(-.92, 0, -.65);
+    const u = ease((t - .5) / 3);
+    strokes.scale.x = Math.max(.001, u);
+    target.set(.13 - .36 * u, 1.108 + .11 * ease((t - 3.5) / .6), -.19);
+    scribe.torso.worldToLocal(desk.localToWorld(target));
+    write(target.x, target.y, target.z);
+  });
+  carry(stage, scribe, quills.finish('Four quills'));
+  for (let i = -1; i <= 1; i++) elder(stage, [112 + i * 2.6, NASHIM_FLOOR, -18.7 - Math.abs(i)], [112, -22]);
+}
+
+function pabiIntegrity(stage: Staging) {
+  const p = new PropModel();
+  p.box('cedar', [.75, .07, .48], [0, .035, 0]);
+  p.rod('cedar', [0, 0, 0], [0, 1.54, 0], .047);
+  p.rod('cedar', [-.46, 1.5, 0], [.46, 1.5, 0], .04);
+  p.add('flour', new THREE.CylinderGeometry(.25, .37, 1.31, 32).scale(1, 1, .51).translate(0, .87, 0));
+  for (const s of SIGNS) p.rod('flour', [s * .19, 1.44, 0], [s * .53, .92, 0], .137, .11);
+  for (let i = -3; i <= 3; i++) {
+    const d = Math.sqrt(1 - (i / 4) ** 2);
+    p.rod('flour', [i * .09, .22, .18 * d], [i * .06, 1.48, .12 * d], .023, .012);
+  }
+  stage.put(p.finish('Fine linen tunic'), [19.5, YISRAEL_FLOOR, 20.5], Math.PI / 2);
+  radiance(stage, [19.5, YISRAEL_FLOOR + 2, 20.5], 1.45, 2.1, .19);
+  stage.actor('kohen_gadol_lavan', [19.5, YISRAEL_FLOOR, 22.6], [23.5, 21], 'idle',
+    { en: 'Yishmael ben Pabi', he: 'ישמעאל בן פאבי' });
+  for (let i = -2; i <= 2; i++) elder(stage, [23.6 - .25 * i * i, YISRAEL_FLOOR, 20.8 + 1.5 * i], [19.5, 20.8], undefined, i % 2 === 0);
+}
+
+function westernSun(stage: Staging, at: Vec3, span: number) {
+  const rays = new PropModel();
+  for (let i = -2; i <= 2; i++) {
+    const end = new THREE.Vector3(i * .55, 0, i * 1.45);
+    const start = new THREE.Vector3(-span, 8, i * .46);
+    rays.rod('gold', end.toArray(), start.toArray(), i % 2 ? .42 : .92, .09);
+  }
+  const group = stage.put(rays.finish('Western sunlight'), at);
+  for (const mesh of group.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+    mesh.material.dispose();
+    mesh.material = new THREE.MeshBasicMaterial({ color: 0xffdb82, transparent: true,
+      opacity: .085, depthWrite: false, blending: THREE.AdditiveBlending });
+  }
+}
+
+function zecherTzaddik(stage: Staging) {
+  const gate = SHENI.nashim.x0;
+  westernSun(stage, [54, NASHIM_FLOOR, 0], (54 - gate) * AMAH);
+  radiance(stage, [gate, NIKANOR_SILL + 2, 0], 5, 4, .38);
+  // Match the half-amah risers and projecting lips in templeEras.fifteenSteps.
+  const floor = (x: number, z: number) => NASHIM_FLOOR +
+    .5 * THREE.MathUtils.clamp(1 + Math.floor((13.05 - Math.hypot(x - gate, z)) * 2), 0, 15);
+  for (const s of SIGNS) for (let i = 0; i < 4; i++) {
+    const x = 39 + i * 4.8, z = s * (1.45 + i * .29);
+    stage.walk(i % 2 ? 'pilgrim_herodian' : 'kohen_white', [x, floor(x, z), z], [x - 9, floor(x - 9, z), z], 9, floor);
+  }
+}
+
+function cisternGrid(stage: Staging, wet: boolean) {
+  const p = new PropModel();
+  turned(p, 'stoneWarm', [[0, 0], [.69, 0], [.69, .07], [.63, .1], [.63, .47], [.46, .47], [.46, .04], [0, .04]]);
+  for (let i = 0; i < 12; i++) {
+    const sector = new THREE.Shape();
+    const a = i * TAU / 12, b = a + TAU / 12 - .009;
+    sector.absarc(0, 0, .69, a, b, false);
+    sector.absarc(0, 0, .45, b, a, true);
+    sector.closePath();
+    p.add(i % 3 ? 'stonePale' : 'stone', new THREE.ExtrudeGeometry(sector, {
+      depth: .13, bevelSize: .003, bevelThickness: .005, bevelSegments: 1, curveSegments: 24,
+    }).rotateX(-Math.PI / 2).translate(0, .47, 0));
+  }
+  p.add('earth', new THREE.CylinderGeometry(.46, .46, .012, 32).translate(0, .05, 0));
+  const rims = p.finish('Twelve limestone cisterns');
+  const grid = stage.put(new THREE.Group(), [100, HAR_HABAYIS_FLOOR, 120]);
+  const pose = new THREE.Object3D();
+  function instances(mesh: THREE.Mesh) {
+    const batch = new THREE.InstancedMesh(mesh.geometry, mesh.material, 12);
+    grid.add(batch);
+    return batch;
+  }
+  const stone = rims.children.map(part => instances(part as THREE.Mesh));
+  function center(i: number) {
+    pose.position.set((i % 4 - 1.5) * 3.8 * AMAH, 0, (Math.floor(i / 4) - 1) * 3.8 * AMAH);
+  }
+  for (let i = 0; i < 12; i++) {
+    center(i);
+    pose.updateMatrix();
+    for (const batch of stone) batch.setMatrixAt(i, pose.matrix);
+  }
+  if (!wet) return;
+  const water = instances(new THREE.Mesh(new THREE.CylinderGeometry(.457, .457, .024, 32), standard(0x368eb9, .14, .17)));
+  const ripples = instances(new THREE.Mesh(new THREE.TorusGeometry(.42, .007, 5, 36).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xc0ecff, transparent: true, opacity: .61, depthWrite: false })));
+  const rain = new THREE.InstancedMesh(new THREE.CylinderGeometry(.006, .003, .23, 4),
+    new THREE.MeshBasicMaterial({ color: 0xd9ecff, transparent: true, opacity: .54, depthWrite: false }), 420);
+  grid.add(rain);
+  for (const batch of [water, ripples, rain]) {
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    batch.frustumCulled = false;
+  }
+  stage.animate((_, t) => {
+    pose.rotation.z = 0;
+    for (let i = 0; i < 12; i++) {
+      center(i);
+      pose.position.y = .52 + .047 * ease(t / 3) + .006 * Math.sin(3 * t + i);
+      pose.scale.setScalar(1);
+      pose.updateMatrix();
+      water.setMatrixAt(i, pose.matrix);
+      pose.position.y += .014;
+      pose.scale.setScalar(.1 + .88 * ((t * .81 + i * .37) % 1));
+      pose.updateMatrix();
+      ripples.setMatrixAt(i, pose.matrix);
+    }
+    pose.rotation.z = .21;
+    pose.scale.setScalar(1);
+    for (let i = 0; i < rain.count; i++) {
+      const y = 6 * (1 - (i * .618034 + t * 1.33) % 1);
+      pose.position.set(10 * ((i * .75488) % 1) - 5 + (3 - y) * .21, y, 8 * ((i * .41421) % 1) - 4);
+      pose.updateMatrix();
+      rain.setMatrixAt(i, pose.matrix);
+    }
+    water.instanceMatrix.needsUpdate = ripples.instanceMatrix.needsUpdate = rain.instanceMatrix.needsUpdate = true;
+  });
+  westernSun(stage, [100, HAR_HABAYIS_FLOOR, 120], 10);
+}
+
+function nakdimonPlaza(stage: Staging, mode: 'dry' | 'deadline' | 'rain') {
+  const wet = mode === 'rain', y = HAR_HABAYIS_FLOOR;
+  cisternGrid(stage, wet);
+  const nakdimon = elder(stage, [98, y, 126.5], [102, 126.5], nakdimonLabel, mode === 'dry');
+  const creditor = stage.actor('pilgrim_herodian', [102, y, 126.5], [98, 126.5], wet ? 'cheer' : 'idle');
+  tintActorGarment(stage, creditor, 0x827382);
+  if (wet) stage.animate(t => { nakdimon.head.rotation.x = -.31 + .06 * Math.sin(t); });
+  if (mode === 'deadline') {
+    for (const s of SIGNS) stage.actor('pilgrim_herodian', [105, y, 126.8 + s * 1.12], [98, 126.5], 'idle');
+    const coffer = new PropModel();
+    coffer.box('cedar', [.8, .25, .5], [0, .125, 0]);
+    coffer.box('endgrain', [.8, .48, .05], [0, .49, -.225]);
+    for (const s of SIGNS) coffer.box('bronze', [.053, .25, .51], [s * .27, .125, 0]);
+    for (let i = 0; i < 12; i++) coffer.rod('silver', [(i % 4 - 1.5) * .17, .25, (Math.floor(i / 4) - 1) * .15],
+      [(i % 4 - 1.5) * .17, .32, (Math.floor(i / 4) - 1) * .15], .065);
+    stage.put(coffer.finish('Coffer for twelve silver talents'), [103, y, 128.2]);
+    stage.animate(t => {
+      creditor.rightArm.rotation.x = -1.89 + .08 * Math.sin(3 * t);
+      creditor.rightForearm.rotation.x = -.09;
+      creditor.head.rotation.x = -.23;
+    });
+    return;
+  }
+  for (const s of SIGNS) for (let i = 0; i < 5; i++) {
+    const x = 100 + s * 8.45, z = 114 + 2.9 * i;
+    const pilgrim = stage.actor('pilgrim_herodian', [x, y, z], [100, 120], wet ? 'cheer' : 'idle');
+    const jar = waterJar();
+    jar.scale.setScalar(.75);
+    if (wet) jar.add(new THREE.Mesh(new THREE.CylinderGeometry(.061, .061, .014, 16).translate(0, .484, 0), standard(0x389bc4, .18, .1)));
+    const handle = new THREE.Group();
+    jar.position.set(-.098, -.285, 0);
+    handle.add(jar);
+    const lift = handReach(pilgrim);
+    stage.animate(t => {
+      lift(-.31, (wet ? .92 : .21) + .065 * Math.sin(t * 2 + i), .37);
+      pilgrim.head.rotation.x = wet ? -.2 : .24;
+    });
+    carry(stage, pilgrim, handle);
+  }
+}
+
+function nakdimonPrayer(stage: Staging) {
+  const man = elder(stage, [95, NASHIM_FLOOR, 14], [28, 14], nakdimonLabel);
+  const shawl = new PropModel();
+  shawl.oval('flour', [.276, .075, .175], [0, .54, 0]);
+  shawl.box('flour', [.49, .63, .04], [0, .22, -.15]);
+  for (const s of SIGNS) {
+    shawl.box('flour', [.125, .72, .044], [s * .14, .19, .151]);
+    for (const h of [-.13, -.09]) shawl.box('cord', [.126, .013, .046], [s * .14, h, .151]);
+    for (let i = -2; i <= 2; i++) shawl.rod('flour', [s * .14 + i * .025, -.17, .15], [s * .14 + i * .025, -.25, .16], .004);
+  }
+  stage.grip(shawl.finish('White prayer mantle'), man.torso);
+  stage.animate(t => {
+    man.head.rotation.x = .37 + .025 * Math.sin(t);
+    man.torso.rotation.x = .12;
+    man.leftArm.rotation.x = man.rightArm.rotation.x = -.66 + .045 * Math.sin(t);
+    man.leftForearm.rotation.x = man.rightForearm.rotation.x = -1.27;
+  });
+  radiance(stage, [95, NASHIM_FLOOR + 4.6, 14], 3, 2, .25);
+}
+
 const scenes = {
+  gamla_boxwood_lots: stage => gamlaLots(stage, 'wood'),
+  gamla_golden_lots: stage => gamlaLots(stage, 'gift'),
+  gamla_yom_kippur_draw: stage => gamlaLots(stage, 'draw'),
+  gamla_torah_schools: gamlaSchools,
+  garmu_lechem_bakery: stage => bakery(stage, false),
+  avtinas_ketores_chamber: avtinasChamber,
+  artisans_return_humility: stage => bakery(stage, true),
+  artisans_pure_children: artisansFamilies,
+  kamtzar_four_quills: stage => studyLectern(stage, true),
+  pabi_avodah_integrity: pabiIntegrity,
+  sages_measure_legacy: stage => studyLectern(stage, false),
+  zecher_tzaddik_livrachah: zecherTzaddik,
+  nakdimon_parched_pilgrims: stage => nakdimonPlaza(stage, 'dry'),
+  nakdimon_creditor_deadline: stage => nakdimonPlaza(stage, 'deadline'),
+  nakdimon_mikdash_prayer: nakdimonPrayer,
+  nakdimon_rain_and_sun: stage => nakdimonPlaza(stage, 'rain'),
   payis_predawn_race: (stage: Staging) => payisAscent(stage, true),
   payis_ramp_slip: payisRampSlip,
   payis_gazis_circle: payisGazisCircle,

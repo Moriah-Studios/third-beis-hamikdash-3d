@@ -153,6 +153,10 @@ export type StoryId =
   | 'terumas_hadeshen_payis'
   | 'helene_golden_nivreshes'
   | 'ben_katin_kiyor_wheel'
+  | 'yehoshua_ben_gamla_kalpi'
+  | 'beis_garmu_avtinas'
+  | 'ben_kamtzar_yishmael_pabi'
+  | 'nakdimon_twelve_cisterns'
   | 'sanhedrin_gazis'
   | 'hillel_pesach_shabbos'
   | 'hillel_simchas_hashoevah'
@@ -742,6 +746,62 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'שנים עשר דדי הכיור והמוכני של בן קטין',
       subtitle: 'שנים עשר כהנים מקדשים ידיהם ורגליהם בבת אחת, וגלגל של עץ מוריד את הכיור עם חשכה כדי שלא ייפסלו מימיו',
       badge: 'יומא ל״ז · 4 סצנות',
+    },
+  },
+  {
+    id: 'yehoshua_ben_gamla_kalpi',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Yehoshua ben Gamla’s Golden Kalpi Lots',
+      subtitle: 'Golden lots replace the boxwood ones for Yom Kippur, and teachers are placed in every town so that Torah is not forgotten',
+      badge: 'Yoma 37a · 4 Scenes',
+    },
+    he: {
+      title: 'גורלות הזהב בקלפי של יהושע בן גמלא',
+      subtitle: 'גורלות של זהב במקום גורלות אשכרוע ליום הכיפורים, ומלמדי תינוקות בכל עיר כדי שלא תשתכח תורה מישראל',
+      badge: 'יומא ל״ז · 4 סצנות',
+    },
+  },
+  {
+    id: 'beis_garmu_avtinas',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Beis Garmu & Beis Avtinas: Sacred Craft',
+      subtitle: 'Loaves that do not break, smoke that rises straight as a rod & two families who stay above suspicion',
+      badge: 'Yoma 38a · 4 Scenes',
+    },
+    he: {
+      title: 'בית גרמו ובית אבטינס — אומני הקודש',
+      subtitle: 'לחם שאינו נשבר, עשן שעולה כמקל ושתי משפחות הנקיות מה׳ ומישראל',
+      badge: 'יומא ל״ח · 4 סצנות',
+    },
+  },
+  {
+    id: 'ben_kamtzar_yishmael_pabi',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Ben Kamtzar & Yishmael ben Pabi',
+      subtitle: 'Four pens write one word, a costly tunic is given to the public & the Sages teach whose memory is for a blessing',
+      badge: 'Yoma 38a–b · 4 Scenes',
+    },
+    he: {
+      title: 'בן קמצר וישמעאל בן פאבי',
+      subtitle: 'ארבעה קולמוסים כותבים תיבה אחת, כתונת יקרה נמסרת לציבור, וחכמים מלמדים: ״זכר צדיק לברכה״',
+      badge: 'יומא ל״ח · 4 סצנות',
+    },
+  },
+  {
+    id: 'nakdimon_twelve_cisterns',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Nakdimon ben Gurion & the Twelve Water Cisterns',
+      subtitle: 'He borrows water for the festival pilgrims, prays in the Beis HaMikdash, and rain falls before the sun breaks through',
+      badge: 'Ta’anis 19b–20a · 4 Scenes',
+    },
+    he: {
+      title: 'נקדימון בן גוריון ושנים־עשר מעיינות המים',
+      subtitle: 'הוא לווה מים לעולי הרגל ומתפלל בבית המקדש, הגשמים יורדים והחמה זורחת בעבורו',
+      badge: 'תענית י״ט–כ׳ · 4 סצנות',
     },
   },
   {
