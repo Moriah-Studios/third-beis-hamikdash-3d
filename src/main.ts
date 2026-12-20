@@ -3426,6 +3426,7 @@ async function boot(): Promise<Temple> {
   let avodahEra: TempleEraId | '' = '';
   let avodahEarlier = false;
   let avodahAmbientKey: string | undefined;
+  let avodahSequenceStage = '';
   let avodahSunset: number | undefined;
   let avodahSynced = false;
   const avodahBypass = (): boolean => Boolean(
@@ -3498,16 +3499,25 @@ async function boot(): Promise<Temple> {
       console.error(error);
     }
   };
-  /** The men of the model whose place or service the living cast takes now make way. `setAvodahSchedule` brings them back. */
-  const makeWayForAmbient = (): void => {
-    if (!ambientAvodah) return;
-    const dormant = kohanim.group.userData.dormantStations as Set<string> | undefined;
-    for (const name of ambientSupersededStations(ambientAvodah.slot, era)) {
-      dormant?.add(name);
+  /** The men of the model whose place or service the living cast (free roam OR active sequence stage) takes now make way. `setAvodahSchedule` brings them back. */
+  const suppressStations = (names: readonly string[]): void => {
+    if (!names.length) return;
+    const dormant = (kohanim.group.userData.dormantStations ??= new Set<string>()) as Set<string>;
+    for (const name of names) {
+      dormant.add(name);
       const figure = kohanim.group.children.find((child) => child.name === name);
       if (!figure) continue;
       figure.visible = false;
       figure.userData.avodahActive = false;
+    }
+  };
+  const makeWayForAmbient = (): void => {
+    if (ambientAvodah) {
+      suppressStations(ambientSupersededStations(ambientAvodah.slot, era));
+      return;
+    }
+    if (avodahSequenceStage) {
+      suppressStations(ambientSupersededStations(avodahSequenceStage as AmbientAvodahSlotId, era));
     }
   };
   const syncAvodahClock = (): void => {
@@ -3519,9 +3529,10 @@ async function boot(): Promise<Temple> {
     syncAmbientAvodah();
     const isEarlier = Boolean(earlier);
     const ambientKey = ambientAvodah?.key;
+    const seqStage = sequence && openAvodah() ? stageOf(sequence).id : '';
     if (
       avodahSynced && window.id === avodahWindowId && bypassGating === avodahSyncedBypass && era === avodahEra
-      && isEarlier === avodahEarlier && ambientKey === avodahAmbientKey && sunset === avodahSunset
+      && isEarlier === avodahEarlier && ambientKey === avodahAmbientKey && seqStage === avodahSequenceStage && sunset === avodahSunset
     ) return;
     avodahSynced = true;
     avodahWindowId = window.id;
@@ -3529,18 +3540,12 @@ async function boot(): Promise<Temple> {
     avodahEra = era;
     avodahEarlier = isEarlier;
     avodahAmbientKey = ambientKey;
+    avodahSequenceStage = seqStage;
     avodahSunset = sunset;
     kohanim.setAvodahSchedule(hour, bypassGating, sunset);
     makeWayForAmbient();
     if (solitaryHeichal) {
-      const dormant = (kohanim.group.userData.dormantStations ??= new Set<string>()) as Set<string>;
-      for (const name of ['lights', 'bread', 'gadol']) {
-        dormant.add(name);
-        const figure = kohanim.group.children.find((child) => child.name === name);
-        if (!figure) continue;
-        figure.visible = false;
-        figure.userData.avodahActive = false;
-      }
+      suppressStations(['lights', 'bread', 'gadol']);
     }
     earlier?.syncAvodahVisibility();
   };

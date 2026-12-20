@@ -2761,13 +2761,22 @@ interface Scene {
   free: () => void;
 }
 
-/** The men of an earlier model who make way for the cast of a stage: those on the ramp, and one among the men with the bowls. */
-const MAKE_WAY: Partial<Record<string, string>> = {
-  daily_terumas_hadeshen: 'ramp-', daily_maarachah_kiyor: 'ramp-', daily_morning_ketores_eivarim: 'ramp-', daily_afternoon_tamid_menorah: 'ramp-', daily_evening_neilah: 'ramp-',
-  daily_midday_korbanos: 'north-1',
-} satisfies Partial<Record<DailyAvodahSlotId, string>>;
-/** The ramp of the Third House is wide enough for its own men and the cast. Only at the Terumas HaDeshen does one man go up alone. Tamid 1:4. */
-const ALONE: DailyAvodahSlotId = 'daily_terumas_hadeshen';
+/** The men of an earlier model who make way for the cast of a stage: those on the ramp, the Ketores Kohen Gadol, blessing stations, and one among the men with the bowls. */
+const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
+  daily_terumas_hadeshen: ['ramp-'],
+  daily_maarachah_kiyor: ['ramp-'],
+  daily_morning_ketores_eivarim: ['gadol', 'ramp-'],
+  daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
+  daily_afternoon_tamid_menorah: ['ramp-'],
+  daily_evening_neilah: ['ramp-'],
+  daily_midday_korbanos: ['north-1'],
+} satisfies Partial<Record<DailyAvodahSlotId, readonly string[]>>;
+/** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); Ketores and Birkas Kohanim always supersede their static stations. */
+const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
+  daily_terumas_hadeshen: ['ramp-'],
+  daily_morning_ketores_eivarim: ['gadol'],
+  daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
+} satisfies Partial<Record<DailyAvodahSlotId, readonly string[]>>;
 
 /** The names of the models in ./templeEras.ts. */
 const MODELS: Readonly<Record<EarlierEra, string>> = {
@@ -3332,7 +3341,7 @@ export function buildAvodahSequences(
   /** The men of the earlier model who are out of sight now. */
   const away: THREE.Object3D[] = [];
   /** How the names of those begin who must still make way. Empty = nobody. */
-  let clearing = '';
+  let clearing: readonly string[] = [];
   /** The shadow of a man far off is thrown by a crowd, which has to leave him out as well. */
   const shadowOf = (man: THREE.Object3D, gone: boolean): void => {
     const body = man.children.find((o) => (o as InTheCrowd).isLOD) as InTheCrowd | undefined;
@@ -3343,24 +3352,25 @@ export function buildAvodahSequences(
     const model = scene === third ? refs.kohanim : eraGroup.parent?.children.find(({ name }) => name === 'Temple eras')?.children.find(({ name }) => name === MODELS[present as EarlierEra]);
     if (!model) return;
     for (const man of model.children) {
-      if (!man.name.startsWith(clearing) || !man.visible) continue;
+      if (!clearing.some((prefix) => man.name.startsWith(prefix)) || !man.visible) continue;
       man.visible = false;
       shadowOf(man, true);
       away.push(man);
     }
-    clearing = '';
+    clearing = [];
   };
   const comeBack = (): void => {
     for (const man of away) {
-      man.visible = true;
-      shadowOf(man, false);
+      const keepHidden = Boolean(man.userData.storyHidden) || Boolean(man.userData.festivalHidden) || man.userData.avodahActive === false;
+      man.visible = !keepHidden;
+      shadowOf(man, keepHidden);
     }
     away.length = 0;
   };
 
   const pose = (elapsed: number): void => {
     stock.clock.uTime.value = elapsed;
-    if (clearing) makeWay();
+    if (clearing.length) makeWay();
     people?.update(elapsed);
     if (shown) {
       shown.update(elapsed);
@@ -3430,7 +3440,7 @@ export function buildAvodahSequences(
     if (people) people.group.visible = true;
     const stage = stageOf(state, era);
     if (active) scene.congregation.show(assemblyAt(state, stage));
-    clearing = people && (scene !== third || stage === ALONE) ? MAKE_WAY[stage] ?? '' : '';
+    clearing = people ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];
     following.length = 0;
     shown?.group.traverse((hem) => {
       const model = hems.find(({ name }) => name === hem.name)?.model;

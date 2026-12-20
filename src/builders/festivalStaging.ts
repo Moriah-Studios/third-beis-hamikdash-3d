@@ -1908,21 +1908,41 @@ class Kit {
 
   // Keep the lens and the low part of the sightline clear, even when several stages share one crowd.
   shots: readonly { pos: Vec3; target: Vec3 }[] = [];
+  /** Camera shots indexed by stage prop key so stage-local crowds spend their detailed-figure budget in front of their own lens. */
+  shotsByProp = new Map<string, { pos: Vec3; target: Vec3 }[]>();
   /** Era currently being built, used to select period-appropriate civilian garments and palettes. */
   era: TempleEraId = 'bayis_shlishi';
 
-  viewDistance([x, y, z]: Vec3): number {
+  shotsForProps(props: readonly string[]): readonly { pos: Vec3; target: Vec3 }[] | undefined {
+    const out: { pos: Vec3; target: Vec3 }[] = [];
+    for (const prop of props) {
+      const list = this.shotsByProp.get(prop);
+      if (list) for (const shot of list) if (!out.includes(shot)) out.push(shot);
+    }
+    return out.length ? out : undefined;
+  }
+
+  viewDistance([x, y, z]: Vec3, focusShots: readonly { pos: Vec3; target: Vec3 }[] = this.shots): number {
     let nearest = Infinity;
     for (const { pos, target } of this.shots) {
       const dx = x - pos[0], dz = z - pos[2];
       const r2 = dx * dx + dz * dz;
       if (r2 < 4.3 ** 2) return 0;
-      nearest = Math.min(nearest, r2 + (pos[1] - y - 2) ** 2);
       const vx = target[0] - pos[0], vz = target[2] - pos[2];
       const along = (dx * vx + dz * vz) / (vx * vx + vz * vz || 1);
       if (along <= 0 || along > 1) continue;
       const height = lerp(pos[1], target[1], along) - y;
       if (height > -1 && height < 4.8 && (dx - vx * along) ** 2 + (dz - vz * along) ** 2 < 2.2 ** 2) return 0;
+    }
+    for (const { pos, target } of focusShots) {
+      const dx = x - pos[0], dz = z - pos[2];
+      const vx = target[0] - pos[0], vz = target[2] - pos[2];
+      const dist2 = dx * dx + dz * dz + (pos[1] - y - 2) ** 2;
+      const dot = dx * vx + dz * vz;
+      const denom = Math.hypot(dx, dz) * Math.hypot(vx, vz);
+      const inFront = dot > 0;
+      const inCone = inFront && denom > 0 && dot / denom >= 0.64;
+      nearest = Math.min(nearest, inCone ? dist2 : inFront ? dist2 + 2500 : dist2 + 10000);
     }
     return nearest;
   }
@@ -3426,6 +3446,7 @@ type CrowdStyle = 'men' | 'families' | 'women' | 'lambs';
 function multitude(
   kit: Kit, source: string, places: readonly Vec3[], focus: Vec3,
   style: CrowdStyle = 'men', full = 20, name = 'worshipers', sortFrom?: Vec3,
+  focusProps?: readonly string[],
 ): THREE.Mesh[] {
   if (!places.length) return [];
   const modern = kit.era === 'bayis_shlishi';
@@ -3459,9 +3480,10 @@ function multitude(
     : null;
   const front: Part[] = [];
   const groups = new Map<THREE.BufferGeometry, Spot[]>();
+  const focusShots = focusProps ? kit.shotsForProps(focusProps) : undefined;
   const rank = (at: Vec3): number => {
     if (sortFrom) return (at[0] - sortFrom[0]) ** 2 + (at[1] - sortFrom[1]) ** 2 + (at[2] - sortFrom[2]) ** 2;
-    return kit.viewDistance(at);
+    return kit.viewDistance(at, focusShots);
   };
   const ordered = places.map((at) => ({ at, distance: rank(at) }))
     .filter(({ distance }) => distance > 0).sort((a, b) => a.distance - b.distance);
@@ -4197,7 +4219,7 @@ function roadside(kit: Kit, era: TempleEraId, site: FestivalSite, wood: boolean)
     // Keep the family and the stacks outside the wood chamber visible too.
     return wood && Math.abs(px - site.woodStore[0]) < 12 && Math.abs(pz - site.woodStore[2]) < 12;
   }).map(([px, pz]): Vec3 => [px, ground.floor(px, pz, y), pz]);
-  return multitude(kit, 'har_habayis', places, [x + 8, y, z], 'families', 16, 'families beside the procession');
+  return multitude(kit, 'har_habayis', places, [x + 8, y, z], 'families', 32, 'families beside the procession', undefined, wood ? undefined : ['shavuos_bikkurim']);
 }
 
 function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
@@ -4247,8 +4269,8 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       parts.push({ shape: bearer(kind, (i % 4) + 1), at: [px, y, pz], turn: WEST + Math.sin(i * 2.3) * 0.14, color: dyeOf(i), size: 0.95 + ((i * 0.29) % 1) * 0.08 });
     }
     parts.push(
-      { shape: woman, at: [x + 1.2, y, z - 2.5], turn: WEST + 0.15, color: dyeOf(3), size: 0.94 },
-      { shape: child, at: [x + 0.2, y, z - 2.2], turn: WEST, color: dyeOf(8), size: 0.62 },
+      { shape: woman, at: [x + 1.2, y, z - 3.5], turn: WEST + 0.15, color: dyeOf(3), size: 0.94 },
+      { shape: child, at: [x + 0.2, y, z - 3.2], turn: WEST, color: dyeOf(8), size: 0.62 },
       { shape: woman, at: [x + 5.4, y, z + 4], turn: WEST - 0.1, color: dyeOf(6), size: 0.93 },
       { shape: child, at: [x + 4.6, y, z + 4.4], turn: WEST, color: dyeOf(1), size: 0.55 },
     );
@@ -5063,8 +5085,8 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const gathering = fill(tent ? camp : outerCourt(era), 31, tent ? 120 : era === 'bayis_shlishi' ? 1440 : 1200, 1.52,
     (x, z) => (Math.abs(x - site.sanhedrin[0]) < 11 && Math.abs(z - site.sanhedrin[2]) < 11)
       || (Math.abs(x - site.freedom[0]) < 10 && Math.abs(z - site.freedom[2]) < 7));
-  pieces.push(piece(['yovel_sanhedrin', 'yovel_echo'], multitude(kit, courtSource(era), gathering, site.shofar, 'families', 20, 'Israel at the proclamation')));
-  pieces.push(piece(['yovel_freedom'], multitude(kit, courtSource(era), gathering, site.freedom, 'families', 20, 'families of the freed servants'), { unless: ['yovel_sanhedrin'] }));
+  pieces.push(piece(['yovel_sanhedrin', 'yovel_echo'], multitude(kit, courtSource(era), gathering, site.shofar, 'families', 34, 'Israel at the proclamation', undefined, ['yovel_sanhedrin', 'yovel_echo'])));
+  pieces.push(piece(['yovel_freedom'], multitude(kit, courtSource(era), gathering, site.freedom, 'families', 34, 'families of the freed servants', undefined, ['yovel_freedom']), { unless: ['yovel_sanhedrin'] }));
 
   // --- Seventy-one elders -------------------------------------------------------
   {
@@ -5956,7 +5978,7 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     (_, pz) => Math.abs(pz - z) < (tent ? 10 : 18))
     .map(([px, pz]): Vec3 => [px, tent ? y : groundAt(px, pz), pz]);
   pieces.push(piece(['parah_procession', 'parah_pyre', 'parah_ashes'],
-    multitude(kit, 'har_habayis', [...escort, ...slopes], site.pyre, 'men', 16, 'those watching the Parah')));
+    multitude(kit, 'har_habayis', [...escort, ...slopes], site.pyre, 'men', 28, 'those watching the Parah', undefined, ['parah_procession', 'parah_pyre', 'parah_ashes'])));
 
   // --- The causeway and the terrace -----------------------------------------------
   if (causeway) {
@@ -7747,7 +7769,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     const places = fill(tent ? camp : outerCourt(era), 61, tent ? 155 : era === 'bayis_shlishi' ? 2630 : 2010,
       1.4, (_, pz) => Math.abs(pz) < 10);
     pieces.push(piece(['dedication_procession', 'dedication_cloud', 'dedication_singers'],
-      multitude(kit, court, places, site.dedication, 'families', 20, 'Israel at the dedication')));
+      multitude(kit, court, places, site.dedication, 'families', 38, 'Israel at the dedication', undefined, ['dedication_procession', 'dedication_cloud', 'dedication_singers'])));
 
     if (era === 'mishkan') {
       const wagon = kit.shape('covered wagon', () => model(drawWagon));
@@ -8004,7 +8026,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     }
     const guests = fill(tent ? camp : outerCourt(era), 53, tent ? 142 : era === 'bayis_shlishi' ? 2520 : 2040, 1.45,
       (px, pz) => Math.abs(px - x) < 8 && Math.abs(pz - z) < 13);
-    pieces.push(piece(['dedication_feast'], multitude(kit, court, guests, site.freedom, 'families', 18, 'guests at the dedication'),
+    pieces.push(piece(['dedication_feast'], multitude(kit, court, guests, site.freedom, 'families', 42, 'guests at the dedication', undefined, ['dedication_feast']),
       { unless: ['dedication_procession'] }));
   }
   return pieces;
@@ -8679,7 +8701,16 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     }
     const using = kit;
     using.era = era;
-    using.shots = getEventForEra(event, era).stages.map(({ cameraAmos }) => cameraAmos);
+    const stages = getEventForEra(event, era).stages;
+    using.shots = stages.map(({ cameraAmos }) => cameraAmos);
+    using.shotsByProp.clear();
+    for (const { stagingProps, cameraAmos } of stages) {
+      for (const prop of stagingProps) {
+        let list = using.shotsByProp.get(prop);
+        if (!list) using.shotsByProp.set(prop, list = []);
+        list.push(cameraAmos);
+      }
+    }
     const baseSite = FESTIVAL_SITES[era];
     const site: FestivalSite = event === 'parah_adumah' && era === 'bayis_shlishi' && !existingPlatformOn && baseSite.causeway
       ? { ...baseSite, causeway: { ...baseSite.causeway, x0: 278.5 } }

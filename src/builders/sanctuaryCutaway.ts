@@ -463,7 +463,8 @@ function buildStackSection(): THREE.Group {
         // Only the end bearers carry the joists. Leave the centre open right through.
         block('limestone', -12, -10, y, top);
         block('limestone', 10, 12, y, top);
-        block('water', -10, 10, y, y + 0.055);
+        // 0.02 amah vertical clearance prevents z-fighting against the cornice top directly below.
+        block('water', -10, 10, y + 0.02, y + 0.075);
         break;
       case 'cornice':
         block('gold', -12, 12, y, y + 0.22);
@@ -495,7 +496,11 @@ function buildStackSection(): THREE.Group {
     }
   }
   const batch = (finish: Finish, color: number, roughness: number, metalness = 0): void => {
-    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.FrontSide });
+    const capOffset = finish === 'water' || finish === 'gold' || finish === 'lime';
+    const material = new THREE.MeshStandardMaterial({
+      color, roughness, metalness, side: THREE.FrontSide,
+      ...(capOffset ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } : {}),
+    });
     material.name = 'section-' + finish;
     material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
     const mesh = new THREE.Mesh(mergeGeometries(parts[finish], false)!, material);

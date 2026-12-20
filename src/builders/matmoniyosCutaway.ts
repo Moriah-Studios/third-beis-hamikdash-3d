@@ -248,10 +248,14 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   addBox(chamber, vaultStone, -131.8, -115.0, -16.0, -8.8, -9.0, -7.8, LIMESTONE_TILE);
 
   // Matte dark-earth subterranean backdrop skirt sealing exterior void & distant city windows
-  // behind the west, north, and north-east cutaway edges (FrontSide solid slabs, zero PointLights).
-  addBox(chamber, earthSkirt, -135.5, -133.05, -16.25, -2.6, -16.0, 14.5);
-  addBox(chamber, earthSkirt, -133.05, -108.0, -16.25, -2.6, -16.0, -9.05);
-  addBox(chamber, earthSkirt, -115.0, -108.0, -16.25, -2.6, -9.05, -6.05);
+  // behind the west, north, north-east, and beneath the south/east cutaway edges (FrontSide solid slabs, zero PointLights).
+  // Skirt slabs extend down to y0 = -24.0 while the chamber floor stays strictly at y0 = -16.25 (above Stage 1 -6.50 m).
+  addBox(chamber, earthSkirt, -135.5, -133.05, -24.0, -2.6, -16.0, 18.0);
+  addBox(chamber, earthSkirt, -133.05, -108.0, -24.0, -2.6, -16.0, -9.05);
+  addBox(chamber, earthSkirt, -115.0, -108.0, -24.0, -2.6, -9.05, -6.05);
+  // Dark-earth cutaway aprons 0.03 amah below the floor plinth (y = -16.25) to prevent z-fighting and seal desktop BL + mobile BR rays.
+  addBox(chamber, earthSkirt, -135.5, -108.0, -24.0, -16.28, 9.0, 18.0);
+  addBox(chamber, earthSkirt, -115.0, -108.0, -24.0, -16.28, -6.05, 9.0);
 
   // North-East corner cutaway pier framing the upper stairs without blocking SE rays
   addBox(chamber, vaultStone, -116.3, -115.0, -16.0, -8.8, -9.0, -6.0, LIMESTONE_TILE);
@@ -384,15 +388,17 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
       const sx1 = Math.max(xFrom + i * dx, xFrom + (i + 1) * dx);
       const topY = yFrom + (i + 1) * dy;
       const baseY = Math.min(yFrom, yTo) - 0.35;
+      // 0.02 amah X overlap closes vertical hairline seams; tiny alternating Z inset prevents coplanar side z-fighting.
+      const zInset = (i % 2) * 0.001;
       addBox(
         stairsGroup,
         vaultStone,
-        sx0,
-        sx1,
+        sx0 - 0.01,
+        sx1 + 0.01,
         Math.max(-16.0, baseY),
         topY,
-        zCenter - widthZ / 2,
-        zCenter + widthZ / 2,
+        zCenter - widthZ / 2 + zInset,
+        zCenter + widthZ / 2 - zInset,
         LIMESTONE_TILE,
       );
       // Dressed step nosing

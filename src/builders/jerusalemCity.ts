@@ -2319,7 +2319,8 @@ export function buildJerusalemCity(
   // contour from its seed, skipping gullies rather than bridging them.
   const fieldStones: THREE.Matrix4[] = [], tones: THREE.Color[] = [];
   const fieldRand = seededRandom(748);
-  const terracePalette = [0xc9bca1, 0xb4a68b, 0xd4c8af, 0x9e9078];
+  // Muted olive-earth limestone tones so Har HaZeisim shelves blend with the slope instead of reading as boxy tan walls.
+  const terracePalette = [0xb6aa8f, 0xa2967d, 0xc0b49b, 0x8f846e];
   const terraceStep = 5.5;
   for (const [x0, z0, rows] of [[335, -175, 5], [394, -20, 6], [353, 140, 4], [468, 225, 5]]) {
     for (let row = 0; row < rows; row++) {
@@ -2332,13 +2333,13 @@ export function buildJerusalemCity(
         const dx = THREE.MathUtils.clamp((level - terrainHeightAt(x, z + terraceStep)) / gradient, -2.5, 2.5);
         const y = terrainHeightAt(x + dx / 2, z + terraceStep / 2);
         if (Math.abs(y - level) < 1.2 && fieldRand() > 0.045) {
-          dummy.position.set(x + dx / 2, y - 0.38, z + terraceStep / 2);
+          dummy.position.set(x + dx / 2, y - 0.55, z + terraceStep / 2);
           dummy.rotation.set(
             (fieldRand() - 0.5) * 0.05,
             Math.atan2(dx, terraceStep),
             (fieldRand() - 0.5) * 0.05,
           );
-          dummy.scale.set(0.85, 2.1 + fieldRand() * 0.7, Math.hypot(dx, terraceStep) + 0.28);
+          dummy.scale.set(0.85, 1.5 + fieldRand() * 0.45, Math.hypot(dx, terraceStep) + 0.28);
           dummy.updateMatrix();
           fieldStones.push(dummy.matrix.clone());
           const hex = terracePalette[Math.floor(fieldRand() * terracePalette.length)]!;
@@ -3256,7 +3257,8 @@ export function buildJerusalemCity(
     const photo = modernLoaded && isModernAerialActive();
     if (terraces) terraces.visible = !photo;
     perimeter.visible = modern && !photo;
-    kidronParapet.visible = modern && photo;
+    // The real Bing aerial photo already renders the eastern Kidron road/edge; hiding the thin curb removes the dotted-slope aliasing seen only in bayis_shlishi.
+    kidronParapet.visible = false;
     opts.onModernAerial?.(photo ? modernNearTex : null, photo ? modernWideTex : null, modern || photo);
   };
 
