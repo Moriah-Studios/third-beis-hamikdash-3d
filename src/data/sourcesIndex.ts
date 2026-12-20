@@ -130,7 +130,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["western_stone_tunnel","archaeology","האבן המערבית · רקע ארכיאולוגי","Western Stone · Archaeological Context",3,0,"bayis_sheni"],
   ["magdala_stone","archaeology","אבן מגדל · רקע ארכיאולוגי","Magdala Stone · Archaeological Context",4,0,"bayis_sheni"],
   ["givati_first_temple_channel","archaeology","תעלת המים המלכותית בחניון גבעתי · רקע ארכיאולוגי","Givati Royal Water Channel · Archaeological Context",3,0,"bayis_rishon","",[-55,-38,353,-77,-49,333]],
-  ["givati_first_temple_moat","archaeology","החפיר החצוב מימי בית ראשון (חניון גבעתי) · רקע ארכיאולוגי","First Temple Rock-Cut Defensive Moat (Givati) · Archaeological Context",3,0,"bayis_rishon","",[12,4,765,-48,-40,715,54]],
+  ["givati_first_temple_moat","archaeology","החפיר החצוב מימי בית ראשון (חניון גבעתי) · רקע ארכיאולוגי","First Temple Rock-Cut Defensive Moat (Givati) · Archaeological Context",7,0,"bayis_rishon","",[-75,-71,808,8,-119,712]],
   ["givati_babylonian_destruction","archaeology","חורבן ירושלים בחניון גבעתי · רקע ארכיאולוגי","Givati Parking Lot · Babylonian Destruction · Archaeological Context",1,0,"bayis_rishon"],
   ["area_g_house_of_bullae","archaeology","בית הבולות בעיר דוד · רקע ארכיאולוגי","City of David · House of Bullae · Archaeological Context",2,0,"bayis_rishon"],
   ["warrens_shaft_gihon","archaeology","פיר וורן ומעיין הגיחון · רקע ארכיאולוגי","Warren’s Shaft and the Gihon Spring · Archaeological Context",1,0,"bayis_rishon"],

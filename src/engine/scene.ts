@@ -1080,6 +1080,12 @@ function rectDepressionWeight(
   return 1 - THREE.MathUtils.smoothstep(dist, 0, taper);
 }
 
+/** Era-scoped terrain depression (m) carving the Bayis Rishon Givati rock-cut defensive moat below natural hillside. */
+function rishonMoatCarveDelta(x: number, z: number): number {
+  if (x <= -74 || x >= 74 || z <= 318 || z >= 366) return 0;
+  return 16.5 * rectDepressionWeight(x, z, -66, 66, 324, 359, 6.0);
+}
+
 /** Ground height in metres at any point outside the platform. */
 export function terrainHeightAt(x: number, z: number): number {
   // A rounded square distance, so the valleys wrap the corners of the platform.
@@ -1767,6 +1773,8 @@ export interface JerusalemTerrain {
   setModernAerial(near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean): void;
   /** Clear cypress/olive trees & outcrops under Bayis Rishon's Broad Wall & Mishneh quarter when active. */
   setBroadWallClear(active: boolean): void;
+  /** Carve the Givati rock-cut defensive moat into the terrain mesh strictly during Bayis Rishon. */
+  setRishonMoatCarve(active: boolean): void;
   /** Live aerial uniform handles shared with the lazy TSL terrain shader in WebGPU mode. */
   readonly aerialUniforms?: GroundAerialUniformRefs;
   /** Live Herodian/modern clearing handles shared with the lazy TSL foliage shader in WebGPU mode. */
@@ -1900,17 +1908,17 @@ export function buildJerusalemTerrain(
   const natural = new Float32Array(positions.length / 3);
   for (let i = 0; i < natural.length; i++) natural[i] = positions[3 * i + 1]!;
   let grade: ReturnType<typeof modernPerimeter> | undefined;
+  let rishonMoatCarve = false;
   const gradedHeight = (x: number, z: number, h = terrainHeightAt(x, z)) =>
     applyRoadGrade(grade, x, z, h);
   const reseat: (() => void)[] = [];
-  const setGrade = (next: typeof grade) => {
-    if (grade === next) return;
-    grade = next;
-    activeTerrainGrade = next;
-    for (const update of reseat) update();
-    for (const notify of gradeListeners) notify();
+  const rebuildGroundSurface = () => {
     for (let i = 0; i < natural.length; i++) {
-      positions[3 * i + 1] = gradedHeight(positions[3 * i]!, positions[3 * i + 2]!, natural[i]);
+      const vx = positions[3 * i]!;
+      const vz = positions[3 * i + 2]!;
+      let h = gradedHeight(vx, vz, natural[i]);
+      if (rishonMoatCarve) h -= rishonMoatCarveDelta(vx, vz);
+      positions[3 * i + 1] = h;
     }
     whole.getAttribute('position').needsUpdate = true;
     // The immutable tile lists already contain every triangle.
@@ -1921,6 +1929,19 @@ export function buildJerusalemTerrain(
     }
     whole.computeVertexNormals();
     if (lastGroundLevels) compactGround(lastGroundLevels);
+  };
+  const setGrade = (next: typeof grade) => {
+    if (grade === next) return;
+    grade = next;
+    activeTerrainGrade = next;
+    for (const update of reseat) update();
+    for (const notify of gradeListeners) notify();
+    rebuildGroundSurface();
+  };
+  const setRishonMoatCarve = (active: boolean) => {
+    if (rishonMoatCarve === active) return;
+    rishonMoatCarve = active;
+    rebuildGroundSurface();
   };
 
   // Retaining walls: stacked stages, each 0.3 m wider than the one above.
@@ -2469,13 +2490,16 @@ export function buildJerusalemTerrain(
     group,
     heightAt(x, z) {
       const road = grade?.nearest(x, z, 4.7);
-      return grade && road ? road.height + grade.deck : gradedHeight(x, z);
+      let h = grade && road ? road.height + grade.deck : gradedHeight(x, z);
+      if (rishonMoatCarve) h -= rishonMoatCarveDelta(x, z);
+      return h;
     },
     aerialUniforms,
     clearUniforms: { herodClear, modernUrban, broadWallClear },
     setBroadWallClear(active) {
       broadWallClear.value = active ? 1 : 0;
     },
+    setRishonMoatCarve,
     setMountMode,
     setPlatformVisible(visible) {
       setMountMode(visible ? 'square' : 'none');

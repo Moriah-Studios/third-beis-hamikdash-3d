@@ -2023,6 +2023,7 @@ async function boot(): Promise<Temple> {
       city.setQuality(engine.quality);
       city.setRishonBroadWall(rishonBroadWall);
       engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
+      engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
       city.setEra(era);
       city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
@@ -2036,6 +2037,7 @@ async function boot(): Promise<Temple> {
     rishonBroadWall = on;
     jerusalemCity?.setRishonBroadWall(on);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
+    engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
     engine.visibility.invalidateShadows();
   };
 
@@ -2237,6 +2239,7 @@ async function boot(): Promise<Temple> {
     engine.terrain?.setWestBridgeVisible(!storyHidingTemple && era === 'bayis_shlishi' && !existingPlatformOn);
     engine.setMountShadowMode(mountMode);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
+    engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
     existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only' && !storyHidingTemple);
     const herodianOutlet = architecture.group.getObjectByName('spring-outlet-herodian');
     const squareOutlet = architecture.group.getObjectByName('spring-outlet-square');
@@ -5270,6 +5273,7 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingLight'), 96);
   // What the address asks for: first the era, whose film the time belongs to. The camera comes last, because the rest may move it.
   engine.terrain?.setWestBridgeVisible(startEra === 'bayis_shlishi' && !existingPlatformOn);
+  engine.terrain?.setRishonMoatCarve(startEra === 'bayis_rishon' && !storyHidingTemple);
   setEra(startEra, false);
   film.seek(startTime);
   if (startHour !== null && !startGuide && !startLighting) film.setSolarHour(startHour);

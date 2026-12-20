@@ -21,6 +21,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.20.5',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'True Sunken First Temple Moat, Iron Age Timber Bridge & Grounded Shiloach Pool',
+      he: 'חפיר שקוע בסלע מימי בית ראשון, גשר ארז ומגדלי שער ובריכת השילוח הקדומה',
+    },
+    en: [
+      'Carved the First Temple Givati defensive moat directly down into the bedrock ridge (while keeping later Second Temple and Third Temple eras naturally filled in), complete with battered stone piers, a Lebanon-cedar timber crossing, twin-towered Solomonic acropolis gatehouse, and full eastern and western city-wall tie-ins to HaMillo.',
+      'Grounded the First Temple and Ezra-era Shiloach Pool naturally into the southern slope with dark plastered basin walls, north entry steps, a seamless Ophel promenade connection, and expanded Torah, Talmudic, and historical citations for the moat.',
+    ],
+    he: [
+      'החפיר ההגנתי בגבעתי נחצב כעת לעומק הסלע ברכס עיר דוד בתקופת בית ראשון בלבד (ובתקופות המאוחרות יותר הוא ממולא בטבעיות), כולל עמודי אבן משופעים, גשר עץ ארז, שער כניסה דו־מגדלי וחיבור מלא לחומות העיר ולמילוא.',
+      'בריכת השילוח הקדומה בימי בית ראשון ועזרא שוקעה בטבעיות במדרון הדרומי עם קרקעית מטויחת, מדרגות ירידה בצפון, חיבור רציף לדרך העופל ומקורות מורחבים בתנ״ך, בתלמוד ובהיסטוריה לחפיר.',
+    ],
+  },
+  {
     version: '1.20.4',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
