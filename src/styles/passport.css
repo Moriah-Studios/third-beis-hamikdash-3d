@@ -782,6 +782,21 @@
   }
 }
 
+@media (pointer: coarse), (max-width: 820px) {
+  .pp-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pp-item-btn,
+  .pp-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pp-modal,
   .pp-dialog,

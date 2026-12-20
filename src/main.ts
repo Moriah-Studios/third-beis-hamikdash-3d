@@ -2089,6 +2089,7 @@ async function boot(): Promise<Temple> {
     film.setAmahStandard(id);
     cutaway?.setAmahStandard(id);
     keilimUi?.setAmahStandard(id);
+    guidedTour?.setAmahStandard(id);
     engine.visibility.invalidateShadows();
   };
 
@@ -2181,8 +2182,11 @@ async function boot(): Promise<Temple> {
     if (isFestival(id) ? !library : !sequenceLib) {
       film.pause();
       const task: Promise<void> = (isFestival(id) ? loadEvents() : loadSequences()).then(() => {
+        // Delete before re-entering so draw(true) is not skipped by pending.size.
+        pending.delete(task);
         // In the era that is in view by now. Whoever started the film in the meantime wants to see that.
         if (asked === request && !film.playing) startSequence(id, index, playing, given, fromStory, preserveTime);
+        if (deterministic && !pending.size) draw(true);
       }, (error: unknown) => {
         console.error(error);
         if (asked !== request) return;
@@ -2202,8 +2206,13 @@ async function boot(): Promise<Temple> {
     following = preserveTime ? following : (following && moment !== null && guideOf(moment) === id && moment.stageId === stageId);
     if (!preserveTime && !following) liveHourOn = false;
     film.pause();
-    if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
-    else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
+    if (!vr?.isPresenting) {
+      // Playthroughs and Guided Tours own the camera (onMoveCamera / storyCamera); do not clobber them when a lazy sequence loads.
+      if (!playthroughCtrl?.active && !guidedTour?.active) {
+        if (deterministic) film.setCamera(templeMeters(pos), templeMeters(target), fov);
+        else film.flyTo(templeMeters(pos), templeMeters(target), fov);
+      }
+    } else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
     if (!preserveTime) {
       film.setLighting(following ? moment!.lighting : sceneState.lighting);
       // While the present hour is followed, its hour in Jerusalem is the light, not the preset of the stage.
@@ -3920,7 +3929,10 @@ async function boot(): Promise<Temple> {
   };
   const moveCamera = ({ pos, target, fov }: EraCamera): void => {
     if (vr?.isPresenting) teleportVrToAmos(pos, target);
-    else film.flyTo(templeMeters(pos), templeMeters(target), fov);
+    else if (deterministic) {
+      film.setCamera(templeMeters(pos), templeMeters(target), fov);
+      draw(true);
+    } else film.flyTo(templeMeters(pos), templeMeters(target), fov);
   };
   const openSource = (id: string): void => {
     if (hud.mode !== 'full') hud.setMode('full');
@@ -3985,7 +3997,7 @@ async function boot(): Promise<Temple> {
         audioEngine?.setDuck('music', speaking ? 0.18 : 1);
       },
       onExit: leaveSequence,
-    }, lang);
+    }, lang, shittah.amahStandard);
     guidedTour.openPicker();
   };
 

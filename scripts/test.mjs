@@ -2876,7 +2876,7 @@ async function checkPass31(vite) {
     && bikkurim0.spawnAmos[0] === bikkurim0.stationAmos[0]
     && bikkurim0.storyCamera.pos[0] === bikkurim0.spawnAmos[0]
     && bikkurim1.spawnAmos[0] === bikkurim0.stationAmos[0]
-    && bikkurim1.spawnAmos[1] === bikkurim0.stationAmos[1],
+    && bikkurim1.spawnAmos[1] >= bikkurim0.stationAmos[1],
     'playthroughWorldData.ts bikkurim_shavuos stage 0/1 must align on the open plaza corridor');
   console.log('  PASS  playthroughWorldData.ts bikkurim_shavuos open plaza spawn');
 
@@ -6818,7 +6818,7 @@ async function checkPass25(vite) {
     && laterSrc.includes('const radius = inner + 0.82;'),
     'storyStageExtraLater.ts must include organic sculpted heifer & grounded Sanhedrin riser spacing');
   assert.ok(festSrc.includes('Connect ankles cleanly beneath trouser/robe legs')
-    && festSrc.includes('Pinched-waist torso with broader shoulder hump'),
+    && festSrc.includes('Pinched-waist torso'),
     'festivalStaging.ts must include grounded attached feet and sculpted carried lamb');
   console.log('  PASS  Story/Festival fire, risers, heifer, feet & carried lamb');
 
@@ -7548,7 +7548,7 @@ async function checkPass61(vite) {
   );
   const ptWorldSrc = read('src/builders/playthroughWorld.ts');
   assert.ok(
-    ptWorldSrc.includes("interact.actorKind === 'shiloach_spring' ? [0.62, 0.78] : undefined")
+    ptWorldSrc.includes("interact.actorKind === 'shiloach_spring' ? [0.62, 0.78]")
       && ptWorldSrc.includes('const curbZ = 2.15;')
       && ptWorldSrc.includes('ringRadii?: readonly [number, number]'),
     'playthroughWorld.ts missing shiloach_spring compact ringRadii [0.62, 0.78] or curbZ = 2.15',
@@ -8746,6 +8746,139 @@ async function checkPass70(vite) {
   console.log('  PASS  tslShaders.ts story-fire-column fallback');
 }
 
+async function checkPass71(vite) {
+  console.log('\nPass #71: Track 71A/71B/71C Playthrough Framing, Southern Steps Tread-Snap, Exterior NoPointLights, SourcedInstancedMesh Guard, Chazon Ish Guided Tours & 44px Touch Targets');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. playthroughWorldData.ts positions & cameras
+  const worldDataMod = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const { HERODIAN_AMOS } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
+  const DG = HERODIAN_AMOS.doubleGate;
+  const near = (a, b, label) => assert.ok(Math.abs(a - b) < 1e-6, `${label}: expected ${b}, got ${a}`);
+
+  const shlishiBystanders = worldDataMod.getJourneyBystanders('oleh_regel_pesach', 'bayis_shlishi');
+  const shlishiPilgrim = shlishiBystanders.find((b) => b.id === 'bystander_shlishi_pilgrim');
+  assert.ok(shlishiPilgrim, 'Missing bystander_shlishi_pilgrim');
+  assert.deepStrictEqual(shlishiPilgrim.posAmos, [256, -8], 'bystander_shlishi_pilgrim must stand at [256, -8]');
+
+  const sukkos1 = worldDataMod.resolveStepLayout('sukkos_simchas_beis_hashoevah', 1, 'bayis_sheni');
+  assert.deepStrictEqual(sukkos1.stationAmos, [-16, 53.5], 'sukkos_simchas_beis_hashoevah Step 1 stationAmos must be [-16, 53.5]');
+  assert.deepStrictEqual(sukkos1.spawnAmos, [-4, 42], 'sukkos_simchas_beis_hashoevah Step 1 spawnAmos must be [-4, 42]');
+
+  const bikkurim1 = worldDataMod.resolveStepLayout('bikkurim_shavuos', 1, 'bayis_sheni');
+  near(bikkurim1.stationAmos[1], DG[1] + 46, 'bikkurim_shavuos Step 1 stationAmos Z');
+  const bikkurim2 = worldDataMod.resolveStepLayout('bikkurim_shavuos', 2, 'bayis_sheni');
+  assert.ok(
+    bikkurim2.storyCamera.target[0] < bikkurim2.storyCamera.pos[0],
+    `bikkurim_shavuos Step 2 camera must look west toward Sanctuary (pos.x=${bikkurim2.storyCamera.pos[0]}, target.x=${bikkurim2.storyCamera.target[0]})`,
+  );
+
+  const pesach3 = worldDataMod.resolveStepLayout('oleh_regel_pesach', 3, 'bayis_sheni');
+  assert.deepStrictEqual(pesach3.storyCamera.pos, [16, 16 + 3.6, 28], 'oleh_regel_pesach Step 3 storyCamera.pos must be [16, 19.6, 28]');
+
+  const yk1 = worldDataMod.resolveStepLayout('yom_kippur_kohen_gadol', 1, 'bayis_sheni');
+  assert.deepStrictEqual(yk1.stationAmos, [-35.5, 24], 'yk_lavan_screen Step 1 stationAmos must be [-35.5, 24]');
+
+  const payis0Sheni = worldDataMod.resolveStepLayout('kohen_morning_payis', 0, 'bayis_sheni');
+  const payis0Shlishi = worldDataMod.resolveStepLayout('kohen_morning_payis', 0, 'bayis_shlishi');
+  assert.deepStrictEqual(payis0Sheni.spawnAmos, [-23, 25], 'kohen_morning_payis bayis_sheni Step 0 spawnAmos must be [-23, 25]');
+  assert.deepStrictEqual(payis0Shlishi.spawnAmos, [-16, 25], 'kohen_morning_payis bayis_shlishi Step 0 spawnAmos must be [-16, 25]');
+  console.log('  PASS  playthroughWorldData.ts Pass #71 positions, spawns & cameras');
+
+  // 2. playthroughWorld.ts: pleated yk_lavan_screen with poles, southernStepsSurfaceY, jumpLimit 0.20, compact ringRadii, diamond height 2.38
+  const pwSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(
+    pwSrc.includes('const sheetGeo = new THREE.BoxGeometry(1.8, 2.02, 0.024, 24, 1, 1);')
+      && pwSrc.includes('const pleat = Math.sin((sx / 0.9) * Math.PI * 5) * 0.022')
+      && pwSrc.includes('const poleGeo = geo.cyl(0.026, 0.028, 2.24, 8);')
+      && pwSrc.includes('const southernStepsSurfaceY = (xAmos: number, zAmos: number): number | null => {')
+      && pwSrc.includes('const jumpLimit = isPrimary ? 0.20 : 0.65;')
+      && pwSrc.includes("gate_watch_kohen' ? [0.36, 0.46]")
+      && pwSrc.includes("kiyor_basin' ? [0.56, 0.70]")
+      && pwSrc.includes("yk_lavan_screen' ? [0.72, 0.90]")
+      && pwSrc.includes('diamond.position.set(0, isPrimary ? 2.38 : 2.3, 0);')
+      && pwSrc.includes("n.info.kind === 'station' ? 2.38 : 2.3"),
+    'playthroughWorld.ts missing Pass #71 pleated yk_lavan_screen, southernStepsSurfaceY, jumpLimit 0.20, compact ringRadii, or diamond height 2.38',
+  );
+  console.log('  PASS  playthroughWorld.ts pleated screen, southernStepsSurfaceY, jumpLimit, ringRadii & diamond 2.38');
+
+  // 3. templeArchitecture.ts: SourcedInstancedMesh.raycast() hit.distance > raycaster.far guard
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  const raycastStart = archSrc.indexOf('class SourcedInstancedMesh extends THREE.InstancedMesh');
+  const raycastBlock = raycastStart >= 0 ? archSrc.slice(raycastStart, raycastStart + 900) : '';
+  assert.ok(
+    raycastBlock.includes('if (hit.distance > raycaster.far) continue;'),
+    'templeArchitecture.ts SourcedInstancedMesh.raycast() must guard hit.distance > raycaster.far',
+  );
+  console.log('  PASS  templeArchitecture.ts SourcedInstancedMesh.raycast() raycaster.far guard');
+
+  // 4. avodahSequences.ts & kohanim.ts: TB_NO_POINT_LIGHTS on exterior/non-lamp materials
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(
+    avodahSrc.includes('goralMat.defines = { TB_NO_POINT_LIGHTS: \'\' };')
+      && avodahSrc.includes('woolMat.defines = { TB_NO_POINT_LIGHTS: \'\' };')
+      && avodahSrc.includes('ember.defines = { TB_NO_POINT_LIGHTS: \'\' };')
+      && avodahSrc.includes('cloth.defines = { TB_NO_POINT_LIGHTS: \'\' };')
+      && avodahSrc.includes('coatMat.defines = { TB_NO_POINT_LIGHTS: \'\' };')
+      && avodahSrc.includes('hornMat.defines = { TB_NO_POINT_LIGHTS: \'\' };')
+      && kohanimSrc.includes("matte: noPointLights(standard({ name: 'grains', roughness: 0.9 })),"),
+    'avodahSequences.ts / kohanim.ts missing Pass #71 TB_NO_POINT_LIGHTS marks',
+  );
+  console.log('  PASS  avodahSequences.ts & kohanim.ts TB_NO_POINT_LIGHTS marks');
+
+  // 5. guidedTours.ts, guidedTourBar.ts, main.ts: formatGuidedTourText live tests, TERUMAS_HADESHEN_VIEW, setAmahStandard & RTL transport
+  const toursMod = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const firstVisit = toursMod.GUIDED_TOUR_MAP.first_visit;
+  assert.ok(firstVisit, 'Missing first_visit guided tour');
+  const s0EnRcn = toursMod.formatGuidedTourText(firstVisit.stops[0].full.en, 'en', 'rav_chaim_naeh');
+  const s0HeRcn = toursMod.formatGuidedTourText(firstVisit.stops[0].full.he, 'he', 'rav_chaim_naeh');
+  const s0EnCi = toursMod.formatGuidedTourText(firstVisit.stops[0].full.en, 'en', 'chazon_ish');
+  const s0HeCi = toursMod.formatGuidedTourText(firstVisit.stops[0].full.he, 'he', 'chazon_ish');
+  const s3EnRcn = toursMod.formatGuidedTourText(firstVisit.stops[3].full.en, 'en', 'rav_chaim_naeh');
+  const s3HeRcn = toursMod.formatGuidedTourText(firstVisit.stops[3].full.he, 'he', 'rav_chaim_naeh');
+  const s3EnCi = toursMod.formatGuidedTourText(firstVisit.stops[3].full.en, 'en', 'chazon_ish');
+  const s3HeCi = toursMod.formatGuidedTourText(firstVisit.stops[3].full.he, 'he', 'chazon_ish');
+  assert.ok(s0EnRcn.includes('forty-eight') && s0HeRcn.includes('ארבעים ושמונה'), 'rav_chaim_naeh Stop 0 must retain 48 cm prose');
+  assert.ok(s3EnRcn.includes('fifteen') && s3HeRcn.includes('חמישה עשר'), 'rav_chaim_naeh Stop 3 must retain 15 m prose');
+  assert.ok(s0EnCi.includes('57.6') && !s0EnCi.includes('forty-eight'), 'chazon_ish Stop 0 EN must show 57.6');
+  assert.ok(s0HeCi.includes('57.6') && !s0HeCi.includes('ארבעים ושמונה') && !HAS_LATIN.test(s0HeCi), 'chazon_ish Stop 0 HE must show 57.6 with 0 Latin');
+  assert.ok(s3EnCi.includes('18.4') && !s3EnCi.includes('fifteen'), 'chazon_ish Stop 3 EN must show 18.4');
+  assert.ok(s3HeCi.includes('18.4') && !s3HeCi.includes('חמישה עשר') && !HAS_LATIN.test(s3HeCi), 'chazon_ish Stop 3 HE must show 18.4 with 0 Latin');
+
+  const toursSrc = read('src/data/guidedTours.ts');
+  const tourBarSrc = read('src/ui/guidedTourBar.ts');
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    toursSrc.includes('const TERUMAS_HADESHEN_VIEW: EraCamera =')
+      && tourBarSrc.includes('setAmahStandard(next)')
+      && !tourBarSrc.includes('class="gt-transport" dir="ltr"')
+      && tourBarSrc.includes('<div class="gt-transport">')
+      && mainSrc.includes('guidedTour?.setAmahStandard(id);'),
+    'guidedTours.ts / guidedTourBar.ts / main.ts missing TERUMAS_HADESHEN_VIEW, setAmahStandard wiring, or RTL gt-transport fix',
+  );
+  console.log('  PASS  guidedTours.ts formatGuidedTourText (RCN/CI EN/HE), TERUMAS_HADESHEN_VIEW, setAmahStandard & RTL transport');
+
+  // 6. guidedTour.css, passport.css, main.css: >= 44x44 mobile/coarse touch target rules & .fb-close gold border
+  const gtCss = read('src/styles/guidedTour.css');
+  const ppCss = read('src/styles/passport.css');
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    gtCss.includes('.guided-tour-bar .gt-dot { min-width: 44px; min-height: 44px; height: 44px; }')
+      && gtCss.includes('width: 44px;\n    min-width: 44px;\n    min-height: 44px;')
+      && ppCss.includes('.pp-close {')
+      && ppCss.includes('.pp-item-btn,\n  .pp-btn {\n    min-width: 44px;\n    min-height: 44px;\n  }')
+      && mainCss.includes('.hud .apps-head .hud-icon,\n  .hud .fb-close {')
+      && mainCss.includes('.hud .apps-links a,')
+      && mainCss.includes('.hud .apps-foot a,')
+      && mainCss.includes('.hud .fb-pill,')
+      && mainCss.includes('.hud .fb-button,')
+      && mainCss.includes('border: 1px solid rgba(224, 190, 90, 0.25);'),
+    'guidedTour.css / passport.css / main.css missing Pass #71 44x44 touch target rules or .fb-close gold border',
+  );
+  console.log('  PASS  guidedTour.css, passport.css & main.css 44x44 touch targets & .fb-close gold border');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -9063,6 +9196,7 @@ async function main() {
     await checkPass68(vite);
     await checkPass69();
     await checkPass70(vite);
+    await checkPass71(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

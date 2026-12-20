@@ -2220,11 +2220,12 @@ body.deterministic .hud-restore { display: none !important; }
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid transparent;
-  border-radius: 2px;
+  border: 1px solid rgba(224, 190, 90, 0.25);
+  border-radius: 3px;
   background: transparent;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-.hud .fb-close:hover { border-color: var(--hud-hair); background: rgba(212, 175, 55, 0.14); }
+.hud .fb-close:hover { border-color: var(--hud-gold, #e0be5a); background: rgba(224, 190, 90, 0.16); color: var(--hud-gold, #e0be5a); }
 
 .fb-form {
   display: grid;
@@ -5616,6 +5617,32 @@ body.has-walkthrough .hud-help,
   .hud.has-stage .onb-card.is-docked { bottom: max(8px, env(safe-area-inset-bottom)); }
   .onb-foot { margin-top: 8px; }
   .hud .onb-card .hud-button { min-height: 44px; }
+}
+
+/* Secondary modals >= 44×44 px touch targets on mobile and coarse pointers. */
+@media (pointer: coarse), (max-width: 820px) {
+  .hud .apps-head .hud-icon,
+  .hud .fb-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hud .apps-links a,
+  .hud .apps-foot a,
+  .hud .fb-pill,
+  .hud .fb-pill span,
+  .hud .fb-button,
+  .hud .fb-actions .fb-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hud .fb-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* Tablet & coarse-pointer >= 44×44 px touch targets (excludes max-height: 500px mobile landscape). */

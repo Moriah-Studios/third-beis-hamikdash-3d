@@ -14,6 +14,7 @@ import {
   GUIDED_TOUR_MAP,
   GUIDED_TOURS,
   TOUR_DWELL_MS,
+  formatGuidedTourText,
   guidedTourMs,
   shotForChunk,
   type GuidedTour,
@@ -22,6 +23,7 @@ import {
   type TourTextLevel,
 } from '../data/guidedTours';
 import type { Lang } from '../data/i18n';
+import type { AmahStandardId } from '../data/units';
 import { NARRATOR_RATES, createNarrator, type NarratorRate } from '../engine/narrator';
 
 export interface GuidedTourCallbacks {
@@ -70,6 +72,7 @@ export interface GuidedTourController {
   prev(): void;
   setReadAloud(on: boolean): void;
   setLanguage(lang: Lang): void;
+  setAmahStandard(id: AmahStandardId): void;
   getVrView(): VRGuidedTourView | null;
   runVrAction(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
   /** A tour is on the screen, playing or paused. */
@@ -169,7 +172,7 @@ const BAR_HTML = `
   </div>
   <p class="gt-caption" tabindex="0" data-gt="caption"></p>
   <div class="gt-controls">
-    <div class="gt-transport" dir="ltr">
+    <div class="gt-transport">
       <button type="button" class="gt-icon" data-gt="prev">${ICONS.prev}</button>
       <button type="button" class="gt-icon gt-play" data-gt="play"></button>
       <button type="button" class="gt-icon" data-gt="next">${ICONS.next}</button>
@@ -231,6 +234,7 @@ export function createGuidedTourController(
   container: HTMLElement,
   callbacks: GuidedTourCallbacks,
   initialLang: Lang = 'en',
+  initialAmahStandard: AmahStandardId = 'rav_chaim_naeh',
 ): GuidedTourController {
   const bar = document.createElement('section');
   bar.className = 'guided-tour-bar';
@@ -248,6 +252,7 @@ export function createGuidedTourController(
   const cards = pick('cards');
 
   let lang: Lang = initialLang;
+  let amahStandard: AmahStandardId = initialAmahStandard;
   let level: TourTextLevel = 'full';
   let readAloud = true;
   let rate: NarratorRate = 1;
@@ -412,7 +417,7 @@ export function createGuidedTourController(
     }
     GUIDED_TOURS.forEach((item, i) => {
       const [title, subtitle, facts, start] = cards.children[i]!.children as unknown as HTMLElement[];
-      const minutes = Math.max(1, Math.round(guidedTourMs(item, lang, level, rate) / 60000));
+      const minutes = Math.max(1, Math.round(guidedTourMs(item, lang, level, rate, amahStandard) / 60000));
       setText(title!, item.title[lang]);
       setText(subtitle!, item.subtitle[lang]);
       setText(facts!, `${item.stops.length} ${t.stopCount} · ${minutes} ${t.minutes}`);
@@ -462,7 +467,7 @@ export function createGuidedTourController(
     progress = 0;
     if (playing) narrator.resume();
     else narrator.pause();
-    narrator.speak(stopNow()[level][lang], lang, () => {
+    narrator.speak(formatGuidedTourText(stopNow()[level][lang], lang, amahStandard), lang, () => {
       read = true;
       syncProgress();
       rest();
@@ -687,6 +692,12 @@ export function createGuidedTourController(
       if (tour) narrate();
       sync();
     },
+    setAmahStandard(next) {
+      if (amahStandard === next) return;
+      amahStandard = next;
+      if (tour) narrate();
+      sync();
+    },
     getVrView() {
       if (!tour) return null;
       const item = stopNow();
@@ -699,7 +710,7 @@ export function createGuidedTourController(
         totalStops: tour.stops.length,
         playing,
         readAloud,
-        signature: `${tour.id}|${stopIdx}|${caption}|${playing}|${readAloud}|${lang}`,
+        signature: `${tour.id}|${stopIdx}|${caption}|${playing}|${readAloud}|${lang}|${amahStandard}`,
       };
     },
     runVrAction(action) {

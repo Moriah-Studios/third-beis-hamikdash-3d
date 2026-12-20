@@ -96,8 +96,8 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
   border-radius: 50%;
 }
 .guided-tour-bar .gt-play { width: 48px; height: 48px; border-color: var(--hud-gold); background: var(--hud-gold); color: #1a1408; }
-.gt-transport { gap: 8px; }
-.gt-dots { display: flex; margin-left: 4px; }
+.gt-transport { gap: 8px; min-width: 0; max-width: 100%; }
+.gt-dots { display: flex; margin-inline-start: 4px; min-width: 0; }
 /* The button is larger than its mark, for fingers. */
 .guided-tour-bar .gt-dot { width: 32px; height: 36px; padding: 0 3px; border: 0; background: none; }
 .gt-dot::after {
@@ -173,11 +173,13 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
 
 /* The Hebrew face is smaller on the line than the Latin one. */
 :is(.guided-tour-bar, .guided-tour-picker):lang(he) :is(.gt-btn, .gt-seg button, .gt-badge, .gt-cite) { font-size: 0.88rem; }
+.guided-tour-bar[dir='rtl'] .gt-transport :is([data-gt='prev'], [data-gt='next']) svg { transform: scaleX(-1); }
+.guided-tour-bar[dir='rtl'] .gt-dot[aria-current]::after { background-position: 100% 0; }
 
 @media (pointer: coarse), (max-width: 820px) {
-  .gt-btn, .gt-seg button { min-height: 44px; }
+  .gt-btn, .gt-seg button { min-width: 44px; min-height: 44px; }
   .gt-icon { width: 44px; height: 44px; }
-  .guided-tour-bar .gt-dot { height: 44px; }
+  .guided-tour-bar .gt-dot { min-width: 44px; min-height: 44px; height: 44px; }
 }
 
 @media (max-width: 820px) {
@@ -197,8 +199,24 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
   .gt-controls { flex-wrap: wrap; justify-content: center; }
   .gt-options { justify-content: center; }
   .gt-btn, .gt-seg button { padding-inline: 9px; }
-  .guided-tour-bar .gt-dot { flex: 0 1 26px; width: auto; min-width: 16px; }
-  .gt-dots { flex: 0 1 auto; min-width: 0; }
+  .gt-icon { flex: none; }
+  .gt-dots {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .gt-dots::-webkit-scrollbar { display: none; }
+  .guided-tour-bar .gt-dot {
+    flex: none;
+    display: grid;
+    align-items: center;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+  }
   .gt-cards { grid-template-columns: 1fr; gap: 9px; }
   .gt-dialog { padding: 14px; }
 }

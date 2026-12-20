@@ -21,6 +21,7 @@ import type { Lang } from './i18n';
 import type { BilingualText } from './playthroughs';
 import { getSequenceForEra, type SequenceId } from './sequences';
 import { SOURCE_MAP } from './sources';
+import { AMAH_STANDARDS, type AmahStandardId } from './units';
 
 export type GuidedTourId = 'first_visit' | 'sacred_vessels' | 'day_in_mikdash';
 /** `full` is the standard caption. `simple` is the Quick Read for ages 6 to 11. */
@@ -102,6 +103,12 @@ const ARON_IN_DEVIR: EraCamera = { pos: [-114.6, 14.3, 9.0], target: [-124, 14.6
 
 /** Wide exterior view of the Bayis Sheni Ulam facade so the full 100-amah crest clears the top bar. */
 const ULAM_FACADE_WIDE: EraCamera = { pos: [48, 72, 62], target: [-52, 68, 0], fov: 60 };
+
+/**
+ * Centered on the machtah Kohen at [9.4, 4, 37.75] and the ash heap at [9.4, 4, 36.0] from the Tamid camera position
+ * so he stays fully inside 390×844 portrait phones without cropping off the left edge.
+ */
+const TERUMAS_HADESHEN_VIEW: EraCamera = { pos: [18.0, 6.1, 40.0], target: [9.4, 6.0, 37.0], fov: 60 };
 
 const SHENI = { era: 'bayis_sheni', lighting: 'midday' } as const;
 const SHLISHI = { era: 'bayis_shlishi', lighting: 'midday' } as const;
@@ -388,6 +395,7 @@ const DAY_IN_MIKDASH: GuidedTour = {
   stops: [
     {
       ...service('tamid', 'daily_terumas_hadeshen'),
+      shots: shots(TERUMAS_HADESHEN_VIEW),
       id: 'day_terumas_hadeshen',
       title: { en: 'Before Dawn: Terumas HaDeshen', he: 'לפני עלות השחר: תרומת הדשן' },
       full: {
@@ -553,7 +561,39 @@ export function shotForChunk(shots: readonly GuidedTourShot[], index: number, to
   return found;
 }
 
+/** Replaces Rav Chaim Naeh prose measurements (48 cm, 15.36 m) with the active Amah standard. */
+export function formatGuidedTourText(
+  text: string,
+  lang: Lang,
+  amahStandard: AmahStandardId = 'rav_chaim_naeh',
+): string {
+  if (amahStandard === 'rav_chaim_naeh') return text;
+  const cm = AMAH_STANDARDS[amahStandard].meters * 100;
+  const cmStr = Number.isInteger(cm) ? String(cm) : cm.toFixed(1);
+  // Mizbeach HaOlah base is 32 amos; floor to 1 decimal so "more than X" stays strictly accurate (18.432 → 18.4).
+  const mizbeachM = Math.floor(32 * AMAH_STANDARDS[amahStandard].meters * 10) / 10;
+  const mStr = Number.isInteger(mizbeachM) ? String(mizbeachM) : mizbeachM.toFixed(1);
+  return text
+    .replace(
+      lang === 'he' ? 'כארבעים ושמונה סנטימטרים' : 'about forty-eight centimetres',
+      lang === 'he' ? `כ־${cmStr} סנטימטרים` : `about ${cmStr} centimetres`,
+    )
+    .replace(
+      lang === 'he' ? 'יותר מחמישה עשר מטרים לכל צד' : 'more than fifteen metres',
+      lang === 'he' ? `יותר מ־${mStr} מטרים לכל צד` : `more than ${mStr} metres`,
+    );
+}
+
 /** The length of a tour without the hands of the viewer, in milliseconds. */
-export function guidedTourMs(tour: GuidedTour, lang: Lang, level: TourTextLevel, rate = 1): number {
-  return tour.stops.reduce((sum, stop) => sum + estimateNarrationMs(stop[level][lang], lang, rate) + TOUR_DWELL_MS, 0);
+export function guidedTourMs(
+  tour: GuidedTour,
+  lang: Lang,
+  level: TourTextLevel,
+  rate = 1,
+  amahStandard: AmahStandardId = 'rav_chaim_naeh',
+): number {
+  return tour.stops.reduce(
+    (sum, stop) => sum + estimateNarrationMs(formatGuidedTourText(stop[level][lang], lang, amahStandard), lang, rate) + TOUR_DWELL_MS,
+    0,
+  );
 }
