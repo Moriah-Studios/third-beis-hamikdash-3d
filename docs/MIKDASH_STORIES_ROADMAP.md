@@ -1,0 +1,442 @@
+# Beis HaMikdash & Mishkan 3D Stories Roadmap
+
+> **Source policy:** Every story in this roadmap is grounded strictly in primary *Tanach*, *Mishnah*, *Talmud Bavli*, *Talmud Yerushalmi*, *Tosefta*, *Midrash*, *Rambam*, and classic *Meforshim* (per [`CONSTITUTION.md`](../CONSTITUTION.md)). Zero third-party aggregator platforms, zero non-traditional translations, and zero *Avodah Zarah* iconography. All references use reverent `G-d` / `Hashem`.
+
+> **Workflow:** Before building any story below, follow the 9-Gate Pipeline in [`.agents/skills/add-shittah-or-feature/SKILL.md`](../.agents/skills/add-shittah-or-feature/SKILL.md) and [`docs/ADDING_SHITTOS_AND_FEATURES.md`](ADDING_SHITTOS_AND_FEATURES.md).
+
+---
+
+## Already Implemented Stories (23 Stories — Do Not Duplicate)
+
+Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src/data/storiesExtraEarly.ts`](../src/data/storiesExtraEarly.ts), and [`src/data/storiesExtraLater.ts`](../src/data/storiesExtraLater.ts):
+
+| # | `StoryId` | Title | Era(s) | Source File |
+| ---: | --- | --- | --- | --- |
+| 1 | `mishkan_eighth_day` | The Eighth Day of the Mishkan | `mishkan` | `storiesExtraEarly.ts` |
+| 2 | `mishkan_nesiim` | The Twelve Nesi’im & Six Covered Wagons | `mishkan` | `storiesExtraEarly.ts` |
+| 3 | `chanah_shiloh` | Chanah’s Silent Prayer at Shiloh | `shiloh` | `stories.ts` |
+| 4 | `david_aravnah` | King David Purchases Goren Aravnah | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 5 | `shlomo_dedication` | King Shlomo’s Dedication of the First Temple | `bayis_rishon` | `stories.ts` |
+| 6 | `yehoyada_yoash` | Crowning Seven-Year-Old King Yoash in the Azarah | `bayis_rishon` | `stories.ts` |
+| 7 | `yoshiyahu_aron` | King Yoshiyahu Conceals the Aron HaBris | `bayis_rishon` → `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
+| 8 | `ezra_foundation` | Weeping & Shouting at the Second Temple Foundation | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
+| 9 | `shimon_hatzaddik` | Shimon HaTzaddik’s Forty Years of Miracles | `bayis_sheni_ezra` | `stories.ts` |
+| 10 | `chanukah_menorah` | Chashmonaim Purify the Temple & Oil Miracle | `bayis_sheni_ezra` | `stories.ts` |
+| 11 | `nikanor_doors` | The Miracle of Nikanor’s Bronze Doors | `bayis_sheni` | `storiesExtraLater.ts` |
+| 12 | `sanhedrin_gazis` | The Sanhedrin of Seventy-One in Lishkas HaGazis | `bayis_sheni` | `storiesExtraLater.ts` |
+| 13 | `parah_adumah` | The Parah Adumah Procession Across the Eastern Causeway | `bayis_sheni` | `storiesExtraLater.ts` |
+| 14 | `hakhel_king` | Hakhel — The King Reads the Torah in Ezras Nashim | `bayis_sheni` | `storiesExtraLater.ts` |
+| 15 | `agrippas_bikkurim` | King Agrippas Carrying His Bikkurim Basket | `bayis_sheni` | `stories.ts` |
+| 16 | `esrog_nisuch` | The Esrogim of Sukkos — Nisuch HaMayim | `bayis_sheni` | `stories.ts` |
+| 17 | `rabban_gamliel_shohevah` | Rabban Shimon ben Gamliel & The Eight Torches | `bayis_sheni` | `stories.ts` |
+| 18 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 19 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 20 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 21 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 22 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
+| 23 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
+
+> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Every single one of the 52 queued stories below covers a distinct episode from the 23 already built.
+
+---
+
+## Master Catalog: 52 Queued Primary-Source Stories (By Priority Tier)
+
+Era distribution across the 52 new stories:
+- **Mishkan** (7 stories)
+- **Shiloh / Nov / Givon** (6 stories, incl. Ramah blueprint preview → *Bayis Rishon*)
+- **Bayis Rishon** (11 stories)
+- **Bayis Sheni — Ezra & Herod** (24 stories: 3 `bayis_sheni_ezra`, 21 `bayis_sheni`)
+- **Bayis Shlishi** (4 stories)
+
+---
+
+### Tier 1 — Iconic / Must-Build (Ranks 1–14)
+
+#### Rank #1 — Building the Mishkan & Betzalel’s Craftsmanship
+- **Era:** `mishkan`
+- **Primary Citations:** *Shemos* 35:30–36:7, 37:1–39:43, 40:17–33 · *Berachos* 55a · *Shabbos* 99a · *Bamidbar Rabbah* 12:12
+- **3D Location:** Full Mishkan desert courtyard, *Kerashim* walls, *Kodesh* & *Devir* interior assembly, *Beis HaAvodah* vessels station.
+- **Storyboard (4 scenes):**
+  1. **“Too Much!” (*Shemos* 36:5–7):** Piles of donated gold, *Techeiles*, *Argaman*, *Tola'as Shani*, and acacia beams accumulate outside the east gate as Moshe issues the proclamation to cease bringing gifts.
+  2. **Betzalel’s Wisdom (*Berachos* 55a):** Inside the artisan workshop area, Betzalel explains why the Mishkan itself must precede the vessels — weaving the four-yarn *Yerios* without gold thread.
+  3. **Erecting the 48 *Kerashim* (*Shemos* 40:18–19):** Silver sockets lock into the desert floor as gilded cedar-look acacia boards rise vertically with crossbars and layered coverings.
+  4. **The Cloud of Glory (*Shemos* 40:34–38):** At dusk the completed Mishkan stands silent while the *Anan HaKavod* settles over *Ohel Moed* and the *Amud HaEish* ignites above the *Kodesh HaKodashim*.
+
+#### Rank #2 — Nadav & Avihu’s *Eish Zarah* & Aharon’s Silence
+- **Era:** `mishkan`
+- **Primary Citations:** *Vayikra* 10:1–7 · *Vayikra Rabbah* 12:1, 20:10 · *Zevachim* 115b · *Or HaChaim* on *Vayikra* 10:1
+- **3D Location:** *Kodesh* threshold, *Mizbeach HaZahav* (`x ≈ -95`), outer *Chatzer* entrance (`x ≈ -70`).
+- **Storyboard (4 scenes):**
+  1. **Uncommanded *Ketores* (*Vayikra* 10:1):** In the awe-filled silence following the eighth day’s fire, Nadav and Avihu approach the threshold of *Ohel Moed* with twin bronze incense pans.
+  2. **“Through Those Near to Me” (*Vayikra* 10:2–3):** A sudden bolt of radiant celestial fire leaps cleanly from the *Devir* (presented with reverence and restraint); Moshe consoles his brother: *“Bikrovai ekadesh.”*
+  3. **“Vayidom Aharon” (*Vayikra* 10:3):** Outside *Ohel Moed*, Aharon stands composed in quiet, luminous stillness — earning the eternal reward of receiving *Parashas Shesuyei Yayin* directly from Hashem.
+  4. **Mishael & Elzafan (*Vayikra* 10:4–5):** Reverent Levitical cousins lift the white tunics beyond the camp courtyard as the congregation keeps a solemn vigil around the bronze altar.
+
+#### Rank #3 — Shmuel Hears Hashem’s Voice Beside the Aron at Shiloh
+- **Era:** `shiloh`
+- **Primary Citations:** *Shmuel I* 3:1–19 · *Kiddushin* 30a · *Yoma* 21b · *Rashi* & *Radak* on *Shmuel I* 3:3
+- **3D Location:** *Shiloh* *Chatzer* Levi’im chamber, doorway between *Ezras Levi’im* and *Kodesh*, glowing *Menorah* (*Ner Elokim*) beside the *Paroches*.
+- **Storyboard (4 scenes):**
+  1. **Before the Lamp Went Out (*Shmuel I* 3:3):** Deep night inside Shiloh’s stone walls beneath the woven *Yerios*; the *Menorah* glows warmly against the *Paroches* as young Shmuel rests in the *Ezras Levi’im* alcove (never lying inside the *Kodesh* itself — per *Radak* and *Chazal*).
+  2. **Three Calls in the Night (*Shmuel I* 3:4–8):** Shmuel rushes three times to aged Eli HaKohen’s doorway seat by the *Heichal* post: *“Hineni, ki karasa li!”*
+  3. **“Speak, Hashem, for Your Servant Listens” (*Shmuel I* 3:9–14):** Returning to his alcove, Shmuel hears the solemn prophetic call of the coming turning point for Shiloh as dawn light filters through the curtain ridge.
+  4. **From Dan to Be’er Sheva (*Shmuel I* 3:19–21):** Morning breaks across the sunlit Shiloh courtyard as pilgrims recognize Shmuel as a true prophet of Hashem.
+
+#### Rank #4 — Construction of Bayis Rishon with the *Shamir* (No Iron Tools!)
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Melachim I* 6:1–7, 6:11–14 · *Gittin* 68a–b · *Sotah* 48b · *Devarim* 27:5–6
+- **3D Location:** *Har HaMoriah* Sanctuary perimeter, quarry-finished ashlar courses, *Heichal* interior cedar-and-gold paneling, *Yatzia* side chambers.
+- **Storyboard (4 scenes):**
+  1. **Silence at the Building Site (*Melachim I* 6:7):** Rising white ashlar walls lock into place without a single hammer, axe, or chisel sound on the mountain — *"lo nishma ba'bayis."*
+  2. **The *Shamir* Splitting Massive Stones (*Gittin* 68a):** At the stone dressing yard off-mount, a tiny glowing barleycorn-sized *Shamir* wrapped in wool and lead silently cleaves flawless ashlar blocks along ink lines.
+  3. **Cedar Overlaid With Gold (*Melachim I* 6:15–22):** Inside the rising *Heichal*, fragrant Lebanon cedar planks disappear entirely behind hammered gold leaf — fulfilling zero exposed bare wood inside the inner sanctum.
+  4. **“If You Walk in My Statutes” (*Melachim I* 6:11–13):** Golden afternoon light floods the finished 60 × 20 × 30 *Heichal* as the divine covenant promises Hashem’s enduring Presence in Israel.
+
+#### Rank #5 — Korach’s 250 Censers & Aharon Stopping the Plague
+- **Era:** `mishkan`
+- **Primary Citations:** *Bamidbar* 16:1–35, 17:1–15 · *Sanhedrin* 110a · *Shabbos* 89a · *Rashi* on *Bamidbar* 17:12
+- **3D Location:** Outer *Mishkan* courtyard east of the bronze *Mizbeach*, *Ohel Moed* entrance, plating of the bronze *Mizbeach*.
+- **Storyboard (4 scenes):**
+  1. **The Test of the 250 Censers (*Bamidbar* 16:16–18):** Dawn glare across the desert court as 250 contenders line the outer entrance bearing gleaming bronze firepans facing Aharon at *Ohel Moed*.
+  2. **Aharon Runs With the *Ketores* (*Bamidbar* 17:11–13):** Amid sudden crisis, Moshe shouts to Aharon; taking fire from the bronze Altar and incense in his pan, Aharon dashes straight between the living and the dead, halting the plague.
+  3. **Hammered Bronze Altar Plating (*Bamidbar* 17:1–5):** Elazar gathers the 250 bronze censers and beats them into shining protective sheets covering the bronze *Mizbeach* as a permanent sign.
+  4. **Peace Returns to the Courtyard (*Bamidbar* 17:14–15):** Smoke from the *Ketores* rises calmly upward into a clear blue sky while Aharon returns to *Ohel Moed*.
+
+#### Rank #6 — Aharon’s Blossoming Almond Staff (*Mateh Aharon*)
+- **Era:** `mishkan`
+- **Primary Citations:** *Bamidbar* 17:16–26 · *Yoma* 52b · *Bamidbar Rabbah* 18:23 · *Rashi* on *Bamidbar* 17:23
+- **3D Location:** *Kodesh HaKodashim* before the *Aron HaBris* (`x ≈ -124`), *Ohel Moed* entrance (`x ≈ -95`).
+- **Storyboard (3 scenes):**
+  1. **Twelve Inscribed Tribal Staves (*Bamidbar* 17:17–22):** Moshe lays twelve dry almond-wood staves before the *Aron HaBris* inside the twilight hush of the *Devir*, each engraved with its tribe’s *Nasi* — Aharon’s marked for Levi.
+  2. **Overnight Miracle (*Bamidbar* 17:23):** At morning light Moshe draws open the *Paroches*: Aharon’s staff alone has sprouted fresh leaves, delicate white blossoms, and ripe almonds simultaneously.
+  3. **Eternal Keepsake Beside the *Aron* (*Bamidbar* 17:25):** Following Hashem’s command, Moshe places *Mateh Aharon* permanently before the *Eidus* — resting beside *Tzintzenes HaMan* for generations.
+
+#### Rank #7 — Shimon HaTzaddik & Alexander the Great at the Gates
+- **Era:** `bayis_sheni_ezra`
+- **Primary Citations:** *Yoma* 69a · *Megillas Ta'anis* (25 Teves) · *Bereishis Rabbah* 61:7
+- **3D Location:** Northern approach & outer Eastern Court of Ezra’s Second Temple (`x ∈ [100, 220]`), sunlit Sanctuary facade.
+- **Storyboard (4 scenes):**
+  1. **Torchlit March From Antipatris (*Yoma* 69a):** Night turns to dawn as rumors threaten Har HaBayis; Shimon HaTzaddik arrays the Kohanim in white linen garments carrying torches, marching out with the leaders of Israel.
+  2. **The King Dismounts and Bows (*Yoma* 69a):** As the sun crests the eastern ridge, the mighty conqueror sees Shimon HaTzaddik’s radiant priestly dignity, descends from his chariot, and bows low to the earth.
+  3. **“Why Do You Bow Before a Jew?” (*Yoma* 69a):** Astonished generals question the king; he replies quietly that this very luminous likeness appeared to him before every victory in battle.
+  4. **Peace for the Sanctuary (*Yoma* 69a):** Re-entering Har HaBayis together in mutual awe, Shimon HaTzaddik pledges that Jews born that year will bear the king’s name — *Alexander* — and the Temple stands unharmed.
+
+#### Rank #8 — Chizkiyahu Spreading Sancheriv’s Letter Before Hashem
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Melachim II* 19:14–36 · *Yeshayahu* 37:14–37 · *Divrei HaYamim II* 32:1–22 · *Sanhedrin* 94a–95b
+- **3D Location:** *Bayis Rishon* *Ezras Kohanim* before the bronze Altar & *Yachin/Boaz* pillars, looking out across Jerusalem’s night hills toward the distant eastern siege glow.
+- **Storyboard (4 scenes):**
+  1. **Assyria’s Blasphemous Scroll (*Melachim II* 19:14):** King Chizkiyahu walks barefoot into the quiet *Bayis Rishon* courtyard at twilight holding the ominous parchment.
+  2. **Spread Wide Before the *Heichal* (*Melachim II* 19:14–19):** Spreading the scroll flat on the stone pavement before Hashem, Chizkiyahu raises his palms toward the *Devir*: *“Incline Your ear, Hashem, and hear!”*
+  3. **Yeshayahu’s Urgent Answer (*Melachim II* 19:20–34):** Through the bronze-pillared doorway arrives the prophet’s pledge: *“He shall not shoot an arrow here… I will shield this city!”*
+  4. **Dawn of Miraculous Deliverance (*Melachim II* 19:35–36):** First light sweeps over the silent eastern ridges as the siege disappears overnight and all Jerusalem gathers in the Azarah singing *Hallel*.
+
+#### Rank #9 — Hillel & the *Pesach* on Shabbos (*Pesachim* 66a)
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Pesachim* 66a–b · *Tosefta Pesachim* 4:13–14 · *Yerushalmi Pesachim* 6:1
+- **3D Location:** *Ezras Kohanim*, *Beis HaMitbachayim* north hooks, *Soreg* / *Nikanor* gates, and *Lishkas HaGazis* courtyard steps.
+- **Storyboard (4 scenes):**
+  1. **Erev Pesach Falls on Shabbos (*Pesachim* 66a):** Noon sun falls over the crowded *Ezras Nashim* and *Nikanor* steps; pilgrims hold knives hesitantly as the elders of B'nei Beseira pause in uncertainty over whether the *Korban Pesach* overrides Shabbos.
+  2. **Hillel Steps Forward (*Pesachim* 66a):** A humble scholar from Babylonia steps into the debate citing three proofs — *gezeirah shavah*, *kal va’chomer*, and *hekeish* — showing *“b’moado”* overrides even Shabbos.
+  3. **“Tuck the Knife Into the Fleece!” (*Pesachim* 66a):** When asked what to do for those who forgot to bring their knife before Shabbos, Hillel gently reminds them of their own living tradition: tuck the blade between the lamb’s horns or wool and let the animal carry it.
+  4. **Crowned *Nasi* of Israel (*Pesachim* 66a):** The B'nei Beseira yield humbly, seating Hillel as *Nasi* as joyful *Hallel* and the silver trumpets echo over the courtyard while the *shurah* lines form for the Pesach offering.
+
+#### Rank #10 — *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed
+- **Era:** `bayis_shlishi`
+- **Primary Citations:** *Yechezkel* 40:1–49, 41:1–26, 42:15–20 · *Rashi*, *Radak*, *Metzudos*, *Malbim* on *Yechezkel* 40–42
+- **3D Location:** Full `bayis_shlishi` complex — East Gate (`x = 261`), 500×500 courtyard, *Ritzpah* 30 chambers, inner gates, *Ulam*–*Heichal*–*Devir*, *Beis HaChalifos*, western *Binyan*.
+- **Storyboard (4 scenes):**
+  1. **The Reed of Six Long Amos (*Yechezkel* 40:3–5):** Beside the radiant *Outer East Gate*, a luminous measuring guide (depicted respectfully as a glowing column of directional light and golden reed — zero winged church-angel motifs!) measures the one-reed wall: 6 × 6 amos.
+  2. **Three Guard Chambers Per Side (*Yechezkel* 40:6–16):** Smooth glide through the 50 × 25 amah gatehouse corridor showing recessed side chambers, *Eilim* pilasters, and palm-tree reliefs along the jambs.
+  3. **Ascending Into the Inner Court (*Yechezkel* 40:28–47):** Moving up the eight inner steps onto the 100 × 100 *Azarah* centered on the monumental Altar, framing the *Ulam*’s ten/twelve-amah approach.
+  4. **“Write It Before Their Eyes!” (*Yechezkel* 43:10–11):** A sweeping aerial pullback revealing the complete 500 × 500 Sanctuary square — reminding viewers that studying its design itself counts as building it (*Midrash Tanchuma Tzav* 14).
+
+#### Rank #11 — Kamtza & Bar Kamtza’s Blemished Offering (*Gittin* 55b–56a)
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Gittin* 55b–56a · *Likkutei Sichos* Vol. 28 (Chazon)
+- **3D Location:** *Beis HaMitbachayim* / *Ezras Kohanim* altar inspection station (`x ≈ 20`), *Lishkas HaGazis*, eastern *Ezras Nashim* colonnade.
+- **Storyboard (4 scenes):**
+  1. **The Blemish Discovered (*Gittin* 56a):** At morning sunlight inside the *Azarah*, the inspecting Kohanim examine an imperial peace-offering calf and pause in alarm at a tiny hidden blemish on its upper lip / eyelid (*duk she’b’ayin*).
+  2. **The Sages’ Dilemma (*Gittin* 56a):** Debate ripples through the courtyard beside *Lishkas HaGazis* — should they offer it to preserve peace (*mishum shalom malchus*), or decline out of concern people might assume blemished animals are permitted?
+  3. **Rabbi Zechariah ben Avkulas’s Hesitation (*Gittin* 56a):** As the tense council lingers in silence, the fateful decision not to offer — and not to silence the instigator — sets tragedy in motion.
+  4. **The Call to *Ahavas Yisrael*:** Twilight falls over the *Soreg* and golden Sanctuary facade, underscoring *Chazal*’s lesson that boundless love heals what baseless division broke.
+
+#### Rank #12 — The Broken Floor Tile in *Lishkas Dir HaEitzim* (Hidden *Aron*)
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Shekalim* 6:1–2 · *Yoma* 53b–54a · *Rambam, Beis HaBechirah* 4:1
+- **3D Location:** Northeast corner of *Ezras Nashim* (*Lishkas Dir HaEitzim* / Wood Chamber) + cutaway downward view into deep subterranean *Matmoniyos* vaults (`matmoniyosCutaway.ts`).
+- **Storyboard (4 scenes):**
+  1. **Sorting Worm-Free Wood (*Shekalim* 6:2):** A gentle, slightly blemished Kohen sits sorting seasoned olive and fig logs in the open-sky *Lishkas Dir HaEitzim*, setting aside any log with a wormhole.
+  2. **One Floor Stone Slightly Raised (*Shekalim* 6:2):** As his gaze sweeps the stone floor, he notices a single limestone flagstone sitting subtly proud and hollow compared to its neighbors.
+  3. **“He Did Not Finish Speaking!” (*Yoma* 54a):** Calling eagerly across the chamber to his fellow Kohen, the floor glows faintly with hidden sanctity — before he can reveal the secret, the silent reverence of the chamber closes the moment forever.
+  4. **Deep Below the Sanctuary (*Rambam* 4:1):** Camera transitions cleanly down into the winding subterranean *Matmoniyos* corridors constructed by King Shlomo, preserving the *Aron* beneath the mount until the redemption.
+
+#### Rank #13 — Yeshayahu’s Vision in the *Heichal* (*Yeshayahu* 6)
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Yeshayahu* 6:1–8 · *Rashi*, *Radak*, *Metzudos* on *Yeshayahu* 6 · *Yevamos* 49b
+- **3D Location:** *Bayis Rishon* *Heichal* (`x ∈ [-112, -72]`), golden *Mizbeach HaZahav*, *Paroches* doorway, smoke-filled cedar-and-gold vault.
+- **Storyboard (4 scenes):**
+  1. **In the Year King Uziyahu Passed (*Yeshayahu* 6:1):** Shafts of blinding morning light pierce the high *Shkufim Atumim* windows of the gilded *Heichal*.
+  2. **“Kadosh, Kadosh, Kadosh!” (*Yeshayahu* 6:3–4):** The monumental doorway posts tremble gently as fragrant incense smoke swells through the vaulted chamber (depicted via pure luminous rays & sound — zero pagan winged creatures or human-form depictions of Hashem!).
+  3. **The Glowing Coal From the Altar (*Yeshayahu* 6:6–7):** A single pure radiant ember lifts softly from the golden incense altar toward the prophet, cleansing his lips for his eternal mission.
+  4. **“Hineni, Shlacheni!” (*Yeshayahu* 6:8):** Camera pulls back past the ten golden Menoros and Shulchanos as Yeshayahu accepts the call to bring comfort and truth to Israel.
+
+#### Rank #14 — The River of Healing Flowing to the Dead Sea (*Yechezkel* 47)
+- **Era:** `bayis_shlishi`
+- **Primary Citations:** *Yechezkel* 47:1–12 · *Yoma* 77b–78a · *Devarim* 16:21
+- **3D Location:** *Bayis Shlishi* *Devir* threshold → south side of the *Mizbeach* → *Outer East Gate* (`x = 261`) → *Kidron Valley* riverbeds with lush fruit trees strictly *outside* *Har HaBayis*.
+- **Storyboard (4 scenes):**
+  1. **A Hairline Trickle Beneath the Threshold (*Yechezkel* 47:1):** Inside the gleaming *Kodesh HaKodashim* threshold, a crystal spring rises quietly like the horn of a locust (*Yoma* 77b).
+  2. **Ankle → Knee → Waist Deep (*Yechezkel* 47:3–5):** Flowing south of the Altar and exiting strictly outside the East Gate (no trees inside *Har HaBayis*!), the waters deepen rapidly every thousand amos.
+  3. **Trees Bearing Fruit Every Month (*Yechezkel* 47:7, 12):** Outside the sacred walls across the valley, twin banks burst with green orchards bearing fresh monthly fruit whose leaves bring healing.
+  4. **Healing the Salt Sea (*Yechezkel* 47:8–9):** Camera rises east toward the shimmering horizon where the living stream transforms the barren eastern valley into vibrant life.
+
+---
+
+### Tier 2 — Major Gemara & Tanach (Ranks 15–28)
+
+#### Rank #15 — Capture of the *Aron* & Eli’s Fall at Shiloh
+- **Era:** `shiloh`
+- **Primary Citations:** *Shmuel I* 4:1–18 · *Zevachim* 118b · *Yoma* 52b
+- **3D Location:** *Shiloh* gatepost seat, *Devir* curtain threshold, southern approach road.
+- **Storyboard (4 scenes):** (1) Elders lift the *Aron* from beneath the Shiloh *Yerios* in anxious haste; (2) Aged Eli waits trembling on his seat by the *Shiloh* gatepost; (3) A dust-covered runner arrives at dusk with torn clothes bearing the devastating news; (4) Reverent stillness falls over the emptied stone enclosure — warning never to treat the *Aron* as a talisman without *teshuvah*.
+
+#### Rank #16 — David & Achimelech’s *Lechem HaPanim* at Nov
+- **Era:** `shiloh` (Nov sanctuary era — staged with portable Mishkan court architecture clearly labeled as Nov phase)
+- **Primary Citations:** *Shmuel I* 21:1–10 · *Menachos* 95b–96a · *Yoma* 82b
+- **3D Location:** Portable *Ohel Moed* courtyard, golden *Shulchan* (`x ≈ -103`) holding 12 fresh loaves.
+- **Storyboard (3 scenes):** (1) Exhausted David arrives alone at dawn before Achimelech HaKohen outside the tabernacle of Nov; (2) Twelve warm *Lechem HaPanim* loaves sit freshly removed from the golden *Shulchan* (*Shabbos* transition per *Menachos* 95b) — offered to save a hungry fugitive (*pikuach nefesh*); (3) Achimelech retrieves Goliath’s wrapped sword from behind the *Ephod* as David departs swiftly.
+
+#### Rank #17 — Shlomo’s Dream of Wisdom at Givon
+- **Era:** `shiloh` (Givon great *Bamah* phase)
+- **Primary Citations:** *Melachim I* 3:4–15 · *Divrei HaYamim II* 1:3–13 · *Zevachim* 118b
+- **3D Location:** Givon courtyard featuring the original copper *Mizbeach* of Betzalel & *Ohel Moed* tent.
+- **Storyboard (3 scenes):** (1) Young King Shlomo brings a thousand offerings on Moshe’s bronze Altar under the open Judean twilight sky; (2) In the quiet night dream, Shlomo asks not for wealth or long life, but for a *“lev shomea”* — a listening, discerning heart; (3) Morning breaks as Shlomo rises crowned with unmatched wisdom, ready to build the Permanent House.
+
+#### Rank #18 — Chizkiyahu’s Great Pesach & Cleansing the Temple
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Divrei HaYamim II* 29:1–36, 30:1–27 · *Pesachim* 64b · *Sanhedrin* 12a
+- **3D Location:** *Bayis Rishon* *Ulam* doors, bronze *Mizbeach*, *Yam Shel Shlomo*, full outer court.
+- **Storyboard (4 scenes):** (1) Chizkiyahu throws open the gilded doors of the *Heichal* in Nissan after years of neglect; (2) Kohanim and Levi’im cleanse the golden *Shulchan*, *Menorah*, and bronze *Mizbeach* over sixteen days; (3) Royal runners invite every tribe from Dan to Be’er Sheva for a unified *Pesach Sheni* celebration in Iyar; (4) Fourteen unforgettable days of Levitical music and joyful thanksgiving echo across the sunlit courts.
+
+#### Rank #19 — Uziyahu’s *Ketores* & *Tzara’as* in the *Heichal*
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Divrei HaYamim II* 26:16–21 · *Rosh Hashanah* 19b · *Rashi* on *Melachim II* 15:5
+- **3D Location:** *Bayis Rishon* *Heichal* threshold & golden *Mizbeach HaZahav*.
+- **Storyboard (3 scenes):** (1) Flush with royal pride, King Uziyahu strides past the outer court holding a golden incense pan toward the *Heichal*; (2) Azaryahu HaKohen and eighty courageous Kohanim block his path firmly: *“It is not for you, Uziyahu, to burn incense to Hashem!”*; (3) A stark warning flash of sudden *tzara’as* appears on the king’s forehead — teaching even kings the sanctity of *Bigdei Kehunah* boundaries.
+
+#### Rank #20 — Zechariah ben Yehoyada in the Azarah
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Divrei HaYamim II* 24:17–22 · *Gittin* 57b · *Sanhedrin* 96b
+- **3D Location:** *Bayis Rishon* *Ezras Kohanim* beside the bronze *Mizbeach* and royal steps.
+- **Storyboard (3 scenes):** (1) Standing elevated in the *Ezras Kohanim*, Zechariah — Kohen, prophet, and son of Yehoyada — bravely calls King Yoash and the elders back to Torah faithfulness; (2) Tense silence sweeps the sunlit court as the courtyard crowd turns against its own guardian; (3) Dusk falls with deep solemnity over the Altar stones — later echoing in *Chazal*’s midrashic teaching of *teshuvah* and moral courage.
+
+#### Rank #21 — Yoshiyahu Finding the *Sefer Torah* in the Temple
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Melachim II* 22:3–20, 23:1–3 · *Divrei HaYamim II* 34:8–33 · *Yoma* 52b
+- **3D Location:** *Bayis Rishon* treasury chamber (`Lishkas HaBedek`), *Heichal* pillar, outer court assembly.
+- **Storyboard (4 scenes):** (1) Artisans repair cracked ashlar courses financed by the Temple chest; (2) Chilkiah HaKohen Gadol discovers the ancient master *Sefer Torah* rolled open to the sobering verse *"yolech Hashem oscha"*; (3) Shaphan reads the scroll before a stunned King Yoshiyahu, who tears his garments in heartfelt *teshuvah*; (4) Beside the *Heichal* pillar, the entire nation renews its covenant with Hashem under golden afternoon light.
+
+#### Rank #22 — Yirmiyahu’s Temple Gate Sermon (*“Heichal Hashem!”*)
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Yirmiyahu* 7:1–15, 26:1–19 · *Radak* & *Malbim* on *Yirmiyahu* 7
+- **3D Location:** Main Eastern Gate of *Bayis Rishon* outer court, facing crowds ascending from the city.
+- **Storyboard (3 scenes):** (1) Standing starkly at the threshold of the outer gate as morning pilgrims stream past, Yirmiyahu cries out: *“Do not trust in deceitful words saying, ‘The Temple of Hashem, the Temple of Hashem!’”*; (2) Pointing toward the distant memory of Shiloh, he pleads for justice toward the stranger, orphan, and widow; (3) Angry elders confront him, yet Chizkiyahu’s precedent and righteous princes shield the prophet inside the gatehouse.
+
+#### Rank #23 — *Yechezkel*’s Vision of the *Shechinah* Departing in 10 Stages
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Rosh Hashanah* 31a · *Yechezkel* 9:3, 10:4, 10:18–19, 11:22–23 · *Eichah Rabbah* Pesichta 25
+- **3D Location:** Progressive camera path from *Kapores* → *Keruv* → *Heichal* threshold → *Azarah* → *Altar* → roof → city wall → *Har HaZeisim* (`x ≈ 1006`).
+- **Storyboard (4 scenes):** (1) Radiant *Kavod* rises softly from between the *Keruvim* onto the golden *Heichal* threshold; (2) Hovering over the courtyard and *Mizbeach*, the light waits lovingly for Israel to return; (3) Pausing at the eastern gate and *Har HaZeisim* for three and a half years, calling *"Shuvu banim shovavim!"*; (4) Slow sunset dissolve over *Har HaZeisim* — looking forward to its glorious return in `shechinah_return`.
+
+#### Rank #24 — Hillel’s *Simchas Beis HaSho’evah*: “If I Am Here, All Are Here!”
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Sukkah* 53a · *Avos* 2:6 · *Tosafos* on *Sukkah* 53a
+- **3D Location:** Nighttime *Ezras Nashim* lit by four 50-amah golden lampstands, 15 semicircular steps.
+- **Storyboard (3 scenes):** (1) Overflowing nighttime joy beneath the glowing golden oil bowls as torches sway across the limestone paving; (2) Amid the rejoicing, Hillel HaZaken raises his voice in humility: *“Im ani kan, hakol kan — If I am here, everyone is here; and if I am not here, who is here?”*; (3) He adds the timeless truth of *HaMakom*: *“To the place my heart loves, there my feet carry me.”*
+
+#### Rank #25 — Bava ben Buta’s 3,000 Sheep & *Semichah* on Yom Tov
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Beitzah* 20a–b · *Bava Basra* 3b–4a · *Chagigah* 16b
+- **3D Location:** *Ezras Kohanim* / *Ezras Yisrael* barrier (`x ≈ 20`), northern *Beis HaMitbachayim* pens, *Nikanor* steps.
+- **Storyboard (3 scenes):** (1) Intense scholarly debate between Beis Shammai and Beis Hillel over performing *semichah* on Yom Tov festival offerings; (2) Seeing the courtyard crowded with Beis Shammai supporters, elder Bava ben Buta brings three thousand prime sheep and goats of Kedar onto Har HaBayis declaring: *“Bring them, lay hands on them, and offer them!”*; (3) The law swings gently to Beis Hillel’s ruling for all generations as joyous families offer *Shalmei Simchah*.
+
+#### Rank #26 — Yochanan Kohen Gadol & the *Bas Kol* From *Kodesh HaKodashim*
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Sotah* 33a · *Yerushalmi Sotah* 9:13 · *Tosefta Sotah* 13:5
+- **3D Location:** *Kodesh* / *Amah Traksin* double *Parochos* corridor (`x ≈ -113`) during Yom Kippur incense offering.
+- **Storyboard (3 scenes):** (1) Clad in pure *Bigdei Lavan*, Yochanan Kohen Gadol enters quietly past the offset double curtains holding the glowing pan of *Ketores*; (2) An unmistakable heavenly *Bas Kol* echoes inside the silent room in Aramaic: *“Nitzchu talyaya d’azlu l’agacha krava l’Antiochia!”* — announcing victory afar; (3) Stepping back out to the breathless *Azarah*, Yochanan records the exact hour and word — later confirmed when the couriers arrive.
+
+#### Rank #27 — Rabbi Yishmael ben Elisha Entering *Lifnai VeLifnim*
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Berachos* 7a · *Likkutei Sichos* Vol. 18 / Chassidic discourse on *"Yishmael b'ni barcheni"*
+- **3D Location:** *Kodesh HaKodashim* (`x ≈ -124`) beside the *Even HaShtiyah* (`floor + 0.125 amah`) on Yom Kippur, illuminated only by golden incense ember glow.
+- **Storyboard (3 scenes):** (1) Dressed in spotless white linen, Rabbi Yishmael ben Elisha pauses before the *Even HaShtiyah* as fragrant incense curls upward in reverent gloom; (2) A gentle radiant presence fills the silent space (zero physical figure depicted!), evoking the unforgettable request: *“Yishmael, My son, bless Me!”*; (3) Bowing softly, the Kohen Gadol offers the tender blessing that Hashem’s mercy always conquers His strictness (*“yichbeshu rachamecha es ka’asecha”*).
+
+#### Rank #28 — Rabban Yochanan ben Zakkai & the Doors Opening Themselves
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Yoma* 39b · *Gittin* 56a–b · *Avos deRabbi Nosson* 4
+- **3D Location:** Towering bronze/gilded doors of the *Heichal* (`x ≈ -69.5`) at midnight, transitioning to the western Jerusalem wall gate at dusk.
+- **Storyboard (4 scenes):** (1) During the final forty years before the *Churban*, the western lamp flickers and the heavy *Heichal* doors swing mysteriously open on their own each night; (2) Rabban Yochanan ben Zakkai rebukes the open doorway with Zechariah 11:1: *“Heichal, Heichal, why do you frighten yourself? I know your end…”*; (3) Years later under siege, Rabban Yochanan slips quietly past the southern gates to preserve Torah at Yavneh (*“Ten li Yavneh v’chachameha!”*); (4) Closing sunrise over the *Bayis Shlishi* horizon — proof that preserving Torah rebuilds the House.
+
+---
+
+### Tier 3 — Rich Gemara & Midrash (Ranks 29–40)
+
+#### Rank #29 — Eldad, Meidad & the Seventy Elders at *Ohel Moed*
+- **Era:** `mishkan`
+- **Primary Citations:** *Bamidbar* 11:16–30 · *Sanhedrin* 17a
+- **3D Location:** *Ohel Moed* entrance semicircle (`x ≈ -90`) inside the Mishkan courtyard.
+- **Storyboard (3 scenes):** (1) Seventy elder sages gather in a wide semicircle around the doorway of *Ohel Moed*; (2) The *Anan HaKavod* descends quietly as prophecy flows from Moshe to the seventy — *"lo yasafu"* (they did not stop!); (3) Outside the courtyard perimeter, Yehoshua rushes to report Eldad and Meidad prophesying in the camp, receiving Moshe’s timeless reply: *“If only all Hashem’s people were prophets!”*
+
+#### Rank #30 — Miriam, Aharon & Moshe Summoned to *Ohel Moed*
+- **Era:** `mishkan`
+- **Primary Citations:** *Bamidbar* 12:1–15 · *Rashi* on *Bamidbar* 12:5–8
+- **3D Location:** *Ohel Moed* doorway threshold & outer desert courtyard gate.
+- **Storyboard (3 scenes):** (1) Sudden stillness hits the camp as Hashem calls Moshe, Aharon, and Miriam straight to *Ohel Moed*; (2) The *Amud HaAnan* stands sharply at the tent entrance, honoring Moshe’s unmatched humility (*“anav me’od”*) and face-to-face prophecy; (3) Moshe lifts his hands in the briefest, deepest prayer in Torah — *“Keil na refa na lah”* — and the entire camp waits seven days for Miriam in honor.
+
+#### Rank #31 — Tzefachos & Tzelofchad’s Daughters at the Entrance of *Ohel Moed*
+- **Era:** `mishkan`
+- **Primary Citations:** *Bamidbar* 27:1–11 · *Bava Basra* 119b
+- **3D Location:** Eastern gate of the Mishkan courtyard facing Moshe, Elazar, and the *Nesi’im* seated at the entrance.
+- **Storyboard (3 scenes):** (1) Five wise sisters — Machlah, Noach, Choglah, Milkah, and Tirtzah — approach Moshe respectfully at the courtyard gate; (2) Speaking clearly before the elders, they plead for their father’s inheritance in Eretz Yisrael (*“Ken b’nos Tzelofchad dovros!”*); (3) Moshe brings their case before Hashem inside *Ohel Moed* and returns with an eternal Torah section written in their honor.
+
+#### Rank #32 — Yehoshua & Elazar Dividing the Land / *Urim VeTumim* Inquiry
+- **Era:** `shiloh`
+- **Primary Citations:** *Yehoshua* 18:1–10 · *Bamidbar* 27:21 · *Bava Basra* 122a
+- **3D Location:** *Shiloh* courtyard before the *Paroches* entrance, sunlit stone floor holding the tribal lottery urn.
+- **Storyboard (3 scenes):** (1) All Israel assembles at Shiloh to set up *Ohel Moed* as the tribes look out across the newly settled hills; (2) Yehoshua and Elazar HaKohen Gadol (wearing the *Choshen Mishpat* glowing with *Urim VeTumim*) draw tribal lots before Hashem; (3) Scribes chart the seven remaining tribal inheritances on parchment scrolls beside the stone doorway.
+
+#### Rank #33 — King David Bringing the *Aron* to Jerusalem (*“Kadesh”* Dance)
+- **Era:** `bayis_rishon` (pre-Temple Tent of David on Zion)
+- **Primary Citations:** *Shmuel II* 6:12–19 · *Divrei HaYamim I* 15:25–29 · *Sotah* 35a
+- **3D Location:** Southern slope approaching the Ophel / City of David (`hideTemple: true` early mount) toward the silk-tent canopy.
+- **Storyboard (4 scenes):** (1) Levites in pure linen carry the golden *Aron* strictly on their shoulders — never on a wagon; (2) Every six paces Kohanim offer a bull and fattened calf as harps, lyres, and trumpets echo off the valley ridges; (3) King David dances joyfully before Hashem wrapped in a simple linen *ephod*; (4) The *Aron* enters its temporary tent in Jerusalem amidst cheers and distributed raisin cakes and loaves.
+
+#### Rank #34 — The *Terumas HaDeshen* Race Accident & Birth of the *Payis* Lottery
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Yoma* 2:1–2 · *Yoma* 23a · *Rambam, Temidim U’Musafim* 4:1–2
+- **3D Location:** Pre-dawn *Kevesh* ramp (`x ≈ 20..40`, `+Z` south), *Lishkas HaGazis*, torchlit *Azarah*.
+- **Storyboard (3 scenes):** (1) In predawn blue twilight, eager young Kohanim sprint simultaneously up the broad stone *Kevesh* ramp to win the privilege of clearing the Altar ashes; (2) One Kohen trips partway up the smooth ramp, fracturing his leg — showing why zeal needs halachic order; (3) Thereafter *Chazal* institute the calm, dignified *Payis* circle inside *Lishkas HaGazis*: Kohanim extend one finger in a ring as the *Memuneh* counts to award each morning task fairly.
+
+#### Rank #35 — Helene HaMalkah’s Golden Candlestick & *Sotah* Tablet
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Yoma* 3:10 · *Yoma* 37a–b · *Rambam, Beis HaBechirah* 5:9
+- **3D Location:** Exterior eastern lintel above the *Heichal* / *Ulam* doorway catching the exact first sunrise beam (`x ≈ -43`).
+- **Storyboard (3 scenes):** (1) Royal artisans hoist Queen Helene’s gleaming golden *nivreshes* (reflecting disc/candlestick) high over the *Heichal* doorway; (2) The first horizontal ray of sunrise strikes the golden disc and blazes like a beacon across Jerusalem — telling every neighborhood the exact moment for *Krias Shema*; (3) Beneath, the engraved golden tablet of *Parashas Sotah* gleams warmly so Kohanim never need to retrieve a scroll each time.
+
+#### Rank #36 — Ben Katin’s Twelve-Spigot *Kiyor* & Immersion Wheel
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Yoma* 3:10 · *Yoma* 37a · *Zevachim* 20a · *Rambam, Beis HaBechirah* 3:18
+- **3D Location:** Between the *Ulam* and *Mizbeach* (`x ≈ -36, z ≈ +12`), bronze *Kiyor* with 12 spigots and winch pit.
+- **Storyboard (3 scenes):** (1) Morning mist lifts across the *Azarah* as twelve Kohanim wash hands and feet simultaneously from Ben Katin’s expanded twelve-spigot bronze *Kiyor*; (2) At dusk, watch the ingenious wooden pulley wheel (`muchni`) lower the entire *Kiyor* beneath the stone cistern cover so its sacred water never remains overnight (*linah*) in a vessel; (3) At dawn’s chime, the winch lifts the gleaming vessel smoothly back onto its base.
+
+#### Rank #37 — Yehoshua ben Gamla’s Golden *Kalpi* Lots
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Yoma* 3:9 · *Yoma* 37a · *Bava Basra* 21a
+- **3D Location:** Northeast side of *Ezras Kohanim* beside the *Mizbeach* (`x ≈ 6, z ≈ -15`), Yom Kippur *Kalpi* urn & two goats.
+- **Storyboard (3 scenes):** (1) Contrast scene echoing `shimon_hatzaddik`: previously plain boxwood lots (`eshkeroa`) rested in the wooden *Kalpi*; (2) Yehoshua ben Gamla donates two shimmering solid-gold lots engraved *"LaHashem"* and *"LaAzazel"* to honor the Yom Kippur service; (3) Clad in *Bigdei Lavan*, the Kohen Gadol reaches both hands simultaneously into the urn as the whole courtyard listens for the declaration.
+
+#### Rank #38 — Beis Garmu & Beis Avtinas — Artisans Who Guarded Sacred Craft
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Yoma* 3:11 · *Yoma* 38a
+- **3D Location:** *Lishkas Beis Garmu* (*Lechem HaPanim* oven) & *Lishkas Beis Avtinas* (*Ketores* compounding chamber in *Ezras Nashim* / *Azarah* upper room).
+- **Storyboard (3 scenes):** (1) Inside the warm *Lechem HaPanim* bakery, Beis Garmu draw golden horn-shaped loaves out of the brick oven fresh and unbroken — never cracking or molding; (2) Upstairs in the spice chamber, Beis Avtinas blend eleven fragrant aromatics plus the secret *ma’aleh ashan* herb so the smoke column rises straight as a rod; (3) Both families humbly refuse double pay after returning, teaching they withheld their secrets solely to prevent abuse outside the Mikdash.
+
+#### Rank #39 — Ben Kamtzar & Yishmael ben Pabi (Four-Letter Writing & High Priesthood)
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Yoma* 3:11 · *Yoma* 38a · *Pesachim* 57a
+- **3D Location:** *Ezras Nashim* scribe alcove / *Azarah* eastern colonnade overlooking *Nikanor*.
+- **Storyboard (3 scenes):** (1) Ben Kamtzar sits at a scribe’s lectern pinching four reed quills between his fingers to pen the four-letter *tzitz* inscription in one fluid stroke — remembered cautiously alongside those praised; (2) In the adjacent scene, white-robed elders discuss *Middos* & *Avodah* integrity, contrasting outer fame with quiet *Lishmah* service; (3) Sunlight pours through *Sha’ar Nikanor* framing the timeless Mishnah maxim: *“Zecher tzaddik livrachah!”*
+
+#### Rank #40 — Nakdimon ben Gurion & the Twelve Water Cisterns (*Ta’anis* 19b–20a)
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Ta’anis* 19b–20a · *Avos deRabbi Nosson* 6
+- **3D Location:** *Har HaBayis* western cistern plazas / *Robinson’s Arch* approach & sunlit southern courtyard looking west.
+- **Storyboard (4 scenes):** (1) Dry summer sun beats down over parched festival pilgrims ascending the southern steps as Nakdimon pledges twelve giant cisterns of fresh water on credit; (2) On the deadline afternoon, dark clouds gather nowhere while the creditor demands twelve talents of silver before sunset; (3) Slipping barefoot into the quiet *Beis HaMikdash* courtyard, Nakdimon prays silently: *“Master of the Universe, it is known to You that I did not do this for my honor…”*; (4) Instantly the sky bursts with torrential rain filling every cistern to the rim, and sunbeams pierce the clouds just long enough to show the day still shines!
+
+---
+
+### Tier 4 — Deep Gems & Specialized Chronicles (Ranks 41–52)
+
+#### Rank #41 — The *Omer* Night Harvest & *Shtei HaLechem* Miracle
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Menachos* 65a–b, 68b, 76b · *Mishnah Menachos* 10:3–4 · *Avos* 5:5
+- **3D Location:** *Kidron* barley field outside the eastern wall → *Azarah* wind-sifting sieve & *Mizbeach* southwest corner.
+- **Storyboard (3 scenes):** (1) Torchlit procession descends past the eastern valley on the night after Pesach: *“Has this sun set? — Yes! With this sickle? — Yes! On this Shabbos? — Yes!”*; (2) Thirteen fine sieves sift the glowing fresh barley flour inside the bright morning *Azarah*; (3) *Tenufah* waving of the *Omer* before the *Mizbeach* opens blessing across every field in Israel.
+
+#### Rank #42 — The Ten Open Miracles of the Beis HaMikdash (*Avos* 5:5)
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Avos* 5:5 · *Yoma* 21a–b · *Bava Basra* 99a
+- **3D Location:** Fast vignette tour across *Beis HaMitbachayim*, *Mizbeach* smoke column, *Nikanor* crowd space, *Ulam* floor, and *Har HaBayis* stone court.
+- **Storyboard (4 scenes):** (1) Wind blows strongly around the city yet the white Altar smoke pillar rises laser-straight into Heaven; (2) Rain pours over Jerusalem yet never extinguishes the roaring Altar woodpile; (3) Pilgrims pack tightly shoulder-to-shoulder standing, yet when they prostrate *“omdim tzefufim u’mishtachavim revachim”*, every person magically has four amos of open stone around them; (4) Morning breeze sweeps the marble *Azarah* spotless, leaving zero flies or spoiled meat.
+
+#### Rank #43 — Choni HaMe’agel & the *Mishnah Ta’anis* Rain Prayer
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Ta’anis* 3:8 · *Ta’anis* 23a
+- **3D Location:** Open outer *Har HaBayis* southern esplanade overlooking the dry Judean hills, transitioning to lush rain showers & *Hallel*.
+- **Storyboard (3 scenes):** (1) Drought grips Adar as elders stand anxious beneath the harsh midday sun of Har HaBayis; (2) Choni draws a simple chalk circle on the dusty flagstone and stands calmly within it like a beloved child pleading before his Father; (3) Gentle drops swell into soaking rain until the crowd climbs to the higher steps of the Temple Mount singing *Nishmas* and offering a thanksgiving bull.
+
+#### Rank #44 — The *Chashmonaim* & the *B’nei* Altar *Beis HaMoked* Dedication Feast
+- **Era:** `bayis_sheni_ezra`
+- **Primary Citations:** *Mishnah Middos* 1:6 · *Avodah Zarah* 52b · *Megillas Ta’anis* (23 Cheshvan) · *Rambam, Beis HaBechirah* 1:17
+- **3D Location:** *Beis HaMoked* northwest chamber & newly quarried whole-stone *Mizbeach HaOlah*.
+- **Storyboard (3 scenes):** *(Distinct from `chanukah_menorah`, focusing strictly on halachic altar sanctity!)* (1) Halachic council in the *Azarah* debates whether defiled altar stones may be reused, smashed, or buried — deciding gently to store them in dignity; (2) Pure untouched fieldstones unscarred by iron rise course by course into a brand-new 32 × 32 *Mizbeach*; (3) Whitewashed with glistening chalk, the Altar welcomes renewed *Tamid* fires while the stored stones wait peacefully in *Beis HaMoked* for Eliyahu HaNavi.
+
+#### Rank #45 — *Sha’ar Nikanor* & the *Sotah* / *Metzora* / *Yoledes* Threshold
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Negaim* 14:8–10 · *Sotah* 7a · *Rambam, Mechusrei Kapparah* 1:2–4
+- **3D Location:** *Lishkas HaMetzora’im* (NW corner of *Ezras Nashim*) and the gleaming threshold of *Sha’ar Nikanor*.
+- **Storyboard (3 scenes):** (1) After completing purification in *Lishkas HaMetzora’im*, the healed citizen ascends the 15 semicircular steps with joyful humility; (2) Standing just inside the bronze threshold (keeping strict *Ezras Kohanim* boundary law!), he presents his hands and ear toward the officiating Kohen for the oil and blood rite; (3) Restored to full community fellowship, he walks down the southern steps reunited with family.
+
+#### Rank #46 — The *Tzitz* & *Choshen* — Kohen Gadol’s Morning Dressing
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Shemos* 28:1–39 · *Yoma* 71b–73b · *Zevachim* 88b · *Rambam, Klei HaMikdash* 8–10
+- **3D Location:** *Lishkas HaKohen Gadol* / *Lishkas Parhedrin* inside the southern *Azarah* wall & sunlit *Ulam* steps.
+- **Storyboard (3 scenes):** (1) Close-up craft showcase of the eight golden vestments — *Choshen* twelve-tribe stones, *Ephod* onyx shoulder plates, *Me’il* hem alternating 72 (or 36 per R’ Dosa!) golden bells and wool pomegranates; (2) Sunlight catches the hammered golden *Tzitz* across the forehead engraved *"Kodesh LaHashem"*; (3) As the Kohen Gadol steps onto the *Ulam* porch, every tiny bell chimes softly heralding his entrance before Hashem.
+
+#### Rank #47 — *Sefiras HaShekel* — The Half-Shekel Vault & *Terumas HaLishkah*
+- **Era:** `bayis_sheni`
+- **Primary Citations:** *Mishnah Shekalim* 1:1–3, 3:1–4 · *Rambam, Shekalim* 2:1–6
+- **3D Location:** *Lishkas HaShekalim* chamber off the *Azarah*, three sealed coin baskets (*kufos*) & *Shofaros* trumpet-shaped chests around *Ezras Nashim*.
+- **Storyboard (3 scenes):** (1) On the first of Adar, messengers proclaim the half-shekel tax across Israel while thirteen curved bronze *Shofar* chests receive coins in *Ezras Nashim*; (2) An appointed Kohen enters *Lishkas HaShekalim* barefoot in a pocketless, seamless tunic (*no sleeves, no cuffs!*) so no suspicion can ever attach to him (*“ve’hayisem nikiyim”*); (3) Three gleaming baskets labeled *Alef–Beis–Gimmel* are drawn out to fund the communal *Tamid* on behalf of every single Jew equally.
+
+#### Rank #48 — *Parashas HaMelech* — The Royal *Shalmei Simchah* & *Sotah* / *Sefer Torah* Scroll
+- **Era:** `bayis_rishon`
+- **Primary Citations:** *Devarim* 17:18–20 · *Sanhedrin* 21b–22a · *Rambam, Melachim* 3:1
+- **3D Location:** Royal pillar inside *Bayis Rishon* *Ezras Kohanim* beside a scribe’s courtyard lectern.
+- **Storyboard (3 scenes):** (1) A newly crowned king sits with scribes carefully copying his personal miniature *Sefer Torah* from the master scroll safeguarded inside the *Azarah*; (2) Fastened respectfully upon his arm in a golden sleeve, the Torah travels with him wherever he goes; (3) Reading quietly each day inside the Sanctuary colonnade keeps the king’s heart humble (*“l’vilti rum levavo me’echav”*).
+
+#### Rank #49 — *Shmuel* & *David* Surveying the Foundations of the Sanctuary (*Beis HaMikdash* Blueprint)
+- **Era:** `shiloh` (Ramah / *Goren* prophetic preview) → `bayis_rishon`
+- **Primary Citations:** *Zevachim* 54b · *Divrei HaYamim I* 28:11–19 · *Rashi* on *Zevachim* 54b
+- **3D Location:** *Har HaMoriah* high hilltop vista overlooking the Kidron and Hinnom valleys (`hideTemple: true` transitioning into transparent golden blueprint overlay of `bayis_rishon`).
+- **Storyboard (3 scenes):** (1) David hands young Shlomo the prophetic parchment blueprints — *"ha’kol b’chsav mi’yad Hashem"* — detailing the *Ulam*, *Heichal*, *Devir*, *Chariot* (*Cheruvim*), and treasuries; (2) Golden wireframe outlines of the First Temple rise gently over the limestone hilltop; (3) David exhorts Shlomo: *“Chazak v’ematz va’aseh!”* as dawn bathes the future mountain.
+
+#### Rank #50 — *Ezra HaSofer*’s Public Torah Reading at the Water Gate
+- **Era:** `bayis_sheni_ezra`
+- **Primary Citations:** *Nechemyah* 8:1–18 · *Megillah* 31b · *Bava Kamma* 82a
+- **3D Location:** Plaza immediately outside the rebuilt *Water Gate* east of Ezra’s Second Temple wall.
+- **Storyboard (4 scenes):** (1) On Rosh Hashanah morning, Ezra ascends a tall wooden tower built specifically for the gathering as every man, woman, and child stands attentive in the sunlit square; (2) Opening the *Sefer Torah*, all the people rise together shouting *"Amen! Amen!"* as Levi’im translate and clarify every verse; (3) Tears of awe turn to joyful celebration (*“Chedvas Hashem hi ma’uzchem!”*); (4) Days later the entire plaza blooms with leafy *Sukkos* rooftops across Jerusalem for the first time since Yehoshua bin Nun!
+
+#### Rank #51 — The *Nasi*’s Shabbos & Rosh Chodesh Gate Offering (*Yechezkel* 46)
+- **Era:** `bayis_shlishi`
+- **Primary Citations:** *Yechezkel* 46:1–12 · *Radak*, *Metzudos*, *Malbim* on *Yechezkel* 46
+- **3D Location:** *Bayis Shlishi* Inner Eastern Gate (`x = 53`), *Azarah* threshold facing the Altar, *Outer North/South* pilgrim flow lanes (`north → south`, `south → north`!).
+- **Storyboard (3 scenes):** (1) On weekdays the Inner East Gate stands shut; on Shabbos and Rosh Chodesh its bronze doors open smoothly from dawn until evening; (2) The *Nasi* stands quietly at the inner gatepost while Kohanim offer six lambs and a ram upon the Altar, bowing humbly at the threshold; (3) Pilgrims illustrate *Yechezkel*’s traffic rule: entering through the north gate they exit straight through the south — never turning their backs hastily upon the Sanctuary!
+
+#### Rank #52 — *Kibbutz Galuyos* & The Eternal *Birkas Kohanim*
+- **Era:** `bayis_shlishi`
+- **Primary Citations:** *Bamidbar* 6:22–27 · *Sotah* 38a–39b · *Yeshayahu* 2:2–3, 56:7 · *Tamid* 7:2 · *Rambam, Melachim* 12:1–5
+- **3D Location:** Towering *Ulam* steps of *Bayis Shlishi* looking east across the packed 500×500 *Har HaBayis* courtyard filled with contemporary Klal Yisrael in all 9 Shabbat/Yom Tov dress styles (barefoot per *Berachos* 9:5!).
+- **Storyboard (4 scenes):** (1) Morning families arrive from every corner of the globe across the sunlit *Outer East* approaches (with real aerial Jerusalem horizon beyond); (2) *Kohanim* ascend barefoot onto the wide *Duchan* beneath the glistening golden *Ulam* facade; (3) Raising hands respectfully in *Birkas Kohanim* (subtle backlit silhouette; reverent depiction), the three blessings ripple warmly over the vast courtyard; (4) Camera climbs steadily upward as golden dawn covers the House of Prayer for all nations — closing with *"Yevarechecha Hashem v’yishmerecha!"*
+
+---
+
+## Implementation Sequencing Recommendation
+
+1. **Wave A (High Visual Reuse, Immediate Impact):** Ranks **#1** (`mishkan` construction), **#3** (`shiloh` Shmuel), **#4** (`bayis_rishon` Shamir), **#8** (`bayis_rishon` Chizkiyahu), **#10** (`bayis_shlishi` Yechezkel reed), **#12** (`bayis_sheni` hidden *Aron* tile — reuses `matmoniyosCutaway.ts`!).
+2. **Wave B (Strong Interactive/Halachic Teaching):** Ranks **#5** (Korach/Aharon), **#6** (*Mateh Aharon*), **#7** (Shimon HaTzaddik & Alexander), **#9** (Hillel *Pesach* on Shabbos), **#11** (Kamtza & Bar Kamtza), **#14** (Healing River).
+3. **Wave C (Atmospheric Night & Architecture Showcases):** Ranks **#2**, **#13**, **#24**, **#26**, **#27**, **#28**, **#34**, **#35**, **#36**, **#40**, **#52**.
+4. **Wave D (Complete Primary-Source Encyclopedia):** Remaining Tier 2–4 stories (#15–#23, #25, #29–#33, #37–#39, #41–#51).

@@ -1,0 +1,217 @@
+---
+name: add-shittah-or-feature
+description: End-to-end 9-gate pipeline for adding any new Shittah option or preset, architectural chamber, 3D Tanach/Gemara story, festival/avodah sequence, or UI feature to The Third Beis HaMikdash 3D repository while enforcing CONSTITUTION.md, halachic fidelity, performance budgets, TSL WebGPU parity, multi-language localization, cross-engine sync, and headless visual verification.
+---
+
+# Add a Shittah, Chamber, Story, Festival, or Feature (9-Gate Pipeline)
+
+> **Supreme authority:** [`CONSTITUTION.md`](../../../CONSTITUTION.md) governs every step below. Also review [`AGENTS.md`](../../../AGENTS.md) and [`docs/MODELLING_LESSONS.md`](../../../docs/MODELLING_LESSONS.md) before modifying 3D builders, colliders, eras, Torah data, shaders, or UI overlays.
+
+Use this skill whenever adding or substantially changing:
+- A Shittah toggle or preset in `src/data/shittos.ts` and `src/builders/shittahVisuals.ts`
+- An architectural wing, chamber, gate, wall, tunnel, or elevation across any of the 6 eras
+- A live 3D story (`src/data/stories*.ts` + `src/builders/storyStage*.ts`)
+- A festival, Avodah sequence, or guided playthrough (`src/data/sequences*.ts`, `src/data/playthroughs.ts`, `src/builders/festivalStaging.ts`)
+- A UI overlay, drawer control, locale bundle, or accessibility feature
+
+Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero exported data changed), record **N/A with explicit justification** in your completion note.
+
+---
+
+## Gate 1 — Primary Torah Source Verification
+
+1. **Primary texts only:** Cite *Tanach*, *Mishnah*, *Talmud Bavli*, *Talmud Yerushalmi*, *Tosefta*, *Midrash Rabbah / Tanchuma / Yalkut Shimoni / Avos deRabbi Nosson*, *Rambam*, *Rashi*, *Tosafos*, *Radak*, *Metzudos*, *Malbim*, *Ramchal*, and *Likkutei Sichos* directly.
+   - **Never** reference forbidden third-party aggregator platforms, non-traditional ancient Greek translations, or the non-Masoretic ten-step *Ulam* variant (always use the Masoretic **12-step *Ulam***, *Middos* 3:6).
+2. **Separate *Archaeological Context* from Torah sources:** Public excavations (Israel Antiquities Authority, City of David, Temple Mount Sifting Project) may only appear under clearly labeled *Archaeological Context*. They complement — never replace or override — primary Torah and *Chazal* law.
+3. **Zero *Avodah Zarah* / non-Torah iconography:** Reject any Christian, Byzantine, Renaissance, Roman, Assyrian, or pagan motifs (no church angels, halos, praying/folded hands, four-winged seraphs, pagan coin/seal devices, or Mesopotamian bearded genies).
+   - *Paroches* & *Yerios*: four matte natural yarns (*Techeiles*, *Argaman*, *Tola'as Shani*, *Shesh*), **no gold thread**, lion & eagle (*Shemos* 26:1/31; *Rashi*; *Yoma* 71b–72b).
+   - *Yechezkel* 41:18–19 wall carvings: palms, *p'turi tzitzim*, clean-shaven *ravyah* + lion profiles, two outstretched wings (*Sukkah* 5b).
+   - Where no primary source describes a figure, **draw no figure**.
+4. **Honest *Shittah* separation:** Never blend two disagreeing authorities into a hybrid neither holds. Expose distinct opinions as separate toggles/options with citations.
+5. **Reverence & halachic accuracy:**
+   - Use reverent English (`G-d`) and reverent Hebrew (`אלוק*`, `ה׳`).
+   - Check era-specific *kedushah* rules: no bare wood in the *Kodesh* or *Devir* (*Melachim I* 6:22; *Beis HaBechirah* 1:12); no trees inside *Har HaBayis* (*Devarim* 16:21); *Yisrael* enters *Ezras Kohanim* only for *semichah*, *shechitah*, or *tenufah*; *shurah* blood-passing only on Pesach; *Tamid* blood directly by a single *Kohen*; barefoot civilians on *Har HaBayis* (*Berachos* 9:5) in period-appropriate dress.
+6. **Register `sourceId` & certainty tier:**
+   - Add every new citation key to `SOURCE_ENTRIES` in `src/data/sources.ts` (and Hebrew parity in `src/data/sourcesHe.ts`).
+   - Assign its certainty metadata in `src/data/certainty.ts` using the repo's `CertaintyLevel` union:
+     - `'explicit'` — directly stated in the cited primary text
+     - `'derived'` — mathematically calculated from cited measures (inferred from geometry)
+     - `'locked'` — interpretive choice chosen among multiple authentic *Shittos* for illustration
+     - `'reconstruction'` — artistic/architectural completion where primary sources are silent
+   - Note: Conceptual docs sometimes summarize `'derived'` / `'locked'` as "inferred" and `'reconstruction'` as "reconstructed"; **always use the exact union literals** in `src/data/certainty.ts`.
+
+---
+
+## Gate 2 — Mathematical & Architectural Spec Validation
+
+1. **Coordinate & winding discipline:**
+   - `+X` = East, `-X` = West, `+Z` = South, `-Z` = North, `+Y` = Up (`AMAH = 0.48 m` in `src/data/dimensions.ts`).
+   - Along `HERODIAN_WORLD_METERS` / `HERODIAN_AMOS` Southern Wall (`sw → se`), **`-c` is NORTH (inward onto Har HaBayis)** and **`+c` is SOUTH (outward)**. Always verify segment normal signs mathematically before placing geometry.
+   - Along the Western Wall (`sw → bend`), `-c` is WEST (outward) and `+c` is EAST (inward).
+2. **Interior floor & elevation offsets:**
+   - Sanctuary gilded interior floors in `src/builders/templeEras.ts` (`gilded()`) sit at **`floor = U + 0.08`**, NOT `U`. Seat *Even HaShtiyah* (`3/24 = 0.125 amah`), curtains, vessels, and actors at `floor`.
+   - Keep `src/data/eras.ts`, `src/data/sequences.ts`, `src/data/playthroughs.ts`, and `docs/TORAH_SPEC.md` synced whenever an elevation changes.
+3. **Dimension sums, setbacks & declarative specs:**
+   - Add/update declarative spec definitions in `src/specs/` and solids in `src/builders/specCompiler.ts` wherever architecture is spec-compiled.
+   - Verify exact East–West and North–South budgets (`BUDGET_EW`, `BUDGET_NS` in `src/data/dimensions.ts`, nested *Ta'im* `6+6+5+3+5 = 25` & western `3+3+2 = 8`, courtyard setbacks, wall thicknesses).
+   - Run blueprint validation — output MUST be `[]`:
+     ```bash
+     node --input-type=module -e "import {validateBlueprint} from './src/data/dimensions.ts'; const issues=validateBlueprint(240); console.log(issues); process.exitCode=Number(issues.length>0)"
+     ```
+4. **Dual *Amah* standard scaling:**
+   - Verify geometry scales cleanly under BOTH **`rav_chaim_naeh` (48 cm)** AND **`chazon_ish` (57.6 cm, 1.2×)**.
+   - Parent surveyed archaeology and modern-city anchors in **world metres outside `temples`** so the 1.2× root scale never displaces terrain-sampled exhibits.
+5. **Walkability, tunnels & camera clearance:**
+   - Never plug walkable tunnels with opaque dark caps or solid plinths (`base: -134`). Use thin deck slabs (`base: -2.0`), cutout holes (`esplanadeHoles`), vaulted interiors, tunnel side-wall colliders (`noFloor: true`), and tunnel-aware camera clamping.
+   - Keep `WalkGround.step()` sub-stepped (`<= 0.30` amah).
+   - Preflight camera glide arcs (`stories*.ts`, `playthroughs.ts`) against ALL solids — explicitly check `start.x === partitionX` boundaries.
+   - Check *Har HaBayis* stations, benches, courts, circuits, and patrols against **Shittah-variant structures** (especially `ezrasNashimThird` walls, 22×22 corner *Lishkos*, balconies, and 15 semicircular steps), not just base `WALL_COLLIDERS`.
+
+---
+
+## Gate 3 — 3D Visual Detail, PBR & Craft Standards
+
+1. **Macro/micro normal blending & material realism:**
+   - Blend macro stonework/masonry weathering with fine tiling micro-detail normals where appropriate (e.g., `tb-macro` key in `src/materials/textures.ts`).
+   - Keep **`normalMap = null` on `inFloor` and `goldFloor`** so metallic gold reflections never break into ripples.
+   - Give architectural corners, plinths, steps, and vessels crisp chamfered edges rather than raw razor-sharp boxes where seen close up.
+2. **Grounded contact & lighting response:**
+   - Seat every vessel, bench, pillar, figure, and prop flush on its true floor height with grounded **contact AO discs / decals** — zero floating props or z-fighting (`polygonOffset: -2` for overlays in `presentDayMount.ts`, never `+2`).
+   - For dark interior rooms (*Kodesh*, *Devir*, chambers) and figures, use **diffuse-modulated warm bounce** — **NEVER** flat uniform `emissive` on `vertexColors: true` figures (it washes out shading and turns silhouettes plastic).
+   - Guard vertex colors: if assigning a `vertexColors: true` material (e.g., `chasedGold(m)`) to a `BufferGeometry` without a `color` attribute, reset `mat.vertexColors = false` so it never renders pitch black.
+3. **Culling & disposal hygiene:**
+   - Keep opaque meshes and volumetric shafts `THREE.FrontSide` so Early-Z rejection holds.
+   - Always `.dispose()` every created `BufferGeometry`, cloned `Material`, `Texture`, `SkinnedMesh.skeleton` (on era eviction), and `window`/`document` event listener.
+   - Verify resource leak check (`C3 - C2 = 0 / 0 / 0 / 0` for geometries / materials / textures / skeletons across enter→exit cycles) when adding lazy-loaded overlays or stages.
+
+---
+
+## Gate 4 — Performance & WebGPU TSL Parity
+
+1. **Zero extra dynamic `PointLight`s:**
+   - The repo enforces a strict cap of **6 `PointLight` constructor sites** total:
+     - `src/builders/templeEras.ts` (2 sites)
+     - `src/builders/templeArchitecture.ts` (1 site)
+     - `src/builders/kohanim.ts` (1 site)
+     - `src/materials/shaders.ts` (2 sites)
+   - Never add a 7th constructor site. Use warm emissive geometry, lightweight glow sprites, baked/contact bounce, and existing directional/hemisphere lighting instead.
+2. **`TB_NO_POINT_LIGHTS: ''` on every new/cloned exterior or standalone `MeshStandardMaterial`:**
+   ```ts
+   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+   ```
+   - Maintain the exact `6` `TB_NO_POINT_LIGHTS` guard entries in `src/builders/festivalStaging.ts` and add it to every new builder material outside the interior Sanctuary fill zone.
+3. **Instancing, batching & single WebGL context:**
+   - Merge static geometry by material (`Kit` / `mergeGeometries`) and use `InstancedMesh` for repeating elements (columns, steps, crowds, stelae, props).
+   - Set `castShadow = false` on small/distant props, decorative clusters, and tunnel internals.
+   - Never create a second `THREE.WebGLRenderer` or `<canvas>`; never set `engine.scene.fog = null` (zero `fog.density = 0` instead).
+4. **WebGPU TSL shader parity (`0` `tslFallback`):**
+   - For **every** custom `customProgramCacheKey` added in `src/materials/` or any builder (e.g., `tb-macro`, `tb-hearth-*`, `tb-water-*`, `festival-film`, `tb-billboard-veil`, `present-day-glass`), add a **matching TSL node case** in `src/materials/tslShaders.ts`.
+   - Verify zero `tslFallback` hits when running under WebGPU mode.
+5. **Lazy loading & `ultra_low` compatibility:**
+   - Dynamically `import()` optional features (stories, playthroughs, cutaway, studio, modern city) so startup bundle stays lean (`0` bytes upfront).
+   - Ensure the new feature works cleanly under **`ultra_low` quality mode** (with crowds/people unloaded and heavy optional FX disabled).
+
+---
+
+## Gate 5 — Multi-Language Localization (`en`, `he`, `fr`, `ru`, `es`)
+
+1. **100% pure Hebrew (`he`):**
+   - Every `he` field and inline `he:` literal MUST contain **zero Latin characters (`[A-Za-z]`)**.
+   - Use reverent Hebrew (`אלוק*`, `ה׳`).
+   - Wrap ratios (`1/4`, `2 / 4`) and directional Left/Right arrow pairs in `dir="ltr"` so RTL never reverses them.
+   - In VR canvas (`src/engine/vrController.ts`), respect `ctx.direction = isHe ? 'rtl' : 'ltr'`.
+2. **Additional locales (`fr`, `ru`, `es`) contract:**
+   - *Note:* `src/data/i18n.ts` currently defines `export type Lang = 'en' | 'he'`. When lazy-loaded `fr`, `ru`, and `es` locale bundles are enabled in a feature or parallel localization track, update **all** new UI chrome, zone headings, Shittah/Era titles, and control labels across every supported locale.
+   - Maintain reverent Divine names in every language: English **`G-d`**, French **`D.ieu`**, Russian **`Б-г`**, Spanish **`Di-s`**, Hebrew **`אלוק*` / `ה׳`**.
+3. **RTL mirroring:**
+   - Use logical CSS properties (`margin-inline-start`, `padding-inline-end`, `inset-inline-start`, `border-inline-start`) so layouts mirror cleanly in Hebrew RTL without horizontal overflow.
+
+---
+
+## Gate 6 — Hierarchical Shittos & UI Accessibility
+
+1. **Shittah zone & era relevance (`src/data/shittos.ts` + `src/ui/sourcesView.ts`):**
+   - Current repo baseline: **26 `SHITTAH_CONTROLS`** and **9 `SHITTAH_PRESETS`** in `src/data/shittos.ts`.
+   - Assign `zone: ShittahZoneId` (the hierarchical grouping contract for the Shittos drawer when adding/organizing controls; keep zone headings translated in all locales).
+   - Register/verify era relevance in `readingShownIn(key, era)` (`src/ui/sourcesView.ts`) so controls show as active only in eras they affect, and off-era changes clearly offer navigation via `readingHome(key, era)`.
+   - Keep legacy URL IDs working via `SHITTAH_VALUE_ALIASES` + `resolveShittahValue()`.
+2. **Unified z-index stacking (`src/styles/main.css`):**
+   - Use CSS tokens strictly — never hard-code raw z-index integers:
+     - `--z-hud-ambient: 10`, `--z-hud-bar: 20`
+     - `--z-overlay-scene: 26`, `--z-kedushah: 30`, `--z-tour: 31`, `--z-overlay-bar: 32`, `--z-shiur: 33`, `--z-classroom: 34`, `--z-studio: 36`
+     - `--z-drawer: 42`, `--z-menu: 45`, `--z-walkthrough: 48`, `--z-banner: 48`, `--z-modal: 52`, `#loader: 60`
+   - Drawer (`42`) and Modal (`52`) must ALWAYS sit above Story, Playthrough, Cutaway, and Studio overlays (`26–36`).
+3. **Touch targets, focus & hidden state:**
+   - Portrait mobile (`390×844`): interactive targets **`>= 44×44 px`**.
+   - Landscape mobile (`844×390`): interactive targets **`>= 36×36 px`**.
+   - **`hScroll = false`** (zero horizontal scroll overflow) on all viewports.
+   - Hide inactive panels with `display: none` and/or `inert` — **never** `opacity: 0` alone.
+   - Guard global HUD shortcuts (`src/ui/hud.ts`) when Story Theater, Playthroughs, modals, or Keilim Studio are active. Keep `.hud-restore` visible in hidden HUD mode on desktop and mobile.
+   - When exiting a Playthrough from Overhead mode, restore walk perspective and walking state cleanly.
+
+---
+
+## Gate 7 — Cross-Engine Sync (Unity / Unreal / Godot)
+
+Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`, `shittos.ts`, `eras.ts`, `dimensions.ts`, `kedushahZones.ts`, `sequences.ts`, or `StudyNotes.json` schemas):
+
+1. Guard all browser/DOM reads (`typeof document !== 'undefined'`) in any module imported by Node exporters.
+2. Regenerate modular data pack:
+   ```bash
+   node scripts/export-engine-pack.mjs --modular --data-only
+   ```
+3. Validate the exported pack (checks Unity `StudyNotes.json`, Unreal `TemplePackData`, certainty parity, `checkReverence`, and 10 kedushah roles):
+   ```bash
+   node scripts/validate-engine-pack.mjs
+   ```
+4. If no exported data changed, explicitly record Gate 7 as N/A in your summary.
+
+---
+
+## Gate 8 — Automated Regression Suite & Changelog
+
+1. **Add a regression check in `scripts/test.mjs`:**
+   - Follow the existing naming sequence (currently through `checkPass78` — add the next sequential `checkPassXX()` function).
+   - Enforce every new invariant in code per Constitution Article V: a rule not checked by code is only a request. Include pure-Hebrew, `sourceId`, reverence, forbidden-reference, Shittah collision/option count, `TB_NO_POINT_LIGHTS`, and TSL parity assertions as relevant.
+2. **Add a user-facing entry in `src/data/changelog.ts`:**
+   - Write plain-language EN and HE highlights for users — **zero** `Pass #` prefixes, zero internal filenames, zero dev tokens.
+   - Keep `he` 100% pure Hebrew (zero `[A-Za-z]`).
+3. **Run the full required verification suite:**
+   ```bash
+   npm run typecheck
+   npm test
+   node --input-type=module -e "import {validateBlueprint} from './src/data/dimensions.ts'; const issues=validateBlueprint(240); console.log(issues); process.exitCode=Number(issues.length>0)"
+   npm run build
+   ```
+   All four commands MUST exit `0`.
+
+---
+
+## Gate 9 — Headless Chromium Visual Critique
+
+1. Render affected views deterministically (`?deterministic=1&live=0`) via Playwright / `scripts/test-visual.mjs` or `scripts/render-stills.mjs` across:
+   - **Desktop (`1280×720`)** — EN & HE RTL
+   - **Mobile Portrait (`390×844`)** — EN & HE RTL
+   - **Mobile Landscape (`844×390`)** — EN & HE RTL
+2. **Visually inspect EVERY captured screenshot** — never treat exit code `0` as proof of visual quality. Check for:
+   - Clipped, floating, buried, or z-fighting geometry
+   - Wall/floor seams, camera clipping inside walls or under `FrontSide` decks
+   - Over-bright flat emissive figures or pitch-black missing vertex-color meshes
+   - Hebrew RTL mirroring, `dir="ltr"` ratios/arrows, truncated badges, z-index overlap, and horizontal overflow (`hScroll = false`)
+   - Touch target sizes (`>= 44×44` portrait / `>= 36×36` landscape)
+3. Confirm **`0` console errors, `0` uncaught page errors, and `0` failed HTTP requests (4xx/5xx)**.
+4. Record screenshots/findings briefly and fix any defect before committing.
+
+---
+
+## Quick Gate Checklist
+
+- [ ] Gate 1: Primary Torah citations, Archaeological Context separated, 0 Avodah Zarah, `SOURCE_ENTRIES` + `certainty.ts`
+- [ ] Gate 2: Coordinates/normals, `floor = U + 0.08`, `validateBlueprint(240) === []`, 48 cm & 57.6 cm Amah, `WalkGround` & Shittah collisions
+- [ ] Gate 3: Macro/micro normals (`normalMap = null` on gold floors), chamfers, contact AO discs, diffuse bounce (no flat emissive), `FrontSide`, `.dispose()` / `C3 - C2 = 0/0/0/0`
+- [ ] Gate 4: Still `6` `PointLight` sites, `TB_NO_POINT_LIGHTS: ''`, instancing/batching, `tslShaders.ts` parity (`0` `tslFallback`), `ultra_low` compatible
+- [ ] Gate 5: 100% pure Hebrew + `dir="ltr"` isolates, reverent names (`G-d` / `D.ieu` / `Б-г` / `Di-s` / `אלוק*`), RTL mirroring, `fr`/`ru`/`es` bundles updated if active
+- [ ] Gate 6: `ShittahZoneId` + `readingShownIn`, CSS z-index tokens, touch targets (`44×44` / `36×36`), `hScroll = false`, `display: none` / `inert`
+- [ ] Gate 7: `export-engine-pack.mjs --modular --data-only` & `validate-engine-pack.mjs` (or N/A justified)
+- [ ] Gate 8: `checkPassXX()` in `scripts/test.mjs`, plain-language EN/HE `changelog.ts`, `typecheck` + `test` + `validateBlueprint` + `build`
+- [ ] Gate 9: Headless Chromium EN & HE visual critique (`1280×720`, `390×844`, `844×390`), `0` console/page/HTTP errors
