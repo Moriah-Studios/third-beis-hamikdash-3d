@@ -1866,15 +1866,15 @@ const ARM_UPPER = 0.292;
 const ARM_FORE = 0.262;
 
 const torsoWidth = curve([
-  [0.05, 0.207], [0.35, 0.2], [0.6, 0.194], [0.8, 0.19], [0.92, 0.183], [1.0, 0.171], [1.07, 0.162], [1.13, 0.162], [1.2, 0.171],
-  [1.27, 0.18], [1.33, 0.186], [1.37, 0.185], [1.395, 0.174], [1.418, 0.146], [1.44, 0.107], [1.46, 0.078], [1.478, 0.0665],
+  [0.05, 0.184], [0.35, 0.18], [0.6, 0.176], [0.8, 0.174], [0.92, 0.17], [1.0, 0.164], [1.07, 0.158], [1.13, 0.158], [1.2, 0.168],
+  [1.27, 0.176], [1.33, 0.182], [1.37, 0.182], [1.395, 0.172], [1.418, 0.145], [1.44, 0.107], [1.46, 0.078], [1.478, 0.0665],
 ]);
 const torsoFront = curve([
-  [0.05, 0.145], [0.35, 0.142], [0.6, 0.139], [0.8, 0.134], [0.92, 0.129], [1.0, 0.122], [1.07, 0.115], [1.13, 0.116], [1.2, 0.121],
+  [0.05, 0.148], [0.35, 0.145], [0.6, 0.139], [0.8, 0.134], [0.92, 0.129], [1.0, 0.122], [1.07, 0.115], [1.13, 0.116], [1.2, 0.121],
   [1.27, 0.122], [1.33, 0.115], [1.37, 0.106], [1.4, 0.096], [1.422, 0.085], [1.442, 0.075], [1.46, 0.067], [1.478, 0.06],
 ]);
 const torsoBack = curve([
-  [0.05, 0.17], [0.35, 0.158], [0.6, 0.15], [0.8, 0.143], [0.92, 0.136], [1.0, 0.118], [1.07, 0.106], [1.13, 0.104], [1.2, 0.11],
+  [0.05, 0.148], [0.35, 0.142], [0.6, 0.136], [0.8, 0.131], [0.92, 0.126], [1.0, 0.114], [1.07, 0.104], [1.13, 0.104], [1.2, 0.11],
   [1.27, 0.117], [1.33, 0.118], [1.37, 0.114], [1.4, 0.106], [1.422, 0.097], [1.442, 0.086], [1.46, 0.075], [1.478, 0.067],
 ]);
 
@@ -1891,7 +1891,7 @@ function pleats(theta: number, y: number, seed: number): Drape {
   const fine = crest(21 * w + s + 0.7 * Math.sin(y * 4.1));
   const merge = smoothstep(t, 0.02, 0.55);
   const fold = fine * (0.75 - 0.45 * merge) + wide * merge;
-  let out = fold * (0.0042 + 0.0195 * t ** 0.85);
+  let out = fold * (0.003 + 0.0105 * t ** 0.85);
   let shade = lerp(1, 0.52 + 0.48 * smoothstep(fold, -0.95, 0.35), 0.45 + 0.55 * smoothstep(t, 0, 0.35));
   if (y > 1.06) {
     // Cloth above the sash: gathers rising from the belt and long pulls from the shoulders.
@@ -2005,11 +2005,10 @@ function clothMorph(theta: number, y: number, walking: boolean): number[] {
     Math.sin(theta) * chest * 0.5, SHOULDER_LIFT * smoothstep(y, 1.24, 1.37), Math.cos(theta) * chest,
   ];
   if (walking) {
-    const leg = clamp((0.9 - y) / 0.85, 0, 1) ** 1.15;
+    const leg = clamp((0.92 - y) / 0.85, 0, 1) ** 0.72;
     for (const side of [1, -1]) {
-      const near = smoothstep(Math.sin(theta) * side, -0.45, 0.4);
-      const face = lerp(0.6, 1.0, smoothstep(Math.cos(theta), -0.6, 0.4));
-      out.push(0, leg * near * 0.012 * Math.max(0, Math.cos(theta)), STRIDE_UNIT * leg * near * face);
+      const near = smoothstep(Math.sin(theta) * side, -0.15, 0.35);
+      out.push(0, leg * near * 0.012 * Math.max(0, Math.cos(theta)), STRIDE_UNIT * leg * near);
     }
   }
   return out;
@@ -2114,7 +2113,7 @@ function blouse(theta: number, y: number, seed: number): Drape {
   // Over the shoulder the cloth lies flat.
   drag *= 1 - smoothstep(y, 1.335, 1.375);
   return {
-    out: (0.0132 * fall * side + 0.0125 * gather * side) * roll + 0.0042 * hang + 0.0052 * drag,
+    out: (0.0108 * fall * side + 0.0102 * gather * side) * roll + 0.0038 * hang + 0.0046 * drag,
     shade: (1 - 0.4 * (1 - ridge) ** 1.5 * strength) * (1 - 0.15 * smoothstep(-hang, 0, 1)) * (1 - 0.2 * smoothstep(-drag, 0, 0.8))
       * (1 - 0.3 * bell(y, BLOUSE_HEM, 0.012)) * (1 - 0.2 * smoothstep(Math.abs(Math.sin(theta)), 0.75, 1) * bell(y, 1.22, 0.12)),
   };
@@ -4093,11 +4092,11 @@ function poseFor(activity: Pose, garment: Garb, variant: number): PoseSpec {
       if (variant % 2 === 1) {
         const bowl = v3(0, 1.13, 0.275);
         return {
-          body: { lean: 0.09 }, headPitch: 0.04, feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, MIZRAK_OUTSIDE, -0.03, 0.2, 0.35),
+          body: { lean: 0.14 }, headPitch: 0.04, feet: STANCE, joint: true, carrier: 'arms', ...cradle(bowl, MIZRAK_OUTSIDE, -0.03, 0.2, 0.35),
           props: { name: 'Mizrak', build: (kit) => mizrak(kit, bowl, 'gold') },
         };
       }
-      return { body: { lean: 0.1 }, headPitch: 0.02, feet: STANCE, joint: false, carrier: 'body', right: HANGING, left: mirrorHold(HANGING) };
+      return { body: { lean: 0.15 }, headPitch: 0.02, feet: STANCE, joint: false, carrier: 'body', right: HANGING, left: mirrorHold(HANGING) };
     }
     case 'kiyor_washing': {
       // Natural forward lean toward the bronze spigot with neck/head aligned to the torso slope and relaxed waist/avnet seating.
@@ -4332,7 +4331,8 @@ function cutStones(material: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMate
           + 0.55 * stoneNoise(onStone.xy * 1.3 + 7.0) + 0.12 * stoneNoise(onStone.xy * 4.0);
         float stoneSoft = fwidth(stoneRadius) + 0.03;
         // A clear stone is lit as if it were white. That measures the light that enters it.
-        diffuseColor.rgb = clearStone ? vec3(1.0) : stoneFigure(stone, onStone.xy, stoneRadius, stoneSoft);`)
+        diffuseColor.rgb = clearStone ? vec3(1.0) : stoneFigure(stone, onStone.xy, stoneRadius, stoneSoft);
+        diffuseColor.a = 1.0;`)
       .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
         vec3 seen = -vViewPosition;
         vec3 dx = dFdx(onStone), dy = dFdy(onStone);
@@ -5012,6 +5012,13 @@ function createDistantMaterial(): THREE.MeshStandardMaterial {
     shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;')
+      // Vertex color alpha packs material class (matte/cloth vs gold), never transparency.
+      // Force diffuseColor.a = 1.0 so EffectComposer RGBA targets keep distant figures opaque.
+      .replace('#include <color_fragment>', /* glsl */ `
+        #if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR )
+          diffuseColor.rgb *= clamp( vColor.rgb, 0.0, 8.0 );
+        #endif
+        diffuseColor.a = 1.0;`)
       .replace('#include <metalnessmap_fragment>', /* glsl */ `#include <metalnessmap_fragment>
         float figureMetal = smoothstep(0.75, 1.0, vColor.a);
         metalnessFactor = figureMetal;
@@ -5339,9 +5346,9 @@ class Sculptor {
     const blue = mul(linear(0x2b5c96), 1.1);
     const border = (y: number): RGB => (levi && ((y < 0.135 && y > 0.1) || (y < 0.088 && y > 0.074) || y > 1.4625) ? blue : WHITE);
     const targets = walking ? 5 : 3;
-    // The sleeves come out of the tunic, or out of the Me'il over it.
-    const wide = levi ? 1.2 : 1.04;
-    const puff = (y: number): number => 0.015 * smoothstep(1.37 - y, 0, 0.14) * smoothstep(y, 1.165, 1.195);
+    // The sleeves come out of the tunic, or out of the Me'il over it (tailored fit per Klei HaMikdash 8:16–18).
+    const wide = levi ? 1.15 : 0.99;
+    const puff = (y: number): number => 0.01 * smoothstep(1.37 - y, 0, 0.14) * smoothstep(y, 1.165, 1.195);
     const trunk = (theta: number, y: number): number =>
       (!gadol && tier < 2 ? blouse(theta, y, seed).out : pleats(theta, y, seed).out + (gadol ? meilOut(y) : puff(y)));
     const arms = [spec.right, spec.left].map((hold, k) => armOf(hold, k === 1, posture, garment, ARM_STEPS));
@@ -5505,8 +5512,8 @@ class Sculptor {
         const sculpt = new Sculpt();
         sculpt.domeRows = by(detail, 2, 2, 1, 1);
         sculpt.tint = limb;
-        // The shin of the foot that stands further back leans forward to the knee. On the ramp both do.
-        const shinBack = walking ? -0.34 * RAMP_SLOPE - 0.022 : 0.5 * Math.min(0, z) - 0.42 * (spec.body.hipZ ?? 0);
+        // The shin of the foot that stands further back leans forward to the knee. On the ramp align cleanly under the robe.
+        const shinBack = walking ? -0.34 * RAMP_SLOPE + 0.014 : 0.5 * Math.min(0, z) - 0.42 * (spec.body.hipZ ?? 0);
         sculptFoot(sculpt, detail, mirror, new THREE.Matrix4().makeRotationY(walking ? 0 : yaw).setPosition(x, 0, z), shinBack);
         return sculpt.build();
       }), 'skin');
@@ -6008,20 +6015,20 @@ function animate(f: Figure, t: number): void {
       m.y = -0.01 + 0.011 * Math.cos(beat * 2 + 0.6);
       m.tilt = 0.016 * Math.sin(beat + 0.5);
       m.side = -0.022 * Math.sin(beat + 0.5);
-      // He leans into the climb, and his shoulders turn against his hips.
-      m.bow = 0.075 + 0.012 * Math.cos(beat * 2);
+      // Forward climb lean sits above the hips in Posture so the lower skirt hangs vertically instead of rotating into the shins.
+      m.bow = 0.012 * Math.cos(beat * 2);
       m.twist = -0.06 * (strideL - strideR) * 0.5;
       m.pitch -= 0.07;
       m.yaw = m.yaw * 0.6 - m.twist * 0.7;
       if (f.joint) {
-        m.armsX += -0.05 + 0.02 * Math.sin(beat * 2);
+        m.armsX += -0.09 + 0.02 * Math.sin(beat * 2);
         m.armsY = -m.twist * 0.8;
       } else {
-        m.rightX = -0.1 - 0.34 * strideL;
-        m.leftX = -0.1 - 0.34 * strideR;
+        m.rightX = -0.14 - 0.34 * strideL;
+        m.leftX = -0.14 - 0.34 * strideR;
       }
       m.swayX = 1.2 * Math.sin(beat - 0.4);
-      m.swayZ = -0.8 + 0.8 * Math.sin(beat * 2 - 0.5);
+      m.swayZ = 0.4 + 0.6 * Math.sin(beat * 2 - 0.5);
       break;
     }
     case 'kiyor_washing': {
@@ -6339,8 +6346,14 @@ export class RampWalk {
   private box = NaN;
   private last = 0;
 
-  /** `left` and `up`: where his station is on the ramp, in metres to the left of its middle and from its foot. */
-  constructor(private readonly figure: THREE.Object3D, private readonly round: RampRound, left: number, up: number) {
+  /** `left` and `up`: where his station is on the ramp, in metres to the left of its middle and from its foot. `upYawOffset`: added to `figure.rotation.y` to obtain the ramp's uphill yaw (e.g. `Math.PI` for stations facing downhill/south). */
+  constructor(
+    private readonly figure: THREE.Object3D,
+    private readonly round: RampRound,
+    left: number,
+    up: number,
+    private readonly upYawOffset = 0,
+  ) {
     const joint = (name: string): THREE.Object3D => {
       const found = figure.getObjectByName(`joint: ${name}`);
       if (!found) throw new Error(`${figure.name} has no ${name}`);
@@ -6359,7 +6372,8 @@ export class RampWalk {
   /** Where he is at `t`, in the space of his parent. Returns his turn against the way up. */
   private go(t: number, out: V3): number {
     const way = this.round.course.at(this.begin + CLIMB_PACE * t, out);
-    out.sub(this.home).applyAxisAngle(Y_AXIS, this.figure.rotation.y).add(this.figure.position);
+    const upYaw = this.figure.rotation.y + this.upYawOffset;
+    out.sub(this.home).applyAxisAngle(Y_AXIS, upYaw).add(this.figure.position);
     return way;
   }
 
@@ -6388,7 +6402,8 @@ export class RampWalk {
     this.euler.copy(waist.rotation).x -= 0.07 * (1 - Math.cos(way));
     waist.matrix.compose(waist.position, this.turn.setFromEuler(this.euler), waist.scale);
     this.go(t, place);
-    figure.matrix.compose(place, this.turn.setFromAxisAngle(Y_AXIS, figure.rotation.y + way), figure.scale);
+    const upYaw = figure.rotation.y + this.upYawOffset;
+    figure.matrix.compose(place, this.turn.setFromAxisAngle(Y_AXIS, upYaw + way), figure.scale);
     figure.matrixWorldNeedsUpdate = true;
     const { x, y, z } = figure.position;
     const box = Math.floor(t / BOX_SECONDS);
@@ -6701,8 +6716,10 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     figure.position.set(...meters(station.position));
     figure.rotation.y = station.facing;
     if (station.activity === 'ascending_ramp') {
-      // He faces north on his way up, so the west is on his left.
-      climbers.push({ id: station.id, walker: new RampWalk(figure, kevesh, -amah(station.position[0]), amah(KEVESH.foot[2] - station.position[2])) });
+      // RampRound's +Z is uphill (north on South Ramp, west on East Ramp) and +X is left (west on South Ramp).
+      // Stations facing downhill (south = 0) add Math.PI so upYaw always points uphill across South & East ramps.
+      const upYawOffset = station.facing === 0 ? Math.PI : 0;
+      climbers.push({ id: station.id, walker: new RampWalk(figure, kevesh, -amah(station.position[0]), amah(KEVESH.foot[2] - station.position[2]), upYawOffset) });
     }
     if (gadol) {
       // The doors are behind him. The lamps of the Menorah, ahead on his left, light his face and the Choshen.

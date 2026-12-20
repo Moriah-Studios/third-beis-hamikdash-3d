@@ -2137,16 +2137,17 @@ class Kit {
     return material;
   }
 
-  /** A thin sheet of water over a floor. The alpha of its vertex colours fades its edges. */
-  film(): THREE.MeshPhysicalMaterial {
+  /** A thin sheet of liquid over a floor. The alpha of its vertex colours fades its edges. */
+  film(options?: Partial<Parameters<typeof createPropheticWaterMaterial>[0]>): THREE.MeshPhysicalMaterial {
     const material = this.liquid({
       mapping: 'world', scale: [1.1, 1.1], flow: [0.1, 0.22], ripple: 0.22, foam: 0.07, deepColor: '#7fa9b2', shallowColor: '#d6ecf0', clarity: 0.36,
+      ...options,
     });
     material.vertexColors = true;
     const waves = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
       waves.call(material, shader, renderer);
-      shader.fragmentShader = swap(shader.fragmentShader, '#include <opaque_fragment>', 'diffuseColor.a *= vColor.a;\n#include <opaque_fragment>');
+      shader.fragmentShader = swap(shader.fragmentShader, '#include <opaque_fragment>', 'diffuseColor.a *= vColor.a * opacity;\n#include <opaque_fragment>');
     };
     material.customProgramCacheKey = () => 'festival-film';
     return material;
@@ -4090,7 +4091,75 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     pieces.push(piece(['pesach_maklos'], [kit.still('staves on two shoulders', tent ? 'mishkan_courtyard_pillars' : 'beis_hamitbachayim', parts)]));
   }
 
-  // --- Water on the floor -----------------------------------------------------
+  // --- Blood-covered Azarah floor & elevated stepping plinths (Pesachim 65b) ---
+  if (!tent) {
+    const [, , z] = staves;
+    const featheredSheet = (width: number, depth: number, cx: number, cy: number, cz: number, segs = 8): THREE.BufferGeometry => {
+      const g = new THREE.PlaneGeometry(width, depth, segs, segs).rotateX(-Math.PI / 2).translate(cx, cy, cz);
+      const count = g.getAttribute('position').count;
+      const stride = segs + 1;
+      const cover = new Float32Array(count * 4).fill(1);
+      for (let i = 0; i < count; i++) {
+        const col = i % stride;
+        const row = Math.floor(i / stride);
+        const edgeDist = Math.min(col, segs - col, row, segs - row);
+        cover[i * 4 + 3] = edgeDist === 0 ? 0 : edgeDist === 1 ? 0.72 : 1;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cover, 4));
+      return kit.own(g);
+    };
+    const southZ = altar.center[2] - altar.foot + 0.6;
+    const northZ = z - (era === 'bayis_rishon' ? 6 : era === 'bayis_shlishi' ? 5.5 : 8);
+    const minX = ax - (era === 'bayis_rishon' ? 14 : 18);
+    const maxX = from.x + (era === 'bayis_shlishi' ? 4.5 : 4.8);
+    // In createPropheticWaterMaterial, clarity^2 sets body opacity (0.80^2 = 0.64 rich crimson blood sheet over wet stone).
+    const bloodPoolMat = kit.film({
+      scale: [0.95, 0.95], flow: [0.03, 0.08], ripple: 0.12, foam: 0.015,
+      deepColor: '#5c0711', shallowColor: '#9c1622', floorColor: '#45080f', clarity: 0.80,
+    });
+    const bloodPool = new THREE.Mesh(
+      featheredSheet(maxX - minX, southZ - northZ, (minX + maxX) * 0.5, floor + 0.032, (northZ + southZ) * 0.5, 10),
+      bloodPoolMat,
+    );
+    bloodPool.name = 'pesach blood pool on the Azarah floor';
+    bloodPool.receiveShadow = true;
+    bloodPool.renderOrder = 1;
+
+    // Dressed-stone stepping plinths / Nanasin bases (height 0.48 amos) keeping Kohanim above the blood floor.
+    const plinthH = 0.48;
+    const plinthStone = kit.shape('pesach stepping plinth', () => model((m) => {
+      const base = linear(0xb5a68e);
+      const top = linear(0xc7b9a2);
+      m.box(0, plinthH * 0.42, 0, 1.56, plinthH * 0.84, 1.56, base, 'y');
+      m.box(0, plinthH * 0.92, 0, 1.36, plinthH * 0.16, 1.36, top, 'y');
+    }));
+    const perchKohen = kit.figure('plinth Kohen', 'mid', KOHEN, {
+      right: [-0.28, 2.34, 0.78], left: [0.28, 2.34, 0.78], elbows: { right: [-1, -0.8, 0], left: [1, -0.8, 0] }, nod: 0.14,
+    });
+    const mizrak = kit.shape('mizrak', mizrakShape);
+    const eastX = from.x + (era === 'bayis_shlishi' ? 3.8 : 4.2);
+    const westX = ax - (era === 'bayis_rishon' ? 12.2 : 17.2);
+    const plinthSpots: readonly (readonly [number, number, number])[] = [
+      [westX, z + 17.5, EAST + 0.2],
+      [westX, z + 4.5, EAST - 0.15],
+      [eastX, z + 18, WEST - 0.18],
+      [eastX, z + 6.5, WEST + 0.15],
+    ];
+    const plinthParts: Part[] = [];
+    for (const [i, [px, pz, turn]] of plinthSpots.entries()) {
+      plinthParts.push(
+        { shape: plinthStone, at: [px, floor, pz], turn: turn * 0.25 },
+        { shape: perchKohen, at: [px, floor + plinthH, pz], turn },
+        { shape: mizrak, at: [px + Math.sin(turn) * 0.96, floor + plinthH + 2.34, pz + Math.cos(turn) * 0.96], color: i % 2 ? SILVER : GOLD },
+      );
+    }
+    pieces.push(piece(['pesach_mizrakim', 'pesach_maklos'], [
+      tagSource(bloodPool, 'azarah'),
+      kit.still('Kohanim stepped onto stone plinths', 'beis_hamitbachayim', plinthParts),
+    ]));
+  }
+
+  // --- Water on the floor (crimson-to-clear Azarah flush, Pesachim 5:8) --------
   if (!tent) {
     const sweeper = kit.figure('sweeper', 'mid', KOHEN, { right: [-0.1, 2.35, 0.72], left: [0.22, 1.75, 0.86], lean: 0.2, nod: 0.25 }, (m, { right, left }) => {
       const d = left.clone().sub(right).normalize();
@@ -4099,27 +4168,50 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       m.limb([low.clone().add(v3(0, 0.1, 0)), low.clone().add(v3(0.05, -0.12, 0.2))], [0.09, 0.24], 6, linear(0xb59a5e), true);
     });
     const [x, , z] = staves;
-    const half = { x: era === 'bayis_rishon' ? 17 : 19, z: 11 };
-    const film = new THREE.PlaneGeometry(half.x * 2, half.z * 2, 6, 6).rotateX(-Math.PI / 2).translate(x, floor + 0.045, z + (era === 'bayis_shlishi' ? 4 : 7));
-    const count = film.getAttribute('position').count;
-    const cover = new Float32Array(count * 4).fill(1);
-    for (let i = 0; i < count; i++) {
-      const col = i % 7;
-      const row = Math.floor(i / 7);
-      // The sheet of water thins out to nothing at its border.
-      cover[i * 4 + 3] = col === 0 || col === 6 || row === 0 || row === 6 ? 0 : 1;
-    }
-    film.setAttribute('color', new THREE.BufferAttribute(cover, 4));
-    const water = new THREE.Mesh(kit.own(film), kit.film());
+    const half = { x: era === 'bayis_rishon' ? 19 : 21, z: 13 };
+    const centerZ = z + (era === 'bayis_shlishi' ? 4 : 7);
+    const makeSheet = (cx: number, cy: number, cz: number, sx: number, sz: number): THREE.BufferGeometry => {
+      const g = new THREE.PlaneGeometry(sx * 2, sz * 2, 6, 6).rotateX(-Math.PI / 2).translate(cx, cy, cz);
+      const count = g.getAttribute('position').count;
+      const cover = new Float32Array(count * 4).fill(1);
+      for (let i = 0; i < count; i++) {
+        const col = i % 7;
+        const row = Math.floor(i / 7);
+        // The sheet of water thins out to nothing at its border.
+        cover[i * 4 + 3] = col === 0 || col === 6 || row === 0 || row === 6 ? 0 : 1;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cover, 4));
+      return kit.own(g);
+    };
+    const crimsonFlushMat = kit.film({
+      scale: [1.0, 1.0], flow: [0.22, -0.34], ripple: 0.28, foam: 0.14,
+      deepColor: '#6d0e18', shallowColor: '#b5333d', floorColor: '#5c141b', clarity: 0.68,
+    });
+    const crimsonFlush = new THREE.Mesh(makeSheet(x + 2, floor + 0.041, centerZ + 1.5, half.x * 0.92, half.z * 0.88), crimsonFlushMat);
+    crimsonFlush.name = 'crimson flush receding toward the Amah drain';
+    crimsonFlush.receiveShadow = true;
+    crimsonFlush.renderOrder = 1;
+
+    const water = new THREE.Mesh(makeSheet(x, floor + 0.045, centerZ, half.x, half.z), kit.film());
     water.name = 'water on the floor';
     water.receiveShadow = true;
     water.renderOrder = 2;
     pieces.push(piece(['pesach_washing'], [
+      tagSource(crimsonFlush, 'azarah'),
       tagSource(water, 'azarah'),
       kit.still('Kohanim who wash the floor', 'azarah', [[-9, 5.5, 0.6], [2, 7.5, -0.5], [11, 4.6, 2.4]].map(([dx, dz, turn]) => ({
         shape: sweeper, at: [x + dx!, floor, z + dz!] as const, turn,
       }))),
-    ]));
+    ], {
+      update: (t) => {
+        // Gentle looping flush drifting from the Mizbeach side toward the Amah drainage channel.
+        const cycle = (t * 0.12) % 1;
+        const fade = Math.max(0.12, 1 - cycle * 0.82);
+        crimsonFlush.position.x = cycle * 7.5;
+        crimsonFlush.position.z = -cycle * 2.2;
+        crimsonFlushMat.opacity = fade;
+      },
+    }));
   }
   return pieces;
 }

@@ -1574,8 +1574,9 @@ export function createTslSceneBridge(options: {
     };
     // The film's RGBA vertex color carries its edge fade. Water replaces the painted RGB.
     if (src.customProgramCacheKey() === 'festival-film') {
+      const filmOpacity = uniform(1).onRenderUpdate(() => src.opacity);
       mat.vertexColors = false;
-      mat.opacityNode = float(1).sub(open).mul(vertexColor().a);
+      mat.opacityNode = float(1).sub(open).mul(vertexColor().a).mul(filmOpacity);
     } else mat.opacityNode = float(1).sub(open);
     return mat;
   };
@@ -3201,6 +3202,10 @@ export function createTslSceneBridge(options: {
       }
       case 'kohanim-distant-std': {
         const metal = geo.getAttribute('color')?.itemSize === 4 ? smoothstep(0.75, 1, vertex.a) : float(0);
+        // Vertex color alpha packs material class (matte/cloth vs gold), never transparency.
+        mat.vertexColors = false;
+        if (geo.hasAttribute('color')) mat.colorNode = vertex.rgb;
+        mat.opacityNode = float(1);
         mat.metalnessNode = metal;
         mat.roughnessNode = mix(float(0.82), float(0.3), metal);
         const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
@@ -3333,7 +3338,10 @@ export function createTslSceneBridge(options: {
       case 'kohanim-eye': {
         // Scene environment maps bypass envMapIntensity in r187. Attenuate only
         // indirect specular, leaving the sun, lamp glints and diffuse light intact.
-        if (key === 'kohanim-stones') mat.vertexColors = false;
+        if (key === 'kohanim-stones') {
+          mat.vertexColors = false;
+          mat.opacityNode = float(1);
+        }
         // The overridden lighting model isn't part of the normal child-node cache key.
         const baseKey = mat.customProgramCacheKey.bind(mat);
         mat.customProgramCacheKey = () => key + '/' + baseKey();
