@@ -358,7 +358,7 @@ function template(lang: Lang): string {
       <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
       <span class="hud-time-track">
         <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
-        <span class="hud-time-stops" aria-hidden="true">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[lang].label)}"></button>`).join('')}</span>
+        <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[lang].label)}"></button>`).join('')}</span>
       </span>
       <span class="hud-time-label" data-ref="timeLabel" dir="${lang === 'he' ? 'rtl' : 'ltr'}"></span>
       <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
@@ -684,7 +684,7 @@ const APP_CARDS: readonly AppCard[] = [
   { id: 'godot', title: 'appsGodotTitle', body: 'appsGodotBody', tags: ['Godot 4.3+', 'godot'], downloadUrl: LATEST_RELEASE, guide: `${REPOSITORY}/blob/main/docs/ENGINE_PIPELINE.md` },
 ];
 
-const DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), [tabindex="0"]';
+const DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]';
 
 /** A window of the HUD. It lives in the root, over the scene, and is inert while it is closed. Its words are written when it opens. */
 abstract class HudWindow {
@@ -1553,7 +1553,7 @@ export class TempleHUD {
     const button = this.ref('liveDay');
     const isNight = Boolean(state.isNight);
     const liveNight = Boolean(state.liveNight);
-    const show = isNight && this.film.mode === 'explore' && state.today === 'off' && !state.sanctuaryCutaway && !state.studyModalOpen;
+    const show = isNight && this.film.mode === 'explore' && state.today === 'off' && !state.sequence && !state.sanctuaryCutaway && !state.studyModalOpen;
     if (!this.changed('nightHint', `${show ? 1 : 0}|${liveNight ? 1 : 0}|${this.lang}`)) return;
     button.hidden = !show;
     this.element.classList.toggle('has-night-hint', show);

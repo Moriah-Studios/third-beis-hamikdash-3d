@@ -3850,7 +3850,9 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       kit.still('Leviim who sing Hallel', tent ? 'musical_instruments' : 'leviim_choir', spots.map((at, i) => ({
         shape: order[i % order.length]!, at, turn: WEST + Math.sin(i * 2.3) * 0.12,
       }))),
-    ]));
+    ], {
+      hides: staticTrumpeters(era, site.altar.center[1]),
+    }));
   }
 
   // --- Staves on two shoulders -----------------------------------------------
@@ -6423,7 +6425,15 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     }));
     // Advance swap_lechem phase by 4.8s so frame 0 shows both 6-loaf stacks seated flush on the Shulchan mid-exchange (zero floating/overhanging stack).
     pieces.push(piece(['lechem_exchange'], [men.group, kit.still('posts of the Shulchan', 'shulchan', [{ shape: post, at: [x, y, z] }], !tent)], {
-      hides: ['bread', 'Lechem HaPanim', 'Bazichei Levonah', 'Kanim', 'Senifim'].map((name) => ({ name, near: table })),
+      hides: [
+        ...['bread', 'Lechem HaPanim', 'Bazichei Levonah', 'Kanim', 'Senifim'].map((name) => ({ name, near: table })),
+        ...(era === 'bayis_rishon'
+          ? ([
+              { name: 'bread', near: [-111, 0.08, -2.15] },
+              { name: 'bread', near: [-99, 0.08, -2.15] },
+            ] as const)
+          : []),
+      ],
       update: (t) => men.update(t + 4.8),
     }));
   }
@@ -7334,10 +7344,9 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
       parts.push({ shape: lamb, at: at(dx, dz), turn: WEST + Math.sin(i * 2.1) * 0.3, size: 0.94 + (i % 3) * 0.05 });
     }
     parts.push({ shape: keeper, at: at(-4.4, 2.2), turn: EAST - 0.1 }, { shape: keeper, at: at(3.9, 1.9), turn: WEST - 0.1 });
-    // In the model of the second Temple two trumpeters stand where the animals go.
-    const trumpeters = era === 'bayis_sheni' ? 10 : era === 'bayis_sheni_ezra' ? 5 : 0;
+    // Static trumpeters stand where the animals go in built eras.
     pieces.push(piece(['rh_musaf'], [kit.still('the Musaf of Rosh Hashanah', 'mizbeach_haolah', parts)], {
-      hides: trumpeters ? [-1, 1].map((s) => ({ name: `silver-${s}`, near: [6, y, s * trumpeters] as const })) : [],
+      hides: staticTrumpeters(era, y),
     }));
   }
 
@@ -7882,7 +7891,9 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     const parts = places.map(([px, pz], i): Part => ({
       shape: i % 5 < 2 ? weeping : i % 5 === 4 ? elder : praying, at: [px, 13.54, pz], turn: i % 5 < 2 ? heading(0.4, -1) + Math.sin(i * 1.7) * 0.5 : WEST + Math.sin(i * 2.1) * 0.35, color: dyeOf(i), size: 0.95 + ((i * 0.37) % 1) * 0.08,
     }));
-    pieces.push(piece(['dedication_singers'], [kit.still('those who weep and those who rejoice', 'ezra_foundation_tears_joy', [...choirParts(kit, era, site), ...parts])]));
+    pieces.push(piece(['dedication_singers'], [kit.still('those who weep and those who rejoice', 'ezra_foundation_tears_joy', [...choirParts(kit, era, site), ...parts])], {
+      hides: staticTrumpeters(era, 16),
+    }));
   }
 
   // --- The fire ------------------------------------------------------------------------------
@@ -8467,7 +8478,10 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
       ...(own ? [kit.flames(burning.map((at) => ({ at, size: 0.3, broad: 0.8 })), 4).mesh] : []),
     ], {
       lamps: own ? [{ at: toV3([x, y + MENORAH.height + 0.5, z - 0.4]), color: 0xffb562, power: 9, seed: 6 }] : [],
-      hides: ['lights', ...(own ? ['menorah_straight', 'menorah_curved', 'era_menorah_straight', 'era_menorah_curved'] : [])].map((name) => ({ name, near: site.menorah })),
+      hides: [
+        ...['lights', ...(own ? ['menorah_straight', 'menorah_curved', 'era_menorah_straight', 'era_menorah_curved'] : [])].map((name) => ({ name, near: site.menorah })),
+        ...(era === 'bayis_rishon' ? [{ name: 'lights', near: [-110, 0.08, 7.75] as const }] : []),
+      ],
       update: (t) => men.update(t),
     }));
   }
@@ -8479,7 +8493,15 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
     pieces.push(piece(['chanukah_hallel'], [
       kit.still('Leviim who sing Hallel', tent ? 'musical_instruments' : 'leviim_choir', choirParts(kit, era, site)),
     ], {
-      hides: staticTrumpeters(era, site.altar.center[1]),
+      hides: [
+        ...staticTrumpeters(era, site.altar.center[1]),
+        ...(era === 'bayis_shlishi'
+          ? ([
+              { name: 'Shofar', near: [36.3, 5.5, -18.8] },
+              { name: 'Shofar', near: [36.3, 5.5, 0] },
+            ] as const)
+          : []),
+      ],
     }));
   }
   return pieces;
@@ -8707,7 +8729,10 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   };
 
   const giveBack = (): void => {
-    for (const object of away) object.visible = true;
+    for (const object of away) {
+      delete object.userData.festivalHidden;
+      object.visible = object.userData.avodahActive !== false && !object.userData.storyHidden;
+    }
     away.length = 0;
   };
 
@@ -8721,6 +8746,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       if (!object.visible || object === group) return;
       const here = wanted.filter(({ name }) => name === object.name);
       if (here.length && here.some(({ near: [x, y, z] }) => Math.hypot(placeOf(object, at).x - x, at.z - z) < 3 && Math.abs(at.y - y) < 5)) {
+        object.userData.festivalHidden = true;
         object.visible = false;
         away.push(object);
       } else {

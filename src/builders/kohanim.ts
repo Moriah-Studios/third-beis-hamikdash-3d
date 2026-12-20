@@ -6508,7 +6508,8 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     for (let i = 0; i < batchEntries.length; i++) {
       const entry = batchEntries[i]!;
       const farSlot = entry.station.lod.levels[FAR.tier]?.object;
-      const inFar = entry.station.figure.visible && !!farSlot?.visible && entry.station.lod.visible;
+      const hidden = Boolean(entry.station.figure.userData.festivalHidden || entry.station.figure.userData.storyHidden);
+      const inFar = entry.station.figure.visible && !hidden && !!farSlot?.visible && entry.station.lod.visible;
       sig += inFar ? '1' : '0';
       if (inFar) active.push(entry);
     }
@@ -6647,8 +6648,8 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       for (const station of figures) {
         const { figure } = station;
         const active = bypassGating || isActivityActiveAtHour(figure.userData.activity as Activity, hour, sunsetHour);
-        figure.visible = active;
         figure.userData.avodahActive = active;
+        figure.visible = active && !figure.userData.festivalHidden && !figure.userData.storyHidden;
         if (!active) dormant.add(figure.name);
       }
       rebuildDistantBatch();

@@ -2840,11 +2840,13 @@ export class CinematicFlythrough {
     const first = parsed[0]!;
     const last = parsed[parsed.length - 1]!;
     this.inVault = false;
-    this.fixedFov = first.fov;
-    this.place(first.pos, first.target);
+    const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const pose = reduced ? last : first;
+    this.fixedFov = pose.fov;
+    this.place(pose.pos, pose.target);
     this.controls.enabled = false;
     const useCurve = parsed.length >= 3;
-    this.glide = parsed.length > 1 && !this.deterministic
+    this.glide = parsed.length > 1 && !this.deterministic && !reduced
       ? {
         waypoints: parsed,
         posCurve: useCurve ? new THREE.CatmullRomCurve3(parsed.map((p) => p.pos), false, 'centripetal') : null,
@@ -3411,10 +3413,12 @@ export class CinematicFlythrough {
     const toTarget = new THREE.Vector3(...target);
     this.inVault = !this.isWalking && this.withinVault(toPosition);
     const lens = this.fixedFov ?? this.roomFov();
-    if (this.deterministic) {
+    const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (this.deterministic || reduced) {
       this.flight = null;
       this.fixedFov = fov ?? null;
       this.place(toPosition, toTarget);
+      this.controls.enabled = !this.isWalking;
       this.applyExplore(1);
       return;
     }

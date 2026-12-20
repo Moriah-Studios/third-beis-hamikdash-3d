@@ -2933,14 +2933,20 @@ class Workshop {
   syncAvodah(dormant: ReadonlySet<string>): void {
     let changed = false;
     for (const { station, group, body } of this.doubles) {
-      const away = dormant.has(station) || Boolean(group.userData.storyHidden);
+      const avodahActive = !dormant.has(station);
+      group.userData.avodahActive = avodahActive;
+      const away = !avodahActive || Boolean(group.userData.storyHidden) || Boolean(group.userData.festivalHidden);
       if (group.visible === !away) continue;
       group.visible = !away;
       body?.park(away);
       changed = true;
     }
     if (changed) this.crowd.rebuildBatch();
-    if (this.kohenGadol) this.kohenGadol.visible = !this.holdGadol && !dormant.has('gadol') && !this.kohenGadol.userData.storyHidden;
+    if (this.kohenGadol) {
+      const gadolActive = !dormant.has('gadol');
+      this.kohenGadol.userData.avodahActive = gadolActive;
+      this.kohenGadol.visible = !this.holdGadol && gadolActive && !this.kohenGadol.userData.storyHidden && !this.kohenGadol.userData.festivalHidden;
+    }
   }
 
   /** Another man, in a guided sequence, takes the place of the Kohen Gadol of the era. */
@@ -8237,8 +8243,8 @@ function azarahChambers(w: Workshop, half: number, levels: { kohanim: number; yi
     const z0 = other < 0 ? faceZ : faceZ - 0.28;
     const z1 = other < 0 ? faceZ + 0.28 : faceZ;
     k.slab(m.limestone, -13.36, -12.64, y, y + 12, z0, z1);
-    k.slab(m.shish, -13.42, -12.58, y, y + 0.55, other < 0 ? faceZ : faceZ - 0.34, other < 0 ? faceZ + 0.34 : faceZ);
-    k.slab(m.shish, -13.42, -12.58, y + 11.45, y + 12, other < 0 ? faceZ : faceZ - 0.34, other < 0 ? faceZ + 0.34 : faceZ);
+    k.slab(m.shish, -13.28, -12.64, y, y + 0.55, other < 0 ? faceZ : faceZ - 0.26, other < 0 ? faceZ + 0.26 : faceZ);
+    k.slab(m.shish, -13.28, -12.64, y + 11.62, y + 11.98, other < 0 ? faceZ : faceZ - 0.26, other < 0 ? faceZ + 0.26 : faceZ);
   }
   room(-42, -26, side); // HaEtz
   room(-42, -26, other); // HaMedichin
@@ -11172,14 +11178,14 @@ function buildSheni(store: Store): BuiltEra {
           out(goldGate, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.14);
           for (const [lo, hi] of [[0.5, 5.6], [6.4, 11.6], [12.4, 17.5]] as const) {
             const [a, b] = d < 0 ? [x - 3.6, x - 0.5] : [x + 0.5, x + 3.6];
-            out(m.gold, a, b, lo, lo + 0.2, 0.20);
-            out(m.gold, a, b, hi - 0.2, hi, 0.20);
-            out(m.gold, a, a + 0.2, lo, hi, 0.20);
-            out(m.gold, b - 0.2, b, lo, hi, 0.20);
+            out(goldGate, a, b, lo, lo + 0.2, 0.20);
+            out(goldGate, a, b, hi - 0.2, hi, 0.20);
+            out(goldGate, a, a + 0.2, lo, hi, 0.20);
+            out(goldGate, b - 0.2, b, lo, hi, 0.20);
             for (let i = 0; i < 4; i++) studs.push(mx([mid(a, b) - 1.2 + i * 0.8, court + lo - 0.35, zf - s * 0.17], [0, 0, 0], [1, 1, 0.6]));
           }
           // Stop jambs cleanly at 18.0 to meet the lintel (18..20, proud at 0.26) with zero coplanar overlap.
-          out(m.gold, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);
+          out(goldGate, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);
           k.add(m.gold, new THREE.TorusGeometry(0.34, 0.06, 8, 24).translate(x + d * 0.7, court + 5.9, zf - s * 0.26), false);
         }
         out(goldGate, x - 5.3, x + 5.3, 18, 20, 0.26);

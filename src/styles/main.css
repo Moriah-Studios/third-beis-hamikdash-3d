@@ -1013,6 +1013,7 @@ body.deterministic.is-ready #loader { display: none; }
    so the stage bar hugs the bottom edge and leaves 90%+ of the 3D scene unobstructed. */
 .hud.has-stage { --hud-base: var(--hud-edge); }
 .hud.has-stage .hud-timeline { display: none !important; }
+.hud.has-stage .hud-live-day { display: none; }
 
 .hud-stage {
   position: absolute;
