@@ -324,6 +324,20 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     reconciliation: 'These finds give context for the Beis Avanim. Erosion has exposed bedrock on the summit, leaving the exact footprint of the Mishkan unconfirmed.',
   },
   {
+    id: 'shiloh_tel_archaeology', era: 'shiloh', category: 'archaeology',
+    certainty: archaeologicalContext,
+    titleEn: 'Tel Shiloh (Khirbet Seilun) · Site & Excavated Perimeter', titleHe: 'תל שילה (חירבת סילון) · האתר והביצורים החפורים',
+    dimension: '32.0558° N, 35.2896° E · ~22–28 m above valleys',
+    summary: 'Situated at Khirbet Seilun (32.0558° N, 35.2896° E), Tel Shiloh occupies a prominent oval tell rising roughly 18–26 m above Wadi Seilun on the east, the broad Shiloh Valley on the south, and the western slope toward the Beis-El–Shechem highway, linked northward by a narrow saddle to the Efrayim / Levonah ridge. Excavations by the Danish expedition (1926–32), Israel Finkelstein (1981–84), and ABR / Scott Stripling (2017–25) exposed the massive Middle Bronze IIIB / Iron Age I cyclopean perimeter retaining wall with battered glacis, Area C pillared storage rooms (Buildings 335 and 312) packed with collared-rim pithoi, and Iron Age I kosher sacrificial bone deposits.',
+    citations: [
+      cite('Shoftim', '21:19–21', 'Shiloh sits north of Beis El, east of the highway ascending to Shechem, and south of Levonah, bordered by vineyards.'),
+      cite('Kjær & Holm-Nielsen, Danish Excavations at Shiloh', '1926–1932', 'Documented the perimeter fortifications and northern summit plateau of Khirbet Seilun.'),
+      cite('Finkelstein, Bunimovitz and Lederman, Shiloh', '1993', 'Excavated the massive cyclopean retaining wall, glacis, and Area C Iron Age I pillared storage buildings (335 / 312) holding collared-rim pithoi.'),
+      bavli('Zevachim', '118a–b', 'At Shiloh the Mishkan curtains covered a stone-walled Sanctuary without a wood or stone roof, visible from surrounding slopes.'),
+    ],
+    reconciliation: 'Archaeological findings inform the real-world topography and excavated perimeter context of Tel Shiloh; per repository policy, they complement and never override primary Torah and Chazal accounts of the Beis Avanim.',
+  },
+  {
     id: 'house_of_bullae', era: 'bayis_rishon', category: 'archaeology',
     certainty: archaeologicalContext,
     titleEn: 'House of Bullae · Archaeological Context', titleHe: 'בית הבולות · רקע ארכיאולוגי',
