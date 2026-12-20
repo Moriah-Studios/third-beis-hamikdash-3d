@@ -24,7 +24,7 @@ import type { AweMomentId, PlaythroughMenuId, StoryId } from '../data/grandeur';
 import type { WeeklyParshaSpotlight } from '../data/parshaLinks';
 import { recordShittahExplored, recordSourceRead } from '../data/progressStore';
 import type { InspectableKliId } from '../builders/keilimInspector';
-import { CHAPTER_HE, FESTIVAL_IDS, POI_HE } from '../data/i18n';
+import { CHAPTER_HE, FESTIVAL_IDS, POI_HE, areHebrewSourcesLoaded, ensureHebrewSources } from '../data/i18n';
 import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
@@ -1030,6 +1030,7 @@ export class TempleHUD {
   private guideList: GuideList = 'daily';
   private category: CategoryFilter = 'all';
   private scope: EraScope = 'all';
+  private hebrewSourcesLoading = false;
   private shownSource: string | null = null;
   private focus: Focus | null = null;
   private exporting = false;
@@ -2454,8 +2455,23 @@ export class TempleHUD {
 
   private listSources(): void {
     const query = this.ref<HTMLInputElement>('sourceSearch').value;
+    if (/[\u0590-\u05ff]/.test(query) && !areHebrewSourcesLoaded() && !this.hebrewSourcesLoading) {
+      this.hebrewSourcesLoading = true;
+      void ensureHebrewSources()
+        .then(() => {
+          if (this.listeners.signal.aborted) return;
+          this.written.delete('sourceQuery');
+          this.listSources();
+        })
+        .catch((error: unknown) => {
+          console.error(error);
+        })
+        .finally(() => {
+          this.hebrewSourcesLoading = false;
+        });
+    }
     const { era } = this.actions.state;
-    const signature = `${era}|${this.lang}|${this.category}|${this.scope}|${query}`;
+    const signature = `${era}|${this.lang}|${this.category}|${this.scope}|${areHebrewSourcesLoaded() ? 1 : 0}|${query}`;
     if (this.written.get('sourceQuery') === signature) return;
     this.written.set('sourceQuery', signature);
     const found = findSources(query, this.category, this.scope, era);

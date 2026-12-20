@@ -413,9 +413,14 @@ const counted = (lang: Lang, n: number, one: string, many: string): string => {
 // Search
 // ---------------------------------------------------------------------------
 
-/** Lower case, without vowel points, accents or apostrophes, so "Meil" finds "Me’il". */
+/** Lower case, treating maqaf/hyphens as spaces and stripping vowel points, accents or apostrophes, so "Meil" finds "Me’il" and "מצפון-מערב" finds "מצפון־מערב". */
 const fold = (text: string): string =>
-  text.normalize('NFD').replace(/[̀-֑ͯ-ׇ'’‘ʼ׳״"]/g, '').toLowerCase();
+  text.normalize('NFD')
+    .replace(/[\u05be\u2010-\u2015-]+/g, ' ')
+    .replace(/[\u0300-\u036f\u0591-\u05c7'’‘ʼ׳״"]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 
 const citationText = ({ work, ref, note }: TorahCitation): string => `${work} ${ref} ${note}`;
 const entryText = (e: LocalizedSourceEntry): string => [

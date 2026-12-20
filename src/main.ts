@@ -3409,6 +3409,8 @@ async function boot(): Promise<Temple> {
     }
     query.set('q', engine.quality);
     if (realismMode !== DEFAULT_AVODAH_REALISM) query.set('realism', realismMode);
+    if (classroom?.enabled) query.set('classroom', '1');
+    if (webgpuRequested) query.set('renderer', 'webgpu');
     if (cutawayOn) {
       const tab = cutaway?.getTab?.() ?? cutawayTab;
       query.set('cutaway', tab ?? '1');
@@ -4350,7 +4352,16 @@ async function boot(): Promise<Temple> {
   const initialShittah = params.has('shittah')
     ? (params.get('shittah') ?? '')
     : (deterministic ? '' : (storedShittah() ?? ''));
-  applyShittah(readShittah(initialShittah));
+  const parsedShittah = readShittah(initialShittah);
+  const amahParam = params.get('amah')?.trim().toLowerCase();
+  const shittahHasExplicitAmah = (params.get('shittah') ?? '').split(',').some((part) => {
+    const [key, value] = part.split(':');
+    return key === 'amahStandard' && value !== undefined && resolveShittahValue('amahStandard', value) !== undefined;
+  });
+  if ((amahParam === 'chazon_ish' || amahParam === 'rav_chaim_naeh') && !shittahHasExplicitAmah) {
+    parsedShittah.amahStandard = amahParam;
+  }
+  applyShittah(parsedShittah);
   // An earlier era opens at its overview, unless the address names a moment of its film.
   if (!startGuide && startEra !== 'bayis_shlishi' && !filmRequested) setEra(startEra, true);
   // Resolve both exclusions before the first request for the people on the Mount.

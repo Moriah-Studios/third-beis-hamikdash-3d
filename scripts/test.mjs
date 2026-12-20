@@ -6809,9 +6809,9 @@ async function checkPass25(vite) {
     && earlySrc.includes('pow(facing, 2.35)')
     && earlySrc.includes('USE_INSTANCING'),
     'storyStageExtraEarly.ts must keep aravnah_fire visible at t=0 with soft instancing-safe Fresnel glow/beam');
-  assert.ok(stageSrc.includes('flamePillar: THREE.MeshBasicMaterial;')
+  assert.ok(stageSrc.includes('flamePillar: THREE.ShaderMaterial;')
     && stageSrc.includes('shlomo-fire-outer'),
-    'storyStage.ts must define flamePillar and shlomo-fire-outer beam layers');
+    'storyStage.ts must define flamePillar (Fresnel ShaderMaterial) and shlomo-fire-outer beam layers');
   assert.ok(laterSrc.includes('barrelProfile')
     && laterSrc.includes('Organic sculpted matte reddish-chestnut heifer')
     && laterSrc.includes('const radius = inner + 0.82;'),
@@ -8283,6 +8283,124 @@ async function checkPass66(vite) {
   console.log('  PASS  main.css 36px landscape Keilim targets, .hud-today-pill & max-height: 760px .cutaway-card');
 }
 
+async function checkPass67(vite) {
+  console.log('\nPass #67 Kerashim Caps, Story Fire/Ribbon/Cruse/Nesias Kapayim/Contact Shadow, ?amah=/Share Links, Hebrew Maqaf Search & Mishkan/Shiloh Cutaway amahCm');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeEras.ts: closed ExtrudeGeometry top cap inside repeated(w, 'kerashim', ...)
+  const erasSrc = read('src/builders/templeEras.ts');
+  const kerashimStart = erasSrc.indexOf("repeated(w, 'kerashim',");
+  const kerashimEnd = erasSrc.indexOf('const addBacking', kerashimStart);
+  const kerashimBlock = kerashimStart >= 0
+    ? erasSrc.slice(kerashimStart, kerashimEnd > kerashimStart ? kerashimEnd : kerashimStart + 2500)
+    : '';
+  assert.ok(
+    kerashimBlock.includes('capShape.closePath();')
+      && kerashimBlock.includes('new THREE.ExtrudeGeometry(capShape, { depth: 0.08, bevelEnabled: false })')
+      && kerashimBlock.includes('.rotateX(-Math.PI / 2).translate(0, half - 0.08, 0)'),
+    'templeEras.ts missing closed ExtrudeGeometry top cap inside repeated(w, \'kerashim\', ...)',
+  );
+  console.log('  PASS  templeEras.ts closed ExtrudeGeometry top cap on Mishkan Kerashim');
+
+  // 2. storyStage.ts: story-fire-column userData.tsl, draped crimson wool ribbon from Ulam crossbar, scaled/highlighted oil cruse (1.3x, cruseSeal)
+  const stageSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stageSrc.includes("mat.name = 'story-fire-column';")
+      && stageSrc.includes("mat.userData.tsl = { kind: 'story-fire-column' };")
+      && stageSrc.includes('flamePillar: track(createStoryFireColumnMaterial(0.84)),')
+      && stageSrc.includes("geo.get('merged:shimon-wool-tongue', () => {")
+      && stageSrc.includes('putObj(stripGroup, -50.95, 0, 0, 30.2);')
+      && stageSrc.includes('cruseSeal: stdEmissive(0xf2cb56, 0.18, 0.86, false, 0xffc648, 0.55),')
+      && stageSrc.includes('g.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(sealGeo, mats.cruseSeal));')
+      && stageSrc.includes('g.scale.setScalar(1.3);'),
+    'storyStage.ts missing Pass #67 fire column TSL tag, draped crimson wool ribbon, or scaled/highlighted oil cruse',
+  );
+  console.log('  PASS  storyStage.ts story-fire-column (userData.tsl), draped Ulam wool ribbon & 1.3x cruseSeal oil cruse');
+
+  // 3. storyStageExtraEarly.ts: Aharon raised-arm Nesias Kapayim (-2.18) with labelYOffsetM & feathered yoshiyahu_stone contact shadow
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(
+    earlySrc.includes('labelYOffsetM?: number')
+      && earlySrc.includes('const lift = -2.18 + 0.06 * sin(t * 1.6);')
+      && earlySrc.includes('priest ? 2.45 : 2.35')
+      && earlySrc.includes('ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)')
+      && earlySrc.includes("grad.addColorStop(1, 'rgba(59, 42, 18, 0.0)');"),
+    'storyStageExtraEarly.ts missing Pass #67 Nesias Kapayim (-2.18), labelYOffsetM, or feathered yoshiyahu_stone contact shadow',
+  );
+  console.log('  PASS  storyStageExtraEarly.ts Nesias Kapayim (-2.18), labelYOffsetM & feathered yoshiyahu_stone contact shadow');
+
+  // 4. storyStageExtraLater.ts: deduplicated texture disposal via Set<THREE.Texture>
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    laterSrc.includes('const textures = new Set<THREE.Texture>();')
+      && laterSrc.includes('if (m instanceof THREE.MeshBasicMaterial && m.alphaMap) textures.add(m.alphaMap);')
+      && laterSrc.includes('if (m instanceof THREE.MeshStandardMaterial && m.map) textures.add(m.map);')
+      && laterSrc.includes('for (const tex of textures) tex.dispose();'),
+    'storyStageExtraLater.ts missing Set<THREE.Texture> deduplicated disposal',
+  );
+  console.log('  PASS  storyStageExtraLater.ts deduplicated texture disposal via Set<THREE.Texture>');
+
+  // 5. main.ts: ?amah=chazon_ish|rav_chaim_naeh parsing & classroom=1 / renderer=webgpu preserved in shareUrl()
+  const mainSrc = read('src/main.ts');
+  const shareStart = mainSrc.indexOf('const shareUrl =');
+  const shareEnd = shareStart >= 0 ? mainSrc.indexOf('};', shareStart) : -1;
+  const shareBody = shareStart >= 0 && shareEnd > shareStart ? mainSrc.slice(shareStart, shareEnd) : '';
+  assert.ok(
+    mainSrc.includes("const amahParam = params.get('amah')?.trim().toLowerCase();")
+      && mainSrc.includes("if ((amahParam === 'chazon_ish' || amahParam === 'rav_chaim_naeh') && !shittahHasExplicitAmah)")
+      && shareBody.includes("if (classroom?.enabled) query.set('classroom', '1');")
+      && shareBody.includes("if (webgpuRequested) query.set('renderer', 'webgpu');"),
+    'main.ts missing ?amah= alias parsing or classroom=1/renderer=webgpu preservation in shareUrl()',
+  );
+  console.log('  PASS  main.ts ?amah= alias parsing & classroom=1 / renderer=webgpu in shareUrl()');
+
+  // 6. sourcesView.ts: runtime findSources() test after ensureHebrewSources()
+  const i18nMod = await vite.ssrLoadModule('/src/data/i18n.ts');
+  await i18nMod.ensureHebrewSources();
+  const { findSources } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const nwHyphen = findSources('מצפון-מערב', 'all', 'all', 'bayis_shlishi').length;
+  const nwMaqaf = findSources('מצפון־מערב', 'all', 'all', 'bayis_shlishi').length;
+  const clermont = findSources('קלרמון-גאנו', 'all', 'all', 'bayis_shlishi').length;
+  const avshalom = findSources('אבשלום-גורני', 'all', 'all', 'bayis_shlishi').length;
+  const rambam = findSources('רמב"ם', 'all', 'all', 'bayis_shlishi').length;
+  const shaarAscii = findSources("Sha'ar", 'all', 'all', 'bayis_shlishi').map((e) => e.id);
+  const shaarCurly = findSources('Sha’ar', 'all', 'all', 'bayis_shlishi').map((e) => e.id);
+  assert.ok(nwHyphen >= 9, `Expected >= 9 matches for מצפון-מערב, got ${nwHyphen}`);
+  assert.equal(nwHyphen, nwMaqaf, `Expected מצפון-מערב (${nwHyphen}) === מצפון־מערב (${nwMaqaf})`);
+  assert.ok(clermont >= 1, `Expected >= 1 match for קלרמון-גאנו, got ${clermont}`);
+  assert.ok(avshalom >= 1, `Expected >= 1 match for אבשלום-גורני, got ${avshalom}`);
+  assert.ok(rambam >= 89, `Expected >= 89 matches for רמב"ם, got ${rambam}`);
+  assert.deepEqual(shaarAscii, shaarCurly, "Expected Sha'ar and Sha’ar to return identical matches");
+  console.log(`  PASS  sourcesView.ts findSources() maqaf/hyphen parity (מצפון-מערב=${nwHyphen}, קלרמון-גאנו=${clermont}, אבשלום-גורני=${avshalom}, רמב"ם=${rambam}, Sha'ar==Sha’ar)`);
+
+  // 7. hud.ts: auto-loads ensureHebrewSources() on Hebrew search input in listSources()
+  const hudSrc = read('src/ui/hud.ts');
+  const listStart = hudSrc.indexOf('private listSources(): void {');
+  const listEnd = listStart >= 0 ? hudSrc.indexOf('\n  private ', listStart + 10) : -1;
+  const listBody = listStart >= 0 && listEnd > listStart ? hudSrc.slice(listStart, listEnd) : '';
+  assert.ok(
+    listBody.includes('if (/[\\u0590-\\u05ff]/.test(query) && !areHebrewSourcesLoaded() && !this.hebrewSourcesLoading)')
+      && listBody.includes('void ensureHebrewSources()')
+      && listBody.includes("areHebrewSourcesLoaded() ? 1 : 0"),
+    'hud.ts listSources() missing auto-loading ensureHebrewSources() on Hebrew query',
+  );
+  console.log('  PASS  hud.ts listSources() auto-loads ensureHebrewSources() on Hebrew search');
+
+  // 8. sanctuaryCutaway.ts: interpolates amahCm into mishkan and shiloh prose notes with 0 Latin in HE
+  const cutSrc = read('src/builders/sanctuaryCutaway.ts');
+  const shilohHe = 'במשכן שילה נבנה בית אבנים למטה ללא תקרה קשיחה, ומעליו נפרסו היריעות (זבחים קי״ח ע״א). פרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).';
+  const mishkanHe = 'במשכן הקיפו קרשי שיטים מצופי זהב בגובה עשר אמות (שמות כו, טו–כט), ופרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).';
+  assert.ok(
+    cutSrc.includes(shilohHe)
+      && cutSrc.includes(mishkanHe)
+      && cutSrc.includes('(scaled at ${amahCm} cm per amah).')
+      && !/[A-Za-z]/.test(shilohHe.replace(/<[^>]+>|\$\{amahCm\}/g, ''))
+      && !/[A-Za-z]/.test(mishkanHe.replace(/<[^>]+>|\$\{amahCm\}/g, '')),
+    'sanctuaryCutaway.ts missing amahCm interpolation in mishkan/shiloh prose or contains Latin in HE text',
+  );
+  console.log('  PASS  sanctuaryCutaway.ts mishkan & shiloh amahCm prose with 0 Latin in HE');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -8596,6 +8714,7 @@ async function main() {
     await checkPass64(vite);
     await checkPass65(vite);
     await checkPass66(vite);
+    await checkPass67(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -779,14 +779,14 @@ export function createSanctuaryCutaway(
         body = `
           ${svgTentCutaway(currentLang, 'shiloh', currentAmah)}
           <p class="cutaway-note">${isHe
-            ? `במשכן שילה נבנה בית אבנים למטה ללא תקרה קשיחה, ומעליו נפרסו היריעות (זבחים קי״ח ע״א). פרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת.`
-            : `At Shiloh, low stone walls supported woven Yerios roof coverings above (Zevachim 118a). A single woven Paroches of four yarns without gold thread (Shemos 26:31) divided the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores.`}</p>`;
+            ? `במשכן שילה נבנה בית אבנים למטה ללא תקרה קשיחה, ומעליו נפרסו היריעות (זבחים קי״ח ע״א). פרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).`
+            : `At Shiloh, low stone walls supported woven Yerios roof coverings above (Zevachim 118a). A single woven Paroches of four yarns without gold thread (Shemos 26:31) divided the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores (scaled at ${amahCm} cm per amah).`}</p>`;
       } else {
         body = `
           ${svgTentCutaway(currentLang, 'mishkan', currentAmah)}
           <p class="cutaway-note">${isHe
-            ? `במשכן הקיפו קרשי שיטים מצופי זהב בגובה עשר אמות (שמות כו, טו–כט), ופרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת.`
-            : `In the Mishkan, gold-overlaid acacia Kerashim stood 10 amos high (Shemos 26:15–29), and a single woven Paroches of four yarns without gold thread (Shemos 26:31) separated the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores.`}</p>`;
+            ? `במשכן הקיפו קרשי שיטים מצופי זהב בגובה עשר אמות (שמות כו, טו–כט), ופרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).`
+            : `In the Mishkan, gold-overlaid acacia Kerashim stood 10 amos high (Shemos 26:15–29), and a single woven Paroches of four yarns without gold thread (Shemos 26:31) separated the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores (scaled at ${amahCm} cm per amah).`}</p>`;
       }
     } else if (effectiveTab === 'entries') {
       body = `<div class="cutaway-entries">
