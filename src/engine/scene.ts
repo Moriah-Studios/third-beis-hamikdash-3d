@@ -3844,7 +3844,6 @@ export class TempleEngine {
     this.setInterior(this.interior);
     this.contactPass?.setSunDirection(u.uSunDirection.value);
     this.godrays?.setSun(u.uSunDirection.value, this.sun.color, 0.22);
-    if (this.interiorBakedOnce) this.bakeInteriorReflection();
   }
 
   /**
@@ -3873,6 +3872,11 @@ export class TempleEngine {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = false;
     try {
+      if (this.skyDirty && this.skyBaker) {
+        this.skyBaker.bake(this.renderer, this.skyUniforms);
+        this.lastSkyBakeTime = this.skyUniforms.uTime.value;
+        this.skyDirty = false;
+      }
       this.interiorCubeCamera.update(this.renderer, this.scene);
       const nextPmrem = this.pmrem.fromCubemap(this.interiorCubeTarget.texture);
       this.interiorPmrem?.dispose();
@@ -3912,9 +3916,11 @@ export class TempleEngine {
     this.targetExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
     if (!this.exposureSnapped || isCapture()) {
       this.currentExposure = this.targetExposure;
-      this.renderer.toneMappingExposure = this.currentExposure;
       this.exposureSnapped = true;
     }
+    // Always restore base exposure so callers (e.g. flythrough.applySurroundings) multiplying
+    // by grade or cut factors are strictly idempotent and can never decay exposure toward 0.
+    this.renderer.toneMappingExposure = this.currentExposure;
   }
 
   /** Add a fire, flame or incense effect to the scene and keep it in step with time and light. */
@@ -4239,10 +4245,16 @@ export class TempleEngine {
     colArr[2]!.set(1.15 * fireGain * f2, 0.42 * fireGain * f2, 0.09 * fireGain * f2);
     // Smooth log-space eye adaptation in live sessions (deterministic captures snap immediately).
     if (!isCapture() && Math.abs(this.currentExposure - this.targetExposure) > 1e-4) {
-      const logCur = Math.log(Math.max(this.currentExposure, 1e-3));
+      const prevExposure = this.currentExposure;
+      const logCur = Math.log(Math.max(prevExposure, 1e-3));
       const logDst = Math.log(Math.max(this.targetExposure, 1e-3));
-      this.currentExposure = Math.exp(lerp(logCur, logDst, 0.09));
-      this.renderer.toneMappingExposure = this.currentExposure;
+      const rate = _dt > 0 ? 1 - Math.exp(-Math.min(_dt, 0.25) * 5.5) : 0.09;
+      this.currentExposure = Math.exp(lerp(logCur, logDst, rate));
+      if (prevExposure > 1e-4) {
+        this.renderer.toneMappingExposure = Math.max(1e-3, this.renderer.toneMappingExposure * (this.currentExposure / prevExposure));
+      } else {
+        this.renderer.toneMappingExposure = this.currentExposure;
+      }
     }
     // Gently refresh cached cloud sky every 6.0 s in live mode (or whenever time changes in exact capture) instead of every frame.
     if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0) {

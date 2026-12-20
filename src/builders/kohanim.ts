@@ -1811,7 +1811,8 @@ function sculptFoot(sculpt: Sculpt, detail: Detail, mirror: boolean, place4: THR
   const cols = by(detail, 16, 10, 6, 4);
   sculpt.grid(shin, cols, (i, j, o) => {
     const f = i / shin;
-    const y = lerp(0.045, 0.34, f);
+    // Cap inner shin cleanly above the 0.066 m walking hem so ramped stride pitch never pokes through the Ketones.
+    const y = lerp(0.045, 0.16, f);
     const a = (j / cols) * TAU;
     const r = curve([[0, 0.022], [0.14, 0.0325], [0.3, 0.034], [1, 0.046]])(f);
     const heel = Math.cos(a) < 0 ? lerp(0.92, 1.12, smoothstep(f, 0, 0.3)) : 1;
@@ -5542,8 +5543,8 @@ class Sculptor {
         const sculpt = new Sculpt();
         sculpt.domeRows = by(detail, 2, 2, 1, 1);
         sculpt.tint = limb;
-        // The shin of the foot that stands further back leans forward to the knee. On the ramp align cleanly under the robe.
-        const shinBack = walking ? -0.34 * RAMP_SLOPE + 0.014 : 0.5 * Math.min(0, z) - 0.42 * (spec.body.hipZ ?? 0);
+        // The shin of the foot that stands further back leans forward to the knee. Keep walking shins tucked back inside the Ketones.
+        const shinBack = walking ? 0.025 : 0.5 * Math.min(0, z) - 0.42 * (spec.body.hipZ ?? 0);
         sculptFoot(sculpt, detail, mirror, new THREE.Matrix4().makeRotationY(walking ? 0 : yaw).setPosition(x, 0, z), shinBack);
         return sculpt.build();
       }), 'skin');

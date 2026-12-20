@@ -2604,6 +2604,68 @@ async function checkPass29(vite) {
   console.log('  PASS  night-to-daylight button, pure-Hebrew strings, era time preservation & obstacle-checked Tamid 1:3 circuits');
 }
 
+async function checkExposureAndSequenceExitGuard() {
+  console.log('\nHotfix Regression Guard: Live Exposure Stability, Sequence Exit & Zero Shin-Clipping');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const sceneSrc = read('src/engine/scene.ts');
+  const setIntMatch = sceneSrc.match(/setInterior\(amount: number\): void \{([\s\S]*?)\n  \}/);
+  assert.ok(setIntMatch, 'scene.ts missing setInterior(amount)');
+  const setIntBody = setIntMatch[1];
+  // Ensure renderer.toneMappingExposure is ALWAYS reset unconditionally at the end of setInterior (outside the snap `if`).
+  const snapIdx = setIntBody.indexOf('if (!this.exposureSnapped');
+  const assignIdx = setIntBody.lastIndexOf('this.renderer.toneMappingExposure = this.currentExposure;');
+  assert.ok(snapIdx >= 0 && assignIdx > setIntBody.indexOf('}', snapIdx),
+    'setInterior() must unconditionally restore renderer.toneMappingExposure = this.currentExposure outside the snap guard so flythrough.applySurroundings(*= grade) never decays exposure to 0 in live mode');
+
+  const applyPresetMatch = sceneSrc.match(/private applyPreset\([\s\S]*?\n  \}/);
+  assert.ok(applyPresetMatch, 'scene.ts missing applyPreset');
+  assert.ok(!applyPresetMatch[0].includes('bakeInteriorReflection('),
+    'applyPreset() must not synchronously re-bake 12-face interior CubeCameras on every lighting/sequence change');
+
+  const bakeMatch = sceneSrc.match(/bakeInteriorReflection\(position\?: THREE\.Vector3Like\): boolean \{[\s\S]*?\n  \}/);
+  assert.ok(bakeMatch && bakeMatch[0].includes('if (this.skyDirty && this.skyBaker)'),
+    'bakeInteriorReflection() must flush skyBaker when skyDirty is true before rendering CubeCamera');
+
+  // Behavioral simulation: 180 live frames (non-capture) with 0.8 daytime grade + 0.02 cut dip + twilight->day switch.
+  const sim = { currentExposure: 0.95, targetExposure: 0.95, exposureSnapped: true, toneMappingExposure: 0.95 };
+  const setInteriorSim = (target) => {
+    sim.targetExposure = target;
+    sim.toneMappingExposure = sim.currentExposure;
+  };
+  const updateSim = (dt) => {
+    if (Math.abs(sim.currentExposure - sim.targetExposure) > 1e-4) {
+      const prev = sim.currentExposure;
+      const rate = dt > 0 ? 1 - Math.exp(-Math.min(dt, 0.25) * 5.5) : 0.09;
+      sim.currentExposure = Math.exp(Math.log(prev) + (Math.log(sim.targetExposure) - Math.log(prev)) * rate);
+      sim.toneMappingExposure = Math.max(1e-3, sim.toneMappingExposure * (sim.currentExposure / prev));
+    }
+  };
+  // Cut dip during flight, then exit sequence to daytime (targetExposure = 0.74 * 1.12 = 0.8288), grade = 0.8 every frame.
+  setInteriorSim(0.8288);
+  sim.toneMappingExposure *= 0.8 * 0.02; // mid-cut dip
+  for (let frame = 0; frame < 180; frame++) {
+    setInteriorSim(0.8288);
+    sim.toneMappingExposure *= 0.8;
+    updateSim(1 / 60);
+  }
+  assert.ok(sim.toneMappingExposure > 0.60 && sim.toneMappingExposure < 0.72,
+    `Live exposure decayed or drifted after 180 graded frames: ${sim.toneMappingExposure}`);
+
+  // Shin-clipping guard on walking Kohanim
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(!kohanimSrc.includes('walking ? -0.34 * RAMP_SLOPE'),
+    'kohanim.ts must not push walking shins forward with negative shinBack');
+  assert.ok(/const y = lerp\(0\.045,\s*0\.1[0-8],\s*f\);/.test(kohanimSrc),
+    'kohanim.ts sculptFoot inner shin height must stay <= 0.18 m to prevent clipping through Ketones hem');
+
+  // Engine pack validator synced with 13 Yom Kippur stages (Pass #90)
+  const valSrc = read('scripts/validate-engine-pack.mjs');
+  assert.ok(valSrc.includes('yom_kippur: 13') && valSrc.includes('totals.stages === 32'),
+    'validate-engine-pack.mjs must expect 13 Yom Kippur stages (32 total)');
+
+  console.log('  PASS  Live exposure decay guard (180 frames), non-blocking applyPreset, zero shin-clipping & engine-pack stage count verified');
+}
+
 async function checkSafariMemoryFixes() {
   console.log('\nSafari Memory & GPU Retention Regression Checks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -10921,7 +10983,7 @@ async function checkPass87(vite) {
   assert.ok(kohanimSrc.includes('const upYawOffset = station.facing === 0 ? Math.PI : 0;'), 'kohanim.ts missing upYawOffset calculation for descending ramp stations');
   assert.ok(kohanimSrc.includes('const upYaw = this.figure.rotation.y + this.upYawOffset;'), 'RampWalk.go missing upYaw');
   assert.ok(kohanimSrc.includes('const upYaw = figure.rotation.y + this.upYawOffset;'), 'RampWalk.update missing upYaw');
-  assert.ok(kohanimSrc.includes('const shinBack = walking ? -0.34 * RAMP_SLOPE + 0.014'), 'kohanim.ts missing positive shinBack clearance offset');
+  assert.ok(/const shinBack = walking \? 0\.0[2-9]\d*/.test(kohanimSrc), 'kohanim.ts missing positive shinBack clearance offset');
 
   // Verify ramp-0..3 trajectories remain strictly within |x| <= 3.5 amos on South Ramp and |z| <= 3.5 amos on East Ramp
   const dimsMod = await vite.ssrLoadModule('/src/data/dimensions.ts');
@@ -11794,6 +11856,7 @@ async function main() {
     await checkPass90(vite);
     await checkPass91GtaPhase6(vite);
     await checkPass92GtaPhase65(vite);
+    await checkExposureAndSequenceExitGuard();
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
