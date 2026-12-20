@@ -624,6 +624,14 @@ bool FTempleData::Read(const FString &Root, FString &Error)
             S.Dimension = Label(V.Get("dimension"), H.Has() ? H.Get("dimension") : FString());
             S.Summary = Label(V.Get("summary"), H.Has() ? H.Get("summary") : FString());
             S.Reconciliation = Label(V.Get("reconciliation"), H.Has() ? H.Get("reconciliation") : FString());
+            J C = V["certainty"];
+            if (C.Has())
+            {
+                const FTempleText CertText = Label(C.Get("en"), C.Get("he"));
+                S.Certainty.Level = C.Get("level");
+                S.Certainty.En = CertText.En;
+                S.Certainty.He = CertText.He;
+            }
             auto En = V["citations"].List(true);
             auto He = H.Has() ? H["citations"].List(true) : TArray<J>();
             for (int32 I = 0; I < FMath::Max(En.Num(), He.Num()); ++I)

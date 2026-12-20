@@ -2935,7 +2935,8 @@ async function checkPass32(vite) {
     && erasSrc.includes('stoaArchRaw.index ? stoaArchRaw.toNonIndexed() : stoaArchRaw')
     && erasSrc.includes('raw.index ? raw.toNonIndexed() : raw'),
     'templeEras.ts must guard .toNonIndexed() calls with .index checks');
-  assert.ok(erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });')
+  assert.ok((erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.05, 9.62, 4.95, 0, { depth: 0.34 });')
+      || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });'))
     && (erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.42, 0.0, 9.45, 4.95, 0, { depth: 0.24 });')
       || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 0, { depth: 0.34 });'))
     && erasSrc.includes('if (open > 0.01) {'),
@@ -3996,9 +3997,12 @@ async function checkPass41(vite) {
     'templeEras.ts must place Beis HaNitzotz watch ledge west of doorway (-55.2 to -52.0)'
   );
   assert.ok(
-    erasSrc.includes("w.person('ramp-0', [ax - 0.15, rampAt(6.4) + 0.24, az + 6.4], NORTH);")
-    && erasSrc.includes("w.person('ramp-1', [ax + 0.2, rampAt(9.6) + 0.24, az + 9.6], NORTH);"),
-    'templeEras.ts must lift Mishkan ramp Kohanim by +0.24 amos'
+    (erasSrc.includes("const rampLift = stone ? 0.24 : 0.32;")
+      && erasSrc.includes("w.person('ramp-0', [ax - 0.15, rampAt(6.4) + rampLift, az + 6.4], NORTH);")
+      && erasSrc.includes("w.person('ramp-1', [ax + 0.2, rampAt(9.6) + rampLift, az + 9.6], NORTH);"))
+    || (erasSrc.includes("w.person('ramp-0', [ax - 0.15, rampAt(6.4) + 0.24, az + 6.4], NORTH);")
+      && erasSrc.includes("w.person('ramp-1', [ax + 0.2, rampAt(9.6) + 0.24, az + 9.6], NORTH);")),
+    'templeEras.ts must lift Mishkan ramp Kohanim by >= +0.24 amos'
   );
   assert.ok(
     erasSrc.includes('f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.345, 1.8, 20);')
@@ -4989,9 +4993,10 @@ async function checkPass48(vite) {
   assert.ok(robinsonFn, 'robinsonsArch function must exist in templeEras.ts');
   assert.ok(
     robinsonFn[0].includes('f.box(m.limestone, buMid - r - 0.1, buMid + r + 0.1')
-      && robinsonFn[0].includes('f.box(m.olive, buMid - doorHalf, buMid + doorHalf')
+      && (robinsonFn[0].includes('f.box(m.olive, buMid - doorHalf, buMid + doorHalf')
+        || robinsonFn[0].includes('cofferedDoubleDoor(f, buMid, doorHalf,'))
       && !robinsonFn[0].includes('f.box(m.dark, buMid - r * 0.55'),
-    "Robinson's Arch tabernae must use solid m.limestone backing + m.olive doors instead of floating m.dark boxes",
+    "Robinson's Arch tabernae must use solid m.limestone backing + olivewood doors instead of floating m.dark boxes",
   );
   const archSrc = read('src/builders/templeArchitecture.ts');
   const spoutSection = archSrc.match(/oKit\.ring\('shish', \[x0, x1, zs - half - 1\.2[\s\S]*?oKit\.archivolt/);
@@ -5036,6 +5041,151 @@ async function checkPass48(vite) {
   assert.ok(!/[A-Za-z]/.test(wg.he.subtitle), `Latin in sukkos_water_gate Hebrew subtitle: ${wg.he.subtitle}`);
   assert.ok(!/[A-Za-z]/.test(wg.he.narration), `Latin in sukkos_water_gate Hebrew narration: ${wg.he.narration}`);
   console.log('  PASS  D48-06 SUKKOS.stages[7] sukkos_water_gate appended without shifting indices (0 Latin in HE)');
+}
+
+async function checkPass49(vite) {
+  console.log('\nPass #49 183/183 Full Library Certainty, Coffered Herodian Doors, Warm Sealed Mishkan Floor, Sibling Pills, Print Sheet & Engine Parity');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Full SOURCE_LIBRARY (183/183) coverage in SOURCE_CERTAINTY
+  const { SOURCE_LIBRARY, isArchaeologySource } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_CERTAINTY, getSourceCertainty } = await vite.ssrLoadModule('/src/data/certainty.ts');
+  const libIds = SOURCE_LIBRARY.map((s) => s.id);
+  const libSet = new Set(libIds);
+  const certKeys = Object.keys(SOURCE_CERTAINTY);
+  assert.equal(libIds.length, 183, `Expected 183 SOURCE_LIBRARY entries, got ${libIds.length}`);
+  const missingCert = libIds.filter((id) => !Object.prototype.hasOwnProperty.call(SOURCE_CERTAINTY, id));
+  const extraCert = certKeys.filter((id) => !libSet.has(id));
+  assert.deepEqual(missingCert, [], `Missing SOURCE_CERTAINTY entries for SOURCE_LIBRARY: ${missingCert.join(', ')}`);
+  assert.deepEqual(extraCert, [], `Stale extra keys in SOURCE_CERTAINTY: ${extraCert.join(', ')}`);
+
+  const unknownFallback = getSourceCertainty('__pass49_nonexistent_id__');
+  const byId = new Map(SOURCE_LIBRARY.map((s) => [s.id, s]));
+  let archCount = 0;
+  for (const id of libIds) {
+    const entry = byId.get(id);
+    const cert = getSourceCertainty(id);
+    assert.ok(cert && cert.en && cert.he, `Invalid certainty for ${id}`);
+    assert.notDeepEqual(cert, unknownFallback, `getSourceCertainty(${id}) fell back to unknownSource`);
+    assert.ok(!/no specific textual basis/i.test(cert.en.reason), `Fallback EN text for ${id}`);
+    assert.ok(!/[A-Za-z]/.test(cert.he.label), `Latin characters in SOURCE_CERTAINTY[${id}].he.label: ${cert.he.label}`);
+    assert.ok(!/[A-Za-z]/.test(cert.he.reason), `Latin characters in SOURCE_CERTAINTY[${id}].he.reason: ${cert.he.reason}`);
+    if (entry && isArchaeologySource(entry)) {
+      archCount++;
+      assert.ok(
+        /archaeological context/i.test(cert.en.reason),
+        `Archaeology entry ${id} EN reason must explicitly reference Archaeological Context: ${cert.en.reason}`,
+      );
+      assert.ok(
+        cert.he.reason.includes('הקשר ארכאולוגי'),
+        `Archaeology entry ${id} HE reason must explicitly reference הקשר ארכאולוגי: ${cert.he.reason}`,
+      );
+    }
+  }
+  assert.equal(archCount, 38, `Expected 38 archaeology entries in SOURCE_LIBRARY, got ${archCount}`);
+  console.log(`  PASS  SOURCE_CERTAINTY covers ${libIds.length}/${libIds.length} SOURCE_LIBRARY (${archCount}/38 archaeology framed, 0 extra, 0 unknownSource, 0 Latin in HE)`);
+
+  // 2. templeEras.ts: cofferedDoubleDoor on Barclay's, Robinson's & Warren's; sealed warm Mishkan floor; zero added PointLights
+  const erasSrc = read('src/builders/templeEras.ts');
+  const cofferFn = erasSrc.match(/function cofferedDoubleDoor\([\s\S]*?\n\}/);
+  assert.ok(cofferFn, 'templeEras.ts must define cofferedDoubleDoor');
+  assert.ok(cofferFn[0].includes('TorusGeometry') && cofferFn[0].includes('strapLen = leafW * 0.20'),
+    'cofferedDoubleDoor must add circular ring pulls and short ~20% outer-edge strap hinges');
+
+  const barclayFn = erasSrc.match(/function barclaysGate\([\s\S]*?\n\}/);
+  const robinsonFn = erasSrc.match(/function robinsonsArch\([\s\S]*?\nfunction /);
+  const warrenFn = erasSrc.match(/function warrensGate\([\s\S]*?\n\}/);
+  assert.ok(barclayFn && barclayFn[0].includes('cofferedDoubleDoor(') && !barclayFn[0].includes('for (const ry of [0.22, 0.5, 0.78])'),
+    "barclaysGate must use cofferedDoubleDoor with zero full-width cross-strap pairs");
+  assert.ok(barclayFn[0].includes('const off = 0.28;'),
+    "barclaysGate must push frame and monolithic lintel proud of retaining wall");
+  assert.ok(robinsonFn && robinsonFn[0].includes('cofferedDoubleDoor(') && !robinsonFn[0].includes('for (const hy of [doorFloor + 1.3, doorTop - 1.3])'),
+    "robinsonsArch tabernae must use cofferedDoubleDoor with zero full-width cross-strap pairs");
+  assert.ok(warrenFn && warrenFn[0].includes('cofferedDoubleDoor(') && !warrenFn[0].includes('uCenter - 0.12, uCenter + 0.12'),
+    "warrensGate must use cofferedDoubleDoor with zero center cross bar");
+
+  const mishkanFn = erasSrc.match(/function buildMishkan\([\s\S]*?\nfunction /);
+  assert.ok(mishkanFn, 'buildMishkan must exist in templeEras.ts');
+  assert.ok(
+    mishkanFn[0].includes('k.slab(socketSilver, tentW - 0.88, tentW - 0.12, -0.25, by0, -5.9, 5.9);')
+      && mishkanFn[0].includes('s * 5.5 - 0.38, s * 5.5 + 0.38'),
+    'buildMishkan must seal Ohel Moed south sockets below sand plane',
+  );
+  assert.ok(
+    mishkanFn[0].includes('poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, socketSilver, 0.62);'),
+    'buildMishkan must tuck Paroches silver sockets behind hem',
+  );
+  assert.ok(
+    mishkanFn[0].includes('pillarOfCloud(70 * AMAH, 7.2 * AMAH)'),
+    'buildMishkan must widen pillarOfCloud to 7.2 * AMAH',
+  );
+  const ohelBlock = mishkanFn[0].match(/const ohelFloor = [\s\S]*?k\.slab\(ohelFloor,/);
+  assert.ok(
+    ohelBlock
+      && ohelBlock[0].includes("TB_NO_POINT_LIGHTS: ''")
+      && ohelBlock[0].includes('ohelFloor.normalMap = null;'),
+    'ohelFloor must define TB_NO_POINT_LIGHTS and set normalMap = null',
+  );
+  const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
+  assert.equal(pointLightAdds, 2, `templeEras.ts must have zero added PointLights (expected 2, got ${pointLightAdds})`);
+  console.log("  PASS  cofferedDoubleDoor (Barclay's/Robinson's/Warren's), proud lintel, warm sealed Mishkan floor & zero added PointLights");
+
+  // 3. sourcesView.ts & main.css: sibling .src-era inside .src-badge-row, no inline style=, horizontal .mr-actions
+  const sourcesViewSrc = read('src/ui/sourcesView.ts');
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(!/<span class="src-era"\s+style=/.test(sourcesViewSrc), 'sourcesView.ts must not put inline style= on .src-era');
+  assert.ok(
+    sourcesViewSrc.includes('<div class="src-badge-row">')
+      && /<p class="src-badge"[\s\S]*?<\/p>[\s\S]*?\$\{eraBadge\(e, lang\)\}[\s\S]*?<\/div>/.test(sourcesViewSrc),
+    'sourcesView.ts must emit .src-era as a sibling of .src-badge inside .src-badge-row',
+  );
+  const { sourceDetail } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const robinsonEntry = byId.get('robinsons_arch_excavations');
+  assert.ok(robinsonEntry, 'Expected robinsons_arch_excavations in SOURCE_LIBRARY');
+  const detailHtml = sourceDetail(robinsonEntry, 'en');
+  assert.ok(detailHtml.includes('class="src-badge-row"'), 'sourceDetail must wrap badges in .src-badge-row');
+  const badgeInner = detailHtml.match(/<p class="src-badge"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? '';
+  assert.ok(!badgeInner.includes('src-era'), '.src-era must NOT be nested inside <p class="src-badge">');
+  assert.ok(cssSrc.includes('.src-detail .src-badge-row') && cssSrc.includes('.src-era {'),
+    'main.css must style .src-badge-row and .src-era');
+  assert.ok(/\.measure-pill \.mr-actions\s*\{[^}]*flex-direction:\s*row;/.test(cssSrc),
+    'main.css .measure-pill .mr-actions must use flex-direction: row');
+  console.log('  PASS  sourcesView.ts sibling .src-era in .src-badge-row (no inline style) & horizontal .mr-actions');
+
+  // 4. teacherSheet.ts: SOURCE_LIBRARY, getSourceCertainty, <bdi dir="ltr">, active amah standard & @font-face
+  const teacherSrc = read('src/ui/teacherSheet.ts');
+  assert.ok(teacherSrc.includes('SOURCE_LIBRARY') && teacherSrc.includes('getSourceCertainty'),
+    'teacherSheet.ts must import SOURCE_LIBRARY and getSourceCertainty');
+  assert.ok(teacherSrc.includes('<bdi dir="ltr">') && teacherSrc.includes('const ltrNums ='),
+    'teacherSheet.ts must wrap Hebrew numerals in <bdi dir="ltr">');
+  assert.ok(teacherSrc.includes('Amah standard:') && teacherSrc.includes('AMAH_STANDARDS[options.shittah.amahStandard]'),
+    'teacherSheet.ts must label the active amah standard');
+  assert.ok(teacherSrc.includes('collectFontFaceCss') && teacherSrc.includes('CSSRule.FONT_FACE_RULE'),
+    'teacherSheet.ts must collect @font-face rules for the print popup');
+  console.log('  PASS  teacherSheet.ts SOURCE_LIBRARY, getSourceCertainty, <bdi dir="ltr">, amah standard & @font-face');
+
+  // 5. Engine-pack export & Unreal TemplePackData certainty parity
+  const exportSrc = read('scripts/export-engine-pack.mjs');
+  assert.ok(
+    exportSrc.includes("'/src/data/certainty.ts'")
+      && exportSrc.includes('{ level: tableCert.level, en: tableCert.en.reason, he: tableCert.he.reason }'),
+    'export-engine-pack.mjs must import certainty.ts and emit flattened { level, en, he }',
+  );
+  const packH = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Public/TemplePackData.h');
+  const packCpp = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackData.cpp');
+  assert.ok(
+    packH.includes('struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSourceCertaintyData')
+      && packH.includes('FTempleSourceCertaintyData Certainty;'),
+    'TemplePackData.h must define FTempleSourceCertaintyData and attach Certainty to FTempleSourceEntry',
+  );
+  assert.ok(
+    packCpp.includes('J C = V["certainty"];')
+      && packCpp.includes('S.Certainty.Level = C.Get("level");')
+      && packCpp.includes('S.Certainty.En = CertText.En;')
+      && packCpp.includes('S.Certainty.He = CertText.He;'),
+    'TemplePackData.cpp must parse certainty level/en/he into S.Certainty',
+  );
+  console.log('  PASS  export-engine-pack.mjs & Unreal TemplePackData.h/.cpp certainty parity');
 }
 
 async function checkPass21(vite) {
@@ -6186,6 +6336,7 @@ async function main() {
     await checkPass46(vite);
     await checkPass47(vite);
     await checkPass48(vite);
+    await checkPass49(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

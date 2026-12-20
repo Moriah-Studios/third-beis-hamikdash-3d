@@ -212,6 +212,18 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleColliderSolid
 };
 
 USTRUCT(BlueprintType)
+struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSourceCertaintyData
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString Level;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString En;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FString He;
+};
+
+USTRUCT(BlueprintType)
 struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSourceEntry
 {
     GENERATED_BODY()
@@ -233,6 +245,8 @@ struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleSourceEntry
     FTempleText Reconciliation;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
     TArray<FTempleText> Citations;
+    UPROPERTY(BlueprintReadOnly, Category = "Temple")
+    FTempleSourceCertaintyData Certainty;
     UPROPERTY(BlueprintReadOnly, Category = "Temple")
     FString Json;
     bool MatchesEra(const FString &Filter) const

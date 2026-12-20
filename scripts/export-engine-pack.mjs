@@ -572,6 +572,7 @@ async function exportDataPack(outDir, opts) {
       erasMod,
       sourcesMod,
       sourcesHeMod,
+      certaintyMod,
       shittosMod,
       sequencesMod,
       eventsMod,
@@ -585,6 +586,7 @@ async function exportDataPack(outDir, opts) {
       vite.ssrLoadModule('/src/data/eras.ts'),
       vite.ssrLoadModule('/src/data/sources.ts'),
       vite.ssrLoadModule('/src/data/sourcesHe.ts'),
+      vite.ssrLoadModule('/src/data/certainty.ts'),
       vite.ssrLoadModule('/src/data/shittos.ts'),
       vite.ssrLoadModule('/src/data/sequences.ts'),
       vite.ssrLoadModule('/src/data/events.ts'),
@@ -657,9 +659,16 @@ async function exportDataPack(outDir, opts) {
         sourcesHeMod.SOURCE_ENTRIES_HE[entry.id] ??
         null;
       const addenda = sourcesMod.SOURCE_ADDENDA?.[entry.id] ?? [];
+      const tableCert = Object.hasOwn(certaintyMod.SOURCE_CERTAINTY, entry.id)
+        ? certaintyMod.SOURCE_CERTAINTY[entry.id]
+        : null;
+      const certainty = tableCert
+        ? { level: tableCert.level, en: tableCert.en.reason, he: tableCert.he.reason }
+        : rest.certainty ?? null;
       mergedSources.push({
         ...rest,
         he: heLocalized,
+        ...(certainty ? { certainty } : {}),
         ...(addenda.length > 0 ? { addenda } : {}),
       });
     }
@@ -674,6 +683,7 @@ async function exportDataPack(outDir, opts) {
       torah: mergedSources.filter(s => s.category !== 'archaeology').length,
       coreEntries: sourcesMod.SOURCE_ENTRIES.length,
       hebrewLocalized: mergedSources.filter((s) => Boolean(s.he)).length,
+      withCertainty: mergedSources.filter((s) => Boolean(s.certainty)).length,
     });
 
     // 5. shittos.json

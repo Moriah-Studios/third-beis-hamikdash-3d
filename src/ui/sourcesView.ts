@@ -508,7 +508,7 @@ export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId, categ
 
 /** The name of the era, beside a source that belongs to an earlier one. */
 const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
-  ? `<span class="src-era" style="padding:0 7px;border:1px solid var(--hud-hair);border-radius:999px;color:var(--hud-gold)">${escapeHtml(TEMPLE_ERA_MAP[e.era][lang].name)}</span>`
+  ? `<span class="src-era">${escapeHtml(TEMPLE_ERA_MAP[e.era][lang].name)}</span>`
   : '');
 
 export const categoryPills = (lang: Lang, chosen: CategoryFilter, scope: EraScope, era: TempleEraId): string => {
@@ -606,7 +606,10 @@ export function sourceDetail(e: SourceEntry, lang: Lang): string {
   };
   const kind = isArchaeologySource(e) ? ' data-kind="archaeology"' : '';
   return `
-    <p class="src-badge"${kind}>${escapeHtml(t(lang, e.category))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}${e.era ? ` ${eraBadge(e, lang)}` : ''}</p>
+    <div class="src-badge-row">
+      <p class="src-badge"${kind}>${escapeHtml(t(lang, e.category))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}</p>${e.era ? `
+      ${eraBadge(e, lang)}` : ''}
+    </div>
     <h3 class="src-title" tabindex="-1">
       <span class="src-title-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
       ${lang === 'en' ? `<span class="src-title-en">${mixed(e.titleEn)}</span>` : ''}
