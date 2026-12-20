@@ -21,6 +21,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.21.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'iPhone Stability & Memory Fix, Plus Clear Loading Indicator',
+      he: 'יציבות משופרת וחיסכון בזיכרון באייפון ומחוון טעינה ברור',
+    },
+    en: [
+      'Fixed repeated page restarts on iPhone by dramatically lowering peak startup memory: sacred vessel meshes stay compactly indexed (cutting nearly 100 MB of combined memory), post-processing buffers stay unloaded on mobile presets, duplicate background workers are avoided on iOS, and secondary crowds, city buildings, and interior textures load in gentle staggered steps.',
+      'Made the loading screen unmistakably clear while the Beis HaMikdash builds, with a live gold spinner, percentage progress readout, brighter progress bar, and explicit loading button state until the scene is ready to enter.',
+    ],
+    he: [
+      'תוקנה תופעת האתחול החוזר באייפון באמצעות הפחתה משמעותית של צריכת הזיכרון בטעינה: כלי המקדש נשמרים דחוסים וחוסכים כמעט מאה מגה־בייט, שכבות עיבוד כבדות אינן נטענות בניידים, נמנע שכפול תהליכי רקע במכשירי אפל, והדמויות, העיר ומרקמי הפנים נטענים בהדרגה ובשלבים.',
+      'מסך הפתיחה מציג כעת חיווי טעינה ברור עם סמל טעינה מסתובב, אחוזי התקדמות, פס טעינה בולט וכפתור המציין שהדגם נטען עד לרגע שהמקדש מוכן לכניסה.',
+    ],
+  },
+  {
     version: '1.21.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

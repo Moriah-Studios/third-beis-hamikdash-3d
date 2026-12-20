@@ -2036,7 +2036,7 @@ async function attachPainted(
   const painted = await pixels;
   targets.forEach((maps, i) => {
     if (!maps) return;
-    const name = PAINTED_EARLY[i]!;
+    const name = names[i]!;
     const recipe = RECIPES[name];
     const data = painted?.[i] ?? paintRecipe(name, maxSize);
     const texels = data[0].byteLength / 4;

@@ -3340,6 +3340,11 @@ const isWebKit = typeof navigator !== 'undefined'
   && /AppleWebKit/.test(navigator.userAgent)
   && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
 
+/** Detect iOS / iPadOS devices (which enforce strict WebKit Jetsam memory limits). */
+const isIOS = typeof navigator !== 'undefined'
+  && (/iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
 /** Tighter DPR ceiling on Safari/WebKit Retina to cut RGBA16F composer & shadow VRAM ~50–70%. */
 const SAFARI_PIXEL_RATIO_CAP: Record<QualityPreset, number> = {
   ultra_low: 0.85,
@@ -3621,14 +3626,15 @@ export class TempleEngine {
   readonly webgpuAdapterInfo: WebGpuRuntimeHandle['adapterInfo'] | undefined;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
-  readonly composer: EffectComposer | null;
-  readonly bloom: UnrealBloomPass;
+  composer: EffectComposer | null = null;
+  bloom: UnrealBloomPass;
   /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets (WebGL2). */
-  readonly contactShade: GTAOPass | null;
-  private readonly particlePass: ParticleRenderPass | null = null;
-  private readonly contactPass: ContactShadePass | null;
-  private readonly godrays: GodraysPass | null;
-  private readonly filmicGrade: FilmicGradePass | null;
+  contactShade: GTAOPass | null = null;
+  private particlePass: ParticleRenderPass | null = null;
+  private contactPass: ContactShadePass | null = null;
+  private godrays: GodraysPass | null = null;
+  private filmicGrade: FilmicGradePass | null = null;
+  private readonly composerTargetFormat: THREE.RenderTargetOptions | null;
   readonly materials: MaterialLibrary;
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
@@ -3728,8 +3734,8 @@ export class TempleEngine {
   private readonly onPartRemoved = ({ child }: { child: THREE.Object3D }): void => this.release(child);
   /** The fill lights of the rooms, with the strength and the reach that their builders gave them. */
   private readonly roomLights = new Map<THREE.PointLight, { power: number; reach: number }>();
-  private readonly output: OutputPass | null;
-  private readonly fxaa: FXAAPass | null;
+  private output: OutputPass | null = null;
+  private fxaa: FXAAPass | null = null;
   private readonly eye = new THREE.Vector3();
   private readonly shadowView = new THREE.Matrix4();
   private readonly shadowSeen = new THREE.Box3();
@@ -3798,8 +3804,8 @@ export class TempleEngine {
       this.renderer = new THREE.WebGLRenderer({
         // Canvas MSAA is immutable, and any preset can switch to direct rendering. WebXR also reads this flag
         // for its own framebuffer, so without it a headset that starts above 'low' would get no MSAA.
-        // Disable on 'ultra_low' to minimize GPU bandwidth & VRAM on constrained devices.
-        antialias: initialQuality !== 'ultra_low',
+        // Disable on 'ultra_low' and on iOS fast presets to avoid ANGLE Metal 4x MSAA IOSurface memory pressure.
+        antialias: initialQuality !== 'ultra_low' && !(isIOS && isFastPreset(initialQuality)),
         // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
         // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
         preserveDrawingBuffer: isCapture(),
@@ -3899,7 +3905,7 @@ export class TempleEngine {
       ? null
       : buildJerusalemTerrain(this.materials, this.skyUniforms, {
           ...options.terrain,
-          vegetation: options.terrain?.vegetation ?? (initialQuality === 'ultra_low' ? 0.25 : 1),
+          vegetation: options.terrain?.vegetation ?? (initialQuality === 'ultra_low' ? 0.25 : isIOS && isFastPreset(initialQuality) ? 0.45 : 1),
         });
 
     if (this.webgpu) {
@@ -3955,63 +3961,73 @@ export class TempleEngine {
     this.floraDeferred = Boolean(options.deferSculptedFlora);
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
-    if (this.webgpu) {
-      this.composer = null;
-      this.contactPass = null;
-      this.contactShade = null;
-      this.godrays = null;
-      this.filmicGrade = null;
-      this.output = null;
-      this.fxaa = null;
-      this.bloom = {
-        enabled: false,
-        strength: 0.25,
-        radius: 0.55,
-        threshold: 2.4,
-        dispose() {},
-      } as unknown as UnrealBloomPass;
-    } else {
-      const target = new THREE.WebGLRenderTarget(16, 16, {
-        ...targetFormat!, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
-      });
-      this.composer = new EffectComposer(this.renderer, target);
-      this.particlePass = new ParticleRenderPass(this.scene, this.camera);
-      this.composer.addPass(this.particlePass);
-      this.contactPass = new ContactShadePass(this.scene, this.camera);
-      this.contactShade = this.contactPass;
-      this.composer.addPass(this.contactPass);
-      this.godrays = new GodraysPass(this.contactPass, this.camera);
-      this.composer.addPass(this.godrays);
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
-      if (targetFormat!.type === THREE.UnsignedByteType) {
-        for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
-          ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
-          buffer.texture.type = THREE.UnsignedByteType;
-        }
-        this.contactShade.normalTexture.type = THREE.UnsignedByteType;
-      }
-      // Ease in above the threshold, so highlights do not pop while the camera moves.
-      (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
-      // A glow has no fine detail, so half of the resolution in each direction is enough.
-      const setBloomSize = this.bloom.setSize.bind(this.bloom);
-      this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
-      // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
-      // again, so that the halo keeps the width that it has at full size.
-      HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
-      this.composer.addPass(this.bloom);
-      this.filmicGrade = new FilmicGradePass();
-      this.composer.addPass(this.filmicGrade);
-      this.output = new OutputPass();
-      this.composer.addPass(this.output);
-      // Filter contrast after tone mapping. EffectComposer supplies physical pixel dimensions.
-      this.fxaa = new FXAAPass();
-      this.composer.addPass(this.fxaa);
+    this.composerTargetFormat = targetFormat;
+    this.bloom = {
+      enabled: false,
+      strength: 0.25,
+      radius: 0.55,
+      threshold: 2.4,
+      dispose() {},
+    } as unknown as UnrealBloomPass;
+    if (!this.webgpu && !isFastPreset(initialQuality)) {
+      this.ensureComposer();
     }
 
     if (timeOfDay) this.setTimeOfDay(timeOfDay);
     this.setWeather('clear', false);
     this.setQuality(initialQuality);
     this.update(0, 0);
+  }
+
+  /** Lazily construct the WebGL2 EffectComposer pipeline only when medium/high/ultra quality is active. */
+  private ensureComposer(): void {
+    if (this.webgpu || this.composer || !this.composerTargetFormat) return;
+    const targetFormat = this.composerTargetFormat;
+    const target = new THREE.WebGLRenderTarget(16, 16, {
+      ...targetFormat, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
+    });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.particlePass = new ParticleRenderPass(this.scene, this.camera);
+    this.composer.addPass(this.particlePass);
+    this.contactPass = new ContactShadePass(this.scene, this.camera);
+    this.contactShade = this.contactPass;
+    this.composer.addPass(this.contactPass);
+    this.godrays = new GodraysPass(this.contactPass, this.camera);
+    this.composer.addPass(this.godrays);
+    const prevStrength = this.bloom.strength;
+    const prevThreshold = this.bloom.threshold;
+    const prevEnabled = this.bloom.enabled;
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), prevStrength, 0.55, prevThreshold);
+    this.bloom.enabled = prevEnabled;
+    if (targetFormat.type === THREE.UnsignedByteType) {
+      for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
+        ...this.bloom.renderTargetsVertical, this.contactShade.gtaoRenderTarget, this.contactShade.pdRenderTarget]) {
+        buffer.texture.type = THREE.UnsignedByteType;
+      }
+      this.contactShade.normalTexture.type = THREE.UnsignedByteType;
+    }
+    // Ease in above the threshold, so highlights do not pop while the camera moves.
+    (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.9;
+    // A glow has no fine detail, so half of the resolution in each direction is enough.
+    const setBloomSize = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (width, height) => setBloomSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
+    // At half the size each of its five blurs reaches twice as far across the picture. Share their weights out
+    // again, so that the halo keeps the width that it has at full size.
+    HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
+    this.composer.addPass(this.bloom);
+    this.filmicGrade = new FilmicGradePass();
+    this.composer.addPass(this.filmicGrade);
+    this.output = new OutputPass();
+    this.composer.addPass(this.output);
+    // Filter contrast after tone mapping. EffectComposer supplies physical pixel dimensions.
+    this.fxaa = new FXAAPass();
+    this.composer.addPass(this.fxaa);
+    // Sync current sun direction to freshly allocated passes.
+    const p = this.light;
+    const sunDir = this.skyUniforms.uSunDirection.value;
+    this.contactPass.setSunDirection(sunDir, p.moon);
+    const grStrength = p.moon > 0.5 ? 0 : (0.14 + 0.16 * p.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value);
+    this.godrays.setSun(sunDir, this.sun.color, grStrength);
   }
 
   get timeOfDay(): TimeOfDay { return this.preset; }
@@ -4086,6 +4102,7 @@ export class TempleEngine {
     if (this.floraSwapper && !this.floraDeferred) this.floraTask = this.floraSwapper.setQuality(preset);
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
+    if (!this.webgpu && !isFastPreset(preset)) this.ensureComposer();
     this.bloom.enabled = q.bloom;
     this.syncWebgpuPost(this.renderer.xr.isPresenting);
     if (this.contactShade && this.contactPass) {

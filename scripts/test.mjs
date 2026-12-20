@@ -1701,7 +1701,7 @@ async function checkPass10(vite) {
   });
 
   check('R1. The canvas keeps MSAA for WebXR above ultra_low, and the Keilim Studio loads a vessel with no DOM', async () => {
-    assert.match(read('src/engine/scene.ts'), /new THREE\.WebGLRenderer\(\{[^}]*?\n\s*antialias: initialQuality !== 'ultra_low',/);
+    assert.match(read('src/engine/scene.ts'), /new THREE\.WebGLRenderer\(\{[^}]*?\n\s*antialias: initialQuality !== 'ultra_low'(?: && !\(isIOS && isFastPreset\(initialQuality\)\))?,/);
     const THREE = await import('three');
     const { createKeilimInspector } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
     const stub = new THREE.MeshStandardMaterial();

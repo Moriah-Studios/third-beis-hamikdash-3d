@@ -505,6 +505,8 @@ const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
 ];
 
 const LOADER_TEXT = {
+  loadingBadge: { en: 'Loading…', he: 'טוען…' },
+  loadingEnter: { en: 'Loading the Beis HaMikdash…', he: 'טוען את בית המקדש…' },
   enter: { en: 'Enter the Beis HaMikdash', he: 'כניסה לבית המקדש' },
   enterSub: { en: 'Free to explore from the first moment', he: 'סיור חופשי מן הרגע הראשון' },
   ready: { en: 'Ready when you are', he: 'הכול מוכן' },
@@ -621,7 +623,8 @@ function syncLoaderOptions(): void {
   if (enter) {
     const chosen = pendingStartOption === 'default';
     enter.setAttribute('aria-pressed', String(chosen));
-    enter.querySelector('[data-loader-enter-title]')!.textContent = LOADER_TEXT[chosen ? 'opensSoon' : 'enter'][eff];
+    const titleKey = chosen ? 'opensSoon' : (sceneLoadedForPicker ? 'enter' : 'loadingEnter');
+    enter.querySelector('[data-loader-enter-title]')!.textContent = LOADER_TEXT[titleKey][eff];
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-opt]')) {
     const id = button.dataset.loaderOpt as LoaderOptionId;
@@ -725,15 +728,21 @@ function initLoaderPicker(): void {
 }
 initLoaderPicker();
 
+let lastProgressPct = 8;
 function status(message: string, progressPct?: number): void {
   const node = document.getElementById('loader-status');
   if (node) node.textContent = message;
   if (progressPct !== undefined) {
-    const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
+    lastProgressPct = Math.max(0, Math.min(100, Math.round(progressPct)));
     const bar = document.getElementById('loader-progress');
     const fill = document.getElementById('loader-progress-fill');
-    if (bar) bar.setAttribute('aria-valuenow', String(pct));
-    if (fill) fill.style.width = `${pct}%`;
+    if (bar) bar.setAttribute('aria-valuenow', String(lastProgressPct));
+    if (fill) fill.style.width = `${lastProgressPct}%`;
+  }
+  const badge = document.getElementById('loader-state-badge');
+  if (badge) {
+    const eff = baseLang(lang);
+    badge.textContent = `${LOADER_TEXT.loadingBadge[eff]} ${lastProgressPct}%`;
   }
 }
 
@@ -1121,6 +1130,12 @@ async function boot(): Promise<Temple> {
     && !explicitQuality
     && !storedQuality
     && Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isMobileDevice = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+    || 'ontouchstart' in window
+    || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 600;
   const detectInitialQuality = (): QualityPreset => {
     if (explicitQuality) return explicitQuality;
     if (storedQuality) return storedQuality;
@@ -1131,12 +1146,8 @@ async function boot(): Promise<Temple> {
     const mem = nav.deviceMemory;
     const cores = nav.hardwareConcurrency;
     const isStandaloneVr = /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
-    const isMobile = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
-      || 'ontouchstart' in window
-      || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-      || Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 600;
     if (isStandaloneVr) return 'low';
-    if (isMobile) return mem !== undefined && mem <= 2 ? 'ultra_low' : 'low';
+    if (isMobileDevice) return mem !== undefined && mem <= 2 ? 'ultra_low' : 'low';
     if ((mem !== undefined && mem < 4) || (cores !== undefined && cores <= 2)) return 'low';
     const isSafari = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
     if (isSafari || (mem !== undefined && mem <= 4) || (cores !== undefined && cores <= 4)) return 'medium';
@@ -1299,10 +1310,15 @@ async function boot(): Promise<Temple> {
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
 
+  const yieldFrame = (): Promise<void> =>
+    deterministic ? Promise.resolve() : new Promise((resolve) => window.setTimeout(resolve, 0));
+
   // Build architecture & vessels concurrently while Stage 1 exterior photos & kohanim chunk download!
   status(t(lang, 'loadingHouse'), 54);
+  await yieldFrame();
   const architecture = buildTempleArchitecture(materials);
   status(t(lang, 'loadingVessels'), 70);
+  await yieldFrame();
   const vessels = buildSacredVessels(materials);
   skinMaps = photos ? await photos : createPlaceholderSkinMaps();
   materials.syncLinked();
@@ -1347,7 +1363,8 @@ async function boot(): Promise<Temple> {
       if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
       engine.visibility.refreshObject(figure);
     };
-    if (!deterministic && typeof Worker !== 'undefined') {
+    // Avoid spawning a duplicate Three.js Web Worker VM on iOS Safari where Jetsam RAM limits are tight.
+    if (!deterministic && !isIOS && typeof Worker !== 'undefined') {
       built.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
     }
     bases.kohanim = built.group;
@@ -1392,7 +1409,7 @@ async function boot(): Promise<Temple> {
       if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
       engine.visibility.refreshObject(figure);
     };
-    if (!deterministic && typeof Worker !== 'undefined') {
+    if (!deterministic && !isIOS && typeof Worker !== 'undefined') {
       kohanim.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
     }
     kohanimSlot.add(kohanim.group);
@@ -5430,11 +5447,12 @@ async function boot(): Promise<Temple> {
   } else {
     sceneLoadedForPicker = true;
     document.body.classList.add('is-loaded');
+    syncLoaderOptions();
     status(LOADER_TEXT.ready[baseLang(lang)], 100);
   }
   if (!deterministic && initialQuality !== 'ultra_low') {
-    requestAnimationFrame(() => {
-      if (document.body.classList.contains('is-failed')) return;
+    const runStage2A = (): Promise<unknown> => {
+      if (document.body.classList.contains('is-failed')) return Promise.resolve();
       const stage2Tasks: Promise<unknown>[] = [];
       if (fastBoot) {
         stage2Tasks.push(
@@ -5471,18 +5489,40 @@ async function boot(): Promise<Temple> {
         }
         if (started) draw(false);
       }
-      void Promise.allSettled(stage2Tasks);
-      requestAnimationFrame(() => {
+      return Promise.allSettled(stage2Tasks);
+    };
+    const runStage2City = (): void => {
+      if (document.body.classList.contains('is-failed')) return;
+      syncCity(true);
+    };
+    const runStage2Interior = (): void => {
+      if (document.body.classList.contains('is-failed')) return;
+      void skinMaps.loadInteriorPhotos().then(() => {
         if (document.body.classList.contains('is-failed')) return;
-        syncCity(true);
-        void skinMaps.loadInteriorPhotos().then(() => {
-          if (document.body.classList.contains('is-failed')) return;
-          architecture.syncMaterials();
-          if (deferInterior) engine.bakeInteriorReflection();
-          if (started) draw(false);
+        architecture.syncMaterials();
+        if (deferInterior) engine.bakeInteriorReflection();
+        if (started) draw(false);
+      });
+    };
+    if (isIOS || isMobileDevice) {
+      // Stagger Stage-2 hydration on iOS/mobile so GC reclaims transient buffers between steps instead of spiking Jetsam RAM.
+      window.setTimeout(() => {
+        void runStage2A().finally(() => {
+          window.setTimeout(() => {
+            runStage2City();
+            window.setTimeout(runStage2Interior, 650);
+          }, 550);
+        });
+      }, 350);
+    } else {
+      requestAnimationFrame(() => {
+        void runStage2A();
+        requestAnimationFrame(() => {
+          runStage2City();
+          runStage2Interior();
         });
       });
-    });
+    }
   }
 
   if (!deterministic) {

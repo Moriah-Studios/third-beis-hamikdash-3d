@@ -643,6 +643,21 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, der
   }
 }
 
+/** Run async work with bounded concurrency so iOS/mobile devices never decode dozens of large bitmaps at once. */
+async function mapPool<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (limit <= 0 || items.length <= limit) return Promise.all(items.map(fn));
+  const out = new Array<R>(items.length);
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      out[idx] = await fn(items[idx]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 async function loadImage(url: string): Promise<HTMLImageElement> {
   const image = await new THREE.ImageLoader().loadAsync(url);
   await image.decode?.().catch(() => {});
@@ -1053,11 +1068,12 @@ export async function loadPhotorealisticTextures(
     ]);
     return { stoneMicro, beatenGold, skinMicro, clothMicro };
   };
+  const bootConcurrency = stage1Quality === 'low' ? 4 : 16;
   const [photosList, bakedNormals, colorDetailList, bakedList, initFaceAnatNormal] = await Promise.all([
-    Promise.all(bootNames.map((n) => load(n))),
+    mapPool(bootNames, bootConcurrency, (n) => load(n)),
     loadBakedDetails(),
-    Promise.all((['judeanRock', 'fireTurbulence'] as const).map(loadDetail)),
-    Promise.all(bootBakedNames.map((n) => loadBakedPair(n, stage1Quality, stage1ColorAniso, stage1OrmAniso))),
+    mapPool(['judeanRock', 'fireTurbulence'] as const, bootConcurrency, loadDetail),
+    mapPool(bootBakedNames, bootConcurrency, (n) => loadBakedPair(n, stage1Quality, stage1ColorAniso, stage1OrmAniso)),
     deferCharacters
       ? Promise.resolve(null)
       : loadLinearCompanion('human-face-anatomical-normal', activeQuality, anisotropyFor(activeQuality, maxAnisotropy).color, THREE.ClampToEdgeWrapping),
@@ -1132,37 +1148,32 @@ export async function loadPhotorealisticTextures(
   const loadCharacterPhotos = (): Promise<void> => {
     if (!deferCharacters) return Promise.resolve();
     if (characterTask) return characterTask;
-    characterTask = Promise.all([
-      ...characterTargets.map(async ({ name, texture: placeholder }) => {
+    const charConcurrency = textureQuality() === 'low' ? 3 : 12;
+    characterTask = (async () => {
+      await mapPool(characterTargets, charConcurrency, async ({ name, texture: placeholder }) => {
         const q = textureQuality();
         const [, loaded] = await load(name, q);
         if (loaded) upgradeTextureInPlace(placeholder, loaded, derivedSizeFor(q));
-      }),
-      (async () => {
-        const q = textureQuality();
-        const { color, orm } = anisotropyFor(q, maxAnisotropy);
-        const [, pair] = await loadBakedPair('choshen', q, color, orm);
-        if (pair && choshenNormal && choshenOrmh) {
-          upgradeTextureInPlace(choshenNormal, pair.normal);
-          upgradeTextureInPlace(choshenOrmh, pair.ormh);
-        } else {
-          pair?.normal.dispose();
-          pair?.ormh.dispose();
-        }
-      })(),
-      (async () => {
-        const q = textureQuality();
-        const { color } = anisotropyFor(q, maxAnisotropy);
-        const loaded = await loadLinearCompanion('human-face-anatomical-normal', q, color, THREE.ClampToEdgeWrapping);
-        if (loaded && faceAnatomicalNormal) {
-          upgradeTextureInPlace(faceAnatomicalNormal, loaded);
-        } else {
-          loaded?.dispose();
-        }
-      })(),
-    ]).then(() => {
+      });
+      const q = textureQuality();
+      const { color, orm } = anisotropyFor(q, maxAnisotropy);
+      const [, pair] = await loadBakedPair('choshen', q, color, orm);
+      if (pair && choshenNormal && choshenOrmh) {
+        upgradeTextureInPlace(choshenNormal, pair.normal);
+        upgradeTextureInPlace(choshenOrmh, pair.ormh);
+      } else {
+        pair?.normal.dispose();
+        pair?.ormh.dispose();
+      }
+      const loaded = await loadLinearCompanion('human-face-anatomical-normal', q, color, THREE.ClampToEdgeWrapping);
+      if (loaded && faceAnatomicalNormal) {
+        upgradeTextureInPlace(faceAnatomicalNormal, loaded);
+      } else {
+        loaded?.dispose();
+      }
       characterPhotosLoaded = true;
-    });
+      releaseScratchCanvas();
+    })();
     return characterTask;
   };
 
@@ -1230,10 +1241,9 @@ export async function loadPhotorealisticTextures(
       const { color, orm } = anisotropyFor(q, maxAnisotropy);
       const interiorNames = Array.from(INTERIOR_PHOTOS);
       const interiorBakedNames = interiorNames.filter((n) => Boolean(BAKED_PBR_MAPS[n]));
-      const [intPhotosList, intBakedList] = await Promise.all([
-        Promise.all(interiorNames.map((n) => load(n, q))),
-        Promise.all(interiorBakedNames.map((n) => loadBakedPair(n, q, color, orm))),
-      ]);
+      const concurrency = q === 'low' ? 3 : 12;
+      const intPhotosList = await mapPool(interiorNames, concurrency, (n) => load(n, q));
+      const intBakedList = await mapPool(interiorBakedNames, concurrency, (n) => loadBakedPair(n, q, color, orm));
       const intPhotos = Object.fromEntries(intPhotosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
       const intBaked = Object.fromEntries(intBakedList) as Partial<Record<PhotoName, BakedPair | null>>;
       if (myToken !== activePhotoToken) {
