@@ -1227,11 +1227,23 @@ async function boot(): Promise<Temple> {
 
   const setUnifiedSound = async (on: boolean): Promise<boolean> => {
     userMutedAudio = !on;
-    if (!on && !audioEngine) return false;
+    if (!on && !audioEngine) {
+      playthroughCtrl?.syncSound(false);
+      storyTheater?.syncSound(false);
+      if (started) hud.sync();
+      return false;
+    }
     // Create & resume AudioContext synchronously inside the user gesture for iOS Safari reliability.
     const preCtx = on ? createPreAudioContext() : undefined;
     const eng = await ensureAudioRig(preCtx);
-    if (!eng || !audio) return false;
+    if (!eng || !audio) {
+      if (!on) {
+        playthroughCtrl?.syncSound(false);
+        storyTheater?.syncSound(false);
+        if (started) hud.sync();
+      }
+      return false;
+    }
     await audio.setEnabled(on);
     playthroughCtrl?.syncSound(eng.enabled);
     storyTheater?.syncSound(eng.enabled);
@@ -1426,7 +1438,7 @@ async function boot(): Promise<Temple> {
       earlier = controller;
       atBaseScale(() => {
         controller.applyShittah(shittah);
-        controller.setSequenceActive(openAvodah() !== null || storyHoldingGadol);
+        controller.setSequenceActive(openAvodah() !== null || storyHoldingGadol || solitaryHeichal);
         // An era that is built now copies the vessels from where they stand in the model, so they stand as they were made.
         const asBuilt = variants && (
           shittah.vesselOrientation !== DEFAULT_SHITTAH.vesselOrientation
@@ -2337,10 +2349,18 @@ async function boot(): Promise<Temple> {
     (life as ({ setStationHidden?: (id: string, hidden: boolean) => void } | undefined))?.setStationHidden?.('har_sanhedrin_71', hidden);
   };
 
+  let solitaryHeichal = false;
   const setStoryHoldGadol = (hold: boolean): void => {
     if (storyHoldingGadol === hold) return;
     storyHoldingGadol = hold;
-    earlier?.setSequenceActive(openAvodah() !== null || storyHoldingGadol);
+    earlier?.setSequenceActive(openAvodah() !== null || storyHoldingGadol || solitaryHeichal);
+  };
+  const setSolitaryHeichal = (on: boolean): void => {
+    if (solitaryHeichal === on) return;
+    solitaryHeichal = on;
+    earlier?.setSequenceActive(openAvodah() !== null || storyHoldingGadol || solitaryHeichal);
+    avodahSynced = false;
+    syncAvodahClock();
   };
 
   const ensureSfx = async (preCtx?: AudioContext): Promise<PlaythroughSfx> => {
@@ -2459,6 +2479,7 @@ async function boot(): Promise<Temple> {
         }
       }
       storyTheater.start(id);
+      storyTheater.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);
       recordStoryWatched(id);
       if (sceneIdx > 0) storyTheater.jumpScene(sceneIdx);
       if (vr?.isPresenting) vr.openPanel('activity');
@@ -2508,6 +2529,7 @@ async function boot(): Promise<Temple> {
               film.pause();
               film.setLighting(step.lighting);
               playthroughWorld?.sync(worldState, standAt);
+              setSolitaryHeichal(step.id === 'kohen_ketores' || step.id === 'yk_devir');
               if (vr?.isPresenting) {
                 if (mode === 'story') {
                   teleportVrToAmos(layout.storyCamera.pos, layout.storyCamera.target, false);
@@ -2519,6 +2541,11 @@ async function boot(): Promise<Temple> {
                   );
                 }
               } else if (mode === 'story') {
+                // Keep walker synced to the current step so switching Story -> 1st Person never strands the user at Stage 1.
+                film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
+                  instant: true,
+                  perspective: 'first_person',
+                });
                 film.setWalking(false);
                 if (deterministic) film.setCamera(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
                 else film.flyTo(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
@@ -2588,6 +2615,7 @@ async function boot(): Promise<Temple> {
               syncPlaythroughVrFrame(0);
             },
             onExit() {
+              setSolitaryHeichal(false);
               if (playthroughWorld) {
                 overlays.delete(playthroughWorld.group);
                 playthroughWorld.dispose();
@@ -2603,6 +2631,7 @@ async function boot(): Promise<Temple> {
         }
       }
       playthroughCtrl.start(id, eraOverride);
+      playthroughCtrl.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);
       if (vr?.isPresenting) vr.openPanel('activity');
     };
     const task = run().catch((error: unknown) => {
@@ -2722,6 +2751,8 @@ async function boot(): Promise<Temple> {
   let keilimControls: OrbitControls | undefined;
   let studioElapsed = 0;
   let studioCamGoal: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  let studioPlayerObserver: ResizeObserver | undefined;
+  let studioObservedPlayer: Element | null = null;
   let studioSaved: {
     hiddenObjs: THREE.Object3D[];
     background: THREE.Scene['background'];
@@ -2738,10 +2769,60 @@ async function boot(): Promise<Temple> {
   } | null = null;
   const STUDIO_BG = new THREE.Color(0x110f14);
 
-  const frameStudioCamera = (pos: THREE.Vector3, target: THREE.Vector3, immediate = false): void => {
+  const computeStudioBandFraming = (): { shiftY: number; distScale: number } | null => {
+    if (!keilimUi?.active || !shiurStudio?.active) return null;
+    const w = engine.renderer.domElement.clientWidth;
+    const h = engine.renderer.domElement.clientHeight;
+    if (w <= 0 || h <= 0) return null;
+    const headerRect = document.querySelector<HTMLElement>('.ki-header')?.getBoundingClientRect();
+    const playerRect = document.querySelector<HTMLElement>('.shiur-player')?.getBoundingClientRect();
+    if (!headerRect || !playerRect || playerRect.height <= 0 || headerRect.bottom >= playerRect.top) return null;
+    const bandTop = Math.max(0, headerRect.bottom);
+    const bandBottom = Math.min(h, playerRect.top);
+    const bandH = bandBottom - bandTop;
+    if (bandH <= 40) return null;
+    const openCenterY = (bandTop + bandBottom) * 0.5;
+    const shiftY = THREE.MathUtils.clamp(Math.round(h * 0.5 - openCenterY), -h * 0.18, h * 0.18);
+    const distScale = THREE.MathUtils.clamp(h / Math.max(bandH * 1.35, h * 0.4), 1, 1.65);
+    return { shiftY, distScale };
+  };
+
+  const applyStudioViewOffset = (): { shiftY: number; distScale: number } | null => {
+    const band = computeStudioBandFraming();
+    if (!band || Math.abs(band.shiftY) < 2) {
+      engine.camera.clearViewOffset();
+      return band;
+    }
+    const w = engine.renderer.domElement.clientWidth;
+    const h = engine.renderer.domElement.clientHeight;
+    if (w > 0 && h > 0) engine.camera.setViewOffset(w, h, 0, band.shiftY, w, h);
+    return band;
+  };
+
+  const syncStudioPlayerObserver = (): void => {
+    const el = keilimUi?.active && shiurStudio?.active ? document.querySelector('.shiur-player') : null;
+    if (el === studioObservedPlayer) return;
+    studioPlayerObserver?.disconnect();
+    studioObservedPlayer = el;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    studioPlayerObserver ??= new ResizeObserver(() => {
+      if (!keilimUi?.active || !keilimStage) return;
+      const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi.explode);
+      frameStudioCamera(cam.pos, cam.target, deterministic, true);
+    });
+    studioPlayerObserver.observe(el);
+  };
+
+  const frameStudioCamera = (pos: THREE.Vector3, target: THREE.Vector3, immediate = false, scaleForBand = false): void => {
+    syncStudioPlayerObserver();
+    const band = applyStudioViewOffset();
+    const finalPos = pos.clone();
+    if (scaleForBand && band && band.distScale > 1.01) {
+      finalPos.sub(target).multiplyScalar(band.distScale).add(target);
+    }
     if (immediate || deterministic) {
       studioCamGoal = null;
-      engine.camera.position.copy(pos);
+      engine.camera.position.copy(finalPos);
       if (keilimControls) {
         keilimControls.target.copy(target);
         keilimControls.update();
@@ -2750,12 +2831,15 @@ async function boot(): Promise<Temple> {
       }
       return;
     }
-    studioCamGoal = { pos: pos.clone(), target: target.clone() };
+    studioCamGoal = { pos: finalPos, target: target.clone() };
   };
 
   const closeKeilimStudio = (): void => {
     if (!keilimUi?.active && !studioSaved) return;
     studioCamGoal = null;
+    studioPlayerObserver?.disconnect();
+    studioObservedPlayer = null;
+    engine.camera.clearViewOffset();
     keilimUi?.close();
     if (keilimStage) {
       // Dispose the studio vessel & stage completely on close so cloned materials, geometries,
@@ -2864,6 +2948,9 @@ async function boot(): Promise<Temple> {
       const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       const ndcY = 1 - ((ev.clientY - rect.top) / rect.height) * 2;
       const hitPart = keilimStage.pickPart(ndcX, ndcY, engine.camera);
+      if (hitPart !== null && shiurStudio?.active && keilimStage.currentId) {
+        shiurStudio.handleSourcePick(keilimStage.currentId);
+      }
       focusStudioPart(hitPart);
       keilimUi.setSelectedPart(hitPart);
     });
@@ -2956,9 +3043,9 @@ async function boot(): Promise<Temple> {
         if (explodePreset > 0) {
           keilimStage.setExplode(explodePreset);
           const cam = keilimStage.getCameraPreset(aspect, explodePreset);
-          frameStudioCamera(cam.pos, cam.target, immediateCam);
+          frameStudioCamera(cam.pos, cam.target, immediateCam, true);
         } else {
-          frameStudioCamera(st.camera.pos, st.camera.target, immediateCam);
+          frameStudioCamera(st.camera.pos, st.camera.target, immediateCam, true);
         }
         return st;
       };
@@ -3001,7 +3088,7 @@ async function boot(): Promise<Temple> {
             keilimUi?.setSelectedPart(null);
             if (keilimStage) {
               const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi?.explode ?? 0);
-              frameStudioCamera(cam.pos, cam.target, false);
+              frameStudioCamera(cam.pos, cam.target, false, true);
             }
           },
           onOpenSource(sourceId) {
@@ -3017,6 +3104,11 @@ async function boot(): Promise<Temple> {
         keilimUi.setLanguage(lang);
         keilimUi.setAmahStandard(shittah.amahStandard);
         keilimUi.open(initialState, initialExplode);
+        if (shiurStudio?.active) {
+          // Re-frame now that body.keilim-studio-active and .ki-header/.shiur-player layout rects are live.
+          const cam = keilimStage.getCameraPreset(studioAspect(), initialExplode);
+          frameStudioCamera(cam.pos, cam.target, true, true);
+        }
         if (initialExplode > 0 && deterministic) {
           // Immediately settle explode for deterministic captures
           keilimStage.update(10, 0);
@@ -3440,6 +3532,16 @@ async function boot(): Promise<Temple> {
     avodahSunset = sunset;
     kohanim.setAvodahSchedule(hour, bypassGating, sunset);
     makeWayForAmbient();
+    if (solitaryHeichal) {
+      const dormant = (kohanim.group.userData.dormantStations ??= new Set<string>()) as Set<string>;
+      for (const name of ['lights', 'bread', 'gadol']) {
+        dormant.add(name);
+        const figure = kohanim.group.children.find((child) => child.name === name);
+        if (!figure) continue;
+        figure.visible = false;
+        figure.userData.avodahActive = false;
+      }
+    }
     earlier?.syncAvodahVisibility();
   };
   const ahead = new THREE.Vector3();
@@ -3882,6 +3984,14 @@ async function boot(): Promise<Temple> {
       onStateChange({ active, modalOpen }) {
         document.body.classList.toggle('shiur-active', active);
         if (modalOpen) guidedTour?.pause();
+        if (keilimUi?.active && keilimStage) {
+          const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi.explode);
+          frameStudioCamera(cam.pos, cam.target, deterministic, true);
+        } else if (!active) {
+          studioPlayerObserver?.disconnect();
+          studioObservedPlayer = null;
+          engine.camera.clearViewOffset();
+        }
         hud.sync();
       },
     }, lang);
@@ -4116,7 +4226,7 @@ async function boot(): Promise<Temple> {
     engine.resize();
     if (keilimUi?.active && keilimStage) {
       const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi.explode);
-      frameStudioCamera(cam.pos, cam.target, false);
+      frameStudioCamera(cam.pos, cam.target, false, true);
     }
     film.refresh();
     if (started) refresh();

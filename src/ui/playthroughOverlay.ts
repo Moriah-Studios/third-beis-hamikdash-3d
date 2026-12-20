@@ -476,7 +476,7 @@ export function createPlaythroughOverlay(
           <select class="pt-era-select" data-pt-era aria-label="${isHe ? 'בחר תקופה' : 'Choose Era'}">${eraOptions}</select>
         </div>
         <div class="pt-compass-mid">
-          <span class="pt-compass-dist" data-pt-dist>${lastDistHtml || `${TARGET_DOT_SVG}<span>${esc(isHe ? 'קרוב' : 'Nearby')}</span>`}</span>
+          ${mode !== 'story' ? `<span class="pt-compass-dist" data-pt-dist>${lastDistHtml || `${TARGET_DOT_SVG}<span>${esc(isHe ? 'קרוב' : 'Nearby')}</span>`}</span>` : ''}
           <span class="pt-compass-obj">${esc(stepLabel)}</span>
         </div>
         <div class="pt-compass-right">
@@ -1104,7 +1104,7 @@ export function createPlaythroughOverlay(
       }
     }
 
-    if (compassDistEl && stationPos && !completed) {
+    if (compassDistEl && stationPos && !completed && mode !== 'story') {
       const { arrived, angleDeg, distM } = relativeArrow(feetAmos, yaw, stationPos);
       const isArrived = arrived || distM <= 3;
       const distKey = `${lang}:${isArrived ? 'arrived' : `${angleDeg}:${distM}`}`;

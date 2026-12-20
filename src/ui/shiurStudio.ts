@@ -1067,12 +1067,28 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     return box;
   }
 
+  /** Localize the exact built-in site author string in Hebrew UI and printouts (zero Latin leakage). */
+  function localizeAuthor(author: string): string {
+    return lang === 'he' && author === 'Third Beis HaMikdash 3D'
+      ? 'בית המקדש השלישי בתלת־ממד'
+      : author;
+  }
+
+  let canonicalStarterHashes: Set<string> | null = null;
+  function isCanonicalStarterHash(hash: string): boolean {
+    if (!canonicalStarterHashes) {
+      canonicalStarterHashes = new Set(STARTER_SHIURIM.map((starter) => encodeShiurHash(starter)));
+    }
+    const normalized = hash.startsWith('#') ? hash : '#' + hash;
+    return canonicalStarterHashes.has(normalized);
+  }
+
   /** Tells the reader that a lesson from a link is not the site's own. Null for a built-in lesson and for a preview. */
   function sharedNotice(current: ShiurLesson): HTMLElement | null {
     if (!shared) return null;
     return h('p', { class: 'shiur-shared', role: 'note' },
       h('span', {}, t('sharedNotice')),
-      current.author ? h('span', { class: 'shiur-shared-by' }, t('sharedAuthor'), ' ', h('bdi', {}, current.author)) : null);
+      current.author ? h('span', { class: 'shiur-shared-by' }, t('sharedAuthor'), ' ', h('bdi', {}, localizeAuthor(current.author))) : null);
   }
 
   function renderPlayer(): void {
@@ -1180,7 +1196,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const sheet = h('div', { class: 'shiur-print-root', lang, dir: lang === 'he' ? 'rtl' : 'ltr' },
       bi('h1', lesson.title),
       sharedNotice(lesson),
-      lesson.author && !shared ? h('p', { class: 'shiur-print-by' }, t('by', lesson.author)) : null,
+      lesson.author && !shared ? h('p', { class: 'shiur-print-by' }, t('by', localizeAuthor(lesson.author))) : null,
       h('p', { class: 'shiur-print-score' }, total ? t('score', got, total) : t('noQuestions')),
       h('h2', {}, t('stopsHeading')),
       h('ol', { class: 'shiur-print-stops' }, ...lesson.stops.map((stop, i) => {
@@ -1215,7 +1231,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     openFromHash(hash: string): boolean {
       const found = decodeShiurHash(hash);
       if (!found) { toast(t('badLink')); return false; }
-      startLesson(found);
+      startLesson(found, { builtIn: isCanonicalStarterHash(hash) });
       return true;
     },
     close(): void {

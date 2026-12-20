@@ -648,7 +648,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         prompt: { en: 'Who carries the Bikkurim basket across Har HaBayis?', he: 'מי נושא את סל הביכורים מרגע ההגעה להר הבית?' },
         lighting: 'midday',
         camera: { pos: [70, 6 + PILGRIM_EYE, 3], target: [-51, 56, 0], fov: 58 },
-        sequence: { id: 'shavuos', stage: 1 },
+        sequence: { id: 'shavuos', stage: 0 },
         choices: [
           {
             id: 'own_shoulder',
@@ -940,8 +940,8 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Which verse gives Simchas Beis HaShoevah its name?', he: 'איזה פסוק מקנה לשמחת בית השואבה את שמה?' },
         lighting: 'tamid_morning',
-        camera: { pos: [0, 16 + PILGRIM_EYE, 52], target: [-10, 22, 18], fov: 58 },
-        sequence: { id: 'sukkos', stage: 0 },
+        camera: { pos: [2, 16 + PILGRIM_EYE, 54], target: [-18, 16 + 2.8, 58], fov: 58 },
+        sequence: { id: 'sukkos', stage: 3 },
         choices: [
           {
             id: 'ushavtem_mayim',

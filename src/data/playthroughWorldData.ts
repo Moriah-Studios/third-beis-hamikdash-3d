@@ -571,7 +571,7 @@ const TENT_FROM_INCENSE: readonly (readonly [number, number])[] = [[-111, -1.12]
  * low side ramp, the altar's southwest horn or the Kiyor, so it goes south of the ramp foot (z 47.5), then north on the
  * lane between the Ulam foot and the altar base (x -30.5) and up the flight.
  */
-const SOUTH_AROUND_KEVESH_TO_ULAM: readonly (readonly [number, number])[] = [[0, 48], [-33, 48], [-33, 22], [-30.5, 20], [-30.5, 8], [-36, 0]];
+const SOUTH_AROUND_KEVESH_TO_ULAM: readonly (readonly [number, number])[] = [[0, 48], [-33, 48], [-33, 22], [-30.5, 20], [-30.5, 8], [-30.5, 0]];
 
 export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: TempleEraId): StepWorldLayout {
   // --- 1. OLEH REGEL ON EREV PESACH (5 steps) ---
@@ -633,14 +633,16 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: [DG[0], DG[1] + 10],
         autoWalkVia: [[DG[0] + 5, DG[1] + 34], [DG[0], DG[1] + 34], [DG[0], DG[1] + 10]],
         interactRadius: 10,
-        storyCamera: { pos: [DG[0] - 4, -22, DG[1] + 28], target: [DG[0], -16, DG[1] + 4], fov: 60 },
+        // Verified Southern Steps heights: landingY = -70.18, d=10 step = -75.07, d=28 step = -83.85, portal top = -53.72.
+        storyCamera: { pos: [DG[0] - 6, -78.5, DG[1] + 28], target: [DG[0] - 2, -70.5, DG[1] + 8], fov: 60 },
       },
       {
         spawnAmos: [DG[0], DG[1] - 66],
-        stationAmos: [DG[0] + 14, DG[1] - 96],
-        autoWalkVia: [[DG[0], DG[1] - 12], [DG[0], DG[1] - 58], [DG[0] + 14, DG[1] - 96]],
+        stationAmos: [DG[0] + 16, DG[1] - 98],
+        autoWalkVia: [[DG[0], DG[1] - 12], [DG[0], DG[1] - 58], [DG[0] + 16, DG[1] - 98]],
         interactRadius: 11,
-        storyCamera: camAt(DG[0] + 8, DG[1] - 72, DG[0] + 14, DG[1] - 96, 0.04),
+        // Clear of the Double Gate exit hood & east balustrade/pier (|u| <= 12.46, d = -97.8..-82.0).
+        storyCamera: camAt(DG[0] + 26, DG[1] - 84, DG[0] + 14, DG[1] - 98, 0.04, 58),
       },
       {
         spawnAmos: [15.5, 11.5],
@@ -650,11 +652,12 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         storyCamera: camAt(20, 18, -13, 0, 16),
       },
       {
-        spawnAmos: [6, 18],
-        stationAmos: [120, -18],
-        autoWalkVia: [[26, 0], [80, 0], [120, -18]],
+        spawnAmos: [168, -4],
+        stationAmos: [188, -12],
+        autoWalkVia: [[26, 0], [80, 0], [164, 0], [188, -12]],
         interactRadius: 12,
-        storyCamera: camAt(96, -14, 120, -18, 6),
+        // Outside Ezras Nashim (x1 = 163) and Soreg (x1 = 176) on the outer Har HaBayis court (level 0), looking back west at twilight.
+        storyCamera: camAt(202, -26, 184, -8, 0, 58),
       },
     ];
     return steps[stepIdx] ?? steps[0]!;
@@ -686,10 +689,10 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       const steps: StepWorldLayout[] = [
         // The Kiyor stands at (-35, 16.5), south of the full-width Ulam flight (|z| ≤ 12). The station is south-east of it, off its footprint.
         { spawnAmos: [-25, 24], stationAmos: [-31.5, 19.5], autoWalkVia: [[-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
-        { spawnAmos: [-31.5, 19.5], stationAmos: [6, 34], autoWalkVia: [[-33, 24], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 36, -13, 0, 16) },
-        { spawnAmos: [6, 34], stationAmos: [-36, 0], autoWalkVia: SOUTH_AROUND_KEVESH_TO_ULAM, interactRadius: 10, storyCamera: camAt(-30.5, 4, -52, 0, 16) },
-        { spawnAmos: [-36, 0], stationAmos: [-88, 0], autoWalkVia: [[-45, 0], [-68, 0], [-88, 0]], interactRadius: 8, storyCamera: camAt(-80, 2, -95, 0, 22) },
-        { spawnAmos: [-88, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 20) },
+        { spawnAmos: [-31.5, 19.5], stationAmos: [6, 34], autoWalkVia: [[-33, 24], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 44, 2, 36, 16, 58) },
+        { spawnAmos: [6, 34], stationAmos: [-30.5, 0], autoWalkVia: SOUTH_AROUND_KEVESH_TO_ULAM, interactRadius: 10, storyCamera: { pos: [-31.0, 16 + 4.5, 12.5], target: [-32.5, 16 + 4.0, -1], fov: 56 } },
+        { spawnAmos: [-30.5, 0], stationAmos: [-93.5, 0], autoWalkVia: [[-45, 0], [-68, 0], [-93.5, 0]], interactRadius: 8, storyCamera: { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 } },
+        { spawnAmos: [-93.5, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 20) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
@@ -758,7 +761,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: [DG[0], DG[1] + 18],
         autoWalkVia: [[DG[0], DG[1] + 32], [DG[0], DG[1] + 18]],
         interactRadius: 10,
-        storyCamera: { pos: [DG[0] - 4, -32, DG[1] + 34], target: [DG[0], -22, DG[1] + 16], fov: 58 },
+        // Verified Southern Steps heights: d=18 step = -78.97, d=34 step = -87.76.
+        storyCamera: { pos: [DG[0] - 5, -79.5, DG[1] + 34], target: [DG[0] - 1, -76.5, DG[1] + 17], fov: 58 },
       },
       {
         spawnAmos: [66, 8],
@@ -814,7 +818,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
           stationAmos: [-30.5, 6],
           autoWalkVia: [[-22, -10], [-30.5, 6]],
           interactRadius: 10,
-          storyCamera: { pos: [-29, 16 + PILGRIM_EYE, 6], target: [-51, 56, 0], fov: 62 },
+          // Level view between the Ulam foot (-31) and Mizbeach (-29), north of the Kiyor (z = 14.2..18.8).
+          storyCamera: { pos: [-29.4, 16 + 4.2, 13], target: [-32.5, 19.5, 2], fov: 60 },
         },
         {
           spawnAmos: [-32, 6],
@@ -822,7 +827,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
           // Authentic Amah Traksin path: outer Paroches open at south (+Z), inner Paroches open at north (-Z).
           autoWalkVia: [[-45, 0], [-70, 0], ...aroundIncense(-95, 'inward'), [-106, 0], [-111.5, 7.6], [-113.5, 7.6], [-113.5, -7.6], [-116.5, -7.6], [-118, 0]],
           interactRadius: 7,
-          storyCamera: { pos: [-116.5, 22.08 + PILGRIM_EYE, 3.2], target: [-124, 22.8, 0], fov: 54 },
+          storyCamera: { pos: [-116.5, 22.08 + 3.6, 3.2], target: [-124, 24.2, 0], fov: 58 },
         },
         {
           spawnAmos: [-118, 0],
@@ -832,7 +837,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
           stationAmos: [-31.5, 19.5],
           autoWalkVia: [[-116.5, -7.6], [-113.5, -7.6], [-113.5, 7.6], [-111.5, 7.6], [-106, 0], ...aroundIncense(-95, 'outward'), [-70, 0], [-45, 0], [-31, 8], [-31.5, 19.5]],
           interactRadius: 10,
-          storyCamera: { pos: [-30.5, 16 + PILGRIM_EYE, 22.5], target: [-38, 19, 12], fov: 60 },
+          // Matches sequences.ts azazel camera (clear west-south-west of Kiyor looking up at sculpted lashon_shel_zehoris).
+          storyCamera: { pos: [-39.5, 21.0, 29.0], target: [-45.8, 22.0, 8.5], fov: 60 },
         },
       ];
       return steps[stepIdx] ?? steps[0]!;
@@ -886,13 +892,14 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     },
     {
       spawnAmos: [8, 42],
-      stationAmos: [-10, 48],
-      autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [26, 0], [-10, 48]],
+      stationAmos: [-14, 55],
+      autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [26, 0], [-14, 55]],
       interactRadius: 11,
-      storyCamera: camAt(12, 52, -13, 20, 16),
+      // Clear daytime view across stationAmos toward the silver-trumpet Kohanim at Sha'ar HaMayim ([-20, 16.04, 61.5]).
+      storyCamera: camAt(2, 54, -18, 58, 16, 58),
     },
     {
-      spawnAmos: [-10, 48],
+      spawnAmos: [-14, 55],
       stationAmos: [-20, 12.5],
       autoWalkVia: [[-13, 46], [-13, 24], [-13, 12.5], [-20, 12.5]],
       interactRadius: 9,
@@ -903,7 +910,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       stationAmos: [106, 24],
       autoWalkVia: [[-20, 12.5], [-13, 12.5], [-13, 24], [-13, 46.5], [8, 48], [8, 30], [8, 0], [26, 0], [106, 24]],
       interactRadius: 12,
-      storyCamera: camAt(124, 24, 76, 0, 6),
+      // Clear open Ezras Nashim vantage between the 4 lampstands at x={75.5, 115.5}, z=±20.
+      storyCamera: { pos: [102, 22, 10], target: [68, 22, 0], fov: 62 },
     },
   ];
   return steps[stepIdx] ?? steps[0]!;
