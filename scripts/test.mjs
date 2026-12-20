@@ -4214,8 +4214,9 @@ async function checkPass43(vite) {
   }
   assert.ok(
     sceneSrc.includes('const NON_CONTACT_NAMES: ReadonlySet<string>')
-    && sceneSrc.includes('NON_CONTACT_NAMES.has(object.name)'),
-    'scene.ts ContactShadePass must cull NON_CONTACT_NAMES roots'
+    && (sceneSrc.includes('NON_CONTACT_NAMES.has(object.name)') || sceneSrc.includes('NON_CONTACT_NAMES.has(name)'))
+    && sceneSrc.includes('isNonContactObject(object)'),
+    'scene.ts ContactShadePass must cull NON_CONTACT_NAMES roots',
   );
   for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
     assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
@@ -5552,7 +5553,7 @@ async function checkPass52(vite) {
     /\.shiur-modal\s*\{[\s\S]*?grid-template-rows:\s*minmax\(0,\s*1fr\)/.test(shiurCss)
       && /\.shiur-dialog\s*\{[\s\S]*?min-height:\s*0;/.test(shiurCss)
       && /\.shiur-modal-body\s*\{[\s\S]*?min-height:\s*0;/.test(shiurCss)
-      && /\.shiur-player\s*\{[\s\S]*?max-height:\s*calc\(100dvh - 58px - env\(safe-area-inset-top\)\);/.test(shiurCss),
+      && /\.shiur-player\s*\{[\s\S]*?max-height:\s*calc\(100dvh - 66px - env\(safe-area-inset-top\)\);/.test(shiurCss),
     'shiur.css must set grid-template-rows, min-height: 0 on dialog/body, and top-bar clearance on .shiur-player',
   );
   const kedushahCss = read('src/styles/kedushah.css');
@@ -5586,13 +5587,123 @@ async function checkPass52(vite) {
   assert.equal(manifest.lang, 'en', 'manifest.webmanifest must contain "lang": "en"');
   console.log('  PASS  index.html OG/Twitter meta & manifest.webmanifest id/lang');
 
-  // 6. changelog.ts Pass #52 top bullet (EN + 100% pure Hebrew)
+  // 6. changelog.ts Pass #52 bullet present (EN + 100% pure Hebrew)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  assert.ok(v150.en[0].startsWith('Pass #52:'), 'Top EN bullet must start with Pass #52:');
-  assert.ok(v150.he[0].startsWith('סבב 52:'), 'Top HE bullet must start with סבב 52:');
-  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #52 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #52 top bullet present (EN + 100% pure Hebrew)');
+  const en52 = v150.en.find((b) => b.startsWith('Pass #52:'));
+  const he52 = v150.he.find((b) => b.startsWith('סבב 52:'));
+  assert.ok(en52, '1.5.0 EN must include Pass #52:');
+  assert.ok(he52, '1.5.0 HE must include סבב 52:');
+  assert.ok(!/[A-Za-z]/.test(he52), 'Pass #52 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #52 bullet present (EN + 100% pure Hebrew)');
+}
+
+async function checkPass53(vite) {
+  console.log('\nPass #53 Film Mode/Programs Stat, HE Size Bidi, Film Scrim, Headroom, 6 Keilim Exhibits, q=high ContactShadePass & Shiur Gap');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. main.ts: mode=film & mode=cinematic + programs in getStats()
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes("modeParam === 'cinematic' || modeParam === 'film'")
+      && mainSrc.includes('getStats(): { triangles: number; calls: number; programs: number; chapter: string };')
+      && mainSrc.includes('const programs = engine.renderer.info.programs?.length ?? 0;'),
+    'main.ts must support both mode=film and mode=cinematic and return programs in getStats()',
+  );
+  console.log('  PASS  main.ts mode=film|cinematic & getStats().programs');
+
+  // 2. i18n.ts: Unicode LRI/PDI + NBSP before מ׳ in Hebrew size(...)
+  const i18nSrc = read('src/data/i18n.ts');
+  assert.ok(
+    i18nSrc.includes("const ltrTuple = (values: readonly number[]) => `\\u2066${values.join('\\u00A0×\\u00A0')}\\u2069`")
+      && i18nSrc.includes('`${ltrTuple(amos)}\\u00A0אמות · ${ltrTuple(amos.map(n => Number((n * AMAH).toFixed(4))))}\\u00A0מ׳`'),
+    'i18n.ts must wrap Hebrew size(...) dimension tuples in LRI/PDI with NBSP before מ׳',
+  );
+  const { POI_HE } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  assert.ok(POI_HE.ark.dimension.includes('\u20661.2\u00A0×\u00A00.72\u00A0×\u00A00.72\u2069\u00A0מ׳'),
+    `POI_HE.ark.dimension must isolate 1.2 × 0.72 × 0.72 with NBSP before מ׳ (got: ${POI_HE.ark.dimension})`);
+  for (const [k, poi] of Object.entries(POI_HE)) {
+    for (const [field, val] of Object.entries(poi)) {
+      assert.ok(!/[A-Za-z]/.test(String(val)), `POI_HE.${k}.${field} must have zero Latin letters: ${val}`);
+    }
+  }
+  console.log('  PASS  i18n.ts Hebrew size(...) LRI/PDI + NBSP & zero Latin in POI_HE');
+
+  // 3. main.css strengthened .hud-card gradient & .hud-card-caption text-shadow + shiur.css 66px clearance
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    mainCss.includes('rgba(13, 11, 8, 0.90) 0%, rgba(13, 11, 8, 0.80) 76%, rgba(13, 11, 8, 0.24) 100%')
+      && /\.hud-card-caption\s*\{[^}]*text-shadow:/.test(mainCss),
+    'main.css must strengthen .hud-card gradient (0.90, 0.80, 0.24) and add text-shadow to .hud-card-caption',
+  );
+  const shiurCss = read('src/styles/shiur.css');
+  assert.equal(
+    (shiurCss.match(/max-height:\s*calc\(100dvh - 66px - env\(safe-area-inset-top\)\);/g) ?? []).length,
+    2,
+    'shiur.css must use 66px top-bar clearance on both landscape .shiur-player rules',
+  );
+  console.log('  PASS  main.css .hud-card scrim/caption shadow & shiur.css 66px landscape clearance');
+
+  // 4. keilimExtraArchaeology.ts: RLI/PDI bidi isolates, feather blend, dark slate bezel + smooth bedrock, sealed Ketef Hinnom patina
+  const archSrc = read('src/builders/keilimExtraArchaeology.ts');
+  assert.ok(
+    archSrc.includes('\\u2067לבית התקיעה לה[—]\\u2069')
+      && archSrc.includes('\\u2067לה[כריז]\\u2069 vs. \\u2067לה[בדיל]\\u2069')
+      && archSrc.includes('readonly feather?: boolean;')
+      && archSrc.includes('...(look.feather ? { transparent: true, depthWrite: false } : {}),')
+      && archSrc.includes('feather: true'),
+    'keilimExtraArchaeology.ts must use RLI/PDI bidi isolates and feather: true inscription blend on trumpeting_stone_studio',
+  );
+  assert.ok(
+    archSrc.includes('const bedrock = b.std({ color: 0xa48d6b, roughness: 0.95, metalness: 0, flatShading: false });')
+      && archSrc.includes('const frameStone = b.std({ color: 0x3b3a38, roughness: 0.76, metalness: 0.08 });'),
+    'keilimExtraArchaeology.ts must use smooth bedrock and dark slate bezel on shiloach_inscription',
+  );
+  const ketefBlock = archSrc.match(/function buildKetefHinnomScrolls[\s\S]*?\n\}/);
+  assert.ok(
+    ketefBlock
+      && ketefBlock[0].includes('patinaMap')
+      && ketefBlock[0].includes('patinaRough')
+      && ketefBlock[0].includes('strictly sealed ends')
+      && !/fillText|Carving|יהוה|YHVH/i.test(ketefBlock[0]),
+    'buildKetefHinnomScrolls must remain strictly rolled & sealed with antique silver patina and zero exposed text or Shem Hashem',
+  );
+  console.log('  PASS  keilimExtraArchaeology.ts bidi isolates, feather blend, Shiloach frame/bedrock & sealed Ketef Hinnom patina');
+
+  // 5. keilimInspector.ts: tzitzCord, trumpetSilver, kalpi_collar warm wood clone with TB_NO_POINT_LIGHTS
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  assert.ok(
+    keilimSrc.includes('const tzitzCord = ctx.finish(')
+      && keilimSrc.includes('const trumpetSilver = ctx.finish(')
+      && keilimSrc.includes("if (id === 'kalpi_goralos' && info.id === 'kalpi_collar')")
+      && keilimSrc.includes('copy.color.setHex(0xb89060);')
+      && keilimSrc.includes("copy.defines = { ...orig.defines, TB_NO_POINT_LIGHTS: '' };"),
+    'keilimInspector.ts must include tzitzCord, trumpetSilver, and kalpi_collar warm wood clone with TB_NO_POINT_LIGHTS',
+  );
+  assert.equal((keilimSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'keilimInspector.ts must add zero PointLights');
+  console.log('  PASS  keilimInspector.ts tzitzCord, trumpetSilver & kalpi_collar warm wood clone (TB_NO_POINT_LIGHTS)');
+
+  // 6. scene.ts: ContactShadePass non-contact & distance prepass culling, zero added PointLights, Safari guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('function isNonContactObject(')
+      && sceneSrc.includes('private readonly cachedCullable: THREE.Mesh[] = [];')
+      && sceneSrc.includes('CONTACT_BOX_PADDED')
+      && sceneSrc.includes('const isWebKit =')
+      && sceneSrc.includes('const SAFARI_PIXEL_RATIO_CAP:')
+      && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
+    'scene.ts ContactShadePass must include cachedCullable & isNonContactObject while keeping Safari guards intact',
+  );
+  assert.equal((sceneSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'scene.ts must add zero PointLights');
+  console.log('  PASS  scene.ts ContactShadePass culling, zero PointLights & Safari guards intact');
+
+  // 7. changelog.ts Pass #53 top bullet (EN + 100% pure Hebrew)
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
+  assert.ok(v150.en[0].startsWith('Pass #53:'), 'Top EN bullet must start with Pass #53:');
+  assert.ok(v150.he[0].startsWith('סבב 53:'), 'Top HE bullet must start with סבב 53:');
+  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #53 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #53 top bullet present (EN + 100% pure Hebrew)');
 }
 
 async function checkPass21(vite) {
@@ -6747,6 +6858,7 @@ async function main() {
     await checkPass50(vite);
     await checkPass51(vite);
     await checkPass52(vite);
+    await checkPass53(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

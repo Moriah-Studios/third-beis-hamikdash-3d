@@ -429,6 +429,7 @@ class ArchaeologyBuild {
     return this.std({
       map, bumpMap: bump, bumpScale, roughness: look.roughness ?? 0.86, metalness: look.metalness ?? 0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      ...(look.feather ? { transparent: true, depthWrite: false } : {}),
     });
   }
 
@@ -550,6 +551,8 @@ interface Look {
   readonly loss?: RGB;
   readonly roughness?: number;
   readonly metalness?: number;
+  /** Softly feather outer border alpha so decal matches surrounding stone with zero visible seam. */
+  readonly feather?: boolean;
 }
 
 interface TextOptions {
@@ -743,7 +746,14 @@ class Carving {
         colour[k] = Math.round(255 * clamp01((r0 * keep + gr * inCut * 0.85 * (1 - l * 0.6) + lr * l * 0.6) * shade));
         colour[k + 1] = Math.round(255 * clamp01((g0 * keep + gg * inCut * 0.85 * (1 - l * 0.6) + lg * l * 0.6) * shade));
         colour[k + 2] = Math.round(255 * clamp01((b0 * keep + gb * inCut * 0.85 * (1 - l * 0.6) + lb * l * 0.6) * shade));
-        colour[k + 3] = 255;
+        if (look.feather) {
+          const u = x / (w - 1);
+          const v = y / (h - 1);
+          const edge = smooth(0, 0.04, Math.min(u, 1 - u)) * smooth(0, 0.14, Math.min(v, 1 - v));
+          colour[k + 3] = Math.round(255 * clamp01(Math.max(edge, inCut, l)));
+        } else {
+          colour[k + 3] = 255;
+        }
         const hb = Math.round(255 * clamp01(0.7 + height[i]! * 0.6));
         bump[k] = hb;
         bump[k + 1] = hb;
@@ -949,9 +959,9 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
 
 function buildShiloach(b: ArchaeologyBuild): Layout {
   const rockColour: RGB = [0.8, 0.73, 0.6];
-  const bedrock = b.std({ color: 0xa48d6b, roughness: 0.96, metalness: 0, flatShading: true });
+  const bedrock = b.std({ color: 0xa48d6b, roughness: 0.95, metalness: 0, flatShading: false });
   const tablet = b.stone(0xcfbd99, 0.86);
-  const frameStone = b.stone(0xe2d6bd, 0.8);
+  const frameStone = b.std({ color: 0x3b3a38, roughness: 0.76, metalness: 0.08 });
   const iron = b.metal(0x34302c, 0.62, 0.7);
   const haft = b.std({ color: 0x6e4c2c, roughness: 0.8, metalness: 0 });
 
@@ -974,8 +984,8 @@ function buildShiloach(b: ArchaeologyBuild): Layout {
       'החוצבים חצבו בסלע שמתחת לעיר דוד משני הקצוות בבת אחת. גוש הסלע המחוספס מייצג את דופן הנקבה; צורתו להמחשה.'),
     shiloachCitation, [0, 0, -0.35], false));
   {
-    const block = new THREE.BoxGeometry(WALL.w, WALL.h, WALL.d, 24, 18, 4);
-    weather(block, 0.05, 3.4, 17, (_x, y, z) => (z > WALL.d / 2 - 0.01 && Math.abs(y) < TABLET.h / 2 + 0.06 ? 0.25 : 1));
+    const block = new THREE.BoxGeometry(WALL.w, WALL.h, WALL.d, 32, 24, 6);
+    weather(block, 0.04, 3.0, 17, (_x, y, z) => (z > WALL.d / 2 - 0.01 && Math.abs(y) < TABLET.h / 2 + 0.06 ? 0.22 : 1));
     mesh(rock, bedrock, block, [0, WALL.y + WALL.h / 2, 0]);
   }
 
@@ -1215,7 +1225,8 @@ function buildGoldBell(b: ArchaeologyBuild): Layout {
 // ---------------------------------------------------------------------------
 
 function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
-  const stoneColour: RGB = [0.87, 0.8, 0.66];
+  // Exact normalized sRGB match to surrounding dressed boss limestone (0xdcc9a4) so no dark patch appears.
+  const stoneColour: RGB = [220 / 255, 201 / 255, 164 / 255];
   const limestone = b.stone(0xdcc9a4, 0.86);
   const niche = b.stone(0xc9b58e, 0.92);
   const paving = b.stone(0xbfae8f, 0.9);
@@ -1224,7 +1235,18 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
   const carving = new Carving(1536, 240);
   // Exact surviving broken-edge text: stops cleanly after לה (no conjectural letters carved on the stone).
   carving.text(['לבית התקיעה לה'], { glyphs: SQUARE_HEBREW, rtl: true, margin: 20, aspect: 1.05, pen: 0.36, tracking: 1.0, ascent: 7.2, descent: 1.8, leading: 0, seed: 13 });
-  const inscribed = b.carved(carving, { tone: limestoneTone(stoneColour, 21, 0.05), groove: [0.4, 0.33, 0.24], loss: [0.7, 0.64, 0.52] }, 2.6);
+  const clouds = gridded(96, (u, v) => fbm2(u * 5, v * 5, 21));
+  const wobble = gridded(128, (u, v) => noise2(u * 9, v * 9, 21));
+  const matchedTone: Look['tone'] = (u, v, out) => {
+    const edge = smooth(0, 0.08, Math.min(u, 1 - u)) * smooth(0, 0.2, Math.min(v, 1 - v));
+    const cloud = 1 + edge * 0.016 * clouds(u, v);
+    const tool = 1 - edge * 0.012 * Math.max(0, Math.sin((u * 0.8 + v) * 260 + 3 * wobble(u, v))) ** 6;
+    const k = cloud * tool;
+    out[0] = stoneColour[0] * k;
+    out[1] = stoneColour[1] * k;
+    out[2] = stoneColour[2] * k;
+  };
+  const inscribed = b.carved(carving, { tone: matchedTone, groove: [0.4, 0.33, 0.24], loss: [0.7, 0.64, 0.52], feather: true }, 2.6);
 
   const STREET = 0.1;
   const L = 1.9;
@@ -1267,7 +1289,7 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
   }
 
   const text = b.part(partInfo('hebrew_inscription',
-    label('Hebrew Inscription · לבית התקיעה לה[—]\u200F', 'הכתובת ״לבית התקיעה לה[—]״'),
+    label('Hebrew Inscription · \u2067לבית התקיעה לה[—]\u2069', 'הכתובת ״לבית התקיעה לה[—]״'),
     label('Breaks cleanly after לה', 'נשברת בדיוק אחרי האותיות לה'),
     label('“To the place of trumpeting to …”. The surviving inscription breaks cleanly right after the two letters לה. Zero conjectural letters are carved onto the stone itself; compare the two scholarly proposals on the side-by-side plaques below.',
       '״לבית התקיעה לה[—]״. הכתובת ששרדה נשברת מיד אחרי שתי האותיות לה. אף אות משוערת אינה חקוקה על האבן עצמה; ניתן להשוות בין שתי ההשלמות המחקריות על הלוחות שלפניה.'),
@@ -1280,7 +1302,7 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
 
   // Side-by-side scholarly comparison plaques (Mazar: להכריז vs Demsky: להבדיל)
   const comparison = b.part(partInfo('scholarly_comparison',
-    label('Scholarly Comparison · לה[כריז] vs. לה[בדיל]', 'השוואת קריאות · ״לה[כריז]״ מול ״לה[בדיל]״'),
+    label('Scholarly Comparison · \u2067לה[כריז]\u2069 vs. \u2067לה[בדיל]\u2069', 'השוואת קריאות · ״לה[כריז]״ מול ״לה[בדיל]״'),
     label('Two comparative museum plaques', 'שני לוחות השוואה מוזיאוניים'),
     label('Left plaque — B. Mazar (1970): לבית התקיעה לה[כריז], “to the place of trumpeting to [proclaim]”. Right plaque — A. Demsky (1986, citing Sukkah 53b & Shabbos 35b): לבית התקיעה לה[בדיל], “to the place of trumpeting to [distinguish between holy and weekday]”.',
       'לוח ראשון — בנימין מזר (1970): ״לבית התקיעה לה[כריז]״. לוח שני — אהרן דמסקי (1986, על פי סוכה נ״ג ע״ב ושבת ל״ה ע״ב): ״לבית התקיעה לה[בדיל]״ בין קודש לחול.'),
@@ -1317,8 +1339,8 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
       return b.std({ map: tex, roughness: 0.72, metalness: 0.05 });
     };
     const plaques: readonly [number, string, string, string][] = [
-      [-0.36, 'Mazar (1970) · מזר', 'לבית התקיעה לה[כריז]', 'to proclaim · להכריז'],
-      [0.36, 'Demsky (1986) · דמסקי', 'לבית התקיעה לה[בדיל]', 'to distinguish · להבדיל (Sukkah 53b)'],
+      [-0.36, 'Mazar (1970) · \u2067מזר\u2069', 'לבית התקיעה לה[כריז]', 'to proclaim · \u2067להכריז\u2069'],
+      [0.36, 'Demsky (1986) · \u2067דמסקי\u2069', 'לבית התקיעה לה[בדיל]', 'to distinguish · \u2067להבדיל\u2069 (Sukkah 53b)'],
     ];
     for (const [px, heading, reading, gloss] of plaques) {
       const mount = at(comparison, [px, STREET + 0.085, zf + 0.34]);
@@ -1693,10 +1715,56 @@ function buildMenorahGraffito(b: ArchaeologyBuild): Layout {
 // ---------------------------------------------------------------------------
 
 function buildKetefHinnomScrolls(b: ArchaeologyBuild): Layout {
-  // Brushed tarnished pure-silver material (99% Ag, strictly sealed ends, NO unrolled foil or Divine Name glyphs)
-  const silverOuter = b.metal(0xc9ccd0, 0.36, 0.85);
-  const silverInner = b.metal(0xa4a8ae, 0.48, 0.82);
-  const silverSeal = b.metal(0x8a8e94, 0.56, 0.78);
+  // Ancient tarnished pure-silver patina (99% Ag, strictly sealed ends, NO unrolled foil, NO text, NO Divine Name glyphs).
+  let patinaMap: THREE.DataTexture | undefined;
+  let patinaRough: THREE.DataTexture | undefined;
+  {
+    const w = 256;
+    const h = 128;
+    const col = new Uint8Array(w * h * 4);
+    const rgh = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1);
+      // Slight darkening toward the crimped/oxidized sealed ends
+      const endTarnish = 0.86 + 0.14 * Math.sin(v * Math.PI);
+      for (let x = 0; x < w; x++) {
+        const u = x / w;
+        const a = u * Math.PI * 2;
+        const n1 = fbm2(Math.cos(a) * 2.2 + 4, v * 4.5 + Math.sin(a) * 2.2, 31);
+        const n2 = fbm2(Math.cos(a) * 7.0 + 11, v * 12.0 + Math.sin(a) * 7.0, 47);
+        const band = 0.04 * Math.sin(v * 34 + n1 * 2.5);
+        const tone = clamp01((0.92 + 0.12 * n1 + 0.06 * n2 + band) * endTarnish);
+        const k = (y * w + x) * 4;
+        col[k] = Math.round(tone * 246);
+        col[k + 1] = Math.round(tone * 241);
+        col[k + 2] = Math.round(tone * 231);
+        col[k + 3] = 255;
+        const rv = Math.round(255 * clamp01(0.42 + 0.14 * (0.5 - n1 * 0.5) + 0.06 * (1 - endTarnish) / 0.14));
+        rgh[k] = rv;
+        rgh[k + 1] = rv;
+        rgh[k + 2] = rv;
+        rgh[k + 3] = 255;
+      }
+    }
+    patinaMap = b.ownTexture(new THREE.DataTexture(col, w, h, THREE.RGBAFormat, THREE.UnsignedByteType));
+    patinaMap.colorSpace = THREE.SRGBColorSpace;
+    patinaMap.wrapS = THREE.RepeatWrapping;
+    patinaMap.wrapT = THREE.ClampToEdgeWrapping;
+    patinaMap.generateMipmaps = true;
+    patinaMap.minFilter = THREE.LinearMipmapLinearFilter;
+    patinaMap.needsUpdate = true;
+
+    patinaRough = b.ownTexture(new THREE.DataTexture(rgh, w, h, THREE.RGBAFormat, THREE.UnsignedByteType));
+    patinaRough.colorSpace = THREE.NoColorSpace;
+    patinaRough.wrapS = THREE.RepeatWrapping;
+    patinaRough.wrapT = THREE.ClampToEdgeWrapping;
+    patinaRough.generateMipmaps = true;
+    patinaRough.minFilter = THREE.LinearMipmapLinearFilter;
+    patinaRough.needsUpdate = true;
+  }
+  const silverOuter = b.std({ color: 0xb8b4ac, map: patinaMap, roughnessMap: patinaRough, roughness: 0.96, metalness: 0.80, envMapIntensity: 0.78 });
+  const silverInner = b.std({ color: 0x98938b, map: patinaMap, roughness: 0.54, metalness: 0.76, envMapIntensity: 0.68 });
+  const silverSeal = b.std({ color: 0x7e7970, roughness: 0.62, metalness: 0.72, envMapIntensity: 0.6 });
   const brass = b.metal(0xc2a15b, 0.35, 0.86);
   const mountMat = b.std({ color: 0x2c2e33, roughness: 0.9, metalness: 0.02 });
   const linenPad = b.std({ color: 0x3b3d44, roughness: 0.94, metalness: 0 });

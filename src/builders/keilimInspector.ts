@@ -2923,24 +2923,29 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     ink.fillText('קדש לה׳', 256, 74);
     const engraving = ctx.ownTexture(new THREE.CanvasTexture(label));
     engraving.colorSpace = THREE.SRGBColorSpace;
-    chasedPlate = ctx.finish({ map: engraving, metalness: 0.68, roughness: 0.32 });
+    chasedPlate = ctx.finish({ map: engraving, metalness: 0.56, roughness: 0.28, emissive: 0x3b2606, emissiveIntensity: 0.22 });
   }
+  // Slightly softer natural dyed-wool cord so the golden Tzitz gleams clearly beneath the Mitznefes.
+  const tzitzCord = ctx.finish({ color: 0x3b6088, roughness: 0.9, metalness: 0 });
   const angle = 1.29;
-  // Back the engraving with a solid curved band so it reads from either side.
+  const tzitzY = 3.392;
+  const tzitzIn = 0.223;
+  const tzitzOut = 0.231;
+  // Back the engraving with a solid curved band seated on the forehead below the Mitznefes (Zevachim 19a).
   const backing = new THREE.LatheGeometry(
-    [[0.208, -1 / 24], [0.216, -1 / 24], [0.216, 1 / 24], [0.208, 1 / 24], [0.208, -1 / 24]]
+    [[tzitzIn, -1 / 24], [tzitzOut, -1 / 24], [tzitzOut, 1 / 24], [tzitzIn, 1 / 24], [tzitzIn, -1 / 24]]
       .map(([x, y]) => new THREE.Vector2(x, y)), 48, -angle, 2 * angle);
-  mesh(plate, gold, backing, [0, 3.403, 0]);
-  mesh(plate, chasedPlate, new THREE.CylinderGeometry(0.217, 0.217, 2 / 24, 48, 1, true, -angle, 2 * angle), [0, 3.403, 0]);
+  mesh(plate, gold, backing, [0, tzitzY, 0]);
+  mesh(plate, chasedPlate, new THREE.CylinderGeometry(tzitzOut + 0.001, tzitzOut + 0.001, 2 / 24, 48, 1, true, -angle, 2 * angle), [0, tzitzY, 0]);
   for (const s of sides) {
     const line = Array.from({ length: 28 }, (_, i): Vec3 => {
       const a = angle * (i / 13.5 - 1);
-      return [0.217 * Math.sin(a), 3.403 + s / 24, 0.217 * Math.cos(a)];
+      return [(tzitzOut + 0.001) * Math.sin(a), tzitzY + s / 24, (tzitzOut + 0.001) * Math.cos(a)];
     });
     tube(plate, gold, line, 0.007, 40);
-    tube(plate, blue, [[s * 0.207, 3.4, 0.061], [s * 0.195, 3.406, -0.108], [0, 3.389, -0.22]], 0.016);
+    tube(plate, tzitzCord, [[s * 0.221, tzitzY - 0.002, 0.065], [s * 0.198, tzitzY + 0.004, -0.108], [0, tzitzY - 0.012, -0.22]], 0.016);
   }
-  tube(plate, blue, [[0, 3.44, 0.216], [0, 3.57, 0.297], [0, 3.786, 0.159], [0, 3.815, 0], [0, 3.71, -0.249], [0, 3.389, -0.22]], 0.014, 40);
+  tube(plate, tzitzCord, [[0, tzitzY + 0.038, tzitzOut], [0, 3.57, 0.299], [0, 3.786, 0.159], [0, 3.815, 0], [0, 3.71, -0.249], [0, tzitzY - 0.012, -0.22]], 0.014, 40);
 
   // Thread-Ply & Natural Dye Swatch Board (6 / 12 / 24 / 28-ply, Yoma 71b–72a; Klei HaMikdash 8–9)
   const board = at(part('thread_ply_board'), [1.3, 0, 0.26]);
@@ -3007,13 +3012,15 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     oval(board, swatchMat, [dx, 0.112, 0.135], [0.048, 0.018, 0.048], 14);
   });
 
-  return { pos: new THREE.Vector3(1.12, 1.48, 4.02), target: new THREE.Vector3(0.22, 0.92, 0), radius: 1.24 };
+  return { pos: new THREE.Vector3(1.12, 1.6, 4.08), target: new THREE.Vector3(0.22, 0.94, 0), radius: 1.24 };
 }
 
 
 function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
   const part = studioParts(ctx, 'chatzotzros_instruments');
   const { pureGold: gold, lebanonCedar: cedar, corinthianBronze: bronze, silverVessel: silver } = ctx.materials;
+  // Burnished hammered silver tuned so concave trumpet bells do not catch a glazed blue sky/dome cast.
+  const trumpetSilver = ctx.finish({ color: 0xdfe0dc, metalness: 0.88, roughness: 0.3, envMapIntensity: 0.42 });
   const stand = ctx.display;
   const ebony = ctx.finish({ color: 0x271714, roughness: 0.47 });
   const vellum = ctx.finish({ color: 0xe5be83, roughness: 0.77 });
@@ -3035,13 +3042,13 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
     const trumpet = at(part('chatzotzros'), [x, 0.512, -0.36]);
     trumpet.rotation.z = -s * 0.055;
     trumpet.rotation.x = 0.117;
-    turned(trumpet, silver, origin, [
+    turned(trumpet, trumpetSilver, origin, [
       [0.018, 0], [0.067, 0], [0.068, 0.03], [0.043, 0.108], [0.04, 0.95], [0.049, 1.28],
       [0.066, 1.51], [0.098, 1.71], [0.155, 1.86], [0.23, 1.95], [0.24, 1.983],
       [0.217, 1.98], [0.14, 1.875], [0.086, 1.73], [0.052, 1.54], [0.028, 1.26], [0.018, 0],
     ], 64);
     for (const [y, r] of [[0.138, 0.042], [0.189, 0.042], [1.247, 0.05], [1.28, 0.051], [1.77, 0.12], [1.978, 0.236]]) {
-      ring(trumpet, silver, [0, y, 0], r, 0.009, 'y', 8, 40);
+      ring(trumpet, trumpetSilver, [0, y, 0], r, 0.009, 'y', 8, 40);
     }
   }
 
@@ -4052,6 +4059,25 @@ export function createKeilimInspector(
                 }
                 fabric[slot] = repeated;
               }
+            });
+          }
+          if (id === 'kalpi_goralos' && info.id === 'kalpi_collar') {
+            let liftedCollarWood: THREE.MeshStandardMaterial | null = null;
+            solids.traverse((node) => {
+              if (!(node instanceof THREE.Mesh) || Array.isArray(node.material) || !isStandard(node.material)) return;
+              if (node.material.name !== 'Dark wood') return;
+              if (!liftedCollarWood) {
+                const orig = node.material;
+                const copy = orig.clone();
+                copy.onBeforeCompile = orig.onBeforeCompile;
+                copy.customProgramCacheKey = orig.customProgramCacheKey;
+                copy.userData = { ...orig.userData };
+                copy.defines = { ...orig.defines, TB_NO_POINT_LIGHTS: '' };
+                copy.color.setHex(0xb89060);
+                ownedMaterials.push(copy);
+                liftedCollarWood = copy;
+              }
+              node.material = liftedCollarWood;
             });
           }
           parts.push({ info, root, amosGroup: solids, mats: [] });

@@ -2213,6 +2213,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const CONTACT_BOX = new THREE.Box3(
   new THREE.Vector3(-190, APPROACH_LEVEL - 42, -260),
   new THREE.Vector3(155, 112 * AMAH, 270));
+const CONTACT_BOX_PADDED = CONTACT_BOX.clone().expandByScalar(2);
 
 const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'sky',
@@ -2222,12 +2223,28 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'existing-chuldah-sconces',
   'existing-herodian-walls',
   'distant-figures-batch',
+  'distant-era-figures-batch',
+  'kohanim-contact-shadows',
+  'har-habayis-life',
+  'body-shadow',
+  'living-shadow-caster',
   'olives-near',
   'olives-far',
   'cypress-near',
   'cypress-far',
   'outcrops',
 ]);
+
+function isNonContactObject(object: THREE.Object3D): boolean {
+  const { name } = object;
+  if (!name) return false;
+  if (NON_CONTACT_NAMES.has(name)) return true;
+  return name.startsWith('har-habayis-far:')
+    || name.startsWith('har-habayis-tiny:')
+    || name.startsWith('har-habayis target:')
+    || name.startsWith('era-shadow')
+    || name.endsWith(': shadow');
+}
 
 /**
  * Ground-truth ambient occlusion, fitted to this scene:
@@ -2266,6 +2283,11 @@ class ContactShadePass extends GTAOPass {
   private readonly transparentSet = new Set<THREE.Object3D>();
   private readonly cachedNonContact: THREE.Object3D[] = [];
   private readonly nonContactSet = new Set<THREE.Object3D>();
+  private readonly cachedCullable: THREE.Mesh[] = [];
+  private readonly cullableSet = new Set<THREE.Mesh>();
+  private readonly tmpCamPos = new THREE.Vector3();
+  private readonly tmpObjPos = new THREE.Vector3();
+  private readonly tmpSphere = new THREE.Sphere();
   private transparentsDirty = true;
   private resolutionScale = 0.5;
 
@@ -2279,27 +2301,40 @@ class ContactShadePass extends GTAOPass {
 
   /** Incrementally register a newly added scene object if it is transparent, writes no depth, or lies outside CONTACT_BOX. */
   trackObject(object: THREE.Object3D): void {
-    if (NON_CONTACT_NAMES.has(object.name) && !this.nonContactSet.has(object)) {
-      this.nonContactSet.add(object);
-      this.cachedNonContact.push(object);
+    if (isNonContactObject(object)) {
+      if (!this.nonContactSet.has(object)) {
+        this.nonContactSet.add(object);
+        this.cachedNonContact.push(object);
+      }
+      return;
     }
-    const material = (object as THREE.Mesh).material;
+    const mesh = object as THREE.Mesh;
+    const material = mesh.material;
     if (!material) return;
     const first = Array.isArray(material) ? material[0] : material;
-    if (first && (first.transparent || !first.depthWrite) && !this.transparentSet.has(object)) {
-      this.transparentSet.add(object);
-      this.cachedTransparents.push(object);
+    if (first && (first.transparent || !first.depthWrite)) {
+      if (!this.transparentSet.has(object)) {
+        this.transparentSet.add(object);
+        this.cachedTransparents.push(object);
+      }
+      return;
+    }
+    if (mesh.isMesh && !this.cullableSet.has(mesh)) {
+      this.cullableSet.add(mesh);
+      this.cachedCullable.push(mesh);
     }
   }
 
-  /** Remove an object subtree from the transparent & non-contact caches so detached meshes can be GC'd. */
+  /** Remove an object subtree from the transparent, non-contact & cullable caches so detached meshes can be GC'd. */
   untrackObject(root: THREE.Object3D): void {
-    if (this.transparentSet.size === 0 && this.nonContactSet.size === 0) return;
+    if (this.transparentSet.size === 0 && this.nonContactSet.size === 0 && this.cullableSet.size === 0) return;
     let removedTransparent = false;
     let removedNonContact = false;
+    let removedCullable = false;
     root.traverse((object) => {
       if (this.transparentSet.delete(object)) removedTransparent = true;
       if (this.nonContactSet.delete(object)) removedNonContact = true;
+      if ((object as THREE.Mesh).isMesh && this.cullableSet.delete(object as THREE.Mesh)) removedCullable = true;
     });
     if (removedTransparent) {
       let write = 0;
@@ -2316,6 +2351,14 @@ class ContactShadePass extends GTAOPass {
         if (this.nonContactSet.has(obj)) this.cachedNonContact[write++] = obj;
       }
       this.cachedNonContact.length = write;
+    }
+    if (removedCullable) {
+      let write = 0;
+      for (let i = 0; i < this.cachedCullable.length; i++) {
+        const obj = this.cachedCullable[i]!;
+        if (this.cullableSet.has(obj)) this.cachedCullable[write++] = obj;
+      }
+      this.cachedCullable.length = write;
     }
   }
 
@@ -2356,12 +2399,14 @@ class ContactShadePass extends GTAOPass {
     renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
     deltaTime: number, maskActive: boolean,
   ): void {
-    const { hidden, cachedTransparents, transparentSet, cachedNonContact, nonContactSet } = this;
+    const { hidden, cachedTransparents, transparentSet, cachedNonContact, nonContactSet, cachedCullable, cullableSet } = this;
     if (this.transparentsDirty) {
       cachedTransparents.length = 0;
       transparentSet.clear();
       cachedNonContact.length = 0;
       nonContactSet.clear();
+      cachedCullable.length = 0;
+      cullableSet.clear();
       this.scene.traverse((object) => { this.trackObject(object); });
       this.transparentsDirty = false;
     }
@@ -2393,6 +2438,45 @@ class ContactShadePass extends GTAOPass {
       }
     }
     cachedNonContact.length = writeNonContact;
+    // Skip distant, tiny, or out-of-clip-box meshes from the GTAO normal/depth prepass.
+    // Screen-space GTAO only samples within 0.9 m inside CONTACT_BOX, so distant props contribute zero visible AO.
+    const camPos = this.camera.getWorldPosition(this.tmpCamPos);
+    const camInsideMount = CONTACT_BOX.containsPoint(camPos);
+    let writeCullable = 0;
+    for (let i = 0; i < cachedCullable.length; i++) {
+      const mesh = cachedCullable[i]!;
+      if (!this.isConnected(mesh)) {
+        cullableSet.delete(mesh);
+        continue;
+      }
+      cachedCullable[writeCullable++] = mesh;
+      if (!mesh.visible || !mesh.parent) continue;
+      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+        mesh.getWorldPosition(this.tmpObjPos);
+        if (this.tmpObjPos.distanceToSquared(camPos) > 22 * 22) {
+          mesh.visible = false;
+          hidden.push(mesh);
+        }
+        continue;
+      }
+      const localSphere = (mesh as THREE.InstancedMesh).isInstancedMesh
+        ? (mesh as THREE.InstancedMesh).boundingSphere
+        : mesh.geometry?.boundingSphere;
+      if (!localSphere) continue;
+      const ws = this.tmpSphere.copy(localSphere).applyMatrix4(mesh.matrixWorld);
+      const r = ws.radius;
+      if (!CONTACT_BOX_PADDED.intersectsSphere(ws)) {
+        mesh.visible = false;
+        hidden.push(mesh);
+        continue;
+      }
+      const closestDist = Math.max(0, ws.center.distanceTo(camPos) - r);
+      if ((r < 2.5 && closestDist > 42) || (r < 8.0 && closestDist > 75) || (camInsideMount && closestDist > 120)) {
+        mesh.visible = false;
+        hidden.push(mesh);
+      }
+    }
+    cachedCullable.length = writeCullable;
     // The sun's shadow map of this frame is ready. Do not draw it again for the depth picture.
     const { autoUpdate, needsUpdate } = renderer.shadowMap;
     renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
@@ -2415,6 +2499,8 @@ class ContactShadePass extends GTAOPass {
     this.transparentSet.clear();
     this.cachedNonContact.length = 0;
     this.nonContactSet.clear();
+    this.cachedCullable.length = 0;
+    this.cullableSet.clear();
     this.hidden.length = 0;
     super.dispose();
     this.gtaoMaterial.dispose();
