@@ -528,7 +528,9 @@ function engraved(text: string, gold: boolean): THREE.MeshStandardMaterial {
   draw();
   // Draw again once the Hebrew font of the page has arrived.
   document.fonts?.load(`700 250px ${font}`, text).then(draw, () => undefined);
-  return new THREE.MeshStandardMaterial({ name: `goral ${text}`, map, bumpMap, bumpScale: 2.4, metalness: gold ? 0.92 : 0, roughness: gold ? 0.27 : 0.55 });
+  const goralMat = new THREE.MeshStandardMaterial({ name: `goral ${text}`, map, bumpMap, bumpScale: 2.4, metalness: gold ? 0.92 : 0, roughness: gold ? 0.27 : 0.55 });
+  goralMat.defines = { TB_NO_POINT_LIGHTS: '' };
+  return goralMat;
 }
 
 /** The box for the lots on its stand, with both lots on view at its foot. */
@@ -628,10 +630,12 @@ const WHITENING = 4;
 /** Dyed wool with the weave of the Me'il. */
 function woolMaterial(materials: MaterialLibrary, name: string, vertexColors: boolean): THREE.MeshPhysicalMaterial {
   const weave = materials.meilTecheiles;
-  return new THREE.MeshPhysicalMaterial({
+  const woolMat = new THREE.MeshPhysicalMaterial({
     name, vertexColors, color: CRIMSON, normalMap: weave.normalMap, normalScale: weave.normalScale.clone(),
     roughness: 0.84, metalness: 0, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color(0xff9a8c), side: THREE.DoubleSide,
   });
+  woolMat.defines = { TB_NO_POINT_LIGHTS: '' };
+  return woolMat;
 }
 
 /** Where the wool hangs: half the distance between its hooks, the plane before the wall, and the height of the hooks. */
@@ -1592,6 +1596,7 @@ interface RiteMaterials {
 function riteMaterials(materials: MaterialLibrary): RiteMaterials {
   const weave = materials.tashbetzLinen;
   const ember = new THREE.MeshStandardMaterial({ name: 'machtah coals', vertexColors: true, roughness: 0.94, emissive: 0xff5212, emissiveIntensity: 3.4 });
+  ember.defines = { TB_NO_POINT_LIGHTS: '' };
   ember.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_fragment>', 'diffuseColor.rgb = mix( vec3( 0.022, 0.018, 0.016 ), vec3( 0.34, 0.315, 0.29 ), vColor.g );')
@@ -2490,6 +2495,7 @@ function worshiper(bowing: boolean, modern = false): THREE.BufferGeometry {
 /** The dye is for the garments alone. Each breath has its own phase, with no per-frame CPU work. */
 function congregationMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
   const cloth = new THREE.MeshStandardMaterial({ name: 'congregation linen', vertexColors: true, roughness: 0.92 });
+  cloth.defines = { TB_NO_POINT_LIGHTS: '' };
   cloth.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uTime;
     shader.vertexShader = shader.vertexShader
@@ -2984,9 +2990,13 @@ export function buildAvodahSequences(
   };
 
   const wool = woolMaterial(materials, 'crimson wool', true);
+  const coatMat = new THREE.MeshPhysicalMaterial({ name: 'hide', vertexColors: true, roughness: 0.62, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x9a6a48) });
+  coatMat.defines = { TB_NO_POINT_LIGHTS: '' };
+  const hornMat = new THREE.MeshPhysicalMaterial({ name: 'horn', vertexColors: true, roughness: 0.36, clearcoat: 0.45, clearcoatRoughness: 0.25 });
+  hornMat.defines = { TB_NO_POINT_LIGHTS: '' };
   const beastMaterials: BeastMaterials = {
-    coat: new THREE.MeshPhysicalMaterial({ name: 'hide', vertexColors: true, roughness: 0.62, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x9a6a48) }),
-    horn: new THREE.MeshPhysicalMaterial({ name: 'horn', vertexColors: true, roughness: 0.36, clearcoat: 0.45, clearcoatRoughness: 0.25 }),
+    coat: coatMat,
+    horn: hornMat,
     wool,
   };
   const stock = riteMaterials(materials);

@@ -2982,14 +2982,14 @@ function drawCarriedLamb(m: Model): void {
   const nose = linear(0x3b2a22);
   m.take(wool);
 
-  // Pinched-waist torso with broader shoulder hump, subtle wool-fleece ripples, and warm-ochre belly -> cream dorsal shading.
+  // Pinched-waist torso raised slightly up (+Y) & back (-Z) clear of shoulders and headwraps, with subtle wool-fleece ripples.
   const spine = [
-    v3(-0.48, 2.66, 0.20),
-    v3(-0.35, 2.88, -0.05),
-    v3(-0.14, 2.97, -0.22),
-    v3(0.14, 2.97, -0.21),
-    v3(0.34, 2.83, -0.03),
-    v3(0.45, 2.60, 0.16),
+    v3(-0.48, 2.80, 0.06),
+    v3(-0.35, 3.02, -0.19),
+    v3(-0.14, 3.11, -0.36),
+    v3(0.14, 3.11, -0.35),
+    v3(0.34, 2.97, -0.17),
+    v3(0.45, 2.74, 0.02),
   ];
   const baseRadii = [0.10, 0.19, 0.15, 0.18, 0.15, 0.08];
   const sides = 10;
@@ -3021,7 +3021,7 @@ function drawCarriedLamb(m: Model): void {
 
   // Raised curved neck & head held clear up and slightly outward over the left shoulder for crisp rear & 3/4 silhouette.
   m.limb(
-    [v3(-0.44, 2.74, 0.14), v3(-0.50, 2.86, 0.19), v3(-0.52, 2.84, 0.22)],
+    [v3(-0.44, 2.88, 0.00), v3(-0.50, 3.00, 0.05), v3(-0.52, 2.98, 0.08)],
     [0.105, 0.092, 0.088],
     7,
     (i) => shade(wool, i === 0 ? 0.88 : 0.94),
@@ -3029,22 +3029,22 @@ function drawCarriedLamb(m: Model): void {
   );
   // Cranium + tapered muzzle pointing slightly forward-outward.
   m.limb(
-    [v3(-0.52, 2.85, 0.19), v3(-0.53, 2.83, 0.34), v3(-0.51, 2.74, 0.49)],
+    [v3(-0.52, 2.99, 0.05), v3(-0.53, 2.97, 0.20), v3(-0.51, 2.88, 0.35)],
     [0.092, 0.082, 0.044],
     7,
     (i) => (i === 2 ? blend(shade(wool, 0.78), nose, 0.45) : shade(wool, 0.90)),
     true,
   );
   // Darker nose tip & small side eyes.
-  m.ball(v3(-0.51, 2.73, 0.515), v3(0.026, 0.021, 0.024), nose, 5, 3);
+  m.ball(v3(-0.51, 2.87, 0.375), v3(0.026, 0.021, 0.024), nose, 5, 3);
   for (const s of [-1, 1]) {
-    m.ball(v3(-0.53 + s * 0.068, 2.845, 0.32), 0.016, linear(0x16100c), 4, 2);
+    m.ball(v3(-0.53 + s * 0.068, 2.985, 0.18), 0.016, linear(0x16100c), 4, 2);
     // Wider outward-flared floppy ears (0.048 -> 0.022) unmistakable from rear and 3/4 views.
     m.limb(
       [
-        v3(-0.52 + s * 0.075, 2.875, 0.20),
-        v3(-0.52 + s * 0.175, 2.815, 0.18),
-        v3(-0.52 + s * 0.235, 2.715, 0.16),
+        v3(-0.52 + s * 0.075, 3.015, 0.06),
+        v3(-0.52 + s * 0.175, 2.955, 0.04),
+        v3(-0.52 + s * 0.235, 2.855, 0.02),
       ],
       [0.048, 0.036, 0.022],
       5,
@@ -3054,19 +3054,19 @@ function drawCarriedLamb(m: Model): void {
   }
 
   // Short curled wool tail on the right rump.
-  m.limb([v3(0.43, 2.64, 0.10), v3(0.49, 2.52, 0.12), v3(0.47, 2.43, 0.18)], [0.058, 0.044, 0.028], 5, darkWool, true);
+  m.limb([v3(0.43, 2.78, -0.04), v3(0.49, 2.66, -0.02), v3(0.47, 2.57, 0.04)], [0.058, 0.044, 0.028], 5, darkWool, true);
 
-  // 4 distinct slender legs (pair of forelegs on left shoulder, pair of hind legs on right rump) with dark lower legs & hooves.
+  // 4 distinct slender legs draping forward from the lifted shoulders/rump into the bearer's raised hands.
   for (const [side, xOff, zOff] of [
-    [-1, -0.43, 0.14],
-    [-1, -0.31, 0.19],
-    [1, 0.30, 0.17],
-    [1, 0.41, 0.12],
+    [-1, -0.43, 0.00],
+    [-1, -0.31, 0.05],
+    [1, 0.30, 0.03],
+    [1, 0.41, -0.02],
   ] as const) {
     const handX = side * 0.23 + (Math.abs(xOff) > 0.36 ? side * 0.05 : -side * 0.03);
-    const handZ = zOff + 0.14;
+    const handZ = zOff + 0.28;
     m.limb(
-      [v3(xOff, 2.64, zOff), v3((xOff + handX) * 0.5, 2.46, zOff + 0.10), v3(handX, 2.28, handZ + 0.10)],
+      [v3(xOff, 2.78, zOff), v3((xOff + handX) * 0.5, 2.53, zOff + 0.14), v3(handX, 2.30, handZ + 0.10)],
       [0.052, 0.034, 0.028],
       5,
       (i) => (i === 2 ? hoof : i === 1 ? shade(hoof, 1.35) : shade(darkWool, 0.90)),

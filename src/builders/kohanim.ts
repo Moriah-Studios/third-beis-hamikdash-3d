@@ -4414,7 +4414,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       silver: materials.silverVessel,
       wood: materials.lebanonCedar,
       bronze: materials.corinthianBronze,
-      matte: standard({ name: 'grains', roughness: 0.9 }),
+      matte: noPointLights(standard({ name: 'grains', roughness: 0.9 })),
       ember: noPointLights(standard({ name: 'live-coals', roughness: 0.9, emissive: 0xff4a12, emissiveIntensity: 1.5 })),
     },
   };

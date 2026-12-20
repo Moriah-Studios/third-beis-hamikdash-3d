@@ -19,6 +19,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
+import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS } from '../data/herodianMount';
+import { terrainHeightAt } from '../engine/scene';
 import { mergeRigidParts } from '../engine/visibility';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
@@ -1287,8 +1289,10 @@ function buildBeaconMarker(
     const sampled = standAt(posAmos[0] + dxA, posAmos[2] + dzA);
     const rawDeltaM = (sampled[1] - posAmos[1]) * AMAH;
     maxAbsDelta = Math.max(maxAbsDelta, Math.abs(rawDeltaM));
-    // Follow gentle slopes and Southern Steps risers, but ignore adjacent vertical walls/platforms (>0.65m jump).
-    const deltaM = Math.abs(rawDeltaM) > 0.65 ? 0 : THREE.MathUtils.clamp(rawDeltaM, -0.45, 0.45);
+    // Follow gentle slopes and Southern Steps risers, but ignore adjacent vertical walls/platforms (>0.20 m jump for primary rings).
+    const jumpLimit = isPrimary ? 0.20 : 0.65;
+    const clampLimit = isPrimary ? 0.20 : 0.45;
+    const deltaM = Math.abs(rawDeltaM) > jumpLimit ? 0 : THREE.MathUtils.clamp(rawDeltaM, -clampLimit, clampLimit);
     posAttr.setY(i, deltaM + 0.07);
   }
   posAttr.needsUpdate = true;
@@ -1305,7 +1309,7 @@ function buildBeaconMarker(
     geo.oct(isPrimary ? 0.22 : 0.14),
     isPrimary ? mats.beaconGold : mats.beaconCyan,
   );
-  diamond.position.y = isPrimary ? 2.55 : 2.3;
+  diamond.position.set(0, isPrimary ? 2.38 : 2.3, 0);
   group.add(diamond);
   return { group, ring, diamond };
 }
@@ -1451,11 +1455,14 @@ function buildStationActor(
       const flutist = buildCharacter(mats, geo, 'levi', false);
       flutist.root.position.set(-0.38, 0, 1.65);
       flutist.root.rotation.y = -0.25;
-      flutist.rightArm.rotation.x = -1.25;
-      flutist.leftArm.rotation.x = -1.15;
-      const flute = new THREE.Mesh(geo.cyl(0.015, 0.015, 0.54, 6), mats.wood);
-      flute.rotation.z = Math.PI / 2;
-      flute.position.set(0.16, 0.06, 0.08);
+      // Both hands raised along the reed chalil extending smoothly forward from the lips (~[0, 1.51, 0.11] -> [0, 1.37, 0.62]).
+      flutist.rightArm.rotation.set(-0.88, 0, 0.52);
+      flutist.rightForearm.rotation.set(-1.50, 0, 0);
+      flutist.leftArm.rotation.set(-0.96, 0, -0.36);
+      flutist.leftForearm.rotation.set(-1.10, 0, 0);
+      const flute = new THREE.Mesh(geo.cyl(0.014, 0.016, 0.52, 8), mats.wood);
+      flute.position.set(0.004, 0.007, -0.032);
+      flute.rotation.set(-1.677, -0.70, 0.634);
       flutist.handHold.add(flute);
       g.add(flutist.root);
       break;
@@ -1490,12 +1497,36 @@ function buildStationActor(
       break;
     }
     case 'yk_lavan_screen': {
-      const screen = new THREE.Mesh(geo.box(1.8, 2.1, 0.05), mats.linenWhite);
-      screen.position.set(0, 1.05, 0);
+      // Pleated FrontSide linen screen hung between two vertical cedar side poles held by flanking Kohanim (Yoma 3:4).
+      const sheetGeo = new THREE.BoxGeometry(1.8, 2.02, 0.024, 24, 1, 1);
+      const sheetPos = sheetGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < sheetPos.count; i++) {
+        const sx = sheetPos.getX(i);
+        const pleat = Math.sin((sx / 0.9) * Math.PI * 5) * 0.022 * (1 - Math.pow(Math.abs(sx) / 0.92, 4));
+        sheetPos.setZ(i, sheetPos.getZ(i) + pleat);
+      }
+      sheetPos.needsUpdate = true;
+      sheetGeo.computeVertexNormals();
+      const screen = new THREE.Mesh(sheetGeo, mats.linenWhite);
+      screen.position.set(0, 1.09, 0);
       g.add(screen);
+      const poleGeo = geo.cyl(0.026, 0.028, 2.24, 8);
       for (const s of [-1, 1]) {
+        const pole = new THREE.Mesh(poleGeo, mats.wood);
+        pole.position.set(s * 0.90, 1.12, 0);
+        g.add(pole);
         const k = buildCharacter(mats, geo, 'kohen');
-        k.root.position.set(s * 0.95, 0, 0.12);
+        k.root.position.set(s * 1.06, 0, -0.44);
+        k.root.rotation.y = -s * 0.35;
+        // Inner hand grips upper pole (~y=1.24), outer hand steadies lower pole (~y=1.02).
+        const innerArm = s < 0 ? k.leftArm : k.rightArm;
+        const innerFore = s < 0 ? k.leftForearm : k.rightForearm;
+        const outerArm = s < 0 ? k.rightArm : k.leftArm;
+        const outerFore = s < 0 ? k.rightForearm : k.leftForearm;
+        innerArm.rotation.set(-0.66, 0, s * 0.36);
+        innerFore.rotation.set(-1.0, 0, 0);
+        outerArm.rotation.set(-0.74, 0, -s * 0.20);
+        outerFore.rotation.set(-0.20, 0, 0);
         g.add(k.root);
       }
       break;
@@ -1555,15 +1586,21 @@ function buildStationActor(
       break;
     }
     case 'water_gate_trumpets': {
-      const trumpetGeo = geo.cone(0.08, 0.65, 8);
+      const trumpetGeo = geo.cone(0.08, 0.65, 10);
       for (const s of [-1, 1]) {
         const k = buildCharacter(mats, geo, 'kohen');
-        k.root.position.set(s * 0.8, 0, 0);
+        k.root.position.set(s * 0.85, 0, 0);
+        // Face outward (-Z, north toward the player & open Azarah court).
+        k.root.rotation.y = Math.PI;
+        k.rightArm.rotation.set(-1.20, 0, 0.52);
+        k.rightForearm.rotation.set(-1.40, 0, 0);
+        k.leftArm.rotation.set(-1.52, 0, -0.28);
+        k.leftForearm.rotation.set(-0.70, 0, 0);
+        // Cone apex (mouthpiece) at +Y meets the Kohen's lips; wide bell flares forward and slightly up.
         const trumpet = new THREE.Mesh(trumpetGeo, mats.silver);
-        trumpet.rotation.x = -Math.PI / 2;
-        trumpet.position.set(0, 0.06, 0.35);
+        trumpet.position.set(-0.045, -0.058, -0.078);
+        trumpet.rotation.set(0.729, -0.175, -0.452);
         k.handHold.add(trumpet);
-        k.rightArm.rotation.x = -1.35;
         g.add(k.root);
       }
       break;
@@ -1941,6 +1978,41 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   };
 
   const eraGround = new WalkGround();
+  const southTreads = Array.from({ length: 20 }, (_, idx) => ((idx + 1) % 2 ? 0.68 : 1.14) / AMAH);
+  const southStepFootD = 2.0 + southTreads.reduce((sum, tread) => sum + tread, 0);
+  const southYaw = HERODIAN_WALLS_AMOS.southYaw;
+  const southCos = Math.cos(southYaw);
+  const southSin = Math.sin(southYaw);
+  const doubleGateHalfW = (62 / AMAH) / 2;
+  const doubleGateLandingY = (terrainHeightAt(HERODIAN_WORLD_METERS.doubleGate[0], HERODIAN_WORLD_METERS.doubleGate[1] + 12) + 1.1 + 6.5) / AMAH;
+  const sampleDoubleGateFootLocalY = (u: number): number =>
+    terrainHeightAt(
+      (HERODIAN_AMOS.doubleGate[0] + u * southCos + southStepFootD * southSin) * AMAH,
+      (HERODIAN_AMOS.doubleGate[1] - u * southSin + southStepFootD * southCos) * AMAH,
+    ) / AMAH - doubleGateLandingY;
+  const doubleGateFootLocalY = Math.max(
+    sampleDoubleGateFootLocalY(-doubleGateHalfW),
+    sampleDoubleGateFootLocalY(0),
+    sampleDoubleGateFootLocalY(doubleGateHalfW),
+  ) + 0.18;
+  /** Exact visual flat tread top Y on Herod's Double Gate Southern Steps so figures never sink behind risers. */
+  const southernStepsSurfaceY = (xAmos: number, zAmos: number): number | null => {
+    const dx = xAmos - HERODIAN_AMOS.doubleGate[0];
+    const dz = zAmos - HERODIAN_AMOS.doubleGate[1];
+    const u = dx * southCos - dz * southSin;
+    const d = dx * southSin + dz * southCos;
+    if (Math.abs(u) > doubleGateHalfW || d < 0.1 || d > southStepFootD) return null;
+    if (d <= 2.0) return doubleGateLandingY + 0.02;
+    let cursor = 2.0;
+    for (let i = 1; i <= southTreads.length; i++) {
+      const tread = southTreads[i - 1]!;
+      if (d <= cursor + tread) {
+        return doubleGateLandingY + (i / southTreads.length) * doubleGateFootLocalY + 0.02;
+      }
+      cursor += tread;
+    }
+    return null;
+  };
   const sync = (state: PlaythroughWorldState, rawStandAt: (xAmos: number, zAmos: number) => Vec3): void => {
     clearActors();
     // Guard against cold-start async era loading (bayis_shlishi -> bayis_sheni) where the caller's
@@ -1951,8 +2023,12 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const caller = rawStandAt(xAmos, zAmos);
       if (state.era === 'bayis_shlishi') return caller;
       const expected = eraGround.stand(xAmos, zAmos);
-      if (expected && Math.abs(caller[1] - expected[1]) > 0.5) return expected;
-      return caller;
+      const base = expected && Math.abs(caller[1] - expected[1]) > 0.5 ? expected : caller;
+      if (state.era === 'bayis_sheni') {
+        const stepTop = southernStepsSurfaceY(base[0], base[2]);
+        if (stepTop !== null) return [base[0], stepTop, base[2]];
+      }
+      return base;
     };
     const meta = PLAYTHROUGH_META[state.specId];
     rebuildPlayer(meta.role, state.era, state.props);
@@ -1985,7 +2061,11 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       actor.traverse((obj) => { if (obj.name === 'animalHead') animalHeads.push(obj); });
 
       const ringRadii: readonly [number, number] | undefined =
-        interact.actorKind === 'shiloach_spring' ? [0.62, 0.78] : undefined;
+        interact.actorKind === 'shiloach_spring' ? [0.62, 0.78]
+          : interact.actorKind === 'gate_watch_kohen' ? [0.36, 0.46]
+            : interact.actorKind === 'kiyor_basin' ? [0.56, 0.70]
+              : interact.actorKind === 'yk_lavan_screen' ? [0.72, 0.90]
+                : undefined;
       const beacon = buildBeaconMarker(mats, geo, true, posAmos, standAt, 0, ringRadii);
       root.add(beacon.group);
 
@@ -2154,7 +2234,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const pulse = 1 + Math.sin(elapsed * 3.2) * 0.09 + (isHover ? 0.16 : 0);
       n.beacon.ring.scale.set(pulse, 1, pulse);
       n.beacon.diamond.rotation.y = elapsed * 1.6;
-      n.beacon.diamond.position.y = (n.info.kind === 'station' ? 2.55 : 2.3) + Math.sin(elapsed * 2.8) * 0.12;
+      n.beacon.diamond.position.y = (n.info.kind === 'station' ? 2.38 : 2.3) + Math.sin(elapsed * 2.8) * 0.12;
 
       const isObject = n.info.bystander && (
         n.info.bystander.kind === 'tablet' ||

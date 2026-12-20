@@ -650,7 +650,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: [6, 18],
         autoWalkVia: [[186, 120], [186, 0], [166, 0], [100, 0], [26, 0], [6, 18]],
         interactRadius: 12,
-        storyCamera: camAt(20, 18, -13, 0, 16),
+        // Clear Azarah sightline framing azarah_kohen ([6, 18]) and Mizbeach HaOlah ([-13, 0]).
+        storyCamera: { pos: [16, 16 + 3.6, 28], target: [2, 16 + 2.8, 13], fov: 58 },
       },
       {
         spawnAmos: [168, -4],
@@ -689,7 +690,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
         // The Kiyor stands at (-35, 16.5), south of the full-width Ulam flight (|z| ≤ 12). The station is south-east of it, off its footprint.
-        { spawnAmos: [-25, 24], stationAmos: [-31.5, 19.5], autoWalkVia: [[-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
+        { spawnAmos: [-23, 25], stationAmos: [-31.5, 19.5], autoWalkVia: [[-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
         { spawnAmos: [-31.5, 19.5], stationAmos: [6, 34], autoWalkVia: [[-33, 24], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 44, 2, 36, 16, 58) },
         { spawnAmos: [6, 34], stationAmos: [-30.5, 0], autoWalkVia: SOUTH_AROUND_KEVESH_TO_ULAM, interactRadius: 10, storyCamera: { pos: [-31.0, 16 + 4.5, 12.5], target: [-32.5, 16 + 4.0, -1], fov: 56 } },
         { spawnAmos: [-30.5, 0], stationAmos: [-93.5, 0], autoWalkVia: [[-45, 0], [-68, 0], [-93.5, 0]], interactRadius: 8, storyCamera: { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 } },
@@ -699,7 +700,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [-15, 23], stationAmos: [-20, 20], autoWalkVia: [[-20, 20]], interactRadius: 12, storyCamera: camAt(-14, 24, -25, 15, 4) },
+      { spawnAmos: [-16, 25], stationAmos: [-20, 20], autoWalkVia: [[-20, 20]], interactRadius: 12, storyCamera: camAt(-14, 24, -25, 15, 4) },
       { spawnAmos: [-20, 20], stationAmos: [24, 30], autoWalkVia: [[-21, 49], [0, 49], [24, 49], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 32, 0, 0, 4) },
       { spawnAmos: [24, 30], stationAmos: [-26, 2], autoWalkVia: [[10, 22], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -50, 0, 4) },
       { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 13) },
@@ -758,19 +759,20 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         storyCamera: { pos: [DG[0] + 2, -85.41, DG[1] + 63], target: [DG[0] + 2, -87.12, DG[1] + 46], fov: 58 },
       },
       {
-        spawnAmos: [DG[0] + 2, DG[1] + 46],
-        stationAmos: [DG[0], DG[1] + 18],
-        autoWalkVia: [[DG[0], DG[1] + 32], [DG[0], DG[1] + 18]],
+        spawnAmos: [DG[0] + 2, DG[1] + 58],
+        stationAmos: [DG[0] + 2, DG[1] + 46],
+        autoWalkVia: [[DG[0] + 2, DG[1] + 46]],
         interactRadius: 10,
-        // Verified Southern Steps heights: d=18 step = -78.97, d=34 step = -87.76.
-        storyCamera: { pos: [DG[0] - 5, -79.5, DG[1] + 34], target: [DG[0] - 1, -76.5, DG[1] + 17], fov: 58 },
+        // Gentle open Southern Plaza south of the steps foot (d ≈ 39.9), clear of both Ophel mikva'os.
+        storyCamera: { pos: [DG[0] + 2, -88.2, DG[1] + 59], target: [DG[0] + 2, -87.8, DG[1] + 46], fov: 58 },
       },
       {
-        spawnAmos: [66, 8],
+        spawnAmos: [54, 4],
         stationAmos: [38, 0],
         autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [38, 0]],
         interactRadius: 11,
-        storyCamera: camAt(68, 12, 24, 0, 6),
+        // Looking west toward Nikanor Gate & the monumental Sanctuary, offset slightly north/right to clear .pt-card.
+        storyCamera: { pos: [54, 6.04 + 4.8, -2.5], target: [16, 15.5, 2.2], fov: 60 },
       },
       {
         spawnAmos: [38, 0],
@@ -815,12 +817,12 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         },
         {
           spawnAmos: [6.25, -22],
-          // South of both the Mizbeach (z <= 16) and Kiyor (x <= -32.7, z <= 18.8) so the narrowed linen screen & flanking Kohanim stand unobstructed.
-          stationAmos: [-30.5, 22],
-          autoWalkVia: [[-22, -20], [-30.5, -18], [-30.5, 22]],
+          // South of Mizbeach (z <= 16), Kiyor (z <= 18.8), and clear west of the sunken N-S amah ha'mayim channel (x = -29.6..-28.6).
+          stationAmos: [-35.5, 24],
+          autoWalkVia: [[-22, -20], [-30.5, -18], [-35.5, 24]],
           interactRadius: 10,
-          // Level view looking north straight onto the screen & both Kohanim; clears Mizbeach, Kevesh ramp, Kiyor & Ulam steps (works on desktop & mobile portrait).
-          storyCamera: { pos: [-30.5, 16 + 3.8, 34], target: [-30.5, 16 + 2.4, 22], fov: 56 },
+          // Level view looking north straight onto the linen screen & both Kohanim; clears Mizbeach, Kevesh ramp, Kiyor & channel.
+          storyCamera: { pos: [-35.5, 16 + 3.8, 36], target: [-35.5, 16 + 2.4, 24], fov: 56 },
         },
         {
           spawnAmos: [-32, 6],
@@ -828,7 +830,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
           // Authentic Amah Traksin path: outer Paroches open at south (+Z), inner Paroches open at north (-Z).
           autoWalkVia: [[-45, 0], [-70, 0], ...aroundIncense(-95, 'inward'), [-106, 0], [-111.5, 7.6], [-113.5, 7.6], [-113.5, -7.6], [-116.5, -7.6], [-118, 0]],
           interactRadius: 7,
-          storyCamera: { pos: [-116.5, 22.08 + 3.6, 3.2], target: [-124, 24.2, 0], fov: 58 },
+          storyCamera: { pos: [-115.6, 22.08 + 3.8, 3.6], target: [-122.5, 23.8, 0], fov: 62 },
         },
         {
           spawnAmos: [-118, 0],
@@ -894,15 +896,15 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       storyCamera: { pos: [DG[0] + 4, -83.5, DG[1] + 64], target: [DG[0] + 4, -86.5, DG[1] + 46], fov: 58 },
     },
     {
-      spawnAmos: [8, 42],
-      stationAmos: [-14, 55],
-      autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [26, 0], [-14, 55]],
+      spawnAmos: [-4, 42],
+      stationAmos: [-16, 53.5],
+      autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [26, 0], [-16, 53.5]],
       interactRadius: 11,
-      // Clear daytime view across stationAmos toward the silver-trumpet Kohanim at Sha'ar HaMayim ([-20, 16.04, 61.5]).
-      storyCamera: camAt(2, 54, -18, 58, 16, 58),
+      // Unobstructed daytime Azarah view (clear of Kevesh ramp, E-W channel & wall) toward both outward-facing silver-trumpet Kohanim.
+      storyCamera: camAt(-4, 42, -16, 53.5, 16, 58),
     },
     {
-      spawnAmos: [-14, 55],
+      spawnAmos: [-16, 53.5],
       stationAmos: [-20, 12.5],
       autoWalkVia: [[-13, 46], [-13, 24], [-13, 12.5], [-20, 12.5]],
       interactRadius: 9,
@@ -982,7 +984,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         kind: 'pilgrim',
         name: { en: 'Fellow Oleh Regel', he: 'עולה רגל מירושלים' },
         role: { en: 'Pilgrim in Yom Tov Attire', he: 'עולה לרגל בלבוש חג' },
-        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [48, -10] : [248, -8],
+        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [48, -10] : [256, -8],
         ambientCallout: { en: '“Chag Sameach! Look at the East Gate!”', he: '״חג שמח! הבט בשער המזרחי!״' },
         speech: {
           en: '“Bimheirah b’yameinu! To finally walk barefoot across the Mount we learned about in Yechezkel and Middos!”',
@@ -1130,7 +1132,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       kind: 'pilgrim',
       name: { en: 'Pilgrim from the Galil', he: 'עולה רגל מן הגליל' },
       role: { en: 'Fellow Pilgrim', he: 'עולה לרגל' },
-      posAmos: isHerod ? [DG[0] + 10, DG[1] + 34] : [188, -10],
+      posAmos: isHerod ? [DG[0] + 10, DG[1] + 34.94] : [188, -10],
       ambientCallout: { en: '“Shalom aleichem! From Tzippori!”', he: '״שלום עליכם! עלינו מציפורי!״' },
       speech: !isHerod ? { en: 'The returnees celebrated Pesach with joy after rebuilding the House.', he: 'שבי ציון חגגו את הפסח בשמחה לאחר בניין הבית.' } : {
         en: '“We walked four days from Tzippori! Look up at those massive ashlar stones — who has ever seen a building like this?”',
@@ -1144,7 +1146,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       kind: 'woman',
       name: !isHerod ? { en: 'Pilgrim mother', he: 'אם עולה לרגל' } : { en: 'Galil Mother on the Southern Steps', he: 'אם מן הגליל במעלות הדרומיות' },
       role: !isHerod ? { en: 'Pilgrim family', he: 'משפחת עולים לרגל' } : { en: 'Pilgrim Family at Sha’arei Chuldah', he: 'משפחת עולי רגל בשערי חולדה' },
-      posAmos: isHerod ? [DG[0] - 8, DG[1] + 24] : [184, 12],
+      posAmos: isHerod ? [DG[0] - 8, DG[1] + 23.56] : [184, 12],
       ambientCallout: { en: '“Ascending with our whole family for the Regel!”', he: '״עולים עם כל המשפחה לשלוש רגלים!״' },
       speech: !isHerod ? { en: 'We bring our family to celebrate before Hashem.', he: 'באנו עם משפחתנו לשמוח לפני ה׳.' } : {
         en: '“Three times a year our whole family ascends from the Galil up these broad Southern Steps toward the Double Chuldah Gate — parents and children rejoicing together before Hashem on the Shalosh Regalim!”',

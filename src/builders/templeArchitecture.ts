@@ -330,7 +330,11 @@ class SourcedInstancedMesh extends THREE.InstancedMesh {
     const first = hits.length;
     super.raycast(raycaster, hits);
     let nearest: THREE.Intersection | null = null;
-    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    for (let i = first; i < hits.length; i++) {
+      const hit = hits[i]!;
+      if (hit.distance > raycaster.far) continue;
+      if (!nearest || hit.distance < nearest.distance) nearest = hit;
+    }
     if (!nearest) return;
     const source = this.sources[nearest.instanceId ?? -1];
     if (source) tagSource(this, source);
