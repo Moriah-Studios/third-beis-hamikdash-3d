@@ -286,18 +286,18 @@ html[lang='he'] {
   max-width: min(560px, calc(100vw - 48px));
   padding: 12px 20px;
   border-inline-start: 2px solid var(--hud-gold);
-  background: linear-gradient(90deg, rgba(13, 11, 8, 0.88), rgba(13, 11, 8, 0.68) 72%, rgba(13, 11, 8, 0));
+  background: linear-gradient(90deg, rgba(13, 11, 8, 0.90) 0%, rgba(13, 11, 8, 0.80) 76%, rgba(13, 11, 8, 0.24) 100%);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
   pointer-events: none;
 }
 .hud-card p, .hud-card h2 { margin: 0; }
 .hud-card :is(p, h2):empty { display: none; }
-[dir='rtl'] .hud-card { background: linear-gradient(270deg, rgba(13, 11, 8, 0.88), rgba(13, 11, 8, 0.68) 72%, rgba(13, 11, 8, 0)); }
+[dir='rtl'] .hud-card { background: linear-gradient(270deg, rgba(13, 11, 8, 0.90) 0%, rgba(13, 11, 8, 0.80) 76%, rgba(13, 11, 8, 0.24) 100%); }
 .hud:lang(he) .hud-card-dim { font-size: 0.95rem; }
 .hud-card-he { width: fit-content; font: 500 1.6rem/1.25 var(--font-hebrew); color: var(--hud-gold); }
 .hud-card-title { font: 500 1.15rem/1.3 var(--font-display); letter-spacing: 0.05em; }
 .hud-card-dim { margin-top: 4px !important; font-size: 0.78rem; letter-spacing: 0.03em; color: var(--hud-ivory); }
-.hud-card-caption { margin-top: 4px !important; font: 400 1.05rem/1.35 var(--font-serif); color: var(--hud-ivory); }
+.hud-card-caption { margin-top: 4px !important; font: 400 1.05rem/1.35 var(--font-serif); color: var(--hud-ivory); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 12px rgba(0, 0, 0, 0.72); }
 .hud-card-source { margin-top: 4px !important; font: italic 400 0.95rem/1.3 var(--font-serif); color: var(--hud-dim); }
 
 .hud-help {

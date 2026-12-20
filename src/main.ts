@@ -146,7 +146,7 @@ export interface TempleAppApi {
   /** Draw synchronously unless a requested scene module is still loading. */
   renderFrame(): void | Promise<void>;
   /** Counts for the last drawn frame, over all passes. `chapter` is the chapter id. */
-  getStats(): { triangles: number; calls: number; chapter: string };
+  getStats(): { triangles: number; calls: number; programs: number; chapter: string };
   /** Binary glTF of the architecture, vessels and kohanim (no terrain or sky). Metres, Y up. */
   exportGLB(opts?: ExportOptions): Promise<ArrayBuffer>;
   exportSharedLayerGLB(layerId: 'terrain_jerusalem', opts?: ExportOptions): Promise<ArrayBuffer>;
@@ -228,7 +228,8 @@ const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?
 const autoplay = params.has('autoplay') ? params.get('autoplay') !== '0' : !prefersReducedMotion;
 const startTime = Number(params.get('t') ?? 0) || 0;
 /** Only an address that asks for the film opens in it. Any other view opens free to explore. */
-const filmRequested = params.has('t') || params.get('play') === '1' || params.get('mode') === 'cinematic';
+const modeParam = params.get('mode');
+const filmRequested = params.has('t') || params.get('play') === '1' || modeParam === 'cinematic' || modeParam === 'film';
 const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting')) ?? null;
 /** `?hour=15.5`: any hour of the solar clock. A canonical preset hour is written as `?lighting=` instead. */
 const startHour = params.has('hour') && params.get('hour') !== '' && Number.isFinite(Number(params.get('hour')))
@@ -4532,9 +4533,11 @@ async function boot(): Promise<Temple> {
     renderFrame: () => redraw(true),
     getStats: () => {
       const renderInfo = engine.renderer.info.render as { triangles: number; calls: number; drawCalls?: number };
+      const programs = engine.renderer.info.programs?.length ?? 0;
       return {
         triangles: renderInfo.triangles,
         calls: renderInfo.drawCalls ?? renderInfo.calls,
+        programs,
         chapter: film.getCurrentChapter().id,
       };
     },

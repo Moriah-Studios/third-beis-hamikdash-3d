@@ -406,7 +406,7 @@ body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player.is-summa
     bottom: 8px;
     margin-inline: 0;
     width: min(400px, 48vw);
-    max-height: calc(100dvh - 58px - env(safe-area-inset-top));
+    max-height: calc(100dvh - 66px - env(safe-area-inset-top));
   }
 }
 @media (max-height: 500px) {
@@ -420,7 +420,7 @@ body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player.is-summa
     padding: 10px 14px 14px;
   }
   .shiur-player {
-    max-height: calc(100dvh - 58px - env(safe-area-inset-top));
+    max-height: calc(100dvh - 66px - env(safe-area-inset-top));
   }
   .shiur-p-head, .shiur-dots, .shiur-p-nav {
     flex: none;

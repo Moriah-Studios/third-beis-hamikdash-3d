@@ -353,8 +353,9 @@ const messages: Record<string, readonly [string, string]> = {
 const strings = (index: 0 | 1) => Object.fromEntries(Object.entries(messages).map(([key, pair]) => [key, pair[index]]))
 export const UI_STRINGS: Record<Lang, Record<string, string>> = { en: strings(0), he: strings(1) }
 
-const size = (...amos: number[]) => amos.join(' × ') + ' אמות · ' +
-  amos.map(n => Number((n * AMAH).toFixed(4))).join(' × ') + ' מ׳'
+const ltrTuple = (values: readonly number[]) => `\u2066${values.join('\u00A0×\u00A0')}\u2069`
+const size = (...amos: number[]) =>
+  `${ltrTuple(amos)}\u00A0אמות · ${ltrTuple(amos.map(n => Number((n * AMAH).toFixed(4))))}\u00A0מ׳`
 
 type LocalizedPoi = Required<LocalizedChapter>
 const card = (title: string, dimension: string, subtitle: string, citation: string): LocalizedPoi =>
@@ -376,7 +377,7 @@ export const POI_HE: Record<string, LocalizedPoi> = {
   incense: card('מזבח הקטורת', size(1, 1, 2), 'מזבח הזהב ניצב בין המנורה לשולחן, משוך מעט מזרחה לעבר הפתח.', 'שמות ל, א–י · בבלי יומא לג ע״ב · רמב״ם הלכות בית הבחירה ג, יז'),
   curtain: card('הפרוכת', 'הפתח ' + size(6, 20), 'תכלת, ארגמן, תולעת שני ושש נטוו בפרוכת. בדגם היא מוסתת לצדדים כדי לאפשר מבט פנימה.', 'שמות כו, לא–לג · יחזקאל מא, ג · בבלי יומא נב ע״ב'),
   ark: card('קודש הקודשים', size(20, 20, 20) + ' · הארון ' + size(2.5, 1.5, 1.5), 'בדגם זה מונח ארון הברית על אבן השתייה, תחת כנפי הכרובים.', 'שמות כה, י–כב · משנה יומא ה, ב · רמב״ם הלכות בית הבחירה ד, א'),
-  water: card('מים מתחת למפתן', 'רוחב התעלה במוצאה 0.6 אמה · 0.288 מ׳', 'המים עוברים מדרום למזבח וזורמים מזרחה אל הנחל.', 'יחזקאל מז, א–יב'),
+  water: card('מים מתחת למפתן', 'רוחב התעלה במוצאה 0.6\u00A0אמה · 0.288\u00A0מ׳', 'המים עוברים מדרום למזבח וזורמים מזרחה אל הנחל.', 'יחזקאל מז, א–יב'),
   west: card('הבניין המערבי', size(80, 100), 'חצר פתוחה מפרידה בין אחורי הבית לבניין שבמערב.', 'יחזקאל מא, יב–טו'),
   chambers: card('לשכות הקודש', 'כל אגף ' + size(100, 50) + ' · שלוש קומות', 'לשכות בנות שלוש קומות משני צדי הבית משמשות את הכהנים לאכילת קודשי קודשים.', 'יחזקאל מב, א–יד וכן מו, יט–כ'),
 }
