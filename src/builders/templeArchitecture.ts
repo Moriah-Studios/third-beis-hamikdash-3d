@@ -21,6 +21,8 @@ import {
 } from '../data/dimensions';
 import type { Bounds } from '../data/dimensions';
 import { gradedTerrainHeightAt, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
+import type { QualityPreset } from '../engine/scene';
+import { createSculptedAssetSwapper } from './sculptedOrnamentLoader';
 import { tagSource } from '../engine/sourceTags';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
@@ -34,6 +36,9 @@ export interface BuiltModule {
   update: (elapsed: number) => void;
   /** Re-sync cloned architecture & Devir materials after async/runtime texture reloads. */
   syncMaterials: () => void;
+  /** Lazily swap LOD-0 rosettes and pomegranates between procedural fallback and Meshopt GLBs. */
+  setOrnamentQuality?: (q: QualityPreset) => Promise<void>;
+  dispose?: () => void;
 }
 
 type P2 = readonly [number, number];
@@ -548,6 +553,7 @@ function mergeMatchingInstancedOrnaments(root: THREE.Group, includeNestedNonRoof
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.userData.shadowWidth = width;
+      if (k === 0 && ref.userData?.sculptAsset) mesh.userData.sculptAsset = ref.userData.sculptAsset;
       if (sources[0]) tagSource(mesh, sources[0]);
       return mesh;
     });
@@ -1369,7 +1375,13 @@ export class Kit {
               mesh.computeBoundingSphere();
               return dress(mesh, name, width);
             };
+            const sculptAsset = name === 'rosette' || name === 'rosetteIn'
+              ? 'temple_rosette_sculpt'
+              : name === 'pomegranate'
+                ? 'temple_pomegranate_sculpt'
+                : undefined;
             const versions = [version(geometry), ...coarse.map((c) => version(c.geometry))];
+            if (sculptAsset && versions[0]) versions[0].userData.sculptAsset = sculptAsset;
             const errors = [0, ...coarse.map((c) => c.error * size * AMAH)];
             const plainest = (coarse.at(-1)?.geometry ?? geometry);
             if (gone) {
@@ -2258,10 +2270,58 @@ function cheruvPlaque(k: number): { face: THREE.BufferGeometry; moulding: THREE.
   return { face, moulding: facets(strips) };
 }
 
-/** Open flower with eight petals, radius 1, facing +Z. Each petal has a raised rib and a tip that turns back to the wall. */
+/** Open flower with eight grooved curved petals, inner sepals and domed boss, radius 1, facing +Z. */
 function rosetteGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   const petals: (readonly [P3, P3, P3])[] = [];
   const at = (a: number, r: number, z: number): P3 => [Math.cos(a) * r, Math.sin(a) * r, z];
+  if (detail === 0) {
+    const parts: THREE.BufferGeometry[] = [];
+    const cols = [-1, -0.5, 0, 0.5, 1] as const;
+    const addSculptPetal = (angle: number, len: number, width: number, zOff: number, curl: number, groove: number, rings: number) => {
+      const ca = Math.cos(angle), sa = Math.sin(angle);
+      const pos: number[] = [];
+      const idx: number[] = [];
+      const stride = cols.length;
+      for (let ir = 0; ir <= rings; ir++) {
+        const t = ir / rings;
+        const r = 0.20 + t * (len - 0.20);
+        const w = width * Math.pow(Math.sin(Math.PI * (0.14 + t * 0.78)), 0.72) * (1 - 0.12 * t * t);
+        const arch = Math.sin(t * Math.PI * 0.84) * 0.24 - Math.pow(Math.max(0, t - 0.68) / 0.32, 2) * curl;
+        for (let ic = 0; ic < stride; ic++) {
+          const s = cols[ic]!;
+          const rim = Math.pow(Math.abs(s), 1.35) * 0.062 * Math.sin(t * Math.PI);
+          const rib = Math.exp(-s * s * 9.0) * groove * Math.sin(t * Math.PI);
+          const p = s * w;
+          pos.push(ca * r - sa * p, sa * r + ca * p, zOff + arch + rim - rib);
+        }
+      }
+      for (let ir = 0; ir < rings; ir++) {
+        for (let ic = 0; ic < stride - 1; ic++) {
+          const i00 = ir * stride + ic;
+          const i10 = i00 + 1;
+          const i01 = i00 + stride;
+          const i11 = i01 + 1;
+          // Outward +Z winding: (p11 - p00) x (p10 - p00) and (p01 - p00) x (p11 - p00) face +Z.
+          idx.push(i00, i11, i10, i00, i01, i11);
+        }
+      }
+      const petalGeo = new THREE.BufferGeometry();
+      petalGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      petalGeo.setIndex(idx);
+      petalGeo.computeVertexNormals();
+      const nonIdx = petalGeo.toNonIndexed();
+      petalGeo.dispose();
+      parts.push(applyBoxUV(nonIdx, 1.2));
+    };
+    for (const i of range(8)) {
+      const a = (i / 8) * Math.PI * 2;
+      addSculptPetal(a, 1.0, 0.33, 0.05, 0.14, 0.04, 4);
+      addSculptPetal(a + Math.PI / 8, 0.74, 0.20, 0.015, 0.06, 0.02, 3);
+    }
+    const boss = bead([0, 0, 0.14], [0.25, 0.25, 0.22], true, 1);
+    parts.push(applyBoxUV(boss, 1.2));
+    return merge(parts);
+  }
   for (const i of range(8)) {
     const a = (i / 8) * Math.PI * 2;
     if (detail === 2) {
@@ -5355,9 +5415,17 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
               return mesh;
             };
             const skipLod0 = distant && ornamentName === 'column' && coarse.length > 0;
+            const sculptAsset = !skipLod0
+              ? (ornamentName === 'rosette' || ornamentName === 'rosetteIn'
+                ? 'temple_rosette_sculpt'
+                : ornamentName === 'pomegranate'
+                  ? 'temple_pomegranate_sculpt'
+                  : undefined)
+              : undefined;
             const versions = skipLod0
               ? coarse.map((c) => version(c.geometry))
               : [version(geometry), ...coarse.map((c) => version(c.geometry))];
+            if (sculptAsset && versions[0]) versions[0].userData.sculptAsset = sculptAsset;
             const errors = skipLod0
               ? [0, ...coarse.slice(1).map((c) => c.error * size * AMAH)]
               : [0, ...coarse.map((c) => c.error * size * AMAH)];
@@ -5541,6 +5609,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     group.add(skirt);
   }
   updaters.push(...buildLight(group, beams));
+  const ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });
 
   return {
     group,
@@ -5550,6 +5619,12 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     },
     syncMaterials() {
       palette.sync();
+    },
+    setOrnamentQuality(q) {
+      return ornamentSwapper.setQuality(q);
+    },
+    dispose() {
+      ornamentSwapper.dispose();
     },
   };
 }

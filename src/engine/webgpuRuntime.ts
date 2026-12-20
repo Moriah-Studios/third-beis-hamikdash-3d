@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CubeCamera, CubeRenderTarget, type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, clamp, convert, dot, float, fract, getNormalFromDepth, getViewPosition, int, length, max, metalness, min, mix, mrt, normalView, output, pass, pow, renderOutput, roughness, smoothstep, texture,
+  Fn, If, abs, clamp, convert, dot, float, fract, getNormalFromDepth, getViewPosition, int, length, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, smoothstep, texture,
   textureSize, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -27,6 +27,8 @@ interface PostEffects {
   sunDirection?: THREE.Vector3;
   /** Optional moon factor (0 = daylight, 1 = moonlit night) to suppress harsh night contact shadows. */
   moon?: number;
+  /** Optional interior blend (0 = outdoors, 1 = inside Sanctuary) to balance SSGI against baked SH radiosity. */
+  interior?: number;
   /** Optional volumetric godrays toggle and strength (zero indoors or under moonlight). */
   godrays?: { enabled: boolean; strength: number };
   /** Optional ultra-tier screen-space reflections (SSRNode). */
@@ -178,7 +180,7 @@ function createPostProcessing(
     const scenePass = pass(scene, camera, { samples: withUltra ? 0 : 4 });
     if (withUltra) scenePass.setMRT(mrt({ output, velocity, normal: normalView, metalRough: vec2(metalness, roughness) }));
     const rawColor = scenePass.getTextureNode('output');
-    const mrtNormal = withUltra ? scenePass.getTextureNode('normal').xyz : null;
+    const mrtNormal = withUltra ? normalize(scenePass.getTextureNode('normal').xyz) : null;
     const mrtMetalRough = withUltra ? scenePass.getTextureNode('metalRough') : null;
     // Match WebGL2's outgoingLight clamp (0..64) so specular/vertex-color spikes never blow up bloom.
     const safeColor = vec4(clamp(rawColor.rgb, vec3(0.0), vec3(64.0)), rawColor.a);
@@ -281,7 +283,7 @@ function createPostProcessing(
   };
   return {
     /** Cheap enough for every frame. The targets are only rebuilt when an effect is switched on or off. */
-    setEffects({ bloom: light, contactShade, sunDirection, moon, godrays: grOpt, ssr: useSsr }: PostEffects) {
+    setEffects({ bloom: light, contactShade, sunDirection, moon, interior, godrays: grOpt, ssr: useSsr }: PostEffects) {
       const next: PipelineMode = contactShade.enabled && useSsr
         ? 'bloom+ao+ssr'
         : contactShade.enabled
@@ -296,6 +298,10 @@ function createPostProcessing(
       }
       if (!effects) return;
       if (sunDirection) effects.updateSun?.(sunDirection, moon ?? 0);
+      if (effects.ssgiNode) {
+        // Pair SSGI gently with baked Sanctuary SH radiosity so interiors never double-brighten.
+        effects.ssgiNode.giIntensity.value = THREE.MathUtils.lerp(0.75, 0.42, THREE.MathUtils.clamp(interior ?? 0, 0, 1));
+      }
       effects.godraysGain.value = grOpt?.enabled ? grOpt.strength : 0;
       const { glow, occlusion } = effects;
       // A strength of 0 keeps the pipeline. Daylight blends pass through it, and a rebuild there would stall a frame.

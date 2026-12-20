@@ -3947,6 +3947,7 @@ async function boot(): Promise<Temple> {
         }
       });
     }
+    void architecture.setOrnamentQuality?.(quality);
     applyPeopleQuality(quality);
     film.refresh();
   };
@@ -5160,7 +5161,8 @@ async function boot(): Promise<Temple> {
     if (startTab) hud.openTab(startTab);
   }
   await marbles;
-  if (deterministic) await Promise.allSettled([fonts, document.fonts.ready]);
+  const ornamentTask = architecture.setOrnamentQuality?.(engine.quality) ?? Promise.resolve();
+  if (deterministic) await Promise.allSettled([fonts, document.fonts.ready, ornamentTask, engine.waitForSculptedAssets()]);
   started = true;
   settle();
   architecture.syncMaterials();

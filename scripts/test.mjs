@@ -12467,6 +12467,67 @@ async function checkStage3PbrAndRadiosity(vite) {
     }
   }
   console.log('  PASS  25/25 baked PBR maps synced, linear/fallback verified, Cycles SH radiosity & Baku scripts verified');
+
+  // Stage 3B: sculpted modular hero ornament & flora GLBs + lazy swapper wiring
+  const sculptedAssets = [
+    'temple_rosette_sculpt',
+    'temple_pomegranate_sculpt',
+    'judean_olive_sculpt',
+    'judean_cypress_sculpt',
+  ];
+  for (const name of sculptedAssets) {
+    const master = path.join(ROOT, 'assets-src/models', `${name}.glb`);
+    const lite = path.join(ROOT, 'public/models/lite', `${name}.glb`);
+    const hd = path.join(ROOT, 'public/models/hd', `${name}.glb`);
+    for (const file of [master, lite, hd]) {
+      assert.ok(fs.existsSync(file), `Missing sculpted GLB: ${path.relative(ROOT, file)}`);
+      const magic = fs.readFileSync(file).readUInt32LE(0);
+      assert.equal(magic, 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
+    }
+    assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${name}: lite GLB must not exceed hd GLB size`);
+  }
+  const authorScript = read('scripts/baku/author-hero-ornaments.mjs');
+  assert.ok(authorScript.includes('session.shutdown'), 'scripts/baku/author-hero-ornaments.mjs must shut down Baku cleanly');
+  const loaderSrc = read('src/builders/sculptedOrnamentLoader.ts');
+  assert.ok(
+    loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes("if (q === 'ultra') return 'hd';"),
+    'sculptedOrnamentLoader.ts must lazily use loadHeroAsset/disposeHeroAsset gated to high/ultra',
+  );
+  assert.ok(
+    loaderSrc.includes('dequantizeAttributes') && loaderSrc.includes('new Float32Array('),
+    'sculptedOrnamentLoader.ts must dequantize normalized Meshopt attributes to Float32Array before applyMatrix4',
+  );
+  assert.ok(
+    (loaderSrc.match(/dequantizeAttributes\(cloned\);\s*cloned\.applyMatrix4\(rel\);/g) ?? []).length >= 2,
+    'sculptedOrnamentLoader.ts must call dequantizeAttributes before applyMatrix4 in both ornament and foliage extractors',
+  );
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    (archSrc.match(/userData\.sculptAsset\s*=\s*sculptAsset/g) ?? []).length >= 2
+      && archSrc.includes('setOrnamentQuality(')
+      && archSrc.includes('ornamentScale: AMAH'),
+    'templeArchitecture.ts must tag sculpted ornaments in both Kit.finish() and pooled flusher, scale them by AMAH, and lazily swap them',
+  );
+  assert.ok(
+    sceneSrc.includes("mesh.userData.sculptAsset = 'judean_olive_sculpt'")
+      && sceneSrc.includes("mesh.userData.sculptAsset = 'judean_cypress_sculpt'")
+      && sceneSrc.includes('interior: this.interior'),
+    'scene.ts must tag sculpted hillside flora and forward interior to WebGPU post',
+  );
+
+  // Stage 3D: WebGPU Ultra MRT normal normalization + SSGI/radiosity balancing + engine pack radiosity sync
+  const gpuSrc = read('src/engine/webgpuRuntime.ts');
+  assert.ok(
+    gpuSrc.includes("normalize(scenePass.getTextureNode('normal').xyz)")
+      && gpuSrc.includes('THREE.MathUtils.lerp(0.75, 0.42'),
+    'webgpuRuntime.ts must normalize mrtNormal and balance SSGI against Sanctuary SH radiosity',
+  );
+  const exportSrc = read('scripts/export-engine-pack.mjs');
+  assert.ok(
+    exportSrc.includes("'data/radiosity.json'") && exportSrc.includes('compile-hero-assets.mjs'),
+    'export-engine-pack.mjs must emit data/radiosity.json and compile hero assets into native packs',
+  );
+  console.log('  PASS  Stage 3B (4 sculpted ornament/flora GLBs + lazy swapper) & Stage 3D (WebGPU Ultra + engine pack sync) verified');
 }
 
 async function main() {
