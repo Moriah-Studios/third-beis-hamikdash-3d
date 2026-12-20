@@ -2183,9 +2183,20 @@ const CONTACT_BOX = new THREE.Box3(
   new THREE.Vector3(-190, APPROACH_LEVEL - 42, -260),
   new THREE.Vector3(155, 112 * AMAH, 270));
 
+const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
+  'sky',
+  'jerusalem-city',
+  'modern-day-jerusalem',
+  'existing-chuldah-sconces',
+  'olives-far',
+  'cypress-far',
+  'outcrops',
+]);
+
 /**
  * Ground-truth ambient occlusion, fitted to this scene:
  *  - Fire, smoke, water, light shafts and the sky cast none. They are left out of the depth picture.
+ *  - Distant city, far hillside scatter, and subterranean sconces outside CONTACT_BOX are skipped too.
  *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
  *  - The noise is seeded, so the same moment always gives the same picture.
  */
@@ -2217,6 +2228,8 @@ class ContactShadePass extends GTAOPass {
   private readonly hidden: THREE.Object3D[] = [];
   private readonly cachedTransparents: THREE.Object3D[] = [];
   private readonly transparentSet = new Set<THREE.Object3D>();
+  private readonly cachedNonContact: THREE.Object3D[] = [];
+  private readonly nonContactSet = new Set<THREE.Object3D>();
   private transparentsDirty = true;
   private resolutionScale = 0.5;
 
@@ -2228,8 +2241,12 @@ class ContactShadePass extends GTAOPass {
     this.transparentsDirty = true;
   }
 
-  /** Incrementally register a newly added scene object if it is transparent or writes no depth. */
+  /** Incrementally register a newly added scene object if it is transparent, writes no depth, or lies outside CONTACT_BOX. */
   trackObject(object: THREE.Object3D): void {
+    if (NON_CONTACT_NAMES.has(object.name) && !this.nonContactSet.has(object)) {
+      this.nonContactSet.add(object);
+      this.cachedNonContact.push(object);
+    }
     const material = (object as THREE.Mesh).material;
     if (!material) return;
     const first = Array.isArray(material) ? material[0] : material;
@@ -2239,20 +2256,30 @@ class ContactShadePass extends GTAOPass {
     }
   }
 
-  /** Remove an object subtree from the transparent-object cache so detached meshes can be GC'd. */
+  /** Remove an object subtree from the transparent & non-contact caches so detached meshes can be GC'd. */
   untrackObject(root: THREE.Object3D): void {
-    if (this.transparentSet.size === 0) return;
-    let removed = false;
+    if (this.transparentSet.size === 0 && this.nonContactSet.size === 0) return;
+    let removedTransparent = false;
+    let removedNonContact = false;
     root.traverse((object) => {
-      if (this.transparentSet.delete(object)) removed = true;
+      if (this.transparentSet.delete(object)) removedTransparent = true;
+      if (this.nonContactSet.delete(object)) removedNonContact = true;
     });
-    if (removed) {
+    if (removedTransparent) {
       let write = 0;
       for (let i = 0; i < this.cachedTransparents.length; i++) {
         const obj = this.cachedTransparents[i]!;
         if (this.transparentSet.has(obj)) this.cachedTransparents[write++] = obj;
       }
       this.cachedTransparents.length = write;
+    }
+    if (removedNonContact) {
+      let write = 0;
+      for (let i = 0; i < this.cachedNonContact.length; i++) {
+        const obj = this.cachedNonContact[i]!;
+        if (this.nonContactSet.has(obj)) this.cachedNonContact[write++] = obj;
+      }
+      this.cachedNonContact.length = write;
     }
   }
 
@@ -2293,10 +2320,12 @@ class ContactShadePass extends GTAOPass {
     renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget,
     deltaTime: number, maskActive: boolean,
   ): void {
-    const { hidden, cachedTransparents, transparentSet } = this;
+    const { hidden, cachedTransparents, transparentSet, cachedNonContact, nonContactSet } = this;
     if (this.transparentsDirty) {
       cachedTransparents.length = 0;
       transparentSet.clear();
+      cachedNonContact.length = 0;
+      nonContactSet.clear();
       this.scene.traverse((object) => { this.trackObject(object); });
       this.transparentsDirty = false;
     }
@@ -2314,6 +2343,20 @@ class ContactShadePass extends GTAOPass {
       }
     }
     cachedTransparents.length = write;
+    let writeNonContact = 0;
+    for (let i = 0; i < cachedNonContact.length; i++) {
+      const object = cachedNonContact[i]!;
+      if (!this.isConnected(object)) {
+        nonContactSet.delete(object);
+        continue;
+      }
+      cachedNonContact[writeNonContact++] = object;
+      if (object.visible && object.parent) {
+        object.visible = false;
+        hidden.push(object);
+      }
+    }
+    cachedNonContact.length = writeNonContact;
     // The sun's shadow map of this frame is ready. Do not draw it again for the depth picture.
     const { autoUpdate, needsUpdate } = renderer.shadowMap;
     renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
@@ -2334,6 +2377,8 @@ class ContactShadePass extends GTAOPass {
   override dispose(): void {
     this.cachedTransparents.length = 0;
     this.transparentSet.clear();
+    this.cachedNonContact.length = 0;
+    this.nonContactSet.clear();
     this.hidden.length = 0;
     super.dispose();
     this.gtaoMaterial.dispose();

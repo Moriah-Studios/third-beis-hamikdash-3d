@@ -1359,6 +1359,8 @@ export interface AltarFireOptions {
   seed?: number;
   /** Fewer facets in the coals and the ash, for a fire that nobody sees from close by. */
   lean?: boolean;
+  /** Ultra-lean tier for secondary batched hearths (smaller woodpile/coal counts). */
+  secondary?: boolean;
 }
 
 /**
@@ -1369,7 +1371,7 @@ export interface AltarFireOptions {
  * `object` on the altar top; the origin is the centre of the pyre's base.
  */
 export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {}): AnimatedEffect {
-  const { smokeHeight = 85, smoke = true, logs = true, light: withLight = true, seed = 5, lean = false } = options;
+  const { smokeHeight = 85, smoke = true, logs = true, light: withLight = true, seed = 5, lean = false, secondary = false } = options;
   const rand = seededRandom(seed * 7919 + 13);
   const object = new THREE.Group();
   object.name = 'altar-fire';
@@ -1415,7 +1417,12 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       g.setAttribute('aKind', new THREE.BufferAttribute(kinds, 1));
       return g;
     };
-    const ash = tagHearth(lean ? ashGeometry(0.21, seed, 18, 48) : ashGeometry(0.21, seed, 24, 72), 0);
+    const ash = tagHearth(
+      secondary ? ashGeometry(0.21, seed, 10, 24)
+        : lean ? ashGeometry(0.21, seed, 18, 48)
+          : ashGeometry(0.21, seed, 24, 72),
+      0,
+    );
 
     const matrix = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
@@ -1423,9 +1430,9 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     const place = (g: THREE.BufferGeometry, p: THREE.Vector3, size = 1) =>
       g.applyMatrix4(matrix.compose(p, turn.setFromEuler(euler), new THREE.Vector3().setScalar(size)));
 
-    // Glowing pieces half sunk in the ash, thickest under the wood (subdiv-1 full / subdiv-0 lean saves ~35k overview tris).
-    const pieces = lean ? 110 : 180;
-    const coalDetail = lean ? 0 : 1;
+    // Glowing pieces half sunk in the ash, thickest under the wood (subdiv-1 full / subdiv-0 lean / ultra-lean secondary).
+    const pieces = secondary ? 48 : lean ? 110 : 180;
+    const coalDetail = (lean || secondary) ? 0 : 1;
     const coals = Array.from({ length: pieces }, (_, i) => {
       const a = i * 2.39996 + rand() * 0.5;
       const r = 1.12 * Math.pow((i + 0.5) / pieces, 0.55);
@@ -1441,8 +1448,8 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     // the logs for the kindling. Fig, nut and pine (Tamid 2:3). A hand laid them, not a machine.
     const wood: THREE.BufferGeometry[] = [];
     const layers = [5, 5, 4, 4, 2];
-    const logSides = lean ? 10 : 14;
-    const logRings = lean ? 6 : 10;
+    const logSides = secondary ? 6 : lean ? 10 : 14;
+    const logRings = secondary ? 3 : lean ? 6 : 10;
     let rise = 0.10;
     layers.forEach((count, l) => {
       const alongX = l % 2 === 1;
@@ -1460,8 +1467,8 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       }
       rise += thick * 1.72;
     });
-    // Kindling pushed into the gaps (omitted on distant/lean hearths).
-    const kindlingCount = lean ? 0 : 10;
+    // Kindling pushed into the gaps (omitted on distant/lean/secondary hearths).
+    const kindlingCount = (lean || secondary) ? 0 : 10;
     for (let i = 0; i < kindlingCount; i++) {
       const alongX = rand() < 0.5;
       const level = 0.16 + Math.floor(rand() * 3) * 0.19;

@@ -2598,7 +2598,7 @@ function exteriorAltar(w: Workshop) {
   const hearths: { mesh: THREE.Mesh; fire: AnimatedEffect }[] = [];
   const soots: THREE.Mesh[] = [];
   a.maarachos.forEach(({ position, radius }, i) => {
-    const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, lean: true, light: false, seed: 81 + i });
+    const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, lean: true, secondary: i > 0, light: false, seed: 81 + i });
     const pillar = fire.object.getObjectByName('altar-smoke-pillar');
     if (pillar) pillar.position.y = amah(a.smoke.origin[1] - position[1]);
     effect(fire, position, amah(radius * 6));
@@ -3349,6 +3349,12 @@ const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
   'Rinsing tables', 'Ulam bread tables', 'Tapuach',
 ]);
 
+/** Sections never coalesced because they are Sanctuary interiors, Shittah variants, or festival/hero `hides:` targets. */
+const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
+  ...SANCTUARY_VESSEL_SECTIONS,
+  'Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Dadim', 'Kano',
+]);
+
 interface VesselSourceSpan { end: number; source: string }
 
 /** Single draw call carrying multiple sourceId spans for exact raycast picking across coalesced vessels. */
@@ -3370,9 +3376,10 @@ class MergedVesselMesh extends THREE.Mesh {
 }
 
 /**
- * Coalesce static non-LOD, non-InstancedMesh, non-interior sibling meshes inside 'Sacred vessels'
+ * Coalesce static non-InstancedMesh, non-interior sibling meshes & LOD groups inside 'Sacred vessels'
  * sharing material, shadow flags, and attribute layout. Preserves Store.parts() references on lent
- * sections, visibility.ts sanctuaryInterior culling, Shittah named() variants, and raycast sourceIds.
+ * sections, visibility.ts sanctuaryInterior culling, Shittah named() variants, festival hides targets,
+ * LOD detail levels, and raycast sourceIds.
  */
 function coalesceStaticVessels(solids: THREE.Group): void {
   solids.updateWorldMatrix(true, true);
@@ -3381,72 +3388,129 @@ function coalesceStaticVessels(solids: THREE.Group): void {
     mat: THREE.Material;
     receive: boolean;
     cast: boolean;
-    entries: Array<{ mesh: THREE.Mesh; source: string; lent: boolean }>;
+    entries: Array<{
+      owner: THREE.Object3D;
+      versions: THREE.Mesh[];
+      errors: readonly number[];
+      source: string;
+      lent: boolean;
+    }>;
   }>();
+  const attrKeyOf = (mesh: THREE.Mesh): string | null => {
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return null;
+    if (Array.isArray(mesh.material) || mesh.material.transparent) return null;
+    const geo = mesh.geometry;
+    if (!geo.getAttribute('position') || !geo.getAttribute('normal') || !geo.getAttribute('uv')) return null;
+    const hasColor = (mesh.material as THREE.MeshStandardMaterial).vertexColors === true;
+    return Object.keys(geo.attributes)
+      .filter((k) => k === 'position' || k === 'normal' || k === 'uv' || (hasColor && k === 'color'))
+      .sort()
+      .join(',');
+  };
   for (const section of solids.children) {
     if (!(section instanceof THREE.Group)) continue;
-    // Skip named() Shittah variant groups (e.g. menorah_straight, incense_altar_shmos, kevesh_south) & Sanctuary interiors.
-    if (SANCTUARY_VESSEL_SECTIONS.has(section.name)) continue;
+    // Skip named() Shittah variant groups, Sanctuary interiors, and standalone/festival-hidden Keilim.
+    if (NEVER_COALESCE_SECTIONS.has(section.name)) continue;
     const sectionSource = (section.userData?.sourceId as string | undefined) ?? '';
     if (!sectionSource) continue; // named() variant groups have no section sourceId
     const lent = LENT_VESSEL_SECTIONS.has(section.name);
     for (const child of section.children) {
-      if (!(child instanceof THREE.Mesh) || !child.visible) continue;
-      if ((child as THREE.InstancedMesh).isInstancedMesh || (child as THREE.SkinnedMesh).isSkinnedMesh) continue;
-      if (Array.isArray(child.material) || child.material.transparent) continue;
-      const geo = child.geometry;
-      if (!geo.getAttribute('position') || !geo.getAttribute('normal') || !geo.getAttribute('uv')) continue;
-      const hasColor = (child.material as THREE.MeshStandardMaterial).vertexColors === true;
-      const attrs = Object.keys(geo.attributes)
-        .filter((k) => k === 'position' || k === 'normal' || k === 'uv' || (hasColor && k === 'color'))
-        .sort()
-        .join(',');
-      const key = `${child.material.uuid}|${child.receiveShadow ? 1 : 0}|${child.castShadow ? 1 : 0}|${attrs}`;
+      if (!child.visible) continue;
+      let versions: THREE.Mesh[];
+      let errors: readonly number[];
+      if (child instanceof THREE.Mesh) {
+        versions = [child];
+        errors = [0];
+      } else if (child instanceof THREE.Group && Array.isArray(child.userData?.detailErrors)) {
+        const lodChildren = child.children;
+        const lodErrors = child.userData.detailErrors as readonly number[];
+        if (!lodChildren.length || lodChildren.length !== lodErrors.length) continue;
+        if (!lodChildren.every((c) => c instanceof THREE.Mesh)) continue;
+        versions = lodChildren as THREE.Mesh[];
+        errors = lodErrors;
+      } else {
+        continue;
+      }
+      const first = versions[0]!;
+      const attrs = attrKeyOf(first);
+      if (attrs === null) continue;
+      const mat = first.material as THREE.Material;
+      const receive = first.receiveShadow;
+      const cast = first.castShadow;
+      const compatible = versions.every((m) =>
+        m.material === mat && m.receiveShadow === receive && m.castShadow === cast && attrKeyOf(m) === attrs);
+      if (!compatible) continue;
+      const key = `${mat.uuid}|${receive ? 1 : 0}|${cast ? 1 : 0}|${attrs}`;
       let b = buckets.get(key);
-      if (!b) buckets.set(key, (b = { mat: child.material, receive: child.receiveShadow, cast: child.castShadow, entries: [] }));
-      b.entries.push({ mesh: child, source: (child.userData?.sourceId as string | undefined) ?? sectionSource, lent });
+      if (!b) buckets.set(key, (b = { mat, receive, cast, entries: [] }));
+      b.entries.push({
+        owner: child,
+        versions,
+        errors,
+        source: (first.userData?.sourceId as string | undefined) ?? sectionSource,
+        lent,
+      });
     }
   }
   const tmp = new THREE.Matrix4();
   for (const { mat, receive, cast, entries } of buckets.values()) {
     if (entries.length < 2) continue;
     const keepColor = (mat as THREE.MeshStandardMaterial).vertexColors === true;
-    const geos: THREE.BufferGeometry[] = [];
-    const spans: VesselSourceSpan[] = [];
-    let faceOffset = 0;
-    let maxShadowWidth = 0;
-    for (const { mesh: m, source } of entries) {
-      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-      for (const attr of Object.keys(g.attributes)) {
-        if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && !(keepColor && attr === 'color')) g.deleteAttribute(attr);
+    const maxLevels = Math.max(...entries.map((e) => e.versions.length));
+    const mergedVersions: MergedVesselMesh[] = [];
+    const mergedErrors: number[] = [];
+    let failed = false;
+    for (let level = 0; level < maxLevels; level++) {
+      const geos: THREE.BufferGeometry[] = [];
+      const spans: VesselSourceSpan[] = [];
+      let faceOffset = 0;
+      let maxShadowWidth = 0;
+      let levelError = 0;
+      for (const { versions, errors, source } of entries) {
+        const idx = Math.min(level, versions.length - 1);
+        const m = versions[idx]!;
+        levelError = Math.max(levelError, errors[Math.min(level, errors.length - 1)]!);
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const attr of Object.keys(g.attributes)) {
+          if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && !(keepColor && attr === 'color')) g.deleteAttribute(attr);
+        }
+        tmp.multiplyMatrices(invSolids, m.matrixWorld);
+        g.applyMatrix4(tmp);
+        geos.push(g);
+        faceOffset += g.getAttribute('position').count / 3;
+        spans.push({ end: faceOffset, source });
+        maxShadowWidth = Math.max(maxShadowWidth, (m.userData?.shadowWidth as number | undefined) ?? 0);
       }
-      tmp.multiplyMatrices(invSolids, m.matrixWorld);
-      g.applyMatrix4(tmp);
-      geos.push(g);
-      faceOffset += g.getAttribute('position').count / 3;
-      spans.push({ end: faceOffset, source });
-      maxShadowWidth = Math.max(maxShadowWidth, (m.userData?.shadowWidth as number | undefined) ?? 0);
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (!merged) {
+        failed = true;
+        break;
+      }
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+      const out = new MergedVesselMesh(merged, mat, spans);
+      out.name = `vessels-${mat.name || 'batch'}`;
+      out.receiveShadow = receive;
+      out.castShadow = cast;
+      if (maxShadowWidth > 0) out.userData.shadowWidth = maxShadowWidth;
+      if (spans[0]?.source) tagSource(out, spans[0].source);
+      mergedVersions.push(out);
+      mergedErrors.push(level === 0 ? 0 : levelError);
     }
-    const merged = mergeGeometries(geos, false);
-    for (const g of geos) g.dispose();
-    if (!merged) continue;
-    merged.computeBoundingBox();
-    merged.computeBoundingSphere();
-    const out = new MergedVesselMesh(merged, mat, spans);
-    out.name = `vessels-${mat.name || 'batch'}`;
-    out.receiveShadow = receive;
-    out.castShadow = cast;
-    if (maxShadowWidth > 0) out.userData.shadowWidth = maxShadowWidth;
-    if (spans[0]?.source) tagSource(out, spans[0].source);
-    for (const { mesh: m, lent } of entries) {
+    if (failed || !mergedVersions.length) {
+      for (const v of mergedVersions) v.geometry.dispose();
+      continue;
+    }
+    for (const { owner, versions, lent } of entries) {
       if (lent) {
-        m.visible = false;
+        owner.visible = false;
       } else {
-        m.removeFromParent();
-        m.geometry.dispose();
+        owner.removeFromParent();
+        for (const m of versions) m.geometry.dispose();
       }
     }
-    solids.add(out);
+    solids.add(mergedVersions.length > 1 ? detailLevels(mergedVersions, mergedErrors) : mergedVersions[0]!);
   }
 }
 

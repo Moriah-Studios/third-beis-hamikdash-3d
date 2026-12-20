@@ -1565,7 +1565,7 @@ function facets(corners: readonly (readonly [P3, P3, P3])[]): THREE.BufferGeomet
  * `detail` 0 is the full shape. 1 keeps the flutes and leaves, 2 only the outline.
  */
 function columnShape(gilded: boolean, detail: 0 | 1 | 2): THREE.BufferGeometry[] {
-  const turned = [20, 12, 8][detail]!;
+  const turned = [20, 12, 6][detail]!;
   const boxed = (g: THREE.BufferGeometry) => applyBoxUV(g, 6);
   const block = (w: number, y0: number, y1: number) => {
     const g = new THREE.BoxGeometry(w * 2, y1 - y0, w * 2);
@@ -1600,7 +1600,7 @@ function columnShape(gilded: boolean, detail: 0 | 1 | 2): THREE.BufferGeometry[]
     }
   }
   const foliage = leaves.length ? [boxed(fromTriangles(leaves, false))] : [];
-  const shaft = detail < 2 ? flutedShaft(1, 0.95, 8.55, 16, 0.1, 0.84, detail ? 2 : 4, detail ? 1 : 2) : flutedShaft(0.95, 0.95, 8.55, 10, 0, 0.84, 1, 1);
+  const shaft = detail < 2 ? flutedShaft(1, 0.95, 8.55, 16, 0.1, 0.84, detail ? 2 : 4, detail ? 1 : 2) : flutedShaft(0.95, 0.95, 8.55, 6, 0, 0.84, 1, 1);
   const foot = [block(1.4, 0, 0.28), base];
   const head = [bell, ...collar, ...foliage, block(1.3, 9.68, 9.8), block(1.42, 9.8, 10)];
   return gilded ? [merge([...foot, shaft]), merge(head)] : [merge([...foot, shaft, ...head])];
@@ -1621,7 +1621,7 @@ function columnParts(gilded: boolean): OrnamentPart[] {
   ]);
   const [full, plain, outline] = ([0, 1, 2] as const).map((detail) => columnShape(gilded, detail)) as [THREE.BufferGeometry[], THREE.BufferGeometry[], THREE.BufferGeometry[]];
   return full.map((geometry, i) => ({
-    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: 0.055 }, { geometry: outline[i]!, error: 0.16 }],
+    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: 0.09 }, { geometry: outline[i]!, error: 0.24 }],
     shadow: i === 0 ? shadow : undefined,
   }));
 }
@@ -1633,12 +1633,12 @@ function columnParts(gilded: boolean): OrnamentPart[] {
  */
 function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const around = [5, 4, 2][detail]!;
+  const around = [4, 4, 2][detail]!;
   parts.push(halfTurned(detail < 2 ? [[1, 0], [0.96, 0.24], [0.72, 0.42], [0.5, 0.8]] : [[0.95, 0], [0.5, 0.8]], around, 0.36));
   if (detail) parts.push(halfTurned([[0.5, 0.7], [0.36, 6.9]], around, 0.6));
   else {
     // Each ring of old frond bases swells gently and tucks under the next, with no hard step between them.
-    const rings = 6;
+    const rings = 3;
     const radius = (i: number) => lerp(0.5, 0.36, i / rings);
     for (const i of range(rings)) {
       const [y0, y1] = [lerp(0.7, 6.7, i / rings), lerp(0.7, 6.7, (i + 1) / rings)];
@@ -1667,23 +1667,20 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
       return [at[0] + ((q[1] - p[1]) / l) * reach, at[1] - ((q[0] - p[0]) / l) * reach, at[2] - 0.13];
     };
     const width = (t: number) => 0.44 * Math.pow(Math.sin(Math.PI * (0.14 + 0.82 * t)), 0.75);
-    const steps = [8, 3, 2][detail]!;
+    const steps = [5, 3, 2][detail]!;
     for (const k of range(steps)) {
       const t0 = 0.1 + (0.9 * k) / steps;
       const t1 = 0.1 + (0.9 * (k + 1)) / steps;
       for (const s of signs) {
         if (detail === 0) {
-          // A slender leaflet that points along the frond, swells, arches off the rib and droops to its tip.
+          // A crisp two-triangle arched leaflet that swells off the rib and droops to its tip.
           const [b0, b1] = [rib(t0), rib(t1)];
           const reach = width(lerp(t0, t1, 0.6)) * 1.08;
           const [tx, ty, tz] = edge(Math.min(1.05, t1 + 0.1), s * reach);
           const tip: P3 = [tx, ty - reach * 0.22, tz];
           const [cx, cy, cz] = edge(lerp(t0, t1, 0.5) + 0.04, s * reach * 0.5);
           const centre: P3 = [cx, cy - reach * 0.05, cz + 0.07];
-          const half: P3 = [(b1[0] - b0[0]) * 0.42, (b1[1] - b0[1]) * 0.42, 0];
-          const c0: P3 = [centre[0] - half[0], centre[1] - half[1], centre[2] - 0.02];
-          const c1: P3 = [centre[0] + half[0], centre[1] + half[1], centre[2] - 0.02];
-          leaves.push([b0, c0, centre], [b0, centre, b1], [b1, centre, c1], [c0, tip, centre], [centre, tip, c1]);
+          leaves.push([b0, centre, b1], [b1, centre, tip]);
         } else {
           const [a, b] = [edge(t0, s * width(t0) * 0.82), edge(t1, s * width(t1) * 0.82)];
           leaves.push([rib(t0), a, b], [rib(t0), b, rib(t1)]);
@@ -1696,9 +1693,8 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
     if (detail === 0) parts.push(facets([[[s * 0.2, 6.75, 0.24], [s * 0.62, 6.5, 0.2], [s * 0.3, 6.6, 0.24]]]));
     for (const [x, y, r] of detail === 2 ? [[0.6, 6.0, 0.36]] as const
       : [[0.52, 6.34, 0.19], [0.78, 6.24, 0.17], [0.42, 6.02, 0.18], [0.68, 5.94, 0.19], [0.9, 5.98, 0.14], [0.52, 5.68, 0.16], [0.74, 5.64, 0.14]] as const) {
-      if (detail) parts.push(facets([[[s * (x - r), y, 0.1], [s * x, y + r * 1.2, 0.1], [s * x, y, 0.1 + r]], [[s * x, y + r * 1.2, 0.1], [s * (x + r), y, 0.1], [s * x, y, 0.1 + r]],
+      parts.push(facets([[[s * (x - r), y, 0.1], [s * x, y + r * 1.2, 0.1], [s * x, y, 0.1 + r]], [[s * x, y + r * 1.2, 0.1], [s * (x + r), y, 0.1], [s * x, y, 0.1 + r]],
         [[s * (x + r), y, 0.1], [s * x, y - r * 1.2, 0.1], [s * x, y, 0.1 + r]], [[s * x, y - r * 1.2, 0.1], [s * (x - r), y, 0.1], [s * x, y, 0.1 + r]]]));
-      else parts.push(bead([s * x, y, 0.16], [r, r * 1.2, r * 0.85], true));
     }
   }
   for (const g of parts) applyBoxUV(g, 6);
@@ -1835,19 +1831,12 @@ function rosetteGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
     const crest = at(a, 0.64, 0.3);
     const tip = at(a, 1, 0.05);
     for (const s of signs) {
-      const root = at(a + s * 0.36, 0.24, 0.06);
       const broad = at(a + s * 0.34, 0.7, 0.1);
-      if (detail) petals.push([heart, broad, crest], [crest, broad, tip]);
-      else petals.push([heart, root, crest], [root, broad, crest], [crest, broad, tip]);
-    }
-    if (detail === 0) {
-      // A pointed sepal shows between two petals.
-      const b = a + Math.PI / 8;
-      petals.push([at(b - 0.16, 0.6, 0.02), at(b, 0.94, 0.03), at(b, 0.5, 0.1)], [at(b, 0.94, 0.03), at(b + 0.16, 0.6, 0.02), at(b, 0.5, 0.1)]);
+      petals.push([heart, broad, crest], [crest, broad, tip]);
     }
   }
   const parts = [facets(petals)];
-  if (detail < 2) parts.push(bead([0, 0, 0.14], [0.25, 0.25, 0.2], true, detail === 0 ? 1 : 0));
+  if (detail < 2) parts.push(bead([0, 0, 0.14], [0.25, 0.25, 0.2], true, 0));
   return merge(parts.map((g) => applyBoxUV(g, 1.2)));
 }
 
@@ -1913,14 +1902,14 @@ const SPECK = 1.3;
 function createOrnaments(): (name: string) => OrnamentPart[] {
   const palms = ([0, 1, 2] as const).map((detail) => palmGeometry(detail));
   const palm = (mat: Mat): OrnamentPart => ({
-    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.1 }, { geometry: palms[2]!.clone(), error: 0.17 }],
+    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.16 }, { geometry: palms[2]!.clone(), error: 0.25 }],
   });
   /** Carved gold for the rooms, finest first. Each version after the first comes with its error. */
   const carved = (hollow: number, geometry: THREE.BufferGeometry, ...coarse: [THREE.BufferGeometry, number][]): OrnamentPart[] => [{
     mat: 'inCarved', geometry, coarse: coarse.map(([g, error]) => ({ geometry: g, error })), patina: hollow,
   }];
   const rosette = (mat: Mat): OrnamentPart => ({
-    mat, geometry: rosetteGeometry(), coarse: [{ geometry: rosetteGeometry(1), error: 0.07 }, { geometry: rosetteGeometry(2), error: 0.22 }],
+    mat, geometry: rosetteGeometry(), coarse: [{ geometry: rosetteGeometry(1), error: 0.12 }, { geometry: rosetteGeometry(2), error: 0.30 }],
     gone: SPECK,
   });
   /** Coarser copies made by merging corners. */
@@ -1933,7 +1922,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     columnGilt: () => columnParts(true),
     palm: () => [palm('shish')],
     palmGold: () => [palm('gold')],
-    palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.1], [palms[2]!.clone(), 0.17]),
+    palmIn: () => carved(0.35, applyBoxUV(palms[0]!.clone(), GOLD_TILE), [palms[1]!.clone(), 0.16], [palms[2]!.clone(), 0.25]),
     baluster: () => [{
       mat: 'shish',
       geometry: lathe([[0.26, 0], [0.26, 0.08], [0.15, 0.12], [0.17, 0.2], [0.27, 0.36], [0.24, 0.5], [0.13, 0.72], [0.12, 0.84], [0.2, 0.9], [0.24, 0.94], [0.24, 1]], 7, 0.4, 0.3),
@@ -4254,6 +4243,19 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
     }, true);
     addWaterMesh(outlet, `${name}: still`, waterGeometry(rowsOf(terrace)), calm);
     addWaterMesh(outlet, `${name}: falling`, waterGeometry(fall), rapid);
+    // Distance-cull small eastern-wall sluice & waterfall meshes at distant mount overview (~275 m).
+    const emptyOutletGeo = new THREE.BufferGeometry();
+    emptyOutletGeo.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+    emptyOutletGeo.boundingBox = new THREE.Box3();
+    for (const child of [...outlet.children]) {
+      if (!(child instanceof THREE.Mesh) || child.material === CASTER) continue;
+      const blank = new THREE.Mesh(emptyOutletGeo, child.material);
+      blank.visible = false;
+      blank.castShadow = false;
+      blank.userData.shadowWidth = NO_SHADOW;
+      outlet.remove(child);
+      outlet.add(detailLevels([child, blank], [0, 0.35]));
+    }
     outlet.visible = initialVisible;
     group.add(outlet);
     return { landing: fallX(brink - foot) / AMAH, zs, half };
@@ -4455,6 +4457,61 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       }
       const lod0 = joinWithSpans(entries, 0, mat);
       const lod0Tris = (lod0.geometry.index ? lod0.geometry.index.count : lod0.geometry.getAttribute('position').count) / 3;
+      // Split large outer-mount masonry pools into 4 spatial quadrants (bsR <= ~85 m) so standing inside the
+      // Azarah doesn't flip all 250 m of outer walls to LOD0 simultaneously and allows frustum culling behind the camera.
+      if (distant && lod0Tris > 15000) {
+        lod0.geometry.dispose();
+        const quadrants: Map<Mat, SourceParts[]>[] = [new Map(), new Map(), new Map(), new Map()];
+        const addToQuad = (qIdx: number, source: string, part: Part) => {
+          const q = quadrants[qIdx]!;
+          let list = q.get(mat);
+          if (!list) q.set(mat, (list = []));
+          let sp = list.find((e) => e.source === source);
+          if (!sp) list.push((sp = { source, parts: [] }));
+          sp.parts.push(part);
+        };
+        for (const { source, parts } of entries) {
+          for (const part of parts) {
+            const pos = part.shapes[0]!.position;
+            let cx = 0;
+            let cz = 0;
+            const verts = pos.length / 3;
+            for (let i = 0; i < pos.length; i += 3) {
+              cx += pos[i]!;
+              cz += pos[i + 2]!;
+            }
+            if (verts > 0) {
+              cx /= verts;
+              cz /= verts;
+            }
+            const qIdx = (cx >= 0 ? 1 : 0) | (cz >= 0 ? 2 : 0);
+            addToQuad(qIdx, source, part);
+          }
+        }
+        for (const q of quadrants) {
+          const qEntries = q.get(mat);
+          if (!qEntries?.length) continue;
+          const qLod0 = joinWithSpans(qEntries, 0, mat);
+          const qTris = (qLod0.geometry.index ? qLod0.geometry.index.count : qLod0.geometry.getAttribute('position').count) / 3;
+          const versions: THREE.Mesh[] = [makePoolMesh(qLod0.geometry, material, qLod0.spans, mat)];
+          const errors: number[] = [0];
+          if (qTris > 2500) {
+            let prevTris = qTris;
+            for (const [cell, err] of [[0.32, 0.16], [0.68, 0.30]] as const) {
+              const simplified = joinOuterLOD(qEntries, cell, mat);
+              if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
+                versions.push(makePoolMesh(simplified.geometry, material, simplified.spans, mat));
+                errors.push(err);
+                prevTris = simplified.triCount;
+              } else {
+                simplified.geometry.dispose();
+              }
+            }
+          }
+          batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+        }
+        continue;
+      }
       const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, material, lod0.spans, mat)];
       const errors: number[] = [0];
       // Coalesced outer masonry has no hand-authored coarse parts; synthesize distance LOD1/LOD2 per source
@@ -4569,7 +4626,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   // `batchShadowOutlines` checks `standing(part)` so toggling `ulam_steps_12`, `open_yard`, or spring outlets updates shadows cleanly.
   const outlines: THREE.Mesh[] = [];
   group.traverse(part => {
-    if (part instanceof THREE.Mesh && part.material === CASTER) outlines.push(part);
+    if (part instanceof THREE.Mesh && part.material === CASTER && part.geometry.index && part.geometry.index.count > 0) outlines.push(part);
   });
   for (const part of outlines) {
     if (part.name === 'Ulam: shadow') continue;

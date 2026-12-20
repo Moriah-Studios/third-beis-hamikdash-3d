@@ -6682,14 +6682,19 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       const midR2 = midR * midR;
       let nearest: StationFigure | undefined;
       let best = Infinity;
+      let minVisibleDist2 = Infinity;
       for (const station of figures) {
-        if (!station.finest || !station.figure.visible || !station.lod.visible) continue;
+        if (!station.figure.visible || !station.lod.visible) continue;
         const d = eye.distanceToSquared(position.setFromMatrixPosition(station.figure.matrixWorld)) / (zoom * zoom);
+        if (d < minVisibleDist2) minVisibleDist2 = d;
+        if (!station.finest) continue;
         const target = d <= heroR2 ? HERO.tier : d <= nearR2 ? NEAR.tier : d <= midR2 ? MID.tier : FAR.tier;
         if (target >= station.finest) continue;
         if (immediate) install(station, target);
         else if (d < best) { nearest = station; best = d; }
       }
+      // Skip tiny invisible ground-blob draw calls from distant mount overviews (> 140 m).
+      contactShadows.visible = minVisibleDist2 <= 140 * 140;
       if (immediate) {
         if (active) stop();
         rebuildDistantBatch();

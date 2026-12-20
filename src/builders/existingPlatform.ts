@@ -1012,7 +1012,12 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   sconceMesh.castShadow = false;
   sconceMesh.receiveShadow = false;
   tagSource(sconceMesh, 'herodian_retaining_enclosure');
-  group.add(sconceMesh);
+  // Nest under the recognized Huldah interior group name so visibility.ts automatically culls these
+  // subterranean sconces whenever the camera is above the deck/overview, and restores them near/inside the tunnels.
+  const sconceGroup = new THREE.Group();
+  sconceGroup.name = 'Huldah Double Gate interior';
+  sconceGroup.add(sconceMesh);
+  group.add(sconceGroup);
 
   group.visible = false;
 
