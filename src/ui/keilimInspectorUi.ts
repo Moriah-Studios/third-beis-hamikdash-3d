@@ -13,6 +13,7 @@
  * Uses `.ki-*` CSS classes styled in `src/styles/main.css`, full ARIA labeling, RTL/LTR
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
  */
+import { sceneKeysBlocked } from '../cinematic/flythrough';
 import type { Lang } from '../data/i18n';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, type AmahStandardId } from '../data/units';
 import {
@@ -873,9 +874,9 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     swipeActive = false;
   };
 
-  // Escape key closes Studio Mode cleanly
+  // Escape key closes Studio Mode cleanly (yielding to open HUD drawers/modals via sceneKeysBlocked).
   const onKeyDown = (ev: KeyboardEvent): void => {
-    if (!active) return;
+    if (!active || sceneKeysBlocked(ev)) return;
     if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();

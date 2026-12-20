@@ -8,6 +8,7 @@ import { DEFAULT_SHITTAH, type ShittahOptions } from './shittos'
 export type KedushahAccess = 'permitted' | 'conditional' | 'restricted'
 export const KEDUSHAH_ROLES = {
   all: { en: 'Overview', he: 'כל הדרגות' },
+  nochri: { en: 'Nochri / Ben Noach', he: 'נכרי / בן נח' },
   yisrael: { en: 'Yisrael Tahor', he: 'ישראל טהור' },
   tamei_meis: { en: 'Tamei Meis', he: 'טמא מת' },
   tevul_yom: { en: 'Tevul Yom', he: 'טבול יום' },
@@ -98,7 +99,7 @@ const aliyah = zone('aliyah_above_devir', 10, 'Aliyah above the Devir', 'העל�
 })
 
 const lastLevel: Record<KedushahRoleId, Level> = {
-  all: 10, yisrael: 7, levi: 7, tamei_meis: 3, tevul_yom: 4, mechusar_kippurim: 5,
+  all: 10, nochri: 3, yisrael: 7, levi: 7, tamei_meis: 3, tevul_yom: 4, mechusar_kippurim: 5,
   kohen_baal_mum: 7, kohen: 9, kohen_gadol_yk: 10,
 }
 
@@ -131,6 +132,13 @@ function entryRule(zone: KedushahZone, role: KedushahRoleId): Text {
     he: 'הלוי משרת בשער שנקבע לו או על הדוכן לשירה. הוא נכנס לעזרת כהנים רק לצורך תפקידו או קרבנו ואינו נכנס לפנים ממנה.',
   }
   if (kedushahAccess(zone, role) !== 'restricted') return zone.rule
+  if (role === 'nochri') return zone.camp ? {
+    en: 'Entry to the Mishkan courtyard is not permitted here (Keilim 1:8; Beis HaBechirah 7:16).',
+    he: 'אין כניסה לכאן לחצר המשכן (כלים א, ח; בית הבחירה ז, טז).',
+  } : {
+    en: 'A non-Jew (Ben Noach) may enter Har HaBayis up to the Soreg, but may not enter the Cheil or the inner courts (Keilim 1:8; Middos 2:3; Beis HaBechirah 7:16).',
+    he: 'נכרי (בן נח) רשאי להיכנס להר הבית עד הסורג, אך אסור לו להיכנס לחיל ולעזרות הפנימיות (כלים א, ח; מדות ב, ג; בית הבחירה ז, טז).',
+  }
   if (zone.camp) {
     if (lastLevel[role] < 6) return role === 'mechusar_kippurim' ? rules[6] : {
       en: 'Entry to the courtyard requires completed purification.', he: 'הכניסה לחצר המשכן דורשת טהרה שלמה.',

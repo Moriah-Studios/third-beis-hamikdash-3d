@@ -2753,14 +2753,30 @@ export class TempleHUD {
   private onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest?.('input, select, textarea')) return;
-    // Story Theater, Playthroughs, and Keilim 3D Studio own their own keyboard shortcuts.
+    if (target?.isContentEditable || target?.closest?.('input, select, textarea, [contenteditable]')) return;
+    // Story Theater, Playthroughs, and Keilim 3D Studio own their own keyboard shortcuts,
+    // except Escape when the HUD drawer or More menu is open (they yield via sceneKeysBlocked).
     if (
       this.actions.state.studyModalOpen
       || document.body.classList.contains('story-active')
       || document.body.classList.contains('pt-active')
       || document.body.classList.contains('keilim-studio-active')
-    ) return;
+    ) {
+      if (event.key === 'Escape' && !this.actions.state.studyModalOpen) {
+        if (this.drawerOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.setDrawer(false);
+          this.actions.refresh();
+        } else if (this.element.classList.contains('has-more')) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.setMore(false);
+          this.actions.refresh();
+        }
+      }
+      return;
+    }
     const full = this.currentMode === 'full';
     const { film, actions } = this;
     const { sequence } = actions.state;

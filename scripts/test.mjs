@@ -7268,6 +7268,168 @@ async function checkPass59(vite) {
   void vite;
 }
 
+async function checkPass60(vite) {
+  console.log('\nPass #60 Cold-Start Grounding, J3DB Roof-Parapet & UV Masks, N/W Footing, Yad Avshalom Clearance, Shlomo Poles, Escape Guard, Portrait Story, Nochri Role & High-Contrast Measure');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. playthroughWorld.ts: eraGround guard keyed to state.era + steep-step blue ring suppression
+  const ptWorldSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(
+    ptWorldSrc.includes('const eraGround = new WalkGround();')
+      && ptWorldSrc.includes('eraGround.setEra(state.era);')
+      && ptWorldSrc.includes('eraGround.setExistingPlatform(true);')
+      && ptWorldSrc.includes('if (state.era === \'bayis_shlishi\') return caller;')
+      && ptWorldSrc.includes('if (!isPrimary && maxAbsDelta > 0.22) ring.visible = false;'),
+    'playthroughWorld.ts missing eraGround guard keyed to state.era or steep-step blue ring suppression (> 0.22)',
+  );
+  console.log('  PASS  playthroughWorld.ts eraGround guard & steep-step ring suppression verified');
+
+  // 2. playthroughWorldData.ts & templeEras.ts: grounded oleh_regel_pesach Step 0, sukkos Step 0, deepened buildMikveh stairBase
+  const ptDataSrc = read('src/data/playthroughWorldData.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    ptDataSrc.includes('storyCamera: { pos: [DG[0] + 5, -87.0, DG[1] + 68], target: [DG[0] + 5, -89.4, DG[1] + 50], fov: 58 },')
+      && ptDataSrc.includes('spawnAmos: [DG[0] + 4, DG[1] + 54],')
+      && ptDataSrc.includes('stationAmos: [DG[0] + 4, DG[1] + 46],')
+      && ptDataSrc.includes('storyCamera: { pos: [DG[0] + 4, -83.5, DG[1] + 64], target: [DG[0] + 4, -86.5, DG[1] + 46], fov: 58 },'),
+    'playthroughWorldData.ts missing grounded oleh_regel_pesach or repositioned sukkos Step 0',
+  );
+  assert.ok(
+    erasSrc.includes('const stairBase = Math.min(-skirt, footLow - 5.0);')
+      && erasSrc.includes('mf.box(ophelStone, -1.9, 1.9, stairBase, top, from, to);')
+      && erasSrc.includes('mf.box(ophelStone, -2.6, 2.6, stairBase, foot + 0.08, entry + approach - 0.3, entry + approach + 2.2);'),
+    'templeEras.ts missing deepened buildMikveh stairBase',
+  );
+  console.log('  PASS  playthroughWorldData.ts & templeEras.ts Pesach/Sukkos grounding & buildMikveh stairBase verified');
+
+  // 3. existingPlatform.ts: North (nw -> ne) & West (bend -> nw) addTerrainFooting
+  const platSrc = read('src/builders/existingPlatform.ts');
+  assert.ok(
+    platSrc.includes('addTerrainFooting(nw, ne, -0.55, northLen + 0.55, -0.55, 0.02, 12);')
+      && platSrc.includes('addTerrainFooting(bend, nw, westUpStart, westUpLen + 0.55, -0.55, 0.02, 12);')
+      && platSrc.includes('addTerrainFooting(sw, bend, -0.55, swFootingEnd, -0.55, 0.02, 8);'),
+    'existingPlatform.ts missing North (nw -> ne) or West (bend -> nw / sw -> bend) addTerrainFooting',
+  );
+  console.log('  PASS  existingPlatform.ts North & West addTerrainFooting verified');
+
+  // 4. jerusalemCity.ts & tslShaders.ts: aWallTop roof-parapet window mask, anchored vBot, softened roof shadow lift, hero foundation skirts
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    citySrc.includes('const vBot = Math.max(-30, vTop - (topY - botY));')
+      && citySrc.includes("wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.subarray(0, wVertCursor), 1));")
+      && citySrc.includes('float roofMask = smoothstep(0.95, 1.55, vWallTop - vWallUv.y);')
+      && citySrc.includes('float winBelowTop = step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);')
+      && citySrc.includes('float tbNightRoof = smoothstep(0.95, 1.55, vWallTop - vWallUv.y) * step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);')
+      && citySrc.includes('tbRoofTex = mix(tbRoofTex, max(tbRoofTex * 1.45, vec3(0.24, 0.21, 0.17)), tbShadowLift * 0.62);')
+      && citySrc.includes('addBoxMeshPart(limestone, kx - 13.5, kx + 13.5, kyGround - 2.0, ky + 7.6, kz - 55, kz + 55, stoneTile);')
+      && citySrc.includes('addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy - 2.0, yy + 46, yz - 4.2, yz + 4.2, shishTile);')
+      && citySrc.includes('addBoxMeshPart(religiousStone, ax - 4.8, ax + 4.8, ay - 2.0, ay + 54, az - 4.8, az + 4.8, stoneTile);'),
+    'jerusalemCity.ts missing aWallTop roof-parapet window mask, anchored vBot, softened roof shadow lift, or hero foundation skirts',
+  );
+  assert.ok(
+    tslSrc.includes("const wallTop = geo.hasAttribute('aWallTop') ? attribute('aWallTop', 'float') : float(1000);")
+      && tslSrc.includes('const roofMask = smoothstep(0.95, 1.55, wallTop.sub(coords.y));')
+      && tslSrc.includes('const winBelowTop = step(floor(coords.y.div(3.4)).mul(3.4).add(2.9), wallTop);')
+      && tslSrc.includes('mat.colorNode = mix(rawRoofTex, max(rawRoofTex.mul(1.45), vec3(0.24, 0.21, 0.17)), tbShadowLift.mul(0.62));')
+      && tslSrc.includes("'aWallTop'"),
+    'tslShaders.ts missing aWallTop roof-parapet mask or softened roof shadow lift',
+  );
+  console.log('  PASS  jerusalemCity.ts & tslShaders.ts aWallTop mask, vBot anchor, roof shadow lift & hero skirts verified');
+
+  // 5. templeArchitecture.ts: Kidron tail waypoints shifted west clear of Yad Avshalom
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('new THREE.Vector3(468, 0, 42), new THREE.Vector3(495, 0, 84), new THREE.Vector3(502, 0, 160), new THREE.Vector3(502, 0, 280), new THREE.Vector3(492, 0, 400),'),
+    'templeArchitecture.ts missing Kidron tail waypoints shifted west clear of Yad Avshalom',
+  );
+  console.log('  PASS  templeArchitecture.ts Kidron tail clearance verified');
+
+  // 6. storyStage.ts, jerusalemPilgrims.ts & main.ts: shlomo_aron shoulder offset, softened pilgrim shoulders & cold-start playthroughWorld resync
+  const storySrc = read('src/builders/storyStage.ts');
+  const pilgrimsSrc = read('src/builders/jerusalemPilgrims.ts');
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    storySrc.includes('side * (storyPoleX + 0.24)'),
+    'storyStage.ts missing shlomo_aron lateral shoulder offset (storyPoleX + 0.24)',
+  );
+  assert.ok(
+    pilgrimsSrc.includes('flare(linen, s * 0.155, waist + 0.31, 0.04, 0.135, 0.44, 0.26);')
+      && !pilgrimsSrc.includes('box(linen, s * 0.17, waist + 0.31, 0.04, 0.14, 0.48, 0.29);'),
+    'jerusalemPilgrims.ts missing softened tapered tallit shoulder drape',
+  );
+  assert.ok(
+    mainSrc.includes('if (playthroughCtrl?.active && playthroughWorld && lastPlaythroughWorldState)')
+      && mainSrc.includes('overlayAtBase(ptWorld.group, () => ptWorld.sync(ptState, standAt));'),
+    'main.ts missing cold-start playthroughWorld resync alongside storyStage',
+  );
+  console.log('  PASS  storyStage.ts, jerusalemPilgrims.ts & main.ts polishes verified');
+
+  // 7. hud.ts, keilimInspectorUi.ts, playthroughOverlay.ts & main.css: Escape drawer guard, contenteditable guard, clearToast, setMode validation, portrait Story height
+  const hudSrc = read('src/ui/hud.ts');
+  const kiUiSrc = read('src/ui/keilimInspectorUi.ts');
+  const ptOvSrc = read('src/ui/playthroughOverlay.ts');
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    hudSrc.includes("target?.isContentEditable || target?.closest?.('input, select, textarea, [contenteditable]')")
+      && hudSrc.includes("if (event.key === 'Escape' && !this.actions.state.studyModalOpen)")
+      && hudSrc.includes('if (this.drawerOpen)')
+      && hudSrc.includes("else if (this.element.classList.contains('has-more'))"),
+    'hud.ts missing [contenteditable] guard or Escape drawer/more close inside active overlays',
+  );
+  assert.ok(
+    kiUiSrc.includes("import { sceneKeysBlocked } from '../cinematic/flythrough';")
+      && kiUiSrc.includes('if (!active || sceneKeysBlocked(ev)) return;'),
+    'keilimInspectorUi.ts missing sceneKeysBlocked(ev) Escape guard',
+  );
+  assert.ok(
+    ptOvSrc.includes('const clearToast = (): void => {')
+      && /const start = [\s\S]{0,120}clearToast\(\);/.test(ptOvSrc)
+      && /const close = [\s\S]{0,120}clearToast\(\);/.test(ptOvSrc)
+      && ptOvSrc.includes("if (next !== 'first_person' && next !== 'overhead' && next !== 'story') return;"),
+    'playthroughOverlay.ts missing clearToast() in start()/close() or setMode() runtime validation',
+  );
+  assert.ok(
+    cssSrc.includes('max-height: min(36dvh, 304px);'),
+    'main.css missing portrait-phone .story-theater max-height: min(36dvh, 304px)',
+  );
+  console.log('  PASS  hud.ts, playthroughOverlay.ts & main.css Escape/toast/setMode/portrait Story verified');
+
+  // 8. kedushahZones.ts: nochri role (נכרי / בן נח, lastLevel: 3, pure Hebrew, Cheil inward restricted)
+  const kzMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
+  const shMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  assert.deepEqual(kzMod.KEDUSHAH_ROLES.nochri, { en: 'Nochri / Ben Noach', he: 'נכרי / בן נח' });
+  assert.ok(!/[A-Za-z]/.test(kzMod.KEDUSHAH_ROLES.nochri.he), 'nochri HE label must be 100% pure Hebrew');
+  const kzAreas = kzMod.kedushahAreas('bayis_shlishi', shMod.DEFAULT_SHITTAH);
+  assert.ok(kzAreas.some((a) => a.zone.level === 3 && kzMod.kedushahAccess(a.zone, 'nochri') === 'permitted'),
+    'nochri must be permitted on Har HaBayis outside Soreg (level 3)');
+  assert.ok(kzAreas.filter((a) => a.zone.level > 3).every((a) => kzMod.kedushahAccess(a.zone, 'nochri') === 'restricted'),
+    'nochri must be restricted inward of the Soreg (levels > 3)');
+  const kzSrc = read('src/data/kedushahZones.ts');
+  assert.ok(
+    kzSrc.includes('nochri: 3,')
+      && kzSrc.includes('Keilim 1:8; Middos 2:3')
+      && kzSrc.includes('כלים א, ח; מדות ב, ג')
+      && !/[A-Za-z]/.test((kzSrc.match(/if \(role === 'nochri'\)[\s\S]*?he: '([^']+)'/) ?? ['', ''])[1]),
+    'kedushahZones.ts missing nochri lastLevel: 3 or pure-Hebrew Keilim 1:8 / Middos 2:3 rule',
+  );
+  const valSrc = read('scripts/validate-engine-pack.mjs');
+  assert.ok(valSrc.includes('k.roles.length === 10 && new Set(k.roles.map(r => r.id)).size === 10'),
+    'validate-engine-pack.mjs must expect 10 kedushah roles');
+  console.log('  PASS  kedushahZones.ts nochri role & pure-Hebrew Cheil restriction verified');
+
+  // 9. measureRuler.ts: obsidian-backed InstancedMesh high-contrast cylinder strokes + full .dispose()
+  const measureSrc = read('src/ui/measureRuler.ts');
+  assert.ok(
+    measureSrc.includes('const LINE_CASING = 0x111218;')
+      && measureSrc.includes('new THREE.CylinderGeometry(1, 1, 1, 6, 1, false)')
+      && measureSrc.includes('new THREE.InstancedMesh(this.strokeGeometry, strokeMat(color, opacity), MAX_DASHES)')
+      && measureSrc.includes('for (const mesh of this.instancedMeshes) mesh.dispose();'),
+    'measureRuler.ts missing obsidian-backed InstancedMesh cylinder strokes or full .dispose()',
+  );
+  console.log('  PASS  measureRuler.ts obsidian-backed InstancedMesh strokes & .dispose() verified');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -7574,6 +7736,7 @@ async function main() {
     await checkPass57(vite);
     await checkPass58(vite);
     await checkPass59(vite);
+    await checkPass60(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -5208,6 +5208,21 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .pt-card.is-collapsed :is(.pt-head, .pt-bar) { margin-bottom: 4px; }
 }
 
+@media (max-width: 520px) and (min-height: 600px) {
+  /* Portrait phone (e.g. 390×844): give Story Theater enough height for full narration + citation. */
+  .story-theater {
+    max-height: min(36dvh, 304px);
+    padding: 7px 10px 8px;
+  }
+  .story-theater .st-reading {
+    padding-bottom: 10px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
+  }
+  .story-theater .st-narration { margin-bottom: 4px; }
+  .story-theater .pt-cite { display: inline-block; line-height: 1.35; }
+}
+
 @media (max-height: 520px) and (max-width: 960px) {
   .guided-tour-bar:not(.is-compact) {
     max-height: 94px;

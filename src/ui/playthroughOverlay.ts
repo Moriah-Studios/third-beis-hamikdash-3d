@@ -315,6 +315,13 @@ export function createPlaythroughOverlay(
   let lastDistHtml = '';
   let lastPillText = '';
 
+  const clearToast = (): void => {
+    window.clearTimeout(toastTimer);
+    toastTimer = 0;
+    toastEl.textContent = '';
+    toastEl.hidden = true;
+  };
+
   const showToast = (msg: string): void => {
     toastEl.textContent = msg;
     toastEl.hidden = false;
@@ -884,6 +891,7 @@ export function createPlaythroughOverlay(
   };
 
   const start = (id: PlaythroughId, eraOverride?: TempleEraId): void => {
+    clearToast();
     spec = PLAYTHROUGHS[id];
     const meta = PLAYTHROUGH_META[id];
     era = eraOverride && meta.availableEras.includes(eraOverride) ? eraOverride : meta.defaultEra;
@@ -899,6 +907,7 @@ export function createPlaythroughOverlay(
   };
 
   const close = (): void => {
+    clearToast();
     if (!spec) {
       syncWalkBodyClass();
       return;
@@ -921,6 +930,7 @@ export function createPlaythroughOverlay(
   };
 
   const setMode = (next: PlaythroughPlayMode): void => {
+    if (next !== 'first_person' && next !== 'overhead' && next !== 'story') return;
     if (next === mode) return;
     const wasStory = mode === 'story';
     mode = next;

@@ -17,10 +17,18 @@ import { escapeHtml, t } from './sourcesView';
 /** A press that moves further than this, in CSS pixels, is a drag and not a click. */
 const CLICK_SLOP = 6;
 const GOLD = 0xd4af37;
-const LEG_HORIZONTAL = 0xc9962c;
-const LEG_VERTICAL = 0x3b8fd9;
+const MAIN_FILL = 0xffd24a;
+const LEG_HORIZONTAL = 0xf59e0b;
+const LEG_VERTICAL = 0x22a8ff;
+const LINE_CASING = 0x111218;
 const MARKER_SCREEN = 0.0065;
 const RING_SCREEN = 0.016;
+const STROKE_RADIUS_SCREEN = 0.0032;
+const CASING_RADIUS_SCREEN = 0.0062;
+const DASH_LEN_SCREEN = 0.028;
+const DASH_GAP_SCREEN = 0.018;
+const MAX_DASHES = 48;
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 export interface MeasureRulerOptions {
   /** Where the markers and lines live. Never a pick root, and never part of an exported model. */
@@ -71,20 +79,35 @@ export class MeasureRuler {
   private readonly ends: End[] = [];
   private readonly markers: THREE.Mesh[] = [];
   private readonly rings: THREE.Mesh[] = [];
-  private readonly lines: { main: THREE.Line; horizontal: THREE.Line; vertical: THREE.Line };
+  private readonly lines: {
+    main: THREE.Mesh;
+    mainCasing: THREE.Mesh;
+    horizontal: THREE.InstancedMesh;
+    horizontalCasing: THREE.InstancedMesh;
+    vertical: THREE.InstancedMesh;
+    verticalCasing: THREE.InstancedMesh;
+  };
+  private readonly instancedMeshes: THREE.InstancedMesh[] = [];
   private readonly sphereGeometry = new THREE.SphereGeometry(1, 16, 12);
   private readonly ringGeometry = new THREE.RingGeometry(0.72, 1, 28);
+  private readonly strokeGeometry = new THREE.CylinderGeometry(1, 1, 1, 6, 1, false);
   private readonly materials: THREE.Material[] = [];
-  private readonly geometries: THREE.BufferGeometry[] = [this.sphereGeometry, this.ringGeometry];
+  private readonly geometries: THREE.BufferGeometry[] = [this.sphereGeometry, this.ringGeometry, this.strokeGeometry];
   private readonly worldA = new THREE.Vector3();
   private readonly worldB = new THREE.Vector3();
   private readonly elbow = new THREE.Vector3();
   private readonly scratch = new THREE.Vector3();
+  private readonly segDir = new THREE.Vector3();
+  private readonly segMid = new THREE.Vector3();
+  private readonly segStart = new THREE.Vector3();
+  private readonly segEnd = new THREE.Vector3();
+  private readonly segQuat = new THREE.Quaternion();
+  private readonly segScale = new THREE.Vector3();
+  private readonly segMatrix = new THREE.Matrix4();
   private press: { id: number; x: number; y: number; moved: boolean } | null = null;
   private lang: Lang;
   private on = false;
   private shown = '';
-  private placed = '';
   private previousCursor = '';
 
   constructor(options: MeasureRulerOptions) {
@@ -115,27 +138,35 @@ export class MeasureRuler {
       this.rings.push(halo);
       this.group.add(marker, halo);
     }
-    const line = (material: THREE.Material): THREE.Line => {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-      this.geometries.push(geometry);
-      const node = new THREE.Line(geometry, material);
+    const strokeMat = (color: number, opacity: number): THREE.MeshBasicMaterial =>
+      this.track(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false }));
+    const prepStroke = <T extends THREE.Object3D>(node: T, renderOrder: number): T => {
       node.visible = false;
+      node.castShadow = false;
+      node.receiveShadow = false;
       node.frustumCulled = false;
-      node.renderOrder = 999;
+      node.renderOrder = renderOrder;
       node.raycast = () => undefined;
       node.userData.measureIgnore = true;
       this.group.add(node);
       return node;
     };
+    const solid = (color: number, opacity: number, renderOrder: number): THREE.Mesh =>
+      prepStroke(new THREE.Mesh(this.strokeGeometry, strokeMat(color, opacity)), renderOrder);
+    const dashed = (color: number, opacity: number, renderOrder: number): THREE.InstancedMesh => {
+      const node = prepStroke(new THREE.InstancedMesh(this.strokeGeometry, strokeMat(color, opacity), MAX_DASHES), renderOrder);
+      node.count = 0;
+      this.instancedMeshes.push(node);
+      return node;
+    };
+    // Obsidian casing underneath bright solid/dashed fills stays readable across sunlit limestone and gold.
     this.lines = {
-      main: line(this.track(new THREE.LineBasicMaterial({ color: GOLD, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false }))),
-      horizontal: line(this.track(new THREE.LineDashedMaterial({
-        color: LEG_HORIZONTAL, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, dashSize: 0.6, gapSize: 0.4,
-      }))),
-      vertical: line(this.track(new THREE.LineDashedMaterial({
-        color: LEG_VERTICAL, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, dashSize: 0.6, gapSize: 0.4,
-      }))),
+      mainCasing: solid(LINE_CASING, 0.88, 997),
+      main: solid(MAIN_FILL, 0.98, 998),
+      horizontalCasing: dashed(LINE_CASING, 0.88, 997),
+      horizontal: dashed(LEG_HORIZONTAL, 0.98, 998),
+      verticalCasing: dashed(LINE_CASING, 0.88, 997),
+      vertical: dashed(LEG_VERTICAL, 0.98, 998),
     };
     options.scene.add(this.group);
 
@@ -203,8 +234,7 @@ export class MeasureRuler {
   /** Forget both ends, and keep the ruler on. */
   clear(): void {
     this.ends.length = 0;
-    this.placed = '';
-    for (const node of [...this.markers, ...this.rings, this.lines.main, this.lines.horizontal, this.lines.vertical]) node.visible = false;
+    for (const node of [...this.markers, ...this.rings, ...Object.values(this.lines)]) node.visible = false;
     this.group.visible = false;
     this.shown = '';
     this.render();
@@ -251,6 +281,7 @@ export class MeasureRuler {
       this.options.onActive(false);
     }
     this.options.scene.remove(this.group);
+    for (const mesh of this.instancedMeshes) mesh.dispose();
     for (const geometry of this.geometries) geometry.dispose();
     for (const material of this.materials) material.dispose();
     this.element.remove();
@@ -313,39 +344,93 @@ export class MeasureRuler {
       world: found.point.clone(),
       local: onTemple ? scaled.worldToLocal(found.point.clone()) : null,
     });
-    if (this.ends.length < 2) this.lines.main.visible = this.lines.horizontal.visible = this.lines.vertical.visible = false;
+    if (this.ends.length < 2) {
+      for (const node of Object.values(this.lines)) node.visible = false;
+    }
     this.markers[1]!.visible = this.rings[1]!.visible = this.ends.length === 2;
-    this.placed = '';
     this.shown = '';
     this.update();
   }
 
-  private placeLines(): void {
-    const { worldA: a, worldB: b, elbow } = this;
-    const key = `${a.x},${a.y},${a.z},${b.x},${b.y},${b.z}`;
-    this.lines.main.visible = this.lines.horizontal.visible = this.lines.vertical.visible = true;
-    if (key === this.placed) return;
-    this.placed = key;
-    elbow.set(b.x, a.y, b.z);
-    this.setLine(this.lines.main, a, b, false);
-    this.setLine(this.lines.horizontal, a, elbow, true);
-    this.setLine(this.lines.vertical, elbow, b, true);
+  private screenUnit(point: THREE.Vector3): number {
+    const { camera } = this.options;
+    const distance = Math.max(0.05, camera.position.distanceTo(point));
+    return distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
   }
 
-  private setLine(line: THREE.Line, from: THREE.Vector3, to: THREE.Vector3, dashed: boolean): void {
-    const attribute = line.geometry.getAttribute('position') as THREE.BufferAttribute;
-    attribute.setXYZ(0, from.x, from.y, from.z);
-    attribute.setXYZ(1, to.x, to.y, to.z);
-    attribute.needsUpdate = true;
-    line.geometry.computeBoundingSphere();
-    if (!dashed) return;
+  private placeLines(): void {
+    const { worldA: a, worldB: b, elbow } = this;
+    elbow.set(b.x, a.y, b.z);
+    this.setSolidStroke(this.lines.main, this.lines.mainCasing, a, b);
+    this.setDashedStroke(this.lines.horizontal, this.lines.horizontalCasing, a, elbow);
+    this.setDashedStroke(this.lines.vertical, this.lines.verticalCasing, elbow, b);
+  }
+
+  private setSolidStroke(fill: THREE.Mesh, casing: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3): void {
     const length = from.distanceTo(to);
-    const material = line.material as THREE.LineDashedMaterial;
-    material.dashSize = Math.max(0.05, length / 24);
-    material.gapSize = material.dashSize * 0.6;
-    line.computeLineDistances();
-    // Sub-pixel legs have nothing to dash.
-    line.visible = length > 1e-4;
+    if (length <= 1e-4) {
+      fill.visible = casing.visible = false;
+      return;
+    }
+    this.segDir.subVectors(to, from).divideScalar(length);
+    this.segQuat.setFromUnitVectors(UP_AXIS, this.segDir);
+    this.segMid.addVectors(from, to).multiplyScalar(0.5);
+    const unit = this.screenUnit(this.segMid);
+    const rFill = unit * STROKE_RADIUS_SCREEN;
+    const rCase = unit * CASING_RADIUS_SCREEN;
+    const pad = rCase - rFill;
+
+    fill.position.copy(this.segMid);
+    fill.quaternion.copy(this.segQuat);
+    fill.scale.set(rFill, length, rFill);
+    fill.visible = true;
+
+    casing.position.copy(this.segMid);
+    casing.quaternion.copy(this.segQuat);
+    casing.scale.set(rCase, length + pad * 2, rCase);
+    casing.visible = true;
+  }
+
+  private setDashedStroke(fill: THREE.InstancedMesh, casing: THREE.InstancedMesh, from: THREE.Vector3, to: THREE.Vector3): void {
+    const length = from.distanceTo(to);
+    if (length <= 1e-4) {
+      fill.count = casing.count = 0;
+      fill.visible = casing.visible = false;
+      return;
+    }
+    this.segDir.subVectors(to, from).divideScalar(length);
+    this.segQuat.setFromUnitVectors(UP_AXIS, this.segDir);
+    this.segMid.addVectors(from, to).multiplyScalar(0.5);
+    const unit = this.screenUnit(this.segMid);
+    const desiredDash = Math.max(0.04, unit * DASH_LEN_SCREEN);
+    const desiredGap = desiredDash * (DASH_GAP_SCREEN / DASH_LEN_SCREEN);
+    const count = Math.min(MAX_DASHES, Math.max(1, Math.round((length + desiredGap) / (desiredDash + desiredGap))));
+    const stride = count === 1 ? length : (length + desiredGap) / count;
+    const dashLen = count === 1 ? length : Math.max(0.02, stride - desiredGap);
+
+    for (let i = 0; i < count; i++) {
+      const t0 = i * stride;
+      const t1 = Math.min(length, t0 + dashLen);
+      const len = Math.max(0.01, t1 - t0);
+      this.segStart.copy(from).addScaledVector(this.segDir, t0);
+      this.segEnd.copy(from).addScaledVector(this.segDir, t1);
+      this.segMid.addVectors(this.segStart, this.segEnd).multiplyScalar(0.5);
+      const localUnit = this.screenUnit(this.segMid);
+      const rFill = localUnit * STROKE_RADIUS_SCREEN;
+      const rCase = localUnit * CASING_RADIUS_SCREEN;
+      const pad = rCase - rFill;
+
+      this.segScale.set(rFill, len, rFill);
+      this.segMatrix.compose(this.segMid, this.segQuat, this.segScale);
+      fill.setMatrixAt(i, this.segMatrix);
+
+      this.segScale.set(rCase, len + pad * 2, rCase);
+      this.segMatrix.compose(this.segMid, this.segQuat, this.segScale);
+      casing.setMatrixAt(i, this.segMatrix);
+    }
+    fill.count = casing.count = count;
+    fill.instanceMatrix.needsUpdate = casing.instanceMatrix.needsUpdate = true;
+    fill.visible = casing.visible = true;
   }
 
   private readout(): { total: number; horizontal: number; vertical: number; amah: number } | null {

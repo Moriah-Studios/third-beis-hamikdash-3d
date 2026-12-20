@@ -585,7 +585,7 @@ function validateStudyData(data, manifest, check) {
     k.cityOutline.length >= 3 && k.cityOutline.every(p => Number.isFinite(p.x) && Number.isFinite(p.z)),
     'kedushah: invalid levels or city limits');
   const law = l => ['badge', 'slaughter', 'eating', 'source'].every(key => bilingual(l[key]));
-  check(k.roles.length === 9 && new Set(k.roles.map(r => r.id)).size === 9 && k.roles.every(bilingual),
+  check(k.roles.length === 10 && new Set(k.roles.map(r => r.id)).size === 10 && k.roles.every(bilingual),
     'kedushah: invalid roles');
   for (const zone of k.zones) {
     check(text(zone.id) && bilingual(zone) && bilingual(zone.rule) && ids.has(zone.sourceId) &&
