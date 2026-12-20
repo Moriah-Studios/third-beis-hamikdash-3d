@@ -1544,6 +1544,15 @@ async function boot(): Promise<Temple> {
   );
   let avodah: AvodahSequenceController | undefined;
   let realismMode: AvodahRealismMode = startRealism;
+  const syncKetoresPlume = (): void => {
+    const suppress = Boolean(sequence && openAvodah() && stageOf(sequence).id === 'daily_menorah_dishun');
+    temples.traverse((node) => {
+      if (node.name !== 'ketores') return;
+      for (const child of node.children) {
+        if (child.name !== 'ketores-coals') child.visible = !suppress;
+      }
+    });
+  };
   const syncSequence = onDemand(
     async () => {
       void skinMaps.loadCharacterPhotos();
@@ -1561,8 +1570,12 @@ async function boot(): Promise<Temple> {
     (controller) => {
       controller.setQuality(engine.quality);
       const id = openAvodah();
-      if (!sequence || !id) return controller.apply(DEFAULT_SEQUENCE_STATE, era);
+      if (!sequence || !id) {
+        syncKetoresPlume();
+        return controller.apply(DEFAULT_SEQUENCE_STATE, era);
+      }
       const { sceneState } = stageOf(sequence);
+      syncKetoresPlume();
       controller.apply({ ...sceneState, realism: realismMode, active: true, sequenceId: id, stageIndex: sequence.stage }, era);
     },
   );
@@ -2166,6 +2179,7 @@ async function boot(): Promise<Temple> {
       if (following && liveHourOn) tickLiveHour();
     }
     sequence = { id, stage, playing, seconds: 0, lighting, hour };
+    syncKetoresPlume();
     syncSequence(openAvodah() !== null);
     syncFestival(openFestival() !== null);
     syncLife(lifeAllowed());
@@ -2179,6 +2193,7 @@ async function boot(): Promise<Temple> {
     sequence = null;
     following = false;
     liveHourOn = false;
+    syncKetoresPlume();
     syncSequence(false);
     syncFestival(false);
     syncLife(lifeAllowed());

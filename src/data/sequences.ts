@@ -601,6 +601,7 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     },
   },
   daily_menorah_dishun: {
+    // Ambient Mizbeach HaZahav Ketores plume is suppressed in main.ts during this stage (Tamid 3:6/3:9/6:1: Dishun precedes Ketores).
     durationSec: 12, sceneState: { ...ordinary },
     en: {
       title: 'Hatavas HaNeros and the golden altar', subtitle: 'Five lamps, then two',

@@ -615,34 +615,34 @@ function buildAvtinas(b: SpecialistBuild): Layout {
     label('Kerisos 6a · Rambam, Klei HaMikdash 2:4–5', 'כריתות ו׳ ע״א · רמב״ם, כלי המקדש ב׳, ד׳–ה׳'), [0, 0.25, 0.72]));
   {
     const shelfY = 0.08;
-    const shelfZ = 2.42;
+    const shelfZ = 2.24;
     const lyePitcher = b.std({ color: 0xe6e2d8, roughness: 0.82, metalness: 0 });
     const terracotta = b.std({ color: 0xa85d3c, roughness: 0.84, metalness: 0 });
     const dishStone = b.std({ color: 0xbcb6aa, roughness: 0.88, metalness: 0 });
     const saltCrystal = b.std({ color: 0xf2f0ea, roughness: 0.35, metalness: 0.04 });
 
     // Low crescent/rectangular marble presentation ledge at front of main tray
-    plank(support, marble, [0, shelfY / 2, shelfZ], [2.65, shelfY, 0.78], 0.02);
+    plank(support, marble, [0, shelfY / 2, shelfZ], [2.42, shelfY, 0.68], 0.02);
 
     // 1. Borit Karshinah (pale chalk-white ceramic pitcher, ~0.29 amos Ø × 0.54 amos H)
     const boritProfile: Profile = [
       [0, 0], [0.1, 0], [0.145, 0.14], [0.14, 0.28], [0.095, 0.38], [0.072, 0.45], [0.095, 0.52], [0.08, 0.54], [0.064, 0.46], [0, 0.04],
     ];
-    turned(support, lyePitcher, [-0.92, shelfY, shelfZ], boritProfile, 32);
-    tube(support, lyePitcher, [[-0.84, shelfY + 0.46, shelfZ], [-0.71, shelfY + 0.4, shelfZ], [-0.73, shelfY + 0.22, shelfZ], [-0.78, shelfY + 0.18, shelfZ]], 0.018, 12);
+    turned(support, lyePitcher, [-0.84, shelfY, shelfZ], boritProfile, 32);
+    tube(support, lyePitcher, [[-0.76, shelfY + 0.46, shelfZ], [-0.63, shelfY + 0.4, shelfZ], [-0.65, shelfY + 0.22, shelfZ], [-0.7, shelfY + 0.18, shelfZ]], 0.018, 12);
 
     // 2. Yein Kafrisin (twin-handled terracotta amphora, ~0.38 amos Ø × 0.79 amos H)
     const wineProfile: Profile = [
       [0, 0], [0.09, 0], [0.12, 0.05], [0.19, 0.24], [0.19, 0.44], [0.115, 0.58], [0.075, 0.67], [0.105, 0.77], [0.09, 0.79], [0.065, 0.67], [0, 0.06],
     ];
-    const ax = -0.32;
+    const ax = -0.28;
     turned(support, terracotta, [ax, shelfY, shelfZ], wineProfile, 36);
     for (const side of signs) {
       tube(support, terracotta, [[ax + side * 0.08, shelfY + 0.7, shelfZ], [ax + side * 0.21, shelfY + 0.62, shelfZ], [ax + side * 0.21, shelfY + 0.45, shelfZ], [ax + side * 0.17, shelfY + 0.4, shelfZ]], 0.02, 12);
     }
 
     // 3. Melach Sedomis (shallow stone dish heaped with coarse white salt crystals)
-    const sx = 0.34;
+    const sx = 0.3;
     const saltDish: Profile = [
       [0, 0], [0.12, 0], [0.18, 0.04], [0.22, 0.095], [0.2, 0.1], [0.16, 0.055], [0, 0.035],
     ];
@@ -652,7 +652,7 @@ function buildAvtinas(b: SpecialistBuild): Layout {
     mesh(support, saltCrystal, saltHeap, [sx, shelfY + 0.04, shelfZ]);
 
     // 4. Ma'aleh Ashan: tied botanical sprig resting on the right side of the supporting ledge
-    const sprigX = 0.92;
+    const sprigX = 0.84;
     const sprigY = shelfY + 0.022;
     for (const [index, dz] of [-0.03, -0.01, 0.01, 0.03].entries()) {
       tube(support, green, [[sprigX - 0.26, sprigY, shelfZ + dz], [sprigX - 0.08, sprigY + 0.018 * index, shelfZ + dz * 1.8],
@@ -728,7 +728,7 @@ function buildAvtinas(b: SpecialistBuild): Layout {
     mesh(at(powder, [0, TRAY_TOP, 0]), amber, geometry);
   }
 
-  return { radius: 1.25, height: 0.98, camera: [1.0, 1.85, 3.65], target: [0, 0.35, 0.25] };
+  return { radius: 1.56, height: 0.98, camera: [1.0, 1.85, 3.65], target: [0, 0.35, 0.25] };
 }
 
 // ---------------------------------------------------------------------------
@@ -764,7 +764,7 @@ function buildChavitin(b: SpecialistBuild): Layout {
     displayAid, [0, -0.2, 0]));
   {
     const outline = new THREE.Shape([
-      new THREE.Vector2(-2.45, -1.25), new THREE.Vector2(2.45, -1.25), new THREE.Vector2(2.45, 1.25), new THREE.Vector2(-2.45, 1.25),
+      new THREE.Vector2(-2.32, -1.16), new THREE.Vector2(2.32, -1.16), new THREE.Vector2(2.32, 1.16), new THREE.Vector2(-2.32, 1.16),
     ]);
     for (const sx of signs) {
       const hole = new THREE.Path();
@@ -881,5 +881,5 @@ function buildChavitin(b: SpecialistBuild): Layout {
     }
   }
 
-  return { radius: 1.25, height: 0.7, camera: [0.9, 1.55, 3.5], target: [0, 0.33, 0] };
+  return { radius: 1.42, height: 0.7, camera: [0.9, 1.55, 3.5], target: [0, 0.33, 0] };
 }

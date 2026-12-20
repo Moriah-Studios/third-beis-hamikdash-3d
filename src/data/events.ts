@@ -2995,7 +2995,7 @@ const atDoorway = (site: FestivalSite): Vec3 => site.doorway
 const atFreedom = (site: FestivalSite): Vec3 => site.freedom
 
 const fiveThings = src('bYoma', '21b', 'כא ע״ב', 'Five things set the first House apart from the second. “They were there, but they did not help.”',
-  'חמישה דברים שבין מקדש ראשון למקדש שני. ״מיהוה הוה, סיועי לא מסייעא״.')
+  'חמישה דברים שבין מקדש ראשון למקדש שני. ״מהווה הוה, סיועי לא מסייעא״.')
 const herodsBuilding = src('bBavaBasra', '4a', 'ד ע״א', 'The stones of the building looked like the waves of the sea.', 'אבני הבניין נראו ״כי אידוותא דימא״, כגלי הים.')
 const dayOfTheKing = src('josephus', '15.11.6', 'ט״ו, י״א, ו׳', 'The joy of the people, and three hundred oxen that the king offered.', 'שמחת העם ושלוש מאות השוורים שהקריב המלך.')
 

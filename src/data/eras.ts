@@ -420,7 +420,7 @@ const SHILOH: TempleEraSpec = {
     {
       id: 'shiloh-aron',
       en: { label: 'The Aron at Shiloh', detail: 'The account of Shmuel’s call places the Aron in the sanctuary. Later it was carried out of Shiloh.', citation: 'Shmuel I 3:3, 4:4' },
-      he: { label: 'הארון בשילה', detail: 'בסיפור קריאת שמואל נאמר שארון האלוהים היה בהיכל. לימים הוציאו את הארון משילה.', citation: 'שמואל א׳ ג׳:ג׳, ד׳:ד׳' },
+      he: { label: 'הארון בשילה', detail: 'בסיפור קריאת שמואל נאמר שארון האלוקים היה בהיכל. לימים הוציאו את הארון משילה.', citation: 'שמואל א׳ ג׳:ג׳, ד׳:ד׳' },
       cameraAmos: { pos: [-120, 3.4, 1.3], target: [shiloh.aron[0], 1.8, 0], fov: 58 },
     },
     {
@@ -898,7 +898,7 @@ const SHENI: TempleEraSpec = {
         detail: 'לאורך הכותל הדרומי עומדים 162 עמודים קורינתיים בארבע שורות. השדרה האמצעית גבוהה מן השדרות שלצדה, ולה חלונות מעל גגותיהן. לדברי יוסף בן מתתיהו השורה הרביעית משוקעת בכותל. בדגם היא עומדת לפניו.',
         citation: 'יוסף בן מתתיהו, קדמוניות היהודים ט״ו, י״א, ה׳',
       },
-      cameraAmos: { pos: [145, 22, 480], target: [-45, 18, 484], fov: 58 },
+      cameraAmos: { pos: [118.1, 7.5, 477.3], target: [-61.8, 9.5, 481.7], fov: 58 },
     },
     {
       id: 'sheni-antonia',

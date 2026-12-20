@@ -97,8 +97,8 @@ const OVER_THE_SOUTH_WALL: EraCamera = { pos: [150, 120, 330], target: [70, 4, 4
 /** Inside the Heichal of Bayis Shlishi. Pulled back and widened so the Kohen's head clears the top bar and the base clears the tour bar. */
 const MENORAH_FROM_THE_WEST: EraCamera = { pos: [-105.0, 13.7, 3.3], target: [-99, 12.1, 7.5], fov: 55 };
 
-/** Wide view inside the Devir of Bayis Shlishi so the flanking 10-amah Solomon Cheruvim fit above the Aron without cropping. */
-const ARON_IN_DEVIR: EraCamera = { pos: [-114.8, 13.8, 6.2], target: [-124, 13.4, 0], fov: 62 };
+/** Wide view inside the Devir of Bayis Shlishi (east wall x = -114, south wall z = +10) so both 10-amah Cheruvim heads clear the top bar and the Aron poles clear the tour bar. */
+const ARON_IN_DEVIR: EraCamera = { pos: [-114.6, 14.3, 9.0], target: [-124, 14.6, 0], fov: 72 };
 
 /** Wide exterior view of the Bayis Sheni Ulam facade so the full 100-amah crest clears the top bar. */
 const ULAM_FACADE_WIDE: EraCamera = { pos: [48, 72, 62], target: [-52, 68, 0], fov: 60 };

@@ -568,7 +568,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: '״ויצף את הכרובים זהב״ (מלכים א׳ ו׳, כ״ח) — ציפוי זהב מיושר על כל פרטי הגילוף בעץ, כשהפנים פונות מזרחה אל ההיכל (דברי הימים ב׳ ג׳, י״ג).',
       },
       citation: { en: 'I Melachim 6:28 · II Divrei HaYamim 3:13', he: 'מלכים א׳ ו׳, כ״ח · דברי הימים ב׳ ג׳, י״ג' },
-      explodeOffset: [0, 0.44, 0],
+      explodeOffset: [0.85, 0.08, 0],
       xrayShell: true,
     },
     {
@@ -3195,8 +3195,8 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
 
   // Copper/Silver daily 4-kav Machtah comparison pan (Yoma 43b–44b; Beis HaBechirah 1:18–19)
   const copperPanMat = ctx.finish({ color: 0xb86d3c, metalness: 0.86, roughness: 0.32 });
-  const cpan = at(part('copper_machtah'), [-1.25, top, 0.86]);
-  cpan.rotation.y = 0.24;
+  const cpan = at(part('copper_machtah'), [-1.34, top, 0.84]);
+  cpan.rotation.y = -0.45;
   box(cpan, copperPanMat, [0, 0.02, 0], [0.46, 0.036, 0.36], 0.012);
   for (const s of sides) {
     box(cpan, copperPanMat, [s * 0.225, 0.072, 0], [0.024, 0.12, 0.36], 0.009);
@@ -3205,7 +3205,7 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
   box(cpan, copperPanMat, [0, 0.056, 0.175], [0.44, 0.072, 0.02], 0.008).rotation.x = 0.18;
   const cgrip = at(cpan, [0.22, 0.09, -0.02]);
   cgrip.rotation.z = -Math.PI / 2 + 0.08;
-  turned(cgrip, copperPanMat, origin, [[0.02, 0], [0.05, 0], [0.04, 0.06], [0.035, 0.72], [0.048, 0.75], [0.02, 0.75]], 28);
+  turned(cgrip, copperPanMat, origin, [[0.02, 0], [0.05, 0], [0.04, 0.06], [0.035, 0.53], [0.048, 0.56], [0.02, 0.56]], 28);
 
   // Pointed-bottom Mizrak: unmistakably conical tip (radius 0.017 amos ≈ 0.008 m) that cannot stand flat (Pesachim 64a–b)
   const mezarek = at(part('mezarek'), [1.227, top, -0.226]);
@@ -3864,6 +3864,7 @@ export function createKeilimInspector(
     const portrait = effAspect !== undefined && effAspect < 0.9;
     const clearance =
       currentId === 'magrefah' ? 1.53
+      : currentId === 'double_paroches' ? (portrait ? 1.18 : 1.32)
       : currentId === 'kalpi_goralos' || currentId === 'mizbeach_haolah' ? 1.32
       : packed && !portrait ? 1.22
       : packed ? 1.08

@@ -935,7 +935,7 @@ function buildMagrefah({ m, gold, solids, std, wood }: Bench): Framing {
   // Put the middle of the whole length on the axis of the turntable.
   for (const part of [chest, air, pipes, handle]) for (const piece of part.children) piece.position.x -= 0.5;
 
-  return { radius: 1.16, defaultCamera: [0.95, 1.3, 2.6], defaultTarget: [0.02, 0.42, 0] };
+  return { radius: 1.28, defaultCamera: [0.95, 1.3, 2.6], defaultTarget: [0.02, 0.42, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -964,7 +964,7 @@ function buildThirteenShofaros({ m, gold, solids, std, wood, letters, instanced 
   // Horn, with the ridges of a shofar towards the mouth.
   const horn = solids('shofar_horn');
   const ridged = (f: number) => hornRadius(f) * (1 + 0.016 * Math.sin(f * 92) * smooth(0.42, 0.6, f) * (1 - smooth(0.9, 0.96, f)));
-  mesh(horn, bronze, hollowSweep(HORN, [0, 1], [110, 56], ridged, (f) => hornRadius(f) - wall));
+  mesh(horn, bronze, hollowSweep(HORN, [0, 1], [68, 32], ridged, (f) => hornRadius(f) - wall));
   for (const [f, wire] of [[0.012, 0.024], [0.05, 0.011], [0.3, 0.013], [0.335, 0.008], [0.4, 0.008], [0.435, 0.013], [0.91, 0.011], [0.995, 0.013]] as const) {
     band(horn, gold, HORN, f, hornRadius(f) + wire * 0.35, wire);
   }
@@ -1002,7 +1002,7 @@ function buildThirteenShofaros({ m, gold, solids, std, wood, letters, instanced 
     return [r, heap(r) * 0.94];
   }), [0, heap(0) * 0.94]], 40);
   const coin = new THREE.LatheGeometry(
-    [[0, 0], [0.037, 0], [0.04, 0.0025], [0.04, 0.0075], [0.037, 0.01], [0.033, 0.0082], [0.0185, 0.0082], [0.0165, 0.0104], [0, 0.0104]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
+    [[0, 0], [0.037, 0], [0.04, 0.0025], [0.04, 0.0075], [0.037, 0.01], [0.033, 0.0082], [0.0185, 0.0082], [0.0165, 0.0104], [0, 0.0104]].map(([x, y]) => new THREE.Vector2(x, y)), 10);
   const random = seededRandom(613);
   const places: THREE.Matrix4[] = [];
   const pose = new THREE.Object3D();
@@ -1066,7 +1066,7 @@ function buildThirteenShofaros({ m, gold, solids, std, wood, letters, instanced 
 
   // The other twelve, at a third of the size, six on each side.
   const row = solids('shofar_row');
-  const small = hollowSweep(HORN, [0, 1], [26, 20], hornRadius, (f) => hornRadius(f) - 0.03);
+  const small = hollowSweep(HORN, [0, 1], [16, 12], hornRadius, (f) => hornRadius(f) - 0.03);
   for (let i = 0; i < 12; i++) {
     const one = at(row, [(i < 6 ? -1 : 1) * (i % 2 ? 1.5 : 1.06), 0, (Math.floor((i % 6) / 2) - 1) * 0.52]);
     one.scale.setScalar(0.34);
@@ -1159,10 +1159,10 @@ function buildKalpi({ gold, solids, std, wood, letters }: Bench): Framing {
 
   // The boxwood pair on a cedar rest in front.
   const early = solids('boxwood_goralos');
-  box(early, dark, [0.43, 0.014, 0.2], [0.4, 0.028, 0.15], 0.008);
-  box(early, walnut, [0.43, 0.034, 0.222], [0.37, 0.014, 0.018], 0.004);
-  box(early, walnut, [0.43, 0.056, 0.158], [0.37, 0.056, 0.016], 0.004);
-  for (const i of [0, 1] as const) lot(early, boxwood, walnut, burnt[i]!, [0.43 + (i ? -0.089 : 0.089), 0.03, 0.2], -0.36);
+  box(early, dark, [0.36, 0.014, 0.17], [0.39, 0.028, 0.145], 0.008);
+  box(early, walnut, [0.36, 0.034, 0.192], [0.36, 0.014, 0.018], 0.004);
+  box(early, walnut, [0.36, 0.056, 0.128], [0.36, 0.056, 0.016], 0.004);
+  for (const i of [0, 1] as const) lot(early, boxwood, walnut, burnt[i]!, [0.36 + (i ? -0.089 : 0.089), 0.03, 0.17], -0.36);
 
   // Crimson wool over a low rail: ten soft strands, wrapped in the middle and loose at the ends.
   const strip = solids('crimson_wool');
@@ -1201,7 +1201,7 @@ function buildKalpi({ gold, solids, std, wood, letters }: Bench): Framing {
     tie.scale.set(1.16, 0.26, 1);
   }
 
-  return { radius: 1.0, defaultCamera: [0.75, 1.42, 2.25], defaultTarget: [0.02, 0.4, 0.06] };
+  return { radius: 1.18, defaultCamera: [0.75, 1.42, 2.25], defaultTarget: [0.02, 0.4, 0.06] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1363,9 +1363,9 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
     turned(g, mat, origin, [
       [0, 0], [R * 0.93, 0], [R + wall * 1.6, 0.15], [R + wall * 1.6, 0.75], [R + wall * 0.4, 1.1], [R, 1.5], [R, top - 1.1],
       [R + wall * 0.9, top - 0.55], [R + wall * 1.1, top - 0.15], [R + wall * 0.5, top], [r + wall * 0.2, top], [r, top - 0.12], [r, 1], [0, 1],
-    ], 72);
-    ring(g, gold, [0, top - 0.5, 0], R + wall * 0.95, wall * 0.42, 'y', 10, 72);
-    ring(g, gold, [0, 0.45, 0], R + wall * 1.6, wall * 0.4, 'y', 10, 72);
+    ], 48);
+    ring(g, gold, [0, top - 0.5, 0], R + wall * 0.95, wall * 0.42, 'y', 8, 48);
+    ring(g, gold, [0, 0.45, 0], R + wall * 1.6, wall * 0.4, 'y', 8, 48);
     return { R, top };
   };
   const ear = (g: THREE.Group, mat: THREE.Material, R: number, h: number, turn: number, gauge_: number) => {
@@ -1380,7 +1380,7 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
   const lift = deck + 0.032; // Just clear of the round, whose top is at deck + 0.03.
   const hin = stand('hin_vessel', 0, -0.1, lift);
   const { R, top } = vessel(hin, silver, hinSize, 0.5);
-  for (const y of [4.2, 4.9, top - 3.6, top - 2.9]) ring(hin, gold, [0, y, 0], R + 0.02, 0.13, 'y', 8, 72);
+  for (const y of [4.2, 4.9, top - 3.6, top - 2.9]) ring(hin, gold, [0, y, 0], R + 0.02, 0.13, 'y', 6, 48);
   around(hin, 18, (node) => {
     tube(node, silver, [[0, 5.6, R], [0, 9.5, R + 0.22], [0, 14, R + 0.22], [0, top - 4.5, R]], 0.2, 14);
     oval(node, gold, [0, top - 4.5, R + 0.02], [0.5, 0.72, 0.24], 12);
@@ -1401,7 +1401,7 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
   for (const [word, share] of levels) {
     const y = 1 + hinSize.h * share;
     // A notch: a cut line between two fine lips.
-    for (const s of sides) ring(marks, gold, [0, y + s * 0.13, 0], inner - 0.03, 0.085, 'y', 8, 96);
+    for (const s of sides) ring(marks, gold, [0, y + s * 0.13, 0], inner - 0.03, 0.085, 'y', 6, 56);
     for (let k = -3; k <= 3; k++) {
       const a = facing + k * 0.36 + 0.18;
       box(at(marks, origin), gold, [(inner - 0.12) * Math.cos(a), y, (inner - 0.12) * Math.sin(a)], [0.16, 0.5, 0.16], 0.04).rotation.y = -a;
@@ -1420,7 +1420,7 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
       mesh(marks, ink, label.build());
     }
   }
-  turned(marks, wine, origin, [[0, 1.08], [inner - 0.1, 1.08], [inner - 0.1, 1 + hinSize.h / 4 - 0.02], [0, 1 + hinSize.h / 4 - 0.02]], 64);
+  turned(marks, wine, origin, [[0, 1.08], [inner - 0.1, 1.08], [inner - 0.1, 1 + hinSize.h / 4 - 0.02], [0, 1 + hinSize.h / 4 - 0.02]], 40);
 
   // Half, third and quarter of a Hin behind; Log, half Log and Revi'is in front.
   const smaller: readonly (readonly [logs: number, x: number, z: number])[] = [
@@ -1432,7 +1432,7 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
     const g = stand('liquid_set', x, z);
     const cup = vessel(g, silver, size, wall);
     ear(g, gold, cup.R, size.h, Math.PI * 0.72, 0.13 + 0.05 * Math.sqrt(logs));
-    ring(g, gold, [0, 1 + size.h * 0.5, 0], cup.R + 0.02, 0.05 + 0.02 * Math.sqrt(logs), 'y', 8, 56);
+    ring(g, gold, [0, 1 + size.h * 0.5, 0], cup.R + 0.02, 0.05 + 0.02 * Math.sqrt(logs), 'y', 6, 40);
     around(g, 12, (node) => oval(node, silver, [0, 1 + size.h * 0.26, cup.R], [cup.R * 0.12, size.h * 0.13, wall * 0.45], 12));
   }
 
@@ -1443,7 +1443,7 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
     const tub = vessel(g, bronze, size, 0.46);
     for (const s of [0, Math.PI]) ear(g, gold, tub.R, size.h, s + 1.1, 0.3);
     around(g, 20, (node) => oval(node, gold, [0, 1 + size.h * 0.46, tub.R], [0.62, size.h * 0.2, 0.2], 12));
-    for (const y of [0.2, 0.72]) ring(g, gold, [0, 1 + size.h * y, 0], tub.R + 0.02, 0.13, 'y', 8, 64);
+    for (const y of [0.2, 0.72]) ring(g, gold, [0, 1 + size.h * y, 0], tub.R + 0.02, 0.13, 'y', 6, 44);
     const crest = 1 + size.h;
     const surface = new Skin().sheet(14, 48, (i, j, p, n) => {
       const [r, a] = [(size.r - 0.04) * (i / 14), (tau * j) / 48];
@@ -1452,10 +1452,10 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
       n.set(-Math.cos(a) * (soft(r + 0.05) - soft(r)) * 20, 1, -Math.sin(a) * (soft(r + 0.05) - soft(r)) * 20);
     });
     mesh(g, flour, surface.build());
-    turned(g, flour, origin, [[0, 1.02], [size.r - 0.04, 1.02], [size.r - 0.04, crest - 0.17]], 56);
+    turned(g, flour, origin, [[0, 1.02], [size.r - 0.04, 1.02], [size.r - 0.04, crest - 0.17]], 40);
   }
 
-  return { radius: 1.12, defaultCamera: [1.2, 1.5, 2.35], defaultTarget: [0, 0.32, 0] };
+  return { radius: 1.2, defaultCamera: [1.2, 1.5, 2.35], defaultTarget: [0, 0.32, 0] };
 }
 
 // ---------------------------------------------------------------------------

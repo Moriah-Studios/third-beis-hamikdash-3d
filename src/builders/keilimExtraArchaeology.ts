@@ -394,6 +394,7 @@ class ArchaeologyBuild {
   readonly root = new THREE.Group();
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly ownedTextures: THREE.Texture[] = [];
+  private readonly disposers: (() => void)[] = [];
   private readonly staging: { info: KliPartInfo; shape: THREE.Group }[] = [];
 
   readonly lib: MaterialLibrary;
@@ -420,6 +421,10 @@ class ArchaeologyBuild {
   ownTexture<T extends THREE.Texture>(texture: T): T {
     this.ownedTextures.push(texture);
     return texture;
+  }
+
+  onDispose(fn: () => void): void {
+    this.disposers.push(fn);
   }
 
   /** A carved face: the stone colour lives in the map and the cut depth in the bump map. */
@@ -452,6 +457,8 @@ class ArchaeologyBuild {
   }
 
   dispose(): void {
+    for (const fn of this.disposers) fn();
+    this.disposers.length = 0;
     for (const material of this.ownedMaterials) material.dispose();
     for (const texture of this.ownedTextures) texture.dispose();
     this.ownedMaterials.length = 0;
@@ -1217,7 +1224,7 @@ function buildGoldBell(b: ArchaeologyBuild): Layout {
     rod(stand, brass, [0, HANG + 0.06, 0], [0, mouthY + BELL_H + 0.044, 0], 0.0025, 0.0025, 8);
   }
 
-  return { radius: 0.42, height: 0.7, camera: [0.3, 0.6, 1.15], target: [-0.04, 0.4, 0] };
+  return { radius: 0.42, height: 0.7, camera: [0.35, 0.66, 1.34], target: [-0.04, 0.36, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1684,21 +1691,46 @@ function buildMenorahGraffito(b: ArchaeologyBuild): Layout {
       canvas.width = 768;
       canvas.height = 128;
       const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#2d2d30';
-      ctx.fillRect(0, 0, 768, 128);
-      ctx.strokeStyle = '#c4a86e';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(8, 8, 752, 112);
-      ctx.fillStyle = '#f2e8cf';
-      ctx.font = 'bold 28px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('32 × 32 cm — Incised Plaster Sketch (Avigad, 1969)', 384, 52);
-      ctx.fillStyle = '#d7b878';
-      ctx.font = '23px sans-serif';
-      ctx.fillText('Archaeological Witness · NOT a Halachic Ruling', 384, 92);
       const tex = b.ownTexture(new THREE.CanvasTexture(canvas));
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
+      const drawCaption = (isHe: boolean) => {
+        ctx.fillStyle = '#2d2d30';
+        ctx.fillRect(0, 0, 768, 128);
+        ctx.strokeStyle = '#c4a86e';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(8, 8, 752, 112);
+        ctx.fillStyle = '#f2e8cf';
+        ctx.font = 'bold 28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.direction = isHe ? 'rtl' : 'ltr';
+        ctx.fillText(
+          isHe ? '32 × 32 ס״מ — חריטת טיח (אביגד, 1969)' : '32 × 32 cm — Incised Plaster Sketch (Avigad, 1969)',
+          384,
+          52,
+        );
+        ctx.fillStyle = '#d7b878';
+        ctx.font = '23px sans-serif';
+        ctx.fillText(
+          isHe ? 'עדות ארכאולוגית · אינה פסיקה הלכתית' : 'Archaeological Witness · NOT a Halachic Ruling',
+          384,
+          92,
+        );
+        tex.needsUpdate = true;
+      };
+      let lastIsHe = document.documentElement.lang === 'he';
+      drawCaption(lastIsHe);
+      if (typeof MutationObserver !== 'undefined') {
+        const observer = new MutationObserver(() => {
+          const isHe = document.documentElement.lang === 'he';
+          if (isHe !== lastIsHe) {
+            lastIsHe = isHe;
+            drawCaption(isHe);
+          }
+        });
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+        b.onDispose(() => observer.disconnect());
+      }
       capMat = b.std({ map: tex, roughness: 0.72, metalness: 0.05 });
     }
     const strip = at(caption, [0, easelBaseY + 0.02, 0.24]);

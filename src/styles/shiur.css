@@ -80,7 +80,8 @@
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 16px 18px 20px;
+  padding: 16px 18px 24px;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: rgba(212, 175, 55, 0.45) transparent;
 }
@@ -171,7 +172,16 @@ select.shiur-input { background: #1a1610; }
 .shiur-choice-row { display: grid; gap: 8px; padding: 8px; border: 1px solid rgba(224, 190, 90, 0.18); border-radius: 2px; }
 .shiur-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .shiur-chips li { display: inline-flex; align-items: center; gap: 4px; padding-block: 2px; padding-inline: 10px 4px; border: 1px solid var(--shiur-hair); border-radius: 999px; font-size: 0.84rem; }
-.shiur-actions { position: sticky; bottom: -20px; padding: 12px 0 4px; background: linear-gradient(to top, var(--shiur-glass) 70%, transparent); }
+.shiur-actions {
+  position: sticky;
+  bottom: -24px;
+  z-index: 2;
+  margin-top: 4px;
+  padding: 12px 0 12px;
+  background: #0d0b08;
+  border-top: 1px solid var(--shiur-hair);
+  box-shadow: 0 -10px 20px rgba(6, 5, 4, 0.72);
+}
 
 /* ------------------------------------------------------------ player */
 

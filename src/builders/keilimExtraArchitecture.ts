@@ -195,10 +195,29 @@ class ArchitectureBuild {
   }
 }
 
-function annulus(radius: number, inner: number, bottom: number, top: number, segments = 64): THREE.BufferGeometry {
+function annulus(radius: number, inner: number, bottom: number, top: number, segments = 64, uvTile = 0): THREE.BufferGeometry {
   // Travel up the exterior and down the bore so both faces render with FrontSide.
-  const profile = [[radius, bottom], [radius, top], [inner, top], [inner, bottom], [radius, bottom]];
-  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments);
+  const profile: readonly (readonly [number, number])[] = [[radius, bottom], [radius, top], [inner, top], [inner, bottom], [radius, bottom]];
+  const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments);
+  if (uvTile > 0) {
+    // Replace LatheGeometry's uniform 0..0.25 V stretch with isotropic world-proportional UVs per wall.
+    const pos = geo.getAttribute('position');
+    const uv = geo.getAttribute('uv');
+    const stride = profile.length;
+    for (let s = 0; s <= segments; s++) {
+      const frac = s / segments;
+      for (let i = 0; i < stride; i++) {
+        const idx = s * stride + i;
+        const r = Math.hypot(pos.getX(idx), pos.getZ(idx));
+        const y = pos.getY(idx);
+        const u = frac * ((tau * r) / uvTile);
+        const v = (i === 1 || i === 2) ? (y - bottom) / uvTile : (i === 0 || i === 3 || i === 4) ? 0 : (y - bottom) / uvTile;
+        uv.setXY(idx, u, v);
+      }
+    }
+    uv.needsUpdate = true;
+  }
+  return geo;
 }
 
 function lathedVolume(profile: Profile): number {
@@ -600,20 +619,20 @@ function buildPillars(studio: ArchitectureBuild): void {
   const innerPetals: THREE.Matrix4[] = [];
   const circular = (a: number, r: number, y: number, offsetZ = 0): Vec3 => [r * Math.cos(a), y, offsetZ + r * Math.sin(a)];
   for (const z of positions) {
-    mesh(shafts, bronze, annulus(columnRadius, columnRadius - thickness, 0, shaftHeight, 120), [0, 0, z]);
-    for (const y of [0.14, 0.29, 17.5, 17.68, 17.86]) ring(shafts, bright, [0, y, z], columnRadius, 0.053, 'y', 8, 88);
+    mesh(shafts, bronze, annulus(columnRadius, columnRadius - thickness, 0, shaftHeight, 72, 3), [0, 0, z]);
+    for (const y of [0.14, 0.29, 17.5, 17.68, 17.86]) ring(shafts, bright, [0, y, z], columnRadius, 0.053, 'y', 8, 64);
     turned(lattice, dark, [0, shaftHeight, z],
-      [...roundedProfile, [1.53, 3.08], [1.56, 2.85], [1.65, 0.14], [1.65, 0], [1.77, 0]], 72);
+      [...roundedProfile, [1.53, 3.08], [1.56, 2.85], [1.65, 0.14], [1.65, 0], [1.77, 0]], 56);
     const latticeBase = 0.43;
     const latticeTop = 2.55;
     const latticeWires = 24;
     for (const sign of signs) for (const i of range(latticeWires)) {
-      tube(lattice, bright, range(19).map((j) => {
-        const t = j / 18;
+      tube(lattice, bright, range(13).map((j) => {
+        const t = j / 12;
         const y = THREE.MathUtils.lerp(latticeBase, latticeTop, t);
         const weave = 0.022 * Math.cos(t * 8 * Math.PI) * sign;
         return circular((i / latticeWires + sign * 2 * t / latticeWires) * tau, radiusAt(y) + 0.077 + weave, shaftHeight + y, z);
-      }), 0.039, 24);
+      }), 0.039, 12);
     }
     for (const y of [latticeBase, latticeTop, 1.06, 2.07]) {
       ring(lattice, bright, [0, shaftHeight + y, z], radiusAt(y) + 0.08, 0.079, 'y', 10, 80);
@@ -826,8 +845,8 @@ function buildParoches(studio: ArchitectureBuild): void {
     for (const [color, material] of fibers.entries()) {
       for (const strand of range(6)) {
         const phase = tau * strand / 6;
-        const samples = range(93).map((i) => {
-          const v = 0.013 + 0.972 * i / 92;
+        const samples = range(49).map((i) => {
+          const v = 0.013 + 0.972 * i / 48;
           const twist = v * tau * 6 + u * Math.PI;
           const center = twist + color * tau / 4;
           const depth = 0.047 * Math.cos(center) + 0.022 * Math.cos(phase + twist * 2);
@@ -835,7 +854,7 @@ function buildParoches(studio: ArchitectureBuild): void {
           const p = curtainPoint(1, u, v, depth);
           return new THREE.Vector3(p[0], p[1], p[2] + offset);
         });
-        const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(samples), 104, 0.009, 5);
+        const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(samples), 48, 0.009, 4);
         mesh(core, material, geometry);
       }
     }
@@ -889,7 +908,7 @@ const builders: Record<ExtraArchKliId, { build: Builder; scale: number; camera: 
   mishkan_bronze_altar: { build: buildMishkanAltar, scale: AMAH, camera: [3.75, 2.65, 3.6], target: [0, 0.92, 0] },
   yachin_boaz: { build: buildPillars, scale: AMAH * 0.2, camera: [3.3, 1.79, 2.15], target: [0, 1.12, 0] },
   nisuch_sefalim: { build: buildShitin, scale: AMAH * 0.32, camera: [-3, 2.32, 2.8], target: [-0.12, 1.29, 0.03] },
-  double_paroches: { build: buildParoches, scale: AMAH * 0.135, camera: [4.05, 2.57, 2.75], target: [0, 1.35, 0] },
+  double_paroches: { build: buildParoches, scale: AMAH * 0.135, camera: [4.45, 2.65, 3.05], target: [0, 1.3, 0] },
 };
 
 /**

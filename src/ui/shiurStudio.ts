@@ -661,7 +661,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const cam = stop.cameraAmos;
     const shittahCount = stop.shittah ? Object.keys(stop.shittah).length : 0;
     const summaryTitle = h('span', { class: 'shiur-stop-title' }, pick(stop.title) || t('untitled'));
-    const summary = h('summary', {}, h('span', { class: 'shiur-stop-n' }, t('stopN', i + 1)), ' ', summaryTitle);
+    const summary = h('summary', {}, h('span', { class: 'shiur-stop-n' }, t('stopN', i + 1)), ' · ', summaryTitle);
 
     const view = h('div', { class: 'shiur-capture' },
       h('button', { type: 'button', class: 'shiur-btn', onclick: () => {
@@ -797,10 +797,27 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     toast(t('invalidHebrew'));
   }
 
+  /** Mirror non-empty Hebrew text into blank English fields when saving/sharing from Hebrew mode. */
+  function fillEnglishFromHebrew(value: unknown): void {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      for (const item of value) fillEnglishFromHebrew(item);
+      return;
+    }
+    const rec = value as Record<string, unknown>;
+    if (typeof rec.en === 'string' && typeof rec.he === 'string') {
+      if (!rec.en.trim() && rec.he.trim()) rec.en = rec.he;
+      return;
+    }
+    for (const v of Object.values(rec)) fillEnglishFromHebrew(v);
+  }
+
   /** The draft as a clean lesson, or null after showing what is missing. */
   function cleanDraft(): ShiurLesson | null {
     if (hasLatinInHebrew(draft)) { showHebrewError(); return null; }
-    const issues = shiurIssues(draft, lang);
+    const candidate = lang === 'he' ? cloneShiurLesson(draft) : draft;
+    if (lang === 'he') fillEnglishFromHebrew(candidate);
+    const issues = shiurIssues(candidate, lang);
     const first = issues[0];
     if (first) {
       if (first.stop !== null) {
@@ -812,7 +829,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       toast((first.stop !== null ? t('stopN', first.stop) + ': ' : '') + first.message);
       return null;
     }
-    const clean = sanitizeShiurLesson(draft);
+    const clean = sanitizeShiurLesson(candidate);
     if (!clean) toast(t('badLink'));
     return clean;
   }
