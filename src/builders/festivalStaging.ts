@@ -3106,6 +3106,90 @@ function drawCarriedLamb(m: Model): void {
   }
 }
 
+/**
+ * Compact carried-lamb silhouette for armless far-crowd torsos (`makeFlock`).
+ * Tucks all four folded legs snugly behind/against the upper shoulder yoke (`z <= 0.14`, `y >= 2.52`)
+ * with warmer darker underside wool so distant Pesach crowds read as huddled lambs rather than
+ * projecting pale diagonal sticks against dark coats.
+ */
+function drawCarriedLambFar(m: Model): void {
+  const wool = shade(FLEECE, 0.78);
+  const darkWool = shade(FLEECE, 0.56);
+  const tuckedLeg = blend(darkWool, linear(0x3a2c20), 0.45);
+  const nose = linear(0x3b2a22);
+  m.take(wool);
+
+  const spine = [
+    v3(-0.44, 2.82, 0.02),
+    v3(-0.30, 3.00, -0.18),
+    v3(-0.10, 3.08, -0.32),
+    v3(0.14, 3.07, -0.31),
+    v3(0.32, 2.95, -0.16),
+    v3(0.42, 2.76, -0.02),
+  ];
+  const baseRadii = [0.095, 0.18, 0.155, 0.175, 0.145, 0.08];
+  const sides = 7;
+  const n = spine.length;
+  const axis = v3(0, 1, 0);
+  const frames = spine.map((_, i) => {
+    const along = spine[Math.min(n - 1, i + 1)]!.clone().sub(spine[Math.max(0, i - 1)]!).normalize();
+    const u = axis.clone().addScaledVector(along, -axis.dot(along)).normalize();
+    return { u, v: along.cross(u) };
+  });
+  m.grid(n, sides, (i, j, o) => {
+    const k = Math.min(i, n - 1);
+    const a = (j / sides) * TAU;
+    const r = i >= n ? 0 : baseRadii[k]!;
+    const { u, v } = frames[k]!;
+    const p = spine[k]!;
+    const cu = Math.cos(a) * r;
+    const sv = Math.sin(a) * r;
+    o.x = p.x + u.x * cu + v.x * sv;
+    o.y = p.y + u.y * cu + v.y * sv;
+    o.z = p.z + u.z * cu + v.z * sv;
+    const lift = lerp(0.62, 0.90, 0.5 + 0.5 * Math.cos(a));
+    const base = lerp(0.75, 1.0, 0.5 + 0.5 * Math.cos(a));
+    [o.r, o.g, o.b] = shade(blend(tuckedLeg, wool, base), lift);
+  }, { closed: true });
+
+  // Compact head & tucked ears held close over the left shoulder.
+  m.limb(
+    [v3(-0.40, 2.88, -0.02), v3(-0.47, 2.97, 0.04), v3(-0.47, 2.91, 0.14)],
+    [0.095, 0.082, 0.046],
+    6,
+    (i) => (i === 2 ? blend(darkWool, nose, 0.45) : shade(wool, 0.88)),
+    true,
+  );
+  for (const s of [-1, 1]) {
+    m.limb(
+      [v3(-0.46 + s * 0.06, 2.98, 0.02), v3(-0.46 + s * 0.16, 2.89, 0.01)],
+      [0.04, 0.022],
+      4,
+      darkWool,
+      true,
+    );
+  }
+  // Short curled wool tail on the right rump.
+  m.limb([v3(0.40, 2.78, -0.04), v3(0.45, 2.66, -0.02)], [0.052, 0.03], 4, darkWool, true);
+
+  // Tucked legs folded tightly against the upper shoulder yoke (`z <= 0.14`, `y >= 2.52`).
+  for (const [side, xOff, zOff] of [
+    [-1, -0.40, -0.02],
+    [-1, -0.29, 0.02],
+    [1, 0.28, 0.01],
+    [1, 0.38, -0.03],
+  ] as const) {
+    const tuckX = side * (Math.abs(xOff) > 0.34 ? 0.31 : 0.24);
+    m.limb(
+      [v3(xOff, 2.78, zOff), v3((xOff + tuckX) * 0.5, 2.63, Math.min(0.11, zOff + 0.08)), v3(tuckX, 2.53, Math.min(0.14, zOff + 0.12))],
+      [0.05, 0.036, 0.028],
+      4,
+      (i) => (i === 2 ? tuckedLeg : blend(darkWool, tuckedLeg, 0.55)),
+      true,
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // People in number
 // ---------------------------------------------------------------------------
@@ -3503,15 +3587,15 @@ function multitude(
         ]
       : [kit.figure('lamb bearer', 'mid', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, lambArms[0], drawCarriedLamb)]
     : null;
-  const lambOnly = style === 'lambs' ? kit.shape('carried lamb mesh', () => model((m) => {
+  const farLambOnly = style === 'lambs' ? kit.shape('carried lamb far mesh', () => model((m) => {
     m.alive = 1;
-    drawCarriedLamb(m);
+    drawCarriedLambFar(m);
   })) : null;
   const makeFlock = (base: THREE.BufferGeometry, tag: string): THREE.BufferGeometry => kit.shape(`distant lamb bearer:${tag}${modern ? ':modern' : ''}`, () => {
-    const merged = mergeGeometries([base, lambOnly!]);
+    const merged = mergeGeometries([base, farLambOnly!]);
     return merged;
   });
-  const flocks = lambOnly
+  const flocks = farLambOnly
     ? modern
       ? [makeFlock(distant, 'suit'), makeFlock(hooded, 'dati'), makeFlock(flatHatFar, 'flat'), makeFlock(yerushalmiFar, 'yeru')]
       : [makeFlock(distant, 'anc'), makeFlock(hooded, 'ancHood')]
@@ -4501,7 +4585,7 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const apart = era === 'mishkan' ? 1.5 : 2.5;
     pieces.push(piece(['shavuos_lambs'], [kit.still('two lambs of peace offering', 'mizbeach_haolah', [
       { shape: lamb, at: [x + 0.5, y, z - apart], turn: EAST + 0.35 }, { shape: lamb, at: [x + 1.25, y, z + apart + 0.45], turn: EAST - 0.5 },
-      { shape: keeper, at: [x - 0.35, y, z - apart - 0.75], turn: EAST - 0.35 }, { shape: keeper, at: [x + 0.2, y, z + apart + 1.25], turn: EAST + 0.8 },
+      { shape: keeper, at: [x - 0.35, y, z - apart - 0.75], turn: EAST - 0.35 }, { shape: keeper, at: [x - 0.25, y, z + apart + 1.72], turn: EAST + 0.8 },
     ])]));
   }
   return pieces;
@@ -5757,8 +5841,10 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
           const s = i < n / 2 ? -1 : 1;
           const k = s < 0 ? i : i - n / 2;
           const dz = middle ? s * (2.3 + k * ((half - 2.3) / (n / 2 - 1))) : -half + (i * 2 * half) / (n - 1);
-          // The northern half of the first row is the nearest to the camera.
-          const px = x + r * (onStairs ? 3 : 2.4);
+          // Center row 2 squarely on the broad middle Ulam landing (`[-43,-40]` in bayis_shlishi, `[-44,-41]` in bayis_sheni) so hems never clip a riser.
+          const px = onStairs
+            ? (r === 0 ? x : (era === 'bayis_shlishi' ? -41.5 : -42.5))
+            : x + r * 2.4;
           const py = onStairs ? (stairAt(px, z + dz) ?? y) + 0.02 : y;
           parts.push({ shape: r || s > 0 ? back : front, at: [px, py, z + dz], turn: EAST });
         }
@@ -7236,13 +7322,14 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         o.y = edge ? 0.04 + 0.03 * Math.abs(Math.sin(j * 1.7 + i)) : 0.05;
         [o.r, o.g, o.b] = shade(LINEN, edge ? 0.92 : 1);
       }, { outward: UP });
+      const toastedGrain = blend(GRAIN, linear(0xe0b25a), 0.55);
       m.grid(4, 12, (i, j, o) => {
         const a = (j / 12) * TAU;
         const r = i / 4;
         o.x = Math.sin(a) * r * 1.85;
         o.z = Math.cos(a) * r * 0.95;
         o.y = 0.06 + 0.15 * (1 - r ** 2) * (1 + 0.5 * Math.sin(a * 3 + i * 1.7));
-        [o.r, o.g, o.b] = shade(GRAIN, 0.84 + 0.2 * Math.abs(Math.sin(i * 2.3 + j * 1.9)));
+        [o.r, o.g, o.b] = shade(toastedGrain, 0.96 + 0.18 * Math.abs(Math.sin(i * 2.3 + j * 1.9)));
       }, { closed: true, outward: UP });
     }));
     const mill = kit.shape('mill for grits', () => model((m) => {
@@ -7286,12 +7373,35 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const drum = kit.many('the pipe with holes', court, kit.shape('pipe with holes', () => model(drawAvuv)), [{ at: pipe }], {
       reach: new THREE.Box3().setFromCenterAndSize(v3(...pipe), v3(7, 2, 2)),
     });
-    const blaze = range(7).map((i) => ({ at: v3(...at(-1.6 + i * 0.47, 1.6 + (i % 2 ? 0.22 : -0.22), 0.28)), size: [0.75, 1, 1.15, 0.95, 1.2, 1, 0.7][i]! * 0.86, broad: 1.25, glow: i % 3 ? 0.25 : 0.9 }));
+    const bowlAoMat = kit.own(new THREE.MeshBasicMaterial({
+      color: 0x16110d, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.FrontSide,
+    }));
+    const bowlAoGeo = kit.own(new THREE.CircleGeometry(0.62, 18).rotateX(-Math.PI / 2));
+    const bowlAo = new THREE.Mesh(bowlAoGeo, bowlAoMat);
+    bowlAo.name = 'flour bowl grounding shadow';
+    bowlAo.position.set(...at(-5.62, 0.78, 0.025));
+    bowlAo.castShadow = false;
+    bowlAo.receiveShadow = false;
+    const blaze = (
+      [
+        [-1.48, 0.18, 0.62, 1.05, 0.32],
+        [-1.08, -0.26, 1.18, 1.42, 0.85],
+        [-0.56, 0.14, 0.74, 0.96, 0.28],
+        [-0.12, -0.18, 1.38, 1.56, 0.95],
+        [0.44, 0.28, 0.68, 1.12, 0.35],
+        [0.88, -0.12, 1.12, 1.34, 0.78],
+        [1.36, 0.16, 0.58, 0.92, 0.24],
+      ] as const
+    ).map(([dx, dz, h, broad, glow]) => ({ at: v3(...at(dx, 1.6 + dz, 0.28)), size: h * 0.86, broad, glow }));
     const lampTip = v3(...at(-7.3, 4.8)).add(tipsOf(fireStand)[0]!);
     const fires = kit.flames([...blaze, { at: lampTip, size: 0.85 }], 61);
-    pieces.push(piece(['omer_parching'], [kit.still('parching, grinding and sifting', court, parts), drum, fires.mesh], {
-      // Two Kohanim of the model stand where the barley is parched.
-      hides: era === 'bayis_sheni' ? [-1, 1].map((k) => ({ name: `north-${k}`, near: [x + 2 * k, y, z - 3.5] as const })) : undefined,
+    pieces.push(piece(['omer_parching'], [kit.still('parching, grinding and sifting', court, parts), bowlAo, drum, fires.mesh], {
+      // Two Kohanim of the model stand where the barley is parched, and ambient Ulam-step Kohanim stay off the pre-dawn stage.
+      hides: era === 'bayis_sheni' ? [
+        ...[-1, 1].map((k) => ({ name: `north-${k}`, near: [x + 2 * k, y, z - 3.5] as const })),
+        ...[-3.4, -6.5, -9.6].map((bz) => ({ name: 'blessing--1', near: [-50.5, 22, bz] as const })),
+        ...[3.4, 6.5, 9.6].map((bz) => ({ name: 'blessing-1', near: [-50.5, 22, bz] as const })),
+      ] : undefined,
       lamps: [
         { at: v3(...at(-0.2, 1.1, 1.5)), color: 0xff9242, power: 24, seed: 3 }, { at: lampTip.clone().add(v3(0, 0.6, 0)), color: 0xffa050, power: 20, seed: 6 },
         { at: v3(...at(-1.2, -5.4, 4.8)), color: 0xffb070, power: 13, seed: 8 },
@@ -7949,7 +8059,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     } else {
       const bull = kit.shape('bull', () => model((m) => drawOx(m, linear(0x6b4229), false)));
       const nearRam = kit.shape('ram', () => model((m) => drawLamb(m, 'near', linear(0xcdbb9b), 'ram')));
-      const nearGoat = kit.shape('goat', () => model((m) => drawLamb(m, 'near', linear(0x5a4433), 'goat')));
+      const nearGoat = kit.shape('goat:procession', () => model((m) => drawLamb(m, 'near', linear(0x7c6550), 'goat')));
       const waiting = kit.figure('Kohen at rest', 'mid', KOHEN, { right: [-0.1, 1.95, 0.5], left: [0.12, 2.02, 0.52], nod: 0.12 });
       const keeper = kit.figure('Kohen with a lamb', 'mid', KOHEN, { right: [-0.3, 1.72, 0.66], left: [0.34, 2.0, 0.6], nod: 0.35, lean: 0.12 });
       const bowl = kit.figure('Kohen with a golden bowl', 'mid', KOHEN, { right: [-0.16, 2.25, 0.76], left: [0.4, 1.9, 0.4], nod: 0.12 }, (m, { right }) => {
@@ -7957,7 +8067,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       });
       pieces.push(piece(['dedication_procession'], [kit.still('the offerings of the seven days', 'mizbeach_haolah', [
         { shape: bull, at: at(1.4, -2), turn: WEST + 0.08 }, { shape: waiting, at: at(-2.6, -3.1), turn: EAST + 0.25 }, { shape: bowl, at: at(-3.4, -0.6), turn: EAST - 0.3 },
-        { shape: nearGoat, at: at(-0.2, 1.9), turn: WEST + 0.2, size: 1.24 }, { shape: keeper, at: at(1.3, 1.7), turn: WEST - 0.1 },
+        { shape: nearGoat, at: at(0.8, 1.9), turn: WEST + 0.2, size: 1.24 }, { shape: keeper, at: at(2.3, 1.7), turn: WEST - 0.1 },
         { shape: nearRam, at: at(4.2, 2.2), turn: WEST - 0.12, size: 1.36 }, { shape: keeper, at: at(5.8, 2), turn: WEST },
         { shape: waiting, at: at(2.4, -4.4), turn: SOUTH + 0.2 }, { shape: waiting, at: at(5.2, -3.4), turn: WEST },
       ])]));

@@ -2814,7 +2814,7 @@ export function createTslSceneBridge(options: {
           const tbDir = tbRay.div(max(wallDist, float(1e-6)));
           const tbAir = horizonColorNode(tbDir, mainSkyNodes);
           const tbFogLuma = dot(tbAir, vec3(0.2126, 0.7152, 0.0722));
-          const tbNight = float(1).sub(smoothstep(0.06, 0.28, tbFogLuma));
+          const tbNight = float(1).sub(smoothstep(0.03, 0.14, tbFogLuma));
           const tbDay = smoothstep(0.28, 0.55, tbFogLuma);
           const tbDistMask = smoothstep(380.0, 1450.0, wallDist);
           const tbDayHeight = smoothstep(6.0, 38.0, coords.y);
@@ -2825,13 +2825,14 @@ export function createTslSceneBridge(options: {
           const tbBandGain = mix(float(0.84), float(0.78), tower);
           const preFog = rgba.rgb
             .mul(mix(vec3(1.0), tbDayStrat.mul(tbDayVert).mul(tbBandGain), tbDayBandMask))
-            .mul(mix(float(1), float(0.16), tbNight.mul(tbDistMask).mul(mix(float(0.70), float(1.0), tower))));
+            .mul(mix(float(1), float(0.24), tbNight.mul(tbDistMask).mul(mix(float(0.70), float(1.0), tower))));
           const optical = density.mul(wallDist);
           const fogFactor = float(1).sub(exp(optical.mul(optical).negate()));
           const outerSlabFade = tbDay.mul(smoothstep(3200.0, 4250.0, wallDist))
             .mul(float(1).sub(smoothstep(0.25, 0.65, tower))).mul(0.32);
           const fogged = mix(preFog, tbAir, min(float(1), fogFactor.add(outerSlabFade)));
-          const clamped = mix(fogged, min(fogged, tbAir.mul(0.10)), tbNight.mul(tbDistMask).mul(0.96));
+          const tbNightCap = mix(float(0.42), float(0.14), tbNight);
+          const clamped = mix(fogged, min(fogged, tbAir.mul(tbNightCap)), tbNight.mul(tbDistMask).mul(0.96));
           // Saturated warm-amber architectural window dots emitted AFTER the post-fog clamp.
           const winScale = vec2(coords.x.div(mix(float(3.2), float(4.0), tower)), coords.y.div(3.4));
           const winCell = floor(winScale);

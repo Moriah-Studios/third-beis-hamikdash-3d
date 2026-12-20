@@ -2327,7 +2327,7 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
         vec3 tbDir = tbRay / max(tbDist, 1e-6);
         vec3 tbAir = tbHorizon(tbDir);
         float tbFogLuma = dot(tbAir, vec3(0.2126, 0.7152, 0.0722));
-        float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
+        float tbNight = 1.0 - smoothstep(0.03, 0.14, tbFogLuma);
         float tbDay = smoothstep(0.28, 0.55, tbFogLuma);
         float tbDistMask = smoothstep(380.0, 1450.0, vWallDist);
         float tbDayHeight = smoothstep(6.0, 38.0, vWallUv.y);
@@ -2337,13 +2337,14 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
         float tbDayBandMask = tbDay * tbDistMask * max(smoothstep(0.25, 0.65, vTowerMix), tbSlabMask * 0.72);
         float tbBandGain = mix(0.84, 0.78, vTowerMix);
         gl_FragColor.rgb *= mix(vec3(1.0), tbDayStrat * tbDayVert * tbBandGain, tbDayBandMask);
-        gl_FragColor.rgb *= mix(1.0, 0.16, tbNight * tbDistMask * (0.70 + 0.30 * vTowerMix));
+        gl_FragColor.rgb *= mix(1.0, 0.24, tbNight * tbDistMask * (0.70 + 0.30 * vTowerMix));
         float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
         float tbOuterSlabFade = tbDay * smoothstep(3200.0, 4250.0, vWallDist) * (1.0 - smoothstep(0.25, 0.65, vTowerMix)) * 0.32;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, tbAir, min(1.0, tbHaze + tbOuterSlabFade));
-        // Post-fog clamp so distant night skyline towers stay truly dark with zero pale grey-blue fog bleed.
+        // Soft post-fog clamp: twilight towers dissolve into lavender horizon haze instead of black cutouts; deep night stays crisp.
         float tbPostMask = tbNight * tbDistMask;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * 0.10), tbPostMask * 0.96);
+        float tbNightCap = mix(0.42, 0.14, tbNight);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * tbNightCap), tbPostMask * 0.96);
         // Saturated warm-amber architectural window dots emitted AFTER the post-fog clamp (zero lights, zero daytime effect).
         vec2 tbWinScale = vec2(vWallUv.x / mix(3.2, 4.0, vTowerMix), vWallUv.y / 3.4);
         vec2 tbWinCell = floor(tbWinScale);
@@ -3493,11 +3494,32 @@ export function buildJerusalemCity(
         wallMesh.receiveShadow = false;
         modernGroup.add(wallMesh);
 
+        // Soften modern landmark limestone/trim reflectance so King David Hotel & Great Synagogue blend naturally at twilight.
+        const heroLimestoneMat = own(landmarkMats.limestone.clone());
+        heroLimestoneMat.name = 'modern-hero-limestone-mat';
+        heroLimestoneMat.onBeforeCompile = landmarkMats.limestone.onBeforeCompile;
+        heroLimestoneMat.customProgramCacheKey = landmarkMats.limestone.customProgramCacheKey;
+        heroLimestoneMat.defines = { ...heroLimestoneMat.defines, TB_NO_POINT_LIGHTS: '' };
+        if (heroLimestoneMat instanceof THREE.MeshStandardMaterial) {
+          heroLimestoneMat.color.multiply(new THREE.Color(0xcabca6));
+          heroLimestoneMat.roughness = 0.96;
+        }
+
+        const heroShishMat = own(landmarkMats.shish.clone());
+        heroShishMat.name = 'modern-hero-shish-mat';
+        heroShishMat.onBeforeCompile = landmarkMats.shish.onBeforeCompile;
+        heroShishMat.customProgramCacheKey = landmarkMats.shish.customProgramCacheKey;
+        heroShishMat.defines = { ...heroShishMat.defines, TB_NO_POINT_LIGHTS: '' };
+        if (heroShishMat instanceof THREE.MeshStandardMaterial) {
+          heroShishMat.color.multiply(new THREE.Color(0xc2b49e));
+          heroShishMat.roughness = 0.92;
+        }
+
         const heroGeos = buildModernHeroAccents(
           modernGroup,
           presentDayReligiousLandmarks,
-          landmarkMats.limestone,
-          landmarkMats.shish,
+          heroLimestoneMat,
+          heroShishMat,
           domeMat,
           steelWhiteMat,
           darkSlateMat,

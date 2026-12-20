@@ -846,8 +846,8 @@ function doorGleam(stage: Staging, leaves: readonly THREE.Group[] | undefined, x
 
 function nikanorHarbor(stage: Staging): void {
   const start = 230;
-  stage.walk('pilgrim_herodian', [start - 17, PAVEMENT, 0], [start - 37, PAVEMENT, 0], 11, undefined,
-    { en: 'Nikanor', he: 'ניקנור' });
+  stage.walk('pilgrim_herodian', [start - 2.0, PAVEMENT, 0], [start - 22.0, PAVEMENT, 0], 11, undefined,
+    { en: 'Nikanor', he: 'ניקנור' }, 1.55);
   for (const side of SIGNS) {
     const z = side * 5.1;
     const p = new PropModel();
@@ -884,9 +884,9 @@ function nikanorHarbor(stage: Staging): void {
       bearers[1]!.handHold.getWorldPosition(a);
       hand.getWorldPosition(b);
       a.add(b).multiplyScalar(0.5);
-      // The front two palms determine the bearer frame's travel and height.
+      // The front two palms determine the bearer frame's travel and height; seat the cedar rails flush on the forearms.
       a.x = (bearers[0]!.root.position.x + bearers[6]!.root.position.x) / 2;
-      a.y += 0.23;
+      a.y += 0.06;
       setWorldPosition(load, a);
     });
   }
@@ -897,7 +897,48 @@ function rope(stage: Staging): THREE.Mesh {
   return stage.put(mesh, [0, 0, 0]);
 }
 
-const MOURNING_TUNICS = [0xd8ccb8, 0xbec5cc, 0xd4be9e, 0xc7bdb2, 0xc8b4a0, 0xb8c0b4, 0xd8c8b6, 0xc4b8a8] as const;
+const MOURNING_DYES: readonly (readonly [number, number, number])[] = [
+  [0.52, 0.50, 0.48], // ash grey
+  [0.42, 0.46, 0.52], // slate blue-grey
+  [0.46, 0.37, 0.30], // dark umber
+  [0.48, 0.50, 0.40], // muted olive
+  [0.68, 0.63, 0.55], // dusty cream-taupe
+  [0.34, 0.33, 0.32], // charcoal
+  [0.60, 0.55, 0.46], // weathered flax
+  [0.44, 0.40, 0.36], // warm peat
+];
+
+/** Remap garment & crimson/argaman-panel vertex colors on cloned mourning rigs so rows read as varied ash/umber wool (disposed on teardown). */
+function dyeMourningGarment(stage: Staging, rig: DetailedHumanRig, idx: number): void {
+  const tint = MOURNING_DYES[idx % MOURNING_DYES.length]!;
+  const clothMat = getSharedHumanAssetBank().clothMat;
+  rig.root.traverse((obj) => {
+    if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== clothMat) return;
+    const colorAttr = obj.geometry.getAttribute('color');
+    if (!colorAttr) return;
+    const cloned = obj.geometry.clone();
+    const c = cloned.getAttribute('color') as THREE.BufferAttribute;
+    for (let k = 0; k < c.count; k++) {
+      const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
+      // Remap shaded ROYAL_CRIMSON/ARGAMAN/TOLAAS panels (linear r ~ 0.10-0.44, g ~ 0.01-0.06) and cream/linen robes into muted mourning wool.
+      const isCrimsonOrArgaman = r > 0.05 && r - g > 0.04 && r > g * 1.8;
+      const isCreamRobe = r > 0.30 && g > 0.26 && b > 0.18;
+      if (isCrimsonOrArgaman) {
+        const lum = Math.max(0.45, Math.min(1.0, 0.30 * r + 0.58 * g + 0.12 * b));
+        c.setXYZ(k, lum * tint[0] * 0.92, lum * tint[1] * 0.92, lum * tint[2] * 0.92);
+      } else if (isCreamRobe) {
+        const lum = Math.max(0.55, Math.min(1.02, 0.30 * r + 0.58 * g + 0.12 * b));
+        const mr = tint[0] * 0.58 + 0.72 * 0.42;
+        const mg = tint[1] * 0.58 + 0.68 * 0.42;
+        const mb = tint[2] * 0.58 + 0.60 * 0.42;
+        c.setXYZ(k, lum * mr, lum * mg, lum * mb);
+      }
+    }
+    c.needsUpdate = true;
+    stage.cleanup(() => cloned.dispose());
+    obj.geometry = cloned;
+  });
+}
 const DEFENDER_TUNICS = [0xe0d8c8, 0xc6beb0, 0xb4bec8, 0xd4be9c, 0xc0baa8, 0xd0c2b2, 0xbab8aa, 0xd8cab4] as const;
 
 /** Gently tint a rig's garment material so rows of identical roles wear natural muted variety (disposed on teardown). */
@@ -1058,7 +1099,7 @@ function gazisCourt(stage: Staging, approval: boolean): void {
     const x = GAZIS_X + s * 2.6;
     const scribe = stage.actor('pilgrim_herodian', [x, GAZIS_FLOOR, GAZIS_Z - 2.64], [x, GAZIS_Z], 'seated_watch',
       s === -1 ? { en: 'Scribes of the court', he: 'סופרי הדיינים' } : undefined,
-      s === -1 ? 1.05 : undefined);
+      s === -1 ? 1.62 : undefined);
     // Grounded cedar-and-marble stool seated cleanly on GAZIS_FLOOR beneath each scribe.
     const stool = new PropModel();
     stool.box('marble', [0.48, 0.06, 0.38], [0, 0.49, 0]);
@@ -2315,7 +2356,7 @@ function tevesWaterRation(stage: Staging): void {
   carriers.forEach(([role, x, from, to], i) => {
     const rig = stage.walk(role, [x, 0.03, from], [x, 0.03, to], 13, undefined,
       i === 0 ? { en: 'Water for the besieged city', he: 'מים לעיר הנצורה' } : undefined,
-      i === 0 ? 1.05 : undefined);
+      i === 0 ? 1.65 : undefined);
     const jar = stage.grip(waterJar(), rig.torso);
     jar.position.set(0.24, 0.16, 0.16);
     jar.rotation.set(0.18, 0, -0.14);
@@ -3059,9 +3100,16 @@ function ruinedMount(stage: Staging): void {
     const x = -90 + i * 4.6 + (j % 3) * 1.5;
     p.box(n === 11 ? 'stone' : 'rubble', [4.5 * A, 0.3 * A, 2.4 * A], [x * A, (RUIN_FLOOR - 0.15 - (n % 4) * 0.012) * A, (-51 + j * 2.5) * A]);
   }
-  const block = (x: number, z: number, s: number, i: number, y = 0): void => p.add(i % 3 ? 'rubble' : 'stone',
-    new THREE.BoxGeometry(1.8 * s * A, 0.9 * s * A, 1.1 * s * A).rotateZ(((i % 5) - 2) * 0.09).rotateY(i * 1.7)
-      .translate(x * A, (RUIN_FLOOR + y + 0.42 * s) * A, z * A));
+  const block = (x: number, z: number, s: number, i: number, y = 0): void => {
+    const w = (1.35 + ((i * 7) % 5) * 0.24) * s * A;
+    const h = (0.48 + ((i * 3) % 4) * 0.22) * s * A;
+    const d = (0.85 + ((i * 5) % 4) * 0.22) * s * A;
+    const rx = (((i * 11) % 7) - 3) * 0.07;
+    const rz = (((i * 13) % 9) - 4) * 0.08;
+    p.add(i % 3 ? 'rubble' : 'stone',
+      new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(i * 1.7)
+        .translate(x * A, (RUIN_FLOOR + y + h * 0.36 / A) * A, z * A));
+  };
   // The altar keeps its place: a broken outline twenty amos square (Divrei HaYamim II 4:1).
   for (let i = 0; i < 56; i++) {
     const u = (i % 14) * 1.5 - 9.75, side = Math.floor(i / 14);
@@ -3111,7 +3159,7 @@ function gedalyahPilgrims(stage: Staging): void {
     const z = -15 - i * 3.5;
     const rig = stage.walk('pilgrim_biblical', [x, RUIN_FLOOR, z], [x - 0.8, RUIN_FLOOR, z + 14.5], 13, undefined,
       i === 1 ? { en: 'Pilgrims with Minchah and Levonah', he: 'עולים ובידם מנחה ולבונה' } : undefined);
-    tintActorGarment(stage, rig, MOURNING_TUNICS[i % MOURNING_TUNICS.length]!);
+    dyeMourningGarment(stage, rig, i);
     const gift = stage.grip(i % 3 === 2 ? buildLevonahBox() : basin('clay', 'flour'), rig.torso);
     gift.position.set(0, 0.17, 0.42);
     offerBeforeHim(stage, rig);

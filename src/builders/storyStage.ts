@@ -1159,9 +1159,9 @@ function buildSwHornPatch(mats: StageMats, geo: GeoPool, withSalt: boolean): THR
   // Darkened chipped stone recess on the outer SW corner of the 1x1-amah horn
   const chipGeo = geo.get('merged:sw-horn-chip', () => mergeAndDispose([
     coloredPart(geo.box(0.24, 0.22, 0.24), 0x6f6454, [-0.16, 0.30, 0.16], [0.12, 0.35, -0.10]),
-    coloredPart(geo.box(0.11, 0.06, 0.09), 0xd9cfc0, [-0.46, 0.03, 0.42], [0.1, 0.6, 0.2]),
-    coloredPart(geo.box(0.08, 0.05, 0.07), 0xd9cfc0, [-0.30, 0.025, 0.56], [-0.1, 1.1, 0.1]),
-    coloredPart(geo.box(0.07, 0.04, 0.07), 0xd9cfc0, [-0.55, 0.02, 0.22], [0.2, 0.2, -0.1]),
+    coloredPart(geo.box(0.09, 0.05, 0.08), 0xd9cfc0, [-0.36, 0.025, 0.32], [0.08, 0.6, 0.12]),
+    coloredPart(geo.box(0.07, 0.04, 0.06), 0xd9cfc0, [-0.22, 0.02, 0.38], [-0.06, 1.1, 0.08]),
+    coloredPart(geo.box(0.06, 0.04, 0.06), 0xd9cfc0, [-0.38, 0.02, 0.16], [0.1, 0.2, -0.06]),
   ]));
   g.add(new THREE.Mesh(chipGeo, mats.propVertexColor));
   if (withSalt) {
@@ -1731,17 +1731,17 @@ export function createStoryStage(): StoryStageController {
   let fxUpdate: ((elapsed: number, sceneElapsed: number) => void) | null = null;
   const sceneInstanced: THREE.InstancedMesh[] = [];
   const sceneSkeletons: THREE.Skeleton[] = [];
-  // Walking staffs (Zechariah 8:4) stay world-vertical and planted while the holder's hand moves.
-  const staffed: { rig: StoryActorRig; staff: THREE.Group }[] = [];
+  // Walking staffs (Zechariah 8:4) and ceremonial spears (II Melachim 11:10) stay world-vertical and planted while the holder's hand moves.
+  const staffed: { rig: StoryActorRig; staff: THREE.Group; footOffset?: number; minLift?: number }[] = [];
   const _qHand = new THREE.Quaternion();
   const _pHand = new THREE.Vector3();
   const _vOff = new THREE.Vector3();
   const updateStaffs = (): void => {
-    for (const { rig, staff } of staffed) {
+    for (const { rig, staff, footOffset = 0.575, minLift = -0.3 } of staffed) {
       rig.handHold.getWorldQuaternion(_qHand);
       rig.handHold.getWorldPosition(_pHand);
       staff.quaternion.copy(_qHand).invert();
-      const lift = THREE.MathUtils.clamp(rig.root.position.y + 0.575 - _pHand.y, -0.3, 0.5);
+      const lift = THREE.MathUtils.clamp(rig.root.position.y + footOffset - _pHand.y, minLift, 0.5);
       staff.position.copy(_vOff.set(0, lift, 0).applyQuaternion(staff.quaternion));
     }
   };
@@ -3325,10 +3325,10 @@ export function createStoryStage(): StoryStageController {
         id: 'sodom-salt-horn',
         text: { en: 'Lump of Sodom Salt (Honor of the Altar)', he: 'בול של מלח — מפני כבוד המזבח' },
         target: saltHorn,
-        yOffsetM: 0.95,
+        yOffsetM: 0.52,
       });
 
-      const repairer = place('kohen_white', -25.1, 11.7, -26.5, 13.5, 'tend_menorah', {
+      const repairer = place('kohen_white', -26.2, 10.6, -26.5, 13.5, 'tend_menorah', {
         label: { en: 'Kohanim Honoring the Mizbeach', he: 'כהנים מניחים בול של מלח בקרן' },
         fixedY: altarTopY,
       });
@@ -3416,9 +3416,13 @@ export function createStoryStage(): StoryStageController {
       });
       // Two faithful Levi watchmen standing discreet guard at the chamber entrance
       const g1 = place('levi_choir', -28.0, -11.4, -22.0, -12.0, 'hold_spear', { fixedY: 0 });
-      g1.handHold.add(buildSpearProp(mats, geo));
+      const s1 = buildSpearProp(mats, geo);
+      g1.handHold.add(s1);
+      staffed.push({ rig: g1, staff: s1, footOffset: 0.375, minLift: -0.9 });
       const g2 = place('levi_choir', -28.0, -5.8, -22.0, -6.0, 'hold_spear', { fixedY: 0 });
-      g2.handHold.add(buildSpearProp(mats, geo));
+      const s2 = buildSpearProp(mats, geo);
+      g2.handHold.add(s2);
+      staffed.push({ rig: g2, staff: s2, footOffset: 0.375, minLift: -0.9 });
       return;
     }
 
@@ -3436,7 +3440,9 @@ export function createStoryStage(): StoryStageController {
           label: idx === 2 ? { en: 'Levi’im with King David’s Spears & Shields', he: 'לוויים בחניתות ושלטי דוד המלך' } : undefined,
           fixedY: 0,
         });
-        guard.handHold.add(buildSpearProp(mats, geo));
+        const spear = buildSpearProp(mats, geo);
+        guard.handHold.add(spear);
+        staffed.push({ rig: guard, staff: spear, footOffset: 0.375, minLift: -0.9 });
         const shield = buildShieldProp(mats, geo);
         shield.position.set(0.08, -0.05, 0.14);
         guard.leftForearm.add(shield);

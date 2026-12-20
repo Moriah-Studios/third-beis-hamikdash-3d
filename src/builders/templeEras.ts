@@ -5618,26 +5618,37 @@ function hillsOfEfrayim(w: Workshop): void {
   const inVineyard = ({ x, z }: THREE.Vector3): boolean => z < -104 && z > -290 && x > -230 && x < -34;
   const feet = contours(rise, rings.filter((r) => r <= 590), around, 6.8)
     .filter(([{ at }]) => inTown(at) || fallow(at.x / 1300 + 0.5 + 0.04 * tuft(at.z / 700 + 0.5, at.x / 700 + 0.5), at.z / 1300 + 0.5) > 0.42);
+  // Count shared segment endpoints so any terrace band that ends on an open hillside tapers smoothly into the slope instead of cutting off vertically.
+  const footKey = (p: THREE.Vector3): string => `${Math.round(p.x * 2)},${Math.round(p.z * 2)}`;
+  const endCounts = new Map<string, number>();
+  for (const [a, b] of feet) {
+    const ka = footKey(a.at), kb = footKey(b.at);
+    endCounts.set(ka, (endCounts.get(ka) ?? 0) + 1);
+    endCounts.set(kb, (endCounts.get(kb) ?? 0) + 1);
+  }
   const [walls, beds] = [new Sculpt(), new Sculpt()];
   for (const pair of feet) {
     const [{ up }] = pair;
     const alongX = Math.abs(up.z) > Math.abs(up.x);
+    const taperedHigh = (j: number): number => (endCounts.get(footKey(pair[j]!.at)) ?? 0) < 2 ? 0 : pair[j]!.high;
     walls.grid(1, 1, (i, j, o) => {
-      const { at, up: to, high } = pair[j]!;
+      const { at, up: to } = pair[j]!;
+      const h = taperedHigh(j);
       // It leans back into the slope, and its foot is in the ground.
-      const back = i * 0.14 * high;
+      const back = i * 0.14 * h;
       o.x = at.x + to.x * back;
       o.z = at.z + to.z * back;
-      o.y = floor + at.y + (i ? high + 0.1 : -0.5);
+      o.y = floor + at.y + (i ? (h > 0 ? h + 0.1 : -0.15) : -0.5);
       o.u = (alongX ? o.x : o.z) / stone;
-      o.v = (i * (high + 0.6)) / stone;
+      o.v = (i * (h + 0.6)) / stone;
     }, { outward: up.clone().negate(), normal: (_i, j, out) => out.copy(pair[j]!.up).negate().setY(0.16).normalize() });
     beds.grid(1, 1, (i, j, o) => {
-      const { at, up: to, high, deep } = pair[j]!;
-      const back = i ? deep : 0.14 * high;
+      const { at, up: to, deep } = pair[j]!;
+      const h = taperedHigh(j);
+      const back = i ? deep : 0.14 * h;
       o.x = at.x + to.x * back;
       o.z = at.z + to.z * back;
-      o.y = floor + (i ? Math.min(at.y + high, rise(o.x, o.z) + 0.25) : at.y + high);
+      o.y = floor + (i ? Math.min(at.y + h, rise(o.x, o.z) + 0.25) : at.y + (h > 0 ? h : -0.15));
       o.u = o.x / tile;
       o.v = -o.z / tile;
       sown(o.x, o.z, o);
@@ -10447,12 +10458,17 @@ function shushanGate(
     const dEnd = dStart + steps * tread;
     const footGroundY = groundUnder(16, dEnd);
     const fullDrop = Math.max(drop, Math.ceil(-footGroundY + 1.5));
+    // Darker weathered stone bevel at the top terrace stair mouth so the threshold lip separates cleanly from the cliff.
+    sf.box(m.old, 9.95, 22.05, -0.34, 0.03, 11.78, 12.26);
     for (let i = 0; i < steps; i++) {
       const d0 = dStart + i * tread;
       const d1 = d0 + tread + 0.06;
       const y = -((i + 1) * fullDrop) / steps;
+      const prevY = -(i * fullDrop) / steps;
       const skirtBot = Math.min(y - 10, groundUnder(16, (d0 + d1) * 0.5) - 10);
       sf.box(body, 10, 22, skirtBot, y, d0, d1);
+      // Darker weathered riser contrast recessed slightly beneath each bright nosing so all 44 treads read as cut stone.
+      sf.box(m.old, 10.04, 21.96, y - 0.01, prevY - 0.05, d0 + 0.02, d0 + 0.14);
     }
     // Continuous sloped stone cheek balustrade stringers (no sawtooth step caps) following the tread pitch.
     for (const p of [10, 22]) {
@@ -10475,7 +10491,7 @@ function shushanGate(
       const copingGeo = new THREE.ExtrudeGeometry(copingShape, { depth: 1.24, bevelEnabled: false })
         .rotateY(-Math.PI / 2)
         .translate(p + 0.62, 0, 0);
-      sf.add(trim, copingGeo);
+      sf.add(m.old, copingGeo);
     }
     // Level masonry landing plinth and end newel piers at the foot of the Kidron stair.
     const landEnd = dEnd + 4.5;
@@ -10483,8 +10499,8 @@ function shushanGate(
     sf.box(body, 10, 22, landSkirt, -fullDrop, dEnd - 0.06, landEnd);
     for (const p of [10, 22]) {
       sf.box(trim, p - 0.5, p + 0.5, -fullDrop, -fullDrop + 1.85, dEnd, landEnd);
-      sf.box(trim, p - 0.62, p + 0.62, -fullDrop + 1.85, -fullDrop + 2.18, dEnd, landEnd + 0.12);
-      sf.box(trim, p - 0.66, p + 0.66, -fullDrop, -fullDrop + 2.38, landEnd - 1.15, landEnd + 0.18);
+      sf.box(m.old, p - 0.62, p + 0.62, -fullDrop + 1.85, -fullDrop + 2.18, dEnd, landEnd + 0.12);
+      sf.box(m.old, p - 0.66, p + 0.66, -fullDrop, -fullDrop + 2.38, landEnd - 1.15, landEnd + 0.18);
     }
   } else {
     gateSteps(new Face(k, at, yaw), body, 10 * size, wall, 4.5, () => 1.3);
