@@ -284,8 +284,8 @@ interface Section { source: string; roof: boolean; variant: readonly string[]; p
 
 /** A crowd of ornaments or a shadow with more triangles than this is cut in two, so that a view needs only the near half in full. */
 const SECTOR = 60000;
-/** Slightly larger sector threshold for static single-material instanced ornaments (reduces splits on columns & palms). */
-const INSTANCED_SECTOR = 120000;
+/** Larger sector threshold for static single-material instanced ornaments (reduces splits on pooled columns & palms). */
+const INSTANCED_SECTOR = 180000;
 /** Parts with a smaller radius than this, in metres, throw no shadow: studs, sills and small mouldings. */
 const TINY = 0.35;
 /** Nor do parts thinner than this, in metres. Their shadow would be finer than the shadow map. */
@@ -440,6 +440,7 @@ export class Kit {
     private readonly ornaments: (name: string) => OrnamentPart[],
     private readonly distant = false,
     private readonly outerPool?: Map<Mat, SourceParts[]>,
+    private readonly placedPool?: Map<string, { source: string; matrices: THREE.Matrix4[] }[]>,
   ) {
     this.group.name = name;
     tagSource(this.group, source);
@@ -949,6 +950,22 @@ export class Kit {
       }
       for (const [name, matrices] of coalesced) {
         const ornament = this.ornaments(name);
+        if (this.placedPool && !isRoof && variant.length === 0 && !UNMERGED.has(source)) {
+          // Preserve per-instance shadow outlines inside this area's own shadow caster.
+          for (const { shadow } of ornament) {
+            if (shadow instanceof THREE.BufferGeometry) {
+              for (const m of matrices) {
+                const copy = shadow.clone().applyMatrix4(m);
+                this.shadows.push(shapeOf(copy).position);
+                copy.dispose();
+              }
+            }
+          }
+          let list = this.placedPool.get(name);
+          if (!list) this.placedPool.set(name, (list = []));
+          list.push({ source, matrices });
+          continue;
+        }
         const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
         for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), INSTANCED_SECTOR)) {
           const size = Math.max(...crowd.map((m) => m.getMaxScaleOnAxis()));
@@ -4332,30 +4349,19 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   areaBuilders.set(group, make);
   const area: (...args: Parameters<AreaBuilder>) => void = (...args) => group.add(make(...args));
 
-  // Outer-mount areas (60–120 m from any PointLight) share one outerPool for cross-area material coalescing.
-  const outerPool = new Map<Mat, SourceParts[]>();
-  const outerArea = (name: string, source: string, build: (kit: Kit) => void): void => {
-    const kit = new Kit(name, source, palette, ornaments, true, outerPool);
-    build(kit);
-    group.add(kit.finish());
-  };
-  outerArea('Har HaBayis', 'outer_wall', buildMount);
-  // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
-  for (const gate of GATES) if (!gate.inner) outerArea(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate));
-  area('inner gates', 'inner_gates', (kit) => {
-    for (const gate of GATES) if (gate.inner) kit.wing(gate.id, () => buildGate(kit, gate));
-    kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
-  });
-  outerArea('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
-  area('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
-  for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
-  if (outerPool.size) {
-    const outerBatch = new THREE.Group();
-    outerBatch.name = 'Har HaBayis: outer-coalesced';
-    const makeOuterMesh = (geometry: THREE.BufferGeometry, material: THREE.Material, spans: Span[], mat: Mat): THREE.Mesh => {
+  const flushPool = (
+    pool: Map<Mat, SourceParts[]>,
+    placedPool: Map<string, { source: string; matrices: THREE.Matrix4[] }[]>,
+    batchName: string,
+    distant: boolean,
+  ): void => {
+    if (!pool.size && !placedPool.size) return;
+    const batch = new THREE.Group();
+    batch.name = batchName;
+    const makePoolMesh = (geometry: THREE.BufferGeometry, material: THREE.Material, spans: Span[], mat: Mat): THREE.Mesh => {
       const mesh = spans.length > 1 ? new Merged(geometry, material, spans) : new THREE.Mesh(geometry, material);
       if (spans.length === 1 && spans[0]) tagSource(mesh, spans[0].source);
-      mesh.name = `Har HaBayis: ${mat}`;
+      mesh.name = `${batchName}: ${mat}`;
       mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
@@ -4363,32 +4369,32 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       mesh.userData.shadowWidth = NO_SHADOW;
       return mesh;
     };
-    for (const [mat, entries] of outerPool) {
+    for (const [mat, entries] of pool) {
       const allParts = entries.flatMap((e) => e.parts);
       const maxPartLevels = Math.max(...allParts.map((part) => part.shapes.length));
-      const material = palette.get(mat, true);
+      const material = palette.get(mat, distant);
       if (maxPartLevels > 1) {
         const levels = range(maxPartLevels);
         const versions = levels.map((k) => {
           const { geometry, spans } = joinWithSpans(entries, k, mat);
-          return makeOuterMesh(geometry, material, spans, mat);
+          return makePoolMesh(geometry, material, spans, mat);
         });
         const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
-        outerBatch.add(detailLevels(versions, errors));
+        batch.add(detailLevels(versions, errors));
         continue;
       }
       const lod0 = joinWithSpans(entries, 0, mat);
       const lod0Tris = (lod0.geometry.index ? lod0.geometry.index.count : lod0.geometry.getAttribute('position').count) / 3;
-      const versions: THREE.Mesh[] = [makeOuterMesh(lod0.geometry, material, lod0.spans, mat)];
+      const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, material, lod0.spans, mat)];
       const errors: number[] = [0];
       // Coalesced outer masonry has no hand-authored coarse parts; synthesize distance LOD1/LOD2 per source
       // so distant overview shots (>220m) shed fine mouldings/chamfers while close-ups stay at full LOD0.
-      if (lod0Tris > 10000) {
+      if (distant && lod0Tris > 10000) {
         let prevTris = lod0Tris;
         for (const [cell, err] of [[0.32, 0.16], [0.68, 0.30]] as const) {
           const simplified = joinOuterLOD(entries, cell, mat);
           if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
-            versions.push(makeOuterMesh(simplified.geometry, material, simplified.spans, mat));
+            versions.push(makePoolMesh(simplified.geometry, material, simplified.spans, mat));
             errors.push(err);
             prevTris = simplified.triCount;
           } else {
@@ -4396,10 +4402,74 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
           }
         }
       }
-      outerBatch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+      batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
     }
-    group.add(outerBatch);
-  }
+    for (const [ornamentName, groups] of placedPool) {
+      const matrices = groups.flatMap((g) => g.matrices);
+      const primarySource = groups[0]!.source;
+      const ornament = ornaments(ornamentName);
+      const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
+      for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), INSTANCED_SECTOR)) {
+        const size = Math.max(...crowd.map((m) => m.getMaxScaleOnAxis()));
+        for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
+          const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
+          const version = (g: THREE.BufferGeometry, count = crowd.length): THREE.Mesh => {
+            const mesh = new THREE.InstancedMesh(g, palette.get(mat, distant), count);
+            for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
+            mesh.computeBoundingSphere();
+            mesh.name = ornamentName;
+            mesh.castShadow = width !== NO_SHADOW;
+            mesh.receiveShadow = true;
+            mesh.matrixAutoUpdate = false;
+            mesh.updateMatrix();
+            mesh.userData.shadowWidth = width;
+            tagSource(mesh, primarySource);
+            return mesh;
+          };
+          const versions = [version(geometry), ...coarse.map((c) => version(c.geometry))];
+          const errors = [0, ...coarse.map((c) => c.error * size * AMAH)];
+          const plainest = coarse.at(-1)?.geometry ?? geometry;
+          if (gone) {
+            const none = version(plainest, 0);
+            none.visible = false;
+            versions.push(none);
+            errors.push(gone * size * AMAH);
+          }
+          batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+        }
+      }
+    }
+    group.add(batch);
+  };
+
+  // Outer-mount areas (60–120 m from any PointLight) share one outerPool for cross-area material & ornament coalescing.
+  const outerPool = new Map<Mat, SourceParts[]>();
+  const outerPlacedPool = new Map<string, { source: string; matrices: THREE.Matrix4[] }[]>();
+  const outerArea = (name: string, source: string, build: (kit: Kit) => void): void => {
+    const kit = new Kit(name, source, palette, ornaments, true, outerPool, outerPlacedPool);
+    build(kit);
+    group.add(kit.finish());
+  };
+  // Static inner court areas (inner gates + Azarah) share one innerPool (neither is toggled independently at runtime).
+  const innerPool = new Map<Mat, SourceParts[]>();
+  const innerPlacedPool = new Map<string, { source: string; matrices: THREE.Matrix4[] }[]>();
+  const innerArea = (name: string, source: string, build: (kit: Kit) => void): void => {
+    const kit = new Kit(name, source, palette, ornaments, false, innerPool, innerPlacedPool);
+    build(kit);
+    group.add(kit.finish());
+  };
+  outerArea('Har HaBayis', 'outer_wall', buildMount);
+  // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
+  for (const gate of GATES) if (!gate.inner) outerArea(`${gate.id} gate`, 'outer_gates', (kit) => buildGate(kit, gate));
+  innerArea('inner gates', 'inner_gates', (kit) => {
+    for (const gate of GATES) if (gate.inner) kit.wing(gate.id, () => buildGate(kit, gate));
+    kit.about('north_inner_gate_porch', () => buildWashRoom(kit));
+  });
+  outerArea('Ezras HaChitzonah', 'outer_court_ritzpah', buildOuterCourt);
+  innerArea('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
+  for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
+  flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);
+  flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);
   // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
   area('ulam_steps_12', 'ulam_steps', buildUlamSteps);

@@ -872,6 +872,129 @@ class Merged extends THREE.Mesh {
   }
 }
 
+/** Cached subtle satin hammered gold floor textures (no normalMap, keeping lamplight ripple-free). */
+let satinGoldFloorCache: { map: THREE.DataTexture; roughnessMap: THREE.DataTexture } | null = null;
+function getSatinGoldFloorMaps(): { map: THREE.DataTexture; roughnessMap: THREE.DataTexture } {
+  if (satinGoldFloorCache) return satinGoldFloorCache;
+  const n = 256;
+  const alb = new Uint8Array(n * n * 4);
+  const rgh = new Uint8Array(n * n * 4);
+  const [grain, soft] = [tileNoise(71, 64, 5), tileClouds(73, 5, 5)];
+  for (let y = 0, k = 0; y < n; y++) {
+    for (let x = 0; x < n; x++, k += 4) {
+      const u = (x + 0.5) / n;
+      const v = (y + 0.5) / n;
+      // Subtle brushed linear streaks + soft hammered variation (no stone tile grid per I Melachim 6:30).
+      const brush = Math.sin(u * TAU * 48 + soft(u, v) * 2.5) * 0.018;
+      const g = grain(u, v) * 0.065 + soft(u, v) * 0.075 + brush;
+      const shade = clamp(0.92 + g, 0.82, 1.0);
+      alb[k] = Math.round(shade * 255);
+      alb[k + 1] = Math.round(clamp(shade * 0.96, 0.78, 1.0) * 255);
+      alb[k + 2] = Math.round(clamp(shade * 0.86, 0.68, 1.0) * 255);
+      alb[k + 3] = 255;
+      // Roughness variation centered around ~0.58–0.78 * mat.roughness for gentle satin sheen break-up.
+      const rv = Math.round(clamp(0.64 + (soft(u, v) - 0.5) * 0.24 + (grain(u, v) - 0.5) * 0.14 - brush * 1.5, 0.48, 0.88) * 255);
+      rgh[k] = rv;
+      rgh[k + 1] = rv;
+      rgh[k + 2] = rv;
+      rgh[k + 3] = 255;
+    }
+  }
+  const make = (data: Uint8Array<ArrayBuffer>, cs: THREE.ColorSpace): THREE.DataTexture => {
+    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.colorSpace = cs;
+    t.repeat.set(6, 6);
+    t.needsUpdate = true;
+    return t;
+  };
+  satinGoldFloorCache = {
+    map: make(alb, THREE.SRGBColorSpace),
+    roughnessMap: make(rgh, THREE.NoColorSpace),
+  };
+  return satinGoldFloorCache;
+}
+
+/**
+ * Perf Round 7: merge direct static non-LOD Mesh children across always-visible sibling `solids` groups
+ * whenever they share the exact same material, shadow flags, and attribute layout.
+ * Preserves per-face `Merged` sourceId spans so picking stays exact.
+ */
+function coalesceStaticSolids(groups: readonly THREE.Group[], target: THREE.Group): void {
+  const buckets = new Map<string, { mat: THREE.Material; receive: boolean; cast: boolean; meshes: THREE.Mesh[] }>();
+  for (const g of groups) {
+    for (const child of g.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      if ((child as THREE.InstancedMesh).isInstancedMesh || (child as THREE.SkinnedMesh).isSkinnedMesh) continue;
+      if (marksOf(child).shadowOnly || child.userData.__eraShared || !child.visible) continue;
+      if (Array.isArray(child.material) || child.material.transparent) continue;
+      const geo = child.geometry;
+      const pos = geo.getAttribute('position');
+      if (!pos || !pos.count) continue;
+      const attrs = Object.keys(geo.attributes).sort().join(',');
+      const key = `${child.material.uuid}|${child.receiveShadow ? 1 : 0}|${child.castShadow ? 1 : 0}|${geo.index ? 1 : 0}|${attrs}`;
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, (b = { mat: child.material, receive: child.receiveShadow, cast: child.castShadow, meshes: [] }));
+      b.meshes.push(child);
+    }
+  }
+  const tmp = new THREE.Matrix4();
+  const invTarget = new THREE.Matrix4();
+  const identity = new THREE.Matrix4();
+  const needLocal = groups.length > 1;
+  if (needLocal) {
+    target.updateWorldMatrix(true, false);
+    invTarget.copy(target.matrixWorld).invert();
+  }
+  for (const { mat, receive, cast, meshes } of buckets.values()) {
+    if (meshes.length < 2) continue;
+    const geos: THREE.BufferGeometry[] = [];
+    const spans: Span[] = [];
+    let faceOffset = 0;
+    for (const mesh of meshes) {
+      const geo = mesh.geometry.clone();
+      if (needLocal && mesh.parent !== target && mesh.parent) {
+        mesh.parent.updateWorldMatrix(true, false);
+        tmp.multiplyMatrices(invTarget, mesh.parent.matrixWorld);
+        if (!mesh.matrix.equals(identity)) tmp.multiply(mesh.matrix);
+        geo.applyMatrix4(tmp);
+      } else if (!mesh.matrix.equals(identity)) {
+        geo.applyMatrix4(mesh.matrix);
+      }
+      geos.push(geo);
+      const count = trianglesOf(geo);
+      const mergedSpans = (mesh as unknown as { spans?: readonly Span[] }).spans;
+      if (mergedSpans && mergedSpans.length) {
+        for (const s of mergedSpans) spans.push({ end: faceOffset + s.end, source: s.source });
+      } else {
+        spans.push({ end: faceOffset + count, source: marksOf(mesh).sourceId ?? '' });
+      }
+      faceOffset += count;
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const out = spans.length > 1 && spans.some((s) => s.source)
+      ? new Merged(merged, mat, spans)
+      : new THREE.Mesh(merged, mat);
+    out.name = `era-${mat.name || 'surface'}`;
+    out.receiveShadow = receive;
+    out.castShadow = cast;
+    const firstSource = spans[0]?.source;
+    if (firstSource) tagSource(out, firstSource);
+    for (const mesh of meshes) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    target.add(out);
+  }
+}
+
 /** A mesh or a batch with this many triangles has plainer copies for a distance. */
 const RICH = 20000;
 
@@ -2347,26 +2470,28 @@ class Workshop {
   }
 
   /**
-   * The gold underfoot: one even sheen, with no painted cloud or hammer pattern that would break the lamplight into ripples.
-   * The plates and the bed under their seams are both gold (I Melachim 6:30).
+   * The gold underfoot: subtle satin hammered grain with NO normalMap so lamplight never ripples into wet sand,
+   * while soft roughness break-up prevents flat slate-blue sky reflections and harsh circular specular hotspots.
    */
   private floorMats: { plate: THREE.Material; seam: THREE.Material } | null = null;
   get floorGold(): { plate: THREE.Material; seam: THREE.Material } {
     if (this.floorMats) return this.floorMats;
     const source = this.store.room.floor as THREE.MeshStandardMaterial;
+    const { map, roughnessMap } = getSatinGoldFloorMaps();
     const even = (name: string, shade: number, roughness: number): THREE.MeshStandardMaterial => {
       const gold = this.ownMaterial(source.clone());
       gold.name = name;
-      // `engine/scene.ts` bends every metal that has a normal map into broad waves, whatever its `normalScale`. On a floor
-      // they look like wet sand, so this one has none.
-      gold.map = gold.normalMap = gold.aoMap = gold.roughnessMap = gold.metalnessMap = null;
-      // The average colour of the painted gold, which the map carried.
-      gold.color.copy(source.color).multiply(new THREE.Color('#ddaa48')).multiplyScalar(shade);
-      gold.metalness = 0.97;
+      // Keep normalMap null per MODELLING_LESSONS.md (avoids broad wave ripples on metallic gold floors).
+      gold.normalMap = gold.aoMap = gold.metalnessMap = null;
+      gold.map = map;
+      gold.roughnessMap = roughnessMap;
+      gold.color.copy(source.color).multiply(new THREE.Color('#e2b150')).multiplyScalar(shade);
+      gold.metalness = 0.82;
       gold.roughness = roughness;
+      gold.envMapIntensity = 0.36;
       return gold;
     };
-    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.3), seam: even('era-floor-seam', 0.78, 0.38) });
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.78), seam: even('era-floor-seam', 0.78, 0.86) });
   }
 
   /** Continuous seamless gold-plated cedar floor (I Melachim 6:30 · Middos 4:1). */
@@ -2660,6 +2785,10 @@ class Workshop {
     }
     lighten(this.group, this.screens);
     if (this.screens) screenParts(this.group, this.screens);
+    // Perf Round 7: coalesce sibling static non-LOD meshes sharing identical materials within always-visible sites
+    // (preserving per-face Merged sourceId spans so picking stays exact).
+    coalesceStaticSolids([this.home.solids, ...(this.land ? [this.land.solids] : [])], this.home.solids);
+    for (const { site } of variants) coalesceStaticSolids([site.solids], site.solids);
     // LOD selection changes visibility and instance buffers, never the local
     // transforms of the masonry. Effects, borrowed figures and joints stay live.
     for (const site of sites) {
@@ -3362,11 +3491,12 @@ function ropeGeometry(turns: number, steps = 6, sides = 4): THREE.BufferGeometry
 const plainRope = (): THREE.BufferGeometry => new THREE.CylinderGeometry(1, 0.85, 1, 6, 1, true).toNonIndexed();
 
 /** Pillars cased in gold with golden hooks, which carry the Masach or the Paroches. Shemos 26:32, 26:37. */
-function poles(w: Workshop, zs: readonly number[], x: number, socket: THREE.Material): void {
+function poles(w: Workshop, zs: readonly number[], x: number, socket: THREE.Material, socketScale = 1): void {
   const { kit: k, m } = w;
   for (const z of zs) {
     k.cyl(m.gold, x, 0.3, z, 0.2, 9.5, 16);
-    k.lathe(socket, x, 0, z, [[0.46, 0], [0.46, 0.2], [0.36, 0.28], [0.34, 0.42], [0.22, 0.46]], 16, true);
+    const r = socketScale;
+    k.lathe(socket, x, 0, z, [[0.46 * r, 0], [0.46 * r, 0.2], [0.36 * r, 0.28], [0.34 * r, 0.42], [0.22 * r, 0.46]], 16, true);
     for (const y of [3.3, 6.6, 9.4]) k.lathe(m.gold, x, y, z, [[0.2, 0], [0.26, 0.03], [0.26, 0.13], [0.2, 0.16]], 16);
     k.lathe(m.gold, x, 9.6, z, [[0.2, 0], [0.31, 0.1], [0.31, 0.28], [0.2, 0.36], [0.001, 0.38]], 16);
     k.rod(m.gold, [x, 9.56, z], [x + 0.36, 9.56, z], 0.035, 6);
@@ -3953,8 +4083,11 @@ function campOfLevi(w: Workshop): void {
     // Each looks to the Mishkan from afar, Bamidbar 2:2.
     const face = Math.atan2(clamp(x, -125, -60) - x, clamp(z, -10, 10) - z);
     tents.push(mx([x, 0.03, z], [0, face + (rand() - 0.5) * 0.5, 0], [size * (0.85 + rand() * 0.4), size * (0.9 + rand() * 0.2), size * (0.9 + rand() * 0.2)]));
-    const tone = 1.05 + rand() * 0.65;
-    shades.push(tone * (1.1 + 0.14 * rand()), tone * (0.98 + 0.08 * rand()), tone * (0.84 + 0.08 * rand()));
+    // Warm nomadic goat-hair palette: weathered camel-tan, ochre-brown, taupe, and darker umber weaves.
+    const pick = rand();
+    const base = pick < 0.3 ? [1.22, 1.02, 0.78] : pick < 0.62 ? [1.02, 0.84, 0.64] : pick < 0.85 ? [0.88, 0.74, 0.58] : [0.7, 0.58, 0.46];
+    const tone = 0.88 + rand() * 0.36;
+    shades.push(base[0]! * tone * (0.94 + 0.12 * rand()), base[1]! * tone * (0.94 + 0.12 * rand()), base[2]! * tone * (0.94 + 0.12 * rand()));
   };
   const field = (xs: readonly [number, number, number], zs: readonly [number, number, number]): void => {
     for (let x = xs[0]; x <= xs[1]; x += xs[2]) for (let z = zs[0]; z <= zs[1]; z += zs[2]) {
@@ -3976,10 +4109,16 @@ function campOfLevi(w: Workshop): void {
   for (const x of [-3.6, 0, 3.6]) lines.tube([v3(x, 2.5, 2.9), v3(x * 1.08, 0.04, 5.9)], () => 0.03, 3);
   for (const x of signs) for (const z of [-1.2, 1.6]) lines.tube([v3(x * 3.75, 2.9, z), v3(x * 6.6, 0.04, z * 1.4)], () => 0.03, 3);
   const bare = (g: THREE.BufferGeometry): THREE.BufferGeometry => { g.deleteAttribute('color'); return g; };
+  // Warm sandy-brown base clone of goat hair for the Levite family tents (keeps the Mishkan's dark Yeri'os untouched).
+  const campGoat = w.ownMaterial((m.goat as THREE.MeshStandardMaterial).clone());
+  campGoat.name = 'era-camp-goat-hair';
+  campGoat.defines = { ...campGoat.defines, TB_NO_POINT_LIGHTS: '' };
+  campGoat.color.setRGB(2.05, 1.72, 1.32);
+  campGoat.roughness = 0.96;
   flock(w, 'camp of the Levi\'im', tents, [
-    { from: 0, parts: [[m.goat, bare(campTent(10, 32))], [m.cedar, bare(frame.build())], [m.rope, bare(lines.build())]] },
-    { from: 38, parts: [[m.goat, bare(campTent(5, 10))]] },
-    { from: 95, parts: [[m.goat, bare(campTent(3, 5))]] },
+    { from: 0, parts: [[campGoat, bare(campTent(10, 32))], [m.cedar, bare(frame.build())], [m.rope, bare(lines.build())]] },
+    { from: 38, parts: [[campGoat, bare(campTent(5, 10))]] },
+    { from: 95, parts: [[campGoat, bare(campTent(3, 5))]] },
   ], { traits: [{ name: 'color', size: 3, values: Float32Array.from(shades) }] });
 }
 
@@ -5077,9 +5216,10 @@ function buildShiloh(store: Store): BuiltEra {
     // The Masach of the doorway (ma'aseh rokem without Keruvim), and the Paroches on its four pillars in silver sockets.
     drape(w, m.masach, east + 0.55, 0.25, door.top - 0.2, door.half - 0.03, 1.9, { depth: 0.24 });
     k.rod(m.gold, [east + 0.55, door.top - 0.15, -door.half], [east + 0.55, door.top - 0.15, door.half], 0.07, 10);
-    poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, m.silver);
+    poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, m.silver, 0.56);
     // Continuous closed Paroches shielding the Aron HaBris during daily service (Shemos 26:33, Yoma 5:1).
-    drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 0, { depth: 0.34 });
+    // Seated flush at floor (y=0) in front of the recessed sockets so zero pale socket tips peek below the hem.
+    drape(w, m.tapestry, L.parochesX + 0.42, 0.0, 9.45, 4.95, 0, { depth: 0.24 });
   });
 
   w.screens = { x0: tx0, x1: wx1, half, top: H, gaps: [{ x: east + 0.55, open: 1.9 }] };
@@ -10426,8 +10566,8 @@ function buildSheni(store: Store): BuiltEra {
     k.wall(m.limestone, 'x', nz.x0, wx1, -wz, -HALF, 0, nashimTop, [nashimGate(gx)]);
     k.wall(m.limestone, 'x', nz.x0, wx1, HALF, wz, 0, nashimTop, [nashimGate(gx)]);
     k.wall(m.limestone, 'z', -HALF, HALF, nz.x1, wx1, 0, nashimTop, [nashimGate(0)]);
-    for (const s of signs) k.slab(m.shish, nz.x0, wx1 + 0.3, nashimTop, nashimTop + 0.8, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
-    k.slab(m.shish, nz.x1 - 0.3, wx1 + 0.3, nashimTop, nashimTop + 0.8, -HALF + 0.3, HALF - 0.3);
+    for (const s of signs) k.slab(m.shish, nz.x0, wx1 + 0.3, nashimTop - 0.12, nashimTop + 0.8, s < 0 ? -wz - 0.3 : HALF - 0.3, s < 0 ? -HALF + 0.3 : wz + 0.3);
+    k.slab(m.shish, nz.x1 - 0.3, wx1 + 0.3, nashimTop - 0.12, nashimTop + 0.8, -HALF + 0.3, HALF - 0.3);
     // Etzim and Nezirim in the east, Metzora'im and Shemanim in the west.
     for (const x of [nz.x1 - 40, nz.x0]) {
       chamber(w, x, x + 40, -HALF, -HALF + 40, lv.nashim, 10.4, 's', 'open');
@@ -10506,9 +10646,10 @@ function buildSheni(store: Store): BuiltEra {
     k.wall(m.limestone, 'x', az.x0 - T, az.x1, HALF, HALF + T, 0, wallTop, [gazisGap]);
     for (const s of signs) {
       const [za, zb] = s < 0 ? [-HALF - T - 0.3, -HALF + 0.3] : [HALF - 0.3, HALF + T + 0.3];
-      k.wall(m.shish, 'x', az.x0 - T - 0.3, az.x1, za, zb, wallTop, wallTop + 0.9, s > 0 ? [] : [moked]);
+      // Slight vertical overlap (wallTop - 0.12) seals the coping seam against interior altar fire light leaks at night.
+      k.wall(m.shish, 'x', az.x0 - T - 0.3, az.x1, za, zb, wallTop - 0.12, wallTop + 0.9, s > 0 ? [] : [moked]);
     }
-    k.slab(m.shish, az.x0 - T - 0.3, az.x0 + 0.3, wallTop, wallTop + 0.9, -HALF + 0.3, HALF - 0.3);
+    k.slab(m.shish, az.x0 - T - 0.3, az.x0 + 0.3, wallTop - 0.12, wallTop + 0.9, -HALF + 0.3, HALF - 0.3);
   });
   w.about('inner_gates', () => courtFronts(w, HALF + T, lv.nashim,
     { x0: az.x0 - T, x1: az.x1, floor: lv.kohanim, top: wallTop, gates: [[-50, -1], [-20, -1], [-80, 1], [-50, 1], [-20, 1]] }, { x0: nz.x0, x1: wx1, top: nashimTop }));

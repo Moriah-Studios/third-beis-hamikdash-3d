@@ -640,7 +640,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         storyCamera: camAt(DG[0] + 8, DG[1] - 72, DG[0] + 14, DG[1] - 96, 0.04),
       },
       {
-        spawnAmos: [18, 16],
+        spawnAmos: [15.5, 11.5],
         stationAmos: [6, 18],
         autoWalkVia: [[186, 120], [186, 0], [166, 0], [100, 0], [26, 0], [6, 18]],
         interactRadius: 12,

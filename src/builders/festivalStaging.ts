@@ -5095,13 +5095,13 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     });
     // Carved dark-cedar backrest panel behind the Nasi's white marble chair for clean contrast against the doorway jamb.
     const nasiRow = TIERS[0]!;
-    const nasiZ = z + nasiRow.r - (aisle ? 0.45 : 0) + 0.54;
+    const nasiZ = z + nasiRow.r - (aisle ? 0.45 : 0) + (aisle ? 0.66 : 0.54 * full);
     const nasiBacking = kit.shape('nasi chair backing', () => model((m) => {
       m.box(0, 1.38, 0, 1.5, 2.3, 0.16, DARK_WOOD);
       m.box(0, 2.58, -0.02, 1.66, 0.14, 0.22, shade(DARK_WOOD, 0.82));
       for (const sx of [-0.72, 0.72]) m.box(sx, 1.35, -0.03, 0.14, 2.48, 0.2, linear(0x7e5f34));
     }));
-    parts.push({ shape: nasiBacking, at: [x, y + nasiRow.seat - 1.1 * full, nasiZ], turn: SOUTH });
+    parts.push({ shape: nasiBacking, at: [x, y + nasiRow.seat - 1.1 * full + 0.15, nasiZ], turn: SOUTH, size: full });
     // "Two scribes of the judges stand before them, one on the right and one on the left."
     const scribe = kit.figure('scribe', 'near', { ...MAN, robe: LINEN, mantle: linear(0x6d7f8c), hatTint: WOOL, sleeve: 0.14 }, {
       right: [-0.2, 2.02, 0.76], left: [0.36, 1.98, 0.7], nod: 0.4, lean: 0.12,

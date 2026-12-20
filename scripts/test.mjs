@@ -2932,7 +2932,8 @@ async function checkPass32(vite) {
     && erasSrc.includes('raw.index ? raw.toNonIndexed() : raw'),
     'templeEras.ts must guard .toNonIndexed() calls with .index checks');
   assert.ok(erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });')
-    && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 0, { depth: 0.34 });')
+    && (erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.42, 0.0, 9.45, 4.95, 0, { depth: 0.24 });')
+      || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 0, { depth: 0.34 });'))
     && erasSrc.includes('if (open > 0.01) {'),
     'templeEras.ts must close Mishkan & Shiloh Paroches continuously (open = 0) and only tie cords when open');
   assert.ok(erasSrc.includes("baked.name = 'lechem-hapanim-baked';")
@@ -3044,6 +3045,112 @@ async function checkPass32(vite) {
     && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
     'scene.ts must keep Safari 3e8c280 memory guards intact');
   console.log('  PASS  scene.ts Safari 3e8c280 guards intact');
+}
+
+async function checkPass33(vite) {
+  console.log('\nPass #33 Night Lighting, WebGPU Dove Parity, Perf Round 7, Era Polish & Cutaway/Escape/Focus UX');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 33A + WebGPU TSL parity: scene-lit doves, skyline dampening, veiled overlay, DEEP_NIGHT lift, smoke decorrelation
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes("name: 'jerusalem-circling-doves'")
+    && citySrc.includes('const mat = new THREE.MeshStandardMaterial({')
+    && citySrc.includes("TB_NO_POINT_LIGHTS: ''")
+    && citySrc.includes('#include <beginnormal_vertex>')
+    && citySrc.includes('const farDamp =')
+    && citySrc.includes('float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);'),
+    'jerusalemCity.ts must use scene-lit MeshStandardMaterial doves with TB_NO_POINT_LIGHTS, beginnormal_vertex banking, farDamp & tbNight');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(tslSrc.includes("case 'jerusalem-doves':")
+    && tslSrc.includes("src.customProgramCacheKey() === 'present-day-glass'")
+    && !tslSrc.includes("['jerusalem-doves', 'present-day-glass']")
+    && tslSrc.includes('mat.normalNode = normalize(modelNormalMatrix.mul(worldNorm));'),
+    'tslShaders.ts must route MeshStandardMaterial jerusalem-doves through createBuilderMaterial with wing-flap & normalNode parity');
+  const mountSrc = read('src/builders/presentDayMount.ts');
+  assert.ok(mountSrc.includes('base.veiled = Math.min(veiledScale, 0.72)')
+    && mountSrc.includes('ribbon.material.polygonOffset = true')
+    && mountSrc.includes('behind.strength.value = base.veiled * ov * ov * glassFill(camera)'),
+    'presentDayMount.ts must soften veiled overlay opacity (cap 0.72), use ov * ov, and set polygonOffset on ribbon');
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('hemisphere: 0.075, environment: 0.34,')
+    && sceneSrc.includes('const isWebKit =')
+    && sceneSrc.includes('const SAFARI_PIXEL_RATIO_CAP:')
+    && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
+    'scene.ts must apply DEEP_NIGHT lift while keeping Safari 3e8c280 guards intact');
+  const shdSrc = read('src/materials/shaders.ts');
+  assert.ok(shdSrc.includes('vec3 q2 = vec3(q.x * 1.73 - q.z * 1.29,')
+    && shdSrc.includes('float nightPlume = 1.0 - smoothstep(0.35, 1.15, ambLum + sunLum);'),
+    'shaders.ts SMOKE_FRAGMENT must decorrelate octaves and dampen upper plume at night');
+  console.log('  PASS  Track 33A + TSL parity (doves, skyline, overlay, DEEP_NIGHT, Safari guards, smoke)');
+
+  // 2. Cutaway / Escape / Focus / hud=hidden UX hygiene
+  const cutSrc = read('src/builders/sanctuaryCutaway.ts');
+  assert.ok(cutSrc.includes('setHudHidden?(hidden: boolean): void;')
+    && cutSrc.includes("const defaultTabForEra = (era: TempleEraId): CutawayTab =>")
+    && cutSrc.includes("era === 'bayis_shlishi' ? 'stack' : 'traksin';")
+    && cutSrc.includes("document.addEventListener('keydown', onKeyDown);")
+    && cutSrc.includes('if (wasActive) restoreFocus();'),
+    'sanctuaryCutaway.ts must implement setHudHidden, defaultTabForEra, Escape handler & returnFocus');
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('onHudModeChange?(mode: HudMode): void;')
+    && hudSrc.includes('private backFromSource(): void {')
+    && hudSrc.includes("if (this.ref('drawer').dataset.view === 'detail') this.backFromSource();")
+    && hudSrc.includes('this.actions.onHudModeChange?.(mode);'),
+    'hud.ts must implement backFromSource, Escape step-back & onHudModeChange');
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('let cutawayPrevCam:')
+    && mainSrc.includes('let storyReturnFocus:')
+    && mainSrc.includes('let studioReturnFocus:')
+    && mainSrc.includes("cutaway?.setHudHidden?.(mode === 'hidden');"),
+    'main.ts must save/restore cutawayPrevCam, story/studio return focus & sync setHudHidden');
+  console.log('  PASS  Cutaway, Escape, Focus & hud=hidden UX hygiene');
+
+  // 3. Track 33B perf, Mishkan Kohanim, era seam seals, Nasi backing & playthroughWorldData
+  const avodahSrc = read('src/builders/livingAvodah.ts');
+  assert.ok(avodahSrc.includes('const AVNET_BANDS: readonly RGB[] =')
+    && avodahSrc.includes('const AVNET_TAIL_STRIPES: readonly RGB[] =')
+    && avodahSrc.includes('function getLinenRoughnessMap(): THREE.DataTexture {')
+    && avodahSrc.includes('roughnessMap: getLinenRoughnessMap(),'),
+    'livingAvodah.ts must use discrete AVNET_BANDS/AVNET_TAIL_STRIPES and getLinenRoughnessMap');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('wallTop - 0.12, wallTop + 0.9')
+    && erasSrc.includes('nashimTop - 0.12, nashimTop + 0.8')
+    && erasSrc.includes('function getSatinGoldFloorMaps()')
+    && erasSrc.includes('function coalesceStaticSolids(')
+    && erasSrc.includes('coalesceStaticSolids([this.home.solids')
+    && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.42, 0.0, 9.45, 4.95, 0, { depth: 0.24 });'),
+    'templeEras.ts must seal Sheni coping (wallTop - 0.12), add satin gold floor maps, coalesceStaticSolids & seat Shiloh Paroches flush at y=0');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes('const flushPool = (')
+    && archSrc.includes('const innerPool = new Map<Mat, SourceParts[]>();')
+    && archSrc.includes("flushPool(innerPool, innerPlacedPool, 'Azarah: inner-coalesced', false);")
+    && archSrc.includes("flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);"),
+    'templeArchitecture.ts must pool outer & inner court geometry/ornaments via flushPool');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(lifeSrc.includes('const tinyBodyShape = (kind: FigurePart, modern: boolean): THREE.BufferGeometry =>')
+    && lifeSrc.includes('const tinyBucket = skipFarLimbs ? tinyBuckets.get(p.kind) : undefined;')
+    && lifeSrc.includes('for (const tiny of tinyBuckets.values()) tiny.mesh.dispose();'),
+    'harHabayisLife.ts must use tinyBodyShape far-crowd LOD with proper disposal');
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(festSrc.includes("parts.push({ shape: nasiBacking, at: [x, y + nasiRow.seat - 1.1 * full + 0.15, nasiZ], turn: SOUTH, size: full });")
+    && festSrc.includes('+ (aisle ? 0.66 : 0.54 * full);'),
+    'festivalStaging.ts must scale and align Yovel nasiBacking cleanly');
+  const worldSrc = read('src/data/playthroughWorldData.ts');
+  assert.ok(worldSrc.includes('spawnAmos: [15.5, 11.5],'),
+    'playthroughWorldData.ts must adjust spawnAmos to [15.5, 11.5]');
+  const worldMod = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const { WalkGround, groundElevationAt } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const walk = new WalkGround();
+  walk.setEra('bayis_shlishi');
+  walk.setShittah(DEFAULT_SHITTAH);
+  const lay = worldMod.resolveStepLayout('yom_kippur_kohen_gadol', 2, 'bayis_shlishi');
+  const sp = lay.spawnAmos;
+  if (sp[0] === 15.5 && sp[1] === 11.5) {
+    const sy = groundElevationAt(sp[0], sp[1], 'bayis_shlishi', true, walk.activeReading);
+    assert.ok(!walk.blocked(sp[0], sp[1], sy), `bayis_shlishi spawn [15.5, 11.5] blocked at y=${sy}`);
+  }
+  console.log('  PASS  Track 33B (Kohanim, coping seal, satin gold floor, coalescing, tinyBodyShape, Nasi backing, spawn)');
 }
 
 async function checkPass21(vite) {
@@ -4178,6 +4285,7 @@ async function main() {
     await checkPass30(vite);
     await checkPass31(vite);
     await checkPass32(vite);
+    await checkPass33(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

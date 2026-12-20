@@ -3666,12 +3666,62 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
   }
 
+  const BODY_PARTS = new Set<FigurePart>(['robe', 'seated', 'grounded', 'kapote', 'shirt', 'sacredRobe', 'sacredSeated', 'womanDress']);
+  const tinyBodyShape = (kind: FigurePart, modern: boolean): THREE.BufferGeometry => {
+    const s = new Shape();
+    const skinHead = shade(SKIN, 0.94);
+    if (kind === 'grounded') {
+      s.loft([{ y: 0.1, w: 0.42, d: 0.56, c: shade(WHITE, 0.85) }, { y: 1.15, w: 0.34, d: 0.44 }], 5, { color: WHITE, dye: 1, top: 1.32, base: true });
+    } else if (kind === 'seated' || kind === 'sacredSeated') {
+      s.loft([{ y: 0.18, w: 0.38, d: 0.42, c: shade(WHITE, 0.84) }, { y: 1.9, w: 0.36, d: 0.28 }], 5, { color: WHITE, dye: kind === 'sacredSeated' ? 0 : 1, top: 2.02 });
+      s.loft([{ y: 2.02, w: 0.18, d: 0.18 }], 4, { color: skinHead, dye: 0, top: 2.48 });
+    } else if (kind === 'shirt' && modern) {
+      s.loft([{ y: 0.14, w: 0.28, d: 0.22, c: shade(WHITE, 0.8) }, { y: 1.66, w: 0.34, d: 0.25 }], 5, { color: WHITE, dye: 1 });
+      s.loft([{ y: 1.66, w: 0.36, d: 0.25 }, { y: 2.84, w: 0.34, d: 0.22 }], 5, { color: SHIRT_WHITE, dye: 0, top: 2.88 });
+      s.loft([{ y: 2.88, w: 0.18, d: 0.18 }], 4, { color: skinHead, dye: 0, top: 3.42 });
+    } else {
+      const dyeVal = kind === 'sacredRobe' ? 0 : 1;
+      const topW = kind === 'womanDress' ? 0.31 : 0.37;
+      s.loft([{ y: 0.14, w: 0.38, d: 0.28, c: shade(WHITE, 0.82) }, { y: 2.84, w: topW, d: 0.24 }], 5, { color: WHITE, dye: dyeVal, top: 2.88 });
+      s.loft([{ y: 2.88, w: 0.18, d: 0.18 }], 4, { color: skinHead, dye: 0, top: 3.42 });
+    }
+    return s.build();
+  };
+  const tinyMeshes = new Map<FigurePart, THREE.InstancedMesh>();
+  const tinyBuckets = new Map<FigurePart, PartBucket>();
+  const tinyGeomCache = new Map<string, THREE.BufferGeometry>();
+  const getTinyGeom = (kind: FigurePart, modern: boolean): THREE.BufferGeometry => {
+    const key = `${kind}:${modern ? 1 : 0}`;
+    let g = tinyGeomCache.get(key);
+    if (!g) { g = tinyBodyShape(kind, modern); tinyGeomCache.set(key, g); }
+    return g;
+  };
+  for (const name of BODY_PARTS) {
+    const room = capacities.get(name)!;
+    const mesh = new THREE.InstancedMesh(getTinyGeom(name, currentModern), farClothMat, room);
+    mesh.name = `har-habayis-tiny: ${name}`;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
+    mesh.count = 0;
+    mesh.visible = false;
+    tinyMeshes.set(name, mesh);
+    tinyBuckets.set(name, {
+      name, mesh,
+      matrices: mesh.instanceMatrix.array as Matrices,
+      sources: new Int32Array(room).fill(-1),
+      dirty: false,
+      count: 0,
+      range: { start: 0, count: 0 },
+    });
+  }
+
   const farClothSources: THREE.InstancedMesh[] = [];
   const farMatteSources: THREE.InstancedMesh[] = [];
   for (const [name, farMesh] of farMeshes) {
     if (MATERIAL_OF[name] === 'cloth') farClothSources.push(farMesh);
     else if (MATERIAL_OF[name] === 'matte') farMatteSources.push(farMesh);
   }
+  for (const tinyMesh of tinyMeshes.values()) farClothSources.push(tinyMesh);
   const farClothBatch = new FarBatch('har-habayis-far: cloth', farClothMat, true);
   const farMatteBatch = new FarBatch('har-habayis-far: props', own.matte, false);
 
@@ -3763,6 +3813,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
           } else {
             pair.far.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
           }
+          const tiny = tinyBuckets.get(name as FigurePart);
+          if (tiny) {
+            const nextTinyMat = makeIdentityMatrices(needed);
+            tiny.mesh.instanceMatrix = nextTinyMat;
+            tiny.matrices = nextTinyMat.array as Matrices;
+            tiny.sources = new Int32Array(needed).fill(-1);
+            tiny.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+          }
         }
       }
     }
@@ -3792,6 +3850,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       } else if (!pair.farGeomOwned) {
         pair.far.mesh.geometry = getPartGeom(pair.name, 'near', modern);
       }
+      const tiny = tinyBuckets.get(pair.name);
+      if (tiny) tiny.mesh.geometry = getTinyGeom(pair.name, modern);
     }
     layers.get('hand')!.geometry = getPartGeom('hand', nearDetail, modern);
   };
@@ -3816,6 +3876,12 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         pair.far.sources.fill(-1);
         pair.far.mesh.count = 0;
         pair.far.mesh.visible = false;
+        const tiny = tinyBuckets.get(name as FigurePart);
+        if (tiny) {
+          tiny.sources.fill(-1);
+          tiny.mesh.count = 0;
+          tiny.mesh.visible = false;
+        }
         continue;
       }
       movingProps.push({ mesh, range: { start: 0, count: 0 } });
@@ -3885,7 +3951,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     const skipFarLimbs = useFar && viewDist > 160;
     const skipFarProps = useFar && viewDist > 160;
-    const bodyBucket = useFar ? partByName[p.kind].far : partByName[p.kind].near;
+    const tinyBucket = skipFarLimbs ? tinyBuckets.get(p.kind) : undefined;
+    const bodyBucket = tinyBucket ?? (useFar ? partByName[p.kind].far : partByName[p.kind].near);
     const body = bodyBucket.matrices;
     let o = slot(bodyBucket, p.body) * 16;
     // One who goes down to the ground is shorter, and his robe spreads a little.
@@ -4008,6 +4075,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       pair.near.count = 0;
       pair.far.count = 0;
     }
+    for (const tiny of tinyBuckets.values()) tiny.count = 0;
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;
@@ -4037,6 +4105,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       commitBucket(pair.near);
       commitBucket(pair.far);
     }
+    for (const tiny of tinyBuckets.values()) commitBucket(tiny);
     for (const { mesh, leader, isFar, name } of followers) {
       mesh.count = leader.count;
       mesh.visible = mesh.count > 0 && !(isFar && (MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'matte'));
@@ -4159,6 +4228,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         geomsToDispose.add(mesh.geometry);
         mesh.dispose();
       }
+      for (const g of tinyGeomCache.values()) geomsToDispose.add(g);
+      for (const tiny of tinyBuckets.values()) tiny.mesh.dispose();
       for (const g of geomsToDispose) g.dispose();
       for (const { mesh } of targets) mesh.dispose();
       for (const g of nothing) g.dispose();

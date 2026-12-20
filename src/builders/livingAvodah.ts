@@ -771,7 +771,7 @@ const HAIRS = [0x1c120c, 0x3a2415, 0x261810, 0x8c857c, 0x50331f, 0xbdb8ae].map(l
 const COATS = [0x8c4a3a, 0x5b7391, 0x73805a, 0xb98d45, 0x6f5a40, 0x7a3f52, 0x3f6a6a, 0xa56f3c].map(linear);
 
 /** Puts the points of one part on one to four bones. */
-function bind(geometry: THREE.BufferGeometry, weigh: (x: number, y: number, z: number, set: (bone: number, weight: number) => void) => void): THREE.BufferGeometry {
+function bind(geometry: THREE.BufferGeometry, weigh: (x: number, y: number, z: number, set: (bone: number, weight: number) => void) => void, uvScale = 0): THREE.BufferGeometry {
   const position = geometry.getAttribute('position');
   const index = new Uint16Array(position.count * 4);
   const weight = new Float32Array(position.count * 4);
@@ -786,7 +786,12 @@ function bind(geometry: THREE.BufferGeometry, weigh: (x: number, y: number, z: n
     });
     for (let j = 0; j < k; j++) weight[i * 4 + j]! /= sum;
   }
-  geometry.deleteAttribute('uv');
+  if (uvScale > 0 && geometry.hasAttribute('uv')) {
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale);
+  } else {
+    geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(position.count * 2), 2));
+  }
   geometry.deleteAttribute('follow');
   geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
@@ -812,12 +817,43 @@ const rigid = (bone: number) => (_x: number, _y: number, _z: number, set: (bone:
 /** Heights of the upper and the lower edge of the sash. */
 const SASH = { from: 1.175, to: 1.075 } as const;
 
-/** The bands of a woven sash, from its upper to its lower edge. */
-const avnet = (y: number): RGB => {
-  // One band for each row of corners, so that the colours stay level and meet at his back.
-  const k = THREE.MathUtils.clamp(Math.round(((SASH.from - y) / (SASH.from - SASH.to)) * 6), 0, 6);
-  return shade([TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS, LINEN, TECHEILES][k]!, 0.95);
-};
+/** The seven Torah-yarn bands of the Avnet (Shemos 28:39, 39:29; Yoma 71b–72b), from upper to lower edge. */
+const AVNET_BANDS: readonly RGB[] = [TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS, LINEN, TECHEILES];
+/** The six vertical stripes of the hanging Avnet ends. */
+const AVNET_TAIL_STRIPES: readonly RGB[] = [LINEN, TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS];
+
+/** A subtle tileable woven-linen roughness map (NoColorSpace; pixel 0,0 is neutral so smooth skin stays matte). */
+let linenRoughnessTex: THREE.DataTexture | null = null;
+function getLinenRoughnessMap(): THREE.DataTexture {
+  if (linenRoughnessTex) return linenRoughnessTex;
+  const n = 64;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      // Diagonal tashbetz diamond weave + fine warp/weft thread grain
+      const u = x / n;
+      const v = y / n;
+      const diamond = Math.abs(((u * 4 + v * 4) % 1) - 0.5) + Math.abs(((u * 4 - v * 4 + 4) % 1) - 0.5);
+      const cell = diamond > 0.42 && diamond < 0.56 ? -18 : diamond > 0.85 ? -10 : 8;
+      const warp = ((x & 1) === 0 ? 1 : -1) * 7 * ((y & 1) === 0 ? 1 : -1);
+      const val = x === 0 && y === 0 ? 228 : clamp(Math.round(228 + cell + warp), 196, 250);
+      const k = (y * n + x) * 4;
+      data[k] = val;
+      data[k + 1] = val;
+      data[k + 2] = val;
+      data[k + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  linenRoughnessTex = tex;
+  return tex;
+}
 
 /** With `detail` his clothes are cut from fewer rows, and his head, hands and feet lose the corners that nobody can see. */
 function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand, PlainHand], detail: number): THREE.BufferGeometry {
@@ -828,7 +864,7 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     part.dispose();
     return out;
   };
-  const cut = detail ? { rows: 11, cols: 18 } : {};
+  const cut = detail ? { rows: 11, cols: 18 } : role === 'kohen' ? { rows: 16, cols: 26 } : {};
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
   const skin = pick(SKINS);
   const gadol = role === 'kohen_gadol' || role === 'kohen_gadol_lavan';
@@ -852,14 +888,16 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
   });
 
   const robe = (y: number, theta: number): RGB => {
-    // Subtle woven tashbetz linen shading micro-variation so close cloth never reads flat.
-    const weave = 0.96 + 0.04 * Math.sin(y * 190) * Math.cos(theta * 36);
+    // Subtle woven tashbetz diamond linen shading so close cloth harmonizes with hero Kohanim.
+    const warp = Math.sin(y * 220) * Math.cos(theta * 42);
+    const diamond = Math.sin((y * 55 + theta * 10)) * Math.sin((y * 55 - theta * 10));
+    const weave = 0.955 + 0.032 * warp + 0.025 * diamond;
     if (role === 'levi') return (y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125) ? TECHEILES : shade(cloth, weave);
     // The people wear a coat over a tunic, in its own colour.
     if (role === 'israelite') return y < 0.3 ? shade(cloth, weave) : y < 0.34 ? shade(belt, 0.9) : shade(coat, weave);
     return shade(cloth, weave);
   };
-  parts.push(bind(plainSheet({ ...cut, from: 1.476, to: 0.06, seed: seed % 5, tint: robe, edges: role === 'levi' ? [0.185, 0.15, 0.125, 0.11] : role === 'israelite' ? [0.3, 0.34] : [] }), robed));
+  parts.push(bind(plainSheet({ ...cut, from: 1.476, to: 0.06, seed: seed % 5, tint: robe, edges: role === 'levi' ? [0.185, 0.15, 0.125, 0.11] : role === 'israelite' ? [0.3, 0.34] : [] }), robed, role === 'kohen' || role === 'kohen_gadol_lavan' ? 10 : 6));
   if (role === 'kohen_gadol') {
     // The Me'il of techeiles with its bells, and the Ephod over it.
     parts.push(bind(plainSheet({ from: 1.462, to: 0.4, seed: 2, out: 0.016, rows: 10, edges: [0.425], tint: (y) => (y < 0.425 ? shade(TECHEILES, 0.7) : TECHEILES) }), robed));
@@ -891,12 +929,38 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
   }
   // The sash, and its two ends that hang in front. The Avnet of the Kohen Gadol is girded over the Kesones and under the Me'il,
   // so in the golden garments it is hidden and only the belt of the Ephod shows. Vayikra 8:7.
-  const sash = (y: number): RGB => (role === 'kohen' ? avnet(y) : role === 'kohen_gadol_lavan' ? shade(LINEN, 0.94 - 0.08 * Math.max(0, Math.sin(y * 260)))
+  const sash = (y: number): RGB => (role === 'kohen_gadol_lavan' ? shade(LINEN, 0.94 - 0.08 * Math.max(0, Math.sin(y * 260)))
     : shade(role === 'levi' ? TECHEILES : belt, 0.85 + 0.15 * Math.sin(y * 260)));
-  if (role !== 'kohen_gadol') {
+  if (role === 'kohen') {
+    // Discrete per-band geometry eliminates coarse vertex-color interpolation (no muddy mauve waist blur).
+    const bandCount = AVNET_BANDS.length;
+    const bandCols = detail ? 18 : 24;
+    for (let bi = 0; bi < bandCount; bi++) {
+      const top = lerp(SASH.from, SASH.to, bi / bandCount);
+      const bot = lerp(SASH.from, SASH.to, (bi + 1) / bandCount);
+      const bandColor = AVNET_BANDS[bi]!;
+      const edgeRelief = bi === 0 || bi === bandCount - 1 ? 0.0135 : 0.016;
+      parts.push(bind(plainSheet({
+        from: top, to: bot, seed: 0, out: edgeRelief, rows: 1, cols: bandCols, flat: true,
+        tint: (_y, theta) => shade(bandColor, 0.96 + 0.04 * Math.cos(theta * 28)),
+      }), robed));
+    }
+    for (const [a, b, end] of [[-0.2, 0.02, 0.34], [0.06, 0.26, 0.4]] as const) {
+      const sc = AVNET_TAIL_STRIPES.length;
+      for (let si = 0; si < sc; si++) {
+        const ta = lerp(a, b, si / sc);
+        const tb = lerp(a, b, (si + 1) / sc);
+        const stripe = AVNET_TAIL_STRIPES[si]!;
+        parts.push(bind(plainSheet({
+          from: 1.08, to: end, seed: 0, out: 0.029, theta: [ta, tb], cols: 1, rows: detail ? 3 : 6, flat: true,
+          tint: (y) => shade(stripe, y < end + 0.04 ? 0.8 : 0.98),
+        }), robed));
+      }
+    }
+  } else if (role !== 'kohen_gadol') {
     parts.push(bind(plainSheet({ ...SASH, seed: 0, out: 0.013, rows: detail ? 3 : 6, cols: detail ? 18 : 24, flat: true, tint: sash }), robed));
-    for (const [a, b, end] of [[-0.2, 0.02, role === 'kohen' || role === 'kohen_gadol_lavan' ? 0.34 : 0.62], [0.06, 0.26, role === 'kohen' || role === 'kohen_gadol_lavan' ? 0.4 : 0.68]] as const) {
-      parts.push(bind(plainSheet({ from: 1.08, to: end, seed: 0, out: 0.028, theta: [a, b], cols: 5, rows: detail ? 3 : 7, flat: true, tint: role === 'kohen' ? (y, theta) => shade([LINEN, TECHEILES, LINEN, ARGAMAN, LINEN, TOLAAS][Math.round(((theta - a) / (b - a)) * 5)]!, y < end + 0.04 ? 0.8 : 1) : sash }), robed));
+    for (const [a, b, end] of [[-0.2, 0.02, role === 'kohen_gadol_lavan' ? 0.34 : 0.62], [0.06, 0.26, role === 'kohen_gadol_lavan' ? 0.4 : 0.68]] as const) {
+      parts.push(bind(plainSheet({ from: 1.08, to: end, seed: 0, out: 0.028, theta: [a, b], cols: 5, rows: detail ? 3 : 7, flat: true, tint: sash }), robed));
     }
   }
 
@@ -916,7 +980,7 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
       const low = smoothstep(elbow + 0.05 - y, 0, 0.1);
       const top = 0.45 * smoothstep(y, SHOULDER.y - 0.06, SHOULDER.y + 0.03);
       set(fore, low); set(upper, (1 - low) * (1 - top)); set(SPINE, (1 - low) * top);
-    }));
+    }, 6));
     // The hand is in the space of its own bone.
     parts.push(bind(plainer(plainHand(hands[side]!, side === 1, skin)), rigid(ARM + side * 3 + 2)));
     parts.push(bind(plainer(plainFoot(side === 1, skin).translate(s * HIP.x, 0, 0)), (_x, y, _z, set) => { const k = smoothstep(y, 0.08, 0.16); set(LEG + side * 3 + 1, k); set(LEG + side * 3 + 2, 1 - k); }));
@@ -1045,7 +1109,7 @@ class Stock {
   /** The cloth and skin of a person. Near a fire they have some of its light. */
   cloth(owner: string[], warm: boolean): THREE.Material {
     return this.material(warm ? 'cloth by the fire' : 'cloth', owner, () => new THREE.MeshStandardMaterial({
-      name: warm ? 'people by the fire' : 'people', vertexColors: true, roughness: 0.9, metalness: 0, emissive: warm ? 0x2e1406 : 0, emissiveIntensity: warm ? 0.55 : 0,
+      name: warm ? 'people by the fire' : 'people', vertexColors: true, roughness: 0.94, roughnessMap: getLinenRoughnessMap(), metalness: 0, emissive: warm ? 0x2e1406 : 0, emissiveIntensity: warm ? 0.55 : 0,
     }));
   }
   stuff(owner: string[]): THREE.Material {
