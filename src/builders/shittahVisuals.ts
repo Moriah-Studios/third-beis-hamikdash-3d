@@ -947,7 +947,7 @@ function beyondZ(points: readonly number[], c: number): number[] {
 }
 
 /** Enclosed eastern court with 4 open-sky corner chambers, elevated gallery & 15 semicircular steps. */
-function ezrasNashimThird(kit: Kit): void {
+function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void {
   const { x: [x0, x1], half, wall: wallT, height: wallH, floor, westOpening, eastGate, sideGate, sidePosts, eastPosts, postHalf, deck: deckY0 } = EZRAS_NASHIM_THIRD;
 
   // 15 semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה").
@@ -1070,38 +1070,117 @@ function ezrasNashimThird(kit: Kit): void {
     kit.box('shish', cx0, cx1, h, h + 0.35, innerZ > cz0 ? cz0 - 0.1 : cz1 - t - 0.1, innerZ > cz0 ? cz0 + t + 0.1 : cz1 + 0.1);
   };
 
-  // 1. SE: Lishkas HaNezirim — hearths, glowing embers, bronze kettles & dining benches.
+  // 1. SE: Lishkas HaNezirim — stone-ringed hearths, ash discs, embers, firewood & lathed bronze cauldrons (Middos 2:5).
   chamberWalls(161.5, 183.5, 43, 65, 161.5, 43, 54);
-  for (const x of [170, 177]) {
-    kit.box('limestone', x - 1.5, x + 1.5, floor, 1.35, 58, 61);
-    kit.box('ember', x - 0.9, x + 0.9, 1.35, 1.48, 58.6, 60.4);
-    kit.box('bronze', x - 0.75, x + 0.75, 1.48, 2.25, 58.7, 60.3);
+  const cauldronProfile = [
+    [0, 0.72], [0.68, 0.78], [1.08, 1.12], [1.22, 1.56], [1.04, 2.04],
+    [0.98, 2.18], [1.14, 2.28], [1.14, 2.36], [0.92, 2.28], [0.89, 2.02], [0, 1.98],
+  ].map(([r, h]) => new THREE.Vector2(r!, h!));
+  for (const [ci, x] of [170, 177].entries()) {
+    const cz = 59.5;
+    const yaw = ci * 1.15;
+    kit.quiet(() => kit.add('dark', new THREE.CylinderGeometry(1.22, 1.38, 0.06, 14).translate(x, floor + 0.03, cz)));
+    for (let i = 0; i < 3; i++) {
+      const a = yaw + (i / 3) * Math.PI * 2;
+      kit.add('limestone', new THREE.BoxGeometry(0.86, 0.84, 0.72).translate(0, 0.42, 1.18).rotateY(a).translate(x, floor, cz));
+      kit.quiet(() => kit.add('cedar', new THREE.CylinderGeometry(0.11, 0.13, 2.2, 6).rotateX(Math.PI / 2 - 0.14).translate(0, 0.22, 0.42).rotateY(a + 0.55).translate(x, floor, cz)));
+    }
+    kit.quiet(() => kit.add('ember', new THREE.SphereGeometry(0.76, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1).translate(x, floor + 0.08, cz)));
+    kit.add('bronze', new THREE.LatheGeometry(cauldronProfile, 14).translate(x, floor, cz));
+    for (const s of signs) {
+      kit.quiet(() => kit.add('bronze', new THREE.TorusGeometry(0.24, 0.048, 5, 10).translate(x + s * 1.26, floor + 1.94, cz)));
+    }
   }
-  kit.box('shish', 166, 180, floor, 0.9, 47, 49);
+  // Stacked spare cedar firewood bundle beside the east hearth.
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < 3 - row; i++) {
+      kit.quiet(() => kit.add('cedar', new THREE.CylinderGeometry(0.17, 0.19, 2.4, 7).rotateX(Math.PI / 2).translate(180.5 + i * 0.40 + row * 0.20, floor + 0.18 + row * 0.31, 59.5)));
+    }
+  }
+  // Stone dining bench with carved end & center legs.
+  kit.box('shish', 166, 180, floor + 0.68, floor + 0.96, 47, 49);
+  for (const lx of [167.2, 173, 178.8]) kit.box('limestone', lx - 0.45, lx + 0.45, floor, floor + 0.68, 47.25, 48.75);
 
-  // 2. NE: Lishkas HaEtzim — sorting tables and stacked cedar billets.
+  // 2. NE: Lishkas HaEtzim — wooden sorting tables for worm-inspection & crib-stacked cylindrical cedar logs (Middos 2:5).
   chamberWalls(161.5, 183.5, -65, -43, 161.5, -43, -54);
-  kit.box('shish', 166, 172, floor, 1.4, -56, -49);
+  for (const tz of [-56.8, -50.6]) {
+    kit.box('cedar', 166.2, 171.8, floor + 1.48, floor + 1.72, tz - 1.1, tz + 1.1);
+    for (const sx of [-2.35, 2.35]) {
+      for (const sz of [-0.82, 0.82]) {
+        kit.box('cedar', 169 + sx - 0.16, 169 + sx + 0.16, floor, floor + 1.48, tz + sz - 0.16, tz + sz + 0.16);
+      }
+    }
+    kit.quiet(() => {
+      for (let i = 0; i < 3; i++) {
+        kit.add('cedar', new THREE.CylinderGeometry(0.19, 0.22, 3.2, 8).rotateZ(Math.PI / 2).rotateY(i * 0.06 - 0.06).translate(169.0 + (i - 1) * 0.25, floor + 1.93, tz + (i - 1) * 0.56));
+      }
+    });
+  }
   for (let row = 0; row < 4; row++) {
+    const ly = floor + 0.28 + row * 0.50;
     for (let i = 0; i < 4; i++) {
-      if (row % 2 === 0) kit.box('cedar', 174, 181, floor + row * 0.65, floor + row * 0.65 + 0.55, -62 + i * 1.4, -61.3 + i * 1.4);
-      else kit.box('cedar', 174.3 + i * 1.7, 175.0 + i * 1.7, floor + row * 0.65, floor + row * 0.65 + 0.55, -62.2, -57.2);
+      const r = 0.24 + ((row + i) % 2) * 0.03;
+      if (row % 2 === 0) {
+        kit.add('cedar', new THREE.CylinderGeometry(r, r * 1.06, 6.4, 8).rotateZ(Math.PI / 2).translate(177.5, ly, -61.8 + i * 1.32));
+      } else {
+        kit.add('cedar', new THREE.CylinderGeometry(r, r * 1.06, 5.4, 8).rotateX(Math.PI / 2).translate(175.0 + i * 1.65, ly, -59.8));
+      }
     }
   }
 
-  // 3. NW: Lishkas HaMetzora'im — sunken Mikveh immersion basin with water and descending steps.
+  // 3. NW: Lishkas HaMetzora'im — marble-rimmed sunken Mikveh immersion basin with translucent water & steps.
   chamberWalls(102.5, 124.5, -65, -43, 124.5, -43, -54);
-  kit.ring('shish', [109, 118, -59, -50], floor, [[0, 0], [0.8, 0], [0.8, 0.85], [0, 0.85]]);
-  kit.box('kachal', 109.2, 117.8, floor + 0.1, floor + 0.68, -58.8, -50.2);
-  for (let s = 0; s < 3; s++) kit.box('shish', 109.3 + s * 0.7, 110 + s * 0.7, floor + 0.1, floor + 0.75 - s * 0.2, -56, -53);
+  kit.ring('shish', [109, 118, -59, -50], floor, [[0, 0], [0.85, 0], [0.85, 1.02], [0, 1.02]]);
+  kit.box('kachal', 109.2, 117.8, floor + 0.02, floor + 0.14, -58.8, -50.2);
+  for (let s = 0; s < 2; s++) {
+    kit.box('shish', 118.0 + s * 0.72, 118.72 + s * 0.72, floor, floor + 0.76 - s * 0.34, -56.4, -52.6);
+  }
+  for (let s = 0; s < 4; s++) {
+    kit.box('marmora', 116.2 - s * 0.78, 117.0 - s * 0.78, floor + 0.14, floor + 0.88 - s * 0.20, -58.8, -50.2);
+  }
+  const mikvehWaterMat = new THREE.MeshStandardMaterial({
+    name: 'ezras-nashim-third-mikveh-water',
+    color: '#2d7694',
+    roughness: 0.14,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  mikvehWaterMat.defines = { ...mikvehWaterMat.defines, TB_NO_POINT_LIGHTS: '' };
+  extraMaterials.push(mikvehWaterMat);
+  const mikvehWater = new THREE.Mesh(
+    new THREE.PlaneGeometry(8.5 * AMAH, 8.5 * AMAH).rotateX(-Math.PI / 2).translate(113.5 * AMAH, (floor + 0.80) * AMAH, -54.5 * AMAH),
+    mikvehWaterMat,
+  );
+  mikvehWater.name = 'lishkas-metzoraim-water';
+  mikvehWater.receiveShadow = true;
+  mikvehWater.raycast = () => undefined;
+  kit.group.add(mikvehWater);
 
-  // 4. SW: Lishkas Beit Shemaniah — stone ledges with golden-bronze oil & wine vessels.
+  // 4. SW: Lishkas Beit Shemaniah — stepped stone shelves lined with lathed oil & wine amphorae.
   chamberWalls(102.5, 124.5, 43, 65, 124.5, 43, 54);
-  kit.box('limestone', 105.5, 120.5, floor, 1.4, 59, 62.5);
+  kit.box('limestone', 105.5, 121.5, floor, floor + 1.25, 59.1, 62.6);
+  kit.box('shish', 105.4, 121.6, floor + 1.25, floor + 1.38, 59.0, 62.65);
+  kit.box('limestone', 105.5, 121.5, floor + 1.38, floor + 2.38, 60.95, 62.6);
+  kit.box('shish', 105.4, 121.6, floor + 2.38, floor + 2.50, 60.85, 62.65);
+  const amphoraProfile = [
+    [0, 0], [0.22, 0.04], [0.54, 0.62], [0.56, 1.08], [0.24, 1.48], [0.19, 1.72], [0.30, 1.88], [0.24, 1.88], [0.15, 1.70], [0, 1.62],
+  ].map(([r, h]) => new THREE.Vector2(r!, h!));
+  const addAmphora = (ax: number, ay: number, az: number, scale: number, mat: 'bronze' | 'gold' | 'limestone'): void => {
+    kit.add(mat, new THREE.LatheGeometry(amphoraProfile, 12).scale(scale, scale, scale).translate(ax, ay, az));
+    kit.quiet(() => {
+      for (const s of signs) {
+        kit.add(mat, new THREE.TorusGeometry(0.18 * scale, 0.042 * scale, 5, 8).translate(ax + s * 0.34 * scale, ay + 1.42 * scale, az));
+      }
+      kit.add('cedar', new THREE.CylinderGeometry(0.16 * scale, 0.14 * scale, 0.22 * scale, 8).translate(ax, ay + 1.92 * scale, az));
+    });
+  };
   for (let i = 0; i < 6; i++) {
-    const jx = 107 + i * 2.4;
-    kit.box('bronze', jx - 0.55, jx + 0.55, 1.4, 2.75, 60.1, 61.3);
-    kit.box('cedar', jx - 0.35, jx + 0.35, 2.75, 3.05, 60.3, 61.1);
+    addAmphora(107.2 + i * 2.5, floor + 1.38, 59.95, 0.94 + (i % 3) * 0.05, i === 0 || i === 5 ? 'gold' : 'bronze');
+  }
+  for (let i = 0; i < 5; i++) {
+    addAmphora(108.4 + i * 2.75, floor + 2.50, 61.75, 0.88 + ((i + 1) % 3) * 0.04, i % 2 === 0 ? 'limestone' : 'bronze');
   }
 }
 
@@ -1183,7 +1262,8 @@ export function buildShittahVisuals(
   const showExtendedFence = fence('soreg_chel_nashim', 'nashim');
   const showRear = fence('soreg_chel_rear', 'rear');
 
-  const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', ezrasNashimThird);
+  const extraMaterials: THREE.Material[] = [];
+  const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', (kit) => ezrasNashimThird(kit, extraMaterials));
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
   // Far from every lamp, so both use the materials without point lights.
   const showGateEilim = lazyArea('gate_eilim_60', 'ramchal_gate_eilim', buildGateEilim, true);
@@ -1671,6 +1751,8 @@ export function buildShittahVisuals(
       for (const g of geos) g.dispose();
       aoMat.dispose();
       aoTex.dispose();
+      for (const m of extraMaterials) m.dispose();
+      extraMaterials.length = 0;
       group.removeFromParent();
       group.clear();
     },

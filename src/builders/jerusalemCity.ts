@@ -1639,7 +1639,8 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
     const stoneTone = 0.86 + bHash * 0.14;
     const warmMix = rawLuma > 0.72 ? (rawLuma - 0.72) * 1.15 : 0;
     const farTowerT = Math.max(0, Math.min(1, (distFromOrigin - 950) / 1400));
-    const farDamp = 1 - farTowerT * (0.08 + 0.10 * Math.max(towerMix, rawLuma > 0.65 ? (rawLuma - 0.65) * 2.2 : 0));
+    const extraFar = distFromOrigin > 1400 && towerMix > 0.25 ? Math.min(1, (distFromOrigin - 1400) / 1200) * 0.08 * towerMix : 0;
+    const farDamp = 1 - farTowerT * (0.08 + 0.10 * Math.max(towerMix, rawLuma > 0.65 ? (rawLuma - 0.65) * 2.2 : 0)) - extraFar;
     const linR = srgbByteToLinear(r) * stoneTone * (1 - warmMix * 0.06) * farDamp;
     const linG = srgbByteToLinear(g) * stoneTone * (1 - warmMix * 0.11) * farDamp;
     const linB = srgbByteToLinear(bl) * stoneTone * (1 - warmMix * 0.20) * farDamp;
@@ -2081,10 +2082,13 @@ uniform vec4 uAerialWideRect;`)
           tbNearMask
         );`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
-        // Match aerial wall night darkening & post-fog clamp on distant roofs so night skyline reads dark (zero daytime effect).
+        // Match aerial wall night darkening & post-fog clamp on distant roofs, plus subtle daylight roof tone modulation.
         float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
         float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
+        float tbDay = smoothstep(0.28, 0.55, tbFogLuma);
         float tbDistMask = smoothstep(380.0, 1450.0, vRoofDist);
+        float tbRoofTone = 0.88 + 0.12 * sin(vTbWorld.x * 0.035) * cos(vTbWorld.z * 0.031);
+        gl_FragColor.rgb *= mix(1.0, tbRoofTone * 0.90, tbDay * tbDistMask);
         gl_FragColor.rgb *= mix(1.0, 0.16, tbNight * tbDistMask);
       #endif
       #include <fog_fragment>
@@ -2145,10 +2149,16 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
         }`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
-        // Dampen distant high-rise ambient/env glare at twilight & night so skyline towers match the dark Bing hillside.
+        // Dampen distant high-rise ambient/env glare at twilight & night, and stratify tall towers cleanly in daylight.
         float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
         float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
+        float tbDay = smoothstep(0.28, 0.55, tbFogLuma);
         float tbDistMask = smoothstep(380.0, 1450.0, vWallDist);
+        float tbDayHeight = smoothstep(6.0, 38.0, vWallUv.y);
+        float tbDayVert = 0.90 + 0.10 * (0.5 + 0.5 * sin(vWallUv.x * 0.42 + floor(vWallUv.y / 3.4) * 0.13));
+        vec3 tbDayStrat = mix(vec3(1.00, 0.97, 0.92), vec3(0.82, 0.87, 0.94), tbDayHeight);
+        float tbDayTowerMask = tbDay * tbDistMask * smoothstep(0.25, 0.65, vTowerMix);
+        gl_FragColor.rgb *= mix(vec3(1.0), tbDayStrat * tbDayVert * 0.78, tbDayTowerMask);
         gl_FragColor.rgb *= mix(1.0, 0.16, tbNight * tbDistMask * (0.70 + 0.30 * vTowerMix));
       #endif
       #include <fog_fragment>

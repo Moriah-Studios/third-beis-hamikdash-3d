@@ -3665,6 +3665,121 @@ async function checkPass38(vite) {
   console.log('  PASS  RTL Guided Tour arrows, VR gazeControls?.dispose(), minimap inNikanor/clamp & Safari 3e8c280 guards intact');
 }
 
+async function checkPass39(vite) {
+  console.log('\nPass #39 Zero-Clip Base Mounts, Contact-AO Grounding, Billboard Smoke, Daylight Skyline, 4 Lishkos, Beis HaMoked Hearth & Mobile Landscape UI');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Zero negative-Y base-mount explodeOffsets in keilimExtraArchaeology.ts & keilimExtraService.ts
+  const archSrc = read('src/builders/keilimExtraArchaeology.ts');
+  for (const id of ['display_plinth', 'display_frame', 'museum_mount']) {
+    const idx = archSrc.indexOf(`'${id}'`);
+    assert.ok(idx >= 0, `Missing ${id} in keilimExtraArchaeology.ts`);
+    const slice = archSrc.slice(idx, idx + 900);
+    const vecMatch = slice.match(/,\s*\[([^\]]+)\]\)\);/);
+    assert.ok(vecMatch, `Could not read explodeOffset for ${id} in keilimExtraArchaeology.ts`);
+    const [, y] = vecMatch[1].split(',').map((s) => Number(s.trim()));
+    assert.ok(Number.isFinite(y) && y >= 0, `${id} has negative-Y explodeOffset [${vecMatch[1]}]`);
+  }
+  const svcSrc = read('src/builders/keilimExtraService.ts');
+  const plinthIdx = svcSrc.indexOf("id: 'measure_plinth'");
+  assert.ok(plinthIdx >= 0, 'Missing measure_plinth in keilimExtraService.ts');
+  const plinthSlice = svcSrc.slice(plinthIdx, plinthIdx + 900);
+  const plinthMatch = plinthSlice.match(/explodeOffset:\s*\[([^\]]+)\]/);
+  assert.ok(plinthMatch, 'Could not read explodeOffset for measure_plinth in keilimExtraService.ts');
+  const [, plinthY] = plinthMatch[1].split(',').map((s) => Number(s.trim()));
+  assert.ok(Number.isFinite(plinthY) && plinthY >= 0, `measure_plinth has negative-Y explodeOffset [${plinthMatch[1]}]`);
+  console.log('  PASS  Zero negative-Y base-mount explodeOffsets in archaeology & service exhibits');
+
+  // 2. keilimInspector.ts contact-AO grounding, landscape header framing & disposal
+  const inspSrc = read('src/builders/keilimInspector.ts');
+  for (const sym of ['createContactAoTexture', "'keilim-contact-ao'", "'keilim-column-ao'", 'STUDIO_LANDSCAPE_HEADER_PX', 'STUDIO_LANDSCAPE_DOCK_PX']) {
+    assert.ok(inspSrc.includes(sym), `keilimInspector.ts missing ${sym}`);
+  }
+  const dispIdx = inspSrc.indexOf('function dispose(): void {');
+  assert.ok(dispIdx >= 0, 'keilimInspector.ts missing function dispose()');
+  const dispSlice = inspSrc.slice(dispIdx);
+  for (const sym of ['contactAoTex?.dispose();', 'colAoInst.dispose();', 'contactAoGeo.dispose();', 'contactAoMat.dispose();', 'colAoMat.dispose();']) {
+    assert.ok(dispSlice.includes(sym), `keilimInspector.ts dispose() missing ${sym}`);
+  }
+  console.log('  PASS  keilimInspector.ts contact-AO textures/meshes, landscape framing & clean disposal verified');
+
+  // 3. Billboard siege smoke (single camera-facing plane + aAlpha) & WebGPU TSL parity
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  const veilStart = laterSrc.indexOf('function veil(');
+  const veilEnd = laterSrc.indexOf('\n/** ', veilStart + 10);
+  assert.ok(veilStart >= 0 && veilEnd > veilStart, 'Could not slice veil() in storyStageExtraLater.ts');
+  const veilSlice = laterSrc.slice(veilStart, veilEnd);
+  assert.ok(
+    veilSlice.includes('tb-billboard-veil')
+    && veilSlice.includes("geometry.setAttribute('aAlpha'")
+    && veilSlice.includes('new THREE.InstancedMesh(geometry, material, count)')
+    && !veilSlice.includes('const cards = [0, Math.PI / 2, Math.PI / 4]')
+    && !veilSlice.includes('mergeGeometries(cards)'),
+    'storyStageExtraLater.ts veil() must use single camera-facing billboard with aAlpha (no 3-card cross merge)'
+  );
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    tslSrc.includes("customProgramCacheKey() === 'tb-billboard-veil'")
+    && tslSrc.includes('billboard(center, vec2(sx, sy))')
+    && tslSrc.includes("hasAttribute('aAlpha')")
+    && tslSrc.includes('const tbDay = smoothstep(0.28, 0.55, tbFogLuma);')
+    && tslSrc.includes('tbDayStrat'),
+    'tslShaders.ts must handle tb-billboard-veil and tbDay skyline parity'
+  );
+  console.log('  PASS  Single-plane billboard siege smoke & TSL tb-billboard-veil / tbDay parity verified');
+
+  // 4. jerusalemCity.ts daylight tower stratification preserving Pass #35 dark night skyline & amber windows
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(
+    citySrc.includes('float tbDay = smoothstep(0.28, 0.55, tbFogLuma);')
+    && citySrc.includes('float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);')
+    && citySrc.includes('tbDayStrat')
+    && citySrc.includes('fogColor * 0.10')
+    && citySrc.includes('amber'),
+    'jerusalemCity.ts must include tbDay while preserving tbNight, fogColor * 0.10 clamp & amber window dots'
+  );
+  console.log('  PASS  jerusalemCity.ts tbDay skyline stratification + preserved tbNight clamp & amber dots verified');
+
+  // 5. shittahVisuals.ts 4 Lishkos upgrades & extraMaterials disposal; templeEras.ts Beis HaMoked hearth (0 extra PointLights)
+  const shittahSrc = read('src/builders/shittahVisuals.ts');
+  assert.ok(
+    shittahSrc.includes('cauldronProfile')
+    && shittahSrc.includes('amphoraProfile')
+    && shittahSrc.includes("mikvehWater.name = 'lishkas-metzoraim-water'")
+    && shittahSrc.includes('TB_NO_POINT_LIGHTS')
+    && shittahSrc.includes('for (const m of extraMaterials) m.dispose();'),
+    'shittahVisuals.ts must upgrade ezrasNashimThird corner Lishkos with lathed cauldrons/amphorae/water plane & dispose extraMaterials'
+  );
+  const erasBuilderSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasBuilderSrc.includes("embers.name = 'moked-embers'")
+    && erasBuilderSrc.includes('w.fire([hearth[0], hearth[1] + 0.68, hearth[2]], 1.45, { seed: 713 });'),
+    'templeEras.ts Beis HaMoked must use moked-embers + w.fire(...)'
+  );
+  const pointLightSites = [...erasBuilderSrc.matchAll(/new THREE\.PointLight\(/g)].length;
+  assert.equal(pointLightSites, 2, `Expected exactly 2 existing PointLight constructor sites in templeEras.ts, got ${pointLightSites}`);
+  console.log('  PASS  ezrasNashimThird 4 Lishkos upgrades + disposal & Beis HaMoked live hearth (0 extra PointLights) verified');
+
+  // 6. main.css mobile landscape media rules & guided-tour hiding of .hud-live-day
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('@media (max-height: 520px) and (max-width: 960px)')
+    && cssSrc.includes('.guided-tour-bar:not(.is-compact)')
+    && cssSrc.includes('.ki-overlay[data-mobile-dock="quick"] .ki-dock')
+    && cssSrc.includes('body.guided-tour-active :is(.hud-live-row, .hud-live, .hud-live-more, .hud-live-promo, .hud-live-day)'),
+    'src/styles/main.css must define mobile-landscape rules for .guided-tour-bar & Keilim Studio and hide .hud-live-day during tours'
+  );
+  console.log('  PASS  main.css mobile-landscape Keilim Studio / Guided Tour rules & .hud-live-day hide verified');
+
+  // 7. Safari 3e8c280 guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  Safari 3e8c280 guards intact');
+  void vite;
+}
+
 async function checkPass21(vite) {
   console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
@@ -4803,6 +4918,7 @@ async function main() {
     await checkPass36(vite);
     await checkPass37(vite);
     await checkPass38(vite);
+    await checkPass39(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -1207,18 +1207,23 @@ function parahSightline(stage: Staging): void {
   });
 }
 
-/** Soft translucent lobes. Three intersecting cards keep their profile from any camera angle. */
+/** Soft translucent camera-facing billboard lobes with radial Gaussian alpha and zero cross seams. */
 function veil(stage: Staging, name: string, count: number, tint: number, blend: THREE.Blending, at: Vec3) {
-  const size = 48;
+  const size = 64;
   const pixels = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const x = (i + 0.5) / size * 2 - 1;
       const y = (j + 0.5) / size * 2 - 1;
-      const r = Math.hypot(x, y);
-      const ripple = Math.sin(x * 8 + y * 5) * Math.sin(y * 11) * 0.10 * r;
-      const edge = 1 - THREE.MathUtils.smoothstep(r + ripple, 0.04, 0.94);
-      pixels.fill(Math.round(255 * edge * edge), (j * size + i) * 4, (j * size + i + 1) * 4);
+      const r2 = x * x + y * y;
+      const r = Math.sqrt(r2);
+      const gauss = Math.exp(-r2 * 3.8);
+      const wisp = 0.80
+        + 0.14 * Math.sin(x * 7.2 + y * 4.5) * Math.cos(y * 6.4 - x * 3.1)
+        + 0.06 * Math.sin((x + y) * 11.5);
+      const rimFade = 1 - THREE.MathUtils.smoothstep(r, 0.52, 0.90);
+      const v = Math.round(255 * THREE.MathUtils.clamp(gauss * wisp * rimFade, 0, 1));
+      pixels.fill(v, (j * size + i) * 4, (j * size + i + 1) * 4);
     }
   }
   const alphaMap = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
@@ -1229,32 +1234,52 @@ function veil(stage: Staging, name: string, count: number, tint: number, blend: 
     color: tint, alphaMap, transparent: true, blending: blend, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true,
   });
-  const cards = [0, Math.PI / 2, Math.PI / 4].map((angle, i) => {
-    const card = new THREE.PlaneGeometry(2, 2);
-    if (i === 2) card.rotateX(Math.PI / 3);
-    return card.rotateY(angle);
-  });
-  const geometry = mergeGeometries(cards)!;
-  for (const card of cards) card.dispose();
-  const batch = new THREE.BatchedMesh(count, geometry.getAttribute('position').count, geometry.index!.count, material);
-  const shape = batch.addGeometry(geometry);
-  geometry.dispose();
-  for (let i = 0; i < count; i++) batch.addInstance(shape);
+  material.customProgramCacheKey = () => 'tb-billboard-veil';
+  material.userData.tsl = { kind: 'tb-billboard-veil' };
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aAlpha;\nvarying float vVeilAlpha;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvVeilAlpha = aAlpha;')
+      .replace('#include <project_vertex>', /* glsl */ `
+        vec4 mvPosition;
+        #ifdef USE_INSTANCING
+          vec4 veilCenterLocal = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          mat4 veilMV = modelViewMatrix * instanceMatrix;
+          float veilSx = length(veilMV[0].xyz);
+          float veilSy = length(veilMV[1].xyz);
+          mvPosition = modelViewMatrix * veilCenterLocal;
+        #else
+          float veilSx = length(modelViewMatrix[0].xyz);
+          float veilSy = length(modelViewMatrix[1].xyz);
+          mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        #endif
+        mvPosition.xy += transformed.xy * vec2(veilSx, veilSy);
+        gl_Position = projectionMatrix * mvPosition;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vVeilAlpha;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vVeilAlpha;');
+  };
+  const geometry = new THREE.PlaneGeometry(2, 2);
+  const alphas = new Float32Array(count);
+  const alphaAttr = new THREE.InstancedBufferAttribute(alphas, 1);
+  alphaAttr.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aAlpha', alphaAttr);
+  const batch = new THREE.InstancedMesh(geometry, material, count);
   batch.name = name;
   batch.frustumCulled = false;
-  batch.perObjectFrustumCulled = false;
-  batch.sortObjects = blend === THREE.NormalBlending;
+  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   stage.put(batch, at);
   const transform = new THREE.Object3D();
-  const color = new THREE.Vector4();
   return {
     set(index: number, x: number, y: number, z: number, rx: number, ry: number, opacity: number) {
       transform.position.set(x, y, z);
-      transform.rotation.y = index * 0.729;
+      transform.rotation.set(0, 0, 0);
       transform.scale.set(rx, ry, rx);
       transform.updateMatrix();
       batch.setMatrixAt(index, transform.matrix);
-      batch.setColorAt(index, color.set(1, 1, 1, opacity * 0.75));
+      batch.instanceMatrix.needsUpdate = true;
+      alphaAttr.setX(index, opacity * 0.82);
+      alphaAttr.needsUpdate = true;
     },
   };
 }
@@ -2008,7 +2033,8 @@ function tevesTamidEndures(stage: Staging): void {
   const ramp = (_: number, z: number) => THREE.MathUtils.clamp((40 - z) / 3, 0.06, 10.1);
   [[-3.0, 29, 14.5], [3.0, 31, 17.5]].forEach(([dx, from, to], i) => {
     const kohen = stage.walk('kohen_white', [ax + dx!, ramp(0, from!), from!], [ax + dx!, ramp(0, to!), to!], 12, ramp,
-      i ? undefined : { en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' });
+      i ? { en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' } : undefined,
+      i ? 3.15 : undefined);
     carryWood(stage, kohen);
   });
   for (const [x, z, action] of [[ax + 7.2, 7.4, 'tenufah'], [ax - 7, 7.6, 'idle']] as const) {

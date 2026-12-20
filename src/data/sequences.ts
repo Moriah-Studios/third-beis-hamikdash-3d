@@ -496,8 +496,8 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
   const [kx, , kz] = mishkan.kiyor
   const lampsY = hy + (tent ? 1.9 : 1.3)
   return {
-    // In the Third House the view takes in both the meeting of the watch and the hearth of Beis HaMoked with the men warming themselves at it.
-    daily_night_watch: third ? camera([-14.5, 10.5, -31.4], [-24.5, 6, -32.5], 50)
+    // In the Third House the view looks south-east across both converging torch-bearing guard patrols toward the glowing night altar.
+    daily_night_watch: third ? camera([-44.5, 13.2, -35.5], [-14.0, 9.5, -14.5], 58)
       : era === 'bayis_sheni' ? camera([13, 19.5, 3], [20, 15.5, 9], 62)
       : viewOf('watch', era, [-2, 4, 11.4], [-0.2, 2, 0], 46),
     // From low down, so that he stays in the picture from his feet to his head while he is on the ramp.

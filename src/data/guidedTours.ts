@@ -94,8 +94,14 @@ function service(id: SequenceId, stage: string, ...later: readonly (readonly [nu
 /** In open air above the southern wall, on the way from the gates of Chuldah to the courts. */
 const OVER_THE_SOUTH_WALL: EraCamera = { pos: [150, 120, 330], target: [70, 4, 40], fov: 52 };
 
-/** Inside the Heichal of Bayis Shlishi. The Kohen stands behind the Menorah from here, so all seven lamps are clear. */
-const MENORAH_FROM_THE_WEST: EraCamera = { pos: [-103.5, 13.4, 4.2], target: [-99, 11.8, 7.5], fov: 48 };
+/** Inside the Heichal of Bayis Shlishi. Pulled back and widened so the Kohen's head clears the top bar and the base clears the tour bar. */
+const MENORAH_FROM_THE_WEST: EraCamera = { pos: [-105.0, 13.7, 3.3], target: [-99, 12.1, 7.5], fov: 55 };
+
+/** Wide view inside the Devir of Bayis Shlishi so the flanking 10-amah Solomon Cheruvim fit above the Aron without cropping. */
+const ARON_IN_DEVIR: EraCamera = { pos: [-114.8, 13.8, 6.2], target: [-124, 13.4, 0], fov: 62 };
+
+/** Wide exterior view of the Bayis Sheni Ulam facade so the full 100-amah crest clears the top bar. */
+const ULAM_FACADE_WIDE: EraCamera = { pos: [48, 72, 62], target: [-52, 68, 0], fov: 60 };
 
 const SHENI = { era: 'bayis_sheni', lighting: 'midday' } as const;
 const SHLISHI = { era: 'bayis_shlishi', lighting: 'midday' } as const;
@@ -206,7 +212,7 @@ const FIRST_VISIT: GuidedTour = {
         he: 'משנה מידות ג׳, ז׳–ח׳; ד׳, א׳; ד׳, ו׳–ז׳ · משנה תמיד ג׳, ח׳ · יומא ל״ג ע״ב',
       },
       sourceId: 'sheni_lion_sanctuary',
-      shots: shots(highlight('bayis_sheni', 'sheni-facade'), [0.38, highlight('bayis_sheni', 'sheni-heichal')]),
+      shots: shots(ULAM_FACADE_WIDE, [0.38, highlight('bayis_sheni', 'sheni-heichal')]),
     },
     {
       ...SHENI,
@@ -262,7 +268,7 @@ const SACRED_VESSELS: GuidedTour = {
         he: 'שמות כ״ה, י׳–כ״ב · יומא כ״א ע״א, ע״ב ע״ב · בבא בתרא י״ד ע״א–ע״ב',
       },
       sourceId: 'aron_habris',
-      shots: shots(card('aron_habris'), [0.62, highlight('bayis_shlishi', 'shlishi-aron')]),
+      shots: shots(ARON_IN_DEVIR, [0.62, highlight('bayis_shlishi', 'shlishi-aron')]),
       vesselId: 'aron_habris',
     },
     {

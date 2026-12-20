@@ -7893,6 +7893,7 @@ function lishkos(w: Workshop, x0: number, x1: number, half: number, y: number): 
       k.add(m.old, block(0.9, 0.95, 0.8, 0, 0.45, 1.25).rotateY(a).applyMatrix4(mat4));
       k.add(m.cedar, new THREE.CylinderGeometry(0.13, 0.15, 2.4, 6).rotateX(Math.PI / 2 - 0.16).translate(0, 0.22, 0.5).rotateY(a + 0.6).applyMatrix4(mat4));
     }
+    k.add(m.dark, new THREE.CylinderGeometry(1.18, 1.32, 0.05, 14).translate(0, 0.025, 0).applyMatrix4(mat4), false);
     k.add(EMBERS, new THREE.SphereGeometry(0.8, 9, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.3, 1).applyMatrix4(mat4), false);
     k.add(m.bronze, new THREE.LatheGeometry([[0, 0.85], [0.7, 0.92], [1.15, 1.3], [1.28, 1.8], [1.1, 2.35], [1.02, 2.5], [1.2, 2.62], [1.2, 2.7], [0.98, 2.62], [0.95, 2.3], [0, 2.28]].map(([r, h]) => new THREE.Vector2(r, h)), 16).applyMatrix4(mat4), false);
     for (const s of signs) k.add(m.bronze, new THREE.TorusGeometry(0.26, 0.05, 5, 10).translate(s * 1.36, 2.2, 0).applyMatrix4(mat4), false);
@@ -10273,11 +10274,24 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
     }
   }
   k.cyl(m.shish, x, 62.9, middle, 0.55, 0.35, 12);
-  // The fire in the middle of the house: a round hearth with embers.
+  // The fire in the middle of the house: a round stone hearth with dark ash bed, glowing coals, and live wood fire (zero extra PointLights).
   const hearth: V3 = [x, floor + 0.05, middle];
   k.lathe(m.limestone, ...hearth, [[2.5, 0], [2.5, 0.8], [2.35, 1], [1.9, 1], [1.8, 0.65], [0.001, 0.65]], 20, true);
-  const embers = new THREE.Mesh(new THREE.SphereGeometry(1.8, 14, 4, 0, TAU, 0, Math.PI / 2).scale(1, 0.34, 1).translate(hearth[0], hearth[1] + 0.6, hearth[2]), EMBERS);
+  k.add(m.dark, new THREE.CylinderGeometry(1.86, 1.88, 0.08, 18).translate(hearth[0], hearth[1] + 0.66, hearth[2]), false);
+  const coalChunks: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 14; i++) {
+    const a = i * 2.39996;
+    const r = 0.25 + (i % 5) * 0.28;
+    const s = 0.16 + (i % 3) * 0.06;
+    coalChunks.push(new THREE.DodecahedronGeometry(s, 0).scale(1.15, 0.55, 0.95)
+      .rotateY(a * 1.7)
+      .translate(hearth[0] + Math.cos(a) * r, hearth[1] + 0.72, hearth[2] + Math.sin(a) * r));
+  }
+  const embersGeo = mergeGeometries(coalChunks, false)!;
+  for (const chunk of coalChunks) chunk.dispose();
+  const embers = new THREE.Mesh(embersGeo, EMBERS);
   tagSource(embers, k.source);
+  w.fire([hearth[0], hearth[1] + 0.68, hearth[2]], 1.45, { seed: 713 });
   const glow = new THREE.Mesh(mergeGeometries([
     glowDisc(8.6, 0.5).rotateX(-Math.PI / 2).translate(x, floor + 0.12, middle),
     glowDisc(9, 0.34).translate(x, floor + 5, z0 + t + 0.12),

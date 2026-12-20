@@ -2722,8 +2722,12 @@ export function createTslSceneBridge(options: {
           const roofDist = length(positionWorld.sub(cameraPosition));
           const tbFogLuma = dot(fogColorNode, vec3(0.2126, 0.7152, 0.0722));
           const tbNight = float(1).sub(smoothstep(0.06, 0.28, tbFogLuma));
+          const tbDay = smoothstep(0.28, 0.55, tbFogLuma);
           const tbDistMask = smoothstep(380.0, 1450.0, roofDist);
-          const preFog = rgba.rgb.mul(mix(float(1), float(0.16), tbNight.mul(tbDistMask)));
+          const tbRoofTone = sin(positionWorld.x.mul(0.035)).mul(cos(positionWorld.z.mul(0.031))).mul(0.12).add(0.88);
+          const preFog = rgba.rgb
+            .mul(mix(float(1), tbRoofTone.mul(0.90), tbDay.mul(tbDistMask)))
+            .mul(mix(float(1), float(0.16), tbNight.mul(tbDistMask)));
           const optical = density.mul(roofDist);
           const fogFactor = float(1).sub(exp(optical.mul(optical).negate()));
           const fogged = mix(preFog, fogColorNode, fogFactor);
@@ -2762,8 +2766,15 @@ export function createTslSceneBridge(options: {
           const wallDist = length(positionWorld.sub(cameraPosition));
           const tbFogLuma = dot(fogColorNode, vec3(0.2126, 0.7152, 0.0722));
           const tbNight = float(1).sub(smoothstep(0.06, 0.28, tbFogLuma));
+          const tbDay = smoothstep(0.28, 0.55, tbFogLuma);
           const tbDistMask = smoothstep(380.0, 1450.0, wallDist);
-          const preFog = rgba.rgb.mul(mix(float(1), float(0.16), tbNight.mul(tbDistMask).mul(mix(float(0.70), float(1.0), tower))));
+          const tbDayHeight = smoothstep(6.0, 38.0, coords.y);
+          const tbDayVert = sin(coords.x.mul(0.42).add(floor(coords.y.div(3.4)).mul(0.13))).mul(0.5).add(0.5).mul(0.10).add(0.90);
+          const tbDayStrat = mix(vec3(1.00, 0.97, 0.92), vec3(0.82, 0.87, 0.94), tbDayHeight);
+          const tbDayTowerMask = tbDay.mul(tbDistMask).mul(smoothstep(0.25, 0.65, tower));
+          const preFog = rgba.rgb
+            .mul(mix(vec3(1.0), tbDayStrat.mul(tbDayVert).mul(0.78), tbDayTowerMask))
+            .mul(mix(float(1), float(0.16), tbNight.mul(tbDistMask).mul(mix(float(0.70), float(1.0), tower))));
           const optical = density.mul(wallDist);
           const fogFactor = float(1).sub(exp(optical.mul(optical).negate()));
           const fogged = mix(preFog, fogColorNode, fogFactor);
@@ -3123,6 +3134,27 @@ export function createTslSceneBridge(options: {
       } else {
         nodeMat = createBuilderMaterial(src, mesh, cacheKey);
       }
+    } else if (src instanceof THREE.MeshBasicMaterial && src.customProgramCacheKey() === 'tb-billboard-veil') {
+      const mat = new MeshBasicNodeMaterial();
+      mat.name = src.name ? `${src.name} [TSL]` : 'billboard-veil [TSL]';
+      mat.transparent = true;
+      mat.depthWrite = false;
+      mat.blending = src.blending;
+      mat.side = THREE.DoubleSide;
+      mat.vertexColors = false;
+      const matrix = mesh instanceof THREE.InstancedMesh ? instanceMatrix() : null;
+      mat.positionNode = Fn(() => {
+        if (!matrix) return billboard(vec3(0), vec2(1, 1));
+        const center = matrix.mul(vec4(0, 0, 0, 1)).xyz;
+        const sx = length(matrix.mul(vec4(1, 0, 0, 0)).xyz);
+        const sy = length(matrix.mul(vec4(0, 1, 0, 0)).xyz);
+        return billboard(center, vec2(sx, sy));
+      })();
+      const aAlpha = mesh.geometry.hasAttribute('aAlpha') ? attribute('aAlpha', 'float') : float(1);
+      const alphaSample = src.alphaMap ? texture(src.alphaMap, uv()).g : float(1);
+      mat.colorNode = vec3(src.color.r, src.color.g, src.color.b);
+      mat.opacityNode = alphaSample.mul(aAlpha).mul(src.opacity);
+      nodeMat = mat;
     } else if (src instanceof THREE.MeshBasicMaterial && src.customProgramCacheKey() === 'present-day-glass') {
       nodeMat = createBuilderBasic(src);
     } else {
