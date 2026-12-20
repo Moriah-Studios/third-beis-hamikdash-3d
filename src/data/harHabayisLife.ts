@@ -126,7 +126,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
         {
           work: 'Mishnah Middos',
           ref: '5:4',
-          note: 'The Great Sanhedrin examined priestly lineage in Lishkas HaGazis. A man found disqualified dressed in black and left. One accepted dressed in white and served with his fellow Kohanim. They made a festival and blessed God that no flaw was found in the lineage of Aharon’s descendants and that He chose them to serve in His holy House.',
+          note: 'The Great Sanhedrin examined priestly lineage in Lishkas HaGazis. A man found disqualified dressed in black and left. One accepted dressed in white and served with his fellow Kohanim. They made a festival and blessed G-d that no flaw was found in the lineage of Aharon’s descendants and that He chose them to serve in His holy House.',
         },
         {
           work: 'Bavli Sanhedrin',

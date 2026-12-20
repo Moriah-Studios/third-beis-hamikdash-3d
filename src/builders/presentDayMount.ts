@@ -1230,6 +1230,29 @@ function lowerKerbs(stone: Masonry) {
         ? [[jqEdgeLen * 0.28 - 5.5, jqEdgeLen * 0.28 + 5.5] as const, [jqEdgeLen * 0.68 - 6.5, jqEdgeLen * 0.68 + 6.5] as const]
         : []
     kerb(prayerCourt[i]!, prayerCourt[(i + 1) % prayerCourt.length]!, prayerLevel, 26, gaps)
+    // Subtle dark base grounding skirt & contact plinth along the western/southern plaza edges
+    // where modern aerial Kotel Plaza houses meet the hillside (zero extra draw calls, TSL-safe).
+    if (i === 5 || i === 6) {
+      const a = prayerCourt[i]!, b = prayerCourt[(i + 1) % prayerCourt.length]!
+      const edgeLen = distance(a, b)
+      const segs = Math.max(1, Math.ceil(edgeLen / 12))
+      for (let s = 0; s < segs; s++) {
+        const f0 = s / segs, f1 = (s + 1) / segs
+        const midU = (f0 + f1) * 0.5 * edgeLen
+        if (gaps.some(([g0, g1]) => midU >= g0 && midU <= g1)) continue
+        const p = between(a, b, f0), q = between(a, b, f1)
+        const [yp, yq] = [prayerLevel(p[0]), prayerLevel(q[0])]
+        const [gp, gq] = [groundAt(...p) - 4.0, groundAt(...q) - 4.0]
+        const run = distance(p, q), slope = Math.atan2(yq - yp, run)
+        const skirtBot = Math.min(gp, gq, yp - 18, yq - 18)
+        const skirtTop = (yp + yq) / 2 - 0.14
+        const skirtH = Math.max(0.5, skirtTop - skirtBot)
+        stone.orient(p[0], p[1], bearing(p, q))
+        stone.use(ASHLAR, 0x4d4338).box(run / 2, skirtBot, -0.42, run + 0.12, skirtH, 0.72)
+        stone.use(DRESSED, 0x594d40)
+          .add(new THREE.BoxGeometry(run / Math.cos(slope) + 0.12, 0.28, 0.78).rotateZ(slope), run / 2, (yp + yq) / 2 - 0.02, -0.44)
+      }
+    }
   }
   const edge = [photo(1636, 1931.5), photo(1590, 2042), photo(440, 2042), photo(440, 1957), photo(486, 1700), photo(610, 1692)]
   for (let i = 0; i + 1 < edge.length; i++) kerb(edge[i]!, edge[i + 1]!, groundAt, 5)
@@ -1447,9 +1470,17 @@ function silhouettes() {
   }
   shells.push(painted(domeShell(6.9, 8.6, 32).translate(hallDome[0], g + 18.5, hallDome[1]), pearl))
   line(ring(7, g + 18.5, 32, hallDome), pearl, true)
-  // Edges of the Mount and of the prayer court.
+  // Edges of the Mount and of the excavated Kotel prayer court (clamped to the ~46.5 m excavated plaza width
+  // west of the Kotel bend so the overlay wireframe never overhangs empty hillside beyond the plaza boundary).
   line(perimeter.map(([x, z]): Vec3 => [x, g + 1.85, z]), pearl, true)
-  line(prayerCourt.map(([x, z]): Vec3 => [x, prayerLevel(x) + 0.8, z]), pearl, true)
+  const kotelWestX = bend[0] - 46.5
+  const prayerCourtOverlay: Point[] = []
+  for (const [x, z] of prayerCourt) {
+    const pt: Point = [Math.max(x, kotelWestX), z]
+    const prev = prayerCourtOverlay.at(-1)
+    if (!prev || distance(prev, pt) > 0.2) prayerCourtOverlay.push(pt)
+  }
+  line(prayerCourtOverlay.map(([x, z]): Vec3 => [x, prayerLevel(x) + 0.8, z]), pearl, true)
   const lines = new THREE.BufferGeometry()
     .setAttribute('position', new THREE.Float32BufferAttribute(strokes, 3))
     .setAttribute('color', new THREE.Float32BufferAttribute(tints, 3))

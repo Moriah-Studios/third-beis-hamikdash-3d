@@ -2732,7 +2732,7 @@ async function checkPass30(vite) {
   const seqSrc = read('src/data/sequences.ts');
   assert.ok(seqSrc.includes('inner_ketores: camera([dx + (tent ? 1.8 : 5.2), dy + 3.9, tent ? 4.2 : 6.2], innerTarget, tent ? 67 : 64),')
     && seqSrc.includes('retrieve_vessels: camera([dx + (tent ? 1.8 : 5.2), dy + 3.7, tent ? -4.4 : -6.2], innerTarget, tent ? 66 : 64),')
-    && seqSrc.includes('camera([-39.5, 21.0, 29.0], [-45.8, 22.0, 8.5], 60)'),
+    && seqSrc.includes('camera([-48.5, 21.0, 29.5], [-44.0, 21.9, 9.2], 64)'),
     'sequences.ts must update Yom Kippur inner_ketores, retrieve_vessels & azazel cameras');
   console.log('  PASS  10.08 gilded ritePlaces & updated Yom Kippur cameras');
 
@@ -2747,8 +2747,8 @@ async function checkPass30(vite) {
   assert.ok(avodahSrc.includes("case 'hazaos_par': {")
     && avodahSrc.includes("p.finish('mizrak_par_yom_hakippurim', 'service_vessels_93')"),
     'avodahSequences.ts hazaos_par must display the bull blood Mizrak on its golden stand');
-  assert.ok(avodahSrc.includes('p.within(0, top + 0.086, -0.39, () => p.leaning(1.25'),
-    'avodahSequences.ts must seat the tipped Mizrak flush on the marble slab');
+  assert.ok(avodahSrc.includes('p.within(0, top, -0.39, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.05);'),
+    'avodahSequences.ts must seat the third Tamid Mizrak upright flush on the marble slab');
   assert.ok(avodahSrc.includes('thread: { jamb: 9.45, front: -50.32, hook: 34.6 }')
     && avodahSrc.includes('jamb: ULAM.opening.z[1] - 0.45, front: ULAM.opening.x[1] + 0.82'),
     'avodahSequences.ts must tighten the crimson azazel strip clear of Ulam jamb columns');
@@ -2935,7 +2935,8 @@ async function checkPass32(vite) {
     && erasSrc.includes('stoaArchRaw.index ? stoaArchRaw.toNonIndexed() : stoaArchRaw')
     && erasSrc.includes('raw.index ? raw.toNonIndexed() : raw'),
     'templeEras.ts must guard .toNonIndexed() calls with .index checks');
-  assert.ok((erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.05, 9.62, 4.95, 0, { depth: 0.34 });')
+  assert.ok((erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, 0, { depth: 0.34 });')
+      || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.05, 9.62, 4.95, 0, { depth: 0.34 });')
       || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });'))
     && (erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.42, 0.0, 9.45, 4.95, 0, { depth: 0.24 });')
       || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 0, { depth: 0.34 });'))
@@ -5820,13 +5821,121 @@ async function checkPass54(vite) {
     "scene.ts NON_CONTACT_NAMES must include 'palm'");
   console.log("  PASS  scene.ts 'palm' in NON_CONTACT_NAMES");
 
-  // 7. changelog.ts Pass #54 top bullet (EN + 100% pure Hebrew)
+  // 7. changelog.ts Pass #54 bullet (EN + 100% pure Hebrew)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  assert.ok(v150.en[0].startsWith('Pass #54:'), 'Top EN bullet must start with Pass #54:');
-  assert.ok(v150.he[0].startsWith('סבב 54:'), 'Top HE bullet must start with סבב 54:');
-  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #54 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #54 top bullet present (EN + 100% pure Hebrew)');
+  const p54En = v150.en.find((s) => s.startsWith('Pass #54:'));
+  const p54He = v150.he.find((s) => s.startsWith('סבב 54:'));
+  assert.ok(p54En, 'EN bullet starting with Pass #54: must exist');
+  assert.ok(p54He, 'HE bullet starting with סבב 54: must exist');
+  assert.ok(!/[A-Za-z]/.test(p54He), 'Pass #54 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #54 bullet present (EN + 100% pure Hebrew)');
+}
+
+async function checkPass55(vite) {
+  console.log('\nPass #55 Reverent Hebrew/English, Dishun/Azazel/Kalpi/Tamid, Fire-Column TSL, Night Soot, Wilson/Shushan/Mishkan/Avnet & Kotel Clamp');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Repo-wide reverent Hebrew & English checks across src/data/
+  const dataDir = path.join(ROOT, 'src/data');
+  const badHe = /אלוה|אלהים|מיהוה|לאדנינו|אלק(?!נה)/;
+  const badEn = /\bGod\b/;
+  for (const name of fs.readdirSync(dataDir)) {
+    if (!name.endsWith('.ts')) continue;
+    const lines = fs.readFileSync(path.join(dataDir, name), 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
+      assert.ok(!badHe.test(line), `src/data/${name}:${i + 1} violates reverent Hebrew wording: ${trimmed}`);
+      assert.ok(!badEn.test(line), `src/data/${name}:${i + 1} must not contain standalone "God": ${trimmed}`);
+    }
+  }
+  console.log('  PASS  Zero un-kuf\'d Divine names, zero אלק(?!נה), zero standalone "God" across src/data/');
+
+  // 2. avodahSequences.ts: Dishun hides static gadol, azazel hides wash-south, clearing uses active, Kalpi z=0.315, upright Tamid bowl
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  assert.ok(
+    avodahSrc.includes("daily_menorah_dishun: ['gadol', 'kohen_gadol_'],")
+      && avodahSrc.includes("daily_menorah_dishun: ['gadol'],")
+      && avodahSrc.includes("azazel: ['wash-south'],")
+      && avodahSrc.includes('clearing = active ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];')
+      && avodahSrc.includes('const tilt = (x: number) => new THREE.Matrix4().makeRotationX(-0.32).setPosition(x, 0.086, 0.315);')
+      && avodahSrc.includes('p.within(0, top, -0.39, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.05);'),
+    'avodahSequences.ts missing Pass #55 Dishun/azazel/clearing/Kalpi/Tamid fixes',
+  );
+  assert.ok(
+    /case 'daily_morning_ketores_eivarim':\s*(?:\/\/[^\n]*\n\s*)?return null;/.test(avodahSrc),
+    'avodahSequences.ts daily_morning_ketores_eivarim must return null (no loose floor Teni)',
+  );
+  assert.ok(
+    avodahSrc.includes("if (stage === 'daily_evening_neilah' && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra'))")
+      && avodahSrc.includes('if (!away.includes(man)) away.push(man);'),
+    'avodahSequences.ts must separate key-holding Kohen during daily_evening_neilah and keep makeWay() active across schedule refreshes',
+  );
+  console.log('  PASS  avodahSequences.ts Dishun/azazel/clearing/Kalpi z=0.315/upright Tamid bowl/Ketores/Neilah');
+
+  // 3. storyStageExtraEarly.ts + tslShaders.ts: story-fire-column tag & WebGPU TSL port
+  const earlyStorySrc = read('src/builders/storyStageExtraEarly.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    earlyStorySrc.includes("beamMat.name = 'story-fire-column';")
+      && earlyStorySrc.includes("beamMat.userData.tsl = { kind: 'story-fire-column' };"),
+    'storyStageExtraEarly.ts must tag fire column material for TSL dispatch',
+  );
+  assert.ok(
+    tslSrc.includes('const createStoryFireColumnMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {')
+      && tslSrc.includes("else if ((kind === 'story-fire-column' || name === 'story-fire-column') && geometry.hasAttribute('color'))")
+      && tslSrc.includes('nodeMat = createStoryFireColumnMaterial(sm);'),
+    'tslShaders.ts must port createStoryFireColumnMaterial for WebGPU parity',
+  );
+  console.log('  PASS  story-fire-column TSL tag and WebGPU material port');
+
+  // 4. shaders.ts: feathered night getSharedSootTexture (edgeFade)
+  const shadersSrc = read('src/materials/shaders.ts');
+  assert.ok(
+    shadersSrc.includes('const edgeFade = 1 - smoothstepJS(1.05, reach, r);')
+      && shadersSrc.includes('a = Math.max(0, Math.min(0.78, a * edgeFade));'),
+    'shaders.ts getSharedSootTexture must feather edges with edgeFade and cap night soot darkness',
+  );
+  console.log('  PASS  shaders.ts feathered night getSharedSootTexture (edgeFade)');
+
+  // 5. templeEras.ts: wilson-arch-street-paving, shushanGate corbels, buildMishkan 0.052/0.055, harmonizeAvnet + dispose
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes("streetMesh.name = 'wilson-arch-street-paving';")
+      && erasSrc.includes('sf.box(trim, -6.2, 6.2, -1.85, -1.05, 12.0, 12.58);')
+      && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, 0, { depth: 0.34 });')
+      && erasSrc.includes('aron(w, [L.aron[0], 0.052, L.aron[2]], true);')
+      && erasSrc.includes("w.menorahs([{ at: [L.vesselsX, 0.052, L.vesselsZ] }], 'menorah', [0]);")
+      && erasSrc.includes('shulchan(w, [L.vesselsX, 0.052, -L.vesselsZ]);')
+      && erasSrc.includes('incenseAltar(w, [L.incenseX, 0.052, 0], 4);')
+      && erasSrc.includes('harmonizeAvnet(geo: THREE.BufferGeometry, stationName: string): THREE.BufferGeometry {')
+      && erasSrc.includes('this.crowd.dispose();'),
+    'templeEras.ts missing Pass #55 Wilson paving, Shushan corbels, Mishkan 0.052/0.055 seating, or harmonizeAvnet/dispose',
+  );
+  console.log('  PASS  templeEras.ts Wilson paving, Shushan corbels, Mishkan 0.052/0.055 & harmonizeAvnet/dispose');
+
+  // 6. presentDayMount.ts: clamped prayerCourt wireframe (bend[0] - 46.5) & grounding skirt
+  const presentSrc = read('src/builders/presentDayMount.ts');
+  assert.ok(
+    presentSrc.includes('const kotelWestX = bend[0] - 46.5')
+      && presentSrc.includes('const skirtBot = Math.min(gp, gq, yp - 18, yq - 18)'),
+    'presentDayMount.ts must clamp prayerCourt wireframe to bend[0] - 46.5 and add grounding skirt',
+  );
+  console.log('  PASS  presentDayMount.ts clamped prayerCourt wireframe & grounding skirt');
+
+  // 7. changelog.ts Pass #55 top bullet (EN + 100% pure Hebrew, zero internal jargon)
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
+  assert.ok(v150.en[0].startsWith('Pass #55:'), 'Top EN bullet must start with Pass #55:');
+  assert.ok(v150.he[0].startsWith('סבב 55:'), 'Top HE bullet must start with סבב 55:');
+  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #55 Hebrew bullet must contain zero Latin letters');
+  assert.ok(!badEn.test(v150.en[0]), 'Pass #55 EN bullet must not contain standalone "God"');
+  assert.ok(!badHe.test(v150.he[0]), 'Pass #55 HE bullet must follow reverent Hebrew spelling');
+  assert.ok(!/\.(ts|js|mjs|css)\b|harmonizeAvnet|edgeFade|MAKE_WAY|createStoryFireColumnMaterial/.test(v150.en[0]),
+    'Pass #55 EN changelog bullet must not contain internal file/code jargon');
+  console.log('  PASS  changelog.ts Pass #55 top bullet present (EN + 100% pure Hebrew, zero jargon)');
 }
 
 async function checkPass21(vite) {
@@ -6983,6 +7092,7 @@ async function main() {
     await checkPass52(vite);
     await checkPass53(vite);
     await checkPass54(vite);
+    await checkPass55(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

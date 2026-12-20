@@ -217,7 +217,7 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     }),
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 4, Chukas', he: 'לקוטי שיחות חלק ד׳, חוקת' }, {
       en: 'The Rebbe reads the red heifer as a model for all mitzvos because it reveals the Divine will that underlies even those commandments whose reasons we grasp. Its ash can restore purity after contact with death, a possibility the Midrash says left Moshe astonished.',
-      he: 'הרבי רואה בפרה האדומה דוגמה לכל המצוות, שכן היא מגלה את הרצון האלוהי שביסודן גם כשיש להן טעם מובן. אפרה מחזיר את הטהרה לאחר מגע במת, אפשרות שעליה תמה משה לפי המדרש.',
+      he: 'הרבי רואה בפרה האדומה דוגמה לכל המצוות, שכן היא מגלה את הרצון האלוקי שביסודן גם כשיש להן טעם מובן. אפרה מחזיר את הטהרה לאחר מגע במת, אפשרות שעליה תמה משה לפי המדרש.',
     }),
   ],
   hakhel_king: [

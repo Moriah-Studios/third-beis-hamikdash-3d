@@ -730,11 +730,11 @@ export const SHIR_SHEL_YOM: readonly ShirShelYomEntry[] = [
   },
   {
     dayOfWeek: 1, psalm: 48, psalmHe: 'מ״ח', day: text('Monday', 'יום שני'),
-    title: text('Great is Hashem and greatly praised, in the city of our G-d', 'גדול ה׳ ומהולל מאוד בעיר אלקינו'),
+    title: text('Great is Hashem and greatly praised, in the city of our G-d', 'גדול ה׳ ומהולל מאוד בעיר אלוקינו'),
   },
   {
     dayOfWeek: 2, psalm: 82, psalmHe: 'פ״ב', day: text('Tuesday', 'יום שלישי'),
-    title: text('G-d stands in the Divine assembly', 'אלקים ניצב בעדת קל'),
+    title: text('G-d stands in the Divine assembly', 'אלוקים ניצב בעדת קל'),
   },
   {
     dayOfWeek: 3, psalm: 94, psalmHe: 'צ״ד', day: text('Wednesday', 'יום רביעי'),
@@ -742,7 +742,7 @@ export const SHIR_SHEL_YOM: readonly ShirShelYomEntry[] = [
   },
   {
     dayOfWeek: 4, psalm: 81, psalmHe: 'פ״א', day: text('Thursday', 'יום חמישי'),
-    title: text('Sing joyously to G-d, our strength', 'הרנינו לאלקים עוזנו'),
+    title: text('Sing joyously to G-d, our strength', 'הרנינו לאלוקים עוזנו'),
   },
   {
     dayOfWeek: 5, psalm: 93, psalmHe: 'צ״ג', day: text('Friday', 'יום שישי'),

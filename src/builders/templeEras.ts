@@ -2048,16 +2048,75 @@ interface EraFarEntry {
   triCount: number;
 }
 
+/** Striped Avnet wool/linen linear RGB palette matching `avodahSequences.ts` (Rambam, Klei HaMikdash 8:1). */
+const AVNET_LINEAR: readonly (readonly [number, number, number])[] = [
+  [0.328, 0.015, 0.022], // Tola'as Shani (0x9b2129)
+  [0.034, 0.080, 0.275], // Techeiles (0x34508f)
+  [0.195, 0.036, 0.125], // Argaman (0x7a3563)
+  [0.624, 0.546, 0.418], // Shesh (0xcfc3ad)
+];
+const isStaticKohenStation = (name: string): boolean => !/^(music|usher|entry|north|sing|levi)/i.test(name);
+
 /** The shadows and batched distant bodies of all borrowed men. */
 class Crowd {
   private readonly places: THREE.Matrix4[] = [];
   private caster: THREE.InstancedMesh | null = null;
   private readonly entries: EraFarEntry[] = [];
+  private readonly avnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   private batchMesh: THREE.Mesh | null = null;
   private batchMat: THREE.Material | null = null;
   private batchSpans: { end: number; source: string }[] = [];
   private lastSig = '';
   private dirty = false;
+
+  /** Harmonize distant-figure waist sash vertex colors into crisp striped Avnet bands (zero extra draw calls). */
+  harmonizeAvnet(geo: THREE.BufferGeometry, stationName: string): THREE.BufferGeometry {
+    if (!isStaticKohenStation(stationName)) return geo;
+    const cached = this.avnetGeos.get(geo);
+    if (cached) return cached;
+    const pos = geo.getAttribute('position');
+    const col = geo.getAttribute('color');
+    const si = geo.getAttribute('skinIndex');
+    if (!pos || !col || col.itemSize < 4 || !si) return geo;
+    const nextCol = new Float32Array(pos.count * 4);
+    let touched = false;
+    for (let i = 0; i < pos.count; i++) {
+      const r = col.getX(i), g = col.getY(i), b = col.getZ(i), a = col.getW(i);
+      const y = pos.getY(i);
+      const x = pos.getX(i), z = pos.getZ(i);
+      // Bone 0 is `body`; `MATTE` (a < 0.25) inside the wrapAvnet belt band excludes linen robes (0.5) & metal (1.0).
+      if (a < 0.25 && si.getX(i) === 0 && y >= 1.045 && y <= 1.21 && x * x + z * z > 0.0036) {
+        const lum = Math.max(0.55, Math.min(1.18, (r * 0.299 + g * 0.587 + b * 0.114) * 2.1));
+        const band = Math.floor(((y - 1.045) / 0.165) * 12) & 3;
+        const [br, bg, bb] = AVNET_LINEAR[band]!;
+        nextCol[i * 4] = Math.min(1, br * lum);
+        nextCol[i * 4 + 1] = Math.min(1, bg * lum);
+        nextCol[i * 4 + 2] = Math.min(1, bb * lum);
+        nextCol[i * 4 + 3] = a;
+        touched = true;
+      } else {
+        nextCol[i * 4] = r;
+        nextCol[i * 4 + 1] = g;
+        nextCol[i * 4 + 2] = b;
+        nextCol[i * 4 + 3] = a;
+      }
+    }
+    if (!touched) {
+      this.avnetGeos.set(geo, geo);
+      return geo;
+    }
+    const clone = geo.clone();
+    clone.setAttribute('color', new THREE.Float32BufferAttribute(nextCol, 4));
+    this.avnetGeos.set(geo, clone);
+    return clone;
+  }
+
+  dispose(): void {
+    for (const [src, cloned] of this.avnetGeos) {
+      if (cloned !== src) cloned.dispose();
+    }
+    this.avnetGeos.clear();
+  }
 
   /** He stands in his place now. Returns his number. */
   join(man: THREE.Object3D): number {
@@ -2310,7 +2369,9 @@ function copyFigure(from: THREE.Object3D, crowd: Crowd): Double {
         skeleton = new THREE.Skeleton(source.skeleton.bones.map((bone) => twin.get(bone) as THREE.Bone), source.skeleton.boneInverses);
         skeletons.set(source.skeleton, skeleton);
       }
-      const mesh = new THREE.SkinnedMesh(source.geometry, source.material);
+      const mat = Array.isArray(source.material) ? source.material[0] : source.material;
+      const geo = mat && mat.name === 'distant-figure' ? crowd.harmonizeAvnet(source.geometry, from.name) : source.geometry;
+      const mesh = new THREE.SkinnedMesh(geo, source.material);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.boundingBox = source.boundingBox!.clone();
       mesh.boundingSphere = source.boundingSphere!.clone();
@@ -2358,7 +2419,9 @@ function copyFigure(from: THREE.Object3D, crowd: Crowd): Double {
         const far = copyLevel(body.levels.at(-1)!.object);
         far.traverse((o) => {
           if (!isMesh(o)) return;
-          o.geometry = distantMan(o.geometry, cell);
+          const simplified = distantMan(o.geometry, cell);
+          const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+          o.geometry = mat && mat.name === 'distant-figure' ? crowd.harmonizeAvnet(simplified, from.name) : simplified;
           o.castShadow = false;
           if (!batchCandidate && cell === 0.05 && (o as THREE.SkinnedMesh).isSkinnedMesh) {
             batchCandidate = { mesh: o as THREE.SkinnedMesh, geo: o.geometry };
@@ -3314,6 +3377,7 @@ class Workshop {
         for (const g of this.nightGlowParts) g.dispose();
         this.nightGlowParts.length = 0;
         for (const g of geos) g.dispose();
+        this.crowd.dispose();
         for (const skeleton of skeletons) skeleton.dispose();
         skeletons.clear();
         for (const mat of mats) mat.dispose();
@@ -4914,21 +4978,21 @@ function buildMishkan(store: Store): BuiltEra {
   w.about('paroches', () => {
     // Tucked socket scale keeps silver socket rims flush behind the lower Paroches hem (matching Shiloh).
     poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, socketSilver, 0.62);
-    drape(w, m.tapestry, L.parochesX + 0.36, 0.05, 9.62, 4.95, 0, { depth: 0.34 });
+    drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, 0, { depth: 0.34 });
   });
 
   w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: tentE + 0.72, open: 2.4 }] };
 
   // --- Vessels of the Kodesh and the Aron ---------------------------------------------------
-  aron(w, [L.aron[0], 0.04, L.aron[2]], true);
-  w.menorahs([{ at: [L.vesselsX, 0.04, L.vesselsZ] }], 'menorah', [0]);
+  aron(w, [L.aron[0], 0.052, L.aron[2]], true);
+  w.menorahs([{ at: [L.vesselsX, 0.052, L.vesselsZ] }], 'menorah', [0]);
   w.fill('Kodesh', [-107.5, 7.4], 9, 5);
   w.fill('Kodesh HaKodashim', [-123, 7.4], 9, 5);
-  shulchan(w, [L.vesselsX, 0.04, -L.vesselsZ]);
-  incenseAltar(w, [L.incenseX, 0.04, 0], 4);
+  shulchan(w, [L.vesselsX, 0.052, -L.vesselsZ]);
+  incenseAltar(w, [L.incenseX, 0.052, 0], 4);
   w.kohenGadolAt('mishkan');
-  w.person('lights', [L.vesselsX + 1.25, 0.04, L.vesselsZ], WEST);
-  w.person('bread', [L.vesselsX + 2.1, 0.04, -L.vesselsZ], WEST);
+  w.person('lights', [L.vesselsX + 1.25, 0.052, L.vesselsZ], WEST);
+  w.person('bread', [L.vesselsX + 2.1, 0.052, -L.vesselsZ], WEST);
 
   // --- Mizbeach HaNechoshes 5 × 5 × 3 -------------------------------------------------------
   bronzeAltar(w, L.altar, 'earth', 21);
@@ -9688,6 +9752,41 @@ function kiponusGate(w: Workshop): void {
     ).translate(0, 0, -half).rotateY(Math.PI / 2).translate(0, 0, firstSpan / 2);
     f.add(m.limestone, wilsonVault);
 
+    // Thin grounded Herodian ashlar street paving slab beneath the shaded Wilson's Arch bay
+    // (castShadow = false, keeps the Tyropoeon north-south street 100% open & walkable).
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const groundUnder = (u: number, d: number): number =>
+      terrainHeightAt((at[0] + u * cosY + d * sinY) * AMAH, (at[2] - u * sinY + d * cosY) * AMAH) / AMAH;
+    const paveTile = m.pave.userData.tileMeters
+      ? [m.pave.userData.tileMeters[0] / AMAH, m.pave.userData.tileMeters[1] / AMAH] as const
+      : [4, 4] as const;
+    const streetGeos: THREE.BufferGeometry[] = [];
+    for (let u = -16; u < 16; u += 4) {
+      const uMid = u + 2;
+      const samples = [
+        groundUnder(u, 2), groundUnder(u, 16), groundUnder(u, 30),
+        groundUnder(uMid, 2), groundUnder(uMid, 16), groundUnder(uMid, 30),
+        groundUnder(u + 4, 2), groundUnder(u + 4, 16), groundUnder(u + 4, 30),
+      ];
+      const topY = Math.min(-18.5, Math.max(...samples) + 0.14);
+      const botY = Math.min(...samples) - 1.2;
+      const slab = applyBoxUV(block(4.06, topY - botY, 32.0, uMid, mid(botY, topY), 16.25), paveTile).applyMatrix4(frame);
+      streetGeos.push(slab);
+      for (const [d0, d1] of [[0.25, 1.55], [30.75, 32.25]] as const) {
+        streetGeos.push(applyBoxUV(block(4.06, 0.30, d1 - d0, uMid, topY + 0.15, mid(d0, d1)), paveTile).applyMatrix4(frame));
+      }
+    }
+    const streetMerged = mergeGeometries(streetGeos, false);
+    for (const g of streetGeos) g.dispose();
+    if (streetMerged) {
+      const streetMesh = new THREE.Mesh(streetMerged, m.pave);
+      streetMesh.name = 'wilson-arch-street-paving';
+      streetMesh.castShadow = false;
+      streetMesh.receiveShadow = true;
+      tagSource(streetMesh, 'wilsons_arch_excavations');
+      w.solids.add(streetMesh);
+    }
+
     const [pitch, span, start, count] = [25.5, 9.5, firstSpan, 20];
     const deckEnd = start + pitch * count;
     f.box(m.pave, -half, half, -0.5, 0, -6.2, deckEnd + 14);
@@ -9860,6 +9959,23 @@ function shushanGate(
     sf.box(trim, 6.0, 10.5, 0.02, 1.85, 11.2, 12.2);
     // Flanking bridgehead piers marking the axial z = 0 Parah Adumah causeway opening
     for (const s of signs) sf.box(trim, s * 6.3 - 0.55, s * 6.3 + 0.55, 0.02, 2.35, 11.0, 12.4);
+    // Finished Herodian bridgehead masonry coping, stepped corbels, corner quoins & string courses
+    // on the east pier face (kept strictly below y = -1.05 across u = -6..+6 so the Parah Adumah viaduct
+    // seats cleanly with zero z-fighting, while reading as an intentional bridgehead pier outside the event).
+    sf.box(trim, -10.45, -6.15, -1.15, -0.3, 12.0, 12.65);
+    sf.box(trim, 6.15, 10.2, -1.15, -0.3, 12.0, 12.65);
+    sf.box(trim, -6.2, 6.2, -1.85, -1.05, 12.0, 12.58);
+    for (const cu of [-5.2, -2.0, 2.0, 5.2]) {
+      sf.box(trim, cu - 0.45, cu + 0.45, -2.55, -1.85, 12.0, 12.55);
+      sf.box(trim, cu - 0.4, cu + 0.4, -3.2, -2.55, 12.0, 12.38);
+      sf.box(trim, cu - 0.35, cu + 0.35, -3.85, -3.2, 12.0, 12.22);
+    }
+    sf.box(trim, -10.2, -8.4, -20.0, -1.15, 12.0, 12.42);
+    sf.box(trim, 8.4, 10.0, -20.0, -1.15, 12.0, 12.42);
+    sf.box(trim, -10.55, 10.2, -10.2, -9.2, 12.0, 12.55);
+    sf.box(trim, -10.55, -9.95, -10.2, -9.2, 0, 12.55);
+    sf.box(trim, -10.65, 10.2, -21.0, -19.8, 12.0, 12.7);
+    sf.box(trim, -10.65, -9.95, -21.0, -19.8, 0, 12.7);
     // Stepped Kidron descent north of the z = 0 Parah Adumah axis (u = +10..+22 is north in East-facing Face),
     // descending all the way into the Kidron Valley slope with grounded masonry skirts so zero treads float!
     const steps = 44;
