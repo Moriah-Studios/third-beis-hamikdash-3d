@@ -976,23 +976,6 @@ function buildHarpProp(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Silver Chatzotzrah reusing the sculpted shaft, flared bell & torus rim geometry of buildLipTrumpetProp. */
-function buildTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
-  const g = new THREE.Group();
-  const shaft = new THREE.Mesh(geo.cyl(0.024, 0.013, 0.50, 10), mats.silver);
-  shaft.rotation.x = Math.PI / 2;
-  shaft.position.set(0, 0, 0.25);
-  const bell = new THREE.Mesh(geo.cyl(0.082, 0.024, 0.15, 12), mats.silver);
-  bell.rotation.x = Math.PI / 2;
-  bell.position.set(0, 0, 0.57);
-  const rim = new THREE.Mesh(geo.torus(0.08, 0.008, 6, 14), mats.silver);
-  rim.position.set(0, 0, 0.645);
-  g.add(shaft, bell, rim);
-  g.position.set(0, 0.10, 0.04);
-  g.rotation.x = -0.14;
-  return g;
-}
-
 /** Lip-aligned silver Chatzotzrah mounted on the trumpeter's head bone so the mouthpiece meets his lips. */
 function buildLipTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
@@ -2047,7 +2030,8 @@ export function createStoryStage(): StoryStageController {
       }
       for (let i = 0; i < 4; i++) {
         const lev = place('levi_choir', 6, -11 + i * 7.2, -40, 0, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', { fixedY: 0.06 });
-        lev.handHold.add(i % 2 === 0 ? buildHarpProp(mats, geo) : buildTrumpetProp(mats, geo));
+        if (i % 2 === 0) lev.handHold.add(buildHarpProp(mats, geo));
+        else lev.head.add(buildLipTrumpetProp(mats, geo));
       }
       return;
     }
@@ -2637,7 +2621,8 @@ export function createStoryStage(): StoryStageController {
         const lev = place('levi_choir', lx, lz, 20, 2, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', {
           label: i === 0 ? { en: 'Levitical Choir (Psalm 30)', he: 'מקהלת הלוויים (תהילים ל׳)' } : undefined,
         });
-        lev.handHold.add(i % 2 === 0 ? buildHarpProp(mats, geo) : buildTrumpetProp(mats, geo));
+        if (i % 2 === 0) lev.handHold.add(buildHarpProp(mats, geo));
+        else lev.head.add(buildLipTrumpetProp(mats, geo));
       }
       return;
     }
@@ -2860,7 +2845,7 @@ export function createStoryStage(): StoryStageController {
           fixedY: 0,
           label: i === 0 ? { en: 'Kohanim Sounding Silver Chatzotzros', he: 'הכהנים תוקעים בחצוצרות הכסף' } : undefined,
         });
-        k.handHold.add(buildTrumpetProp(mats, geo));
+        k.head.add(buildLipTrumpetProp(mats, geo));
       }
       fxUpdate = (elapsed) => {
         for (const ring of rings) {
@@ -2973,7 +2958,7 @@ export function createStoryStage(): StoryStageController {
           label: idx === 0 ? { en: 'Trumpeters at Sha’ar HaMayim', he: 'תוקעי החצוצרות בשער המים' } : undefined,
           fixedY: 16.04,
         });
-        tr.handHold.add(buildTrumpetProp(mats, geo));
+        tr.head.add(buildLipTrumpetProp(mats, geo));
       }
 
       // Joyful Sukkos pilgrims lining both sides of the procession waving lulavim & golden esrogim!
@@ -3104,19 +3089,58 @@ export function createStoryStage(): StoryStageController {
       });
 
       // 18 pilgrims in the open Azarah SW of the Mizbeach hurling golden esrogim upward!
-      // The Kevesh side ramp lifts the surface to about 16.8 near x -28..-25 at z 20–27, so the pilgrims keep to the flat court beside it
-      // (probed with WalkGround) and each takes his height from the real surface instead of a fixed 16.04.
+      // Kept clear of the Kevesh side ramp, the Kiyor basin (-35, 16.5), its Muchni wheel (-38, 16.5),
+      // and the wash-south Kohen (-35, 19.6); each takes his height from the real surface via WalkGround.
       const throwSpots: readonly [number, number][] = [
-        [-36.5, 19.5], [-33.5, 20.0], [-30.5, 20.5], [-39.5, 21.5], [-24.5, 20.5], [-22.8, 22.0],
+        [-38.2, 21.8], [-32.5, 21.8], [-30.5, 20.5], [-40.8, 22.4], [-24.5, 20.5], [-22.8, 22.0],
         [-37.5, 23.5], [-34.5, 24.0], [-31.5, 25.5], [-28.5, 24.5], [-40.5, 25.5], [-23.2, 26.0],
         [-36.5, 28.0], [-33.0, 28.5], [-29.5, 29.0], [-26.5, 29.0], [-34.5, 32.5], [-29.0, 33.0],
       ];
-      const throwers = throwSpots.map(([px, pz], i) =>
-        place('pilgrim_herodian', px, pz, -25.0, 12.0, 'hurl_esrog', {
+      // Second Temple Judean wool/linen mantle dyes so pilgrims read distinctly from pure-white Kohanim.
+      const PILGRIM_DYE_TINTS: readonly [number, number, number][] = [
+        [0.74, 0.62, 0.48], // muted warm earth / sandstone
+        [0.92, 0.88, 0.78], // unbleached cream
+        [0.54, 0.59, 0.67], // muted slate blue-grey
+        [0.82, 0.68, 0.44], // soft Judean ochre
+        [0.58, 0.63, 0.48], // quiet olive drab
+        [0.70, 0.52, 0.44], // dusty terracotta clay
+      ];
+      const dyedClothGeos = new Map<string, THREE.BufferGeometry>();
+      const applyPilgrimDye = (rig: StoryActorRig, idx: number): void => {
+        const tint = PILGRIM_DYE_TINTS[idx % PILGRIM_DYE_TINTS.length]!;
+        rig.root.traverse((obj) => {
+          if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== humanBank.clothMat) return;
+          const srcGeo = obj.geometry;
+          const colorAttr = srcGeo.getAttribute('color');
+          if (!colorAttr) return;
+          const key = `${srcGeo.uuid}:${idx % PILGRIM_DYE_TINTS.length}`;
+          let dyed = dyedClothGeos.get(key);
+          if (!dyed) {
+            const cloned = srcGeo.clone();
+            const c = cloned.getAttribute('color') as THREE.BufferAttribute;
+            for (let k = 0; k < c.count; k++) {
+              const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
+              // Tint only neutral bright linen/mantle vertices; leave skin, beards, leather & dyed stripes intact.
+              if (b > 0.42 && g > 0.50 && r > 0.52 && (r - b) < 0.28) {
+                c.setXYZ(k, r * tint[0], g * tint[1], b * tint[2]);
+              }
+            }
+            c.needsUpdate = true;
+            dyedClothGeos.set(key, cloned);
+            addCleanup(() => cloned.dispose());
+            dyed = cloned;
+          }
+          obj.geometry = dyed;
+        });
+      };
+      const throwers = throwSpots.map(([px, pz], i) => {
+        const rig = place('pilgrim_herodian', px, pz, -25.0, 12.0, 'hurl_esrog', {
           label: i === 2 ? { en: 'Pilgrims Hurling Esrogim', he: 'עולי הרגל רוגמים באתרוגים' } : undefined,
           phase: i * 0.43,
-        }),
-      );
+        });
+        applyPilgrimDye(rig, i);
+        return rig;
+      });
       // 1 InstancedMesh for all 18 green lulavim held in their left hands
       const { lulavInst, updateProps } = buildInstancedCrowdProps(mats, geo, throwers, false);
       group.add(lulavInst);
@@ -3496,14 +3520,21 @@ export function createStoryStage(): StoryStageController {
       const dancers: readonly [number, number][] = [
         [77, -6], [77, 6], [73, 0], [82, 0], [92, -5], [92, 5],
       ];
+      const heldTorches: { hand: THREE.Group; torch: THREE.Group }[] = [];
       for (const [dx, dz] of dancers) {
         const p = place('pilgrim_herodian', dx, dz, 77, 0, 'cheer', { fixedY: 6.04 });
         const torch = buildFlamingTorchProp(mats, geo);
+        torch.group.rotation.x = Math.PI;
         p.handHold.add(torch.group);
+        heldTorches.push({ hand: p.handHold, torch: torch.group });
         allFlames.push(torch.flame);
       }
 
       fxUpdate = (elapsed) => {
+        for (const { hand, torch } of heldTorches) {
+          hand.getWorldQuaternion(_qHand);
+          torch.quaternion.copy(_qHand).invert();
+        }
         for (let i = 0; i < allFlames.length; i++) {
           const f = allFlames[i]!;
           const pulse = 0.88 + 0.24 * Math.sin(elapsed * 8.5 + i * 1.7);
@@ -3531,6 +3562,7 @@ export function createStoryStage(): StoryStageController {
         [74, -8.5], [79, -9.2], [84, -7.8], [74, 8.5], [79, 9.2], [84, 7.8],
       ];
       const staticFlames: THREE.Object3D[] = [...lampA.flames, ...lampB.flames];
+      const heldTorches: { hand: THREE.Group; torch: THREE.Group }[] = [];
       ringSpots.forEach(([rx, rz], idx) => {
         const sage = place('tanna_sage', rx, rz, 78, 0, idx % 3 === 1 ? 'speak_joy' : 'cheer', {
           label: idx === 0 ? { en: 'Chassidim & Men of Deeds', he: 'חסידים ואנשי מעשה מרקדים' } : undefined,
@@ -3538,7 +3570,9 @@ export function createStoryStage(): StoryStageController {
           fixedY: 6.04,
         });
         const tr = buildFlamingTorchProp(mats, geo);
+        tr.group.rotation.x = Math.PI;
         sage.handHold.add(tr.group);
+        heldTorches.push({ hand: sage.handHold, torch: tr.group });
         staticFlames.push(tr.flame);
       });
 
@@ -3576,6 +3610,10 @@ export function createStoryStage(): StoryStageController {
       const centerZ = 0;
 
       fxUpdate = (elapsed) => {
+        for (const { hand, torch } of heldTorches) {
+          hand.getWorldQuaternion(_qHand);
+          torch.quaternion.copy(_qHand).invert();
+        }
         for (let i = 0; i < staticFlames.length; i++) {
           const f = staticFlames[i]!;
           f.scale.setScalar(0.90 + 0.18 * Math.sin(elapsed * 8.2 + i * 1.4));
@@ -3632,9 +3670,7 @@ export function createStoryStage(): StoryStageController {
           });
           firstLabeled = true;
           if (playsTrumpet) {
-            const tr = buildTrumpetProp(mats, geo);
-            tr.rotation.x = Math.PI * 0.45;
-            levi.handHold.add(tr);
+            levi.head.add(buildLipTrumpetProp(mats, geo));
           } else {
             levi.handHold.add(buildHarpProp(mats, geo));
           }
@@ -3654,9 +3690,7 @@ export function createStoryStage(): StoryStageController {
           label: kz < 0 ? { en: 'Dawn Trumpets: “Our Eyes Are Unto Hashem!”', he: 'תקיעות השחר: ״אנו ליה וליה עינינו!״' } : undefined,
           fixedY: 6.04,
         });
-        const tr = buildTrumpetProp(mats, geo);
-        tr.rotation.x = Math.PI * 0.46;
-        k.handHold.add(tr);
+        k.head.add(buildLipTrumpetProp(mats, geo));
       }
       for (const [px, pz] of [[92, -6], [90, -2], [90, 2], [92, 6]] as const) {
         place('pilgrim_herodian', px, pz, 40, 0, 'pray_arms_up', { fixedY: 6.04 });
@@ -3811,11 +3845,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           label: lz === -7.2 ? { en: 'Levitical Orchestra & Hallel Choir', he: 'הלוויים בשירת ההלל' } : undefined,
         });
         if (lz < 0) levi.handHold.add(buildHarpProp(mats, geo));
-        else {
-          const tr = buildTrumpetProp(mats, geo);
-          tr.rotation.x = Math.PI * 0.45;
-          levi.handHold.add(tr);
-        }
+        else levi.head.add(buildLipTrumpetProp(mats, geo));
       }
       const celebrants: readonly [number, number][] = [
         [14.8, -8.4], [16.8, -5.6], [15.2, -2.8], [17.0, 0.2], [15.2, 3.0], [16.8, 5.8], [14.8, 8.6],
@@ -4026,11 +4056,12 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.head.rotation.z = Math.sin(t * 2.5) * 0.08;
           break;
         case 'blow_trumpet':
-          a.rightArm.rotation.x = -1.05;
-          a.rightForearm.rotation.x = -1.05;
-          a.leftArm.rotation.x = -0.85;
-          a.leftForearm.rotation.x = -0.9;
-          a.head.rotation.x = -0.18;
+          // Converged two-handed grip supporting the lip-aligned silver Chatzotzrah shaft.
+          a.rightArm.rotation.set(-1.70, 0, -0.20);
+          a.rightForearm.rotation.set(-1.45, 0, 0.65);
+          a.leftArm.rotation.set(-1.95, 0, 0.0);
+          a.leftForearm.rotation.set(-0.40, 0, -0.40);
+          a.head.rotation.x = -0.14;
           break;
         case 'carry_shoulder':
           a.rightArm.rotation.x = -1.25;

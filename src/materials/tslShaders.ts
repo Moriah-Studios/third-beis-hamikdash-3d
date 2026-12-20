@@ -2999,10 +2999,12 @@ export function createTslSceneBridge(options: {
       case 'people-of-the-service':
       case 'avodah-congregation':
       case 'festival-paint':
+      case 'festival-paint-beacon':
       case 'festival-card': {
         const time = bindUniform(meta?.uTime, 0);
         const cast = key === 'people-of-the-service';
-        const paint = key === 'festival-paint';
+        const warmBeacon = key === 'festival-paint-beacon';
+        const paint = key === 'festival-paint' || warmBeacon;
         const origin = matrix ? matrix.mul(vec4(0, 0, 0, 1)).xyz : vec3(0);
         const place = positionGeometry;
         mat.positionNode = Fn(() => {
@@ -3040,11 +3042,26 @@ export function createTslSceneBridge(options: {
           } else if (paint) {
             const simchah = bindUniform(meta?.uSimchah, 0);
             const n = normalize(normalView);
-            const rim = pow(float(1).sub(clamp(abs(dot(n, normalize(positionView.negate()))), 0, 1)), 1.8);
+            const viewDir = normalize(positionView.negate());
+            const rim = pow(float(1).sub(clamp(abs(dot(n, viewDir)), 0, 1)), 1.8);
             const upFill = clamp(n.y.mul(0.5).add(0.5), 0, 1);
-            mat.emissiveNode = vec3(1.0, 0.62, 0.20).mul(simchah).mul(float(0.28).add(upFill.mul(0.42)).add(rim.mul(0.55)));
+            let emissive = vec3(1.0, 0.62, 0.20).mul(simchah).mul(float(0.28).add(upFill.mul(0.42)).add(rim.mul(0.55)));
+            if (warmBeacon) {
+              const beaconRim = pow(float(1).sub(clamp(abs(dot(n, viewDir)), 0, 1)), 2.0);
+              emissive = emissive.add(
+                diffuseColor.rgb.mul(vec3(1.05, 0.62, 0.24)).mul(float(0.20).add(upFill.mul(0.48)).add(beaconRim.mul(0.55))),
+              );
+            }
+            mat.emissiveNode = emissive;
           }
         }
+        break;
+      }
+      case 'sukkos-warm-cloth': {
+        const n = normalize(normalView);
+        const rim = pow(float(1).sub(clamp(abs(dot(n, normalize(positionView.negate()))), 0, 1)), 2.0);
+        const upFill = clamp(n.y.mul(0.5).add(0.5), 0, 1);
+        mat.emissiveNode = diffuseColor.rgb.mul(vec3(0.95, 0.56, 0.22)).mul(float(0.12).add(upFill.mul(0.34)).add(rim.mul(0.42)));
         break;
       }
       case 'chanukah-warm-bounce':

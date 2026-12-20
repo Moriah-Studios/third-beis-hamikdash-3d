@@ -5311,7 +5311,7 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 
 /* Narration stays separate from the transport so a long passage can scroll. */
 .st-reading {
-  max-height: min(17dvh, 122px);
+  max-height: min(21dvh, 148px);
   overflow-y: auto;
   overscroll-behavior: contain;
   margin-bottom: 6px;

@@ -654,8 +654,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Mishnah Sukkah 5:4 · Sukkah 53a', he: 'משנה סוכה ה׳, ד׳ · סוכה נ״ג ע״א' },
         sourceId: 'sheni_ezras_nashim',
         glide: [
-          { t: 0, pos: [92, 10.6, 14], target: [78, 8.8, 0], fov: 46 },
-          { t: 11, pos: [89, 10.0, -12], target: [78, 9.0, 0], fov: 46 },
+          { t: 0, pos: [95.0, 11.4, 16.0], target: [77.5, 10.2, 0], fov: 50 },
+          { t: 11, pos: [92.5, 11.0, -14.5], target: [77.5, 10.2, 0], fov: 50 },
         ],
       },
       {
