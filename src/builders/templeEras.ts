@@ -1159,14 +1159,27 @@ function coalesceStaticSolids(
       if (trianglesOf(coarseGeo) < mergedTris * 0.85 && coarseGeo.getAttribute('position')?.count) {
         coarseGeo.computeBoundingBox();
         coarseGeo.computeBoundingSphere();
+        // `simplifyGeometry` re-indexes/decimates faces so per-face `Merged` spans no longer align at >= 210 m;
+        // attribute the far LOD mesh to the dominant (largest face count) source span instead of the first entry.
+        let dominantSource = firstSource;
+        let dominantCount = -1;
+        let prevEnd = 0;
+        for (const span of spans) {
+          const spanCount = span.end - prevEnd;
+          prevEnd = span.end;
+          if (span.source && spanCount > dominantCount) {
+            dominantCount = spanCount;
+            dominantSource = span.source;
+          }
+        }
         const coarseMesh = new THREE.Mesh(coarseGeo, mat);
         coarseMesh.name = `${out.name}-far`;
         coarseMesh.receiveShadow = receive;
         coarseMesh.castShadow = false;
-        if (firstSource) tagSource(coarseMesh, firstSource);
+        if (dominantSource) tagSource(coarseMesh, dominantSource);
         const lod = new THREE.LOD();
         lod.name = out.name;
-        if (firstSource) tagSource(lod, firstSource);
+        if (dominantSource) tagSource(lod, dominantSource);
         lod.addLevel(out, 0);
         lod.addLevel(coarseMesh, 210);
         target.add(lod);
@@ -3564,10 +3577,15 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
       }, { outward: v3(face, 0, 0) });
       w.kit.add(face > 0 ? mat : w.m.tapestryBack, sheet.build(), false);
     }
-    // The cord that holds the folds back (only when the curtain is parted open).
+    // The cord and jamb anchor ring that hold the folds back (only when the curtain is parted open).
     if (open > 0.01) {
       const y = y0 + (y1 - y0) * 0.38;
-      w.kit.rod(w.m.gold, [x + depth * 0.7, y, z0 + s * (open - 0.06)], [x + depth * 0.7, y + 0.5, z0 + s * half], 0.05, 6);
+      const innerZ = z0 + s * (open + 0.08);
+      const jambZ = z0 + s * half;
+      const faceX = x + depth * 0.56;
+      w.kit.rod(w.m.gold, [faceX, y, innerZ], [x, y + 0.38, jambZ], 0.048, 6);
+      w.kit.add(w.m.gold, new THREE.TorusGeometry(0.14, 0.032, 6, 12).rotateY(Math.PI / 2).translate(x, y + 0.38, jambZ - s * 0.04), false);
+      w.kit.add(w.m.gold, new THREE.TorusGeometry(0.12, 0.028, 6, 10).rotateY(Math.PI / 2).translate(faceX, y, innerZ), false);
     }
   }
 }
@@ -6664,7 +6682,9 @@ function buildEzra(store: Store): BuiltEra {
   // --- The mount: earth, with flat stones only round the Azarah and on the ways. No stoas and no marble yet ----
   w.about('herod_vs_ezra_renovation', () => {
     oldMount(w, [wx0 - 12, wx1 + 26, -wz - 12, wz + 12]);
-    // The Soreg was a lattice of wooden slats, as Rabbi Ovadyah of Bartenura explains it.
+  });
+  // The Soreg was a lattice of wooden slats, as Rabbi Ovadyah of Bartenura explains it.
+  w.about('sheni_soreg_chel', () => {
     soreg(w, wx0 - 9, wx1 + 14, -wz - 9, wz + 9, { mat: m.cedar, mesh: 1.2, bar: 0.07, post: 0.28, breaches: 'none' });
   });
 
@@ -6718,8 +6738,10 @@ function buildEzra(store: Store): BuiltEra {
   for (const s of signs) w.person(`usher-${s}`, [nz.x1 - 3.4, lv.nashim + 0.04, s * 7.4], WEST);
 
   // --- Fifteen semicircular steps to the eastern gate of the Azarah --------------------------------
-  w.about('herod_vs_ezra_renovation', () => {
+  w.about('sheni_nikanor_fifteen_steps', () => {
     fifteenSteps(k, m.ashlar, m.ashlar, nz.x0, lv.nashim);
+  });
+  w.about('herod_vs_ezra_renovation', () => {
     k.wall(m.old, 'z', -wz, wz, az.x1, nz.x0, 0, lv.yisrael + 16, [{ a: -5, b: 5, y0: lv.yisrael - 0.45, y1: lv.yisrael + gateH }]);
     k.slab(m.ashlar, az.x1 - 0.3, nz.x0 + 0.3, lv.yisrael + 16, lv.yisrael + 16.6, -wz - 0.3, wz + 0.3);
     k.slab(m.old, az.x1, nz.x0, lv.yisrael - 0.45, lv.yisrael + 0.04, -5, 5);
@@ -6743,8 +6765,10 @@ function buildEzra(store: Store): BuiltEra {
   });
 
   // --- The Azarah ------------------------------------------------------------------------------
-  w.about('herod_vs_ezra_renovation', () => {
+  w.about('azarah_amah_channel', () => {
     azarahAmahChannel(w, az.x0, wx0, HALF, wz, lv.kohanim, court, m.old, m.old, false);
+  });
+  w.about('herod_vs_ezra_renovation', () => {
     const yisSub = lv.yisrael - 0.45;
     k.slab(m.old, 14, az.x1, 0, yisSub, -HALF, HALF);
     for (const s of signs) k.slab(m.old, 14, az.x1, 0, lv.yisrael, s < 0 ? -wz : HALF, s < 0 ? -HALF : wz);
@@ -10849,6 +10873,8 @@ function buildSheni(store: Store): BuiltEra {
     stoas(w);
     w.about('herod_vs_ezra_renovation', () => {
       royalStoa(w);
+    });
+    w.about('herodian_retaining_enclosure', () => {
       antonia(w);
     });
     w.about('sheni_chuldah_gates', () => {

@@ -3172,7 +3172,9 @@ async function checkPass34(vite) {
   assert.ok(hydrateIdx > 0 && buildErasIdx > hydrateIdx,
     'main.ts must call kohanim.hydrateStations before buildTempleEras');
   assert.ok(mainSrc.includes('const storyHiddenDeckObjects = new Map<THREE.Object3D, boolean>();')
-    && mainSrc.includes("const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser'] as const;")
+    && mainSrc.includes('const STORY_HIDDEN_DECK_NAMES = [')
+    && mainSrc.includes("'approach-terrace'")
+    && mainSrc.includes("'platform-deck'")
     && mainSrc.includes("setStationHidden?.('har_sanhedrin_71'")
     && mainSrc.includes('let storyHoldingGadol = false;')
     && mainSrc.includes('const createPreAudioContext = (): AudioContext | undefined =>'),
@@ -3375,7 +3377,8 @@ async function checkPass36(vite) {
 
   // 3. Track 36B: main.ts STORY_HIDDEN_DECK_NAMES + deferredEraUi, templeEras.ts userData.storyHidden guards, dimensions.ts [47, 15, 1], flythrough.ts > 120 snap
   const mainSrc = read('src/main.ts');
-  assert.ok(mainSrc.includes("const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser'] as const;")
+  assert.ok(mainSrc.includes("'platform-riser'")
+    && mainSrc.includes('STORY_HIDDEN_DECK_NAMES')
     && mainSrc.includes('let deferredEraUi = false;')
     && mainSrc.includes('deferredEraUi = true;'),
     'main.ts must include platform-riser in STORY_HIDDEN_DECK_NAMES and defer era UI switch with deferredEraUi');
@@ -3425,6 +3428,117 @@ async function checkPass36(vite) {
   }
   assert.ok(vite, 'vite server required');
   console.log('  PASS  Safari 3e8c280 guards intact in scene.ts');
+}
+
+async function checkPass37(vite) {
+  console.log('\nPass #37 Crosshair Picking, WebGPU TSL Sync, Natural Hilltop Stories, Hero PBR/Architectural Upgrades & EN/HE Parity');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Chanukah Menorah typo/parity & Nikanor Gate title parity
+  const storiesSrc = read('src/data/stories.ts');
+  const stageSrc = read('src/builders/storyStage.ts');
+  const laterStoriesSrc = read('src/data/storiesExtraLater.ts');
+  assert.ok(!storiesSrc.includes('בבעץ') && storiesSrc.includes('בבדיל') && storiesSrc.includes('overlaid with tin'),
+    'src/data/stories.ts must fix בבעץ typo to בבדיל and preserve EN tin parity');
+  assert.ok(!stageSrc.includes('מחופים בעץ') && stageSrc.includes('מחופים בבדיל')
+    && stageSrc.includes('Overlaid with Tin')
+    && stageSrc.includes("mat.userData.tsl = { kind: 'story-fresnel-glow' };"),
+    'src/builders/storyStage.ts must fix Chanukah Menorah tin/בבדיל parity and tag story-fresnel-glow for TSL');
+  assert.ok(laterStoriesSrc.includes('A Bronze Glow Like Gold Across the Courts')
+    && laterStoriesSrc.includes('זוהר הנחושת כזהב מול ההיכל'),
+    'src/data/storiesExtraLater.ts must align bronze-like-gold Nikanor Gate title in EN and HE');
+  console.log('  PASS  Chanukah Menorah tin/בבדיל parity, zero בבעץ typo & Nikanor Gate EN/HE title alignment');
+
+  // 2. SourcePicker ignores sunbeams & additive depthWrite:false effects; beams moved off Heichal group
+  const pickerSrc = read('src/engine/sourcePicker.ts');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(pickerSrc.includes('function isAdditiveLightEffect(')
+    && pickerSrc.includes('!material.depthWrite')
+    && pickerSrc.includes('material.blending === THREE.AdditiveBlending')
+    && pickerSrc.includes('if (mesh.userData?.sunbeamMaterial) return true;'),
+    'src/engine/sourcePicker.ts must skip sunbeamMaterial and additive depthWrite:false effects');
+  assert.ok(archSrc.includes('group.add(beams);')
+    && archSrc.includes("innerArea('Heichal', 'heichal', buildHeichal, EXTERIOR_INNER_MATS);")
+    && !archSrc.includes('function buildHeichal(kit: Kit, beams:'),
+    'src/builders/templeArchitecture.ts must keep sunbeam shafts off the tagged Heichal group');
+  console.log('  PASS  SourcePicker skips sunbeam/additive effects & beams moved off Heichal group');
+
+  // 3. Natural hilltop mountMode='none' & STORY_HIDDEN_DECK_NAMES for pre-Temple / ruin stories
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes("const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser', 'retaining-walls', 'west-approach-bridge'] as const;")
+    && mainSrc.includes("const mountMode = today === 'present_only' || storyHidingTemple ? 'none' : useHerodianMount ? 'herodian' : 'square';")
+    && mainSrc.includes('engine.terrain?.setWestBridgeVisible(!storyHidingTemple && era === \'bayis_shlishi\' && !existingPlatformOn);')
+    && mainSrc.includes('existingPlatform?.setVisible(era === \'bayis_shlishi\' && existingPlatformOn && today !== \'present_only\' && !storyHidingTemple);'),
+    'src/main.ts must hide retaining-walls/west-approach-bridge and set mountMode=\'none\' when storyHidingTemple is active');
+  console.log('  PASS  main.ts retaining-walls, west-approach-bridge & mountMode=none on storyHidingTemple');
+
+  // 4. WebGPU TSL parity: sacred glow halo, story Fresnel glow, modern night clamp/window dots, 3-octave smoke heap & CustomBlending soot
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(tslSrc.includes('const createSacredGlowHaloMaterial =')
+    && tslSrc.includes('const createStoryFresnelGlowMaterial =')
+    && tslSrc.includes('nodeMat = createSacredGlowHaloMaterial(sm);')
+    && tslSrc.includes('nodeMat = createStoryFresnelGlowMaterial(sm);'),
+    'src/materials/tslShaders.ts must bridge createSacredGlowHaloMaterial and createStoryFresnelGlowMaterial');
+  const modernWallBlock = tslSrc.match(/case 'modern-aerial-wall': \{[\s\S]*?\n      \}/);
+  const modernRoofBlock = tslSrc.match(/case 'modern-aerial-roof': \{[\s\S]*?\n      \}/);
+  assert.ok(modernRoofBlock && modernRoofBlock[0].includes('fogColorNode.mul(0.10)')
+    && modernWallBlock && modernWallBlock[0].includes('fogColorNode.mul(0.10)')
+    && modernWallBlock[0].includes('winGain')
+    && modernWallBlock[0].includes('vec3(1.0, 0.58, 0.18)'),
+    'src/materials/tslShaders.ts must apply fogColor night clamp to modern-aerial-roof/wall and amber window dots to modern-aerial-wall');
+  const smokeBlock = tslSrc.match(/const createSmokePillarMaterial =[\s\S]*?\n  \};/);
+  const sootBlock = tslSrc.match(/const createSootMaterial =[\s\S]*?\n  \};/);
+  assert.ok(smokeBlock && smokeBlock[0].includes('const heap = (q: Node<\'vec3\'>) =>')
+    && smokeBlock[0].includes('sampleNoise3(q2).mul(0.30)')
+    && smokeBlock[0].includes('THREE.CustomBlending'),
+    'src/materials/tslShaders.ts createSmokePillarMaterial must include 3-octave heap() and CustomBlending');
+  assert.ok(sootBlock && sootBlock[0].includes('THREE.CustomBlending')
+    && sootBlock[0].includes('soot.rgb.mul(soot.a)'),
+    'src/materials/tslShaders.ts createSootMaterial must handle CustomBlending premultiplied soot');
+  console.log('  PASS  tslShaders.ts sacred halo, Fresnel glow, modern night clamp/windows, 3-octave heap & CustomBlending soot');
+
+  // 5. Hero craft PBR/architectural upgrades & fine picking spans + Safari 3e8c280 guards
+  assert.ok(archSrc.includes("copy.normalMap = mat === 'inFloor' ? null : source.normalMap;")
+    && archSrc.includes('inFloor: { shade: 0.84, rough: 0.68, tint: [1, 0.94, 0.82] },'),
+    'src/builders/templeArchitecture.ts must preserve inFloor.normalMap = null and set inFloor rough: 0.68');
+  const texSrc = read('src/materials/textures.ts');
+  assert.ok(texSrc.includes('metal: 0.97, rough: 0.2, cells: 38, dent: 0.2, patinaAmount: 0.28, seed: 61,')
+    && texSrc.includes("const base = hex('#C4B396');")
+    && texSrc.includes("const ochre = hex('#AB8E64');"),
+    'src/materials/textures.ts must set pureGold dent: 0.2 and warm shtiyahPainter limestone palette');
+  const vesselSrc = read('src/builders/sacredVessels.ts');
+  assert.ok(vesselSrc.includes("lidGold.name = 'Kapores gold'")
+    && vesselSrc.includes("name: 'Mateh Aharon olivewood'")
+    && vesselSrc.includes("name: 'Mateh Aharon almond blossom'")
+    && vesselSrc.includes("name: 'hero-vessel-contact-ao'")
+    && vesselSrc.includes('premultipliedAlpha: true')
+    && vesselSrc.includes('toneMapped: false'),
+    'src/builders/sacredVessels.ts must upgrade Kapores gold, Mateh Aharon warm olivewood/blossom materials, and un-tonemapped premultiplied hero-vessel-contact-ao');
+  const platSrc = read('src/builders/existingPlatform.ts');
+  assert.ok(platSrc.includes('class SpanMesh extends THREE.Mesh')
+    && platSrc.includes("markSource('wilsons_arch_excavations');")
+    && platSrc.includes("markSource('robinsons_arch_excavations');"),
+    'src/builders/existingPlatform.ts must use SpanMesh for per-span Wilson/Robinson Arch picking');
+  const pdSrc = read('src/builders/presentDayMount.ts');
+  assert.ok(pdSrc.includes("Robinson's Arch: coursed ASHLAR voussoir blocks")
+    && pdSrc.includes('X-diagonal timber cross-braces stiffening each bent'),
+    'src/builders/presentDayMount.ts must include coursed Robinson Arch voussoirs and X-braced Mughrabi piers');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('The cord and jamb anchor ring that hold the folds back')
+    && erasSrc.includes('new THREE.TorusGeometry(0.14, 0.032, 6, 12).rotateY(Math.PI / 2).translate(x, y + 0.38, jambZ - s * 0.04)'),
+    'src/builders/templeEras.ts drape() must include jamb-anchored torus ring clamps');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes('interface CitySourceSpan')
+    && citySrc.includes('const stashSpan = (')
+    && citySrc.includes("stashSpan(stone, southStone, 'pilgrimage_road_measures');")
+    && citySrc.includes("stashSpan(stone, eastNorthStone, 'kidron_tombs');"),
+    'src/builders/jerusalemCity.ts must preserve fine CitySourceSpan picking attribution');
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  assert.ok(vite, 'vite server required');
+  console.log('  PASS  Hero craft PBR/architecture, SpanMesh/CitySourceSpan picking, drape ring clamps & Safari 3e8c280 guards');
 }
 
 async function checkPass21(vite) {
@@ -3514,8 +3628,8 @@ async function checkPass21(vite) {
   const bridgeCalls = [...mainSrc.matchAll(/setWestBridgeVisible\(([^)]*)\)/g)].map((m) => m[1].trim());
   assert.ok(bridgeCalls.length >= 3, `Expected >=3 setWestBridgeVisible calls in src/main.ts, got ${bridgeCalls.length}`);
   for (const arg of bridgeCalls) {
-    assert.match(arg, /^(?:startEra|era) === 'bayis_shlishi' && !existingPlatformOn$/,
-      `setWestBridgeVisible must be gated to bayis_shlishi && !existingPlatformOn, got: ${arg}`);
+    assert.match(arg, /^(?:!storyHidingTemple && )?(?:startEra|era) === 'bayis_shlishi' && !existingPlatformOn$/,
+      `setWestBridgeVisible must be gated to bayis_shlishi && !existingPlatformOn (and hidden during storyHidingTemple), got: ${arg}`);
   }
   console.log('  PASS  Pass #21C visual/UI regression checks (Mughrabi ramp, olive trunks, NormalBlending rings, What\'s New modal, mobile Hebrew tabs, presentOnlyTitle, west bridge gating)');
 }
@@ -4563,6 +4677,7 @@ async function main() {
     await checkPass34(vite);
     await checkPass35(vite);
     await checkPass36(vite);
+    await checkPass37(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

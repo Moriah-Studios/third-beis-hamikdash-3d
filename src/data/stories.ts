@@ -719,7 +719,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         title: { en: 'Seven Iron Spits & One Sealed Cruse of Pure Oil', he: 'שבעה שפודין של ברזל ופך אחד חתום בחותמו של כהן גדול' },
         narration: {
           en: 'With the golden Menorah plundered, the Chashmonaim fashion a seven-branched Menorah from iron spits overlaid with tin. Searching the darkened Heichal, they uncover a single untouched cruse of pure olive oil still bearing the intact seal of the Kohen Gadol.',
-          he: 'משנבזזה מנורת הזהב עושים החשמונאים מנורה משבעה שפודין של ברזל ומחפים אותם בבעץ — ובדקו בהיכל ומצאו פך אחד של שמן טהור המונח בחותמו של כהן גדול.',
+          he: 'משנבזזה מנורת הזהב עושים החשמונאים מנורה משבעה שפודין של ברזל ומחפים אותם בבדיל — ובדקו בהיכל ומצאו פך אחד של שמן טהור המונח בחותמו של כהן גדול.',
         },
         citation: { en: 'Shabbos 21b · Rosh Hashanah 24b · Menachos 28b', he: 'שבת כ״א ע״ב · ראש השנה כ״ד ע״ב · מנחות כ״ח ע״ב' },
         sourceId: 'menorah',

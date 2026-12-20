@@ -2572,9 +2572,10 @@ export function buildJerusalemCity(
   function buildHerodianDetails() {
     const stone: THREE.BufferGeometry[] = [];
     const water: THREE.BufferGeometry[] = [];
-    const southStone: THREE.BufferGeometry[] = [];
-    const westStone: THREE.BufferGeometry[] = [];
-    const eastNorthStone: THREE.BufferGeometry[] = [];
+    type StoneSpanEntry = { parts: THREE.BufferGeometry[]; source: string };
+    const southStone: StoneSpanEntry[] = [];
+    const westStone: StoneSpanEntry[] = [];
+    const eastNorthStone: StoneSpanEntry[] = [];
     const allWater: THREE.BufferGeometry[] = [];
     const allOpenings: THREE.BufferGeometry[] = [];
     const tile = TILE_METERS.jerusalemLimestone;
@@ -2596,6 +2597,11 @@ export function buildJerusalemCity(
     const stash = (src: THREE.BufferGeometry[], dst: THREE.BufferGeometry[]) => {
       if (!src.length) return;
       dst.push(...src);
+      src.length = 0;
+    };
+    const stashSpan = (src: THREE.BufferGeometry[], dst: StoneSpanEntry[], source: string) => {
+      if (!src.length) return;
+      dst.push({ parts: [...src], source });
       src.length = 0;
     };
     // A level court must clear the uphill rock as well as meet the downhill
@@ -2664,7 +2670,7 @@ export function buildJerusalemCity(
       }
     });
     stash(slots, allOpenings);
-    stash(stone, southStone);
+    stashSpan(stone, southStone, 'pilgrimage_road_measures');
 
     // IAA 25046: Stepped pink-limestone (mizzi ahmar) announcement podium on the east edge
     // of the 1-to-1 Pilgrimage Road immediately north of the Lower Plaza ([-115.0, 588.0] m).
@@ -2715,7 +2721,7 @@ export function buildJerusalemCity(
       for (const s of [-1, 1]) block(springX + s * 0.82, start + run / 2, 0.24, run, y - 0.22, y + 0.24);
       start = end;
     }
-    stash(stone, southStone);
+    stashSpan(stone, southStone, 'shiloach_pilgrimage');
     stash(water, allWater);
 
     // Open-Sky Struthion Pool (Josephus, Wars 5.11.4): NW of Antonia Fortress ([-233.6, -250.5] m).
@@ -2832,7 +2838,7 @@ export function buildJerusalemCity(
       for (const x of [-439.25, -428.75]) block(x, z, 0.5, 0.5, bed, y + 0.56);
     }
     block(-435.25, 49, 8.5, 12, terrainHeightAt(-435.25, 49) - 6, plaza);
-    stash(stone, westStone);
+    stashSpan(stone, westStone, 'upper_city_houses');
     stash(openings, allOpenings);
     flushColumns('upper_city_houses');
     batch('upper-city-hipped-wings', 'upper_city_houses', hipRoofGeo!, roofMat!, roofs, [0xa95838, 0xb87642, 0xcbb696]);
@@ -2898,7 +2904,7 @@ export function buildJerusalemCity(
         for (let i = 0; i < 8; i++) dressed(new THREE.ShapeGeometry(petal).scale(r, r, 1)
           .rotateZ(i * Math.PI / 4).rotateX(-Math.PI / 2).translate(x + cx, floor + 0.015, z + cz), inlay);
       }
-      stash(stone, westStone);
+      stashSpan(stone, westStone, 'upper_city_houses');
       stash(inlay, allOpenings);
       stash(water, allWater);
     }
@@ -2918,7 +2924,7 @@ export function buildJerusalemCity(
     channel(0, 0.84, -0.31, 0.08);
     for (const s of [-1, 1]) channel(s * 0.35, 0.14, 0.08, 0.41);
     channel(0, 0.56, 0.08, 0.32, water);
-    stash(stone, westStone);
+    stashSpan(stone, westStone, 'eitam_lower_aqueduct');
     stash(water, allWater);
 
     // Josephus, War 5.4.3 — Hippicus, Phasael and Mariamne. Width and
@@ -2943,7 +2949,7 @@ export function buildJerusalemCity(
         }
       }
     }
-    stash(stone, westStone);
+    stashSpan(stone, westStone, 'jerusalem_citadel_reservoirs');
     stash(openings, allOpenings);
 
     // Kidron, west-facing facades. Traditional monument names identify
@@ -2982,7 +2988,7 @@ export function buildJerusalemCity(
     block(284, 146, 6, 14, porch + 3, porch + 3.95);
     block(286, 146, 10, 14, porch + 3.95, rock + 15);
     block(281, 146, 0.6, 14.2, porch + 3.64, porch + 3.95);
-    stash(stone, eastNorthStone);
+    stashSpan(stone, eastNorthStone, 'kidron_tombs');
     stash(openings, allOpenings);
     flushColumns('kidron_tombs');
     if (typeof document !== 'undefined') {
@@ -3028,7 +3034,7 @@ export function buildJerusalemCity(
       block(66 + side * 40.75, -297, 2.9, 36.6, bed + 1.65, bed + 1.96);
     }
     for (let i = 0; i < 8; i++) block(66, -278.8 - i * 0.6, 12, 0.6, bed, bed + 1.8 - 0.2 * i);
-    stash(stone, eastNorthStone);
+    stashSpan(stone, eastNorthStone, 'jerusalem_citadel_reservoirs');
     stash(water, allWater);
 
     // Aliyah laregel camps below the olive terraces. One linen prototype
@@ -3058,7 +3064,7 @@ export function buildJerusalemCity(
     section.closePath();
     const linen = own(new THREE.ExtrudeGeometry(section, { depth: 5.4, bevelEnabled: false }).translate(0, 0, -2.7));
     batch('pilgrim-linen-tents', 'jerusalem_citadel_reservoirs', linen, roofMat!, tents, [0xf2d6a6, 0xf7e9cc, 0xd3a775, 0xe6ba89]);
-    stash(stone, eastNorthStone);
+    stashSpan(stone, eastNorthStone, 'jerusalem_citadel_reservoirs');
     // Keep Herodian landmark stone in 3 spatial MergedCityMesh zones so off-screen blocks frustum-cull cleanly.
     const outerWalls = ancientOuterWallGeometries();
     const emitStoneZone = (name: string, entries: Array<{ parts: THREE.BufferGeometry[]; source: string }>) => {
@@ -3091,15 +3097,15 @@ export function buildJerusalemCity(
       herodianDetails.add(mesh);
     };
     emitStoneZone('herodian-stone-south', [
-      { parts: southStone, source: 'shiloach_pilgrimage' },
+      ...southStone,
       { parts: [outerWalls.south], source: 'jerusalem_city_walls_circuit' },
     ]);
     emitStoneZone('herodian-stone-west', [
-      { parts: westStone, source: 'upper_city_houses' },
+      ...westStone,
       { parts: [outerWalls.west], source: 'jerusalem_city_walls_circuit' },
     ]);
     emitStoneZone('herodian-stone-east', [
-      { parts: eastNorthStone, source: 'kidron_tombs' },
+      ...eastNorthStone,
     ]);
     flush('herodian-city-water', 'jerusalem_citadel_reservoirs', allWater, waterMat);
     flush('herodian-recesses', 'jerusalem_citadel_reservoirs', allOpenings, darkSlateMat);

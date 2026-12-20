@@ -147,7 +147,7 @@ interface StageMats {
 }
 
 function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  const mat = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(color) },
       uOpacity: { value: opacity },
@@ -186,6 +186,8 @@ function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6):
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
   });
+  mat.userData.tsl = { kind: 'story-fresnel-glow' };
+  return mat;
 }
 
 function createStageMats(): StageMats {
@@ -3227,7 +3229,7 @@ export function createStoryStage(): StoryStageController {
       putObj(ironMenorah.group, -98.2, 5.6, 0, 22.08);
       labels.push({
         id: 'iron-spit-menorah',
-        text: { en: 'Menorah of Seven Iron Spits Overlaid with Tin', he: 'מנורת שבעה שפודין של ברזל מחופים בעץ' },
+        text: { en: 'Menorah of Seven Iron Spits Overlaid with Tin', he: 'מנורת שבעה שפודין של ברזל מחופים בבדיל' },
         target: ironMenorah.group,
         yOffsetM: 1.95,
       });

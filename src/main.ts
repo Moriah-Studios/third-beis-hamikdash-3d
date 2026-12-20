@@ -1598,7 +1598,7 @@ async function boot(): Promise<Temple> {
   let storyTheater: StoryTheaterController | undefined;
   let storyPrevBroadWall: boolean | null = null;
   let storyStage: StoryStageController | undefined;
-  const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser'] as const;
+  const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser', 'retaining-walls', 'west-approach-bridge'] as const;
   let storyHidingTemple = false;
   let storyHoldingGadol = false;
   const storyHiddenDeckObjects = new Map<THREE.Object3D, boolean>();
@@ -1841,21 +1841,21 @@ async function boot(): Promise<Temple> {
 
   const syncMountMode = (): void => {
     const useHerodianMount = era === 'bayis_sheni' || (era === 'bayis_shlishi' && existingPlatformOn);
-    const mountMode = today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square';
+    const mountMode = today === 'present_only' || storyHidingTemple ? 'none' : useHerodianMount ? 'herodian' : 'square';
     engine.terrain?.setMountMode(mountMode);
     if (storyHidingTemple) {
       for (const name of STORY_HIDDEN_DECK_NAMES) {
         const obj = engine.scene.getObjectByName(name);
         if (obj) {
-          storyHiddenDeckObjects.set(obj, obj.visible);
+          if (!storyHiddenDeckObjects.has(obj)) storyHiddenDeckObjects.set(obj, obj.visible);
           obj.visible = false;
         }
       }
     }
-    engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
+    engine.terrain?.setWestBridgeVisible(!storyHidingTemple && era === 'bayis_shlishi' && !existingPlatformOn);
     engine.setMountShadowMode(mountMode);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
-    existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only');
+    existingPlatform?.setVisible(era === 'bayis_shlishi' && existingPlatformOn && today !== 'present_only' && !storyHidingTemple);
     const herodianOutlet = architecture.group.getObjectByName('spring-outlet-herodian');
     const squareOutlet = architecture.group.getObjectByName('spring-outlet-square');
     if (herodianOutlet) herodianOutlet.visible = existingPlatformOn;
@@ -2288,11 +2288,13 @@ async function boot(): Promise<Temple> {
           obj.visible = false;
         }
       }
+      syncMountMode();
     } else {
       for (const [obj, wasVisible] of storyHiddenDeckObjects) {
         obj.visible = wasVisible;
       }
       storyHiddenDeckObjects.clear();
+      syncMountMode();
     }
     if (life) life.setVisible(!hidden && lifeAllowed() && engine.visibility.exteriorVisible);
     engine.visibility.invalidateShadows();

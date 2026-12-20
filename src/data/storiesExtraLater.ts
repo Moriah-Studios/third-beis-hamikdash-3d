@@ -100,8 +100,8 @@ export const LATER_EXTRA_STORIES = {
         durationSec: 11,
         audioCue: 'geulah_chorus',
         title: {
-          en: '“Remembered With Praise” — A Golden Glow Across the Courts',
-          he: '״מזכירים אותו לשבח״ — זוהר הנחושת מול ההיכל',
+          en: '“Remembered With Praise” — A Bronze Glow Like Gold Across the Courts',
+          he: '״מזכירים אותו לשבח״ — זוהר הנחושת כזהב מול ההיכל',
         },
         narration: {
           en: 'Flanked by its two side wickets and framing the sunlit Azarah, Mizbeach, and towering Heichal beyond, Sha’ar Nikanor gleams for every generation of pilgrims — fulfilling the Mishnah’s eternal tribute: “Miracles were done for Nikanor’s doors, and he was remembered with praise!”',
