@@ -1027,21 +1027,46 @@ function leanHearthGeometry(seed: number): THREE.BufferGeometry {
 }
 
 /** Static non-targeted exhibit copies safe to coalesce without breaking story/shittah name lookups. */
-const STATIC_COPY_STANDS = new Set(['copy: Yesod', 'copy: Kano', 'copy: Kevesh offering tables']);
+const STATIC_COPY_STANDS = new Set([
+  'copy: Yesod',
+  'copy: Kano',
+  'copy: Kevesh offering tables',
+  'copy: Taba’os',
+  'copy: Ulam bread tables',
+  'copy: Tapuach',
+]);
+
+/** Coarse world-metre spatial zone so merged static meshes & shadows stay tightly frustum-cullable. */
+function spatialZoneOf(box: THREE.Box3): string {
+  const cx = (box.min.x + box.max.x) * 0.5;
+  const cz = (box.min.z + box.max.z) * 0.5;
+  const spanX = box.max.x - box.min.x;
+  const spanZ = box.max.z - box.min.z;
+  if (Math.max(spanX, spanZ) > 180) return 'span';
+  if (Math.hypot(cx, cz) > 190) {
+    return `far_${cx >= 0 ? 'e' : 'w'}${cz >= 0 ? 's' : 'n'}`;
+  }
+  if (Math.abs(cx) <= 85 && Math.abs(cz) <= 65) return 'core';
+  if (cz > 65) return 'south';
+  return 'outer';
+}
 
 /**
- * Perf Round 7/8: recursively merge static non-LOD Mesh children across always-visible sites
- * (including safe static nested groups & static exhibit stands) whenever they share material,
- * shadow flags, and attribute layout. Preserves per-face `Merged` sourceId spans and never
- * disposes shared geometries belonging to `bayis_shlishi`.
+ * Perf Round 7/8/9: recursively merge static non-LOD Mesh children across always-visible sites
+ * (including safe static nested groups & static exhibit stands) bucketed by spatial zone so
+ * merged bounding spheres stay compact and frustum culling remains effective. Preserves per-face
+ * `Merged` sourceId spans and never disposes shared geometries belonging to `bayis_shlishi`.
  */
 function coalesceStaticSolids(
   groups: readonly THREE.Object3D[],
   target: THREE.Group,
   skipRoots: ReadonlySet<THREE.Object3D> = new Set(),
   protectedMeshes: ReadonlySet<THREE.Object3D> = new Set(),
+  spatial = true,
+  assumeShared = false,
 ): void {
-  const buckets = new Map<string, { mat: THREE.Material; receive: boolean; cast: boolean; meshes: THREE.Mesh[]; sharedSet: Set<THREE.Mesh> }>();
+  const buckets = new Map<string, { mat: THREE.Material; receive: boolean; cast: boolean; zone: string; meshes: THREE.Mesh[]; sharedSet: Set<THREE.Mesh> }>();
+  const worldBox = new THREE.Box3();
   const collect = (obj: THREE.Object3D, inSharedCopy: boolean): void => {
     for (const child of obj.children) {
       if (!child.visible || skipRoots.has(child) || protectedMeshes.has(child)) continue;
@@ -1055,6 +1080,7 @@ function coalesceStaticSolids(
       }
       if (!(child instanceof THREE.Mesh)) continue;
       if (marksOf(child).shadowOnly || child.userData.__eraShared) continue;
+      if (child.name.startsWith('moked-tunnel-') || child.name.startsWith('moked-mikveh-') || child.name.startsWith('moked-medurah-')) continue;
       if (Array.isArray(child.material) || child.material.transparent) continue;
       if (child.material === CASTER || child.material === PROXY || child.material === PROXY_SHEET || child.material === GLOW) continue;
       const geo = child.geometry;
@@ -1063,19 +1089,26 @@ function coalesceStaticSolids(
       const hasColor = (child.material as THREE.MeshStandardMaterial).vertexColors === true;
       const attrs = Object.keys(geo.attributes).filter((k) => k === 'position' || k === 'normal' || k === 'uv' || (hasColor && k === 'color') || k === 'aGrain' || k === 'aLog' || k === 'aKind').sort().join(',');
       if (!attrs.includes('position') || !attrs.includes('normal') || !attrs.includes('uv')) continue;
-      const key = `${child.material.uuid}|${child.receiveShadow ? 1 : 0}|${child.castShadow ? 1 : 0}|${attrs}`;
+      let zone = 'local';
+      if (spatial) {
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        child.updateWorldMatrix(true, false);
+        worldBox.copy(geo.boundingBox!).applyMatrix4(child.matrixWorld);
+        zone = spatialZoneOf(worldBox);
+      }
+      const key = `${child.material.uuid}|${child.receiveShadow ? 1 : 0}|${child.castShadow ? 1 : 0}|${attrs}|${zone}`;
       let b = buckets.get(key);
-      if (!b) buckets.set(key, (b = { mat: child.material, receive: child.receiveShadow, cast: child.castShadow, meshes: [], sharedSet: new Set() }));
+      if (!b) buckets.set(key, (b = { mat: child.material, receive: child.receiveShadow, cast: child.castShadow, zone, meshes: [], sharedSet: new Set() }));
       b.meshes.push(child);
       if (inSharedCopy || child.userData?.__eraSharedGeo) b.sharedSet.add(child);
     }
   };
-  for (const g of groups) collect(g, false);
+  for (const g of groups) collect(g, assumeShared);
   const tmp = new THREE.Matrix4();
   const invTarget = new THREE.Matrix4();
   target.updateWorldMatrix(true, false);
   invTarget.copy(target.matrixWorld).invert();
-  for (const { mat, receive, cast, meshes, sharedSet } of buckets.values()) {
+  for (const { mat, receive, cast, zone, meshes, sharedSet } of buckets.values()) {
     if (meshes.length < 2) continue;
     const geos: THREE.BufferGeometry[] = [];
     const spans: Span[] = [];
@@ -1108,7 +1141,7 @@ function coalesceStaticSolids(
     const out = spans.length > 1 && spans.some((s) => s.source)
       ? new Merged(merged, mat, spans)
       : new THREE.Mesh(merged, mat);
-    out.name = `era-${mat.name || 'surface'}`;
+    out.name = spatial && zone !== 'local' ? `era-${mat.name || 'surface'}-${zone}` : `era-${mat.name || 'surface'}`;
     out.receiveShadow = receive;
     out.castShadow = cast;
     const firstSource = spans[0]?.source;
@@ -1476,10 +1509,9 @@ class Shade {
   /** `house` sets apart what only the sun in the doorway can reach. */
   finish(into: THREE.Object3D, house: Screens | null): void {
     const corner = new THREE.Vector3();
-    for (const sheet of [false, true]) for (const indoors of [false, true]) {
-      const parts = this.parts.filter((part) => part.sheet === sheet && (house !== null && withinScreens(part.box, house)) === indoors);
+    const emitBatch = (parts: typeof this.parts, sheet: boolean, label?: string): void => {
       const corners = new Float32Array(parts.reduce((sum, { shape }) => sum + trianglesOf(shape) * 9, 0));
-      if (!corners.length) continue;
+      if (!corners.length) return;
       let at = 0;
       for (const { shape: { index, attributes: { position } }, place } of parts) {
         const count = index?.count ?? position!.count;
@@ -1491,7 +1523,31 @@ class Shade {
           at += 3;
         }
       }
-      into.add(shadowOf(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3)), [new THREE.Matrix4()], sheet));
+      const caster = shadowOf(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3)), [new THREE.Matrix4()], sheet);
+      if (label) caster.name = `era-shadow-${label}`;
+      into.add(caster);
+    };
+    for (const sheet of [false, true]) for (const indoors of [false, true]) {
+      const parts = this.parts.filter((part) => part.sheet === sheet && (house !== null && withinScreens(part.box, house)) === indoors);
+      if (!parts.length) continue;
+      // Spatially bucket large outdoor solid shadow casters so off-screen shadow triangles cull cleanly.
+      if (!sheet && !indoors) {
+        const union = new THREE.Box3();
+        for (const p of parts) union.union(p.box);
+        const sz = union.getSize(new THREE.Vector3());
+        if (Math.hypot(sz.x, sz.z) > 220) {
+          const zones = new Map<string, typeof this.parts>();
+          for (const p of parts) {
+            const z = spatialZoneOf(p.box);
+            let list = zones.get(z);
+            if (!list) zones.set(z, (list = []));
+            list.push(p);
+          }
+          for (const [z, list] of zones) emitBatch(list, sheet, z);
+          continue;
+        }
+      }
+      emitBatch(parts, sheet);
     }
     this.parts.length = 0;
   }
@@ -2973,15 +3029,67 @@ class Workshop {
       this.home.solids,
       skipRoots,
       protectedMeshes,
+      true,
     );
-    for (const { site } of variants) coalesceStaticSolids([site.solids], site.solids, new Set(), protectedMeshes);
+    // Coalesce static meshes within Heichal door variant groups (e.g. pureGold (room)/(carved)) without breaking Shittah toggling.
+    // assumeShared=true because door meshes are copied from bayis_shlishi by reference.
+    this.group.traverse((o) => {
+      if (o instanceof THREE.Group && (o.name === 'heichal-doors-tanna-kamma' || o.name === 'heichal-doors-rabbi-yehudah')) {
+        coalesceStaticSolids([o], o, new Set(), protectedMeshes, false, true);
+      }
+    });
+    // Coalesce non-subterranean additive hearth/lamp glow meshes (levite-vault-lamp-glows + moked-glow -> -1 call).
+    {
+      const glows: THREE.Mesh[] = [];
+      const collectGlows = (obj: THREE.Object3D): void => {
+        for (const c of obj.children) {
+          if (!c.visible || skipRoots.has(c) || protectedMeshes.has(c)) continue;
+          if (c instanceof THREE.Group) {
+            if (!c.userData.__eraShared) collectGlows(c);
+            continue;
+          }
+          if (c instanceof THREE.Mesh && c.material === GLOW && !c.name.startsWith('moked-tunnel-')) glows.push(c);
+        }
+      };
+      collectGlows(this.home.solids);
+      if (glows.length >= 2) {
+        this.home.solids.updateWorldMatrix(true, false);
+        const invHome = new THREE.Matrix4().copy(this.home.solids.matrixWorld).invert();
+        const tmp = new THREE.Matrix4();
+        const geos: THREE.BufferGeometry[] = [];
+        for (const gMesh of glows) {
+          gMesh.updateWorldMatrix(true, false);
+          tmp.multiplyMatrices(invHome, gMesh.matrixWorld);
+          const g = gMesh.geometry.index ? gMesh.geometry.toNonIndexed() : gMesh.geometry.clone();
+          for (const attr of Object.keys(g.attributes)) {
+            if (attr !== 'position' && attr !== 'color') g.deleteAttribute(attr);
+          }
+          g.applyMatrix4(tmp);
+          geos.push(g);
+        }
+        const merged = mergeGeometries(geos, false);
+        for (const g of geos) g.dispose();
+        if (merged) {
+          merged.computeBoundingSphere();
+          const out = new THREE.Mesh(merged, GLOW);
+          out.name = 'era-hearth-glow';
+          out.raycast = () => undefined;
+          for (const gMesh of glows) {
+            gMesh.removeFromParent();
+            gMesh.geometry.dispose();
+          }
+          this.home.solids.add(out);
+        }
+      }
+    }
+    for (const { site } of variants) coalesceStaticSolids([site.solids], site.solids, new Set(), protectedMeshes, false);
     // Coalesce static meshes within each LOD level of fine() groups (e.g. antonia) without breaking distance switching.
     for (const site of sites) {
       if (!site) continue;
       site.solids.traverse((o) => {
         if ((o as THREE.LOD).isLOD) {
           for (const lvl of (o as THREE.LOD).levels) {
-            if (lvl.object instanceof THREE.Group) coalesceStaticSolids([lvl.object], lvl.object, skipRoots, protectedMeshes);
+            if (lvl.object instanceof THREE.Group) coalesceStaticSolids([lvl.object], lvl.object, skipRoots, protectedMeshes, false);
           }
         }
       });
@@ -7671,15 +7779,18 @@ function galleries(w: Workshop, x0: number, x1: number, half: number, floor: num
   const balusters: THREE.Matrix4[] = [];
   const joists: THREE.Matrix4[] = [];
   const gateHalf = 5.5;
+  const nsSeg = span / 2 - gateHalf;
   const eastSeg = rail - gateHalf;
-  // Along the north and south walls, and along the east wall split cleanly around the 10-amah East Gate doorway.
-  const sides: Array<{ length: number; at: (u: number, d: number) => V3; yaw: number; skipCenterGap?: boolean }> = [
-    { length: span, at: (u, d) => [x0 + corner + u, 0, -half + d], yaw: 0, skipCenterGap: true },
-    { length: span, at: (u, d) => [x0 + corner + u, 0, half - d], yaw: 0, skipCenterGap: true },
+  // Split the north, south, and east galleries cleanly around all three 10-amah gate doorways.
+  const sides: Array<{ length: number; at: (u: number, d: number) => V3; yaw: number }> = [
+    { length: nsSeg, at: (u, d) => [x0 + corner + u, 0, -half + d], yaw: 0 },
+    { length: nsSeg, at: (u, d) => [x0 + corner + span / 2 + gateHalf + u, 0, -half + d], yaw: 0 },
+    { length: nsSeg, at: (u, d) => [x0 + corner + u, 0, half - d], yaw: 0 },
+    { length: nsSeg, at: (u, d) => [x0 + corner + span / 2 + gateHalf + u, 0, half - d], yaw: 0 },
     { length: eastSeg, at: (u, d) => [x1 - d, 0, -rail + u], yaw: Math.PI / 2 },
     { length: eastSeg, at: (u, d) => [x1 - d, 0, gateHalf + u], yaw: Math.PI / 2 },
   ];
-  for (const { length, at, yaw, skipCenterGap } of sides) {
+  for (const { length, at, yaw } of sides) {
     const box = (mat: THREE.Material, u0: number, u1: number, d0: number, d1: number, lo: number, hi: number): void => {
       const [a, b] = [at(u0, d0), at(u1, d1)];
       k.slab(mat, Math.min(a[0], b[0]), Math.max(a[0], b[0]), y + lo, y + hi, Math.min(a[2], b[2]), Math.max(a[2], b[2]));
@@ -7698,7 +7809,6 @@ function galleries(w: Workshop, x0: number, x1: number, half: number, floor: num
     const n = Math.round(length / 7);
     for (let i = 0; i <= n; i++) {
       const u = Math.min(length - 1, Math.max(1, (i * length) / n));
-      if (skipCenterGap && Math.abs(u - length / 2) < 6) continue; // leave the ten-amah gateway clear
       const p = at(u, deep - 0.15);
       columns.push(mx([p[0], floor, p[2]]));
     }
@@ -7760,8 +7870,8 @@ function lishkos(w: Workshop, x0: number, x1: number, half: number, y: number): 
   // --- Beis Shemaniya: jars of wine and oil in racks, and the marble table with the measures -------
   const jars = range(3).flatMap((row) => range(11).map((i) => mx([west - 14 + i * 2.5, floor + 0.35, south - 6 + row * 6.5], [0, i * 2.1 + row, 0], [1, 0.94 + ((i * 7 + row * 3) % 5) * 0.03, 1])));
   const jarGeo = mergeGeometries([
-    new THREE.LatheGeometry([[0, 0], [0.22, 0.04], [0.62, 0.7], [0.92, 1.7], [0.86, 2.5], [0.42, 3.1], [0.36, 3.5], [0.52, 3.66], [0.5, 3.74], [0.28, 3.6], [0, 3.3]].map(([r, h]) => new THREE.Vector2(r, h)), 10).toNonIndexed(),
-    ...signs.map((s) => new THREE.TorusGeometry(0.42, 0.09, 4, 7, Math.PI).rotateZ(-s * Math.PI / 2).translate(s * 0.5, 2.9, 0).toNonIndexed()),
+    new THREE.LatheGeometry([[0, 0], [0.32, 0.2], [0.86, 1.4], [0.86, 2.45], [0.38, 3.3], [0.52, 3.7], [0, 3.4]].map(([r, h]) => new THREE.Vector2(r, h)), 7).toNonIndexed(),
+    ...signs.map((s) => new THREE.TorusGeometry(0.42, 0.09, 3, 5, Math.PI).rotateZ(-s * Math.PI / 2).translate(s * 0.5, 2.9, 0).toNonIndexed()),
   ], false)!;
   for (const mat4 of jars) k.add(m.clay, jarGeo.clone().applyMatrix4(mat4), false);
   jarGeo.dispose();

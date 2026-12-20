@@ -2560,17 +2560,120 @@ function exteriorAltar(w: Workshop) {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     mesh(mound, heap, g, [r * Math.cos(angle), y + size * 0.2, r * Math.sin(angle)]).rotation.set(rng() * 6, rng() * 6, 0);
   }
+  const hearths: { mesh: THREE.Mesh; fire: AnimatedEffect }[] = [];
+  const soots: THREE.Mesh[] = [];
   a.maarachos.forEach(({ position, radius }, i) => {
-    const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, light: false, seed: 81 + i });
+    const fire = createAltarFireSystem(amah(radius), { smoke: i === 0, logs: true, lean: true, light: false, seed: 81 + i });
     const pillar = fire.object.getObjectByName('altar-smoke-pillar');
     if (pillar) pillar.position.y = amah(a.smoke.origin[1] - position[1]);
     effect(fire, position, amah(radius * 6));
     // A halo in place of the light of the fire: wider than the fire itself, and brighter after dark.
     effect(glowHalo({ color: 0xff6a00, size: amah(radius * 4.4), lift: amah(radius * 0.9), opacity: 0.38, flicker: 0.16, seed: 81 + i }), position, 0);
-    // The logs, ash and coals are part of the effect, so that they burn together.
-    lighten(fire, amah(radius), [0.015, 0.06], i === 0 ? ['logs'] : []);
+    // Keep logs/soot references for static batching before lighten() wraps meshes in LODs.
+    fire.object.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
+      if (part.name === 'logs' && !part.material.transparent) hearths.push({ mesh: part, fire });
+      else if (part.name === 'soot') soots.push(part);
+    });
+    if (i === 0) {
+      // Only the main hearth casts shadows (-4.2k shadow tris with lean: true).
+      lighten(fire, amah(radius), [0.015, 0.06], ['logs']);
+    }
     tagSolids(fire, 'mizbeach_haolah');
   });
+  // Share hearth material from fire 0 and batch the 2 secondary hearths into 1 draw call (zero extra shadow casters).
+  if (hearths.length >= 2) {
+    const primaryMat = hearths[0]!.mesh.material;
+    const batchRoot = hearths[0]!.fire.object.parent;
+    if (batchRoot) {
+      batchRoot.updateWorldMatrix(true, true);
+      const invRoot = new THREE.Matrix4().copy(batchRoot.matrixWorld).invert();
+      const tmp = new THREE.Matrix4();
+      const geos: THREE.BufferGeometry[] = [];
+      for (let i = 1; i < hearths.length; i++) {
+        const { mesh: h } = hearths[i]!;
+        h.updateWorldMatrix(true, false);
+        tmp.multiplyMatrices(invRoot, h.matrixWorld);
+        const g = h.geometry.index ? h.geometry.toNonIndexed() : h.geometry.clone();
+        g.applyMatrix4(tmp);
+        geos.push(g);
+        if (h.material !== primaryMat) (h.material as THREE.Material).dispose();
+        h.removeFromParent();
+        h.geometry.dispose();
+      }
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (merged) {
+        merged.computeBoundingSphere();
+        const combined = new THREE.Mesh(merged, primaryMat);
+        combined.name = 'altar-hearths-secondary';
+        combined.castShadow = false;
+        combined.receiveShadow = true;
+        tagSource(combined, 'mizbeach_haolah');
+        batchRoot.add(combined);
+      }
+    }
+  }
+  // Batch all 3 static altar soot decals into 1 premultiplied ShaderMaterial call (-2 shader calls).
+  if (soots.length >= 2) {
+    const firstMat = soots[0]!.material as THREE.ShaderMaterial;
+    const uSoot = firstMat.uniforms?.uSoot;
+    const batchRoot = hearths[0]?.fire.object.parent;
+    if (uSoot && batchRoot) {
+      batchRoot.updateWorldMatrix(true, true);
+      const invRoot = new THREE.Matrix4().copy(batchRoot.matrixWorld).invert();
+      const tmp = new THREE.Matrix4();
+      const geos: THREE.BufferGeometry[] = [];
+      for (const s of soots) {
+        s.updateWorldMatrix(true, false);
+        tmp.multiplyMatrices(invRoot, s.matrixWorld);
+        const g = s.geometry.index ? s.geometry.toNonIndexed() : s.geometry.clone();
+        for (const key of Object.keys(g.attributes)) {
+          if (key !== 'position' && key !== 'normal' && key !== 'uv') g.deleteAttribute(key);
+        }
+        g.applyMatrix4(tmp);
+        geos.push(g);
+        s.removeFromParent();
+        s.geometry.dispose();
+        (s.material as THREE.Material).dispose();
+      }
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (merged) {
+        merged.computeBoundingSphere();
+        const sootMat = new THREE.ShaderMaterial({
+          name: 'altar-soot-batch',
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.CustomBlending,
+          blendEquation: THREE.AddEquation,
+          blendSrc: THREE.OneFactor,
+          blendDst: THREE.OneMinusSrcAlphaFactor,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+          vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: /* glsl */ `
+            varying vec2 vUv;
+            uniform sampler2D uSoot;
+            void main() {
+              vec4 s = texture2D(uSoot, vUv);
+              gl_FragColor = vec4(s.rgb * s.a, s.a);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+          uniforms: { uSoot: { value: uSoot.value } },
+        });
+        const combined = new THREE.Mesh(merged, sootMat);
+        combined.name = 'altar-soot-batch';
+        combined.renderOrder = 1;
+        combined.raycast = () => undefined;
+        batchRoot.add(combined);
+      }
+    }
+  }
   w.named('kevesh_south', () =>
     buildRamp(w, { width: KEVESH.width, turn: 0, sideRamps: KEVESH.sideRamps, opening: 'ravuvah' }),
   );
@@ -3018,6 +3121,17 @@ function haloTexture(): THREE.DataTexture {
   return texture;
 }
 
+interface GlowHaloEntry {
+  anchor: THREE.Object3D;
+  color: THREE.Color;
+  size: number;
+  lift: number;
+  opacity: number;
+  glow: number;
+  strength: number;
+  flick: number;
+}
+
 /**
  * The glow of a flame or of coals as one warm additive sprite and not as a light (Constitution VI.2 and AGENTS.md
  * invariant 4: no extra dynamic point light). `size` is the width of the halo in metres, `lift` its height above the
@@ -3038,24 +3152,34 @@ function glowHalo({ color, size, lift = 0, opacity, flicker = 0.1, seed = 1 }: {
   const object = new THREE.Group();
   object.name = 'sacred-glow';
   object.add(sprite);
-  let [glow, strength, flick] = [1, 1, 1];
+  const entry: GlowHaloEntry = {
+    anchor: object,
+    color: new THREE.Color(color),
+    size,
+    lift,
+    opacity,
+    glow: 1,
+    strength: 1,
+    flick: 1,
+  };
+  object.userData.glowHalo = entry;
   const paint = () => {
-    material.opacity = opacity * glow * strength * flick;
-    sprite.visible = material.opacity > 0.004;
+    material.opacity = opacity * entry.glow * entry.strength * entry.flick;
+    if (!entry.anchor.userData.glowBatched) sprite.visible = material.opacity > 0.004;
   };
   return {
     object,
     light: null,
     update(elapsed) {
-      flick = 1 + flicker * (0.5 * Math.sin(7.3 * elapsed + seed * 12.9898) + 0.3 * Math.sin(13.7 * elapsed + seed * 7.1) + 0.2 * Math.sin(23.1 * elapsed + seed * 3.3));
+      entry.flick = 1 + flicker * (0.5 * Math.sin(7.3 * elapsed + seed * 12.9898) + 0.3 * Math.sin(13.7 * elapsed + seed * 7.1) + 0.2 * Math.sin(23.1 * elapsed + seed * 3.3));
       paint();
     },
     setIntensity(value) {
-      strength = Math.max(0, value);
+      entry.strength = Math.max(0, value);
       paint();
     },
     setAtmosphere(state) {
-      glow = state.lampGlow;
+      entry.glow = state.lampGlow;
       paint();
     },
     dispose() {
@@ -3064,6 +3188,231 @@ function glowHalo({ color, size, lift = 0, opacity, flicker = 0.1, seed = 1 }: {
       sprite.removeFromParent();
     },
   };
+}
+
+/** Batch all sacred-glow-halo sprites into 1 InstancedBufferGeometry billboard call (-4 calls, 1 shared texture). */
+function batchGlowHalos(root: THREE.Group): { update: () => void } | null {
+  const entries: GlowHaloEntry[] = [];
+  const sprites: THREE.Sprite[] = [];
+  root.traverse((o) => {
+    const entry = o.userData?.glowHalo as GlowHaloEntry | undefined;
+    if (!entry) return;
+    entries.push(entry);
+    for (const c of o.children) if (c instanceof THREE.Sprite) sprites.push(c);
+  });
+  if (entries.length < 2) return null;
+  root.updateWorldMatrix(true, true);
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const centers = new Float32Array(entries.length * 3);
+  const colors = new Float32Array(entries.length * 3);
+  const sizes = new Float32Array(entries.length);
+  const alphas = new Float32Array(entries.length);
+  const p = new THREE.Vector3();
+  entries.forEach((e, i) => {
+    p.set(0, e.lift, 0).applyMatrix4(e.anchor.matrixWorld).applyMatrix4(invRoot);
+    centers[i * 3] = p.x;
+    centers[i * 3 + 1] = p.y;
+    centers[i * 3 + 2] = p.z;
+    colors[i * 3] = e.color.r;
+    colors[i * 3 + 1] = e.color.g;
+    colors[i * 3 + 2] = e.color.b;
+    sizes[i] = e.size;
+    e.anchor.userData.glowBatched = true;
+  });
+  for (const s of sprites) {
+    s.visible = false;
+    (s.material as THREE.SpriteMaterial).map?.dispose();
+    s.material.dispose();
+    s.removeFromParent();
+  }
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.setAttribute('aCenter', new THREE.InstancedBufferAttribute(centers, 3));
+  geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(colors, 3));
+  geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(sizes, 1));
+  const alphaAttr = new THREE.InstancedBufferAttribute(alphas, 1);
+  geo.setAttribute('aAlpha', alphaAttr);
+  geo.instanceCount = entries.length;
+  geo.computeBoundingSphere();
+  const map = haloTexture();
+  const mat = new THREE.ShaderMaterial({
+    name: 'sacred-glow-halo',
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute vec3 aCenter;
+      attribute vec3 aColor;
+      attribute float aSize;
+      attribute float aAlpha;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vUv = uv;
+        vColor = aColor;
+        vAlpha = aAlpha;
+        vec4 mvPosition = modelViewMatrix * vec4(aCenter, 1.0);
+        mvPosition.xy += position.xy * aSize;
+        gl_Position = projectionMatrix * mvPosition;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha <= 0.004) discard;
+        vec4 tex = texture2D(uMap, vUv);
+        gl_FragColor = vec4(vColor * tex.rgb, tex.a * vAlpha);
+      }`,
+    uniforms: { uMap: { value: map } },
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'sacred-glow-halo';
+  mesh.renderOrder = 5;
+  mesh.frustumCulled = false;
+  mesh.raycast = () => undefined;
+  root.add(mesh);
+  const isShown = (obj: THREE.Object3D): boolean => {
+    for (let cur: THREE.Object3D | null = obj; cur && cur !== root; cur = cur.parent) {
+      if (!cur.visible) return false;
+    }
+    return true;
+  };
+  const update = () => {
+    let any = false;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i]!;
+      const a = isShown(e.anchor) ? e.opacity * e.glow * e.strength * e.flick : 0;
+      alphas[i] = a;
+      if (a > 0.004) any = true;
+    }
+    alphaAttr.needsUpdate = true;
+    mesh.visible = any;
+  };
+  update();
+  return { update };
+}
+
+/** Sections inside 'Sacred vessels' classified as Sanctuary interior by visibility.ts (never merge out of interior culling). */
+const SANCTUARY_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
+  'Kapores cheruv', 'Kapores cheruv facing the House', 'Olivewood cheruv',
+  'Aron HaBris', 'Aron poles', 'Kapores', 'Luchos and Sefer Torah',
+  'Tzintzenes HaMan', 'Mateh Aharon', 'Menorah', 'Even HaMa’alos',
+  'Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah',
+  'Mizbeach HaZahav', 'Karnos and hearth',
+]);
+
+/** Sections borrowed into earlier eras via templeEras.ts Store.parts(); hide originals rather than removing them. */
+const LENT_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
+  'Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kevesh offering tables',
+  'Kano', 'Kiyor', 'Dadim', 'Muchni', 'Taba’os', 'Nanasim and Ankalios',
+  'Rinsing tables', 'Ulam bread tables', 'Tapuach',
+]);
+
+interface VesselSourceSpan { end: number; source: string }
+
+/** Single draw call carrying multiple sourceId spans for exact raycast picking across coalesced vessels. */
+class MergedVesselMesh extends THREE.Mesh {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly spans: readonly VesselSourceSpan[]) {
+    super(geometry, material);
+  }
+  override raycast(raycaster: THREE.Raycaster, hits: THREE.Intersection[]): void {
+    const first = hits.length;
+    super.raycast(raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const face = nearest.faceIndex ?? 0;
+    const source = this.spans.find(({ end }) => face < end)?.source;
+    if (source) tagSource(this, source);
+    else delete this.userData.sourceId;
+  }
+}
+
+/**
+ * Coalesce static non-LOD, non-InstancedMesh, non-interior sibling meshes inside 'Sacred vessels'
+ * sharing material, shadow flags, and attribute layout. Preserves Store.parts() references on lent
+ * sections, visibility.ts sanctuaryInterior culling, Shittah named() variants, and raycast sourceIds.
+ */
+function coalesceStaticVessels(solids: THREE.Group): void {
+  solids.updateWorldMatrix(true, true);
+  const invSolids = new THREE.Matrix4().copy(solids.matrixWorld).invert();
+  const buckets = new Map<string, {
+    mat: THREE.Material;
+    receive: boolean;
+    cast: boolean;
+    entries: Array<{ mesh: THREE.Mesh; source: string; lent: boolean }>;
+  }>();
+  for (const section of solids.children) {
+    if (!(section instanceof THREE.Group)) continue;
+    // Skip named() Shittah variant groups (e.g. menorah_straight, incense_altar_shmos, kevesh_south) & Sanctuary interiors.
+    if (SANCTUARY_VESSEL_SECTIONS.has(section.name)) continue;
+    const sectionSource = (section.userData?.sourceId as string | undefined) ?? '';
+    if (!sectionSource) continue; // named() variant groups have no section sourceId
+    const lent = LENT_VESSEL_SECTIONS.has(section.name);
+    for (const child of section.children) {
+      if (!(child instanceof THREE.Mesh) || !child.visible) continue;
+      if ((child as THREE.InstancedMesh).isInstancedMesh || (child as THREE.SkinnedMesh).isSkinnedMesh) continue;
+      if (Array.isArray(child.material) || child.material.transparent) continue;
+      const geo = child.geometry;
+      if (!geo.getAttribute('position') || !geo.getAttribute('normal') || !geo.getAttribute('uv')) continue;
+      const hasColor = (child.material as THREE.MeshStandardMaterial).vertexColors === true;
+      const attrs = Object.keys(geo.attributes)
+        .filter((k) => k === 'position' || k === 'normal' || k === 'uv' || (hasColor && k === 'color'))
+        .sort()
+        .join(',');
+      const key = `${child.material.uuid}|${child.receiveShadow ? 1 : 0}|${child.castShadow ? 1 : 0}|${attrs}`;
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, (b = { mat: child.material, receive: child.receiveShadow, cast: child.castShadow, entries: [] }));
+      b.entries.push({ mesh: child, source: (child.userData?.sourceId as string | undefined) ?? sectionSource, lent });
+    }
+  }
+  const tmp = new THREE.Matrix4();
+  for (const { mat, receive, cast, entries } of buckets.values()) {
+    if (entries.length < 2) continue;
+    const keepColor = (mat as THREE.MeshStandardMaterial).vertexColors === true;
+    const geos: THREE.BufferGeometry[] = [];
+    const spans: VesselSourceSpan[] = [];
+    let faceOffset = 0;
+    let maxShadowWidth = 0;
+    for (const { mesh: m, source } of entries) {
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const attr of Object.keys(g.attributes)) {
+        if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && !(keepColor && attr === 'color')) g.deleteAttribute(attr);
+      }
+      tmp.multiplyMatrices(invSolids, m.matrixWorld);
+      g.applyMatrix4(tmp);
+      geos.push(g);
+      faceOffset += g.getAttribute('position').count / 3;
+      spans.push({ end: faceOffset, source });
+      maxShadowWidth = Math.max(maxShadowWidth, (m.userData?.shadowWidth as number | undefined) ?? 0);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
+    const out = new MergedVesselMesh(merged, mat, spans);
+    out.name = `vessels-${mat.name || 'batch'}`;
+    out.receiveShadow = receive;
+    out.castShadow = cast;
+    if (maxShadowWidth > 0) out.userData.shadowWidth = maxShadowWidth;
+    if (spans[0]?.source) tagSource(out, spans[0].source);
+    for (const { mesh: m, lent } of entries) {
+      if (lent) {
+        m.visible = false;
+      } else {
+        m.removeFromParent();
+        m.geometry.dispose();
+      }
+    }
+    solids.add(out);
+  }
 }
 
 /** An empty collection of vessels and the workshop that fills it. Call `finish` once everything is built. */
@@ -3113,13 +3462,17 @@ export function createWorkshop(materials: MaterialLibrary, name: string): { work
     finish() {
       for (const section of sections) batch(section, materials, worked.get(section));
       solids.scale.setScalar(AMAH);
+      coalesceStaticVessels(solids);
+      const haloBatch = batchGlowHalos(group);
       return {
         group,
         update(elapsed) {
           for (const animation of updates) animation.update(elapsed);
+          haloBatch?.update();
         },
         setAtmosphere(state) {
           for (const fx of effects) fx.setAtmosphere(state);
+          haloBatch?.update();
         },
       };
     },

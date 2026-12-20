@@ -625,28 +625,32 @@ function addEstimatedWallSegment(
   }
 }
 
-/** Tier 1: Archaeologically excavated Second Temple wall stretches (full 8.5–9 m dressed limestone + watchtowers). */
-function ancientOuterWallGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
+/** Tier 1: Archaeologically excavated Second Temple wall stretches (full 8.5–9 m dressed limestone + watchtowers), split by spatial zone. */
+function ancientOuterWallGeometries(): { west: THREE.BufferGeometry; south: THREE.BufferGeometry } {
   const tile = TILE_METERS.jerusalemLimestone;
   // First Wall crest wrapping the Upper City (Har Tzion) on the west & Citadel towers
-  addWallSegment(parts, -210, 520, -490, 440, 2.8, 8.5, tile);
+  const westParts: THREE.BufferGeometry[] = [];
+  addWallSegment(westParts, -210, 520, -490, 440, 2.8, 8.5, tile);
   // Run the crest through the three citadel towers, without smaller watchtowers inside them.
-  addWallSegment(parts, -490, 440, -710, 210, 2.8, 9, tile);
-  addWallSegment(parts, -710, 210, -735, 166, 2.8, 9, tile, 0);
-  addWallSegment(parts, -735, 166, -721, 120, 2.8, 9, tile, 0);
-  addWallSegment(parts, -721, 120, -620, -210, 2.8, 9, tile);
+  addWallSegment(westParts, -490, 440, -710, 210, 2.8, 9, tile);
+  addWallSegment(westParts, -710, 210, -735, 166, 2.8, 9, tile, 0);
+  addWallSegment(westParts, -735, 166, -721, 120, 2.8, 9, tile, 0);
+  addWallSegment(westParts, -721, 120, -620, -210, 2.8, 9, tile);
+  const west = mergeGeometries(westParts, false)!;
+  for (const p of westParts) p.dispose();
+  west.computeVertexNormals();
   // Ophel & eastern Ir David ridge fortifications descending from Herod's SE corner to the Siloam Dam & Shiloach
+  const southParts: THREE.BufferGeometry[] = [];
   const [seX, seZ] = HERODIAN_WORLD_METERS.se;
-  addWallSegment(parts, seX + 1.5, seZ - 0.5, 138, 305, 2.8, 8.5, tile);
-  addWallSegment(parts, 138, 305, 126, 480, 2.8, 8.5, tile);
-  addWallSegment(parts, 126, 480, 92, 680, 2.8, 8.5, tile);
-  addWallSegment(parts, 92, 680, 30, 825, 2.6, 8.5, tile);
-  addWallSegment(parts, 30, 825, -48, 882, 2.6, 8.5, tile);
-  const merged = mergeGeometries(parts, false)!;
-  for (const p of parts) p.dispose();
-  merged.computeVertexNormals();
-  return merged;
+  addWallSegment(southParts, seX + 1.5, seZ - 0.5, 138, 305, 2.8, 8.5, tile);
+  addWallSegment(southParts, 138, 305, 126, 480, 2.8, 8.5, tile);
+  addWallSegment(southParts, 126, 480, 92, 680, 2.8, 8.5, tile);
+  addWallSegment(southParts, 92, 680, 30, 825, 2.6, 8.5, tile);
+  addWallSegment(southParts, 30, 825, -48, 882, 2.6, 8.5, tile);
+  const south = mergeGeometries(southParts, false)!;
+  for (const p of southParts) p.dispose();
+  south.computeVertexNormals();
+  return { west, south };
 }
 
 /** Tier 2: Estimated/projected connecting wall courses per ridge topography & Josephus (Wars 5.4.2). */
@@ -2055,11 +2059,13 @@ function createAerialRoofMaterial(nearTex: THREE.Texture, wideTex: THREE.Texture
     shader.uniforms.uAerialNearRect = { value: MODERN_AERIAL_NEAR_RECT };
     shader.uniforms.uAerialWideRect = { value: MODERN_AERIAL_WIDE_RECT };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 tbW4 = modelMatrix * vec4(transformed, 1.0);\nvTbWorld = tbW4.xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;\nvarying float vRoofDist;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 tbW4 = modelMatrix * vec4(transformed, 1.0);\nvTbWorld = tbW4.xyz;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRoofDist = length(mvPosition.xyz);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vTbWorld;
+varying float vRoofDist;
 uniform sampler2D uAerialNear;
 uniform sampler2D uAerialWide;
 uniform vec4 uAerialNearRect;
@@ -2073,7 +2079,18 @@ uniform vec4 uAerialWideRect;`)
           texture2D(uAerialWide, clamp(tbUvWide, 0.0, 1.0)).rgb,
           texture2D(uAerialNear, clamp(tbUvNear, 0.0, 1.0)).rgb,
           tbNearMask
-        );`);
+        );`)
+      .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
+        // Match aerial wall night darkening & post-fog clamp on distant roofs so night skyline reads dark (zero daytime effect).
+        float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
+        float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
+        float tbDistMask = smoothstep(380.0, 1450.0, vRoofDist);
+        gl_FragColor.rgb *= mix(1.0, 0.16, tbNight * tbDistMask);
+      #endif
+      #include <fog_fragment>
+      #ifdef USE_FOG
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.10), tbNight * tbDistMask * 0.96);
+      #endif`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-roof';
   mat.userData.tsl = {
@@ -2136,11 +2153,11 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
       #endif
       #include <fog_fragment>
       #ifdef USE_FOG
-        // Post-fog clamp so distant night skyline towers stop lifting into pale blue-grey cardboard silhouettes.
+        // Post-fog clamp so distant night skyline towers stay truly dark with zero pale grey-blue fog bleed.
         float tbPostMask = tbNight * tbDistMask;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.45), tbPostMask * 0.85);
-        // Subtle warm-amber hashed architectural window dots on night towers & mid-far facades (zero lights, zero daytime effect).
-        vec2 tbWinScale = vec2(vWallUv.x / mix(2.9, 2.5, vTowerMix), vWallUv.y / 3.4);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.10), tbPostMask * 0.96);
+        // Saturated warm-amber architectural window dots emitted AFTER the post-fog clamp (zero lights, zero daytime effect).
+        vec2 tbWinScale = vec2(vWallUv.x / mix(3.2, 4.0, vTowerMix), vWallUv.y / 3.4);
         vec2 tbWinCell = floor(tbWinScale);
         vec2 tbWinF = fract(tbWinScale);
         float tbWinHash = fract(sin(dot(tbWinCell, vec2(127.1, 311.7))) * 43758.5453);
@@ -2150,7 +2167,7 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
           * smoothstep(0.20, 0.32, tbWinF.x) * (1.0 - smoothstep(0.68, 0.80, tbWinF.x));
         float tbWinDist = smoothstep(90.0, 260.0, vWallDist) * (1.0 - smoothstep(2400.0, 4600.0, vWallDist));
         float tbWinGain = tbNight * smoothstep(2.5, 9.0, vWallUv.y) * tbWinDist * tbLit * tbDot;
-        gl_FragColor.rgb += vec3(1.0, 0.72, 0.36) * tbWinGain * mix(0.26, 0.42, vTowerMix) * (0.65 + 0.35 * tbWinHash);
+        gl_FragColor.rgb += vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.65, 1.15, vTowerMix) * (0.65 + 0.35 * tbWinHash);
       #endif`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-wall';
@@ -3042,42 +3059,48 @@ export function buildJerusalemCity(
     const linen = own(new THREE.ExtrudeGeometry(section, { depth: 5.4, bevelEnabled: false }).translate(0, 0, -2.7));
     batch('pilgrim-linen-tents', 'jerusalem_citadel_reservoirs', linen, roofMat!, tents, [0xf2d6a6, 0xf7e9cc, 0xd3a775, 0xe6ba89]);
     stash(stone, eastNorthStone);
-    // Coalesce static Herodian landmark stone zones + outer excavated walls into 1 MergedCityMesh (exact per-face picking preserved)
-    const zoneEntries: Array<{ parts: THREE.BufferGeometry[]; source: string }> = [
+    // Keep Herodian landmark stone in 3 spatial MergedCityMesh zones so off-screen blocks frustum-cull cleanly.
+    const outerWalls = ancientOuterWallGeometries();
+    const emitStoneZone = (name: string, entries: Array<{ parts: THREE.BufferGeometry[]; source: string }>) => {
+      const zoneParts: THREE.BufferGeometry[] = [];
+      const spans: CitySourceSpan[] = [];
+      let faceEnd = 0;
+      for (const { parts, source } of entries) {
+        if (!parts.length) continue;
+        let tris = 0;
+        for (const g of parts) {
+          tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+          zoneParts.push(g);
+        }
+        faceEnd += tris;
+        spans.push({ end: faceEnd, source });
+        parts.length = 0;
+      }
+      if (!zoneParts.length) return;
+      const merged = mergeGeometries(zoneParts, false);
+      for (const g of zoneParts) g.dispose();
+      if (!merged) return;
+      own(merged);
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+      const mesh = new MergedCityMesh(merged, landmarkMats.limestone, spans);
+      mesh.name = name;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      if (spans[0]?.source) tagSource(mesh, spans[0].source);
+      herodianDetails.add(mesh);
+    };
+    emitStoneZone('herodian-stone-south', [
       { parts: southStone, source: 'shiloach_pilgrimage' },
+      { parts: [outerWalls.south], source: 'jerusalem_city_walls_circuit' },
+    ]);
+    emitStoneZone('herodian-stone-west', [
       { parts: westStone, source: 'upper_city_houses' },
+      { parts: [outerWalls.west], source: 'jerusalem_city_walls_circuit' },
+    ]);
+    emitStoneZone('herodian-stone-east', [
       { parts: eastNorthStone, source: 'kidron_tombs' },
-      { parts: [ancientOuterWallGeometry()], source: 'jerusalem_city_walls_circuit' },
-    ];
-    const allStoneParts: THREE.BufferGeometry[] = [];
-    const spans: CitySourceSpan[] = [];
-    let faceEnd = 0;
-    for (const { parts, source } of zoneEntries) {
-      if (!parts.length) continue;
-      let tris = 0;
-      for (const g of parts) {
-        tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
-        allStoneParts.push(g);
-      }
-      faceEnd += tris;
-      spans.push({ end: faceEnd, source });
-      parts.length = 0;
-    }
-    if (allStoneParts.length) {
-      const merged = mergeGeometries(allStoneParts, false);
-      for (const g of allStoneParts) g.dispose();
-      if (merged) {
-        own(merged);
-        merged.computeBoundingBox();
-        merged.computeBoundingSphere();
-        const combined = new MergedCityMesh(merged, landmarkMats.limestone, spans);
-        combined.name = 'herodian-stone';
-        combined.castShadow = false;
-        combined.receiveShadow = true;
-        if (spans[0]?.source) tagSource(combined, spans[0].source);
-        herodianDetails.add(combined);
-      }
-    }
+    ]);
     flush('herodian-city-water', 'jerusalem_citadel_reservoirs', allWater, waterMat);
     flush('herodian-recesses', 'jerusalem_citadel_reservoirs', allOpenings, darkSlateMat);
   }
