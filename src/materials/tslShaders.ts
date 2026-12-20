@@ -2421,6 +2421,8 @@ export function createTslSceneBridge(options: {
         return positionLocal;
       })();
     }
+    const bounce = bindUniform((src.userData?.tsl as { uNightBounce?: Ref } | undefined)?.uNightBounce, new THREE.Vector3(0, 0, 0));
+    mat.emissiveNode = diffuseColor.rgb.mul(bounce);
     return mat;
   };
 
@@ -2928,6 +2930,37 @@ export function createTslSceneBridge(options: {
         const metal = geo.getAttribute('color')?.itemSize === 4 ? smoothstep(0.75, 1, vertex.a) : float(0);
         mat.metalnessNode = metal;
         mat.roughnessNode = mix(float(0.82), float(0.3), metal);
+        const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
+        const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(moon.mul(0.85).add(warm.mul(0.28)));
+        break;
+      }
+      case 'kohanim-night-lift': {
+        const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
+        const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(moon.mul(0.85).add(warm.mul(0.28)));
+        break;
+      }
+      case 'living-avodah-cloth-warm': {
+        const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(max(warm.mul(1.26), vec3(0.10, 0.06, 0.02)));
+        break;
+      }
+      case 'living-avodah-cloth': {
+        const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(moon);
+        break;
+      }
+      case 'living-avodah-stuff': {
+        const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
+        const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(max(moon, warm.mul(0.45)));
+        break;
+      }
+      case 'har-habayis-props-night':
+      case 'har-habayis-far-cloth': {
+        const bounce = bindUniform(meta?.uNightBounce, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(bounce);
         break;
       }
       case 'kohanim-yarn': {

@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createHearthGlow, createKetoresPlume, createLampGlows } from './ambientAvodahFx';
 import { tagSource } from '../engine/sourceTags';
+import { SHARED_NIGHT_MOON, SHARED_NIGHT_WARM } from '../engine/scene';
 import { markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import { GLSL_NOISE } from '../materials/shaders';
 import { AMAH, MENORAH, MIZBEACH_HAZAHAV, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
@@ -1154,14 +1155,55 @@ class Stock {
     owner.length = 0;
   }
 
-  /** The cloth and skin of a person. Near a fire they have some of its light. */
+  /** The cloth and skin of a person. Near a fire they have warm firelight; otherwise soft moonlight at night. */
   cloth(owner: string[], warm: boolean): THREE.Material {
-    return this.material(warm ? 'cloth by the fire' : 'cloth', owner, () => new THREE.MeshStandardMaterial({
-      name: warm ? 'people by the fire' : 'people', vertexColors: true, roughness: 0.94, roughnessMap: getLinenRoughnessMap(), metalness: 0, emissive: warm ? 0x2e1406 : 0, emissiveIntensity: warm ? 0.55 : 0,
-    }));
+    return this.material(warm ? 'cloth by the fire' : 'cloth', owner, () => {
+      const m = new THREE.MeshStandardMaterial({
+        name: warm ? 'people by the fire' : 'people',
+        vertexColors: true,
+        roughness: 0.94,
+        roughnessMap: getLinenRoughnessMap(),
+        metalness: 0,
+      });
+      if (warm) {
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec3 uNightWarm;')
+            .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+              totalEmissiveRadiance += diffuseColor.rgb * max(uNightWarm * 1.26, vec3(0.10, 0.06, 0.02));`);
+        };
+        m.customProgramCacheKey = () => 'living-avodah-cloth-warm';
+        m.userData.tsl = { uNightWarm: SHARED_NIGHT_WARM };
+      } else {
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;')
+            .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+              totalEmissiveRadiance += diffuseColor.rgb * uNightMoon;`);
+        };
+        m.customProgramCacheKey = () => 'living-avodah-cloth';
+        m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON };
+      }
+      return m;
+    });
   }
   stuff(owner: string[]): THREE.Material {
-    return this.material('stuff', owner, () => new THREE.MeshStandardMaterial({ name: 'things in their hands', vertexColors: true, roughness: 0.72, metalness: 0, side: THREE.DoubleSide }));
+    return this.material('stuff', owner, () => {
+      const m = new THREE.MeshStandardMaterial({ name: 'things in their hands', vertexColors: true, roughness: 0.72, metalness: 0, side: THREE.DoubleSide });
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
+        shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;')
+          .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+            totalEmissiveRadiance += diffuseColor.rgb * max(uNightMoon, uNightWarm * 0.45);`);
+      };
+      m.customProgramCacheKey = () => 'living-avodah-stuff';
+      m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM };
+      return m;
+    });
   }
   flame(owner: string[]): THREE.ShaderMaterial { return this.material('flame', owner, flameMaterial); }
   shadowCaster(owner: string[]): THREE.Material {

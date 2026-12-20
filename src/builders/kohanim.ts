@@ -22,6 +22,7 @@ import * as THREE from 'three';
 // A named superclass lets the sculpting worker drop FigureMesh, its raycast and the entire source library.
 import { SkinnedMesh } from 'three';
 import { tagSource } from '../engine/sourceTags';
+import { SHARED_NIGHT_MOON, SHARED_NIGHT_WARM } from '../engine/scene';
 import { markShadowOnly } from '../engine/visibility';
 import { AMAH, ETZBA, KEVESH, KOHANIM_STATIONS, amah, meters } from '../data/dimensions';
 import type { Activity, Garment } from '../data/dimensions';
@@ -4281,6 +4282,19 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       t.needsUpdate = true;
     }
   }
+  const applyNightLift = <T extends THREE.MeshStandardMaterial>(m: T): T => {
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
+      shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;')
+        .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+          totalEmissiveRadiance += diffuseColor.rgb * (uNightMoon * 0.85 + uNightWarm * 0.28);`);
+    };
+    m.customProgramCacheKey = () => 'kohanim-night-lift';
+    m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM };
+    return m;
+  };
   const physical = (p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial =>
     new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, ...p });
   const standard = (p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial =>
@@ -4297,10 +4311,10 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   for (const name of Object.keys(faces) as ScanName[]) {
     const map = faces[name];
     const normalMap = maps.normalFromAlbedo(map, 1.4);
-    skin[name] = skinTones[name].map((color, i) => physical({
+    skin[name] = skinTones[name].map((color, i) => applyNightLift(physical({
       name: `skin-${name}-${i}`, map, normalMap, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(color).multiply(neutral),
       roughness: 0.54, sheen: 0.14, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffe4cc),
-    }));
+    })));
     const gloss = physical({
       name: `eye-${name}`, map, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.376, specularIntensity: 0,
     });
@@ -4326,10 +4340,10 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     const strandNormal = createFibreNormal(fibres);
     const hairSet = (name: string, ground: string, palette: readonly (readonly [string, number])[], sheen: number, color = 0xffffff): HairSet => {
       const map = createFibreColor(fibres, ground, palette);
-      const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => physical({
+      const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => applyNightLift(physical({
         name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.55, 0.55), side: THREE.DoubleSide,
         roughness: 0.65, specularIntensity: 0.22, sheen: 0.04, sheenRoughness: 0.4, sheenColor: new THREE.Color(sheen), color, ...p,
-      });
+      }));
       // One pass: the cards are already in order from the inside outwards.
       const soft = { transparent: true, depthWrite: false, forceSinglePass: true } as const;
       return {
@@ -4349,10 +4363,10 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
 
   const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.4);
   const linen = (name: string, color: number, noPointLights = false): THREE.Material => {
-    const m = physical({
+    const m = applyNightLift(physical({
       name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
       roughness: 0.84, sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
-    });
+    }));
     if (noPointLights) m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
     return m;
   };
@@ -4371,7 +4385,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   // The library's weave gives the wool its thread relief. The colour is pure Techeiles.
   const weave = materials.meilTecheiles;
   // The library weave, toned so that gold does not outweigh the blue, purple and scarlet at a distance.
-  const ephod = materials.ephodFabric.clone();
+  const ephod = applyNightLift(materials.ephodFabric.clone());
   ephod.name = 'ephod';
   ephod.vertexColors = true;
   ephod.color.setRGB(0.66, 0.62, 0.86);
@@ -4390,20 +4404,20 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     linen: linen('kesones', 0xfffcf4),
     lavan: lavan(),
     leviLinen: linen('levi-robe', 0xf7ead0, true),
-    avnet: physical({
+    avnet: applyNightLift(physical({
       name: 'avnet', color: 0xffffff, map: maps.avnetEmbroidery, normalMap: maps.normalFromAlbedo(maps.avnetEmbroidery, 1.4), side: THREE.DoubleSide,
       roughness: 0.78, sheen: 0.28, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xe8e0d2),
-    }),
-    leviSash: noPointLights(physical({
+    })),
+    leviSash: applyNightLift(noPointLights(physical({
       name: 'levi-sash', color: 0x2f5f95, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
       roughness: 0.82, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9cc0e8),
-    })),
-    techeiles: physical({
+    }))),
+    techeiles: applyNightLift(physical({
       name: 'meil', color: 0x1a4b8c, normalMap: weave.normalMap, side: THREE.DoubleSide,
       roughness: 0.8, sheen: 0.75, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x3d74c4),
-    }),
+    })),
     ephod,
-    choshen: standard({ name: 'choshen', map: maps.choshenBreastplate, normalMap: maps.normalFromAlbedo(maps.choshenBreastplate, 1.6), roughness: 0.5, metalness: 0.25 }),
+    choshen: applyNightLift(standard({ name: 'choshen', map: maps.choshenBreastplate, normalMap: maps.normalFromAlbedo(maps.choshenBreastplate, 1.6), roughness: 0.5, metalness: 0.25 })),
     gem: cutStones(physical({ name: 'choshen-stones', roughness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.03, ior: 1.72 })),
     get tzitz(): THREE.Material {
       return (tzitzCache ??= createTzitzMaterial());
@@ -4635,13 +4649,19 @@ function createDistantMaterial(): THREE.MeshStandardMaterial {
   });
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
+    shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;')
       .replace('#include <metalnessmap_fragment>', /* glsl */ `#include <metalnessmap_fragment>
         float figureMetal = smoothstep(0.75, 1.0, vColor.a);
         metalnessFactor = figureMetal;
-        roughnessFactor = mix(0.82, 0.3, figureMetal);`);
+        roughnessFactor = mix(0.82, 0.3, figureMetal);`)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * (uNightMoon * 0.85 + uNightWarm * 0.28);`);
   };
   material.customProgramCacheKey = () => 'kohanim-distant-std';
+  material.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM };
   return material;
 }
 

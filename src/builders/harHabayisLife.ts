@@ -1423,7 +1423,7 @@ const glowing = (name: string, blending: THREE.Blending, more: THREE.MeshBasicMa
   new THREE.MeshBasicMaterial({ name, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending, ...more });
 
 /** Stock materials only, so that no shader is compiled which the engine does not have already. */
-function makeMaterials(): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' | 'steam', THREE.Material> {
+function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' | 'steam', THREE.Material> {
   // Two sides in one pass. A second pass for each would double its draw calls.
   const flat = { side: THREE.DoubleSide, forceSinglePass: true } as const;
   const cloth = new THREE.MeshStandardMaterial({
@@ -1435,13 +1435,26 @@ function makeMaterials(): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' 
   });
   cloth.defines = { ...cloth.defines, TB_NO_POINT_LIGHTS: '' };
   cloth.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightBounce = uNightBounce;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aDye;')
       .replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('instanceColor.rgb', 'mix(vec3(1.0), instanceColor.rgb, aDye)'));
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
   };
   cloth.customProgramCacheKey = () => 'har-habayis-cloth-dye';
+  cloth.userData.tsl = { uNightBounce };
   const matte = new THREE.MeshStandardMaterial({ name: 'har-habayis-props', vertexColors: true, roughness: 0.82, metalness: 0 });
   matte.defines = { ...matte.defines, TB_NO_POINT_LIGHTS: '' };
+  matte.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightBounce = uNightBounce;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
+  };
+  matte.customProgramCacheKey = () => 'har-habayis-props-night';
+  matte.userData.tsl = { uNightBounce };
   const metal = new THREE.MeshStandardMaterial({ name: 'har-habayis-metal', vertexColors: true, roughness: 0.3, metalness: 1 });
   metal.defines = { ...metal.defines, TB_NO_POINT_LIGHTS: '' };
   return {
@@ -3446,7 +3459,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let currentHi = false;
 
   // --- The shared parts -------------------------------------------------------------------------
-  const own = makeMaterials();
+  const uNightBounce = { value: new THREE.Vector3(0, 0, 0) };
+  const syncNightBounce = (): void => {
+    if (!night) uNightBounce.value.set(0, 0, 0);
+    else if (!holyDay) uNightBounce.value.set(0.52, 0.33, 0.15);
+    else uNightBounce.value.set(0.20, 0.24, 0.32);
+  };
+  syncNightBounce();
+  const own = makeMaterials(uNightBounce);
   // Batched distant pedestrian cloth material: bakes `mix(1, instanceColor, aDye)` directly into vertex RGB
   // so WebGL2 and WebGPU both draw every distant cloth part in ONE native call with zero custom attributes.
   const farClothMat = new THREE.MeshStandardMaterial({
@@ -3457,6 +3477,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     side: THREE.FrontSide,
   });
   farClothMat.defines = { ...farClothMat.defines, TB_NO_POINT_LIGHTS: '' };
+  farClothMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightBounce = uNightBounce;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
+  };
+  farClothMat.customProgramCacheKey = () => 'har-habayis-far-cloth';
+  farClothMat.userData.tsl = { uNightBounce };
   const ball = REACH.getBoundingSphere(new THREE.Sphere());
   const configureLayerMesh = (mesh: THREE.InstancedMesh, name: LayerName, addToGroup = true): void => {
     mesh.boundingBox = REACH.clone();
@@ -4027,6 +4055,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   };
 
   const show = (): void => {
+    syncNightBounce();
     const wantModern = era === 'bayis_shlishi';
     if (wantModern !== currentModern) {
       currentModern = wantModern;

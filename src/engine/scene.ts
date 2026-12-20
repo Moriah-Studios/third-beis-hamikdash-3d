@@ -517,6 +517,10 @@ export function getSharedHorizonUniforms(): HorizonUniforms {
   return SHARED_HORIZON_UNIFORMS;
 }
 
+/** Live night-lift uniforms shared with Kohanim, night watchmen, and torch-bearers (0 in daylight). */
+export const SHARED_NIGHT_WARM = { value: new THREE.Vector3(0, 0, 0) };
+export const SHARED_NIGHT_MOON = { value: new THREE.Vector3(0, 0, 0) };
+
 /** Horizon colour. Sky and distance haze share it, so hills fade into the sky without a line. */
 export const GLSL_HORIZON = /* glsl */ `
 uniform vec3 uGlowDirection;
@@ -3480,6 +3484,9 @@ export class TempleEngine {
     this.environmentLight = environmentLight;
     const u = this.skyUniforms;
     this.setSky(u, p);
+    const nightFactor = THREE.MathUtils.clamp(p.stars, 0, 1);
+    SHARED_NIGHT_WARM.value.set(0.46 * nightFactor, 0.27 * nightFactor, 0.11 * nightFactor);
+    SHARED_NIGHT_MOON.value.set(0.16 * nightFactor, 0.20 * nightFactor, 0.28 * nightFactor);
     this.skyDirty = true;
     this.sun.color.setRGB(...p.sunColor);
     this.sun.intensity = p.sunIntensity;
