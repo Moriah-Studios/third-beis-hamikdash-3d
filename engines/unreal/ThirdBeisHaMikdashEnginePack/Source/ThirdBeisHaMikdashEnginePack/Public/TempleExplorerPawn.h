@@ -27,6 +27,7 @@ public:
     void FlyTo(FVector Position, FVector Target, double Fov, double Duration);
     void StopFlight();
     void SetFlightPaused(bool bPause) { bFlightPaused = bPause; }
+    void RegroundAfterEraChange(const FString& EraId);
 private:
     TWeakObjectPtr<class ATemplePackLoader> Loader;
     FVector FromEye = FVector::ZeroVector;

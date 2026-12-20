@@ -11039,6 +11039,63 @@ async function checkPass87(vite) {
 }
 
 
+
+function checkPass89() {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  console.log("\nPass #89: VR Era Re-Grounding & Unstick Guard (WebXR + Unity + UE5), Day Lighting Override & SW Cache v8");
+
+  const flySrc = read("src/cinematic/flythrough.ts");
+  assert.ok(flySrc.includes("getTopWalkableFloor(x: number, z: number): number | null"),
+    "flythrough.ts missing getTopWalkableFloor");
+  assert.ok(flySrc.includes("findNearestWalkableFloor("),
+    "flythrough.ts missing findNearestWalkableFloor");
+
+  const vrSrc = read("src/engine/vrController.ts");
+  assert.ok(vrSrc.includes("getTopFloorHeight?:") && vrSrc.includes("findNearestFloor?:"),
+    "vrController.ts missing getTopFloorHeight/findNearestFloor callbacks");
+  assert.ok(vrSrc.includes("reground(") && vrSrc.includes("getMovementMode()"),
+    "vrController.ts missing reground/getMovementMode helpers");
+  console.log("  PASS  flythrough.ts & vrController.ts top-floor probing, spiral search, wall-slide & unstick recovery");
+
+  const mainSrc = read("src/main.ts");
+  assert.ok(mainSrc.includes("const regroundVrForEra = (prevEra: TempleEraId, nextEra: TempleEraId): void =>"),
+    "main.ts missing regroundVrForEra");
+  assert.ok((mainSrc.match(/regroundVrForEra\(/g) || []).length >= 3,
+    "main.ts must call regroundVrForEra on sync setEra, async syncEra & applyShittah");
+  assert.ok(mainSrc.includes("const isNightWatchOpen = (): boolean =>"),
+    "main.ts missing isNightWatchOpen helper");
+  assert.ok(mainSrc.includes("lighting === 'midday' || lighting === 'tamid_morning' || lighting === 'tamid_afternoon'"),
+    "main.ts isNight getter must return false on explicit daytime presets");
+
+  const swSrc = read("public/sw.js");
+  assert.ok(swSrc.includes("const CACHE_NAME = 'mikdash-v8';"),
+    "public/sw.js CACHE_NAME must be bumped to mikdash-v8");
+
+  const unityAppSrc = read("engines/unity/Runtime/TemplePackAppController.cs");
+  const unityXrSrc = read("engines/unity/Runtime/TemplePackXrRig.cs");
+  assert.ok(unityAppSrc.includes("public event Action<string> EraLoaded;") && unityAppSrc.includes("EraLoaded?.Invoke(eraId);"),
+    "Unity TemplePackAppController.cs missing EraLoaded event");
+  assert.ok(unityXrSrc.includes("public void RegroundForEra(string eraId)") && unityXrSrc.includes("TryFindWalkableFloor("),
+    "Unity TemplePackXrRig.cs missing RegroundForEra / TryFindWalkableFloor");
+
+  const uePawnH = read("engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Public/TempleExplorerPawn.h");
+  const uePawnCpp = read("engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExplorerPawn.cpp");
+  const ueLoaderCpp = read("engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp");
+  assert.ok(uePawnH.includes("RegroundAfterEraChange") && uePawnCpp.includes("ATempleExplorerPawn::RegroundAfterEraChange"),
+    "UE5 TempleExplorerPawn missing RegroundAfterEraChange");
+  assert.ok(ueLoaderCpp.includes("RegroundAfterEraChange(ActiveEra)"),
+    "UE5 TemplePackLoader.cpp must invoke RegroundAfterEraChange after CommitLayers");
+  console.log("  PASS  WebXR, Unity Quest VR & UE5 VR era re-grounding + daytime override + SW mikdash-v8 verified");
+
+  const chSrc = read("src/data/changelog.ts");
+  assert.ok(chSrc.includes("version: '1.8.4'"), "changelog.ts must include 1.8.4");
+  const entryMatch = chSrc.match(/version: '1\.8\.4'[\s\S]{0,1600}he: \[[\s\S]*?\]/);
+  assert.ok(entryMatch, "changelog.ts 1.8.4 entry malformed");
+  const heBlock = entryMatch[0].slice(entryMatch[0].indexOf("he: [") + 5);
+  assert.ok(!/[A-Za-z]/.test(heBlock), "changelog.ts 1.8.4 he entries must contain 0 Latin characters");
+  console.log("  PASS  Changelog 1.8.4 pure Hebrew & invariants verified");
+}
+
 async function checkPass88(vite) {
   console.log('\nPass #88: Hidden Altar Tier Brackets, Continuous 15 Semicircular East Gate Steps, Crimson Pesach Blood Floor & Hide Night Watch in Day View');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -11093,7 +11150,7 @@ async function checkPass88(vite) {
     && hudSrc.includes("moment.lighting === 'twilight'"),
     'hud.ts isHiddenNightMoment must check daily_night_watch, rc_night_watch & twilight');
   const mainSrc = read('src/main.ts');
-  assert.ok(mainSrc.includes('setLighting(choice) { film.setLighting(choice); hud.sync(); refresh(); },'),
+  assert.ok(/setLighting\(choice\)\s*\{[\s\S]{0,420}hud\.sync\(\);/.test(mainSrc),
     'main.ts setLighting must call hud.sync()');
   assert.ok(/film\.setSolarHour\(hour\);[\s\S]{0,120}hud\.sync\(\);/.test(mainSrc),
     'main.ts solar-hour update must call hud.sync()');
@@ -11136,7 +11193,7 @@ async function checkPass88(vite) {
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const cl183 = CHANGELOG_ENTRIES.find((e) => e.version === '1.8.3');
   assert.ok(cl183, 'changelog.ts missing 1.8.3 entry');
-  assert.equal(CHANGELOG_ENTRIES[0].version, '1.8.3', 'changelog 1.8.3 must be newest (first) entry');
+  assert.ok(CHANGELOG_ENTRIES.some((e) => e.version === '1.8.3'), 'changelog 1.8.3 must exist');
   assert.equal(cl183.en.length, cl183.he.length, 'changelog 1.8.3 EN/HE bullet count mismatch');
   assertPureHebrewValue(cl183.he, 'CHANGELOG_ENTRIES[1.8.3].he');
   assertPureHebrewValue(cl183.title.he, 'CHANGELOG_ENTRIES[1.8.3].title.he');
@@ -11486,6 +11543,7 @@ async function main() {
     await checkPass86(vite);
     await checkPass87(vite);
     await checkPass88(vite);
+    checkPass89();
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

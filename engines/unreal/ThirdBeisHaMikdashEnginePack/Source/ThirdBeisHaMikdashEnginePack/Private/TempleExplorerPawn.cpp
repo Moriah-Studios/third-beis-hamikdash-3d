@@ -6,6 +6,7 @@
 #include "Engine/EngineTypes.h"
 #include "Engine/HitResult.h"
 #include "CollisionQueryParams.h"
+#include "CollisionShape.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -209,4 +210,146 @@ void ATempleExplorerPawn::Tick(float Dt)
     AddActorWorldOffset(FVector(0, 0, -FallSpeed * Dt), true, &Hit);
     if (Hit.IsValidBlockingHit())
         FallSpeed = 0;
+}
+
+void ATempleExplorerPawn::RegroundAfterEraChange(const FString& EraId)
+{
+    UWorld* World = GetWorld();
+    if (!World)
+        return;
+
+    const FVector Cur = GetActorLocation();
+    const UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(GetRootComponent());
+    const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 88.f;
+    const float Radius = Capsule ? Capsule->GetScaledCapsuleRadius() : 34.f;
+
+    FCollisionQueryParams Params;
+    Params.AddIgnoredActor(this);
+
+    auto TraceFloor = [&](double X, double Y, FHitResult& OutHit) -> bool {
+        const FVector Start(X, Y, 6000.0);
+        const FVector End(X, Y, -4000.0);
+        return World->LineTraceSingleByChannel(OutHit, Start, End, ECC_Visibility, Params)
+               && OutHit.bBlockingHit
+               && OutHit.ImpactNormal.Z >= 0.55f;
+    };
+
+    auto TryFindClearFloor = [&](double X, double Y, FVector& OutLocation) -> bool {
+        FHitResult Hit;
+        if (!TraceFloor(X, Y, Hit))
+            return false;
+        const FVector Candidate(X, Y, Hit.ImpactPoint.Z + HalfHeight + 4.0);
+        const FCollisionShape Probe = FCollisionShape::MakeCapsule(Radius * 0.85f, HalfHeight * 0.9f);
+        if (World->OverlapBlockingTestByChannel(Candidate, FQuat::Identity, ECC_Pawn, Probe, Params))
+            return false;
+        OutLocation = Candidate;
+        return true;
+    };
+
+    if (!bWalk)
+    {
+        FHitResult Hit;
+        if (TraceFloor(Cur.X, Cur.Y, Hit))
+        {
+            const double MinZ = Hit.ImpactPoint.Z + HalfHeight + 25.0;
+            if (Cur.Z < MinZ)
+            {
+                SetActorLocation(FVector(Cur.X, Cur.Y, MinZ), false, nullptr, ETeleportType::TeleportPhysics);
+                FallSpeed = 0.f;
+                if (Movement)
+                    Movement->Velocity = FVector::ZeroVector;
+            }
+        }
+        return;
+    }
+
+    FVector TargetLoc = Cur;
+    bool bFound = false;
+    const bool bTentEra = (EraId == TEXT("mishkan") || EraId == TEXT("shiloh"));
+    const bool bSkipLocal = bTentEra && FVector2D(Cur.X, Cur.Y).Size() > 3500.0;
+
+    if (!bSkipLocal)
+    {
+        bFound = TryFindClearFloor(Cur.X, Cur.Y, TargetLoc);
+        if (!bFound)
+        {
+            constexpr double Radii[] = {100.0, 200.0, 350.0, 550.0};
+            constexpr int32 Angles = 8;
+            for (double RingRadius : Radii)
+            {
+                for (int32 i = 0; i < Angles; ++i)
+                {
+                    const double Angle = i * (UE_TWO_PI / Angles);
+                    const double ProbeX = Cur.X + FMath::Cos(Angle) * RingRadius;
+                    const double ProbeY = Cur.Y + FMath::Sin(Angle) * RingRadius;
+                    if (TryFindClearFloor(ProbeX, ProbeY, TargetLoc))
+                    {
+                        bFound = true;
+                        break;
+                    }
+                }
+                if (bFound)
+                    break;
+            }
+        }
+    }
+
+    if (!bFound)
+    {
+        if (!Loader.IsValid())
+            Loader = Cast<ATemplePackLoader>(UGameplayStatics::GetActorOfClass(this, ATemplePackLoader::StaticClass()));
+
+        auto AmosToWorldXY = [&](double AmahX, double AmahZ) -> FVector2D {
+            if (const ATemplePackLoader* L = Loader.Get())
+            {
+                const FVector P = L->WorldAmos(FVector(AmahX, 0.0, AmahZ));
+                return FVector2D(P.X, P.Y);
+            }
+            return FVector2D(AmahX * 48.0, AmahZ * 48.0);
+        };
+
+        // Era-specific open courtyard fallback coordinates in amos (East X, South Z).
+        FVector2D Fallbacks[3];
+        if (bTentEra)
+        {
+            Fallbacks[0] = AmosToWorldXY(-45.0, 12.0);
+            Fallbacks[1] = AmosToWorldXY(-48.0, 0.0);
+            Fallbacks[2] = AmosToWorldXY(-70.0, 14.0);
+        }
+        else if (EraId == TEXT("bayis_rishon"))
+        {
+            Fallbacks[0] = AmosToWorldXY(10.0, 18.0);
+            Fallbacks[1] = AmosToWorldXY(-32.0, 28.0);
+            Fallbacks[2] = AmosToWorldXY(10.0, 0.0);
+        }
+        else if (EraId == TEXT("bayis_sheni_ezra") || EraId == TEXT("bayis_sheni"))
+        {
+            Fallbacks[0] = AmosToWorldXY(95.0, 0.0);
+            Fallbacks[1] = AmosToWorldXY(60.0, 0.0);
+            Fallbacks[2] = AmosToWorldXY(10.0, 22.0);
+        }
+        else
+        {
+            Fallbacks[0] = AmosToWorldXY(140.0, 0.0);
+            Fallbacks[1] = AmosToWorldXY(120.0, 25.0);
+            Fallbacks[2] = AmosToWorldXY(28.0, 18.0);
+        }
+
+        for (const FVector2D& Fallback : Fallbacks)
+        {
+            if (TryFindClearFloor(Fallback.X, Fallback.Y, TargetLoc))
+            {
+                bFound = true;
+                break;
+            }
+        }
+    }
+
+    if (bFound)
+    {
+        SetActorLocation(TargetLoc, false, nullptr, ETeleportType::TeleportPhysics);
+        FallSpeed = 0.f;
+        if (Movement)
+            Movement->Velocity = FVector::ZeroVector;
+    }
 }

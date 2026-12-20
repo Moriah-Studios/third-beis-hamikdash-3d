@@ -94,6 +94,8 @@ namespace ThirdBeisHaMikdash.EnginePack
         private string _selectedPartId = "";
 
         public event Action OnStateChanged;
+        /// <summary>Raised after an era finishes loading and its colliders are active.</summary>
+        public event Action<string> EraLoaded;
         public event Action<float> OnExplodeChanged;
         public event Action<string, GameObject> OnKliChanged;
         public event Action OnToggleHudRequested;
@@ -766,6 +768,8 @@ namespace ThirdBeisHaMikdash.EnginePack
                 RevealScene();
                 if (_loader.ColliderRoot != null) _loader.ColliderRoot.SetActive(true);
                 if (!SuspendDesktopCamera) SyncOrbitFromCamera(eraId);
+                Physics.SyncTransforms();
+                EraLoaded?.Invoke(eraId);
                 _statusMessage = "";
                 _ = BuildTapIndexAsync(eraId);
             }

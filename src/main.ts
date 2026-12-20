@@ -68,7 +68,7 @@ import type { Vec3 } from './data/dimensions';
 import {
   AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, templeAmosToWorldMeters, worldMetersToTempleAmos, type AmahStandardId,
 } from './data/units';
-import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone } from './data/eras';
+import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone, walkSpotForEraZone } from './data/eras';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { AWE_MOMENTS, STORY_MENU } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
@@ -1682,6 +1682,7 @@ async function boot(): Promise<Temple> {
   // A pending first import can span several clicks. Only roll back to an era that actually built.
   let builtEra: TempleEraId = era;
   let deferredEraUi = false;
+  let pendingVrPrevEra: TempleEraId | null = null;
   let syncHudAfterEra: (() => void) | undefined;
   let earlier: TempleErasController | undefined;
   const syncEra = onDemand(
@@ -1722,8 +1723,11 @@ async function boot(): Promise<Temple> {
       builtEra = era;
       if (deferredEraUi) {
         deferredEraUi = false;
+        const prevVrEra = pendingVrPrevEra ?? builtEra;
+        pendingVrPrevEra = null;
         engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
         film.setEra(era);
+        regroundVrForEra(prevVrEra, era);
         labelPage(era, today === 'present_only');
         syncMountMode();
         life?.setEra(era);
@@ -2279,6 +2283,7 @@ async function boot(): Promise<Temple> {
       } catch (error) {
         era = prevEra;
         deferredEraUi = false;
+        pendingVrPrevEra = null;
         if (openFestival()) syncFestival(false);
         console.error('Era build failed:', error);
         hud.notify('studyFailed');
@@ -2286,12 +2291,15 @@ async function boot(): Promise<Temple> {
       }
       if (waitingForEra && !earlier) {
         deferredEraUi = true;
+        pendingVrPrevEra = prevEra;
       } else {
         deferredEraUi = false;
+        pendingVrPrevEra = null;
         engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
         syncMountMode();
         life?.setEra(era);
         film.setEra(next);
+        regroundVrForEra(prevEra, next);
         labelPage(next, today === 'present_only');
       }
       lens?.setEra(era, shittah);
@@ -2390,6 +2398,7 @@ async function boot(): Promise<Temple> {
     cutaway?.setEvenHashtiyah?.(shittah.evenHashtiyah);
     syncFestivalShittah();
     film.setShittah(shittah);
+    if (vr?.isPresenting) regroundVrForEra(era, era);
     keilimStudioSetShittah?.(shittah);
     if (shittah.evenHashtiyah !== prevEven && sequence && openAvodah()) {
       startSequence(sequence.id, sequence.stage, sequence.playing);
@@ -2436,12 +2445,67 @@ async function boot(): Promise<Temple> {
 
   const teleportVrToAmos = (posAmos: Vec3, targetAmos: Vec3, preferWalk = false): void => {
     if (!vr?.isPresenting) return;
-    const p = templeMeters(posAmos);
+    let p = templeMeters(posAmos);
     const tgt = templeMeters(targetAmos);
-    const floorY = film.getFloorHeight(p[0], p[2], p[1] - 1.65);
+    let floorY = film.getFloorHeight(p[0], p[2], p[1] - 1.65)
+      ?? (preferWalk ? film.getTopWalkableFloor(p[0], p[2]) : null);
+    if (preferWalk && floorY === null) {
+      const nearest = film.findNearestWalkableFloor(p[0], p[2], 6);
+      if (nearest) {
+        p = [nearest.x, nearest.y + 1.65, nearest.z];
+        floorY = nearest.y;
+      }
+    }
     const walkOk = preferWalk || (floorY !== null && Math.abs(p[1] - 1.65 - floorY) < 4);
     const y = walkOk ? (floorY ?? p[1]) : p[1] - 1.65;
     vr.teleportTo(p[0], y, p[2], Math.atan2(-(tgt[0] - p[0]), -(tgt[2] - p[2])), walkOk ? 'walk' : 'fly');
+  };
+
+  const regroundVrForEra = (prevEra: TempleEraId, nextEra: TempleEraId): void => {
+    if (!vr?.isPresenting) return;
+    const currentYaw = vr.getHeadPose(vrHeadPos);
+    const headAmos = templeAmos(vrHeadPos);
+    const lookAmos: Vec3 = [
+      headAmos[0] - Math.sin(currentYaw) * 10,
+      headAmos[1],
+      headAmos[2] - Math.cos(currentYaw) * 10,
+    ];
+    const zone = classifyEraZone(prevEra, headAmos, lookAmos);
+    if (vr.getMovementMode() === 'fly') {
+      const floorY = film.getTopWalkableFloor(vrHeadPos.x, vrHeadPos.z);
+      if (floorY !== null && vr.rig.position.y < floorY + 0.3) {
+        vr.reground(vrHeadPos.x, floorY + 0.3, vrHeadPos.z, 'fly');
+      }
+      return;
+    }
+    const outsideSmallEra = (nextEra === 'mishkan' || nextEra === 'shiloh')
+      && Math.hypot(headAmos[0], headAmos[2]) > 58;
+    if (!outsideSmallEra) {
+      const localClear = film.findNearestWalkableFloor(vrHeadPos.x, vrHeadPos.z, 6);
+      if (localClear) {
+        vr.reground(localClear.x, localClear.y, localClear.z, 'walk');
+        return;
+      }
+    }
+    const fallbackZone = zone === 'overview' || zone === 'outer_court' ? 'altar_azarah' : zone;
+    const walkSpot = walkSpotForEraZone(nextEra, fallbackZone) ?? walkSpotForEraZone(nextEra, 'altar_azarah');
+    if (walkSpot) {
+      const wp = templeMeters([walkSpot.pos[0], walkSpot.look[1], walkSpot.pos[1]]);
+      const clear = film.findNearestWalkableFloor(wp[0], wp[2], 6);
+      if (clear) {
+        const tgt = templeMeters([walkSpot.look[0], walkSpot.look[1], walkSpot.look[2]]);
+        vr.teleportTo(clear.x, clear.y, clear.z, Math.atan2(-(tgt[0] - clear.x), -(tgt[2] - clear.z)), 'walk');
+        return;
+      }
+    }
+    const { pos, target } = cameraForEraZone(nextEra, zone);
+    teleportVrToAmos(pos, target, true);
+  };
+
+  const isNightWatchOpen = (): boolean => {
+    if (!sequence) return false;
+    const stageId = stageOf(sequence).id;
+    return stageId === 'daily_night_watch' || stageId === 'rc_night_watch';
   };
 
   const startSequence = (
@@ -4241,6 +4305,8 @@ async function boot(): Promise<Temple> {
         renderer: engine.renderer, scene: engine.scene, camera: engine.camera,
         // The rig samples the desktop eye on entry and restores the camera on exit.
         getFloorHeight: (x, z, y) => film.getFloorHeight(x, z, y),
+        getTopFloorHeight: (x, z) => film.getTopWalkableFloor(x, z),
+        findNearestFloor: (x, z, r) => film.findNearestWalkableFloor(x, z, r),
         onSessionChange(active) {
           ui.hidden = active;
           audioEngine?.setBackgroundProtected(active);
@@ -4288,7 +4354,17 @@ async function boot(): Promise<Temple> {
           },
           setEra(next) { setEra(next, false); refresh(); },
           setShittah(options) { actions.setShittah(options); },
-          setLighting(choice) { film.setLighting(choice); hud.sync(); refresh(); },
+          setLighting(choice) {
+            film.setLighting(choice);
+            if (!actions.state.isNight && isNightWatchOpen()) {
+              leaveSequence();
+              film.setLighting(choice);
+            }
+            syncAvodahClock();
+            syncLifeVisibility();
+            hud.sync();
+            refresh();
+          },
           setPresentDay(mode) { setPresentDay(mode); refresh(); },
           setTodayOpacity(opacity) { setPresentDay(today === 'off' ? 'overlay' : today, opacity); refresh(); },
           setExistingPlatform(on) { setExistingPlatform(on); refresh(); },
@@ -4604,6 +4680,9 @@ async function boot(): Promise<Temple> {
         return avodahWindowForHour(film.solarHour, sunset).isNight;
       },
       get isNight() {
+        const lighting = film.lighting;
+        if (lighting === 'midday' || lighting === 'tamid_morning' || lighting === 'tamid_afternoon') return false;
+        if (lighting === 'twilight' && film.manualSolarHour === null) return true;
         const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
         return film.solarHour < 5.5 || film.solarHour >= (sunset ?? 19);
       },
@@ -4621,6 +4700,10 @@ async function boot(): Promise<Temple> {
       following = false;
       liveHourOn = false;
       film.setSolarHour(hour);
+      if (!actions.state.isNight && isNightWatchOpen()) {
+        leaveSequence();
+        film.setSolarHour(hour);
+      }
       syncAvodahClock();
       syncLifeVisibility();
       hud.sync();
@@ -5116,6 +5199,13 @@ async function boot(): Promise<Temple> {
     },
     setLighting(preset) {
       film.setLighting(preset);
+      if (!actions.state.isNight && isNightWatchOpen()) {
+        leaveSequence();
+        film.setLighting(preset);
+      }
+      syncAvodahClock();
+      syncLifeVisibility();
+      hud.sync();
       settle();
     },
     setHudMode(mode) {

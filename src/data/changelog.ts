@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.8.4',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Smooth VR Floor Grounding Across All Six Eras, Smarter Day View & Fresh Mobile Updates',
+      he: 'התאמת גובה רצפה חלקה במציאות מדומה בין כל שש התקופות, תצוגת יום מדויקת ועדכונים מיידיים בנייד',
+    },
+    en: [
+      'Changing eras in VR now automatically places you cleanly on the new sanctuary floor with full movement across WebXR, Meta Quest, and desktop VR — no more ending up under the floor or stuck against a shifted wall.',
+      'Added smooth wall-sliding and automatic floor recovery while walking in VR so you always stay free to move.',
+      'Switching to any daytime lighting preset now immediately updates the header and daytime courtyard service without leaving night-watch text behind.',
+      'Refreshed offline app caching so mobile browsers pick up new visual improvements right away.',
+    ],
+    he: [
+      'מעבר בין תקופות במציאות מדומה ממקם את הצופה אוטומטית על רצפת המקדש החדשה עם תנועה חופשית ומלאה — ללא שקיעה מתחת לרצפה וללא היתקעות בקירות שהשתנו.',
+      'נוספו החלקה עדינה לאורך קירות והתאוששות אוטומטית אל הרצפה הפנויה הקרובה בעת הליכה במציאות מדומה.',
+      'מעבר לכל תאורת יום מעדכן מיד את הכותרת ואת עבודת היום בעזרה ואינו משאיר את תצוגת משמר הלילה.',
+      'רענון זיכרון המטמון לאפליקציה כך שדפדפנים בנייד יקבלו מיד את כל השיפורים החדשים.',
+    ],
+  },
+  {
     version: '1.8.3',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

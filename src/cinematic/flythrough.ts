@@ -2716,6 +2716,33 @@ export class CinematicFlythrough {
     const feet = this.ground.floor(px, pz, Math.min(y / this.amahMeters, limit - STEP));
     return this.ground.blocked(px, pz, feet) ? null : feet * this.amahMeters;
   }
+  /** Query the highest unblocked walkable floor at `(x, z)` in world metres, ignoring stale low Y. */
+  getTopWalkableFloor(x: number, z: number): number | null {
+    const px = this.ground.amosX(x), pz = z / this.amahMeters;
+    if (Math.abs(px) > OUTER_WALK || pz < -OUTER_WALK || pz > OUTER_WALK_SOUTH) {
+      return this.engine.terrain?.heightAt(x, z) ?? null;
+    }
+    const feet = this.ground.floor(px, pz, HIGHEST[this.era] - STEP);
+    return this.ground.blocked(px, pz, feet) ? null : feet * this.amahMeters;
+  }
+  /** Return the closest unblocked walkable floor in world metres at or near `(x, z)`. */
+  findNearestWalkableFloor(x: number, z: number, maxRadiusMeters = 8): { x: number; y: number; z: number } | null {
+    const direct = this.getTopWalkableFloor(x, z);
+    if (direct !== null) return { x, y: direct, z };
+    const radii = [0.75, 1.5, 2.5, 4.0, 6.0, 8.0];
+    const angleCount = 12;
+    for (const r of radii) {
+      if (r > maxRadiusMeters) break;
+      for (let i = 0; i < angleCount; i++) {
+        const a = (i / angleCount) * Math.PI * 2;
+        const nx = x + Math.cos(a) * r;
+        const nz = z + Math.sin(a) * r;
+        const ny = this.getTopWalkableFloor(nx, nz);
+        if (ny !== null) return { x: nx, y: ny, z: nz };
+      }
+    }
+    return null;
+  }
   /** Changes with every new view that was asked for, and when the viewer moves by key or pad. */
   get viewSerial(): number { return this.serial; }
   /** The view of explore mode in world metres. On the way to a view, the one that it goes to. */

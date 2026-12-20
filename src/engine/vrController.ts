@@ -79,6 +79,10 @@ export interface VRControllerOptions {
   camera: THREE.PerspectiveCamera;
   /** World metres. Return null for a blocked or unsupported location. */
   getFloorHeight?: (x: number, z: number, currentY: number) => number | null;
+  /** World metres. Return the highest unblocked walkable floor at (x, z), ignoring stale low Y. */
+  getTopFloorHeight?: (x: number, z: number) => number | null;
+  /** World metres. Find the closest unblocked walkable floor near (x, z). */
+  findNearestFloor?: (x: number, z: number, maxRadiusMeters?: number) => { x: number; y: number; z: number } | null;
   onSelectObject?: (object: THREE.Object3D) => void;
   /** While true, render directly with renderer.render(scene, camera) in setAnimationLoop. */
   onSessionChange?: (inVR: boolean) => void;
@@ -93,6 +97,8 @@ export interface VRController {
   enterVR(): Promise<boolean>;
   exitVR(): Promise<void>;
   teleportTo(x: number, floorY: number, z: number, yawRadians?: number, mode?: VRMovementMode): void;
+  reground(x: number, floorY: number, z: number, mode?: VRMovementMode): void;
+  getMovementMode(): VRMovementMode;
   getHeadPose(outPos: THREE.Vector3): number;
   openPanel(view?: 'menu' | 'activity'): void;
   /** Seconds since the previous XR frame, before rendering. */
@@ -281,7 +287,7 @@ function wrapText(
  * wrist summon badge, and trigger-tap Torah source inspector cards.
  */
 export function createVRController(options: VRControllerOptions): VRController {
-  const { scene, camera, renderer: { xr }, getFloorHeight, onSelectObject, onSessionChange, host } = options;
+  const { scene, camera, renderer: { xr }, getFloorHeight, getTopFloorHeight, findNearestFloor, onSelectObject, onSessionChange, host } = options;
   const rig = new THREE.Group();
   rig.name = 'XR floor';
   rig.visible = false;
@@ -607,6 +613,8 @@ export function createVRController(options: VRControllerOptions): VRController {
   function teleportTo(x: number, floorY: number, z: number, yawRadians?: number, mode?: VRMovementMode): void {
     if (disposed || !Number.isFinite(x) || !Number.isFinite(floorY) || !Number.isFinite(z)) return;
     if (mode) movementMode = mode;
+    cooldown = 0;
+    snapReady = true;
     if (yawRadians !== undefined && Number.isFinite(yawRadians)) rig.rotation.y = yawRadians;
     rig.position.set(x, floorY, z);
     if (presenting) {
@@ -618,6 +626,11 @@ export function createVRController(options: VRControllerOptions): VRController {
     }
     rig.updateMatrixWorld(true);
     dirty = true;
+  }
+
+  function reground(x: number, floorY: number, z: number, mode?: VRMovementMode): void {
+    if (disposed || !Number.isFinite(x) || !Number.isFinite(floorY) || !Number.isFinite(z)) return;
+    teleportTo(x, floorY, z, undefined, mode);
   }
 
   function getHeadPose(outPos: THREE.Vector3): number {
@@ -2411,6 +2424,32 @@ export function createVRController(options: VRControllerOptions): VRController {
           rig.position.x += dx;
           rig.position.z += dz;
           rig.position.y = y;
+        } else {
+          // Axis-aligned wall sliding when moving diagonally into a barrier.
+          const slideX = Math.abs(dx) > 1e-6 ? floor(head.x + dx, head.z, rig.position.y) : null;
+          const slideZ = Math.abs(dz) > 1e-6 ? floor(head.x, head.z + dz, rig.position.y) : null;
+          if (slideX !== null && (slideZ === null || Math.abs(dx) >= Math.abs(dz))) {
+            rig.position.x += dx;
+            rig.position.y = slideX;
+          } else if (slideZ !== null) {
+            rig.position.z += dz;
+            rig.position.y = slideZ;
+          } else if (floor(head.x, head.z, rig.position.y) === null) {
+            // Current position is stuck (under a raised floor or inside a wall): recover cleanly.
+            const topAhead = getTopFloorHeight?.(head.x + dx, head.z + dz);
+            if (topAhead !== undefined && topAhead !== null && Number.isFinite(topAhead)) {
+              rig.position.x += dx;
+              rig.position.z += dz;
+              rig.position.y = topAhead;
+            } else {
+              const nearest = findNearestFloor?.(head.x, head.z, 6);
+              if (nearest && Number.isFinite(nearest.x) && Number.isFinite(nearest.y) && Number.isFinite(nearest.z)) {
+                rig.position.x += nearest.x - head.x;
+                rig.position.z += nearest.z - head.z;
+                rig.position.y = nearest.y;
+              }
+            }
+          }
         }
       }
     }
@@ -2674,6 +2713,8 @@ export function createVRController(options: VRControllerOptions): VRController {
     enterVR,
     exitVR,
     teleportTo,
+    reground,
+    getMovementMode: () => movementMode,
     getHeadPose,
     openPanel,
     update,

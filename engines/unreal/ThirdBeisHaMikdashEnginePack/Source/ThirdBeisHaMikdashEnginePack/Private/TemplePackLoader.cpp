@@ -7,6 +7,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -534,7 +535,12 @@ void ATemplePackLoader::CommitLayers()
     MeasureBar->SetVisibility(false);
     UpdatePicking();
     if (ChangedEra)
+    {
+        if (UWorld *World = GetWorld())
+            for (TActorIterator<ATempleExplorerPawn> It(World); It; ++It)
+                It->RegroundAfterEraChange(ActiveEra);
         FrameStep();
+    }
     Notify();
     OnLayersChanged.Broadcast();
 }

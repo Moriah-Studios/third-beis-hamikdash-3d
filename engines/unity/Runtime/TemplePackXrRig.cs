@@ -85,6 +85,10 @@ namespace ThirdBeisHaMikdash.EnginePack
         private bool _xrActive;
         private bool _floorTracking;
         private float _floorY;
+        private TemplePackAppController _subscribedController;
+        private string _lastGroundedEraId;
+        private float _nextUnstickTime;
+        private readonly Collider[] _overlapBuffer = new Collider[16];
 
         // Visual aids
         private LineRenderer _rayLine;
@@ -176,17 +180,18 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void OnEnable()
         {
-            if (appController != null) appController.OnKliChanged += HandleKliChanged;
+            SubscribeController(appController);
         }
 
         private void OnDisable()
         {
-            if (appController != null) appController.OnKliChanged -= HandleKliChanged;
+            UnsubscribeController();
             Application.onBeforeRender -= OnBeforeRender;
         }
 
         private void OnDestroy()
         {
+            UnsubscribeController();
             Application.onBeforeRender -= OnBeforeRender;
             foreach (UnityEngine.Object owned in new UnityEngine.Object[] { _lineMaterial, _fadeMaterial, _vignetteMaterial, _vignetteTexture, _quadMesh })
             {
@@ -194,8 +199,33 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
         }
 
+        private void SubscribeController(TemplePackAppController controller)
+        {
+            if (_subscribedController == controller) return;
+            UnsubscribeController();
+            _subscribedController = controller;
+            if (_subscribedController != null)
+            {
+                _subscribedController.OnKliChanged += HandleKliChanged;
+                _subscribedController.EraLoaded += HandleEraLoaded;
+            }
+        }
+
+        private void UnsubscribeController()
+        {
+            if (_subscribedController == null) return;
+            _subscribedController.OnKliChanged -= HandleKliChanged;
+            _subscribedController.EraLoaded -= HandleEraLoaded;
+            _subscribedController = null;
+        }
+
         private void Update()
         {
+            if (appController != _subscribedController)
+            {
+                SubscribeController(appController);
+            }
+
             bool deviceActive = IsXrDisplayRunning();
             if (deviceActive != _xrActive)
             {
@@ -204,6 +234,18 @@ namespace ThirdBeisHaMikdash.EnginePack
             }
 
             if (!_xrActive) return;
+
+            if (appController != null
+                && appController.ActiveViewMode == TemplePackAppController.ViewMode.Era
+                && appController.Loader != null)
+            {
+                string currentEraId = appController.Loader.CurrentEraId;
+                if (!string.IsNullOrEmpty(currentEraId)
+                    && !string.Equals(currentEraId, _lastGroundedEraId, System.StringComparison.Ordinal))
+                {
+                    RegroundForEra(currentEraId);
+                }
+            }
 
             UpdateHeadPose();
             PollXrControllers();
@@ -267,6 +309,7 @@ namespace ThirdBeisHaMikdash.EnginePack
 
             if (!active)
             {
+                _lastGroundedEraId = null;
                 Application.onBeforeRender -= OnBeforeRender;
                 SetVisualAids(false);
                 RestoreCameraParent();
@@ -288,8 +331,16 @@ namespace ThirdBeisHaMikdash.EnginePack
             // Teleport XR origin BEFORE positioning the World-Space HUD so the HUD spawns in front of the user.
             if (appController != null && appController.ActiveViewMode == TemplePackAppController.ViewMode.Era)
             {
+                string currentEraId = appController.Loader != null ? appController.Loader.CurrentEraId : null;
                 float amah = appController.Loader != null ? appController.Loader.AmahMeters : TemplePackLoader.DefaultAmahMeters;
-                TeleportXrOrigin(new Vector3(-90f * amah, _floorY, 0f), 90f);
+                Vector3 initialSpawn = IsSmallSanctuaryEra(currentEraId)
+                    ? new Vector3(26f * amah, _floorY, 0f)
+                    : new Vector3(-90f * amah, _floorY, 0f);
+                TeleportXrOrigin(initialSpawn, 90f);
+                if (!string.IsNullOrEmpty(currentEraId))
+                {
+                    RegroundForEra(currentEraId);
+                }
             }
 
             UpdateHeadPose();
@@ -406,6 +457,225 @@ namespace ThirdBeisHaMikdash.EnginePack
             _xrOrigin.position = worldPos;
             _xrOrigin.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
             _xrWalker.enabled = true;
+        }
+
+        private static readonly float[] ProbeRadii = { 1.0f, 2.0f, 3.5f, 5.5f };
+
+        private static bool IsSmallSanctuaryEra(string eraId)
+        {
+            return string.Equals(eraId, "mishkan", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(eraId, "shiloh", System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void HandleEraLoaded(string eraId)
+        {
+            if (!_xrActive || _xrOrigin == null) return;
+            RegroundForEra(eraId);
+        }
+
+        /// <summary>
+        /// Re-grounds (or relocates if obstructed/out-of-bounds) the XR origin after an era switch so the viewer
+        /// stands cleanly on a valid walkable floor surface instead of remaining buried under new geometry.
+        /// </summary>
+        public void RegroundForEra(string eraId)
+        {
+            if (!_xrActive || _xrOrigin == null) return;
+
+            if (!string.IsNullOrEmpty(eraId))
+            {
+                _lastGroundedEraId = eraId;
+            }
+            Physics.SyncTransforms();
+
+            float amah = (appController != null && appController.Loader != null)
+                ? appController.Loader.AmahMeters
+                : TemplePackLoader.DefaultAmahMeters;
+
+            Vector3 currentPos = xrCamera != null ? xrCamera.transform.position : _xrOrigin.position;
+            float originYaw = _xrOrigin.eulerAngles.y;
+            float x = currentPos.x;
+            float z = currentPos.z;
+
+            bool smallEra = IsSmallSanctuaryEra(eraId);
+            float distFromOrigin = Mathf.Sqrt(x * x + z * z);
+
+            if (!(smallEra && distFromOrigin > 32f))
+            {
+                if (TryFindWalkableFloor(x, z, out float floorY))
+                {
+                    _floorY = floorY;
+                    Vector3 target = _xrOrigin.position;
+                    target.y = floorY;
+                    TeleportXrOrigin(target, originYaw);
+                    return;
+                }
+
+                Vector3 headOffset = currentPos - _xrOrigin.position;
+                const int angleCount = 8;
+                for (int r = 0; r < ProbeRadii.Length; r++)
+                {
+                    float radius = ProbeRadii[r];
+                    for (int a = 0; a < angleCount; a++)
+                    {
+                        float angle = a * (Mathf.PI * 2f / angleCount);
+                        float px = x + Mathf.Cos(angle) * radius;
+                        float pz = z + Mathf.Sin(angle) * radius;
+                        if (TryFindWalkableFloor(px, pz, out float spiralFloorY))
+                        {
+                            _floorY = spiralFloorY;
+                            Vector3 targetOrigin = new Vector3(px - headOffset.x, spiralFloorY, pz - headOffset.z);
+                            TeleportXrOrigin(targetOrigin, originYaw);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Unity X is flipped relative to Torah/Three.js amos (+X = West, -X = East).
+            // Facing the Sanctuary (West, +X in Unity) is yaw = 90f, matching OnXrStateChanged.
+            if (smallEra)
+            {
+                Vector3 spawn = new Vector3(26f * amah, 0f, 0f);
+                if (TryFindWalkableFloor(spawn.x, spawn.z, out float spawnY))
+                {
+                    spawn.y = spawnY;
+                }
+                else if (TryFindWalkableFloor(0f, 0f, out float originY))
+                {
+                    spawn = new Vector3(0f, originY, 0f);
+                }
+                _floorY = spawn.y;
+                TeleportXrOrigin(spawn, 90f);
+                return;
+            }
+
+            Vector3[] fallbacks =
+            {
+                new Vector3(-90f * amah, 0f, 0f),
+                new Vector3(-45f * amah, 0f, 0f),
+                Vector3.zero
+            };
+            for (int i = 0; i < fallbacks.Length; i++)
+            {
+                Vector3 candidate = fallbacks[i];
+                if (TryFindWalkableFloor(candidate.x, candidate.z, out float candidateY))
+                {
+                    _floorY = candidateY;
+                    TeleportXrOrigin(new Vector3(candidate.x, candidateY, candidate.z), 90f);
+                    return;
+                }
+            }
+
+            _floorY = 0f;
+            TeleportXrOrigin(new Vector3(-90f * amah, 0f, 0f), 90f);
+        }
+
+        private bool IsOwnTransform(Transform t)
+        {
+            if (t == null) return true;
+            if (t.IsChildOf(transform)) return true;
+            if (_xrOrigin != null && t.IsChildOf(_xrOrigin)) return true;
+            if (hud != null && t.IsChildOf(hud.transform)) return true;
+            return false;
+        }
+
+        private bool IsStandingClear(float x, float floorY, float z)
+        {
+            Vector3 bottom = new Vector3(x, floorY + 0.45f, z);
+            Vector3 top = new Vector3(x, floorY + 1.65f, z);
+            int count = Physics.OverlapCapsuleNonAlloc(
+                bottom, top, 0.26f, _overlapBuffer,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool blocked = count >= _overlapBuffer.Length;
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = _overlapBuffer[i];
+                _overlapBuffer[i] = null;
+                if (col != null && !IsOwnTransform(col.transform))
+                {
+                    blocked = true;
+                }
+            }
+            return !blocked;
+        }
+
+        private bool IsSphereEmbedded(Vector3 center, float radius)
+        {
+            int count = Physics.OverlapSphereNonAlloc(
+                center, radius, _overlapBuffer,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool embedded = count >= _overlapBuffer.Length;
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = _overlapBuffer[i];
+                _overlapBuffer[i] = null;
+                if (col != null && !IsOwnTransform(col.transform))
+                {
+                    embedded = true;
+                }
+            }
+            return embedded;
+        }
+
+        private bool TryFindWalkableFloor(float x, float z, out float floorY)
+        {
+            floorY = 0f;
+            const float rayStartY = 85f;
+            const float rayMaxDistance = 160f;
+            const float minUpNormal = 0.55f;
+            const float preferredMaxY = 18f;
+
+            RaycastHit[] hits = Physics.RaycastAll(
+                new Vector3(x, rayStartY, z),
+                Vector3.down,
+                rayMaxDistance,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            if (hits == null || hits.Length == 0) return false;
+
+            bool hasPreferred = false;
+            float bestPreferredY = float.NegativeInfinity;
+            bool hasFallback = false;
+            float bestFallbackY = float.NegativeInfinity;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                RaycastHit hit = hits[i];
+                if (hit.collider == null || IsOwnTransform(hit.transform)) continue;
+                if (hit.normal.y < minUpNormal) continue;
+
+                float candidateY = hit.point.y;
+                if (!IsStandingClear(x, candidateY, z)) continue;
+
+                if (candidateY <= preferredMaxY)
+                {
+                    if (!hasPreferred || candidateY > bestPreferredY)
+                    {
+                        hasPreferred = true;
+                        bestPreferredY = candidateY;
+                    }
+                }
+                else
+                {
+                    if (!hasFallback || candidateY > bestFallbackY)
+                    {
+                        hasFallback = true;
+                        bestFallbackY = candidateY;
+                    }
+                }
+            }
+
+            if (hasPreferred)
+            {
+                floorY = bestPreferredY;
+                return true;
+            }
+            if (hasFallback)
+            {
+                floorY = bestFallbackY;
+                return true;
+            }
+            return false;
         }
 
         private void HandleKliChanged(string kliId, GameObject kliRoot)
@@ -577,11 +847,22 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private void ApplyXrLocomotion(Vector2 axis)
         {
-            if (_xrWalker == null || xrCamera == null) return;
+            if (_xrWalker == null || xrCamera == null || _xrOrigin == null) return;
             Vector3 forward = Vector3.ProjectOnPlane(xrCamera.transform.forward, Vector3.up).normalized;
             Vector3 right = Vector3.ProjectOnPlane(xrCamera.transform.right, Vector3.up).normalized;
-            Vector3 move = (forward * axis.y + right * axis.x) * moveSpeedMetersPerSec;
-            _xrWalker.Move(move * Mathf.Min(Time.deltaTime, maxComfortDelta));
+            float dt = Mathf.Min(Time.deltaTime, maxComfortDelta);
+            Vector3 delta = (forward * axis.y + right * axis.x) * (moveSpeedMetersPerSec * dt);
+            float expectedDist = new Vector2(delta.x, delta.z).magnitude;
+
+            Vector3 before = _xrOrigin.position;
+            _xrWalker.Move(delta);
+            Vector3 after = _xrOrigin.position;
+            float movedDist = Vector2.Distance(new Vector2(before.x, before.z), new Vector2(after.x, after.z));
+
+            if (expectedDist > 0.002f && movedDist < expectedDist * 0.05f)
+            {
+                TryUnstickOrigin();
+            }
 
             Vector3 p = _xrOrigin.position;
             if (!Mathf.Approximately(p.y, _floorY))
@@ -590,6 +871,63 @@ namespace ThirdBeisHaMikdash.EnginePack
                 p.y = _floorY;
                 _xrOrigin.position = p;
                 _xrWalker.enabled = true;
+            }
+        }
+
+        private void TryUnstickOrigin()
+        {
+            if (Time.unscaledTime < _nextUnstickTime || _xrOrigin == null) return;
+
+            Vector3 head = xrCamera != null ? xrCamera.transform.position : _xrOrigin.position;
+            float originY = _xrOrigin.position.y;
+
+            // Case 1: Buried under a floor above the current origin height.
+            RaycastHit[] hits = Physics.RaycastAll(
+                new Vector3(head.x, head.y + 4f, head.z),
+                Vector3.down,
+                8f,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            bool foundFloorAbove = false;
+            float nearestFloorY = float.PositiveInfinity;
+            if (hits != null)
+            {
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    RaycastHit hit = hits[i];
+                    if (hit.collider == null || IsOwnTransform(hit.transform)) continue;
+                    if (hit.normal.y < 0.55f) continue;
+                    if (hit.point.y <= originY + 0.6f) continue;
+                    if (!IsStandingClear(head.x, hit.point.y, head.z)) continue;
+                    if (hit.point.y < nearestFloorY)
+                    {
+                        foundFloorAbove = true;
+                        nearestFloorY = hit.point.y;
+                    }
+                }
+            }
+
+            if (foundFloorAbove)
+            {
+                _nextUnstickTime = Time.unscaledTime + 0.4f;
+                _floorY = nearestFloorY;
+                Vector3 lifted = _xrOrigin.position;
+                lifted.y = nearestFloorY;
+                TeleportXrOrigin(lifted, _xrOrigin.eulerAngles.y);
+                return;
+            }
+
+            // Case 2: Embedded inside a collider (inner sphere smaller than CharacterController radius
+            // so brushing a normal wall does not trigger a re-ground).
+            Vector3 torso = new Vector3(head.x, originY + 0.9f, head.z);
+            if (IsSphereEmbedded(torso, 0.2f))
+            {
+                _nextUnstickTime = Time.unscaledTime + 0.4f;
+                string eraId = !string.IsNullOrEmpty(_lastGroundedEraId)
+                    ? _lastGroundedEraId
+                    : (appController != null && appController.Loader != null ? appController.Loader.CurrentEraId : null);
+                RegroundForEra(eraId);
             }
         }
 
