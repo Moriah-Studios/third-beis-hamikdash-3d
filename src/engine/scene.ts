@@ -2701,7 +2701,7 @@ const QUALITY: Record<QualityPreset, Quality> = {
   low: { pixelRatio: 1.25, shadowMap: 1024, bloom: false, contactSamples: 0, detailScale: 2.5, coarseTerrain: true },
   medium: { pixelRatio: 1.5, shadowMap: 2048, bloom: true, contactSamples: 0, detailScale: 1.5, coarseTerrain: false },
   high: { pixelRatio: 1.5, shadowMap: 3072, bloom: true, contactSamples: 12, detailScale: 1.0, coarseTerrain: false },
-  ultra: { pixelRatio: 2, shadowMap: 4096, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false },
+  ultra: { pixelRatio: 1.5, shadowMap: 4096, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false },
 };
 
 /** Detect Safari / WebKit (excludes Chromium browsers) to guard ANGLE Metal MSAA/IOSurface retention. */

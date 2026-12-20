@@ -985,7 +985,7 @@ export class Kit {
           const only = ornament[0]!;
           const targetKey = `${isRoof ? 'roof' : 'body'}|${variant.join('|')}`;
           const targetBucket = coalescedParts.get(targetKey);
-          if (targetBucket && targetBucket.byMat.has(only.mat) && bakeOrnamentIntoPool(targetBucket.byMat, ornament, [{ source, matrices }], 6000)) {
+          if (targetBucket && targetBucket.byMat.has(only.mat) && bakeOrnamentIntoPool(targetBucket.byMat, ornament, [{ source, matrices }], 16000)) {
             if (only.shadow instanceof THREE.BufferGeometry) {
               for (const m of matrices) {
                 const copy = only.shadow.clone().applyMatrix4(m);
@@ -4579,10 +4579,15 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
 /** Shafts through the ten clerestory windows, and warm fill lights that cast no shadows. */
 function buildLight(group: THREE.Group, beams: ReturnType<typeof createSunbeamShafts>): Updater[] {
   const warm = '#ffc27a';
-  for (const [name, x, y, power, reach] of [
-    ['Ulam', -60.5, FLOOR + 25, 22, 13], ['Heichal east', -81, FLOOR + 18, 28, 14.5], ['Heichal west', -102, FLOOR + 18, 27, 14.5], ['Kodesh HaKodashim', -121, FLOOR + 13.5, 18, 10.5],
+  for (const [name, x, y, power, reach, decay] of [
+    ['Ulam', -60.5, FLOOR + 25, 22, 13, 1.6],
+    ['Heichal east', -81, FLOOR + 18, 28, 14.5, 1.6],
+    ['Heichal west', -102, FLOOR + 18, 27, 14.5, 1.6],
+    ['Kodesh HaKodashim', -121, FLOOR + 13.5, 18, 10.5, 1.6],
+    // Zero-cost shader-slot pad (decay=2 skips roomLights) so Bayis Shlishi shares NUM_POINT_LIGHTS=6 with all earlier eras.
+    ['shader pad', -121, FLOOR + 13.5, 0, 0.01, 2],
   ] as const) {
-    const light = new THREE.PointLight(warm, power, reach, 1.6);
+    const light = new THREE.PointLight(warm, power, reach, decay);
     light.name = `fill light: ${name}`;
     light.position.set(x * AMAH, y * AMAH, 0);
     group.add(light);
@@ -4690,7 +4695,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     const remainingPlaced: Array<{ ornamentName: string; groups: { source: string; matrices: THREE.Matrix4[] }[] }> = [];
     for (const [ornamentName, groups] of placedPool) {
       const ornament = ornaments(ornamentName);
-      if (bakeOrnamentIntoPool(pool, ornament, groups, 8000)) continue;
+      if (bakeOrnamentIntoPool(pool, ornament, groups, 16000)) continue;
       remainingPlaced.push({ ornamentName, groups });
     }
     for (const [mat, entries] of pool) {
@@ -4831,8 +4836,9 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     if (part instanceof THREE.Mesh && part.material === CASTER && part.geometry.index && part.geometry.index.count > 0) outlines.push(part);
   });
   for (const part of outlines) {
-    if (part.name === 'Ulam: shadow') continue;
-    const simplified = simplifyShadowOutline(part.geometry, 0.22);
+    const simplified = part.name === 'Ulam: shadow'
+      ? simplifyShadowOutline(part.geometry, 0.16)
+      : simplifyShadowOutline(part.geometry, 0.22);
     if (simplified !== part.geometry) {
       part.geometry.dispose();
       part.geometry = simplified;

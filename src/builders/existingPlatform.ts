@@ -1024,6 +1024,11 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       // Full-height hood flanks on south half (-77.2..-68.0) + low balustrades flanking open ascending stairs (-88.2..-77.2)
       addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 2.9, -77.2, -67.9, 4.8);
       addSegmentBox(stoneParts, sw, se, px0, px1, ESPLANADE_Y, ESPLANADE_Y + 1.05, -88.2, -77.2, 4.8);
+      // Stepped stone coping & apron curb trim (merged into paveParts — zero extra draw calls) so stairheads read crisply.
+      addSegmentBox(paveParts, sw, se, px0 - 0.14, px1 + 0.14, ESPLANADE_Y + 1.05, ESPLANADE_Y + 1.24, -88.36, -77.16, 3.2);
+      const curb0 = s < 0 ? px0 - 0.62 : px1;
+      const curb1 = s < 0 ? px0 : px1 + 0.62;
+      addSegmentBox(paveParts, sw, se, curb0, curb1, ESPLANADE_Y, ESPLANADE_Y + 0.16, -88.6, -66.55, 3.2);
     }
     // Hollow barrel-vaulted exit hood, open northward onto the last stair flight.
     const spring = ESPLANADE_Y + 2.0;
@@ -1031,6 +1036,9 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     addSegmentExtrusion(paveParts, sw, se, vaultRibShape(halfClear, spring, 0.92, 0.16), u, -77.43, -77.24, [4, 4]);
     // South gable back wall of hood strictly ABOVE the esplanade structural slab underside (ESPLANADE_Y - 1.2) — OPEN below into tunnel!
     addSegmentBox(stoneParts, sw, se, u - outerHalf, u + outerHalf, ESPLANADE_Y - 1.22, ESPLANADE_Y + 2.9, -68.15, -66.9, 4.8);
+    // Coping cap & grounded south apron curb closing the hood silhouette against the esplanade paving.
+    addSegmentBox(paveParts, sw, se, u - outerHalf - 0.18, u + outerHalf + 0.18, ESPLANADE_Y + 2.9, ESPLANADE_Y + 3.12, -68.25, -66.74, 3.2);
+    addSegmentBox(paveParts, sw, se, u - outerHalf - 0.62, u + outerHalf + 0.62, ESPLANADE_Y, ESPLANADE_Y + 0.16, -66.9, -66.28, 3.2);
   };
   addChuldahEntrance(doubleGate, 2, 56);
   addChuldahEntrance(tripleGate, 3, 28);

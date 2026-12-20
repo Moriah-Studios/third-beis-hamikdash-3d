@@ -349,8 +349,9 @@ function tagSolids(fx: AnimatedEffect, source: string) {
 // `times` is how often the mesh is drawn at once.
 function coarser(full: THREE.Mesh, unit = AMAH, cells = [0.012, 0.03, 0.07, 0.15, 0.32], times = 1) {
   const list: { copy: THREE.Mesh; error: number }[] = [];
-  // Feathers are thin. Their two faces merge early, so the copies have to wait for a greater distance.
-  const thin = full.name === 'Beaten gold' ? 2.2 : 0.6;
+  // Feathers are thin. Their two faces merge early, so the copies wait longer than plain vessels, while exterior
+  // mount views still switch to LOD1/LOD2 sooner to keep Cheruvim triangle cost balanced.
+  const thin = full.name === 'Beaten gold' ? 1.1 : 0.6;
   let last = full.geometry.index!.count;
   for (const cell of cells) {
     if (last * times < 2400) break;

@@ -2916,8 +2916,8 @@ class Workshop {
   }
 
   /** Warm light of lamps on gold, for the rooms of the House. The House of the Third model has the same. It casts no shadows. */
-  fill(room: string, [x, y]: readonly [number, number], power: number, reach: number): void {
-    const light = new THREE.PointLight('#ffc27a', power, reach, 1.6);
+  fill(room: string, [x, y]: readonly [number, number], power: number, reach: number, decay = 1.6): void {
+    const light = new THREE.PointLight('#ffc27a', power, reach, decay);
     light.name = `fill light: ${room}`;
     light.position.set(x * AMAH, y * AMAH, 0);
     this.group.add(light);
@@ -3148,7 +3148,17 @@ class Workshop {
         if (i !== 3 || !lit.includes(n)) return;
         // Only the light of this one. Its flame is drawn with all others, see `flameBatch`.
         const effect = createMenorahFlame(FLAME, { seed, light: true });
-        for (const child of [...effect.object.children]) if (child !== effect.light) effect.object.remove(child);
+        for (const child of [...effect.object.children]) {
+          if (child === effect.light) continue;
+          effect.object.remove(child);
+          child.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            mesh.geometry?.dispose();
+            if (mesh.material) {
+              for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.dispose();
+            }
+          });
+        }
         this.fx(effect, p, AMAH * 12);
       });
     });
@@ -3472,6 +3482,7 @@ class Workshop {
           if (skinned.isSkinnedMesh && skinned.skeleton) skeletons.add(skinned.skeleton);
         };
         const collectOwnedInShared = (o: THREE.Object3D): void => {
+          noteSkeleton(o);
           if ((o as THREE.InstancedMesh).isInstancedMesh) {
             disposeInstancedMesh(o as THREE.InstancedMesh);
           }
@@ -5183,6 +5194,8 @@ function buildMishkan(store: Store): BuiltEra {
   w.menorahs([{ at: [L.vesselsX, 0.052, L.vesselsZ] }], 'menorah', [0]);
   w.fill('Kodesh', [-107.5, 7.4], 9, 5);
   w.fill('Kodesh HaKodashim', [-123, 7.4], 9, 5);
+  // Zero-cost shader-slot pad (decay=2 skips roomLights) so Mishkan shares NUM_POINT_LIGHTS=6 with all eras.
+  w.fill('shader pad 1', [-123, 7.4], 0, 0.01, 2);
   shulchan(w, [L.vesselsX, 0.052, -L.vesselsZ]);
   incenseAltar(w, [L.incenseX, 0.052, 0], 4);
   w.kohenGadolAt('mishkan');
@@ -6036,6 +6049,9 @@ function buildShiloh(store: Store): BuiltEra {
   incenseAltar(w, [L.incenseX, inside, 0], 14);
   w.fill('Kodesh', [-107.5, 7.2], 12, 5.5);
   w.fill('Kodesh HaKodashim', [-123, 7.2], 12, 5.5);
+  // Zero-cost shader-slot pads (decay=2 skip roomLights) so Shiloh shares NUM_POINT_LIGHTS=6 with all eras.
+  w.fill('shader pad 1', [-123, 7.2], 0, 0.01, 2);
+  w.fill('shader pad 2', [-123, 7.2], 0, 0.01, 2);
   w.kohenGadolAt('shiloh');
   // He tends the lamps from the west, so that a visitor who comes in sees the Menorah and not his back.
   w.person('lights', [L.vesselsX - 1.25, inside, L.vesselsZ], EAST);
@@ -8425,10 +8441,10 @@ function flutedColumn(h: number, r: number): THREE.BufferGeometry {
  * coping where the sources leave it open to the sky, or a cutaway: no roof, and a low wall beside
  * the door, so that the visitor sees what is inside.
  */
-function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0: number, h: number, door: 'n' | 's', top: 'roof' | 'open' | 'cutaway' = 'roof', wall = w.m.limestone): void {
+function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0: number, h: number, door: 'n' | 's', top: 'roof' | 'open' | 'cutaway' = 'roof', wall = w.m.limestone, cutHeight = 3): void {
   const { kit: k, m } = w;
   const c = mid(x0, x1);
-  const tall = top === 'cutaway' ? 3 : h;
+  const tall = top === 'cutaway' ? cutHeight : h;
   const high = Math.min(9, h - 1);
   const hole: Hole[] = [{ a: c - 2, b: c + 2, y0, y1: y0 + high }];
   const s = door === 'n' ? -1 : 1;
@@ -8678,6 +8694,13 @@ function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, s
   // Outer full-height doorway: inset inner back face by 0.03 (and reveal/soffit proud by 0.02) to eliminate coplanar z-fighting.
   for (const e of signs) box(m.shish, outer + e * 2.34 - 0.36, outer + e * 2.34 + 0.36, floor, floor + 9, deep - t + 0.03, deep + 0.22);
   box(m.shish, outer - 3, outer + 3, floor + 8.98, floor + 9.7, deep - t + 0.03, deep + 0.22);
+  // Subtle marble corner return caps closing the bare cutaway parapet ends beside the Sanhedrin elders.
+  for (const [cx0, cx1] of [[x0, x0 + t + 0.08], [x1 - t - 0.08, x1]] as const) {
+    box(m.shish, cx0, cx1, floor + 3, floor + 3.35, -deep - 0.08, -deep + t + 0.08);
+  }
+  // Recessed cedar double door inside the far outer doorway of Lishkas HaGazis with dark center seam.
+  box(m.cedar, outer - 1.98, outer + 1.98, floor + 0.04, floor + 8.96, deep - t * 0.5 - 0.08, deep - t * 0.5 + 0.08);
+  box(m.dark, outer - 0.05, outer + 0.05, floor + 0.04, floor + 8.96, deep - t * 0.5 - 0.1, deep - t * 0.5 + 0.1);
 
   // The benches: `u` runs along the open side, `d` away from it.
   const centre: V3 = [13, floor, side * line];
@@ -8812,6 +8835,14 @@ function azarahChambers(w: Workshop, half: number, levels: { kohanim: number; yi
   k.slab(m.pave, 3.8, 22.2, y - 0.35, y + 0.05, ...otherInner);
   doorSteps(w, 13, other * (half - deep), other, low, y);
   room(-13, 3, side, 'cutaway'); // HaGolah
+  // Clean marble corner return caps terminating the bare west/east cutaway wall ends of Lishkas HaGolah.
+  {
+    const [gz0, gz1] = span(side, half - deep, half - deep + 0.8);
+    for (const [gx0, gx1] of [[-13.06, -12.14], [2.14, 3.06]] as const) {
+      k.slab(m.shish, gx0, gx1, y + 3.0, y + 3.38, gz0 - 0.08, gz1 + 0.08);
+      k.slab(m.shish, gx0, gx1, y, y + 3.0, side > 0 ? gz0 - 0.12 : gz1 - 0.02, side > 0 ? gz0 + 0.02 : gz1 + 0.12);
+    }
+  }
   golahWell(w, -5, y + 0.04, side * (half - 6), w.water);
   room(-13, 3, other); // HaParvah
   // Neat limestone corner pilaster with shish base/cap trim framing the vertical seam at HaParvah's west face (x = -13).
@@ -11198,8 +11229,8 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   const stairX = -87.5;
   const stairEnd = -71.75;
   const stairHole: Sheet = [-88.8, -86.2, -76.8, -71.75];
-  // The place of the keys, an amah by an amah, west of the hearth. Middos 1:8-9.
-  const [keyX, keyZ, pit] = [-84, -68.8, floor - 0.8];
+  // The place of the keys, an amah by an amah, west of the hearth. Middos 1:8-9. Deepened to floor - 1.25 so hanging keys clear cleanly.
+  const [keyX, keyZ, pit] = [-84, -68.8, floor - 1.25];
   const deck = (mat: THREE.Material, west: number, east: number, north: number, south: number, lo: number, hi: number): void => {
     pierced(k, mat, [west, east, north, south], lo, hi, [stairHole, [keyX - 0.5, keyX + 0.5, keyZ - 0.5, keyZ + 0.5]]);
   };
@@ -11214,8 +11245,12 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   k.slab(m.limestone, x1 - 0.8, x1, 0, 15.2, z0, z1);
   k.slab(m.limestone, x0, x1, 0, 15.2, z0, z0 + 0.4);
   deck(m.pave, a, b, c, d, mokedSub, y);
-  // Keep bottom of the key pit sealed cleanly.
+  // Keep bottom of the key pit sealed cleanly and line all 4 recessed inner walls in dark stone.
   k.slab(m.limestone, keyX - 0.55, keyX + 0.55, pit - 0.15, pit, keyZ - 0.55, keyZ + 0.55);
+  k.slab(m.dark, keyX - 0.54, keyX - 0.5, pit, y - 0.02, keyZ - 0.54, keyZ + 0.54);
+  k.slab(m.dark, keyX + 0.5, keyX + 0.54, pit, y - 0.02, keyZ - 0.54, keyZ + 0.54);
+  k.slab(m.dark, keyX - 0.5, keyX + 0.5, pit, y - 0.02, keyZ - 0.54, keyZ - 0.5);
+  k.slab(m.dark, keyX - 0.5, keyX + 0.5, pit, y - 0.02, keyZ + 0.5, keyZ + 0.54);
   // Stone curb balustrade guarding the east and north sides of the stairwell cutout.
   k.slab(m.shish, -86.2, -85.95, y, y + 1.6, -76.8, -71.75);
   k.slab(m.shish, -88.8, -86.2, y, y + 1.6, -76.95, -76.7);
@@ -11231,12 +11266,14 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   }
 
   k.slab(m.pave, x - 5, x + 5, mokedSub, floor + 0.05, z1 - t, z1);
-  // Southern inspection wicket (Pishpesh, Middos 1:7) framed inside the east open leaf.
-  k.slab(m.cedar, -76.25, -74.25, y, y + 5.2, -59.2, -59.0);
-  k.slab(m.gold, -76.35, -76.25, y, y + 5.3, -59.22, -58.95);
-  k.slab(m.gold, -74.25, -74.15, y, y + 5.3, -59.22, -58.95);
-  k.slab(m.gold, -76.35, -74.15, y + 5.2, y + 5.38, -59.22, -58.95);
-  k.add(m.bronze, new THREE.TorusGeometry(0.14, 0.03, 6, 14).translate(-74.6, y + 2.4, -58.92), false);
+  // Southern inspection wicket (Pishpesh, Middos 1:7) embedded inside the east open cedar leaf along Z (facing inward -X).
+  const px0 = x + 4.71;
+  const px1 = x + 5.04;
+  k.slab(m.cedar, px0, px1, y + 0.05, y + 5.2, z1 - t - 3.6, z1 - t - 1.6);
+  k.slab(m.gold, px0 - 0.04, px1 + 0.02, y + 0.05, y + 5.3, z1 - t - 3.7, z1 - t - 3.6);
+  k.slab(m.gold, px0 - 0.04, px1 + 0.02, y + 0.05, y + 5.3, z1 - t - 1.6, z1 - t - 1.5);
+  k.slab(m.gold, px0 - 0.04, px1 + 0.02, y + 5.2, y + 5.38, z1 - t - 3.7, z1 - t - 1.5);
+  k.add(m.bronze, new THREE.TorusGeometry(0.14, 0.03, 6, 14).rotateY(Math.PI / 2).translate(px0 - 0.07, y + 2.4, z1 - t - 1.95), false);
   // The gate to the Chel in the north.
   const north = new Face(k, [x, 0.05, z0], NORTH);
   north.box(m.cedar, -4, 4, 0, 15, 0, 0.15);
@@ -11410,6 +11447,12 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
     const lift = 0.62;
     const onSlab = (u: number, up: number, d: number): V3 => [keyX - 0.5 + Math.cos(lift) * u - Math.sin(lift) * up, y + Math.sin(lift) * u + Math.cos(lift) * up, keyZ + d];
     kit.add(m.marmora, new THREE.BoxGeometry(1, 0.1, 1).translate(0.5, 0.05, 0).rotateZ(lift).translate(keyX - 0.5, y, keyZ));
+    // Bronze hinge bar and twin leaf straps grounding the lifted key stone onto the west floor rim.
+    kit.rod(m.bronze, [keyX - 0.5, y + 0.025, keyZ - 0.44], [keyX - 0.5, y + 0.025, keyZ + 0.44], 0.036, 8);
+    for (const hz of [-0.30, 0.30]) {
+      kit.slab(m.bronze, keyX - 0.68, keyX - 0.5, y, y + 0.03, keyZ + hz - 0.05, keyZ + hz + 0.05, false);
+      kit.add(m.bronze, new THREE.BoxGeometry(0.18, 0.03, 0.10).translate(0.09, 0.105, hz).rotateZ(lift).translate(keyX - 0.5, y, keyZ), false);
+    }
     kit.add(m.bronze, new THREE.TorusGeometry(0.16, 0.032, 8, 20).rotateY(Math.PI / 2).rotateZ(lift).translate(...onSlab(0.78, 0.22, 0)), false);
     kit.add(m.bronze, new THREE.SphereGeometry(0.07, 8, 6).translate(...onSlab(0.78, 0.11, 0)), false);
     const [hookX, hookY] = onSlab(0.62, 0, 0);
@@ -11447,6 +11490,9 @@ function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
   const [x0, x1, z0, z1] = [x - half, x + half, z - deep, z + deep];
   k.slab(m.limestone, x0, x1, y - 1, y, z0, z1);
   for (const u of [-4.4, -1.5, 1.5, 4.4]) for (const s of signs) k.slab(m.shish, x + u - 0.35, x + u + 0.35, y - 2.25, y - 1, s < 0 ? z0 + 0.3 : z + 1.8, s < 0 ? z - 1.8 : z1 - 0.3);
+  // Continuous marble sill beam & masonry end piers seating the north Beis HaTevilah brackets solidly onto Beis HaAvtinas's walls.
+  k.slab(m.shish, x0 - 0.1, x1 + 0.1, y - 2.6, y - 2.25, z0 + 0.25, z - 1.75);
+  for (const px of [x0 - 0.2, x1 - 0.6]) k.slab(m.limestone, px, px + 0.8, y - 3.6, y - 2.25, z0 + 0.25, z - 1.75);
   // An arched doorway on the wall in the west, and an arched window over the water to the Azarah.
   const window: Bay = { c: 0.8, r: 1.6, spring: 4.2 };
   const north = new Face(k, [x, y, z0], NORTH);
@@ -12111,16 +12157,18 @@ function buildSheni(store: Store): BuiltEra {
   // Upper watch chambers (Middos 1:1, 1:5, Tamid 1:1). Gate positions and fittings are illustrative.
   w.about('inner_gates', () => {
     const level = court + 21.3;
-    const watch = (s: 1 | -1, x0: number, x1: number, leg: number, high: number): void => {
+    const watch = (s: 1 | -1, x0: number, x1: number, leg: number, high: number, cutHeight = 3): void => {
       const [za, zb] = s < 0 ? [-HALF, 8 - HALF] : [HALF - 8, HALF];
       for (const x of [x0, x1 - leg]) k.slab(m.limestone, x, x + leg, court, level - 0.8, za, zb);
       k.slab(m.shish, x0, x1, level - 0.8, level, za, zb);
-      chamber(w, x0, x1, za, zb, level, high, s < 0 ? 's' : 'n', 'cutaway');
+      chamber(w, x0, x1, za, zb, level, high, s < 0 ? 's' : 'n', 'cutaway', m.limestone, cutHeight);
     };
     watch(-1, -56, -44, 1, 10); // Beis HaNitzotz
+    // Crisp marble lintel cap over Sha'ar HaNitzotz's gold gate leaves directly beneath the balcony slab.
+    k.slab(m.shish, -55.4, -44.6, level - 1.35, level - 0.8, -HALF, 8.18 - HALF);
     // Beis Avtinas, over the Water Gate and beside the first immersion of Yom Kippur (Yoma 19a, Middos 5:3). It ends below
-    // the brackets of Beis HaTevilah.
-    watch(1, -25.6, -14.4, 0.9, 7);
+    // the brackets of Beis HaTevilah; lower cutaway front (1.15) keeps the incense table legs clearly grounded.
+    watch(1, -25.6, -14.4, 0.9, 7, 1.15);
     // Eleven Sammanim (Kerisos 6a), bronze Machteshes (mortar & pestle), and the 4 supporting ingredients
     // (Borit Karshinah, Yein Kafrisin, Melach Sedomis, and Ma'aleh Ashan).
     const [gate, z, table] = [-20, HALF - 4, level + 1.95];
@@ -12134,20 +12182,20 @@ function buildSheni(store: Store): BuiltEra {
     // Bronze Machteshes (mortar) + leaning pestle
     k.lathe(m.bronze, gate + 2.45, table, z, [[0.45, 0], [0.36, 0.25], [0.72, 0.92], [0.6, 0.92], [0.28, 0.3], [0, 0.3]], 18);
     k.rod(m.bronze, [gate + 2.45, table + 0.35, z], [gate + 3.15, table + 1.6, z], 0.13, 10);
-    // Supporting ingredient 1: Borit Karshinah (pale chalk-white lye pitcher, 9 kav) on west table deck (reuse m.shish to save draw calls)
-    k.lathe(m.shish, gate - 3.9, table, z - 0.55,
+    // Supporting ingredient 1: Borit Karshinah (pale chalk-white lye pitcher, 9 kav), shifted 0.35 amah inward from jamb
+    k.lathe(m.shish, gate - 3.55, table, z - 0.55,
       [[0.16, 0], [0.24, 0.26], [0.22, 0.52], [0.10, 0.72], [0.13, 0.86], [0.09, 0.86], [0.07, 0.66], [0, 0.66]], 12);
     // Supporting ingredient 2: Melach Sedomis (Sodom salt bowl heaped with white crystals, 1/4 kav)
-    k.lathe(m.limestone, gate - 3.85, table, z + 0.52,
+    k.lathe(m.limestone, gate - 3.50, table, z + 0.52,
       [[0.14, 0], [0.26, 0.14], [0.24, 0.20], [0.18, 0.11], [0, 0.11]], 12);
-    k.add(m.shish, new THREE.ConeGeometry(0.18, 0.18, 10).translate(gate - 3.85, table + 0.20, z + 0.52), false);
+    k.add(m.shish, new THREE.ConeGeometry(0.18, 0.18, 10).translate(gate - 3.50, table + 0.20, z + 0.52), false);
     // Supporting ingredient 3: Ma'aleh Ashan (bound smoke-raising herb sprig, kol shehu)
-    k.rod(m.earth, [gate - 4.18, table + 0.05, z + 0.94], [gate - 3.52, table + 0.09, z + 0.94], 0.032, 6);
+    k.rod(m.earth, [gate - 3.83, table + 0.05, z + 0.94], [gate - 3.17, table + 0.09, z + 0.94], 0.032, 6);
     for (const off of [-0.08, 0, 0.08]) {
-      k.rod(m.earth, [gate - 3.72, table + 0.07, z + 0.94], [gate - 3.45, table + 0.14, z + 0.94 + off], 0.022, 5);
+      k.rod(m.earth, [gate - 3.37, table + 0.07, z + 0.94], [gate - 3.10, table + 0.14, z + 0.94 + off], 0.022, 5);
     }
-    // Supporting ingredient 4: 2 terracotta amphorae of Yein Kafrisin (Cyprus wine, 3 se'ah + 3 kav) on floor west of table (reuse m.clay to save draw calls)
-    for (const axOff of [-3.9, -2.85]) {
+    // Supporting ingredient 4: 2 terracotta amphorae of Yein Kafrisin (Cyprus wine, 3 se'ah + 3 kav) on floor inward from jamb
+    for (const axOff of [-3.55, -2.50]) {
       const [wx, wz] = [gate + axOff, z - 2.05];
       k.lathe(m.clay, wx, level, wz,
         [[0.18, 0], [0.36, 0.42], [0.38, 0.78], [0.14, 1.12], [0.14, 1.38], [0.19, 1.46], [0.11, 1.46], [0.09, 1.12], [0, 1.12]], 12);

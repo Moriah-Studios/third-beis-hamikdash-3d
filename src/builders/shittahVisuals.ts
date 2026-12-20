@@ -1117,6 +1117,10 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     const [zs0, zs1] = s < 0 ? [-half, -half + wallT] : [half - wallT, half];
     kit.wall('limestone', 'x', [x0, x1], [0, wallH], [zs0, zs1], [{ a: [...sideGate.x], y: [0, sideGate.top], arch: true }]);
     kit.archivolt('shish', 'x', 144, 6, 4, 0.65, [zs0 - 0.12, zs1 + 0.12], 'gold');
+    // Marble jamb pilasters grounding the north/south arched doorway cuts cleanly down to the court floor.
+    for (const sx of [sideGate.x[0] - 0.32, sideGate.x[1] + 0.32]) {
+      kit.box('shish', sx - 0.34, sx + 0.34, 0, 6.2, zs0 - 0.12, zs1 + 0.12);
+    }
     kit.box('shish', x0, x1, wallH, wallH + 0.45, zs0 - 0.12, zs1 + 0.12);
     kit.crenels('limestone', 'x', [x0 + 2, x1 - 2], (zs0 + zs1) / 2, 1.3, wallH + 0.45, 1.1);
   }
@@ -1142,7 +1146,8 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     kit.box('kachal', 125, 161, railH - 0.3, railH, railZ[0]! - 0.05, railZ[1]! + 0.05);
     for (const x of sidePosts.x) kit.box('shish', x - postHalf, x + postHalf, floor, deckY0, s * sidePosts.z - postHalf, s * sidePosts.z + postHalf);
 
-    const [ze0, ze1] = s < 0 ? [-42.5, -7.2] : [7.2, 42.5];
+    // Stop east balcony clear of the arched east gate opening & flanking marble pilasters (|z| <= 8.3).
+    const [ze0, ze1] = s < 0 ? [-42.5, -8.6] : [8.6, 42.5];
     kit.box('cedar', 179.5, x1 - wallT, deckY0, deckY1, ze0, ze1);
     kit.box('shish', 179.5, 179.95, deckY1, railH, ze0, ze1);
     kit.box('kachal', 179.45, 180.0, railH - 0.3, railH, ze0, ze1);
