@@ -2117,6 +2117,8 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shlomo_prayer') {
+      // Suppress static altar-top & ramp Kohanim so none stand inside the Bronze Altar fire.
+      replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2');
       const kingY = placeKingDais(8);
       // King Shlomo spreading his palms heavenward before the Bronze Altar & Molten Sea!
       place('king_shlomo', 8, 0, -40, 0, 'pray_arms_up', {
@@ -2444,7 +2446,7 @@ export function createStoryStage(): StoryStageController {
         id: 'ner-maaravi',
         text: { en: 'Miraculous Western Lamp', he: 'נר מערבי דולק תמיד' },
         target: halo,
-        yOffsetM: 0.72,
+        yOffsetM: 1.12,
       });
       const _spoutWorld = new THREE.Vector3();
       const _lampWorld = new THREE.Vector3(lampTargetX, lampTargetY, lampTargetZ);
@@ -2605,7 +2607,7 @@ export function createStoryStage(): StoryStageController {
       });
       agrippas.shoulderHold.add(buildBikkurimBasketProp(mats, geo, true));
 
-      for (const [px, pz] of [[102, 10], [103, 2], [108, 8], [108, 0]] as const) {
+      for (const [px, pz] of [[102, 10], [103, -4.5], [108, 8], [108, 0]] as const) {
         const p = place('pilgrim_herodian', px, pz, 40, 0, 'carry_shoulder', {
           walkTo: [px - 28, pz - 4],
           walkDur: 10,

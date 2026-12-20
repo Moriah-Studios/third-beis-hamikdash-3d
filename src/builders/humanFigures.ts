@@ -8,7 +8,8 @@
  *    nose, lips, jaw, neck, sclera/pupils, and layered sculpted beards (or clean
  *    youthful/female sculpted faces for women and children).
  *  - Gravity-draped pleated garments (`plainSheet`) with real chest/shoulder/waist/hip
- *    contours, flowing woven linen/brocade folds, Bigdei Zahav (28 bells & pomegranates,
+ *    contours, flowing woven linen/brocade folds, Bigdei Zahav (72 bells & pomegranates:
+ *    36 golden bells & 36 pomegranates,
  *    woven Ephod, 12-gem Choshen, onyx Avnei Shoham, golden Tzitz), tailored Modern-Frum
  *    Yom Tov black wool suit + full-cut trousers + Borsalino hat + dangling tzitzis,
  *    royal brocade mantles & jeweled crowns, draped Tallit shawls, and modest head-veils.
@@ -1179,12 +1180,12 @@ function buildDressSet(
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
-            from: 1.462,
+            from: 1.476,
             to: seated ? 0.78 : 0.40,
-            seed: 2,
-            out: 0.016,
+            seed: 1,
+            out: 0.022,
             rows: seated ? 8 : 10,
-            cols: 32,
+            cols: 36,
             edges: seated ? [] : [0.425],
             tint: (y) => (!seated && y < 0.425 ? shade(TECHEILES, 0.72) : TECHEILES),
           }),
@@ -1214,8 +1215,8 @@ function buildDressSet(
         return lerpRgb(shade(GOLD_RGB, 0.85), c, k);
       };
       torsoClothParts.push(
-        plainSheet({ from: 1.16, to: seated ? 0.78 : 0.50, seed: 2, out: 0.026, theta: [0.58, TAU - 0.58], cols: 28, rows: seated ? 6 : 8, tint: ephodTint }),
-        plainSheet({ from: 1.40, to: 1.12, seed: 1, out: 0.030, theta: [-0.72, 0.72], cols: 12, rows: 6, flat: true, tint: ephodTint }),
+        plainSheet({ from: 1.16, to: seated ? 0.78 : 0.50, seed: 1, out: 0.032, theta: [0.58, TAU - 0.58], cols: 36, rows: seated ? 6 : 8, tint: ephodTint }),
+        plainSheet({ from: 1.40, to: 1.12, seed: 1, out: 0.036, theta: [-0.72, 0.72], cols: 12, rows: 6, flat: true, tint: ephodTint }),
       );
       // Gleaming gold Choshen frame + shoulder gold settings & chains
       const choshenFrame = new THREE.BoxGeometry(0.215, 0.215, 0.024);
@@ -1263,13 +1264,13 @@ function buildDressSet(
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
-            from: 1.468,
+            from: 1.476,
             to: seated ? 0.78 : 0.18,
-            seed: 4,
-            out: 0.026,
+            seed: 3,
+            out: 0.032,
             theta: [0.48, TAU - 0.48],
             rows: 11,
-            cols: 28,
+            cols: 36,
             tint: (y, theta) => {
               const nearEdge = y < 0.24 || theta < 0.62 || theta > TAU - 0.62;
               return nearEdge ? GOLD_RGB : mantleRgb;
@@ -1286,13 +1287,13 @@ function buildDressSet(
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
-            from: 1.464,
+            from: 1.476,
             to: seated ? 0.88 : 0.92,
             seed: 2,
-            out: 0.016,
+            out: 0.020,
             theta: [0.24, TAU - 0.24],
             rows: 7,
-            cols: 28,
+            cols: 36,
             tint: (y, theta) => {
               const nearLapel = theta < 0.34 || theta > TAU - 0.34;
               return nearLapel ? shade(modernWomanPal.jacket, 0.86) : y < 0.96 ? modernWomanPal.belt : modernWomanPal.jacket;
@@ -1307,13 +1308,13 @@ function buildDressSet(
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
-            from: 1.462,
+            from: 1.476,
             to: seated ? 0.78 : 0.42,
-            seed: 3,
-            out: 0.023,
+            seed: 2,
+            out: 0.032,
             theta: [0.32, TAU - 0.32],
             rows: 10,
-            cols: 28,
+            cols: 36,
             tint: (y, theta) => {
               const border = y < 0.49 || theta < 0.44 || theta > TAU - 0.44;
               return border ? sheniWomanPal.trim : sheniWomanPal.mantle;
@@ -1328,12 +1329,12 @@ function buildDressSet(
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
-            from: 1.46,
+            from: 1.476,
             to: 1.10,
-            seed: 3,
-            out: 0.024,
+            seed: 2,
+            out: 0.032,
             rows: 7,
-            cols: 28,
+            cols: 36,
             tint: (y) => (y < 1.15 ? GOLD_RGB : LINEN_WARM),
           }),
           0.035,
@@ -1353,15 +1354,16 @@ function buildDressSet(
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
-            from: 1.462,
+            from: 1.476,
             to: seated ? 0.78 : 0.34,
-            seed: 3,
-            out: 0.022,
-            theta: [0.22, TAU - 0.56],
+            seed: 2,
+            out: 0.032,
+            theta: [0.34, TAU - 0.34],
             rows: 10,
-            cols: 26,
+            cols: 36,
             tint: (y, theta) => {
-              const band = (y > 0.38 && y < 0.44) || (y > 0.47 && y < 0.50) || Math.abs(theta - 0.42) < 0.09;
+              const band = (y > 0.38 && y < 0.44) || (y > 0.47 && y < 0.50)
+                || Math.abs(theta - 0.44) < 0.08 || Math.abs(theta - (TAU - 0.44)) < 0.08;
               return band ? stripeRgb : tallitRgb;
             },
           }),

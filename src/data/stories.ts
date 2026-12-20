@@ -392,7 +392,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
       {
         id: 'akiva_faith',
         era: 'bayis_sheni',
-        lighting: 'twilight',
+        lighting: 'tamid_morning',
         hideTemple: true,
         durationSec: 30,
         audioCue: 'ruin_wind',
@@ -404,9 +404,9 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Makkos 24b · Michah 3:12 · Zechariah 8:4–5 · Likkutei Sichos vol. 19 & 9', he: 'מכות כ״ד ע״ב · מיכה ג׳, י״ב · זכריה ח׳, ד׳–ה׳ · לקוטי שיחות חי״ט וחט׳' },
         sourceId: 'tishah_beav_churban',
         glide: [
-          { t: 0, pos: [-90, 25, 24], target: [-77, 3, 4], fov: 40 },
-          { t: 14, pos: [-86, 25, 20], target: [-75, 3, 3], fov: 34 },
-          { t: 29, pos: [-84, 25, 18], target: [-68, 6, 0], fov: 40 },
+          { t: 0, pos: [-92, 8.0, 21], target: [-74, -0.8, 4.6], fov: 48 },
+          { t: 14, pos: [-89, 7.2, 18.5], target: [-74, -0.6, 4.2], fov: 46 },
+          { t: 29, pos: [-86, 6.8, 17], target: [-72, 0.2, 3.5], fov: 46 },
         ],
       },
       {

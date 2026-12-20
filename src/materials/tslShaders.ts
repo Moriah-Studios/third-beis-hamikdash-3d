@@ -2547,11 +2547,13 @@ export function createTslSceneBridge(options: {
         const pool = attribute('aPool', 'vec3');
         const place = uv().mul(2).sub(1);
         const fall = float(1).sub(smoothstep(0, 1, length(place)));
-        const core = pow(fall, 1.35);
-        const inner = pow(fall, 2.8);
+        const core = pow(fall, 2.0);
+        const inner = pow(fall, 3.0);
         const beat = float(0.90).add(grain2(vec2(uTime.mul(1.45).add(pool.x.mul(11.7)), pool.y.mul(7.3).add(2.1))).mul(0.10));
-        const col = mix(vec3(1.0, 0.40, 0.08), vec3(1.0, 0.76, 0.30), inner)
+        const poolCol = mix(vec3(0.92, 0.36, 0.06), vec3(1.0, 0.62, 0.20), inner)
           .mul(core).mul(beat).mul(bindUniform(u.uGlow, 1)).mul(pool.z);
+        // Soft-clamp peak below 0.42 so overlapping lampstand pools stay warm amber instead of clipping white.
+        const col = min(poolCol.div(poolCol.mul(1.4).add(1.0)), vec3(0.42, 0.26, 0.10));
         mat.fragmentNode = vec4(col, 0);
         break;
       }

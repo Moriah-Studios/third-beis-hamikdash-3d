@@ -568,11 +568,13 @@ function createPoolMaterial({ uTime, uGlow }: Clock): THREE.ShaderMaterial {
       ${GLSL_NOISE}
       void main() {
         float fall = 1.0 - smoothstep(0.0, 1.0, length(vPlace));
-        float core = pow(fall, 1.35);
-        float inner = pow(fall, 2.8);
+        float core = pow(fall, 2.0);
+        float inner = pow(fall, 3.0);
         float beat = 0.90 + 0.10 * tbNoise2(vec2(uTime * 1.45 + vPool.x * 11.7, vPool.y * 7.3 + 2.1));
-        vec3 poolCol = mix(vec3(1.0, 0.40, 0.08), vec3(1.0, 0.76, 0.30), inner)
+        vec3 poolCol = mix(vec3(0.92, 0.36, 0.06), vec3(1.0, 0.62, 0.20), inner)
                        * core * beat * uGlow * vPool.z;
+        // Soft-clamp peak below 0.42 so overlapping lampstand pools stay warm amber instead of clipping white.
+        poolCol = min(poolCol / (1.0 + poolCol * 1.4), vec3(0.42, 0.26, 0.10));
         gl_FragColor = vec4(poolCol, 0.0);
         ${LIGHT_OUTPUT}
       }`,
@@ -2483,11 +2485,11 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const poolSpecs: readonly { at: Vec3; radius: number; strength: number; seed: number }[] = [
       ...lampstands.at.map((at, i) => ({
         at: [at[0], at[1] + 0.06, at[2]] as const,
-        radius: 46 * scale,
-        strength: 0.62,
+        radius: 40 * scale,
+        strength: 0.22,
         seed: i + 1,
       })),
-      { at: [gathering[0], gathering[1] + 0.05, gathering[2]] as const, radius: 64 * scale, strength: 0.36, seed: 7 },
+      { at: [gathering[0], gathering[1] + 0.05, gathering[2]] as const, radius: 50 * scale, strength: 0.14, seed: 7 },
     ];
     const poolGeo = kit.own(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
     poolGeo.setAttribute('aPool', new THREE.InstancedBufferAttribute(
@@ -2549,6 +2551,35 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         role: 'israelite', action: 'juggle_torches', count: 4, way: round, closed: true, speed, phase: (i * lap) / count, seed: 11 + i * 3, detail: 0.04, name: `dancer ${i + 1}`, source: 'sheni_ezras_nashim',
       })),
     ]);
+    // Subtle diffuse-modulated warm firelight bounce on torch-dancer garments (zero extra PointLights; avoids flat emissive washout).
+    const warmDancerMats = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+    dancers.group.traverse((obj) => {
+      if (!(obj instanceof THREE.SkinnedMesh) || obj.name !== 'body') return;
+      if (!(obj.material instanceof THREE.MeshStandardMaterial)) return;
+      let lifted = warmDancerMats.get(obj.material);
+      if (!lifted) {
+        lifted = kit.own(obj.material.clone());
+        const baseCompile = obj.material.onBeforeCompile;
+        const baseKey = obj.material.customProgramCacheKey.call(obj.material);
+        lifted.color.multiplyScalar(1.18);
+        lifted.onBeforeCompile = (shader, renderer) => {
+          baseCompile.call(lifted!, shader, renderer);
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            /* glsl */ `#include <emissivemap_fragment>
+              {
+                vec3 tbDN = normalize(vNormal);
+                float tbDRim = pow(1.0 - clamp(abs(dot(tbDN, normalize(vViewPosition))), 0.0, 1.0), 2.0);
+                float tbDUp = clamp(tbDN.y * 0.5 + 0.5, 0.0, 1.0);
+                totalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 0.56, 0.22) * (0.12 + 0.34 * tbDUp + 0.42 * tbDRim);
+              }`,
+          );
+        };
+        lifted.customProgramCacheKey = () => `${baseKey}-sukkos-warm`;
+        warmDancerMats.set(obj.material, lifted);
+      }
+      obj.material = lifted;
+    });
     pieces.push(piece(['sukkos_dancers'], [dancers.group], { update: (t) => dancers.update(t) }));
   }
 
@@ -3255,7 +3286,9 @@ function people(kit: Kit): Record<
     ? kit.figure('man chazon ish', 'far', { robe: 'dye', modern: 'chazon_ish', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: linear(0x111216), hair: DARK_HAIR, beard: 0.30, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
     : man;
   const yerushalmi = modern
-    ? kit.figure('man yerushalmi', 'far', { robe: YERUSHALMI_GOLD, modern: 'yerushalmi', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.34, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
+    ? kit.figure('man yerushalmi', 'far', { robe: YERUSHALMI_GOLD, modern: 'yerushalmi', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.34, sleeve: 0.095, feet: true }, {
+      right: [-0.24, 1.78, 0.42], left: [0.24, 1.82, 0.44], elbows: { right: [-0.55, -1.0, 0.05], left: [0.55, -1.0, 0.05] },
+    })
     : man;
   const chassidish = modern
     ? kit.figure('man chassidish', 'far', { robe: 'dye', modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.34, sleeve: 0.095, feet: true }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] })
@@ -4277,8 +4310,8 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       parts.push({ shape: bearer(kind, (i % 4) + 1), at: [px, y, pz], turn: WEST + Math.sin(i * 2.3) * 0.14, color: dyeOf(i), size: 0.95 + ((i * 0.29) % 1) * 0.08 });
     }
     parts.push(
-      { shape: woman, at: [x + 1.2, y, z - 3.5], turn: WEST + 0.15, color: dyeOf(3), size: 0.94 },
-      { shape: child, at: [x + 0.2, y, z - 3.2], turn: WEST, color: dyeOf(8), size: 0.62 },
+      { shape: woman, at: [x + 1.2, y, z - 3.6], turn: WEST + 0.15, color: dyeOf(3), size: 0.94 },
+      { shape: child, at: [x + 0.65, y, z - 3.85], turn: WEST, color: dyeOf(8), size: 0.62 },
       { shape: woman, at: [x + 5.4, y, z + 4], turn: WEST - 0.1, color: dyeOf(6), size: 0.93 },
       { shape: child, at: [x + 4.6, y, z + 4.4], turn: WEST, color: dyeOf(1), size: 0.55 },
     );
@@ -4417,8 +4450,8 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const keeper = kit.figure('Kohen with a lamb', 'close', KOHEN, { right: [-0.3, 1.72, 0.66], left: [0.34, 2.0, 0.6], nod: 0.35, lean: 0.12 });
     const apart = era === 'mishkan' ? 1.5 : 2.5;
     pieces.push(piece(['shavuos_lambs'], [kit.still('two lambs of peace offering', 'mizbeach_haolah', [
-      { shape: lamb, at: [x + 0.5, y, z - apart], turn: EAST + 0.35 }, { shape: lamb, at: [x + 0.9, y, z + apart], turn: EAST - 0.5 },
-      { shape: keeper, at: [x - 0.35, y, z - apart - 0.75], turn: EAST - 0.35 }, { shape: keeper, at: [x + 0.2, y, z + apart + 0.85], turn: EAST + 0.8 },
+      { shape: lamb, at: [x + 0.5, y, z - apart], turn: EAST + 0.35 }, { shape: lamb, at: [x + 1.25, y, z + apart + 0.45], turn: EAST - 0.5 },
+      { shape: keeper, at: [x - 0.35, y, z - apart - 0.75], turn: EAST - 0.35 }, { shape: keeper, at: [x + 0.2, y, z + apart + 1.25], turn: EAST + 0.8 },
     ])]));
   }
   return pieces;
@@ -5617,7 +5650,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     const west: Record<TempleEraId, readonly (readonly [number, number])[]> = {
       mishkan: [[-63.6, 5.2], [-63.8, 7.8]], shiloh: [[-63.6, 5.2], [-63.8, 7.8]], bayis_rishon: [[-24.5, 18], [-24.5, 22.5]],
       // In Bayis Shlishi, step trumpeters south of the stream (z ≈ 22.5) and clear of the Kiyor wash stations.
-      bayis_sheni_ezra: [[-34.2, 23], [-34.2, 28.6]], bayis_sheni: [[-34.2, 23], [-34.2, 28.6]], bayis_shlishi: [[-22.2, 24.4], [-22.2, 30.8]],
+      bayis_sheni_ezra: [[-34.2, 23], [-34.2, 28.6]], bayis_sheni: [[-34.2, 23], [-34.2, 28.6]], bayis_shlishi: [[-24.6, 24.4], [-24.6, 30.8]],
     };
     const parts: Part[] = west[era].map(([x, z], i) => ({ shape: blower, at: [x, floor, z], turn: heading(ax - x, az - z) + (i ? 0.08 : 0.2), size: tent ? 0.95 : 1 }));
     // Others bring the parts of the offering to the foot of the ramp.
@@ -5637,6 +5670,8 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
           ? ([
               { name: 'wash-south', near: [-24, 4, 19.1] },
               { name: 'wash-east', near: [-24, 4, 12.9] },
+              { name: 'vessels--1', near: [-20, 4, 24] },
+              { name: 'vessels-1', near: [-20, 4, 28] },
             ] as const)
           : []),
       ],
@@ -6751,6 +6786,25 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     const glow = foot.clone().add(v3(0, 10.4, 0));
     const m4 = new THREE.Matrix4();
     const tip = new THREE.Vector3();
+    // Diffuse-modulated warm torchlight bounce on the foreground masu'ah beacon holders (zero extra PointLights; preserves garment/skin contrast).
+    const beaconPaint = kit.own(kit.paint.clone());
+    const baseBeaconCompile = kit.paint.onBeforeCompile;
+    beaconPaint.onBeforeCompile = (shader, renderer) => {
+      baseBeaconCompile.call(beaconPaint, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `#include <emissivemap_fragment>
+          {
+            vec3 tbBN = normalize(vNormal);
+            float tbBRim = pow(1.0 - clamp(abs(dot(tbBN, normalize(vViewPosition))), 0.0, 1.0), 2.0);
+            float tbBUp = clamp(tbBN.y * 0.5 + 0.5, 0.0, 1.0);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.62, 0.24) * (0.20 + 0.48 * tbBUp + 0.55 * tbBRim);
+          }`,
+      );
+    };
+    beaconPaint.customProgramCacheKey = () => 'festival-paint-beacon';
+    men.material = beaconPaint;
+    others.material = beaconPaint;
     pieces.push(piece(['beacon_man'], [men, kit.patches(men), poles, fire.mesh, others], {
       lamps: [{ at: glow, color: 0xff9a45, power: 46, seed: 4 }],
       update: (t) => {
@@ -8206,8 +8260,8 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const stained = (hair: RGB, beard: number): Garb => ({ ...KOHEN, hair, beard });
     /** He holds a log before his eyes and turns it. */
     const looking = kit.figure('Kohen who looks for worms', 'close', stained(GREY_HAIR, 0.24), {
-      right: [-0.42, 2.5, 0.84], left: [0.42, 2.62, 0.84], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, nod: 0.24, lean: 0.06,
-    }, (m) => { m.take(WHITE); m.within(frame(0, 2.64, 0.94, EAST, 0.1), () => drawLog(m, 0, 0, 0, 0.95, 0.13, 2, 9)); });
+      right: [-0.42, 2.5, 1.08], left: [0.42, 2.62, 1.08], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, nod: 0.24, lean: 0.06,
+    }, (m) => { m.take(WHITE); m.within(frame(0, 2.64, 1.19, EAST, 0.1), () => drawLog(m, 0, 0, 0, 0.95, 0.13, 2, 9)); });
     const bending = kit.figure('Kohen over the table', 'close', stained(BROWN_HAIR, 0.16), {
       right: [-0.24, 2.16, 0.96], left: [0.42, 2.12, 0.98], elbows: { right: [-1, -0.4, 0], left: [1, -0.4, 0] }, nod: 0.46, lean: 0.24,
     }, (m, { right }) => {
@@ -8493,9 +8547,10 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
     standGroup.add(standMesh, cruseMesh);
     const parts: Part[] = [];
     const source = own && era === 'bayis_sheni_ezra' ? 'ezra_hasmonean_menorah' : 'menorah';
+    const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1]) : y;
     const men = kit.living([
       // He trims the seven lamps and lights them, one after the other, in the place of the one who does so every day.
-      { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, y, z], yaw: WEST, gap: 0.6 * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
+      { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, lampY, z], yaw: WEST, gap: 0.6 * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
       // Step the second Kohen cleanly west onto open Heichal floor (>= 4.2 amos clear of lampStep and >= 5.3 amos clear of tend_menorah in Bayis Shlishi).
       { role: 'kohen', action: 'stand', at: [x - 3.6 * k, y, z - 2.8 * k], yaw: heading(3.6, 2.8), seed: 82, detail: 0.012, name: 'a Kohen who sees the wonder', source },
     ]);

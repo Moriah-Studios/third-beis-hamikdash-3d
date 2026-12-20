@@ -1766,6 +1766,9 @@ export function buildJerusalemTerrain(
   // Retaining walls: stacked stages, each 0.3 m wider than the one above.
   const stage = 4.8;
   const outer = PLATFORM_HALF + APRON_WIDTH;
+  const chazonScale = 1.2;
+  const pivotX = -124 * AMAH;
+  const ciX = (x: number) => pivotX * (1 - chazonScale) + x * chazonScale;
   let lowest = 0;
   for (let t = -outer; t <= outer; t += 6) {
     lowest = Math.min(
@@ -1773,6 +1776,11 @@ export function buildJerusalemTerrain(
       terrainHeightAt(outer, t), terrainHeightAt(outer + 6, t),
       terrainHeightAt(-outer, t), terrainHeightAt(-outer - 6, t),
       terrainHeightAt(t, outer), terrainHeightAt(t, -outer),
+      // Also sample the 1.2× Chazon Ish perimeter (288×288 m around the Even HaShtiyah pivot)
+      // so the retaining-wall footing skirt seats cleanly into the steep Kidron contour at 57.6 cm.
+      terrainHeightAt(ciX(outer), t * chazonScale), terrainHeightAt(ciX(outer + 6), t * chazonScale),
+      terrainHeightAt(ciX(-outer), t * chazonScale), terrainHeightAt(ciX(-outer - 6), t * chazonScale),
+      terrainHeightAt(ciX(t), outer * chazonScale), terrainHeightAt(ciX(t), -outer * chazonScale),
     );
   }
   const stone = own(materials.jerusalemLimestone.clone());
@@ -1781,8 +1789,8 @@ export function buildJerusalemTerrain(
   stone.userData = { ...materials.jerusalemLimestone.userData };
   stone.defines = { ...stone.defines, TB_NO_POINT_LIGHTS: '' };
   const blockTile: [number, number] = [7.2, 7.2]; // courses of 1.2 m, larger than in the buildings
-  // Extra 12 m footing margin keeps the east retaining wall solidly rooted into the steep Kidron slope.
-  const stages = Math.ceil((APPROACH_LEVEL - (lowest - 12)) / stage) + 1;
+  // Extra 20 m footing margin keeps the east & south retaining walls solidly rooted into the steep Kidron slope at both 48 cm and 57.6 cm.
+  const stages = Math.ceil((APPROACH_LEVEL - (lowest - 20)) / stage) + 1;
   const wallParts: THREE.BufferGeometry[] = [];
   const northBridgeParts: THREE.BufferGeometry[] = [];
   const westBridgeParts: THREE.BufferGeometry[] = [];

@@ -98,15 +98,16 @@ class Stage {
   actor(role: Role, x: number, y: number, z: number, lookX: number, lookZ: number,
     pose: Pose = 'idle', name?: BilingualText, walkTo?: readonly [number, number], walkDur?: number, labelYOffsetM?: number) {
     const rig = this.host.spawnActor(role, x, z, lookX, lookZ, pose, { fixedY: y, label: name, labelYOffsetM, walkTo, walkDur });
-    if (name === moshe || name === david || pose === 'weep') this.elder(rig, role);
+    if (name === moshe) this.elder(rig, role, 'civilian_mishkan');
+    else if (name === david || pose === 'weep') this.elder(rig, role);
     return rig;
   }
 
   // Retain the host's skeleton, labels and choreography while using the shared
   // grey-bearded dress sets for elders and the white garments in the Devir.
-  elder(rig: DetailedHumanRig, role: Role) {
-    const dress = role === 'kohen_white' ? 'kohen_gadol_lavan' : role === 'king_shlomo' ? 'king_shlomo'
-      : role === 'pilgrim_herodian' ? 'civilian_ezra' : 'civilian_rishon';
+  elder(rig: DetailedHumanRig, role: Role, dressOverride?: 'civilian_mishkan' | 'civilian_shiloh' | 'civilian_rishon' | 'civilian_ezra') {
+    const dress = dressOverride ?? (role === 'kohen_white' ? 'kohen_gadol_lavan' : role === 'king_shlomo' ? 'king_shlomo'
+      : role === 'pilgrim_herodian' ? 'civilian_ezra' : 'civilian_rishon');
     const bank = this.humans ??= this.own(getSharedHumanAssetBank());
     const set = bank.getDressSet(dress, true, 'grey');
     for (const part of rig.root.children) {
@@ -378,7 +379,7 @@ function gatherAtTent(s: Stage, count: number, radius: number, focus: number, wa
     const pose: Pose = walking ? 'walk' : crowdPoses[i % crowdPoses.length]!;
     const elder = s.actor('pilgrim_biblical', x + (walking ? 1.8 : 0), sand, z, focus, 0,
       pose, undefined, walking ? [x, z] : undefined, 3 + i * 0.19);
-    if (walking) s.elder(elder, 'pilgrim_biblical');
+    if (walking) s.elder(elder, 'pilgrim_biblical', 'civilian_mishkan');
   }
 }
 
@@ -386,8 +387,8 @@ function eighthDay(s: Stage, id: string) {
   const door = mishkan.tent.x1;
   if (id === 'eighth_avodah') {
     s.replaceFixed('Mishkan', 'wash-east', 'ramp-0', 'ramp-1');
-    const a = s.actor('kohen_gadol_zahav', kx + 3.22, sand, kz, kx, kz, 'idle', aharon);
-    s.actor('pilgrim_biblical', kx + 5.7, sand, kz - 2.3, kx + 3, kz, 'speak_joy', moshe);
+    const a = s.actor('kohen_gadol_zahav', kx + 3.22, sand, kz, kx, kz, 'idle', aharon, undefined, undefined, 2.25);
+    s.actor('pilgrim_biblical', kx + 5.7, sand, kz - 2.3, kx + 3, kz, 'speak_joy', moshe, undefined, undefined, 2.35);
     const bowl = buildSilverBasinKafProp(s, true);
     const drops = s.instances(s.own(new THREE.SphereGeometry(0.022, 7, 5)), s.m.waterSpark, 14);
     s.put(drops, kx + 1.67 * 1.2, sand + 1.42 * 1.2, kz);
@@ -1011,10 +1012,10 @@ function carryAron(s: Stage, descending: boolean) {
       // Crouch until the bottom (0.33 m below the poles) touches the stone.
       const crouch = 0.33 + AMAH * 3 / 24 - arm.position.y - forearm.position.y + 0.317;
       rig.torso.position.y = lerp(crouch, 0.82, lift);
-      // Bend elbows naturally toward shoulder height (b'kasef yisa'u) rather than pushing straight overhead.
-      arm.rotation.x = -0.42 * lift;
-      arm.rotation.z = -side * 0.14 * lift;
-      forearm.rotation.x = -1.15 * lift;
+      // Bend elbows naturally toward shoulder height (b'kasef yisa'u) and keep hands gripping poles even while crouching.
+      arm.rotation.x = lerp(-0.34, -0.42, lift);
+      arm.rotation.z = -side * 0.14;
+      forearm.rotation.x = lerp(-0.78, -1.15, lift);
       const offArm = side > 0 ? rig.leftArm : rig.rightArm;
       const offForearm = side > 0 ? rig.leftForearm : rig.rightForearm;
       offArm.rotation.x = -0.18 * lift;

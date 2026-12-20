@@ -45,8 +45,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Vayikra 9:7–21 · Rashi 9:7', he: 'ויקרא ט׳, ז׳–כ״א · רש״י ט׳, ז׳' },
         sourceId: 'mishkan_bronze_altar',
         glide: [
-          { t: 0, pos: [-69, 5.6, 8.5], target: [-78, 2.4, 0.5], fov: 48 },
-          { t: 4, pos: [-62, 6.6, 20], target: [-70, 2.4, 5], fov: 52 },
+          { t: 0, pos: [-52, 7.8, 22], target: [-70, 2.4, 2.0], fov: 56 },
+          { t: 4, pos: [-58, 7.0, 21], target: [-69, 2.4, 4.0], fov: 54 },
           { t: 13, pos: [-49, 6.4, 16], target: [-58.5, 3.0, 4], fov: 48 },
         ],
       },
@@ -290,8 +290,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yoma 52b · Shemos 25:15 · Rambam, Beis HaBechirah 4:1', he: 'יומא נ״ב ע״ב · שמות כ״ה, ט״ו · רמב״ם בית הבחירה ד׳, א׳' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-115.8, 7, 5.4], target: [-124.4, 2, 0], fov: 60 },
-          { t: 11, pos: [-118, 5.2, 6.2], target: [-124, 2.6, 0], fov: 56 },
+          { t: 0, pos: [-114.2, 6.2, 7.4], target: [-124.2, 3.4, 0], fov: 64 },
+          { t: 11, pos: [-116.8, 5.4, 7.0], target: [-124.0, 3.2, 0], fov: 60 },
         ],
       },
       {

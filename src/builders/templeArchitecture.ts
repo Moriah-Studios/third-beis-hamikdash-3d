@@ -4957,6 +4957,39 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     }
   }
   batchShadowOutlines(group, outlines);
+  // Chazon Ish (57.6 cm, 1.2× scale) retaining-wall skirt: at 1.2× around Even HaShtiyah, the 500×500
+  // enclosure protrudes east past the fixed Herodian East Wall into the steep Kidron slope. A hollow
+  // 4-sided foundation skirt (hidden at 48 cm) seats all protruding walls solidly into bedrock.
+  {
+    const outerM = 252.25 * AMAH;
+    const thickM = 4.0 * AMAH;
+    const topY = -5.5 * AMAH;
+    const botY = -135 * AMAH;
+    const h = topY - botY;
+    const cy = (topY + botY) * 0.5;
+    const parts = [
+      new THREE.BoxGeometry(outerM * 2, h, thickM).translate(0, cy, -outerM + thickM * 0.5),
+      new THREE.BoxGeometry(outerM * 2, h, thickM).translate(0, cy, outerM - thickM * 0.5),
+      new THREE.BoxGeometry(thickM, h, (outerM - thickM) * 2).translate(-outerM + thickM * 0.5, cy, 0),
+      new THREE.BoxGeometry(thickM, h, (outerM - thickM) * 2).translate(outerM - thickM * 0.5, cy, 0),
+    ].map((g) => {
+      const nonIdx = g.index ? g.toNonIndexed() : g;
+      if (nonIdx !== g) g.dispose();
+      return applyBoxUV(nonIdx, [LARGE_COURSES[0] * AMAH, LARGE_COURSES[1] * AMAH]);
+    });
+    const merged = mergeGeometries(parts, false)!;
+    for (const p of parts) p.dispose();
+    // `limestone` enables `vertexColors = true` (`TINTED`); populate white vertex colors so it never renders black.
+    const vCount = merged.getAttribute('position').count;
+    merged.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vCount * 3).fill(1), 3));
+    const skirt = new THREE.Mesh(merged, palette.get('limestone', true));
+    skirt.name = 'chazon-ish-foundation-skirt';
+    skirt.visible = false;
+    skirt.castShadow = false;
+    skirt.receiveShadow = true;
+    skirt.userData.sourceId = 'har_habayis';
+    group.add(skirt);
+  }
   updaters.push(...buildLight(group, beams));
 
   return {
