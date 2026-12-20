@@ -2855,10 +2855,10 @@ async function checkPass31(vite) {
 
   // 6. Track 31A: templeEras.ts — Bayis Rishon Devir warm gold clone & night bronze altar bounce (TB_NO_POINT_LIGHTS)
   const erasSrc = read('src/builders/templeEras.ts');
-  assert.ok(erasSrc.includes('const cloneWarmGold = (base: THREE.Material, env: number, emissiveIntensity: number): THREE.Material =>')
-    && erasSrc.includes("copy.name = `${src.name} (rishon-devir)`;")
-    && erasSrc.includes('const devirGold = cloneWarmGold(room.gold, 1.35, 0.42);')
-    && erasSrc.includes('const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48);')
+  assert.ok(erasSrc.includes('const cloneWarmGold = (')
+    && erasSrc.includes('copy.name = `${src.name} (${tag})`;')
+    && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.35, 0.42, 'rishon-devir');")
+    && erasSrc.includes("const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48, 'rishon-devir');")
     && erasSrc.includes('const cloneAltarBronze = (base: THREE.Material, emissiveIntensity: number): THREE.Material =>')
     && erasSrc.includes("copy.name = `${src.name} (rishon-altar)`;")
     && erasSrc.includes('const altarBronze = cloneAltarBronze(m.bronze, 0.34);')
@@ -4777,7 +4777,7 @@ async function checkPass46(vite) {
   assert.ok(
     ptWorldSrc.includes('suppressSequenceDuplicate = false')
     && ptWorldSrc.includes('if (suppressSequenceDuplicate) break;')
-    && ptWorldSrc.includes("&& interact.actorKind === 'yk_segan_goats';")
+    && ptWorldSrc.includes("&& interact.actorKind === 'yk_segan_goats')")
     && ptWorldSrc.includes("geo.lathe('shiloach-stone-curb'"),
     'playthroughWorld.ts must deduplicate yk_segan_goats via suppressSequenceDuplicate and build shiloach-stone-curb',
   );
@@ -4802,6 +4802,118 @@ async function checkPass46(vite) {
     assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
   }
   console.log('  PASS  templeEras.ts softened Ezra Nashim glow (R <= 0.14), addNashimLampStand, 0 new PointLights & Safari guards intact');
+}
+
+async function checkPass47(vite) {
+  console.log('\nPass #47 Keilim×Shiur Framing & find3d Pick, Canonical Starter Trust, Mute Sync, Clear Playthroughs, Slope Beacons, Rishon Heichal Gold & Robinson’s Arch');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Canonical starter hash trust vs 1-char tampered hash & pure-Hebrew author localization
+  const { STARTER_SHIURIM } = await vite.ssrLoadModule('/src/data/curricula.ts');
+  const { encodeShiurHash, decodeShiurHash } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
+  const middos = STARTER_SHIURIM.find((s) => s.id === 'middos_intro');
+  assert.ok(middos, 'Expected MIDDOS_INTRO in STARTER_SHIURIM');
+  const canonicalHash = encodeShiurHash(middos);
+  assert.ok(decodeShiurHash(canonicalHash), 'Canonical MIDDOS_INTRO hash must decode');
+  // Tamper one payload character in the base64url hash (avoiding prefix/last padding quirks)
+  const chars = canonicalHash.split('');
+  const tamperIdx = Math.floor(chars.length * 0.55);
+  chars[tamperIdx] = chars[tamperIdx] === 'A' ? 'B' : 'A';
+  const tamperedHash = chars.join('');
+  assert.notEqual(tamperedHash, canonicalHash, 'Tampered hash must differ from canonical hash');
+  const canonicalSet = new Set(STARTER_SHIURIM.map((s) => encodeShiurHash(s)));
+  assert.equal(canonicalSet.has(canonicalHash), true, 'Canonical hash must match STARTER_SHIURIM set');
+  assert.equal(canonicalSet.has(tamperedHash), false, '1-char tampered hash must NOT match canonical set (stays shared: true)');
+  const shiurSrc = read('src/ui/shiurStudio.ts');
+  assert.ok(
+    shiurSrc.includes('function isCanonicalStarterHash(hash: string): boolean')
+      && shiurSrc.includes('STARTER_SHIURIM.map((starter) => encodeShiurHash(starter))')
+      && shiurSrc.includes('startLesson(found, { builtIn: isCanonicalStarterHash(hash) });'),
+    'shiurStudio.ts must gate builtIn trust on exact isCanonicalStarterHash(hash)',
+  );
+  assert.ok(
+    shiurSrc.includes("author === 'Third Beis HaMikdash 3D'")
+      && shiurSrc.includes("'בית המקדש השלישי בתלת־ממד'")
+      && shiurSrc.includes('localizeAuthor(current.author)')
+      && shiurSrc.includes('localizeAuthor(lesson.author)'),
+    'shiurStudio.ts must localize built-in site author to pure Hebrew in UI and printouts',
+  );
+  assertPureHebrewValue('בית המקדש השלישי בתלת־ממד', 'shiurStudio.localizeAuthor');
+  console.log('  PASS  Canonical starter hash trust, tampered-hash rejection & pure-Hebrew author localization');
+
+  // 2. main.ts: Keilim Studio find3d pick forwarding, early !audioEngine mute sync, start syncSound
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('if (hitPart !== null && shiurStudio?.active && keilimStage.currentId)')
+      && mainSrc.includes('shiurStudio.handleSourcePick(keilimStage.currentId);'),
+    'main.ts must forward Keilim Studio part clicks to shiurStudio.handleSourcePick(keilimStage.currentId)',
+  );
+  assert.ok(
+    mainSrc.includes('if (!on && !audioEngine) {\n      playthroughCtrl?.syncSound(false);\n      storyTheater?.syncSound(false);')
+      && mainSrc.includes('if (!eng || !audio) {\n      if (!on) {\n        playthroughCtrl?.syncSound(false);\n        storyTheater?.syncSound(false);'),
+    'main.ts setUnifiedSound(false) must sync muted state even on early !audioEngine / !eng returns',
+  );
+  assert.ok(
+    mainSrc.includes('storyTheater.start(id);\n      storyTheater.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);')
+      && mainSrc.includes('playthroughCtrl.start(id, eraOverride);\n      playthroughCtrl.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);'),
+    'main.ts must call syncSound after storyTheater.start and playthroughCtrl.start',
+  );
+  console.log('  PASS  main.ts Keilim×Shiur find3d pick forwarding & unified audio mute sync');
+
+  // 3. playthroughs.ts: bikkurim_shoulder -> stage 0, sukkos_water_gate -> stage 3
+  const { PLAYTHROUGHS } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const bikkurimShoulder = PLAYTHROUGHS.bikkurim_shavuos.steps.find((s) => s.id === 'bikkurim_shoulder');
+  const sukkosWaterGate = PLAYTHROUGHS.sukkos_simchas_beis_hashoevah.steps.find((s) => s.id === 'sukkos_water_gate');
+  assert.ok(bikkurimShoulder && bikkurimShoulder.sequence?.stage === 0, 'bikkurim_shoulder must map to sequence stage 0');
+  assert.ok(sukkosWaterGate && sukkosWaterGate.sequence?.stage === 3, 'sukkos_water_gate must map to sequence stage 3 (daytime shiloach drawing)');
+  const { FESTIVAL_EVENT_MAP } = await vite.ssrLoadModule('/src/data/events.ts');
+  assert.equal(FESTIVAL_EVENT_MAP.sukkos.stages[3]?.id, 'sukkos_shiloach_drawing', 'sukkos stage 3 must be sukkos_shiloach_drawing');
+  console.log('  PASS  playthroughs.ts bikkurim_shoulder (stage 0) & sukkos_water_gate (stage 3: sukkos_shiloach_drawing)');
+
+  // 4. playthroughWorldData.ts: zero blind wall cameras & kohen_ketores aligned near Mizbeach HaZahav
+  const { resolveStepLayout } = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const pesachChuldah = resolveStepLayout('oleh_regel_pesach', 1, 'bayis_sheni');
+  const bikkurimProc = resolveStepLayout('bikkurim_shavuos', 1, 'bayis_sheni');
+  const ykLavan = resolveStepLayout('yom_kippur_kohen_gadol', 1, 'bayis_sheni');
+  const kohenKetores = resolveStepLayout('kohen_morning_payis', 3, 'bayis_sheni');
+  assert.ok(pesachChuldah.storyCamera.pos[1] < -60, `pesach_chuldah camera Y must be < -60, got ${pesachChuldah.storyCamera.pos[1]}`);
+  assert.ok(bikkurimProc.storyCamera.pos[1] < -60, `bikkurim_procession camera Y must be < -60, got ${bikkurimProc.storyCamera.pos[1]}`);
+  const ykDy = Math.abs(ykLavan.storyCamera.target[1] - ykLavan.storyCamera.pos[1]);
+  assert.ok(ykDy < 6, `yk_bigdei_lavan camera must be level (|targetY-posY| < 6), got ${ykDy}`);
+  assert.ok(Math.abs(kohenKetores.stationAmos[0] - (-93.5)) < 0.5, `kohen_ketores station X must align near -93.5, got ${kohenKetores.stationAmos[0]}`);
+  const ptOverlaySrc = read('src/ui/playthroughOverlay.ts');
+  assert.ok(
+    ptOverlaySrc.includes("mode !== 'story' ? `<span class=\"pt-compass-dist\""),
+    'playthroughOverlay.ts must hide stale distance badge in story mode',
+  );
+  console.log('  PASS  playthroughWorldData.ts camera clearances, kohen_ketores alignment & story compass hygiene');
+
+  // 5. playthroughWorld.ts: slope-conforming beacon, 4-legged cedar table, canvas radial-alpha incense, roamer guards
+  const ptWorldSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(ptWorldSrc.includes('function buildBeaconMarker(') && ptWorldSrc.includes('polygonOffset: true'),
+    'playthroughWorld.ts must have slope-conforming buildBeaconMarker with polygonOffset: true');
+  assert.ok(ptWorldSrc.includes('function buildCedarTableFrame(') && ptWorldSrc.includes('for (const sx of [-1, 1])') && ptWorldSrc.includes('for (const sz of [-1, 1])'),
+    'playthroughWorld.ts must build 4-legged cedar table frame');
+  assert.ok(ptWorldSrc.includes('function createIncensePlumeTexture(') && ptWorldSrc.includes('createRadialGradient') && ptWorldSrc.includes('function buildIncensePlume('),
+    'playthroughWorld.ts must render buildIncensePlume with canvas radial-alpha texture');
+  assert.ok(
+    ptWorldSrc.includes('const hitsAzarahObstacle =')
+      && ptWorldSrc.includes('if (Math.abs(s0[1] - stationY) > 1.1 || Math.abs(s1[1] - stationY) > 1.1 || Math.abs(sm[1] - stationY) > 1.1) continue;')
+      && ptWorldSrc.includes('if (hitsAzarahObstacle(s0[0], s0[2]) || hitsAzarahObstacle(s1[0], s1[2]) || hitsAzarahObstacle(sm[0], sm[2])) continue;'),
+    'playthroughWorld.ts must enforce roamer height-delta and Azarah obstacle footprint guards',
+  );
+  console.log('  PASS  playthroughWorld.ts slope beacons, cedar table frame, radial-alpha incense & roamer guards');
+
+  // 6. templeEras.ts: 0 added PointLights, gold floor normalMap = null, TB_NO_POINT_LIGHTS on cloneWarmGold
+  const erasSrc = read('src/builders/templeEras.ts');
+  const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
+  assert.equal(pointLightAdds, 2, `templeEras.ts must not add PointLights (expected 2, found ${pointLightAdds})`);
+  assert.ok(erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;'),
+    'templeEras.ts gold floor must preserve normalMap = null');
+  const cloneFnMatch = erasSrc.match(/const cloneWarmGold = \([\s\S]*?\n  \};/);
+  assert.ok(cloneFnMatch && cloneFnMatch[0].includes("TB_NO_POINT_LIGHTS: ''"),
+    'cloneWarmGold in templeEras.ts must keep TB_NO_POINT_LIGHTS define');
+  console.log('  PASS  templeEras.ts zero added PointLights, gold floor normalMap=null & cloneWarmGold TB_NO_POINT_LIGHTS');
 }
 
 async function checkPass21(vite) {
@@ -5950,6 +6062,7 @@ async function main() {
     await checkPass44(vite);
     await checkPass45(vite);
     await checkPass46(vite);
+    await checkPass47(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -2726,12 +2726,15 @@ class Workshop {
       gold.map = map;
       gold.roughnessMap = roughnessMap;
       gold.color.copy(source.color).multiply(new THREE.Color('#e2b150')).multiplyScalar(shade);
-      gold.metalness = 0.82;
+      gold.metalness = 0.72;
       gold.roughness = roughness;
-      gold.envMapIntensity = 0.36;
+      gold.envMapIntensity = 0.82;
+      gold.emissive.setHex(0x6e4a14);
+      gold.emissiveIntensity = 0.15;
+      gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
       return gold;
     };
-    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.78), seam: even('era-floor-seam', 0.78, 0.86) });
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.56), seam: even('era-floor-seam', 0.78, 0.64) });
   }
 
   /** Continuous seamless gold-plated cedar floor (I Melachim 6:30 · Middos 4:1). */
@@ -6395,13 +6398,40 @@ function buildRishon(store: Store): BuiltEra {
       rk.ring(m.cedar, hx0 + 0.2, -58.2, -15.8, 15.8, 0.7, H + 1, H + 2.2);
     });
   });
+  // Dedicated warm-bounce gold clones for Shlomo's Heichal & windowless Devir (I Melachim 6:21–22),
+  // preventing metallic gold from reflecting pitch black at grazing angles without adding dynamic PointLights.
+  const cloneWarmGold = (
+    base: THREE.Material,
+    env: number,
+    emissiveIntensity: number,
+    tag: string,
+    opts?: { maxMetalness?: number; maxRoughness?: number },
+  ): THREE.Material => {
+    const src = base as THREE.MeshStandardMaterial;
+    const copy = w.ownMaterial(src.clone());
+    copy.name = `${src.name} (${tag})`;
+    copy.onBeforeCompile = src.onBeforeCompile;
+    copy.customProgramCacheKey = src.customProgramCacheKey;
+    copy.envMap = src.envMap;
+    copy.envMapIntensity = env;
+    if (opts?.maxMetalness !== undefined) copy.metalness = Math.min(copy.metalness, opts.maxMetalness);
+    if (opts?.maxRoughness !== undefined) copy.roughness = Math.min(copy.roughness, opts.maxRoughness);
+    copy.emissive.setHex(0x6e4a14);
+    copy.emissiveIntensity = emissiveIntensity;
+    copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+    const tile = ROOM_TILES.get(base);
+    if (tile) ROOM_TILES.set(copy, tile);
+    return copy;
+  };
+  const heichalGold = cloneWarmGold(room.gold, 1.35, 0.30, 'rishon-heichal', { maxMetalness: 0.72, maxRoughness: 0.54 });
+  const heichalRelief = cloneWarmGold(room.relief, 1.45, 0.44, 'rishon-heichal', { maxMetalness: 0.68, maxRoughness: 0.56 });
   // Gilded cedar coffers (I Melachim 6:9,22). Keep the carved figures on upright surfaces.
-  const coffers = (west: number, east: number, top: number, reach = 9.82): void => w.roof(rk => {
-    rk.slab(room.gold, west, east, top, top + 0.2, -10, 10);
+  const coffers = (west: number, east: number, top: number, reach = 9.82, mat: THREE.Material = heichalGold): void => w.roof(rk => {
+    rk.slab(mat, west, east, top, top + 0.2, -10, 10);
     for (let x = west + 4; x < east - 1; x += 4)
-      rk.slab(room.floor, x - 0.22, x + 0.22, top - 0.5, top, -reach, reach);
+      rk.slab(mat, x - 0.22, x + 0.22, top - 0.5, top, -reach, reach);
     for (let z = -6; z <= 6; z += 4)
-      rk.slab(room.gold, west, east, top - 0.38, top, z - 0.18, z + 0.18);
+      rk.slab(mat, west, east, top - 0.38, top, z - 0.18, z + 0.18);
   });
   w.about('heichal', () => {
     w.goldFloor(-113.5, -74, 0, floor, 10);
@@ -6412,10 +6442,10 @@ function buildRishon(store: Store): BuiltEra {
       const uv = face.getAttribute('uv');
       const repeats = Math.round(width / 2.5) / 4;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.125 + uv.getX(i) * repeats, uv.getY(i) * rows / 2);
-      k.add(room.relief, face, false);
+      k.add(heichalRelief, face, false);
     };
     for (const s of signs) {
-      k.wall(room.gold, 'x', -113.5, -74, s < 0 ? -10 : 9.82, s < 0 ? -9.82 : 10, floor, H, windows);
+      k.wall(heichalGold, 'x', -113.5, -74, s < 0 ? -10 : 9.82, s < 0 ? -9.82 : 10, floor, H, windows);
       const yaw = s < 0 ? 0 : Math.PI;
       const z = s * 9.81;
       panel(-93.75, z, yaw, 39.5, 1.2, 11.7, 2);
@@ -6425,38 +6455,23 @@ function buildRishon(store: Store): BuiltEra {
         const end = Math.min(h.b + 5, -74);
         panel(mid(h.b, end), z, yaw, end - h.b, 20, 26, 1);
         // Gild the sill and soffit across the full depth of the splayed reveal.
-        for (const y of [20, 26]) k.slab(room.gold, h.a - 1, h.b + 1, y - 0.025, y + 0.025, s * 13 - 3, s * 13 + 3);
+        for (const y of [20, 26]) k.slab(heichalGold, h.a - 1, h.b + 1, y - 0.025, y + 0.025, s * 13 - 3, s * 13 + 3);
       }
       panel(-74.01, s * 7.5, -Math.PI / 2, 5, floor, 20, 4);
     }
-    k.wall(room.gold, 'z', -10, 10, -74, -73.82, floor, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
-    k.slab(room.gold, -114.5, -113.5, 20, H, -10, 10);
+    k.wall(heichalGold, 'z', -10, 10, -74, -73.82, floor, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
+    k.slab(heichalGold, -114.5, -113.5, 20, H + 0.2, -10, 10);
     panel(-74.01, 0, -Math.PI / 2, 19.6, 20, H - 1.4, 2);
     panel(-113.49, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);
-    // Golden mouldings along the walls, and a ceiling of cedar beams (tagged for cutaway).
-    for (const s of signs) for (const [lo, hi] of [[floor, 1.2], [11.7, 12.3], [H - 1.4, H - 0.2]] as const) k.slab(room.gold, -113.5, -74, lo, hi, s < 0 ? -9.82 : 9.6, s < 0 ? -9.6 : 9.82);
-    coffers(-113.5, -74, H - 0.2);
+    // Golden mouldings along all four walls, sealing the upper soffit seam above the Devir wall cleanly.
+    for (const s of signs) for (const [lo, hi] of [[floor, 1.2], [11.7, 12.3], [H - 1.4, H - 0.2]] as const) k.slab(heichalGold, -113.5, -74, lo, hi, s < 0 ? -9.82 : 9.6, s < 0 ? -9.6 : 9.82);
+    k.slab(heichalGold, -113.5, -113.28, H - 1.4, H + 0.05, -10, 10);
+    k.slab(heichalGold, -74.22, -74.0, H - 1.4, H + 0.05, -10, 10);
+    coffers(-113.5, -74, H - 0.2, 9.82, heichalGold);
   });
   w.about('kodesh_hakodashim', () => {
-    // Dedicated warm-bounce gold clones for Shlomo's windowless Devir (I Melachim 6:21–22),
-    // preventing metallic gold from reflecting pitch black without adding dynamic PointLights.
-    const cloneWarmGold = (base: THREE.Material, env: number, emissiveIntensity: number): THREE.Material => {
-      const src = base as THREE.MeshStandardMaterial;
-      const copy = w.ownMaterial(src.clone());
-      copy.name = `${src.name} (rishon-devir)`;
-      copy.onBeforeCompile = src.onBeforeCompile;
-      copy.customProgramCacheKey = src.customProgramCacheKey;
-      copy.envMap = src.envMap;
-      copy.envMapIntensity = env;
-      copy.emissive.setHex(0x6e4a14);
-      copy.emissiveIntensity = emissiveIntensity;
-      copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
-      const tile = ROOM_TILES.get(base);
-      if (tile) ROOM_TILES.set(copy, tile);
-      return copy;
-    };
-    const devirGold = cloneWarmGold(room.gold, 1.35, 0.42);
-    const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48);
+    const devirGold = cloneWarmGold(room.gold, 1.35, 0.42, 'rishon-devir');
+    const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48, 'rishon-devir');
     w.goldFloor(-134, -113.5, 0, floor, 10);
     // Two registers per tile, four complete five-amah registers. Put vertical seams on palms.
     for (const side of signs) {
@@ -8961,7 +8976,7 @@ function herodianChuldahGates(w: Workshop): void {
       }
     }
     const gy = high + depth + 0.15;
-    const skirt = gy - low + 0.6;
+    const skirt = gy - low + 3.0;
     const mf = new Face(mk, [wx, gy, wz], angle);
     // Paved rock-cut limestone terrace surround & deep foundation skirt into the Ophel slope
     mf.box(ophelStone, -hw - rim - 1.1, hw + rim + 1.1, -skirt, -depth, -hl - rim - 1.1, hl + rim + 1.1);
@@ -9021,8 +9036,10 @@ function herodianChuldahGates(w: Workshop): void {
       const from = entry + approach * i / approachSteps;
       const to = entry + approach * (i + 1) / approachSteps;
       const top = lerp(0.05, foot, i / approachSteps);
-      mf.box(ophelStone, -1.9, 1.9, Math.min(-skirt, foot - 0.6), top, from, to);
+      mf.box(ophelStone, -1.9, 1.9, Math.min(-skirt, foot - 3.0), top, from, to);
     }
+    // Grounded limestone threshold apron embedding the base of the exterior approach stair into the slope.
+    mf.box(ophelStone, -2.6, 2.6, Math.min(-skirt, foot - 3.0), foot + 0.08, entry + approach - 0.3, entry + approach + 2.2);
     // Clear ritual immersion water surface filling the lower rock-cut basin
     const waterEnd = hl - 3 * tread;
     const waterStart = pool ? -waterEnd : -hl + 0.09;
@@ -9101,7 +9118,7 @@ function robinsonsArch(w: Workshop): void {
   f.cut(m.limestone, archedOutline(-archHalfW, archHalfW, shopFloor, -0.6, shops), pierD0, pierD1 - 2);
   f.box(m.limestone, -archHalfW, archHalfW, shopFloor, -0.6, pierD1 - 2, pierD1);
   for (const { c, spring, r } of shops) {
-    f.cut(m.shish, archRing(c, spring, r, r + 0.52), pierD0 - 0.24, pierD0);
+    f.cut(m.shish, archRing(c, spring, r, r + 0.52), pierD0 - 0.24, pierD0 + 0.12);
     f.box(m.ashlar, c - 2.9, c + 0.7, shopFloor, shopFloor + 1.7, 33, 34.6);
     f.box(m.shish, c - 2.95, c + 0.85, shopFloor + 1.7, shopFloor + 1.95, 32.8, 34.8);
     f.box(m.ashlar, c - 2.9, c + 2.9, shopFloor, shopFloor + 0.9, 43, 46);
@@ -9149,10 +9166,9 @@ function robinsonsArch(w: Workshop): void {
         { depth: pierD1 - pierD0, bevelEnabled: false, curveSegments: 8 },
       ).translate(buMid, 0, pierD0);
       f.add(m.limestone, subArch);
-      // Dressed voussoir trim rings framing each graduated arch on east & west faces
-      for (const faceD of [pierD0 - 0.22, pierD1]) {
-        f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), faceD, faceD + 0.22, 8);
-      }
+      // Dressed voussoir trim rings framing each graduated arch on east & west faces (embedded 0.12 amos to close gaps).
+      f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), pierD0 - 0.22, pierD0 + 0.12, 8);
+      f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), pierD1 - 0.12, pierD1 + 0.22, 8);
       // Subtle recessed taberna shop doorways beneath the taller northern bays
       if (i < 4 && sp > -60) {
         const doorTop = Math.min(sp - 0.5, upperStreetY + 8.0);
@@ -9212,18 +9228,23 @@ function robinsonsArch(w: Workshop): void {
       if (col === 0 && channel) {
         if (u >= 16 && u < 28) {
           // Removed covers rest beside the exposed stone-lined channel.
-          f.box(m.ashlar, u + 0.04, u + 1.96, y, y + 0.42, d + 2.3, d + 5.9);
+          f.box(m.ashlar, u + 0.04, u + 1.96, y + 0.08, y + 0.46, d + 2.3, d + 5.9);
           continue;
         }
         if (u % 8 === 0) {
+          // Recessed carved stone drainage grate with shallow bedding sill so grates never read as dark holes.
+          f.box(m.ashlar, u + 0.015, u + 1.985, y - 0.68, y - 0.42, d - 1.775, d + 1.775);
+          for (const side of signs) {
+            f.box(m.shish, u + 0.015, u + 1.985, y - 0.42, y + 0.08, d + side * 1.56 - 0.215, d + side * 1.56 + 0.215);
+          }
           for (let bar = 0; bar < 5; bar++) {
             const x = u + bar * 0.4;
-            f.box(m.ashlar, x, x + 0.22, y - 0.42, y, d - 1.78, d + 1.78);
+            f.box(m.shish, x, x + 0.26, y - 0.42, y + 0.08, d - 1.345, d + 1.345);
           }
           continue;
         }
       }
-      f.box(m.pave, u + 0.015, u + 1.985, y - 0.42, y, d - 1.775, d + 1.775);
+      f.box(m.pave, u + 0.015, u + 1.985, y - 0.42, y + 0.08, d - 1.775, d + 1.775);
     }
   }
   // Vaulted stone pilgrim shop bays along the base of the Kotel on both upper and lower street terraces

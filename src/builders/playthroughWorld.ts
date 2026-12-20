@@ -121,11 +121,35 @@ interface WorldMats {
   mantleOchre: THREE.MeshStandardMaterial;
   flameGlow: THREE.MeshBasicMaterial;
   incenseWisp: THREE.MeshBasicMaterial;
+  incensePlume: THREE.MeshBasicMaterial;
+  incensePlumeTex: THREE.Texture | null;
   particleDot: THREE.MeshBasicMaterial;
   waveRing: THREE.MeshBasicMaterial;
   invisibleHit: THREE.MeshBasicMaterial;
   humanBank: HumanAssetBank;
   all: readonly THREE.Material[];
+}
+
+function createIncensePlumeTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const c = size / 2;
+  const grad = ctx.createRadialGradient(c, c, 0, c, c, c);
+  grad.addColorStop(0.0, 'rgba(248, 242, 226, 0.56)');
+  grad.addColorStop(0.32, 'rgba(244, 236, 216, 0.30)');
+  grad.addColorStop(0.65, 'rgba(238, 229, 206, 0.09)');
+  grad.addColorStop(1.0, 'rgba(236, 226, 202, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function createMaterials(): WorldMats {
@@ -140,6 +164,7 @@ function createMaterials(): WorldMats {
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
     return track(m);
   };
+  const incensePlumeTex = createIncensePlumeTexture();
 
   return {
     eyeDark: track(new THREE.MeshBasicMaterial({ color: 0x1a130e })),
@@ -166,14 +191,29 @@ function createMaterials(): WorldMats {
     oliveLeaf: std(0x4c7436, 0.78),
     water: noPt(new THREE.MeshStandardMaterial({ color: 0x3ba6c4, roughness: 0.14, metalness: 0.1, transparent: true, opacity: 0.86 })),
     sheepVertexColor: std(0xffffff, 0.95, 0.02, true),
-    beaconGold: track(new THREE.MeshBasicMaterial({ color: 0xf0c954, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false })),
-    beaconCyan: track(new THREE.MeshBasicMaterial({ color: 0x6ce8ee, transparent: true, opacity: 0.54, side: THREE.DoubleSide, depthWrite: false })),
+    beaconGold: track(new THREE.MeshBasicMaterial({
+      color: 0xf0c954, transparent: true, opacity: 0.68, side: THREE.DoubleSide,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    })),
+    beaconCyan: track(new THREE.MeshBasicMaterial({
+      color: 0x6ce8ee, transparent: true, opacity: 0.54, side: THREE.DoubleSide,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    })),
     crumbGold: track(new THREE.MeshBasicMaterial({ color: 0xf2cf62, transparent: true, opacity: 0.64, side: THREE.DoubleSide, depthWrite: false })),
     rippleMat: track(new THREE.MeshBasicMaterial({ color: 0xf0c954, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x090705, transparent: true, opacity: 0.3, depthWrite: false })),
     mantleOchre: std(0xb98d45, 0.86),
     flameGlow: track(new THREE.MeshBasicMaterial({ color: 0xffb338 })),
     incenseWisp: track(new THREE.MeshBasicMaterial({ color: 0xf5eedc, transparent: true, opacity: 0.34, depthWrite: false })),
+    incensePlume: track(new THREE.MeshBasicMaterial({
+      color: 0xf5eedc,
+      map: incensePlumeTex ?? undefined,
+      transparent: true,
+      opacity: incensePlumeTex ? 0.72 : 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })),
+    incensePlumeTex,
     particleDot: track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, depthWrite: false })),
     waveRing: track(new THREE.MeshBasicMaterial({ color: 0xf6d878, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })),
     invisibleHit: track(new THREE.MeshBasicMaterial({ visible: false })),
@@ -248,6 +288,10 @@ class GeoPool {
 
   ring(r0: number, r1: number, seg = 24): THREE.BufferGeometry {
     return this.get(`rg:${r0}:${r1}:${seg}`, () => new THREE.RingGeometry(r0, r1, seg));
+  }
+
+  plane(w: number, h: number): THREE.BufferGeometry {
+    return this.get(`pl:${w}:${h}`, () => new THREE.PlaneGeometry(w, h));
   }
 
   oct(r: number): THREE.BufferGeometry {
@@ -735,12 +779,24 @@ function buildSilverMachtah(mats: WorldMats, geo: GeoPool): THREE.Group {
 
 function buildIncensePlume(mats: WorldMats, geo: GeoPool): THREE.Group {
   const plume = new THREE.Group();
-  const puffGeo = geo.sphere(0.16, 7, 6);
-  for (let i = 0; i < 4; i++) {
-    const p = new THREE.Mesh(puffGeo, mats.incenseWisp);
-    p.position.set((i % 2 ? 0.06 : -0.06), 1.15 + i * 0.36, 0);
-    p.scale.setScalar(0.8 + i * 0.28);
-    plume.add(p);
+  const quad = geo.plane(1, 1);
+  // Soft radial-alpha crossed smoke billboards rising smoothly from the altar rim (zero faceted spheres).
+  const layers: readonly [x: number, y: number, z: number, size: number, yaw: number][] = [
+    [0.0, 1.24, 0.0, 0.58, 0.0],
+    [-0.04, 1.56, 0.03, 0.74, 0.45],
+    [0.05, 1.92, -0.02, 0.90, -0.35],
+    [-0.03, 2.30, 0.02, 1.06, 0.65],
+    [0.04, 2.68, -0.03, 1.20, -0.50],
+  ];
+  for (const [lx, ly, lz, sz, yaw] of layers) {
+    for (const cross of [0, Math.PI / 2]) {
+      const puff = new THREE.Mesh(quad, mats.incensePlume);
+      puff.position.set(lx, ly, lz);
+      puff.rotation.y = yaw + cross;
+      puff.scale.set(sz, sz * 1.15, 1);
+      puff.renderOrder = 2;
+      plume.add(puff);
+    }
   }
   return plume;
 }
@@ -1049,14 +1105,158 @@ function buildMikvehPool(mats: WorldMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-function buildBeaconMarker(mats: WorldMats, geo: GeoPool, isPrimary: boolean): { group: THREE.Group; ring: THREE.Mesh; diamond: THREE.Mesh } {
+/** Handcrafted 4-legged cedar table frame with chamfered legs, apron rails, slatted top & lower shelf. */
+function buildCedarTableFrame(
+  mats: WorldMats,
+  geo: GeoPool,
+  width: number,
+  depth: number,
+  height: number,
+  withCanopy = false,
+): THREE.Group {
+  const g = new THREE.Group();
+  const legW = 0.075;
+  const halfX = width / 2 - legW / 2 - 0.04;
+  const halfZ = depth / 2 - legW / 2 - 0.04;
+  const legGeo = geo.box(legW, height - 0.045, legW);
+  const footGeo = geo.box(legW + 0.018, 0.06, legW + 0.018);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const lx = sx * halfX;
+      const lz = sz * halfZ;
+      const leg = new THREE.Mesh(legGeo, mats.wood);
+      leg.position.set(lx, (height - 0.045) / 2, lz);
+      g.add(leg);
+      const foot = new THREE.Mesh(footGeo, mats.woodLight);
+      foot.position.set(lx, 0.03, lz);
+      g.add(foot);
+    }
+  }
+  // Perimeter apron rails just below the slatted tabletop
+  const apronY = height - 0.095;
+  const frontBackApron = geo.box(halfX * 2, 0.09, 0.042);
+  const sideApron = geo.box(0.042, 0.09, halfZ * 2);
+  for (const sz of [-1, 1]) {
+    const a = new THREE.Mesh(frontBackApron, mats.wood);
+    a.position.set(0, apronY, sz * halfZ);
+    g.add(a);
+  }
+  for (const sx of [-1, 1]) {
+    const a = new THREE.Mesh(sideApron, mats.wood);
+    a.position.set(sx * halfX, apronY, 0);
+    g.add(a);
+  }
+  // Slatted cedar tabletop (top surface flush at exact `height` so props rest cleanly with zero float/clip)
+  const slats = 5;
+  const slatGap = 0.014;
+  const slatD = (depth - slatGap * (slats - 1)) / slats;
+  const slatGeo = geo.box(width, 0.045, slatD);
+  for (let i = 0; i < slats; i++) {
+    const z = -depth / 2 + slatD / 2 + i * (slatD + slatGap);
+    const plank = new THREE.Mesh(slatGeo, i % 2 === 0 ? mats.woodLight : mats.wood);
+    plank.position.set(0, height - 0.0225, z);
+    g.add(plank);
+  }
+  // Lower slatted storage shelf & side stretchers (y ≈ 0.24 m)
+  const shelfY = 0.24;
+  const stretcherGeo = geo.box(0.045, 0.045, halfZ * 2);
+  for (const sx of [-1, 1]) {
+    const s = new THREE.Mesh(stretcherGeo, mats.wood);
+    s.position.set(sx * halfX, shelfY - 0.02, 0);
+    g.add(s);
+  }
+  const shelfSlats = 3;
+  const shelfD = (halfZ * 1.75) / shelfSlats - 0.02;
+  const shelfGeo = geo.box(halfX * 2 - 0.02, 0.032, shelfD);
+  for (let i = 0; i < shelfSlats; i++) {
+    const sz = -halfZ * 0.6 + i * (halfZ * 0.6);
+    const plank = new THREE.Mesh(shelfGeo, mats.woodLight);
+    plank.position.set(0, shelfY, sz);
+    g.add(plank);
+  }
+
+  if (withCanopy) {
+    // Four slender upright cedar canopy posts supporting a gently pitched warm-linen/ochre sun awning
+    const frontH = 2.02;
+    const backH = 2.18;
+    const postW = 0.052;
+    for (const sx of [-1, 1]) {
+      const fPost = new THREE.Mesh(geo.box(postW, frontH, postW), mats.wood);
+      fPost.position.set(sx * halfX, frontH / 2, halfZ);
+      g.add(fPost);
+      const bPost = new THREE.Mesh(geo.box(postW, backH, postW), mats.wood);
+      bPost.position.set(sx * halfX, backH / 2, -halfZ);
+      g.add(bPost);
+    }
+    const fBeam = new THREE.Mesh(geo.box(width + 0.16, 0.055, 0.055), mats.wood);
+    fBeam.position.set(0, frontH, halfZ);
+    g.add(fBeam);
+    const bBeam = new THREE.Mesh(geo.box(width + 0.16, 0.055, 0.055), mats.wood);
+    bBeam.position.set(0, backH, -halfZ);
+    g.add(bBeam);
+
+    const canopyD = depth + 0.42;
+    const canopyW = width + 0.34;
+    const pitch = Math.atan2(backH - frontH, halfZ * 2);
+    const rafterLen = canopyD / Math.cos(pitch);
+    const midY = (frontH + backH) / 2 + 0.035;
+    for (const sx of [-1, 1]) {
+      const rafter = new THREE.Mesh(geo.box(0.048, 0.048, rafterLen), mats.wood);
+      rafter.position.set(sx * halfX, midY - 0.025, 0);
+      rafter.rotation.x = pitch;
+      g.add(rafter);
+    }
+    const canopy = new THREE.Mesh(geo.box(canopyW, 0.028, rafterLen), mats.linenWhite);
+    canopy.position.set(0, midY, 0);
+    canopy.rotation.x = pitch;
+    g.add(canopy);
+    // Warm ochre woven valance along the front & sides of the awning
+    const frontDropY = frontH - 0.03;
+    const frontValance = new THREE.Mesh(geo.box(canopyW, 0.12, 0.024), mats.mantleOchre);
+    frontValance.position.set(0, frontDropY, canopyD / 2 - 0.012);
+    g.add(frontValance);
+    for (const sx of [-1, 1]) {
+      const sideValance = new THREE.Mesh(geo.box(0.024, 0.11, rafterLen), mats.mantleOchre);
+      sideValance.position.set(sx * (canopyW / 2 - 0.012), midY - 0.055, 0);
+      sideValance.rotation.x = pitch;
+      g.add(sideValance);
+    }
+  }
+  return g;
+}
+
+function buildBeaconMarker(
+  mats: WorldMats,
+  geo: GeoPool,
+  isPrimary: boolean,
+  posAmos: Vec3,
+  standAt: (xAmos: number, zAmos: number) => Vec3,
+  facingYaw = 0,
+): { group: THREE.Group; ring: THREE.Mesh; diamond: THREE.Mesh } {
   const group = new THREE.Group();
-  const ring = new THREE.Mesh(
-    geo.ring(isPrimary ? 0.95 : 0.62, isPrimary ? 1.18 : 0.78, 24),
-    isPrimary ? mats.beaconGold : mats.beaconCyan,
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.05;
+  // Owned RingGeometry rotated directly into XZ so each vertex conforms to sloped terrain/steps cleanly.
+  const ringGeo = new THREE.RingGeometry(isPrimary ? 0.95 : 0.62, isPrimary ? 1.18 : 0.78, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const posAttr = ringGeo.getAttribute('position') as THREE.BufferAttribute;
+  const cosY = Math.cos(facingYaw);
+  const sinY = Math.sin(facingYaw);
+  for (let i = 0; i < posAttr.count; i++) {
+    const vx = posAttr.getX(i);
+    const vz = posAttr.getZ(i);
+    const dxA = (vx * cosY + vz * sinY) / AMAH;
+    const dzA = (-vx * sinY + vz * cosY) / AMAH;
+    const sampled = standAt(posAmos[0] + dxA, posAmos[2] + dzA);
+    const rawDeltaM = (sampled[1] - posAmos[1]) * AMAH;
+    // Follow gentle slopes and Southern Steps risers, but ignore adjacent vertical walls/platforms (>0.65m jump).
+    const deltaM = Math.abs(rawDeltaM) > 0.65 ? 0 : THREE.MathUtils.clamp(rawDeltaM, -0.45, 0.45);
+    posAttr.setY(i, deltaM + 0.07);
+  }
+  posAttr.needsUpdate = true;
+  ringGeo.computeVertexNormals();
+  ringGeo.computeBoundingSphere();
+
+  const ring = new THREE.Mesh(ringGeo, isPrimary ? mats.beaconGold : mats.beaconCyan);
+  ring.renderOrder = 1;
   group.add(ring);
 
   const diamond = new THREE.Mesh(
@@ -1089,18 +1289,21 @@ function buildStationActor(
     case 'chuldah_gatekeeper': {
       const gatekeeper = buildCharacter(mats, geo, 'levi', true);
       g.add(gatekeeper.root);
-      const mk = buildMikvehPool(mats, geo);
-      mk.scale.setScalar(0.68);
-      mk.position.set(1.55, 0, 0.1);
-      g.add(mk);
+      // Skip the miniature flat mikveh prop on Herod's sloped Southern Steps (real carved ophel_beis_hamikvaos sit below).
+      if (era !== 'bayis_sheni') {
+        const mk = buildMikvehPool(mats, geo);
+        mk.scale.setScalar(0.68);
+        mk.position.set(1.55, 0, 0.1);
+        g.add(mk);
+      }
       break;
     }
     case 'chosamos_treasurer': {
       const yochanan = buildCharacter(mats, geo, 'kohen', true);
       yochanan.root.position.set(0, 0, -0.5);
       g.add(yochanan.root);
-      const table = new THREE.Mesh(geo.box(1.6, 0.85, 0.72), mats.wood);
-      table.position.set(0, 0.425, 0.38);
+      const table = buildCedarTableFrame(mats, geo, 1.6, 0.72, 0.85, false);
+      table.position.set(0, 0, 0.38);
       g.add(table);
       const sealGeo = geo.cyl(0.08, 0.08, 0.04, 8);
       for (let i = 0; i < 4; i++) {
@@ -1164,10 +1367,8 @@ function buildStationActor(
       break;
     }
     case 'ketores_altar': {
-      const coals = new THREE.Mesh(geo.sphere(0.16, 8, 6), mats.flameGlow);
-      coals.scale.set(1.2, 0.4, 1.2);
-      coals.position.y = 1.0;
-      g.add(coals);
+      // Suppress duplicate floor coals & fallback plume when standing beside the real Mizbeach HaZahav.
+      if (suppressSequenceDuplicate) break;
       g.add(buildIncensePlume(mats, geo));
       break;
     }
@@ -1186,9 +1387,9 @@ function buildStationActor(
       const farmer = buildCharacter(mats, geo, civ, true);
       farmer.root.position.set(0, 0, -0.45);
       g.add(farmer.root);
-      const table = new THREE.Mesh(geo.box(1.85, 0.8, 0.78), mats.wood);
-      table.position.set(0, 0.4, 0.35);
-      g.add(table);
+      const stall = buildCedarTableFrame(mats, geo, 1.85, 0.78, 0.80, true);
+      stall.position.set(0, 0, 0.35);
+      g.add(stall);
       for (const bx of [-0.52, 0, 0.52]) {
         const b = buildBikkurimBasket(mats, geo);
         b.position.set(bx, 0.8, 0.35);
@@ -1258,14 +1459,18 @@ function buildStationActor(
       break;
     }
     case 'yk_devir_stone': {
+      if (suppressSequenceDuplicate) break;
       g.add(buildIncensePlume(mats, geo));
       break;
     }
     case 'yk_crimson_wool': {
-      const whitened = props.has('wool_whitened');
-      const strip = new THREE.Mesh(geo.box(0.24, 1.25, 0.06), whitened ? mats.woolWhiteGlow : mats.crimson);
-      strip.position.set(0, 2.1, 0);
-      g.add(strip);
+      // Suppress the giant flat red plank when the active yom_kippur azazel sequence renders the draped lashon shel zehoris.
+      if (!suppressSequenceDuplicate) {
+        const whitened = props.has('wool_whitened');
+        const strip = new THREE.Mesh(geo.box(0.24, 1.25, 0.06), whitened ? mats.woolWhiteGlow : mats.crimson);
+        strip.position.set(0, 2.1, 0);
+        g.add(strip);
+      }
       const witness = buildCharacter(mats, geo, 'kohen');
       witness.root.position.set(1.1, 0, 0.5);
       g.add(witness.root);
@@ -1476,6 +1681,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     readonly rig: CharacterRig;
     readonly p0: readonly [number, number];
     readonly p1: readonly [number, number];
+    readonly y0: number;
+    readonly y1: number;
     phase: number;
     speed: number;
     greetTimer: number;
@@ -1517,6 +1724,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
 
   const clearActors = (): void => {
     for (const n of nodes) {
+      n.beacon.ring.geometry.dispose();
       disposeActorResources(n.root);
       actorsGroup.remove(n.root);
     }
@@ -1665,27 +1873,34 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     const meta = PLAYTHROUGH_META[state.specId];
     rebuildPlayer(meta.role, state.era, state.props);
 
-    let stationAnchor: readonly [number, number] | null = null;
+    let stationAnchor: readonly [number, number, number] | null = null;
+    let activeActorKind: StationActorKind | null = null;
     if (!state.completed) {
       const layout = resolveStepLayout(state.specId, state.stepIdx, state.era);
       const interact = STEP_INTERACTIONS[state.specId][state.stepIdx]!;
+      activeActorKind = interact.actorKind;
       const posAmos = standAt(layout.stationAmos[0], layout.stationAmos[1]);
       activeStationPos = posAmos;
-      stationAnchor = [posAmos[0], posAmos[2]];
+      stationAnchor = posAmos;
 
       const root = new THREE.Group();
       root.position.set(posAmos[0] * AMAH, posAmos[1] * AMAH, posAmos[2] * AMAH);
 
-      const suppressSeqProp = state.specId === 'yom_kippur_kohen_gadol'
-        && state.stepIdx === 0
-        && interact.actorKind === 'yk_segan_goats';
+      const hasTempleSeq = state.era === 'bayis_sheni' || state.era === 'bayis_sheni_ezra' || state.era === 'bayis_shlishi';
+      const suppressSeqProp =
+        (state.specId === 'yom_kippur_kohen_gadol' && (
+          (state.stepIdx === 0 && interact.actorKind === 'yk_segan_goats')
+          || (state.stepIdx === 2 && interact.actorKind === 'yk_devir_stone')
+          || (hasTempleSeq && state.stepIdx === 3 && interact.actorKind === 'yk_crimson_wool')
+        ))
+        || (state.specId === 'kohen_morning_payis' && interact.actorKind === 'ketores_altar');
       const actor = buildStationActor(mats, geo, interact.actorKind, state.era, state.props, suppressSeqProp);
       root.add(actor);
 
       const animalHeads: THREE.Object3D[] = [];
       actor.traverse((obj) => { if (obj.name === 'animalHead') animalHeads.push(obj); });
 
-      const beacon = buildBeaconMarker(mats, geo, true);
+      const beacon = buildBeaconMarker(mats, geo, true, posAmos, standAt, 0);
       root.add(beacon.group);
 
       const hitBox = new THREE.Mesh(geo.cyl(interact.actorKind === 'shepherd_pen' ? 2.4 : 1.35, interact.actorKind === 'shepherd_pen' ? 2.4 : 1.35, 2.7, 8), mats.invisibleHit);
@@ -1722,7 +1937,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const built = buildBystanderMesh(mats, geo, b.kind, state.era, bIdx);
       root.add(built.root);
 
-      const beacon = buildBeaconMarker(mats, geo, false);
+      const beacon = buildBeaconMarker(mats, geo, false, posAmos, standAt, b.facingYaw ?? 0);
       root.add(beacon.group);
 
       const hitBox = new THREE.Mesh(geo.cyl(1.15, 1.15, 2.4, 8), mats.invisibleHit);
@@ -1755,8 +1970,14 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       });
     }
 
-    // Spawn 3 living gently strolling pilgrims/Kohanim nearby so the plaza feels genuinely alive!
-    if (stationAnchor) {
+    // Spawn living strolling pilgrims/Kohanim nearby, skipping solitary Sanctuary scenes & validating terrain/obstacle clearance.
+    const isSolitarySanctuary = activeActorKind === 'ketores_altar' || activeActorKind === 'yk_devir_stone';
+    const hitsAzarahObstacle = (ax: number, az: number): boolean =>
+      // Mizbeach, Ulam steps & Kiyor zone, plus the Kevesh ramp corridor
+      (ax >= -48 && ax <= 8 && az >= -20 && az <= 24)
+      || (ax >= -15 && ax <= 5 && az >= 15 && az <= 49);
+    if (stationAnchor && !isSolitarySanctuary) {
+      const stationY = stationAnchor[1];
       const roamerDress: CharacterDress = meta.role === 'pilgrim' ? dressForCivilian(state.era) : 'kohen';
       const offsets: readonly [readonly [number, number], readonly [number, number], number][] = [
         [[14, 10], [-10, 14], 0.14],
@@ -1765,16 +1986,29 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       ];
       for (let i = 0; i < offsets.length; i++) {
         const [d0, d1, spd] = offsets[i]!;
-        const p0: readonly [number, number] = [stationAnchor[0] + d0[0], stationAnchor[1] + d0[1]];
-        const p1: readonly [number, number] = [stationAnchor[0] + d1[0], stationAnchor[1] + d1[1]];
+        const p0: readonly [number, number] = [stationAnchor[0] + d0[0], stationAnchor[2] + d0[1]];
+        const p1: readonly [number, number] = [stationAnchor[0] + d1[0], stationAnchor[2] + d1[1]];
+        const midX = (p0[0] + p1[0]) * 0.5;
+        const midZ = (p0[1] + p1[1]) * 0.5;
         const s0 = standAt(p0[0], p0[1]);
         const s1 = standAt(p1[0], p1[1]);
-        // Only place roamer if both ends sit on valid similar floor height
-        if (Math.abs(s0[1] - s1[1]) > 4.5) continue;
+        const sm = standAt(midX, midZ);
+        if (Math.abs(s0[1] - stationY) > 1.1 || Math.abs(s1[1] - stationY) > 1.1 || Math.abs(sm[1] - stationY) > 1.1) continue;
+        if (Math.abs(s0[1] - s1[1]) > 1.1) continue;
+        if (hitsAzarahObstacle(s0[0], s0[2]) || hitsAzarahObstacle(s1[0], s1[2]) || hitsAzarahObstacle(sm[0], sm[2])) continue;
         const rig = buildCharacter(mats, geo, i === 1 && meta.role === 'pilgrim' ? 'levi' : roamerDress, i === 2);
         rig.root.position.set(s0[0] * AMAH, s0[1] * AMAH, s0[2] * AMAH);
         roamGroup.add(rig.root);
-        roamers.push({ rig, p0: [s0[0], s0[2]], p1: [s1[0], s1[2]], phase: i * 1.9, speed: spd, greetTimer: 0 });
+        roamers.push({
+          rig,
+          p0: [s0[0], s0[2]],
+          p1: [s1[0], s1[2]],
+          y0: s0[1] * AMAH,
+          y1: s1[1] * AMAH,
+          phase: i * 1.9,
+          speed: spd,
+          greetTimer: 0,
+        });
       }
     }
   };
@@ -1832,7 +2066,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       if (n.greetTimer > 0) n.greetTimer = Math.max(0, n.greetTimer - safeDt);
       const isHover = hoveredId === n.info.id;
       const pulse = 1 + Math.sin(elapsed * 3.2) * 0.09 + (isHover ? 0.16 : 0);
-      n.beacon.ring.scale.set(pulse, pulse, 1);
+      n.beacon.ring.scale.set(pulse, 1, pulse);
       n.beacon.diamond.rotation.y = elapsed * 1.6;
       n.beacon.diamond.position.y = (n.info.kind === 'station' ? 2.55 : 2.3) + Math.sin(elapsed * 2.8) * 0.12;
 
@@ -1874,7 +2108,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const dirSign = Math.sin(r.phase) >= 0 ? 1 : -1;
       const tx = (r.p1[0] - r.p0[0]) * dirSign;
       const tz = (r.p1[1] - r.p0[1]) * dirSign;
-      const groundY = r.rig.root.position.y;
+      const groundY = THREE.MathUtils.lerp(r.y0, r.y1, u);
       r.rig.root.position.set(rx * AMAH, groundY, rz * AMAH);
       r.rig.root.rotation.y = Math.atan2(tx, tz);
       const strideSpd = Math.abs(Math.sin(r.phase)) * 2.4;
@@ -2083,6 +2317,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       group.clear();
       geo.dispose();
       mats.humanBank.dispose();
+      mats.incensePlumeTex?.dispose();
       for (const m of mats.all) m.dispose();
     },
   };

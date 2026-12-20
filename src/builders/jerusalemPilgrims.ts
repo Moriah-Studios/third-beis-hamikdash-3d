@@ -216,7 +216,7 @@ export function buildJerusalemPilgrims(
       oval(dress ? coat : cedar, 0, waist + 0.75, -0.039, 0.295, 0.32, 0.25);
       if (!modern) {
         drum(cedar, 0, waist + 0.035, 0, 0.46, 0.07, 0.34);
-        box(linen, 0, waist + 0.32, -0.145, 0.49, 0.47, 0.09);
+        box(linen, 0, waist + 0.31, -0.135, 0.40, 0.42, 0.055);
         for (const s of [-1, 1]) {
           box(linen, s * 0.17, waist + 0.31, 0.04, 0.14, 0.48, 0.29);
           box(ink, s * 0.17, waist + 0.14, 0.187, 0.14, 0.028, 0.01);
@@ -308,19 +308,26 @@ export function buildJerusalemPilgrims(
       function bath(anchor: readonly number[], yaw: number, u: number, d: number, width: number, depth: number) {
         const base = face(anchor, yaw, u, 0, d);
         const p = new THREE.Vector3();
+        const center = new THREE.Vector3(0, 0, 0).applyMatrix4(base);
+        const centerY = terrain(center.x, center.z);
         let high = -Infinity;
         for (let row = 0; row <= 12; row++) for (let col = 0; col <= 10; col++) {
           p.set((col / 5 - 1) * (width / 2 + 1.75) * AMAH, 0,
             (row / 6 - 1) * (depth / 2 + 1.75) * AMAH).applyMatrix4(base);
           high = Math.max(high, terrain(p.x, p.z));
         }
+        // Keep the stone bench flush on the outer terrace lip matching templeEras.buildMikveh.
         frame = base.clone().multiply(place(1.85 * AMAH, high + 3.6 * AMAH, (depth / 2 + 0.94) * AMAH));
         bench();
-        for (const step of [0, 1]) {
-          frame = base.clone().multiply(place(step ? 0.69 : -0.69,
-            high + (3.55 - (step + 1) * 2.95 / 6) * AMAH,
-            depth * (0.5 - (step + 0.5) * 0.11) * AMAH, step ? 0 : Math.PI));
-          person(Math.abs(u) + step);
+        // Seat bathers down on submerged inner steps (indices 3 & 4) of the mikveh pit and clamp
+        // against parapet/slope outliers so they wade naturally inside the curb rather than
+        // towering above the eastern Southern Steps wall.
+        const pitHigh = Math.min(high, centerY + 1.35 * AMAH);
+        for (const [k, stepIdx] of ([3, 4] as const).entries()) {
+          frame = base.clone().multiply(place(k ? 0.69 : -0.69,
+            pitHigh + (3.55 - (stepIdx + 1) * 2.95 / 6) * AMAH,
+            depth * (0.5 - (stepIdx + 0.5) * 0.11) * AMAH, k ? 0 : Math.PI));
+          person(Math.abs(u) + k);
         }
       }
       bath(doubleGate, southYaw, -34, 48, 6.2, 9.2);
