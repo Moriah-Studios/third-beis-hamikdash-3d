@@ -2469,7 +2469,7 @@ export function createTslSceneBridge(options: {
     return mat;
   };
 
-  const createStoryFireColumnMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
+  const createStoryFireColumnMaterial = (src: THREE.ShaderMaterial, hasVertexColor = true): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
     mat.name = 'story-fire-column [TSL]';
     mat.transparent = true;
@@ -2482,7 +2482,9 @@ export function createTslSceneBridge(options: {
     // Matches WebGL shader: pow(abs(dot(normalize(vNormalW), normalize(vViewDirW))), 2.35)
     const facing = max(abs(dot(unit(normalView), unit(positionView.negate()))), float(1e-5));
     const edge = pow(facing, float(2.35));
-    mat.colorNode = vertexColor().rgb;
+    mat.colorNode = hasVertexColor
+      ? vertexColor().rgb
+      : bindUniform(src.uniforms.uColor, new THREE.Color(0xff9c38));
     mat.opacityNode = edge.mul(uOpacity);
 
     bridgeShaderHandle(src, mat);
@@ -3147,6 +3149,8 @@ export function createTslSceneBridge(options: {
         nodeMat = createSacredGlowHaloMaterial(sm);
       } else if ((kind === 'story-fire-column' || name === 'story-fire-column') && geometry.hasAttribute('color')) {
         nodeMat = createStoryFireColumnMaterial(sm);
+      } else if (kind === 'story-fire-column' || name === 'story-fire-column') {
+        nodeMat = createStoryFireColumnMaterial(sm, false);
       } else if (kind === 'story-fresnel-glow' || ('uPower' in u && 'uColor' in u && 'uOpacity' in u)) {
         nodeMat = createStoryFresnelGlowMaterial(sm);
       } else if (name === 'keilim-studio-dome') {

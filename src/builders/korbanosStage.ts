@@ -1154,7 +1154,7 @@ function buildSemichah(c: Ctx): void {
   bull.name = 'korban_olah'
   const head = m3(spot).add(new THREE.Vector3(0.0, 1.3, 1.2))
   // The owner stands east of the head, facing west, with both hands on it. Vayikra 1:4.
-  const owner = m3([spot[0] + 1.02, spot[1], spot[2] + 2.4])
+  const owner = m3([spot[0] + 1.02, spot[1], spot[2] + 2.05])
   const ownerYaw = -Math.PI / 2
   person(c, {
     at: owner, yaw: ownerYaw, lean: 0.1,
@@ -1784,7 +1784,7 @@ function buildHaof(c: Ctx): void {
   // Olas HaOf: above the red line, at the south-eastern corner, from the Sovev. Chatas HaOf: below, at the south-western corner, from the floor.
   // Each Kohen holds the bird snugly between both palms before him, at chest height.
   const se = s.stone
-    ? m3([s.ax + s.upperHalf + 0.56, s.sovevY as number, s.upperHalf - 0.82])
+    ? m3([s.ax + s.upperHalf + 0.42, s.sovevY as number, s.upperHalf - 0.82])
     : m3(walkAt(s, 'SE'))
   const seYawW = s.stone ? -Math.PI / 2 + 0.96 : -Math.PI / 2
   const seFwd = new THREE.Vector3(Math.sin(seYawW), 0, Math.cos(seYawW))

@@ -739,8 +739,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_shlishi') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [264, 12], stationAmos: [256, 6], autoWalkVia: [[256, 6]], interactRadius: 12, storyCamera: camAt(264, 12, 256, 6, -3.5) },
-        { spawnAmos: [256, 6], stationAmos: [174, 12], autoWalkVia: [[224, 0], [174, 12]], interactRadius: 11, storyCamera: camAt(190, 10, 174, 12, 0) },
+        { spawnAmos: [262, 24], stationAmos: [258, 16], autoWalkVia: [[258, 16]], interactRadius: 12, storyCamera: camAt(262, 24, 258, 16, -3.5) },
+        { spawnAmos: [258, 16], stationAmos: [174, 12], autoWalkVia: [[258, 0], [224, 0], [174, 12]], interactRadius: 11, storyCamera: camAt(190, 10, 174, 12, 0) },
         { spawnAmos: [174, 12], stationAmos: [82, 0], autoWalkVia: [[82, 0]], interactRadius: 11, storyCamera: camAt(96, 4, 70, 0, 4) },
         { spawnAmos: [82, 0], stationAmos: [-20, 20], autoWalkVia: [[60, 0], [24, 0], [14, 49], [-21, 49], [-21, 22], [-20, 20]], interactRadius: 11, storyCamera: camAt(-28, 22, 0, 0, 4) },
       ];

@@ -1522,7 +1522,11 @@ function buildStationActor(
       const kohen = buildCharacter(mats, geo, 'kohen');
       kohen.root.position.set(0, 0, 0.45);
       kohen.torso.rotation.x = 0.14;
-      kohen.handHold.add(buildGoldenFlask(mats, geo));
+      const flask = buildGoldenFlask(mats, geo);
+      // Counter-rotate torso (0.14) + rightArm (-0.95) = -0.81 so the flask stands upright, belly seated in palm.
+      flask.rotation.x = 0.85;
+      flask.position.set(0, -0.075, -0.075);
+      kohen.handHold.add(flask);
       kohen.rightArm.rotation.x = -0.95;
       g.add(kohen.root);
       // Compact beacon ring (0.62..0.78 m, peak hover 0.975 m) clears the limestone curb outer rim
@@ -1913,7 +1917,11 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       playerRig.shoulderHold.add(buildBikkurimBasket(mats, geo));
     }
     if (props.has('shiloach_flask')) {
-      playerRig.handHold.add(buildGoldenFlask(mats, geo));
+      const flask = buildGoldenFlask(mats, geo);
+      // Counter-rotate idle rightArm (-0.08) + rightForearm (-0.18) = -0.26 so the player holds the flask upright.
+      flask.rotation.x = 0.26;
+      flask.position.set(0, -0.09, -0.03);
+      playerRig.handHold.add(flask);
     } else if (props.has('machtah') || props.has('ketores_bazach')) {
       playerRig.handHold.add(buildSilverMachtah(mats, geo));
     } else if (props.has('seal')) {

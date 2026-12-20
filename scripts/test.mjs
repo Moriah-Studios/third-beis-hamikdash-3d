@@ -3991,7 +3991,7 @@ async function checkPass41(vite) {
   const erasSrc = read('src/builders/templeEras.ts');
   const shittahSrc = read('src/builders/shittahVisuals.ts');
   assert.ok(
-    erasSrc.includes("const jambHigh = Math.min(high, top === 'cutaway' ? tall + 0.35 : tall);")
+    erasSrc.includes("const jambHigh = Math.min(high, tall);")
     && erasSrc.includes("if (top !== 'cutaway') jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);"),
     "templeEras.ts must clamp cutaway doorjambs and omit floating lintel when top === 'cutaway'"
   );
@@ -4069,9 +4069,9 @@ async function checkPass42(vite) {
   );
   const chamberSrc = functionSource(erasSrc, 'chamber');
   assert.ok(
-    chamberSrc.includes("else side(mat, face, -s, t, y0 + tall, y0 + tall + 0.35, tall < 9 ? [{ a: c - 2.7, b: c + 2.7, y0, y1: y0 + high }] : []);")
-    && chamberSrc.includes("const jambHigh = Math.min(high, top === 'cutaway' ? tall + 0.35 : tall);"),
-    'templeEras.ts chamber() must widen cutaway coping hole to c ± 2.7 and set cutaway jambHigh to tall + 0.35'
+    chamberSrc.includes("else side(mat, face, -s, t, y0 + tall, y0 + tall + 0.35, tall < 9 ? [{ a: c - 2.0, b: c + 2.0, y0, y1: y0 + high }] : []);")
+    && chamberSrc.includes("const jambHigh = Math.min(high, tall);"),
+    'templeEras.ts chamber() must widen cutaway coping hole to c ± 2.0 and clamp jambHigh to Math.min(high, tall)'
   );
   const buildSheniSrc = functionSource(erasSrc, 'buildSheni');
   assert.ok(
@@ -4088,9 +4088,9 @@ async function checkPass42(vite) {
   );
   const haofSrc = functionSource(korbanosSrc, 'buildHaof');
   assert.ok(
-    haofSrc.includes('s.ax + s.upperHalf + 0.56, s.sovevY as number, s.upperHalf - 0.82')
+    haofSrc.includes('s.ax + s.upperHalf + 0.42, s.sovevY as number, s.upperHalf - 0.82')
     && haofSrc.includes('const seYawW = s.stone ? -Math.PI / 2 + 0.96 : -Math.PI / 2'),
-    'korbanosStage.ts buildHaof() must seat feet solidly on the Sovev ledge (upperHalf + 0.56) and rotate the SE Kohen yaw clear of the wall'
+    'korbanosStage.ts buildHaof() must seat feet solidly on the Sovev ledge (upperHalf + 0.42) and rotate the SE Kohen yaw clear of the wall'
   );
   const karnosSrc = functionSource(korbanosSrc, 'buildKarnos');
   assert.ok(
@@ -5886,9 +5886,10 @@ async function checkPass55(vite) {
     'storyStageExtraEarly.ts must tag fire column material for TSL dispatch',
   );
   assert.ok(
-    tslSrc.includes('const createStoryFireColumnMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {')
+    tslSrc.includes('const createStoryFireColumnMaterial = (src: THREE.ShaderMaterial, hasVertexColor = true): MeshBasicNodeMaterial => {')
       && tslSrc.includes("else if ((kind === 'story-fire-column' || name === 'story-fire-column') && geometry.hasAttribute('color'))")
-      && tslSrc.includes('nodeMat = createStoryFireColumnMaterial(sm);'),
+      && tslSrc.includes('nodeMat = createStoryFireColumnMaterial(sm);')
+      && tslSrc.includes('nodeMat = createStoryFireColumnMaterial(sm, false);'),
     'tslShaders.ts must port createStoryFireColumnMaterial for WebGPU parity',
   );
   console.log('  PASS  story-fire-column TSL tag and WebGPU material port');
@@ -8608,6 +8609,143 @@ async function checkPass69() {
   console.log('  PASS  main.css 44px tablet touch targets & shiur.css 820px/600px inline share-link row');
 }
 
+async function checkPass70(vite) {
+  console.log('\nPass #70: Track 70A/70B/70C Performance, Shittos, Playthroughs, Korbanos, UI & Guards');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. shittahVisuals.ts & specs/shittos.ts: split Ezras Nashim balconies, sidePosts, east balcony collider |z|=8.6
+  const shittahVisSrc = read('src/builders/shittahVisuals.ts');
+  const specShittosSrc = read('src/specs/shittos.ts');
+  assert.ok(
+    shittahVisSrc.includes('for (const [bx0, bx1] of [[125, 139.2], [148.8, 161]] as const)')
+      && specShittosSrc.includes('sidePosts: { x: [128, 138, 150, 158], z: 61.3 }')
+      && specShittosSrc.includes('([[125, 139.2], [148.8, 161]] as const).flatMap')
+      && specShittosSrc.includes("z: side(s, 8.6, 42.5)"),
+    'shittahVisuals.ts / specs/shittos.ts must split north/south ezrasNashimThird balconies ([125,139.2],[148.8,161]), shift sidePosts.x to [128,138,150,158], and set east balcony collider |z|=8.6',
+  );
+  console.log('  PASS  ezrasNashimThird split balconies, sidePosts & east balcony |z|=8.6');
+
+  // 2. harHabayisLife.ts: THIRD_EZRAS_NASHIM.chests at x=176.8, z=-24.8, turn WEST
+  const harLifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(
+    harLifeSrc.includes('chests: { x: 176.8, y: 0.07, z: -24.8, turn: WEST }'),
+    'harHabayisLife.ts THIRD_EZRAS_NASHIM.chests must sit at { x: 176.8, y: 0.07, z: -24.8, turn: WEST }',
+  );
+  console.log('  PASS  THIRD_EZRAS_NASHIM.chests east-bay placement');
+
+  // 3. templeArchitecture.ts: SourcedInstancedMesh, mergeMatchingInstancedOrnaments, bakeOrnamentIntoPool, HOUSE_EXTERIOR_MATS & noPointLights
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('class SourcedInstancedMesh extends THREE.InstancedMesh')
+      && archSrc.includes('function mergeMatchingInstancedOrnaments(')
+      && archSrc.includes('if (shapes.length) list.push({ source, parts: shapes.map((s) => ({ shapes: [s], errors: [0], casts: false })) });')
+      && archSrc.includes('const HOUSE_EXTERIOR_MATS: ReadonlySet<Mat>')
+      && archSrc.includes('this.palette.get(mat, this.distant || this.noPointLights)'),
+    'templeArchitecture.ts missing SourcedInstancedMesh, mergeMatchingInstancedOrnaments, bakeOrnamentIntoPool parts: shapes.map, HOUSE_EXTERIOR_MATS, or noPointLights flag',
+  );
+  console.log('  PASS  templeArchitecture.ts instanced ornament batching, bake fix & exterior noPointLights');
+
+  // 4. sacredVessels.ts: coalesceHeroAndShelfSections leaving NEVER_COALESCE_SECTIONS untouched
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  assert.ok(
+    vesselsSrc.includes('const NEVER_COALESCE_SECTIONS: ReadonlySet<string>')
+      && vesselsSrc.includes('if (NEVER_COALESCE_SECTIONS.has(section.name)) continue;')
+      && vesselsSrc.includes('function coalesceHeroAndShelfSections(solids: THREE.Group): void')
+      && vesselsSrc.includes('if (solids instanceof THREE.Group) coalesceHeroAndShelfSections(solids);'),
+    'sacredVessels.ts must invoke coalesceHeroAndShelfSections while keeping NEVER_COALESCE_SECTIONS untouched',
+  );
+  console.log('  PASS  sacredVessels.ts coalesceHeroAndShelfSections & NEVER_COALESCE_SECTIONS');
+
+  // 5. scene.ts: FILIGREE_NON_CONTACT_NAMES / isFiligreeNonContact in ContactShadePass
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('const FILIGREE_NON_CONTACT_NAMES: ReadonlySet<string>')
+      && sceneSrc.includes('function isFiligreeNonContact(object: THREE.Object3D): boolean')
+      && sceneSrc.includes('if (isNonContactObject(object) || isFiligreeNonContact(object))'),
+    'scene.ts ContactShadePass must filter filigree via FILIGREE_NON_CONTACT_NAMES / isFiligreeNonContact()',
+  );
+  console.log('  PASS  scene.ts ContactShadePass filigree exclusion');
+
+  // 6. templeEras.ts: chamber() cutaway coping c ± 2.0 & jambHigh = Math.min(high, tall)
+  const erasSrc = read('src/builders/templeEras.ts');
+  const chamberSrc = functionSource(erasSrc, 'chamber');
+  assert.ok(
+    chamberSrc.includes('a: c - 2.0, b: c + 2.0')
+      && chamberSrc.includes('const jambHigh = Math.min(high, tall);'),
+    'templeEras.ts chamber() must use c ± 2.0 coping hole and jambHigh = Math.min(high, tall)',
+  );
+  console.log('  PASS  templeEras.ts chamber() cutaway coping & jambHigh');
+
+  // 7. playthroughWorldData.ts: bikkurim_shavuos bayis_shlishi Step 0 stationAmos [258, 16] & spawnAmos [262, 24]
+  const worldDataMod = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const bikkurim0 = worldDataMod.resolveStepLayout('bikkurim_shavuos', 0, 'bayis_shlishi');
+  assert.deepStrictEqual(bikkurim0.stationAmos, [258, 16], 'bikkurim_shavuos bayis_shlishi Step 0 stationAmos must be [258, 16]');
+  assert.deepStrictEqual(bikkurim0.spawnAmos, [262, 24], 'bikkurim_shavuos bayis_shlishi Step 0 spawnAmos must be [262, 24]');
+  console.log('  PASS  bikkurim_shavuos bayis_shlishi Step 0 coordinates');
+
+  // 8. playthroughWorld.ts: Shiloach golden flask upright counter-rotation (0.85 / 0.26)
+  const pwSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(
+    pwSrc.includes('flask.rotation.x = 0.85;')
+      && pwSrc.includes('flask.rotation.x = 0.26;'),
+    'playthroughWorld.ts must counter-rotate Shiloach golden flask (0.85 actor, 0.26 player)',
+  );
+  console.log('  PASS  playthroughWorld.ts Shiloach golden flask upright counter-rotation');
+
+  // 9. avodahSequences.ts: korban_chatas_pnimis & korban_chatas_karnos in MAKE_WAY & MAKE_WAY_THIRD
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  const makeWayBlock = avodahSrc.slice(avodahSrc.indexOf('const MAKE_WAY:'), avodahSrc.indexOf('const MAKE_WAY_THIRD:'));
+  const makeWayThirdBlock = avodahSrc.slice(avodahSrc.indexOf('const MAKE_WAY_THIRD:'), avodahSrc.indexOf('/** The names of the models'));
+  assert.ok(
+    makeWayBlock.includes('korban_chatas_karnos:')
+      && makeWayBlock.includes('korban_chatas_pnimis:')
+      && makeWayThirdBlock.includes('korban_chatas_karnos:')
+      && makeWayThirdBlock.includes('korban_chatas_pnimis:'),
+    'avodahSequences.ts must include korban_chatas_pnimis & korban_chatas_karnos in both MAKE_WAY and MAKE_WAY_THIRD',
+  );
+  console.log('  PASS  avodahSequences.ts MAKE_WAY & MAKE_WAY_THIRD Korbanos entries');
+
+  // 10. korbanosStage.ts: buildHaof +0.42 & buildSemichah +2.05
+  const korbanosSrc = read('src/builders/korbanosStage.ts');
+  const haofSrc = functionSource(korbanosSrc, 'buildHaof');
+  const semichahSrc = functionSource(korbanosSrc, 'buildSemichah');
+  assert.ok(
+    haofSrc.includes('s.ax + s.upperHalf + 0.42')
+      && semichahSrc.includes('spot[2] + 2.05'),
+    'korbanosStage.ts must use + 0.42 in buildHaof and + 2.05 in buildSemichah',
+  );
+  console.log('  PASS  korbanosStage.ts buildHaof (+0.42) & buildSemichah (+2.05)');
+
+  // 11. main.css: body.is-classroom .classroom-bar button min-height: 44px inside @media (max-width: 820px)
+  const mainCss = read('src/styles/main.css');
+  const classroomIdx = mainCss.indexOf('body.is-classroom .classroom-bar { max-height: 42dvh;');
+  const classroomBlock = classroomIdx >= 0 ? mainCss.slice(classroomIdx, classroomIdx + 420) : '';
+  assert.ok(
+    classroomBlock.includes('@media (max-width: 820px)')
+      && classroomBlock.includes('body.is-classroom .classroom-bar button { min-height: 44px;'),
+    'main.css must set min-height: 44px on body.is-classroom .classroom-bar button inside @media (max-width: 820px)',
+  );
+  console.log('  PASS  main.css Classroom Mode 44px button height');
+
+  // 12. teacherSheet.ts: /^https?:/i scheme guard on URL link
+  const teacherSrc = read('src/ui/teacherSheet.ts');
+  assert.ok(
+    teacherSrc.includes('/^https?:/i.test(url)')
+      && teacherSrc.includes('${safeUrl}'),
+    'teacherSheet.ts must guard printable sheet footer URL with /^https?:/i scheme check',
+  );
+  console.log('  PASS  teacherSheet.ts URL scheme guard');
+
+  // 13. tslShaders.ts: non-vertex-color fallback branch for story-fire-column
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    tslSrc.includes('createStoryFireColumnMaterial = (src: THREE.ShaderMaterial, hasVertexColor = true)')
+      && tslSrc.includes('createStoryFireColumnMaterial(sm, false)'),
+    'tslShaders.ts must provide non-vertex-color fallback branch for story-fire-column',
+  );
+  console.log('  PASS  tslShaders.ts story-fire-column fallback');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -8924,6 +9062,7 @@ async function main() {
     await checkPass67(vite);
     await checkPass68(vite);
     await checkPass69();
+    await checkPass70(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

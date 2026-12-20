@@ -22,6 +22,7 @@ import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
+import type { KorbanStageKind } from '../data/korbanos';
 import type { ShittahOptions } from '../data/shittos';
 import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra, isHolyDayNow } from '../data/sequences';
 import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
@@ -2774,14 +2775,18 @@ const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
   daily_midday_korbanos: ['north-1'],
   first_viduy: ['blessing--1', 'blessing-1'],
   azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
-} satisfies Partial<Record<DailyAvodahSlotId | 'azazel' | 'first_viduy', readonly string[]>>;
-/** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations. */
+  korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
+  korban_chatas_pnimis: ['gadol', 'kohen_gadol_'],
+} satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'azazel' | 'first_viduy', readonly string[]>>;
+/** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations; Korbanos stages clear conflicting static Kohanim. */
 const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
   daily_terumas_hadeshen: ['ramp-'],
   daily_menorah_dishun: ['gadol'],
   daily_morning_ketores_eivarim: ['gadol'],
   daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
-} satisfies Partial<Record<DailyAvodahSlotId, readonly string[]>>;
+  korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
+  korban_chatas_pnimis: ['gadol'],
+} satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind, readonly string[]>>;
 
 /** The names of the models in ./templeEras.ts. */
 const MODELS: Readonly<Record<EarlierEra, string>> = {
