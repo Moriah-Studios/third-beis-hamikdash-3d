@@ -22,9 +22,13 @@ Before modifying 3D builders, colliders, eras, Torah data, or UI overlays in thi
    - **100% pure Hebrew** (zero Latin `[A-Za-z]`) in every `he` field and inline `he:` string. Wrap `1/4` ratios and L/R arrow pairs in `dir="ltr"`.
    - Every `sourceId` in `stories.ts`, `playthroughs.ts`, and `playthroughWorldData.ts` must exist in `SOURCE_ENTRIES`.
    - **Zero Avodah Zarah / non-Torah iconography:** Never borrow Christian, Byzantine, Renaissance, Assyrian, or pagan imagery (no church angels, praying/folded hands, halos, four-winged seraphs, or Mesopotamian bearded genies). Whenever figures appear, depict strictly what primary Torah/Chazal sources describe (e.g., *Paroches* & *Yerios*: *Shemos* 26:1/31, *Rashi* & *Yoma* 71b–72b four yarns without gold thread, lion & eagle; *Yechezkel* 41:18–19 walls: palms, *p'turi tzitzim*, and clean-shaven *ravyah* + lion profiles per *Sukkah* 5b).
-4. **3D Performance Budget:**
-   - **Zero extra dynamic `PointLight`s.** Define `TB_NO_POINT_LIGHTS: ''` on new `MeshStandardMaterial`s.
-   - Batch static geometry by material and use `InstancedMesh` for repeating elements. Keep opaque meshes `FrontSide`.
+4. **3D Performance Budget & Tiered Fidelity (Amended Article VI):**
+   - Keep WebGL2 low/medium tiers lean (`TB_NO_POINT_LIGHTS: ''` on distant/outer forward-shaded meshes and bounded global `PointLight` constructor sites); High/Ultra desktop WebGL2, WebGPU, and native engines (UE5/Unity) may deploy localized firelight pools, warm bounce radiosity, baked/live local reflection probes, and clustered/area lighting within frame budgets.
+   - Batch static geometry by material and use `InstancedMesh` for repeating elements. Solid opaque architectural meshes stay `FrontSide`; thin alpha-tested foliage, hair/beard cards, thin draped cloth hems, and translucent/water effects may render double-sided with accurate normals.
+   - Architectural plans remain parametrically generated (no monolithic baked era GLB on Web); lazy-loaded Meshopt-compressed modular sculpted assets and 2K authored/delit PBR texture sets are permitted on desktop/HD tiers.
+   - **PBR texture sync & vetting:** Register every new texture across `public/textures/`, `src/materials/photoTextures.ts` (`MOBILE_512_KEYS`), `vite.config.ts` (`MOBILE_TEXTURES`), and `scripts/optimize-textures.mjs`, vetted per Article II and visually checked via a 2×2 tiled preview.
+   - **Sanctuary floor & tangent-space micro-normals:** Decouple `inFloor`/`goldFloor` from `pureGold`'s repeating `0.6 m` patina maps (leaving `pureGold` untouched), using subtle brushed `beatenGoldNormal` (`0.05`, `roughness: 0.32`). Always perturb micro-normals in tangent space (`tbn[0]`/`tbn[1]` in GLSL `#include <normal_fragment_maps>`, view-space cotangent frame in TSL — never adding tangent XY directly to view-space `normal`).
+   - **Dual reflection probes, AgX & WebGPU parity:** Keep separate Heichal & Devir `CubeCamera` → PMREM probes disposed cleanly, default to AgX (`?tm=aces` fallback), and maintain `0` `tslFallback` in `src/materials/tslShaders.ts`.
    - Never create a second WebGL context — reuse the primary `WebGLRenderer`.
    - Lazy-load heavy optional modules and `.dispose()` all geometries, cloned materials, textures, and listeners.
 5. **UI Stacking & Accessibility:**

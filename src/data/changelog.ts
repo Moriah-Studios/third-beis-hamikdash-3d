@@ -21,6 +21,52 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Volumetric Clouds & Sunbeams, New Marble & Bronze Textures, Dual Reflections & Finer Character Detail',
+      he: 'ענני נפח ואלומות אור, מרקמי שיש ונחושת חדשים, השתקפויות כפולות ודקויות דמויות',
+    },
+    en: [
+      'Added seamless high-resolution textures for the cream, blue-grey, and sage-green Temple marbles, burnished Corinthian bronze, fine skin surface grain, and woven linen and wool fabric.',
+      'Fixed live coals peeking through the side of the golden fire-pan, and gave the Holy of Holies its own interior reflection probe alongside the Sanctuary hall so the golden floor reflects the Ark and curtain accurately.',
+      'Enhanced the distant Jerusalem skyline with vertical stone fins, parapet rim shading, reflective tower glass, and varied warm-and-cool evening windows, while adding fuller double-sided olive and cypress foliage with backlit leaf glow on the Mount of Olives.',
+      'Upgraded sky clouds with sunlit layered depth and soft silver linings, added subtle sunbeams across open gates and courtyards, and introduced natural wear on the central Entrance Hall steps, gate thresholds, Basin splash margins, and the Altar ash mound halo.',
+      'Added subtle backlit translucency and micro-detail on close-up hands, ears, and woven priestly garments, upgraded the optional next-generation renderer with temporal anti-aliasing and multi-bounce screen-space lighting, and aligned sunbeam settings across the companion native engine packs.',
+    ],
+    he: [
+      'נוספו מרקמים חלקים ברזולוציה גבוהה לשיש הלבן, הכחלחל והירקרק של המקדש, לנחושת קורינתית מלוטשת, למרקם עור עדין ולאריגת פשתן וצמר.',
+      'תוקנה חריגת הגחלים מדופן המחתה המוזהבת, ולקודש הקודשים נוסף מדגם השתקפות פנימי נפרד מזה שבהיכל כדי שרצפת הזהב תשקף את הארון והפרוכת בדיוק.',
+      'קו הרקיע של ירושלים שודרג בעמודוני אבן אנכיים, הצללת מעקות גג, זכוכית מגדלים משקפת וחלונות ערב בגוונים חמים וקרירים, ועצי הזית והברוש בהר הזיתים קיבלו עלווה מלאה דו־צדדית הזוהרת קלות באור השמש.',
+      'העננים בשמיים שודרגו בעומק שכבתי מואר ושוליים כסופים רכים, נוספו אלומות אור עדינות בפתחי השערים והעזרות, והוסף שחיקת דריכה טבעית במרכז מדרגות האולם, סיפי השערים, נתזי הכיור והילת האפר סביב התפוח שעל המזבח.',
+      'נוספו שקיפות אור עדינה ופירוט דק בידיים, באוזניים ובבגדי הכהונה המצולמים מקרוב, המנוע החדשני האופציונלי שודרג בהחלקה זמנית ובהחזרי אור רב־שכבתיים, והוגדרו אלומות אור תואמות בחבילות המנועים המשלימות.',
+    ],
+  },
+  {
+    version: '1.9.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Enhanced Surface Realism, Reflections, Lighting, Fire & Water',
+      he: 'ריאליזם משופר של חומרים, השתקפויות, תאורה, אש ומים',
+    },
+    en: [
+      'Upgraded the Courtyard pavement, Herodian limestone ashlar, Altar whitewash, marble courses, Lebanon cedar, and Western Wall stone surfaces with higher-resolution seamless textures and fine micro-relief depth that eliminates visible tiling across large walls and floors.',
+      'Added warm limestone bounce light across shaded walls and courtyards, soft sunlight penumbras, crisp ground-contact shadows beneath columns and vessels, and selective shadows on nearby Jerusalem landmarks at higher quality settings.',
+      'Gave the gilded Sanctuary floor subtle hammered relief and live reflections from an interior Sanctuary light probe, while darkening damp stone margins beside the Kiyor basin and the prophetic water channel.',
+      'Refined the Altar flames with dynamic temperature color shifts, gave the rising smoke column warm sunlit scattering, and enhanced moving water with depth-tinted clarity, shimmering floor caustics, and delicate edge foam.',
+      'Balanced daylight and interior highlights with natural tone mapping, smooth eye adaptation when entering or leaving the Sanctuary, subtle live firelight warmth across nearby masonry and people, and matching lighting and gold-floor calibration in the companion native engine packs.',
+    ],
+    he: [
+      'משטחי רצפת העזרה, אבני הגזית ההרודיאניות, סיד המזבח, נדבכי השיש, ארז הלבנון ואבני הכותל שודרגו במרקמים חלקים ברזולוציה גבוהה יותר ובתבליט עדין המונע דפוסים חוזרים על פני קירות ורצפות גדולים.',
+      'נוסף אור מוחזר חמים מאבן ירושלים על פני קירות ועזרות מוצלים, צללי שמש רכים, צללי מגע חדים מתחת לעמודים ולכלים, וצללים נבחרים באתרי ירושלים הסמוכים בהגדרות איכות גבוהות.',
+      'לרצפת ההיכל המצופה זהב נוסף תבליט מרוקע עדין עם השתקפויות חיות מתוך חלל ההיכל, והאבן הלחה לצד הכיור ולאורך ערוץ המים קיבלה מראה רטוב וטבעי.',
+      'להבות המזבח שופרו בגווני חום משתנים, עמוד העשן קיבל פיזור אור שמש חמים, והמים הזורמים מציגים כעת עומק שקוף, ריצודי אור על הקרקעית וקצף עדין בשוליים.',
+      'בוצע איזון מחדש של הבהירות באור יום ובתוך ההיכל עם התאמת חשיפה חלקה בכניסה וביציאה, זוהר אש חמים על אבן ודמויות קרובות, וכיול תואם של התאורה ורצפת הזהב בחבילות המנועים המשלימות.',
+    ],
+  },
+  {
     version: '1.8.5',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

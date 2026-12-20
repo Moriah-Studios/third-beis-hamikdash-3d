@@ -77,7 +77,7 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
 - **Forbidden Citations & Non-Masoretic Variants:**
   - Always cite primary Hebrew/Rabbinic texts directly (Tanach, Mishnah, Bavli, Yerushalmi, Rambam, Rashi, Tosafos, Radak, Metzudos) and keep the Masoretic 12-step Ulam (*Middos* 3:6).
 - **Zero Avodah Zarah / Non-Torah Iconography in Textures, Reliefs & Tapestries:**
-  - Generated or hand-painted art (`public/textures/paroches-tapestry-v2.webp`, `yerios-tapestry-v2.webp`, `gold-cheruvim-relief-v2.webp`, and the procedural fallbacks in `src/materials/textures.ts`) must never borrow Christian, Byzantine, Renaissance, Assyrian, or pagan imagery: no church angels, praying/folded hands, halos, four-winged seraphs, or Mesopotamian bearded genies. Reject any generated image that shows them, even if it looks "ancient".
+  - Generated or hand-painted art (`public/textures/paroches-lion-v4.webp`, `paroches-eagle-v4.webp`, `yerios-tapestry-v3.webp`, `gold-cheruvim-relief-v3.webp`, and the procedural fallbacks in `src/materials/textures.ts`) must never borrow Christian, Byzantine, Renaissance, Assyrian, or pagan imagery: no church angels, praying/folded hands, halos, four-winged seraphs, or Mesopotamian bearded genies. Reject any generated image that shows them, even if it looks "ancient".
   - Draw only what primary sources describe. *Paroches* & *Yerios*: *Shemos* 26:1/31, *Rashi* and *Yoma* 71b–72b — four yarns (*Techeiles*, *Argaman*, *Tola'as Shani*, *Shesh*), **no gold thread**, lion & eagle. The procedural *Paroches* fallback is pure geometric brocade (medallions, rosettes, pomegranates) with no figures, so nothing unsourced shows before the WebP loads.
   - *Yechezkel* 41:18–19 wall relief: palms (*timoros*), *p'turi tzitzim* (blossoms), and a *keruv* with a clean-shaven *ravyah* (child's) face towards one palm and a young-lion face towards the other (*Sukkah* 5b), with exactly two outstretched wings (`drawKeruv` has no folded lower wing pair).
   - Tile prep: a vertically tiling relief must contain a whole number of repeats (one blossom band per period). Crop right above the final duplicate band before resizing, and preview a 2×2 tile before installing.
@@ -87,7 +87,7 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
 ### Regression checks from passes 7–12
 
 - In `presentDayMount.ts`, use a polygon offset of `-2` for overlays. A positive offset of `+2` pushes them behind the surface.
-- Keep `normalMap = null` on `inFloor` and `goldFloor`. Applying normal maps in `scene.ts` breaks reflections on metallic gold into ripples.
+- Only use flat `normalMap = null` on `inFloor`/`goldFloor` when falling back to coarse low-res Sobel normals. On Phase 6/6.5 desktop tiers, decouple `inFloor` from `pureGold`'s repeating `0.6 m` patina `map`/`aoMap`/`roughnessMap` (leaving `pureGold` intact), use `roughness: 0.32` with subtle `beatenGoldNormal` (`normalScale: 0.05`), and back it with dual Heichal & Devir `CubeCamera` → PMREM reflection probes for smooth brushed-gold reflections without tiled striping.
 - Parent surveyed archaeology in world metres outside `temples`. At 57.6 cm per amah the root scales by 1.2×, displacing exhibits from their sampled terrain positions.
 - Guard DOM access before reading `clientHeight`. The Node exporter in `export-engine-pack.mjs` runs without a document.
 - Preflight the entire camera flight arc against solids. Check `start.x === partitionX` explicitly so a flight starting on the partition cannot skip the opening test.
@@ -95,14 +95,13 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
 
 ## 5. 3D Rendering Performance & GPU Budget Guardrails
 
-- **Audit 10B M7 — zero new dynamic `PointLight`s**
-  - The existing shader-integrated rig has six constructor sites. `templeArchitecture.ts` supplies the Sanctuary fills, `templeEras.ts` supplies earlier room fills and the pillar of fire, `kohanim.ts` supplies Menorah glow, and `shaders.ts` has separate wood-fire and lamp-flame lights. A site can create several lights. These six sites give no allowance for additional lights.
-  - Every new `MeshStandardMaterial` must set `defines: { ...mat.defines, TB_NO_POINT_LIGHTS: '' }` so Three.js skips expensive per-fragment point-light loops.
-  - Use warm emissive geometry, lightweight glow sprites, and restrained directional/hemisphere lighting for torches, Menorah flames, coals, and studio rims.
+- **Tiered Lighting & Global Illumination (Amended Article VI §2)**
+  - The existing forward-shaded rig keeps six WebGL2 global `PointLight` constructor sites (`templeArchitecture.ts`, `templeEras.ts`, `kohanim.ts`, `shaders.ts`) so low/medium WebGL2 tiers avoid expensive unrolled fragment loops.
+  - Set `defines: { ...mat.defines, TB_NO_POINT_LIGHTS: '' }` on distant/outer forward-shaded `MeshStandardMaterial`s. On High/Ultra desktop WebGL2, WebGPU, and native engines (UE5/Unity), localized uniform-based firelight pools, warm radiosity bounce, baked/live local reflection probes, and clustered/area lighting are permitted within frame budgets.
 - **Static batching & GPU instancing:**
   - Merge static meshes by material (`Kit` / `mergeGeometries`) and use `InstancedMesh` for repeated elements (stelae, mikva'os, crowds, lulavim, flying esrogim). Never spawn dozens of individual `THREE.Mesh` objects for repeating props.
   - Set `castShadow = false` on decorative/distant clusters, small props, and subterranean tunnel internals.
-  - Keep opaque walls and volumetric shafts `THREE.FrontSide` so Early-Z depth rejection stays intact.
+  - Keep solid opaque architectural walls and volumetric shafts `THREE.FrontSide` so Early-Z depth rejection stays intact; thin alpha-tested foliage cards, hair/beard cards, thin draped cloth hems, and translucent/water effects may render double-sided with accurate normals.
 - **Single WebGL Context:**
   - Never create a second `THREE.WebGLRenderer` / `<canvas>` for sub-views (like the Keilim 3D Studio). Reuse the primary renderer by toggling scene visibility and restoring `renderer.localClippingEnabled` cleanly on exit.
   - Never set `engine.scene.fog = null` before calling `engine.setTimeOfDay(...)` (`applyPreset` reads `fog.color`); zero `fog.density = 0` instead.
@@ -112,6 +111,14 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - Always `.dispose()` every created `BufferGeometry`, cloned `Material`, `Texture`, and `window`/`document` event listener when an overlay or scene closes.
 - **Reverent Interior Lighting Contrast:**
   - Avoid overly bright flat `w.fill` inside the Heichal and windowless Kodesh HaKodashim so Menorah light, incense glow, and gilded surfaces have depth and reverence.
+
+### Phase 6 & 6.5 PBR, Shader & Post-Processing Lessons
+
+- **Decouple `inFloor` from `pureGold` patina maps:** Inheriting `pureGold`'s repeating `0.6 m` `metalPainter` `map`/`aoMap`/`roughnessMap` onto the large Sanctuary floor created diagonal tiled striping. Clear those maps on `inFloor`, set `roughness: 0.32`, `metalness: 0.96`, `beatenGoldNormal` at `(0.05, 0.05)`, and `envMapIntensity: 0.95` while leaving `pureGold` itself untouched (`scripts/test.mjs` asserts `pureGold` invariants).
+- **Tangent-space micro-normals only:** In Three.js r187 GLSL `#include <normal_fragment_maps>`, `normal` is already in view space while `mat3 tbn` comes from `normal_fragment_begin`. Perturb micro-normals via `normal = normalize(normal + tbn[0] * d.x + tbn[1] * d.y)` — and use the matching view-space cotangent frame (`dFdx`/`dFdy` of `positionView` and `uv()`) in `src/materials/tslShaders.ts`. Adding tangent-space `vec3(d.xy, 0.0)` directly to view-space `normal` twists shading with camera angle.
+- **2K/1K Nano Banana PBR workflow:** Author flat top-down delit albedos, vet strictly per Article II, apply Gaussian high-pass flattening on detail maps + cosine half-shift seamless wrap, visually verify a 2×2 tiled contact sheet before installing, and register in all 4 places: `public/textures/`, `src/materials/photoTextures.ts` (`FILES`/`DETAIL_FILES` + `MOBILE_512_KEYS`), `vite.config.ts` (`MOBILE_TEXTURES`), and `scripts/optimize-textures.mjs`.
+- **Dual Sanctuary probes & *Machtah* containment:** Bake separate Heichal and Devir `CubeCamera` → PMREM probes (with `setDevirReflectionEnvMap(null)` and `.dispose()` on both `webglcontextrestored` and `dispose()`). Keep `machtah()` live-coal beds tightened (`liveCoals(..., 0.056)` at `pan.y + 0.005`) so black coal meshes never clip through the bronze pan wall.
+- **AgX, God-rays, WebGPU Ultra & shader tests:** Default to AgX tone mapping (`?tm=aces` fallback). Reuse `ContactShadePass.depthTexture` in `GodraysPass`. On WebGPU Ultra, `TRAANode` requires `samples: 0` and `scenePass.setMRT(mrt({ output, velocity }))` alongside `SSGINode`, stochastic `SSRNode`, and `GodraysNode` — dispose every pass node cleanly. When upgrading skyline or cloud shaders, update obsolete literal substring checks in `scripts/test.mjs` without weakening the underlying visual/halachic invariants.
 
 ---
 

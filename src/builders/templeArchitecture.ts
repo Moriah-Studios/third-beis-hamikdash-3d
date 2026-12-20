@@ -24,7 +24,7 @@ import { gradedTerrainHeightAt, onTerrainGradeChange, terrainHeightAt } from '..
 import { tagSource } from '../engine/sourceTags';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
-  createPropheticWaterMaterial, seededRandom,
+  SHARED_DETAIL_MAPS, createPropheticWaterMaterial, seededRandom,
 } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -65,6 +65,57 @@ interface Palette {
 }
 
 let room: THREE.DataTexture | null = null;
+let activeInteriorEnvMap: THREE.Texture | null = null;
+let activeDevirEnvMap: THREE.Texture | null = null;
+const activeInteriorMats = new Set<WeakRef<THREE.MeshStandardMaterial>>();
+const activeDevirMats = new Set<WeakRef<THREE.MeshStandardMaterial>>();
+
+/** Bind a live CubeCamera-baked Sanctuary HDR PMREM cubemap to all interior metallic/gold materials (null reverts to procedural goldenRoom). */
+export function setInteriorReflectionEnvMap(envMap: THREE.Texture | null): void {
+  activeInteriorEnvMap = envMap;
+  const target = envMap ?? goldenRoom();
+  for (const ref of activeInteriorMats) {
+    const m = ref.deref();
+    if (!m) {
+      activeInteriorMats.delete(ref);
+      continue;
+    }
+    if (m.envMap !== target) {
+      m.envMap = target;
+      m.needsUpdate = true;
+    }
+  }
+  if (!activeDevirEnvMap) {
+    for (const ref of activeDevirMats) {
+      const m = ref.deref();
+      if (!m) {
+        activeDevirMats.delete(ref);
+        continue;
+      }
+      if (m.envMap !== target) {
+        m.envMap = target;
+        m.needsUpdate = true;
+      }
+    }
+  }
+}
+
+/** Bind a dedicated Kodesh HaKodashim (Devir) CubeCamera HDR PMREM cubemap to Devir interior gold materials. */
+export function setDevirReflectionEnvMap(envMap: THREE.Texture | null): void {
+  activeDevirEnvMap = envMap;
+  const target = envMap ?? activeInteriorEnvMap ?? goldenRoom();
+  for (const ref of activeDevirMats) {
+    const m = ref.deref();
+    if (!m) {
+      activeDevirMats.delete(ref);
+      continue;
+    }
+    if (m.envMap !== target) {
+      m.envMap = target;
+      m.needsUpdate = true;
+    }
+  }
+}
 
 /** A soft picture of a lamp-lit golden room, used only for reflections. Everyone shares one copy. */
 export const goldenRoom = (): THREE.DataTexture => (room ??= paintRoom());
@@ -133,8 +184,8 @@ const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>
   inGold: { rough: 0.46 },
   // Brushed, warmer old gold on the grounds of the walls and the hollows of the ceilings.
   inSatin: { shade: 0.9, rough: 0.85, tint: [1, 0.92, 0.78] },
-  // A quiet satin-gold floor, so the vessels on it stand out with gentle golden reflections (normalMap stays null).
-  inFloor: { shade: 0.84, rough: 0.68, tint: [1, 0.94, 0.82] },
+  // Reflective brushed satin-gold floor (amended Article VI §3): whisper-subtle hammered micro-relief + live interior reflection probe.
+  inFloor: { shade: 0.92, rough: 0.32, tint: [1, 0.95, 0.84] },
   // The carved figures and the plaques have the highest polish.
   inCarved: { rough: 0.37 },
 };
@@ -159,11 +210,25 @@ const RELIEF_TILE = 12 * AMAH;
 function createPalette(library: MaterialLibrary): Palette {
   const made = new Map<Mat, THREE.Material>();
   const linked: { mat: Mat; copy: THREE.MeshStandardMaterial; source: THREE.MeshStandardMaterial }[] = [];
+  const interiorMats: THREE.MeshStandardMaterial[] = [];
   const inherit = (mat: Mat, copy: THREE.MeshStandardMaterial, source: THREE.MeshStandardMaterial) => {
     const { shade = 1, rough, tint } = FINISH[mat] ?? {};
+    copy.normalMap = mat === 'inFloor' ? SHARED_DETAIL_MAPS.beatenGoldNormal.value : source.normalMap;
+    if (mat === 'inFloor') {
+      copy.map = null;
+      if (copy.normalScale) copy.normalScale.set(0.05, 0.05);
+      copy.aoMap = null;
+      copy.roughnessMap = null;
+      copy.metalnessMap = null;
+      copy.roughness = rough ?? 0.32;
+      copy.metalness = 0.96;
+      copy.color.set('#e2b150').multiplyScalar(shade);
+      if (tint) copy.color.multiply(new THREE.Color(...tint));
+      copy.needsUpdate = true;
+      return;
+    }
     copy.map = source.map;
-    copy.normalMap = mat === 'inFloor' ? null : source.normalMap;
-    if (mat === 'inGold' && copy.normalScale) copy.normalScale.set(0.55, 0.55);
+    if (mat === 'inGold' && copy.normalScale) copy.normalScale.set(0.28, 0.28);
     copy.aoMap = source.aoMap;
     copy.roughnessMap = source.roughnessMap;
     copy.metalnessMap = source.metalnessMap;
@@ -198,10 +263,10 @@ function createPalette(library: MaterialLibrary): Palette {
     copy.name = `${source.name} (${mat === 'inCarved' ? 'carved' : mat === 'inSatin' ? 'satin' : indoors ? 'room' : 'masonry'})`;
     copy.vertexColors = TINTED.has(mat);
     if (indoors) {
-      // templeEras.ts takes the 'pureGold (room)' copy that mirrors least for its mouldings and the one that mirrors most for
-      // its floors, so inFloor must keep a higher envMapIntensity than inGold. Its roughness keeps it quiet.
-      copy.envMap = goldenRoom();
-      copy.envMapIntensity = { inGold: 0.72, inSatin: 0.5, inFloor: 0.76, inBronze: 0.95, inRelief: 0.9, inCedar: 0.6, inCarved: 0.92 }[mat as string] ?? 0.55;
+      copy.envMap = activeInteriorEnvMap ?? goldenRoom();
+      copy.envMapIntensity = { inGold: 0.78, inSatin: 0.56, inFloor: 0.95, inBronze: 1.0, inRelief: 0.94, inCedar: 0.6, inCarved: 0.98 }[mat as string] ?? 0.62;
+      interiorMats.push(copy);
+      activeInteriorMats.add(new WeakRef(copy));
     } else {
       // Material.clone drops the shader patch that breaks up visible repetition.
       copy.onBeforeCompile = source.onBeforeCompile;
@@ -265,7 +330,19 @@ function createPalette(library: MaterialLibrary): Palette {
       return name ? TILE_METERS[name] : [1, 1];
     },
     sync() {
-      for (const { mat, copy, source } of linked) if (copy.map !== source.map) inherit(mat, copy, source);
+      for (const { mat, copy, source } of linked) {
+        const needsSync = mat === 'inFloor'
+          ? copy.normalMap !== SHARED_DETAIL_MAPS.beatenGoldNormal.value
+          : copy.map !== source.map;
+        if (needsSync) inherit(mat, copy, source);
+      }
+      for (const m of interiorMats) {
+        const target = activeInteriorEnvMap ?? goldenRoom();
+        if (m.envMap !== target) {
+          m.envMap = target;
+          m.needsUpdate = true;
+        }
+      }
     },
   };
 }
@@ -5203,6 +5280,39 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   group.add(beams);
   innerArea('Heichal', 'heichal', buildHeichal, EXTERIOR_INNER_MATS);
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
+  // Give the Devir its own cached clones of interior gold materials so a dedicated Devir CubeCamera probe
+  // reflects the Aron and Paroches cleanly without affecting the Heichal.
+  const devirGroup = group.children[group.children.length - 1];
+  if (devirGroup) {
+    const devirBaseSet = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+    const devirTarget = activeDevirEnvMap ?? activeInteriorEnvMap ?? goldenRoom();
+    const bindDevirMat = (mat: THREE.Material): THREE.Material => {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+      if (!mat.envMap || mat.name.includes('Paroches')) return mat;
+      const existing = devirBaseSet.get(mat);
+      if (existing) return existing;
+      const clone = mat.clone();
+      clone.name = mat.name;
+      clone.onBeforeCompile = mat.onBeforeCompile;
+      clone.customProgramCacheKey = mat.customProgramCacheKey;
+      clone.envMap = devirTarget;
+      clone.envMapIntensity = mat.envMapIntensity;
+      clone.normalMap = mat.normalMap;
+      clone.normalScale.copy(mat.normalScale);
+      clone.defines = { ...mat.defines };
+      clone.needsUpdate = true;
+      devirBaseSet.set(mat, clone);
+      activeDevirMats.add(new WeakRef(clone));
+      return clone;
+    };
+    devirGroup.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map(bindDevirMat)
+        : bindDevirMat(mesh.material);
+    });
+  }
   const updaters: Updater[] = [];
   innerArea('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)), EXTERIOR_INNER_MATS);
   flushPool(outerPool, outerPlacedPool, 'Har HaBayis: outer-coalesced', true);

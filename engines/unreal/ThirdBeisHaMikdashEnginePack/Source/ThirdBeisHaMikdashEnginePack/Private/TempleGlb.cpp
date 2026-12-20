@@ -376,10 +376,21 @@ void FTempleGlb::Prepare(const FString &Source)
             continue;
 
         const bool bWater = Name.Contains(TEXT("water"));
+        const bool bGoldFloor = Name.Contains(TEXT("inFloor")) || Name.Contains(TEXT("goldFloor")) ||
+                                Lower.Contains(TEXT("sanctuary-floor"));
+        const bool bWetStone = Lower.Contains(TEXT("wet-stone")) || Lower.Contains(TEXT("wet_stone")) ||
+                               Lower.Contains(TEXT("kiyor-basin")) || Lower.Contains(TEXT("stream-edge"));
         const bool bGold = Name.Contains(TEXT("inGold")) || Name.Contains(TEXT("inCarved")) ||
                            Name.Contains(TEXT("inSatin")) || Name.Contains(TEXT("pureGold (room)")) ||
                            Name.Contains(TEXT("pureGold (carved)")) || Name.Contains(TEXT("pureGold (satin)"));
         const bool bLimestone = Name.Contains(TEXT("limestone"));
+
+        // Keep brushed Sanctuary gold floor micro-relief whisper-subtle so reflections stay smooth.
+        if (bGoldFloor && Normal.Has())
+        {
+            const double CurrentScale = Normal["scale"].Has() ? Normal["scale"].Num() : 1.0;
+            Normal.Obj()->SetNumberField(TEXT("scale"), FMath::Min(CurrentScale, 0.04));
+        }
 
         double Metal = Pbr["metallicFactor"].Has() ? Pbr["metallicFactor"].Num() : 1.0;
         double Rough = Pbr["roughnessFactor"].Has() ? Pbr["roughnessFactor"].Num() : 1.0;
@@ -429,6 +440,20 @@ void FTempleGlb::Prepare(const FString &Source)
         {
             Metal = 0.0;
             Rough = 0.86;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bGoldFloor)
+        {
+            // Phase 6 brushed reflective gilded Sanctuary floor synced with web inFloor/goldFloor.
+            Metal = 0.96;
+            Rough = 0.34;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bWetStone)
+        {
+            // Wet stone margins beside the Kiyor and prophetic water channel.
+            Metal = 0.0;
+            Rough = 0.22;
             bWriteMetal = bWriteRough = true;
         }
         else if (bGold)

@@ -71,16 +71,18 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
 
 ## Gate 3 — 3D Visual Detail, PBR & Craft Standards
 
-1. **Macro/micro normal blending & material realism:**
+1. **Macro/micro normal blending, PBR texture pipeline & material realism:**
    - Blend macro stonework/masonry weathering with fine tiling micro-detail normals where appropriate (e.g., `tb-macro` key in `src/materials/textures.ts`).
-   - Keep **`normalMap = null` on `inFloor` and `goldFloor`** so metallic gold reflections never break into ripples.
+   - Decouple gilded Sanctuary floors (`inFloor`/`goldFloor`) from `pureGold`'s repeating `0.6 m` patina `map`/`aoMap`/`roughnessMap` (keep `pureGold` untouched), apply subtle brushed `beatenGoldNormal` (`normalScale: 0.05`, `roughness: 0.32`), and pair with dual Heichal + Devir `CubeCamera` → PMREM reflection probes so brushed gold reflects smoothly without diagonal striping.
+   - **Tangent-space micro-normals:** Inside Three.js r187 GLSL `#include <normal_fragment_maps>`, `normal` is in view space and `mat3 tbn` is provided by `normal_fragment_begin`. Perturb micro-normals via `normal = normalize(normal + tbn[0] * d.x + tbn[1] * d.y)` (and a view-space cotangent frame in TSL) — **never** add tangent-space `vec3(d.xy, 0.0)` directly to view-space `normal`.
+   - **2K/1K PBR texture pipeline:** Author flat top-down delit albedos, vet strictly per Article II (zero text, watermarks, or non-Torah iconography), apply Gaussian high-pass flattening on detail maps + cosine half-shift seamless wrapping, visually inspect a 2×2 tiled contact sheet before installing, and register in all 4 places: `public/textures/`, `src/materials/photoTextures.ts` (`FILES`/`DETAIL_FILES` + `MOBILE_512_KEYS`), `vite.config.ts` (`MOBILE_TEXTURES`), and `scripts/optimize-textures.mjs`.
    - Give architectural corners, plinths, steps, and vessels crisp chamfered edges rather than raw razor-sharp boxes where seen close up.
 2. **Grounded contact & lighting response:**
    - Seat every vessel, bench, pillar, figure, and prop flush on its true floor height with grounded **contact AO discs / decals** — zero floating props or z-fighting (`polygonOffset: -2` for overlays in `presentDayMount.ts`, never `+2`).
    - For dark interior rooms (*Kodesh*, *Devir*, chambers) and figures, use **diffuse-modulated warm bounce** — **NEVER** flat uniform `emissive` on `vertexColors: true` figures (it washes out shading and turns silhouettes plastic).
    - Guard vertex colors: if assigning a `vertexColors: true` material (e.g., `chasedGold(m)`) to a `BufferGeometry` without a `color` attribute, reset `mat.vertexColors = false` so it never renders pitch black.
 3. **Culling & disposal hygiene:**
-   - Keep opaque meshes and volumetric shafts `THREE.FrontSide` so Early-Z rejection holds.
+   - Keep solid opaque architectural meshes and volumetric shafts `THREE.FrontSide` so Early-Z rejection holds; thin alpha-tested foliage, hair/beard cards, thin draped cloth hems, and water/translucent effects may render double-sided.
    - Always `.dispose()` every created `BufferGeometry`, cloned `Material`, `Texture`, `SkinnedMesh.skeleton` (on era eviction), and `window`/`document` event listener.
    - Verify resource leak check (`C3 - C2 = 0 / 0 / 0 / 0` for geometries / materials / textures / skeletons across enter→exit cycles) when adding lazy-loaded overlays or stages.
 
@@ -88,13 +90,9 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
 
 ## Gate 4 — Performance & WebGPU TSL Parity
 
-1. **Zero extra dynamic `PointLight`s:**
-   - The repo enforces a strict cap of **6 `PointLight` constructor sites** total:
-     - `src/builders/templeEras.ts` (2 sites)
-     - `src/builders/templeArchitecture.ts` (1 site)
-     - `src/builders/kohanim.ts` (1 site)
-     - `src/materials/shaders.ts` (2 sites)
-   - Never add a 7th constructor site. Use warm emissive geometry, lightweight glow sprites, baked/contact bounce, and existing directional/hemisphere lighting instead.
+1. **Tiered lighting & bounded global `PointLight` constructors:**
+   - Keep WebGL2 low/medium forward-shaded tiers lean at **6 global `PointLight` constructor sites** (`templeEras.ts` 2, `templeArchitecture.ts` 1, `kohanim.ts` 1, `shaders.ts` 2).
+   - High/Ultra WebGL2, WebGPU, and native engines (UE5/Unity) may deploy localized uniform firelight pools, warm bounce radiosity, live reflection probes, and clustered/area lighting within frame budgets.
 2. **`TB_NO_POINT_LIGHTS: ''` on every new/cloned exterior or standalone `MeshStandardMaterial`:**
    ```ts
    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
@@ -104,9 +102,9 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
    - Merge static geometry by material (`Kit` / `mergeGeometries`) and use `InstancedMesh` for repeating elements (columns, steps, crowds, stelae, props).
    - Set `castShadow = false` on small/distant props, decorative clusters, and tunnel internals.
    - Never create a second `THREE.WebGLRenderer` or `<canvas>`; never set `engine.scene.fog = null` (zero `fog.density = 0` instead).
-4. **WebGPU TSL shader parity (`0` `tslFallback`):**
-   - For **every** custom `customProgramCacheKey` added in `src/materials/` or any builder (e.g., `tb-macro`, `tb-hearth-*`, `tb-water-*`, `festival-film`, `tb-billboard-veil`, `present-day-glass`), add a **matching TSL node case** in `src/materials/tslShaders.ts`.
-   - Verify zero `tslFallback` hits when running under WebGPU mode.
+4. **WebGPU TSL parity & progressive features (`0` `tslFallback`):**
+   - For **every** custom `customProgramCacheKey` added in `src/materials/` or any builder (e.g., `tb-macro` v3, `tb-hearth-*`, `tb-water-*`, `festival-film`, `tb-billboard-veil`, `present-day-glass`, `tb-skin-sss*`, `tb-cloth-sheen*`, `tb-human-surface`, `modern-aerial-wall`), add a **matching TSL node case** in `src/materials/tslShaders.ts`, syncing `SHARED_DETAIL_MAPS` and `SHARED_FIRE_LIGHTS` bindings.
+   - WebGL2 defaults to AgX tone mapping (`?tm=aces` fallback) with `GodraysPass` reusing `ContactShadePass.depthTexture`; WebGPU Ultra adds `SSGINode` + `TRAANode` (`samples: 0`, `setMRT(mrt({ output, velocity }))`) + stochastic `SSRNode` + `GodraysNode` with full `.dispose()` cleanup while keeping `0` `tslFallback` on all bridged materials.
 5. **Lazy loading & `ultra_low` compatibility:**
    - Dynamically `import()` optional features (stories, playthroughs, cutaway, studio, modern city) so startup bundle stays lean (`0` bytes upfront).
    - Ensure the new feature works cleanly under **`ultra_low` quality mode** (with crowds/people unloaded and heavy optional FX disabled).
@@ -121,7 +119,7 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
    - Wrap ratios (`1/4`, `2 / 4`) and directional Left/Right arrow pairs in `dir="ltr"` so RTL never reverses them.
    - In VR canvas (`src/engine/vrController.ts`), respect `ctx.direction = isHe ? 'rtl' : 'ltr'`.
 2. **Additional locales (`fr`, `ru`, `es`) contract:**
-   - *Note:* `src/data/i18n.ts` currently defines `export type Lang = 'en' | 'he'`. When lazy-loaded `fr`, `ru`, and `es` locale bundles are enabled in a feature or parallel localization track, update **all** new UI chrome, zone headings, Shittah/Era titles, and control labels across every supported locale.
+   - `src/data/i18n.ts` defines `export type Lang = 'en' | 'he' | 'fr' | 'ru' | 'es'` with lazy-loaded `fr`, `ru`, and `es` locale bundles (`0` bytes in initial EN/HE load). Update **all** new UI chrome, zone headings, Shittah/Era titles, and control labels across every supported locale.
    - Maintain reverent Divine names in every language: English **`G-d`**, French **`D.ieu`**, Russian **`Б-г`**, Spanish **`Di-s`**, Hebrew **`אלוק*` / `ה׳`**.
 3. **RTL mirroring:**
    - Use logical CSS properties (`margin-inline-start`, `padding-inline-end`, `inset-inline-start`, `border-inline-start`) so layouts mirror cleanly in Hebrew RTL without horizontal overflow.
@@ -131,7 +129,7 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
 ## Gate 6 — Hierarchical Shittos & UI Accessibility
 
 1. **Shittah zone & era relevance (`src/data/shittos.ts` + `src/ui/sourcesView.ts`):**
-   - Current repo baseline: **26 `SHITTAH_CONTROLS`** and **9 `SHITTAH_PRESETS`** in `src/data/shittos.ts`.
+   - Current repo baseline: **42 `SHITTAH_CONTROLS`** and **15 `SHITTAH_PRESETS`** in `src/data/shittos.ts`.
    - Assign `zone: ShittahZoneId` (the hierarchical grouping contract for the Shittos drawer when adding/organizing controls; keep zone headings translated in all locales).
    - Register/verify era relevance in `readingShownIn(key, era)` (`src/ui/sourcesView.ts`) so controls show as active only in eras they affect, and off-era changes clearly offer navigation via `readingHome(key, era)`.
    - Keep legacy URL IDs working via `SHITTAH_VALUE_ALIASES` + `resolveShittahValue()`.
@@ -171,7 +169,7 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
 ## Gate 8 — Automated Regression Suite & Changelog
 
 1. **Add a regression check in `scripts/test.mjs`:**
-   - Follow the existing naming sequence (currently through `checkPass78` — add the next sequential `checkPassXX()` function).
+   - Follow the existing naming sequence (currently through `checkPass89` — add the next sequential `checkPassXX()` function).
    - Enforce every new invariant in code per Constitution Article V: a rule not checked by code is only a request. Include pure-Hebrew, `sourceId`, reverence, forbidden-reference, Shittah collision/option count, `TB_NO_POINT_LIGHTS`, and TSL parity assertions as relevant.
 2. **Add a user-facing entry in `src/data/changelog.ts`:**
    - Write plain-language EN and HE highlights for users — **zero** `Pass #` prefixes, zero internal filenames, zero dev tokens.
@@ -197,6 +195,9 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
    - Clipped, floating, buried, or z-fighting geometry
    - Wall/floor seams, camera clipping inside walls or under `FrontSide` decks
    - Over-bright flat emissive figures or pitch-black missing vertex-color meshes
+   - Seamless 2×2 tiling on any newly added PBR or detail textures (zero visible seams or illumination gradients)
+   - Zero coal/vessel wall clipping (e.g., *Machtah* live coals inside the bronze pan) and smooth satin-gold Sanctuary floor reflections (zero diagonal striping)
+   - Clean volumetric cumulus clouds and depth-aware god-rays (zero banding, stepping, or blowout)
    - Hebrew RTL mirroring, `dir="ltr"` ratios/arrows, truncated badges, z-index overlap, and horizontal overflow (`hScroll = false`)
    - Touch target sizes (`>= 44×44` portrait / `>= 36×36` landscape)
 3. Confirm **`0` console errors, `0` uncaught page errors, and `0` failed HTTP requests (4xx/5xx)**.
@@ -208,7 +209,7 @@ Whenever you modify exported data (`sources.ts`, `sourcesHe.ts`, `certainty.ts`,
 
 - [ ] Gate 1: Primary Torah citations, Archaeological Context separated, 0 Avodah Zarah, `SOURCE_ENTRIES` + `certainty.ts`
 - [ ] Gate 2: Coordinates/normals, `floor = U + 0.08`, `validateBlueprint(240) === []`, 48 cm & 57.6 cm Amah, `WalkGround` & Shittah collisions
-- [ ] Gate 3: Macro/micro normals (`normalMap = null` on gold floors), chamfers, contact AO discs, diffuse bounce (no flat emissive), `FrontSide`, `.dispose()` / `C3 - C2 = 0/0/0/0`
+- [ ] Gate 3: Macro/micro normals (tangent-space `tbn` / TSL cotangent frame; `inFloor` decoupled from `pureGold` patina + `beatenGoldNormal` + dual PMREM probes; 4-way PBR sync + 2×2 check), chamfers, contact AO discs, diffuse bounce (no flat emissive), `FrontSide`, `.dispose()` / `C3 - C2 = 0/0/0/0`
 - [ ] Gate 4: Still `6` `PointLight` sites, `TB_NO_POINT_LIGHTS: ''`, instancing/batching, `tslShaders.ts` parity (`0` `tslFallback`), `ultra_low` compatible
 - [ ] Gate 5: 100% pure Hebrew + `dir="ltr"` isolates, reverent names (`G-d` / `D.ieu` / `Б-г` / `Di-s` / `אלוק*`), RTL mirroring, `fr`/`ru`/`es` bundles updated if active
 - [ ] Gate 6: `ShittahZoneId` + `readingShownIn`, CSS z-index tokens, touch targets (`44×44` / `36×36`), `hScroll = false`, `display: none` / `inert`

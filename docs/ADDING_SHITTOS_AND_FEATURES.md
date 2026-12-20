@@ -12,8 +12,8 @@ This handbook maps the **9-Gate End-to-End Pipeline** onto exact repository file
 | ---: | --- | --- | --- |
 | 1 | **Primary Torah Source Verification** | Primary *Tanach*/*Chazal*/*Rishonim*/*Acharonim* citations; Archaeological Context separated; zero *Avodah Zarah*; `SOURCE_ENTRIES` + `certainty.ts` tier | Missing `sourceId`, forbidden ref, hybrid unattributed opinion |
 | 2 | **Math & Spec Validation** | Exact sums/setbacks, `floor = U + 0.08`, 48 cm & 57.6 cm Amah scaling, `WalkGround` step `<= 0.30` amah, Shittah collision clearance | `validateBlueprint(240)` non-empty or clipped flight/walk path |
-| 3 | **3D Craft & PBR Detail** | Macro/micro normals (`normalMap = null` on gold floors), chamfers, contact AO discs, diffuse-modulated warm bounce, `FrontSide`, `.dispose()` hygiene | Floating prop, flat emissive figure, `C3 - C2 != 0/0/0/0` |
-| 4 | **Performance & WebGPU TSL Parity** | Strict `6` `PointLight` constructor sites, `TB_NO_POINT_LIGHTS: ''` (strict `6` in `festivalStaging.ts`), instancing/batching, `tslShaders.ts` parity, `ultra_low` compatible | 7th `PointLight`, `tslFallback > 0`, second WebGL context |
+| 3 | **3D Craft & PBR Detail** | Macro/micro normals (`inFloor` decoupled from `pureGold` patina + `beatenGoldNormal` + dual probes), tangent-space `tbn` / TSL cotangent frame, 4-way PBR sync + 2×2 check, chamfers, contact AO, `FrontSide`, `.dispose()` | Floating prop, flat emissive figure, `C3 - C2 != 0/0/0/0` |
+| 4 | **Performance & WebGPU TSL Parity** | Strict `6` `PointLight` constructor sites, `TB_NO_POINT_LIGHTS: ''` (strict `6` in `festivalStaging.ts`), localized firelight pools / warm bounce / dual probes / `GodraysPass` / WebGPU Ultra SSGI+TRAA+SSR, `0` `tslFallback`, `ultra_low` compatible | 7th `PointLight`, `tslFallback > 0`, second WebGL context |
 | 5 | **Multi-Language Localization** | 100% pure Hebrew (`0` `[A-Za-z]`), `dir="ltr"` isolates, reverent names (`G-d`, `D.ieu`, `Б-г`, `Di-s`, `אלוק*`, `ה׳`), RTL mirroring (`fr`/`ru`/`es` lazy bundles when enabled) | Latin char in `he`, reversed ratio, un-mirrored UI |
 | 6 | **Hierarchical Shittos & Accessibility** | `zone: ShittahZoneId` contract, `readingShownIn(key, era)`, CSS z-index tokens, `>= 44×44` portrait / `>= 36×36` landscape targets, `hScroll = false`, `display: none` / `inert` | Drawer/modal under overlay, horizontal overflow, focus trap |
 | 7 | **Cross-Engine Sync** | `StudyNotes.json` & pack sync for Unity / Unreal / Godot | Validator failure in `validate-engine-pack.mjs` |
@@ -26,7 +26,7 @@ This handbook maps the **9-Gate End-to-End Pipeline** onto exact repository file
 
 ### A. Adding a New Shittah Option or Preset
 
-Currently `src/data/shittos.ts` holds **26 `SHITTAH_CONTROLS`** and **9 `SHITTAH_PRESETS`**.
+Currently `src/data/shittos.ts` holds **42 `SHITTAH_CONTROLS`** and **15 `SHITTAH_PRESETS`**.
 
 | File | What to Update |
 | --- | --- |
@@ -55,7 +55,7 @@ Currently `src/data/shittos.ts` holds **26 `SHITTAH_CONTROLS`** and **9 `SHITTAH
 
 ### C. Adding a New 3D Animated Story
 
-Currently 23 stories live across `src/data/stories.ts` (9), `src/data/storiesExtraEarly.ts` (5), and `src/data/storiesExtraLater.ts` (9). See [`docs/MIKDASH_STORIES_ROADMAP.md`](MIKDASH_STORIES_ROADMAP.md) for the full unimplemented catalog.
+Currently 25 stories (100 scenes) live across `src/data/stories.ts`, `src/data/storiesExtraEarly.ts`, and `src/data/storiesExtraLater.ts`. See [`docs/MIKDASH_STORIES_ROADMAP.md`](MIKDASH_STORIES_ROADMAP.md) for the full unimplemented catalog.
 
 | File | What to Update |
 | --- | --- |
@@ -82,7 +82,7 @@ Currently 23 stories live across `src/data/stories.ts` (9), `src/data/storiesExt
 
 | File | What to Update |
 | --- | --- |
-| `src/data/i18n.ts` | Currently defines `export type Lang = 'en' | 'he'`. When expanding to `fr`, `ru`, and `es`, load secondary locales lazily (`0` bytes in initial EN/HE bundle). |
+| `src/data/i18n.ts` | Defines `export type Lang = 'en' | 'he' | 'fr' | 'ru' | 'es'`; keep secondary locales (`fr`, `ru`, `es`) lazy-loaded (`0` bytes in initial EN/HE bundle). |
 | Reverence mapping | English: `G-d` · Hebrew: `אלוק*` / `ה׳` · French: `D.ieu` · Russian: `Б-г` · Spanish: `Di-s`. |
 | `src/styles/main.css` | Use logical CSS properties for RTL mirroring and keep z-index tokens intact (`--z-drawer: 42`, `--z-modal: 52` strictly above `26–36`). |
 | `src/ui/hud.ts` | Guard keyboard shortcuts when overlays/modals are open; keep `.hud-restore` reachable; hide inactive UI with `display: none` / `inert`. |
@@ -92,8 +92,8 @@ Currently 23 stories live across `src/data/stories.ts` (9), `src/data/storiesExt
 
 | File | What to Update |
 | --- | --- |
-| `src/materials/shaders.ts` / `src/materials/textures.ts` | Assign a stable `customProgramCacheKey()` (existing keys include `tb-macro`, `tb-hearth-*`, `tb-water-*`, `festival-film`, `tb-billboard-veil`, `present-day-glass`). Zero new `PointLight` constructors. |
-| `src/materials/tslShaders.ts` | **Mandatory:** add a matching WebGPU TSL node case for every new `customProgramCacheKey` so WebGPU runs with `0` `tslFallback`. |
+| `src/materials/shaders.ts` / `src/materials/textures.ts` | Assign a stable `customProgramCacheKey()` (existing keys include `tb-macro` v3, `tb-hearth-*`, `tb-water-*`, `festival-film`, `tb-billboard-veil`, `present-day-glass`, `tb-skin-sss*`, `tb-cloth-sheen*`, `tb-human-surface`, `modern-aerial-wall`). Perturb micro-normals via `tbn[0]`/`tbn[1]` (never add tangent XY directly to view-space `normal`). Zero new `PointLight` constructors. |
+| `src/materials/tslShaders.ts` | **Mandatory:** add a matching WebGPU TSL node case (with view-space cotangent frame for micro-normals) for every new `customProgramCacheKey` so WebGPU runs with `0` `tslFallback`. |
 
 ---
 
@@ -105,7 +105,7 @@ Run all four before every commit (and after any data/architecture edit):
 # 1. TypeScript strict typecheck
 npm run typecheck
 
-# 2. Full automated test & constitutional invariant suite (incl. checkPass01..checkPass78+)
+# 2. Full automated test & constitutional invariant suite (incl. checkPass01..checkPass89+)
 npm test
 
 # 3. Canonical blueprint dimensional validation (must print [])
@@ -139,7 +139,7 @@ node scripts/render-stills.mjs
 2. **Buried Sanctuary props:** `gilded()` raises the interior Sanctuary floor to `U + 0.08`. Placing *Even HaShtiyah* (`0.125 amah`) at `U` buries 64% of the stone.
 3. **Solid deck blocking tunnels:** Setting `base: -134` on the esplanade blocks walkers inside Huldah tunnels. Use thin slabs (`base: -2.0`), `esplanadeHoles`, and `noFloor: true` tunnel side walls.
 4. **Wall-clipping sprints & camera slips:** Keep `WalkGround.step()` sub-stepped (`<= 0.30` amah) and clamp the explore camera against `!solid.noFloor` solids + tunnel footprints.
-5. **Gold floor ripple bug:** Keep `normalMap = null` on `inFloor` and `goldFloor` in `scene.ts`.
+5. **Gold floor striping bug:** Decouple `inFloor`/`goldFloor` from `pureGold`'s repeating `0.6 m` patina `map`/`aoMap`/`roughnessMap` (leaving `pureGold` intact), apply subtle `beatenGoldNormal` (`0.05`, `roughness: 0.32`), and back with dual Heichal & Devir PMREM probes.
 6. **Missing vertex colors = pitch black:** Never apply a `vertexColors: true` material (e.g., `chasedGold(m)`) to a geometry without a `color` attribute.
 7. **Doubled Shulchan loaves:** Copy one loaf shape (`box` OR `boat`) per position when cloning across eras — never both.
 8. **1.2× Chazon Ish scale shift:** Keep surveyed archaeology in world metres outside `temples`, because the 57.6 cm standard scales the root by 1.2×.
@@ -150,6 +150,9 @@ node scripts/render-stills.mjs
 13. **Shittah wall blind spots:** Always test *Har HaBayis* stations, benches, and patrols against `ezrasNashimThird` (`x ∈ [100, 186]`, `|z| ∈ [43, 65]` corner *Lishkos*, 15 semicircular steps), not only base `WALL_COLLIDERS`.
 14. **Silent `tslFallback`:** Adding a GLSL `onBeforeCompile` shader with a new `customProgramCacheKey` without a matching case in `src/materials/tslShaders.ts` silently degrades WebGPU rendering.
 15. **Dev-jargon changelog entries:** Write plain-language EN/HE user highlights in `src/data/changelog.ts` — never `Pass 78`, script names, or git jargon.
+16. **View-space micro-normal twist:** Inside GLSL `#include <normal_fragment_maps>`, `normal` is in view space — perturb micro-normals using `tbn[0]`/`tbn[1]` (and a view-space cotangent frame in TSL), never by adding tangent XY directly to `normal`.
+17. **Incomplete PBR texture sync:** Register every new Nano Banana WebP texture across `public/textures/`, `src/materials/photoTextures.ts` (`MOBILE_512_KEYS`), `vite.config.ts` (`MOBILE_TEXTURES`), and `scripts/optimize-textures.mjs`, and visually inspect a 2×2 tiled preview for seams/gradients.
+18. **Clipped vessel coals & leaked probes:** Keep `machtah()` live-coal beds sized inside the bronze pan (`liveCoals(..., 0.056)` at `pan.y + 0.005`), and reset/dispose both Heichal & Devir PMREM probes on `webglcontextrestored` and `dispose()`.
 
 ---
 

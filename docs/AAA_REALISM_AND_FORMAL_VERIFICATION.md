@@ -1,6 +1,6 @@
 # AAA Photorealism & Formal Verification Architecture
 
-> **Supreme authority:** [`CONSTITUTION.md`](../CONSTITUTION.md). All optimizations and verification layers described here must preserve zero extra dynamic `PointLight`s (6 constructor sites cap), `TB_NO_POINT_LIGHTS: ''`, `FrontSide` opaque meshes, single WebGL context, `src/materials/tslShaders.ts` WebGPU parity (`0` `tslFallback`), `normalMap = null` on gold floors, and `60 FPS` desktop / smooth mobile performance.
+> **Supreme authority:** [`CONSTITUTION.md`](../CONSTITUTION.md) (amended Article VI). WebGL2 low/medium tiers preserve bounded global `PointLight` sites (6 constructor sites), `TB_NO_POINT_LIGHTS: ''` on distant/outer meshes, and `FrontSide` solid opaque architecture; High/Ultra WebGL2, WebGPU, and native engines (UE5/Unity) may deploy localized firelight pools, warm radiosity bounce, live interior reflection probes, subtle micro-detail on gilded floors, 2K delit PBR texture sets, and progressive WebGPU/native passes with `0` `tslFallback` and single WebGL context.
 
 This document addresses two strategic engineering tracks:
 1. **Part 1 — Formal Verification Architecture for *Shittos* & Architectural Blueprints** (including the blueprint note for a future full **`334 × 329` Ramchal *Mishkanei Elyon*** alternate master layout).
@@ -198,3 +198,29 @@ Our figures span every era — *Kohanim* in *Bigdei Kehunah* / *Bigdei Lavan*, *
      - **`TB_NO_POINT_LIGHTS: ''`** preserved on exterior crowd materials where lamps are out of range.
      - Single WebGL context, `FrontSide` opaque meshes, full `skeleton` & geometry/material/texture disposal on era eviction (`0 / 0 / 0 / 0` leaks).
      - Target **`60 FPS` desktop** and smooth mobile framing (`ultra_low` retains foot AO discs + wrap diffuse while disabling cloth sheen and micro-gaze updates on distant crowds).
+
+### 2.5 Phase 6 — GTA-Style Photorealism Overhaul (Amended Article VI)
+
+> **Status:** **Implemented** — Full web + native photorealism upgrade across Nano Banana 2K delit PBR textures, `tb-macro` v3 (anti-tiling, RNM micro-normals, 6-step POM, wet stone margins, live 3-slot firelight pool), anti-solar warm limestone radiosity, live `CubeCamera` → PMREM Sanctuary reflection probe, 12-tap Vogel-disk soft shadows + screen-space contact shadow raymarch, volumetric-style blackbody fire & forward-scattering *Amud HaAshan*, physical Beer-Lambert/caustic water, default AgX tone mapping + smooth eye adaptation, and UE5/Unity Volumetric Fog/Lumen/gold-floor parity.
+
+| Track | Upgrade | Target Tier | Parity | Target Files |
+| --- | --- | --- | --- | --- |
+| **6A** | 2K delit seamless PBR albedo set + 1K macro/detail textures (Nano Banana, vetted per Article II) | High/Ultra (512 px mobile via `vite.config.ts`) | Web + GLB + UE5/Unity | `public/textures/*.webp`, `vite.config.ts`, `src/materials/photoTextures.ts` |
+| **6B** | 1024 px multi-scale Scharr normals + 4-channel RGBA ORM+Height (`A = height`) | High/Ultra (`256`/`512` lower tiers) | WebGL2 + WebGPU | `src/materials/photoTextures.ts` |
+| **6C** | `tb-macro` v3: stochastic anti-tiling, RNM micro-normals, 6-step POM, Kiyor/stream wet stone, Mizbeach hearth grounding, 3-slot `SHARED_FIRE_LIGHTS` | High/Ultra (graceful fade lower tiers) | WebGL2 GLSL ↔ WebGPU TSL (`0` fallback) | `src/materials/textures.ts`, `src/materials/tslShaders.ts`, `src/builders/humanFigures.ts` |
+| **6D** | Anti-solar warm limestone bounce radiosity + live Sanctuary `CubeCamera` → PMREM probe + brushed reflective `inFloor` + optional WebGPU `ssr()` | Medium/High/Ultra (SSR Ultra) | WebGL2 + WebGPU | `src/engine/scene.ts`, `src/builders/templeArchitecture.ts`, `src/engine/webgpuRuntime.ts` |
+| **6E** | 12-tap Vogel-disk soft shadows + 6-step depth-buffer contact shadow raymarch + near-field Jerusalem casters | High/Ultra | WebGL2 + WebGPU | `src/engine/scene.ts`, `src/engine/webgpuRuntime.ts`, `src/builders/jerusalemCity.ts` |
+| **6F** | Blackbody fire & forward-scattering *Amud HaAshan*, Beer-Lambert/Voronoi-caustic/foam water, triplanar Judean rock detail | Medium/High/Ultra | WebGL2 + WebGPU | `src/materials/shaders.ts`, `src/materials/tslShaders.ts`, `src/engine/scene.ts` |
+| **6G** | Default AgX tone mapping (`?tm=aces` fallback), smooth eye adaptation, subtle filmic grade/halation & UE5/Unity sync | All (grade on Medium+) | WebGL2 + WebGPU + UE5 + Unity | `src/engine/scene.ts`, `src/engine/webgpuRuntime.ts`, `engines/unreal/...`, `engines/unity/...` |
+
+### 2.6 Phase 6.5 — Volumetric Atmosphere, Dual Probes, Skyline/Foliage & Close-Up Character Craft
+
+> **Status:** **Implemented** — Follow-on photorealism pass adding 6 new Nano Banana seamless PBR/detail maps (*Avnei Shish*, *Avnei Kachal*, *Avnei Marmora*, *Corinthian Bronze*, skin micro-pore, woven cloth micro-weave), fixing *Machtah* live-coal clipping, splitting Sanctuary reflection probes into dedicated Heichal and Devir `CubeCamera` → PMREM bakes, upgrading the modern Jerusalem skyline and Mount of Olives double-sided foliage cards, adding procedural foot-traffic/Kiyor-splash/*Tapuach*-ash wear, upgrading sky cumulus clouds to a 5-step Beer-Lambert/powder-sugar volumetric march, adding depth-aware god-rays (`GodraysPass` + WebGPU `GodraysNode`), enabling WebGPU Ultra `SSGINode` + `TRAANode` + stochastic `SSRNode`, and adding close-up skin/cloth micro-normals and backlit translucency.
+
+| Track | Upgrade | Target Tier | Parity | Target Files |
+| --- | --- | --- | --- | --- |
+| **6.5A** | 4× 2K delit marble/bronze maps + 2× 1K skin/cloth detail normal maps | High/Ultra (512 px mobile via `vite.config.ts`) | Web + GLB + UE5/Unity | `public/textures/*.webp`, `vite.config.ts`, `src/materials/photoTextures.ts`, `src/materials/shaders.ts` |
+| **6.5B** | *Machtah* live-coal containment fix + dual Heichal & Devir `CubeCamera` → PMREM probes | Medium/High/Ultra | WebGL2 + GLB | `src/builders/kohanim.ts`, `src/builders/templeArchitecture.ts`, `src/engine/scene.ts` |
+| **6.5C** | Modern Jerusalem skyline fins/parapet/glass roughness/dual-temp windows + Mount of Olives double-sided foliage cards + architectural wear | Medium/High/Ultra | WebGL2 + WebGPU TSL | `src/builders/jerusalemCity.ts`, `src/engine/scene.ts`, `src/materials/textures.ts`, `src/materials/tslShaders.ts` |
+| **6.5D** | 5-step volumetric cumulus clouds + depth-aware god-rays + WebGPU Ultra `SSGINode`/`TRAANode`/stochastic `SSRNode` | High/Ultra (clouds cached all tiers) | WebGL2 + WebGPU + UE5/Unity | `src/engine/scene.ts`, `src/engine/webgpuRuntime.ts`, `src/materials/tslShaders.ts`, `engines/unreal/...`, `engines/unity/...` |
+| **6.5E** | Close-up skin micro-pores, ear/finger backlit translucency & woven *Tashbetz*/*Techeiles* cloth micro-normals | High/Ultra | WebGL2 + WebGPU TSL | `src/builders/kohanim.ts`, `src/builders/humanFigures.ts`, `src/materials/tslShaders.ts` |

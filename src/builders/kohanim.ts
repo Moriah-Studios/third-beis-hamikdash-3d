@@ -30,6 +30,7 @@ import type { MaterialLibrary } from '../materials/textures';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import type { QualityPreset } from '../engine/scene';
 import { isActivityActiveAtHour } from '../data/avodahSchedule';
+import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 
 export interface BuiltKohanim {
   group: THREE.Group;
@@ -3714,12 +3715,12 @@ function liveCoals(kit: PropKit, at: V3, radius: number): void {
   const rand = randomFrom(31);
   const n = kit.by(46, 40, 16, 8);
   for (let i = 0; i < n; i++) {
-    const r = radius * Math.sqrt((i + 0.5) / n) * 0.9;
+    const r = radius * Math.sqrt((i + 0.5) / n) * 0.80;
     const a = i * 2.4;
-    const size = radius * (0.15 + 0.08 * rand());
+    const size = radius * (0.14 + 0.07 * rand());
     const lump = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3))
       .scale(v3(size, size * (0.65 + 0.3 * rand()), size * (0.8 + 0.4 * rand())))
-      .setPosition(at.x + Math.cos(a) * r, at.y + radius * 0.2 * (1 - (r / radius) ** 2) + 0.006 * rand(), at.z + Math.sin(a) * r);
+      .setPosition(at.x + Math.cos(a) * r, at.y + radius * 0.26 * (1 - (r / radius) ** 2) + 0.006 * rand(), at.z + Math.sin(a) * r);
     const k = 0.5 + 0.8 * rand();
     if (i % 3) kit.of('ember').blob(lump, kit.by(6, 5, 4, 3), [0.5 * k, 0.16 * k, 0.06 * k]);
     else kit.of('matte').blob(lump, kit.by(6, 5, 4, 3), [0.07 * k, 0.05 * k, 0.045 * k]);
@@ -3743,7 +3744,7 @@ function machtah(kit: PropKit, pan: V3, end: V3, live = false): void {
   const rim = v3(0, 0.012, -0.08).add(pan);
   gold.tube(spline([rim, rim.clone().lerp(end, 0.12).add(v3(0, 0.006, 0)), rim.clone().lerp(end, 0.5), end], kit.steps),
     (t) => 0.0085 + 0.002 * bell(t, 0.02, 0.06) + 0.0016 * bell(t, 0.2, 0.015) + 0.0016 * bell(t, 0.24, 0.015) + 0.0045 * bell(t, 1, 0.035), kit.rod, { domeEnd: true });
-  if (live) liveCoals(kit, v3(pan.x, pan.y - 0.002, pan.z), 0.076);
+  if (live) liveCoals(kit, v3(pan.x, pan.y + 0.005, pan.z), 0.056);
   else heap(kit, v3(pan.x, pan.y + 0.0, pan.z), 0.074, 0.026, [0.2, 0.085, 0.035], 4);
 }
 
@@ -4450,11 +4451,13 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM };
     return m;
   };
-  // Pre-integrated skin subsurface scattering (wrap-diffuse + warm crimson-amber terminator scatter band, strictly diffuse-modulated).
+  // Pre-integrated skin subsurface scattering (wrap-diffuse + warm crimson-amber terminator scatter band + backlit translucency + skin pore micro-normal).
   const applySkinSSS = <T extends THREE.MeshStandardMaterial>(m: T): T => {
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
       shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
+      shader.uniforms.uTbSkinMicro = SHARED_DETAIL_MAPS.skinMicroNormal;
+      shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
       const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
         'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
         /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
@@ -4463,12 +4466,25 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
           float tbWrap = max( 0.0, ( tbRawNL + 0.38 ) / 1.38 );
           float tbBand = smoothstep( -0.28, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.38, tbRawNL ) );
           float tbExtra = max( 0.0, tbWrap - dotNL );
-          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.26 + tbExtra * 0.32 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
+          float tbBack = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );
+          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.26 + tbExtra * 0.32 ) + vec3( 0.95, 0.32, 0.16 ) * ( tbBack * 0.18 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
         }`,
       );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;')
+        .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;\nuniform sampler2D uTbSkinMicro;\nuniform float uTbDetailReady;')
         .replace('#include <lights_physical_pars_fragment>', physChunk)
+        .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps}
+          #ifdef USE_NORMALMAP_TANGENTSPACE
+            if (uTbDetailReady > 0.5) {
+              float tbSkinDist = length(vViewPosition);
+              float tbSkinFade = 1.0 - smoothstep(0.4, 4.5, tbSkinDist);
+              if (tbSkinFade > 0.01) {
+                vec3 tbSM = texture2D(uTbSkinMicro, vNormalMapUv * 6.0).xyz * 2.0 - 1.0;
+                tbSM.xy *= 0.26 * tbSkinFade;
+                normal = normalize(normal + tbn[0] * tbSM.x + tbn[1] * tbSM.y);
+              }
+            }
+          #endif`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
           totalEmissiveRadiance += diffuseColor.rgb * (uNightMoon * 0.85 + uNightWarm * 0.28);`);
     };
@@ -4476,7 +4492,7 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM, sssWrap: 0.38, sssStrength: 0.26 };
     return m;
   };
-  // Lightweight grazing-angle Charlie/Schlick-velvet cloth sheen + subtle fold crevice darkening (shared single shader program).
+  // Lightweight grazing-angle Charlie/Schlick-velvet cloth sheen + subtle fold crevice darkening + woven micro-normal.
   const applyClothSheen = <T extends THREE.MeshStandardMaterial>(m: T, tint: number | THREE.Color, strength: number, hasNightLift = true): T => {
     const uSheenTint = { value: new THREE.Color(tint) };
     const uSheenStrength = { value: strength };
@@ -4487,11 +4503,25 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       }
       shader.uniforms.uSheenTint = uSheenTint;
       shader.uniforms.uSheenStrength = uSheenStrength;
+      shader.uniforms.uTbClothMicro = SHARED_DETAIL_MAPS.clothMicroNormal;
+      shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\n${hasNightLift ? 'uniform vec3 uNightMoon;\nuniform vec3 uNightWarm;\n' : ''}uniform vec3 uSheenTint;\nuniform float uSheenStrength;`,
+          `#include <common>\n${hasNightLift ? 'uniform vec3 uNightMoon;\nuniform vec3 uNightWarm;\n' : ''}uniform vec3 uSheenTint;\nuniform float uSheenStrength;\nuniform sampler2D uTbClothMicro;\nuniform float uTbDetailReady;`,
         )
+        .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps}
+          #ifdef USE_NORMALMAP_TANGENTSPACE
+            if (uTbDetailReady > 0.5) {
+              float tbClothDist = length(vViewPosition);
+              float tbClothFade = 1.0 - smoothstep(0.5, 6.5, tbClothDist);
+              if (tbClothFade > 0.01) {
+                vec3 tbCM = texture2D(uTbClothMicro, vNormalMapUv * 8.5).xyz * 2.0 - 1.0;
+                tbCM.xy *= 0.30 * tbClothFade;
+                normal = normalize(normal + tbn[0] * tbCM.x + tbn[1] * tbCM.y);
+              }
+            }
+          #endif`)
         .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
           {
             float tbNdotV = saturate( dot( normal, normalize( vViewPosition ) ) );

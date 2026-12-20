@@ -2295,13 +2295,16 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         // Cool glass-and-limestone tone on tall modern towers visible even across the skyline
         vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.79, 0.88), vTowerMix * 0.65);
-        // Low-frequency horizontal facade bands remain legible at skyline distance so tall slabs avoid flat bright glare
+        // Low-frequency horizontal facade bands + vertical limestone pilasters + rooftop cornice edge shadow
         float macroPhase = fract(vWallUv.y / 6.8);
         float macroBand = smoothstep(0.28, 0.40, macroPhase) * (1.0 - smoothstep(0.68, 0.80, macroPhase));
         float subBand = smoothstep(0.24, 0.34, fract(vWallUv.y / 3.4)) * (1.0 - smoothstep(0.68, 0.78, fract(vWallUv.y / 3.4)));
         float heightAo = mix(0.80, 1.0, smoothstep(0.0, 12.0, vWallUv.y));
-        baseTint *= mix(1.0, mix(0.82, 0.68, vTowerMix), macroBand * 0.75) * mix(1.0, mix(0.89, 0.84, vTowerMix), subBand * 0.45) * heightAo;
+        float vFin = mix(1.0, 0.86 + 0.14 * (0.5 + 0.5 * sin(vWallUv.x * 1.85)), smoothstep(0.25, 0.65, vTowerMix));
+        float parapetRim = mix(0.74, 1.0, smoothstep(0.0, 1.4, vWallTop - vWallUv.y));
+        baseTint *= mix(1.0, mix(0.82, 0.68, vTowerMix), macroBand * 0.75) * mix(1.0, mix(0.89, 0.84, vTowerMix), subBand * 0.45) * heightAo * vFin * parapetRim;
         diffuseColor.rgb = baseTint;
+        float tbGlassRough = 0.0;
         float wPx = max(length(dFdx(vWallUv)), length(dFdy(vWallUv)));
         float wDetail = 1.0 - smoothstep(0.25, 1.4, wPx);
         if (wDetail > 0.001) {
@@ -2319,10 +2322,14 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
           float groundMask = smoothstep(1.2, 3.0, vWallUv.y);
           float roofMask = smoothstep(0.95, 1.55, vWallTop - vWallUv.y);
           float winBelowTop = step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);
+          float tbWinHit = winMask * groundMask * roofMask * winBelowTop;
+          tbGlassRough = tbWinHit * wDetail * mix(0.45, 1.0, vTowerMix);
           vec3 glassCol = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), vTowerMix);
-          vec3 facade = mix(diffuseColor.rgb * stoneShade, glassCol, winMask * groundMask * roofMask * winBelowTop * mix(0.78, 0.88, vTowerMix));
+          vec3 facade = mix(diffuseColor.rgb * stoneShade, glassCol, tbWinHit * mix(0.78, 0.88, vTowerMix));
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
         }`)
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.26, tbGlassRough);`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
         // Match terrain directional sky horizon haze (tbHorizon) and stratify ALL distant tall slabs in daylight.
         vec3 tbRay = vTbWorld - cameraPosition;
@@ -2348,7 +2355,7 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
         float tbPostMask = tbNight * tbDistMask;
         float tbNightCap = mix(0.42, 0.14, tbNight);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * tbNightCap), tbPostMask * 0.96);
-        // Saturated warm-amber architectural window dots emitted AFTER the post-fog clamp (zero lights, zero daytime effect).
+        // Multi-temperature evening/twilight lit windows (warm residential tungsten + cool-warm office towers).
         vec2 tbWinScale = vec2(vWallUv.x / mix(3.2, 4.0, vTowerMix), vWallUv.y / 3.4);
         vec2 tbWinCell = floor(tbWinScale);
         vec2 tbWinF = fract(tbWinScale);
@@ -2360,7 +2367,8 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
         float tbWinDist = smoothstep(70.0, 200.0, vWallDist) * (1.0 - smoothstep(2400.0, 4600.0, vWallDist));
         float tbNightRoof = smoothstep(0.95, 1.55, vWallTop - vWallUv.y) * step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);
         float tbWinGain = tbNight * smoothstep(1.8, 5.5, vWallUv.y) * tbNightRoof * tbWinDist * tbLit * tbDot;
-        gl_FragColor.rgb += vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.82, 1.15, vTowerMix) * (0.65 + 0.35 * tbWinHash);
+        vec3 tbWinCol = mix(vec3(1.0, 0.58, 0.18), vec3(0.88, 0.84, 0.74), vTowerMix * step(0.55, fract(tbWinHash * 7.13)));
+        gl_FragColor.rgb += tbWinCol * tbWinGain * mix(0.82, 1.15, vTowerMix) * (0.65 + 0.35 * tbWinHash);
       #endif`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-wall';
@@ -3875,6 +3883,27 @@ export function buildJerusalemCity(
   const ANCIENT_WOMEN_PALETTE = [0xb36454, 0x3b5882, 0x6f8463, 0xe4dac4, 0x704a62, 0xc49545] as const;
   let quality: QualityPreset = 'medium';
 
+  const applyLandmarkShadowQuality = (): void => {
+    const castNear = quality === 'high' || quality === 'ultra';
+    const center = new THREE.Vector3();
+    const box = new THREE.Box3();
+    pickable.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.geometry) return;
+      if (!castNear) {
+        mesh.castShadow = false;
+        return;
+      }
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      if (!mesh.geometry.boundingBox) return;
+      box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+      box.getCenter(center);
+      // Enable shadows selectively for prominent Ophel / Ir David landmarks within 280 m of Har HaBayis.
+      mesh.castShadow = Math.hypot(center.x, center.z) <= 280;
+    });
+  };
+  applyLandmarkShadowQuality();
+
   const applyPilgrimQuality = (holder: THREE.Group | undefined): void => {
     if (!holder) return;
     const recv = quality === 'high' || quality === 'ultra';
@@ -3992,6 +4021,7 @@ export function buildJerusalemCity(
     syncRoad();
 
     doves.mesh.visible = isJerusalemEra(era) && !presentOnly;
+    applyLandmarkShadowQuality();
   };
   syncVisibility();
   initialized = true;
@@ -4031,6 +4061,7 @@ export function buildJerusalemCity(
       if (next === quality || disposed) return;
       quality = next;
       applyPilgrimQuality(ridgePilgrims);
+      applyLandmarkShadowQuality();
     },
     update(elapsed: number) {
       waterMat.update(elapsed);

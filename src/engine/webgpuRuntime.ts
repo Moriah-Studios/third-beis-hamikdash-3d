@@ -2,12 +2,16 @@
 import * as THREE from 'three';
 import { type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, clamp, convert, dot, float, getNormalFromDepth, getViewPosition, int, length, max, mix, pass, pow, renderOutput, smoothstep, texture,
-  textureSize, uniform, uv, vec2, vec3, vec4,
+  Fn, If, abs, clamp, convert, dot, float, getNormalFromDepth, getViewPosition, int, length, max, mix, mrt, output, pass, pow, renderOutput, smoothstep, texture,
+  textureSize, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import type { GpuAdapterReport } from './gpuBackend';
 
@@ -19,6 +23,10 @@ interface PostEffects {
   bloom: { enabled: boolean; strength: number; radius: number; threshold: number };
   /** `samples` per pixel, at `resolutionScale` of the width and height of the picture. */
   contactShade: { enabled: boolean; samples: number; resolutionScale: number };
+  /** Optional world-space sun direction (toward sun) for screen-space contact shadow raymarching. */
+  sunDirection?: THREE.Vector3;
+  /** Optional ultra-tier screen-space reflections (SSRNode). */
+  ssr?: boolean;
 }
 
 export interface WebGpuRuntimeHandle {
@@ -26,7 +34,7 @@ export interface WebGpuRuntimeHandle {
   readonly adapterInfo: AdapterInfo;
   createTslBridge: typeof createTslSceneBridge;
   /** Surfaces outside of `contactBounds`, in world metres, get no contact shade. */
-  createPostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3): {
+  createPostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3, sunLight?: THREE.DirectionalLight): {
     render(): void;
     setEffects(effects: PostEffects): void;
     dispose(): void;
@@ -40,7 +48,7 @@ export type WebGpuInitResult =
   | { ok: true; runtime: WebGpuRuntimeHandle }
   | { ok: false; reason: string };
 
-type PipelineMode = 'none' | 'bloom' | 'bloom+ao';
+type PipelineMode = 'none' | 'bloom' | 'bloom+ao' | 'bloom+ao+ssr';
 
 /** Reach of the contact shade in metres, as in the WebGL2 ContactShadePass. */
 const CONTACT_RADIUS = 0.9;
@@ -54,6 +62,7 @@ const BLUR_STEPS = [-2.25, -0.75, 0.75, 2.25] as const;
  */
 function createContactShade(
   scenePass: ReturnType<typeof pass>, color: Node<'vec4'>, camera: THREE.PerspectiveCamera, bounds: THREE.Box3,
+  sunDirectionWorld: THREE.Vector3,
 ) {
   const depth = scenePass.getTextureNode('depth');
   // The typings ask for a normal node. GTAONode documents null as "reconstruct the normals from depth".
@@ -65,9 +74,17 @@ function createContactShade(
   const shadeMap = occlusion.getTextureNode();
 
   const toView = uniform(camera.projectionMatrixInverse);
+  const toClip = uniform(camera.projectionMatrix);
   const toWorld = uniform(camera.matrixWorld);
+  const sunView = uniform(new THREE.Vector3(0.6, 0.6, 0.5).normalize());
+  const contactStrength = uniform(0.56);
   const low = uniform(bounds.min);
   const high = uniform(bounds.max);
+  const updateSun = (dir: THREE.Vector3) => {
+    sunView.value.copy(dir).transformDirection(camera.matrixWorldInverse).normalize();
+    contactStrength.value = 0.56 * THREE.MathUtils.smoothstep(dir.y, 0.06, 0.22);
+  };
+  updateSun(sunDirectionWorld);
 
   const shaded = Fn(() => {
     const at = uv();
@@ -79,13 +96,13 @@ function createContactShade(
     const outside = length(max(vec3(0), max(low.sub(world), world.sub(high))));
     amount.mulAssign(float(1).sub(smoothstep(0, CONTACT_RADIUS, outside)));
 
+    // Compute screen-space normal unconditionally before branching (WGSL uniform control flow safety).
+    const normal = getNormalFromDepth(at, depth.value as unknown as Node, toView).toVar();
+    const texel = vec2(1).div(convert(textureSize(shadeMap, int(0)), 'vec2') as Node<'vec2'>).toVar();
     const shade = float(1).toVar();
+    const contactHit = float(0).toVar();
     If(amount.greaterThan(0.004), () => {
       // GTAONode leaves grain. Sixteen filtered reads, 1.5 texels apart, average a square of 6 × 6 texels of it.
-      // A read counts where it lies on the same plane, so the shade does not cross an edge. All of them keep a small
-      // share: at a silhouette the rebuilt normal can be wrong, and that one pixel would turn black by itself.
-      const normal = getNormalFromDepth(at, depth.value as unknown as Node, toView).toVar();
-      const texel = vec2(1).div(convert(textureSize(shadeMap, int(0)), 'vec2') as Node<'vec2'>).toVar();
       const reach = length(here).mul(0.002).add(0.1).toVar();
       const total = shadeMap.level(float(0)).r.mul(0.5).toVar();
       const weight = float(0.5).toVar();
@@ -99,40 +116,123 @@ function createContactShade(
         }
       }
       shade.assign(total.div(weight));
+
+      // Phase 6: 6-step view-space screen-space contact shadow raymarch toward the sun (0.45 m reach, explicit level 0).
+      const stepLen = 0.45 / 6.0;
+      const dist = here.z.negate();
+      If(dist.greaterThan(0.3).and(dist.lessThan(95.0)), () => {
+        for (let s = 1; s <= 6; s++) {
+          const rayP = here.add(sunView.mul(stepLen * s));
+          const rayClip = toClip.mul(vec4(rayP, 1.0));
+          const rayUv = rayClip.xy.div(max(rayClip.w, float(1e-5))).mul(0.5).add(0.5);
+          const inBounds = rayUv.x.greaterThan(0.0).and(rayUv.x.lessThan(1.0)).and(rayUv.y.greaterThan(0.0)).and(rayUv.y.lessThan(1.0));
+          If(inBounds, () => {
+            const sampleD = texture(depth.value, rayUv, 0).r;
+            const occP = getViewPosition(rayUv, sampleD, toView);
+            const dz = occP.z.sub(rayP.z);
+            const bias = float(0.028).add(dist.mul(0.0018));
+            If(sampleD.lessThan(0.9999).and(dz.greaterThan(bias)).and(dz.lessThan(0.42)), () => {
+              contactHit.assign(max(contactHit, float(1.0 - (s - 1) / 6.5)));
+            });
+          });
+        }
+      });
     });
     // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
-    return color.rgb.mul(mix(vec3(1), pow(vec3(shade), vec3(0.90, 1.0, 1.08)), amount));
+    const aoCol = mix(vec3(1), pow(vec3(shade), vec3(0.90, 1.0, 1.08)), amount);
+    const sunFade = float(1.0).sub(smoothstep(1.2, 2.5, light));
+    const csMul = mix(float(1.0), float(0.44), contactHit.mul(contactStrength).mul(sunFade));
+    return color.rgb.mul(aoCol).mul(csMul);
   })();
-  return { occlusion, shaded };
+  return { occlusion, shaded, updateSun };
 }
 
 function createPostProcessing(
   renderer: WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3,
+  sunLight?: THREE.DirectionalLight,
 ) {
-  function createPipeline(withContact: boolean) {
-    const scenePass = pass(scene, camera, { samples: 4 });
+  const defaultSunDir = new THREE.Vector3(1, 0.3, 0).normalize();
+  function createPipeline(withContact: boolean, withUltra: boolean) {
+    // TRAANode requires MSAA disabled (samples: 0) with MRT velocity buffer on Ultra; High/Medium keep 4x MSAA + FXAA.
+    const scenePass = pass(scene, camera, { samples: withUltra ? 0 : 4 });
+    if (withUltra) scenePass.setMRT(mrt({ output, velocity }));
     const rawColor = scenePass.getTextureNode('output');
     // Match WebGL2's outgoingLight clamp (0..64) so specular/vertex-color spikes never blow up bloom.
     const safeColor = vec4(clamp(rawColor.rgb, vec3(0.0), vec3(64.0)), rawColor.a);
+    const contact = withContact ? createContactShade(scenePass, safeColor, camera, contactBounds, defaultSunDir) : null;
+    const baseRgb = contact?.shaded ?? safeColor.rgb;
+    const depthTex = scenePass.getTextureNode('depth');
+    let ssgiNode: ReturnType<typeof ssgi> | null = null;
+    let ssrNode: ReturnType<typeof ssr> | null = null;
+    let godraysNode: ReturnType<typeof godrays> | null = null;
+    let litRgb: Node<'vec3'> = baseRgb;
+    if (withUltra) {
+      const normalFromDepth = getNormalFromDepth(uv(), depthTex.value as unknown as Node, uniform(camera.projectionMatrixInverse));
+      // Multi-bounce Screen-Space Global Illumination (color bleed across Sanctuary gold & Azarah limestone).
+      ssgiNode = ssgi(safeColor, depthTex, normalFromDepth, camera);
+      ssgiNode.resolutionScale = 0.5;
+      ssgiNode.sliceCount.value = 2;
+      ssgiNode.stepCount.value = 8;
+      ssgiNode.giIntensity.value = 0.75;
+      ssgiNode.aoIntensity.value = 0.55;
+      ssgiNode.radius.value = 4.2;
+      ssgiNode.useTemporalFiltering = true;
+      const giRgb = clamp(baseRgb.mul(ssgiNode.getAONode()).add(ssgiNode.getGINode().mul(0.65)), vec3(0.0), vec3(64.0));
+      ssrNode = ssr(vec4(giRgb, 1.0), depthTex, normalFromDepth, {
+        camera,
+        reflectNonMetals: true,
+        stochastic: true,
+      });
+      ssrNode.resolutionScale = 0.5;
+      ssrNode.quality.value = 0.5;
+      ssrNode.maxDistance.value = 32;
+      ssrNode.intensity.value = 0.38;
+      const ssrRgb = (convert(ssrNode, 'vec4') as Node<'vec4'>);
+      litRgb = mix(giRgb, ssrRgb.rgb, clamp(ssrRgb.a, 0.0, 0.45));
+    }
+    if (withContact && sunLight) {
+      godraysNode = godrays(depthTex, camera, sunLight);
+      godraysNode.resolutionScale = 0.5;
+      godraysNode.raymarchSteps.value = 32;
+      godraysNode.density.value = 0.35;
+      godraysNode.maxDensity.value = 0.28;
+      const gr = (convert(godraysNode.getTextureNode(), 'vec4') as Node<'vec4'>);
+      litRgb = litRgb.add(clamp(gr.rgb, vec3(0.0), vec3(0.28)));
+    }
     // Contact shade has faded out where a pixel is bright enough to bloom, so the glow can read the plain colour.
     const glow = bloom(safeColor);
     glow.smoothWidth.value = 0.9;
-    const contact = withContact ? createContactShade(scenePass, safeColor, camera, contactBounds) : null;
-    // The picture is opaque. The output pass multiplies by alpha, so the alpha of the last surface must not reach it.
-    const picture = (contact?.shaded ?? safeColor.rgb).add((convert(glow, 'vec4') as Node<'vec4'>).rgb);
-    // FXAA compares display-space luminance. Convert once, before its intermediate texture.
+    // Subtle linear HDR filmic color grade & optical vignette matching WebGL2 FilmicGradePass.
+    const preGrade = litRgb.add((convert(glow, 'vec4') as Node<'vec4'>).rgb);
+    const lifted = pow(max(preGrade.div(0.18), vec3(1e-5)), vec3(1.04)).mul(0.18);
+    const graded0 = mix(preGrade, lifted, float(0.45));
+    const lumaG = dot(graded0, vec3(0.2126, 0.7152, 0.0722));
+    const shadowW = float(1.0).sub(smoothstep(0.02, 0.25, lumaG));
+    const edge = uv().sub(0.5).mul(2.0);
+    const vig = float(1.0).sub(smoothstep(0.45, 1.48, dot(edge, edge)).mul(0.11));
+    const picture = graded0.mul(mix(vec3(1.0), vec3(1.02, 0.99, 0.96), shadowW.mul(0.35))).mul(vig);
+    // Display-space anti-aliasing: TRAANode temporal reprojection on Ultra, FXAA on High/Medium.
     const display = renderOutput(vec4(picture, 1), renderer.toneMapping, renderer.outputColorSpace);
-    const aa = fxaa(display);
+    const aa = withUltra
+      ? traa(display, depthTex, scenePass.getTextureNode('velocity'), camera)
+      : fxaa(display);
     const pipeline = new RenderPipeline(renderer, aa);
     pipeline.outputColorTransform = false;
     return {
       glow,
       occlusion: contact?.occlusion ?? null,
+      updateSun: contact?.updateSun ?? null,
+      ssrNode,
+      ssgiNode,
+      godraysNode,
       pipeline,
       dispose() {
         pipeline.dispose();
-        aa.textureNode.dispose();
+        if ('textureNode' in aa && aa.textureNode) (aa.textureNode as { dispose(): void }).dispose();
         aa.dispose();
+        godraysNode?.dispose();
+        ssrNode?.dispose();
+        ssgiNode?.dispose();
         contact?.occlusion.dispose();
         glow.dispose();
         scenePass.dispose();
@@ -150,14 +250,21 @@ function createPostProcessing(
   };
   return {
     /** Cheap enough for every frame. The targets are only rebuilt when an effect is switched on or off. */
-    setEffects({ bloom: light, contactShade }: PostEffects) {
-      const next: PipelineMode = contactShade.enabled ? 'bloom+ao' : light.enabled ? 'bloom' : 'none';
+    setEffects({ bloom: light, contactShade, sunDirection, ssr: useSsr }: PostEffects) {
+      const next: PipelineMode = contactShade.enabled && useSsr
+        ? 'bloom+ao+ssr'
+        : contactShade.enabled
+          ? 'bloom+ao'
+          : light.enabled
+            ? 'bloom'
+            : 'none';
       if (next !== mode) {
         release();
-        if (next !== 'none') effects = createPipeline(next === 'bloom+ao');
+        if (next !== 'none') effects = createPipeline(next !== 'bloom', next === 'bloom+ao+ssr');
         mode = next;
       }
       if (!effects) return;
+      if (sunDirection) effects.updateSun?.(sunDirection);
       const { glow, occlusion } = effects;
       // A strength of 0 keeps the pipeline. Daylight blends pass through it, and a rebuild there would stall a frame.
       glow.strength.value = light.enabled ? light.strength : 0;

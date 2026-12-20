@@ -3795,7 +3795,9 @@ async function boot(): Promise<Temple> {
   };
 
   const setQuality = (quality: QualityPreset): void => {
+    const wasFast = engine.quality === 'low' || engine.quality === 'ultra_low';
     engine.setQuality(quality);
+    if (wasFast && quality !== 'low' && quality !== 'ultra_low') engine.bakeInteriorReflection();
     persistQuality(quality);
     if (quality !== 'ultra_low') {
       void ensureSkinMaps();
@@ -4986,6 +4988,7 @@ async function boot(): Promise<Temple> {
   if (deterministic) await Promise.allSettled([fonts, document.fonts.ready]);
   started = true;
   settle();
+  engine.bakeInteriorReflection();
   draw(deterministic);
   syncLoaderLanguage = (next) => setLanguage(next);
   /** Once, for a first visit. A choice that opens an activity of its own leaves it for the next visit. */

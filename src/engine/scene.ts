@@ -14,15 +14,17 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, animationVisible, createSunbeamGeometry,
-  createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
+  GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, animationVisible,
+  createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
+import { disposeSharedDetailMaps } from '../materials/photoTextures';
+import { setDevirReflectionEnvMap, setInteriorReflectionEnvMap } from '../builders/templeArchitecture';
 import { applyBoxUV, createMaterialLibrary, getRendererMaxTextureSize } from '../materials/textures';
 import type { MaterialLibrary, MaterialQuality } from '../materials/textures';
 import type {
@@ -124,7 +126,16 @@ patchChunk('lights_fragment_begin', 'IncidentLight directLight;', `IncidentLight
   // The floor of these rooms is golden too. Upright gold mirrors it, so it must not look like a black pit.
   float tbLow = 1.0 - smoothstep( - 0.75, 0.0, dot( tbMirror, viewMatrix[ 1 ].xyz ) );`);
 patchChunk('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );',
-  'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor ) + tbRoomDiffuse;');
+  `vec3 irradiance = getAmbientLightIrradiance( ambientLightColor ) + tbRoomDiffuse;
+  // Phase 6: anti-solar warm Jerusalem limestone multi-bounce radiosity (fills shadowed colonnades/arches warmly).
+  #if ( NUM_DIR_LIGHTS > 0 )
+    vec3 tbBounceW = normalize( ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz );
+    vec3 tbSunDirW = normalize( ( vec4( directionalLights[ 0 ].direction, 0.0 ) * viewMatrix ).xyz );
+    vec3 tbAntiHoriz = normalize( vec3( - tbSunDirW.x, - 0.18, - tbSunDirW.z ) + vec3( 1e-4, 0.0, 0.0 ) );
+    float tbBounceAmt = max( 0.0, dot( tbBounceW, tbAntiHoriz ) * 0.5 + 0.5 ) * ( 1.0 - abs( tbBounceW.y ) * 0.32 );
+    float tbSunScale = min( dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ), 5.5 );
+    irradiance += vec3( 1.0, 0.84, 0.62 ) * ( tbBounceAmt * tbSunScale * 0.072 );
+  #endif`);
 patchChunk('lights_fragment_begin', 'vec3 radiance = vec3( 0.0 );', 'vec3 radiance = tbRoomGloss;');
 
 /**
@@ -196,22 +207,18 @@ patchChunk('aomap_fragment',
   'reflectedLight.indirectSpecular *= tbHollow( computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness ), material.specularColorBlended );');
 
 /**
- * three.js reads the shadow map at five points and turns them by another angle in every pixel. Without a filter over
- * time, that leaves a grid of dots in each soft edge. A tent of three by three texels is smooth from pixel to pixel,
- * and it needs only four reads (Castaño, "Shadow Mapping Summary", 2013).
+ * Phase 6: 12-tap Vogel-disk Poisson PCF filter rotated per pixel via interleaved gradient noise
+ * with gentle radius scaling so shadow bases stay razor-sharp and wide courtyard penumbras stay smooth.
  */
-patchChunk('shadowmap_pars_fragment', /vec2 texelSize = [\s\S]*?\) \* 0\.2;/, `vec2 tbAt = shadowCoord.xy * shadowMapSize;
-        vec2 tbBase = floor( tbAt + 0.5 );
-        vec2 tbPart = tbAt + 0.5 - tbBase;
-        vec2 tbLess = 3.0 - 2.0 * tbPart, tbMore = 1.0 + 2.0 * tbPart;
-        vec2 tbNear = ( tbBase - 1.5 + ( 2.0 - tbPart ) / tbLess ) / shadowMapSize;
-        vec2 tbFar = ( tbBase + 0.5 + tbPart / tbMore ) / shadowMapSize;
-        shadow = 0.0625 * (
-          tbLess.x * tbLess.y * texture( shadowMap, vec3( tbNear, shadowCoord.z ) ) +
-          tbMore.x * tbLess.y * texture( shadowMap, vec3( tbFar.x, tbNear.y, shadowCoord.z ) ) +
-          tbLess.x * tbMore.y * texture( shadowMap, vec3( tbNear.x, tbFar.y, shadowCoord.z ) ) +
-          tbMore.x * tbMore.y * texture( shadowMap, vec3( tbFar, shadowCoord.z ) )
-        );`);
+patchChunk('shadowmap_pars_fragment', /vec2 texelSize = [\s\S]*?\) \* 0\.2;/, `vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+        vec2 radius = ( shadowRadius * 1.15 ) * texelSize;
+        float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+        shadow = 0.0;
+        for ( int sIdx = 0; sIdx < 12; sIdx ++ ) {
+          vec2 sOff = vogelDiskSample( sIdx, 12, phi ) * radius;
+          shadow += texture( shadowMap, vec3( shadowCoord.xy + sOff, shadowCoord.z ) );
+        }
+        shadow *= ( 1.0 / 12.0 );`);
 
 /**
  * Beaten sheets are never quite flat. Broad waves, longer than the hammer marks in the textures, bend what the
@@ -620,16 +627,25 @@ void main() {
     float lit = clamp((0.46 + 0.54 * back * back) * (1.2 - density * 0.45) + (hair - 0.5) * 0.35, 0.0, 1.0) * reached;
     col = mix(col, mix(uCloudShade, uCloudLit, lit) * (1.0 + silver * 0.7), clamp(density * 0.9, 0.0, 0.82));
 
+    // Phase 6.5: 5-step volumetric cumulus optical-depth march with Beer-Lambert transmittance & powder-sugar multi-scatter.
     vec2 q = wind * (d.xz / (d.y + 0.07)) * 0.62 + vec2(uTime * 0.0030, uTime * 0.0011);
     float field = smoothstep(0.44, 0.66, tbFbm2(q * 0.34 + 57.0));
     if (field > 0.0) {
-      float puff = tbFbm2(q * 1.55 + warp * 0.35);
-      float toSun = tbFbm2((q + sunward * 0.16) * 1.55 + warp * 0.35);
-      float heap = smoothstep(0.50, 0.72, puff) * field * min(uClouds * 1.15, 1.0);
+      float baseNoise = tbFbm2(q * 1.55 + warp * 0.35);
+      float heap = smoothstep(0.48, 0.72, baseNoise) * field * min(uClouds * 1.15, 1.0);
       heap *= smoothstep(0.02, 0.10, d.y) * (1.0 - smoothstep(0.34, 0.62, d.y));
-      float shade = clamp(0.50 + (puff - toSun) * 3.4 + 0.26 * back, 0.0, 1.0) * reached;
-      vec3 body = mix(uCloudShade * 1.06, uCloudLit, shade) * (1.0 + silver * (1.0 - heap) * 1.2);
-      col = mix(col, body, clamp(heap * 0.86, 0.0, 0.86));
+      float tau = 0.0;
+      for (int cs = 1; cs <= 5; cs++) {
+        float stepT = float(cs) * 0.048;
+        float sN = tbFbm2((q + sunward * stepT) * 1.55 + warp * 0.35);
+        tau += max(0.0, sN - 0.45) * 0.68;
+      }
+      float trans = exp(-tau * 1.45);
+      float powder = 1.0 - exp(-tau * 2.2);
+      float phase = hg(cosGlow, 0.78) * 0.65 + hg(cosGlow, -0.22) * 0.35;
+      float scatter = clamp(trans * (0.48 + 0.52 * powder) + back * 0.28 + phase * 0.22, 0.0, 1.35) * reached;
+      vec3 body = mix(uCloudShade * 1.04, uCloudLit, clamp(scatter, 0.0, 1.0)) * (1.0 + silver * (1.0 - heap) * 1.15 + max(0.0, scatter - 1.0) * 0.35);
+      col = mix(col, body, clamp(heap * 0.88, 0.0, 0.88));
     }
     col = mix(col, horizon, (1.0 - smoothstep(0.012, 0.16, d.y)) * 0.45);
   }
@@ -1332,6 +1348,8 @@ function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): T
     shader.uniforms.uAerialBlend = aerial.uAerialBlend;
     shader.uniforms.uAerialNearRect = aerial.uAerialNearRect;
     shader.uniforms.uAerialWideRect = aerial.uAerialWideRect;
+    shader.uniforms.uJudeanRock = SHARED_DETAIL_MAPS.judeanRockDetail;
+    shader.uniforms.uDetailReady = SHARED_DETAIL_MAPS.ready;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
@@ -1342,7 +1360,9 @@ uniform sampler2D uAerialNear;
 uniform sampler2D uAerialWide;
 uniform float uAerialBlend;
 uniform vec4 uAerialNearRect;
-uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
+uniform vec4 uAerialWideRect;
+uniform sampler2D uJudeanRock;
+uniform float uDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
           for (int i = 0; i < 3; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
@@ -1428,6 +1448,13 @@ uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
           float tbGrit = 1.0 + (tbMicro - 0.5) * mix(0.22, 0.30, tbSteep) * tbClose;
           float tbLedge = 1.0 - (1.0 - tbStrataBand) * 0.16 * tbSteep * tbClose;
           diffuseColor.rgb *= tbGrit * tbLedge;
+          // Phase 6: triplanar photographic Judean rock & terra rossa detail within 220 m.
+          if (uDetailReady > 0.5) {
+            vec3 tbRockDet = texture2D(uJudeanRock, vTbWorld.yz * 0.18).rgb * tbW.x
+                           + texture2D(uJudeanRock, vTbWorld.xz * 0.18).rgb * tbW.y
+                           + texture2D(uJudeanRock, vTbWorld.xy * 0.18).rgb * tbW.z;
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, tbRockDet, 0.55), tbClose * (1.0 - uAerialBlend * 0.55));
+          }
         }`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         vec3 tbNw = tbN;
@@ -1474,6 +1501,7 @@ function createFoliageMaterial(
   const material = new THREE.MeshStandardMaterial({
     name: allowDiscard ? 'hillside-detail' : 'hillside-opaque',
     vertexColors: true, roughness: 0.9, metalness: 0,
+    side: allowDiscard ? THREE.DoubleSide : THREE.FrontSide,
   });
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
@@ -1481,6 +1509,7 @@ function createFoliageMaterial(
     shader.uniforms.uHerodClear = herodClear;
     shader.uniforms.uModernUrban = modernUrban;
     shader.uniforms.uBroadWallClear = broadWallClear;
+    shader.uniforms.uSunDirection = sky.uSunDirection;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aLeaf;
@@ -1509,7 +1538,7 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
           }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}`)
+      .replace('#include <common>', `#include <common>\nvarying float vLeaf;\nvarying vec3 vTbWorld;\nuniform vec3 uSunDirection;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}`)
       .replace('#include <color_fragment>', allowDiscard ? /* glsl */ `#include <color_fragment>
         float tbLeafNoise = tbTexNoise3(vTbWorld * 5.5) * 0.6 + tbTexNoise3(vTbWorld * 13.0) * 0.4;
         // Leaves merge with distance: less contrast, and the pale light that passes between them.
@@ -1535,6 +1564,12 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
             vec2 tbJitXY = tbTexNoise3Pair(vTbWorld * 7.0);
             vec3 tbJit = vec3(tbJitXY, tbTexNoise3(vTbWorld * 7.0 + 41.0)) - 0.5;
             normal = normalize(normal + tbJit * 1.5);
+          }`)
+        .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+          {
+            vec3 tbViewW = normalize(vTbWorld - cameraPosition + vec3(0.0, 0.0, 1e-6));
+            float tbBacklit = pow(max(dot(tbViewW, uSunDirection), 0.0), 3.0) * vLeaf * 0.22;
+            totalEmissiveRadiance += diffuseColor.rgb * tbBacklit;
           }`)
         .replace('#include <opaque_fragment>', 'if (tbDiscardLeaf) discard;\n#include <opaque_fragment>');
     }
@@ -1599,6 +1634,21 @@ function oliveGeometry(detail: number): THREE.BufferGeometry {
     g.translate(x, y, z);
     parts.push(tint(g, [0.070, 0.082, 0.050], [0.255, 0.284, 0.184], 1));
   });
+  if (detail > 0) {
+    // Organic crossed double-sided foliage branch-cluster cards breaking up sphere silhouettes (amended Article VI §3).
+    const cardOffsets: readonly [number, number, number, number, number, number][] = [
+      [0.95, 3.3, 0.55, 0.45, 2.2, 1.55],
+      [-0.85, 3.25, -0.45, 1.72, 2.1, 1.5],
+      [0.15, 3.85, -0.2, 0.98, 2.0, 1.4],
+    ];
+    for (const [cx, cy, cz, ry, cw, ch] of cardOffsets) {
+      const card = new THREE.PlaneGeometry(cw, ch);
+      card.rotateY(ry);
+      card.translate(cx, cy, cz);
+      smoothNormalsFromCentre(card, 2.9);
+      parts.push(tint(card, [0.16, 0.19, 0.12], [0.30, 0.33, 0.21], 1));
+    }
+  }
   const trunk = new THREE.CylinderGeometry(0.20, 0.46, 2.6, detail > 0 ? 8 : 5, detail > 0 ? 3 : 1);
   roughen(trunk, 0.22, 1.9, 8);
   trunk.translate(0, 1.2, 0);
@@ -1625,10 +1675,20 @@ function cypressGeometry(detail: number): THREE.BufferGeometry {
   body.computeVertexNormals();
   const trunk = new THREE.CylinderGeometry(0.14, 0.22, 1.4, 6, 1);
   trunk.translate(0, 0.5, 0);
-  return mergeGeometries([
+  const cParts: THREE.BufferGeometry[] = [
     tint(body, [0.042, 0.055, 0.032], [0.118, 0.148, 0.080], 1),
     tint(trunk, [0.12, 0.085, 0.06], [0.16, 0.12, 0.085], 0),
-  ])!;
+  ];
+  if (detail > 0) {
+    for (const ry of [0.25, 1.82]) {
+      const frond = new THREE.PlaneGeometry(2.35, 7.6);
+      frond.rotateY(ry);
+      frond.translate(0, 6.0, 0);
+      smoothNormalsFromCentre(frond, 5.2);
+      cParts.push(tint(frond, [0.06, 0.075, 0.042], [0.15, 0.18, 0.10], 1));
+    }
+  }
+  return mergeGeometries(cParts)!;
 }
 
 function farOliveGeometry(): THREE.BufferGeometry {
@@ -2429,8 +2489,8 @@ interface Beam {
   aim(sun: THREE.Vector3): number;
 }
 
-const USE_AGX = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tm') === 'agx';
-const AGX_EXPOSURE_SCALE = 1.15;
+const USE_AGX = typeof location === 'undefined' || new URLSearchParams(location.search).get('tm') !== 'aces';
+const AGX_EXPOSURE_SCALE = 1.12;
 const HERODIAN_SHADOW_MIN = new THREE.Vector3(-186, APPROACH_LEVEL, -254);
 const HERODIAN_SHADOW_MAX = new THREE.Vector3(152, 109 * AMAH + 1, 264);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -2535,20 +2595,170 @@ function isFiligreeNonContact(object: THREE.Object3D): boolean {
  *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
  *  - The noise is seeded, so the same moment always gives the same picture.
  */
+/** Lightweight radial screen-space volumetric god-rays reusing ContactShadePass depthTexture (zero extra draws). */
+class GodraysPass extends Pass {
+  private readonly mat = new THREE.ShaderMaterial({
+    name: 'volumetric-godrays',
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      tDiffuse: { value: null },
+      tDepth: { value: null },
+      uSunScreenUv: { value: new THREE.Vector2(0.5, 0.7) },
+      uSunColor: { value: new THREE.Color(1.0, 0.9, 0.72) },
+      uStrength: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse, tDepth;
+      uniform vec2 uSunScreenUv;
+      uniform vec3 uSunColor;
+      uniform float uStrength;
+      float tbIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+      void main() {
+        vec4 base = texture2D(tDiffuse, vUv);
+        if (uStrength <= 0.002) {
+          gl_FragColor = base;
+          return;
+        }
+        vec2 delta = (uSunScreenUv - vUv) * (0.72 / 16.0);
+        float jitter = tbIgn(gl_FragCoord.xy);
+        vec2 sUv = vUv + delta * jitter;
+        float decay = 1.0;
+        float shaft = 0.0;
+        for (int i = 0; i < 16; i++) {
+          if (sUv.x >= 0.0 && sUv.x <= 1.0 && sUv.y >= 0.0 && sUv.y <= 1.0) {
+            float d = texture2D(tDepth, sUv).r;
+            shaft += step(0.9995, d) * decay;
+          }
+          sUv += delta;
+          decay *= 0.90;
+        }
+        float radial = min(shaft * (uStrength / 8.0), 0.24);
+        gl_FragColor = vec4(base.rgb + uSunColor * radial, base.a);
+      }`,
+  });
+  private readonly quad = new FullScreenQuad(this.mat);
+  private readonly sunDirWorld = new THREE.Vector3(1, 0.3, 0).normalize();
+  private readonly sunColor = new THREE.Color(1.0, 0.9, 0.72);
+  private readonly tmpWorld = new THREE.Vector3();
+  private readonly tmpFwd = new THREE.Vector3();
+  private baseStrength = 0.22;
+  private readonly contact: ContactShadePass;
+  private readonly cam: THREE.PerspectiveCamera;
+
+  constructor(contact: ContactShadePass, camera: THREE.PerspectiveCamera) {
+    super();
+    this.contact = contact;
+    this.cam = camera;
+  }
+
+  setSun(dir: THREE.Vector3, color: THREE.Color, strength = 0.22): void {
+    this.sunDirWorld.copy(dir).normalize();
+    this.sunColor.copy(color);
+    this.baseStrength = strength;
+  }
+
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+    this.mat.uniforms.tDiffuse!.value = readBuffer.texture;
+    this.mat.uniforms.tDepth!.value = this.contact.depthTexture;
+    this.cam.getWorldDirection(this.tmpFwd);
+    const facing = this.tmpFwd.dot(this.sunDirWorld);
+    this.tmpWorld.copy(this.cam.position).addScaledVector(this.sunDirWorld, 1000).project(this.cam);
+    (this.mat.uniforms.uSunScreenUv!.value as THREE.Vector2).set(this.tmpWorld.x * 0.5 + 0.5, this.tmpWorld.y * 0.5 + 0.5);
+    (this.mat.uniforms.uSunColor!.value as THREE.Color).copy(this.sunColor);
+    const elevFade = THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.04, 0.22);
+    const faceFade = THREE.MathUtils.smoothstep(facing, 0.05, 0.35);
+    const offEdge = Math.max(Math.abs(this.tmpWorld.x), Math.abs(this.tmpWorld.y));
+    const edgeFade = 1 - THREE.MathUtils.smoothstep(offEdge, 0.85, 2.4);
+    this.mat.uniforms.uStrength!.value = this.baseStrength * elevFade * faceFade * edgeFade;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.quad.render(renderer);
+  }
+
+  override dispose(): void {
+    this.quad.dispose();
+    this.mat.dispose();
+  }
+}
+
+/** Subtle linear HDR filmic color grade & optical vignette (disabled on low/ultra_low and VR). */
+class FilmicGradePass extends Pass {
+  private readonly mat = new THREE.ShaderMaterial({
+    name: 'filmic-grade',
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      tDiffuse: { value: null },
+      uVignette: { value: 0.11 },
+      uContrast: { value: 1.04 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform float uVignette, uContrast;
+      void main() {
+        vec4 c = texture2D(tDiffuse, vUv);
+        vec3 col = max(c.rgb, vec3(0.0));
+        // Gentle filmic micro-contrast pivot around middle grey (0.18) with subtle warm shadow depth.
+        vec3 lifted = pow(max(col / 0.18, vec3(1e-5)), vec3(uContrast)) * 0.18;
+        col = mix(col, lifted, 0.45);
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        float shadowW = 1.0 - smoothstep(0.02, 0.25, luma);
+        col *= mix(vec3(1.0), vec3(1.02, 0.99, 0.96), shadowW * 0.35);
+        vec2 edge = (vUv - 0.5) * 2.0;
+        float vig = 1.0 - uVignette * smoothstep(0.45, 1.48, dot(edge, edge));
+        gl_FragColor = vec4(col * vig, c.a);
+      }`,
+  });
+  private readonly quad = new FullScreenQuad(this.mat);
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+    this.mat.uniforms.tDiffuse!.value = readBuffer.texture;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.quad.render(renderer);
+  }
+  override dispose(): void {
+    this.quad.dispose();
+    this.mat.dispose();
+  }
+}
+
 class ContactShadePass extends GTAOPass {
   private readonly shade = new THREE.ShaderMaterial({
     name: 'contact-shade',
     depthTest: false,
     depthWrite: false,
     blending: THREE.NoBlending,
-    uniforms: { tDiffuse: { value: null }, tShade: { value: null }, uAmount: { value: 1 } },
+    uniforms: {
+      tDiffuse: { value: null },
+      tShade: { value: null },
+      tDepth: { value: null },
+      uAmount: { value: 1 },
+      uContactShadow: { value: 0.56 },
+      uSunViewDir: { value: new THREE.Vector3(0.6, 0.6, 0.5).normalize() },
+      uProj: { value: new THREE.Matrix4() },
+      uInvProj: { value: new THREE.Matrix4() },
+    },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
-      uniform sampler2D tDiffuse, tShade;
-      uniform float uAmount;
+      uniform sampler2D tDiffuse, tShade, tDepth;
+      uniform float uAmount, uContactShadow;
+      uniform vec3 uSunViewDir;
+      uniform mat4 uProj, uInvProj;
+      vec3 tbViewPos(vec2 uvCoord, float depthVal) {
+        vec4 clip = vec4(uvCoord * 2.0 - 1.0, depthVal * 2.0 - 1.0, 1.0);
+        vec4 view = uInvProj * clip;
+        return view.xyz / max(view.w, 1e-5);
+      }
       void main() {
         vec4 c = texture2D(tDiffuse, vUv);
         float ao = texture2D(tShade, vUv).r;
@@ -2556,6 +2766,32 @@ class ContactShadePass extends GTAOPass {
         float k = uAmount * (1.0 - 0.45 * smoothstep(0.35, 1.2, light)) * (1.0 - smoothstep(1.2, 2.6, light));
         // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
         vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
+        // Phase 6: 6-step view-space screen-space contact shadow raymarch toward the sun (0.45 m reach, 0 extra draws).
+        float cDepth = texture2D(tDepth, vUv).r;
+        float contactHit = 0.0;
+        if (uContactShadow > 0.01 && cDepth < 0.9999 && light < 2.2) {
+          vec3 pHere = tbViewPos(vUv, cDepth);
+          float dist = -pHere.z;
+          if (dist > 0.3 && dist < 95.0) {
+            float stepLen = 0.45 / 6.0;
+            for (int s = 1; s <= 6; s++) {
+              vec3 rayP = pHere + uSunViewDir * (stepLen * float(s));
+              vec4 rayClip = uProj * vec4(rayP, 1.0);
+              vec2 rayUv = rayClip.xy / max(rayClip.w, 1e-5) * 0.5 + 0.5;
+              if (rayUv.x <= 0.0 || rayUv.x >= 1.0 || rayUv.y <= 0.0 || rayUv.y >= 1.0) break;
+              float sampleD = texture2D(tDepth, rayUv).r;
+              if (sampleD >= 0.9999) continue;
+              vec3 occP = tbViewPos(rayUv, sampleD);
+              float dz = occP.z - rayP.z;
+              float bias = 0.028 + dist * 0.0018;
+              if (dz > bias && dz < 0.42) {
+                contactHit = max(contactHit, 1.0 - float(s - 1) / 6.5);
+              }
+            }
+          }
+        }
+        float sunFade = 1.0 - smoothstep(1.2, 2.5, light);
+        shade *= mix(1.0, 0.44, contactHit * uContactShadow * sunFade);
         gl_FragColor = vec4(c.rgb * shade, c.a);
       }`,
   });
@@ -2570,8 +2806,14 @@ class ContactShadePass extends GTAOPass {
   private readonly tmpCamPos = new THREE.Vector3();
   private readonly tmpObjPos = new THREE.Vector3();
   private readonly tmpSphere = new THREE.Sphere();
+  private readonly tmpSunView = new THREE.Vector3();
+  private readonly sunDirWorld = new THREE.Vector3(1, 0.3, 0).normalize();
   private transparentsDirty = true;
   private resolutionScale = 0.5;
+
+  setSunDirection(dir: THREE.Vector3): void {
+    this.sunDirWorld.copy(dir).normalize();
+  }
 
   setResolutionScale(scale: number): void {
     this.resolutionScale = scale;
@@ -2772,6 +3014,12 @@ class ContactShadePass extends GTAOPass {
     }
     this.shade.uniforms.tDiffuse!.value = readBuffer.texture;
     this.shade.uniforms.tShade!.value = this.gtaoMap;
+    this.shade.uniforms.tDepth!.value = this.depthTexture;
+    (this.shade.uniforms.uProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrix);
+    (this.shade.uniforms.uInvProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
+    this.tmpSunView.copy(this.sunDirWorld).transformDirection(this.camera.matrixWorldInverse).normalize();
+    (this.shade.uniforms.uSunViewDir!.value as THREE.Vector3).copy(this.tmpSunView);
+    this.shade.uniforms.uContactShadow!.value = 0.56 * THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.06, 0.22);
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.screen.render(renderer);
   }
@@ -3037,6 +3285,8 @@ export class TempleEngine {
   /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets (WebGL2). */
   readonly contactShade: GTAOPass | null;
   private readonly contactPass: ContactShadePass | null;
+  private readonly godrays: GodraysPass | null;
+  private readonly filmicGrade: FilmicGradePass | null;
   readonly materials: MaterialLibrary;
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
@@ -3082,6 +3332,14 @@ export class TempleEngine {
   private lastSkyBakeTime = -1e9;
   private readonly sky: ReturnType<typeof createSkyDome>;
   private readonly pmrem: THREE.PMREMGenerator | null;
+  private interiorCubeTarget: THREE.WebGLCubeRenderTarget | null = null;
+  private interiorCubeCamera: THREE.CubeCamera | null = null;
+  private interiorPmrem: THREE.WebGLRenderTarget | null = null;
+  private devirPmrem: THREE.WebGLRenderTarget | null = null;
+  private interiorBakedOnce = false;
+  private targetExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+  private currentExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+  private exposureSnapped = false;
   private readonly environments = new Map<SolarKey | number, { texture: THREE.Texture; dispose(): void }>();
   private environmentKey: SolarKey | number = 'tamid_morning';
   private environmentLight = PRESETS.tamid_morning;
@@ -3190,6 +3448,17 @@ export class TempleEngine {
       }, { signal });
       domElement.addEventListener('webglcontextrestored', () => {
         this.contextLost = false;
+        const rebakeInterior = this.interiorBakedOnce;
+        this.interiorBakedOnce = false;
+        setInteriorReflectionEnvMap(null);
+        setDevirReflectionEnvMap(null);
+        this.interiorPmrem?.dispose();
+        this.interiorPmrem = null;
+        this.devirPmrem?.dispose();
+        this.devirPmrem = null;
+        this.interiorCubeTarget?.dispose();
+        this.interiorCubeTarget = null;
+        this.interiorCubeCamera = null;
         this.visibility.bindShadowMap(this.renderer);
         this.sun.shadow.map?.dispose();
         this.sun.shadow.map = null;
@@ -3197,6 +3466,7 @@ export class TempleEngine {
         this.resetEnvironments();
         this.visibility.invalidateShadows();
         this.render();
+        if (rebakeInterior) this.bakeInteriorReflection();
       }, { signal });
     }
 
@@ -3251,10 +3521,8 @@ export class TempleEngine {
         groundAerialUniforms: this.terrain?.aerialUniforms ?? null,
         terrainClearUniforms: this.terrain?.clearUniforms ?? null,
       });
-      this.webgpuPost = this.webgpu.createPostProcessing(this.scene, this.camera, CONTACT_BOX);
     } else {
       this.tslBridge = null;
-      this.webgpuPost = null;
     }
 
     this.receive(this.scene);
@@ -3268,6 +3536,7 @@ export class TempleEngine {
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.08;
     this.scene.add(this.sun, this.sun.target);
+    this.webgpuPost = this.webgpu ? this.webgpu.createPostProcessing(this.scene, this.camera, CONTACT_BOX, this.sun) : null;
     this.hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.2);
     this.scene.add(this.hemisphere);
 
@@ -3285,6 +3554,8 @@ export class TempleEngine {
       this.composer = null;
       this.contactPass = null;
       this.contactShade = null;
+      this.godrays = null;
+      this.filmicGrade = null;
       this.output = null;
       this.fxaa = null;
       this.bloom = {
@@ -3301,6 +3572,8 @@ export class TempleEngine {
       this.contactPass = new ContactShadePass(this.scene, this.camera);
       this.contactShade = this.contactPass;
       this.composer.addPass(this.contactPass);
+      this.godrays = new GodraysPass(this.contactPass, this.camera);
+      this.composer.addPass(this.godrays);
       this.bloom = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.25, 0.55, 2.4);
       if (targetFormat!.type === THREE.UnsignedByteType) {
         for (const buffer of [this.bloom.renderTargetBright, ...this.bloom.renderTargetsHorizontal,
@@ -3318,6 +3591,8 @@ export class TempleEngine {
       // again, so that the halo keeps the width that it has at full size.
       HALF_BLOOM.forEach((share, i) => this.bloom.bloomTintColors[i]!.setScalar(share));
       this.composer.addPass(this.bloom);
+      this.filmicGrade = new FilmicGradePass();
+      this.composer.addPass(this.filmicGrade);
       this.output = new OutputPass();
       this.composer.addPass(this.output);
       // Filter contrast after tone mapping. EffectComposer supplies physical pixel dimensions.
@@ -3381,6 +3656,7 @@ export class TempleEngine {
       this.contactPass.invalidateTransparents();
       if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
     }
+    if (this.godrays) this.godrays.enabled = q.contactSamples > 0;
     this.resize(...this.fixedSize);
   }
 
@@ -3399,6 +3675,8 @@ export class TempleEngine {
         samples: contactSamples,
         resolutionScale: this.qualityPreset === 'ultra' ? 0.75 : 0.5,
       },
+      sunDirection: this.skyUniforms.uSunDirection.value,
+      ssr: !stereo && this.qualityPreset === 'ultra',
     });
   }
 
@@ -3564,6 +3842,60 @@ export class TempleEngine {
     this.pruneRoomLights();
     for (const light of this.roomLights.keys()) this.lightRoom(light);
     this.setInterior(this.interior);
+    this.contactPass?.setSunDirection(u.uSunDirection.value);
+    this.godrays?.setSun(u.uSunDirection.value, this.sun.color, 0.22);
+    if (this.interiorBakedOnce) this.bakeInteriorReflection();
+  }
+
+  /**
+   * Bake a live HDR CubeCamera -> PMREM reflection cubemap inside the Sanctuary once (zero per-frame cost),
+   * replacing the static procedural goldenRoom fallback on all interior gilded surfaces (including brushed inFloor).
+   */
+  bakeInteriorReflection(position?: THREE.Vector3Like): boolean {
+    if (this.disposed || this.contextLost || this.webgpu || !this.pmrem || isFastPreset(this.qualityPreset)) return false;
+    if (!this.interiorCubeTarget || !this.interiorCubeCamera) {
+      this.interiorCubeTarget = new THREE.WebGLCubeRenderTarget(256, {
+        type: THREE.HalfFloatType,
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        magFilter: THREE.LinearFilter,
+      });
+      this.interiorCubeCamera = new THREE.CubeCamera(0.3, 120, this.interiorCubeTarget);
+      this.interiorCubeCamera.name = 'sanctuary-interior-probe';
+    }
+    const px = position?.x ?? -44 * AMAH;
+    const py = position?.y ?? 10 * AMAH + 3.2;
+    const pz = position?.z ?? 0;
+    this.interiorCubeCamera.position.set(px, py, pz);
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
+    const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = false;
+    try {
+      this.interiorCubeCamera.update(this.renderer, this.scene);
+      const nextPmrem = this.pmrem.fromCubemap(this.interiorCubeTarget.texture);
+      this.interiorPmrem?.dispose();
+      this.interiorPmrem = nextPmrem;
+      setInteriorReflectionEnvMap(nextPmrem.texture);
+      if (!position) {
+        // Bake a second dedicated Kodesh HaKodashim (Devir) probe reflecting the Aron & Paroches accurately.
+        this.interiorCubeCamera.position.set(-124 * AMAH, 10 * AMAH + 3.2, 0);
+        this.interiorCubeCamera.update(this.renderer, this.scene);
+        const nextDevir = this.pmrem.fromCubemap(this.interiorCubeTarget.texture);
+        this.devirPmrem?.dispose();
+        this.devirPmrem = nextDevir;
+        setDevirReflectionEnvMap(nextDevir.texture);
+      }
+      this.interiorBakedOnce = true;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
+      this.renderer.shadowMap.autoUpdate = prevShadowAuto;
+      this.renderer.shadowMap.needsUpdate = prevShadowNeeds;
+    }
   }
 
   /**
@@ -3577,7 +3909,12 @@ export class TempleEngine {
     const dim = lerp(1, 0.34, this.interior);
     this.scene.environmentIntensity = p.environment * dim;
     this.hemisphere.intensity = p.hemisphere * dim;
-    this.renderer.toneMappingExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+    this.targetExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+    if (!this.exposureSnapped || isCapture()) {
+      this.currentExposure = this.targetExposure;
+      this.renderer.toneMappingExposure = this.currentExposure;
+      this.exposureSnapped = true;
+    }
   }
 
   /** Add a fire, flame or incense effect to the scene and keep it in step with time and light. */
@@ -3886,6 +4223,27 @@ export class TempleEngine {
    */
   update(_dt: number, elapsed: number): void {
     this.skyUniforms.uTime.value = elapsed;
+    // Update the 3-slot shared dynamic firelight pool (zero extra PointLight constructors).
+    const lamp = this.atmosphere.lampGlow;
+    const fireGain = 0.28 + 1.55 * lamp;
+    const posArr = SHARED_FIRE_LIGHTS.uPos.value;
+    const colArr = SHARED_FIRE_LIGHTS.uCol.value;
+    posArr[0]!.set(7 * AMAH, 13.8 * AMAH, 0);
+    posArr[1]!.set(-8 * AMAH, 13.8 * AMAH, 8 * AMAH);
+    posArr[2]!.set(-7 * AMAH, 13.8 * AMAH, -7 * AMAH);
+    const f0 = 0.88 + 0.12 * Math.sin(elapsed * 5.7) * Math.cos(elapsed * 3.1);
+    const f1 = 0.88 + 0.12 * Math.sin(elapsed * 5.7 + 2.1) * Math.cos(elapsed * 3.1 + 1.4);
+    const f2 = 0.88 + 0.12 * Math.sin(elapsed * 5.7 + 4.2) * Math.cos(elapsed * 3.1 + 2.8);
+    colArr[0]!.set(2.2 * fireGain * f0, 0.85 * fireGain * f0, 0.18 * fireGain * f0);
+    colArr[1]!.set(1.3 * fireGain * f1, 0.48 * fireGain * f1, 0.10 * fireGain * f1);
+    colArr[2]!.set(1.15 * fireGain * f2, 0.42 * fireGain * f2, 0.09 * fireGain * f2);
+    // Smooth log-space eye adaptation in live sessions (deterministic captures snap immediately).
+    if (!isCapture() && Math.abs(this.currentExposure - this.targetExposure) > 1e-4) {
+      const logCur = Math.log(Math.max(this.currentExposure, 1e-3));
+      const logDst = Math.log(Math.max(this.targetExposure, 1e-3));
+      this.currentExposure = Math.exp(lerp(logCur, logDst, 0.09));
+      this.renderer.toneMappingExposure = this.currentExposure;
+    }
     // Gently refresh cached cloud sky every 6.0 s in live mode (or whenever time changes in exact capture) instead of every frame.
     if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0) {
       this.skyDirty = true;
@@ -4119,6 +4477,16 @@ export class TempleEngine {
     for (const env of this.environments.values()) env.dispose();
     this.environments.clear();
     this.pmrem?.dispose();
+    setInteriorReflectionEnvMap(null);
+    setDevirReflectionEnvMap(null);
+    this.interiorPmrem?.dispose();
+    this.interiorPmrem = null;
+    this.devirPmrem?.dispose();
+    this.devirPmrem = null;
+    this.interiorCubeTarget?.dispose();
+    this.interiorCubeTarget = null;
+    this.interiorCubeCamera = null;
+    disposeSharedDetailMaps();
     this.envRig?.dispose();
     this.skyBaker?.dispose();
     this.envSkyBaker?.dispose();
@@ -4126,7 +4494,9 @@ export class TempleEngine {
     this.sky.material.dispose();
     this.sun.shadow.dispose();
     this.contactShade?.dispose();
+    this.godrays?.dispose();
     this.bloom.dispose();
+    this.filmicGrade?.dispose();
     this.output?.dispose();
     this.fxaa?.dispose();
     this.composer?.dispose();

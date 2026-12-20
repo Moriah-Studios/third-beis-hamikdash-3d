@@ -32,6 +32,7 @@ import {
   plainSheet,
   plainSleeve,
 } from './kohanim';
+import { GLSL_FIRE_LIGHTS, SHARED_FIRE_LIGHTS } from '../materials/shaders';
 
 export type DetailedDress =
   | 'kohen'
@@ -899,9 +900,12 @@ export class HumanAssetBank {
     });
     this.clothMat.defines = { ...this.clothMat.defines, TB_NO_POINT_LIGHTS: '' };
     this.clothMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTbFirePos = SHARED_FIRE_LIGHTS.uPos;
+      shader.uniforms.uTbFireCol = SHARED_FIRE_LIGHTS.uCol;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
+        .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;')
+        .replace('#include <project_vertex>', `#include <project_vertex>\n{\n  vec4 tbHPos = vec4( transformed, 1.0 );\n  #ifdef USE_INSTANCING\n    tbHPos = instanceMatrix * tbHPos;\n  #endif\n  vTbHumanW = ( modelMatrix * tbHPos ).xyz;\n  vTbHumanN = normalize( mat3( modelMatrix ) * objectNormal );\n}`);
       const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
         'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
         /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
@@ -910,20 +914,34 @@ export class HumanAssetBank {
           float tbWrap = max( 0.0, ( tbRawNL + 0.38 ) / 1.38 );
           float tbBand = smoothstep( -0.28, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.38, tbRawNL ) );
           float tbExtra = max( 0.0, tbWrap - dotNL );
-          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.24 + tbExtra * 0.30 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
+          float tbBack = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );
+          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.24 + tbExtra * 0.30 ) + vec3( 0.95, 0.32, 0.16 ) * ( tbBack * 0.16 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
         }`,
       );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vSurf;')
+        .replace('#include <common>', `#include <common>\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\n${GLSL_FIRE_LIGHTS}`)
         .replace('#include <lights_physical_pars_fragment>', physChunk)
         .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
           {
             if ( vSurf > 0.9 ) roughnessFactor = 0.09;
             else if ( vSurf > 0.7 ) roughnessFactor = 0.86;
-            else if ( vSurf > 0.5 ) roughnessFactor = 0.56;
+            else if ( vSurf > 0.5 ) {
+              float tbSkinGrain = sin( vTbHumanW.x * 420.0 ) * cos( vTbHumanW.y * 420.0 + vTbHumanW.z * 380.0 ) * 0.025;
+              roughnessFactor = clamp( 0.56 + tbSkinGrain, 0.44, 0.68 );
+            }
             else if ( vSurf > 0.3 ) roughnessFactor = 0.88;
             else if ( vSurf > 0.1 ) roughnessFactor = 0.44;
-            else roughnessFactor = max( roughnessFactor, 0.80 );
+            else {
+              float tbWeaveGrain = sin( vTbHumanW.x * 160.0 + vTbHumanW.y * 120.0 ) * 0.03;
+              roughnessFactor = max( roughnessFactor + tbWeaveGrain, 0.78 );
+            }
+          }`)
+        .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+          {
+            vec3 tbHView = normalize( cameraPosition - vTbHumanW );
+            vec3 tbFireAdd = tbEvalFireLights( vTbHumanW, normalize( vTbHumanN ), tbHView, diffuseColor.rgb, roughnessFactor );
+            reflectedLight.directDiffuse += tbFireAdd;
+            reflectedLight.directSpecular += tbFireAdd * 0.22;
           }`)
         .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
           {

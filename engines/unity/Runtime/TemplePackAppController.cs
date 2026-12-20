@@ -1843,10 +1843,13 @@ namespace ThirdBeisHaMikdash.EnginePack
         public const float BloomThreshold = 1.15f;
         public const float BloomIntensity = 0.25f;
         public const float BloomScatter = 0.65f;
-        public const float ColorContrast = 6f;
+        public const float SunShaftIntensity = 0.22f;
+        public const float ColorContrast = 8f;
+        public const float VignetteIntensity = 0.14f;
+        public const float VignetteSmoothness = 0.45f;
         public static readonly Color AmbientSky = HexColor(0x94, 0xB6, 0xDC);
-        public static readonly Color AmbientEquator = HexColor(0xDC, 0xCA, 0xAD);
-        public static readonly Color AmbientGround = HexColor(0x9C, 0x88, 0x6C);
+        public static readonly Color AmbientEquator = HexColor(0xE2, 0xCF, 0xB0);
+        public static readonly Color AmbientGround = HexColor(0xA6, 0x90, 0x70);
         public static readonly Color SkyTint = HexColor(0x62, 0x92, 0xCC);
         public static readonly Color SkyGroundTint = HexColor(0xC4, 0xAD, 0x87);
         public static readonly Color LimestoneGround = HexColor(0xB8, 0xA5, 0x85);
@@ -1863,6 +1866,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private const string TonemappingTypeName = "UnityEngine.Rendering.Universal.Tonemapping, " + UniversalAssembly;
         private const string BloomTypeName = "UnityEngine.Rendering.Universal.Bloom, " + UniversalAssembly;
         private const string ColorAdjustmentsTypeName = "UnityEngine.Rendering.Universal.ColorAdjustments, " + UniversalAssembly;
+        private const string VignetteTypeName = "UnityEngine.Rendering.Universal.Vignette, " + UniversalAssembly;
 
         private static bool _warned;
         private static Material _runtimeSky;
@@ -2252,7 +2256,8 @@ namespace ThirdBeisHaMikdash.EnginePack
             Type tonemapping = Type.GetType(TonemappingTypeName);
             Type bloomType = Type.GetType(BloomTypeName);
             Type colorAdjustments = Type.GetType(ColorAdjustmentsTypeName);
-            if (tonemapping == null && bloomType == null && colorAdjustments == null) return null;
+            Type vignetteType = Type.GetType(VignetteTypeName);
+            if (tonemapping == null && bloomType == null && colorAdjustments == null && vignetteType == null) return null;
 
             ScriptableObject profile = ScriptableObject.CreateInstance(profileType);
             profile.name = "TempleVolumeProfile";
@@ -2280,6 +2285,13 @@ namespace ThirdBeisHaMikdash.EnginePack
                 SetParameter(grade, "contrast", ColorContrast);
                 SetParameter(grade, "saturation", 6f);
                 SetParameter(grade, "colorFilter", new Color(1f, 0.975f, 0.94f));
+            }
+
+            if (vignetteType != null)
+            {
+                object vignette = add.Invoke(profile, new object[] { vignetteType, true });
+                SetParameter(vignette, "intensity", VignetteIntensity);
+                SetParameter(vignette, "smoothness", VignetteSmoothness);
             }
             return profile;
         }
