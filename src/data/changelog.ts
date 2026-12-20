@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.17.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Immersive Quiet View, Voice Narration & Standalone Quest VR Performance Upgrade',
+      he: 'תצוגה שקטה וממוקדת, קריינות קולית ושדרוג ביצועים למשקפי מציאות מדומה',
+    },
+    en: [
+      'Minimal Interface mode (enabled by default, switchable anytime in Settings): a floating split top bar keeps only essential controls visible, softly fades peripheral bars while you explore, hides the film timeline during Free Explore and Walk modes, trims hover tooltips to the structure name, collapses the live-hour bar into a single compact pill, and keeps the title card compact until you tap Details.',
+      'Cleaner entry screen and quieter first visit: once the sanctuary finishes loading, the sunlit scene shines clearly behind one primary Enter button and a collapsible menu for starting modes, with a brief welcome message replacing the automatic four-card tutorial (Replay Walkthrough remains in Settings).',
+      'Cinema subtitles and read-aloud voice narration in 3D Stories, Guided Tours, and Interactive Playthroughs: translucent subtitle views keep the sanctuary unobstructed, background ambience ducks gently while narration plays, character labels fade smoothly after each scene opens, and Playthrough dialogue cards include one-tap Listen narration.',
+      'Standalone VR headset optimizations for Meta Quest 2: calibrated stereo detail distances, parented VR crowd culling, lightweight VR shadows and incense ray-marching, automatic standalone render scaling with foveation controls, and crisp mipmapped VR wrist panels.',
+    ],
+    he: [
+      'תצוגה נקייה (פעילה כברירת מחדל וניתנת להחלפה בכל עת בהגדרות): שורת כלים צפה ומפוצלת משאירה רק את הפקדים החיוניים, מעמעמת בעדינות את המסגרת בזמן הסיור, מסתירה את ציר הסרט במצב סיור חופשי והליכה, מקצרת חלוניות ריחוף לשם המבנה בלבד ומצמצמת את כרטיס הכותרת עד ללחיצה על פרטים.',
+      'מסך פתיחה נקי וביקור ראשון שקט: לאחר טעינת המקדש המראה המואר בולט מאחורי כפתור כניסה ראשי אחד ותפריט מתקפל לבחירת מצבים, והודעת ברוכים הבאים קצרה מחליפה את סדרת הכרטיסים האוטומטית (ההדרכה המלאה נשארת זמינה בהגדרות).',
+      'כתוביות קולנוע וקריינות קולית בסיפורים, בסיורים מודרכים ובמסלולי חוויה: תצוגת כתוביות שקופה משאירה את המקדש פתוח, רעשי הרקע נחלשים בעדינות בזמן הקריינות, תוויות דמויות נעלמות בהדרגה ובכרטיסי השיחה נוסף כפתור האזנה.',
+      'שיפורי ביצועים למשקפי מציאות מדומה עצמאיים: כיול מרחקי פירוט לתצוגה סטריאוסקופית, סינון קהל מדויק לתנועת הראש, הצללה ועשן קטורת מותאמים למציאות מדומה, קנה מידה אוטומטי עם בקרת מיקוד ולוח בקרה חד יותר.',
+    ],
+  },
+  {
     version: '1.17.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

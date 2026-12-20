@@ -12763,6 +12763,7 @@ async function main() {
     await checkPass117ShittahCompare(vite);
     await checkSafariMemoryFixes();
     await checkQuest2WebXrPhase1(vite);
+    await checkPass115ImmersiveUi(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13136,6 +13137,112 @@ async function checkQuest2WebXrPhase1(vite) {
     'vrController.ts options tab must expose foveation and ultra_low quality');
   checkInlineHeLiterals(path.join(ROOT, 'src/engine/vrController.ts'));
   console.log('  PASS  Quest 2 WebXR Phase 1 source & bilingual invariants verified');
+}
+
+async function checkPass115ImmersiveUi(vite) {
+  console.log('\nPass #115 Immersive UI, Quiet Entry, Subtitle-First Stories/Tours & Voice Narration');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('let overheardVoices = false;'), 'main.ts must default overheardVoices to false');
+  assert.ok(mainSrc.includes("const IMMERSIVE_UI_KEY = 'beis-hamikdash:immersive_ui';")
+    && mainSrc.includes("storedValue(IMMERSIVE_UI_KEY) !== '0'")
+    && mainSrc.includes('setImmersiveUi'),
+  'main.ts must default immersiveUi to true and persist it');
+  assert.ok((mainSrc.match(/onSpeakingChange\(speaking\)/g) ?? []).length >= 4,
+    'main.ts must wire onSpeakingChange audio ducking across personCard, guidedTour, storyTheater, and playthroughOverlay');
+  assert.ok(mainSrc.includes("hud.toast(t(lang, 'welcomeExploreToast'), 4500)"),
+    'main.ts must show a quiet welcomeExploreToast instead of auto-arming the 4-card walkthrough');
+
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('data-ref="immersiveUi"')
+    && hudSrc.includes('data-ref="cardToggle"')
+    && hudSrc.includes("this.element.dataset.ui = immersiveOn ? 'immersive' : 'full';")
+    && hudSrc.includes('is-chrome-quiet')
+    && hudSrc.includes('window.clearTimeout(this.helpTimer);')
+    && hudSrc.includes('window.clearTimeout(this.chromeIdleTimer);'),
+  'hud.ts missing immersiveUi toggle, cardToggle, data-ui, is-chrome-quiet, or timer cleanup');
+
+  const storySrc = read('src/ui/storyTheater.ts');
+  assert.ok(storySrc.includes("from '../engine/narrator'")
+    && storySrc.includes('let subtitleMode = true;')
+    && storySrc.includes('data-st-voice')
+    && storySrc.includes('data-st-labels')
+    && storySrc.includes("labelsMode: 'brief' | 'on' | 'off' = 'brief'")
+    && storySrc.includes('narrator?.dispose();'),
+  'storyTheater.ts missing createNarrator, subtitleMode default, voice/labels toggles, or disposal');
+
+  const gtSrc = read('src/ui/guidedTourBar.ts');
+  assert.ok(gtSrc.includes('let subtitleMode = true;')
+    && gtSrc.includes('data-gt="captions"')
+    && gtSrc.includes("bar.classList.toggle('is-subtitle', subtitleMode && !compact);")
+    && gtSrc.includes('!showCaptions && readAloud && narrator.canSpeak(lang)'),
+  'guidedTourBar.ts missing subtitleMode default, captions toggle, or voice-unavailable fallback');
+
+  const ptSrc = read('src/ui/playthroughOverlay.ts');
+  assert.ok(ptSrc.includes("from '../engine/narrator'")
+    && ptSrc.includes('data-pt-details')
+    && ptSrc.includes("compass.classList.toggle('show-details', showCompassDetails)")
+    && ptSrc.includes('is-dismissed')
+    && ptSrc.includes('data-pt-speak')
+    && ptSrc.includes('raw.opacity >= 0.55')
+    && ptSrc.includes('narrator?.dispose();')
+    && ptSrc.includes('window.clearTimeout(hintTimer);'),
+  'playthroughOverlay.ts missing narrator, compass details toggle, hint auto-dismiss, callout cap, or cleanup');
+
+  const mainCss = read('src/styles/main.css');
+  assert.ok(mainCss.includes(".hud[data-camera='explore'] .hud-timeline { display: none; }")
+    && mainCss.includes('body.pt-active .hud-top { display: none !important; }')
+    && mainCss.includes(".hud[data-ui='immersive'][data-mode='full']")
+    && mainCss.includes('.story-theater.is-subtitle'),
+  'main.css missing Explore timeline hide, Playthrough hud-top hide, immersive HUD rules, or story subtitle styles');
+
+  const gtCss = read('src/styles/guidedTour.css');
+  assert.ok(gtCss.includes('.guided-tour-bar.is-subtitle')
+    && gtCss.includes('.guided-tour-bar.is-captions-off .gt-caption { display: none; }'),
+  'guidedTour.css missing subtitle mode or captions-off styles');
+
+  for (const rel of [
+    'src/ui/hud.ts',
+    'src/ui/storyTheater.ts',
+    'src/ui/guidedTourBar.ts',
+    'src/ui/playthroughOverlay.ts',
+    'src/main.ts',
+  ]) {
+    checkInlineHeLiterals(path.join(ROOT, rel));
+  }
+
+  const newKeys = ['immersiveUiToggle', 'welcomeExploreToast', 'cardMore', 'cardLess'];
+  for (const locPath of ['src/data/i18n.ts', 'src/data/locales/fr.ts', 'src/data/locales/ru.ts', 'src/data/locales/es.ts']) {
+    const locSrc = read(locPath);
+    for (const k of newKeys) assert.ok(locSrc.includes(k), `${locPath} missing key ${k}`);
+  }
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  for (const [locName, loc] of [['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
+    for (const k of newKeys) {
+      assert.ok(loc.messages[k], `${locName} missing message ${k}`);
+      assert.ok(!/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(loc.messages[k]),
+        `${locName}.${k} contains unhyphenated Divine name`);
+    }
+  }
+
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.17.1');
+  assert.ok(cl, 'changelog.ts missing 1.17.1 entry');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.17.1 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.17.1].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.17.1].title.he');
+  for (let i = 0; i < cl.en.length; i++) {
+    for (const [label, text] of [['EN', cl.en[i]], ['HE', cl.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.17.1 ${label}[${i}]: ${text}`);
+    }
+  }
+  const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 39, `public/sw.js must be >= mikdash-v39 (got ${swVer})`);
+  console.log('  PASS  Pass #115 immersive UI, quiet entry, subtitle-first stories/tours, voice narration & changelog 1.17.1 verified');
 }
 
 main().catch((err) => {

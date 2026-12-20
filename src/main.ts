@@ -118,7 +118,7 @@ import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import { setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
-import { Walkthrough, offersWalkthrough } from './ui/onboarding';
+import { WALKTHROUGH_KEY, Walkthrough, offersWalkthrough } from './ui/onboarding';
 import { SceneInspector } from './ui/sceneInspector';
 import { readingHome, readingShownIn, t } from './ui/sourcesView';
 
@@ -444,6 +444,10 @@ interface LoaderItem {
   readonly title: LoaderText;
   readonly sub: LoaderText;
 }
+interface LoaderMenu {
+  readonly title: LoaderText;
+  readonly sub?: LoaderText;
+}
 
 const LOADER_OPTIONS: Readonly<Record<Exclude<LoaderOptionId, 'featured_story'>, LoaderItem>> = {
   live: {
@@ -476,14 +480,13 @@ const LOADER_OPTIONS: Readonly<Record<Exclude<LoaderOptionId, 'featured_story'>,
   },
 };
 
-const LOADER_MENUS: Readonly<Record<LoaderMenuId, LoaderItem>> = {
+const LOADER_MENUS: Readonly<Record<LoaderMenuId, LoaderMenu>> = {
   play: {
     title: { en: 'Interactive Play', he: 'מסלולי חוויה' },
     sub: { en: 'Step into a role', he: 'להיכנס לתפקיד ולהשתתף' },
   },
   more: {
-    title: { en: 'More Ways to Begin', he: 'דרכים נוספות להתחיל' },
-    sub: { en: '', he: '' },
+    title: { en: 'Explore a Mode', he: 'בחירת מצב התחלה' },
   },
 };
 
@@ -585,27 +588,17 @@ function renderLoaderOptions(): void {
       .join('<i class="loader-depth-break"> · </i>');
   }
   actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${LOADER_TEXT.enter[eff]}</span><small class="loader-enter-sub">${LOADER_TEXT.enterSub[eff]}</small></button>`;
-  // On a narrow screen, what is-wide marks moves into the second menu, where is-narrow marks it.
+  // Collapse secondary launch options behind one quiet toggle so the sunlit 3D Sanctuary stays center stage.
   box.innerHTML = `
-    <div class="loader-quick">
-      ${option('live')}
-      <button type="button" class="loader-opt is-wide" data-loader-menu="play" aria-expanded="false" aria-controls="loader-menu-play">
-        <span class="loader-opt-title">${play.title[eff]}${chevron}</span>
-        <span class="loader-opt-sub">${play.sub[eff]}</span>
-      </button>
-      ${option('keilim_studio', 'is-wide')}
-    </div>
-    <div id="loader-menu-play" class="loader-menu is-wide" role="group" aria-label="${play.title[eff]}" hidden>
-      ${option('oleh_regel')}${option('kohen_payis')}
-    </div>
-    ${featuredBtn}
     <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[eff]}${chevron}</button>
-    <div id="loader-menu-more" class="loader-menu" role="group" aria-label="${LOADER_MENUS.more.title[eff]}" hidden>
-      <div class="loader-play-group is-narrow" role="group" aria-labelledby="loader-play-label">
+    <div id="loader-menu-more" class="loader-menu loader-menu-grid" role="group" aria-label="${LOADER_MENUS.more.title[eff]}" hidden>
+      ${featuredBtn}
+      ${option('live')}
+      ${option('keilim_studio')}
+      <div class="loader-play-group" role="group" aria-labelledby="loader-play-label">
         <p id="loader-play-label" class="loader-play-label">${play.title[eff]}</p>
-        ${option('oleh_regel')}${option('kohen_payis')}
+        <div class="loader-play-row">${option('oleh_regel')}${option('kohen_payis')}</div>
       </div>
-      ${option('keilim_studio', 'is-narrow')}
       ${option('existing_platform')}${option('pilgrims_ascent')}${option('explore')}
     </div>`;
   const licenseEl = document.getElementById('loader-license');
@@ -2987,6 +2980,10 @@ async function boot(): Promise<Temple> {
                     }
                   });
                 },
+                onSpeakingChange(speaking) {
+                  audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
+                  audioEngine?.setDuck('music', speaking ? 0.18 : 1);
+                },
                 onExit() {
                   storyToken++;
                   activeStoryCue = null;
@@ -3183,6 +3180,10 @@ async function boot(): Promise<Temple> {
                 },
                 setSfxEnabled(on) {
                   void setUnifiedSound(on);
+                },
+                onSpeakingChange(speaking) {
+                  audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
+                  audioEngine?.setDuck('music', speaking ? 0.18 : 1);
                 },
                 openSource(sourceId) {
                   hud.openSource(sourceId);
@@ -3864,7 +3865,10 @@ async function boot(): Promise<Temple> {
     engine.visibility.invalidateShadows();
   };
 
-  let overheardVoices = !deterministic;
+  const IMMERSIVE_UI_KEY = 'beis-hamikdash:immersive_ui';
+  const uiParam = params.get('ui');
+  let immersiveUi = uiParam === 'full' ? false : uiParam === 'immersive' ? true : storedValue(IMMERSIVE_UI_KEY) !== '0';
+  let overheardVoices = false;
   let followPersonKey: string | null = null;
   let personCardCtrl: import('./ui/personCard').PersonCardController | undefined;
   let livingPersonasMod: typeof import('./data/livingPersonas') | undefined;
@@ -3926,6 +3930,15 @@ async function boot(): Promise<Temple> {
   const setOverheardVoices = (on: boolean): void => {
     overheardVoices = on;
     if (!on) personCardCtrl?.updateCallouts([], lang);
+    hud.sync();
+  };
+  const setImmersiveUi = (on: boolean): void => {
+    immersiveUi = on;
+    try {
+      window.localStorage.setItem(IMMERSIVE_UI_KEY, on ? '1' : '0');
+    } catch {
+      // Ignore storage restrictions.
+    }
     hud.sync();
   };
 
@@ -4960,6 +4973,7 @@ async function boot(): Promise<Temple> {
       get quality() { return engine.quality; },
       get showPeople() { return showPeople; },
       get overheardVoices() { return overheardVoices; },
+      get immersiveUi() { return immersiveUi; },
       get renderer() { return engine.activeBackend === 'webgpu' ? 'webgpu' : 'webgl'; },
       get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
       get events() { return library; },
@@ -5063,7 +5077,7 @@ async function boot(): Promise<Temple> {
         else compareBar.close();
       }
     },
-    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, shareUrl, viewUrl, setMeasure, templeMeters,
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, setMeasure, templeMeters,
     setRenderer(mode) {
       try {
         if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');
@@ -5333,9 +5347,16 @@ async function boot(): Promise<Temple> {
   engine.bakeInteriorReflection();
   draw(deterministic);
   syncLoaderLanguage = (next) => setLanguage(next);
-  /** Once, for a first visit. A choice that opens an activity of its own leaves it for the next visit. */
+  /** Once, for a first visit: quiet toast instead of an auto-popping 4-card modal. Full walkthrough stays in Settings. */
   const offerWalkthrough = (): void => {
-    if (!startShiur && !keilimUi?.active && !storyTheater?.active && !cutawayOn && !matmoniyosOn && !startTab && offersWalkthrough(params)) openWalkthrough().arm();
+    if (!startShiur && !keilimUi?.active && !storyTheater?.active && !cutawayOn && !matmoniyosOn && !startTab && offersWalkthrough(params)) {
+      try {
+        window.localStorage.setItem(WALKTHROUGH_KEY, 'done');
+      } catch {
+        // Without storage it only shows for this visit.
+      }
+      hud.toast(t(lang, 'welcomeExploreToast'), 4500);
+    }
   };
   const enterExperience = (choice: LoaderChoice): void => {
     document.body.classList.add('is-ready');

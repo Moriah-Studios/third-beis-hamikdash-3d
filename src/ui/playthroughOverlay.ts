@@ -22,6 +22,7 @@ import { baseLang, getLocalizedSource, type Lang } from '../data/i18n';
 import type { SourceEntry } from '../data/sources';
 import { AMAH_STANDARDS, formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { sceneKeysBlocked, type WalkPerspective } from '../cinematic/flythrough';
+import { createNarrator, type Narrator } from '../engine/narrator';
 import type { SfxKind } from '../engine/playthroughSfx';
 import {
   PLAYTHROUGHS,
@@ -105,6 +106,7 @@ export interface PlaythroughHost {
   triggerGesture(gesture: PlayerGestureKind): void;
   playSfx(kind: SfxKind): void;
   setSfxEnabled(on: boolean): void;
+  onSpeakingChange?(speaking: boolean): void;
   openSource(sourceId: string): void;
   teleportToStation?(): void;
   onExit(): void;
@@ -141,6 +143,7 @@ export interface PlaythroughController {
 const ROT_LEFT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M4.5 5.5A5 5 0 1 1 3.4 9.6"/><polyline points="4.5 2.5 4.5 5.8 7.8 5.8"/></svg>';
 const ROT_RIGHT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M11.5 5.5A5 5 0 1 0 12.6 9.6"/><polyline points="11.5 2.5 11.5 5.8 8.2 5.8"/></svg>';
 const CHECK_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>';
+const INFO_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="vertical-align:-2px" aria-hidden="true"><circle cx="8" cy="8" r="6"/><line x1="8" y1="7.2" x2="8" y2="11.2"/><circle cx="8" cy="4.9" r="0.6" fill="currentColor" stroke="none"/></svg>';
 const TARGET_DOT_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex:none"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>';
 const navArrowSvg = (deg: number): string =>
   `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate(${deg}deg);flex:none"><line x1="8" y1="13" x2="8" y2="3.5"/><polyline points="4 7.5 8 3 12 7.5"/></svg>`;
@@ -325,11 +328,83 @@ export function createPlaythroughOverlay(
   let goralStage: 'ready' | 'shaken' | 'drawn' = 'ready';
 
   let toastTimer = 0;
+  let hintTimer = 0;
+  let hintDismissed = false;
+  let showCompassDetails = false;
+  let narrator: Narrator | null = null;
+  const interactive = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deterministic') !== '1';
   let compassDistEl: HTMLElement | null = null;
   let compassAutoBtn: HTMLButtonElement | null = null;
   let lastDistKey = '';
   let lastDistHtml = '';
   let lastPillText = '';
+
+  const stopSpeech = (): void => {
+    if (narrator?.speaking || narrator?.paused) narrator.stop();
+  };
+
+  const dismissHint = (): void => {
+    if (hintDismissed) return;
+    hintDismissed = true;
+    window.clearTimeout(hintTimer);
+    hintTimer = 0;
+    controlsHint.classList.add('is-dismissed');
+  };
+
+  const scheduleHintDismiss = (ms = 5000): void => {
+    if (!interactive || hintDismissed) return;
+    window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(dismissHint, ms);
+  };
+
+  const currentSpokenText = (): string => {
+    if (!spec) return '';
+    const eff = baseLang(lang);
+    if (completed) {
+      return `${current().completion.title[eff]}. ${current().completion.summary[eff]}`;
+    }
+    if (inspectedLandmark && !stationOpen && !openBystander && mode !== 'story') {
+      const loc = getLocalizedSource(inspectedLandmark.id, lang);
+      const title = lang === 'he' ? inspectedLandmark.titleHe : inspectedLandmark.titleEn;
+      return `${title}. ${loc.summary}`;
+    }
+    if (openBystander && !stationOpen && mode !== 'story') {
+      return `${openBystander.name[eff]}. ${openBystander.speech[eff]}`;
+    }
+    if (mode === 'story' || stationOpen) {
+      const { step, interaction: interactMeta } = current();
+      return `${step.title[eff]}. ${mode === 'story' ? step.narrative[eff] : interactMeta.greeting[eff]}`;
+    }
+    return '';
+  };
+
+  const speakBtnHtml = (): string => {
+    const isHe = lang === 'he';
+    const speaking = Boolean(narrator?.speaking);
+    return `<button type="button" class="pt-mini-btn${speaking ? ' is-sfx-on' : ''}" data-pt-speak aria-pressed="${speaking}">${esc(speaking ? (isHe ? 'עצור' : 'Stop') : (isHe ? 'האזנה' : 'Listen'))}</button>`;
+  };
+
+  const toggleSpeak = (): void => {
+    if (!spec) return;
+    if (narrator?.speaking) {
+      stopSpeech();
+      renderCard();
+      return;
+    }
+    const text = currentSpokenText();
+    if (!text) return;
+    narrator ??= createNarrator({
+      onSpeakingChange: (speaking) => {
+        host.onSpeakingChange?.(speaking);
+        if (spec) renderCard();
+      },
+    });
+    narrator.setMuted(false);
+    narrator.speak(text, lang, () => {
+      if (spec) renderCard();
+    });
+    renderCard();
+  };
 
   const clearToast = (): void => {
     window.clearTimeout(toastTimer);
@@ -413,7 +488,9 @@ export function createPlaythroughOverlay(
       return;
     }
     controlsHint.hidden = false;
+    controlsHint.classList.toggle('is-dismissed', hintDismissed);
     const touch = isTouchDevice();
+    if (!hintDismissed) scheduleHintDismiss(5000);
     controlsHint.textContent = lang === 'he'
       ? (mode === 'overhead'
         ? (touch
@@ -519,6 +596,7 @@ export function createPlaythroughOverlay(
           <button type="button" class="pt-mini-btn${sfxOn ? ' is-sfx-on' : ''}" data-pt-sfx aria-pressed="${sfxOn}" title="${isHe ? 'צלילי הליכה ואינטראקציה' : 'Toggle walkthrough sounds'}">
             ${esc(sfxOn ? (isHe ? 'צליל' : 'SFX') : (isHe ? 'מושתק' : 'Muted'))}
           </button>
+          <button type="button" class="pt-mini-btn" data-pt-details aria-expanded="${showCompassDetails}" aria-label="${esc(isHe ? 'לבוש והלכה' : 'Attire & Halachah')}" title="${esc(isHe ? 'לבוש והלכה' : 'Attire & Halachah')}">${INFO_SVG}</button>
         </div>
         <button type="button" class="pt-mini-btn pt-compass-exit" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
       </div>
@@ -527,6 +605,7 @@ export function createPlaythroughOverlay(
         ${badges.length ? `<span class="pt-inv-inline">${badges.map((b) => `<i class="pt-badge">• ${esc(b[eff])}</i>`).join('')}</span>` : ''}
       </div>
     `;
+    compass.classList.toggle('show-details', showCompassDetails);
     compassDistEl = compass.querySelector('[data-pt-dist]');
     compassAutoBtn = compass.querySelector('[data-pt-autowalk]');
     compass.setAttribute('aria-label', step.title[eff]);
@@ -723,6 +802,7 @@ export function createPlaythroughOverlay(
             <span class="pt-progress">${isHe ? 'הושלם' : 'Complete'}</span>
           </div>
           <div class="pt-head-btns">
+            ${speakBtnHtml()}
             ${toggle}
             <button type="button" class="pt-mini-btn" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
           </div>
@@ -751,6 +831,7 @@ export function createPlaythroughOverlay(
             <span class="pt-role">${esc(isHe ? 'סביבת המקדש' : 'Temple Surroundings')}</span>
           </div>
           <div class="pt-head-btns">
+            ${speakBtnHtml()}
             ${toggle}
             <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'סגור' : 'Close')}</button>
           </div>
@@ -776,6 +857,7 @@ export function createPlaythroughOverlay(
             <span class="pt-role">${esc(b.role[eff])}</span>
           </div>
           <div class="pt-head-btns">
+            ${speakBtnHtml()}
             ${toggle}
             <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>
           </div>
@@ -829,6 +911,7 @@ export function createPlaythroughOverlay(
           <span class="pt-progress">${isHe ? `שלב ${stepIdx + 1} מתוך ${total}` : `Step ${stepIdx + 1} / ${total}`}</span>
         </div>
         <div class="pt-head-btns">
+          ${speakBtnHtml()}
           ${toggle}
           ${mode === 'story' ? '' : `<button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>`}
         </div>
@@ -921,6 +1004,7 @@ export function createPlaythroughOverlay(
 
   const enterStep = (idx: number, repositionWalker: boolean): void => {
     if (!spec) return;
+    stopSpeech();
     stepIdx = idx;
     picked = null;
     completed = false;
@@ -935,6 +1019,9 @@ export function createPlaythroughOverlay(
 
   const start = (id: PlaythroughId, eraOverride?: TempleEraId): void => {
     clearToast();
+    stopSpeech();
+    hintDismissed = false;
+    showCompassDetails = false;
     spec = PLAYTHROUGHS[id];
     const meta = PLAYTHROUGH_META[id];
     era = eraOverride && meta.availableEras.includes(eraOverride) ? eraOverride : meta.defaultEra;
@@ -951,6 +1038,9 @@ export function createPlaythroughOverlay(
 
   const close = (): void => {
     clearToast();
+    stopSpeech();
+    window.clearTimeout(hintTimer);
+    hintTimer = 0;
     if (!spec) {
       syncWalkBodyClass();
       return;
@@ -975,6 +1065,7 @@ export function createPlaythroughOverlay(
   const setMode = (next: PlaythroughPlayMode): void => {
     if (next !== 'first_person' && next !== 'overhead' && next !== 'story') return;
     if (next === mode) return;
+    stopSpeech();
     const wasStory = mode === 'story';
     mode = next;
     if (!spec) {
@@ -1006,6 +1097,7 @@ export function createPlaythroughOverlay(
     if (!spec) return;
     const meta = PLAYTHROUGH_META[spec.id];
     if (!meta.availableEras.includes(nextEra) || nextEra === era) return;
+    stopSpeech();
     era = nextEra;
     syncReading();
     refreshSelection();
@@ -1028,6 +1120,7 @@ export function createPlaythroughOverlay(
   };
 
   const dismissDetails = (): void => {
+    stopSpeech();
     stationOpen = false;
     openBystander = null;
     inspectedLandmark = null;
@@ -1187,11 +1280,12 @@ export function createPlaythroughOverlay(
       }
     }
 
-    // Update 3D-to-screen floating speech bubbles above nearby NPCs!
+    // Show at most 1 close-range ambient speech bubble so nearby NPCs feel alive without cluttering the scene.
     const showCallouts = mode !== 'story' && !stationOpen && !completed;
     for (let i = 0; i < calloutEls.length; i++) {
       const el = calloutEls[i]!;
-      const c = showCallouts ? callouts[i] : undefined;
+      const raw = showCallouts && i === 0 ? callouts[0] : undefined;
+      const c = raw && raw.opacity >= 0.55 ? raw : undefined;
       if (!c) {
         el.hidden = true;
         continue;
@@ -1364,6 +1458,13 @@ export function createPlaythroughOverlay(
       return;
     }
     if ('ptToggle' in btn.dataset) { collapsed = !collapsed; renderCard(); return; }
+    if ('ptSpeak' in btn.dataset) { toggleSpeak(); return; }
+    if ('ptDetails' in btn.dataset) {
+      showCompassDetails = !showCompassDetails;
+      compass.classList.toggle('show-details', showCompassDetails);
+      btn.setAttribute('aria-expanded', String(showCompassDetails));
+      return;
+    }
     if (btn.dataset.ptMode) { setMode(btn.dataset.ptMode as PlaythroughPlayMode); return; }
     if ('ptSfx' in btn.dataset) {
       sfxOn = !sfxOn;
@@ -1444,6 +1545,9 @@ export function createPlaythroughOverlay(
       } else close();
       return;
     }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) {
+      dismissHint();
+    }
     if (openBystander || inspectedLandmark) return;
     if (ev.code === 'KeyE' && mode !== 'story' && !stationOpen && !completed && nearestTarget) {
       ev.preventDefault();
@@ -1464,6 +1568,12 @@ export function createPlaythroughOverlay(
     }
   };
   window.addEventListener('keydown', onKeyDown, true);
+  const onPointerDrag = (ev: PointerEvent): void => {
+    if (spec && mode !== 'story' && ev.buttons !== 0 && !(ev.target as Element | null)?.closest?.('.pt-layer')) {
+      dismissHint();
+    }
+  };
+  window.addEventListener('pointermove', onPointerDrag, { passive: true });
 
   const getVrView = (): VRPlaythroughView | null => {
     if (!spec) return null;
@@ -1772,10 +1882,15 @@ export function createPlaythroughOverlay(
     get dialogueOpen() { return stationOpen || openBystander !== null || inspectedLandmark !== null; },
     dispose() {
       window.clearTimeout(toastTimer);
+      window.clearTimeout(hintTimer);
+      stopSpeech();
+      narrator?.dispose();
+      narrator = null;
       if (cardCueRaf) window.cancelAnimationFrame(cardCueRaf);
       card.removeEventListener('scroll', syncCardScrollCue);
       window.removeEventListener('resize', scheduleCardScrollCue);
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('pointermove', onPointerDrag);
       document.body.classList.remove('pt-active', 'has-playthrough-walk');
       wrap.remove();
     },
