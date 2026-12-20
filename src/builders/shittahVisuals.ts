@@ -1344,7 +1344,9 @@ export function buildShittahVisuals(
   const showYesodAllRound = lazyVessel('yesod_all_round', yesodAllRound);
   const showScrollOutside = lazyVessel('sefer_torah_outside', scrollLedge);
 
-  // Lazy elevation comparison band for outerAltarHeight === 'rashi_54' (54 tefachim / 9 amos vs Rambam's 58 tefachim).
+  // Lazy elevation comparison for outerAltarHeight === 'rashi_54': the same ten amos, all counted at six tefachim (Middos 3:1), against
+  // the altar as built, whose Yesod and Karnos are in five-tefach amos (Menachos 98a; Beis HaBechirah 2:6-8). Each datum stands beside
+  // its own counterpart: hearth 54 over 53, and tops of the Karnos 60 over 58. Never the hearth of one against the Karnos of the other.
   // Preserves coalesced altar draw calls, Shitin Vault, Kevesh, colliders, and validateBlueprint(240).
   let altarHeight54: THREE.Group | undefined;
   const showAltarHeight54 = (visible: boolean): void => {
@@ -1352,9 +1354,12 @@ export function buildShittahVisuals(
       const marker = tagSource(new THREE.Group(), 'mizbeach_haolah');
       marker.name = 'outer_altar_height_54';
       const yBase = MIZBEACH_HAOLAH.position[1];
-      const y54 = yBase + 54 / 6; // 9 full amos (Rashi / Ra'avad / Tosafos)
-      const y58 = yBase + 58 / 6; // 9⅔ amos (Rambam incl. 5-tefach karnos)
-      const bandH = y58 - y54; // 4 tefachim = 2/3 amah difference
+      const y53 = MIZBEACH_HAOLAH.topY; // The hearth as built
+      const y54 = yBase + 54 / 6; // The hearth at 9 six-tefach amos
+      const y58 = yBase + 58 / 6; // The Karnos as built
+      const y60 = yBase + 60 / 6; // The Karnos at 10 six-tefach amos
+      const hearthH = y54 - y53; // 1 tefach
+      const keranH = y60 - y58; // 2 tefachim
       const half = MIZBEACH_HAOLAH.widths[2] / 2 + 0.16;
       const barThick = 0.085;
       const barH = 0.095;
@@ -1369,7 +1374,7 @@ export function buildShittahVisuals(
       });
       rimMat.defines = { ...rimMat.defines, TB_NO_POINT_LIGHTS: '' };
       const bandMat = new THREE.MeshStandardMaterial({
-        name: 'Altar 4-tefach height delta',
+        name: 'Altar height delta',
         color: 0xb83728,
         emissive: 0x7c1f16,
         emissiveIntensity: 0.42,
@@ -1381,42 +1386,47 @@ export function buildShittahVisuals(
       });
       bandMat.defines = { ...bandMat.defines, TB_NO_POINT_LIGHTS: '' };
       extraMaterials.push(rimMat, bandMat);
-      // Four outer horizontal datum bars at exactly 54 tefachim (9 amos).
-      for (const s of signs) {
-        const barX = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + barThick, barH, barThick), rimMat);
-        barX.position.set(0, y54, s * half);
-        barX.castShadow = false;
-        marker.add(barX);
-        const barZ = new THREE.Mesh(new THREE.BoxGeometry(barThick, barH, half * 2 - barThick), rimMat);
-        barZ.position.set(s * half, y54, 0);
-        barZ.castShadow = false;
-        marker.add(barZ);
-      }
-      // Four slim FrontSide comparison faces spanning the 4-tefach delta (54 -> 58 tefachim).
-      const stripGeos: [number, number, number, number, number][] = [
-        [half * 2, bandH, 0, half, 0],
-        [half * 2, bandH, 0, -half, Math.PI],
-        [half * 2, bandH, half, 0, Math.PI / 2],
-        [half * 2, bandH, -half, 0, -Math.PI / 2],
-      ];
-      for (const [w, h, px, pz, ry] of stripGeos) {
-        const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bandMat);
-        plane.position.set(px, (y54 + y58) / 2, pz);
-        plane.rotation.y = ry;
-        plane.castShadow = false;
-        plane.renderOrder = 2;
-        plane.raycast = () => undefined;
-        marker.add(plane);
-      }
-      // Four vertical corner plumb brackets framing the exact 4-tefach drop.
-      for (const sx of signs) {
-        for (const sz of signs) {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, bandH + 0.14, 0.11), rimMat);
-          post.position.set(sx * (half + 0.04), (y54 + y58) / 2, sz * (half + 0.04));
-          post.castShadow = false;
-          marker.add(post);
+      const bars: THREE.Matrix4[] = [];
+      const faces: THREE.Matrix4[] = [];
+      const level = new THREE.Quaternion();
+      /** A square frame of four bars about (x, z), `reach` from its middle, with its datum at height `y`. */
+      const rim = (x: number, y: number, z: number, reach: number): void => {
+        for (const s of signs) {
+          bars.push(
+            new THREE.Matrix4().compose(new THREE.Vector3(x, y, z + s * reach), level, new THREE.Vector3(reach * 2 + barThick, barH, barThick)),
+            new THREE.Matrix4().compose(new THREE.Vector3(x + s * reach, y, z), level, new THREE.Vector3(barThick, barH, reach * 2 - barThick)),
+          );
         }
+      };
+      /** Four upright faces about (x, z) that fill the height from `y0` to `y0 + h`. */
+      const gap = (x: number, y0: number, z: number, reach: number, h: number): void => {
+        for (let i = 0; i < 4; i++) {
+          const turn = (i * Math.PI) / 2;
+          faces.push(new THREE.Matrix4().compose(
+            new THREE.Vector3(x + Math.sin(turn) * reach, y0 + h / 2, z + Math.cos(turn) * reach),
+            new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn),
+            new THREE.Vector3(reach * 2, h, 1),
+          ));
+        }
+      };
+      rim(0, y54, 0, half);
+      gap(0, y53, 0, half, hearthH);
+      for (const { position: [x, , z], size } of MIZBEACH_HAOLAH.karnos) {
+        const reach = size[0] / 2 + 0.05;
+        rim(x, y60, z, reach);
+        gap(x, y58, z, reach, keranH);
       }
+      const datum = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), rimMat, bars.length);
+      bars.forEach((at, i) => datum.setMatrixAt(i, at));
+      datum.name = 'altar height datum 54 and 60';
+      datum.castShadow = false;
+      const delta = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), bandMat, faces.length);
+      faces.forEach((at, i) => delta.setMatrixAt(i, at));
+      delta.name = 'altar height delta';
+      delta.castShadow = false;
+      delta.renderOrder = 2;
+      delta.raycast = () => undefined;
+      marker.add(datum, delta);
       marker.scale.setScalar(AMAH);
       altarHeight54 = marker;
       group.add(marker);

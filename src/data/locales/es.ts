@@ -404,7 +404,7 @@ export const LOCALE_ES = {
     },
     raavad_hasagos: {
       name: 'Ra’avad · Hasagot sobre el Rambam',
-      summary: 'Principales glosas del Ra’avad (junto con Rashi y Tosafot) sobre Hiljot Beit HaBejirá y Klei HaMikdash: avnet de lino puro para el Kóhen Hediot, Meíl entero sin aberturas con campanillas dentro de las granadas, Altar exterior de 54 tefajim (9 amot), recipientes del Heijal en la mitad interior, Argamán púrpura real y «Shivtei Yeshurún» con letras luminosas de los Urim y Tumim.',
+      summary: 'Principales glosas del Ra’avad (junto con Rashi y Tosafot) sobre Hiljot Beit HaBejirá y Klei HaMikdash: avnet de lino puro para el Kóhen Hediot, Meíl entero sin aberturas, recipientes del Heijal en la mitad interior y Argamán púrpura real. Para comparar se añaden dos lecturas de otras fuentes: el Altar exterior contado por completo en amot de seis tefajim (54 tefajim hasta el hogar, 60 con los cuernos) y «Shivtei Yeshurún» (Yomá 73b) con las letras luminosas que describe el Rambán.',
     },
     rashi_middos: {
       name: 'Rashi y Middot',
@@ -412,7 +412,7 @@ export const LOCALE_ES = {
     },
     tosefos_yom_tov: {
       name: 'Tosefot Yom Tov · Middot',
-      summary: 'Las medidas de Middot dentro del plano profético. La duda sobre la Amá Traksín conduce a dos cortinas, y el techo alcanza cuarenta amot de altura. El Yesod permanece parcial al este y al sur.',
+      summary: 'Las medidas de Middot dentro del plano profético. La duda sobre la Amá Traksín conduce a dos cortinas, y el techo alcanza cuarenta amot de altura. El Yesod permanece parcial al este y al sur. El Segundo Templo tiene las trece puertas de la Azará según Abba Yosi ben Janán.',
     },
     gra_chazon_ish: {
       name: 'Estudio de medidas · cañas y amot',
@@ -444,7 +444,7 @@ export const LOCALE_ES = {
     },
     ramban_mishkan: {
       name: 'Rambán · Jumash y síntesis del Mishkán',
-      summary: 'Reúne las lecturas del Rambán sobre las tablas del Mishkán ahusadas hasta un dedo (etzba) en la cima y las varas del Arca a lo largo de los extremos cortos de 1½ amá, junto con un Meíl sin abertura, letras luminosas «Shivtei Yeshurún» y pedestal cuadrado de la Menorah.',
+      summary: 'Reúne las lecturas del Rambán: tablas del Mishkán ahusadas hasta un dedo (etzba) en la cima, varas del Arca a lo largo de los lados largos de 2½ amot y letras luminosas en el Joshen. El Meíl del Rambán tiene dos paños y se abre por delante; el modelo muestra los dos paños con aberturas a los lados. La base de la Menorah es la caja con tres patas de Rashi.',
     },
     gra_yechezkel: {
       name: 'Gaón de Vilna · Yejezkel 40–48 y Eliyahu Rabbá',
@@ -461,7 +461,7 @@ export const LOCALE_ES = {
       title: 'Forma del pan de la proposición',
       options: {
         rambam_box: 'Caja abierta',
-        rashi_boat: 'Barca con bordes elevados',
+        rashi_boat: 'Rabí Yojanán · Barca con extremos elevados',
       },
     },
     menorahBranches: {
@@ -648,24 +648,24 @@ export const LOCALE_ES = {
       },
     },
     meilCut: {
-      title: 'Corte y campanillas del Meíl',
+      title: 'Corte del Meíl',
       options: {
-        rambam_split: 'Rambam · Manto abierto, campanillas junto a las granadas',
-        raavad_unsplit: 'Ra’avad y Rashi · Manto entero, campanillas adentro',
+        rambam_split: 'Rambam · Manto dividido en dos paños',
+        raavad_unsplit: 'Ra’avad · Manto entero, sin dividir',
       },
     },
     tzitzLines: {
       title: 'Líneas de inscripción del Tzitz',
       options: {
-        one_line: 'Una línea · «Kodesh LaHashem»',
-        two_lines: 'Dos líneas · «LaHashem» sobre «Kodesh»',
+        two_lines: 'Rambam · Dos líneas, «LaHashem» sobre «Kodesh»',
+        one_line: 'Rabí Eliézer hijo de Rabí Yosi · Una línea, «Kodesh LaHashem»',
       },
     },
     outerAltarHeight: {
       title: 'Altura del Altar exterior',
       options: {
-        rambam_58: 'Rambam · 58 tefajim (amá de 5 tefajim)',
-        rashi_54: 'Ra’avad, Rashi y Tosafot · 54 tefajim (9 amot)',
+        rambam_58: 'Menajot y Rambam · 53 tefajim hasta el hogar, 58 con los cuernos',
+        rashi_54: 'Amot de 6 tefajim · 54 tefajim hasta el hogar, 60 con los cuernos',
       },
     },
     bazichimPlacement: {
@@ -693,7 +693,7 @@ export const LOCALE_ES = {
       title: 'Grabado del Joshen y Urim y Tumim',
       options: {
         rambam_yah_bulging: 'Rambam · «Shivtei Yah» y letras en relieve',
-        rashi_yeshurun_glow: 'Yomá 73b, Rashi y Ra’avad · «Shivtei Yeshurún» y letras luminosas',
+        rashi_yeshurun_glow: 'Rambán · «Shivtei Yeshurún» y letras luminosas',
       },
     },
     menorahEmergency: {
@@ -718,17 +718,17 @@ export const LOCALE_ES = {
       },
     },
     aronPoles: {
-      title: 'Orientación de las varas del Arca (Badim)',
+      title: 'Posición de las varas del Arca (Badim)',
       options: {
-        rashi_long: 'Rashi y R’ Yehudá · Lados largos (2½ amot)',
-        ramban_short: 'Rambán y R’ Meir · Extremos cortos (1½ amá)',
+        rashi_long: 'Rashi · En los extremos cortos (1½ amá), 2½ amot entre las varas',
+        ramban_short: 'Rambán · A lo largo de los lados largos (2½ amot)',
       },
     },
     menorahBase: {
       title: 'Forma de la base de la Menorah (Yérej)',
       options: {
         rambam_tripod: 'Rambam · Trípode de tres patas',
-        rashi_box: 'Rashi · Pedestal en forma de caja',
+        rashi_box: 'Rashi · Caja con tres patas',
       },
     },
     shulchanMisgeres: {

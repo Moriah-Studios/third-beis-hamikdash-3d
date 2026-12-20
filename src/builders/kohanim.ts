@@ -3623,7 +3623,7 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   albedo.height = h;
   const paint = albedo.getContext('2d')!;
   const text = 'קדש לה׳';
-  let currentLines: TzitzLinesOption = 'one_line';
+  let currentLines: TzitzLinesOption = 'two_lines';
   /** The words take 10 cm of the 25 cm around the brow, so a viewer ahead or beside him can read them whole. */
   const write = (c: CanvasRenderingContext2D, lines: TzitzLinesOption, grow = 0): void => {
     c.textAlign = 'center';
@@ -5535,6 +5535,11 @@ class FigureWorkshop {
     const add = ({ material, name, geometry, hem }: GarmentMesh): void => {
       const m = material === 'distant' ? this.distant : material === 'shadow' ? this.caster : this.material(material, look);
       const mesh = new FigureMesh(name, geometry, m, skeleton);
+      // The leather box and straps share one material batch at every detailed LOD.
+      if (material === 'tefillinLeather') {
+        mesh.userData.isKohenGadolTefillin = true;
+        mesh.visible = tefillinAllowed(slot);
+      }
       if (m.transparent) mesh.boundingSphere = (strands ??= mesh.boundingSphere!);
       if (material === 'distant' || material === 'shadow') mesh.castShadow = true;
       if (material === 'shadow') {
@@ -5752,9 +5757,12 @@ class Sculptor {
       add('skull', 'Tzitz', this.make(`tzitz|${tier}`, () => tzitz.plate), 'tzitz');
       add('skull', 'Tzitz rim', this.make(`tzitz-rim|${tier}`, () => tzitz.trim), 'gold');
       add('skull', 'Tzitz ribbons', this.make(`tzitz-ties|${tier}`, () => tzitz.ties), 'wool');
-      const tefillin = buildTefillinShelRosh(detail);
-      add('skull', 'Tefillin shel Rosh', this.make(`tefillin-bayis|${tier}`, () => tefillin.bayis), 'tefillinLeather');
-      add('skull', 'Tefillin straps', this.make(`tefillin-straps|${tier}`, () => tefillin.straps), 'tefillinLeather');
+      // Keep the removable leather out of the single distant mesh and its shadow proxy.
+      if (detail.tier !== FAR.tier) {
+        const tefillin = buildTefillinShelRosh(detail);
+        add('skull', 'Tefillin shel Rosh', this.make(`tefillin-bayis|${tier}`, () => tefillin.bayis), 'tefillinLeather');
+        add('skull', 'Tefillin straps', this.make(`tefillin-straps|${tier}`, () => tefillin.straps), 'tefillinLeather');
+      }
     }
 
     add('body', 'Neck', this.make(`neck|${job.scan}|${id}`, () => {
@@ -6145,9 +6153,9 @@ const CLOUD_BOW: Track = [0, 0, 18, 0];
 const CLOUD_HEAD: Track = [0, 0, 4, 0.04, 9, 0.04, 13, 0, 18, 0];
 
 /** He dips his finger for every stroke: one up and seven down. Yoma 5:3–4. */
-const SPRINKLE_SECONDS = 2.1;
-const DIP: Track = [0, 0, 0.2, 0, 0.65, 1, 0.95, 1, 1.35, 0, SPRINKLE_SECONDS, 0];
-const FLICK: Track = [0, 0, 1.05, 0, 1.4, -1, 1.58, 1, 1.8, 0.8, SPRINKLE_SECONDS, 0];
+const SPRINKLE_SECONDS = 1.5;
+const DIP: Track = [0, 0, 0.14, 0, 0.46, 1, 0.68, 1, 0.96, 0, SPRINKLE_SECONDS, 0];
+const FLICK: Track = [0, 0, 0.75, 0, 1, -1, 1.13, 1, 1.29, 0.8, SPRINKLE_SECONDS, 0];
 
 // The blessing passes from the middle to the right and to the left. At its end they bow.
 const BLESSING_BOW: Track = [0, 0, 13, 0, 14.6, 0.2, 16, 0.2, 17.6, 0, 18, 0];
@@ -6449,22 +6457,21 @@ function animate(f: Figure, t: number): void {
       break;
     }
     case 'sprinkling': {
-      const count = euclideanModulo(Math.floor(t / SPRINKLE_SECONDS), 9);
-      // After the eight strokes he rests for one.
-      const serves = count < 8 ? 1 : 0;
-      const dip = serves * play(DIP, t);
-      const flick = serves * play(FLICK, t);
+      const count = Math.floor(t / SPRINKLE_SECONDS);
+      m.yaw *= 0.2;
+      if (count >= 8) break;
+      const dip = play(DIP, t);
+      const flick = play(FLICK, t);
       const upward = count === 0;
       // Over the bowl, then a stroke up, or one down that is a little lower each time.
       m.rightY = 0.62 * dip;
-      m.rightX = -0.1 * dip + (upward ? -0.42 * Math.max(0, flick) + 0.1 * Math.max(0, -flick) : 0.24 * flick + (flick > 0 ? 0.018 * count : 0));
+      m.rightX = -0.1 * dip + (upward ? -0.42 * Math.max(0, flick) + 0.1 * Math.max(0, -flick) : 0.24 * flick + 0.018 * count * Math.max(0, flick));
       m.handRX = 0.95 * dip + (upward ? -0.6 * Math.max(0, flick) + 0.45 * Math.max(0, -flick) : 0.62 * flick);
       m.leftX = -0.16 * dip;
       m.leftY = -0.06 * dip;
       m.bow = 0.07 * dip + (upward ? -0.05 : 0.05) * Math.max(0, flick);
       m.twist = -0.1 * dip;
       m.pitch += 0.12 * dip - (upward ? 0.16 * Math.max(0, flick) : 0);
-      m.yaw *= 0.2;
       break;
     }
     case 'birchas_kohanim': {
@@ -6831,6 +6838,23 @@ export function updateFigureBounds(figure: THREE.Object3D): void {
   }
 }
 
+// Menachos 36b, Rambam Hilchos Tefillin 4:10. A later LOD upgrade inherits both controllers’ decisions.
+function tefillinAllowed(node: THREE.Object3D | null): boolean {
+  for (; node; node = node.parent) {
+    if (node.userData.sequenceHidesTefillin || node.userData.festivalHidesTefillin) return false;
+  }
+  return true;
+}
+
+export function setKohenGadolTefillinVisible(root: THREE.Object3D, visible: boolean, source: 'sequence' | 'festival' = 'sequence'): void {
+  const key = source === 'festival' ? 'festivalHidesTefillin' : 'sequenceHidesTefillin';
+  if (Boolean(root.userData[key]) === !visible) return;
+  root.userData[key] = !visible;
+  root.traverse((node) => {
+    if (node.userData.isKohenGadolTefillin) node.visible = tefillinAllowed(node);
+  });
+}
+
 /**
  * The same Kohen Gadol as in the Heichal, for another place and time: the sculpted head, beard, hands
  * and feet are shared. `bigdei_zahav` has the eight golden garments. `bigdei_lavan` has the four
@@ -6844,6 +6868,7 @@ export function createKohenGadolFigure(
   pose: Pose = 'incense_offering',
   options?: {
     immediate?: boolean;
+    tefillinVisible?: boolean;
     onHydrated?: (figure: THREE.Group, tier?: number) => void;
     meilCut?: MeilCutOption;
     avnet?: AvnetOption;
@@ -6862,6 +6887,7 @@ export function createKohenGadolFigure(
   const blinkSeed = [...`${mode}|${pose}`].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7) / 97;
   const station = assemble(workshop, role, variant, look, KOHEN_GADOL_HEIGHT, 0, undefined, blinkSeed);
   const { figure, motion } = station;
+  if (options?.tefillinVisible === false) setKohenGadolTefillinVisible(figure, false);
   figure.name = `kohen_gadol_${mode}_${pose}`;
   figure.userData.kohenGadolMats = {
     avnet: wardrobe.avnet,
@@ -7519,7 +7545,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     kohenHedyotAvnet: 'rambam_shaatnez',
     meilCut: 'rambam_split',
     argamanHue: 'rambam_crimson',
-    tzitzLines: 'one_line',
+    tzitzLines: 'two_lines',
     choshenUrimMode: 'rambam_yah_bulging',
   };
   const applyShittahToStation = (station: StationFigure, opts: GarmentShittahOptions): void => {

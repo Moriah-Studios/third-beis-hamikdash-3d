@@ -35,7 +35,7 @@ import { createVolumePlume, setVolumePlumeQuality } from '../materials/volumePlu
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
-import { MEIL_HEMS, Sculpt, createKohenGadolFigure, curve, place, spline, updateFigureBounds } from './kohanim';
+import { MEIL_HEMS, Sculpt, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
 import { buildKorbanosStage } from './korbanosStage';
 import type { KorbanosStage } from './korbanosStage';
@@ -3542,6 +3542,8 @@ export function buildAvodahSequences(
   let scene = third;
   let shown: BuiltKohanim | null = null;
   let last = 0;
+  let hazaosStage = '';
+  let hazaosStart: number | null = null;
   /** When the wool began to turn. null = it has its final colour. */
   let turning: number | null = null;
   const hems = Object.values(MEIL_HEMS).map((name) => ({ name, model: main.getObjectByName(name)! }));
@@ -3584,7 +3586,7 @@ export function buildAvodahSequences(
     if (clearing.length) makeWay();
     people?.update(elapsed);
     if (shown) {
-      shown.update(elapsed);
+      shown.update(hazaosStage ? elapsed - (hazaosStart ?? elapsed) : elapsed);
       // His Me'il follows the reading that is chosen for the main figure.
       for (let i = 0; i < following.length; i++) following[i]!.hem.visible = following[i]!.model.visible;
     }
@@ -3607,6 +3609,7 @@ export function buildAvodahSequences(
       scene.thread?.whiten(smoothstep(share, 0, 1));
       if (share >= 1) turning = null;
     }
+    if (hazaosStage && (hazaosStart === null || elapsed < last)) hazaosStart = elapsed;
     last = elapsed;
     if (current.active) pose(elapsed);
   };
@@ -3650,6 +3653,14 @@ export function buildAvodahSequences(
     people = active ? scene.castFor(state) : null;
     if (people) people.group.visible = true;
     const stage = stageOf(state, era);
+    const sprinkling = active && (stage === 'hazaos_par' || stage === 'hazaos_sair') ? stage : '';
+    if (sprinkling !== hazaosStage) {
+      hazaosStage = sprinkling;
+      hazaosStart = null;
+    }
+    const wearTefillin = !(active && state.sequenceId === 'yom_kippur') && !isHolyDayNow();
+    setKohenGadolTefillinVisible(eraGroup.parent ?? main, wearTefillin);
+    if (shown) setKohenGadolTefillinVisible(shown.group, wearTefillin);
     if (active) scene.congregation.show(assemblyAt(state, stage));
     clearing = active ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];
     following.length = 0;

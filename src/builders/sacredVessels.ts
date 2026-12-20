@@ -1958,16 +1958,26 @@ export function menorahFeet(g: Group, gold: Mat): void {
   });
 }
 
-/** Stepped square-to-octagonal Yerech pedestal base (Rashi & Baraisa d'Meleches HaMishkan). */
+/** The Yerech as Rashi draws it (Shemos 25:31): "like a kind of box, and three legs come out of it downward". */
 export function menorahBoxBase(g: Group, gold: Mat): void {
-  box(g, gold, [0, 0.04, 0], [0.76, 0.08, 0.76], 0.015);
-  box(g, gold, [0, 0.092, 0], [0.64, 0.026, 0.64], 0.008);
-  box(g, gold, [0, 0.145, 0], [0.56, 0.082, 0.56], 0.014);
-  for (const sx of sides) {
-    for (const sz of sides) {
-      box(g, gold, [sx * 0.31, 0.032, sz * 0.31], [0.11, 0.064, 0.11], 0.012);
-    }
-  }
+  box(g, gold, [0, 0.12, 0], [0.64, 0.032, 0.64], 0.008);
+  box(g, gold, [0, 0.163, 0], [0.56, 0.06, 0.56], 0.014);
+  // The legs start within the floor of the box, so no gap shows, and carry it clear of the ground.
+  around(g, 3, (leg) => {
+    tube(
+      leg,
+      gold,
+      [
+        [0, 0.125, 0.2],
+        [0, 0.088, 0.25],
+        [0, 0.052, 0.29],
+        [0, 0.04, 0.315],
+      ],
+      0.044,
+      8,
+    );
+    oval(leg, gold, [0, 0.036, 0.325], [0.066, 0.036, 0.062], 16);
+  });
   const waist = new THREE.CylinderGeometry(0.19, 0.26, 0.10, 8);
   mesh(g, gold, waist, [0, 0.23, 0]);
 }

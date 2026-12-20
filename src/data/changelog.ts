@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.6',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Halachic & Primary-Source Accuracy Pass: Ritual Order, Tefillin, Shabbos Watch, Vessels & Verified Citations',
+      he: 'דיוק הלכתי ומקורות ראשוניים: סדר העבודה, תפילין בחגים, משמר השבת, כלי הקודש ומראי מקומות מדויקים',
+    },
+    en: [
+      'Corrected Yom Kippur and daily service halachic details: the Kohen Gadol now completes all eight blood sprinklings (one upward and seven downward) cleanly per stage, removes Tefillin on Yom Kippur, Shabbos, and Yom Tov while keeping weekday Tefillin intact, and Rosh Chodesh night patrols switch to stationary prelit lamps on Shabbos.',
+      'Aligned interactive walkthroughs and ritual copy with primary sources: the Morning Kohen walkthrough now begins with the first Payis lottery before washing at the Kiyor and taking the Machtah; the Yom Kippur walkthrough dons Bigdei Lavan and recites the first Viduy before the goat lottery; Todah specifies the rabbinic midnight cutoff; and Shabbos afternoon song describes the three-week rotation.',
+      'Fixed 3D vessel and Mishkan geometry and Shittah attributions: tapered Mishkan boards now keep their inner face plumb at ten amos with rings and bars seated on the outer slope; the Rashi Menorah base now rests on three legs; the Tzitz defaults to Rambam’s two-line ruling; and Aron poles, Me’il, Lechem HaPanim, Choshen, Altar height, and Tosefos Yom Tov gate attributions are harmonized across all five languages.',
+      'Audited and corrected primary citations and story accuracy across all 222 source entries: remapped all Aruch HaShulchan Ha’Asid references to the published Kodashim Simanim (1–15 Beis HaBechirah, 16–32 Klei HaMikdash), fixed Pelusin (18 maneh) vs. Hinduin (12 maneh), Birutzei Middos, Sefer HaChinuch #132, Simchas Beis HaSho’evah oil quantities per lampstand, reverent Hebrew naming, and epistemic certainty tiers.',
+    ],
+    he: [
+      'דיוקים בהלכות יום הכיפורים והעבודה היומית: הכהן הגדול משלים כעת את כל שמונה ההזאות (אחת למעלה ושבע למטה) בכל שלב, מסיר תפילין ביום הכיפורים, בשבת וביום טוב תוך שמירתן בימי החול, ומשמר ליל ראש חודש עובר לנרות קבועים שהודלקו מערב שבת.',
+      'התאמת המסלולים האינטראקטיביים וההסברים למקורות: מסלול הכהן בבוקר פותח כעת בפיס הראשון לפני קידוש ידיים ורגליים בכיור ולקיחת המחתה; מסלול יום הכיפורים פותח בלבישת בגדי לבן והווידוי הראשון לפני הגורלות; בקורבן תודה צוין סייג חכמים עד חצות; ובשיר של מנחת שבת פורטה המחזוריות התלת־שבועית.',
+      'תיקון גאומטריית המשכן והכלים וייחוסי השיטות: קרשי המשכן ההולכים ודקים שומרים כעת על פנים אנכיים ברוחב עשר אמות עם טבעות ובריחים מיושרים לשיפוע החיצוני; לרגל המנורה לפי רש״י שלוש רגליים; הציץ נפתח כברירת מחדל בשתי שורות כרמב״ם; ויושרו ייחוסי בדי הארון, המעיל, לחם הפנים, החושן, גובה המזבח ושערי העזרה בכל חמש השפות.',
+      'הגהת מקורות וסיפורים בכל 222 ערכי הספרייה: מופו מחדש כל ציוני ערוך השולחן העתיד לסימני קדשים המודפסים (א׳–ט״ו בית הבחירה, ט״ז–ל״ב כלי המקדש), ותוקנו שווי בגדי פלוסין (שמונה עשר מנה) והינדויין (שנים עשר מנה), בירוצי מדות, ספר החינוך מצווה קל״ב, שיעורי השמן בשמחת בית השואבה, כתיב קדושת השם ודרגות הוודאות.',
+    ],
+  },
+  {
     version: '1.9.5',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

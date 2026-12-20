@@ -92,12 +92,12 @@ export const PLAYTHROUGH_SUMMARIES: readonly PlaythroughSummary[] = [
     id: 'kohen_morning_payis',
     en: {
       title: 'Kohen on Watch: The Morning Payis',
-      subtitle: 'Sanctify hands and feet, study the Payis and offer Ketores',
+      subtitle: 'Cast the first Payis, sanctify hands and feet and offer Ketores',
       badge: '5 Steps · Kohen',
     },
     he: {
       title: 'כהן במשמר — הפיס השחרי',
-      subtitle: 'קידוש ידיים ורגליים, לימוד הפיס והקטרת הקטורת',
+      subtitle: 'עריכת הפיס הראשון, קידוש ידיים ורגליים והקטרת הקטורת',
       badge: '5 שלבים · כהן',
     },
   },
@@ -118,12 +118,12 @@ export const PLAYTHROUGH_SUMMARIES: readonly PlaythroughSummary[] = [
     id: 'yom_kippur_kohen_gadol',
     en: {
       title: 'Yom Kippur: In the Kohen Gadol’s Footsteps',
-      subtitle: 'Draw the lots, enter in white linen and study the sign of the crimson thread',
+      subtitle: 'Change into white linen, draw the lots and study the sign of the crimson thread',
       badge: '4 Steps · Kohen Gadol',
     },
     he: {
       title: 'יום הכיפורים — בעקבות הכהן הגדול',
-      subtitle: 'הטלת הגורלות, הכניסה בבגדי לבן ולימוד על סימן לשון הזהורית',
+      subtitle: 'לבישת בגדי לבן, הטלת הגורלות ולימוד על סימן לשון הזהורית',
       badge: '4 שלבים · כהן גדול',
     },
   },
@@ -357,62 +357,26 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
     era: 'bayis_shlishi',
     title: { en: 'Kohen on Watch: The Morning Payis', he: 'כהן במשמר — הפיס השחרי' },
     subtitle: {
-      en: 'Step into the dawn shift of the Kohanim from the Kiyor to the Golden Incense Altar',
-      he: 'הצטרף אל משמרת הכהנים משעת השחר בכיור ועד מזבח הזהב שבהיכל',
+      en: 'Step into the dawn shift of the Kohanim from the first Payis and the Kiyor to the Golden Incense Altar',
+      he: 'הצטרף אל משמרת הכהנים משעת השחר, מן הפיס הראשון ומן הכיור ועד מזבח הזהב שבהיכל',
     },
     roleBadge: { en: 'Kohen on Watch', he: 'כהן במשמר' },
     completionTitle: { en: 'Morning Avodah Complete!', he: 'עבודת השחרית נשלמה!' },
     completionSummary: {
-      en: 'You sanctified your hands and feet at the Kiyor, won the Payis lottery, cleared Terumas HaDeshen from the Altar, offered the once-in-a-lifetime Ketores inside the gilded Heichal, and blessed Israel from the Ulam steps.',
-      he: 'קידשת ידיים ורגליים בכיור, זכית בפיס, הרמת את תרומת הדשן, זכית בהקטרת הקטורת החד־פעמית בהיכל הזהב וברכת את ישראל ממעלות האולם.',
+      en: 'You won the first Payis, sanctified your hands and feet at the Kiyor, took the silver Machtah up the ramp for Terumas HaDeshen, offered the once-in-a-lifetime Ketores inside the gilded Heichal, and blessed Israel from the Ulam steps.',
+      he: 'זכית בפיס הראשון, קידשת ידיים ורגליים בכיור, נטלת את מחתת הכסף ועלית בכבש לתרומת הדשן, זכית בהקטרת הקטורת החד־פעמית בהיכל הזהב וברכת את ישראל ממעלות האולם.',
     },
     steps: [
       {
-        id: 'kohen_kiyor',
-        title: { en: 'Sanctifying Hands & Feet at the Kiyor', he: 'קידוש ידיים ורגליים בכיור' },
-        location: { en: 'Between the Ulam and the Mizbeach', he: 'בין האולם ולמזבח — ליד הכיור' },
-        narrative: {
-          en: 'Before the first light touches Har HaZeisim, the Memuneh knocks at the chamber. Dressed in your four white linen Bigdei Kehunah, you hurry to the copper Kiyor raised from its cistern by Ben Katin’s wheel (Muchni).',
-          he: 'טרם עלות השחר הממונה מקיש על הפתח. לבוש בארבעת בגדי הכהונה הלבנים אתה ממהר אל כיור הנחושת שהועלה מן הבור במוכני של בן קטין.',
-        },
-        prompt: { en: 'How does a Kohen sanctify hands and feet at the Kiyor?', he: 'כיצד מקדש הכהן את ידיו ורגליו מן הכיור?' },
-        lighting: 'twilight',
-        camera: { pos: [-16, 4 + PILGRIM_EYE, 24], target: [-25, 6, 15], fov: 56 },
-        choices: [
-          {
-            id: 'right_hand_right_foot',
-            label: { en: 'Place right hand over right foot and left hand over left foot simultaneously under the spout', he: 'מניח ידו הימנית על רגלו הימנית וידו השמאלית על רגלו השמאלית ומקדש יחד מן הדד' },
-            correct: true,
-            feedback: {
-              en: 'Exact Mishnah & Gemara! By washing right hand + right foot and left hand + left foot together from the flowing spouts, hands and feet are sanctified in one seamless act.',
-              he: 'מדויק! מניח ידו הימנית על גבי רגלו הימנית וידו השמאלית על גבי רגלו השמאלית ומקדש את שתיהן כאחת ממי הכיור.',
-            },
-            citation: { en: 'Zevachim 19b · Rambam, Bias HaMikdash 5:16', he: 'זבחים י״ט ע״ב · רמב״ם ביאת המקדש ה׳, ט״ז' },
-            sourceId: 'kiyor',
-            badge: { en: 'Kiddush Yadayim', he: 'קידוש ידיים ורגליים' },
-          },
-          {
-            id: 'sit_wash',
-            label: { en: 'Sit on a marble bench and dip your hands directly into the basin', he: 'לשבת על ספסל שיש ולטבול את הידיים בתוך אגן הכיור' },
-            correct: false,
-            feedback: {
-              en: 'Invalid! Avodah and sanctification must be performed standing, using water flowing out of the Kiyor’s spouts — never sitting or dipping directly into the basin.',
-              he: 'פסול! אין מקדשין אלא בעמידה ומן המים היוצאים מן הדדים, ואין יושבין בעזרה.',
-            },
-            citation: { en: 'Zevachim 19b · Yoma 25a', he: 'זבחים י״ט ע״ב · יומא כ״ה ע״א' },
-          },
-        ],
-      },
-      {
         id: 'kohen_payis',
-        title: { en: 'The First Payis — Terumas HaDeshen', he: 'הפיס הראשון — תרומת הדשן' },
-        location: { en: 'Before the Great Mizbeach Ramp', he: 'למרגלות כבש המזבח' },
+        title: { en: 'The First Payis at Lishkas HaGazis', he: 'הפיס הראשון בלשכת הגזית' },
+        location: { en: 'Azarah, by Lishkas HaGazis', he: 'העזרה — סמוך ללשכת הגזית' },
         narrative: {
-          en: 'The Kohanim form a circle to cast the First Payis for Terumas HaDeshen. The Memuneh removes one Kohen’s turban to mark the start and announces a high number.',
-          he: 'הכהנים עומדים במעגל לעריכת הפיס הראשון לתרומת הדשן. הממונה נוטל מצנפת מאחד הכהנים לסימן ומכריז על מספר גדול.',
+          en: 'Before the first light touches Har HaZeisim, the Memuneh knocks at the chamber and bids the Kohanim immerse. The Kohanim who have immersed gather by Lishkas HaGazis and form a circle to cast the First Payis for Terumas HaDeshen. The Memuneh removes one Kohen’s turban to mark the start and announces a high number.',
+          he: 'טרם עלות השחר הממונה מקיש על הפתח ומורה לכהנים לטבול. הכהנים שטבלו מתקבצים סמוך ללשכת הגזית ועומדים במעגל לעריכת הפיס הראשון לתרומת הדשן. הממונה נוטל מצנפת מאחד הכהנים לסימן ומכריז על מספר גדול.',
         },
         prompt: { en: 'How do the Kohanim participate in the Payis count?', he: 'כיצד משתתפים הכהנים במניין הפיס?' },
-        lighting: 'tamid_morning',
+        lighting: 'twilight',
         camera: { pos: [34, 4 + PILGRIM_EYE, 32], target: [8, 12, 0], fov: 56 },
         choices: [
           {
@@ -420,10 +384,10 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
             label: { en: 'Extend one finger (never counting people directly)', he: 'מוציאים אצבע אחת (שאין מונין את ישראל לגולגולתם)' },
             correct: true,
             feedback: {
-              en: 'You won the Payis! Because counting Jews directly is forbidden, each Kohen extends one finger. You take the silver shovel (machtah), ascend the ramp, scoop glowing coals from the inner hearth, and set them at Beis HaDeshen east of the Kevesh.',
-              he: 'זכית בפיס! שאין מונין את ישראל אלא דרך אצבעותיהם. אתה נוטל מחתת כסף, עולה לראש המזבח ונותן גחלים בבית הדשן במזרח הכבש.',
+              en: 'You won the Payis! Because counting Jews directly is forbidden, each Kohen extends one finger. Before you may take the silver shovel (machtah) and ascend the ramp, you must first go to the Kiyor and sanctify your hands and feet.',
+              he: 'זכית בפיס! שאין מונין את ישראל אלא דרך אצבעותיהם. קודם שתיטול את מחתת הכסף ותעלה בכבש עליך ללכת אל הכיור ולקדש ידיים ורגליים.',
             },
-            citation: { en: 'Yoma 22b · Tamid 1:2, 1:4', he: 'יומא כ״ב ע״ב · משנה תמיד א׳, ב׳–ד׳' },
+            citation: { en: 'Yoma 22b, 25a · Tamid 1:2, 1:4', he: 'יומא כ״ב ע״ב, כ״ה ע״א · משנה תמיד א׳, ב׳–ד׳' },
             sourceId: 'mizbeach_haolah',
             badge: { en: 'Terumas HaDeshen', he: 'תרומת הדשן' },
           },
@@ -436,6 +400,42 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
               he: 'מוציאין אחת בלבד! ואם הוציא חולה שתיים אין מונין לו אלא אחת, כדי לשמור על טוהר הפיס.',
             },
             citation: { en: 'Yoma 23a', he: 'יומא כ״ג ע״א' },
+          },
+        ],
+      },
+      {
+        id: 'kohen_kiyor',
+        title: { en: 'Sanctifying Hands & Feet at the Kiyor', he: 'קידוש ידיים ורגליים בכיור' },
+        location: { en: 'Between the Ulam and the Mizbeach', he: 'בין האולם ולמזבח — ליד הכיור' },
+        narrative: {
+          en: 'The Payis fell to you. Dressed in your four white linen Bigdei Kehunah, you hurry to the copper Kiyor raised from its cistern by Ben Katin’s wheel (Muchni). Only after you sanctify your hands and feet may you take the silver Machtah and ascend the ramp for Terumas HaDeshen.',
+          he: 'הפיס נפל עליך. לבוש בארבעת בגדי הכהונה הלבנים אתה ממהר אל כיור הנחושת שהועלה מן הבור במוכני של בן קטין. רק לאחר שתקדש ידיים ורגליים תיטול את מחתת הכסף ותעלה בכבש לתרומת הדשן.',
+        },
+        prompt: { en: 'How does a Kohen sanctify hands and feet at the Kiyor?', he: 'כיצד מקדש הכהן את ידיו ורגליו מן הכיור?' },
+        lighting: 'twilight',
+        camera: { pos: [-16, 4 + PILGRIM_EYE, 24], target: [-25, 6, 15], fov: 56 },
+        choices: [
+          {
+            id: 'right_hand_right_foot',
+            label: { en: 'Place right hand over right foot and left hand over left foot simultaneously under the spout', he: 'מניח ידו הימנית על רגלו הימנית וידו השמאלית על רגלו השמאלית ומקדש יחד מן הדד' },
+            correct: true,
+            feedback: {
+              en: 'Exact Mishnah & Gemara! By washing right hand + right foot and left hand + left foot together from the flowing spouts, hands and feet are sanctified in one seamless act. Now you take the silver shovel (machtah) and ascend the ramp for Terumas HaDeshen.',
+              he: 'מדויק! מניח ידו הימנית על גבי רגלו הימנית וידו השמאלית על גבי רגלו השמאלית ומקדש את שתיהן כאחת ממי הכיור. עתה אתה נוטל את מחתת הכסף ועולה בכבש לתרומת הדשן.',
+            },
+            citation: { en: 'Zevachim 19b · Tamid 1:4 · Rambam, Bias HaMikdash 5:16', he: 'זבחים י״ט ע״ב · משנה תמיד א׳, ד׳ · רמב״ם ביאת המקדש ה׳, ט״ז' },
+            sourceId: 'kiyor',
+            badge: { en: 'Kiddush Yadayim', he: 'קידוש ידיים ורגליים' },
+          },
+          {
+            id: 'sit_wash',
+            label: { en: 'Sit on a marble bench and dip your hands directly into the basin', he: 'לשבת על ספסל שיש ולטבול את הידיים בתוך אגן הכיור' },
+            correct: false,
+            feedback: {
+              en: 'Invalid! Avodah and sanctification must be performed standing, using water flowing out of the Kiyor’s spouts — never sitting or dipping directly into the basin.',
+              he: 'פסול! אין מקדשין אלא בעמידה ומן המים היוצאים מן הדדים, ואין יושבין בעזרה.',
+            },
+            citation: { en: 'Zevachim 19b · Yoma 25a', he: 'זבחים י״ט ע״ב · יומא כ״ה ע״א' },
           },
         ],
       },
@@ -724,17 +724,53 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
     roleBadge: { en: 'Kohen Gadol', he: 'כהן גדול' },
     completionTitle: { en: 'Atonement Sealed — "Tzedekah & Joy!"', he: 'אשרי עין ראתה כל אלה!' },
     completionSummary: {
-      en: 'You drew the golden Goralos, changed into pure white Bigdei Lavan, entered the Kodesh HaKodashim alone with the Ketores cloud over the Even HaShtiyah, and emerged to see the crimson strip turn snow-white.',
-      he: 'הטלת את הגורלות, לבשת בגדי לבן, נכנסת לבדך אל קודש הקודשים עם ענן הקטורת על אבן השתייה, ויצאת בשלום לראות את לשון הזהורית מלבינה כשלג.',
+      en: 'You immersed and changed into pure white Bigdei Lavan, confessed over your bull, drew the golden Goralos, entered the Kodesh HaKodashim alone with the Ketores cloud over the Even HaShtiyah, and emerged to see the crimson strip turn snow-white.',
+      he: 'טבלת ולבשת בגדי לבן, התוודית על פרך, הטלת את הגורלות, נכנסת לבדך אל קודש הקודשים עם ענן הקטורת על אבן השתייה, ויצאת בשלום לראות את לשון הזהורית מלבינה כשלג.',
     },
     steps: [
+      {
+        id: 'yk_bigdei_lavan',
+        title: { en: 'From Bigdei Zahav to Pure White Linen', he: 'מבגדי זהב לבגדי לבן' },
+        location: { en: 'Bein HaUlam VeLaMizbeach', he: 'בין האולם ולמזבח' },
+        narrative: {
+          en: 'The morning Tamid is done. Before the two goats are brought, you immerse behind a linen curtain and remove all eight royal Golden Garments — even the Choshen and Tzitz — dressing only in the four simple white linen Bigdei Lavan. Then you lay both hands on your bull and make the first Viduy for yourself and your household.',
+          he: 'עבודת התמיד של שחר נשלמה. לפני שמביאים את שני השעירים אתה טובל מאחורי סדין של בוץ, פושט את שמונת בגדי הזהב ולובש ארבעה בגדי לבן פשוטים בלבד. אחר כך אתה סומך את שתי ידיך על פרך ומתוודה עליו בעדך ובעד ביתך.',
+        },
+        prompt: { en: 'Why does the Kohen Gadol NEVER wear gold inside the Kodesh HaKodashim?', he: 'מדוע אין הכהן הגדול נכנס לקודש הקודשים בבגדי זהב?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [-29, 16 + PILGRIM_EYE, 6], target: [-51, 56, 0], fov: 62 },
+        choices: [
+          {
+            id: 'no_prosecutor',
+            label: { en: '"Ein kateigor na’aseh saneigor" — gold recalls the Golden Calf and cannot serve as defender inside', he: '״אין קטיגור נעשה סניגור״ — שאין הזהב מזכיר עון העגל לפני ולפנים' },
+            correct: true,
+            feedback: {
+              en: 'Profound truth! Inside the Kodesh HaKodashim the Kohen Gadol stands like a humble servant in pure white linen, never wearing gold that could recall the sin of the Golden Calf.',
+              he: 'עומק עצום! לפני ולפנים נכנס הכהן הגדול בענווה בבגדי לבן טהורים, שלא יזכיר הזהב את חטא העגל.',
+            },
+            citation: { en: 'Vayikra 16:4 · Rosh Hashanah 26a · Yoma 3:6, 3:8', he: 'ויקרא ט״ז, ד׳ · ראש השנה כ״ו ע״א · משנה יומא ג׳, ו׳; ג׳, ח׳' },
+            sourceId: 'kohen_gadol',
+            badge: { en: 'Bigdei Lavan', he: 'בגדי לבן טהורים' },
+          },
+          {
+            id: 'too_heavy',
+            label: { en: 'Simply because the golden garments are too heavy to walk in', he: 'רק מפני שבגדי הזהב כבדים להליכה' },
+            correct: false,
+            feedback: {
+              en: 'The Kohen Gadol wears Bigdei Zahav all day long for the outer services! Inside the Holy of Holies it is specifically because "a prosecutor (gold) cannot become a defender."',
+              he: 'בגדי הזהב נלבשים כל היום בעבודות החוץ! הטעם לבגדי לבן לפני ולפנים הוא ״אין קטיגור נעשה סניגור״.',
+            },
+            citation: { en: 'Rosh Hashanah 26a', he: 'ראש השנה כ״ו ע״א' },
+          },
+        ],
+      },
       {
         id: 'yk_goralos',
         title: { en: 'Drawing the Two Golden Lots (Goralos)', he: 'הגרלת שני השעירים בקלפי' },
         location: { en: 'East of the Azarah Near Sha’ar Nikanor', he: 'מזרח העזרה סמוך לשער ניקנור' },
         narrative: {
-          en: 'Two identical goats stand before you — one to your right, one to your left. You shake the wooden Kalpi (urn) and plunge both hands in at once to draw the two golden lots: "LaHashem" and "LaAzazel".',
-          he: 'שני שעירים שווים במראה, בקומה ובדמים עומדים לימינך ולשמאלך. אתה טורף בקלפי ומעלה בשתי ידיך כאחת את שני הגורלות: ״לה׳״ ו״לעזאזל״.',
+          en: 'Now, in your white linen and after the first Viduy, two identical goats stand before you — one to your right, one to your left. You shake the wooden Kalpi (urn) and plunge both hands in at once to draw the two golden lots: "LaHashem" and "LaAzazel".',
+          he: 'עתה, לבוש בגדי לבן ולאחר הוידוי הראשון, שני שעירים שווים במראה, בקומה ובדמים עומדים לימינך ולשמאלך. אתה טורף בקלפי ומעלה בשתי ידיך כאחת את שני הגורלות: ״לה׳״ ו״לעזאזל״.',
         },
         prompt: { en: 'When the lot "LaHashem" comes up in your right hand, what does the Segan announce?', he: 'כשעולה הגורל ״לה׳״ בימינך, מה אומר הסגן?' },
         lighting: 'tamid_morning',
@@ -762,42 +798,6 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
               he: 'לא! הכהן הגדול מניח את הגורלות על ראשי השעירים וקורא בקול ״לה׳ חטאת״, והעם כורעים ומשתחווים.',
             },
             citation: { en: 'Yoma 4:1–2', he: 'משנה יומא ד׳, א׳–ב׳' },
-          },
-        ],
-      },
-      {
-        id: 'yk_bigdei_lavan',
-        title: { en: 'From Bigdei Zahav to Pure White Linen', he: 'מבגדי זהב לבגדי לבן' },
-        location: { en: 'Bein HaUlam VeLaMizbeach', he: 'בין האולם ולמזבח' },
-        narrative: {
-          en: 'Before entering the Kodesh HaKodashim, you immerse behind a linen curtain and remove all eight royal Golden Garments — even the Choshen and Tzitz — dressing only in the four simple white linen Bigdei Lavan.',
-          he: 'לפני הכניסה אל קודש הקודשים אתה טובל מאחורי סדין של בוץ, פושט את שמונת בגדי הזהב ולובש ארבעה בגדי לבן פשוטים בלבד.',
-        },
-        prompt: { en: 'Why does the Kohen Gadol NEVER wear gold inside the Kodesh HaKodashim?', he: 'מדוע אין הכהן הגדול נכנס לקודש הקודשים בבגדי זהב?' },
-        lighting: 'midday',
-        camera: { pos: [-29, 16 + PILGRIM_EYE, 6], target: [-51, 56, 0], fov: 62 },
-        choices: [
-          {
-            id: 'no_prosecutor',
-            label: { en: '"Ein kateigor na’aseh saneigor" — gold recalls the Golden Calf and cannot serve as defender inside', he: '״אין קטיגור נעשה סניגור״ — שאין הזהב מזכיר עון העגל לפני ולפנים' },
-            correct: true,
-            feedback: {
-              en: 'Profound truth! Inside the Kodesh HaKodashim the Kohen Gadol stands like a humble servant in pure white linen, never wearing gold that could recall the sin of the Golden Calf.',
-              he: 'עומק עצום! לפני ולפנים נכנס הכהן הגדול בענווה בבגדי לבן טהורים, שלא יזכיר הזהב את חטא העגל.',
-            },
-            citation: { en: 'Rosh Hashanah 26a · Yoma 3:6', he: 'ראש השנה כ״ו ע״א · משנה יומא ג׳, ו׳' },
-            sourceId: 'kohen_gadol',
-            badge: { en: 'Bigdei Lavan', he: 'בגדי לבן טהורים' },
-          },
-          {
-            id: 'too_heavy',
-            label: { en: 'Simply because the golden garments are too heavy to walk in', he: 'רק מפני שבגדי הזהב כבדים להליכה' },
-            correct: false,
-            feedback: {
-              en: 'The Kohen Gadol wears Bigdei Zahav all day long for the outer services! Inside the Holy of Holies it is specifically because "a prosecutor (gold) cannot become a defender."',
-              he: 'בגדי הזהב נלבשים כל היום בעבודות החוץ! הטעם לבגדי לבן לפני ולפנים הוא ״אין קטיגור נעשה סניגור״.',
-            },
-            citation: { en: 'Rosh Hashanah 26a', he: 'ראש השנה כ״ו ע״א' },
           },
         ],
       },
@@ -1077,37 +1077,39 @@ export function resolvePlaythroughStep(
 
   if (playthroughId === 'kohen_morning_payis' && !herod) {
     const vessel = first ? bi('Yam Shel Shlomo', 'ים שלמה') : bi('Kiyor', 'הכיור');
-    subtitle = bi(`From the ${vessel.en} to the golden altar`, `מן ${vessel.he} אל מזבח הזהב`);
-    completionSummary = bi(`You sanctified hands and feet at the ${vessel.en}, studied the Payis and the morning Tamid, offered Ketores and blessed Israel.`,
-      `קידשת ידיים ורגליים במי ${vessel.he}, למדת על הפיס ועל תמיד של שחר, הקטרת קטורת ובירכת את ישראל.`);
+    subtitle = bi(`From the first Payis and the ${vessel.en} to the golden altar`, `מן הפיס הראשון ומן ${vessel.he} אל מזבח הזהב`);
+    completionSummary = bi(`You studied the first Payis, sanctified hands and feet at the ${vessel.en}, took the Machtah for Terumas HaDeshen, studied the morning Tamid, offered Ketores and blessed Israel.`,
+      `למדת על הפיס הראשון, קידשת ידיים ורגליים במי ${vessel.he}, נטלת את המחתה לתרומת הדשן, למדת על תמיד של שחר, הקטרת קטורת ובירכת את ישראל.`);
     switch (stepId) {
       case 'kohen_kiyor':
         actorName = vessel;
         location = court;
         if (first) {
           title = bi('Sanctification at Yam Shel Shlomo', 'קידוש ידיים ורגליים בים שלמה');
-          narrative = bi('Twelve bronze oxen carry Yam Shel Shlomo. The Kohanim wash from the Sea. The ten wheeled basins serve to rinse the offerings.',
-            'שנים עשר בקר נחושת נושאים את ים שלמה. הכהנים רוחצים ממימיו ובעשרת הכיורים שעל המכונות רוחצים את מעשה העולה.');
+          narrative = bi('The Payis fell to you. Twelve bronze oxen carry Yam Shel Shlomo. The Kohanim wash from the Sea. The ten wheeled basins serve to rinse the offerings. Only after washing do you take the Machtah for Terumas HaDeshen.',
+            'הפיס נפל עליך. שנים עשר בקר נחושת נושאים את ים שלמה. הכהנים רוחצים ממימיו ובעשרת הכיורים שעל המכונות רוחצים את מעשה העולה. רק לאחר הרחיצה נוטלים את המחתה לתרומת הדשן.');
           prompt = bi('How do you sanctify hands and feet with water from Yam Shel Shlomo?', 'כיצד מקדשים ידיים ורגליים במי ים שלמה?');
           const citation = bi('Melachim I 7:23–26 · Divrei HaYamim II 4:6 · Zevachim 19b', 'מלכים א׳ ז׳, כ״ג–כ״ו · דברי הימים ב׳ ד׳, ו׳ · זבחים י״ט ע״ב');
           edits.right_hand_right_foot = { citation, sourceId: 'rishon_yam_shel_shlomo',
             label: bi('Stand and wash each hand with the corresponding foot from Yam Shel Shlomo', 'לעמוד ולקדש כל יד עם הרגל שבאותו צד במי ים שלמה'),
-            feedback: bi('The Sea supplies the water. Place right hand on right foot and left hand on left foot together.', 'המים באים מן הים. מניחים יד ימין על רגל ימין ויד שמאל על רגל שמאל כאחת.') };
+            feedback: bi('The Sea supplies the water. Place right hand on right foot and left hand on left foot together. Then take the Machtah for Terumas HaDeshen.', 'המים באים מן הים. מניחים יד ימין על רגל ימין ויד שמאל על רגל שמאל כאחת. אחר כך נוטלים את המחתה לתרומת הדשן.') };
           edits.sit_wash = { citation, label: bi('Sit beside Yam Shel Shlomo and wash only your hands', 'לשבת ליד ים שלמה ולרחוץ ידיים בלבד'),
             feedback: bi('Stand for the service and sanctify both hands and feet.', 'יש לעמוד בשעת העבודה ולקדש גם ידיים וגם רגליים.') };
         } else {
           narrative = tent || second
-            ? bi('At dawn water flows from the two spouts of the copper Kiyor. Stand barefoot to prepare for the Avodah.', 'עם שחר זורמים מים משני ברזי כיור הנחושת. עמוד יחף לקראת העבודה.')
-            : bi('At dawn you approach the Kiyor to sanctify hands and feet in flowing water.', 'עם שחר אתה ניגש לכיור לקדש ידיים ורגליים במים הזורמים ממנו.');
+            ? bi('After the Payis, water flows from the two spouts of the copper Kiyor. Stand barefoot and sanctify your hands and feet before you take the Machtah for Terumas HaDeshen.', 'לאחר הפיס זורמים מים משני ברזי כיור הנחושת. עמוד יחף וקדש ידיים ורגליים לפני שתיטול את המחתה לתרומת הדשן.')
+            : bi('After the Payis you approach the Kiyor to sanctify hands and feet in flowing water before you take the Machtah for Terumas HaDeshen.', 'לאחר הפיס אתה ניגש לכיור לקדש ידיים ורגליים במים הזורמים ממנו לפני שתיטול את המחתה לתרומת הדשן.');
           edits.sit_wash = { label: bi('Sit and dip your hands in the basin', 'לשבת ולטבול את הידיים בכיור') };
         }
         break;
       case 'kohen_payis':
         if (tent || first) {
-          narrative = bi('The first task is to lift ashes from the altar. Study how the Mishnah assigns this service by lot (Yoma 2:1–2).',
-            'תחילה תורמים מן הדשן שעל המזבח. למד כיצד מחלקים עבודה זו בפיס לפי המשנה ביומא ב׳, א׳–ב׳.');
+          title = bi('The first Payis for Terumas HaDeshen', 'הפיס הראשון לתרומת הדשן');
+          location = court;
+          narrative = bi('The first task is to lift ashes from the altar. The Kohanim who have immersed cast the first Payis, and only the winner then sanctifies his hands and feet. Study how the Mishnah assigns this service by lot (Tamid 1:2, 1:4 · Yoma 2:1–2).',
+            'תחילה תורמים מן הדשן שעל המזבח. הכהנים שטבלו מטילים פיס ראשון, ורק הזוכה מקדש אחר כך ידיים ורגליים. למד כיצד מחלקים עבודה זו בפיס לפי המשנה בתמיד א׳, ב׳ וד׳ וביומא ב׳, א׳–ב׳.');
           prompt = bi('How does the Mishnah count the participants?', 'כיצד מונים את המשתתפים לפי המשנה?');
-          edits.extend_one_finger = { feedback: bi('The officer counts fingers to avoid counting people directly.', 'הממונה מונה אצבעות כדי שלא למנות את האנשים עצמם.') };
+          edits.extend_one_finger = { feedback: bi(`The officer counts fingers to avoid counting people directly. The winner then goes to the ${vessel.en} to sanctify hands and feet.`, `הממונה מונה אצבעות כדי שלא למנות את האנשים עצמם. הזוכה הולך אחר כך אל ${vessel.he} לקדש ידיים ורגליים.`) };
         }
         break;
       case 'kohen_tamid':
@@ -1151,22 +1153,22 @@ export function resolvePlaythroughStep(
       : second ? bi('Yoma 5:1–2', 'יומא ה׳, א׳–ב׳')
       : shittah.paroches === 'offset' ? bi('Malbim on Yechezkel 41:3', 'מלבי״ם על יחזקאל מ״א, ג׳')
       : bi('Yechezkel 41:3 · Rashi', 'יחזקאל מ״א, ג׳ · רש״י');
-    completionSummary = bi(`You drew the lots, learned why the Kohen Gadol wears linen and offered Ketores by the ${place.en}. You studied the sign of the crimson thread.`,
-      `העלית גורלות, למדת מדוע הכהן הגדול לובש בגדי לבן והקטרת קטורת ליד ${place.he}. למדת על סימן לשון הזהורית.`);
+    completionSummary = bi(`You learned why the Kohen Gadol changes into linen, drew the lots and offered Ketores by the ${place.en}. You studied the sign of the crimson thread.`,
+      `למדת מדוע הכהן הגדול מחליף לבגדי לבן, העלית גורלות והקטרת קטורת ליד ${place.he}. למדת על סימן לשון הזהורית.`);
     switch (stepId) {
       case 'yk_goralos':
         if (!herod) {
           title = actionVerb = bi('Draw the two lots', 'העלאת שני הגורלות');
           location = court;
           actorName = bi('Two goats before Hashem', 'שני השעירים לפני ה׳');
-          narrative = bi('One lot is for Hashem and one for Azazel (Vayikra 16:7–10). Follow the drawing described in Yoma 4:1.', 'גורל אחד לה׳ וגורל אחד לעזאזל (ויקרא ט״ז, ז׳–י׳). למד את סדר ההגרלה במשנה ביומא ד׳, א׳.');
+          narrative = bi('One lot is for Hashem and one for Azazel (Vayikra 16:7–10). The Kohen Gadol already wears the linen garments and has confessed over his bull. Follow the drawing described in Yoma 4:1.', 'גורל אחד לה׳ וגורל אחד לעזאזל (ויקרא ט״ז, ז׳–י׳). הכהן הגדול כבר לבוש בגדי לבן והתוודה על פרו. למד את סדר ההגרלה במשנה ביומא ד׳, א׳.');
           prompt = bi('In the Mishnah, what does the Segan say when the lot for Hashem rises in the right hand?', 'לפי המשנה, מה אומר הסגן כשגורל לה׳ עולה בימין?');
         }
         break;
       case 'yk_bigdei_lavan':
         actorName = title = bi('Immersion and white linen', 'טבילה ובגדי לבן');
         location = entrance;
-        narrative = bi('Recall the preparation for the inner service. The Kohen Gadol bathes and puts on the linen tunic, breeches, sash and turban (Vayikra 16:4).', 'היזכר בהכנה לעבודת פנים. הכהן הגדול טובל ולובש כתונת בד, מכנסי בד, אבנט בד ומצנפת בד (ויקרא ט״ז, ד׳).');
+        narrative = bi('After the morning Tamid the Kohen Gadol bathes and puts on the linen tunic, breeches, sash and turban (Vayikra 16:4). He confesses over his bull first, and only afterward are the two goats brought for the lots (Yoma 3:6–4:1).', 'אחר התמיד של שחר הכהן הגדול טובל ולובש כתונת בד, מכנסי בד, אבנט בד ומצנפת בד (ויקרא ט״ז, ד׳). הוא מתוודה תחילה על פרו, ורק אחר כך מביאים את שני השעירים להגרלה (יומא ג׳, ו׳ – ד׳, א׳).');
         break;
       case 'yk_devir': {
         location = place;

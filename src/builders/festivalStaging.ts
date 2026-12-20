@@ -33,7 +33,7 @@ import { GLSL_BILLBOARD, GLSL_NOISE, createAltarFireSystem, createPropheticWater
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
-import { Sculpt, curve, randomFrom } from './kohanim';
+import { Sculpt, curve, randomFrom, setKohenGadolTefillinVisible } from './kohanim';
 import { PASS_SECONDS, buildFestivalActors } from './livingAvodah';
 import type { LivingActorSpec, LivingCast } from './livingAvodah';
 
@@ -5678,7 +5678,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
   // --- The officer on his round ---------------------------------------------------
   if (!tent) {
     const [x, y, z] = site.officer;
-    const bearer = torchOf('torch bearer', 'mid', { ...LEVI, hatTint: WOOL });
+    const bearer = shabbos ? null : torchOf('torch bearer', 'mid', { ...LEVI, hatTint: WOOL });
     const officer = kit.figure('officer of Har HaBayis', 'mid', {
       robe: linear(0xd8cbb0), band: CRIMSON, sash: CRIMSON, mantle: linear(0x3d4a63), hat: 'turban', hatTint: LINEN, hair: GREY_HAIR, beard: 0.2, sleeve: 0.14,
     }, { right: [-0.5, 2.3, 0.72], left: [0.36, 2, 0.5], nod: 0.05 }, (m, { right }) => {
@@ -5688,18 +5688,22 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     // Torches go before him and behind him. At the end of the way he stands before the guard.
     const marks = [[-1.5, -1.25], [-1.5, 1.25], [-5.4, -1.2], [-5.4, 1.2]] as const;
     const reach = new THREE.Box3(v3(x - 19, y, z - 2.5), v3(x + 1, y + 6, z + 2.5));
-    const bearers = kit.many('torch bearers', 'avodah_guards', bearer, marks.map(() => ({ at: site.officer, color: LINEN })), { reach });
+    const bearers = bearer && kit.many('torch bearers', 'avodah_guards', bearer, marks.map(() => ({ at: site.officer, color: LINEN })), { reach });
     const man = kit.many('officer of Har HaBayis', 'avodah_guards', officer, [{ at: site.officer }], { reach });
-    const tip = tipsOf(bearer)[0]!;
-    const fire = kit.flames(marks.map(() => ({ at: toV3(site.officer), size: 1.05 })), 11, reach);
+    const tip = bearer && tipsOf(bearer)[0]!;
+    const fire = bearer && kit.flames(marks.map(() => ({ at: toV3(site.officer), size: 1.05 })), 11, reach);
     const glow = v3(x - 1.5, y + 4.6, z);
     const m4 = new THREE.Matrix4();
     const at = new THREE.Vector3();
-    pieces.push(piece(['night_officer'], [bearers, man, kit.patches(bearers), kit.patches(man), fire.mesh], {
-      lamps: [fireLight(glow, 10, 3)],
+    // On Shabbos the fixed lamps at the watch posts illuminate his route (Beis HaBechirah 8:10–12).
+    pieces.push(piece(['night_officer'], [man, kit.patches(man), ...(bearers && fire ? [bearers, kit.patches(bearers), fire.mesh] : [])], {
+      lamps: shabbos ? [] : [fireLight(glow, 10, 3)],
       update: (_, since) => {
         const left = 11 * (1 - smoothstep(since, -1.5, 8.5));
         const gait = Math.min(1, left);
+        man.setMatrixAt(0, frameInto(m4, x - 3.4 - left, y + gait * 0.06 * Math.abs(Math.sin(since * 4.4 + 7 * 1.7)), z, EAST));
+        man.instanceMatrix.needsUpdate = true;
+        if (!bearers || !fire || !tip) return;
         for (let i = 0; i < marks.length; i++) {
           const [dx, dz] = marks[i]!;
           const phase = since * 4.4 + i * 1.7;
@@ -5707,8 +5711,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
           bearers.setMatrixAt(i, m4);
           fire.move(i, at.copy(tip).applyMatrix4(m4), 1.05);
         }
-        man.setMatrixAt(0, frameInto(m4, x - 3.4 - left, y + gait * 0.06 * Math.abs(Math.sin(since * 4.4 + 7 * 1.7)), z, EAST));
-        bearers.instanceMatrix.needsUpdate = man.instanceMatrix.needsUpdate = true;
+        bearers.instanceMatrix.needsUpdate = true;
         glow.x = x - 1.5 - left;
       },
     }));
@@ -9228,6 +9231,10 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   return {
     group,
     setStage(eventId, stageId, era) {
+      const holyDay = eventId === 'shabbos_lechem' || eventId === 'rosh_hashanah' || eventId === 'shavuos'
+        || eventId === 'pesach' || eventId === 'sukkos' || eventId === 'yovel'
+        || (eventId === 'rosh_chodesh' && inspectionOnShabbos());
+      if (temples) setKohenGadolTefillinVisible(temples, !holyDay, 'festival');
       lastEventId = eventId;
       lastStageId = stageId;
       lastEra = era;
@@ -9287,6 +9294,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       }
     },
     dispose() {
+      if (temples) setKohenGadolTefillinVisible(temples, true, 'festival');
       giveBack();
       if (built) free(built);
       kit?.dispose();

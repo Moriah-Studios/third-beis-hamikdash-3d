@@ -524,7 +524,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'levitical_choir',
         title: { en: 'The Lump of Salt & The Cry “Hagbah Yadecha!”', he: 'בול של מלח בקרן המזבח והקריאה ״הגבה ידך!״' },
         narration: {
-          en: 'Because an altar stone chipped by even a fingernail-breadth is invalid, they press a glistening block of Sodom salt into the damaged southwest horn — not to validate it for sacrifice, but out of honor for the Mizbeach so it never stands visibly blemished. After the altar is repaired, at each Sukkos Israel cries to the officiating Kohen: “Raise your hands!”',
+          en: 'Because an altar stone chipped enough to catch a fingernail is invalid, they press a glistening block of Sodom salt into the damaged southwest horn — not to validate it for sacrifice, but out of honor for the Mizbeach so it never stands visibly blemished. After the altar is repaired, at each Sukkos Israel cries to the officiating Kohen: “Raise your hands!”',
           he: 'מאחר שאבן מזבח שנפגמה כדי חגירת ציפורן פסולה, מביאים בול של מלח סדומית ומהדקים אותו בקרן הדרומית־מערבית — לא כדי להכשירו לעבודה אלא מפני כבוד המזבח שלא ייראה פגום. לאחר תיקון המזבח קוראים כל ישראל למנסך: ״הגבה ידך!״',
         },
         citation: { en: 'Sukkah 48b · Chullin 18a · Mishnah Sukkah 4:9', he: 'סוכה מ״ח ע״ב · חולין י״ח ע״א · משנה סוכה ד׳, ט׳' },
@@ -540,7 +540,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
   yehoyada_yoash: {
     id: 'yehoyada_yoash',
     title: { en: 'Crowning Seven-Year-Old King Yoash in the Azarah', he: 'המלכת יואש בן שבע בעזרת הבית הראשון' },
-    sourceBadge: { en: 'Melachim II 11–12 · Divrei HaYamim II 23', he: 'מלכים ב׳ י״א–י״ב · דברי הימים ב׳ כ״ג' },
+    sourceBadge: { en: 'Melachim II 11–12 · Divrei HaYamim II 22–24', he: 'מלכים ב׳ י״א–י״ב · דברי הימים ב׳ כ״ב–כ״ד' },
     scenes: [
       {
         id: 'yoash_hidden',
@@ -630,8 +630,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         audioCue: 'celestial_fire',
         title: { en: 'Four Fifty-Amah Golden Lampstands Illuminate Jerusalem', he: 'ארבע מנורות זהב בנות חמישים אמה מאירות את ירושלים' },
         narration: {
-          en: 'At the close of the first festival day of Sukkos, four young Kohanim ascend ladders with 30 log of pure oil each, 120 log in all, to fill sixteen golden bowls atop four towering lampstands in Ezras Nashim — until not a single courtyard in Jerusalem remains unlit!',
-          he: 'במוצאי יום טוב הראשון של סוכות עולים ארבעה מפרחי כהונה בסולמות ובידי כל אחד שלושים לוג שמן, מאה ועשרים לוג בסך הכול, אל ארבע מנורות הזהב הענקיות בעזרת נשים — ולא הייתה חצר בירושלים שלא הייתה מאירה מאור בית השואבה!',
+          en: 'At the close of the first festival day of Sukkos, four young Kohanim ascend the four ladders of each towering golden lampstand in Ezras Nashim with 30 log of pure oil each — 120 log per lampstand (480 log across all four lampstands and their sixteen golden bowls) — until not a single courtyard in Jerusalem remains unlit!',
+          he: 'במוצאי יום טוב הראשון של סוכות עולים ארבעה מפרחי כהונה בסולמות של כל אחת מארבע מנורות הזהב הענקיות בעזרת נשים, ובידי כל אחד שלושים לוג שמן — מאה ועשרים לוג לכל מנורה (ארבע מאות ושמונים לוג בארבע המנורות ובשישה עשר הספלים) — ולא הייתה חצר בירושלים שלא הייתה מאירה מאור בית השואבה!',
         },
         citation: { en: 'Mishnah Sukkah 5:2–3 · Sukkah 52b–53a', he: 'משנה סוכה ה׳, ב׳–ג׳ · סוכה נ״ב ע״ב–נ״ג ע״א' },
         sourceId: 'sheni_ezras_nashim',
@@ -682,10 +682,10 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'shofar_fanfare',
-        title: { en: '“Our Eyes Are Unto Hashem!” — Dawn Trumpets at the East Gate', he: '״אנו ליה וליה עינינו!״ — תקיעות השחר בשער המזרח' },
+        title: { en: '“Our Eyes Are Unto Hashem!” — Dawn Trumpets at the East Gate', he: '״אנו לי־ה ולי־ה עינינו!״ — תקיעות השחר בשער המזרח' },
         narration: {
           en: 'At cockcrow two Kohanim sound Tekiah–Teruah–Tekiah at Nikanor Gate, on the tenth step, and in the court, marching to the East Gate. Turning back west toward the Heichal they proclaim: “Our ancestors turned their backs on this House, but we are to Hashem and to Hashem are our eyes!”',
-          he: 'הגיעו לקריאת הגבר תוקעים ומריעים ותוקעים שני כהנים בחצוצרות בשער ניקנור, במעלה העשירית ובעזרה עד שער המזרח, פונים מערבה אל ההיכל ואומרים: ״אנו ליה וליה עינינו!״',
+          he: 'הגיעו לקריאת הגבר תוקעים ומריעים ותוקעים שני כהנים בחצוצרות בשער ניקנור, במעלה העשירית ובעזרה עד שער המזרח, פונים מערבה אל ההיכל ואומרים: ״אנו לי־ה ולי־ה עינינו!״',
         },
         citation: { en: 'Mishnah Sukkah 5:4 · Yechezkel 8:16', he: 'משנה סוכה ה׳, ד׳ · יחזקאל ח׳, ט״ז' },
         sourceId: 'sheni_ezras_nashim',

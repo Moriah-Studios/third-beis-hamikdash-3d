@@ -2049,7 +2049,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const hasTempleSeq = state.era === 'bayis_sheni' || state.era === 'bayis_sheni_ezra' || state.era === 'bayis_shlishi';
       const suppressSeqProp =
         (state.specId === 'yom_kippur_kohen_gadol' && (
-          (state.stepIdx === 0 && interact.actorKind === 'yk_segan_goats')
+          (state.stepIdx === 1 && interact.actorKind === 'yk_segan_goats')
           || (state.stepIdx === 2 && interact.actorKind === 'yk_devir_stone')
           || (hasTempleSeq && state.stepIdx === 3 && interact.actorKind === 'yk_crimson_wool')
         ))

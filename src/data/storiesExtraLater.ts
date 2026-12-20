@@ -348,8 +348,8 @@ export const LATER_EXTRA_STORIES = {
       he: 'מעמד הקהל — קריאת המלך בתורה בעזרת נשים',
     },
     sourceBadge: {
-      en: 'Devarim 31:10–13 · Sotah 7:8, 41a–b · Chagigah 3:1–6',
-      he: 'דברים ל״א, י׳–י״ג · סוטה ז׳, ח׳; מ״א ע״א–ע״ב · הלכות חגיגה ג׳, א׳–ו׳',
+      en: 'Devarim 31:10–13 · Sotah 7:8, 41a–b · Rambam, Hilchos Chagigah 3:1–6',
+      he: 'דברים ל״א, י׳–י״ג · סוטה ז׳, ח׳; מ״א ע״א–ע״ב · רמב״ם הלכות חגיגה ג׳, א׳–ו׳',
     },
     scenes: [
       {
@@ -873,8 +873,8 @@ export const LATER_EXTRA_STORIES = {
         audioCue: 'ruin_wind',
         title: { en: 'A Remnant Gathers, and Pilgrims Set Out', he: '״ומנחה ולבונה בידם״' },
         narration: {
-          en: 'After the destruction Gedalyah ben Achikam gathers the remnant of Yehudah at Mitzpah. “Dwell in the land,” he tells them, and they bring in wine and summer fruit in plenty. Soon eighty men set out from Shechem, Shiloh and Shomron, with Minchah and Levonah in their hands for the House of Hashem. They do not know that Gedalyah has just been killed. This view shows the ruined mount they hoped to reach.',
-          he: 'אחרי החורבן מקבץ גדליה בן אחיקם את שארית יהודה במצפה. ״שבו בארץ״, הוא אומר להם, והם אוספים יין וקיץ הרבה מאוד. זמן קצר אחר כך יוצאים שמונים איש משכם, משילה ומשומרון, ״ומנחה ולבונה בידם להביא בית ה׳״. הם אינם יודעים שגדליה נהרג זה עתה. כאן נראה ההר החרב שאליו ביקשו להגיע.',
+          en: 'After the destruction Gedalyah ben Achikam gathers the remnant of Yehudah at Mitzpah. “Dwell in the land,” he tells them, and they bring in wine and summer fruit in plenty. Meanwhile, eighty mourners set out from Shechem, Shiloh and Shomron with Minchah and Levonah in their hands for the House of Hashem, unaware of the tragedy about to strike Mitzpah. This view shows the ruined mount they hoped to reach.',
+          he: 'אחרי החורבן מקבץ גדליה בן אחיקם את שארית יהודה במצפה. ״שבו בארץ״, הוא אומר להם, והם אוספים יין וקיץ הרבה מאוד. בינתיים יוצאים שמונים אבלים משכם, משילה ומשומרון, ״ומנחה ולבונה בידם להביא בית ה׳״, בלא לדעת את האסון העומד לפקוד את מצפה. כאן נראה ההר החרב שאליו ביקשו להגיע.',
         },
         citation: { en: 'Yirmiyahu 40:7–12 · 41:4–5', he: 'ירמיהו מ׳, ז׳–י״ב · מ״א, ד׳–ה׳' },
         sourceId: 'tzom_gedalyah_remnant',

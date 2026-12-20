@@ -1925,13 +1925,13 @@ const ROSH_CHODESH: EventDraft = {
       subtitle: ['Guards in twenty-four places', 'שומרים בעשרים וארבעה מקומות'],
       badge: ['Night', 'לילה'],
       narration: [
-        'Kohanim watch in three places and Levi’im in twenty-one. The officer of Har HaBayis goes round to every post with burning torches before him. A guard who is awake stands and says: “Officer of Har HaBayis, peace to you.” In Beis HaMoked a fire burns all night to warm the Kohanim.',
-        'בשלושה מקומות הכהנים שומרים, והלויים בעשרים ואחד מקום. איש הר הבית מחזר על כל משמר ומשמר ואבוקות דולקות לפניו. השומר עומד ואומר לו: ״איש הר הבית, שלום עליך״. בבית המוקד בוערת מדורה כל הלילה, והכהנים מתחממים בה.',
+        'Kohanim watch in three places and Levi’im in twenty-one. The officer of Har HaBayis goes round to every post with burning torches before him. On Shabbos, lamps lit before Shabbos stand at the posts in place of carried torches. A guard who is awake stands and says: “Officer of Har HaBayis, peace to you.” In Beis HaMoked a fire burns all night to warm the Kohanim.',
+        'בשלושה מקומות הכהנים שומרים, והלויים בעשרים ואחד מקום. איש הר הבית מחזר על כל משמר ומשמר ואבוקות דולקות לפניו. בשבת אין נושאים אבוקות אלא נעזרים בנרות שהדליקו בערב שבת והניחו בעמדות השמירה. השומר עומד ואומר לו: ״איש הר הבית, שלום עליך״. בבית המוקד בוערת מדורה כל הלילה, והכהנים מתחממים בה.',
       ],
       sources: [
         src('mMiddos', '1:1–2', 'א, א–ב', 'The places of the watch. Whoever slept was struck with a staff, and his cloak could be burned.', 'מקומות השמירה. הישן לוקה במקלו של הממונה, ורשות יש לו לשרוף את כסותו.'),
         src('mTamid', '1:1', 'א, א', 'Beis HaMoked, its dome and its ledges of stone.', 'בית המוקד, הכיפה ורובדי האבן.'),
-        src('habechirah', '8:4–10', 'ח, ד–י', 'The list of the posts.', 'רשימת מקומות השמירה.'),
+        src('habechirah', '8:4–12', 'ח, ד–יב', 'The watch posts, the officer’s rounds and lamps lit before Shabbos.', 'מקומות השמירה, סיבובי הממונה ונרות שהודלקו מערב שבת.'),
       ],
       eras: {
         mishkan: {
@@ -2512,13 +2512,13 @@ const SHABBOS: EventDraft = {
       subtitle: ['“A psalm, a song for the day of Shabbos”', '״מזמור שיר ליום השבת״'],
       badge: ['The wine of the Musaf', 'ניסוך היין של המוסף'],
       narration: [
-        'Trumpets sound over the wine of the offerings, and the Levi’im sing. With the Tamid of Shabbos morning they sing “A psalm, a song for the day of Shabbos”. With the Musaf they sing the song Ha’azinu, one part each Shabbos, and complete it in six weeks. With the afternoon Tamid they sing “Then Moshe sang”.',
-        'תוקעים בחצוצרות על ניסוך היין, והלויים משוררים. על תמיד של שחר של שבת הם אומרים ״מזמור שיר ליום השבת״. על המוסף הם אומרים את שירת האזינו, חלק אחד בכל שבת, ומסיימים אותה בשש שבתות. על תמיד של בין הערביים הם אומרים ״אז ישיר משה״.',
+        'Trumpets sound over the wine of the offerings, and the Levi’im sing. With the Tamid of Shabbos morning they sing “A psalm, a song for the day of Shabbos”. With the Musaf they sing the song Ha’azinu, one part each Shabbos, and complete it in six weeks. At Minchah they sing one passage each Shabbos in a three-week cycle. They begin with “Az Yashir Moshe”, continue the Song at the Sea from “Mi Chamocha” the next week, and sing “Az Yashir Yisrael” (Shiras HaBe’er) the third week.',
+        'תוקעים בחצוצרות על ניסוך היין, והלויים משוררים. על תמיד של שחר של שבת הם אומרים ״מזמור שיר ליום השבת״. על המוסף הם אומרים את שירת האזינו, חלק אחד בכל שבת, ומסיימים אותה בשש שבתות. במנחה הם חוזרים על מחזור של שלוש שבתות. בראשונה הם אומרים ״אז ישיר משה״, בשנייה ממשיכים את שירת הים מ״מי כמוכה״, ובשלישית אומרים ״אז ישיר ישראל״, היא שירת הבאר.',
       ],
       sources: [
         src('mTamid', '7:4', 'ז, ד', 'The songs of the seven days. On Shabbos: “a psalm, a song for the time to come”.', 'שיריהם של שבעת הימים. בשבת: ״מזמור שיר לעתיד לבוא״.'),
         src('tehillim', '92:1', 'צב, א', 'The psalm of Shabbos.', 'מזמור השבת.'),
-        src('bRoshHashanah', '31a', 'לא ע״א', 'Ha’azinu with the Musaf, and “Then Moshe sang” with the afternoon Tamid.', 'שירת האזינו במוסף, ״אז ישיר״ בתמיד של בין הערביים.'),
+        src('bRoshHashanah', '31a', 'לא ע״א', 'Ha’azinu at Musaf and the three-week cycle at Minchah.', 'שירת האזינו במוסף ומחזור של שלוש שבתות במנחה.'),
         src('temidin', '6:9', 'ו, ט', 'The songs of the Musaf as law.', 'שירת המוספים להלכה.'),
         src('bamidbar', '28:9–10', 'כח, ט–י', 'Two lambs are the Musaf of Shabbos.', 'שני כבשים הם מוסף השבת.'),
       ],

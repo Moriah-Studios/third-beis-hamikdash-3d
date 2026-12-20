@@ -484,20 +484,20 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
       isBoat ? 'חלת לחם הפנים האפויה (ספינה רוקדת)' : 'חלת לחם הפנים האפויה (תיבה פרוצה)'),
     label('Folded envelope · ends turned up 7 etzbaos', 'מעטפת מקופלת · קרנותיה שבע אצבעות'),
     label(isBoat
-      ? 'Currently showing the horned-boat profile (Sefinah Rokedet, R. Chanina / Rashi). Switch the Shittah setting to compare the open box, or inspect both side by side on the front comparison plinth.'
-      : 'Currently showing the open rectangular box profile (Teivah Perutzah, R. Yochanan / Rambam). Switch the Shittah setting to compare the horned boat, or inspect both side by side on the front comparison plinth.',
+      ? 'Currently showing the horned-boat profile (Sefinah Rokedet, R. Yochanan, Menachos 94b). Switch the Shittah setting to compare the open box, or inspect both side by side on the front comparison plinth.'
+      : 'Currently showing the open rectangular box profile (Teivah Perutzah, R. Chanina / Rashi / Rambam). Switch the Shittah setting to compare the horned boat, or inspect both side by side on the front comparison plinth.',
       isBoat
-        ? 'כעת מוצגת צורת ספינה רוקדת (ר׳ חנינא / רש״י). ניתן להחליף את השיטה לצורת תיבה פרוצה, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'
-        : 'כעת מוצגת צורת תיבה פרוצה (ר׳ יוחנן / רמב״ם). ניתן להחליף את השיטה לצורת ספינה רוקדת, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'),
+        ? 'כעת מוצגת צורת ספינה רוקדת (ר׳ יוחנן, מנחות צ״ד ע״ב). ניתן להחליף את השיטה לצורת תיבה פרוצה, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'
+        : 'כעת מוצגת צורת תיבה פרוצה (ר׳ חנינא / רש״י / רמב״ם). ניתן להחליף את השיטה לצורת ספינה רוקדת, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'),
     label('Menachos 11:4–5 · Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות י״א, ד׳–ה׳ · מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [-0.55, 1.05, 0.5]));
   mesh(loaf, crust, loafGeometry([1.667, 0.292, 0.6], 3.1, isBoat), [goldMold.x, goldMold.y + goldMold.floor + 0.002, goldMold.z]);
 
   // 4b. Side-by-side loaf profile comparison (Teivah Perutzah vs. Sefinah Rokedet)
   const cmp = b.part(partInfo('loaf_profile_comparison',
     label('Loaf Profile Comparison · Box vs. Horned Boat', 'השוואת צורות הלחם · תיבה פרוצה מול ספינה רוקדת'),
-    label('Rambam / R. Yochanan vs. Rashi / R. Chanina', 'רמב״ם ור׳ יוחנן מול רש״י ור׳ חנינא'),
-    label('Left: Open Rectangular Box (Teivah Perutzah, R. Yochanan / Rambam) with flat 10 × 5 tefachim base and upright walls. Right: Horned Boat (Sefinah Rokedet, R. Chanina / Rashi) tapering upward to peaked corner horns.',
-      'משמאל: תיבה פרוצה (ר׳ יוחנן ורמב״ם) — בסיס שטוח עשרה על חמישה טפחים ודפנות זקופות. מימין: ספינה רוקדת (ר׳ חנינא ורש״י) — קצוותיה עולים ומתחדדים לקרנות.'),
+    label('R. Chanina / Rashi / Rambam vs. R. Yochanan', 'ר׳ חנינא, רש״י ורמב״ם מול ר׳ יוחנן'),
+    label('Left: Open Rectangular Box (Teivah Perutzah, R. Chanina / Rashi / Rambam) with flat 10 × 5 tefachim base and upright walls. Right: Horned Boat (Sefinah Rokedet, R. Yochanan) tapering upward to peaked corner horns.',
+      'משמאל: תיבה פרוצה (ר׳ חנינא, רש״י ורמב״ם) — בסיס שטוח עשרה על חמישה טפחים ודפנות זקופות. מימין: ספינה רוקדת (ר׳ יוחנן) — קצוותיה עולים ומתחדדים לקרנות.'),
     label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [0, 0.35, 1.05]));
   {
     const plinthY = 0.14;

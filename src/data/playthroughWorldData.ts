@@ -366,21 +366,21 @@ export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMe
   ],
   kohen_morning_payis: [
     {
-      actorKind: 'kiyor_basin',
-      actorName: { en: 'The Copper Kiyor', he: 'כיור הנחושת' },
-      actionVerb: { en: 'Sanctify hands & feet', he: 'קדש ידיים ורגליים' },
-      greeting: {
-        en: 'Cool water glints in the copper spouts raised by Ben Katin’s wheel. Stand barefoot to sanctify before Avodah.',
-        he: 'מים צוננים נוצצים בדדי הכיור שהועלה במוכני של בן קטין. עמוד יחף וקדש לפני העבודה.',
-      },
-    },
-    {
       actorKind: 'payis_memuneh',
       actorName: { en: 'The Memuneh (Officer of Lots)', he: 'הממונה על הפיסות' },
       actionVerb: { en: 'Join the Payis circle', he: 'הצטרף למעגל הפיס' },
       greeting: {
-        en: '“Brothers, form the circle for Terumas HaDeshen! Watch my hand and prepare your count!”',
-        he: '״אחיי הכהנים, עמדו במעגל לתרומת הדשן! הביטו בידי והתכוננו למניין!״',
+        en: '“Brothers who have immersed, form the circle for the first Payis! Watch my hand and prepare your count!”',
+        he: '״אחיי הכהנים שטבלו, עמדו במעגל לפיס הראשון! הביטו בידי והתכוננו למניין!״',
+      },
+    },
+    {
+      actorKind: 'kiyor_basin',
+      actorName: { en: 'The Copper Kiyor', he: 'כיור הנחושת' },
+      actionVerb: { en: 'Sanctify hands & feet', he: 'קדש ידיים ורגליים' },
+      greeting: {
+        en: 'The Payis is yours. Cool water glints in the copper spouts raised by Ben Katin’s wheel. Stand barefoot and sanctify before you take the Machtah.',
+        he: 'הפיס עלה בידך. מים צוננים נוצצים בדדי הכיור שהועלה במוכני של בן קטין. עמוד יחף וקדש לפני שתיטול את המחתה.',
       },
       grantProp: 'machtah',
     },
@@ -454,15 +454,6 @@ export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMe
   ],
   yom_kippur_kohen_gadol: [
     {
-      actorKind: 'yk_segan_goats',
-      actorName: { en: 'Segan & Two Goats', he: 'הסגן ושני השעירים' },
-      actionVerb: { en: 'Draw the golden Goralos', he: 'הטל את הגורלות בקלפי' },
-      greeting: {
-        en: '“My master Kohen Gadol, the wooden Kalpi and both goats stand ready to your right and left.”',
-        he: '״אישי כהן גדול, הקלפי ושני השעירים השווים עומדים לימינך ולשמאלך.״',
-      },
-    },
-    {
       actorKind: 'yk_lavan_screen',
       actorName: { en: 'Linen Immersion Screen', he: 'סדין הבוץ לטבילה' },
       actionVerb: { en: 'Change into Bigdei Lavan', he: 'לבש בגדי לבן' },
@@ -471,6 +462,15 @@ export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMe
         he: 'הכהנים פורסים את סדין הבוץ הלבן בעודך פושט את שמונת בגדי הזהב.',
       },
       grantProp: 'bigdei_lavan',
+    },
+    {
+      actorKind: 'yk_segan_goats',
+      actorName: { en: 'Segan & Two Goats', he: 'הסגן ושני השעירים' },
+      actionVerb: { en: 'Draw the golden Goralos', he: 'הטל את הגורלות בקלפי' },
+      greeting: {
+        en: '“My master Kohen Gadol, the wooden Kalpi and both goats stand ready to your right and left.”',
+        he: '״אישי כהן גדול, הקלפי ושני השעירים השווים עומדים לימינך ולשמאלך.״',
+      },
     },
     {
       actorKind: 'yk_devir_stone',
@@ -567,11 +567,11 @@ const TENT_TO_INCENSE: readonly (readonly [number, number])[] = [[-96, -1.12], [
 const TENT_FROM_INCENSE: readonly (readonly [number, number])[] = [[-111, -1.12], [-96, -1.12]];
 
 /**
- * Second Temple Kohen morning, from the Kevesh ramp back to the Ulam: it must not cross the Kevesh ramp (x -21..-5), its
- * low side ramp, the altar's southwest horn or the Kiyor, so it goes south of the ramp foot (z 47.5), then north on the
- * lane between the Ulam foot and the altar base (x -30.5) and up the flight.
+ * Second Temple Kohen morning, from the Kiyor back to the Ulam: it must not cross the Kevesh ramp (x -21..-5), its
+ * low side ramp, the altar's southwest horn or the Kiyor, so it keeps to the lane between the Ulam foot and the altar
+ * base (x -30.5) and goes up the flight.
  */
-const SOUTH_AROUND_KEVESH_TO_ULAM: readonly (readonly [number, number])[] = [[0, 48], [-33, 48], [-33, 22], [-30.5, 20], [-30.5, 8], [-30.5, 0]];
+const KIYOR_TO_ULAM: readonly (readonly [number, number])[] = [[-30.5, 8], [-30.5, 0]];
 
 export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: TempleEraId): StepWorldLayout {
   // --- 1. OLEH REGEL ON EREV PESACH (5 steps) ---
@@ -669,9 +669,10 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'kohen_morning_payis') {
     if (era === 'mishkan' || era === 'shiloh') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-72, 9], stationAmos: [-77, 3.5], autoWalkVia: [[-77, 3.5]], interactRadius: 11, storyCamera: camAt(-70, 9, -80, 0, 0.04) },
-        { spawnAmos: [-77, 3.5], stationAmos: [-52, 11], autoWalkVia: [[-66, 10], [-52, 11]], interactRadius: 10, storyCamera: camAt(-46, 12, -59, 0, 0.04) },
-        { spawnAmos: [-52, 11], stationAmos: [-92, 0], autoWalkVia: [[-80, 10], [-92, 0]], interactRadius: 9, storyCamera: camAt(-86, 2, -99, 0, 0.04) },
+        // Order (Tamid 1:2–4): first Payis, then the Kiyor, then Terumas HaDeshen and the dawn signal.
+        { spawnAmos: [-72, 9], stationAmos: [-52, 11], autoWalkVia: [[-66, 10], [-52, 11]], interactRadius: 10, storyCamera: camAt(-46, 12, -59, 0, 0.04) },
+        { spawnAmos: [-52, 11], stationAmos: [-77, 3.5], autoWalkVia: [[-66, 10], [-77, 3.5]], interactRadius: 11, storyCamera: camAt(-70, 9, -80, 0, 0.04) },
+        { spawnAmos: [-77, 3.5], stationAmos: [-92, 0], autoWalkVia: [[-80, 10], [-92, 0]], interactRadius: 9, storyCamera: camAt(-86, 2, -99, 0, 0.04) },
         { spawnAmos: [-92, 0], stationAmos: [-111, 0], autoWalkVia: TENT_TO_INCENSE, interactRadius: 8, storyCamera: camAt(-105, 1, -115, 0, 0.04) },
         { spawnAmos: [-111, 0], stationAmos: [-91, 2], autoWalkVia: [...TENT_FROM_INCENSE, [-91, 2]], interactRadius: 10, storyCamera: camAt(-94, 2, -65, 0, 0.04) },
       ];
@@ -679,9 +680,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-20, 26], stationAmos: [-31, 46], autoWalkVia: [[-24, 38], [-31, 46]], interactRadius: 11, storyCamera: camAt(-29, 46, -38, 46, 0.06) },
-        { spawnAmos: [-31, 46], stationAmos: [6, 28], autoWalkVia: [[-13, 46], [4, 43], [6, 28]], interactRadius: 10, storyCamera: camAt(16, 30, -13, 0, 0.06) },
-        { spawnAmos: [6, 28], stationAmos: [-50, 0], autoWalkVia: [[-36, 12], [-50, 0]], interactRadius: 10, storyCamera: camAt(-42, 4, -68, 0, 0.06) },
+        { spawnAmos: [-20, 26], stationAmos: [6, 28], autoWalkVia: [[-24, 38], [-13, 46], [4, 43], [6, 28]], interactRadius: 10, storyCamera: camAt(16, 30, -13, 0, 0.06) },
+        { spawnAmos: [6, 28], stationAmos: [-31, 46], autoWalkVia: [[4, 43], [-13, 46], [-31, 46]], interactRadius: 11, storyCamera: camAt(-29, 46, -38, 46, 0.06) },
+        { spawnAmos: [-31, 46], stationAmos: [-50, 0], autoWalkVia: [[-36, 12], [-50, 0]], interactRadius: 10, storyCamera: camAt(-42, 4, -68, 0, 0.06) },
         { spawnAmos: [-50, 0], stationAmos: [-103, 0], autoWalkVia: [[-68, 0], [-85, 0], ...aroundIncense(-96, 'inward'), [-103, 0]], interactRadius: 8, storyCamera: camAt(-94, 2, -110, 0, 0.08) },
         { spawnAmos: [-103, 0], stationAmos: [-58, 0], autoWalkVia: [...aroundIncense(-96, 'outward'), [-85, 0], [-70, 0], [-58, 0]], interactRadius: 10, storyCamera: camAt(-60, 0, -10, 0, 0.12) },
       ];
@@ -690,9 +691,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
         // The Kiyor stands at (-35, 16.5), south of the full-width Ulam flight (|z| ≤ 12). The station is south-east of it, off its footprint.
-        { spawnAmos: [-23, 25], stationAmos: [-31.5, 19.5], autoWalkVia: [[-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
-        { spawnAmos: [-31.5, 19.5], stationAmos: [6, 34], autoWalkVia: [[-33, 24], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 44, 2, 36, 16, 58) },
-        { spawnAmos: [6, 34], stationAmos: [-30.5, 0], autoWalkVia: SOUTH_AROUND_KEVESH_TO_ULAM, interactRadius: 10, storyCamera: { pos: [-31.0, 16 + 4.5, 12.5], target: [-32.5, 16 + 4.0, -1], fov: 56 } },
+        { spawnAmos: [-23, 25], stationAmos: [6, 34], autoWalkVia: [[-33, 30], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 44, 2, 36, 16, 58) },
+        { spawnAmos: [6, 34], stationAmos: [-31.5, 19.5], autoWalkVia: [[0, 47.5], [-33, 47.5], [-33, 24], [-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
+        { spawnAmos: [-31.5, 19.5], stationAmos: [-30.5, 0], autoWalkVia: KIYOR_TO_ULAM, interactRadius: 10, storyCamera: { pos: [-31.0, 16 + 4.5, 12.5], target: [-32.5, 16 + 4.0, -1], fov: 56 } },
         { spawnAmos: [-30.5, 0], stationAmos: [-93.5, 0], autoWalkVia: [[-45, 0], [-68, 0], [-93.5, 0]], interactRadius: 8, storyCamera: { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 } },
         { spawnAmos: [-93.5, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 20) },
       ];
@@ -700,9 +701,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [-16, 25], stationAmos: [-20, 26.5], autoWalkVia: [[-20, 26.5]], interactRadius: 12, storyCamera: camAt(-14, 30, -22, 24, 4) },
-      { spawnAmos: [-20, 26.5], stationAmos: [24, 30], autoWalkVia: [[-21, 49], [0, 49], [24, 49], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 38, 22, 29, 4, 56) },
-      { spawnAmos: [24, 30], stationAmos: [-26, 2], autoWalkVia: [[24, 49], [0, 49], [-21, 49], [-21, 12], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -34, 2, 4) },
+      { spawnAmos: [-16, 25], stationAmos: [24, 30], autoWalkVia: [[-21, 49], [0, 49], [24, 49], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 38, 22, 29, 4, 56) },
+      { spawnAmos: [24, 30], stationAmos: [-20, 26.5], autoWalkVia: [[24, 49], [0, 49], [-21, 49], [-20, 26.5]], interactRadius: 12, storyCamera: camAt(-14, 30, -22, 24, 4) },
+      { spawnAmos: [-20, 26.5], stationAmos: [-26, 2], autoWalkVia: [[-21, 12], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -34, 2, 4) },
       { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 10) },
       { spawnAmos: [-84, 0], stationAmos: [-42, 0], autoWalkVia: [[-64, 0], [-42, 0]], interactRadius: 10, storyCamera: camAt(-42, 0, -18, 0, 8) },
     ];
@@ -789,18 +790,19 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'yom_kippur_kohen_gadol') {
     if (era === 'mishkan' || era === 'shiloh') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-44, -8], stationAmos: [-50.75, -10], autoWalkVia: [[-50.75, -10]], interactRadius: 11, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
-        { spawnAmos: [-50.75, -10], stationAmos: [-88, 6], autoWalkVia: [[-70, 6], [-88, 6]], interactRadius: 9, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
-        { spawnAmos: [-88, 6], stationAmos: [-121, 0], autoWalkVia: [...TENT_TO_INCENSE.slice(0, -1), [-116, 0], [-121, 0]], interactRadius: 7, storyCamera: camAt(-118, 0, -124, 0, 0.04) },
+        // Order (Vayikra 16:4–10 · Yoma 3:6–4:1): Bigdei Lavan and the first Viduy, then the lots, then the inner service.
+        { spawnAmos: [-44, -8], stationAmos: [-88, 6], autoWalkVia: [[-60, -12], [-80, -6], [-88, 6]], interactRadius: 9, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
+        { spawnAmos: [-88, 6], stationAmos: [-50.75, -10], autoWalkVia: [[-80, 10], [-70, 10], [-52, 10], [-50.75, -10]], interactRadius: 11, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
+        { spawnAmos: [-50.75, -10], stationAmos: [-121, 0], autoWalkVia: [[-52, 10], [-80, 10], [-88, 6], ...TENT_TO_INCENSE.slice(0, -1), [-116, 0], [-121, 0]], interactRadius: 7, storyCamera: camAt(-118, 0, -124, 0, 0.04) },
         { spawnAmos: [-121, 0], stationAmos: [-92, 0], autoWalkVia: [[-116, 0], ...TENT_FROM_INCENSE, [-92, 0]], interactRadius: 9, storyCamera: camAt(-84, 4, -99, 0, 0.04) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [16, -16], stationAmos: [7.25, -18], autoWalkVia: [[7.25, -18]], interactRadius: 12, storyCamera: camAt(16, -14, 7.25, -18, 0.06) },
-        { spawnAmos: [7.25, -18], stationAmos: [-44, 6], autoWalkVia: [[-26, -12], [-44, 6]], interactRadius: 10, storyCamera: camAt(-36, 8, -68, 0, 0.06) },
-        { spawnAmos: [-44, 6], stationAmos: [-119, 0], autoWalkVia: [[-66, 0], ...aroundIncense(-96, 'inward'), [-104, 0], [-113, 0], [-119, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 0.08) },
+        { spawnAmos: [16, -16], stationAmos: [-44, 6], autoWalkVia: [[7.25, -18], [-26, -12], [-44, 6]], interactRadius: 10, storyCamera: camAt(-36, 8, -68, 0, 0.06) },
+        { spawnAmos: [-44, 6], stationAmos: [7.25, -18], autoWalkVia: [[-26, -12], [7.25, -18]], interactRadius: 12, storyCamera: camAt(16, -14, 7.25, -18, 0.06) },
+        { spawnAmos: [7.25, -18], stationAmos: [-119, 0], autoWalkVia: [[-26, -12], [-44, 6], [-66, 0], ...aroundIncense(-96, 'inward'), [-104, 0], [-113, 0], [-119, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 0.08) },
         { spawnAmos: [-119, 0], stationAmos: [-50, 4], autoWalkVia: [[-113, 0], [-104, 0], ...aroundIncense(-96, 'outward'), [-70, 0], [-50, 4]], interactRadius: 10, storyCamera: camAt(-42, 6, -68, 0, 0.06) },
       ];
       return steps[stepIdx] ?? steps[0]!;
@@ -808,27 +810,27 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
         {
-          // Aligned directly with the yom_kippur sequence (stage 3) sculpted Kalpi table & goats at `lots` [6.25, -22].
+          // Bigdei Lavan first (Vayikra 16:4, Yoma 3:6). South of Mizbeach (z <= 16), Kiyor (z <= 18.8), and clear west of the sunken N-S amah ha'mayim channel (x = -29.6..-28.6).
           spawnAmos: [16, -16],
-          stationAmos: [6.25, -22],
-          autoWalkVia: [[6.25, -22]],
-          interactRadius: 12,
-          storyCamera: { pos: [14.5, 16 + PILGRIM_EYE, -14], target: [6.25, 16 + 2.5, -22], fov: 56 },
-        },
-        {
-          spawnAmos: [6.25, -22],
-          // South of Mizbeach (z <= 16), Kiyor (z <= 18.8), and clear west of the sunken N-S amah ha'mayim channel (x = -29.6..-28.6).
           stationAmos: [-35.5, 24],
-          autoWalkVia: [[-22, -20], [-30.5, -18], [-35.5, 24]],
+          autoWalkVia: [[6.25, -22], [-22, -20], [-30.5, -18], [-35.5, 24]],
           interactRadius: 10,
           // Level view looking north straight onto the linen screen & both Kohanim; clears Mizbeach, Kevesh ramp, Kiyor & channel.
           storyCamera: { pos: [-35.5, 16 + 3.8, 36], target: [-35.5, 16 + 2.4, 24], fov: 56 },
         },
         {
-          spawnAmos: [-32, 6],
+          // Then the lots (Yoma 4:1), aligned directly with the yom_kippur sequence (stage 4) sculpted Kalpi table & goats at `lots` [6.25, -22].
+          spawnAmos: [-35.5, 24],
+          stationAmos: [6.25, -22],
+          autoWalkVia: [[-30.5, -18], [-22, -20], [6.25, -22]],
+          interactRadius: 12,
+          storyCamera: { pos: [14.5, 16 + PILGRIM_EYE, -14], target: [6.25, 16 + 2.5, -22], fov: 56 },
+        },
+        {
+          spawnAmos: [6.25, -22],
           stationAmos: [-118, 0],
           // Authentic Amah Traksin path: outer Paroches open at south (+Z), inner Paroches open at north (-Z).
-          autoWalkVia: [[-45, 0], [-70, 0], ...aroundIncense(-95, 'inward'), [-106, 0], [-111.5, 7.6], [-113.5, 7.6], [-113.5, -7.6], [-116.5, -7.6], [-118, 0]],
+          autoWalkVia: [[-22, -20], [-30.5, -18], [-30.5, 0], [-45, 0], [-70, 0], ...aroundIncense(-95, 'inward'), [-106, 0], [-111.5, 7.6], [-113.5, 7.6], [-113.5, -7.6], [-116.5, -7.6], [-118, 0]],
           interactRadius: 7,
           storyCamera: { pos: [-115.6, 22.08 + 3.8, 3.6], target: [-122.5, 23.8, 0], fov: 62 },
         },
@@ -848,9 +850,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [18.5, -21], stationAmos: [24.3, -26], autoWalkVia: [[24.3, -26]], interactRadius: 12, storyCamera: camAt(18.6, -21.6, 25, -25.9, 4) },
-      { spawnAmos: [24.3, -26], stationAmos: [-26, 6], autoWalkVia: [[24.3, -38], [-26, -38], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -34, 0, 4) },
-      { spawnAmos: [-26, 6], stationAmos: [-116, 0], autoWalkVia: [[-44, 0], [-68, 0], ...aroundIncense(-95, 'inward'), [-102, 0], [-109, 0], [-116, 0]], interactRadius: 7, storyCamera: camAt(-113, 0, -124, 0, 10) },
+      { spawnAmos: [18.5, -21], stationAmos: [-26, 6], autoWalkVia: [[24.3, -38], [-26, -38], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -34, 0, 4) },
+      { spawnAmos: [-26, 6], stationAmos: [24.3, -26], autoWalkVia: [[-26, -38], [24.3, -38], [24.3, -26]], interactRadius: 12, storyCamera: camAt(18.6, -21.6, 25, -25.9, 4) },
+      { spawnAmos: [24.3, -26], stationAmos: [-116, 0], autoWalkVia: [[24.3, -38], [-26, -38], [-26, 6], [-44, 0], [-68, 0], ...aroundIncense(-95, 'inward'), [-102, 0], [-109, 0], [-116, 0]], interactRadius: 7, storyCamera: camAt(-113, 0, -124, 0, 10) },
       { spawnAmos: [-116, 0], stationAmos: [-28, -1], autoWalkVia: [[-109, 0], [-102, 0], ...aroundIncense(-95, 'outward'), [-68, 0], [-44, 0], [-28, -1]], interactRadius: 10, storyCamera: camAt(-22, 4, -34, 0, 4) },
     ];
     return steps[stepIdx] ?? steps[0]!;
@@ -1335,11 +1337,11 @@ export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: T
       he: 'ענן הקטורת מכסה את הכפורת שעל ארון הברית (ויקרא ט״ז, י״ב–י״ג).',
     };
   }
-  if (specId === 'kohen_morning_payis' && stepIdx === 0 && era === 'bayis_rishon') return {
+  if (specId === 'kohen_morning_payis' && stepIdx === 1 && era === 'bayis_rishon') return {
     en: 'Yam Shel Shlomo measured ten amos across and five amos high (Melachim I 7:23–26).',
     he: 'קוטר ים שלמה עשר אמות וגובהו חמש אמות (מלכים א׳ ז׳, כ״ג–כ״ו).',
   };
-  if (specId === 'kohen_morning_payis' && stepIdx === 0 && (era === 'mishkan' || era === 'shiloh')) {
+  if (specId === 'kohen_morning_payis' && stepIdx === 1 && (era === 'mishkan' || era === 'shiloh')) {
     return {
       en: 'The copper Kiyor was made from the women’s mirrors (Shemos 38:8). It stood between the Ohel Moed and the altar (Shemos 30:18–21).',
       he: 'כיור הנחושת נעשה ממראות הצובאות (שמות ל״ח, ח׳) ועמד בין אוהל מועד למזבח (שמות ל׳, י״ח–כ״א).',

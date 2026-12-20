@@ -406,7 +406,7 @@ export const LOCALE_FR: LocalePack = {
     },
     raavad_hasagos: {
       name: 'Raavad · Hassagoth sur le Rambam',
-      summary: 'Principales gloses du Raavad (avec Rachi et Tossefoth) sur Hilkhoth Beith HaBe’hira et Klei HaMikdach : avnet de lin pur pour le Kohen Hédyot, Me’il entier non fendu avec clochettes à l’intérieur des grenades, autel extérieur de 54 téfa’him (9 coudées), ustensiles du Héikhal à la moitié intérieure, Argaman pourpre royal et « Chivtei Yechouroun » aux lettres lumineuses des Ourim et Toumim.',
+      summary: 'Principales gloses du Raavad (avec Rachi et Tossefoth) sur Hilkhoth Beith HaBe’hira et Klei HaMikdach : avnet de lin pur pour le Kohen Hédyot, Me’il entier non fendu, ustensiles du Héikhal à la moitié intérieure et Argaman pourpre royal. À titre de comparaison s’y ajoutent deux lectures d’autres sources : l’autel extérieur compté entièrement en coudées de six téfa’him (54 téfa’him jusqu’au foyer, 60 avec les cornes) et « Chivtei Yechouroun » (Yoma 73b) aux lettres lumineuses décrites par le Ramban.',
     },
     rashi_middos: {
       name: 'Rachi et Midoth',
@@ -414,7 +414,7 @@ export const LOCALE_FR: LocalePack = {
     },
     tosefos_yom_tov: {
       name: 'Tossefoth Yom Tov · Midoth',
-      summary: 'Les mesures de Midoth appliquées au plan prophétique. Le doute concernant l’Amah Traksin conduit à suspendre deux voiles, et le plafond s’élève à quarante coudées. Le Yessod demeure partiel à l’est et au sud.',
+      summary: 'Les mesures de Midoth appliquées au plan prophétique. Le doute concernant l’Amah Traksin conduit à suspendre deux voiles, et le plafond s’élève à quarante coudées. Le Yessod demeure partiel à l’est et au sud. Le Second Temple a les treize portes de l’Azara selon Abba Yossi ben ‘Hanan.',
     },
     gra_chazon_ish: {
       name: 'Étude des mesures · roseaux et coudées',
@@ -446,7 +446,7 @@ export const LOCALE_FR: LocalePack = {
     },
     ramban_mishkan: {
       name: 'Ramban · ‘Houmach et synthèse du Michkan',
-      summary: 'Réunit les lectures du Ramban sur les planches du Michkan effilées jusqu’à un doigt (etsba) au sommet et les barres de l’Arche le long des petits côtés d’une coudée et demie, avec un Me’il non fendu, des lettres lumineuses « Chivtei Yechouroun » et un socle de Ménora en boîte.',
+      summary: 'Réunit les lectures du Ramban : planches du Michkan effilées jusqu’à un doigt (etsba) au sommet, barres de l’Arche le long des grands côtés de 2½ coudées et lettres lumineuses du ‘Hochen. Le Me’il du Ramban a deux pans et s’ouvre devant ; le modèle montre les deux pans avec des ouvertures sur les côtés. Le socle de la Ménora est la boîte à trois pieds de Rachi.',
     },
     gra_yechezkel: {
       name: 'Gaon de Vilna · Ézéchiel 40–48 et Éliyahou Rabba',
@@ -460,7 +460,7 @@ export const LOCALE_FR: LocalePack = {
   shittahControls: {
     lechemShape: {
       title: 'Forme du pain de proposition',
-      options: ['Boîte ouverte', 'Barque cornue'],
+      options: ['Boîte ouverte', 'Rabbi Yo’hanan · Barque aux bouts relevés'],
     },
     menorahBranches: {
       title: 'Branches de la Ménora',
@@ -567,16 +567,16 @@ export const LOCALE_FR: LocalePack = {
       options: ['Rambam · Chaatnez (laine et lin)', 'Rachi et Raavad · Lin pur'],
     },
     meilCut: {
-      title: 'Coupe et clochettes du Me’il',
-      options: ['Rambam · Robe fendue, clochettes à côté des grenades', 'Raavad et Rachi · Robe entière, clochettes à l’intérieur'],
+      title: 'Coupe du Me’il',
+      options: ['Rambam · Robe fendue en deux pans', 'Raavad · Robe entière, non fendue'],
     },
     tzitzLines: {
       title: 'Lignes d’inscription du Tsits',
-      options: ['Une ligne · « Kodech LaHachem »', 'Deux lignes · « LaHachem » au-dessus de « Kodech »'],
+      options: ['Rambam · Deux lignes, « LaHachem » au-dessus de « Kodech »', 'Rabbi Éliézer fils de Rabbi Yossi · Une ligne, « Kodech LaHachem »'],
     },
     outerAltarHeight: {
       title: 'Hauteur de l’autel extérieur',
-      options: ['Rambam · 58 téfa’him (amah de 5 téfa’him)', 'Raavad, Rachi et Tossefoth · 54 téfa’him (9 coudées)'],
+      options: ['Mena’hoth et Rambam · 53 téfa’him jusqu’au foyer, 58 avec les cornes', 'Coudées de 6 téfa’him · 54 téfa’him jusqu’au foyer, 60 avec les cornes'],
     },
     bazichimPlacement: {
       title: 'Emplacement des Bazikhim (coupes d’encens)',
@@ -592,7 +592,7 @@ export const LOCALE_FR: LocalePack = {
     },
     choshenUrimMode: {
       title: 'Gravure du ‘Hochen et Ourim et Toumim',
-      options: ['Rambam · « Chivtei Yah » et lettres en relief', 'Yoma 73b, Rachi et Raavad · « Chivtei Yechouroun » et lettres lumineuses'],
+      options: ['Rambam · « Chivtei Yah » et lettres en relief', 'Ramban · « Chivtei Yechouroun » et lettres lumineuses'],
     },
     menorahEmergency: {
       title: 'Matériau et ornements de la Ménora',
@@ -607,12 +607,12 @@ export const LOCALE_FR: LocalePack = {
       options: ['Rachi · Toit plat horizontal', 'Ibn Ezra et Abarbanel · Tente à double pente'],
     },
     aronPoles: {
-      title: 'Orientation des barres de l’Arche (Badim)',
-      options: ['Rachi et R’ Yéhouda · Grands côtés (2½ coudées)', 'Ramban et R’ Méïr · Petits côtés (1½ coudée)'],
+      title: 'Position des barres de l’Arche (Badim)',
+      options: ['Rachi · Aux petits côtés (1½ coudée), 2½ coudées entre les barres', 'Ramban · Le long des grands côtés (2½ coudées)'],
     },
     menorahBase: {
       title: 'Forme du socle de la Ménora (Yérekh)',
-      options: ['Rambam · Trépied à trois pieds', 'Rachi · Piédestal en forme de boîte'],
+      options: ['Rambam · Trépied à trois pieds', 'Rachi · Boîte à trois pieds'],
     },
     shulchanMisgeres: {
       title: 'Position du cadre du Choul’han (Misguéreth)',

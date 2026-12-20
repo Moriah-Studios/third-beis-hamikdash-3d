@@ -316,21 +316,23 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     durationSec: 15, sceneState: scene('korban_shelamim_todah', { lighting: 'midday' }),
     en: {
       title: 'Shelamim and Todah · waving and the forty loaves', subtitle: 'Kodashim Kalim, slaughtered anywhere in the Azarah',
-      narration: 'Shelamim and Todah are Kodashim Kalim. They may be slaughtered anywhere in the Azarah, and their blood is thrown as two gifts that are four. The owner holds the fats with the breast (Chazeh) and the right thigh (Shok), the Kohen puts his hands beneath, and together they wave them. The fats are burned on the altar, and the breast and thigh go to the Kohanim. A Todah comes with forty loaves of four kinds, ten of each: three kinds of matzah and one of chametz. The Kohen takes one loaf of each kind. The owner and his household eat the rest anywhere within the walls of Yerushalayim: a Todah for a day and a night, and Shelamim for two days and the night between.',
+      narration: 'Shelamim and Todah are Kodashim Kalim. They may be slaughtered anywhere in the Azarah, and their blood is thrown as two gifts that are four. The owner holds the fats with the breast (Chazeh) and the right thigh (Shok), the Kohen puts his hands beneath, and together they wave them. The fats are burned on the altar, and the breast and thigh go to the Kohanim. A Todah comes with forty loaves of four kinds, ten of each: three kinds of matzah and one of chametz. The Kohen takes one loaf of each kind. The owner and his household eat the rest anywhere within the walls of Yerushalayim: a Todah for a day and a night until midnight, and Shelamim for two days and the night between. The Torah allows the Todah until dawn. Chazal set the cutoff at midnight to guard against eating it too late.',
       citations: [
         vayikra('7:11–14', 'The Todah and its loaves of matzah and chametz, and one of each for the Kohen.'),
         vayikra('7:30–34', 'The owner brings the fats with the breast in his own hands; the breast is waved, and the right thigh is for the Kohen.'),
         zevachim('5:6–7', 'Todah and Shelamim: slaughtered anywhere in the Azarah, two gifts that are four, and eaten in all the city.'),
+        cite('Mishnah Berachos', '1:1', 'Chazal set midnight as a safeguard where the Torah permits eating until dawn.'),
         menachos('5:6, 7:1–2', 'Waving the fats, breast and thigh of Shelamim; the forty loaves of the Todah and the one of each kind for the Kohen.'),
       ],
     },
     he: {
       title: 'שלמים ותודה · תנופה וארבעים חלות', subtitle: 'קדשים קלים, שחיטתם בכל מקום בעזרה',
-      narration: 'שלמים ותודה הם קדשים קלים. שחיטתם בכל מקום בעזרה, ודמם טעון שתי מתנות שהן ארבע. הבעלים אוחז את האימורים עם החזה ושוק הימין, הכהן מניח ידיו מתחת, ושניהם מניפים יחד. האימורים מוקטרים על המזבח, והחזה והשוק לכהנים. התודה באה עם ארבעים חלות מארבעה מינים, עשר מכל מין: שלושה מיני מצה ומין אחד של חמץ. הכהן נוטל חלה אחת מכל מין. את השאר אוכלים הבעלים ובני ביתם בכל העיר לפנים מחומות ירושלים: התודה ליום ולילה, והשלמים לשני ימים ולילה אחד.',
+      narration: 'שלמים ותודה הם קדשים קלים. שחיטתם בכל מקום בעזרה, ודמם טעון שתי מתנות שהן ארבע. הבעלים אוחז את האימורים עם החזה ושוק הימין, הכהן מניח ידיו מתחת, ושניהם מניפים יחד. האימורים מוקטרים על המזבח, והחזה והשוק לכהנים. התודה באה עם ארבעים חלות מארבעה מינים, עשר מכל מין: שלושה מיני מצה ומין אחד של חמץ. הכהן נוטל חלה אחת מכל מין. את השאר אוכלים הבעלים ובני ביתם בכל העיר לפנים מחומות ירושלים: התודה ליום ולילה עד חצות, והשלמים לשני ימים ולילה אחד. מן התורה זמן אכילת התודה עד עלות השחר, וחכמים קבעו עד חצות כדי להרחיק את האדם מן העבירה.',
       citations: [
         vayikraHe('ז, יא–יד', 'התודה, חלות המצה והחמץ, ואחד מכל קרבן לכהן.'),
         vayikraHe('ז, ל–לד', 'ידי הבעלים מביאות את החלב על החזה; החזה מונף, ושוק הימין לכהן.'),
         zevachimHe('ה, ו–ז', 'תודה ושלמים: שחיטתם בכל מקום בעזרה, שתי מתנות שהן ארבע, ונאכלים בכל העיר.'),
+        cite('משנה ברכות', 'א, א', 'עד חצות כדי להרחיק את האדם מן העבירה.'),
         menachosHe('ה, ו וכן ז, א–ב', 'תנופת האימורים, החזה והשוק של השלמים; ארבעים חלות התודה ואחת מכל מין לכהן.'),
       ],
     },

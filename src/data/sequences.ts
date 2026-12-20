@@ -184,7 +184,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       },
     },
     {
-      id: 'hazaos_par', durationSec: 11,
+      id: 'hazaos_par', durationSec: 14,
       cameraAmos: camera([-116.8, 14, -4.4], [-122.8, 11.6, 0], 51),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'kodesh_hakodashim', crimsonThread: 'red' },
       en: {
@@ -199,7 +199,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
       },
     },
     {
-      id: 'hazaos_sair', durationSec: 12,
+      id: 'hazaos_sair', durationSec: 14,
       cameraAmos: camera([-101, 14.2, -4.4], [-110, 12.6, 0], 52),
       sceneState: { ...white, lighting: 'midday', kohenGadolSpot: 'paroches_sprinkle', crimsonThread: 'red' },
       en: {

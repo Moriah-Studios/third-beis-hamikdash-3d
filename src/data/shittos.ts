@@ -96,7 +96,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   taimPlan: 'row_cells',
   kohenHedyotAvnet: 'rambam_shaatnez',
   meilCut: 'rambam_split',
-  tzitzLines: 'one_line',
+  tzitzLines: 'two_lines',
   outerAltarHeight: 'rambam_58',
   bazichimPlacement: 'rambam_beside',
   heichalVesselDepth: 'rambam_third',
@@ -185,20 +185,20 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     en: {
       name: 'Ra’avad · Hasagos on Rambam',
-      summary: 'Key architectural, vessel, and Bigdei Kehunah glosses of the Ra’avad (with Rashi and Tosafos) on Hilchos Beis HaBechirah and Klei HaMikdash: pure-linen avnet for the Kohen Hedyot, unsplit Me’il robe with bells inside the pomegranates, 54-tefach (9-amah) Outer Altar, Heichal vessels at the inner half, royal purple Argaman, and “Shivtei Yeshurun” with glowing Urim VeTumim letters.',
+      summary: 'Key architectural, vessel, and Bigdei Kehunah glosses of the Ra’avad (with Rashi and Tosafos) on Hilchos Beis HaBechirah and Klei HaMikdash: pure-linen avnet for the Kohen Hedyot, an unsplit Me’il, Heichal vessels at the inner half, and royal purple Argaman. For comparison it adds two readings from other sources: the Outer Altar counted wholly in six-tefach amos (54 tefachim to the hearth, 60 with horns), and “Shivtei Yeshurun” (Yoma 73b) with the shining letters that Ramban describes.',
       citations: [
-        'Ra’avad on Hilchos Beis HaBechirah 2:6, 3:12',
-        'Ra’avad on Hilchos Klei HaMikdash 8:1, 8:13, 9:3–4, 9:7, 10:11',
-        'Rashi on Shmos 28:33–34 · Yoma 73b',
+        'Ra’avad on Hilchos Beis HaBechirah 3:12',
+        'Ra’avad on Hilchos Klei HaMikdash 8:1, 8:13, 9:3',
+        'Mishnah Middos 3:1 · Yoma 73b · Ramban on Shemos 28:30',
       ],
     },
     he: {
       name: 'הראב״ד · השגות על הרמב״ם',
-      summary: 'עיקרי השגות הראב״ד (עם רש״י ותוספות) על הלכות בית הבחירה וכלי המקדש: אבנט כהן הדיוט של בד לבן בלבד, מעיל שלם שאינו חלוק ופעמונים בתוך הרימונים, מזבח החיצון בגובה 54 טפחים (תשע אמות), כלי ההיכל בחצי הפנימי, ארגמן בגוון סגול מלכותי, ו״שבטי ישורון״ באותיות מאירות באורים ותומים.',
+      summary: 'עיקרי השגות הראב״ד (עם רש״י ותוספות) על הלכות בית הבחירה וכלי המקדש: אבנט כהן הדיוט של בד לבן בלבד, מעיל שלם שאינו חלוק, כלי ההיכל בחצי הפנימי וארגמן בגוון סגול מלכותי. לשם השוואה נוספו שתי שיטות ממקורות אחרים: המזבח החיצון באמות בנות שישה טפחים בלבד (54 טפחים עד המערכה, 60 עם הקרנות), ו״שבטי ישורון״ (יומא עג ע״ב) באותיות מאירות כפירוש הרמב״ן.',
       citations: [
-        'ראב״ד על הלכות בית הבחירה ב, ו; ג, יב',
-        'ראב״ד על הלכות כלי המקדש ח, א; ח, יג; ט, ג–ד; ט, ז; י, יא',
-        'רש״י על שמות כח, לג–לד · בבלי יומא עג ע״ב',
+        'ראב״ד על הלכות בית הבחירה ג, יב',
+        'ראב״ד על הלכות כלי המקדש ח, א; ח, יג; ט, ג',
+        'משנה מדות ג, א · בבלי יומא עג ע״ב · רמב״ן על שמות כח, ל',
       ],
     },
   },
@@ -222,16 +222,16 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'tosefos_yom_tov',
     parent: 'rashi_middos',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', paroches: 'offset', devirCeiling: 'amos_40' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', paroches: 'offset', devirCeiling: 'amos_40', sheniAzarahGates: 'abba_yosi_13' },
     en: {
       name: 'Tosefos Yom Tov · Middos',
-      summary: 'The measures of Middos in the prophetic plan. The doubt about the Amah Traksin leads to two curtains, and the ceiling stands forty amos high. The Yesod stays partial on the east and south.',
-      citations: ['Tosefos Yom Tov on Middos 2:1, 3:1, 4:7', 'Mishnah Middos 2:3, 3:6, 4:6', 'Mishnah Yoma 5:1'],
+      summary: 'The measures of Middos in the prophetic plan. The doubt about the Amah Traksin leads to two curtains, and the ceiling stands forty amos high. The Yesod stays partial on the east and south. The Second House has the thirteen Azarah gates of Abba Yosi ben Chanan.',
+      citations: ['Tosefos Yom Tov on Middos 2:1, 3:1, 4:7', 'Mishnah Middos 2:3, 2:6, 3:6, 4:6', 'Mishnah Yoma 5:1', 'Mishnah Shekalim 6:3'],
     },
     he: {
       name: 'תוספות יום טוב · מדות',
-      summary: 'מידות המשנה בתוך תבנית החזון. מספק אמה טרקסין נתלות שתי פרוכות, והתקרה בגובה ארבעים אמה. היסוד אינו שלם במזרח ובדרום.',
-      citations: ['תוספות יום טוב על מדות ב, א; ג, א; ד, ז', 'משנה מדות ב, ג; ג, ו; ד, ו', 'משנה יומא ה, א'],
+      summary: 'מידות המשנה בתוך תבנית החזון. מספק אמה טרקסין נתלות שתי פרוכות, והתקרה בגובה ארבעים אמה. היסוד אינו שלם במזרח ובדרום. בבית שני שלושה עשר שערי עזרה כדעת אבא יוסי בן חנן.',
+      citations: ['תוספות יום טוב על מדות ב, א; ג, א; ד, ז', 'משנה מדות ב, ג; ב, ו; ג, ו; ד, ו', 'משנה יומא ה, א', 'משנה שקלים ו, ג'],
     },
   },
   {
@@ -367,19 +367,20 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ...DEFAULT_SHITTAH,
       mishkanKerashim: 'ramban_tapered',
       aronPoles: 'ramban_short',
-      meilCut: 'raavad_unsplit',
+      // Ramban rejects a robe like a shirt (Shemos 28:31): his has two panels, open in front. This is the nearer of the two cuts.
+      meilCut: 'rambam_split',
       choshenUrimMode: 'rashi_yeshurun_glow',
       menorahBase: 'rashi_box',
     },
     en: {
       name: 'Ramban · Chumash & Mishkan Synthesis',
-      summary: 'Combines Ramban’s readings of the Mishkan planks tapering to one etzba at the top and the Aron poles running along the 1½-amah short ends, alongside an unsplit Me’il, glowing “Shivtei Yeshurun” Choshen letters, and a box-shaped Menorah base.',
-      citations: ['Ramban on Shemos 25:12–15, 26:16', 'Shabbos 98b · Menachos 98b', 'Rashi on Shemos 25:31 · Yoma 73b'],
+      summary: 'Combines Ramban’s readings: Mishkan planks that taper to one etzba at the top, Aron poles along the 2½-amah long sides, and shining letters in the Choshen. Ramban’s Me’il has two panels and opens in front. The model shows the two panels with openings at the sides. The Menorah base is Rashi’s box with three legs.',
+      citations: ['Ramban on Shemos 25:12, 26:16, 28:30–31', 'Shabbos 98b · Yoma 73b', 'Rashi on Shemos 25:31'],
     },
     he: {
       name: 'הרמב״ן · חומש ותבנית המשכן',
-      summary: 'משלב את שיטת הרמב״ן בקרשי המשכן המשופעים לאצבע אחת למעלה ובבדי הארון הנמשכים לאורך הדפנות הקצרות (אמה וחצי), לצד מעיל שלם שאינו חלוק, אותיות ״שבטי ישורון״ מאירות בחושן וירך מנורה מרובעת.',
-      citations: ['רמב״ן על שמות כה, יב–טו; כו, טז', 'בבלי שבת צח ע״ב · בבלי מנחות צח ע״ב', 'רש״י על שמות כה, לא · בבלי יומא עג ע״ב'],
+      summary: 'משלב את שיטות הרמב״ן: קרשי המשכן משופעים לאצבע אחת למעלה, בדי הארון לאורך צלעות האורך (אמתיים וחצי), ואותיות מאירות בחושן. המעיל לפי הרמב״ן בעל שתי כנפיים ופתוח מלפניו, ובדגם מוצגות שתי הכנפיים בפתחים מן הצדדים. ירך המנורה כמין תיבה ושלוש רגליים כדברי רש״י.',
+      citations: ['רמב״ן על שמות כה, יב; כו, טז; כח, ל–לא', 'בבלי שבת צח ע״ב · בבלי יומא עג ע״ב', 'רש״י על שמות כה, לא'],
     },
   },
   {
@@ -543,8 +544,8 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   {
     key: 'lechemShape', zone: 'vessels_garments', values: ['rambam_box', 'rashi_boat'],
     focusAmos: { pos: [-98, 14, -5], target: [-103, 12, -4], fov: 45 },
-    en: { title: 'Shape of the showbread', optionA: choice('Open box', 'An open rectangular box, according to Rambam.', 'Menachos 94b–97a · Rambam, Hilchos Temidim 5:9'), optionB: choice('Horned boat', 'A curved boat with raised ends, according to Rashi.', 'Menachos 94b · Rashi there') },
-    he: { title: 'צורת לחם הפנים', optionA: choice('תיבה פרוצה', 'כמין תיבה פתוחה כדברי הרמב״ם.', 'מנחות צד ע״ב–צז ע״א · רמב״ם הלכות תמידין ומוספין ה, ט'), optionB: choice('ספינה רוקדת', 'כמין ספינה מעוגלת שקצותיה מורמים כדברי רש״י.', 'מנחות צד ע״ב · רש״י שם') },
+    en: { title: 'Shape of the showbread', optionA: choice('Open box', 'Rabbi Chanina: like a box open at two sides. Rashi on the Chumash and Rambam explain it this way.', 'Menachos 94b–97a · Rashi on Shemos 25:29 · Rambam, Hilchos Temidin 5:9'), optionB: choice('Rabbi Yochanan · Rocking boat', 'Rabbi Yochanan: like a rocking boat, narrow below and wide above, with two raised ends.', 'Menachos 94b · Rashi there') },
+    he: { title: 'צורת לחם הפנים', optionA: choice('תיבה פרוצה', 'רבי חנינא: כמין תיבה פרוצה משתי רוחותיה. כך פירשו רש״י על התורה והרמב״ם.', 'מנחות צד ע״ב–צז ע״א · רש״י על שמות כה, כט · רמב״ם הלכות תמידין ומוספין ה, ט'), optionB: choice('רבי יוחנן · ספינה רוקדת', 'רבי יוחנן: כמין ספינה רוקדת, צרה מלמטה ורחבה מלמעלה, ושני ראשיה גבוהים.', 'מנחות צד ע״ב · רש״י שם') },
   },
   {
     key: 'menorahBranches', zone: 'vessels_garments', values: ['straight', 'curved'],
@@ -933,28 +934,28 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     key: 'meilCut', zone: 'vessels_garments', values: ['rambam_split', 'raavad_unsplit'],
     focusAmos: { pos: [-94.6, 11.4, 2.4], target: [-93.6, 11.2, 0], fov: 38 },
     en: {
-      title: 'Cut & bells of the Me’il',
-      optionA: choice('Rambam · Split robe, bells beside pomegranates', 'The Me’il is open on both sides into two hanging panels (shnei kenafayim), with the golden bells hanging beside the hollow pomegranates along the hem.', 'Rambam, Hilchos Klei HaMikdash 9:3–4 · Zevachim 88b'),
-      optionB: choice('Ra’avad & Rashi · Unsplit robe, bells inside', 'An unsplit full robe draped over the shoulders like a tunic, with each golden bell suspended inside its pomegranate so the clapper strikes from within.', 'Ra’avad on Hilchos Klei HaMikdash 9:3–4 · Rashi on Shmos 28:33–34 · Ramban there'),
+      title: 'Cut of the Me’il',
+      optionA: choice('Rambam · Split into two panels', 'The Me’il has no sleeves and divides into two panels (shnei kenafayim) from the neck down, joined only around the neck. Ramban also gives it two panels, but he opens it down the front. On the hem, Rashi hangs each bell between two pomegranates, as the model shows, while Ramban places the bells inside the hollow pomegranates.', 'Rambam, Hilchos Klei HaMikdash 9:3–4 · Rashi on Shemos 28:33 · Ramban on Shemos 28:31'),
+      optionB: choice('Ra’avad · Unsplit robe', 'Ra’avad asks what source Rambam has for dividing the robe. Here it is whole on every side, like the shirt-shaped garment that Rashi describes. The bells stay between the pomegranates, as Rashi explains.', 'Ra’avad on Hilchos Klei HaMikdash 9:3 · Rashi on Shemos 28:4, 28:33'),
     },
     he: {
-      title: 'גזרת המעיל ופעמוניו',
-      optionA: choice('רמב״ם · חלוק לשתי כנפיים, פעמונים בצד הרימונים', 'המעיל פתוח משני צדדיו ועשוי שתי כנפיים, ופעמוני הזהב תלויים לסירוגין בצד הרימונים החלולים.', 'רמב״ם הלכות כלי המקדש ט, ג–ד · בבלי זבחים פח ע״ב'),
-      optionB: choice('ראב״ד ורש״י · מעיל שלם, פעמונים בתוך הרימונים', 'מעיל סגור מכל צדדיו כחלוק שלם, וכל פעמון זהב תלוי בתוך רימון ומקשקש מתוכו.', 'ראב״ד על הלכות כלי המקדש ט, ג–ד · רש״י ורמב״ן על שמות כח, לג–לד'),
+      title: 'גזרת המעיל',
+      optionA: choice('רמב״ם · חלוק לשתי כנפיים', 'אין למעיל בית יד, והוא נחלק לשתי כנפיים מסוף הגרון עד למטה ומחובר רק כנגד הגרון. גם לרמב״ן יש לו שתי כנפיים, אלא שהוא פתוח מלפניו. בשוליו, לפי רש״י כל פעמון תלוי בין שני רימונים, וכך מוצג בדגם. לפי הרמב״ן הפעמונים טמונים בתוך הרימונים החלולים.', 'רמב״ם הלכות כלי המקדש ט, ג–ד · רש״י על שמות כח, לג · רמב״ן על שמות כח, לא'),
+      optionB: choice('ראב״ד · מעיל שלם', 'הראב״ד שואל על חלוקת המעיל ברמב״ם: ״וגם זו מנין לו״. כאן המעיל שלם מכל צדדיו, כמין חלוק כדברי רש״י. הפעמונים נשארים בין הרימונים, כפירוש רש״י.', 'ראב״ד על הלכות כלי המקדש ט, ג · רש״י על שמות כח, ד; כח, לג'),
     },
   },
   {
-    key: 'tzitzLines', zone: 'vessels_garments', values: ['one_line', 'two_lines'],
+    key: 'tzitzLines', zone: 'vessels_garments', values: ['two_lines', 'one_line'],
     focusAmos: { pos: [-94.5, 13.0, 1.3], target: [-93.6, 12.9, 0], fov: 32 },
     en: {
       title: 'Inscription lines on the Tzitz',
-      optionA: choice('One line · “Kodesh LaHashem”', 'Rambam rules the five-tefach-like gold plate carries “Kodesh LaHashem” engraved across a single horizontal line across the forehead.', 'Rambam, Hilchos Klei HaMikdash 9:1 · Shmos 28:36'),
-      optionB: choice('Two lines · “LaHashem” above “Kodesh”', 'Rabbi Eliezer b’R’ Yosi reports seeing the Tzitz inscribed on two lines, with the Divine Name above and “Kodesh” below.', 'Shabbos 63b · Sukkah 5a · Tosafos on Shabbos 63b'),
+      optionA: choice('Rambam · Two lines, “LaHashem” above “Kodesh”', 'The gold plate is two fingers wide and reaches from ear to ear. Rambam rules that it is written on two lines, “Kodesh” below and “LaHashem” above. If it was written on one line it is valid, and at times it was written so.', 'Shabbos 63b · Sukkah 5a · Rambam, Hilchos Klei HaMikdash 9:1'),
+      optionB: choice('Rabbi Eliezer b’R’ Yosi · One line, “Kodesh LaHashem”', 'Rabbi Eliezer b’R’ Yosi testified that he saw the Tzitz in Rome, with “Kodesh LaHashem” written on one line.', 'Shabbos 63b · Sukkah 5a · Shemos 28:36'),
     },
     he: {
       title: 'שורות הכתב שעל הציץ',
-      optionA: choice('שיטה אחת · ״קודש לה׳״', 'לדעת הרמב״ם חרותים הדברים ״קודש לה׳״ בשורה אחת לרוחב ציץ הזהב שעל המצח.', 'רמב״ם הלכות כלי המקדש ט, א · שמות כח, לו'),
-      optionB: choice('שתי שיטות · ״לה׳״ למעלה מ״קודש״', 'רבי אליעזר ברבי יוסי העיד שראה את הציץ כתוב בשתי שורות: השם מלמעלה ו״קודש״ מלמטה.', 'בבלי שבת סג ע״ב · בבלי סוכה ה ע״א · תוספות שבת סג ע״ב'),
+      optionA: choice('רמב״ם · שתי שיטין, ״לה׳״ למעלה מ״קודש״', 'טס הזהב רחב שתי אצבעות ומקיף מאוזן לאוזן. הרמב״ם פוסק שכותבים עליו בשתי שיטין, ״קודש״ מלמטה ו״לה׳״ מלמעלה. אם כתבוהו בשיטה אחת כשר, ופעמים כתבוהו כך.', 'בבלי שבת סג ע״ב · בבלי סוכה ה ע״א · רמב״ם הלכות כלי המקדש ט, א'),
+      optionB: choice('רבי אליעזר ברבי יוסי · שיטה אחת, ״קודש לה׳״', 'רבי אליעזר ברבי יוסי העיד שראה את הציץ ברומי, וכתוב עליו ״קודש לה׳״ בשיטה אחת.', 'בבלי שבת סג ע״ב · בבלי סוכה ה ע״א · שמות כח, לו'),
     },
   },
   {
@@ -962,13 +963,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [34, 17, 28], target: [4, 11.5, 4], fov: 50 },
     en: {
       title: 'Height of the Outer Altar',
-      optionA: choice('Rambam · 58 tefachim (5-tefach amah)', 'Yesod (5 tefachim), Sovev (30), Makom HaMa’arachah (18), and Karnos (5) combine to 58 tefachim (9⅔ amos) using five-tefach amos on the altar structure.', 'Rambam, Hilchos Beis HaBechirah 2:6–8 · Zevachim 54a'),
-      optionB: choice('Ra’avad, Rashi & Tosafos · 54 tefachim (9 amos)', 'Measures the altar in standard six-tefach amos, giving a total height of 9 full amos (54 tefachim). In the 3D scene an elevation marker indicates the 54-tefach rim.', 'Ra’avad on Hilchos Beis HaBechirah 2:6 · Rashi & Tosafos on Zevachim 54a & 62b · Middos 3:1'),
+      optionA: choice('Menachos & Rambam · 53 tefachim to the hearth, 58 with horns', 'The altar is ten amos high, but the amah of the Yesod and the amah of the horns have five tefachim each. Yesod 5, Sovev 30 and Makom HaMa’arachah 18 make 53 tefachim to the hearth. With horns of 5 the whole altar is 58. Rashi explains the figure in the Gemara.', 'Menachos 97b–98a · Rashi there · Rambam, Hilchos Beis HaBechirah 2:6–8'),
+      optionB: choice('All six-tefach amos · 54 tefachim to the hearth, 60 with horns', 'For comparison, all ten amos of the Mishnah are counted at six tefachim: nine amos (54 tefachim) to the hearth and ten (60) with the horns. The altar itself does not change. Markers show each height beside its counterpart: 54 over 53 at the hearth, and 60 over 58 at the horns.', 'Mishnah Middos 3:1 · Zevachim 54a'),
     },
     he: {
       title: 'גובה המזבח החיצון',
-      optionA: choice('רמב״ם · 58 טפחים (אמה בת ה׳ טפחים)', 'יסוד (5 טפחים), סובב (30), מקום המערכה (18) וקרנות (5) מצטרפים ל־58 טפחים באמה בת חמישה טפחים במבנה המזבח.', 'רמב״ם הלכות בית הבחירה ב, ו–ח · בבלי זבחים נד ע״א'),
-      optionB: choice('ראב״ד, רש״י ותוספות · 54 טפחים (ט׳ אמות)', 'מדידת המזבח באמה רגילה בת שישה טפחים מעמידה את גובהו הכולל על תשע אמות שלמות (54 טפחים). בדגם מסומן קו הגובה של 54 טפחים.', 'ראב״ד על הלכות בית הבחירה ב, ו · רש״י ותוספות זבחים נד ע״א וסב ע״ב · משנה מדות ג, א'),
+      optionA: choice('מנחות ורמב״ם · 53 טפחים עד המערכה, 58 עם הקרנות', 'גובה המזבח עשר אמות, אלא שאמת היסוד ואמת הקרנות בנות חמישה טפחים. יסוד 5, סובב 30 ומקום המערכה 18 הם 53 טפחים, ועם הקרנות (5) גובה כל המזבח 58 טפחים. רש״י מבאר את החשבון שבגמרא.', 'בבלי מנחות צז ע״ב–צח ע״א · רש״י שם · רמב״ם הלכות בית הבחירה ב, ו–ח'),
+      optionB: choice('כל האמות בנות שישה · 54 טפחים עד המערכה, 60 עם הקרנות', 'לשם השוואה נמנות כל עשר האמות שבמשנה בשישה טפחים: תשע אמות (54 טפחים) עד המערכה ועשר (60) עם הקרנות. המזבח עצמו אינו משתנה. הסימונים מציגים כל גובה מול מקבילו: 54 מול 53 במערכה, ו־60 מול 58 בקרנות.', 'משנה מדות ג, א · בבלי זבחים נד ע״א'),
     },
   },
   {
@@ -1018,13 +1019,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-94.4, 12.2, 1.4], target: [-93.6, 12.0, 0], fov: 32 },
     en: {
       title: 'Choshen engraving & Urim VeTumim',
-      optionA: choice('Rambam · “Shivtei Yah” & bulging letters', 'Besides the twelve tribe names and Avraham, Yitzchak, and Yaakov, the breastplate concludes with “Shivtei Yah”, and the answering letters physically bulge (boltos) from the stones.', 'Rambam, Hilchos Klei HaMikdash 9:7, 10:11'),
-      optionB: choice('Yoma 73b, Rashi & Ra’avad · “Shivtei Yeshurun” & glowing letters', 'The extra phrase reads “Shivtei Yeshurun” (supplying the remaining Hebrew letters), and the divine answer illuminates the relevant stones so the letters shine (me’iros).', 'Yoma 73b · Rashi on Yoma 73b · Ra’avad on Hilchos Klei HaMikdash 9:7, 10:11'),
+      optionA: choice('Rambam · “Shivtei Yah” & raised letters', 'Besides the names of the tribes and of Avraham, Yitzchak and Yaakov, the Choshen bears “Shivtei Yah”. The letters of the answer stand out (boltos) from the stones, as Rabbi Yochanan says. Reish Lakish says that they join together (mitztarfos), and Rashi explains both views.', 'Rambam, Hilchos Klei HaMikdash 9:7, 10:11 · Yoma 73b · Rashi there'),
+      optionB: choice('Ramban · “Shivtei Yeshurun” & shining letters', 'The Gemara gives the added words as “Shivtei Yeshurun”. Ramban explains that through the holy Names of the Urim the letters shone from the stones to the eyes of the Kohen, and through the Tumim he knew how to join them.', 'Ramban on Shemos 28:30 · Yoma 73b'),
     },
     he: {
       title: 'חקיקת החושן ואותיות האורים ותומים',
-      optionA: choice('רמב״ם · ״שבטי יה״ ואותיות בולטות', 'מלבד שמות השבטים ואבות העולם כתוב בחושן ״שבטי יה״, ובעת השאלה אותיות התשובה בולטות מאבני החושן.', 'רמב״ם הלכות כלי המקדש ט, ז; י, יא'),
-      optionB: choice('יומא, רש״י וראב״ד · ״שבטי ישורון״ ואותיות מאירות', 'נוסח התיבות הנוספות הוא ״שבטי ישורון״ להשלמת כל האותיות, ואותיות התשובה מאירות ונוצצות לעיני הכהן.', 'בבלי יומא עג ע״ב · רש״י שם · ראב״ד על הלכות כלי המקדש ט, ז; י, יא'),
+      optionA: choice('רמב״ם · ״שבטי יה״ ואותיות בולטות', 'מלבד שמות השבטים ואבות העולם כתוב בחושן ״שבטי יה״. אותיות התשובה בולטות מן האבנים, כדברי רבי יוחנן. ריש לקיש אומר שהן מצטרפות, ורש״י מפרש את שתי הדעות.', 'רמב״ם הלכות כלי המקדש ט, ז; י, יא · בבלי יומא עג ע״ב · רש״י שם'),
+      optionB: choice('רמב״ן · ״שבטי ישורון״ ואותיות מאירות', 'בגמרא התיבות הנוספות הן ״שבטי ישורון״. הרמב״ן מפרש שמכוח שמות הקודש של האורים האירו האותיות מן האבנים לעיני הכהן, ומכוח התומים ידע לצרפן.', 'רמב״ן על שמות כח, ל · בבלי יומא עג ע״ב'),
     },
   },
   {
@@ -1073,14 +1074,14 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     key: 'aronPoles', zone: 'vessels_garments', values: ['rashi_long', 'ramban_short'],
     focusAmos: { pos: [-119.8, 12.6, 2.2], target: [-123.5, 11.2, 0], fov: 44 },
     en: {
-      title: 'Orientation of the Aron poles (Baddim)',
-      optionA: choice('Rashi & R’ Yehudah · Along 2½-amah long sides', 'The golden rings and acacia poles run along the two 2½-amah long sides of the Ark, matching the face of the Paroches.', 'Shemos 25:12–15 · Menachos 98b · Rashi there'),
-      optionB: choice('Ramban & R’ Meir · Along 1½-amah short ends', 'The poles run along the two 1½-amah short ends of the Ark, carried lengthwise between the poles.', 'Menachos 98b · Ramban on Shemos 25:12–15'),
+      title: 'Position of the Aron poles (Badim)',
+      optionA: choice('Rashi · At the 1½-amah ends, 2½ amos apart', 'The rings are on the two 1½-amah ends and the poles run along them, so the 2½-amah length of the Aron lies between the poles. Two men can then walk between them at each end. In the Temple the poles point east and press on the Paroches.', 'Rashi on Shemos 25:12 · Menachos 98a–b · Rashi there'),
+      optionB: choice('Ramban · Along the 2½-amah sides', 'The rings are on the two long sides, so the whole 2½-amah length lies between one ring and the next and the bearers walk in that space. Ramban describes the Aron with its length toward the east and its rings on north and south. The model keeps its length from north to south, so these sides face east and west.', 'Ramban on Shemos 25:12'),
     },
     he: {
-      title: 'כיוון בדי הארון',
-      optionA: choice('רש״י ור׳ יהודה · בצלעות האורך (ב׳ וחצי אמות)', 'הטבעות והבדים נתונים בשתי צלעות האורך של הארון (אמתיים וחצי), כנגד פני הפרוכת.', 'שמות כה, יב–טו · בבלי מנחות צח ע״ב · רש״י שם'),
-      optionB: choice('רמב״ן ור׳ מאיר · בצלעות הרוחב (אמה וחצי)', 'הבדים נתונים בשתי צלעות הרוחב הקצרות של הארון (אמה וחצי).', 'בבלי מנחות צח ע״ב · רמב״ן על שמות כה, יב–טו'),
+      title: 'מקום בדי הארון',
+      optionA: choice('רש״י · בצדי הרוחב (אמה וחצי), אמתיים וחצי בין הבדים', 'הטבעות בשני צדי הרוחב של הארון, אמה וחצי כל אחד, והבדים נמשכים לאורכם. אורך הארון, אמתיים וחצי, מפסיק בין בד לבד, ושני בני אדם יכולים להלך ביניהם. במקדש פונים הבדים למזרח ודוחקים בפרוכת.', 'רש״י על שמות כה, יב · בבלי מנחות צח ע״א–ע״ב · רש״י שם'),
+      optionB: choice('רמב״ן · לאורך צלעות האורך (אמתיים וחצי)', 'הטבעות בשתי צלעות האורך, וכל אורך הארון, אמתיים וחצי, מפסיק בין טבעת לטבעת, ושם מהלכים הנושאים. הרמב״ן מתאר את אורך הארון למזרח ואת הטבעות בצפון ובדרום. בדגם נשאר אורכו מצפון לדרום, ולכן צלעות אלו פונות למזרח ולמערב.', 'רמב״ן על שמות כה, יב'),
     },
   },
   {
@@ -1089,12 +1090,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Shape of the Menorah base (Yerech)',
       optionA: choice('Rambam · Three-legged tripod', 'The central shaft rests on a triangular flared base supported by three curved legs, per Hilchos Beis HaBechirah.', 'Rambam, Hilchos Beis HaBechirah 3:2 · Shemos 25:31'),
-      optionB: choice('Rashi · Box-like pedestal (Yerech)', 'The base is formed as a solid box-like pedestal with a hollow base chamber underneath, following Rashi and Baraisa d’Meleches HaMishkan.', 'Rashi on Shemos 25:31 · Baraisa d’Meleches HaMishkan 10'),
+      optionB: choice('Rashi · Box with three legs (Yerech)', 'The foot of the Menorah is made like a box, and three legs come out of it downward.', 'Rashi on Shemos 25:31'),
     },
     he: {
       title: 'צורת ירך המנורה (הבסיס)',
       optionA: choice('רמב״ם · תלת־רגל (שלוש רגליים)', 'הקנה המרכזי ניצב על בסיס משולש הנתמך בשלוש רגליים, כדברי הרמב״ם בהלכות בית הבחירה.', 'רמב״ם הלכות בית הבחירה ג, ב · שמות כה, לא'),
-      optionB: choice('רש״י · כמין תיבה', 'ירך המנורה עשויה כתיבה וחלול תחתיה כמין רגלי תיבה, כדברי רש״י וברייתא דמלאכת המשכן.', 'רש״י על שמות כה, לא · ברייתא דמלאכת המשכן פרק י'),
+      optionB: choice('רש״י · כמין תיבה ושלוש רגליים', 'הירך היא הרגל של מטה, העשויה כמין תיבה, ושלוש רגליים יוצאות הימנה למטה.', 'רש״י על שמות כה, לא'),
     },
   },
   {

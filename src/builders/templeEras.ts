@@ -5372,7 +5372,6 @@ function buildMishkan(store: Store): BuiltEra {
     const boardX = (i: number): number => tentW + 1.5 * (i + 0.5);
     const boards: THREE.Matrix4[] = [];
     const sockets: THREE.Matrix4[] = [];
-    const rings: THREE.Matrix4[] = [];
     // A quarter of a board from its ends, two rings on each. The bar between them runs through the boards themselves (Rashi, Shemos 26:26).
     const ringY = [2.54, 7.54];
     const hidden = 5.04;
@@ -5382,7 +5381,6 @@ function buildMishkan(store: Store): BuiltEra {
         // The face at local -Z looks into the Tent.
         boards.push(mx([bx, mid(by0, by1), s * 5.5], [0, s > 0 ? 0 : Math.PI, 0]));
         for (const d of signs) sockets.push(mx([bx + d * 0.375, 0, s * 5.5]));
-        for (const ry of ringY) rings.push(mx([bx, ry, s * 6.18], [0, s > 0 ? 0 : Math.PI, 0]));
       }
     }
     // West: six boards across the back and two corner boards.
@@ -5390,15 +5388,61 @@ function buildMishkan(store: Store): BuiltEra {
       const bz = -4.5 + 1.5 * (i + 0.5);
       boards.push(mx([tentW - 0.5, mid(by0, by1), bz], [0, -Math.PI / 2, 0]));
       for (const d of signs) sockets.push(mx([tentW - 0.5, 0, bz + d * 0.375], [0, Math.PI / 2, 0]));
-      for (const ry of ringY) rings.push(mx([tentW - 1.2, ry, bz], [0, -Math.PI / 2, 0]));
     }
     // The corner boards are whole boards of 1.5 amos. They stand at +-5.25 and cover 4.5..6, so that no seam is left at either corner.
     for (const s of signs) {
       boards.push(mx([tentW - 0.5, mid(by0, by1), s * 5.25], [0, -Math.PI / 2, 0]));
       for (const d of signs) sockets.push(mx([tentW - 0.5, 0, s * 5.25 + d * 0.375], [0, Math.PI / 2, 0]));
-      for (const ry of ringY) rings.push(mx([tentW - 1.2, ry, s * 5.25], [0, -Math.PI / 2, 0]));
     }
+    /**
+     * The rings and the five bars of each side, on boards whose outer face stands `thick(y)` amos from the inner one. `lean` is the
+     * angle of that face from upright, and the rings lie flat on it.
+     */
+    const ringsAndBars = (thick: (y: number) => number, lean: number): void => {
+      // The kit of the variant that is being built, so that its bars hide with its boards.
+      const vk = w.kit;
+      // From the face to the middle of a ring. The even boards have a crown of 0.03 under the plate, and the leaning ones are flat.
+      const seat = lean ? 0.165 : 0.18;
+      const off = seat * Math.cos(lean);
+      const rise = seat * Math.sin(lean);
+      const rings: THREE.Matrix4[] = [];
+      const tilt = new THREE.Matrix4().makeRotationX(-lean);
+      const ring = (x: number, y: number, z: number, turn: number): void => {
+        rings.push(mx([x, y + rise, z], [0, turn, 0]).multiply(tilt));
+      };
+      for (const y of ringY) {
+        for (const s of signs) for (let i = 0; i < 20; i++) ring(boardX(i), y, s * (5 + thick(y) + off), s > 0 ? 0 : Math.PI);
+        for (const z of [-5.25, ...range(6).map((i) => -4.5 + 1.5 * (i + 0.5)), 5.25]) ring(tentW - thick(y) - off, y, z, -Math.PI / 2);
+      }
+      // Each ring stands out from its plate, so that a bar can run through it along the wall.
+      repeated(w, 'gold-rings', rings, (add) => {
+        add(m.gold, new THREE.TorusGeometry(0.165, 0.042, 7, 16).rotateY(Math.PI / 2));
+        add(m.gold, block(0.34, 0.5, 0.05, 0, 0, -0.145));
+      });
+      const bar = (axis: 'x' | 'z', a0: number, a1: number, y: number, c: number, caps: readonly [boolean, boolean] = [true, true]): void => {
+        const [from, to]: [V3, V3] = axis === 'x' ? [[a0, y, c], [a1, y, c]] : [[c, y, a0], [c, y, a1]];
+        vk.rod(m.gold, from, to, 0.12, 10);
+        [from, to].forEach((e, i) => { if (caps[i]) vk.sph(m.gold, e[0], e[1], e[2], 0.15, 10); });
+      };
+      // Five bars on each side. Above and below there are two, which meet in the middle. The fifth, the Beriach HaTichon, runs
+      // from end to end inside the boards (Shemos 26:28), along the south, round the back and along the north, and only its
+      // eastern tips show. The middle bar of the back turns the corners with those of the sides: one cap at a corner, not two.
+      const core = thick(hidden) / 2;
+      // On leaning boards the side bars run within the line of the corner boards, so they begin just east of them.
+      const west = lean ? tentW + 0.17 : tentW - 0.1;
+      for (const s of signs) {
+        for (const y of ringY) {
+          const c = s * (5 + thick(y) + off);
+          bar('x', west, mid(tentW, tentE) - 0.16, y + rise, c);
+          bar('x', mid(tentW, tentE) + 0.16, tentE + 0.1, y + rise, c);
+        }
+        bar('x', tentW - core, tentE + 0.32, hidden, s * (5 + core), [false, true]);
+      }
+      for (const y of ringY) for (const s of signs) bar('z', s * 0.16, s * 5.9, y + rise, tentW - thick(y) - off);
+      bar('z', -5 - core, 5 + core, hidden, tentW - core, [false, false]);
+    };
     w.variant('mishkan-kerashim-uniform', true, () => {
+      ringsAndBars(() => 1, 0);
       repeated(w, 'kerashim', boards, (add) => {
         // Planed boards with bevelled edges and a slight crown, so each mirrors the light on its own. The tenons are out of sight in the sockets.
         const half = (by1 - by0) / 2;
@@ -5430,22 +5474,25 @@ function buildMishkan(store: Store): BuiltEra {
     });
     // Tapered Kerashim (Shabbos 98b; Ramban on Shemos 26:16): 1 amah thick at base tapering smoothly to 1 etzba (~0.042 amah) at top.
     w.variant('mishkan-kerashim-tapered', false, () => {
+      const etzba = 1 / 24;
+      const slope = (1 - etzba) / (by1 - by0);
+      ringsAndBars((y) => 1 - slope * (y - by0), Math.atan(slope));
       w.about('mishkan_kerashim_taper', () => {
         repeated(w, 'kerashim-tapered', boards, (add) => {
           const halfH = (by1 - by0) / 2;
           const baseZ = 0.50;
-          const topZ = 1 / 48; // half of 1 etzba (1/24 amah)
           const halfW = 0.748;
-          // Inward (-Z) vertical face stays plumb; outward (+Z) face slopes inward to 1 etzba at the crown.
+          // The inner face (local -Z) stays plumb at |z| = 5, so the room is ten amos wide at every height. Only the outer face slopes.
           const profile = new THREE.Shape();
           profile.moveTo(-baseZ, -halfH);
           profile.lineTo(baseZ, -halfH);
-          profile.lineTo(-baseZ + 2 * topZ, halfH);
+          profile.lineTo(-baseZ + etzba, halfH);
           profile.lineTo(-baseZ, halfH);
           profile.closePath();
           const taperedGeo = new THREE.ExtrudeGeometry(profile, { depth: halfW * 2, bevelEnabled: false });
           taperedGeo.translate(0, 0, -halfW);
-          taperedGeo.rotateY(Math.PI / 2);
+          // Minus a quarter turn takes the profile's x to local +Z, which is outward. A plus quarter turn would lean the inner face.
+          taperedGeo.rotateY(-Math.PI / 2);
           taperedGeo.computeVertexNormals();
           add(m.gold, taperedGeo);
         });
@@ -5485,28 +5532,6 @@ function buildMishkan(store: Store): BuiltEra {
       }));
       add(socketSilver, block(0.69, 1.18, 0.86, 0, 0.44));
     });
-    // Each ring stands out from its plate, so that a bar can run through it along the wall.
-    repeated(w, 'gold-rings', rings, (add) => {
-      add(m.gold, new THREE.TorusGeometry(0.165, 0.042, 7, 16).rotateY(Math.PI / 2));
-      add(m.gold, block(0.34, 0.5, 0.05, 0, 0, -0.145));
-    });
-    const bar = (axis: 'x' | 'z', a0: number, a1: number, y: number, c: number, caps: readonly [boolean, boolean] = [true, true]): void => {
-      const [from, to]: [V3, V3] = axis === 'x' ? [[a0, y, c], [a1, y, c]] : [[c, y, a0], [c, y, a1]];
-      k.rod(m.gold, from, to, 0.12, 10);
-      [from, to].forEach((e, i) => { if (caps[i]) k.sph(m.gold, e[0], e[1], e[2], 0.15, 10); });
-    };
-    // Five bars on each side. Above and below there are two, which meet in the middle. The fifth, the Beriach HaTichon, runs
-    // from end to end inside the boards (Shemos 26:28), along the south, round the back and along the north, and only its
-    // eastern tips show. The middle bar of the back turns the corners with those of the sides: one cap at a corner, not two.
-    for (const s of signs) {
-      for (const y of ringY) {
-        bar('x', tentW - 0.1, mid(tentW, tentE) - 0.16, y, s * 6.18);
-        bar('x', mid(tentW, tentE) + 0.16, tentE + 0.1, y, s * 6.18);
-      }
-      bar('x', tentW - 0.5, tentE + 0.32, hidden, s * 5.5, [false, true]);
-    }
-    for (const y of ringY) for (const s of signs) bar('z', s * 0.16, s * 5.9, y, tentW - 1.2);
-    bar('z', -5.5, 5.5, hidden, tentW - 0.5, [false, false]);
 
     w.roof(() => {
       w.variant('mishkan-roof-flat', true, () => {

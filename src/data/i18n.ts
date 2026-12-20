@@ -107,7 +107,7 @@ const messages: Record<string, readonly [string, string]> = {
     'Drag to orbit, and scroll or pinch to zoom. Click any building to read its Torah sources, or choose Walk to step inside the courts.',
     'גררו כדי להסתובב סביב המקדש, וגללו או צבטו כדי להתקרב. לחצו על כל מבנה כדי לקרוא את מקורותיו בתורה, או בחרו בהליכה כדי להיכנס אל העזרות.',
   ],
-  walkthroughErasTitle: ['{0} Historical Eras & {1} Shittos', 'שש תקופות ושיטות'],
+  walkthroughErasTitle: ['{0} Historical Eras & {1} Shittos', '{0} תקופות היסטוריות ו־{1} שיטות'],
   walkthroughErasBody: [
     'Travel from the Mishkan to Bayis Shlishi, and switch between the sourced opinions of Rambam, Rashi, R’ Yehudah, Yechezkel and others.',
     'עברו מן המשכן ועד בית שלישי, והחליפו בין השיטות שבמקורות: רמב״ם, רש״י, רבי יהודה, נבואת יחזקאל ועוד.',

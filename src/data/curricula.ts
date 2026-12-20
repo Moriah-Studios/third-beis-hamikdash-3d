@@ -22,8 +22,8 @@ export const MIDDOS_INTRO: ShiurLesson = {
     {
       title: { en: 'Har HaBayis and the Soreg', he: 'הר הבית והסורג' },
       note: {
-        en: 'Har HaBayis is a square of five hundred by five hundred amos (Middos 2:1). Inside the wall stood the Soreg, a lattice ten tefachim high. Beyond it lay the Chel, ten amos wide, with twelve steps. The nearer one came to the Heichal, the greater the sanctity (Bartenura on Keilim 1:6–9; Sefer HaChinuch #388; Aruch HaShulchan Ha’Asid, Siman 14–15, 19–21).',
-        he: 'הר הבית הוא ריבוע של חמש מאות אמה על חמש מאות אמה (מידות ב, א). מבפנים לחומה עמד הסורג, סבכה גבוהה עשרה טפחים. לפנים ממנו היה החיל, רחב עשר אמות, ובו שתים עשרה מעלות. ככל שמתקרבים להיכל, קדושת המקום גדלה (רע״ב על כלים א, ו–ט; ספר החינוך מצווה שפ״ח; ערוך השולחן העתיד, סימן י״ד–ט״ו, י״ט–כ״א).',
+        en: 'Har HaBayis is a square of five hundred by five hundred amos (Middos 2:1). Inside the wall stood the Soreg, a lattice ten tefachim high. Beyond it lay the Chel, ten amos wide, with twelve steps. The nearer one came to the Heichal, the greater the sanctity (Bartenura on Keilim 1:6–9; Sefer HaChinuch #388; Aruch HaShulchan Ha’Asid, Siman 10–11, 14).',
+        he: 'הר הבית הוא ריבוע של חמש מאות אמה על חמש מאות אמה (מידות ב, א). מבפנים לחומה עמד הסורג, סבכה גבוהה עשרה טפחים. לפנים ממנו היה החיל, רחב עשר אמות, ובו שתים עשרה מעלות. ככל שמתקרבים להיכל, קדושת המקום גדלה (רע״ב על כלים א, ו–ט; ספר החינוך מצווה שפ״ח; ערוך השולחן העתיד, סימן י׳–י״א, י״ד).',
       },
       era: 'bayis_sheni',
       cameraAmos: { pos: [193, 10, 22], target: [172, 2, 10], fov: 55 },

@@ -2110,7 +2110,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 4. Lechem HaPanim (12 folded loaves in two 6-loaf stacks): box-shaped (Rambam) or boat-shaped (Rashi), as the Shittah chooses
+  // 4. Lechem HaPanim (12 folded loaves in two 6-loaf stacks): open box (R. Chanina / Rashi / Rambam) or horned boat (R. Yochanan), as the Shittah chooses
   const bread = crustMaterial();
   if (bread.map) ctx.ownTexture(bread.map);
   const rng = seededRandom(183);

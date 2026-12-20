@@ -2922,6 +2922,79 @@ async function checkPass96(vite) {
   console.log('  PASS  Pass #96 Water Gate/Beis Avtinas overhaul, Bayis Shlishi trim, sculpted vessels & PBR/garment craft verified');
 }
 
+async function checkPass97(vite) {
+  console.log('\nPass #97: Thorough Halachic & Archaeological Accuracy Pass (1+7 Hazaos, Holy-Day Tefillin, 3-Leg Rashi Menorah, Inner-Plumb Kerashim, Playthrough Order & Kodashim Simanim 1-32)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 97-FixA: Shittos defaults/attributions, 3-leg Rashi Menorah, inner-plumb Kerashim
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  assert.equal(shittosMod.DEFAULT_SHITTAH.tzitzLines, 'two_lines', 'DEFAULT_SHITTAH.tzitzLines must follow Rambam Klei HaMikdash 9:1 (two_lines)');
+  const tyt = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'tosefos_yom_tov');
+  assert.equal(tyt?.options.sheniAzarahGates, 'abba_yosi_13', 'tosefos_yom_tov preset must align sheniAzarahGates to abba_yosi_13');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(kohanimSrc.includes("let currentLines: TzitzLinesOption = 'two_lines';"),
+    'kohanim.ts default Tzitz rendering must match two_lines');
+  assert.ok(kohanimSrc.includes('isKohenGadolTefillin') || kohanimSrc.includes('setKohenGadolTefillinVisible') || kohanimSrc.includes('showTefillin'),
+    'kohanim.ts must support holy-day Tefillin suppression');
+
+  // 2. Track 97-FixB: 14s Hazaos stages, Todah midnight cutoff, Shabbos afternoon 3-week Shir, 6 TB_NO_POINT_LIGHTS
+  const seqMod = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const hPar = seqMod.YOM_KIPPUR_SEQUENCE.stages.find((s) => s.id === 'hazaos_par');
+  const hSair = seqMod.YOM_KIPPUR_SEQUENCE.stages.find((s) => s.id === 'hazaos_sair');
+  assert.ok(hPar.durationSec >= 14 && hSair.durationSec >= 14, 'hazaos_par & hazaos_sair must allow full 1+7 sprinkling cycle (>= 14s)');
+  const korbSrc = read('src/data/korbanos.ts');
+  assert.ok(korbSrc.includes('עד חצות') && /midnight/i.test(korbSrc), 'korbanos.ts Todah must specify Chazal midnight cutoff');
+  const evSrc = read('src/data/events.ts');
+  assert.ok(evSrc.includes('Mi Chamocha') && evSrc.includes('שירת הבאר'), 'events.ts Shabbos afternoon Shir must describe 3-week rotation');
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.equal((festSrc.match(/TB_NO_POINT_LIGHTS/g) || []).length, 6, 'festivalStaging.ts must keep strictly 6 TB_NO_POINT_LIGHTS');
+
+  // 3. Track 97-FixC: Playthrough halachic order
+  const ptMod = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const mk = ptMod.PLAYTHROUGHS.kohen_morning_payis;
+  const yk = ptMod.PLAYTHROUGHS.yom_kippur_kohen_gadol;
+  assert.equal(mk.steps[0].id, 'kohen_payis', 'Morning Kohen step 0 must be first Payis');
+  assert.equal(mk.steps[1].id, 'kohen_kiyor', 'Morning Kohen step 1 must be Kiyor');
+  assert.equal(yk.steps[0].id, 'yk_bigdei_lavan', 'Yom Kippur step 0 must be Bigdei Lavan');
+  assert.equal(yk.steps[1].id, 'yk_goralos', 'Yom Kippur step 1 must be goat lottery');
+
+  // 4. Track 97-FixD: Sources Kodashim Simanim 1-32, no Beis HaBechirah 4:13, Pelusin 18 / Hinduin 12, reverent לי-ה
+  const srcMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const srcText = read('src/data/sources.ts');
+  assert.ok(!srcText.includes("house('4:13'"), 'Non-existent Rambam Beis HaBechirah 4:13 must not appear in sources.ts');
+  const bigdei = srcMod.SOURCE_ENTRIES.find((s) => s.id === 'bigdei_kehunah_maintenance');
+  assert.ok(bigdei && /18 maneh.*12|Pelusin.*18/i.test(bigdei.summary), 'Pelusin must be 18 maneh and Hinduin 12 maneh (Yoma 3:7)');
+  for (const s of srcMod.SOURCE_ENTRIES) {
+    for (const c of s.citations) {
+      if (c.work.includes('Aruch HaShulchan') && c.work.includes('Beis HaBechirah')) {
+        const nums = [...c.ref.matchAll(/\d+/g)].map((m) => Number(m[0]));
+        assert.ok(nums.every((n) => n >= 1 && n <= 15), `Beis HaBechirah Siman out of 1..15 in ${s.id}: ${c.ref}`);
+      }
+      if (c.work.includes('Aruch HaShulchan') && c.work.includes('Klei HaMikdash')) {
+        const nums = [...c.ref.matchAll(/\d+/g)].map((m) => Number(m[0]));
+        assert.ok(nums.every((n) => n >= 16 && n <= 32), `Klei HaMikdash Siman out of 16..32 in ${s.id}: ${c.ref}`);
+      }
+    }
+  }
+  const storiesSrc = read('src/data/stories.ts');
+  assert.ok(!storiesSrc.includes('אנו ליה') && storiesSrc.includes('אנו לי־ה'), 'stories.ts must use reverent hyphenated לי־ה');
+
+  // 5. Changelog 1.9.6 pure Hebrew + jargon-free
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl196 = CHANGELOG_ENTRIES.find((e) => e.version === '1.9.6');
+  assert.ok(cl196, 'changelog.ts missing 1.9.6 entry');
+  assert.equal(cl196.en.length, cl196.he.length, 'changelog 1.9.6 EN/HE length mismatch');
+  assert.ok(!/[A-Za-z]/.test(cl196.title.he) && cl196.he.every((h) => !/[A-Za-z]/.test(h)),
+    'changelog 1.9.6 HE must contain 0 Latin chars');
+  for (let i = 0; i < cl196.en.length; i++) {
+    for (const [label, text] of [['EN', cl196.en[i]], ['HE', cl196.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.9.6 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
+}
+
 async function checkSafariMemoryFixes() {
   console.log('\nSafari Memory & GPU Retention Regression Checks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -6674,12 +6747,15 @@ async function checkPass21(vite) {
   };
   const rambamRebbe = SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe');
   const tosefos = SHITTAH_PRESETS.find((p) => p.id === 'tosefos_yom_tov');
-  assert.ok(rambamRebbe && tosefos, 'Expected rambam_rebbe and tosefos_yom_tov presets');
+  const metzudos = SHITTAH_PRESETS.find((p) => p.id === 'metzudos');
+  assert.ok(rambamRebbe && tosefos && metzudos, 'Expected rambam_rebbe, tosefos_yom_tov, and metzudos presets');
   assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, rambamRebbe.options), 'bayis_sheni',
     'rambam_rebbe preset must stay in bayis_sheni');
   assert.equal(nextEraFor('bayis_sheni', rambamRebbe.options, DEFAULT_SHITTAH), 'bayis_sheni',
     'Resetting from rambam_rebbe must stay in bayis_sheni');
-  assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, tosefos.options), 'bayis_shlishi',
+  assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, tosefos.options), 'bayis_sheni',
+    'tosefos_yom_tov preset with abba_yosi_13 should stay in bayis_sheni');
+  assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, metzudos.options), 'bayis_shlishi',
     'Preset with zero bayis_sheni controls should switch to bayis_shlishi');
   assert.equal(nextEraFor('bayis_sheni', DEFAULT_SHITTAH, { ezrasNashim: 'included' }), 'bayis_shlishi',
     'Single Bayis Shlishi toggle from bayis_sheni should switch to bayis_shlishi');
@@ -9101,8 +9177,8 @@ async function checkPass71(vite) {
   const pesach3 = worldDataMod.resolveStepLayout('oleh_regel_pesach', 3, 'bayis_sheni');
   assert.deepStrictEqual(pesach3.storyCamera.pos, [16, 16 + 3.6, 28], 'oleh_regel_pesach Step 3 storyCamera.pos must be [16, 19.6, 28]');
 
-  const yk1 = worldDataMod.resolveStepLayout('yom_kippur_kohen_gadol', 1, 'bayis_sheni');
-  assert.deepStrictEqual(yk1.stationAmos, [-35.5, 24], 'yk_lavan_screen Step 1 stationAmos must be [-35.5, 24]');
+  const yk0 = worldDataMod.resolveStepLayout('yom_kippur_kohen_gadol', 0, 'bayis_sheni');
+  assert.deepStrictEqual(yk0.stationAmos, [-35.5, 24], 'yk_lavan_screen Step 0 stationAmos must be [-35.5, 24]');
 
   const payis0Sheni = worldDataMod.resolveStepLayout('kohen_morning_payis', 0, 'bayis_sheni');
   const payis0Shlishi = worldDataMod.resolveStepLayout('kohen_morning_payis', 0, 'bayis_shlishi');
@@ -9412,8 +9488,8 @@ async function checkPass73(vite) {
   assert.deepStrictEqual(pesachS3.autoWalkVia, [[110, 0], [60, 0], [26, 0], [26, 26]]);
   assert.ok(Math.abs(pesachS3.storyCamera.pos[1] - 12.94) < 1e-6, `pesach s3 elevated camera y expected 12.94, got ${pesachS3.storyCamera.pos[1]}`);
   const payisSteps = [0, 1, 2, 3, 4].map((i) => resolveStepLayout('kohen_morning_payis', i, 'bayis_shlishi'));
-  assert.deepStrictEqual(payisSteps[0].stationAmos, [-20, 26.5]);
-  assert.deepStrictEqual(payisSteps[1].stationAmos, [24, 30]);
+  assert.deepStrictEqual(payisSteps[0].stationAmos, [24, 30]);
+  assert.deepStrictEqual(payisSteps[1].stationAmos, [-20, 26.5]);
   assert.deepStrictEqual(payisSteps[2].stationAmos, [-26, 2]);
   assert.ok(Math.abs(payisSteps[3].storyCamera.pos[1] - 13.44) < 1e-6, `payis s3 camera y expected 13.44 (floor 10 + eye), got ${payisSteps[3].storyCamera.pos[1]}`);
   assert.ok(Math.abs(payisSteps[4].storyCamera.pos[1] - 11.44) < 1e-6, `payis s4 camera y expected 11.44 (floor 8 + eye), got ${payisSteps[4].storyCamera.pos[1]}`);
@@ -9421,7 +9497,7 @@ async function checkPass73(vite) {
   assert.deepStrictEqual(bikSteps[0].autoWalkVia, [[258, 0], [224, 0], [174, 0], [174, 12]]);
   assert.deepStrictEqual(bikSteps[1].autoWalkVia, [[174, 0], [82, 0]]);
   assert.deepStrictEqual(bikSteps[2].stationAmos, [-20, 26.5]);
-  const ykSteps = [1, 2, 3].map((i) => resolveStepLayout('yom_kippur_kohen_gadol', i, 'bayis_shlishi'));
+  const ykSteps = [0, 2, 3].map((i) => resolveStepLayout('yom_kippur_kohen_gadol', i, 'bayis_shlishi'));
   assert.deepStrictEqual(ykSteps[0].autoWalkVia, [[24.3, -38], [-26, -38], [-26, 6]]);
   assert.ok(Math.abs(ykSteps[1].storyCamera.pos[1] - 13.44) < 1e-6, `yom_kippur s2 camera y expected 13.44 (floor 10 + eye), got ${ykSteps[1].storyCamera.pos[1]}`);
   assert.deepStrictEqual(ykSteps[2].stationAmos, [-28, -1]);
@@ -10833,9 +10909,9 @@ async function checkPass84(vite) {
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
   const kedRish = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'kedushah_rishonah_eternal');
   const maamados = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'maamados_delegations');
-  assert.ok(tenLaws.citations.some((c) => c.work.includes('Aruch HaShulchan') && c.ref === 'Siman 19–20'), 'ten_laws_jerusalem Aruch HaShulchan ref must be Siman 19–20');
-  assert.ok(kedRish.citations.some((c) => c.work.includes('Aruch HaShulchan') && c.ref === 'Siman 15'), 'kedushah_rishonah_eternal Aruch HaShulchan ref must be Siman 15');
-  assert.ok(maamados.citations.some((c) => c.work.includes('Aruch HaShulchan') && c.ref === 'Siman 40–41'), 'maamados_delegations Aruch HaShulchan ref must be Siman 40–41');
+  assert.ok(tenLaws.citations.some((c) => c.work.includes('Aruch HaShulchan') && c.ref === 'Siman 14'), 'ten_laws_jerusalem Aruch HaShulchan ref must be Siman 14');
+  assert.ok(kedRish.citations.some((c) => c.work.includes('Aruch HaShulchan') && c.ref === 'Siman 12–13'), 'kedushah_rishonah_eternal Aruch HaShulchan ref must be Siman 12–13');
+  assert.ok(maamados.citations.some((c) => c.work.includes('Aruch HaShulchan') && c.ref === 'Siman 26'), 'maamados_delegations Aruch HaShulchan ref must be Siman 26');
   assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE.ten_laws_jerusalem, 'SOURCE_ENTRIES_HE.ten_laws_jerusalem');
   assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE.kedushah_rishonah_eternal, 'SOURCE_ENTRIES_HE.kedushah_rishonah_eternal');
   assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE.maamados_delegations, 'SOURCE_ENTRIES_HE.maamados_delegations');
@@ -11027,7 +11103,7 @@ async function checkPass85(vite) {
     assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE[id], `SOURCE_ENTRIES_HE.${id}`);
   }
   const sourcesHeSrc = read('src/data/sourcesHe.ts');
-  for (const sim of ['Siman 1–2', 'Siman 1–5', 'Siman 3–5', 'Siman 6–8', 'Siman 9–11', 'Siman 12–13', 'Siman 14–15', 'Siman 19–21', 'Siman 22', 'Siman 23–25', 'Siman 26–28', 'Siman 29', 'Siman 30', 'Siman 31–33', 'Siman 34–37', 'Siman 38–39', 'Siman 42–43', 'Siman 44–46', 'Siman 47–48', 'Siman 49–51']) {
+  for (const sim of ['Siman 1–2', 'Siman 1–9', 'Siman 3–5', 'Siman 6–7', 'Siman 8–9', 'Siman 10–11', 'Siman 12–13', 'Siman 14', 'Siman 15', 'Siman 16–17', 'Siman 18', 'Siman 19–20', 'Siman 20', 'Siman 21–22', 'Siman 23–24', 'Siman 25', 'Siman 26', 'Siman 27–28', 'Siman 29–30', 'Siman 31', 'Siman 32']) {
     assert.ok(sourcesHeSrc.includes(`'${sim}': 'סימן`), `sourcesHe.ts missing pure-Hebrew mapping for ${sim}`);
   }
   for (const file of fs.readdirSync(path.join(ROOT, 'src/data')).filter((f) => f.endsWith('.ts'))) {
@@ -12117,6 +12193,7 @@ async function main() {
     await checkPass94(vite);
     await checkPass95(vite);
     await checkPass96(vite);
+    await checkPass97(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
