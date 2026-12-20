@@ -315,6 +315,13 @@ html[lang='he'] {
 .hud[data-camera='explore'] .hud-help { display: block; }
 .hud:lang(he) .hud-help { font-size: 0.82rem; }
 .hud[data-camera='explore'][data-mode='cinema'] .hud-help { display: none; }
+@media (min-width: 860px) {
+  .hud.has-drawer .hud-help {
+    max-width: calc(100vw - var(--hud-drawer) - var(--hud-edge) * 2 - 16px);
+    white-space: normal;
+  }
+  .hud.has-drawer.has-wide-drawer .hud-help { display: none !important; }
+}
 
 /* ------------------------------------------------- what happens at this hour */
 
@@ -439,7 +446,8 @@ html[lang='he'] {
 .hud-live-day[hidden] { display: none !important; }
 .hud-live-day:hover { border-color: #ffe28c; background: rgba(44, 32, 12, 0.96); color: #fff0be; }
 .hud:lang(he) .hud-live-day { font-family: var(--font-hebrew); font-size: 0.9rem; font-weight: 500; }
-.live-day-icon { font-size: 0.85em; line-height: 1; color: #ffd45e; }
+.live-day-icon { display: inline-flex; align-items: center; flex: none; line-height: 1; color: #ffd45e; }
+.live-day-icon svg { display: block; }
 .live-day-short { display: none; }
 [dir='rtl'] .hud-live { padding: 0 11px 0 14px; }
 .hud-live:hover, .hud-live.is-following { border-color: var(--hud-gold); }
@@ -1311,7 +1319,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 
 /* The drawer and the card of the stage do not fit side by side. */
 @media (max-width: 899px) {
-  .hud.has-drawer :is(.hud-stage, .temple-minimap, .hud-pad) { display: none !important; }
+  .hud.has-drawer :is(.hud-stage, .temple-minimap, .hud-pad, .measure-pill) { display: none !important; }
 }
 
 @media (max-width: 859px) {
@@ -1745,24 +1753,6 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   body.pt-active .hud > .temple-minimap,
   body.story-active .hud > .temple-minimap { display: none !important; }
 
-  /* Compact Sanctuary Cutaway card on mobile */
-  .cutaway-card {
-    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px);
-    width: auto;
-    max-height: min(48dvh, 360px);
-    padding: 10px 12px;
-    border-radius: 12px;
-  }
-  .cutaway-card.is-minimized {
-    inset-inline-end: auto;
-    width: auto;
-    max-width: calc(100vw - 16px);
-    padding: 7px 10px;
-  }
-  .cutaway-close, .cutaway-min { width: 40px; height: 40px; }
-  .cutaway-tab { min-height: 40px; padding: 6px 8px; }
-
   .hud-toast { top: calc(var(--hud-top-y) + var(--hud-bar-h) + 10px); }
 
   /* ---- hidden: one small eye, to bring it back ---- */
@@ -1788,6 +1778,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .src-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-self: start;
     gap: 3px;
     overflow-x: visible;
     -webkit-mask-image: none;
@@ -1830,9 +1821,13 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     padding: 6px 6px 4px;
   }
   .hud .hud-drawer > header .hud-icon {
+    width: 36px;
+    height: 36px;
     min-width: 36px;
     min-height: 36px;
-    margin-top: 0;
+    padding: 0;
+    margin: 0;
+    line-height: 1;
     align-self: start;
     justify-self: end;
     border-color: rgba(212, 175, 55, 0.2);
@@ -3358,6 +3353,26 @@ body.has-story-theater .hud-live-day {
   font-family: var(--font-hebrew);
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* Compact Sanctuary Cutaway card on mobile (placed after base rules to win cascade). */
+@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+  .cutaway-card {
+    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px);
+    width: auto;
+    max-height: min(48dvh, 360px);
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+  .cutaway-card.is-minimized {
+    inset-inline-end: auto;
+    width: auto;
+    max-width: calc(100vw - 16px);
+    padding: 7px 10px;
+  }
+  .cutaway-close, .cutaway-min { width: 40px; height: 40px; }
+  .cutaway-tab { min-height: 40px; padding: 6px 8px; }
 }
 
 /* Source Card action row & Empty State reset */

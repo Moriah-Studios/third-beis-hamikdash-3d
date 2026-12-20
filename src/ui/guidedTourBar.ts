@@ -147,6 +147,7 @@ const ICONS = {
   pause: svg('M5.5 3.5h3v13h-3zM11.5 3.5h3v13h-3z'),
   prev: svg('M4 4h2v12H4zM16 4v12L7 10z'),
   next: svg('M14 4h2v12h-2zM4 4v12l9-6z'),
+  close: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:inline-block;vertical-align:middle" aria-hidden="true" focusable="false"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>',
 } as const;
 
 const LEVELS: readonly TourTextLevel[] = ['full', 'simple'];
@@ -337,8 +338,16 @@ export function createGuidedTourController(
     const compact = bar.classList.contains('is-compact');
     setText(ui('toggle'), compact ? (lang === 'he' ? 'קרא' : 'Read') : (lang === 'he' ? 'מזער' : 'Hide'));
     ui('toggle').setAttribute('aria-expanded', String(!compact));
-    setText(ui('exit'), compact ? '✕' : t.exit);
-    setName(ui('exit'), t.exit);
+    const exitButton = ui('exit');
+    const exitMode = compact ? 'icon' : 'text';
+    if (exitButton.dataset.exitMode !== exitMode) {
+      exitButton.dataset.exitMode = exitMode;
+      if (compact) exitButton.innerHTML = ICONS.close;
+      else exitButton.textContent = t.exit;
+    } else if (!compact) {
+      setText(exitButton, t.exit);
+    }
+    setName(exitButton, t.exit);
 
     const playButton = ui('play');
     const icon = playing ? 'pause' : 'play';

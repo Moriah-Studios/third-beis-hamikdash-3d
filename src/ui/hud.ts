@@ -304,6 +304,7 @@ const ICONS = {
   close: icon('<path d="m5 5 10 10M15 5 5 15"/>'),
   prev: icon('<path d="M12.5 4.5 7 10l5.5 5.5"/>'),
   next: icon('<path d="M7.5 4.5 13 10l-5.5 5.5"/>'),
+  sun: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.15 1.15M11.45 11.45l1.15 1.15M12.6 3.4l-1.15 1.15M4.55 11.45 3.4 12.6"/></svg>',
 };
 
 /** The words of a chapter, which the films of the earlier eras keep in another form than that of Bayis Shlishi. */
@@ -417,7 +418,7 @@ function template(lang: Lang): string {
     <button type="button" class="hud-live-promo-dismiss" data-ref="livePromoDismiss" title="${w('featuredPromoDismiss')}" aria-label="${w('featuredPromoDismiss')}">${ICONS.close}</button>
   </div>
   <button type="button" class="hud-live-day" data-ref="liveDay" hidden>
-    <span class="live-day-icon" aria-hidden="true">☀</span>
+    <span class="live-day-icon" aria-hidden="true">${ICONS.sun}</span>
     <span class="live-day-full">${w('nightHintDesktop')}</span>
     <span class="live-day-short">${w('nightHintShort')}</span>
   </button>
@@ -884,8 +885,8 @@ class ShortcutsModal extends HudWindow {
   }
 
   protected markup(w: (key: string) => string): string {
-    const keycap = (label: string, ltr = true): string => `<kbd${ltr ? ' dir="ltr"' : ''}>${label}</kbd>`;
-    const row = (keys: string, labelKey: string): string => `<div class="sc-row"><dt>${keys}</dt><dd>${w(labelKey)}</dd></div>`;
+    const keycap = (label: string, ltr = true): string => `<kbd dir="${ltr ? 'ltr' : 'rtl'}">${label}</kbd>`;
+    const row = (keys: string, labelKey: string): string => `<div class="sc-row"><dt dir="ltr">${keys}</dt><dd>${w(labelKey)}</dd></div>`;
     const isHe = this.lang === 'he';
     return `
 <section class="apps-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" aria-describedby="shortcuts-lede" tabindex="-1">

@@ -5210,13 +5210,13 @@ async function checkPass50(vite) {
   );
   console.log('  PASS  main.css logical .measure-pill (--mr-reserve + inset-inline) & .cutaway-body scroll-fade');
 
-  // 2. changelog.ts: top 11 bullets (Passes #50 -> #40) free of dev tokens & Latin in HE
+  // 2. changelog.ts: top 12 bullets (Passes #51 -> #40) free of dev tokens & Latin in HE
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
   assert.ok(v150, 'Missing 1.5.0 changelog entry');
-  assert.ok(v150.en[0].startsWith('Pass #50:'), 'Top EN bullet must start with Pass #50:');
-  assert.ok(v150.he[0].startsWith('סבב 50:'), 'Top HE bullet must start with סבב 50:');
-  for (let i = 0; i < 11; i++) {
+  assert.ok(v150.en.some((b) => b.startsWith('Pass #50:')), '1.5.0 EN must include Pass #50:');
+  assert.ok(v150.he.some((b) => b.startsWith('סבב 50:')), '1.5.0 HE must include סבב 50:');
+  for (let i = 0; i < 12; i++) {
     const en = v150.en[i] ?? '';
     const he = v150.he[i] ?? '';
     assert.ok(en.length > 40 && he.length > 30, `Changelog bullet ${i} too short`);
@@ -5341,6 +5341,140 @@ async function checkPass50(vite) {
     'tslShaders.ts syncMaterialMirror must call applyNormalMapSpecularAA(target)',
   );
   console.log('  PASS  matmoniyosCutaway earthSkirt/warm basalt, templeEras floorGold/heichalCorniceGold & tslShaders hygiene');
+}
+
+async function checkPass51(vite) {
+  console.log('\nPass #51 Active Tamid Suppression, Matmoniyos Sky Seals, Festival Foreground Budgets, Tablet/Mobile CSS Cascade, RTL Shortcuts & Vector Icons');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. avodahSchedule.ts: ambientSupersededStations for Birkas Kohanim & Ketores
+  const { ambientSupersededStations } = await vite.ssrLoadModule('/src/data/avodahSchedule.ts');
+  const birkasShlishi = ambientSupersededStations('daily_birkas_kohanim_shir', 'bayis_shlishi');
+  const birkasSheni = ambientSupersededStations('daily_birkas_kohanim_shir', 'bayis_sheni');
+  assert.ok(birkasShlishi.includes('blessing--1') && birkasShlishi.includes('blessing-1'),
+    'daily_birkas_kohanim_shir (bayis_shlishi) must supersede blessing--1 and blessing-1');
+  assert.ok(birkasSheni.includes('blessing--1') && birkasSheni.includes('blessing-1'),
+    'daily_birkas_kohanim_shir (bayis_sheni) must supersede blessing--1 and blessing-1');
+  const ketoresShlishi = ambientSupersededStations('daily_morning_ketores_eivarim', 'bayis_shlishi');
+  assert.ok(ketoresShlishi.includes('gadol'), 'daily_morning_ketores_eivarim must supersede gadol');
+  console.log('  PASS  avodahSchedule.ts ambientSupersededStations suppresses blessing--1/blessing-1 & gadol');
+
+  // 2. main.ts invokes ambientSupersededStations for active sequence stages; avodahSequences.ts MAKE_WAY_THIRD + comeBack guards
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    /const seqStage = sequence && openAvodah\(\) \? stageOf\(sequence\)\.id : '';/.test(mainSrc)
+      && /if \(avodahSequenceStage\)\s*\{\s*suppressStations\(ambientSupersededStations\(avodahSequenceStage/.test(mainSrc),
+    'main.ts must invoke ambientSupersededStations for active openAvodah() sequence stages',
+  );
+  const seqSrc = read('src/builders/avodahSequences.ts');
+  assert.ok(
+    seqSrc.includes('const MAKE_WAY_THIRD:')
+      && seqSrc.includes("daily_morning_ketores_eivarim: ['gadol']")
+      && seqSrc.includes("daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1']"),
+    'avodahSequences.ts must define MAKE_WAY_THIRD for Ketores and Birkas Kohanim',
+  );
+  assert.ok(
+    seqSrc.includes('man.userData.storyHidden')
+      && seqSrc.includes('man.userData.festivalHidden')
+      && seqSrc.includes('man.userData.avodahActive === false'),
+    'avodahSequences.ts comeBack() must preserve storyHidden, festivalHidden & avodahActive === false',
+  );
+  console.log('  PASS  main.ts active sequence suppression & avodahSequences.ts MAKE_WAY_THIRD + comeBack() guards');
+
+  // 3. matmoniyosCutaway.ts: earthSkirt y0 = -24, S/E apron slabs [-24, -16.28], 0.02 stair riser overlap
+  const matSrc = read('src/builders/matmoniyosCutaway.ts');
+  assert.ok(
+    matSrc.includes('addBox(chamber, earthSkirt, -135.5, -133.05, -24.0, -2.6, -16.0, 18.0);')
+      && matSrc.includes('addBox(chamber, earthSkirt, -133.05, -108.0, -24.0, -2.6, -16.0, -9.05);')
+      && matSrc.includes('addBox(chamber, earthSkirt, -115.0, -108.0, -24.0, -2.6, -9.05, -6.05);'),
+    'matmoniyosCutaway.ts earthSkirt walls must extend down to y0 = -24.0',
+  );
+  assert.ok(
+    matSrc.includes('addBox(chamber, earthSkirt, -135.5, -108.0, -24.0, -16.28, 9.0, 18.0);')
+      && matSrc.includes('addBox(chamber, earthSkirt, -115.0, -108.0, -24.0, -16.28, -6.05, 9.0);'),
+    'matmoniyosCutaway.ts must add S/E earthSkirt apron slabs spanning y in [-24.0, -16.28]',
+  );
+  assert.ok(
+    matSrc.includes('sx0 - 0.01') && matSrc.includes('sx1 + 0.01'),
+    'matmoniyosCutaway.ts must overlap stair risers by 0.02 amah (sx0 - 0.01, sx1 + 0.01)',
+  );
+  console.log('  PASS  matmoniyosCutaway.ts y0=-24 earthSkirt, S/E aprons & 0.02 stair overlap');
+
+  // 4. festivalStaging.ts: shotsForProps / shotsByProp & raised foreground full budgets
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes('shotsByProp = new Map<string, { pos: Vec3; target: Vec3 }[]>();')
+      && festSrc.includes('shotsForProps(props: readonly string[])'),
+    'festivalStaging.ts must index camera shots via shotsByProp and shotsForProps()',
+  );
+  const fullBudgetFor = (label) => {
+    const m = festSrc.match(new RegExp(`multitude\\([^;]*?['"]${label}['"]`));
+    assert.ok(m, `Could not locate multitude call for ${label}`);
+    const num = m[0].match(/,\s*(\d+),\s*['"]/);
+    assert.ok(num, `Could not extract full budget for ${label}: ${m[0]}`);
+    return Number(num[1]);
+  };
+  const dedFeast = fullBudgetFor('guests at the dedication');
+  const chanukas = fullBudgetFor('Israel at the dedication');
+  const yovel = fullBudgetFor('Israel at the proclamation');
+  const shavuos = fullBudgetFor('families beside the procession');
+  const parah = fullBudgetFor('those watching the Parah');
+  assert.ok(dedFeast >= 40, `dedication_feast full budget ${dedFeast} < 40`);
+  assert.ok(chanukas >= 36, `chanukas_habayis full budget ${chanukas} < 36`);
+  assert.ok(yovel >= 32, `yovel full budget ${yovel} < 32`);
+  assert.ok(shavuos >= 30, `shavuos full budget ${shavuos} < 30`);
+  assert.ok(parah >= 26, `parah full budget ${parah} < 26`);
+  console.log(`  PASS  festivalStaging.ts shotsForProps/shotsByProp & raised budgets (feast=${dedFeast}, ded=${chanukas}, yovel=${yovel}, shavuos=${shavuos}, parah=${parah})`);
+
+  // 5. main.css: tablet .measure-pill hidden, .hud-help drawer-reserve max-width, mobile .cutaway-card after base rule
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    /@media\s*\(max-width:\s*899px\)\s*\{\s*\.hud\.has-drawer\s*:is\([^)]*\.measure-pill[^)]*\)\s*\{\s*display:\s*none\s*!important;\s*\}/.test(cssSrc),
+    'main.css must hide .measure-pill inside @media (max-width: 899px) .hud.has-drawer',
+  );
+  assert.ok(
+    /\.hud\.has-drawer\s+\.hud-help\s*\{[\s\S]*?max-width:\s*calc\(100vw\s*-\s*var\(--hud-drawer\)/.test(cssSrc),
+    'main.css must constrain .hud.has-drawer .hud-help with drawer-reserve max-width',
+  );
+  const baseCutIdx = cssSrc.indexOf('\n.cutaway-card {');
+  const mobileCutIdx = cssSrc.lastIndexOf('@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {\n  .cutaway-card {');
+  assert.ok(baseCutIdx > 0 && mobileCutIdx > baseCutIdx,
+    `Mobile @media (max-width: 820px) .cutaway-card (${mobileCutIdx}) must appear strictly after base .cutaway-card (${baseCutIdx})`);
+  console.log('  PASS  main.css tablet .measure-pill hide, .hud-help drawer reserve & mobile .cutaway-card cascade');
+
+  // 6. hud.ts & guidedTourBar.ts + zero raw Unicode dingbat/symbol glyphs across all 5 UI/cutaway files
+  const hudSrc = read('src/ui/hud.ts');
+  const tourSrc = read('src/ui/guidedTourBar.ts');
+  assert.ok(
+    /class ShortcutsModal[\s\S]*?<dt dir="ltr">/.test(hudSrc),
+    'ShortcutsModal in hud.ts must put dir="ltr" on <dt>',
+  );
+  assert.ok(hudSrc.includes('${ICONS.sun}') && !hudSrc.includes('☀'),
+    'hud.ts must render inline ICONS.sun with zero raw ☀');
+  assert.ok(tourSrc.includes('ICONS.close') && !tourSrc.includes('✕'),
+    'guidedTourBar.ts must render inline ICONS.close with zero raw ✕');
+  const rawGlyphs = ['☀', '✕', '★', '✓', '✦', '▾', '▴', '◉'];
+  for (const rel of [
+    'src/ui/hud.ts',
+    'src/ui/guidedTourBar.ts',
+    'src/builders/sanctuaryCutaway.ts',
+    'src/ui/passportModal.ts',
+    'src/ui/playthroughOverlay.ts',
+  ]) {
+    const src = read(rel);
+    for (const g of rawGlyphs) {
+      assert.ok(!src.includes(g), `Raw symbol glyph ${g} found in ${rel}`);
+    }
+  }
+  console.log('  PASS  ShortcutsModal dir="ltr", inline sun/close SVGs & zero raw dingbat glyphs in 5 UI/cutaway files');
+
+  // 7. changelog.ts Pass #51 bullet present & pure Hebrew
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
+  assert.ok(v150.en[0].startsWith('Pass #51:'), 'Top EN bullet must start with Pass #51:');
+  assert.ok(v150.he[0].startsWith('סבב 51:'), 'Top HE bullet must start with סבב 51:');
+  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #51 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #51 top bullet present (EN + 100% pure Hebrew)');
 }
 
 async function checkPass21(vite) {
@@ -6493,6 +6627,7 @@ async function main() {
     await checkPass48(vite);
     await checkPass49(vite);
     await checkPass50(vite);
+    await checkPass51(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
