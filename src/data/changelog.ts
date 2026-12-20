@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.5',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Visual Detail Pass: Water Gate & Chamber Ashlar Overhaul, Sculpted Nikanor Doors, Sanctuary Trim & Sacred Vessel Craft',
+      he: 'שדרוג פרטים מקיף: עיצוב מחדש של שער המים ואבני הלשכות, דלתות ניקנור מפוסלות, עיטורי ההיכל וכלי הקודש',
+    },
+    en: [
+      'Redesigned the Bayis Sheni Water Gate upper chambers: replaced the domed roof on Beis HaTevilah with an authentic Herodian flat limestone roof, stepped marble cornice, ten-tefachim parapet, and water spout; framed Beis Avtinas and Beis HaNitzotz with triple-arched Herodian stone colonnades; scaled their masonry down to proportional chamber ashlar blocks; aligned the Azarah gate Parochos curtains; and sculpted coffered Corinthian bronze panels, bosses, and ring pulls onto the Bayis Sheni Nikanor doors.',
+      'Enriched Bayis Shlishi architecture with pure-gold Sanctuary ceiling coffer ribs and portal architraves, carved gatehouse pilaster capitals, recessed passage coffers and stone thresholds, and chamfered marble Ulam stair nosings, riser fillets, and cheek-wall coping.',
+      'Elevated sacred vessel craftsmanship across the Temple and 3D Vessel Inspector: beaded crown galleries, chamfered panel frames, cast pole-ring collars, and tiered Keruvim wing plumes on the Aron HaBris; fluted gold legs, recessed frame panels, notched forked stands, chamfered reeds, granulated frankincense bowls, and crisper loaf bevels on the Shulchan HaPanim; flared horns and beaded hearth rim on the Golden Incense Altar; plus refined finials on the Machtah, Mizrakim, and silver trumpets.',
+      'Deepened limestone drafted-margin chisel relief, marble veining, hammered bronze and silver burnish, Kohen Gadol breastplate filigree bezels, braided gold chains, bell and pomegranate relief, and period-appropriate Tallis border stripes and sash knots across the Kohanim, Levi’im, and Courtyard crowds.',
+    ],
+    he: [
+      'עוצבו מחדש לשכות הגג שמעל שער המים בבית שני: הכיפה שעל בית הטבילה הוחלפה בגג אבן ירושלמי שטוח עם כרכוב שיש מדורג, מעקה של עשרה טפחים ומרזב; חזיתות בית אבטינס ובית הניצוץ עוטרו בקשתות אבן ועמודי שיש; גודל אבני הבנייה בלשכות הותאם לפרופורציה מציאותית; פרוכות שערי העזרה יושרו מול המזוזות; ועל דלתות ניקנור מנחושת קליל פוסלו לוחות שקועים, מסמרות בולטות וטבעות משיכה.',
+      'הועשרה אדריכלות הבית השלישי בקורות תקרה שקועות ומסגרות פתח מזהב טהור בהיכל ובקודש הקודשים, בכותרות עמודים, תקרות שקועות ומפתני אבן בתי השער, ובשפות שיש משופעות וכותרות מעקה לאורך שתים־עשרה מעלות האולם.',
+      'שודרגה מלאכת הפיסול של כלי הקודש במקדש ובחדר בדיקת הכלים: זר זהב מחורז, לוחות מסגרת משופעים, טבעות יצוקות עם שרוולי בדים ונוצות כנפיים מדורגות בארון הברית; רגליים מחורצות, מסגרת שקועה, סניפין, קנים משופעים, בזיכי לבונה ולחם פנים חד יותר בשולחן הפנים; קרניים מתרחבות ושפת מחתה מחורזת במזבח הזהב; וגימורים מעודנים במחתה, במזרקים ובחצוצרות הכסף.',
+      'הועמקו חריצי סיתות השוליים באבן הירושלמית, עורקי השיש וברק הנחושת והכסף המרוקעים, חודדו מסגרות אבני החושן, שרשרות הזהב הקלועות, עיטורי הפעמונים והרימונים, ופסי הטלית וקשרי האבנט והחגור אצל הכהנים, הלויים וקהל העולים לרגל.',
+    ],
+  },
+  {
     version: '1.9.4',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

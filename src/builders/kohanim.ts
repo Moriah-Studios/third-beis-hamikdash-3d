@@ -2469,7 +2469,10 @@ function drapeSleeve(sculpt: Sculpt, hole: Armhole, o: SleeveOptions): void {
       // It lies on top of the cloth of the trunk.
       r += 0.0008 * (1 - smoothstep(f, 0.01, 0.08));
     }
-    r += joined + free * depth * (0.0092 * bunch + 0.0052 * spiral + 0.0021 * fine + 0.0014 * gather);
+    // Crisp woven cuff welt relief at the wrist (double-stitched Tashbetz hem on Ketones, piping groove on Levi'im cuff).
+    const cuffWelt = tier < 2 && !under ? bell(t, 0.968, 0.016) * 0.0015 : 0;
+    const cuffSeam = tier < 2 && !under ? bell(t, 0.934, 0.007) : 0;
+    r += joined + free * depth * (0.0092 * bunch + 0.0052 * spiral + 0.0021 * fine + 0.0014 * gather) + cuffWelt;
     const sag = 0.03 * below ** 1.4 * smoothstep(t, 0.15, 0.82) * o.wide * (1 + 0.16 * spiral) * free;
     r -= under ? 0.0032 : [0, 0.0022, 0.012][tuck]!;
     const back = [0, 0.006, 0.01][tuck]!;
@@ -2480,7 +2483,7 @@ function drapeSleeve(sculpt: Sculpt, hole: Armhole, o: SleeveOptions): void {
     v.v = along / LINEN_TILE;
     let shade = (1 - 0.42 * free * smoothstep(-bunch, 0.02, 0.75)) * (1 - 0.24 * free * smoothstep(-spiral, 0, 1)) * (1 - 0.06 * smoothstep(-gather, 0, 1))
       * (1 - 0.18 * below) * (1 - 15 * filled);
-    if (tier < 2) shade *= 1 - 0.16 * bell(t, 0.955, 0.006);
+    if (tier < 2) shade *= (1 - 0.16 * bell(t, 0.955, 0.006)) * (1 - 0.14 * cuffSeam) * (1 + 0.04 * bell(t, 0.972, 0.012));
     if (under) shade *= under === 1 ? 0.85 : 0.45;
     const c = dyed ? o.cuff! : WHITE;
     v.r = c[0] * shade; v.g = c[1] * shade * lerp(0.975, 1, shade); v.b = c[2] * shade * lerp(0.93, 1, shade);
@@ -2535,9 +2538,10 @@ function wrapAvnet(sculpt: Sculpt, o: {
       const y = mid + tilt * Math.cos(theta - turn) + wander - s * half;
       const edge = Math.sqrt(Math.max(0, 1 - Math.abs(s) ** 12));
       const edgeClear = Math.abs(s) >= 0.999 ? 0.0012 : 0;
-      // It is pulled tight, so it creases along its length.
+      // It is pulled tight, so it creases along its length; subtle 4-strand woven rib relief defines each color band.
       const crease = crest(s * 5.4 + 1.1 * Math.sin(theta * 2 + turn) + 0.6 * Math.sin(theta * 5 + k));
-      const baseOut = lift + 0.0034 * edge + edgeClear + (tier < 2 ? 0.0013 * crease : 0);
+      const strandRib = tier < 2 ? Math.cos(s * Math.PI * 4) : 0;
+      const baseOut = lift + 0.0036 * edge + edgeClear + (tier < 2 ? 0.0016 * crease + 0.00045 * strandRib * edge : 0);
       const avnetOut = o.envelope ? Math.max(baseOut, o.envelope(theta, y)) : baseOut;
       garmentPoint(theta, y, avnetOut, p);
       v.m = clothMorph(theta, y, o.walking);
@@ -2545,7 +2549,8 @@ function wrapAvnet(sculpt: Sculpt, o: {
       v.x = p.x; v.y = p.y; v.z = p.z;
       v.u = (theta / TAU) * 3 + k * 0.37;
       v.v = AVNET_STRIPES.from + (s * 0.5 + 0.5) * AVNET_STRIPES.width;
-      v.r = v.g = v.b = (0.45 + 0.55 * edge) * (0.82 + 0.18 * smoothstep(crease, -0.9, 0.3));
+      const ribContrast = 1 + 0.09 * strandRib;
+      v.r = v.g = v.b = (0.38 + 0.62 * edge) * (0.78 + 0.22 * smoothstep(crease, -0.9, 0.3)) * ribContrast;
     }, { closed: true });
   }
   // Knot, a little to the left of the front.
@@ -2560,11 +2565,12 @@ function wrapAvnet(sculpt: Sculpt, o: {
       const narrow = 0.0255 * (1 - 0.3 * Math.cos(f * Math.PI * 0.5));
       const pleat = crest(c * 7.2 + f * 1.4);
       const x = c * narrow + 0.005 * f;
-      const bulge = 0.0195 * Math.sqrt(Math.max(0, 1 - f * f)) * (1 - 0.6 * c ** 6) + (tier < 2 ? 0.0019 * pleat * Math.sqrt(1 - f * f) : 0);
+      const bulge = 0.0205 * Math.sqrt(Math.max(0, 1 - f * f)) * (1 - 0.6 * c ** 6) + (tier < 2 ? 0.0023 * pleat * Math.sqrt(1 - f * f) : 0);
       v.x = knot.x + x + 0.008 * f; v.y = knot.y - f * 0.053 + x * 0.12; v.z = knot.z - 0.0135 + bulge;
       v.u = f * 0.2; v.v = AVNET_STRIPES.from + (c * 0.5 + 0.5) * AVNET_STRIPES.width;
       v.m = clothMorph(0.25, 1.12, o.walking);
-      v.r = v.g = v.b = (0.42 + 0.58 * Math.sqrt(1 - f * f)) * (0.74 + 0.26 * smoothstep(pleat, -1, 0.2)) * (1 - 0.4 * c ** 8);
+      const strandK = tier < 2 ? 1 + 0.08 * Math.cos(c * Math.PI * 4) : 1;
+      v.r = v.g = v.b = (0.38 + 0.62 * Math.sqrt(1 - f * f)) * (0.70 + 0.30 * smoothstep(pleat, -1, 0.2)) * (1 - 0.42 * c ** 8) * strandK;
     }, { outward: v3(0, 0, 1) });
   }
 
@@ -2603,7 +2609,8 @@ function wrapAvnet(sculpt: Sculpt, o: {
       v.x = p.x; v.y = p.y; v.z = p.z;
       v.u = y / 0.317 + e * 0.3;
       v.v = AVNET_STRIPES.from + (c * 0.5 + 0.5) * AVNET_STRIPES.width;
-      const shade = (0.82 + 0.18 * Math.cos(c * 2.2 + f * 3.2 + e * 2)) * (1 - 0.45 * (1 - smoothstep(f, 0, 0.07))) * (tier < 2 ? 1 - 0.22 * smoothstep(-crest(c * 6 + e), -0.2, 1) * (1 - smoothstep(f, 0.02, 0.3)) : 1);
+      const strandRib = tier < 2 ? 1 + 0.075 * Math.cos(c * Math.PI * 4) : 1;
+      const shade = (0.80 + 0.20 * Math.cos(c * 2.2 + f * 3.2 + e * 2)) * (1 - 0.48 * (1 - smoothstep(f, 0, 0.07))) * (tier < 2 ? 1 - 0.24 * smoothstep(-crest(c * 6 + e), -0.2, 1) * (1 - smoothstep(f, 0.02, 0.3)) : 1) * strandRib;
       v.r = v.g = v.b = shade;
     }, { outward: v3(0, 0, 1) });
     // Fringe: the warp of the band, twisted into cords.
@@ -2889,8 +2896,8 @@ const GIRDLE = 0.0008;
  * stone over the rim to the flange: [distance out from the girdle, height, light that reaches it].
  */
 const HOUSE: readonly (readonly [out: number, height: number, light: number])[] = [
-  [-0.0016, 0.0002, 0.3], [0.0002, 0.0008, 0.36], [0.0007, 0.0029, 0.72], [0.0013, 0.0035, 1], [0.0021, 0.003, 1],
-  [0.0025, 0.0011, 0.72], [0.0045, 0.0008, 0.94], [0.0051, -0.0004, 0.6],
+  [-0.0016, 0.0002, 0.26], [0.0002, 0.0008, 0.34], [0.0007, 0.0031, 0.78], [0.0013, 0.0038, 1.05], [0.0022, 0.0032, 1.02],
+  [0.0026, 0.0011, 0.68], [0.0046, 0.0009, 0.96], [0.0052, -0.0004, 0.56],
 ];
 const HOUSE_CORNER = 0.0032;
 
@@ -2917,15 +2924,23 @@ function goldHouse(gold: Sculpt, seat: THREE.Matrix4, half: number, detail: Deta
     v.x = p.x; v.y = p.y; v.z = p.z;
     v.r = v.g = v.b = light;
   }, { closed: true, outward: new THREE.Vector3().setFromMatrixColumn(seat, 2) });
+  if (tier > 1) return;
+  // Corner filigree rosettes at every bezel corner (HERO + NEAR).
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      p.set(sx * (half + 0.0024), sy * (half + 0.0024), 0.0020).applyMatrix4(seat);
+      gold.bead(p.x, p.y, p.z, tier === 0 ? 0.00125 : 0.00115, grey(1.04));
+    }
+  }
   if (tier > 0) return;
-  // Granules soldered around the foot.
-  const grains = 7;
+  // Granules soldered around the foot of each Mishbetzos Zahav setting.
+  const grains = 8;
   for (let k = 0; k < grains * 4; k++) {
     const f = (((k % grains) + 0.5) / grains) * 2 - 1;
     const [c, s] = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)[Math.floor(k / grains)]!;
-    const side = f * (half + 0.0012);
-    p.set(c * (half + 0.0036) - s * side, s * (half + 0.0036) + c * side, 0.0013).applyMatrix4(seat);
-    gold.bead(p.x, p.y, p.z, 0.00095);
+    const side = f * (half + 0.0011);
+    p.set(c * (half + 0.0036) - s * side, s * (half + 0.0036) + c * side, 0.00145).applyMatrix4(seat);
+    gold.bead(p.x, p.y, p.z, 0.00105, grey(1.02));
   }
 }
 
@@ -2939,27 +2954,34 @@ function wireRing(gold: Sculpt, centre: V3, a: V3, b: V3, radius: number, wire: 
   }), () => wire, by(detail, 6, 4, 3, 3));
 }
 
-/** Avosos: a thick rope of twisted gold wires, "of pure gold, plaited work" (Shmos 28:22). A collar binds each end. */
+/** Avosos: a thick rope of twisted gold wires, "of pure gold, plaited work" (Shmos 28:22). Stepped filigree collars bind each end. */
 function goldRope(gold: Sculpt, path: readonly V3[], detail: Detail): void {
   const line = new THREE.CatmullRomCurve3([...path]);
   // From across a court the rope is one wire.
   if (detail.tier > 1) {
-    if (detail.tier === 2) gold.tube(line.getSpacedPoints(4), () => 0.0034, 3);
+    if (detail.tier === 2) gold.tube(line.getSpacedPoints(4), () => 0.0036, 3);
     return;
   }
-  const turns = line.getLength() / 0.0125;
+  const turns = line.getLength() / 0.0108;
   const steps = Math.ceil(turns * by(detail, 8, 6, 0, 0));
   const points = line.getSpacedPoints(steps);
   const frames = transportFrames(points);
   for (let strand = 0; strand < 3; strand++) {
     gold.tube(points.map((p, i) => {
       const a = (strand / 3 + (i / steps) * turns) * TAU;
-      return p.clone().addScaledVector(frames[i]!.side, Math.cos(a) * 0.0021).addScaledVector(frames[i]!.up, Math.sin(a) * 0.0021);
-    }), () => 0.0019, by(detail, 6, 4, 3, 3));
+      return p.clone().addScaledVector(frames[i]!.side, Math.cos(a) * 0.0022).addScaledVector(frames[i]!.up, Math.sin(a) * 0.0022);
+    }), () => 0.00195, by(detail, 6, 4, 3, 3), {
+      color: (t, a) => grey(0.86 + 0.18 * Math.cos(a) + 0.06 * Math.sin(t * turns * TAU + strand * 2.1)),
+    });
   }
   for (const i of [0, steps]) {
     const { tangent } = frames[i]!;
-    gold.tube([-0.0024, 0.0024].map((d) => points[i]!.clone().addScaledVector(tangent, d)), () => 0.0046, by(detail, 10, 7, 3, 3), { domeStart: true, domeEnd: true });
+    gold.tube(
+      [-0.0034, -0.0014, 0, 0.0014, 0.0034].map((d) => points[i]!.clone().addScaledVector(tangent, d)),
+      (t) => 0.0044 + 0.0009 * (bell(t, 0.25, 0.14) + bell(t, 0.75, 0.14)),
+      by(detail, 10, 7, 3, 3),
+      { domeStart: true, domeEnd: true, color: (t) => grey(0.88 + 0.16 * (bell(t, 0.25, 0.16) + bell(t, 0.75, 0.16))) },
+    );
   }
 }
 
@@ -2994,13 +3016,13 @@ function evenly(line: readonly V3[], steps: number): V3[] {
 
 /** [radius, height] in metres. */
 type Profile = readonly (readonly [number, number])[];
-/** A golden bell for a hem of 36 pairs: from its crown to the lip, then back up inside. */
+/** A golden bell for a hem of 36 pairs: from its crown over a chased waist cordon to the flared lip, then back up inside. */
 const BELL: Profile = [
-  [0, 0.0178], [0.0026, 0.0172], [0.0045, 0.0148], [0.0053, 0.0108], [0.006, 0.0062], [0.0074, 0.0022], [0.0091, 0],
-  [0.0084, -0.0004], [0.0062, 0.0038], [0.0048, 0.0098], [0, 0.0135],
+  [0, 0.0182], [0.0027, 0.0176], [0.0047, 0.0150], [0.0053, 0.0108], [0.0064, 0.0066], [0.0061, 0.0052], [0.0078, 0.0022], [0.0095, 0],
+  [0.0086, -0.0005], [0.0063, 0.0038], [0.0048, 0.0098], [0, 0.0135],
 ];
-const BELL_NEAR: Profile = [[0, 0.0178], [0.0045, 0.0148], [0.0059, 0.0066], [0.0091, 0], [0.0062, 0.0036], [0, 0.0125]];
-const BELL_MID: Profile = [[0, 0.0178], [0.0091, 0]];
+const BELL_NEAR: Profile = [[0, 0.0182], [0.0047, 0.0150], [0.0062, 0.0066], [0.0095, 0], [0.0063, 0.0036], [0, 0.0125]];
+const BELL_MID: Profile = [[0, 0.0182], [0.0095, 0]];
 /** "Like pomegranates that have not opened their mouths" (Rambam, Klei HaMikdash 9:4), so the calyx below is shut. */
 const RIMON: Profile = [
   [0, -0.0012], [0.0022, -0.0004], [0.0032, 0.001], [0.0068, 0.0028], [0.0098, 0.0075], [0.0102, 0.0118], [0.0078, 0.0172], [0.0036, 0.0202], [0.0016, 0.0222],
@@ -3139,17 +3161,25 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
       if (k % 2) {
         bells.rigid = m;
         const low = q.y - drop - 0.0205 * size;
-        // Little light reaches the inside of the cup.
+        // Bright burnished crown/cordon/lip vs. recessed throat and shadowed interior cup.
         const lip = cup.length - (tier ? 3 : 4);
-        bells.turned(cup, by(detail, 10, 6, 3, 3), place(q.x, low, q.z), { color: (i) => grey(fine && i > lip ? 0.3 : 1) });
+        bells.turned(cup, by(detail, 10, 6, 3, 3), place(q.x, low, q.z), {
+          color: (i) => {
+            if (fine && i > lip) return grey(0.26);
+            if (!tier && (i === 4 || i === 7)) return grey(1.08);
+            if (!tier && i === 5) return grey(0.84);
+            return grey(1.0);
+          },
+        });
         if (!fine) return;
         // The clapper shows below the lip.
-        if (tier) bells.bead(q.x, low - 0.0008 * size, q.z, 0.003 * size);
-        else bells.blob(place(q.x, low - 0.0009 * size, q.z, 0.0027 * size, 0.0033 * size), 6);
-        // The loop it hangs from.
+        if (tier) bells.bead(q.x, low - 0.0008 * size, q.z, 0.0032 * size, grey(1.06));
+        else bells.blob(place(q.x, low - 0.0010 * size, q.z, 0.0029 * size, 0.0035 * size), 6, grey(1.06));
+        // Crown suspension ring bead + stem loop.
+        bells.bead(q.x, low + 0.0185 * size, q.z, 0.0019 * size, grey(1.04));
         bells.grid(1, 4, (i, j, v) => {
           const a = (j / 4) * TAU;
-          v.x = q.x + Math.cos(a) * 0.0011; v.y = i ? q.y + 0.002 : low + 0.0165 * size; v.z = q.z + Math.sin(a) * 0.0011;
+          v.x = q.x + Math.cos(a) * 0.0011; v.y = i ? q.y + 0.002 : low + 0.017 * size; v.z = q.z + Math.sin(a) * 0.0011;
         }, { closed: true });
         return;
       }
@@ -3158,11 +3188,15 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
       const last = fruit.length - 1;
       rimonim.grid(last, sides, (i, j, v) => {
         const a = (j / sides) * TAU + k;
-        const [r, y] = fruit[i]!;
+        const [rawR, y] = fruit[i]!;
+        // Subtle 5-lobed closed pomegranate calyx crown near the base on HERO/NEAR.
+        const calyx = fine && i >= 1 && i <= 2 ? 1 + 0.14 * Math.cos((j / sides) * TAU * 5) : 1;
+        const r = rawR * calyx;
         v.x = q.x + Math.sin(a) * r; v.y = q.y - 0.0218 * size + y; v.z = q.z + Math.cos(a) * r;
         v.u = YARN_FRUIT + j / sides; v.v = i / last;
-        // `spunYarn` winds the three wools around the fruit. These colours serve where it does not run.
-        [v.r, v.g, v.b] = mul(dyes[(j + i) % 3]!, 1.25);
+        // `spunYarn` winds the three wools around the fruit; richer equatorial highlight vs. calyx/neck shading.
+        const fruitShade = lerp(0.80, 1.36, Math.sin((i / last) * Math.PI) ** 0.7);
+        [v.r, v.g, v.b] = mul(dyes[(j + i) % 3]!, fruitShade);
       }, { closed: true });
     });
     return [bells, rimonim];
@@ -3364,25 +3398,39 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     v.r = v.g = v.b = [1, 0.8, 0.55, 0.3][i]!;
   }, { closed: true });
   const border = (half: number, lift: number, wire: number): void => {
-    const n = 4 * by(detail, 8, 5, 2, 1);
+    const n = 4 * by(detail, 10, 6, 2, 1);
     settings.tube(Array.from({ length: n + 1 }, (_, k) => {
       const [sx, sy] = square((k / n) * 4 * cells);
       return onChoshen(sx * half * CHOSHEN_SIZE, CHOSHEN_Y + sy * half * CHOSHEN_SIZE, lift, new THREE.Vector3());
-    }), () => wire, wireSides);
+    }), (t) => wire * (fine ? 1 + 0.14 * Math.sin(t * Math.PI * 64) : 1), wireSides, {
+      color: (t) => grey(fine ? 0.94 + 0.10 * Math.sin(t * Math.PI * 64) : 1),
+    });
   };
-  if (tier < 3) border(0.4965, 0.0008, 0.0022);
-  if (fine) border(inside, 0.0012, 0.0012);
-  if (tier === 0) {
-    // Couched gold cords part the rows and the columns.
+  if (tier < 3) border(0.4965, 0.0009, 0.0024);
+  if (fine) border(inside, 0.0013, 0.0014);
+  if (fine) {
+    // Couched gold filigree cords part the 4 rows and 3 columns of stones (HERO + NEAR).
     const wide = inside * CHOSHEN_SIZE;
+    const segs = by(detail, 14, 9, 0, 0);
     const couch = (at: (f: number) => readonly [x: number, y: number]): void => {
-      settings.tube(Array.from({ length: 13 }, (_, i) => {
-        const [x, y] = at((i / 12) * 2 - 1);
-        return onChoshen(x, CHOSHEN_Y + y, 0.0005, new THREE.Vector3());
-      }), () => 0.0008, 4);
+      settings.tube(Array.from({ length: segs + 1 }, (_, i) => {
+        const [x, y] = at((i / segs) * 2 - 1);
+        return onChoshen(x, CHOSHEN_Y + y, 0.0007, new THREE.Vector3());
+      }), (t) => (tier === 0 ? 0.00095 : 0.00105) * (1 + 0.15 * Math.sin(t * Math.PI * 18)), 4, {
+        color: (t) => grey(0.92 + 0.12 * Math.sin(t * Math.PI * 18)),
+      });
     };
     for (const k of [-1, 0, 1]) couch((f) => [f * wide, k * STONE_PITCH[1]]);
     for (const k of [-0.5, 0.5]) couch((f) => [k * STONE_PITCH[0], f * wide]);
+    // Filigree gold rosette beads at the 6 interior grid crossings on HERO.
+    if (tier === 0) {
+      for (const kx of [-0.5, 0.5]) {
+        for (const ky of [-1, 0, 1]) {
+          onChoshen(kx * STONE_PITCH[0], CHOSHEN_Y + ky * STONE_PITCH[1], 0.0014, p);
+          settings.bead(p.x, p.y, p.z, 0.00135, grey(1.06));
+        }
+      }
+    }
   }
   STONES.forEach((_, index) => {
     const x = ((index % 3) - 1) * STONE_PITCH[0];
@@ -3423,11 +3471,27 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
     v.x = p.x; v.y = p.y; v.z = p.z; v.u = j / cols; v.v = 1 - i / rows;
   }, { outward: v3(0, 0, 1) });
   const path: V3[] = [];
-  const n = by(detail, 26, 18, 8, 4);
-  for (let k = 0; k <= n; k++) path.push(onBrow(lerp(-TZITZ_SPAN, TZITZ_SPAN, k / n), high, 0.0044, new THREE.Vector3()));
-  for (let k = 0; k <= n; k++) path.push(onBrow(lerp(TZITZ_SPAN, -TZITZ_SPAN, k / n), TZITZ_LOW, 0.0044, new THREE.Vector3()));
+  const n = by(detail, 26, 18, 10, 4);
+  for (let k = 0; k <= n; k++) path.push(onBrow(lerp(-TZITZ_SPAN, TZITZ_SPAN, k / n), high, 0.0046, new THREE.Vector3()));
+  for (let k = 0; k <= n; k++) path.push(onBrow(lerp(TZITZ_SPAN, -TZITZ_SPAN, k / n), TZITZ_LOW, 0.0046, new THREE.Vector3()));
   path.push(path[0]!.clone());
-  if (tier < 2) trim.tube(path, () => 0.0013, by(detail, 5, 4, 3, 3));
+  // Crisp beveled gold rim framing the Tzitz band (strictly within TZITZ_LOW..high so Tefillin clearance stays intact).
+  if (tier < 3) {
+    trim.tube(path, () => by(detail, 0.00155, 0.00155, 0.0014, 0.0013), by(detail, 6, 5, 3, 3), {
+      color: (_, a) => grey(0.92 + 0.14 * Math.cos(a)),
+    });
+  }
+  if (tier < 2) {
+    // Chased gold tie-grommets at the two temple ends and top-center tie point (strictly <= high).
+    for (const [phi, hy] of [
+      [-TZITZ_SPAN + 0.025, (high + TZITZ_LOW) / 2],
+      [TZITZ_SPAN - 0.025, (high + TZITZ_LOW) / 2],
+      [0, high - 0.0032],
+    ] as const) {
+      onBrow(phi, hy, 0.0062, p);
+      trim.bead(p.x, p.y, p.z, 0.0024, grey(1.06));
+    }
+  }
 
   // Three ribbons of Techeiles: one from each end, and one from the middle over the crown of the Mitznefes.
   // They are tied at the nape (Rashi, Shmos 28:37; Rambam, Klei HaMikdash 9:2).
@@ -3444,11 +3508,14 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
       normal.subVectors(line[Math.min(last, i + 1)]!, line[Math.max(0, i - 1)]!).cross(side).normalize();
       if (normal.dot(outward) < 0) normal.negate();
       // Both edges are folded under.
-      const edge = strips > 1 ? [-0.0014, 0.0001, 0.0004, 0.0001, -0.0014][j]! : 0;
+      const edge = strips > 1 ? [-0.0014, 0.0001, 0.00045, 0.0001, -0.0014][j]! : 0;
       const x = strips > 1 ? [-1, -0.94, 0, 0.94, 1][j]! * width : c * width;
       v.x = q.x + side.x * x + normal.x * edge; v.y = q.y + side.y * x + normal.y * edge; v.z = q.z + side.z * x + normal.z * edge;
       v.u = YARN_BAND + j / strips; v.v = run[i]! * BAND_TWIST;
-      [v.r, v.g, v.b] = mul(TECHEILES, 1.35);
+      // Rich P'til Techeiles crown with deeper woven selvedge contrast along folded edges.
+      const isEdge = strips > 1 && (j === 0 || j === strips);
+      const ribShade = isEdge ? 0.92 : strips > 1 && j === 2 ? 1.44 : 1.32;
+      [v.r, v.g, v.b] = isEdge ? [TECHEILES[0] * 1.15, TECHEILES[1] * 0.85, TECHEILES[2] * 1.12] : mul(TECHEILES, ribShade);
     }, { outward });
   };
   const nape = v3(0, 0.001, -0.1055);
@@ -3457,10 +3524,12 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
     const end = onBrow(side * (TZITZ_SPAN - 0.03), (high + TZITZ_LOW) / 2, 0.0062, new THREE.Vector3());
     const upright = v3(0, 1, 0);
     ribbon(spline([end, v3(side * 0.0865, 0.038, -0.03), v3(side * 0.07, 0.02, -0.079), v3(side * 0.034, 0.006, -0.101), nape], by(detail, 16, 10, 4, 2)), half, () => upright, v3(side, 0, -1));
-    // The loose ends lie on his back.
+    // The loose ends lie on his back, finished with knotted cord tips on HERO/NEAR.
     const fall = spline([nape, v3(side * 0.011, -0.04, -0.116), v3(side * 0.021, -0.115, -0.122), v3(side * 0.026, -0.2, -0.131)], by(detail, 10, 6, 3, 1));
     ribbon(fall, half, (t) => v3(1, 0, side * 0.3 * t), v3(0, 0, -1));
     if (tier < 2) {
+      const tip = fall.at(-1)!;
+      ties.blob(place(tip.x, tip.y - 0.004, tip.z, 0.0042, 0.0065, 0.0042), 6, mul(TECHEILES, 1.32), [0.3, 0.4]);
       const loop = [nape, v3(side * 0.017, 0.0105, -0.1135), v3(side * 0.031, 0.001, -0.1145), v3(side * 0.018, -0.0105, -0.1125), nape];
       ribbon(spline(loop, by(detail, 14, 8, 0, 0)), half * 0.8, () => v3(0, 0, 1), v3(side, 0, 0));
     }
@@ -3608,9 +3677,16 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
     ctx.filter = 'none';
     ctx.fillStyle = '#404040';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#8a8a8a';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(20, 20, w - 40, h - 40);
+    // Double-stepped chased gold bevel border on the Tzitz band.
+    ctx.strokeStyle = '#9c9c9c';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(16, 16, w - 32, h - 32);
+    ctx.strokeStyle = '#202020';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(26, 26, w - 52, h - 52);
+    ctx.strokeStyle = '#7c7c7c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(32, 32, w - 64, h - 64);
     ctx.fillStyle = '#f4f4f4';
     ctx.filter = 'blur(2px)';
     write(ctx, lines);
@@ -3622,15 +3698,21 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
       height[i] = raised + (1 - smoothstep(raised, 0.3, 0.8)) * 0.42 * beaten(i % w, Math.floor(i / w)) + rand() * 0.005;
     }
     const old = material.normalMap;
-    material.normalMap = normalFromHeight(height, w, h, 3.2, false);
+    material.normalMap = normalFromHeight(height, w, h, 3.4, false);
     old?.dispose();
-    // Burnished letters on a deeper ground, with a dark edge where the relief meets the plate.
+    // Burnished letters on a deeper ground, with a crisp chased double-bevel frame.
     paint.filter = 'none';
     paint.fillStyle = '#b57f22';
     paint.fillRect(0, 0, w, h);
-    paint.strokeStyle = '#f7cf6a';
-    paint.lineWidth = 5;
-    paint.strokeRect(20, 20, w - 40, h - 40);
+    paint.strokeStyle = '#f9d474';
+    paint.lineWidth = 7;
+    paint.strokeRect(16, 16, w - 32, h - 32);
+    paint.strokeStyle = '#6c4208';
+    paint.lineWidth = 3;
+    paint.strokeRect(26, 26, w - 52, h - 52);
+    paint.strokeStyle = '#e8b94d';
+    paint.lineWidth = 2.5;
+    paint.strokeRect(32, 32, w - 64, h - 64);
     paint.filter = 'blur(2.5px)';
     paint.fillStyle = paint.strokeStyle = '#1f1002';
     write(paint, lines, 11);
@@ -3796,14 +3878,30 @@ function emberRake(kit: PropKit, top: V3, dir: V3, length: number): void {
   }
 }
 
-/** Beaten silver trumpet. The mouthpiece is at `mouth`. */
+/** Beaten silver trumpet with raised double-beaded grip collars & chased bell-lip collar. The mouthpiece is at `mouth`. */
 function chatzotzrah(kit: PropKit, mouth: V3, dir: V3): void {
   const length = AMAH;
-  kit.turned('silver', [
-    [0.0012, 0.006], [0.0055, 0], [0.0098, 0.0015], [0.0105, 0.006], [0.0075, 0.018], [0.0062, 0.03], [0.0064, 0.11], [0.0092, 0.114], [0.0092, 0.121], [0.0066, 0.125],
-    [0.0076, 0.25], [0.0108, 0.254], [0.0108, 0.262], [0.008, 0.266], [0.0105, 0.35], [0.0165, 0.405], [0.0255, 0.44], [0.0385, 0.465], [0.0475, 0.477], [0.0485, 0.48], [0.047, 0.4815],
+  const profile: Profile = [
+    [0.0012, 0.006], [0.0055, 0], [0.0102, 0.0015], [0.0110, 0.006], [0.0076, 0.018], [0.0062, 0.03],
+    // First double-beaded silver grip collar
+    [0.0064, 0.108], [0.0096, 0.111], [0.0098, 0.115], [0.0078, 0.118], [0.0098, 0.121], [0.0096, 0.125], [0.0066, 0.128],
+    // Second double-beaded silver grip collar
+    [0.0076, 0.248], [0.0114, 0.251], [0.0116, 0.255], [0.0092, 0.259], [0.0116, 0.263], [0.0114, 0.267], [0.0080, 0.270],
+    // Flared bell + chased reinforcing lip collar
+    [0.0105, 0.35], [0.0165, 0.405], [0.0255, 0.44], [0.0385, 0.465], [0.0472, 0.474], [0.0494, 0.4775], [0.0492, 0.4805], [0.0472, 0.482],
     [0.037, 0.468], [0.0235, 0.441], [0.0145, 0.405], [0.008, 0.35], [0.0005, 0.3],
-  ].map(([r, y]) => [r!, (y! / 0.48) * length] as const), along(mouth, dir));
+  ].map(([r, y]) => [r!, (y! / 0.48) * length] as const);
+  const kept = outline(profile, kit.by(0.00035, 0.0007, 0.004, 0.012));
+  kit.of('silver').turned(kept.map((i) => profile[i]!), kit.sides, along(mouth, dir), {
+    color: (i) => {
+      const idx = kept[i]!;
+      // Darken recessed collar channels & interior bell throat, brighten raised collar beads.
+      if (idx === 9 || idx === 16) return grey(0.76);
+      if (idx === 7 || idx === 8 || idx === 10 || idx === 11 || idx === 14 || idx === 15 || idx === 17 || idx === 18 || idx === 25) return grey(1.06);
+      if (idx >= 29) return grey(0.55);
+      return WHITE;
+    },
+  });
 }
 
 /** Small spouted oil jug, tipped towards +X or −X by `tilt`. */
@@ -3867,23 +3965,50 @@ function harp(kit: PropKit, shape: HarpShape, m: THREE.Matrix4): void {
   };
   rim(0.98, 0.0115, 0.0034);
   rim(0.78, 0.0168, 0.0015);
-  // Swan-necked arms, ringed at the joints and ending in buds.
+  if (kit.detail.tier < 2) rim(0.42, 0.0174, 0.0016);
+  const braided = kit.detail.tier < 2;
+  // Swan-necked arms with subtle chased braid-twist relief, ringed at the joints and ending in buds.
   for (const s of [-1, 1]) {
     const path = spline([
       at(s * half * 0.62, box * 1.02, 0), at(s * half * 0.93, height * 0.4, 0.002), at(s * half * 0.83, height * 0.62, 0.004),
       at(s * half * 0.9, height * 0.84, 0), at(s * half * 1.06, height * 0.97, -0.012), at(s * half * 1.16, height * 1.0, -0.03),
-    ], kit.by(20, 18, 7, 4));
-    gold.tube(path, (t) => 0.0112 - 0.0035 * t + 0.0028 * (bell(t, 0.1, 0.018) + bell(t, 0.14, 0.018) + bell(t, 0.52, 0.02) + bell(t, 0.82, 0.018)) + 0.0045 * bell(t, 1, 0.04), kit.by(10, 8, 4, 3), { domeEnd: true });
+    ], kit.by(22, 18, 7, 4));
+    gold.tube(
+      path,
+      (t, a) => {
+        const collar = bell(t, 0.1, 0.018) + bell(t, 0.14, 0.018) + bell(t, 0.52, 0.02) + bell(t, 0.82, 0.018);
+        const braid = braided ? 0.00085 * Math.sin(t * 46 + a * 3 * s) * (1 - clamp(collar, 0, 1)) * smoothstep(t, 0.15, 0.25) * (1 - smoothstep(t, 0.80, 0.92)) : 0;
+        return 0.0112 - 0.0035 * t + 0.0028 * collar + 0.0045 * bell(t, 1, 0.04) + braid;
+      },
+      kit.by(10, 8, 4, 3),
+      {
+        domeEnd: true,
+        color: (t, a) => grey(braided ? 0.94 + 0.09 * Math.sin(t * 46 + a * 3 * s) : 1),
+      },
+    );
   }
   const yokeY = height * 0.885;
-  gold.tube([at(-half * 1.08, yokeY - 0.008, 0.004), at(0, yokeY, 0.006), at(half * 1.08, yokeY + 0.008, 0.004)], (t) => 0.0078 + 0.003 * (bell(t, 0, 0.04) + bell(t, 1, 0.04)), kit.by(10, 8, 4, 3), { domeStart: true, domeEnd: true });
+  gold.tube(
+    [at(-half * 1.08, yokeY - 0.008, 0.004), at(0, yokeY, 0.006), at(half * 1.08, yokeY + 0.008, 0.004)],
+    (t, a) => {
+      const endBand = bell(t, 0, 0.045) + bell(t, 0.09, 0.022) + bell(t, 0.91, 0.022) + bell(t, 1, 0.045);
+      const braid = braided ? 0.0006 * Math.sin(t * 36 + a * 2) * (1 - clamp(endBand, 0, 1)) : 0;
+      return 0.0078 + 0.003 * endBand + braid;
+    },
+    kit.by(10, 8, 4, 3),
+    { domeStart: true, domeEnd: true, color: (t, a) => grey(braided ? 0.94 + 0.08 * Math.sin(t * 36 + a * 2) : 1) },
+  );
   const bridgeY = box * 0.52;
   gold.tube([at(-half * 0.56, bridgeY, 0.021), at(half * 0.56, bridgeY, 0.021)], () => 0.0042, kit.wire, { domeStart: true, domeEnd: true });
   if (kit.detail.tier < 3) for (let k = 0; k < strings; k++) {
     const x = (k / (strings - 1)) * 2 - 1;
     const top = at(x * half * 0.68, yokeY + x * 0.006, 0.012);
     kit.of('matte').tube([top, at(x * half * 0.5, bridgeY, 0.0245)], () => 0.0009, 3, { color: () => [0.82, 0.74, 0.55] });
-    if (kit.detail.tier < 2) gold.tube([at(x * half * 0.68, yokeY + x * 0.006 + 0.016, 0.004), at(x * half * 0.68, yokeY + x * 0.006 - 0.004, 0.008)], () => 0.0024, 4, { domeStart: true });
+    if (kit.detail.tier < 2) {
+      const pegTop = at(x * half * 0.68, yokeY + x * 0.006 + 0.017, 0.004);
+      gold.tube([pegTop, at(x * half * 0.68, yokeY + x * 0.006 - 0.004, 0.008)], () => 0.0024, 4, { domeStart: true });
+      if (kit.detail.tier === 0) gold.bead(pegTop.x, pegTop.y, pegTop.z, 0.0030, grey(1.06));
+    }
   }
 }
 
@@ -5516,12 +5641,14 @@ class Sculptor {
           drapeSheet(sculpt, { ...base, holes: tier < 3 ? holes : undefined, from: 1.478, to: hem, tint: border, edges, out: puff });
         }
       }
-      // The neck opening is hemmed.
+      // The neck opening is double-hemmed with a crisp woven collar trim welt (white Tashbetz on Ketones, Techeiles on Levi'im).
       if (tier < 2) {
         const n = detail.wrap;
         sculpt.tint = border(1.478);
-        sculpt.tube(Array.from({ length: n + 1 }, (_, k) => posture.apply(garmentPoint((k / n) * TAU, 1.477, pleats((k / n) * TAU, 1.477, seed).out - 0.0004, new THREE.Vector3()))),
-          () => 0.0024, by(detail, 6, 4, 3, 3), { uv: (t, a) => [t * 1.7, (a / TAU) * 0.056], color: (_, a) => grey(0.92 + 0.08 * Math.sin(a)) });
+        sculpt.tube(Array.from({ length: n + 1 }, (_, k) => posture.apply(garmentPoint((k / n) * TAU, 1.477, pleats((k / n) * TAU, 1.477, seed).out - 0.0002, new THREE.Vector3()))),
+          () => 0.0027, by(detail, 6, 4, 3, 3), { uv: (t, a) => [t * 1.7, (a / TAU) * 0.056], color: (_, a) => grey(0.94 + 0.10 * Math.sin(a)) });
+        sculpt.tube(Array.from({ length: n + 1 }, (_, k) => posture.apply(garmentPoint((k / n) * TAU, 1.471, pleats((k / n) * TAU, 1.471, seed).out + 0.0014, new THREE.Vector3()))),
+          () => 0.0015, by(detail, 5, 4, 3, 3), { uv: (t, a) => [t * 1.7, (a / TAU) * 0.04], color: (_, a) => grey(0.84 + 0.12 * Math.sin(a)) });
         sculpt.tint = WHITE;
       }
       return sculpt.build();

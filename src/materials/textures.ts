@@ -1048,7 +1048,7 @@ interface Marble {
   cloudAmount: number;
 }
 const SHISH: Marble = {
-  base: hex('#F3EEE5'), cloud: hex('#DCD6CB'), pale: hex('#FCFAF5'), vein: hex('#A9A49C'), thread: hex('#CDB68E'), veinAmount: 0.62, cloudAmount: 0.62,
+  base: hex('#F3EEE5'), cloud: hex('#DAD3C7'), pale: hex('#FCFAF5'), vein: hex('#9E978D'), thread: hex('#C4AA7E'), veinAmount: 0.70, cloudAmount: 0.66,
 };
 const KACHAL: Marble = {
   base: hex('#758DA2'), cloud: hex('#4D6780'), pale: hex('#9DB2C1'), vein: hex('#D9E3E7'), thread: hex('#2F475F'), veinAmount: 0.72, cloudAmount: 0.9,
@@ -1074,19 +1074,24 @@ function paintMarble(n: NoiseBank, m: Marble, u: number, v: number, t: Texel, ox
   // A strong vein is a crisp line inside a soft stain. It comes and goes along its way.
   const line = 1 - Math.min(1, Math.abs(bands - 0.5) * 2);
   const line2 = line * line, line4 = line2 * line2, line8 = line4 * line4;
-  const presence = smooth(0.40, 0.70, cloud);
-  const strong = line8 * line4 * (0.22 + 0.5 * presence) + line8 * line8 * line8 * line8 * presence * 0.8;
+  const presence = smooth(0.38, 0.70, cloud);
+  const veinHalo = line4 * (0.14 + 0.24 * presence);
+  const strong = line8 * line4 * (0.26 + 0.54 * presence) + line8 * line8 * line8 * line8 * presence * 0.88;
   // Thin threads run across the bed, as the cracks did that they fill.
   const crack = 1 - Math.min(1, Math.abs(tap(n.low2, u * 2 + ripple * 0.35 + ox, u - v * 2 + fold * 0.4) - 0.5) * 2);
   const crack4 = crack * crack * crack * crack, crack16 = crack4 * crack4 * crack4 * crack4;
-  const thin = crack16 * crack16 * crack4 * crack4 * smooth(0.50, 0.74, bands + ripple * 0.6);
+  const thin = crack16 * crack16 * crack4 * crack4 * smooth(0.48, 0.74, bands + ripple * 0.6);
+  mixColor(t, m.cloud, clamp(veinHalo) * 0.34);
   mixColor(t, m.vein, clamp(strong) * m.veinAmount);
-  mixColor(t, m.thread, thin * 0.5);
-  // Crystals as fine as sugar.
+  mixColor(t, m.thread, thin * 0.58);
+  // Satin crystal facets and fine calcite sugar grain.
   const grain = tap(n.high, u * 3, v * 3) - 0.5;
-  scaleColor(t, 1 + grain * 0.03);
-  t.h = 0.5 + grain * 0.004 - thin * 0.012;
-  t.rough = 0.20 + (cloud - 0.5) * 0.06 + clamp(strong) * 0.05 + thin * 0.08 + grain * 0.04;
+  const satin = tap(n.mid, u * 3 + ox * 0.5, v * 3 - ox * 0.25) - 0.5;
+  const sparkle = (tap(n.grain, u * 2, v * 2) - 0.5) * 0.032;
+  scaleColor(t, 1 + grain * 0.036 + satin * 0.022);
+  t.h = 0.5 + grain * 0.0055 - clamp(strong) * 0.0065 - thin * 0.017;
+  t.ao = clamp(1 - clamp(strong) * 0.055 - thin * 0.14, 0.76, 1);
+  t.rough = clamp(0.185 + (cloud - 0.5) * 0.065 + satin * 0.042 + clamp(strong) * 0.068 + thin * 0.105 + grain * 0.052 + sparkle, 0.10, 0.56);
 }
 
 function marblePainter(m: Marble, ox: number): Painter {
@@ -1134,21 +1139,24 @@ function marbleWaveWallPainter(): Painter {
     const swell = Math.sin(u * Math.PI * 4 + row * 1.9) * 0.022 + Math.sin(u * Math.PI * 10 + row * 4.1) * 0.007;
     paintMarble(n, order[row % 3]!, u, v + swell, t, ox);
     const flow = Math.pow(1 - Math.abs(tap(n.low, u * 2 + ox, (v + swell * 2.2) * 7 + ox) - 0.5) * 2, 9);
-    mixColor(t, order[row % 3]!.vein, flow * 0.3);
-    scaleColor(t, 0.95 + cell(block.id, row, 9) * 0.09);
+    const flow2 = Math.pow(1 - Math.abs(tap(n.low2, u * 3 + ox * 0.6, (v - swell * 1.4) * 11 + ox) - 0.5) * 2, 13);
+    mixColor(t, order[row % 3]!.vein, flow * 0.36);
+    mixColor(t, order[row % 3]!.thread, flow2 * 0.22);
+    scaleColor(t, 0.94 + cell(block.id, row, 9) * 0.11);
     // One course stands out, the next stands back (Sukkah 51b).
     const out = row % 2 === 0 ? 1 : 0;
     const dy = Math.min(fy, 1 - fy) / rows;
     const edge = blockEdge(Math.min(block.d, dy), 0.0007, 0.0045);
+    const edgeLip = edge * (1 - edge) * 4;
     // The face of each course is slightly rounded, like the back of a wave.
     const round = Math.sin(fy * Math.PI);
-    t.h = t.h * 0.4 + 0.16 + edge * 0.10 + out * 0.30 * smooth(0, 0.05, fy) * smooth(0, 0.05, 1 - fy) + round * 0.16;
-    const joint = 1 - smooth(0.0005, 0.0016, Math.min(block.d, dy));
-    mixColor(t, [0.46, 0.45, 0.42], joint * 0.5);
-    // Recessed courses sit in the shadow of the one above.
-    if (!out) scaleColor(t, 1 - 0.17 * smooth(0.82, 1, fy));
-    t.ao = clamp(1 - joint * 0.26 - (!out ? smooth(0.80, 1, fy) * 0.12 : 0), 0.35, 1);
-    t.rough = clamp(lerp(t.rough, 0.80, joint) + (out ? -0.02 : 0.02), 0.14, 0.95);
+    t.h = t.h * 0.42 + 0.15 + edge * 0.11 + out * 0.31 * smooth(0, 0.05, fy) * smooth(0, 0.05, 1 - fy) + round * 0.17 - flow2 * 0.012;
+    const joint = 1 - smooth(0.0005, 0.0018, Math.min(block.d, dy));
+    mixColor(t, [0.40, 0.39, 0.36], joint * 0.58);
+    // Subtle sunlit polish highlight along rounded wave crests & recessed-course overhang shadow.
+    scaleColor(t, 1 + (out ? round * 0.025 : -0.20 * smooth(0.78, 1, fy)) - edgeLip * 0.03);
+    t.ao = clamp(t.ao * (1 - joint * 0.34 - (!out ? smooth(0.76, 1, fy) * 0.16 : 0) - edgeLip * 0.05), 0.32, 1);
+    t.rough = clamp(lerp(t.rough, 0.82, joint) + (out ? -0.028 * round : 0.026) + flow2 * 0.035, 0.12, 0.95);
   };
 }
 
@@ -1183,17 +1191,25 @@ function limestonePainter(): Painter {
     const pit = smooth(0.70, 0.86, tap(n.mid, u * 5 + ox, v * 5 + 0.2));
     scaleColor(t, 0.91 + tone * 0.14 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.10);
     mixColor(t, [0.58, 0.48, 0.34], pit * 0.42);
-    // Comb-tool strokes on the margin only.
-    const comb = boss < 0.5 ? (tap(n.grain, u * 2, v * 2) - 0.5) * 0.075 : 0;
-    const joint = 1 - smooth(0.0006, 0.0026, d);
-    mixColor(t, [0.42, 0.35, 0.25], joint * 0.76);
+    // Drafted-margin comb-chisel tooling & subtle warm chisel contrast around the raised boss.
+    const marginMask = face * (1 - boss);
+    const bossStep = boss * (1 - boss) * 4;
+    const chiselAxis = block.d < dy ? v * 192 : u * 256;
+    const chisel = Math.sin(chiselAxis * Math.PI + (mid - 0.5) * 3.8) * 0.5;
+    const comb = marginMask * ((tap(n.grain, u * 2, v * 2) - 0.5) * 0.085 + chisel * 0.042);
+    mixColor(t, cream, marginMask * (0.14 + chisel * 0.05));
+    scaleColor(t, 1 - bossStep * 0.065);
+    const joint = 1 - smooth(0.0006, 0.0028, d);
+    const jointCrevice = 1 - smooth(0.0014, 0.0068, d);
+    mixColor(t, [0.36, 0.29, 0.20], joint * 0.82);
+    scaleColor(t, 1 - jointCrevice * 0.08);
     // Rain streaks and subtle weathering gradient beneath each bed joint.
     const streak = smooth(0.55, 0.8, tap(n.mid, u * 3, v * 0 + row * 0.17)) * smooth(0.4, 1, fy);
-    const bedWeather = (1 - smooth(0, 0.18, 1 - fy)) * 0.05;
+    const bedWeather = (1 - smooth(0, 0.18, 1 - fy)) * 0.065;
     scaleColor(t, 1 - streak * 0.10 - bedWeather);
-    t.h = 0.06 + face * 0.46 + boss * 0.26 + (mid - 0.5) * 0.17 * boss + (fine - 0.5) * 0.085 + comb * 1.15 - pit * 0.13;
-    t.ao = clamp(1 - joint * 0.28 - (1 - face) * 0.10 - pit * 0.08, 0.3, 1);
-    t.rough = clamp(0.79 + (mid - 0.5) * 0.10 + (fine - 0.5) * 0.18 + joint * 0.16 + pit * 0.08 - boss * 0.08, 0.55, 0.99);
+    t.h = 0.05 + face * 0.47 + boss * 0.28 + (mid - 0.5) * 0.17 * boss + (fine - 0.5) * 0.085 + comb * 1.18 - pit * 0.14;
+    t.ao = clamp(1 - joint * 0.42 - (1 - face) * 0.14 - jointCrevice * 0.10 - bossStep * 0.08 - pit * 0.10, 0.24, 1);
+    t.rough = clamp(0.79 + (mid - 0.5) * 0.10 + (fine - 0.5) * 0.18 + marginMask * 0.045 + joint * 0.18 + pit * 0.09 - boss * 0.09, 0.54, 0.99);
   };
 }
 
@@ -1321,21 +1337,35 @@ function hammer(size: number, cells: number, seed: number): (u: number, v: numbe
 /** Beaten and burnished metal. `patina` is the deeper tone that stays in the hollows, where no cloth rubs. */
 function metalPainter(color: RGB, patina: RGB, o: {
   metal: number; rough: number; cells: number; dent: number; patinaAmount: number; seed: number;
+  burnish?: number; oxidize?: number;
 }): Painter {
   const n = noiseBank();
   const blows = hammer(512, o.cells, o.seed);
+  const burnish = o.burnish ?? 0;
+  const oxidize = o.oxidize ?? 0;
   return (u, v, t) => {
     const marks = blows(u, v);
     const cloud = tap(n.low, u * 2 + o.seed, v * 2);
     const mid = tap(n.mid, u * 2, v * 2 + o.seed * 0.3);
     const fine = tap(n.high, u * 2, v * 2) - 0.5;
     const scratch = tap(n.high, u, v * 6) - 0.5;
-    const dull = smooth(0.15, 1.0, 0.25 + cloud * 0.4 + mid * 0.45 - marks * 0.7) * o.patinaAmount;
-    setColor(t, color, 0.98 + (cloud - 0.5) * 0.05 + marks * 0.04);
+    let dull = smooth(0.15, 1.0, 0.25 + cloud * 0.4 + mid * 0.45 - marks * 0.7) * o.patinaAmount;
+    const ridge = burnish > 0 ? smooth(0.32, 0.78, marks) * burnish : 0;
+    const recess = oxidize > 0 ? (1 - smooth(0.08, 0.48, marks)) * oxidize : 0;
+    if (oxidize > 0) {
+      const tarnish = tap(n.low2, u * 3 + o.seed * 0.4, v * 3);
+      dull = clamp(dull + recess * (0.28 + tarnish * 0.24));
+    }
+    setColor(t, color, 0.98 + (cloud - 0.5) * 0.05 + marks * 0.04 + ridge * 0.075);
     mixColor(t, patina, dull);
     t.h = 0.5 + marks * o.dent + (mid - 0.5) * 0.018 + fine * 0.004;
-    t.rough = o.rough + (cloud - 0.5) * 0.08 + (mid - 0.5) * 0.05 + scratch * 0.05 + dull * 0.16;
-    t.metal = o.metal;
+    if (recess > 0) t.ao = clamp(1 - recess * 0.16, 0.72, 1);
+    const polish = burnish > 0 ? (tap(n.high, u * 4 + o.seed * 0.1, v * 2) - 0.5) * 0.04 * burnish : 0;
+    t.rough = clamp(
+      o.rough + (cloud - 0.5) * 0.08 + (mid - 0.5) * 0.05 + scratch * 0.05 + dull * 0.16 - ridge * 0.085 + recess * 0.11 + polish,
+      0.06, 0.92,
+    );
+    t.metal = clamp(o.metal + ridge * 0.03 - recess * 0.06, 0.70, 1);
   };
 }
 
@@ -1818,9 +1848,9 @@ const RECIPES: Record<MaterialName, Recipe> = {
   },
   goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024), macro: [0.04, 8], macroOpt: { roughAmount: 0.35, weathering: 0.0, pom: true, isGold: true } },
   corinthianBronze: {
-    size: 512, bump: 7, cavity: 0.3,
-    painter: () => metalPainter(hex('#CFA05A'), hex('#80562B'), {
-      metal: 0.94, rough: 0.28, cells: 20, dent: 0.5, patinaAmount: 0.52, seed: 67,
+    size: 512, bump: 7.6, cavity: 0.36,
+    painter: () => metalPainter(hex('#CFA05A'), hex('#764D24'), {
+      metal: 0.94, rough: 0.27, cells: 20, dent: 0.52, patinaAmount: 0.52, seed: 67, burnish: 0.75, oxidize: 0.65,
     }),
   },
   lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4], macroOpt: { roughAmount: 0.85, weathering: 0.3, pom: true } },
@@ -1831,9 +1861,9 @@ const RECIPES: Record<MaterialName, Recipe> = {
   meilTecheiles: { size: 512, bump: 9, cavity: 0.7, painter: meilPainter, cloth: { sheen: [0.35, 0.55, 0.92], amount: 0.8, roughness: 0.45 } },
   ephodFabric: { size: 512, bump: 9, cavity: 0.7, painter: ephodPainter, cloth: { sheen: [0.86, 0.66, 0.66], amount: 0.4, roughness: 0.45 } },
   silverVessel: {
-    size: 512, bump: 4, cavity: 0.2,
-    painter: () => metalPainter(hex('#EDEEEE'), hex('#B4B5B8'), {
-      metal: 0.96, rough: 0.16, cells: 26, dent: 0.4, patinaAmount: 0.35, seed: 73,
+    size: 512, bump: 4.5, cavity: 0.24,
+    painter: () => metalPainter(hex('#EFF0F1'), hex('#A9ACB1'), {
+      metal: 0.96, rough: 0.16, cells: 26, dent: 0.42, patinaAmount: 0.36, seed: 73, burnish: 0.68, oxidize: 0.45,
     }),
   },
   evenHaShtiyah: { size: 1024, bump: 26, cavity: 1.2, painter: shtiyahPainter },

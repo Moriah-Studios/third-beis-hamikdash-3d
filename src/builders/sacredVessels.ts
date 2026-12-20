@@ -537,9 +537,36 @@ export function frame(g: Group, m: Mat, y: number, w: number, d: number, h: numb
   }
 }
 
+/**
+ * A string of beads along one straight edge, turned as one body: bicone beads, each `pitch` long, from `a` along `axis`.
+ * One lathe makes the whole string, so a gallery of beads costs one mesh per edge in the batch, not one per bead.
+ */
+function beadLine(parent: Group, mat: Mat, a: Vec3, axis: 'x' | 'z', length: number, r: number, pitch: number) {
+  const count = Math.max(2, Math.round(length / pitch));
+  const step = length / count;
+  const profile: [number, number][] = [[0, 0]];
+  for (let i = 0; i < count; i++) profile.push([r * 0.5, i * step], [r, (i + 0.5) * step]);
+  profile.push([r * 0.5, length], [0, length]);
+  return fitting(parent, mat, a, axis, profile, 5);
+}
+
+/** A rectangular gallery of beads about the middle of a vessel, `y` high. `w` and `d` run through the centres of the beads. */
+export function beadedRim(g: Group, mat: Mat, y: number, w: number, d: number, r: number, pitch: number) {
+  for (const s of sides) {
+    beadLine(g, mat, [-w / 2, y, (s * d) / 2], 'x', w, r, pitch);
+    beadLine(g, mat, [(s * w) / 2, y, -d / 2], 'z', d, r, pitch);
+  }
+}
+
+/**
+ * The Zer Zahav and its kin. A shadow-line fillet steps out under the lip, the moulded band carries a scalloped
+ * course of reliefs, and a gallery of beads runs along its outer face (Shemos 25:11, 25:24, 30:3). It stays within `h`.
+ */
 export function crown(g: Group, gold: Mat, y: number, w: number, d: number, h: number) {
+  frame(g, gold, y + h * 0.06, w + 0.034, d + 0.034, h * 0.12, h * 0.2);
   frame(g, gold, y + h * 0.2, w, d, h * 0.4, h * 0.36);
   frame(g, gold, y + h * 0.56, w + 0.022, d + 0.022, h * 0.32, h * 0.48);
+  beadedRim(g, gold, y + h * 0.8, w + 0.022 - h * 0.2, d + 0.022 - h * 0.2, h * 0.1, h * 0.68);
   for (const s of sides) {
     for (const across of [true, false]) {
       const span = across ? w : d;
@@ -553,7 +580,11 @@ export function crown(g: Group, gold: Mat, y: number, w: number, d: number, h: n
   }
 }
 
-export function panels(g: Group, gold: Mat, w: number, h: number, d: number) {
+/**
+ * The chased fields on the four sides of a gold-clad vessel. With `framed`, a chamfered border stands round the edge of each
+ * field and leaves a recessed reveal between itself and the raised inner panel, as on the walls of the Aron.
+ */
+export function panels(g: Group, gold: Mat, w: number, h: number, d: number, framed = false) {
   for (const s of sides) {
     for (const across of [true, false]) {
       const span = across ? w : d;
@@ -566,6 +597,13 @@ export function panels(g: Group, gold: Mat, w: number, h: number, d: number) {
         // In chased gold the ground is browner than the rosette and the leaves that stand on it.
         tone(box(field, gold, origin, [width - 0.036, h - 0.26, 0.053], 0.024).geometry, () => 0.3);
         tone(box(field, gold, [0, 0, 0.022], [width - 0.104, h - 0.34, 0.038], 0.018).geometry, () => 0.55);
+        if (framed) {
+          const [fw, fh, bar] = [width - 0.036, h - 0.26, 0.02];
+          for (const k of sides) {
+            hewn(field, gold, [0, (k * (fh - bar)) / 2, 0.03], [fw - 0.004, bar, 0.03], 0.007);
+            hewn(field, gold, [(k * (fw - bar)) / 2, 0, 0.03], [bar, fh - 2 * bar + 0.004, 0.03], 0.007);
+          }
+        }
         const r = width * 0.23;
         ring(field, gold, [0, 0, 0.044], r, 0.012, 'z');
         const rosette = at(field, [0, 0, 0.045]);
@@ -616,8 +654,70 @@ export function poleRings(g: Group, gold: Mat, x: number, y: number, z: number, 
     for (const end of sides) {
       ring(g, gold, [end * x, y, s * z], radius * 1.48, radius * 0.39, 'x');
       oval(g, gold, [end * x, y, s * (z - radius * 1.65)], [radius * 1.2, radius * 1.4, radius]);
+      taba(g, gold, [end * x, y, s * (z - radius * 1.4)], 'z', s, radius);
+      poleSleeve(g, gold, [end * x, y, s * z], radius);
     }
   }
+}
+
+/** The four rings on the long sides of the Aron, for the short poles (Ramban on Shemos 25:15), with their bosses and sleeves. */
+export function aronShortRings(g: Group, gold: Mat, sideX: number, y: number, z: number, radius: number) {
+  for (const s of sides) {
+    for (const end of sides) {
+      ring(g, gold, [s * sideX, y, end * z], radius * 1.48, radius * 0.39, 'z');
+      oval(g, gold, [s * (sideX - radius * 1.65), y, end * z], [radius, radius * 1.4, radius * 1.2]);
+      taba(g, gold, [s * (sideX - radius * 1.4), y, end * z], 'x', s, radius);
+      poleSleeve(g, gold, [s * sideX, y, end * z], radius, 'z');
+    }
+  }
+}
+
+/**
+ * A Taba'as: a cast mounting boss with a stepped flange and a collar, seated on the wall of the vessel at `p` and standing out
+ * along `axis` towards `side`. The ring of the pole (Shemos 25:12, 30:4) is fixed on it. `radius` is that of the pole.
+ */
+export function taba(parent: Group, mat: Mat, p: Vec3, axis: 'x' | 'z', side: number, radius: number) {
+  const R = radius;
+  const g = chased(
+    [
+      [0, 0],
+      [2.15 * R, 0],
+      [2.2 * R, 0.14 * R],
+      [1.7 * R, 0.26 * R],
+      [1.78 * R, 0.4 * R],
+      [1.38 * R, 0.52 * R],
+      [1.1 * R, 0.62 * R],
+      [0, 0.66 * R],
+    ],
+    16,
+  );
+  g.deleteAttribute('color');
+  // Seat the base on the wall and send it outward, from +Y to the side that `axis` and `side` name.
+  if (axis === 'z') g.rotateX((side * Math.PI) / 2);
+  else g.rotateZ((-side * Math.PI) / 2);
+  return mesh(parent, mat, g, p);
+}
+
+/** A sleeve of cast gold about a pole where it passes through its ring, with a flared lip at either end. */
+function poleSleeve(parent: Group, mat: Mat, p: Vec3, radius: number, axis: 'x' | 'z' = 'x') {
+  const R = radius;
+  fitting(
+    parent,
+    mat,
+    p,
+    axis,
+    [
+      [0, -0.78 * R],
+      [1.06 * R, -0.78 * R],
+      [1.3 * R, -0.66 * R],
+      [1.1 * R, -0.52 * R],
+      [1.08 * R, 0.52 * R],
+      [1.3 * R, 0.66 * R],
+      [1.06 * R, 0.78 * R],
+      [0, 0.78 * R],
+    ],
+    12,
+  );
 }
 
 /** The two poles that run through the rings, with the caps on their ends. */
@@ -637,6 +737,8 @@ export function altarRings(g: Group, gold: Mat, x: number, y: number, z: number,
   for (const s of sides) {
     ring(g, gold, [s * x, y, s * z], radius * 1.48, radius * 0.39, 'x');
     oval(g, gold, [s * x, y, s * (z - radius * 1.65)], [radius * 1.2, radius * 1.4, radius]);
+    taba(g, gold, [s * x, y, s * (z - radius * 1.4)], 'z', s, radius);
+    poleSleeve(g, gold, [s * x, y, s * z], radius);
     rod(g, gold, [s * x - length / 2, y, s * z], [s * x + length / 2, y, s * z], radius, radius, 24);
     for (const end of sides) ring(g, gold, [s * x + end * (length / 2 - radius), y, s * z], radius, radius * 0.22, 'x');
   }
@@ -1189,7 +1291,9 @@ function featherPair(
     const x = Math.sign(Math.sin(angle)) * Math.abs(Math.sin(angle)) ** 1.25;
     const z = Math.cos(angle);
     const tip = Math.sqrt(clamp01(1 - (Math.max(0, t - 0.74) / 0.26) ** 2));
-    const w = width * (0.34 + 0.66 * ease(0, 0.3, t)) * tip;
+    // Each primary narrows a little before the tip, as flight feathers do, so that the plumes step down along the edge.
+    const notch = long ? 1 - 0.13 * bell(t - 0.66, 0.07) : 1;
+    const w = width * (0.34 + 0.66 * ease(0, 0.3, t)) * tip * notch;
     const shaft = width * 0.085 * Math.exp(-((x / 0.2) ** 2)) * (1 - 0.65 * t) * tip;
     out.copy(p).addScaledVector(side, x * w).addScaledVector(face, -0.18 * w * x * x + Math.sign(z) * (shaft + width * 0.035 * Math.sqrt(Math.abs(z)) * tip));
     return 0.24 + 0.42 * t + 0.40 * Math.exp(-((x / 0.3) ** 2)) + 0.28 * Math.abs(x) * ease(0.3, 0.7, t) - 0.45 * (1 - ease(0, 0.42, t));
@@ -1227,11 +1331,14 @@ export function wingPair(gClose: Group, gRoom: Group, gold: Mat, bone: Vec3[], e
     }
   };
   put(27, 1, 0, (rimLength / 27) * 0.92, true, 0);
+  // Tiers from the primaries to the shoulder: each rank of coverts lies a little further above the one below it. The lift is
+  // across the wing, along `front`, so that the height of the Cheruv is the same. The Kapores wings (thin) are laid in crisper steps.
+  const [l1, l2, l3, l4] = thick < 0.06 ? [0.5, 0.88, 1.18, 1.38] : [0.45, 0.75, 0.95, 1.05];
   for (const face of sides) {
-    put(20, 0.56, 0.45, (rimLength / 20) * 0.74, false, face);
-    put(20, 0.39, 0.75, (armLength / 20) * 1.24, false, face);
-    put(22, 0.25, 0.95, (armLength / 22) * 1.20, false, face);
-    put(24, 0.14, 1.05, (armLength / 24) * 1.16, false, face);
+    put(20, 0.56, l1, (rimLength / 20) * 0.74, false, face);
+    put(20, 0.39, l2, (armLength / 20) * 1.24, false, face);
+    put(22, 0.25, l3, (armLength / 22) * 1.20, false, face);
+    put(24, 0.14, l4, (armLength / 24) * 1.16, false, face);
   }
   // The bone itself, thick at the shoulder.
   const [boneC, boneR] = limbPair(bone.map(vec), front, 30, 10, (t, a) => {
@@ -1434,7 +1541,7 @@ function ark(w: Workshop) {
   for (const [i, mat] of [gold, acacia, gold].entries()) {
     frame(g, mat, mid(0.12, y), x - i * 0.032, z - i * 0.032, y - 0.12, 0.016);
   }
-  panels(g, gold, x, y, z);
+  panels(g, gold, x, y, z, true);
   // Sibling pole & ring orientations (Menachos 98b; Rashi vs Ramban on Shemos 25:15):
   // - Default 'rashi_long': E-W poles through rings on the 1.5-amah ends so the 2.5-amah length spans between them and presses the Paroches (Yoma 54a).
   // - Alternate 'ramban_short': N-S poles with rings mounted along the 2.5-amah long E/W sides.
@@ -1454,12 +1561,7 @@ function ark(w: Workshop) {
   const ringsShort = section('Aron HaBris', 'aron_habris', ARON.position);
   ringsShort.userData.aronPoles = 'ramban_short';
   ringsShort.visible = false;
-  for (const s of sides) {
-    for (const end of sides) {
-      ring(ringsShort, gold, [s * shortSideX, poleY, end * 0.92], 0.05 * 1.48, 0.05 * 0.39, 'z');
-      oval(ringsShort, gold, [s * (shortSideX - 0.05 * 1.65), poleY, end * 0.92], [0.05, 0.05 * 1.4, 0.05 * 1.2]);
-    }
-  }
+  aronShortRings(ringsShort, gold, shortSideX, poleY, 0.92, 0.05);
   const polesShort = section('Aron poles', 'aron_habris', ARON.position);
   polesShort.userData.aronPoles = 'ramban_short';
   polesShort.visible = false;
@@ -1595,6 +1697,11 @@ export function scoop(g: Group, gold: Mat, length: number, width: number, edge =
   box(g, gold, [0, 0.044, l - length / 2], [width, 0.088, 0.018], edge && 0.005);
   rod(g, gold, [0, 0.044, l - length / 2], [0, 0.044, length / 2], 0.021, 0.016);
   ring(g, gold, [0, 0.044, length / 2 - 0.022], 0.024, 0.008);
+  if (!edge) return;
+  // The sheets are drawn up into a rolled lip, the grip has a beaded collar at either end, and it ends in a small finial.
+  for (const s of sides) rod(g, gold, [s * (width / 2 - 0.008), 0.09, -length / 2], [s * (width / 2 - 0.008), 0.09, l - length / 2], 0.011, 0.011, 6);
+  for (const z of [l - length / 2 + 0.04, length / 2 - 0.06]) ring(g, gold, [0, 0.044, z], 0.022, 0.006, 'z', 5, 12);
+  oval(g, gold, [0, 0.044, length / 2 + 0.006], [0.018, 0.018, 0.02], 8);
 }
 
 /** Wall of an inverted conical goblet (Rambam, Menachos 3:7; Likkutei Sichos Vol. 21, p. 166): wide mouth below (t = 0) tapering cleanly to a narrow apex above (t = 1). */
@@ -2129,7 +2236,47 @@ function menorahSteps({ m, section }: Workshop) {
   );
 }
 
-export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain = false, omitMisgeres = false) {
+/**
+ * A fluted gold leg of the Shulchan, from the floor to `top`. It stands on a stepped plinth with a scotia and a torus, rises in
+ * a shaft with six shallow flutes, and ends in a capital of two collars and a bead under the Misgeres (Shemos 25:26–27).
+ */
+function flutedLeg(parent: Group, mat: Mat, p: Vec3, top: number) {
+  const [lo, hi] = [0.19, top - 0.18];
+  const g = chased(
+    [
+      [0, 0],
+      [0.114, 0],
+      [0.118, 0.02],
+      [0.102, 0.036],
+      [0.098, 0.056],
+      [0.076, 0.084],
+      [0.094, 0.108],
+      [0.09, 0.13],
+      [0.064, 0.158],
+      [0.064, lo],
+      [0.062, mid(lo, hi)],
+      [0.058, hi],
+      [0.064, hi + 0.03],
+      [0.082, hi + 0.06],
+      [0.094, hi + 0.082],
+      [0.07, hi + 0.1],
+      [0.096, hi + 0.126],
+      [0.108, hi + 0.15],
+      [0.106, hi + 0.18],
+      [0, hi + 0.18],
+    ],
+    24,
+    (angle, r, y) => {
+      // Cut the flutes into the shaft only, and ease them out at either end.
+      const band = ease(lo, lo + 0.06, y) * ease(hi, hi - 0.06, y);
+      return [r * (1 + 0.075 * band * Math.cos(6 * angle)), y];
+    },
+  );
+  g.deleteAttribute('color');
+  return mesh(parent, mat, g, p);
+}
+
+export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain = false, omitMisgeres = false, fluted = false) {
   const g = at(parent, item.position);
   const [w, h, d] = item.size;
   const top = drain ? h - 0.045 : h;
@@ -2158,7 +2305,9 @@ export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, 
   for (const i of sides)
     for (const j of sides) {
       const foot: Vec3 = [i * (w / 2 - 0.132), 0, j * (d / 2 - 0.132)];
-      if (turnedLegs) {
+      if (turnedLegs && fluted) {
+        flutedLeg(g, mat, foot, top - 0.16);
+      } else if (turnedLegs) {
         turned(
           g,
           mat,
@@ -2253,7 +2402,7 @@ export function loafGeometry([width, height, depth]: Vec3, seed: number, boat = 
   const loaf = new THREE.ExtrudeGeometry(shape, {
     depth: width - 2 * round,
     steps: 3,
-    curveSegments: 2,
+    curveSegments: 3,
     bevelSegments: 1,
     bevelThickness: round,
     bevelSize: round,
@@ -2286,80 +2435,148 @@ export function loafGeometry([width, height, depth]: Vec3, seed: number, boat = 
     pos.setY(i, y + 0.009 * blister * Math.sin((Math.PI * y) / height));
   }
   loaf.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return softened(loaf, 1);
+  // The arcs of the folds are soft. The chamfer of 45 degrees on every arris stays crisp, so that the loaf has dressed edges.
+  return softened(loaf, 0.7);
+}
+
+/**
+ * The Misgeres, a hand-wide frame under the top of the Shulchan (Shemos 25:25; Menachos 96b). Each outer face is a recessed panel
+ * with a chamfered rail above and below and a stile at either end, and a string of beads runs along its lower edge.
+ */
+export function misgeres(g: Group, gold: Mat, y: number, w: number, d: number, high: number, t: number) {
+  frame(g, gold, y, w, d, high, t);
+  const [rail, stand, inset] = [0.018, 0.016, 0.07];
+  for (const s of sides) {
+    for (const k of sides) {
+      const [ry, rz] = [y + (k * (high - rail - 0.024)) / 2, (s * d) / 2 + stand / 2 - 0.004];
+      hewn(g, gold, [0, ry, rz], [w - 2 * inset, rail, stand], 0.005);
+      const [rx, sz] = [(s * w) / 2 + stand / 2 - 0.004, y + (k * (high - rail - 0.024)) / 2];
+      hewn(g, gold, [rx, sz, 0], [stand, rail, d - 2 * inset], 0.005);
+      hewn(g, gold, [(k * (w - 2 * inset - rail)) / 2, y, (s * d) / 2 + stand / 2 - 0.004], [rail, high - 0.024, stand], 0.005);
+      hewn(g, gold, [(s * w) / 2 + stand / 2 - 0.004, y, (k * (d - 2 * inset - rail)) / 2], [stand, high - 0.024, rail], 0.005);
+    }
+  }
+  beadedRim(g, gold, y - high / 2 + 0.006, w - 0.012, d - 0.012, 0.011, 0.056);
+}
+
+/**
+ * One of the four Senifim, which stand beside the Shulchan on a round foot and fork at each course (Menachos 94b, 97a). Every
+ * fork has a notched collar where its arms leave the shaft, and a small knop on each prong. `courses` are the heights of the forks.
+ * `fine` is 1 for the Studio, which turns the shaft and the arms in more steps.
+ */
+export function forkedStand(stand: Group, gold: Mat, r: number, high: number, courses: readonly number[], fine: 0 | 1) {
+  mesh(
+    stand,
+    gold,
+    chased(
+      [
+        [0, 0],
+        [0.085, 0, 0.4],
+        [0.085, 0.022],
+        [0.06, 0.045],
+        [0.034, 0.09, 0.4],
+        [r, 0.14],
+        ...courses.flatMap(
+          (y) =>
+            [
+              [r, y - 0.226, 0.5],
+              [0.05, y - 0.218],
+              [0.063, y - 0.21],
+              [0.063, y - 0.2],
+              [0.048, y - 0.194],
+              [0.048, y - 0.186],
+              [0.063, y - 0.18],
+              [0.063, y - 0.17],
+              [0.05, y - 0.162],
+              [r, y - 0.154, 0.5],
+            ] as const,
+        ),
+        [r, high - 0.12, 0.6],
+        [0.054, high - 0.108],
+        [0.034, high - 0.086, 0.3],
+        [0.054, high - 0.044],
+        [0.034, high - 0.006],
+        [0, high],
+      ],
+      9 + fine,
+    ),
+  );
+  const knop = new THREE.IcosahedronGeometry(0.0135, 0);
+  courses.forEach((y, i) => {
+    const spread = i === 4 ? 0.14 : 0.28;
+    for (const k of sides) {
+      const arm = new THREE.CatmullRomCurve3(
+        [
+          [k * 0.03, y - 0.19, 0],
+          [k * spread * 0.6, y - 0.158, 0],
+          [k * spread, y - 0.07, 0],
+          [k * spread, y - 0.014, 0],
+        ].map((p) => new THREE.Vector3(...p)),
+      );
+      mesh(stand, gold, new THREE.TubeGeometry(arm, 5 + fine, 0.017, 5 + fine));
+      const prongs = new THREE.CatmullRomCurve3(
+        [
+          [-0.052, 0.085],
+          [-0.044, 0.03],
+          [0, -0.014],
+          [0.044, 0.03],
+          [0.052, 0.085],
+        ].map(([x, up]) => new THREE.Vector3(k * spread + x!, y + up!, 0)),
+      );
+      mesh(stand, gold, new THREE.TubeGeometry(prongs, 7 + fine, 0.0115, 4 + fine));
+      for (const tip of sides) mesh(stand, gold, knop.clone(), [k * spread + tip * 0.052, y + 0.088, 0]);
+    }
+  });
+  knop.dispose();
+}
+
+/**
+ * A reed split in half, lying in the forks with its hollow upward (Menachos 97a). Both ends are chamfered. `size` is the
+ * diameter, the height and the nominal length of the reed, and `spot` its place on the table: the middle of its length.
+ */
+export function halfReed(parent: Group, gold: Mat, size: Vec3, length: number, spot: Vec3, curve: 0 | 1) {
+  const [bevel, wall] = [0.004, 0.008];
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, size[0] / 2, Math.PI, tau, false);
+  shape.absarc(0, 0, size[0] / 2 - wall, tau, Math.PI, true);
+  shape.closePath();
+  const channel = new THREE.ExtrudeGeometry(shape, {
+    depth: length - 2 * bevel,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: 0.0025,
+    bevelOffset: -0.0025,
+    bevelSegments: 1,
+    curveSegments: 6 + curve,
+  });
+  channel.scale(1, size[1] / (size[0] / 2), 1);
+  return mesh(parent, gold, softened(channel, 0.6), [spot[0], spot[1] + size[1], spot[2] - length / 2 + bevel]);
 }
 
 function showbread({ m, section }: Workshop) {
   const gold = chasedGold(m);
-  const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true, false, true);
+  const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true, false, true, true);
   const [w, h, d] = SHULCHAN.size;
   // Sibling Misgeres frame positions (Menachos 96b; Tosafos/Rambam below vs Rashi raised rim above).
   const misgeresBelow = section('Shulchan', 'shulchan');
   misgeresBelow.userData.shulchanMisgeres = 'rambam_below';
   misgeresBelow.visible = true;
-  frame(at(misgeresBelow, SHULCHAN.position), gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
+  misgeres(at(misgeresBelow, SHULCHAN.position), gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
   const misgeresAbove = section('Shulchan', 'shulchan');
   misgeresAbove.userData.shulchanMisgeres = 'rashi_above';
   misgeresAbove.visible = false;
   const rim = at(misgeresAbove, SHULCHAN.position);
   frame(rim, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
   frame(rim, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
+  beadedRim(rim, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
   // Four uprights, forked at each course (Mishnah Menachos 11:6). Every fork ends in two prongs that hold a reed.
   // They stand on the floor beside the table on a small round foot (Menachos 94b, 97a), and the forks begin above its top.
   const stands = section('Senifim', 'shulchan');
   for (const { position, size } of SHULCHAN.senifim) {
-    const stand = at(stands, position);
-    const [r, high] = [size[0] / 2, size[1]];
     const top = SHULCHAN.position[1] + h - position[1];
-    const courses = SHULCHAN.courses.map((y) => top + y);
-    mesh(
-      stand,
-      gold,
-      chased(
-        [
-          [0, 0],
-          [0.085, 0, 0.4],
-          [0.085, 0.022],
-          [0.06, 0.045],
-          [0.034, 0.09, 0.4],
-          [r, 0.14],
-          ...courses.flatMap((y) => [[r, y - 0.215, 0.5], [0.057, y - 0.205], [0.057, y - 0.178], [r, y - 0.168, 0.5]] as const),
-          [r, high - 0.12, 0.6],
-          [0.054, high - 0.108],
-          [0.034, high - 0.086, 0.3],
-          [0.054, high - 0.044],
-          [0.034, high - 0.006],
-          [0, high],
-        ],
-        9,
-      ),
-    );
-    courses.forEach((y, i) => {
-      const spread = i === 4 ? 0.14 : 0.28;
-      for (const k of sides) {
-        const arm = new THREE.CatmullRomCurve3(
-          [
-            [k * 0.03, y - 0.19, 0],
-            [k * spread * 0.6, y - 0.158, 0],
-            [k * spread, y - 0.07, 0],
-            [k * spread, y - 0.014, 0],
-          ].map((p) => new THREE.Vector3(...p)),
-        );
-        mesh(stand, gold, new THREE.TubeGeometry(arm, 5, 0.017, 5));
-        const prongs = new THREE.CatmullRomCurve3(
-          [
-            [-0.052, 0.085],
-            [-0.044, 0.03],
-            [0, -0.014],
-            [0.044, 0.03],
-            [0.052, 0.085],
-          ].map(([x, up]) => new THREE.Vector3(k * spread + x!, y + up!, 0)),
-        );
-        mesh(stand, gold, new THREE.TubeGeometry(prongs, 7, 0.0115, 4));
-      }
-    });
+    forkedStand(at(stands, position), gold, size[0] / 2, size[1], SHULCHAN.courses.map((y) => top + y), 0);
   }
   // Hollow reeds, split in half. They let the air pass between the loaves: three under each loaf, but two
   // under the top one and none under the lowest, which lies on the table (Menachos 97a).
@@ -2368,14 +2585,7 @@ function showbread({ m, section }: Workshop) {
     const [x, y, z] = position;
     const across = Math.abs(Math.abs(x - SHULCHAN.position[0]) - SHULCHAN.stackOffset);
     // The outer ones reach past the loaves and lie in the forks. The one in the middle ends at the uprights.
-    const length = across > 0.1 ? 1.22 : size[2] + 0.03;
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, size[0] / 2, Math.PI, tau, false);
-    shape.absarc(0, 0, size[0] / 2 - 0.008, tau, Math.PI, true);
-    shape.closePath();
-    const channel = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: 4 });
-    channel.scale(1, size[1] / (size[0] / 2), 1);
-    mesh(tubes, gold, softened(channel, 0.9), [x, y + size[1], z - length / 2]);
+    halfReed(tubes, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [x, y, z], 0);
   }
   const bread = crustMaterial();
   const rng = seededRandom(183);
@@ -2416,28 +2626,34 @@ export function bazich(cup: Group, gold: Mat, resin: Mat, rng: () => number): vo
         [0, 0, 0.5],
         [0.086, 0, 0.7],
         [0.09, 0.008],
-        [0.088, 0.022],
+        [0.092, 0.016],
+        [0.086, 0.026],
         [0.064, 0.034, 0.5],
         [0.06, 0.046, 0.6],
-        [0.07, 0.072],
-        [0.082, 0.11],
-        [0.089, 0.152],
-        [0.087, 0.19, 0.7],
-        [0.092, 0.197],
-        [0.092, 0.208],
-        [0.083, 0.212],
+        [0.067, 0.068],
+        [0.078, 0.104],
+        [0.085, 0.142],
+        [0.088, 0.172],
+        [0.092, 0.19, 0.7],
+        [0.097, 0.2],
+        [0.098, 0.208],
+        [0.094, 0.215],
+        [0.087, 0.217],
+        [0.082, 0.212],
+        [0.079, 0.2],
         [0.076, 0.19, 0.5],
         [0, 0.18, 0.3],
       ],
       24,
     ),
   );
+  // The tears of resin lie in a granulated mound: a hollow cone for the body and 52 small grains on it, finer towards the edge.
   const heap = (r: number) => 0.2 + 0.088 * (1 - (r / 0.08) ** 1.6);
   mesh(cup, resin, new THREE.ConeGeometry(0.076, 0.07, 10, 1, true), [0, 0.228, 0]);
-  for (let i = 0; i < 36; i++) {
-    const r = 0.074 * Math.sqrt(i / 36),
+  for (let i = 0; i < 52; i++) {
+    const r = 0.074 * Math.sqrt(i / 52),
       a = 2.4 * i;
-    const grain = 0.0145 + 0.008 * rng();
+    const grain = 0.0125 + 0.0075 * rng() - 0.003 * (r / 0.074);
     mesh(cup, resin, new THREE.IcosahedronGeometry(grain, 0).scale(1, 1.25, 0.9), [r * Math.cos(a), heap(r) - 0.006 * rng(), r * Math.sin(a)]).rotation.set(
       rng() * 6,
       rng() * 6,
@@ -2473,51 +2689,73 @@ export interface IncenseHearth {
   readonly spread?: number;
 }
 
-/** Horns, coals, glow and the live smoke of the Ketores. */
-export function buildIncenseHearth({ m, section, effect }: Workshop, a: IncenseHearth) {
-  const gold = m.pureGold;
-  const spread = a.spread ?? 1;
-  const hearth = section('Karnos and hearth', 'mizbeach_hazahav');
-  for (const p of a.horns) {
-    const horn = at(hearth, p);
-    const [x, y, z] = a.hornSize;
-    const r = x / MIZBEACH_HAZAHAV.hornSize[0];
-    box(horn, gold, [0, 0.014, 0], [x, 0.116, z], 0.017);
-    turned(
-      horn,
-      gold,
-      origin,
-      [
-        [0, 0.04],
-        [0.077 * r, 0.04],
-        [0.062 * r, 0.142],
-        [0.078 * r, y - 0.032],
-        [0.075 * r, y],
-        [0.046 * r, y],
-        [0.043 * r, y - 0.064],
-        [0, y - 0.064],
-      ],
-      32,
-      8,
-    );
-  }
-  const coals = at(hearth, a.coals);
-  coals.scale.setScalar(spread);
-  frame(coals, gold, -0.024, 1, 1, 0.054, 0.092);
+/**
+ * A Keren of the golden altar (Shemos 30:2): a squared block, a collared and fluted shaft, and a flared lip that curls out
+ * under a recessed crown. `size` is the size of the horn, and `r` is how wide it is, 1 for the standard 0.16 amos.
+ */
+export function altarHorn(horn: Group, gold: Mat, size: Vec3, r: number) {
+  const [x, y, z] = size;
+  box(horn, gold, [0, 0.014, 0], [x, 0.116, z], 0.017);
   turned(
-    coals,
+    horn,
+    gold,
+    origin,
+    [
+      [0, 0.04],
+      [0.077 * r, 0.04],
+      [0.082 * r, 0.058],
+      [0.064 * r, 0.104],
+      [0.06 * r, 0.13],
+      [0.074 * r, 0.146],
+      [0.06 * r, 0.164],
+      [0.068 * r, y - 0.07],
+      [0.082 * r, y - 0.034],
+      [0.093 * r, y - 0.014],
+      [0.088 * r, y],
+      [0.052 * r, y],
+      [0.046 * r, y - 0.034],
+      [0, y - 0.04],
+    ],
+    32,
+    8,
+  );
+}
+
+/**
+ * The beaten plate of the hearth, with the Zer of the top about it. The rim is rolled over a bead and sinks in two steps to the
+ * bed of the coals, which lies at -0.016 (the coals sit on it). `g` is centred on the top of the altar and one amah wide.
+ */
+export function hearthPlate(g: Group, gold: Mat) {
+  frame(g, gold, -0.024, 1, 1, 0.054, 0.092);
+  turned(
+    g,
     gold,
     origin,
     [
       [0, -0.056],
       [0.37, -0.056],
       [0.41, 0],
-      [0.39, 0.019],
-      [0.361, -0.016],
+      [0.404, 0.014],
+      [0.39, 0.021],
+      [0.376, 0.014],
+      [0.366, -0.004],
+      [0.356, -0.016],
       [0, -0.016],
     ],
     36,
   );
+  ring(g, gold, [0, 0.016, 0], 0.397, 0.008, 'y', 5, 48);
+}
+
+/** Horns, coals, glow and the live smoke of the Ketores. */
+export function buildIncenseHearth({ m, section, effect }: Workshop, a: IncenseHearth) {
+  const gold = m.pureGold;
+  const spread = a.spread ?? 1;
+  const hearth = section('Karnos and hearth', 'mizbeach_hazahav');
+  for (const p of a.horns) altarHorn(at(hearth, p), gold, a.hornSize, a.hornSize[0] / MIZBEACH_HAZAHAV.hornSize[0]);
+  const coals = at(hearth, a.coals);
+  coals.scale.setScalar(spread);
+  hearthPlate(coals, gold);
   // The effect brings its own live coals. Keep it outside static batching.
   const incenseFX = createKetoresIncenseSystem({ spread });
   // Seat the coals on the plate, leaving the wisps at the higher smoke datum.
@@ -3298,38 +3536,63 @@ function serviceVessels({ m, section }: Workshop) {
           14,
         );
   }
-  function mizrak(g: Group, mat: Mat, p: Vec3, scale: number) {
+  // `fine` is for the vessels in service, which stand near and are seen; the 44 on the shelves are drawn many times at once.
+  function mizrak(g: Group, mat: Mat, p: Vec3, scale: number, fine = false) {
     const cup = at(g, p);
     cup.scale.setScalar(scale);
     turned(
       cup,
       mat,
       origin,
-      [
-        [0, 0],
-        [0.066, 0.052],
-        [0.16, 0.123],
-        [0.293, 0.229],
-        [0.359, 0.325],
-        [0.366, 0.36],
-        [0.378, 0.368],
-        [0.378, 0.394],
-        [0.351, 0.4],
-        [0.338, 0.33],
-        [0.276, 0.248],
-        [0.141, 0.14],
-        [0, 0.041],
-      ],
+      fine
+        ? [
+            [0, 0],
+            [0.036, 0.03],
+            [0.066, 0.052],
+            [0.16, 0.123],
+            [0.293, 0.229],
+            [0.348, 0.31],
+            [0.359, 0.34],
+            [0.37, 0.358],
+            [0.392, 0.372],
+            [0.398, 0.386],
+            [0.388, 0.4],
+            [0.368, 0.402],
+            [0.351, 0.395],
+            [0.338, 0.33],
+            [0.276, 0.248],
+            [0.141, 0.14],
+            [0, 0.041],
+          ]
+        : [
+            [0, 0],
+            [0.066, 0.052],
+            [0.16, 0.123],
+            [0.293, 0.229],
+            [0.359, 0.325],
+            [0.366, 0.36],
+            [0.378, 0.368],
+            [0.378, 0.394],
+            [0.351, 0.4],
+            [0.338, 0.33],
+            [0.276, 0.248],
+            [0.141, 0.14],
+            [0, 0.041],
+          ],
       20,
     );
-
+    if (fine) {
+      // A beaded band where the bowl turns out into its flared rim, and a thin ring under the lip.
+      ring(cup, mat, [0, 0.318, 0], 0.352, 0.01, 'y', 5, 28);
+      ring(cup, mat, [0, 0.376, 0], 0.391, 0.007, 'y', 5, 28);
+    }
   }
   // Five of the 93 service vessels rest on the silver table.
   const inService = section('Vessels in service', 'service_vessels_93');
-  for (const item of INSTRUMENTS.mizrakim) mizrak(inService, silver, item.position, 1);
+  for (const item of INSTRUMENTS.mizrakim) mizrak(inService, silver, item.position, 1, true);
   const [x, y, z] = KEVESH.tables[1].position;
   const top = y + KEVESH.tables[1].size[1];
-  mizrak(inService, gold, [x, top, z], 0.52);
+  mizrak(inService, gold, [x, top, z], 0.52, true);
   for (const s of sides) scoop(at(inService, [x + s * 0.92, top, z]), gold, 0.816, 0.133);
 
   // Five in service, 88 stored. This display along the southern frontage

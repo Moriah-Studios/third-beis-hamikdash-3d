@@ -40,11 +40,14 @@ import {
   type AnimatedEffect,
 } from '../materials/shaders';
 import {
+  altarHorn,
   altarRings,
+  aronShortRings,
   around,
   ashHeapGeometry,
   at,
   bazich,
+  beadedRim,
   beatenGold,
   box,
   chased,
@@ -52,9 +55,12 @@ import {
   crown,
   crustMaterial,
   flowerGeometry,
+  forkedStand,
   frame,
   gobletGeometry,
+  halfReed,
   heapProfile,
+  hearthPlate,
   kaporesCheruv,
   kiyorSpout,
   knopGeometry,
@@ -63,6 +69,7 @@ import {
   loafGeometry,
   menorahBoxBase,
   menorahFeet,
+  misgeres,
   setAronPoles,
   setMenorahBase,
   setShulchanMisgeres,
@@ -77,7 +84,6 @@ import {
   rod,
   scoop,
   slab,
-  softened,
   solomonCheruvFigure,
   solomonCheruvWing,
   solomonCheruvWingCore,
@@ -1379,23 +1385,19 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold'));
     box(g, gold, [0, 0.024, 0], [x, 0.048, z], 0.014);
     frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.032);
-    panels(g, gold, x, y, z);
+    // Recessed fields with chamfered frames on all four walls; the Zer Zahav has its beaded gallery (Shemos 25:11).
+    panels(g, gold, x, y, z, true);
     crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
     const aronMode = studioShittah().aronPoles;
     if (aronMode === 'rashi_long') {
       const ringsLong = at(g, origin, 'aron_rings_long');
       ringsLong.userData.aronPoles = 'rashi_long';
+      // Each ring is fixed on a cast Taba'as and the pole runs through a collared sleeve (Shemos 25:12–15).
       poleRings(ringsLong, gold, 0.61, 0.55, 1.32, 0.05);
     } else {
       const ringsShort = at(g, origin, 'aron_rings_short');
       ringsShort.userData.aronPoles = 'ramban_short';
-      const shortSideX = x / 2 + 0.07;
-      for (const s of sides) {
-        for (const end of sides) {
-          ring(ringsShort, gold, [s * shortSideX, 0.55, end * 0.92], 0.05 * 1.48, 0.05 * 0.39, 'z');
-          oval(ringsShort, gold, [s * (shortSideX - 0.05 * 1.65), 0.55, end * 0.92], [0.05, 0.05 * 1.4, 0.05 * 1.2]);
-        }
-      }
+      aronShortRings(ringsShort, gold, x / 2 + 0.07, 0.55, 0.92, 0.05);
     }
     setAronPoles(g, aronMode);
   }
@@ -2067,17 +2069,19 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   // 1. Shulchan Frame (gold table, turned legs, Misgeres, Zer Zahav, poles + inner acacia core!)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('shulchan_frame'));
-    const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true, false, true);
+    // Fluted legs on turned bases, with collared capitals (Shemos 25:26–27).
+    const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true, false, true, true);
     const misgeresMode = studioShittah().shulchanMisgeres;
     if (misgeresMode === 'rambam_below') {
       const misgeresBelow = at(tbl, origin, 'shulchan_misgeres_below');
       misgeresBelow.userData.shulchanMisgeres = 'rambam_below';
-      frame(misgeresBelow, gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
+      misgeres(misgeresBelow, gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
     } else {
       const misgeresAbove = at(tbl, origin, 'shulchan_misgeres_above');
       misgeresAbove.userData.shulchanMisgeres = 'rashi_above';
       frame(misgeresAbove, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
       frame(misgeresAbove, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
+      beadedRim(misgeresAbove, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
     }
     setShulchanMisgeres(tbl, misgeresMode);
     crown(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
@@ -2091,64 +2095,8 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('senifim'));
     for (const { position, size } of SHULCHAN.senifim) {
-      const stand = at(g, rel(position));
-      const [r, high] = [size[0] / 2, size[1]];
-      const top = h;
-      const courses = SHULCHAN.courses.map((y) => top + y);
-      mesh(
-        stand,
-        gold,
-        chased(
-          [
-            [0, 0],
-            [0.085, 0, 0.4],
-            [0.085, 0.022],
-            [0.06, 0.045],
-            [0.034, 0.09, 0.4],
-            [r, 0.14],
-            ...courses.flatMap(
-              (cy) =>
-                [
-                  [r, cy - 0.215, 0.5],
-                  [0.057, cy - 0.205],
-                  [0.057, cy - 0.178],
-                  [r, cy - 0.168, 0.5],
-                ] as const,
-            ),
-            [r, high - 0.12, 0.6],
-            [0.054, high - 0.108],
-            [0.034, high - 0.086, 0.3],
-            [0.054, high - 0.044],
-            [0.034, high - 0.006],
-            [0, high],
-          ],
-          10,
-        ),
-      );
-      courses.forEach((cy, i) => {
-        const spread = i === 4 ? 0.14 : 0.28;
-        for (const k of sides) {
-          const arm = new THREE.CatmullRomCurve3(
-            [
-              [k * 0.03, cy - 0.19, 0],
-              [k * spread * 0.6, cy - 0.158, 0],
-              [k * spread, cy - 0.07, 0],
-              [k * spread, cy - 0.014, 0],
-            ].map((p) => new THREE.Vector3(...p)),
-          );
-          mesh(stand, gold, new THREE.TubeGeometry(arm, 6, 0.017, 6));
-          const prongs = new THREE.CatmullRomCurve3(
-            [
-              [-0.052, 0.085],
-              [-0.044, 0.03],
-              [0, -0.014],
-              [0.044, 0.03],
-              [0.052, 0.085],
-            ].map(([px, py]) => new THREE.Vector3(k * spread + px!, cy + py!, 0)),
-          );
-          mesh(stand, gold, new THREE.TubeGeometry(prongs, 8, 0.0115, 5));
-        }
-      });
+      // The same forked uprights as the Heichal, with notched collars and a knop on each prong.
+      forkedStand(at(g, rel(position)), gold, size[0] / 2, size[1], SHULCHAN.courses.map((y) => h + y), 1);
     }
   }
 
@@ -2158,14 +2106,7 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     for (const { position, size } of SHULCHAN.kanim) {
       const [rx, ry, rz] = rel(position);
       const across = Math.abs(Math.abs(rx) - SHULCHAN.stackOffset);
-      const length = across > 0.1 ? 1.22 : size[2] + 0.03;
-      const shape = new THREE.Shape();
-      shape.absarc(0, 0, size[0] / 2, Math.PI, tau, false);
-      shape.absarc(0, 0, size[0] / 2 - 0.008, tau, Math.PI, true);
-      shape.closePath();
-      const channel = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: 5 });
-      channel.scale(1, size[1] / (size[0] / 2), 1);
-      mesh(g, gold, softened(channel, 0.9), [rx, ry + size[1], rz - length / 2]);
+      halfReed(g, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [rx, ry, rz], 1);
     }
   }
 
@@ -2230,51 +2171,16 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('zer_and_karnos'));
     crown(g, gold, h - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
-    for (const i of sides) {
-      for (const j of sides) {
-        const horn = at(g, [i * 0.42, h, j * 0.42]);
-        const [hx, hy, hz] = a.hornSize;
-        box(horn, gold, [0, 0.014, 0], [hx, 0.116, hz], 0.017);
-        turned(
-          horn,
-          gold,
-          origin,
-          [
-            [0, 0.04],
-            [0.077, 0.04],
-            [0.062, 0.142],
-            [0.078, hy - 0.032],
-            [0.075, hy],
-            [0.046, hy],
-            [0.043, hy - 0.064],
-            [0, hy - 0.064],
-          ],
-          32,
-          8,
-        );
-      }
-    }
+    // The four Kranot, each a collared shaft with a flared lip (Shemos 30:2), made as in the Heichal.
+    for (const i of sides) for (const j of sides) altarHorn(at(g, [i * 0.42, h, j * 0.42]), gold, a.hornSize, 1);
   }
 
   // 4. Golden Top Hearth (Gag), Coals & Rising Ketores Smoke (ZERO PointLights!)
   {
     const { root, amosGroup: g } = ctx.addPart(infoOf('hearth_ketores'));
     const top = at(g, [0, h, 0]);
-    frame(top, gold, -0.024, 1, 1, 0.054, 0.092);
-    turned(
-      top,
-      gold,
-      origin,
-      [
-        [0, -0.056],
-        [0.37, -0.056],
-        [0.41, 0],
-        [0.39, 0.019],
-        [0.361, -0.016],
-        [0, -0.016],
-      ],
-      36,
-    );
+    // The beaten coal pan with its rolled rim, sunk to the bed of the coals at -0.016.
+    hearthPlate(top, gold);
     const incenseFX = createKetoresIncenseSystem({ height: 1.55, spread: 1, seed: 3 });
     const coalsNode = incenseFX.object.getObjectByName('ketores-coals');
     if (coalsNode) coalsNode.position.y = amah(-0.166);
@@ -3272,13 +3178,16 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
     const trumpet = at(part('chatzotzros'), [x, 0.512, -0.36]);
     trumpet.rotation.z = -s * 0.055;
     trumpet.rotation.x = 0.117;
+    // A flared mouthpiece cup, a turned knop with beaded collars at the middle of the tube, a bell that flares out
+    // of the throat, and a rolled rim (Bamidbar 10:2: "two silver trumpets, hammered").
     turned(trumpet, trumpetSilver, origin, [
-      [0.018, 0], [0.067, 0], [0.068, 0.03], [0.043, 0.108], [0.04, 0.95], [0.049, 1.28],
-      [0.066, 1.51], [0.098, 1.71], [0.155, 1.86], [0.23, 1.95], [0.24, 1.983],
+      [0.018, 0], [0.074, 0], [0.078, 0.014], [0.068, 0.03], [0.043, 0.108], [0.04, 0.95], [0.046, 1.2],
+      [0.063, 1.24], [0.052, 1.265], [0.063, 1.29], [0.05, 1.325],
+      [0.066, 1.51], [0.098, 1.71], [0.155, 1.86], [0.23, 1.95], [0.246, 1.975], [0.24, 1.99],
       [0.217, 1.98], [0.14, 1.875], [0.086, 1.73], [0.052, 1.54], [0.028, 1.26], [0.018, 0],
     ], 64);
-    for (const [y, r] of [[0.138, 0.042], [0.189, 0.042], [1.247, 0.05], [1.28, 0.051], [1.77, 0.12], [1.978, 0.236]]) {
-      ring(trumpet, trumpetSilver, [0, y, 0], r, 0.009, 'y', 8, 40);
+    for (const [y, r] of [[0.138, 0.043], [0.189, 0.043], [1.24, 0.064], [1.29, 0.064], [1.77, 0.121], [1.99, 0.242]]) {
+      ring(trumpet, trumpetSilver, [0, y, 0], r, y > 1.9 ? 0.012 : 0.009, 'y', 8, 40);
     }
   }
 
@@ -3382,12 +3291,20 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
   }
   box(pan, gold, [0, 0.149, -0.471], [0.946, 0.244, 0.044], 0.02);
   box(pan, gold, [0, 0.109, 0.47], [0.924, 0.14, 0.038], 0.018).rotation.x = 0.17;
+  // A rolled rim over the lips of the sides and the back, with a small knop at each of the three corners.
+  for (const s of sides) rod(pan, gold, [s * 0.481, 0.287, -0.495], [s * 0.481, 0.287, 0.495], 0.012, 0.012, 8);
+  rod(pan, gold, [-0.481, 0.287, -0.495], [0.481, 0.287, -0.495], 0.012, 0.012, 8);
+  for (const s of sides) for (const k of sides) oval(pan, gold, [s * 0.481, 0.287, k * 0.495], [0.02, 0.02, 0.02], 8);
   // The socket and grip share a continuous open bore.
   const grip = at(pan, [0.45, 0.169, -0.09]);
   grip.rotation.z = -Math.PI / 2 + 0.092;
   turned(grip, gold, origin, [[0.036, 0], [0.104, 0], [0.105, 0.084], [0.063, 0.192],
     [0.061, 1.046], [0.086, 1.106], [0.087, 1.2], [0.048, 1.2], [0.035, 1.05], [0.036, 0]], 40);
   for (const y of [0.23, 0.27, 0.987, 1.027]) ring(grip, bronze, [0, y, 0], 0.063, 0.009);
+  // Beaded collars on the shaft and a clean finial at its end.
+  for (const y of [0.52, 0.76]) ring(grip, gold, [0, y, 0], 0.066, 0.01, 'y', 6, 24);
+  ring(grip, gold, [0, 1.13, 0], 0.088, 0.012, 'y', 6, 28);
+  oval(grip, gold, [0, 1.23, 0], [0.07, 0.045, 0.07], 10);
   const embers = ctx.finish({ color: 0x381716, emissive: 0xa02d0d, emissiveIntensity: 0.49, roughness: 0.95 });
   oval(pan, embers, [0, 0.099, 0], [0.429, 0.082, 0.429], 32);
   const incense = createKetoresIncenseSystem({ height: 1.04, spread: 1.046, seed: 31 });
@@ -3440,9 +3357,10 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
   // Pointed-bottom Mizrak: unmistakably conical tip (radius 0.017 amos ≈ 0.008 m) that cannot stand flat (Pesachim 64a–b)
   const mezarek = at(part('mezarek'), [1.227, top, -0.226]);
   turned(mezarek, silver, origin, [[0.017, 0.078], [0.032, 0.125], [0.11, 0.26], [0.225, 0.44],
-    [0.3, 0.6], [0.318, 0.74], [0.326, 0.8], [0.302, 0.808], [0.286, 0.74],
+    [0.3, 0.6], [0.318, 0.74], [0.33, 0.78], [0.345, 0.802], [0.34, 0.814], [0.318, 0.816], [0.302, 0.808], [0.286, 0.74],
     [0.27, 0.605], [0.2, 0.455], [0.096, 0.285], [0.017, 0.135], [0, 0.12]], 80, 16);
-  for (const [r, y] of [[0.318, 0.804], [0.314, 0.735], [0.308, 0.708]]) ring(mezarek, silver, [0, y, 0], r, 0.011, 'y', 8, 64);
+  // A rolled lip on a flared rim, and two beaded bands below it.
+  for (const [r, y] of [[0.342, 0.809], [0.322, 0.735], [0.309, 0.708]]) ring(mezarek, silver, [0, y, 0], r, 0.011, 'y', 8, 64);
   const cradle = at(tray, [mezarek.position.x, top, mezarek.position.z]);
   const woodCradle = ctx.finish({ color: 0x3b2a1d, roughness: 0.72, metalness: 0 });
   for (const y of [0.027, 0.418]) ring(cradle, woodCradle, [0, y, 0], y < 0.1 ? 0.305 : 0.265, 0.028);

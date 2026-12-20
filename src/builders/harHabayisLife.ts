@@ -389,37 +389,69 @@ type MeshDetail = 'far' | 'near' | 'hi';
 const detailSides = (d: MeshDetail, far: number, near: number, hi: number): number =>
   (d === 'far' ? far : d === 'hi' ? hi : near);
 
-/** A robe with a sash, from the hem to the neck. */
+/** A robe with a knotted sash, neckline collar hem & crisp Techeiles/indigo Tallis border stripes, from hem to neck. */
 function robeShape(detail: MeshDetail): THREE.BufferGeometry {
   const sash: RGB = [0.5, 0.27, 0.25];
+  const borderBlue: RGB = linear(0x1f497d);
+  const collarTrim: RGB = linear(0x284b78);
   const sides = detailSides(detail, 8, 14, 22);
-  const skirtRipple = (ring: number, a: number): number => 1 + (0.042 * (1 - ring / 3.4)) * cos(7 * a + ring * 0.35);
+  const skirtRipple = (ring: number, a: number): number => 1 + (0.042 * max(0, 1 - ring / 7.2)) * cos(7 * a + ring * 0.25);
   const chestRipple = (ring: number, a: number): number => 1 + (ring === 1 || ring === 2 ? 0.024 * cos(5 * a) : 0);
-  return new Shape()
+  const shape = new Shape()
     .loft([
       { y: 0.03, w: 0.48, d: 0.435, c: shade(WHITE, 0.72) },
+      { y: 0.16, w: 0.468, d: 0.424, c: shade(borderBlue, 0.88) },
+      { y: 0.26, w: 0.458, d: 0.415, c: borderBlue },
+      { y: 0.35, w: 0.449, d: 0.406, c: shade(WHITE, 0.82) },
+      { y: 0.41, w: 0.443, d: 0.400, c: shade(borderBlue, 0.94) },
       { y: 0.56, w: 0.43, d: 0.385, c: shade(WHITE, 0.84) },
       { y: 1.08, w: 0.385, d: 0.335, c: shade(WHITE, 0.91) },
       { y: 1.54, w: 0.355, d: 0.29, c: shade(WHITE, 0.89) },
       { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) },
-    ], sides, { paint: folds(0.14), ripple: skirtRipple })
+    ], sides, {
+      paint: folds(0.14),
+      dye: (ring) => (ring === 1 || ring === 2 || ring === 4 ? 0.24 : 1),
+      ripple: skirtRipple,
+    })
     .loft([
       { y: 1.88, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
       { y: 1.98, w: 0.356, d: 0.282, c: sash },
       { y: 2.08, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
-    ], sides, { color: sash })
+    ], sides, { color: sash, dye: 0.22 })
     .loft([
       { y: 2.06, w: 0.335, d: 0.265, c: shade(WHITE, 0.92) },
       { y: 2.42, w: 0.395, d: 0.275, c: shade(WHITE, 0.96) },
       { y: 2.68, w: 0.42, d: 0.258 },
       { y: 2.88, w: 0.255, d: 0.185, c: shade(WHITE, 0.95) },
     ], sides, { paint: folds(0.07), ripple: chestRipple, top: 3.06 })
-    .build();
+    // Clean woven neckline collar hem
+    .loft([
+      { y: 2.84, w: 0.262, d: 0.194, c: shade(collarTrim, 0.84) },
+      { y: 2.91, w: 0.236, d: 0.178, c: collarTrim },
+    ], detailSides(detail, 6, 10, 16), { color: collarTrim, dye: 0.35 });
+  if (detail !== 'far') {
+    // Waist-sash knot & asymmetric hanging woven sash ends on the front-left hip
+    const kSides = detail === 'hi' ? 8 : 6;
+    shape.loft([
+      { y: 1.91, w: 0.056, d: 0.046, c: shade(sash, 0.84) },
+      { y: 1.98, w: 0.070, d: 0.056, c: shade(sash, 1.06) },
+      { y: 2.05, w: 0.054, d: 0.044, c: shade(sash, 0.90) },
+    ], kSides, { color: sash, dye: 0.18, base: true, top: 2.07, at: spot(0.11, 0, 0.278) });
+    for (const [dx, yEnd, dz, k] of [[-0.028, 1.32, 0.014, 0.92], [0.032, 1.20, 0.008, 1.04]] as const) {
+      shape.loft([
+        { y: yEnd, w: 0.036, d: 0.020, c: shade(sash, k * 0.86) },
+        { y: lerp(yEnd, 1.95, 0.5), w: 0.032, d: 0.018, c: shade(sash, k) },
+        { y: 1.96, w: 0.028, d: 0.018, c: shade(sash, k * 0.94) },
+      ], 6, { color: sash, dye: 0.18, base: true, at: spot(0.11 + dx, 0, 0.286 + dz) });
+    }
+  }
+  return shape.build();
 }
 
-/** An elder on a bench, wrapped in his mantle. The bench is an amah high, and the origin is on the floor below him. */
+/** An elder on a bench, wrapped in his Tallis mantle with crisp indigo border stripes & neckline collar hem. The bench is an amah high, and the origin is on the floor below him. */
 function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
-  const hem: RGB = [0.5, 0.55, 0.74];
+  const hem: RGB = linear(0x1f4b82);
+  const hemPin: RGB = linear(0x2e5e96);
   // Sculpted draped lap & shin wrap from left outer side -> thigh valley -> right outer side
   const rows: readonly P3[] = [
     [0.46, 1.12, 0.08],
@@ -427,7 +459,8 @@ function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
     [0.45, 1.21, 0.52],
     [0.43, 1.02, 0.70],
     [0.44, 0.58, 0.72],
-    [0.45, 0.28, 0.74],
+    [0.45, 0.34, 0.735],
+    [0.45, 0.24, 0.742],
   ];
   const cols = detail === 'hi' ? 14 : 8;
   const line = ([w, y, z]: P3, r: number): P3[] =>
@@ -438,7 +471,7 @@ function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
       const wrapBack = s * s * s * s * (r < 3 ? 0.12 : 0.06);
       return [s * w, y + knee - dip, z - wrapBack - dip * 0.45];
     });
-  const [hip, , knee, shin, , band] = [rows[0]!, rows[1]!, rows[2]!, rows[3]!, rows[4]!, rows[5]!];
+  const [hip, , knee, shin, , , band] = [rows[0]!, rows[1]!, rows[2]!, rows[3]!, rows[4]!, rows[5]!, rows[6]!];
   const foot: P3 = [0.47, 0.04, 0.79];
   const at = (s: number, [w, y, z]: P3): P3 => [s * w, y, z];
   const shape = new Shape()
@@ -449,14 +482,20 @@ function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
       { y: 2.34, w: 0.41, d: 0.25, z: -0.07 },
       { y: 2.52, w: 0.26, d: 0.18, z: -0.06, c: shade(WHITE, 0.94) },
     ], detailSides(detail, 8, 12, 20), { paint: folds(0.08), ripple: (r, a) => 1 + (r < 3 ? 0.025 * cos(6 * a) : 0), top: 2.62, topAt: -0.06 })
+    // Clean neckline collar hem on seated mantle
+    .loft([
+      { y: 2.46, w: 0.268, d: 0.188, z: -0.056, c: shade(hem, 0.86) },
+      { y: 2.54, w: 0.242, d: 0.172, z: -0.058, c: hem },
+    ], detailSides(detail, 6, 10, 16), { color: hem, dye: 0.32 })
     .sheet(rows.map((p, r) => line(p, r)), (r, i) => {
       const s = (i / cols) * 2 - 1;
       const valley = Math.exp(-((s / 0.24) ** 2)) * 0.20;
       const edge = s * s * 0.14;
-      const lower = r >= 4 ? 0.08 : 0;
-      return shade(WHITE, 0.99 - valley - edge - lower);
-    })
-    .quad(at(-1, foot), at(1, foot), at(1, band), at(-1, band), hem);
+      const shadeK = 0.99 - valley - edge - (r >= 4 ? 0.06 : 0);
+      if (r === 5) return shade(hemPin, shadeK);
+      return shade(WHITE, shadeK);
+    }, (r) => (r === 5 ? 0.24 : 1))
+    .quad(at(-1, foot), at(1, foot), at(1, band), at(-1, band), hem, undefined, 0.24);
   for (const s of signs) {
     const side: P3[] = [[s * 0.46, 0.04, 0.08], at(s, foot), at(s, shin), at(s, hip)];
     const [a, b, c, d] = (s < 0 ? side : [side[1], side[0], side[3], side[2]]) as [P3, P3, P3, P3];
@@ -465,22 +504,29 @@ function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
   return shape.build();
 }
 
-/** One who sits on the ground with his legs crossed below the robe. */
+/** One who sits on the ground with his legs crossed below the robe, with indigo Tallis hem border & collar hem. */
 function groundedShape(detail: MeshDetail): THREE.BufferGeometry {
+  const borderBlue: RGB = linear(0x1f497d);
   return new Shape()
     .loft([
       { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) },
-      { y: 0.20, w: 0.71, d: 0.58, z: 0.13, c: shade(WHITE, 0.82) },
+      { y: 0.16, w: 0.72, d: 0.59, z: 0.134, c: borderBlue },
+      { y: 0.25, w: 0.695, d: 0.56, z: 0.125, c: shade(WHITE, 0.84) },
       { y: 0.36, w: 0.64, d: 0.50, z: 0.10, c: shade(WHITE, 0.92) },
       { y: 0.56, w: 0.46, d: 0.36, z: 0.02, c: shade(WHITE, 0.78) },
       { y: 1.02, w: 0.46, d: 0.30, z: -0.04, c: shade(WHITE, 0.92) },
       { y: 1.38, w: 0.40, d: 0.24, z: -0.035 },
     ], detailSides(detail, 8, 12, 20), {
       paint: folds(0.08),
-      ripple: (ring, a) => 1 + (ring < 3 ? 0.035 * cos(4 * a) : 0.02 * cos(6 * a)),
+      dye: (ring) => (ring === 1 ? 0.24 : 1),
+      ripple: (ring, a) => 1 + (ring < 4 ? 0.035 * cos(4 * a) : 0.02 * cos(6 * a)),
       top: 1.74,
       topAt: -0.03,
     })
+    .loft([
+      { y: 1.48, w: 0.245, d: 0.185, z: -0.03, c: shade(borderBlue, 0.88) },
+      { y: 1.56, w: 0.215, d: 0.165, z: -0.03, c: borderBlue },
+    ], detailSides(detail, 6, 10, 16), { color: borderBlue, dye: 0.35 })
     .build();
 }
 
@@ -791,6 +837,20 @@ function modernKapoteShape(detail: MeshDetail): THREE.BufferGeometry {
     { y: 1.96, w: 0.368, d: 0.288, c: GARTEL },
     { y: 2.06, w: 0.36, d: 0.28, c: shade(GARTEL, 0.92) },
   ], sides, { color: GARTEL, dye: 0 });
+  if (detail !== 'far') {
+    // Silk gartel side knot & hanging fringe tails on the left-front waist
+    shape.loft([
+      { y: 1.90, w: 0.048, d: 0.040, c: GARTEL },
+      { y: 1.96, w: 0.058, d: 0.048, c: shade(GARTEL, 1.15) },
+      { y: 2.02, w: 0.046, d: 0.038, c: GARTEL },
+    ], 6, { color: GARTEL, dye: 0, base: true, top: 2.04, at: spot(0.13, 0, 0.284) });
+    for (const [dx, yEnd] of [[-0.022, 1.44], [0.026, 1.34]] as const) {
+      shape.loft([
+        { y: yEnd, w: 0.026, d: 0.016, c: shade(GARTEL, 0.92) },
+        { y: 1.94, w: 0.022, d: 0.015, c: GARTEL },
+      ], 6, { color: GARTEL, dye: 0, base: true, at: spot(0.13 + dx, 0, 0.292) });
+    }
+  }
   shape.loft([
     { y: 2.04, w: 0.345, d: 0.268, c: shade(WHITE, 0.93) },
     { y: 2.40, w: 0.40, d: 0.276, c: shade(WHITE, 0.96) },
@@ -1122,9 +1182,10 @@ function modernWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   return shape.build();
 }
 
-/** Biblical & Second Temple women's attire: full-length pleated tunic, woven sash & softly draped outer shawl/mantle (radid / himation) over shoulders. */
+/** Biblical & Second Temple women's attire: full-length pleated tunic, knotted woven sash, neckline collar hem & softly draped outer shawl/mantle (radid / himation) with indigo border stripe. */
 function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
+  const shawlTrim: RGB = linear(0x224878);
   const skirtRipple = (ring: number, a: number): number => 1 + (0.048 * (1 - ring / 4.2)) * cos(9 * a + ring * 0.28);
   const shape = new Shape()
     .loft([
@@ -1146,16 +1207,37 @@ function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
       { y: 2.40, w: 0.356, d: 0.262, z: 0.012, c: shade(WHITE, 0.96) },
       { y: 2.66, w: 0.378, d: 0.238, z: 0.005 },
       { y: 2.86, w: 0.225, d: 0.175, z: 0.01, c: shade(WHITE, 0.94) },
-    ], sides, { paint: folds(0.06), top: 3.03, topAt: 0.01 });
+    ], sides, { paint: folds(0.06), top: 3.03, topAt: 0.01 })
+    // Clean woven neckline collar hem
+    .loft([
+      { y: 2.84, w: 0.232, d: 0.182, z: 0.011, c: shade(TURBAN, 0.90) },
+      { y: 2.91, w: 0.204, d: 0.164, z: 0.011, c: TURBAN },
+    ], detailSides(detail, 6, 10, 16), { color: TURBAN, dye: 0.28 });
 
-  // Softly draped outer shawl / radid wrapping around shoulders and upper back, leaving front tunic & sash visible
+  if (detail !== 'far') {
+    // Sculpted waist-girdle knot & hanging woven ends
+    shape.loft([
+      { y: 1.92, w: 0.044, d: 0.036, c: shade(TURBAN, 0.90) },
+      { y: 1.98, w: 0.056, d: 0.044, c: TURBAN },
+      { y: 2.04, w: 0.042, d: 0.034, c: shade(TURBAN, 0.92) },
+    ], 6, { color: TURBAN, dye: 0.30, base: true, top: 2.06, at: spot(0.11, 0, 0.254) });
+    for (const [dx, yEnd] of [[-0.020, 1.46], [0.022, 1.36]] as const) {
+      shape.loft([
+        { y: yEnd, w: 0.026, d: 0.016, c: shade(TURBAN, 0.88) },
+        { y: 1.95, w: 0.022, d: 0.014, c: TURBAN },
+      ], 6, { color: TURBAN, dye: 0.30, base: true, at: spot(0.11 + dx, 0, 0.262) });
+    }
+  }
+
+  // Softly draped outer shawl / radid wrapping around shoulders and upper back, with crisp indigo woven border stripe
   const cols = detailSides(detail, 6, 10, 16);
   const shawlRings: readonly (readonly [number, number, number, number])[] = [
     [2.84, 0.255, 0.195, 0.005],
     [2.64, 0.415, 0.275, -0.005],
     [2.26, 0.425, 0.305, -0.02],
     [1.82, 0.41, 0.325, -0.035],
-    [1.38, 0.425, 0.345, -0.045],
+    [1.46, 0.422, 0.342, -0.043],
+    [1.36, 0.426, 0.346, -0.046],
   ];
   const shawlGrid: P3[][] = shawlRings.map(([y, w, d, zOff], r) =>
     range(cols + 1).map((j) => {
@@ -1163,14 +1245,14 @@ function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
       // Sweep around the back from front-left (+0.68) through PI (-Z) to front-right (TAU - 0.68)
       const a = lerp(0.68, TAU - 0.68, u);
       const wave = 1 + (r > 0 ? 0.025 * cos(6 * a + r * 0.4) : 0);
-      const asymDrop = r === shawlRings.length - 1 ? 0.10 * sin(u * PI) : 0;
+      const asymDrop = r >= shawlRings.length - 2 ? 0.10 * sin(u * PI) : 0;
       return [w * wave * sin(a), y - asymDrop, zOff + d * wave * cos(a)];
     }),
   );
   shape.sheet(shawlGrid, (r, j) => {
-    const shadeK = 0.98 - r * 0.045 - (j % 2 ? 0.05 : 0);
-    return shade(TURBAN, shadeK);
-  }, 0.22);
+    const shadeK = 0.98 - r * 0.04 - (j % 2 ? 0.05 : 0);
+    return r >= shawlRings.length - 2 ? shade(shawlTrim, shadeK) : shade(TURBAN, shadeK);
+  }, (r) => (r >= shawlRings.length - 2 ? 0.20 : 0.22));
   return shape.build();
 }
 

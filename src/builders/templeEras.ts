@@ -9345,6 +9345,69 @@ function openLeaves(w: Workshop, mat: THREE.Material, x: number, y: number, half
   studGeo.dispose();
 }
 
+/**
+ * Four sloping sides between the rectangle `outer` at depth `d0` and the rectangle `inner` at `d1`, round the point (u, y).
+ * Both are [half width, half height]. They make the chamfer of a sunk panel, or the bevel of a raised one when `d1` is above `d0`.
+ */
+function bevelRing([u0, v0]: UV, d0: number, [u1, v1]: UV, d1: number, u: number, y: number): THREE.BufferGeometry {
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+  const points: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const [[a, b], [c, e]] = [corners[i]!, corners[(i + 1) % 4]!];
+    const [p, q] = [[u + a * u0, y + b * v0, d0], [u + c * u0, y + e * v0, d0]];
+    const [r, s] = [[u + c * u1, y + e * v1, d1], [u + a * u1, y + b * v1, d1]];
+    points.push(...p, ...q, ...r, ...p, ...r, ...s);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((points.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * The two leaves of the Nikanor gate, open against the passage like those of `openLeaves` and in the same place. Each has sunk
+ * panels with chamfered frames, a raised field of `relief` in each, bosses on the rails, and a ring on its free edge.
+ */
+function sculptedLeaves(k: Kit, bronze: THREE.Material, relief: THREE.Material, x: number, y: number, half: number, h: number): void {
+  const rows = Math.round(h / 4);
+  const row = h / rows;
+  const [edge, stile, rail, proud] = [half / 2, 0.46, 0.3, 0.12];
+  const carved = (geo: THREE.BufferGeometry): THREE.BufferGeometry => onRelief(geo, 2 * row, [0, 0, 0]);
+  const turned = (pts: Profile, seg: number, u: number, v: number, d: number): THREE.BufferGeometry =>
+    new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg).rotateX(Math.PI / 2).translate(u, v, d);
+  const inner = edge - stile;
+  for (const s of signs) {
+    // The face towards the passage. Its free edge is in the west.
+    const f = new Face(k, [x - edge, y, s * (half - 0.3)], s > 0 ? NORTH : SOUTH);
+    const free = s;
+    f.add(relief, carved(block(half, h, 0.3, 0, h / 2, -0.15)), false);
+    for (const e of signs) f.box(bronze, e < 0 ? -edge : inner, e < 0 ? -inner : edge, 0, h, 0, proud);
+    for (let i = 0; i <= rows; i++) {
+      const [lo, hi] = [Math.max(0, i * row - rail), Math.min(h, i * row + rail)];
+      f.box(bronze, -inner, inner, lo, hi, 0, proud);
+      const v = mid(lo, hi);
+      for (const e of signs) f.add(bronze, turned([[0.19, 0], [0.19, 0.03], [0.13, 0.05], [0.12, 0.1], [0.07, 0.14], [0, 0.155]], 12, e * (edge - stile / 2), v, proud), false);
+      for (let j = 0; j < 5; j++) f.add(bronze, turned([[0.1, 0], [0.085, 0.05], [0.05, 0.085], [0, 0.1]], 8, (j - 2) * 0.76, v, proud), false);
+    }
+    for (let i = 0; i < rows; i++) {
+      const c = (i + 0.5) * row;
+      const tall = row / 2 - rail;
+      f.add(bronze, bevelRing([inner, tall], proud, [inner - 0.13, tall - 0.13], 0, 0, c));
+      const [fu, fv] = [inner - 0.42, tall - 0.42];
+      f.add(bronze, bevelRing([fu, fv], 0, [fu - 0.12, fv - 0.12], 0.1, 0, c));
+      f.add(relief, carved(new THREE.PlaneGeometry(2 * (fu - 0.12), 2 * (fv - 0.12)).translate(0, c, 0.1)), false);
+    }
+    // The ring hangs from a boss on a bevelled plate.
+    const [u, v] = [free * (edge - 0.62), 5.3];
+    f.box(bronze, u - 0.46, u + 0.46, v - 0.66, v + 0.66, 0, 0.15);
+    f.add(bronze, bevelRing([0.46, 0.66], 0.15, [0.37, 0.57], 0.2, u, v));
+    f.box(bronze, u - 0.37, u + 0.37, v - 0.57, v + 0.57, 0.15, 0.2);
+    f.add(bronze, turned([[0.2, 0], [0.2, 0.04], [0.13, 0.07], [0.12, 0.13], [0, 0.17]], 14, u, v + 0.26, 0.2), false);
+    f.add(bronze, new THREE.TorusGeometry(0.32, 0.055, 6, 24).translate(u, v - 0.1, 0.28), false);
+  }
+}
+
 /** The women's gallery of the Tikun Gadol, round three sides of the court. Sukkah 51b, Middos 2:5. */
 function galleries(w: Workshop, x0: number, x1: number, half: number, floor: number): void {
   const { kit: k, m } = w;
@@ -13617,16 +13680,70 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   });
 }
 
+/**
+ * The open side of an upper room, above its low front wall: a pier at each corner, two slender columns on the posts of the
+ * doorway, three arches, and a cornice. A balustrade closes the doorway, which opens high above the court. `face` is the
+ * outer plane of that wall, `sill` the height of the wall without its coping, and `high` that of the other walls.
+ * The sources do not describe this front.
+ */
+function chamberArcade(w: Workshop, stone: THREE.Material, x0: number, x1: number, face: number, yaw: number, y: number, sill: number, high: number): void {
+  const { kit: k, m } = w;
+  const half = (x1 - x0) / 2;
+  const f = new Face(k, [mid(x0, x1), y, face], yaw);
+  const foot = sill + 0.35; // on the coping
+  const [post, pier] = [2.35, half - 1.2];
+  const r = (pier - post - 0.35) / 2;
+  const crown = high - 0.5;
+  const spring = crown - 2;
+  const bays: Bay[] = [{ c: 0, r: 2, spring }, ...signs.map((e) => ({ c: e * (post + 0.35 + r), r, spring: crown - r }))].sort((a, b) => a.c - b.c);
+  f.cut(stone, archedOutline(-half, half, spring, high, bays), -0.8, 0, 10);
+  for (const bay of bays) f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + (bay.c ? 0.24 : 0.32)), 0, 0.12, 12);
+  f.cut(m.shish, polygon([[-0.2, crown - 0.04], [0.2, crown - 0.04], [0.32, high], [-0.32, high]]), 0, 0.2);
+  const z = -0.4;
+  for (const e of signs) {
+    // The corner pier, between a plinth that wraps the end of the coping and an impost under the arch.
+    const across = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d0: number, d1: number): void =>
+      f.box(mat, Math.min(e * a, e * b), Math.max(e * a, e * b), lo, hi, d0, d1);
+    across(stone, pier, half, foot, spring, -0.8, 0);
+    across(m.shish, pier - 0.1, half + 0.08, sill - 0.05, foot + 0.12, -1, 0.1);
+    across(m.shish, pier - 0.06, half + 0.06, spring - 0.3, spring + 0.02, -0.86, 0.08);
+    // The column has a base of two rings, a shaft that narrows upwards, and a capital below a square slab.
+    const u = e * post;
+    const tall = spring - foot;
+    // The post stands out from the wall, so the coping turns out round its top.
+    f.box(m.shish, u - 0.38, u + 0.38, sill, foot + 0.02, -0.2, 0.28);
+    f.box(m.shish, u - 0.37, u + 0.37, foot, foot + 0.14, z - 0.37, z + 0.37);
+    f.add(m.shish, new THREE.LatheGeometry(([
+      [0.35, 0.14], [0.36, 0.22], [0.29, 0.28], [0.32, 0.36], [0.26, 0.42], [0.255, tall * 0.5], [0.22, tall - 0.52],
+      [0.27, tall - 0.48], [0.27, tall - 0.42], [0.225, tall - 0.38], [0.26, tall - 0.28], [0.38, tall - 0.16],
+    ] as const).map(([a, b]) => new THREE.Vector2(a, b)), 14).translate(u, foot, z));
+    f.box(m.shish, u - 0.4, u + 0.4, spring - 0.16, spring + 0.02, -0.84, 0.04);
+  }
+  // A low balustrade in the doorway. It ends below the top of the table behind it.
+  f.box(m.shish, -2, 2, 0, 0.16, z - 0.2, z + 0.2);
+  f.box(m.shish, -2, 2, 1.3, 1.5, z - 0.22, z + 0.22);
+  for (let i = 0; i < 6; i++) {
+    f.add(m.shish, new THREE.LatheGeometry(([[0.12, 0.16], [0.08, 0.3], [0.15, 0.58], [0.07, 0.98], [0.07, 1.14], [0.12, 1.3]] as const)
+      .map(([a, b]) => new THREE.Vector2(a, b)), 8).translate(-1.6 + i * 0.64, 0, z));
+  }
+  // The architrave meets the copings of the side walls, and a cornice on small blocks lies over it.
+  f.box(m.shish, -half - 0.1, half + 0.1, high, high + 0.35, -0.95, 0.1);
+  const blocks = Math.round(half / 0.36);
+  for (let i = 0; i < blocks; i++) f.box(m.shish, -half + 0.1 + (i * (2 * half - 0.38)) / (blocks - 1), -half + 0.28 + (i * (2 * half - 0.38)) / (blocks - 1), high + 0.17, high + 0.35, 0.1, 0.22);
+  f.box(m.shish, -half - 0.3, half + 0.3, high + 0.35, high + 0.6, -1.1, 0.3);
+}
+
 /** The house of immersion on the roof of the Water Gate, where the Kohen Gadol bathes first on Yom Kippur. Middos 1:4, Yoma 3:3. */
 function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
   const { kit: k, m } = w;
   const [half, deep, h, t] = [5.4, 4.8, 7.6, 0.7];
   const [x0, x1, z0, z1] = [x - half, x + half, z - deep, z + deep];
   k.slab(m.limestone, x0, x1, y - 1, y, z0, z1);
-  for (const u of [-4.4, -1.5, 1.5, 4.4]) for (const s of signs) k.slab(m.shish, x + u - 0.35, x + u + 0.35, y - 2.25, y - 1, s < 0 ? z0 + 0.3 : z + 1.8, s < 0 ? z - 1.8 : z1 - 0.3);
+  for (const u of [-4.4, -1.5, 1.5, 4.4]) for (const s of signs) k.slab(m.shish, x + u - 0.35, x + u + 0.35, y - 2.25, y - 1, s < 0 ? z0 + 0.3 : z + 1.45, s < 0 ? z - 1.45 : z1 - 0.3);
   // Continuous marble sill beam & masonry end piers seating the north Beis HaTevilah brackets solidly onto Beis HaAvtinas's walls.
-  k.slab(m.shish, x0 - 0.1, x1 + 0.1, y - 2.6, y - 2.25, z0 + 0.25, z - 1.75);
-  for (const px of [x0 - 0.2, x1 - 0.6]) k.slab(m.limestone, px, px + 0.8, y - 3.6, y - 2.25, z0 + 0.25, z - 1.75);
+  // The beam passes over the copings of both side walls. The piers stand within the room, clear of the outer faces and of those copings.
+  k.slab(m.shish, x0 - 0.1, x1 + 0.1, y - 2.6, y - 2.15, z0 + 0.25, z - 1.46);
+  for (const px of [x0 + 0.5, x1 - 1.1]) k.slab(m.limestone, px, px + 0.6, y - 3.6, y - 2.6, z0 + 0.25, z - 1.75);
   // An arched doorway on the wall in the west, and an arched window over the water to the Azarah.
   const window: Bay = { c: 0.8, r: 1.6, spring: 4.2 };
   const north = new Face(k, [x, y, z0], NORTH);
@@ -13638,8 +13755,26 @@ function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
   for (const c of [-2.4, 2.4]) north.cut(m.shish, archRing(c, window.spring, window.r, window.r + 0.45), 0, 0.2);
   k.slab(m.limestone, x0, x1, y, y + h, z1 - t, z1);
   k.slab(m.limestone, x1 - t, x1, y, y + h, z0 + t, z1 - t);
-  k.slab(m.shish, x0 - 0.35, x1 + 0.35, y + h, y + h + 0.7, z0 - 0.35, z1 + 0.35);
-  dome(w, x, y + h + 0.7, z, 3.9, 2.9, 3.5, 0, 24);
+  // A flat roof: a cornice in three steps, a deck of limestone, and a Ma'akeh of ten tefachim above it (Devarim 22:8). Only
+  // Beis HaMoked is called a kipah (Middos 1:8).
+  for (const [out, lo, hi] of [[0.14, 0, 0.22], [0.28, 0.22, 0.42], [0.46, 0.42, 0.7]] as const) k.slab(m.shish, x0 - out, x1 + out, y + h + lo, y + h + hi, z0 - out, z1 + out);
+  const roof = y + h + 0.7;
+  const deck = roof + 0.06;
+  const rail = deck + 10 / 6; // ten tefachim of a sixth of an amah
+  k.slab(m.limestone, x0 + 0.5, x1 - 0.5, roof, deck, z0 + 0.5, z1 - 0.5);
+  k.ring(m.limestone, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 0.5, roof, rail - 0.22, { s: [{ a: x - 0.24, b: x + 0.24, y0: roof, y1: roof + 0.5 }] });
+  k.ring(m.shish, x0 + 0.56, x1 - 0.56, z0 + 0.56, z1 - 0.56, 0.64, rail - 0.22, rail);
+  for (const [cx, e] of [[x0, 1], [x1, -1]] as const) for (const [cz, n] of [[z0, 1], [z1, -1]] as const) {
+    // A merlon on each corner, under a cap with four slopes.
+    const [px, pz] = [cx + e * 0.36, cz + n * 0.36];
+    k.slab(m.limestone, px - 0.4, px + 0.4, rail, rail + 0.42, pz - 0.4, pz + 0.4);
+    k.slab(m.shish, px - 0.5, px + 0.5, rail + 0.42, rail + 0.54, pz - 0.5, pz + 0.5);
+    k.add(m.shish, new THREE.ConeGeometry(0.46 * Math.SQRT2, 0.34, 4, 1, true).rotateY(Math.PI / 4).toNonIndexed().translate(px, rail + 0.71, pz));
+  }
+  // A stone channel leads the rain through the Ma'akeh on the south, away from the court.
+  k.slab(m.shish, x - 0.24, x + 0.24, roof, roof + 0.1, z1 - 0.56, z1 + 1.15);
+  k.slab(m.shish, x - 0.36, x + 0.36, roof - 0.16, roof, z1 + 0.46, z1 + 1.15);
+  for (const e of signs) k.slab(m.shish, x + e * 0.3 - 0.06, x + e * 0.3 + 0.06, roof, roof + 0.36, z1 + 0.02, z1 + 1.15);
   // The bath, with a rim of marble and steps into the water.
   const [bx0, bx1, bz0, bz1] = [x - 1.6, x + 4.2, z - 2.8, z + 2.8];
   k.ring(m.shish, bx0, bx1, bz0, bz1, 0.35, y, y + 1.5);
@@ -14068,6 +14203,14 @@ function buildSheni(store: Store): BuiltEra {
     wave: w.noPointLights(interiorMats.wave),
   };
   w.m = exteriorMats;
+  // The ashlar of the great walls has courses of 1.15 m. In a room 5 m wide each stone would be as high as a man's chest, so
+  // the small upper rooms have the same maps at half the size: dressed courses of 0.575 m, with stones 1.45 m long.
+  const wallStone = exteriorMats.limestone as THREE.MeshStandardMaterial;
+  const chamberStone = w.ownMaterial(copyProgram(wallStone.clone(), wallStone));
+  chamberStone.name = 'sheni-chamber-ashlar';
+  chamberStone.userData = { ...wallStone.userData, tileMeters: [5.8, 4.6] };
+  ROOM_TILES.set(chamberStone, [5.8, 4.6]);
+  const chamberMats: Mats = { ...exteriorMats, limestone: chamberStone };
   const { kit: k, m } = w;
   const { room } = store;
   const L = ERA_LAYOUT.bayis_sheni;
@@ -14342,7 +14485,7 @@ function buildSheni(store: Store): BuiltEra {
     const leavesGroup = new THREE.Group();
     leavesGroup.name = 'sheni_nikanor_open_leaves';
     const leavesKit = new Kit(leavesGroup);
-    leavesKit.about('sheni_nikanor_doors', () => openLeaves(w, m.bronze, az.x1 - 0.4, y, 5, 20, m.nikanor, leavesKit));
+    leavesKit.about('sheni_nikanor_doors', () => sculptedLeaves(leavesKit, m.bronze, m.nikanor, az.x1 - 0.4, y, 5, 20));
     leavesKit.flush(null, null);
     leavesGroup.traverse((o) => { if (isMesh(o)) o.castShadow = true; });
     w.solids.add(leavesGroup);
@@ -14362,16 +14505,26 @@ function buildSheni(store: Store): BuiltEra {
       w.m = prev;
     }
   });
-  w.about('sheni_beis_hatevilah', () => beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2));
+  w.about('sheni_beis_hatevilah', () => {
+    const prev = w.m;
+    w.m = chamberMats;
+    try {
+      beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2);
+    } finally {
+      w.m = prev;
+    }
+  });
 
   // Upper watch chambers (Middos 1:1, 1:5, Tamid 1:1). Gate positions and fittings are illustrative.
   w.about('inner_gates', () => {
+    const m = chamberMats;
     const level = court + 21.3;
     const watch = (s: 1 | -1, x0: number, x1: number, leg: number, high: number, cutHeight = 3): void => {
       const [za, zb] = s < 0 ? [-HALF, 8 - HALF] : [HALF - 8, HALF];
       for (const x of [x0, x1 - leg]) k.slab(m.limestone, x, x + leg, court, level - 0.8, za, zb);
       k.slab(m.shish, x0, x1, level - 0.8, level, za, zb);
       chamber(w, x0, x1, za, zb, level, high, s < 0 ? 's' : 'n', 'cutaway', m.limestone, cutHeight);
+      chamberArcade(w, m.limestone, x0, x1, s < 0 ? zb : za, s < 0 ? SOUTH : NORTH, level, cutHeight, high);
     };
     watch(-1, -56, -44, 1, 10); // Beis HaNitzotz
     // Crisp marble lintel cap over Sha'ar HaNitzotz's gold gate leaves directly beneath the balcony slab.
@@ -14737,7 +14890,10 @@ function buildSheni(store: Store): BuiltEra {
         if (s < 0 && x === MOKED.x) {
           drapeAcrossZ(w, m.tapestry, x, -MOKED.inner + 0.35, court, court + 13.0, 4.9, 3.2, { depth: 0.18 });
         } else {
-          drapeAcrossZ(w, m.tapestry, x, s * (HALF - 0.55), court, court + 17.85, 4.0, 2.6, { depth: 0.18 });
+          // Drawn aside to the posts, so that each half covers its post and the hinge side of the leaf. Its outer hem and its
+          // rod end on the post, or within the stone pier where an upper room stands over the gate: those of Beis Avtinas
+          // begin 4.7 amos from the middle.
+          drapeAcrossZ(w, m.tapestry, x, s * (HALF - 0.5), court, court + 17.85, s > 0 && x === -20 ? 4.68 : 4.96, 3.6, { depth: 0.18 });
         }
       }
     }

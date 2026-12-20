@@ -2872,6 +2872,56 @@ async function checkPass95(vite) {
   console.log('  PASS  Pass #95 spatial collision grid, GPU pipeline & overdraw trim, zero-GC Kohanim, lazy sources split & VRAM cap verified');
 }
 
+async function checkPass96(vite) {
+  console.log('\nPass #96: Thorough Visual Detail Pass (Water Gate & Chamber Ashlar, Sanctuary Trim, Sacred Vessels & PBR/Garment Craft)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 96A: Bayis Sheni chamberStone, flat Ma'akeh roof on Beis HaTevilah (no dome), chamberArcade, sculpted Nikanor leaves
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('chamberStone') && erasSrc.includes('function chamberArcade(') && erasSrc.includes('function sculptedLeaves('),
+    'templeEras.ts missing chamberStone, chamberArcade, or sculptedLeaves (Nikanor doors)');
+  const tevilahFn = erasSrc.slice(erasSrc.indexOf('function beisHaTevilah('), erasSrc.indexOf('function courtFronts('));
+  assert.ok(!tevilahFn.includes('dome('),
+    'beisHaTevilah must use authentic Herodian flat roof + Ma\'akeh parapet, not a dome');
+
+  // 2. Track 96B: Bayis Shlishi architectural micro-detail (gilded coffers, gatehouse capitals/thresholds, Ulam nosings)
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes('chamferBox') && archSrc.includes('chamferSlab'),
+    'templeArchitecture.ts missing chamfered architectural trim helpers');
+
+  // 3. Track 96C: Sacred vessels & Keilim Studio sculpted detail
+  const vesSrc = read('src/builders/sacredVessels.ts');
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  assert.ok(vesSrc.includes('function beadLine(') && vesSrc.includes('function flutedLeg(') && vesSrc.includes('function aronShortRings('),
+    'sacredVessels.ts missing Pass #96 sculpted vessel helpers (beadLine, flutedLeg, aronShortRings)');
+  assert.ok(keilimSrc.includes('aronShortRings') && keilimSrc.includes('altarHorn') && keilimSrc.includes('hearthPlate'),
+    'keilimInspector.ts must share Pass #96 sculpted Aron/Shulchan/Altar helpers');
+
+  // 4. Track 96D: PBR stone/marble/metal & garment detail
+  const texSrc = read('src/materials/textures.ts');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const hfSrc = read('src/builders/humanFigures.ts');
+  assert.ok(texSrc.includes('marginMask') && texSrc.includes('burnish') && texSrc.includes('oxidize'),
+    'textures.ts missing Pass #96 Herodian margin chisel or bronze/silver burnish/oxidation detail');
+  assert.ok(kohanimSrc.includes('strandRib') && hfSrc.includes('sKnot'),
+    'kohanim.ts / humanFigures.ts missing Pass #96 Avnet/garment craft detail');
+
+  // 5. Changelog 1.9.5 pure Hebrew + jargon-free
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl195 = CHANGELOG_ENTRIES.find((e) => e.version === '1.9.5');
+  assert.ok(cl195, 'changelog.ts missing 1.9.5 entry');
+  assert.equal(cl195.en.length, cl195.he.length, 'changelog 1.9.5 EN/HE length mismatch');
+  assert.ok(!/[A-Za-z]/.test(cl195.title.he) && cl195.he.every((h) => !/[A-Za-z]/.test(h)),
+    'changelog 1.9.5 HE must contain 0 Latin chars');
+  for (let i = 0; i < cl195.en.length; i++) {
+    for (const [label, text] of [['EN', cl195.en[i]], ['HE', cl195.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.9.5 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Pass #96 Water Gate/Beis Avtinas overhaul, Bayis Shlishi trim, sculpted vessels & PBR/garment craft verified');
+}
+
 async function checkSafariMemoryFixes() {
   console.log('\nSafari Memory & GPU Retention Regression Checks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -10419,7 +10469,7 @@ async function checkPass82(vite) {
       && texSrc.includes('tbUp * tbDustNoise * 0.055 * uTbMacroOpt.y')
       && texSrc.includes('dFdx(tbGeoN)')
       && texSrc.includes('dFdy(tbGeoN)')
-      && texSrc.includes('t.ao = clamp(1 - joint * 0.28')
+      && (texSrc.includes('t.ao = clamp(1 - joint * 0.28') || texSrc.includes('t.ao = clamp(1 - joint * 0.42'))
       && texSrc.includes('t.ao = clamp(1 - joint * 0.30'),
     'textures.ts missing Track 82B tb-macro v2 specular AA, micro-grain fade, ledge dust, base darkening, or ORM crevice AO',
   );
@@ -12066,6 +12116,7 @@ async function main() {
     await checkPass93(vite);
     await checkPass94(vite);
     await checkPass95(vite);
+    await checkPass96(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

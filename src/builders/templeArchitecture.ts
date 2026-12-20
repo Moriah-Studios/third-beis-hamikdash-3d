@@ -1129,6 +1129,17 @@ export class Kit {
         this.box(mat, x0 + i * dx + w, x0 + (i + 1) * dx - w, beam + 0.04, panel, ...clampZ(z0 + j * dz));
       }
     }
+    // Narrow stepped soffits on the gilded ribs. Keep the crossings at different depths.
+    if (mat === 'inSatin') {
+      for (let i = 1; i < nx; i++) {
+        const x = x0 + i * dx;
+        this.chamferBox(trim, x - w * 0.62, x + w * 0.62, beam - 0.12, beam + 0.02, z0, z1, 0.035);
+      }
+      for (let j = 1; j < nz; j++) {
+        const z = z0 + j * dz;
+        this.chamferBox(trim, x0, x1, beam - 0.08, beam + 0.06, z - w * 0.62, z + w * 0.62, 0.035);
+      }
+    }
     const size = Math.min(dx, dz) / 2 - w;
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
@@ -2966,7 +2977,11 @@ function buildGate(kit: Kit, gate: Gate): void {
     }
     // Paving: aisle, border bands and guardroom floors.
     const aisle: P2[] = slot && gate.inner ? [[-4.2, slot[0]], [slot[1], 4.2]] : [[-4.2, 4.2]];
-    for (const [z0, z1] of aisle) kit.box('pave', -50, 0, -0.06, 0, z0, z1);
+    // Set the sill stones flush into the paving, split at the water cut like the aisle.
+    for (const [z0, z1] of aisle) {
+      kit.box('pave', -49.2, -0.8, -0.06, 0, z0, z1);
+      for (const x of [-50, -0.8]) kit.chamferBox('limestone', x, x + 0.8, -0.06, 0, z0, z1, 0.02);
+    }
     for (const s of signs) {
       kit.box('kachal', -50, 0, -0.06, 0, ...side(s, 4.2, 5));
       kit.box('shish', -50, 0, -0.06, 0, ...side(s, 5, W));
@@ -2980,7 +2995,8 @@ function buildGate(kit: Kit, gate: Gate): void {
       kit.wall('limestone', 'x', [-50, 0], [0, 21], t(11, W), windows);
       for (const w of windows) {
         kit.splay('shish', 'x', w.a, w.y, s * W, s * 11, [0.65, 0.6], null);
-        kit.slab('shish', 'x', [w.a[0] - 0.4, w.a[1] + 0.4], [w.y[0] - 0.4, w.y[0]], [s * W, s * (W + 0.35)]);
+        kit.mould('shish', 'x', [w.a[0] - 0.4, w.a[1] + 0.4], s * W, s, w.y[0] - 0.4,
+          [[-0.04, 0], [0.24, 0], [0.32, 0.14], [0.42, 0.1], [0.46, 0.14], [0.46, 0.3], [-0.04, 0.4]]);
         kit.mould('shish', 'x', [w.a[0] - 0.5, w.a[1] + 0.5], s * W, s, w.y[1], cornice(0.8, 0.5));
       }
       for (const [a, b] of piers) {
@@ -3000,6 +3016,7 @@ function buildGate(kit: Kit, gate: Gate): void {
         }
         kit.quad('cedar', [[a, 9.98, s * 6.2], [b, 9.98, s * 6.2], [b, 9.98, s * 11], [a, 9.98, s * 11]], [c, 5, s * 8]);
         // Blind window above each guardroom.
+        kit.chamferSlab('shish', 'x', [c - 2.08, c + 2.08], [9.98, 10.2], t(5.04, 5.3), 0.04);
         kit.slab('kachal', 'x', [c - 1.5, c + 1.5], [10.2, 13.2], [inner, inner - s * 0.12]);
         for (const [u0, u1, v0, v1] of [[c - 1.9, c + 1.9, 9.8, 10.2], [c - 1.9, c + 1.9, 13.2, 13.6], [c - 1.9, c - 1.5, 10.2, 13.2], [c + 1.5, c + 1.9, 10.2, 13.2]] as const) {
           kit.slab('shish', 'x', [u0, u1], [v0, v1], [inner, inner - s * 0.26]);
@@ -3008,6 +3025,11 @@ function buildGate(kit: Kit, gate: Gate): void {
       // Palms on the piers (timorim).
       for (const x of [-14.5, -25.5, -36.5, -45.5]) {
         kit.pilaster('shish', 'x', x, 3, [0, 14.3], inner, -s, 0.18, metal);
+        // Project just past the continuous plinth, retaining the ten-amah clear aisle.
+        kit.quiet(() => {
+          kit.mould('limestone', 'x', [x - 1.9, x + 1.9], inner, -s, 0, plinth(1.28, 0.49));
+          kit.mould('limestone', 'x', [x - 1.94, x + 1.94], inner, -s, 13.56, cornice(0.74, 0.46));
+        });
         kit.put('palm', [x, 1.3, s * (face - 0.12)], { ry: look('x', -s), s: [0.62, 1.12, 1] });
       }
       // Impost, upper wall and the cornice under the ceiling.
@@ -3042,7 +3064,7 @@ function buildGate(kit: Kit, gate: Gate): void {
       kit.plate('limestone', 'z', head, [x0, x1]);
       if (x0 < -2 && x0 > -49) kit.archivolt('shish', 'z', 0, 15.2, 5, 0.5, [x0 - 0.12, x1 + 0.12], null);
     }
-    kit.coffers('cedar', metal, [-50, 0, -face, face], 20.35, 21.2, 18, 4, 0.6);
+    kit.coffers('limestone', metal, [-50, 0, -face, face], 20.35, 20.98, 18, 4, 0.6);
 
     // The two fronts.
     for (const [x, out] of [[0, 1], [-50, -1]] as const) {
@@ -3615,7 +3637,11 @@ function buildPlinthAndStairs(kit: Kit): void {
         const t = side(s, 12, 14.3);
         kit.box('wave', x0, x1, LEVELS.inner, h - 0.35, ...t);
         kit.ring('shish', [x0, x1, ...t], h - 0.35, [[-0.05, 0], [0.14, 0.08], [0.14, 0.3], [0.05, 0.35], [-0.05, 0.35]]);
-        kit.chamferBox('shish', x0, x1, h - 0.35, h, ...t, 0.06);
+        // Joint the coping by tread, retaining the stage height beneath each bowl.
+        const joints = [x0, ...ULAM.stairs.map(({ x }) => x[0]).reverse().filter(x => x > x0 && x < x1), x1];
+        for (let i = 1; i < joints.length; i++) {
+          kit.chamferBox('shish', joints[i - 1]!, joints[i]!, h - 0.35, h, ...t, 0.06);
+        }
         kit.put('cauldron', [(x0 + x1) / 2, h - 0.03, s * 13.15], { s: 0.8 });
       }
       kit.mould('shish', 'x', [head.x[0], foot.x[1] + 0.6], s * 14.3, s, LEVELS.inner, plinth(0.8, 0.2));
@@ -3632,8 +3658,10 @@ export function buildUlamSteps(kit: Kit): void {
     const widths: P2[] = [[z[0], STAIR_SLOT[0] - STRING_WIDTH / 2], [STAIR_SLOT[1] + STRING_WIDTH / 2, z[1]]];
     for (const [z0, z1] of widths) {
       kit.box('shish', x[0], x[1] - 0.12, y[0], y[1] - 0.17, z0, z1);
+      // Leave a narrow shadow line under the lip, clear of the channel strings.
+      kit.box('shish', x[1] - 0.13, x[1] - 0.04, y[1] - 0.28, y[1] - 0.21, z0 + 0.02, z1 - 0.02);
       // 45-degree chamfered step nosings catch crisp sunlit highlights along both tread fronts and stream-slot ends.
-      kit.chamferBox('shish', x[0], x[1] + 0.04, y[1] - 0.17, y[1], z0, z1, 0.055);
+      kit.chamferBox('shish', x[0], x[1] + 0.035, y[1] - 0.17, y[1], z0, z1, 0.035);
     }
   }
 }
@@ -3943,7 +3971,7 @@ function doorFrame(kit: Kit, x: number, out: number, width: number): void {
   const at = (z: number, y: number, deep: number): P3 => [x + out * deep * width, y, z];
   const ry = look('z', out);
   for (const s of signs) {
-    kit.slab('inGold', 'z', side(s, half - 0.02, half + width), [sill, foot - 0.16], [x, x + out * width * 0.32]);
+    kit.mould('inGold', 'z', side(s, half, half + width), x, out, sill, plinth(foot - sill - 0.16, width * 0.36));
     kit.slab('inGold', 'z', side(s, half - 0.02, half + width), [foot - 0.16, foot], [x, x + out * width * 0.37]);
     // A block with an open flower closes each corner.
     const c = width / 2;
@@ -4421,7 +4449,9 @@ function buildHeichal(kit: Kit): void {
     }
     for (const x of posts) kit.pilaster('inGold', 'x', x, 1.15, [FLOOR + 1.3, FLOOR + 37.2], face, -s, 0.4);
   }
+  for (const s of signs) kit.mould('inGold', 'z', side(s, 5.9, 10), x1, -1, FLOOR, plinth(1.4, 0.34));
   for (const s of signs) kit.mould('inGold', 'z', side(s, 5.95, 10), x1, -1, FLOOR + 24 - 0.3, fillet(0.6, 0.24));
+  kit.ring('inGold', rect, FLOOR + 37.2 - 0.26, inwards(fillet(0.26, 0.32)));
   kit.ring('inGold', rect, FLOOR + 37.2, inwards(cornice(2.1, 1.1)));
   // Cedar beams and boards, all overlaid with gold (I Melachim 6:15, 22): satin in the hollows, burnished on the trim.
   kit.roof(() => kit.about('pure_gold_relief', () => kit.coffers('inSatin', 'inGold', rect, FLOOR + 39.2, FLOOR + 40.55, 10, 5, 0.8)));
@@ -4444,6 +4474,16 @@ function buildDevir(kit: Kit): void {
   kit.roof(() => kit.box('inRelief', p0, p1, FLOOR + 20, FLOOR + 40.6, -10.3, 10.3, registers));
   kit.box('inGold', p0, p1, FLOOR - 0.6, FLOOR, -gap, gap);
   devirDoors(kit, p1, gap - 0.04);
+  // The deepest curtain folds leave 0.08 amah east of p1. The leaves fold west of it.
+  for (const [offset, width, depth] of [[0, 0.22, 0.035], [0.22, 0.36, 0.05], [0.58, 0.14, 0.07]] as const) {
+    const edge = gap + offset;
+    const head = FLOOR + 20 + offset;
+    for (const s of signs) {
+      kit.chamferSlab('inGold', 'z', side(s, edge, edge + width), [FLOOR, head], [p1, p1 + depth], 0.025);
+    }
+    kit.chamferSlab('inGold', 'z', [-edge - width, edge + width], [head, head + width], [p1, p1 + depth], 0.025);
+  }
+  for (const s of signs) kit.mould('inGold', 'z', side(s, gap + 0.72, 10), p1, 1, FLOOR, plinth(1.4, 0.07));
 
   goldFloor(kit, rect);
   // The same registers as in the Heichal, and here the carved one is gold too: "He overlaid it with pure gold" (I Melachim 6:20).
@@ -4459,6 +4499,7 @@ function buildDevir(kit: Kit): void {
     for (const a of posts) kit.pilaster('inGold', axis, middle + a, 1, [FLOOR + 1.2, FLOOR + 17.6], face, out, 0.26);
     carvedRegister(kit, axis, posts.map((a): P2 => [middle + a, Math.abs(a) < 5 ? 1.18 : 0]), [CARVED[0] + 0.3, FLOOR + 17.5], face, out, 0.18, 'inGold');
   }
+  kit.ring('inGold', rect, FLOOR + 17.6 - 0.26, inwards(fillet(0.26, 0.32)));
   kit.ring('inGold', rect, FLOOR + 17.6, inwards(cornice(1.6, 0.8)));
   kit.roof(() => kit.coffers('inSatin', 'inGold', rect, FLOOR + 19.15, ceiling - 0.02, 8, 8, 0.5));
 
