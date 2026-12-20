@@ -37,7 +37,7 @@ import type { HarHabayisLifeController } from './builders/harHabayisLife';
 import type { AvodahSequenceController } from './builders/avodahSequences';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { MatmoniyosController } from './builders/matmoniyosCutaway';
-import type { SanctuaryCutawayController } from './builders/sanctuaryCutaway';
+import type { CutawayTab, SanctuaryCutawayController } from './builders/sanctuaryCutaway';
 import type { InspectableKliId, KeilimInspectorStage } from './builders/keilimInspector';
 import type { KeilimInspectorUi } from './ui/keilimInspectorUi';
 import type { MeasureRuler } from './ui/measureRuler';
@@ -315,12 +315,20 @@ function point(name: string): [number, number, number] | null {
   return values.length === 3 && values.every(Number.isFinite) ? (values as [number, number, number]) : null;
 }
 
+const SHITTAH_PRESET_ALIASES: Readonly<Record<string, string>> = {
+  ramchal: 'ramchal_mishkanei_elyon',
+  rashi: 'rashi_middos',
+  gra: 'gra_chazon_ish',
+  tyt: 'tosefos_yom_tov',
+};
+
 /** A preset id, single choices such as `keveshDirection:east`, or a preset followed by choices. What it does not know, it skips. */
 function readShittah(text: string): Partial<ShittahOptions> {
   const chosen: Record<string, unknown> = {};
   for (const part of text.split(',')) {
     const [key, value] = part.split(':');
-    const preset = SHITTAH_PRESETS.find(({ id }) => id === key);
+    const resolvedKey = (key !== undefined && SHITTAH_PRESET_ALIASES[key]) || key;
+    const preset = SHITTAH_PRESETS.find(({ id }) => id === resolvedKey);
     const control = SHITTAH_CONTROLS.find((c) => c.key === key);
     if (key === 'default') Object.assign(chosen, DEFAULT_SHITTAH);
     else if (preset) Object.assign(chosen, preset.options);
@@ -467,6 +475,18 @@ let launchStartOption: ((id: LoaderChoice) => void) | null = null;
 let syncLoaderLanguage: ((next: Lang) => void) | null = null;
 let loaderFeaturedPromo: FeaturedStoryPromo | null = null;
 
+function parseCutawayParam(raw: string | null): { on: boolean; tab: CutawayTab | null } {
+  if (!raw) return { on: false, tab: null };
+  const value = raw.trim().toLowerCase();
+  if (value === '1') return { on: true, tab: null };
+  if (value === 'stack' || value === 'traksin' || value === 'entries' || value === 'huldah') {
+    return { on: true, tab: value };
+  }
+  if (value === 'chuldah') return { on: true, tab: 'huldah' };
+  return { on: false, tab: null };
+}
+const initialCutaway = parseCutawayParam(params.get('cutaway'));
+
 const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || startHud === 'hidden'
   || filmRequested
@@ -480,7 +500,7 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || params.has('inspect')
   || params.has('keilim')
   || params.has('story')
-  || params.get('cutaway') === '1'
+  || initialCutaway.on
   || params.get('matmoniyos') === '1';
 
 /** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
@@ -1592,7 +1612,8 @@ async function boot(): Promise<Temple> {
   let matmoniyosBounds: UndergroundBounds | undefined;
   /** The view from which the vault was opened, in amos. Closing the vault returns to it. */
   let beforeMatmoniyos: { pos: Vec3; target: Vec3; fov: number | undefined } | undefined;
-  let cutawayOn = params.get('cutaway') === '1';
+  let cutawayOn = initialCutaway.on;
+  let cutawayTab: CutawayTab | null = initialCutaway.tab;
   let rishonBroadWall = params.get('broadWall') === '1';
   let cutaway: SanctuaryCutawayController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
@@ -1808,7 +1829,9 @@ async function boot(): Promise<Temple> {
       ctrl.setLanguage(lang);
       ctrl.setAmahStandard(shittah.amahStandard);
       ctrl.setHudHidden?.(hud.mode === 'hidden');
-      ctrl.setActive(cutawayOn, era, [temples], shittah.evenHashtiyah);
+      const requestedTab = cutawayTab;
+      cutawayTab = null;
+      ctrl.setActive(cutawayOn, era, [temples], shittah.evenHashtiyah, requestedTab ?? undefined);
       engine.visibility.invalidateShadows();
       if (cutawayOn && !vr?.isPresenting) {
         film.pause();
@@ -1827,7 +1850,7 @@ async function boot(): Promise<Temple> {
       if (deterministic) draw(true);
     },
   );
-  const setSanctuaryCutaway = (on: boolean): void => {
+  const setSanctuaryCutaway = (on: boolean, initialTab?: CutawayTab): void => {
     if (on && !cutawayOn && !vr?.isPresenting) {
       const { position, target } = film.view;
       cutawayPrevCam = {
@@ -1836,6 +1859,8 @@ async function boot(): Promise<Temple> {
         fov: engine.camera.fov,
       };
     }
+    if (on && initialTab !== undefined) cutawayTab = initialTab;
+    else if (!on) cutawayTab = null;
     cutawayOn = on;
     engine.visibility.setCutaway(on);
     film.setCutaway(on);
@@ -2495,7 +2520,8 @@ async function boot(): Promise<Temple> {
                 }
               } else if (mode === 'story') {
                 film.setWalking(false);
-                film.flyTo(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
+                if (deterministic) film.setCamera(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
+                else film.flyTo(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
               } else if (repositionWalker || !film.walking) {
                 film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
                   instant: true,
@@ -2505,22 +2531,28 @@ async function boot(): Promise<Temple> {
                 film.setWalkPerspective(mode);
               }
               if (vr?.isPresenting) syncPlaythroughVrFrame(0);
-              else syncPlaythroughFrame(0);
+              else {
+                syncPlaythroughFrame(0);
+                if (deterministic) draw(true);
+              }
               hud.sync();
             },
             setWalkPerspective(perspective) {
               film.setWalkPerspective(perspective);
               syncPlaythroughFrame(0);
+              if (deterministic) draw(true);
               hud.sync();
             },
             setOverheadAngle(preset) {
               film.setOverheadAngle(preset);
               syncPlaythroughFrame(0);
+              if (deterministic) draw(true);
               hud.sync();
             },
             nudgeWalkAngle(dYaw, dPitch) {
               film.nudgeWalkAngle(dYaw, dPitch);
               syncPlaythroughFrame(0);
+              if (deterministic) draw(true);
               hud.sync();
             },
             startAutoWalk(waypoints, stopRadius, onArrive) {
@@ -3201,7 +3233,10 @@ async function boot(): Promise<Temple> {
     }
     query.set('q', engine.quality);
     if (realismMode !== DEFAULT_AVODAH_REALISM) query.set('realism', realismMode);
-    if (cutawayOn) query.set('cutaway', '1');
+    if (cutawayOn) {
+      const tab = cutaway?.getTab?.() ?? cutawayTab;
+      query.set('cutaway', tab ?? '1');
+    }
     if (matmoniyosOn) query.set('matmoniyos', '1');
     if (keilimUi?.active && keilimStage?.currentId) {
       query.set('inspect', keilimStage.currentId);
@@ -4113,7 +4148,7 @@ async function boot(): Promise<Temple> {
   // Resolve both exclusions before the first request for the people on the Mount.
   if (existingPlatformOn) syncExistingPlatform(true);
   if (matmoniyosOn) syncMatmoniyos(true);
-  if (cutawayOn) setSanctuaryCutaway(true);
+  if (cutawayOn) setSanctuaryCutaway(true, initialCutaway.tab ?? undefined);
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));

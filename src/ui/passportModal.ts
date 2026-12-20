@@ -65,6 +65,9 @@ export interface PassportModalController {
 // Bilingual Copy: [English, Pure Hebrew (ZERO Latin characters)]
 // ---------------------------------------------------------------------------
 
+const CHECK_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>';
+const STAR_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z"/></svg>';
+
 const WORDS = {
   kicker: ['Sefer Masa’os · Learning Passport', 'ספר מסעות · דרכון למידה'],
   title: ['Learning Passport & Offline Classroom', 'ספר מסעות והכנה לכיתה לא־מקוונת'],
@@ -550,7 +553,7 @@ export function createPassportModal(
           return `
             <li>
               <div class="pp-item-btn is-static ${done ? 'is-done' : ''}" title="${esc(label)}">
-                <span class="pp-check" aria-hidden="true">${done ? '✓' : ''}</span>
+                <span class="pp-check" aria-hidden="true">${done ? CHECK_SVG : ''}</span>
                 <span class="pp-item-text">${esc(label)}</span>
               </div>
             </li>
@@ -566,7 +569,7 @@ export function createPassportModal(
               aria-label="${esc(`${label} — ${statusHint} — ${w(lang, 'jumpHint')}`)}"
               title="${esc(label)}"
             >
-              <span class="pp-check" aria-hidden="true">${done ? '✓' : ''}</span>
+              <span class="pp-check" aria-hidden="true">${done ? CHECK_SVG : ''}</span>
               <span class="pp-item-text">${esc(label)}</span>
               <span class="pp-item-go" aria-hidden="true">${arrow}</span>
             </button>
@@ -608,7 +611,7 @@ export function createPassportModal(
     const badgesHtml =
       passportState.mitzvahBadges.length > 0
         ? `<div class="pp-badge-wrap">${passportState.mitzvahBadges
-            .map((badge) => `<span class="pp-badge-chip">✦ ${esc(localizeBadge(badge, lang))}</span>`)
+            .map((badge) => `<span class="pp-badge-chip">${STAR_SVG}${esc(localizeBadge(badge, lang))}</span>`)
             .join('')}</div>`
         : `<p class="pp-empty">${esc(w(lang, 'badgesEmpty'))}</p>`;
 
@@ -618,7 +621,7 @@ export function createPassportModal(
             .map(
               (entry) => `
                 <li class="pp-shiur-row">
-                  <span class="pp-shiur-title">${esc(entry.title)}</span>
+                  <span class="pp-shiur-title">${esc((lang === 'he' ? entry.titleHe : entry.titleEn) ?? entry.title)}</span>
                   <span class="pp-shiur-meta">
                     ${entry.total > 0 ? `<span class="pp-shiur-score">${formatRatio(entry.score, entry.total)}</span>` : ''}
                     <span>${esc(formatShortDate(entry.dateIso, lang))}</span>
@@ -642,7 +645,7 @@ export function createPassportModal(
         <header class="pp-head">
           <div class="pp-head-titles">
             <p class="pp-kicker">${esc(w(lang, 'kicker'))}</p>
-            <h2 tabindex="-1" id="${uid}-title">${esc(w(lang, 'title'))}</h2>
+            <h2 tabindex="-1" id="${uid}-title">${esc(w(lang, 'title')).replace('לא־מקוונת', '<span class="pp-nowrap">לא־מקוונת</span>')}</h2>
             <p id="${uid}-sub" class="pp-subtitle">${esc(w(lang, 'subtitle'))}</p>
           </div>
           <button

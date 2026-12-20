@@ -27,6 +27,8 @@ export interface ShiurCompletionEntry {
   /** The id of a built-in Shiur, or `link:<hash>` for one that came from a link. */
   readonly id: string;
   readonly title: string;
+  readonly titleEn?: string;
+  readonly titleHe?: string;
   readonly score: number;
   readonly total: number;
   readonly dateIso: string;
@@ -319,12 +321,22 @@ function sanitizeShiurim(raw: unknown): ShiurCompletionEntry[] {
     const rec = item as Record<string, unknown>;
     const id = shortText(rec.id, MAX_SHIUR_ID);
     const title = shortText(rec.title, MAX_SHIUR_TITLE);
+    const titleEn = shortText(rec.titleEn, MAX_SHIUR_TITLE);
+    const titleHe = shortText(rec.titleHe, MAX_SHIUR_TITLE);
     const score = typeof rec.score === 'number' && Number.isFinite(rec.score) ? Math.max(0, Math.round(rec.score)) : 0;
     const total = typeof rec.total === 'number' && Number.isFinite(rec.total) ? Math.max(0, Math.round(rec.total)) : 0;
     const dateIso = shiurDate(rec.dateIso);
     if (!id || !title || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, title, score: total > 0 ? Math.min(score, total) : score, total, dateIso });
+    out.push({
+      id,
+      title,
+      ...(titleEn ? { titleEn } : {}),
+      ...(titleHe ? { titleHe } : {}),
+      score: total > 0 ? Math.min(score, total) : score,
+      total,
+      dateIso,
+    });
   }
   return capShiurim(out);
 }
@@ -571,6 +583,8 @@ export function recordSourceRead(sourceId: string): boolean {
 export function recordShiurCompleted(entry: ShiurCompletionEntry): boolean {
   const id = shortText(entry.id, MAX_SHIUR_ID);
   const title = shortText(entry.title, MAX_SHIUR_TITLE);
+  const titleEn = shortText(entry.titleEn, MAX_SHIUR_TITLE);
+  const titleHe = shortText(entry.titleHe, MAX_SHIUR_TITLE);
   if (!id || !title) return false;
 
   const total = Math.max(0, Math.round(Number.isFinite(entry.total) ? entry.total : 0));
@@ -583,15 +597,27 @@ export function recordShiurCompleted(entry: ShiurCompletionEntry): boolean {
     const prev = state.shiurimCompleted[existingIdx]!;
     const bestScore = Math.max(prev.score, score);
     const bestTotal = Math.max(prev.total, total);
+    const nextTitleEn = titleEn || prev.titleEn;
+    const nextTitleHe = titleHe || prev.titleHe;
     state.shiurimCompleted[existingIdx] = {
       id,
       title,
+      ...(nextTitleEn ? { titleEn: nextTitleEn } : {}),
+      ...(nextTitleHe ? { titleHe: nextTitleHe } : {}),
       score: bestTotal > 0 ? Math.min(bestScore, bestTotal) : bestScore,
       total: bestTotal,
       dateIso,
     };
   } else {
-    state.shiurimCompleted.push({ id, title, score, total, dateIso });
+    state.shiurimCompleted.push({
+      id,
+      title,
+      ...(titleEn ? { titleEn } : {}),
+      ...(titleHe ? { titleHe } : {}),
+      score,
+      total,
+      dateIso,
+    });
     capShiurim(state.shiurimCompleted);
   }
 

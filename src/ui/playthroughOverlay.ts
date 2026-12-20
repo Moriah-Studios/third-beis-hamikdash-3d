@@ -140,22 +140,38 @@ export interface PlaythroughController {
 const ROT_LEFT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M4.5 5.5A5 5 0 1 1 3.4 9.6"/><polyline points="4.5 2.5 4.5 5.8 7.8 5.8"/></svg>';
 const ROT_RIGHT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M11.5 5.5A5 5 0 1 0 12.6 9.6"/><polyline points="11.5 2.5 11.5 5.8 8.2 5.8"/></svg>';
 const CHECK_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>';
+const TARGET_DOT_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex:none"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>';
+const navArrowSvg = (deg: number): string =>
+  `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate(${deg}deg);flex:none"><line x1="8" y1="13" x2="8" y2="3.5"/><polyline points="4 7.5 8 3 12 7.5"/></svg>`;
+const HE_PREP_END = /(?:^|\s)(עם|אל|את|על)$/;
+const formatInteractHe = (verb: string, name: string): string => {
+  const v = verb.trim();
+  const n = name.trim();
+  if (!n) return v;
+  return HE_PREP_END.test(v) ? `${v} ${n}` : `${v}: ${n}`;
+};
 
 function esc(s: string): string {
   return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-function relativeArrow(playerAmos: Vec3, yaw: number, targetAmos: Vec3): { arrow: string; distM: number } {
+const dirWord = (angleDeg: number, isHe: boolean): string => {
+  const a = ((angleDeg % 360) + 540) % 360 - 180;
+  if (Math.abs(a) < 30) return isHe ? 'ישר לפנים' : 'ahead';
+  if (Math.abs(a) > 150) return isHe ? 'מאחור' : 'behind';
+  if (a > 0) return a < 110 ? (isHe ? 'מימין' : 'to the right') : (isHe ? 'אחורנית לימין' : 'back right');
+  return a > -110 ? (isHe ? 'משמאל' : 'to the left') : (isHe ? 'אחורנית לשמאל' : 'back left');
+};
+
+function relativeArrow(playerAmos: Vec3, yaw: number, targetAmos: Vec3): { arrived: boolean; angleDeg: number; distM: number } {
   const dx = targetAmos[0] - playerAmos[0];
   const dz = targetAmos[2] - playerAmos[2];
   const distM = Math.max(0, Math.round(Math.hypot(dx, dz) * 0.48));
-  if (distM <= 2) return { arrow: '◉', distM };
+  if (distM <= 2) return { arrived: true, angleDeg: 0, distM };
   const fwd = dx * -Math.sin(yaw) + dz * -Math.cos(yaw);
   const right = dx * Math.cos(yaw) + dz * -Math.sin(yaw);
   const ang = Math.atan2(right, fwd);
-  const oct = Math.round(ang / (Math.PI / 4));
-  const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'] as const;
-  return { arrow: arrows[((oct % 8) + 8) % 8]!, distM };
+  return { arrived: false, angleDeg: Math.round((ang * 180) / Math.PI), distM };
 }
 
 const isTouchDevice = (): boolean =>
@@ -295,7 +311,8 @@ export function createPlaythroughOverlay(
   let toastTimer = 0;
   let compassDistEl: HTMLElement | null = null;
   let compassAutoBtn: HTMLButtonElement | null = null;
-  let lastDistText = '';
+  let lastDistKey = '';
+  let lastDistHtml = '';
   let lastPillText = '';
 
   const showToast = (msg: string): void => {
@@ -459,7 +476,7 @@ export function createPlaythroughOverlay(
           <select class="pt-era-select" data-pt-era aria-label="${isHe ? 'בחר תקופה' : 'Choose Era'}">${eraOptions}</select>
         </div>
         <div class="pt-compass-mid">
-          <span class="pt-compass-dist" data-pt-dist>${esc(lastDistText || (isHe ? '● קרוב' : '● Nearby'))}</span>
+          <span class="pt-compass-dist" data-pt-dist>${lastDistHtml || `${TARGET_DOT_SVG}<span>${esc(isHe ? 'קרוב' : 'Nearby')}</span>`}</span>
           <span class="pt-compass-obj">${esc(stepLabel)}</span>
         </div>
         <div class="pt-compass-right">
@@ -873,7 +890,8 @@ export function createPlaythroughOverlay(
     badges.length = 0;
     props.clear();
     isAutoWalking = false;
-    lastDistText = '';
+    lastDistKey = '';
+    lastDistHtml = '';
     lastPillText = '';
     nearestTarget = null;
     enterStep(0, true);
@@ -941,7 +959,8 @@ export function createPlaythroughOverlay(
     nearestTarget = null;
     lastStationPos = null;
     lastPillText = '';
-    lastDistText = '';
+    lastDistKey = '';
+    lastDistHtml = '';
     host.cancelAutoWalk();
     openBystander = null;
     inspectedLandmark = null;
@@ -1045,10 +1064,11 @@ export function createPlaythroughOverlay(
       const interactMeta = current().interaction;
       const st = lastStationPos;
       if (st) {
-        const { arrow, distM } = relativeArrow(lastFeet, lastYaw, st);
+        const { arrived, angleDeg, distM } = relativeArrow(lastFeet, lastYaw, st);
+        const dir = arrived ? (isHe ? 'כאן' : 'right here') : `${dirWord(angleDeg, isHe)}, ${isHe ? `כ־${distM} מ׳` : `~${distM} m away`}`;
         showToast(isHe
-          ? `היעד הבא: ${interactMeta.actorName.he} (${arrow} כ־${distM} מ׳) — לחץ ״הלך ליעד״ להובלה!`
-          : `Next stop: ${interactMeta.actorName.en} (${arrow} ~${distM} m away) — follow the golden dots or click Walk There!`);
+          ? `היעד הבא: ${interactMeta.actorName.he} (${dir}) — לחץ ״הלך ליעד״ להובלה!`
+          : `Next stop: ${interactMeta.actorName.en} (${dir}) — follow the golden dots or click Walk There!`);
       }
     }
   };
@@ -1085,13 +1105,16 @@ export function createPlaythroughOverlay(
     }
 
     if (compassDistEl && stationPos && !completed) {
-      const { arrow, distM } = relativeArrow(feetAmos, yaw, stationPos);
-      const nextText = distM <= 3
-        ? (lang === 'he' ? '◉ הגעת!' : '◉ Arrived!')
-        : (lang === 'he' ? `${arrow} ${distM} מ׳` : `${arrow} ${distM} m`);
-      if (nextText !== lastDistText) {
-        lastDistText = nextText;
-        compassDistEl.textContent = nextText;
+      const { arrived, angleDeg, distM } = relativeArrow(feetAmos, yaw, stationPos);
+      const isArrived = arrived || distM <= 3;
+      const distKey = `${lang}:${isArrived ? 'arrived' : `${angleDeg}:${distM}`}`;
+      if (distKey !== lastDistKey) {
+        lastDistKey = distKey;
+        const html = isArrived
+          ? `${TARGET_DOT_SVG}<span>${esc(lang === 'he' ? 'הגעת!' : 'Arrived!')}</span>`
+          : `${navArrowSvg(angleDeg)}<span>${esc(lang === 'he' ? `${distM} מ׳` : `${distM} m`)}</span>`;
+        lastDistHtml = html;
+        compassDistEl.innerHTML = html;
       }
     }
 
@@ -1100,7 +1123,7 @@ export function createPlaythroughOverlay(
     if (showPill && nearest) {
       const { info } = nearest;
       const pillText = lang === 'he'
-        ? `• ${info.verb.he} — ${info.name.he}`
+        ? `• ${formatInteractHe(info.verb.he, info.name.he)}`
         : (isTouchDevice() ? `• ${info.verb.en} — ${info.name.en}` : `[E] ${info.verb.en} — ${info.name.en}`);
       if (pillText !== lastPillText) {
         lastPillText = pillText;
@@ -1394,8 +1417,8 @@ export function createPlaythroughOverlay(
     const availableEras = meta.availableEras.map((e) => ({ id: e, label: ERA_SHORT_LABELS[e][lang] }));
     const distInfo = lastStationPos ? relativeArrow(lastFeet, 0, lastStationPos) : null;
     const distText = distInfo
-      ? (distInfo.distM <= 3 ? (isHe ? '◉ הגעת!' : '◉ Arrived!') : (isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`))
-      : (isHe ? '● קרוב' : '● Nearby');
+      ? (distInfo.arrived || distInfo.distM <= 3 ? (isHe ? 'הגעת!' : 'Arrived!') : (isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`))
+      : (isHe ? 'קרוב' : 'Nearby');
     const title = current().title[lang];
 
     let panelMode: VRPlaythroughView['panelMode'] = 'objective';
@@ -1564,7 +1587,9 @@ export function createPlaythroughOverlay(
       if (nearestTarget) {
         buttons.push({
           action: 'interact_nearest',
-          label: `${nearestTarget.info.verb[lang]} — ${nearestTarget.info.name[lang]}`,
+          label: isHe
+            ? formatInteractHe(nearestTarget.info.verb.he, nearestTarget.info.name.he)
+            : `${nearestTarget.info.verb.en} — ${nearestTarget.info.name.en}`,
           accent: 'gold',
         });
       }
@@ -1665,7 +1690,8 @@ export function createPlaythroughOverlay(
     close,
     setLanguage(next: Lang) {
       lang = next;
-      lastDistText = '';
+      lastDistKey = '';
+      lastDistHtml = '';
       lastPillText = '';
       if (spec) renderAll();
     },

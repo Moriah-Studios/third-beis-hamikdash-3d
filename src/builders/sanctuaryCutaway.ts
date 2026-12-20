@@ -35,9 +35,11 @@ export interface SanctuaryCutawayCallbacks {
 
 export interface SanctuaryCutawayController {
   readonly group: THREE.Group;
-  setActive(on: boolean, era: TempleEraId, roots: readonly THREE.Object3D[], evenHashtiyah?: ShittahOptions['evenHashtiyah']): void;
+  setActive(on: boolean, era: TempleEraId, roots: readonly THREE.Object3D[], evenHashtiyah?: ShittahOptions['evenHashtiyah'], initialTab?: CutawayTab): void;
   setEra(era: TempleEraId, roots: readonly THREE.Object3D[], evenHashtiyah?: ShittahOptions['evenHashtiyah']): void;
   setEvenHashtiyah?(reading: ShittahOptions['evenHashtiyah']): void;
+  getTab?(): CutawayTab;
+  setTab?(tab: CutawayTab): void;
   setHudHidden?(hidden: boolean): void;
   setLanguage(lang: Lang): void;
   setAmahStandard(id: AmahStandardId): void;
@@ -772,14 +774,16 @@ export function createSanctuaryCutaway(
 
   return {
     group,
-    setActive(on, era, roots, reading) {
+    setActive(on, era, roots, reading, initialTab) {
       if (disposed) return;
       const wasActive = active;
       if (on && !active) {
         minimized = window.matchMedia('(max-height: 500px)').matches;
-        currentTab = defaultTabForEra(era);
+        currentTab = initialTab ?? defaultTabForEra(era);
         const focused = document.activeElement;
         returnFocus = focused instanceof HTMLElement && focused !== document.body && !card.contains(focused) ? focused : null;
+      } else if (on && initialTab) {
+        currentTab = initialTab;
       }
       active = on;
       group.visible = on;
@@ -817,6 +821,17 @@ export function createSanctuaryCutaway(
       if (!active || !builtEra) { builtEvenHashtiyah = reading; return; }
       rebuildPath(builtEra, reading);
       syncSection();
+    },
+    getTab() {
+      return currentTab;
+    },
+    setTab(tab) {
+      if (disposed) return;
+      currentTab = tab;
+      if (active) {
+        syncSection();
+        renderCard();
+      }
     },
     setLanguage(lang) {
       if (currentLang === lang) return;

@@ -2318,7 +2318,7 @@ body.pt-active .hud-live-day {
   top: calc(max(10px, env(safe-area-inset-top)) + 54px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(960px, calc(100vw - 24px));
+  width: min(1080px, calc(100vw - 24px));
   padding: 7px 11px 6px;
   border: 1px solid rgba(212, 175, 55, 0.42);
   border-radius: 6px;
@@ -2350,6 +2350,9 @@ body.pt-active .hud-live-day {
 }
 .pt-compass-dist {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(212, 175, 55, 0.18);
@@ -3037,6 +3040,37 @@ body.has-story-theater .hud-live-day {
     border-radius: 12px;
   }
 
+}
+
+@media (max-width: 540px) {
+  .pt-compass {
+    padding: 5px 8px;
+    gap: 3px;
+  }
+  .pt-compass-row { gap: 3px 5px; }
+  .pt-compass-left { gap: 4px; }
+  .pt-compass-mid { gap: 5px; }
+  .pt-compass-dist { padding: 1px 6px; font-size: 0.68rem; }
+  .pt-compass-obj { font-size: 0.72rem; }
+  :lang(he) .pt-compass-obj { font-size: 0.8rem; }
+  .pt-era-select {
+    max-width: 112px;
+    min-height: 28px;
+    padding: 2px 6px;
+    font-size: 0.68rem;
+  }
+  .pt-mode-btn,
+  .pt-compass .pt-mini-btn {
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: 0.66rem;
+  }
+  :lang(he) .pt-mode-btn,
+  :lang(he) .pt-compass .pt-mini-btn {
+    font-size: 0.72rem;
+    padding: 3px 6px;
+  }
+  .pt-compass-sub { padding-top: 2px; }
 }
 
 /* Landscape phone Walkthrough & Story layout: single-row compass + side-docked card so the 3D scene stays wide open */
