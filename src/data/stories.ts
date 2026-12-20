@@ -277,8 +277,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 39a–b', he: 'יומא ל״ט ע״א–ע״ב' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [12, 27.5, 26], target: [-14, 21.5, 12], fov: 50 },
-          { t: 10, pos: [-2, 27.0, 22], target: [-14, 23.0, 6], fov: 48 },
+          { t: 0, pos: [18, 25.0, 35], target: [-11, 16.5, 11], fov: 56 },
+          { t: 10, pos: [12, 24.5, 31], target: [-11, 17.5, 8], fov: 54 },
         ],
       },
     ],

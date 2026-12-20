@@ -563,8 +563,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'har_habayis',
         glide: [
-          { t: 0, pos: [176, 8.2, 14], target: [200, 5.5, 0], fov: 48 },
-          { t: 10, pos: [162, 14.0, 24], target: [204, 8.0, 0], fov: 52 },
+          { t: 0, pos: [176, 8.6, 15], target: [200, 4.2, 0], fov: 52 },
+          { t: 10, pos: [162, 14.2, 24], target: [204, 6.4, 0], fov: 54 },
         ],
       },
     ],
@@ -849,7 +849,7 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Taanis 30b · Zecharyah 8:19 · Yeshayahu 66:10', he: 'תענית ל׳ ע״ב · זכריה ח׳, י״ט · ישעיהו ס״ו, י׳' },
         sourceId: 'arba_tzomos_zechariah',
         glide: [
-          { t: 0, pos: [182, 30, 52], target: [134, 4, 6], fov: 54 },
+          { t: 0, pos: [186, 33, 58], target: [138, 1.5, 10], fov: 56 },
           { t: 11, pos: [184, 44, 34], target: [60, 31, 0], fov: 54 },
         ],
       },

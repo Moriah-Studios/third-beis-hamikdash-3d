@@ -1231,6 +1231,7 @@ function ezraFoundation(s: Stage, id: string) {
     return;
   }
   if (id === 'ezra_chaggai') {
+    s.replaceFixed('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');
     const prophet = s.actor('pilgrim_herodian', 8.7, kohanim, -3, -51, -3, 'speak_joy', label('Chaggai', 'חגי הנביא'));
     const shafts = s.instances(s.own(new THREE.CylinderGeometry(0.58, 1.95, 1, 12, 1, true)), s.glow(0xffbe57, 0.105), 5);
     s.put(shafts, ezra.heichalEast + 0.8, kohanim, 0);

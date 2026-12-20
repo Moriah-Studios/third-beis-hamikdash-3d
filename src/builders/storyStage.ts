@@ -2007,19 +2007,20 @@ export function createStoryStage(): StoryStageController {
       // Quiet the ambient Shiloh Birkas Kohanim pair during Shmuel's dedication as well.
       replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
       // Chanah & Elkanah dedicate young Shmuel HaNavi to Eli HaKohen!
-      place('elder_kohen_gadol', -94.5, 0.6, -89.0, 1.4, 'bless', {
+      // Break collinear sightline laterally so Eli, young Shmuel, and Chanah separate cleanly.
+      place('elder_kohen_gadol', -94.5, 0.2, -89.0, 1.4, 'bless', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
         fixedY: 0.04,
       });
-      place('child_shmuel', -91.8, 2.2, -94.5, 0.6, 'idle', {
+      place('child_shmuel', -91.8, 1.0, -94.5, 0.2, 'idle', {
         label: { en: 'Young Shmuel HaNavi', he: 'שמואל הנער' },
         fixedY: 0.04,
       });
-      place('woman_shiloh', -89.4, 3.6, -94.5, 0.6, 'speak_joy', {
+      place('woman_shiloh', -89.8, 4.4, -94.5, 0.2, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
         fixedY: 0.04,
       });
-      place('pilgrim_biblical', -88.4, -0.8, -94.5, 0.6, 'idle', {
+      place('pilgrim_biblical', -88.4, -0.8, -94.5, 0.2, 'idle', {
         label: { en: 'Elkanah', he: 'אלקנה' },
         fixedY: 0.04,
       });
@@ -2382,12 +2383,12 @@ export function createStoryStage(): StoryStageController {
       // Leave 'lamps' intact so the real golden Menorah flames keep burning.
       replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol', 'lights');
       // Shimon HaTzaddik inside the Heichal tending the miraculous Western Lamp (Ner HaMa'aravi)!
-      const shimon = place('kohen_gadol_zahav', -97.5, 5.8, -100, 7.5, 'tend_menorah', {
+      const shimon = place('kohen_gadol_zahav', -98.0, 6.2, -100.28, 7.5, 'tend_menorah', {
         label: { en: 'Shimon HaTzaddik at the Menorah', he: 'שמעון הצדיק ליד המנורה' },
         fixedY: 22.08,
       });
       const oilCruse = new THREE.Mesh(geo.cyl(0.052, 0.072, 0.22, 10), mats.gold);
-      oilCruse.rotation.x = 0.72;
+      oilCruse.rotation.x = 1.05;
       shimon.handHold.add(oilCruse);
 
       // Soft additive translucent halo so the Ner HaMa'aravi flame & Shimon's face shine clearly.
@@ -2428,8 +2429,17 @@ export function createStoryStage(): StoryStageController {
       const outerHalo = new THREE.Mesh(geo.sphere(0.32, 14, 10), outerHaloMat);
       halo.add(innerHalo, outerHalo);
       group.add(halo);
-      const oilStream = new THREE.Mesh(geo.cyl(0.008, 0.011, 1, 6), oilStreamMat);
+      const oilSegs = 12;
+      const oilRadial = 6;
+      const oilInitCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.2, 0),
+        new THREE.Vector3(0, 0.14, 0.06),
+        new THREE.Vector3(0, 0, 0.12),
+      ]);
+      const oilStreamGeo = new THREE.TubeGeometry(oilInitCurve, oilSegs, 0.0085, oilRadial, false);
+      const oilStream = new THREE.Mesh(oilStreamGeo, oilStreamMat);
       group.add(oilStream);
+      addCleanup(() => oilStreamGeo.dispose());
       labels.push({
         id: 'ner-maaravi',
         text: { en: 'Miraculous Western Lamp', he: 'נר מערבי דולק תמיד' },
@@ -2437,24 +2447,61 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 0.72,
       });
       const _spoutWorld = new THREE.Vector3();
-      const _lampWorld = new THREE.Vector3(-100.0 * AMAH, 25.25 * AMAH, 7.5 * AMAH);
-      const _streamDir = new THREE.Vector3();
-      const _streamUp = new THREE.Vector3(0, 1, 0);
+      const _lampWorld = new THREE.Vector3(lampTargetX, lampTargetY, lampTargetZ);
+      const _p = new THREE.Vector3();
+      const _tan = new THREE.Vector3();
+      const _side = new THREE.Vector3();
+      const _binorm = new THREE.Vector3();
+      const _refUp = new THREE.Vector3(0, 1, 0);
+      const _refAlt = new THREE.Vector3(1, 0, 0);
+      const oilPosAttr = oilStreamGeo.getAttribute('position') as THREE.BufferAttribute;
       fxUpdate = (elapsed) => {
-        shimon.rightArm.rotation.x = -1.62 + Math.sin(elapsed * 1.8) * 0.08;
-        shimon.rightForearm.rotation.x = -0.34;
+        shimon.rightArm.rotation.x = -1.78 + Math.sin(elapsed * 1.8) * 0.06;
+        shimon.rightForearm.rotation.x = -0.26;
         shimon.root.updateMatrixWorld(true);
         _spoutWorld.set(0, 0.11, 0.08).applyMatrix4(oilCruse.matrixWorld);
         group.worldToLocal(_spoutWorld);
         const targetLocal = _vOff.copy(_lampWorld);
         group.worldToLocal(targetLocal);
-        _streamDir.subVectors(targetLocal, _spoutWorld);
-        const dist = _streamDir.length();
+        const dist = _spoutWorld.distanceTo(targetLocal);
         if (dist > 0.02 && dist < 1.8) {
           oilStream.visible = true;
-          oilStream.position.lerpVectors(_spoutWorld, targetLocal, 0.5);
-          oilStream.scale.set(1, dist, 1);
-          oilStream.quaternion.setFromUnitVectors(_streamUp, _streamDir.normalize());
+          const drop = _spoutWorld.y - targetLocal.y;
+          const arcLift = drop > 0.04 ? 0 : Math.max(0.08, 0.10 - drop * 0.4);
+          for (let i = 0; i <= oilSegs; i++) {
+            const u = i / oilSegs;
+            const px = THREE.MathUtils.lerp(_spoutWorld.x, targetLocal.x, u);
+            const pz = THREE.MathUtils.lerp(_spoutWorld.z, targetLocal.z, u);
+            const py = drop > 0.04
+              ? _spoutWorld.y - drop * (u * u)
+              : THREE.MathUtils.lerp(_spoutWorld.y, targetLocal.y, u) + arcLift * 4 * u * (1 - u);
+            _p.set(px, py, pz);
+            // Analytical tangent matching gravity-curved parabola
+            const tx = targetLocal.x - _spoutWorld.x;
+            const tz = targetLocal.z - _spoutWorld.z;
+            const ty = drop > 0.04
+              ? -2 * drop * u
+              : (targetLocal.y - _spoutWorld.y) + arcLift * 4 * (1 - 2 * u);
+            _tan.set(tx, ty, tz).normalize();
+            const ref = Math.abs(_tan.y) > 0.92 ? _refAlt : _refUp;
+            _side.crossVectors(_tan, ref).normalize();
+            _binorm.crossVectors(_side, _tan).normalize();
+            const radius = THREE.MathUtils.lerp(0.011, 0.0065, u);
+            for (let j = 0; j <= oilRadial; j++) {
+              const ang = (j / oilRadial) * Math.PI * 2;
+              const ca = Math.cos(ang) * radius;
+              const sa = Math.sin(ang) * radius;
+              const idx = i * (oilRadial + 1) + j;
+              oilPosAttr.setXYZ(
+                idx,
+                _p.x + _side.x * ca + _binorm.x * sa,
+                _p.y + _side.y * ca + _binorm.y * sa,
+                _p.z + _side.z * ca + _binorm.z * sa,
+              );
+            }
+          }
+          oilPosAttr.needsUpdate = true;
+          oilStreamGeo.computeBoundingSphere();
         } else {
           oilStream.visible = false;
         }
@@ -2468,7 +2515,8 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'shimon_fire') {
       // Kohanim carrying just two logs up the Mizbeach ramp + Shimon HaTzaddik watching!
-      place('kohen_gadol_zahav', -30, 8, -13, 12, 'idle', {
+      // Place Shimon on the east Azarah side of the ramp so both he and the ascending Kohanim stay unoccluded.
+      place('kohen_gadol_zahav', 2, 19, -13, 8, 'idle', {
         label: { en: 'Shimon HaTzaddik', he: 'שמעון הצדיק' },
         fixedY: 16,
       });
@@ -3748,15 +3796,17 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
     }
 
     if (sceneId === 'chanukah_hallel') {
+      // Suppress static era trumpet-Kohanim & entry Kohanim so zero duplicates overlap the Hallel choir.
+      replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');
       // Joyful Hallel & Thanksgiving in the purified Azarah (Shabbos 21b). The Kohen and the Levi'im stand east of the
       // Mizbeach base (x -29..3) on the Kohanim's floor; the celebrating Yisraelim stand in Ezras Yisrael (x >= 14,
       // Keilim 1:8). Every actor takes his height from the real surface (`standAt`).
       place('elder_kohen_gadol', 6.0, 0, 14.0, 0, 'pray_arms_up', {
         label: { en: 'Hallel & Thanksgiving in the Purified Azarah', he: 'הלל והודאה בעזרה המטוהרת' },
       });
-      for (const lz of [-7.0, -3.5, 3.5, 7.0] as const) {
-        const levi = place('levi_choir', 8.0, lz, 14.0, lz, lz < 0 ? 'play_harp' : 'blow_trumpet', {
-          label: lz === -7.0 ? { en: 'Levitical Orchestra & Hallel Choir', he: 'הלוויים בשירת ההלל' } : undefined,
+      for (const lz of [-7.2, -3.8, 3.8, 7.2] as const) {
+        const levi = place('levi_choir', 8.4, lz, 14.0, lz, lz < 0 ? 'play_harp' : 'blow_trumpet', {
+          label: lz === -7.2 ? { en: 'Levitical Orchestra & Hallel Choir', he: 'הלוויים בשירת ההלל' } : undefined,
         });
         if (lz < 0) levi.handHold.add(buildHarpProp(mats, geo));
         else {
@@ -3766,7 +3816,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         }
       }
       const celebrants: readonly [number, number][] = [
-        [14.8, -9.0], [16.2, -6.0], [15.0, -3.0], [16.4, 0.5], [15.0, 3.5], [16.2, 6.5], [14.8, 9.5],
+        [14.8, -8.4], [16.8, -5.6], [15.2, -2.8], [17.0, 0.2], [15.2, 3.0], [16.8, 5.8], [14.8, 8.6],
       ];
       for (const [cx, cz] of celebrants) {
         place('pilgrim_herodian', cx, cz, 6.0, 0, 'cheer');

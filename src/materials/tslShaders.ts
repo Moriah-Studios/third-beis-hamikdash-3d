@@ -3045,6 +3045,15 @@ export function createTslSceneBridge(options: {
         }
         break;
       }
+      case 'chanukah-warm-bounce':
+        mat.emissiveNode = diffuseColor.rgb.mul(vec3(0.30, 0.19, 0.08));
+        break;
+      case 'herodian-rubble-warm':
+        mat.emissiveNode = diffuseColor.rgb.mul(vec3(0.14, 0.09, 0.04));
+        break;
+      case 'kotel-warm-bounce':
+        mat.emissiveNode = diffuseColor.rgb.mul(vec3(0.24, 0.15, 0.07));
+        break;
       default:
         mat.userData.tslFallback = true;
     }

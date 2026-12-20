@@ -326,8 +326,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Mishnah Yoma 5:2 · Yoma 53b', he: 'משנה יומא ה׳, ב׳ · יומא נ״ג ע״ב' },
         sourceId: 'even_hashtiyah',
         glide: [
-          { t: 0, pos: [-116.8, 27, -6.8], target: [-122, 23.6, 0], fov: 52 },
-          { t: 11, pos: [-121, 25.2, -5.4], target: [-122.8, 22.8, 0], fov: 48 },
+          { t: 0, pos: [-116.8, 27.2, -7.2], target: [-122, 22.8, 0], fov: 55 },
+          { t: 11, pos: [-120.5, 25.4, -6.0], target: [-122.8, 22.2, 0], fov: 52 },
         ],
       },
     ],
@@ -407,7 +407,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Chaggai 2:1–9 · Bava Basra 3a–b', he: 'חגי ב׳, א׳–ט׳ · בבא בתרא ג׳ ע״א–ע״ב' },
         sourceId: 'ezra_sixty_sanctuary',
         glide: [
-          { t: 0, pos: [18.5, 19.5, 5], target: [8.4, 17, -3.4], fov: 54 },
+          { t: 0, pos: [19.5, 20.6, 5.5], target: [8.2, 16.2, -3.2], fov: 56 },
           { t: 11, pos: [22.5, 37, 26], target: [-48, 42, 0], fov: 58 },
         ],
       },

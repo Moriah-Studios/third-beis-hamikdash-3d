@@ -1612,7 +1612,8 @@ function hakhelBrother(stage: Staging): void {
 function hakhelTrumpets(stage: Staging): void {
   hakhelDais(stage);
   hakhelAudience(stage, false, true);
-  stage.actor('king_agrippas', [BIMAH_X, NASHIM_FLOOR + BIMAH_HEIGHT, 0], [SHENI.nashim.x0, 0], 'speak_joy');
+  stage.actor('king_agrippas', [BIMAH_X, NASHIM_FLOOR + BIMAH_HEIGHT, 0], [SHENI.nashim.x0, 0], 'speak_joy',
+    { en: 'The King', he: 'המלך' });
   musicOnSteps(stage, 'kohen_white', false);
 }
 
@@ -1701,6 +1702,37 @@ function shechinahNasi(stage: Staging): void {
   const z = -1.6;
   const y = OUTER_EAST.floor;
   const king = stage.actor('king_agrippas', [x, y, z], [x - 6, z], 'seated_watch', { en: 'The Nasi', he: 'הנשיא' });
+  // Reuse the 'kotel-warm-bounce' hook (zero extra PointLights, full WebGPU TSL parity) so the Nasi reads crisply inside the vestibule.
+  const nasiWarmSeen = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  stage.cleanup(() => {
+    for (const copy of nasiWarmSeen.values()) copy.dispose();
+    nasiWarmSeen.clear();
+  });
+  king.root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.Sprite) return;
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const next = list.map((mat) => {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+      let copy = nasiWarmSeen.get(mat);
+      if (!copy) {
+        copy = mat.clone();
+        copy.emissive.setHex(0x000000);
+        copy.emissiveIntensity = 0;
+        copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+        copy.customProgramCacheKey = () => 'kotel-warm-bounce';
+        copy.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.15, 0.07);`,
+          );
+        };
+        nasiWarmSeen.set(mat, copy);
+      }
+      return copy;
+    });
+    obj.material = Array.isArray(obj.material) ? next : next[0]!;
+  });
   stage.animate((elapsed) => {
     king.head.rotation.set(0.14 + 0.036 * Math.sin(elapsed * 1.8), 0.015, 0);
     king.rightArm.rotation.set(-0.55, 0, -0.16);
@@ -2920,7 +2952,7 @@ function avJoy(stage: Staging): void {
   circle('child_modern', 150, -21, 4.2, 9);
   circle('woman_modern', 127, -20, 7, 17);
   for (const [dress, spots] of Object.entries(people) as [CrowdDress, CrowdSpot[]][]) crowd(stage, dress, spots, false, true);
-  trumpetPair(stage, [[172, 0, 9], [172, 0, -9]], [230, 0],
+  trumpetPair(stage, [[162, 0, 12], [162, 0, -12]], [230, 0],
     { en: 'The joy of Yerushalayim', he: 'שמחתה של ירושלים' });
 }
 
