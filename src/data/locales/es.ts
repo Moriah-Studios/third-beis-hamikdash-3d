@@ -862,6 +862,9 @@ export const LOCALE_ES = {
     pesach_sheni: 'Pésaj Shení · La segunda oportunidad',
     shemini_atzeres: 'Sheminí Atzéret · El toro único y la plegaria por la lluvia',
     maamad_taanis: 'Anshei Maamad · Los delegados de Israel y el ayuno público',
+    taharas_hametzora: 'Taharat HaMetzorá · La purificación y el regreso',
+    tiglachas_hanazir: 'Tiglájat HaNazir · La culminación del voto del nazir',
+    seder_hasotah: 'Séder HaSotá · El Nombre borrado por la paz del hogar',
   },
 
   guidedTours: {

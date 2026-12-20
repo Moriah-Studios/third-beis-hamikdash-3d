@@ -40,6 +40,9 @@ export type FestivalEventId =
   | 'pesach_sheni'
   | 'shemini_atzeres'
   | 'maamad_taanis'
+  | 'taharas_hametzora'
+  | 'tiglachas_hanazir'
+  | 'seder_hasotah'
 
 /** The set pieces. Each belongs to one event, and a stage shows the ones that it lists. */
 export type EventStagingKey =
@@ -146,6 +149,26 @@ export type EventStagingKey =
   | 'maamad_delegates' // the men of the Ma'amad, at `meeting`
   | 'maamad_fast_horn' // the shofar and the two trumpets of a fast, at `duchan`
   | 'maamad_prayer_ark' // the Teivah with ashes on it, on the east, at `ox`
+  // Taharas HaMetzora
+  | 'metzora_birds_basin' // the earthen bowl, cedar, hyssop and crimson wool, and the bird that flies free, at `field`
+  | 'metzora_mikveh_chamber' // the immersion in Lishkas HaMetzora'im, at `immersion`
+  | 'metzora_asham_wave' // the live lamb and the log of oil are waved, at `loaves`
+  | 'metzora_nikanor_threshold' // the metzora in the gate and the Kohanim inside it, at `threshold`
+  | 'metzora_oil_sprinkle' // seven sprinklings toward Kodesh HaKodashim, at `loaves`
+  | 'metzora_restored_crowd' // the welcome inside the court, at `meeting`
+  // Tiglachas HaNazir
+  | 'nazir_animals_basket' // the three animals and the twenty loaves, at `staves`
+  | 'nazir_cauldron_hearth' // the pot of the Shelamim over its fire, at `cauldron`
+  | 'nazir_shearing' // the shaving, and the hair that goes under the pot, at `cauldron`
+  | 'nazir_tenufah_hands' // the foreleg and two loaves, with hands beneath hands, at `loaves`
+  | 'nazir_restored_joy' // the Nazir after the vow, at `meeting`
+  // Seder HaSotah
+  | 'sotah_gazis_court' // the Great Sanhedrin, at `sanhedrin`
+  | 'sotah_nikanor_place' // the place before Hashem in the eastern gate, at `threshold`
+  | 'sotah_water_earth' // the vessel of water, and the tile with a ring in the floor of the Heichal, at `heichalTile`
+  | 'sotah_scroll_vessel' // the parchment and the earthen vessel, inside `threshold`
+  | 'sotah_barley_offering' // the basket and the Tenufah, at `loaves`
+  | 'sotah_blessing_peace' // husband and wife in peace, at `ox`
 
 /** The main sound of a stage. */
 export type FestivalAudioCue =
@@ -285,6 +308,14 @@ export interface FestivalSite {
   oldStones: Vec3
   /** Where the dedication begins. */
   dedication: Vec3
+  /** The middle of the eastern gate of the Azarah. One who lacks atonement stands east of it, and the Kohen west of it. */
+  threshold: Vec3
+  /** The top of the steps into the pool of Lishkas HaMetzora'im. An open place on the east where no such chamber is known. */
+  immersion: Vec3
+  /** The pot of Lishkas HaNezirim. An open place on the east where no such chamber is known. */
+  cauldron: Vec3
+  /** The tile with a ring in the floor of the Heichal, on the right of one who comes in. Sotah 2:2. */
+  heichalTile: Vec3
 }
 
 const { mishkan: M, bayis_rishon: R, bayis_sheni: S, bayis_shlishi: T } = ERA_LAYOUT
@@ -355,6 +386,10 @@ const tentCourt = (): FestivalSite => {
     woodStore: [gate + 18, tentFloor, -12],
     oldStones: [ax - 8, tentFloor, -11],
     dedication: [gate + 11, tentFloor, 0],
+    threshold: [gate, tentFloor, 0],
+    immersion: [gate + 13, tentFloor, -6],
+    cauldron: [gate + 11, tentFloor, 0],
+    heichalTile: [M.tent.x1 - 4, tentFloor, -2.5],
   }
 }
 
@@ -405,6 +440,11 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     beisDin: gathering,
     oldStones: [-35, secondFloor.court, -26],
     dedication: [S.nashim.x1 - 22, secondFloor.nashim, 0],
+    threshold: [25, secondFloor.yisrael, 0],
+    // North-western and south-eastern corners of Ezras Nashim. The pool and the pots are built by `lishkos` in templeEras.ts.
+    immersion: [S.nashim.x0 + 28.3, secondFloor.nashim, -47.5],
+    cauldron: [S.nashim.x1 - 29, secondFloor.nashim, 41.5],
+    heichalTile: [-78, S.levels.ulam + 0.08, -6],
   }
 }
 
@@ -456,6 +496,10 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       beisDin: gathering,
       oldStones: [-31, inner, -20],
       dedication: gathering,
+      threshold: [R.innerCourt.x1 + 1.4, outer, 0],
+      immersion: [R.innerCourt.x1 + 24, outer, -6],
+      cauldron: [R.innerCourt.x1 + 22, outer, 0],
+      heichalTile: [-80, 0.08, -5],
     }
   })(),
   // Lishkas HaGazis is not built in the model of this era. Sitting is allowed in Ezras Nashim.
@@ -519,6 +563,10 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       beisDin: [154, 0, -12],
       oldStones: [-24, floor, -24],
       dedication: [ax + 23, floor, -3.6],
+      threshold: [50, floor, -2],
+      immersion: [148, 0, -7.6],
+      cauldron: [146, 0, -1.6],
+      heichalTile: [-78, 10, -6],
     }
   })(),
 }
@@ -544,6 +592,7 @@ const BOOKS = {
   yeshayahu: ['Yeshayahu', 'ישעיהו'],
   yechezkel: ['Yechezkel', 'יחזקאל'],
   chaggai: ['Chaggai', 'חגי'],
+  amos: ['Amos', 'עמוס'],
   zecharyah: ['Zecharyah', 'זכריה'],
   tehillim: ['Tehillim', 'תהלים'],
   ezra: ['Ezra', 'עזרא'],
@@ -560,14 +609,19 @@ const BOOKS = {
   mSukkah: ['Mishnah Sukkah', 'משנה סוכה'],
   mRoshHashanah: ['Mishnah Rosh Hashanah', 'משנה ראש השנה'],
   mTaanis: ['Mishnah Taanis', 'משנה תענית'],
+  mYoma: ['Mishnah Yoma', 'משנה יומא'],
   mChagigah: ['Mishnah Chagigah', 'משנה חגיגה'],
   mSotah: ['Mishnah Sotah', 'משנה סוטה'],
+  mNazir: ['Mishnah Nazir', 'משנה נזיר'],
   mSanhedrin: ['Mishnah Sanhedrin', 'משנה סנהדרין'],
   mMenachos: ['Mishnah Menachos', 'משנה מנחות'],
   mArachin: ['Mishnah Arachin', 'משנה ערכין'],
   mTamid: ['Mishnah Tamid', 'משנה תמיד'],
+  mKerisos: ['Mishnah Kerisos', 'משנה כריתות'],
   mMiddos: ['Mishnah Middos', 'משנה מידות'],
   mParah: ['Mishnah Parah', 'משנה פרה'],
+  mKeilim: ['Mishnah Keilim', 'משנה כלים'],
+  mNegaim: ['Mishnah Negaim', 'משנה נגעים'],
   bBerachos: ['Bavli Berachos', 'בבלי ברכות'],
   bShabbos: ['Bavli Shabbos', 'בבלי שבת'],
   bPesachim: ['Bavli Pesachim', 'בבלי פסחים'],
@@ -578,6 +632,7 @@ const BOOKS = {
   bMegillah: ['Bavli Megillah', 'בבלי מגילה'],
   bChagigah: ['Bavli Chagigah', 'בבלי חגיגה'],
   bSotah: ['Bavli Sotah', 'בבלי סוטה'],
+  bNazir: ['Bavli Nazir', 'בבלי נזיר'],
   bKiddushin: ['Bavli Kiddushin', 'בבלי קידושין'],
   bBavaKamma: ['Bavli Bava Kamma', 'בבלי בבא קמא'],
   bBavaBasra: ['Bavli Bava Basra', 'בבלי בבא בתרא'],
@@ -600,6 +655,11 @@ const BOOKS = {
   chagigah: ['Rambam, Hilchos Chagigah', 'רמב״ם הלכות חגיגה'],
   taaniyos: ['Rambam, Hilchos Ta’aniyos', 'רמב״ם הלכות תעניות'],
   parah: ['Rambam, Hilchos Parah Adumah', 'רמב״ם הלכות פרה אדומה'],
+  tumasTzaraas: ['Rambam, Hilchos Tumas Tzaraas', 'רמב״ם הלכות טומאת צרעת'],
+  mechusreiKapparah: ['Rambam, Hilchos Mechusrei Kapparah', 'רמב״ם הלכות מחוסרי כפרה'],
+  nezirus: ['Rambam, Hilchos Nezirus', 'רמב״ם הלכות נזירות'],
+  sotah: ['Rambam, Hilchos Sotah', 'רמב״ם הלכות סוטה'],
+  rambamMelachim: ['Rambam, Hilchos Melachim', 'רמב״ם הלכות מלכים'],
   megillasTaanis: ['Megillas Taanis', 'מגילת תענית'],
   siddur: ['Siddur', 'סידור'],
   pesiktaRabbasi: ['Pesikta Rabbasi', 'פסיקתא רבתי'],
@@ -4360,10 +4420,571 @@ const MAAMAD_TAANIS: EventDraft = {
 }
 
 // ---------------------------------------------------------------------------
+// Taharas HaMetzora
+// ---------------------------------------------------------------------------
+
+const atThreshold = (site: FestivalSite): Vec3 => site.threshold
+const atImmersion = (site: FestivalSite): Vec3 => site.immersion
+const atCauldron = (site: FestivalSite): Vec3 => site.cauldron
+const atHeichalTile = (site: FestivalSite): Vec3 => site.heichalTile
+const atSanhedrin = (site: FestivalSite): Vec3 => site.sanhedrin
+
+/** The chambers are known from Middos, for the Second Temple. Where the model has none, the scene stands in the open. */
+const noChamber = (name: string, nameHe: string): Readonly<Partial<Record<TempleEraId, SceneChange>>> => {
+  const open = (where: string, whereHe: string): SceneChange => ({
+    subtitle: [`${name} is not shown here`, `${nameHe} אינה מוצגת כאן`],
+    more: [src('mMiddos', '2:5', 'ב, ה', `${name} is known from the plan of the Second Temple. ${where}, the open place is a choice of the model.`, `${nameHe} ידועה מתוכנית הבית השני. ${whereHe} המקום הפתוח הוא בחירה של המודל.`)],
+  })
+  return {
+    mishkan: open('In the Mishkan', 'במשכן'),
+    shiloh: open('At Shiloh', 'בשילה'),
+    bayis_rishon: open('In the First Temple', 'בבית הראשון'),
+    bayis_shlishi: {
+      subtitle: ['The four corner courts of Yechezkel', 'ארבע חצרות המקצועות שבנבואת יחזקאל'],
+      more: [src('yechezkel', '46:21–24', 'מו, כא–כד', 'A court in each corner of the outer court, where offerings are cooked. The Mishnah in Middos learns from here that the corner chambers will be so in the future too. The open place is a choice of the model.', 'חצר בכל מקצוע של החצר החיצונה, ושם מבשלים את הזבחים. במשנה במידות למדו מכאן שכך עתידות הלשכות להיות. המקום הפתוח הוא בחירה של המודל.')],
+    },
+  }
+}
+
+const wholePurification = src('vayikra', '14:1–32', 'יד, א–לב', 'The order of the purification, and the smaller offering of a person who is poor.', 'סדר טהרת המצורע, וקרבנו של מי שאין ידו משגת.')
+const notYetInside = src('mKeilim', '1:8', 'א, ח', 'A person who still lacks atonement may not enter Ezras Yisrael.', '״עזרת ישראל מקודשת ממנה, שאין מחוסר כיפורים נכנס לשם״.')
+const gateNotHallowed = src('bPesachim', '85b', 'פה ע״ב', 'Sha’ar Nikanor was left without the holiness of the Azarah, so that metzora’im could stand there and put their hands inside.', 'שער ניקנור לא נתקדש, מפני שהמצורעים עומדים שם ומכניסים את בהונות ידיהם.')
+const offeringsReturn = src('rambamMelachim', '11:1', 'יא, א', 'The King Mashiach builds the Mikdash, and all the laws return as they were. The offerings are brought again.', 'המלך המשיח בונה את המקדש, וחוזרים כל המשפטים כשהיו מקודם. ״מקריבין קרבנות״.')
+
+const TAHARAS_HAMETZORA: EventDraft = {
+  id: 'taharas_hametzora',
+  title: ['Taharas HaMetzora', 'טהרת המצורע'],
+  subtitle: ['From outside the camp to the courts of Hashem', 'מחוץ למחנה אל חצרות ה׳'],
+  badge: ['Eight days, at any time of the year', 'שמונה ימים, בכל ימות השנה'],
+  overview: [
+    'A metzora lived alone, outside the camp. When the affliction has healed, a Kohen goes out to meet him. Over eight days he is made pure, step by step: two birds and spring water, two shavings, immersion, and the offerings at the gate of the Azarah. At the end he comes back to his people and to the courts of Hashem.',
+    'המצורע ישב בדד, מחוץ למחנה. כשנרפא הנגע, הכהן יוצא לקראתו. במשך שמונה ימים הוא נטהר שלב אחר שלב: שתי ציפורים ומים חיים, שתי תגלחות, טבילה, וקרבנות בשער העזרה. בסוף הוא שב אל עמו ואל חצרות ה׳.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The Torah gave this whole order in the wilderness: the Kohen goes out of the camp, and on the eighth day the person stands at the entrance of Ohel Moed. Miriam was shut out of the camp for seven days, but no book describes the offerings of a metzora here.',
+      'כל הסדר הזה נאמר במדבר: הכהן יוצא אל מחוץ למחנה, וביום השמיני עומד המיטהר בפתח אוהל מועד. מרים נסגרה מחוץ למחנה שבעת ימים, אבל אין בכתובים תיאור של קרבנות מצורע במשכן.',
+    ], wholePurification, src('bamidbar', '12:10–15', 'יב, י–טו', 'Miriam outside the camp. The people did not travel until she was brought back.', 'מרים מחוץ למחנה. העם לא נסע עד שנאספה.')),
+    shiloh: note('commanded', [
+      'The mitzvah is for all generations, but no book describes a metzora who was purified at Shiloh. The order of the Torah and of the Mishnah is shown here for teaching.',
+      'המצווה נוהגת לדורות, אבל אין בכתובים תיאור של מצורע שנטהר בשילה. סדר התורה והמשנה מוצג כאן לשם לימוד.',
+    ], wholePurification),
+    bayis_rishon: note('commanded', [
+      'The books tell of metzora’im in this era. Four of them sat outside the gate of Shomron and brought the city the news that it was saved. How a metzora was purified in this House is not described, so the order of the Mishnah is shown.',
+      'בכתובים מסופר על מצורעים בתקופה הזאת. ארבעה מהם ישבו פתח שער שומרון, והם שבישרו לעיר על הצלתה. כיצד נטהר מצורע בבית הזה לא נתפרש, ולכן מוצג הסדר שבמשנה.',
+    ], src('melachim2', '7:3–10', 'ז, ג–י', 'The four metzora’im at the gate of Shomron.', 'ארבעת המצורעים בפתח שער שומרון.'), wholePurification),
+    bayis_sheni_ezra: note('commanded', [
+      'No book describes a metzora who was purified in the days of Ezra. The chambers and the gate are shown by the plan of Maseches Middos, and the rite by Maseches Negaim.',
+      'אין בכתובים תיאור של טהרת מצורע בימי עזרא. הלשכות והשער מוצגים לפי מסכת מידות, וסדר הטהרה לפי מסכת נגעים.',
+    ], src('mMiddos', '2:5', 'ב, ה', 'The four chambers of Ezras Nashim.', 'ארבע הלשכות של עזרת הנשים.'), wholePurification),
+    bayis_sheni: note('recorded', [
+      'The Mishnah describes this era: Lishkas HaMetzora’im in the north-western corner of Ezras Nashim, and the place at Sha’ar Nikanor where metzora’im were made pure.',
+      'המשנה מתארת את התקופה הזאת: לשכת המצורעים במקצוע הצפוני־מערבי של עזרת הנשים, והמקום בשער ניקנור שבו מטהרים את המצורעים.',
+    ],
+    src('mNegaim', '14:1–10', 'יד, א–י', 'The order of the purification.', 'סדר טהרת המצורע.'),
+    src('mMiddos', '2:5', 'ב, ה', 'Lishkas HaMetzora’im.', '״צפונית מערבית – היא היתה לשכת המצורעים״.'),
+    src('mSotah', '1:5', 'א, ה', 'Metzora’im are made pure at Sha’ar Nikanor.', 'בשער ניקנור מטהרים את המצורעים.')),
+    bayis_shlishi: note('awaited', [
+      'When the Mikdash is rebuilt, all the laws return as they were, and the offerings are brought again. The order of the Mishnah is shown here at the eastern gate of the inner court.',
+      'כשייבנה המקדש יחזרו כל המשפטים כשהיו מקודם, ושוב יקריבו קרבנות. הסדר שבמשנה מוצג כאן בשער המזרח של החצר הפנימית.',
+    ], offeringsReturn),
+  },
+  stages: [
+    {
+      id: 'metzora_tzipporim', durationSec: 18, lighting: 'tamid_morning', audioCue: 'wind',
+      props: ['metzora_birds_basin'],
+      look: atField, fixed: true, shot: [[-8, 4.5, 6.5], [2.5, 3, -0.6], 50],
+      title: ['Two birds and spring water', 'שתי ציפורים ומים חיים'],
+      subtitle: ['The live bird flies free over the field', 'הציפור החיה משולחת על פני השדה'],
+      badge: ['Day 1, outside the city', 'היום הראשון, מחוץ לעיר'],
+      narration: [
+        'The Kohen goes out to the person who was healed. One of two pure birds is slaughtered over spring water in a new earthen bowl. He ties cedar wood and hyssop with crimson wool, holds the live bird with them, dips them, and sprinkles seven times on the back of the healed person’s hand. Then he sends the live bird free over the open field. After this comes the first shaving and immersion, and the person may enter the city.',
+        'הכהן יוצא אל מי שנרפא. שוחטים אחת משתי ציפורים טהורות על מים חיים בכלי חרס חדש. הוא כורך עץ ארז ואזוב בלשון של שני תולעת, מקיף להם את הציפור החיה, טובל ומזה שבע פעמים על אחר ידו של המיטהר. אחר כך הוא משלח את הציפור החיה על פני השדה. אז באות התגלחת הראשונה והטבילה, והמיטהר נכנס לעיר.',
+      ],
+      sources: [
+        src('vayikra', '14:3–8', 'יד, ג–ח', 'The Kohen goes out of the camp. Two birds, cedar wood, crimson wool and hyssop.', 'הכהן יוצא אל מחוץ למחנה. שתי ציפורים, עץ ארז, שני תולעת ואזוב.'),
+        src('mNegaim', '14:1–2', 'יד, א–ב', 'A quarter of a log of spring water in a new earthen bowl, and seven sprinklings. Some say: on the forehead. The bird is sent toward the field, not toward the sea, the city or the wilderness.', 'רביעית מים חיים בכלי חרס חדש, ושבע הזאות. יש אומרים: על מצחו. משלחים את הציפור אל השדה, ולא לים, לעיר או למדבר.'),
+        src('tumasTzaraas', '11:1', 'יא, א', 'The order of the first day. The Kohen stands in the city and sends the bird out over the wall. The model shows it in the open field on the east. The exact place is a choice of the model.', 'סדר היום הראשון. הכהן עומד בעיר ומשלח את הציפור אל מחוץ לחומה. במודל הדבר מוצג בשדה הפתוח שבמזרח, והמקום המדויק הוא בחירה של המודל.'),
+      ],
+    },
+    {
+      id: 'metzora_shaving_seven', durationSec: 17, lighting: 'midday', audioCue: 'water',
+      props: ['metzora_mikveh_chamber'],
+      look: atImmersion, fixed: true, shot: [[5.5, 4.4, 6.5], [-2.5, 1.6, 0], 50],
+      title: ['The second shaving, and immersion', 'תגלחת שנייה וטבילה'],
+      subtitle: ['Lishkas HaMetzora’im', 'לשכת המצורעים'],
+      badge: ['Days 7 and 8', 'היום השביעי והשמיני'],
+      narration: [
+        'For seven days he counts inside the city, but not yet in his own home. On the seventh day he is shaved a second time, washes his clothes and immerses. On the eighth day he immerses once more, in Lishkas HaMetzora’im. This is the open chamber in the north-western corner of Ezras Nashim, with a pool for this purpose. From there he goes to the gate of the Azarah.',
+        'שבעה ימים הוא סופר בתוך העיר, אבל עדיין לא בביתו. ביום השביעי מגלחים אותו תגלחת שנייה, והוא מכבס את בגדיו וטובל. ביום השמיני הוא טובל פעם נוספת, בלשכת המצורעים. זוהי הלשכה שאינה מקורה במקצוע הצפוני־מערבי של עזרת הנשים, ובה מקווה לכך. משם הוא הולך אל שער העזרה.',
+      ],
+      sources: [
+        src('vayikra', '14:8–9', 'יד, ח–ט', 'The seven days, and the second shaving.', 'שבעת הימים והתגלחת השנייה.'),
+        src('mNegaim', '14:3, 14:8', 'יד, ג; יד, ח', 'The seventh day, and the immersion in Lishkas HaMetzora’im before he stands at Sha’ar Nikanor. Rabbi Yehudah does not require the second immersion.', 'היום השביעי, והטבילה בלשכת המצורעים לפני העמידה בשער ניקנור. רבי יהודה אומר: לא היה צריך טבילה.'),
+        src('mechusreiKapparah', '4:1', 'ד, א', 'He is used to impurity and may not have been careful, so he immerses again on the eighth day in the chamber. The sources give no place for the shaving of the seventh day.', 'הוא היה רגיל בטומאה ושמא לא נזהר, ולכן הוא טובל שוב בשמיני בלשכה. לתגלחת היום השביעי לא נתפרש מקום.'),
+        src('mMiddos', '2:5', 'ב, ה', 'The place of the chamber. It had no roof.', 'מקום הלשכה. היא לא היתה מקורה.'),
+      ],
+      eras: {
+        ...noChamber('Lishkas HaMetzora’im', 'לשכת המצורעים'),
+        ...((): Partial<Record<TempleEraId, SceneChange>> => {
+          const text = (where: string, whereHe: string): Both => [
+            `For seven days he counts inside the camp or the city, but not yet in his own home. On the seventh day he is shaved a second time, washes his clothes and immerses. In the Second Temple he immersed again on the eighth day, in a chamber of Ezras Nashim. ${where}`,
+            `שבעה ימים הוא סופר בתוך המחנה או העיר, אבל עדיין לא בביתו. ביום השביעי מגלחים אותו תגלחת שנייה, והוא מכבס את בגדיו וטובל. בבית השני הוא טבל שוב ביום השמיני, בלשכה שבעזרת הנשים. ${whereHe}`,
+          ]
+          const early = text('No source names such a chamber here.', 'אין מקור שמזכיר כאן לשכה כזאת.')
+          const open = noChamber('Lishkas HaMetzora’im', 'לשכת המצורעים')
+          return {
+            mishkan: { ...open.mishkan, narration: early }, shiloh: { ...open.shiloh, narration: early }, bayis_rishon: { ...open.bayis_rishon, narration: early },
+            bayis_shlishi: { ...open.bayis_shlishi, narration: text('The Mishnah says that the corner chambers will be so in the future too.', 'במשנה נאמר על לשכות המקצועות: ״וכך הן עתידות להיות״.') },
+          }
+        })(),
+      },
+    },
+    {
+      id: 'metzora_asham_tenufah', durationSec: 16, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['metzora_asham_wave'],
+      look: atLoaves, fixed: true, shot: [[-1.2, 3.8, 8.2], [0, 2.1, 0], 46],
+      // Nearer in, between the two standing trumpeters of this era.
+      shots: { bayis_sheni_ezra: [[-3, 3.8, 4.4], [0.2, 2, 0], 54] },
+      title: ['The Asham and the Log of oil', 'האשם ולוג השמן'],
+      subtitle: ['A live lamb is waved before Hashem', 'תנופת הכבש בעודו חי'],
+      badge: ['Day 8, morning', 'היום השמיני, בבוקר'],
+      narration: [
+        'He brings three animals: a Chatas, an Asham and an Olah. A poor person brings birds for the Chatas and the Olah, but the lamb of the Asham is the same for everyone. While the lamb is still alive, it is waved together with a log of oil: to and fro, up and down. Every Tenufah is done in the east. The owner himself still waits outside the gate.',
+        'הוא מביא שלוש בהמות: חטאת, אשם ועולה. העני מביא עופות לחטאת ולעולה, אבל כבש האשם שווה לכולם. בעוד הכבש חי מניפים אותו יחד עם לוג השמן: מוליך ומביא, מעלה ומוריד. כל תנופה נעשית במזרח. הבעלים עצמו עדיין ממתין מחוץ לשער.',
+      ],
+      sources: [
+        src('vayikra', '14:10–12, 14:21–24', 'יד, י–יב; יד, כא–כד', 'The offerings of the eighth day, and the waving of the Asham with the oil.', 'קרבנות היום השמיני ותנופת האשם עם השמן.'),
+        src('mNegaim', '14:7', 'יד, ז', 'The three animals, and the birds of a poor person.', 'שלוש הבהמות, ועופות העני.'),
+        src('mMenachos', '5:6', 'ה, ו', 'The log of oil and the Asham need Tenufah. “Tenufah was in the east.”', 'לוג שמן של מצורע ואשמו טעונים תנופה. ״תנופה היתה במזרח״.'),
+        src('mechusreiKapparah', '4:2', 'ד, ב', 'The Kohen waves the Asham alive, together with the oil. The model shows a second man beside him, who helps to hold the lamb.', 'הכהן מניף את האשם כשהוא חי, עם לוג השמן. במודל מוצג לידו אדם נוסף המסייע להחזיק את הכבש.'),
+      ],
+    },
+    {
+      id: 'metzora_nikanor_behonos', durationSec: 19, lighting: 'midday', audioCue: 'reading',
+      props: ['metzora_nikanor_threshold'],
+      look: atThreshold, fixed: true, shot: [[5.4, 4, 3.4], [-0.1, 2.1, 0], 50],
+      shots: { shiloh: [[9.2, 4.6, 1], [0, 2.1, 0], 46] },
+      title: ['At the threshold of Sha’ar Nikanor', 'באסקופת שער ניקנור'],
+      subtitle: ['Ear, thumb and great toe', 'תנוך אוזן, בוהן יד ובוהן רגל'],
+      badge: ['Day 8, the blood of the Asham', 'היום השמיני, דם האשם'],
+      narration: [
+        'He is healed, but he still lacks atonement, so he may not enter the Azarah. He stands in the gate and the Kohen stands inside. He puts his head in, and the Kohen places blood of the Asham on his right ear. Then he puts in his right hand, for the thumb, and his right foot, for the great toe. The gate itself was left without the holiness of the Azarah, for the sake of people like him.',
+        'הוא נרפא, אבל עדיין הוא מחוסר כפרה ואינו נכנס לעזרה. הוא עומד בשער והכהן עומד מבפנים. הוא מכניס את ראשו, והכהן נותן מדם האשם על תנוך אוזנו הימנית. אחר כך הוא מכניס את ידו הימנית, לבוהן היד, ואת רגלו הימנית, לבוהן הרגל. השער עצמו לא נתקדש בקדושת העזרה, למען העומדים בו כמותו.',
+      ],
+      sources: [
+        src('vayikra', '14:14', 'יד, יד', 'The blood of the Asham on the right ear, thumb and great toe.', 'דם האשם על האוזן, בוהן היד ובוהן הרגל הימניות.'),
+        src('mNegaim', '14:8–9', 'יד, ח–ט', 'Two Kohanim receive the blood, one for the altar and one for the metzora. Rabbi Yehudah says that he put in all three at once.', 'שני כהנים מקבלים את הדם, אחד למזבח ואחד למצורע. רבי יהודה אומר: שלושתם היה מכניס כאחד.'),
+        notYetInside, gateNotHallowed,
+        src('bYoma', '30b', 'ל ע״ב', 'He immerses and stands at Sha’ar Nikanor.', '״מצורע טובל ועומד בשער ניקנור״.'),
+        src('mechusreiKapparah', '4:2', 'ד, ב', 'The Kohen is inside and the metzora is outside, facing west.', '״הכהן מבפנים והמצורע מבחוץ״, ופניו למערב.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          title: ['At the entrance of the court', 'בפתח החצר'],
+          narration: [
+            `The Torah stands him “before Hashem, at the entrance of Ohel Moed”. He still lacks atonement, so the scene shows him at the gate of the court ${here}, with the Kohen inside. Blood of the Asham is placed on his right ear, his right thumb and the great toe of his right foot. The Mishnah describes this at Sha’ar Nikanor.`,
+            `התורה מעמידה אותו ״לפני ה׳ פתח אהל מועד״. הוא עדיין מחוסר כפרה, ולכן הוא מוצג ${hereHe} בשער החצר, והכהן עומד מבפנים. נותנים מדם האשם על תנוך אוזנו הימנית, על בוהן ידו הימנית ועל בוהן רגלו הימנית. במשנה מתואר הדבר בשער ניקנור.`,
+          ],
+        })),
+        bayis_rishon: { title: ['At the eastern gate', 'בשער המזרח'], more: [src('mSotah', '1:5', 'א, ה', 'The Mishnah names Sha’ar Nikanor, the eastern gate of the Second Temple. The model shows the rite at the eastern gate of this House.', 'המשנה מזכירה את שער ניקנור, שער המזרח של הבית השני. המודל מציג את הדבר בשער המזרח של הבית הזה.')] },
+        bayis_shlishi: { title: ['At the eastern gate', 'בשער המזרח'] },
+      },
+    },
+    {
+      id: 'metzora_seven_oil', durationSec: 18, lighting: 'midday', audioCue: 'reading',
+      props: ['metzora_oil_sprinkle'],
+      look: atLoaves, fixed: true, shot: [[2.2, 3.6, 7.4], [-0.9, 2.2, 0], 46],
+      // Nearer in, between the two standing trumpeters of this era.
+      shots: { bayis_sheni_ezra: [[3.6, 3.7, 4.2], [-0.6, 2, 0], 54] },
+      title: ['Seven sprinklings of oil', 'שבע הזאות של שמן'],
+      subtitle: ['Toward Kodesh HaKodashim', 'כנגד בית קודש הקודשים'],
+      badge: ['Day 8, the Log of oil', 'היום השמיני, לוג השמן'],
+      narration: [
+        'Oil from the log is poured into the left palm of a Kohen. He dips his right forefinger and sprinkles seven times toward Kodesh HaKodashim, and dips again for each one. Then he goes back to the gate. He places oil on the ear, the thumb and the great toe, where the blood was placed. The oil that is left in his palm he puts on the person’s head, to atone for him before Hashem.',
+        'יוצקים מלוג השמן לתוך כפו השמאלית של כהן. הוא טובל את אצבעו הימנית ומזה שבע פעמים כנגד בית קודש הקודשים, ״על כל הזיה טבילה״. אחר כך הוא חוזר אל השער, ונותן שמן על האוזן, על בוהן היד ועל בוהן הרגל, במקום שנתן את הדם. את השמן הנותר בכפו הוא נותן על ראש המיטהר, לכפר עליו לפני ה׳.',
+      ],
+      sources: [
+        src('vayikra', '14:15–18', 'יד, טו–יח', 'The oil in the left palm, the seven sprinklings, and the rest on the head.', 'השמן שעל הכף השמאלית, שבע ההזאות, והנותר על ראש המיטהר.'),
+        src('mNegaim', '14:10', 'יד, י', 'He pours into the palm of another Kohen. If he poured into his own, it is valid.', '״ויצק לתוך כפו של חברו, ואם יצק לתוך כף עצמו – יצא״.'),
+        src('mechusreiKapparah', '4:2', 'ד, ב', 'The order of the oil. The exact place where the Kohen stands is a choice of the model.', 'סדר מתנות השמן. המקום המדויק של עמידת הכהן הוא בחירה של המודל.'),
+      ],
+    },
+    {
+      id: 'metzora_restored_entry', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'levite_song',
+      props: ['metzora_restored_crowd'],
+      look: atMeeting, fixed: true, shot: [[-6.6, 4, 5], [-0.8, 2, 0], 50],
+      shots: { bayis_sheni_ezra: [[-4.2, 4, 5], [1.6, 2, 0], 50], bayis_sheni: [[-6.6, 4, -4.2], [-0.8, 2, -9], 50] },
+      title: ['Back among his people', 'שב אל עמו'],
+      subtitle: ['He enters the courts of Hashem', 'נכנס לחצרות ה׳'],
+      badge: ['Day 8, the purification is complete', 'היום השמיני, הטהרה הושלמה'],
+      narration: [
+        'The Chatas and the Olah are offered, and his atonement is complete. The person who sat alone outside the camp may now enter the Azarah and eat of the holy offerings, like all Israel. His family and his people receive him with joy.',
+        'החטאת והעולה קרבות, וכפרתו הושלמה. מי שישב בדד מחוץ למחנה רשאי עכשיו להיכנס לעזרה ולאכול בקודשים, ככל ישראל. בני ביתו ועמו מקבלים אותו בשמחה.',
+      ],
+      sources: [
+        src('vayikra', '14:19–20', 'יד, יט–כ', 'The Chatas, the Olah and the meal offering. “And he shall be pure.”', 'החטאת, העולה והמנחה. ״וכפר עליו הכהן וטהר״.'),
+        src('mNegaim', '14:3', 'יד, ג', 'Once his atonement has been brought, he may eat of the holy offerings.', '״הביא כפרתו – אוכל בקודשים״.'),
+        src('mKerisos', '2:1', 'ב, א', 'The metzora is one of the four who lack atonement until they bring their offerings. The welcome of the people is a choice of the model.', 'המצורע הוא אחד מארבעה מחוסרי כפרה. קבלת הפנים של העם היא בחירה של המודל.'),
+      ],
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Tiglachas HaNazir
+// ---------------------------------------------------------------------------
+
+const nazirLaw = src('bamidbar', '6:13–21', 'ו, יג–כא', 'The offerings of a Nazir on the day that his term is complete.', 'קרבנות הנזיר ביום מלאת ימי נזרו.')
+const nezirimChamber = src('mMiddos', '2:5', 'ב, ה', 'Lishkas HaNezirim, in the south-eastern corner of Ezras Nashim. It had no roof.', 'לשכת הנזירים, במקצוע הדרומי־מזרחי של עזרת הנשים. היא לא היתה מקורה.')
+
+const TIGLACHAS_HANAZIR: EventDraft = {
+  id: 'tiglachas_hanazir',
+  title: ['Tiglachas HaNazir', 'תגלחת הנזיר'],
+  subtitle: ['A vow of holiness is completed', 'ימי הנזירות נשלמים בקדושה'],
+  badge: ['When the days of the vow are complete', 'במלאת ימי הנזירות'],
+  overview: [
+    'A man or a woman who vows to be a Nazir drinks no wine, does not cut the hair and does not become impure for the dead. All those days the Nazir is holy to Hashem. When the days are complete, the Nazir comes to the Mikdash with three offerings and a basket of bread. The hair is shaved and put in the fire under the peace offering.',
+    'איש או אישה שנדרו נזירות אינם שותים יין, אינם מגלחים את שערם ואינם מיטמאים למתים. כל ימי הנזירות הנזיר קדוש לה׳. כשנשלמים הימים בא הנזיר למקדש עם שלושה קרבנות וסל מצות. מגלחים את השיער ונותנים אותו על האש שתחת השלמים.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The Torah gave the law of the Nazir in the wilderness. The Nazir comes to the entrance of Ohel Moed when his days are complete. No book tells of a Nazir who brought these offerings in the Mishkan.',
+      'פרשת הנזיר נאמרה במדבר. ביום מלאת ימי נזרו בא הנזיר אל פתח אוהל מועד. אין בכתובים סיפור על נזיר שהביא את הקרבנות האלה במשכן.',
+    ], nazirLaw),
+    shiloh: note('commanded', [
+      'Chanah vowed at Shiloh that no razor would touch the head of her son Shmuel. His was a vow for life, without this day of completion. The offerings of an ordinary Nazir are shown for teaching.',
+      'חנה נדרה בשילה שמורה לא תעלה על ראש בנה שמואל. נזירותו היתה לכל ימי חייו, בלי יום של השלמה. קרבנותיו של נזיר רגיל מוצגים כאן לשם לימוד.',
+    ], src('shmuel1', '1:11', 'א, יא', 'The vow of Chanah.', 'נדרה של חנה.'), src('mNazir', '9:5', 'ט, ה', 'Shmuel was a Nazir, in the view of Rabbi Nehorai. Rabbi Yosi disagrees.', 'נזיר היה שמואל, כדברי רבי נהוראי. רבי יוסי חולק.')),
+    bayis_rishon: note('commanded', [
+      'The prophet Amos counts the young Nezirim among the gifts of Hashem to Israel, beside the prophets. The offerings of a Nazir in this House are not described, so the order of the Mishnah is shown.',
+      'עמוס הנביא מונה את הנזירים עם הנביאים, בין מתנות ה׳ לישראל. קרבנות הנזיר בבית הזה לא נתפרשו, ולכן מוצג הסדר שבמשנה.',
+    ], src('amos', '2:11', 'ב, יא', 'Prophets from your sons and Nezirim from your young men.', '״ואקים מבניכם לנביאים ומבחוריכם לנזרים״.')),
+    bayis_sheni_ezra: note('commanded', [
+      'Shimon HaTzaddik, of the last of Anshei Knesses HaGedolah, told of a young shepherd with beautiful hair. The shepherd saw his reflection in the water, felt pride, and vowed to shave his hair for the sake of Heaven. That Nazir had become impure, so his offering was different. The order for a pure Nazir is shown here.',
+      'שמעון הצדיק, משיירי כנסת הגדולה, סיפר על רועה צעיר ששערו היה יפה. הרועה ראה את בבואתו במים, התגבר על יצרו ונדר לגלח את שערו לשם שמים. אותו נזיר נטמא, ולכן קרבנו היה שונה. כאן מוצג סדרו של נזיר טהור.',
+    ], src('bNazir', '4b', 'ד ע״ב', 'The shepherd and Shimon HaTzaddik.', 'הרועה ושמעון הצדיק.')),
+    bayis_sheni: note('recorded', [
+      'The Mishnah describes the chamber of the Nezirim in this House. It also tells of Queen Helene, who vowed to be a Nezirah for seven years if her son came back from war in peace. He came back, and she kept her vow.',
+      'המשנה מתארת את לשכת הנזירים בבית הזה. היא מספרת גם על הילני המלכה, שנדרה להיות נזירה שבע שנים אם ישוב בנה מן המלחמה בשלום. הוא שב, והיא קיימה את נדרה.',
+    ], nezirimChamber, src('mNazir', '3:6', 'ג, ו', 'The vow of Queen Helene.', 'נזירותה של הילני המלכה.')),
+    bayis_shlishi: note('awaited', [
+      'When the Mikdash is rebuilt, the offerings return, and those of the Nazir among them. The order of the Mishnah is shown here.',
+      'כשייבנה המקדש יחזרו הקרבנות, וקרבנות הנזיר בכללם. כאן מוצג הסדר שבמשנה.',
+    ], offeringsReturn),
+  },
+  stages: [
+    {
+      id: 'nazir_three_offerings', durationSec: 17, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['nazir_animals_basket'],
+      look: atStaves, fixed: true, shot: [[-4.4, 4.8, -6.4], [0, 1.2, 0.9], 50],
+      // Kohanim of the model stand north of this place in the Second Temple.
+      shots: { bayis_sheni: [[6.4, 6, -1.4], [0, 1.1, 1], 50] },
+      title: ['Three offerings and a basket of bread', 'שלושה קרבנות וסל מצות'],
+      subtitle: ['Ten Challos and ten Rekikin', 'עשר חלות ועשרה רקיקים'],
+      badge: ['The day the vow is complete', 'ביום מלאת ימי נזרו'],
+      narration: [
+        'The Nazir brings a ewe lamb for a Chatas, a male lamb for an Olah and a ram for Shelamim. With the ram comes a basket of twenty loaves without leaven: ten Challos mixed with oil, and ten thin Rekikin with oil spread on them. The meal offerings and the wine are brought too. The Chatas is offered first, then the Olah, and then the Shelamim.',
+        'הנזיר מביא כבשה לחטאת, כבש לעולה ואיל לשלמים. עם האיל בא סל ובו עשרים מצות: עשר חלות בלולות בשמן ועשרה רקיקים משוחים בשמן. גם המנחות והנסכים באים עמהם. החטאת קרבה תחילה, אחריה העולה, ואחריה השלמים.',
+      ],
+      sources: [
+        src('bamidbar', '6:14–17', 'ו, יד–יז', 'The three animals, the basket, the meal offerings and the libations.', 'שלוש הבהמות, סל המצות, המנחות והנסכים.'),
+        src('mMenachos', '7:2', 'ז, ב', 'The Challos and Rekikin of a Nazir, like those of a Todah, but without the scalded loaves.', 'חלות ורקיקים כבתודה, ואין בה רבוכה.'),
+        src('nezirus', '8:1–2', 'ח, א–ב', 'Twenty loaves in one vessel, and the order of the offerings.', 'עשרים חלות בכלי אחד, וסדר הקרבנות.'),
+      ],
+    },
+    {
+      id: 'nazir_shelamim_cauldron', durationSec: 16, lighting: 'midday', audioCue: 'pyre',
+      props: ['nazir_cauldron_hearth'],
+      look: atCauldron, fixed: true, shot: [[-5, 4.6, -7.6], [-0.5, 1.8, 0], 50],
+      title: ['The Shelamim are cooked', 'בישול השלמים'],
+      subtitle: ['Lishkas HaNezirim', 'לשכת הנזירים'],
+      badge: ['After the offerings', 'אחר הקרבת הקרבנות'],
+      narration: [
+        'The meat of the ram is cooked in Lishkas HaNezirim, the open chamber in the south-eastern corner of Ezras Nashim. Here the Nezirim cook their peace offerings, shave their hair and put it under the pot. One foreleg will be taken from the pot already cooked. This is the gift of the Kohen from the ram of a Nazir.',
+        'בשר האיל מתבשל בלשכת הנזירים, הלשכה שאינה מקורה במקצוע הדרומי־מזרחי של עזרת הנשים. כאן הנזירים מבשלים את שלמיהם, מגלחים את שערם ומשלחים אותו תחת הדוד. זרוע אחת תילקח מן הסיר כשהיא מבושלת. זו מתנת הכהן מאילו של הנזיר.',
+      ],
+      sources: [
+        nezirimChamber,
+        src('mNazir', '6:9', 'ו, ט', 'The Shelamim are cooked, and the Kohen takes the cooked foreleg.', '״היה מבשל את השלמים או שולקן, הכהן נוטל את הזרוע בשלה מן האיל״.'),
+        src('nezirus', '8:3', 'ח, ג', 'There they cook their Shelamim and put their hair in the fire.', '״ושם מבשלין את שלמיהן ומשליכין שערן לאש״.'),
+      ],
+      eras: (() => {
+        const open = noChamber('Lishkas HaNezirim', 'לשכת הנזירים')
+        const early: Both = [
+          'The meat of the ram is cooked. In the Second Temple this was done in Lishkas HaNezirim, an open chamber of Ezras Nashim. No source names such a chamber here, so the scene shows the pot in the open. One foreleg will be taken from it already cooked. This is the gift of the Kohen from the ram of a Nazir.',
+          'בשר האיל מתבשל. בבית השני נעשה הדבר בלשכת הנזירים, לשכה שאינה מקורה בעזרת הנשים. אין מקור שמזכיר כאן לשכה כזאת, ולכן הסיר מוצג במקום פתוח. זרוע אחת תילקח ממנו כשהיא מבושלת. זו מתנת הכהן מאילו של הנזיר.',
+        ]
+        return {
+          mishkan: { ...open.mishkan, narration: early }, shiloh: { ...open.shiloh, narration: early }, bayis_rishon: { ...open.bayis_rishon, narration: early },
+          bayis_shlishi: {
+            ...open.bayis_shlishi,
+            narration: [
+              'The meat of the ram is cooked. Yechezkel saw a court in each corner of the outer court, where the offerings of the people are cooked. The Mishnah compares the chambers of Ezras Nashim to them, and Lishkas HaNezirim is one of these. One foreleg will be taken from the pot already cooked, as the gift of the Kohen.',
+              'בשר האיל מתבשל. יחזקאל ראה חצר בכל מקצוע של החצר החיצונה, ושם מבשלים את זבח העם. המשנה מדמה להן את לשכות עזרת הנשים, ולשכת הנזירים היא אחת מהן. זרוע אחת תילקח מן הסיר כשהיא מבושלת, מתנה לכהן.',
+            ] as Both,
+          },
+        }
+      })(),
+    },
+    {
+      id: 'nazir_hair_beneath_pot', durationSec: 17, lighting: 'midday', audioCue: 'pyre',
+      props: ['nazir_cauldron_hearth', 'nazir_shearing'],
+      look: atCauldron, fixed: true, shot: [[-6.8, 4, -6.2], [0.3, 1.8, -1.5], 50],
+      title: ['The hair beneath the pot', 'השיער תחת הדוד'],
+      subtitle: ['What grew in holiness goes into the fire', 'שיער הנזר ניתן על האש'],
+      badge: ['The shaving', 'התגלחת'],
+      narration: [
+        'After the Shelamim have been slaughtered, the hair of the Nazir is shaved. Broth of the Shelamim is put on it, and it is thrown into the fire beneath the pot. The hair was never cut while the vow lasted. Now it burns under the offering that completes the vow. A Nazir may also shave outside the Mikdash, and even then the hair goes under the pot.',
+        'אחר שחיטת השלמים מגלחים את שער הנזיר. נותנים על השיער מן הרוטב של השלמים, ומשליכים אותו אל האש שתחת הדוד. השיער לא גולח כל ימי הנזירות, ועכשיו הוא נשרף תחת הקרבן שמשלים אותה. נזיר רשאי לגלח גם מחוץ למקדש, וגם אז משלחים את השיער תחת הדוד.',
+      ],
+      sources: [
+        src('bamidbar', '6:18', 'ו, יח', 'The hair is put on the fire that is under the Shelamim.', '״ונתן על האש אשר תחת זבח השלמים״.'),
+        src('mNazir', '6:7–8', 'ו, ז–ח', 'The shaving after the Shelamim, and the hair under the pot. Rabbi Elazar says that he shaves after the Chatas.', 'התגלחת על השלמים, והשיער שתחת הדוד. רבי אלעזר אומר: לא היה מגלח אלא על החטאת.'),
+        src('bNazir', '45b', 'מה ע״ב', 'A Baraisa: he takes the broth and puts it on the hair.', 'ברייתא: ״נוטל את הרוטב ונותן על שער ראש נזרו״.'),
+        src('nezirus', '8:2–3', 'ח, ב–ג', 'He shaves in the chamber while the door of the Azarah is open, but not facing it, out of respect for the Mikdash.', 'הוא מגלח בלשכה בשעה שפתח העזרה פתוח, אבל לא כנגד הפתח, מפני כבוד המקדש.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          more: [src('nezirus', '8:3', 'ח, ג', `“The entrance of Ohel Moed” in the verse means that the entrance is open. The scene stands outside the court ${here}, away from its entrance.`, `״פתח אוהל מועד״ שבפסוק פירושו שהפתח פתוח. ${hereHe} המעמד מוצג מחוץ לחצר, הרחק מפתחה.`)],
+        })),
+      },
+    },
+    {
+      id: 'nazir_zeroa_tenufah', durationSec: 17, lighting: 'tamid_afternoon', audioCue: 'reading',
+      props: ['nazir_tenufah_hands'],
+      look: atLoaves, fixed: true, shot: [[-2.6, 3.8, 6.6], [0.3, 2.1, 0], 46],
+      // Nearer in, between the two standing trumpeters of this era.
+      shots: { bayis_sheni_ezra: [[-3, 3.8, 4.2], [0.6, 2, 0], 54] },
+      title: ['Hands beneath hands', 'יד תחת יד'],
+      subtitle: ['The Tenufah of the cooked foreleg', 'תנופת הזרוע הבשלה'],
+      badge: ['After the shaving', 'אחר התגלחת'],
+      narration: [
+        'The Kohen takes the cooked foreleg of the ram, one Challah and one Rakik from the basket. He puts them on the palms of the Nazir and sets his own hands beneath. Together they wave them before Hashem, to and fro, up and down. The foreleg and the two loaves then belong to the Kohen.',
+        'הכהן נוטל את הזרוע הבשלה מן האיל, חלה אחת ורקיק אחד מן הסל. הוא נותן אותם על כפי הנזיר ומניח את ידיו מתחתיהן. יחד הם מניפים לפני ה׳, מוליכים ומביאים, מעלים ומורידים. אחר כך הזרוע ושתי המצות שייכות לכהן.',
+      ],
+      sources: [
+        src('bamidbar', '6:19–20', 'ו, יט–כ', 'The foreleg, the Challah and the Rakik on the palms of the Nazir.', 'הזרוע, החלה והרקיק על כפי הנזיר.'),
+        src('mNazir', '6:9', 'ו, ט', 'The Kohen puts them on the palms of the Nazir and waves them.', '״ונותן על כפי הנזיר ומניפן״.'),
+        src('bSotah', '19a', 'יט ע״א', 'In a Tenufah the Kohen puts his hand under the hands of the owner.', '״מניח ידו תחת ידי הבעלים ומניף״.'),
+        src('mMenachos', '5:6', 'ה, ו', 'Tenufah is done in the east: to and fro, up and down.', '״מוליך ומביא, מעלה ומוריד... תנופה היתה במזרח״.'),
+      ],
+    },
+    {
+      id: 'nazir_wine_permitted', durationSec: 15, lighting: 'tamid_afternoon', audioCue: 'levite_song',
+      props: ['nazir_restored_joy'],
+      look: atMeeting, fixed: true, shot: [[-6.6, 3.8, -5], [-0.8, 2, 0], 50],
+      shots: { bayis_sheni_ezra: [[-4.2, 3.8, -5], [1.6, 2, 0], 50], bayis_sheni: [[-6.6, 3.8, -13.8], [-0.8, 2, -9], 50] },
+      title: ['“Afterward the Nazir may drink wine”', '״ואחר ישתה הנזיר יין״'],
+      subtitle: ['The vow has been fulfilled', 'הנדר קוים במלואו'],
+      badge: ['The vow is complete', 'הנזירות נשלמה'],
+      narration: [
+        'The days that were given to Hashem are complete. The Torah still calls this person a Nazir, and now permits wine. He goes home to ordinary life and takes with him what he learned in those days of holiness.',
+        'הימים שהוקדשו לה׳ נשלמו. התורה עדיין קוראת לו נזיר, ועכשיו היא מתירה לו יין. הוא שב לביתו ולחיי יום יום, ולוקח עמו את מה שלמד בימי הקדושה.',
+      ],
+      sources: [
+        src('bamidbar', '6:20–21', 'ו, כ–כא', 'Afterward the Nazir may drink wine.', '״ואחר ישתה הנזיר יין״.'),
+        src('mNazir', '6:9', 'ו, ט', 'Wine is permitted after the Tenufah. Rabbi Shimon says: once the blood of one of the offerings has been thrown.', 'אחר התנופה הותר הנזיר ביין. רבי שמעון אומר: כיון שנזרק עליו אחד מן הדמים.'),
+        src('nezirus', '8:4–5', 'ח, ד–ה', 'The Tenufah is a mitzvah, but the permission does not depend on it. The cup and the welcome are choices of the model. Wine is not drunk in the Azarah as part of the rite.', 'התנופה היא מצווה, ואינה מעכבת את ההיתר. הכוס וקבלת הפנים הן בחירה של המודל. שתיית היין אינה חלק מן העבודה בעזרה.'),
+      ],
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Seder HaSotah
+// ---------------------------------------------------------------------------
+
+const sotahLaw = src('bamidbar', '5:11–31', 'ה, יא–לא', 'The law of the Sotah.', 'פרשת סוטה.')
+const forPeace = src('bShabbos', '116a', 'קטז ע״א', 'To make peace between a man and his wife, the Torah said: let My Name, written in holiness, be erased in the water.', '״לעשות שלום בין איש לאשתו אמרה תורה: שמי שנכתב בקדושה יימחה על המים״.')
+const forTeaching: SceneChange = { badge: ['Shown for teaching', 'לשם לימוד'] }
+
+const SEDER_HASOTAH: EventDraft = {
+  id: 'seder_hasotah',
+  title: ['Seder HaSotah', 'סדר השקאת הסוטה'],
+  subtitle: ['The Name is erased for the sake of peace', 'השם נמחה על המים לעשות שלום'],
+  badge: ['When trust between husband and wife is broken', 'כשנפגע האמון בין איש לאשתו'],
+  overview: [
+    'A husband warned his wife before witnesses not to be alone with a certain man, and she was alone with him. No one knows what happened, and the two may not live together while the doubt remains. The Torah does not leave the matter to a husband’s jealousy. It brings both before Hashem, Who alone knows, so that a wife who is innocent is cleared and peace can return to the home.',
+    'בעל הזהיר את אשתו לפני עדים שלא תיסתר עם איש פלוני, והיא נסתרה עמו. איש אינו יודע מה היה, וכל זמן שהספק קיים הם אסורים זה לזה. התורה אינה משאירה את הדבר לקנאת הבעל. היא מביאה את שניהם לפני ה׳, היודע נסתרות, כדי שאישה נקייה תצא זכאית והשלום ישוב אל הבית.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The law was given in the wilderness, and it speaks of the earth on the floor of the Mishkan. No book tells of a woman who was brought to this rite here. The order of the Mishnah is shown for teaching.',
+      'הפרשה נאמרה במדבר, והיא מזכירה את העפר אשר בקרקע המשכן. אין בכתובים סיפור על אישה שהובאה לכך במשכן. סדר המשנה מוצג לשם לימוד.',
+    ], sotahLaw),
+    shiloh: note('commanded', [
+      'The Gemara tells that Chanah, in her prayer at Shiloh, spoke of the promise in this passage: a woman who is cleared will be blessed with children. No book tells of a woman who was brought to the rite there.',
+      'בגמרא מסופר שחנה, בתפילתה בשילה, הזכירה את ההבטחה שבפרשה הזאת: אישה שנמצאה נקייה תתברך בזרע. אין בכתובים סיפור על אישה שהובאה לכך בשילה.',
+    ], src('bBerachos', '31b', 'לא ע״ב', 'The prayer of Chanah, and the promise of the passage.', 'תפילת חנה, וההבטחה שבפרשה.'), sotahLaw),
+    bayis_rishon: note('commanded', [
+      'The Torah speaks of the floor of the Mishkan. The Gemara includes the floor of the permanent House in these words. No book describes the rite in this House, so the order of the Mishnah is shown.',
+      'התורה מדברת על קרקע המשכן, ובגמרא ריבו מן הפסוק גם את קרקע בית העולמים. אין בכתובים תיאור של הדבר בבית הזה, ולכן מוצג הסדר שבמשנה.',
+    ], src('bSotah', '15b–16a', 'טו ע״ב – טז ע״א', 'Shiloh, Nov, Givon and the permanent House are included.', 'לרבות ״שילה, נוב וגבעון ובית עולמים״.')),
+    bayis_sheni_ezra: note('commanded', [
+      'No book describes this rite in the days of Ezra. The order of Maseches Sotah is shown here, in the courts of Maseches Middos.',
+      'אין בכתובים תיאור של הדבר בימי עזרא. כאן מוצג סדר מסכת סוטה, בעזרות של מסכת מידות.',
+    ], src('mSotah', '1:4–3:2', 'א, ד – ג, ב', 'The order of the rite.', 'סדר ההשקאה.')),
+    bayis_sheni: note('recorded', [
+      'Maseches Sotah describes the rite as it was done in this House. Late in this era it ceased. When adulterers became many, the bitter waters stopped, and Rabban Yochanan ben Zakkai ended the practice.',
+      'מסכת סוטה מתארת את הסדר כפי שנהג בבית הזה. בסוף התקופה הוא בטל: ״משרבו המנאפים פסקו המים המרים, ורבן יוחנן בן זכאי הפסיקן״.',
+    ],
+    src('mSotah', '9:9', 'ט, ט', 'Rabban Yochanan ben Zakkai ended the rite.', 'רבן יוחנן בן זכאי הפסיק את המים המרים.'),
+    src('sotah', '3:19', 'ג, יט', 'In the Second Temple the Sanhedrin ended the bitter waters.', 'בבית שני ביטלו הסנהדרין את מי המרים.')),
+    bayis_shlishi: note('awaited', [
+      'The rite had already stopped late in the Second Temple. The Rambam writes that in the days of Mashiach all the laws return as they were. The order of the Mishnah is shown here for teaching.',
+      'ההשקאה פסקה כבר בסוף ימי הבית השני. הרמב״ם כותב שבימי המשיח חוזרים כל המשפטים כשהיו מקודם. סדר המשנה מוצג כאן לשם לימוד.',
+    ], offeringsReturn, src('mSotah', '9:9', 'ט, ט', 'The bitter waters ceased.', '״פסקו המים המרים״.')),
+  },
+  stages: [
+    {
+      id: 'sotah_sanhedrin_counsel', durationSec: 18, lighting: 'tamid_morning', audioCue: 'reading',
+      props: ['sotah_gazis_court'],
+      look: atSanhedrin, shot: [[2.5, 8.5, -9.5], [0, 1, 4], 62],
+      shots: { tent: [[-9, 9, -15], [0, 1.5, 3], 50], bayis_sheni: [[2.5, 8.5, -7], [0, 1, 4], 68] },
+      title: ['Before the Great Sanhedrin', 'לפני בית הדין הגדול'],
+      subtitle: ['“My daughter, wine does much”', '״בתי, הרבה יין עושה״'],
+      badge: ['Before the rite', 'קודם ההשקאה'],
+      narration: [
+        'Only the Great Court in Jerusalem may hear this matter. The judges press her with grave words to tell the truth, and call her “my daughter”. They tell her that wine, laughter, youth and bad neighbors lead many people astray. They say: “Act for the sake of the great Name that is written in holiness, so that it will not be erased in the water.” If she admits it or will not drink, she leaves and the rite does not take place.',
+        'רק בית הדין הגדול שבירושלים דן בדבר. הדיינים מאיימים עליה שתאמר את האמת, וקוראים לה ״בתי״. הם אומרים לה: ״הרבה יין עושה, הרבה שחוק עושה, הרבה ילדות עושה, הרבה שכנים הרעים עושים. עשי לשמו הגדול שנכתב בקדושה, שלא יימחה על המים״. אם היא מודה או אינה רוצה לשתות, היא יוצאת ואין משקים אותה.',
+      ],
+      sources: [
+        src('mSotah', '1:4–5', 'א, ד–ה', 'The words of the Great Court, and the two answers that she may give.', 'דברי בית הדין הגדול, ושתי התשובות האפשריות.'),
+        src('sotah', '3:1–2', 'ג, א–ב', 'The rite is done only by the Great Court in the Mikdash. They tell her of great people who stumbled and confessed, to make it easier for her.', 'אין משקים אלא בבית הדין הגדול שבמקדש. מספרים לה על אנשים גדולים שנכשלו והודו, כדי להקל עליה.'),
+        src('mMiddos', '5:4', 'ה, ד', 'The Great Sanhedrin sat in Lishkas HaGazis. She is not shown in this scene.', 'בלשכת הגזית ישבה סנהדרי גדולה. האישה עצמה אינה מוצגת במעמד הזה.'),
+      ],
+      eras: {
+        ...tents(() => forTeaching),
+        bayis_rishon: forTeaching,
+        bayis_sheni_ezra: { more: [src('habechirah', '7:6', 'ז, ו', 'No one sits in the Azarah except kings of the house of David. The model has no Lishkas HaGazis in this era, so the court sits in Ezras Nashim.', 'אין ישיבה בעזרה אלא למלכי בית דוד. במודל אין לשכת הגזית בתקופה זו, ולכן בית הדין יושב בעזרת הנשים.')] },
+      },
+    },
+    {
+      id: 'sotah_nikanor_stand', durationSec: 17, lighting: 'midday', audioCue: 'crowd',
+      props: ['sotah_nikanor_place'],
+      look: atThreshold, fixed: true, shot: [[7, 4.2, 3.4], [-0.4, 2.1, -0.3], 50],
+      shots: { shiloh: [[9.2, 4.6, 0.4], [0, 2.1, -0.2], 46], bayis_rishon: [[9.2, 4.6, 0.4], [0, 2.1, -0.2], 46] },
+      title: ['Before Hashem, at the eastern gate', 'לפני ה׳, בשער המזרח'],
+      subtitle: ['Sha’ar Nikanor', 'שער ניקנור'],
+      badge: ['She says: “I am pure”', '״טהורה אני״'],
+      narration: [
+        'If she says “I am pure”, she is brought to the eastern gate, at the entrance of Sha’ar Nikanor. It stands opposite Kodesh HaKodashim, and so she stands “before Hashem”. The Kohen has her take an oath in a language that she understands, and she answers “Amen, amen”. The Mishnah tells of hard steps meant to bring out the truth. The scene does not show them, and leaves her standing with dignity.',
+        'אם אמרה ״טהורה אני״, מביאים אותה לשער המזרח, על פתח שער ניקנור. השער מכוון כנגד קודש הקודשים, ולכן היא עומדת ״לפני ה׳״. הכהן משביע אותה בלשון שהיא מבינה, והיא עונה ״אמן אמן״. במשנה מסופר על מעשים קשים שנועדו לברר את האמת. המעמד אינו מציג אותם, ומשאיר אותה עומדת בכבודה.',
+      ],
+      sources: [
+        src('bamidbar', '5:16–22', 'ה, טז–כב', 'She stands before Hashem and answers “Amen, amen”.', 'העמידה לפני ה׳, השבועה ו״אמן אמן״.'),
+        src('mSotah', '1:5–6, 2:5', 'א, ה–ו; ב, ה', 'The eastern gate, what is done there, and the meaning of “Amen, amen”.', 'שער המזרח, הנעשה בו, ופירוש ״אמן אמן״.'),
+        src('sotah', '3:3–7', 'ג, ג–ז', 'The gate is opposite Kodesh HaKodashim. The oath is in a language that she knows.', 'השער כנגד קודש הקודשים, והשבועה בלשון שהיא מכרת.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          ...forTeaching,
+          subtitle: ['At the entrance of the court', 'בפתח החצר'],
+          narration: [
+            `The Torah says that the Kohen stands her “before Hashem”. The Mishnah places this at Sha’ar Nikanor, and ${here} the scene shows it at the gate of the court. The Kohen has her take an oath in a language that she understands, and she answers “Amen, amen”. She is shown standing with dignity.`,
+            `בתורה נאמר שהכהן מעמיד אותה ״לפני ה׳״. במשנה המקום הוא שער ניקנור, ו${hereHe} מוצג הדבר בשער החצר. הכהן משביע אותה בלשון שהיא מבינה, והיא עונה ״אמן אמן״. היא מוצגת עומדת בכבודה.`,
+          ],
+        })),
+        bayis_rishon: { ...forTeaching, subtitle: ['The eastern gate of the inner court', 'שער המזרח של החצר הפנימית'] },
+        bayis_shlishi: { subtitle: ['The eastern gate of the inner court', 'שער המזרח של החצר הפנימית'] },
+        bayis_sheni: { more: [src('mYoma', '3:10', 'ג, י', 'Queen Helene made a golden tablet with the passage of the Sotah on it. The Mishnah does not say where it stood. Its place beside the gate is a choice of the model.', 'הילני המלכה עשתה טבלה של זהב שפרשת סוטה כתובה עליה. במשנה לא נתפרש היכן עמדה, ומקומה ליד השער הוא בחירה של המודל.')] },
+      },
+    },
+    {
+      id: 'sotah_kiyor_and_earth', durationSec: 18, lighting: 'midday', audioCue: 'water',
+      props: ['sotah_water_earth'],
+      look: atHeichalTile, fixed: true, shot: [[-4.6, 4, 5.6], [0, 1.1, 0], 50],
+      shots: { tent: [[-4.4, 4, 4.8], [0, 1, 0], 54] },
+      title: ['Water of the Kiyor and earth of the Sanctuary', 'מי הכיור ועפר המשכן'],
+      subtitle: ['A new earthen vessel', 'פיילי של חרס חדשה'],
+      badge: ['Half a log of water', 'חצי לוג מים'],
+      narration: [
+        'A Kohen takes a new earthen vessel and draws half a log of water from the Kiyor. He goes into the Heichal and turns to his right. There, in the floor, is a marble tile of one amah by one amah with a ring in it. He lifts the tile, takes earth from beneath it, and puts the earth on the water so that it can be seen.',
+        'כהן מביא פיילי של חרס חדשה ונותן לתוכה חצי לוג מים מן הכיור. הוא נכנס להיכל ופונה לימינו. שם, ברצפה, קבועה טבלה של שיש, אמה על אמה, וטבעת בה. הוא מגביה את הטבלה, נוטל עפר מתחתיה ונותן על המים, כדי שייראה על פניהם.',
+      ],
+      sources: [
+        src('bamidbar', '5:17', 'ה, יז', 'Holy water in an earthen vessel, and earth from the floor of the Mishkan.', 'מים קדושים בכלי חרס, ומן העפר אשר בקרקע המשכן.'),
+        src('mSotah', '2:2', 'ב, ב', 'The vessel, the water, the tile and the ring. Rabbi Yehudah says: a quarter of a log.', 'הפיילי, המים, הטבלה והטבעת. רבי יהודה אומר: רביעית.'),
+        src('sotah', '3:9–10', 'ג, ט–י', 'Something bitter, such as wormwood, is put in the water too.', 'נותנים במים גם דבר מר, כגון לענה.'),
+      ],
+      eras: tents(([here, hereHe]) => ({
+        ...forTeaching,
+        narration: [
+          `A Kohen takes holy water from the Kiyor in an earthen vessel. Then he takes earth from the floor of the Mishkan and puts it on the water. The floor ${here} was bare earth. In the Heichal of the Temple he lifted a marble tile with a ring, on the right of the entrance, to reach the earth beneath it.`,
+          `הכהן לוקח מים קדושים מן הכיור בכלי חרס. אחר כך הוא נוטל מן העפר שבקרקע המשכן ונותן על המים. ${hereHe} היתה הקרקע עפר. בהיכל שבמקדש הגביהו טבלה של שיש שטבעת קבועה בה, לימין הנכנס, כדי להגיע אל העפר שתחתיה.`,
+        ],
+      })),
+    },
+    {
+      id: 'sotah_megillah_erased', durationSec: 19, lighting: 'midday', audioCue: 'reading',
+      props: ['sotah_scroll_vessel'],
+      look: atThreshold, fixed: true, shot: [[-6, 4.2, 3.4], [-0.9, 2, -0.2], 48],
+      title: ['The Name is erased for peace', 'השם נמחה על המים'],
+      subtitle: ['“To make peace between a man and his wife”', '״לעשות שלום בין איש לאשתו״'],
+      badge: ['The scroll', 'המגילה'],
+      narration: [
+        'A Kohen writes the words of the oath on parchment, with the Name of Hashem as it is written. He uses plain ink, without gum or vitriol, so that it can be erased. Then he erases the writing in the water until no mark is left. The Torah forbids erasing the Name of Hashem. Here it commands it: for the sake of peace between a man and his wife, Hashem lets His Name be erased.',
+        'הכהן כותב את דברי השבועה על מגילה, ובה שם ה׳ ככתבו. הוא כותב בדיו בלבד, לא בקומוס ולא בקנקנתום, כדי שהכתב יוכל להימחק. אחר כך הוא מוחה את הכתב אל המים עד שלא נשאר לו רישום. התורה אוסרת למחוק את השם. כאן היא מצווה על כך: למען השלום בין איש לאשתו, הקב״ה מניח לשמו להימחות.',
+      ],
+      sources: [
+        src('bamidbar', '5:23', 'ה, כג', 'He writes, and erases the writing in the water.', '״וכתב... הכהן בספר ומחה אל מי המרים״.'),
+        src('mSotah', '2:3–4', 'ב, ג–ד', 'What is written, on what, and with which ink.', 'מה כותבים, על מה כותבים ובאיזו דיו.'),
+        forPeace,
+        src('devarim', '12:3–4', 'יב, ג–ד', 'The source of the prohibition to erase the Name.', 'מקור האיסור למחוק את השם.'),
+        src('sotah', '3:8, 3:10', 'ג, ח; ג, י', 'The scroll, and how it is erased. The lectern and its place are choices of the model. Its lines do not show sacred words.', 'המגילה ומחיקתה. העמוד ומקומו הם בחירה של המודל. השורות שעליו אינן מציגות מילות קודש.'),
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+    {
+      id: 'sotah_barley_minchah', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'reading',
+      props: ['sotah_barley_offering'],
+      look: atLoaves, fixed: true, shot: [[1.2, 4, -8.4], [0, 2, 0.2], 46],
+      // Nearer in, between the two standing trumpeters of this era.
+      shots: { bayis_sheni_ezra: [[-3, 4, -4.4], [0.2, 1.9, 0.5], 56] },
+      title: ['Minchas Kena’os', 'מנחת קנאות'],
+      subtitle: ['Barley flour, without oil or frankincense', 'קמח שעורים, בלא שמן ובלא לבונה'],
+      badge: ['The offering of the Sotah', 'מנחת הסוטה'],
+      narration: [
+        'Her offering is plain barley flour, without oil or frankincense. Her husband brings it in a basket of palm leaves, a Kefifah Mitzris. She drinks the water. Then the flour is moved to a holy vessel and placed on her hands. The Kohen puts his hand beneath, and they wave it. He brings it to the south-western corner of the altar, and burns a handful of it on the fire. In Rabbi Shimon’s view the offering comes before the drinking.',
+        'מנחתה היא קמח שעורים, בלא שמן ובלא לבונה. הבעל מביא אותה בכפיפה מצרית, סל של כפות תמרים. האישה שותה את המים. אחר כך נותנים את הקמח לתוך כלי שרת ומניחים אותו על ידיה. הכהן מניח את ידו מתחתיה ומניף. הוא מגיש את המנחה לקרן הדרומית־מערבית של המזבח, קומץ ומקטיר. לדעת רבי שמעון המנחה קודמת להשקאה.',
+      ],
+      sources: [
+        src('bamidbar', '5:15, 5:24–26', 'ה, טו; ה, כד–כו', 'The flour of barley, the Tenufah, the handful on the altar and the drinking.', 'קמח השעורים, התנופה, הקומץ על המזבח וההשקאה.'),
+        src('mSotah', '2:1, 3:1–2', 'ב, א; ג, א–ב', 'The basket, the holy vessel, the Tenufah, the Hagashah and the handful, and the two views about the order.', 'הכפיפה, כלי השרת, התנופה, ההגשה והקמיצה, ושתי הדעות בסדר הדברים.'),
+        src('bSotah', '14b', 'יד ע״ב', 'The Hagashah is at the south-western corner of the altar.', '״מגישה בקרן דרומית מערבית כנגד חודה של קרן״.'),
+        src('sotah', '3:12–15', 'ג, יב–טו', 'She drinks, and then the offering is waved in the east and brought near. The scene looks at the Tenufah.', 'היא שותה, ואחר כך מניפים את המנחה במזרח ומגישים אותה. המעמד מתמקד בתנופה.'),
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+    {
+      id: 'sotah_shalom_bayis', durationSec: 17, lighting: 'tamid_afternoon', audioCue: 'levite_song',
+      props: ['sotah_blessing_peace'],
+      look: atOx, fixed: true, shot: [[-6.8, 4.2, 6], [-0.7, 2.1, 0], 50],
+      title: ['Peace returns to the home', 'השלום שב אל הבית'],
+      subtitle: ['“She shall be cleared, and she shall bear children”', '״ונקתה ונזרעה זרע״'],
+      badge: ['She is found innocent', 'נמצאה נקייה'],
+      narration: [
+        'If she was faithful, the water does her no harm, and it clears her before everyone. The Torah promises her a blessing: “She shall be cleared, and she shall bear children.” She goes home to her husband, and the doubt is gone. The Sages learn from this how great peace is. For the sake of peace between a man and his wife, the Name that was written in holiness was erased in the water.',
+        'אם היתה נאמנה, המים אינם מזיקים לה, והם מעידים על ניקיונה לעיני הכול. התורה מבטיחה לה ברכה: ״ונקתה ונזרעה זרע״. היא שבה אל בעלה, והספק איננו. מכאן למדו חכמים כמה גדול השלום. למען השלום בין איש לאשתו נמחה על המים השם שנכתב בקדושה.',
+      ],
+      sources: [
+        src('bamidbar', '5:28', 'ה, כח', 'The promise to a wife who is innocent.', 'ההבטחה לאישה שנמצאה נקייה.'),
+        src('bSotah', '26a', 'כו ע״א', 'Rabbi Akiva says that if she had no children, she will be blessed with a child. Rabbi Yishmael explains the blessing in another way.', 'רבי עקיבא אומר: ״שאם היתה עקרה נפקדת״. רבי ישמעאל מפרש את הברכה בדרך אחרת.'),
+        src('sotah', '3:16, 3:22', 'ג, טז; ג, כב', 'She is permitted to her husband. She grows strong, and her face shines.', 'היא מותרת לבעלה. ״הרי זו מתחזקת ופניה מזהירות״.'),
+        forPeace,
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
 
-const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH, SHALOSH_REGALIM, PESACH_SHENI, SHEMINI_ATZERES, MAAMAD_TAANIS] as const
+const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH, SHALOSH_REGALIM, PESACH_SHENI, SHEMINI_ATZERES, MAAMAD_TAANIS, TAHARAS_HAMETZORA, TIGLACHAS_HANAZIR, SEDER_HASOTAH] as const
 
 const LANGUAGES = { en: 0, he: 1 } as const
 type Language = keyof typeof LANGUAGES

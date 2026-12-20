@@ -16,7 +16,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AMAH, INNER_GATES, MENORAH, ulamTopAt } from '../data/dimensions';
+import { AMAH, INNER_GATES, KIYOR, MENORAH, ulamTopAt } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, SECOND_TEMPLE_GALLERY, secondTempleUlamTopAt } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
@@ -5389,18 +5389,10 @@ function groundAt(x: number, z: number): number {
   return Math.abs(x) < 252 && Math.abs(z) < 252 ? Math.max(0, natural) : natural;
 }
 
-function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+function sanhedrinCourt(kit: Kit, era: TempleEraId, site: FestivalSite): THREE.Object3D[] {
   const tent = isTent(era);
-  const pieces: Piece[] = [];
   const bench = tent ? 'lebanonCedar' : 'jerusalemLimestone';
   const source = era === 'bayis_sheni' ? 'sheni_azarah_six_chambers' : tent ? 'mishkan_courtyard_pillars' : era === 'bayis_sheni_ezra' ? 'sheni_ezras_nashim' : 'outer_court_ritzpah';
-
-  // Lishkas HaGazis holds the judges alone. The nation assembles outside.
-  const gathering = fill(tent ? camp : outerCourt(era), 31, tent ? 120 : era === 'bayis_shlishi' ? 1440 : 1200, 1.52,
-    (x, z) => (Math.abs(x - site.sanhedrin[0]) < 11 && Math.abs(z - site.sanhedrin[2]) < 11)
-      || (Math.abs(x - site.freedom[0]) < 10 && Math.abs(z - site.freedom[2]) < 7));
-  pieces.push(piece(['yovel_sanhedrin', 'yovel_echo'], multitude(kit, courtSource(era), gathering, site.shofar, 'families', 34, 'Israel at the proclamation', undefined, ['yovel_sanhedrin', 'yovel_echo'])));
-  pieces.push(piece(['yovel_freedom'], multitude(kit, courtSource(era), gathering, site.freedom, 'families', 34, 'families of the freed servants', undefined, ['yovel_freedom']), { unless: ['yovel_sanhedrin'] }));
 
   // --- Seventy-one elders -------------------------------------------------------
   {
@@ -5476,9 +5468,26 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     }
     const meshes: THREE.Object3D[] = [kit.still('the Sanhedrin', source, parts)];
     for (const [shape, spots] of judges) meshes.push(kit.many('elders of the Sanhedrin', source, shape, spots, { shadow: false }));
-    if (own) meshes.push(kit.solid('seats in half a circle', source, bench, [kit.shape('tiers', tierShape).clone().translate(x, y, z)]));
-    pieces.push(piece(['yovel_sanhedrin'], meshes));
+    if (own) {
+      const tiers = kit.shape('tiers', tierShape).clone().translate(x, y, z);
+      meshes.push(kit.solid('seats in half a circle', source, bench, [tiers]));
+      tiers.dispose();
+    }
+    return meshes;
   }
+}
+
+function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const tent = isTent(era);
+  const pieces: Piece[] = [];
+  // Lishkas HaGazis holds the judges alone. The nation assembles outside.
+  const gathering = fill(tent ? camp : outerCourt(era), 31, tent ? 120 : era === 'bayis_shlishi' ? 1440 : 1200, 1.52,
+    (x, z) => (Math.abs(x - site.sanhedrin[0]) < 11 && Math.abs(z - site.sanhedrin[2]) < 11)
+      || (Math.abs(x - site.freedom[0]) < 10 && Math.abs(z - site.freedom[2]) < 7));
+  pieces.push(piece(['yovel_sanhedrin', 'yovel_echo'], multitude(kit, courtSource(era), gathering, site.shofar, 'families', 34, 'Israel at the proclamation', undefined, ['yovel_sanhedrin', 'yovel_echo'])));
+  pieces.push(piece(['yovel_freedom'], multitude(kit, courtSource(era), gathering, site.freedom, 'families', 34, 'families of the freed servants', undefined, ['yovel_freedom']), { unless: ['yovel_sanhedrin'] }));
+
+  pieces.push(piece(['yovel_sanhedrin'], sanhedrinCourt(kit, era, site)));
 
   // --- The shofar ------------------------------------------------------------------
   {
@@ -9270,6 +9279,420 @@ function buildMaamadTaanis(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
   ];
 }
 
+// Personal offerings. The gate passage and the paving inside it are at different
+// levels in the Second Temple. Keep the two sides separate even for close shots.
+function riteGate(era: TempleEraId, s: FestivalSite): { inside: Vec3; outside: Vec3 } {
+  if (isTent(era)) return { inside: [-40, s.meeting[1], 0], outside: [-38, s.ox[1], 0] };
+  if (era === 'bayis_rishon') return { inside: [24, s.meeting[1], 0], outside: [28.8, s.ox[1], 0] };
+  if (era === 'bayis_shlishi') return { inside: [49, s.meeting[1], -2], outside: [51, s.meeting[1], -2] };
+  return { inside: [24, s.meeting[1], 0], outside: [25.7, s.meeting[1] - (era === 'bayis_sheni' ? 0.02 : 0), 0] };
+}
+
+const veiledGuest: Garb = { robe: 'dye', hat: 'veil', hatTint: LINEN, beard: 0, feet: true };
+const visitor: Garb = { ...MAN, feet: true };
+
+function riteCast(kit: Kit, source: string) {
+  const priest = kit.figure('court attendant', 'near', KOHEN, { right: [-0.37, 2.2, 0.6], left: [0.38, 2, 0.55] });
+  const guest = kit.figure('court visitor', 'near', visitor, { nod: 0.1, right: [-0.34, 2, 0.51], left: [0.3, 2, 0.5] });
+  const elder = kit.figure('welcoming elder', 'close', { ...visitor, beard: 0.35, hair: GREY_HAIR },
+    { right: [-0.61, 2.88, 0.72], left: [0.55, 2.36, 0.6] });
+  const welcome = (at: Vec3, shape = guest) => kit.still('welcomed in the court', source, [
+    { at, shape, turn: WEST, color: dyeOf(4) },
+    { at: besideSite(at, -2, 0), shape: priest, turn: EAST },
+    ...[-1, 1].map((d, i) => ({ at: besideSite(at, -1, d * 1.75), shape: elder, turn: d > 0 ? NORTH : SOUTH, color: dyeOf(i) })),
+  ]);
+  return { priest, guest, welcome };
+}
+
+function logShemen(m: Model, hand: V3): void {
+  m.inMetal(() => m.within(frame(hand.x, hand.y, hand.z), () => {
+    m.turned([[0, -0.2], [0.14, -0.2], [0.2, -0.04], [0.17, 0.13], [0.08, 0.22], [0.09, 0.36],
+      [0.12, 0.39], [0.065, 0.39], [0.06, 0.31], [0, 0.3]], 16, { color: GOLD });
+    m.ball(v3(0, 0.32, 0), v3(0.062, 0.01, 0.062), CRUST);
+  }));
+}
+
+function palmBasket(m: Model): void {
+  m.turned([[0, 0], [0.42, 0], ...range(9).map((i): [number, number] => [0.43 + i * 0.02, 0.05 + i * 0.052]),
+    [0.55, 0.47], [0.49, 0.31], [0, 0.31]], 32, {
+    color: (i, a) => shade(STRAW, (i + Math.round(a * 32 / TAU)) % 2 ? 0.64 : 1),
+  });
+}
+
+function nazirBread(m: Model, x: number, y: number, flat: boolean): void {
+  m.ball(v3(x, y, 0), v3(0.245, flat ? 0.021 : 0.054, 0.31), flat ? CRUMB : CRUST, 16, 5);
+  for (const d of [-1, 0, 1]) m.ball(v3(x + d * 0.09, y + (flat ? 0.019 : 0.05), 0), v3(0.014, 0.006, 0.11), TOAST);
+}
+
+function barleyPan(m: Model): void {
+  m.inMetal(() => m.turned([[0, 0], [0.24, 0], [0.46, 0.17], [0.48, 0.23], [0.41, 0.21], [0, 0.1]], 18, { color: GOLD }));
+  m.ball(v3(0, 0.18, 0), v3(0.42, 0.11, 0.42), GRAIN);
+}
+
+// Deform only the forward sleeves and hands of the merged pair. The offering
+// follows the same displacement while the feet remain on the paving.
+function jointWave(kit: Kit, at: Vec3, kind: 'asham' | 'zeroa' | 'barley') {
+  const source = kind === 'zeroa' ? 'tiglachas_hanazir_rite' : kind === 'asham' ? 'taharas_hametzora_rite' : 'seder_hasotah_rite';
+  const pair = [visitor, KOHEN].map((garb, i): Part => {
+    const y = 2.26 - i * 0.15;
+    const shape = kit.figure('waving ' + kind + i, 'near', !i && kind === 'barley' ? veiledGuest : garb, {
+      lean: 0.08, nod: 0.22, right: [-0.24, y, 0.89], left: [0.24, y, 0.89],
+      palms: { right: [0, 1, 0], left: [0, 1, 0] },
+    });
+    const adjacent = kind === 'zeroa';
+    const z = adjacent ? (i ? -0.57 : 0.57) : 0;
+    const x = adjacent ? 0.8 : i ? -1 : 1;
+    return { shape, at: besideSite(at, x, z), turn: heading(-x, -z), color: i ? WHITE : dyeOf(2) };
+  });
+  const hands = kit.still('hands beneath hands', source, pair);
+  const prop = kit.shape('waved ' + kind, () => model((m) => {
+    if (kind === 'asham') {
+      m.within(frame(0, -0.31, 0, 0, 0, 0, 0.73), () => drawLamb(m, 'near'));
+      logShemen(m, v3(0.05, 0.19, -0.61));
+    } else if (kind === 'zeroa') {
+      nazirBread(m, -0.18, 0.08, false);
+      nazirBread(m, 0.18, 0.08, true);
+      m.limb([v3(-0.31, 0.2, 0), v3(0, 0.26, 0), v3(0.32, 0.2, 0.04)], [0.05, 0.15, 0.09], 10, linear(0x995430), true);
+      m.ball(v3(-0.32, 0.2, 0), v3(0.07, 0.065, 0.065), LINEN);
+    } else {
+      barleyPan(m);
+    }
+  }));
+  const load = kit.still('Tenufah ' + kind, source, [{ shape: prop, at: besideSite(at, 0, 0, 2.33) }]);
+  const p = hands.geometry.getAttribute('position') as THREE.BufferAttribute;
+  p.setUsage(THREE.DynamicDrawUsage);
+  const moving: { i: number; weight: number; x: number; y: number; z: number }[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const weight = THREE.MathUtils.smoothstep(0.62 - Math.hypot(p.getX(i) - at[0], p.getZ(i) - at[2]), 0, 0.37);
+    if (weight && Math.abs(p.getY(i) - at[1] - 2.25) < 0.68) moving.push({ i, weight, x: p.getX(i), y: p.getY(i), z: p.getZ(i) });
+  }
+  return { hands, load, update(t: number) {
+    const step = (t * 0.78) % 6;
+    const pulse = Math.sin(Math.PI * step);
+    const d = pulse * Math.abs(pulse) * 0.15;
+    load.position.set(step < 2 ? d : 0, step >= 4 ? d : 0, step >= 2 && step < 4 ? -d : 0);
+    for (const { i, weight, x, y, z } of moving) p.setXYZ(i, x + weight * load.position.x, y + weight * load.position.y, z + weight * load.position.z);
+    p.needsUpdate = true;
+  } };
+}
+
+function buildTaharasHaMetzora(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[] {
+  const source = 'taharas_hametzora_rite';
+  const { welcome } = riteCast(kit, source);
+  const field = s.field;
+  const basin = kit.shape('spring water', () => model((m) => {
+    m.turned([[0, 0], [0.42, 0], [0.68, 0.38], [0.75, 0.61], [0.67, 0.62], [0.56, 0.34], [0, 0.19]], 22, { color: CLAY });
+    m.ball(v3(0, 0.51, 0), v3(0.63, 0.03, 0.63), linear(0x73b9c7), 20, 4);
+    m.within(frame(0.98, 0, 0), () => drawDove(m, true));
+  }));
+  const bundle = kit.figure('cedar hyssop and scarlet', 'near', KOHEN, { lean: 0.34, nod: 0.4, right: [-0.18, 1.72, 0.92] },
+    (m, { right }) => { m.within(frame(right.x, right.y, right.z, 0, -0.4), () => drawBundle(m)); });
+  const flying = kit.shape('bird over the field', () => model((m) => {
+    drawDove(m, true);
+    for (const d of [-1, 1]) for (const i of range(6)) m.limb([v3(0, 0.16, 0), v3(d * 0.31, 0.29, 0.1 - i * 0.04),
+      v3(d * (0.69 - 0.04 * i), 0.42, 0.04 - i * 0.06)], [0.05, 0.063, 0.009], 6, shade(LINEN, 1 - i * 0.04), true);
+  }));
+  const bird = kit.still('released bird', source, [{ shape: flying, at: [0, 0, 0], turn: EAST }]);
+  const glint = kit.still('spring reflection', source, [{ at: besideSite(field, 0, 0, 0.545),
+    shape: kit.shape('spring glint', () => model((m) => m.ball(v3(0, 0, 0), v3(0.24, 0.009, 0.033), WHITE))) }]);
+  const chambers = era === 'bayis_sheni' || era === 'bayis_sheni_ezra';
+  // lishkos(): b = west + 7, first upper step b + 0.9 .. b + 1.7.
+  const rim: Vec3 = chambers ? [ERA_LAYOUT.bayis_sheni.nashim.x0 + 28.3, s.gathering[1] + (era === 'bayis_sheni' ? 1.22 : 1.2), -47.5] : besideSite(easternSquare(era, s), 2, -6);
+  const towel = kit.figure('linen towel', 'near', visitor, { left: [0.31, 2.12, 0.55], right: [-0.31, 2.12, 0.55] }, (m) => {
+    for (const i of range(10)) m.box((i - 4.5) * 0.073, 1.66, 0.61 + 0.022 * Math.sin(i * 2), 0.078, 0.98, 0.05, shade(LINEN, i % 2 ? 1 : 0.89));
+  });
+  const bath: Part[] = [{ shape: towel, at: rim, turn: WEST, color: dyeOf(2) }];
+  // Ezra has plain paving here, and a lamp at (52, -47.5). Keep the
+  // temporary bath east of that lamp, with the same upper tread as Herod.
+  if (era === 'bayis_sheni_ezra') bath.push({
+    at: besideSite(rim, 0, 0, -1.2), shape: kit.shape('Ezra immersion steps', () => model((m) => {
+      for (const i of range(3)) {
+        const h = 1.2 - i * 0.4;
+        m.box(i * 0.8, h / 2, 0, 0.8, h, 3.2, LINEN);
+      }
+      for (const d of [-1, 1]) {
+        m.box(-1.8, 0.6, d * 1.43, 2.8, 1.2, 0.34, LINEN);
+        m.box(-1.8 + d * 1.23, 0.6, 0, 0.34, 1.2, 2.52, LINEN);
+      }
+      m.box(-1.8, 0.48, 0, 2.12, 0.96, 2.52, linear(0x76afbb));
+    })),
+  });
+  if (!chambers) bath.push({ at: besideSite(rim, -2, 0), shape: kit.shape('stone wash basin', () => model((m) => {
+    m.turned([[0, 0], [0.68, 0], [0.91, 0.9], [0.78, 0.91], [0.61, 0.24], [0, 0.24]], 20, { color: LINEN });
+    m.ball(v3(0, 0.74, 0), v3(0.74, 0.025, 0.74), BLUE);
+  })) });
+  const wave = jointWave(kit, s.loaves, 'asham');
+  const gate = riteGate(era, s);
+  const waiting = kit.figure('outside the threshold', 'near', visitor, { lean: 0.19, right: [-0.24, 2.18, 0.98] });
+  const oil = kit.figure('Log Shemen', 'near', KOHEN, { left: [0.32, 2.32, 0.81] }, (m, { left }) => logShemen(m, left));
+  const bowl = kit.figure('Behonos', 'near', KOHEN, { left: [0.26, 2.24, 0.67], right: [-0.34, 2.44, 0.87] });
+  const sprinkling = kit.figure('seven sprinklings', 'near', KOHEN, { left: [0.33, 2.25, 0.64], right: [-0.33, 2.59, 0.99] },
+    (m, { left, right }) => { logShemen(m, left); return [right]; });
+  const finger = kit.still('right forefinger', source, [{ at: [0, 0, 0], shape: kit.shape('forefinger', () => model((m) =>
+    m.limb([v3(0, 0, 0), v3(-0.22, 0, 0)], [0.031, 0.022], 7, linear(0xb47d58), true))) }]);
+  finger.position.copy(tipsOf(sprinkling)[0]!).applyAxisAngle(UP, WEST).add(toV3(s.loaves));
+  const drops = kit.still('oil droplets', source, [{ at: [0, 0, 0], shape: kit.shape('oil beads', () => model((m) => {
+    for (const i of range(4)) m.ball(v3(i * 0.063, i * 0.025, 0.03 * Math.sin(i)), v3(0.045, 0.03, 0.03), GOLD);
+  })) }]);
+  return [
+    piece(['metzora_birds_basin'], [kit.still('spring water and cedar', source, [
+      { at: field, shape: basin }, { at: besideSite(field, 0, -1.24), shape: bundle },
+    ]), bird, glint], { update(_, t) {
+      const u = t % 9 / 9;
+      bird.position.set(field[0] + 14 * u, field[1] + 1 + 8 * u + 0.13 * Math.sin(t * 5), field[2] - 4 * u * u);
+      bird.rotation.x = Math.sin(t * 4) * 0.24;
+      bird.scale.setScalar(Math.min(1, u * 24, (1 - u) * 15));
+      glint.position.z = 0.31 * Math.sin(t * 2);
+    } }),
+    piece(['metzora_mikveh_chamber'], [kit.still('preparation for immersion', source, bath)]),
+    piece(['metzora_asham_wave'], [wave.hands, wave.load], wave),
+    piece(['metzora_nikanor_threshold'], [kit.still('at the boundary', source, [
+      { at: gate.outside, shape: waiting, turn: WEST, color: dyeOf(4) },
+      { at: besideSite(gate.inside, 0, -0.7), shape: bowl, turn: EAST },
+      { at: besideSite(gate.inside, 0.72, -0.96, 2.38), shape: kit.shape('Behonos mizrak', mizrakShape), color: GOLD },
+      { at: besideSite(gate.inside, 0, 0.75), shape: oil, turn: EAST },
+    ])]),
+    piece(['metzora_oil_sprinkle'], [kit.still('toward the Sanctuary', source, [{ shape: sprinkling, at: s.loaves, turn: WEST }]), finger, drops], {
+      unless: ['metzora_asham_wave'],
+      update(_, t) {
+        const phase = t % 8;
+        const u = phase % 1;
+        finger.rotation.z = phase < 7 ? -0.68 * Math.sin(TAU * u) : 0;
+        drops.visible = phase < 7;
+        drops.position.copy(finger.position).addScaledVector(UP, u * (1.2 - 1.75 * u));
+        drops.position.x -= 0.22 + 1.6 * u;
+        drops.scale.setScalar(Math.sin(Math.PI * u));
+      },
+    }),
+    piece(['metzora_restored_crowd'], [welcome(chambers ? [20, s.meeting[1], 0] : s.meeting)]),
+  ];
+}
+
+function buildTiglachasHaNazir(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[] {
+  const source = 'tiglachas_hanazir_rite';
+  const { priest, welcome } = riteCast(kit, source);
+  const north = besideSite(s.staves, 0, era === 'shiloh' ? 1 : 0);
+  const offerings: Part[] = range(3).map((i) => ({
+    at: besideSite(north, (i - 1) * 1.8, 0), size: [1.08, 0.94, 1.22][i]!,
+    shape: kit.shape('Nazir offering ' + i, () => model((m) => drawLamb(m, 'near', [WOOL, FLEECE, linear(0xbb996e)][i]!, i === 2 ? 'ram' : undefined))),
+  }));
+  for (const d of [-1, 1]) offerings.push({ shape: priest, at: besideSite(north, d * 1.45, 2.55), turn: NORTH });
+  offerings.push({ at: besideSite(north, 0, 2.24), shape: kit.shape('ten Challos and ten Rekikin', () => model((m) => {
+    palmBasket(m);
+    for (const i of range(10)) {
+      nazirBread(m, -0.245, 0.37 + 0.096 * i, false);
+      nazirBread(m, 0.245, 0.345 + 0.043 * i, true);
+    }
+  })) });
+  const chambers = era === 'bayis_sheni' || era === 'bayis_sheni_ezra';
+  // First of the five pots in lishkos(): east - 9, south - 6. Its lip is 2.7 above the flagstone.
+  const pot: Vec3 = chambers ? [ERA_LAYOUT.bayis_sheni.nashim.x1 - 29, s.gathering[1] + (era === 'bayis_sheni' ? 0.02 : 0), 41.5] : easternSquare(era, s);
+  const hearth: Part[] = [{ at: besideSite(pot, -2.4, -0.75), shape: priest, turn: EAST }];
+  if (era !== 'bayis_sheni') hearth.push({ at: pot, shape: kit.shape('bronze pot and hearth', () => model((m) => {
+    for (const i of range(9)) {
+      const a = i * TAU / 9;
+      m.within(frame(Math.sin(a), 0, Math.cos(a), a), () => m.box(0, 0.43, 0, 0.54, 0.86, 0.47, TIN));
+    }
+    m.inMetal(() => m.turned([[0, 0.8], [0.99, 0.86], [1.25, 1.56], [1.06, 2.53], [1.19, 2.66], [1.01, 2.7],
+      [0.94, 2.32], [0, 2.27]], 24, { color: BRONZE }));
+    m.ball(v3(0, 2.35, 0), v3(0.96, 0.03, 0.96), TOAST);
+  })) });
+  const steam = festivalMist(kit, besideSite(pot, 0, 0, 2.69), false);
+  (steam.mesh.material as THREE.MeshBasicMaterial).color.setHex(0xeeeef5);
+  const ember = kit.own(new THREE.MeshBasicMaterial({ color: 0xff6611 }));
+  const coals = kit.many('glowing embers', source, kit.own(new THREE.SphereGeometry(0.115, 7, 4)),
+    range(18).map((i) => ({ at: besideSite(pot, 0.56 * Math.sin(i * 2.4), 0.55 * Math.cos(i * 2.4), 0.34 + 0.06 * Math.sin(i)) })),
+    { material: ember });
+  const fire = kit.still('cooking Shelamim', source, hearth);
+  const shears = kit.figure('bronze shears', 'near', KOHEN, { right: [-0.32, 2.52, 0.8] }, (m, { right }) => {
+    m.inMetal(() => m.within(frame(right.x, right.y, right.z), () => {
+      for (const d of [-1, 1]) {
+        const loop = range(13).map((i) => v3(d * 0.074 + 0.068 * Math.cos(i * TAU / 12), 0.091 * Math.sin(i * TAU / 12), 0));
+        m.limb(loop, loop.map(() => 0.016), 5, BRONZE);
+        m.limb([v3(d * 0.07, 0.09, 0), v3(0, 0.21, 0), v3(-d * 0.12, 0.55, 0)], [0.016, 0.04, 0.006], 6, BRONZE, true);
+      }
+    }));
+  });
+  const nazir = kit.figure('casting the lock', 'near', visitor, { right: [-0.32, 2.08, 0.95], lean: 0.19, nod: 0.35 }, (_, { right }) => [right]);
+  const release = tipsOf(nazir)[0]!.clone().add(toV3(besideSite(pot, 0.32, -3.1)));
+  const lock = kit.still('lock of hair', source, [{ at: [0, 0, 0], shape: kit.shape('curl', () => model((m) => {
+    for (const i of range(5)) m.limb([v3(0, 0.16, 0), v3(0.05, 0, i * 0.02), v3(-0.09, -0.13, 0), v3(-0.1, -0.18, 0.07)],
+      [0.028, 0.03, 0.02, 0.008], 5, shade(DARK_HAIR, 1 + i * 0.3), true);
+  })) }]);
+  const wave = jointWave(kit, s.loaves, 'zeroa');
+  const cup = kit.figure('silver wine cup', 'near', visitor, { right: [-0.32, 2.54, 0.8] }, (m, { right }) => {
+    m.inMetal(() => m.within(frame(right.x, right.y, right.z), () => {
+      m.turned([[0, -0.15], [0.13, -0.15], [0.033, -0.1], [0.033, 0.07], [0.15, 0.16], [0.18, 0.36], [0.16, 0.36], [0, 0.14]], 16, { color: SILVER });
+      m.ball(v3(0, 0.31, 0), v3(0.14, 0.012, 0.14), VELVET);
+    }));
+  });
+  return [
+    piece(['nazir_animals_basket'], [kit.still('three offerings and twenty loaves', 'mizbeach_haolah', offerings)]),
+    piece(['nazir_cauldron_hearth', 'nazir_shearing'], [fire, coals, steam.mesh], { update(t) {
+      steam.update(t);
+      ember.color.setRGB(1.4, 0.17 + 0.09 * Math.sin(9 * t), 0.015);
+    } }),
+    piece(['nazir_shearing'], [kit.still('beside the pot', source, [
+      { at: besideSite(pot, 0.32, -3.1), shape: nazir, color: dyeOf(4) },
+      { at: besideSite(pot, 1.98, -2.56), shape: shears, turn: WEST },
+    ]), lock], { update(_, t) {
+      // Enter through the north gap between supports, below the belly of the pot.
+      const u = Math.min(1, t % 4 / 1.8);
+      lock.position.set(lerp(release.x, pot[0], u), lerp(release.y, pot[1] + 0.4, Math.min(1, u * 1.52) ** 2),
+        lerp(release.z, pot[2] - 0.47, u ** 3));
+      lock.rotation.x = u * 5;
+      lock.scale.setScalar(Math.min(1, (1 - u) * 6));
+    } }),
+    piece(['nazir_tenufah_hands'], [wave.hands, wave.load], wave),
+    piece(['nazir_restored_joy'], [welcome(chambers ? [20, s.meeting[1], 0] : s.meeting, cup)]),
+  ];
+}
+
+function buildSederHaSotah(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[] {
+  const source = 'seder_hasotah_rite';
+  const { guest, priest } = riteCast(kit, source);
+  const woman = kit.figure('veiled visitor', 'near', { ...veiledGuest, modern: era === 'bayis_shlishi' ? 'woman' : undefined },
+    { right: [-0.27, 2.04, 0.49], left: [0.27, 2.04, 0.49], nod: 0.09 });
+  const gate = riteGate(era, s);
+  const tablet = kit.shape('gold tablet on cedar', () => model((m) => {
+    m.box(0, 0.11, 0, 1.48, 0.22, 0.88, LINEN);
+    for (const d of [-1, 1]) m.box(0.49 * d, 1.58, 0, 0.14, 2.75, 0.14, DARK_WOOD);
+    m.inMetal(() => {
+      m.box(0, 2.35, 0.12, 1.42, 1.73, 0.09, GOLD);
+      for (const d of [-1, 1]) {
+        m.box(d * 0.66, 2.35, 0.18, 0.06, 1.68, 0.04, CRUMB);
+        m.box(0, 2.35 + d * 0.8, 0.18, 1.31, 0.055, 0.04, CRUMB);
+      }
+      // Recessed lines suggest writing without reproducing sacred text.
+      for (const i of range(12)) for (const j of range(4)) m.box(0.44 - 0.29 * j, 2.98 - i * 0.115, 0.168,
+        0.19 + 0.05 * Math.sin(i + j * 2), 0.032, 0.012, TOAST);
+    });
+  }));
+  const paili = (m: Model) => {
+    m.turned([[0, 0], [0.13, 0], [0.22, 0.23], [0.23, 0.37], [0.2, 0.38], [0.17, 0.22], [0, 0.06]], 18, { color: CLAY });
+    m.ball(v3(0, 0.31, 0), v3(0.19, 0.014, 0.19), linear(0x7ca9b1), 14, 4);
+  };
+  const tent = isTent(era);
+  const first = era === 'bayis_rishon';
+  const third = era === 'bayis_shlishi';
+  const laver = third ? KIYOR.position : first ? ERA_LAYOUT.bayis_rishon.sea : ERA_LAYOUT[era].kiyor;
+  const draw: Vec3 = [laver[0] + (first ? 6.4 : tent ? 2.1 : 3.1), s.altar.center[1], laver[2]];
+  // Sotah 2:2. A square amah on the right upon entering the Sanctuary.
+  const floor = s.heichalTile;
+  const drawing = kit.figure('drawing water', 'near', KOHEN, { right: [-0.16, 1.49, 0.89], left: [0.17, 1.49, 0.89], lean: 0.56, nod: 0.26 },
+    (m, { right }) => {
+      m.within(frame(0, right.y - 0.13, right.z), () => paili(m));
+      return [v3(0, right.y + 0.18, right.z)];
+    });
+  const water = kit.still('water in the Paili', source, [{
+    at: [0, 0, 0], shape: kit.shape('water ripple', () => model((m) => m.ball(v3(0, 0, 0), v3(0.17, 0.021, 0.17), SILVER))),
+  }]);
+  water.position.copy(tipsOf(drawing)[0]!).applyAxisAngle(UP, WEST).add(toV3(draw));
+  const slab = new THREE.BoxGeometry(1, 0.13, 1).translate(0, 0.065, 0);
+  const tile = kit.solid('lifted square of marble', source, 'avneiShish', [slab]);
+  slab.dispose();
+  const ring = kit.still('bronze lift ring', source, [{ at: [0, 0, 0], shape: kit.shape('lift ring', () => model((m) => {
+    const points = range(21).map((i) => v3(0.14 * Math.cos(i * TAU / 20), 0.26 + 0.14 * Math.sin(i * TAU / 20), 0));
+    m.inMetal(() => m.limb(points, points.map(() => 0.028), 7, BRONZE));
+  })) }]);
+  const cover = new THREE.Group();
+  cover.add(tile, ring);
+  const earth = kit.shape('earth beneath the stone', () => model((m) => {
+    m.box(0, 0.012, 0, 1, 0.024, 1, linear(0x865535));
+    for (const i of range(40)) m.ball(v3(0.44 * Math.sin(i * 5), 0.026, 0.44 * Math.cos(i * 3)), v3(0.055, 0.026, 0.044), shade(CLAY, 0.65 + i % 4 * 0.13));
+  }));
+  const desk = gate.inside;
+  const writing = kit.figure('parchment and reed', 'near', KOHEN, { left: [0.53, 2.12, 0.69], right: [-0.25, 2.23, 0.78], lean: 0.13, nod: 0.39 },
+    (m, { right }) => {
+      m.limb([v3(-0.17, 2, 0.89), right, right.clone().add(v3(-0.19, 0.37, -0.08))], [0.008, 0.022, 0.018], 6, STRAW, true);
+      m.box(0, 1.96, 0.92, 1.16, 0.034, 0.68, LINEN);
+      for (const d of [-1, 1]) m.limb([v3(d * 0.58, 2.02, 0.56), v3(d * 0.58, 2.02, 1.28)], [0.078, 0.078], 12, CRUMB, true);
+      for (const i of range(6)) m.box(0.03, 1.98, 0.69 + 0.088 * i, 0.84 - 0.04 * (i % 3), 0.006, 0.02, DARK_WOOD);
+    });
+  const lectern = kit.shape('marble lectern and Paili', () => model((m) => {
+    m.box(0, 0.1, 0, 1.62, 0.2, 0.91, LINEN);
+    m.box(0, 1, 0, 0.65, 1.6, 0.58, LINEN);
+    m.box(0, 1.865, 0, 2.32, 0.15, 1, LINEN);
+    m.within(frame(0.87, 1.94, 0), () => paili(m));
+  }));
+  const light = kit.many('light on the water', source, kit.own(new THREE.SphereGeometry(0.037, 6, 4)), range(15).map(() => ({ at: desk })),
+    { material: kit.own(new THREE.MeshBasicMaterial({ color: 0xffcc60, transparent: true, opacity: 0.74, depthWrite: false, blending: THREE.AdditiveBlending })),
+      reach: new THREE.Box3().setFromCenterAndSize(toV3(desk), v3(6, 8, 6)) });
+  const wave = jointWave(kit, s.loaves, 'barley');
+  const corner = besideSite(s.altar.center, -s.altar.foot, s.altar.foot);
+  const approach = besideSite(corner, -1.21, 1.21);
+  const pan = kit.figure('Hagashah at the southwest corner', 'near', KOHEN, { right: [-0.24, 2.19, 0.98], left: [0.24, 2.19, 0.98] },
+    (m) => {
+      m.within(frame(0, 2.25, 1.12), () => barleyPan(m));
+    });
+  const basket = kit.shape('Egyptian palm basket', () => model((m) => {
+    palmBasket(m);
+    m.ball(v3(0, 0.39, 0), v3(0.53, 0.13, 0.53), GRAIN);
+    for (const i of range(48)) m.ball(v3(0.43 * Math.sin(i) * Math.cos(i * 3), 0.5, 0.38 * Math.sin(i * 3)),
+      v3(0.036, 0.024, 0.028), shade(STRAW, i % 2 ? 1 : 0.78));
+  }));
+  // An attendant tips the coarse meal from the palm basket into the pan
+  // before the waving. His hands stay at the pivot under the basket's base.
+  const attendant = kit.figure('meal from the basket', 'near', KOHEN, {
+    right: [-0.29, 2.93, 0.89], left: [0.29, 2.93, 0.89], nod: -0.08,
+  });
+  const pour = kit.still('transfer of barley', source, [
+    { at: besideSite(s.loaves, 0, 1.68), shape: attendant, turn: NORTH },
+    { at: besideSite(s.loaves, 0, 0.78, 2.96), shape: basket, matrix: frame(s.loaves[0], s.loaves[1] + 2.96, s.loaves[2] + 0.78, 0, -1.28, 0, 0.84) },
+  ]);
+  const grains = kit.many('falling barley meal', source, kit.shape('coarse grains', () => model((m) =>
+    m.ball(v3(0, 0, 0), v3(0.033, 0.027, 0.035), GRAIN, 5, 3))), range(28).map(() => ({ at: s.loaves })),
+    { reach: new THREE.Box3().setFromCenterAndSize(toV3(s.loaves), v3(4, 8, 4)) });
+  const peace = easternSquare(era, s);
+  const blessing = kit.figure('blessing of peace', 'near', KOHEN, { right: [-0.51, 3.02, 0.76], left: [0.51, 3.02, 0.76] });
+  const sun = festivalMist(kit, besideSite(peace, 0, 0, 2.75), false);
+  return [
+    piece(['sotah_gazis_court'], sanhedrinCourt(kit, era, s)),
+    piece(['sotah_nikanor_place'], [kit.still('at the eastern gate', source, [
+      { at: gate.outside, shape: woman, turn: WEST, color: womanDyeOf(3) },
+      { at: besideSite(gate.outside, 0, 1.63), shape: guest, turn: WEST, color: dyeOf(1) },
+      { at: gate.inside, shape: priest, turn: EAST },
+      { at: besideSite(gate.inside, 0, -2.1), shape: tablet, turn: EAST },
+    ])]),
+    piece(['sotah_water_earth'], [kit.still('water and Sanctuary earth', source, [
+      { at: draw, turn: WEST, shape: drawing }, { at: floor, shape: earth },
+    ]), cover, water], { update(t) {
+      const lift = 0.64 + 0.22 * Math.sin(t * 1.7);
+      water.scale.setScalar(lift);
+      cover.position.set(floor[0] - lift, floor[1] + lift, floor[2]);
+      cover.rotation.z = -0.49;
+    } }),
+    piece(['sotah_scroll_vessel'], [kit.still('parchment and vessel', source, [
+      { at: besideSite(desk, 0, -0.92), shape: writing }, { at: desk, shape: lectern },
+    ]), light], { unless: ['sotah_nikanor_place'], update(t) {
+      for (let i = 0; i < light.count; i++) {
+        const u = (i / light.count + t * 0.42) % 1;
+        light.setMatrixAt(i, frameInto(_frameMatA, desk[0] + 0.87 * u, desk[1] + 2 + u * 0.25 + Math.sin(u * Math.PI) * 0.84,
+          desk[2] + Math.sin(i) * 0.12, 0, 0, 0, Math.sin(u * Math.PI)));
+      }
+      light.instanceMatrix.needsUpdate = true;
+    } }),
+    piece(['sotah_barley_offering'], [wave.hands, wave.load, pour, grains,
+      kit.still('Hagashah', source, [{ at: approach, shape: pan, turn: 0.75 * Math.PI }])], { update(_, t) {
+      const phase = t % 10;
+      pour.visible = grains.visible = phase < 2.3;
+      wave.update(Math.max(0, phase - 2.3));
+      if (!grains.visible) return;
+      for (let i = 0; i < grains.count; i++) {
+        const u = (i * 0.618 + phase * 2.2) % 1;
+        grains.setMatrixAt(i, frameInto(_frameMatA, s.loaves[0] + 0.12 * Math.sin(i), s.loaves[1] + 3.02 - 0.46 * u * u,
+          s.loaves[2] + 0.22 - 0.24 * u, 0, 0, 0, 1));
+      }
+      grains.instanceMatrix.needsUpdate = true;
+    } }),
+    piece(['sotah_blessing_peace'], [kit.still('peace in the home', source, [
+      { at: besideSite(peace, 0, -0.87), shape: guest, color: dyeOf(1), turn: -0.46 },
+      { at: besideSite(peace, 0, 0.87), shape: woman, color: womanDyeOf(3), turn: NORTH + 0.46 },
+      { at: besideSite(peace, -2.15, 0), shape: blessing, turn: EAST },
+    ]), sun.mesh], { update: sun.update }),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // The controller
 // ---------------------------------------------------------------------------
@@ -9295,6 +9718,9 @@ const BUILDERS: Record<FestivalEventId, Builder> = {
   pesach_sheni: buildPesachSheni,
   shemini_atzeres: buildSheminiAtzeres,
   maamad_taanis: buildMaamadTaanis,
+  taharas_hametzora: buildTaharasHaMetzora,
+  tiglachas_hanazir: buildTiglachasHaNazir,
+  seder_hasotah: buildSederHaSotah,
 };
 
 interface EventSet {

@@ -734,6 +734,9 @@ export const LOCALE_FR: LocalePack = {
     pesach_sheni: 'Pessa’h Chéni · La seconde chance',
     shemini_atzeres: 'Chemini Atséret · Le taureau unique et la prière pour la pluie',
     maamad_taanis: 'Anché Maamad · Les délégués d’Israël et le jeûne public',
+    taharas_hametzora: 'Taharat HaMetsora · La purification et le retour',
+    tiglachas_hanazir: 'Tigla’hat HaNazir · L’achèvement du vœu du Nazir',
+    seder_hasotah: 'Séder HaSota · Le Nom effacé pour la paix du foyer',
   },
   guidedTours: {
     first_visit: 'Première visite : du Har HaBayith au Dévir',

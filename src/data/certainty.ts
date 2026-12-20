@@ -497,6 +497,17 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
     'Bamidbar 29:35–38, Mishnah Sukkah 4:8 & 5:6–7, Bavli Sukkah 55b, Mishnah Taanis 1:1, and Rambam Hilchos Temidin UMusafin 10:10–13 explicitly specify the single-bull Musaf, shared 24-watch Payis, PaZaR KeSheV distinctions, and Gevuros Geshamim.',
     'במדבר כ״ט, משנת סוכה, בבלי סוכה נ״ה ע״ב, משנת תענית א׳, א׳ ורמב״ם הלכות תמידין ומוספין מפרטים במפורש את מוסף הפר האחד, פייס עשרים וארבע המשמרות, דיני פז״ר קש״ב והזכרת גבורות גשמים.'),
 
+  // Pass #114 Track 114C — Avodah Expansion Wave B
+  taharas_hametzora_rite: badge('explicit',
+    'Vayikra 14:1–32, Mishnah Negaim 14:1–10, Mishnah Middos 2:5, Bavli Yoma 30b & Sotah 7a, and Rambam Hilchos Tumas Tzaraas 11:1–11 & Mechusrei Kapparah 4:1–4 explicitly prescribe the eight-day metzora purification, Lishkas HaMetzora’im immersion, Sha’ar Nikanor stance, Asham, Log Shemen, and Behonos rite.',
+    'ויקרא י״ד, משנת נגעים י״ד, משנת מדות ב׳, ה׳, בבלי יומא ל׳ ע״ב וסוטה ז׳ ע״א, ורמב״ם הלכות טומאת צרעת ומחוסרי כפרה מפרטים במפורש את שמונת ימי טהרת המצורע, הטבילה בלשכת המצורעים, העמידה בשער ניקנור, האשם, לוג השמן ומתן הבהונות.'),
+  tiglachas_hanazir_rite: badge('explicit',
+    'Bamidbar 6:13–21, Mishnah Nazir 6:7–9, Mishnah Middos 2:5, Mishnah Menachos 5:6 & 7:2, and Rambam Hilchos Nezirus 8:1–5 explicitly prescribe the Nazir’s concluding offerings, twenty unleavened loaves, cooking and shaving in Lishkas HaNezirim, and joint Tenufah of the Zeroa Besheilah.',
+    'במדבר ו׳, משנת נזיר ו׳, משנת מדות ב׳, ה׳, משנת מנחות ה׳ וז׳ ורמב״ם הלכות נזירות ח׳ מפרטים במפורש את קרבנות מלאת הנזיר, עשרים חלות ורקיקי המצה, הבישול והתגלחת בלשכת הנזירים והתנופה המשותפת של הזרוע הבשלה.'),
+  seder_hasotah_rite: badge('explicit',
+    'Bamidbar 5:11–31, Mishnah Sotah 1:4–3:5 & 9:9, Mishnah Yoma 3:10, Bavli Shabbos 116a, and Rambam Hilchos Sotah 3:1–4:19 explicitly detail the Sanhedrin counsel, Sha’ar Nikanor rite, Kiyor water and Heichal floor earth, Queen Helene’s golden tablet, Minchas Kena’os, Shalom Bayis, and the cessation under Rabban Yochanan ben Zakkai.',
+    'במדבר ה׳, משנת סוטה א׳–ג׳ וט׳, ט׳, משנת יומא ג׳, י׳, בבלי שבת קט״ז ע״א ורמב״ם הלכות סוטה ג׳–ד׳ מפרטים במפורש את איום הסנהדרין, המעמד בשער ניקנור, מי הכיור ועפר ההיכל, טבלת הזהב של הילני המלכה, מנחת הקנאות, שלום הבית וביטול המים בימי רבן יוחנן בן זכאי.'),
+
   siloam_first_temple_dam: badge('reconstruction',
     'Archaeological context: radiocarbon-dated monumental dam at the southern Tyropoeon. Primary Torah and Chazal sources govern the Sanctuary architecture.',
     'הקשר ארכאולוגי: סכר קדום מדרום לגיא המרכזי המתוארך לתקופת בית ראשון. מידות התורה וחז״ל הן הקובעות את מבנה המקדש.'),

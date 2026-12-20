@@ -69,7 +69,7 @@ export const SOURCE_CATEGORY_HE: Record<SourceCategory, string> = {
 export const FESTIVAL_IDS = [
   'pesach', 'shalosh_regalim', 'korban_haomer', 'pesach_sheni', 'shavuos', 'tu_bav_eitzim', 'rosh_hashanah', 'sukkos',
   'shemini_atzeres', 'hakhel', 'yovel', 'chanukah_kislev', 'chanukas_habayis', 'shabbos_lechem', 'rosh_chodesh',
-  'kiddush_hachodesh', 'maamad_taanis', 'parah_adumah',
+  'kiddush_hachodesh', 'maamad_taanis', 'parah_adumah', 'taharas_hametzora', 'tiglachas_hanazir', 'seder_hasotah',
 ] as const satisfies readonly FestivalEventId[]
 
 const side = HAR_HABAYIS.size

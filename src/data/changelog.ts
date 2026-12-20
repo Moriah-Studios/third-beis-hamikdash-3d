@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.14.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Three New Personal Temple Ceremonies: Metzora, Nazir & Sotah Across All Six Eras',
+      he: 'שלושה מעמדות אישיים חדשים במקדש: טהרת המצורע, תגלחת הנזיר וסדר הסוטה בכל ששת המקדשים',
+    },
+    en: [
+      'Taharas HaMetzora (6 stages across all six sanctuaries): follow the complete eight-day purification sequence from the Day 1 cedar, hyssop, crimson wool, and two birds outside the camp, through Day 7 shaving and immersion and Day 8 immersion in Lishkas HaMetzora’im, to the Asham, Log Shemen, and Behonos rite at the threshold of Sha’ar Nikanor (Vayikra 14; Mishnah Negaim 14).',
+      'Tiglachas HaNazir (5 stages across all six sanctuaries): bring the Nazir’s Chatas, Olah, Shelamim ram, and basket of twenty unleavened loaves, boil the Shelamim in Lishkas HaNezirim, cast the consecrated hair into the fire beneath the cauldron, and complete the joint Tenufah of the cooked foreleg with the Kohen (Bamidbar 6; Mishnah Nazir 6).',
+      'Seder HaSotah (6 stages across all six sanctuaries): witness the Great Sanhedrin’s solemn exhortation in Lishkas HaGazis, drawing Kiyor water and lifting the marble floor tile inside the Heichal to the right of the entrance for Sanctuary earth, copying Parashas Sotah from Queen Helene’s golden tablet, the coarse barley Minchas Kena’os, and the Torah’s promise of Shalom Bayis (Bamidbar 5; Mishnah Sotah 1–3, 9:9).',
+      'Three new bilingual primary-source entries in the Sources library documenting every Torah verse, Mishnah, Gemara, and Rambam ruling behind these personal Temple rites.',
+    ],
+    he: [
+      'טהרת המצורע (שישה שלבים בכל ששת המקדשים): מעקב אחר שמונה ימי הטהרה — מן הציפורים, עץ הארז, האזוב ושני התולעת ביום הראשון מחוץ למחנה, דרך התגלחת והטבילה ביום השביעי והטבילה בלשכת המצורעים ביום השמיני, ועד האשם, לוג השמן ומתן הבהונות בסף שער ניקנור (ויקרא י״ד; משנה נגעים י״ד).',
+      'תגלחת הנזיר (חמישה שלבים בכל ששת המקדשים): הבאת החטאת, העולה, איל השלמים וסל עשרים המצות, בישול השלמים בלשכת הנזירים, השלכת השיער המגולח אל האש שמתחת לדוד והתנופה המשותפת של הזרוע הבשלה יחד עם הכהן (במדבר ו׳; משנה נזיר ו׳).',
+      'סדר השקאת הסוטה (שישה שלבים בכל ששת המקדשים): איום הסנהדרין הגדולה בלשכת הגזית, מילוי מי הכיור והרמת טבלת השיש שבהיכל לימין הפתח לנטילת עפר המשכן, העתקת פרשת סוטה מטבלת הזהב של הילני המלכה, מנחת הקנאות מקמח שעורים וברכת שלום הבית (במדבר ה׳; משנה סוטה א׳–ג׳, ט׳, ט׳).',
+      'שלושה ערכי מקורות דו־לשוניים חדשים בספריית המקורות המפרטים את כל הפסוקים, המשניות, סוגיות הגמרא ופסקי הרמב״ם של מעמדות אישיים אלו.',
+    ],
+  },
+  {
     version: '1.13.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
