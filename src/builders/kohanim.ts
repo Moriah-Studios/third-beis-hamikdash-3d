@@ -3828,14 +3828,16 @@ function heap(kit: PropKit, at: V3, radius: number, height: number, colour: RGB,
 /** Live coals from the altar: glowing lumps among others that have burnt dark. */
 function liveCoals(kit: PropKit, at: V3, radius: number): void {
   const rand = randomFrom(31);
+  // Seated dark ash/ember bed beneath the lumps so coals never float above the bare gold floor.
+  heap(kit, v3(at.x, at.y - 0.017, at.z), radius * 1.12, 0.016, [0.06, 0.035, 0.025], 19);
   const n = kit.by(46, 40, 16, 8);
   for (let i = 0; i < n; i++) {
-    const r = radius * Math.sqrt((i + 0.5) / n) * 0.80;
+    const r = radius * Math.sqrt((i + 0.5) / n) * 0.76;
     const a = i * 2.4;
-    const size = radius * (0.14 + 0.07 * rand());
+    const size = radius * (0.14 + 0.065 * rand());
     const lump = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3))
       .scale(v3(size, size * (0.65 + 0.3 * rand()), size * (0.8 + 0.4 * rand())))
-      .setPosition(at.x + Math.cos(a) * r, at.y + radius * 0.26 * (1 - (r / radius) ** 2) + 0.006 * rand(), at.z + Math.sin(a) * r);
+      .setPosition(at.x + Math.cos(a) * r, at.y - 0.006 + radius * 0.22 * (1 - (r / radius) ** 2) + 0.004 * rand(), at.z + Math.sin(a) * r);
     const k = 0.5 + 0.8 * rand();
     if (i % 3) kit.of('ember').blob(lump, kit.by(6, 5, 4, 3), [0.5 * k, 0.16 * k, 0.06 * k]);
     else kit.of('matte').blob(lump, kit.by(6, 5, 4, 3), [0.07 * k, 0.05 * k, 0.045 * k]);
@@ -3860,7 +3862,7 @@ function machtah(kit: PropKit, pan: V3, end: V3, live = false): void {
   gold.tube(spline([rim, rim.clone().lerp(end, 0.12).add(v3(0, 0.006, 0)), rim.clone().lerp(end, 0.5), end], kit.steps),
     (t) => 0.0085 + 0.002 * bell(t, 0.02, 0.06) + 0.0016 * bell(t, 0.2, 0.015) + 0.0016 * bell(t, 0.24, 0.015) + 0.0045 * bell(t, 1, 0.035), kit.rod, { domeEnd: true });
   if (live) liveCoals(kit, v3(pan.x, pan.y + 0.005, pan.z), 0.056);
-  else heap(kit, v3(pan.x, pan.y + 0.0, pan.z), 0.074, 0.026, [0.2, 0.085, 0.035], 4);
+  else heap(kit, v3(pan.x, pan.y - 0.012, pan.z), 0.064, 0.032, [0.2, 0.085, 0.035], 4);
 }
 
 /** A bowl with a pointed base, so it cannot be set down while the blood service lasts. Pesachim 64a. */

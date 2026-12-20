@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.15.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Real-Time Sanctuary Reflections, Crisp Cascade Shadows & Atmospheric Depth Overhaul',
+      he: 'השתקפויות חיות בהיכל, צללים חדים יותר ועומק אטמוספירי משודרג',
+    },
+    en: [
+      'Live interior reflection probes in the Heichal and Kodesh HaKodashim: golden walls, chased vessels, and Lechem HaPanim now catch warm, era-accurate interior reflections that update dynamically when you switch eras, Shittos, or time of day.',
+      'Crisper courtyard and sanctuary shadows with dual-cascade directional shadows, upgraded ambient occlusion, contact shadows along stone steps and colonnades, and smoother crepuscular sunbeams.',
+      'Unified Jerusalem sky, directional aerial haze, and restored olive groves across Har HaZeisim and the Kidron Valley, paired with sharper HiDPI rendering and instant runtime texture-quality switching.',
+      'Refined beaten-gold surface detail on the sacred vessels, aligned marble wave rows, cleaner Machtah embers, and full WebGPU visual parity.',
+    ],
+    he: [
+      'השתקפויות פנים חיות בהיכל ובקודש הקדשים: קירות הזהב, הכלים המעוטרים ולחם הפנים קולטים כעת השתקפות חמימה המותאמת לתקופה, לשיטה ולשעת היום.',
+      'צללים חדים יותר בחצרות ובבניין המקדש עם הצללה דו־שכבתית, עומק מגע משופר במדרגות ובעמודים וקרני שמש רכות יותר.',
+      'שמי ירושלים מאוחדים עם אובך מרחק טבעי, כרמי זיתים מחודשים בהר הזיתים ובנחל קדרון, תצוגה חדה יותר במסכי צפיפות גבוהה והחלפת איכות מרקמים מיידית.',
+      'פירוט זהב מרוקע משודרג בכלי הקודש, יישור מדויק של שורות השיש, גחלי מחתה נקיים יותר ותאימות חזותית מלאה.',
+    ],
+  },
+  {
     version: '1.15.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

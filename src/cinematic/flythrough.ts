@@ -3897,11 +3897,11 @@ export class CinematicFlythrough {
     // House add to the engine's indoor lift, so both are pulled back.
     const { night } = this;
     const { lerp } = THREE.MathUtils;
-    const grade = lerp(lerp(0.8, 1, night), lerp(0.56, 0.75, night), interior);
-    this.engine.renderer.toneMappingExposure *= grade * exposureFactor;
+    // Exposure tuning now lives directly in engine PRESETS (no double-pullback grade).
+    this.engine.renderer.toneMappingExposure *= exposureFactor;
     const bloom = this.engine.bloom;
-    bloom.strength = this.bloomBase.strength * lerp(lerp(0.7, 0.4, interior), 1, night);
-    bloom.threshold = this.bloomBase.threshold + (1 - night) * lerp(0.4, 1.0, interior);
+    bloom.strength = this.bloomBase.strength * lerp(lerp(0.9, 0.7, interior), 1, night);
+    bloom.threshold = this.bloomBase.threshold + (1 - night) * lerp(0.15, 0.45, interior);
     const focus = interior > 0.5;
     if (focus !== this.shadowFocused) {
       this.shadowFocused = focus;

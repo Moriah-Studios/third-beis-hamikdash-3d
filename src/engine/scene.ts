@@ -21,7 +21,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_PARTICLE_DEPTH, animationVisible,
+  GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, animationVisible,
   createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
@@ -235,8 +235,8 @@ patchChunk('normalmap_pars_fragment', 'uniform vec2 normalScale;', `uniform vec2
     return vec2( 0.90, 0.43 ) * 0.034 * cos( a ) + vec2( - 0.39, 0.92 ) * 0.032 * cos( b ) + vec2( 0.89, - 0.45 ) * 0.024 * cos( c );
   }`);
 patchChunk('normal_fragment_maps', 'mapN.xy *= normalScale;', `mapN.xy *= normalScale;
-  #ifdef STANDARD
-    if ( metalnessFactor > 0.5 ) mapN.xy += tbSheet( vNormalMapUv );
+  #if defined( STANDARD ) && !defined( TB_NO_SHEET_WAVE )
+    if ( metalnessFactor > 0.5 ) mapN.xy += tbSheet( vNormalMapUv ) * min( abs( normalScale ), vec2( 1.0 ) );
   #endif`);
 
 // Three already filters the geometric normal. Add bounded slope variance from
@@ -329,7 +329,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     glow: [1.30, 0.72, 0.29], discRadiance: 34, discSize: 0.0135, moon: 0, stars: 0,
     clouds: 0.75, cloudLit: [1.50, 0.98, 0.60], cloudShade: [0.40, 0.45, 0.56],
     fogDensity: 0.00042, mist: 0.0050, mistColor: [1.10, 0.78, 0.48], hemisphere: 0.18, environment: 0.76,
-    exposure: 0.74, exposureIndoors: 1.10,
+    exposure: 0.72, exposureIndoors: 0.74,
     bloom: 0.26, bloomThreshold: 2.3, beams: 1.0, lampGlow: 0.18, rooms: 1,
   },
   // White marble in full sun has to stay below white, so that its joints and veins still show. The sun is warm and the sky deep,
@@ -342,7 +342,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     glow: [0.55, 0.52, 0.44], discRadiance: 40, discSize: 0.0105, moon: 0, stars: 0,
     clouds: 0.55, cloudLit: [1.35, 1.35, 1.35], cloudShade: [0.60, 0.67, 0.78],
     fogDensity: 0.00032, mist: 0.0004, mistColor: [0.74, 0.78, 0.80], hemisphere: 0.15, environment: 0.62,
-    exposure: 0.60, exposureIndoors: 1.08,
+    exposure: 0.64, exposureIndoors: 0.72,
     bloom: 0.16, bloomThreshold: 2.8, beams: 0.3, lampGlow: 0.12, rooms: 1,
   },
   // The ninth hour of a winter day, between the slaughter of the afternoon Tamid and its offering. From here
@@ -355,7 +355,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     glow: [1.30, 0.64, 0.22], discRadiance: 32, discSize: 0.0135, moon: 0, stars: 0,
     clouds: 0.9, cloudLit: [1.62, 0.95, 0.50], cloudShade: [0.39, 0.39, 0.48],
     fogDensity: 0.00045, mist: 0.0030, mistColor: [1.12, 0.72, 0.42], hemisphere: 0.17, environment: 0.74,
-    exposure: 0.76, exposureIndoors: 1.10,
+    exposure: 0.74, exposureIndoors: 0.74,
     bloom: 0.28, bloomThreshold: 2.3, beams: 0.85, lampGlow: 0.24, rooms: 1,
   },
   // Full moon rising in the east, last light low in the west. The moon has to stay weak enough
@@ -368,7 +368,7 @@ const PRESETS: Record<TimeOfDay, Preset> = {
     glow: [0.085, 0.036, 0.018], discRadiance: 2.6, discSize: 0.014, moon: 1, stars: 1,
     clouds: 0.62, cloudLit: [0.26, 0.13, 0.11], cloudShade: [0.016, 0.030, 0.080],
     fogDensity: 0.00042, mist: 0.0030, mistColor: [0.055, 0.072, 0.135], hemisphere: 0.10, environment: 0.95,
-    exposure: 0.95, exposureIndoors: 1.0,
+    exposure: 0.94, exposureIndoors: 0.78,
     bloom: 0.24, bloomThreshold: 2.0, beams: 0.0, lampGlow: 1.0, rooms: 0.6,
   },
 };
@@ -386,7 +386,7 @@ const DEEP_NIGHT: Preset = {
   glow: [0.006, 0.010, 0.026], discRadiance: 3.1, discSize: 0.014, moon: 1, stars: 1,
   clouds: 0.45, cloudLit: [0.048, 0.068, 0.135], cloudShade: [0.006, 0.012, 0.030],
   fogDensity: 0.00046, mist: 0.0022, mistColor: [0.018, 0.028, 0.064], hemisphere: 0.11, environment: 0.56,
-  exposure: 0.78, exposureIndoors: 1.0,
+  exposure: 0.78, exposureIndoors: 0.78,
   bloom: 0.30, bloomThreshold: 1.75, beams: 0.0, lampGlow: 1.15, rooms: 0.78,
 };
 
@@ -402,7 +402,7 @@ const GOLDEN_HOUR: Preset = {
   glow: [1.55, 0.64, 0.18], discRadiance: 26, discSize: 0.0145, moon: 0, stars: 0,
   clouds: 0.78, cloudLit: [1.72, 0.88, 0.40], cloudShade: [0.34, 0.30, 0.40],
   fogDensity: 0.00046, mist: 0.0038, mistColor: [1.22, 0.66, 0.34], hemisphere: 0.15, environment: 0.72,
-  exposure: 0.78, exposureIndoors: 1.08,
+  exposure: 0.76, exposureIndoors: 0.74,
   bloom: 0.29, bloomThreshold: 2.2, beams: 0.65, lampGlow: 0.45, rooms: 0.9,
 };
 
@@ -515,13 +515,8 @@ export interface HorizonUniforms {
   uHorizonAnti: { value: THREE.Color };
 }
 
-const SHARED_HORIZON_UNIFORMS: HorizonUniforms = {
-  uGlowDirection: { value: new THREE.Vector3(1, 0, 0) },
-  uHorizonSun: { value: new THREE.Color(1.0, 0.85, 0.65) },
-  uHorizonAnti: { value: new THREE.Color(0.68, 0.78, 0.92) },
-};
-
 /** Live sky horizon uniforms shared with distant city shaders for exact terrain/sky fog parity. */
+export { GLSL_HORIZON, SHARED_HORIZON_UNIFORMS };
 export function getSharedHorizonUniforms(): HorizonUniforms {
   return SHARED_HORIZON_UNIFORMS;
 }
@@ -529,22 +524,6 @@ export function getSharedHorizonUniforms(): HorizonUniforms {
 /** Live night-lift uniforms shared with Kohanim, night watchmen, and torch-bearers (0 in daylight). */
 export const SHARED_NIGHT_WARM = { value: new THREE.Vector3(0, 0, 0) };
 export const SHARED_NIGHT_MOON = { value: new THREE.Vector3(0, 0, 0) };
-
-/** Horizon colour. Sky and distance haze share it, so hills fade into the sky without a line. */
-export const GLSL_HORIZON = /* glsl */ `
-uniform vec3 uGlowDirection;
-uniform vec3 uHorizonSun;
-uniform vec3 uHorizonAnti;
-float tbHorizonCosine(vec3 d) {
-  vec2 eye = d.xz / max(length(d.xz), 1e-6);
-  vec2 glow = uGlowDirection.xz / max(length(uGlowDirection.xz), 1e-6);
-  return clamp(dot(eye, glow), -1.0, 1.0);
-}
-vec3 tbHorizon(vec3 d) {
-  float g = tbHorizonCosine(d);
-  return mix(uHorizonAnti, uHorizonSun, pow(g * 0.5 + 0.5, 3.5));
-}
-`;
 
 /** Equirectangular bake shader: Jerusalem (~750 m ASL) Kasten-Young Rayleigh + two-lobe Mie + Chappuis Ozone scattering + 2-deck clouds, baked once per lighting update. */
 const SKY_BAKE_FRAGMENT = /* glsl */ `
@@ -869,13 +848,15 @@ function createEnvironmentRig(envSkyBaker: SkyBaker): EnvironmentRig {
       varying vec3 vP;
       varying vec3 vN;
       uniform vec3 uSunDirection, uSunRadiance, uMiddle, uZenith;
+      uniform float uStars;
       ${GLSL_NOISE}
       ${GLSL_HORIZON}
       void main() {
         vec3 n = normalize(vN);
         if (dot(n, vP) > 0.0) n = -n;
         vec3 albedo = vec3(0.74, 0.62, 0.45) * (0.82 + 0.36 * tbNoise3(floor(vP * 0.7)));
-        vec3 ambient = mix(uMiddle, 0.5 * (uHorizonSun + uHorizonAnti), 0.5) * 0.75;
+        float nightMix = clamp(uStars, 0.0, 1.0);
+        vec3 ambient = mix(uMiddle, 0.5 * (uHorizonSun + uHorizonAnti), 0.5) * mix(0.78, 0.28, nightMix);
         vec3 light = uSunRadiance * max(dot(n, uSunDirection), 0.0) * 0.3183 + ambient;
         gl_FragColor = vec4(albedo * light, 1.0);
       }`,
@@ -927,7 +908,8 @@ function bakeEnvironment(
   u.uGlow.value.copy(sky.uGlow.value);
   u.uCloudLit.value.copy(sky.uCloudLit.value);
   u.uCloudShade.value.copy(sky.uCloudShade.value);
-  u.uDisc.value.set(0, 1, 0);
+  // Controlled soft solar specular lobe so gold, bronze, and marble catch real sunlight without PMREM fireflies.
+  u.uDisc.value.set(Math.min(sky.uDisc.value.x * 0.28, 8.5), Math.max(sky.uDisc.value.y * 3.5, 0.045), sky.uDisc.value.z);
   u.uClouds.value = sky.uClouds.value;
   u.uStars.value = sky.uStars.value;
   u.uMist.value.copy(sky.uMist.value);
@@ -1291,20 +1273,23 @@ const MIST_DEPTH = 24;
  * stands clear of it. Only the hills use this: the courts stay sharp.
  */
 function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: SkyUniforms): void {
+  shader.uniforms.uGlow = sky.uGlow;
   shader.uniforms.uGlowDirection = sky.uGlowDirection;
   shader.uniforms.uHorizonSun = sky.uHorizonSun;
   shader.uniforms.uHorizonAnti = sky.uHorizonAnti;
   shader.uniforms.uMist = sky.uMist;
   shader.uniforms.uMistTime = sky.uTime;
   shader.fragmentShader = shader.fragmentShader
-    .replace('void main() {', 'uniform vec4 uMist;\nuniform float uMistTime;\nvoid main() {')
+    .replace('void main() {', 'uniform vec3 uGlow;\nuniform vec4 uMist;\nuniform float uMistTime;\nvoid main() {')
     .replace('#include <fog_fragment>', /* glsl */ `
     #ifdef USE_FOG
       vec3 tbRay = vTbWorld - cameraPosition;
       float tbDist = length(tbRay);
       vec3 tbDir = tbRay / max(tbDist, 1e-6);
-      float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
-      vec3 tbAir = tbHorizon(tbDir);
+      float tbAlt = exp(-max(vTbWorld.y + 30.0, 0.0) * 0.0045);
+      float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist * mix(0.68, 1.0, tbAlt));
+      vec3 tbMie = uGlow * pow(max(dot(tbDir, uGlowDirection), 0.0), 6.0) * 0.18;
+      vec3 tbAir = tbHorizon(tbDir) + tbMie;
       if (uMist.w > 0.0005) {
         // Exact amount of an exponential layer between the eye and the ground.
         float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
@@ -1352,6 +1337,9 @@ function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): T
     shader.uniforms.uAerialWideRect = aerial.uAerialWideRect;
     shader.uniforms.uJudeanRock = SHARED_DETAIL_MAPS.judeanRockDetail;
     shader.uniforms.uDetailReady = SHARED_DETAIL_MAPS.ready;
+    shader.uniforms.uTbNearShadowMap = SHARED_NEAR_SHADOW.uMap;
+    shader.uniforms.uTbNearShadowMatrix = SHARED_NEAR_SHADOW.uMatrix;
+    shader.uniforms.uTbNearShadowParams = SHARED_NEAR_SHADOW.uParams;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_WORLD_POSITION}
@@ -1364,7 +1352,7 @@ uniform float uAerialBlend;
 uniform vec4 uAerialNearRect;
 uniform vec4 uAerialWideRect;
 uniform sampler2D uJudeanRock;
-uniform float uDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
+uniform float uDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
           for (int i = 0; i < 3; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
@@ -1485,7 +1473,19 @@ uniform float uDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
         tbNw = normalize(mix(tbNw, tbDown, tbWall * 0.48));
         float tbReliefKeep = max(1.0 - uAerialBlend * 0.82, 0.52 * tbClose * (0.45 + 0.55 * tbSteep));
         tbNw = normalize(mix(tbN, tbNw, tbReliefKeep));
-        normal = normalize((viewMatrix * vec4(tbNw, 0.0)).xyz);`);
+        normal = normalize((viewMatrix * vec4(tbNw, 0.0)).xyz);`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+        'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;',
+        /* glsl */ `#if ( UNROLLED_LOOP_INDEX == 0 )
+          if ( directLight.visible && receiveShadow ) {
+            float tbFarSh = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
+            vec2 tbNearSh = tbSampleNearShadow( vTbWorld, tbN );
+            directLight.color *= mix( tbFarSh, tbNearSh.x, tbNearSh.y );
+          }
+        #else
+          directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+        #endif`,
+      ));
     useAerialHaze(shader, sky);
   };
   material.customProgramCacheKey = () => 'tb-ground';
@@ -1535,7 +1535,9 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
             tbHerodInside(tbHerodAt, vec4(-510.0, 210.0, -240.0, 405.0)) ||
             tbHerodInside(tbHerodAt, vec4(-540.0, 220.0, -475.0, 435.0)) ||
             tbHerodInside(tbHerodAt, vec4(-490.0, 400.0, -58.0, 490.0))
-          )) || (uModernUrban > 0.5 && length(tbHerodAt - vec2(-59.52, 0.0)) < 2200.0)) {
+          )) || (uModernUrban > 0.5 && length(tbHerodAt - vec2(-59.52, 0.0)) < 2200.0 && !(
+            tbHerodInside(tbHerodAt, vec4(195.0, -420.0, 780.0, 380.0)) && length(tbHerodAt - vec2(450.5, -98.9)) > 48.0
+          ))) {
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
           }
         #endif`);
@@ -1931,10 +1933,8 @@ export function buildJerusalemTerrain(
       terrainHeightAt(ciX(t), outer * chazonScale), terrainHeightAt(ciX(t), -outer * chazonScale),
     );
   }
-  const stone = own(materials.jerusalemLimestone.clone());
-  stone.onBeforeCompile = materials.jerusalemLimestone.onBeforeCompile;
-  stone.customProgramCacheKey = materials.jerusalemLimestone.customProgramCacheKey;
-  stone.userData = { ...materials.jerusalemLimestone.userData };
+  const stoneVariant = own(materials.createLinkedVariant('jerusalemLimestone'));
+  const stone = stoneVariant.material;
   stone.defines = { ...stone.defines, TB_NO_POINT_LIGHTS: '' };
   const blockTile: [number, number] = [7.2, 7.2]; // courses of 1.2 m, larger than in the buildings
   // Extra 20 m footing margin keeps the east & south retaining walls solidly rooted into the steep Kidron slope at both 48 cm and 57.6 cm.
@@ -1957,19 +1957,25 @@ export function buildJerusalemTerrain(
   riserGeo.translate(0, APPROACH_LEVEL / 2 - 0.04, 0);
   const riserRaw = applyBoxUV(riserGeo.index ? riserGeo.toNonIndexed() : riserGeo, blockTile);
   if (riserGeo !== riserRaw) riserGeo.dispose();
-  const rishonRiserMat = own(stone.clone());
-  rishonRiserMat.name = 'jerusalem-limestone-rishon';
-  rishonRiserMat.color.set('#b8a485');
-  rishonRiserMat.roughness = 0.94;
-  rishonRiserMat.metalness = 0;
-  rishonRiserMat.side = THREE.FrontSide;
-  rishonRiserMat.defines = { ...rishonRiserMat.defines, TB_NO_POINT_LIGHTS: '' };
-  const ezraWallMat = own(stone.clone());
+  const rishonRiserVariant = own(materials.createLinkedVariant('jerusalemLimestone', {
+    name: 'jerusalem-limestone-rishon',
+    color: '#b8a485',
+    roughness: 0.94,
+    metalness: 0,
+    side: THREE.FrontSide,
+    noPointLights: true,
+  }));
+  const rishonRiserMat = rishonRiserVariant.material;
+  const ezraWallVariant = own(materials.createLinkedVariant('jerusalemLimestone', {
+    name: 'jerusalem-limestone-ezra',
+    color: '#8a7d68',
+    roughness: 0.96,
+    metalness: 0,
+    side: THREE.FrontSide,
+    noPointLights: true,
+  }));
+  const ezraWallMat = ezraWallVariant.material;
   ezraWallMat.name = 'jerusalem-limestone-ezra';
-  ezraWallMat.color.set('#8a7d68');
-  ezraWallMat.roughness = 0.96;
-  ezraWallMat.metalness = 0;
-  ezraWallMat.side = THREE.FrontSide;
   ezraWallMat.defines = { ...ezraWallMat.defines, TB_NO_POINT_LIGHTS: '' };
   if (parapet) {
     // Cut clean openings in the terrace parapet where each approach connects to the Mount.
@@ -2167,26 +2173,30 @@ export function buildJerusalemTerrain(
   const modernUrban = { value: 0 };
   const broadWallClear = { value: 0 };
 
-  const rishonTerraceMat = own(materials.courtyardPavement.clone());
-  rishonTerraceMat.name = 'approach-terrace-rishon';
-  rishonTerraceMat.color.set('#b49f7d');
-  rishonTerraceMat.roughness = 0.96;
-  rishonTerraceMat.metalness = 0;
-  rishonTerraceMat.side = THREE.FrontSide;
-  rishonTerraceMat.defines = { ...rishonTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
+  const rishonTerraceVariant = own(materials.createLinkedVariant('courtyardPavement', {
+    name: 'approach-terrace-rishon',
+    color: '#b49f7d',
+    roughness: 0.96,
+    metalness: 0,
+    side: THREE.FrontSide,
+    noPointLights: true,
+  }));
+  const rishonTerraceMat = rishonTerraceVariant.material;
 
-  const ezraTerraceMat = own(materials.courtyardPavement.clone());
+  const ezraTerraceVariant = own(materials.createLinkedVariant('courtyardPavement', {
+    name: 'approach-terrace-ezra',
+    color: '#7d6f5b',
+    roughness: 0.97,
+    metalness: 0,
+    side: THREE.FrontSide,
+    noPointLights: true,
+  }));
+  const ezraTerraceMat = ezraTerraceVariant.material;
   ezraTerraceMat.name = 'approach-terrace-ezra';
-  ezraTerraceMat.color.set('#7d6f5b');
-  ezraTerraceMat.roughness = 0.97;
-  ezraTerraceMat.metalness = 0;
-  ezraTerraceMat.side = THREE.FrontSide;
   ezraTerraceMat.defines = { ...ezraTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
 
-  const deckPave = own(materials.courtyardPavement.clone());
-  deckPave.onBeforeCompile = materials.courtyardPavement.onBeforeCompile;
-  deckPave.customProgramCacheKey = materials.courtyardPavement.customProgramCacheKey;
-  deckPave.userData = { ...materials.courtyardPavement.userData };
+  const deckPaveVariant = own(materials.createLinkedVariant('courtyardPavement'));
+  const deckPave = deckPaveVariant.material;
   deckPave.defines = { ...deckPave.defines, TB_NO_POINT_LIGHTS: '' };
 
   const pave = (half: number, y: number, name: string, rishonMat?: THREE.Material, ezraMat?: THREE.Material) => {
@@ -2268,6 +2278,7 @@ export function buildJerusalemTerrain(
       mesh.name = name;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      mesh.receiveShadow = name === 'olives-near' || name === 'cypress-near' || name === 'outcrops';
       mesh.visible = level === 0;
       grove.add(mesh);
       return mesh;
@@ -2397,6 +2408,8 @@ export function buildJerusalemTerrain(
     }
   }
   ledges.name = 'moriah-bedrock';
+  ledges.receiveShadow = true;
+  ledges.castShadow = true;
   group.add(ledges);
   platform.push(ledges);
 
@@ -2492,8 +2505,8 @@ interface Beam {
 }
 
 const USE_AGX = typeof location === 'undefined' || new URLSearchParams(location.search).get('tm') !== 'aces';
-const AGX_EXPOSURE_SCALE = 1.12;
-const HERODIAN_SHADOW_MIN = new THREE.Vector3(-186, APPROACH_LEVEL, -254);
+const AGX_EXPOSURE_SCALE = 1.02;
+const HERODIAN_SHADOW_MIN = new THREE.Vector3(-186, -36, -254);
 const HERODIAN_SHADOW_MAX = new THREE.Vector3(152, 109 * AMAH + 1, 264);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -2716,6 +2729,7 @@ class GodraysPass extends Pass {
       uSunScreenUv: { value: new THREE.Vector2(0.5, 0.7) },
       uSunColor: { value: new THREE.Color(1.0, 0.9, 0.72) },
       uStrength: { value: 0.0 },
+      uAspect: { value: 16 / 9 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -2725,7 +2739,7 @@ class GodraysPass extends Pass {
       uniform sampler2D tDiffuse, tDepth;
       uniform vec2 uSunScreenUv;
       uniform vec3 uSunColor;
-      uniform float uStrength;
+      uniform float uStrength, uAspect;
       float tbIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       void main() {
         vec4 base = texture2D(tDiffuse, vUv);
@@ -2733,20 +2747,21 @@ class GodraysPass extends Pass {
           gl_FragColor = base;
           return;
         }
-        vec2 delta = (uSunScreenUv - vUv) * (0.72 / 16.0);
+        vec2 delta = (uSunScreenUv - vUv) * (0.72 / 20.0);
         float jitter = tbIgn(gl_FragCoord.xy);
         vec2 sUv = vUv + delta * jitter;
         float decay = 1.0;
         float shaft = 0.0;
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 20; i++) {
           if (sUv.x >= 0.0 && sUv.x <= 1.0 && sUv.y >= 0.0 && sUv.y <= 1.0) {
             float d = texture2D(tDepth, sUv).r;
-            shaft += step(0.9995, d) * decay;
+            shaft += smoothstep(0.9990, 0.9998, d) * decay;
           }
           sUv += delta;
-          decay *= 0.90;
+          decay *= 0.91;
         }
-        float radial = min(shaft * (uStrength / 8.0), 0.24);
+        float angFalloff = exp(-length((vUv - uSunScreenUv) * vec2(uAspect, 1.0)) * 2.1);
+        float radial = min(shaft * (uStrength / 9.5) * angFalloff, 0.24);
         gl_FragColor = vec4(base.rgb + uSunColor * radial, base.a);
       }`,
   });
@@ -2788,6 +2803,7 @@ class GodraysPass extends Pass {
     this.tmpWorld.copy(this.cam.position).addScaledVector(this.sunDirWorld, 1000).project(this.cam);
     (this.mat.uniforms.uSunScreenUv!.value as THREE.Vector2).set(this.tmpWorld.x * 0.5 + 0.5, this.tmpWorld.y * 0.5 + 0.5);
     (this.mat.uniforms.uSunColor!.value as THREE.Color).copy(this.sunColor);
+    this.mat.uniforms.uAspect!.value = this.cam.aspect;
     const offEdge = Math.max(Math.abs(this.tmpWorld.x), Math.abs(this.tmpWorld.y));
     const edgeFade = 1 - THREE.MathUtils.smoothstep(offEdge, 0.85, 2.4);
     const strength = this.baseStrength * elevFade * faceFade * edgeFade;
@@ -2862,8 +2878,10 @@ class ContactShadePass extends GTAOPass {
       tDiffuse: { value: null },
       tShade: { value: null },
       tDepth: { value: null },
+      tNormal: { value: null },
       uAmount: { value: 1 },
       uContactShadow: { value: 0.56 },
+      uDaylight: { value: 1 },
       uSunViewDir: { value: new THREE.Vector3(0.6, 0.6, 0.5).normalize() },
       uProj: { value: new THREE.Matrix4() },
       uInvProj: { value: new THREE.Matrix4() },
@@ -2873,10 +2891,11 @@ class ContactShadePass extends GTAOPass {
       void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
-      uniform sampler2D tDiffuse, tShade, tDepth;
-      uniform float uAmount, uContactShadow;
+      uniform sampler2D tDiffuse, tShade, tDepth, tNormal;
+      uniform float uAmount, uContactShadow, uDaylight;
       uniform vec3 uSunViewDir;
       uniform mat4 uProj, uInvProj;
+      float tbIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       vec3 tbViewPos(vec2 uvCoord, float depthVal) {
         vec4 clip = vec4(uvCoord * 2.0 - 1.0, depthVal * 2.0 - 1.0, 1.0);
         vec4 view = uInvProj * clip;
@@ -2886,19 +2905,25 @@ class ContactShadePass extends GTAOPass {
         vec4 c = texture2D(tDiffuse, vUv);
         float ao = texture2D(tShade, vUv).r;
         float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
-        float k = uAmount * (1.0 - 0.45 * smoothstep(0.35, 1.2, light)) * (1.0 - smoothstep(1.2, 2.6, light));
+        float k = uAmount * mix(0.30, 1.0, 1.0 - smoothstep(0.45, 2.2, light)) * (1.0 - smoothstep(2.0, 5.0, light));
         // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
         vec3 shade = mix(vec3(1.0), pow(vec3(ao), vec3(0.90, 1.0, 1.08)), k);
-        // Phase 6: 6-step view-space screen-space contact shadow raymarch toward the sun (0.45 m reach, 0 extra draws).
+        // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
         float cDepth = texture2D(tDepth, vUv).r;
         float contactHit = 0.0;
-        if (uContactShadow > 0.01 && cDepth < 0.9999 && light < 2.2) {
+        if (uContactShadow > 0.01 && uDaylight > 0.01 && cDepth < 0.9999 && light < 3.6) {
           vec3 pHere = tbViewPos(vUv, cDepth);
           float dist = -pHere.z;
-          if (dist > 0.3 && dist < 95.0) {
-            float stepLen = 0.45 / 6.0;
-            for (int s = 1; s <= 6; s++) {
-              vec3 rayP = pHere + uSunViewDir * (stepLen * float(s));
+          vec3 nEnc = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
+          vec3 viewN = length(nEnc) > 1e-4 ? normalize(nEnc) : vec3(0.0, 0.0, 1.0);
+          float ndlGate = smoothstep(0.02, 0.18, dot(viewN, uSunViewDir));
+          if (dist > 0.3 && dist < 110.0 && ndlGate > 0.01) {
+            float reach = clamp(dist * 0.022, 0.40, 0.95);
+            float stepLen = reach / 8.0;
+            vec3 startP = pHere + viewN * (0.015 + dist * 0.0008);
+            float jitter = tbIgn(gl_FragCoord.xy);
+            for (int s = 1; s <= 8; s++) {
+              vec3 rayP = startP + uSunViewDir * (stepLen * (float(s) - 0.5 + 0.5 * jitter));
               vec4 rayClip = uProj * vec4(rayP, 1.0);
               vec2 rayUv = rayClip.xy / max(rayClip.w, 1e-5) * 0.5 + 0.5;
               if (rayUv.x <= 0.0 || rayUv.x >= 1.0 || rayUv.y <= 0.0 || rayUv.y >= 1.0) break;
@@ -2906,15 +2931,17 @@ class ContactShadePass extends GTAOPass {
               if (sampleD >= 0.9999) continue;
               vec3 occP = tbViewPos(rayUv, sampleD);
               float dz = occP.z - rayP.z;
-              float bias = 0.028 + dist * 0.0018;
-              if (dz > bias && dz < 0.42) {
-                contactHit = max(contactHit, 1.0 - float(s - 1) / 6.5);
+              float bias = 0.022 + dist * 0.0014;
+              if (dz > bias && dz < reach * 0.85) {
+                float edge = min(min(rayUv.x, 1.0 - rayUv.x), min(rayUv.y, 1.0 - rayUv.y));
+                float fade = smoothstep(0.0, 0.04, edge);
+                contactHit = max(contactHit, (1.0 - float(s - 1) / 8.5) * fade * ndlGate);
               }
             }
           }
         }
-        float sunFade = 1.0 - smoothstep(1.2, 2.5, light);
-        shade *= mix(1.0, 0.44, contactHit * uContactShadow * sunFade);
+        float sunFade = 1.0 - smoothstep(2.0, 4.2, light);
+        shade *= mix(1.0, 0.44, contactHit * uContactShadow * uDaylight * sunFade);
         gl_FragColor = vec4(c.rgb * shade, c.a);
       }`,
   });
@@ -2938,8 +2965,9 @@ class ContactShadePass extends GTAOPass {
   private sincePrune = 0;
   private resolutionScale = 0.5;
 
-  setSunDirection(dir: THREE.Vector3): void {
+  setSunDirection(dir: THREE.Vector3, moon = 0): void {
     this.sunDirWorld.copy(dir).normalize();
+    this.shade.uniforms.uDaylight!.value = 1 - THREE.MathUtils.clamp(moon, 0, 1);
   }
 
   setResolutionScale(scale: number): void {
@@ -3036,7 +3064,7 @@ class ContactShadePass extends GTAOPass {
     super(scene, camera, 16, 16);
     this.output = GTAOPass.OUTPUT.Off;
     this.normalMaterial.side = THREE.FrontSide;
-    this.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.5, thickness: 1, distanceFallOff: 1, scale: 1.1, samples: 12 });
+    this.updateGtaoMaterial({ radius: 1.3, distanceExponent: 1.5, thickness: 1, distanceFallOff: 1, scale: 1.15, samples: 12 });
     this.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.4, rings: 2, samples: 8 });
     this.setSceneClipBox(CONTACT_BOX);
     const rand = seededRandom(9041);
@@ -3152,6 +3180,7 @@ class ContactShadePass extends GTAOPass {
     this.shade.uniforms.tDiffuse!.value = readBuffer.texture;
     this.shade.uniforms.tShade!.value = this.gtaoMap;
     this.shade.uniforms.tDepth!.value = this.depthTexture;
+    this.shade.uniforms.tNormal!.value = this.normalTexture;
     (this.shade.uniforms.uProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrix);
     (this.shade.uniforms.uInvProj!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
     this.tmpSunView.copy(this.sunDirWorld).transformDirection(this.camera.matrixWorldInverse).normalize();
@@ -3249,8 +3278,8 @@ const QUALITY: Record<QualityPreset, Quality> = {
   ultra_low: { pixelRatio: 0.85, shadowMap: 0, shadows: false, bloom: false, contactSamples: 0, detailScale: 4.0, coarseTerrain: true, skipPhotoTextures: true },
   low: { pixelRatio: 1.25, shadowMap: 1024, shadows: true, bloom: false, contactSamples: 0, detailScale: 2.5, coarseTerrain: true, skipPhotoTextures: false },
   medium: { pixelRatio: 1.5, shadowMap: 2048, shadows: true, bloom: true, contactSamples: 0, detailScale: 1.5, coarseTerrain: false, skipPhotoTextures: false },
-  high: { pixelRatio: 1.5, shadowMap: 3072, shadows: true, bloom: true, contactSamples: 12, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },
-  ultra: { pixelRatio: 1.5, shadowMap: 4096, shadows: true, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },
+  high: { pixelRatio: 1.75, shadowMap: 3072, shadows: true, bloom: true, contactSamples: 12, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },
+  ultra: { pixelRatio: 2.0, shadowMap: 4096, shadows: true, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },
 };
 
 /** Detect Safari / WebKit (excludes Chromium browsers) to guard ANGLE Metal MSAA/IOSurface retention. */
@@ -3274,8 +3303,23 @@ const MAX_CACHED_ENVIRONMENTS = 4;
 const DEFAULT_QUALITY: QualityPreset = 'low';
 
 /** Frame capture drives the engine moment by moment, and each moment must always look the same. */
-/** Lowest pixel ratio the frame-time governor will use. */
+/** Lowest pixel ratio the frame-time governor will use on touch vs desktop HiDPI. */
 const GOVERNOR_FLOOR = 0.85;
+const DESKTOP_GOVERNOR_FLOOR = 1.25;
+
+/** Detect software WebGL renderers on the single primary context (zero extra GL contexts). */
+function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+  try {
+    const gl = renderer.getContext() as WebGL2RenderingContext | null;
+    if (!gl) return false;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    const raw = String(gl.getParameter(gl.RENDERER) ?? '');
+    return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(`${unmasked} ${raw}`);
+  } catch {
+    return false;
+  }
+}
 /**
  * Average frame time below which the governor may raise the resolution again. A 60 Hz display delivers frames every
  * 16.7 ms at best, so 16 ms could never be reached there; 18.5 ms still sits well below the 28 ms step-down limit.
@@ -3398,6 +3442,8 @@ export interface TempleEngineOptions {
   pixelRatio?: number;
   /** Default `?q=` in the address, or else 'low'. */
   quality?: QualityPreset;
+  /** When true, downgrades an auto-selected non-fast preset to 'low' if the primary GL context is software-rendered. */
+  autoQuality?: boolean;
   /** Multisampling in the composer. Default 4. */
   samples?: number;
   /** Pass false to leave the hills out, for example while testing one object. */
@@ -3545,7 +3591,8 @@ export class TempleEngine {
   /** Size in CSS pixels of the last `resize`, so the governor can change only the pixel ratio. */
   private drawWidth = 0;
   private drawHeight = 0;
-  /** Frame-time governor for touch devices. `governedRatio` caps the pixel ratio below the preset; null means no cap. */
+  /** Frame-time governor for touch devices and desktop HiDPI. `governedRatio` caps the pixel ratio below the preset; null means no cap. */
+  private readonly isTouchDevice: boolean;
   private readonly governorEligible: boolean;
   private governedRatio: number | null = null;
   private govLast = 0;
@@ -3566,11 +3613,25 @@ export class TempleEngine {
   private lastSkyBakeTime = -1e9;
   private readonly sky: ReturnType<typeof createSkyDome>;
   private readonly pmrem: THREE.PMREMGenerator | null;
+  private formatType: THREE.TextureDataType = THREE.HalfFloatType;
   private interiorCubeTarget: THREE.WebGLCubeRenderTarget | null = null;
   private interiorCubeCamera: THREE.CubeCamera | null = null;
   private interiorPmrem: THREE.WebGLRenderTarget | null = null;
   private devirPmrem: THREE.WebGLRenderTarget | null = null;
   private interiorBakedOnce = false;
+  private interiorProbeDirty = false;
+  private lastInteriorBakeTime = -1e9;
+  private nearShadowTarget: THREE.WebGLRenderTarget | null = null;
+  private nearShadowCam: THREE.OrthographicCamera | null = null;
+  private nearDepthMaterial: THREE.MeshDepthMaterial | null = null;
+  private readonly nearFocusPos = new THREE.Vector3(1e9, 1e9, 1e9);
+  private readonly nearSunDir = new THREE.Vector3();
+  private readonly nearBox = new THREE.Box3();
+  private readonly nearForward = new THREE.Vector3();
+  private readonly nearCenter = new THREE.Vector3();
+  private readonly nearTargetPos = new THREE.Vector3();
+  private readonly nearLightMat = new THREE.Matrix4();
+  private nearShadowHadMoving = true;
   private targetExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
   private currentExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
   private exposureSnapped = false;
@@ -3626,10 +3687,11 @@ export class TempleEngine {
     const { container = document.body, timeOfDay = 'tamid_morning', fov = 42, samples = 4 } = options;
     this.container = container;
     this.fixedPixelRatio = options.pixelRatio;
-    // Deterministic capture and callers that fix the pixel ratio must get the same picture every time.
-    this.governorEligible = !isCapture() && options.pixelRatio === undefined && typeof window !== 'undefined'
+    this.isTouchDevice = typeof window !== 'undefined'
       && ((typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window);
-    const initialQuality = options.quality ?? requestedQuality() ?? DEFAULT_QUALITY;
+    // Deterministic capture and callers that fix the pixel ratio must get the same picture every time.
+    this.governorEligible = !isCapture() && options.pixelRatio === undefined && typeof window !== 'undefined';
+    let initialQuality = options.quality ?? requestedQuality() ?? DEFAULT_QUALITY;
     this.qualityPreset = initialQuality;
 
     this.webgpu = options.webgpu ?? null;
@@ -3673,6 +3735,10 @@ export class TempleEngine {
         preserveDrawingBuffer: isCapture(),
         powerPreference: initialQuality === 'ultra_low' ? 'low-power' : 'high-performance',
       });
+      if (options.autoQuality && !isFastPreset(initialQuality) && isSoftwareWebGL(this.renderer)) {
+        initialQuality = 'low';
+        this.qualityPreset = 'low';
+      }
       targetFormat = targetOptions(this.renderer, samples);
       const { domElement } = this.renderer;
       const { signal } = this.contextEvents;
@@ -3694,6 +3760,7 @@ export class TempleEngine {
         this.interiorCubeTarget?.dispose();
         this.interiorCubeTarget = null;
         this.interiorCubeCamera = null;
+        this.disposeNearShadow();
         this.visibility.bindShadowMap(this.renderer);
         this.sun.shadow.map?.dispose();
         this.sun.shadow.map = null;
@@ -3733,9 +3800,15 @@ export class TempleEngine {
       this.pmrem = null;
     } else {
       const formatType = targetFormat!.type!;
+      this.formatType = formatType;
       const [skyW, skyH] = skyDimensions(initialQuality);
       this.skyBaker = createSkyBaker(formatType, skyW, skyH);
-      this.envSkyBaker = createSkyBaker(formatType, initialQuality === 'ultra_low' ? 256 : 512, initialQuality === 'ultra_low' ? 128 : 256);
+      const [envW, envH] = initialQuality === 'high' || initialQuality === 'ultra'
+        ? [1024, 512]
+        : initialQuality === 'medium'
+          ? [512, 256]
+          : [256, 128];
+      this.envSkyBaker = createSkyBaker(formatType, envW, envH);
       this.envRig = createEnvironmentRig(this.envSkyBaker);
       this.skyUniforms.uSkyMap.value = this.skyBaker.target.texture;
       this.skyUniforms.uSkyDecode.value = this.skyBaker.decode;
@@ -3771,6 +3844,7 @@ export class TempleEngine {
     if (this.webgpu) this.sun.shadow.autoUpdate = false;
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.08;
+    this.sun.shadow.radius = 1.6;
     this.scene.add(this.sun, this.sun.target);
     this.webgpuPost = this.webgpu ? this.webgpu.createPostProcessing(this.scene, this.camera, CONTACT_BOX, this.sun) : null;
     this.hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.2);
@@ -3868,6 +3942,12 @@ export class TempleEngine {
     this.resetGovernor();
     if (resizeSky) {
       this.skyBaker?.resize(nextSky[0], nextSky[1]);
+      const [envW, envH] = preset === 'high' || preset === 'ultra'
+        ? [1024, 512]
+        : preset === 'medium'
+          ? [512, 256]
+          : [256, 128];
+      this.envSkyBaker?.resize(envW, envH);
       this.skyDirty = true;
       this.resetEnvironments();
       if (!this.visibility.exact) this.scene.traverse((part) => {
@@ -3894,8 +3974,21 @@ export class TempleEngine {
       shadow.map = null;
     }
     this.materials.setQuality(toMaterialQuality(preset));
+    if (isFastPreset(preset) && (this.interiorPmrem || this.devirPmrem)) {
+      setInteriorReflectionEnvMap(null);
+      setDevirReflectionEnvMap(null);
+      this.interiorPmrem?.dispose();
+      this.interiorPmrem = null;
+      this.devirPmrem?.dispose();
+      this.devirPmrem = null;
+      this.interiorBakedOnce = false;
+    }
+    if (this.webgpu || isFastPreset(preset) || preset === 'medium' || !q.shadows) {
+      this.disposeNearShadow();
+    }
     this.visibility.detailScale = q.detailScale;
     this.terrain?.setCoarse(q.coarseTerrain);
+    this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
     this.syncWebgpuPost(this.renderer.xr.isPresenting);
@@ -3924,6 +4017,11 @@ export class TempleEngine {
         resolutionScale: this.qualityPreset === 'ultra' ? 0.75 : 0.5,
       },
       sunDirection: this.skyUniforms.uSunDirection.value,
+      moon: this.light.moon,
+      godrays: {
+        enabled: !stereo && !isFastPreset(this.qualityPreset) && this.visibility.exteriorVisible && this.interior < 0.25 && this.light.moon < 0.5,
+        strength: this.light.moon > 0.5 ? 0 : (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value),
+      },
       ssr: !stereo && this.qualityPreset === 'ultra',
     });
   }
@@ -3932,6 +4030,9 @@ export class TempleEngine {
     this.preset = name;
     this.solarHour = hourForTimeOfDay(name);
     this.applyPreset(PRESETS[name], name);
+    if (this.interiorBakedOnce && this.interiorProbeDirty && !isFastPreset(this.qualityPreset)) {
+      this.bakeInteriorReflection();
+    }
   }
 
   /** The hour of the solar clock, `[0, 24)`, as last set. */
@@ -4047,9 +4148,11 @@ export class TempleEngine {
   }
 
   private applyPreset(p: Preset, key: SolarKey | number, environmentLight = p): void {
+    const prevKey = this.environmentKey;
     this.light = p;
     this.environmentKey = key;
     this.environmentLight = environmentLight;
+    if (prevKey !== key) this.interiorProbeDirty = true;
     const u = this.skyUniforms;
     this.setSky(u, p);
     const nightFactor = THREE.MathUtils.clamp(p.stars, 0, 1);
@@ -4091,8 +4194,9 @@ export class TempleEngine {
     this.pruneRoomLights();
     for (const light of this.roomLights.keys()) this.lightRoom(light);
     this.setInterior(this.interior);
-    this.contactPass?.setSunDirection(u.uSunDirection.value);
-    this.godrays?.setSun(u.uSunDirection.value, this.sun.color, 0.22);
+    this.contactPass?.setSunDirection(u.uSunDirection.value, p.moon);
+    const grStrength = p.moon > 0.5 ? 0 : (0.14 + 0.16 * p.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value);
+    this.godrays?.setSun(u.uSunDirection.value, this.sun.color, grStrength);
   }
 
   /**
@@ -4100,10 +4204,49 @@ export class TempleEngine {
    * replacing the static procedural goldenRoom fallback on all interior gilded surfaces (including brushed inFloor).
    */
   bakeInteriorReflection(position?: THREE.Vector3Like): boolean {
-    if (this.disposed || this.contextLost || this.webgpu || !this.pmrem || isFastPreset(this.qualityPreset)) return false;
+    if (this.disposed || this.contextLost || (!this.webgpu && !this.pmrem) || isFastPreset(this.qualityPreset)) return false;
+    const { heichal, devir, shell } = this.visibility.getSanctuaryProbePositions();
+    const heichalPos = position ? new THREE.Vector3(position.x, position.y, position.z) : heichal;
+    if (this.webgpu) {
+      const prevInterior = this.interior;
+      const prevCurrentExposure = this.currentExposure;
+      const prevTargetExposure = this.targetExposure;
+      const prevExposureSnapped = this.exposureSnapped;
+      const prevToneExposure = this.renderer.toneMappingExposure;
+      try {
+        this.visibility.withProbeVisibility(() => {
+          this.setInterior(1);
+          setInteriorReflectionEnvMap(null);
+          setDevirReflectionEnvMap(null);
+          const baked = this.webgpu!.bakeInteriorProbes(this.scene, heichalPos, position ? null : devir);
+          const oldPmrem = this.interiorPmrem;
+          const oldDevir = this.devirPmrem;
+          this.interiorPmrem = baked.heichal as unknown as THREE.WebGLRenderTarget;
+          setInteriorReflectionEnvMap(baked.heichal.texture);
+          if (baked.devir) {
+            this.devirPmrem = baked.devir as unknown as THREE.WebGLRenderTarget;
+            setDevirReflectionEnvMap(baked.devir.texture);
+          }
+          oldPmrem?.dispose();
+          if (baked.devir) oldDevir?.dispose();
+          this.interiorBakedOnce = true;
+          this.interiorProbeDirty = false;
+          this.lastInteriorBakeTime = this.skyUniforms.uTime.value;
+        });
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.setInterior(prevInterior);
+        this.currentExposure = prevCurrentExposure;
+        this.targetExposure = prevTargetExposure;
+        this.exposureSnapped = prevExposureSnapped;
+        this.renderer.toneMappingExposure = prevToneExposure;
+      }
+    }
     if (!this.interiorCubeTarget || !this.interiorCubeCamera) {
       this.interiorCubeTarget = new THREE.WebGLCubeRenderTarget(256, {
-        type: THREE.HalfFloatType,
+        type: this.formatType,
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
         magFilter: THREE.LinearFilter,
@@ -4111,40 +4254,91 @@ export class TempleEngine {
       this.interiorCubeCamera = new THREE.CubeCamera(0.3, 120, this.interiorCubeTarget);
       this.interiorCubeCamera.name = 'sanctuary-interior-probe';
     }
-    const px = position?.x ?? -44 * AMAH;
-    const py = position?.y ?? 10 * AMAH + 3.2;
-    const pz = position?.z ?? 0;
-    this.interiorCubeCamera.position.set(px, py, pz);
     const prevTarget = this.renderer.getRenderTarget();
     const prevShadowAuto = this.renderer.shadowMap.autoUpdate;
     const prevShadowNeeds = this.renderer.shadowMap.needsUpdate;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = false;
+    const prevInterior = this.interior;
+    const prevCurrentExposure = this.currentExposure;
+    const prevTargetExposure = this.targetExposure;
+    const prevExposureSnapped = this.exposureSnapped;
+    const prevToneExposure = this.renderer.toneMappingExposure;
+    const prevShadowBox = this.shadowBox.clone();
+    const prevShadowFocused = this.shadowFocused;
+    const prevSkyPos = this.sky.position.clone();
+    const prevHeichalEnv = this.interiorPmrem?.texture ?? null;
+    const prevDevirEnv = this.devirPmrem?.texture ?? null;
+    let committed = false;
     try {
       if (this.skyDirty && this.skyBaker) {
         this.skyBaker.bake(this.renderer, this.skyUniforms);
         this.lastSkyBakeTime = this.skyUniforms.uTime.value;
         this.skyDirty = false;
       }
-      this.interiorCubeCamera.update(this.renderer, this.scene);
-      const nextPmrem = this.pmrem.fromCubemap(this.interiorCubeTarget.texture);
-      this.interiorPmrem?.dispose();
-      this.interiorPmrem = nextPmrem;
-      setInteriorReflectionEnvMap(nextPmrem.texture);
-      if (!position) {
-        // Bake a second dedicated Kodesh HaKodashim (Devir) probe reflecting the Aron & Paroches accurately.
-        this.interiorCubeCamera.position.set(-124 * AMAH, 10 * AMAH + 3.2, 0);
-        this.interiorCubeCamera.update(this.renderer, this.scene);
-        const nextDevir = this.pmrem.fromCubemap(this.interiorCubeTarget.texture);
-        this.devirPmrem?.dispose();
-        this.devirPmrem = nextDevir;
-        setDevirReflectionEnvMap(nextDevir.texture);
-      }
-      this.interiorBakedOnce = true;
+      this.visibility.withProbeVisibility(() => {
+        // Match interior skylight/environment attenuation inside the sealed Sanctuary.
+        this.setInterior(1);
+        // Seed with neutral goldenRoom during capture so repeated re-bakes never compound energy into themselves.
+        setInteriorReflectionEnvMap(null);
+        setDevirReflectionEnvMap(null);
+        if (QUALITY[this.qualityPreset].shadows) {
+          this.shadowBox.copy(shell).intersect(this.visibility.shadowBounds);
+          if (this.shadowBox.isEmpty()) this.shadowBox.copy(shell);
+          this.shadowFocused = true;
+          this.fitShadow(this.shadowBox);
+          // CubeCamera renders 6 faces; shadowMap.needsUpdate clears after face 0 so all faces share one Sanctuary shadow map.
+          this.renderer.shadowMap.autoUpdate = false;
+          this.renderer.shadowMap.needsUpdate = true;
+        } else {
+          this.renderer.shadowMap.autoUpdate = false;
+          this.renderer.shadowMap.needsUpdate = false;
+        }
+        this.sky.position.copy(heichalPos);
+        this.interiorCubeCamera!.position.copy(heichalPos);
+        this.interiorCubeCamera!.update(this.renderer, this.scene);
+        const nextPmrem = this.pmrem!.fromCubemap(this.interiorCubeTarget!.texture);
+        let nextDevir: THREE.WebGLRenderTarget | null = null;
+        if (!position) {
+          // Bake a dedicated Kodesh HaKodashim (Devir) probe reflecting the Aron & Paroches accurately.
+          this.sky.position.copy(devir);
+          this.interiorCubeCamera!.position.copy(devir);
+          this.interiorCubeCamera!.update(this.renderer, this.scene);
+          nextDevir = this.pmrem!.fromCubemap(this.interiorCubeTarget!.texture);
+        }
+        const oldPmrem = this.interiorPmrem;
+        const oldDevir = this.devirPmrem;
+        this.interiorPmrem = nextPmrem;
+        setInteriorReflectionEnvMap(nextPmrem.texture);
+        if (nextDevir) {
+          this.devirPmrem = nextDevir;
+          setDevirReflectionEnvMap(nextDevir.texture);
+        } else if (prevDevirEnv) {
+          setDevirReflectionEnvMap(prevDevirEnv);
+        }
+        oldPmrem?.dispose();
+        if (nextDevir) oldDevir?.dispose();
+        this.interiorBakedOnce = true;
+        this.interiorProbeDirty = false;
+        this.lastInteriorBakeTime = this.skyUniforms.uTime.value;
+        committed = true;
+      });
       return true;
     } catch {
+      if (!committed) {
+        setInteriorReflectionEnvMap(prevHeichalEnv);
+        setDevirReflectionEnvMap(prevDevirEnv);
+      }
       return false;
     } finally {
+      this.setInterior(prevInterior);
+      this.currentExposure = prevCurrentExposure;
+      this.targetExposure = prevTargetExposure;
+      this.exposureSnapped = prevExposureSnapped;
+      this.renderer.toneMappingExposure = prevToneExposure;
+      this.sky.position.copy(prevSkyPos);
+      this.shadowBox.copy(prevShadowBox);
+      this.shadowFocused = prevShadowFocused;
+      this.placeSun();
+      this.visibility.invalidateShadows();
       this.renderer.setRenderTarget(prevTarget);
       this.renderer.shadowMap.autoUpdate = prevShadowAuto;
       this.renderer.shadowMap.needsUpdate = prevShadowNeeds;
@@ -4445,12 +4639,126 @@ export class TempleEngine {
     this.fitShadow(this.shadowBox);
   }
 
+  private usesNearShadow(): boolean {
+    return !this.webgpu
+      && QUALITY[this.qualityPreset].shadows
+      && (this.qualityPreset === 'high' || this.qualityPreset === 'ultra');
+  }
+
+  private disposeNearShadow(): void {
+    SHARED_NEAR_SHADOW.uParams.value.x = 0;
+    this.nearShadowTarget?.depthTexture?.dispose();
+    this.nearShadowTarget?.dispose();
+    this.nearShadowTarget = null;
+    this.nearDepthMaterial?.dispose();
+    this.nearDepthMaterial = null;
+    this.nearShadowCam = null;
+    this.nearFocusPos.set(1e9, 1e9, 1e9);
+  }
+
+  /** Render a texel-snapped 2048² near-focus shadow cascade (~3.5 cm/texel) around the camera on WebGL2 High/Ultra. */
+  private updateNearShadow(cam: THREE.PerspectiveCamera, eye: THREE.Vector3): void {
+    if (!this.usesNearShadow() || this.interior >= 0.85 || this.sun.intensity <= 0.05) {
+      SHARED_NEAR_SHADOW.uParams.value.x = 0;
+      return;
+    }
+    if (!this.nearShadowTarget || !this.nearShadowCam || !this.nearDepthMaterial) {
+      const depthTex = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType);
+      depthTex.minFilter = THREE.NearestFilter;
+      depthTex.magFilter = THREE.NearestFilter;
+      depthTex.generateMipmaps = false;
+      this.nearShadowTarget = new THREE.WebGLRenderTarget(2048, 2048, {
+        depthBuffer: true,
+        stencilBuffer: false,
+        depthTexture: depthTex,
+      });
+      this.nearShadowCam = new THREE.OrthographicCamera(-36, 36, 36, -36, 1, 240);
+      this.nearShadowCam.layers.set(2);
+      this.nearDepthMaterial = new THREE.MeshDepthMaterial({ colorWrite: false, side: THREE.FrontSide });
+    }
+    const radius = 36;
+    const sunDir = this.skyUniforms.uSunDirection.value;
+    cam.getWorldDirection(this.nearForward);
+    this.nearForward.y = 0;
+    if (this.nearForward.lengthSq() > 1e-4) this.nearForward.normalize();
+    else this.nearForward.set(0, 0, -1);
+    this.nearCenter.copy(eye).addScaledVector(this.nearForward, 14);
+    const sameSun = this.nearSunDir.equals(sunDir);
+    const movedSq = this.nearCenter.distanceToSquared(this.nearFocusPos);
+    if (!this.visibility.exact && sameSun && movedSq < 9 && !this.nearShadowHadMoving) {
+      SHARED_NEAR_SHADOW.uParams.value.x = 1;
+      return;
+    }
+    // Snap focus center in light space to eliminate swimming/shimmering during camera pans.
+    const nc = this.nearShadowCam;
+    const dist = 120;
+    nc.position.copy(this.nearCenter).addScaledVector(sunDir, dist);
+    nc.up.copy(UP);
+    nc.lookAt(this.nearCenter);
+    nc.updateMatrixWorld();
+    const texel = (radius * 2) / 2048;
+    this.nearLightMat.copy(nc.matrixWorldInverse);
+    this.nearTargetPos.copy(this.nearCenter).applyMatrix4(this.nearLightMat);
+    this.nearTargetPos.x = Math.round(this.nearTargetPos.x / texel) * texel;
+    this.nearTargetPos.y = Math.round(this.nearTargetPos.y / texel) * texel;
+    this.nearTargetPos.applyMatrix4(nc.matrixWorld);
+    nc.position.copy(this.nearTargetPos).addScaledVector(sunDir, dist);
+    nc.lookAt(this.nearTargetPos);
+    nc.left = -radius; nc.right = radius; nc.top = radius; nc.bottom = -radius;
+    nc.near = 1; nc.far = dist * 2;
+    nc.updateProjectionMatrix();
+    nc.updateMatrixWorld();
+    this.nearBox.setFromCenterAndSize(this.nearTargetPos, this.nearForward.set(radius * 2.2, 110, radius * 2.2));
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevAuto = this.renderer.shadowMap.autoUpdate;
+    const prevNeeds = this.renderer.shadowMap.needsUpdate;
+    const prevAutoClear = this.renderer.autoClear;
+    const prevOverride = this.scene.overrideMaterial;
+    const prevBg = this.scene.background;
+    const prevFog = this.scene.fog;
+    try {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = false;
+      this.renderer.autoClear = false;
+      this.scene.overrideMaterial = this.nearDepthMaterial;
+      this.scene.background = null;
+      this.scene.fog = null;
+      this.renderer.setRenderTarget(this.nearShadowTarget);
+      this.renderer.clear(false, true, false);
+      this.nearShadowHadMoving = this.visibility.withNearShadowCasters(this.nearBox, () => {
+        this.renderer.render(this.scene, nc);
+      });
+      this.nearFocusPos.copy(this.nearCenter);
+      this.nearSunDir.copy(sunDir);
+      SHARED_NEAR_SHADOW.uMap.value = this.nearShadowTarget.depthTexture!;
+      SHARED_NEAR_SHADOW.uMatrix.value.multiplyMatrices(nc.projectionMatrix, nc.matrixWorldInverse);
+      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / 2048, 0.00018, 0.025);
+    } finally {
+      this.scene.overrideMaterial = prevOverride;
+      this.scene.background = prevBg;
+      this.scene.fog = prevFog;
+      this.renderer.autoClear = prevAutoClear;
+      this.renderer.setRenderTarget(prevTarget);
+      this.renderer.shadowMap.autoUpdate = prevAuto;
+      this.renderer.shadowMap.needsUpdate = prevNeeds;
+    }
+  }
+
   /** Quantize the crop in light space. Leave space for the PCF taps and for
    * walking. Keep upstream casters between the receivers and the sun. */
   private fitShadow(region: THREE.Box3): number {
     const { camera, mapSize } = this.sun.shadow;
     const full = this.shadowSeen;
-    const crop = this.shadowCrop.copy(region).applyMatrix4(this.shadowView);
+    let targetRegion = region;
+    if (!this.shadowFocused && !this.usesNearShadow() && this.eye.y < 38) {
+      const capR = 160;
+      const clamped = this.nearBox.set(
+        this.nearCenter.set(this.eye.x - capR, -36, this.eye.z - capR),
+        this.nearTargetPos.set(this.eye.x + capR, region.max.y, this.eye.z + capR),
+      ).intersect(region);
+      if (!clamped.isEmpty()) targetRegion = clamped;
+    }
+    const crop = this.shadowCrop.copy(targetRegion).applyMatrix4(this.shadowView);
     const span = Math.max(crop.max.x - crop.min.x, crop.max.y - crop.min.y);
     const grid = span < 36 ? 2 : span < 100 ? 6 : 12;
     const pad = grid * 0.5;
@@ -4511,6 +4819,11 @@ export class TempleEngine {
     if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0) {
       this.skyDirty = true;
     }
+    // Lazily refresh Sanctuary interior probes after solar scrubbing once the camera enters the House.
+    if (this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
+      && (this.visibility.exact || Math.abs(elapsed - this.lastInteriorBakeTime) >= 1.5)) {
+      this.bakeInteriorReflection();
+    }
     // Pose sources are also used by earlier eras, even when the original
     // figures are hidden. Keep them current for exports and shadow planning.
     const viewer = !isCapture() ? this.eye.setFromMatrixPosition(this.camera.matrixWorld) : undefined;
@@ -4569,6 +4882,7 @@ export class TempleEngine {
     // when it makes one, and takes the request back once the map is drawn.
     if (!this.webgpu) this.renderer.shadowMap.needsUpdate = shadowsNeeded;
     else if (shadowsNeeded) this.sun.shadow.needsUpdate = true;
+    this.updateNearShadow(cam, eye);
     if (this.skyDirty) {
       this.skyBaker?.bake(this.renderer, this.skyUniforms);
       this.lastSkyBakeTime = this.skyUniforms.uTime.value;
@@ -4586,7 +4900,7 @@ export class TempleEngine {
     } else {
       // The shafts need the depth of the contact shade, and a sky to come from: a closed Heichal or Devir shows none.
       const outdoors = this.visibility.exteriorVisible;
-      this.godrays?.prepare(this.contactPass!.enabled && outdoors);
+      this.godrays?.prepare(this.contactPass!.enabled && outdoors && this.interior < 0.25 && this.light.moon < 0.5);
       this.particlePass!.outdoors = outdoors;
       this.composer!.render(0);
     }
@@ -4635,10 +4949,18 @@ export class TempleEngine {
     this.visibility.invalidateShadows();
   }
 
-  /** Pixel ratio ceiling for the active preset (tighter on Safari/WebKit Retina). */
+  /** Pixel ratio ceiling for the active preset (tighter on Safari/WebKit Retina, touch, and 4K/5K displays). */
   private presetPixelRatio(): number {
-    const cap = isWebKit ? SAFARI_PIXEL_RATIO_CAP[this.qualityPreset] : QUALITY[this.qualityPreset].pixelRatio;
-    return Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), cap);
+    const rawCap = isWebKit ? SAFARI_PIXEL_RATIO_CAP[this.qualityPreset] : QUALITY[this.qualityPreset].pixelRatio;
+    const cap = this.isTouchDevice ? Math.min(rawCap, 1.5) : rawCap;
+    let ratio = Math.min(this.fixedPixelRatio ?? (window.devicePixelRatio || 1), cap);
+    if (this.fixedPixelRatio === undefined && this.drawWidth > 0 && this.drawHeight > 0) {
+      const maxPixels = this.qualityPreset === 'ultra' ? 8_300_000 : this.qualityPreset === 'high' ? 5_600_000 : Infinity;
+      if (Number.isFinite(maxPixels)) {
+        ratio = Math.min(ratio, Math.sqrt(maxPixels / Math.max(1, this.drawWidth * this.drawHeight)));
+      }
+    }
+    return Math.max(0.75, ratio);
   }
 
   /** The pixel ratio in use: the device's, within the preset's cap and the governor's. */
@@ -4687,7 +5009,9 @@ export class TempleEngine {
    */
   noteFrame(now: number, moving: boolean): void {
     if (!this.governorEligible || this.disposed || this.renderer.xr.isPresenting) return;
-    if (this.qualityPreset !== 'low' && this.qualityPreset !== 'medium') return;
+    const base = this.presetPixelRatio();
+    if (!this.isTouchDevice && base <= 1.5) return;
+    const floor = this.isTouchDevice ? GOVERNOR_FLOOR : DESKTOP_GOVERNOR_FLOOR;
     const last = this.govLast;
     this.govLast = moving ? now : 0;
     // A gap, a first frame or a static frame in between does not measure the speed of drawing.
@@ -4698,17 +5022,16 @@ export class TempleEngine {
     this.govEma = this.govSamples === 0 ? dt : this.govEma + (dt - this.govEma) * 0.0435;
     this.govSamples++;
     if (this.govSamples < 45) return;
-    const base = this.presetPixelRatio();
     const current = this.governedRatio ?? base;
     if (this.govEma > 28) {
       this.govFastSince = 0;
-      if (now - this.govChangedAt < 2500 || current <= GOVERNOR_FLOOR + 1e-6) return;
+      if (now - this.govChangedAt < 2500 || current <= floor + 1e-6) return;
       // A step down soon after a step up means the higher ratio is too heavy: wait longer before trying again.
       if (now - this.govRaisedAt < 20_000) {
         this.govNoRaiseUntil = now + this.govHoldMs;
         this.govHoldMs = Math.min(this.govHoldMs * 2, 120_000);
       }
-      this.stepGovernor(Math.max(GOVERNOR_FLOOR, Math.round((current - 0.1) * 100) / 100), now);
+      this.stepGovernor(Math.max(floor, Math.round((current - 0.1) * 100) / 100), now);
     } else if (this.govEma < GOVERNOR_FAST_MS && this.governedRatio !== null) {
       if (this.govFastSince === 0) this.govFastSince = now;
       if (now - this.govFastSince < 4000 || now < this.govNoRaiseUntil || now - this.govChangedAt < 2500) return;
@@ -4761,6 +5084,7 @@ export class TempleEngine {
     this.interiorCubeTarget?.dispose();
     this.interiorCubeTarget = null;
     this.interiorCubeCamera = null;
+    this.disposeNearShadow();
     disposeSharedDetailMaps();
     this.envRig?.dispose();
     this.skyBaker?.dispose();

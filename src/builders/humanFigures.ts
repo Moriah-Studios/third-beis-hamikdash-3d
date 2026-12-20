@@ -1240,6 +1240,7 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
   }
 
   registerMesh(mesh: THREE.SkinnedMesh): void {
+    mesh.userData.essentialShadow = true;
     mesh.castShadow = this.castShadowEnabled;
     mesh.receiveShadow = this.castShadowEnabled;
     if (this.liveMeshes.size > 64) {
@@ -1264,7 +1265,7 @@ if ( vSurf > 0.7 && vSurf < 0.9 ) {
     this.goldMat.envMapIntensity = quality === 'ultra' ? 1.55 : quality === 'high' ? 1.3 : 1.0;
     this.goldMat.needsUpdate = true;
 
-    this.contactShadow.opacity = rich ? (quality === 'ultra' ? 0.16 : 0.20) : 0.30;
+    this.contactShadow.opacity = rich ? (quality === 'ultra' ? 0.14 : 0.18) : 0.28;
 
     for (const ref of this.liveMeshes) {
       const mesh = ref.deref();

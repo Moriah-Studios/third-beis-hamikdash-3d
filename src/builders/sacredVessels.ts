@@ -29,7 +29,7 @@ import {
 import type { ShittahOptions } from '../data/shittos';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, simplifyGeometry } from '../engine/visibility';
-import { chamferBox, goldenRoom } from './templeArchitecture';
+import { chamferBox, goldenRoom, registerInteriorEnvMaterial } from './templeArchitecture';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import {
   createAltarFireSystem,
@@ -62,8 +62,8 @@ const up = new THREE.Vector3(0, 1, 0);
 const vec = (p: Vec3) => new THREE.Vector3(...p);
 const mid = (a: number, b: number) => (a + b) / 2;
 const finishes = new Map<string, THREE.MeshStandardMaterial>();
-function finish(color: THREE.ColorRepresentation, roughness = 0.7, doubleSide = false) {
-  const key = `${new THREE.Color(color).getHexString()}_${roughness}_${doubleSide ? 1 : 0}`;
+function finish(color: THREE.ColorRepresentation, roughness = 0.7, doubleSide = false, noPointLights = true) {
+  const key = `${new THREE.Color(color).getHexString()}_${roughness}_${doubleSide ? 1 : 0}_${noPointLights ? 1 : 0}`;
   let mat = finishes.get(key);
   if (!mat) {
     mat = new THREE.MeshStandardMaterial({
@@ -71,7 +71,7 @@ function finish(color: THREE.ColorRepresentation, roughness = 0.7, doubleSide = 
       roughness,
       side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
     });
-    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+    if (noPointLights) mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
     finishes.set(key, mat);
   }
   return mat;
@@ -158,7 +158,16 @@ export function rod(parent: Group, mat: Mat, a: Vec3, b: Vec3, r: number, tip = 
 
 export function tube(parent: Group, mat: Mat, path: Vec3[], r: number, steps = 16) {
   const curve = new THREE.CatmullRomCurve3(path.map(vec));
-  return mesh(parent, mat, new THREE.TubeGeometry(curve, steps, r, 8));
+  const g = new THREE.TubeGeometry(curve, steps, r, 8);
+  const tile = mat.userData?.tileMeters as readonly [number, number] | undefined;
+  if (tile) {
+    const uv = g.getAttribute('uv');
+    const uRep = (curve.getLength() * AMAH) / tile[0];
+    const vRep = Math.max(1, Math.round((tau * r * AMAH) / tile[1]));
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uRep, uv.getY(i) * vRep);
+    uv.needsUpdate = true;
+  }
+  return mesh(parent, mat, g);
 }
 
 export function ring(
@@ -173,7 +182,16 @@ export function ring(
 ) {
   const radial = radialSegments ?? (r > 0.8 || wire < 0.03 ? 6 : 8);
   const tubular = tubularSegments ?? (r > 0.8 ? 32 : r > 0.1 ? 24 : 16);
-  const part = mesh(parent, mat, new THREE.TorusGeometry(r, wire, radial, tubular), p);
+  const g = new THREE.TorusGeometry(r, wire, radial, tubular);
+  const tile = mat.userData?.tileMeters as readonly [number, number] | undefined;
+  if (tile) {
+    const uv = g.getAttribute('uv');
+    const uRep = Math.max(1, Math.round((tau * r * AMAH) / tile[0]));
+    const vRep = Math.max(1, Math.round((tau * wire * AMAH) / tile[1]));
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uRep, uv.getY(i) * vRep);
+    uv.needsUpdate = true;
+  }
+  const part = mesh(parent, mat, g, p);
   if (axis === 'x') part.rotateY(Math.PI / 2);
   if (axis === 'y') part.rotateX(Math.PI / 2);
   return part;
@@ -253,6 +271,30 @@ function tapered(curve: THREE.Curve<THREE.Vector3>, steps: number, around: numbe
   return g;
 }
 
+/** Scale LatheGeometry UVs using integer seamless circumference wraps and cumulative profile arc length. */
+function scaleLatheUV(g: THREE.BufferGeometry, profile: Profile, mat: Mat): void {
+  const tile = mat.userData?.tileMeters as readonly [number, number] | undefined;
+  if (!tile) return;
+  const n = profile.length;
+  if (n < 2) return;
+  let rMax = 0;
+  const s = new Float64Array(n);
+  for (let j = 0; j < n; j++) {
+    const [r, y] = profile[j]!;
+    if (r > rMax) rMax = r;
+    if (j > 0) {
+      const [pr, py] = profile[j - 1]!;
+      s[j] = s[j - 1]! + Math.hypot(r - pr, y - py);
+    }
+  }
+  const uRep = Math.max(1, Math.round((tau * rMax * AMAH) / tile[0]));
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * uRep, (s[i % n]! * AMAH) / tile[1]);
+  }
+  uv.needsUpdate = true;
+}
+
 // Radial fluting follows the profile itself, so even shallow chasing catches the light.
 export function turned(parent: Group, mat: Mat, p: Vec3, profile: Profile, segments = 48, flutes = 0) {
   const g = new THREE.LatheGeometry(
@@ -269,13 +311,17 @@ export function turned(parent: Group, mat: Mat, p: Vec3, profile: Profile, segme
     }
     radialNormals(g, segments, true);
   }
+  scaleLatheUV(g, profile, mat);
   return mesh(parent, mat, g, p);
 }
 
-/** Each library has one gold whose vertex colours hold the brown tone that stays in the hollows of chased work. */
+/** Each library has chased gold clones (studio fallback when `zone` omitted, live Heichal/Devir probe when zoned). */
 const chasedGolds = new WeakMap<MaterialLibrary, THREE.MeshStandardMaterial>();
-export function chasedGold(m: MaterialLibrary): THREE.MeshStandardMaterial {
-  let gold = chasedGolds.get(m);
+const chasedGoldsHeichal = new WeakMap<MaterialLibrary, THREE.MeshStandardMaterial>();
+const chasedGoldsDevir = new WeakMap<MaterialLibrary, THREE.MeshStandardMaterial>();
+export function chasedGold(m: MaterialLibrary, zone?: 'heichal' | 'devir'): THREE.MeshStandardMaterial {
+  const cache = zone === 'devir' ? chasedGoldsDevir : zone === 'heichal' ? chasedGoldsHeichal : chasedGolds;
+  let gold = cache.get(m);
   if (!gold) {
     gold = m.pureGold.clone();
     gold.name = 'Chased gold';
@@ -283,8 +329,12 @@ export function chasedGold(m: MaterialLibrary): THREE.MeshStandardMaterial {
     gold.customProgramCacheKey = m.pureGold.customProgramCacheKey;
     gold.vertexColors = true;
     gold.envMap = goldenRoom();
-    gold.envMapIntensity = 0.65;
-    chasedGolds.set(m, gold);
+    gold.envMapIntensity = 0.88;
+    if (zone) {
+      registerInteriorEnvMaterial(gold, zone);
+      if (typeof m.linkClone === 'function') m.linkClone('pureGold', gold, { preserveColor: true });
+    }
+    cache.set(m, gold);
   }
   return gold;
 }
@@ -478,8 +528,10 @@ function bake(from: Group, section: Group, m: MaterialLibrary): THREE.Mesh[] {
   from.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
     const g: THREE.BufferGeometry = part.geometry;
-    // Gold in the House mirrors the golden walls around it, and not the open sky.
-    const mat: Mat = part.material === m.pureGold && housed(part.matrixWorld) ? chasedGold(m) : part.material;
+    // Gold in the House mirrors the live Heichal or Devir walls around it, and not the open sky.
+    const mat: Mat = part.material === m.pureGold && housed(part.matrixWorld)
+      ? chasedGold(m, part.matrixWorld.elements[12]! < KODESH_HAKODASHIM.interior.x[1] ? 'devir' : 'heichal')
+      : part.material;
     matrix.multiplyMatrices(inverse, part.matrixWorld);
     widths.set(mat, Math.max(widths.get(mat) ?? 0, shadowWidth(part, matrix.getMaxScaleOnAxis())));
     g.applyMatrix4(matrix);
@@ -801,7 +853,7 @@ function getHammeredDentMap(): THREE.DataTexture {
           const rx = u - (ix + dx + cx[idx]!);
           const ry = v - (iy + dy + cy[idx]!);
           const d2 = rx * rx + ry * ry;
-          const w = Math.exp(-9.0 * d2);
+          const w = Math.exp(-18.0 * d2);
           sumX += rx * w;
           sumY += ry * w;
           sumD += d2 * w;
@@ -811,11 +863,11 @@ function getHammeredDentMap(): THREE.DataTexture {
       const inv = 1 / Math.max(total, 1e-5);
       const dentX = sumX * inv;
       const dentY = sumY * inv;
-      const dentH = clamp01(1.0 - sumD * inv * 2.4);
+      const dentH = clamp01(1.0 - sumD * inv * 3.2);
       const worn = samplePeriodic(g1, 4, uf, vf) * 0.65 + samplePeriodic(g2, 8, uf, vf) * 0.35;
       const o = (py * size + px) * 4;
-      data[o] = Math.round(clamp01(dentX * 0.9 + 0.5) * 255);
-      data[o + 1] = Math.round(clamp01(dentY * 0.9 + 0.5) * 255);
+      data[o] = Math.round(clamp01(dentX * 1.45 + 0.5) * 255);
+      data[o + 1] = Math.round(clamp01(dentY * 1.45 + 0.5) * 255);
       data[o + 2] = Math.round(clamp01(worn) * 255);
       data[o + 3] = Math.round(dentH * 255);
     }
@@ -842,7 +894,6 @@ export function beatenGold(source: THREE.MeshStandardMaterial, mark: number): TH
     name: 'Beaten gold', color: 0xf3bd4c, metalness: 0.96, roughness: 0.27, vertexColors: true,
     envMap: goldenRoom(), envMapIntensity: 0.95,
   });
-  gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
   gold.userData = { ...source.userData, tileMeters: undefined };
   gold.onBeforeCompile = (shader) => {
     shader.uniforms.uMark = { value: 1 / mark };
@@ -884,12 +935,14 @@ export function beatenGold(source: THREE.MeshStandardMaterial, mark: number): TH
         vec3 tbLong = normalize(dFdx(vBeaten) * dFdy(vBlade.y) - dFdy(vBeaten) * dFdx(vBlade.y) + 1e-9);
         if (tbNear > 0.0) {
           // The mark is in the uv: feathers above 1.5, finely smoothed faces and hands below 0.
-          vec2 tbDx = (tbTx.rg - 0.5) / 0.9;
-          vec2 tbDy = (tbTy.rg - 0.5) / 0.9;
-          vec2 tbDz = (tbTz.rg - 0.5) / 0.9;
+          vec2 tbDx = (tbTx.rg - 0.5) / 1.45;
+          vec2 tbDy = (tbTy.rg - 0.5) / 1.45;
+          vec2 tbDz = (tbTz.rg - 0.5) / 1.45;
           vec3 tbDentVec = vec3(0.0, tbDx.x, tbDx.y) * tbTw.x
                          + vec3(tbDy.x, 0.0, tbDy.y) * tbTw.y
                          + vec3(tbDz.x, tbDz.y, 0.0) * tbTw.z;
+          vec3 tbNobj = normalize(vBeatenN);
+          tbDentVec -= tbNobj * dot(tbDentVec, tbNobj);
           vec3 tbTilt = tbDentVec * (vBlade.x < -0.5 ? 0.018 : 0.085);
           if (vBlade.x > 1.5) {
             tbTilt = tbTilt * 0.5 + tbLong * cos(tbBarb * 3.14159) * 0.026 * tbThin;
@@ -1452,6 +1505,7 @@ function cheruvim({ m, section, versions }: Workshop) {
     });
   };
   const small = beatenGold(m.pureGold, 0.021);
+  registerInteriorEnvMaterial(small, 'devir');
   const errors = [0, 0.0014] as const;
   ARON.cheruvim.forEach((c, i) => {
     const wings = section('Kapores cheruv', 'aron_habris', c.position);
@@ -1478,6 +1532,7 @@ function cheruvim({ m, section, versions }: Workshop) {
     }
   });
   const large = beatenGold(m.pureGold, 0.10);
+  registerInteriorEnvMaterial(large, 'devir');
   ARON.solomonCheruvim.forEach((c, i) => {
     const olivewood = section('Olivewood cheruv', 'solomon_cheruvim', c.position);
     dualVersions(olivewood, [0, 0.0024], (close, room) => {
@@ -1497,6 +1552,7 @@ function ark(w: Workshop) {
   acacia.onBeforeCompile = m.lebanonCedar.onBeforeCompile;
   acacia.customProgramCacheKey = m.lebanonCedar.customProgramCacheKey;
   acacia.color.set(COLORS.acacia);
+  if (typeof m.linkClone === 'function') m.linkClone('lebanonCedar', acacia, { preserveColor: true });
   box(g, gold, [0, 0.06, 0], [x, 0.12, z], 0.018);
   for (const [i, mat] of [gold, acacia, gold].entries()) {
     frame(g, mat, mid(0.12, y), x - i * 0.032, z - i * 0.032, y - 0.12, 0.016);
@@ -1531,7 +1587,7 @@ function ark(w: Workshop) {
   }
   crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
   const lid = section('Kapores', 'aron_habris', ARON.kapores.position);
-  // Warm satin-gold finish on the flat +Y lid using goldenRoom() so zenith reflection stays rich pure gold, not dark slate.
+  // Warm satin-gold finish on the flat +Y lid bound to the live Devir reflection probe.
   const lidGold = gold.clone();
   lidGold.name = 'Kapores gold';
   lidGold.onBeforeCompile = gold.onBeforeCompile;
@@ -1540,9 +1596,9 @@ function ark(w: Workshop) {
   lidGold.envMapIntensity = 0.95;
   lidGold.roughness = 0.34;
   lidGold.color = gold.color.clone().multiply(new THREE.Color(1.0, 0.93, 0.78));
-  lidGold.emissive = new THREE.Color(0x7a5112);
-  lidGold.emissiveIntensity = 0.28;
-  lidGold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
+  lidGold.defines = { ...gold.defines, TB_NO_SHEET_WAVE: '' };
+  registerInteriorEnvMaterial(lidGold, 'devir');
+  if (typeof m.linkClone === 'function') m.linkClone('pureGold', lidGold, { preserveColor: true, preserveRoughness: true });
   box(lid, lidGold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
   frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
   cheruvim(w);
@@ -1556,7 +1612,7 @@ function ark(w: Workshop) {
   }
   const scroll = at(contents, ARON.seferTorah.position);
   box(scroll, gold, [0, 0.012, 0], [0.3, 0.024, 1.17], 0.006);
-  const vellum = finish(0xffe9bf);
+  const vellum = finish(0xffe9bf, 0.7, false, false);
   box(scroll, vellum, [0, 0.114, 0], [0.16, 0.008, 0.87]);
   for (const s of sides) {
     const a = s * 0.073;
@@ -1607,25 +1663,18 @@ function ark(w: Workshop) {
   // Drawn along +X and turned, so that it lies from north to south before the Aron with its blossoms towards the middle.
   const staff = at(section('Mateh Aharon', 'aron_habris', ARON.matehAharon.position), origin);
   staff.rotation.y = -Math.PI / 2;
-  // Devir-appropriate warm bounce (zero extra PointLights; keeps TB_NO_POINT_LIGHTS) so olivewood & pink almond petals read clearly.
   const wood = new THREE.MeshStandardMaterial({
     name: 'Mateh Aharon olivewood',
     color: 0xc89a60,
-    emissive: 0x4b3016,
-    emissiveIntensity: 0.48,
     roughness: 0.72,
     metalness: 0.04,
   });
-  wood.defines = { ...wood.defines, TB_NO_POINT_LIGHTS: '' };
   const pink = new THREE.MeshStandardMaterial({
     name: 'Mateh Aharon almond blossom',
     color: 0xffe2da,
-    emissive: 0xffb8a6,
-    emissiveIntensity: 0.42,
     roughness: 0.62,
     metalness: 0.0,
   });
-  pink.defines = { ...pink.defines, TB_NO_POINT_LIGHTS: '' };
   tube(
     staff,
     wood,
@@ -1814,6 +1863,7 @@ export function lampOilMaterial(): THREE.MeshPhysicalMaterial {
       envMap: goldenRoom(),
       envMapIntensity: 0.9,
     });
+    registerInteriorEnvMaterial(sharedLampOil, 'heichal');
   }
   return sharedLampOil;
 }
@@ -1951,7 +2001,7 @@ export function buildLampstand(
   options?: { emergency?: boolean; metal?: THREE.Material },
 ) {
   const emergency = options?.emergency ?? false;
-  const gold = options?.metal ?? chasedGold(m);
+  const gold = options?.metal ?? chasedGold(m, 'heichal');
   const bent = path && MENORAH.branches.map(path);
   // Cast from one piece of gold (Shemos 25:36), and drawn as one.
   const menorah = section('Menorah', 'menorah');
@@ -2133,7 +2183,7 @@ export function buildLampstand(
 
 /** The stone with three steps in front of the Menorah, and the tools that rest on it. */
 function menorahSteps({ m, section }: Workshop) {
-  const gold = chasedGold(m);
+  const gold = chasedGold(m, 'heichal');
   const stairs = section('Even HaMa’alos', 'menorah');
   // Continuous bevel & shared world-coordinate UV offset across all three steps (avoids sharp edges & seam breaks).
   MENORAH.evenHamaalos.forEach((step) => slab(stairs, m.avneiShish, step, 0.024));
@@ -2323,9 +2373,10 @@ export function crustMaterial() {
       const grain = Math.sin(7 * u + 1.8 * Math.cos(5 * v)) * Math.cos(11 * v + 1.4 * Math.sin(4 * u));
       const pit = rng() < 0.03 ? rng() * 0.4 : 0;
       const toast = Math.max(0, 0.13 + 0.105 * grain + 0.1 * (rng() - 0.5));
-      data.set([255 - 60 * toast - 300 * pit, 255 - 130 * toast - 280 * pit, 255 - 180 * toast - 200 * pit, 255], 4 * (x + y * n));
+      data.set([255 - 42 * toast - 210 * pit, 255 - 98 * toast - 205 * pit, 255 - 148 * toast - 160 * pit, 255], 4 * (x + y * n));
     }
   const crust = new THREE.DataTexture(data, n, n);
+  crust.colorSpace = THREE.SRGBColorSpace;
   crust.wrapS = crust.wrapT = THREE.RepeatWrapping;
   crust.minFilter = THREE.LinearMipmapLinearFilter;
   crust.magFilter = THREE.LinearFilter;
@@ -2333,14 +2384,12 @@ export function crustMaterial() {
   crust.needsUpdate = true;
   return new THREE.MeshStandardMaterial({
     name: 'Baked crust',
+    color: 0xfff2d6,
     roughness: 0.72,
     vertexColors: true,
     map: crust,
     bumpMap: crust,
     bumpScale: 0.0014,
-    emissive: 0xc88a3c,
-    emissiveMap: crust,
-    emissiveIntensity: 0.22,
   });
 }
 
@@ -2524,7 +2573,7 @@ export function halfReed(parent: Group, gold: Mat, size: Vec3, length: number, s
 }
 
 function showbread({ m, section }: Workshop) {
-  const gold = chasedGold(m);
+  const gold = chasedGold(m, 'heichal');
   const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true, false, true, true);
   const [w, h, d] = SHULCHAN.size;
   // Sibling Misgeres frame positions (Menachos 96b; Tosafos/Rambam below vs Rashi raised rim above).
@@ -2558,6 +2607,8 @@ function showbread({ m, section }: Workshop) {
     halfReed(tubes, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [x, y, z], 0);
   }
   const bread = crustMaterial();
+  registerInteriorEnvMaterial(bread, 'heichal');
+  bread.envMapIntensity = 0.65;
   const rng = seededRandom(183);
   for (const shape of ['rambam_box', 'rashi_boat'] as const) {
     const loaves = section('Lechem HaPanim', 'shulchan');
@@ -2567,10 +2618,9 @@ function showbread({ m, section }: Workshop) {
   }
   // Frankincense: a heap of white tears of resin in each of the two bowls (Vayikra 24:7).
   const resin = new THREE.MeshStandardMaterial({
-    name: 'Frankincense', color: 0xfff6e4, emissive: 0xfff0d8, emissiveIntensity: 0.15,
+    name: 'Frankincense', color: 0xfff6e4,
     roughness: 0.42, flatShading: true,
   });
-  resin.defines = { ...resin.defines, TB_NO_POINT_LIGHTS: '' };
   // Rambam (Beis HaBechirah 3:14): directly on the Shulchan between the two stacks.
   const bowlsBeside = section('Bazichei Levonah', 'shulchan');
   bowlsBeside.userData.bazichimPlacement = 'rambam_beside';
@@ -2868,6 +2918,8 @@ export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMat
   if (!bed) {
     bed = lime.clone();
     bed.name = 'Makom HaMa’arachah soot';
+    bed.onBeforeCompile = lime.onBeforeCompile;
+    bed.customProgramCacheKey = lime.customProgramCacheKey;
     bed.color.multiplyScalar(0.46);
     bed.defines = { ...bed.defines, TB_NO_POINT_LIGHTS: '' };
     sootBeds.set(lime, bed);
@@ -3003,7 +3055,9 @@ function exteriorAltar(w: Workshop) {
   // A low kerb of the same whitewashed stone marks its edge, and the bed inside is darkened by the soot of the fires.
   const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
   const sootSlab = at(tiers, origin);
-  slab(sootSlab, sootBed(lime), { x: [fx0, fx1], y: [a.topY, a.topY + 0.012], z: [fz0, fz1] });
+  const sootMat = sootBed(lime);
+  if (typeof m.linkClone === 'function') m.linkClone('altarWhitewash', sootMat, { preserveColor: true, onSync: (c, s) => { c.color.copy(s.color).multiplyScalar(0.46); } });
+  slab(sootSlab, sootMat, { x: [fx0, fx1], y: [a.topY, a.topY + 0.012], z: [fz0, fz1] });
   sootSlab.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = false; });
   frame(tiers, lime, a.topY + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
   for (const { position, size } of a.karnos) {

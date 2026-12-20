@@ -32,6 +32,8 @@ import type { MaterialLibrary, MaterialName } from '../materials/textures';
 export interface BuiltModule {
   group: THREE.Group;
   update: (elapsed: number) => void;
+  /** Re-sync cloned architecture & Devir materials after async/runtime texture reloads. */
+  syncMaterials: () => void;
 }
 
 type P2 = readonly [number, number];
@@ -60,6 +62,8 @@ interface Palette {
   get(mat: Mat, distant?: boolean): THREE.Material;
   getVertexAO(mat: Mat, distant?: boolean): THREE.Material;
   tile(mat: Mat): readonly [number, number];
+  /** Register a derived clone (such as a Devir probe clone) so `sync()` keeps its textures upgraded. */
+  linkClone(base: THREE.MeshStandardMaterial, clone: THREE.MeshStandardMaterial): void;
   /** Copy maps again when the library was upgraded after the rooms were built. */
   sync(): void;
 }
@@ -114,6 +118,22 @@ export function setDevirReflectionEnvMap(envMap: THREE.Texture | null): void {
       m.envMap = target;
       m.needsUpdate = true;
     }
+  }
+}
+
+/** Register a Sanctuary vessel or earlier-era interior material to receive live Heichal or Devir reflection probes. */
+export function registerInteriorEnvMaterial(
+  mat: THREE.MeshStandardMaterial,
+  zone: 'heichal' | 'devir' = 'heichal',
+): void {
+  const target = zone === 'devir'
+    ? (activeDevirEnvMap ?? activeInteriorEnvMap ?? goldenRoom())
+    : (activeInteriorEnvMap ?? goldenRoom());
+  if (zone === 'devir') activeDevirMats.add(new WeakRef(mat));
+  else activeInteriorMats.add(new WeakRef(mat));
+  if (mat.envMap !== target) {
+    mat.envMap = target;
+    mat.needsUpdate = true;
   }
 }
 
@@ -175,10 +195,10 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
  * the House, so polished metal and white stone that face east would burn out.
  * `shade` multiplies the colour, `rough` replaces the roughness factor.
  */
-const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>> = {
+const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; roughScale?: number; tint?: P3 }>> = {
   limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
-  shish: { shade: 0.74, rough: 1.35 }, marmora: { shade: 0.85, rough: 1.25 }, kachal: { rough: 1.2 }, gold: { rough: 1.15 },
-  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.76, rough: 1.4 },
+  shish: { shade: 0.74, roughScale: 1.35 }, marmora: { shade: 0.85, roughScale: 1.25 }, kachal: { roughScale: 1.2 }, gold: { rough: 1.0 },
+  relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.76, roughScale: 1.15 },
   // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
   // Bright burnished gold on mouldings, stiles, rosettes and pillars.
   inGold: { rough: 0.46 },
@@ -212,7 +232,7 @@ function createPalette(library: MaterialLibrary): Palette {
   const linked: { mat: Mat; copy: THREE.MeshStandardMaterial; source: THREE.MeshStandardMaterial }[] = [];
   const interiorMats: THREE.MeshStandardMaterial[] = [];
   const inherit = (mat: Mat, copy: THREE.MeshStandardMaterial, source: THREE.MeshStandardMaterial) => {
-    const { shade = 1, rough, tint } = FINISH[mat] ?? {};
+    const { shade = 1, rough, roughScale, tint } = FINISH[mat] ?? {};
     copy.normalMap = mat === 'inFloor' ? SHARED_DETAIL_MAPS.beatenGoldNormal.value : source.normalMap;
     if (mat === 'inFloor') {
       copy.map = null;
@@ -224,6 +244,7 @@ function createPalette(library: MaterialLibrary): Palette {
       copy.metalness = 0.96;
       copy.color.set('#e2b150').multiplyScalar(shade);
       if (tint) copy.color.multiply(new THREE.Color(...tint));
+      copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
       copy.needsUpdate = true;
       return;
     }
@@ -232,7 +253,7 @@ function createPalette(library: MaterialLibrary): Palette {
     copy.aoMap = source.aoMap;
     copy.roughnessMap = source.roughnessMap;
     copy.metalnessMap = source.metalnessMap;
-    copy.roughness = rough ?? source.roughness;
+    copy.roughness = THREE.MathUtils.clamp(rough !== undefined ? rough : source.roughness * (roughScale ?? 1), 0.04, 1.0);
     copy.metalness = source.metalness;
     copy.color.copy(source.color).multiplyScalar(shade);
     if (tint) copy.color.multiply(new THREE.Color(...tint));
@@ -264,7 +285,12 @@ function createPalette(library: MaterialLibrary): Palette {
     copy.vertexColors = TINTED.has(mat);
     if (indoors) {
       copy.envMap = activeInteriorEnvMap ?? goldenRoom();
-      copy.envMapIntensity = { inGold: 0.78, inSatin: 0.56, inFloor: 0.95, inBronze: 1.0, inRelief: 0.94, inCedar: 0.6, inCarved: 0.98 }[mat as string] ?? 0.62;
+      copy.envMapIntensity = { inGold: 0.90, inSatin: 0.66, inFloor: 1.18, inBronze: 1.0, inRelief: 1.04, inCedar: 0.6, inCarved: 1.08 }[mat as string] ?? 0.62;
+      copy.defines = { ...copy.defines, TB_INDOOR_SURFACE: '' };
+      if (mat !== 'inFloor') {
+        copy.onBeforeCompile = source.onBeforeCompile;
+        copy.customProgramCacheKey = source.customProgramCacheKey;
+      }
       interiorMats.push(copy);
       activeInteriorMats.add(new WeakRef(copy));
     } else {
@@ -328,6 +354,10 @@ function createPalette(library: MaterialLibrary): Palette {
       if (mat === 'cedar' || mat === 'inCedar') return [2.88, 2.88];
       const name = LIBRARY[mat];
       return name ? TILE_METERS[name] : [1, 1];
+    },
+    linkClone(base, clone) {
+      const entry = linked.find((l) => l.copy === base);
+      if (entry) linked.push({ mat: entry.mat, copy: clone, source: entry.source });
     },
     sync() {
       for (const { mat, copy, source } of linked) {
@@ -3681,7 +3711,7 @@ function buildFront(kit: Kit): void {
     for (let i = 0; FLOOR + i * 2 < crown; i++) {
       const y: P2 = [FLOOR + i * 2, Math.min(crown, FLOOR + 2 + i * 2)];
       const d = i % 2 ? 0.16 : 0;
-      const stone = (['waveGreen', 'waveBlue', 'wavePale'] as const)[i % 3]!; // the order of the courses in the picture
+      const stone = (['waveBlue', 'waveGreen', 'wavePale'] as const)[i % 3]!; // matches jerusalem-marble-wave row order (blue, green, pale)
       if (y[1] <= head) {
         for (const s of signs) {
           // The wings are solid but for Beis HaChalifos and the windows of the crowns.
@@ -5224,7 +5254,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   const palette = createPalette(materials);
   const ornaments = createOrnaments();
   const make: AreaBuilder = (name, source, build, distant = false) => {
-    const kit = new Kit(name, source, palette, ornaments, distant, undefined, undefined, undefined, name === 'ulam_steps_12');
+    const kit = new Kit(name, source, palette, ornaments, distant, undefined, undefined, undefined, false);
     build(kit);
     return kit.finish();
   };
@@ -5415,6 +5445,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       clone.defines = { ...mat.defines };
       clone.needsUpdate = true;
       devirBaseSet.set(mat, clone);
+      palette.linkClone(mat, clone);
       activeDevirMats.add(new WeakRef(clone));
       return clone;
     };
@@ -5446,6 +5477,36 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     }
   }
   batchShadowOutlines(group, outlines);
+  // Lean ~120-tri structural shadow proxy for the Ulam facade piers, jambs, lintel & Heichal doorway
+  // so morning sunlight casts crisp portal shadows across the Ulam floor while keeping `Ulam: shadow` excluded.
+  {
+    const uParts: THREE.BufferGeometry[] = [];
+    const addBoxM = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
+      const g = new THREE.BoxGeometry((x1 - x0) * AMAH, (y1 - y0) * AMAH, (z1 - z0) * AMAH);
+      g.translate(((x0 + x1) * 0.5) * AMAH, ((y0 + y1) * 0.5) * AMAH, ((z0 + z1) * 0.5) * AMAH);
+      uParts.push(g);
+    };
+    const [fx0, fx1] = ULAM.facade.x;
+    const [hx0, hx1] = HEICHAL.doorway.x;
+    for (const s of signs) {
+      // Ulam eastern portal piers
+      addBoxM(fx0, fx1, FLOOR, FLOOR + 40, s < 0 ? -ULAM.facade.z[1] : ULAM.opening.z[1], s < 0 ? -ULAM.opening.z[1] : ULAM.facade.z[1]);
+      // Heichal doorway jambs inside the Ulam
+      addBoxM(hx0, hx1, FLOOR, FLOOR + 20, s < 0 ? -10 : 5, s < 0 ? -5 : 10);
+    }
+    // Ulam lintel & upper front wall mass above the 40-amah doorway
+    addBoxM(fx0, fx1, FLOOR + 40, FLOOR + 96, -ULAM.facade.z[1], ULAM.facade.z[1]);
+    // Heichal lintel
+    addBoxM(hx0, hx1, FLOOR + 20, FLOOR + 40.6, -10, 10);
+    const merged = mergeGeometries(uParts, false)!;
+    for (const p of uParts) p.dispose();
+    const uShadow = new THREE.Mesh(merged, CASTER);
+    uShadow.name = 'Ulam: structural-shadow';
+    uShadow.castShadow = true;
+    uShadow.receiveShadow = false;
+    markShadowOnly(uShadow);
+    group.add(uShadow);
+  }
   // Chazon Ish (57.6 cm, 1.2× scale) retaining-wall skirt: at 1.2× around Even HaShtiyah, the 500×500
   // enclosure protrudes east past the fixed Herodian East Wall into the steep Kidron slope. A hollow
   // 4-sided foundation skirt (hidden at 48 cm) seats all protruding walls solidly into bedrock.
@@ -5486,6 +5547,9 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     update(elapsed) {
       palette.sync();
       for (const update of updaters) update(elapsed);
+    },
+    syncMaterials() {
+      palette.sync();
     },
   };
 }

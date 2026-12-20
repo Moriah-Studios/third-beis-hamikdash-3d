@@ -1921,6 +1921,7 @@ class Kit {
     this.sukkosLampGold.emissive.setHex(0xffa030);
     this.sukkosLampGold.emissiveIntensity = 0;
     this.sukkosLampGold.defines = { ...this.sukkosLampGold.defines, TB_NO_POINT_LIGHTS: '' };
+    library.linkClone('pureGold', this.sukkosLampGold);
   }
 
   // Keep the lens and the low part of the sightline clear, even when several stages share one crowd.

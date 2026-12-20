@@ -43,7 +43,7 @@ import {
 import { tagSource } from '../engine/sourceTags';
 import { clearExternalTileFailure, detectFilteredOrOfflineNetwork, recordExternalTileFailure } from '../engine/offlineCache';
 import { createPropheticWaterMaterial, seededRandom } from '../materials/shaders';
-import { TILE_METERS, anisotropyFor, applyBoxUV, textureQuality, type MaterialLibrary } from '../materials/textures';
+import { TILE_METERS, anisotropyFor, applyBoxUV, textureCap, textureQuality, type MaterialLibrary } from '../materials/textures';
 import { loadCappedPhoto } from '../materials/photoTextures';
 
 export interface JerusalemCityOptions {
@@ -2210,9 +2210,12 @@ function createAerialRoofMaterial(nearTex: THREE.Texture, wideTex: THREE.Texture
   });
   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
   const horizon = getSharedHorizonUniforms();
+  const uAerialNear = { value: nearTex };
+  const uAerialWide = { value: wideTex };
+  mat.userData.aerialUniforms = { uAerialNear, uAerialWide };
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uAerialNear = { value: nearTex };
-    shader.uniforms.uAerialWide = { value: wideTex };
+    shader.uniforms.uAerialNear = uAerialNear;
+    shader.uniforms.uAerialWide = uAerialWide;
     shader.uniforms.uAerialNearRect = { value: MODERN_AERIAL_NEAR_RECT };
     shader.uniforms.uAerialWideRect = { value: MODERN_AERIAL_WIDE_RECT };
     shader.uniforms.uGlowDirection = horizon.uGlowDirection;
@@ -2267,7 +2270,7 @@ ${GLSL_HORIZON}`)
   };
   mat.customProgramCacheKey = () => 'modern-aerial-roof';
   mat.userData.tsl = {
-    uAerialNear: { value: nearTex }, uAerialWide: { value: wideTex },
+    uAerialNear, uAerialWide,
     uAerialNearRect: { value: MODERN_AERIAL_NEAR_RECT }, uAerialWideRect: { value: MODERN_AERIAL_WIDE_RECT },
   };
   return mat;
@@ -2423,6 +2426,7 @@ export function buildJerusalemCity(
   estimatedWallMat.metalness = 0;
   estimatedWallMat.side = THREE.FrontSide;
   estimatedWallMat.normalScale.set(0.32, 0.32);
+  own({ dispose: materials.linkClone('jerusalemLimestone', estimatedWallMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true, preserveNormalScale: true }) });
   const domeMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-plaster-dome', color: 0xf4efe4, roughness: 0.88, metalness: 0,
   })));
@@ -2463,6 +2467,7 @@ export function buildJerusalemCity(
   rishonEarthRoofMat.side = THREE.FrontSide;
   rishonEarthRoofMat.normalScale.set(0.35, 0.35);
   noPtLights(rishonEarthRoofMat);
+  own({ dispose: materials.linkClone('courtyardPavement', rishonEarthRoofMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true, preserveNormalScale: true }) });
   own(rishonEarthRoofMat);
 
   // Lazy Archaeological Ir David Landmark Groups (registered in `pickable` under `quarters`)
@@ -2895,6 +2900,7 @@ export function buildJerusalemCity(
     pink.color.setHex(0xd8b8a8);
     pink.roughness = 0.78;
     pink.side = THREE.FrontSide;
+    own({ dispose: materials.linkClone('jerusalemLimestone', pink, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
     flush('mizzi-ahmar-stepped-podium', 'pilgrimage_road_podium', stone, pink);
 
     // Open-air Second Temple Shiloach Pool (Sukkah 4:9; Reich & Shukron 2004-2009):
@@ -3683,8 +3689,23 @@ export function buildJerusalemCity(
   let disposed = false;
   let modernNearTex: THREE.Texture | null = null;
   let modernWideTex: THREE.Texture | null = null;
+  let modernAerialMat: THREE.MeshStandardMaterial | null = null;
+  let modernAerialCap: number | undefined | null = null;
+  let modernAerialReloadToken = 0;
   let modernLoadPromise: Promise<void> | null = null;
   let modernLoaded = false;
+
+  const configureAerialTex = (tex: THREE.Texture): THREE.Texture => {
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    // Quality-aware: three clamps this to the renderer's real maximum.
+    tex.anisotropy = anisotropyFor(textureQuality(), 16).color;
+    tex.needsUpdate = true;
+    return tex;
+  };
 
   const isModernAerialActive = (): boolean =>
     ((era === 'bayis_shlishi' && existingPlatformOn) || presentOnly)
@@ -3714,17 +3735,6 @@ export function buildJerusalemCity(
 
   const ensureModernLoaded = (): void => {
     if (disposed || modernLoadPromise) return;
-    const configureAerialTex = (tex: THREE.Texture): THREE.Texture => {
-      tex.flipY = false;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      // Quality-aware: three clamps this to the renderer's real maximum.
-      tex.anisotropy = anisotropyFor(textureQuality(), 16).color;
-      tex.needsUpdate = true;
-      return tex;
-    };
 
     modernLoadPromise = (async () => {
       let nearRaw: THREE.Texture | null = null;
@@ -3732,6 +3742,7 @@ export function buildJerusalemCity(
       let transferred = false;
       try {
         const quality = textureQuality();
+        const loadedCap = textureCap(quality, true);
         const [nearRes, wideRes, binRes] = await Promise.allSettled([
           loadCappedPhoto(assetUrl('textures/jerusalem-aerial-near.webp'), quality, true),
           loadCappedPhoto(assetUrl('textures/jerusalem-aerial-wide.webp'), quality, true),
@@ -3754,11 +3765,13 @@ export function buildJerusalemCity(
         own(roofGeo);
         own(wallGeo);
 
-        modernNearTex = own(configureAerialTex(nearRaw!));
-        modernWideTex = own(configureAerialTex(wideRaw!));
+        modernNearTex = configureAerialTex(nearRaw!);
+        modernWideTex = configureAerialTex(wideRaw!);
+        modernAerialCap = loadedCap;
         transferred = true;
 
         const aerialRoofMat = own(createAerialRoofMaterial(modernNearTex, modernWideTex));
+        modernAerialMat = aerialRoofMat;
         const aerialWallMat = own(createAerialWallMaterial());
 
         const roofMesh = new THREE.Mesh(roofGeo, aerialRoofMat);
@@ -3782,6 +3795,7 @@ export function buildJerusalemCity(
         if (heroLimestoneMat instanceof THREE.MeshStandardMaterial) {
           heroLimestoneMat.color.multiply(new THREE.Color(0xcabca6));
           heroLimestoneMat.roughness = 0.96;
+          own({ dispose: materials.linkClone('jerusalemLimestone', heroLimestoneMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
         }
 
         const heroShishMat = own(landmarkMats.shish.clone());
@@ -4076,6 +4090,35 @@ export function buildJerusalemCity(
       quality = next;
       applyPilgrimQuality(ridgePilgrims);
       applyLandmarkShadowQuality();
+      // Reload modern Bing aerial photos if the aerial resolution cap changed.
+      const matQ = next === 'ultra_low' ? 'low' : next;
+      const nextCap = textureCap(matQ, true);
+      if (modernLoaded && nextCap !== modernAerialCap) {
+        const token = ++modernAerialReloadToken;
+        void Promise.all([
+          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-near.webp'), matQ, true),
+          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-wide.webp'), matQ, true),
+        ]).then(([nearRaw, wideRaw]) => {
+          if (disposed || token !== modernAerialReloadToken) {
+            nearRaw.dispose();
+            wideRaw.dispose();
+            return;
+          }
+          const prevNear = modernNearTex;
+          const prevWide = modernWideTex;
+          modernNearTex = configureAerialTex(nearRaw);
+          modernWideTex = configureAerialTex(wideRaw);
+          modernAerialCap = nextCap;
+          const aerialUniforms = modernAerialMat?.userData.aerialUniforms as { uAerialNear: { value: THREE.Texture }; uAerialWide: { value: THREE.Texture } } | undefined;
+          if (aerialUniforms) {
+            aerialUniforms.uAerialNear.value = modernNearTex;
+            aerialUniforms.uAerialWide.value = modernWideTex;
+          }
+          syncRoad();
+          prevNear?.dispose();
+          prevWide?.dispose();
+        }).catch(() => {});
+      }
     },
     update(elapsed: number) {
       waterMat.update(elapsed);
@@ -4084,7 +4127,12 @@ export function buildJerusalemCity(
     },
     dispose() {
       disposed = true;
+      modernAerialReloadToken++;
       opts.onModernAerial?.(null, null, false);
+      modernNearTex?.dispose();
+      modernNearTex = null;
+      modernWideTex?.dispose();
+      modernWideTex = null;
       doves.dispose();
       pilgrims.dispose();
       landmarks.dispose();

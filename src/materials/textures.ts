@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_FIRE_LIGHTS, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
+import { GLSL_FIRE_LIGHTS, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -89,6 +89,32 @@ export function anisotropyFor(
   return { color, orm };
 }
 
+export interface LinkedCloneOptions {
+  /** Keep the clone's own diffuse color/tint when syncing from the library material. */
+  preserveColor?: boolean;
+  /** Keep the clone's own roughness scalar when syncing from the library material. */
+  preserveRoughness?: boolean;
+  /** Keep the clone's own metalness scalar when syncing from the library material. */
+  preserveMetalness?: boolean;
+  /** Keep the clone's own normalScale when syncing from the library material. */
+  preserveNormalScale?: boolean;
+  /** Do not overwrite the clone's map slots when syncing. */
+  skipMaps?: boolean;
+  /** Keep the clone's own normalMap (e.g. `inFloor`'s `beatenGoldNormal`). */
+  skipNormalMap?: boolean;
+  /** Optional callback run after each sync so custom FINISH multipliers/envMaps stay applied. */
+  onSync?: (clone: THREE.MeshStandardMaterial, source: THREE.MeshStandardMaterial) => void;
+}
+
+export interface LinkedVariantOptions extends LinkedCloneOptions {
+  name?: string;
+  noPointLights?: boolean;
+  color?: THREE.ColorRepresentation;
+  roughness?: number;
+  metalness?: number;
+  side?: THREE.Side;
+}
+
 export interface MaterialLibrary {
   /** Creamy-white polished marble with fine calcite veins. */
   readonly avneiShish: THREE.MeshStandardMaterial;
@@ -133,6 +159,22 @@ export interface MaterialLibrary {
   setQuality(quality: MaterialQuality): void;
   /** Directly set color/normal and ORM anisotropy across all initialized materials. */
   setAnisotropy(colorAnisotropy: number, ormAnisotropy?: number): void;
+  /**
+   * Link an existing clone of `sourceName` so runtime quality reloads (`syncLinked`)
+   * keep its maps and PBR scalars in sync. Returns an unlink callback for disposal.
+   */
+  linkClone(sourceName: MaterialName, clone: THREE.MeshStandardMaterial, opts?: LinkedCloneOptions): () => void;
+  /**
+   * Create a linked variant of `sourceName` WITHOUT reading deferred `deferMaps`
+   * getters, so callers constructed before photos load (like terrain/retaining walls)
+   * avoid wasted synchronous procedural painting and receive photo maps once synced.
+   */
+  createLinkedVariant(
+    sourceName: MaterialName,
+    opts?: LinkedVariantOptions,
+  ): { material: THREE.MeshStandardMaterial; dispose: () => void };
+  /** Propagate updated base textures/scalars to cached `tiled()` clones and linked variants. */
+  syncLinked(name?: MaterialName): void;
   /**
    * Dispose cached `tiled()` clones no longer referenced by any material in
    * `activeRoot` (never touches base library materials or live texture instances).
@@ -261,6 +303,12 @@ export function addMacroVariation(
     shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
     shader.uniforms.uTbFirePos = SHARED_FIRE_LIGHTS.uPos;
     shader.uniforms.uTbFireCol = SHARED_FIRE_LIGHTS.uCol;
+    shader.uniforms.uTbNearShadowMap = SHARED_NEAR_SHADOW.uMap;
+    shader.uniforms.uTbNearShadowMatrix = SHARED_NEAR_SHADOW.uMatrix;
+    shader.uniforms.uTbNearShadowParams = SHARED_NEAR_SHADOW.uParams;
+    shader.uniforms.uGlowDirection = SHARED_HORIZON_UNIFORMS.uGlowDirection;
+    shader.uniforms.uHorizonSun = SHARED_HORIZON_UNIFORMS.uHorizonSun;
+    shader.uniforms.uHorizonAnti = SHARED_HORIZON_UNIFORMS.uHorizonAnti;
     shader.uniforms.uNoise2D = { value: noiseTex };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;')
@@ -283,7 +331,7 @@ export function addMacroVariation(
 
     let frag = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}`);
+        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}`);
 
     // Compute 6-step tangent-space Parallax Occlusion Mapping offset unconditionally before map sampling.
     const pomHeader = /* glsl */ `
@@ -407,6 +455,7 @@ export function addMacroVariation(
         roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + tbNVar * 0.45), 0.04, 1.0);
         ${isGold ? '' : `
         float tbPool = 0.0;
+        #ifndef TB_INDOOR_SURFACE
         if (uTbWeatherWet > 0.001) {
           // Keep the covered Sanctuary axis and underground passages dry.
           bool sheltered = vTbMacro.y < 0.0 || (vTbMacro.x < -25.0 && vTbMacro.x > -66.0 && abs(vTbMacro.z) < 5.0 && vTbMacro.y < 24.0);
@@ -416,7 +465,8 @@ export function addMacroVariation(
           float low = sin(p.x * 1.7 + sin(p.y * 2.3)) + cos(p.y * 1.4 + p.x * 0.7) + tbStoch * 2.0;
           tbPool = smoothstep(0.38, 0.95, low) * wetAmt;
           roughnessFactor = mix(roughnessFactor, 0.09, tbPool);
-        }`}`)
+        }
+        #endif`}`)
       .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv )', 'texture2D( aoMap, vAoMapUv + tbPomOff )'))
       .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texture2D( metalnessMap, vMetalnessMapUv )', 'texture2D( metalnessMap, vMetalnessMapUv + tbPomOff )'))
       .replace('#include <normal_fragment_maps>', /* glsl */ `${THREE.ShaderChunk.normal_fragment_maps
@@ -436,6 +486,7 @@ export function addMacroVariation(
           }`,
         )}
         ${isGold ? '' : `
+        #ifndef TB_INDOOR_SURFACE
         if (uTbWeatherRain > 0.01 && tbPool > 0.001) {
           vec2 cell = vTbMacro.xz * 1.8;
           vec2 q = fract(cell) - 0.5;
@@ -444,14 +495,40 @@ export function addMacroVariation(
           float ring = sin(65.0 * r - age * 25.0) * (1.0 - smoothstep(0.0, 0.10, abs(r - age * 0.38)));
           vec2 slope = q * ring * (1.0 - age) * tbPool * uTbWeatherRain * 0.42;
           normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));
-        }`}`)
+        }
+        #endif`}`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+        'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;',
+        /* glsl */ `#if ( UNROLLED_LOOP_INDEX == 0 )
+          if ( directLight.visible && receiveShadow ) {
+            float tbFarSh = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
+            vec2 tbNearSh = tbSampleNearShadow( vTbMacro, tbWorldN );
+            directLight.color *= mix( tbFarSh, tbNearSh.x, tbNearSh.y );
+          }
+        #else
+          directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+        #endif`,
+      ))
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+        #ifndef TB_INDOOR_SURFACE
         {
           vec3 tbFireView = -tbCamVec / max(tbCamDist, 1e-4);
           vec3 tbFireAdd = tbEvalFireLights(vTbMacro, tbWorldN, tbFireView, diffuseColor.rgb, roughnessFactor);
           reflectedLight.directDiffuse += tbFireAdd * 0.85;
           reflectedLight.directSpecular += tbFireAdd * 0.28;
-        }`);
+        }
+        #endif`)
+      .replace('#include <fog_fragment>', /* glsl */ `
+        #ifdef USE_FOG
+          #ifndef TB_INDOOR_SURFACE
+            vec3 tbFogRay = vTbMacro - cameraPosition;
+            float tbFogDist = length(tbFogRay);
+            vec3 tbFogDir = tbFogRay / max(tbFogDist, 1e-6);
+            float tbAlt = exp(-max(vTbMacro.y + 30.0, 0.0) * 0.0045);
+            float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbFogDist * tbFogDist * mix(0.65, 1.0, tbAlt));
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, tbHorizon(tbFogDir), tbHaze * smoothstep(60.0, 220.0, tbFogDist));
+          #endif
+        #endif`);
 
     shader.fragmentShader = frag;
   };
@@ -697,6 +774,7 @@ function dataTexture(
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = aniso;
+  t.userData.procedural = true;
   t.needsUpdate = true;
   return t;
 }
@@ -1128,7 +1206,7 @@ function marbleWaveWallPainter(): Painter {
   const n = noiseBank();
   const rows = 6;
   const courses = makeCourses(rows, 3, 3, 71);
-  const order = [SHISH, KACHAL, MARMORA];
+  const order = [KACHAL, MARMORA, SHISH];
   return (u, v, t) => {
     const row = Math.min(rows - 1, Math.floor(v * rows));
     const fy = v * rows - row;
@@ -2026,6 +2104,39 @@ export function createMaterialLibrary(
   const getMaxSize = () => textureCap(currentQuality);
   const base = new Map<MaterialName, THREE.MeshStandardMaterial>();
   const tiles = new Map<string, THREE.MeshStandardMaterial>();
+  type LinkedEntry = {
+    sourceName: MaterialName;
+    ref: WeakRef<THREE.MeshStandardMaterial>;
+    opts: LinkedCloneOptions;
+  };
+  const linkedClones = new Set<LinkedEntry>();
+
+  const ownTex = (m: THREE.MeshStandardMaterial, slot: keyof typeof mapSlots): THREE.Texture | null | undefined => {
+    const desc = Object.getOwnPropertyDescriptor(m, slot);
+    return desc && 'value' in desc ? (desc.value as THREE.Texture | null | undefined) : undefined;
+  };
+
+  const syncCloneEntry = (entry: LinkedEntry, source: THREE.MeshStandardMaterial): boolean => {
+    const clone = entry.ref.deref();
+    if (!clone) return false;
+    const { opts } = entry;
+    if (!opts.skipMaps) {
+      for (const slot of Object.keys(mapSlots) as (keyof typeof mapSlots)[]) {
+        if (slot === 'normalMap' && opts.skipNormalMap) continue;
+        const val = ownTex(source, slot);
+        if (val !== undefined) clone[slot] = val;
+      }
+    }
+    if (!opts.preserveRoughness) clone.roughness = source.roughness;
+    if (!opts.preserveMetalness) clone.metalness = source.metalness;
+    if (!opts.preserveColor) clone.color.copy(source.color);
+    if (!opts.preserveNormalScale && source.normalScale && clone.normalScale) {
+      clone.normalScale.copy(source.normalScale);
+    }
+    opts.onSync?.(clone, source);
+    clone.needsUpdate = true;
+    return true;
+  };
 
   const applyAnisotropyTo = (m: THREE.MeshStandardMaterial): void => {
     const colorSlots = ['map', 'normalMap'] as const;
@@ -2055,7 +2166,6 @@ export function createMaterialLibrary(
       : new THREE.MeshStandardMaterial({ name, roughness: 1, metalness: 1 });
     if (recipe === parochesRecipe) {
       addGateSway(material);
-      material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
       material.side = THREE.FrontSide;
       material.metalness = 0;
     }
@@ -2069,6 +2179,107 @@ export function createMaterialLibrary(
   const disposeMaterial = (m: THREE.MeshStandardMaterial) => {
     disposeMaps(m);
     m.dispose();
+  };
+
+  const syncLinked = (filterName?: MaterialName): void => {
+    // 1. Resync cached tiled() clones, disposing replaced tile wrapper textures only when distinct from source.
+    for (const [key, m] of tiles) {
+      const sep = key.indexOf('|');
+      if (sep < 0) continue;
+      const name = key.slice(0, sep) as MaterialName;
+      if (filterName && name !== filterName) continue;
+      const source = base.get(name);
+      if (!source) continue;
+      const parts = key.split('|');
+      const repeatU = Number(parts[1]);
+      const repeatV = Number(parts[2]);
+      const srcMap = ownTex(source, 'map') ?? source.map;
+      const srcNormal = ownTex(source, 'normalMap') ?? source.normalMap;
+      const srcOrm = ownTex(source, 'roughnessMap') ?? source.roughnessMap;
+      if (!srcMap || !srcNormal || !srcOrm) continue;
+      const oldTextures = new Set<THREE.Texture>();
+      for (const slot of Object.keys(mapSlots) as (keyof typeof mapSlots)[]) {
+        const cur = ownTex(m, slot);
+        if (cur && cur !== srcMap && cur !== srcNormal && cur !== srcOrm) oldTextures.add(cur);
+      }
+      const again = <T extends THREE.Texture>(t: T): T => {
+        const c = t.clone();
+        c.repeat.set(repeatU, repeatV);
+        c.needsUpdate = true;
+        return c;
+      };
+      m.map = again(srcMap);
+      m.normalMap = again(srcNormal);
+      const orm = again(srcOrm);
+      m.aoMap = m.roughnessMap = m.metalnessMap = orm;
+      m.roughness = source.roughness;
+      m.metalness = source.metalness;
+      m.color.copy(source.color);
+      if (source.normalScale && m.normalScale) m.normalScale.copy(source.normalScale);
+      m.needsUpdate = true;
+      for (const old of oldTextures) old.dispose();
+    }
+    // 2. Resync linked variants/clones.
+    for (const entry of linkedClones) {
+      if (filterName && entry.sourceName !== filterName) continue;
+      const source = base.get(entry.sourceName);
+      if (!source) continue;
+      if (!syncCloneEntry(entry, source)) linkedClones.delete(entry);
+    }
+  };
+
+  const linkClone = (
+    sourceName: MaterialName,
+    clone: THREE.MeshStandardMaterial,
+    opts: LinkedCloneOptions = {},
+  ): (() => void) => {
+    const entry: LinkedEntry = { sourceName, ref: new WeakRef(clone), opts };
+    linkedClones.add(entry);
+    return () => { linkedClones.delete(entry); };
+  };
+
+  const createLinkedVariant = (
+    sourceName: MaterialName,
+    opts: LinkedVariantOptions = {},
+  ): { material: THREE.MeshStandardMaterial; dispose: () => void } => {
+    const source = get(sourceName);
+    const material = new THREE.MeshStandardMaterial({
+      name: opts.name ?? source.name,
+      roughness: opts.roughness !== undefined ? opts.roughness : source.roughness,
+      metalness: opts.metalness !== undefined ? opts.metalness : source.metalness,
+      color: opts.color !== undefined ? opts.color : source.color.clone(),
+      side: opts.side ?? source.side,
+    });
+    if (source.normalScale && material.normalScale) material.normalScale.copy(source.normalScale);
+    material.onBeforeCompile = source.onBeforeCompile;
+    material.customProgramCacheKey = source.customProgramCacheKey;
+    material.userData = { ...source.userData };
+    if (opts.noPointLights) material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+    const linkOpts: LinkedCloneOptions = {
+      preserveColor: opts.preserveColor ?? opts.color !== undefined,
+      preserveRoughness: opts.preserveRoughness ?? opts.roughness !== undefined,
+      preserveMetalness: opts.preserveMetalness ?? opts.metalness !== undefined,
+      preserveNormalScale: opts.preserveNormalScale,
+      skipMaps: opts.skipMaps,
+      skipNormalMap: opts.skipNormalMap,
+      onSync: opts.onSync,
+    };
+    // Only copy maps already materialized (never trigger deferred procedural getters at construction time).
+    if (!linkOpts.skipMaps) {
+      for (const slot of Object.keys(mapSlots) as (keyof typeof mapSlots)[]) {
+        if (slot === 'normalMap' && linkOpts.skipNormalMap) continue;
+        const val = ownTex(source, slot);
+        if (val !== undefined) material[slot] = val;
+      }
+    }
+    const unlink = linkClone(sourceName, material, linkOpts);
+    return {
+      material,
+      dispose: () => {
+        unlink();
+        material.dispose();
+      },
+    };
   };
 
   const library = {
@@ -2092,6 +2303,9 @@ export function createMaterialLibrary(
       tiles.set(key, material);
       return material;
     },
+    linkClone,
+    createLinkedVariant,
+    syncLinked,
     prewarm(names: readonly MaterialName[] = MATERIAL_NAMES) { for (const name of names) void get(name).map; },
     setAnisotropy(colorAnisotropy: number, ormAnisotropy = Math.min(4, colorAnisotropy)) {
       aniso = {
@@ -2100,10 +2314,42 @@ export function createMaterialLibrary(
       };
       for (const m of base.values()) applyAnisotropyTo(m);
       for (const m of tiles.values()) applyAnisotropyTo(m);
+      for (const entry of linkedClones) {
+        const clone = entry.ref.deref();
+        if (clone) applyAnisotropyTo(clone);
+        else linkedClones.delete(entry);
+      }
     },
     setQuality(next: MaterialQuality) {
       activeQuality = currentQuality = next;
       const { color, orm } = anisotropyFor(next, maxAnisotropy);
+      const cap = textureCap(next);
+      // Repaint any materialized procedural non-photo materials whose resolution tier changed.
+      for (const [name, mat] of base) {
+        const curMap = ownTex(mat, 'map');
+        if (!curMap || !curMap.userData?.procedural) continue;
+        const recipe = RECIPES[name];
+        const [rw, rh] = recipeDimensions(recipe, cap);
+        const width = Math.min(rw, maxTextureSize);
+        const height = Math.min(rh, maxTextureSize);
+        const img = curMap.image as { width?: number; height?: number } | undefined;
+        if (img?.width === width && img?.height === height) continue;
+        const old = new Set<THREE.Texture>();
+        for (const slot of Object.keys(mapSlots) as (keyof typeof mapSlots)[]) {
+          const t = ownTex(mat, slot);
+          if (t) old.add(t);
+        }
+        const maps = mapTextures(
+          paintMaps(recipe.painter(), { width, height, bump: recipe.bump, cavity: recipe.cavity }),
+          width, height, color, orm, undefined, forceRgba,
+        );
+        for (const [slot, channel] of Object.entries(mapSlots)) {
+          mat[slot as keyof typeof mapSlots] = maps[channel];
+        }
+        mat.needsUpdate = true;
+        syncLinked(name);
+        for (const t of old) t.dispose();
+      }
       library.setAnisotropy(color, orm);
     },
     evictUnusedTiles(activeRoot: THREE.Object3D): number {
@@ -2144,6 +2390,7 @@ export function createMaterialLibrary(
       return evicted;
     },
     dispose() {
+      linkedClones.clear();
       for (const m of tiles.values()) disposeMaterial(m);
       for (const m of base.values()) disposeMaterial(m);
       tiles.clear();
