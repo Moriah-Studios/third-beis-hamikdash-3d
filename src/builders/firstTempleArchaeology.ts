@@ -15,6 +15,34 @@ const inspection = 30;
 
 const FIRST_TEMPLE_Z_SHIFT_M = 15;
 
+/** Shared geometry for the First Temple Givati rock-cut defensive moat & Ophel stone bridge (world metres). */
+export const FIRST_TEMPLE_MOAT_BRIDGE = {
+  xCenterM: -3,
+  widthM: 8.4,
+  northZM: 324.5,
+  southZM: 361.5,
+} as const;
+
+/** Exact world-metre deck elevation at the north & south bridgeheads spanning the Givati moat. */
+export function firstTempleMoatBridgeGrades(
+  terrainM: (xM: number, zM: number) => number = terrainHeightAt,
+): { northY: number; southY: number; floorY: number } {
+  const { xCenterM } = FIRST_TEMPLE_MOAT_BRIDGE;
+  let maxCenter = -Infinity;
+  let maxNorthRim = -Infinity;
+  let maxSouthRim = -Infinity;
+  for (let ix = -1; ix <= 1; ix++) {
+    const x = xCenterM + ix * 4.5;
+    for (const z of [324.5, 326, 329]) maxNorthRim = Math.max(maxNorthRim, terrainM(x, z));
+    for (const z of [333, 338, 343, 348, 353]) maxCenter = Math.max(maxCenter, terrainM(x, z));
+    for (const z of [357, 360, 361.5]) maxSouthRim = Math.max(maxSouthRim, terrainM(x, z));
+  }
+  const floorY = maxCenter + 0.25;
+  const northY = Math.max(floorY + 6.4, maxNorthRim + 2.8);
+  const southY = Math.max(floorY + 5.6, maxSouthRim + 2.2);
+  return { northY, southY, floorY };
+}
+
 /**
  * The height callback accepts and returns amos at the caller's +15 m world-Z shifted frame
  * (matching `templeEras.ts`). The returned group is scaled to world metres.
@@ -39,8 +67,8 @@ export function buildFirstTempleArchaeology(
     disposables.push(owned);
     return owned;
   };
-  const stone = material(mats.jerusalemLimestone, 0xe7d3b5);
-  const quarryLedge = material(mats.jerusalemLimestone, 0xcab697);
+  const stone = material(mats.jerusalemLimestone, 0xf2e8d8);
+  const quarryLedge = material(mats.jerusalemLimestone, 0xd8cbb6);
   const darkBedrock = material(mats.jerusalemLimestone, 0x5c5246);
   darkBedrock.roughness = 0.95;
   const damStone = mats.jerusalemLimestone;
@@ -198,8 +226,9 @@ export function buildFirstTempleArchaeology(
   flush(SOURCE_ID);
 
   // First Temple Givati rock-cut defensive moat separating the City of David ridge from the Ophel.
-  // World-metre footprint: x ∈ [-68, 22] m (90 m E–W), z ∈ [326, 360] m (34 m N–S), relief ≥ 10 m;
-  // outer buttress flanks stay inside LANDMARK_BOUNDS [-70, 24, 324, 362].
+  // Spans continuously across the entire ridge from the western Tyropoeon flank (x = -68 m, past the
+  // Solomonic west wall) straight into HaMillo's western retaining podium (x = +58 m), with sloped
+  // hillside embankment aprons and a 3-arch stone causeway bridge carrying the Ophel Promenade across.
   const moatGroup = new THREE.Group();
   moatGroup.name = 'givatiFirstTempleMoat';
   tagSource(moatGroup, MOAT_SOURCE_ID);
@@ -208,10 +237,10 @@ export function buildFirstTempleArchaeology(
   const mToAmah = (m: number): number => m / AMAH;
   const mzToAmah = (zWorldM: number): number => (zWorldM - FIRST_TEMPLE_Z_SHIFT_M) / AMAH;
   const moatX0M = -68;
-  const moatX1M = 22;
+  const moatX1M = 58;
   const moatZ0M = 326;
   const moatZ1M = 360;
-  const moatBays = 6;
+  const moatBays = 9;
   const bayWidthM = (moatX1M - moatX0M) / moatBays;
 
   for (let b = 0; b < moatBays; b++) {
@@ -228,95 +257,166 @@ export function buildFirstTempleArchaeology(
     let maxSouthRim = -Infinity;
     for (let ix = 0; ix <= 4; ix++) {
       const x = mToAmah(bx0M + (bayWidthM * ix) / 4);
-      for (const zm of [324.5, 326, 329]) {
+      for (const zm of [318, 322, 324.5, 326, 329]) {
         const y = terrainY(x, mzToAmah(zm));
         minAll = Math.min(minAll, y);
-        maxNorthRim = Math.max(maxNorthRim, y);
+        if (zm >= 324.5) maxNorthRim = Math.max(maxNorthRim, y);
       }
       for (const zm of [333, 338, 343, 348, 353]) {
         const y = terrainY(x, mzToAmah(zm));
         minAll = Math.min(minAll, y);
         maxCenter = Math.max(maxCenter, y);
       }
-      for (const zm of [357, 360, 361.5]) {
+      for (const zm of [357, 360, 361.5, 364, 368]) {
         const y = terrainY(x, mzToAmah(zm));
         minAll = Math.min(minAll, y);
-        maxSouthRim = Math.max(maxSouthRim, y);
+        if (zm <= 361.5) maxSouthRim = Math.max(maxSouthRim, y);
       }
     }
 
     const bayMin = minAll - mToAmah(6.5);
-    const bayFloor = maxCenter + mToAmah(0.32);
-    const northCrest = Math.max(bayFloor + mToAmah(10.2), maxNorthRim + mToAmah(2.4));
-    const southCrest = Math.max(bayFloor + mToAmah(9.4), maxSouthRim + mToAmah(2.0));
-    const ledgeMid = bayFloor + mToAmah(4.4);
-    const ledgeTop = bayFloor + mToAmah(5.9);
-    const southMid = bayFloor + mToAmah(4.0);
-    const southTop = bayFloor + mToAmah(5.4);
+    const bayFloor = maxCenter + mToAmah(0.25);
+    const northCrest = Math.max(bayFloor + mToAmah(6.4), maxNorthRim + mToAmah(2.8));
+    const southCrest = Math.max(bayFloor + mToAmah(5.6), maxSouthRim + mToAmah(2.2));
+    const ledgeMid = bayFloor + mToAmah(2.9);
+    const ledgeTop = bayFloor + mToAmah(4.1);
+    const southMid = bayFloor + mToAmah(2.5);
+    const southTop = bayFloor + mToAmah(3.6);
 
     // Central shadowed quarried bedrock trench floor + recessed shadow-depth curb lips.
-    const zChasmN = mzToAmah(338.2);
-    const zChasmS = mzToAmah(347.8);
+    const zChasmN = mzToAmah(337.6);
+    const zChasmS = mzToAmah(348.4);
     box(darkBedrock, ov0, ov1, bayMin, bayFloor, mzToAmah(331.5), mzToAmah(354.5));
-    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.55), zChasmN - mToAmah(1.1), zChasmN);
-    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.55), zChasmS, zChasmS + mToAmah(1.1));
+    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.5), zChasmN - mToAmah(1.0), zChasmN);
+    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.5), zChasmS, zChasmS + mToAmah(1.0));
     // Staggered quarried bedrock shelf outcrops along chasm edges (natural quarry relief, no center stripe).
     const offA = ((b * 7) % 3) * 0.45;
-    box(quarryLedge, mToAmah(bx0M + 1.2 + offA), mToAmah(bx0M + 6.4 + offA), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.28), zChasmN, zChasmN + mToAmah(1.05));
+    box(quarryLedge, mToAmah(bx0M + 1.2 + offA), mToAmah(bx0M + 6.0 + offA), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.26), zChasmN, zChasmN + mToAmah(1.0));
     const offB = ((b * 5 + 1) % 3) * 0.55;
-    box(quarryLedge, mToAmah(bx1M - 6.8 - offB), mToAmah(bx1M - 1.5 - offB), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.24), zChasmS - mToAmah(1.05), zChasmS);
+    box(quarryLedge, mToAmah(bx1M - 6.4 - offB), mToAmah(bx1M - 1.4 - offB), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.22), zChasmS - mToAmah(1.0), zChasmS);
 
     // Lower stepped quarry benches flanking the central chasm.
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.15), mzToAmah(332.2), mzToAmah(337.1));
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(2.25), mzToAmah(332.0), mzToAmah(334.4));
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.05), mzToAmah(348.9), mzToAmah(353.8));
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(2.05), mzToAmah(351.6), mzToAmah(354.0));
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.0), mzToAmah(332.2), mzToAmah(336.8));
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.9), mzToAmah(332.0), mzToAmah(334.2));
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(0.9), mzToAmah(349.2), mzToAmah(353.8));
+    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.75), mzToAmah(351.8), mzToAmah(354.0));
 
-    // Steep north Ophel rock-cut cliff scarp (10.2 m total vertical relief).
+    // Steep north Ophel rock-cut cliff scarp facing southward into the moat.
     box(darkBedrock, ov0, ov1, bayMin, ledgeMid, mzToAmah(moatZ0M), mzToAmah(332.4));
     box(quarryLedge, ov0, ov1, bayMin, ledgeTop, mzToAmah(moatZ0M), mzToAmah(331.3));
     box(stone, ov0, ov1, ledgeTop, northCrest, mzToAmah(moatZ0M), mzToAmah(329.8));
-    // North stepped rim coping & quarry back-ledge seated cleanly into terrain within z ≥ 324.4 m.
-    box(quarryLedge, ov0, ov1, northCrest - mToAmah(0.7), northCrest + mToAmah(0.28), mzToAmah(moatZ0M - 0.6), mzToAmah(329.3));
-    box(stone, ov0, ov1, bayMin, northCrest - mToAmah(1.9), mzToAmah(moatZ0M - 1.4), mzToAmah(moatZ0M + 0.1));
+    box(quarryLedge, ov0, ov1, northCrest - mToAmah(0.65), northCrest + mToAmah(0.24), mzToAmah(moatZ0M - 0.7), mzToAmah(329.4));
 
-    // Steep south City of David rock-cut cliff scarp (9.4 m total vertical relief).
+    // Steep south City of David rock-cut cliff scarp facing northward into the moat.
     box(darkBedrock, ov0, ov1, bayMin, southMid, mzToAmah(353.6), mzToAmah(moatZ1M));
     box(quarryLedge, ov0, ov1, bayMin, southTop, mzToAmah(354.7), mzToAmah(moatZ1M));
     box(stone, ov0, ov1, southTop, southCrest, mzToAmah(356.2), mzToAmah(moatZ1M));
-    box(quarryLedge, ov0, ov1, southCrest - mToAmah(0.65), southCrest + mToAmah(0.24), mzToAmah(356.7), mzToAmah(moatZ1M + 0.6));
-    box(stone, ov0, ov1, bayMin, southCrest - mToAmah(1.8), mzToAmah(moatZ1M - 0.1), mzToAmah(moatZ1M + 1.4));
+    box(quarryLedge, ov0, ov1, southCrest - mToAmah(0.6), southCrest + mToAmah(0.22), mzToAmah(356.6), mzToAmah(moatZ1M + 0.7));
+
+    // Sloped limestone embankment aprons seating both outer rims organically into the hillside.
+    for (let s = 0; s < 4; s++) {
+      const frac = (s + 1) / 4;
+      const stepW = 2.0;
+      const nZ1 = moatZ0M - s * stepW;
+      const nZ0 = nZ1 - stepW - 0.25;
+      const nTop = northCrest - mToAmah(0.85 + frac * 4.5);
+      box(s % 2 === 0 ? stone : quarryLedge, ov0, ov1, bayMin, nTop, mzToAmah(nZ0), mzToAmah(nZ1));
+    }
+    // South slope falls faster toward City of David, so terrace 6 steps smoothly down into bedrock.
+    for (let s = 0; s < 6; s++) {
+      const frac = (s + 1) / 6;
+      const stepW = 1.9;
+      const sZ0 = moatZ1M + s * stepW;
+      const sZ1 = sZ0 + stepW + 0.25;
+      const sTop = southCrest - mToAmah(0.8 + frac * 7.8);
+      box(s % 2 === 0 ? stone : quarryLedge, ov0, ov1, bayMin, sTop, mzToAmah(sZ0), mzToAmah(sZ1));
+    }
 
     // Tool-cut vertical bedrock pilasters/channels breaking each bay into quarry strata.
     for (let p = 0; p < 2; p++) {
       const pxM = bx0M + (p + 0.5) * (bayWidthM / 2);
-      const pw = mToAmah(0.95);
-      const jitter = ((b * 3 + p) % 3) * mToAmah(0.28);
-      box(stone, mToAmah(pxM) - pw, mToAmah(pxM) + pw, ledgeMid, northCrest - jitter, mzToAmah(329.7), mzToAmah(330.75));
-      box(quarryLedge, mToAmah(pxM) - pw * 0.85, mToAmah(pxM) + pw * 0.85, bayFloor + mToAmah(1.0), ledgeTop, mzToAmah(331.2), mzToAmah(332.5));
-      box(stone, mToAmah(pxM) - pw, mToAmah(pxM) + pw, southMid, southCrest - jitter, mzToAmah(355.25), mzToAmah(356.3));
-      box(quarryLedge, mToAmah(pxM) - pw * 0.85, mToAmah(pxM) + pw * 0.85, bayFloor + mToAmah(1.0), southTop, mzToAmah(353.5), mzToAmah(354.8));
+      const pw = mToAmah(0.85);
+      const jitter = ((b * 3 + p) % 3) * mToAmah(0.22);
+      box(stone, mToAmah(pxM) - pw, mToAmah(pxM) + pw, ledgeMid, northCrest - jitter, mzToAmah(329.7), mzToAmah(330.7));
+      box(quarryLedge, mToAmah(pxM) - pw * 0.85, mToAmah(pxM) + pw * 0.85, bayFloor + mToAmah(0.8), ledgeTop, mzToAmah(331.2), mzToAmah(332.4));
+      box(stone, mToAmah(pxM) - pw, mToAmah(pxM) + pw, southMid, southCrest - jitter, mzToAmah(355.3), mzToAmah(356.3));
+      box(quarryLedge, mToAmah(pxM) - pw * 0.85, mToAmah(pxM) + pw * 0.85, bayFloor + mToAmah(0.8), southTop, mzToAmah(353.6), mzToAmah(354.8));
     }
 
-    // Stepped east (Kidron) & west (Tyropoeon) rock-cut buttress flanks kept within [-70, 24] m.
+    // Stepped western Tyropoeon rock-cut flank (b === 0) & eastern HaMillo tie-in bastion (b === moatBays - 1).
     if (b === 0 || b === moatBays - 1) {
       const dir = b === 0 ? -1 : 1;
       const edgeX = b === 0 ? mToAmah(moatX0M) : mToAmah(moatX1M);
       for (let t = 0; t < 3; t++) {
-        const w0 = mToAmah(t * 0.6);
-        const w1 = mToAmah((t + 1) * 0.6);
+        const w0 = mToAmah(t * 0.75);
+        const w1 = mToAmah((t + 1) * 0.75);
         const xA = dir < 0 ? edgeX - w1 : edgeX + w0;
         const xB = dir < 0 ? edgeX - w0 : edgeX + w1;
-        const stepN = northCrest - mToAmah(2.1 * (t + 1));
-        const stepS = southCrest - mToAmah(1.9 * (t + 1));
+        const stepN = northCrest - mToAmah(1.4 * (t + 1));
+        const stepS = southCrest - mToAmah(1.3 * (t + 1));
         const mat = t % 2 === 0 ? quarryLedge : darkBedrock;
         box(mat, xA, xB, bayMin, stepN, mzToAmah(moatZ0M + t * 0.5), mzToAmah(332.4 - t * 0.4));
         box(mat, xA, xB, bayMin, stepS, mzToAmah(353.6 + t * 0.4), mzToAmah(moatZ1M - t * 0.5));
       }
-      // Subtle transverse rock-cut end lip closing the outer trench mouth without blocking the chasm.
-      const lipA = dir < 0 ? edgeX - mToAmah(1.2) : edgeX;
-      const lipB = dir < 0 ? edgeX : edgeX + mToAmah(1.2);
-      box(quarryLedge, lipA, lipB, bayMin, bayFloor + mToAmah(1.4), mzToAmah(332.2), mzToAmah(353.8));
+      // Subtle transverse rock-cut lip closing the outer trench mouth into the valley / Millo terrace.
+      const lipA = dir < 0 ? edgeX - mToAmah(1.4) : edgeX;
+      const lipB = dir < 0 ? edgeX : edgeX + mToAmah(1.4);
+      box(quarryLedge, lipA, lipB, bayMin, bayFloor + mToAmah(1.3), mzToAmah(332.2), mzToAmah(353.8));
+    }
+  }
+
+  // Monumental 3-arch First Temple stone causeway bridge carrying the Ophel Promenade cleanly over the moat.
+  {
+    const { xCenterM, widthM, northZM, southZM } = FIRST_TEMPLE_MOAT_BRIDGE;
+    const grades = firstTempleMoatBridgeGrades((xm, zm) => terrainY(mToAmah(xm), mzToAmah(zm)) * AMAH);
+    const bx0 = mToAmah(xCenterM - widthM * 0.5);
+    const bx1 = mToAmah(xCenterM + widthM * 0.5);
+    const deckN = mToAmah(grades.northY);
+    const deckS = mToAmah(grades.southY);
+    const deckAt = (zM: number): number => {
+      const t = Math.max(0, Math.min(1, (zM - northZM) / (southZM - northZM)));
+      return deckN + (deckS - deckN) * t;
+    };
+    const pierFoot = mToAmah(grades.floorY - 6.5);
+    const pierZs: readonly [number, number][] = [[324.5, 329.8], [335.8, 339.6], [346.4, 350.2], [356.2, 361.5]];
+    for (const [pz0, pz1] of pierZs) {
+      const top = deckAt((pz0 + pz1) * 0.5) - mToAmah(0.45);
+      // Heavy dressed limestone pier grounded into bedrock + projecting plinth collar at moat floor.
+      box(stone, bx0, bx1, pierFoot, top, mzToAmah(pz0), mzToAmah(pz1));
+      box(quarryLedge, bx0 - mToAmah(0.45), bx1 + mToAmah(0.45), pierFoot, mToAmah(grades.floorY + 0.9), mzToAmah(pz0 - 0.35), mzToAmah(pz1 + 0.35));
+    }
+    // Stepped masonry corbelled arches spanning the three open bays between piers.
+    const spans: readonly [number, number][] = [[329.8, 335.8], [339.6, 346.4], [350.2, 356.2]];
+    for (const [sz0, sz1] of spans) {
+      const midZ = (sz0 + sz1) * 0.5;
+      const halfSpan = (sz1 - sz0) * 0.5;
+      const deckMid = deckAt(midZ);
+      const archCrown = deckMid - mToAmah(1.1);
+      const archSpring = deckMid - mToAmah(3.1);
+      const steps = 6;
+      for (let i = 0; i < steps; i++) {
+        const a0 = (i / steps) * Math.PI;
+        const a1 = ((i + 1) / steps) * Math.PI;
+        const zA = midZ - Math.cos(a0) * halfSpan;
+        const zB = midZ - Math.cos(a1) * halfSpan;
+        const intrados = archSpring + Math.sin((a0 + a1) * 0.5) * (archCrown - archSpring);
+        const topSeg = deckAt((zA + zB) * 0.5) - mToAmah(0.32);
+        box(stone, bx0, bx1, intrados, topSeg, mzToAmah(Math.min(zA, zB)), mzToAmah(Math.max(zA, zB)));
+      }
+    }
+    // Paved bridge roadway deck & twin coped stone parapets across the full causeway length.
+    const deckSegs = 8;
+    for (let i = 0; i < deckSegs; i++) {
+      const zA = northZM + ((southZM - northZM) * i) / deckSegs;
+      const zB = northZM + ((southZM - northZM) * (i + 1)) / deckSegs;
+      const yDeck = deckAt((zA + zB) * 0.5);
+      box(floor, bx0 + mToAmah(0.5), bx1 - mToAmah(0.5), yDeck - mToAmah(0.42), yDeck + mToAmah(0.08), mzToAmah(zA - 0.08), mzToAmah(zB + 0.08));
+      for (const side of [-1, 1] as const) {
+        const px0 = side < 0 ? bx0 : bx1 - mToAmah(0.62);
+        const px1 = side < 0 ? bx0 + mToAmah(0.62) : bx1;
+        box(stone, px0, px1, yDeck - mToAmah(0.35), yDeck + mToAmah(0.95), mzToAmah(zA - 0.08), mzToAmah(zB + 0.08));
+        box(quarryLedge, px0 - mToAmah(0.08), px1 + mToAmah(0.08), yDeck + mToAmah(0.95), yDeck + mToAmah(1.12), mzToAmah(zA - 0.08), mzToAmah(zB + 0.08));
+      }
     }
   }
   flush(MOAT_SOURCE_ID, moatGroup);

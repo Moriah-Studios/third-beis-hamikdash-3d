@@ -23,6 +23,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FIRST_TEMPLE_MOAT_BRIDGE, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
 import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { AMAH } from '../data/dimensions';
@@ -139,7 +140,16 @@ const HULDAH_APPROACH: readonly [number, number][] = [
   [huldahX - 11, 264.83],
 ];
 
-const PROMENADE_PATH: readonly [number, number][] = [[0, 244], [0, 310], [-10, 420], [-3, 564], [-3, 593]];
+const PROMENADE_PATH: readonly [number, number][] = [
+  [0, 244],
+  [-2.5, 308],
+  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.northZM],
+  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.southZM],
+  [-5.5, 382],
+  [-10, 420],
+  [-3, 564],
+  [-3, 593],
+];
 const EZRA_PROMENADE_PATH: readonly [number, number][] = [[0, 218], [0, 310], [-10, 420], [-13, 607.6]];
 
 const LANDMARK_BOUNDS = [
@@ -164,6 +174,7 @@ const LANDMARK_BOUNDS = [
   [-206, -180, 112, 134], // Herodian Ceremonial Public Building West of Wilson's Arch
   [-204, -190, 152, 164], // Western Wall Plaza 70 CE Destruction-Sealed Mikveh
   [-70, 24, 324, 362], // First Temple Rock-Cut Defensive Moat (Givati Parking Lot)
+  [-72, 60, 316, 376], // Full-ridge Givati Moat eastern tie-in to HaMillo & sloped embankment aprons
 ] as const;
 
 const LANDMARK_ROADS = [
@@ -1199,7 +1210,15 @@ function buildArchaeologicalLandmarks(
     addWallSegment(stone, 120, 480, 78, 650, 2.8, 8.5, stoneTile, 80);
     addWallSegment(stone, 78, 650, -48, 680, 2.8, 8.0, stoneTile, 75);
     addWallSegment(stone, -48, 680, -64, 480, 2.8, 8.5, stoneTile, 80);
-    addWallSegment(stone, -64, 480, -54, 222, 3.0, 9.5, stoneTile, 80);
+    // Split western Solomonic city wall cleanly at the Givati defensive moat rims with twin flanking corner bastions.
+    addWallSegment(stone, -64, 480, -59.5, 362, 3.0, 9.5, stoneTile, 75);
+    addWallSegment(stone, -58.0, 324, -54, 222, 3.0, 9.5, stoneTile, 75);
+    for (const [bx, bz] of [[-58.0, 324], [-59.5, 362]] as const) {
+      const bGround = terrainHeightAt(bx, bz);
+      const bFoot = footprintTerrainMin(bx - 4, bx + 4, bz - 4, bz + 4) - 10;
+      addBoxMeshPart(stone, bx - 3.6, bx + 3.6, bFoot, bGround + 11.2, bz - 3.6, bz + 3.6, stoneTile);
+      addFlatEarthRoof(bx - 3.6, bx + 3.6, bz - 3.6, bz + 3.6, bGround + 11.2, 0.9, 0.75, true);
+    }
 
     // Shlomo's Royal Ophel Quarter / Large Stone Structure (Beis HaMelech south-east of the Mount, above the Millo)
     const palY = -25.5;
@@ -1219,8 +1238,18 @@ function buildArchaeologicalLandmarks(
     addBoxMeshPart(cedar, 24, 80, palY + 11.2, palY + 12.2, 178.4, 217.5, cedarTile);
     addFlatEarthRoof(24.2, 79.8, 178.6, 217.3, palY + 12.2, 0.95, 1.0, true);
 
-    // Broad First-Temple Ophel promenade connecting the South Staircase through the Four-Chambered Gate into Ir David
-    addRoadStrip(pave, stone, PROMENADE_PATH, 7.5, paveTile, stoneTile, 7, 0.35, 0.55, 14, { 0: gateY, 3: -65.03, 4: -65.03 });
+    // Broad First-Temple Ophel promenade connecting the South Staircase through the Four-Chambered Gate,
+    // rising onto the 3-arch stone bridge over the Givati moat (leaving the moat chasm open beneath the arches).
+    const bridgeGrades = firstTempleMoatBridgeGrades(terrainHeightAt);
+    addRoadStrip(pave, stone, PROMENADE_PATH.slice(0, 3), 7.5, paveTile, stoneTile, 5.0, 0.35, 0.55, 14, {
+      0: gateY,
+      2: bridgeGrades.northY,
+    });
+    addRoadStrip(pave, stone, PROMENADE_PATH.slice(3), 7.5, paveTile, stoneTile, 5.0, 0.35, 0.55, 14, {
+      0: bridgeGrades.southY,
+      3: -65.03,
+      4: -65.03,
+    });
 
     register(rishonOphel, makeMergedMesh('ir-david-rishon-stone', stone, mats.limestone, 'ir_david'));
     register(rishonOphel, makeMergedMesh('ir-david-rishon-earth-roof', roof, mats.earthRoof, 'ir_david'));

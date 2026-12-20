@@ -21,6 +21,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.20.3',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Completed First Temple Rock-Cut Defensive Moat & Ophel Stone Bridge',
+      he: 'השלמת החפיר החצוב וגשר האבן בדרך העופל בימי בית ראשון',
+    },
+    en: [
+      'Extended the First Temple rock-cut defensive moat across the full width of the City of David ridge to join HaMillo on the east and the Solomonic western city wall (anchored by twin flanking bastions), added terraced limestone embankment aprons blending smoothly into the slope, and built a three-arch stone causeway bridge carrying the Ophel promenade cleanly across the chasm.',
+    ],
+    he: [
+      'החפיר החצוב מימי בית ראשון הושלם לכל רוחב רכס עיר דוד עד חיבורו למילוא במזרח ולחומת שלמה במערב (עם צמד מגדלי פינה), נוספו מדרגות אבן הנטמעות במדרון ההר, ונבנה גשר אבן בעל שלוש קשתות המעביר את דרך העופל ברציפות מעל החפיר.',
+    ],
+  },
+  {
     version: '1.20.2',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
