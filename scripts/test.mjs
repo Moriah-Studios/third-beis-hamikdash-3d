@@ -3198,13 +3198,14 @@ async function checkPass34(vite) {
   assert.ok(earlySrc.includes('function buildSubterraneanHatchProp(s: Stage)'),
     'storyStageExtraEarly.ts must define buildSubterraneanHatchProp');
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
-  assert.ok(laterSrc.includes('function buildLowPolyHakhelCrowd(stage: Staging, spots: readonly CrowdSpot[]): void')
+  assert.ok(!laterSrc.includes('buildLowPolyHakhelCrowd')
+    && laterSrc.includes("crowd(stage, 'herodian', people.herodian, false, cheering);")
     && laterSrc.includes('const eastX = SHENI.nashim.x1 - 5.4;')
     && laterSrc.includes('for (const s of SIGNS) for (const oz of [11.0, 21.5])')
     && laterSrc.includes('function makeAshlarTexture(): THREE.CanvasTexture | null')
     && laterSrc.includes('export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group')
     && laterSrc.includes("roofInst.name = 'Mishneh compacted-earth roofs';"),
-    'storyStageExtraLater.ts must clamp hakhelAudience, batch low-poly crowd, apply ashlar causeway texture & add Mishneh roofs');
+    'storyStageExtraLater.ts must clamp hakhelAudience, route all floor rows to instanced crowd(), apply ashlar causeway texture & add Mishneh roofs');
   console.log('  PASS  Story staging (Aron, halo, hatch, Hakhel clamp/LOD, ashlar causeway, Mishneh roofs)');
 
   // 3. iOS Safari Web Audio hardening
@@ -6813,7 +6814,7 @@ async function checkPass25(vite) {
     'storyStage.ts must define flamePillar and shlomo-fire-outer beam layers');
   assert.ok(laterSrc.includes('barrelProfile')
     && laterSrc.includes('Organic sculpted matte reddish-chestnut heifer')
-    && laterSrc.includes('const radius = inner + 0.66;'),
+    && laterSrc.includes('const radius = inner + 0.82;'),
     'storyStageExtraLater.ts must include organic sculpted heifer & grounded Sanhedrin riser spacing');
   assert.ok(festSrc.includes('Connect ankles cleanly beneath trouser/robe legs')
     && festSrc.includes('Pinched-waist torso with broader shoulder hump'),
@@ -8022,17 +8023,18 @@ async function checkPass65(vite) {
   // 2. storyStageExtraLater.ts poseCrowd, gazisCourt benches, avKeysHeavenward lift/scale at t=0, hakhelAudience 38 balcony spectators + foreground rigs.
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(
-    laterSrc.includes('rig.leftArm.rotation.set(raised ? -2.35 : seated ? -0.32 : -0.17, 0, raised ? 0.37 : seated ? 0.05 : 0.12);')
-      && laterSrc.includes('rig.rightArm.rotation.set(raised ? -2.16 : seated ? -0.34 : -0.24, 0, raised ? -0.34 : seated ? -0.05 : -0.12);')
-      && laterSrc.includes('rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -0.78 : -0.12, 0, !raised && seated ? -0.24 : 0);')
-      && laterSrc.includes('rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -0.76 : -0.23, 0, !raised && seated ? 0.24 : 0);')
+    laterSrc.includes('rig.leftArm.rotation.set(raised ? -2.35 : seated ? 0.06 : -0.17, 0, raised ? 0.37 : seated ? 0.08 : 0.12);')
+      && laterSrc.includes('rig.rightArm.rotation.set(raised ? -2.16 : seated ? 0.05 : -0.24, 0, raised ? -0.34 : seated ? -0.08 : -0.12);')
+      && laterSrc.includes('rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -1.18 : -0.12, 0, !raised && seated ? -0.22 : 0);')
+      && laterSrc.includes('rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -1.16 : -0.23, 0, !raised && seated ? 0.22 : 0);')
       && laterSrc.includes("stage.put(benches.finish('Stone benches for seated disciples'), [GAZIS_X, GAZIS_FLOOR, GAZIS_Z]);")
       && laterSrc.includes('const lift = 0.72 + 0.28 * ease((time - 0.3 - i * 0.14) / 1.8);')
       && laterSrc.includes('key.scale.setScalar(Math.max(0.0001, 0.95 * (1 - ease((flight - 5.2) / 2.4))));')
-      && laterSrc.includes('const nearFront = row < rows - 1;')
+      && !laterSrc.includes('const nearFront = row < rows - 1;')
+      && laterSrc.includes("const kind = i % 7 === 5 ? 'child_sheni' : i % 3 === 0 ? 'woman_sheni' : 'herodian';")
       && laterSrc.includes('for (const [xa, xb] of nsSpans) for (let i = 0; i < 7; i++) {')
       && laterSrc.includes('for (const [k, oz] of ([14.2, 17.8, 24.0] as const).entries()) {'),
-    'storyStageExtraLater.ts missing Pass #65 relaxed seated arms, Gazis benches, Tisha B\'Av t=0 key lift/scale, or Hakhel 38-spectator galleries / rigged foreground',
+    'storyStageExtraLater.ts missing Pass #65/#66 seated arms, Gazis benches, Tisha B\'Av t=0 key lift/scale, or Hakhel 38-spectator galleries / unified rigged crowd',
   );
   console.log('  PASS  storyStageExtraLater.ts Gazis benches/arms, Tisha B\'Av keys & Hakhel rigged crowd + 38 gallery spectators');
 
@@ -8129,6 +8131,156 @@ async function checkPass65(vite) {
     'main.css must lift .fb-field ::placeholder to rgba(205, 194, 172, 0.72) and keep desktop .st-top / .st-story-title single-row',
   );
   console.log('  PASS  main.css lifted placeholder contrast & single-row desktop Story header');
+}
+
+async function checkPass66(vite) {
+  console.log('\nPass #66 Zero-NaN Stream, Sanhedrin/Hakhel/Shechinah/Tammuz Polish, Era-Accurate Cutaways, Deterministic Keilim Studio, Mizbeach/Yam Slicing, Today Exit Pill & 36px Landscape Targets');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeArchitecture.ts banks() zero-length guard & strictly monotonic stairWater (25 pts, minStep >= 0.02, 0 NaN).
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('const nx0 = l0 > 1e-6 ? -inZ / l0 : 0;')
+      && archSrc.includes('const nz0 = l0 > 1e-6 ? inX / l0 : 1;')
+      && archSrc.includes('const nx1 = l1 > 1e-6 ? -outZ / l1 : nx0;')
+      && archSrc.includes('const nz1 = l1 > 1e-6 ? outX / l1 : nz0;')
+      && archSrc.includes('if (l < 1e-6) {')
+      && archSrc.includes("const xStart = stairWater.length ? Math.max(stairWater.at(-1)!.x + 0.02, stepBox.x[0]) : stepBox.x[0];")
+      && archSrc.includes('const xEnd = Math.max(xStart + 0.02, stepBox.x[1] - 0.02);')
+      && archSrc.includes('const footX = Math.max(stairWater.at(-1)!.x + 0.02, STAIR_FOOT);'),
+    'templeArchitecture.ts must guard l < 1e-6 in banks() and strictly clamp stairWater X steps by >= 0.02',
+  );
+  const { ULAM } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const stairWater = [];
+  const FLOOR = 22.0;
+  const STAIR_FOOT = -40.0;
+  for (let i = ULAM.stairs.length - 1; i >= 0; i--) {
+    const stepBox = ULAM.stairs[i];
+    const top = Math.min(FLOOR - 0.08, stepBox.y[1] - 0.06);
+    const xStart = stairWater.length ? Math.max(stairWater.at(-1).x + 0.02, stepBox.x[0]) : stepBox.x[0];
+    const xEnd = Math.max(xStart + 0.02, stepBox.x[1] - 0.02);
+    stairWater.push({ x: xStart, y: top });
+    stairWater.push({ x: xEnd, y: top - 0.02 });
+  }
+  const footX = Math.max(stairWater.at(-1).x + 0.02, STAIR_FOOT);
+  stairWater.push({ x: footX, y: 3.86 });
+  assert.equal(stairWater.length, 25, `Expected 25 stairWater points, got ${stairWater.length}`);
+  let minStep = Infinity;
+  for (let i = 0; i < stairWater.length; i++) {
+    assert.ok(Number.isFinite(stairWater[i].x) && Number.isFinite(stairWater[i].y), `Non-finite stairWater point at ${i}`);
+    if (i > 0) {
+      const dx = stairWater[i].x - stairWater[i - 1].x;
+      if (dx < minStep) minStep = dx;
+      assert.ok(dx >= 0.02 - 1e-9, `stairWater not strictly monotonic at ${i}: dx=${dx}`);
+    }
+  }
+  console.log(`  PASS  templeArchitecture.ts banks() l < 1e-6 guard & stairWater (${stairWater.length} pts, minStep=${minStep.toFixed(4)}, 0 NaN)`);
+
+  // 2. storyStageExtraLater.ts Gazis natural width/stools/lap arms, unified Hakhel crowd, shut Shechinah gate at t=0, Tammuz smoke & basket AO.
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    !laterSrc.includes('width: 0.7')
+      && laterSrc.includes('scale: 0.82 });')
+      && laterSrc.includes('const radius = inner + 0.82;')
+      && laterSrc.includes('rig.leftArm.rotation.set(raised ? -2.35 : seated ? 0.06 : -0.17, 0, raised ? 0.37 : seated ? 0.08 : 0.12);')
+      && laterSrc.includes('rig.rightArm.rotation.set(raised ? -2.16 : seated ? 0.05 : -0.24, 0, raised ? -0.34 : seated ? -0.08 : -0.12);')
+      && laterSrc.includes('rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -1.18 : -0.12, 0, !raised && seated ? -0.22 : 0);')
+      && laterSrc.includes('rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -1.16 : -0.23, 0, !raised && seated ? 0.22 : 0);')
+      && laterSrc.includes("stage.put(stool.finish('Scribe’s stone-topped cedar stool'), [x, GAZIS_FLOOR, GAZIS_Z - 2.64]);")
+      && !laterSrc.includes('buildLowPolyHakhelCrowd')
+      && laterSrc.includes('north.rotation.y = 0;')
+      && laterSrc.includes('south.rotation.y = 0;')
+      && laterSrc.includes('}), 12, 0x5c534b, 0.46);')
+      && laterSrc.includes('const basketAoMat = new THREE.MeshBasicMaterial(')
+      && laterSrc.includes('const basketAoGeo = new THREE.CircleGeometry(0.56, 18).rotateX(-Math.PI / 2);')
+      && laterSrc.includes('basket.add(ao);'),
+    'storyStageExtraLater.ts missing Pass #66 Gazis/Hakhel/Shechinah/Tammuz upgrades',
+  );
+  const sealedStart = laterSrc.indexOf('function shechinahSealed(');
+  const sealedEnd = laterSrc.indexOf('\nfunction ', sealedStart + 10);
+  const sealedBody = laterSrc.slice(sealedStart, sealedEnd);
+  assert.ok(!sealedBody.includes('stage.animate('), 'shechinahSealed must keep doors closed from t=0 without opening animation');
+  console.log('  PASS  storyStageExtraLater.ts Gazis poses/stools, unified Hakhel crowd, shut Shechinah gate & Tammuz smoke/basket AO');
+
+  // 3. sanctuaryCutaway.ts era-accurate schematics/copy/tabs for bayis_rishon, mishkan, shiloh (0 Latin in HE).
+  const cutSrc = read('src/builders/sanctuaryCutaway.ts');
+  assert.ok(
+    cutSrc.includes('function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = \'rav_chaim_naeh\'): string {')
+      && cutSrc.includes("function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {")
+      && cutSrc.includes('const isEarlyEra = isFirstTemple || isMishkan || isShiloh;')
+      && cutSrc.includes("const effectiveTab: CutawayTab = isEarlyEra && (currentTab === 'huldah' || currentTab === 'stack') ? 'traksin' : currentTab;")
+      && cutSrc.includes("${isEarlyEra ? '' : `${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה')}")
+      && cutSrc.includes("${tabBtn('stack', '100 Amos', 'מאה אמה')}`}"),
+    'sanctuaryCutaway.ts must render era-accurate First Temple / Mishkan / Shiloh cutaways and hide Huldah / 100 Amos tabs on early eras',
+  );
+  const newCutawaySlice = cutSrc.slice(cutSrc.indexOf('function svgBayisRishon('), cutSrc.indexOf('function svgHuldahSection('));
+  const checkHeBranches = (src, label) => {
+    for (const m of src.matchAll(/isHe\s*\?\s*('([^']*)'|`([^`]*)`)/g)) {
+      const raw = m[2] ?? m[3] ?? '';
+      const plain = raw.replace(/<[^>]+>/g, '').replace(/\$\{[^}]+\}/g, '');
+      assert.ok(!/[A-Za-z]/.test(plain), `Latin leak in Hebrew copy (${label}): ${plain}`);
+    }
+  };
+  checkHeBranches(newCutawaySlice, 'sanctuaryCutaway SVGs');
+  checkHeBranches(cutSrc.slice(cutSrc.indexOf('} else if (isFirstTemple) {'), cutSrc.indexOf('const kicker =')), 'sanctuaryCutaway early copy');
+  checkHeBranches(cutSrc.slice(cutSrc.indexOf('const kicker ='), cutSrc.indexOf('card.innerHTML =')), 'sanctuaryCutaway early headings');
+  console.log('  PASS  sanctuaryCutaway.ts era-accurate bayis_rishon / mishkan / shiloh cutaways & pure-Hebrew copy');
+
+  // 4. main.ts deterministic draw(true) on all 6 Keilim Studio callbacks.
+  const mainSrc = read('src/main.ts');
+  for (const cb of ['onExplodeChange(', 'onCutawayChange(', 'onXrayChange(', 'onTurntableChange(', 'onSelectPart(', 'onResetView(']) {
+    const start = mainSrc.indexOf(cb);
+    assert.ok(start >= 0, `Missing ${cb} in main.ts`);
+    const windowSrc = mainSrc.slice(start, start + 480);
+    assert.ok(windowSrc.includes('if (deterministic)') && windowSrc.includes('draw(true);'), `${cb} must call draw(true) under deterministic mode`);
+  }
+  console.log('  PASS  main.ts deterministic draw(true) across all 6 Keilim Studio callbacks');
+
+  // 5. keilimInspector.ts Y=50% nudge, Mizbeach soot/core polygonOffset & translucent Yam water volume.
+  const kiSrc = read('src/builders/keilimInspector.ts');
+  assert.ok(
+    kiSrc.includes('Math.abs(cutawayNorm - 0.5) < 0.004')
+      && kiSrc.includes("currentId === 'mizbeach_haolah' ? 0.06 : 0.011")
+      && kiSrc.includes('polygonOffset: true,')
+      && kiSrc.includes('polygonOffsetFactor: -1,')
+      && kiSrc.includes('polygonOffsetUnits: -1,')
+      && kiSrc.includes('polygonOffsetFactor: 1,')
+      && kiSrc.includes('polygonOffsetUnits: 1,')
+      && kiSrc.includes("const waterPart = part('yam_water');")
+      && kiSrc.includes('const waterVolGeo = new THREE.LatheGeometry([')
+      && kiSrc.includes('opacity: 0.42,')
+      && kiSrc.includes('depthWrite: false,'),
+    'keilimInspector.ts missing cutawayNorm 0.5 offset, Mizbeach polygonOffset, or translucent yam_water volume',
+  );
+  console.log('  PASS  keilimInspector.ts Y=50% cutaway nudge, Mizbeach polygonOffset & translucent yam_water volume');
+
+  // 6. hud.ts [data-today-quick] aria-pressed sync & pure-Hebrew .hud-today-pill exit button.
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes('class="hud-today-pill" data-ref="todayPill" hidden')
+      && hudSrc.includes("שכבת ימינו · יציאה")
+      && !/[A-Za-z]/.test('שכבת ימינו · יציאה')
+      && !/[A-Za-z]/.test('המקום בימינו · יציאה')
+      && hudSrc.includes("for (const button of this.element.querySelectorAll<HTMLElement>('[data-today-quick]')) {")
+      && hudSrc.includes("button.setAttribute('aria-pressed', String(todayActive));")
+      && hudSrc.includes("click(this.ref('todayPill'), () => {")
+      && hudSrc.includes("this.actions.setPresentDay('off');"),
+    'hud.ts missing [data-today-quick] aria-pressed sync or pure-Hebrew .hud-today-pill exit button',
+  );
+  console.log('  PASS  hud.ts [data-today-quick] aria-pressed sync & pure-Hebrew .hud-today-pill exit button');
+
+  // 7. main.css 36px landscape Keilim touch targets & max-height: 760px .cutaway-card tightening.
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('@media (min-width: 821px) and (max-height: 760px) {')
+      && /\.hud-today-pill/.test(cssSrc)
+      && (cssSrc.match(/min-height:\s*36px;/g) ?? []).length >= 8
+      && cssSrc.includes('.ki-vessel-btn {\n    min-height: 36px;')
+      && cssSrc.includes('.ki-category-btn {\n    min-height: 36px;')
+      && cssSrc.includes('.ki-header .ki-action-btn, .ki-header .ki-close-btn { width: auto; height: auto; min-width: 36px; min-height: 36px;'),
+    'main.css missing compact mobile landscape 36px Keilim targets, .hud-today-pill rules, or max-height: 760px .cutaway-card rule',
+  );
+  console.log('  PASS  main.css 36px landscape Keilim targets, .hud-today-pill & max-height: 760px .cutaway-card');
 }
 
 async function main() {
@@ -8443,6 +8595,7 @@ async function main() {
     await checkPass63(vite);
     await checkPass64(vite);
     await checkPass65(vite);
+    await checkPass66(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

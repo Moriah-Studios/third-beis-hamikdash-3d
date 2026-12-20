@@ -2980,10 +2980,10 @@ async function boot(): Promise<Temple> {
       const dir = engine.camera.position.clone().sub(keilimControls.target);
       if (dir.lengthSq() < 1e-4) dir.set(1, 0.5, 1);
       dir.normalize();
-      frameStudioCamera(focus.target.clone().addScaledVector(dir, focus.distance), focus.target, false);
+      frameStudioCamera(focus.target.clone().addScaledVector(dir, focus.distance), focus.target, deterministic);
     } else if (!partId) {
       const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi?.explode ?? 0);
-      frameStudioCamera(cam.pos, cam.target, false);
+      frameStudioCamera(cam.pos, cam.target, deterministic);
     }
   };
 
@@ -3141,30 +3141,39 @@ async function boot(): Promise<Temple> {
           onExplodeChange(value) {
             keilimStage?.setExplode(value);
             audioEngine?.playStudioFoley('slide', value);
+            if (deterministic) {
+              keilimStage?.update(10, 0);
+              draw(true);
+            }
           },
           onCutawayChange(axis, pos, flip) {
             keilimStage?.setCutaway(axis, pos, flip);
             audioEngine?.playStudioFoley('tick');
+            if (deterministic) draw(true);
           },
           onXrayChange(on) {
             keilimStage?.setXray(on);
             audioEngine?.playStudioFoley('xray');
+            if (deterministic) draw(true);
           },
           onTurntableChange(on) {
             keilimStage?.setTurntable(on);
             audioEngine?.playStudioFoley('tick');
+            if (deterministic) draw(true);
           },
           onSelectPart(partId) {
             if (partId) audioEngine?.playStudioFoley('part_tap');
             focusStudioPart(partId);
+            if (deterministic) draw(true);
           },
           onResetView() {
             keilimStage?.selectPart(null);
             keilimUi?.setSelectedPart(null);
             if (keilimStage) {
               const cam = keilimStage.getCameraPreset(studioAspect(), keilimUi?.explode ?? 0);
-              frameStudioCamera(cam.pos, cam.target, false, true);
+              frameStudioCamera(cam.pos, cam.target, deterministic, true);
             }
+            if (deterministic) draw(true);
           },
           onOpenSource(sourceId) {
             hud.openSource(sourceId);

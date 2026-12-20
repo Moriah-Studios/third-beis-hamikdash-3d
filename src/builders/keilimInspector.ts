@@ -2446,8 +2446,14 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     // Makom HaMa'arachah (BHB 2:8, Middos 3:1), as in the Third House: the 24⅔ × 24⅔ for the fires, with a low kerb of the same stone
     // and a bed darkened by the soot of the fires, inside the 1-amah walk of the Kohanim and the horns.
     const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
-    const soot = ctx.finish({ color: new THREE.Color(lime.color).multiplyScalar(0.46), roughness: lime.roughness });
-    slab(g, soot, { x: [fx0, fx1], y: [a.topY - yOff, a.topY - yOff + 0.012], z: [fz0 + zOff, fz1 + zOff] });
+    const soot = ctx.finish({
+      color: new THREE.Color(lime.color).multiplyScalar(0.46),
+      roughness: lime.roughness,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    slab(g, soot, { x: [fx0, fx1], y: [a.topY - yOff + 0.004, a.topY - yOff + 0.016], z: [fz0 + zOff, fz1 + zOff] });
     frame(at(g, [0, 0, zOff]), lime, a.topY - yOff + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
     for (const { position, size } of a.karnos) {
       const horn = at(g, [position[0], position[1] - yOff, position[2] + zOff]);
@@ -2460,18 +2466,31 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     // Recess each successive band to keep the material key visible from above.
     const base = a.top.y[0] - yOff;
     const bands = [
-      ['zefet', 26.8, 0.16, 0.54, 0x342323, 0.32, 0],
-      ['sid', 25.4, 0.54, 0.98, 0xe4c894, 0.92, 0],
-      ['konia', 24, 0.98, 1.38, 0x627789, 0.38, 0.53],
-      ['salt-illustration', 22.6, 1.38, 1.53, 0xf7f9ff, 0.82, 0],
+      ['zefet', 26.8, 0.16, 0.53, 0x342323, 0.32, 0],
+      ['sid', 25.4, 0.55, 0.97, 0xe4c894, 0.92, 0],
+      ['konia', 24, 0.99, 1.37, 0x627789, 0.38, 0.53],
+      ['salt-illustration', 22.6, 1.39, 1.53, 0xf7f9ff, 0.82, 0],
     ] as const;
     for (const [name, width, bottom, top, color, roughness, metalness] of bands) {
-      const mat = ctx.finish({ color, roughness, metalness });
+      const mat = ctx.finish({
+        color,
+        roughness,
+        metalness,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      });
       box(g, mat, [0, base + mid(bottom, top), zOff], [width, top - bottom, width], 0.045).name = name;
     }
     const innerRng = seededRandom(4317);
     const stone = new THREE.Object3D();
-    studioInstances(g, new THREE.DodecahedronGeometry(1), ctx.finish({ color: 0xa38a6c, roughness: 0.92 }), 25, (i) => {
+    studioInstances(g, new THREE.DodecahedronGeometry(1), ctx.finish({
+      color: 0xa38a6c,
+      roughness: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    }), 25, (i) => {
       const x = (i % 5 - 2) * 4.4;
       const z = (Math.floor(i / 5) - 2) * 4.4;
       stone.position.set(x + (innerRng() - 0.5) * 0.9, base + 1.62, z + zOff + (innerRng() - 0.5) * 0.9);
@@ -2775,7 +2794,39 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
   const water = createPropheticWaterMaterial({ mapping: 'world', scale: [4, 4], clarity: 0.96, deepColor: '#007291', shallowColor: '#24bad4', ripple: 0.43, flow: [0.045, 0.06] });
   water.defines = { ...water.defines, TB_NO_POINT_LIGHTS: '' };
   ctx.animatedMats.push(water);
-  mesh(part('yam_water'), water, new THREE.CircleGeometry(r - hand, 128).rotateX(-Math.PI / 2), [0, floor + 4.47, 0]);
+  const waterPart = part('yam_water');
+  mesh(waterPart, water, new THREE.CircleGeometry(r - hand, 128).rotateX(-Math.PI / 2), [0, floor + 4.47, 0]);
+  // Translucent inner water volume matching the basin contour so Z-slicing reveals depth below the surface sheet.
+  const rWater = r - hand - 0.03;
+  const waterVolGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0, hand + 0.02),
+    new THREE.Vector2(rWater, hand + 0.02),
+    new THREE.Vector2(rWater, 2.76),
+    new THREE.Vector2(rWater, 3 - hand),
+    new THREE.Vector2(rWater, 3.03),
+    new THREE.Vector2(rWater, 4.455),
+  ], 128);
+  const wvPos = waterVolGeo.attributes.position;
+  for (let i = 0; i < wvPos.count; i++) {
+    const row = i % 6;
+    if (row === 0 || row >= 4) continue;
+    const x = wvPos.getX(i), z = wvPos.getZ(i);
+    const factor = Math.hypot(x, z) / Math.max(Math.abs(x), Math.abs(z));
+    wvPos.setXYZ(i, x * factor, wvPos.getY(i), z * factor);
+  }
+  waterVolGeo.computeVertexNormals();
+  const waterBody = ctx.finish({
+    color: 0x0b6d88,
+    emissive: 0x043444,
+    emissiveIntensity: 0.25,
+    roughness: 0.14,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+  mesh(waterPart, waterBody, waterVolGeo, [0, floor, 0]);
   return { pos: new THREE.Vector3(2.62, 2.64, 4.65), target: new THREE.Vector3(0, 0.75, 0), radius: 1.65 };
 }
 
@@ -3769,7 +3820,11 @@ export function createKeilimInspector(
       sliceGuideGroup.rotation.set(0, Math.PI / 2, 0);
       sliceGuideGroup.scale.set(Math.max(0.6, size.z + 0.35), Math.max(0.6, size.y + 0.35), 1);
     } else if (cutawayAxis === 'y') {
-      const coord = THREE.MathUtils.lerp(min.y - pad, max.y + pad, cutawayNorm);
+      // Nudge exact mid-height (50%) slightly off horizontal masonry seams (e.g. Mizbeach binder layers) to avoid z-fighting.
+      const yNorm = Math.abs(cutawayNorm - 0.5) < 0.004
+        ? cutawayNorm + (currentId === 'mizbeach_haolah' ? 0.06 : 0.011)
+        : cutawayNorm;
+      const coord = THREE.MathUtils.lerp(min.y - pad, max.y + pad, yNorm);
       clipPlane.set(new THREE.Vector3(0, sign, 0), -sign * coord);
       sliceGuideGroup.position.set(center.x, coord, center.z);
       sliceGuideGroup.rotation.set(Math.PI / 2, 0, 0);

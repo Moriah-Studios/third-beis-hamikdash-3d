@@ -459,6 +459,7 @@ function template(lang: Lang): string {
 
 <div class="hud-pad" data-ref="pad" role="application" aria-label="${w('movePad')}"><i data-ref="padKnob"></i></div>
 <button type="button" class="hud-walk-exit" data-ref="walkExit" hidden>${ICONS.exitWalk}<span>${w('exitWalk')}</span></button>
+<button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${lang === 'he' ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'}"><span data-ref="todayPillLabel">${lang === 'he' ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'}</span>${ICONS.close}</button>
 
 <footer class="hud-timeline hud-panel">
   <div class="hud-transport">
@@ -1274,8 +1275,30 @@ export class TempleHUD {
       this.written.delete('card');
     }
     if (this.changed('today', state.today)) {
+      const todayActive = state.today !== 'off';
       for (const button of this.element.querySelectorAll<HTMLElement>('[data-today]')) {
         button.setAttribute('aria-pressed', String(button.dataset.today === state.today));
+      }
+      for (const button of this.element.querySelectorAll<HTMLElement>('[data-today-quick]')) {
+        button.setAttribute('aria-pressed', String(todayActive));
+        button.classList.toggle('is-active', todayActive);
+      }
+      const todayPill = this.ref('todayPill');
+      todayPill.hidden = !todayActive;
+      if (todayActive) {
+        const isOnly = state.today === 'present_only';
+        this.write(
+          'todayPillLabel',
+          lang === 'he'
+            ? (isOnly ? 'המקום בימינו · יציאה' : 'שכבת ימינו · יציאה')
+            : (isOnly ? 'Present-Day Site · Exit' : 'Present-Day Overlay · Exit'),
+        );
+        todayPill.setAttribute(
+          'aria-label',
+          lang === 'he'
+            ? (isOnly ? 'יציאה מתצוגת ימינו' : 'יציאה משכבת ימינו')
+            : (isOnly ? 'Exit present-day site' : 'Exit present-day overlay'),
+        );
       }
       this.ref('opacityRow').hidden = state.today !== 'overlay';
       this.minimap.setPresentOnly(state.today === 'present_only');
@@ -1950,6 +1973,9 @@ export class TempleHUD {
     }
     click(this.ref('walkExit'), () => {
       this.film.setWalking(false);
+    });
+    click(this.ref('todayPill'), () => {
+      this.actions.setPresentDay('off');
     });
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-open]')) {
       click(button, () => this.toggleTab(button.dataset.open as DrawerTab));
