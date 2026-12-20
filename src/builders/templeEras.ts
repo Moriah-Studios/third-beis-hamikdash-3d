@@ -8458,12 +8458,12 @@ function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0
   ] as const) {
     side(mat, back, s, t, lo, hi, []);
     if (front) side(mat, face, -s, t, lo, front, hole);
-    else side(mat, face, -s, t, y0 + tall, y0 + tall + 0.35, tall < 9 ? [{ a: c - 2.7, b: c + 2.7, y0, y1: y0 + high }] : []);
+    else side(mat, face, -s, t, y0 + tall, y0 + tall + 0.35, tall < 9 ? [{ a: c - 2.0, b: c + 2.0, y0, y1: y0 + high }] : []);
     for (const [a, b] of [[x0, x0 + t], [x1 - t, x1]] as const) k.slab(mat, a, b, lo, hi, z0 + t, z1 - t);
   }
   const jut = (a: number, b: number, lo: number, hi: number, d: number): void =>
     k.slab(wall, a, b, lo, hi, Math.min(face - s * 0.8, face + s * d), Math.max(face - s * 0.8, face + s * d));
-  const jambHigh = Math.min(high, top === 'cutaway' ? tall + 0.35 : tall);
+  const jambHigh = Math.min(high, tall);
   for (const d of signs) jut(c + d * 2.35 - 0.35, c + d * 2.35 + 0.35, y0, y0 + jambHigh, 0.22);
   if (top !== 'cutaway') jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);
   if (top === 'roof') k.slab(m.cedar, x0 - 0.3, x1 + 0.3, y0 + h, y0 + h + 0.8, z0 - 0.3, z1 + 0.3);

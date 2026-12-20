@@ -3552,6 +3552,210 @@ function coalesceStaticVessels(solids: THREE.Group): void {
   }
 }
 
+const CHERUV_MERGE_SECTIONS: ReadonlySet<string> = new Set([
+  'Kapores cheruv',
+  'Kapores cheruv facing the House',
+  'Olivewood cheruv',
+]);
+
+/**
+ * Main-scene-only pass (skipped by createWorkshop so Keilim Studio stays untouched):
+ *  1) Merge sibling cheruvim sections sharing (name, sourceId, cheruvPose, cheruvTurn, material, shadow flags, attrs) per LOD.
+ *  2) Bake Lishkas HaKeilim's 3 instanced silverVessel LOD groups into 1 vertex-colored detailLevels group with TB_NO_POINT_LIGHTS.
+ */
+function coalesceHeroAndShelfSections(solids: THREE.Group): void {
+  solids.updateWorldMatrix(true, true);
+  const tmp = new THREE.Matrix4();
+  const invTarget = new THREE.Matrix4();
+  const instMat = new THREE.Matrix4();
+  const instCol = new THREE.Color();
+
+  // 1) Sibling cheruvim sections inside 'Sacred vessels' (preserves setCheruvimFacing & visibility.ts section names).
+  const cheruvBuckets = new Map<string, {
+    targetSection: THREE.Group;
+    mat: THREE.Material;
+    receive: boolean;
+    cast: boolean;
+    entries: Array<{ section: THREE.Group; lodGroup: THREE.Group; versions: THREE.Mesh[]; errors: readonly number[] }>;
+  }>();
+  for (const child of solids.children) {
+    if (!(child instanceof THREE.Group) || !CHERUV_MERGE_SECTIONS.has(child.name)) continue;
+    if (child.children.length !== 1) continue;
+    const lodGroup = child.children[0]!;
+    if (!(lodGroup instanceof THREE.Group) || !Array.isArray(lodGroup.userData?.detailErrors)) continue;
+    const errors = lodGroup.userData.detailErrors as readonly number[];
+    if (!errors.length || lodGroup.children.length !== errors.length) continue;
+    if (!lodGroup.children.every((c) => c instanceof THREE.Mesh && !(c as THREE.InstancedMesh).isInstancedMesh)) continue;
+    const versions = lodGroup.children as THREE.Mesh[];
+    const first = versions[0]!;
+    if (Array.isArray(first.material) || first.material.transparent) continue;
+    const mat = first.material;
+    const keepColor = (mat as THREE.MeshStandardMaterial).vertexColors === true;
+    const attrs = Object.keys(first.geometry.attributes)
+      .filter((k) => k === 'position' || k === 'normal' || k === 'uv' || (keepColor && k === 'color'))
+      .sort()
+      .join(',');
+    const compatible = versions.every((m) =>
+      m.material === mat && m.receiveShadow === first.receiveShadow && m.castShadow === first.castShadow
+      && !!m.geometry.getAttribute('position') && !!m.geometry.getAttribute('normal') && !!m.geometry.getAttribute('uv')
+      && (!keepColor || !!m.geometry.getAttribute('color')));
+    if (!compatible) continue;
+    const key = [
+      child.name,
+      (child.userData?.sourceId as string | undefined) ?? '',
+      String(child.userData?.cheruvPose ?? ''),
+      String(child.userData?.cheruvTurn ?? ''),
+      mat.uuid,
+      first.receiveShadow ? 1 : 0,
+      first.castShadow ? 1 : 0,
+      attrs,
+    ].join('|');
+    let b = cheruvBuckets.get(key);
+    if (!b) cheruvBuckets.set(key, (b = { targetSection: child, mat, receive: first.receiveShadow, cast: first.castShadow, entries: [] }));
+    b.entries.push({ section: child, lodGroup, versions, errors });
+  }
+  for (const { targetSection, mat, receive, cast, entries } of cheruvBuckets.values()) {
+    if (entries.length < 2) continue;
+    const keepColor = (mat as THREE.MeshStandardMaterial).vertexColors === true;
+    const maxLevels = Math.max(...entries.map((e) => e.versions.length));
+    invTarget.copy(targetSection.matrixWorld).invert();
+    const mergedVersions: THREE.Mesh[] = [];
+    const mergedErrors: number[] = [];
+    let failed = false;
+    for (let level = 0; level < maxLevels; level++) {
+      const geos: THREE.BufferGeometry[] = [];
+      let levelError = 0;
+      for (const { versions, errors } of entries) {
+        const m = versions[Math.min(level, versions.length - 1)]!;
+        levelError = Math.max(levelError, errors[Math.min(level, errors.length - 1)]!);
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const attr of Object.keys(g.attributes)) {
+          if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && !(keepColor && attr === 'color')) g.deleteAttribute(attr);
+        }
+        tmp.multiplyMatrices(invTarget, m.matrixWorld);
+        g.applyMatrix4(tmp);
+        geos.push(g);
+      }
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (!merged) {
+        failed = true;
+        break;
+      }
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+      const out = new THREE.Mesh(merged, mat);
+      out.name = mat.name || targetSection.name;
+      out.receiveShadow = receive;
+      out.castShadow = cast;
+      const srcId = targetSection.userData?.sourceId as string | undefined;
+      if (srcId) tagSource(out, srcId);
+      mergedVersions.push(out);
+      mergedErrors.push(level === 0 ? 0 : levelError);
+    }
+    if (failed || !mergedVersions.length) {
+      for (const v of mergedVersions) v.geometry.dispose();
+      continue;
+    }
+    for (const { section: sec, lodGroup, versions } of entries) {
+      lodGroup.removeFromParent();
+      for (const m of versions) m.geometry.dispose();
+      if (sec !== targetSection) sec.removeFromParent();
+    }
+    targetSection.add(mergedVersions.length > 1 ? detailLevels(mergedVersions, mergedErrors) : mergedVersions[0]!);
+  }
+
+  // 2) Lishkas HaKeilim (exterior Azarah storage shelf): add TB_NO_POINT_LIGHTS clones & merge 3 instanced silverVessel LOD groups.
+  const shelf = solids.children.find((c): c is THREE.Group => c instanceof THREE.Group && c.name === 'Lishkas HaKeilim');
+  if (!shelf) return;
+  const cloneNoPointLights = (base: THREE.Material, vertexColors?: boolean): THREE.Material => {
+    if (!(base instanceof THREE.MeshStandardMaterial)) return base;
+    const copy = base.clone();
+    copy.onBeforeCompile = base.onBeforeCompile;
+    copy.customProgramCacheKey = base.customProgramCacheKey;
+    copy.defines = { ...base.defines, TB_NO_POINT_LIGHTS: '' };
+    if (vertexColors !== undefined) copy.vertexColors = vertexColors;
+    return copy;
+  };
+  for (const child of shelf.children) {
+    if (child instanceof THREE.Mesh && !Array.isArray(child.material) && !(child as THREE.InstancedMesh).isInstancedMesh) {
+      child.material = cloneNoPointLights(child.material);
+    }
+  }
+  const silverLods = shelf.children.filter((c): c is THREE.Group =>
+    c instanceof THREE.Group
+    && Array.isArray(c.userData?.detailErrors)
+    && c.children.length > 0
+    && c.children.every((m) => (m as THREE.InstancedMesh).isInstancedMesh && !Array.isArray((m as THREE.Mesh).material) && ((m as THREE.Mesh).material as THREE.Material).name === 'silverVessel'));
+  if (silverLods.length >= 2) {
+    const firstInst = silverLods[0]!.children[0] as THREE.InstancedMesh;
+    const silverMat = cloneNoPointLights(firstInst.material as THREE.Material, true);
+    const maxLevels = Math.max(...silverLods.map((g) => g.children.length));
+    const shelfSrc = (shelf.userData?.sourceId as string | undefined) ?? 'service_vessels_93';
+    invTarget.copy(shelf.matrixWorld).invert();
+    const mergedVersions: THREE.Mesh[] = [];
+    const mergedErrors: number[] = [];
+    let failed = false;
+    for (let level = 0; level < maxLevels; level++) {
+      const geos: THREE.BufferGeometry[] = [];
+      let levelError = 0;
+      for (const lodGroup of silverLods) {
+        const errors = lodGroup.userData.detailErrors as readonly number[];
+        const idx = Math.min(level, lodGroup.children.length - 1);
+        const inst = lodGroup.children[idx] as THREE.InstancedMesh;
+        levelError = Math.max(levelError, errors[Math.min(level, errors.length - 1)]!);
+        const baseGeo = inst.geometry.index ? inst.geometry.toNonIndexed() : inst.geometry;
+        for (let i = 0; i < inst.count; i++) {
+          const g = baseGeo.clone();
+          for (const attr of Object.keys(g.attributes)) {
+            if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') g.deleteAttribute(attr);
+          }
+          inst.getMatrixAt(i, instMat);
+          tmp.multiplyMatrices(invTarget, inst.matrixWorld).multiply(instMat);
+          g.applyMatrix4(tmp);
+          if (inst.instanceColor) inst.getColorAt(i, instCol);
+          else instCol.setRGB(1, 1, 1);
+          const count = g.getAttribute('position').count;
+          const colors = new Float32Array(count * 3);
+          for (let v = 0; v < count; v++) {
+            colors[v * 3] = instCol.r;
+            colors[v * 3 + 1] = instCol.g;
+            colors[v * 3 + 2] = instCol.b;
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          geos.push(g);
+        }
+        if (baseGeo !== inst.geometry) baseGeo.dispose();
+      }
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (!merged) {
+        failed = true;
+        break;
+      }
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+      const out = new THREE.Mesh(merged, silverMat);
+      out.name = 'Lishkas HaKeilim: silverVessel';
+      out.receiveShadow = firstInst.receiveShadow;
+      out.castShadow = firstInst.castShadow;
+      tagSource(out, shelfSrc);
+      mergedVersions.push(out);
+      mergedErrors.push(level === 0 ? 0 : levelError);
+    }
+    if (!failed && mergedVersions.length) {
+      for (const lodGroup of silverLods) {
+        lodGroup.removeFromParent();
+        for (const c of lodGroup.children) (c as THREE.InstancedMesh).geometry.dispose();
+      }
+      shelf.add(mergedVersions.length > 1 ? detailLevels(mergedVersions, mergedErrors) : mergedVersions[0]!);
+    } else {
+      for (const v of mergedVersions) v.geometry.dispose();
+      if (silverMat !== firstInst.material) silverMat.dispose();
+    }
+  }
+}
+
 /** An empty collection of vessels and the workshop that fills it. Call `finish` once everything is built. */
 export function createWorkshop(materials: MaterialLibrary, name: string): { workshop: Workshop; finish: () => BuiltVessels } {
   const group = new THREE.Group();
@@ -3663,6 +3867,8 @@ export function buildSacredVessels(materials: MaterialLibrary): BuiltVessels {
     aoGeos.push(nonIdx);
   }
   const built = finish();
+  const solids = built.group.getObjectByName('Sacred vessels');
+  if (solids instanceof THREE.Group) coalesceHeroAndShelfSections(solids);
   const mergedAo = mergeGeometries(aoGeos, false);
   for (const g of aoGeos) g.dispose();
   if (mergedAo) {

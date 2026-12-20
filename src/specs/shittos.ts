@@ -125,7 +125,7 @@ export const EZRAS_NASHIM_THIRD = {
   eastGate: { half: 6, top: 11 },
   sideGate: { x: [140, 148], top: 10 },
   /** The posts under the balconies: along the north and south walls (by x), and along the east wall (by |z|). */
-  sidePosts: { x: [128, 138, 148, 158], z: 61.3 },
+  sidePosts: { x: [128, 138, 150, 158], z: 61.3 },
   eastPosts: { x: 179.85, z: [11, 21, 31, 40] },
   postHalf: 0.25, deck: 6.2,
 } as const;
@@ -193,10 +193,12 @@ const nashimParts: readonly SpecPrimitive[] = [
       { x: [courtWest, courtEast], y: courtWallHeight, z: side(s, courtInnerHalf, courtHalf) },
       [{ start: EZRAS_NASHIM_THIRD.sideGate.x[0], end: EZRAS_NASHIM_THIRD.sideGate.x[1], y0: 0, y1: EZRAS_NASHIM_THIRD.sideGate.top }]),
     ...balconyPosts(s),
-    slab(`court-side-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [125, 161], y: [6.2, 6.6], z: side(s, 61, 65) }),
-    wall(`court-side-balustrade-${s}`, nashimSource, 'avneiShish', 'x', { x: [125, 161], y: [6.6, 8.4], z: side(s, 60.95, 61.4) }),
-    slab(`court-east-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [179.5, courtInnerEast], y: [6.2, 6.6], z: side(s, 7.2, 42.5) }),
-    wall(`court-east-balustrade-${s}`, nashimSource, 'avneiShish', 'z', { x: [179.5, 179.95], y: [6.6, 8.4], z: side(s, 7.2, 42.5) }),
+    ...([[125, 139.2], [148.8, 161]] as const).flatMap(([bx0, bx1], i) => [
+      slab(`court-side-balcony-${s}-${i}`, nashimSource, 'lebanonCedar', { x: [bx0, bx1], y: [6.2, 6.6], z: side(s, 61, 65) }),
+      wall(`court-side-balustrade-${s}-${i}`, nashimSource, 'avneiShish', 'x', { x: [bx0, bx1], y: [6.6, 8.4], z: side(s, 60.95, 61.4) }),
+    ]),
+    slab(`court-east-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [179.5, courtInnerEast], y: [6.2, 6.6], z: side(s, 8.6, 42.5) }),
+    wall(`court-east-balustrade-${s}`, nashimSource, 'avneiShish', 'z', { x: [179.5, 179.95], y: [6.6, 8.4], z: side(s, 8.6, 42.5) }),
     ...[[102.5, 124.5], [161.5, 183.5]].flatMap(([x0, x1], i) => {
       const x: MeasureSpan = [x0!, x1!];
       const across: MeasureSpan = i ? [x0!, x0! + 1.6] : [x1! - 1.6, x1!];

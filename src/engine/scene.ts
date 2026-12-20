@@ -2373,6 +2373,33 @@ function isNonContactObject(object: THREE.Object3D): boolean {
     || name.endsWith(': shadow');
 }
 
+const FILIGREE_NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
+  'rosette',
+  'rosetteIn',
+  'palm',
+  'palmGold',
+  'palmIn',
+  'boss',
+  'bossGold',
+  'bossIn',
+  'ring',
+  'ringGold',
+  'ringIn',
+  'leaf',
+  'grapes',
+  'pomegranate',
+  'curtainRing',
+  'strip',
+]);
+
+function isFiligreeNonContact(object: THREE.Object3D): boolean {
+  const { name } = object;
+  if (!name || (object as THREE.Mesh).castShadow) return false;
+  const colon = name.lastIndexOf(': ');
+  const leaf = colon >= 0 ? name.slice(colon + 2) : name;
+  return FILIGREE_NON_CONTACT_NAMES.has(leaf);
+}
+
 /**
  * Ground-truth ambient occlusion, fitted to this scene:
  *  - Fire, smoke, water, light shafts and the sky cast none. They are left out of the depth picture.
@@ -2428,7 +2455,7 @@ class ContactShadePass extends GTAOPass {
 
   /** Incrementally register a newly added scene object if it is transparent, writes no depth, or lies outside CONTACT_BOX. */
   trackObject(object: THREE.Object3D): void {
-    if (isNonContactObject(object)) {
+    if (isNonContactObject(object) || isFiligreeNonContact(object)) {
       if (!this.nonContactSet.has(object)) {
         this.nonContactSet.add(object);
         this.cachedNonContact.push(object);

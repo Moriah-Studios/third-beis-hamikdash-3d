@@ -1140,10 +1140,13 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
   const railH = 8.4;
   for (const s of signs) {
     const [zIn, zOut] = s < 0 ? [-61, -half + wallT] : [half - wallT, 61];
-    kit.box('cedar', 125, 161, deckY0, deckY1, zIn, zOut);
     const railZ = s < 0 ? [-61.4, -60.95] : [60.95, 61.4];
-    kit.box('shish', 125, 161, deckY1, railH, railZ[0]!, railZ[1]!);
-    kit.box('kachal', 125, 161, railH - 0.3, railH, railZ[0]! - 0.05, railZ[1]! + 0.05);
+    // Split north & south balconies clear of the arched sideGate opening & flanking marble pilasters (x ∈ [139.34, 148.66]).
+    for (const [bx0, bx1] of [[125, 139.2], [148.8, 161]] as const) {
+      kit.box('cedar', bx0, bx1, deckY0, deckY1, zIn, zOut);
+      kit.box('shish', bx0, bx1, deckY1, railH, railZ[0]!, railZ[1]!);
+      kit.box('kachal', bx0, bx1, railH - 0.3, railH, railZ[0]! - 0.05, railZ[1]! + 0.05);
+    }
     for (const x of sidePosts.x) kit.box('shish', x - postHalf, x + postHalf, floor, deckY0, s * sidePosts.z - postHalf, s * sidePosts.z + postHalf);
 
     // Stop east balcony clear of the arched east gate opening & flanking marble pilasters (|z| <= 8.3).

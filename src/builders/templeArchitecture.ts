@@ -320,6 +320,108 @@ class Merged extends THREE.Mesh {
     else delete this.userData.sourceId;
   }
 }
+/** Multiple source entries sharing one instanced ornament geometry & material; raycast picks sourceId by instanceId. */
+class SourcedInstancedMesh extends THREE.InstancedMesh {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly sources: readonly string[]) {
+    super(geometry, material, sources.length);
+  }
+
+  override raycast(raycaster: THREE.Raycaster, hits: THREE.Intersection[]): void {
+    const first = hits.length;
+    super.raycast(raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const source = this.sources[nearest.instanceId ?? -1];
+    if (source) tagSource(this, source);
+    else delete this.userData.sourceId;
+  }
+}
+
+/**
+ * Merge sibling static InstancedMesh / detailLevels ornament entries sharing identical LOD geometries,
+ * material, and shadow flags, preserving per-instance `sourceId` picking and LOD switching.
+ */
+function mergeMatchingInstancedOrnaments(root: THREE.Group, includeNestedNonRoof = false): void {
+  const candidates: Array<{ owner: THREE.Object3D; versions: THREE.InstancedMesh[]; errors: readonly number[]; source: string }> = [];
+  const collectFrom = (group: THREE.Group): void => {
+    for (const child of group.children) {
+      if (includeNestedNonRoof && child instanceof THREE.Group && !Array.isArray(child.userData?.detailErrors)) {
+        if (child.userData?.sanctuaryRoof || !child.userData?.sourceId) continue;
+        if (child.name.includes('heichal-doors') || child.name.includes('golden_vine') || child.name.includes('even_hashtiyah')) continue;
+        collectFrom(child);
+        continue;
+      }
+      if (child instanceof THREE.InstancedMesh && !(child instanceof SourcedInstancedMesh) && child.count > 0) {
+        candidates.push({ owner: child, versions: [child], errors: [0], source: (child.userData?.sourceId as string | undefined) ?? '' });
+      } else if (child instanceof THREE.Group && Array.isArray(child.userData?.detailErrors)) {
+        const errors = child.userData.detailErrors as readonly number[];
+        if (!child.children.length || child.children.length !== errors.length) continue;
+        if (!child.children.every((c) => c instanceof THREE.InstancedMesh && !(c instanceof SourcedInstancedMesh))) continue;
+        const versions = child.children as THREE.InstancedMesh[];
+        if (versions[0]!.count === 0) continue;
+        candidates.push({ owner: child, versions, errors, source: (versions[0]!.userData?.sourceId as string | undefined) ?? '' });
+      }
+    }
+  };
+  collectFrom(root);
+  const buckets = new Map<string, typeof candidates>();
+  for (const item of candidates) {
+    const first = item.versions[0]!;
+    if (Array.isArray(first.material)) continue;
+    const key = [
+      first.name,
+      first.material.uuid,
+      first.castShadow ? 1 : 0,
+      first.receiveShadow ? 1 : 0,
+      item.versions.map((v) => v.geometry.uuid).join(','),
+      item.versions.map((v) => (v.visible ? 1 : 0)).join(','),
+    ].join('|');
+    let list = buckets.get(key);
+    if (!list) buckets.set(key, (list = []));
+    list.push(item);
+  }
+  const mat4 = new THREE.Matrix4();
+  for (const items of buckets.values()) {
+    if (items.length < 2) continue;
+    const sample = items[0]!;
+    const levels = sample.versions.length;
+    const sources: string[] = [];
+    const matrices: THREE.Matrix4[] = [];
+    for (const item of items) {
+      const m0 = item.versions[0]!;
+      const fallbackSrc = item.source || (item.owner.parent?.userData?.sourceId as string | undefined) || '';
+      for (let i = 0; i < m0.count; i++) {
+        m0.getMatrixAt(i, mat4);
+        matrices.push(mat4.clone());
+        sources.push(fallbackSrc);
+      }
+    }
+    const width = (sample.versions[0]!.userData?.shadowWidth as number | undefined) ?? NO_SHADOW;
+    const mergedVersions = Array.from({ length: levels }, (_, k) => {
+      const ref = sample.versions[k]!;
+      const count = ref.count === 0 ? 0 : matrices.length;
+      const mesh = count > 0
+        ? new SourcedInstancedMesh(ref.geometry, ref.material as THREE.Material, sources)
+        : new THREE.InstancedMesh(ref.geometry, ref.material as THREE.Material, 0);
+      for (let i = 0; i < count; i++) mesh.setMatrixAt(i, matrices[i]!);
+      mesh.visible = ref.visible;
+      if (count > 0) mesh.computeBoundingSphere();
+      mesh.name = ref.name;
+      mesh.castShadow = ref.castShadow;
+      mesh.receiveShadow = ref.receiveShadow;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      mesh.userData.shadowWidth = width;
+      if (sources[0]) tagSource(mesh, sources[0]);
+      return mesh;
+    });
+    const mergedErrors = Array.from({ length: levels }, (_, k) => Math.max(...items.map((it) => it.errors[k]!)));
+    for (const item of items) item.owner.removeFromParent();
+    root.add(mergedVersions.length > 1 ? detailLevels(mergedVersions, mergedErrors) : mergedVersions[0]!);
+  }
+}
+
 /** Two faces closer than this, in metres, touch. */
 const FLUSH = 5e-4;
 /** Side of a cell in the table of solid blocks, in metres. */
@@ -444,6 +546,7 @@ export class Kit {
     private readonly outerPool?: Map<Mat, SourceParts[]>,
     private readonly placedPool?: Map<string, { source: string; matrices: THREE.Matrix4[] }[]>,
     private readonly poolAllow?: ReadonlySet<Mat>,
+    private readonly noPointLights = false,
   ) {
     this.group.name = name;
     tagSource(this.group, source);
@@ -905,7 +1008,7 @@ export class Kit {
         for (const [mat, list] of parts) {
           const levels = range(Math.max(...list.map((part) => part.shapes.length)));
           const versions = levels.map((k) => dress(
-            new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k, mat), this.palette.get(mat, this.distant)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
+            new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k, mat), this.palette.get(mat, this.distant || this.noPointLights)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
           const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
           parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
         }
@@ -1002,7 +1105,7 @@ export class Kit {
           for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
             const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
             const version = (g: THREE.BufferGeometry, count = crowd.length): THREE.Mesh => {
-              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat, this.distant), count);
+              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat, this.distant || this.noPointLights), count);
               for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
               mesh.computeBoundingSphere();
               return dress(mesh, name, width);
@@ -1033,7 +1136,7 @@ export class Kit {
       for (const [mat, entries] of byMat) {
         const allParts = entries.flatMap((e) => e.parts);
         const levels = range(Math.max(...allParts.map((part) => part.shapes.length)));
-        const material = this.palette.get(mat, this.distant);
+        const material = this.palette.get(mat, this.distant || this.noPointLights);
         const versions = levels.map((k) => {
           const { geometry, spans } = joinWithSpans(entries, k, mat);
           const mesh = spans.length > 1 ? new Merged(geometry, material, spans) : new THREE.Mesh(geometry, material);
@@ -1107,7 +1210,7 @@ function bakeOrnamentIntoPool(
       shapes.push(shapeOf(c));
       c.dispose();
     }
-    if (shapes.length) list.push({ source, parts: [{ shapes, errors: [0], casts: false }] });
+    if (shapes.length) list.push({ source, parts: shapes.map((s) => ({ shapes: [s], errors: [0], casts: false })) });
   }
   if (srcGeo !== part.geometry) srcGeo.dispose();
   return true;
@@ -4665,7 +4768,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   const palette = createPalette(materials);
   const ornaments = createOrnaments();
   const make: AreaBuilder = (name, source, build, distant = false) => {
-    const kit = new Kit(name, source, palette, ornaments, distant);
+    const kit = new Kit(name, source, palette, ornaments, distant, undefined, undefined, undefined, name === 'ulam_steps_12');
     build(kit);
     return kit.finish();
   };
@@ -4698,10 +4801,11 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       if (bakeOrnamentIntoPool(pool, ornament, groups, 16000)) continue;
       remainingPlaced.push({ ornamentName, groups });
     }
+    const matDistant = distant || batchName === 'Azarah: inner-coalesced';
     for (const [mat, entries] of pool) {
       const allParts = entries.flatMap((e) => e.parts);
       const maxPartLevels = Math.max(...allParts.map((part) => part.shapes.length));
-      const material = palette.get(mat, distant);
+      const material = palette.get(mat, matDistant);
       if (maxPartLevels > 1) {
         const levels = range(maxPartLevels);
         const versions = levels.map((k) => {
@@ -4748,7 +4852,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
           for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
             const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
             const version = (g: THREE.BufferGeometry, count = groupMatrices.length): THREE.Mesh => {
-              const mesh = new THREE.InstancedMesh(g, palette.get(mat, distant), count);
+              const mesh = new THREE.InstancedMesh(g, palette.get(mat, matDistant), count);
               for (let i = 0; i < count; i++) mesh.setMatrixAt(i, groupMatrices[i]!);
               mesh.computeBoundingSphere();
               mesh.name = ornamentName;
@@ -4779,6 +4883,7 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
         }
       }
     }
+    mergeMatchingInstancedOrnaments(batch);
     group.add(batch);
   };
 
@@ -4793,12 +4898,15 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   // Static inner court & exterior sanctuary masonry share one innerPool.
   // Interior mats (in*), paroches, variants, sanctuary-roof, the House, Kodesh HaKodashim, Gizrah, ulam_steps_12, and spring-outlet-herodian stay untouched.
   const EXTERIOR_INNER_MATS: ReadonlySet<Mat> = new Set<Mat>(['shish', 'limestone', 'gold', 'bronze', 'cedar', 'pave', 'kachal']);
+  const HOUSE_EXTERIOR_MATS: ReadonlySet<Mat> = new Set<Mat>([...EXTERIOR_INNER_MATS, 'wave', 'marmora', 'dark', 'relief']);
   const innerPool = new Map<Mat, SourceParts[]>();
   const innerPlacedPool = new Map<string, { source: string; matrices: THREE.Matrix4[] }[]>();
-  const innerArea = (name: string, source: string, build: (kit: Kit) => void, poolAllow?: ReadonlySet<Mat>): void => {
-    const kit = new Kit(name, source, palette, ornaments, false, innerPool, innerPlacedPool, poolAllow);
+  const innerArea = (name: string, source: string, build: (kit: Kit) => void, poolAllow?: ReadonlySet<Mat>, noPointLights = false): void => {
+    const kit = new Kit(name, source, palette, ornaments, false, innerPool, innerPlacedPool, poolAllow, noPointLights);
     build(kit);
-    group.add(kit.finish());
+    const built = kit.finish();
+    if (name === 'Ulam' || name === 'Heichal') mergeMatchingInstancedOrnaments(built, true);
+    group.add(built);
   };
   outerArea('Har HaBayis', 'outer_wall', buildMount);
   // The outer gates stand a quarter of a kilometre apart, so each one is an area. The inner gates are always in view together.
@@ -4813,11 +4921,11 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
   area('Gizrah and Binyan Achorai', 'binyan_achorai', buildRear, true);
   area('ulam_steps_12', 'ulam_steps', buildUlamSteps);
-  area('the House', 'taim_side_chambers', (kit) => {
+  innerArea('the House', 'taim_side_chambers', (kit) => {
     buildPlinthAndStairs(kit);
     kit.about('sanctuary_facade', () => buildFront(kit));
     buildBody(kit);
-  });
+  }, HOUSE_EXTERIOR_MATS, true);
   innerArea('Ulam', 'ulam', buildUlam, EXTERIOR_INNER_MATS);
   const beams = createSunbeamShafts();
   beams.userData.shadowWidth = NO_SHADOW;

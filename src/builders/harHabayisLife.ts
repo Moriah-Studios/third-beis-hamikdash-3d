@@ -1887,13 +1887,14 @@ const THIRD: Plan = {
 const THIRD_EZRAS_NASHIM: Plan = {
   ...THIRD,
   // Stay strictly inside the open central plaza of Ezras Nashim (x ∈ [102.5, 183.5], clearing the 15 steps r=20.5,
-  // the 4 corner Lishkos |z|>=43, and the East Balcony columns x=179.6).
-  circuit: { x0: 128, x1: 174, z0: -38, z1: 38, y: 0.07 },
-  bridges: [[124, 132], [170, 178]],
+  // the 4 corner Lishkos |z|>=43, and the East-bay 13 Shofaros & money-changer tables at x>=162.45).
+  circuit: { x0: 128, x1: 156, z0: -38, z1: 38, y: 0.07 },
+  bridges: [[124, 132], [152, 160]],
   // Clear of West Wall (x=102.5), NW Lishkah (z=-43), and 15 semicircular steps (r=20.5 at x=100).
   courts: [anchorOf('har_courts_23', EAST), { x: 112.5, y: 0.07, z: -31, turn: WEST }],
-  // Centered in the open northern bay between NW Lishkah (x=124.5) and NE Lishkah (x=161.5), clear of North Balcony (-61) and posts (-61.3).
-  chests: { x: 143, y: 0.07, z: -53, turn: SOUTH },
+  // Along the open eastern bay facing west (chests x∈[176.06,177.54], z∈[-42.34,-7.26], tables x=163.8),
+  // clear of north sideGate lane (x∈[140,148]), NE Lishkah (z<=-43), east gate (|z|<=6), east balcony/posts (x>=179.5), and circuit (x=156).
+  chests: { x: 176.8, y: 0.07, z: -24.8, turn: WEST },
   // Seat the two inner-gate Levi watch posts east of the 15 semicircular steps (r > 20.5) on flat Ezras Nashim pavement.
   posts: THIRD.posts.map((p) => (p[0] === 110.6 && Math.abs(p[2]) === 8.8 ? [121.5, 0.07, p[2], p[3]] as const : p)),
   // Patrol outside the Ezras Nashim perimeter walls (z=±67.5) without clipping any wall.
