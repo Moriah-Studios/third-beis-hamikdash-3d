@@ -32,6 +32,7 @@
  *   npm run export:engine -- --data-only
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -802,6 +803,47 @@ async function exportDataPack(outDir, opts) {
       },
     );
 
+    // 11. radiosity.json (Stage 3A/3B/3C native engine sync: SH L2 probes, baked PBR maps & hero GLB stems)
+    const radiosityMod = await vite.ssrLoadModule('/src/data/sanctuaryRadiosity.ts');
+    const bakedBases = [
+      'jerusalem-limestone-ashlar',
+      'courtyard-pavement',
+      'gold-cheruvim-relief-v4',
+      'altar-whitewash',
+      'jerusalem-marble-wave',
+      'avnei-shish-marble',
+      'avnei-kachal-marble',
+      'avnei-marmora-marble',
+      'corinthian-bronze-patina',
+      'lebanon-cedar',
+      'paroches-lion-v4',
+      'paroches-eagle-v4',
+    ];
+    const bakedPbrTextures = [
+      ...bakedBases.flatMap((b) => [`textures/${b}-normal.webp`, `textures/${b}-ormh.webp`]),
+      'textures/beaten-gold-detail-normal.webp',
+    ];
+    const assetsSrcDir = path.join(ROOT, 'assets-src', 'models');
+    const sculptedHeroAssets = fs.existsSync(assetsSrcDir)
+      ? fs.readdirSync(assetsSrcDir).filter((f) => f.endsWith('.glb')).map((f) => f.replace(/\.glb$/, '')).sort()
+      : [];
+    manifestData.radiosity = await writeJsonFile(
+      outDir,
+      'data/radiosity.json',
+      {
+        coordinateSystem: COORDINATE_SYSTEM,
+        units: 'linear_irradiance_sh_l2',
+        sanctuaryRadiosity: radiosityMod.SANCTUARY_RADIOSITY_SH,
+        bakedPbrTextures,
+        sculptedHeroAssets,
+      },
+      {
+        zones: Object.keys(radiosityMod.SANCTUARY_RADIOSITY_SH).length,
+        bakedPbrTextures: bakedPbrTextures.length,
+        sculptedHeroAssets: sculptedHeroAssets.length,
+      },
+    );
+
     if (opts.modular) {
       const { assemblies, colliders } = await modularData(vite, opts, dimsMod, shittosMod);
       manifestData.assemblies = await writeJsonFile(outDir, 'data/assemblies.json', assemblies, { rules: assemblies.rules.length });
@@ -1306,6 +1348,12 @@ async function main() {
     const res = await exportGlbModels(opts.outDir, opts, keilimPartNames);
     models = res.models;
     gpuReport = res.gpuReport;
+    if (fs.existsSync(path.join(ROOT, 'assets-src', 'models'))) {
+      const heroArgs = [path.join(ROOT, 'scripts', 'compile-hero-assets.mjs'), `--out-pack=${opts.outDir}`];
+      if (opts.compression === 'none') heroArgs.push('--no-meshopt');
+      console.log('  Compiling sculpted hero assets into engine pack...');
+      execFileSync(process.execPath, heroArgs, { cwd: ROOT, stdio: 'inherit' });
+    }
   } else {
     console.log('[stage 2/3] Skipping Chromium GLB export (--data-only).');
   }

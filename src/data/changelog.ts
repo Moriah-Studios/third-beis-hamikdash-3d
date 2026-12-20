@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.18.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Sculpted Temple Ornaments & Olive Groves, Baked Surface Relief & Sanctuary Warm Radiosity',
+      he: 'עיטורי מקדש ועצי זית מפוסלים, תבליטי אבן וזהב משודרגים ותאורת החזר חמימה בהיכל',
+    },
+    en: [
+      'Sculpted high-detail Temple ornaments & Judea foliage on High and Ultra settings: carved floral rosettes along the sanctuary piers and doors, closed six-petal pomegranates per Rambam (Hilchos Klei HaMikdash 9:4), and sculpted Judean olive and cypress trees along Har HaZeisim and the valleys — loaded lazily with zero extra download at startup.',
+      'Authored surface-relief maps across Jerusalem limestone ashlar, courtyard paving, marble courses, Corinthian bronze, Lebanon cedar, woven Paroches tapestries, and gilded palm-and-cheruvim reliefs for crisp stone joints, fabric weave, and beaten-gold depth.',
+      'Warm multi-bounce Sanctuary interior radiosity: a calibrated interior light probe bathes the Heichal and Kodesh HaKodashim in authentic golden bounce light while staying completely neutral outdoors, paired with upgraded WebGPU Ultra global illumination.',
+    ],
+    he: [
+      'עיטורי מקדש וצמחיית ירושלים מפוסלים באיכות גבוהה: ורדות אבן וזהב מגולפות, רימונים סגורים בעלי שישה עלי גביע כדעת הרמב״ם (הלכות כלי המקדש ט׳, ד׳), ועצי זית וברוש מפוסלים בהר הזיתים ובנחלים — נטענים רק בעת הצורך ללא הכבדה על הטעינה הראשונית.',
+      'מפות עומק ותבליט משודרגות לאבני הגזית, ריצוף העזרות, נדבכי השיש, הנחושת, ארז הלבנון, אריג הפרוכת ותבליטי הזהב לקבלת חיבורי אבן חדים ומרקם זהב מרוקע.',
+      'תאורת החזר פנימית חמימה בהיכל ובקודש הקדשים: הארה עקיפה מכוילת מעניקה לקירות הזהב ולכלים זוהר פנימי טבעי מבלי להשפיע על חוץ המקדש.',
+    ],
+  },
+  {
     version: '1.18.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

@@ -36,6 +36,8 @@ import type {
   WebGpuRuntimeHandle,
 } from './webgpuRuntime';
 import { tagSource } from './sourceTags';
+import { SANCTUARY_RADIOSITY_SH } from '../data/sanctuaryRadiosity';
+import { createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette } from '../builders/sculptedOrnamentLoader';
 import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
@@ -2287,6 +2289,25 @@ export function buildJerusalemTerrain(
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
       mesh.receiveShadow = name === 'olives-near' || name === 'cypress-near' || name === 'outcrops';
+      if (level === 0) {
+        if (name === 'olives-near') {
+          mesh.userData.sculptAsset = 'judean_olive_sculpt';
+          mesh.userData.sculptFoliagePalette = {
+            canopyLow: [0.070, 0.082, 0.050],
+            canopyHigh: [0.255, 0.284, 0.184],
+            barkLow: [0.12, 0.092, 0.068],
+            barkHigh: [0.21, 0.17, 0.13],
+          } satisfies SculptedFoliagePalette;
+        } else if (name === 'cypress-near') {
+          mesh.userData.sculptAsset = 'judean_cypress_sculpt';
+          mesh.userData.sculptFoliagePalette = {
+            canopyLow: [0.042, 0.055, 0.032],
+            canopyHigh: [0.118, 0.148, 0.080],
+            barkLow: [0.12, 0.085, 0.06],
+            barkHigh: [0.16, 0.12, 0.085],
+          } satisfies SculptedFoliagePalette;
+        }
+      }
       mesh.visible = level === 0;
       grove.add(mesh);
       return mesh;
@@ -3629,6 +3650,12 @@ export class TempleEngine {
   private interiorBakedOnce = false;
   private interiorProbeDirty = false;
   private lastInteriorBakeTime = -1e9;
+  private readonly interiorRadiosity: THREE.LightProbe;
+  private readonly shUlam: THREE.SphericalHarmonics3;
+  private readonly shHeichal: THREE.SphericalHarmonics3;
+  private readonly shDevir: THREE.SphericalHarmonics3;
+  private readonly floraSwapper: SculptedAssetSwapper | null;
+  private floraTask: Promise<void> = Promise.resolve();
   private nearShadowTarget: THREE.WebGLRenderTarget | null = null;
   private nearShadowCam: THREE.OrthographicCamera | null = null;
   private nearDepthMaterial: THREE.MeshDepthMaterial | null = null;
@@ -3857,6 +3884,20 @@ export class TempleEngine {
     this.webgpuPost = this.webgpu ? this.webgpu.createPostProcessing(this.scene, this.camera, CONTACT_BOX, this.sun) : null;
     this.hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.2);
     this.scene.add(this.hemisphere);
+    const shFromTuples = (tuples: readonly (readonly [number, number, number])[]): THREE.SphericalHarmonics3 => {
+      const sh = new THREE.SphericalHarmonics3();
+      for (let i = 0; i < 9; i++) {
+        const [r, g, b] = tuples[i]!;
+        sh.coefficients[i]!.set(r, g, b);
+      }
+      return sh;
+    };
+    this.shUlam = shFromTuples(SANCTUARY_RADIOSITY_SH.ulam);
+    this.shHeichal = shFromTuples(SANCTUARY_RADIOSITY_SH.heichal);
+    this.shDevir = shFromTuples(SANCTUARY_RADIOSITY_SH.devir);
+    this.interiorRadiosity = new THREE.LightProbe(this.shHeichal.clone(), 0);
+    this.interiorRadiosity.name = 'sanctuary-radiosity-probe';
+    this.scene.add(this.interiorRadiosity);
 
     this.visibility = new VisibilitySet(this.scene, this.renderer);
     this.visibility.exact = isCapture();
@@ -3866,6 +3907,7 @@ export class TempleEngine {
       freezeStaticTransforms(this.terrain.group);
       this.visibility.add(this.terrain.group);
     }
+    this.floraSwapper = this.terrain ? createSculptedAssetSwapper(this.terrain.group) : null;
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
     if (this.webgpu) {
@@ -3996,6 +4038,7 @@ export class TempleEngine {
     }
     this.visibility.detailScale = q.detailScale;
     this.terrain?.setCoarse(q.coarseTerrain);
+    if (this.floraSwapper) this.floraTask = this.floraSwapper.setQuality(preset);
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
@@ -4007,6 +4050,11 @@ export class TempleEngine {
       if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
     }
     this.resize(...this.fixedSize);
+  }
+
+  /** Await any in-flight lazy sculpted flora swap (used by deterministic captures). */
+  waitForSculptedAssets(): Promise<void> {
+    return this.floraTask;
   }
 
   /** Bring the WebGPU effects in step with the quality, the light and the headset. Nothing happens on WebGL2. */
@@ -4026,6 +4074,7 @@ export class TempleEngine {
       },
       sunDirection: this.skyUniforms.uSunDirection.value,
       moon: this.light.moon,
+      interior: this.interior,
       godrays: {
         enabled: !stereo && !isFastPreset(this.qualityPreset) && this.visibility.exteriorVisible && this.interior < 0.25 && this.light.moon < 0.5,
         strength: this.light.moon > 0.5 ? 0 : (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value),
@@ -4221,9 +4270,11 @@ export class TempleEngine {
       const prevTargetExposure = this.targetExposure;
       const prevExposureSnapped = this.exposureSnapped;
       const prevToneExposure = this.renderer.toneMappingExposure;
+      const prevRadiosity = this.interiorRadiosity.intensity;
       try {
         this.visibility.withProbeVisibility(() => {
           this.setInterior(1);
+          this.interiorRadiosity.intensity = 0;
           setInteriorReflectionEnvMap(null);
           setDevirReflectionEnvMap(null);
           const baked = this.webgpu!.bakeInteriorProbes(this.scene, heichalPos, position ? null : devir);
@@ -4246,6 +4297,7 @@ export class TempleEngine {
         return false;
       } finally {
         this.setInterior(prevInterior);
+        this.interiorRadiosity.intensity = prevRadiosity;
         this.currentExposure = prevCurrentExposure;
         this.targetExposure = prevTargetExposure;
         this.exposureSnapped = prevExposureSnapped;
@@ -4270,6 +4322,7 @@ export class TempleEngine {
     const prevTargetExposure = this.targetExposure;
     const prevExposureSnapped = this.exposureSnapped;
     const prevToneExposure = this.renderer.toneMappingExposure;
+    const prevRadiosity = this.interiorRadiosity.intensity;
     const prevShadowBox = this.shadowBox.clone();
     const prevShadowFocused = this.shadowFocused;
     const prevSkyPos = this.sky.position.clone();
@@ -4285,6 +4338,7 @@ export class TempleEngine {
       this.visibility.withProbeVisibility(() => {
         // Match interior skylight/environment attenuation inside the sealed Sanctuary.
         this.setInterior(1);
+        this.interiorRadiosity.intensity = 0;
         // Seed with neutral goldenRoom during capture so repeated re-bakes never compound energy into themselves.
         setInteriorReflectionEnvMap(null);
         setDevirReflectionEnvMap(null);
@@ -4338,6 +4392,7 @@ export class TempleEngine {
       return false;
     } finally {
       this.setInterior(prevInterior);
+      this.interiorRadiosity.intensity = prevRadiosity;
       this.currentExposure = prevCurrentExposure;
       this.targetExposure = prevTargetExposure;
       this.exposureSnapped = prevExposureSnapped;
@@ -4372,6 +4427,36 @@ export class TempleEngine {
     // Always restore base exposure so callers (e.g. flythrough.applySurroundings) multiplying
     // by grade or cut factors are strictly idempotent and can never decay exposure toward 0.
     this.renderer.toneMappingExposure = this.currentExposure;
+    this.updateInteriorRadiosity();
+  }
+
+  /** Smoothly blend Cycles-baked L2 SH multi-bounce radiosity across Ulam, Heichal, and Devir. */
+  private updateInteriorRadiosity(camX?: number): void {
+    if (this.interior <= 0.001) {
+      this.interiorRadiosity.intensity = 0;
+      return;
+    }
+    const { heichal, devir } = this.visibility.getSanctuaryProbePositions();
+    const x = camX ?? this.eye.x;
+    const ulamX = heichal.x + (heichal.x - devir.x);
+    let a = this.shHeichal;
+    let b = this.shHeichal;
+    let t = 0;
+    if (x > heichal.x) {
+      a = this.shHeichal;
+      b = this.shUlam;
+      t = THREE.MathUtils.clamp((x - heichal.x) / Math.max(1e-3, ulamX - heichal.x), 0, 1);
+    } else {
+      a = this.shHeichal;
+      b = this.shDevir;
+      t = THREE.MathUtils.clamp((heichal.x - x) / Math.max(1e-3, heichal.x - devir.x), 0, 1);
+    }
+    const coeffs = this.interiorRadiosity.sh.coefficients;
+    for (let i = 0; i < 9; i++) {
+      coeffs[i]!.lerpVectors(a.coefficients[i]!, b.coefficients[i]!, t);
+    }
+    const dayFactor = THREE.MathUtils.clamp(1 - this.light.stars, 0, 1);
+    this.interiorRadiosity.intensity = this.interior * (0.28 + 0.24 * dayFactor);
   }
 
   /** Add a fire, flame or incense effect to the scene and keep it in step with time and light. */
@@ -4901,6 +4986,7 @@ export class TempleEngine {
     } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
+    if (this.interior > 0.001) this.updateInteriorRadiosity(eye.x);
     // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(
       Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
@@ -5112,6 +5198,7 @@ export class TempleEngine {
     this.animated.clear();
     this.beams.clear();
     this.roomLights.clear();
+    this.floraSwapper?.dispose();
     this.terrain?.dispose();
     this.materials.dispose();
     for (const env of this.environments.values()) env.dispose();

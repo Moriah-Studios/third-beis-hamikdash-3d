@@ -788,6 +788,7 @@ async function main() {
   let totalDataBytes = 0;
   const domains = modular ? [...REQUIRED_DATA_DOMAINS, 'assemblies', 'colliders'] : [...REQUIRED_DATA_DOMAINS];
   if (Object.hasOwn(manifest.data ?? {}, 'kedushah')) domains.push('kedushah');
+  if (Object.hasOwn(manifest.data ?? {}, 'radiosity')) domains.push('radiosity');
   const data = {};
   for (const domain of domains) {
     const entry = manifest.data?.[domain];
@@ -1035,6 +1036,26 @@ async function main() {
 
   for (const [kind, entry] of layers) await validateModel(kind, entry);
   if (modular) validateAssembly(data.assemblies, data.colliders, eraNodes, manifest.mode === 'data-only', check);
+  if (manifest.data?.radiosity) {
+    const rad = data.radiosity;
+    check(rad && typeof rad === 'object', 'radiosity.json missing or malformed');
+    for (const zone of ['ulam', 'heichal', 'devir']) {
+      const coeffs = rad?.sanctuaryRadiosity?.[zone];
+      check(Array.isArray(coeffs) && coeffs.length === 9, `radiosity.json: ${zone} must contain 9 SH coefficients`);
+      if (Array.isArray(coeffs) && coeffs.length === 9) {
+        for (const tuple of coeffs) {
+          check(Array.isArray(tuple) && tuple.length === 3 && tuple.every(Number.isFinite),
+            `radiosity.json: ${zone} coefficient must be 3 finite numbers`);
+        }
+        const [r, g, b] = coeffs[0] ?? [0, 0, 0];
+        check(r > g && g > b && b > 0, `radiosity.json: ${zone} DC band must be warm golden (r > g > b > 0)`);
+      }
+    }
+    check(
+      Array.isArray(rad?.bakedPbrTextures) && rad.bakedPbrTextures.length >= 25,
+      'radiosity.json: bakedPbrTextures must list at least 25 companion maps',
+    );
+  }
 
   const totalSavingsPct =
     totalRawGlbBytes > 0 ? (1 - totalFinalGlbBytes / totalRawGlbBytes) * 100 : 0;
