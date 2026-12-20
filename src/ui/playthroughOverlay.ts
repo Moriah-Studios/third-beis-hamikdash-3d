@@ -200,6 +200,7 @@ export function createPlaythroughOverlay(
   // 1. Sleek Top Compass, Era, Mode, Viewing Angle & SFX Bar
   const compass = document.createElement('div');
   compass.className = 'pt-compass';
+  compass.hidden = true;
   wrap.appendChild(compass);
 
   // 2. Bottom-Center Floating Interaction Pill + Quick Action Bar
@@ -453,11 +454,13 @@ export function createPlaythroughOverlay(
 
   const renderCompass = (): void => {
     if (!spec) {
+      compass.hidden = true;
       compass.innerHTML = '';
       compassDistEl = null;
       compassAutoBtn = null;
       return;
     }
+    compass.hidden = false;
     const isHe = lang === 'he';
     const meta = PLAYTHROUGH_META[spec.id];
     const { step, interaction: interact } = current();
@@ -484,7 +487,7 @@ export function createPlaythroughOverlay(
         </div>
         <div class="pt-compass-mid">
           ${mode !== 'story' ? `<span class="pt-compass-dist" data-pt-dist>${lastDistHtml || `${TARGET_DOT_SVG}<span>${esc(isHe ? 'קרוב' : 'Nearby')}</span>`}</span>` : ''}
-          <span class="pt-compass-obj">${esc(stepLabel)}</span>
+          <span class="pt-compass-obj" title="${esc(stepLabel)}">${esc(stepLabel)}</span>
         </div>
         <div class="pt-compass-right">
           <div class="pt-mode-group" role="group" aria-label="${isHe ? 'מצב תצוגה' : 'Play Mode'}">

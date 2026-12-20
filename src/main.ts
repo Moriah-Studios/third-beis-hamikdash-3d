@@ -2458,7 +2458,11 @@ async function boot(): Promise<Temple> {
               film.setLighting(scene.lighting);
               const stage = storyStage;
               if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
-              playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
+              if (audioEngine?.enabled && !userMutedAudio && (storyTheater ? storyTheater.playing : true)) {
+                playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
+              } else {
+                playthroughSfx?.stopStoryAmbience();
+              }
               if (vr?.isPresenting) {
                 if (scene.glide.length >= 1) {
                   const w = scene.glide[0]!;
@@ -2481,8 +2485,9 @@ async function boot(): Promise<Temple> {
             openSource(sourceId) {
               hud.openSource(sourceId);
             },
-            playStoryCue(cue) {
-              playthroughSfx?.playStoryCue(cue);
+            playStoryCue(cue, sceneId) {
+              if (sceneId) playthroughSfx?.startStoryScene(sceneId, cue);
+              else playthroughSfx?.playStoryCue(cue);
             },
             stopStoryAmbience() {
               playthroughSfx?.stopStoryAmbience();
@@ -2514,8 +2519,9 @@ async function boot(): Promise<Temple> {
           }, lang);
         }
       }
-      storyTheater.start(id);
-      storyTheater.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);
+      const soundReady = Boolean(audioEngine?.enabled) && !userMutedAudio;
+      storyTheater.start(id, soundReady);
+      storyTheater.syncSound(soundReady);
       recordStoryWatched(id);
       if (sceneIdx > 0) storyTheater.jumpScene(sceneIdx);
       if (vr?.isPresenting) vr.openPanel('activity');
@@ -3944,6 +3950,11 @@ async function boot(): Promise<Temple> {
     }
     if (on) {
       guidedTour?.stop();
+      storyTheater?.close();
+      playthroughCtrl?.close();
+      shiurStudio?.close();
+      closeKeilimStudio();
+      hud.closeOverlays();
       film.pause();
       landmarkEra = undefined;
       classroom?.setLanguage(lang);
@@ -4230,6 +4241,11 @@ async function boot(): Promise<Temple> {
   }));
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
+    if (resizeRaf !== undefined) {
+      window.cancelAnimationFrame(resizeRaf);
+      resizeRaf = undefined;
+    }
+    window.removeEventListener('resize', scheduleResize);
     walkthrough?.dispose();
     walkthrough = undefined;
     variants?.dispose?.();
@@ -4263,7 +4279,7 @@ async function boot(): Promise<Temple> {
   });
   const lastView = new THREE.Matrix4();
 
-  let resizeTimer: number | undefined;
+  let resizeRaf: number | undefined;
   const resize = () => {
     if (engine.renderer.xr.isPresenting) return;
     engine.resize();
@@ -4275,12 +4291,11 @@ async function boot(): Promise<Temple> {
     if (started) refresh();
   };
   const scheduleResize = () => {
-    if (engine.renderer.xr.isPresenting) return;
-    if (resizeTimer !== undefined) window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => {
-      resizeTimer = undefined;
+    if (engine.renderer.xr.isPresenting || resizeRaf !== undefined) return;
+    resizeRaf = window.requestAnimationFrame(() => {
+      resizeRaf = undefined;
       resize();
-    }, 150);
+    });
   };
   window.addEventListener('resize', scheduleResize);
   engine.resize();

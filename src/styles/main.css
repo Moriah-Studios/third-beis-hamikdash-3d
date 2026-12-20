@@ -2472,12 +2472,13 @@ body.pt-active .hud-live-day {
 }
 .pt-layer[hidden] { display: none !important; }
 
+.pt-compass[hidden] { display: none !important; }
 .pt-compass {
   position: fixed;
   top: calc(max(10px, env(safe-area-inset-top)) + 54px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(1080px, calc(100vw - 24px));
+  width: min(1220px, calc(100vw - 24px));
   padding: 7px 11px 6px;
   border: 1px solid rgba(212, 175, 55, 0.42);
   border-radius: 6px;
@@ -2503,7 +2504,7 @@ body.pt-active .hud-live-day {
 }
 .pt-compass-exit { flex: none; }
 .pt-compass-mid {
-  flex: 1 1 220px;
+  flex: 1 1 280px;
   justify-content: center;
   min-width: 0;
 }
@@ -2521,6 +2522,7 @@ body.pt-active .hud-live-day {
   white-space: nowrap;
 }
 .pt-compass-obj {
+  min-width: 0;
   font: 600 0.78rem/1.3 var(--font-ui);
   color: var(--hud-ivory);
   white-space: nowrap;

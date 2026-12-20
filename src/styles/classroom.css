@@ -7,6 +7,11 @@ body.is-classroom [class*="hud-"] a[href^="http"] { display: none !important; }
 .classroom-bar button { min-height: 3rem; padding: .55rem .85rem; border: 1px solid #fff; border-radius: .35rem; background: #252525; color: #fff; font: 700 1.05rem sans-serif; cursor: pointer; }
 .classroom-bar button[aria-pressed="true"] { background: #ffdf77; color: #111; }
 .classroom-bar button:focus-visible { outline: 3px solid #ffdf77; outline-offset: 2px; }
+@media (min-width: 960px) {
+  .classroom-bar { gap: .38rem; padding: .5rem .6rem; }
+  .classroom-bar button { padding: .5rem .72rem; font-size: .98rem; }
+  body.is-classroom .hud > .temple-minimap { bottom: calc(var(--hud-base, 112px) + 12px); }
+}
 body.is-classroom .source-card, body.is-classroom .sources-card, body.is-classroom .source-modal, body.is-classroom .source-tooltip { font-size: 1.25em; }
 body.is-classroom .source-card h2, body.is-classroom .source-card h3, body.is-classroom .source-modal h2 { font-size: 1.5em; }
 body.is-classroom .src-detail .src-summary,

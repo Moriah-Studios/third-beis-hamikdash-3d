@@ -229,8 +229,8 @@ function w(lang: Lang, key: WordKey): string {
   return WORDS[key][lang === 'he' ? 1 : 0];
 }
 
-function formatRatio(completed: number, total: number): string {
-  return `<span dir="ltr">${completed} / ${total}</span>`;
+function formatRatio(completed: number, total: number, bare = false): string {
+  return bare ? `${completed} / ${total}` : `<span dir="ltr">${completed} / ${total}</span>`;
 }
 
 function formatPct(pct: number): string {
@@ -702,13 +702,14 @@ export function createPassportModal(
               <span class="pp-stat-chip">${esc(w(lang, 'statSources'))}: <b dir="ltr">${formatRatio(
                 passportSummary.sourcesReadCount,
                 passportSummary.sourcesTotalCount,
+                true,
               )}</b></span>
-              <span class="pp-stat-chip">${esc(w(lang, 'statBadges'))}: <b><span dir="ltr">${
+              <span class="pp-stat-chip">${esc(w(lang, 'statBadges'))}: <b dir="ltr">${
                 passportSummary.mitzvahBadgesCount
-              }</span></b></span>
-              <span class="pp-stat-chip">${esc(w(lang, 'statShiurim'))}: <b><span dir="ltr">${
+              }</b></span>
+              <span class="pp-stat-chip">${esc(w(lang, 'statShiurim'))}: <b dir="ltr">${
                 passportSummary.shiurimCompletedCount
-              }</span></b></span>
+              }</b></span>
             </div>
           </section>
 

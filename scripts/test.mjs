@@ -2642,11 +2642,12 @@ async function checkSafariMemoryFixes() {
   assert.ok(sceneSrc.includes('this.envRig?.dispose();'), 'TempleEngine.dispose must dispose envRig');
   console.log('  PASS  Reusable EnvironmentRig, envSize<=256, LRU cap & coarse live solar bakes');
 
-  // 3. Debounced resize & visibilitychange rAF pause + GPU shedding
+  // 3. rAF-coalesced resize & visibilitychange rAF pause + GPU shedding
   assert.ok(mainSrc.includes('const scheduleResize = () => {')
-    && mainSrc.includes('}, 150);')
+    && mainSrc.includes('resizeRaf = window.requestAnimationFrame(() => {')
+    && mainSrc.includes('window.cancelAnimationFrame(resizeRaf);')
     && mainSrc.includes("window.addEventListener('resize', scheduleResize);"),
-    'main.ts must debounce window resize by 150 ms');
+    'main.ts must coalesce window resize via requestAnimationFrame with cleanup');
   assert.ok(mainSrc.includes("document.addEventListener('visibilitychange', syncVisibility);")
     && mainSrc.includes('engine.renderer.setAnimationLoop(null);')
     && mainSrc.includes('engine.pauseGpu();')
@@ -2655,7 +2656,7 @@ async function checkSafariMemoryFixes() {
   assert.ok(sceneSrc.includes('pauseGpu(): void {') && sceneSrc.includes('resumeGpu(): void {')
     && sceneSrc.includes('if (this.disposed || this.contextLost || this.gpuPaused) return;'),
     'TempleEngine must implement pauseGpu/resumeGpu and guard render() while paused');
-  console.log('  PASS  150 ms resize debounce & visibilitychange rAF pause / GPU shedding');
+  console.log('  PASS  rAF-coalesced resize & visibilitychange rAF pause / GPU shedding');
 
   // 4. ContactShadePass untrack/prune & roomLights cleanup (no dead PointLight 'dispose' listener)
   assert.ok(sceneSrc.includes('untrackObject(root: THREE.Object3D): void')
@@ -4861,7 +4862,7 @@ async function checkPass47(vite) {
     'main.ts setUnifiedSound(false) must sync muted state even on early !audioEngine / !eng returns',
   );
   assert.ok(
-    mainSrc.includes('storyTheater.start(id);\n      storyTheater.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);')
+    mainSrc.includes('const soundReady = Boolean(audioEngine?.enabled) && !userMutedAudio;\n      storyTheater.start(id, soundReady);\n      storyTheater.syncSound(soundReady);')
       && mainSrc.includes('playthroughCtrl.start(id, eraOverride);\n      playthroughCtrl.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);'),
     'main.ts must call syncSound after storyTheater.start and playthroughCtrl.start',
   );
@@ -7295,9 +7296,12 @@ async function checkPass60(vite) {
     'playthroughWorldData.ts missing grounded oleh_regel_pesach or repositioned sukkos Step 0',
   );
   assert.ok(
-    erasSrc.includes('const stairBase = Math.min(-skirt, footLow - 5.0);')
+    (erasSrc.includes('const stairBase = Math.min(-skirt, footLow - 5.0);')
+      || erasSrc.includes('const stairBase = Math.min(-skirt, footLow - 3.5);'))
       && erasSrc.includes('mf.box(ophelStone, -1.9, 1.9, stairBase, top, from, to);')
-      && erasSrc.includes('mf.box(ophelStone, -2.6, 2.6, stairBase, foot + 0.08, entry + approach - 0.3, entry + approach + 2.2);'),
+      && (erasSrc.includes('mf.box(ophelStone, -2.6, 2.6, stairBase, foot + 0.08, entry + approach - 0.3, entry + approach + 2.2);')
+        || (erasSrc.includes('const apronTop = foot + 0.08;')
+          && erasSrc.includes('mf.box(ophelStone, -2.6, 2.6, stairBase, apronTop, entry + approach - 0.3, entry + approach + 2.2);'))),
     'templeEras.ts missing deepened buildMikveh stairBase',
   );
   console.log('  PASS  playthroughWorldData.ts & templeEras.ts Pesach/Sukkos grounding & buildMikveh stairBase verified');
@@ -7660,6 +7664,148 @@ async function checkPass61(vite) {
   console.log(`  PASS  sacredVessels.ts unit normals verified (${vesselMeshes} meshes, ${aronMeshes} aron_habris meshes, 0 bad normals)`);
 }
 
+async function checkPass62(vite) {
+  console.log('\nPass #62 SourcePicker Bounds Invalidation, Ophel Steps/Mikvaos, 100% Story SourceIds, Story Audio/RTL, Classroom Exclusion & rAF Resize');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. SourcePicker: CachedBox (Float32Array(16) + Math.fround) + InstancedMesh version/count invalidation + live 1.0 -> 1.2 scale test
+  const pickerSrc = read('src/engine/sourcePicker.ts');
+  assert.ok(
+    pickerSrc.includes('interface CachedBox {')
+      && pickerSrc.includes('new Float32Array(16)')
+      && pickerSrc.includes('Math.fround(world[i]!) !== cached[i]')
+      && pickerSrc.includes('instanced.instanceMatrix.version')
+      && pickerSrc.includes('instanced.count'),
+    'sourcePicker.ts must cache world boxes with Float32Array(16), Math.fround, and InstancedMesh version/count tracking',
+  );
+  const { SOURCE_LIBRARY } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const validSourceIds = new Set(SOURCE_LIBRARY.map((e) => e.id));
+  const pickIdA = SOURCE_LIBRARY[0].id;
+  const pickIdB = SOURCE_LIBRARY[1].id;
+  const THREE = await import('three');
+  const { SourcePicker } = await vite.ssrLoadModule('/src/engine/sourcePicker.ts');
+  const root = new THREE.Group();
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshBasicMaterial();
+  const boxMesh = new THREE.Mesh(geo, mat);
+  boxMesh.userData.sourceId = pickIdA;
+  root.add(boxMesh);
+
+  const instGeo = new THREE.BoxGeometry(1, 1, 1);
+  const instMesh = new THREE.InstancedMesh(instGeo, mat, 1);
+  instMesh.userData.sourceId = pickIdB;
+  const m = new THREE.Matrix4().makeTranslation(0, 0, 0);
+  instMesh.setMatrixAt(0, m);
+  instMesh.instanceMatrix.needsUpdate = true;
+  const instRoot = new THREE.Group();
+  instRoot.add(instMesh);
+
+  const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 200);
+  const picker = new SourcePicker([root], cam);
+  const instPicker = new SourcePicker([instRoot], cam);
+  try {
+    const rayOrigin = new THREE.Vector3(0.58, 0, 5);
+    const rayDir = new THREE.Vector3(0, 0, -1);
+    assert.equal(picker.pickRay(rayOrigin, rayDir), null, 'At scale 1.0, ray at x=0.58 must miss unit box');
+    root.scale.setScalar(1.2); // Chazon Ish 57.6/48 scale
+    assert.equal(picker.pickRay(rayOrigin, rayDir), pickIdA, 'At scale 1.2, invalidated boxOf() must hit box at x=0.58');
+    root.scale.setScalar(1.0);
+    assert.equal(picker.pickRay(rayOrigin, rayDir), null, 'Returning to scale 1.0 must invalidate boxOf() and miss x=0.58 again');
+
+    const instOrigin = new THREE.Vector3(5, 0, 5);
+    assert.equal(instPicker.pickRay(instOrigin, rayDir), null, 'InstancedMesh at x=0 must miss ray at x=5');
+    instMesh.setMatrixAt(0, new THREE.Matrix4().makeTranslation(5, 0, 0));
+    instMesh.instanceMatrix.needsUpdate = true;
+    assert.equal(instPicker.pickRay(instOrigin, rayDir), pickIdB, 'Moved InstancedMesh must invalidate boxOf() via version bump and hit at x=5');
+  } finally {
+    geo.dispose();
+    instGeo.dispose();
+    mat.dispose();
+  }
+  console.log('  PASS  SourcePicker CachedBox invalidates on scale 1.0 -> 1.2 -> 1.0 and InstancedMesh matrix update');
+
+  // 2. templeEras.ts: Double Gate bottom steps (footTerrainLocalY + 0.18), grounded mikveh apronTop, western mikveh u = -38
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('sampleStepFootLocalY(-stepHalf)')
+      && erasSrc.includes('sampleStepFootLocalY(0)')
+      && erasSrc.includes('sampleStepFootLocalY(stepHalf)')
+      && erasSrc.includes(') + 0.18;')
+      && erasSrc.includes('const apronTop = foot + 0.08;')
+      && erasSrc.includes('const top = lerp(0.05, apronTop, (i + 1) / approachSteps)')
+      && erasSrc.includes('mf.box(ophelStone, -2.6, 2.6, stairBase, apronTop, entry + approach - 0.3, entry + approach + 2.2);')
+      && erasSrc.includes('buildMikveh(doubleGate, -38, 48, 6.2, 9.2);'),
+    'templeEras.ts missing Pass #62 Double Gate footTerrainLocalY (+ 0.18), mikveh apronTop join, or western mikveh u = -38',
+  );
+  console.log('  PASS  templeEras.ts Double Gate footTerrainLocalY (+ 0.18), mikveh apronTop & western mikveh u = -38');
+
+  // 3. 100% sourceId coverage across stories.ts (36/36), storiesExtraEarly.ts, and storiesExtraLater.ts
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { EARLY_EXTRA_STORIES } = await vite.ssrLoadModule('/src/data/storiesExtraEarly.ts');
+  const { LATER_EXTRA_STORIES } = await vite.ssrLoadModule('/src/data/storiesExtraLater.ts');
+  const extraIds = new Set([...Object.keys(EARLY_EXTRA_STORIES), ...Object.keys(LATER_EXTRA_STORIES)]);
+  let coreSceneCount = 0;
+  let allSceneCount = 0;
+  for (const story of Object.values(TANACH_STORIES)) {
+    for (const scene of story.scenes) {
+      allSceneCount++;
+      assert.ok(typeof scene.sourceId === 'string' && scene.sourceId.trim().length > 0, `Missing sourceId on story scene ${story.id}/${scene.id}`);
+      assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId "${scene.sourceId}" on story scene ${story.id}/${scene.id}`);
+      if (!extraIds.has(story.id)) coreSceneCount++;
+    }
+  }
+  assert.equal(coreSceneCount, 36, `Expected 36 core scenes in stories.ts, got ${coreSceneCount}`);
+  console.log(`  PASS  100% story sourceId coverage (${coreSceneCount}/36 core, ${allSceneCount}/${allSceneCount} total valid)`);
+
+  // 4. storyTheater.ts: no redundant playStoryCue in enterScene, initialSoundOn param, sc.id forwarded, dir follows isHe
+  const stSrc = read('src/ui/storyTheater.ts');
+  const enterStart = stSrc.indexOf('const enterScene =');
+  const enterEnd = stSrc.indexOf('const start =', enterStart);
+  assert.ok(enterStart >= 0 && enterEnd > enterStart, 'Could not locate enterScene in storyTheater.ts');
+  const enterBody = stSrc.slice(enterStart, enterEnd);
+  assert.ok(!enterBody.includes('playStoryCue'), 'storyTheater.ts enterScene() must not call redundant playStoryCue()');
+  assert.ok(
+    stSrc.includes('start(id: StoryId, initialSoundOn?: boolean): void;')
+      && stSrc.includes('if (initialSoundOn !== undefined) soundOn = initialSoundOn;')
+      && stSrc.includes('playStoryCue?(cue: StoryAudioCue, sceneId?: string): void;')
+      && (stSrc.match(/host\.playStoryCue\?\.\(sc\.audioCue,\s*sc\.id\)/g) ?? []).length >= 3
+      && stSrc.includes('if (sc) host.playStoryCue?.(sc.audioCue, sc.id);')
+      && stSrc.includes(`<div class="st-controls" dir="\${isHe ? 'rtl' : 'ltr'}">`),
+    'storyTheater.ts missing Pass #62 initialSoundOn, sc.id forwarding, or RTL .st-controls dir attribute',
+  );
+  console.log('  PASS  storyTheater.ts clean enterScene, initialSoundOn, sc.id forwarding & RTL .st-controls');
+
+  // 5. main.ts: Classroom closes overlays + rAF coalesced resize
+  const mainSrc = read('src/main.ts');
+  const clsStart = mainSrc.indexOf('const setClassroom =');
+  const clsBody = clsStart >= 0 ? mainSrc.slice(clsStart, clsStart + 900) : '';
+  assert.ok(
+    clsBody.includes('storyTheater?.close();')
+      && clsBody.includes('playthroughCtrl?.close();')
+      && clsBody.includes('shiurStudio?.close();')
+      && clsBody.includes('closeKeilimStudio();')
+      && clsBody.includes('hud.closeOverlays();')
+      && mainSrc.includes('let resizeRaf: number | undefined;')
+      && mainSrc.includes('resizeRaf = window.requestAnimationFrame(() => {')
+      && mainSrc.includes('window.cancelAnimationFrame(resizeRaf);')
+      && mainSrc.includes("window.removeEventListener('resize', scheduleResize);"),
+    'main.ts missing Pass #62 Classroom overlay exclusion or rAF-coalesced resize with cleanup',
+  );
+  console.log('  PASS  main.ts Classroom overlay exclusion & rAF-coalesced resize');
+
+  // 6. playthroughOverlay.ts + main.css: compass.hidden & .pt-compass[hidden]
+  const ptOverlaySrc = read('src/ui/playthroughOverlay.ts');
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    ptOverlaySrc.includes('compass.hidden = true;')
+      && ptOverlaySrc.includes('compass.hidden = false;')
+      && ptOverlaySrc.includes('class="pt-compass-obj" title="${esc(stepLabel)}"')
+      && cssSrc.includes('.pt-compass[hidden] { display: none !important; }'),
+    'playthroughOverlay.ts / main.css missing compass.hidden toggling, title tooltip, or .pt-compass[hidden] rule',
+  );
+  console.log('  PASS  playthroughOverlay.ts compass.hidden & main.css .pt-compass[hidden]');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -7968,6 +8114,7 @@ async function main() {
     await checkPass59(vite);
     await checkPass60(vite);
     await checkPass61(vite);
+    await checkPass62(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

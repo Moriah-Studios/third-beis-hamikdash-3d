@@ -255,7 +255,6 @@
 }
 
 .pp-stat-chip b {
-  display: inline;
   direction: ltr;
   unicode-bidi: isolate;
   font-weight: 600;
