@@ -31,7 +31,7 @@
  */
 import './styles/main.css';
 import * as THREE from 'three';
-import { setVolumePlumeQuality } from './materials/volumePlume';
+import { setVolumePlumeQuality, setVolumePlumeVr } from './materials/volumePlume';
 import type { ShittahCompareOverlay } from './builders/shittahCompareOverlay';
 import type { ShittahCompareBarController } from './ui/shittahCompareBar';
 import type { ShittahController } from './builders/shittahVisuals';
@@ -1135,10 +1135,12 @@ async function boot(): Promise<Temple> {
     const nav = navigator as Navigator & { deviceMemory?: number; hardwareConcurrency?: number };
     const mem = nav.deviceMemory;
     const cores = nav.hardwareConcurrency;
+    const isStandaloneVr = /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
     const isMobile = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
       || 'ontouchstart' in window
       || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
       || Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 600;
+    if (isStandaloneVr) return 'low';
     if (isMobile) return mem !== undefined && mem <= 2 ? 'ultra_low' : 'low';
     if ((mem !== undefined && mem < 4) || (cores !== undefined && cores <= 2)) return 'low';
     const isSafari = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
@@ -2752,8 +2754,8 @@ async function boot(): Promise<Temple> {
     playthroughCtrl.updateProximity(proximity);
   };
 
-  const syncPlaythroughVrFrame = (dt: number): void => {
-    if (!vr?.isPresenting || !playthroughCtrl?.active || !playthroughWorld) return;
+  const updateVrPose = (dt: number): void => {
+    if (!vr?.isPresenting) return;
     const yaw = vr.getHeadPose(vrHeadPos);
     const unit = AMAH * temples.scale.x;
     const fx = (vrHeadPos.x - temples.position.x) / unit;
@@ -2763,20 +2765,28 @@ async function boot(): Promise<Temple> {
       ? 0
       : Math.hypot(vrHeadPos.x - vrPrevHead.x, vrHeadPos.z - vrPrevHead.y);
     vrPrevHead.set(vrHeadPos.x, vrHeadPos.z);
-    const speed = dt > 0.001 ? Math.min(8, distMoved / dt) : 0;
+    const teleported = distMoved > 1.5;
+    const speed = !teleported && dt > 0.001 ? Math.min(8, distMoved / dt) : 0;
     vrFeetAmos[0] = fx;
     vrFeetAmos[1] = fy;
     vrFeetAmos[2] = fz;
     vrWalkerFrame.yaw = yaw;
     vrWalkerFrame.speed = speed;
-    vrWalkerFrame.stridePhase += distMoved * 2.4;
-    playthroughWorld.update(vrElapsed, dt, vrWalkerFrame, standAt);
-    if (playthroughCtrl.currentMode !== 'story') {
-      stepWalkFootstep(vrFeetAmos, speed, vrWalkerFrame.stridePhase, film.isCameraInTunnel());
+    if (!teleported) vrWalkerFrame.stridePhase += distMoved * 2.4;
+    film.syncVrSurroundings(vrHeadPos);
+    const inPlaythroughStory = Boolean(playthroughCtrl?.active && playthroughCtrl.currentMode === 'story');
+    if (vr.getMovementMode() !== 'fly' && !inPlaythroughStory) {
+      stepWalkFootstep(vrFeetAmos, speed, vrWalkerFrame.stridePhase, film.isCameraInTunnel(vrHeadPos));
     }
+  };
+
+  const syncPlaythroughVrFrame = (dt: number): void => {
+    if (!vr?.isPresenting || !playthroughCtrl?.active || !playthroughWorld) return;
+    if (dt <= 0) updateVrPose(0);
+    playthroughWorld.update(vrElapsed, dt, vrWalkerFrame, standAt);
     proximity.callouts = [];
     proximity.feetAmos = vrFeetAmos;
-    proximity.yaw = yaw;
+    proximity.yaw = vrWalkerFrame.yaw;
     proximity.autoWalking = false;
     proximity.nearest = playthroughWorld.nearestInteractable(vrFeetAmos);
     proximity.stationPos = playthroughWorld.getActiveStationPos();
@@ -4482,6 +4492,8 @@ async function boot(): Promise<Temple> {
         findNearestFloor: (x, z, r) => film.findNearestWalkableFloor(x, z, r),
         onSessionChange(active) {
           ui.hidden = active;
+          engine.setVrPresenting(active);
+          setVolumePlumeVr(active);
           audioEngine?.setBackgroundProtected(active);
           if (active) {
             audioEngine?.setHrtf(true);
@@ -5410,6 +5422,8 @@ async function boot(): Promise<Temple> {
         // The headset owns the camera. Let flames, water, Playthroughs, Stories and guided Avodah
         // keep moving without the film or orbit controls writing a desktop pose.
         vr.update(dt);
+        engine.syncXrCamera();
+        updateVrPose(dt);
         advanceSequence(dt);
         storyTheater?.update(dt);
         vrElapsed += dt;
@@ -5490,12 +5504,12 @@ async function boot(): Promise<Temple> {
         sound.cue = cueOf(stage);
         sound.festivalId = openFestival();
         sound.insideSanctuary = cutawayOn ? false : undefined;
-        sound.inTunnel = film.isCameraInTunnel();
+        sound.inTunnel = film.isCameraInTunnel(vr?.isPresenting ? vrHeadPos : undefined);
         sound.existingPlatformOn = existingPlatformOn;
         sound.todayOverlay = today !== 'off';
         sound.dayOfWeek = moment?.hebrewDate.dayOfWeek ?? liveNow().getDay();
         sound.studioActive = false;
-        audio.update(vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position, sound);
+        audio.update(vr?.isPresenting ? vrHeadPos : engine.camera.position, sound);
       }
       draw();
       // Live Character Card phase tracking, Follow Camera & Overheard Voices callouts (strictly non-deterministic explore).

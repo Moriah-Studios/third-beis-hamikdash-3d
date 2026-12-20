@@ -1360,7 +1360,9 @@ export class VisibilitySet {
       this.region.intersect(this.shadowBounds);
     }
     if (this.fitShadow && !this.region.isEmpty()) shadowTexel = this.fitShadow(this.region);
-    const pixel = ((2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / height) * this.detailScale;
+    const projY = Math.abs(camera.projectionMatrix.elements[5] ?? 0);
+    const tanHalfFov = projY > 1e-4 ? 1 / projY : Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const pixel = ((2 * tanHalfFov) / Math.max(1, height)) * this.detailScale;
     // Ground, rocks and groves are entirely outdoors. Skip the patch pass when camera & settings are unchanged.
     const patchesDirty = this.stale
       || this.lastPatchPixel !== pixel

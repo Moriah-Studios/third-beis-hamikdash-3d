@@ -327,9 +327,14 @@ const LOOKS: Readonly<Record<VolumePlumeMode, Look>> = {
   siege_smoke: { colorA: 0x8a7a6c, colorB: 0x2c2622, glow: 0x3a1607, density: 9, rise: 0.11, radius: [0.09, 0.29] },
 };
 
+const VR_MAX_STEPS = 10;
 const live = new Set<{ uniforms: Record<string, THREE.IUniform>; steps: THREE.IUniform<number> }>();
 let sharedDepth: ParticleDepthUniforms | null = SHARED_PARTICLE_DEPTH;
 let sharedQuality: QualityPreset = 'medium';
+let vrActive = false;
+
+const stepsFor = (quality: QualityPreset): number =>
+  vrActive ? Math.min(VOLUME_PLUME_STEPS[quality], VR_MAX_STEPS) : VOLUME_PLUME_STEPS[quality];
 
 /**
  * Let every plume, now and later, end its rays at solid things. The uniform objects are shared, so the engine goes on
@@ -343,7 +348,16 @@ export function attachParticleDepth(depth: ParticleDepthUniforms): void {
 /** Set the samples along each ray for every plume, now and later. */
 export function setVolumePlumeQuality(quality: QualityPreset): void {
   sharedQuality = quality;
-  for (const { steps } of live) steps.value = VOLUME_PLUME_STEPS[quality];
+  const next = stepsFor(quality);
+  for (const { steps } of live) steps.value = next;
+}
+
+/** Cap ray-march samples during stereo WebXR sessions to protect mobile headset fragment bandwidth. */
+export function setVolumePlumeVr(active: boolean): void {
+  if (vrActive === active) return;
+  vrActive = active;
+  const next = stepsFor(sharedQuality);
+  for (const { steps } of live) steps.value = next;
 }
 
 const pickDepth = ({ uDepthTex, uDepthInvSize, uCameraNearFar, uDepthReady }: ParticleDepthUniforms): ParticleDepthUniforms =>
@@ -369,7 +383,7 @@ export function createVolumePlume(options: VolumePlumeOptions): VolumePlume {
   const uColorA = { value: new THREE.Color(options.colorA ?? look.colorA) };
   const uColorB = { value: new THREE.Color(options.colorB ?? look.colorB) };
   const uGlow = { value: new THREE.Color(options.glow ?? look.glow) };
-  const uSteps = { value: VOLUME_PLUME_STEPS[options.quality ?? sharedQuality] };
+  const uSteps = { value: stepsFor(options.quality ?? sharedQuality) };
   const own = {
     uTime, uIntensity, uSunDirection, uSunColor, uAmbient, uColorA, uColorB, uGlow, uCurve, uSteps,
     uCurveZ: { value: curveBend[1] },
@@ -440,7 +454,7 @@ export function createVolumePlume(options: VolumePlumeOptions): VolumePlume {
     mesh, material, geometry,
     update(elapsed) { uTime.value = elapsed; },
     setIntensity(value) { uIntensity.value = Math.max(0, value); },
-    setQuality(quality) { uSteps.value = VOLUME_PLUME_STEPS[quality]; },
+    setQuality(quality) { uSteps.value = stepsFor(quality); },
     setAtmosphere({ sunDirection, sunRadiance, ambientRadiance }) {
       uSunDirection.value.copy(sunDirection).normalize();
       // Smoke sends light every way, so it returns a small share of the sun.

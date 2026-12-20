@@ -5161,6 +5161,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const pickInverse = new THREE.Matrix4();
   const center = new THREE.Vector3();
   const calloutVec = new THREE.Vector3();
+  const camWorldTmp = new THREE.Vector3();
   const targets = HAR_HABAYIS_STATIONS.map(({ id }) => {
     const initCap = max(1, targetsIn(stage, id));
     const mesh = new THREE.InstancedMesh(cube, unseen, initCap);
@@ -5929,14 +5930,16 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       time = elapsed;
       if (!group.visible || disposed) return;
       setViewer(viewerWorldPos);
+      const camWorld = viewerWorldPos
+        ?? (camera.parent ? camera.getWorldPosition(camWorldTmp) : camWorldTmp.copy(camera.position));
       // Use the full 8–14 sided figures for people who reach `nearPx` pixels; distant people stay on low-poly `far`.
       draw(
         elapsed,
         frustum,
         height * camera.projectionMatrix.elements[5]! * (4 * AMAH) / (2 * nearPx),
-        camera.position.x / AMAH,
-        camera.position.y / AMAH,
-        camera.position.z / AMAH,
+        camWorld.x / AMAH,
+        camWorld.y / AMAH,
+        camWorld.z / AMAH,
       );
     },
     dispose() {

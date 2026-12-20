@@ -12762,6 +12762,7 @@ async function main() {
     await checkPass116SearchAndNav(vite);
     await checkPass117ShittahCompare(vite);
     await checkSafariMemoryFixes();
+    await checkQuest2WebXrPhase1(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -12992,6 +12993,149 @@ async function checkPass117ShittahCompare(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.17.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.17.0].title.he');
   console.log(`  PASS  Pass #117: 42-control diff engine, translucent FrontSide 3D ghost overlay, Compare Bar & changelog 1.17.0`);
+}
+
+async function checkQuest2WebXrPhase1(vite) {
+  console.log('\nQuest 2 WebXR Phase 1: Stereo LOD, Parented-Rig Culling, Shadow Taps, Volume Plume Cap & XR Lifecycle');
+  const THREE = await import('three');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { VisibilitySet, detailLevels } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+  const { buildHarHabayisLife } = await vite.ssrLoadModule('/src/builders/harHabayisLife.ts');
+  const { createVolumePlume, setVolumePlumeQuality, setVolumePlumeVr, VOLUME_PLUME_STEPS } = await vite.ssrLoadModule('/src/materials/volumePlume.ts');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Stereo projection matrix overrides desktop camera.fov for LOD error calculation.
+  const scene = new THREE.Scene();
+  const stub = { shadowMap: { render: () => {}, autoUpdate: true, needsUpdate: true } };
+  const vis = new VisibilitySet(scene, stub);
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshBasicMaterial();
+  const lod0 = new THREE.Mesh(geo, mat);
+  const lod1 = new THREE.Mesh(geo, mat);
+  const item = detailLevels([lod0, lod1], [0, 0.08]);
+  item.position.set(0, 5, 0);
+  const root = new THREE.Group();
+  root.add(item);
+  scene.add(root);
+  vis.add(root);
+  const sun = new THREE.Vector3(0.4, 0.8, 0.4).normalize();
+  const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 1000);
+  cam.position.set(0, 5, 50);
+  cam.lookAt(0, 5, 0);
+  cam.updateMatrixWorld();
+  cam.updateProjectionMatrix();
+  vis.update(cam, sun, 0.05, 1000);
+  assert.equal(lod0.layers.mask, 1, 'Desktop 42° FOV at 50 m must keep lod0');
+  assert.equal(lod1.layers.mask, 0, 'Desktop 42° FOV at 50 m must hide lod1');
+  // Override vertical projection scale to 1.0 (~90° Quest 2 vertical FOV) while leaving camera.fov at 42°.
+  cam.projectionMatrix.elements[5] = 1.0;
+  vis.update(cam, sun, 0.05, 1000);
+  assert.equal(lod0.layers.mask, 0, 'Stereo 90° projection at 50 m must drop lod0');
+  assert.equal(lod1.layers.mask, 1, 'Stereo 90° projection at 50 m must select lod1');
+  vis.remove(root);
+  scene.remove(root);
+  geo.dispose();
+  mat.dispose();
+  console.log('  PASS  VisibilitySet derives LOD pixel error from projectionMatrix[5] for stereo XR');
+
+  // 2. Har HaBayis crowd updateForView uses world-space position of parented VR rig cameras.
+  const base = new THREE.MeshStandardMaterial();
+  base.userData.tileMeters = [1, 1];
+  const life = buildHarHabayisLife({ avneiShish: base, jerusalemLimestone: base, pureGold: base, lebanonCedar: base, corinthianBronze: base });
+  const crowdScene = new THREE.Scene();
+  crowdScene.add(life.group);
+  const robe = life.group.getObjectByName('har-habayis: robe');
+  assert.ok(robe && robe.count > 0, 'Expected har-habayis: robe crowd');
+  const rig = new THREE.Group();
+  const rigCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.35, 2000);
+  rig.position.set(0, 500, 0);
+  rigCam.position.set(0, 0, 0);
+  rigCam.lookAt(0, 100, 0);
+  rig.add(rigCam);
+  crowdScene.add(rig);
+  rig.updateMatrixWorld(true);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(rigCam.projectionMatrix, rigCam.matrixWorldInverse),
+  );
+  life.updateForView(1, frustum, rigCam, 360);
+  assert.equal(robe.count, 0, 'Parented VR rig camera far above mount looking away must cull crowd');
+  // Place rig outside the East Wall (looking west at origin): world-space wall occlusion must run cleanly without crashing.
+  rig.position.set(160, 4, 0);
+  rigCam.lookAt(-100, 0, 0);
+  rig.updateMatrixWorld(true);
+  frustum.setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(rigCam.projectionMatrix, rigCam.matrixWorldInverse),
+  );
+  life.updateForView(1, frustum, rigCam, 720);
+  assert.ok(robe.count >= 0);
+  // Check local origin (0,0,0) vs parented rig inside Har HaBayis looking south across crowds.
+  rig.position.set(160 * AMAH, 6 * AMAH, -20 * AMAH);
+  rigCam.lookAt(0, -1, 1);
+  rig.updateMatrixWorld(true);
+  frustum.setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(rigCam.projectionMatrix, rigCam.matrixWorldInverse),
+  );
+  life.updateForView(1, frustum, rigCam, 1440);
+  const seenInside = robe.count;
+  assert.ok(seenInside > 0, `Expected parented VR rig inside mount to render visible crowd, got ${seenInside}`);
+  life.dispose();
+  base.dispose();
+  console.log('  PASS  harHabayisLife.updateForView tracks world position for parented VR rigs');
+
+  // 3. VolumePlume raymarch steps cap at <= 10 during VR and restore afterwards.
+  setVolumePlumeVr(false);
+  setVolumePlumeQuality('high');
+  const plume = createVolumePlume({ mode: 'fire_column', size: [2, 4, 2] });
+  try {
+    assert.equal(plume.material.uniforms.uSteps.value, VOLUME_PLUME_STEPS.high);
+    setVolumePlumeVr(true);
+    assert.equal(plume.material.uniforms.uSteps.value, 10);
+    plume.setQuality('low');
+    assert.equal(plume.material.uniforms.uSteps.value, 10);
+    setVolumePlumeVr(false);
+    assert.equal(plume.material.uniforms.uSteps.value, VOLUME_PLUME_STEPS.high);
+    setVolumePlumeQuality('low');
+    setVolumePlumeVr(true);
+    assert.equal(plume.material.uniforms.uSteps.value, 10);
+    setVolumePlumeVr(false);
+    assert.equal(plume.material.uniforms.uSteps.value, VOLUME_PLUME_STEPS.low);
+  } finally {
+    setVolumePlumeVr(false);
+    setVolumePlumeQuality('medium');
+    plume.dispose();
+  }
+  console.log('  PASS  volumePlume caps raymarch steps at 10 in VR and restores tier steps on exit');
+
+  // 4. Source & invariant assertions across main.ts, scene.ts, flythrough.ts, vrController.ts.
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('/OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent)'),
+    'main.ts detectInitialQuality must detect standalone VR headsets');
+  assert.ok(mainSrc.includes('engine.setVrPresenting(active)') && mainSrc.includes('setVolumePlumeVr(active)'),
+    'main.ts onSessionChange must wire engine.setVrPresenting and setVolumePlumeVr');
+  assert.ok(mainSrc.includes('engine.syncXrCamera()') && mainSrc.includes('film.syncVrSurroundings(vrHeadPos)'),
+    'main.ts VR loop must sync XR camera early and drive Sanctuary interior surroundings');
+
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('shadowMapSize.x <= 1024.5 || shadowRadius < 1.25') && sceneSrc.includes('vogelDiskSample( sIdx, 4, phi )'),
+    'scene.ts must use 4-tap rotated Vogel-disk PCF on low/VR shadow maps');
+  assert.ok(/usesNearShadow\(\)[\s\S]*?!this\.renderer\.xr\.isPresenting/.test(sceneSrc),
+    'scene.ts usesNearShadow must be disabled during stereo XR');
+  assert.ok(sceneSrc.includes('setVrPresenting(active: boolean): void') && sceneSrc.includes('this.activeViewportHeight(true)'),
+    'scene.ts must shed composer targets in setVrPresenting and pass active XR eye height to updateForView');
+
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(flySrc.includes('syncVrSurroundings(worldPos: THREE.Vector3Like): void')
+    && flySrc.includes('this.engine.camera.getWorldPosition(this.tunnelProbe)'),
+    'flythrough.ts must expose syncVrSurroundings and world-space XR isCameraInTunnel');
+
+  const vrSrc = read('src/engine/vrController.ts');
+  assert.ok(vrSrc.includes("'layers'") && vrSrc.includes('const VR_SCALE_MIN = 0.65;')
+    && vrSrc.includes('standaloneHeadset() ? 0.85 : VR_SCALE_MAX'),
+    'vrController.ts must request layers, lower VR_SCALE_MIN to 0.65, and start standalone headsets at 0.85');
+  assert.ok(vrSrc.includes("id: 'opt_foveation'") && vrSrc.includes("'ultra_low'"),
+    'vrController.ts options tab must expose foveation and ultra_low quality');
+  checkInlineHeLiterals(path.join(ROOT, 'src/engine/vrController.ts'));
+  console.log('  PASS  Quest 2 WebXR Phase 1 source & bilingual invariants verified');
 }
 
 main().catch((err) => {
