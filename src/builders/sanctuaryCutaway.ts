@@ -21,6 +21,7 @@ import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import { evenHashtiyahDxFor } from '../data/sequencesMeta';
 import type { ShittahOptions } from '../data/shittos';
+import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
 import { AMAH_TRAKSIN } from '../cinematic/flythrough';
 import type { Lang } from '../data/i18n';
 
@@ -39,6 +40,7 @@ export interface SanctuaryCutawayController {
   setEvenHashtiyah?(reading: ShittahOptions['evenHashtiyah']): void;
   setHudHidden?(hidden: boolean): void;
   setLanguage(lang: Lang): void;
+  setAmahStandard(id: AmahStandardId): void;
   getCutawayCamera(era: TempleEraId): { pos: Vec3; target: Vec3; fov: number };
   update(elapsed: number): void;
   dispose(): void;
@@ -270,8 +272,12 @@ const ENTRIES: readonly {
   },
 ];
 
-function svgAmahTraksin(lang: Lang): string {
+const fmtCm = (v: number): string => String(Math.round(v * 10) / 10);
+
+function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = lang === 'he';
+  const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
+  const etzba3Cm = fmtCm((AMAH_STANDARDS[amahStandard].meters * 100 * 3) / 24);
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? 'תרשים אמה טרקסין מול פרוכת אחת' : 'Amah Traksin plan comparison'}">
     <defs>
       <marker id="tbGoldArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
@@ -304,9 +310,9 @@ function svgAmahTraksin(lang: Lang): string {
     <rect x="236" y="84" width="20" height="22" rx="4" fill="rgba(220,204,175,0.42)" stroke="#f3c96b" stroke-width="1.3"/>
     <!-- Glowing Z-Path -->
     <path d="M 384 95 L 334 136 L 304 136 L 304 54 L 274 54 L 258 88" fill="none" stroke="#f3c96b" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#tbGoldArr)"/>
-    <text x="246" y="121" text-anchor="middle" fill="#f0e4cc" font-size="9.5">${isHe ? 'אבן השתייה (6 ס״מ)' : 'Even HaShtiyah (6 cm)'}</text>
+    <text x="246" y="121" text-anchor="middle" fill="#f0e4cc" font-size="9.5">${isHe ? `אבן השתייה (<tspan direction="ltr">${etzba3Cm}</tspan> ס״מ)` : `Even HaShtiyah (${etzba3Cm} cm)`}</text>
     <text x="364" y="68" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'היכל' : 'Heichal'}</text>
-    <text x="304" y="168" text-anchor="middle" fill="#f3c96b" font-size="9.5">${isHe ? 'דרום ← אמה (48 ס״מ) ← צפון' : 'South → 1 amah (48 cm) → North'}</text>
+    <text x="304" y="168" text-anchor="middle" fill="#f3c96b" font-size="9.5">${isHe ? `דרום ← אמה (<tspan direction="ltr">${amahCm}</tspan> ס״מ) ← צפון` : `South → 1 amah (${amahCm} cm) → North`}</text>
   </svg>`;
 }
 
@@ -557,6 +563,7 @@ export function createSanctuaryCutaway(
   let active = false;
   let hudHidden = false;
   let currentLang: Lang = 'en';
+  let currentAmah: AmahStandardId = 'rav_chaim_naeh';
   let currentTab: CutawayTab = 'traksin';
   let returnFocus: HTMLElement | null = null;
   let disposed = false;
@@ -664,11 +671,13 @@ export function createSanctuaryCutaway(
       `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${currentTab === id}">${isHe ? he : en}</button>`;
     let body = '';
     if (currentTab === 'traksin') {
+      const amahCm = fmtCm(AMAH_STANDARDS[currentAmah].meters * 100);
+      const etzba3Cm = fmtCm((AMAH_STANDARDS[currentAmah].meters * 100 * 3) / 24);
       body = `
-        ${svgAmahTraksin(currentLang)}
+        ${svgAmahTraksin(currentLang, currentAmah)}
         <p class="cutaway-note">${isHe
-          ? 'בבית שני עמדו שתי פרוכות במרחק אמה אחת (48 ס״מ — אמה טרקסין): החיצונה פרופה בדרום והפנימית בצפון. הכהן הגדול צעד ביניהן צפונה עד אבן השתייה (3 אצבעות — 6 ס״מ).'
-          : 'In Bayis Sheni, two curtains stood 1 amah (48 cm — Amah Traksin) apart: the outer folded back at the south and the inner at the north. The Kohen Gadol walked north along the narrow stone corridor to the 3-etzba (6 cm) Even HaShtiyah.'}</p>`;
+          ? `בבית שני עמדו שתי פרוכות במרחק אמה אחת (<span dir="ltr">${amahCm}</span> ס״מ — אמה טרקסין): החיצונה פרופה בדרום והפנימית בצפון. הכהן הגדול צעד ביניהן צפונה עד אבן השתייה (<span dir="ltr">3</span> אצבעות — <span dir="ltr">${etzba3Cm}</span> ס״מ).`
+          : `In Bayis Sheni, two curtains stood 1 amah (${amahCm} cm — Amah Traksin) apart: the outer folded back at the south and the inner at the north. The Kohen Gadol walked north along the narrow stone corridor to the 3-etzba (${etzba3Cm} cm) Even HaShtiyah.`}</p>`;
     } else if (currentTab === 'entries') {
       body = `<div class="cutaway-entries">
         ${ENTRIES.map((e) => `
@@ -812,6 +821,11 @@ export function createSanctuaryCutaway(
     setLanguage(lang) {
       if (currentLang === lang) return;
       currentLang = lang;
+      if (active) renderCard();
+    },
+    setAmahStandard(id) {
+      if (currentAmah === id) return;
+      currentAmah = id;
       if (active) renderCard();
     },
     getCutawayCamera(era) {

@@ -3574,8 +3574,8 @@ async function checkPass38(vite) {
     'src/ui/keilimInspectorUi.ts must render inline CHEVRON_SVG instead of Unicode triangle glyphs');
   assert.ok(kiUiSrc.includes('function formatMeasure(')
     && kiUiSrc.includes('<span dir="ltr">${tuple}</span>')
-    && kiUiSrc.includes('${formatMeasure(part.measure[lang])}')
-    && kiUiSrc.includes('${formatMeasure(kli.measure[lang])}'),
+    && kiUiSrc.includes('${formatMeasure(part.measure[lang], lang, amahStandard, isArchaeology)}')
+    && kiUiSrc.includes('${formatMeasure(kli.measure[lang], lang, amahStandard, isArchaeology, true)}'),
     'src/ui/keilimInspectorUi.ts must wrap × dimension tuples in <span dir="ltr"> via formatMeasure()');
   console.log('  PASS  keilimInspectorUi.ts CHEVRON_SVG & formatMeasure(dir="ltr") verified');
 
@@ -3985,7 +3985,7 @@ async function checkPass41(vite) {
   const erasSrc = read('src/builders/templeEras.ts');
   const shittahSrc = read('src/builders/shittahVisuals.ts');
   assert.ok(
-    erasSrc.includes('const jambHigh = Math.min(high, tall);')
+    erasSrc.includes("const jambHigh = Math.min(high, top === 'cutaway' ? tall + 0.35 : tall);")
     && erasSrc.includes("if (top !== 'cutaway') jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);"),
     "templeEras.ts must clamp cutaway doorjambs and omit floating lintel when top === 'cutaway'"
   );
@@ -4023,6 +4023,171 @@ async function checkPass41(vite) {
     'harHabayisLife.ts sanhedrin() must clear the Lishkas HaGazis inner doorway for both wall and across layouts'
   );
   console.log('  PASS  Lishkas HaGazis inner doorway clearance verified');
+
+  // 6. Safari 3e8c280 guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  Safari 3e8c280 guards intact');
+}
+
+async function checkPass42(vite) {
+  console.log('\nPass #42 Gazis Cutaway/Jambs, Beis HaTevilah Brackets, Ta’im Deck, wash-east, Sovev Clearance & 57.6 cm Amah Cutaway/Keilim');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeEras.ts: gazis(), beisHaTevilah(), sheniChambers(), chamber(), buildSheni() wash-east
+  const erasSrc = read('src/builders/templeEras.ts');
+  const gazisSrc = functionSource(erasSrc, 'gazis');
+  assert.ok(
+    gazisSrc.includes('for (const [a, b] of [[x0 + t, inner - 2.7], [inner + 2.7, x1 - t]] as const)')
+    && gazisSrc.includes('for (const e of signs) box(m.shish, inner + e * 2.34 - 0.36, inner + e * 2.34 + 0.36, floor, floor + 3.35, -deep - 0.22, -deep + t - 0.03);')
+    && !gazisSrc.includes('box(m.shish, inner - 3, inner + 3,')
+    && gazisSrc.includes('for (const e of signs) box(m.shish, outer + e * 2.34 - 0.36, outer + e * 2.34 + 0.36, floor, floor + 9, deep - t + 0.03, deep + 0.22);')
+    && gazisSrc.includes('box(m.shish, outer - 3, outer + 3, floor + 8.98, floor + 9.7, deep - t + 0.03, deep + 0.22);'),
+    'templeEras.ts gazis() must clamp inner cutaway jambs to floor + 3.35, omit floating inner lintel, stop inner coping at inner ± 2.7, and inset jamb back-faces by 0.03'
+  );
+  const tevilahSrc = functionSource(erasSrc, 'beisHaTevilah');
+  assert.ok(
+    tevilahSrc.includes('y - 2.25, y - 1'),
+    'templeEras.ts beisHaTevilah() brackets must extend down to y - 2.25'
+  );
+  const sheniChambersSrc = functionSource(erasSrc, 'sheniChambers');
+  assert.ok(
+    sheniChambersSrc.includes('k.slab(m.cedar, -150.2, -73, top - 0.35, top, ya, yb);'),
+    "templeEras.ts sheniChambers() must inset Rambam nested Ta'im cedar deck to -150.2"
+  );
+  const chamberSrc = functionSource(erasSrc, 'chamber');
+  assert.ok(
+    chamberSrc.includes("else side(mat, face, -s, t, y0 + tall, y0 + tall + 0.35, tall < 9 ? [{ a: c - 2.7, b: c + 2.7, y0, y1: y0 + high }] : []);")
+    && chamberSrc.includes("const jambHigh = Math.min(high, top === 'cutaway' ? tall + 0.35 : tall);"),
+    'templeEras.ts chamber() must widen cutaway coping hole to c ± 2.7 and set cutaway jambHigh to tall + 0.35'
+  );
+  const buildSheniSrc = functionSource(erasSrc, 'buildSheni');
+  assert.ok(
+    buildSheniSrc.includes("w.person('wash-east', [kx, court, kz - 3.1], SOUTH);"),
+    "templeEras.ts buildSheni() must place 'wash-east' north of Kiyor at [kx, court, kz - 3.1]"
+  );
+  console.log('  PASS  templeEras.ts gazis, beisHaTevilah, Ta’im deck, chamber & wash-east verified');
+
+  // 2. korbanosStage.ts: stone altar walkAt() offset 14.72 & korban_haof SE Kohen clearance/yaw
+  const korbanosSrc = read('src/builders/korbanosStage.ts');
+  assert.ok(
+    korbanosSrc.includes('if (s.stone) return [s.ax + sx * (14.72 + out), s.sovevY as number, sz * (14.72 + out)]'),
+    'korbanosStage.ts walkAt() must set stone altar offset to 14.72'
+  );
+  const haofSrc = functionSource(korbanosSrc, 'buildHaof');
+  assert.ok(
+    haofSrc.includes('s.ax + s.upperHalf + 0.56, s.sovevY as number, s.upperHalf - 0.82')
+    && haofSrc.includes('const seYawW = s.stone ? -Math.PI / 2 + 0.96 : -Math.PI / 2'),
+    'korbanosStage.ts buildHaof() must seat feet solidly on the Sovev ledge (upperHalf + 0.56) and rotate the SE Kohen yaw clear of the wall'
+  );
+  const karnosSrc = functionSource(korbanosSrc, 'buildKarnos');
+  assert.ok(
+    karnosSrc.includes('const out = s.stone ? 0.14 : 0')
+    && karnosSrc.includes('const faceHorn = (k: number): number =>'),
+    'korbanosStage.ts buildKarnos() must nudge the Sovev Kohen slightly outward and face toward the horn'
+  );
+  console.log('  PASS  korbanosStage.ts Sovev 14.72 offset & korban_haof SE clearance verified');
+
+  // 3. sanctuaryCutaway.ts: setAmahStandard dynamic 48/57.6 & 6/7.2 with 0 Latin in Hebrew
+  const cutawaySrc = read('src/builders/sanctuaryCutaway.ts');
+  assert.ok(
+    cutawaySrc.includes('setAmahStandard(id: AmahStandardId): void;')
+    && cutawaySrc.includes('setAmahStandard(id) {')
+    && cutawaySrc.includes('AMAH_STANDARDS[amahStandard].meters * 100')
+    && cutawaySrc.includes('svgAmahTraksin(currentLang, currentAmah)'),
+    'sanctuaryCutaway.ts must export and implement setAmahStandard updating SVG and note dynamically'
+  );
+  const { AMAH_STANDARDS, BASE_AMAH_METERS } = await vite.ssrLoadModule('/src/data/units.ts');
+  const fmtCm = (v) => String(Math.round(v * 10) / 10);
+  assert.strictEqual(fmtCm(AMAH_STANDARDS.rav_chaim_naeh.meters * 100), '48');
+  assert.strictEqual(fmtCm((AMAH_STANDARDS.rav_chaim_naeh.meters * 100 * 3) / 24), '6');
+  assert.strictEqual(fmtCm(AMAH_STANDARDS.chazon_ish.meters * 100), '57.6');
+  assert.strictEqual(fmtCm((AMAH_STANDARDS.chazon_ish.meters * 100 * 3) / 24), '7.2');
+  const heCutawayNote = cutawaySrc.match(/currentTab === 'traksin'[\s\S]*?isHe\s*\?\s*`([^`]+)`/);
+  assert.ok(heCutawayNote, 'Could not locate Hebrew traksin note template in sanctuaryCutaway.ts');
+  const renderedHeNote = heCutawayNote[1]
+    .replace(/\$\{amahCm\}/g, '57.6')
+    .replace(/\$\{etzba3Cm\}/g, '7.2')
+    .replace(/<[^>]+>/g, '');
+  assert.ok(!/[A-Za-z]/.test(renderedHeNote), `Hebrew traksin note must have 0 Latin chars, got: ${renderedHeNote}`);
+  const svgFnSrc = functionSource(cutawaySrc, 'svgAmahTraksin');
+  const heSvgMatches = [...svgFnSrc.matchAll(/isHe \? (`[^`]*`|'[^']*')/g)];
+  assert.ok(heSvgMatches.length >= 2, 'Expected Hebrew SVG text entries in svgAmahTraksin');
+  for (const m of heSvgMatches) {
+    const cleaned = m[1].slice(1, -1)
+      .replace(/\$\{amahCm\}/g, '57.6')
+      .replace(/\$\{etzba3Cm\}/g, '7.2')
+      .replace(/<[^>]+>/g, '');
+    assert.ok(!/[A-Za-z]/.test(cleaned), `Hebrew svgAmahTraksin text must have 0 Latin chars, got: ${cleaned}`);
+  }
+  console.log('  PASS  sanctuaryCutaway.ts setAmahStandard (48/57.6 & 6/7.2, 0 Latin in Hebrew) verified');
+
+  // 4. keilimInspectorUi.ts: setAmahStandard rescales Torah amah vessels & preserves archaeology artifacts
+  const keilimUiSrc = read('src/ui/keilimInspectorUi.ts');
+  assert.ok(
+    keilimUiSrc.includes('setAmahStandard(id: AmahStandardId): void;')
+    && keilimUiSrc.includes('setAmahStandard(nextAmah) {')
+    && keilimUiSrc.includes('const isArchaeology = category.id === \'archaeology\';')
+    && keilimUiSrc.includes('formatMeasure(kli.measure[lang], lang, amahStandard, isArchaeology, true)'),
+    'keilimInspectorUi.ts must implement setAmahStandard and pass isArchaeology to formatMeasure'
+  );
+  const fmtMeasureMatch = keilimUiSrc.match(/const HALACHIC_MEASURE_RE =[\s\S]*?\nfunction formatMeasure\([\s\S]*?\n\}/);
+  assert.ok(fmtMeasureMatch, 'Could not locate formatMeasure() in src/ui/keilimInspectorUi.ts');
+  const halachicReMatch = keilimUiSrc.match(/const HALACHIC_MEASURE_RE = (\/.*\/[a-z]*);/);
+  const metricReMatch = keilimUiSrc.match(/const METRIC_TUPLE_RE = (\/.*\/[a-z]*);/);
+  assert.ok(halachicReMatch && metricReMatch, 'Could not locate measure regexes in keilimInspectorUi.ts');
+  const HALACHIC_MEASURE_RE = eval(halachicReMatch[1]);
+  const METRIC_TUPLE_RE = eval(metricReMatch[1]);
+  const runFmt = (s, lang, id, isArchaeology, appendScaleTag = false) => {
+    const factor = AMAH_STANDARDS[id].meters / BASE_AMAH_METERS;
+    let didScale = false;
+    const text = !isArchaeology && factor !== 1 && HALACHIC_MEASURE_RE.test(s)
+      ? s.replace(METRIC_TUPLE_RE, (_match, nums, space, unit) => {
+          didScale = true;
+          const p = unit === 'm' || unit === 'מ׳' ? 100 : 10;
+          const scaledNums = nums.replace(/\d+(?:\.\d+)?/g, (n) => String(Math.round(Number(n) * factor * p) / p));
+          return `${scaledNums}${space}${unit}`;
+        })
+      : s;
+    if (appendScaleTag && didScale && id === 'chazon_ish') {
+      const amahCm = String(Math.round(AMAH_STANDARDS[id].meters * 1000) / 10);
+      return lang === 'he' ? `${text} · חזון איש ${amahCm} ס״מ` : `${text} · Chazon Ish ${amahCm} cm`;
+    }
+    return text;
+  };
+  const aronHe = '2.5 × 1.5 × 1.5 אמות · 120 × 72 × 72 ס״מ (קנה מידה מלא)';
+  const aronChazonHe = runFmt(aronHe, 'he', 'chazon_ish', false, true);
+  assert.ok(aronChazonHe.includes('144 × 86.4 × 86.4 ס״מ') && aronChazonHe.includes('חזון איש 57.6 ס״מ'),
+    `Expected Aron HaBris Hebrew Chazon Ish scaling, got: ${aronChazonHe}`);
+  assert.ok(!/[A-Za-z]/.test(aronChazonHe), `Aron HaBris Hebrew Chazon Ish pill must have 0 Latin chars, got: ${aronChazonHe}`);
+  const aronEn = '2½ × 1½ × 1½ amos · 120 × 72 × 72 cm (1:1 scale)';
+  assert.ok(runFmt(aronEn, 'en', 'chazon_ish', false, true).includes('144 × 86.4 × 86.4 cm'));
+  const soregHe = 'שבע שורות ביוונית · שבר 1935 במידות 49 × 31 × 27 ס״מ';
+  assert.strictEqual(runFmt(soregHe, 'he', 'chazon_ish', true, true), soregHe,
+    'Archaeology artifact (soreg_warning_stone) must NEVER be rescaled under chazon_ish');
+  const soregEn = 'Seven lines of Greek · 1935 fragment 49 × 31 × 27 cm';
+  assert.strictEqual(runFmt(soregEn, 'en', 'chazon_ish', true, true), soregEn,
+    'Archaeology artifact (EN) must NEVER be rescaled under chazon_ish');
+  console.log('  PASS  keilimInspectorUi.ts setAmahStandard (120×72×72 → 144×86.4×86.4, archaeology untouched) verified');
+
+  // 5. main.ts wires cutaway?.setAmahStandard and keilimUi?.setAmahStandard in scaleTo() and lazy init
+  const mainSrc = read('src/main.ts');
+  const scaleToMatch = mainSrc.match(/const scaleTo = \(id: AmahStandardId\): void => \{([\s\S]*?)\n  \};/);
+  assert.ok(scaleToMatch, 'Could not locate scaleTo() in src/main.ts');
+  assert.ok(
+    scaleToMatch[1].includes('cutaway?.setAmahStandard(id);')
+    && scaleToMatch[1].includes('keilimUi?.setAmahStandard(id);'),
+    'main.ts scaleTo() must call cutaway?.setAmahStandard(id) and keilimUi?.setAmahStandard(id)'
+  );
+  assert.ok(
+    mainSrc.includes('cutaway.setAmahStandard(shittah.amahStandard);')
+    && mainSrc.includes('ctrl.setAmahStandard(shittah.amahStandard);')
+    && mainSrc.includes('keilimUi.setAmahStandard(shittah.amahStandard);'),
+    'main.ts lazy init paths must propagate shittah.amahStandard to cutaway and keilimUi'
+  );
+  console.log('  PASS  main.ts cutaway/keilimUi amahStandard wiring verified');
 
   // 6. Safari 3e8c280 guards intact
   const sceneSrc = read('src/engine/scene.ts');
@@ -5173,6 +5338,7 @@ async function main() {
     await checkPass39(vite);
     await checkPass40(vite);
     await checkPass41(vite);
+    await checkPass42(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

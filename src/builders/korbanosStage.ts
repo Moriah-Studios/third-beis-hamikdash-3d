@@ -106,7 +106,7 @@ interface Site {
  */
 const walkAt = (s: Site, c: Corner, out = 0): P3 => {
   const [sx, sz] = SIGN[c]
-  if (s.stone) return [s.ax + sx * (14.5 + out), s.sovevY as number, sz * (14.5 + out)]
+  if (s.stone) return [s.ax + sx * (14.72 + out), s.sovevY as number, sz * (14.72 + out)]
   if (s.era === 'bayis_rishon') return [s.ax + sx * (s.hornC - 0.9 + out), s.topY, sz * (s.hornC - 0.9 + out)]
   return [s.ax + sx * (s.half + 1.0 + out), s.base, sz * (s.half + 1.0 + out)]
 }
@@ -1324,17 +1324,29 @@ function buildKarnos(c: Ctx): void {
     const at = walkAt(s, corner)
     if (!s.stone && s.era !== 'bayis_rishon') return m3(at)
     const from = walkAt(s, DERECH_YAMIN[(k + 3) % 4]!)
-    const len = Math.hypot(at[0] - from[0], at[2] - from[2])
+    const dx = at[0] - from[0]
+    const dz = at[2] - from[2]
+    const len = Math.hypot(dx, dz)
     const back = 2.4 / len
-    return m3([at[0] - (at[0] - from[0]) * back, at[1], at[2] - (at[2] - from[2]) * back])
+    // Nudge slightly outward on the 5/6-amah Sovev ledge (14.72 -> 14.86) so both shoulders & Mizrak clear the upper wall while feet stay solidly on stone (< 15.167).
+    const out = s.stone ? 0.14 : 0
+    const nx = -dz / len
+    const nz = dx / len
+    return m3([at[0] - dx * back + nx * out, at[1], at[2] - dz * back + nz * out])
   })
-  const inward = (corner: Corner): number => { const [sx, sz] = SIGN[corner]; return Math.atan2(-sx, -sz) }
+  // Face along the Sovev toward the active horn (derech yamin) so the Kohen's right arm & Mizrak face the horn and clear the upper masonry.
+  const faceHorn = (k: number): number => {
+    if (!s.stone) { const [sx, sz] = SIGN[DERECH_YAMIN[k]!]; return Math.atan2(-sx, -sz) }
+    const at = walkAt(s, DERECH_YAMIN[k]!)
+    const from = walkAt(s, DERECH_YAMIN[(k + 3) % 4]!)
+    return Math.atan2(at[0] - from[0], at[2] - from[2])
+  }
   const walker = person(c, {
-    at: pts[0]!, yaw: inward('SE'), kohen: true,
+    at: pts[0]!, yaw: faceHorn(0), kohen: true,
     // The right finger dips into the Mizrak that the left hand holds before him, at the height of his belt, not raised to the face.
-    handR: pts[0]!.clone().add(new THREE.Vector3(0.1, 1.22, 0.3).applyAxisAngle(_u, inward('SE'))),
-    handL: pts[0]!.clone().add(new THREE.Vector3(0.24, 1.0, 0.26).applyAxisAngle(_u, inward('SE'))),
-    carry: (b) => mizrak(c, b, new THREE.Vector3(0.2, 1.0, 0.28), { tilt: -0.2, blood: true }),
+    handR: pts[0]!.clone().add(new THREE.Vector3(-0.08, 1.22, 0.30).applyAxisAngle(_u, faceHorn(0))),
+    handL: pts[0]!.clone().add(new THREE.Vector3(0.08, 1.0, 0.28).applyAxisAngle(_u, faceHorn(0))),
+    carry: (b) => mizrak(c, b, new THREE.Vector3(0.04, 1.0, 0.30), { tilt: -0.2, blood: true }),
   }, f.realistic.g)
   // The dab of crimson on the upper outer face of each horn, as wide as the horn is there, so that it shows from the stage camera. The stone
   // horns are square; the horns of the tent and of the first House taper, so the dab sits on the narrower, higher surface of the cone.
@@ -1366,8 +1378,8 @@ function buildKarnos(c: Ctx): void {
     const to = pts[k]!
     const move = k === 0 ? 1 : smoothstep(local, 0, 1.3)
     walker.group.position.lerpVectors(from, to, move)
-    // On the corner he turns to face the altar, and between corners along the Sovev.
-    walker.group.rotation.y = inward(DERECH_YAMIN[k]!)
+    // Along the Sovev he faces toward the active horn (derech yamin), clearing the upper masonry.
+    walker.group.rotation.y = faceHorn(k)
     DERECH_YAMIN.forEach((_corner, i) => {
       for (const j of [0, 1]) {
         const d = dabs[i * 2 + j]!
@@ -1772,9 +1784,9 @@ function buildHaof(c: Ctx): void {
   // Olas HaOf: above the red line, at the south-eastern corner, from the Sovev. Chatas HaOf: below, at the south-western corner, from the floor.
   // Each Kohen holds the bird snugly between both palms before him, at chest height.
   const se = s.stone
-    ? m3([s.ax + s.upperHalf + 0.40, s.sovevY as number, s.upperHalf - 0.82])
+    ? m3([s.ax + s.upperHalf + 0.56, s.sovevY as number, s.upperHalf - 0.82])
     : m3(walkAt(s, 'SE'))
-  const seYawW = s.stone ? -Math.PI / 2 - 0.24 : -Math.PI / 2
+  const seYawW = s.stone ? -Math.PI / 2 + 0.96 : -Math.PI / 2
   const seFwd = new THREE.Vector3(Math.sin(seYawW), 0, Math.cos(seYawW))
   const seSide = new THREE.Vector3(Math.cos(seYawW), 0, -Math.sin(seYawW))
   const seHand = se.clone().addScaledVector(seFwd, 0.40).add(new THREE.Vector3(0, 1.38, 0))

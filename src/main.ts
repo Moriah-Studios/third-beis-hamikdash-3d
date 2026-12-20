@@ -1798,6 +1798,7 @@ async function boot(): Promise<Temple> {
         },
       });
       cutaway.setLanguage(lang);
+      cutaway.setAmahStandard(shittah.amahStandard);
       cutaway.setHudHidden?.(hud.mode === 'hidden');
       addOverlay(cutaway.group);
       engine.addAnimated(cutaway);
@@ -1805,6 +1806,7 @@ async function boot(): Promise<Temple> {
     },
     (ctrl) => {
       ctrl.setLanguage(lang);
+      ctrl.setAmahStandard(shittah.amahStandard);
       ctrl.setHudHidden?.(hud.mode === 'hidden');
       ctrl.setActive(cutawayOn, era, [temples], shittah.evenHashtiyah);
       engine.visibility.invalidateShadows();
@@ -2003,6 +2005,8 @@ async function boot(): Promise<Temple> {
     // and measuring again at the base scale keeps their room bits exact.
     if (scale === 1) remeasure();
     film.setAmahStandard(id);
+    cutaway?.setAmahStandard(id);
+    keilimUi?.setAmahStandard(id);
     engine.visibility.invalidateShadows();
   };
 
@@ -2979,6 +2983,7 @@ async function boot(): Promise<Temple> {
       const initialState = loadVessel(id, true, initialExplode, true);
       if (initialState) {
         keilimUi.setLanguage(lang);
+        keilimUi.setAmahStandard(shittah.amahStandard);
         keilimUi.open(initialState, initialExplode);
         if (initialExplode > 0 && deterministic) {
           // Immediately settle explode for deterministic captures

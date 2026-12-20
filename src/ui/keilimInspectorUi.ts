@@ -14,6 +14,7 @@
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
  */
 import type { Lang } from '../data/i18n';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, type AmahStandardId } from '../data/units';
 import {
   INSPECTABLE_KEILIM,
   KLI_CATEGORIES,
@@ -29,6 +30,8 @@ export interface KeilimInspectorUiOptions {
   readonly parent?: HTMLElement;
   /** Initial UI language (`'en'` or `'he'`). Defaults to `'en'`. */
   readonly initialLang?: Lang;
+  /** Initial halachic amah standard. Defaults to `'rav_chaim_naeh'` (48 cm). */
+  readonly initialAmahStandard?: AmahStandardId;
   onSelectKli(id: InspectableKliId): void;
   onExplodeChange(value: number): void;
   onCutawayChange(axis: CutawayAxis, pos: number, flip: boolean): void;
@@ -45,6 +48,7 @@ export interface KeilimInspectorUi {
   setKli(state: KliInspectionState): void;
   setSelectedPart(partId: string | null): void;
   setLanguage(lang: Lang): void;
+  setAmahStandard(id: AmahStandardId): void;
   close(): void;
   readonly active: boolean;
   readonly explode: number;
@@ -163,9 +167,44 @@ function esc(s: string): string {
     .replaceAll('"', '&quot;');
 }
 
-/** Wrap numeric `×` dimension tuples (e.g. `2.5 × 1.5 × 1.5`, `120 × 72 × 72`) in `<span dir="ltr">` so RTL never reverses them. */
-function formatMeasure(s: string): string {
-  return esc(s).replace(/[\d½⅓⅔¼¾⅛.,]+(?:\s*×\s*[\d½⅓⅔¼¾⅛.,]+)+/g, (tuple) => `<span dir="ltr">${tuple}</span>`);
+const HALACHIC_MEASURE_RE = /(?:amos|amah|tefach|אמות|אמה|טפח)/i;
+const METRIC_TUPLE_RE = /(\d+(?:\.\d+)?(?:\s*×\s*\d+(?:\.\d+)?)*)(\s*)(cm|ס״מ|מ׳|m)(?![A-Za-z\u0590-\u05FF³²])/g;
+
+function fmtScaled(value: number, factor: number, unit: string): string {
+  const scaled = value * factor;
+  const precision = unit === 'm' || unit === 'מ׳' ? 100 : 10;
+  return String(Math.round(scaled * precision) / precision);
+}
+
+/**
+ * Rescale halachic cm/m dimension tuples for Torah exhibits derived from amos/tefachim
+ * when `amahStandard` differs from Rav Chaim Naeh (48 cm), leaving archaeological artifacts
+ * untouched, and wrap numeric `×` dimension tuples in `<span dir="ltr">` so RTL never reverses them.
+ */
+function formatMeasure(
+  s: string,
+  lang: Lang,
+  amahStandard: AmahStandardId,
+  isArchaeology: boolean,
+  appendScaleTag = false,
+): string {
+  const factor = AMAH_STANDARDS[amahStandard].meters / BASE_AMAH_METERS;
+  let didScale = false;
+  const text = !isArchaeology && factor !== 1 && HALACHIC_MEASURE_RE.test(s)
+    ? s.replace(METRIC_TUPLE_RE, (_match, nums: string, space: string, unit: string) => {
+        didScale = true;
+        const scaledNums = nums.replace(/\d+(?:\.\d+)?/g, (n) => fmtScaled(Number(n), factor, unit));
+        return `${scaledNums}${space}${unit}`;
+      })
+    : s;
+  const formatted = esc(text).replace(/[\d½⅓⅔¼¾⅛.,]+(?:\s*×\s*[\d½⅓⅔¼¾⅛.,]+)+/g, (tuple) => `<span dir="ltr">${tuple}</span>`);
+  if (appendScaleTag && didScale && amahStandard === 'chazon_ish') {
+    const amahCm = String(Math.round(AMAH_STANDARDS[amahStandard].meters * 1000) / 10);
+    return lang === 'he'
+      ? `${formatted} · חזון איש <span dir="ltr">${amahCm}</span> ס״מ`
+      : `${formatted} · Chazon Ish ${amahCm} cm`;
+  }
+  return formatted;
 }
 
 const CHEVRON_SVG = '<svg class="ki-part-chevron-icon" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.25 2.25 8 6l-3.75 3.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -183,6 +222,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   hostParent.appendChild(root);
 
   let lang: Lang = options.initialLang ?? 'en';
+  let amahStandard: AmahStandardId = options.initialAmahStandard ?? 'rav_chaim_naeh';
   let active = false;
   let state: KliInspectionState | null = null;
   let explodeVal = 0;
@@ -256,7 +296,8 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     const { kli, parts } = state;
     const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
-    const t = { ...LABELS[lang], ...(category.id === 'archaeology' ? ARCHAEOLOGY_LABELS[lang] : {}) };
+    const isArchaeology = category.id === 'archaeology';
+    const t = { ...LABELS[lang], ...(isArchaeology ? ARCHAEOLOGY_LABELS[lang] : {}) };
     const isHe = lang === 'he';
     const explodePct = Math.round(explodeVal * 100);
     const slicePct = Math.round(cutawayPos * 100);
@@ -322,7 +363,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
                 ? `<div class="ki-part-body">
                     <div class="ki-part-measure">
                       <span class="ki-part-label">${esc(t.measureLabel)}</span>
-                      <span>${formatMeasure(part.measure[lang])}</span>
+                      <span>${formatMeasure(part.measure[lang], lang, amahStandard, isArchaeology)}</span>
                     </div>
                     <p class="ki-part-detail">${esc(part.detail[lang])}</p>
                     <div class="ki-part-cite">
@@ -342,7 +383,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           <div class="ki-part-banner-info">
             <div class="ki-part-banner-head">
               <strong class="ki-part-banner-name">${esc(selectedPart.name[lang])}</strong>
-              <span class="ki-part-banner-measure">${formatMeasure(selectedPart.measure[lang])}</span>
+              <span class="ki-part-banner-measure">${formatMeasure(selectedPart.measure[lang], lang, amahStandard, isArchaeology)}</span>
             </div>
             <p class="ki-part-banner-note">${esc(selectedPart.detail[lang])}</p>
           </div>
@@ -365,7 +406,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           <div class="ki-title-group">
             <div class="ki-title-row">
               <span class="ki-badge">${esc(t.studioBadge)}</span>
-              <span class="ki-measure-pill">${formatMeasure(kli.measure[lang])}</span>
+              <span class="ki-measure-pill">${formatMeasure(kli.measure[lang], lang, amahStandard, isArchaeology, true)}</span>
             </div>
             <h2 class="ki-title">
               <span class="ki-title-main">${esc(kli.title[lang])}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
@@ -878,6 +919,14 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     setLanguage(nextLang) {
       if (lang === nextLang) return;
       lang = nextLang;
+      if (active) {
+        render();
+        scrollActiveVesselIntoView();
+      }
+    },
+    setAmahStandard(nextAmah) {
+      if (amahStandard === nextAmah) return;
+      amahStandard = nextAmah;
       if (active) {
         render();
         scrollActiveVesselIntoView();
