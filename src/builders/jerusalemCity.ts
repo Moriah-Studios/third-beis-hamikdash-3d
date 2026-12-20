@@ -2172,12 +2172,12 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
         vec2 tbWinF = fract(tbWinScale);
         float tbWinHash = fract(sin(dot(tbWinCell, vec2(127.1, 311.7))) * 43758.5453);
         float tbFloorHash = fract(sin(tbWinCell.y * 91.7 + 17.3) * 14375.3);
-        float tbLit = step(mix(0.87, 0.80, vTowerMix), tbWinHash) * step(0.22, tbFloorHash);
+        float tbLit = step(mix(0.83, 0.80, vTowerMix), tbWinHash) * step(0.22, tbFloorHash);
         float tbDot = smoothstep(0.22, 0.34, tbWinF.y) * (1.0 - smoothstep(0.66, 0.78, tbWinF.y))
           * smoothstep(0.20, 0.32, tbWinF.x) * (1.0 - smoothstep(0.68, 0.80, tbWinF.x));
-        float tbWinDist = smoothstep(90.0, 260.0, vWallDist) * (1.0 - smoothstep(2400.0, 4600.0, vWallDist));
-        float tbWinGain = tbNight * smoothstep(2.5, 9.0, vWallUv.y) * tbWinDist * tbLit * tbDot;
-        gl_FragColor.rgb += vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.65, 1.15, vTowerMix) * (0.65 + 0.35 * tbWinHash);
+        float tbWinDist = smoothstep(70.0, 200.0, vWallDist) * (1.0 - smoothstep(2400.0, 4600.0, vWallDist));
+        float tbWinGain = tbNight * smoothstep(1.8, 5.5, vWallUv.y) * tbWinDist * tbLit * tbDot;
+        gl_FragColor.rgb += vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.82, 1.15, vTowerMix) * (0.65 + 0.35 * tbWinHash);
       #endif`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-wall';

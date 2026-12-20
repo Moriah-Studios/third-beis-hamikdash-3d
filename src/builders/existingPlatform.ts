@@ -106,13 +106,24 @@ function bakePlatformContactAO(geo: THREE.BufferGeometry, floors: readonly numbe
     let k = 1.0;
     const ny = Math.abs(nrm.getY(i));
     if (ny < 0.35) {
+      const x = pos.getX(i);
       const y = pos.getY(i);
+      const z = pos.getZ(i);
       for (const fy of floors) {
         const dy = y - fy;
         if (dy >= -0.08 && dy < height) {
           const s = THREE.MathUtils.smoothstep(Math.max(0, dy), 0, height);
           const shade = minShade + (1.0 - minShade) * s;
           if (shade < k) k = shade;
+        }
+      }
+      // Ground-contact darkening along exterior retaining wall footings & stair flanks meeting the sloped Kidron/Ophel hillside.
+      if (y < -18) {
+        const ty = terrainHeightAt(x + nrm.getX(i) * 0.6, z + nrm.getZ(i) * 0.6);
+        const tdy = y - ty;
+        if (tdy >= -1.2 && tdy < 4.2) {
+          const ts = THREE.MathUtils.smoothstep(Math.max(0, tdy), 0, 4.2);
+          k = Math.min(k, 0.56 + 0.44 * ts);
         }
       }
       // Subtle corner-edge darkening on short stair risers (vertical faces sitting cleanly below ESPLANADE_Y).
@@ -388,9 +399,12 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   const seIn = slideAlong(se, ne, 96);
   const swIn = slideAlong(sw, bend, 96);
   stoneParts.push(extrudePolygonXZ([nw, ne, seIn, swIn, bend], FOOTING_Y, ESPLANADE_Y - 1.2));
-  // East & West retaining wall skirts closing the recessed 96 m southern gallery cleanly (+c is INWARD)
-  addSegmentBox(stoneParts, seIn, se, -0.1, pointDist(seIn, se) + 0.1, FOOTING_Y, ESPLANADE_Y - 0.04, 0, WALL_THICK);
-  addSegmentBox(stoneParts, sw, swIn, -0.1, pointDist(sw, swIn) + 0.1, FOOTING_Y, ESPLANADE_Y - 0.04, 0, WALL_THICK);
+  // East & West retaining wall skirts closing the recessed 96 m southern gallery cleanly (+c is INWARD).
+  // Meet `seIn`/`swIn` and the upper slab underside (`ESPLANADE_Y - 1.2`) edge-to-edge with zero coplanar overlap/seam.
+  const eastSkirtLen = pointDist(seIn, se);
+  const westSkirtLen = pointDist(sw, swIn);
+  addSegmentBox(stoneParts, seIn, se, 0, eastSkirtLen, FOOTING_Y, ESPLANADE_Y - 1.2, 0, WALL_THICK);
+  addSegmentBox(stoneParts, sw, swIn, 0, westSkirtLen, FOOTING_Y, ESPLANADE_Y - 1.2, 0, WALL_THICK);
   // Southern retaining wall (`sw -> se`, -c is INWARD) with genuine open apertures at Double & Triple Gates
   const southApertures = [
     { a: proj(sw, se, doubleGate) - doubleHalfClear, b: proj(sw, se, doubleGate) + doubleHalfClear },
@@ -399,17 +413,55 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   let su = 0;
   for (const ap of southApertures) {
     if (ap.a > su + 0.05) {
-      addSegmentBox(stoneParts, sw, se, su, ap.a, FOOTING_Y, ESPLANADE_Y - 0.04, -WALL_THICK, 0);
+      addSegmentBox(stoneParts, sw, se, su, ap.a, FOOTING_Y, ESPLANADE_Y - 1.2, -WALL_THICK, 0);
     }
     addSegmentBox(stoneParts, sw, se, ap.a, ap.b, FOOTING_Y, gateBotY, -WALL_THICK, 0);
-    addSegmentBox(stoneParts, sw, se, ap.a, ap.b, gateTopY, ESPLANADE_Y - 0.04, -WALL_THICK, 0);
+    addSegmentBox(stoneParts, sw, se, ap.a, ap.b, gateTopY, ESPLANADE_Y - 1.2, -WALL_THICK, 0);
     su = ap.b;
   }
   if (su < southLen - 0.05) {
-    addSegmentBox(stoneParts, sw, se, su, southLen, FOOTING_Y, ESPLANADE_Y - 0.04, -WALL_THICK, 0);
+    addSegmentBox(stoneParts, sw, se, su, southLen, FOOTING_Y, ESPLANADE_Y - 1.2, -WALL_THICK, 0);
   }
   // Upper structural esplanade slab (-2.88 m..-1.72 m) with open stairwell cutouts matching `exitHoles`
   stoneParts.push(extrudePolygonXZ(perimeter, ESPLANADE_Y - 1.2, ESPLANADE_Y - 0.04, exitHoles));
+
+  // Stepped terrain-following Herodian socle/footing along the steep SE East Wall & Southern Wall base
+  // (projects 0.55 m outward — well clear of Ma'ale HaShalom ~26 m away — giving grounded bedrock contact & vertex AO).
+  const addTerrainFooting = (
+    a: Point2, b: Point2, uStart: number, uEnd: number, cOut0: number, cOut1: number, stepLen = 8,
+  ): void => {
+    const yawSeg = segmentBearing(a, b);
+    const ux = Math.cos(yawSeg), uz = -Math.sin(yawSeg);
+    const nx = Math.sin(yawSeg), nz = Math.cos(yawSeg);
+    const cSample = (cOut0 + cOut1) * 0.5;
+    const count = Math.max(1, Math.round((uEnd - uStart) / stepLen));
+    for (let i = 0; i < count; i++) {
+      const u0 = uStart + (i / count) * (uEnd - uStart);
+      const u1 = uStart + ((i + 1) / count) * (uEnd - uStart);
+      const um = (u0 + u1) * 0.5;
+      const ty = terrainHeightAt(a[0] + ux * um + nx * cSample, a[1] + uz * um + nz * cSample);
+      const baseTop = Math.min(ESPLANADE_Y - 1.5, ty + 1.55);
+      const baseBot = Math.max(FOOTING_Y, ty - 2.6);
+      if (baseTop <= baseBot + 0.2) continue;
+      addSegmentBox(stoneParts, a, b, u0, u1, baseBot, baseTop, cOut0, cOut1, [7.2, 7.2]);
+      // Subtle stepped upper shelf tucked closer to the wall face so the footing reads as battered Herodian ashlar.
+      addSegmentBox(stoneParts, a, b, u0, u1, baseTop, Math.min(ESPLANADE_Y - 1.3, baseTop + 1.35), cOut0 * 0.52, cOut1 * 0.52, [7.2, 7.2]);
+    }
+  };
+  // East Wall (`seIn -> se`, outward is -c) and Southern Wall (`sw -> se`, outward is +c, skipping stair footprints).
+  addTerrainFooting(seIn, se, 0, eastSkirtLen + 0.55, -0.55, 0.02, 8);
+  const southFootingGaps = (
+    [
+      [proj(sw, se, doubleGate) - 29.5, proj(sw, se, doubleGate) + 29.5],
+      [proj(sw, se, tripleGate) - 15.5, proj(sw, se, tripleGate) + 15.5],
+    ] as [number, number][]
+  ).sort((p, q) => p[0] - q[0]);
+  let fCursor = 0;
+  for (const [g0, g1] of southFootingGaps) {
+    if (g0 > fCursor + 1) addTerrainFooting(sw, se, fCursor, g0, -0.02, 0.55, 8);
+    fCursor = Math.max(fCursor, g1);
+  }
+  if (southLen > fCursor + 1) addTerrainFooting(sw, se, fCursor, southLen + 0.55, -0.02, 0.55, 8);
 
   // 2. Paved Herodian Esplanade Deck (top of the existing platform at y = APPROACH_LEVEL = -1.68 m) with exit cutouts
   const deckShape = new THREE.Shape();
@@ -885,6 +937,16 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
         const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
         const cx1 = cx0 + 1.3;
         addSegmentBox(stoneParts, sw, se, cx0, cx1, footY - 6, sy + 1.05, c0, c1);
+        // Outward stepped footing plinth hugging each Huldah stair cheek base cleanly into the Ophel slope.
+        const fx0 = s < 0 ? cx0 - 0.5 : cx1;
+        const fx1 = s < 0 ? cx0 : cx1 + 0.5;
+        const cm = (c0 + c1) * 0.5;
+        const um = (fx0 + fx1) * 0.5;
+        const ty = terrainHeightAt(sw[0] + cosS * um + sinS * cm, sw[1] - sinS * um + cosS * cm);
+        const fTop = Math.min(sy + 0.35, ty + 1.45);
+        if (fTop > footY - 5.5) {
+          addSegmentBox(stoneParts, sw, se, fx0, fx1, footY - 6, fTop, c0, c1, [7.2, 7.2]);
+        }
       }
     }
 
@@ -945,6 +1007,8 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
 
   const stoneMesh = new SpanMesh(stoneGeo, stoneMat, stoneMerged.spans);
   stoneMesh.name = 'existing-herodian-walls';
+  // Keep castShadow = false so HERODIAN_SHADOW_MIN.y stays at APPROACH_LEVEL (preserving crisp Azarah shadow texels);
+  // removing 'existing-herodian-walls' from NON_CONTACT_NAMES + terrain-following footing AO ground the SE corner.
   stoneMesh.castShadow = false;
   stoneMesh.receiveShadow = true;
   tagSource(stoneMesh, 'herodian_retaining_enclosure');

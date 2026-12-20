@@ -2819,13 +2819,13 @@ export function createTslSceneBridge(options: {
           const winF = fract(winScale);
           const winHash = fract(sin(dot(winCell, vec2(127.1, 311.7))).mul(43758.5453));
           const floorHash = fract(sin(winCell.y.mul(91.7).add(17.3)).mul(14375.3));
-          const lit = step(mix(float(0.87), float(0.80), tower), winHash).mul(step(0.22, floorHash));
+          const lit = step(mix(float(0.83), float(0.80), tower), winHash).mul(step(0.22, floorHash));
           const winDot = smoothstep(0.22, 0.34, winF.y).mul(float(1).sub(smoothstep(0.66, 0.78, winF.y)))
             .mul(smoothstep(0.20, 0.32, winF.x)).mul(float(1).sub(smoothstep(0.68, 0.80, winF.x)));
-          const winDist = smoothstep(90.0, 260.0, wallDist).mul(float(1).sub(smoothstep(2400.0, 4600.0, wallDist)));
-          const winGain = tbNight.mul(smoothstep(2.5, 9.0, coords.y)).mul(winDist).mul(lit).mul(winDot);
+          const winDist = smoothstep(70.0, 200.0, wallDist).mul(float(1).sub(smoothstep(2400.0, 4600.0, wallDist)));
+          const winGain = tbNight.mul(smoothstep(1.8, 5.5, coords.y)).mul(winDist).mul(lit).mul(winDot);
           const withWindows = clamped.add(
-            vec3(1.0, 0.58, 0.18).mul(winGain).mul(mix(float(0.65), float(1.15), tower)).mul(winHash.mul(0.35).add(0.65)),
+            vec3(1.0, 0.58, 0.18).mul(winGain).mul(mix(float(0.82), float(1.15), tower)).mul(winHash.mul(0.35).add(0.65)),
           );
           return vec4(withWindows, rgba.a);
         };

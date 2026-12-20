@@ -17,7 +17,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AMAH, AZARAH, BEIS_HACHALIFOS, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GIZRAH, GOLDEN_VINE, HEICHAL,
   GATE_EILIM, INNER_WALLS, KODESH_HAKODASHIM, KOHANIM_CHAMBERS, LISHKOS_HAKODESH, LISHKOS_RAMCHAL, NORTH_GATE_SERVICE,
-  LEVELS, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, ULAM, WATER_PATH,
+  LEVELS, MIZBEACH_HAOLAH, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, ULAM, WATER_PATH, rampY,
 } from '../data/dimensions';
 import type { Bounds } from '../data/dimensions';
 import { terrainHeightAt } from '../engine/scene';
@@ -4155,7 +4155,8 @@ function waterGeometry(rows: readonly WaterRow[], level?: (x: number, z: number)
       uv.push((t - 0.5) * width, along);
       if (j > 0 && i > 0) {
         const p = j * (around + 1) + i;
-        index.push(p - 1, p, p - around - 2, p, p - around - 1, p - around - 2);
+        // Wind upward (+Y on horizontal reaches, +X east on waterfall) so FrontSide water never back-face culls.
+        index.push(p - 1, p - around - 2, p, p, p - around - 2, p - around - 1);
       }
     }
   });
@@ -4283,7 +4284,45 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   const end = rows.at(-1)!;
   const sink = (x: number, z: number) => THREE.MathUtils.smoothstep(
     Math.hypot(x / AMAH - (end.north[0] + end.south[0]) / 2, z / AMAH - (end.north[1] + end.south[1]) / 2), 0, 40);
-  lay(waterGeometry(rows, (x, z) => terrainHeightAt(x, z) + lerp(-0.6, 0.16, sink(x, z))), river);
+  // Keep +0.24 m above terrainHeightAt (clearing max 0.12 m 192×96 polar chord error) while tucking the far southern tail (-0.45 m) cleanly underground.
+  lay(waterGeometry(rows, (x, z) => terrainHeightAt(x, z) + lerp(-0.45, 0.24, sink(x, z))), river);
+
+  // Subtle wet-stone plunge-pool & radial aerated foam disc at the waterfall landing (merged into `rapid`, zero extra draw calls/lights).
+  {
+    const segs = 24;
+    const poolRx = half * 2.4 * AMAH;
+    const poolRz = half * 2.2 * AMAH;
+    const cx = landing * AMAH;
+    const cz = zs * AMAH;
+    const pPos = new Float32Array((segs + 1) * 3);
+    const pUv = new Float32Array((segs + 1) * 2);
+    const pIdx: number[] = [];
+    pPos[0] = cx;
+    pPos[1] = terrainHeightAt(cx, cz) + 0.30;
+    pPos[2] = cz;
+    pUv[0] = 0;
+    pUv[1] = 0;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const px = cx + Math.cos(a) * poolRx;
+      const pz = cz + Math.sin(a) * poolRz;
+      const v = i + 1;
+      pPos[v * 3] = px;
+      pPos[v * 3 + 1] = terrainHeightAt(px, pz) + 0.25;
+      pPos[v * 3 + 2] = pz;
+      pUv[v * 2] = Math.cos(a) * poolRx;
+      pUv[v * 2 + 1] = Math.sin(a) * poolRz;
+      const next = ((i + 1) % segs) + 1;
+      // Upward (+Y) winding
+      pIdx.push(0, next, v);
+    }
+    const poolGeo = new THREE.BufferGeometry();
+    poolGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    poolGeo.setAttribute('uv', new THREE.BufferAttribute(pUv, 2));
+    poolGeo.setIndex(pIdx);
+    poolGeo.computeVertexNormals();
+    lay(poolGeo, rapid);
+  }
 
   // Boulders at the foot of the fall and along both banks.
   const rand = seededRandom(4712);
@@ -4328,6 +4367,113 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
 /** Full daylight in the engine's presets. Sunbeams fade with the sun below this. */
 const DAY_INTENSITY = 4.6;
 
+/** Soft additive vertex-colored Gaussian fire-bounce glow on the Third Temple Mizbeach top deck & upper Kevesh at night (zero PointLights). */
+function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } {
+  const makeGaussianDisc = (
+    cx: number, yAt: (x: number, z: number) => number, cz: number,
+    rx: number, rz: number, rgb: readonly [number, number, number], segs = 24,
+  ): THREE.BufferGeometry => {
+    const stops: readonly (readonly [number, number])[] = [[0.28, 0.85], [0.58, 0.36], [0.82, 0.10], [1.0, 0.0]];
+    const count = 1 + stops.length * segs;
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const idx: number[] = [];
+    pos[0] = cx * AMAH;
+    pos[1] = yAt(cx, cz) * AMAH;
+    pos[2] = cz * AMAH;
+    col[0] = rgb[0]; col[1] = rgb[1]; col[2] = rgb[2];
+    for (let r = 0; r < stops.length; r++) {
+      const [t, w] = stops[r]!;
+      for (let s = 0; s < segs; s++) {
+        const a = (s / segs) * Math.PI * 2;
+        const x = cx + Math.cos(a) * rx * t;
+        const z = cz + Math.sin(a) * rz * t;
+        const v = 1 + r * segs + s;
+        pos[v * 3] = x * AMAH;
+        pos[v * 3 + 1] = yAt(x, z) * AMAH;
+        pos[v * 3 + 2] = z * AMAH;
+        col[v * 3] = rgb[0] * w;
+        col[v * 3 + 1] = rgb[1] * w;
+        col[v * 3 + 2] = rgb[2] * w;
+      }
+    }
+    for (let s = 0; s < segs; s++) {
+      const next = (s + 1) % segs;
+      idx.push(0, 1 + next, 1 + s);
+    }
+    for (let r = 0; r < stops.length - 1; r++) {
+      const a0 = 1 + r * segs;
+      const b0 = 1 + (r + 1) * segs;
+      for (let s = 0; s < segs; s++) {
+        const next = (s + 1) % segs;
+        idx.push(a0 + s, a0 + next, b0 + s, a0 + next, b0 + next, b0 + s);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    return g;
+  };
+
+  const mat = new THREE.MeshBasicMaterial({
+    name: 'mizbeach-night-fire-glow',
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
+  const deckParts: THREE.BufferGeometry[] = [];
+  const deckY = () => MIZBEACH_HAOLAH.topY + 0.045;
+  deckParts.push(makeGaussianDisc(0, deckY, 0, 12.6, 12.6, [0.34, 0.145, 0.036]));
+  for (const { position, radius } of MIZBEACH_HAOLAH.maarachos) {
+    deckParts.push(makeGaussianDisc(position[0], () => MIZBEACH_HAOLAH.topY + 0.055, position[2], radius * 2.1, radius * 2.1, [0.46, 0.20, 0.052]));
+  }
+  const deckGeo = mergeGeometries(deckParts, false)!;
+  for (const g of deckParts) g.dispose();
+  const deckMesh = new THREE.Mesh(deckGeo, mat);
+  deckMesh.name = 'mizbeach-night-fire-glow';
+  deckMesh.castShadow = false;
+  deckMesh.receiveShadow = false;
+  deckMesh.raycast = () => undefined;
+  deckMesh.userData.shadowWidth = NO_SHADOW;
+  deckMesh.renderOrder = 4;
+  deckMesh.visible = false;
+  group.add(deckMesh);
+
+  const rampGeo = makeGaussianDisc(0, (_, z) => rampY(z) + 0.14, 21.0, 7.2, 6.2, [0.22, 0.095, 0.024]);
+  const rampMesh = new THREE.Mesh(rampGeo, mat);
+  rampMesh.name = 'kevesh-night-fire-glow';
+  rampMesh.castShadow = false;
+  rampMesh.receiveShadow = false;
+  rampMesh.raycast = () => undefined;
+  rampMesh.userData.shadowWidth = NO_SHADOW;
+  rampMesh.renderOrder = 4;
+  rampMesh.visible = false;
+  group.add(rampMesh);
+
+  let keveshSouth: THREE.Object3D | null | undefined;
+  return {
+    update(day: number) {
+      const night = THREE.MathUtils.clamp((0.72 - day) / 0.56, 0, 1);
+      const active = night > 0.01;
+      mat.opacity = night * 0.92;
+      deckMesh.visible = active;
+      if (active && keveshSouth === undefined && group.parent) {
+        keveshSouth = (group.parent.parent ?? group.parent).getObjectByName('kevesh_south') ?? null;
+      }
+      rampMesh.visible = active && (keveshSouth == null || keveshSouth.visible);
+    },
+  };
+}
+
 /** Shafts through the ten clerestory windows, and warm fill lights that cast no shadows. */
 function buildLight(group: THREE.Group, beams: ReturnType<typeof createSunbeamShafts>): Updater[] {
   const warm = '#ffc27a';
@@ -4339,6 +4485,7 @@ function buildLight(group: THREE.Group, beams: ReturnType<typeof createSunbeamSh
     light.position.set(x * AMAH, y * AMAH, 0);
     group.add(light);
   }
+  const altarNightGlow = buildAltarNightGlow(group);
 
   let sun: THREE.DirectionalLight | null = null;
   return [(elapsed) => {
@@ -4350,6 +4497,7 @@ function buildLight(group: THREE.Group, beams: ReturnType<typeof createSunbeamSh
     beams.material.uniforms.uTime!.value = elapsed;
     beams.material.uniforms.uDay!.value = day;
     beams.visible = day > 0.2;
+    altarNightGlow.update(day);
   }];
 }
 

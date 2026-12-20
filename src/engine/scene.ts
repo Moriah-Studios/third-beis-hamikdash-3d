@@ -381,18 +381,34 @@ const DEEP_NIGHT: Preset = {
   bloom: 0.30, bloomThreshold: 1.75, beams: 0.0, lampGlow: 1.15, rooms: 0.78,
 };
 
-type SolarKey = TimeOfDay | 'deep_night';
-const SOLAR_KEYS: readonly SolarKey[] = [...TIMES_OF_DAY, 'deep_night'];
-const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, deep_night: DEEP_NIGHT };
+/**
+ * Warm golden-hour sunset keyframe (~17:24), bridging `tamid_afternoon` (15:30) and canonical `twilight` (18:15)
+ * so ~17:30 reads as low amber late-afternoon sun rather than cool slate-blue moonlight dusk.
+ */
+const GOLDEN_HOUR: Preset = {
+  bearing: 256, elevation: 10, sunColor: [1.0, 0.56, 0.24], sunIntensity: 4.8,
+  glowBearing: 262, glowElevation: 6,
+  zenith: [0.042, 0.11, 0.31], middle: [0.24, 0.27, 0.42],
+  horizonSun: [1.45, 0.68, 0.24], horizonAnti: [0.46, 0.39, 0.46],
+  glow: [1.55, 0.64, 0.18], discRadiance: 26, discSize: 0.0145, moon: 0, stars: 0,
+  clouds: 0.78, cloudLit: [1.72, 0.88, 0.40], cloudShade: [0.34, 0.30, 0.40],
+  fogDensity: 0.00046, mist: 0.0038, mistColor: [1.22, 0.66, 0.34], hemisphere: 0.15, environment: 0.72,
+  exposure: 0.78, exposureIndoors: 1.08,
+  bloom: 0.29, bloomThreshold: 2.2, beams: 0.65, lampGlow: 0.45, rooms: 0.9,
+};
+
+type SolarKey = TimeOfDay | 'golden_hour' | 'deep_night';
+const SOLAR_KEYS: readonly SolarKey[] = [...TIMES_OF_DAY, 'golden_hour', 'deep_night'];
+const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, golden_hour: GOLDEN_HOUR, deep_night: DEEP_NIGHT };
 
 /**
- * The sky across 24 solar hours, anchored to the four canonical presets plus a post-dusk deep-night keyframe.
+ * The sky across 24 solar hours, anchored to the four canonical presets plus golden-hour (17:24) and post-dusk deep-night keyframes.
  * After canonical `twilight` (18:25), the sky ramps smoothly down by 19:45 into crisp indigo-navy night until dawn.
  * At each anchor hour the preset applies exactly, so the four canonical views are unchanged.
  */
 const SOLAR_KEYFRAMES: readonly (readonly [number, SolarKey])[] = [
   [0, 'deep_night'], [4.5, 'deep_night'], [6.5, 'tamid_morning'], [12, 'midday'],
-  [15.5, 'tamid_afternoon'], [18.25, 'twilight'], [19.75, 'deep_night'], [24, 'deep_night'],
+  [15.5, 'tamid_afternoon'], [17.4, 'golden_hour'], [18.25, 'twilight'], [19.75, 'deep_night'], [24, 'deep_night'],
 ];
 
 const SKY_COLORS = ['zenith', 'middle', 'horizonSun', 'horizonAnti', 'glow', 'cloudLit', 'cloudShade', 'mistColor'] as const;
@@ -2221,7 +2237,6 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'jerusalem-city',
   'modern-day-jerusalem',
   'existing-chuldah-sconces',
-  'existing-herodian-walls',
   'distant-figures-batch',
   'distant-era-figures-batch',
   'kohanim-contact-shadows',
@@ -3122,7 +3137,7 @@ export class TempleEngine {
   }
 
   private applySolarKey(key: SolarKey): void {
-    this.preset = key === 'deep_night' ? 'twilight' : key;
+    this.preset = key === 'deep_night' ? 'twilight' : key === 'golden_hour' ? 'tamid_afternoon' : key;
     this.applyPreset(SOLAR_PRESETS[key], key);
   }
 
@@ -3133,7 +3148,7 @@ export class TempleEngine {
 
   private blendSolarKey(from: SolarKey, to: SolarKey, amount: number): void {
     const nearKey = amount < 0.5 ? from : to;
-    this.preset = nearKey === 'deep_night' ? 'twilight' : nearKey;
+    this.preset = nearKey === 'deep_night' ? 'twilight' : nearKey === 'golden_hour' ? 'tamid_afternoon' : nearKey;
     const fromPreset = SOLAR_PRESETS[from];
     const toPreset = SOLAR_PRESETS[to];
     if (!this.visibility.exact) {
