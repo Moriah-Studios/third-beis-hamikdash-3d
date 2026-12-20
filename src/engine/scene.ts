@@ -1653,6 +1653,7 @@ export function buildJerusalemTerrain(
   // Extra 12 m footing margin keeps the east retaining wall solidly rooted into the steep Kidron slope.
   const stages = Math.ceil((APPROACH_LEVEL - (lowest - 12)) / stage) + 1;
   const wallParts: THREE.BufferGeometry[] = [];
+  const northBridgeParts: THREE.BufferGeometry[] = [];
   const westBridgeParts: THREE.BufferGeometry[] = [];
   const addStone = (target: THREE.BufferGeometry[], g: THREE.BufferGeometry) => {
     const raw = g.index ? g.toNonIndexed() : g;
@@ -1676,6 +1677,13 @@ export function buildJerusalemTerrain(
   rishonRiserMat.metalness = 0;
   rishonRiserMat.side = THREE.FrontSide;
   rishonRiserMat.defines = { ...rishonRiserMat.defines, TB_NO_POINT_LIGHTS: '' };
+  const ezraWallMat = own(stone.clone());
+  ezraWallMat.name = 'jerusalem-limestone-ezra';
+  ezraWallMat.color.set('#8a7d68');
+  ezraWallMat.roughness = 0.96;
+  ezraWallMat.metalness = 0;
+  ezraWallMat.side = THREE.FrontSide;
+  ezraWallMat.defines = { ...ezraWallMat.defines, TB_NO_POINT_LIGHTS: '' };
   if (parapet) {
     // Cut clean openings in the terrace parapet where each approach connects to the Mount.
     const openingsOf = (along: 'x' | 'z', side: -1 | 1): readonly [number, number][] => {
@@ -1825,15 +1833,27 @@ export function buildJerusalemTerrain(
     }
   };
   for (const spec of MOUNT_APPROACHES) {
-    buildApproach(spec, spec.id === 'west' ? westBridgeParts : wallParts);
+    buildApproach(spec, spec.id === 'west' ? westBridgeParts : spec.id === 'north' ? northBridgeParts : wallParts);
   }
 
   const walls = new THREE.Mesh(own(indexGeometry(mergeGeometries(wallParts)!)), stone);
   walls.name = 'retaining-walls';
+  walls.userData.defaultMaterial = stone;
+  walls.userData.ezraMaterial = ezraWallMat;
   tagSource(walls, 'jerusalem_limestone');
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
+
+  // Kept as a child of `retaining-walls` so Story Theater & setMountMode hide it automatically,
+  // while pre-Herodian `bayis_sheni_ezra` hides the Herodian-scale north viaduct cleanly via `hideInEzra`.
+  const northBridge = new THREE.Mesh(own(indexGeometry(mergeGeometries(northBridgeParts)!)), stone);
+  northBridge.name = 'north-approach-bridge';
+  northBridge.userData.hideInEzra = true;
+  tagSource(northBridge, 'jerusalem_limestone');
+  northBridge.castShadow = true;
+  northBridge.receiveShadow = true;
+  walls.add(northBridge);
 
   const westBridge = new THREE.Mesh(own(indexGeometry(mergeGeometries(westBridgeParts)!)), stone);
   westBridge.name = 'west-approach-bridge';
@@ -1846,6 +1866,7 @@ export function buildJerusalemTerrain(
   riserMesh.name = 'platform-riser';
   riserMesh.userData.defaultMaterial = stone;
   riserMesh.userData.rishonMaterial = rishonRiserMat;
+  riserMesh.userData.ezraMaterial = ezraWallMat;
   tagSource(riserMesh, 'jerusalem_limestone');
   riserMesh.castShadow = true;
   riserMesh.receiveShadow = true;
@@ -1867,22 +1888,31 @@ export function buildJerusalemTerrain(
   rishonTerraceMat.side = THREE.FrontSide;
   rishonTerraceMat.defines = { ...rishonTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
 
-  const pave = (half: number, y: number, name: string, rishonMat?: THREE.Material) => {
+  const ezraTerraceMat = own(materials.courtyardPavement.clone());
+  ezraTerraceMat.name = 'approach-terrace-ezra';
+  ezraTerraceMat.color.set('#7d6f5b');
+  ezraTerraceMat.roughness = 0.97;
+  ezraTerraceMat.metalness = 0;
+  ezraTerraceMat.side = THREE.FrontSide;
+  ezraTerraceMat.defines = { ...ezraTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
+
+  const pave = (half: number, y: number, name: string, rishonMat?: THREE.Material, ezraMat?: THREE.Material) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
     g.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(own(applyBoxUV(g, 4.8)), materials.courtyardPavement);
     mesh.position.y = y;
     mesh.name = name;
-    if (rishonMat) {
+    if (rishonMat || ezraMat) {
       mesh.userData.defaultMaterial = materials.courtyardPavement;
-      mesh.userData.rishonMaterial = rishonMat;
+      if (rishonMat) mesh.userData.rishonMaterial = rishonMat;
+      if (ezraMat) mesh.userData.ezraMaterial = ezraMat;
     }
     tagSource(mesh, 'har_habayis');
     mesh.receiveShadow = true;
     group.add(mesh);
     platform.push(mesh);
   };
-  pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace', rishonTerraceMat);
+  pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace', rishonTerraceMat, ezraTerraceMat);
   if (deck) pave(PLATFORM_HALF, -0.02, 'platform-deck');
 
   // Trees and rocks, placed by seeded rejection sampling.

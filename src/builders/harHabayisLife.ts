@@ -1400,7 +1400,12 @@ function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false
     case 'coin': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
     // Use the same RGBA vertex layout as steam, so these share a shader program.
     case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build(() => 1);
-    case 'glow': return softDisc(1, 12, [0.55, 0.25, 0.075], [0, 0, 0]).build(() => 1);
+    case 'glow': return new Shape().loft([
+      { y: 0, w: 1.0, c: [0, 0, 0] },
+      { y: 0, w: 0.82, c: [0.032, 0.012, 0.003] },
+      { y: 0, w: 0.56, c: [0.13, 0.052, 0.014] },
+      { y: 0, w: 0.28, c: [0.32, 0.13, 0.036] },
+    ], 16, { top: 0, color: [0.38, 0.16, 0.045], paint: (_ring, _side, c) => c }).build(() => 1);
     case 'steam': {
       // Three upright discs through one axis. Those that one sees from the edge become a thin wisp.
       const puff = new Shape();
@@ -1441,7 +1446,7 @@ function makeMaterials(): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' 
     matte,
     metal,
     patch: glowing('har-habayis-patch', THREE.NormalBlending, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    fire: glowing('har-habayis-fire', THREE.AdditiveBlending, flat),
+    fire: glowing('har-habayis-fire', THREE.AdditiveBlending, { ...flat, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     steam: glowing('har-habayis-steam', THREE.NormalBlending, flat),
   };
 }

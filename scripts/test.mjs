@@ -3618,14 +3618,15 @@ async function checkPass38(vite) {
   const mainSrc = read('src/main.ts');
   assert.ok(mainSrc.includes("params.has('keilim')")
     && mainSrc.includes("params.has('story')")
-    && mainSrc.includes("params.get('cutaway') === '1'")
+    && mainSrc.includes('initialCutaway.on')
+    && mainSrc.includes("parseCutawayParam(params.get('cutaway'))")
     && mainSrc.includes("params.get('matmoniyos') === '1'"),
     'src/main.ts bypassLoaderPicker must bypass loader for keilim, story, cutaway & matmoniyos deep-links');
   assert.ok(mainSrc.includes("const inspectParam = (params.get('inspect') ?? params.get('keilim')) as InspectableKliId | null;")
     && mainSrc.includes("const storyParam = params.get('story') as StoryId | null;")
     && mainSrc.includes("startStory(storyParam, sceneIdx);"),
     'src/main.ts must boot ?inspect=/?keilim= and ?story=/?scene= deep-links');
-  assert.ok(mainSrc.includes("if (cutawayOn) query.set('cutaway', '1');")
+  assert.ok(mainSrc.includes("query.set('cutaway', tab ?? '1');")
     && mainSrc.includes("if (matmoniyosOn) query.set('matmoniyos', '1');")
     && mainSrc.includes("query.set('inspect', keilimStage.currentId);")
     && mainSrc.includes("query.set('explode', String(exp));")
@@ -4510,6 +4511,117 @@ async function checkPass44(_vite) {
     'templeArchitecture.ts must start outer distant columns at coarse[0]'
   );
   console.log('  PASS  templeArchitecture.ts gilded collar guard & outer distant column coarse[0] verified');
+}
+
+async function checkPass45(_vite) {
+  console.log('\nPass #45 Inline SVG Glyphs, Passport/Playthrough RTL, Deep-Links, Gaussian Torch Pools, Historical Mizbeach Glow & Ezra Viaduct');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. passportModal.ts & playthroughOverlay.ts: inline SVGs, zero tofu glyphs, formatInteractHe
+  const ppSrc = read('src/ui/passportModal.ts');
+  assert.ok(!ppSrc.includes('✓') && !ppSrc.includes('✦'), 'passportModal.ts must not contain raw ✓ or ✦ glyph literals');
+  assert.ok(
+    ppSrc.includes('const CHECK_SVG =')
+    && ppSrc.includes('const STAR_SVG =')
+    && ppSrc.includes('entry.titleHe')
+    && ppSrc.includes('entry.titleEn')
+    && ppSrc.includes('class="pp-nowrap">לא־מקוונת</span>'),
+    'passportModal.ts must define CHECK_SVG/STAR_SVG, localize titleEn/titleHe, and nowrap לא־מקוונת'
+  );
+  const ptSrc = read('src/ui/playthroughOverlay.ts');
+  for (const ch of ['◉', '↑', '↗', '↘', '↓', '↙', '↖']) {
+    assert.ok(!ptSrc.includes(ch), `playthroughOverlay.ts must not contain raw glyph literal '${ch}'`);
+  }
+  assert.ok(
+    ptSrc.includes('const TARGET_DOT_SVG =')
+    && ptSrc.includes('const navArrowSvg =')
+    && ptSrc.includes('const formatInteractHe ='),
+    'playthroughOverlay.ts must define TARGET_DOT_SVG, navArrowSvg, and formatInteractHe'
+  );
+  console.log('  PASS  passportModal.ts & playthroughOverlay.ts inline SVGs and zero tofu glyphs verified');
+
+  // 2. passport.css: wide grid, text-wrap balance, .pp-nowrap, 0.99 backdrop opacity
+  const ppCss = read('src/styles/passport.css');
+  assert.ok(
+    ppCss.includes('minmax(260px, 1fr)')
+    && ppCss.includes('text-wrap: balance;')
+    && ppCss.includes('.pp-nowrap {')
+    && ppCss.includes('rgba(13, 11, 8, 0.99)'),
+    'passport.css must set minmax(260px, 1fr), text-wrap: balance, .pp-nowrap, and rgba(13, 11, 8, 0.99)'
+  );
+  console.log('  PASS  passport.css layout, balance, nowrap & opacity verified');
+
+  // 3. progressStore.ts: ShiurCompletionEntry persists & sanitizes titleEn/titleHe backwards-compatibly
+  const progSrc = read('src/data/progressStore.ts');
+  assert.ok(
+    progSrc.includes('readonly titleEn?: string;')
+    && progSrc.includes('readonly titleHe?: string;')
+    && progSrc.includes('const titleEn = shortText(rec.titleEn, MAX_SHIUR_TITLE);')
+    && progSrc.includes('const titleHe = shortText(rec.titleHe, MAX_SHIUR_TITLE);')
+    && progSrc.includes('...(titleEn ? { titleEn } : {}),')
+    && progSrc.includes('...(titleHe ? { titleHe } : {}),')
+    && progSrc.includes('const nextTitleEn = titleEn || prev.titleEn;')
+    && progSrc.includes('const nextTitleHe = titleHe || prev.titleHe;'),
+    'progressStore.ts ShiurCompletionEntry must persist & sanitize titleEn/titleHe backwards-compatibly'
+  );
+  console.log('  PASS  progressStore.ts ShiurCompletionEntry bilingual persistence & sanitization verified');
+
+  // 4. main.ts: SHITTAH_PRESET_ALIASES, parseCutawayParam, deterministic draw(true) in Playthrough handlers
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('const SHITTAH_PRESET_ALIASES')
+    && mainSrc.includes("ramchal: 'ramchal_mishkanei_elyon'")
+    && mainSrc.includes('function parseCutawayParam(')
+    && mainSrc.includes("value === 'stack' || value === 'traksin' || value === 'entries' || value === 'huldah'")
+    && mainSrc.includes("if (value === 'chuldah') return { on: true, tab: 'huldah' };")
+    && (mainSrc.match(/if \(deterministic\) draw\(true\);/g)?.length ?? 0) >= 4,
+    'main.ts must define SHITTAH_PRESET_ALIASES, parseCutawayParam (stack/traksin/entries/huldah/chuldah), and deterministic draw(true) in Playthrough handlers'
+  );
+  console.log('  PASS  main.ts deep-link aliases, parseCutawayParam & deterministic Playthrough draws verified');
+
+  // 5. harHabayisLife.ts: multi-ring Gaussian glow + polygonOffset on fire material
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(
+    lifeSrc.includes("case 'glow': return new Shape().loft([")
+    && lifeSrc.includes('{ y: 0, w: 0.82, c: [0.032, 0.012, 0.003] }')
+    && lifeSrc.includes('{ y: 0, w: 0.56, c: [0.13, 0.052, 0.014] }')
+    && lifeSrc.includes('{ y: 0, w: 0.28, c: [0.32, 0.13, 0.036] }')
+    && lifeSrc.includes("fire: glowing('har-habayis-fire', THREE.AdditiveBlending, { ...flat, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),"),
+    'harHabayisLife.ts must use multi-ring Gaussian falloff for glow and polygonOffset on fire material'
+  );
+  console.log('  PASS  harHabayisLife.ts multi-ring Gaussian glow & fire polygonOffset verified');
+
+  // 6. templeEras.ts & scene.ts: gaussianFloorGlow, addNightFloorGlow, era-night-floor-glow, north-approach-bridge, Ezra mats, Safari guards & 192x96 terrain
+  const erasSrc = read('src/builders/templeEras.ts');
+  const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
+  assert.ok(pointLightAdds === 2, `templeEras.ts must not introduce extra PointLight instances beyond the 2 pre-existing helpers (found ${pointLightAdds})`);
+  assert.ok(!functionSource(erasSrc, 'gaussianFloorGlow').includes('PointLight'), 'gaussianFloorGlow must not allocate PointLights');
+  assert.ok(
+    erasSrc.includes('function gaussianFloorGlow(')
+    && erasSrc.includes('addNightFloorGlow(')
+    && erasSrc.includes("name: `era-night-floor-glow-${this.home.group.name}`")
+    && erasSrc.includes("mesh.name = 'era-night-floor-glow';")
+    && erasSrc.includes('this.nightGlowMesh = null;')
+    && erasSrc.includes('this.nightGlowMat = null;')
+    && erasSrc.includes('for (const g of this.nightGlowParts) g.dispose();'),
+    'templeEras.ts must define gaussianFloorGlow, addNightFloorGlow, era-night-floor-glow, and dispose cleanly'
+  );
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes("northBridge.name = 'north-approach-bridge';")
+    && sceneSrc.includes('northBridge.userData.hideInEzra = true;')
+    && sceneSrc.includes("ezraWallMat.name = 'jerusalem-limestone-ezra';")
+    && sceneSrc.includes("ezraTerraceMat.name = 'approach-terrace-ezra';")
+    && sceneSrc.includes('ezraWallMat.defines = { ...ezraWallMat.defines, TB_NO_POINT_LIGHTS: \'\' };')
+    && sceneSrc.includes('ezraTerraceMat.defines = { ...ezraTerraceMat.defines, TB_NO_POINT_LIGHTS: \'\' };')
+    && sceneSrc.includes('const around = 192;')
+    && sceneSrc.includes('const rings = 96;'),
+    'scene.ts must split north-approach-bridge (hideInEzra), add Ezra materials with TB_NO_POINT_LIGHTS, and preserve 192x96 terrain'
+  );
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  templeEras.ts night floor glow, scene.ts Ezra viaduct/materials, 192x96 terrain & Safari guards verified');
 }
 
 async function checkPass21(vite) {
@@ -5656,6 +5768,7 @@ async function main() {
     await checkPass42(vite);
     await checkPass43(vite);
     await checkPass44(vite);
+    await checkPass45(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -2580,6 +2580,9 @@ class Workshop {
   private readonly flames: Flame[] = [];
   private sharedHearthMat: THREE.MeshStandardMaterial | null = null;
   private readonly hearthSolids: THREE.Mesh[] = [];
+  private readonly nightGlowParts: THREE.BufferGeometry[] = [];
+  private nightGlowMesh: THREE.Mesh | null = null;
+  private nightGlowMat: THREE.MeshBasicMaterial | null = null;
   /** Lampstands with straight branches, and those with round ones once they were asked for. */
   private readonly straight = new THREE.Group();
   private round: THREE.Group | null = null;
@@ -2658,6 +2661,22 @@ class Workshop {
 
   /** Link everything that `build` adds to one entry of `data/sources.ts`. */
   about(source: string, build: () => void): void { this.kit.about(source, build); }
+
+  /**
+   * Queue a zero-PointLight additive 4-ring Gaussian floor glow pool (amos).
+   * All pools in an era merge into one draw call and fade in only at twilight/night via `setAtmosphere`.
+   */
+  addNightFloorGlow(
+    cx: number,
+    y: number,
+    cz: number,
+    rx: number,
+    rz: number = rx,
+    rgb: readonly [number, number, number] = [0.42, 0.18, 0.045],
+    inner = 0,
+  ): void {
+    this.nightGlowParts.push(gaussianFloorGlow(cx, y, cz, rx, rz, rgb, inner));
+  }
 
   /** Register a per-frame updater (e.g. animated shader water material). */
   addUpdate(item: { update(elapsed: number): void }): void {
@@ -3148,6 +3167,36 @@ class Workshop {
         part.matrixAutoUpdate = false;
       });
     }
+    if (this.nightGlowParts.length) {
+      const mergedGlow = mergeGeometries(this.nightGlowParts, false);
+      for (const g of this.nightGlowParts) g.dispose();
+      this.nightGlowParts.length = 0;
+      if (mergedGlow) {
+        mergedGlow.computeBoundingSphere();
+        const mat = this.ownMaterial(new THREE.MeshBasicMaterial({
+          name: `era-night-floor-glow-${this.home.group.name}`,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          fog: false,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+          side: THREE.FrontSide,
+        }));
+        const mesh = new THREE.Mesh(mergedGlow, mat);
+        mesh.name = 'era-night-floor-glow';
+        mesh.raycast = () => undefined;
+        mesh.visible = false;
+        mesh.renderOrder = 2;
+        mesh.matrixAutoUpdate = false;
+        this.nightGlowMat = mat;
+        this.nightGlowMesh = mesh;
+        this.group.add(mesh);
+      }
+    }
     const sharedMats = new Set<THREE.Material>([
       CASTER,
       PROXY,
@@ -3169,7 +3218,14 @@ class Workshop {
         }
         this.crowd.rebuildBatch();
       },
-      setAtmosphere: (state) => { for (const e of this.effects) e.setAtmosphere(state); },
+      setAtmosphere: (state) => {
+        for (const e of this.effects) e.setAtmosphere(state);
+        if (this.nightGlowMesh && this.nightGlowMat) {
+          const nightFactor = smoothstep(state.lampGlow, 0.34, 0.88);
+          this.nightGlowMat.opacity = nightFactor;
+          this.nightGlowMesh.visible = nightFactor > 0.005;
+        }
+      },
       applyShittah: (options) => this.applyShittah(options),
       kohenGadol: this.kohenGadol,
       borrowedStations: this.borrowedStations,
@@ -3228,6 +3284,10 @@ class Workshop {
         // of his own (`copyFigure`, `createKohenGadolFigure`), and a skeleton owns its bone texture.
         for (const { group } of this.doubles) group.traverse(noteSkeleton);
         this.kohenGadol?.traverse(noteSkeleton);
+        this.nightGlowMesh = null;
+        this.nightGlowMat = null;
+        for (const g of this.nightGlowParts) g.dispose();
+        this.nightGlowParts.length = 0;
         for (const g of geos) g.dispose();
         for (const skeleton of skeletons) skeleton.dispose();
         skeletons.clear();
@@ -4828,6 +4888,7 @@ function buildMishkan(store: Store): BuiltEra {
 
   // --- Mizbeach HaNechoshes 5 × 5 × 3 -------------------------------------------------------
   bronzeAltar(w, L.altar, 'earth', 21);
+  w.addNightFloorGlow(L.altar[0], 0.1, L.altar[2], 15, 15, [0.42, 0.18, 0.045]);
   w.fx(pillarOfCloud(70 * AMAH, 5.4 * AMAH), [L.aron[0], by1 + 0.1, 0]);
 
   // --- Kiyor and Kano between the altar and the Tent ----------------------------------------
@@ -5680,6 +5741,7 @@ function buildShiloh(store: Store): BuiltEra {
 
   // --- The court: the altar of bronze, the Kiyor, and the Kohanim ------------------------------
   bronzeAltar(w, L.altar, 'stone', 71);
+  w.addNightFloorGlow(L.altar[0], floor + 0.06, L.altar[2], 15, 15, [0.42, 0.18, 0.045]);
   w.about('kiyor', () => kiyor(w, [L.kiyor[0], floor, L.kiyor[2]], 1.2));
   w.person('wash-east', [L.kiyor[0] + 2.85, floor, L.kiyor[2]], WEST);
   w.person('wash-south', [L.kiyor[0] - 2.85, floor, L.kiyor[2]], EAST);
@@ -6529,6 +6591,8 @@ function buildRishon(store: Store): BuiltEra {
     k.prismZY(m.limestone, ax - 4, ax + 4, [[10, 0], [10, 10], [40, 0]]);
     for (const s of signs) k.prismZY(m.limestone, ax + s * 4.25 - 0.25, ax + s * 4.25 + 0.25, [[10, 0], [10, 10.35], [10.6, 10.35], [41.6, 0]]);
     w.fire([ax, 10.1, 2.2], 3.9, { smokeHeight: 55, seed: 31, range: 40 });
+    w.addNightFloorGlow(ax, court + 0.06, 0, 34, 34, [0.42, 0.18, 0.045], 8);
+    w.addNightFloorGlow(ax, 10.1 + 0.06, 2.2, 9.0, 9.0, [0.42, 0.18, 0.045]);
     ariRavutz(w, [ax, 10.0, 2.2]);
     ashMound(w, [ax, 10.1, -6.6], 0.62);
   });
@@ -6896,7 +6960,20 @@ function buildEzra(store: Store): BuiltEra {
     k.slab(m.limestone, ax - 9.93, ax + (tHalf - 0.1), top, top + 0.02, 9.93, 10.07, false);
     ashMound(w, [ax - 1, top, -3.4], 0.9);
     w.fire([ax + 2, top, 4.9], 4, { smokeHeight: 60, seed: 83, range: 60 });
+    w.addNightFloorGlow(ax, court + 0.06, 0, 23, 36, [0.42, 0.18, 0.045], 13);
+    w.addNightFloorGlow(ax + 2, top + 0.06, 4.9, 9.0, 9.0, [0.42, 0.18, 0.045]);
   });
+  // Subtle oil-lamp floor pools inside Ezras Nashim (zero PointLights, batched with the Mizbeach pool).
+  {
+    const nashimGlowY = lv.nashim + 0.10;
+    w.addNightFloorGlow(nz.x1 - 18, nashimGlowY, 0, 18, 18, [0.24, 0.105, 0.028]);
+    w.addNightFloorGlow(nz.x0 + 22, nashimGlowY, 0, 22, 22, [0.26, 0.115, 0.030]);
+    for (const s of signs) {
+      w.addNightFloorGlow(nz.x0 + 24, nashimGlowY, s * (HALF - 20), 20, 20, [0.20, 0.088, 0.022]);
+      w.addNightFloorGlow(nz.x1 - 24, nashimGlowY, s * (HALF - 20), 20, 20, [0.20, 0.088, 0.022]);
+      w.addNightFloorGlow(mid(nz.x0, nz.x1), nashimGlowY, s * (HALF - 20), 20, 20, [0.18, 0.078, 0.020]);
+    }
+  }
   w.person('wood', [ax + 8, top, 4.4], WEST);
   w.person('embers', [ax - 4.4, top, 6.6], EAST);
   w.person('watch-fire', [ax - 7, top, -10.2], SOUTH);
@@ -9835,6 +9912,80 @@ function glowDisc(radius: number, strength: number): THREE.BufferGeometry {
   return disc;
 }
 
+/** 4-ring Gaussian radial floor pool in XZ (amos -> metres), FrontSide (+Y normal) for additive twilight glow. */
+function gaussianFloorGlow(
+  cx: number,
+  y: number,
+  cz: number,
+  rx: number,
+  rz: number,
+  rgb: readonly [number, number, number] = [0.42, 0.18, 0.045],
+  inner = 0,
+  segments = 24,
+): THREE.BufferGeometry {
+  const stops: readonly (readonly [number, number])[] = [
+    [0, 1.0],
+    [0.28, 0.84],
+    [0.56, 0.34],
+    [0.82, 0.08],
+    [1.0, 0.0],
+  ];
+  const ix = Math.min(Math.max(0, inner), rx * 0.9);
+  const iz = Math.min(Math.max(0, inner), rz * 0.9);
+  const rings = stops.slice(1);
+  const vertCount = 1 + rings.length * segments;
+  const positions = new Float32Array(vertCount * 3);
+  const colors = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const indices: number[] = [];
+
+  positions[0] = cx * AMAH;
+  positions[1] = y * AMAH;
+  positions[2] = cz * AMAH;
+  colors[0] = rgb[0];
+  colors[1] = rgb[1];
+  colors[2] = rgb[2];
+  normals[1] = 1;
+
+  for (let r = 0; r < rings.length; r++) {
+    const [t, w] = rings[r]!;
+    const radX = (inner > 0 ? ix + (rx - ix) * t : rx * t) * AMAH;
+    const radZ = (inner > 0 ? iz + (rz - iz) * t : rz * t) * AMAH;
+    for (let s = 0; s < segments; s++) {
+      const a = (s / segments) * TAU;
+      const v = 1 + r * segments + s;
+      positions[v * 3] = cx * AMAH + Math.cos(a) * radX;
+      positions[v * 3 + 1] = y * AMAH;
+      positions[v * 3 + 2] = cz * AMAH - Math.sin(a) * radZ;
+      colors[v * 3] = rgb[0] * w;
+      colors[v * 3 + 1] = rgb[1] * w;
+      colors[v * 3 + 2] = rgb[2] * w;
+      normals[v * 3 + 1] = 1;
+    }
+  }
+
+  for (let s = 0; s < segments; s++) {
+    const next = (s + 1) % segments;
+    indices.push(0, 1 + s, 1 + next);
+  }
+  for (let r = 0; r + 1 < rings.length; r++) {
+    const baseA = 1 + r * segments;
+    const baseB = 1 + (r + 1) * segments;
+    for (let s = 0; s < segments; s++) {
+      const next = (s + 1) % segments;
+      indices.push(baseA + s, baseB + s, baseB + next);
+      indices.push(baseA + s, baseB + next, baseA + next);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
 /** Shared helper for the 1-amah Azarah blood & water drainage channel (BHB 2:11–12, Middos 3:2). */
 function azarahAmahChannel(
   w: Workshop,
@@ -11680,6 +11831,7 @@ export function buildTempleEras(
     }
   };
   let rishonTerrainStyled = false;
+  let ezraTerrainStyled = false;
   const settle = (): void => {
     resolveWorldRefs();
     const land = era === 'bayis_shlishi' ? null : built.get(era)?.land ?? null;
@@ -11688,19 +11840,30 @@ export function buildTempleEras(
     const away = land !== null && !today;
     if (land && land.visible !== away) land.visible = away;
     if (cachedHillsObj) {
-      const wantRishon = era === 'bayis_rishon' && !away;
-      if (wantRishon !== rishonTerrainStyled) {
+      const wantRishon = era === 'bayis_rishon' && !away && !today;
+      const wantEzra = era === 'bayis_sheni_ezra' && !away && !today;
+      if (wantRishon !== rishonTerrainStyled || wantEzra !== ezraTerrainStyled) {
         cachedHillsObj.traverse((o) => {
           if (!isMesh(o)) return;
-          const { defaultMaterial, rishonMaterial } = o.userData as {
+          const { defaultMaterial, rishonMaterial, ezraMaterial, hideInEzra } = o.userData as {
             defaultMaterial?: THREE.Material;
             rishonMaterial?: THREE.Material;
+            ezraMaterial?: THREE.Material;
+            hideInEzra?: boolean;
           };
-          if (defaultMaterial && rishonMaterial) {
-            o.material = wantRishon ? rishonMaterial : defaultMaterial;
+          if (hideInEzra) {
+            o.visible = !wantEzra;
+          }
+          if (defaultMaterial && (rishonMaterial || ezraMaterial)) {
+            o.material = wantRishon && rishonMaterial
+              ? rishonMaterial
+              : wantEzra && ezraMaterial
+                ? ezraMaterial
+                : defaultMaterial;
           }
         });
         rishonTerrainStyled = wantRishon;
+        ezraTerrainStyled = wantEzra;
       }
     }
     if (away === abroad) return;
