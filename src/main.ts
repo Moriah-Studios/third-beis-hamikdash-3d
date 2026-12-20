@@ -1187,23 +1187,25 @@ async function boot(): Promise<Temple> {
     return audioInitTask;
   };
 
+  const createPreAudioContext = (): AudioContext | undefined => {
+    if (audioEngine || audioInitTask || typeof window === 'undefined') return undefined;
+    const Ctor = window.AudioContext
+      ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return undefined;
+    try {
+      const ctx = new Ctor();
+      void ctx.resume().catch(() => {});
+      return ctx;
+    } catch {
+      return undefined;
+    }
+  };
+
   const setUnifiedSound = async (on: boolean): Promise<boolean> => {
     userMutedAudio = !on;
     if (!on && !audioEngine) return false;
     // Create & resume AudioContext synchronously inside the user gesture for iOS Safari reliability.
-    let preCtx: AudioContext | undefined;
-    if (on && !audioEngine && !audioInitTask && typeof window !== 'undefined') {
-      const Ctor = window.AudioContext
-        ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (Ctor) {
-        try {
-          preCtx = new Ctor();
-          void preCtx.resume().catch(() => {});
-        } catch {
-          preCtx = undefined;
-        }
-      }
-    }
+    const preCtx = on ? createPreAudioContext() : undefined;
     const eng = await ensureAudioRig(preCtx);
     if (!eng || !audio) return false;
     await audio.setEnabled(on);
@@ -1387,6 +1389,8 @@ async function boot(): Promise<Temple> {
   const syncEra = onDemand(
     async () => {
       void skinMaps.loadCharacterPhotos();
+      // Hydrate Sanctuary-interior stations (plus blessing pair) to HERO before copyFigure() snapshots them.
+      kohanim.hydrateStations(['lights', 'bread', 'blessing--1', 'blessing-1'], 0);
       return attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
         skinMaps, kohanimGroup: kohanim.group, surveyRoot: surveyed,
       }), false);
@@ -1396,7 +1400,7 @@ async function boot(): Promise<Temple> {
       earlier = controller;
       atBaseScale(() => {
         controller.applyShittah(shittah);
-        controller.setSequenceActive(openAvodah() !== null);
+        controller.setSequenceActive(openAvodah() !== null || storyHoldingGadol);
         // An era that is built now copies the vessels from where they stand in the model, so they stand as they were made.
         const asBuilt = variants && (
           shittah.vesselOrientation !== DEFAULT_SHITTAH.vesselOrientation
@@ -1462,6 +1466,8 @@ async function boot(): Promise<Temple> {
       outdoors.setEra(era);
       outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');
       outdoors.setSheniChambersOrder(shittah.sheniChambersOrder);
+      const hideSanhedrin = Boolean(storyTheater?.active && storyTheater.currentSceneId?.startsWith('gazis_'));
+      (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_sanhedrin_71', hideSanhedrin);
       syncLifeVisibility();
     },
   );
@@ -1579,6 +1585,8 @@ async function boot(): Promise<Temple> {
   let storyPrevBroadWall: boolean | null = null;
   let storyStage: StoryStageController | undefined;
   let storyHidingTemple = false;
+  let storyHoldingGadol = false;
+  const storyHiddenDeckObjects = new Map<THREE.Object3D, boolean>();
   let jerusalemCity: JerusalemCityController | undefined;
   let setHumanQuality: ((quality: QualityPreset, mats?: typeof materials) => void) | undefined;
 
@@ -2241,12 +2249,36 @@ async function boot(): Promise<Temple> {
     if (storyHidingTemple === hidden) return;
     storyHidingTemple = hidden;
     temples.visible = surveyed.visible = !hidden;
+    if (hidden) {
+      for (const name of ['approach-terrace', 'platform-deck']) {
+        const obj = engine.scene.getObjectByName(name);
+        if (obj && !storyHiddenDeckObjects.has(obj)) {
+          storyHiddenDeckObjects.set(obj, obj.visible);
+          obj.visible = false;
+        }
+      }
+    } else {
+      for (const [obj, wasVisible] of storyHiddenDeckObjects) {
+        obj.visible = wasVisible;
+      }
+      storyHiddenDeckObjects.clear();
+    }
     if (life) life.setVisible(!hidden && lifeAllowed() && engine.visibility.exteriorVisible);
     engine.visibility.invalidateShadows();
   };
 
-  const ensureSfx = async (): Promise<PlaythroughSfx> => {
-    const eng = await ensureAudioRig();
+  const setStorySanhedrinHidden = (hidden: boolean): void => {
+    (life as ({ setStationHidden?: (id: string, hidden: boolean) => void } | undefined))?.setStationHidden?.('har_sanhedrin_71', hidden);
+  };
+
+  const setStoryHoldGadol = (hold: boolean): void => {
+    if (storyHoldingGadol === hold) return;
+    storyHoldingGadol = hold;
+    earlier?.setSequenceActive(openAvodah() !== null || storyHoldingGadol);
+  };
+
+  const ensureSfx = async (preCtx?: AudioContext): Promise<PlaythroughSfx> => {
+    const eng = await ensureAudioRig(preCtx);
     if (!playthroughSfx) {
       const { createPlaythroughSfx } = await import('./engine/playthroughSfx');
       playthroughSfx = createPlaythroughSfx(eng ?? !deterministic);
@@ -2259,6 +2291,7 @@ async function boot(): Promise<Temple> {
 
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): void => {
+    const preCtx = !deterministic && !userMutedAudio ? createPreAudioContext() : undefined;
     storyReturnFocus = captureReturnFocus();
     guidedTour?.stop();
     shiurStudio?.close();
@@ -2269,7 +2302,7 @@ async function boot(): Promise<Temple> {
         const [{ createStoryTheater }, { createStoryStage }] = await Promise.all([
           import('./ui/storyTheater'),
           import('./builders/storyStage'),
-          ensureSfx(),
+          ensureSfx(preCtx),
         ]);
         if (!storyStage) {
           await syncHumanQuality(engine.quality);
@@ -2296,6 +2329,8 @@ async function boot(): Promise<Temple> {
                 leaveSequence();
               }
               setStoryTempleHidden(Boolean(scene.hideTemple));
+              setStorySanhedrinHidden(scene.id.startsWith('gazis_'));
+              setStoryHoldGadol(scene.id === 'shimon_menorah');
               film.pause();
               film.setWalking(false);
               film.setLighting(scene.lighting);
@@ -2336,6 +2371,8 @@ async function boot(): Promise<Temple> {
             onExit() {
               playthroughSfx?.stopStoryAmbience();
               setStoryTempleHidden(false);
+              setStorySanhedrinHidden(false);
+              setStoryHoldGadol(false);
               if (storyPrevBroadWall !== null) {
                 const prev = storyPrevBroadWall;
                 storyPrevBroadWall = null;
@@ -2368,6 +2405,7 @@ async function boot(): Promise<Temple> {
 
   /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
   const startPlaythrough = (id: PlaythroughMenuId, eraOverride?: TempleEraId): void => {
+    const preCtx = !deterministic && !userMutedAudio ? createPreAudioContext() : undefined;
     guidedTour?.stop();
     shiurStudio?.close();
     hud.closeOverlays();
@@ -2378,7 +2416,7 @@ async function boot(): Promise<Temple> {
         const [{ createPlaythroughOverlay }, { createPlaythroughWorld }] = await Promise.all([
           import('./ui/playthroughOverlay'),
           import('./builders/playthroughWorld'),
-          ensureSfx(),
+          ensureSfx(preCtx),
         ]);
         if (!playthroughWorld) {
           await syncHumanQuality(engine.quality);

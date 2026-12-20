@@ -105,6 +105,7 @@ function isAudioEngineLike(value: unknown): value is AudioEngine {
 export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): PlaythroughSfx {
   let boundEngine: AudioEngine | null = isAudioEngineLike(engineOrEnabled) ? engineOrEnabled : null;
   let unsubscribeEngine: (() => void) | null = null;
+  let unsubscribeStateChange: (() => void) | null = null;
   let disposed = false;
 
   let storyDuckActive = false;
@@ -137,6 +138,14 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
     eng.setDuck('music', musicFactor, tcMusic);
   };
 
+  const launchPendingSceneIfReady = (): void => {
+    if (disposed || !boundEngine || !boundEngine.enabled || boundEngine.ctx.state !== 'running') return;
+    if (!pendingScene || activeStoryGain) return;
+    const { sceneId, cue } = pendingScene;
+    if (sceneId) startStoryScene(sceneId, cue);
+    else playStoryCue(cue);
+  };
+
   const getEngine = (): AudioEngine | null => {
     if (disposed) return null;
     if (!boundEngine) {
@@ -145,12 +154,16 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
     if (boundEngine && !unsubscribeEngine) {
       unsubscribeEngine = boundEngine.onChange((state) => {
         if (disposed) return;
-        if (state.enabled && pendingScene && !activeStoryGain) {
-          const { sceneId, cue } = pendingScene;
-          if (sceneId) startStoryScene(sceneId, cue);
-          else playStoryCue(cue);
-        }
+        if (state.enabled) launchPendingSceneIfReady();
       });
+    }
+    if (boundEngine && !unsubscribeStateChange) {
+      const ctx = boundEngine.ctx;
+      const onStateChange = (): void => {
+        if (ctx.state === 'running') launchPendingSceneIfReady();
+      };
+      ctx.addEventListener('statechange', onStateChange);
+      unsubscribeStateChange = () => ctx.removeEventListener('statechange', onStateChange);
     }
     return boundEngine;
   };
@@ -1077,8 +1090,12 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
 
     const eng = getEngine();
     if (!eng || !eng.enabled) return;
-    if (eng.ctx.state === 'suspended') {
-      void eng.ctx.resume().catch(() => {});
+    if (eng.ctx.state !== 'running') {
+      if (eng.ctx.state === 'suspended') {
+        void eng.ctx.resume().catch(() => {});
+      }
+      // Defer oscillator/bed allocation and RAF spinning until the context is actually running.
+      return;
     }
 
     const ac = eng.ctx;
@@ -1483,6 +1500,10 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
         dialogueDuckActive = false;
         boundEngine.setDuck('ambient', 1, 0.25);
         boundEngine.setDuck('music', 1, 0.15);
+      }
+      if (unsubscribeStateChange) {
+        unsubscribeStateChange();
+        unsubscribeStateChange = null;
       }
       if (unsubscribeEngine) {
         unsubscribeEngine();

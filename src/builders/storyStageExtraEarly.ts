@@ -616,17 +616,24 @@ function buildSummit(s: Stage) {
   const earth = s.surface(0xb99b72);
   const outcrop = s.surface(0xcbb494);
   hill.turn(earth, [[58, -28], [44, -16], [32, -7], [22, -1.7], [13, 0], [0, 0]]);
-  for (let i = 0; i < 43; i++) {
-    const r = 11 + 1.8 * sin(i * 1.7);
-    hill.add(outcrop, new THREE.DodecahedronGeometry(1).rotateY(i).scale(0.76, 0.37 + 0.24 * sin(i), 1.03),
-      r * cos(i * 2.4), -0.05, r * sin(i * 2.4));
+  // Irregular organic Mount Moriah limestone ledges & scattered fieldstones (no uniform ring).
+  for (let i = 0; i < 38; i++) {
+    const a = i * 2.39996 + 0.55 * sin(i * 3.1);
+    const radialBand = (i % 5 === 0) ? 14.2 : (i % 3 === 0) ? 11.8 : 9.9;
+    const r = radialBand + 2.6 * sin(i * 1.9 + 0.7) + 1.1 * cos(i * 4.3);
+    const sx = 0.55 + 0.75 * Math.abs(sin(i * 2.7));
+    const sy = 0.16 + 0.28 * Math.abs(cos(i * 1.4 + 0.4));
+    const sz = 0.65 + 0.68 * Math.abs(sin(i * 3.9 + 1.1));
+    const slopeY = -Math.max(0, (r - 12.5) * 0.16) - 0.08;
+    hill.add(outcrop, new THREE.DodecahedronGeometry(1).rotateY(i * 1.73).rotateX(0.18 * sin(i * 2.1)).scale(sx, sy, sz),
+      r * cos(a), slopeY, r * sin(a));
   }
-  // Break up the outer limestone terrace ring beyond the threshing floor (merged in the same draw call).
-  for (let i = 0; i < 24; i++) {
-    const r = 16 + (i % 4) * 3.8 + 1.2 * sin(i * 2.3);
-    const a = i * 2.399 + 0.4;
-    const slopeY = -Math.max(0, (r - 13) * 0.18);
-    hill.add(outcrop, new THREE.DodecahedronGeometry(1).rotateY(i * 1.3).scale(1.15 + 0.3 * sin(i), 0.28 + 0.14 * cos(i), 0.92),
+  // Low flat outer bedrock shelves blending the summit slope smoothly.
+  for (let i = 0; i < 20; i++) {
+    const r = 17 + (i % 4) * 3.6 + 2.2 * sin(i * 2.8);
+    const a = i * 2.41 + 0.8 + 0.35 * cos(i * 1.6);
+    const slopeY = -Math.max(0, (r - 13) * 0.18) - 0.12;
+    hill.add(outcrop, new THREE.DodecahedronGeometry(1).rotateY(i * 1.15).scale(1.35 + 0.45 * sin(i * 2.2), 0.22 + 0.10 * Math.abs(cos(i * 1.7)), 0.85 + 0.4 * cos(i * 3.3)),
       r * cos(a), slopeY, r * sin(a));
   }
   s.put(hill.finish(s, 'Mount Moriah'), ax, court, 0);
@@ -677,9 +684,24 @@ function aravnahScenes(s: Stage, id: string) {
   s.put(buildThreshingSledgeProp(s), ax, platform, 0);
   for (const sign of sides) {
     s.put(s.host.buildStoryOx({ gildedHorns: false, garland: false }), ax - 11.5, court, sign * 1.55, east);
+    const poses: readonly Pose[] = ['daven', 'idle', 'daven'];
     for (let i = 0; i < 3; i++) {
-      const elder = s.actor('pilgrim_biblical', ax + 9 + i, court, sign * (2 + i * 2.2), ax, 0, 'daven');
+      const idx = i + (sign > 0 ? 3 : 0);
+      const axOff = ax + 8.6 + i * 1.15 + (sign > 0 ? 0.55 : -0.35) + 0.4 * sin(idx * 2.1);
+      const azOff = sign * (2.1 + i * 2.35 + 0.45 * cos(idx * 1.7));
+      const elder = s.actor('pilgrim_biblical', axOff, court, azOff, ax, 0, poses[i]!);
       s.elder(elder, 'pilgrim_biblical');
+      // Stagger each attendant's bow/sway phase & posture so they read as distinct individuals.
+      const baseBow = 0.14 + (idx % 3) * 0.16;
+      const freq = 1.6 + (idx % 4) * 0.32;
+      const phase = idx * 1.37;
+      s.frames.push((elapsed) => {
+        const wave = sin(elapsed * freq + phase);
+        elder.torso.rotation.x = baseBow + 0.08 * wave;
+        elder.head.rotation.x = 0.12 + 0.06 * sin(elapsed * freq + phase + 0.5);
+        elder.rightArm.rotation.x = -0.35 - 0.18 * (idx % 2) + 0.05 * wave;
+        elder.leftArm.rotation.x = -0.25 - 0.15 * ((idx + 1) % 2) - 0.04 * wave;
+      });
     }
   }
   const purchase = id === 'aravnah_purchase';
@@ -756,12 +778,11 @@ function buildRelics(s: Stage) {
   return p.finish(s, 'Manna, oil and blossoming staff');
 }
 
-// A scenic cutaway above the permanent pavement. The landing extends over the stone,
-// with an open portal at the western end, clear of both ten-amah cheruvim.
+// Stone-framed subterranean crypt cutaway east of Shlomo's ten-amah Olivewood Cheruvim (at x = -126).
 const stairStart = sx + 8;
-const steps = 16;
-const tread = 0.96;
-const rise = 0.26;
+const steps = 12;
+const tread = 0.80;
+const rise = 0.24;
 function stepAt(x: number) {
   return Math.max(0, Math.min(steps - 1, Math.floor((stairStart - x) / tread)));
 }
@@ -771,8 +792,24 @@ function stepTop(i: number) {
 
 function buildSubterraneanHatchProp(s: Stage) {
   const p = new Parts();
-  const stone = s.surface(0x89715b);
-  const trim = s.surface(0xbda584);
+  const stone = s.surface(0x8a755e);
+  const trim = s.surface(0xc3ab89);
+  const pit = s.surface(0x1b140f);
+  const fullLen = steps * tread * AMAH;
+  // Dark subterranean shaft apron & stepped limestone curb framing the crypt entrance.
+  p.box(pit, [fullLen + 0.18, 0.035, 2.52], [-fullLen / 2, 0.018, 0]);
+  p.box(trim, [0.42, 0.26, 3.42], [0.21, 0.13, 0]);
+  for (const sign of sides) {
+    p.box(trim, [fullLen + 0.56, 0.22, 0.34], [-fullLen / 2 + 0.06, 0.11, sign * 1.48]);
+  }
+  // Open hinged carved stone floor-hatch lid resting beside the northern curb.
+  p.box(stone, [1.95, 0.14, 1.55], [-1.05, 0.72, -2.02]);
+  p.box(trim, [2.04, 0.05, 1.64], [-1.05, 0.79, -2.02]);
+  for (const rx of [-1.72, -0.38]) {
+    p.add(s.m.bronze, new THREE.TorusGeometry(0.065, 0.016, 6, 12).rotateX(east), rx, 0.83, -2.02);
+    p.box(s.m.bronze, [0.09, 0.06, 0.22], [rx, 0.22, -1.36]);
+  }
+  // Descending stone stair flight with carved cheek walls & bronze nosing strips.
   for (let i = 0; i < steps; i++) {
     const x = -(i + 0.5) * tread * AMAH;
     const h = (steps - i) * rise * AMAH;
@@ -782,11 +819,12 @@ function buildSubterraneanHatchProp(s: Stage) {
       p.box(s.m.bronze, [0.026, 0.044, 1.11], [x - tread * AMAH / 2, h - 0.022, sign * 0.595]);
     }
   }
-  const exit = -13 * tread * AMAH;
+  // Framed crypt doorway arch standing just east of Shlomo's Cheruvim bases (x = -126).
+  const exit = -(steps - 1.2) * tread * AMAH;
   for (const sign of sides) {
-    for (let j = 0; j < 7; j++) p.box(stone, [0.68, 0.435, 0.43], [exit, 0.22 + 0.44 * j, sign * 1.42]);
+    for (let j = 0; j < 6; j++) p.box(stone, [0.58, 0.42, 0.43], [exit, 0.21 + 0.43 * j, sign * 1.42]);
   }
-  p.box(trim, [0.79, 0.36, 3.57], [exit, 3.26, 0]);
+  p.box(trim, [0.72, 0.34, 3.57], [exit, 2.75, 0]);
   return p.finish(s, 'Matmoniyos stair cutaway');
 }
 
@@ -820,11 +858,12 @@ function carryAron(s: Stage, descending: boolean) {
   s.frames.push((_, time) => {
     const u = descending ? smoothstep(time, 0.35, 10.8) : smoothstep(time, 1, 5.4);
     const lift = descending ? 1 : u;
-    const center = descending ? stairStart - (5.8 + 6 * u) * tread : sx;
+    const center = descending ? stairStart - (3.6 + 4.2 * u) * tread : sx;
     for (const { direction, side, rig, arm, forearm, palm, pos } of bearers) {
-      const x = center + direction * 2.5 * tread;
+      const x = center + direction * 2.15 * tread;
       const floor = descending ? stepTop(stepAt(x)) : devir;
-      rig.root.position.set(x * AMAH, floor * AMAH, side * (aronPoleX + Math.abs(arm.position.x)));
+      // Extra lateral clearance (+0.09 m) ensures the rear-right pole clears the bearer's ear cleanly.
+      rig.root.position.set(x * AMAH, floor * AMAH, side * (aronPoleX + Math.abs(arm.position.x) + 0.09));
       // Crouch until the bottom (0.33 m below the poles) touches the stone.
       const crouch = 0.33 + AMAH * 3 / 24 - arm.position.y - forearm.position.y + 0.317;
       rig.torso.position.y = lerp(crouch, 0.82, lift);

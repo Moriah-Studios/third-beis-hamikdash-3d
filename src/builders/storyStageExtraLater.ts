@@ -338,7 +338,71 @@ const BRIDGE = SITE.causeway!;
 const bridgeY = (bridge: Causeway, x: number) => lerp(bridge.y0, bridge.y1, (x - bridge.x0) / (bridge.x1 - bridge.x0));
 const terrainY = (x: number, z: number) => terrainHeightAt(x * AMAH, z * AMAH) / AMAH;
 
-/** Hollow two-tier bridge with the upper openings staggered over the lower piers. */
+/** Build a subtle procedural Jerusalem ashlar limestone texture (staggered courses + warm stone variation). */
+function makeAshlarTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const w = 256, h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#9a876c';
+  ctx.fillRect(0, 0, w, h);
+  const rows = 8;
+  const rowH = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * 32;
+    const cols = 4;
+    const colW = w / cols;
+    for (let c = -1; c <= cols; c++) {
+      const seed = Math.sin((r * 13.7 + c * 29.3) * 1.13) * 0.5 + 0.5;
+      const lum = Math.round(196 + seed * 32);
+      const red = Math.min(242, lum + 12);
+      const grn = Math.min(226, lum - 2);
+      const blu = Math.min(198, lum - 28);
+      ctx.fillStyle = `rgb(${red},${grn},${blu})`;
+      ctx.fillRect(c * colW + offset + 2, r * rowH + 2, colW - 4, rowH - 4);
+      // Subtle chiselled margin highlight along top edge of each ashlar course
+      ctx.fillStyle = 'rgba(255,248,232,0.22)';
+      ctx.fillRect(c * colW + offset + 3, r * rowH + 3, colW - 6, 3);
+      // Soft recessed shadow along lower edge
+      ctx.fillStyle = 'rgba(72,56,38,0.16)';
+      ctx.fillRect(c * colW + offset + 3, r * rowH + rowH - 5, colW - 6, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Generate world-scale box-projected UVs so ashlar courses never stretch across extruded arches or parapets. */
+function applyBoxUvs(geo: THREE.BufferGeometry, tileMeters = 3.2): THREE.BufferGeometry {
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = Math.abs(nrm.getX(i)), ny = Math.abs(nrm.getY(i)), nz = Math.abs(nrm.getZ(i));
+    if (ny >= nx && ny >= nz) {
+      uvs[i * 2] = x / tileMeters;
+      uvs[i * 2 + 1] = z / tileMeters;
+    } else if (nx >= nz) {
+      uvs[i * 2] = z / tileMeters;
+      uvs[i * 2 + 1] = y / tileMeters;
+    } else {
+      uvs[i * 2] = x / tileMeters;
+      uvs[i * 2 + 1] = y / tileMeters;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return geo;
+}
+
+/** Hollow two-tier bridge with coursed ashlar limestone, parapet coping bevels, and staggered upper openings. */
 export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group {
   const p = new PropModel();
   const span = bridge.x1 - bridge.x0;
@@ -367,6 +431,12 @@ export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group {
     shape.closePath();
     p.add('stone', new THREE.ExtrudeGeometry(shape, { depth: 12 * AMAH, bevelEnabled: false })
       .translate(0, 0, -6 * AMAH).applyMatrix4(shear));
+    // Projecting springline impost moulding flanking each arch pier
+    const pierW = (b - a) - 2 * r;
+    if (pierW > 0.5) {
+      block('marble', a + pierW * 0.25, pierW * 0.5 + 0.35, spring - 0.38, spring + 0.08, 0, 12.55);
+      block('marble', b - pierW * 0.25, pierW * 0.5 + 0.35, spring - 0.38, spring + 0.08, 0, 12.55);
+    }
   };
   for (let i = 0; i < bays; i++) {
     const x = (i + 0.5) * bay;
@@ -381,9 +451,31 @@ export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group {
     if (i > 0 && i < bays) block('stone', x, width, -20, -0.5 - r - 1.7, 0, 12);
     else block('stone', x + (i === 0 ? width / 4 : -width / 4), width / 2, -20, -0.5 - r - 1.7, 0, 12);
   }
-  block('marble', span / 2, span, -0.53, 0, 0, 12.35);
-  for (const side of SIGNS) block('stone', span / 2, span, 0, 1.15, side * 5.84, 0.47);
-  return p.finish('Kidron arches upon arches');
+  // Deck cornice & dressed stone parapet walls with stepped beveled coping capstones
+  block('marble', span / 2, span, -0.62, 0, 0, 12.65);
+  for (const side of SIGNS) {
+    block('stone', span / 2, span, 0, 1.04, side * 5.84, 0.52);
+    block('marble', span / 2, span + 0.1, 1.04, 1.24, side * 5.84, 0.72);
+    block('marble', span / 2, span + 0.08, 1.24, 1.34, side * 5.84, 0.52);
+    // Low stone buttress pilasters along the outer parapet faces aligned with upper piers
+    for (let i = 0; i <= bays; i++) {
+      block('stone', i * bay, 1.25, -0.55, 1.24, side * 6.08, 0.24);
+    }
+  }
+  const group = p.finish('Kidron arches upon arches');
+  const ashlarTex = makeAshlarTexture();
+  if (ashlarTex) {
+    group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      applyBoxUvs(child.geometry, 3.2);
+      const mat = child.material;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        mat.map = ashlarTex;
+        mat.needsUpdate = true;
+      }
+    });
+  }
+  return group;
 }
 
 class Staging {
@@ -457,6 +549,7 @@ class Staging {
     for (const g of geometries) g.dispose();
     for (const m of materials) {
       if (m instanceof THREE.MeshBasicMaterial) m.alphaMap?.dispose();
+      if (m instanceof THREE.MeshStandardMaterial) m.map?.dispose();
       m.dispose();
     }
     for (const clear of this.cleaners) clear();
@@ -1206,42 +1299,110 @@ function parahAshes(stage: Staging): void {
   });
 }
 
+/** Lightweight vertex-colored Second Temple background figure (~136 tris) so dense Hakhel crowds stay cleanly under budget. */
+function buildLowPolyHakhelCrowd(stage: Staging, spots: readonly CrowdSpot[]): void {
+  if (!spots.length) return;
+  const parts: THREE.BufferGeometry[] = [];
+  const addPart = (geo: THREE.BufferGeometry, y: number, col: number): void => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    if (g !== geo) geo.dispose();
+    g.translate(0, y, 0);
+    for (const attr of Object.keys(g.attributes)) {
+      if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
+    }
+    const count = g.getAttribute('position').count;
+    const c = new THREE.Color(col);
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    parts.push(g);
+  };
+  // Robed tunic skirt, shoulders/tallit mantle, neck, head, and wrapped Judean headcloth.
+  addPart(new THREE.CylinderGeometry(0.18, 0.25, 0.92, 7), 0.46, 0xe8dfd0);
+  addPart(new THREE.CylinderGeometry(0.22, 0.19, 0.48, 7), 1.14, 0xf2ece1);
+  addPart(new THREE.BoxGeometry(0.38, 0.12, 0.22), 1.38, 0xddd4c4);
+  addPart(new THREE.SphereGeometry(0.115, 7, 5), 1.56, 0xc79a74);
+  addPart(new THREE.CylinderGeometry(0.115, 0.135, 0.11, 7), 1.66, 0xeae1d0);
+  const merged = mergeGeometries(parts)!;
+  for (const part of parts) part.dispose();
+  merged.computeBoundingSphere();
+
+  const mat = standard(0xffffff, 0.90, 0.02, true);
+  const inst = new THREE.InstancedMesh(merged, mat, spots.length);
+  inst.name = 'Hakhel background crowd';
+  inst.castShadow = false;
+  inst.receiveShadow = true;
+  const palette = [0xe8dfcf, 0xd8c8ac, 0xc7b497, 0xe0d5c1, 0xa89276, 0xc9beaa, 0x8e9aab, 0xb59c80];
+  const xf = new THREE.Object3D();
+  const tint = new THREE.Color();
+  spots.forEach(({ at, yaw, scale = 1 }, i) => {
+    xf.position.copy(world(at));
+    xf.rotation.set(0, yaw, 0);
+    xf.scale.set(scale, scale, scale);
+    xf.updateMatrix();
+    inst.setMatrixAt(i, xf.matrix);
+    inst.setColorAt(i, tint.setHex(palette[i % palette.length]!));
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  stage.put(inst, [0, 0, 0]);
+}
+
 function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void {
   const people: Record<'herodian' | 'woman_sheni' | 'child_sheni', CrowdSpot[]> = { herodian: [], woman_sheni: [], child_sheni: [] };
+  const farCrowd: CrowdSpot[] = [];
   // Split floor blocks leave the Temple axis and the Bimah's eastern stair clear.
-  for (const s of SIGNS) for (let row = 0; row < (dense ? 6 : 5); row++) {
-    for (let col = 0; col < (dense ? 14 : 12); col++) {
-      const i = row * 14 + col;
-      const x = BIMAH_X - 32 + col * 5.1 + Math.sin(i * 2.4) * 1.0;
-      const z = s * (7.7 + row * 3.5 + Math.cos(i * 1.3) * 0.73);
-      const kind = i % 7 === 5 ? 'child_sheni' : i % 4 < 2 ? 'woman_sheni' : 'herodian';
-      people[kind].push({
+  // Front rows use full detailed rigs; rear rows use lightweight instanced robed silhouettes so total tris stay well below 900k.
+  const rows = dense ? 6 : 5;
+  const cols = dense ? 13 : 11;
+  for (const s of SIGNS) for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const i = row * cols + col;
+      const x = BIMAH_X - 30 + col * 5.0 + Math.sin(i * 2.4) * 0.9;
+      const z = s * (7.7 + row * 3.5 + Math.cos(i * 1.3) * 0.7);
+      const nearFront = row < 2 && col >= 2 && col < (dense ? 5 : 4);
+      const spot: CrowdSpot = {
         at: [x, NASHIM_FLOOR, z], yaw: facing(x, z, BIMAH_X, 0),
-        scale: kind === 'child_sheni' ? 0.65 : 0.91 + (i % 6) * 0.027,
-        variant: i % 3,
-      });
+        scale: (i % 7 === 5 ? 0.68 : 0.92 + (i % 5) * 0.028),
+        variant: i % 2,
+      };
+      if (nearFront) {
+        const kind = i % 7 === 5 ? 'child_sheni' : i % 3 === 0 ? 'woman_sheni' : 'herodian';
+        people[kind].push(spot);
+      } else {
+        farCrowd.push(spot);
+      }
     }
   }
-  // Same offset into each gallery as templeEras.galleries: 5.4 amos is on
-  // the floorboards, beyond the first riser and short of the rail.
+  // Exact cedar floorboards inside templeEras.galleries(): exclude all four 40-amah unroofed corner Lishkos
+  // AND the East Gate doorway opening (|z| < 7 amos).
   const boards = SHENI.levels.nashim + 12.45;
   const gallery = SHENI.nashim.halfWidth - 5.4;
-  for (const s of SIGNS) for (let i = 0; i < 24; i++) {
-    const x = SHENI.nashim.x0 + 6.0 + i * 5.25;
+  const nsX0 = SHENI.nashim.x0 + 42.5;
+  const nsX1 = SHENI.nashim.x1 - 42.5;
+  const nsCount = 7;
+  for (const s of SIGNS) for (let i = 0; i < nsCount; i++) {
+    const x = lerp(nsX0, nsX1, i / (nsCount - 1));
     const z = s * gallery;
-    const depth = i % 2 === 0 ? 0 : 1.9;
+    const depth = i % 2 === 0 ? 0 : 1.7;
     const stand = z + s * depth;
     const floor = boards + (depth ? 0.60 : 0);
-    people.woman_sheni.push({ at: [x, floor, stand], yaw: facing(x, stand, BIMAH_X, 0), variant: i % 3 });
+    people.woman_sheni.push({ at: [x, floor, stand], yaw: facing(x, stand, BIMAH_X, 0), variant: i % 2 });
   }
-  for (let i = 0; i < 22; i++) {
-    const x = SHENI.nashim.x1 - 5.4;
-    const z = -55.5 + i * 5.26;
-    people.woman_sheni.push({ at: [x, boards, z], yaw: facing(x, z, BIMAH_X, 0), variant: i % 3 });
+  // East gallery split north and south of the East Gate opening (valid span: |z| ∈ [9.5, 25.0]).
+  const eastX = SHENI.nashim.x1 - 5.4;
+  for (const s of SIGNS) for (const oz of [11.0, 21.5]) {
+    const z = s * oz;
+    people.woman_sheni.push({ at: [eastX, boards, z], yaw: facing(eastX, z, BIMAH_X, 0), variant: oz > 15 ? 1 : 0 });
   }
   crowd(stage, 'herodian', people.herodian, false, cheering);
   crowd(stage, 'woman_sheni', people.woman_sheni, false, cheering);
   crowd(stage, 'child_sheni', people.child_sheni, false, cheering);
+  buildLowPolyHakhelCrowd(stage, farCrowd);
 }
 
 function hakhelDais(stage: Staging): void {
@@ -2004,7 +2165,7 @@ function tevesBroadWallWatch(stage: Staging): void {
     braziers.push({ at: [bx, by + 2.35, BROAD_WALL_Z - 3.6], radius: 3.4 });
   }
   embers(stage, braziers);
-  smoke(stage, braziers.map(({ at }) => ({ at: [at[0], at[1] + 0.7, at[2]] as Vec3, height: 15, radius: 2.1 })), 5, 0x3d342d, 0.30);
+  smoke(stage, braziers.map(({ at }) => ({ at: [at[0], at[1] + 0.5, at[2]] as Vec3, height: 10.5, radius: 3.4 })), 7, 0x5d5146, 0.16);
 
   // Defenders and shofar watchmen standing flush on the exact stepped courses of the Broad Wall.
   const watchPosts: readonly (readonly [number, boolean, Action])[] = [
@@ -2017,10 +2178,69 @@ function tevesBroadWallWatch(stage: Staging): void {
   ];
   watchPosts.forEach(([x, horn, action]) => {
     const y = broadWallTopY(x);
-    const label = x === -810 ? { en: 'Defenders on the Broad Wall', he: 'המגינים על החומה הרחבה' } : undefined;
-    const defender = stage.actor('pilgrim_biblical', [x, y, BROAD_WALL_Z - 1.2], [x - 80, 220], action, label, 0.2);
+    // Offset label onto the western watchman & lift it cleanly above the middle defender/brazier silhouette.
+    const label = x === -850 ? { en: 'Defenders on the Broad Wall', he: 'המגינים על החומה הרחבה' } : undefined;
+    const defender = stage.actor('pilgrim_biblical', [x, y, BROAD_WALL_Z - 1.2], [x - 80, 220], action, label, label ? 1.55 : undefined);
     if (horn) soundShofar(stage, defender);
     else if (x === -830) stage.animate(() => { defender.rightArm.rotation.x = -1.45; defender.rightForearm.rotation.x = -0.1; });
+  });
+
+  // Compacted-earth roofs, cedar beam ends & shadowed doorways matched cleanly to the exact Mishneh house instances.
+  const roofAnchor = new THREE.Group();
+  roofAnchor.name = 'Mishneh compacted-earth roofs anchor';
+  stage.put(roofAnchor, [0, 0, 0]);
+  let roofsBuilt = false;
+  stage.animate(() => {
+    if (roofsBuilt) return;
+    const homes = roofAnchor.parent?.parent?.getObjectByName('mishneh-four-room-houses');
+    if (!(homes instanceof THREE.InstancedMesh) || homes.count === 0) return;
+    roofsBuilt = true;
+    const parts: THREE.BufferGeometry[] = [];
+    const paintBox = (sx: number, sy: number, sz: number, tx: number, ty: number, tz: number, hex: number): void => {
+      const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed();
+      g.translate(tx, ty, tz);
+      for (const attr of Object.keys(g.attributes)) {
+        if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
+      }
+      const n = g.getAttribute('position').count;
+      const c = new THREE.Color(hex);
+      const colors = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      parts.push(g);
+    };
+    // Transverse room packed-earth roof + two side-room flat earth roofs + cedar beams + recessed doorway lintel
+    paintBox(9.85, 0.14, 2.95, 0, 3.85, -4.25, 0x9c8260);
+    for (const s of SIGNS) {
+      paintBox(2.68, 0.12, 8.55, s * 3.35, 3.29, 1.65, 0x937a59);
+      for (const bz of [-1.8, 0.4, 2.6, 4.8]) {
+        paintBox(0.32, 0.14, 0.14, s * 1.92, 3.12, bz, 0x5c3e26);
+      }
+    }
+    paintBox(1.75, 2.05, 0.16, 0, 1.02, 5.95, 0x3b2a1d);
+    paintBox(2.1, 0.22, 0.28, 0, 2.12, 5.95, 0x6c4a2e);
+    const roofGeo = mergeGeometries(parts)!;
+    for (const part of parts) part.dispose();
+    const roofMat = standard(0xffffff, 0.94, 0.0, true);
+    const roofInst = new THREE.InstancedMesh(roofGeo, roofMat, homes.count);
+    roofInst.name = 'Mishneh compacted-earth roofs';
+    roofInst.castShadow = false;
+    roofInst.receiveShadow = true;
+    const mat4 = new THREE.Matrix4();
+    homes.updateWorldMatrix(true, false);
+    roofAnchor.updateWorldMatrix(true, false);
+    const invParent = new THREE.Matrix4().copy(roofAnchor.matrixWorld).invert();
+    for (let i = 0; i < homes.count; i++) {
+      homes.getMatrixAt(i, mat4);
+      mat4.premultiply(homes.matrixWorld).premultiply(invParent);
+      roofInst.setMatrixAt(i, mat4);
+    }
+    roofInst.instanceMatrix.needsUpdate = true;
+    roofAnchor.add(roofInst);
   });
 
   // Distant Babylonian siege line across the rising western/northern hillside ridges beyond the valley.

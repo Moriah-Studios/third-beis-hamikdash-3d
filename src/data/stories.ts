@@ -296,8 +296,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:3', he: 'משנה ביכורים ג׳, ג׳' },
         sourceId: 'herodian_retaining_enclosure',
         glide: [
-          { t: 0, pos: [-86, -75.5, 576], target: [-98, -81.5, 553], fov: 50 },
-          { t: 10, pos: [-84, -73.5, 560], target: [-98, -78.5, 536], fov: 50 },
+          { t: 0, pos: [-84, -73.5, 590], target: [-99, -82.5, 558], fov: 50 },
+          { t: 10, pos: [-83, -71.5, 574], target: [-99, -79.5, 542], fov: 50 },
         ],
       },
       {

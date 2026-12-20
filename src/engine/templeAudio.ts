@@ -314,8 +314,7 @@ function createAmbientGraph(engine: AudioEngine): AmbientGraph {
     const osc = ctx.createOscillator()
     osc.type = type
     osc.frequency.value = hz
-    if (dest instanceof AudioParam) osc.connect(dest)
-    else osc.connect(dest)
+    osc.connect(dest as AudioNode)
     osc.start(now)
     sources.push(osc)
     nodes.push(osc)
@@ -568,8 +567,24 @@ class FestivalScene {
     this.startBeds()
   }
 
-  stop(immediate = false): void {
-    if (this.stopped) return
+  stop(immediate = false, onCleaned?: () => void): void {
+    if (this.stopped) {
+      if (immediate) {
+        if (this.cleanupTimer !== null) {
+          window.clearTimeout(this.cleanupTimer)
+          this.cleanupTimer = null
+        }
+        const now = this.ctx.currentTime
+        this.out.gain.cancelScheduledValues(now)
+        this.out.gain.setValueAtTime(0, now)
+        for (const s of this.bedSources) {
+          try { s.stop(now) } catch { /* already stopped */ }
+        }
+        this.disconnectBeds()
+        onCleaned?.()
+      }
+      return
+    }
     this.stopped = true
     if (this.cleanupTimer !== null) {
       window.clearTimeout(this.cleanupTimer)
@@ -583,6 +598,7 @@ class FestivalScene {
         try { s.stop(now) } catch { /* already stopped */ }
       }
       this.disconnectBeds()
+      onCleaned?.()
       return
     }
     this.out.gain.setTargetAtTime(0, now, 0.22)
@@ -592,6 +608,7 @@ class FestivalScene {
     this.cleanupTimer = window.setTimeout(() => {
       this.cleanupTimer = null
       this.disconnectBeds()
+      onCleaned?.()
     }, 1050)
   }
 
@@ -1033,6 +1050,7 @@ export class TempleAudio {
   /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
   private amahScale = 1
   private festival?: FestivalScene
+  private readonly fadingFestivals = new Set<FestivalScene>()
   private disposed = false
 
   private stage: string | null = null
@@ -1052,8 +1070,10 @@ export class TempleAudio {
     this.engine = engine
     this.unsubscribeEngine = engine.onChange((state) => {
       if (!state.enabled && this.festival) {
-        this.festival.stop()
+        const old = this.festival
         this.festival = undefined
+        this.fadingFestivals.add(old)
+        old.stop(false, () => { this.fadingFestivals.delete(old) })
         this.cue = null
         this.stage = null
       }
@@ -1150,7 +1170,11 @@ export class TempleAudio {
     const festivalId = options.festivalId ?? null
 
     if (cue !== this.cue || (cue && (stage !== this.stage || festivalId !== this.festivalId))) {
-      this.festival?.stop()
+      if (this.festival) {
+        const old = this.festival
+        this.fadingFestivals.add(old)
+        old.stop(false, () => { this.fadingFestivals.delete(old) })
+      }
       this.festival = cue ? new FestivalScene(this.engine, cue, festivalId, stage) : undefined
       this.cue = cue
     }
@@ -2255,6 +2279,8 @@ export class TempleAudio {
     }
     this.festival?.stop(true)
     this.festival = undefined
+    for (const old of this.fadingFestivals) old.stop(true)
+    this.fadingFestivals.clear()
     if (this.graph) {
       const now = this.engine.ctx.currentTime
       for (const s of this.graph.sources) {

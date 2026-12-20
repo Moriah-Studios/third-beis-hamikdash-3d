@@ -192,6 +192,7 @@ export class AudioEngine {
     }
     this.ctx = existingContext ?? new Ctor();
     const stored = loadStoredMixer();
+    // `enabled` (mute) is intentionally NOT persisted across reloads; mixer sliders & `hrtf` persist in localStorage.
     this._state = { ...DEFAULT_MIXER, ...stored, enabled: false };
 
     this.limiter = this.ctx.createDynamicsCompressor();
@@ -319,24 +320,46 @@ export class AudioEngine {
 
   private readonly unlock = (): void => {
     window.removeEventListener('pointerdown', this.unlock);
+    window.removeEventListener('touchend', this.unlock);
+    window.removeEventListener('click', this.unlock);
     window.removeEventListener('keydown', this.unlock);
     if (this._state.enabled && !document.hidden) void this.resumeSilently();
   };
+
+  private armUnlockListeners(): void {
+    // Register before awaiting ctx.resume() so iOS Safari's pending (non-rejecting) resume promise cannot trap unlock.
+    const options = { once: true, signal: this.ac.signal };
+    window.addEventListener('pointerdown', this.unlock, options);
+    window.addEventListener('touchend', this.unlock, options);
+    window.addEventListener('click', this.unlock, options);
+    window.addEventListener('keydown', this.unlock, options);
+  }
 
   private async resumeSilently(): Promise<void> {
     this.clearSuspendTimer();
     if (this.ctx.state === 'closed') return;
     if (this.ctx.state !== 'running') {
+      this.armUnlockListeners();
       try {
         await this.ctx.resume();
       } catch {
-        // Stable listener identity deduplicates retries across repeated rejections.
-        const options = { once: true, signal: this.ac.signal };
-        window.addEventListener('pointerdown', this.unlock, options);
-        window.addEventListener('keydown', this.unlock, options);
+        // Fallback listeners are already armed above.
       }
     }
-    if (this.disposed || !this._state.enabled || (document.hidden && !this.vrProtected)) return;
+    if (this.disposed) return;
+    if (!this._state.enabled || (document.hidden && !this.vrProtected)) {
+      if (this.ctx.state === 'running') {
+        this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+        void this.ctx.suspend().catch(() => {});
+      }
+      return;
+    }
+    if (this.ctx.state === 'running') {
+      window.removeEventListener('pointerdown', this.unlock);
+      window.removeEventListener('touchend', this.unlock);
+      window.removeEventListener('click', this.unlock);
+      window.removeEventListener('keydown', this.unlock);
+    }
     const now = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this._state.master * 0.48, now, 0.06);
   }
@@ -441,7 +464,14 @@ export class AudioEngine {
     panner.distanceModel = 'inverse';
     panner.refDistance = opts.refDistance ?? 3.5;
     panner.rolloffFactor = opts.rolloffFactor ?? 1.15;
-    if (typeof WeakRef !== 'undefined') this.panners.add(new WeakRef(panner));
+    if (typeof WeakRef !== 'undefined') {
+      if (this.panners.size > 64) {
+        for (const ref of this.panners) {
+          if (!ref.deref()) this.panners.delete(ref);
+        }
+      }
+      this.panners.add(new WeakRef(panner));
+    }
     return panner;
   }
 

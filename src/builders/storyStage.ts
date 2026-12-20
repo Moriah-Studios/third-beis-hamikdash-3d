@@ -292,25 +292,136 @@ const { altarTopY } = ERA_LAYOUT.bayis_sheni;
 const sheniRampY = (z: number): number => z <= KEVESH.head[2] ? altarTopY : altarTopY + (rampY(z) - MIZBEACH_HAOLAH.topY);
 
 // The bearers face local -Z. The poles cross the width, with the long side between them (Menachos 98b).
+// Torah-faithful Aron HaBris: triple-gold molding, Zer crown, Kapores lid, 4 corner rings, Badim poles,
+// and sculpted clean-shaven youthful Keruvim with exactly two outstretched wings each (Shemos 25:10-22, Sukkah 5b).
 const storyPoleX = Math.abs(ARON.poles[0].position[2]) * AMAH;
 function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
-  const merged = geo.get('merged:story-aron', () => {
+  const w = ARON.size[2] * AMAH; // 0.72 m (1.5 amos width)
+  const h = ARON.size[1] * AMAH; // 0.72 m (1.5 amos height)
+  const d = ARON.size[0] * AMAH; // 1.20 m (2.5 amos length)
+  const baseY = 1.15 - h / 2;    // 0.79 m (0.33 m below poles at y = 1.12 m)
+  const topY = baseY + h;        // 1.51 m
+  const kapH = AMAH / 6;         // 0.08 m (1 tefach Kapores thickness)
+  const kapTop = topY + kapH;    // 1.59 m
+
+  const satinGeo = geo.get('merged:story-aron-satin', () => {
     const parts: THREE.BufferGeometry[] = [
-      coloredPart(geo.box(ARON.size[2] * AMAH, ARON.size[1] * AMAH, ARON.size[0] * AMAH), null, [0, 1.15, 0]),
+      // Main gilded body (recessed slightly so framing rails catch crisp specular highlights)
+      coloredPart(geo.box(w - 0.02, h - 0.02, d - 0.02), null, [0, 1.15, 0]),
+      // Sculpted stepping plinths rising out of the Kapores beneath each Keruv
+      coloredPart(geo.box(0.24, 0.05, 0.24), null, [-0.19, kapTop + 0.025, 0]),
+      coloredPart(geo.box(0.24, 0.05, 0.24), null, [0.19, kapTop + 0.025, 0]),
     ];
-    for (const s of [-1, 1]) {
-      parts.push(
-        coloredPart(geo.cyl(0.08, 0.11, 0.34, 8), null, [s * 0.38, 1.66, 0]),
-        coloredPart(geo.box(0.54, 0.05, 0.28), null, [s * 0.22, 1.88, 0], [0, 0, -s * 0.38]),
-      );
-    }
-    for (const sx of [-storyPoleX, storyPoleX]) {
-      parts.push(coloredPart(geo.cyl(0.032, 0.032, 3.8, 8), null, [sx, 1.12, 0], [Math.PI / 2, 0, 0]));
-    }
     return mergeAndDispose(parts);
   });
+
+  const brightGeo = geo.get('merged:story-aron-bright', () => {
+    const parts: THREE.BufferGeometry[] = [
+      // Base molding plinth & upper cornice fillet
+      coloredPart(geo.box(w + 0.05, 0.045, d + 0.05), null, [0, baseY + 0.0225, 0]),
+      coloredPart(geo.box(w + 0.04, 0.032, d + 0.04), null, [0, topY - 0.016, 0]),
+      // Corner pilasters & mid-panel raised molding ribs
+      forCornerPilasters(),
+      // Kapores golden lid slab (1 tefach thick)
+      coloredPart(geo.box(w + 0.015, kapH, d + 0.015), null, [0, topY + kapH / 2, 0]),
+    ].flat();
+
+    // Zer Zahav (stepped golden crown rim rising above the Kapores perimeter, Shemos 25:11)
+    const zerH = 0.075;
+    const zerT = 0.026;
+    const zerY = topY + kapH * 0.65 + zerH / 2;
+    for (const sx of [-1, 1]) {
+      parts.push(
+        coloredPart(geo.box(zerT, zerH, d + 0.065), null, [sx * (w / 2 + 0.02), zerY, 0]),
+        coloredPart(geo.box(zerT * 1.45, 0.022, d + 0.08), null, [sx * (w / 2 + 0.025), zerY + zerH / 2 + 0.008, 0]),
+      );
+    }
+    for (const sz of [-1, 1]) {
+      parts.push(
+        coloredPart(geo.box(w + 0.065, zerH, zerT), null, [0, zerY, sz * (d / 2 + 0.02)]),
+        coloredPart(geo.box(w + 0.08, 0.022, zerT * 1.45), null, [0, zerY + zerH / 2 + 0.008, sz * (d / 2 + 0.025)]),
+      );
+    }
+
+    // Center raised recessed panel frames on both long & short sides
+    for (const sx of [-1, 1]) {
+      for (const zf of [-0.30, 0.30]) {
+        parts.push(coloredPart(geo.box(0.018, 0.44, 0.026), null, [sx * (w / 2 + 0.002), 1.15, zf]));
+      }
+      for (const yf of [0.94, 1.36]) {
+        parts.push(coloredPart(geo.box(0.018, 0.026, 0.62), null, [sx * (w / 2 + 0.002), yf, 0]));
+      }
+    }
+
+    // 4 golden corner rings (Taba'os) + gold-sheathed Badim carrying poles with turned end-caps
+    for (const sx of [-storyPoleX, storyPoleX]) {
+      parts.push(
+        coloredPart(geo.cyl(0.030, 0.030, 3.84, 10), null, [sx, 1.12, 0], [Math.PI / 2, 0, 0]),
+        coloredPart(geo.sphere(0.042, 8, 6), null, [sx, 1.12, -1.93]),
+        coloredPart(geo.sphere(0.042, 8, 6), null, [sx, 1.12, 1.93]),
+      );
+      for (const sz of [-1, 1]) {
+        parts.push(
+          coloredPart(new THREE.TorusGeometry(0.056, 0.014, 7, 14), null, [sx, 1.12, sz * (d / 2 - 0.14)]),
+          // Mounting collar bridging ring cleanly to Aron body
+          coloredPart(geo.box(0.11, 0.04, 0.04), null, [Math.sign(sx) * (w / 2 + 0.03), 1.12, sz * (d / 2 - 0.14)]),
+        );
+      }
+    }
+
+    // Sculpted Torah-faithful beaten-gold Keruvim facing each other across the Kapores (Sukkah 5b:
+    // clean-shaven youthful ravyah figures, strictly two outstretched wings curving overhead, zero halos/pagan traits).
+    for (const s of [-1, 1]) {
+      const cx = s * 0.21;
+      const base = kapTop + 0.05;
+      const faceYaw = -s * Math.PI / 2;
+      // Draped lower pedestal skirt / waist / chest
+      parts.push(
+        coloredPart(geo.cyl(0.072, 0.105, 0.16, 10), null, [cx, base + 0.08, 0]),
+        coloredPart(geo.cyl(0.082, 0.068, 0.17, 10), null, [cx, base + 0.24, 0]),
+        // Shoulders & neck
+        coloredPart(geo.sphere(0.078, 10, 8), null, [cx, base + 0.31, 0], [0, faceYaw, 0], [1.18, 0.72, 0.85]),
+        coloredPart(geo.cyl(0.030, 0.036, 0.055, 8), null, [cx, base + 0.365, 0]),
+        // Clean-shaven youthful head gently bowed inward toward the center of the Kapores
+        coloredPart(geo.sphere(0.064, 12, 10), null, [cx - s * 0.015, base + 0.425, 0], [0, faceYaw, -s * 0.22], [0.92, 1.08, 0.96]),
+      );
+      // Strictly two outstretched layered wings sweeping upward & sheltering inward toward x = 0
+      for (const wz of [-1, 1]) {
+        const wingPts: readonly (readonly [number, number, number, number, number, number, number])[] = [
+          // [dx, dy, dz, len, h, thick, tiltZ]
+          [cx - s * 0.04, base + 0.33, wz * 0.085, 0.16, 0.095, 0.032, -s * 0.62],
+          [cx - s * 0.11, base + 0.44, wz * 0.125, 0.20, 0.105, 0.028, -s * 0.38],
+          [cx - s * 0.16, base + 0.54, wz * 0.155, 0.22, 0.090, 0.022, -s * 0.16],
+          [cx - s * 0.19, base + 0.61, wz * 0.175, 0.18, 0.068, 0.018, s * 0.04],
+        ];
+        for (const [px, py, pz, len, wh, thick, rz] of wingPts) {
+          parts.push(
+            coloredPart(geo.box(len, wh, thick), null, [px, py, pz], [wz * 0.18, -s * wz * 0.26, rz]),
+          );
+        }
+        // Tapered outer wingtip pinion feather sweeping gracefully over the center
+        parts.push(
+          coloredPart(geo.box(0.14, 0.042, 0.014), null, [cx - s * 0.22, base + 0.635, wz * 0.18], [wz * 0.12, -s * wz * 0.15, s * 0.10]),
+        );
+      }
+    }
+
+    function forCornerPilasters(): THREE.BufferGeometry[] {
+      const list: THREE.BufferGeometry[] = [];
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          list.push(coloredPart(geo.box(0.048, h, 0.048), null, [sx * (w / 2), 1.15, sz * (d / 2)]));
+        }
+      }
+      return list;
+    }
+
+    return mergeAndDispose(parts);
+  });
+
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(merged, mats.gold));
+  g.name = 'story-aron-habris';
+  g.add(new THREE.Mesh(satinGeo, mats.satinGold), new THREE.Mesh(brightGeo, mats.gold));
   return g;
 }
 
@@ -1442,6 +1553,8 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanah_doorpost') {
+      // Quiet the pair performing Birkas Kohanim beside Chanah so her silent Amidah stays reverent & focused.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
       // Eli HaKohen seated directly on Shiloh's carved doorpost throne (Shmuel I 1:9)
       place('elder_kohen_gadol', -95.42, 5.15, -89.0, 5.15, 'seated_watch', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
@@ -1738,6 +1851,8 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shimon_menorah') {
+      // Suppress the era Kohen Gadol copy so only Shimon HaTzaddik appears in the Heichal.
+      replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol');
       // Shimon HaTzaddik inside the Heichal tending the miraculous Western Lamp (Ner HaMa'aravi)!
       const shimon = place('kohen_gadol_zahav', -96, 5.2, -100, 7.5, 'tend_menorah', {
         label: { en: 'Shimon HaTzaddik at the Menorah', he: 'שמעון הצדיק ליד המנורה' },
@@ -1746,9 +1861,32 @@ export function createStoryStage(): StoryStageController {
       const oilCruse = new THREE.Mesh(geo.cyl(0.06, 0.08, 0.22, 10), mats.gold);
       shimon.handHold.add(oilCruse);
 
-      // Subtle warm glowing halo around the miraculous Ner HaMa'aravi flame!
-      const halo = new THREE.Mesh(geo.sphere(0.22, 10, 8), mats.fireOuter);
+      // Soft additive translucent halo so the Ner HaMa'aravi flame & Shimon's face shine clearly.
+      const innerHaloMat = new THREE.MeshBasicMaterial({
+        color: 0xffd27a,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.FrontSide,
+      });
+      const outerHaloMat = new THREE.MeshBasicMaterial({
+        color: 0xff922e,
+        transparent: true,
+        opacity: 0.09,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.FrontSide,
+      });
+      addCleanup(() => {
+        innerHaloMat.dispose();
+        outerHaloMat.dispose();
+      });
+      const halo = new THREE.Group();
       halo.position.set(-100 * AMAH, 25.35 * AMAH, 7.5 * AMAH);
+      const innerHalo = new THREE.Mesh(geo.sphere(0.14, 12, 10), innerHaloMat);
+      const outerHalo = new THREE.Mesh(geo.sphere(0.32, 14, 10), outerHaloMat);
+      halo.add(innerHalo, outerHalo);
       group.add(halo);
       labels.push({
         id: 'ner-maaravi',
@@ -1757,8 +1895,9 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 0.65,
       });
       fxUpdate = (elapsed) => {
-        const s = 0.85 + 0.25 * Math.sin(elapsed * 6.5);
-        halo.scale.setScalar(s);
+        const s = 0.92 + 0.16 * Math.sin(elapsed * 5.2);
+        innerHalo.scale.setScalar(s);
+        outerHalo.scale.setScalar(0.95 + 0.20 * Math.sin(elapsed * 3.6 + 0.7));
       };
       return;
     }

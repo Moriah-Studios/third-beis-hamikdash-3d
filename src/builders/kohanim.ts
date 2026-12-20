@@ -6222,6 +6222,7 @@ interface StationCast extends BuiltKohanim {
   updateSubset(elapsed: number, needed?: ReadonlySet<string>): void;
   updateForCamera(camera: THREE.Camera, options?: { immediate?: boolean }): void;
   hydrateAtCamera(camera: THREE.Camera): void;
+  hydrateStations(names: readonly string[], targetTier?: number): void;
   hydrateAll(): void;
   /**
    * Show only the stations whose Avodah is performed at `hour` (24-hour solar clock), or every station when
@@ -6435,7 +6436,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   const distantMaterial = workshop['distant'];
   const batchEntries: StaticFarEntry[] = [];
   for (const station of figures) {
-    if (isIndoorStation(station) || station.role.activity === 'ascending_ramp') continue;
+    if (isIndoorStation(station) || station.figure.name === 'lights' || station.figure.name === 'bread' || station.role.activity === 'ascending_ramp') continue;
     const farSlot = station.lod.levels[FAR.tier]?.object;
     const farMesh = farSlot?.children.find((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && o.name === 'Figure');
     if (!farMesh) continue;
@@ -6651,6 +6652,14 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         if (!active) dormant.add(figure.name);
       }
       rebuildDistantBatch();
+    },
+    hydrateStations(names, targetTier = HERO.tier) {
+      const wanted = new Set(names);
+      for (const station of figures) {
+        if (wanted.has(station.figure.name) && targetTier < station.finest) {
+          install(station, targetTier);
+        }
+      }
     },
     hydrateAll() {
       stop();

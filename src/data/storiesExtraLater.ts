@@ -65,8 +65,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'sheni_nikanor_fifteen_steps',
         glide: [
-          { t: 0, pos: [56, 11.2, -14], target: [30, 17.5, 0], fov: 54 },
-          { t: 10, pos: [48, 14.8, -8], target: [28, 21.5, 0], fov: 52 },
+          { t: 0, pos: [64, 15.0, -16], target: [30, 23.0, 0], fov: 58 },
+          { t: 10, pos: [56, 18.0, -10], target: [28, 25.5, 0], fov: 56 },
         ],
       },
       {
