@@ -291,6 +291,7 @@ function carvedLimestone(pattern: ReliefPattern): THREE.MeshStandardMaterial {
   relief.users++;
   const material = stoneMaterial({
     name: `huldah-relief-${pattern}`,
+    vertexColors: true,
     map: relief.map,
     normalMap: relief.normalMap,
     normalScale: new THREE.Vector2(0.82, 0.82),
@@ -364,6 +365,123 @@ function extrude(shape: THREE.Shape, depth: number): THREE.ExtrudeGeometry {
   return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 12 });
 }
 
+/**
+ * Compile-time baked vertex AO and aperture sky-visibility shading for Huldah tunnel stone:
+ *  - Floor-wall junction & stair-riser contact occlusion (`0.72..1.0`)
+ *  - Vault-springing & transverse-rib crevice darkening (`0.78..1.0`)
+ *  - Aperture sky-visibility gradient (warm sunlit limestone bounce near southern portal and
+ *    northern exit stairs vs. cooler reverent shaded stone deep in the mid-tunnel vault)
+ * Zero runtime shadow-map cost, 0 extra PointLights, 0 extra draw calls.
+ */
+function bakeVaultVertexAO(geo: THREE.BufferGeometry, layout: Layout): void {
+  const pos = geo.getAttribute('position');
+  if (!pos) return;
+  let nrm = geo.getAttribute('normal');
+  if (!nrm) {
+    geo.computeVertexNormals();
+    nrm = geo.getAttribute('normal');
+  }
+  let col = geo.getAttribute('color');
+  if (!col) {
+    const white = new Float32Array(pos.count * 3).fill(1);
+    col = new THREE.BufferAttribute(white, 3);
+    geo.setAttribute('color', col);
+  }
+  const { half, start, middle, hallEnd, shaft, exit, bays, flightBays, bayEdge, pillars, floor } = layout;
+  const hallArchDs = [start + 0.11, middle, hallEnd + 0.11];
+  const smoothstep = THREE.MathUtils.smoothstep;
+  const clamp = THREE.MathUtils.clamp;
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const ny = nrm ? nrm.getY(i) : 0;
+    const localFloor = floor(pz);
+    const hy = py - localFloor;
+
+    // 1. Floor-wall junction & stair-riser contact occlusion (0.72..1.0)
+    let floorAO = 1.0;
+    if (Math.abs(ny) < 0.55) {
+      if (hy >= -0.08 && hy < 0.95) {
+        floorAO = Math.min(floorAO, lerp(0.72, 1.0, smoothstep(Math.max(0, hy), 0, 0.95)));
+      }
+      // Subtle riser-to-tread corner darkening on the ascending ramp & exit stair flights.
+      if (pz < hallEnd && pz > exit && hy >= -0.04 && hy < 0.36) {
+        floorAO = Math.min(floorAO, lerp(0.78, 1.0, smoothstep(Math.max(0, hy), 0, 0.36)));
+      }
+      // Vertical pier/wall edge corner proximity.
+      const wallFrac = Math.abs(px) / half;
+      if (wallFrac > 0.92 && hy < 1.6) {
+        floorAO = Math.min(floorAO, lerp(1.0, 0.80, smoothstep(wallFrac, 0.92, 1.0) * (1 - smoothstep(Math.max(0, hy), 0, 1.6))));
+      }
+    } else if (ny > 0.65) {
+      // Flagstone / tread edge occlusion right where floors meet the side walls.
+      const wallDist = half - Math.abs(px);
+      if (wallDist < 0.85) {
+        floorAO = Math.min(floorAO, lerp(0.76, 1.0, smoothstep(Math.max(0, wallDist), 0, 0.85)));
+      }
+      // Grounding ring beneath central column (Double Gate) and interior piers.
+      if (bays === 2 && pz >= hallEnd) {
+        const colDist = Math.hypot(px, pz - middle) - COLUMN_FOOT;
+        if (colDist < 0.72) {
+          floorAO = Math.min(floorAO, lerp(0.78, 1.0, smoothstep(Math.max(0, colDist), 0, 0.72)));
+        }
+      }
+      for (const p of pillars) {
+        const dx = Math.max(p.u0 - px, 0, px - p.u1);
+        const dz = Math.max(p.d0 - pz, 0, pz - p.d1);
+        const pd = Math.hypot(dx, dz);
+        if (pd < 0.55) {
+          floorAO = Math.min(floorAO, lerp(0.80, 1.0, smoothstep(pd, 0, 0.55)));
+        }
+      }
+    }
+
+    // 2. Vault-springing & transverse-rib crevice darkening (0.78..1.0)
+    let springAO = 1.0;
+    const springY = pz >= hallEnd ? HALL_SPRING : VAULT_SPRING;
+    const distSpring = Math.abs(hy - springY);
+    if (distSpring < 0.72 && ny < 0.55) {
+      const sAmt = 1.0 - smoothstep(distSpring, 0, 0.72);
+      springAO = Math.min(springAO, lerp(1.0, 0.78, sAmt));
+    }
+    // Side-wall haunch deepening along upper vaults and dome pendentives.
+    if (hy > springY - 0.15 && Math.abs(px) > half * 0.78) {
+      springAO = Math.min(springAO, lerp(1.0, 0.82, smoothstep(Math.abs(px), half * 0.78, half)));
+    }
+    let ribAO = 1.0;
+    if (hy >= springY - 0.25) {
+      if (pz >= hallEnd) {
+        let dMin = Infinity;
+        for (const ad of hallArchDs) dMin = Math.min(dMin, Math.abs(pz - ad));
+        if (dMin < 0.44) ribAO = lerp(0.80, 1.0, smoothstep(dMin, 0, 0.44));
+      } else if (pz > shaft) {
+        let dMin = Infinity;
+        for (let b = 0; b < flightBays; b++) dMin = Math.min(dMin, Math.abs(pz - (bayEdge(b) - 0.29)));
+        if (dMin < 0.42) ribAO = lerp(0.82, 1.0, smoothstep(dMin, 0, 0.42));
+      }
+    }
+    const ao = clamp(Math.min(floorAO, Math.min(springAO, ribAO)), 0.72, 1.0);
+
+    // 3. Aperture sky-visibility gradient: warm sunlit limestone bounce at portals vs. cooler shaded mid-tunnel.
+    const southVis = Math.exp(-Math.max(0, start - pz) / 12.5);
+    const northVis = Math.exp(-Math.max(0, pz - exit) / 11.5);
+    const skyVis = clamp(Math.max(southVis, northVis), 0, 1);
+    const tintR = lerp(0.82, 1.00, skyVis);
+    const tintG = lerp(0.84, 0.96, skyVis);
+    const tintB = lerp(0.90, 0.88, skyVis);
+
+    tmp.fromBufferAttribute(col, i);
+    col.setXYZ(
+      i,
+      Math.min(1, tmp.r * ao * tintR),
+      Math.min(1, tmp.g * ao * tintG),
+      Math.min(1, tmp.b * ao * tintB),
+    );
+  }
+  col.needsUpdate = true;
+}
+
 interface InteriorOwner {
   material(material: THREE.Material): void;
   mesh?(mesh: THREE.Mesh): void;
@@ -405,7 +523,7 @@ export function buildHuldahInterior(
     name: 'huldah-dressed-stone', color: 0xd0b48f, map: stoneMap, emissive: 0xbc935f, emissiveIntensity: 0.11,
   }));
   const mortar = material(stoneMaterial({
-    name: 'huldah-recessed-joints', color: 0x8b785f, emissive: 0x8b785f, emissiveIntensity: 0.09,
+    name: 'huldah-recessed-joints', color: 0x8b785f, vertexColors: true, emissive: 0x8b785f, emissiveIntensity: 0.09,
   }));
   const clay = material(stoneMaterial({ name: 'huldah-terracotta', color: 0x94512f, roughness: 0.72 }));
   const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -493,7 +611,9 @@ export function buildHuldahInterior(
       const mat = material(carvedLimestone(pattern));
       const [d0, d1] = pattern === 'vines' ? [middle, start] : [hallEnd, middle];
       const pair = [dome(-half, 0, d0, d1, hallY), dome(0, half, d0, d1, hallY)];
-      const ceiling = attach(new THREE.Mesh(mergeGeometries(pair)!, mat));
+      const domeGeo = mergeGeometries(pair)!;
+      bakeVaultVertexAO(domeGeo, layout);
+      const ceiling = attach(new THREE.Mesh(domeGeo, mat));
       ceiling.name = `Huldah saucer domes (${pattern})`;
       for (const geo of pair) geo.dispose();
     }
@@ -818,6 +938,7 @@ export function buildHuldahInterior(
   for (const [mat, geometries] of parts) {
     const combined = mergeGeometries(geometries)!;
     for (const g of geometries) g.dispose();
+    if (mat === limestone || mat === mortar) bakeVaultVertexAO(combined, layout);
     attach(new THREE.Mesh(combined, mat));
   }
   return group;

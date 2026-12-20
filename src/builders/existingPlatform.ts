@@ -93,9 +93,10 @@ class SpanMesh extends THREE.Mesh {
 }
 
 /**
- * Bake subtle grounded warm-bounced contact AO (0.72–1.0) into vertex colors on static
- * Herodian retaining walls, parapets, Kotel Plaza footings, and Huldah stair risers.
- * Zero extra draw calls or GPU passes on every quality tier.
+ * Bake subtle grounded warm-bounced contact AO (0.72–1.0) and downward-facing arch soffit
+ * bent-normal occlusion (0.72–0.86) into vertex colors on static Herodian retaining walls,
+ * parapets, Wilson's Arch vault, Mughrabi underside, Western Gate viaduct arches, Kotel Plaza
+ * footings, and Huldah stair risers. Zero extra draw calls or GPU passes on every quality tier.
  */
 function bakePlatformContactAO(geo: THREE.BufferGeometry, floors: readonly number[], height = 1.6, minShade = 0.72): boolean {
   const pos = geo.getAttribute('position');
@@ -104,8 +105,16 @@ function bakePlatformContactAO(geo: THREE.BufferGeometry, floors: readonly numbe
   const color = new Uint8Array(pos.count * 4);
   for (let i = 0; i < pos.count; i++) {
     let k = 1.0;
-    const ny = Math.abs(nrm.getY(i));
-    if (ny < 0.35) {
+    let isSoffit = false;
+    const rawNy = nrm.getY(i);
+    const ny = Math.abs(rawNy);
+    if (rawNy < -0.35) {
+      // Arch soffits (Wilson's Arch vault, Mughrabi underside, Western Gate viaduct arches)
+      // receive realistic downward-facing bent-normal occlusion (0.72..0.86).
+      isSoffit = true;
+      const downAmt = THREE.MathUtils.clamp((-rawNy - 0.35) / 0.65, 0, 1);
+      k = Math.min(k, THREE.MathUtils.lerp(0.86, 0.72, downAmt));
+    } else if (ny < 0.35) {
       const x = pos.getX(i);
       const y = pos.getY(i);
       const z = pos.getZ(i);
@@ -116,6 +125,12 @@ function bakePlatformContactAO(geo: THREE.BufferGeometry, floors: readonly numbe
           const shade = minShade + (1.0 - minShade) * s;
           if (shade < k) k = shade;
         }
+      }
+      // Recessed jamb & underside-cornice occlusion just below ESPLANADE_Y decks & viaduct crowns.
+      const underDeck = ESPLANADE_Y - y;
+      if (underDeck > 0.1 && underDeck < 3.4) {
+        const ds = THREE.MathUtils.smoothstep(underDeck, 0.1, 3.4);
+        k = Math.min(k, 0.80 + 0.20 * ds);
       }
       // Ground-contact darkening along exterior retaining wall footings & stair flanks meeting the sloped Kidron/Ophel hillside.
       if (y < -18) {
@@ -133,10 +148,17 @@ function bakePlatformContactAO(geo: THREE.BufferGeometry, floors: readonly numbe
       }
     }
     const o = i * 4;
-    const warm = 1.0 - (1.0 - k) / (1.0 - minShade); // 0 at base -> 1 open
-    color[o] = Math.min(255, Math.round(k * 255));
-    color[o + 1] = Math.min(255, Math.round(k * (0.96 + 0.04 * warm) * 255));
-    color[o + 2] = Math.min(255, Math.round(k * (0.9 + 0.1 * warm) * 255));
+    if (isSoffit) {
+      // Slightly cooler sky-deprived tint inside recessed arch undersides vs. sunlit stone above.
+      color[o] = Math.min(255, Math.round(k * 0.95 * 255));
+      color[o + 1] = Math.min(255, Math.round(k * 0.96 * 255));
+      color[o + 2] = Math.min(255, Math.round(k * 255));
+    } else {
+      const warm = THREE.MathUtils.clamp(1.0 - (1.0 - k) / (1.0 - minShade), 0, 1); // 0 at base -> 1 open
+      color[o] = Math.min(255, Math.round(k * 255));
+      color[o + 1] = Math.min(255, Math.round(k * (0.96 + 0.04 * warm) * 255));
+      color[o + 2] = Math.min(255, Math.round(k * (0.9 + 0.1 * warm) * 255));
+    }
     color[o + 3] = 255;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(color, 4, true));

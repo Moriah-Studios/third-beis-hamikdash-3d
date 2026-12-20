@@ -1716,6 +1716,10 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     flex-direction: column;
     gap: 7px;
     width: 244px;
+    max-height: calc(100vh - 76px);
+    max-height: calc(100dvh - 76px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 12px;
     border: 1px solid var(--hud-hair);
     border-radius: 6px;
@@ -5512,7 +5516,7 @@ body.keilim-studio-active .cutaway-card {
   .src-filter input { height: 44px; min-height: 44px; }
 }
 @media (min-width: 821px) {
-  .hud-extras { max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .hud-extras { max-height: calc(100vh - 76px); max-height: calc(100dvh - 76px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .hud-extras > * { flex-shrink: 0; }
 }
 /* Short desktop windows (a 640 px laptop panel, a split screen): the Studio header gives its height back to the

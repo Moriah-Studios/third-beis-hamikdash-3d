@@ -130,16 +130,19 @@ Every technique below is engineered to fit our hard constraints:
 
 ### 2.2 Phased Implementation Priority Matrix
 
-| Phase | Upgrade | Visual Impact | GPU Cost | WebGL2 + TSL Parity | `ultra_low` Strategy | Target Files |
-| ---: | --- | --- | --- | --- | --- | --- |
-| **Phase 1** *(Quick High-Impact)* | Grounded instanced contact AO discs + specular AA (`dFdx`/`dFdy` roughness clamp) | **Very High** (eliminates floating props & edge sparkle) | Negligible (`< 0.2 ms`) | Shared node in `textures.ts` + `tslShaders.ts` | Keep discs (1 instanced draw), clamp AA | `src/materials/textures.ts`, `tslShaders.ts`, `sacredVessels.ts`, `harHabayisLife.ts` |
-| **Phase 1** *(Quick High-Impact)* | Diffuse-modulated warm bounce audit across remaining builders/figures | **High** (crisp folds, reverent depth) | Zero extra lights | Built into existing material defines | Always on | `src/builders/humanFigures.ts`, `storyStage*.ts`, `templeEras.ts` |
-| **Phase 2** *(Surface Depth)* | RNM macro/micro detail normal blending (`tb-macro` v2) | **High** (tactile close-up stone & mortar) | Low (`+1` sample within LOD range) | Matching RNM node in `tslShaders.ts` | Distance-faded / disabled | `src/materials/textures.ts`, `tslShaders.ts`, `photoTextures.ts` |
-| **Phase 2** *(Surface Depth)* | Height-blended dust & subtle rain streaks on outer masonry | **High** (grounds ancient mount naturally) | Low (vertex/world-Y math) | Matching height-blend node in `tslShaders.ts` | Disabled (`macro` base only) | `src/materials/shaders.ts`, `tslShaders.ts`, `templeArchitecture.ts` |
-| **Phase 3** *(Light & Form)* | Physical Rayleigh/Mie sky + cached PMREM per `TimeOfDay` | **Very High** (golden-hour & bronze/gold believability) | Low (rebuilt only on time-of-day switch) | Analytical sky shader in GLSL + TSL | Lower-res sky/PMREM | `src/engine/scene.ts`, `src/materials/shaders.ts`, `tslShaders.ts` |
-| **Phase 3** *(Light & Form)* | Chamfered modular trim sheets + ORM channel packing | **High** (crisp catch-lights, `-66%` sampler binds) | Net **faster** VRAM/bandwidth | Standard `MeshStandardMaterial` compatible | Automatic lower mip/LOD | `src/builders/specCompiler.ts`, `templeArchitecture.ts`, `scripts/optimize-textures.mjs` |
-| **Phase 4** *(Hero Polish)* | Static baked vertex AO + bent-normal sky visibility | **Very High** (soft corners & vaulted depth) | Zero runtime shadow cost | Standard vertex color/attr read | Always on (free!) | `src/builders/specCompiler.ts`, `templeArchitecture.ts`, `huldahInteriors.ts` |
-| **Phase 4** *(Hero Polish)* | Short-range screen-space contact shadows (High/Ultra tier) | **High** (razor-crisp ground contact under midday sun) | Moderate (`0.5–1.2 ms` desktop) | Separate post/pass gated by GPU backend | Strictly **OFF** in `ultra_low` / mobile | `src/engine/scene.ts`, `src/engine/webgpuRuntime.ts` |
+| Phase | Upgrade | Status | Visual Impact | GPU Cost | WebGL2 + TSL Parity | `ultra_low` Strategy | Target Files |
+| ---: | --- | --- | --- | --- | --- | --- | --- |
+| **Phase 1** *(Quick High-Impact)* | Grounded instanced contact AO discs + specular AA (`dFdx`/`dFdy` roughness clamp) | Planned / Active | **Very High** (eliminates floating props & edge sparkle) | Negligible (`< 0.2 ms`) | Shared node in `textures.ts` + `tslShaders.ts` | Keep discs (1 instanced draw), clamp AA | `src/materials/textures.ts`, `tslShaders.ts`, `sacredVessels.ts`, `harHabayisLife.ts` |
+| **Phase 1** *(Quick High-Impact)* | Diffuse-modulated warm bounce audit across remaining builders/figures | Planned / Active | **High** (crisp folds, reverent depth) | Zero extra lights | Built into existing material defines | Always on | `src/builders/humanFigures.ts`, `storyStage*.ts`, `templeEras.ts` |
+| **Phase 2** *(Surface Depth)* | RNM macro/micro detail normal blending (`tb-macro` v2) | Planned / Active | **High** (tactile close-up stone & mortar) | Low (`+1` sample within LOD range) | Matching RNM node in `tslShaders.ts` | Distance-faded / disabled | `src/materials/textures.ts`, `tslShaders.ts`, `photoTextures.ts` |
+| **Phase 2** *(Surface Depth)* | Height-blended dust & subtle rain streaks on outer masonry | Planned / Active | **High** (grounds ancient mount naturally) | Low (vertex/world-Y math) | Matching height-blend node in `tslShaders.ts` | Disabled (`macro` base only) | `src/materials/shaders.ts`, `tslShaders.ts`, `templeArchitecture.ts` |
+| **Phase 3** *(Light & Form)* | Physical Rayleigh/Mie sky + cached PMREM per `TimeOfDay` | Planned / Active | **Very High** (golden-hour & bronze/gold believability) | Low (rebuilt only on time-of-day switch) | Analytical sky shader in GLSL + TSL | Lower-res sky/PMREM | `src/engine/scene.ts`, `src/materials/shaders.ts`, `tslShaders.ts` |
+| **Phase 3** *(Light & Form)* | Chamfered modular trim sheets + ORM channel packing | Planned / Active | **High** (crisp catch-lights, `-66%` sampler binds) | Net **faster** VRAM/bandwidth | Standard `MeshStandardMaterial` compatible | Automatic lower mip/LOD | `src/builders/specCompiler.ts`, `templeArchitecture.ts`, `scripts/optimize-textures.mjs` |
+| **Phase 4** *(Hero Polish)* | Static baked architectural vertex AO + aperture sky-visibility (`COLOR_0`) | **Implemented** *(Pass #84)* | **Very High** (soft corners, arch soffits & vaulted depth) | Zero runtime shadow cost (`0` extra draws) | Standard vertex color/attr read + GLB export | Always on (free!) | `src/builders/huldahInteriors.ts`, `existingPlatform.ts`, `templeArchitecture.ts` |
+| **Phase 4** *(Hero Polish)* | Desktop `.hud-extras` viewport scroll guard (`76px` offset, `dvh` + `vh` fallback) | **Implemented** *(Pass #84)* | **High** (keeps all Settings items reachable at `1280×720`) | Zero | CSS-only | Always on | `src/styles/main.css` |
+| **Phase 4** *(Hero Polish)* | Short-range screen-space contact shadows (High/Ultra tier) | Planned | **High** (razor-crisp ground contact under midday sun) | Moderate (`0.5–1.2 ms` desktop) | Separate post/pass gated by GPU backend | Strictly **OFF** in `ultra_low` / mobile | `src/engine/scene.ts`, `src/engine/webgpuRuntime.ts` |
+| **Phase 5** *(People Photorealism)* | Pre-integrated skin SSS wrap-lighting, eye catch-lights & woven cloth sheen | Planned | **Very High** (lifelike Kohanim, Levi'im & pilgrims in every era) | Negligible (`< 0.3 ms`, shared shader hook) | GLSL + WebGPU TSL parity + UE5/Unity profiles | Simplified wrap diffuse; sheen off | `src/builders/humanFigures.ts`, `src/materials/tslShaders.ts`, `kohanim.ts` |
+| **Phase 5** *(People Photorealism)* | Grounded instanced foot contact AO discs + organic micro-motion & LOD variety | Planned | **Very High** (eliminates floating feet, natural living crowds) | Negligible (`1` instanced draw + lightweight matrix phase) | Standard `InstancedMesh` + GLTF friendly | Keep AO discs (`1` draw), lower animation rate | `src/builders/harHabayisLife.ts`, `festivalStaging.ts`, `humanFigures.ts` |
 
 ### 2.3 Verification Gate for Every Visual Upgrade
 
@@ -148,3 +151,48 @@ Every phase above must clear Gates 3, 4, 8, and 9 in [`.agents/skills/add-shitta
 - `tslShaders.ts` keeps **`0` `tslFallback`** on WebGPU.
 - `C3 - C2` disposal check reports **`0 / 0 / 0 / 0`** leaked geometries/materials/textures/skeletons.
 - Headless Chromium visual critique inspects before/after stills at `1280×720`, `390×844`, and `844×390` (EN & HE RTL) with `0` console, page, or HTTP errors.
+
+### 2.4 Phase 5 — AAA People & Character Photorealism
+
+Our figures span every era — *Kohanim* in *Bigdei Kehunah* / *Bigdei Lavan*, *Levi'im* with musical instruments, the *Melech*, and period-appropriate civilians across `bayis_shlishi` (all 9 contemporary Shabbat/Yom Tov dress styles), `bayis_sheni`/`bayis_sheni_ezra`, and Biblical eras (still barefoot on *Har HaBayis* per *Berachos* 9:5). Phase 5 elevates every character close-up and crowd shot without adding a single dynamic `PointLight` or violating our 60 FPS desktop / mobile budgets:
+
+1. **Pre-integrated Skin Subsurface Scattering (SSS) / Warm Wrap-Lighting**
+   - Replace harsh Lambertian terminator cutoffs on skin surfaces with **wrapped diffuse** (`max(0, (dot(N, L) + wrap) / (1 + wrap))`, `wrap ≈ 0.35–0.45`) paired with a **warm crimson-amber terminator scatter band** centered around `dot(N, L) ∈ [-0.25, 0.35]`, strongest across thin extremities (ears, nose bridge, cheeks, knuckles, and palms).
+   - Multiply scatter by existing diffuse albedo and sun/warm-lamp irradiance (never flat emissive) so *Menorah* and courtyard bounce light wrap softly across faces.
+   - Parity mapping:
+     - **WebGL2:** lightweight `onBeforeCompile` / custom fragment patch (`TB_NO_POINT_LIGHTS` intact).
+     - **WebGPU TSL:** matching node graph in `src/materials/tslShaders.ts` (`0` `tslFallback`).
+     - **Unreal Engine 5:** `Subsurface Profile` shading model (`Mean Free Path` tuned warm coral-amber).
+     - **Unity URP:** pre-integrated skin LUT / wrap-diffuse custom HLSL Lit shader variant.
+
+2. **Crisp Facial Shading, Eye Catch-Lights & Brow/Beard Depth**
+   - Enforce deliberate **micro-roughness separation** across the head assembly so faces never read as single-gloss mannequins:
+     - **Satin skin:** `roughness ≈ 0.52–0.64` (slightly lower `0.42–0.48` on forehead, nose ridge, and lower lip sheen).
+     - **Glossy cornea / eye catch-lights:** `roughness ≈ 0.06–0.12` with crisp sky/sun specular highlight and subtle iris darkening around the limbal ring for readable gaze at medium distance.
+     - **Anisotropic matte hair, *peyos*, brows & beards:** `roughness ≈ 0.78–0.90` with directional strand-aligned highlight breakup and subtle root-to-tip crevice darkening so beards and brows carry crisp sculptural depth in direct sun.
+
+3. **Woven Cloth Sheen & Micro-Fold Shading**
+   - Render authentic Torah/period textiles with **grazing-angle Charlie/fabric sheen** (`MeshPhysicalMaterial`-equivalent energy-conserving sheen term or lightweight Schlick-velvet rim term inside the shared character shader) plus baked **fold crevice AO**:
+     - ***Tashbetz* diamond-woven linen (*Bigdei Kehunah*):** crisp high-thread-count ivory linen with micro-diamond normal relief and subtle warm subsurface back-glow at sleeve hems.
+     - ***Techeiles* wool (*Me'il*):** deep indigo-sky woolen weave with soft velvety grazing sheen and rich fold shadows.
+     - ***Argaman* & *Tola'as Shani* sash / *Avnet*:** intricate woven yarn contrast with slightly higher sheen along embroidered edges.
+     - **Contemporary *Yom Tov* coats, bekishes & velvet kippot (`bayis_shlishi`):** distinct satin-silk lapelled bekishe sheen vs. matte worsted wool frock vs. plush velvet sheen on kippot and *shtreimels*, keeping zero flat black crush.
+
+4. **Grounded Instanced Foot Contact AO Discs**
+   - Place soft radial **instanced contact AO discs** (`THREE.FrontSide`, `depthWrite: false`, `polygonOffset: -2`, single `InstancedMesh` batch per ground family) directly beneath every **standing, seated, and walking** figure (tracking active floor elevations across `WalkGround`, stairs, *Ritzpah*, and *Ezras Nashim* steps).
+   - Eliminates visual "floating feet" on bright midday limestone flagstones even on **`low` / `ultra_low` / mobile** tiers where shadow-map resolution is coarse or contact shadows are disabled.
+
+5. **Organic Micro-Motion & Silhouette Variety**
+   - Drive zero-allocation vertex/instance micro-motion with deterministic per-instance phase offsets:
+     - **Subtle breathing cycle** (chest/shoulder lift ~`0.012–0.020 m` at `0.22–0.32 Hz`, phase-staggered per figure).
+     - **Head & gaze micro-turns** (`±4°–12°` slow organic easing, biased toward the Sanctuary, *Mizbeach*, or speaker during *Avodah* sequences and stories).
+     - **True silhouette variety:** randomized height, shoulder breadth, posture tilt, beard length/style, skin tone, and garment-fold scale across crowds (strictly preserving halachic dress rules per era).
+     - **Crisp LOD transitions with zero pop:** smooth cross-distance switch bands sharing identical contact AO discs, palette tones, and silhouette proportions so far-to-near swaps remain imperceptible.
+
+6. **Cross-Engine Parity & Performance Guardrails**
+   - Every Phase 5 character upgrade maintains identical material roughness/albedo/AO targets across **WebGL2**, **WebGPU TSL**, **Unreal Engine 5**, and **Unity URP**.
+   - Hard caps enforced on every tier:
+     - Strictly **`6` `PointLight` constructor sites** repo-wide (`0` new lights for characters).
+     - **`TB_NO_POINT_LIGHTS: ''`** preserved on exterior crowd materials where lamps are out of range.
+     - Single WebGL context, `FrontSide` opaque meshes, full `skeleton` & geometry/material/texture disposal on era eviction (`0 / 0 / 0 / 0` leaks).
+     - Target **`60 FPS` desktop** and smooth mobile framing (`ultra_low` retains foot AO discs + wrap diffuse while disabling cloth sheen and micro-gaze updates on distant crowds).

@@ -58,6 +58,7 @@ export type Mat =
 
 interface Palette {
   get(mat: Mat, distant?: boolean): THREE.Material;
+  getVertexAO(mat: Mat, distant?: boolean): THREE.Material;
   tile(mat: Mat): readonly [number, number];
   /** Copy maps again when the library was upgraded after the rooms were built. */
   sync(): void;
@@ -150,6 +151,8 @@ const TINT: Partial<Record<Mat, { of: Mat; tint: P3 }>> = {
 const SHADE: P3 = [0.016, 0.012, 0.008];
 /** The materials that read a tint. Every mesh of theirs must carry one. */
 const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved', 'inRelief', 'inSatin']);
+/** Static masonry materials eligible for compile-time baked soffit + floor-junction vertex AO (strictly excludes gold/metal/wood/emissive/paroches/inFloor). */
+const ARCH_AO_MATS: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'shish', 'kachal', 'marmora', 'pave']);
 /** One relief register is half of its tile (gold-cheruvim-relief-v3.webp has two rows). At this size it is 6 amos high. */
 const RELIEF_TILE = 12 * AMAH;
 
@@ -228,11 +231,32 @@ function createPalette(library: MaterialLibrary): Palette {
     }
     return copy;
   };
+  const vertexAOCache = new WeakMap<THREE.Material, THREE.Material>();
+  const get = (mat: Mat, distant = false): THREE.Material => {
+    let material = made.get(mat);
+    if (!material) made.set(mat, (material = make(mat)));
+    return distant && !mat.startsWith('in') ? noPointLights(material, mat) : material;
+  };
   return {
-    get(mat, distant = false) {
-      let material = made.get(mat);
-      if (!material) made.set(mat, (material = make(mat)));
-      return distant && !mat.startsWith('in') ? noPointLights(material, mat) : material;
+    get,
+    getVertexAO(mat, distant = false) {
+      const base = get(mat, distant);
+      if (!ARCH_AO_MATS.has(mat) || !(base instanceof THREE.MeshStandardMaterial) || base.vertexColors) return base;
+      let copy = vertexAOCache.get(base);
+      if (!copy) {
+        const m = base.clone();
+        m.name = `${base.name} (ao)`;
+        m.vertexColors = true;
+        m.side = THREE.FrontSide;
+        m.onBeforeCompile = base.onBeforeCompile;
+        m.customProgramCacheKey = base.customProgramCacheKey;
+        m.defines = { ...base.defines };
+        const libName = LIBRARY[mat];
+        if (libName) linked.push({ mat, copy: m, source: library[libName] });
+        copy = m;
+        vertexAOCache.set(base, copy);
+      }
+      return copy;
     },
     tile(mat) {
       if (mat === 'inRelief' || mat === 'relief') return [RELIEF_TILE, RELIEF_TILE];
@@ -1119,8 +1143,13 @@ export class Kit {
         // Keep LENT & individually-toggled sources in their own Mesh for exact copying/toggling.
         for (const [mat, list] of parts) {
           const levels = range(Math.max(...list.map((part) => part.shapes.length)));
-          const versions = levels.map((k) => dress(
-            new THREE.Mesh((TINTED.has(mat) ? joinTinted : join)(list, k, mat), this.palette.get(mat, this.distant || this.noPointLights)), mat, LENT.has(source) ? Infinity : NO_SHADOW));
+          const distantFlag = this.distant || this.noPointLights;
+          const versions = levels.map((k) => {
+            const geo = TINTED.has(mat) ? joinTinted(list, k, mat) : join(list, k);
+            const hasAO = bakeArchitecturalVertexAO(geo, mat);
+            const meshMat = hasAO ? this.palette.getVertexAO(mat, distantFlag) : this.palette.get(mat, distantFlag);
+            return dress(new THREE.Mesh(geo, meshMat), mat, LENT.has(source) ? Infinity : NO_SHADOW);
+          });
           const errors = levels.map((k) => Math.max(...list.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
           parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
         }
@@ -1251,7 +1280,9 @@ export class Kit {
         const material = this.palette.get(mat, this.distant || this.noPointLights);
         const versions = levels.map((k) => {
           const { geometry, spans } = joinWithSpans(entries, k, mat);
-          const mesh = spans.length > 1 ? new Merged(geometry, material, spans) : new THREE.Mesh(geometry, material);
+          const hasAO = bakeArchitecturalVertexAO(geometry, mat);
+          const meshMat = hasAO ? this.palette.getVertexAO(mat, this.distant || this.noPointLights) : material;
+          const mesh = spans.length > 1 ? new Merged(geometry, meshMat, spans) : new THREE.Mesh(geometry, meshMat);
           if (spans.length === 1 && spans[0]!.source !== this.source) tagSource(mesh, spans[0]!.source);
           return dress(mesh, mat, NO_SHADOW);
         });
@@ -1380,6 +1411,82 @@ function bakeGroundContactAO(color: Uint8Array, pos: THREE.BufferAttribute | THR
     color[o + 1] = Math.min(255, Math.round(tint[1] * lerp(CONTACT_AO_WARM[1], 1, s) * k * 255));
     color[o + 2] = Math.min(255, Math.round(tint[2] * lerp(CONTACT_AO_WARM[2], 1, s) * k * 255));
   }
+}
+
+const ARCH_AO_FLOOR_HEIGHT = 1.25; // metres (~2.6 amos)
+
+/**
+ * Compile-time baked architectural vertex AO + sky-visibility pass for static masonry batches:
+ *  - Darkens underside soffits (`ny < -0.45`: arch ceilings, colonnade soffits, cornice undersides, Ritzpah) to ~0.76–0.84.
+ *  - Grounds vertical walls meeting major floor decks (`y ≈ -3.5, 0, 4, 6, 10` amos) to ~0.84–0.92.
+ *  - Keeps sunlit upper facades and horizontal courtyards crisp `1.0`.
+ * Automatically exported into Unity & Unreal GLBs (`COLOR_0`), zero runtime cost & 0 extra draw calls.
+ * Strictly skips emissive, water, metal, wood, paroches, and gold-floor materials.
+ */
+function bakeArchitecturalVertexAO(geo: THREE.BufferGeometry, mat: Mat): boolean {
+  if (!ARCH_AO_MATS.has(mat)) return false;
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  if (!pos || !nrm) return false;
+  const existing = geo.getAttribute('color');
+  const alreadyTinted = Boolean(existing);
+  const count = pos.count;
+  const out = existing instanceof THREE.BufferAttribute && existing.array instanceof Uint8Array && existing.itemSize === 4
+    ? existing.array
+    : new Uint8Array(count * 4);
+  if (!existing) {
+    out.fill(255);
+  } else if (out !== existing.array) {
+    const tmp = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      tmp.fromBufferAttribute(existing, i);
+      const o = i * 4;
+      out[o] = Math.round(THREE.MathUtils.clamp(tmp.r, 0, 1) * 255);
+      out[o + 1] = Math.round(THREE.MathUtils.clamp(tmp.g, 0, 1) * 255);
+      out[o + 2] = Math.round(THREE.MathUtils.clamp(tmp.b, 0, 1) * 255);
+      out[o + 3] = 255;
+    }
+  }
+
+  for (let i = 0; i < count; i++) {
+    const o = i * 4;
+    // Preserve deep SHADE recesses already tinted near black.
+    if (alreadyTinted && out[o]! < 16 && out[o + 1]! < 16 && out[o + 2]! < 16) continue;
+    const ny = nrm.getY(i);
+    if (ny < -0.45) {
+      // Underside soffits (gatehouse arch ceilings, colonnade soffits, cornice undersides, Ritzpah undersides).
+      const down = THREE.MathUtils.clamp((-ny - 0.45) / 0.55, 0, 1);
+      const ao = lerp(0.84, 0.76, down);
+      const cool = 0.03 * down;
+      out[o] = Math.min(255, Math.round(out[o]! * ao * (1 - cool * 0.65)));
+      out[o + 1] = Math.min(255, Math.round(out[o + 1]! * ao * (1 - cool * 0.15)));
+      out[o + 2] = Math.min(255, Math.round(out[o + 2]! * ao * (1 + cool * 0.5)));
+    } else if (!alreadyTinted && Math.abs(ny) < 0.35) {
+      // Gentle floor-junction grounding on non-TINTED masonry (limestone/wave already carry bakeGroundContactAO).
+      const y = pos.getY(i);
+      let sMin = 1.0;
+      for (const fy of CONTACT_FLOORS) {
+        const dy = y - fy;
+        if (dy >= -0.05 && dy < ARCH_AO_FLOOR_HEIGHT) {
+          const s = THREE.MathUtils.smoothstep(Math.max(0, dy), 0, ARCH_AO_FLOOR_HEIGHT);
+          if (s < sMin) sMin = s;
+        }
+      }
+      if (sMin < 1.0) {
+        const ao = lerp(0.84, 1.0, sMin);
+        out[o] = Math.min(255, Math.round(out[o]! * ao));
+        out[o + 1] = Math.min(255, Math.round(out[o + 1]! * ao * lerp(0.97, 1.0, sMin)));
+        out[o + 2] = Math.min(255, Math.round(out[o + 2]! * ao * lerp(0.93, 1.0, sMin)));
+      }
+    }
+  }
+
+  if (existing && out === existing.array) {
+    existing.needsUpdate = true;
+  } else {
+    geo.setAttribute('color', new THREE.BufferAttribute(out, 4, true));
+  }
+  return true;
 }
 
 /** The same, with the tint of each part and optional baked contact AO in its corners. */
@@ -4965,15 +5072,18 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
         const levels = range(maxPartLevels);
         const versions = levels.map((k) => {
           const { geometry, spans } = joinWithSpans(entries, k, mat);
-          return makePoolMesh(geometry, material, spans, mat);
+          const hasAO = bakeArchitecturalVertexAO(geometry, mat);
+          return makePoolMesh(geometry, hasAO ? palette.getVertexAO(mat, matDistant) : material, spans, mat);
         });
         const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
         batch.add(detailLevels(versions, errors));
         continue;
       }
       const lod0 = joinWithSpans(entries, 0, mat);
+      const hasAO = bakeArchitecturalVertexAO(lod0.geometry, mat);
+      const poolMat = hasAO ? palette.getVertexAO(mat, matDistant) : material;
       const lod0Tris = (lod0.geometry.index ? lod0.geometry.index.count : lod0.geometry.getAttribute('position').count) / 3;
-      const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, material, lod0.spans, mat)];
+      const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, poolMat, lod0.spans, mat)];
       const errors: number[] = [0];
       // Coalesced outer masonry has no hand-authored coarse parts; synthesize distance LOD1/LOD2 per source
       // with tighter switch errors so distant Har HaBayis walls stay lean without the 4-quadrant draw-call penalty.
@@ -4982,7 +5092,8 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
         for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16]] as const) {
           const simplified = joinOuterLOD(entries, cell, mat);
           if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
-            versions.push(makePoolMesh(simplified.geometry, material, simplified.spans, mat));
+            if (hasAO) bakeArchitecturalVertexAO(simplified.geometry, mat);
+            versions.push(makePoolMesh(simplified.geometry, poolMat, simplified.spans, mat));
             errors.push(err);
             prevTris = simplified.triCount;
           } else {
