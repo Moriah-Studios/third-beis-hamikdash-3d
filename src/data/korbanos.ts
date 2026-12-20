@@ -1,5 +1,5 @@
 /**
- * Seder HaKorbanos: eight scenes of the offerings, as the Torah and the Mishnah teach them.
+ * Seder HaKorbanos: ten scenes of the offerings, as the Torah and the Mishnah teach them.
  *
  * This module imports only types from `sequences.ts`, which registers `KORBANOS_SEQUENCE` at load time, so there is no runtime
  * cycle. Every view is placed for each era by hand: it stays above the floor and clear of the altar, the Kevesh, the Ulam steps,
@@ -19,8 +19,10 @@ export type KorbanStageKind =
   | 'korban_shelamim_todah'
   | 'korban_menachos'
   | 'korban_haof'
+  | 'korban_asham'
+  | 'korban_bechor_maaser'
 
-/** The eight stages, in the order of the sequence. */
+/** The ten stages, in the order of the sequence. */
 export const KORBAN_STAGE_KINDS: readonly KorbanStageKind[] = [
   'korban_olah_semichah',
   'korban_olah_zerikah',
@@ -30,6 +32,8 @@ export const KORBAN_STAGE_KINDS: readonly KorbanStageKind[] = [
   'korban_shelamim_todah',
   'korban_menachos',
   'korban_haof',
+  'korban_asham',
+  'korban_bechor_maaser',
 ]
 
 export const isKorbanStageKind = (id: string): id is KorbanStageKind => (KORBAN_STAGE_KINDS as readonly string[]).includes(id)
@@ -39,9 +43,9 @@ export type KorbanClassification = 'kodshei_kodashim' | 'kodashim_kalim'
 /**
  * How the blood is given. `two_below`: two gifts that are four, at the north-eastern and south-western corners below the red line.
  * `four_karnos_above`: on the four horns, above the red line. `inner_paroches_and_golden`: seven times toward the Paroches and on the
- * horns of the golden altar. `bird_se_above` / `bird_sw_below`: the corners of the Olas HaOf and the Chatas HaOf.
+ * horns of the golden altar. `one_pouring`: one gift opposite the Yesod. `bird_se_above` / `bird_sw_below`: the corners of the Olas HaOf and the Chatas HaOf.
  */
-export type KorbanBloodMode = 'two_below' | 'four_karnos_above' | 'inner_paroches_and_golden' | 'bird_se_above' | 'bird_sw_below' | 'none'
+export type KorbanBloodMode = 'two_below' | 'four_karnos_above' | 'inner_paroches_and_golden' | 'bird_se_above' | 'bird_sw_below' | 'one_pouring' | 'none'
 /** Where the remnant of the blood (Shirayim) is poured. The southern Yesod is at the south-western corner. */
 export type KorbanShirayim = 'sw_yesod' | 'west_yesod' | 'none'
 /** `vessel` is a Minchah, which has no slaughter. `altar_corner` is the Melikah of a bird at the corner of the altar. */
@@ -60,7 +64,8 @@ export interface KorbanStageInfo {
   readonly bloodMode: KorbanBloodMode
   /** The second offering of the stage, where one stage shows two (the bird Chatas beside the bird Olah). */
   readonly secondaryBloodMode?: KorbanBloodMode
-  readonly hasShirayim: KorbanShirayim
+  readonly shirayim: KorbanShirayim
+  readonly hasShirayim: boolean
   readonly slaughterZone: KorbanSlaughterZone
   /** What the realistic view shows, and the halachah behind it. */
   readonly realisticNote: Bilingual
@@ -68,9 +73,18 @@ export interface KorbanStageInfo {
   readonly classroomNote: Bilingual
 }
 
+const ashamLaw = {
+  en: 'The six Ashamos are Gezeilos, Me’ilos, Shifchah Charufah, Nazir, Metzora and Taluy. Slaughter and reception are in the north. Two gifts reach four faces, below the Chut HaSikra in Bayis Sheni. Male Kohanim eat the meat in the Azarah that day and the following night, until midnight.',
+  he: 'שישה אשמות הם: גזלות, מעילות, שפחה חרופה, נזיר, מצורע ותלוי. שחיטה וקבלת הדם בצפון. שתי מתנות שהן ארבע, ובבית שני למטה מחוט הסיקרא. זכרי כהונה אוכלים את הבשר בעזרה ליום ולילה עד חצות.',
+}
+const singleGiftLaw = {
+  en: 'Bechor, Ma’aser Beheimah and Pesach each require one pouring against the wall above the Yesod. The south-east corner in Bayis Sheni had no Yesod. At the pen, the owner marks every tenth animal with a rod dipped in red ochre and declares it holy.',
+  he: 'הבכור, מעשר הבהמה והפסח טעונים מתנה אחת בשפיכה על הקיר כנגד היסוד. לקרן הדרומית מזרחית בבית שני לא היה יסוד. בפתח הדיר הבעלים סוקר כל עשירי בשבט טבול בסיקרא ואומר ״הרי זה מעשר״.',
+}
+
 export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo>> = {
   korban_olah_semichah: {
-    kind: 'korban_olah_semichah', classification: 'kodshei_kodashim', bloodMode: 'none', hasShirayim: 'none', slaughterZone: 'north',
+    kind: 'korban_olah_semichah', classification: 'kodshei_kodashim', bloodMode: 'none', shirayim: 'none', hasShirayim: false, slaughterZone: 'north',
     classroomNote: {
       en: 'Classroom view: the slaughter is shown as one quick motion, and the blood as a small red mark in the Mizrak.',
       he: 'תצוגה לימודית: השחיטה מוצגת בתנועה אחת מהירה, והדם כסימן אדום קטן במזרק.',
@@ -81,7 +95,7 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     },
   },
   korban_olah_zerikah: {
-    kind: 'korban_olah_zerikah', classification: 'kodshei_kodashim', bloodMode: 'two_below', hasShirayim: 'sw_yesod', slaughterZone: 'north',
+    kind: 'korban_olah_zerikah', classification: 'kodshei_kodashim', bloodMode: 'two_below', shirayim: 'sw_yesod', hasShirayim: true, slaughterZone: 'north',
     classroomNote: {
       en: 'Classroom view: two clean arcs show the two throws, and a highlight marks the four walls of the altar that they reach.',
       he: 'תצוגה לימודית: שתי קשתות נקיות מראות את שתי הזריקות, וסימון מאיר את ארבעת כותלי המזבח שהן מגיעות אליהם.',
@@ -92,7 +106,7 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     },
   },
   korban_chatas_karnos: {
-    kind: 'korban_chatas_karnos', classification: 'kodshei_kodashim', bloodMode: 'four_karnos_above', hasShirayim: 'sw_yesod', slaughterZone: 'north',
+    kind: 'korban_chatas_karnos', classification: 'kodshei_kodashim', bloodMode: 'four_karnos_above', shirayim: 'sw_yesod', hasShirayim: true, slaughterZone: 'north',
     classroomNote: {
       en: 'Classroom view: the four horns light up in the order of the Mishnah, with an arrow along the Sovev.',
       he: 'תצוגה לימודית: ארבע הקרנות מוארות כסדר המשנה, וחץ מראה את הדרך על הסובב.',
@@ -103,7 +117,7 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     },
   },
   korban_chatas_pnimis: {
-    kind: 'korban_chatas_pnimis', classification: 'kodshei_kodashim', bloodMode: 'inner_paroches_and_golden', hasShirayim: 'west_yesod', slaughterZone: 'north',
+    kind: 'korban_chatas_pnimis', classification: 'kodshei_kodashim', bloodMode: 'inner_paroches_and_golden', shirayim: 'west_yesod', hasShirayim: true, slaughterZone: 'north',
     classroomNote: {
       en: 'Classroom view: the seven sprinklings toward the Paroches are counted on the screen, one by one.',
       he: 'תצוגה לימודית: שבע ההזאות כלפי הפרוכת נמנות על המסך אחת אחת.',
@@ -114,7 +128,7 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     },
   },
   korban_hefsheit_tables: {
-    kind: 'korban_hefsheit_tables', classification: 'kodshei_kodashim', bloodMode: 'none', hasShirayim: 'none', slaughterZone: 'north',
+    kind: 'korban_hefsheit_tables', classification: 'kodshei_kodashim', bloodMode: 'none', shirayim: 'none', hasShirayim: false, slaughterZone: 'north',
     classroomNote: {
       en: 'Classroom view: the offering is shown as clean limbs, already divided, so the order of the work is easy to follow.',
       he: 'תצוגה לימודית: הקרבן מוצג כאברים נקיים שכבר נותחו, כדי שיהיה קל לעקוב אחר סדר העבודה.',
@@ -125,7 +139,7 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     },
   },
   korban_shelamim_todah: {
-    kind: 'korban_shelamim_todah', classification: 'kodashim_kalim', bloodMode: 'two_below', hasShirayim: 'sw_yesod', slaughterZone: 'anywhere_azarah',
+    kind: 'korban_shelamim_todah', classification: 'kodashim_kalim', bloodMode: 'two_below', shirayim: 'sw_yesod', hasShirayim: true, slaughterZone: 'anywhere_azarah',
     classroomNote: {
       en: 'Classroom view: the waving is shown as one slow motion — forward and back, up and down.',
       he: 'תצוגה לימודית: התנופה מוצגת בתנועה אחת איטית — מוליך ומביא, מעלה ומוריד.',
@@ -136,7 +150,7 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     },
   },
   korban_menachos: {
-    kind: 'korban_menachos', classification: 'kodshei_kodashim', bloodMode: 'none', hasShirayim: 'none', slaughterZone: 'vessel',
+    kind: 'korban_menachos', classification: 'kodshei_kodashim', bloodMode: 'none', shirayim: 'none', hasShirayim: false, slaughterZone: 'vessel',
     classroomNote: {
       en: 'Classroom view: the Kometz and the frankincense are marked in colour, so the two parts burned on the altar stand apart from the rest.',
       he: 'תצוגה לימודית: הקומץ והלבונה מסומנים בצבע, כדי להבדיל בין שני החלקים המוקטרים על המזבח לבין השיריים.',
@@ -147,7 +161,7 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     },
   },
   korban_haof: {
-    kind: 'korban_haof', classification: 'kodshei_kodashim', bloodMode: 'bird_se_above', secondaryBloodMode: 'bird_sw_below', hasShirayim: 'sw_yesod', slaughterZone: 'altar_corner',
+    kind: 'korban_haof', classification: 'kodshei_kodashim', bloodMode: 'bird_se_above', secondaryBloodMode: 'bird_sw_below', shirayim: 'sw_yesod', hasShirayim: true, slaughterZone: 'altar_corner',
     classroomNote: {
       en: 'Classroom view: the birds are drawn simply, and two markers show the upper corner of the Olah and the lower corner of the Chatas.',
       he: 'תצוגה לימודית: העופות מצוירים בפשטות, ושני סימנים מראים את הקרן העליונה של העולה ואת הקרן התחתונה של החטאת.',
@@ -155,6 +169,30 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
     realisticNote: {
       en: 'Realistic view: the Kohen nips the neck from the back with his thumbnail, and the blood is pressed out against the stone wall of the altar.',
       he: 'תצוגה מציאותית: הכהן מולק בציפורנו ממול העורף, והדם נמצה על קיר האבן של המזבח.',
+    },
+  },
+  korban_asham: {
+    kind: 'korban_asham', classification: 'kodshei_kodashim', slaughterZone: 'north',
+    bloodMode: 'two_below', shirayim: 'sw_yesod', hasShirayim: true,
+    classroomNote: {
+      en: 'Follow the gold marks from the northern slaughter area to the two opposite corners. ' + ashamLaw.en,
+      he: 'עקבו אחר סימני הזהב ממקום השחיטה בצפון אל שתי הקרנות הנגדיות. ' + ashamLaw.he,
+    },
+    realisticNote: {
+      en: 'Watch the owner lean both hands on the ram and the Kohen prepare the Mizrak. The silver illustrates repayment plus a fifth for Gezeilos. ' + ashamLaw.en,
+      he: 'הבעלים סומך בשתי ידיו על האיל והכהן מכין את המזרק. הכסף ממחיש תשלום קרן וחומש באשם גזלות. ' + ashamLaw.he,
+    },
+  },
+  korban_bechor_maaser: {
+    kind: 'korban_bechor_maaser', classification: 'kodashim_kalim', slaughterZone: 'anywhere_azarah',
+    bloodMode: 'one_pouring', shirayim: 'none', hasShirayim: false,
+    classroomNote: {
+      en: 'The gold arrow points to one place on the western wall. ' + singleGiftLaw.en,
+      he: 'חץ הזהב מצביע על מקום אחד בקיר המערבי. ' + singleGiftLaw.he,
+    },
+    realisticNote: {
+      en: 'Follow the single stream from the tilted Mizrak to the wall. No separate pouring of Shirayim follows. ' + singleGiftLaw.en,
+      he: 'מן המזרק הנטוי יורד קילוח אחד אל הקיר. אין אחריו שפיכת שיריים נפרדת. ' + singleGiftLaw.he,
     },
   },
 }
@@ -382,6 +420,54 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
         vayikraHe('א, יד–יז', 'עולת העוף: מליקת הראש, מיצוי הדם על הקיר, והשלכת המוראה אצל המזבח קדמה אל מקום הדשן.'),
         vayikraHe('ה, ז–י', 'חטאת העוף: מליקה בלי הבדלה, הזאה על הקיר, והנשאר נמצה אל היסוד.'),
         zevachimHe('ו, ב וכן ו, ד–ה', 'חטאת העוף נעשית למטה בקרן מערבית דרומית; מליקת כל עוף; עולת העוף למעלה בקרן דרומית מזרחית.'),
+      ],
+    },
+  },
+  korban_asham: {
+    durationSec: 20, sceneState: scene('korban_asham', { lighting: 'midday' }),
+    en: {
+      title: 'Asham: Guilt Offering', subtitle: 'Kodshei Kodashim · Slaughter in the north',
+      narration: 'The ram here is an Asham Gezeilos. The owner repays what he took and adds a fifth. ' + ashamLaw.en + ' The Kohen pours the remaining blood at the south-western Yesod.',
+      citations: [
+        vayikra('5:14–26', 'Restitution, the added fifth and the ram.'),
+        vayikra('7:1–7', 'The place of slaughter and the portion of the Kohanim.'),
+        zevachim('5:5', 'Six Ashamos, two gifts that are four and the time for eating.'),
+        cite('Rambam, Ma’aseh HaKorbanos', '9:1–2', 'The order of the Asham service.'),
+      ],
+    },
+    he: {
+      title: 'אשם — קדשי קדשים', subtitle: 'שחיטה וקבלת הדם בצפון',
+      narration: 'האיל שלפנינו הוא אשם גזלות. הבעלים משיב את הגזלה ומוסיף חומש. ' + ashamLaw.he + ' הכהן שופך את שיירי הדם על היסוד בקרן המערבית דרומית.',
+      citations: [
+        vayikraHe('ה, יד–כו', 'השבת הקרן, תוספת חומש והבאת איל.'),
+        vayikraHe('ז, א–ז', 'מקום השחיטה וחלק הכהנים.'),
+        zevachimHe('ה, ה', 'שישה אשמות, שתי מתנות שהן ארבע וזמן האכילה.'),
+        cite('רמב״ם, הלכות מעשה הקרבנות', 'ט, א–ב', 'סדר עבודת האשם.'),
+      ],
+    },
+  },
+  korban_bechor_maaser: {
+    durationSec: 21, sceneState: scene('korban_bechor_maaser', { lighting: 'midday' }),
+    en: {
+      title: 'Bechor & Ma’aser Beheimah: Matanah Achas', subtitle: 'Kodashim Kalim · One pouring opposite the Yesod',
+      narration: '“Ha’asiri yihyeh kodesh” — the tenth shall be holy. ' + singleGiftLaw.en + ' Slaughter may take place anywhere in the Azarah. Kohanim eat the Bechor, the owner eats Ma’aser, and only the registered group eats Pesach.',
+      citations: [
+        cite('Bamidbar', '18:17–18', 'The blood and meat of the firstborn.'),
+        vayikra('27:32', 'Every tenth animal passing under the rod is holy.'),
+        zevachim('5:8', 'Three offerings share one blood application opposite the Yesod.'),
+        cite('Mishnah Bechoros', '9:7', 'Counting the flock and marking the tenth with red ochre.'),
+        cite('Rambam, Ma’aseh HaKorbanos', '5:17, 9:25, 10:5', 'The single pouring and who eats each offering.'),
+      ],
+    },
+    he: {
+      title: 'בכור ומעשר בהמה — מתנה אחת', subtitle: 'קדשים קלים · שפיכה כנגד היסוד',
+      narration: '״העשירי יהיה קדש״. ' + singleGiftLaw.he + ' שחיטתם בכל מקום בעזרה. הבכור נאכל לכהנים, המעשר לבעלים והפסח למנוייו בלבד.',
+      citations: [
+        cite('במדבר', 'יח, יז–יח', 'דם הבכור ובשרו.'),
+        vayikraHe('כז, לב', 'העשירי העובר תחת השבט קודש.'),
+        zevachimHe('ה, ח', 'שלושה קרבנות שדמם טעון מתנה אחת כנגד היסוד.'),
+        cite('משנה בכורות', 'ט, ז', 'מניין הצאן וסימון העשירי בסיקרא.'),
+        cite('רמב״ם, הלכות מעשה הקרבנות', 'ה, יז וכן ט, כה וכן י, ה', 'מתנה אחת בשפיכה ומי אוכל מכל קרבן.'),
       ],
     },
   },
@@ -619,6 +705,8 @@ const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_menachos: view([-66.5, 3.4, -1], [-61.3, 1, 2.2], 46),
   // From the south-east of the south-eastern Kohen, who stands facing west with the dove in both hands, so that the east face of the altar shows.
   korban_haof: view([-51.2, 4.3, 7], [-55.5, 2.6, 3.5], 48),
+  korban_asham: view([-65, 4.3, -4], [-59.6, 1.6, -7], 50),
+  korban_bechor_maaser: view([-66, 4, 6], [-62.5, 1.6, 1.5], 50),
 }
 
 const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
@@ -634,6 +722,8 @@ const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_shelamim_todah: view([4.13, 4.66, -34.61], [-8.1, 1.76, -33.28], 48),
   korban_menachos: view([-30, 6.5, 15], [-22.4, 2.6, 9.4], 48),
   korban_haof: view([1.4, 12.8, 14.5], [-4.7, 11.4, 8.3], 50),
+  korban_asham: view([-19, 4.3, -16], [-13, 1.6, -19], 50),
+  korban_bechor_maaser: view([-28, 4, 14], [-24, 1.6, 9], 50),
 }
 
 const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
@@ -650,6 +740,8 @@ const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_shelamim_todah: view([4.13, 20.64, -47.61], [-8.1, 17.74, -46.28], 48),
   korban_menachos: view([-31, 23.5, 26], [-28.6, 17.2, 15.5], 48),
   korban_haof: view([9.0, 26.2, 19.6], [1.5, 23.6, 14.5], 50),
+  korban_asham: view([-28, 20.3, -19], [-20.5, 17.6, -23], 50),
+  korban_bechor_maaser: view([-31, 21, 21.5], [-29, 17.6, 14], 50),
 }
 
 const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
@@ -668,6 +760,8 @@ const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // ~45° SE of the SW corner (clear west of the Kevesh ramp) so the Kohen's Kli Shareis, SW corner, and remnant vessel show in 3/4 view.
   korban_menachos: view([-11.5, 8.8, 25.5], [-16.8, 5.6, 16.5], 48),
   korban_haof: view([22.1, 14.5, 19.6], [14.5, 11.8, 14.5], 50),
+  korban_asham: view([-15, 8.3, -19], [-7.5, 5.6, -23], 50),
+  korban_bechor_maaser: view([-21, 8, 19], [-16, 5.6, 14], 50),
 }
 
 const VIEWS_BY_ERA: Readonly<Record<TempleEraId, Readonly<Record<KorbanStageKind, View>>>> = {
@@ -700,18 +794,18 @@ const stagesFor = (era: TempleEraId, changes: EraChanges = {}): SequenceStage[] 
     }
   })
 
-/** The eight stages as they are shown in the Third Beis HaMikdash. */
+/** The ten stages as they are shown in the Third Beis HaMikdash. */
 export const KORBANOS_SEQUENCE: AvodahSequence = {
   id: 'korbanos',
   en: {
     title: 'Order of the Offerings (Seder HaKorbanos)',
-    subtitle: 'Olah, Chatas, Shelamim, Menachos and the birds',
-    overview: 'Eight scenes follow the offerings as the Torah and the Mishnah teach them: where each is slaughtered, how its blood is given, and who eats it. Choose the classroom view or the realistic view of the same halachos.',
+    subtitle: 'Olah, Chatas, Shelamim, Menachos, birds, Asham, Bechor and Ma’aser',
+    overview: 'Ten scenes follow the offerings as the Torah and the Mishnah teach them: where each is slaughtered, how its blood is given, and who eats it. Choose the classroom view or the realistic view of the same halachos.',
   },
   he: {
     title: 'סדר הקרבנות',
-    subtitle: 'עולה, חטאת, שלמים, מנחות וקרבנות העוף',
-    overview: 'שמונה מעמדים מלווים את הקרבנות כפי שמלמדות התורה והמשנה: היכן כל קרבן נשחט, כיצד ניתן דמו ומי אוכל אותו. אפשר לבחור תצוגה לימודית או תצוגה מציאותית של אותן הלכות.',
+    subtitle: 'עולה, חטאת, שלמים, מנחות, קרבנות העוף, אשם, בכור ומעשר',
+    overview: 'עשרה מעמדים מלווים את הקרבנות כפי שמלמדות התורה והמשנה: היכן כל קרבן נשחט, כיצד ניתן דמו ומי אוכל אותו. אפשר לבחור תצוגה לימודית או תצוגה מציאותית של אותן הלכות.',
   },
   stages: stagesFor('bayis_shlishi'),
 }

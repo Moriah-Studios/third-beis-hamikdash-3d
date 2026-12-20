@@ -90,6 +90,9 @@ const PLAYTHROUGH_ID_MAP: Record<PlaythroughId, true> = {
   bikkurim_shavuos: true,
   yom_kippur_kohen_gadol: true,
   sukkos_simchas_beis_hashoevah: true,
+  levi_duchan_watch: true,
+  shabbos_watch_lechem: true,
+  parah_adumah_kohen: true,
 };
 const _assertMenuMatchesPlaythroughs: readonly PlaythroughId[] = PLAYTHROUGH_MENU.map((p) => p.id);
 void _assertMenuMatchesPlaythroughs;

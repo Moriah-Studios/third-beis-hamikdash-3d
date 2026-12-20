@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.11.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Complete Eizehu Mekoman Offerings & Three New First-Person Guided Journeys',
+      he: 'השלמת כל פרק איזהו מקומן ושלושה מסלולי חוויה חדשים בגוף ראשון',
+    },
+    en: [
+      'Complete Eizehu Mekoman (Zevachim Chapter 5): added the Asham guilt offering (including restitution, two-as-four blood dashes on the northeast and southwest corners, and Kohanim eating within the curtains) and the Bechor, Ma’aser & Pesach single-pouring rite (Matanah Achas against the western base) across all six Temple eras.',
+      'Levite on the Duchan & Night Watch: step into the Beis HaMikdash as a Levi for the first time — keep the night watch at the outer gate, gather your instrument from the Levi’im’s chambers, await the cymbal’s cue on the Duchan, and sing the daily psalm.',
+      'Shabbos Watch Changeover & Lechem HaPanim: experience the incoming and outgoing Kohanim blessing one another on Shabbos morning, exchanging the twelve loaves hand beside hand so the golden Shulchan never stands bare, burning the frankincense bowls, and sharing the miraculously warm bread.',
+      'Kohen of the Parah Adumah: walk through the seven-day preparation in Lishkas Beis HaEven, the procession over the double-arched causeway toward Mount of Olives, the seven sprinklings facing the Heichal doorway, and dividing the ashes of purity.',
+    ],
+    he: [
+      'השלמת פרק איזהו מקומן (זבחים פרק ה׳): נוספו שלב קרבן אשם (השבת גזלה, שתי מתנות שהן ארבע ואכילה לכהנים לפנים מן הקלעים) ושלב בכור, מעשר ופסח במתנה אחת כנגד היסוד, בכל שש תקופות המקדש.',
+      'לוי על הדוכן ובמשמר הלילה: היכנסו לראשונה למקדש בתפקיד לוי — שמרו במשמר הלילה בשער החיצון, טלו את כלי השיר מלשכות הלוויים, המתינו לאות הצלצל על הדוכן ושירו את שיר של יום.',
+      'חילופי משמרות בשבת ולחם הפנים: חוו את ברכת המשמרות בבוקר שבת, החלפת שתים־עשרה החלות יד אצל יד כדי שהשולחן לא יישאר ריק, הקטרת שני בזיכי הלבונה וחלוקת הלחם החם כביום שנאפה.',
+      'כהן השורף את הפרה האדומה: לוו את שבעת ימי ההפרשה בלשכת בית האבן, הוצאת הפרה על כבש הקשתות אל הר המשחה, שבע ההזאות כנגד פתח ההיכל וחלוקת אפר הטהרה.',
+    ],
+  },
+  {
     version: '1.11.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

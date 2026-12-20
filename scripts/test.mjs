@@ -1320,14 +1320,14 @@ async function checkKorbanosPass9(vite) {
   const checks = [];
   const check = (label, fn) => checks.push([label, fn]);
 
-  check('1a. KORBANOS_SEQUENCE: 8 stages in all 6 eras, one per KorbanStageKind, bilingual citations, pure Hebrew', () => {
+  check('1a. KORBANOS_SEQUENCE: 10 stages in all 6 eras, one per KorbanStageKind, bilingual citations, pure Hebrew', () => {
     assert.equal(eras.length, 6, 'six eras expected');
     assert.equal(seqMod.AVODAH_SEQUENCES.korbanos, korbanos.KORBANOS_SEQUENCE, "AVODAH_SEQUENCES.korbanos must be KORBANOS_SEQUENCE");
-    assert.equal(korbanos.KORBAN_STAGE_KINDS.length, 8);
+    assert.equal(korbanos.KORBAN_STAGE_KINDS.length, 10);
     for (const era of eras) {
       const seq = seqMod.getSequenceForEra('korbanos', era);
       assert.equal(seq.id, 'korbanos');
-      assert.equal(seq.stages.length, 8, `${era}: korbanos must have 8 stages`);
+      assert.equal(seq.stages.length, 10, `${era}: korbanos must have 10 stages`);
       seq.stages.forEach((stage, i) => {
         const kind = korbanos.KORBAN_STAGE_KINDS[i];
         assert.equal(stage.id, kind, `${era} stage ${i} id`);
@@ -1422,7 +1422,7 @@ async function checkKorbanosPass9(vite) {
         views++;
       }
     }
-    assert.equal(views, 48);
+    assert.equal(views, 60);
   });
 
   check("2. AVODAH_REALISM_MODES defaults to 'classroom' and includes 'realistic'; HUD, main.ts and i18n wire the toggle", () => {
@@ -1661,7 +1661,7 @@ async function checkPass10(vite) {
     }
   });
 
-  check('N1–N4. All 27 playthrough/era pairs resolve: pure Hebrew, known sources, nothing of a later House in the Mishkan or Shiloh', () => {
+  check('N1–N4. All 45 playthrough/era pairs resolve: pure Hebrew, known sources, nothing of a later House in the Mishkan or Shiloh', () => {
     const LATER = /jerusalem|yerushalayim|ben katin|muchni|har habayis|chuldah|huldah|herod|even hashtiyah|amah traksin|\bulam\b|ezras nashim|fifteen steps/i;
     const LATER_HE = /ירושלים|בן קטין|מוכני(?![א-ת])|הר הבית|חולדה|הורדוס|אבן השתייה|טרקסין|אולם|עזרת (?:ה)?נשים|חמש עשרה מעלות/;
     // What a visitor reads. Citations name the place in the Mishnah, and ids are never shown.
@@ -1694,7 +1694,7 @@ async function checkPass10(vite) {
         visit(people, `${id}/${era}/bystanders`, tent);
       }
     }
-    assert.equal(pairs, 27, 'playthrough/era pairs');
+    assert.equal(pairs, 45, 'playthrough/era pairs');
     const sea = play.resolvePlaythroughStep('kohen_morning_payis', 'kohen_kiyor', 'bayis_rishon', DEFAULT_SHITTAH);
     assert.match(sea.step.title.en, /Yam Shel Shlomo/);
   });
@@ -2650,8 +2650,8 @@ async function checkExposureAndSequenceExitGuard() {
   assert.ok(/const y = lerp\(0\.045,\s*0\.1[0-8],\s*f\);/.test(kohanimSrc), 'kohanim.ts sculptFoot inner shin height must stay <= 0.18 m');
 
   const valSrc = read('scripts/validate-engine-pack.mjs');
-  assert.ok(valSrc.includes('yom_kippur: 13') && valSrc.includes('totals.stages === 32'),
-    'validate-engine-pack.mjs must expect 13 Yom Kippur stages (32 total)');
+  assert.ok(valSrc.includes('yom_kippur: 13') && valSrc.includes('korbanos: 10') && valSrc.includes('totals.stages === 34'),
+    'validate-engine-pack.mjs must expect 13 Yom Kippur + 10 Korbanos stages (34 total)');
   console.log('  PASS  Live exposure decay guard (180 frames), non-blocking applyPreset, zero shin-clipping & engine-pack stage count verified');
 }
 
@@ -5413,7 +5413,7 @@ async function checkPass46(vite) {
     assertPureHebrewValue(he, `MITZVAH_BADGE_HE[${en}]`);
     badgeHeMap.set(en, he);
   }
-  assert.equal(badgeHeMap.size, 28, `Expected 28 MITZVAH_BADGE_HE entries, found ${badgeHeMap.size}`);
+  assert.equal(badgeHeMap.size, 40, `Expected 40 MITZVAH_BADGE_HE entries, found ${badgeHeMap.size}`);
   const allEras = Object.keys(TEMPLE_ERA_MAP);
   const emittedBadges = new Set();
   for (const [ptId, spec] of Object.entries(PLAYTHROUGHS)) {
@@ -5431,12 +5431,12 @@ async function checkPass46(vite) {
       }
     }
   }
-  assert.equal(emittedBadges.size, 28, `Expected 28 unique emitted Mitzvah badges, found ${emittedBadges.size}: ${[...emittedBadges].sort().join(', ')}`);
+  assert.equal(emittedBadges.size, 40, `Expected 40 unique emitted Mitzvah badges, found ${emittedBadges.size}: ${[...emittedBadges].sort().join(', ')}`);
   for (const badgeEn of emittedBadges) {
     assert.ok(badgeHeMap.has(badgeEn), `Missing MITZVAH_BADGE_HE translation for emitted badge "${badgeEn}"`);
     assertPureHebrewValue(badgeHeMap.get(badgeEn), `MITZVAH_BADGE_HE[${badgeEn}]`);
   }
-  console.log(`  PASS  28/28 MITZVAH_BADGE_HE coverage across 5 playthroughs x ${allEras.length} eras x 2 ezrasNashim variants (0 Latin in HE)`);
+  console.log(`  PASS  40/40 MITZVAH_BADGE_HE coverage across 8 playthroughs x ${allEras.length} eras x 2 ezrasNashim variants (0 Latin in HE)`);
 
   // 3. shiurStudio.ts: titleEn/titleHe, HE_CHOICE_MARKS, inline svgIcon (no ▾/▴/↑/↓), dir="ltr" cite refs, playerEscape, body.shiur-active
   const shiurSrc = read('src/ui/shiurStudio.ts');
@@ -12162,6 +12162,63 @@ async function checkPass92GtaPhase65(vite) {
   console.log('  PASS  UE5/Unity sync, GNU GPL v3.0 intact & pure Hebrew changelog 1.9.1 verified');
 }
 
+async function checkPass112(vite) {
+  console.log('\nPass #112 Complete Eizehu Mekoman (10 Korbanos Stages), 3 New Playthroughs (8 Total, Levite Role) & Constitution Art. I §3');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Complete Eizehu Mekoman: Asham + Bechor/Ma'aser/Pesach (Matanah Achas)
+  const korbanos = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  assert.equal(korbanos.KORBAN_STAGE_KINDS.length, 10, 'Expected 10 KorbanStageKind entries');
+  assert.ok(korbanos.KORBAN_STAGE_KINDS.includes('korban_asham'), 'Missing korban_asham stage');
+  assert.ok(korbanos.KORBAN_STAGE_KINDS.includes('korban_bechor_maaser'), 'Missing korban_bechor_maaser stage');
+  assert.equal(korbanos.KORBAN_STAGE_INFO.korban_asham.classification, 'kodshei_kodashim', 'Asham must be Kodshei Kodashim (Zevachim 5:5)');
+  assert.equal(korbanos.KORBAN_STAGE_INFO.korban_asham.slaughterZone, 'north', 'Asham must be slaughtered in Tzafon (Zevachim 5:5)');
+  assert.equal(korbanos.KORBAN_STAGE_INFO.korban_bechor_maaser.classification, 'kodashim_kalim', 'Bechor/Maaser/Pesach must be Kodashim Kalim (Zevachim 5:8)');
+  assert.equal(korbanos.KORBAN_STAGE_INFO.korban_bechor_maaser.bloodMode, 'one_pouring', 'Bechor/Maaser/Pesach must use one_pouring (Matanah Achas)');
+
+  // 2. Three new playthroughs (8 total), Levi role dress & menu/passport parity
+  const { PLAYTHROUGHS } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const { PLAYTHROUGH_MENU } = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const { PLAYTHROUGH_META } = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const newPlaythroughs = ['levi_duchan_watch', 'shabbos_watch_lechem', 'parah_adumah_kohen'];
+  assert.equal(PLAYTHROUGH_MENU.length, 8, `Expected 8 PLAYTHROUGH_MENU cards, got ${PLAYTHROUGH_MENU.length}`);
+  assert.deepEqual(PLAYTHROUGH_MENU.map((p) => p.id).sort(), Object.keys(PLAYTHROUGHS).sort(), 'PLAYTHROUGH_MENU must match PLAYTHROUGHS');
+  for (const id of newPlaythroughs) {
+    assert.ok(PLAYTHROUGHS[id], `Missing playthrough ${id}`);
+    assert.equal(PLAYTHROUGHS[id].steps.length, 4, `${id} must have 4 steps`);
+    assert.ok(PLAYTHROUGH_META[id], `Missing PLAYTHROUGH_META for ${id}`);
+    checkAllHeFields(PLAYTHROUGHS[id], `PLAYTHROUGHS.${id}`);
+  }
+  assert.equal(PLAYTHROUGH_META.levi_duchan_watch.role, 'levi', 'levi_duchan_watch must use levi role');
+  const ptWorldSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(ptWorldSrc.includes("if (role === 'levi') return 'levi';"), 'playthroughWorld.ts dressForRole must handle levi');
+
+  // 3. Constitution Article I §3 (Legitimate halachic interpretations only) synced across all 3 rule docs
+  for (const [rel, needle] of [
+    ['CONSTITUTION.md', 'Legitimate halachic interpretations only'],
+    ['AGENTS.md', 'Legitimate halachic interpretations only'],
+    ['.agents/skills/add-shittah-or-feature/SKILL.md', 'Legitimate halachic interpretations'],
+  ]) {
+    assert.ok(read(rel).includes(needle), `${rel} missing Article I §3 halachic interpretation guardrail`);
+  }
+
+  // 4. Plain-language pure-Hebrew 1.11.1 changelog & sw.js cache bump
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.11.1');
+  assert.ok(cl, 'changelog.ts missing 1.11.1 entry');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.11.1 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.11.1].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.11.1].title.he');
+  for (let i = 0; i < cl.en.length; i++) {
+    for (const [label, text] of [['EN', cl.en[i]], ['HE', cl.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.11.1 ${label}[${i}]: ${text}`);
+    }
+  }
+  assert.ok(read('public/sw.js').includes("CACHE_NAME = 'mikdash-v30'"), 'public/sw.js must bump to mikdash-v30');
+  console.log('  PASS  Complete Eizehu Mekoman (10 stages), 3 new playthroughs (8 total, Levi role), Art. I §3 & changelog 1.11.1 verified');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -12522,6 +12579,7 @@ async function main() {
     await checkPass108(vite);
     await checkPass109(vite);
     await checkPass110(vite);
+    await checkPass112(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

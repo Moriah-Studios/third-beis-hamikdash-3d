@@ -406,6 +406,7 @@ function dressForWoman(era: TempleEraId): CharacterDress {
 }
 
 function dressForRole(role: PlayerRole, era: TempleEraId, inBigdeiLavan: boolean): CharacterDress {
+  if (role === 'levi') return 'levi';
   if (role === 'kohen') return 'kohen';
   if (role === 'kohen_gadol') return inBigdeiLavan ? 'kohen_gadol_lavan' : 'kohen_gadol_zahav';
   return dressForCivilian(era);
@@ -2144,7 +2145,10 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       || (ax >= -15 && ax <= 5 && az >= 15 && az <= 49);
     if (stationAnchor && !isSolitarySanctuary) {
       const stationY = stationAnchor[1];
-      const roamerDress: CharacterDress = meta.role === 'pilgrim' ? dressForCivilian(state.era) : 'kohen';
+      const roamerDress: CharacterDress =
+        meta.role === 'pilgrim' ? dressForCivilian(state.era)
+          : meta.role === 'levi' ? 'levi'
+            : 'kohen';
       const offsets: readonly [readonly [number, number], readonly [number, number], number][] = [
         [[14, 10], [-10, 14], 0.14],
         [[-16, -8], [10, -14], 0.11],

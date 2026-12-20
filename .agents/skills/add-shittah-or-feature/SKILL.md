@@ -27,7 +27,7 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
    - *Paroches* & *Yerios*: four matte natural yarns (*Techeiles*, *Argaman*, *Tola'as Shani*, *Shesh*), **no gold thread**, lion & eagle (*Shemos* 26:1/31; *Rashi*; *Yoma* 71b–72b).
    - *Yechezkel* 41:18–19 wall carvings: palms, *p'turi tzitzim*, clean-shaven *ravyah* + lion profiles, two outstretched wings (*Sukkah* 5b).
    - Where no primary source describes a figure, **draw no figure**.
-4. **Honest *Shittah* separation:** Never blend two disagreeing authorities into a hybrid neither holds. Expose distinct opinions as separate toggles/options with citations.
+4. **Legitimate halachic interpretations & honest *Shittah* separation (`CONSTITUTION.md` Art. I §3–4):** Only authentic, recognized *Chazal*, *Rishonim*, and classic *Meforshim* interpretations may be modeled or offered as options — **never** a naive literalist or non-halachic reading of a verse when an accepted *Chazal* or halachic interpretation exists. Never blend two disagreeing authorities into a hybrid neither holds; expose distinct opinions as separate toggles/options with citations.
 5. **Reverence & halachic accuracy:**
    - Use reverent English (`G-d`) and reverent Hebrew (`אלוק*`, `ה׳`).
    - Check era-specific *kedushah* rules: no bare wood in the *Kodesh* or *Devir* (*Melachim I* 6:22; *Beis HaBechirah* 1:12); no trees inside *Har HaBayis* (*Devarim* 16:21); *Yisrael* enters *Ezras Kohanim* only for *semichah*, *shechitah*, or *tenufah*; *shurah* blood-passing only on Pesach; *Tamid* blood directly by a single *Kohen*; barefoot civilians on *Har HaBayis* (*Berachos* 9:5) in period-appropriate dress.

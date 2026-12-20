@@ -1,5 +1,5 @@
 /**
- * Seder HaKorbanos on the stage: the props, the people and the blood of the eight rites of `korbanos.ts`, in the classroom view and in
+ * Seder HaKorbanos on the stage: the props, the people and the blood of the ten rites of `korbanos.ts`, in the classroom view and in
  * the realistic view, in all six eras.
  *
  * Everything is placed from the data of the era (`dimensions.ts`, `eras.ts`, `sequences.ts`), never from the numbers of one House: the
@@ -32,7 +32,7 @@ const fract = (x: number): number => x - Math.floor(x)
 const m3 = ([x, y, z]: P3): THREE.Vector3 => new THREE.Vector3(x * A, y * A, z * A)
 const hash = (i: number): number => fract(Math.sin(i * 127.1 + 311.7) * 43758.5453)
 
-export type KorbanosFeatureId = 'semichah' | 'zerikah' | 'karnos' | 'pnimis' | 'pnimis_yk' | 'devir_yk' | 'hefsheit' | 'todah' | 'menachos' | 'haof'
+export type KorbanosFeatureId = 'semichah' | 'zerikah' | 'karnos' | 'pnimis' | 'pnimis_yk' | 'devir_yk' | 'hefsheit' | 'todah' | 'menachos' | 'haof' | 'asham' | 'bechor_maaser'
 
 /** Animals of the rites, built by the caller from the beasts of the Avodah. Each call returns a new one, which the stage frees. */
 export interface KorbanBeasts { bull: () => THREE.Object3D; lamb: () => THREE.Object3D }
@@ -546,6 +546,7 @@ function makeMats(lib: MaterialLibrary) {
     steel: std({ name: 'korban chalaf', color: 0xc9ced4, roughness: 0.2, metalness: 0.9 }),
     flesh: std({ name: 'eivarim', color: 0x8f3b2f, roughness: 0.5 }),
     fat: std({ name: 'emurim', color: 0xeadfc2, roughness: 0.45 }),
+    sikra: std({ name: 'red ochre', color: 0xb44426, roughness: 0.94 }),
     fleece: std({ name: 'fleece', color: 0xe6dabc, roughness: 0.97 }),
     hide: std({ name: 'beast', color: 0xb9a888, roughness: 0.8 }),
     flour: std({ name: 'soles', color: 0xf5efe0, roughness: 0.92 }),
@@ -1288,6 +1289,97 @@ function buildZerikah(c: Ctx): void {
   shirayimPour(c, 'sw')
 }
 
+function buildAsham(c: Ctx): void {
+  const { s, f, M, G } = c
+  const spot = s.slaughter
+  const ram = beast(c, 'lamb', spot, 0, f.base.g)
+  ram.name = 'korban_asham_ayil'
+  ram.scale.set(1.6, 1.43, 1.5)
+  // Curl the horns outwards around the ears, tapering from the poll to the tips.
+  const at = (x: number, y: number, z: number) => m3(spot).add(new THREE.Vector3(x, y, z))
+  const poll = c.beasts ? at(0, 1.09, 0.59) : at(0, 0.93, 0.78)
+  for (const side of [-1, 1]) {
+    const curl = (t: number) => {
+      const a = t * 1.68 * Math.PI
+      const r = 0.15 - 0.06 * t
+      return poll.clone().add(new THREE.Vector3(side * (0.065 + 0.18 * t), r * Math.sin(a), r * Math.cos(a) - 0.12))
+    }
+    for (let i = 0; i < 24; i++) {
+      const start = curl(i / 24)
+      const end = curl((i + 1) / 24)
+      const radius = 0.052 - 0.044 * i / 24
+      f.base.b.put(M.bone, G.cyl, between(start, end, radius))
+      f.base.b.put(M.bone, G.sphere, xf(start, radius))
+    }
+  }
+  const owner = poll.clone().setY(spot[1] * A).add(new THREE.Vector3(0, 0, 0.46))
+  person(c, {
+    at: owner, yaw: Math.PI, lean: 0.08,
+    handR: poll.clone().add(new THREE.Vector3(0.035, 0.04, 0.035)),
+    handL: poll.clone().add(new THREE.Vector3(-0.035, 0.04, 0.035)),
+  }, f.crew.g)
+  const receiver = at(0.51, 0, 0.54)
+  const bowl = at(0.13, 0.82, 0.54)
+  person(c, {
+    at: receiver, yaw: -Math.PI / 2, kohen: true,
+    handR: bowl.clone().add(new THREE.Vector3(0, 0.06, -0.1)),
+    handL: bowl.clone().add(new THREE.Vector3(0, 0.06, 0.1)),
+    carry: b => mizrak(c, b, new THREE.Vector3(0, 0.82, 0.38), { metal: M.silver }),
+  }, f.crew.g)
+  f.realistic.b.put(M.blood, G.disc, xf(bowl.clone().add(new THREE.Vector3(0, 0.07, 0)), [0.1, 1, 0.1]))
+  f.classroom.b.put(M.glow, G.ring, xf(at(0, 0.02, 0.3), [0.93, 1, 1.15]))
+
+  // A teaching prop for Asham Gezeilos: four coins together and the added fifth apart.
+  const stand = (x: number, y: number, z: number) => at(x - 0.75, y, z - 0.35)
+  const b = f.base.b
+  b.put(M.cedar, G.box, xf(stand(0, 0.61, 0), [0.56, 0.06, 0.36]))
+  for (const x of [-0.22, 0.22]) for (const z of [-0.13, 0.13]) {
+    b.put(M.cedar, G.cyl, xf(stand(x, 0.29, z), [0.025, 0.58, 0.025]))
+  }
+  b.put(M.hide, G.sphere, xf(stand(0.12, 0.74, 0), [0.12, 0.105, 0.105]))
+  b.put(M.hide, G.cyl, xf(stand(0.12, 0.85, 0), [0.052, 0.08, 0.052]))
+  b.put(M.wicker, G.ring, xf(stand(0.12, 0.85, 0), 0.055))
+  for (let i = 0; i < 5; i++) {
+    b.put(M.silver, G.cyl, xf(stand(-0.12, 0.646 + (i % 4) * 0.012, i === 4 ? 0.1 : -0.04), [0.046, 0.012, 0.046]))
+  }
+  buildZerikah(c)
+}
+
+function buildBechorMaaser(c: Ctx): void {
+  const { s, f, M, G } = c
+  // Western face near the south-west corner, clear of the Kevesh and above the Yesod.
+  const z = s.half - 1
+  const hitY = s.yesodTop + 0.75
+  const hit = m3([s.ax - s.half - 0.015, hitY, z])
+  const stand = m3([s.ax - s.yesodHalf - (s.stone ? 0.7 : 1.45), s.base, z])
+  const local = (x: number, y: number, z: number) => stand.clone().add(new THREE.Vector3(x, y, z))
+  person(c, {
+    at: stand, yaw: Math.PI / 2, kohen: true,
+    handR: local(0.39, 1.16, 0.1), handL: local(0.39, 1.16, -0.1),
+    carry: b => mizrak(c, b, new THREE.Vector3(0, 1.15, 0.39), { tilt: 1.1, metal: M.silver }),
+  }, f.crew.g)
+  // The forward lip of the tilted bowl is 0.124 m from its axis and 0.094 m above its foot.
+  const lip = local(0.53, 1.082, 0)
+  frame(c, f.classroom.b, lowerWall(s, 'SW', 'x', 1, hitY, 0.82, 0.72), 0.82, 0.72)
+  arcTube(c, f.classroom.b, lip, hit, (lip.y - hit.y) / 4, 0.023)
+  fallStream(c, f.realistic.g, lip, hit, { period: 0.42, count: 42, size: 0.019, spread: 0.004 })
+  wallSplat(c, f.realistic.b, 'SW', 'x', 1, s.yesodTop + 0.01, 0.45, 0.91, 2)
+
+  // The mark and rod recall the earlier count at the pen (Bechoros 9:7).
+  const lamb = beast(c, 'lamb', [stand.x / A - 1.8, s.base, z + 0.7], 0, f.base.g)
+  lamb.name = 'korban_maaser'
+  // Follow the curve of the fleece across the back.
+  const back = c.beasts ? 0.597 : 0.72
+  for (let i = -4; i <= 4; i++) {
+    const angle = i * 0.15
+    const mark = local(-1.8 * A + 0.15 * Math.sin(angle), back + 0.15 * (Math.cos(angle) - 1), 0.7 * A)
+    f.base.b.put(M.sikra, G.sphere, xf(mark, [0.022, 0.012, 0.035], [0, 0, -angle]))
+  }
+  const rod = (z: number) => local(-1.18, 0.024, z)
+  f.base.b.put(M.cedar, G.cyl, between(rod(-0.4), rod(0.84), 0.024))
+  f.base.b.put(M.sikra, G.cyl, between(rod(0.84), rod(1.02), 0.025))
+}
+
 function buildKarnos(c: Ctx): void {
   const { s, f, M, G } = c
   const hornY = s.topY + s.hornH * 0.55
@@ -1852,10 +1944,12 @@ function buildHaof(c: Ctx): void {
 const BUILDERS: Readonly<Record<KorbanosFeatureId, (c: Ctx) => void>> = {
   semichah: buildSemichah, zerikah: buildZerikah, karnos: buildKarnos, pnimis: buildPnimis, pnimis_yk: buildPnimis, devir_yk: buildDevir,
   hefsheit: buildHefsheit, todah: buildTodah, menachos: buildMenachos, haof: buildHaof,
+  asham: buildAsham, bechor_maaser: buildBechorMaaser,
 }
 const STAGE_FEATURE: Readonly<Record<KorbanStageKind, KorbanosFeatureId>> = {
   korban_olah_semichah: 'semichah', korban_olah_zerikah: 'zerikah', korban_chatas_karnos: 'karnos', korban_chatas_pnimis: 'pnimis',
   korban_hefsheit_tables: 'hefsheit', korban_shelamim_todah: 'todah', korban_menachos: 'menachos', korban_haof: 'haof',
+  korban_asham: 'asham', korban_bechor_maaser: 'bechor_maaser',
 }
 
 /**

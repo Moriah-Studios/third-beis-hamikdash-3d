@@ -19,9 +19,10 @@ Its purpose is to let a visitor walk through each era and see what the Torah and
 
 1. Primary texts govern every measurement, vessel, garment, and *Avodah* sequence. No dimension, material, or procedure enters the model without a primary source.
 2. Cite primary Torah and Chazal texts directly: Tanach, Mishnah, Talmud, Midrash, Rambam, Rashi, Tosafos, classic *Meforshim*, and Chassidus. Do not link to third-party aggregator platforms or non-traditional translations.
-3. Where authentic *Shittos* disagree, present each honestly through a live toggle with bilingual citations. Never blend them into a hybrid that no authority holds.
-4. Verified public archaeological discoveries (Israel Antiquities Authority, City of David, Temple Mount Sifting Project, and academic excavations) may appear as clearly labeled *Archaeological Context*. They complement primary Torah and Chazal law. They never contradict or replace it.
-5. Every `sourceId` used in the app must resolve to an entry in `SOURCE_ENTRIES`.
+3. **Legitimate halachic interpretations only.** Only authentic, recognized halachic and Torah-commentary interpretations (*Chazal*, *Rishonim*, and classic *Meforshim*) may be modeled or offered as options. Never depict a naive literalist or non-halachic reading of a verse when an accepted *Chazal* or halachic interpretation exists (for example, King Shlomo's altar follows *Middos* 3:1 and *Zevachim* 59a, 61b — whole unhewn stones with a 28 × 28 *amah* stepped base rising to the 20 × 20 *Mekom HaMa'arachah* of *Divrei HaYamim II* 4:1 — never a straight-walled 20 × 20 box).
+4. Where authentic *Shittos* disagree, present each honestly through a live toggle with bilingual citations. Never blend them into a hybrid that no authority holds.
+5. Verified public archaeological discoveries (Israel Antiquities Authority, City of David, Temple Mount Sifting Project, and academic excavations) may appear as clearly labeled *Archaeological Context*. They complement primary Torah and Chazal law. They never contradict or replace it.
+6. Every `sourceId` used in the app must resolve to an entry in `SOURCE_ENTRIES`.
 
 ## Article II — Absolute Purity of Imagery
 

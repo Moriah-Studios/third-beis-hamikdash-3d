@@ -12,7 +12,7 @@ import { HERODIAN_AMOS } from './herodianMount';
 import { PILGRIM_EYE } from './grandeur';
 import type { BilingualText, PlaythroughId } from './playthroughs';
 
-export type PlayerRole = 'pilgrim' | 'kohen' | 'kohen_gadol';
+export type PlayerRole = 'pilgrim' | 'kohen' | 'kohen_gadol' | 'levi';
 
 export type PlayerPropId =
   | 'lamb'
@@ -244,6 +244,24 @@ export const PLAYTHROUGH_META: Record<PlaythroughId, PlaythroughMeta> = {
     // Drawing water from the Shiloach spring in Jerusalem & Sha'ar HaMayim belong to the four Jerusalem Temple eras.
     availableEras: ['bayis_sheni', 'bayis_shlishi', 'bayis_rishon', 'bayis_sheni_ezra'],
   },
+  levi_duchan_watch: {
+    role: 'levi',
+    defaultEra: 'bayis_sheni',
+    // The Levi'im guarded the Sanctuary and sang in every era (Bamidbar 1:53, Divrei HaYamim I 25, Middos 1:1, Tamid 7:3).
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+  },
+  shabbos_watch_lechem: {
+    role: 'kohen',
+    defaultEra: 'bayis_sheni',
+    // Lechem HaPanim every Shabbos (Vayikra 24:5-9); the Mishnah (Menachos 11:7) describes the Second Temple order.
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+  },
+  parah_adumah_kohen: {
+    role: 'kohen',
+    defaultEra: 'bayis_sheni',
+    // Bamidbar 19 and Mishnah Parah 3. The events table marks Shiloh and the First Temple as study, not practice.
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+  },
 };
 
 export const ERA_SHORT_LABELS: Record<TempleEraId, BilingualText> = {
@@ -261,6 +279,12 @@ export function getDressNote(role: PlayerRole, era: TempleEraId, inBigdeiLavan =
     return {
       en: 'Attire (Halachah): 4 white linen Bigdei Kehunah — Kesones, Michnasayim, Avnet, Migba’as, barefoot',
       he: 'לבוש כהלכה: ארבעה בגדי לבן — כתונת, מכנסיים, אבנט ומגבעת, יחף בעבודה',
+    };
+  }
+  if (role === 'levi') {
+    return {
+      en: 'Attire (Divrei HaYamim II 5:12): white linen Levite robe for the song and the watch, barefoot on the sacred ground',
+      he: 'לבוש כהלכה: בגד בוץ לבן ללוויים בשיר ובמשמר, יחף על קרקע הקודש (דברי הימים ב׳ ה׳, י״ב)',
     };
   }
   if (role === 'kohen_gadol') {
@@ -531,6 +555,120 @@ export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMe
       },
     },
   ],
+  levi_duchan_watch: [
+    {
+      actorKind: 'gate_watch_kohen',
+      actorName: { en: 'Officer of the night watch', he: 'ממונה על משמר הלילה' },
+      actionVerb: { en: 'Greet the officer', he: 'קבל את פני הממונה' },
+      greeting: {
+        en: '“Are you awake, Levi? Stand firm at your post. The whole night belongs to the watch!”',
+        he: '״ער אתה, לוי? עמוד איתן במשמרתך. כל הלילה שייך למשמר!״',
+      },
+    },
+    {
+      actorKind: 'bikkurim_nikanor',
+      actorName: { en: 'Levite keeper of the instruments', he: 'לוי הממונה על כלי השיר' },
+      actionVerb: { en: 'Take the instruments', he: 'קח את כלי השיר' },
+      greeting: {
+        en: '“Take the kinnor and the nevel, and carry the cymbals with care. At least twelve Levi’im must stand on the Duchan today!”',
+        he: '״קח את הכינור והנבל, ושא את המצלתיים בזהירות. לא פחות משנים עשר לוויים יעמדו היום על הדוכן!״',
+      },
+    },
+    {
+      actorKind: 'gate_watch_kohen',
+      actorName: { en: 'The Segan with the cloths', he: 'הסגן והסודרים' },
+      actionVerb: { en: 'Watch for the signal', he: 'המתן לאות' },
+      greeting: {
+        en: '“Stay on the Duchan. When my cloths rise, the cymbal sounds. Only then does your song begin!”',
+        he: '״עמוד על הדוכן. כשהסודרים עולים הצלצל מצלצל, ורק אז מתחיל שירכם!״',
+      },
+    },
+    {
+      actorKind: 'bikkurim_nikanor',
+      actorName: { en: 'Choir of the Levi’im', he: 'מקהלת הלוויים' },
+      actionVerb: { en: 'Join the song', he: 'הצטרף לשיר' },
+      greeting: {
+        en: '“Lift your voice with the choir! At each pause the silver trumpets sound and the people bow down.”',
+        he: '״הרם קולך עם המקהלה! בכל הפסקה תוקעים בחצוצרות הכסף והעם משתחוים.״',
+      },
+    },
+  ],
+  shabbos_watch_lechem: [
+    {
+      actorKind: 'ulam_birkas',
+      actorName: { en: 'The leaving watch', he: 'המשמר היוצא' },
+      actionVerb: { en: 'Receive the blessing', he: 'קבל את הברכה' },
+      greeting: {
+        en: '“Shabbos shalom! Our week is done and yours begins. Hear the blessing that we give you.”',
+        he: '״שבת שלום! שבוענו תם ושלכם מתחיל. שמעו את הברכה שאנו מברכים אתכם.״',
+      },
+    },
+    {
+      actorKind: 'azarah_kohen',
+      actorName: { en: 'Eight Kohanim at the table', he: 'שמונה כהנים ליד השולחן' },
+      actionVerb: { en: 'Change the loaves', he: 'החלף את הלחם' },
+      greeting: {
+        en: '“Four lift, four set down. Hand beside hand, and the table never stands bare!”',
+        he: '״ארבעה נוטלים וארבעה מניחים. יד אצל יד, והשולחן אינו נשאר ריק לרגע!״',
+      },
+    },
+    {
+      actorKind: 'chosamos_treasurer',
+      actorName: { en: 'Kohanim at the two tables', he: 'הכהנים ליד שני השולחנות' },
+      actionVerb: { en: 'Set down the old loaves', he: 'הנח את החלות הישנות' },
+      greeting: {
+        en: '“We raise in holiness and never lower. The old loaves go out on the golden table, and the frankincense goes up on the altar.”',
+        he: '״מעלין בקודש ואין מורידין. החלות הישנות יוצאות על שולחן הזהב והלבונה עולה על המזבח.״',
+      },
+    },
+    {
+      actorKind: 'azarah_kohen',
+      actorName: { en: 'Both watches', he: 'שני המשמרות' },
+      actionVerb: { en: 'Share the loaves', he: 'חלק את הלחם' },
+      greeting: {
+        en: '“Take and eat! A week old, and still as warm as the hour they were baked.”',
+        he: '״טלו ואכלו! בני שבוע, וחמים כבשעה שנאפו.״',
+      },
+    },
+  ],
+  parah_adumah_kohen: [
+    {
+      actorKind: 'payis_memuneh',
+      actorName: { en: 'Attendants of Lishkas Beis HaEven', he: 'משרתי לשכת בית האבן' },
+      actionVerb: { en: 'Prepare for the burning', he: 'התכונן לשריפה' },
+      greeting: {
+        en: '“For seven days you stay apart, and the water of purification is sprinkled on you. Keep yourself pure for the burning.”',
+        he: '״שבעה ימים תהיה פרוש ויזו עליך ממי החטאת. שמור על טהרתך לקראת השריפה.״',
+      },
+    },
+    {
+      actorKind: 'azarah_kohen',
+      actorName: { en: 'Kohanim leading the heifer', he: 'הכהנים המוליכים את הפרה' },
+      actionVerb: { en: 'Lead the heifer', he: 'הוצא את הפרה' },
+      greeting: {
+        en: '“A heifer that is wholly red and has never borne a yoke! Walk before her to the east and keep to the path of purity.”',
+        he: '״פרה אדומה תמימה אשר לא עלה עליה עול! לך לפניה מזרחה ושמור על דרך הטהרה.״',
+      },
+    },
+    {
+      actorKind: 'azarah_kohen',
+      actorName: { en: 'Fellow Kohanim at the pyre', he: 'הכהנים אצל המדורה' },
+      actionVerb: { en: 'Sprinkle seven times', he: 'הזה שבע פעמים' },
+      greeting: {
+        en: '“Face the doorway of the Heichal. Dip, sprinkle and count, seven times, in silence and in purity.”',
+        he: '״פנה אל פתח ההיכל. טבול, הזה וספור, שבע פעמים, בדממה ובטהרה.״',
+      },
+    },
+    {
+      actorKind: 'azarah_kohen',
+      actorName: { en: 'Kohanim at the burning', he: 'הכהנים בשריפת הפרה' },
+      actionVerb: { en: 'Cast the cedar and hyssop', he: 'השלך את הארז והאזוב' },
+      greeting: {
+        en: '“Cedar wood, hyssop and crimson wool. Cast them into the fire, then wait for the ashes.”',
+        he: '״עץ ארז, אזוב ושני תולעת. השלך אותם אל תוך השריפה והמתן לאפר.״',
+      },
+    },
+  ],
 };
 
 // ---------------------------------------------------------------------------
@@ -572,6 +710,119 @@ const TENT_FROM_INCENSE: readonly (readonly [number, number])[] = [[-111, -1.12]
  * base (x -30.5) and goes up the flight.
  */
 const KIYOR_TO_ULAM: readonly (readonly [number, number])[] = [[-30.5, 8], [-30.5, 0]];
+
+type Pt = readonly [number, number];
+type NewJourneyId = 'levi_duchan_watch' | 'shabbos_watch_lechem' | 'parah_adumah_kohen';
+type NewJourneyEraGroup = 'tent' | 'bayis_rishon' | 'bayis_sheni_ezra' | 'bayis_sheni' | 'bayis_shlishi';
+
+function lay(spawn: Pt, station: Pt, via: readonly Pt[], interactRadius: number, storyCamera: StepWorldLayout['storyCamera']): StepWorldLayout {
+  return { spawnAmos: spawn, stationAmos: station, autoWalkVia: via, interactRadius, storyCamera };
+}
+
+/**
+ * Layouts of the three later journeys (Levi on the Duchan, the Shabbos change of the watches, the Parah Adumah Kohen).
+ * Every spawn, station and camera is checked against WalkGround in every era, with and without Ezras Nashim.
+ * Most points are taken from layouts that the older journeys already use. Mishkan and Shiloh share one group.
+ * The Parah stations stop at the head of the causeway (x about 270): WalkGround has no ground for Har HaMishchah itself.
+ */
+const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, readonly StepWorldLayout[]>> = {
+  levi_duchan_watch: {
+    tent: [
+      lay([-13, 12], [-33, -6], [[-24, 2], [-33, -6]], 10, camAt(-22, 4, -33, -6, 0.04)),
+      lay([-33, -6], [-52, -8], [[-39, 0], [-48, -4], [-52, -8]], 10, camAt(-44, -2, -52, -8, 0.04)),
+      lay([-52, -8], [-45, 4], [[-48, -4], [-45, 4]], 10, camAt(-36, 10, -50, 0, 0.04)),
+      lay([-45, 4], [-44, -4], [[-44, -4]], 10, camAt(-36, -8, -50, 0, 0.04)),
+    ],
+    bayis_rishon: [
+      lay([116, 13], [92, 0], [[108, 10], [92, 0]], 12, camAt(104, 4, 85, 0, 0)),
+      lay([92, 0], [60, -18], [[85, 0], [60, -18]], 11, camAt(44, -12, 60, -18, 0)),
+      lay([60, -18], [24, 3], [[56, 0], [34, 0], [24, 3]], 10, camAt(40, 4, 19, 0, 0)),
+      lay([24, 3], [22, -3], [[22, -3]], 10, camAt(38, -4, 19, 0, 0)),
+    ],
+    bayis_sheni_ezra: [
+      lay([212, 13], [176, 0], [[204, 10], [176, 0]], 12, camAt(190, 4, 166, 0, 0.04)),
+      lay([176, 0], [106, 22], [[164, 0], [130, 8], [106, 22]], 11, camAt(126, 26, 76, 0, 6)),
+      lay([106, 22], [20, 2], [[40, 0], [26, 0], [20, 2]], 10, camAt(30, 10, 12, 0, 9)),
+      lay([20, 2], [16, -2], [[16, -2]], 10, camAt(30, -8, 12, 0, 11)),
+    ],
+    bayis_sheni: [
+      lay([212, 6], [188, -12], [[200, 0], [188, -12]], 12, camAt(202, -26, 184, -8, 0, 58)),
+      lay([188, -12], [106, 22], [[164, 0], [130, 8], [106, 22]], 11, camAt(126, 26, 76, 0, 6)),
+      lay([106, 22], [20, 2], [[40, 0], [26, 0], [20, 2]], 10, camAt(30, 10, 12, 0, 9)),
+      lay([20, 2], [16, -2], [[16, -2]], 10, camAt(30, -8, 12, 0, 11)),
+    ],
+    bayis_shlishi: [
+      lay([262, 28], [260, 18], [[260, 18]], 12, camAt(264, 30, 258, 16, -3.5)),
+      lay([260, 18], [152, 24], [[256, 0], [220, 0], [165, 0], [165, 24], [152, 24]], 12, camAt(172, 28, 130, 0, 0)),
+      lay([152, 24], [42, 6], [[165, 24], [165, 0], [110, 0], [60, 0], [42, 6]], 10, camAt(46, 8, 35, 0, 4)),
+      lay([42, 6], [42, -6], [[42, -6]], 10, camAt(46, -8, 35, 0, 4)),
+    ],
+  },
+  shabbos_watch_lechem: {
+    tent: [
+      lay([-72, 9], [-52, 11], [[-66, 10], [-52, 11]], 10, camAt(-46, 12, -59, 0, 0.04)),
+      lay([-52, 11], [-111, 0], [[-66, 10], [-80, 10], ...TENT_TO_INCENSE], 8, camAt(-105, 1, -115, 0, 0.04)),
+      lay([-111, 0], [-91, 2], [...TENT_FROM_INCENSE, [-91, 2]], 10, camAt(-94, 2, -65, 0, 0.04)),
+      lay([-91, 2], [-52, 11], [[-80, 10], [-66, 10], [-52, 11]], 10, camAt(-46, 12, -59, 0, 0.04)),
+    ],
+    bayis_rishon: [
+      lay([16, 36], [6, 28], [[6, 28]], 10, camAt(16, 30, -13, 0, 0.06)),
+      lay([-50, 0], [-103, 0], [[-68, 0], [-85, 0], ...aroundIncense(-96, 'inward'), [-103, 0]], 8, camAt(-94, 2, -110, 0, 0.08)),
+      lay([-103, 0], [-58, 0], [...aroundIncense(-96, 'outward'), [-85, 0], [-70, 0], [-58, 0]], 10, camAt(-60, 0, -10, 0, 0.12)),
+      lay([-58, 0], [-31, 46], [[-50, 0], [-36, 12], [-31, 46]], 10, camAt(-29, 46, -38, 46, 0.06)),
+    ],
+    bayis_sheni_ezra: [
+      lay([16, 44], [6, 34], [[6, 34]], 10, camAt(18, 44, 2, 36, 13.54, 58)),
+      lay([-30.5, 0], [-93.5, 0], [[-45, 0], [-68, 0], [-93.5, 0]], 8, { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 }),
+      lay([-93.5, 0], [-46, 0], [[-68, 0], [-46, 0]], 10, camAt(-48, 0, 10, 0, 22)),
+      lay([-46, 0], [-31.5, 19.5], [[-31, 8], [-31.5, 19.5]], 10, camAt(-26, 23, -35, 16.5, 16)),
+    ],
+    bayis_sheni: [
+      lay([16, 44], [6, 34], [[6, 34]], 10, camAt(18, 44, 2, 36, 13.54, 58)),
+      lay([-30.5, 0], [-93.5, 0], [[-45, 0], [-68, 0], [-93.5, 0]], 8, { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 }),
+      lay([-93.5, 0], [-46, 0], [[-68, 0], [-46, 0]], 10, camAt(-48, 0, 10, 0, 22)),
+      lay([-46, 0], [-31.5, 19.5], [[-31, 8], [-31.5, 19.5]], 10, camAt(-26, 23, -35, 16.5, 16)),
+    ],
+    bayis_shlishi: [
+      lay([34, 38], [24, 30], [[24, 30]], 10, camAt(34, 38, 22, 29, 4, 56)),
+      lay([-26, 2], [-84, 0], [[-44, 0], [-66, 0], [-84, 0]], 8, camAt(-76, 2, -94, 0, 10)),
+      lay([-84, 0], [-42, 0], [[-64, 0], [-42, 0]], 10, camAt(-42, 0, -18, 0, 8)),
+      lay([-42, 0], [-20, 26.5], [[-26, 2], [-21, 12], [-20, 26.5]], 10, camAt(-14, 30, -22, 24, 4)),
+    ],
+  },
+  parah_adumah_kohen: {
+    tent: [
+      lay([-44, -8], [-50.75, -10], [[-50.75, -10]], 10, camAt(-44, -8, -55, -10, 0.04)),
+      lay([-50.75, -10], [20, 0], [[-44, -3], [-39, 0], [-20, 0], [20, 0]], 10, camAt(6, 6, 24, 0, 0.04)),
+      lay([20, 0], [110, 0], [[60, 0], [110, 0]], 12, camAt(98, 6, 118, 0, 0.04)),
+      lay([110, 0], [122, 6], [[122, 6]], 12, camAt(112, -6, 130, 0, 0.04)),
+    ],
+    bayis_rishon: [
+      lay([16, -16], [7.25, -18], [[7.25, -18]], 10, camAt(16, -14, 7.25, -18, 0.06)),
+      lay([7.25, -18], [272, 0], [[12, -4], [20, -2], [26, 0], [80, 0], [164, 0], [240, 0], [272, 0]], 12, camAt(262, 6, 330, 0, -3.5)),
+      lay([272, 0], [270, -4], [[270, -4]], 12, camAt(1000, -3, 20, 0, 2)),
+      lay([270, -4], [270, 4], [[270, 4]], 12, camAt(988, 6, 1006, 0, 2)),
+    ],
+    bayis_sheni_ezra: [
+      lay([16, -16], [6.25, -22], [[6.25, -22]], 12, camAt(14.5, -14, 6.25, -22, 13.54, 56)),
+      lay([6.25, -22], [272, 0], [[16, -8], [19, -3], [26, 0], [80, 0], [164, 0], [240, 0], [272, 0]], 12, camAt(262, 6, 330, 0, -3.5)),
+      lay([272, 0], [270, -4], [[270, -4]], 12, camAt(1000, -3, 20, 0, 2)),
+      lay([270, -4], [270, 4], [[270, 4]], 12, camAt(988, 6, 1006, 0, 2)),
+    ],
+    bayis_sheni: [
+      lay([16, -16], [6.25, -22], [[6.25, -22]], 12, camAt(14.5, -14, 6.25, -22, 13.54, 56)),
+      lay([6.25, -22], [272, 0], [[16, -8], [19, -3], [26, 0], [80, 0], [164, 0], [240, 0], [272, 0]], 12, camAt(262, 6, 330, 0, 0)),
+      lay([272, 0], [270, -4], [[270, -4]], 12, camAt(1000, -3, 20, 0, 2)),
+      lay([270, -4], [270, 4], [[270, 4]], 12, camAt(988, 6, 1006, 0, 2)),
+    ],
+    bayis_shlishi: [
+      lay([18.5, -21], [24.3, -26], [[24.3, -26]], 12, camAt(18.6, -21.6, 25, -25.9, 4)),
+      lay([24.3, -26], [272, 0], [[24.3, -10], [40, 0], [60, 0], [164, 0], [240, 0], [272, 0]], 12, camAt(262, 6, 330, 0, -3.5)),
+      lay([272, 0], [270, -4], [[270, -4]], 12, camAt(1000, -3, 20, 0, 2)),
+      lay([270, -4], [270, 4], [[270, 4]], 12, camAt(988, 6, 1006, 0, 2)),
+    ],
+  },
+};
 
 export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: TempleEraId): StepWorldLayout {
   // --- 1. OLEH REGEL ON EREV PESACH (5 steps) ---
@@ -691,11 +942,11 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
         // The Kiyor stands at (-35, 16.5), south of the full-width Ulam flight (|z| ≤ 12). The station is south-east of it, off its footprint.
-        { spawnAmos: [-23, 25], stationAmos: [6, 34], autoWalkVia: [[-33, 30], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 44, 2, 36, 16, 58) },
+        { spawnAmos: [-23, 25], stationAmos: [6, 34], autoWalkVia: [[-33, 30], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 44, 2, 36, 13.54, 58) },
         { spawnAmos: [6, 34], stationAmos: [-31.5, 19.5], autoWalkVia: [[0, 47.5], [-33, 47.5], [-33, 24], [-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
         { spawnAmos: [-31.5, 19.5], stationAmos: [-30.5, 0], autoWalkVia: KIYOR_TO_ULAM, interactRadius: 10, storyCamera: { pos: [-31.0, 16 + 4.5, 12.5], target: [-32.5, 16 + 4.0, -1], fov: 56 } },
         { spawnAmos: [-30.5, 0], stationAmos: [-93.5, 0], autoWalkVia: [[-45, 0], [-68, 0], [-93.5, 0]], interactRadius: 8, storyCamera: { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 } },
-        { spawnAmos: [-93.5, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 20) },
+        { spawnAmos: [-93.5, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 22) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
@@ -858,7 +1109,14 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     return steps[stepIdx] ?? steps[0]!;
   }
 
-  // --- 5. SUKKOS: WATER DRAWING & TORCH DANCE (4 steps) ---
+  // --- 5. LEVI ON THE DUCHAN, THE SHABBOS WATCHES, THE PARAH ADUMAH KOHEN (4 steps each) ---
+  if (id === 'levi_duchan_watch' || id === 'shabbos_watch_lechem' || id === 'parah_adumah_kohen') {
+    const group: NewJourneyEraGroup = era === 'mishkan' || era === 'shiloh' ? 'tent' : era;
+    const steps = NEW_JOURNEY_LAYOUTS[id][group];
+    return steps[stepIdx] ?? steps[0]!;
+  }
+
+  // --- 6. SUKKOS: WATER DRAWING & TORCH DANCE (4 steps) ---
   if (era === 'bayis_rishon') {
     const steps: StepWorldLayout[] = [
       { spawnAmos: [112, 22], stationAmos: [104, 18], autoWalkVia: [[104, 18]], interactRadius: 12, storyCamera: camAt(120, 26, 104, 18, 0) },
@@ -1293,6 +1551,12 @@ export function getBystanderDirection(
           he: 'הסגן ואחיך הכהנים ממתינים לך בעזרה.',
         };
     }
+    if (role === 'levi') {
+      return {
+        en: 'Remember: the Levi’im keep the watch and sing from the Duchan, and never step into the Kohanim’s court.',
+        he: 'זכור: הלוויים שומרים במשמרתם ושרים מן הדוכן, ואינם נכנסים לעזרת הכהנים.',
+      };
+    }
     if (role === 'kohen') {
       return {
         en: 'Remember: serve barefoot on the sacred pavement and proceed directly with your watch.',
@@ -1321,6 +1585,87 @@ export function getBystanderDirection(
     he: `הכוונה: פנה ${dirHe} (כ־${distM} מ׳) אל ${interact.actorName.he} (${interact.actionVerb.he}). ${halachicTip.he}`,
   };
 }
+
+
+/** Era notes of the three later journeys. The Mishnah describes the Second Temple, so the other houses say what the sources give. */
+const NEW_JOURNEY_NOTES: Partial<Record<PlaythroughId, Partial<Record<TempleEraId, Partial<Record<number, BilingualText>>>>>> = {
+  levi_duchan_watch: {
+    mishkan: {
+      0: { en: 'Sinai: the Levi’im camped around the Mishkan and kept its watch so that no stranger came near (Bamidbar 1:53; 3:7–8). The count of posts in the Mishnah describes the Second Temple.', he: 'מדבר סיני: הלוויים חנו סביב המשכן ושמרו עליו שלא יקרב זר (במדבר א׳, נ״ג; ג׳, ז׳–ח׳). מניין המשמרות במשנה מתאר את בית שני.' },
+      1: { en: 'Sinai: the Levi’im carried the vessels on their shoulders, and two silver trumpets served the camp (Bamidbar 4:15; 10:1–10). The full set of kinnor, nevel and cymbals was arranged later by Dovid (Divrei HaYamim I 25:1–7).', he: 'מדבר סיני: הלוויים נשאו את הכלים על הכתף, ושתי חצוצרות כסף שימשו את המחנה (במדבר ד׳, ט״ו; י׳, א׳–י׳). סדר הכינור, הנבל והמצלתיים נקבע אחר כך בידי דוד (דברי הימים א׳ כ״ה, א׳–ז׳).' },
+      2: { en: 'Sinai: two silver trumpets gave the signals to Israel (Bamidbar 10:2). The order of the Segan’s cloths and the cymbal is the Mishnah’s record of the Second Temple (Tamid 7:3).', he: 'מדבר סיני: שתי חצוצרות כסף נתנו את האותות לישראל (במדבר י׳, ב׳). סדר הסודרים והצלצל הוא תיאור המשנה לבית שני (תמיד ז׳, ג׳).' },
+      3: { en: 'Sinai: Moshe and Israel sang at the Sea (Shemos 15:1). The psalm for each day of the week is the Mishnah’s order for the Second Temple (Tamid 7:4).', he: 'מדבר סיני: משה ובני ישראל שרו על הים (שמות ט״ו, א׳). שיר היום לכל יום בשבוע הוא סדר המשנה לבית שני (תמיד ז׳, ד׳).' },
+    },
+    shiloh: {
+      0: { en: 'Shiloh: the Levi’im kept the watch of the House, and young Shmuel opened its doors each morning (Shmuel I 3:15). The count of posts in the Mishnah describes the Second Temple.', he: 'שילה: הלוויים שמרו את משמרת הבית, ושמואל הנער פתח את דלתות הבית בכל בוקר (שמואל א׳ ג׳, ט״ו). מניין המשמרות במשנה מתאר את בית שני.' },
+      1: { en: 'Shiloh: the Levi’im served the House as in the wilderness. The full set of kinnor, nevel and cymbals was arranged later by Dovid and the heads of the service (Divrei HaYamim I 25:1–7).', he: 'שילה: הלוויים שירתו בבית כבמדבר. סדר הכינור, הנבל והמצלתיים נקבע אחר כך בידי דוד ושרי העבודה (דברי הימים א׳ כ״ה, א׳–ז׳).' },
+      2: { en: 'Shiloh: the song at the offerings is shown here by the Mishnah’s order for the Second Temple (Tamid 7:3).', he: 'שילה: השיר בשעת הקרבנות מוצג כאן לפי סדר המשנה לבית שני (תמיד ז׳, ג׳).' },
+      3: { en: 'Shiloh: Chanah prayed and sang there (Shmuel I 2:1). The psalm for each day is the Mishnah’s order (Tamid 7:4).', he: 'שילה: חנה התפללה ושרה שם (שמואל א׳ ב׳, א׳). שיר היום לכל יום הוא סדר המשנה (תמיד ז׳, ד׳).' },
+    },
+    bayis_rishon: {
+      0: { en: 'First Temple: Dovid appointed the gatekeepers and the watches of the Levi’im, and Shlomo set them in their divisions (Divrei HaYamim II 8:14). The count of twenty-one posts is the Mishnah’s record of the Second Temple.', he: 'בית ראשון: דוד סידר את שומרי השערים ואת משמרות הלוויים, ושלמה העמידם על מחלקותיהם (דברי הימים ב׳ ח׳, י״ד). מניין עשרים ואחד המקומות הוא תיאור המשנה לבית שני.' },
+      1: { en: 'First Temple: Shlomo made kinnoros and nevalim for the singers, and at the dedication the Levi’im stood with cymbals, nevalim and kinnoros (Melachim I 10:12; Divrei HaYamim II 5:12).', he: 'בית ראשון: שלמה עשה כינורות ונבלים לשרים, ובחנוכת הבית עמדו הלוויים במצלתיים, בנבלים ובכינורות (מלכים א׳ י׳, י״ב; דברי הימים ב׳ ה׳, י״ב).' },
+      2: { en: 'First Temple: at the dedication the trumpeters and the singers sounded as one voice (Divrei HaYamim II 5:13). The Segan and the cymbal of Ben Arza are the record of the Second Temple.', he: 'בית ראשון: בחנוכת הבית היו המחצצרים והמשוררים כאחד להשמיע קול אחד (דברי הימים ב׳ ה׳, י״ג). הסגן וצלצולו של בן ארזא הם תיאור בית שני.' },
+      3: { en: 'First Temple: Dovid arranged the singers and the instruments, and the song of Asaf was sung (Divrei HaYamim I 16:7; 25:1).', he: 'בית ראשון: דוד סידר את המשוררים ואת כלי השיר, ושירת אסף נאמרה (דברי הימים א׳ ט״ז, ז׳; כ״ה, א׳).' },
+    },
+    bayis_sheni_ezra: {
+      3: { en: 'Ezra’s days: the sons of Asaf sang with cymbals at the founding of the House (Ezra 3:10–11).', he: 'ימי עזרא: בני אסף שרו במצלתיים ביסוד הבית (עזרא ג׳, י׳–י״א).' },
+    },
+  },
+  shabbos_watch_lechem: {
+    mishkan: {
+      0: { en: 'Sinai: the Gemara says that Moshe set eight watches of Kohanim. How they changed places in the Mishkan is not described, so the change is shown by the later custom (Taanis 27a).', he: 'מדבר סיני: בגמרא נאמר שמשה תיקן שמונה משמרות כהונה. כיצד התחלפו המשמרות במשכן לא נתפרש, והחילוף מוצג כאן כמנהג המאוחר (תענית כ״ז ע״א).' },
+      1: { en: 'Sinai: Moshe laid the bread on the table, and Aharon was commanded to set it out every Shabbos (Shemos 40:22–23; Vayikra 24:5–9). The eight Kohanim of the Mishnah describe the Second Temple.', he: 'מדבר סיני: משה ערך את הלחם על השולחן, ואהרן נצטווה לערוך אותו בכל שבת (שמות מ׳, כ״ב–כ״ג; ויקרא כ״ד, ה׳–ט׳). שמונת הכהנים שבמשנה הם תיאור בית שני.' },
+      2: { en: 'Sinai: pure frankincense was set upon the two rows (Vayikra 24:7). The golden and marble tables of the Mishnah belong to the Second Temple.', he: 'מדבר סיני: לבונה זכה ניתנה על שתי המערכות (ויקרא כ״ד, ז׳). שולחן הזהב ושולחן השיש שבמשנה הם של בית שני.' },
+    },
+    shiloh: {
+      0: { en: 'Shiloh: the table stood in the House and the bread was commanded for every Shabbos (Vayikra 24:8). The blessing of the watches is the Gemara’s record.', he: 'שילה: השולחן עמד בבית והלחם נצטווה לכל שבת (ויקרא כ״ד, ח׳). ברכת המשמרות היא תיאור הגמרא.' },
+      1: { en: 'Shiloh: the bread was set before Hashem every Shabbos (Vayikra 24:8). The eight Kohanim of the Mishnah describe the Second Temple.', he: 'שילה: הלחם נערך לפני ה׳ בכל שבת (ויקרא כ״ד, ח׳). שמונה הכהנים שבמשנה הם תיאור בית שני.' },
+      2: { en: 'Shiloh: pure frankincense was set upon the two rows (Vayikra 24:7). The golden and marble tables of the Mishnah belong to the Second Temple.', he: 'שילה: לבונה זכה ניתנה על שתי המערכות (ויקרא כ״ד, ז׳). שולחן הזהב ושולחן השיש שבמשנה הם של בית שני.' },
+      3: { en: 'Shiloh: later, in Nov, the Kohanim gave Dovid the loaves that were taken from before Hashem “to put hot bread on the day that it was taken away” (Shmuel I 21:7).', he: 'שילה: אחר כך, בנוב, נתנו הכהנים לדוד את הלחם ״המוסרים מלפני ה׳ לשום לחם חם ביום הלקחו״ (שמואל א׳ כ״א, ז׳).' },
+    },
+    bayis_rishon: {
+      0: { en: 'First Temple: the Kohanim changed on Shabbos, “those who come in on Shabbos with those who go out on Shabbos” (Melachim II 11:9).', he: 'בית ראשון: הכהנים התחלפו בשבת, ״באי השבת עם יוצאי השבת״ (מלכים ב׳ י״א, ט׳).' },
+      1: { en: 'First Temple: Shlomo made ten tables beside the table of Moshe, and the Gemara disputes on which of them the bread was set (Divrei HaYamim II 4:8; Menachos 99a).', he: 'בית ראשון: שלמה עשה עשרה שולחנות נוסף על שולחנו של משה, ובגמרא נחלקו על אילו מהם סידרו את הלחם (דברי הימים ב׳ ד׳, ח׳; מנחות צ״ט ע״א).' },
+    },
+    bayis_sheni_ezra: {
+      0: { en: 'Ezra’s days: four watches of Kohanim came up from Bavel and were divided again into twenty-four (Taanis 27a–b).', he: 'ימי עזרא: ארבע משמרות כהונה עלו מבבל ונחלקו שוב לעשרים וארבע (תענית כ״ז ע״א–ע״ב).' },
+    },
+    bayis_sheni: {
+      3: { en: 'Second Temple: the Gemara tells that the bread was as hot when it was taken away as when it was set down, and that the table was lifted to show it to the pilgrims (Menachos 96b; Yoma 21a).', he: 'בית שני: בגמרא מסופר שהלחם היה חם בעת סילוקו כבעת סידורו, והיו מגביהים את השולחן ומראים אותו לעולי הרגל (מנחות צ״ו ע״ב; יומא כ״א ע״א).' },
+    },
+    bayis_shlishi: {
+      3: { en: 'Third Temple: Yechezkel saw the table that is before Hashem (Yechezkel 41:22). The order of the Mishnah is shown here.', he: 'בית שלישי: יחזקאל ראה את השולחן אשר לפני ה׳ (יחזקאל מ״א, כ״ב). כאן מוצג הסדר שבמשנה.' },
+    },
+  },
+  parah_adumah_kohen: {
+    mishkan: {
+      0: { en: 'Sinai: Moshe commanded Elazar the Kohen to take the heifer out of the camp and burn it before his eyes (Bamidbar 19:3–5). This is the first heifer.', he: 'מדבר סיני: משה צווה את אלעזר הכהן להוציא את הפרה אל מחוץ למחנה ולשרוף אותה לעיניו (במדבר י״ט, ג׳–ה׳). זו הפרה הראשונה.' },
+      1: { en: 'There was no causeway at Sinai. The Torah says only to take the heifer outside the camp (Bamidbar 19:3).', he: 'במדבר סיני לא היה כבש. התורה אומרת רק להוציא את הפרה אל מחוץ למחנה (במדבר י״ט, ג׳).' },
+      2: { en: 'Elazar sprinkled from her blood seven times toward the front of the Ohel Moed (Bamidbar 19:4).', he: 'אלעזר מזה מדמה שבע פעמים אל נכח פני אוהל מועד (במדבר י״ט, ד׳).' },
+      3: { en: 'In the wilderness a pure man gathered the ashes and laid them outside the camp in a clean place (Bamidbar 19:9). The three portions are the Mishnah’s order (Parah 3:11).', he: 'במדבר איש טהור אסף את אפר הפרה והניחו מחוץ למחנה במקום טהור (במדבר י״ט, ט׳). שלושת החלקים הם סדר המשנה (פרה ג׳, י״א).' },
+    },
+    shiloh: {
+      0: { en: 'No heifer was prepared while the Mishkan stood at Shiloh. The Mishnah says that Moshe made the first and Ezra the second, so the ashes of the first served all those years. The scene shows the mitzvah for study (Parah 3:5).', he: 'בימי שילה לא נעשתה פרה. במשנה נאמר שאת הראשונה עשה משה ואת השנייה עזרא, ואפרה של הראשונה שימש בכל השנים ההן. המעמד מוצג לשם לימוד (פרה ג׳, ה׳).' },
+      1: { en: 'There was no causeway at Shiloh. The Torah says only to take the heifer outside the camp (Bamidbar 19:3).', he: 'בשילה לא היה כבש. התורה אומרת רק להוציא את הפרה אל מחוץ למחנה (במדבר י״ט, ג׳).' },
+      2: { en: 'The verse says that the blood is sprinkled toward the front of the Ohel Moed (Bamidbar 19:4).', he: 'הפסוק אומר שמזים מדמה אל נכח פני אוהל מועד (במדבר י״ט, ד׳).' },
+      3: { en: 'The ashes are gathered by a pure man and laid outside the camp in a clean place (Bamidbar 19:9). The three portions are the Mishnah’s order (Parah 3:11).', he: 'איש טהור אוסף את האפר ומניחו מחוץ למחנה במקום טהור (במדבר י״ט, ט׳). שלושת החלקים הם סדר המשנה (פרה ג׳, י״א).' },
+    },
+    bayis_rishon: {
+      0: { en: 'No heifer was prepared in the First Temple. The Mishnah says that Moshe made the first and Ezra the second. The scene shows the order of the Second Temple for study (Parah 3:5).', he: 'בימי הבית הראשון לא נעשתה פרה. במשנה נאמר שאת הראשונה עשה משה ואת השנייה עזרא. המעמד מציג את סדר הבית השני לשם לימוד (פרה ג׳, ה׳).' },
+      1: { en: 'The causeway on arches is described by the Mishnah for the Second Temple (Parah 3:6). It is shown here for study.', he: 'הכבש הבנוי קשתות מתואר במשנה לבית שני (פרה ג׳, ו׳). הוא מוצג כאן לשם לימוד.' },
+    },
+    bayis_sheni_ezra: {
+      0: { en: 'Ezra prepared the second heifer, the first since Moshe (Parah 3:5).', he: 'עזרא עשה את הפרה השנייה, הראשונה מאז ימי משה (פרה ג׳, ה׳).' },
+    },
+    bayis_sheni: {
+      0: { en: 'From Ezra until the destruction seven more heifers were prepared (Parah 3:5).', he: 'מעזרא ועד החורבן נעשו עוד שבע פרות (פרה ג׳, ה׳).' },
+    },
+    bayis_shlishi: {
+      0: { en: 'The Rambam writes that nine heifers were prepared until the destruction of the Second Temple, and that the tenth will be prepared by the king Mashiach (Rambam, Parah Adumah 3:4).', he: 'כתב הרמב״ם שתשע פרות אדומות נעשו עד שחרב הבית בשנייה, ואת העשירית יעשה המלך המשיח (רמב״ם הל׳ פרה אדומה ג׳, ד׳).' },
+    },
+  },
+};
 
 /**
  * Era-accurate halachic & historical nuance shown whenever a step has notable architectural
@@ -1372,6 +1717,8 @@ export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: T
     };
     return notes[era] ?? null;
   }
+  const later = NEW_JOURNEY_NOTES[specId]?.[era]?.[stepIdx];
+  if (later) return later;
   if (specId === 'bikkurim_shavuos' && era === 'shiloh' && stepIdx <= 1) {
     return {
       en: 'Shiloh note: Bikkurim began once Israel conquered and apportioned the Land, ascending to the stone-walled sanctuary of Shiloh (Zevachim 118b).',
@@ -1388,8 +1735,252 @@ export interface ConversationTopic {
   readonly citation?: BilingualText;
 }
 
+
+/** One conversation topic for each step of the three later journeys. The words fit every era, the tent included. */
+const NEW_JOURNEY_TOPICS: Partial<Record<PlaythroughId, readonly ConversationTopic[]>> = {
+  levi_duchan_watch: [
+    {
+      id: 'why_watch',
+      ask: { en: '“Why do the Levi’im keep watch when nothing is wrong?”', he: '״מדוע הלוויים שומרים כשהכול שקט?״' },
+      reply: {
+        en: '“The guard is for honor, not for fear. A House with a watch around it is treated like a palace, and the Levi’im who keep it are the sign of that honor.”',
+        he: '״השמירה היא משום כבוד ולא משום פחד. בית שיש סביבו משמר דומה לארמון, והלוויים השומרים עליו הם סימן לכבוד הזה.״',
+      },
+      citation: { en: 'Tamid 1:1 · Rambam, Beis HaBechirah 8:1', he: 'משנה תמיד א׳, א׳ · רמב״ם הל׳ בית הבחירה ח׳, א׳' },
+    },
+    {
+      id: 'how_many',
+      ask: { en: '“How many Levi’im sing, and how many instruments play?”', he: '״כמה לוויים שרים, וכמה כלי נגינה מנגנים?״' },
+      reply: {
+        en: '“No fewer than twelve Levi’im stand on the Duchan, with no fewer than two nevalim and nine kinnoros, and one cymbal.”',
+        he: '״לא פחות משנים עשר לוויים עומדים על הדוכן, ועמהם לא פחות משני נבלים ותשעה כינורות, וצלצל אחד.״',
+      },
+      citation: { en: 'Arachin 2:3–6', he: 'משנה ערכין ב׳, ג׳–ו׳' },
+    },
+    {
+      id: 'why_cymbal',
+      ask: { en: '“Why does the song wait for the cymbal?”', he: '״מדוע השיר ממתין לצלצל?״' },
+      reply: {
+        en: '“The song goes with the offering. When the wine is poured on the altar the Segan lifts the cloths, the cymbal sounds and the Levi’im sing. They do not begin by themselves.”',
+        he: '״השיר בא עם הקרבן. כשמנסכים את היין על המזבח מניף הסגן בסודרים, הצלצל מצלצל והלוויים שרים. הם אינם פותחים מעצמם.״',
+      },
+      citation: { en: 'Tamid 7:3 · Arachin 11a', he: 'משנה תמיד ז׳, ג׳ · ערכין י״א ע״א' },
+    },
+    {
+      id: 'why_trumpets',
+      ask: { en: '“Why do the Kohanim blow the trumpets at each pause?”', he: '״מדוע הכהנים תוקעים בחצוצרות בכל הפסקה?״' },
+      reply: {
+        en: '“At each pause the Kohanim blow the silver trumpets and the people bow down. So the song of the Levi’im is joined to the prayer of all Israel.”',
+        he: '״בכל הפסקה תוקעים הכהנים בחצוצרות הכסף והעם משתחוים. כך מתחבר שיר הלוויים לתפילת כל ישראל.״',
+      },
+      citation: { en: 'Tamid 7:3', he: 'משנה תמיד ז׳, ג׳' },
+    },
+  ],
+  shabbos_watch_lechem: [
+    {
+      id: 'why_bless',
+      ask: { en: '“Why do the watches bless one another?”', he: '״מדוע המשמרות מברכות זו את זו?״' },
+      reply: {
+        en: '“Each watch serves for a week and then goes home. The blessing asks that love and friendship rest among all the Kohanim who share the service.”',
+        he: '״כל משמר משרת שבוע ואחר כך הולך לביתו. הברכה מבקשת שישכנו אהבה ורעות בין כל הכהנים השותפים לעבודה.״',
+      },
+      citation: { en: 'Sukkah 56b', he: 'סוכה נ״ו ע״ב' },
+    },
+    {
+      id: 'never_bare',
+      ask: { en: '“Why must the table never stand bare?”', he: '״מדוע אסור שהשולחן יעמוד ריק?״' },
+      reply: {
+        en: '“The verse says, “before Me always”. So one hand lifts the old loaf as the other sets down the new, and the table is never left empty.”',
+        he: '״הפסוק אומר ״לפני תמיד״. לכן יד אחת נוטלת את הלחם הישן בעת שהאחרת מניחה את החדש, והשולחן אינו נשאר ריק.״',
+      },
+      citation: { en: 'Vayikra 24:8 · Menachos 11:7', he: 'ויקרא כ״ד, ח׳ · משנה מנחות י״א, ז׳' },
+    },
+    {
+      id: 'why_golden',
+      ask: { en: '“Why do the old loaves leave on a golden table?”', he: '״מדוע הלחם הישן יוצא על שולחן של זהב?״' },
+      reply: {
+        en: '“Because we raise in holiness and never lower. The new bread waits on the marble table and the old bread is set on the golden one.”',
+        he: '״מפני שמעלין בקודש ואין מורידין. הלחם החדש ממתין על שולחן השיש והלחם הישן מונח על שולחן הזהב.״',
+      },
+      citation: { en: 'Shekalim 6:4 · Menachos 99b', he: 'משנה שקלים ו׳, ד׳ · מנחות צ״ט ע״ב' },
+    },
+    {
+      id: 'warm_bread',
+      ask: { en: '“How can the bread still be warm after a week?”', he: '״איך הלחם עדיין חם אחרי שבוע?״' },
+      reply: {
+        en: '“It is one of the open miracles of the House. The loaves were as warm and fresh when they were taken away as on the day they were set down.”',
+        he: '״זה אחד מניסי המקדש הגלויים. הלחם היה חם וטרי בשעת סילוקו כבשעת סידורו.״',
+      },
+      citation: { en: 'Yoma 21a · Menachos 96b', he: 'יומא כ״א ע״א · מנחות צ״ו ע״ב' },
+    },
+  ],
+  parah_adumah_kohen: [
+    {
+      id: 'why_apart',
+      ask: { en: '“Why is the Kohen kept apart for seven days?”', he: '״מדוע הכהן פרוש שבעה ימים?״' },
+      reply: {
+        en: '“So that he comes to the burning in the greatest purity. He is kept apart from his house, and the water of purification is sprinkled on him.”',
+        he: '״כדי שיגיע לשריפה בטהרה גמורה. מפרישים אותו מביתו ומזים עליו ממי החטאת.״',
+      },
+      citation: { en: 'Parah 3:1', he: 'משנה פרה ג׳, א׳' },
+    },
+    {
+      id: 'why_arches',
+      ask: { en: '“Why was the road built on arches?”', he: '״מדוע נבנה הכבש על קשתות?״' },
+      reply: {
+        en: '“A grave that lies hidden in the depths would make the Kohanim and the heifer impure. The arches leave open space under the road, so that no hidden grave can lie beneath it.”',
+        he: '״קבר התהום עלול לטמא את הכהנים ואת הפרה. הקשתות משאירות חלל פתוח תחת הדרך, ואין שם קבר סתום.״',
+      },
+      citation: { en: 'Parah 3:6', he: 'משנה פרה ג׳, ו׳' },
+    },
+    {
+      id: 'why_face',
+      ask: { en: '“Why must he see the doorway of the Heichal?”', he: '״מדוע עליו לראות את פתח ההיכל?״' },
+      reply: {
+        en: '“The verse says “toward the front of the Ohel Moed”. He sprinkles seven times in the direction of the Sanctuary, so his eyes are on its entrance.”',
+        he: '״הפסוק אומר ״אל נכח פני אוהל מועד״. הוא מזה שבע פעמים לעבר המקדש, ועיניו אל פתחו.״',
+      },
+      citation: { en: 'Bamidbar 19:4 · Parah 3:9', he: 'במדבר י״ט, ד׳ · משנה פרה ג׳, ט׳' },
+    },
+    {
+      id: 'what_ashes',
+      ask: { en: '“What is done with the ashes?”', he: '״מה עושים באפר?״' },
+      reply: {
+        en: '“They are gathered in purity and kept for the water of purification, which cleanses Israel from the impurity of the dead.”',
+        he: '״אוספים אותו בטהרה ושומרים אותו למי נדה, המטהרים את ישראל מטומאת מת.״',
+      },
+      citation: { en: 'Bamidbar 19:9 · Parah 3:11', he: 'במדבר י״ט, ט׳ · משנה פרה ג׳, י״א' },
+    },
+  ],
+};
+
+/** The same conversation topics for the Mishkan and Shiloh. They use only what the Torah and the Prophets say. */
+const NEW_JOURNEY_TENT_TOPICS: Partial<Record<PlaythroughId, readonly ConversationTopic[]>> = {
+  levi_duchan_watch: [
+    {
+      id: 'why_watch',
+      ask: { en: '“Why do the Levi’im camp around the Sanctuary at night?”', he: '״מדוע הלוויים חונים סביב המקדש בלילה?״' },
+      reply: {
+        en: '“The Torah says, “The Levi’im shall camp around the Mishkan of the testimony, so that there be no wrath upon the congregation of Israel.” We keep the watch so that no stranger comes near.”',
+        he: '״התורה אומרת: ״והלוים יחנו סביב למשכן העדות ולא יהיה קצף על עדת בני ישראל״. אנו שומרים את המשמרת שלא יקרב זר.״',
+      },
+      citation: { en: 'Bamidbar 1:53', he: 'במדבר א׳, נ״ג' },
+    },
+    {
+      id: 'how_song',
+      ask: { en: '“Did the Levi’im sing before the Sanctuary?”', he: '״האם הלוויים שרו לפני המקדש?״' },
+      reply: {
+        en: '“Yes. The verses tell that the Levi’im ministered with song before the Tent of Meeting. The instruments and the choir were arranged by Dovid, as the verses record.”',
+        he: '״כן. הפסוקים מספרים שהלוויים שירתו בשיר לפני משכן אוהל מועד. את כלי השיר ואת המקהלה סידר דוד, כמסופר בפסוקים.״',
+      },
+      citation: { en: 'Divrei HaYamim I 6:16–17 · 25:1', he: 'דברי הימים א׳ ו׳, ט״ז–י״ז · כ״ה, א׳' },
+    },
+    {
+      id: 'why_cymbal',
+      ask: { en: '“When does the song begin?”', he: '״מתי מתחיל השיר?״' },
+      reply: {
+        en: '“The song goes with the offering. The Mishnah describes the cloths, the cymbal and the song as they were in the Temple. The Torah does not tell the order here, so this is shown for teaching.”',
+        he: '״השיר בא עם הקרבן. המשנה מתארת את הסודרים, הצלצל והשיר כפי שהיו במקדש. התורה אינה מפרטת את הסדר כאן, ולכן המעמד מוצג לשם לימוד.״',
+      },
+      citation: { en: 'Tamid 7:3', he: 'משנה תמיד ז׳, ג׳' },
+    },
+    {
+      id: 'why_trumpets',
+      ask: { en: '“Why do the Kohanim blow the silver trumpets?”', he: '״מדוע הכהנים תוקעים בחצוצרות הכסף?״' },
+      reply: {
+        en: '“The Torah says, “On the day of your gladness you shall blow the trumpets over your burnt offerings and over your peace offerings, and they shall be for you a remembrance.””',
+        he: '״התורה אומרת: ״וביום שמחתכם ובמועדיכם ובראשי חדשיכם ותקעתם בחצצרת על עלתיכם ועל זבחי שלמיכם והיו לכם לזכרון״.״',
+      },
+      citation: { en: 'Bamidbar 10:10', he: 'במדבר י׳, י׳' },
+    },
+  ],
+  shabbos_watch_lechem: [
+    {
+      id: 'why_bless',
+      ask: { en: '“Do the watches bless one another here?”', he: '״האם המשמרות מברכות זו את זו כאן?״' },
+      reply: {
+        en: '“The Gemara records the blessing that the watches gave one another in the Temple. No source tells how the watches changed places here, so this is shown for teaching.”',
+        he: '״הגמרא מוסרת את הברכה שנתנו המשמרות זו לזו במקדש. אין מקור המספר כיצד התחלפו המשמרות כאן, ולכן המעמד מוצג לשם לימוד.״',
+      },
+      citation: { en: 'Berachos 12a', he: 'ברכות י״ב ע״א' },
+    },
+    {
+      id: 'never_bare',
+      ask: { en: '“Why must the table never stand bare?”', he: '״מדוע אסור שהשולחן יעמוד ריק?״' },
+      reply: {
+        en: '“The Torah says, “And you shall set upon the table the bread of the Presence before Me always.” The Mishnah explains that one hand lifts the old loaf as the other sets down the new.”',
+        he: '״התורה אומרת: ״ונתת על השלחן לחם פנים לפני תמיד״. המשנה מסבירה שיד אחת נוטלת את הלחם הישן בעת שהאחרת מניחה את החדש.״',
+      },
+      citation: { en: 'Shemos 25:30 · Menachos 11:7', he: 'שמות כ״ה, ל׳ · משנה מנחות י״א, ז׳' },
+    },
+    {
+      id: 'old_loaves',
+      ask: { en: '“What is done with the old loaves?”', he: '״מה עושים בלחם הישן?״' },
+      reply: {
+        en: '“They are laid on a pure table, and the frankincense is burned on the altar. Then the bread is for Aharon and his sons, and they eat it in a holy place.”',
+        he: '״מניחים אותו על שולחן טהור, ומקטירים את הלבונה על המזבח. אחר כך הלחם לאהרן ולבניו, והם אוכלים אותו במקום קדוש.״',
+      },
+      citation: { en: 'Vayikra 24:7–9', he: 'ויקרא כ״ד, ז׳–ט׳' },
+    },
+    {
+      id: 'warm_bread',
+      ask: { en: '“Is it true that the bread stays warm?”', he: '״האם נכון שהלחם נשאר חם?״' },
+      reply: {
+        en: '“The Gemara tells this of the Temple, as one of its open miracles. The Torah gives the bread to Aharon and his sons.”',
+        he: '״הגמרא מספרת זאת על המקדש, כאחד מניסיו הגלויים. התורה נותנת את הלחם לאהרן ולבניו.״',
+      },
+      citation: { en: 'Vayikra 24:9 · Yoma 21a', he: 'ויקרא כ״ד, ט׳ · יומא כ״א ע״א' },
+    },
+  ],
+  parah_adumah_kohen: [
+    {
+      id: 'why_apart',
+      ask: { en: '“How does the Kohen keep himself pure for the heifer?”', he: '״כיצד הכהן שומר על טהרתו לפרה?״' },
+      reply: {
+        en: '“After the work he washes his clothes and bathes his flesh in water, and he is unclean until evening. The seven days apart are the Mishnah’s order for the Temple.”',
+        he: '״אחר העבודה הוא מכבס את בגדיו ורוחץ את בשרו במים, והוא טמא עד הערב. שבעת ימי ההפרשה הם סדר המשנה למקדש.״',
+      },
+      citation: { en: 'Bamidbar 19:7–8', he: 'במדבר י״ט, ז׳–ח׳' },
+    },
+    {
+      id: 'where_led',
+      ask: { en: '“Where is the red heifer led?”', he: '״לאן מוליכים את הפרה האדומה?״' },
+      reply: {
+        en: '“Out of the camp, to a clean place. There is no causeway here. The Torah says only to take her outside the camp.”',
+        he: '״אל מחוץ למחנה, אל מקום טהור. אין כאן כבש. התורה אומרת רק להוציא אותה אל מחוץ למחנה.״',
+      },
+      citation: { en: 'Bamidbar 19:3, 19:9', he: 'במדבר י״ט, ג׳, ט׳' },
+    },
+    {
+      id: 'why_face',
+      ask: { en: '“Why does he face the Sanctuary as he sprinkles?”', he: '״מדוע הוא פונה אל המקדש בשעת ההזאה?״' },
+      reply: {
+        en: '“The verse says, “toward the front of the Ohel Moed”. He sprinkles from the blood seven times in that direction.”',
+        he: '״הפסוק אומר ״אל נכח פני אהל מועד״. הוא מזה מדמה שבע פעמים לעבר המקדש.״',
+      },
+      citation: { en: 'Bamidbar 19:4', he: 'במדבר י״ט, ד׳' },
+    },
+    {
+      id: 'what_ashes',
+      ask: { en: '“What is done with the ashes?”', he: '״מה עושים באפר?״' },
+      reply: {
+        en: '“A pure man gathers them and lays them outside the camp in a clean place. They are kept for the congregation of Israel as water of purification.”',
+        he: '״איש טהור אוסף אותם ומניחם מחוץ למחנה במקום טהור. הם נשמרים לעדת בני ישראל למי נדה.״',
+      },
+      citation: { en: 'Bamidbar 19:9', he: 'במדבר י״ט, ט׳' },
+    },
+  ],
+};
+
 /** Natural, warm conversational prompts for every playthrough NPC so encounters feel like real conversations, not just quizzes. */
-export function getStationConversation(kind: StationActorKind, era: TempleEraId = 'bayis_sheni'): readonly ConversationTopic[] {
+export function getStationConversation(
+  kind: StationActorKind,
+  era: TempleEraId = 'bayis_sheni',
+  journey?: { readonly specId: PlaythroughId; readonly stepIdx: number },
+): readonly ConversationTopic[] {
+  const tentEra = era === 'mishkan' || era === 'shiloh';
+  const own = journey ? (tentEra ? NEW_JOURNEY_TENT_TOPICS : NEW_JOURNEY_TOPICS)[journey.specId]?.[journey.stepIdx] : undefined;
+  if (own) return [own];
   if (era !== 'bayis_sheni') {
     const tent = era === 'mishkan' || era === 'shiloh';
     const lesson = (en: string, he: string, citeEn: string, citeHe: string) => [{

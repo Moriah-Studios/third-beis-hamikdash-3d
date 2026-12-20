@@ -195,6 +195,18 @@ const MITZVAH_BADGE_HE: Readonly<Record<string, string>> = {
   'Sha’ar HaMayim': 'תרועת שער המים',
   'Nisuch HaMayim': 'ניסוך המים במזבח',
   'Simchas Beis HaShoevah': 'שמחת בית השואבה',
+  'Levite Night Watch': 'משמר הלילה של הלוויים',
+  'Keeper of the Instruments': 'שומר כלי השיר',
+  'The Cymbal’s Signal': 'אות הצלצל',
+  'Song of the Day': 'שיר היום',
+  'Blessing of the Watches': 'ברכת המשמרות',
+  'A Table Never Empty': 'שולחן שאינו ריק',
+  'Bazichei Levonah': 'בזיכי לבונה',
+  'The Warm Bread': 'הלחם החם',
+  'Seven Days Apart': 'שבעת ימי הפרשה',
+  'Arches Upon Arches': 'קשתות על גבי קשתות',
+  'Seven Sprinklings': 'שבע הזאות',
+  'The Ashes of Purity': 'אפר הטהרה',
 };
 
 // Runtime guard ensuring 100% pure Hebrew (zero Latin letters) across all Hebrew copy.

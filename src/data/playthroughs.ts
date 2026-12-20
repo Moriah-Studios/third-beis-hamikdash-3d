@@ -20,7 +20,10 @@ export type PlaythroughId =
   | 'kohen_morning_payis'
   | 'bikkurim_shavuos'
   | 'yom_kippur_kohen_gadol'
-  | 'sukkos_simchas_beis_hashoevah';
+  | 'sukkos_simchas_beis_hashoevah'
+  | 'levi_duchan_watch'
+  | 'shabbos_watch_lechem'
+  | 'parah_adumah_kohen';
 
 export interface BilingualText {
   readonly en: string;
@@ -138,6 +141,45 @@ export const PLAYTHROUGH_SUMMARIES: readonly PlaythroughSummary[] = [
       title: 'סוכות — שמחת בית השואבה וניסוך המים',
       subtitle: 'ליווי צלוחית הזהב מן השילוח ושמחת בית השואבה',
       badge: '4 שלבים · שמחת החג',
+    },
+  },
+  {
+    id: 'levi_duchan_watch',
+    en: {
+      title: 'Levite on the Duchan & Night Watch',
+      subtitle: 'Keep the night watch, take your instrument, wait for the cymbal and sing the psalm of the day',
+      badge: '4 Steps · Levi',
+    },
+    he: {
+      title: 'לוי על הדוכן ובמשמר הלילה',
+      subtitle: 'שמירת משמר הלילה, נטילת כלי השיר, המתנה לצלצל ושירת שיר של יום',
+      badge: '4 שלבים · לוי',
+    },
+  },
+  {
+    id: 'shabbos_watch_lechem',
+    en: {
+      title: 'Shabbos Watch Changeover & Lechem HaPanim',
+      subtitle: 'Receive the blessing of the leaving watch, change the bread without a gap and share the warm loaves',
+      badge: '4 Steps · Kohen',
+    },
+    he: {
+      title: 'חילופי משמרות בשבת ולחם הפנים',
+      subtitle: 'קבלת ברכת המשמר היוצא, סידור הלחם בלי רגע ריק וחלוקת הלחם החם',
+      badge: '4 שלבים · כהן',
+    },
+  },
+  {
+    id: 'parah_adumah_kohen',
+    en: {
+      title: 'Kohen of the Parah Adumah',
+      subtitle: 'Stay apart seven days, lead the red heifer over the causeway, sprinkle seven times and divide the ashes',
+      badge: '4 Steps · Kohen',
+    },
+    he: {
+      title: 'כהן השורף את הפרה האדומה',
+      subtitle: 'שבעת ימי הפרשה, הוצאת הפרה על הכבש, שבע הזאות וחלוקת האפר',
+      badge: '4 שלבים · כהן',
     },
   },
 ];
@@ -1042,6 +1084,619 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
       },
     ],
   },
+  levi_duchan_watch: {
+    id: 'levi_duchan_watch',
+    era: 'bayis_sheni',
+    title: { en: 'Levite on the Duchan & Night Watch', he: 'לוי על הדוכן ובמשמר הלילה' },
+    subtitle: {
+      en: 'Keep the night watch, take your instrument, wait for the cymbal and sing the psalm of the day',
+      he: 'שמירת משמר הלילה, נטילת כלי השיר, המתנה לצלצל ושירת שיר של יום',
+    },
+    roleBadge: { en: 'Levi', he: 'לוי' },
+    completionTitle: { en: 'Chazak U’Baruch, Levi!', he: 'חזק וברוך, לוי!' },
+    completionSummary: {
+      en: 'You kept the night watch and answered the officer with peace, took your instrument from the Levi’im’s stores, waited on the Duchan for the cymbal without stepping into the Kohanim’s court, and sang the psalm of the day.',
+      he: 'שמרת את משמר הלילה והשבת בשלום לממונה, נטלת את כלי השיר מאוצרות הלוויים, המתנת על הדוכן לצלצל בלי להיכנס לעזרת הכהנים, ושרת את שיר היום.',
+    },
+    steps: [
+      {
+        id: 'levi_night_watch',
+        title: { en: 'Night watch at the outer gate', he: 'משמר הלילה בשער החיצון' },
+        location: { en: 'Outer gate of Har HaBayis', he: 'שער חיצון של הר הבית' },
+        narrative: {
+          en: 'Before dawn you stand at your post, one of the twenty-one places where the Levi’im keep watch. Three more places are kept by Kohanim. The officer of the Mount makes his rounds with burning torches before him and now he reaches you.',
+          he: 'לפני עלות השחר אתה עומד במשמרתך, אחד מעשרים ואחד מקומות שהלוויים שומרים בהם. שלושה מקומות נוספים שומרים הכהנים. ממונה ההר עובר בין המשמרות ואבוקות דולקות לפניו, וכעת הוא מגיע אליך.',
+        },
+        prompt: { en: 'The officer of the Mount reaches your post. What do you do?', he: 'ממונה ההר מגיע אל משמרתך. מה תעשה?' },
+        lighting: 'twilight',
+        camera: { pos: [196, 0.04 + PILGRIM_EYE, 6], target: [176, 2.8, 0], fov: 60 },
+        sequence: { id: 'tamid', stage: 0 },
+        choices: [
+          {
+            id: 'stand_shalom',
+            label: { en: 'Stand at your post and answer: “Shalom alecha!”', he: 'לעמוד במשמרתך ולענות: ״שלום עליך!״' },
+            correct: true,
+            feedback: {
+              en: 'Right. A guard who stands at his post answers with peace and the officer goes on. If the officer finds a guard asleep he strikes him with his staff, and he may set the man’s garments on fire.',
+              he: 'נכון. שומר העומד על משמרתו משיב בשלום והממונה ממשיך הלאה. מי שנמצא ישן, מכים אותו במקלו ורשאים לשרוף את בגדיו.',
+            },
+            citation: { en: 'Middos 1:1–2 · Tamid 1:1', he: 'משנה מידות א׳, א׳–ב׳ · תמיד א׳, א׳' },
+            sourceId: 'har_watch_24_posts',
+            badge: { en: 'Levite Night Watch', he: 'משמר הלילה של הלוויים' },
+          },
+          {
+            id: 'sit_rest',
+            label: { en: 'Sit down on the step and nod to him', he: 'לשבת על המדרגה ולהנהן אליו' },
+            correct: false,
+            feedback: {
+              en: 'No. A guard on watch does not sit and does not sleep. The Mishnah says that a sleeping guard is struck and his garments may be burned.',
+              he: 'לא. שומר במשמרתו אינו יושב ואינו ישן. במשנה נאמר שהישן מוכים אותו ואפשר לשרוף את בגדיו.',
+            },
+            citation: { en: 'Middos 1:2', he: 'משנה מידות א׳, ב׳' },
+          },
+          {
+            id: 'leave_post',
+            label: { en: 'Leave your post and go inside to warm yourself by the fire', he: 'לעזוב את משמרתך ולהיכנס פנימה להתחמם ליד האש' },
+            correct: false,
+            feedback: {
+              en: 'No. The Levi’im guard from outside and keep their appointed place. The inner places of watch belong to the Kohanim, and a Levi does not leave his post.',
+              he: 'לא. הלוויים שומרים מבחוץ ועומדים במקומם הקבוע. מקומות השמירה הפנימיים הם של הכהנים, ולוי אינו עוזב את משמרתו.',
+            },
+            citation: { en: 'Bamidbar 18:2–4 · Tamid 1:1', he: 'במדבר י״ח, ב׳–ד׳ · משנה תמיד א׳, א׳' },
+          },
+        ],
+      },
+      {
+        id: 'levi_instrument_vaults',
+        title: { en: 'The Levite instrument stores', he: 'אוצרות כלי השיר של הלוויים' },
+        location: { en: 'Vaults beneath Ezras Yisrael, opening into Ezras Nashim', he: 'לשכות מתחת לעזרת ישראל הפתוחות אל עזרת נשים' },
+        narrative: {
+          en: 'Before the morning service the Levi’im take their instruments from the chambers under Ezras Yisrael, which open toward Ezras Nashim. Each Levi takes the kinnor, the nevel or the cymbals that match his place in the choir.',
+          he: 'לפני עבודת הבוקר נוטלים הלוויים את כלי השיר מן הלשכות שתחת עזרת ישראל, הפתוחות אל עזרת נשים. כל לוי נוטל כינור, נבל או מצלתיים לפי מקומו במקהלה.',
+        },
+        prompt: { en: 'What is the smallest number of Levi’im who may stand on the Duchan to sing?', he: 'מהו המספר הקטן ביותר של לוויים שרשאים לעמוד על הדוכן לשיר?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [126, 6 + PILGRIM_EYE, 26], target: [76, 8.8, 0], fov: 60 },
+        choices: [
+          {
+            id: 'twelve',
+            label: { en: 'Twelve', he: 'שנים עשר' },
+            correct: true,
+            feedback: {
+              en: 'Right. Not fewer than twelve Levi’im stand on the Duchan. With them are at least two nevalim, at least nine kinnoros and one cymbal.',
+              he: 'נכון. לא פחות משנים עשר לוויים עומדים על הדוכן. עמם לא פחות משני נבלים, תשעה כינורות וצלצל אחד.',
+            },
+            citation: { en: 'Middos 2:6 · Arachin 2:3–6 (10a–b)', he: 'משנה מידות ב׳, ו׳ · ערכין ב׳, ג׳–ו׳ (י׳ ע״א–ע״ב)' },
+            sourceId: 'leviim_instrument_vaults',
+            badge: { en: 'Keeper of the Instruments', he: 'שומר כלי השיר' },
+          },
+          {
+            id: 'three_families',
+            label: { en: 'Three, one for each family of the Levi’im', he: 'שלושה, אחד לכל משפחה מבני לוי' },
+            correct: false,
+            feedback: {
+              en: 'No. The Levi’im have three families, but the Mishnah sets the least number of singers at twelve.',
+              he: 'לא. ללוויים שלוש משפחות, אך המשנה קובעת שהמספר הקטן ביותר של המשוררים הוא שנים עשר.',
+            },
+            citation: { en: 'Arachin 2:6', he: 'משנה ערכין ב׳, ו׳' },
+          },
+          {
+            id: 'twenty_four',
+            label: { en: 'Twenty-four, one for each watch of the Kohanim', he: 'עשרים וארבעה, אחד לכל משמר של הכהנים' },
+            correct: false,
+            feedback: {
+              en: 'No. The twenty-four watches are of Kohanim. The Mishnah sets the least number of Levi’im on the Duchan at twelve.',
+              he: 'לא. עשרים וארבעה המשמרות הם של כהנים. המשנה קובעת שלא יפחתו משנים עשר לוויים על הדוכן.',
+            },
+            citation: { en: 'Arachin 2:6 · Taanis 27a', he: 'משנה ערכין ב׳, ו׳ · תענית כ״ז ע״א' },
+          },
+        ],
+      },
+      {
+        id: 'levi_segan_sudar',
+        title: { en: 'The Segan’s cloths and the cymbal', he: 'סודרי הסגן והצלצל' },
+        location: { en: 'The Duchan, at the edge of the Kohanim’s court', he: 'הדוכן, בקצה עזרת הכהנים' },
+        narrative: {
+          en: 'Today is Monday. The Tamid lamb is on the altar and the Kohen stands at the corner with the wine. You wait among the Levi’im. The Segan lifts the cloths in his hands, Ben Arza strikes the cymbal and the song begins.',
+          he: 'היום יום שני. כבש התמיד על המזבח והכהן עומד בקרן עם היין. אתה ממתין בין הלוויים. הסגן מניף בסודרים שבידיו, בן ארזא מצלצל בצלצל והשיר מתחיל.',
+        },
+        prompt: { en: 'Where do you stand, and when do you begin to sing?', he: 'היכן תעמוד, ומתי תתחיל לשיר?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [30, 16 + PILGRIM_EYE, 10], target: [12, 18.8, 0], fov: 58 },
+        sequence: { id: 'tamid', stage: 7 },
+        choices: [
+          {
+            id: 'wait_cymbal',
+            label: { en: 'Stay on the Duchan, never step into the Kohanim’s court, and begin only at the sound of the cymbal', he: 'לעמוד על הדוכן, לא לעבור אל עזרת הכהנים, ולהתחיל רק בקול הצלצל' },
+            correct: true,
+            feedback: {
+              en: 'Right. The Levi stands on the Duchan and does not cross into the place of the Kohanim. The song begins at the cymbal, as the wine is poured on the altar.',
+              he: 'נכון. הלוי עומד על הדוכן ואינו עובר אל מקום הכהנים. השיר מתחיל בקול הצלצל, בשעה שמנסכים את היין על המזבח.',
+            },
+            citation: { en: 'Tamid 7:3 · Arachin 11a', he: 'משנה תמיד ז׳, ג׳ · ערכין י״א ע״א' },
+            sourceId: 'duchan',
+            badge: { en: 'The Cymbal’s Signal', he: 'אות הצלצל' },
+          },
+          {
+            id: 'step_to_altar',
+            label: { en: 'Step forward toward the altar to see the pouring more closely', he: 'להתקדם אל המזבח כדי לראות את הניסוך מקרוב' },
+            correct: false,
+            feedback: {
+              en: 'No. The court of the Kohanim is holier than the place of the Levi’im. A Levi serves from the Duchan and does not come in to the altar.',
+              he: 'לא. עזרת הכהנים קדושה ממקום הלוויים. הלוי עובד מן הדוכן ואינו נכנס אל המזבח.',
+            },
+            citation: { en: 'Kelim 1:8 · Tamid 7:3', he: 'משנה כלים א׳, ח׳ · תמיד ז׳, ג׳' },
+          },
+          {
+            id: 'sing_early',
+            label: { en: 'Start to sing as soon as the wine is carried up', he: 'להתחיל לשיר מיד כשהיין עולה' },
+            correct: false,
+            feedback: {
+              en: 'No. The song waits for the signal. The Segan lifts the cloths, the cymbal sounds, and only then do the Levi’im sing.',
+              he: 'לא. השיר ממתין לאות. הסגן מניף בסודרים, הצלצל מצלצל ורק אז שרים הלוויים.',
+            },
+            citation: { en: 'Tamid 7:3', he: 'משנה תמיד ז׳, ג׳' },
+          },
+        ],
+      },
+      {
+        id: 'levi_shir_shel_yom',
+        title: { en: 'Shir Shel Yom on the Duchan', he: 'שיר של יום על הדוכן' },
+        location: { en: 'The Duchan', he: 'הדוכן' },
+        narrative: {
+          en: 'The cymbal sounds. You lift your voice and your kinnor with the choir in the psalm of the day. At every pause the Kohanim blow the silver trumpets and the people bow down.',
+          he: 'הצלצל מצלצל. אתה מרים את קולך ואת הכינור עם המקהלה בשיר של יום. בכל הפסקה תוקעים הכהנים בחצוצרות הכסף והעם משתחוים.',
+        },
+        prompt: { en: 'Which psalm do the Levi’im sing at the Tamid on Monday?', he: 'איזה שיר אומרים הלוויים על התמיד ביום שני?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [30, 16 + PILGRIM_EYE, -10], target: [12, 18.8, 0], fov: 58 },
+        sequence: { id: 'tamid', stage: 7 },
+        choices: [
+          {
+            id: 'gadol_hashem',
+            label: { en: 'Tehillim 48: “Gadol Hashem u’mehulal me’od”', he: 'תהילים מ״ח: ״גדול ה׳ ומהולל מאד״' },
+            correct: true,
+            feedback: {
+              en: 'Right. On the second day of the week the Levi’im sang “Great is Hashem and highly praised”, for on that day He divided His world and ruled over it.',
+              he: 'נכון. ביום השני בשבוע היו הלוויים אומרים ״גדול ה׳ ומהולל מאד״, שבו חילק את עולמו ומלך עליו.',
+            },
+            citation: { en: 'Tamid 7:4 · Rosh Hashanah 31a', he: 'משנה תמיד ז׳, ד׳ · ראש השנה ל״א ע״א' },
+            sourceId: 'leviim_choir',
+            badge: { en: 'Song of the Day', he: 'שיר היום' },
+          },
+          {
+            id: 'shir_shabbos',
+            label: { en: 'Tehillim 92: “Mizmor shir le’yom ha’Shabbos”', he: 'תהילים צ״ב: ״מזמור שיר ליום השבת״' },
+            correct: false,
+            feedback: {
+              en: 'No. That psalm is sung on Shabbos. On Monday the Levi’im sing Tehillim 48.',
+              he: 'לא. שיר זה נאמר בשבת. ביום שני אומרים הלוויים את תהילים מ״ח.',
+            },
+            citation: { en: 'Tamid 7:4', he: 'משנה תמיד ז׳, ד׳' },
+          },
+          {
+            id: 'lahashem_haaretz',
+            label: { en: 'Tehillim 24: “La’Hashem ha’aretz u’meloah”', he: 'תהילים כ״ד: ״לה׳ הארץ ומלואה״' },
+            correct: false,
+            feedback: {
+              en: 'No. That psalm is sung on the first day of the week. On Monday the Levi’im sing Tehillim 48.',
+              he: 'לא. שיר זה נאמר ביום הראשון בשבוע. ביום שני אומרים הלוויים את תהילים מ״ח.',
+            },
+            citation: { en: 'Tamid 7:4 · Rosh Hashanah 31a', he: 'משנה תמיד ז׳, ד׳ · ראש השנה ל״א ע״א' },
+          },
+        ],
+      },
+    ],
+  },
+  shabbos_watch_lechem: {
+    id: 'shabbos_watch_lechem',
+    era: 'bayis_sheni',
+    title: { en: 'Shabbos Watch Changeover & Lechem HaPanim', he: 'חילופי משמרות בשבת ולחם הפנים' },
+    subtitle: {
+      en: 'Receive the blessing of the leaving watch, change the bread without a gap, burn the frankincense and share the warm loaves',
+      he: 'קבלת ברכת המשמר היוצא, סידור הלחם בלי רגע ריק, הקטרת הלבונה וחלוקת הלחם החם',
+    },
+    roleBadge: { en: 'Kohen of the entering watch', he: 'כהן ממשמר נכנס' },
+    completionTitle: { en: 'Shabbos Shalom, Mishmar!', he: 'שבת שלום, משמר!' },
+    completionSummary: {
+      en: 'You received the blessing of the leaving watch, helped to change the twelve loaves hand beside hand, set the old loaves on the golden table while the frankincense went up on the altar, and shared the warm bread with your brothers.',
+      he: 'קיבלת את ברכת המשמר היוצא, סייעת בהחלפת שתים עשרה החלות יד אצל יד, הנחת את הלחם הישן על שולחן הזהב בשעה שהלבונה עלתה על המזבח, וחלקת את הלחם החם עם אחיך.',
+    },
+    steps: [
+      {
+        id: 'shab_blessing',
+        title: { en: 'The blessing of the watches', he: 'ברכת המשמרות' },
+        location: { en: 'Azarah, Shabbos morning', he: 'העזרה, בבוקר שבת' },
+        narrative: {
+          en: 'It is Shabbos morning and your watch of Kohanim comes in for its week. The watch that is leaving gathers with you before the service, and they bless you as the watches change places.',
+          he: 'בוקר שבת, ומשמר הכהנים שלך נכנס לשבוע עבודתו. המשמר היוצא מתכנס עמכם לפני העבודה ומברך אתכם בשעת חילוף המשמרות.',
+        },
+        prompt: { en: 'What do the watches say to one another as they change places?', he: 'מה אומרים המשמרות זה לזה בשעת החילוף?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [18, 16 + PILGRIM_EYE, 44], target: [2, 18.8, 36], fov: 58 },
+        sequence: { id: 'shabbos_lechem', stage: 0 },
+        choices: [
+          {
+            id: 'blessing_watches',
+            label: { en: 'Receive the blessing: “May He Who has made His name dwell in this House make love, brotherhood, peace and friendship dwell among you,” and answer Amen', he: 'לקבל את הברכה: ״מי ששכן שמו בבית הזה הוא ישכין ביניכם אהבה ואחוה ושלום ורעות״, ולענות אמן' },
+            correct: true,
+            feedback: {
+              en: 'Right. This is the blessing that the Gemara records for the change of the watches. They do not pass one another in silence.',
+              he: 'נכון. זו הברכה שהגמרא מוסרת בשעת חילוף המשמרות. הם אינם חולפים זה על פני זה בשתיקה.',
+            },
+            citation: { en: 'Berachos 12a · Sukkah 56b', he: 'ברכות י״ב ע״א · סוכה נ״ו ע״ב' },
+            sourceId: 'mishmaros_hierarchy',
+            badge: { en: 'Blessing of the Watches', he: 'ברכת המשמרות' },
+          },
+          {
+            id: 'birkas_kohanim',
+            label: { en: 'Say Birkas Kohanim, “Yevarechecha Hashem,” over the leaving watch', he: 'לומר ברכת כהנים, ״יברכך ה׳״, על המשמר היוצא' },
+            correct: false,
+            feedback: {
+              en: 'No. Birkas Kohanim is said by the Kohanim over the people. The watches have a blessing of their own for the change.',
+              he: 'לא. ברכת כהנים נאמרת בידי הכהנים על העם. למשמרות יש ברכה משלהן לשעת החילוף.',
+            },
+            citation: { en: 'Bamidbar 6:22–27 · Berachos 12a', he: 'במדבר ו׳, כ״ב–כ״ז · ברכות י״ב ע״א' },
+          },
+          {
+            id: 'silent_pass',
+            label: { en: 'Pass the leaving watch in silence so as not to delay the service', he: 'לעבור על פני המשמר היוצא בשתיקה כדי לא לעכב את העבודה' },
+            correct: false,
+            feedback: {
+              en: 'No. The Sages record a fixed blessing between the watches, said before the service and not instead of it.',
+              he: 'לא. חכמים מסרו ברכה קבועה בין המשמרות, שאומרים אותה לפני העבודה ואינה דוחה אותה.',
+            },
+            citation: { en: 'Berachos 12a · Sukkah 56b', he: 'ברכות י״ב ע״א · סוכה נ״ו ע״ב' },
+          },
+        ],
+      },
+      {
+        id: 'shab_swap',
+        title: { en: 'One hand takes, one hand sets', he: 'זו נוטלת וזו מניחה' },
+        location: { en: 'Heichal, before the Shulchan', he: 'ההיכל, לפני השולחן' },
+        narrative: {
+          en: 'The new loaves wait on the marble table in the Ulam. Eight Kohanim go in to the Heichal: four to take off the old loaves and four to set down the new. The golden Shulchan must never stand bare, so the old loaves are lifted as the new are put down.',
+          he: 'הלחם החדש ממתין על שולחן השיש באולם. שמונה כהנים נכנסים להיכל: ארבעה נוטלים את הלחם הישן וארבעה מניחים את החדש. שולחן הזהב אינו נשאר ריק לרגע, ולכן מסלקים את הישן בשעה שמסדרים את החדש.',
+        },
+        prompt: { en: 'How do the Kohanim change the loaves so that the table is never empty?', he: 'כיצד מחליפים הכהנים את הלחם כך שהשולחן לא יישאר ריק?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 },
+        sequence: { id: 'shabbos_lechem', stage: 1 },
+        choices: [
+          {
+            id: 'eight_hands',
+            label: { en: 'Four Kohanim lift the old loaves while four set down the new, hand beside hand', he: 'ארבעה כהנים נוטלים את הישנות וארבעה מניחים את החדשות, יד אצל יד' },
+            correct: true,
+            feedback: {
+              en: 'Right. The old loaves are lifted as the new are set down, so that “before Me always” is kept and the table never stands bare.',
+              he: 'נכון. מסלקים את הישנות בשעה שמסדרים את החדשות, כדי לקיים ״לפני תמיד״ ושהשולחן לא יישאר ריק.',
+            },
+            citation: { en: 'Menachos 11:7 · Rambam, Temidin uMusafin 5', he: 'משנה מנחות י״א, ז׳ · רמב״ם הל׳ תמידין ומוספין ה׳' },
+            sourceId: 'avodah_shulchan',
+            badge: { en: 'A Table Never Empty', he: 'שולחן שאינו ריק' },
+          },
+          {
+            id: 'clear_table_first',
+            label: { en: 'Clear the whole table first, then lay all twelve new loaves', he: 'לפנות את כל השולחן תחילה ואחר כך לסדר את שתים עשרה החלות החדשות' },
+            correct: false,
+            feedback: {
+              en: 'No. The Shulchan is not left bare, not even for a moment. The Mishnah has the new loaves set down as the old are lifted.',
+              he: 'לא. השולחן אינו נשאר ריק, אפילו לרגע. במשנה מסדרים את החדשות בשעה שמסלקים את הישנות.',
+            },
+            citation: { en: 'Menachos 11:7 · Vayikra 24:8', he: 'משנה מנחות י״א, ז׳ · ויקרא כ״ד, ח׳' },
+          },
+          {
+            id: 'one_kohen_alone',
+            label: { en: 'Send one Kohen alone to change the loaves one at a time', he: 'לשלוח כהן אחד לבדו להחליף את החלות אחת אחת' },
+            correct: false,
+            feedback: {
+              en: 'No. The Mishnah describes eight Kohanim, four to take and four to set down, working together at the table.',
+              he: 'לא. במשנה מתוארים שמונה כהנים, ארבעה נוטלים וארבעה מניחים, והם פועלים יחד ליד השולחן.',
+            },
+            citation: { en: 'Menachos 11:7', he: 'משנה מנחות י״א, ז׳' },
+          },
+        ],
+      },
+      {
+        id: 'shab_bazichim',
+        title: { en: 'Frankincense on the altar, old loaves on the golden table', he: 'לבונה על המזבח והחלות הישנות על שולחן הזהב' },
+        location: { en: 'Ulam and the altar of the Olah', he: 'האולם ומזבח העולה' },
+        narrative: {
+          en: 'The old loaves come out of the Heichal with the two bowls of frankincense. In the Ulam stand two tables, one of marble and one of gold. The new bread waits on the marble table, and the old bread is set on the golden one. Then the frankincense is burned on the altar.',
+          he: 'הלחם הישן יוצא מן ההיכל עם שני בזיכי הלבונה. באולם עומדים שני שולחנות, אחד של שיש ואחד של זהב. הלחם החדש ממתין על שולחן השיש, והלחם הישן מונח על שולחן הזהב. אחר כך מקטירים את הלבונה על המזבח.',
+        },
+        prompt: { en: 'Where do you set the old loaves as they come out?', he: 'היכן תניח את הלחם הישן כשהוא יוצא?' },
+        lighting: 'midday',
+        camera: { pos: [-48, 20 + PILGRIM_EYE, 0], target: [10, 20, 0], fov: 58 },
+        sequence: { id: 'shabbos_lechem', stage: 2 },
+        choices: [
+          {
+            id: 'golden_table',
+            label: { en: 'On the golden table', he: 'על שולחן הזהב' },
+            correct: true,
+            feedback: {
+              en: 'Right. We raise in holiness and never lower. The new bread enters on the marble table and the old bread leaves on the golden one. Then the two bowls of frankincense are burned and the bread may be eaten.',
+              he: 'נכון. מעלין בקודש ואין מורידין. הלחם החדש נכנס על שולחן השיש והישן יוצא על שולחן הזהב. אחר כך מקטירים את שני הבזיכים ומותר לאכול את הלחם.',
+            },
+            citation: { en: 'Shekalim 6:4 · Menachos 11:7 · Vayikra 24:7', he: 'משנה שקלים ו׳, ד׳ · מנחות י״א, ז׳ · ויקרא כ״ד, ז׳' },
+            sourceId: 'ulam_tables',
+            badge: { en: 'Bazichei Levonah', he: 'בזיכי לבונה' },
+          },
+          {
+            id: 'marble_table',
+            label: { en: 'On the marble table, beside the new loaves', he: 'על שולחן השיש, ליד החלות החדשות' },
+            correct: false,
+            feedback: {
+              en: 'No. The marble table is for the new bread coming in. Holiness goes up and never down, so the old bread leaves on the golden table.',
+              he: 'לא. שולחן השיש הוא ללחם החדש הנכנס. מעלין בקודש ואין מורידין, ולכן הלחם הישן יוצא על שולחן הזהב.',
+            },
+            citation: { en: 'Shekalim 6:4 · Menachos 99b', he: 'משנה שקלים ו׳, ד׳ · מנחות צ״ט ע״ב' },
+          },
+          {
+            id: 'on_floor',
+            label: { en: 'Straight on the floor beside the door, until the bowls are burned', he: 'ישר על הרצפה ליד הפתח עד שיקטירו את הבזיכים' },
+            correct: false,
+            feedback: {
+              en: 'No. The holy bread is not set on the floor. The old loaves are laid on a table, the golden one, and are eaten only after the frankincense is burned.',
+              he: 'לא. לחם הקודש אינו מונח על הרצפה. את הישנות מניחים על שולחן, והוא שולחן הזהב, ואוכלים אותן רק אחר הקטרת הלבונה.',
+            },
+            citation: { en: 'Menachos 11:7', he: 'משנה מנחות י״א, ז׳' },
+          },
+        ],
+      },
+      {
+        id: 'shab_share',
+        title: { en: 'The warm bread', he: 'הלחם החם' },
+        location: { en: 'Azarah, near the Heichal', he: 'העזרה, סמוך להיכל' },
+        narrative: {
+          en: 'After the frankincense is burned the twelve loaves are divided in the holy place. The loaves were laid a week ago, yet they are as warm as on the day they were baked.',
+          he: 'אחרי הקטרת הלבונה מחלקים את שתים עשרה החלות במקום קדוש. הלחם נערך לפני שבוע, ובכל זאת הוא חם כביום שנאפה.',
+        },
+        prompt: { en: 'How are the twelve loaves divided between the two watches?', he: 'כיצד מתחלקות שתים עשרה החלות בין שני המשמרות?' },
+        lighting: 'midday',
+        camera: { pos: [-26, 16 + PILGRIM_EYE, 23], target: [-35, 18.8, 16.5], fov: 58 },
+        sequence: { id: 'shabbos_lechem', stage: 2 },
+        choices: [
+          {
+            id: 'six_and_six',
+            label: { en: 'Six for the coming watch and six for the leaving watch', he: 'שש למשמר הנכנס ושש למשמר היוצא' },
+            correct: true,
+            feedback: {
+              en: 'Right. By the first view in the Mishnah each watch takes six loaves. Rabbi Yehudah divides them seven for the watch that comes in and five for the watch that goes out. And the bread is as warm as when it was baked, one of the miracles of the House.',
+              he: 'נכון. לפי הדעה הראשונה במשנה כל משמר נוטל שש חלות. רבי יהודה אומר: הנכנס נוטל שבע והיוצא חמש. והלחם חם כביום שנאפה, מניסי המקדש.',
+            },
+            citation: { en: 'Sukkah 5:8 · Yoma 21a', he: 'משנה סוכה ה׳, ח׳ · יומא כ״א ע״א' },
+            sourceId: 'lechem_hapanim',
+            badge: { en: 'The Warm Bread', he: 'הלחם החם' },
+          },
+          {
+            id: 'all_to_kohen_gadol',
+            label: { en: 'All twelve go to the Kohen Gadol', he: 'כל שתים עשרה החלות לכהן הגדול' },
+            correct: false,
+            feedback: {
+              en: 'No. The loaves are shared among the Kohanim of the two watches who stand in the service.',
+              he: 'לא. את הלחם חולקים כהני שני המשמרות העומדים בעבודה.',
+            },
+            citation: { en: 'Sukkah 5:8', he: 'משנה סוכה ה׳, ח׳' },
+          },
+          {
+            id: 'ten_and_two',
+            label: { en: 'Ten for the coming watch and two for the leaving watch', he: 'עשר למשמר הנכנס ושתיים למשמר היוצא' },
+            correct: false,
+            feedback: {
+              en: 'No. Neither opinion in the Mishnah divides the bread so. The first view gives six to each watch, and Rabbi Yehudah gives seven and five.',
+              he: 'לא. אין דעה במשנה המחלקת כך. הדעה הראשונה נותנת שש לכל משמר, ורבי יהודה נותן שבע וחמש.',
+            },
+            citation: { en: 'Sukkah 5:8', he: 'משנה סוכה ה׳, ח׳' },
+          },
+        ],
+      },
+    ],
+  },
+  parah_adumah_kohen: {
+    id: 'parah_adumah_kohen',
+    era: 'bayis_sheni',
+    title: { en: 'Kohen of the Parah Adumah', he: 'כהן השורף את הפרה האדומה' },
+    subtitle: {
+      en: 'Prepare in Beis HaEven, lead the red heifer over the causeway, sprinkle seven times toward the Heichal and divide the ashes',
+      he: 'הכנה בלשכת בית האבן, הוצאת הפרה על הכבש, שבע הזאות כנגד פתח ההיכל וחלוקת האפר',
+    },
+    roleBadge: { en: 'Kohen of the Parah', he: 'כהן הפרה' },
+    completionTitle: { en: 'The ashes are ready!', he: 'האפר מוכן!' },
+    completionSummary: {
+      en: 'You stayed apart for seven days, led the red heifer out over the arches, sprinkled from her blood seven times toward the Sanctuary, cast cedar, hyssop and crimson wool into the fire, and set the ashes aside for the purification of Israel.',
+      he: 'פרשת שבעה ימים, הוצאת את הפרה האדומה על הקשתות, הזית מדמה שבע פעמים כנגד המקדש, השלכת ארז, אזוב ושני תולעת אל השריפה, והנחת את האפר לטהרת ישראל.',
+    },
+    steps: [
+      {
+        id: 'parah_beis_haeven',
+        title: { en: 'Seven days apart in Beis HaEven', he: 'שבעת ימי הפרשה בלשכת בית האבן' },
+        location: { en: 'Lishkas Beis HaEven, northeast of the Sanctuary', he: 'לשכת בית האבן, בצפון־מזרח המקדש' },
+        narrative: {
+          en: 'For seven days before the burning the Kohen who will burn the heifer is kept apart from his house, in a chamber in the northeast of the Sanctuary. He is sprinkled with the water of purification. On the morning of the burning the Sages have him come as a tevul yom, one who has immersed and awaits nightfall, to answer the Sadducees.',
+          he: 'שבעה ימים לפני השריפה מפרישים את הכהן השורף את הפרה מביתו אל לשכה בצפון־מזרח המקדש. מזים עליו ממי החטאת. בבוקר השריפה מביאים אותו חכמים כטבול יום, מי שטבל וממתין לערב, כדי להשיב על הצדוקים.',
+        },
+        prompt: { en: 'How does the Kohen come to the burning on the morning of the service?', he: 'כיצד בא הכהן אל השריפה בבוקר העבודה?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [14.5, 16 + PILGRIM_EYE, -14], target: [6.25, 18.5, -22], fov: 56 },
+        choices: [
+          {
+            id: 'tevul_yom',
+            label: { en: 'As a tevul yom who has immersed, in order to answer the Sadducees', he: 'כטבול יום שטבל, כדי להוציא מלבם של הצדוקים' },
+            correct: true,
+            feedback: {
+              en: 'Right. The Sages let one who had only immersed that day burn the heifer, against the Sadducees who said that only one who is fully pure after nightfall may do it.',
+              he: 'נכון. חכמים השרו על הפרה כהן שטבל באותו היום בלבד, כנגד הצדוקים שאמרו שרק מי שנטהר לגמרי אחר ערב השמש רשאי לעשותה.',
+            },
+            citation: { en: 'Parah 3:1, 3:7', he: 'משנה פרה ג׳, א׳; ג׳, ז׳' },
+            sourceId: 'parah_beis_haeven',
+            badge: { en: 'Seven Days Apart', he: 'שבעת ימי הפרשה' },
+          },
+          {
+            id: 'wait_nightfall',
+            label: { en: 'Only after nightfall, so that he is fully pure', he: 'רק אחר שקיעת החמה, כדי שיהיה טהור לגמרי' },
+            correct: false,
+            feedback: {
+              en: 'No. That was the view of the Sadducees. The Sages deliberately had a tevul yom do the service to refute them.',
+              he: 'לא. זו הייתה דעת הצדוקים. חכמים העמידו בכוונה טבול יום לעבודה כדי להוציא את מלבם.',
+            },
+            citation: { en: 'Parah 3:7', he: 'משנה פרה ג׳, ז׳' },
+          },
+          {
+            id: 'skip_immersion',
+            label: { en: 'Without immersion, because the work is done outside the Sanctuary', he: 'בלי טבילה, כי העבודה נעשית מחוץ למקדש' },
+            correct: false,
+            feedback: {
+              en: 'No. He stays apart seven days, is sprinkled and immerses before the burning. The heifer is prepared in the greatest purity.',
+              he: 'לא. הוא פרוש שבעה ימים, מוזה וטובל לפני השריפה. הפרה נעשית בטהרה גמורה.',
+            },
+            citation: { en: 'Parah 3:1', he: 'משנה פרה ג׳, א׳' },
+          },
+        ],
+      },
+      {
+        id: 'parah_causeway',
+        title: { en: 'The arched causeway', he: 'הכבש הבנוי קשתות' },
+        location: { en: 'The causeway east of the Mount', he: 'הכבש היוצא מן ההר מזרחה' },
+        narrative: {
+          en: 'You lead the red heifer, which has never borne a yoke, out of the Mount by the eastern gate. Ahead lies a causeway over the Kidron valley, built on arches that rest on arches. The Sages built it so that no hidden grave could lie beneath the path of the heifer and the Kohanim.',
+          he: 'אתה מוביל את הפרה האדומה, שלא עלה עליה עול, אל מחוץ להר בשער המזרחי. לפניך כבש מעל נחל קדרון, בנוי קשת על גבי קשת. חכמים בנו אותו כדי שלא יהיה קבר סתום תחת דרכם של הפרה והכהנים.',
+        },
+        prompt: { en: 'Why is the causeway built with arches upon arches?', he: 'מדוע הכבש בנוי קשת על גבי קשת?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [262, 3.44, 6], target: [330, 2.8, 0], fov: 58 },
+        sequence: { id: 'parah_adumah', stage: 0 },
+        choices: [
+          {
+            id: 'arches_hidden_grave',
+            label: { en: 'So that no hidden grave lies beneath the path of the heifer', he: 'כדי שלא יהיה קבר התהום תחת דרכה של הפרה' },
+            correct: true,
+            feedback: {
+              en: 'Right. The open space under the arches removes the worry of a grave in the depths, so the Kohanim and the heifer stay pure on the way to Har HaMishchah.',
+              he: 'נכון. החלל הפתוח שתחת הקשתות מסיר את החשש לקבר התהום, והכהנים והפרה נשארים טהורים בדרכם אל הר המשחה.',
+            },
+            citation: { en: 'Parah 3:6', he: 'משנה פרה ג׳, ו׳' },
+            sourceId: 'parah_adumah_causeway',
+            badge: { en: 'Arches Upon Arches', he: 'קשתות על גבי קשתות' },
+          },
+          {
+            id: 'flood_road',
+            label: { en: 'To lift the road above the flood of the stream', he: 'כדי להגביה את הדרך מעל שטף הנחל' },
+            correct: false,
+            feedback: {
+              en: 'No. The Mishnah gives a different reason: the fear of a grave in the depths.',
+              he: 'לא. המשנה נותנת טעם אחר: החשש לקבר התהום.',
+            },
+            citation: { en: 'Parah 3:6', he: 'משנה פרה ג׳, ו׳' },
+          },
+          {
+            id: 'wide_road',
+            label: { en: 'To make the road wide for the crowd of pilgrims', he: 'כדי לרחב את הדרך להמון העולים' },
+            correct: false,
+            feedback: {
+              en: 'No. Pilgrims are not the reason. The arches are for purity, so that no grave lies hidden below.',
+              he: 'לא. אין זה בשביל העולים. הקשתות הן לטהרה, שלא יהיה קבר סתום תחתיהן.',
+            },
+            citation: { en: 'Parah 3:6', he: 'משנה פרה ג׳, ו׳' },
+          },
+        ],
+      },
+      {
+        id: 'parah_sightline',
+        title: { en: 'Seven sprinklings toward the Heichal', he: 'שבע הזאות כנגד פתח ההיכל' },
+        location: { en: 'Har HaMishchah, on the line of the eastern gate', he: 'הר המשחה, בקו השער המזרחי' },
+        narrative: {
+          en: 'On Har HaMishchah the heifer is slaughtered. The Kohen stands so that he sees the doorway of the Heichal straight before him over the low eastern wall. He dips his finger in the blood and sprinkles seven times toward the Kodesh HaKodashim.',
+          he: 'בהר המשחה שוחטים את הפרה. הכהן עומד כך שהוא רואה את פתח ההיכל ישר לפניו מעל החומה הנמוכה שבמזרח. הוא טובל את אצבעו בדם ומזה שבע פעמים כנגד קודש הקודשים.',
+        },
+        prompt: { en: 'Toward what does the Kohen face as he sprinkles the blood?', he: 'אל מה פונה הכהן בשעה שהוא מזה מן הדם?' },
+        lighting: 'tamid_morning',
+        camera: { pos: [270, 3.44, -2], target: [150, 2.8, 0], fov: 58 },
+        sequence: { id: 'parah_adumah', stage: 1 },
+        choices: [
+          {
+            id: 'face_heichal',
+            label: { en: 'Straight toward the doorway of the Heichal', he: 'ישר אל פתח ההיכל' },
+            correct: true,
+            feedback: {
+              en: 'Right. “Toward the front of the Ohel Moed” means that his eyes are on the entrance of the Sanctuary as he sprinkles seven times.',
+              he: 'נכון. ״אל נכח פני אוהל מועד״ משמעו שעיניו אל פתח המקדש בשעה שהוא מזה שבע פעמים.',
+            },
+            citation: { en: 'Bamidbar 19:4 · Parah 3:9', he: 'במדבר י״ט, ד׳ · משנה פרה ג׳, ט׳' },
+            sourceId: 'sheni_shushan_gate',
+            badge: { en: 'Seven Sprinklings', he: 'שבע הזאות' },
+          },
+          {
+            id: 'face_olives',
+            label: { en: 'Toward the slope of the Mount of Olives, away from the Sanctuary', he: 'אל מורד הר הזיתים, בגבו למקדש' },
+            correct: false,
+            feedback: {
+              en: 'No. He faces the Sanctuary and not away from it. The verse says toward the front of the Ohel Moed.',
+              he: 'לא. הוא פונה אל המקדש ולא מפניו. הפסוק אומר אל נכח פני אוהל מועד.',
+            },
+            citation: { en: 'Bamidbar 19:4', he: 'במדבר י״ט, ד׳' },
+          },
+          {
+            id: 'face_altar',
+            label: { en: 'Toward the outer altar, as with other sin offerings', he: 'אל המזבח החיצון, כבשאר החטאות' },
+            correct: false,
+            feedback: {
+              en: 'No. The blood of the red heifer is not sprinkled on the altar. It is sprinkled seven times toward the entrance of the Sanctuary.',
+              he: 'לא. דם הפרה האדומה אינו מוזה על המזבח. מזים ממנו שבע פעמים כנגד פתח המקדש.',
+            },
+            citation: { en: 'Bamidbar 19:4 · Parah 3:9', he: 'במדבר י״ט, ד׳ · משנה פרה ג׳, ט׳' },
+          },
+        ],
+      },
+      {
+        id: 'parah_ashes',
+        title: { en: 'Cedar, hyssop, crimson wool and the ashes', he: 'עץ ארז, אזוב, שני תולעת והאפר' },
+        location: { en: 'The pyre on Har HaMishchah', he: 'המדורה בהר המשחה' },
+        narrative: {
+          en: 'The heifer burns whole before the Kohen’s eyes. He takes cedar wood, hyssop and crimson wool and casts them into the fire. When the burning is complete the ashes are beaten, sifted and divided.',
+          he: 'הפרה נשרפת כולה לעיני הכהן. הוא נוטל עץ ארז, אזוב ושני תולעת ומשליך אל תוך השריפה. כשהשריפה נגמרת חובטים את האפר, כוברים אותו ומחלקים אותו.',
+        },
+        prompt: { en: 'How are the ashes divided?', he: 'כיצד מחלקים את האפר?' },
+        lighting: 'tamid_afternoon',
+        camera: { pos: [262, 3.44, 6], target: [330, 2.8, 0], fov: 58 },
+        sequence: { id: 'parah_adumah', stage: 3 },
+        choices: [
+          {
+            id: 'three_portions',
+            label: { en: 'Into three portions: on the Chel, on Har HaMishchah and among the watches of the Kohanim', he: 'לשלושה חלקים: אחד בחיל, אחד בהר המשחה ואחד לכל המשמרות' },
+            correct: true,
+            feedback: {
+              en: 'Right. One portion is kept on the Chel for the generations, one on Har HaMishchah to sprinkle on Israel, and one is shared among the watches, who sanctify the water with it.',
+              he: 'נכון. חלק אחד מוצנע בחיל למשמרת לדורות, אחד בהר המשחה להזיית ישראל, ואחד מתחלק לכל המשמרות, והכהנים מקדשים בו את המים.',
+            },
+            citation: { en: 'Bamidbar 19:6, 19:9 · Parah 3:10–11', he: 'במדבר י״ט, ו׳, ט׳ · משנה פרה ג׳, י׳–י״א' },
+            sourceId: 'parah_adumah_causeway',
+            badge: { en: 'The Ashes of Purity', he: 'אפר הטהרה' },
+          },
+          {
+            id: 'one_jar',
+            label: { en: 'All of it in one jar, laid in the Heichal', he: 'הכול בכד אחד, מונח בהיכל' },
+            correct: false,
+            feedback: {
+              en: 'No. The ashes are kept for the water of purification outside the Sanctuary, and they are not stored in the Heichal.',
+              he: 'לא. את האפר שומרים למי נדה מחוץ למקדש, ואין מניחים אותו בהיכל.',
+            },
+            citation: { en: 'Bamidbar 19:9 · Parah 3:11', he: 'במדבר י״ט, ט׳ · משנה פרה ג׳, י״א' },
+          },
+          {
+            id: 'scatter_kidron',
+            label: { en: 'Scatter it in the stream so that nothing remains', he: 'לפזר אותו בנחל כדי שלא יישאר דבר' },
+            correct: false,
+            feedback: {
+              en: 'No. The ashes are not thrown away. They are kept for the congregation of Israel as water of purification.',
+              he: 'לא. את האפר אין משליכים. שומרים אותו לעדת בני ישראל למי נדה.',
+            },
+            citation: { en: 'Bamidbar 19:9', he: 'במדבר י״ט, ט׳' },
+          },
+        ],
+      },
+    ],
+  },
 };
 
 const bi = (en: string, he: string): BilingualText => ({ en, he });
@@ -1305,11 +1960,209 @@ export function resolvePlaythroughStep(
     }
   }
 
+  if (playthroughId === 'levi_duchan_watch') {
+    // The Mishnah places the vaults below Ezras Yisrael, opening into Ezras Nashim, so only the Second Temple (and a Third Temple that builds it) can say so.
+    const nashim = second || (!tent && !first && shittah.ezrasNashim === 'included');
+    const stand = bi('Levite stand east of the altar', 'דוכן הלוויים ממזרח למזבח');
+    switch (stepId) {
+      case 'levi_night_watch':
+        if (tent) {
+          title = bi('Night watch around the Sanctuary', 'משמר הלילה סביב המקדש');
+          location = era === 'mishkan' ? bi('Levite camp around the Ohel Moed', 'מחנה הלוויים סביב אוהל מועד') : bi('Levite watch around the House at Shiloh', 'משמר הלוויים סביב בית ה׳ בשילה');
+          narrative = bi('At night the Levi’im camp around the Sanctuary and guard it so that no stranger comes near. The Mishnah tells that in the Temple an officer walks from watch to watch, and this scene shows it. Now he reaches you.',
+            'בלילה חונים הלוויים סביב המקדש ושומרים עליו שלא יקרב זר. המשנה מספרת שבמקדש עובר ממונה ממשמר למשמר, והמעמד מציג זאת. וכעת הוא מגיע אליך.');
+          prompt = bi('The officer reaches your post. What do you do?', 'הממונה מגיע אל משמרתך. מה תעשה?');
+          edits.stand_shalom = { sourceId: undefined, citation: bi('Bamidbar 1:53 · Middos 1:2', 'במדבר א׳, נ״ג · משנה מידות א׳, ב׳') };
+        } else if (!first) {
+          actorName = bi('Ish Har HaBayis', 'איש הר הבית');
+        }
+        break;
+      case 'levi_instrument_vaults':
+        if (tent) {
+          location = bi('Levite quarters beside the Sanctuary', 'מקום הלוויים לצד המקדש');
+          narrative = bi('The Levi’im keep their instruments in their quarters beside the Sanctuary. Before the service each Levi takes the kinnor, the nevel or the cymbals that match his place in the choir.',
+            'הלוויים שומרים את כלי השיר במקומם לצד המקדש. לפני העבודה נוטל כל לוי כינור, נבל או מצלתיים לפי מקומו במקהלה.');
+          prompt = bi('In the Mishnah, what is the smallest number of Levi’im who sing together?', 'לפי המשנה, מהו המספר הקטן ביותר של לוויים השרים יחד?');
+          edits.twelve = { sourceId: 'musical_instruments', citation: bi('Arachin 2:6', 'משנה ערכין ב׳, ו׳'),
+            feedback: bi('Right. The Mishnah sets the least number at twelve Levi’im, with at least two nevalim, nine kinnoros and one cymbal. The Torah does not give the number for the Tent, so this is shown for teaching.',
+              'נכון. המשנה קובעת שהמספר הקטן ביותר הוא שנים עשר לוויים, ועמהם לפחות שני נבלים, תשעה כינורות וצלצל אחד. התורה אינה מפרטת את המספר למשכן, ולכן המעמד מוצג לשם לימוד.') };
+        } else if (first) {
+          location = bi('Levite chambers beside the courts', 'לשכות הלוויים לצד החצרות');
+          narrative = bi('Shlomo made kinnoros and nevalim for the singers. Before the morning service the Levi’im take their instruments from the chambers beside the courts. Each Levi takes the kinnor, the nevel or the cymbals that match his place in the choir.',
+            'שלמה עשה כינורות ונבלים לשרים. לפני עבודת הבוקר נוטלים הלוויים את כלי השיר מן הלשכות שלצד החצרות. כל לוי נוטל כינור, נבל או מצלתיים לפי מקומו במקהלה.');
+          edits.twelve = { sourceId: 'musical_instruments' };
+        } else if (!nashim) {
+          location = bi('Vaults beneath the inner courts', 'לשכות מתחת לעזרות הפנימיות');
+          narrative = bi('Before the morning service the Levi’im take their instruments from the chambers beneath the inner courts. Each Levi takes the kinnor, the nevel or the cymbals that match his place in the choir.',
+            'לפני עבודת הבוקר נוטלים הלוויים את כלי השיר מן הלשכות שתחת העזרות הפנימיות. כל לוי נוטל כינור, נבל או מצלתיים לפי מקומו במקהלה.');
+        } else if (second) {
+          edits.twelve = { sourceId: 'sheni_levite_vaults' };
+        }
+        break;
+      case 'levi_segan_sudar':
+        if (tent || first) {
+          // Ben Arza and the Segan are the Mishnah's record of the Second Temple.
+          title = bi('The officer’s cloths and the cymbal', 'סודרי הממונה והצלצל');
+          location = stand;
+          narrative = bi('Today is Monday. The Tamid lamb is on the altar and the Kohen stands at the corner with the wine. You wait among the Levi’im at the stand. The officer lifts the cloths, the cymbal sounds and the song begins.',
+            'היום יום שני. כבש התמיד על המזבח והכהן עומד בקרן עם היין. אתה ממתין בין הלוויים בדוכן. הממונה מניף בסודרים, הצלצל מצלצל והשיר מתחיל.');
+          actorName = bi('The officer with the cloths', 'הממונה והסודרים');
+          edits.sing_early = { feedback: bi('No. The song waits for the signal. The officer lifts the cloths, the cymbal sounds, and only then do the Levi’im sing.',
+            'לא. השיר ממתין לאות. הממונה מניף בסודרים, הצלצל מצלצל ורק אז שרים הלוויים.') };
+        }
+        if (tent) {
+          edits.wait_cymbal = { sourceId: undefined, citation: bi('Bamidbar 18:3 · Tamid 7:3', 'במדבר י״ח, ג׳ · משנה תמיד ז׳, ג׳'),
+            label: bi('Stay at the stand, never go in to the altar, and begin only at the sound of the cymbal', 'לעמוד בדוכן, לא להיכנס אל המזבח, ולהתחיל רק בקול הצלצל'),
+            feedback: bi('Right. The Levi stands at his place and does not come near the vessels of the Sanctuary and the altar. The song begins at the cymbal, as the wine is poured on the altar.',
+              'נכון. הלוי עומד במקומו ואינו קרב אל כלי הקודש ואל המזבח. השיר מתחיל בקול הצלצל, בשעה שמנסכים את היין על המזבח.') };
+          edits.step_to_altar = { citation: bi('Bamidbar 18:3', 'במדבר י״ח, ג׳'),
+            feedback: bi('No. The Torah says that the Levi’im shall not come near the vessels of the Sanctuary and the altar. A Levi serves from his place.',
+              'לא. התורה אומרת שהלוויים לא יקרבו אל כלי הקודש ואל המזבח. הלוי עובד ממקומו.') };
+          edits.sing_early = { ...edits.sing_early, citation: bi('Tamid 7:3', 'משנה תמיד ז׳, ג׳') };
+        }
+        break;
+      case 'levi_shir_shel_yom':
+        if (tent || first) location = stand;
+        break;
+    }
+  }
+
+  if (playthroughId === 'shabbos_watch_lechem') {
+    switch (stepId) {
+      case 'shab_blessing':
+        location = bi(`${court.en}, Shabbos morning`, `${court.he}, בבוקר שבת`);
+        break;
+      case 'shab_swap':
+        if (tent) {
+          location = era === 'mishkan' ? bi('Inside the Tent, before the Shulchan', 'בתוך האוהל, לפני השולחן') : bi('Inside the House at Shiloh, before the Shulchan', 'בתוך בית ה׳ בשילה, לפני השולחן');
+          narrative = bi('Eight Kohanim go in: four to take off the old loaves and four to set down the new. The Shulchan must never stand bare, so the old loaves are lifted as the new are put down.',
+            'שמונה כהנים נכנסים: ארבעה נוטלים את הלחם הישן וארבעה מניחים את החדש. השולחן אינו נשאר ריק לרגע, ולכן מסלקים את הישן בשעה שמסדרים את החדש.');
+        }
+        break;
+      case 'shab_bazichim':
+        if (tent) {
+          title = bi('Frankincense on the altar and the old loaves', 'לבונה על המזבח והחלות הישנות');
+          location = bi('Sanctuary courtyard and altar', 'חצר המשכן והמזבח');
+          actorName = bi('Kohanim with the old loaves', 'הכהנים עם הלחם הישן');
+          narrative = bi('The old loaves come out with the two bowls of frankincense. The loaves are laid on a pure table at the entrance and the frankincense is burned on the altar. Only then may the bread be eaten.',
+            'הלחם הישן יוצא עם שני בזיכי הלבונה. מניחים את הלחם על שולחן טהור בפתח ומקטירים את הלבונה על המזבח. רק אחר כך מותר לאכול את הלחם.');
+          edits.golden_table = { sourceId: undefined, citation: bi('Vayikra 24:7–9', 'ויקרא כ״ד, ז׳–ט׳'),
+            label: bi('On a pure table, and then burn the frankincense on the altar', 'על שולחן טהור, ואחר כך להקטיר את הלבונה על המזבח'),
+            feedback: bi('Right. The old loaves are laid on a pure table, the frankincense is burned on the altar, and then the bread is eaten. The golden and marble tables of the Mishnah belong to the Second Temple.',
+              'נכון. מניחים את הלחם הישן על שולחן טהור, מקטירים את הלבונה על המזבח ואחר כך אוכלים את הלחם. שולחן הזהב ושולחן השיש שבמשנה הם של בית שני.') };
+          edits.on_floor = { citation: bi('Vayikra 24:7–9', 'ויקרא כ״ד, ז׳–ט׳'),
+            feedback: bi('No. The holy bread is not set on the floor. The old loaves are laid on a pure table and are eaten only after the frankincense is burned.',
+              'לא. לחם הקודש אינו מונח על הרצפה. את הישנות מניחים על שולחן טהור, ואוכלים אותן רק אחר הקטרת הלבונה.') };
+          edits.marble_table = { citation: bi('Vayikra 24:7–9 · Menachos 11:7', 'ויקרא כ״ד, ז׳–ט׳ · משנה מנחות י״א, ז׳'),
+            label: bi('Eat the loaves at once, before the frankincense is burned', 'לאכול את הלחם מיד, לפני שמקטירים את הלבונה'),
+            feedback: bi('No. The frankincense is burned first, and only then is the bread eaten.', 'לא. תחילה מקטירים את הלבונה, ורק אחר כך אוכלים את הלחם.') };
+        }
+        break;
+      case 'shab_share':
+        if (tent) {
+          location = court;
+          narrative = bi('After the frankincense is burned the loaves are for Aharon and his sons, and they eat them in a holy place. How the twelve loaves were shared between the watches here is not told.',
+            'אחרי הקטרת הלבונה הלחם לאהרן ולבניו, והם אוכלים אותו במקום קדוש. כיצד חולקו שתים עשרה החלות בין המשמרות כאן לא נאמר.');
+          edits.six_and_six = { citation: bi('Vayikra 24:9 · Sukkah 5:8', 'ויקרא כ״ד, ט׳ · משנה סוכה ה׳, ח׳'),
+            feedback: bi('Right, as the Mishnah records it for the Temple: by the first view each watch takes six loaves, and Rabbi Yehudah says seven and five. The Torah gives the bread to Aharon and his sons.',
+              'נכון, כפי שהמשנה מוסרת על המקדש: לפי הדעה הראשונה כל משמר נוטל שש חלות, ורבי יהודה אומר שבע וחמש. התורה נותנת את הלחם לאהרן ולבניו.') };
+        }
+        break;
+    }
+  }
+
+  if (playthroughId === 'parah_adumah_kohen') {
+    const front = era === 'mishkan' ? bi('the Ohel Moed', 'אוהל מועד') : bi('the House at Shiloh', 'בית ה׳ בשילה');
+    // Elazar served in the wilderness. No source tells of a heifer at Shiloh, so there the scene is shown for teaching.
+    const sinai = era === 'mishkan';
+    const subjEn = sinai ? 'Elazar the Kohen' : 'The Kohen';
+    const subjHe = sinai ? 'אלעזר הכהן' : 'הכהן';
+    const objEn = sinai ? 'Elazar' : 'the Kohen';
+    const objHe = sinai ? 'אלעזר' : 'הכהן';
+    const study = era === 'shiloh'
+      ? bi('Shown for teaching: no source tells of a red heifer burned at Shiloh, and the Torah describes it in the wilderness. ', 'לשם לימוד: אין מקור המספר על פרה אדומה שנשרפה בשילה, והתורה מתארת אותה במדבר. ')
+      : bi('', '');
+    if (tent) {
+      subtitle = bi('Prepare in purity, lead the red heifer out of the camp, sprinkle seven times toward the Sanctuary and set the ashes aside',
+        'הכנה בטהרה, הוצאת הפרה האדומה אל מחוץ למחנה, שבע הזאות כנגד המקדש והנחת האפר');
+      completionSummary = bi(`You kept yourself pure, led the red heifer out of the camp, sprinkled from her blood seven times toward the front of ${front.en}, cast cedar, hyssop and crimson wool into the fire, and set the ashes aside for the purification of Israel.`,
+        `שמרת על טהרתך, הוצאת את הפרה האדומה אל מחוץ למחנה, הזית מדמה שבע פעמים אל נכח פני ${front.he}, השלכת ארז, אזוב ושני תולעת אל השריפה, והנחת את האפר לטהרת ישראל.`);
+    }
+    switch (stepId) {
+      case 'parah_beis_haeven':
+        if (tent) {
+          title = bi('Apart and pure for the service', 'פרוש וטהור לעבודה');
+          actorName = bi('Kohanim of the camp', 'כהני המחנה');
+          location = bi('Apart, within the camp', 'פרוש, בתוך המחנה');
+          narrative = bi(`${study.en}${subjEn} is chosen to bring the red heifer. He keeps himself pure for the service. After the burning he must wash his clothes and bathe in water, and he is unclean until evening.`,
+            `${study.he}${subjHe} נבחר להביא את הפרה האדומה. הוא שומר על טהרתו לקראת העבודה. אחר השריפה עליו לכבס את בגדיו ולרחוץ במים, והוא טמא עד הערב.`);
+          prompt = bi('What does the Torah say of the Kohen who serves with the heifer?', 'מה אומרת התורה על הכהן העובד בפרה?');
+          const cite = bi('Bamidbar 19:7–8', 'במדבר י״ט, ז׳–ח׳');
+          edits.tevul_yom = { sourceId: undefined, citation: cite,
+            label: bi('He serves in purity, and after the burning he washes his clothes and bathes in water', 'הוא עובד בטהרה, ואחר השריפה הוא מכבס את בגדיו ורוחץ במים'),
+            feedback: bi('Right. The Kohen who burns the heifer washes his clothes and bathes his flesh in water, and he is unclean until evening. The seven days apart and the tevul yom are the Mishnah’s order for the Second Temple.',
+              'נכון. הכהן השורף את הפרה מכבס את בגדיו ורוחץ את בשרו במים, והוא טמא עד הערב. שבעת ימי ההפרשה וטבול היום הם סדר המשנה לבית שני.') };
+          edits.wait_nightfall = { citation: cite,
+            label: bi('He may serve only after nightfall', 'הוא רשאי לעבוד רק אחר שקיעת החמה'),
+            feedback: bi('No. The verse speaks of washing and bathing after the burning, and of uncleanness until evening.', 'לא. הפסוק מדבר על כיבוס ורחיצה אחר השריפה ועל טומאה עד הערב.') };
+          edits.skip_immersion = { citation: cite,
+            label: bi('He needs no care, because the work is outside the camp', 'אין צורך בזהירות, כי העבודה מחוץ למחנה'),
+            feedback: bi('No. The Kohen keeps purity for the sake of the heifer and washes after the work.', 'לא. הכהן שומר על טהרה לשם הפרה ורוחץ אחר העבודה.') };
+        }
+        break;
+      case 'parah_causeway':
+        if (tent) {
+          title = bi('Out of the camp', 'אל מחוץ למחנה');
+          location = bi('East of the camp', 'ממזרח למחנה');
+          narrative = bi('You lead the red heifer, which has never borne a yoke, out of the camp. There is no causeway here. The Torah says only to take her outside the camp to a clean place.',
+            'אתה מוביל את הפרה האדומה, שלא עלה עליה עול, אל מחוץ למחנה. אין כאן כבש. התורה אומרת רק להוציא אותה אל מחוץ למחנה אל מקום טהור.');
+          prompt = bi('Where is the red heifer led?', 'לאן מוליכים את הפרה האדומה?');
+          const cite = bi('Bamidbar 19:3, 19:9', 'במדבר י״ט, ג׳, ט׳');
+          edits.arches_hidden_grave = { sourceId: undefined, citation: cite,
+            label: bi('Out of the camp, to a clean place', 'אל מחוץ למחנה, אל מקום טהור'),
+            feedback: bi(`Right. ${subjEn} takes the heifer outside the camp, and she is burned before his eyes.`, `נכון. ${subjHe} מוציא את הפרה אל מחוץ למחנה והיא נשרפת לעיניו.`) };
+          edits.flood_road = { citation: cite,
+            label: bi('Into the courtyard of the Sanctuary', 'אל חצר המקדש'),
+            feedback: bi('No. The red heifer is not slaughtered in the courtyard. She is taken out of the camp.', 'לא. את הפרה האדומה אין שוחטים בחצר המקדש. מוציאים אותה אל מחוץ למחנה.') };
+          edits.wide_road = { citation: cite,
+            label: bi('Across a bridge on arches', 'על גשר בנוי קשתות'),
+            feedback: bi('No. There is no bridge here. The Torah says only to take her outside the camp.', 'לא. אין כאן גשר. התורה אומרת רק להוציא אותה אל מחוץ למחנה.') };
+        }
+        break;
+      case 'parah_sightline':
+        if (tent) {
+          title = bi(`Seven sprinklings toward ${front.en}`, `שבע הזאות אל נכח פני ${front.he}`);
+          location = bi('East of the camp, facing the Sanctuary', 'ממזרח למחנה, מול המקדש');
+          narrative = bi(`Outside the camp the heifer is slaughtered before ${objEn}. He dips his finger in the blood and sprinkles from it seven times toward the front of ${front.en}.`,
+            `מחוץ למחנה שוחטים את הפרה לפני ${objHe}. הוא טובל את אצבעו בדם ומזה ממנו שבע פעמים אל נכח פני ${front.he}.`);
+          edits.face_heichal = { sourceId: undefined, label: bi(`Toward the front of ${front.en}`, `אל נכח פני ${front.he}`) };
+          edits.face_olives = { label: bi('Away from the Sanctuary, toward the camp', 'בגבו למקדש, אל המחנה') };
+        }
+        break;
+      case 'parah_ashes':
+        if (tent) {
+          location = bi('The pyre outside the camp', 'המדורה מחוץ למחנה');
+          narrative = bi(`The heifer burns whole before ${objEn}. He takes cedar wood, hyssop and crimson wool and casts them into the fire. When the burning is complete a pure man gathers the ashes.`,
+            `הפרה נשרפת כולה לפני ${objHe}. הוא נוטל עץ ארז, אזוב ושני תולעת ומשליך אל תוך השריפה. כשהשריפה נגמרת איש טהור אוסף את האפר.`);
+          prompt = bi('What is done with the ashes?', 'מה עושים באפר?');
+          edits.one_jar = { citation: bi('Bamidbar 19:9', 'במדבר י״ט, ט׳'),
+            label: bi('All of it in one jar, laid inside the Sanctuary', 'הכול בכד אחד, מונח בתוך המקדש'),
+            feedback: bi('No. The ashes are laid outside the camp in a clean place. They are not stored inside the Sanctuary.', 'לא. את האפר מניחים מחוץ למחנה במקום טהור, ואין מאחסנים אותו בתוך המקדש.') };
+          edits.scatter_kidron = { label: bi('Scatter it in a stream so that nothing remains', 'לפזר אותו במים זורמים כדי שלא יישאר דבר') };
+          edits.three_portions = { sourceId: undefined, citation: bi('Bamidbar 19:6, 19:9', 'במדבר י״ט, ו׳, ט׳'),
+            label: bi('Gathered by a pure man and laid outside the camp in a clean place', 'נאסף בידי איש טהור ומונח מחוץ למחנה במקום טהור'),
+            feedback: bi('Right. A pure man gathers the ashes and lays them outside the camp in a clean place, to be kept for the water of purification.',
+              'נכון. איש טהור אוסף את האפר ומניחו מחוץ למחנה במקום טהור, והוא נשמר למי נדה.') };
+        }
+        break;
+    }
+  }
+
   const choices = base.choices.map(c => edits[c.id] ? { ...c, ...edits[c.id] } : c);
   const note = getEraStepContext(playthroughId, index, era);
   const step = { ...base, title, location, narrative, prompt, choices, note, summary: note ?? narrative };
   const greeting = narrative === base.narrative ? meta.greeting : narrative;
-  const topics = getStationConversation(meta.actorKind, era);
+  const topics = getStationConversation(meta.actorKind, era, { specId: playthroughId, stepIdx: index });
   const interaction = { ...meta, actorName, actionVerb, greeting, prompt, options: choices, topics };
   return { step, interaction, title: journeyTitle, subtitle, completion: { title: spec.completionTitle, summary: completionSummary } };
 }

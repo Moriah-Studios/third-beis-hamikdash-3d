@@ -555,13 +555,13 @@ function validateStudyData(data, manifest, check) {
       }
     }
     const totals = manifest.data.sequences.counts;
-    check(totals.sequences === 3 && totals.stages === 32 && totals.eras === ALL_ERAS.length &&
+    check(totals.sequences === 3 && totals.stages === 34 && totals.eras === ALL_ERAS.length &&
       Object.keys(sequences.byEra).length === ALL_ERAS.length,
       'sequences: incorrect totals');
     for (const era of ['base', ...ALL_ERAS]) {
       const catalog = era === 'base' ? base : sequences.byEra[era];
       check(Object.keys(catalog).length === 3, era + ': unexpected sequence count');
-      for (const [id, length] of Object.entries({ yom_kippur: 13, tamid: 11, korbanos: 8 })) {
+      for (const [id, length] of Object.entries({ yom_kippur: 13, tamid: 11, korbanos: 10 })) {
         const seq = catalog[id];
         check(seq.id === id && seq.stages.length === length && new Set(seq.stages.map(s => s.id)).size === length,
           era + ': invalid stages in ' + id);

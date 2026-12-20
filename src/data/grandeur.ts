@@ -25,7 +25,10 @@ export type PlaythroughMenuId =
   | 'kohen_morning_payis'
   | 'bikkurim_shavuos'
   | 'yom_kippur_kohen_gadol'
-  | 'sukkos_simchas_beis_hashoevah';
+  | 'sukkos_simchas_beis_hashoevah'
+  | 'levi_duchan_watch'
+  | 'shabbos_watch_lechem'
+  | 'parah_adumah_kohen';
 
 export interface PlaythroughMenuItem {
   readonly id: PlaythroughMenuId;
@@ -98,6 +101,45 @@ export const PLAYTHROUGH_MENU: readonly PlaythroughMenuItem[] = [
       title: 'סוכות — שמחת בית השואבה וניסוך המים',
       subtitle: 'שאיבה בצלוחית הזהב מהשילוח, כניסה בשער המים לתרועת חצוצרות וריקוד האבוקות בלילה',
       badge: '4 שלבים · שמחת החג',
+    },
+  },
+  {
+    id: 'levi_duchan_watch',
+    en: {
+      title: 'Levite on the Duchan & Night Watch',
+      subtitle: 'Keep the night watch, take your instrument, wait for the cymbal & sing the psalm of the day',
+      badge: '4 Steps · Levi',
+    },
+    he: {
+      title: 'לוי על הדוכן ובמשמר הלילה',
+      subtitle: 'שמירת משמר הלילה, נטילת כלי השיר, המתנה לצלצל ושירת שיר של יום',
+      badge: '4 שלבים · לוי',
+    },
+  },
+  {
+    id: 'shabbos_watch_lechem',
+    en: {
+      title: 'Shabbos Watch Changeover & Lechem HaPanim',
+      subtitle: 'Receive the blessing of the watches, change the loaves hand beside hand & share the warm bread',
+      badge: '4 Steps · Kohen',
+    },
+    he: {
+      title: 'חילופי משמרות בשבת ולחם הפנים',
+      subtitle: 'קבלת ברכת המשמרות, סידור הלחם בלי רגע ריק, הקטרת הלבונה וחלוקת הלחם החם',
+      badge: '4 שלבים · כהן',
+    },
+  },
+  {
+    id: 'parah_adumah_kohen',
+    en: {
+      title: 'Kohen of the Parah Adumah',
+      subtitle: 'Prepare in Beis HaEven, cross the arched causeway, sprinkle seven times & divide the ashes',
+      badge: '4 Steps · Kohen',
+    },
+    he: {
+      title: 'כהן השורף את הפרה האדומה',
+      subtitle: 'הכנה בלשכת בית האבן, הוצאת הפרה על הקשתות, שבע הזאות כנגד ההיכל וחלוקת האפר',
+      badge: '4 שלבים · כהן',
     },
   },
 ];
