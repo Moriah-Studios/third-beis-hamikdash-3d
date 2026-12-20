@@ -7859,12 +7859,12 @@ function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0
   ] as const) {
     side(mat, back, s, t, lo, hi, []);
     if (front) side(mat, face, -s, t, lo, front, hole);
-    else side(mat, face, -s, t, y0 + tall, y0 + tall + 0.35, tall < 9 ? hole : []);
+    else side(mat, face, -s, t, y0 + tall, y0 + tall + 0.35, tall < 9 ? [{ a: c - 2.7, b: c + 2.7, y0, y1: y0 + high }] : []);
     for (const [a, b] of [[x0, x0 + t], [x1 - t, x1]] as const) k.slab(mat, a, b, lo, hi, z0 + t, z1 - t);
   }
   const jut = (a: number, b: number, lo: number, hi: number, d: number): void =>
     k.slab(wall, a, b, lo, hi, Math.min(face - s * 0.8, face + s * d), Math.max(face - s * 0.8, face + s * d));
-  const jambHigh = Math.min(high, tall);
+  const jambHigh = Math.min(high, top === 'cutaway' ? tall + 0.35 : tall);
   for (const d of signs) jut(c + d * 2.35 - 0.35, c + d * 2.35 + 0.35, y0, y0 + jambHigh, 0.22);
   if (top !== 'cutaway') jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);
   if (top === 'roof') k.slab(m.cedar, x0 - 0.3, x1 + 0.3, y0 + h, y0 + h + 0.8, z0 - 0.3, z1 + 0.3);
@@ -8077,11 +8077,13 @@ function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, s
     box(m.shish, a - 0.08, b + 0.08, floor + high, floor + high + 0.35, -deep - 0.08, deep + 0.08);
   }
   box(m.shish, x0 + t, x1 - t, floor + high, floor + high + 0.35, deep - t - 0.08, deep + 0.08);
-  for (const [a, b] of [[x0 + t, inner - 2], [inner + 2, x1 - t]] as const) box(m.shish, a, b, floor + 3, floor + 3.35, -deep - 0.08, -deep + t + 0.08);
-  for (const [c, d0, d1] of [[inner, -deep - 0.22, -deep + t], [outer, deep - t, deep + 0.22]] as const) {
-    for (const e of signs) box(m.shish, c + e * 2.35 - 0.35, c + e * 2.35 + 0.35, floor, floor + 9, d0, d1);
-    box(m.shish, c - 3, c + 3, floor + 9, floor + 9.7, d0, d1);
-  }
+  // Stop inner coping at the marble jamb outer edges (inner ± 2.7) so jambs sit flush without overlap.
+  for (const [a, b] of [[x0 + t, inner - 2.7], [inner + 2.7, x1 - t]] as const) box(m.shish, a, b, floor + 3, floor + 3.35, -deep - 0.08, -deep + t + 0.08);
+  // Inner cutaway doorway: clamp jambs flush with the 3.35 coping, omit floating lintel, and inset inner face by 0.03 to avoid z-fighting.
+  for (const e of signs) box(m.shish, inner + e * 2.34 - 0.36, inner + e * 2.34 + 0.36, floor, floor + 3.35, -deep - 0.22, -deep + t - 0.03);
+  // Outer full-height doorway: inset inner back face by 0.03 (and reveal/soffit proud by 0.02) to eliminate coplanar z-fighting.
+  for (const e of signs) box(m.shish, outer + e * 2.34 - 0.36, outer + e * 2.34 + 0.36, floor, floor + 9, deep - t + 0.03, deep + 0.22);
+  box(m.shish, outer - 3, outer + 3, floor + 8.98, floor + 9.7, deep - t + 0.03, deep + 0.22);
 
   // The benches: `u` runs along the open side, `d` away from it.
   const centre: V3 = [13, floor, side * line];
@@ -10529,7 +10531,7 @@ function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
   const [half, deep, h, t] = [5.4, 4.8, 7.6, 0.7];
   const [x0, x1, z0, z1] = [x - half, x + half, z - deep, z + deep];
   k.slab(m.limestone, x0, x1, y - 1, y, z0, z1);
-  for (const u of [-4.4, -1.5, 1.5, 4.4]) for (const s of signs) k.slab(m.shish, x + u - 0.35, x + u + 0.35, y - 2.1, y - 1, s < 0 ? z0 + 0.3 : z + 1.8, s < 0 ? z - 1.8 : z1 - 0.3);
+  for (const u of [-4.4, -1.5, 1.5, 4.4]) for (const s of signs) k.slab(m.shish, x + u - 0.35, x + u + 0.35, y - 2.25, y - 1, s < 0 ? z0 + 0.3 : z + 1.8, s < 0 ? z - 1.8 : z1 - 0.3);
   // An arched doorway on the wall in the west, and an arched window over the water to the Azarah.
   const window: Bay = { c: 0.8, r: 1.6, spring: 4.2 };
   const north = new Face(k, [x, y, z0], NORTH);
@@ -10827,7 +10829,7 @@ function sheniChambers(w: Workshop, u: number, ceiling: number, roof: number): v
         const [ya, yb] = span(side, 35, 35 + yWidth);
         k.slab(m.shish, -151, -73, y, y + 0.3, ya, yb);
         if (level < 2) {
-          k.slab(m.cedar, -151, -73, top - 0.35, top, ya, yb);
+          k.slab(m.cedar, -150.2, -73, top - 0.35, top, ya, yb);
         }
         // Thin stone setback posts carrying the galleries.
         for (const px of [-148, -131, -112, -93, -75]) {
@@ -11260,7 +11262,8 @@ function buildSheni(store: Store): BuiltEra {
   // --- Kiyor with the twelve spouts of Ben Katin, and the wheel that lowered it. Yoma 3:10 -----
   const [kx, , kz] = L.kiyor;
   w.exhibit(store.parts('Kano', 'Kiyor', 'Dadim', 'Muchni'), [KIYOR.position[0], 4, KIYOR.position[2]], { at: [kx, court, kz] });
-  w.person('wash-east', [kx + 3.1, court, kz], WEST);
+  // Placed north of the Kiyor (clear of the west-side Muchni wheel and SW zerikah/menachos Kohanim).
+  w.person('wash-east', [kx, court, kz - 3.1], SOUTH);
   w.person('wash-south', [kx, court, kz + 3.1], NORTH);
   w.about('ulam_steps', () => {
     w.variant('sheni-ulam-landings', true, () => ulamFlights(w.kit, m.shish, m.marmora, L.heichalEast, lv.kohanim));
