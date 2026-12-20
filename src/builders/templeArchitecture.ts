@@ -204,7 +204,7 @@ const SHADE: P3 = [0.016, 0.012, 0.008];
 const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved', 'inRelief', 'inSatin']);
 /** Static masonry materials eligible for compile-time baked soffit + floor-junction vertex AO (strictly excludes gold/metal/wood/emissive/paroches/inFloor). */
 const ARCH_AO_MATS: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'shish', 'kachal', 'marmora', 'pave']);
-/** One relief register is half of its tile (gold-cheruvim-relief-v3.webp has two rows). At this size it is 6 amos high. */
+/** One relief register is half of its tile (gold-cheruvim-relief-v4.webp has two rows). At this size it is 6 amos high. */
 const RELIEF_TILE = 12 * AMAH;
 
 function createPalette(library: MaterialLibrary): Palette {
@@ -2172,7 +2172,7 @@ function patina(g: THREE.BufferGeometry, reach: number): void {
 }
 
 /**
- * One Cheruv of gold-cheruvim-relief-v3.webp (Yechezkel 41:18–19: a child's face and a young lion's, between two palms),
+ * One Cheruv of gold-cheruvim-relief-v4.webp (Yechezkel 41:18–19: a child's face and a young lion's, between two palms),
  * as pixels of that 1024 × 1024 picture with y downwards. The window holds the wings and the body, and a narrower
  * cap for the two heads. It stops short of the palm trunks, the fronds and the grape bunches beside the Cheruv.
  */

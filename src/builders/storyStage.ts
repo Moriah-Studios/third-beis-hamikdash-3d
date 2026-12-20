@@ -2058,13 +2058,13 @@ export function createStoryStage(): StoryStageController {
     // =========================================================================
     if (sceneId === 'chanah_approach') {
       // Quiet doorway ambient Kohanim so Elkanah & Chanah's ascent stays uncluttered.
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1');
       // The Shiloh east wall and its gateposts close x -39.8..-36.7 at |z| 4.8..8.2, so the whole party goes through the
       // gate opening in separate lanes (|z| <= 3.5 from x = -35 to -41) and fans out only inside the court.
       place('woman_shiloh', -26, 6, -75, 0, 'walk', {
         label: { en: 'Chanah', he: 'חנה' },
-        via: [[-34, 2.4], [-41.5, 2.4]],
-        walkTo: [-46, 2],
+        via: [[-34, 2.2], [-41.5, 2.2]],
+        walkTo: [-46, 2.2],
         walkDur: 10,
       });
       place('pilgrim_biblical', -24, 9, -75, 0, 'walk', {
@@ -2076,7 +2076,7 @@ export function createStoryStage(): StoryStageController {
       });
       place('pilgrim_biblical', -19, 12, -75, 0, 'walk', { via: [[-34, 0.8], [-41.5, 0.8]], walkTo: [-44.5, 9], walkDur: 10, dress: 'civilian_shiloh' });
       place('woman_shiloh', -21, 14, -75, 0, 'walk', { via: [[-34, -0.8], [-41.5, -0.8]], walkTo: [-44.5, 12], walkDur: 10 });
-      place('kohen_white', -56, -4, -30, 0, 'idle');
+      place('kohen_white', -54, -4.4, -30, 0, 'idle');
       return;
     }
 
@@ -2164,7 +2164,7 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'shlomo_aron') {
       // 4 Kohanim carrying the golden Aron HaBris into the First Temple Heichal toward the Devir!
-      replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'copy: Luchos and Sefer Torah');
+      replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'copy: Luchos and Sefer Torah', 'bread');
       const aronGroup = new THREE.Group();
       aronGroup.add(buildStoryAron(mats, geo));
       // 4 carrying Kohanim offset laterally so the golden Badim poles rest along their inner shoulders rather than piercing torso centers
@@ -2182,7 +2182,9 @@ export function createStoryStage(): StoryStageController {
       aronGroup.rotation.y = Math.PI / 2;
       // Start with both pole ends west of the incense altar and pass through the open Devir doorway.
       const startX = (ERA_LAYOUT.bayis_rishon.incenseX - 5) * AMAH;
-      const endX = (ARON.position[0] + 1.5) * AMAH;
+      // The leading bearers (1.48 m ahead of the Aron's centre) stop at x = -112.4 amos, east of the Paroches at -113.3,
+      // instead of walking through the curtain.
+      const endX = -112.4 * AMAH + 1.48;
       aronGroup.position.set(startX, 0.08 * AMAH, 0);
       group.add(aronGroup);
       labels.push({
@@ -2236,11 +2238,12 @@ export function createStoryStage(): StoryStageController {
         fixedY: kingY,
       });
       // The pilgrims stand on the flat court, clear of the stepped solids (tops 1.4–1.5) near x 18–20.
-      for (const [ex, ez] of [[24, -13], [24, -8.4], [20, -2.8], [24, 2.8], [20, 6], [24, 12]] as const) {
+      for (const [ex, ez] of [[24, -13], [22.8, -8.4], [20, -2.8], [24, 2.8], [20, 6], [24, 12]] as const) {
         place('pilgrim_biblical', ex, ez, -40, 0, 'daven');
       }
-      place('kohen_white', -2, 12, -40, 0, 'idle', { fixedY: 0.06 });
-      place('kohen_white', -2, -12, -40, 0, 'idle', { fixedY: 0.06 });
+      // Stand east of the 28-amah altar (x -27..+1), not against its eastern face.
+      place('kohen_white', 3.4, 12, -40, 0, 'idle', { fixedY: 0.06 });
+      place('kohen_white', 3.4, -12, -40, 0, 'idle', { fixedY: 0.06 });
       return;
     }
 
@@ -2741,7 +2744,7 @@ export function createStoryStage(): StoryStageController {
 
       // Levitical choir with harps & silver trumpets flanking the entry. The side chambers of Pinchas HaMalbish and
       // Osei Chavitin fill x 17–25 at |z| 13–25 (`templeEras.ts`), so the singers stand in the open court, |z| <= 11.5.
-      const choirSpots: readonly [number, number][] = [[19, -6.5], [17, -9], [15.5, -11.5], [19, 6.5], [17, 9], [15.5, 11.5]];
+      const choirSpots: readonly [number, number][] = [[18.8, -5.2], [17, -9], [15.5, -11.5], [18.8, 5.2], [17, 9], [15.5, 11.5]];
       for (let i = 0; i < choirSpots.length; i++) {
         const [lx, lz] = choirSpots[i]!;
         const lev = place('levi_choir', lx, lz, 20, 2, i % 2 === 0 ? 'play_harp' : 'blow_trumpet', {
@@ -3666,19 +3669,19 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 1.35,
       });
 
-      place('king_shlomo', 0.2, 7.6, 4.5, 8.6, 'speak_joy', {
+      place('king_shlomo', 2.9, 6.9, 4.5, 8.6, 'speak_joy', {
         label: { en: 'King Yoash Overseeing Temple Repairs', he: 'המלך יואש מפקח על בדק הבית' },
         fixedY: 0,
       });
-      place('kohen_white', 1.8, 6.2, 2.0, 8.2, 'idle', {
+      place('kohen_white', 2.2, 5.0, 2.0, 8.2, 'idle', {
         label: { en: 'Doorway-Keeping Kohanim', he: 'הכהנים שומרי הסף' },
         fixedY: 0,
       });
 
       // Joyful Judah pilgrims walking up to drop silver coins into the bored chest
       place('pilgrim_biblical', 4.6, 9.2, 2.0, 8.2, 'tenufah', { fixedY: 0 });
-      place('pilgrim_biblical', 7.4, 10.6, 2.0, 8.2, 'walk', { walkTo: [4.2, 9.6], walkDur: 9, fixedY: 0 });
-      place('pilgrim_biblical', 9.8, 12.2, 2.0, 8.2, 'walk', { walkTo: [6.4, 10.8], walkDur: 10, fixedY: 0 });
+      place('pilgrim_biblical', 7.4, 10.6, 2.0, 8.2, 'walk', { walkTo: [5.9, 9.7], walkDur: 9, fixedY: 0 });
+      place('pilgrim_biblical', 9.8, 12.2, 2.0, 8.2, 'walk', { walkTo: [7.4, 11.4], walkDur: 10, fixedY: 0 });
       place('pilgrim_biblical', 6.2, 13.0, 2.0, 8.2, 'cheer', { fixedY: 0 });
       return;
     }
@@ -3844,6 +3847,8 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shohevah_steps') {
+      // The ambient Levi'im of the Herodian Ezras Nashim steps stand on the same treads as this scene's choir; hide them.
+      replaceExhibits('Bayis Sheni', 'music--1-0', 'music--1-1', 'music--1-2', 'music-1-0', 'music-1-1', 'music-1-2');
       // Levitical orchestra on the 15 semicircular steps (Shir HaMa'alos) descending from Nikanor Gate
       // The half-circle is centred on the Nikanor gate sill (x = 28, ezrasNashim floor 6) with its outer step at radius
       // 13.05; each half-amah step rises toward the gate (`nikanorSteps` in flythrough.ts, Middos 2:5).
@@ -3932,9 +3937,9 @@ export function createStoryStage(): StoryStageController {
         label: { en: 'Chashmonaim Kohanim Purifying the Azarah', he: 'כהני החשמונאים מטהרים את העזרה' },
         fixedY: 16.04,
       });
-      place('kohen_white', -23.8, -33.2, -25.5, -31.8, 'tenufah', { fixedY: 16.04 });
+      place('kohen_white', -23.8, -31.0, -25.5, -31.8, 'tenufah', { fixedY: 16.04 });
       place('kohen_white', -27.4, -30.0, -25.5, -31.8, 'tenufah', { fixedY: 16.04 });
-      place('kohen_white', -19.0, -28.0, -25.5, -31.8, 'walk', { walkTo: [-23.2, -30.5], walkDur: 9, fixedY: 16.04 });
+      place('kohen_white', -19.0, -28.0, -25.5, -31.8, 'walk', { walkTo: [-20.5, -29.5], walkDur: 9, fixedY: 16.04 });
       return;
     }
 

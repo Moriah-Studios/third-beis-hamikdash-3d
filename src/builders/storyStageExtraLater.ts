@@ -1027,9 +1027,10 @@ function nikanorHoist(stage: Staging): void {
 }
 
 function nikanorSages(stage: Staging): void {
+  stage.host.replaceFixed?.('Bayis Sheni', 'silver--1', 'silver-1');
   const floor = SHENI.levels.yisrael + 0.04;
   // Spread the sages slightly east of the narrow bronze door jamb threshold so their faces read clearly past the open leaves.
-  for (const [x, z, aimX, aimZ] of [[19.2, -3.2, 24.5, -1.6], [20.8, 1.4, 26.0, 2.2], [19.0, 5.2, 24.0, 1.8], [18.8, -6.2, 23.8, -2.6]]) {
+  for (const [x, z, aimX, aimZ] of [[19.2, -3.2, 24.5, -1.6], [20.8, 1.4, 26.0, 2.2], [19.0, 5.2, 24.0, 1.8], [18.8, -5.2, 23.8, -2.6]]) {
     stage.actor('tanna_sage', [x, floor, z], [aimX, aimZ], 'speak_joy');
   }
   // A second pair is framed by the gilded southern gate on the higher court floor.
@@ -1038,7 +1039,12 @@ function nikanorSages(stage: Staging): void {
   doorGleam(stage, undefined, SHENI.nashim.x0, NIKANOR_SILL);
 }
 
+function hideStepMusicians(stage: Staging): void {
+  stage.host.replaceFixed?.('Bayis Sheni', 'music--1-0', 'music--1-1', 'music--1-2', 'music-1-0', 'music-1-1', 'music-1-2');
+}
+
 function nikanorGleam(stage: Staging): void {
+  hideStepMusicians(stage);
   doorGleam(stage, undefined, SHENI.nashim.x0, NIKANOR_SILL);
   musicOnSteps(stage, 'levi_choir', true);
 }
@@ -1047,21 +1053,24 @@ function gazisAscent(stage: Staging): void {
   // The first court meets outside the Soreg. The second meets on the Azarah
   // side of Nikanor, north of the axial aisle and east of the Duchan.
   for (const [x, y, z, spacing] of [[211, PAVEMENT, -25, 2.4], [19.8, SHENI.levels.yisrael + 0.04, -9.3, 1.8]]) {
+    // Leave room at the Pinchas wall and the outer court entrance.
+    const seats: Record<number, [number, number]> = x === 211
+      ? { 14: [213.45, -28.5] }
+      : { 7: [19.65, -11.85], 19: [18.91, -12], 20: [18.2, -11.15] };
     const court = Array.from({ length: 23 }, (_, i) => {
       const a = 0.15 + ((i % 12) / 11) * 2.84;
       const r = (i < 12 ? 1.9 : 2.85) * spacing;
-      const px = x + Math.cos(a) * r * 0.46;
-      const pz = z - Math.sin(a) * r;
+      const [px, pz] = seats[i] ?? [x + Math.cos(a) * r * 0.46, z - Math.sin(a) * r];
       return { at: [px, y, pz] as Vec3, yaw: facing(px, pz, x, z + 1), width: 0.9 };
     });
     crowd(stage, 'elder', court, true);
   }
-  const scholar = stage.actor('tanna_sage', [220, PAVEMENT, -22], [201, -22], 'idle',
+  const scholar = stage.actor('tanna_sage', [221, PAVEMENT, -22], [201, -22], 'idle',
     { en: 'Visiting scholar', he: 'תלמיד חכם הבא לבקר' });
   // Breathing room for three views of the pilgrimage. Covered travel between
   // the courts is represented by a brief exit and re-entry of the scholar.
   const routes: readonly (readonly [Vec3, Vec3])[] = [
-    [[220, PAVEMENT, -22], [201, PAVEMENT, -22]],
+    [[221, PAVEMENT, -22], [201, PAVEMENT, -22]],
     [[21.8, SHENI.levels.yisrael + 0.04, -3], [15.5, SHENI.levels.yisrael + 0.04, -3]],
     // South through Ezras Yisrael, to the foot of the steps before the door of HaGazis.
     [[15.2, SHENI.levels.yisrael + 0.04, 34], [15.2, SHENI.levels.yisrael + 0.04, GAZIS_Z - 13.7]],
@@ -1714,6 +1723,7 @@ function hakhelBrother(stage: Staging): void {
 }
 
 function hakhelTrumpets(stage: Staging): void {
+  stage.host.replaceFixed?.('Bayis Sheni', 'music--1-0', 'music--1-1', 'music--1-2', 'music-1-0', 'music-1-1', 'music-1-2');
   hakhelDais(stage);
   hakhelAudience(stage, false, true);
   stage.actor('king_agrippas', [BIMAH_X, NASHIM_FLOOR + BIMAH_HEIGHT, 0], [SHENI.nashim.x0, 0], 'speak_joy',
@@ -2197,7 +2207,7 @@ function tevesYirmiyahuTeshuvah(stage: Staging): void {
 
   const gateBraziers: { at: Vec3; radius: number }[] = [];
   for (const bz of [-9.8, 9.8]) {
-    stage.put(watchBrazier(true), [90.2, 0.03, bz]);
+    stage.put(watchBrazier(true), [92, 0.03, bz]);
     gateBraziers.push({ at: [90.2, 2.35, bz], radius: 2.8 });
   }
   embers(stage, gateBraziers);
@@ -2271,18 +2281,18 @@ function basin(finish: Finish, filled?: Finish): THREE.Group {
 }
 
 function tevesTamidEndures(stage: Staging): void {
-  // Kevesh of the bronze altar: z 40 at the paving to z 10 at the top, 10.1 amos high, x ∈ [ax - 4, ax + 4].
-  // Permanent `bayis_rishon` ramp Kohanim stand at ax ± 1.7 (z = 16, 24, 33); offset laterally to ±3.0 and stay higher on the slope.
+  // Kevesh of Shlomo's 28 × 28 stepped stone altar: z 44 at the paving to z 14 at the top, 9.05 amos high, x ∈ [ax - 5, ax + 5].
+  // Permanent `bayis_rishon` ramp Kohanim stand at ax ± 1.7; offset laterally to ±3.4 and stay clear on the slope.
   const [ax] = ERA_LAYOUT.bayis_rishon.altar;
-  const ramp = (_: number, z: number) => THREE.MathUtils.clamp((40 - z) / 3, 0.06, 10.1);
-  [[-3.0, 29, 14.5], [3.0, 31, 17.5]].forEach(([dx, from, to], i) => {
+  const ramp = (_: number, z: number) => THREE.MathUtils.clamp((9.05 * (44 - z)) / 30, 0.06, 9.05);
+  [[-3.4, 33, 18.5], [3.4, 35, 21.5]].forEach(([dx, from, to], i) => {
     const kohen = stage.walk('kohen_white', [ax + dx!, ramp(0, from!), from!], [ax + dx!, ramp(0, to!), to!], 12, ramp,
       !i ? { en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' } : undefined,
       !i ? 1.65 : undefined);
     carryWood(stage, kohen);
   });
   for (const [x, z, action] of [[ax + 7.2, 7.4, 'tenufah'], [ax - 7, 7.6, 'idle']] as const) {
-    stage.actor('kohen_white', [x, 10.1, z], [ax, 2], action);
+    stage.actor('kohen_white', [x, 9.05, z], [ax, 2], action);
   }
   // Silver-bowl Kohanim positioned cleanly in the midground, clear of the permanent silver Kohanim at [13, ±7] and Story card.
   for (const [x, z] of [[5.5, 11], [8.5, 13.5], [11.5, 10]] as const) {
@@ -2722,7 +2732,7 @@ function tammuzWallBreach(stage: Staging): void {
   });
   for (let i = 0; i < 12; i++) {
     const x = 16 + i * 5.6;
-    const def = stage.actor(i % 4 === 1 ? 'tanna_sage' : 'pilgrim_herodian', [x, PAVEMENT, -436 + (i % 2) * 5], [58, -560], i % 4 === 1 ? 'daven' : 'idle');
+    const def = stage.actor(i % 4 === 1 ? 'tanna_sage' : 'pilgrim_herodian', [x, -0.48, -436 + (i % 2) * 5], [58, -560], i % 4 === 1 ? 'daven' : 'idle');
     if (i % 4 !== 1) tintActorGarment(stage, def, DEFENDER_TUNICS[(i + 3) % DEFENDER_TUNICS.length]!);
   }
 }
@@ -2882,7 +2892,7 @@ const kotelStreet = (u: number, d: number): Vec3 => {
   // The paving climbs 0.54 amah every four amos north of u = -38. The kerbed walk beside the wall is 0.4 higher.
   const course = -244 + Math.floor((u + 244) / 2) * 2;
   const y = -63 + Math.ceil((-38 - course) / 4) * 0.54 + (d < 8.8 ? 0.4 : 0);
-  return [x + u * Math.cos(yaw) + d * Math.sin(yaw), y, z - u * Math.sin(yaw) + d * Math.cos(yaw)];
+  return [x + u * Math.cos(yaw) + d * Math.sin(yaw), d < 8.8 ? Math.max(y, -43.15) : y, z - u * Math.sin(yaw) + d * Math.cos(yaw)];
 };
 
 function makeHerodianRubbleTextures(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } | null {
@@ -3260,6 +3270,7 @@ function firePan(): THREE.Group {
 }
 
 function gedalyahEzraAltar(stage: Staging): void {
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', 'ramp-0', 'ramp-1', 'ramp-2');
   const { altar: [ax], altarTopY, levels } = ERA_LAYOUT.bayis_sheni_ezra;
   const base = levels.kohanim;
   const floor = base + 0.04;
@@ -3704,7 +3715,7 @@ function hillelProofs(stage: Staging) {
   for (const s of SIGNS) {
     for (let i = 0; i < 3; i++) {
       elder(stage, [19.5 + 0.75 * i * i, YISRAEL_FLOOR, s * (3 + 2.4 * i)], [20.5, 0], i ? undefined : beseira);
-      stage.actor('kohen_white', [12, AZARAH_FLOOR, s * (1 + 2.5 * i)], [20.5, 0], 'idle');
+      stage.actor('kohen_white', [9.5, AZARAH_FLOOR, s * (1 + 2.5 * i)], [20.5, 0], 'idle');
     }
   }
 }
@@ -3730,13 +3741,14 @@ function hillelFleece(stage: Staging) {
 }
 
 function hillelNasi(stage: Staging) {
+  stage.host.replaceFixed?.('Bayis Sheni', 'entry--1', 'entry-1');
   elder(stage, [22, YISRAEL_FLOOR, 0], [26, 0], { en: 'Hillel the Nasi', he: 'הלל הנשיא' });
-  trumpetPair(stage, SIGNS.map(s => [25, YISRAEL_FLOOR, s * 5.5]), [32, 0]);
+  trumpetPair(stage, SIGNS.map(s => [22, YISRAEL_FLOOR, s * 4]), [32, 0]);
   for (const s of SIGNS) {
     elder(stage, [22, YISRAEL_FLOOR, s * 3.2], [22, 0], beseira);
     const bowl = basin(s < 0 ? 'gold' : 'silver');
     for (let i = -4; i <= 4; i++) {
-      const priest = stage.actor('kohen_white', [13 + s, AZARAH_FLOOR, 2.4 * i], [13 + s, s * 14], 'idle');
+      const priest = stage.actor('kohen_white', [8.5 + s, AZARAH_FLOOR, 2.4 * i], [8.5 + s, s * 14], 'idle');
       offerBeforeHim(stage, priest);
       stage.grip(bowl.clone(), priest.torso).position.set(0, 0.37, 0.49);
     }
@@ -3765,7 +3777,7 @@ function kamtzaCalf(stage: Staging) {
   });
   stage.put(group, [11.0, AZARAH_FLOOR, -18], 1.32);
   stage.animate(t => { head.rotation.x = 0.12 + 0.08 * Math.sin(t); });
-  for (const [x, z] of [[13.0, -18], [11.0, -15.6], [9.2, -19.5]]) {
+  for (const [x, z] of [[8.6, -16.4], [11.0, -15.6], [9.2, -19.5]]) {
     const priest = stage.actor('kohen_white', [x, AZARAH_FLOOR, z], [11.0, -18], 'idle',
       { en: 'Inspecting Kohanim', he: 'כהנים בודקי מומין' });
     poseRoyalStillness(stage, priest, 0.26);
@@ -3782,7 +3794,7 @@ function kamtzaDebate(stage: Staging) {
       const sage = elder(stage, [20.5 + s * (2.5 - 0.29 * i * i), YISRAEL_FLOOR, 50 + 2 * i], [20.5, 50], undefined, i === s);
       stage.animate(t => { sage.head.rotation.y = 0.15 * Math.sin(0.8 * t + i + s); });
     }
-    stage.actor('kohen_white', [13, AZARAH_FLOOR, 50 + s * 2], [20.5, 50], 'idle');
+    stage.actor('kohen_white', [15, YISRAEL_FLOOR, 50 + s * 2], [20.5, 50], 'idle');
   }
 }
 
@@ -3850,9 +3862,9 @@ function dirSorting(stage: Staging) {
     stool.box('cedar', [0.07, 0.44, 0.34], [s * 0.25, 0.22, 0]);
   }
   stool.box('cedar', [0.5, 0.06, 0.055], [0, 0.18, 0]);
-  stage.put(stool.finish('Low sorting bench'), [143, NASHIM_FLOOR, -36.5]);
-  for (const [x, z] of [[143, -36.5], [137, -34.5], [149, -35]]) {
-    const seated = x === 143;
+  stage.put(stool.finish('Low sorting bench'), [144.2, NASHIM_FLOOR, -36]);
+  for (const [x, z] of [[144.2, -36], [137, -34.5], [149, -35]]) {
+    const seated = x === 144.2;
     const priest = stage.actor('kohen_white', [x, NASHIM_FLOOR, z], [143, -39.5], seated ? 'seated_watch' : 'idle',
       seated ? { en: 'Kohen Sorting Wood', he: 'כהן בודק עצים' } : undefined, 1.62);
     const p = new PropModel();
@@ -3911,7 +3923,7 @@ function dirTile(stage: Staging, moment: 'inspect' | 'turn' | 'memory') {
     return;
   }
   const turn = moment === 'turn';
-  const priest = stage.actor('kohen_white', turn ? [142.2, NASHIM_FLOOR, -36.6] : [141.6, NASHIM_FLOOR, -36.4],
+  const priest = stage.actor('kohen_white', turn ? [141.95, NASHIM_FLOOR, -35.5] : [141.6, NASHIM_FLOOR, -36.4],
     [143.2, -37.2], 'idle');
   const yaw = priest.root.rotation.y;
   if (turn) stage.actor('kohen_white', [148.5, NASHIM_FLOOR, -34.5], [142.2, -36.6], 'idle',
@@ -4497,6 +4509,7 @@ function hillelHeartFeet(stage: Staging): void {
 type LeviteTool = 'harp' | 'flute' | 'cymbals';
 
 function hillelLeviteSongs(stage: Staging): void {
+  hideStepMusicians(stage);
   const flames = shoevahLamps(stage);
   const gateX = SHENI.nashim.x0;
   const tools: readonly LeviteTool[] = ['harp', 'flute', 'cymbals'];
@@ -4548,7 +4561,7 @@ const SANCTUARY_FLOOR = SHENI.levels.ulam + 0.08;
 function bavaDebate(stage: Staging) {
   elder(stage, [20, YISRAEL_FLOOR, -2], [20, 4], hillel, true);
   for (const s of SIGNS) for (let i = -2; i <= 2; i++) {
-    const sage = elder(stage, [21 + 1.5 * i, YISRAEL_FLOOR, s * (7 - 0.68 * i * i)], [21, -s * 5],
+    const sage = elder(stage, [i === 2 ? 22.6 : 21 + 1.5 * i, YISRAEL_FLOOR, s * (i === 2 ? 3.4 : 7 - 0.68 * i * i)], [21, -s * 5],
       i ? undefined : s < 0 ? { en: 'Beis Shammai', he: 'בית שמאי' } : { en: 'Beis Hillel', he: 'בית הלל' }, true);
     stage.animate(t => {
       const beat = Math.sin(t * 2.3 + i + s);
@@ -4632,11 +4645,11 @@ function bavaSimchah(stage: Staging) {
   elder(stage, [56, NASHIM_FLOOR, -2], [56, 2], bava, true);
   elder(stage, [56, NASHIM_FLOOR, 2], [56, -2], hillel);
   for (const s of SIGNS) for (let i = 0; i < 4; i++) {
-    const at: Vec3 = [53 + 4 * i, NASHIM_FLOOR, s * (8 - 0.45 * i * i)];
+    const at: Vec3 = i === 1 ? [56.7, NASHIM_FLOOR, s * 6.85] : [53 + 4 * i, NASHIM_FLOOR, s * (8 - 0.45 * i * i)];
     if (i % 2) elder(stage, at, [56, 0], undefined, true);
     else stage.actor('pilgrim_herodian', at, [56, 0], 'cheer');
   }
-  trumpetPair(stage, [-4, -1.4, 1.4, 4].map(z => [SHENI.nashim.x0, NIKANOR_SILL, z]), [56, 0]);
+  trumpetPair(stage, [[26.4, NIKANOR_SILL, 3.2], [25.85, NIKANOR_SILL, -4.05]], [56, 0]);
   radiance(stage, [52, 10, 0], 9, 4, 0.14);
 }
 
@@ -4857,7 +4870,7 @@ function torahRebuilds(stage: Staging) {
 }
 
 // Terumas Hadeshen (Yoma 2:1–2). Follow the actual Z of each walker, including at rest.
-const keveshHeight = (_x: number, z: number) => lerp(16.04, 24.8, (48 - z) / 32);
+const keveshHeight = (_x: number, z: number) => lerp(AZARAH_FLOOR, 24.83, THREE.MathUtils.clamp((46.25 - z) / 31.85, 0, 1));
 const memunehLabel = { en: 'The Memuneh', he: 'הממונה על הפייסות' };
 
 function payisAscent(stage: Staging, race: boolean) {
@@ -5017,8 +5030,8 @@ function handReach(rig: DetailedHumanRig, left = false) {
 function heleneSunriseFlash(stage: Staging) {
   nivreshes(stage, 'flash');
   for (const s of SIGNS) for (let i = 0; i < 4; i++) {
-    const z = s * (21 + i % 2 * 3);
-    const viewer = stage.actor(i % 2 ? 'pilgrim_herodian' : 'kohen_white', [-24 + 4.6 * i, AZARAH_FLOOR, z], [30, z], 'idle');
+    const [x, z] = s > 0 && i > 0 ? [[5.5, 0], [5.5, 6], [8, 3]][i - 1]! : [-24 + 4.6 * i, s * (21 + i % 2 * 3)];
+    const viewer = stage.actor(i % 2 ? 'pilgrim_herodian' : 'kohen_white', [x, AZARAH_FLOOR, z], [30, z], 'idle');
     const reach = handReach(viewer);
     stage.animate((_, time) => {
       const lift = ease((time - 0.12 * i) / 1.3);
@@ -5069,15 +5082,21 @@ function heleneRememberedGood(stage: Staging) {
   for (const s of SIGNS) {
     stage.host.place('pilgrim_herodian', 60, s * 2, -51, 0, 'idle', { fixedY: NASHIM_FLOOR, dress: 'woman_sheni' });
     stage.actor('pilgrim_herodian', [61, NASHIM_FLOOR, s * 4], [-51, 0], 'idle');
-    for (let i = 0; i < 3; i++) {
-      stage.walk('kohen_white', [-8 - i * 4, AZARAH_FLOOR, s * 22], [-19 - i * 4, AZARAH_FLOOR, s * 22], 11);
-    }
+  }
+  for (let i = 0; i < 3; i++) {
+    stage.walk('kohen_white', [-8 - i * 4, AZARAH_FLOOR, -22], [-19 - i * 4, AZARAH_FLOOR, -22], 11);
   }
 }
 
 // Ben Katin (Yoma 3:10). The permanent exhibit already supplies the twelve bronze outlets.
+function hideSheniMuchni(stage: Staging) {
+  // The scene-wide Muchni lookup finds the original in Keilim before the Sheni exhibit.
+  stage.host.replaceFixed?.('copy: Kano', 'Muchni');
+}
+
 function katinTwelveSpigots(stage: Staging) {
-  stage.host.hideByName?.('Muchni');
+  hideSheniMuchni(stage);
+  stage.host.replaceFixed?.('Bayis Sheni', 'wash-south', 'wash-east');
   const drops = stage.put(new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.013),
     new THREE.MeshBasicMaterial({ color: 0xbceaff, transparent: true, opacity: 0.76, depthWrite: false }), 96),
     [-35, AZARAH_FLOOR, 16.5]);
@@ -5107,7 +5126,7 @@ function katinTwelveSpigots(stage: Staging) {
 }
 
 function katinLinahProblem(stage: Staging) {
-  stage.host.hideByName?.('Muchni');
+  hideSheniMuchni(stage);
   const ben = stage.host.place('kohen_white', -31, 15, -29, 16, 'idle',
     { fixedY: AZARAH_FLOOR, elder: true, label: { en: 'Ben Katin', he: 'בן קטין' } });
   const p = new PropModel();
@@ -5130,7 +5149,7 @@ function katinLinahProblem(stage: Staging) {
 }
 
 function katinMuchni(stage: Staging, raise: boolean) {
-  stage.host.hideByName?.('Muchni');
+  hideSheniMuchni(stage);
   const at: Vec3 = [-35, AZARAH_FLOOR, 22.8];
   const p = new PropModel();
   const axle = 1.25;
@@ -5192,8 +5211,8 @@ function katinMuchni(stage: Staging, raise: boolean) {
     });
   }
   if (!raise) return;
-  for (let i = 0; i < 8; i++) {
-    stage.actor('kohen_white', [-41 + i * 1.75, AZARAH_FLOOR, 26.4 + i % 2], [-35, 22.8], 'idle');
+  for (const [x, z] of [[-41, 26], [-39.25, 27], [-37.5, 26], [-35.75, 27], [-34, 26], [-32.6, 25.2], [-30.4, 26.1]]) {
+    stage.actor('kohen_white', [x, AZARAH_FLOOR, z], [-35, 22.8], 'idle');
   }
   radiance(stage, [-35, AZARAH_FLOOR + 1.45, 22.8], 1.2, 0.68, 0.38);
   const spray = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.012), new THREE.MeshBasicMaterial({ color: 0xe4faff }), 24);
@@ -5341,12 +5360,12 @@ function bakery(stage: Staging, wages: boolean) {
   for (const s of SIGNS) table.box('stone', [.15, .86, .72], [s * .61, .43, 0]);
   table.box('marble', [1.75, .1, .88], [0, .91, 0]);
   for (let i = -1; i <= 1; i++) for (const s of SIGNS) showbread(table, i * .55, .96, s * .2);
-  stage.put(table.finish('Six loaves of Lechem HaPanim'), [12, AZARAH_FLOOR, 44]);
+  stage.put(table.finish('Six loaves of Lechem HaPanim'), [9.4, AZARAH_FLOOR, 43.2]);
   if (!wages) {
     const baker = stage.actor('kohen_white', [7.5, AZARAH_FLOOR, 47.95], [7.5, 44], 'idle');
     const reach = handReach(baker);
     stage.animate(t => { reach(-.24, .22 + .025 * Math.sin(t), .22); });
-    const inspector = stage.actor('kohen_white', [12, AZARAH_FLOOR, 45.9], [12, 44], 'idle');
+    const inspector = stage.actor('kohen_white', [9.4, AZARAH_FLOOR, 46.6], [9.4, 43.2], 'idle');
     const loaf = new PropModel();
     showbread(loaf, .15, 0, 0);
     const lift = handReach(inspector);
@@ -5357,8 +5376,8 @@ function bakery(stage: Staging, wages: boolean) {
       inspector.head.rotation.x = .29;
     });
     carry(stage, inspector, loaf.finish('Unbroken loaf'));
-    radiance(stage, [12, AZARAH_FLOOR + 2.55, 45.1], .85, .48, .25);
-    stage.actor('kohen_white', [14.3, AZARAH_FLOOR, 45.4], [12, 45], 'idle');
+    radiance(stage, [9.4, AZARAH_FLOOR + 2.55, 45.8], .85, .48, .25);
+    stage.actor('kohen_white', [9.4, AZARAH_FLOOR, 45.4], [9.4, 43.2], 'idle');
     return;
   }
   const stand = new PropModel();
@@ -5391,7 +5410,7 @@ function bakery(stage: Staging, wages: boolean) {
 }
 
 function avtinasChamber(stage: Staging) {
-  const measurer = stage.actor('kohen_white', [-20.8, 37.3, 65.2], [-20.8, 63.5], 'idle');
+  const measurer = stage.actor('kohen_white', [-21.25, 37.3, 65.4], [-20.8, 63.5], 'idle');
   const grinder = stage.actor('kohen_white', [-17.4, 37.3, 65.2], [-17.4, 63.5], 'idle');
   const scoop = new PropModel();
   scoop.rod('bronze', [0, 0, 0], [0, 0, .18], .014);
@@ -5793,9 +5812,9 @@ function omerSieves(stage: Staging) {
   bowl.position.set(2.11, .82, .12);
   bowl.scale.setScalar(1.6);
   table.add(avuv, bowl);
-  stage.put(table, [-22, AZARAH_FLOOR, 34]);
+  stage.put(table, [-34, AZARAH_FLOOR, 34]);
   for (const i of [-1, 0, 1]) {
-    const x = -22 + 3 * i;
+    const x = -34 + 3 * i;
     const man = stage.actor('kohen_white', [x, AZARAH_FLOOR, 32.55], [x, 34], 'idle');
     const sift = offeringGrip(stage, man, sieve.clone(), .16);
     stage.animate(t => sift(.068 * Math.sin(t * 5 + i), .32, .48));
@@ -5838,7 +5857,7 @@ function omerWave(stage: Staging, bread: boolean) {
   });
   radiance(stage, [x, AZARAH_FLOOR + 2.9, z - 1], 1.3, .9, .26);
   for (let i = 0; i < (bread ? 4 : 3); i++)
-    stage.actor('kohen_white', [x + (i - (bread ? 1.5 : 1)) * 1.95, AZARAH_FLOOR, z + 2.8], [x, z], bread ? 'cheer' : 'idle');
+    stage.actor('kohen_white', !bread && i === 2 ? [-26.75, AZARAH_FLOOR, 27.1] : [x + (i - (bread ? 1.5 : 1)) * 1.95, AZARAH_FLOOR, z + 2.8], [x, z], bread ? 'cheer' : 'idle');
 }
 
 function blessingRain(stage: Staging, courtyard: boolean) {
@@ -5913,7 +5932,7 @@ function spaciousBowing(stage: Staging) {
 
 function spotlessTables(stage: Staging) {
   for (const s of SIGNS) {
-    const x = 2 + s * 2;
+    const x = 5.5 + s * 2;
     const p = new PropModel();
     p.box('marble', [1.54, .12, .74], [0, .85, 0]);
     for (const k of SIGNS) {
@@ -5924,8 +5943,8 @@ function spotlessTables(stage: Staging) {
     }
     stage.put(p.finish('Marble inspection table'), [x, AZARAH_FLOOR, -36]);
   }
-  westernSun(stage, [2, AZARAH_FLOOR, -36], 7);
-  movingInstances(stage, [2, AZARAH_FLOOR, -36], 'Sunlit motes', 95, new THREE.OctahedronGeometry(.009),
+  westernSun(stage, [5.5, AZARAH_FLOOR, -36], 7);
+  movingInstances(stage, [5.5, AZARAH_FLOOR, -36], 'Sunlit motes', 95, new THREE.OctahedronGeometry(.009),
     airTint(0xfff2ba, .67), (p, i, t) => p.position.set(6 * ((i * .618 + t * .025) % 1 - .5),
       1.5 + Math.sin(i * 2 + .35 * t), 2 * Math.cos(i + t * .13)));
 }
@@ -6024,7 +6043,7 @@ function stoneCouncil(stage: Staging) {
   stage.put(stones.finish('Dismantled altar stones on linen'), [-30, AZARAH_FLOOR, -36]);
   for (let i = 0; i < 6; i++) {
     const a = i * TAU / 6;
-    const at: Vec3 = [-30 + 3.5 * Math.cos(a), AZARAH_FLOOR, -36 + 3 * Math.sin(a)];
+    const at: Vec3 = i === 1 ? [-27.85, AZARAH_FLOOR, -32.8] : [-30 + 3.5 * Math.cos(a), AZARAH_FLOOR, -36 + 3 * Math.sin(a)];
     const man = stage.actor('kohen_white', at, [-30, -36], 'idle');
     stage.animate(t => {
       const speak = Math.max(0, Math.cos(t * .56 - a)) ** 8;
@@ -6087,7 +6106,7 @@ function wholeStones(stage: Staging) {
   const rod = ruler.finish('Wooden measuring rod');
   for (let i = 0; i < 5; i++) {
     const a = TAU * i / 5;
-    const man = stage.actor('kohen_white', [6 + 4 * Math.cos(a), AZARAH_FLOOR, 20 + 2.65 * Math.sin(a)], [6, 20], 'idle');
+    const man = stage.actor('kohen_white', [i === 0 ? 8.6 : 6 + 4 * Math.cos(a), AZARAH_FLOOR, 20 + 2.65 * Math.sin(a)], [6, 20], 'idle');
     carry(stage, man, rod.clone());
     stage.animate(t => { man.head.rotation.x = .55; man.rightArm.rotation.x = -.63 + .17 * Math.sin(t + i); });
   }
@@ -6112,7 +6131,7 @@ function whitewashTamid(stage: Staging) {
     });
   }
   radiance(stage, [3.2, AZARAH_FLOOR + 1.8, 14], 2.2, 2, .25);
-  trumpetPair(stage, Array.from({ length: 6 }, (_, i): Vec3 => [6 + i % 3 * 2, AZARAH_FLOOR, 18 + Math.floor(i / 3) * 2.5]), [-13, 0]);
+  trumpetPair(stage, Array.from({ length: 6 }, (_, i): Vec3 => [6 + i % 3 * 1.3, AZARAH_FLOOR, 18 + Math.floor(i / 3) * 2.5]), [-13, 0]);
 }
 
 // Wave 12 — scene anchors use amos, hand props and display details use metres.
@@ -6154,8 +6173,11 @@ function carryVessel(stage: Staging, palm: THREE.Object3D, kind: 'olive' | 'log'
 }
 
 function metzoraChamberExit(stage: Staging) {
-  const man = stage.walk('pilgrim_herodian', [56, NASHIM_FLOOR, -34], [52, NASHIM_FLOOR, -30], 7, undefined, healedCitizen);
+  const man = stage.walk('pilgrim_herodian', [56, NASHIM_FLOOR, -26.2], [52, NASHIM_FLOOR, -25], 7, undefined, healedCitizen);
   stage.animate(() => {
+    // Curve out into the court around the guide at (54.5, -25.6).
+    const progress = THREE.MathUtils.clamp((56 - man.root.position.x / AMAH) / 4, 0, 1);
+    man.root.position.z = AMAH * (lerp(-26.2, -25, progress) + 1.65 * Math.sin(Math.PI * progress));
     man.leftArm.rotation.set(-.38, 0, .18);
     man.rightArm.rotation.set(-.38, 0, -.18);
     man.leftForearm.rotation.x = man.rightForearm.rotation.x = -1.14;
@@ -6163,23 +6185,22 @@ function metzoraChamberExit(stage: Staging) {
   carryVessel(stage, man.handHold, 'olive');
   carryVessel(stage, leftPalm(man), 'olive');
   for (const s of SIGNS) {
-    const guide = elder(stage, [53 + s * 1.5, NASHIM_FLOOR, -31 + s * 1.5], [30, 0], undefined, true);
+    const guide = elder(stage, s > 0 ? [54.5, NASHIM_FLOOR, -25.6] : [51.25, NASHIM_FLOOR, -27], [30, 0], undefined, true);
     stage.animate(t => { guide.rightArm.rotation.x = -1.15 + .13 * Math.sin(t + s); });
   }
 }
 
 function metzoraFifteenSteps(stage: Staging) {
   const gate = SHENI.nashim.x0;
-  const man = stage.walk('pilgrim_herodian', [48, NASHIM_FLOOR, -4], [gate + 6, YISRAEL_FLOOR, 0], 13,
-    (x, z) => {
-      const radius = Math.hypot(x - gate, z);
-      const tread = THREE.MathUtils.clamp((13.55 - radius) * 2, 0, 15);
+  const man = stage.walk('pilgrim_herodian', [48, NASHIM_FLOOR, -4], [gate, YISRAEL_FLOOR, 0], 13,
+    x => {
+      const tread = THREE.MathUtils.clamp(gate + 15 - x, 0, 15);
       return NASHIM_FLOOR + .5 * (Math.floor(tread) + ease((tread % 1) * 3));
     }, healedCitizen);
   stage.animate(() => { man.head.rotation.x = .22; });
   for (const s of SIGNS) {
     stage.actor('pilgrim_herodian', [gate + 14, NASHIM_FLOOR, -2 + s * 2.6], [gate, 0], 'idle');
-    const levi = stage.actor('levi_choir', [gate + Math.sqrt(10.3 ** 2 - 25), NASHIM_FLOOR + 3, s * 5], [48, -4], 'idle');
+    const levi = stage.actor('levi_choir', [36.9, 9, s * 5.55], [48, -4], 'idle');
     stage.animate(() => { levi.head.rotation.x = .26; });
   }
 }
@@ -6613,17 +6634,17 @@ function innerGateDoors(stage: Staging, open: boolean) {
 
 function nasiGate(stage: Staging, offering: boolean) {
   innerGateDoors(stage, true);
-  const nasi = stage.host.place('modern_frum', offering ? 47 : 48.5, offering ? -2.5 : -3.6, 0, 0, 'idle',
+  const nasi = stage.host.place('modern_frum', offering ? 47 : 48.5, offering ? -2.5 : -1.8, 0, 0, 'idle',
     { elder: true, fixedY: innerY, label: label('The Nasi', 'הנשיא') });
   if (!offering) {
     stage.animate(() => { nasi.head.rotation.x = .18; });
-    trumpetPair(stage, [[46, innerY, -4.6], [49, innerY, -.8]], [0, 0]);
+    trumpetPair(stage, [[46, innerY, -4.6], [50.5, innerY, -.8]], [0, 0]);
     return;
   }
   stage.animate((_, t) => applyProstrationPose(nasi, ease((t - .4) / 3.5)));
   const lamb = pesachLamb(false);
   for (let i = -3; i <= 3; i++) {
-    const animal = stage.put(lamb.clone(), [32, innerY, 2 * i], -Math.PI / 2);
+    const animal = stage.put(lamb.clone(), [32, innerY, 1.5 * i], -Math.PI / 2);
     if (i) continue;
     const horns = new PropModel();
     for (const side of SIGNS) horns.add('horn', new THREE.TorusGeometry(.105, .03, 7, 22, 5.3)
@@ -6631,7 +6652,7 @@ function nasiGate(stage: Staging, offering: boolean) {
     animal.add(horns.finish('Curled ram horns'));
     animal.scale.setScalar(1.28);
   }
-  for (const z of [-6, -2, 2, 6]) offerBeforeHim(stage, stage.actor('kohen_white', [34, innerY, z], [32, z], 'idle'));
+  for (const [x, z] of [[34, -4], [34, -1.4], [34, 1.4], [34.25, 4.1]]) offerBeforeHim(stage, stage.actor('kohen_white', [x, innerY, z], [32, z], 'idle'));
 }
 
 function pilgrimageLanes(stage: Staging) {
@@ -6663,6 +6684,7 @@ function globalArrival(stage: Staging) {
 }
 
 function duchanAscent(stage: Staging) {
+  stage.host.replaceFixed?.('Kohanim and Leviim', 'blessing--1', 'blessing-1');
   const floor = (x: number) => (ULAM.stairs.find(step => x >= step.x[0] && x < step.x[1])?.y[1] ?? 4) + .04;
   for (let i = 0; i < 14; i++) {
     const rear = i % 2 === 0, start = rear ? -38.5 : -34.5, end = rear ? -48.5 : -45.5;
@@ -6673,10 +6695,11 @@ function duchanAscent(stage: Staging) {
 }
 
 function duchanBlessing(stage: Staging, finale: boolean) {
+  stage.host.replaceFixed?.('Kohanim and Leviim', 'blessing--1', 'blessing-1');
   const count = finale ? 12 : 10;
   for (let i = 0; i < count; i++) {
-    const z = -10 + i * 20 / (count - 1);
-    stage.actor('kohen_white', [-48.5, 10.04, z], [0, z], finale ? 'idle' : 'pray_arms_up');
+    const [x, z] = finale && i === 7 ? [-48.65, 2.5] : !finale && i === 6 ? [-48.25, 3.45] : [-48.5, -10 + i * 20 / (count - 1)];
+    stage.actor('kohen_white', [x, 10.04, z], [0, z], finale ? 'idle' : 'pray_arms_up');
   }
   radiance(stage, [-49.7, 16, 0], 16, 10, .27);
   for (let i = 0; i < (finale ? 24 : 16); i++) {

@@ -742,14 +742,14 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
     bayis_sheni_ezra: [
       lay([212, 13], [176, 0], [[204, 10], [176, 0]], 12, camAt(190, 4, 166, 0, 0.04)),
       lay([176, 0], [106, 22], [[164, 0], [130, 8], [106, 22]], 11, camAt(126, 26, 76, 0, 6)),
-      lay([106, 22], [20, 2], [[40, 0], [26, 0], [20, 2]], 10, camAt(30, 10, 12, 0, 9)),
-      lay([20, 2], [16, -2], [[16, -2]], 10, camAt(30, -8, 12, 0, 11)),
+      lay([106, 22], [20, 2], [[40, 0], [26, 0], [20, 2]], 10, { pos: [22.5, 16.98, 8], target: [13.5, 17.5, 0], fov: 58 }),
+      lay([20, 2], [16, -2], [[16, -2]], 10, { pos: [22.5, 16.98, -8], target: [13.5, 17.5, 0], fov: 58 }),
     ],
     bayis_sheni: [
       lay([212, 6], [188, -12], [[200, 0], [188, -12]], 12, camAt(202, -26, 184, -8, 0, 58)),
       lay([188, -12], [106, 22], [[164, 0], [130, 8], [106, 22]], 11, camAt(126, 26, 76, 0, 6)),
-      lay([106, 22], [20, 2], [[40, 0], [26, 0], [20, 2]], 10, camAt(30, 10, 12, 0, 9)),
-      lay([20, 2], [16, -2], [[16, -2]], 10, camAt(30, -8, 12, 0, 11)),
+      lay([106, 22], [20, 2], [[40, 0], [26, 0], [20, 2]], 10, { pos: [22.5, 16.98, 8], target: [13.5, 17.5, 0], fov: 58 }),
+      lay([20, 2], [16, -2], [[16, -2]], 10, { pos: [22.5, 16.98, -8], target: [13.5, 17.5, 0], fov: 58 }),
     ],
     bayis_shlishi: [
       lay([262, 28], [260, 18], [[260, 18]], 12, camAt(264, 30, 258, 16, -3.5)),
@@ -772,19 +772,19 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
       lay([-58, 0], [-31, 46], [[-50, 0], [-36, 12], [-31, 46]], 10, camAt(-29, 46, -38, 46, 0.06)),
     ],
     bayis_sheni_ezra: [
-      lay([16, 44], [6, 34], [[6, 34]], 10, camAt(18, 44, 2, 36, 13.54, 58)),
+      lay([16, 44], [9, 34], [[9, 34]], 10, camAt(18, 44, 2, 36, 13.54, 58)),
       lay([-30.5, 0], [-93.5, 0], [[-45, 0], [-68, 0], [-93.5, 0]], 8, { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 }),
       lay([-93.5, 0], [-46, 0], [[-68, 0], [-46, 0]], 10, camAt(-48, 0, 10, 0, 22)),
       lay([-46, 0], [-31.5, 19.5], [[-31, 8], [-31.5, 19.5]], 10, camAt(-26, 23, -35, 16.5, 16)),
     ],
     bayis_sheni: [
-      lay([16, 44], [6, 34], [[6, 34]], 10, camAt(18, 44, 2, 36, 13.54, 58)),
+      lay([16, 44], [9, 34], [[9, 34]], 10, camAt(18, 44, 2, 36, 13.54, 58)),
       lay([-30.5, 0], [-93.5, 0], [[-45, 0], [-68, 0], [-93.5, 0]], 8, { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 }),
       lay([-93.5, 0], [-46, 0], [[-68, 0], [-46, 0]], 10, camAt(-48, 0, 10, 0, 22)),
       lay([-46, 0], [-31.5, 19.5], [[-31, 8], [-31.5, 19.5]], 10, camAt(-26, 23, -35, 16.5, 16)),
     ],
     bayis_shlishi: [
-      lay([34, 38], [24, 30], [[24, 30]], 10, camAt(34, 38, 22, 29, 4, 56)),
+      lay([34, 38], [27, 30], [[27, 30]], 10, camAt(34, 38, 22, 29, 4, 56)),
       lay([-26, 2], [-84, 0], [[-44, 0], [-66, 0], [-84, 0]], 8, camAt(-76, 2, -94, 0, 10)),
       lay([-84, 0], [-42, 0], [[-64, 0], [-42, 0]], 10, camAt(-42, 0, -18, 0, 8)),
       lay([-42, 0], [-20, 26.5], [[-26, 2], [-21, 12], [-20, 26.5]], 10, camAt(-14, 30, -22, 24, 4)),
@@ -811,9 +811,9 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
     ],
     bayis_sheni: [
       lay([16, -16], [6.25, -22], [[6.25, -22]], 12, camAt(14.5, -14, 6.25, -22, 13.54, 56)),
-      lay([6.25, -22], [272, 0], [[16, -8], [19, -3], [26, 0], [80, 0], [164, 0], [240, 0], [272, 0]], 12, camAt(262, 6, 330, 0, 0)),
+      lay([6.25, -22], [272, 0], [[16, -8], [19, -3], [26, 0], [80, 0], [164, 0], [240, 0], [272, 0]], 12, { pos: [262, 3.44, 3], target: [330, 2.8, 0], fov: 58 }),
       lay([272, 0], [270, -4], [[270, -4]], 12, camAt(1000, -3, 20, 0, 2)),
-      lay([270, -4], [270, 4], [[270, 4]], 12, camAt(988, 6, 1006, 0, 2)),
+      lay([270, -4], [268, 2], [[268, 2]], 12, camAt(988, 6, 1006, 0, 2)),
     ],
     bayis_shlishi: [
       lay([18.5, -21], [24.3, -26], [[24.3, -26]], 12, camAt(18.6, -21.6, 25, -25.9, 4)),
@@ -922,8 +922,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       const steps: StepWorldLayout[] = [
         // Order (Tamid 1:2–4): first Payis, then the Kiyor, then Terumas HaDeshen and the dawn signal.
         { spawnAmos: [-72, 9], stationAmos: [-52, 11], autoWalkVia: [[-66, 10], [-52, 11]], interactRadius: 10, storyCamera: camAt(-46, 12, -59, 0, 0.04) },
-        { spawnAmos: [-52, 11], stationAmos: [-77, 3.5], autoWalkVia: [[-66, 10], [-77, 3.5]], interactRadius: 11, storyCamera: camAt(-70, 9, -80, 0, 0.04) },
-        { spawnAmos: [-77, 3.5], stationAmos: [-92, 0], autoWalkVia: [[-80, 10], [-92, 0]], interactRadius: 9, storyCamera: camAt(-86, 2, -99, 0, 0.04) },
+        { spawnAmos: [-52, 11], stationAmos: [-75.6, 4.2], autoWalkVia: [[-66, 10], [-75.6, 4.2]], interactRadius: 11, storyCamera: camAt(-70, 9, -80, 0, 0.04) },
+        { spawnAmos: [-75.6, 4.2], stationAmos: [-92, 0], autoWalkVia: [[-80, 10], [-92, 0]], interactRadius: 9, storyCamera: camAt(-86, 2, -99, 0, 0.04) },
         { spawnAmos: [-92, 0], stationAmos: [-111, 0], autoWalkVia: TENT_TO_INCENSE, interactRadius: 8, storyCamera: camAt(-105, 1, -115, 0, 0.04) },
         { spawnAmos: [-111, 0], stationAmos: [-91, 2], autoWalkVia: [...TENT_FROM_INCENSE, [-91, 2]], interactRadius: 10, storyCamera: camAt(-94, 2, -65, 0, 0.04) },
       ];
@@ -943,7 +943,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       const steps: StepWorldLayout[] = [
         // The Kiyor stands at (-35, 16.5), south of the full-width Ulam flight (|z| ≤ 12). The station is south-east of it, off its footprint.
         { spawnAmos: [-23, 25], stationAmos: [6, 34], autoWalkVia: [[-33, 30], [-33, 47.5], [0, 47.5], [6, 34]], interactRadius: 10, storyCamera: camAt(18, 44, 2, 36, 13.54, 58) },
-        { spawnAmos: [6, 34], stationAmos: [-31.5, 19.5], autoWalkVia: [[0, 47.5], [-33, 47.5], [-33, 24], [-31.5, 19.5]], interactRadius: 12, storyCamera: camAt(-26, 23, -35, 16.5, 16) },
+        { spawnAmos: [6, 34], stationAmos: [-31.5, 19.5], autoWalkVia: [[0, 47.5], [-33, 47.5], [-33, 24], [-31.5, 19.5]], interactRadius: 12, storyCamera: { pos: [-26, 21, 24], target: [-31.5, 18.5, 19.5], fov: 58 } },
         { spawnAmos: [-31.5, 19.5], stationAmos: [-30.5, 0], autoWalkVia: KIYOR_TO_ULAM, interactRadius: 10, storyCamera: { pos: [-31.0, 16 + 4.5, 12.5], target: [-32.5, 16 + 4.0, -1], fov: 56 } },
         { spawnAmos: [-30.5, 0], stationAmos: [-93.5, 0], autoWalkVia: [[-45, 0], [-68, 0], [-93.5, 0]], interactRadius: 8, storyCamera: { pos: [-85, 22 + PILGRIM_EYE, 4.5], target: [-95.5, 24.5, -0.5], fov: 58 } },
         { spawnAmos: [-93.5, 0], stationAmos: [-46, 0], autoWalkVia: [[-68, 0], [-46, 0]], interactRadius: 10, storyCamera: camAt(-48, 0, 10, 0, 22) },
@@ -953,8 +953,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
       { spawnAmos: [-16, 25], stationAmos: [24, 30], autoWalkVia: [[-21, 49], [0, 49], [24, 49], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 38, 22, 29, 4, 56) },
-      { spawnAmos: [24, 30], stationAmos: [-20, 26.5], autoWalkVia: [[24, 49], [0, 49], [-21, 49], [-20, 26.5]], interactRadius: 12, storyCamera: camAt(-14, 30, -22, 24, 4) },
-      { spawnAmos: [-20, 26.5], stationAmos: [-26, 2], autoWalkVia: [[-21, 12], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -34, 2, 4) },
+      { spawnAmos: [24, 30], stationAmos: [-16.55, 28.65], autoWalkVia: [[24, 49], [0, 49], [-21, 49], [-21, 31], [-16.55, 28.65]], interactRadius: 12, storyCamera: camAt(-14, 30, -22, 24, 4) },
+      { spawnAmos: [-16.55, 28.65], stationAmos: [-26, 2], autoWalkVia: [[-16.55, 31], [-21, 31], [-21, 12], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -34, 2, 4) },
       { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 10) },
       { spawnAmos: [-84, 0], stationAmos: [-42, 0], autoWalkVia: [[-64, 0], [-42, 0]], interactRadius: 10, storyCamera: camAt(-42, 0, -18, 0, 8) },
     ];
@@ -975,7 +975,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
         { spawnAmos: [118, 12], stationAmos: [110, 8], autoWalkVia: [[110, 8]], interactRadius: 12, storyCamera: camAt(126, 16, 110, 8, 0) },
-        { spawnAmos: [110, 8], stationAmos: [72, 10], autoWalkVia: [[85, 0], [72, 10]], interactRadius: 10, storyCamera: camAt(82, 8, 72, 10, 0) },
+        { spawnAmos: [110, 8], stationAmos: [72, 10], autoWalkVia: [[85, 0], [72, 10]], interactRadius: 10, storyCamera: { pos: [82, 3.4, 6.4], target: [72, 2.8, 10], fov: 58 } },
         { spawnAmos: [72, 10], stationAmos: [30, 0], autoWalkVia: [[30, 0]], interactRadius: 10, storyCamera: camAt(42, 4, 25, 0, 0) },
         { spawnAmos: [30, 0], stationAmos: [-27, 14], autoWalkVia: [[20, 0], [-10, 18], [-27, 14]], interactRadius: 11, storyCamera: camAt(-34, 18, -13, 0, 0) },
       ];
@@ -986,7 +986,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         { spawnAmos: [212, 12], stationAmos: [204, 8], autoWalkVia: [[204, 8]], interactRadius: 12, storyCamera: camAt(224, 16, 204, 8, 0.04) },
         { spawnAmos: [204, 8], stationAmos: [140, 10], autoWalkVia: [[164, 0], [140, 10]], interactRadius: 10, storyCamera: camAt(156, 8, 140, 10, 6) },
         { spawnAmos: [140, 10], stationAmos: [36, 0], autoWalkVia: [[36, 0]], interactRadius: 10, storyCamera: camAt(52, 4, 24, 0, 6) },
-        { spawnAmos: [36, 0], stationAmos: [-32, 16], autoWalkVia: [[22, 0], [-8, 20], [-32, 16]], interactRadius: 11, storyCamera: camAt(-36, 20, -13, 0, 16) },
+        { spawnAmos: [36, 0], stationAmos: [-32.15, 15.2], autoWalkVia: [[22, 0], [-8, 20], [-32.15, 15.2]], interactRadius: 11, storyCamera: camAt(-36, 20, -13, 0, 16) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
@@ -1024,7 +1024,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [38, 0]],
         interactRadius: 11,
         // Looking west toward Nikanor Gate & the monumental Sanctuary, offset slightly north/right to clear .pt-card.
-        storyCamera: { pos: [54, 6.04 + 4.8, -2.5], target: [16, 15.5, 2.2], fov: 60 },
+        storyCamera: { pos: [54, 15, -2.5], target: [16, 15.5, 2.2], fov: 60 },
       },
       {
         spawnAmos: [38, 0],
@@ -1044,7 +1044,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         // Order (Vayikra 16:4–10 · Yoma 3:6–4:1): Bigdei Lavan and the first Viduy, then the lots, then the inner service.
         { spawnAmos: [-44, -8], stationAmos: [-88, 6], autoWalkVia: [[-60, -12], [-80, -6], [-88, 6]], interactRadius: 9, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
         { spawnAmos: [-88, 6], stationAmos: [-50.75, -10], autoWalkVia: [[-80, 10], [-70, 10], [-52, 10], [-50.75, -10]], interactRadius: 11, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
-        { spawnAmos: [-50.75, -10], stationAmos: [-121, 0], autoWalkVia: [[-52, 10], [-80, 10], [-88, 6], ...TENT_TO_INCENSE.slice(0, -1), [-116, 0], [-121, 0]], interactRadius: 7, storyCamera: camAt(-118, 0, -124, 0, 0.04) },
+        { spawnAmos: [-50.75, -10], stationAmos: [-121, 0], autoWalkVia: [[-52, 10], [-80, 10], [-88, 6], ...TENT_TO_INCENSE.slice(0, -1), [-116, 0], [-121, 0]], interactRadius: 7, storyCamera: { pos: [-116, 3.5, 0], target: [-124, 2.84, 0], fov: 58 } },
         { spawnAmos: [-121, 0], stationAmos: [-92, 0], autoWalkVia: [[-116, 0], ...TENT_FROM_INCENSE, [-92, 0]], interactRadius: 9, storyCamera: camAt(-84, 4, -99, 0, 0.04) },
       ];
       return steps[stepIdx] ?? steps[0]!;
@@ -1194,7 +1194,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         kind: 'levi',
         name: { en: 'Levite of Kehas', he: 'לוי מבני קהת' },
         role: { en: 'Sanctuary Guard', he: 'שומר המשכן' },
-        posAmos: [-33, -10],
+        posAmos: [-31, -11],
         speech: era === 'shiloh' ? {
           en: 'Our ancestors carried the holy vessels on their shoulders through the wilderness.',
           he: 'אבותינו נשאו את כלי הקודש בכתף במדבר.',
@@ -1272,7 +1272,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         kind: 'shofar_chest',
         name: { en: 'The Thirteen Shofar Chests', he: 'שלושה עשר השופרות לתרומה' },
         role: { en: 'Temple Donation Chests', he: 'קופות המקדש' },
-        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [34, 14] : [182, -14],
+        posAmos: id === 'kohen_morning_payis' || id === 'yom_kippur_kohen_gadol' ? [31.5, 14.3] : [182, -14],
         ambientCallout: { en: 'Give Machatzis HaShekel', he: 'תרום מחצית השקל' },
         speech: {
           en: 'Thirteen trumpet-shaped donation chests (Shofaros) labeled for Shekalim, bird offerings, wood, frankincense, and voluntary offerings.',
@@ -1406,7 +1406,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
       kind: 'woman',
       name: !isHerod ? { en: 'Pilgrim mother', he: 'אם עולה לרגל' } : { en: 'Galil Mother on the Southern Steps', he: 'אם מן הגליל במעלות הדרומיות' },
       role: !isHerod ? { en: 'Pilgrim family', he: 'משפחת עולים לרגל' } : { en: 'Pilgrim Family at Sha’arei Chuldah', he: 'משפחת עולי רגל בשערי חולדה' },
-      posAmos: isHerod ? [DG[0] - 8, DG[1] + 23.56] : [184, 12],
+      posAmos: isHerod ? [DG[0] - 8, DG[1] + 23.56] : [186.5, 14],
       ambientCallout: { en: '“Ascending with our whole family for the Regel!”', he: '״עולים עם כל המשפחה לשלוש רגלים!״' },
       speech: !isHerod ? { en: 'We bring our family to celebrate before Hashem.', he: 'באנו עם משפחתנו לשמוח לפני ה׳.' } : {
         en: '“Three times a year our whole family ascends from the Galil up these broad Southern Steps toward the Double Chuldah Gate — parents and children rejoicing together before Hashem on the Shalosh Regalim!”',

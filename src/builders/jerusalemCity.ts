@@ -124,7 +124,7 @@ const PILGRIMAGE_PATH: readonly [number, number][] = [
   [-136.0, 370.0], // 12: Givati / Acra western flank
   [-143.0, 328.0], // 13
   [-155.0, 303.0], // 14: approach bend toward Robinson's Arch
-  tyropoeonLanding, // 15: connects flush to Robinson's Arch street (u=60.48 m, d=8.5 m, -81 amos)
+  tyropoeonLanding, // 15: connects flush to Robinson's Arch street (u=60.48 m, d=8.5 m, -70 amos)
 ];
 
 const OPHEL_SPUR_PATH: readonly [number, number][] = [
@@ -1325,7 +1325,7 @@ function buildArchaeologicalLandmarks(
     const plazaSouthY = plazaSouthSample + pClear + plazaLift;
     const plazaNorthY = plazaNorthSample + pClear + plazaLift;
     addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 2.5, pClear, 0.78, 15,
-      { 0: rimY, 5: plazaSouthY, 6: plazaNorthY, 15: -81 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
+      { 0: rimY, 5: plazaSouthY, 6: plazaNorthY, 15: -70 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
     const lids = own(new THREE.InstancedMesh(own(drainCoverGeometry()), mats.shish, covers.length));
     lids.name = 'pilgrimage-two-hole-covers';
     covers.forEach((matrix, i) => {
@@ -1387,7 +1387,7 @@ function buildArchaeologicalLandmarks(
     // Under Robinson's stair, the street is flat south of u=108 amos.
     // Use its eastern sidewalk, clear of the stair foot and cistern mouths.
     for (const u of [100, 110.25, 120.5]) {
-      const height = THREE.MathUtils.lerp(-63, -81, Math.min(1, (Math.floor((u - 5) / 2) * 2 - 44) / 64));
+      const height = THREE.MathUtils.lerp(-63, -70, Math.min(1, (Math.floor((u - 5) / 2) * 2 - 44) / 64));
       const frame = new THREE.Matrix4().makeRotationY(westStreetYaw).setPosition(robinsonX, 0, robinsonZ)
         .multiply(new THREE.Matrix4().makeTranslation(u * AMAH, (height + 0.5) * AMAH, 1));
       roads.markets.push({ frame, pitch: 10.25 * AMAH });

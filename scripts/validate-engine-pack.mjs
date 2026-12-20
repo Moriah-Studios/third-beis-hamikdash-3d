@@ -614,7 +614,7 @@ function validateStudyData(data, manifest, check) {
     const strip = k.strips.find(s => s.era === era);
     const camp = ['mishkan', 'shiloh'].includes(era);
     const layout = data.eras.ERA_LAYOUT[era];
-    const half = camp ? 2.5 : era === 'bayis_rishon' ? 10 : data.dimensions.MIZBEACH_HAOLAH.widths[0] / 2;
+    const half = camp ? 2.5 : era === 'bayis_rishon' ? 14 : data.dimensions.MIZBEACH_HAOLAH.widths[0] / 2;
     const limit = layout.courtyard?.z0 ?? layout.innerCourt?.z0 ??
       (layout.azarah ? -layout.azarah.halfWidth : data.dimensions.AZARAH.floor.z[0]);
     const second = era === 'bayis_sheni' || era === 'bayis_sheni_ezra';

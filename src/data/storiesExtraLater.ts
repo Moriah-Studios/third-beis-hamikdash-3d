@@ -488,8 +488,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Yoma 37b', he: 'יומא ל״ז ע״ב' },
         sourceId: 'sheni_lion_sanctuary',
         glide: [
-          { t: 0, pos: [-20, 50, 16], target: [-49.5, 52, 0], fov: 50 },
-          { t: 10, pos: [6, 56, 24], target: [-49.5, 52, 0], fov: 54 },
+          { t: 0, pos: [-13, 46, 15], target: [-49.5, 52, 0], fov: 50 },
+          { t: 10, pos: [16, 29, 14], target: [6, 18, 3], fov: 54 },
         ],
       },
       {
@@ -714,8 +714,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Yoma 38a · Mishnah Yoma 3:11, Bartenura · Menachos 94a–b', he: 'יומא ל״ח ע״א · משנה יומא ג׳, י״א וברטנורא · מנחות צ״ד ע״א–ע״ב' },
         sourceId: 'lechem_hapanim',
         glide: [
-          { t: 0, pos: [-1, 22.5, 53], target: [9.5, 17.8, 45], fov: 54 },
-          { t: 10, pos: [2.2, 20.2, 50], target: [9.5, 17.8, 45], fov: 52 },
+          { t: 0, pos: [-1, 22.5, 53], target: [9, 17.8, 44.8], fov: 54 },
+          { t: 10, pos: [2.2, 20.2, 50], target: [9.4, 18, 45.4], fov: 52 },
         ],
       },
       {
@@ -977,8 +977,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Mishnah Menachos 10:4 · Menachos 76b', he: 'משנה מנחות י׳, ד׳ · מנחות ע״ו ע״ב' },
         sourceId: 'azarah',
         glide: [
-          { t: 0, pos: [-30, 22.2, 46], target: [-22, 18, 33.5], fov: 54 },
-          { t: 10, pos: [-27, 20.4, 42], target: [-22, 18.2, 33.5], fov: 52 },
+          { t: 0, pos: [-30, 22.2, 46], target: [-34, 18, 33.5], fov: 54 },
+          { t: 10, pos: [-27, 20.4, 42], target: [-34, 18.2, 33.5], fov: 52 },
         ],
       },
       {
@@ -1096,8 +1096,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Mishnah Avos 5:5 · Yoma 21a · Mishnah Middos 3:5', he: 'משנה אבות ה׳, ה׳ · יומא כ״א ע״א · משנה מידות ג׳, ה׳' },
         sourceId: 'azarah',
         glide: [
-          { t: 0, pos: [17, 23, -48], target: [2, 18, -36], fov: 54 },
-          { t: 10, pos: [12.5, 20.8, -44.5], target: [2, 18.2, -36], fov: 52 },
+          { t: 0, pos: [17, 23, -48], target: [5.5, 18, -36], fov: 54 },
+          { t: 10, pos: [12.5, 20.8, -44.5], target: [5.5, 18.2, -36], fov: 52 },
         ],
       },
     ],
@@ -1207,8 +1207,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Mishnah Negaim 14:8 · Middos 2:5 · Rambam, Mechusrei Kapparah 4:1', he: 'משנה נגעים י״ד, ח׳ · מידות ב׳, ה׳ · רמב״ם הלכות מחוסרי כפרה ד׳, א׳' },
         sourceId: 'sheni_ezras_nashim',
         glide: [
-          { t: 0, pos: [39.5, 14, -43], target: [54, 8, -32], fov: 56 },
-          { t: 10, pos: [42.5, 11.5, -39], target: [53.5, 8.2, -32], fov: 52 },
+          { t: 0, pos: [43, 14, -17], target: [54, 8, -25.6], fov: 56 },
+          { t: 10, pos: [45, 11.5, -20], target: [52, 8.2, -25], fov: 52 },
         ],
       },
       {
@@ -1467,7 +1467,7 @@ export const LATER_EXTRA_STORIES = {
         sourceId: 'har_courts_23',
         glide: [
           { t: 0, pos: [193, 10.6, -41.5], target: [211, 1.2, -22], fov: 54 },
-          { t: 10, pos: [160, 12.0, -24], target: [132, 10.5, -6], fov: 52 },
+          { t: 10, pos: [186, 10.6, -30], target: [222, 1.5, -10], fov: 52 },
         ],
       },
       {
@@ -2146,8 +2146,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Shemos Rabbah 2:2 · Rambam, Beis HaBechirah 6:16', he: 'שמות רבה ב׳, ב׳ · רמב״ם הלכות בית הבחירה ו׳, ט״ז' },
         sourceId: 'tishah_beav_churban',
         glide: [
-          { t: 0, pos: [-355.5, -34.0, 302.5], target: [-339, -46.5, 323], fov: 56 },
-          { t: 12, pos: [-352.0, -35.5, 311.5], target: [-339, -45.5, 331], fov: 56 },
+          { t: 0, pos: [-355.5, -30, 302.5], target: [-339, -42, 323], fov: 56 },
+          { t: 12, pos: [-352, -31, 311.5], target: [-339, -41.5, 331], fov: 56 },
         ],
       },
       {
@@ -3005,7 +3005,7 @@ export const LATER_EXTRA_STORIES = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [153, 26, -47], target: [143, 7, -37.2], fov: 52 },
-          { t: 11, pos: [188, 46, -56], target: [146, 33, -34], fov: 56 },
+          { t: 11, pos: [158, 50, -30], target: [146, 33, -34], fov: 56 },
         ],
       },
     ],
@@ -3282,8 +3282,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Yechezkel 47:8–10', he: 'יחזקאל מ״ז, ח׳–י׳' },
         sourceId: 'har_habayis',
         glide: [
-          { t: 0, pos: [214, 40, -6], target: [330, -30, 10], fov: 56 },
-          { t: 11, pos: [262, 46, 2], target: [440, -34, 26], fov: 58 },
+          { t: 0, pos: [232, 58, -6], target: [330, -30, 10], fov: 56 },
+          { t: 11, pos: [262, 58, 2], target: [440, -34, 26], fov: 58 },
         ],
       },
     ],

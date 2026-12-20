@@ -130,16 +130,16 @@ export const EXTRA_SERVICE_KEILIM_META: Record<ExtraServiceKliId, ExtraServiceKl
     title: { en: 'Sacred Measures · Issaron, Log & Hin', he: 'כלי המידות · עשרון, לוג והין' },
     shortTitle: { en: 'Sacred Measures', he: 'כלי המידות' },
     subtitle: {
-      en: 'Two dry and seven liquid measures, with marks inside the Hin',
-      he: 'שתי מידות יבש ושבע מידות לח, ושנתות בתוך ההין',
+      en: 'Two dry and seven separate liquid measures (Tanna Kamma & Rambam)',
+      he: 'שתי מידות יבש ושבע מידות לח נפרדות (תנא קמא והרמב״ם)',
     },
     measure: {
       en: 'Hin 12 log · 4.15 L · Issaron 2.49 L (studio scale 2:1)',
       he: 'ההין 12 לוג · 4.15 ליטר · העשרון 2.49 ליטר (מוגדל בתצוגה פי 2)',
     },
     summary: {
-      en: 'The Issaron and half Issaron measured flour, and seven measures from the Hin to the Revi’is measured wine, oil and water. Rabbi Elazar bar Tzadok says that the Hin had marks for a bull, a ram and a lamb. The first view in the Mishnah has separate vessels instead, and both are shown. All the volumes are in true proportion.',
-      he: 'בעשרון ובחצי העשרון מדדו סולת, ובשבע מידות מן ההין ועד הרביעית מדדו יין, שמן ומים. רבי אלעזר בר צדוק אומר ששנתות היו בהין לפר, לאיל ולכבש. לתנא קמא היו כלים נפרדים, ובדגם מוצגות שתי הדעות. כל הנפחים ביחס מדויק זה לזה.',
+      en: 'The Issaron and half Issaron measured flour, and seven separate unmarked liquid vessels from the Hin to the Revi’is measured wine, oil and water, following the Tanna Kamma and Rambam (Klei HaMikdash 1:16–19). Rabbi Elazar bar Tzadok holds an alternative view of marks inside a single Hin instead of separate fractional vessels; the two views are not blended. All volumes are in true proportion.',
+      he: 'בעשרון ובחצי העשרון מדדו סולת, ובשבע מידות לח נפרדות ללא שנתות מן ההין ועד הרביעית מדדו יין, שמן ומים, כדעת תנא קמא והרמב״ם (כלי המקדש א׳, ט״ז–י״ט). רבי אלעזר בר צדוק חולק וסובר ששנתות היו בהין אחד במקום כלים נפרדים לחלקי ההין, ושתי הדעות אינן מעורבות בדגם. כל הנפחים ביחס מדויק זה לזה.',
     },
     citation: {
       en: 'Menachos 9:1–3 · Bamidbar 15:4–10 · Rambam, Klei HaMikdash 1:16–19',
@@ -419,26 +419,14 @@ export const EXTRA_SERVICE_PARTS: Readonly<Record<ExtraServiceKliId, readonly Kl
   sacred_measures: [
     {
       id: 'hin_vessel',
-      name: { en: 'Hin · Calibrated Liquid Vessel', he: 'ההין' },
+      name: { en: 'Hin · Moshe’s Whole Liquid Measure', he: 'ההין · מידת הלח השלמה' },
       measure: { en: '12 log · 4.15 L', he: '12 לוג · 4.15 ליטר' },
       detail: {
-        en: 'The Rambam explains that the Hin measure was kept from the days of Moshe, who used it for the oil of anointing. Nothing in the regular service needed a whole Hin. Liquid measures were anointed inside and outside.',
-        he: 'הרמב״ם מסביר שההין נשמר במקדש מימי משה, שמדד בו שמן לשמן המשחה, ואין בעבודה הקבועה דבר הנמדד בהין שלם. מידות הלח נמשחו מבפנים ומבחוץ.',
+        en: 'Following Tanna Kamma and Rambam (Klei HaMikdash 1:17–18), the Hin is an unmarked whole vessel preserved from the days of Moshe, who used it for the oil of anointing. Nothing in the regular service needed a whole Hin. (Rabbi Elazar bar Tzadok holds an alternative view with internal marks instead of separate ½, ⅓ and ¼ Hin vessels.) Liquid measures were anointed inside and outside.',
+        he: 'כדעת תנא קמא והרמב״ם (כלי המקדש א׳, י״ז–י״ח), ההין הוא כלי שלם ללא שנתות שנשמר במקדש מימי משה, שמדד בו שמן לשמן המשחה, ואין בעבודה הקבועה דבר הנמדד בהין שלם. (רבי אלעזר בר צדוק חולק וסובר שהיו בו שנתות במקום כלי חצי, שליש ורבע ההין.) מידות הלח נמשחו מבפנים ומבחוץ.',
       },
       citation: { en: 'Menachos 9:2 · Rambam, Klei HaMikdash 1:17–19', he: 'מנחות ט׳, ב׳ · רמב״ם כלי המקדש א׳, י״ז–י״ט' },
       explodeOffset: [0, 0.08, 0],
-      xrayShell: true,
-    },
-    {
-      id: 'hin_shenatos',
-      name: { en: 'Internal Marks (Shenatos) & Wine', he: 'השנתות והיין שבהין' },
-      measure: { en: 'Bull 6 log · ram 4 log · lamb 3 log', he: 'לפר 6 לוגים · לאיל 4 לוגים · לכבש 3 לוגים' },
-      detail: {
-        en: 'Rabbi Elazar bar Tzadok says that the Hin had marks, up to here for a bull, up to here for a ram and up to here for a lamb. They stand at half, a third and a quarter of the height. The wine is filled to the mark for a lamb.',
-        he: 'רבי אלעזר בר צדוק אומר ששנתות היו בהין, עד כאן לפר, עד כאן לאיל, עד כאן לכבש. הן במחצית, בשליש וברבע הגובה. היין בדגם מגיע עד השנת של הכבש.',
-      },
-      citation: { en: 'Menachos 9:2–3 · Bamidbar 15:4–10', he: 'מנחות ט׳, ב׳–ג׳ · במדבר ט״ו, ד׳–י׳' },
-      explodeOffset: [0, 0.62, 0],
     },
     {
       id: 'liquid_set',
@@ -1429,10 +1417,9 @@ const gauge = (volume: number, pattern: number, patternRadius: number) => {
   return { r, h: volume / (Math.PI * r * r) };
 };
 
-function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing {
+function buildSacredMeasures({ m, gold, solids, std }: Bench): Framing {
   const silver = m.silverVessel;
   const bronze = m.corinthianBronze;
-  const wine = std({ name: 'Wine', color: 0x6d0a1e, roughness: 0.1, transparent: true, opacity: 0.86 });
   const flour = std({ name: 'Fine flour', color: 0xfbf3e2, roughness: 1 });
   const deck = 0.2;
 
@@ -1481,38 +1468,9 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
   // Two handles in line with the wall, clear of the first view.
   for (const turn of [-0.86, Math.PI - 0.86]) ear(hin, gold, R, hinSize.h, turn, 0.42);
 
-  // Marks at a half, a third and a quarter of the depth, held by one upright scale, and wine up to the lowest.
-  const marks = stand('hin_shenatos', 0, -0.1, lift);
-  const facing = Math.atan2(-1, -0.72); // The wall across from the first view.
-  const inner = hinSize.r - 0.02;
-  const upright = at(marks, origin);
-  // `facing` is an angle from +X to +Z, and a turn about Y runs the other way.
-  upright.rotation.y = -facing;
-  box(upright, gold, [inner - 0.08, 1 + hinSize.h * 0.29, 0], [0.16, hinSize.h * 0.58, 0.7], 0.06);
-  const levels = [['לכבש', 1 / 4], ['לאיל', 1 / 3], ['לפר', 1 / 2]] as const;
-  for (const [word, share] of levels) {
-    const y = 1 + hinSize.h * share;
-    // A notch: a cut line between two fine lips.
-    for (const s of sides) ring(marks, gold, [0, y + s * 0.13, 0], inner - 0.03, 0.085, 'y', 6, 56);
-    for (let k = -3; k <= 3; k++) {
-      const a = facing + k * 0.36 + 0.18;
-      box(at(marks, origin), gold, [(inner - 0.12) * Math.cos(a), y, (inner - 0.12) * Math.sin(a)], [0.16, 0.5, 0.16], 0.04).rotation.y = -a;
-    }
-    const ink = letters(word, 2.6, '#1c1208');
-    if (ink) {
-      // On the wall above the mark, beside the scale. To a viewer inside, right is the way in which the angle grows.
-      const [tall, r] = [1.5, inner - 0.04];
-      const wide = (tall * 2.6) / r;
-      const middle = facing + 0.36;
-      const label = new Skin().sheet(1, 12, (i, j, p, n) => {
-        const a = middle + (j / 12 - 0.5) * wide;
-        p.set(r * Math.cos(a), y + 0.24 + i * tall, r * Math.sin(a));
-        n.set(-Math.cos(a), 0, -Math.sin(a));
-      });
-      mesh(marks, ink, label.build());
-    }
-  }
-  turned(marks, wine, origin, [[0, 1.08], [inner - 0.1, 1.08], [inner - 0.1, 1 + hinSize.h / 4 - 0.02], [0, 1 + hinSize.h / 4 - 0.02]], 40);
+  // Following Tanna Kamma & Rambam (Menachos 9:2; Klei HaMikdash 1:17–18), the Hin is an unmarked whole vessel
+  // preserved from Moshe's Shemen HaMishchah, paired with six separate smaller liquid vessels (never blended with
+  // Rabbi Elazar bar Tzadok's internal graduation marks).
 
   // Half, third and quarter of a Hin behind; Log, half Log and Revi'is in front.
   const smaller: readonly (readonly [logs: number, x: number, z: number])[] = [

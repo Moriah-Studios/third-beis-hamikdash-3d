@@ -702,7 +702,7 @@ const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_hefsheit_tables: view([-52.5, 4.6, -9], [-60, 1.2, -5.5], 50),
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([-51.87, 4.64, -15.61], [-64.1, 1.74, -14.28], 48),
-  korban_menachos: view([-66.5, 3.4, -1], [-61.3, 1, 2.2], 46),
+  korban_menachos: view([-66.5, 4.6, -1], [-61.3, 1, 2.2], 46),
   // From the south-east of the south-eastern Kohen, who stands facing west with the dove in both hands, so that the east face of the altar shows.
   korban_haof: view([-51.2, 4.3, 7], [-55.5, 2.6, 3.5], 48),
   korban_asham: view([-65, 4.3, -4], [-59.6, 1.6, -7], 50),
@@ -710,20 +710,20 @@ const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
 }
 
 const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card.
-  korban_olah_semichah: view([-18.0, 4.56, -12.2], [-10.8, 1.46, -19.4], 50),
-  korban_olah_zerikah: view([-31.14, 7.38, 16.22], [-22.5, 3.6, 9.5], 50),
-  korban_chatas_karnos: view([2.33, 14.24, 16.11], [-4.2, 9.6, 9.2], 50),
+  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card and 28×28 stepped altar (z <= -14).
+  korban_olah_semichah: view([-18.0, 4.56, -15.5], [-10.8, 1.46, -19.4], 50),
+  korban_olah_zerikah: view([-33.0, 8.0, 20.0], [-26.5, 3.6, 13.5], 50),
+  korban_chatas_karnos: view([3.6, 14.5, 17.4], [-2.2, 10.2, 11.0], 50),
   // East of the golden altar, between the rows of tables and lamps, toward the Devir.
   korban_chatas_pnimis: view([-88, 4.4, -3.4], [-104, 2.2, 0], 54),
   // The view of `rishon-mechonos` in eras.ts: the southern row of five Mechonos at z 28.
   korban_hefsheit_tables: view([-28, 9, 34], [-48, 3, 28], 55),
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([4.13, 4.66, -34.61], [-8.1, 1.76, -33.28], 48),
-  korban_menachos: view([-30, 6.5, 15], [-22.4, 2.6, 9.4], 48),
-  korban_haof: view([1.4, 12.8, 14.5], [-4.7, 11.4, 8.3], 50),
+  korban_menachos: view([-32.5, 7.5, 19.5], [-26.4, 2.8, 13.4], 48),
+  korban_haof: view([4.5, 13.8, 15.0], [-3.2, 10.6, 9.5], 50),
   korban_asham: view([-19, 4.3, -16], [-13, 1.6, -19], 50),
-  korban_bechor_maaser: view([-28, 4, 14], [-24, 1.6, 9], 50),
+  korban_bechor_maaser: view([-31.5, 4.8, 18.0], [-26.6, 2.0, 13.0], 50),
 }
 
 const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
@@ -731,7 +731,7 @@ const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_olah_semichah: view([-27.6, 20.54, -17.2], [-20.4, 17.44, -23.5], 50),
   // South of the Ulam steps and east of the Kiyor, high enough to pass over the Kohen at the laver.
   korban_olah_zerikah: view([-35.68, 25.81, 24.6], [-28, 18.5, 15], 50),
-  korban_chatas_karnos: view([7.86, 30.08, 20.86], [0.5, 24.4, 13.5], 50),
+  korban_chatas_karnos: view([8.5, 31.2, 21.5], [1.3, 25.4, 14.3], 50),
   // In the Heichal, east of the golden altar (x -95), toward the Paroches.
   korban_chatas_pnimis: view([-88, 26.5, -3.4], [-103, 24, 0], 54),
   // From the south-east of Beis HaMitbachayim, above the rings.

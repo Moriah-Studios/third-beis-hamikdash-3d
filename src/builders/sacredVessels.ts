@@ -754,13 +754,6 @@ const ease = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 const bell = (x: number, width: number) => Math.exp(-((x / width) ** 2));
-/** Read a value from a list of [position, value] pairs, with smooth joins. */
-function along(table: readonly (readonly [number, number])[], x: number): number {
-  let i = 0;
-  while (i < table.length - 2 && x > table[i + 1]![0]) i++;
-  const [[x0, y0], [x1, y1]] = [table[i]!, table[i + 1]!];
-  return y0 + (y1 - y0) * ease(x0, x1, x);
-}
 
 let hammeredDentMap: THREE.DataTexture | null = null;
 
@@ -1185,42 +1178,9 @@ function figurePair(
       const r = 0.012 + 0.006 * ease(0.32, 1, t) + 0.003 * bell(t - 0.18, 0.17);
       return [r, r * 1.12];
     }, undefined, { smooth: true }));
-
-    // A relaxed wrist leads into a palm and four uneven, gently curled fingers.
-    const reach = s > 0 ? 0.025 : 0;
-    const shoulder = mikshahBase ? 0 : 0.012;
-    const armProfile = [
-      [0, 0.023], [0.18, 0.035], [0.40, 0.028], [0.52, 0.024],
-      [0.58, 0.021], [0.82, 0.014], [0.91, 0.016], [1, 0.016],
-    ] as const;
-    addPair(limbPair([
-      v3(s * (0.067 + shoulder), 0.769, -0.006), v3(s * (0.105 + shoulder), 0.727, -0.003),
-      v3(s * 0.130, 0.655, 0.012 + reach * 0.25), v3(s * 0.128, 0.574, 0.027 + reach),
-      v3(s * 0.124, 0.525, 0.039 + reach), v3(s * 0.121, 0.511, 0.044 + reach),
-    ], v3(0, 0, 1), 42, 24, (t, a) => {
-      const sleeve = ease(0.1, 0.22, t) * (1 - ease(0.49, 0.58, t));
-      const fold = sleeve * (0.002 * Math.cos(4 * a + 8 * t) + 0.003 * bell(t - 0.48 + 0.05 * Math.sin(a), 0.04));
-      const r = along(armProfile, t);
-      return [r + fold, r * (1 - 0.47 * ease(0.79, 1, t)) + fold];
-    }, undefined, { smooth: true, thinRoom: { cols: 2, rows: 2 } }));
-    for (const [i, length] of [0.024, 0.031, 0.029, 0.022].entries()) {
-      const x = s * (0.110 + i * 0.007);
-      const z = 0.045 + reach;
-      addPair(limbPair([
-        v3(x, 0.517, z), v3(x - s * 0.002, 0.507 - length * 0.45, z + 0.001),
-        v3(x - s * 0.004, 0.514 - length, z + 0.005),
-      ], v3(0, 0, 1), 8, 8, (t) => {
-        const r = (0.0044 - 0.0014 * t) * Math.sqrt(1 - t ** 6);
-        return [r, r * 1.18];
-      }, undefined, { smooth: true, thinRoom: { rows: 2 } }));
-    }
-    addPair(limbPair([
-      v3(s * 0.113, 0.532, 0.044 + reach), v3(s * 0.105, 0.520, 0.050 + reach),
-      v3(s * 0.103, 0.510, 0.055 + reach),
-    ], v3(0, 0, 1), 8, 8, (t) => {
-      const r = (0.006 - 0.002 * t) * Math.sqrt(1 - t ** 6);
-      return [r, r];
-    }, undefined, { smooth: true, thinRoom: { rows: 2 } }));
+    // Strictly per Shemos 25:18–20, Melachim I 6:23–28, Divrei HaYamim II 3:10–13, and Sukkah 5b:
+    // the Temple & Kapores Keruvim are standing winged figures with youthful faces (k'ravyah) and outstretched wings,
+    // without human arms or hands (only the prophetic Merkavah vision of Yechezkel 1:8 / 10:8 depicts hands under wings).
   }
 
   // Unbelted tunic. Broad folds open toward the hem and fade into the shoulders.
@@ -2700,35 +2660,23 @@ export interface IncenseHearth {
 }
 
 /**
- * A Keren of the golden altar (Shemos 30:2): a squared block, a collared and fluted shaft, and a flared lip that curls out
- * under a recessed crown. `size` is the size of the horn, and `r` is how wide it is, 1 for the standard 0.16 amos.
+ * A square vertical Keren of the golden incense altar (Shemos 30:2; Rambam, Beis HaBechirah 3:17):
+ * a squared cubic corner projection rising directly from the altar top with a subtle stepped crown
+ * and shallow recessed top (never curved animal horns). `size` is the bounding size of the Keren.
  */
 export function altarHorn(horn: Group, gold: Mat, size: Vec3, r: number) {
   const [x, y, z] = size;
-  box(horn, gold, [0, 0.014, 0], [x, 0.116, z], 0.017);
-  turned(
-    horn,
-    gold,
-    origin,
-    [
-      [0, 0.04],
-      [0.077 * r, 0.04],
-      [0.082 * r, 0.058],
-      [0.064 * r, 0.104],
-      [0.06 * r, 0.13],
-      [0.074 * r, 0.146],
-      [0.06 * r, 0.164],
-      [0.068 * r, y - 0.07],
-      [0.082 * r, y - 0.034],
-      [0.093 * r, y - 0.014],
-      [0.088 * r, y],
-      [0.052 * r, y],
-      [0.046 * r, y - 0.034],
-      [0, y - 0.04],
-    ],
-    32,
-    8,
-  );
+  const w = Math.max(x, 0.14 * r);
+  const d = Math.max(z, 0.14 * r);
+  const plinthH = Math.min(0.055, y * 0.24);
+  const capH = Math.min(0.042, y * 0.18);
+  const bodyH = Math.max(0.04, y - plinthH - capH);
+  // Square corner plinth seated directly on the altar top
+  box(horn, gold, [0, plinthH * 0.5, 0], [w, plinthH, d], 0.012);
+  // Vertical square Keren shaft
+  box(horn, gold, [0, plinthH + bodyH * 0.5, 0], [w * 0.88, bodyH, d * 0.88], 0.012);
+  // Crisp square upper cornice rim with shallow hollow top
+  frame(horn, gold, plinthH + bodyH + capH * 0.5, w * 0.94, d * 0.94, capH, Math.min(w, d) * 0.24);
 }
 
 /**

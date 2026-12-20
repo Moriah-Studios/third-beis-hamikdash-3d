@@ -86,28 +86,29 @@ function eastRamp(w: Workshop): void {
   });
 }
 
-/** Yechezkel 41:22: "the altar, of wood, three amos high and two amos long, with its corners". Its size is shared with the walkers' ground. */
+/** Yechezkel 41:22: 2 × 2 × 3 amos wooden-core incense altar wholly overlaid with pure gold (Chagigah 27a; Radak & Malbim; Beis HaBechirah 1:12 — zero exposed bare wood in the Heichal). Its size is shared with the walkers' ground. */
 const CEDAR_ALTAR = { ...CEDAR_ALTAR_SIZE, horn: [0.27, 0.42, 0.27] as Vec3 };
 function cedarAltar(w: Workshop): void {
   const { m } = w;
   const { size, height, horn } = CEDAR_ALTAR;
   const [x, floor, z] = MIZBEACH_HAZAHAV.position;
-  const cedar = m.lebanonCedar;
+  // Chagigah 27a ("וכי של עץ היה והלא מצופה זהב היה?") & Beis HaBechirah 1:12: wooden core wholly overlaid with pure gold.
+  const bodyGold = m.pureGold;
   const gold = m.pureGold;
-  const g = w.section('Cedar altar', 'mizbeach_hazahav', [x, floor, z]);
+  const g = w.section('Yechezkel gold-overlaid incense altar', 'mizbeach_hazahav', [x, floor, z]);
   const body = size - 0.18;
-  // Plinth in two stages, then the body with its corner posts.
-  box(g, cedar, [0, 0.11, 0], [size, 0.22, size], 0.02);
-  box(g, cedar, [0, 0.29, 0], [size - 0.07, 0.14, size - 0.07], 0.03);
-  box(g, cedar, [0, height / 2, 0], [body - 0.1, height - 0.08, body - 0.1], 0.012);
+  // Plinth in two stages, then the gold-overlaid body with its corner posts.
+  box(g, bodyGold, [0, 0.11, 0], [size, 0.22, size], 0.02);
+  box(g, bodyGold, [0, 0.29, 0], [size - 0.07, 0.14, size - 0.07], 0.03);
+  box(g, bodyGold, [0, height / 2, 0], [body - 0.1, height - 0.08, body - 0.1], 0.012);
   for (const i of signs) {
     for (const j of signs) {
       const at: Vec3 = [(i * (body - 0.17)) / 2, 0, (j * (body - 0.17)) / 2];
-      box(g, cedar, [at[0], height / 2, at[2]], [0.23, height - 0.16, 0.23], 0.024);
+      box(g, bodyGold, [at[0], height / 2, at[2]], [0.23, height - 0.16, 0.23], 0.024);
       for (const y of [0.5, 1.46, height - 0.34]) box(g, gold, [at[0], y, at[2]], [0.262, 0.07, 0.262], 0.012);
     }
   }
-  // Two tiers of raised cedar fields, each in a gold frame.
+  // Two tiers of raised gold-overlaid panels, each in a gilded frame.
   for (const [y, h] of [[0.6, 0.78], [1.56, 1.0]] as const) {
     for (const turn of [0, 1, 2, 3]) {
       const face = new THREE.Group();
@@ -115,8 +116,8 @@ function cedarAltar(w: Workshop): void {
       g.add(face);
       const out = (body - 0.1) / 2;
       const wide = body - 0.56;
-      box(face, cedar, [0, y + h / 2, out + 0.012], [wide, h, 0.05], 0.02);
-      box(face, cedar, [0, y + h / 2, out + 0.036], [wide - 0.26, h - 0.26, 0.05], 0.022);
+      box(face, bodyGold, [0, y + h / 2, out + 0.012], [wide, h, 0.05], 0.02);
+      box(face, bodyGold, [0, y + h / 2, out + 0.036], [wide - 0.26, h - 0.26, 0.05], 0.022);
       for (const s of signs) {
         box(face, gold, [(s * (wide - 0.09)) / 2, y + h / 2, out + 0.038], [0.034, h - 0.056, 0.036], 0.01);
         box(face, gold, [0, y + h / 2 + (s * (h - 0.09)) / 2, out + 0.038], [wide - 0.056, 0.034, 0.036], 0.01);
@@ -125,9 +126,9 @@ function cedarAltar(w: Workshop): void {
   }
   frame(g, gold, 0.235, size + 0.012, size + 0.012, 0.045, 0.06);
   frame(g, gold, 0.385, size - 0.05, size - 0.05, 0.04, 0.06);
-  // Cornice of cedar under the golden crown.
-  frame(g, cedar, height - 0.2, size - 0.06, size - 0.06, 0.12, 0.16);
-  frame(g, cedar, height - 0.1, size + 0.03, size + 0.03, 0.1, 0.2);
+  // Gilded cornice under the golden crown (zer zahav).
+  frame(g, bodyGold, height - 0.2, size - 0.06, size - 0.06, 0.12, 0.16);
+  frame(g, bodyGold, height - 0.1, size + 0.03, size + 0.03, 0.1, 0.2);
   crown(g, gold, height - 0.075, size + 0.05, size + 0.05, 0.1);
   const top = floor + height;
   const corner = size / 2 - horn[0] / 2 - 0.03;

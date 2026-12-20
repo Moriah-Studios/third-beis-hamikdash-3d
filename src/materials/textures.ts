@@ -1370,7 +1370,7 @@ function metalPainter(color: RGB, patina: RGB, o: {
 }
 
 /**
- * Fallback for gold-cheruvim-relief-v3.webp, drawn in the same layout so that everything that crops it (the
+ * Fallback for gold-cheruvim-relief-v4.webp, drawn in the same layout so that everything that crops it (the
  * Cheruv plaques of the carved registers) finds the same figure in the same place: two rows, each with a band of
  * sixteen open flowers at its top, four palms at 1/8, 3/8, 5/8 and 7/8 of the width, and a Cheruv between each
  * two palms, centred on 0, 1/4, 1/2 and 3/4 so that it wraps across the edge of the tile.

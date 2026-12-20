@@ -290,7 +290,7 @@ export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
 
 /** The great ramp south of each altar: half its width, and where it runs along Z. */
 const RAMPS: Readonly<Record<TempleEraId, readonly [halfWidth: number, head: number, foot: number]>> = {
-  mishkan: [2, 2.5, 11.5], shiloh: [2, 2.5, 11.5], bayis_rishon: [4.5, 10, 40],
+  mishkan: [2, 2.5, 11.5], shiloh: [2, 2.5, 11.5], bayis_rishon: [5, 14, 44],
   bayis_sheni_ezra: [8, 14, 46], bayis_sheni: [8, 14, 46], bayis_shlishi: [8, 14, 46],
 }
 const snapPixels = 4
@@ -465,7 +465,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
   }
   if (era !== 'mishkan' && era !== 'shiloh') building(KODESH_HAKODASHIM.interior, gold)
   const [x, , z] = ERA_LAYOUT[era].altar
-  const radius = isTent(era) ? 2.5 : era === 'bayis_rishon' ? 10 : altarHalf
+  const radius = isTent(era) ? 2.5 : era === 'bayis_rishon' ? 14 : altarHalf
   const [rampHalf, head, foot] = RAMPS[era]
   mark(x - rampHalf, x + rampHalf, z + head, z + foot, '#b9a27a')
   rect(x - radius, x + radius, z - radius, z + radius, '#cb834a', '#f5d698')

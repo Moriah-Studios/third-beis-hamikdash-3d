@@ -31,7 +31,7 @@ export const CORE_TEXTURE_ASSETS: readonly string[] = [
   'textures/avnet-embroidery.webp',
   'textures/choshen-breastplate.webp',
   'textures/courtyard-pavement.webp',
-  'textures/gold-cheruvim-relief-v3.webp',
+  'textures/gold-cheruvim-relief-v4.webp',
   'textures/har-habayis-today-aerial.webp',
   'textures/jerusalem-aerial-near.webp',
   'textures/jerusalem-aerial-wide.webp',

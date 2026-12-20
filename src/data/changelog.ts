@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.11.2',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Halachic Architecture Accuracy, Full 3D Overlap Sweep, Herodian Road Continuity & Clean Loading Screen',
+      he: 'דיוק הלכתי במבני המקדש, תיקון חפיפות תלת־ממד בכל התקופות, רציפות דרך עולי הרגל וטעינה נקייה',
+    },
+    en: [
+      'King Shlomo’s Altar (Rabbi Yose, Middos 3:1 & Zevachim 59a, 61b): rebuilt the First Temple outer altar in whole whitewashed unhewn stones stepping from a 28 × 28-amah base through the 26 × 26 Sovev with crimson Chut HaSikra and 24 × 24 horn tier to the 20 × 20-amah fire hearth, paired with a smooth unhewn ramp.',
+      'Halachic Fidelity Across Eras & Vessels: clad the Yechezkel 41:22 incense altar wholly in pure gold (Chagigah 27a; Beis HaBechirah 1:12), replaced protruding exterior timber courses on Ezra’s Sanctuary with unbroken stone masonry per Rashi and Rambam (Beis HaBechirah 1:9), switched Shiloh’s ramp curbs to unhewn stone, un-blended the Sacred Measures Hin to follow Rambam & Tanna Kamma cleanly, and refined source attributions across the Shittos panel.',
+      'Codebase-Wide 3D Overlap & Camera Sweep: resolved ~65 actor, prop, crowd, and camera overlaps across all six eras — keeping Bayis Sheni Tamid, Yom Kippur, and festival crowds clear of corner Azarah chambers, fixing Ben Katin’s Muchni wheel hiding, reseating floating figures on true courtyard step levels, and removing the duplicate Shiloh chair.',
+      'Herodian Pilgrimage Road & Clean Loading Screen: raised the southern stretch of the Western Wall street south of Robinson’s Arch and its staircase landing strictly above the hillside terrain so the road meets the Stepped Pilgrimage Road with zero gap, and kept background interface text hidden while the loading screen is visible.',
+      'Square Altar Karnos, Source-Faithful Keruvim, Quick Title Era Switcher & Now Playing Indicator: replaced curved horn shapes on the Mishkan/Shiloh copper altar and golden incense altar with authentic square vertical corner projections (Middos 3:1; Zevachim 62a; Rambam, Beis HaBechirah 3:17), removed non-textual arms and hands from the Kapores, Solomon, and carved sanctuary wall Keruvim (Shemos 25:18–20; Yechezkel 41:18–20; Sukkah 5b), restored the First Temple’s default 30-amah roofline (with the 120-amah Ulam tower toggling strictly when selected in Shittos), made the top-left sanctuary title clickable to switch between all six eras in one tap, and added a live Now Playing indicator showing the active film or Avodah sequence.',
+    ],
+    he: [
+      'מזבח שלמה כשיטת רבי יוסי (מידות ג׳, א׳ וזבחים נ״ט ע״א, ס״א ע״ב): מזבח הבית הראשון נבנה מחדש באבנים שלמות מסוידות העולות מיסוד 28 על 28 אמות דרך הסובב וחוט הסיקרא אל מערכת האש של 20 על 20 אמות, בליווי כבש אבנים שלמות חלק.',
+      'דיוק הלכתי בתקופות ובכלים: מזבח הקטורת לפי יחזקאל מ״א צופה כולו זהב טהור (חגיגה כ״ז ע״א; בית הבחירה א׳, י״ב), קורות העץ הבולטות בחוץ בבית עזרא הוחלפו בנדבכי אבן רצופים כרש״י וכרמב״ם (בית הבחירה א׳, ט׳), שולי כבש שילה הוחלפו באבן לא־מסותתת, ההין בכלי המידות הוצג ללא שנתות כרמב״ם וכתנא קמא, ודיוקי מקורות עודכנו בלוח השיטות.',
+      'ניקוי חפיפות תלת־ממד ומצלמות בכל התקופות: תוקנו עשרות חפיפות של דמויות, אביזרים, קהל ומצלמות בשש התקופות — הרחקת קהל התמיד, יום הכיפורים והחגים מלשכות הפינה בעזרה, תיקון הסתרת גלגל המוכני של בן קטין, הצבת דמויות בגובה הרצפה המדויק והסרת הכיסא הכפול בשילה.',
+      'רציפות דרך עולי הרגל וטעינה נקייה: הקטע הדרומי של הרחוב ההרודיאני דרומית לקשת רובינסון ומדרגותיו הוגבהו מעל תוואי ההר כך שהדרך מתחברת ברצף אל רחוב עולי הרגל ללא פער, וטקסט הממשק הוסתר בזמן מסך הטעינה.',
+      'קרנות מזבח מרובעות, כרובים נאמנים למקורות, החלפת תקופה מהכותרת ומחוון מנגן כעת: קרנות מזבח הנחושת במשכן ובשילה ומזבח הזהב עוצבו מחדש כקרנות מרובעות זקופות כדברי חז״ל והרמב״ם (מידות ג׳, א׳; זבחים ס״ב ע״א; בית הבחירה ג׳, י״ז), הוסרו זרועות וידיים שלא נזכרו במקורות מכרובי הכפורת, כרובי שלמה ותבליטי הכתלים (שמות כ״ה, י״ח–כ׳; יחזקאל מ״א, י״ח–כ׳; סוכה ה׳ ע״ב), הוחזר קו הגג האחיד של 30 אמה בברירת המחדל בבית ראשון (כשמגדל 120 האמה מוצג בבחירת שיטה), הכותרת בראש המסך מאפשרת מעבר מהיר בין שש התקופות בלחיצה אחת, ונוסף מחוון ״מנגן כעת״ לסרט או לסדר העבודה הפעיל.',
+    ],
+  },
+  {
     version: '1.11.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

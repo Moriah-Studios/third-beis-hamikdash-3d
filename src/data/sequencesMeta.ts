@@ -116,7 +116,7 @@ export const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestS
     kodesh_hakodashim: standing(sacredPoint[0] + 2.3, 0.08),
     paroches_sprinkle: standing(-112.6, 0.08, -1.4),
     ulam_steps: standing(first.house.x1 + 9, 0.12, 0, east),
-    mizbeach_top: standing(first.altar[0], 10.1, 9.2, Math.PI),
+    mizbeach_top: standing(first.altar[0], 9.05, 9.2, Math.PI),
   },
   bayis_sheni_ezra: secondTempleSpots,
   bayis_sheni: secondTempleSpots,

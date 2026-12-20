@@ -181,11 +181,15 @@ const RAMP_STATIONS = ['ramp-0', 'ramp-1', 'ramp-2', 'ramp-3'] as const;
  */
 export function ambientSupersededStations(slot: AmbientAvodahSlotId, era: TempleEraId): readonly string[] {
   const earlier = era !== 'bayis_shlishi';
+  const tent = era === 'mishkan' || era === 'shiloh';
   switch (slot) {
     case 'daily_night_watch':
     case 'daily_terumas_hadeshen':
-    case 'daily_maarachah_kiyor':
       return ['lights', 'bread', 'gadol'];
+    case 'daily_maarachah_kiyor':
+      return tent ? ['lights', 'bread', 'gadol', 'watch-fire'] : ['lights', 'bread', 'gadol'];
+    case 'daily_shema_ketores_payis':
+      return era === 'bayis_sheni' ? ['north-1'] : [];
     case 'daily_morning_ketores_eivarim':
       return earlier ? ['gadol', ...RAMP_STATIONS] : ['gadol'];
     case 'daily_birkas_kohanim_shir':
@@ -193,7 +197,9 @@ export function ambientSupersededStations(slot: AmbientAvodahSlotId, era: Temple
     case 'daily_afternoon_tamid_menorah':
       return earlier ? RAMP_STATIONS : [];
     case 'daily_evening_neilah':
-      return earlier ? ['lights', 'bread', 'gadol', ...RAMP_STATIONS] : ['lights', 'bread', 'gadol'];
+      return earlier
+        ? ['lights', 'bread', 'gadol', ...RAMP_STATIONS, ...(tent ? ['watch-fire'] : [])]
+        : ['lights', 'bread', 'gadol'];
     case 'daily_evening_lamps':
       return earlier ? ['lights', ...RAMP_STATIONS] : ['lights'];
     case 'daily_midday_korbanos':

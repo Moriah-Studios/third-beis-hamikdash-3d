@@ -396,7 +396,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
     const outer = 0.03
     // The outer court on the east is 57 amos deep, between the two walls.
     const gathering: Vec3 = [(R.innerCourt.x1 + 3 + R.outerCourt.x1) / 2, outer, 0]
-    const altar: FestivalAltar = { center: [ax, inner, az], half: 10, top: 10.1, foot: 10, rampHalf: 4.5, rampEnd: 41.6, willow: 11 }
+    const altar: FestivalAltar = { center: [ax, inner, az], half: 14, top: 9.05, foot: 14, rampHalf: 5, rampEnd: 44, willow: 15 }
     return {
       scale: 0.85,
       gathering,
@@ -405,11 +405,11 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       eastGate: [R.outerCourt.x1 - 4, outer, 0],
       altar,
       barrel: barrelBeside(altar, false),
-      bowlRow: { from: [ax + 13, inner, -44], to: [ax + 13, inner, -12], places: 10, rows: 2, gap: 2.9 },
+      bowlRow: { from: [ax + 16, inner, -44], to: [ax + 16, inner, -16], places: 10, rows: 2, gap: 2.9 },
       duchan: [19.3, 1.53, 0],
       staves: [ax, inner, -44],
       ox: [R.innerCourt.x1 + 22, outer, 0],
-      basket: [ax - 13, inner, 12.5],
+      basket: [ax - 16, inner, 15.5],
       loaves: [ax + 18, inner, 0],
       bimah: { center: gathering, width: 10, height: 3.5 },
       sanhedrin: [gathering[0], outer, 44],
@@ -417,7 +417,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       freedom: gathering,
       hearth: [-93, inner, -58],
       officer: [-90, inner, -48],
-      meeting: [19, inner, 0],
+      meeting: [16.4, inner, 0],
       blessing: [R.pillarX + 4.5, inner, 0],
       pyre: MOUNTAIN_PYRE,
       doorway: [R.house.x1 + 2, 16.5, 0],
@@ -722,7 +722,7 @@ const SUKKOS: EventDraft = {
       id: 'sukkos_lampstands', durationSec: 15, lighting: 'twilight', audioCue: 'night_fire',
       props: ['sukkos_lampstands', 'sukkos_musicians'],
       look: atGathering, shot: [[68, 16, 8], [-4, 32, 0], 66],
-      shots: { tent: [[24, 13, 10], [-10, 3.5, -1], 52], shiloh: [[25, 19, 9], [-9, 2, -1], 50], bayis_rishon: [[58, 24, 4], [-10, 14, 0], 52], bayis_shlishi: [[16, 43, 94], [0, 22, 0], 56] },
+      shots: { tent: [[24, 13, 10], [-10, 3.5, -1], 52], shiloh: [[25, 19, 9], [-9, 2, -1], 50], bayis_rishon: [[58, 24, 4], [-10, 14, 0], 52], bayis_sheni: [[62.5, 15.96, 3], [-4, 31.96, 0], 66], bayis_shlishi: [[16, 43, 94], [0, 22, 0], 56] },
       title: ['The golden lampstands', 'מנורות של זהב'],
       subtitle: ['Fifty amos high', 'חמישים אמה גובהן'],
       badge: ['Night', 'לילה'],
@@ -1012,7 +1012,7 @@ const SUKKOS: EventDraft = {
       id: 'sukkos_water_gate', durationSec: 14, lighting: 'tamid_morning', audioCue: 'trumpets',
       props: ['sukkos_water_gate'],
       look: (site) => site.waterGate, shot: [[22, 3.3, -7.5], [0, 2.2, 0], 58],
-      shots: { tent: [[9, 3.2, 6], [0, 2.2, 0], 52] },
+      shots: { tent: [[9, 3.2, 6], [0, 2.2, 0], 52], bayis_sheni: [[20, 3.3, -11.5], [0, 2.2, 0], 58] },
       title: ['Trumpets at the Water Gate', 'תרועה בשער המים'],
       subtitle: ['Tekiah, teruah and tekiah on the way up from the Shiloach', 'תקיעה, תרועה ותקיעה בעלייה מן השילוח'],
       badge: ['Early morning', 'שחרית'],
@@ -1106,7 +1106,7 @@ const PESACH: EventDraft = {
       id: 'pesach_three_groups', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'trumpets',
       props: ['pesach_crowd', 'pesach_levites'],
       look: atAltar, shot: [[36, 7.5, -27.5], [11, -2, -58], 55],
-      shots: { tent: [[-3, 8, -20], [9, 1, -6], 55], bayis_rishon: [[31, 8, -22.5], [5, -1, -56], 55], bayis_shlishi: [[47, 7, -20], [14, 0, -50], 55] },
+      shots: { tent: [[-3, 8, -20], [9, 1, -6], 55], bayis_rishon: [[31, 8, -22.5], [5, -1, -56], 55], bayis_sheni: [[36, 7.5, -27.5], [11, -0.04, -50], 55], bayis_shlishi: [[47, 7, -20], [14, 0, -50], 55] },
       title: ['Three groups fill the Azarah', 'שלוש כיתות ממלאות את העזרה'],
       subtitle: ['The gates close behind each group', 'דלתות העזרה ננעלות אחרי כל כת'],
       badge: ['14 Nissan, afternoon', 'י״ד בניסן, אחר הצהריים'],
@@ -1142,7 +1142,7 @@ const PESACH: EventDraft = {
       id: 'pesach_mizrakim', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'crowd',
       props: ['pesach_mizrakim', 'pesach_crowd'],
       look: ({ bowlRow: { from, to } }) => [(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2], shot: [[-11, 6.5, -12], [1, 1.6, 2], 48],
-      shots: { tent: [[-8, 4.6, -7], [0.5, 1.8, 1], 46] },
+      shots: { tent: [[-8, 4.6, -7], [0.5, 1.8, 1], 46], bayis_shlishi: [[-8.1, 6.5, -12], [1, 1.6, 2], 48] },
       title: ['A row of silver and a row of gold', 'שורה שכולה כסף ושורה שכולה זהב'],
       subtitle: ['Bowls that cannot be set down', 'מזרקים שאין להם שוליים'],
       badge: ['14 Nissan, afternoon', 'י״ד בניסן, אחר הצהריים'],
@@ -1317,7 +1317,7 @@ const SHAVUOS: EventDraft = {
       id: 'shavuos_procession', durationSec: 16, lighting: 'tamid_morning', audioCue: 'flute',
       props: ['shavuos_bikkurim'],
       look: (site) => site.ox, shot: [[-11, 4.5, 8], [5, 1.8, -1], 46],
-      shots: { tent: [[-8.5, 4.5, 8.5], [5, 1.8, -1], 46] },
+      shots: { tent: [[-8.5, 4.5, 8.5], [5, 1.8, -1], 46], shiloh: [[-8.5, 4.5, 10], [5, 1.8, -1], 46] },
       title: ['The procession of Bikkurim', 'העלייה עם הביכורים'],
       subtitle: ['An ox with gilded horns walks first', 'השור הולך לפניהם וקרניו מצופות זהב'],
       badge: ['From Shavuos on', 'מעצרת ואילך'],
@@ -2787,7 +2787,7 @@ const KORBAN_HAOMER: EventDraft = {
       props: ['omer_parching'],
       look: atStaves, fixed: true, shot: [[0.8, 4, -12.5], [-0.2, 2.5, 0.4], 50],
       // In Shiloh stone tables stand along the north wall, so that view looks down over them.
-      shots: { tent: [[0.6, 3.6, -8.6], [-0.4, 2, 1], 56], shiloh: [[-0.2, 5.9, -5.6], [-0.6, 1.5, 2], 60] },
+      shots: { tent: [[0.6, 3.6, -8.6], [-0.4, 2, 1], 56], shiloh: [[-0.2, 5.9, -5.6], [-0.6, 1.5, 2], 60], bayis_sheni: [[0.8, 3.96, -10.5], [-0.2, 2.5, 0.4], 50] },
       title: ['Fire, wind and thirteen sieves', 'אור, רוח ושלוש עשרה נפות'],
       subtitle: ['From three se’ah of barley to one issaron', 'משלוש סאים שעורים לעשרון אחד'],
       badge: ['The same night', 'באותו לילה'],
@@ -3218,7 +3218,7 @@ const CHANUKAS_HABAYIS: EventDraft = {
       // Each eye is inside the court, where it sees the people who bow and the top of the altar.
       shots: {
         tent: [[17.6, 5.6, 11.5], [-9, 3.4, -1.6], 52], bayis_rishon: [[34, 10, -38], [-3, 11.5, -4], 56], bayis_shlishi: [[38, 14, -42], [-3, 11.5, -4], 54],
-        bayis_sheni_ezra: [[35, 13, -62], [7, 4, -12], 52], bayis_sheni: [[35, 13, -62], [7, 4, -12], 52],
+        bayis_sheni_ezra: [[35, 13, -62], [7, 4, -12], 52], bayis_sheni: [[32, 9.96, -50], [7, 4, -12], 52],
       },
       title: ['Fire comes down from heaven', 'האש יורדת מן השמים'],
       subtitle: ['“For He is good, for His kindness is forever”', '״כי טוב, כי לעולם חסדו״'],
@@ -3427,7 +3427,7 @@ const TU_BAV: EventDraft = {
       id: 'eitzim_procession', durationSec: 16, lighting: 'tamid_morning', audioCue: 'crowd',
       props: ['wood_procession'],
       look: atOx, fixed: true, shot: [[-11.5, 4.6, 9.2], [4.6, 1.9, -0.8], 47],
-      shots: { tent: [[-8.5, 4.5, 8.5], [4.4, 1.8, -0.8], 48] },
+      shots: { tent: [[-8.5, 4.5, 8.5], [4.4, 1.8, -0.8], 48], shiloh: [[-8.5, 4.5, 10], [4.4, 1.8, -0.8], 48] },
       title: ['The procession of the wood', 'מביאי העצים'],
       subtitle: ['A day like Yom Tov for the family', 'יום שהוא כיום טוב למשפחה'],
       badge: ['Morning', 'בוקר'],

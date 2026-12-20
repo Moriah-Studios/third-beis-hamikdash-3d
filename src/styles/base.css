@@ -104,8 +104,8 @@ body.is-loaded #loader {
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
-/* The controls wait behind the opening screen, out of sight and out of the tab order. */
-body.is-loaded:not(.is-ready) #ui { visibility: hidden; }
+/* The controls wait behind the loading and opening screens, out of sight and out of the tab order. */
+body:not(.is-ready) #ui { visibility: hidden; }
 
 /* The column starts at a fixed height, so an opening menu moves nothing above it. */
 .loader-inner {

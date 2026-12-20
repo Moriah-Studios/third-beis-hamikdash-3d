@@ -91,7 +91,8 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
   const altarSize = [5, 3, 5] as const;
   const [altarWidth, altarHeight] = altarSize;
   const altarHalf = altarWidth / 2;
-  const altarMaterial = stone ? 'judean' : 'bronze';
+  // Both altars are cased in bronze. The Mishkan’s is filled with earth, and Shiloh’s with whole stones, as Rabbi Nasan holds (Zevachim 61b).
+  const altarMaterial = 'bronze';
   const primitives: SpecPrimitive[] = [
     { ...slab('mount', courtSource, courtMaterial, [-250, 250], [-250, 250], [LEVELS.approach, floor], 'walkable'), collisionOnly: true },
     slab('court-floor', courtSource, stone ? 'fieldstone' : 'earth', courtBounds.x, courtBounds.z, [0, floor], 'none'),
@@ -163,7 +164,7 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
     }, 0.15, altarHeight).map((wall): Wall => ({
       ...wall, bounds: { ...wall.bounds, y: [0, altarHeight] }, collider: 'none',
     })),
-    { kind: 'ramp', id: 'altar-ramp', sourceId: altarSource, material: stone ? 'judean' : 'earth',
+    { kind: 'ramp', id: 'altar-ramp', sourceId: altarSource, material: stone ? 'fieldstone' : 'earth',
       axis: 'z', from: 11.5, to: 2.5, fromY: floor, toY: 3.05, across: [ax - 1.4, ax + 1.4],
       base: floor - 1, collisionEndPadding: 0.1, collider: 'walkable' },
     columns('kiyor', 'kiyor', 'bronze', [[kiyor[0], kiyor[2]]], 1.95, [floor, 2.4], 'noFloor'),
@@ -344,11 +345,18 @@ function rishonSpec(): HouseEraArchitecturalSpec {
     for (const z of [-5, 5]) plan.drum(`keruv-${z < 0 ? 'north' : 'south'}`, 'solomon_cheruvim', 'gold', -126, z, 1.2, floor, 10);
   });
   const altar = plan.ids(() => {
-    plan.ground('altar-top', 'rishon_bronze_altar', 'bronze', ax - 10.3, ax + 10.3, -10.3, 10.3, 10.1);
-    plan.slope('altar-ramp', 'rishon_bronze_altar', 'judean', 'z', 40, 10, 0, 10, ax - 4, ax + 4);
-    plan.drum('altar-fire', 'rishon_bronze_altar', 'bronze', ax, 2.2, 5, 10.1, 13);
-    plan.drum('altar-ash', 'rishon_bronze_altar', 'bronze', ax, -6.6, 1.7, 10.1, 12);
-    for (const x of [-9.2, 9.2]) for (const z of [-9.2, 9.2]) plan.drum(`altar-keren-${x}-${z}`, 'rishon_bronze_altar', 'bronze', ax + x, z, 0.7, 10.1, 12);
+    // Rabbi Yose (Middos 3:1): whole stones that step in from 28 × 28 to the 20 × 20 of the pyre in II Divrei HaYamim 4:1.
+    const source = 'rishon_bronze_altar';
+    for (const [id, half, y] of [['yesod', 14, 1], ['sovev', 13, 6], ['keranos', 12, 9], ['maarachah', 10, 9.05]] as const) {
+      plan.ground(`altar-${id}`, source, 'altar', ax - half, ax + half, -half, half, y);
+    }
+    plan.slope('altar-ramp', source, 'altar', 'z', 44, 14, 0, 9, ax - 5, ax + 5);
+    plan.ground('altar-ramp-head', source, 'altar', ax - 5, ax + 5, 12, 14, 9);
+    plan.drum('altar-fire', source, 'altar', ax, 2.2, 5, 9.05, 12);
+    plan.drum('altar-ash', source, 'altar', ax, -6.6, 1.7, 9.05, 11);
+    for (const x of [-11.5, 11.5]) for (const z of [-11.5, 11.5]) {
+      plan.body(`altar-keren-${x}-${z}`, source, 'altar', ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, 9, 10);
+    }
   });
   const yam = plan.drum('yam-shel-shlomo', 'rishon_yam_shel_shlomo', 'bronze', sea[0], sea[2], 6.1, 0, 8.4);
   const mechonos = plan.ids(() => {
@@ -377,7 +385,7 @@ function rishonSpec(): HouseEraArchitecturalSpec {
       kind: 'amah-traksin-wall', ...zone('kodesh_hakodashim', [-114, -113], [-10, 10], [0, 20]),
       doors: { primitiveIds: doors, leaves: 2, wood: 'olive' },
     },
-    altar: { sourceId: 'rishon_bronze_altar', at: [ax, 0, 0], size: [20, 10, 20], topY: 10.1, construction: 'bronze', primitiveIds: altar },
+    altar: { sourceId: 'rishon_bronze_altar', at: [ax, 0, 0], size: [28, 10, 28], topY: 9.05, construction: 'stone', primitiveIds: altar },
     vessels: {
       menoros: { sourceId: 'rishon_ten_menoros_shulchanos', at: [vesselsX, floor, vesselsZ], primitiveIds: menoros },
       shulchanos: { sourceId: 'rishon_ten_menoros_shulchanos', at: [vesselsX, floor, -vesselsZ], primitiveIds: shulchanos },

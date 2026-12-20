@@ -72,7 +72,7 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
       { en: 'Masach on five acacia pillars in bronze sockets', he: 'מסך על חמישה עמודי שטים באדני נחושת' },
       { en: 'Eli sat beside the doorpost. Wooden lintel on stone jambs in the model', he: 'עלי ישב ליד המזוזה. בדגם משקוף עץ על מזוזות אבן' },
       { en: 'Yachin and Boaz, 18 amos high with 5-amah capitals, before the Ulam', he: 'יכין ובעז, גובה 18 אמה וכותרות של 5 אמות, לפני האולם' },
-      { en: 'Plain entrance shown in stone and timber. Dimensions unknown', he: 'פתח פשוט מאבן ומעץ בדגם. מידותיו אינן ידועות' },
+      { en: 'Plain stone entrance with interior cedar framing. Dimensions unknown', he: 'פתח אבן פשוט וחיפוי ארז פנימי. מידותיו אינן ידועות' },
       { en: 'Ulam doorway 40 × 20 amos under five beams (Maltaros); golden vine', he: 'פתח האולם 40 על 20 אמה ומעליו חמש מלתראות; גפן של זהב' },
       { en: 'Ulam with two columns beside it; Yachin and Boaz drawn in this model', he: 'אולם ושני עמודים לצדו; בדגם מצוירים יכין ובעז' },
     ],
@@ -105,14 +105,14 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
     [
       { en: '5 × 5 × 3 amos of acacia clad in bronze; four horns; Machbar lattice; earth ramp', he: '5 על 5 על 3 אמות מעצי שטים מצופים נחושת; ארבע קרנות; מכבר; כבש עפר' },
       { en: '5 × 5 × 3 amos in the model. Bronze filled with stones according to Rabbi Nasan', he: 'בדגם 5 על 5 על 3 אמות. מזבח נחושת מלא אבנים לשיטת רבי נתן' },
-      { en: '20 × 20 × 10 amos of bronze', he: '20 על 20 על 10 אמות מנחושת' },
+      { en: 'Whole unhewn stones: 28 × 28 Yesod stepping via 26 × 26 Sovev and 24 × 24 Keranos to a 20 × 20 hearth, 10 amos high (Rabbi Yose)', he: 'אבני שלמות: יסוד 28 על 28, סובב 26 על 26, קרנות 24 על 24, מקום המערכה 20 על 20 וגובה 10 אמות (רבי יוסי)' },
       { en: 'Whitewashed stone, enlarged from 28 × 28 to 32 × 32 amos, ramp to the south', he: 'אבנים מסוידות, הרחבה מ־28 על 28 ל־32 על 32 אמה וכבש מדרום' },
       { en: '32 × 32 amos at the base, about 10 amos high, 24 × 24 pile; whitewashed uncut stone; Kevesh 32 × 16', he: '32 על 32 אמה בבסיס, גובה כ־10 אמות, מערכה 24 על 24; אבני שלמות מסוידות; כבש 32 על 16' },
       { en: '32 × 32 amos at the base, about 8.8 amos high, on the Middos plan; Kevesh 32 × 16', he: '32 על 32 אמה בבסיס, גובה כ־8.8 אמות, לפי תכנית המשנה; כבש 32 על 16' },
     ],
     {
-      en: 'Shemos 27:1–8 • Zevachim 62a • II Divrei HaYamim 4:1 • Middos 3:1–4 • Zevachim 54a • Zevachim 61b • Ezra 3:2–3',
-      he: `שמות ${hv(27, 1, 8)} • זבחים ${daf(62, 'a')} • דברי הימים ב ${hv(4, 1)} • משנה מידות ${mm(3, 1)}–${mm(3, 4)} • זבחים ${daf(54, 'a')} • זבחים ס״א ע״ב • עזרא ג׳:ב׳–ג׳`,
+      en: 'Shemos 27:1–8 • Zevachim 59a, 61b, 62a • II Divrei HaYamim 4:1 (Rashi) • Middos 3:1–4 • Zevachim 54a • Beis HaBechirah 1:13–14 • Ezra 3:2–3',
+      he: `שמות ${hv(27, 1, 8)} • זבחים ${daf(59, 'a')}, ס״א ע״ב, ${daf(62, 'a')} • דברי הימים ב ${hv(4, 1)} (רש״י) • משנה מידות ${mm(3, 1)}–${mm(3, 4)} • זבחים ${daf(54, 'a')} • בית הבחירה א׳:י״ג–י״ד • עזרא ג׳:ב׳–ג׳`,
     },
   ),
   row(
@@ -191,13 +191,13 @@ export const ERA_COMPARISON_ROWS: readonly ComparisonRow[] = [
       { en: 'Four coverings: Yeri’os with Cheruvim, goat-hair Izim, red ram skins, Tachash', he: 'ארבעה כיסויים: יריעות עם כרובים, יריעות עזים, עורות אילים מאדמים ותחשים' },
       { en: 'Woven Yeri’os and goat hair over stone walls, without a rigid ceiling', he: 'יריעות המשכן ויריעות עזים מעל כתלי אבן ללא תקרה' },
       { en: 'Cedar beams and boards over the House', he: 'קורות ולוחות ארז על הבית' },
-      { en: 'Roof details uncertain. The walls have three courses of stone to one of timber', he: 'פרטי הגג אינם ידועים. בכתלים שלושה נדבכי אבן ונדבך עץ' },
+      { en: 'Roof details uncertain. Three stone exterior courses with cedar as interior paneling and framing (Rashi on Ezra 6:4; Beis HaBechirah 1:9)', he: 'פרטי הגג אינם ידועים. שלושה נדבכי אבן מבחוץ ונדבך הארז לחיפוי ולמסגור פנימי בלבד (רש״י על עזרא ו׳:ד׳; בית הבחירה א׳:ט׳)' },
       { en: 'The Koleh Orev crowns the 3-amah parapet with a continuous strip of wrought iron, one amah high and sharp as a sword', he: 'מעקה של שלוש אמות וסביבו כלה עורב, טס רצוף של ברזל חד כסיף בגובה אמה' },
       { en: 'The parapet and continuous iron Koleh Orev follow the Second Temple model', he: 'מעקה וכלה עורב מטס ברזל רצוף כדגם הבית השני' },
     ],
     {
-      en: 'Shemos 26:1–14 • I Melachim 6:9 • Middos 4:6 • Beis HaBechirah 4:3 • Zevachim 118a • Ezra 6:4',
-      he: `שמות ${hv(26, 1, 14)} • מלכים א ${hv(6, 9)} • משנה מידות ${mm(4, 6)} • בית הבחירה ד׳:ג׳ • זבחים קי״ח ע״א • עזרא ו׳:ד׳`,
+      en: 'Shemos 26:1–14 • I Melachim 6:9 • Middos 4:6 • Beis HaBechirah 1:9, 4:3 • Zevachim 118a • Ezra 6:4 (Rashi)',
+      he: `שמות ${hv(26, 1, 14)} • מלכים א ${hv(6, 9)} • משנה מידות ${mm(4, 6)} • בית הבחירה א׳:ט׳, ד׳:ג׳ • זבחים קי״ח ע״א • עזרא ו׳:ד׳ (רש״י)`,
     },
   ),
   row(

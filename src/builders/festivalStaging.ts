@@ -2788,14 +2788,15 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
     // The willows stand round the foot of the altar and bend over its edge by one amah.
     const stand = foot - half > 1 ? foot - half - 0.5 : 0.55;
+    const shift = tent ? stand : 0;
     const low = foot - half > 1 ? 0.83 : 0;
     const high = top - floor;
     const over = tent ? 0.55 : 1.15;
     const way = [
-      [low, stand], [lerp(low, high, 0.55), stand * 0.82 + 0.1], [high + 0.35, 0.42], [high + (tent ? 0.75 : 1.15), -over * 0.45],
-      [high + (tent ? 0.5 : 0.75), -over - 0.35],
+      [low, stand - shift], [lerp(low, high, 0.55), stand * 0.82 + 0.1 - shift], [high + 0.35, 0.42 - shift], [high + (tent ? 0.75 : 1.15), -over * 0.45 - shift],
+      [high + (tent ? 0.5 : 0.75), -over - 0.35 - shift],
     ] as const;
-    const shape = kit.shape(`willow:${low}:${stand}:${high.toFixed(2)}`, () => willowShape(way, altar.willow));
+    const shape = kit.shape(`willow:${low}:${stand}:${shift}:${high.toFixed(2)}`, () => willowShape(way, altar.willow));
     const spots: Spot[] = [];
     const rand = randomFrom(57);
     const gap = tent ? 0.62 : 1.75;
@@ -2808,7 +2809,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const s = (i - (perSide - 1) / 2) * gap + (rand() - 0.5) * gap * 0.5;
         // The ramp joins the altar in the middle of the south side.
         if (side === 0 && Math.abs(s) < altar.rampHalf + 0.5) continue;
-        const at = v3(ax, floor, az).addScaledVector(out, half).addScaledVector(on, s);
+        const at = v3(ax, floor, az).addScaledVector(out, half + shift).addScaledVector(on, s);
         const size = 0.94 + rand() * 0.1;
         spots.push({ at: at.toArray(), matrix: frame(at.x, at.y, at.z, turn + (rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.05).scale(v3(size, size, 1)) });
       }
@@ -3494,8 +3495,9 @@ function innerCourt(era: TempleEraId): Field {
     box: [24, 46, -47, 47], floor: 4, blocked: (x, z) =>
       (z > 18 && x > 39) || (Math.abs(z) < 22 && (x > 28 || Math.abs(z) < 8)),
   };
+  const zMax = era === 'bayis_sheni' ? 54.8 : 64;
   return {
-    box: [15.2, 23.5, -64, 64], floor: 13.54,
+    box: [15.2, 23.5, -zMax, zMax], floor: 13.54,
     blocked: (x, z) => Math.abs(z) < 3 || (Math.abs(z) >= 11 && Math.abs(z) < 27)
       || (x - 18.4) ** 2 + (Math.abs(z) - 7.2) ** 2 < 2.2 ** 2,
   };
@@ -3542,7 +3544,7 @@ function festivalGround(era: TempleEraId) {
 /** Public floor at each site. Only the later Second Temple has four walled corners and a gallery. */
 function outerCourt(era: TempleEraId): Field {
   if (isTent(era)) return innerCourt(era);
-  if (era === 'bayis_rishon') return { box: [37, 81, -96, 96], floor: 0.03 };
+  if (era === 'bayis_rishon') return { box: [37, 81, -96, 96], floor: 0.03, blocked: (x, z) => x > 76 && Math.abs(z) < 9 };
   if (era === 'bayis_shlishi') {
     const stream = (z: number): boolean => Math.abs(z - 3) < 2.2;
     // The walled court (x = 100 to 186, |z| ≤ 67.5, paved at 0.07). The fifteen round steps reach x = 120.5, and the corner Lishkos fill
@@ -3556,9 +3558,16 @@ function outerCourt(era: TempleEraId): Field {
     return { box: [113, 197, -75, 75], floor: 0, blocked: (_, z) => stream(z) };
   }
   // The round steps of Nikanor (radius 16 about x = 28) rise from the court of the women, in the Second Temple of Ezra as in Herod's.
-  if (era === 'bayis_sheni_ezra') return { box: [38, 157, -56, 56], floor: 6.04, blocked: (x, z) => (x - 28) ** 2 + z * z < 16 ** 2 };
+  if (era === 'bayis_sheni_ezra') {
+    const bases: readonly (readonly [number, number])[] = [[50, 9.5], [145, 9.5], [52, 47.5], [95.5, 47.5], [139, 47.5]];
+    return {
+      box: [38, 157, -56, 56], floor: 6.04,
+      blocked: (x, z) => (x - 28) ** 2 + z * z < 16 ** 2
+        || bases.some(([bx, bz]) => (x - bx) ** 2 + (Math.abs(z) - bz) ** 2 < 1.2 ** 2),
+    };
+  }
   return {
-    box: [31, 154, -58, 58], floor: 6.04, blocked: (x, z) =>
+    box: [31, 154, -56.6, 56.6], floor: 6.04, blocked: (x, z) =>
       (Math.abs(z) > 26 && (x < 70 || x > 121)) || (x - 28) ** 2 + z * z < 16 ** 2,
   };
 }
@@ -3912,10 +3921,17 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         ? [[-38, -20, -39, -14], [13, 22, 25, 46]]
         : era === 'bayis_rishon'
           ? [[-32, 4, -64, -50], [-32, 4, 47, 63]]
-          : [[-37, 8, -64, -52], [-37, 8, 49, 63], [-2, 8, 23, 47]];
+          : era === 'bayis_sheni'
+            ? [[-37, 8, -54.8, -52], [-37, 8, 49, 54.8], [-2, 8, 23, 47]]
+            : [[-37, 8, -64, -52], [-37, 8, 49, 63], [-2, 8, 23, 47]];
+      const flankAvoid: Exclusion | undefined = era === 'bayis_rishon'
+        ? (x, z) => (x + 32.2) ** 2 + (z - 51.8) ** 2 < 1.6 ** 2 || (x + 38) ** 2 + (z - 46) ** 2 < 6.8 ** 2
+        : era === 'bayis_shlishi'
+          ? (x, z) => x >= -36.3 && x <= -28.7 && z >= -15.5 && z <= -12.9
+          : undefined;
       for (const [i, box] of flanks.entries()) {
         const count = era === 'bayis_shlishi' ? [151, 67][i]! : i === 2 ? 66 : 170;
-        active.push(...fill({ box, floor }, 18 + i, count, 1.4));
+        active.push(...fill({ box, floor, blocked: flankAvoid }, 18 + i, count, 1.4));
       }
     }
     const waiting = fill(tent ? camp : outerCourt(era), 29, tent ? 116 : era === 'bayis_shlishi' ? 1850 : 1520, 1.52,
@@ -4609,13 +4625,15 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       elbows: { right: [-1, -0.9, -0.2], left: [1, -0.9, -0.2] },
     });
     const gift = kit.shape('basket in the hands', () => model((m) => drawBasket(m, 'wicker', 'near', 3)));
-    const gap = 1.16;
+    // In Bayis Shlishi the silver table sits at (-18, 28); place the waving pair at (-19.25, 26.9) & (-16.55, 28.65) clear of it.
+    const [wx, wz] = era === 'bayis_shlishi' ? [-17.9, 27.775] : [x, z];
+    const gap = era === 'bayis_shlishi' ? Math.hypot(2.7, 1.75) / 2 : 1.16;
     // The pilgrim looks towards the doorway of the sanctuary.
-    const turn = heading(-0.82, -0.57);
-    const reach = new THREE.Box3().setFromCenterAndSize(v3(x, y + 2, z), v3(6, 5, 6));
+    const turn = era === 'bayis_shlishi' ? heading(-2.7, -1.75) : heading(-0.82, -0.57);
+    const reach = new THREE.Box3().setFromCenterAndSize(v3(wx, y + 2, wz), v3(6, 5, 6));
     const pair = [
-      kit.many('pilgrim', 'mizbeach_haolah', pilgrim, [{ at: basket }], { reach }), kit.many('Kohen', 'kohen_hedyot', kohen, [{ at: basket }], { reach }),
-      kit.many('basket', 'mizbeach_haolah', gift, [{ at: basket }], { reach }),
+      kit.many('pilgrim', 'mizbeach_haolah', pilgrim, [{ at: [wx, y, wz] }], { reach }), kit.many('Kohen', 'kohen_hedyot', kohen, [{ at: [wx, y, wz] }], { reach }),
+      kit.many('basket', 'mizbeach_haolah', gift, [{ at: [wx, y, wz] }], { reach }),
     ];
     // Baskets that were already set down beside the altar, and the Levi'im who sing.
     const set = (kind: BasketKind, seed: number): THREE.BufferGeometry => kit.shape(`basket:${kind}:${seed}`, () => model((m) => {
@@ -4653,10 +4671,10 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const high = Math.sin(beat * 2 - 0.6);
         const lean = out * 0.085;
         _frameVecA.copy(side).multiplyScalar(out * 0.2);
-        m4.makeTranslation(x, y, z).multiply(_frameMatA.makeRotationY(turn));
+        m4.makeTranslation(wx, y, wz).multiply(_frameMatA.makeRotationY(turn));
         pair[0]!.setMatrixAt(0, _frameMatB.copy(m4).multiply(frameInto(_frameMatA, 0, 0, -gap, 0, lean)));
         pair[1]!.setMatrixAt(0, _frameMatB.copy(m4).multiply(frameInto(_frameMatA, 0, 0, gap, Math.PI, -lean)));
-        pair[2]!.setMatrixAt(0, frameInto(_frameMatA, x + _frameVecA.x, y + lift + 0.03 + high * 0.07, z + _frameVecA.z, turn + EAST, 0, 0));
+        pair[2]!.setMatrixAt(0, frameInto(_frameMatA, wx + _frameVecA.x, y + lift + 0.03 + high * 0.07, wz + _frameVecA.z, turn + EAST, 0, 0));
         for (let i = 0; i < pair.length; i++) pair[i]!.instanceMatrix.needsUpdate = true;
       },
     }));
@@ -6699,13 +6717,14 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const y = yBase + (era === 'bayis_shlishi' ? 0.08 : 0);
     /** How far from the middle of the table each of the two rows lies. */
     const lane = 0.56;
-    /** How far from it the men stand (pulled slightly back so front fingers clear the lowest golden loaf). */
+    /** How far from it the men stand (pulled slightly back so front fingers clear the lowest golden loaf; north side inset clear of Heichal/tent wall). */
     const stand = 0.68 / AMAH;
+    const northStand = tent ? 0.60 : era === 'bayis_rishon' ? stand : 0.70;
     const kohen = { role: 'kohen', source: 'lechem_hapanim' } as const;
     const men = kit.living([
       // Those who come in stand on the north, and those who leave on the south. The first two bring, and the other two take away. Menachos 11:7.
       ...[-1, 1, -1, 1].map((s, i): Living => ({
-        ...kohen, action: 'swap_lechem', prop: 'lechem_row', index: i, count: 4, gap: 1 * AMAH, table: 1.5 * AMAH, at: [x + s * lane, y, z + (i < 2 ? -stand : stand)], yaw: i < 2 ? SOUTH : NORTH,
+        ...kohen, action: 'swap_lechem', prop: 'lechem_row', index: i, count: 4, gap: 1 * AMAH, table: 1.5 * AMAH, at: [x + s * lane, y, z + (i < 2 ? -northStand : stand)], yaw: i < 2 ? SOUTH : NORTH,
         seed: 61 + i, detail: 0.016, name: `the Kohen who ${i < 2 ? 'brings' : 'takes'} the loaves ${(i % 2) + 1}`,
       })),
       // One with a bazich stands beside each of them, along the wall (eastmost north Kohen nudged west clear of Minimap edge).
@@ -7687,7 +7706,9 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
       { ...sound(0, STRAIGHT_HORN.dir, 0.9), births: births(12), color: SHOFAR_SOUND, size: 0.9 },
       ...[1, 2].map((i) => ({ ...sound(i, trumpetDir, 0.68), births: births(6), color: TRUMPET_SOUND, size: 0.68 })),
     ], 9, 4.5);
-    pieces.push(piece(['rh_blowers'], [kit.still('the shofar and two trumpets', 'avodah_chatzotzros', men), rings]));
+    pieces.push(piece(['rh_blowers'], [kit.still('the shofar and two trumpets', 'avodah_chatzotzros', men), rings], {
+      hides: era === 'shiloh' ? [-1, 1].map((s) => ({ name: `usher-${s}`, near: [gx, gy, s * 3.6] as const })) : [],
+    }));
   }
 
   // --- The Musaf ------------------------------------------------------------------
@@ -7722,9 +7743,15 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
       parts.push({ shape: lamb, at: at(dx, dz), turn: WEST + Math.sin(i * 2.1) * 0.3, size: 0.94 + (i % 3) * 0.05 });
     }
     parts.push({ shape: keeper, at: at(-4.4, 2.2), turn: EAST - 0.1 }, { shape: keeper, at: at(3.9, 1.9), turn: WEST - 0.1 });
-    // Static trumpeters stand where the animals go in built eras.
+    // Static trumpeters stand where the animals go in built eras; in Mishkan/Shiloh embers & ramp-0 stand beside the altar.
     pieces.push(piece(['rh_musaf'], [kit.still('the Musaf of Rosh Hashanah', 'mizbeach_haolah', parts)], {
-      hides: staticTrumpeters(era, y),
+      hides: [
+        ...staticTrumpeters(era, y),
+        ...(tent ? [
+          { name: 'embers', near: [altar.center[0] + 6.9, y, altar.center[2] - 1.6] as const },
+          { name: 'ramp-0', near: [altar.center[0] - 0.15, 2, altar.center[2] + 6.4] as const },
+        ] : []),
+      ],
     }));
   }
 
@@ -8638,7 +8665,7 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       for (const i of range(5)) m.limb([v3(-1 + i * 0.5, 0.1, 0.5 * Math.sin(i * 3)), v3(-0.8 + i * 0.5, 1.2, 0.6 * Math.cos(i * 2))], [0.05, 0.03], 4, CUT_WOOD);
     }));
     /** Where a man stands on the south side of the top. The fire of Shlomo's altar is large, so there he stands on the head of the ramp. */
-    const southSide = (z: number): number => (era === 'bayis_rishon' ? Math.min(top, (10 * (40 - z)) / 30) : top);
+    const southSide = (z: number): number => (era === 'bayis_rishon' ? Math.min(top, (9.05 * (44 - z)) / 30) : top);
     const parts: Part[] = tent
       ? [
         // The ramp is on the south. The fire fills the top of this small altar.
@@ -8652,6 +8679,10 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       ];
     pieces.push(piece(['wood_altar'], [flames.mesh, kit.still('Kohanim who lay the wood in order', 'avodah_mizbeach', parts)], {
       lamps: [{ at: v3(px, top + (tent ? 3 : 7), pz), color: 0xff9a45, power: tent ? 12 : 40, seed: 5 }],
+      hides: tent ? [
+        { name: 'embers', near: [altar.center[0] + 6.9, altar.center[1], altar.center[2] - 1.6] as const },
+        { name: 'ramp-0', near: [altar.center[0] - 0.15, 2, altar.center[2] + 6.4] as const },
+      ] : [],
     }));
   }
   return pieces;
@@ -8902,10 +8933,12 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
     standGroup.add(standMesh, cruseMesh);
     const parts: Part[] = [];
     const source = own && era === 'bayis_sheni_ezra' ? 'ezra_hasmonean_menorah' : 'menorah';
-    const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1]) : y;
+    const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1])
+      : era === 'bayis_sheni' ? y + 0.9 : y;
+    const lampZ = tent ? z - Math.sign(z) * 0.7 : z;
     const men = kit.living([
       // He trims the seven lamps and lights them, one after the other, in the place of the one who does so every day.
-      { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, lampY, z], yaw: WEST, gap: 0.6 * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
+      { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, lampY, lampZ], yaw: WEST, gap: 0.6 * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
       // Step the second Kohen cleanly west onto open Heichal floor (>= 4.2 amos clear of lampStep and >= 5.3 amos clear of tend_menorah in Bayis Shlishi).
       { role: 'kohen', action: 'stand', at: [x - 3.6 * k, y, z - 2.8 * k], yaw: heading(3.6, 2.8), seed: 82, detail: 0.012, name: 'a Kohen who sees the wonder', source },
     ]);

@@ -2721,9 +2721,9 @@ function prayerCourts(era: TempleEraId): PrayerCourt[] {
       const { levels } = ERA_LAYOUT[era];
       const ezra = era === 'bayis_sheni_ezra';
       return [
-        // The Duchan ends at x=14. In the later House the rooms beside Nikanor reach |z|=25.
+        // The Duchan ends at x=14. In the later House the rooms beside Nikanor reach |z|=25, and corner Azarah chambers reach |z|=55.5.
         { source: 'azarah', floor: levels.yisrael + 0.04, numbers: ezra ? [400, 160, 172] : [320, 120, 208],
-          plots: sides(15.5, 23.35, ezra ? 10 : 26.8, 62.5), kohanim: [-37, -31.8, -28, -9] },
+          plots: sides(15.5, 23.35, ezra ? 10 : 26.8, ezra ? 62.5 : 54.8), kohanim: [-37, -31.8, -28, -9] },
         // Clear of the fifteen steps, the four 40-amah chambers and the gallery columns.
         { source: 'sheni_ezras_nashim', floor: levels.nashim + 0.04, numbers: ezra ? [900, 1140, 0] : [1240, 1120, 0],
           plots: ezra ? sides(40, 149, 6.5, 55) : [...sides(43, 151, 5, 25), ...sides(70, 121, 26, 55)] },
@@ -3662,7 +3662,13 @@ export function buildAvodahSequences(
     setKohenGadolTefillinVisible(eraGroup.parent ?? main, wearTefillin);
     if (shown) setKohenGadolTefillinVisible(shown.group, wearTefillin);
     if (active) scene.congregation.show(assemblyAt(state, stage));
-    clearing = active ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];
+    const extraClearing =
+      (era === 'mishkan' || era === 'shiloh') && (stage === 'daily_maarachah_kiyor' || stage === 'daily_evening_neilah')
+        ? ['watch-fire']
+        : era === 'bayis_sheni' && stage === 'daily_shema_ketores_payis'
+          ? ['north-1']
+          : [];
+    clearing = active ? [...((scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? []), ...extraClearing] : [];
     following.length = 0;
     shown?.group.traverse((hem) => {
       const model = hems.find(({ name }) => name === hem.name)?.model;

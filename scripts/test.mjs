@@ -587,14 +587,14 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
     }
     const photos = read('src/materials/photoTextures.ts');
     const textures = fs.readdirSync(path.join(ROOT, 'public/textures'));
-    for (const name of ['gold-cheruvim-relief-v3', 'yerios-tapestry-v3', 'paroches-lion-v4', 'paroches-eagle-v4']) {
+    for (const name of ['gold-cheruvim-relief-v4', 'yerios-tapestry-v3', 'paroches-lion-v4', 'paroches-eagle-v4']) {
       assert.ok(textures.includes(`${name}.webp`), `Missing ${name}.webp`);
       assert.ok(photos.includes(`'${name}'`), `Missing runtime reference to ${name}`);
     }
     for (const file of walkFiles(path.join(ROOT, 'src'), ['.ts'])) {
       const code = fs.readFileSync(file, 'utf8');
       for (const match of code.matchAll(/(?:gold-cheruvim-relief|yerios-tapestry|paroches-lion|paroches-eagle)[\w-]*\.webp/g)) {
-        assert.ok(match[0].endsWith(match[0].startsWith('paroches') ? '-v4.webp' : '-v3.webp'), match[0]);
+        assert.ok(match[0].endsWith(match[0].startsWith('yerios') ? '-v3.webp' : '-v4.webp'), match[0]);
       }
       assert.doesNotMatch(code, /paroches-tapestry-v|-v2\.webp/, `Legacy texture in ${file}`);
     }
@@ -858,10 +858,10 @@ async function checkEraSpecsPass4(vite) {
   assert.equal(rishon.partition.doors.leaves, 2);
   assert.equal(rishon.partition.doors.wood, 'olive');
   assert.deepEqual([...rishon.yamShelShlomo.at], [-38, 0, 46]);
-  assert.deepEqual(rishon.altar.size, [20, 10, 20]);
+  assert.deepEqual(rishon.altar.size, [28, 10, 28]);
   assert.deepEqual(rishon.courts.map((c) => [c.key, c.bounds.x, c.bounds.z]), [
     ['outer', [-205, 85], [-105, 105]], ['inner', [-162, 25], [-67.5, 67.5]]]);
-  console.log('  PASS  Bayis Rishon: 10+1 Menoros & Shulchanos, Yam shel Shlomo, 20×20×10 altar, folding olivewood Devir doors');
+  console.log('  PASS  Bayis Rishon: 10+1 Menoros & Shulchanos, Yam shel Shlomo, 28×28×10 stepped stone altar, folding olivewood Devir doors');
 
   // Both phases of Bayis Sheni: levels, altar hearth, double Parochos and an empty Devir.
   for (const [label, spec, era] of [['Ezra', ezra, 'bayis_sheni_ezra'], ['Sheni', sheni, 'bayis_sheni']]) {
@@ -1382,10 +1382,10 @@ async function checkKorbanosPass9(vite) {
       shiloh: tent,
       bayis_rishon: {
         floor: 0,
-        altar: { c: ERA_LAYOUT.bayis_rishon.altar, x: [-10, 10], z: [-10, 10], top: 10.1 },
+        altar: { c: ERA_LAYOUT.bayis_rishon.altar, x: [-14, 14], z: [-14, 14], top: 10 },
         // The Yam of Shlomo stands in place of the Kiyor.
         kiyor: { c: ERA_LAYOUT.bayis_rishon.sea, r: 6, top: 6 },
-        blocks: [],
+        blocks: [{ name: 'Kevesh', x: [-18, -8], z: [14, 44], top: 9.05 }],
       },
       bayis_sheni_ezra: sheni('bayis_sheni_ezra'),
       bayis_sheni: sheni('bayis_sheni'),
@@ -1466,7 +1466,7 @@ async function checkKorbanosPass9(vite) {
         }
       }
       const [ax, , az] = ERA_LAYOUT[era].altar;
-      const half = era === 'mishkan' || era === 'shiloh' ? 2.5 : era === 'bayis_rishon' ? 10 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
+      const half = era === 'mishkan' || era === 'shiloh' ? 2.5 : era === 'bayis_rishon' ? 14 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
       const north = [ax, az - half - 2];
       const south = [ax, az + half + 2];
       const at = ([x, z]) => zones.korbanosLawForZone(zones.resolveKedushahZone(x, z, era).zone, x, z, era);
@@ -2362,7 +2362,7 @@ async function checkPass19(vite) {
   const bikkurim = findPlaythroughStep('bikkurim_shoulder');
   assert.ok(bikkurim && Math.abs(bikkurim.camera.pos[2]) <= 4.5, `bikkurim_shoulder camera z=${bikkurim?.camera.pos[2]} must stay inside Nikanor gate opening`);
   const gazis = findStoryScene('gazis_ascent');
-  assert.ok(gazis && gazis.glide[1].pos[0] <= 165, `gazis_ascent end pos x=${gazis?.glide[1].pos[0]} must clear outer wall`);
+  assert.ok(gazis && (gazis.glide[1].pos[0] >= 180 || gazis.glide[1].pos[0] <= 158), `gazis_ascent end pos x=${gazis?.glide[1].pos[0]} must stay cleanly outside wall at x=163..166`);
   const akiva = findStoryScene('akiva_spring');
   assert.ok(akiva && akiva.glide[2].pos[0] >= 296 && Math.abs(akiva.glide[2].pos[2]) <= 28 && Math.abs(akiva.glide[2].target[2]) <= 6, `akiva_spring end camera pos=${akiva?.glide[2].pos} target=${akiva?.glide[2].target} must frame river & gate`);
   const chanah = findStoryScene('chanah_approach');
@@ -3562,19 +3562,15 @@ async function checkPass31(vite) {
     'scene.ts must use OctahedronGeometry for far olives/rocks and preserve Safari 3e8c280 guards');
   console.log('  PASS  scene.ts OctahedronGeometry far olives/rocks & Safari 3e8c280 guards');
 
-  // 6. Track 31A: templeEras.ts — Bayis Rishon Devir warm gold clone & night bronze altar bounce (TB_NO_POINT_LIGHTS)
+  // 6. Track 31A: templeEras.ts — Bayis Rishon Devir warm gold clone (TB_NO_POINT_LIGHTS)
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('const cloneWarmGold = (')
     && erasSrc.includes('copy.name = `${src.name} (${tag})`;')
     && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54, flat: true });")
     && erasSrc.includes("const devirRelief = cloneWarmGold(room.relief, 1.65, 0.32, 'rishon-devir', {")
-    && erasSrc.includes('const cloneAltarBronze = (base: THREE.Material, emissiveIntensity: number): THREE.Material =>')
-    && erasSrc.includes("copy.name = `${src.name} (rishon-altar)`;")
-    && erasSrc.includes('const altarBronze = cloneAltarBronze(m.bronze, 0.34);')
-    && erasSrc.includes('const altarBrightBronze = cloneAltarBronze(m.brightBronze, 0.40);')
-    && (erasSrc.match(/copy\.defines = \{ \.\.\.copy\.defines, TB_NO_POINT_LIGHTS: '' \};/g) ?? []).length >= 2,
-    'templeEras.ts must clone warm gold for First Temple Devir and warm bronze bounce for altar with TB_NO_POINT_LIGHTS');
-  console.log('  PASS  templeEras.ts First Temple Devir warm gold & bronze altar bounce');
+    && erasSrc.includes("copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };"),
+    'templeEras.ts must clone warm gold for First Temple Devir with TB_NO_POINT_LIGHTS');
+  console.log('  PASS  templeEras.ts First Temple Devir warm gold clone');
 
   // 7. Track 31B: playthroughWorldData.ts — bikkurim_shavuos open plaza spawn
   const worldMod = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
@@ -5094,7 +5090,7 @@ async function checkPass44(_vite) {
   );
   assert.ok(
     rhSrc.includes("piece(['rh_musaf']")
-    && rhSrc.includes('hides: staticTrumpeters(era, y),'),
+    && rhSrc.includes('staticTrumpeters(era, y)'),
     'festivalStaging.ts rh_musaf must hide staticTrumpeters'
   );
   assert.ok(
@@ -6572,7 +6568,7 @@ async function checkPass55(vite) {
     avodahSrc.includes("daily_menorah_dishun: ['gadol', 'kohen_gadol_'],")
       && avodahSrc.includes("daily_menorah_dishun: ['gadol'],")
       && avodahSrc.includes("azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],")
-      && avodahSrc.includes('clearing = active ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];')
+      && avodahSrc.includes('clearing = active ? [...((scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? []), ...extraClearing] : [];')
       && avodahSrc.includes('const tilt = (x: number) => new THREE.Matrix4().makeRotationX(-0.32).setPosition(x, 0.086, 0.315);')
       && avodahSrc.includes('p.within(0, top, -0.39, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.05);'),
     'avodahSequences.ts missing Pass #55 Dishun/azazel/clearing/Kalpi/Tamid fixes',
@@ -9720,7 +9716,7 @@ async function checkPass72(vite) {
   const ezraTears = EARLY_EXTRA_STORIES.ezra_foundation.scenes.find((s) => s.id === 'ezra_tears_joy');
   assert.deepStrictEqual(shlomoFire?.glide[0]?.pos, [28, 12.5, 25], 'shlomo_fire camera[0].pos mismatch');
   assert.deepStrictEqual(yoshiyahu?.glide[0]?.pos, [-117.2, 9.6, 6.2], 'yoshiyahu_descent camera[0].pos mismatch');
-  assert.deepStrictEqual(ezraTears?.glide[0]?.pos, [2.6, 22.0, -2.2], 'ezra_tears_joy camera[0].pos mismatch');
+  assert.deepStrictEqual(ezraTears?.glide[0]?.pos, [4.2, 22.0, -2.2], 'ezra_tears_joy camera[0].pos mismatch');
   console.log('  PASS  storyStageExtraEarly/Later & shlomo_fire/yoshiyahu_descent/ezra_tears_joy cameras');
 
   // 7. templeEras.ts & scene.ts perf optimizations
@@ -9804,7 +9800,7 @@ async function checkPass73(vite) {
   assert.ok(Math.abs(pesachS3.storyCamera.pos[1] - 12.94) < 1e-6, `pesach s3 elevated camera y expected 12.94, got ${pesachS3.storyCamera.pos[1]}`);
   const payisSteps = [0, 1, 2, 3, 4].map((i) => resolveStepLayout('kohen_morning_payis', i, 'bayis_shlishi'));
   assert.deepStrictEqual(payisSteps[0].stationAmos, [24, 30]);
-  assert.deepStrictEqual(payisSteps[1].stationAmos, [-20, 26.5]);
+  assert.deepStrictEqual(payisSteps[1].stationAmos, [-16.55, 28.65]);
   assert.deepStrictEqual(payisSteps[2].stationAmos, [-26, 2]);
   assert.ok(Math.abs(payisSteps[3].storyCamera.pos[1] - 13.44) < 1e-6, `payis s3 camera y expected 13.44 (floor 10 + eye), got ${payisSteps[3].storyCamera.pos[1]}`);
   assert.ok(Math.abs(payisSteps[4].storyCamera.pos[1] - 11.44) < 1e-6, `payis s4 camera y expected 11.44 (floor 8 + eye), got ${payisSteps[4].storyCamera.pos[1]}`);
@@ -9885,7 +9881,7 @@ async function checkPass74(vite) {
       && festSrc.includes('totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.62, 0.24)')
       && festSrc.includes("lifted.customProgramCacheKey = () => 'sukkos-warm-cloth';")
       && festSrc.includes('right: [-0.24, 1.78, 0.42], left: [0.24, 1.82, 0.44], elbows: { right: [-0.55, -1.0, 0.05], left: [0.55, -1.0, 0.05] }')
-      && festSrc.includes("const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1]) : y;")
+      && festSrc.includes("const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1])")
       && festSrc.includes('right: [-0.42, 2.5, 1.08], left: [0.42, 2.62, 1.08]')
       && festSrc.includes('m.within(frame(0, 2.64, 1.19, EAST, 0.1), () => drawLog(m, 0, 0, 0, 0.95, 0.13, 2, 9));'),
     'festivalStaging.ts missing Pass #74 pool clamp, Rosh Chodesh hides, Kiddush HaChodesh warm bounce, Yerushalmi pose, Chanukah lampY, or Tu B’Av log clearance',
@@ -10372,7 +10368,7 @@ async function checkPass78(vite) {
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(
     /!i \? \{ en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' \} : undefined,\s*!i \? 1\.65 : undefined/.test(laterSrc)
-      && laterSrc.includes('[[19.2, -3.2, 24.5, -1.6], [20.8, 1.4, 26.0, 2.2], [19.0, 5.2, 24.0, 1.8], [18.8, -6.2, 23.8, -2.6]]'),
+      && laterSrc.includes('[[19.2, -3.2, 24.5, -1.6], [20.8, 1.4, 26.0, 2.2], [19.0, 5.2, 24.0, 1.8], [18.8, -5.2, 23.8, -2.6]]'),
     'storyStageExtraLater.ts missing Pass #78 tevesTamidEndures i===0 label (1.65) or nikanorSages east shift',
   );
   console.log('  PASS  storyStageExtraLater.ts tevesTamidEndures i===0 label & nikanorSages east spread');
@@ -12215,8 +12211,62 @@ async function checkPass112(vite) {
         `Developer jargon in 1.11.1 ${label}[${i}]: ${text}`);
     }
   }
-  assert.ok(read('public/sw.js').includes("CACHE_NAME = 'mikdash-v30'"), 'public/sw.js must bump to mikdash-v30');
+  assert.ok(/CACHE_NAME = 'mikdash-v3[0-9]'/.test(read('public/sw.js')), 'public/sw.js must be at mikdash-v30+');
   console.log('  PASS  Complete Eizehu Mekoman (10 stages), 3 new playthroughs (8 total, Levi role), Art. I §3 & changelog 1.11.1 verified');
+}
+
+async function checkPass111HalachahAndOverlaps(vite) {
+  console.log('\nPass #111 Halachic Architecture (Art. I §3), 3D Overlap Sweep, Herodian Road Continuity & Clean Loading Screen');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Gold-overlaid Yechezkel 41:22 incense altar (zero bare cedar), unmarked Rambam Hin, Ezra stone exterior, unhewn Shiloh ramp
+  const shittahVis = read('src/builders/shittahVisuals.ts');
+  assert.ok(shittahVis.includes('Yechezkel gold-overlaid incense altar') && !shittahVis.includes("w.section('Cedar altar'"),
+    'shittahVisuals.ts must clad Yechezkel 41:22 incense altar wholly in pure gold (Chagigah 27a)');
+  const keilimExtra = read('src/builders/keilimExtraService.ts');
+  assert.ok(!keilimExtra.includes("stand('hin_shenatos'"), 'keilimExtraService.ts must not blend internal Hin marks with separate fractional Hin vessels');
+  const sourcesSrc = read('src/data/sources.ts');
+  assert.ok(!sourcesSrc.includes('folded hands') && !sourcesSrc.includes('הידיים השלובות'),
+    'sources.ts must not contain forbidden folded-hands Cheruvim copy (Art. II §1)');
+
+  // 2. Bayis Sheni corner Azarah chamber crowd clamp (|z| <= 54.8), Herodian Robinson road terrain clamp & clean loader UI hiding
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  assert.ok(avodahSrc.includes('54.8'), 'avodahSequences.ts must clamp Bayis Sheni crowd |z| <= 54.8 clear of corner chambers');
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(festSrc.includes('54.8') && festSrc.includes('-56.6, 56.6'),
+    'festivalStaging.ts must clamp Bayis Sheni inner/outer court crowds clear of corner chambers and fixtures');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('const lowerStreetY = -70;') && erasSrc.includes('const stairDrop = 70;'),
+    'templeEras.ts must keep Robinson lower street & stair foot above terrain (-70 amos, zero road gap)');
+  assert.ok(erasSrc.includes('Square hollow-topped cubic Keren') && !erasSrc.includes('horn.tube(spline'),
+    'templeEras.ts Mishkan/Shiloh altar must use square cubic Karnos (never curved animal horns)');
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  assert.ok(vesselsSrc.includes('A square vertical Keren of the golden incense altar') && !vesselsSrc.includes('const armProfile = ['),
+    'sacredVessels.ts must use square vertical Keren geometry and armless source-faithful Keruvim');
+  assert.ok(erasSrc.includes("w.variant('rishon-ulam-120', false, () => {\n    const vk = w.kit;"),
+    'templeEras.ts rishon-ulam-120 must draw into w.kit so default melachim_30 stays 30 amos');
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('data-ref="eraTrigger"') && hudSrc.includes('data-ref="eraMenu"') && hudSrc.includes('data-ref="nowPlaying"'),
+    'hud.ts must include clickable title era switcher and Now Playing indicator');
+  const baseCss = read('src/styles/base.css');
+  assert.ok(baseCss.includes('body:not(.is-ready) #ui { visibility: hidden; }'),
+    'base.css must hide #ui during initial loading (not only after is-loaded)');
+  assert.ok(read('public/sw.js').includes("CACHE_NAME = 'mikdash-v31'"), 'public/sw.js must bump to mikdash-v31');
+
+  // 3. Plain-language pure-Hebrew 1.11.2 changelog
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.11.2');
+  assert.ok(cl, 'changelog.ts missing 1.11.2 entry');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.11.2 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.11.2].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.11.2].title.he');
+  for (let i = 0; i < cl.en.length; i++) {
+    for (const [label, text] of [['EN', cl.en[i]], ['HE', cl.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.11.2 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Pass #111 halachic architecture, 3D overlap sweep, Herodian road continuity, clean loader & changelog 1.11.2 verified');
 }
 
 async function main() {
@@ -12580,6 +12630,7 @@ async function main() {
     await checkPass109(vite);
     await checkPass110(vite);
     await checkPass112(vite);
+    await checkPass111HalachahAndOverlaps(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -1471,7 +1471,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim I 6:2, 6:11–13, 6:38 · 7:21', he: 'מלכים א׳ ו׳, ב׳, י״א–י״ג, ל״ח · ז׳, כ״א' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-26.5, 8.6, 5], target: [-50, 8.5, 0], fov: 60 },
+          { t: 0, pos: [-29.5, 8.6, 5], target: [-50, 8.5, 0], fov: 60 },
           { t: 12, pos: [-29, 6.8, 2], target: [-50, 7.6, 0], fov: 60 },
         ],
       },
@@ -1581,8 +1581,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim II 22:3–7 · Divrei HaYamim II 34:8–13', he: 'מלכים ב׳ כ״ב, ג׳–ז׳ · דברי הימים ב׳ ל״ד, ח׳–י״ג' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-38, 7.5, 0], target: [-30, 2.4, -14], fov: 54 },
-          { t: 10, pos: [-34.5, 5.6, -3], target: [-30, 2.2, -13.5], fov: 52 },
+          { t: 0, pos: [-38, 7.5, 0], target: [-32.5, 2.4, -14], fov: 54 },
+          { t: 10, pos: [-34.5, 5.6, -3], target: [-32.5, 2.2, -13.5], fov: 52 },
         ],
       },
       {
@@ -1679,8 +1679,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yoma 52b · Shemos 25:15 · Rambam, Beis HaBechirah 4:1', he: 'יומא נ״ב ע״ב · שמות כ״ה, ט״ו · רמב״ם בית הבחירה ד׳, א׳' },
         sourceId: 'aron_habris',
         glide: [
-          { t: 0, pos: [-114.2, 6.2, 7.4], target: [-124.2, 3.4, 0], fov: 64 },
-          { t: 11, pos: [-116.8, 5.4, 7.0], target: [-124.0, 3.2, 0], fov: 60 },
+          { t: 0, pos: [-116, 6.2, 7.4], target: [-124.2, 3.4, 0], fov: 64 },
+          { t: 11, pos: [-117.4, 5.4, 7], target: [-124.0, 3.2, 0], fov: 60 },
         ],
       },
       {
@@ -1779,8 +1779,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Yirmiyahu 26:1–15', he: 'ירמיהו כ״ו, א׳–ט״ו' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [23.5, 6.8, -9.5], target: [18, 2.7, 0], fov: 54 },
-          { t: 10, pos: [23.2, 5.6, -7], target: [18, 2.8, 0], fov: 52 },
+          { t: 0, pos: [18.5, 6.8, -11], target: [18, 2.7, 0], fov: 54 },
+          { t: 10, pos: [17.5, 5.6, -9], target: [18, 2.8, 0], fov: 52 },
         ],
       },
       {
@@ -1907,7 +1907,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 24:17–20', he: 'דברי הימים ב׳ כ״ד, י״ז–כ׳' },
         sourceId: 'rishon_bronze_altar',
         glide: [
-          { t: 0, pos: [-25, 6.6, 14], target: [-34, 3.4, 0], fov: 54 },
+          { t: 0, pos: [-29.5, 6.6, 14], target: [-34, 3.4, 0], fov: 54 },
           { t: 10, pos: [-30.5, 5, 10], target: [-35, 3.6, 0], fov: 50 },
         ],
       },
@@ -1943,7 +1943,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 24:21–22', he: 'דברי הימים ב׳ כ״ד, כ״א–כ״ב' },
         sourceId: 'rishon_bronze_altar',
         glide: [
-          { t: 0, pos: [-27.5, 6.8, 9.5], target: [-34.5, 1.2, 0], fov: 50 },
+          { t: 0, pos: [-29.5, 6.8, 9.5], target: [-34.5, 1.2, 0], fov: 50 },
           { t: 10, pos: [-30.2, 4.4, 5.6], target: [-33.8, 0.9, 0], fov: 44 },
         ],
       },
@@ -1961,7 +1961,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Gittin 57b · Sanhedrin 96b', he: 'גיטין נ״ז ע״ב · סנהדרין צ״ו ע״ב' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-27, 7, -12], target: [-44, 4.6, 0], fov: 52 },
+          { t: 0, pos: [-29.5, 7, -12], target: [-44, 4.6, 0], fov: 52 },
           { t: 10, pos: [-25.5, 11.5, -19], target: [-52, 7.5, 0], fov: 56 },
         ],
       },
@@ -2042,7 +2042,7 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Divrei HaYamim II 26:20–21 · Melachim II 15:5', he: 'דברי הימים ב׳ כ״ו, כ׳–כ״א · מלכים ב׳ ט״ו, ה׳' },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-27, 7.2, -13], target: [-36, 2.6, 0], fov: 54 },
+          { t: 0, pos: [-29.5, 7.2, -13], target: [-36, 2.6, 0], fov: 54 },
           { t: 10, pos: [-30.5, 6, -12], target: [-27.5, 2.6, 0], fov: 54 },
         ],
       },
@@ -2149,8 +2149,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Melachim II 18:13, 19:9–14 · Yeshayahu 37:9–14', he: 'מלכים ב׳ י״ח, י״ג · י״ט, ט׳–י״ד · ישעיהו ל״ז, ט׳–י״ד' },
         sourceId: 'rishon_yachin_boaz',
         glide: [
-          { t: 0, pos: [-23, 6.4, 14], target: [-37, 3.4, 0], fov: 54 },
-          { t: 10, pos: [-27.5, 5, 11.5], target: [-42, 4.2, 0], fov: 54 },
+          { t: 0, pos: [-29.5, 6.4, 14], target: [-37, 3.4, 0], fov: 54 },
+          { t: 10, pos: [-29.5, 5, 11.5], target: [-42, 4.2, 0], fov: 54 },
         ],
       },
       {
@@ -2347,9 +2347,9 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Ezra 3:12–13', he: 'עזרא ג׳, י״ב–י״ג' },
         sourceId: 'ezra_foundation_tears_joy',
         glide: [
-          { t: 0, pos: [2.6, 22.0, -2.2], target: [19.5, 15.0, -6.5], fov: 60 },
-          { t: 6, pos: [2.3, 22.4, 1.2], target: [20.0, 15.0, 2.5], fov: 64 },
-          { t: 11, pos: [2.6, 22.0, 4.6], target: [19.5, 15.0, 11.0], fov: 60 },
+          { t: 0, pos: [4.2, 22.0, -2.2], target: [19.5, 15.0, -6.5], fov: 60 },
+          { t: 6, pos: [4.2, 22.4, 1.2], target: [20.0, 15.0, 2.5], fov: 64 },
+          { t: 11, pos: [4.2, 22.0, 4.6], target: [19.5, 15.0, 11.0], fov: 60 },
         ],
       },
       {

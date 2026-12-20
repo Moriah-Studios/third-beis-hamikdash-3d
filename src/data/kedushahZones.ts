@@ -246,7 +246,7 @@ export function kedushahAreas(era: TempleEraId, shittah: ShittahOptions): Kedush
     areas.push(rect(great, outer.x0, outer.x1, outer.z1, 0.03),
       rect(yisrael, c.x1 - 11, c.x1, c.z1, 0.06),
       rect(kohanim, c.x0, c.x1 - 11, c.z1, 0.06),
-      rect(between, house.x1 + 10, altar[0] - 10, house.halfWidth, 0.06),
+      rect(between, house.x1 + 10, altar[0] - 14, house.halfWidth, 0.06),
       rect(porch, -74, house.x1 + 10, 10, 0.06))
   } else {
     const { levels: lv, nashim: n, azarah: a, heichalEast, altar } = ERA_LAYOUT[era]
@@ -539,7 +539,7 @@ function isTzafon(x: number, z: number, era: TempleEraId) {
   }
   const layout = ERA_LAYOUT[era]
   const camp = era === 'mishkan' || era === 'shiloh'
-  const half = camp ? 2.5 : era === 'bayis_rishon' ? 10 : MIZBEACH_HAOLAH.widths[0] / 2
+  const half = camp ? 2.5 : era === 'bayis_rishon' ? 14 : MIZBEACH_HAOLAH.widths[0] / 2
   const limit = 'courtyard' in layout ? layout.courtyard.z0
     : 'innerCourt' in layout ? layout.innerCourt.z0
     : AZARAH.floor.z[0]

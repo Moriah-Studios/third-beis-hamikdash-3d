@@ -173,10 +173,10 @@ function siteFor(era: TempleEraId): Site {
     const [ax] = f.altar
     const base = 0.06
     return {
-      ...common, stone: false, ax, base, half: 10, upperHalf: 9.75, yesodHalf: 10, yesodTop: base, chutY: null, sovevY: null,
-      lowBand: [1.2, 3.9], topY: 10.1, hornC: 9.2, hornR: 0.7, hornH: 1.9,
-      ramp: { x: ax, zFoot: 40, zHead: 10, yFoot: base, yHead: 10.1, halfW: 4 },
-      pyre: [ax, 10.1, 2.2], pyreR: 5, rings: null, tables: null, pillars: null, hookY: 0, keveshTable: null,
+      ...common, stone: true, ax, base, half: 14, upperHalf: 12, yesodHalf: 14, yesodTop: 1, chutY: 5, sovevY: 6,
+      lowBand: [1.2, 4.4], topY: 9.05, hornC: 11.5, hornR: 0.5, hornH: 0.95,
+      ramp: { x: ax, zFoot: 44, zHead: 14, yFoot: base, yHead: 9.05, halfW: 5 },
+      pyre: [ax, 9.05, 1.5], pyreR: 5.5, rings: null, tables: null, pillars: null, hookY: 0, keveshTable: null,
       lavers: [[-40, base, 24.2], [-55, base, 24.2], [-70, base, 24.2]],
       holes: null, sideRamp: null, slaughter: getEraRitePlaceAmos('lamb', era).pos as P3,
       golden: [f.incenseX, 0.08, 0], paroches: { x: -114, floor: 0.08 },

@@ -293,7 +293,7 @@ function exportKedushah(k, dims, layouts, shittos) {
   const strips = [];
   for (const era of ALL_ERAS) {
     const layout = layouts[era];
-    const half = layout.courtyard ? 2.5 : layout.innerCourt ? 10 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
+    const half = layout.courtyard ? 2.5 : layout.innerCourt ? 14 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
     const x = layout.altar[0];
     const zMin = layout.courtyard?.z0 ?? layout.innerCourt?.z0 ?? (layout.azarah ? -layout.azarah.halfWidth : dims.AZARAH.floor.z[0]);
     const second = era === 'bayis_sheni' || era === 'bayis_sheni_ezra';

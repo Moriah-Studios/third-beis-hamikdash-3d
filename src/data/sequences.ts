@@ -366,11 +366,11 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     lamb: standing(first.altar[0], 0.06, -19.6),
     lamps: standing(first.vesselsX - 0.5, 0.08, 2.4, 0),
     ketores: standing(first.incenseX + 0.4, 0.08, 2, 0),
-    wine: standing(first.altar[0] - 12, 0.06, 12, bearing.southWest),
+    wine: standing(first.altar[0] - 15.8, 0.06, 15.8, bearing.southWest),
     watch: standing(-36, 0.06, -34, bearing.northWest),
     hearth: standing(-93, 0.06, -58, 0),
     laver: standing(-22, 0.06, 46, 0.25),
-    logs: standing(first.altar[0] - 5.6, 10.1, 6.6, 0.3),
+    logs: standing(first.altar[0] - 5.6, 9.05, 6.6, 0.3),
     lambLate: standing(first.altar[0], 0.06, -19.6),
     payis: standing(-16, 0.06, -44, 1.8),
     blessing: standing(-50, 0.06, 0, east),
@@ -894,8 +894,8 @@ const changesByEra: Record<EarlierEra, Changes> = {
   bayis_rishon: {
     ...earlierRites,
     morning_tamid: {
-      en: { narration: 'After his first immersion, the Kohen Gadol puts on the eight garments and sanctifies his hands and feet. The morning Tamid begins at Shlomo’s 20 × 20 × 10-amah bronze altar.' },
-      he: { narration: 'לאחר הטבילה הראשונה לובש הכהן הגדול שמונה בגדים ומקדש ידיים ורגליים. עבודת התמיד מתחילה במזבח הנחושת של שלמה שמידותיו עשרים על עשרים על עשר אמות.' },
+      en: { narration: 'After his first immersion, the Kohen Gadol puts on the eight garments and sanctifies his hands and feet. The morning Tamid begins at Shlomo’s stepped stone altar (28 × 28-amah base rising to the 20 × 20-amah hearth, 10 amos high).' },
+      he: { narration: 'לאחר הטבילה הראשונה לובש הכהן הגדול שמונה בגדים ומקדש ידיים ורגליים. עבודת התמיד מתחילה במזבח האבנים של שלמה (יסוד 28 על 28 אמות העולה אל מערכה של 20 על 20 אמות, בגובה עשר אמות).' },
     },
     inner_ketores: {
       en: {

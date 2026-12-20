@@ -448,7 +448,7 @@ const STEP = 0.7;
 const DROP = 1.1;
 /** Nobody walks on a roof: the top of the altar is the highest floor of every era. */
 const HIGHEST: Readonly<Record<TempleEraId, number>> = {
-  mishkan: 3.15, shiloh: 3.15, bayis_rishon: 10.2,
+  mishkan: 3.15, shiloh: 3.15, bayis_rishon: 9.15,
   bayis_sheni_ezra: ERA_LAYOUT.bayis_sheni_ezra.altarTopY + 0.1, bayis_sheni: ERA_LAYOUT.bayis_sheni.altarTopY + 0.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
 };
 /** Upper floors that a walker may already stand on: the Aliyah of the Herodian House, reached by the Mesibah. */
@@ -1259,9 +1259,11 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...rowsZ.flatMap((z) => rowsX.flatMap((x) => [menorahBody(x, z, floor), shulchanBody(x, -z, floor)])),
     menorahBody(vesselsX, vesselsZ, floor), shulchanBody(vesselsX, -vesselsZ, floor), censerBody(incenseX, floor),
     body(-124.9 + dx, -123.1 + dx, -1.4, 1.4, floor, 3), ...[-5, 5].map((z) => drum(-126 + dx, z, 1.2, floor, 10)),
-    slab(ax - 10.3, ax + 10.3, -10.3, 10.3, 10.1), slope('z', 40, 10, 0, 10, ax - 4, ax + 4),
-    drum(ax, 2.2, 5, 10.1, 13), drum(ax, -6.6, 1.7, 10.1, 12),
-    ...[-9.2, 9.2].flatMap((x) => [-9.2, 9.2].map((z) => drum(ax + x, z, 0.7, 10.1, 12))),
+    // The altar of Shlomo after Rabbi Yose (Middos 3:1): Yesod 28, Sovev 26, the place of the horns 24 and the pyre 20. The head of the ramp lies level over the ledges.
+    slab(ax - 14, ax + 14, -14, 14, 1), slab(ax - 13, ax + 13, -13, 13, 6), slab(ax - 12, ax + 12, -12, 12, 9), slab(ax - 10, ax + 10, -10, 10, 9.05),
+    slope('z', 44, 14, 0, 9, ax - 5, ax + 5), slab(ax - 5, ax + 5, 12, 14, 9),
+    drum(ax, 2.2, 5, 9.05, 12), drum(ax, -6.6, 1.7, 9.05, 11),
+    ...[-11.5, 11.5].flatMap((x) => [-11.5, 11.5].map((z) => body(ax + x - 0.5, ax + x + 0.5, z - 0.5, z + 0.5, 9, 10))),
     drum(sea[0], sea[2], 6.1, 0, 8.4),
     ...[-28, 28].flatMap((z) => [-100, -85, -70, -55, -40].map((x) => body(x - 2.4, x + 2.4, z - 2.5, z + 2.5, 0, 4))),
     ...[[-20.5, -7.5], [7.5, 20.5]].flatMap(([a, b]) => [slope('x', 16.3, 18.1, 0, 1.53, a!, b!), slab(18.1, 21.8, a!, b!, 1.53)]),
@@ -1793,7 +1795,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   // Walkable Robinson's Arch bridge deck + descending southern staircase at the SW corner.
   const robinsonSteps: Solid[] = [
     { x: [robinson[0] - 48, robinson[0] + 6], z: [robinson[1] - 14.5, robinson[1] + 14.5], base: -84, top: () => 0 },
-    slope('z', robinson[1] + 15.8, robinson[1] + 110, 0, -81, robinson[0] - 47, robinson[0] - 32.5),
+    slope('z', robinson[1] + 15.8, robinson[1] + 110, 0, -70, robinson[0] - 47, robinson[0] - 32.5),
   ];
 
   // Navigable Double & Triple Huldah Southern Steps + continuous vaulted subterranean tunnels + exit hoods (aligned to southYaw!).

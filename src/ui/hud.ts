@@ -18,7 +18,7 @@ import {
 } from '../data/dimensions';
 import type { Span, Vec3 } from '../data/dimensions';
 import type { PresentDayMode } from '../builders/presentDayMount';
-import { TEMPLE_ERA_MAP } from '../data/eras';
+import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from '../data/grandeur';
 import type { WeeklyParshaSpotlight } from '../data/parshaLinks';
@@ -365,11 +365,27 @@ function template(lang: Lang): string {
 
 <header class="hud-top hud-panel">
   <div class="hud-brand">
-    <div class="hud-brand-row">
-      <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
-      <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
+    <button type="button" class="hud-brand-trigger" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'}">
+      <span class="hud-brand-row">
+        <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
+        <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
+        <svg class="hud-brand-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </span>
+      ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
+    </button>
+    <div class="hud-era-menu" data-ref="eraMenu" role="menu" aria-label="${lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'}" hidden>
+      ${TEMPLE_ERAS.map((e) => {
+        const heName = e.id === 'bayis_shlishi' ? t(lang, 'brandHebrew') : e.he.name;
+        const enName = e.id === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, e).split(' (')[0]!;
+        return `<button type="button" class="hud-era-item" role="menuitemradio" data-era-pick="${e.id}" aria-checked="false">
+          <span class="hud-era-item-names">
+            <span class="hud-era-item-he" lang="he" dir="rtl">${escapeHtml(heName)}</span>
+            ${lang !== 'he' ? `<span class="hud-era-item-en">${escapeHtml(enName)}</span>` : ''}
+          </span>
+          <span class="hud-era-item-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg></span>
+        </button>`;
+      }).join('')}
     </div>
-    ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
   </div>
   <span class="hud-scale"><span data-ref="unit">${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
   <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${lang === 'he' ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
@@ -497,6 +513,11 @@ function template(lang: Lang): string {
 <button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${lang === 'he' ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'}"><span data-ref="todayPillLabel">${lang === 'he' ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'}</span>${ICONS.close}</button>
 
 <footer class="hud-timeline hud-panel">
+  <div class="hud-now-playing" data-ref="nowPlaying" role="status" aria-live="polite" hidden>
+    <span class="hud-np-dot" aria-hidden="true"></span>
+    <span class="hud-np-label" data-ref="nowPlayingLabel"></span>
+    <span class="hud-np-title" data-ref="nowPlayingTitle"></span>
+  </div>
   <div class="hud-transport">
     <button type="button" class="hud-play" data-ref="play" aria-label="${w('play')}"></button>
     <span class="hud-chapter-label" data-ref="chapterLabel"></span>
@@ -1299,13 +1320,15 @@ export class TempleHUD {
   /** True while a drawer, the menu, a window or the ruler of the HUD is open over the scene. */
   get overlayOpen(): boolean {
     return this.drawerOpen || this.measuring || this.element.classList.contains('has-more')
+      || this.element.classList.contains('has-era-menu')
       || Boolean(this.apps?.isOpen || this.whatsNew?.isOpen || this.shortcuts?.isOpen || this.feedback?.isOpen());
   }
 
-  /** Close any open HUD drawer, More popover, or hover tooltip (e.g. when entering Studio/Story/Playthrough). */
+  /** Close any open HUD drawer, More popover, era switcher, or hover tooltip (e.g. when entering Studio/Story/Playthrough). */
   closeOverlays(): void {
     this.setDrawer(false);
     this.setMore(false);
+    this.setEraMenu(false);
     this.showTip(null, 0, 0);
   }
 
@@ -1555,6 +1578,7 @@ export class TempleHUD {
     if (listed) this.syncFestivals();
     const { sequence, live } = state;
     this.syncStage(sequence, listed);
+    this.syncNowPlaying(chapter);
     const isNight = state.isNight ?? true;
     const momentChanged = this.changed('live', live?.moment ?? null);
     const followingChanged = this.changed('following', live?.following ?? false);
@@ -1659,6 +1683,11 @@ export class TempleHUD {
     const { era } = this.actions.state;
     this.element.dataset.era = era;
     this.syncBrand();
+    for (const item of this.element.querySelectorAll<HTMLElement>('[data-era-pick]')) {
+      const current = item.dataset.eraPick === era;
+      item.setAttribute('aria-checked', String(current));
+      item.classList.toggle('is-current', current);
+    }
     // The mount of 500 amos is that of Bayis Sheni and Bayis Shlishi.
     this.ref('precinct').hidden = !['bayis_sheni', 'bayis_shlishi'].includes(era);
     for (const row of this.element.querySelectorAll<HTMLElement>('[data-broad-wall-row]')) row.hidden = era !== 'bayis_rishon';
@@ -2122,6 +2151,26 @@ export class TempleHUD {
     }
     click(this.ref('guide'), () => (this.drawerOpen ? this.setDrawer(false) : this.showTab(this.tab)));
     click(this.ref('inspectorClose'), () => this.setDrawer(false));
+    this.ref('eraTrigger').addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.setEraMenu(!this.element.classList.contains('has-era-menu'));
+    }, { signal });
+    for (const item of this.element.querySelectorAll<HTMLElement>('[data-era-pick]')) {
+      click(item, () => {
+        const picked = item.dataset.eraPick as TempleEraId | undefined;
+        this.setEraMenu(false);
+        if (picked && picked !== this.actions.state.era) {
+          this.actions.setEra(picked, true);
+          this.actions.refresh();
+        }
+      });
+    }
+    document.addEventListener('pointerdown', (event) => {
+      if (!this.element.classList.contains('has-era-menu')) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.('.hud-brand')) return;
+      this.setEraMenu(false);
+    }, { signal });
     click(this.ref('more'), () => this.setMore(!this.element.classList.contains('has-more')));
     click(this.ref('hud'), () => this.cycle());
     // On a phone the eye hides everything at once, and the small eye that stays brings it back.
@@ -3001,9 +3050,66 @@ export class TempleHUD {
     handle.title = label;
   }
 
+  /** Open or close the quick Era / Beis HaMikdash title dropdown. */
+  private setEraMenu(open: boolean): void {
+    if (open) {
+      if (this.drawerOpen) this.setDrawer(false, false);
+      if (this.element.classList.contains('has-more')) this.setMore(false);
+    }
+    this.element.classList.toggle('has-era-menu', open);
+    this.ref('eraTrigger').setAttribute('aria-expanded', String(open));
+    this.ref('eraMenu').hidden = !open;
+  }
+
+  /** Show a live "Now Playing" strip in the timeline naming the active Film or Avodah/Festival sequence. */
+  private syncNowPlaying(chapter: ReturnType<TempleHUD['film']['getCurrentChapter']>): void {
+    const { film, lang } = this;
+    const { era, sequence } = this.actions.state;
+    const eff = baseLang(lang);
+    let active = false;
+    let isPlaying = false;
+    let title = '';
+    if (sequence) {
+      active = true;
+      isPlaying = sequence.playing;
+      const guide = this.sequenceOf(sequence.id);
+      const { stages, [eff]: text } = guide;
+      const stage = stages[sequence.stage];
+      const guideTitle = sequence.id === 'yom_kippur'
+        ? t(lang, 'yom_kippur')
+        : isFestival(sequence.id) ? localizeFestivalTitle(lang, sequence.id, text.title) : text.title;
+      const stageTitle = stage ? stage[eff].title : '';
+      title = stageTitle ? `${guideTitle} · ${stageTitle}` : guideTitle;
+    } else if (film.mode === 'cinematic') {
+      active = true;
+      isPlaying = film.playing;
+      const eraName = lang === 'he'
+        ? (era === 'bayis_shlishi' ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name)
+        : (era === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]).split(' (')[0]!);
+      const filmSuffix = lang === 'he' ? `סרט ${eraName}` : `${eraName} Film`;
+      const chapterTitle = 'en' in chapter ? chapterWords(chapter, lang).title : t(lang, chapter.id);
+      title = chapterTitle ? `${filmSuffix} · ${chapterTitle}` : filmSuffix;
+    }
+    const label = lang === 'he'
+      ? (isPlaying ? 'מנגן כעת' : 'מושהה')
+      : (isPlaying ? 'Now Playing' : 'Paused');
+    const key = `${active ? 1 : 0}|${isPlaying ? 1 : 0}|${label}|${title}`;
+    if (!this.changed('nowPlaying', key)) return;
+    const row = this.ref('nowPlaying');
+    row.hidden = !active;
+    row.classList.toggle('is-playing', isPlaying);
+    this.element.classList.toggle('has-now-playing', active);
+    if (active) {
+      this.write('nowPlayingLabel', label);
+      this.write('nowPlayingTitle', title);
+      row.title = `${label}: ${title}`;
+    }
+  }
+
   /** The lighting, quality, sound, share and export controls, which fold away on narrow screens. */
   private setMore(open: boolean): void {
     if (open && this.drawerOpen) this.setDrawer(false, false);
+    if (open && this.element.classList.contains('has-era-menu')) this.setEraMenu(false);
     this.element.classList.toggle('has-more', open);
     this.ref('more').setAttribute('aria-expanded', String(open));
   }
@@ -3025,6 +3131,11 @@ export class TempleHUD {
           event.preventDefault();
           event.stopPropagation();
           this.setDrawer(false);
+          this.actions.refresh();
+        } else if (this.element.classList.contains('has-era-menu')) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.setEraMenu(false);
           this.actions.refresh();
         } else if (this.element.classList.contains('has-more')) {
           event.preventDefault();
@@ -3067,7 +3178,9 @@ export class TempleHUD {
       this.showTab('sources');
       this.ref('sourceSearch').focus({ preventScroll: true });
     } else if (event.code === 'Escape') {
-      if (this.drawerOpen) {
+      if (this.element.classList.contains('has-era-menu')) {
+        this.setEraMenu(false);
+      } else if (this.drawerOpen) {
         if (this.ref('drawer').dataset.view === 'detail') this.backFromSource();
         else this.setDrawer(false);
       } else if (this.actions.state.sanctuaryCutaway) {

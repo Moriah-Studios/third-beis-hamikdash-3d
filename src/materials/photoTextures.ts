@@ -49,7 +49,7 @@ export interface LoadPhotorealisticOptions {
 }
 
 const FILES = {
-  goldRelief: 'gold-cheruvim-relief-v3',
+  goldRelief: 'gold-cheruvim-relief-v4',
   paroches: 'paroches-lion-v4',
   parochesBack: 'paroches-eagle-v4',
   marbleWave: 'jerusalem-marble-wave',
@@ -77,7 +77,7 @@ const CHARACTER_PHOTOS = new Set<PhotoName>(['choshen', 'kohenFace', 'kohenGadol
  */
 const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
-  'tashbetz-linen', 'gold-cheruvim-relief-v3', 'paroches-lion-v4', 'paroches-eagle-v4',
+  'tashbetz-linen', 'gold-cheruvim-relief-v4', 'paroches-lion-v4', 'paroches-eagle-v4',
   'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
   'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
   'choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin',

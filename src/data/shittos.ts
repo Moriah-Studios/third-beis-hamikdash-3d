@@ -185,20 +185,20 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     en: {
       name: 'Ra’avad · Hasagos on Rambam',
-      summary: 'Key architectural, vessel, and Bigdei Kehunah glosses of the Ra’avad (with Rashi and Tosafos) on Hilchos Beis HaBechirah and Klei HaMikdash: pure-linen avnet for the Kohen Hedyot, an unsplit Me’il, Heichal vessels at the inner half, and royal purple Argaman. For comparison it adds two readings from other sources: the Outer Altar counted wholly in six-tefach amos (54 tefachim to the hearth, 60 with horns), and “Shivtei Yeshurun” (Yoma 73b) with the shining letters that Ramban describes.',
+      summary: 'Key architectural, vessel, and Bigdei Kehunah glosses of the Ra’avad (with Rashi and Tosafos) on Hilchos Beis HaBechirah and Klei HaMikdash: pure-linen avnet for the Kohen Hedyot, an unsplit Me’il, Heichal vessels at the inner half, and royal purple Argaman. For comparison it adds two further Tannaitic and Rishonim readings: Rabbi Yehudah’s all-six-tefach-amah Outer Altar height (54 tefachim to the hearth, 60 with horns; Keilim 17:10, Menachos 97a–98a), and “Shivtei Yeshurun” (Yoma 73b) with the shining letters that Ramban describes.',
       citations: [
         'Ra’avad on Hilchos Beis HaBechirah 3:12',
         'Ra’avad on Hilchos Klei HaMikdash 8:1, 8:13, 9:3',
-        'Mishnah Middos 3:1 · Yoma 73b · Ramban on Shemos 28:30',
+        'Mishnah Keilim 17:10 · Menachos 97a–98a · Yoma 73b · Ramban on Shemos 28:30',
       ],
     },
     he: {
       name: 'הראב״ד · השגות על הרמב״ם',
-      summary: 'עיקרי השגות הראב״ד (עם רש״י ותוספות) על הלכות בית הבחירה וכלי המקדש: אבנט כהן הדיוט של בד לבן בלבד, מעיל שלם שאינו חלוק, כלי ההיכל בחצי הפנימי וארגמן בגוון סגול מלכותי. לשם השוואה נוספו שתי שיטות ממקורות אחרים: המזבח החיצון באמות בנות שישה טפחים בלבד (54 טפחים עד המערכה, 60 עם הקרנות), ו״שבטי ישורון״ (יומא עג ע״ב) באותיות מאירות כפירוש הרמב״ן.',
+      summary: 'עיקרי השגות הראב״ד (עם רש״י ותוספות) על הלכות בית הבחירה וכלי המקדש: אבנט כהן הדיוט של בד לבן בלבד, מעיל שלם שאינו חלוק, כלי ההיכל בחצי הפנימי וארגמן בגוון סגול מלכותי. לשם השוואה נוספו שתי שיטות ממקורות נוספים: גובה המזבח החיצון לפי רבי יהודה באמות בנות שישה טפחים בלבד (54 טפחים עד המערכה, 60 עם הקרנות; משנה כלים יז, י; מנחות צז ע״א–צח ע״א), ו״שבטי ישורון״ (יומא עג ע״ב) באותיות מאירות כפירוש הרמב״ן.',
       citations: [
         'ראב״ד על הלכות בית הבחירה ג, יב',
         'ראב״ד על הלכות כלי המקדש ח, א; ח, יג; ט, ג',
-        'משנה מדות ג, א · בבלי יומא עג ע״ב · רמב״ן על שמות כח, ל',
+        'משנה כלים יז, י · בבלי מנחות צז ע״א–צח ע״א · בבלי יומא עג ע״ב · רמב״ן על שמות כח, ל',
       ],
     },
   },
@@ -259,13 +259,13 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     en: {
       name: 'Radak',
-      summary: 'The ascent of the altar faces east, and Radak allows that it was built as a ramp. He keeps a mount of 500 amos, sees an upper Ritzpah on columns and suggests that the wooden altar is the inner one. He mentions twelve steps only for the Second Temple.',
-      citations: ['Radak on Yechezkel 40:17, 40:49, 41:12, 41:22, 42:16, 43:17'],
+      summary: 'The ascent of the altar faces east, and Radak allows that it was built as a ramp. He keeps a mount of 500 amos, sees an upper Ritzpah on columns, and identifies Yechezkel’s 2 × 2 × 3 amos wooden-core altar (wholly overlaid with pure gold per Chagigah 27a and Radak) as the inner incense altar. He mentions twelve steps only for the Second Temple.',
+      citations: ['Radak on Yechezkel 40:17, 40:49, 41:12, 41:22, 42:16, 43:17', 'Bavli Chagigah 27a'],
     },
     he: {
       name: 'רד״ק',
-      summary: 'מעלות המזבח פונות למזרח, ואפשר שהן עשויות ככבש. הר הבית חמש מאות אמה, רצפה עליונה על עמודים, ואפשר שמזבח העץ הוא המזבח הפנימי. שתים עשרה מעלות הוא מזכיר רק לגבי בית שני.',
-      citations: ['רד״ק על יחזקאל מ, יז; מ, מט; מא, יב; מא, כב; מב, טז; מג, יז'],
+      summary: 'מעלות המזבח פונות למזרח, ואפשר שהן עשויות ככבש. הר הבית חמש מאות אמה, רצפה עליונה על עמודים, ומזבח 2 × 2 × 3 האמות שביחזקאל (ליבת עץ המצופה כולה זהב טהור לפי חגיגה כז ע״א ורד״ק) הוא מזבח הקטורת הפנימי. שתים עשרה מעלות הוא מזכיר רק לגבי בית שני.',
+      citations: ['רד״ק על יחזקאל מ, יז; מ, מט; מא, יב; מא, כב; מב, טז; מג, יז', 'בבלי חגיגה כז ע״א'],
     },
   },
   {
@@ -289,13 +289,13 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: { ...DEFAULT_SHITTAH, incenseAltar: 'yechezkel_2x2x3', harHaBayisScale: 'kanim_500', paroches: 'offset', westernBuilding: 'open_yard' },
     en: {
       name: 'Malbim',
-      summary: 'Two curtains hang at the two-amah wall, the outer one open on the south and the inner one on the north. The inner altar of wood is 2 × 2 × 3 amos, the Ritzpah lies on the ground and the mount is 3,000 amos on each side.',
-      citations: ['Malbim on Yechezkel 40:17, 41:3, 41:12, 41:22, 42:20, 43:17'],
+      summary: 'Two curtains hang at the two-amah wall, the outer one open on the south and the inner one on the north. The inner incense altar is 2 × 2 × 3 amos — a wooden core wholly overlaid with pure gold (Chagigah 27a; Malbim) — the Ritzpah lies on the ground and the mount is 3,000 amos on each side.',
+      citations: ['Malbim on Yechezkel 40:17, 41:3, 41:12, 41:22, 42:20, 43:17', 'Bavli Chagigah 27a'],
     },
     he: {
       name: 'מלבי״ם',
-      summary: 'שתי פרוכות תלויות בכותל שרוחבו שתי אמות, החיצונה פתוחה מן הדרום והפנימית מן הצפון. המזבח הפנימי מעץ ומידתו שתים על שתים על שלוש אמות, הרצפה מונחת על הקרקע, והר הבית 3,000 אמה לכל צד.',
-      citations: ['מלבי״ם על יחזקאל מ, יז; מא, ג; מא, יב; מא, כב; מב, כ; מג, יז'],
+      summary: 'שתי פרוכות תלויות בכותל שרוחבו שתי אמות, החיצונה פתוחה מן הדרום והפנימית מן הצפון. מזבח הקטורת הפנימי מידתו שתים על שתים על שלוש אמות — ליבת עץ המצופה כולה זהב טהור (חגיגה כז ע״א; מלבי״ם) — הרצפה מונחת על הקרקע, והר הבית 3,000 אמה לכל צד.',
+      citations: ['מלבי״ם על יחזקאל מ, יז; מא, ג; מא, יב; מא, כב; מב, כ; מג, יז', 'בבלי חגיגה כז ע״א'],
     },
   },
   {
@@ -581,12 +581,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Incense altar',
       optionA: choice('1 × 1 × 2 amos', 'A square of acacia clad in gold, two amos high.', 'Shmos 30:1–5 · Rambam, Hilchos Beis HaBechirah 3:17'),
-      optionB: choice('2 × 2 × 3 amos', 'Yechezkel measures a wooden altar two amos long and three high. The square plan and identification are inferred.', 'Yechezkel 41:22 · Radak and Malbim there · Berachos 55a'),
+      optionB: choice('2 × 2 × 3 amos · Gold-overlaid', 'Yechezkel measures a 2 × 2 × 3 amos wooden-core incense altar wholly overlaid with pure gold. Chagigah 27a explicitly refutes bare exposed wood inside the Heichal, and Radak, Malbim, and Rambam explain that only the interior core is wood beneath full gold plating.', 'Yechezkel 41:22 · Bavli Chagigah 27a · Radak & Malbim on Yechezkel 41:22 · Rambam, Beis HaBechirah 1:12 · Berachos 55a'),
     },
     he: {
       title: 'מזבח הקטורת',
       optionA: choice('1 × 1 × 2 אמות', 'מזבח ריבועי מעצי שיטים בציפוי זהב, גובהו שתי אמות.', 'שמות ל, א–ה · רמב״ם הלכות בית הבחירה ג, יז'),
-      optionB: choice('2 × 2 × 3 אמות', 'יחזקאל מתאר מזבח עץ שאורכו שתי אמות וגובהו שלוש. צורת הריבוע וזיהויו עם מזבח הקטורת הם השערות.', 'יחזקאל מא, כב · רד״ק ומלבי״ם שם · בבלי ברכות נה ע״א'),
+      optionB: choice('2 × 2 × 3 אמות · מצופה זהב', 'יחזקאל מודד מזבח קטורת במידת 2 × 2 × 3 אמות בעל ליבת עץ המצופה כולה זהב טהור. בבלי חגיגה כז ע״א שולל מפורשות עץ חשוף בהיכל (״וכי של עץ היה והלא מצופה זהב היה?״), ורד״ק, מלבי״ם והרמב״ם מבארים שהעץ הוא הליבה הפנימית בלבד מתחת לציפוי הזהב.', 'יחזקאל מא, כב · בבלי חגיגה כז ע״א · רד״ק ומלבי״ם על יחזקאל מא, כב · רמב״ם הלכות בית הבחירה א, יב · בבלי ברכות נה ע״א'),
     },
   },
   {
@@ -707,12 +707,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-262, 92, 128], target: [-176, 8, 6], fov: 60 },
     en: {
       title: 'The Binyan in the west',
-      optionA: choice('A separate building', 'A literal reading of the measures: a building 70 by 90 amos stands in the west, beyond the Gizrah.', 'Yechezkel 41:12–15'),
+      optionA: choice('Separate building (Gra · Tosefos Yom Tov · Abarbanel)', 'Vilna Gaon (Biur HaGra), Tosefos Yom Tov (Tzuras HaBayis §§20–21), and Abarbanel read the 70 × 90 amos Binyan as a distinct western building standing beyond the 20-amah Gizrah.', 'Yechezkel 41:12–15 · Gra on Yechezkel 41:12–15 · Tosefos Yom Tov, Tzuras HaBayis §§20–21 · Abarbanel on Yechezkel 41:12–15'),
       optionB: choice('The House and its cells', 'Rashi, Metzudas David and Malbim read the Binyan as the House itself with its side cells. The court behind it stays open.', 'Rashi, Metzudas David and Malbim on Yechezkel 41:12'),
     },
     he: {
       title: 'הבניין שבמערב',
-      optionA: choice('בניין נפרד', 'קריאת המידות כפשוטן: בניין של שבעים על תשעים אמה עומד במערב, מעבר לגזרה.', 'יחזקאל מא, יב–טו'),
+      optionA: choice('בניין נפרד (הגר״א · תוספות יום טוב · אברבנאל)', 'ביאור הגר״א, תוספות יום טוב (צורת הבית סימנים כ–כא) ואברבנאל מפרשים את הבניין בן שבעים על תשעים האמה כמבנה מערבי נפרד העומד מעבר לגזרה בת עשרים האמה.', 'יחזקאל מא, יב–טו · ביאור הגר״א ליחזקאל מא, יב–טו · תוספות יום טוב, צורת הבית סימנים כ–כא · אברבנאל על יחזקאל מא, יב–טו'),
       optionB: choice('הבית ותאיו', 'רש״י, מצודת דוד ומלבי״ם מפרשים את הבניין כבית עצמו עם תאיו. החצר שמאחוריו פתוחה.', 'רש״י, מצודת דוד ומלבי״ם על יחזקאל מא, יב'),
     },
   },
@@ -865,12 +865,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [150, 10, 22], target: [104, 26, 0], fov: 70 },
     en: {
       title: 'Pillars of the gates',
-      optionA: choice('Within the gatehouse', 'The posts of each gate are the pilasters on its front and rise to its roof, 25 amos above its floor. The sixty amos of the verse are not shown.', 'Yechezkel 40:9, 16, 21'),
+      optionA: choice('Within the gatehouse (Rashi · Radak · Metzudas David)', 'Following Rashi, Radak, and Metzudas David on Yechezkel 40:14, the posts (eilim) of each gate are structural jambs/pilasters framed within the gatehouse up to its 25-amah roof, while the sixty amos of the verse measure the flanking court/wall span rather than freestanding 60-amah pillars.', 'Yechezkel 40:9, 14, 16, 21 · Rashi, Radak, and Metzudas David on Yechezkel 40:14'),
       optionB: choice('Sixty amos high', 'Two pillars, two amos thick and sixty high, with palms on them, stand at the ends of the Ulam of every gate. The outer gates have their Ulam inside and the inner gates outside, so the pairs face each other across the court. Ramchal makes the gates fifty amos high. The model keeps its lower gatehouses.', 'Yechezkel 40:9, 14, 16 · Ramchal, Mishkanei Elyon 1:4, 2:2'),
     },
     he: {
       title: 'עמודי השערים',
-      optionA: choice('בתוך בית השער', 'אילי השער הם האומנות שבחזיתו, וגובהם עד הגג, עשרים וחמש אמה מרצפתו. שישים האמה שבפסוק אינן מוצגות.', 'יחזקאל מ, ט; מ, טז; מ, כא'),
+      optionA: choice('בתוך בית השער (רש״י · רד״ק · מצודת דוד)', 'לפי רש״י, רד״ק ומצודת דוד על יחזקאל מ, יד, אילי השער הם האומנות המשולבות בחזית בית השער עד גגו (עשרים וחמש אמה מרצפתו), ואילו שישים האמה שבפסוק מוסבות על היקף החצר או הכותל ולא על עמודים עצמאיים.', 'יחזקאל מ, ט; מ, יד; מ, טז; מ, כא · רש״י, רד״ק ומצודת דוד על יחזקאל מ, יד'),
       optionB: choice('שישים אמה', 'שני עמודים, עוביים שתי אמות וגובהם שישים, ועליהם דקלים, עומדים בקצות האולם של כל שער. אולמות השערים החיצונים מבפנים ואולמות הפנימיים מבחוץ, והעמודים עומדים זה מול זה משני צדי החצר. לפי הרמח״ל גובה השערים חמישים אמה. בדגם נשארו בתי השער הנמוכים.', 'יחזקאל מ, ט; מ, יד; מ, טז · רמח״ל, משכני עליון א, ד; ב, ב'),
     },
   },
@@ -959,17 +959,18 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
+    // Legacy option key rashi_54 selects Rabbi Yehudah’s all-six-tefach-amah altar height (Keilim 17:10; Menachos 97a–98a).
     key: 'outerAltarHeight', zone: 'azarah_altar', values: ['rambam_58', 'rashi_54'],
     focusAmos: { pos: [34, 17, 28], target: [4, 11.5, 4], fov: 50 },
     en: {
       title: 'Height of the Outer Altar',
-      optionA: choice('Menachos & Rambam · 53 tefachim to the hearth, 58 with horns', 'The altar is ten amos high, but the amah of the Yesod and the amah of the horns have five tefachim each. Yesod 5, Sovev 30 and Makom HaMa’arachah 18 make 53 tefachim to the hearth. With horns of 5 the whole altar is 58. Rashi explains the figure in the Gemara.', 'Menachos 97b–98a · Rashi there · Rambam, Hilchos Beis HaBechirah 2:6–8'),
-      optionB: choice('All six-tefach amos · 54 tefachim to the hearth, 60 with horns', 'For comparison, all ten amos of the Mishnah are counted at six tefachim: nine amos (54 tefachim) to the hearth and ten (60) with the horns. The altar itself does not change. Markers show each height beside its counterpart: 54 over 53 at the hearth, and 60 over 58 at the horns.', 'Mishnah Middos 3:1 · Zevachim 54a'),
+      optionA: choice('Rabbi Meir & Rambam · 53 tefachim to the hearth, 58 with horns', 'Following Rabbi Meir (Mishnah Keilim 17:10; Menachos 97a–98a) and the Rambam, the altar is ten amos high, with five-tefach amos for the Yesod and horns: Yesod 5, Sovev 30, and Makom HaMa’arachah 18 make 53 tefachim to the hearth, and 58 with the 5-tefach horns. Rashi explains this reckoning in the Gemara.', 'Mishnah Keilim 17:10 · Bavli Menachos 97a–98a · Rashi there · Rambam, Hilchos Beis HaBechirah 2:6–8'),
+      optionB: choice('Rabbi Yehudah · 54 tefachim to the hearth, 60 with horns', 'Rabbi Yehudah (Mishnah Keilim 17:10; Bavli Menachos 97a–98a) rules that all building and Outer Altar measures used the full six-tefach amah: nine amos (54 tefachim) to the hearth and ten amos (60 tefachim) to the top of the horns. Markers show Rabbi Yehudah’s heights beside Rabbi Meir’s: 54 over 53 at the hearth, and 60 over 58 at the horns.', 'Mishnah Keilim 17:10 · Bavli Menachos 97a–98a · Mishnah Middos 3:1'),
     },
     he: {
       title: 'גובה המזבח החיצון',
-      optionA: choice('מנחות ורמב״ם · 53 טפחים עד המערכה, 58 עם הקרנות', 'גובה המזבח עשר אמות, אלא שאמת היסוד ואמת הקרנות בנות חמישה טפחים. יסוד 5, סובב 30 ומקום המערכה 18 הם 53 טפחים, ועם הקרנות (5) גובה כל המזבח 58 טפחים. רש״י מבאר את החשבון שבגמרא.', 'בבלי מנחות צז ע״ב–צח ע״א · רש״י שם · רמב״ם הלכות בית הבחירה ב, ו–ח'),
-      optionB: choice('כל האמות בנות שישה · 54 טפחים עד המערכה, 60 עם הקרנות', 'לשם השוואה נמנות כל עשר האמות שבמשנה בשישה טפחים: תשע אמות (54 טפחים) עד המערכה ועשר (60) עם הקרנות. המזבח עצמו אינו משתנה. הסימונים מציגים כל גובה מול מקבילו: 54 מול 53 במערכה, ו־60 מול 58 בקרנות.', 'משנה מדות ג, א · בבלי זבחים נד ע״א'),
+      optionA: choice('רבי מאיר ורמב״ם · 53 טפחים עד המערכה, 58 עם הקרנות', 'לפי רבי מאיר (משנה כלים יז, י; בבלי מנחות צז ע״א–צח ע״א) והרמב״ם, גובה המזבח עשר אמות, אלא שאמת היסוד ואמת הקרנות בנות חמישה טפחים: יסוד 5, סובב 30 ומקום המערכה 18 הם 53 טפחים, ועם הקרנות (5) גובה כל המזבח 58 טפחים. רש״י מבאר את החשבון שבגמרא.', 'משנה כלים יז, י · בבלי מנחות צז ע״א–צח ע״א · רש״י שם · רמב״ם הלכות בית הבחירה ב, ו–ח'),
+      optionB: choice('רבי יהודה · 54 טפחים עד המערכה, 60 עם הקרנות', 'רבי יהודה (משנה כלים יז, י; בבלי מנחות צז ע״א–צח ע״א) פוסק שכל מידות הבניין והמזבח החיצון נמדדו באמה בת שישה טפחים: תשע אמות (54 טפחים) עד המערכה ועשר אמות (60 טפחים) עד ראש הקרנות. הסימונים מציגים את גבהי רבי יהודה מול רבי מאיר: 54 מול 53 במערכה, ו־60 מול 58 בקרנות.', 'משנה כלים יז, י · בבלי מנחות צז ע״א–צח ע״א · משנה מדות ג, א'),
     },
   },
   {

@@ -2677,7 +2677,7 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
   // The field stones on the altar of Shiloh are not even, and some lie a little lower.
   const topY = third ? MIZBEACH_HAOLAH.topY : getEraKohenGadolSpotAmos('mizbeach_top', era).pos[1] - (era === 'shiloh' ? 0.02 : 0);
   // Length of the ramp on the ground, its head, and the great fire, from the middle of the altar.
-  const [head, length, lane, half] = tent ? [2.5, 9, 0.75, 2.9] : rishon ? [10, 30, 3, 10.4] : [third ? KEVESH.head[2] : 14, 32, 5.6, 16];
+  const [head, length, lane, half] = tent ? [2.5, 9, 0.75, 2.9] : rishon ? [14, 30, 3.6, 14] : [third ? KEVESH.head[2] : 14, 32, 5.6, 16];
   const [fire, stand, shovels]: readonly [Amos, Amos, Amos] = tent ? [[0, 0, 0], [0, 0, 2.15], [0, 0, 2.15]]
     : rishon ? [[0, 0, 2.2], [1.6, 0, 7.2], [-1.4, 0, 7.3]] : third ? [[7, 0, 0], [3.3, 0, 4.1], [0.6, 0, 4.5]] : [[2, 0, 6.6], [4.6, 0, 11.2], [1.4, 0, 12.9]];
   const top = ([x, , z]: Amos): Amos => [altarX + x, topY, altarZ + z];
@@ -2713,9 +2713,8 @@ export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAn
           east: true,
         }
       : {
-          start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 10.06 : topY, altarZ + head], lane,
-          // The altar of Shlomo has a raised rim of bronze, over which they step.
-          rim: rishon ? [[altarX, 9.92, altarZ + 10.36], [altarX, 10.13, altarZ + 10.28]] : [],
+          start: [altarX, floorY, altarZ + head + length], end: [altarX, tent ? 3 : rishon ? 9.05 : topY, altarZ + head], lane,
+          rim: [],
         },
     // In the Third House they stand at the Tapuach, the heap of ashes in the middle of the altar. Tamid 2:2.
     fire: { center: top(fire), stand: top(stand), shovels: { pos: top(shovels), yaw: towards(shovels, third ? [0, 0, 0] : fire) } },

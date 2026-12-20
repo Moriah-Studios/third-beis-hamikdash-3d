@@ -771,6 +771,16 @@ function validateEarlyEra(spec: EarlyEraArchitecturalSpec): string[] {
       spec.altar.construction !== (spec.id === 'mishkan' ? 'hollow-earth-filled' : 'stone')) {
     issues.push('Courtyard altar must have the era’s construction and measure 5 × 5 × 3 amos');
   }
+  // Bronze round earth in the Mishkan, and round whole stones at Shiloh (Rabbi Nasan, Zevachim 61b). No dressed stone (Shemos 20:22).
+  const core = spec.id === 'mishkan' ? 'earth' : 'fieldstone';
+  const altarParts = spec.primitives.filter(({ id }) => id.startsWith('altar-'));
+  const madeOf = (prefix: string, material: string): boolean => {
+    const parts = altarParts.filter(({ id }) => id.startsWith(prefix));
+    return parts.length > 0 && parts.every((part) => part.material === material);
+  };
+  if (!madeOf('altar-frame', 'bronze') || !madeOf('altar-fill', core) || !madeOf('altar-ramp', core)) {
+    issues.push(`Courtyard altar must be cased in bronze, with its fill and its ramp of ${core}`);
+  }
   for (const element of [spec.courtyard, spec.courtyard.posts, spec.kodesh, spec.devir, spec.paroches,
     spec.paroches.pillars, spec.altar, spec.kiyor, ...Object.values(spec.vessels)]) {
     if (!sourceIds.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
@@ -913,8 +923,25 @@ function validateHouseEra(spec: HouseEraArchitecturalSpec): string[] {
     if (spec.altar.construction !== 'stone' || !kohanim || !near(topY, resolve(kohanim.level) + 53 / 6, 1e-9) || sx !== 32 || sz !== 32) {
       issues.push('The stone altar must be 32 × 32 amos, its hearth 53 tefachim above the Kohanim’s floor');
     }
-  } else if (spec.altar.construction !== 'bronze' || sx !== 20 || sz !== 20 || resolve(spec.altar.size[1]) !== 10) {
-    issues.push('The bronze altar of Shlomo must measure 20 × 20 × 10 amos (Divrei HaYamim II 4:1)');
+  } else {
+    // Rabbi Yose (Middos 3:1; Zevachim 59a, 61b): whole stones that step in from 28 × 28 to a pyre of 20 × 20, ten amos high with the horns.
+    const [cx, , cz] = spec.altar.at.map(resolve) as [number, number, number];
+    const square = (half: number, y: number): boolean => walkTops.some((p) => !p.shape && near(p.y1, y) &&
+      near(p.x0, cx - half) && near(p.x1, cx + half) && near(p.z0, cz - half) && near(p.z1, cz + half));
+    const keranos = altarParts.filter(({ id }) => id.startsWith('altar-keren-')).flatMap(solids);
+    const corners = new Set(keranos.map((b) => `${Math.sign((b.x0 + b.x1) / 2 - cx)},${Math.sign((b.z0 + b.z1) / 2 - cz)}`));
+    if (spec.altar.construction !== 'stone' || altarParts.some(({ material }) => material !== 'altar') ||
+        sx !== 28 || sz !== 28 || resolve(spec.altar.size[1]) !== 10 ||
+        !square(14, 1) || !square(13, 6) || !square(12, 9) || !near(topY, 9.05) || !square(10, topY) ||
+        keranos.length !== 4 || corners.size !== 4 || !keranos.every((b) => near(b.x1 - b.x0, 1) && near(b.z1 - b.z0, 1) && near(b.y0, 9) && near(b.y1, 10) &&
+          near(Math.abs((b.x0 + b.x1) / 2 - cx), 11.5) && near(Math.abs((b.z0 + b.z1) / 2 - cz), 11.5))) {
+      issues.push('The stone altar of Shlomo must step from 28 × 28 through 26 and 24 to a pyre of 20 × 20, and rise 10 amos to its horns (Middos 3:1, Zevachim 59a, 61b)');
+    }
+    const ramp = altarParts.find((p) => p.kind === 'ramp');
+    if (ramp?.kind !== 'ramp' || ramp.axis !== 'z' || !near(resolve(ramp.from), cz + 44) || !near(resolve(ramp.to), cz + 14) ||
+        !near(resolve(ramp.fromY), 0) || !near(resolve(ramp.toY), 9) || !near(resolve(ramp.across[1]) - resolve(ramp.across[0]), 10)) {
+      issues.push('The ramp of Shlomo’s altar must rise from the south, ten amos wide, without steps (Shemos 20:23)');
+    }
   }
   if (spec.kiyor) {
     sourced.push(spec.kiyor);
