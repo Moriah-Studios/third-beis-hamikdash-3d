@@ -1591,9 +1591,9 @@ function columnShape(gilded: boolean, detail: 0 | 1 | 2): THREE.BufferGeometry[]
       }, (t) => 0.27 * Math.sin(Math.PI * (0.22 + t * 0.74)), () => [-s, 0, c], [c, 0.25, s], 0.09, detail || !turn ? 2 : 3));
     }
   }
-  // 12-petal astragal blossom collar bead on primary Sanctuary/gate columns (detail === 0 tier only).
+  // 12-petal astragal blossom collar bead on gilded Sanctuary/gate hero columns (detail === 0 tier only).
   const collar: THREE.BufferGeometry[] = [];
-  if (detail === 0) {
+  if (detail === 0 && gilded) {
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       collar.push(boxed(bead([Math.cos(a) * 0.96, 8.64, Math.sin(a) * 0.96], [0.09, 0.065, 0.09], false, 0)));
@@ -1620,8 +1620,9 @@ function columnParts(gilded: boolean): OrnamentPart[] {
     capitalNI,
   ]);
   const [full, plain, outline] = ([0, 1, 2] as const).map((detail) => columnShape(gilded, detail)) as [THREE.BufferGeometry[], THREE.BufferGeometry[], THREE.BufferGeometry[]];
+  const [e1, e2] = gilded ? [0.09, 0.24] : [0.05, 0.14];
   return full.map((geometry, i) => ({
-    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: 0.09 }, { geometry: outline[i]!, error: 0.24 }],
+    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: e1 }, { geometry: outline[i]!, error: e2 }],
     shadow: i === 0 ? shadow : undefined,
   }));
 }
@@ -1902,7 +1903,7 @@ const SPECK = 1.3;
 function createOrnaments(): (name: string) => OrnamentPart[] {
   const palms = ([0, 1, 2] as const).map((detail) => palmGeometry(detail));
   const palm = (mat: Mat): OrnamentPart => ({
-    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.16 }, { geometry: palms[2]!.clone(), error: 0.25 }],
+    mat, geometry: palms[0]!.clone(), coarse: [{ geometry: palms[1]!.clone(), error: 0.09 }, { geometry: palms[2]!.clone(), error: 0.14 }],
   });
   /** Carved gold for the rooms, finest first. Each version after the first comes with its error. */
   const carved = (hollow: number, geometry: THREE.BufferGeometry, ...coarse: [THREE.BufferGeometry, number][]): OrnamentPart[] => [{
@@ -1960,7 +1961,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     cauldron: () => [{
       mat: 'bronze',
       geometry: lathe([[0, 0.05], [0.6, 0.1], [0.95, 0.45], [1, 0.85], [0.86, 1.15], [1.02, 1.3], [0.94, 1.32], [0.78, 1.15], [0.9, 0.85], [0, 0.5]], 14),
-      coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.08 }],
+      coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.045 }],
       shadow: 0.6,
     }],
     boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.04 }, { geometry: boulderGeometry(0), error: 0.08 }] }],
@@ -4457,68 +4458,13 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       }
       const lod0 = joinWithSpans(entries, 0, mat);
       const lod0Tris = (lod0.geometry.index ? lod0.geometry.index.count : lod0.geometry.getAttribute('position').count) / 3;
-      // Split large outer-mount masonry pools into 4 spatial quadrants (bsR <= ~85 m) so standing inside the
-      // Azarah doesn't flip all 250 m of outer walls to LOD0 simultaneously and allows frustum culling behind the camera.
-      if (distant && lod0Tris > 15000) {
-        lod0.geometry.dispose();
-        const quadrants: Map<Mat, SourceParts[]>[] = [new Map(), new Map(), new Map(), new Map()];
-        const addToQuad = (qIdx: number, source: string, part: Part) => {
-          const q = quadrants[qIdx]!;
-          let list = q.get(mat);
-          if (!list) q.set(mat, (list = []));
-          let sp = list.find((e) => e.source === source);
-          if (!sp) list.push((sp = { source, parts: [] }));
-          sp.parts.push(part);
-        };
-        for (const { source, parts } of entries) {
-          for (const part of parts) {
-            const pos = part.shapes[0]!.position;
-            let cx = 0;
-            let cz = 0;
-            const verts = pos.length / 3;
-            for (let i = 0; i < pos.length; i += 3) {
-              cx += pos[i]!;
-              cz += pos[i + 2]!;
-            }
-            if (verts > 0) {
-              cx /= verts;
-              cz /= verts;
-            }
-            const qIdx = (cx >= 0 ? 1 : 0) | (cz >= 0 ? 2 : 0);
-            addToQuad(qIdx, source, part);
-          }
-        }
-        for (const q of quadrants) {
-          const qEntries = q.get(mat);
-          if (!qEntries?.length) continue;
-          const qLod0 = joinWithSpans(qEntries, 0, mat);
-          const qTris = (qLod0.geometry.index ? qLod0.geometry.index.count : qLod0.geometry.getAttribute('position').count) / 3;
-          const versions: THREE.Mesh[] = [makePoolMesh(qLod0.geometry, material, qLod0.spans, mat)];
-          const errors: number[] = [0];
-          if (qTris > 2500) {
-            let prevTris = qTris;
-            for (const [cell, err] of [[0.32, 0.16], [0.68, 0.30]] as const) {
-              const simplified = joinOuterLOD(qEntries, cell, mat);
-              if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
-                versions.push(makePoolMesh(simplified.geometry, material, simplified.spans, mat));
-                errors.push(err);
-                prevTris = simplified.triCount;
-              } else {
-                simplified.geometry.dispose();
-              }
-            }
-          }
-          batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
-        }
-        continue;
-      }
       const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, material, lod0.spans, mat)];
       const errors: number[] = [0];
       // Coalesced outer masonry has no hand-authored coarse parts; synthesize distance LOD1/LOD2 per source
-      // so distant overview shots (>220m) shed fine mouldings/chamfers while close-ups stay at full LOD0.
+      // with tighter switch errors so distant Har HaBayis walls stay lean without the 4-quadrant draw-call penalty.
       if (distant && lod0Tris > 10000) {
         let prevTris = lod0Tris;
-        for (const [cell, err] of [[0.32, 0.16], [0.68, 0.30]] as const) {
+        for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16]] as const) {
           const simplified = joinOuterLOD(entries, cell, mat);
           if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
             versions.push(makePoolMesh(simplified.geometry, material, simplified.spans, mat));
@@ -4558,8 +4504,13 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
               tagSource(mesh, groupSource);
               return mesh;
             };
-            const versions = [version(geometry), ...coarse.map((c) => version(c.geometry))];
-            const errors = [0, ...coarse.map((c) => c.error * size * AMAH)];
+            const skipLod0 = distant && ornamentName === 'column' && coarse.length > 0;
+            const versions = skipLod0
+              ? coarse.map((c) => version(c.geometry))
+              : [version(geometry), ...coarse.map((c) => version(c.geometry))];
+            const errors = skipLod0
+              ? [0, ...coarse.slice(1).map((c) => c.error * size * AMAH)]
+              : [0, ...coarse.map((c) => c.error * size * AMAH)];
             const plainest = coarse.at(-1)?.geometry ?? geometry;
             if (gone) {
               const none = version(plainest, 0);

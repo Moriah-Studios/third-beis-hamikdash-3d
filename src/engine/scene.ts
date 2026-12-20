@@ -1498,9 +1498,10 @@ export function buildJerusalemTerrain(
   const own = <T extends { dispose(): void }>(item: T): T => { owned.push(item); return item; };
 
   // Polar grid: rings get wider with distance, so detail stays near the mount.
-  // 288×128 saves 92,160 tris vs 432×192 while keeping Shiloach water basin < -92.0 m and Struthion < -17.84 m.
-  const around = 288;
-  const rings = 128;
+  // 192×96 saves 36,864 tris (low) / 73,728 tris (high) vs 288×128 (tileA=24, tileR=32 divide evenly: 8×3=24 tiles)
+  // while keeping Shiloach water basin < -92.0 m and Struthion < -17.84 m.
+  const around = 192;
+  const rings = 96;
   const inner = 112;
   const positions = new Float32Array(around * (rings + 1) * 3);
   for (let r = 0, o = 0; r <= rings; r++) {
@@ -2185,10 +2186,15 @@ const CONTACT_BOX = new THREE.Box3(
 
 const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'sky',
+  'ground',
   'jerusalem-city',
   'modern-day-jerusalem',
   'existing-chuldah-sconces',
+  'existing-herodian-walls',
+  'distant-figures-batch',
+  'olives-near',
   'olives-far',
+  'cypress-near',
   'cypress-far',
   'outcrops',
 ]);
@@ -2196,7 +2202,7 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
 /**
  * Ground-truth ambient occlusion, fitted to this scene:
  *  - Fire, smoke, water, light shafts and the sky cast none. They are left out of the depth picture.
- *  - Distant city, far hillside scatter, and subterranean sconces outside CONTACT_BOX are skipped too.
+ *  - Distant city, hillside terrain/scatter, Herodian exterior walls, far figures, and subterranean sconces outside CONTACT_BOX are skipped too.
  *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
  *  - The noise is seeded, so the same moment always gives the same picture.
  */

@@ -4217,15 +4217,17 @@ async function checkPass43(vite) {
   }
   console.log('  PASS  scene.ts ContactShadePass NON_CONTACT_NAMES & Safari 3e8c280 guards verified');
 
-  // 2. Perf Round 10: templeArchitecture.ts, shaders.ts, existingPlatform.ts, sacredVessels.ts, kohanim.ts
+  // 2. Perf Round 10/11: templeArchitecture.ts, shaders.ts, existingPlatform.ts, sacredVessels.ts, kohanim.ts
   const archSrc = read('src/builders/templeArchitecture.ts');
   assert.ok(
-    archSrc.includes('if (distant && lod0Tris > 15000)')
-    && archSrc.includes('const quadrants: Map<Mat, SourceParts[]>[]')
+    archSrc.includes('if (distant && lod0Tris > 10000)')
+    && archSrc.includes('for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16]] as const)')
+    && archSrc.includes('const simplified = joinOuterLOD(entries, cell, mat);')
+    && archSrc.includes("const skipLod0 = distant && ornamentName === 'column' && coarse.length > 0;")
     && archSrc.includes("buildOutlet('spring-outlet-herodian'")
     && archSrc.includes("buildOutlet('spring-outlet-square'")
     && archSrc.includes('outlet.add(detailLevels([child, blank], [0, 0.35]));'),
-    'templeArchitecture.ts must quadrant-split heavy outer pools (lod0Tris > 15000) & wrap spring-outlet-* in detailLevels'
+    'templeArchitecture.ts must use unsplit joinOuterLOD (lod0Tris > 10000), skipLod0 outer columns, & wrap spring-outlet-* in detailLevels'
   );
   const shadersSrc = read('src/materials/shaders.ts');
   assert.ok(
@@ -4269,7 +4271,7 @@ async function checkPass43(vite) {
     'templeEras.ts gazis() must extend proud front marble jamb casing down to podiumBase (low)'
   );
   assert.ok(
-    erasSrc.includes('out(m.gold, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);')
+    erasSrc.includes('out(goldGate, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);')
     && erasSrc.includes("goldGate.name = 'azarah-gold-gate';")
     && erasSrc.includes('noReceiveShadow: true')
     && erasSrc.includes('TB_NO_POINT_LIGHTS'),
@@ -4277,9 +4279,9 @@ async function checkPass43(vite) {
   );
   assert.ok(
     erasSrc.includes('k.slab(m.limestone, -13.36, -12.64, y, y + 12, z0, z1);')
-    && erasSrc.includes('k.slab(m.shish, -13.42, -12.58, y, y + 0.55,')
-    && erasSrc.includes('k.slab(m.shish, -13.42, -12.58, y + 11.45, y + 12,'),
-    'templeEras.ts must add HaParvah x = -13 corner pilaster with shish base/cap trim'
+    && erasSrc.includes('k.slab(m.shish, -13.28, -12.64, y, y + 0.55,')
+    && erasSrc.includes('k.slab(m.shish, -13.28, -12.64, y + 11.62, y + 11.98,'),
+    'templeEras.ts must add HaParvah x = -13 corner pilaster with tucked shish base/cap trim'
   );
   console.log('  PASS  templeEras.ts Gazis podium casing, North Gate moiré fix & HaParvah pilaster verified');
 
@@ -4302,7 +4304,7 @@ async function checkPass43(vite) {
     && shabbosSrc.includes('...staticTrumpeters(era, site.altar.center[1])')
     && rcSrc.includes('...staticTrumpeters(era, floor)')
     && omerSrc.includes('hides: staticTrumpeters(era, y)')
-    && chanukahSrc.includes('hides: staticTrumpeters(era, site.altar.center[1])'),
+    && chanukahSrc.includes('...staticTrumpeters(era, site.altar.center[1])'),
     'festivalStaging.ts must hide staticTrumpeters in shabbos_choir, rc_musaf, omer_waving & chanukah_hallel'
   );
   assert.ok(
@@ -4343,6 +4345,171 @@ async function checkPass43(vite) {
     'main.css must unwrap .hud-stage > header .stage-meta with white-space: normal'
   );
   console.log('  PASS  pure-Hebrew .src-scale-note (0 Latin) & unwrapped .stage-meta verified');
+}
+
+async function checkPass44(_vite) {
+  console.log('\nPass #44 festivalHidden Ghost-Kohen Fix, A11y/Reduced-Motion, Smooth Gold Gate, HaParvah Cap & Perf Round 11');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. festivalStaging.ts: festivalHidden ownership + hides coverage
+  const festSrc = read('src/builders/festivalStaging.ts');
+  const takeOverSrc = festSrc.match(/const takeOver = \(\): void => \{[\s\S]*?\n  \};/)?.[0] ?? '';
+  const giveBackSrc = festSrc.match(/const giveBack = \(\): void => \{[\s\S]*?\n  \};/)?.[0] ?? '';
+  assert.ok(takeOverSrc.includes('object.userData.festivalHidden = true;'), 'festivalStaging.ts takeOver() must set userData.festivalHidden = true');
+  assert.ok(
+    giveBackSrc.includes('delete object.userData.festivalHidden;')
+    && giveBackSrc.includes('object.visible = object.userData.avodahActive !== false && !object.userData.storyHidden;'),
+    'festivalStaging.ts giveBack() must delete userData.festivalHidden and restore avodahActive !== false && !storyHidden'
+  );
+  const pesachSrc = functionSource(festSrc, 'buildPesach');
+  const rhSrc = functionSource(festSrc, 'buildRoshHashanah');
+  const dedSrc = functionSource(festSrc, 'buildChanukasHabayis');
+  const chanukahSrc = functionSource(festSrc, 'buildChanukah');
+  const shabbosSrc = functionSource(festSrc, 'buildShabbos');
+  assert.ok(
+    pesachSrc.includes("piece(['pesach_levites']")
+    && pesachSrc.includes('hides: staticTrumpeters(era, site.altar.center[1]),'),
+    'festivalStaging.ts pesach_levites must hide staticTrumpeters'
+  );
+  assert.ok(
+    rhSrc.includes("piece(['rh_musaf']")
+    && rhSrc.includes('hides: staticTrumpeters(era, y),'),
+    'festivalStaging.ts rh_musaf must hide staticTrumpeters'
+  );
+  assert.ok(
+    dedSrc.includes("piece(['dedication_singers']")
+    && dedSrc.includes('hides: staticTrumpeters(era, 16),'),
+    'festivalStaging.ts dedication_singers must hide staticTrumpeters'
+  );
+  assert.ok(
+    chanukahSrc.includes("{ name: 'Shofar', near: [36.3, 5.5, -18.8] }")
+    && chanukahSrc.includes("{ name: 'Shofar', near: [36.3, 5.5, 0] }"),
+    'festivalStaging.ts chanukah_hallel must hide bare Shofar vessels in bayis_shlishi'
+  );
+  assert.ok(
+    chanukahSrc.includes("...(era === 'bayis_rishon' ? [{ name: 'lights', near: [-110, 0.08, 7.75] as const }] : []),"),
+    'festivalStaging.ts chanukah lights must hide bayis_rishon static lights'
+  );
+  assert.ok(
+    shabbosSrc.includes("{ name: 'bread', near: [-111, 0.08, -2.15] }")
+    && shabbosSrc.includes("{ name: 'bread', near: [-99, 0.08, -2.15] }"),
+    'festivalStaging.ts lechem_exchange must hide bayis_rishon static bread'
+  );
+  console.log('  PASS  festivalStaging.ts festivalHidden lifecycle & hides coverage verified');
+
+  // 2. kohanim.ts: setAvodahSchedule records avodahActive & guards visible; rebuildDistantBatch excludes hidden
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(
+    kohanimSrc.includes('figure.userData.avodahActive = active;')
+    && kohanimSrc.includes('figure.visible = active && !figure.userData.festivalHidden && !figure.userData.storyHidden;'),
+    'kohanim.ts setAvodahSchedule() must record avodahActive and guard visible with !festivalHidden && !storyHidden'
+  );
+  assert.ok(
+    kohanimSrc.includes('const hidden = Boolean(entry.station.figure.userData.festivalHidden || entry.station.figure.userData.storyHidden);')
+    && kohanimSrc.includes('const inFar = entry.station.figure.visible && !hidden && !!farSlot?.visible && entry.station.lod.visible;'),
+    'kohanim.ts rebuildDistantBatch() must exclude festivalHidden and storyHidden figures'
+  );
+  console.log('  PASS  kohanim.ts avodahActive/festivalHidden/storyHidden guards verified');
+
+  // 3. templeEras.ts: syncAvodah checks festivalHidden, North Azarah goldGate jambs/moldings, HaParvah cap
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('group.userData.avodahActive = avodahActive;')
+    && erasSrc.includes('const away = !avodahActive || Boolean(group.userData.storyHidden) || Boolean(group.userData.festivalHidden);')
+    && erasSrc.includes('this.kohenGadol.userData.avodahActive = gadolActive;')
+    && erasSrc.includes('this.kohenGadol.visible = !this.holdGadol && gadolActive && !this.kohenGadol.userData.storyHidden && !this.kohenGadol.userData.festivalHidden;'),
+    'templeEras.ts syncAvodah() must track avodahActive and respect festivalHidden'
+  );
+  assert.ok(
+    erasSrc.includes('out(goldGate, a, b, lo, lo + 0.2, 0.20);')
+    && erasSrc.includes('out(goldGate, a, b, hi - 0.2, hi, 0.20);')
+    && erasSrc.includes('out(goldGate, a, a + 0.2, lo, hi, 0.20);')
+    && erasSrc.includes('out(goldGate, b - 0.2, b, lo, hi, 0.20);')
+    && erasSrc.includes('out(goldGate, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);'),
+    'templeEras.ts North Azarah gold gate moldings and jambs must use goldGate'
+  );
+  assert.ok(
+    erasSrc.includes('k.slab(m.shish, -13.28, -12.64, y, y + 0.55, other < 0 ? faceZ : faceZ - 0.26, other < 0 ? faceZ + 0.26 : faceZ);')
+    && erasSrc.includes('k.slab(m.shish, -13.28, -12.64, y + 11.62, y + 11.98, other < 0 ? faceZ : faceZ - 0.26, other < 0 ? faceZ + 0.26 : faceZ);'),
+    'templeEras.ts HaParvah x = -13 pilaster cap must tuck under -13.28 / y + 11.98'
+  );
+  console.log('  PASS  templeEras.ts syncAvodah, goldGate jambs/moldings & HaParvah cap verified');
+
+  // 4. hud.ts, main.css, flythrough.ts: twilight pill, focusables, role="presentation", reduced motion
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes("const show = isNight && this.film.mode === 'explore' && state.today === 'off' && !state.sequence && !state.sanctuaryCutaway && !state.studyModalOpen;"),
+    'hud.ts syncNightHint() must include && !state.sequence'
+  );
+  assert.ok(
+    hudSrc.includes("const DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex=\"0\"]';"),
+    'hud.ts DIALOG_FOCUSABLE must include input, select, textarea, and summary'
+  );
+  assert.ok(
+    hudSrc.includes('<span class="hud-time-stops" role="presentation">'),
+    'hud.ts .hud-time-stops must use role="presentation"'
+  );
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('.hud.has-stage .hud-live-day { display: none; }'),
+    'main.css must hide .hud.has-stage .hud-live-day'
+  );
+  const flySrc = read('src/cinematic/flythrough.ts');
+  const methodSource = (src, name) => {
+    const match = new RegExp(`^\\s*(?:private\\s+)?${name}\\s*\\([^\\n]*\\)\\s*(?::\\s*void)?\\s*\\{`, 'm').exec(src);
+    assert.ok(match, `method ${name} not found`);
+    const start = match.index;
+    const body = match.index + match[0].length - 1;
+    let depth = 0;
+    for (let i = body; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) return src.slice(start, i + 1);
+    }
+    throw new Error(`unclosed method ${name}`);
+  };
+  const playGlideSrc = methodSource(flySrc, 'playGlide');
+  const startFlightSrc = methodSource(flySrc, 'startFlight');
+  assert.ok(
+    playGlideSrc.includes("matchMedia?.('(prefers-reduced-motion: reduce)').matches")
+    && playGlideSrc.includes('const pose = reduced ? last : first;')
+    && playGlideSrc.includes('this.glide = parsed.length > 1 && !this.deterministic && !reduced'),
+    'flythrough.ts playGlide() must honor prefers-reduced-motion: reduce'
+  );
+  assert.ok(
+    startFlightSrc.includes("matchMedia?.('(prefers-reduced-motion: reduce)').matches")
+    && startFlightSrc.includes('if (this.deterministic || reduced)'),
+    'flythrough.ts startFlight() must honor prefers-reduced-motion: reduce'
+  );
+  console.log('  PASS  hud.ts, main.css & flythrough.ts a11y/reduced-motion/night-hint verified');
+
+  // 5. scene.ts: 192x96 polar terrain grid, NON_CONTACT_NAMES, Safari 3e8c280 guards
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('const around = 192;')
+    && sceneSrc.includes('const rings = 96;'),
+    'scene.ts must use 192x96 polar terrain grid'
+  );
+  for (const name of ['sky', 'ground', 'jerusalem-city', 'modern-day-jerusalem', 'existing-chuldah-sconces', 'existing-herodian-walls', 'distant-figures-batch', 'olives-near', 'olives-far', 'cypress-near', 'cypress-far', 'outcrops']) {
+    assert.ok(sceneSrc.includes(`'${name}'`), `scene.ts NON_CONTACT_NAMES must include '${name}'`);
+  }
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  scene.ts 192x96 terrain, NON_CONTACT_NAMES & Safari 3e8c280 guards verified');
+
+  // 6. templeArchitecture.ts: collar beads gated by gilded, outer distant columns start at coarse[0]
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('if (detail === 0 && gilded)'),
+    'templeArchitecture.ts must guard collar beads with detail === 0 && gilded'
+  );
+  assert.ok(
+    archSrc.includes("const skipLod0 = distant && ornamentName === 'column' && coarse.length > 0;")
+    && archSrc.includes('? coarse.map((c) => version(c.geometry))')
+    && archSrc.includes('? [0, ...coarse.slice(1).map((c) => c.error * size * AMAH)]'),
+    'templeArchitecture.ts must start outer distant columns at coarse[0]'
+  );
+  console.log('  PASS  templeArchitecture.ts gilded collar guard & outer distant column coarse[0] verified');
 }
 
 async function checkPass21(vite) {
@@ -4757,10 +4924,10 @@ async function checkPass24(vite) {
     && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, deep_night: DEEP_NIGHT };'),
     'scene.ts must define DEEP_NIGHT solar keyframe while preserving canonical PRESETS.twilight');
   assert.ok(sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;')
-    && sceneSrc.includes('const around = 288;')
-    && sceneSrc.includes('const rings = 128;'),
-    'scene.ts must keep MAX_CACHED_ENVIRONMENTS = 4 and reduced 288x128 terrain grid');
-  console.log('  PASS  DEEP_NIGHT keyframe, PRESETS.twilight, MAX_CACHED_ENVIRONMENTS=4 & 288x128 terrain grid');
+    && sceneSrc.includes('const around = 192;')
+    && sceneSrc.includes('const rings = 96;'),
+    'scene.ts must keep MAX_CACHED_ENVIRONMENTS = 4 and reduced 192x96 terrain grid');
+  console.log('  PASS  DEEP_NIGHT keyframe, PRESETS.twilight, MAX_CACHED_ENVIRONMENTS=4 & 192x96 terrain grid');
 
   // 2. J3DB far-building culling + warm stone skyline tinting
   assert.ok(citySrc.includes('const isFarLowRise =')
@@ -5488,6 +5655,7 @@ async function main() {
     await checkPass41(vite);
     await checkPass42(vite);
     await checkPass43(vite);
+    await checkPass44(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
