@@ -3541,6 +3541,130 @@ async function checkPass37(vite) {
   console.log('  PASS  Hero craft PBR/architecture, SpanMesh/CitySourceSpan picking, drape ring clamps & Safari 3e8c280 guards');
 }
 
+async function checkPass38(vite) {
+  console.log('\nPass #38 Keilim Grounding & Framing, SVG Chevrons, LTR Measures, Scroll Fades, Sources 145 Parity, Deep-Links/shareUrl, TSL WGSL & UX');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Zero negative-Y explodeOffsets across the 7 base Keilim & hearth_ketores [0, 0.62, 0]
+  const inspSrc = read('src/builders/keilimInspector.ts');
+  const partsStart = inspSrc.indexOf('const PARTS_BY_KLI');
+  const partsEnd = inspSrc.indexOf('yam_shel_shlomo:', partsStart);
+  assert.ok(partsStart >= 0 && partsEnd > partsStart, 'Could not slice 7 base Keilim in PARTS_BY_KLI');
+  const basePartsSlice = inspSrc.slice(partsStart, partsEnd);
+  for (const kliId of ['aron_habris', 'solomon_cheruvim', 'menorah', 'shulchan', 'mizbeach_hazahav', 'kiyor', 'mizbeach_haolah']) {
+    assert.ok(basePartsSlice.includes(`${kliId}: [`), `Missing ${kliId} in PARTS_BY_KLI`);
+  }
+  const offsetMatches = [...basePartsSlice.matchAll(/explodeOffset:\s*\[([^\]]+)\]/g)];
+  assert.ok(offsetMatches.length >= 35, `Expected >=35 explodeOffset entries across 7 base Keilim, got ${offsetMatches.length}`);
+  for (const m of offsetMatches) {
+    const [, y] = m[1].split(',').map((s) => Number(s.trim()));
+    assert.ok(Number.isFinite(y) && y >= 0, `Negative or invalid Y explodeOffset [${m[1]}] in base Keilim`);
+  }
+  assert.match(basePartsSlice, /id:\s*'hearth_ketores'[\s\S]*?explodeOffset:\s*\[0,\s*0\.62,\s*0\]/,
+    'hearth_ketores must use explodeOffset [0, 0.62, 0] so it clears .ki-header');
+  console.log(`  PASS  7 base Keilim (${offsetMatches.length} parts) have Y >= 0 explodeOffsets & hearth_ketores = [0, 0.62, 0]`);
+
+  // 2. CHEVRON_SVG & formatMeasure (dir="ltr") in keilimInspectorUi.ts
+  const kiUiSrc = read('src/ui/keilimInspectorUi.ts');
+  assert.ok(kiUiSrc.includes('const CHEVRON_SVG =')
+    && kiUiSrc.includes('class="ki-part-chevron-icon"')
+    && kiUiSrc.includes('${CHEVRON_SVG}')
+    && !kiUiSrc.includes("'▸'")
+    && !kiUiSrc.includes("'◂'"),
+    'src/ui/keilimInspectorUi.ts must render inline CHEVRON_SVG instead of Unicode triangle glyphs');
+  assert.ok(kiUiSrc.includes('function formatMeasure(')
+    && kiUiSrc.includes('<span dir="ltr">${tuple}</span>')
+    && kiUiSrc.includes('${formatMeasure(part.measure[lang])}')
+    && kiUiSrc.includes('${formatMeasure(kli.measure[lang])}'),
+    'src/ui/keilimInspectorUi.ts must wrap × dimension tuples in <span dir="ltr"> via formatMeasure()');
+  console.log('  PASS  keilimInspectorUi.ts CHEVRON_SVG & formatMeasure(dir="ltr") verified');
+
+  // 3. Scroll-fade masks & .ki-part-chevron-icon in main.css
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(cssSrc.includes('.hud-drawer :is(.src-tour, .src-catalog > ul, .src-detail, .src-panel)')
+    && cssSrc.includes('.src-pills:not(.story-groups)')
+    && cssSrc.includes("[dir='rtl'] .src-pills:not(.story-groups)")
+    && cssSrc.includes('.ki-parts-list')
+    && cssSrc.includes('mask-image: linear-gradient(#000 calc(100% - 28px), transparent);')
+    && cssSrc.includes('mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);')
+    && cssSrc.includes('mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent);'),
+    'src/styles/main.css must define vertical & RTL-aware horizontal scroll-fade masks');
+  assert.ok(cssSrc.includes('.ki-part-chevron-icon {')
+    && cssSrc.includes("[dir='rtl'] .ki-part-chevron-icon { transform: scaleX(-1); }")
+    && cssSrc.includes('.ki-part-card.is-selected .ki-part-chevron-icon { transform: rotate(90deg); }'),
+    'src/styles/main.css must style and mirror/rotate .ki-part-chevron-icon');
+  console.log('  PASS  main.css scroll-fade masks & .ki-part-chevron-icon rules verified');
+
+  // 4. sourceLibraryCounts() in sourcesView.ts & hud.ts
+  const { sourceLibraryCounts } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const { SOURCE_LIBRARY } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const counts = sourceLibraryCounts();
+  assert.equal(counts.total, SOURCE_LIBRARY.length, 'sourceLibraryCounts().total must equal SOURCE_LIBRARY.length');
+  assert.equal(counts.torah + counts.archaeology, counts.total, 'torah + archaeology must sum to total');
+  assert.ok(counts.torah > 0 && counts.archaeology > 0, 'Expected non-zero torah and archaeology source counts');
+  const hudSrc = read('src/ui/hud.ts');
+  const svSrc = read('src/ui/sourcesView.ts');
+  assert.ok(svSrc.includes('export function sourceLibraryCounts()')
+    && svSrc.includes('sourcesTabHint:')
+    && svSrc.includes('const familyTotal = category === \'archaeology\' ? counts.archaeology : counts.torah;'),
+    'src/ui/sourcesView.ts must export sourceLibraryCounts() and drive scopePills() from it');
+  assert.ok(hudSrc.includes('sourceLibraryCounts()')
+    && hudSrc.includes("t(lang, 'sourcesTabHint', torah, archaeology)")
+    && !hudSrc.includes('${SOURCE_LIBRARY.length}'),
+    'src/ui/hud.ts Sources tab badge must use sourceLibraryCounts().torah with sourcesTabHint tooltip');
+  console.log(`  PASS  sourceLibraryCounts() unified (${counts.torah} Torah + ${counts.archaeology} Archaeology = ${counts.total})`);
+
+  // 5. ?story= / ?scene= / ?keilim= boot deep-links + shareUrl() round-trip in main.ts
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes("params.has('keilim')")
+    && mainSrc.includes("params.has('story')")
+    && mainSrc.includes("params.get('cutaway') === '1'")
+    && mainSrc.includes("params.get('matmoniyos') === '1'"),
+    'src/main.ts bypassLoaderPicker must bypass loader for keilim, story, cutaway & matmoniyos deep-links');
+  assert.ok(mainSrc.includes("const inspectParam = (params.get('inspect') ?? params.get('keilim')) as InspectableKliId | null;")
+    && mainSrc.includes("const storyParam = params.get('story') as StoryId | null;")
+    && mainSrc.includes("startStory(storyParam, sceneIdx);"),
+    'src/main.ts must boot ?inspect=/?keilim= and ?story=/?scene= deep-links');
+  assert.ok(mainSrc.includes("if (cutawayOn) query.set('cutaway', '1');")
+    && mainSrc.includes("if (matmoniyosOn) query.set('matmoniyos', '1');")
+    && mainSrc.includes("query.set('inspect', keilimStage.currentId);")
+    && mainSrc.includes("query.set('explode', String(exp));")
+    && mainSrc.includes("query.set('story', storyView.id);")
+    && mainSrc.includes("query.set('scene', String(storyView.sceneIdx));"),
+    'src/main.ts shareUrl() must serialize cutaway, matmoniyos, inspect/explode, and story/scene');
+  console.log('  PASS  main.ts deep-link boot & shareUrl() round-trip serialization verified');
+
+  // 6. TSL WGSL safety: unit(), 1e-5 pow() floors, and hasAttribute('aColor')
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(tslSrc.includes('pow(max(uv().y, 1e-5), 0.65)')
+    && tslSrc.includes('pow(max(dot(viewDir, sun), 1e-5), 5.0)')
+    && tslSrc.includes('const facing = max(dot(unit(normalView), unit(positionView.negate())), float(1e-5));')
+    && tslSrc.includes('mat.opacityNode = pow(facing, max(uPower, float(1e-3))).mul(uOpacity);')
+    && tslSrc.includes("geometry.hasAttribute('aColor')"),
+    'src/materials/tslShaders.ts must guard pow() bases with 1e-5, use unit() for Fresnel vectors, and check hasAttribute(\'aColor\')');
+  console.log('  PASS  tslShaders.ts WGSL unit(), 1e-5 pow() floors & hasAttribute(\'aColor\') verified');
+
+  // 7. RTL Guided Tour arrows, direct VR gaze dispose, era-aware minimap inNikanor/edge clamp, Safari 3e8c280
+  const tourSrc = read('src/ui/guidedTourBar.ts');
+  assert.ok(tourSrc.includes("const rtl = document.documentElement.dir === 'rtl';")
+    && tourSrc.includes("const advance = rtl ? event.code === 'ArrowLeft' : event.code === 'ArrowRight';"),
+    'src/ui/guidedTourBar.ts must mirror ArrowLeft/ArrowRight in RTL');
+  const vrSrc = read('src/engine/vrController.ts');
+  assert.ok(vrSrc.includes('gazeControls?.dispose();') && vrSrc.includes('gazeControls = null;'),
+    'src/engine/vrController.ts dispose() must directly dispose and null gazeControls');
+  const mapSrc = read('src/ui/minimap.ts');
+  assert.ok(mapSrc.includes('const inNikanor = (plan: NikanorPlan, x: number, z: number): boolean => x > plan.azarah.x1 && x < plan.nashim.x0 && z <= plan.nashim.halfWidth')
+    && mapSrc.includes('inNikanor(early, x, z)')
+    && mapSrc.includes('inNikanor(second, x, z)')
+    && mapSrc.includes('(center - 19) / Math.max(Math.abs(x), Math.abs(z), 1)'),
+    'src/ui/minimap.ts must use era-aware inNikanor(plan, x, z) and center - 19 dot edge clamp');
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  RTL Guided Tour arrows, VR gazeControls?.dispose(), minimap inNikanor/clamp & Safari 3e8c280 guards intact');
+}
+
 async function checkPass21(vite) {
   console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
@@ -4678,6 +4802,7 @@ async function main() {
     await checkPass35(vite);
     await checkPass36(vite);
     await checkPass37(vite);
+    await checkPass38(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

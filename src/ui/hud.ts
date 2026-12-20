@@ -37,7 +37,7 @@ import type { LiveMikdashMoment } from '../data/liveSchedule';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, BASE_AMAH_METERS } from '../data/units';
-import { CHAPTER_SOURCES, SOURCE_LIBRARY, SOURCE_MAP } from '../data/sources';
+import { CHAPTER_SOURCES, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
 import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
@@ -45,7 +45,7 @@ import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceRows, sourceTotal, sourceView, stageBody, t, tourRows,
+  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceLibraryCounts, sourceRows, sourceTotal, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 
@@ -473,7 +473,12 @@ function template(lang: Lang): string {
   <button type="button" class="hud-sheet-handle" data-ref="sheetHandle" aria-expanded="false" aria-label="${w('expandPanel')}" title="${w('expandPanel')}"></button>
   <header>
     <div class="src-tabs" role="group" aria-label="${w('inspectorLists')}">
-      ${TABS.map(({ id, label }) => `<button type="button" data-tab="${id}" aria-pressed="false">${w(label)}${id === 'sources' ? ` <span>${SOURCE_LIBRARY.length}</span>` : ''}</button>`).join('')}
+      ${TABS.map(({ id, label }) => {
+        if (id !== 'sources') return `<button type="button" data-tab="${id}" aria-pressed="false">${w(label)}</button>`;
+        const { torah, archaeology } = sourceLibraryCounts();
+        const tip = escapeHtml(t(lang, 'sourcesTabHint', torah, archaeology));
+        return `<button type="button" data-tab="${id}" aria-pressed="false" title="${tip}">${w(label)} <span>${torah}</span></button>`;
+      }).join('')}
     </div>
     <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
   </header>

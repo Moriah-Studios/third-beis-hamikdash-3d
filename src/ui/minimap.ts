@@ -101,8 +101,9 @@ function contains(area: Plot, x: number, z: number): boolean {
     ? Math.abs(z) <= area.halfWidth : z >= area.z0 && z <= area.z1)
 }
 
+type NikanorPlan = Pick<typeof second, 'azarah' | 'nashim'>
 /** The gateway of Nikanor was left without the sanctity of the Azarah, for the sake of the metzora'im. Pesachim 85b. */
-const inNikanor = (x: number, z: number): boolean => x > second.azarah.x1 && x < second.nashim.x0 && z <= second.nashim.halfWidth
+const inNikanor = (plan: NikanorPlan, x: number, z: number): boolean => x > plan.azarah.x1 && x < plan.nashim.x0 && z <= plan.nashim.halfWidth
 
 export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId = 'bayis_shlishi'): KedushahZone {
   const x = xAmos
@@ -128,7 +129,7 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
   if (era === 'bayis_sheni_ezra') {
     // No Soreg and no Chel are known from these days, so the mount reaches to the walls.
     if (x > hallEast && x <= early.heichalEast && z <= 22) return porch
-    if (contains(early.nashim, x, z) || inNikanor(x, z)) return nashim
+    if (contains(early.nashim, x, z) || inNikanor(early, x, z)) return nashim
     if (!contains(early.azarah, x, z)) return mount
     if (x >= early.azarah.x1 - 11) return yisrael
     if (x >= early.heichalEast && x < early.altar[0] - altarHalf && z <= early.house.halfWidth) return between
@@ -136,7 +137,7 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
   }
   if (era === 'bayis_sheni') {
     if (x > hallEast && x <= second.heichalEast && z <= 45) return porch
-    if (contains(second.nashim, x, z) || inNikanor(x, z)) return nashim
+    if (contains(second.nashim, x, z) || inNikanor(second, x, z)) return nashim
     if (!contains(second.azarah, x, z)) return contains(second.soreg, x, z) ? chel : mount
     if (x >= second.azarah.x1 - 11) return yisrael
     if (x >= second.heichalEast && x < second.altar[0] - altarHalf && z <= 50) return between
@@ -452,10 +453,10 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
   ctx.font = '600 10px system-ui'
   ctx.fillStyle = gold
   const [n, e, s, w] = lang === 'he' ? ['צ', 'מז', 'ד', 'מע'] : ['N', 'E', 'S', 'W']
-  ctx.fillText(n, center, 8)
-  ctx.fillText(e, size - 8, center, 13)
-  ctx.fillText(s, center, size - 8)
-  ctx.fillText(w, 8, center, 13)
+  ctx.fillText(n, center, 7)
+  ctx.fillText(e, size - 7, center, 12)
+  ctx.fillText(s, center, size - 7)
+  ctx.fillText(w, 7, center, 12)
 }
 
 /** Colour of the dot on the badge, by level of kedushah. Level 0 is outside every precinct. */
@@ -745,7 +746,7 @@ export class TempleMinimap {
     ctx.save()
     const frame = frameOf(this.era, this.close)
     const [x, z] = [this.x - frame.x, this.z - frame.z]
-    const fit = Math.min(frame.scale, (center - 6) / Math.max(Math.abs(x), Math.abs(z), 1))
+    const fit = Math.min(frame.scale, (center - 19) / Math.max(Math.abs(x), Math.abs(z), 1))
     ctx.translate(center + x * fit, center + z * fit)
     ctx.rotate(-this.yaw - Math.PI / 2)
     const cone = ctx.createRadialGradient(0, 0, 0, 0, 0, 25)

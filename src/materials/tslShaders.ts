@@ -2064,7 +2064,7 @@ export function createTslSceneBridge(options: {
     mat.colorNode = Fn(() => {
       const y = uv().y.mul(uHeight);
       const x = uv().x.mul(2).sub(1).mul(uHalfWidth);
-      const radius = mix(r0, r1, pow(max(uv().y, 0), 0.65));
+      const radius = mix(r0, r1, pow(max(uv().y, 1e-5), 0.65));
       const scroll = y.sub(uTime.mul(uRise));
       const side = select(x.lessThan(0), float(-7.3), float(7.3));
       const edge = sampleNoise3(vec3(side, scroll.div(r1), uTime.mul(0.065))).mul(0.62)
@@ -2082,7 +2082,7 @@ export function createTslSceneBridge(options: {
       const open = mix(float(0.62), float(1.06), smoothstep(0.25, 0.72, big.mul(0.7).add(fine.mul(0.3))));
       const lit = smoothstep(-0.60, 1.0, dot(normal, sun)).mul(open);
       const viewDir = normalize(positionWorld.sub(cameraPosition).add(vec3(0, 0, 1e-6)));
-      const through = pow(max(dot(viewDir, sun), 0), 5.0).mul(float(1).sub(rim.mul(0.8)));
+      const through = pow(max(dot(viewDir, sun), 1e-5), 5.0).mul(float(1).sub(rim.mul(0.8)));
       const ambLum = dot(uAmbient, vec3(0.2126, 0.7152, 0.0722));
       const sunLum = dot(radiance, vec3(0.2126, 0.7152, 0.0722));
       const nightPlume = float(1).sub(smoothstep(0.35, 1.15, ambLum.add(sunLum)));
@@ -2469,9 +2469,9 @@ export function createTslSceneBridge(options: {
     const uOpacity = bindUniform(src.uniforms.uOpacity, 1);
     const uPower = bindUniform(src.uniforms.uPower, 2.6);
     // View-space dot(N, V) preserves world-space dot(N, V) and handles InstancedMesh automatically.
-    const facing = max(dot(normalize(normalView), normalize(positionView.negate())), float(0));
+    const facing = max(dot(unit(normalView), unit(positionView.negate())), float(1e-5));
     mat.colorNode = uColor;
-    mat.opacityNode = pow(facing, uPower).mul(uOpacity);
+    mat.opacityNode = pow(facing, max(uPower, float(1e-3))).mul(uOpacity);
 
     bridgeShaderHandle(src, mat);
     return mat;
@@ -3083,7 +3083,7 @@ export function createTslSceneBridge(options: {
         nodeMat = createMenorahFlameMaterial(sm, mesh);
       } else if ('uFlicker' in u && 'uSize' in u) {
         nodeMat = createMenorahHaloMaterial(sm, mesh);
-      } else if (name === 'sacred-glow-halo' || (geometry.hasAttribute('aCenter') && geometry.hasAttribute('aSize') && geometry.hasAttribute('aAlpha') && ('uMap' in u || 'uTex' in u || 'uGlow' in u))) {
+      } else if (name === 'sacred-glow-halo' || (geometry.hasAttribute('aCenter') && geometry.hasAttribute('aColor') && geometry.hasAttribute('aSize') && geometry.hasAttribute('aAlpha') && ('uMap' in u || 'uTex' in u || 'uGlow' in u))) {
         nodeMat = createSacredGlowHaloMaterial(sm);
       } else if (kind === 'story-fresnel-glow' || ('uPower' in u && 'uColor' in u && 'uOpacity' in u)) {
         nodeMat = createStoryFresnelGlowMaterial(sm);

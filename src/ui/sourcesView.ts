@@ -341,6 +341,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   feedbackHint: ['Feedback, issues & suggestions', 'משוב, תקלות והצעות'],
   eraFilter: ['Sources by era', 'מקורות לפי תקופה'],
   scopeCurrent: ['Current Era', 'התקופה הנוכחית'], scopeAll: ['All {0}', 'כל {0} המקורות'],
+  sourcesTabHint: ['{0} Torah sources + {1} Archaeological Context', '{0} מקורות תורה וחז״ל ועוד {1} ממצאים ארכיאולוגיים'],
   // The number of all the sources stands on the pill of `scopeAll`, so this line gives only those in the list.
   sourceCount: ['Sources shown: {0}', 'מקורות ברשימה: {0}'],
   eraMishkan: ['Mishkan', 'המשכן'], eraShiloh: ['Shiloh', 'שילה'], eraRishon: ['Bayis Rishon', 'בית ראשון'],
@@ -476,6 +477,13 @@ export function sourceTotal(query: string, category: CategoryFilter, scope: EraS
 // Torah sources
 // ---------------------------------------------------------------------------
 
+/** Single-source-of-truth split between primary Torah/Chazal sources and archaeological context entries. */
+export function sourceLibraryCounts(): { readonly torah: number; readonly archaeology: number; readonly total: number } {
+  const archaeology = SOURCE_LIBRARY.filter(isArchaeologySource).length;
+  const total = SOURCE_LIBRARY.length;
+  return { torah: total - archaeology, archaeology, total };
+}
+
 /** The pills count the Torah sources, or the archaeological context when that tab is chosen. */
 const inTabFamily = (category: CategoryFilter) => (e: SourceEntry): boolean => isArchaeologySource(e) === (category === 'archaeology');
 const scopeSize = (scope: EraScope, era: TempleEraId, category: CategoryFilter): number =>
@@ -488,10 +496,14 @@ const ERA_PILLS: readonly (readonly [era: TempleEraId, word: string])[] = [
 ];
 
 /** The quick filter by era: the era in view, all of them, or one that the reader names. */
-export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId, category: CategoryFilter = 'all'): string => `
+export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId, category: CategoryFilter = 'all'): string => {
+  const counts = sourceLibraryCounts();
+  const familyTotal = category === 'archaeology' ? counts.archaeology : counts.torah;
+  return `
   <button type="button" data-scope="current" aria-pressed="${chosen === 'current'}" title="${escapeHtml(TEMPLE_ERA_MAP[era][lang].name)}">${t(lang, 'scopeCurrent')} <span>${scopeSize('current', era, category)}</span></button>
-  <button type="button" data-scope="all" aria-pressed="${chosen === 'all'}">${t(lang, 'scopeAll', SOURCE_LIBRARY.filter(inTabFamily(category)).length)}</button>${ERA_PILLS.map(([id, word]) => `
+  <button type="button" data-scope="all" aria-pressed="${chosen === 'all'}">${t(lang, 'scopeAll', familyTotal)}</button>${ERA_PILLS.map(([id, word]) => `
   <button type="button" data-scope="${id}" aria-pressed="${chosen === id}" title="${escapeHtml(TEMPLE_ERA_MAP[id][lang].name)}">${t(lang, word)} <span>${scopeSize(id, era, category)}</span></button>`).join('')}`;
+};
 
 /** The name of the era, beside a source that belongs to an earlier one. */
 const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era

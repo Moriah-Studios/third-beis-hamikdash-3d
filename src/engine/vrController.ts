@@ -2682,6 +2682,8 @@ export function createVRController(options: VRControllerOptions): VRController {
       disposed = true;
       void exitVR().catch(() => finish());
       if (presenting) finish();
+      gazeControls?.dispose();
+      gazeControls = null;
       for (const hand of hands) hand.detach();
       scene.remove(rig, arc, ring, panelMesh);
       laserGeometry.dispose();

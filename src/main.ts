@@ -477,7 +477,11 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || params.has('existingPlatform')
   || params.has('era')
   || params.has('walk')
-  || params.has('inspect');
+  || params.has('inspect')
+  || params.has('keilim')
+  || params.has('story')
+  || params.get('cutaway') === '1'
+  || params.get('matmoniyos') === '1';
 
 /** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
 function renderLoaderOptions(): void {
@@ -3192,6 +3196,18 @@ async function boot(): Promise<Temple> {
     }
     query.set('q', engine.quality);
     if (realismMode !== DEFAULT_AVODAH_REALISM) query.set('realism', realismMode);
+    if (cutawayOn) query.set('cutaway', '1');
+    if (matmoniyosOn) query.set('matmoniyos', '1');
+    if (keilimUi?.active && keilimStage?.currentId) {
+      query.set('inspect', keilimStage.currentId);
+      const exp = Math.round(keilimUi.explode * 100) / 100;
+      if (exp > 0) query.set('explode', String(exp));
+    }
+    const storyView = storyTheater?.active ? storyTheater.getVrView() : null;
+    if (storyView) {
+      query.set('story', storyView.id);
+      if (storyView.sceneIdx > 0) query.set('scene', String(storyView.sceneIdx));
+    }
     // Commas and colons are allowed in a query, and the link stays readable with them.
     const text = query.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
     return `${window.location.origin}${window.location.pathname}?${text}`;
@@ -4122,10 +4138,17 @@ async function boot(): Promise<Temple> {
     await loadShiur().then((studio) => studio.openFromHash(window.location.hash)).catch(studyError);
     await waitForScene();
   }
-  const inspectParam = params.get('inspect') as InspectableKliId | null;
+  const inspectParam = (params.get('inspect') ?? params.get('keilim')) as InspectableKliId | null;
   if (!shiurStudio?.active && inspectParam && PASSPORT_KEILIM_IDS.includes(inspectParam)) {
     const exp = Number(params.get('explode') ?? 0) || 0;
     openKeilimStudio(inspectParam, THREE.MathUtils.clamp(exp, 0, 1));
+    await waitForScene();
+  }
+  const storyParam = params.get('story') as StoryId | null;
+  if (!shiurStudio?.active && !keilimUi?.active && storyParam && STORY_MENU.some((s) => s.id === storyParam)) {
+    const rawScene = Number(params.get('scene') ?? 0);
+    const sceneIdx = Number.isFinite(rawScene) && rawScene > 0 ? Math.floor(rawScene) : 0;
+    startStory(storyParam, sceneIdx);
     await waitForScene();
   }
   await marbles;
@@ -4136,7 +4159,7 @@ async function boot(): Promise<Temple> {
   syncLoaderLanguage = (next) => setLanguage(next);
   /** Once, for a first visit. A choice that opens an activity of its own leaves it for the next visit. */
   const offerWalkthrough = (): void => {
-    if (!startShiur && offersWalkthrough(params)) openWalkthrough().arm();
+    if (!startShiur && !keilimUi?.active && !storyTheater?.active && !cutawayOn && !matmoniyosOn && offersWalkthrough(params)) openWalkthrough().arm();
   };
   const enterExperience = (choice: LoaderChoice): void => {
     document.body.classList.add('is-ready');
@@ -4177,7 +4200,7 @@ async function boot(): Promise<Temple> {
   if (!deterministic) requestAnimationFrame(() => syncCity(true));
 
   if (!deterministic) {
-    if (filmRequested && autoplay && !startClassroom && !startShiur && !keilimUi?.active && film.mode === 'cinematic') film.play();
+    if (filmRequested && autoplay && !startClassroom && !startShiur && !keilimUi?.active && !storyTheater?.active && film.mode === 'cinematic') film.play();
     // Any other view offers the present hour too, once the app has opened.
     if (!moment) loadSchedule().then(() => hud.sync()).catch((error: unknown) => console.error(error));
     let checked = 0;

@@ -647,9 +647,11 @@ export function createGuidedTourController(
     if (event.code === 'Space') {
       if (target?.closest?.('button, summary, a')) return;
       (playing ? pause : play)();
-    } else if (event.code === 'ArrowRight') goTo(stopIdx + 1);
-    else if (event.code === 'ArrowLeft') goTo(stopIdx - 1);
-    else if (event.code === 'Escape') stop();
+    } else if (event.code === 'ArrowRight' || event.code === 'ArrowLeft') {
+      const rtl = document.documentElement.dir === 'rtl';
+      const advance = rtl ? event.code === 'ArrowLeft' : event.code === 'ArrowRight';
+      goTo(stopIdx + (advance ? 1 : -1));
+    } else if (event.code === 'Escape') stop();
     else return;
     event.preventDefault();
     event.stopImmediatePropagation();
