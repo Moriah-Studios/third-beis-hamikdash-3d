@@ -81,11 +81,237 @@ function deferSourcesIndex(): Plugin {
   };
 }
 
+interface DevRequest {
+  url?: string;
+  method?: string;
+  on(event: 'data', listener: (chunk: Uint8Array) => void): void;
+  on(event: 'end', listener: () => void): void;
+}
+
+/**
+ * Dev-only middleware for `/translate` and optional in-memory `/translate/api/*` when `REVIEW_DEV_EMAIL` is set.
+ * Supports `REVIEW_DEV_ADMIN=1` and `REVIEW_DEV_LANGS=fr,he`. Never active in production builds (`apply: 'serve'`).
+ */
+function reviewDevRoute(): Plugin {
+  const allLangs = ['he', 'fr', 'ru', 'es', 'en'];
+  const devBatches: Array<Record<string, unknown>> = [];
+  const devReviewers = new Map<string, string[]>();
+  let nextId = 1;
+  return {
+    name: 'review-dev-route',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((rawReq, res, next) => {
+        const req = rawReq as unknown as DevRequest;
+        const rawUrl = req.url ?? '/';
+        const parsed = new URL(rawUrl, 'http://127.0.0.1');
+        if (parsed.pathname === '/translate' || parsed.pathname === '/translate/') {
+          req.url = `/translate.html${parsed.search}`;
+          next();
+          return;
+        }
+        const envObj = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+        const devEmail = envObj?.REVIEW_DEV_EMAIL?.trim();
+        if (!devEmail || (!parsed.pathname.startsWith('/translate/api/') && !parsed.pathname.startsWith('/auth/'))) {
+          next();
+          return;
+        }
+        const devAdminRaw = (envObj?.REVIEW_DEV_ADMIN ?? '').trim().toLowerCase();
+        const isAdmin = devAdminRaw === '1' || devAdminRaw === 'true';
+        const allowedLangs = isAdmin
+          ? allLangs
+          : (envObj?.REVIEW_DEV_LANGS
+            ? envObj.REVIEW_DEV_LANGS.split(',').map((s) => s.trim().toLowerCase()).filter((s) => allLangs.includes(s))
+            : allLangs);
+        if (parsed.pathname === '/auth/me' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            ok: true,
+            signedIn: true,
+            user: { sub: 'local-dev', email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer' },
+            authProvider: 'local_dev',
+            authConfigured: true,
+            providers: { password: true, google: false },
+          }));
+          return;
+        }
+        if (parsed.pathname === '/auth/logout' && req.method === 'POST') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.statusCode = 200;
+          res.end(JSON.stringify({ ok: true }));
+          return;
+        }
+        if (!parsed.pathname.startsWith('/translate/api/')) {
+          next();
+          return;
+        }
+        const readJson = (cb: (body: Record<string, unknown>) => void) => {
+          const decoder = new TextDecoder();
+          let raw = '';
+          req.on('data', (chunk: Uint8Array) => { raw += decoder.decode(chunk, { stream: true }); });
+          req.on('end', () => {
+            raw += decoder.decode();
+            try {
+              cb(JSON.parse(raw) as Record<string, unknown>);
+            } catch {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ ok: false, error: 'invalid_json' }));
+            }
+          });
+        };
+
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+
+        if (parsed.pathname === '/translate/api/me' && req.method === 'GET') {
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            ok: true,
+            reviewer: { email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', isAdmin, allowedLangs },
+            dbConfigured: true,
+            canManageReviewers: true,
+            autoPrConfigured: false,
+          }));
+          return;
+        }
+        if (parsed.pathname === '/translate/api/suggestions' && req.method === 'GET') {
+          const lang = parsed.searchParams.get('lang');
+          const approval = parsed.searchParams.get('approval') ?? 'all';
+          const batches = devBatches.filter((b) => {
+            if (lang && b.lang !== lang) return false;
+            if (!isAdmin && !allowedLangs.includes(String(b.lang))) return false;
+            const st = String(b.approvalStatus ?? 'pending');
+            if (approval === 'pending' && st !== 'pending') return false;
+            if (approval === 'approved' && st !== 'approved' && st !== 'partial') return false;
+            if (approval === 'rejected' && st !== 'rejected') return false;
+            return true;
+          });
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            ok: true,
+            reviewer: { email: devEmail, name: isAdmin ? 'Local Approver' : 'Local Reviewer', isAdmin, allowedLangs },
+            dbConfigured: true,
+            autoPrConfigured: false,
+            batches,
+          }));
+          return;
+        }
+        if (parsed.pathname === '/translate/api/suggestions' && req.method === 'POST') {
+          readJson((body) => {
+            const lang = String(body.lang ?? 'fr');
+            if (!isAdmin && !allowedLangs.includes(lang)) {
+              res.statusCode = 403;
+              res.end(JSON.stringify({ ok: false, error: 'language_not_allowed' }));
+              return;
+            }
+            const id = nextId++;
+            const now = new Date().toISOString();
+            const items = Array.isArray(body.items) ? body.items : [];
+            devBatches.unshift({
+              id,
+              state: 'open',
+              createdAt: now,
+              updatedAt: now,
+              lang,
+              summary: String(body.summary ?? ''),
+              reviewer: devEmail,
+              approvalStatus: 'pending',
+              items,
+            });
+            res.statusCode = 200;
+            res.end(JSON.stringify({ ok: true, id, createdAt: now, count: items.length, lang, approvalStatus: 'pending' }));
+          });
+          return;
+        }
+        const decisionMatch = /^\/translate\/api\/suggestions\/(\d+)\/decision$/.exec(parsed.pathname);
+        if (decisionMatch && req.method === 'POST') {
+          if (!isAdmin) {
+            res.statusCode = 403;
+            res.end(JSON.stringify({ ok: false, error: 'admin_required' }));
+            return;
+          }
+          const issueId = Number(decisionMatch[1]);
+          readJson((body) => {
+            const batch = devBatches.find((b) => b.id === issueId);
+            if (!batch) {
+              res.statusCode = 404;
+              res.end(JSON.stringify({ ok: false, error: 'not_found' }));
+              return;
+            }
+            const items = (batch.items as Array<{ section: string; key: string }>) ?? [];
+            const itemDecisions: Record<string, 'approved' | 'rejected'> = {};
+            let approvalStatus: 'approved' | 'partial' | 'rejected' = 'rejected';
+            if (body.decision === 'approved') {
+              const keys = Array.isArray(body.approvedKeys) ? new Set(body.approvedKeys.map(String)) : null;
+              let approvedCount = 0;
+              for (const it of items) {
+                const k = `${it.section}:${it.key}`;
+                const ok = keys === null || keys.has(k);
+                itemDecisions[k] = ok ? 'approved' : 'rejected';
+                if (ok) approvedCount++;
+              }
+              approvalStatus = approvedCount === items.length ? 'approved' : 'partial';
+            } else {
+              for (const it of items) itemDecisions[`${it.section}:${it.key}`] = 'rejected';
+            }
+            const decision = {
+              status: approvalStatus,
+              decidedBy: devEmail,
+              decidedAt: new Date().toISOString(),
+              comment: String(body.comment ?? ''),
+              itemDecisions,
+            };
+            batch.approvalStatus = approvalStatus;
+            batch.state = approvalStatus === 'rejected' ? 'closed' : 'open';
+            batch.decision = decision;
+            res.statusCode = 200;
+            res.end(JSON.stringify({ ok: true, id: issueId, approvalStatus, decision, prDispatched: false }));
+          });
+          return;
+        }
+        if (parsed.pathname === '/translate/api/reviewers') {
+          if (!isAdmin) {
+            res.statusCode = 403;
+            res.end(JSON.stringify({ ok: false, error: 'admin_required' }));
+            return;
+          }
+          const list = () => [...devReviewers.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([email, langs]) => ({
+            email,
+            langs,
+            managedLangs: langs,
+            envLangs: [],
+          }));
+          if (req.method === 'GET') {
+            res.statusCode = 200;
+            res.end(JSON.stringify({ ok: true, canManage: true, admins: [devEmail.toLowerCase()], reviewers: list() }));
+            return;
+          }
+          if (req.method === 'PUT') {
+            readJson((body) => {
+              const email = String(body.email ?? '').trim().toLowerCase();
+              const langs = Array.isArray(body.langs) ? body.langs.map(String).filter((l) => allLangs.includes(l)) : [];
+              if (langs.length === 0) devReviewers.delete(email);
+              else devReviewers.set(email, langs);
+              res.statusCode = 200;
+              res.end(JSON.stringify({ ok: true, canManage: true, admins: [devEmail.toLowerCase()], reviewers: list() }));
+            });
+            return;
+          }
+        }
+        next();
+      });
+    },
+  };
+}
+
 // `base: './'` keeps every asset URL relative, so the same build works from
 // GitHub Pages sub-paths, a local static server and the dev server.
 export default defineConfig({
   base: './',
-  plugins: [mobileTextures(), deferSourcesIndex()],
+  plugins: [mobileTextures(), deferSourcesIndex(), reviewDevRoute()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
   worker: {
@@ -101,6 +327,10 @@ export default defineConfig({
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1600,
     rollupOptions: {
+      input: {
+        main: 'index.html',
+        translate: 'translate.html',
+      },
       output: {
         // Rolldown's manualChunks equivalent. Keep shared dimensions and era
         // data out of the optional chunks so neither is preloaded at boot.

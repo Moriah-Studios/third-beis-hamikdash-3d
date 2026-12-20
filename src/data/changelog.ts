@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.17.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Dedicated Language Review Portal for Translators',
+      he: 'פורטל ייעודי לסקירה ושיפור תרגומים',
+    },
+    en: [
+      'Authorized reviewers now have a dedicated translation workspace with email-and-password or Google sign-in where each reviewer can be assigned to individual languages among English, Hebrew, French, Russian, and Spanish.',
+      'Real-time quality checks verify pure Hebrew wording, reverent Divine names, matching numeric placeholders, and primary-source rules before any suggestion is submitted.',
+      'Every submitted change stays pending until reviewed and approved by the site maintainer, with whole-batch or item-by-item approval controls, saved browser drafts, and structured patch export.',
+    ],
+    he: [
+      'לסוקרים מורשים זמינה כעת סדנת תרגומים ייעודית עם התחברות מאובטחת באמצעות דוא״ל וסיסמה או חשבון גוגל, המאפשרת לשייך כל סוקר לשפות מסוימות מבין עברית, אנגלית, צרפתית, רוסית וספרדית.',
+      'בדיקות איכות בזמן אמת מוודאות עברית טהורה ללא אותיות לטיניות, שימוש בשמות קדושים בדרך כבוד, שמירה על סימני מיקום מספריים והקפדה על מקורות ראשוניים לפני כל שליחה.',
+      'כל הצעה נשמרת בהמתנה עד לאישור מנהל האתר, עם אפשרות לאישור מלא או חלקי לכל שינוי, שמירת טיוטות בדפדפן וייצוא קובץ הצעות מסודר.',
+    ],
+  },
+  {
     version: '1.16.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

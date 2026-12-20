@@ -8,7 +8,7 @@
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v37';
+const CACHE_NAME = 'mikdash-v38';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v1';
@@ -202,6 +202,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+  if (url.pathname === '/auth' || url.pathname.startsWith('/auth/')) return;
+  if (url.pathname === '/translate' || url.pathname === '/translate.html' || url.pathname.startsWith('/translate/')) return;
 
   if (request.mode === 'navigate') {
     if (isAppShellPath(url.pathname)) event.respondWith(handleAppNavigation(request, event));

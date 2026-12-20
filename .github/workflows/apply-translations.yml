@@ -1,0 +1,94 @@
+name: Apply Approved Translations
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_id:
+        description: 'Translation review batch issue number'
+        required: true
+        type: string
+      lang:
+        description: 'Target language code (en, he, fr, ru, es)'
+        required: true
+        type: string
+      approved_json_b64:
+        description: 'Base64-encoded JSON of approved items'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Decode and validate approved batch payload
+        env:
+          BATCH_ID: ${{ inputs.batch_id }}
+          LANG_CODE: ${{ inputs.lang }}
+          APPROVED_JSON_B64: ${{ inputs.approved_json_b64 }}
+        run: |
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            const batchId = process.env.BATCH_ID ?? '';
+            const lang = process.env.LANG_CODE ?? '';
+            const b64 = process.env.APPROVED_JSON_B64 ?? '';
+            if (!/^\d+$/.test(batchId)) throw new Error('Invalid batch_id');
+            if (!['en', 'he', 'fr', 'ru', 'es'].includes(lang)) throw new Error('Invalid lang');
+            const parsed = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+            if (!Array.isArray(parsed.items) || parsed.items.length === 0) throw new Error('Empty items');
+            const payload = {
+              batches: [{
+                id: Number(batchId),
+                lang,
+                summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+                approvalStatus: 'approved',
+                items: parsed.items,
+              }],
+            };
+            fs.writeFileSync('/tmp/approved-batch.json', JSON.stringify(payload, null, 2));
+          "
+      - name: Apply approved suggestions to locale files
+        run: node scripts/apply-translation-suggestions.mjs --file /tmp/approved-batch.json --approved-only --write
+      - name: Verify changes
+        run: |
+          if git diff --quiet; then
+            echo "No automated locale edits produced (items require manual edit)."
+            exit 0
+          fi
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Create pull request for approved translations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BATCH_ID: ${{ inputs.batch_id }}
+          LANG_CODE: ${{ inputs.lang }}
+        run: |
+          if git diff --quiet; then
+            exit 0
+          fi
+          if ! [[ "$BATCH_ID" =~ ^[0-9]+$ ]]; then exit 1; fi
+          if ! [[ "$LANG_CODE" =~ ^(en|he|fr|ru|es)$ ]]; then exit 1; fi
+          BRANCH="translations/batch-${BATCH_ID}-${LANG_CODE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add src/data/locales/
+          git commit -m "chore(i18n): apply approved ${LANG_CODE} translation batch #${BATCH_ID}"
+          git push --force-with-lease origin "$BRANCH"
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "Apply approved ${LANG_CODE} translation batch #${BATCH_ID}" \
+            --body "Automated PR created after maintainer approval of translation batch #${BATCH_ID} (\`${LANG_CODE}\`)." \
+            || echo "PR may already exist for ${BRANCH}"

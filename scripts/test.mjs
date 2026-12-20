@@ -12760,6 +12760,7 @@ async function main() {
     await checkPass114WaveB(vite);
     await checkPass115WaveC(vite);
     await checkPass116SearchAndNav(vite);
+    await checkPass117LanguageReview(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
@@ -12949,6 +12950,969 @@ async function checkPass116SearchAndNav(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.16.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.16.0].title.he');
   console.log(`  PASS  Pass #116: ${items.length} searchable entries across 8 categories, niqqud/gershayim matching, 1180px nav declutter & changelog 1.16.0`);
+}
+
+async function checkPass117LanguageReview(vite) {
+  console.log('\nPass #117: Native Google OIDC /translate Workbench, Approval & Per-Language Reviewers');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. wrangler.jsonc run_worker_first + d1_databases & public/sw.js bypass for /auth/* and /translate*
+  const wranglerRaw = read('wrangler.jsonc');
+  for (const route of ['"/auth/*"', '"/translate"', '"/translate/"', '"/translate/*"', '"/translate.html"']) {
+    assert.ok(wranglerRaw.includes(route), `wrangler.jsonc missing ${route} in run_worker_first`);
+  }
+  assert.ok(!wranglerRaw.includes('"/review"'), 'wrangler.jsonc should no longer reference /review');
+  for (const tok of ['"d1_databases"', '"binding": "DB"', '"database_name": "mikdash-db"', '"migrations_dir": "migrations"']) {
+    assert.ok(wranglerRaw.includes(tok), `wrangler.jsonc missing ${tok}`);
+  }
+  const migrationsDir = path.join(ROOT, 'migrations');
+  const migrationFiles = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+  assert.ok(migrationFiles.includes('0001_initial.sql'), 'migrations/0001_initial.sql missing');
+  assert.ok(migrationFiles.includes('0002_password_auth.sql'), 'migrations/0002_password_auth.sql missing');
+  const migrationSql = migrationFiles.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n');
+  assert.ok(fs.existsSync(path.join(ROOT, 'translate.html')), 'translate.html missing');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'review.html')), 'stale review.html should be removed');
+  const swSrc = read('public/sw.js');
+  const swVer = Number(swSrc.match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 38, `public/sw.js CACHE_NAME must be >= mikdash-v38 (got ${swVer})`);
+  assert.ok(swSrc.includes("url.pathname === '/auth'") && swSrc.includes("url.pathname.startsWith('/auth/')"),
+    'public/sw.js must bypass /auth and /auth/*');
+  assert.ok(swSrc.includes("url.pathname === '/translate'") && swSrc.includes("url.pathname.startsWith('/translate/')"),
+    'public/sw.js must bypass /translate and /translate/*');
+  console.log(`  PASS  wrangler.jsonc (run_worker_first + D1 DB), 0001_initial.sql, translate.html & sw.js mikdash-v${swVer} bypass`);
+
+  // 2. reviewStrings.ts pure Hebrew
+  const reviewStringsMod = await vite.ssrLoadModule('/src/review/reviewStrings.ts');
+  for (const [key, pair] of Object.entries(reviewStringsMod.REVIEW_WORDS)) {
+    assertPureHebrewValue(pair[1], `REVIEW_WORDS.${key}[1]`);
+  }
+  console.log(`  PASS  reviewStrings.ts pure Hebrew (${Object.keys(reviewStringsMod.REVIEW_WORDS).length} keys)`);
+
+  // 3. validation.ts checks across all 5 languages
+  const valMod = await vite.ssrLoadModule('/src/review/validation.ts');
+  const codes = (input) => valMod.validateTranslationSuggestion(input).map((i) => i.code);
+  assert.ok(codes({ lang: 'fr', currentText: 'Bonjour', suggestedText: '   ' }).includes('empty'));
+  assert.ok(codes({ lang: 'fr', currentText: 'Bonjour', suggestedText: 'Bonjour' }).includes('unchanged'));
+  assert.ok(codes({ lang: 'fr', currentText: 'Version {0}', suggestedText: 'Version finale', englishText: 'Version {0}' }).includes('placeholder_mismatch'));
+  assert.ok(codes({ lang: 'he', currentText: 'שלום', suggestedText: 'שלום world' }).includes('hebrew_contains_latin'));
+  assert.ok(codes({ lang: 'en', currentText: 'Hashem', suggestedText: 'God bless' }).includes('non_reverent_divine_name'));
+  assert.ok(codes({ lang: 'fr', currentText: 'D.ieu', suggestedText: 'Dieu bénit' }).includes('non_reverent_divine_name'));
+  assert.ok(codes({ lang: 'es', currentText: 'Di-s', suggestedText: 'Dios bendice' }).includes('non_reverent_divine_name'));
+  assert.ok(codes({ lang: 'ru', currentText: 'Б-г', suggestedText: 'Бог велик' }).includes('non_reverent_divine_name'));
+  assert.ok(codes({ lang: 'he', currentText: 'אלוקינו', suggestedText: '\u05d0\u05dc\u05d4\u05d9\u05dd' }).includes('non_reverent_divine_name'));
+  assert.ok(codes({ lang: 'en', currentText: 'Text', suggestedText: `See ${String.fromCharCode(115, 101, 102, 97, 114, 105, 97)}` }).includes('forbidden_reference'));
+  assert.deepEqual(codes({ lang: 'fr', currentText: 'Ancien', suggestedText: 'Nouveau {0}', englishText: 'New {0}' }), []);
+  assert.deepEqual(codes({ lang: 'he', currentText: 'ישן', suggestedText: 'חדש {0}', englishText: 'New {0}' }), []);
+  console.log('  PASS  validation.ts checks across en/he/fr/ru/es');
+
+  // 4. catalog.ts loads all 12 sections including FR array & RU/ES object shittahControls
+  const catMod = await vite.ssrLoadModule('/src/review/catalog.ts');
+  const coreEntries = await catMod.loadCoreCatalog();
+  const sourceEntries = await catMod.loadSourcesCatalog();
+  const allEntries = [...coreEntries, ...sourceEntries];
+  const seenSections = new Set(allEntries.map((e) => e.section));
+  for (const sec of catMod.SECTION_ORDER) {
+    assert.ok(seenSections.has(sec), `catalog.ts missing section ${sec}`);
+  }
+  const lechemOpt = coreEntries.find((e) => e.section === 'shittahControls' && e.key === 'lechemShape.option.rambam_box');
+  assert.ok(lechemOpt, 'catalog.ts missing lechemShape.option.rambam_box');
+  for (const lang of ['en', 'he', 'fr', 'ru', 'es']) {
+    assert.ok(lechemOpt.values[lang]?.trim(), `catalog.ts missing ${lang} value for lechemShape.option.rambam_box`);
+  }
+  console.log(`  PASS  catalog.ts: 12 sections, ${coreEntries.length} core + ${sourceEntries.length} source entries`);
+
+  // 5. Worker native Google OIDC, PKCE, session cookies, Cloudflare D1 SQLite storage, per-language auth, approval & PR dispatch tests
+  const { generateKeyPairSync, createSign, createHash } = await import('node:crypto');
+  const { DatabaseSync } = await import('node:sqlite');
+  const workerMod = await vite.ssrLoadModule('/worker/index.ts');
+  const worker = workerMod.default;
+  workerMod.clearGoogleCertCacheForTests();
+
+  const createTestD1 = (sqlInit) => {
+    const sqlite = new DatabaseSync(':memory:');
+    sqlite.exec('PRAGMA foreign_keys = ON;');
+    sqlite.exec(sqlInit);
+    const normalizeRow = (row) => (row ? { ...row } : null);
+    const makeStatement = (query, boundParams = []) => {
+      const execute = () => {
+        if (boundParams.length > 100) {
+          throw new Error(`D1 bound parameter limit exceeded: ${boundParams.length} > 100`);
+        }
+        const stmt = sqlite.prepare(query);
+        const isQuery = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(query) || /\bRETURNING\b/i.test(query);
+        if (isQuery) {
+          const rows = stmt.all(...boundParams).map(normalizeRow);
+          return { results: rows, success: true, meta: { changes: 0 } };
+        }
+        const info = stmt.run(...boundParams);
+        return {
+          results: [],
+          success: true,
+          meta: { changes: Number(info.changes ?? 0), last_row_id: Number(info.lastInsertRowid ?? 0) },
+        };
+      };
+      return {
+        bind(...values) {
+          if (values.length > 100) {
+            throw new Error(`D1 bound parameter limit exceeded: ${values.length} > 100`);
+          }
+          return makeStatement(query, values.map((v) => (v === undefined ? null : v)));
+        },
+        async first(colName) {
+          const res = execute();
+          const row = res.results[0] ?? null;
+          if (!row) return null;
+          return colName !== undefined ? (row[colName] ?? null) : row;
+        },
+        async all() {
+          return execute();
+        },
+        async run() {
+          return execute();
+        },
+        _execSync: execute,
+      };
+    };
+    return {
+      sqlite,
+      prepare(query) {
+        return makeStatement(query);
+      },
+      async batch(statements) {
+        sqlite.exec('BEGIN');
+        try {
+          const out = statements.map((s) => s._execSync());
+          sqlite.exec('COMMIT');
+          return out;
+        } catch (err) {
+          sqlite.exec('ROLLBACK');
+          throw err;
+        }
+      },
+      async exec(sql) {
+        sqlite.exec(sql);
+        return { count: 1, duration: 0 };
+      },
+    };
+  };
+
+  const testDb = createTestD1(migrationSql);
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const publicJwk = { ...publicKey.export({ format: 'jwk' }), kid: 'google-kid-1', alg: 'RS256', use: 'sig' };
+  const clientId = 'test-google-client-id.apps.googleusercontent.com';
+  const clientSecret = 'test-google-client-secret';
+  const sessionSecret = '0123456789abcdef0123456789abcdef0123456789abcdef';
+
+  const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const signIdToken = (payload, opts = {}) => {
+    const header = { alg: opts.alg ?? 'RS256', typ: 'JWT', kid: opts.kid ?? 'google-kid-1' };
+    const signingInput = `${b64url(header)}.${b64url(payload)}`;
+    const signer = createSign('RSA-SHA256');
+    signer.update(signingInput);
+    signer.end();
+    const sig = opts.tamper ? Buffer.from('bad-sig').toString('base64url') : signer.sign(privateKey).toString('base64url');
+    return `${signingInput}.${sig}`;
+  };
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const makeSessionCookie = async (email, name, sub = `google-sub-${email}`) => {
+    const val = await workerMod.signCookiePayload({
+      v: 1,
+      sub,
+      email,
+      name,
+      iat: nowSec - 10,
+      exp: nowSec + 3600,
+    }, sessionSecret);
+    return `__Host-mikdash_session=${val}`;
+  };
+
+  const reviewerCookie = await makeSessionCookie('translator@example.org', 'FR Translator', 'google-sub-123');
+  const unassignedCookie = await makeSessionCookie('stranger@example.org', 'Unassigned User');
+  const newHeCookie = await makeSessionCookie('new-he@example.org', 'HE Reviewer');
+  const adminCookie = await makeSessionCookie('owner@mikdash.app', 'Site Owner');
+
+  const mockAssets = {
+    async fetch(req) {
+      const u = new URL(req.url);
+      if (u.pathname === '/translate.html') {
+        return new Response('<!doctype html><html><body>translate-ok</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      }
+      return new Response('not found', { status: 404 });
+    },
+  };
+
+  let nextTokenResponse = null;
+  let lastTokenRequestBody = '';
+  const dispatchedWorkflows = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const reqUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const method = init?.method ?? 'GET';
+    if (reqUrl === 'https://www.googleapis.com/oauth2/v3/certs') {
+      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (reqUrl === 'https://oauth2.googleapis.com/token' && method === 'POST') {
+      lastTokenRequestBody = String(init?.body ?? '');
+      return new Response(JSON.stringify(nextTokenResponse ?? {}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (reqUrl.includes('/actions/workflows/apply-translations.yml/dispatches') && method === 'POST') {
+      dispatchedWorkflows.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`Unexpected fetch in test: ${method} ${reqUrl}`);
+  };
+
+  try {
+    const authEnv = {
+      ASSETS: mockAssets,
+      DB: testDb,
+      GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d',
+      REVIEW_PR_TOKEN: 'test-pr-token',
+      GOOGLE_CLIENT_ID: clientId,
+      GOOGLE_CLIENT_SECRET: clientSecret,
+      SESSION_SECRET: sessionSecret,
+      REVIEW_ADMIN_EMAILS: 'owner@mikdash.app',
+      REVIEW_LANG_ASSIGNMENTS: 'fr:translator@example.org',
+    };
+    const noDbEnv = { ...authEnv, DB: undefined };
+
+    // Unconfigured env fails closed with 503
+    assert.equal((await worker.fetch(new Request('https://mikdash.app/translate'), { ASSETS: mockAssets })).status, 503);
+    assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me'), { ASSETS: mockAssets })).status, 503);
+    assert.equal((await worker.fetch(new Request('https://mikdash.app/auth/google/login'), { ASSETS: mockAssets })).status, 503);
+
+    // Unbound DB fails cleanly without crashing
+    const noDbMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: adminCookie } }),
+      noDbEnv,
+    )).json();
+    assert.equal(noDbMe.dbConfigured, false);
+    assert.equal(noDbMe.canManageReviewers, false);
+
+    const noDbList = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', { headers: { Cookie: adminCookie } }),
+      noDbEnv,
+    )).json();
+    assert.equal(noDbList.dbConfigured, false);
+    assert.deepEqual(noDbList.batches, []);
+
+    const noDbPost = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: reviewerCookie },
+        body: JSON.stringify({ lang: 'fr', items: [{ section: 'messages', key: 'close', currentText: 'Fermer', suggestedText: 'Refermer', englishText: 'Close', note: '' }] }),
+      }),
+      noDbEnv,
+    );
+    assert.equal(noDbPost.status, 503);
+    assert.equal((await noDbPost.json()).error, 'db_not_configured');
+
+    const noDbDecision = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions/1/decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ decision: 'approved' }),
+      }),
+      noDbEnv,
+    );
+    assert.equal(noDbDecision.status, 503);
+    assert.equal((await noDbDecision.json()).error, 'db_not_configured');
+
+    const noDbReviewerPut = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/reviewers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ email: 'new-he@example.org', langs: ['he'] }),
+      }),
+      noDbEnv,
+    );
+    assert.equal(noDbReviewerPut.status, 503);
+    assert.equal((await noDbReviewerPut.json()).error, 'db_not_configured');
+
+    // Signed-out /translate returns Sign-in gate HTML (not translate.html); /translate/api/me -> 401; /auth/me -> signedIn:false
+    const gateResp = await worker.fetch(new Request('https://mikdash.app/translate'), authEnv);
+    assert.equal(gateResp.status, 200);
+    const gateHtml = await gateResp.text();
+    assert.ok(gateHtml.includes('/auth/google/login'), 'Gate page must link to /auth/google/login');
+    assert.ok(!gateHtml.includes('translate-ok'), 'Gate page must not leak translate.html content');
+
+    assert.equal((await worker.fetch(new Request('https://mikdash.app/translate/api/me'), authEnv)).status, 401);
+    const signedOutMe = await (await worker.fetch(new Request('https://mikdash.app/auth/me'), authEnv)).json();
+    assert.equal(signedOutMe.signedIn, false);
+    assert.equal(signedOutMe.authConfigured, true);
+
+    // Tampered session cookie rejected with 401
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: `${reviewerCookie}tamper` } }),
+        authEnv,
+      )).status,
+      401,
+    );
+
+    // Open-redirect guard on /auth/google/login
+    const evilLogin = await worker.fetch(new Request('https://mikdash.app/auth/google/login?next=//evil.com'), authEnv);
+    assert.equal(evilLogin.status, 302);
+    const evilOauthCookie = evilLogin.headers.get('Set-Cookie').split(';')[0];
+    const evilTx = await workerMod.verifyCookiePayload(evilOauthCookie.split('=').slice(1).join('='), sessionSecret);
+    assert.equal(evilTx.next, '/translate');
+
+    // Full Google OIDC login -> callback flow with PKCE S256, state, nonce & users table upsert
+    const loginResp = await worker.fetch(new Request('https://mikdash.app/auth/google/login?next=/translate?lang=fr'), authEnv);
+    assert.equal(loginResp.status, 302);
+    const googleRedirect = new URL(loginResp.headers.get('Location'));
+    assert.equal(googleRedirect.origin, 'https://accounts.google.com');
+    assert.equal(googleRedirect.searchParams.get('code_challenge_method'), 'S256');
+    const state = googleRedirect.searchParams.get('state');
+    const nonce = googleRedirect.searchParams.get('nonce');
+    const challenge = googleRedirect.searchParams.get('code_challenge');
+    const oauthSetCookie = loginResp.headers.get('Set-Cookie');
+    assert.ok(oauthSetCookie.includes('__Host-mikdash_oauth=') && oauthSetCookie.includes('HttpOnly') && oauthSetCookie.includes('Secure'));
+    const oauthPair = oauthSetCookie.split(';')[0];
+
+    // Mismatched state or missing cookie -> 400
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/google/callback?code=abc&state=wrong', { headers: { Cookie: oauthPair } }),
+        authEnv,
+      )).status,
+      400,
+    );
+    assert.equal(
+      (await worker.fetch(new Request(`https://mikdash.app/auth/google/callback?code=abc&state=${encodeURIComponent(state)}`), authEnv)).status,
+      400,
+    );
+
+    // Invalid ID tokens rejected with 403
+    const validIdClaims = {
+      iss: 'https://accounts.google.com',
+      aud: clientId,
+      sub: 'google-sub-123',
+      email: 'translator@example.org',
+      email_verified: true,
+      name: 'FR Translator',
+      picture: 'https://lh3.googleusercontent.com/a/fr-avatar',
+      nonce,
+      iat: nowSec - 5,
+      exp: nowSec + 3600,
+    };
+    for (const [label, badToken] of [
+      ['tampered', signIdToken(validIdClaims, { tamper: true })],
+      ['wrong-aud', signIdToken({ ...validIdClaims, aud: 'other-client' })],
+      ['wrong-nonce', signIdToken({ ...validIdClaims, nonce: 'bad-nonce' })],
+      ['unverified-email', signIdToken({ ...validIdClaims, email_verified: false })],
+      ['expired', signIdToken({ ...validIdClaims, exp: nowSec - 10 })],
+    ]) {
+      nextTokenResponse = { id_token: badToken };
+      const badCb = await worker.fetch(
+        new Request(`https://mikdash.app/auth/google/callback?code=test-code&state=${encodeURIComponent(state)}`, {
+          headers: { Cookie: oauthPair },
+        }),
+        authEnv,
+      );
+      assert.equal(badCb.status, 403, `Expected 403 for ${label} ID token`);
+    }
+
+    // Valid callback exchanges PKCE code_verifier, upserts users row, mints __Host-mikdash_session & clears OAuth cookie
+    nextTokenResponse = { id_token: signIdToken(validIdClaims) };
+    const goodCb = await worker.fetch(
+      new Request(`https://mikdash.app/auth/google/callback?code=good-code&state=${encodeURIComponent(state)}`, {
+        headers: { Cookie: oauthPair },
+      }),
+      authEnv,
+    );
+    assert.equal(goodCb.status, 302);
+    assert.equal(goodCb.headers.get('Location'), 'https://mikdash.app/translate?lang=fr');
+    const tokenParams = new URLSearchParams(lastTokenRequestBody);
+    const verifier = tokenParams.get('code_verifier');
+    const derivedChallenge = createHash('sha256').update(verifier).digest('base64url');
+    assert.equal(derivedChallenge, challenge, 'PKCE code_verifier must hash to login code_challenge');
+    const allCookies = goodCb.headers.getSetCookie ? goodCb.headers.getSetCookie() : [goodCb.headers.get('Set-Cookie')];
+    assert.ok(allCookies.some((c) => c.startsWith('__Host-mikdash_oauth=;') && c.includes('Max-Age=0')), 'OAuth tx cookie must be cleared');
+    const mintedSessionPair = allCookies.find((c) => c.startsWith('__Host-mikdash_session='));
+    assert.ok(mintedSessionPair && mintedSessionPair.includes('HttpOnly') && mintedSessionPair.includes('Secure') && mintedSessionPair.includes('SameSite=Lax'), 'Session cookie flags invalid');
+
+    // Verify users row & /auth/me account enrichment
+    const userRow = testDb.sqlite.prepare("SELECT id, provider, provider_sub, email, display_name, avatar_url, role FROM users WHERE provider_sub = 'google-sub-123'").get();
+    assert.ok(userRow, 'users row must be created on Google OIDC callback');
+    assert.equal(userRow.provider, 'google');
+    assert.equal(userRow.email, 'translator@example.org');
+    assert.equal(userRow.display_name, 'FR Translator');
+    assert.equal(userRow.avatar_url, 'https://lh3.googleusercontent.com/a/fr-avatar');
+    assert.equal(userRow.role, 'user');
+
+    const signedInMe = await (await worker.fetch(
+      new Request('https://mikdash.app/auth/me', { headers: { Cookie: mintedSessionPair.split(';')[0] } }),
+      authEnv,
+    )).json();
+    assert.equal(signedInMe.signedIn, true);
+    assert.equal(signedInMe.user.id, Number(userRow.id));
+    assert.equal(signedInMe.user.avatarUrl, 'https://lh3.googleusercontent.com/a/fr-avatar');
+    assert.equal(signedInMe.user.role, 'user');
+    assert.ok(signedInMe.user.createdAt);
+
+    // Logout clears session cookie & enforces origin
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/logout', { method: 'POST', headers: { Origin: 'https://evil.example' } }),
+        authEnv,
+      )).status,
+      403,
+    );
+    const logoutResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/logout', { method: 'POST', headers: { Origin: 'https://mikdash.app' } }),
+      authEnv,
+    );
+    assert.equal(logoutResp.status, 200);
+    assert.ok((logoutResp.headers.get('Set-Cookie') ?? '').includes('Max-Age=0'));
+
+    // Valid /translate page & /translate/ canonical 302 redirect
+    const pageResp = await worker.fetch(
+      new Request('https://mikdash.app/translate', { headers: { Cookie: reviewerCookie } }),
+      authEnv,
+    );
+    assert.equal(pageResp.status, 200);
+    assert.equal(pageResp.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(pageResp.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+    assert.ok((await pageResp.text()).includes('translate-ok'));
+
+    const slashResp = await worker.fetch(
+      new Request('https://mikdash.app/translate/?lang=fr', { headers: { Cookie: reviewerCookie } }),
+      authEnv,
+    );
+    assert.equal(slashResp.status, 302);
+    assert.equal(slashResp.headers.get('Location'), 'https://mikdash.app/translate?lang=fr');
+
+    // Role checks on /translate/api/me
+    const unassignedMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: unassignedCookie } }),
+      authEnv,
+    )).json();
+    assert.equal(unassignedMe.reviewer.isAdmin, false);
+    assert.deepEqual(unassignedMe.reviewer.allowedLangs, []);
+    assert.equal(unassignedMe.authProvider, 'google_oidc');
+    assert.equal(unassignedMe.dbConfigured, true);
+
+    const frMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: reviewerCookie } }),
+      authEnv,
+    )).json();
+    assert.equal(frMe.reviewer.isAdmin, false);
+    assert.deepEqual(frMe.reviewer.allowedLangs, ['fr']);
+
+    const adminMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: adminCookie } }),
+      authEnv,
+    )).json();
+    assert.equal(adminMe.reviewer.isAdmin, true);
+    assert.equal(adminMe.reviewer.allowedLangs.length, 5);
+    assert.equal(adminMe.autoPrConfigured, true);
+    assert.equal(adminMe.dbConfigured, true);
+    assert.equal(adminMe.canManageReviewers, true);
+
+    // Unassigned & wrong-language reviewer blocked with 403 language_not_allowed
+    const unassignedPost = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: unassignedCookie },
+        body: JSON.stringify({ lang: 'fr', items: [{ section: 'messages', key: 'close', currentText: 'Fermer', suggestedText: 'Refermer', englishText: 'Close', note: '' }] }),
+      }),
+      authEnv,
+    );
+    assert.equal(unassignedPost.status, 403);
+    assert.equal((await unassignedPost.json()).error, 'language_not_allowed');
+
+    const unassignedList = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', { headers: { Cookie: unassignedCookie } }),
+      authEnv,
+    )).json();
+    assert.deepEqual(unassignedList.batches, []);
+
+    const wrongLangPost = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: reviewerCookie },
+        body: JSON.stringify({ lang: 'he', items: [{ section: 'messages', key: 'close', currentText: 'סגירה', suggestedText: 'סגור', englishText: 'Close', note: '' }] }),
+      }),
+      authEnv,
+    );
+    assert.equal(wrongLangPost.status, 403);
+    assert.equal((await wrongLangPost.json()).error, 'language_not_allowed');
+
+    const wrongLangGet = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions?lang=he', { headers: { Cookie: reviewerCookie } }),
+      authEnv,
+    );
+    assert.equal(wrongLangGet.status, 403);
+
+    // Duplicate (section, key) in one batch rejected with 400 duplicate_item
+    const dupPost = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: reviewerCookie },
+        body: JSON.stringify({
+          lang: 'fr',
+          items: [
+            { section: 'messages', key: 'close', currentText: 'Fermer', suggestedText: 'Refermer', englishText: 'Close', note: '' },
+            { section: 'messages', key: 'close', currentText: 'Fermer', suggestedText: 'Clore', englishText: 'Close', note: '' },
+          ],
+        }),
+      }),
+      authEnv,
+    );
+    assert.equal(dupPost.status, 400);
+    assert.equal((await dupPost.json()).error, 'duplicate_item');
+
+    // Assigned FR reviewer submits 2-item batch -> inserted into D1 with reviewer_user_id linked
+    const goodPost = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: reviewerCookie },
+        body: JSON.stringify({
+          lang: 'fr',
+          summary: 'Polish FR buttons',
+          items: [
+            { section: 'messages', key: 'close', currentText: 'Fermer', suggestedText: 'Refermer', englishText: 'Close', note: 'Clearer' },
+            { section: 'messages', key: 'next', currentText: 'Suivant', suggestedText: 'Continuer', englishText: 'Next', note: '' },
+          ],
+        }),
+      }),
+      authEnv,
+    );
+    assert.equal(goodPost.status, 200);
+    const createdJson = await goodPost.json();
+    assert.equal(createdJson.approvalStatus, 'pending');
+    const batch1Row = testDb.sqlite.prepare('SELECT id, lang, reviewer_user_id, reviewer_email, approval_status, state, pr_dispatched FROM translation_batches WHERE id = ?').get(createdJson.id);
+    assert.equal(Number(batch1Row.reviewer_user_id), Number(userRow.id), 'batch must link reviewer_user_id to users.id');
+    assert.equal(batch1Row.reviewer_email, 'translator@example.org');
+    assert.equal(batch1Row.approval_status, 'pending');
+    assert.equal(batch1Row.state, 'open');
+    const batch1Items = testDb.sqlite.prepare('SELECT section, item_key, item_status FROM translation_items WHERE batch_id = ? ORDER BY position ASC').all(createdJson.id);
+    assert.equal(batch1Items.length, 2);
+    assert.equal(batch1Items[0].item_status, 'pending');
+    assert.equal(batch1Items[1].item_status, 'pending');
+
+    // Non-admin reviewer cannot approve/reject or manage reviewers (403 admin_required)
+    assert.equal(
+      (await worker.fetch(
+        new Request(`https://mikdash.app/translate/api/suggestions/${createdJson.id}/decision`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: reviewerCookie },
+          body: JSON.stringify({ decision: 'approved' }),
+        }),
+        authEnv,
+      )).status,
+      403,
+    );
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/reviewers', { headers: { Cookie: reviewerCookie } }),
+        authEnv,
+      )).status,
+      403,
+    );
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/translate/api/reviewers', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: reviewerCookie },
+          body: JSON.stringify({ email: 'new-he@example.org', langs: ['he'] }),
+        }),
+        authEnv,
+      )).status,
+      403,
+    );
+
+    // Admin partially approves item 1 -> updates batch + items, audit log & dispatches workflow
+    const approveResp = await worker.fetch(
+      new Request(`https://mikdash.app/translate/api/suggestions/${createdJson.id}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ decision: 'approved', approvedKeys: ['messages:close'], comment: 'Looks good' }),
+      }),
+      authEnv,
+    );
+    assert.equal(approveResp.status, 200);
+    const approveJson = await approveResp.json();
+    assert.equal(approveJson.approvalStatus, 'partial');
+    assert.equal(approveJson.prDispatched, true);
+    assert.equal(dispatchedWorkflows.length, 1);
+
+    const batch1After = testDb.sqlite.prepare('SELECT approval_status, state, decided_by, decision_comment, pr_dispatched FROM translation_batches WHERE id = ?').get(createdJson.id);
+    assert.equal(batch1After.approval_status, 'partial');
+    assert.equal(batch1After.state, 'open');
+    assert.equal(batch1After.decided_by, 'owner@mikdash.app');
+    assert.equal(batch1After.decision_comment, 'Looks good');
+    assert.equal(Number(batch1After.pr_dispatched), 1);
+
+    const itemsAfter = testDb.sqlite.prepare('SELECT item_key, item_status FROM translation_items WHERE batch_id = ? ORDER BY position ASC').all(createdJson.id);
+    assert.equal(itemsAfter[0].item_status, 'approved');
+    assert.equal(itemsAfter[1].item_status, 'rejected');
+
+    // Second batch rejected by admin -> approval_status='rejected', state='closed' & audit log
+    const secondPost = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: reviewerCookie },
+        body: JSON.stringify({
+          lang: 'fr',
+          items: [{ section: 'messages', key: 'back', currentText: 'Retour', suggestedText: 'Précédent', englishText: 'Back', note: '' }],
+        }),
+      }),
+      authEnv,
+    )).json();
+    const rejectResp = await worker.fetch(
+      new Request(`https://mikdash.app/translate/api/suggestions/${secondPost.id}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ decision: 'rejected', comment: 'Keep Retour' }),
+      }),
+      authEnv,
+    );
+    assert.equal(rejectResp.status, 200);
+    assert.equal((await rejectResp.json()).approvalStatus, 'rejected');
+    const secondRow = testDb.sqlite.prepare('SELECT state, approval_status FROM translation_batches WHERE id = ?').get(secondPost.id);
+    assert.equal(secondRow.state, 'closed');
+    assert.equal(secondRow.approval_status, 'rejected');
+    const secondItem = testDb.sqlite.prepare('SELECT item_status FROM translation_items WHERE batch_id = ?').get(secondPost.id);
+    assert.equal(secondItem.item_status, 'rejected');
+
+    // Approval & language filters
+    const approvedList = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions?approval=approved&lang=fr', { headers: { Cookie: adminCookie } }),
+      authEnv,
+    )).json();
+    assert.equal(approvedList.batches.length, 1);
+    assert.equal(approvedList.batches[0].id, createdJson.id);
+    assert.equal(approvedList.batches[0].decision.itemDecisions['messages:close'], 'approved');
+    assert.equal(approvedList.batches[0].decision.itemDecisions['messages:next'], 'rejected');
+
+    const pendingList = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions?approval=pending', { headers: { Cookie: adminCookie } }),
+      authEnv,
+    )).json();
+    assert.equal(pendingList.batches.length, 0);
+
+    const rejectedList = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/suggestions?approval=rejected', { headers: { Cookie: adminCookie } }),
+      authEnv,
+    )).json();
+    assert.equal(rejectedList.batches.length, 1);
+    assert.equal(rejectedList.batches[0].id, secondPost.id);
+
+    // Admin adds, updates, merges with env, and removes reviewer in D1 immediately
+    const assignResp = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/reviewers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ email: 'new-he@example.org', langs: ['he'] }),
+      }),
+      authEnv,
+    );
+    assert.equal(assignResp.status, 200);
+    const assignJson = await assignResp.json();
+    const envEntry = assignJson.reviewers.find((r) => r.email === 'translator@example.org');
+    assert.deepEqual(envEntry.envLangs, ['fr']);
+    assert.deepEqual(envEntry.langs, ['fr']);
+    const newHeMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: newHeCookie } }),
+      authEnv,
+    )).json();
+    assert.deepEqual(newHeMe.reviewer.allowedLangs, ['he']);
+
+    // Update new-he@example.org to ['he', 'es'] -> immediate effect
+    await worker.fetch(
+      new Request('https://mikdash.app/translate/api/reviewers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ email: 'new-he@example.org', langs: ['he', 'es'] }),
+      }),
+      authEnv,
+    );
+    const updatedHeMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: newHeCookie } }),
+      authEnv,
+    )).json();
+    assert.deepEqual(updatedHeMe.reviewer.allowedLangs, ['he', 'es']);
+
+    // Remove new-he@example.org -> empty allowedLangs immediately
+    await worker.fetch(
+      new Request('https://mikdash.app/translate/api/reviewers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: adminCookie },
+        body: JSON.stringify({ email: 'new-he@example.org', langs: [] }),
+      }),
+      authEnv,
+    );
+    const removedHeMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: newHeCookie } }),
+      authEnv,
+    )).json();
+    assert.deepEqual(removedHeMe.reviewer.allowedLangs, []);
+
+    // Verify review_audit_log recorded batch decisions + reviewer add/update/remove
+    const auditActions = testDb.sqlite.prepare('SELECT action FROM review_audit_log ORDER BY id ASC').all().map((r) => r.action);
+    assert.deepEqual(auditActions, ['batch_partial', 'batch_rejected', 'reviewer_updated', 'reviewer_updated', 'reviewer_removed']);
+
+    // --- Email + Password auth tests (with NO Google OIDC secrets configured) ---
+    const pwOnlyEnv = {
+      ASSETS: mockAssets,
+      DB: testDb,
+      GITHUB_REPO: 'shliachtx/third-beis-hamikdash-3d',
+      SESSION_SECRET: sessionSecret,
+      REVIEW_ADMIN_EMAILS: 'pw-admin@mikdash.app',
+      REVIEW_ADMIN_PASSWORD: 'AdminBootstrapPassword!9',
+    };
+
+    // Gate page renders email/password form and omits Google link when Google secrets are unset
+    const pwGateHtml = await (await worker.fetch(new Request('https://mikdash.app/translate'), pwOnlyEnv)).text();
+    assert.ok(pwGateHtml.includes('id="auth-form"'), 'Password-only gate must render email/password form');
+    assert.ok(!pwGateHtml.includes('/auth/google/login'), 'Password-only gate must omit Google button');
+
+    // Dual-provider gate renders both form and Google button
+    const dualGateHtml = await (await worker.fetch(new Request('https://mikdash.app/translate'), authEnv)).text();
+    assert.ok(dualGateHtml.includes('id="auth-form"'), 'Dual gate must render email/password form');
+    assert.ok(dualGateHtml.includes('/auth/google/login'), 'Dual gate must render Google button');
+
+    // Public self-registration rejects short password, admin email hijack, and duplicate email
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.1' },
+          body: JSON.stringify({ email: 'short@example.org', password: 'short' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      400,
+    );
+    const adminHijack = await worker.fetch(
+      new Request('https://mikdash.app/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.2' },
+        body: JSON.stringify({ email: 'pw-admin@mikdash.app', password: 'StrongPassword!123' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(adminHijack.status, 403);
+    assert.equal((await adminHijack.json()).error, 'registration_not_allowed');
+
+    // Valid self-registration creates user with pbkdf2_sha256$100000$ hash & mints session cookie
+    const regResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.3' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123', name: 'Regular User' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(regResp.status, 201);
+    const regCookies = regResp.headers.getSetCookie ? regResp.headers.getSetCookie() : [regResp.headers.get('Set-Cookie')];
+    const pwUserCookie = regCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    const pwUserRow = testDb.sqlite.prepare("SELECT id, email, role, password_hash FROM users WHERE email = 'pw-user@example.org'").get();
+    assert.ok(pwUserRow, 'Password-registered user must exist in users table');
+    assert.equal(pwUserRow.role, 'user');
+    assert.ok(pwUserRow.password_hash.startsWith('pbkdf2_sha256$100000$'), 'Password must be stored with PBKDF2-SHA256 100k hash');
+
+    // Duplicate registration returns 409
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', 'CF-Connecting-IP': '198.51.100.4' },
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'AnotherPassword!456' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      409,
+    );
+
+    // Login enforces Origin, rejects bad password & nonexistent email, accepts valid credentials
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      403,
+    );
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'WrongPassword!123' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      401,
+    );
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+          body: JSON.stringify({ email: 'nobody@example.org', password: 'WrongPassword!123' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      401,
+    );
+    const pwLoginResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+        body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(pwLoginResp.status, 200);
+    const pwMe = await (await worker.fetch(
+      new Request('https://mikdash.app/auth/me', { headers: { Cookie: pwUserCookie } }),
+      pwOnlyEnv,
+    )).json();
+    assert.equal(pwMe.signedIn, true);
+    assert.equal(pwMe.authProvider, 'password');
+    assert.deepEqual(pwMe.providers, { password: true, google: false });
+
+    // Password change rotates hash: old password fails, new password succeeds
+    const pwChangeResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: pwUserCookie },
+        body: JSON.stringify({ currentPassword: 'StrongPassword!123', newPassword: 'RotatedPassword!999' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(pwChangeResp.status, 200);
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'StrongPassword!123' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      401,
+    );
+    assert.equal(
+      (await worker.fetch(
+        new Request('https://mikdash.app/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+          body: JSON.stringify({ email: 'pw-user@example.org', password: 'RotatedPassword!999' }),
+        }),
+        pwOnlyEnv,
+      )).status,
+      200,
+    );
+
+    // Bootstrap admin logs in with REVIEW_ADMIN_PASSWORD -> role='admin' row created in users
+    const adminLoginResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+        body: JSON.stringify({ email: 'pw-admin@mikdash.app', password: 'AdminBootstrapPassword!9' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(adminLoginResp.status, 200);
+    const adminLoginCookies = adminLoginResp.headers.getSetCookie ? adminLoginResp.headers.getSetCookie() : [adminLoginResp.headers.get('Set-Cookie')];
+    const pwAdminCookie = adminLoginCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    const adminUserRow = testDb.sqlite.prepare("SELECT role FROM users WHERE email = 'pw-admin@mikdash.app'").get();
+    assert.equal(adminUserRow.role, 'admin');
+
+    // Admin assigns reviewer + sets initial password via PUT /translate/api/reviewers (audit log never stores password)
+    const setRevResp = await worker.fetch(
+      new Request('https://mikdash.app/translate/api/reviewers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app', Cookie: pwAdminCookie },
+        body: JSON.stringify({ email: 'es-reviewer@example.org', langs: ['es'], password: 'ReviewerInitPass!42' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(setRevResp.status, 200);
+    const auditText = testDb.sqlite.prepare("SELECT details_json FROM review_audit_log WHERE target_id = 'es-reviewer@example.org' ORDER BY id DESC LIMIT 1").get().details_json;
+    assert.ok(!auditText.includes('ReviewerInitPass!42'), 'Audit log must never store plaintext password');
+    assert.equal(JSON.parse(auditText).passwordSet, true);
+
+    const esLoginResp = await worker.fetch(
+      new Request('https://mikdash.app/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://mikdash.app' },
+        body: JSON.stringify({ email: 'es-reviewer@example.org', password: 'ReviewerInitPass!42' }),
+      }),
+      pwOnlyEnv,
+    );
+    assert.equal(esLoginResp.status, 200);
+    const esCookies = esLoginResp.headers.getSetCookie ? esLoginResp.headers.getSetCookie() : [esLoginResp.headers.get('Set-Cookie')];
+    const esSession = esCookies.find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+    const esMe = await (await worker.fetch(
+      new Request('https://mikdash.app/translate/api/me', { headers: { Cookie: esSession } }),
+      pwOnlyEnv,
+    )).json();
+    assert.deepEqual(esMe.reviewer.allowedLangs, ['es']);
+
+    // Future Google OIDC sign-in with same email links to existing users.id & preserves password_hash
+    const hashBeforeLink = testDb.sqlite.prepare("SELECT id, password_hash FROM users WHERE email = 'pw-user@example.org'").get();
+    const linkLogin = await worker.fetch(new Request('https://mikdash.app/auth/google/login?next=/translate'), authEnv);
+    const linkUrl = new URL(linkLogin.headers.get('Location'));
+    const linkOauthPair = linkLogin.headers.get('Set-Cookie').split(';')[0];
+    nextTokenResponse = {
+      id_token: signIdToken({
+        iss: 'https://accounts.google.com',
+        aud: clientId,
+        sub: 'google-linked-sub-999',
+        email: 'pw-user@example.org',
+        email_verified: true,
+        name: 'Regular User',
+        picture: 'https://lh3.googleusercontent.com/a/linked-avatar',
+        nonce: linkUrl.searchParams.get('nonce'),
+        iat: nowSec - 5,
+        exp: nowSec + 3600,
+      }),
+    };
+    const linkCb = await worker.fetch(
+      new Request(`https://mikdash.app/auth/google/callback?code=link-code&state=${encodeURIComponent(linkUrl.searchParams.get('state'))}`, {
+        headers: { Cookie: linkOauthPair },
+      }),
+      authEnv,
+    );
+    assert.equal(linkCb.status, 302);
+    const afterLink = testDb.sqlite.prepare("SELECT id, provider, provider_sub, password_hash FROM users WHERE email = 'pw-user@example.org'").get();
+    assert.equal(Number(afterLink.id), Number(hashBeforeLink.id), 'Google OIDC link must preserve existing users.id');
+    assert.equal(afterLink.provider, 'google');
+    assert.equal(afterLink.provider_sub, 'google-linked-sub-999');
+    assert.equal(afterLink.password_hash, hashBeforeLink.password_hash, 'Google OIDC link must preserve password_hash');
+  } finally {
+    globalThis.fetch = originalFetch;
+    testDb.sqlite.close();
+    workerMod.clearGoogleCertCacheForTests();
+  }
+  console.log('  PASS  email/password auth, bootstrap admin, password rotation, reviewer passwords, Google OIDC linking, D1 storage & audit log');
+
+  // 6. Changelog 1.17.0 parity & pure Hebrew
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.17.0');
+  assert.ok(cl, 'changelog.ts missing 1.17.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.17.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.17.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.17.0].title.he');
+  console.log('  PASS  Pass #117: Google OIDC /translate workbench, approval workflow, per-language reviewers & changelog 1.17.0');
 }
 
 main().catch((err) => {

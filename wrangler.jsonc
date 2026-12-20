@@ -5,10 +5,18 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/LICENSE"]
+    "run_worker_first": ["/", "/index.html", "/LICENSE", "/auth/*", "/translate", "/translate/", "/translate/*", "/translate.html"]
   },
   "vars": {
     "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",
     "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mikdash-db",
+      "database_id": "cc1ebfe1-51c8-432b-862f-c6389ce2e1b0",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
