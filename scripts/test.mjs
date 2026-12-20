@@ -10505,9 +10505,9 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 184, `Expected 184 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 184, 'Expected 184 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 219, `Expected 219 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 187, `Expected 187 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 187, 'Expected 187 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 222, `Expected 222 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
@@ -10689,11 +10689,11 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 184, 'Expected 184 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 184, 'Expected 184 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 184, 'Expected 184 SOURCE_TEXTS_HE');
-  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 219, 'Expected 219 SOURCE_LIBRARY');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 219, 'Expected 219 SOURCE_CERTAINTY');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 187, 'Expected 187 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 187, 'Expected 187 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 187, 'Expected 187 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 222, 'Expected 222 SOURCE_LIBRARY');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 222, 'Expected 222 SOURCE_CERTAINTY');
   const newIds = [
     'shushan_amah_rods', 'silver_kevesh_table', 'yechezkel_altar_tiers',
     'mishkan_kerashim_taper', 'mishkan_tent_roof', 'aron_badim_orientation',
@@ -10858,6 +10858,184 @@ async function checkPass86(vite) {
     }
   }
   console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, pure HE & jargon-free changelog 1.8.1');
+}
+
+
+async function checkPass87(vite) {
+  console.log('\nPass #87: Archaeological Context Pack #3, Opaque High-Quality People, Grounded RampWalk, Tailored Kesones & Korban Pesach Upgrade');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
+
+  // 1. Pack #3 Archaeology sources & 3D exhibits
+  const pack3 = [
+    'eastern_wall_straight_joint',
+    'se_herodian_vaults_stables',
+    'cistern_8_great_sea',
+  ];
+  for (const id of pack3) {
+    const en = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === id);
+    assert.ok(en, `SOURCE_ENTRIES missing ${id}`);
+    assert.equal(en.category, 'archaeology', `${id} category must be 'archaeology'`);
+    assert.equal(en.era, 'bayis_sheni', `${id} era must be 'bayis_sheni'`);
+    assert.ok(en.focusAmos && Array.isArray(en.focusAmos.pos) && Array.isArray(en.focusAmos.target), `${id} missing focusAmos`);
+    const cert = certaintyMod.SOURCE_CERTAINTY[id];
+    assert.ok(cert, `SOURCE_CERTAINTY missing ${id}`);
+    assert.equal(cert.level, 'reconstruction', `${id} certainty level must be 'reconstruction'`);
+    const he = sourcesHeMod.SOURCE_ENTRIES_HE[id];
+    assert.ok(he, `SOURCE_ENTRIES_HE missing ${id}`);
+    assertPureHebrewValue(he, `SOURCE_ENTRIES_HE.${id}`);
+    assert.ok(sourcesHeMod.SOURCE_TEXTS_HE[id], `SOURCE_TEXTS_HE missing ${id}`);
+    assertPureHebrewValue(sourcesHeMod.SOURCE_TEXTS_HE[id], `SOURCE_TEXTS_HE.${id}`);
+    assertPureHebrewValue(cert.he, `SOURCE_CERTAINTY.${id}.he`);
+  }
+  const templeErasSrc = read('src/builders/templeEras.ts');
+  const existingPlatSrc = read('src/builders/existingPlatform.ts');
+  const presentDaySrc = read('src/builders/presentDayMount.ts');
+  for (const id of pack3) {
+    assert.ok(templeErasSrc.includes(`'${id}'`), `templeEras.ts missing '${id}' tag`);
+  }
+  assert.ok(existingPlatSrc.includes("'eastern_wall_straight_joint'"), 'existingPlatform.ts missing eastern_wall_straight_joint tag');
+  assert.ok(presentDaySrc.includes("'eastern_wall_straight_joint'"), 'presentDayMount.ts missing eastern_wall_straight_joint tag');
+  assert.ok(presentDaySrc.includes("'se_herodian_vaults_stables'"), 'presentDayMount.ts missing se_herodian_vaults_stables tag');
+  assert.ok(/post-Herodian\s*\/\s*medieval.*Single Gate/i.test(presentDaySrc), 'presentDayMount.ts must label Single Gate as post-Herodian / medieval');
+  console.log('  PASS  Pack #3 sources (3/3 EN+HE, reconstruction, focusAmos) & tags across templeEras, existingPlatform & presentDayMount');
+
+  // 2. Transparent distant people fix (WebGL2 + TSL)
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const alphaOnes = (kohanimSrc.match(/diffuseColor\.a\s*=\s*1\.0;/g) ?? []).length;
+  assert.ok(alphaOnes >= 2, `kohanim.ts must force diffuseColor.a = 1.0 in createDistantMaterial & cutStones (found ${alphaOnes})`);
+  const distantBlock = tslSrc.match(/case 'kohanim-distant-std':[\s\S]{0,400}/)?.[0] ?? '';
+  assert.ok(distantBlock.includes('mat.opacityNode = float(1);'), 'tslShaders.ts kohanim-distant-std missing mat.opacityNode = float(1);');
+  const stonesBlock = tslSrc.match(/if \(key === 'kohanim-stones'\) \{[\s\S]{0,160}/)?.[0] ?? '';
+  assert.ok(stonesBlock.includes('mat.opacityNode = float(1);'), 'tslShaders.ts kohanim-stones missing mat.opacityNode = float(1);');
+  console.log('  PASS  Opaque distant figures fix verified in kohanim.ts (WebGL2) & tslShaders.ts (TSL)');
+
+  // 3. Floating RampWalk fix (upYawOffset) & tailored Kesones shinBack fix
+  assert.ok(kohanimSrc.includes('private readonly upYawOffset = 0'), 'RampWalk missing upYawOffset parameter');
+  assert.ok(kohanimSrc.includes('const upYawOffset = station.facing === 0 ? Math.PI : 0;'), 'kohanim.ts missing upYawOffset calculation for descending ramp stations');
+  assert.ok(kohanimSrc.includes('const upYaw = this.figure.rotation.y + this.upYawOffset;'), 'RampWalk.go missing upYaw');
+  assert.ok(kohanimSrc.includes('const upYaw = figure.rotation.y + this.upYawOffset;'), 'RampWalk.update missing upYaw');
+  assert.ok(kohanimSrc.includes('const shinBack = walking ? -0.34 * RAMP_SLOPE + 0.014'), 'kohanim.ts missing positive shinBack clearance offset');
+
+  // Verify ramp-0..3 trajectories remain strictly within |x| <= 3.5 amos on South Ramp and |z| <= 3.5 amos on East Ramp
+  const dimsMod = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { KEVESH, KOHANIM_STATIONS, rampY, AMAH } = dimsMod;
+  const amah = (v) => v * AMAH;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const mod = (a, b) => ((a % b) + b) % b;
+  const length = amah(KEVESH.foot[2] - KEVESH.head[2]);
+  const height = amah(KEVESH.head[1] - KEVESH.foot[1]);
+  const lane = amah(3);
+  const turn = amah(1.6);
+  const ground = (z) => height * clamp(z / length, 0, 1);
+  const line = [];
+  const low = turn + amah(0.1), high = length - amah(0.1);
+  for (let i = 0; i < 160; i++) line.push([-lane, ground(lerp(low, high, i / 160)), lerp(low, high, i / 160)]);
+  for (let i = 0; i < 48; i++) {
+    const z = high + turn * Math.sin((i / 48) * Math.PI);
+    line.push([-lane * Math.cos((i / 48) * Math.PI), ground(z), z]);
+  }
+  for (let i = 0; i < 160; i++) line.push([lane, ground(lerp(high, low, i / 160)), lerp(high, low, i / 160)]);
+  for (let i = 0; i <= 48; i++) {
+    const z = low - turn * Math.sin((i / 48) * Math.PI);
+    line.push([lane * Math.cos((i / 48) * Math.PI), ground(z), z]);
+  }
+  const dists = [0];
+  let total = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1];
+    total += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    dists.push(total);
+  }
+  const at = (d) => {
+    const target = mod(d, total);
+    let idx = 0;
+    while (idx < dists.length - 2 && dists[idx + 1] < target) idx++;
+    const seg = dists[idx + 1] - dists[idx] || 1;
+    const g = (target - dists[idx]) / seg;
+    const a = line[idx], b = line[idx + 1];
+    return [lerp(a[0], b[0], g), lerp(a[1], b[1], g), lerp(a[2], b[2], g)];
+  };
+  const nearest = (x, z) => {
+    let best = Infinity, bestD = 0;
+    for (let i = 0; i < line.length; i++) {
+      const dd = (line[i][0] - x) ** 2 + (line[i][2] - z) ** 2;
+      if (dd < best) { best = dd; bestD = dists[i]; }
+    }
+    return bestD;
+  };
+  const rotY = ([x, y, z], a) => [x * Math.cos(a) + z * Math.sin(a), y, -x * Math.sin(a) + z * Math.cos(a)];
+  for (const s of KOHANIM_STATIONS.filter((st) => st.activity === 'ascending_ramp')) {
+    const idx = Number(s.id.split('-')[1]);
+    const left = -amah(s.position[0]);
+    const up = amah(KEVESH.foot[2] - s.position[2]);
+    const home = [left, ground(up), up];
+    const begin = nearest(left, up);
+    const upYawOffset = s.facing === 0 ? Math.PI : 0;
+    for (const mode of ['south', 'east']) {
+      const posAmos = mode === 'south' ? s.position : [19 + idx * 7, rampY(19 + idx * 7), idx % 2 ? -3 : 3];
+      const upYaw = s.facing + (mode === 'east' ? Math.PI / 2 : 0) + upYawOffset;
+      for (let t = 0; t <= 60; t += 0.5) {
+        const p = at(begin + 0.5 * t);
+        const d = rotY([p[0] - home[0], p[1] - home[1], p[2] - home[2]], upYaw);
+        const wx = d[0] / AMAH + posAmos[0];
+        const wz = d[2] / AMAH + posAmos[2];
+        if (mode === 'south') assert.ok(Math.abs(wx) <= 3.5, `South Ramp ${s.id} drifted to x=${wx.toFixed(2)} at t=${t}`);
+        else assert.ok(Math.abs(wz) <= 3.5, `East Ramp ${s.id} drifted to z=${wz.toFixed(2)} at t=${t}`);
+      }
+    }
+  }
+  console.log('  PASS  RampWalk upYawOffset (ramp-0..3 within |x|/|z| <= 3.5 amos on South & East ramps) & shinBack fix verified');
+
+  // 4. Korban Pesach upgrade
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(festivalSrc.includes("pesach blood pool on the Azarah floor"), 'festivalStaging.ts missing Pesach blood pool sheet');
+  assert.ok(festivalSrc.includes("pesach stepping plinth"), 'festivalStaging.ts missing elevated stepping plinths');
+  assert.ok(festivalSrc.includes("Kohanim stepped onto stone plinths"), 'festivalStaging.ts missing plinth Kohanim');
+  assert.ok(festivalSrc.includes('crimson-to-clear Azarah flush'), 'festivalStaging.ts missing crimson-to-clear Azarah flush');
+  assert.ok(tslSrc.includes('const filmOpacity = uniform(1).onRenderUpdate(() => src.opacity);'), 'tslShaders.ts missing filmOpacity uniform for festival-film');
+  assert.ok(tslSrc.includes('.mul(filmOpacity)'), 'tslShaders.ts festival-film opacityNode must multiply by filmOpacity');
+  console.log('  PASS  Korban Pesach blood pool, stepping plinth Kohanim, crimson-to-clear flush & TSL filmOpacity verified');
+
+  // 5. Core invariants & plain-language pure-HE changelog 1.8.2
+  assert.ok(kohanimSrc.includes('leviSash: applyNightLift(noPointLights(physical({'), 'kohanim.ts leviSash night-lift wrapper missing');
+  const srcFiles = [];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|mjs|css)$/.test(ent.name)) srcFiles.push(full);
+    }
+  };
+  walk(path.join(ROOT, 'src'));
+  let pointLightCount = 0;
+  for (const file of srcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+    assert.ok(!/sefaria|septuagint|10-step|ten-step/i.test(text), `Forbidden reference in ${path.relative(ROOT, file)}`);
+  }
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight(, got ${pointLightCount}`);
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl182 = CHANGELOG_ENTRIES.find((e) => e.version === '1.8.2');
+  assert.ok(cl182, 'changelog.ts missing 1.8.2 entry');
+  assert.equal(cl182.en.length, cl182.he.length, 'changelog 1.8.2 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl182.he, 'CHANGELOG_ENTRIES[1.8.2].he');
+  assertPureHebrewValue(cl182.title.he, 'CHANGELOG_ENTRIES[1.8.2].title.he');
+  for (let i = 0; i < cl182.en.length; i++) {
+    for (const [label, text] of [['EN', cl182.en[i]], ['HE', cl182.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.8.2 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, leviSash wrapper, 0 forbidden refs, pure HE & jargon-free changelog 1.8.2');
 }
 
 async function main() {
@@ -11195,6 +11373,7 @@ async function main() {
     await checkPass84(vite);
     await checkPass85(vite);
     await checkPass86(vite);
+    await checkPass87(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

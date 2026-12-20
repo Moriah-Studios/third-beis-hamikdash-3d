@@ -1335,6 +1335,97 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     ));
   }
 
+  // 8b. Eastern Wall "Straight Joint" & Masonry Bend (32 m north of SE corner along `se -> ne`).
+  // On `se -> ne`, +c points EAST (outward toward the Kidron Valley); c = 0 is the exact outer wall face.
+  // Batched directly into `stoneParts` (zero extra draw calls) with its own `SpanMesh` raycast sourceId.
+  markSource('eastern_wall_straight_joint');
+  {
+    const sjU = 32.0;
+    const eastYawN = segmentBearing(se, ne);
+    const sjX = se[0] + Math.cos(eastYawN) * sjU;
+    const sjZ = se[1] - Math.sin(eastYawN) * sjU;
+    const sjGroundY = terrainHeightAt(sjX, sjZ);
+    const footingTop = Math.min(ESPLANADE_Y - 1.5, sjGroundY + 1.55);
+    const shelfTop = Math.min(ESPLANADE_Y - 1.3, footingTop + 1.35);
+    const seamBot = Math.max(FOOTING_Y, sjGroundY - 2.2);
+    const seamTop = ESPLANADE_Y - 1.25;
+    // Outward clearance helper avoiding coplanar overlap with the terrain-following footing (0.55 m / 0.286 m shelves).
+    const clearC = (y: number): number => {
+      if (y < footingTop) return 0.59;
+      if (y < shelfTop) return 0.33;
+      return 0.04;
+    };
+
+    // Vertical drafted masonry seam chase at u = 31.82..32.18 (flanked so it casts a crisp shadow without z-fighting).
+    const seamHalfW = 0.18;
+    const uSouth = sjU - seamHalfW; // 31.82 (Herodian extension south of joint)
+    const uNorth = sjU + seamHalfW; // 32.18 (pre-Herodian wall north of joint)
+    addSegmentBox(stoneParts, se, ne, uSouth, uNorth, Math.max(seamBot, shelfTop), seamTop - 0.35, 0.03, 0.09, [2.4, 2.4]);
+    addSegmentBox(stoneParts, se, ne, uSouth, uNorth, seamBot, Math.min(footingTop, seamTop), 0.58, 0.62, [2.4, 2.4]);
+    if (shelfTop > footingTop + 0.05) {
+      addSegmentBox(stoneParts, se, ne, uSouth, uNorth, footingTop, Math.min(shelfTop, seamTop), 0.32, 0.36, [2.4, 2.4]);
+    }
+
+    // Subtle ~0.16 m outward masonry alignment bend north of the seam (pre-Herodian / Hasmonean wall line),
+    // tapering cleanly back to the main wall plane over 3 stepped ashlar offsets between u = 38.6..41.2.
+    const bendStart = Math.max(seamBot, shelfTop);
+    if (seamTop > bendStart + 0.4) {
+      addSegmentBox(stoneParts, se, ne, uNorth, sjU + 6.6, bendStart, seamTop - 0.35, 0.04, 0.20, [5.6, 5.6]);
+      addSegmentBox(stoneParts, se, ne, sjU + 6.6, sjU + 8.0, bendStart, seamTop - 0.45, 0.04, 0.15, [5.6, 5.6]);
+      addSegmentBox(stoneParts, se, ne, sjU + 8.0, sjU + 9.2, bendStart, seamTop - 0.55, 0.04, 0.10, [5.6, 5.6]);
+      // Continuous vertical seam cheek immediately south (Herodian drafted margin) & north (pre-Herodian arris),
+      // inset slightly in depth behind the proud course faces to prevent coplanar z-fighting.
+      addSegmentBox(stoneParts, se, ne, uSouth - 0.55, uSouth, bendStart, seamTop - 0.25, 0.04, 0.12, [3.2, 3.2]);
+      addSegmentBox(stoneParts, se, ne, uNorth, uNorth + 0.52, bendStart, seamTop - 0.25, 0.20, 0.28, [3.2, 3.2]);
+    }
+
+    // Alternating ashlar courses: smooth-margin Herodian quoins south of the seam (u < 31.82)
+    // contrasted against projecting rough-bossed pre-Herodian stone headers north of the seam (u > 32.18).
+    const courseH = 1.18;
+    const courseGap = 0.06;
+    const topCourseY = Math.min(seamTop - 1.2, seamBot + 28.0);
+    let ci = 0;
+    for (let y = seamBot; y + 0.55 < topCourseY; y += courseH, ci++) {
+      const y1 = Math.min(y + courseH - courseGap, topCourseY);
+      const baseC = Math.max(clearC(y), clearC(y1));
+      const isHeader = ci % 2 === 0;
+
+      // South side: crisp smooth-margin Herodian drafted ashlar quoins terminating cleanly at the vertical seam.
+      const quoinLen = isHeader ? 2.45 : 3.65;
+      const quoinOut = baseC + (isHeader ? 0.16 : 0.12);
+      addSegmentBox(stoneParts, se, ne, uSouth - 0.03 - quoinLen, uSouth - 0.03, y, y1, baseC, quoinOut, [4.2, 4.2]);
+      // Secondary Herodian stretcher extending south for wide architectural legibility.
+      const nextLen = isHeader ? 3.9 : 2.7;
+      addSegmentBox(
+        stoneParts, se, ne,
+        uSouth - 0.03 - quoinLen - nextLen - 0.05, uSouth - 0.03 - quoinLen - 0.05,
+        y, y1, baseC, baseC + (isHeader ? 0.10 : 0.14), [4.8, 4.8],
+      );
+
+      // North side: projecting pre-Herodian bossed stone headers abutting (not interlocking with) the straight joint.
+      const preBaseC = Math.max(baseC, y >= shelfTop ? 0.20 : baseC);
+      const bossLen = isHeader ? 1.85 : 3.15;
+      const bossOut = preBaseC + (isHeader ? 0.28 : 0.20);
+      addSegmentBox(stoneParts, se, ne, uNorth + 0.03, uNorth + 0.03 + bossLen, y, y1, preBaseC, bossOut, [3.6, 3.6]);
+      // Unworked rough-bossed central face pad leaving a recessed chisel-margin border.
+      if (y1 - y > 0.42 && bossLen > 0.8) {
+        addSegmentBox(
+          stoneParts, se, ne,
+          uNorth + 0.19, uNorth + 0.03 + bossLen - 0.16,
+          y + 0.14, y1 - 0.14,
+          bossOut, bossOut + (isHeader ? 0.08 : 0.05), [2.8, 2.8],
+        );
+      }
+      // Adjacent north stretcher continuing the pre-Herodian offset bend.
+      const northNextLen = isHeader ? 3.4 : 2.2;
+      addSegmentBox(
+        stoneParts, se, ne,
+        uNorth + 0.03 + bossLen + 0.06, uNorth + 0.03 + bossLen + 0.06 + northNextLen,
+        y, y1, preBaseC, preBaseC + (isHeader ? 0.17 : 0.23), [3.8, 3.8],
+      );
+    }
+  }
+
   // Finalize into 4 clean merged draw calls (zero shadow-map overhead; crisp Herodian stone & pavement with baked contact AO).
   const aoFloors = [ESPLANADE_Y, kotelPlazaY, gateBotY, -0.02, -30.4];
   const stoneMerged = mergeWithSpans(stoneParts, stoneMarks, 'herodian_retaining_enclosure');

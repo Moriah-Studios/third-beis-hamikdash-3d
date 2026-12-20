@@ -1469,6 +1469,188 @@ function gateOfMercy(stone: Masonry) {
   stone.orient()
 }
 
+/**
+ * Eastern Wall "Straight Joint" & subtle masonry alignment bend, exactly 32 m north of the SE corner (`se -> ne`).
+ * South of the seam: smooth-margin Herodian ashlar extension. North of the seam: projecting rough-bossed pre-Herodian
+ * (Hasmonean / earlier) courses offset ~0.16 m outward and abutting without interlocking.
+ */
+function easternWallStraightJoint(stone: Masonry) {
+  const sjU = 32.0
+  const yaw = bearing(se, ne)
+  const eastLen = distance(se, ne)
+  const [sjX, sjZ] = between(se, ne, sjU / eastLen)
+  const baseY = Math.max(foundation, groundAt(sjX, sjZ) - 2.4)
+  const topY = esplanade - 0.15
+
+  // Local frame: +X north along Eastern Wall, +Z EAST outward toward Kidron Valley (z = 0 is outer wall face).
+  stone.orient(se[0], se[1], yaw)
+
+  const uSouth = sjU - 0.18
+  const uNorth = sjU + 0.18
+
+  // Vertical masonry seam recess (strictly z > 0.04 so zero z-fighting with retaining wall plane at z = 0).
+  stone.use(DRESSED, 0x3b3126).box(sjU, baseY, 0.075, 0.36, topY - baseY - 0.4, 0.07)
+  // Framing vertical cheek arrises flanking the joint (stepped behind alternating course faces to avoid z-fighting).
+  stone.use(DRESSED, 0xcab897).box(uSouth - 0.28, baseY, 0.08, 0.56, topY - baseY - 0.3, 0.08)
+  stone.use(ASHLAR, 0xbaa683).box(uNorth + 0.26, baseY, 0.24, 0.52, topY - baseY - 0.3, 0.08)
+
+  // Subtle ~0.16 m outward masonry alignment bend north of the straight joint, tapering smoothly back at u = 38.6..41.2.
+  const bendH = topY - baseY - 0.4
+  stone.use(ASHLAR, 0xc5b291).box(uNorth + 3.21, baseY, 0.19, 6.42, bendH, 0.30)
+  stone.use(ASHLAR, 0xcbc0a5).box(sjU + 7.3, baseY, 0.125, 1.4, bendH - 0.1, 0.17)
+  stone.use(ASHLAR, 0xd1c4a8).box(sjU + 8.6, baseY, 0.09, 1.2, bendH - 0.2, 0.10)
+
+  // Alternating courses up to ~28 m above grade (stopping cleanly beneath the parapet band).
+  const courseH = 1.18
+  const courseGap = 0.06
+  const topCourseY = Math.min(topY - 1.1, baseY + 28.0)
+  let ci = 0
+  for (let y = baseY; y + 0.55 < topCourseY; y += courseH, ci++) {
+    const h = Math.min(courseH - courseGap, topCourseY - y)
+    const isHeader = ci % 2 === 0
+
+    // South side (Herodian extension): smooth-margin dressed ashlar quoins terminating cleanly at the seam.
+    const quoinLen = isHeader ? 2.45 : 3.65
+    const quoinD = isHeader ? 0.16 : 0.12
+    stone.use(DRESSED, isHeader ? 0xd9c9aa : 0xd2c2a2)
+      .box(uSouth - 0.03 - quoinLen * 0.5, y, 0.04 + quoinD * 0.5, quoinLen, h, quoinD)
+    const nextLen = isHeader ? 3.9 : 2.7
+    const nextD = isHeader ? 0.10 : 0.14
+    stone.use(ASHLAR, isHeader ? 0xcfc0a0 : 0xd6c7a8)
+      .box(uSouth - 0.03 - quoinLen - 0.05 - nextLen * 0.5, y, 0.04 + nextD * 0.5, nextLen, h, nextD)
+
+    // North side (pre-Herodian / Hasmonean wall): projecting rough-bossed stone headers abutting the seam without interlocking.
+    const bossLen = isHeader ? 1.85 : 3.15
+    const bossD = isHeader ? 0.28 : 0.20
+    stone.use(ASHLAR, isHeader ? 0xbaa582 : 0xc2ad8b)
+      .box(uNorth + 0.03 + bossLen * 0.5, y, 0.20 + bossD * 0.5, bossLen, h, bossD)
+    if (h > 0.42 && bossLen > 0.8) {
+      const padD = isHeader ? 0.08 : 0.05
+      stone.use(DRESSED, isHeader ? 0xab9775 : 0xb39f7d)
+        .box(uNorth + 0.03 + bossLen * 0.5, y + 0.14, 0.20 + bossD + padD * 0.5, bossLen - 0.32, h - 0.28, padD)
+    }
+    const northNextLen = isHeader ? 3.4 : 2.2
+    const northNextD = isHeader ? 0.17 : 0.23
+    stone.use(ASHLAR, isHeader ? 0xc0ab89 : 0xb7a380)
+      .box(uNorth + 0.03 + bossLen + 0.06 + northNextLen * 0.5, y, 0.20 + northNextD * 0.5, northNextLen, h, northNextD)
+  }
+
+  stone.orient()
+}
+
+/**
+ * Sealed exterior Single Gate (**post-Herodian / medieval**, NOT Herodian!) at 32 m west of the SE corner (`se -> sw`),
+ * paired with a recessed subterranean cutaway context into the SE Herodian Subterranean Vaults ("Solomon's Stables")
+ * pier bays behind the SE corner (strictly east of the Triple Gate at x = 26.48 m).
+ */
+function seSealedSingleGateAndVaults(stone: Masonry) {
+  const sgU = 32.0
+  const yaw = bearing(se, sw)
+  const southLen = distance(se, sw)
+  const [sgX, sgZ] = between(se, sw, sgU / southLen)
+  // On `se -> sw`: +X runs WEST toward Triple Gate, -Z points SOUTH (outward toward Ophel), +Z points NORTH (inward).
+  const gradeY = groundAt(sgX - 3.0 * Math.sin(yaw), sgZ - 3.0 * Math.cos(yaw))
+  const gateSillY = Math.max(gradeY - 0.8, -20.8)
+  const footingY = Math.min(gradeY - 4.0, gateSillY - 6.0)
+  const maxCrown = esplanade - 3.2
+  const springY = Math.min(gateSillY + 5.6, maxCrown - 2.9)
+  const rise = Math.min(2.8, maxCrown - springY)
+  const halfW = 2.3
+  const outerHalf = halfW + 0.85
+
+  stone.orient(se[0], se[1], yaw)
+
+  // --- Part A: Sealed Exterior Single Gate (post-Herodian / medieval pointed relieving arch — NOT Herodian!) ---
+  // Grounded stone threshold & rubble base apron down into the Ophel slope.
+  stone.use(ASHLAR, 0xc0ae8f).box(sgU, footingY, -0.42, outerHalf * 2 + 1.0, gateSillY - footingY, 0.74)
+  stone.use(DRESSED, PALE).box(sgU, gateSillY - 0.22, -0.50, outerHalf * 2 + 0.7, 0.26, 0.88)
+
+  // Flanking medieval limestone jamb piers projecting outward past the recessed infill masonry.
+  for (const s of [-1, 1] as const) {
+    stone.use(ASHLAR, 0xcbb99a).box(sgU + s * (halfW + 0.42), gateSillY, -0.46, 0.84, springY - gateSillY + 0.15, 0.80)
+    stone.use(DRESSED, PALE).box(sgU + s * (halfW + 0.42), springY - 0.14, -0.52, 0.96, 0.26, 0.92)
+  }
+
+  // Recessed post-Herodian / medieval blocking masonry infill courses inside the sealed opening (zero z-fighting at z <= -0.06).
+  const infillColors = [0x9c8c72, 0xb0a084, 0x8e7f66] as const
+  const blockH = 0.62
+  let row = 0
+  for (let y = gateSillY; y + 0.2 < springY + rise - 0.18; y += blockH, row++) {
+    const h = Math.min(blockH - 0.04, springY + rise - 0.18 - y)
+    const yTop = y + h
+    const f = yTop < springY ? 0 : Math.min(0.99, (yTop - springY) / Math.max(0.2, rise))
+    // Invert the pointed arch quadratic y(t) = 2(1-t)t*(0.68*rise) + t^2*rise so infill stays strictly inside the curve.
+    const t = f <= 0 ? 0 : Math.min(1, (1.36 - Math.sqrt(Math.max(0, 1.36 * 1.36 - 1.44 * f))) / 0.72)
+    const rowHalf = Math.max(0.28, halfW * ((1 - t) * (1 - t) + 1.44 * (1 - t) * t) - 0.05)
+    stone.use(ASHLAR, infillColors[row % infillColors.length]!)
+      .box(sgU, y, -0.19, rowHalf * 2, h, 0.26)
+  }
+
+  // Pointed / two-centered post-Herodian medieval relieving arch spandrel (distinct from Herodian flat lintels / round arches).
+  const pointedArchSpandrel = (depth: number, zFront: number, margin: number, color: number) => {
+    const oh = outerHalf + margin
+    const hw = halfW + (margin > 0 ? 0.08 : 0)
+    const rTop = rise + 0.55 + margin * 0.6
+    const sh = new THREE.Shape()
+      .moveTo(-oh, 0)
+      .lineTo(-hw, 0)
+      .quadraticCurveTo(-hw * 0.72, rise * 0.68, 0, rise)
+      .quadraticCurveTo(hw * 0.72, rise * 0.68, hw, 0)
+      .lineTo(oh, 0)
+      .lineTo(oh, rTop)
+      .lineTo(-oh, rTop)
+      .closePath()
+    const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 8 })
+    stone.use(DRESSED, color).add(geo, sgU, springY, zFront, 0)
+  }
+  pointedArchSpandrel(0.62, -0.72, 0.0, 0xcab899)
+  // Projecting hood-mold trim frame + central keystone marking the medieval pointed arch apex.
+  pointedArchSpandrel(0.16, -0.84, 0.18, PALE)
+  stone.use(DRESSED, PALE).box(sgU, springY + rise - 0.12, -0.58, 0.58, 0.78, 0.62)
+  // Crisp horizontal hood-mold cornice above the sealed post-Herodian Single Gate.
+  stone.use(DRESSED, 0xd4c5a8).box(sgU, springY + rise + 0.55, -0.54, outerHalf * 2 + 0.9, 0.28, 0.96)
+
+  // --- Part B: SE Herodian Subterranean Vaults ("Solomon's Stables") Pier-Bay Context ---
+  // Positioned east of the Single Gate (x = 12.25..26.5 m west of SE corner) — clear of Single Gate, Triple Gate & walkways.
+  const bayCount = 3
+  const baySpan = 4.75
+  const vStart = 12.25
+  const vEnd = vStart + bayCount * baySpan // 26.5
+  const vMid = (vStart + vEnd) * 0.5
+  const vWidth = vEnd - vStart
+  const vSillY = gateSillY - 0.4
+  const vFootY = footingY
+  const vSpringY = vSillY + 4.3
+  const vBayR = 1.72
+  const vTopY = vSpringY + vBayR + 0.65
+
+  // Grounded stone apron & framing sill beneath the subterranean cutaway window.
+  stone.use(ASHLAR, 0xbaa98c).box(vMid, vFootY, -0.40, vWidth + 1.4, vSillY - vFootY, 0.70)
+  stone.use(DRESSED, 0xd0c1a5).box(vMid, vSillY - 0.22, -0.48, vWidth + 1.5, 0.24, 0.86)
+  // Dark recessed subterranean cavern backdrop (z = -0.05..-0.12, strictly clear of outer wall face).
+  stone.use(DRESSED, 0x261f18).box(vMid, vSillY, -0.085, vWidth + 0.4, vTopY - vSillY - 0.2, 0.07)
+
+  // 4 battered Herodian limestone piers supporting 3 vaulted barrel/cross-vault bays.
+  for (let i = 0; i <= bayCount; i++) {
+    const px = vStart + i * baySpan
+    stone.use(ASHLAR, 0xc9b796).box(px, vSillY, -0.44, 1.18, vSpringY - vSillY + 0.1, 0.66)
+    stone.use(DRESSED, PALE).box(px, vSpringY - 0.14, -0.48, 1.32, 0.24, 0.74)
+  }
+  for (let i = 0; i < bayCount; i++) {
+    const bx = vStart + (i + 0.5) * baySpan
+    // Semicircular vaulted arch spandrel (ExtrudeGeometry extends +Z from zFront = -0.70 to -0.12).
+    stone.use(DRESSED, 0xd4c5a8).arch(bx, vSpringY, -0.70, vBayR, 0.58, 0, vBayR + 0.62, 10)
+    // Inner recessed multi-aisled pier stubs fading into the dark vault depth.
+    stone.use(ASHLAR, 0x524538).box(bx - 0.95, vSillY, -0.19, 0.46, vSpringY - vSillY - 0.25, 0.14)
+    stone.use(ASHLAR, 0x524538).box(bx + 0.95, vSillY, -0.19, 0.46, vSpringY - vSillY - 0.25, 0.14)
+    stone.use(ASHLAR, 0x3b3127).box(bx, vSillY, -0.15, 0.52, vSpringY - vSillY + 0.4, 0.08)
+  }
+  // Upper heavy Herodian ashlar cornice framing the vaulted pier-bay relief.
+  stone.use(DRESSED, 0xcabaa0).box(vMid, vTopY - 0.05, -0.46, vWidth + 1.5, 0.34, 0.82)
+
+  stone.orient()
+}
+
 /** A low kerb around both lower courts, with a retaining face down to the hill. */
 function lowerKerbs(stone: Masonry) {
   function kerb(a: Point, b: Point, level: (x: number, z: number) => number, depth: number, gaps: readonly (readonly [number, number])[] = []) {
@@ -2011,6 +2193,36 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const mikvehMesh = add(mikvehGroup, mikvehBatch.finish(), stone, '70 CE destruction-sealed mikveh cutaway')
     mikvehMesh.renderOrder = 3
     group.add(mikvehGroup)
+
+    const straightJointBatch = new Masonry()
+    easternWallStraightJoint(straightJointBatch)
+    const straightJointGroup = tagSource(new THREE.Group(), 'eastern_wall_straight_joint')
+    straightJointGroup.name = 'Eastern Wall Straight Joint'
+    const straightJointMesh = add(
+      straightJointGroup,
+      straightJointBatch.finish(),
+      stone,
+      'Eastern Wall straight joint and pre-Herodian masonry bend',
+      false,
+    )
+    straightJointMesh.receiveShadow = true
+    straightJointMesh.renderOrder = 3
+    group.add(straightJointGroup)
+
+    const seVaultsBatch = new Masonry()
+    seSealedSingleGateAndVaults(seVaultsBatch)
+    const seVaultsGroup = tagSource(new THREE.Group(), 'se_herodian_vaults_stables')
+    seVaultsGroup.name = 'SE Herodian Vaults & Sealed Post-Herodian Single Gate'
+    const seVaultsMesh = add(
+      seVaultsGroup,
+      seVaultsBatch.finish(),
+      stone,
+      'Post-Herodian / medieval sealed Single Gate and SE Herodian subterranean vault pier bays',
+      false,
+    )
+    seVaultsMesh.receiveShadow = true
+    seVaultsMesh.renderOrder = 3
+    group.add(seVaultsGroup)
 
     const courts = new Court()
     courts.polygon(perimeter, () => esplanade)

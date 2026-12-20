@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.8.2',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'New Archaeological Context Sites, Clearer Figures on High Quality, Grounded Ramp Kohanim & Korban Pesach Courtyard',
+      he: 'אתרי הקשר ארכאולוגי חדשים, דמויות חדות ואטומות באיכות גבוהה, כהני כבש מקורקעים ורצפת קורבן פסח',
+    },
+    en: [
+      'Three new bilingual Archaeological Context exhibits have been added for the Second Temple era: the sharp vertical masonry seam (“Straight Joint”) roughly 32 meters north of the southeastern corner along the Eastern Wall, the vast subterranean pier-and-vault substructure beneath the southeastern corner with twelve aisles and eighty-eight piers (alongside the sealed exterior post-Herodian medieval Single Gate in the present-day view), and Cistern No. 8 (“The Great Sea”) cut into bedrock beneath the southern platform with native-rock support piers.',
+      'Distant Kohanim and Levi’im now remain fully solid and opaque on High and Ultra quality settings, matching lower quality presets without ghostly see-through robes.',
+      'The Kohanim descending the west side of the Altar ramp now follow the ramp lanes cleanly from end to end without drifting past the western edge, and their tailored linen tunics drape cleanly over the shins while walking.',
+      'During the Korban Pesach offering in the Courtyard, the stone pavement now shows a realistic crimson blood sheet with Kohanim standing elevated on dressed-stone stepping plinths, followed by a receding crimson-to-clear water flush across the floor.',
+    ],
+    he: [
+      'נוספו שלושה אתרי הקשר ארכאולוגי דו־לשוניים לתקופת בית שני: התפר האנכי החד כ־32 מטרים מצפון לפינה הדרומית־מזרחית בכותל המזרחי, מערכת הקמרונות התת־קרקעית רחבת הידיים מתחת לפינה הדרומית־מזרחית ובה שנים־עשר מעברים ושמונים ושמונה אומנות (לצד השער היחיד החתום מימי הביניים המאוחר להורדוס בתצוגת ימינו), ובור מס׳ 8 (הים הגדול) החצוב בסלע האם מתחת לרחבה הדרומית עם עמודי תמך מסלע טבעי.',
+      'הכהנים והלוויים הרחוקים נראים כעת מוצקים ואטומים לחלוטין גם בהגדרות איכות גבוהה ואולטרה, ללא שקיפות בכתנות הלבנות.',
+      'הכהנים היורדים בצידו המערבי של כבש המזבח הולכים כעת בדיוק במסלול הכבש לכל אורכו מבלי לחרוג אל מעבר לשפת המערב, וכתנותיהם הגזורות נופלות בצורה נקייה מעל השוקיים בזמן ההליכה.',
+      'בזמן הקרבת קורבן הפסח בעזרה נראית כעת על רצפת האבן שכבת דם ארגמנית טבעית, עם כהנים הניצבים על גבי מדרגות אבן מסותתות מעל הדם, ולאחר מכן שטיפת מים הנסוגה מגוון ארגמן למים צלולים.',
+    ],
+  },
+  {
     version: '1.8.1',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

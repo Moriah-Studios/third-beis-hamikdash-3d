@@ -9983,6 +9983,26 @@ interface GateWork { at: number; wall: number; body: THREE.Material; trim: THREE
 const workOfHerod = (m: Mats): GateWork => ({ at: 244, wall: MOUNT_WALL, body: m.limestone, trim: m.shish, size: 1, plain: false });
 const workOfReturnees = (m: Mats): GateWork => ({ at: 246, wall: 3, body: m.old, trim: m.ashlar, size: 0.8, plain: true });
 
+/** SE Herodian Subterranean Vaults ("Solomon's Stables"): xWorld ∈ [48, 114] m, zWorld ∈ [162, 234] m. */
+const SE_VAULTS_AMOS = {
+  x0: 48 / AMAH,
+  x1: 114 / AMAH,
+  z0: 162 / AMAH,
+  z1: 234 / AMAH,
+  floorY: -12.5 / AMAH,
+  height: 9.0 / AMAH,
+} as const;
+
+/** Subterranean Cistern No. 8 ("The Great Sea"): xWorld ∈ [-28, 6] m, zWorld ∈ [170, 206] m. */
+const CISTERN_8_AMOS = {
+  x0: -28 / AMAH,
+  x1: 6 / AMAH,
+  z0: 170 / AMAH,
+  z1: 206 / AMAH,
+  floorY: -13.0 / AMAH,
+  ceilingY: -3.0 / AMAH,
+} as const;
+
 /**
  * Full-depth Herodian retaining walls & trapezoidal esplanade (~488 × 280 m), aligned 1-to-1 with
  * Today's Mount (`presentDayMount.ts` via `HERODIAN_AMOS`). The outer retaining faces are inset by
@@ -10025,15 +10045,15 @@ function herodianPlatformAndWalls(w: Workshop): void {
       .translate(0, y0, 0);
 
   // 1. Massive Herodian ashlar retaining plinth down to bedrock (-64 m = -133.3 amos).
-  // Recess the southern 98-amah subterranean gallery behind the Double & Triple Huldah Gates so
-  // the continuous vaulted subterranean stairways penetrate all the way to the northern exit hoods!
+  // Recess the southern 175-amah (~84 m) subterranean gallery behind the Double & Triple Huldah Gates,
+  // SE Herodian Subterranean Vaults, and Cistern No. 8 so every tunnel and vault stays 100% hollow inside.
   const plinthPts = perimeter.map((p) => inset(p, 0.22));
   const [pNW, pNE, pSE, pSW, pBend] = plinthPts as [Point2, Point2, Point2, Point2, Point2];
-  const pSEin = slideAlong(pSE, pNE, 98);
-  const pSWin = slideAlong(pSW, pBend, 98);
+  const pSEin = slideAlong(pSE, pNE, 175);
+  const pSWin = slideAlong(pSW, pBend, 175);
   k.add(m.limestone, extrudeY([pNW, pNE, pSEin, pSWin, pBend], foundation, -1.5));
 
-  // East & west retaining skins closing the 98-amah southern subterranean gallery cleanly
+  // East & west retaining skins closing the 175-amah southern subterranean gallery cleanly
   const closeSkirt = (a: Point2, b: Point2): void => {
     const len = pointDist(a, b);
     const f = new Face(k, [a[0], 0, a[1]], segmentBearing(a, b));
@@ -10086,13 +10106,30 @@ function herodianPlatformAndWalls(w: Workshop): void {
   };
   const doubleClearHalf = 0.5 * bayPitch + archR;
   const tripleClearHalf = bayPitch + archR;
-  const esplanadeHoles = [exitHole(doubleGate, doubleClearHalf), exitHole(tripleGate, tripleClearHalf)];
+  const rectHole = (x0: number, x1: number, z0: number, z1: number): readonly Point2[] => [
+    [x0, z1], [x1, z1], [x1, z0], [x0, z0],
+  ];
+  const vaultHole = rectHole(SE_VAULTS_AMOS.x0, SE_VAULTS_AMOS.x1, SE_VAULTS_AMOS.z0, SE_VAULTS_AMOS.z1);
+  const cisternHole = rectHole(CISTERN_8_AMOS.x0, CISTERN_8_AMOS.x1, CISTERN_8_AMOS.z0, CISTERN_8_AMOS.z1);
+  const esplanadeHoles = [exitHole(doubleGate, doubleClearHalf), exitHole(tripleGate, tripleClearHalf), vaultHole, cisternHole];
 
   // 2. Upper retaining slab + outer Herodian esplanade pavement (flagstone) + sacred 500×500 inner pavement (pave)
   // Keep structural limestone 0.495+ amah below finished tops and cut the sacred 500×500 bay out of flagstone so no thin skins stack at distance.
   const sacredSquare: readonly Point2[] = [[-250, 250], [250, 250], [250, -250], [-250, -250]];
   k.add(m.limestone, extrudeY(plinthPts, -1.5, -0.48, esplanadeHoles));
   k.add(m.flagstone, extrudeY(plinthPts, -0.48, 0.015, [...esplanadeHoles, sacredSquare]));
+  // Removable esplanade deck plugs over SE Vaults & Cistern No. 8: solid when Cutaway is off, lift cleanly when Cutaway is on.
+  const plugFlagstone = w.noPointLights(m.flagstone);
+  w.roof((rk) => {
+    rk.about('se_herodian_vaults_stables', () => {
+      rk.slab(m.limestone, SE_VAULTS_AMOS.x0, SE_VAULTS_AMOS.x1, -1.5, -0.48, SE_VAULTS_AMOS.z0, SE_VAULTS_AMOS.z1);
+      rk.slab(plugFlagstone, SE_VAULTS_AMOS.x0, SE_VAULTS_AMOS.x1, -0.48, 0.015, SE_VAULTS_AMOS.z0, SE_VAULTS_AMOS.z1);
+    });
+    rk.about('cistern_8_great_sea', () => {
+      rk.slab(m.limestone, CISTERN_8_AMOS.x0, CISTERN_8_AMOS.x1, -1.5, -0.48, CISTERN_8_AMOS.z0, CISTERN_8_AMOS.z1);
+      rk.slab(plugFlagstone, CISTERN_8_AMOS.x0, CISTERN_8_AMOS.x1, -0.48, 0.015, CISTERN_8_AMOS.z0, CISTERN_8_AMOS.z1);
+    });
+  });
   k.slab(m.pave, -250, 250, -0.48, 0.035, -250, 250);
   // Flush dressed limestone border curb softening the transition between the sacred 500×500 marble and outer flagstone.
   for (const s of signs) {
@@ -12408,6 +12445,561 @@ function borHaGadolCistern(w: Workshop, x0: number, x1: number, z0: number, z1: 
   });
 }
 
+/**
+ * Eastern Wall "Straight Joint" (The Seam) & subtle masonry alignment step (~32 m north of SE corner).
+ * South of the seam: smooth-margin drafted Herodian ashlar quoins. North of the seam: prouder (~0.35 amos)
+ * rough-bossed pre-Herodian (Hasmonean / earlier) projecting header courses. Archaeological context only.
+ */
+function easternWallStraightJoint(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { ne, se, perimeter } = HERODIAN_AMOS;
+  const cx = perimeter.reduce((s, [x]) => s + x, 0) / perimeter.length;
+  const cz = perimeter.reduce((s, [, z]) => s + z, 0) / perimeter.length;
+  const inset = (p: Point2, d = 0.22): Point2 => {
+    const dx = cx - p[0], dz = cz - p[1];
+    const len = Math.hypot(dx, dz) || 1;
+    return [p[0] + (dx / len) * d, p[1] + (dz / len) * d];
+  };
+  const slideAlong = (from: Point2, toward: Point2, dist: number): Point2 => {
+    const len = pointDist(from, toward) || 1;
+    return [from[0] + ((toward[0] - from[0]) / len) * dist, from[1] + ((toward[1] - from[1]) / len) * dist];
+  };
+  const pSE = inset(se, 0.22);
+  const pNE = inset(ne, 0.22);
+  const seam = slideAlong(pSE, pNE, 32 / AMAH);
+  // +U runs NORTH (se -> ne), +D points EAST (outward into Kidron Valley), u = 0 is the Straight Joint.
+  const f = new Face(k, [seam[0], 0, seam[1]], HERODIAN_WALLS_AMOS.eastYaw + Math.PI);
+
+  const herodDraft = w.ownMaterial(copyProgram((m.shish as THREE.MeshStandardMaterial).clone(), m.shish as THREE.MeshStandardMaterial));
+  herodDraft.name = 'eastern-wall-herodian-drafted';
+  herodDraft.color = new THREE.Color('#e6d7b9');
+  herodDraft.roughness = 0.78;
+  herodDraft.side = THREE.FrontSide;
+  herodDraft.defines = { ...herodDraft.defines, TB_NO_POINT_LIGHTS: '' };
+
+  const herodBoss = w.ownMaterial(copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial));
+  herodBoss.name = 'eastern-wall-herodian-boss';
+  herodBoss.color = new THREE.Color('#d9c5a0');
+  herodBoss.roughness = 0.84;
+  herodBoss.side = THREE.FrontSide;
+  herodBoss.defines = { ...herodBoss.defines, TB_NO_POINT_LIGHTS: '' };
+
+  const preHerod = w.noPointLights(m.old);
+  const preHerodHeader = w.ownMaterial(copyProgram((m.old as THREE.MeshStandardMaterial).clone(), m.old as THREE.MeshStandardMaterial));
+  preHerodHeader.name = 'eastern-wall-preherodian-header';
+  preHerodHeader.color = new THREE.Color('#a49072');
+  preHerodHeader.roughness = 0.94;
+  preHerodHeader.side = THREE.FrontSide;
+  preHerodHeader.defines = { ...preHerodHeader.defines, TB_NO_POINT_LIGHTS: '' };
+
+  const seamShadow = w.noPointLights(m.dark);
+  const rand = seededRandom(8701);
+
+  const yBot = -52;
+  const yTop = -1.12; // Stop cleanly below the water-table cornice (-1.1..0.05)
+
+  // Sharp recessed vertical seam fissure running uninterrupted from Kidron footing up to the water-table belt.
+  f.box(seamShadow, -0.26, 0.26, yBot, yTop, 0.02, 0.24);
+
+  // South of seam (u < 0): smooth-margin drafted Herodian extension sitting at d = 0.44 amos.
+  const hCourse = 2.3;
+  const hRows = Math.floor((yTop - yBot) / hCourse);
+  for (let r = 0; r < hRows; r++) {
+    const ry0 = yBot + r * hCourse;
+    const ry1 = Math.min(yTop, ry0 + hCourse);
+    const quoinLen = r % 2 === 0 ? 4.8 : 2.9;
+    // Continuous flat-drafted margin strip & subtle recessed inner course beds
+    f.box(herodDraft, -26, -0.22, ry0, ry1 - 0.08, 0.04, 0.34);
+    // Alternating vertical ashlar quoins tightly abutting the Straight Joint (plumb vertical seam line).
+    f.box(herodDraft, -quoinLen, -0.22, ry0 + 0.08, ry1 - 0.14, 0.34, 0.46);
+    // Drafted stretcher panels south of the quoin column
+    let u = -quoinLen - 0.18;
+    let col = 0;
+    while (u > -26) {
+      const len = ((r + col) % 3 === 0 ? 4.6 : 6.4) + (rand() - 0.5) * 0.4;
+      const u0 = Math.max(-26, u - len);
+      if (u - u0 > 0.8) {
+        f.box(herodBoss, u0 + 0.14, u - 0.14, ry0 + 0.24, ry1 - 0.28, 0.34, 0.44);
+      }
+      u = u0 - 0.16;
+      col++;
+    }
+  }
+
+  // North of seam (u > 0): prouder pre-Herodian (Hasmonean / earlier) wall projecting ~0.35 amos outward (d = 0.79 amos).
+  const pCourse = 2.65;
+  const pRows = Math.floor((yTop - yBot) / pCourse);
+  for (let r = 0; r < pRows; r++) {
+    const ry0 = yBot + r * pCourse;
+    const ry1 = Math.min(yTop, ry0 + pCourse);
+    // Main stepped alignment mass creating the crisp ~0.35 amos outward step (0.79 - 0.44 = 0.35 amos) right at u = +0.20.
+    f.box(preHerod, 0.20, 28, ry0, ry1 - 0.1, 0.04, 0.79);
+    // Rough-bossed alternating header & stretcher courses immediately north of the Straight Joint.
+    let u = 0.28;
+    let col = r % 2;
+    while (u < 27.6) {
+      const isHeader = col % 2 === 0;
+      const blockW = isHeader ? 2.1 + rand() * 0.7 : 4.2 + rand() * 1.4;
+      const u1 = Math.min(27.8, u + blockW);
+      if (u1 - u > 0.7) {
+        const jut = isHeader ? 0.92 + rand() * 0.20 : 0.84 + rand() * 0.08;
+        f.box(
+          isHeader ? preHerodHeader : preHerod,
+          u + 0.1, u1 - 0.1,
+          ry0 + 0.14 + rand() * 0.08,
+          ry1 - 0.22 - rand() * 0.08,
+          0.79, jut,
+        );
+      }
+      u = u1 + 0.14;
+      col++;
+    }
+  }
+
+  // Upper parapet continuation above the water-table belt (y = 0.08..6.32) keeping clear of cornice & pilasters.
+  f.box(seamShadow, -0.2, 0.2, 0.08, 6.32, 0.02, 0.14);
+  f.box(herodDraft, -6.4, -0.18, 0.08, 6.32, 0.02, 0.16);
+  f.box(preHerod, 0.18, 6.8, 0.08, 6.32, 0.02, 0.42);
+}
+
+/**
+ * SE Herodian Subterranean Vaults ("Solomon's Stables", ~4,752 m² footprint, 12 N–S vaulted aisles,
+ * 88 drafted-ashlar piers in an 11 × 8 array, ~9 m vault height). Strictly east of Triple Huldah (x >= 48 m)
+ * and inside the SE retaining walls. Upper deck & barrel-vault roof shell live in w.roof() for cutaway inspection.
+ */
+function seHerodianVaults(w: Workshop): void {
+  const { m } = w;
+  const { x0, x1, z0, z1, floorY, height } = SE_VAULTS_AMOS;
+  const crownY = floorY + height; // -7.29 amos (-3.50 m), cleanly below esplanade deck (-1.5)
+  const springY = crownY - 4.65; // -11.94 amos -> ~14.1 amos soaring piers
+  const vaultRise = crownY - springY;
+  const aisles = 12;
+  const pierRows = aisles - 1; // 11 interior rows
+  const piersPerRow = 8; // 8 piers per row -> 88 freestanding piers
+  const aislePitch = (x1 - x0) / aisles; // 11.458 amos (5.50 m)
+  const bayPitchZ = (z1 - z0) / (piersPerRow + 1); // 16.667 amos (8.00 m)
+  const pierHalfX = 1.7;
+  const pierHalfZ = 1.9;
+  const pierH = springY - floorY;
+
+  w.about('se_herodian_vaults_stables', () => {
+    const stoneMat = copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial);
+    stoneMat.name = 'se-herodian-vaults-stone';
+    stoneMat.vertexColors = true;
+    stoneMat.emissive = new THREE.Color('#4c3925');
+    stoneMat.emissiveIntensity = 0.36;
+    stoneMat.defines = { ...stoneMat.defines, TB_NO_POINT_LIGHTS: '' };
+    stoneMat.side = THREE.FrontSide;
+    w.ownMaterial(stoneMat);
+
+    const roofMat = copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial);
+    roofMat.name = 'se-herodian-vaults-roof';
+    roofMat.vertexColors = true;
+    roofMat.emissive = new THREE.Color('#443322');
+    roofMat.emissiveIntensity = 0.32;
+    roofMat.defines = { ...roofMat.defines, TB_NO_POINT_LIGHTS: '' };
+    roofMat.side = THREE.FrontSide;
+    w.ownMaterial(roofMat);
+
+    const bake = (raw: THREE.BufferGeometry): THREE.BufferGeometry => {
+      const g = raw.index ? raw.toNonIndexed() : raw;
+      if (g !== raw) raw.dispose();
+      const pos = g.getAttribute('position');
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const py = pos.getY(i);
+        const hT = smoothstep(py, floorY, crownY);
+        const shade = 0.56 + hT * 0.34;
+        cols[i * 3] = shade * 1.06;
+        cols[i * 3 + 1] = shade * 0.96;
+        cols[i * 3 + 2] = shade * 0.83;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      return g;
+    };
+
+    const geos: THREE.BufferGeometry[] = [];
+    const pushBox = (ax0: number, ax1: number, ay0: number, ay1: number, az0: number, az1: number): void => {
+      if (ax1 - ax0 < 0.02 || ay1 - ay0 < 0.02 || az1 - az0 < 0.02) return;
+      geos.push(bake(new THREE.BoxGeometry(ax1 - ax0, ay1 - ay0, az1 - az0).translate(mid(ax0, ax1), mid(ay0, ay1), mid(az0, az1))));
+    };
+
+    // Massive foundation floor slab + subtle raised aisle curb strips
+    pushBox(x0 - 1.8, x1 + 1.8, floorY - 1.4, floorY, z0 - 1.8, z1 + 1.8);
+    // Perimeter retaining enclosure walls (floor -> crown + 0.6)
+    pushBox(x0 - 1.8, x0, floorY, crownY + 0.6, z0 - 1.8, z1 + 1.8);
+    pushBox(x1, x1 + 1.8, floorY, crownY + 0.6, z0 - 1.8, z1 + 1.8);
+    pushBox(x0 - 1.8, x1 + 1.8, floorY, crownY + 0.6, z0 - 1.8, z0);
+    pushBox(x0 - 1.8, x1 + 1.8, floorY, crownY + 0.6, z1, z1 + 1.8);
+
+    // 11 N–S arcade rows: open hollow semicircular arches connecting the 8 piers to each other and N/S walls.
+    const archThick = 2.6;
+    const arcadeClearHalf = bayPitchZ * 0.5 - pierHalfZ;
+    const arcadeRise = 3.8;
+    const arcadeSpring = springY - arcadeRise;
+    const spandrelBase = new THREE.Shape().moveTo(z0, springY + 0.9).lineTo(z0, arcadeSpring);
+    for (let j = 0; j <= piersPerRow; j++) {
+      const bayCenterZ = z0 + (j + 0.5) * bayPitchZ;
+      const za = bayCenterZ - arcadeClearHalf;
+      const zb = bayCenterZ + arcadeClearHalf;
+      spandrelBase.lineTo(za, arcadeSpring);
+      spandrelBase.absellipse(bayCenterZ, arcadeSpring, arcadeClearHalf, arcadeRise, Math.PI, 0, true, 0);
+      spandrelBase.lineTo(zb, arcadeSpring);
+    }
+    spandrelBase.lineTo(z1, arcadeSpring).lineTo(z1, springY + 0.9).closePath();
+    const arcadeProto = bake(
+      new THREE.ExtrudeGeometry(spandrelBase, { depth: archThick, bevelEnabled: false, curveSegments: 8 })
+        .rotateY(-Math.PI / 2),
+    );
+    for (let i = 0; i < pierRows; i++) {
+      const px = x0 + (i + 1) * aislePitch;
+      // Floor sleeper plinth runner beneath each colonnade row
+      pushBox(px - 2.35, px + 2.35, floorY, floorY + 0.35, z0, z1);
+      // North & south engaged wall-pilaster responds
+      pushBox(px - pierHalfX, px + pierHalfX, floorY, springY, z0, z0 + 1.3);
+      pushBox(px - pierHalfX, px + pierHalfX, floorY, springY, z1 - 1.3, z1);
+      // Arcade spandrel row translated into place
+      geos.push(arcadeProto.clone().translate(px + archThick * 0.5, 0, 0));
+    }
+    arcadeProto.dispose();
+
+    // Transverse E–W barrel-vault ribs arching across all 12 aisles at each pier station (z = pz[j]).
+    const ribClearHalf = aislePitch * 0.5 - pierHalfX;
+    const ribThickZ = 1.4;
+    const ribShape = new THREE.Shape();
+    const ribSegs = 12;
+    for (let s = 0; s <= ribSegs; s++) {
+      const a = Math.PI * (1 - s / ribSegs);
+      const rx = Math.cos(a) * (ribClearHalf + 0.55);
+      const ry = Math.sin(a) * (vaultRise + 0.55);
+      if (s === 0) ribShape.moveTo(rx, ry);
+      else ribShape.lineTo(rx, ry);
+    }
+    for (let s = ribSegs; s >= 0; s--) {
+      const a = Math.PI * (1 - s / ribSegs);
+      ribShape.lineTo(Math.cos(a) * ribClearHalf, Math.sin(a) * vaultRise);
+    }
+    ribShape.closePath();
+    const ribProto = bake(new THREE.ExtrudeGeometry(ribShape, { depth: ribThickZ, bevelEnabled: false, curveSegments: 10 }));
+    for (let i = 0; i < aisles; i++) {
+      const aisleMidX = x0 + (i + 0.5) * aislePitch;
+      for (let j = 0; j < piersPerRow; j++) {
+        const pz = z0 + (j + 1) * bayPitchZ;
+        geos.push(ribProto.clone().translate(aisleMidX, springY, pz - ribThickZ * 0.5));
+      }
+    }
+    ribProto.dispose();
+
+    // Side wall pilaster responds along east & west retaining walls facing every pier bay.
+    for (let j = 0; j < piersPerRow; j++) {
+      const pz = z0 + (j + 1) * bayPitchZ;
+      pushBox(x0, x0 + 1.2, floorY, springY, pz - pierHalfZ, pz + pierHalfZ);
+      pushBox(x1 - 1.2, x1, floorY, springY, pz - pierHalfZ, pz + pierHalfZ);
+    }
+
+    const mergedMasonry = mergeGeometries(geos, false)!;
+    for (const g of geos) g.dispose();
+    const masonryMesh = new THREE.Mesh(mergedMasonry, stoneMat);
+    masonryMesh.name = 'se-herodian-vaults-masonry';
+    masonryMesh.castShadow = false;
+    masonryMesh.receiveShadow = false;
+    tagSource(masonryMesh, 'se_herodian_vaults_stables');
+    w.solids.add(masonryMesh);
+
+    // Single InstancedMesh draw call for all 88 drafted-ashlar piers (11 × 8): plinth + 4 drafted courses + stepped capital.
+    const pierParts: THREE.BufferGeometry[] = [];
+    const addPierBox = (wX: number, h: number, wZ: number, y0: number): void => {
+      pierParts.push(new THREE.BoxGeometry(wX, h, wZ).translate(0, y0 + h * 0.5, 0));
+    };
+    addPierBox(pierHalfX * 2 + 0.8, 1.35, pierHalfZ * 2 + 0.8, 0); // Stepped plinth base
+    addPierBox(pierHalfX * 2 + 0.4, 0.55, pierHalfZ * 2 + 0.4, 1.35);
+    const shaftY0 = 1.9;
+    const shaftTop = pierH - 1.45;
+    const courses = 4;
+    const ch = (shaftTop - shaftY0) / courses;
+    for (let c = 0; c < courses; c++) {
+      const insetC = c % 2 === 0 ? 0 : 0.14;
+      addPierBox(pierHalfX * 2 - insetC, ch - 0.14, pierHalfZ * 2 - insetC, shaftY0 + c * ch);
+    }
+    addPierBox(pierHalfX * 2 + 0.35, 0.55, pierHalfZ * 2 + 0.35, shaftTop); // Springer impost moulding
+    addPierBox(pierHalfX * 2 + 0.85, 0.9, pierHalfZ * 2 + 0.85, shaftTop + 0.55); // Flared impost cap
+    const pierBaked = pierParts.map((part) => {
+      const g = part.index ? part.toNonIndexed() : part;
+      if (g !== part) part.dispose();
+      const pos = g.getAttribute('position');
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const py = pos.getY(i);
+        const shade = 0.62 + smoothstep(py, 0, pierH) * 0.30;
+        cols[i * 3] = shade * 1.07;
+        cols[i * 3 + 1] = shade * 0.96;
+        cols[i * 3 + 2] = shade * 0.82;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      return g;
+    });
+    const pierProto = mergeGeometries(pierBaked, false)!;
+    for (const g of pierBaked) g.dispose();
+    const pierInstanced = new THREE.InstancedMesh(pierProto, stoneMat, pierRows * piersPerRow);
+    pierInstanced.name = 'se-herodian-vaults-piers';
+    pierInstanced.castShadow = false;
+    pierInstanced.receiveShadow = false;
+    const dummy = new THREE.Matrix4();
+    let idx = 0;
+    for (let i = 0; i < pierRows; i++) {
+      const px = x0 + (i + 1) * aislePitch;
+      for (let j = 0; j < piersPerRow; j++) {
+        const pz = z0 + (j + 1) * bayPitchZ;
+        dummy.makeTranslation(px, floorY, pz);
+        pierInstanced.setMatrixAt(idx++, dummy);
+      }
+    }
+    pierInstanced.instanceMatrix.needsUpdate = true;
+    pierInstanced.computeBoundingSphere();
+    tagSource(pierInstanced, 'se_herodian_vaults_stables');
+    w.solids.add(pierInstanced);
+
+    // Solid upper barrel-vault ceiling shell placed in w.roof() so Sanctuary Cutaway lifts it cleanly off all 12 aisles!
+    const roofShells: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < aisles; i++) {
+      const half = aislePitch * 0.5;
+      const shell = new THREE.Shape().moveTo(-half, 0);
+      shell.lineTo(-half, vaultRise + 0.95);
+      shell.lineTo(half, vaultRise + 0.95);
+      shell.lineTo(half, 0);
+      for (let s = 0; s <= 12; s++) {
+        const a = (s / 12) * Math.PI;
+        shell.lineTo(Math.cos(a) * ribClearHalf, Math.sin(a) * vaultRise);
+      }
+      shell.closePath();
+      const raw = new THREE.ExtrudeGeometry(shell, { depth: z1 - z0, bevelEnabled: false, curveSegments: 10 })
+        .translate(x0 + (i + 0.5) * aislePitch, springY, z0);
+      roofShells.push(bake(raw));
+    }
+    const mergedRoof = mergeGeometries(roofShells, false)!;
+    for (const g of roofShells) g.dispose();
+    w.roof((rk) => {
+      rk.about('se_herodian_vaults_stables', () => {
+        rk.add(roofMat, mergedRoof);
+      });
+    });
+  });
+}
+
+/**
+ * Subterranean Cistern No. 8 ("The Great Sea" / Bahr el-Kabir, ~10,000–12,000 m³ rock-cut cavern).
+ * Strictly between Double Huldah (xWorld <= -38 m) and Triple Huldah (xWorld >= 14 m).
+ * Features sculpted rough-hewn bedrock walls, 6 flared native-rock support piers, descending rock-cut
+ * inspection steps, calm subterranean water, and western/eastern plastered aqueduct conduit stubs.
+ */
+function cistern8GreatSea(w: Workshop): void {
+  const { m } = w;
+  const { x0, x1, z0, z1, floorY, ceilingY } = CISTERN_8_AMOS;
+  const midX = mid(x0, x1);
+  const midZ = mid(z0, z1);
+  const height = ceilingY - floorY; // 20.83 amos (10.0 m)
+  const waterY = floorY + 7.2; // ~3.46 m deep calm karst reservoir
+
+  w.about('cistern_8_great_sea', () => {
+    const rockMat = copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial);
+    rockMat.name = 'cistern-8-great-sea-rock';
+    rockMat.vertexColors = true;
+    rockMat.emissive = new THREE.Color('#233f4a');
+    rockMat.emissiveIntensity = 0.36;
+    rockMat.defines = { ...rockMat.defines, TB_NO_POINT_LIGHTS: '' };
+    rockMat.side = THREE.FrontSide;
+    w.ownMaterial(rockMat);
+
+    const roofMat = copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial);
+    roofMat.name = 'cistern-8-great-sea-roof';
+    roofMat.vertexColors = true;
+    roofMat.emissive = new THREE.Color('#203842');
+    roofMat.emissiveIntensity = 0.32;
+    roofMat.defines = { ...roofMat.defines, TB_NO_POINT_LIGHTS: '' };
+    roofMat.side = THREE.FrontSide;
+    w.ownMaterial(roofMat);
+
+    const bakeRock = (raw: THREE.BufferGeometry, tint = 1): THREE.BufferGeometry => {
+      const g = raw.index ? raw.toNonIndexed() : raw;
+      if (g !== raw) raw.dispose();
+      const pos = g.getAttribute('position');
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+        const aqua = py < waterY + 3.6 ? smoothstep(waterY + 3.6 - py, 0, 3.6) * 0.30 : 0;
+        const vein = 0.92 + 0.08 * Math.sin(px * 0.19 + pz * 0.17 + py * 0.33);
+        const base = (0.58 + smoothstep(py, floorY, ceilingY) * 0.16) * vein * tint;
+        cols[i * 3] = Math.max(0.32, base * 0.88 - aqua * 0.18);
+        cols[i * 3 + 1] = Math.min(1.08, base * 0.97 + aqua * 0.20);
+        cols[i * 3 + 2] = Math.min(1.20, base * 1.05 + aqua * 0.42);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      return g;
+    };
+
+    const geos: THREE.BufferGeometry[] = [];
+    const pushBox = (ax0: number, ax1: number, ay0: number, ay1: number, az0: number, az1: number, tint = 1): void => {
+      if (ax1 - ax0 < 0.02 || ay1 - ay0 < 0.02 || az1 - az0 < 0.02) return;
+      geos.push(bakeRock(new THREE.BoxGeometry(ax1 - ax0, ay1 - ay0, az1 - az0).translate(mid(ax0, ax1), mid(ay0, ay1), mid(az0, az1)), tint));
+    };
+
+    const rand = seededRandom(8808);
+    // Cavern bedrock floor & outer enclosing perimeter shell
+    pushBox(x0 - 2.2, x1 + 2.2, floorY - 1.6, floorY, z0 - 2.2, z1 + 2.2, 0.82);
+    pushBox(x0 - 2.2, x0, floorY, ceilingY + 0.6, z0 - 2.2, z1 + 2.2);
+    pushBox(x1, x1 + 2.2, floorY, ceilingY + 0.6, z0 - 2.2, z1 + 2.2);
+    pushBox(x0 - 2.2, x1 + 2.2, floorY, ceilingY + 0.6, z0 - 2.2, z0);
+    pushBox(x0 - 2.2, x1 + 2.2, floorY, ceilingY + 0.6, z1, z1 + 2.2);
+
+    // Sculpted rough-hewn limestone buttresses & vaulted crown shoulders along all 4 cavern walls.
+    for (let s = 0; s < 8; s++) {
+      const zA = lerp(z0 + 1.0, z1 - 1.0, s / 8);
+      const zB = lerp(z0 + 1.0, z1 - 1.0, (s + 1) / 8);
+      const dW = 1.2 + rand() * 1.9;
+      const dE = 1.2 + rand() * 1.9;
+      pushBox(x0, x0 + dW, floorY, ceilingY - 3.0 + rand() * 1.8, zA, zB - 0.15, 0.9 + rand() * 0.16);
+      pushBox(x0, x0 + dW + 2.1, ceilingY - 3.6, ceilingY + 0.4, zA, zB - 0.1, 0.95);
+      pushBox(x1 - dE, x1, floorY, ceilingY - 3.0 + rand() * 1.8, zA, zB - 0.15, 0.9 + rand() * 0.16);
+      pushBox(x1 - dE - 2.1, x1, ceilingY - 3.6, ceilingY + 0.4, zA, zB - 0.1, 0.95);
+    }
+    for (let s = 0; s < 8; s++) {
+      const xA = lerp(x0 + 1.0, x1 - 1.0, s / 8);
+      const xB = lerp(x0 + 1.0, x1 - 1.0, (s + 1) / 8);
+      const dN = 1.2 + rand() * 1.8;
+      const dS = 1.2 + rand() * 1.8;
+      pushBox(xA, xB - 0.15, floorY, ceilingY - 3.0 + rand() * 1.8, z0, z0 + dN, 0.9 + rand() * 0.16);
+      pushBox(xA, xB - 0.1, ceilingY - 3.6, ceilingY + 0.4, z0, z0 + dN + 2.1, 0.95);
+      pushBox(xA, xB - 0.15, floorY, ceilingY - 3.0 + rand() * 1.8, z1 - dS, z1, 0.9 + rand() * 0.16);
+      pushBox(xA, xB - 0.1, ceilingY - 3.6, ceilingY + 0.4, z1 - dS - 2.1, z1, 0.95);
+    }
+
+    // 6 irregular faceted native-rock support piers with flared bedrock plinths & corbelled capitals.
+    const buildRockPier = (px: number, pz: number, rBase: number, seed: number): void => {
+      const cyl = new THREE.CylinderGeometry(rBase * 0.94, rBase * 1.12, height, 11, 8, false);
+      const pos = cyl.getAttribute('position');
+      const p1 = (seed * 1.7) % (Math.PI * 2);
+      const p2 = (seed * 2.9) % (Math.PI * 2);
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const rr = Math.hypot(vx, vz);
+        if (rr < 0.001) continue;
+        const ang = Math.atan2(vz, vx);
+        const t = (vy + height * 0.5) / height; // 0 = floor, 1 = ceiling
+        let flare = 1.0;
+        if (t < 0.24) flare += 0.52 * ((1 - t / 0.24) ** 2);
+        else if (t > 0.72) flare += 0.66 * (((t - 0.72) / 0.28) ** 2);
+        const facet = 1 + 0.12 * Math.sin(ang * 3 + p1 + t * 2.4) + 0.07 * Math.cos(ang * 5 + p2 - t * 3.1);
+        const scale = flare * facet;
+        pos.setXYZ(i, vx * scale, vy, vz * scale);
+      }
+      cyl.computeVertexNormals();
+      cyl.translate(px, floorY + height * 0.5, pz);
+      geos.push(bakeRock(cyl, 1.04));
+    };
+    const pierLayout: readonly (readonly [number, number, number])[] = [
+      [x0 + 18, z0 + 23, 3.3], [midX - 0.5, z0 + 22, 3.6], [x1 - 18, z0 + 24, 3.2],
+      [x0 + 19, z1 - 22, 3.4], [midX + 1.0, z1 - 23, 3.5], [x1 - 19, z1 - 21, 3.2],
+    ];
+    pierLayout.forEach(([px, pz, r], idx) => buildRockPier(px, pz, r, idx + 11));
+
+    // Rock-cut inspection stairs descending along the north wall down to a damp stone landing just above waterY.
+    const steps = 16;
+    const stairStartX = x0 + 8;
+    const stairEndX = x1 - 20;
+    const stairTopY = ceilingY - 3.0;
+    const stairBotY = waterY + 0.45;
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps;
+      const t1 = (i + 1) / steps;
+      const sx0 = lerp(stairStartX, stairEndX, t0);
+      const sx1 = lerp(stairStartX, stairEndX, t1) + 0.08;
+      const sy = lerp(stairTopY, stairBotY, t0);
+      pushBox(sx0, sx1, floorY, sy, z0 + 2.0, z0 + 6.4, 1.06);
+      pushBox(sx0, sx1, sy, sy + 0.55, z0 + 6.0, z0 + 6.55, 0.96); // low stone edge curb
+    }
+    pushBox(stairEndX - 0.1, stairEndX + 7.5, floorY, stairBotY, z0 + 2.0, z0 + 7.2, 1.08);
+
+    // Plastered aqueduct inflow & outflow conduit stubs (strictly clear of Double <= -38 m & Triple >= 14 m Huldah!).
+    const addConduit = (fromX: number, toX: number, cz: number, cy: number): void => {
+      const len = Math.abs(toX - fromX);
+      const cx = mid(fromX, toX);
+      const outerR = 2.05;
+      const innerR = 1.35;
+      const ring = new THREE.Shape().absarc(0, 0, outerR, 0, Math.PI * 2, false);
+      ring.holes.push(new THREE.Path().absarc(0, 0, innerR, 0, Math.PI * 2, true));
+      geos.push(bakeRock(
+        new THREE.ExtrudeGeometry(ring, { depth: len, bevelEnabled: false, curveSegments: 12 })
+          .rotateY(Math.PI / 2)
+          .translate(cx - len * 0.5, cy, cz),
+        1.14,
+      ));
+      // Stone cradle shelf under the conduit
+      pushBox(Math.min(fromX, toX), Math.max(fromX, toX), cy - outerR - 0.8, cy - outerR + 0.25, cz - 2.3, cz + 2.3, 1.02);
+    };
+    // West inflow stub from Ein Eitam Lower Aqueduct (ends at xAmos = -64.3 -> -30.9 m, +7.1 m clear of Double Huldah)
+    addConduit(x0 - 6.0, x0 + 2.0, midZ - 10, waterY + 2.4);
+    // East outflow/link stub toward Bor HaGolah / Temple cisterns (ends at xAmos = 18.0 -> 8.6 m, +5.4 m clear of Triple Huldah)
+    addConduit(x1 - 2.0, x1 + 5.5, midZ - 14, waterY + 2.0);
+
+    // Rock-cut overhead draw-well shaft collar stub (north side)
+    const collar = new THREE.Shape().absarc(0, 0, 2.8, 0, Math.PI * 2, false);
+    collar.holes.push(new THREE.Path().absarc(0, 0, 1.85, 0, Math.PI * 2, true));
+    geos.push(bakeRock(
+      new THREE.ExtrudeGeometry(collar, { depth: 2.2, bevelEnabled: false, curveSegments: 12 })
+        .rotateX(-Math.PI / 2)
+        .translate(midX, ceilingY - 1.4, z0 + 13),
+      1.08,
+    ));
+
+    const mergedRock = mergeGeometries(geos, false)!;
+    for (const g of geos) g.dispose();
+    const rockMesh = new THREE.Mesh(mergedRock, rockMat);
+    rockMesh.name = 'cistern-8-great-sea-rock';
+    rockMesh.castShadow = false;
+    rockMesh.receiveShadow = false;
+    tagSource(rockMesh, 'cistern_8_great_sea');
+    w.solids.add(rockMesh);
+
+    // Deep calm subterranean water surface (FrontSide upward plane, TB_NO_POINT_LIGHTS)
+    const waterMat = createPropheticWaterMaterial({
+      mapping: 'world',
+      scale: [8.0, 8.0],
+      flow: [0.008, 0.004],
+      ripple: 0.05,
+      foam: 0,
+      clarity: 0.72,
+      deepColor: '#0c3b4a',
+      shallowColor: '#48a4b8',
+      doubleSide: false,
+      noPointLights: true,
+      floorColor: '#1b2c33',
+    });
+    w.ownMaterial(waterMat);
+    w.addUpdate(waterMat);
+    const waterMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6).rotateX(-Math.PI / 2).translate(midX, waterY, midZ),
+      waterMat,
+    );
+    waterMesh.name = 'cistern-8-great-sea-water';
+    waterMesh.castShadow = false;
+    tagSource(waterMesh, 'cistern_8_great_sea');
+    w.solids.add(waterMesh);
+
+    // Flat limestone cavern ceiling slab in w.roof() so Sanctuary Cutaway lifts it cleanly to reveal the full cavern & piers.
+    const roofSlab = bakeRock(
+      new THREE.BoxGeometry(x1 - x0 + 3.2, 1.6, z1 - z0 + 3.2).translate(midX, ceilingY + 0.8, midZ),
+      0.86,
+    );
+    w.roof((rk) => {
+      rk.about('cistern_8_great_sea', () => {
+        rk.add(roofMat, roofSlab);
+      });
+    });
+  });
+}
+
 /** Where Beis HaMoked stands: half within the Azarah and half outside, at the westernmost of the northern gates. */
 const MOKED = { x: -80, x0: -92, x1: -68, outer: 79.4, inner: 57 } as const;
 
@@ -13516,6 +14108,9 @@ function buildSheni(store: Store): BuiltEra {
     w.about('warrens_gate', () => warrensGate(w));
     w.about('western_stone_tunnel', () => westernStoneMasterCourse(w));
     w.about('trumpeting_place_stone', () => beisHaTekiah(w));
+    w.about('eastern_wall_straight_joint', () => easternWallStraightJoint(w));
+    w.about('se_herodian_vaults_stables', () => seHerodianVaults(w));
+    w.about('cistern_8_great_sea', () => cistern8GreatSea(w));
     w.about('sheni_tadi_gate', () => tadiGate(w, workOfHerod(m), {
       at: [HERODIAN_AMOS.tadi[0], 0, HERODIAN_AMOS.tadi[1]],
       yaw: HERODIAN_WALLS_AMOS.northYaw + Math.PI,

@@ -603,6 +603,15 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
   trumpeting_place_stone: badge('reconstruction',
     'Archaeological context: inscribed corner stone recovered below the southwest pinnacle; the broken final word is disputed between readings.',
     'הקשר ארכאולוגי: אבן כתובת שנמצאה מתחת לפינה הדרום־מערבית. המילה האחרונה הקטועה שנויה במחלוקת בין חוקרים.'),
+  eastern_wall_straight_joint: badge('reconstruction',
+    'Archaeological context: sharp vertical masonry seam (“the Straight Joint”) and subtle alignment bend ~32 m north of the SE corner where Herodian drafted masonry abuts earlier pre-Herodian courses. Does not override Torah or Chazal.',
+    'הקשר ארכאולוגי: תפר בנייה אנכי חד וכיפוף עדין כ־32 מטרים מצפון לפינה הדרומית־מזרחית, במקום שבו הבנייה ההרודיאנית פוגשת נדבכים קדומים יותר. אינו מכריע כנגד התורה וחז״ל.'),
+  se_herodian_vaults_stables: badge('reconstruction',
+    'Archaeological context: ~5,000 m² subterranean pier-and-vault substructure (12 aisles, ~88 piers, ~9 m vault height) beneath the SE corner; the sealed exterior Single Gate is post-Herodian/medieval. Complements halachic kipin al gabei kipin without overriding Torah or Chazal.',
+    'הקשר ארכאולוגי: מערכת קמרונות תת־קרקעית בשטח כ־5,000 מ״ר (12 מעברים, כ־88 אומנות, גובה קמרון כ־9 מ׳) מתחת לפינה הדרומית־מזרחית; השער היחיד החתום בחוץ מאוחר להורדוס ומימי הביניים. משלים את דין הכיפין על גבי כיפין ואינו מכריע כנגד התורה וחז״ל.'),
+  cistern_8_great_sea: badge('reconstruction',
+    'Archaeological context: ~10,000–12,000 m³ rock-cut bedrock cistern with native-rock support piers surveyed beneath the southern platform by Wilson and Warren (PEF, 19th c.), fed historically by the Lower Aqueduct. Does not override Torah or Chazal.',
+    'הקשר ארכאולוגי: בור מים חצוב בסלע בנפח כ־10,000–12,000 מ״ק עם עמודי תמך מסלע האם שנסקר מתחת לרחבה הדרומית בידי וילסון ווורן במאה ה־19, וניזון היסטורית מאמת המים התחתונה. אינו מכריע כנגד התורה וחז״ל.'),
 
   // Har HaBayis everyday-life stations (src/data/harHabayisLife.ts)
   har_hakafah_pilgrims: badge('explicit',
