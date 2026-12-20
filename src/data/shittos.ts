@@ -82,6 +82,7 @@ interface PresetText {
 
 export interface ShittahPreset {
   id: ShittahPresetId
+  readonly parent?: ShittahPresetId
   options: ShittahOptions
   en: PresetText
   he: PresetText
@@ -107,6 +108,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'rambam_rebbe',
+    parent: 'rambam_yechezkel',
     options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', evenHashtiyah: 'rambam_west', taimPlan: 'rambam_nested', lionFootprint: 'rambam_taper' },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
@@ -150,6 +152,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'tosefos_yom_tov',
+    parent: 'rashi_middos',
     options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', paroches: 'offset', devirCeiling: 'amos_40' },
     en: {
       name: 'Tosefos Yom Tov · Middos',
@@ -165,6 +168,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     // The id is kept so that old links still open this preset. It is a study comparison and is not attributed to any authority.
     id: 'gra_chazon_ish',
+    parent: 'rambam_yechezkel',
     options: { ...DEFAULT_SHITTAH, harHaBayisScale: 'kanim_500' },
     en: {
       name: 'Study of measures · reeds and amos',
@@ -179,6 +183,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'radak',
+    parent: 'rashi_middos',
     options: {
       ...DEFAULT_SHITTAH, keveshDirection: 'east', incenseAltar: 'yechezkel_2x2x3',
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
@@ -196,6 +201,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'metzudos',
+    parent: 'rashi_middos',
     options: { ...DEFAULT_SHITTAH, altarYesod: 'all_round', ritzpah: 'on_columns', harHaBayisScale: 'kanim_500', westernBuilding: 'open_yard' },
     en: {
       name: 'Metzudos',
@@ -210,6 +216,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   },
   {
     id: 'malbim',
+    parent: 'rashi_middos',
     options: { ...DEFAULT_SHITTAH, incenseAltar: 'yechezkel_2x2x3', harHaBayisScale: 'kanim_500', paroches: 'offset', westernBuilding: 'open_yard' },
     en: {
       name: 'Malbim',
@@ -240,6 +247,12 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
   },
 ]
+
+export const PRIMARY_SHITTAH_PRESETS: readonly ShittahPreset[] = SHITTAH_PRESETS.filter((p) => !p.parent)
+
+export function subShittahPresetsOf(parentId: ShittahPresetId): readonly ShittahPreset[] {
+  return SHITTAH_PRESETS.filter((p) => p.parent === parentId)
+}
 
 export interface ChoiceText {
   label: string

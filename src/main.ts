@@ -88,7 +88,7 @@ import {
   localizeEraName,
 } from './data/i18n';
 import type { Lang } from './data/i18n';
-import type { FeaturedStoryPromo, LiveMikdashMoment } from './data/liveSchedule';
+import type { FeaturedStoryPromo, LiveMikdashMoment, LiveTimeZone } from './data/liveSchedule';
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import type { AmbientAvodahSlotId } from './data/avodahSchedule';
 import type { LivingCast } from './builders/livingAvodah';
@@ -148,7 +148,7 @@ export interface TempleAppApi {
   /** Hold an exact camera. World metres (1 amah = 0.48 m), +X east, -Z north, +Y up. */
   setCamera(pos: [number, number, number], target: [number, number, number], fov?: number): void;
   setLighting(preset: TimeOfDay): void;
-  /** Set the sky and the Avodah that stands at its post to any hour of the solar clock of Jerusalem, `[0, 24)`. */
+  /** Set the sky and the Avodah that stands at its post to any hour of the solar clock, `[0, 24)`. */
   setSolarHour(hour: number): void;
   /** The hour, its window of the Avodah, whether a tale shows every station, and which stations stand now (Third model and the era in view). */
   /** `ambientAvodahSlot`: the living cast of free roam that is in the courts now, or null. `ambientActors`: how many men it has. */
@@ -255,15 +255,19 @@ const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !
   && params.get('walk') !== '1' && !['event', 'seq', 'lighting', 'hour', 'today', 'at'].some((name) => params.has(name)));
 
 /** The time that counts as the present. With `liveDate` the clock starts there when the page opens. */
-/** The hour of the clock in Jerusalem, `[0, 24)`, at that moment. */
-const jerusalemHour = (date: Date): number => {
-  try {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
-    const [h, m] = ['hour', 'minute'].map((type) => Number(parts.find((part) => part.type === type)?.value ?? 0));
-    return normalizeSolarHour(h! + m! / 60);
-  } catch {
-    return normalizeSolarHour(date.getHours() + date.getMinutes() / 60);
+const liveTimeZone: LiveTimeZone = params.get('tz')?.toLowerCase() === 'jerusalem' ? 'Asia/Jerusalem' : 'local';
+/** The hour of the live clock, `[0, 24)`: local browser time by default, or Jerusalem time when `?tz=jerusalem`. */
+const liveClockHour = (date: Date, useJerusalem = liveTimeZone === 'Asia/Jerusalem'): number => {
+  if (useJerusalem) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+      const [h, m] = ['hour', 'minute'].map((type) => Number(parts.find((part) => part.type === type)?.value ?? 0));
+      return normalizeSolarHour(h! + m! / 60);
+    } catch {
+      // Fall through to local browser time if Intl timezone data is unavailable.
+    }
   }
+  return normalizeSolarHour(date.getHours() + date.getMinutes() / 60);
 };
 const liveNow = (() => {
   const raw = (params.get('liveDate') ?? params.get('now') ?? '').trim();
@@ -638,7 +642,7 @@ function initLoaderPicker(): void {
   renderLoaderOptions();
   void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
     if (document.body.classList.contains('is-ready')) return;
-    const promo = featuredStoryForDate(gregorianToHebrew(liveNow()));
+    const promo = featuredStoryForDate(gregorianToHebrew(liveNow(), true, liveTimeZone));
     if (!promo) return;
     loaderFeaturedPromo = promo;
     renderLoaderOptions();
@@ -1145,7 +1149,7 @@ async function boot(): Promise<Temple> {
   let moment: LiveMikdashMoment | null = null;
   const loadSchedule = async (): Promise<LiveMikdashMoment> => {
     schedule ??= await import('./data/liveSchedule');
-    return (moment = schedule.getLiveMikdashMoment(liveNow()));
+    return (moment = schedule.getLiveMikdashMoment(liveNow(), { timeZone: liveTimeZone }));
   };
   const guideOf = (live: LiveMikdashMoment): GuideId => (live.kind === 'event' ? live.eventId : live.sequenceId);
   const asked = startLive ? '' : params.get('seq') ?? '';
@@ -1552,7 +1556,7 @@ async function boot(): Promise<Temple> {
   const openAvodah = (): SequenceId | null => (sequence && !isFestival(sequence.id) ? sequence.id : null);
   /** True from the moment the viewer is shown the present hour until they choose anything else. */
   let following = false;
-  /** While the present hour is followed, the slider shows the hour in Jerusalem and the sky goes with it. */
+  /** While the present hour is followed, the slider shows the current live hour and the sky goes with it. */
   let liveHourOn = false;
 
   // Camera, HUD and share links change synchronously. A first import applies
@@ -1729,6 +1733,7 @@ async function boot(): Promise<Temple> {
   let life: HarHabayisLifeController | undefined;
   const liveSunsetHour = (): number | undefined => {
     if (!schedule) return undefined;
+    if (liveTimeZone === 'local') return 18.0;
     const wall = schedule.jerusalemWallParts(liveNow());
     return schedule.jerusalemSunMinutes(wall.year, wall.month, wall.day).sunset / 60;
   };
@@ -1736,7 +1741,7 @@ async function boot(): Promise<Temple> {
     if (!schedule) return false;
     const active = following || liveHourOn || params.has('liveDate') || params.has('now');
     if (!active) return false;
-    const hd = moment ? moment.hebrewDate : schedule.gregorianToHebrew(liveNow());
+    const hd = moment ? moment.hebrewDate : schedule.gregorianToHebrew(liveNow(), true, liveTimeZone);
     return Boolean(schedule.isHolyDay(hd));
   };
   const lifeAllowed = (): boolean => showPeople && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
@@ -2451,7 +2456,7 @@ async function boot(): Promise<Temple> {
     } else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
     if (!preserveTime) {
       film.setLighting(following ? moment!.lighting : sceneState.lighting);
-      // While the present hour is followed, its hour in Jerusalem is the light, not the preset of the stage.
+      // While the present hour is followed, the current live hour is the light, not the preset of the stage.
       if (following && liveHourOn) tickLiveHour();
     }
     sequence = { id, stage, playing, seconds: 0, lighting, hour };
@@ -3562,7 +3567,7 @@ async function boot(): Promise<Temple> {
       pending.add(task);
       return;
     }
-    moment = schedule.getLiveMikdashMoment(liveNow());
+    moment = schedule.getLiveMikdashMoment(liveNow(), { timeZone: liveTimeZone });
     following = true;
     startSequence(guideOf(moment), moment.stageId, false);
     if (following) {
@@ -3571,10 +3576,10 @@ async function boot(): Promise<Temple> {
     }
   };
 
-  /** The sky shows the hour in Jerusalem while the present hour is followed. */
+  /** The sky shows the live clock hour (local browser time by default, or Jerusalem with `?tz=jerusalem`) while the present hour is followed. */
   function tickLiveHour(): void {
     if (!following || !liveHourOn) return;
-    const hour = jerusalemHour(liveNow());
+    const hour = liveClockHour(liveNow());
     const chosen = film.manualSolarHour;
     if (chosen === null || Math.abs(chosen - hour) > 1e-3) film.setSolarHour(hour);
   }
@@ -3586,7 +3591,7 @@ async function boot(): Promise<Temple> {
   const followClock = (): void => {
     if (!schedule || !moment || film.flying || pending.size) return;
     tickLiveHour();
-    const next = schedule.getLiveMikdashMoment(liveNow());
+    const next = schedule.getLiveMikdashMoment(liveNow(), { timeZone: liveTimeZone });
     const moved = guideOf(next) !== guideOf(moment) || next.stageId !== moment.stageId;
     const lighter = next.lighting !== moment.lighting;
     const renamed = next.title.en !== moment.title.en || next.hebrewDate.formatted.en !== moment.hebrewDate.formatted.en;
@@ -3953,7 +3958,13 @@ async function boot(): Promise<Temple> {
       return;
     }
     try {
-      const cast = livingAvodah.buildDailyAvodahCast(wanted.slot, livingAvodah.avodahAnchorsFor(era, wanted.eastKevesh), materials, wanted.holyDay);
+      const cast = livingAvodah.buildDailyAvodahCast(
+        wanted.slot,
+        livingAvodah.avodahAnchorsFor(era, wanted.eastKevesh),
+        materials,
+        wanted.holyDay,
+        wanted.slot === 'daily_night_watch' ? livingAvodah.isPreDawnNow(liveNow(), liveTimeZone) : true,
+      );
       ambientRoot.add(cast.group);
       cast.update(film.elapsed);
       cast.group.updateMatrixWorld(true);

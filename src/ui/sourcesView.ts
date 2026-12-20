@@ -32,8 +32,8 @@ import { SEQUENCE_IDS, getEraKohenGadolSpotAmos } from '../data/sequencesMeta';
 import type { SequenceLibrary } from '../data/sequencesMeta';
 import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
-import { SHITTAH_CONTROLS, SHITTAH_PRESETS, SHITTAH_ZONES } from '../data/shittos';
-import type { ShittahOptions, ShittahPresetId } from '../data/shittos';
+import { PRIMARY_SHITTAH_PRESETS, SHITTAH_CONTROLS, SHITTAH_ZONES, subShittahPresetsOf } from '../data/shittos';
+import type { ShittahOptions } from '../data/shittos';
 import { formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { SOURCE_ADDENDA, SOURCE_LIBRARY, SOURCE_MAP, TORAH_SOURCE_CATEGORIES, isArchaeologySource } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
@@ -861,38 +861,53 @@ function disputeCard(control: (typeof SHITTAH_CONTROLS)[number], lang: Lang, els
   </section>`;
 }
 
-const PRESET_GROUPS: readonly { readonly key: string; readonly ids: readonly ShittahPresetId[] }[] = [
-  { key: 'shittahPresetPrimary', ids: ['rambam_yechezkel', 'rambam_rebbe', 'rashi_middos', 'tosefos_yom_tov', 'ramchal_mishkanei_elyon'] },
-  { key: 'shittahPresetCommentators', ids: ['radak', 'metzudos', 'malbim'] },
-  { key: 'shittahPresetComparisons', ids: ['gra_chazon_ish'] },
-];
+const SUB_SHITTAH_LABEL: Readonly<Record<Lang, string>> = {
+  en: 'Sub-opinions',
+  he: 'שיטות משנה',
+  fr: 'Sous-opinions',
+  ru: 'Подомнения',
+  es: 'Sub-opiniones',
+};
 
-/** The presets, grouped cleanly by role. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
-export const shittosPanel = (lang: Lang): string => `
+/** The presets, structured as a 2-level primary/sub-shittah tree. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
+export const shittosPanel = (lang: Lang): string => {
+  const subLabel = escapeHtml(SUB_SHITTAH_LABEL[lang]);
+  return `
   <header class="panel-head">
     <h3>${t(lang, 'shittosTitle')}</h3>
     <p>${t(lang, 'shittosNote')}</p>
   </header>
   <h4>${t(lang, 'presets')} <span class="panel-custom" data-ref="shittahCustom" hidden>${t(lang, 'custom')}</span></h4>
-  ${PRESET_GROUPS.map(({ key, ids }) => {
-    const items = SHITTAH_PRESETS.filter((p) => ids.includes(p.id));
-    if (!items.length) return '';
+  ${PRIMARY_SHITTAH_PRESETS.map((root) => {
+    const rootText = localizeShittahPreset(lang, root);
+    const children = subShittahPresetsOf(root.id);
     return `
-  <div class="shittah-preset-group">
-    <p class="shittah-preset-label">${escapeHtml(t(lang, key))}</p>
-    <div class="choice-list">${items.map((preset) => {
-      const text = localizeShittahPreset(lang, preset);
-      return `
-      <button type="button" class="choice" data-preset="${preset.id}" aria-pressed="false">
-        <strong>${say(lang, text.name)}</strong>
-        <span>${say(lang, text.summary)}</span>
-        <cite>${text.citations.map((c) => say(lang, c)).join(' · ')}</cite>
-      </button>`;
-    }).join('')}
-    </div>
+  <div class="shittah-preset-tree" data-root-preset="${root.id}">
+    <button type="button" class="choice choice-primary" data-preset="${root.id}" aria-pressed="false">
+      <strong>${say(lang, rootText.name)}</strong>
+      <span>${say(lang, rootText.summary)}</span>
+      <cite>${rootText.citations.map((c) => say(lang, c)).join(' · ')}</cite>
+    </button>${children.length ? `
+    <details class="shittah-sub-group" open>
+      <summary>
+        <span class="shittah-sub-label">${subLabel}</span>
+        <span class="shittah-zone-count shittah-sub-count" dir="ltr">${children.length}</span>
+      </summary>
+      <div class="shittah-sub-list" role="group" aria-label="${subLabel}">${children.map((child) => {
+        const childText = localizeShittahPreset(lang, child);
+        return `
+        <button type="button" class="choice choice-sub" data-preset="${child.id}" data-parent-preset="${root.id}" aria-pressed="false">
+          <strong>${say(lang, childText.name)}</strong>
+          <span>${say(lang, childText.summary)}</span>
+          <cite>${childText.citations.map((c) => say(lang, c)).join(' · ')}</cite>
+        </button>`;
+      }).join('')}
+      </div>
+    </details>` : ''}
   </div>`;
   }).join('')}
   <div data-ref="shittahGroups"></div>`;
+};
 
 /** The controls that change the era in view grouped into collapsible architectural zones, and below them, folded away, those of the other eras grouped by zone. The choice itself is marked by hud.ts, with aria-pressed. */
 export function shittosGroups(lang: Lang, era: TempleEraId, othersOpen: boolean): string {

@@ -21,7 +21,7 @@ import { GLSL_NOISE } from '../materials/shaders';
 import { AMAH, MENORAH, MIZBEACH_HAZAHAV, MIZBEACH_HAOLAH, KEVESH, KIYOR } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, isHolyDayNow } from '../data/sequences';
-import { jerusalemWallParts } from '../data/liveSchedule';
+import { jerusalemWallParts, type LiveTimeZone } from '../data/liveSchedule';
 import { Course, MAN, Sculpt, place, plainFoot, plainHand, plainHead, plainSheet, plainSleeve, play, randomFrom, spline, toeLift, treadAt } from './kohanim';
 import type { PlainHand, Track } from './kohanim';
 import type { TempleEraId } from '../data/eras';
@@ -3194,9 +3194,11 @@ function gather(name: string, specs: readonly LivingActorSpec[], materials: Mate
  */
 const HOLY_DAY_GUARDED_SLOTS = new Set<AmbientAvodahSlotId>(['daily_night_watch', 'daily_evening_neilah', 'daily_midday_korbanos']);
 
-export function isPreDawnNow(now: Date = new Date()): boolean {
-  const { minuteOfDay } = jerusalemWallParts(now);
-  return minuteOfDay >= 225 && minuteOfDay <= 269; // 03:45–04:29 Asia/Jerusalem
+export function isPreDawnNow(now: Date = new Date(), timeZone: LiveTimeZone = 'Asia/Jerusalem'): boolean {
+  const minuteOfDay = timeZone === 'local'
+    ? now.getHours() * 60 + now.getMinutes()
+    : jerusalemWallParts(now).minuteOfDay;
+  return minuteOfDay >= 225 && minuteOfDay <= 269; // 03:45–04:29
 }
 
 export function buildDailyAvodahCast(
@@ -3204,7 +3206,7 @@ export function buildDailyAvodahCast(
   anchors: AvodahAnchors,
   materials: MaterialLibrary,
   shabbos = HOLY_DAY_GUARDED_SLOTS.has(stageId) && isHolyDayNow(),
-  preDawn = stageId === 'daily_night_watch' ? isPreDawnNow() : true,
+  preDawn = stageId === 'daily_night_watch' ? isPreDawnNow(new Date(), 'local') : true,
 ): LivingCast {
   const cast = gather(`living: ${stageId}`, CASTS[stageId](anchors, shabbos, preDawn), materials);
   const fx = dailyEffect(stageId, anchors);

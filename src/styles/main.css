@@ -1166,16 +1166,86 @@ body.deterministic.is-ready #loader { display: none; }
 .shittos-others .src-sub-label { color: var(--hud-gold); }
 .shittos-others-body { padding: 0 12px 14px; }
 
-.shittah-preset-group { margin-top: 10px; }
-.shittah-preset-group + .shittah-preset-group { margin-top: 14px; }
-.shittah-preset-label {
-  margin-bottom: 6px;
+.shittah-preset-tree {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 12px;
+}
+.shittah-preset-tree + .shittah-preset-tree { margin-top: 16px; }
+.choice-primary {
+  min-width: 0;
+  border-inline-start: 3px solid rgba(212, 175, 55, 0.62);
+  border-radius: 4px;
+}
+.choice-primary[aria-pressed='true'] { border-inline-start-color: var(--hud-gold); }
+.shittah-sub-group {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: 14px;
+  padding-inline-start: 14px;
+  padding-top: 6px;
+  border-inline-start: 2px solid rgba(212, 175, 95, 0.36);
+}
+.shittah-sub-group > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background 0.16s ease;
+}
+.shittah-sub-group > summary::-webkit-details-marker { display: none; }
+.shittah-sub-group > summary:hover { background: rgba(212, 175, 55, 0.08); }
+.shittah-sub-group > summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-inline-end: 1.5px solid rgba(212, 175, 95, 0.78);
+  border-bottom: 1.5px solid rgba(212, 175, 95, 0.78);
+  transform: rotate(-45deg);
+  transition: transform 0.16s ease;
+}
+[dir='rtl'] .shittah-sub-group > summary::before { transform: rotate(45deg); }
+.shittah-sub-group[open] > summary::before { transform: rotate(45deg); }
+[dir='rtl'] .shittah-sub-group[open] > summary::before { transform: rotate(-45deg); }
+.shittah-sub-label {
   font: 500 0.72rem/1.3 var(--font-ui);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--hud-dim);
 }
-.hud:lang(he) .shittah-preset-label { font-size: 0.86rem; letter-spacing: 0; text-transform: none; }
+.hud:lang(he) .shittah-sub-label { font-size: 0.86rem; letter-spacing: 0; text-transform: none; }
+.shittah-sub-count { min-width: 20px; padding: 1px 6px; font-size: 0.68rem; line-height: 1.35; }
+.shittah-sub-list { display: grid; gap: 7px; min-width: 0; max-width: 100%; margin-top: 6px; }
+.choice-sub {
+  position: relative;
+  min-width: 0;
+  padding: 8px 11px;
+  border-color: rgba(212, 175, 95, 0.22);
+  background: rgba(243, 234, 214, 0.024);
+}
+.choice-sub::before {
+  content: '';
+  position: absolute;
+  top: 18px;
+  inset-inline-start: -15px;
+  width: 14px;
+  height: 1px;
+  background: rgba(212, 175, 95, 0.36);
+  pointer-events: none;
+}
+.choice-sub[aria-pressed='true']::before { background: var(--hud-gold); }
+.choice-sub strong { font-size: 0.8rem; }
+.hud:lang(he) .choice-sub strong { font-size: 0.98rem; }
+.choice-sub span { font-size: 0.92rem; line-height: 1.3; }
+.choice-sub cite { font-size: 0.82rem; }
 
 .shittos-here-head { flex-wrap: wrap; gap: 8px; }
 .shittos-here-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -2139,6 +2209,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .src-expand { min-height: 44px; padding: 6px 10px; }
   .hud [data-shittah-reset], .hud [data-shittah-expand-all], .hud [data-shittah-view] { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding-inline: 10px; }
   .hud .shittah-zone > summary { min-height: 44px; }
+  .hud .shittah-sub-group > summary, .hud .choice-primary, .hud .choice-sub { min-height: 44px; }
   .hud .hud-button-gold { min-height: 44px; padding: 6px 12px; }
   .hud .dispute .hud-button { min-height: 44px; padding: 6px 12px; }
   .hud .era-widen { display: none; }
@@ -2301,6 +2372,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-drawer > header .hud-icon { min-width: 36px; min-height: 36px; }
   .hud .dispute .hud-button { min-height: 36px; padding: 4px 10px; }
   .hud .shittah-zone > summary { min-height: 36px; padding: 6px 10px; }
+  .hud .shittah-sub-group > summary, .hud .choice-primary, .hud .choice-sub { min-height: 36px; }
   .hud [data-shittah-reset], .hud [data-shittah-expand-all], .hud [data-shittah-view] { min-height: 36px; padding-inline: 10px; }
   .hud .today-card button { min-height: 36px; }
   .hud .hud-drawer :is(.src-detail, .src-tour, .src-catalog, .src-panel) {
