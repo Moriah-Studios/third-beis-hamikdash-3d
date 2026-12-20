@@ -223,8 +223,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Yoma 37a, 39a', he: 'יומא ל״ז ע״א, ל״ט ע״א' },
         sourceId: 'kalpi_goralos',
         glide: [
-          { t: 0, pos: [18, 20.5, -22], target: [6, 18.5, -15], fov: 48 },
-          { t: 10, pos: [15, 19.5, -9], target: [5.5, 18.8, -15], fov: 46 },
+          { t: 0, pos: [3.2, 20.2, -26.5], target: [6.5, 18.0, -15.0], fov: 46 },
+          { t: 10, pos: [1.8, 19.6, -27.5], target: [6.5, 18.0, -15.0], fov: 46 },
         ],
       },
       {
@@ -303,8 +303,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:3', he: 'משנה ביכורים ג׳, ג׳' },
         sourceId: 'herodian_retaining_enclosure',
         glide: [
-          { t: 0, pos: [-84, -73.5, 590], target: [-99, -82.5, 558], fov: 50 },
-          { t: 10, pos: [-83, -71.5, 574], target: [-99, -79.5, 542], fov: 50 },
+          { t: 0, pos: [-84, -77, 540], target: [-98, -94.0, 566], fov: 50 },
+          { t: 10, pos: [-85, -77, 536], target: [-98, -93.5, 560], fov: 50 },
         ],
       },
       {
@@ -384,9 +384,9 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Makkos 24b · Michah 3:12', he: 'מכות כ״ד ע״ב · מיכה ג׳, י״ב' },
         sourceId: 'sheni_empty_devir',
         glide: [
-          { t: 0, pos: [-92, 25, 15], target: [-105, 0.6, -1], fov: 30 },
-          { t: 5.5, pos: [-82, 25, 26], target: [-93, 0.8, 1], fov: 40 },
-          { t: 12, pos: [-66, 25, 32], target: [-82, 1.5, 3], fov: 46 },
+          { t: 0, pos: [-47, 8.5, 28], target: [-82, 1.8, 1.0], fov: 54 },
+          { t: 5.5, pos: [-51, 7.5, 23], target: [-83, 1.5, 1.0], fov: 52 },
+          { t: 12, pos: [-54, 7.0, 20], target: [-76, 1.8, 1.0], fov: 52 },
         ],
       },
       {

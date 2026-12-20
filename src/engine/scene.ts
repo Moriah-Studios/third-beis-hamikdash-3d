@@ -500,8 +500,25 @@ function createSkyUniforms(): SkyUniforms {
   };
 }
 
+export interface HorizonUniforms {
+  uGlowDirection: { value: THREE.Vector3 };
+  uHorizonSun: { value: THREE.Color };
+  uHorizonAnti: { value: THREE.Color };
+}
+
+const SHARED_HORIZON_UNIFORMS: HorizonUniforms = {
+  uGlowDirection: { value: new THREE.Vector3(1, 0, 0) },
+  uHorizonSun: { value: new THREE.Color(1.0, 0.85, 0.65) },
+  uHorizonAnti: { value: new THREE.Color(0.68, 0.78, 0.92) },
+};
+
+/** Live sky horizon uniforms shared with distant city shaders for exact terrain/sky fog parity. */
+export function getSharedHorizonUniforms(): HorizonUniforms {
+  return SHARED_HORIZON_UNIFORMS;
+}
+
 /** Horizon colour. Sky and distance haze share it, so hills fade into the sky without a line. */
-const GLSL_HORIZON = /* glsl */ `
+export const GLSL_HORIZON = /* glsl */ `
 uniform vec3 uGlowDirection;
 uniform vec3 uHorizonSun;
 uniform vec3 uHorizonAnti;
@@ -1293,6 +1310,12 @@ uniform vec4 uAerialWideRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}
             texture2D(uAerialNear, clamp(tbUvNear, 0.0, 1.0)).rgb,
             tbNearMask
           );
+          // Gently lift crushed dark shadows on distant aerial ridges so tall horizon buildings don't read as floating cutouts.
+          float tbFarDist = length(tbP - vec2(-59.52, 0.0));
+          float tbFarMask = smoothstep(1400.0, 2900.0, tbFarDist);
+          float tbAerialLuma = dot(tbAerial, vec3(0.2126, 0.7152, 0.0722));
+          float tbAerialCrush = (1.0 - smoothstep(0.05, 0.22, tbAerialLuma)) * tbFarMask;
+          tbAerial = mix(tbAerial, max(tbAerial * 1.38, vec3(0.20, 0.19, 0.17)), tbAerialCrush * 0.42);
           diffuseColor.rgb = mix(diffuseColor.rgb, tbAerial, uAerialBlend * tbWideMask * (1.0 - 0.12 * tbBare));
         }
         // Close-up tri-planar limestone/earth micro-detail (0 extra draws, 0 extra VRAM, fades cleanly past 180 m).
@@ -3304,6 +3327,9 @@ export class TempleEngine {
     u.uMiddle.value.setRGB(...p.middle);
     u.uHorizonSun.value.setRGB(...p.horizonSun);
     u.uHorizonAnti.value.setRGB(...p.horizonAnti);
+    SHARED_HORIZON_UNIFORMS.uGlowDirection.value.copy(u.uGlowDirection.value);
+    SHARED_HORIZON_UNIFORMS.uHorizonSun.value.copy(u.uHorizonSun.value);
+    SHARED_HORIZON_UNIFORMS.uHorizonAnti.value.copy(u.uHorizonAnti.value);
     u.uGlow.value.setRGB(...p.glow);
     u.uCloudLit.value.setRGB(...p.cloudLit);
     u.uCloudShade.value.setRGB(...p.cloudShade);

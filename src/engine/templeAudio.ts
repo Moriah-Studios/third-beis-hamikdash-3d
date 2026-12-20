@@ -141,7 +141,7 @@ let ophelBasins: Vec3[] | undefined
 function mikvaos(): Vec3[] {
   const { doubleGate, tripleGate } = HERODIAN_AMOS
   return ophelBasins ??= [
-    ophelBasin(doubleGate, -34, 48, 6.2, 9.2),
+    ophelBasin(doubleGate, -38, 48, 6.2, 9.2),
     ophelBasin(doubleGate, -10, 49, 6.6, 9.6),
     ophelBasin(doubleGate, 18, 48, 6.2, 9.2),
     ophelBasin(doubleGate, 84, 49, 7.2, 10.4),

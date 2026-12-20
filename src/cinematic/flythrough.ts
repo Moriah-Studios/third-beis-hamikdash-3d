@@ -2473,7 +2473,8 @@ const EAST_GATE: Readonly<Record<TempleEraId, Vec3>> = {
   bayis_sheni_ezra: [200, 0.04, 0],
   // Facing the east entrance through the Soreg.
   bayis_sheni: [212, 0, 0],
-  bayis_shlishi: [264, LEVELS.approach, 0],
+  // Inside the open Outer East Gate threshold looking west toward the Sanctuary.
+  bayis_shlishi: [248, 0, 0],
 };
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -3334,12 +3335,15 @@ export class CinematicFlythrough {
       return true;
     }
     if (!this.canWalk) return false;
+    const wasFilm = this.currentMode !== 'explore';
     this.setMode('explore');
     const { x, y, z } = this.engine.camera.position;
-    const px = this.ground.amosX(x), pz = z / this.amahMeters;
-    const away = this.amahMeters === BASE_AMAH_METERS
+    const px = this.ground.amosX(x), py = y / this.amahMeters, pz = z / this.amahMeters;
+    const outOfBounds = this.amahMeters === BASE_AMAH_METERS
       ? Math.abs(x) / AMAH > OUTER_WALK - 40 || z / AMAH < -(OUTER_WALK - 40) || z / AMAH > OUTER_WALK_SOUTH - 40
       : Math.abs(px) > OUTER_WALK - 40 || pz < -(OUTER_WALK - 40) || pz > OUTER_WALK_SOUTH - 40;
+    const outsideMountFromFilm = this.era === 'bayis_shlishi' && (Math.abs(px) > 250 || Math.abs(pz) > 250) && (wasFilm || py > 35);
+    const away = outOfBounds || outsideMountFromFilm;
     const from: Vec3 = away ? EAST_GATE[this.era] : [px, 0, pz];
     const forward = this.engine.camera.getWorldDirection(new THREE.Vector3());
     if (away || Math.hypot(forward.x, forward.z) < 0.05) forward.set(-1, 0, 0);

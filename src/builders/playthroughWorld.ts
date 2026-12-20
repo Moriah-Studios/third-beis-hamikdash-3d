@@ -124,6 +124,7 @@ interface WorldMats {
   incensePlume: THREE.MeshBasicMaterial;
   incensePlumeTex: THREE.Texture | null;
   particleDot: THREE.MeshBasicMaterial;
+  dropletTex: THREE.Texture | null;
   waveRing: THREE.MeshBasicMaterial;
   invisibleHit: THREE.MeshBasicMaterial;
   humanBank: HumanAssetBank;
@@ -152,6 +153,30 @@ function createIncensePlumeTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
+/** Seamless vertical sheen gradient for instanced droplets/sparkles (zero UV seam around equator). */
+function createWaterDropletTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const w = 16;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.12)');
+  grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.96)');
+  grad.addColorStop(0.55, 'rgba(232, 246, 255, 0.82)');
+  grad.addColorStop(0.85, 'rgba(210, 238, 255, 0.48)');
+  grad.addColorStop(1.0, 'rgba(195, 232, 255, 0.08)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createMaterials(): WorldMats {
   const all: THREE.Material[] = [];
   const track = <T extends THREE.Material>(m: T): T => { all.push(m); return m; };
@@ -165,6 +190,7 @@ function createMaterials(): WorldMats {
     return track(m);
   };
   const incensePlumeTex = createIncensePlumeTexture();
+  const dropletTex = createWaterDropletTexture();
 
   return {
     eyeDark: track(new THREE.MeshBasicMaterial({ color: 0x1a130e })),
@@ -214,7 +240,14 @@ function createMaterials(): WorldMats {
       depthWrite: false,
     })),
     incensePlumeTex,
-    particleDot: track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, depthWrite: false })),
+    particleDot: track(new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: dropletTex ?? undefined,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    })),
+    dropletTex,
     waveRing: track(new THREE.MeshBasicMaterial({ color: 0xf6d878, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })),
     invisibleHit: track(new THREE.MeshBasicMaterial({ visible: false })),
     humanBank: getSharedHumanAssetBank(),
@@ -807,6 +840,8 @@ const _flockPos = new THREE.Vector3();
 const _flockQuat = new THREE.Quaternion();
 const _flockEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _flockScale = new THREE.Vector3();
+const _particleUp = new THREE.Vector3(0, 1, 0);
+const _particleVel = new THREE.Vector3();
 
 function paintPart(
   source: THREE.BufferGeometry,
@@ -1594,6 +1629,7 @@ function buildBystanderMesh(mats: WorldMats, geo: GeoPool, kind: BystanderKind, 
 
 interface LiveParticle {
   active: boolean;
+  kind: TactileEffectKind;
   x: number;
   y: number;
   z: number;
@@ -1636,7 +1672,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   const RING_SLOTS = 4;
   const CRUMB_SLOTS = 16;
   const particles: LiveParticle[] = [];
-  const pDotGeo = geo.sphere(0.055, 6, 5);
+  const pDotGeo = geo.sphere(0.036, 8, 6);
   const pRingGeo = geo.ring(0.35, 0.48, 22);
   const dotInst = new THREE.InstancedMesh(pDotGeo, mats.particleDot, DOT_SLOTS);
   dotInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1654,7 +1690,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
 
   for (let i = 0; i < DOT_SLOTS + RING_SLOTS; i++) {
     particles.push({
-      active: false, x: 0, y: 0, z: 0, scale: 1, color: 0xffd764,
+      active: false, kind: 'sparkle', x: 0, y: 0, z: 0, scale: 1, color: 0xffd764,
       vx: 0, vy: 0, vz: 0, gravity: 0, age: 99, life: 1, isRing: i >= DOT_SLOTS,
     });
   }
@@ -1772,7 +1808,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     }
 
     const colorHex = kind === 'water'
-      ? 0x7ce6ff
+      ? 0xc6f2ff
       : kind === 'coin'
         ? 0xd7dce2
         : kind === 'incense'
@@ -1785,19 +1821,37 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     for (const p of particles) {
       if (p.isRing) continue;
       const a = (spawned / count) * Math.PI * 2 + Math.random() * 0.4;
-      const sp = kind === 'incense' ? 0.25 + Math.random() * 0.35 : 0.8 + Math.random() * 1.3;
+      const sp = kind === 'incense'
+        ? 0.25 + Math.random() * 0.35
+        : kind === 'water'
+          ? 0.55 + Math.random() * 0.90
+          : 0.8 + Math.random() * 1.3;
+      const spread = kind === 'water' ? 0.14 + Math.random() * 0.08 : 0.25;
+      p.kind = kind;
       p.color = colorHex;
-      p.x = wx + Math.cos(a) * 0.25;
-      p.y = wy + (kind === 'coin' ? 1.15 : 0.95);
-      p.z = wz + Math.sin(a) * 0.25;
-      p.scale = kind === 'incense' ? 2.6 : kind === 'coin' ? 0.75 : 1.0;
+      p.x = wx + Math.cos(a) * spread;
+      p.y = wy + (kind === 'coin' ? 1.15 : kind === 'water' ? 0.52 + Math.random() * 0.20 : 0.95);
+      p.z = wz + Math.sin(a) * spread;
+      p.scale = kind === 'incense'
+        ? 3.6
+        : kind === 'coin'
+          ? 1.05
+          : kind === 'water'
+            ? 0.88 + Math.random() * 0.30
+            : 1.35;
       p.active = true;
       p.vx = Math.cos(a) * sp;
       p.vz = Math.sin(a) * sp;
-      p.vy = kind === 'incense' ? 0.9 + Math.random() * 0.6 : kind === 'coin' ? 2.1 + Math.random() * 0.8 : 1.8 + Math.random() * 1.4;
-      p.gravity = kind === 'incense' ? -0.15 : kind === 'embers' ? -0.4 : 4.6;
+      p.vy = kind === 'incense'
+        ? 0.9 + Math.random() * 0.6
+        : kind === 'coin'
+          ? 2.1 + Math.random() * 0.8
+          : kind === 'water'
+            ? 1.15 + Math.random() * 1.10
+            : 1.8 + Math.random() * 1.4;
+      p.gravity = kind === 'incense' ? -0.15 : kind === 'embers' ? -0.4 : kind === 'water' ? 5.4 : 4.6;
       p.age = 0;
-      p.life = kind === 'incense' ? 1.5 : 0.85;
+      p.life = kind === 'incense' ? 1.5 : kind === 'water' ? 0.78 : 0.85;
       spawned++;
       if (spawned >= count) break;
     }
@@ -2167,12 +2221,27 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         p.x += p.vx * stepDt;
         p.y += p.vy * stepDt;
         p.z += p.vz * stepDt;
-        p.scale *= 0.985;
-        _flockQuat.identity();
+        const taper = Math.pow(Math.max(0, 1 - frac), 1.1);
+        if (p.kind === 'water') {
+          const speed = Math.hypot(p.vx, p.vy, p.vz);
+          if (speed > 0.05) {
+            _particleVel.set(p.vx / speed, p.vy / speed, p.vz / speed);
+            _flockQuat.setFromUnitVectors(_particleUp, _particleVel);
+          } else {
+            _flockQuat.identity();
+          }
+          const s = p.scale * taper;
+          const stretch = 1.25 + Math.min(0.95, speed * 0.32);
+          _flockScale.set(s * 0.34, s * stretch, s * 0.34);
+        } else {
+          const s = p.scale * (0.35 + 0.65 * taper);
+          _flockQuat.identity();
+          _flockScale.set(s, s, s);
+        }
         _flockMat.compose(
           _flockPos.set(p.x, p.y, p.z),
           _flockQuat,
-          _flockScale.set(p.scale, p.scale, p.scale),
+          _flockScale,
         );
         dotInst.setMatrixAt(dotCount, _flockMat);
         _flockColor.setHex(p.color);
@@ -2342,6 +2411,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       geo.dispose();
       mats.humanBank.dispose();
       mats.incensePlumeTex?.dispose();
+      mats.dropletTex?.dispose();
       for (const m of mats.all) m.dispose();
     },
   };

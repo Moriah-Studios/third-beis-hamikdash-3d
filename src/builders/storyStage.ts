@@ -218,8 +218,8 @@ function createStageMats(): StageMats {
     bronze: std(0x9f713a, 0.34, 0.76),
     silver: std(0xd8dde4, 0.22, 0.86),
     tinIron: stdEmissive(0xeef2f6, 0.24, 0.54, false, 0x6a5334, 0.26),
-    foxFur: stdEmissive(0xffffff, 0.76, 0.02, true, 0x7c3410, 0.58),
-    ruinsStone: stdEmissive(0xffffff, 0.86, 0.03, true, 0x2c3c52, 0.44),
+    foxFur: stdEmissive(0xffffff, 0.76, 0.02, true, 0x8e3b14, 0.72),
+    ruinsStone: stdEmissive(0xffffff, 0.86, 0.03, true, 0x3f434e, 0.50),
     wood: std(0x6e4729, 0.86),
     charredWood: std(0x1f140d, 0.96),
     esrog: std(0xf4cf24, 0.36, 0.04),
@@ -1638,14 +1638,78 @@ export function createStoryStage(): StoryStageController {
       return p;
     };
 
-    // King Shlomo's bronze platform: five amos long, five wide and three high (Divrei HaYamim II 6:13). The mesh sits in a
-    // group so that putObj's position keeps the half-height lift. Returns the height the king stands at.
+    // King Shlomo's bronze platform: five amos long, five wide and three high (Divrei HaYamim II 6:13).
+    // Crafted with a two-tier stepped base plinth, corner pilasters, framed recessed relief panels with
+    // raised bosses on all four sides, molded cornice crown, and three east-facing access steps.
     const placeKingDais = (xA: number): number => {
       const floorY = 0.06;
+      const w = 5 * AMAH; // 2.40 m
+      const h = 3 * AMAH; // 1.44 m
       const daisGroup = new THREE.Group();
-      const dais = new THREE.Mesh(geo.box(5 * AMAH, 3 * AMAH, 5 * AMAH), mats.bronze);
-      dais.position.y = (3 * AMAH) / 2;
-      daisGroup.add(dais);
+      const bodyGeo = geo.get('merged:shlomo-dais-bronze', () => {
+        const parts: THREE.BufferGeometry[] = [
+          // Two-tier stepped base plinth
+          coloredPart(geo.box(w + 0.30, 0.14, w + 0.30), null, [0, 0.07, 0]),
+          coloredPart(geo.box(w + 0.16, 0.12, w + 0.16), null, [0, 0.20, 0]),
+          // Recessed central core shaft
+          coloredPart(geo.box(w - 0.10, h - 0.42, w - 0.10), null, [0, 0.26 + (h - 0.42) / 2, 0]),
+          // Upper molded cornice flare & flat top platform flush at y = h
+          coloredPart(geo.box(w + 0.12, 0.09, w + 0.12), null, [0, h - 0.115, 0]),
+          coloredPart(geo.box(w + 0.24, 0.07, w + 0.24), null, [0, h - 0.035, 0]),
+        ];
+        // Four corner pilasters
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            parts.push(coloredPart(geo.box(0.24, h - 0.40, 0.24), null, [sx * (w / 2 - 0.06), 0.26 + (h - 0.40) / 2, sz * (w / 2 - 0.06)]));
+          }
+        }
+        // Framed recessed bronze relief panels on all four sides (vertical stiles + top/bottom rails)
+        const midY = 0.26 + (h - 0.42) / 2;
+        const pH = h - 0.62;
+        for (const s of [-1, 1]) {
+          for (const off of [-0.74, 0, 0.74]) {
+            // East / West stiles
+            parts.push(coloredPart(geo.box(0.055, pH, 0.09), null, [s * (w / 2 - 0.03), midY, off]));
+            // North / South stiles
+            parts.push(coloredPart(geo.box(0.09, pH, 0.055), null, [off, midY, s * (w / 2 - 0.03)]));
+          }
+          for (const yf of [midY - pH / 2 + 0.04, midY + pH / 2 - 0.04]) {
+            parts.push(
+              coloredPart(geo.box(0.055, 0.08, 1.56), null, [s * (w / 2 - 0.03), yf, 0]),
+              coloredPart(geo.box(1.56, 0.08, 0.055), null, [0, yf, s * (w / 2 - 0.03)]),
+            );
+          }
+        }
+        // Three broad bronze access steps on the east (+X) side where the king ascends from the court
+        const stepW = 1.24;
+        for (let i = 0; i < 3; i++) {
+          const sh = (h - 0.30) * ((3 - i) / 3);
+          const sd = 0.34;
+          const sx = w / 2 + 0.06 + sd * (i + 0.5);
+          parts.push(coloredPart(geo.box(sd + 0.03, sh, stepW), null, [sx, sh / 2, 0]));
+        }
+        return mergeAndDispose(parts);
+      });
+      const trimGeo = geo.get('merged:shlomo-dais-trim', () => {
+        const parts: THREE.BufferGeometry[] = [
+          // Cornice accent fillet just beneath the crown lip
+          coloredPart(geo.box(w + 0.28, 0.028, w + 0.28), null, [0, h - 0.075, 0]),
+          // Plinth neck fillet
+          coloredPart(geo.box(w + 0.20, 0.024, w + 0.20), null, [0, 0.268, 0]),
+        ];
+        // Subtle raised bronze-gold boss medallions centered inside each side panel bay
+        const midY = 0.26 + (h - 0.42) / 2;
+        for (const s of [-1, 1]) {
+          for (const off of [-0.37, 0.37]) {
+            parts.push(
+              coloredPart(geo.cyl(0.09, 0.11, 0.045, 10), null, [s * (w / 2 - 0.015), midY, off], [0, 0, Math.PI / 2]),
+              coloredPart(geo.cyl(0.09, 0.11, 0.045, 10), null, [off, midY, s * (w / 2 - 0.015)], [Math.PI / 2, 0, 0]),
+            );
+          }
+        }
+        return mergeAndDispose(parts);
+      });
+      daisGroup.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(trimGeo, mats.satinGold));
       putObj(daisGroup, xA, 0, 0, floorY);
       return floorY + 3;
     };
@@ -1929,16 +1993,51 @@ export function createStoryStage(): StoryStageController {
       // Wooden Kalpi urn + Shimon HaTzaddik raising the boxwood lot "LaHashem" in his RIGHT hand!
       // He draws the goat lots in Bigdei Lavan (Yoma 3:8-9; Rambam, Avodas Yom HaKippurim 4:1). The lots were
       // boxwood (eshkeroa) in his day; Ben Gamla made them gold only later (Yoma 3:9; Rambam 3:1).
-      const kalpi = new THREE.Mesh(geo.box(0.75, 0.95, 0.65), mats.wood);
-      kalpi.position.y = 0.48;
-      putObj(kalpi, 6, -15, 0, 16);
+      // Sculpted plain boxwood (eshkeroa) Kalpi urn — stepped base, paneled chest, carved lip & dark hollow mouth
+      // (Yoma 39a; Rambam, Avodas Yom HaKippurim 3:1). Ben Gamla introduced gold lots only later.
+      const kalpiGroup = new THREE.Group();
+      const kalpiWoodGeo = geo.get('merged:story-kalpi-wood', () => {
+        const [kw, kh, kd, wt] = [0.72, 0.88, 0.62, 0.055];
+        const parts: THREE.BufferGeometry[] = [
+          // Stepped base plinth
+          coloredPart(geo.box(kw + 0.14, 0.09, kd + 0.14), null, [0, 0.045, 0]),
+          coloredPart(geo.box(kw + 0.06, 0.07, kd + 0.06), null, [0, 0.125, 0]),
+          // Four outer chest walls leaving a true hollow opening at the top
+          coloredPart(geo.box(wt, kh - 0.16, kd), null, [-(kw - wt) / 2, 0.16 + (kh - 0.16) / 2, 0]),
+          coloredPart(geo.box(wt, kh - 0.16, kd), null, [(kw - wt) / 2, 0.16 + (kh - 0.16) / 2, 0]),
+          coloredPart(geo.box(kw - 2 * wt, kh - 0.16, wt), null, [0, 0.16 + (kh - 0.16) / 2, -(kd - wt) / 2]),
+          coloredPart(geo.box(kw - 2 * wt, kh - 0.16, wt), null, [0, 0.16 + (kh - 0.16) / 2, (kd - wt) / 2]),
+          // Flared carved upper collar rim molding around the open mouth
+          coloredPart(geo.box(wt + 0.06, 0.075, kd + 0.09), null, [-(kw - wt) / 2 - 0.02, kh + 0.02, 0]),
+          coloredPart(geo.box(wt + 0.06, 0.075, kd + 0.09), null, [(kw - wt) / 2 + 0.02, kh + 0.02, 0]),
+          coloredPart(geo.box(kw + 0.09, 0.075, wt + 0.06), null, [0, kh + 0.02, -(kd - wt) / 2 - 0.02]),
+          coloredPart(geo.box(kw + 0.09, 0.075, wt + 0.06), null, [0, kh + 0.02, (kd - wt) / 2 + 0.02]),
+        ];
+        // Corner stiles and recessed panel rails on all four sides
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            parts.push(coloredPart(geo.box(0.08, kh - 0.14, 0.08), null, [sx * (kw / 2 - 0.02), 0.16 + (kh - 0.14) / 2, sz * (kd / 2 - 0.02)]));
+          }
+          parts.push(
+            coloredPart(geo.box(0.028, 0.055, kd - 0.12), null, [sx * (kw / 2 + 0.008), 0.25, 0]),
+            coloredPart(geo.box(0.028, 0.055, kd - 0.12), null, [sx * (kw / 2 + 0.008), kh - 0.08, 0]),
+            coloredPart(geo.box(kw - 0.12, 0.055, 0.028), null, [0, 0.25, sx * (kd / 2 + 0.008)]),
+            coloredPart(geo.box(kw - 0.12, 0.055, 0.028), null, [0, kh - 0.08, sx * (kd / 2 + 0.008)]),
+          );
+        }
+        return mergeAndDispose(parts);
+      });
+      const kalpiCavity = new THREE.Mesh(geo.box(0.58, 0.06, 0.48), mats.charredWood);
+      kalpiCavity.position.y = 0.78;
+      kalpiGroup.add(new THREE.Mesh(kalpiWoodGeo, mats.wood), kalpiCavity);
+      putObj(kalpiGroup, 6, -15, 0, 16);
 
       const shimon = place('kohen_gadol_lavan', 7.5, -15, 2, -15, 'raise_right_lot', {
         label: { en: 'Shimon HaTzaddik (Right Hand: “LaHashem”)', he: 'שמעון הצדיק — גורל ״לה׳״ בימינו' },
         fixedY: 16,
       });
-      // Plain boxwood lot tablet in his raised right hand.
-      const boxwoodLot = new THREE.Mesh(geo.box(0.18, 0.24, 0.04), mats.wood);
+      // Realistic palm-sized engraved boxwood lot tablet in his raised right hand.
+      const boxwoodLot = new THREE.Mesh(geo.box(0.11, 0.14, 0.02), mats.wood);
       shimon.handHold.add(boxwoodLot);
 
       // Facing west, the Segan is on his right (north) and the Rosh Beis Av on his left (Yoma 3:9).
@@ -2081,10 +2180,11 @@ export function createStoryStage(): StoryStageController {
     // STORY 4: KING AGRIPPAS CARRYING HIS BIKKURIM BASKET (Herodian Bayis Sheni)
     // =========================================================================
     if (sceneId === 'agrippas_steps') {
-      // Vibrant Bikkurim procession marching toward the Southern Steps!
+      // Vibrant Bikkurim procession halting cleanly south of the bottom Southern Steps riser (d=39.9, z≈551.7)
+      // and clear east of the u=-10 Ophel mikveh curb!
       const ox = buildStoryOx(mats, geo, { gildedHorns: true, garland: true });
-      const oxStart = standAt(-98, 552);
-      const oxEnd = standAt(-98, 536);
+      const oxStart = standAt(-98, 568);
+      const oxEnd = standAt(-98, 556);
       ox.position.set(oxStart[0] * AMAH, oxStart[1] * AMAH, oxStart[2] * AMAH);
       ox.rotation.y = Math.PI; // facing north (-Z)
       group.add(ox);
@@ -2095,25 +2195,25 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 2.1,
       });
 
-      const flutist = place('pilgrim_herodian', -95, 550, -98, 520, 'play_flute', {
+      const flutist = place('pilgrim_herodian', -94.5, 566, -98, 520, 'play_flute', {
         label: { en: 'Flute Player (Chalil)', he: 'החליל המכה לפניהם' },
-        walkTo: [-95, 534],
+        walkTo: [-94.5, 554.5],
         walkDur: 10,
       });
       const flute = new THREE.Mesh(geo.cyl(0.014, 0.016, 0.42, 6), mats.wood);
       flute.rotation.z = Math.PI * 0.48;
       flutist.handHold.add(flute);
 
-      const agrippas = place('king_agrippas', -100, 558, -98, 520, 'carry_shoulder', {
+      const agrippas = place('king_agrippas', -100, 573, -98, 520, 'carry_shoulder', {
         label: { en: 'King Agrippas', he: 'אגריפס המלך' },
-        walkTo: [-100, 542],
+        walkTo: [-100, 561],
         walkDur: 10,
       });
       agrippas.shoulderHold.add(buildBikkurimBasketProp(mats, geo, true));
 
-      for (const [px, pz] of [[-104, 561], [-94, 560], [-102, 565], [-96, 565]] as const) {
+      for (const [px, pz] of [[-103, 575], [-94, 574], [-101, 579], [-95.5, 579]] as const) {
         const p = place('pilgrim_herodian', px, pz, -98, 520, 'carry_shoulder', {
-          walkTo: [px, pz - 16],
+          walkTo: [px, pz - 12],
           walkDur: 10,
         });
         p.shoulderHold.add(buildBikkurimBasketProp(mats, geo, false));

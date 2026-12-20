@@ -29,9 +29,11 @@ import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
 import {
+  GLSL_HORIZON,
   MODERN_AERIAL_NEAR_RECT,
   MODERN_AERIAL_WIDE_RECT,
   MOUNT_APPROACHES,
+  getSharedHorizonUniforms,
   modernPerimeter,
   polarGridMinHeightAt,
   terrainHeightAt,
@@ -2204,11 +2206,15 @@ function createAerialRoofMaterial(nearTex: THREE.Texture, wideTex: THREE.Texture
     metalness: 0.02,
   });
   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  const horizon = getSharedHorizonUniforms();
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uAerialNear = { value: nearTex };
     shader.uniforms.uAerialWide = { value: wideTex };
     shader.uniforms.uAerialNearRect = { value: MODERN_AERIAL_NEAR_RECT };
     shader.uniforms.uAerialWideRect = { value: MODERN_AERIAL_WIDE_RECT };
+    shader.uniforms.uGlowDirection = horizon.uGlowDirection;
+    shader.uniforms.uHorizonSun = horizon.uHorizonSun;
+    shader.uniforms.uHorizonAnti = horizon.uHorizonAnti;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTbWorld;\nvarying float vRoofDist;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 tbW4 = modelMatrix * vec4(transformed, 1.0);\nvTbWorld = tbW4.xyz;')
@@ -2220,7 +2226,8 @@ varying float vRoofDist;
 uniform sampler2D uAerialNear;
 uniform sampler2D uAerialWide;
 uniform vec4 uAerialNearRect;
-uniform vec4 uAerialWideRect;`)
+uniform vec4 uAerialWideRect;
+${GLSL_HORIZON}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec2 tbUvNear = (vTbWorld.xz - uAerialNearRect.xy) * uAerialNearRect.zw;
         vec2 tbUvWide = (vTbWorld.xz - uAerialWideRect.xy) * uAerialWideRect.zw;
@@ -2237,18 +2244,22 @@ uniform vec4 uAerialWideRect;`)
         tbRoofTex = mix(tbRoofTex, max(tbRoofTex * 1.45, vec3(0.24, 0.21, 0.17)), tbShadowLift * 0.62);
         diffuseColor.rgb *= tbRoofTex;`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
-        // Match aerial wall night darkening & post-fog clamp on distant roofs, plus subtle daylight roof tone modulation.
-        float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
+        // Match terrain directional sky horizon haze (tbHorizon) instead of flat solar-tinted FogExp2.
+        vec3 tbRay = vTbWorld - cameraPosition;
+        float tbDist = length(tbRay);
+        vec3 tbDir = tbRay / max(tbDist, 1e-6);
+        vec3 tbAir = tbHorizon(tbDir);
+        float tbFogLuma = dot(tbAir, vec3(0.2126, 0.7152, 0.0722));
         float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
         float tbDay = smoothstep(0.28, 0.55, tbFogLuma);
         float tbDistMask = smoothstep(380.0, 1450.0, vRoofDist);
         float tbRoofTone = 0.88 + 0.12 * sin(vTbWorld.x * 0.035) * cos(vTbWorld.z * 0.031);
         gl_FragColor.rgb *= mix(1.0, tbRoofTone * 0.90, tbDay * tbDistMask);
         gl_FragColor.rgb *= mix(1.0, 0.16, tbNight * tbDistMask);
-      #endif
-      #include <fog_fragment>
-      #ifdef USE_FOG
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.10), tbNight * tbDistMask * 0.96);
+        float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
+        float tbFarRoof = smoothstep(3200.0, 4300.0, tbDist) * 0.18 * tbDay;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, tbAir, min(1.0, tbHaze + tbFarRoof));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * 0.10), tbNight * tbDistMask * 0.96);
       #endif`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-roof';
@@ -2267,22 +2278,26 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
     metalness: 0.06,
   });
   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  const horizon = getSharedHorizonUniforms();
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGlowDirection = horizon.uGlowDirection;
+    shader.uniforms.uHorizonSun = horizon.uHorizonSun;
+    shader.uniforms.uHorizonAnti = horizon.uHorizonAnti;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aTowerMix;\nattribute float aWallTop;\nvarying float vTowerMix;\nvarying float vWallTop;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTowerMix = aTowerMix;\nvWallTop = aWallTop;\nvWallUv = uv;')
+      .replace('#include <common>', '#include <common>\nattribute float aTowerMix;\nattribute float aWallTop;\nvarying float vTowerMix;\nvarying float vWallTop;\nvarying vec2 vWallUv;\nvarying float vWallDist;\nvarying vec3 vTbWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTowerMix = aTowerMix;\nvWallTop = aWallTop;\nvWallUv = uv;\nvec4 tbW4 = modelMatrix * vec4(transformed, 1.0);\nvTbWorld = tbW4.xyz;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWallDist = length(mvPosition.xyz);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTowerMix;\nvarying float vWallTop;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
+      .replace('#include <common>', `#include <common>\nvarying float vTowerMix;\nvarying float vWallTop;\nvarying vec2 vWallUv;\nvarying float vWallDist;\nvarying vec3 vTbWorld;\n${GLSL_HORIZON}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         // Cool glass-and-limestone tone on tall modern towers visible even across the skyline
         vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.79, 0.88), vTowerMix * 0.65);
-        // Low-frequency horizontal facade bands remain legible at skyline distance so tall towers avoid flat bright glare
+        // Low-frequency horizontal facade bands remain legible at skyline distance so tall slabs avoid flat bright glare
         float macroPhase = fract(vWallUv.y / 6.8);
         float macroBand = smoothstep(0.28, 0.40, macroPhase) * (1.0 - smoothstep(0.68, 0.80, macroPhase));
         float subBand = smoothstep(0.24, 0.34, fract(vWallUv.y / 3.4)) * (1.0 - smoothstep(0.68, 0.78, fract(vWallUv.y / 3.4)));
         float heightAo = mix(0.80, 1.0, smoothstep(0.0, 12.0, vWallUv.y));
-        baseTint *= mix(1.0, mix(0.90, 0.68, vTowerMix), macroBand * 0.75) * mix(1.0, mix(0.95, 0.84, vTowerMix), subBand * 0.45) * heightAo;
+        baseTint *= mix(1.0, mix(0.82, 0.68, vTowerMix), macroBand * 0.75) * mix(1.0, mix(0.89, 0.84, vTowerMix), subBand * 0.45) * heightAo;
         diffuseColor.rgb = baseTint;
         float wPx = max(length(dFdx(vWallUv)), length(dFdy(vWallUv)));
         float wDetail = 1.0 - smoothstep(0.25, 1.4, wPx);
@@ -2306,23 +2321,29 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
         }`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
-        // Dampen distant high-rise ambient/env glare at twilight & night, and stratify tall towers cleanly in daylight.
-        float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
+        // Match terrain directional sky horizon haze (tbHorizon) and stratify ALL distant tall slabs in daylight.
+        vec3 tbRay = vTbWorld - cameraPosition;
+        float tbDist = length(tbRay);
+        vec3 tbDir = tbRay / max(tbDist, 1e-6);
+        vec3 tbAir = tbHorizon(tbDir);
+        float tbFogLuma = dot(tbAir, vec3(0.2126, 0.7152, 0.0722));
         float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
         float tbDay = smoothstep(0.28, 0.55, tbFogLuma);
         float tbDistMask = smoothstep(380.0, 1450.0, vWallDist);
         float tbDayHeight = smoothstep(6.0, 38.0, vWallUv.y);
         float tbDayVert = 0.90 + 0.10 * (0.5 + 0.5 * sin(vWallUv.x * 0.42 + floor(vWallUv.y / 3.4) * 0.13));
         vec3 tbDayStrat = mix(vec3(1.00, 0.97, 0.92), vec3(0.82, 0.87, 0.94), tbDayHeight);
-        float tbDayTowerMask = tbDay * tbDistMask * smoothstep(0.25, 0.65, vTowerMix);
-        gl_FragColor.rgb *= mix(vec3(1.0), tbDayStrat * tbDayVert * 0.78, tbDayTowerMask);
+        float tbSlabMask = smoothstep(14.0, 26.0, vWallTop);
+        float tbDayBandMask = tbDay * tbDistMask * max(smoothstep(0.25, 0.65, vTowerMix), tbSlabMask * 0.72);
+        float tbBandGain = mix(0.84, 0.78, vTowerMix);
+        gl_FragColor.rgb *= mix(vec3(1.0), tbDayStrat * tbDayVert * tbBandGain, tbDayBandMask);
         gl_FragColor.rgb *= mix(1.0, 0.16, tbNight * tbDistMask * (0.70 + 0.30 * vTowerMix));
-      #endif
-      #include <fog_fragment>
-      #ifdef USE_FOG
+        float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist);
+        float tbOuterSlabFade = tbDay * smoothstep(3200.0, 4250.0, vWallDist) * (1.0 - smoothstep(0.25, 0.65, vTowerMix)) * 0.32;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, tbAir, min(1.0, tbHaze + tbOuterSlabFade));
         // Post-fog clamp so distant night skyline towers stay truly dark with zero pale grey-blue fog bleed.
         float tbPostMask = tbNight * tbDistMask;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.10), tbPostMask * 0.96);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * 0.10), tbPostMask * 0.96);
         // Saturated warm-amber architectural window dots emitted AFTER the post-fog clamp (zero lights, zero daytime effect).
         vec2 tbWinScale = vec2(vWallUv.x / mix(3.2, 4.0, vTowerMix), vWallUv.y / 3.4);
         vec2 tbWinCell = floor(tbWinScale);

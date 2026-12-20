@@ -330,7 +330,7 @@ export function buildJerusalemPilgrims(
           person(Math.abs(u) + k);
         }
       }
-      bath(doubleGate, southYaw, -34, 48, 6.2, 9.2);
+      bath(doubleGate, southYaw, -38, 48, 6.2, 9.2);
       bath(doubleGate, southYaw, 18, 48, 6.2, 9.2);
       bath(tripleGate, southYaw, 15, 49, 6.2, 9.2);
       for (const u of [-44, -89, -158]) bath(robinson, west, u, 41, 8, 11);
