@@ -34,6 +34,8 @@ import {
   materialRoughness,
   mod,
   positionView,
+  positionViewDirection,
+  saturate,
   dFdx,
   dFdy,
   sign,
@@ -2487,6 +2489,70 @@ export function createTslSceneBridge(options: {
     return mat;
   };
 
+  const attachClothSheenModel = (
+    mat: MeshStandardNodeMaterial,
+    key: string,
+    tint: Node<'vec3'>,
+    strength: Node<'float'>,
+  ): void => {
+    const baseKey = mat.customProgramCacheKey.bind(mat);
+    mat.customProgramCacheKey = () => key + '/' + baseKey();
+    const setup = mat.setupLightingModel.bind(mat);
+    mat.setupLightingModel = () => {
+      const model = setup();
+      const indirect = model.indirect.bind(model);
+      model.indirect = (builder) => {
+        indirect(builder);
+        const { reflectedLight } = builder.context as {
+          reflectedLight: Record<'directDiffuse' | 'indirectDiffuse' | 'indirectSpecular', Node<'vec3'>>;
+        };
+        const ndotv = saturate(dot(normalView, positionViewDirection));
+        const rim = pow(float(1).sub(ndotv), 3.0);
+        const lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        const fold = mix(float(0.88), float(1.0), smoothstep(0.08, 0.52, lum));
+        reflectedLight.directDiffuse.mulAssign(fold);
+        reflectedLight.indirectSpecular.addAssign(
+          tint.mul(rim.mul(strength).mul(0.42)).mul(mix(vec3(0.45), max(diffuseColor.rgb, vec3(0.22)), 0.45)),
+        );
+      };
+      return model;
+    };
+  };
+
+  const attachSkinSSSModel = (
+    mat: MeshStandardNodeMaterial,
+    key: string,
+    wrapAmount: number,
+    bandWeight: number,
+    extraWeight: number,
+    mask?: Node<'float'>,
+  ): void => {
+    const baseKey = mat.customProgramCacheKey.bind(mat);
+    mat.customProgramCacheKey = () => key + '/' + baseKey();
+    const setup = mat.setupLightingModel.bind(mat);
+    mat.setupLightingModel = () => {
+      const model = setup();
+      const direct = model.direct.bind(model);
+      model.direct = (lightData, builder) => {
+        direct(lightData, builder);
+        const { lightDirection, lightColor, reflectedLight } = lightData as unknown as {
+          lightDirection: Node<'vec3'>;
+          lightColor: Node<'vec3'>;
+          reflectedLight: Record<'directDiffuse' | 'indirectDiffuse' | 'indirectSpecular', Node<'vec3'>>;
+        };
+        const rawNL = dot(normalView, lightDirection);
+        const dotNL = saturate(rawNL);
+        const wrap = max(float(0), rawNL.add(wrapAmount).div(1 + wrapAmount));
+        const band = smoothstep(-0.28, 0.05, rawNL).mul(float(1).sub(smoothstep(0.05, 0.38, rawNL)));
+        const extra = max(float(0), wrap.sub(dotNL));
+        const sss = vec3(0.92, 0.36, 0.20).mul(band.mul(bandWeight).add(extra.mul(extraWeight))).mul(1 / Math.PI);
+        const gated = mask ? sss.mul(mask) : sss;
+        reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb).mul(gated));
+      };
+      return model;
+    };
+  };
+
   const createHarHabayisClothMaterial = (src: THREE.MeshStandardMaterial, mesh: THREE.Mesh): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
@@ -2496,6 +2562,10 @@ export function createTslSceneBridge(options: {
         return positionLocal;
       })();
     }
+    const lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+    const sheenStr = mix(float(0.32), float(0.20), smoothstep(0.08, 0.45, lum));
+    const sheenTint = mix(vec3(0.84, 0.86, 0.94), vec3(0.96, 0.92, 0.84), smoothstep(0.08, 0.45, lum));
+    attachClothSheenModel(mat, 'har-habayis-cloth-dye', sheenTint, sheenStr);
     const bounce = bindUniform((src.userData?.tsl as { uNightBounce?: Ref } | undefined)?.uNightBounce, new THREE.Vector3(0, 0, 0));
     mat.emissiveNode = diffuseColor.rgb.mul(bounce);
     return mat;
@@ -2583,6 +2653,134 @@ export function createTslSceneBridge(options: {
     const facing = max(dot(unit(normalView), unit(positionView.negate())), float(1e-5));
     mat.colorNode = uColor;
     mat.opacityNode = pow(facing, max(uPower, float(1e-3))).mul(uOpacity);
+
+    bridgeShaderHandle(src, mat);
+    return mat;
+  };
+
+  /**
+   * 1:1 WebGPU TSL parity for the First Temple Ari Ravutz volumetric blackbody fire shader
+   * (`customProgramCacheKey: () => 'ari-ravutz-fire'`, `userData.tsl.kind === 'ari-ravutz-fire'`).
+   */
+  const createAriRavutzFireMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
+    const mat = new MeshBasicNodeMaterial();
+    mat.name = src.name ? `${src.name} [TSL]` : 'ari-ravutz-fire [TSL]';
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.blending = THREE.NormalBlending;
+    mat.side = THREE.FrontSide;
+    mat.toneMapped = true;
+    mat.fog = false;
+
+    const tslUniforms = (src.userData?.tsl as { uniforms?: { uTime?: { value: number }; uLayer?: { value: number } } } | undefined)?.uniforms;
+    const uTime = bindUniform(src.uniforms.uTime ?? tslUniforms?.uTime, 0);
+    const uLayer = bindUniform(src.uniforms.uLayer ?? tslUniforms?.uLayer, 0);
+
+    // Subtle height-gated buoyancy flutter: grounded paws/elbows/haunches stay locked in the wood pyre.
+    const p = positionGeometry;
+    const hV = clamp(p.y.sub(1.12).div(3.25), float(0), float(1));
+    const flutter = smoothstep(float(0.18), float(0.95), hV);
+    const w1 = sin(p.y.mul(2.7).sub(uTime.mul(5.2)).add(p.x.mul(1.9)));
+    const w2 = cos(p.x.mul(3.1).add(p.z.mul(2.6)).sub(uTime.mul(6.4)));
+    const w3 = float(0.5).add(float(0.5).mul(sin(p.x.mul(2.3).add(p.z.mul(2.3)).sub(uTime.mul(7.1)))));
+    const amp = mix(float(0.018), float(0.078), uLayer).mul(flutter).mul(float(0.5).add(hV.mul(0.8)));
+    const displaced = vec3(
+      p.x.add(w1.mul(amp).mul(0.72)),
+      p.y.add(w3.mul(amp).mul(0.55)),
+      p.z.add(w2.mul(amp).mul(0.85)),
+    );
+    mat.positionNode = displaced;
+    const vLocalPos = varying(displaced);
+
+    // Pure procedural 3D hash-based value noise (zero external textures, 1:1 match with GLSL).
+    const hash31 = (qIn: Node<'vec3'>): Node<'float'> => {
+      const q = fract(qIn.mul(0.1031));
+      const d = dot(q, vec3(q.y, q.z, q.x).add(33.33));
+      const r = q.add(d);
+      return fract(r.x.add(r.y).mul(r.z));
+    };
+    const noise3 = (pIn: Node<'vec3'>): Node<'float'> => {
+      const i = floor(pIn);
+      const f0 = fract(pIn);
+      const f = f0.mul(f0).mul(float(3).sub(f0.mul(2)));
+      const n000 = hash31(i);
+      const n100 = hash31(i.add(vec3(1, 0, 0)));
+      const n010 = hash31(i.add(vec3(0, 1, 0)));
+      const n110 = hash31(i.add(vec3(1, 1, 0)));
+      const n001 = hash31(i.add(vec3(0, 0, 1)));
+      const n101 = hash31(i.add(vec3(1, 0, 1)));
+      const n011 = hash31(i.add(vec3(0, 1, 1)));
+      const n111 = hash31(i.add(vec3(1, 1, 1)));
+      const nx00 = mix(n000, n100, f.x);
+      const nx10 = mix(n010, n110, f.x);
+      const nx01 = mix(n001, n101, f.x);
+      const nx11 = mix(n011, n111, f.x);
+      const nxy0 = mix(nx00, nx10, f.y);
+      const nxy1 = mix(nx01, nx11, f.y);
+      return mix(nxy0, nxy1, f.z);
+    };
+    const fbm3 = (pIn: Node<'vec3'>): Node<'float'> =>
+      noise3(pIn).mul(0.54)
+        .add(noise3(pIn.mul(2.07).add(vec3(11.3, 4.7, 7.1))).mul(0.30))
+        .add(noise3(pIn.mul(4.13).add(vec3(3.1, 17.9, 13.7))).mul(0.16));
+
+    const q = vLocalPos.mul(vec3(1.35, 1.05, 1.35)).add(vec3(0, uTime.mul(-1.65), 0));
+    const n1 = fbm3(q);
+    const n2 = fbm3(q.mul(1.85).add(vec3(n1.mul(0.85), uTime.mul(-1.2), 5.2)));
+    const turb = mix(n1, n2, float(0.45));
+
+    const ndv = clamp(abs(dot(unit(normalView), unit(positionView.negate()))), float(0), float(1));
+    const h = clamp(vLocalPos.y.sub(1.12).div(3.25), float(0), float(1));
+    const hearth = float(1).sub(smoothstep(float(0), float(0.34), h));
+    const radialHearth = smoothstep(float(1.35), float(0.25), length(vLocalPos.xz.sub(vec2(0.15, 0))));
+    const coreVert = smoothstep(float(1.45), float(2.05), vLocalPos.y).mul(float(1).sub(smoothstep(float(2.65), float(3.25), vLocalPos.y)));
+    const limbMask = smoothstep(float(1.18), float(1.85), vLocalPos.y);
+
+    const coreBias = mix(float(0.18), float(0.02), uLayer);
+    const rim = pow(max(ndv, float(1e-5)), float(1.45));
+    const heat = clamp(
+      coreBias
+        .add(rim.mul(0.30))
+        .add(turb.sub(0.46).mul(0.72))
+        .add(radialHearth.mul(hearth).mul(0.22))
+        .add(radialHearth.mul(coreVert).mul(0.28))
+        .sub(h.mul(mix(float(0.28), float(0.52), uLayer)))
+        .sub(float(1).sub(limbMask).mul(0.14)),
+      float(0),
+      float(1),
+    );
+
+    const cCrimson = vec3(0.90, 0.16, 0.02);
+    const cOrange = vec3(1.00, 0.45, 0.05);
+    const cGold = vec3(1.00, 0.72, 0.14);
+    const cWhite = vec3(1.00, 0.95, 0.76);
+    const whiteMask = smoothstep(float(0.66), float(0.94), heat)
+      .mul(radialHearth)
+      .mul(coreVert)
+      .mul(float(1).sub(uLayer.mul(0.92)));
+    const fireCol = mix(
+      mix(
+        mix(cCrimson, cOrange, smoothstep(float(0.08), float(0.38), heat)),
+        cGold,
+        smoothstep(float(0.36), float(0.72), heat),
+      ),
+      cWhite,
+      whiteMask,
+    );
+    const gain = mix(float(0.95), float(0.78), uLayer).mul(float(0.68).add(heat.mul(0.36))).add(whiteMask.mul(0.42));
+    mat.colorNode = fireCol.mul(gain);
+
+    const tipFade = float(1).sub(smoothstep(float(0.62), float(1.0), h).mul(float(1).sub(turb.mul(0.68))));
+    const edgeSoft = smoothstep(
+      mix(float(0.14), float(0.22), uLayer),
+      mix(float(0.62), float(0.78), uLayer),
+      rim.mul(0.92).add(turb.sub(0.48).mul(0.46)),
+    );
+    const limbAlpha = mix(float(0.62), float(1.0), smoothstep(float(0.08), float(0.65), radialHearth));
+    const baseAlpha = mix(float(0.62), float(0.40), uLayer);
+    const baseOut = clamp(edgeSoft.mul(tipFade).mul(baseAlpha).mul(limbAlpha).mul(mix(float(0.70), float(1.16), turb)), float(0), float(1));
+    const mantleCut = smoothstep(float(0.28), float(0.68), turb.add(ndv.mul(0.34)).sub(h.mul(0.38)));
+    mat.opacityNode = select(uLayer.greaterThan(0.5), baseOut.mul(mantleCut), baseOut);
 
     bridgeShaderHandle(src, mat);
     return mat;
@@ -3016,6 +3214,59 @@ export function createTslSceneBridge(options: {
         mat.emissiveNode = diffuseColor.rgb.mul(moon.mul(0.85).add(warm.mul(0.28)));
         break;
       }
+      case 'tb-skin-sss-night':
+      case 'tb-skin-sss': {
+        attachSkinSSSModel(mat, key, 0.38, 0.26, 0.32);
+        if (key === 'tb-skin-sss-night') {
+          const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
+          const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
+          mat.emissiveNode = diffuseColor.rgb.mul(moon.mul(0.85).add(warm.mul(0.28)));
+        }
+        break;
+      }
+      case 'tb-cloth-sheen-night':
+      case 'tb-cloth-sheen': {
+        const tint = bindUniform(meta?.uSheenTint, new THREE.Color(0xfaf0dc));
+        const strength = bindUniform(meta?.uSheenStrength, 0.22);
+        attachClothSheenModel(mat, key, tint, strength);
+        if (key === 'tb-cloth-sheen-night') {
+          const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
+          const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
+          mat.emissiveNode = diffuseColor.rgb.mul(moon.mul(0.85).add(warm.mul(0.28)));
+        }
+        break;
+      }
+      case 'tb-human-surface': {
+        const surf = geo.hasAttribute('aSurf') ? attribute('aSurf', 'float') : float(0);
+        const isEye = surf.greaterThan(0.9);
+        const isHair = surf.greaterThan(0.7).and(surf.lessThanEqual(0.9));
+        const isSkin = surf.greaterThan(0.5).and(surf.lessThanEqual(0.7));
+        const isVelvet = surf.greaterThan(0.3).and(surf.lessThanEqual(0.5));
+        const isSilk = surf.greaterThan(0.1).and(surf.lessThanEqual(0.3));
+        mat.roughnessNode = select(
+          isEye, float(0.09),
+          select(isHair, float(0.86),
+            select(isSkin, float(0.56),
+              select(isVelvet, float(0.88),
+                select(isSilk, float(0.44), float(0.82))))),
+        );
+        const sheenStr = select(
+          isEye, float(0.0),
+          select(isHair, float(0.06),
+            select(isSkin, float(0.10),
+              select(isVelvet, float(0.38),
+                select(isSilk, float(0.34), float(0.18))))),
+        );
+        const sheenTint = select(
+          isHair, vec3(0.85, 0.78, 0.70),
+          select(isSkin, vec3(1.0, 0.86, 0.76),
+            select(isVelvet, vec3(0.78, 0.80, 0.88),
+              select(isSilk, vec3(0.88, 0.90, 0.96), vec3(0.94, 0.91, 0.86)))),
+        );
+        attachSkinSSSModel(mat, 'tb-human-surface-sss', 0.38, 0.24, 0.30, select(isSkin, float(1), float(0)));
+        attachClothSheenModel(mat, 'tb-human-surface-sheen', sheenTint, sheenStr);
+        break;
+      }
       case 'living-avodah-cloth-warm': {
         const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
         mat.emissiveNode = diffuseColor.rgb.mul(max(warm.mul(1.26), vec3(0.10, 0.06, 0.02)));
@@ -3032,8 +3283,19 @@ export function createTslSceneBridge(options: {
         mat.emissiveNode = diffuseColor.rgb.mul(max(moon, warm.mul(0.45)));
         break;
       }
-      case 'har-habayis-props-night':
+      case 'har-habayis-props-night': {
+        const dc = diffuseColor.rgb;
+        const isSkin = step(dc.g.mul(1.06), dc.r).mul(step(dc.b.mul(1.05), dc.g)).mul(smoothstep(0.08, 0.24, dc.r));
+        attachSkinSSSModel(mat, 'har-habayis-props-night', 0.36, 0.20, 0.26, isSkin);
+        const bounce = bindUniform(meta?.uNightBounce, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(bounce);
+        break;
+      }
       case 'har-habayis-far-cloth': {
+        const lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        const sheenStr = mix(float(0.30), float(0.18), smoothstep(0.08, 0.45, lum));
+        const sheenTint = mix(vec3(0.84, 0.86, 0.94), vec3(0.96, 0.92, 0.84), smoothstep(0.08, 0.45, lum));
+        attachClothSheenModel(mat, 'har-habayis-far-cloth', sheenTint, sheenStr);
         const bounce = bindUniform(meta?.uNightBounce, new THREE.Vector3(0, 0, 0));
         mat.emissiveNode = diffuseColor.rgb.mul(bounce);
         break;
@@ -3255,7 +3517,9 @@ export function createTslSceneBridge(options: {
       const name = sm.name || mesh.name;
       const kind = (sm.userData?.tsl as { kind?: unknown } | undefined)?.kind;
 
-      if (kind === 'avodah-sunbeams') {
+      if (kind === 'ari-ravutz-fire') {
+        nodeMat = createAriRavutzFireMaterial(sm);
+      } else if (kind === 'avodah-sunbeams') {
         nodeMat = createAvodahSunbeamMaterial(sm);
       } else if (kind === 'avodah-motes' && mesh instanceof THREE.InstancedMesh) {
         nodeMat = createAvodahMotesMaterial(sm);

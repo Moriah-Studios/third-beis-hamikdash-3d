@@ -2083,7 +2083,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             light.shadows = intensity > 0.02f ? LightShadows.Soft : LightShadows.None;
         }
 
-        /// <summary>Warm, softly shadowed sun. Shadow bias suits a 240 m Temple Mount.</summary>
+        /// <summary>Warm, softly shadowed sun with tight near-plane contact bias for courtyard figures and columns.</summary>
         public static void TuneSun(Light sun)
         {
             if (sun == null) return;
@@ -2091,10 +2091,10 @@ namespace ThirdBeisHaMikdash.EnginePack
             sun.color = SunColor;
             sun.intensity = SunIntensity;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.92f;
-            sun.shadowBias = 0.03f;
-            sun.shadowNormalBias = 0.25f;
-            sun.shadowNearPlane = 0.2f;
+            sun.shadowStrength = 0.94f;
+            sun.shadowBias = 0.025f;
+            sun.shadowNormalBias = 0.22f;
+            sun.shadowNearPlane = 0.15f;
         }
 
         public static Light FindSun()
@@ -2280,14 +2280,33 @@ namespace ThirdBeisHaMikdash.EnginePack
             return profile;
         }
 
-        /// <summary>Soft shadows out to 350 m, so the whole Mount casts and receives shadow.</summary>
+        /// <summary>
+        /// Soft shadows out to 350 m with tight near-cascade splits so close-up characters stay grounded
+        /// on courtyard flagstones without peter-panning (reflection-safe across URP 2022.3 LTS &amp; Unity 6).
+        /// </summary>
         public static void TuneRenderPipelineAsset(UnityEngine.Rendering.RenderPipelineAsset asset)
         {
             if (asset == null) return;
             TrySet(asset, "shadowDistance", ShadowDistanceMeters);
             TrySet(asset, "shadowCascadeCount", 3);
+            TrySet(asset, "cascade3Split", new Vector2(0.06f, 0.22f));
             TrySet(asset, "supportsSoftShadows", true);
             TrySet(asset, "supportsHDR", true);
+            TrySet(asset, "shadowDepthBias", 0.65f);
+            TrySet(asset, "shadowNormalBias", 0.85f);
+            ApplyCharacterAmbientGrounding(asset);
+        }
+
+        /// <summary>
+        /// AAA Phase 5 reflection-safe hook keeping warm limestone ground bounce and crisp near-range
+        /// contact shadows active across Unity 2022.3 LTS / Unity 6 URP without extra package dependencies.
+        /// </summary>
+        public static void ApplyCharacterAmbientGrounding(UnityEngine.Rendering.RenderPipelineAsset asset)
+        {
+            if (asset == null) return;
+            TrySet(asset, "mainLightShadowmapResolution", 2048);
+            TrySet(asset, "m_MainLightShadowmapResolution", 2048);
+            TrySet(asset, "softShadowQuality", 2);
         }
 
         /// <summary>Sets a field or property, converting numbers and enum names. Returns false when it is not there.</summary>

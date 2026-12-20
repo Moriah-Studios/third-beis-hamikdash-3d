@@ -892,8 +892,11 @@ function createEyeGeometry(scan: FaceScan, detail: Detail): THREE.BufferGeometry
       o.v = scan.v(h);
       // Shade of the upper lid.
       let k = 1 - 0.35 * smoothstep(h, 0.0012, 0.0055);
-      // The studio light is baked into the iris of the scans. Deepen it, so the live glint reads instead.
-      k *= lerp(0.74, 1, smoothstep(Math.hypot(dx, h), 0.0043, 0.0063));
+      // The studio light is baked into the iris of the scans. Deepen it and add a crisp dark limbal ring so gaze & catch-lights read clearly.
+      const irisR = Math.hypot(dx, h);
+      k *= lerp(0.72, 1, smoothstep(irisR, 0.0043, 0.0062));
+      const limbal = smoothstep(irisR, 0.0050, 0.0058) * (1 - smoothstep(irisR, 0.0058, 0.0066));
+      k *= 1 - 0.34 * limbal;
       o.r = o.g = o.b = k;
     }, { outward: v3(0, 0, 1) });
   }
@@ -1264,6 +1267,17 @@ function createFibreColor(fibres: readonly Fibre[], ground: string, palette: rea
     ctx.strokeStyle = `#${tint.set(hex).multiplyScalar(fibre.tone).getHexString()}`;
     drawFibre(ctx, fibre, 0.2, 0, false, 1);
   }
+  // Subtle root-to-tip crevice darkening (roots sit at the bottom of the canvas) for crisp beard/brow depth in direct sun.
+  const grad = ctx.createLinearGradient(0, FIBRE_SIZE, 0, 0);
+  grad.addColorStop(0, 'rgba(8, 5, 3, 0.42)');
+  grad.addColorStop(0.28, 'rgba(8, 5, 3, 0.16)');
+  grad.addColorStop(0.72, 'rgba(0, 0, 0, 0.0)');
+  grad.addColorStop(1, 'rgba(255, 245, 232, 0.05)');
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, FIBRE_SIZE, FIBRE_SIZE);
+  ctx.globalCompositeOperation = 'source-over';
   return fibreTexture(canvas, true);
 }
 
@@ -4436,6 +4450,110 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM };
     return m;
   };
+  // Pre-integrated skin subsurface scattering (wrap-diffuse + warm crimson-amber terminator scatter band, strictly diffuse-modulated).
+  const applySkinSSS = <T extends THREE.MeshStandardMaterial>(m: T): T => {
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
+      shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
+      const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+        'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
+        /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
+        {
+          float tbRawNL = dot( geometryNormal, directLight.direction );
+          float tbWrap = max( 0.0, ( tbRawNL + 0.38 ) / 1.38 );
+          float tbBand = smoothstep( -0.28, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.38, tbRawNL ) );
+          float tbExtra = max( 0.0, tbWrap - dotNL );
+          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.26 + tbExtra * 0.32 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
+        }`,
+      );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uNightMoon;\nuniform vec3 uNightWarm;')
+        .replace('#include <lights_physical_pars_fragment>', physChunk)
+        .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+          totalEmissiveRadiance += diffuseColor.rgb * (uNightMoon * 0.85 + uNightWarm * 0.28);`);
+    };
+    m.customProgramCacheKey = () => 'tb-skin-sss-night';
+    m.userData.tsl = { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM, sssWrap: 0.38, sssStrength: 0.26 };
+    return m;
+  };
+  // Lightweight grazing-angle Charlie/Schlick-velvet cloth sheen + subtle fold crevice darkening (shared single shader program).
+  const applyClothSheen = <T extends THREE.MeshStandardMaterial>(m: T, tint: number | THREE.Color, strength: number, hasNightLift = true): T => {
+    const uSheenTint = { value: new THREE.Color(tint) };
+    const uSheenStrength = { value: strength };
+    m.onBeforeCompile = (shader) => {
+      if (hasNightLift) {
+        shader.uniforms.uNightMoon = SHARED_NIGHT_MOON;
+        shader.uniforms.uNightWarm = SHARED_NIGHT_WARM;
+      }
+      shader.uniforms.uSheenTint = uSheenTint;
+      shader.uniforms.uSheenStrength = uSheenStrength;
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>\n${hasNightLift ? 'uniform vec3 uNightMoon;\nuniform vec3 uNightWarm;\n' : ''}uniform vec3 uSheenTint;\nuniform float uSheenStrength;`,
+        )
+        .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+          {
+            float tbNdotV = saturate( dot( normal, normalize( vViewPosition ) ) );
+            float tbRim = pow( 1.0 - tbNdotV, 3.0 );
+            float tbFold = mix( 0.88, 1.0, smoothstep( 0.08, 0.52, dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ) ) );
+            reflectedLight.directDiffuse *= tbFold;
+            reflectedLight.indirectSpecular += uSheenTint * ( tbRim * uSheenStrength * 0.42 ) * mix( vec3( 0.45 ), max( diffuseColor.rgb, vec3( 0.22 ) ), 0.45 );
+          }`)
+        .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+          ${hasNightLift ? 'totalEmissiveRadiance += diffuseColor.rgb * (uNightMoon * 0.85 + uNightWarm * 0.28);' : ''}`);
+    };
+    m.customProgramCacheKey = () => (hasNightLift ? 'tb-cloth-sheen-night' : 'tb-cloth-sheen');
+    m.userData.tsl = {
+      ...(hasNightLift ? { uNightMoon: SHARED_NIGHT_MOON, uNightWarm: SHARED_NIGHT_WARM } : {}),
+      uSheenTint,
+      uSheenStrength,
+    };
+    return m;
+  };
+  // Procedural facial micro-roughness map: satin cheeks (0.56), subtle specular polish on forehead/nose ridge/lower lip (0.44), matte temples/neck (0.63).
+  const createSkinRoughnessMap = (scan: FaceScan): THREE.Texture => {
+    const size = 128;
+    const data = new Uint8Array(size * size * 4);
+    const vEye = scan.v(0);
+    const vBrow = scan.v(0.017);
+    const vForehead = Math.min(0.95, vBrow + 0.065);
+    const vNose = scan.v(-0.025);
+    const vLip = scan.v(-0.069);
+    const baseRough = 0.64;
+    for (let y = 0; y < size; y++) {
+      const v = 1 - (y + 0.5) / size;
+      for (let x = 0; x < size; x++) {
+        const u = (x + 0.5) / size;
+        const dx = Math.abs(u - 0.5);
+        // Forehead band
+        const fh = Math.exp(-(((v - vForehead) / 0.065) ** 2)) * Math.exp(-((dx / 0.20) ** 2));
+        // Nose bridge
+        const nose = Math.exp(-(((v - vNose) / 0.09) ** 2)) * Math.exp(-((dx / 0.036) ** 2));
+        // Lower lip sheen
+        const lip = Math.exp(-(((v - vLip) / 0.016) ** 2)) * Math.exp(-((dx / 0.055) ** 2));
+        // Inner cheek subtle satin
+        const cheek = Math.exp(-(((v - (vEye - 0.045)) / 0.05) ** 2)) * Math.exp(-(((dx - 0.14) / 0.065) ** 2));
+        const polish = Math.min(1, fh * 0.65 + nose * 0.92 + lip * 0.95 + cheek * 0.35);
+        const rough = lerp(0.60, 0.43, polish);
+        const g = Math.max(100, Math.min(255, Math.round((rough / baseRough) * 255)));
+        const o = (y * size + x) * 4;
+        data[o] = data[o + 1] = data[o + 2] = g;
+        data[o + 3] = 255;
+      }
+    }
+    const tex = typeof document !== 'undefined'
+      ? (() => {
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(data), size, size), 0, 0);
+        return new THREE.CanvasTexture(c);
+      })()
+      : new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  };
   const physical = (p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial =>
     new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0, ...p });
   const standard = (p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial =>
@@ -4452,12 +4570,13 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   for (const name of Object.keys(faces) as ScanName[]) {
     const map = faces[name];
     const normalMap = maps.normalFromAlbedo(map, 1.4);
-    skin[name] = skinTones[name].map((color, i) => applyNightLift(physical({
-      name: `skin-${name}-${i}`, map, normalMap, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(color).multiply(neutral),
-      roughness: 0.54, sheen: 0.14, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffe4cc),
+    const roughnessMap = createSkinRoughnessMap(SCANS[name]);
+    skin[name] = skinTones[name].map((color, i) => applySkinSSS(physical({
+      name: `skin-${name}-${i}`, map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(color).multiply(neutral),
+      roughness: 0.64, sheen: 0.14, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffe4cc),
     })));
     const gloss = physical({
-      name: `eye-${name}`, map, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.376, specularIntensity: 0,
+      name: `eye-${name}`, map, roughness: 0.09, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.376, specularIntensity: 0.65,
     });
     // Lids and brow block most of the sky, so only lamps and the sun leave a bright glint.
     gloss.onBeforeCompile = (shader) => {
@@ -4482,8 +4601,8 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     const hairSet = (name: string, ground: string, palette: readonly (readonly [string, number])[], sheen: number, color = 0xffffff): HairSet => {
       const map = createFibreColor(fibres, ground, palette);
       const hair = (part: string, p: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial => applyNightLift(physical({
-        name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.55, 0.55), side: THREE.DoubleSide,
-        roughness: 0.65, specularIntensity: 0.22, sheen: 0.04, sheenRoughness: 0.4, sheenColor: new THREE.Color(sheen), color, ...p,
+        name: `hair-${name}-${part}`, map, normalMap: strandNormal, normalScale: new THREE.Vector2(0.68, 0.68), side: THREE.DoubleSide,
+        roughness: 0.86, specularIntensity: 0.14, sheen: 0.08, sheenRoughness: 0.65, sheenColor: new THREE.Color(sheen), color, ...p,
       }));
       // One pass: the cards are already in order from the inside outwards.
       const soft = { transparent: true, depthWrite: false, forceSinglePass: true } as const;
@@ -4504,10 +4623,10 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
 
   const linenNormal = maps.normalFromAlbedo(maps.tashbetzLinen, 1.4);
   const linen = (name: string, color: number, noPointLights = false): THREE.Material => {
-    const m = applyNightLift(physical({
+    const m = applyClothSheen(physical({
       name, color, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
-      roughness: 0.84, sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff),
-    }));
+      roughness: 0.84, sheen: 0.34, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xfaf0dc),
+    }), 0xfaf0dc, 0.22);
     if (noPointLights) m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
     return m;
   };
@@ -4545,18 +4664,18 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     linen: linen('kesones', 0xfffcf4),
     lavan: lavan(),
     leviLinen: linen('levi-robe', 0xf7ead0, true),
-    avnet: applyNightLift(physical({
+    avnet: applyClothSheen(physical({
       name: 'avnet', color: 0xffffff, map: maps.avnetEmbroidery, normalMap: maps.normalFromAlbedo(maps.avnetEmbroidery, 1.4), side: THREE.DoubleSide,
-      roughness: 0.78, sheen: 0.28, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xe8e0d2),
-    })),
+      roughness: 0.78, sheen: 0.28, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xe8d0c4),
+    }), 0xe08a6c, 0.28),
     leviSash: applyNightLift(noPointLights(physical({
       name: 'levi-sash', color: 0x2f5f95, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,
       roughness: 0.82, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9cc0e8),
     }))),
-    techeiles: applyNightLift(physical({
+    techeiles: applyClothSheen(physical({
       name: 'meil', color: 0x1a4b8c, normalMap: weave.normalMap, side: THREE.DoubleSide,
       roughness: 0.8, sheen: 0.75, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x3d74c4),
-    })),
+    }), 0x447ec8, 0.30),
     ephod,
     choshen: applyNightLift(standard({ name: 'choshen', map: maps.choshenBreastplate, normalMap: maps.normalFromAlbedo(maps.choshenBreastplate, 1.6), roughness: 0.5, metalness: 0.25 })),
     gem: cutStones(physical({ name: 'choshen-stones', roughness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.03, ior: 1.72 })),
@@ -5775,15 +5894,17 @@ function sidestep(from: number, to: number, share: number): void {
 function animate(f: Figure, t: number): void {
   const p = f.phase;
   const m = Object.assign(move, still);
-  // He draws a breath faster than he lets it go.
-  const air = t * 1.35 + p;
+  // He draws a breath faster than he lets it go (0.24-0.30 Hz, deterministic phase-staggered rate per figure).
+  const breathHz = 0.24 + 0.06 * (0.5 + 0.5 * Math.sin(p * 3.17));
+  const air = t * (breathHz * TAU) + p;
   const breath = Math.sin(air + 0.45 * Math.sin(air));
-  m.lift = SHOULDER_LIFT * breath;
+  m.lift = 0.011 * breath;
   m.swayX = drift(t, 0.8, p);
   m.swayZ = drift(t, 0.66, p + 2);
-  m.yaw = 0.028 * drift(t, 0.31, p) + 0.085 * gaze(t, 5.3, p);
-  m.pitch = 0.012 * drift(t, 0.43, p + 1) + 0.03 * gaze(t, 6.7, p + 3);
-  m.roll = 0.012 * drift(t, 0.27, p + 4) - 0.12 * m.yaw;
+  // Subtle organic gaze micro-turns (~±5°-9° slow sine easing).
+  m.yaw = 0.036 * drift(t, 0.31, p) + 0.108 * gaze(t, 5.3, p);
+  m.pitch = 0.014 * drift(t, 0.43, p + 1) + 0.035 * gaze(t, 6.7, p + 3);
+  m.roll = 0.014 * drift(t, 0.27, p + 4) - 0.12 * m.yaw;
   // His weight goes slowly from one foot to the other.
   m.tilt = 0.0055 * drift(t, 0.36, p);
   m.lean = 0.004 * drift(t, 0.29, p + 3);
@@ -6570,7 +6691,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     };
 
     const own = randomFrom(index + 101)();
-    const height = gadol ? KOHEN_GADOL_HEIGHT : KOHEN_HEIGHT * (0.985 + 0.03 * own);
+    const height = gadol ? KOHEN_GADOL_HEIGHT : KOHEN_HEIGHT * (0.965 + 0.075 * own);
     const built = assemble(workshop, station, variant, look, height, index * 2.399963, farBatch);
     figures.push(built);
     const { figure } = built;
@@ -6594,7 +6715,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   });
 
   // Single instanced soft radial ground contact shadow layer covering all Kohanim & Leviim in 1 draw call.
-  const shadowGeo = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
+  const shadowGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   const shadowSize = 64;
   const shadowPx = new Uint8Array(shadowSize * shadowSize * 4);
   for (let y = 0; y < shadowSize; y++) {
@@ -6646,7 +6767,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       if (!fig.visible) {
         shadowMat4.makeScale(0, 0, 0);
       } else {
-        shadowPos.set(fig.position.x, fig.position.y + 0.008, fig.position.z);
+        shadowPos.set(fig.position.x, fig.position.y + 0.015, fig.position.z);
         shadowQuat.setFromAxisAngle(shadowUp, fig.rotation.y);
         shadowScale.set(0.32, 1, 0.26);
         shadowMat4.compose(shadowPos, shadowQuat, shadowScale);
@@ -7067,6 +7188,16 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       }
       // Cached templates, and one level per frame where workers are unavailable.
       install(nearest, detail.tier);
+    },
+    dispose() {
+      stop();
+      shadowGeo.dispose();
+      shadowMat.dispose();
+      shadowTex.dispose();
+      contactShadows.dispose();
+      distantBatchMesh.geometry.dispose();
+      group.removeFromParent();
+      group.clear();
     },
   };
   return cast;

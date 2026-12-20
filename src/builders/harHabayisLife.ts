@@ -1441,6 +1441,17 @@ function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' |
       .replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('instanceColor.rgb', 'mix(vec3(1.0), instanceColor.rgb, aDye)'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
+      .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+        {
+          float tbNdotV = saturate( dot( normal, normalize( vViewPosition ) ) );
+          float tbRim = pow( 1.0 - tbNdotV, 2.9 );
+          float tbLum = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+          float tbFold = mix( 0.88, 1.0, smoothstep( 0.08, 0.50, tbLum ) );
+          float tbSheenStr = mix( 0.32, 0.20, smoothstep( 0.08, 0.45, tbLum ) );
+          vec3 tbTint = mix( vec3( 0.84, 0.86, 0.94 ), vec3( 0.96, 0.92, 0.84 ), smoothstep( 0.08, 0.45, tbLum ) );
+          reflectedLight.directDiffuse *= tbFold;
+          reflectedLight.indirectSpecular += tbTint * ( tbRim * tbSheenStr * 0.40 ) * mix( vec3( 0.48 ), max( diffuseColor.rgb, vec3( 0.22 ) ), 0.42 );
+        }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
   };
   cloth.customProgramCacheKey = () => 'har-habayis-cloth-dye';
@@ -1449,8 +1460,24 @@ function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' |
   matte.defines = { ...matte.defines, TB_NO_POINT_LIGHTS: '' };
   matte.onBeforeCompile = (shader) => {
     shader.uniforms.uNightBounce = uNightBounce;
+    const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
+      /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
+      {
+        vec3 tbDc = material.diffuseColor;
+        float tbIsSkin = step( tbDc.g * 1.06, tbDc.r ) * step( tbDc.b * 1.05, tbDc.g ) * smoothstep( 0.08, 0.24, tbDc.r );
+        if ( tbIsSkin > 0.5 ) {
+          float tbRawNL = dot( geometryNormal, directLight.direction );
+          float tbWrap = max( 0.0, ( tbRawNL + 0.36 ) / 1.36 );
+          float tbBand = smoothstep( -0.26, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.36, tbRawNL ) );
+          float tbExtra = max( 0.0, tbWrap - dotNL );
+          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.20 + tbExtra * 0.26 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
+        }
+      }`,
+    );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
+      .replace('#include <lights_physical_pars_fragment>', physChunk)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
   };
   matte.customProgramCacheKey = () => 'har-habayis-props-night';
@@ -1495,6 +1522,8 @@ const pose = {
   go: 0, steps: 0, reach: 0.42,
   /** How high the right and the left foot stand above `y`, for one who is on stairs. */
   rightUp: 0, leftUp: 0,
+  /** Subtle deterministic breathing lift in amos (~0.014 m / AMAH). */
+  breath: 0,
 };
 /** How far a foot goes ahead on stairs. A stair of half an amah has room for no more. */
 const STAIR_REACH = 0.12;
@@ -2359,12 +2388,14 @@ const hands = (rx: number, ry: number, rz: number, lx: number, ly: number, lz: n
 const right = (x: number, y: number, z: number, k = 1): void => { pose.rx = lerp(pose.rx, x, k); pose.ry = lerp(pose.ry, y, k); pose.rz = lerp(pose.rz, z, k); };
 const left = (x: number, y: number, z: number, k = 1): void => { pose.lx = lerp(pose.lx, x, k); pose.ly = lerp(pose.ly, y, k); pose.lz = lerp(pose.lz, z, k); };
 
-/** The weight goes from one foot to the other, and the eyes wander. */
+/** The weight goes from one foot to the other, breathing rises subtly (0.24-0.30 Hz), and gaze makes organic micro-turns (±5°-9°). */
 function idle(t: number, seed: number): void {
+  const breathHz = 0.24 + 0.06 * (0.5 + 0.5 * sin(seed * 4.73));
+  pose.breath = 0.029 * sin(t * breathHz * TAU + seed * 6.283);
   pose.side += 0.014 * sin(t * 0.43 + seed * 5.1);
   pose.lean += 0.008 * sin(t * 0.61 + seed * 3.7);
-  pose.twist += 0.22 * sin(t * 0.31 + seed * 7.3) * sin(t * 0.17 + seed);
-  pose.nod += 0.05 * sin(t * 0.53 + seed * 2.9);
+  pose.twist += 0.14 * sin(t * 0.29 + seed * 7.3) * (0.65 + 0.35 * sin(t * 0.17 + seed));
+  pose.nod += 0.045 * sin(t * 0.47 + seed * 2.9);
 }
 
 /** Take over the place and the pace of `trip`. The arms swing against the feet. `way` is -1 for one who goes back along the course. */
@@ -3481,6 +3512,17 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     shader.uniforms.uNightBounce = uNightBounce;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
+      .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+        {
+          float tbNdotV = saturate( dot( normal, normalize( vViewPosition ) ) );
+          float tbRim = pow( 1.0 - tbNdotV, 2.9 );
+          float tbLum = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+          float tbFold = mix( 0.88, 1.0, smoothstep( 0.08, 0.50, tbLum ) );
+          float tbSheenStr = mix( 0.30, 0.18, smoothstep( 0.08, 0.45, tbLum ) );
+          vec3 tbTint = mix( vec3( 0.84, 0.86, 0.94 ), vec3( 0.96, 0.92, 0.84 ), smoothstep( 0.08, 0.45, tbLum ) );
+          reflectedLight.directDiffuse *= tbFold;
+          reflectedLight.indirectSpecular += tbTint * ( tbRim * tbSheenStr * 0.38 ) * mix( vec3( 0.48 ), max( diffuseColor.rgb, vec3( 0.22 ) ), 0.42 );
+        }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
   };
   farClothMat.customProgramCacheKey = () => 'har-habayis-far-cloth';
@@ -3580,6 +3622,57 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     };
   });
   const partByName = Object.fromEntries(parts.map((part) => [part.name, part])) as Record<FigurePart, PartPair>;
+
+  // Single batched radial foot contact AO disc InstancedMesh covering EVERY standing, seated & walking figure (0 extra draw calls per body kind).
+  const aoSize = 64;
+  const aoPx = new Uint8Array(aoSize * aoSize * 4);
+  for (let y = 0; y < aoSize; y++) {
+    const ny = (y + 0.5) / aoSize * 2 - 1;
+    for (let x = 0; x < aoSize; x++) {
+      const nx = (x + 0.5) / aoSize * 2 - 1;
+      const d = min(1, hypot(nx, ny));
+      const f = 1 - d * d;
+      const o = (y * aoSize + x) * 4;
+      aoPx[o] = 16; aoPx[o + 1] = 12; aoPx[o + 2] = 8;
+      aoPx[o + 3] = Math.round(max(0, f * f) * 255);
+    }
+  }
+  const contactShadowTex = typeof document !== 'undefined'
+    ? (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = aoSize;
+      c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(aoPx), aoSize, aoSize), 0, 0);
+      return new THREE.CanvasTexture(c);
+    })()
+    : new THREE.DataTexture(aoPx, aoSize, aoSize, THREE.RGBAFormat);
+  contactShadowTex.wrapS = contactShadowTex.wrapT = THREE.ClampToEdgeWrapping;
+  contactShadowTex.needsUpdate = true;
+  const contactShadowGeo = new THREE.PlaneGeometry(1.75, 1.75).rotateX(-PI / 2);
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    name: 'har-habayis-contact-shadow',
+    map: contactShadowTex,
+    transparent: true,
+    opacity: 0.30,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: THREE.FrontSide,
+  });
+  let contactShadowCap = max(1, stage.people.length);
+  const contactShadows = new THREE.InstancedMesh(contactShadowGeo, contactShadowMat, contactShadowCap);
+  contactShadows.name = 'har-habayis-contact-shadows';
+  contactShadows.castShadow = false;
+  contactShadows.receiveShadow = false;
+  contactShadows.boundingBox = REACH.clone();
+  contactShadows.boundingSphere = ball.clone();
+  contactShadows.renderOrder = 1;
+  contactShadows.raycast = () => undefined;
+  contactShadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  let aoMatrices = contactShadows.instanceMatrix.array as Matrices;
+  let aoCount = 0;
+  const aoRange = { start: 0, count: 0 };
+  group.add(contactShadows);
 
   const followers: { name: LayerName; leaderName: LayerName; mesh: THREE.InstancedMesh; leader: THREE.InstancedMesh; isFar: boolean }[] = [];
   for (const name of ['hand', 'patch'] as const) {
@@ -4026,6 +4119,12 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     for (const f of followers) {
       f.mesh.instanceMatrix = f.leader.instanceMatrix;
     }
+    if (next.people.length > contactShadowCap) {
+      contactShadowCap = max(next.people.length, contactShadowCap * 2);
+      const nextAoMat = makeIdentityMatrices(contactShadowCap);
+      contactShadows.instanceMatrix = nextAoMat;
+      aoMatrices = nextAoMat.array as Matrices;
+    }
     for (const t of targets) {
       const needed = max(1, targetsIn(next, t.id));
       if (needed <= t.capacity) continue;
@@ -4143,8 +4242,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const joints = JOINTS[p.kind];
     const c = cos(pose.yaw);
     const s = sin(pose.yaw);
-    // With each step the body rises a little over the foot that stands.
-    const rise = pose.go ? pose.go * 0.035 * (1 - cos(pose.steps * TAU * 2)) * 0.5 : 0;
+    // With each step the body rises a little over the foot that stands; stationary figures breathe subtly (~0.014 m).
+    const rise = (pose.go ? pose.go * 0.035 * (1 - cos(pose.steps * TAU * 2)) * 0.5 : 0) + pose.breath;
     f.xx = c; f.xz = -s; f.zx = s; f.zz = c;
     f.yx = s * pose.lean + c * pose.side; f.yz = c * pose.lean - s * pose.side; f.yy = 1 - 0.4 * pose.lean * pose.lean;
     f.x = pose.x; f.y = pose.y; f.z = pose.z; f.size = size;
@@ -4180,6 +4279,17 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       hem = geometry.boundingBox!.min.y * body[o + 5]!;
     }
     column(body, o + 12, f.x, f.y - hem, f.z);
+
+    // Grounded contact AO disc 0.015 m above active ground elevation for EVERY standing, seated, and walking figure.
+    if (aoCount < contactShadowCap) {
+      const ao = aoCount++ * 16;
+      const aoW = (p.kind === 'seated' || p.kind === 'grounded' || p.kind === 'sacredSeated' ? 1.18 : 0.92) * size;
+      const aoD = (p.kind === 'seated' || p.kind === 'grounded' || p.kind === 'sacredSeated' ? 1.18 : 0.78) * size;
+      column(aoMatrices, ao, c * aoW, 0, -s * aoW);
+      column(aoMatrices, ao + 4, 0, 1, 0);
+      column(aoMatrices, ao + 8, s * aoD, 0, c * aoD);
+      column(aoMatrices, ao + 12, f.x, f.y + 0.015 / AMAH, f.z);
+    }
 
     out[0] = 0; out[1] = joints.neck * tall + rise; out[2] = joints.neckAt;
     lift(out);
@@ -4336,6 +4446,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       pair.far.count = 0;
     }
     for (const tiny of tinyBuckets.values()) tiny.count = 0;
+    aoCount = 0;
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;
@@ -4351,7 +4462,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       }
       const { home } = p;
       pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
-      pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = 0;
+      pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = pose.breath = 0;
       pose.reach = 0.42;
       if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
       else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
@@ -4370,7 +4481,16 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     for (const tiny of tinyBuckets.values()) commitBucket(tiny);
     for (const { mesh, leader, isFar, name } of followers) {
       mesh.count = leader.count;
-      mesh.visible = mesh.count > 0 && !(isFar && (MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'matte'));
+      mesh.visible = name !== 'patch' && mesh.count > 0 && !(isFar && (MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'matte'));
+    }
+    contactShadows.count = aoCount;
+    contactShadows.visible = aoCount > 0;
+    if (aoCount > 0) {
+      const aoAttr = contactShadows.instanceMatrix;
+      aoAttr.clearUpdateRanges();
+      aoRange.count = aoCount * 16;
+      aoAttr.updateRanges.push(aoRange);
+      aoAttr.needsUpdate = true;
     }
     farClothBatch.update(farClothSources);
     farMatteBatch.update(farMatteSources, courtStallsOccluded ? null : waresGeo);
@@ -4421,6 +4541,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     farClothMat.roughness = clothMat.roughness;
     matteMat.roughness = next === 'ultra' ? 0.74 : next === 'high' ? 0.78 : 0.84;
     (own.patch as THREE.MeshBasicMaterial).opacity = castBodyHead ? 0.78 : 1.0;
+    contactShadowMat.opacity = castBodyHead ? 0.22 : 0.30;
     if (group.visible) draw(time);
   };
 
@@ -4514,6 +4635,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       stages.clear();
       farClothBatch.dispose();
       farMatteBatch.dispose();
+      contactShadowGeo.dispose();
+      contactShadowMat.dispose();
+      contactShadowTex.dispose();
+      contactShadows.dispose();
       for (const material of [...Object.values(own), farClothMat, unseen]) material.dispose();
       cube.dispose();
       group.clear();

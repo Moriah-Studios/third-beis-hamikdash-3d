@@ -267,17 +267,91 @@ void FTempleGlb::Prepare(const FString &Source)
     Doc.Obj()->RemoveField(TEXT("animations"));
     Doc.Obj()->RemoveField(TEXT("skins"));
     // Tune the temporary glTF before translation, preserving all authored texture maps.
+    auto HasToken = [](const FString &Lower, const TCHAR *Token) -> bool
+    {
+        const int32 Len = FCString::Strlen(Token);
+        int32 Start = 0;
+        while (Start <= Lower.Len() - Len)
+        {
+            const int32 At = Lower.Find(Token, ESearchCase::CaseSensitive, ESearchDir::FromStart, Start);
+            if (At == INDEX_NONE)
+                return false;
+            const bool bLeftOk = (At == 0) || !FChar::IsAlnum(Lower[At - 1]);
+            const int32 End = At + Len;
+            const bool bRightOk = (End >= Lower.Len()) || !FChar::IsAlnum(Lower[End]);
+            if (bLeftOk && bRightOk)
+                return true;
+            Start = At + 1;
+        }
+        return false;
+    };
+
     for (auto Material : Doc["materials"].List(true))
     {
         const FString Name = Material.Get("name");
+        const FString Lower = Name.ToLower();
+
+        // Preserve foot/figure contact shadow decals as unlit/transparent grounding planes.
+        const bool bContactShadow = Lower.Contains(TEXT("contact-shadow")) ||
+                                    Lower.Contains(TEXT("contact_shadow")) ||
+                                    Lower.Contains(TEXT("contactshadow")) ||
+                                    Lower.Contains(TEXT("figure-shadow")) ||
+                                    Lower.Contains(TEXT("ao-disc")) ||
+                                    Lower.Contains(TEXT("foot-ao"));
+        if (bContactShadow)
+            continue;
+
         const bool bCloth = Name.Contains(TEXT("paroch")) || Name.Contains(TEXT("curtain"));
         const bool bTapestry = Name.Contains(TEXT("Tapestry"));
         const bool bOpaque = Material.Get("alphaMode", TEXT("OPAQUE")) == TEXT("OPAQUE");
         const bool bExplicitDoubleSided = Material["doubleSided"].Has() && Material["doubleSided"].Flag();
 
+        // AAA Phase 5 character material classification (check hair/beard/brow before eye so
+        // "eyebrow" maps to hair; use token matching for brow/eye/hand/ear so words like "brown",
+        // "hearth", "earth", or "Tzeltzal of the left hand" never misclassify).
+        const bool bMishkanCovering = Lower.Contains(TEXT("goat-hair")) || Lower.Contains(TEXT("ram-skin")) ||
+                                      Lower.Contains(TEXT("tachash")) || Lower.Contains(TEXT("yerios"));
+        const bool bNonCharacterProp = Lower.Contains(TEXT("tzeltzal")) || Lower.Contains(TEXT("cymbal")) ||
+                                       Lower.Contains(TEXT("surface")) || Lower.Contains(TEXT("interface")) ||
+                                       Lower.Contains(TEXT("facade")) || Lower.Contains(TEXT("handle")) ||
+                                       Lower.Contains(TEXT("wick"));
+        const bool bCharHair = !bMishkanCovering && (
+            Lower.Contains(TEXT("hair")) || Lower.Contains(TEXT("beard")) ||
+            Lower.Contains(TEXT("eyebrow")) || HasToken(Lower, TEXT("brow")) ||
+            HasToken(Lower, TEXT("brows")) || Lower.Contains(TEXT("peyah")) ||
+            Lower.Contains(TEXT("peyos")) || Lower.Contains(TEXT("mustache")) ||
+            Lower.Contains(TEXT("shtreimel")));
+        const bool bCharEye = !bCharHair && (
+            HasToken(Lower, TEXT("eye")) || HasToken(Lower, TEXT("eyes")) ||
+            Lower.Contains(TEXT("cornea")) || Lower.Contains(TEXT("iris")) ||
+            Lower.Contains(TEXT("sclera")) || Lower.Contains(TEXT("pupil")));
+        const bool bCharSkin = !bMishkanCovering && !bNonCharacterProp && !bCharHair && !bCharEye && (
+            Lower.Contains(TEXT("skin")) || Lower.Contains(TEXT("face")) ||
+            Lower.Contains(TEXT("cheek")) || Lower.Contains(TEXT("neck")) ||
+            HasToken(Lower, TEXT("hand")) || HasToken(Lower, TEXT("hands")) ||
+            HasToken(Lower, TEXT("ear")) || HasToken(Lower, TEXT("ears")));
+        const bool bCharSilk = !bCloth && !bNonCharacterProp && (
+            Lower.Contains(TEXT("bekishe")) || Lower.Contains(TEXT("silk")) ||
+            Lower.Contains(TEXT("kapota")) || Lower.Contains(TEXT("satin-coat")) ||
+            Lower.Contains(TEXT("gartel")));
+        const bool bCharVelvet = !bCloth && !bNonCharacterProp && !bCharSilk && (
+            Lower.Contains(TEXT("velvet")) || Lower.Contains(TEXT("kippah")) ||
+            Lower.Contains(TEXT("kippot")) || Lower.Contains(TEXT("yarmulke")) ||
+            Lower.Contains(TEXT("spodik")));
+        const bool bCharCloth = !bCloth && !bNonCharacterProp && !bCharSilk && !bCharVelvet && !bCharHair && (
+            Lower.Contains(TEXT("linen")) || Lower.Contains(TEXT("tashbetz")) ||
+            Lower.Contains(TEXT("techeiles")) || Lower.Contains(TEXT("argaman")) ||
+            Lower.Contains(TEXT("meil")) || Lower.Contains(TEXT("kesones")) ||
+            Lower.Contains(TEXT("avnet")) || Lower.Contains(TEXT("ephod")) ||
+            Lower.Contains(TEXT("bigdei-lavan")) || Lower.Contains(TEXT("levi-robe")) ||
+            Lower.Contains(TEXT("levi-sash")) || Lower.Contains(TEXT("dyed-wool")) ||
+            Lower.Contains(TEXT("wool")) || Lower.Contains(TEXT("robe")) ||
+            Lower.Contains(TEXT("tunic")) || Lower.Contains(TEXT("har-habayis-cloth")) ||
+            Lower.Contains(TEXT("har-habayis-far-cloth")) || Lower.Contains(TEXT("cloth")));
+
         // Keep opaque masonry and independent front/back tapestry primitives single-sided
         // unless the source glTF explicitly marks the material double-sided.
-        if (bCloth && !bTapestry)
+        if ((bCloth || bCharCloth || bCharSilk || bCharVelvet) && !bTapestry)
             Material.Obj()->SetBoolField(TEXT("doubleSided"), true);
         else if (bOpaque && !bExplicitDoubleSided)
             Material.Obj()->SetBoolField(TEXT("doubleSided"), false);
@@ -318,6 +392,45 @@ void FTempleGlb::Prepare(const FString &Source)
             Rough = 0.98;
             bWriteMetal = bWriteRough = true;
         }
+        else if (bCharSkin)
+        {
+            // AAA Phase 5 satin skin calibrated for warm coral-amber wrap/SSS shading.
+            Metal = 0.0;
+            Rough = 0.54;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bCharEye)
+        {
+            // Crisp glossy cornea for live sky/sun catch-lights.
+            Metal = 0.0;
+            Rough = 0.09;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bCharHair)
+        {
+            // Matte anisotropic hair/beard/brow for root-to-tip sculptural depth.
+            Metal = 0.0;
+            Rough = 0.85;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bCharSilk)
+        {
+            Metal = 0.0;
+            Rough = 0.68;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bCharVelvet)
+        {
+            Metal = 0.0;
+            Rough = 0.90;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bCharCloth)
+        {
+            Metal = 0.0;
+            Rough = 0.86;
+            bWriteMetal = bWriteRough = true;
+        }
         else if (bGold)
         {
             Metal = 0.97;
@@ -337,8 +450,35 @@ void FTempleGlb::Prepare(const FString &Source)
             bWriteMetal = bWriteRough = true;
         }
 
-        // Enforce Specular-AA roughness floor (>= 0.08 metals/water, >= 0.24 dielectric masonry/stone).
-        const double MinRough = (bWater || Metal >= 0.5) ? 0.08 : 0.24;
+        // Prevent flat black crush on dark woven garments, silk bekishes, and velvet kippot.
+        if (bCharSilk || bCharVelvet || bCharCloth)
+        {
+            auto BaseColor = Pbr["baseColorFactor"];
+            if (BaseColor.Has() && BaseColor.V.IsValid() && BaseColor.V->Type == EJson::Array)
+            {
+                auto Channels = BaseColor.V->AsArray();
+                if (Channels.Num() >= 3)
+                {
+                    bool bLifted = false;
+                    for (int32 C = 0; C < 3; ++C)
+                    {
+                        if (!Channels[C].IsValid() || Channels[C]->Type != EJson::Number)
+                            continue;
+                        const double Val = Channels[C]->AsNumber();
+                        if (FMath::IsFinite(Val) && Val < 0.045)
+                        {
+                            Channels[C] = MakeShared<FJsonValueNumber>(0.045);
+                            bLifted = true;
+                        }
+                    }
+                    if (bLifted)
+                        Pbr.Obj()->SetArrayField(TEXT("baseColorFactor"), Channels);
+                }
+            }
+        }
+
+        // Enforce Specular-AA roughness floor (>= 0.08 metals/water/eyes, >= 0.24 dielectric masonry/stone).
+        const double MinRough = (bWater || bCharEye || Metal >= 0.5) ? 0.08 : 0.24;
         if (Rough < MinRough)
         {
             Rough = MinRough;

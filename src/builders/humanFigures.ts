@@ -159,13 +159,91 @@ function normalizeGeo(g: THREE.BufferGeometry, fallbackColor?: RGB): THREE.Buffe
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
   }
+  if (!g.getAttribute('aSurf')) {
+    g.setAttribute('aSurf', new THREE.Float32BufferAttribute(new Float32Array(count), 1));
+  }
   // Remove any extra morph/skin attributes if present
   for (const name of Object.keys(g.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'color') {
+    if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'color' && name !== 'aSurf') {
       g.deleteAttribute(name);
     }
   }
   return g;
+}
+
+/**
+ * Surface material classes encoded per vertex in `aSurf` (1 draw call, zero alpha blending, 100% WebGL2 + WebGPU TSL parity):
+ *  0.00 = matte worsted wool / linen cloth   | 0.20 = satin-silk bekishe / royal robe
+ *  0.40 = plush velvet kippah / shtreimel   | 0.60 = skin (SSS wrap + crimson-amber band)
+ *  0.80 = matte hair / beard / peyos / brow | 1.00 = glossy cornea / eyes
+ */
+const SURF_CLOTH = 0.0;
+const SURF_SILK = 0.2;
+const SURF_VELVET = 0.4;
+const SURF_SKIN = 0.6;
+const SURF_HAIR = 0.8;
+const SURF_EYE = 1.0;
+
+function tagSurf(g: THREE.BufferGeometry, value: number): THREE.BufferGeometry {
+  const count = g.getAttribute('position').count;
+  const arr = new Float32Array(count);
+  arr.fill(value);
+  g.setAttribute('aSurf', new THREE.Float32BufferAttribute(arr, 1));
+  return g;
+}
+
+function tagHeadSurf(cranium: THREE.BufferGeometry, skin: RGB, hair: RGB): void {
+  const col = cranium.getAttribute('color');
+  const count = cranium.getAttribute('position').count;
+  const arr = new Float32Array(count);
+  const skinLum = 0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2];
+  const hairLum = 0.299 * hair[0] + 0.587 * hair[1] + 0.114 * hair[2];
+  const split = hairLum < skinLum ? hairLum + (skinLum - hairLum) * 0.46 : skinLum * 0.62;
+  for (let i = 0; i < count; i++) {
+    const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const isDarkHair = hairLum < skinLum ? lum < split : Math.abs(r - hair[0]) + Math.abs(g - hair[1]) + Math.abs(b - hair[2]) < Math.abs(r - skin[0]) + Math.abs(g - skin[1]) + Math.abs(b - skin[2]);
+    arr[i] = isDarkHair ? SURF_HAIR : SURF_SKIN;
+  }
+  cranium.setAttribute('aSurf', new THREE.Float32BufferAttribute(arr, 1));
+}
+
+function tagEyeAndBeardSurf(geo: THREE.BufferGeometry, eyeOnly: boolean): void {
+  const pos = geo.getAttribute('position');
+  const arr = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i), z = pos.getZ(i);
+    if (eyeOnly || (z > 0.06 && y > -0.018)) arr[i] = SURF_EYE;
+    else arr[i] = SURF_HAIR;
+  }
+  geo.setAttribute('aSurf', new THREE.Float32BufferAttribute(arr, 1));
+}
+
+function createRadialContactShadowTex(): THREE.Texture {
+  const size = 64;
+  const px = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const ny = (y + 0.5) / size * 2 - 1;
+    for (let x = 0; x < size; x++) {
+      const nx = (x + 0.5) / size * 2 - 1;
+      const d = Math.min(1, Math.hypot(nx, ny));
+      const f = 1 - d * d;
+      const o = (y * size + x) * 4;
+      px[o] = 16; px[o + 1] = 12; px[o + 2] = 8;
+      px[o + 3] = Math.round(Math.max(0, f * f) * 255);
+    }
+  }
+  const tex = typeof document !== 'undefined'
+    ? (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), size, size), 0, 0);
+      return new THREE.CanvasTexture(c);
+    })()
+    : new THREE.DataTexture(px, size, size, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -807,30 +885,95 @@ export class HumanAssetBank {
   readonly clothMat: THREE.MeshStandardMaterial;
   readonly goldMat: THREE.MeshStandardMaterial;
   readonly contactShadow: THREE.MeshBasicMaterial;
+  private readonly contactShadowTex: THREE.Texture;
 
   constructor(isShared = false) {
     this.isShared = isShared;
     this.clothMat = new THREE.MeshStandardMaterial({
+      name: 'human-surface',
       color: 0xffffff,
       vertexColors: true,
       roughness: 0.84,
-      metalness: 0.03,
+      metalness: 0.02,
+      side: THREE.FrontSide,
     });
     this.clothMat.defines = { ...this.clothMat.defines, TB_NO_POINT_LIGHTS: '' };
+    this.clothMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
+      const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+        'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
+        /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
+        if ( vSurf > 0.5 && vSurf < 0.7 ) {
+          float tbRawNL = dot( geometryNormal, directLight.direction );
+          float tbWrap = max( 0.0, ( tbRawNL + 0.38 ) / 1.38 );
+          float tbBand = smoothstep( -0.28, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.38, tbRawNL ) );
+          float tbExtra = max( 0.0, tbWrap - dotNL );
+          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.24 + tbExtra * 0.30 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
+        }`,
+      );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vSurf;')
+        .replace('#include <lights_physical_pars_fragment>', physChunk)
+        .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
+          {
+            if ( vSurf > 0.9 ) roughnessFactor = 0.09;
+            else if ( vSurf > 0.7 ) roughnessFactor = 0.86;
+            else if ( vSurf > 0.5 ) roughnessFactor = 0.56;
+            else if ( vSurf > 0.3 ) roughnessFactor = 0.88;
+            else if ( vSurf > 0.1 ) roughnessFactor = 0.44;
+            else roughnessFactor = max( roughnessFactor, 0.80 );
+          }`)
+        .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+          {
+            float tbNdotV = saturate( dot( normal, normalize( vViewPosition ) ) );
+            float tbRim = pow( 1.0 - tbNdotV, 2.8 );
+            float tbSheenStr = 0.18;
+            vec3 tbSheenTint = vec3( 0.94, 0.91, 0.86 );
+            if ( vSurf > 0.9 ) {
+              tbSheenStr = 0.0;
+            } else if ( vSurf > 0.7 ) {
+              tbSheenStr = 0.06;
+              tbSheenTint = vec3( 0.85, 0.78, 0.70 );
+            } else if ( vSurf > 0.5 ) {
+              tbSheenStr = 0.10;
+              tbSheenTint = vec3( 1.0, 0.86, 0.76 );
+            } else if ( vSurf > 0.3 ) {
+              // Plush velvet kippot / shtreimels / spodiks: lifts deep blacks gracefully.
+              tbSheenStr = 0.38;
+              tbSheenTint = vec3( 0.78, 0.80, 0.88 );
+            } else if ( vSurf > 0.1 ) {
+              // Satin-silk bekishes / kapotes / royal robes: crisp satin edge glint with zero black crush.
+              tbSheenStr = 0.34;
+              tbSheenTint = vec3( 0.88, 0.90, 0.96 );
+            }
+            reflectedLight.indirectSpecular += tbSheenTint * ( tbRim * tbSheenStr * 0.42 ) * mix( vec3( 0.48 ), max( diffuseColor.rgb, vec3( 0.24 ) ), 0.42 );
+          }`);
+    };
+    this.clothMat.customProgramCacheKey = () => 'tb-human-surface';
+    this.clothMat.userData.tsl = { isHumanSurface: true };
 
     this.goldMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       roughness: 0.24,
       metalness: 0.86,
+      side: THREE.FrontSide,
     });
     this.goldMat.defines = { ...this.goldMat.defines, TB_NO_POINT_LIGHTS: '' };
 
+    this.contactShadowTex = createRadialContactShadowTex();
     this.contactShadow = new THREE.MeshBasicMaterial({
-      color: 0x090705,
+      name: 'human-contact-shadow',
+      map: this.contactShadowTex,
       transparent: true,
-      opacity: 0.30,
+      opacity: 0.32,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.FrontSide,
     });
     this.shadowGeo = new THREE.CircleGeometry(0.36, 18);
     liveHumanBanks.add(this);
@@ -921,6 +1064,7 @@ export class HumanAssetBank {
     this.clothMat.dispose();
     this.goldMat.dispose();
     this.contactShadow.dispose();
+    this.contactShadowTex.dispose();
   }
 }
 
@@ -1425,17 +1569,23 @@ function buildDressSet(
     accent: isLevi || isSage ? TECHEILES : undefined,
   }) as [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry];
 
+  tagHeadSurf(cranium, skin, hair);
+  tagSurf(neck, SURF_SKIN);
   if (isWoman || isChild) {
     cleanBeardlessFace(cranium, skin, hair);
-    // Rebuild crisp eyes WITHOUT beard geometry for women & children!
+    // Rebuild crisp eyes with a subtle dark limbal ring WITHOUT beard geometry for women & children!
     eyesAndBeard.dispose();
     const eyeOnly = new Sculpt();
     for (const s of [-1, 1]) {
-      eyeOnly.blob(place(s * 0.0315, -0.0004, 0.0884, 0.0135, 0.0135, 0.0135), 8, [0.54, 0.51, 0.47]);
-      eyeOnly.blob(place(s * 0.0315, -0.0002, 0.0985, 0.0056, 0.0056, 0.0042), 8, [0.03, 0.018, 0.012]);
+      eyeOnly.blob(place(s * 0.0315, -0.0004, 0.0884, 0.0135, 0.0135, 0.0135), 8, [0.56, 0.53, 0.49]);
+      eyeOnly.blob(place(s * 0.0315, -0.0002, 0.0978, 0.0064, 0.0064, 0.0038), 8, [0.018, 0.014, 0.012]);
+      eyeOnly.blob(place(s * 0.0315, -0.0002, 0.0992, 0.0048, 0.0048, 0.0036), 8, [0.055, 0.032, 0.020]);
     }
-    headClothParts.push(cranium, eyeOnly.build(), neck);
+    const eyeGeo = eyeOnly.build();
+    tagEyeAndBeardSurf(eyeGeo, true);
+    headClothParts.push(cranium, eyeGeo, neck);
   } else {
+    tagEyeAndBeardSurf(eyesAndBeard, false);
     headClothParts.push(cranium, eyesAndBeard, neck);
   }
 
@@ -1443,19 +1593,20 @@ function buildDressSet(
   if (isFrumModern) {
     turban.dispose();
     if (isChassidish) {
-      headClothParts.push(elder ? buildSpodikGeo(hair) : buildShtreimelGeo(hair));
+      headClothParts.push(tagSurf(elder ? buildSpodikGeo(hair) : buildShtreimelGeo(hair), SURF_VELVET));
     } else if (isYerushalmi) {
-      headClothParts.push(buildShtreimelGeo(hair));
+      headClothParts.push(tagSurf(buildShtreimelGeo(hair), SURF_VELVET));
     } else if (isBrisk) {
-      headClothParts.push(buildUpHatGeo());
+      headClothParts.push(tagSurf(buildUpHatGeo(), SURF_VELVET));
     } else if (isFlatHat) {
-      headClothParts.push(buildHomburgGeo());
+      headClothParts.push(tagSurf(buildHomburgGeo(), SURF_VELVET));
     } else if (isChazonIsh) {
-      headClothParts.push(buildKippahGeo('chazon_ish'));
+      headClothParts.push(tagSurf(buildKippahGeo('chazon_ish'), SURF_CLOTH));
     } else if (modernStyle === 'chabad') {
-      headClothParts.push(buildBorsalinoGeo());
+      headClothParts.push(tagSurf(buildBorsalinoGeo(), SURF_VELVET));
     } else {
-      headClothParts.push(buildKippahGeo(modernStyle === 'sefardi' ? 'sefardi' : modernStyle === 'dati_leumi' ? 'dati_leumi' : 'modox'));
+      const kippahStyle = modernStyle === 'sefardi' ? 'sefardi' : modernStyle === 'dati_leumi' ? 'dati_leumi' : 'modox';
+      headClothParts.push(tagSurf(buildKippahGeo(kippahStyle), kippahStyle === 'sefardi' ? SURF_VELVET : SURF_CLOTH));
     }
   } else if (isKing) {
     turban.dispose();
@@ -1470,7 +1621,7 @@ function buildDressSet(
     } else if (headStyle === 1) {
       headClothParts.push(buildModernBeretGeo(modernWomanPal.head, modernWomanPal.accent, modernWomanPal.hair));
     } else {
-      headClothParts.push(buildModernSheitelGeo(modernWomanPal.hair));
+      headClothParts.push(tagSurf(buildModernSheitelGeo(modernWomanPal.hair), SURF_HAIR));
     }
   } else if (dress === 'woman_sheni') {
     turban.dispose();
@@ -1519,16 +1670,16 @@ function buildDressSet(
   const forearm = buildDrapedSleeveGeo(sleeveRgb, false, cuffRgb, isFrumModern || dress === 'woman_modern');
 
   // `plainHand` points fingers along +Z; rotate +PI/2 around X so fingers hang naturally along -Y!
-  const leftHand = plainHand('relaxed', true, skin);
+  const leftHand = tagSurf(plainHand('relaxed', true, skin), SURF_SKIN);
   leftHand.rotateX(Math.PI / 2);
   leftHand.translate(0, -MAN.foreArm, 0);
-  const rightHand = plainHand('relaxed', false, skin);
+  const rightHand = tagSurf(plainHand('relaxed', false, skin), SURF_SKIN);
   rightHand.rotateX(Math.PI / 2);
   rightHand.translate(0, -MAN.foreArm, 0);
 
   // `plainFoot` has sole at y = 0; translate by -TORSO_PIVOT_Y so sole touches ground from leg pivot at y = 0.82!
-  const leftFoot = plainFoot(true, skin);
-  const rightFoot = plainFoot(false, skin);
+  const leftFoot = tagSurf(plainFoot(true, skin), SURF_SKIN);
+  const rightFoot = tagSurf(plainFoot(false, skin), SURF_SKIN);
   if (seated) {
     leftFoot.rotateY(0.12);
     leftFoot.translate(0, -TORSO_PIVOT_Y, 0.48);
@@ -1541,9 +1692,13 @@ function buildDressSet(
 
   const trouserLeg = !seated && (isFrumModern || dress === 'child_modern') ? buildTrouserLegGeo(isFrumModern ? modernTrouserRgb : SUIT_BLACK) : null;
 
+  const torsoSurf = (isKapoteCoat || isKing) ? SURF_SILK : SURF_CLOTH;
+  const torsoMerged = tagSurf(mergeParts(torsoClothParts), torsoSurf);
+  tagSurf(upperArm, torsoSurf);
+  tagSurf(forearm, torsoSurf);
   // Bone indices: 0=root, 1=torso, 2=head, 3=leftArm, 4=leftForearm, 5=rightArm, 6=rightForearm, 7=leftLeg, 8=rightLeg
   const clothSkinnedParts: { geo: THREE.BufferGeometry; bone: number }[] = [
-    { geo: mergeParts(torsoClothParts), bone: 1 },
+    { geo: torsoMerged, bone: 1 },
     { geo: mergeParts(headClothParts), bone: 2 },
     { geo: upperArm, bone: 3 },
     { geo: upperArm.clone(), bone: 5 },
@@ -1692,7 +1847,15 @@ export function buildDetailedHuman(
   shoulderHold.position.set(-SHOULDER_X, SHOULDER_Y + 0.16, 0.02);
   torso.add(shoulderHold);
 
-  if (isChild) root.scale.setScalar(0.64);
+  if (isChild) {
+    root.scale.setScalar(0.64);
+  } else if (!isKG && opts.seed !== undefined) {
+    const hash = Math.abs(Math.sin(opts.seed * 12.9898 + 78.233) * 43758.5453) % 1;
+    const hash2 = Math.abs(Math.sin(opts.seed * 39.3468 + 11.135) * 24634.6345) % 1;
+    const hScale = 0.96 + 0.09 * hash;
+    const wScale = 0.97 + 0.06 * hash2;
+    root.scale.set(hScale * wScale, hScale, hScale * wScale);
+  }
 
   return {
     root,

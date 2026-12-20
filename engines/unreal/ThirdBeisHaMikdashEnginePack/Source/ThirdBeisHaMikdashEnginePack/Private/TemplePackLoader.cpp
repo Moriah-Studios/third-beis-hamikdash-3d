@@ -35,6 +35,205 @@ const FTempleFile *FindModel(const TArray<FTempleFile> &Items, const FString &Id
 {
     return Items.FindByPredicate([&](const auto &V) { return V.Id == Id; });
 }
+
+enum class ETempleCharacterMaterial : uint8
+{
+    None,
+    Skin,
+    Eye,
+    Hair,
+    ClothSilk,
+    ClothWoven,
+    ClothVelvet,
+    ContactShadow
+};
+
+bool HasMaterialToken(const FString &Lower, const TCHAR *Token)
+{
+    const int32 Len = FCString::Strlen(Token);
+    int32 Start = 0;
+    while (Start <= Lower.Len() - Len)
+    {
+        const int32 At = Lower.Find(Token, ESearchCase::CaseSensitive, ESearchDir::FromStart, Start);
+        if (At == INDEX_NONE)
+            return false;
+        const bool bLeftOk = (At == 0) || !FChar::IsAlnum(Lower[At - 1]);
+        const int32 End = At + Len;
+        const bool bRightOk = (End >= Lower.Len()) || !FChar::IsAlnum(Lower[End]);
+        if (bLeftOk && bRightOk)
+            return true;
+        Start = At + 1;
+    }
+    return false;
+}
+
+ETempleCharacterMaterial ClassifyCharacterMaterial(const FString &RawName)
+{
+    const FString Lower = RawName.ToLower();
+    if (Lower.Contains(TEXT("contact-shadow")) || Lower.Contains(TEXT("contact_shadow")) ||
+        Lower.Contains(TEXT("contactshadow")) || Lower.Contains(TEXT("figure-shadow")) ||
+        Lower.Contains(TEXT("ao-disc")) || Lower.Contains(TEXT("foot-ao")))
+        return ETempleCharacterMaterial::ContactShadow;
+
+    // Exclude Mishkan tent coverings and non-character props from human classification.
+    if (Lower.Contains(TEXT("goat-hair")) || Lower.Contains(TEXT("ram-skin")) ||
+        Lower.Contains(TEXT("tachash")) || Lower.Contains(TEXT("yerios")) ||
+        Lower.Contains(TEXT("tzeltzal")) || Lower.Contains(TEXT("cymbal")) ||
+        Lower.Contains(TEXT("wick")))
+        return ETempleCharacterMaterial::None;
+
+    // Check hair/beard/brow before eye so "eyebrow" maps to hair; token-match "brow" to skip "brown".
+    if (Lower.Contains(TEXT("hair")) || Lower.Contains(TEXT("beard")) ||
+        Lower.Contains(TEXT("eyebrow")) || HasMaterialToken(Lower, TEXT("brow")) ||
+        HasMaterialToken(Lower, TEXT("brows")) || Lower.Contains(TEXT("peyah")) ||
+        Lower.Contains(TEXT("peyos")) || Lower.Contains(TEXT("mustache")) ||
+        Lower.Contains(TEXT("shtreimel")))
+        return ETempleCharacterMaterial::Hair;
+
+    if (HasMaterialToken(Lower, TEXT("eye")) || HasMaterialToken(Lower, TEXT("eyes")) ||
+        Lower.Contains(TEXT("cornea")) || Lower.Contains(TEXT("iris")) ||
+        Lower.Contains(TEXT("sclera")) || Lower.Contains(TEXT("pupil")))
+        return ETempleCharacterMaterial::Eye;
+
+    if (!Lower.Contains(TEXT("surface")) && !Lower.Contains(TEXT("interface")) &&
+        !Lower.Contains(TEXT("facade")) && !Lower.Contains(TEXT("handle")) &&
+        (Lower.Contains(TEXT("skin")) || Lower.Contains(TEXT("face")) ||
+         Lower.Contains(TEXT("cheek")) || Lower.Contains(TEXT("neck")) ||
+         HasMaterialToken(Lower, TEXT("hand")) || HasMaterialToken(Lower, TEXT("hands")) ||
+         HasMaterialToken(Lower, TEXT("ear")) || HasMaterialToken(Lower, TEXT("ears"))))
+        return ETempleCharacterMaterial::Skin;
+
+    if (Lower.Contains(TEXT("bekishe")) || Lower.Contains(TEXT("silk")) ||
+        Lower.Contains(TEXT("kapota")) || Lower.Contains(TEXT("satin-coat")) ||
+        Lower.Contains(TEXT("gartel")))
+        return ETempleCharacterMaterial::ClothSilk;
+
+    if (Lower.Contains(TEXT("velvet")) || Lower.Contains(TEXT("kippah")) ||
+        Lower.Contains(TEXT("kippot")) || Lower.Contains(TEXT("yarmulke")) ||
+        Lower.Contains(TEXT("spodik")))
+        return ETempleCharacterMaterial::ClothVelvet;
+
+    if (Lower.Contains(TEXT("linen")) || Lower.Contains(TEXT("tashbetz")) ||
+        Lower.Contains(TEXT("techeiles")) || Lower.Contains(TEXT("argaman")) ||
+        Lower.Contains(TEXT("meil")) || Lower.Contains(TEXT("kesones")) ||
+        Lower.Contains(TEXT("avnet")) || Lower.Contains(TEXT("ephod")) ||
+        Lower.Contains(TEXT("bigdei-lavan")) || Lower.Contains(TEXT("levi-robe")) ||
+        Lower.Contains(TEXT("levi-sash")) || Lower.Contains(TEXT("dyed-wool")) ||
+        Lower.Contains(TEXT("wool")) || Lower.Contains(TEXT("robe")) ||
+        Lower.Contains(TEXT("tunic")) || Lower.Contains(TEXT("har-habayis-cloth")) ||
+        Lower.Contains(TEXT("har-habayis-far-cloth")) || Lower.Contains(TEXT("cloth")))
+        return ETempleCharacterMaterial::ClothWoven;
+
+    return ETempleCharacterMaterial::None;
+}
+
+void TuneCharacterMeshMaterials(UStaticMeshComponent *MeshComp, const FString &NodeName)
+{
+    if (!MeshComp || !MeshComp->GetStaticMesh())
+        return;
+
+    const FString LowerNode = NodeName.ToLower();
+    bool bIsCharacterMesh = LowerNode.Contains(TEXT("kohen")) || LowerNode.Contains(TEXT("levi")) ||
+                            LowerNode.Contains(TEXT("figure")) || LowerNode.Contains(TEXT("pilgrim")) ||
+                            LowerNode.Contains(TEXT("person")) || LowerNode.Contains(TEXT("human")) ||
+                            LowerNode.Contains(TEXT("melech")) || LowerNode.Contains(TEXT("har-habayis-life"));
+    bool bIsContactShadowMesh = LowerNode.Contains(TEXT("contact-shadow")) ||
+                                LowerNode.Contains(TEXT("contact_shadow")) ||
+                                LowerNode.Contains(TEXT("contactshadow")) ||
+                                LowerNode.Contains(TEXT("figure-shadow")) ||
+                                LowerNode.Contains(TEXT("ao-disc")) ||
+                                LowerNode.Contains(TEXT("foot-ao"));
+
+    const int32 SlotCount = MeshComp->GetNumMaterials();
+    for (int32 Slot = 0; Slot < SlotCount; ++Slot)
+    {
+        UMaterialInterface *Mat = MeshComp->GetMaterial(Slot);
+        if (!Mat)
+            continue;
+
+        const ETempleCharacterMaterial Kind = ClassifyCharacterMaterial(Mat->GetName());
+        if (Kind == ETempleCharacterMaterial::None)
+            continue;
+
+        if (Kind == ETempleCharacterMaterial::ContactShadow)
+        {
+            bIsContactShadowMesh = true;
+            continue;
+        }
+
+        bIsCharacterMesh = true;
+        UMaterialInstanceDynamic *MID = MeshComp->CreateDynamicMaterialInstance(Slot, Mat);
+        if (!MID)
+            continue;
+
+        switch (Kind)
+        {
+        case ETempleCharacterMaterial::Skin:
+            // Satin skin with warm coral-amber wrap/subsurface tint so faces stay natural under Jerusalem sun.
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.54f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.42f);
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("SubsurfaceAmount"), 0.35f);
+            MID->SetVectorParameterValue(TEXT("SubsurfaceColor"), FLinearColor(0.95f, 0.46f, 0.34f, 1.0f));
+            MID->SetVectorParameterValue(TEXT("WrapTint"), FLinearColor(0.95f, 0.46f, 0.34f, 1.0f));
+            break;
+        case ETempleCharacterMaterial::Eye:
+            // Glossy cornea for live sky/sun catch-lights.
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.09f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.65f);
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("ClearCoat"), 1.0f);
+            MID->SetScalarParameterValue(TEXT("ClearCoatRoughness"), 0.03f);
+            break;
+        case ETempleCharacterMaterial::Hair:
+            // Matte anisotropic hair, brows, and beards with sculptural root-to-tip depth.
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.20f);
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Anisotropy"), 0.45f);
+            MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
+            break;
+        case ETempleCharacterMaterial::ClothSilk:
+            // Satin-silk bekishe / lapelled coat sheen without flat black crush.
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.68f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.45f);
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Sheen"), 0.38f);
+            MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.55f);
+            break;
+        case ETempleCharacterMaterial::ClothWoven:
+            // Woven Tashbetz linen, Techeiles wool, Argaman & period garments.
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.86f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.28f);
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Sheen"), 0.55f);
+            MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.65f);
+            break;
+        case ETempleCharacterMaterial::ClothVelvet:
+            // Plush velvet kippot, spodik crowns, and trim.
+            MID->SetScalarParameterValue(TEXT("Roughness"), 0.90f);
+            MID->SetScalarParameterValue(TEXT("Specular"), 0.22f);
+            MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+            MID->SetScalarParameterValue(TEXT("Sheen"), 0.72f);
+            MID->SetScalarParameterValue(TEXT("SheenRoughness"), 0.80f);
+            break;
+        default:
+            break;
+        }
+    }
+
+    if (bIsContactShadowMesh && !bIsCharacterMesh)
+    {
+        MeshComp->SetCastShadow(false);
+        MeshComp->bCastContactShadow = false;
+    }
+    else if (bIsCharacterMesh)
+    {
+        // Keep character feet firmly grounded on courtyard flagstones via contact shadows.
+        MeshComp->SetCastShadow(true);
+        MeshComp->bCastContactShadow = true;
+    }
+}
 } // namespace
 ATemplePackLoader::ATemplePackLoader()
 {
@@ -443,6 +642,7 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                 M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 M->SetStaticMesh(Meshes.FindRef(N.Mesh));
                 M->SetCanEverAffectNavigation(false);
+                TuneCharacterMeshMaterials(M, N.Name);
             }
         }
         for (int I = 0; I < Nodes.Num(); ++I)
@@ -621,6 +821,8 @@ void ATemplePackLoader::ConfigureTempleAtmosphere()
     Sun->SetWorldRotation(FRotator(-28, -35, 0));
     Sun->SetIntensity(45000.f);
     Sun->SetLightColor(FLinearColor(1.f, .84f, .68f));
+    Sun->ContactShadowLength = 0.045f;
+    Sun->ContactShadowCastingIntensity = 0.85f;
     auto Sky = Part<USkyLightComponent>(this, RootComponent);
     Sky->RecaptureSky();
 }

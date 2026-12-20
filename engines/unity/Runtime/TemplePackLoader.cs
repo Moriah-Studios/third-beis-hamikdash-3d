@@ -945,6 +945,31 @@ namespace ThirdBeisHaMikdash.EnginePack
         private const float MaxMetalSmoothness = 0.92f;
         private const float MinOcclusionStrength = 0.85f;
 
+        // AAA Phase 5 character PBR parity targets (matching WebGL2, WebGPU TSL & Unreal Engine 5).
+        private const float CharacterSkinSmoothness = 0.44f;       // roughness ~0.56
+        private const float CharacterSkinOcclusion = 1.08f;
+        private const float CharacterEyeSmoothness = 0.91f;        // roughness ~0.09
+        private const float CharacterHairSmoothness = 0.15f;       // roughness ~0.85
+        private const float CharacterHairOcclusion = 1.15f;
+        private const float CharacterSilkSmoothness = 0.32f;       // roughness ~0.68
+        private const float CharacterWovenClothSmoothness = 0.16f; // roughness ~0.84
+        private const float CharacterVelvetSmoothness = 0.12f;     // roughness ~0.88
+        private const float CharacterClothMinLinearAlbedo = 0.045f;
+        private static readonly Color CharacterSkinWarmTint = new Color(1.03f, 0.985f, 0.96f, 1f);
+        private static readonly Color CharacterSkinSubsurfaceColor = new Color(0.95f, 0.46f, 0.34f, 1f);
+
+        private enum CharacterMaterialKind
+        {
+            None,
+            Skin,
+            Eye,
+            Hair,
+            ClothSilk,
+            ClothWoven,
+            ClothVelvet,
+            ContactShadow
+        }
+
         private static readonly string[] EnhancedTextureProperties =
         {
             "_BaseMap", "baseColorTexture", "_MainTex",
@@ -976,9 +1001,10 @@ namespace ThirdBeisHaMikdash.EnginePack
         /// One-time post-import material pass run on each loaded GLB before <c>OriginalMaterials</c>
         /// is cached for Keilim Studio X-Ray/highlight composition:
         ///   - Trilinear filtering + anisoLevel = 8 on albedo, normal, metallic/roughness, and AO textures
+        ///   - AAA Phase 5 character material refinement (skin, eye catch-lights, hair/beard, silk/linen/velvet)
         ///   - Specular-AA smoothness clamping on opaque materials (stone &lt;= 0.72, metal &lt;= 0.92)
         ///   - Minimum occlusion strength (&gt;= 0.85) wherever an AO / ORM occlusion map is bound
-        ///   - GPU instancing enabled on opaque materials
+        ///   - GPU instancing enabled on opaque materials + grounded shadow casting on character renderers
         /// </summary>
         public static void EnhanceImportedMaterials(GameObject root)
         {
@@ -993,9 +1019,25 @@ namespace ThirdBeisHaMikdash.EnginePack
                 Material[] mats = rend.sharedMaterials;
                 if (mats == null) continue;
 
+                bool hasCharacterMaterial = false;
+                bool hasContactShadowMaterial = false;
+
                 foreach (Material mat in mats)
                 {
-                    if (mat == null || !visitedMaterials.Add(mat)) continue;
+                    if (mat == null) continue;
+
+                    CharacterMaterialKind charKind = ClassifyCharacterMaterial(mat.name);
+                    if (charKind == CharacterMaterialKind.ContactShadow)
+                    {
+                        hasContactShadowMaterial = true;
+                        continue;
+                    }
+                    if (charKind != CharacterMaterialKind.None)
+                    {
+                        hasCharacterMaterial = true;
+                    }
+
+                    if (!visitedMaterials.Add(mat)) continue;
 
                     // 1. Sharp oblique filtering on albedo, normal, and ORM / AO maps.
                     foreach (string texProp in EnhancedTextureProperties)
@@ -1010,7 +1052,11 @@ namespace ThirdBeisHaMikdash.EnginePack
                     }
 
                     bool isOpaque = IsOpaqueMaterial(mat);
-                    if (isOpaque)
+                    if (charKind != CharacterMaterialKind.None)
+                    {
+                        ApplyCharacterMaterialTuning(mat, charKind, isOpaque);
+                    }
+                    else if (isOpaque)
                     {
                         // 2. Specular-AA smoothness clamping (suppresses distant masonry fireflies while keeping gold gleaming).
                         bool isMetal = IsMetallicMaterial(mat);
@@ -1043,14 +1089,197 @@ namespace ThirdBeisHaMikdash.EnginePack
                         || (mat.HasProperty("occlusionTexture") && mat.GetTexture("occlusionTexture") != null);
                     if (hasOcclusionMap)
                     {
+                        float minOcc = charKind == CharacterMaterialKind.Hair ? CharacterHairOcclusion
+                            : charKind == CharacterMaterialKind.Skin ? CharacterSkinOcclusion
+                            : MinOcclusionStrength;
                         foreach (string occProp in OcclusionStrengthProperties)
                         {
                             if (!mat.HasProperty(occProp)) continue;
                             float strength = mat.GetFloat(occProp);
-                            if (strength < MinOcclusionStrength) mat.SetFloat(occProp, MinOcclusionStrength);
+                            if (strength < minOcc) mat.SetFloat(occProp, minOcc);
                         }
                     }
                 }
+
+                if (hasContactShadowMaterial && !hasCharacterMaterial)
+                {
+                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                else if (hasCharacterMaterial)
+                {
+                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                }
+            }
+        }
+
+        private static bool HasMaterialToken(string lowerName, string token)
+        {
+            int start = 0;
+            while (start <= lowerName.Length - token.Length)
+            {
+                int at = lowerName.IndexOf(token, start, StringComparison.Ordinal);
+                if (at < 0) return false;
+                bool leftOk = at == 0 || !char.IsLetterOrDigit(lowerName[at - 1]);
+                int end = at + token.Length;
+                bool rightOk = end >= lowerName.Length || !char.IsLetterOrDigit(lowerName[end]);
+                if (leftOk && rightOk) return true;
+                start = at + 1;
+            }
+            return false;
+        }
+
+        private static CharacterMaterialKind ClassifyCharacterMaterial(string rawName)
+        {
+            if (string.IsNullOrEmpty(rawName)) return CharacterMaterialKind.None;
+            string name = rawName.ToLowerInvariant();
+
+            if (name.Contains("contact-shadow") || name.Contains("contact_shadow")
+                || name.Contains("contactshadow") || name.Contains("figure-shadow")
+                || name.Contains("ao-disc") || name.Contains("foot-ao"))
+                return CharacterMaterialKind.ContactShadow;
+
+            // Keep Mishkan coverings and non-character props out of human classification.
+            if (name.Contains("goat-hair") || name.Contains("ram-skin")
+                || name.Contains("tachash") || name.Contains("yerios")
+                || name.Contains("tzeltzal") || name.Contains("cymbal")
+                || name.Contains("wick"))
+                return CharacterMaterialKind.None;
+
+            // Check hair/beard/brow before eye so "eyebrow" maps to hair; token-match "brow" to skip "brown".
+            if (name.Contains("hair") || name.Contains("beard") || name.Contains("eyebrow")
+                || HasMaterialToken(name, "brow") || HasMaterialToken(name, "brows")
+                || name.Contains("peyah") || name.Contains("peyos")
+                || name.Contains("mustache") || name.Contains("shtreimel"))
+                return CharacterMaterialKind.Hair;
+
+            if (HasMaterialToken(name, "eye") || HasMaterialToken(name, "eyes")
+                || name.Contains("cornea") || name.Contains("iris")
+                || name.Contains("sclera") || name.Contains("pupil"))
+                return CharacterMaterialKind.Eye;
+
+            if (!name.Contains("surface") && !name.Contains("interface")
+                && !name.Contains("facade") && !name.Contains("handle")
+                && (name.Contains("skin") || name.Contains("face") || name.Contains("cheek")
+                    || name.Contains("neck") || HasMaterialToken(name, "hand")
+                    || HasMaterialToken(name, "hands") || HasMaterialToken(name, "ear")
+                    || HasMaterialToken(name, "ears")))
+                return CharacterMaterialKind.Skin;
+
+            if (name.Contains("bekishe") || name.Contains("silk") || name.Contains("kapota")
+                || name.Contains("satin-coat") || name.Contains("gartel"))
+                return CharacterMaterialKind.ClothSilk;
+
+            if (name.Contains("velvet") || name.Contains("kippah") || name.Contains("kippot")
+                || name.Contains("yarmulke") || name.Contains("spodik"))
+                return CharacterMaterialKind.ClothVelvet;
+
+            if (name.Contains("linen") || name.Contains("tashbetz") || name.Contains("techeiles")
+                || name.Contains("argaman") || name.Contains("meil") || name.Contains("kesones")
+                || name.Contains("avnet") || name.Contains("ephod") || name.Contains("bigdei-lavan")
+                || name.Contains("levi-robe") || name.Contains("levi-sash") || name.Contains("dyed-wool")
+                || name.Contains("wool") || name.Contains("robe") || name.Contains("tunic")
+                || name.Contains("har-habayis-cloth") || name.Contains("har-habayis-far-cloth")
+                || name.Contains("cloth"))
+                return CharacterMaterialKind.ClothWoven;
+
+            return CharacterMaterialKind.None;
+        }
+
+        private static void ApplyCharacterMaterialTuning(Material mat, CharacterMaterialKind kind, bool isOpaque)
+        {
+            if (isOpaque) mat.enableInstancing = true;
+
+            switch (kind)
+            {
+                case CharacterMaterialKind.Skin:
+                    SetSmoothnessAndRoughness(mat, CharacterSkinSmoothness);
+                    SetMetallicZero(mat);
+                    MultiplyTintColor(mat, "_BaseColor", CharacterSkinWarmTint);
+                    MultiplyTintColor(mat, "_Color", CharacterSkinWarmTint);
+                    if (mat.HasProperty("_SubsurfaceColor")) mat.SetColor("_SubsurfaceColor", CharacterSkinSubsurfaceColor);
+                    if (mat.HasProperty("_WrapTint")) mat.SetColor("_WrapTint", CharacterSkinSubsurfaceColor);
+                    if (mat.HasProperty("_OcclusionStrength"))
+                        mat.SetFloat("_OcclusionStrength", Mathf.Max(mat.GetFloat("_OcclusionStrength"), CharacterSkinOcclusion));
+                    break;
+
+                case CharacterMaterialKind.Eye:
+                    SetSmoothnessAndRoughness(mat, CharacterEyeSmoothness);
+                    SetMetallicZero(mat);
+                    if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 1f);
+                    if (mat.HasProperty("_EnvironmentReflections")) mat.SetFloat("_EnvironmentReflections", 1f);
+                    mat.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                    mat.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                    break;
+
+                case CharacterMaterialKind.Hair:
+                    SetSmoothnessAndRoughness(mat, CharacterHairSmoothness);
+                    SetMetallicZero(mat);
+                    if (mat.HasProperty("_OcclusionStrength"))
+                        mat.SetFloat("_OcclusionStrength", Mathf.Max(mat.GetFloat("_OcclusionStrength"), CharacterHairOcclusion));
+                    break;
+
+                case CharacterMaterialKind.ClothSilk:
+                    SetSmoothnessAndRoughness(mat, CharacterSilkSmoothness);
+                    SetMetallicZero(mat);
+                    ApplyLinearAlbedoFloor(mat, CharacterClothMinLinearAlbedo);
+                    break;
+
+                case CharacterMaterialKind.ClothWoven:
+                    SetSmoothnessAndRoughness(mat, CharacterWovenClothSmoothness);
+                    SetMetallicZero(mat);
+                    ApplyLinearAlbedoFloor(mat, CharacterClothMinLinearAlbedo);
+                    break;
+
+                case CharacterMaterialKind.ClothVelvet:
+                    SetSmoothnessAndRoughness(mat, CharacterVelvetSmoothness);
+                    SetMetallicZero(mat);
+                    ApplyLinearAlbedoFloor(mat, CharacterClothMinLinearAlbedo);
+                    break;
+            }
+        }
+
+        private static void SetSmoothnessAndRoughness(Material mat, float smoothness)
+        {
+            float clamped = Mathf.Clamp01(smoothness);
+            float roughness = 1f - clamped;
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", clamped);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", clamped);
+            if (mat.HasProperty("roughnessFactor")) mat.SetFloat("roughnessFactor", roughness);
+        }
+
+        private static void SetMetallicZero(Material mat)
+        {
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            if (mat.HasProperty("metallicFactor")) mat.SetFloat("metallicFactor", 0f);
+        }
+
+        private static void MultiplyTintColor(Material mat, string propertyName, Color tint)
+        {
+            if (!mat.HasProperty(propertyName)) return;
+            Color c = mat.GetColor(propertyName);
+            mat.SetColor(propertyName, new Color(
+                Mathf.Clamp01(c.r * tint.r),
+                Mathf.Clamp01(c.g * tint.g),
+                Mathf.Clamp01(c.b * tint.b),
+                c.a));
+        }
+
+        private static void ApplyLinearAlbedoFloor(Material mat, float minLinear)
+        {
+            string[] colorProps = { "_BaseColor", "_Color", "baseColorFactor" };
+            foreach (string prop in colorProps)
+            {
+                if (!mat.HasProperty(prop)) continue;
+                Color srgb = mat.GetColor(prop);
+                Color lin = srgb.linear;
+                if (lin.r >= minLinear && lin.g >= minLinear && lin.b >= minLinear) continue;
+                Color lifted = new Color(
+                    Mathf.Max(lin.r, minLinear),
+                    Mathf.Max(lin.g, minLinear),
+                    Mathf.Max(lin.b, minLinear),
+                    lin.a).gamma;
+                lifted.a = srgb.a;
+                mat.SetColor(prop, lifted);
             }
         }
 
@@ -1070,6 +1299,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private static bool IsMetallicMaterial(Material mat)
         {
             string name = mat.name ?? string.Empty;
+            if (ClassifyCharacterMaterial(name) != CharacterMaterialKind.None) return false;
             if (ContainsMaterialKeyword(name, MetalMaterialKeywords)) return true;
             if (ContainsMaterialKeyword(name, DielectricMaterialKeywords)) return false;
 

@@ -61,8 +61,11 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Moon->SetAtmosphereSunLightIndex(1);
     Sun->SetUseTemperature(true);
     Moon->SetUseTemperature(true);
-    // Screen-space contact shadows keep thin vessel legs, Menorah branches, and columns grounded.
-    Sun->ContactShadowLength = 0.04f;
+    // Screen-space contact shadows keep thin vessel legs, Menorah branches, columns, and character feet grounded.
+    Sun->ContactShadowLength = 0.045f;
+    Sun->ContactShadowCastingIntensity = 0.85f;
+    Moon->ContactShadowLength = 0.025f;
+    Moon->ContactShadowCastingIntensity = 0.65f;
     // Subtle golden-hour atmospheric light shafts through the Temple gates and colonnades.
     Sun->bEnableLightShaftOcclusion = true;
     Sun->OcclusionMaskDarkness = 0.25f;
