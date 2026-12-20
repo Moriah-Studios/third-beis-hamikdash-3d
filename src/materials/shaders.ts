@@ -318,6 +318,79 @@ export const SHARED_FIRE_LIGHTS: {
   uCol: { value: [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0)] },
 };
 
+const EMPTY_SHADOW_TEX = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+EMPTY_SHADOW_TEX.needsUpdate = true;
+
+/**
+ * Shared near-focus shadow cascade uniforms (WebGL2 high/ultra hybrid 2-cascade shadows).
+ * Keeps NUM_DIR_LIGHTS === 1 while giving ~3 cm/texel shadows around the camera,
+ * cross-fading smoothly into the cached far overview DirectionalLight shadow map.
+ */
+export const SHARED_HORIZON_UNIFORMS: {
+  uGlowDirection: { value: THREE.Vector3 };
+  uHorizonSun: { value: THREE.Color };
+  uHorizonAnti: { value: THREE.Color };
+} = {
+  uGlowDirection: { value: new THREE.Vector3(1, 0, 0) },
+  uHorizonSun: { value: new THREE.Color(1.0, 0.85, 0.65) },
+  uHorizonAnti: { value: new THREE.Color(0.68, 0.78, 0.92) },
+};
+
+/** Horizon colour. Sky and distance haze share it, so hills and distant masonry fade into the sky without a line. */
+export const GLSL_HORIZON = /* glsl */ `
+uniform vec3 uGlowDirection;
+uniform vec3 uHorizonSun;
+uniform vec3 uHorizonAnti;
+float tbHorizonCosine(vec3 d) {
+  vec2 eye = d.xz / max(length(d.xz), 1e-6);
+  vec2 glow = uGlowDirection.xz / max(length(uGlowDirection.xz), 1e-6);
+  return clamp(dot(eye, glow), -1.0, 1.0);
+}
+vec3 tbHorizon(vec3 d) {
+  float g = tbHorizonCosine(d);
+  return mix(uHorizonAnti, uHorizonSun, pow(g * 0.5 + 0.5, 3.5));
+}
+`;
+
+export const SHARED_NEAR_SHADOW: {
+  uMap: { value: THREE.Texture };
+  uMatrix: { value: THREE.Matrix4 };
+  uParams: { value: THREE.Vector4 }; // x: enabled, y: texelSize, z: bias, w: normalBias (m)
+} = {
+  uMap: { value: EMPTY_SHADOW_TEX },
+  uMatrix: { value: new THREE.Matrix4() },
+  uParams: { value: new THREE.Vector4(0, 1 / 2048, 0.00018, 0.025) },
+};
+
+export const GLSL_NEAR_SHADOW = /* glsl */ `
+uniform sampler2D uTbNearShadowMap;
+uniform mat4 uTbNearShadowMatrix;
+uniform vec4 uTbNearShadowParams;
+vec2 tbSampleNearShadow(vec3 worldPos, vec3 worldNormal) {
+  if (uTbNearShadowParams.x < 0.5) return vec2(1.0, 0.0);
+  vec4 tbClip = uTbNearShadowMatrix * vec4(worldPos + worldNormal * uTbNearShadowParams.w, 1.0);
+  vec3 tbSc = tbClip.xyz / max(tbClip.w, 1e-6);
+  tbSc = tbSc * 0.5 + 0.5;
+  if (tbSc.x <= 0.0 || tbSc.x >= 1.0 || tbSc.y <= 0.0 || tbSc.y >= 1.0 || tbSc.z <= 0.0 || tbSc.z >= 1.0) {
+    return vec2(1.0, 0.0);
+  }
+  float tbEdge = min(min(tbSc.x, 1.0 - tbSc.x), min(tbSc.y, 1.0 - tbSc.y));
+  float tbFade = smoothstep(0.0, 0.12, tbEdge);
+  float tbPhi = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+  float tbRad = 1.6 * uTbNearShadowParams.y;
+  float tbBias = uTbNearShadowParams.z;
+  float tbSum = 0.0;
+  for (int si = 0; si < 12; si++) {
+    float sr = sqrt((float(si) + 0.5) / 12.0);
+    float sth = float(si) * 2.3999632 + tbPhi;
+    vec2 soff = vec2(cos(sth), sin(sth)) * sr * tbRad;
+    float sd = texture2D(uTbNearShadowMap, clamp(tbSc.xy + soff, vec2(0.0), vec2(1.0))).r;
+    tbSum += step(tbSc.z - tbBias, sd);
+  }
+  return vec2(tbSum * (1.0 / 12.0), tbFade);
+}
+`;
+
 export const GLSL_FIRE_LIGHTS = /* glsl */ `
 uniform vec3 uTbFirePos[3];
 uniform vec3 uTbFireCol[3];

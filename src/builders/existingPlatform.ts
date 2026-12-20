@@ -24,6 +24,7 @@ import {
 } from '../data/herodianMount';
 import { APPROACH_LEVEL, PLATFORM_HALF, gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
+import { markShadowOnly } from '../engine/visibility';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
 
@@ -1441,6 +1442,34 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   stoneMesh.receiveShadow = true;
   tagSource(stoneMesh, 'herodian_retaining_enclosure');
   group.add(stoneMesh);
+
+  // Lean ~140-tri shadow proxy for the 4 Herodian retaining walls & Robinson's Arch pier so the Kotel Plaza
+  // and Southern Steps receive crisp sun shadows without sending drafted ashlar bosses into the shadow pass.
+  {
+    const shadowParts: THREE.BufferGeometry[] = [];
+    const wallTopY = ESPLANADE_Y + 0.2;
+    const baseY = -36;
+    const segs: readonly [Point2, Point2, number, number][] = [
+      [nw, ne, -0.2, 2.5],
+      [ne, se, -0.2, 2.5],
+      [se, sw, -0.2, 2.5],
+      [sw, bend, -0.2, 2.5],
+      [bend, nw, -0.2, 2.5],
+    ];
+    for (const [p0, p1, c0, c1] of segs) {
+      addSegmentBox(shadowParts, p0, p1, 0, pointDist(p0, p1), baseY, wallTopY, c0, c1, 20);
+    }
+    // Robinson's Arch springer & pier proxy on the southern West Wall (outward is -c)
+    addSegmentBox(shadowParts, sw, bend, uRobinson - 8, uRobinson + 8, baseY, ESPLANADE_Y - 1.5, -16, 0, 20);
+    const shGeo = own(mergeAndDispose(shadowParts));
+    const shMat = own(new THREE.MeshBasicMaterial({ name: 'herodian-shadow-proxy', colorWrite: false, depthWrite: true }));
+    const shMesh = new THREE.Mesh(shGeo, shMat);
+    shMesh.name = 'existing-herodian-walls: shadow';
+    shMesh.castShadow = true;
+    shMesh.receiveShadow = false;
+    markShadowOnly(shMesh);
+    group.add(shMesh);
+  }
 
   const paveMerged = mergeWithSpans(paveParts, paveMarks, 'herodian_retaining_enclosure');
   const paveGeo = own(paveMerged.geometry);

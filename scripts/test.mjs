@@ -3683,15 +3683,15 @@ async function checkPass31(vite) {
     'scene.ts must use OctahedronGeometry for far olives/rocks and preserve Safari 3e8c280 guards');
   console.log('  PASS  scene.ts OctahedronGeometry far olives/rocks & Safari 3e8c280 guards');
 
-  // 6. Track 31A: templeEras.ts — Bayis Rishon Devir warm gold clone (TB_NO_POINT_LIGHTS)
+  // 6. Track 31A: templeEras.ts — Bayis Rishon Devir live-probe metallic gold clone (real room fill lights)
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('const cloneWarmGold = (')
     && erasSrc.includes('copy.name = `${src.name} (${tag})`;')
-    && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54, flat: true });")
-    && erasSrc.includes("const devirRelief = cloneWarmGold(room.relief, 1.65, 0.32, 'rishon-devir', {")
-    && erasSrc.includes("copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };"),
-    'templeEras.ts must clone warm gold for First Temple Devir with TB_NO_POINT_LIGHTS');
-  console.log('  PASS  templeEras.ts First Temple Devir warm gold clone');
+    && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.05, 0, 'rishon-devir', { maxMetalness: 0.90, maxRoughness: 0.42, flat: true });")
+    && erasSrc.includes("const devirRelief = cloneWarmGold(room.relief, 1.0, 0, 'rishon-devir', {")
+    && erasSrc.includes("registerInteriorEnvMaterial(copy, tag.includes('devir') ? 'devir' : 'heichal');"),
+    'templeEras.ts must clone live-probe metallic gold for First Temple Devir');
+  console.log('  PASS  templeEras.ts First Temple Devir live-probe gold clone');
 
   // 7. Track 31B: playthroughWorldData.ts — bikkurim_shavuos open plaza spawn
   const worldMod = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
@@ -3770,9 +3770,9 @@ async function checkPass32(vite) {
     'templeEras.ts must close Mishkan & Shiloh Paroches continuously (open = 0) and only tie cords when open');
   assert.ok(erasSrc.includes("baked.name = 'lechem-hapanim-baked';")
     && erasSrc.includes('baked.color.setHex(0xffe1a8);')
-    && erasSrc.includes('baked.emissive.setHex(0xd4923a);')
-    && erasSrc.includes("TB_NO_POINT_LIGHTS: ''"),
-    'templeEras.ts shulchan() must tint copied Lechem HaPanim loaves golden-baked with TB_NO_POINT_LIGHTS');
+    && erasSrc.includes('baked.emissive.setHex(0x000000);')
+    && erasSrc.includes('baked.emissiveIntensity = 0;'),
+    'templeEras.ts shulchan() must tint copied Lechem HaPanim loaves golden-baked without fake emissive');
   assert.ok(erasSrc.includes('const SHADOW_CELL = { least: 0.14, most: 0.36, ofLength: 0.06 } as const;')
     && erasSrc.includes('mesh.frustumCulled = true;')
     && erasSrc.includes("batch(w, m.shish, marble(flutedColumn(high, 0.85)), columns, 'stoa-columns'"),
@@ -5743,16 +5743,16 @@ async function checkPass47(vite) {
   );
   console.log('  PASS  playthroughWorld.ts slope beacons, cedar table frame, radial-alpha incense & roamer guards');
 
-  // 6. templeEras.ts: 0 added PointLights, gold floor normalMap = null, TB_NO_POINT_LIGHTS on cloneWarmGold
+  // 6. templeEras.ts: 0 added PointLights, gold floor normalMap = null, live probe on cloneWarmGold
   const erasSrc = read('src/builders/templeEras.ts');
   const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
   assert.equal(pointLightAdds, 2, `templeEras.ts must not add PointLights (expected 2, found ${pointLightAdds})`);
   assert.ok(erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;'),
     'templeEras.ts gold floor must preserve normalMap = null');
   const cloneFnMatch = erasSrc.match(/const cloneWarmGold = \([\s\S]*?\n  \};/);
-  assert.ok(cloneFnMatch && cloneFnMatch[0].includes("TB_NO_POINT_LIGHTS: ''"),
-    'cloneWarmGold in templeEras.ts must keep TB_NO_POINT_LIGHTS define');
-  console.log('  PASS  templeEras.ts zero added PointLights, gold floor normalMap=null & cloneWarmGold TB_NO_POINT_LIGHTS');
+  assert.ok(cloneFnMatch && cloneFnMatch[0].includes('registerInteriorEnvMaterial('),
+    'cloneWarmGold in templeEras.ts must bind live interior reflection probes');
+  console.log('  PASS  templeEras.ts zero added PointLights, gold floor normalMap=null & cloneWarmGold live probes');
 }
 
 async function checkPass48(vite) {
@@ -5792,19 +5792,19 @@ async function checkPass48(vite) {
   assert.ok(archCount > 0, 'Expected archaeology certainty entries in SOURCE_CERTAINTY');
   console.log(`  PASS  SOURCE_CERTAINTY covers ${sourceIds.length}/${sourceIds.length} SOURCE_ENTRIES (${archCount} archaeology, 0 Latin in HE, 0 fallbacks)`);
 
-  // 2. D48-01: Burnished antique gold, clamped heichalRelief/devirRelief, zero added PointLights, photoTextures ORM easing
+  // 2. D48-01: Live-probe metallic gold, heichalRelief/devirRelief tuning, zero added PointLights, photoTextures ORM easing
   const erasSrc = read('src/builders/templeEras.ts');
-  assert.ok(erasSrc.includes('copy.emissive.setHex(0xd9a13b);'), 'cloneWarmGold must use burnished antique gold 0xd9a13b');
+  assert.ok(erasSrc.includes('copy.emissive.setHex(0x000000);') && erasSrc.includes('copy.emissiveIntensity = 0;'), 'cloneWarmGold must drop fake emissive bounce now that live probes and room fill lights are active');
   const heichalReliefBlock = erasSrc.match(/const heichalRelief = cloneWarmGold\([\s\S]*?\}\);/);
   const devirReliefBlock = erasSrc.match(/const devirRelief = cloneWarmGold\([\s\S]*?\}\);/);
   for (const [label, match] of [['heichalRelief', heichalReliefBlock], ['devirRelief', devirReliefBlock]]) {
     assert.ok(
-      match && match[0].includes('maxMetalness: 0.48') && match[0].includes('minRoughness: 0.46'),
-      `templeEras.ts ${label} must clamp maxMetalness: 0.48 and minRoughness: 0.46`,
+      match && match[0].includes('maxMetalness: 0.85') && match[0].includes('minRoughness: 0.36'),
+      `templeEras.ts ${label} must set maxMetalness: 0.85 and minRoughness: 0.36`,
     );
   }
   const cloneFnMatch = erasSrc.match(/const cloneWarmGold = \([\s\S]*?\n  \};/);
-  assert.ok(cloneFnMatch && cloneFnMatch[0].includes("TB_NO_POINT_LIGHTS: ''"), 'cloneWarmGold must define TB_NO_POINT_LIGHTS');
+  assert.ok(cloneFnMatch && cloneFnMatch[0].includes('registerInteriorEnvMaterial('), 'cloneWarmGold must register live interior probes');
   const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
   assert.equal(pointLightAdds, 2, `templeEras.ts must have zero added PointLights (expected 2, got ${pointLightAdds})`);
   const photoSrc = read('src/materials/photoTextures.ts');
@@ -6162,9 +6162,9 @@ async function checkPass50(vite) {
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;')
-      && /const makeSheniFlatGold = [\s\S]*?TB_NO_POINT_LIGHTS: ''/.test(erasSrc)
+      && /const makeSheniFlatGold = [\s\S]*?registerInteriorEnvMaterial\(/.test(erasSrc)
       && erasSrc.includes('const heichalCorniceGold = makeSheniFlatGold('),
-    'templeEras.ts must keep normalMap = null on floorGold and TB_NO_POINT_LIGHTS on heichalCorniceGold',
+    'templeEras.ts must keep normalMap = null on floorGold and live reflection probes on heichalCorniceGold',
   );
   assert.equal((erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 2, 'templeEras.ts must have zero added PointLights');
 
@@ -6928,7 +6928,7 @@ async function checkPass57(vite) {
       && erasSrc.includes('opts?: { maxMetalness?: number; maxRoughness?: number; minRoughness?: number; normalScale?: number; aoMapIntensity?: number; flat?: boolean }')
       && erasSrc.includes('panel(-113.42, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);')
       && erasSrc.includes('function bakeLechemMaterial(')
-      && erasSrc.includes('baked.emissive.setHex(0xd4923a);')
+      && erasSrc.includes('baked.emissive.setHex(0x000000);')
       && erasSrc.includes('obj.castShadow = false;')
       && erasSrc.includes('shulchan(w, [L.vesselsX, floor, -L.vesselsZ], bakedLechemClones);')
       && erasSrc.includes('bakeLechemMaterial(w, mat, mesh.geometry, bakedLechemClones)')
@@ -8655,7 +8655,8 @@ async function checkPass63(vite) {
   // 2. Directional horizon fog parity across WebGL2 (scene.ts + jerusalemCity.ts) and TSL (tslShaders.ts).
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
-    sceneSrc.includes('export const GLSL_HORIZON') && sceneSrc.includes('export function getSharedHorizonUniforms'),
+    (sceneSrc.includes('export const GLSL_HORIZON') || sceneSrc.includes('export { GLSL_HORIZON'))
+      && sceneSrc.includes('export function getSharedHorizonUniforms'),
     'scene.ts must export GLSL_HORIZON and getSharedHorizonUniforms',
   );
   const citySrc = read('src/builders/jerusalemCity.ts');
@@ -9333,13 +9334,15 @@ async function checkPass69() {
   console.log('\nPass #69 6-PointLight Shader Suite, Bayis Shlishi Batching/LOD, DPR Cap, Sheni Chamber Polish, Muted Story Audio & Tablet 44px Targets');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-  // 1. scene.ts: QUALITY.ultra.pixelRatio capped at 1.5
+  // 1. scene.ts: desktop QUALITY.ultra.pixelRatio raised to 2.0 (Safari stays capped at 1.5 + pixel budget guard)
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
-    sceneSrc.includes('ultra: { pixelRatio: 1.5, shadowMap: 4096, shadows: true, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },'),
-    'scene.ts QUALITY.ultra.pixelRatio must be capped at 1.5',
+    sceneSrc.includes('ultra: { pixelRatio: 2.0, shadowMap: 4096, shadows: true, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },')
+      && sceneSrc.includes('SAFARI_PIXEL_RATIO_CAP')
+      && sceneSrc.includes('8_300_000'),
+    'scene.ts QUALITY.ultra.pixelRatio must be 2.0 on desktop with Safari cap and pixel budget clamp',
   );
-  console.log('  PASS  scene.ts QUALITY.ultra.pixelRatio capped at 1.5');
+  console.log('  PASS  scene.ts QUALITY.ultra.pixelRatio 2.0 desktop / 1.5 Safari + pixel budget');
 
   // 2. templeArchitecture.ts: ornament bake caps 16000, Ulam: shadow simplification 0.16, 6th shader-pad PointLight slot
   const archSrc = read('src/builders/templeArchitecture.ts');

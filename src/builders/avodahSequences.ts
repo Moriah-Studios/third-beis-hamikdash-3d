@@ -1797,9 +1797,9 @@ function firePan(p: Prop, stock: RiteMaterials, metal: THREE.Material, load: 'in
   const rand = seededRandom(seed);
   for (let i = 0; i < 46; i++) {
     const [x, z] = spread(i, 46);
-    const r = 0.1 * Math.hypot(x, z);
-    const size = 0.013 + 0.009 * rand();
-    coal(coals, rand, x * 0.1, 0.056 + 0.03 * (1 - r * 9) + 0.008 * rand(), z * 0.1, size, load === 'incense' || (load === 'smoldering' ? i % 3 !== 0 : i % 4 !== 0));
+    const r = 0.074 * Math.hypot(x, z);
+    const size = 0.010 + 0.006 * rand();
+    coal(coals, rand, x * 0.074, 0.058 + 0.024 * (1 - (r / 0.074) ** 2) + 0.006 * rand(), z * 0.074, size, load === 'incense' || (load === 'smoldering' ? i % 3 !== 0 : i % 4 !== 0));
   }
   if (load === 'embers') return;
   if (load === 'incense') {

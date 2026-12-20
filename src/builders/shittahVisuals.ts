@@ -874,11 +874,13 @@ function reedBoundary(materials: MaterialLibrary): THREE.Group {
   limestone.color.multiply(new THREE.Color(1.06, 0.96, 0.78));
   limestone.emissive.set(0xffc566);
   limestone.emissiveIntensity = 0.16;
+  materials.linkClone('jerusalemLimestone', limestone, { preserveColor: true });
   const gold = materials.pureGold.clone();
   gold.name = 'boundary gold';
   gold.onBeforeCompile = materials.pureGold.onBeforeCompile;
   gold.customProgramCacheKey = materials.pureGold.customProgramCacheKey;
   gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
+  materials.linkClone('pureGold', gold);
   // A soft warm line, so that the square can be read from high above the hills.
   const glow = new THREE.MeshStandardMaterial({ name: 'boundary glow', color: 0xe9c681, roughness: 0.6, emissive: 0xffb84a, emissiveIntensity: 0.5 });
   glow.defines = { ...glow.defines, TB_NO_POINT_LIGHTS: '' };

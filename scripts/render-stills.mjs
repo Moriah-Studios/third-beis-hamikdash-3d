@@ -58,7 +58,7 @@ export async function withServer(run) {
   }
 }
 
-export async function withPage({ chromium, url }, { width, height, hud }, run) {
+export async function withPage({ chromium, url }, { width, height, hud, quality }, run) {
   const browser = await chromium.launch({
     headless: true,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
@@ -67,7 +67,8 @@ export async function withPage({ chromium, url }, { width, height, hud }, run) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
     page.setDefaultTimeout(180_000);
     page.on('pageerror', (error) => console.error('Viewer error:', error.message));
-    await page.goto(`${url}?hud=${hud}&deterministic=1&autoplay=0`, { waitUntil: 'domcontentloaded' });
+    const qualityQuery = quality ? `&quality=${encodeURIComponent(quality)}` : '';
+    await page.goto(`${url}?hud=${hud}&deterministic=1&autoplay=0${qualityQuery}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
     const duration = await page.evaluate(async () => {
       const app = window.__TEMPLE_APP__;
@@ -136,13 +137,15 @@ async function exportGLB(page) {
 async function main() {
   const { values } = parseArgs({ options: {
     width: { type: 'string', default: '1920' }, height: { type: 'string', default: '1080' },
+    quality: { type: 'string', default: 'high' },
     'export-glb': { type: 'boolean' }, help: { type: 'boolean' },
   } });
-  if (values.help) return console.log('node scripts/render-stills.mjs [--width 1920 --height 1080] [--export-glb]');
+  if (values.help) return console.log('node scripts/render-stills.mjs [--width 1920 --height 1080] [--quality high] [--export-glb]');
   const width = positiveInteger(values.width, 'width');
   const height = positiveInteger(values.height, 'height');
+  const quality = values.quality;
   const output = join(root, 'docs', 'renders');
-  await withServer((server) => withPage(server, { width, height, hud: 'cinema' }, async (page) => {
+  await withServer((server) => withPage(server, { width, height, hud: 'cinema', quality }, async (page) => {
     await mkdir(output, { recursive: true });
     for (const [name, time, camera, lighting] of shots) {
       if (lighting) await page.evaluate((value) => window.__TEMPLE_APP__.setLighting(value), lighting);

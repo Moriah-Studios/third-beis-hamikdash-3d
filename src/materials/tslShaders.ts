@@ -1187,8 +1187,10 @@ export function createTslSceneBridge(options: {
     return clamp(max(ulam, gate.mul(0.85)).mul(upW), 0.0, 1.0);
   };
 
-  const evalFireLightsTsl = (wp: Node<'vec3'>, wn: Node<'vec3'>, albedo: Node<'vec3'>): Node<'vec3'> => {
-    let total: Node<'vec3'> = vec3(0, 0, 0);
+  const evalFireLightsTsl = (wp: Node<'vec3'>, wn: Node<'vec3'>, viewDir: Node<'vec3'>, albedo: Node<'vec3'>, rough: Node<'float'>): Node<'vec3'> => {
+    let totalDiff: Node<'vec3'> = vec3(0, 0, 0);
+    let totalSpec: Node<'vec3'> = vec3(0, 0, 0);
+    const shininess = mix(float(32.0), float(4.0), clamp(rough, 0.04, 1.0));
     for (let i = 0; i < 3; i++) {
       const toL = firePosNodes[i]!.sub(wp);
       const d2 = dot(toL, toL);
@@ -1196,9 +1198,13 @@ export function createTslSceneBridge(options: {
       const L = toL.div(d);
       const atten = float(1.0).div(float(1.0).add(d2.mul(0.028))).mul(smoothstep(float(46.0), float(8.0), d));
       const ndl = max(float(0.0), dot(wn, L).add(0.25).div(1.25));
-      total = total.add(fireColNodes[i]!.mul(atten).mul(albedo).mul(ndl.mul(0.29)));
+      const H = normalize(L.add(viewDir));
+      const spec = pow(max(dot(wn, H), float(0.0)), shininess).mul(0.28).mul(float(1.0).sub(clamp(rough, 0.04, 0.92)));
+      const radiance = fireColNodes[i]!.mul(atten);
+      totalDiff = totalDiff.add(radiance.mul(albedo).mul(ndl.mul(0.25)));
+      totalSpec = totalSpec.add(radiance.mul(spec));
     }
-    return total;
+    return totalDiff.add(totalSpec);
   };
 
   const weatherWind = bindUniform(SHARED_WEATHER.uWind, new THREE.Vector2());
@@ -1243,7 +1249,8 @@ export function createTslSceneBridge(options: {
     copyStandardProps(src, mat);
     mat.userData._tbAllowNormalAA = true;
     const invMetres = 1 / Math.max(0.1, metres);
-    const receivesRain = !isGold && src.name !== 'lebanonCedar';
+    const indoor = Boolean(src.defines && 'TB_INDOOR_SURFACE' in src.defines);
+    const receivesRain = !isGold && !indoor && src.name !== 'lebanonCedar';
     const microTex = isGold ? beatenGoldTex : stoneMicroTex;
     const microScale = isGold ? 3.2 : 4.2;
 
@@ -1332,14 +1339,44 @@ export function createTslSceneBridge(options: {
         const bView = normalize(r1.mul(dux.y).add(r2.mul(duy.y)).mul(sgn).div(safeDet).add(vec3(0.0, 1e-6, 0.0)));
         const mnStrength = isGold ? 0.24 : 0.48;
         const mnSample = microTex.sample(uv().mul(microScale)).xyz.mul(2.0).sub(1.0);
-        const mn = vec3(mnSample.x.mul(mnStrength).mul(microFade).mul(detOk), mnSample.y.mul(mnStrength).mul(microFade).mul(detOk), mnSample.z);
-        const n = normalize(baseN.add(tView.mul(mn.x).add(bView.mul(mn.y))));
+        const mn = normalize(vec3(mnSample.x.mul(mnStrength).mul(microFade).mul(detOk), mnSample.y.mul(mnStrength).mul(microFade).mul(detOk), mnSample.z));
+        // Reoriented Normal Mapping (RNM) in view-space tangent basis.
+        const t1 = vec3(float(0), float(0), float(1)).add(vec3(float(0), float(0), float(1)));
+        const u2 = vec3(mn.x.negate(), mn.y.negate(), mn.z);
+        const rnm = normalize(t1.mul(dot(t1, u2)).sub(u2.mul(t1.z)));
+        const n = normalize(baseN.add(tView.mul(rnm.x).add(bView.mul(rnm.y))));
         return receivesRain ? rippleNormal(n) : n;
       })();
     }
 
     if (receivesRain && !src.normalMap) mat.normalNode = Fn(() => rippleNormal(materialNormal))();
-    mat.emissiveNode = Fn(() => materialEmissive.add(evalFireLightsTsl(positionWorld, normalize(normalWorldGeometry), (convert(materialColor, 'vec4') as Node<'vec4'>).rgb)))();
+    if (indoor) {
+      mat.emissiveNode = materialEmissive;
+    } else {
+      // Match WebGL2 firelights (diffuse + Blinn-Phong specular) + subtle warm anti-solar limestone radiosity bounce.
+      mat.emissiveNode = Fn(() => {
+        const wn = normalize(normalWorldGeometry);
+        const camVec = cameraPosition.sub(positionWorld);
+        const viewDir = camVec.div(max(length(camVec), float(1e-4)));
+        const alb = (convert(materialColor, 'vec4') as Node<'vec4'>).rgb;
+        const fire = evalFireLightsTsl(positionWorld, wn, viewDir, alb, materialRoughness);
+        const antiSun = max(float(0.0), dot(wn, mainSkyNodes.uSunDir.negate()));
+        const bounce = isGold ? vec3(0) : alb.mul(vec3(0.055, 0.044, 0.030)).mul(antiSun.mul(0.65).add(0.15)).mul(float(1).sub(smoothstep(0.0, 0.5, mainSkyNodes.uStars)));
+        return materialEmissive.add(fire).add(bounce);
+      })();
+      // Unified directional horizon fog parity with WebGL2 `tb-macro`.
+      mat.setupFog = (builder, color) => {
+        if (!('fogNode' in builder && builder.fogNode)) return color;
+        const rgba = color as Node<'vec4'>;
+        const ray = positionWorld.sub(cameraPosition);
+        const dist = length(ray);
+        const dir = ray.div(max(dist, 1e-6));
+        const air = horizonColorNode(dir, mainSkyNodes);
+        const alt = exp(max(positionWorld.y.add(30.0), 0.0).mul(-0.0045));
+        const haze = float(1.0).sub(exp(density.mul(density).mul(dist).mul(dist).mul(mix(float(0.65), float(1.0), alt)).negate()));
+        return vec4(mix(rgba.rgb, air, haze.mul(smoothstep(60.0, 220.0, dist))), rgba.a);
+      };
+    }
 
     return mat;
   };
@@ -1358,7 +1395,8 @@ export function createTslSceneBridge(options: {
       const ray = positionWorld.sub(cameraPosition);
       const dist = length(ray);
       const dir = ray.div(max(dist, 1e-6));
-      const air = horizonColorNode(dir, mainSkyNodes);
+      const airMie = mainSkyNodes.uGlow.mul(pow(max(dot(dir, mainSkyNodes.uGlowDir), 0), 6).mul(0.18));
+      const air = horizonColorNode(dir, mainSkyNodes).add(airMie);
       const layer = (h: Node<'float'>) => exp(max(h.add(78), -20).div(-24));
       const end = layer(positionWorld.y);
       const fall = ray.y.div(24);
@@ -1371,8 +1409,9 @@ export function createTslSceneBridge(options: {
       const glow = pow(max(horizonCosine(dir, mainSkyNodes), 0), 3);
       const gold = mix(uMist.rgb.mul(glow.mul(0.55).add(0.62)), air, smoothstep(900, 3600, dist));
       const valley = mix(rgba.rgb, gold, select(uMist.w.greaterThan(0.0005), min(mist, mix(float(0.8), float(0.48), night)), float(0)));
+      const altFade = exp(max(positionWorld.y.add(30), 0).mul(-0.0045));
       const opticalDepth = density.mul(dist);
-      return vec4(mix(air, valley, exp(opticalDepth.mul(opticalDepth).negate())), rgba.a);
+      return vec4(mix(air, valley, exp(opticalDepth.mul(opticalDepth).mul(mix(float(0.68), float(1), altFade)).negate())), rgba.a);
     };
   };
 
@@ -1554,7 +1593,8 @@ export function createTslSceneBridge(options: {
           .or(inside(-225, 195, -150, 275)).or(inside(-430, 92, -155, 118));
         const mishneh = inside(-510, 210, -240, 405)
           .or(inside(-540, 220, -475, 435)).or(inside(-490, 400, -58, 490));
-        const urban = distance(p, vec2(-59.52, 0)).lessThan(2200);
+        const harHaZeisim = inside(195, -420, 780, 380).and(distance(p, vec2(450.5, -98.9)).greaterThan(48.0));
+        const urban = distance(p, vec2(-59.52, 0)).lessThan(2200).and(harHaZeisim.not());
         const cleared = herod.greaterThan(0.5).and(enclosure)
           .or(broadWall.greaterThan(0.5).and(mishneh))
           .or(modern.greaterThan(0.5).and(urban));
@@ -2816,8 +2856,10 @@ export function createTslSceneBridge(options: {
         .add(wear.y.sub(0.5).mul(0.1).mul(near)).add(float(1).sub(vertexColor().g).mul(0.34))
         .add(float(1).sub(near).mul(0.1)), 0.14, 0.8);
       const blade = uv();
-      const dent = vec3(0, a.rg.sub(0.5)).mul(w.x).add(vec3(b.r.sub(0.5), 0, b.g.sub(0.5)).mul(w.y))
-        .add(vec3(c.rg.sub(0.5), 0).mul(w.z)).div(0.9);
+      const dentRaw = vec3(0, a.rg.sub(0.5)).mul(w.x).add(vec3(b.r.sub(0.5), 0, b.g.sub(0.5)).mul(w.y))
+        .add(vec3(c.rg.sub(0.5), 0).mul(w.z)).div(1.45);
+      const nObj = normalize(normalGeometry);
+      const dent = dentRaw.sub(nObj.mul(dot(dentRaw, nObj)));
       const tilt = dent.mul(select(blade.x.lessThan(-0.5), float(0.018), float(0.085)));
       const barb = blade.y.mul(53).sub(abs(blade.x.mul(2).sub(5)).mul(8)).add(sin(blade.y.mul(19)).mul(0.8));
       const thin = float(1).sub(smoothstep(0.7, 2.4, fwidth(barb)));

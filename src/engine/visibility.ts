@@ -598,8 +598,10 @@ export class VisibilitySet {
   private readonly stripped = new WeakSet<THREE.Mesh>();
   private readonly mixed: { mesh: THREE.InstancedMesh; proxy: THREE.InstancedMesh }[] = [];
   private house = third;
+  private eraId: TempleEraId = 'bayis_shlishi';
   /** The active house in world metres at the current amah scale. At scale 1 it is the house itself. */
   private frame: House = third;
+  private probeOverride = false;
   /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
   private amahScale = 1;
   private templeRoot?: THREE.Object3D;
@@ -712,6 +714,7 @@ export class VisibilitySet {
   }
 
   setEra(era: TempleEraId): void {
+    this.eraId = era;
     if (this.house === HOUSES[era]) return;
     this.house = HOUSES[era];
     this.frame = houseToWorld(this.house, this.amahScale);
@@ -1482,9 +1485,137 @@ export class VisibilitySet {
     else for (const child of object.children) this.collectStrangers(child);
   }
 
+  /** Re-run `eligible()` on all registered items (e.g. after a runtime quality change flips `castShadow`). */
+  refreshCasters(): void {
+    for (let i = 0; i < this.items.length; i++) {
+      const item = this.items[i]!;
+      let casts = false;
+      for (let k = 0; k < item.levels.length; k++) {
+        const meshes = item.levels[k]!;
+        for (let m = 0; m < meshes.length; m++) {
+          const obj = meshes[m]!;
+          if ((obj as THREE.Mesh).isMesh && this.eligible(obj as THREE.Mesh)) casts = true;
+        }
+      }
+      for (let m = 0; m < item.casters.length; m++) {
+        const obj = item.casters[m]!;
+        if ((obj as THREE.Mesh).isMesh && this.eligible(obj as THREE.Mesh)) casts = true;
+      }
+      item.casts = casts;
+    }
+    this.invalidateShadows();
+  }
+
+  /**
+   * Compute world-space Heichal & Devir CubeCamera probe centers and the surrounding
+   * Sanctuary shadow shell for the active era and amah standard.
+   */
+  getSanctuaryProbePositions(): { heichal: THREE.Vector3; devir: THREE.Vector3; shell: THREE.Box3 } {
+    const rooms = this.frame.rooms;
+    const heichalBox = rooms[Math.max(1, rooms.length - 2)]!;
+    const devirBox = rooms[rooms.length - 1]!;
+    const floorAmos = this.eraId === 'bayis_shlishi'
+      ? 10
+      : (this.eraId === 'bayis_sheni' || this.eraId === 'bayis_sheni_ezra')
+        ? 22
+        : 0;
+    const floorY = amah(floorAmos) * this.amahScale;
+    const hHeight = Math.max(2.4, heichalBox.max.y - floorY);
+    const dHeight = Math.max(2.4, devirBox.max.y - floorY);
+    const hEye = floorY + Math.min(3.2 * this.amahScale, hHeight * 0.45);
+    const dEye = floorY + Math.min(3.2 * this.amahScale, dHeight * 0.45);
+    const heichal = new THREE.Vector3(
+      (heichalBox.min.x + heichalBox.max.x) * 0.5,
+      hEye,
+      (heichalBox.min.z + heichalBox.max.z) * 0.5,
+    );
+    // Stand slightly east of the Devir midpoint so the probe clears the Aron and faces both Aron and Paroches.
+    const devir = new THREE.Vector3(
+      THREE.MathUtils.lerp(devirBox.min.x, devirBox.max.x, 0.62),
+      dEye,
+      (devirBox.min.z + devirBox.max.z) * 0.5,
+    );
+    const shell = new THREE.Box3();
+    for (let i = 1; i < rooms.length; i++) shell.union(rooms[i]!);
+    shell.expandByScalar(amah(6) * this.amahScale);
+    return { heichal, devir, shell };
+  }
+
+  /**
+   * Temporarily override portal/layer culling so standing LOD-0 meshes remain visible
+   * during CubeCamera reflection probe captures (including inside `bindShadowMap`'s restore hook).
+   */
+  withProbeVisibility<T>(fn: () => T): T {
+    this.syncRoots();
+    const prev = this.probeOverride;
+    this.probeOverride = true;
+    this.showSeen();
+    try {
+      return fn();
+    } finally {
+      this.probeOverride = prev;
+      this.restoreLayers();
+    }
+  }
+
+  /**
+   * Temporarily tag standing LOD-0/caster meshes intersecting `nearBox` onto Layer 2
+   * so the WebGL2 near-focus shadow pass renders only nearby casters without altering Layer 0 visibility.
+   * Returns whether any moving caster or stranger fell inside `nearBox`.
+   */
+  withNearShadowCasters(nearBox: THREE.Box3, fn: () => void): boolean {
+    const NEAR_BIT = 1 << 2;
+    const touched: THREE.Object3D[] = [];
+    let hasMoving = false;
+    const addMesh = (obj: THREE.Object3D) => {
+      if (!(obj as THREE.Mesh).isMesh || !(obj as THREE.Mesh).castShadow) return;
+      if ((obj.layers.mask & NEAR_BIT) === 0) {
+        obj.layers.mask |= NEAR_BIT;
+        touched.push(obj);
+      }
+    };
+    const { items } = this;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      if (!item.casts || !standing(item.anchor) || !item.box.intersectsBox(nearBox)) continue;
+      if (item.moving) hasMoving = true;
+      const lod0 = item.levels[0];
+      if (lod0) for (let m = 0; m < lod0.length; m++) addMesh(lod0[m]!);
+      for (let m = 0; m < item.casters.length; m++) addMesh(item.casters[m]!);
+    }
+    for (const { root, shadowBatch } of this.groups) {
+      if (shadowBatch && standing(root)) {
+        shadowBatch.compact();
+        addMesh(shadowBatch.mesh);
+      }
+    }
+    for (let i = 0; i < this.strangers.length; i++) {
+      const figure = this.strangers[i]!;
+      const b = marksOf(figure).worldBounds;
+      if (!standing(figure) || !b || !b.intersectsBox(nearBox)) continue;
+      hasMoving = true;
+      figure.traverse((o) => addMesh(o));
+    }
+    try {
+      fn();
+    } finally {
+      for (let i = 0; i < touched.length; i++) touched[i]!.layers.mask &= ~NEAR_BIT;
+    }
+    return hasMoving;
+  }
+
   /** Draw what the camera sees and nothing else of the set. */
   private showSeen(): void {
     const { items } = this;
+    if (this.probeOverride) {
+      for (let i = 0; i < items.length; i++) {
+        const { anchor, levels, casters } = items[i]!;
+        const on = standing(anchor);
+        for (let k = 0; k < levels.length; k++) mask(levels[k]!, on && k === 0 ? ON : OFF);
+        mask(casters, OFF);
+      }
+      return;
+    }
     for (let i = 0; i < items.length; i++) {
       const { levels, casters, seen } = items[i]!;
       for (let k = 0; k < levels.length; k++) mask(levels[k]!, k === seen ? ON : OFF);
@@ -1494,6 +1625,24 @@ export class VisibilitySet {
 
   private showCasters(): void {
     const { items } = this;
+    if (this.probeOverride) {
+      for (let i = 0; i < items.length; i++) {
+        const { anchor, levels, casters, casts } = items[i]!;
+        const active = casts && standing(anchor);
+        for (let k = 0; k < levels.length; k++) mask(levels[k]!, active && k === 0 ? ON : OFF);
+        mask(casters, active ? ON : OFF);
+      }
+      for (const { root, shadowBatch } of this.groups) {
+        if (shadowBatch && standing(root)) shadowBatch.compact();
+      }
+      for (const { mesh, proxy } of this.mixed) {
+        if (mesh.layers.mask !== ON || !standing(mesh)) continue;
+        mesh.layers.mask = OFF;
+        proxy.matrixWorld.copy(mesh.matrixWorld);
+        mesh.children.push(proxy);
+      }
+      return;
+    }
     for (let i = 0; i < items.length; i++) {
       const { levels, casters, planned } = items[i]!;
       for (let k = 0; k < levels.length; k++) mask(levels[k]!, k === planned ? ON : OFF);

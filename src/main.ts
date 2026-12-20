@@ -109,7 +109,7 @@ import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker&inline';
-import { loadPhotorealisticTextures } from './materials/photoTextures';
+import { loadPhotorealisticTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import { setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
@@ -1122,7 +1122,26 @@ async function boot(): Promise<Temple> {
     && !explicitQuality
     && !storedQuality
     && Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
-  const initialQuality: QualityPreset = explicitQuality ?? storedQuality ?? (saveDataPreferred ? 'ultra_low' : 'low');
+  const detectInitialQuality = (): QualityPreset => {
+    if (explicitQuality) return explicitQuality;
+    if (storedQuality) return storedQuality;
+    if (saveDataPreferred) return 'ultra_low';
+    // Keep automated deterministic captures fast on SwiftShader unless ?q= is passed explicitly.
+    if (deterministic) return 'low';
+    const nav = navigator as Navigator & { deviceMemory?: number; hardwareConcurrency?: number };
+    const mem = nav.deviceMemory;
+    const cores = nav.hardwareConcurrency;
+    const isMobile = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+      || 'ontouchstart' in window
+      || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+      || Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 600;
+    if (isMobile) return mem !== undefined && mem <= 2 ? 'ultra_low' : 'low';
+    if ((mem !== undefined && mem < 4) || (cores !== undefined && cores <= 2)) return 'low';
+    const isSafari = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
+    if (isSafari || (mem !== undefined && mem <= 4) || (cores !== undefined && cores <= 4)) return 'medium';
+    return 'high';
+  };
+  const initialQuality: QualityPreset = detectInitialQuality();
 
   // Slow-load boot watchdog: offer one-tap switch to ultra_low after 5.5 s.
   if (initialQuality !== 'ultra_low' && !deterministic) {
@@ -1147,8 +1166,7 @@ async function boot(): Promise<Temple> {
     }, 5500);
   }
 
-  // Paint while the browser fetches fonts, the calendar and photographs.
-  const attachMarbles = prepareMarbles(() => new MarbleWorker(), toMaterialQuality(initialQuality));
+  // Paint while the browser fetches fonts, the calendar and photographs (started after engine creation so SwiftShader fallback applies).
   const fonts = Promise.allSettled([
     document.fonts.load('500 16px "Cinzel Variable"'),
     document.fonts.load('400 16px "Cormorant Garamond Variable"'),
@@ -1227,16 +1245,18 @@ async function boot(): Promise<Temple> {
     pixelRatio: deterministic ? 1 : undefined,
     terrain: { keepClear: inHillClearing },
     quality: initialQuality,
+    autoQuality: !explicitQuality && !storedQuality,
     webgpu: webgpuRuntime,
     webgpuFallbackReason,
   });
   engine.renderer.info.autoReset = false;
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
+  const attachMarbles = prepareMarbles(() => new MarbleWorker(), toMaterialQuality(engine.quality));
 
   status(t(lang, 'loadingMaterials'), 34);
-  let showPeople = initialQuality !== 'ultra_low';
-  const skipPhotosAtBoot = initialQuality === 'ultra_low';
+  let showPeople = engine.quality !== 'ultra_low';
+  const skipPhotosAtBoot = engine.quality === 'ultra_low';
   const kohanimModTask = showPeople ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
   let realSkinMaps: PhotorealisticSkinMaps | null = null;
@@ -1267,6 +1287,7 @@ async function boot(): Promise<Temple> {
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
   skinMaps = photos ? await photos : createPlaceholderSkinMaps();
+  if (!photos) materials.syncLinked();
 
   status(t(lang, 'loadingHouse'), 54);
   const architecture = buildTempleArchitecture(materials);
@@ -2330,6 +2351,10 @@ async function boot(): Promise<Temple> {
       if (era === 'bayis_shlishi' && prevEra !== 'bayis_shlishi') {
         materials.evictUnusedTiles(engine.scene);
       }
+      if (started) {
+        if (eraLoad) void eraLoad.then(() => { engine.bakeInteriorReflection(); });
+        else engine.bakeInteriorReflection();
+      }
     }
     if (sequence && changed) {
       startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true);
@@ -2427,6 +2452,14 @@ async function boot(): Promise<Temple> {
     if (shittah.aronPoles !== prevAronPoles) studioDirty.push('aron_habris');
     if (shittah.menorahBase !== prevMenorahBase) studioDirty.push('menorah');
     if (studioDirty.length > 0) reloadKeilimStudioForShittah?.(studioDirty);
+    if (started && (
+      options.amahStandard !== undefined || options.paroches !== undefined || options.cheruvimFacing !== undefined
+      || options.evenHashtiyah !== undefined || options.menorahBase !== undefined || options.lechemShape !== undefined
+      || options.shulchanMisgeres !== undefined || options.aronPoles !== undefined
+      || options.taimPlan !== undefined || options.devirCeiling !== undefined
+    )) {
+      engine.bakeInteriorReflection();
+    }
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
@@ -3799,6 +3832,7 @@ async function boot(): Promise<Temple> {
     if (quality === 'high' || quality === 'ultra') {
       void ensureSkinMaps().then((maps) => maps.loadCharacterPhotos());
     }
+    engine.visibility.refreshCasters();
     engine.visibility.invalidateShadows();
   };
 
@@ -3892,16 +3926,26 @@ async function boot(): Promise<Temple> {
   };
 
   const setQuality = (quality: QualityPreset): void => {
-    const wasFast = engine.quality === 'low' || engine.quality === 'ultra_low';
+    const prevQuality = engine.quality;
+    const wasFast = prevQuality === 'low' || prevQuality === 'ultra_low';
     engine.setQuality(quality);
-    if (wasFast && quality !== 'low' && quality !== 'ultra_low') engine.bakeInteriorReflection();
     persistQuality(quality);
     if (quality !== 'ultra_low') {
-      void ensureSkinMaps();
       if (!kohanimLoaded && !showPeople) {
         // Leaving ultra_low automatically brings people & photo textures back online.
         setShowPeople(true);
       }
+      void ensureSkinMaps().then(async (maps) => {
+        const reloaded = await reloadPhotorealisticTextures(materials, engine.renderer, toMaterialQuality(quality), maps);
+        if (reloaded) {
+          architecture.syncMaterials();
+          refresh();
+        }
+        if (quality !== 'low' && (reloaded || wasFast)) {
+          engine.bakeInteriorReflection();
+          refresh();
+        }
+      });
     }
     applyPeopleQuality(quality);
     film.refresh();
@@ -5119,6 +5163,7 @@ async function boot(): Promise<Temple> {
   if (deterministic) await Promise.allSettled([fonts, document.fonts.ready]);
   started = true;
   settle();
+  architecture.syncMaterials();
   engine.bakeInteriorReflection();
   draw(deterministic);
   syncLoaderLanguage = (next) => setLanguage(next);

@@ -38,6 +38,7 @@ import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { indexGeometry, simplifyGeometry } from '../engine/visibility';
 import { disposeEraTextures, loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
+import { registerInteriorEnvMaterial } from './templeArchitecture';
 import { addMacroVariation, applyBoxUV, disposeMaps } from '../materials/textures';
 import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
 import { buildSecondTempleArchaeology } from './secondTempleArchaeology';
@@ -754,12 +755,17 @@ function makeMats(lib: MaterialLibrary): Mats {
   yerios.side = THREE.DoubleSide;
   const bronzeRelief = stand(lib.corinthianBronze, 'era-bronze-relief');
   const nikanor = stand(lib.corinthianBronze, 'era-nikanor-bronze');
-  const toned = (name: string, shade: readonly [number, number, number], roughness: number): THREE.MeshStandardMaterial => {
+  const toned = (name: string, shade: readonly [number, number, number], roughScale: number): THREE.MeshStandardMaterial => {
     const bronze = copyProgram(lib.corinthianBronze.clone(), lib.corinthianBronze);
     bronze.name = name;
     bronze.color.setRGB(...shade);
-    bronze.roughness = roughness;
+    bronze.roughness = THREE.MathUtils.clamp(lib.corinthianBronze.roughness * roughScale, 0.04, 1.0);
     bronze.defines = { ...bronze.defines, TB_NO_POINT_LIGHTS: '' };
+    if (typeof lib.linkClone === 'function') lib.linkClone('corinthianBronze', bronze, {
+      preserveColor: true,
+      preserveRoughness: true,
+      onSync: (c, s) => { c.roughness = THREE.MathUtils.clamp(s.roughness * roughScale, 0.04, 1.0); },
+    });
     return bronze;
   };
   const judean = stand(lib.jerusalemLimestone, 'era-judean-ashlar');
@@ -796,7 +802,7 @@ function makeMats(lib: MaterialLibrary): Mats {
     bronzeRelief,
     nikanor,
     brightBronze: toned('era-bright-bronze', [1.32, 1.24, 1.08], 0.8),
-    darkBronze: toned('era-dark-bronze', [0.5, 0.43, 0.36], 1.25),
+    darkBronze: toned('era-dark-bronze', [0.5, 0.43, 0.36], 1.45),
     judean,
     judeanBlock,
     old,
@@ -2969,15 +2975,15 @@ class Workshop {
       gold.map = map;
       gold.roughnessMap = roughnessMap;
       gold.color.copy(source.color).multiply(new THREE.Color('#f5ca68')).multiplyScalar(shade);
-      gold.metalness = 0.64;
+      gold.metalness = 0.92;
       gold.roughness = roughness;
-      gold.envMapIntensity = 0.72;
-      gold.emissive.setHex(0xbc862e);
-      gold.emissiveIntensity = 0.12;
-      gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
+      gold.envMapIntensity = 0.90;
+      gold.emissive.setHex(0x000000);
+      gold.emissiveIntensity = 0;
+      registerInteriorEnvMaterial(gold, 'heichal');
       return gold;
     };
-    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.52), seam: even('era-floor-seam', 0.82, 0.60) });
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.34), seam: even('era-floor-seam', 0.82, 0.40) });
   }
 
   /** Continuous seamless gold-plated cedar floor (I Melachim 6:30 · Middos 4:1). */
@@ -3731,13 +3737,13 @@ function bakeLechemMaterial(
     baked = w.ownMaterial(copyProgram(orig.clone(), orig));
     baked.name = 'lechem-hapanim-baked';
     baked.color.setHex(0xffe1a8);
-    // Keep warm golden crust bounce (matching crustMaterial) so loaves stay luminous inside windowless Heichal rooms with TB_NO_POINT_LIGHTS.
-    baked.emissive.setHex(0xd4923a);
-    baked.emissiveIntensity = 0.30;
+    baked.emissive.setHex(0x000000);
+    baked.emissiveIntensity = 0;
     baked.roughness = Math.max(baked.roughness, 0.78);
     baked.metalness = 0;
+    registerInteriorEnvMaterial(baked, 'heichal');
+    baked.envMapIntensity = 0.65;
     if (baked.vertexColors && !geo.getAttribute('color')) baked.vertexColors = false;
-    baked.defines = { ...baked.defines, TB_NO_POINT_LIGHTS: '' };
     bakedClones.set(orig, baked);
   }
   return baked;
@@ -7533,12 +7539,11 @@ function buildRishon(store: Store): BuiltEra {
       rk.ring(m.cedar, hx0 + 0.2, -58.2, -15.8, 15.8, 0.7, H + 1, H + 2.2);
     });
   });
-  // Dedicated warm-bounce gold clones for Shlomo's Heichal & windowless Devir (I Melachim 6:21–22),
-  // preventing metallic gold from reflecting dark bronze/black at grazing angles without adding dynamic PointLights.
+  // Live-probe metallic gold clones for Shlomo's Heichal & Devir (I Melachim 6:21–22), lit by real room fill lights.
   const cloneWarmGold = (
     base: THREE.Material,
     env: number,
-    emissiveIntensity: number,
+    _emissiveIntensity: number,
     tag: string,
     opts?: { maxMetalness?: number; maxRoughness?: number; minRoughness?: number; normalScale?: number; aoMapIntensity?: number; flat?: boolean },
   ): THREE.Material => {
@@ -7554,23 +7559,24 @@ function buildRishon(store: Store): BuiltEra {
       // Remove crumpled-foil hammered normalMap ripples on broad flat gold wall slabs while preserving warm satin gold sheen.
       copy.normalMap = null;
       if (copy.normalScale) copy.normalScale = new THREE.Vector2(0, 0);
+      copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
     } else if (opts?.normalScale !== undefined && copy.normalScale) {
       copy.normalScale = new THREE.Vector2(opts.normalScale, opts.normalScale);
     }
     if (opts?.aoMapIntensity !== undefined) copy.aoMapIntensity = opts.aoMapIntensity;
-    copy.emissive.setHex(0xd9a13b);
-    copy.emissiveIntensity = emissiveIntensity;
-    copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+    copy.emissive.setHex(0x000000);
+    copy.emissiveIntensity = 0;
+    registerInteriorEnvMaterial(copy, tag.includes('devir') ? 'devir' : 'heichal');
     const tile = ROOM_TILES.get(base);
     if (tile) ROOM_TILES.set(copy, tile);
     return copy;
   };
-  const heichalGold = cloneWarmGold(room.gold, 1.55, 0.20, 'rishon-heichal', { maxMetalness: 0.72, maxRoughness: 0.54, flat: true });
-  const heichalRelief = cloneWarmGold(room.relief, 1.65, 0.30, 'rishon-heichal', {
-    maxMetalness: 0.48,
-    minRoughness: 0.46,
+  const heichalGold = cloneWarmGold(room.gold, 1.05, 0, 'rishon-heichal', { maxMetalness: 0.90, maxRoughness: 0.42, flat: true });
+  const heichalRelief = cloneWarmGold(room.relief, 1.0, 0, 'rishon-heichal', {
+    maxMetalness: 0.85,
+    minRoughness: 0.36,
     normalScale: 0.65,
-    aoMapIntensity: 0.35,
+    aoMapIntensity: 0.45,
   });
   // Gilded cedar coffers (I Melachim 6:9,22). Keep the carved figures on upright surfaces.
   const coffers = (west: number, east: number, top: number, reach = 9.82, mat: THREE.Material = heichalGold): void => w.roof(rk => {
@@ -7617,12 +7623,12 @@ function buildRishon(store: Store): BuiltEra {
     coffers(-113.5, -74, H - 0.2, 9.82, heichalGold);
   });
   w.about('kodesh_hakodashim', () => {
-    const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54, flat: true });
-    const devirRelief = cloneWarmGold(room.relief, 1.65, 0.32, 'rishon-devir', {
-      maxMetalness: 0.48,
-      minRoughness: 0.46,
+    const devirGold = cloneWarmGold(room.gold, 1.05, 0, 'rishon-devir', { maxMetalness: 0.90, maxRoughness: 0.42, flat: true });
+    const devirRelief = cloneWarmGold(room.relief, 1.0, 0, 'rishon-devir', {
+      maxMetalness: 0.85,
+      minRoughness: 0.36,
       normalScale: 0.65,
-      aoMapIntensity: 0.35,
+      aoMapIntensity: 0.45,
     });
     w.goldFloor(-134, -113.5, 0, floor, 10);
     // Two registers per tile, four complete five-amah registers. Put vertical seams on palms.
@@ -8406,20 +8412,20 @@ function buildEzra(store: Store): BuiltEra {
   for (const z of [3.4, 6.5, 9.6]) for (const s of signs) w.person(`blessing-${s}`, [-50.5, lv.ulam, s * z], EAST);
 
   // --- Within: walls of cedar over a foot of plain marble, and a little gold ---------------------
-  // Warm low-metalness clone of room.relief so the carved floral frieze reads warmly instead of crushing dark.
+  // Metallic gold relief frieze lit by real Sanctuary fill lights and live Heichal reflection probe.
   const ezraRelief = (() => {
     const src = room.relief as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (ezra-frieze)`;
     copy.envMap = src.envMap;
-    copy.envMapIntensity = 1.35;
-    copy.metalness = Math.min(copy.metalness, 0.45);
-    copy.roughness = Math.max(copy.roughness, 0.48);
+    copy.envMapIntensity = 1.0;
+    copy.metalness = Math.min(Math.max(copy.metalness, 0.80), 0.90);
+    copy.roughness = Math.max(copy.roughness, 0.38);
     if (copy.normalScale) copy.normalScale = new THREE.Vector2(0.65, 0.65);
-    copy.aoMapIntensity = 0.30;
-    copy.emissive.setHex(0xd9a13b);
-    copy.emissiveIntensity = 0.24;
-    copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+    copy.aoMapIntensity = 0.40;
+    copy.emissive.setHex(0x000000);
+    copy.emissiveIntensity = 0;
+    registerInteriorEnvMaterial(copy, 'heichal');
     const tile = ROOM_TILES.get(room.relief);
     if (tile) ROOM_TILES.set(copy, tile);
     return copy;
@@ -14843,26 +14849,27 @@ function buildSheni(store: Store): BuiltEra {
     for (const mat4 of links) k.add(m.gold, linkGeo.clone().applyMatrix4(mat4), false);
     linkGeo.dispose();
   });
-    // Smooth burnished gold clones for Bayis Sheni Heichal & Devir flat walls/cornices (zero crumpled-foil normalMap ripples).
-  const makeSheniFlatGold = (name: string, env: number, emissiveIntensity: number): THREE.MeshStandardMaterial => {
+  // Smooth burnished gold clones for Bayis Sheni Heichal & Devir flat walls/cornices bound to live probes.
+  const makeSheniFlatGold = (name: string, env: number, _emissiveIntensity: number): THREE.MeshStandardMaterial => {
     const src = room.gold as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (${name})`;
     copy.envMap = src.envMap;
     copy.envMapIntensity = env;
-    copy.metalness = Math.min(copy.metalness, 0.72);
-    copy.roughness = Math.min(copy.roughness, 0.54);
+    copy.metalness = 0.90;
+    copy.roughness = Math.min(copy.roughness, 0.42);
     copy.normalMap = null;
     if (copy.normalScale) copy.normalScale = new THREE.Vector2(0, 0);
-    copy.emissive.setHex(0xd9a13b);
-    copy.emissiveIntensity = emissiveIntensity;
-    copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+    copy.emissive.setHex(0x000000);
+    copy.emissiveIntensity = 0;
+    copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
+    registerInteriorEnvMaterial(copy, name.includes('devir') ? 'devir' : 'heichal');
     const tile = ROOM_TILES.get(room.gold);
     if (tile) ROOM_TILES.set(copy, tile);
     return copy;
   };
-  const heichalWallGold = makeSheniFlatGold('sheni-heichal-wall', 1.45, 0.14);
-  const heichalCorniceGold = makeSheniFlatGold('sheni-heichal-cornice', 1.55, 0.22);
+  const heichalWallGold = makeSheniFlatGold('sheni-heichal-wall', 0.98, 0);
+  const heichalCorniceGold = makeSheniFlatGold('sheni-heichal-cornice', 1.05, 0);
   // Gold within: floor, walls and ceiling of the Heichal and the Kodesh HaKodashim.
   const gilded = (x0: number, x1: number): void => {
     w.goldFloor(x0, x1, U - 0.35, floor, 10);
