@@ -21,6 +21,31 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.6.0',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Five Languages, Fast-Load Mode, Subterranean Vaults & Western Wall Approaches',
+      he: 'חמש שפות, מצב טעינה מהירה, חללים תת־קרקעיים ומבואות הכותל המערבי',
+    },
+    en: [
+      'Explore in five languages — English, Hebrew, French, Russian, and Spanish — with automatic browser language detection and a compact language switcher beside the title.',
+      'A new Ultra-Low fast-load quality mode skips loading people by default for quick startup on slower devices, joined by a helpful slow-connection prompt during loading.',
+      'The Opinions tab now organizes scholar views by Era and six collapsible architectural zones, and the header displays a localized Beta badge (switching automatically to Staging on preview environments).',
+      'Four new primary-sourced subterranean chambers join the library and cutaway view: the Shitin vault beneath the altar, the Kipin double-vaulted foundations, Bor HaGolah and Bor HaGadol cisterns, and the Beis HaMoked underground tunnel to the Tadi Gate.',
+      'In the Second Temple era, the paved Great Street runs continuously beneath Wilson’s Arch past the Western Stone and Warren’s Gate steps to Antonia Plaza, while every Western Mount entrance gains grounded physical approaches, viaducts, and stairs.',
+      'Across all six eras, the Sanctuary stands completely empty during the Night Watch, morning ash clearing, wood-arrangement and washing preparations, evening lockup, and nighttime free exploration.',
+    ],
+    he: [
+      'אפשר לחקור כעת בחמש שפות — אנגלית, עברית, צרפתית, רוסית וספרדית — עם זיהוי אוטומטי של שפת הדפדפן ובורר שפה קומפקטי לצד הכותרת.',
+      'מצב איכות חדש לטעינה מהירה מדלג כברירת מחדל על טעינת דמויות להפעלה זריזה במכשירים איטיים, לצד הודעת עזר במקרה של חיבור איטי בעת הטעינה.',
+      'לשונית השיטות מארגנת כעת את דעות החכמים לפי תקופה ושישה אזורים אדריכליים הניתנים לפתיחה וסגירה, והכותרת מציגה תגית בטא מתורגמת (המתחלפת אוטומטית לתגית בדיקות בסביבת תצוגה מקדימה).',
+      'ארבעה חללים תת־קרקעיים חדשים עם מקורות ראשוניים נוספו לספרייה ולתצוגת החתך: חלל השיתין מתחת למזבח, הכיפין והיסודות הכפולים, בור הגולה ובור הגדול, והמחילה מבית המוקד אל שער טדי.',
+      'בתקופת בית שני הרחוב הגדול המרוצף נמשך ברציפות מתחת לקשת וילסון, מעבר לאבן המערבית ומדרגות שער וורן ועד רחבת האנטוניה, וכל כניסות ההר המערביות מקבלות מבואות, גשרים ומדרגות מעוגנים לקרקע.',
+      'בכל שש התקופות ההיכל עומד ריק לחלוטין במהלך שמירת הלילה, תרומת הדשן, סידור המערכה וקידוש ידיים ורגליים, נעילת הערב וסיור חופשי בשעות הלילה.',
+    ],
+  },
+  {
     version: '1.5.0',
     released: '2026-12-18',
     date: { en: 'December 18, 2026', he: '18 בדצמבר 2026' },
