@@ -277,6 +277,8 @@ function buildFireColumn(s: Stage, from: XYZ, to: XYZ) {
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
   }));
+  beamMat.name = 'story-fire-column';
+  beamMat.userData.tsl = { kind: 'story-fire-column' };
   const layers = [
     [1.85, 0.92, 0x8a2c04, 0xff6a14, 0x2a0800],
     [1.08, 0.52, 0xff861a, 0xffbc4a, 0x521800],

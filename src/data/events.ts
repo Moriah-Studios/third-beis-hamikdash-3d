@@ -1192,7 +1192,7 @@ const PESACH: EventDraft = {
     {
       id: 'pesach_hallel', durationSec: 15, lighting: 'tamid_afternoon', audioCue: 'levite_song',
       props: ['pesach_levites', 'pesach_mizrakim', 'pesach_crowd'],
-      look: (site) => site.duchan, shot: [[-5, 4, 19], [1, 1.8, -2], 46],
+      look: (site) => site.duchan, shot: [[-7.5, 6.8, 27.5], [1.5, 1.2, -2.5], 48],
       shots: { tent: [[-4.5, 3.2, 9.5], [0.5, 1.9, -1.5], 50], bayis_rishon: [[-9.5, 4, 22], [-2.3, 1.6, 0], 46], bayis_shlishi: [[-12, 4.4, 21], [-2.5, 1.6, 0], 46] },
       title: ['Hallel over every group', 'הלל על כל כת'],
       subtitle: ['When they finish, they begin again', 'גמרו – שנו, ואם שנו – שילשו'],
@@ -2841,7 +2841,7 @@ const KORBAN_HAOMER: EventDraft = {
           badge: ['Shown for teaching', 'לשם לימוד'],
           narration: [
             '“Bread, parched grain and fresh ears you shall not eat until this very day, until you have brought the offering of your G-d.” In the land of Israel the Omer permits the new grain. The Mishnah tells that the market of Yerushalayim was full of flour and parched grain on that day. A small market is shown here for teaching.',
-            '״ולחם וקלי וכרמל לא תאכלו עד עצם היום הזה, עד הביאכם את קרבן אלקיכם״. בארץ ישראל מתיר העומר את התבואה החדשה. במשנה מסופר שהיה שוק ירושלים מלא קמח וקלי באותו יום. שוק קטן מוצג כאן לשם לימוד.',
+            '״ולחם וקלי וכרמל לא תאכלו עד עצם היום הזה, עד הביאכם את קרבן אלוקיכם״. בארץ ישראל מתיר העומר את התבואה החדשה. במשנה מסופר שהיה שוק ירושלים מלא קמח וקלי באותו יום. שוק קטן מוצג כאן לשם לימוד.',
           ],
         },
         shiloh: {
@@ -2934,23 +2934,23 @@ const ROSH_HASHANAH: EventDraft = {
       look: atLoaves, fixed: true, shot: [[-1.2, 4.2, 12.8], [-0.2, 1.4, -2.8], 48],
       shots: { tent: [[-0.8, 4.2, 12.8], [-2.8, 1.4, -2.8], 48] },
       title: ['The Musaf of the day', 'מוסף היום'],
-      subtitle: ['“Sing joyfully to G-d, our strength”', '״הרנינו לאלקים עוזנו״'],
+      subtitle: ['“Sing joyfully to G-d, our strength”', '״הרנינו לאלוקים עוזנו״'],
       badge: ['Musaf', 'מוסף'],
       narration: [
         'The Musaf of the day is one bull, one ram and seven lambs, and a goat as a sin offering. The Musaf of Rosh Chodesh is brought too, because the day is both. Over the Musaf the Levi’im sing: “Sing joyfully to G-d, our strength.” With the afternoon Tamid they sing: “The voice of Hashem makes the wilderness tremble.”',
-        'מוסף היום הוא פר אחד, איל אחד ושבעה כבשים, ושעיר אחד לחטאת. מקריבים גם את מוסף ראש החודש, שהרי היום הוא גם ראש חודש. על המוסף אומרים הלויים: ״הרנינו לאלקים עוזנו״. על תמיד של בין הערביים הם אומרים: ״קול ה׳ יחיל מדבר״.',
+        'מוסף היום הוא פר אחד, איל אחד ושבעה כבשים, ושעיר אחד לחטאת. מקריבים גם את מוסף ראש החודש, שהרי היום הוא גם ראש חודש. על המוסף אומרים הלויים: ״הרנינו לאלוקים עוזנו״. על תמיד של בין הערביים הם אומרים: ״קול ה׳ יחיל מדבר״.',
       ],
       sources: [
         src('bamidbar', '29:1–6', 'כט, א–ו', 'The offerings of the day, besides those of the new month. The animals of the day are shown here.', 'קרבנות היום, ״מלבד עלת החדש״. כאן מוצגים קרבנות היום.'),
         src('bRoshHashanah', '30b', 'ל ע״ב', 'The songs of Rosh Hashanah.', 'שירי הלויים בראש השנה.'),
         src('temidin', '6:9', 'ו, ט', 'The same songs as law.', 'סדר השירים להלכה.'),
-        src('tehillim', '81:2', 'פא, ב', '“Sing joyfully to G-d, our strength.”', '״הרנינו לאלקים עוזנו״.'),
+        src('tehillim', '81:2', 'פא, ב', '“Sing joyfully to G-d, our strength.”', '״הרנינו לאלוקים עוזנו״.'),
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
           narration: [
             `The Musaf of the day is one bull, one ram and seven lambs, and a goat as a sin offering. The Musaf of Rosh Chodesh is brought too, because the day is both. Over the Musaf in the Temple the Levi’im sang a psalm of Asaf: “Sing joyfully to G-d, our strength.” What they sang ${here} is not told.`,
-            `מוסף היום הוא פר אחד, איל אחד ושבעה כבשים, ושעיר אחד לחטאת. מקריבים גם את מוסף ראש החודש, שהרי היום הוא גם ראש חודש. במקדש אמרו הלויים על המוסף מזמור לאסף: ״הרנינו לאלקים עוזנו״. מה אמרו ${hereHe} לא נתפרש.`,
+            `מוסף היום הוא פר אחד, איל אחד ושבעה כבשים, ושעיר אחד לחטאת. מקריבים גם את מוסף ראש החודש, שהרי היום הוא גם ראש חודש. במקדש אמרו הלויים על המוסף מזמור לאסף: ״הרנינו לאלוקים עוזנו״. מה אמרו ${hereHe} לא נתפרש.`,
           ],
         })),
       },
@@ -2977,7 +2977,7 @@ const ROSH_HASHANAH: EventDraft = {
         bayis_sheni_ezra: {
           narration: [
             'On the first day of the seventh month all the people gathered before the Water Gate, and Ezra read the Torah to them until midday. The people wept, and they were told: “This day is holy to our Lord. Do not be sad, for the joy of Hashem is your strength.” Here the people are shown as they listen to the shofar, at the eastern gate.',
-            'ביום אחד לחודש השביעי נאספו כל העם לפני שער המים, ועזרא קרא להם בתורה עד מחצית היום. העם בכו, ונאמר להם: ״כי קדוש היום לאדנינו, ואל תעצבו, כי חדות ה׳ היא מעזכם״. כאן מוצג העם כשהוא שומע את קול השופר, בשער המזרחי.',
+            'ביום אחד לחודש השביעי נאספו כל העם לפני שער המים, ועזרא קרא להם בתורה עד מחצית היום. העם בכו, ונאמר להם: ״כי קדוש היום לאדנ־ינו, ואל תעצבו, כי חדות ה׳ היא מעזכם״. כאן מוצג העם כשהוא שומע את קול השופר, בשער המזרחי.',
           ],
           more: [src('nechemyah', '8:9–10', 'ח, ט–י', '“The joy of Hashem is your strength.”', '״כי חדות ה׳ היא מעזכם״.')],
         },
@@ -3105,7 +3105,7 @@ const CHANUKAS_HABAYIS: EventDraft = {
           badge: ['Told by Josephus', 'מדברי יוסף בן מתתיהו'],
           narration: [
             'Josephus tells that when the rebuilt Sanctuary was finished, all the people were full of joy and gave thanks to G-d. The king offered three hundred oxen, and all the others offered what they could. He writes that the number of the offerings cannot be told.',
-            'יוסף בן מתתיהו מספר שכאשר נשלם ההיכל המחודש שמח כל העם והודה לאלקים. המלך הקריב שלוש מאות שוורים, וכל השאר הקריבו כפי יכולתם. הוא כותב שאי אפשר למסור את מספר הקרבנות.',
+            'יוסף בן מתתיהו מספר שכאשר נשלם ההיכל המחודש שמח כל העם והודה לאלוקים. המלך הקריב שלוש מאות שוורים, וכל השאר הקריבו כפי יכולתם. הוא כותב שאי אפשר למסור את מספר הקרבנות.',
           ],
           sources: [dayOfTheKing],
         },
@@ -3201,7 +3201,7 @@ const CHANUKAS_HABAYIS: EventDraft = {
           badge: ['The vision of Yechezkel', 'מראה יחזקאל'],
           narration: [
             'Yechezkel is brought to the gate that looks to the east. “The glory of the G-d of Israel came from the way of the east. His voice was like the sound of many waters, and the earth shone from His glory.” The glory comes to the House through that gate. A wind lifts Yechezkel into the inner court, and the glory of Hashem fills the House.',
-            'יחזקאל מובא אל השער הפונה קדימה. ״והנה כבוד אלקי ישראל בא מדרך הקדים, וקולו כקול מים רבים, והארץ האירה מכבדו״. הכבוד בא אל הבית דרך השער ההוא. רוח נושאת את יחזקאל אל החצר הפנימית, ״והנה מלא כבוד ה׳ הבית״.',
+            'יחזקאל מובא אל השער הפונה קדימה. ״והנה כבוד אלוקי ישראל בא מדרך הקדים, וקולו כקול מים רבים, והארץ האירה מכבדו״. הכבוד בא אל הבית דרך השער ההוא. רוח נושאת את יחזקאל אל החצר הפנימית, ״והנה מלא כבוד ה׳ הבית״.',
           ],
           sources: [
             src('yechezkel', '43:1–5', 'מג, א–ה', 'The glory comes into the House. No picture can show it, and the cloud is only a sign.', 'הכבוד בא אל הבית. אין ציור שיכול להראותו, והענן הוא סימן בלבד.'),
@@ -3408,7 +3408,7 @@ const TU_BAV: EventDraft = {
     src('melachim1', '12:28', 'יב, כח', 'Yeravam kept the people from going up to Jerusalem.', 'ירבעם מנע את העם מלעלות לירושלים.')),
     bayis_sheni_ezra: note('recorded', [
       'This is where the custom began. The people cast lots for the wood offering, “to bring it to the House of our G-d at fixed times, year by year”. When those who returned from Bavel found no wood in the chamber, these families gave of their own. The prophets therefore promised them that they would bring wood even when the chamber was full.',
-      'כאן התחיל המנהג. העם הפיל גורלות על קרבן העצים ״להביא לבית אלקינו... לעתים מזמנים שנה בשנה״. כשעלו בני הגולה ולא מצאו עצים בלשכה, עמדו המשפחות האלה והתנדבו משלהן. לכן התנו הנביאים שביניהם שיביאו משלהן גם כשהלשכה מלאה.',
+      'כאן התחיל המנהג. העם הפיל גורלות על קרבן העצים ״להביא לבית אלוקינו... לעתים מזמנים שנה בשנה״. כשעלו בני הגולה ולא מצאו עצים בלשכה, עמדו המשפחות האלה והתנדבו משלהן. לכן התנו הנביאים שביניהם שיביאו משלהן גם כשהלשכה מלאה.',
     ],
     src('nechemyah', '10:35', 'י, לה', 'The lots for the wood offering.', 'הגורלות על קרבן העצים.'),
     src('bTaanis', '28a', 'כח ע״א', 'No wood was found in the chamber, and these families gave of their own.', 'לא מצאו עצים בלשכה, ועמדו אלו והתנדבו משלהם.')),
@@ -3569,7 +3569,7 @@ const CHANUKAH: EventDraft = {
     src('rashiBamidbar', '8:2', 'ח, ב', 'Aharon was told: “Yours is greater than theirs, for you light and prepare the lamps.”', '״שלך גדולה משלהם, שאתה מדליק ומטיב את הנרות״.')),
     shiloh: note('not_practised', [
       'The miracle belongs to the Second Temple. At Shiloh stood the Menorah of Moshe, and of the night in which Hashem called to Shmuel it is written: “The lamp of G-d had not yet gone out.” The scenes are shown here for teaching.',
-      'הנס אירע בבית השני. בשילה עמדה מנורתו של משה, ועל הלילה שבו נקרא שמואל נאמר: ״ונר אלקים טרם יכבה״. המעמדות מוצגים כאן לשם לימוד.',
+      'הנס אירע בבית השני. בשילה עמדה מנורתו של משה, ועל הלילה שבו נקרא שמואל נאמר: ״ונר אלוקים טרם יכבה״. המעמדות מוצגים כאן לשם לימוד.',
     ], src('shmuel1', '3:3', 'ג, ג', 'The lamp at Shiloh.', 'הנר בשילה.')),
     bayis_rishon: note('not_practised', [
       'The miracle belongs to the Second Temple. Shlomo made ten lampstands of pure gold, five on the right and five on the left. The scenes are shown here for teaching, beside the Menorah of the First Temple.',
@@ -3608,7 +3608,7 @@ const CHANUKAH: EventDraft = {
       sources: [
         src('mMiddos', '1:6', 'א, ו', 'The four chambers of Beis HaMoked. The stones lay in the one on the north-east.', 'ארבע לשכות היו בבית המוקד. בצפונית מזרחית גנזו בני חשמונאי את אבני המזבח.'),
         src('bAvodahZarah', '52b', 'נב ע״ב', 'Why the stones were not broken and used again.', 'מדוע לא שברו את האבנים והשתמשו בהן.'),
-        src('devarim', '27:5–6', 'כז, ה–ו', 'Whole stones, and no iron on them.', '״אבנים שלמות תבנה את מזבח ה׳ אלקיך״.'),
+        src('devarim', '27:5–6', 'כז, ה–ו', 'Whole stones, and no iron on them.', '״אבנים שלמות תבנה את מזבח ה׳ אלוקיך״.'),
         src('megillasTaanis', '25 Kislev', 'כ״ה בכסלו', 'They built the altar, plastered it and prepared the vessels.', 'בנו את המזבח, סדו אותו בסיד ותיקנו את הכלים.'),
       ],
       eras: {

@@ -574,7 +574,7 @@ function buildKalpi(materials: MaterialLibrary, linen: THREE.Material): THREE.Gr
   const lots = tagSource(new THREE.Group(), 'kohen_gadol');
   lots.name = 'Goralos';
   lots.position.set(...meters([KALPI[0], KALPI[1] + top, KALPI[2] - 0.12]));
-  const tilt = (x: number) => new THREE.Matrix4().makeRotationX(-0.32).setPosition(x, 0.078, 0.055);
+  const tilt = (x: number) => new THREE.Matrix4().makeRotationX(-0.32).setPosition(x, 0.086, 0.315);
   const plates: THREE.BufferGeometry[] = [];
   for (const [text, side] of [['לה׳', 1], ['לעזאזל', -1]] as const) {
     plates.push(new THREE.BoxGeometry(0.28, 0.166, 0.013).applyMatrix4(tilt(side * 0.162)));
@@ -2034,8 +2034,8 @@ function offeringTable(p: Prop, stock: RiteMaterials, tent: boolean): void {
     const top = sideTable(p, stock, tent, [0.5, 0.56, 1.05]);
     p.within(0, top, 0.3, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.12);
     p.within(0.02, top, -0.04, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.silver, null), 0, 1.12);
-    // A third one is turned on its side, seated flush on the marble slab and clear of the middle bowl.
-    p.within(0, top + 0.086, -0.39, () => p.leaning(1.25, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null)), 0, 1);
+    // Seated upright flush on the marble slab, clear of the middle bowl.
+    p.within(0, top, -0.39, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.05);
   });
 }
 
@@ -2382,7 +2382,8 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       p.within(0.42, 0, 0.08, () => ewer(p, stock.gold), 0.6, 0.92);
       return stand('lamps', p.finish('teni_vekuz', 'menorah'));
     case 'daily_morning_ketores_eivarim':
-      return stand('ketores', ketoresOnTheFloor());
+      // Tamid 3:6, 6:1: the Teni stays by Even HaMa'alos / is carried out by the Dishun Kohen, not left loose on the open floor behind the Kohen Gadol.
+      return null;
     case 'daily_birkas_kohanim_shir': {
       if (early) libationTable(p, stock, tent);
       else libationBowls(p, stock);
@@ -2765,15 +2766,18 @@ interface Scene {
 const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
   daily_terumas_hadeshen: ['ramp-'],
   daily_maarachah_kiyor: ['ramp-'],
-  daily_morning_ketores_eivarim: ['gadol', 'ramp-'],
+  daily_menorah_dishun: ['gadol', 'kohen_gadol_'],
+  daily_morning_ketores_eivarim: ['gadol', 'kohen_gadol_', 'ramp-'],
   daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
   daily_afternoon_tamid_menorah: ['ramp-'],
   daily_evening_neilah: ['ramp-'],
   daily_midday_korbanos: ['north-1'],
-} satisfies Partial<Record<DailyAvodahSlotId, readonly string[]>>;
-/** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); Ketores and Birkas Kohanim always supersede their static stations. */
+  azazel: ['wash-south'],
+} satisfies Partial<Record<DailyAvodahSlotId | 'azazel', readonly string[]>>;
+/** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations. */
 const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
   daily_terumas_hadeshen: ['ramp-'],
+  daily_menorah_dishun: ['gadol'],
   daily_morning_ketores_eivarim: ['gadol'],
   daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
 } satisfies Partial<Record<DailyAvodahSlotId, readonly string[]>>;
@@ -3091,6 +3095,20 @@ export function buildAvodahSequences(
             ? { ...baseAnchors, ulamSteps: { ...baseAnchors.ulamSteps, row: [-8.8, -5.8, -0.8, 2.0, 5.0, 8.0] } }
             : baseAnchors;
           cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, anchors, materials, holyDay, true);
+          if (stage === 'daily_evening_neilah' && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')) {
+            // Separate the key-holding Kohen forward from the rear patrol lane and clear of warm_hands at the brazier (Tamid 1:1).
+            const keysActor = cast.group.children.find((c) => c.name === 'kohen: patrol_torch');
+            if (keysActor) {
+              const yaw = anchors.gate.yaw;
+              const dx = 1.15 * AMAH * Math.sin(yaw);
+              const dz = 1.15 * AMAH * Math.cos(yaw);
+              keysActor.position.x += dx;
+              keysActor.position.z += dz;
+              if (keysActor.userData.worldBounds instanceof THREE.Box3) {
+                keysActor.userData.worldBounds.translate(new THREE.Vector3(dx, 0, dz));
+              }
+            }
+          }
           built.set(cacheKey, cast);
           applyQualityToSubtree(cast.group);
           root.add(cast.group);
@@ -3347,7 +3365,7 @@ export function buildAvodahSequences(
     const body = man.children.find((o) => (o as InTheCrowd).isLOD) as InTheCrowd | undefined;
     if (body?.place !== undefined && body.place >= 0) body.crowd?.release(body.place, gone || body.own === true);
   };
-  /** The model of an earlier era can come later than its service, so this looks again until it finds it. */
+  /** Keep suppressed stations hidden while the active stage runs (even if syncAvodahClock refreshes schedule visibility). */
   const makeWay = (): void => {
     const model = scene === third ? refs.kohanim : eraGroup.parent?.children.find(({ name }) => name === 'Temple eras')?.children.find(({ name }) => name === MODELS[present as EarlierEra]);
     if (!model) return;
@@ -3355,9 +3373,8 @@ export function buildAvodahSequences(
       if (!clearing.some((prefix) => man.name.startsWith(prefix)) || !man.visible) continue;
       man.visible = false;
       shadowOf(man, true);
-      away.push(man);
+      if (!away.includes(man)) away.push(man);
     }
-    clearing = [];
   };
   const comeBack = (): void => {
     for (const man of away) {
@@ -3440,7 +3457,7 @@ export function buildAvodahSequences(
     if (people) people.group.visible = true;
     const stage = stageOf(state, era);
     if (active) scene.congregation.show(assemblyAt(state, stage));
-    clearing = people ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];
+    clearing = active ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];
     following.length = 0;
     shown?.group.traverse((hem) => {
       const model = hems.find(({ name }) => name === hem.name)?.model;

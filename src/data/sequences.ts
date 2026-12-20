@@ -473,11 +473,11 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
     // The goat and the Kohen Gadol at its head stand south of the flight at z = 14.6 to 15.7 (`goat` and `stationFor`), so both views take them
     // in, together with the wool in the doorway in the House of Hordos, at 16:9 and in portrait.
     azazel: era === 'bayis_sheni'
-      ? camera([-39.5, 21.0, 29.0], [-45.8, 22.0, 8.5], 60)
+      ? camera([-48.5, 21.0, 29.5], [-44.0, 21.9, 9.2], 64)
       : sheni
-        ? camera([-36, ulam - 1, 26], [-43.5, ulam - 3.8, 13], 56)
+        ? camera([-46, ulam - 1, 26], [-42.5, ulam - 3.8, 13], 58)
         : camera([ex + (tent ? 11 : 15), ey + 4.4, 7.5], [ex + 1.5, ey + 1.6, 0.8], 55),
-    torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
+    torah_musaf: camera([tx - (tent ? 7.5 : 14.5), ty + 7.2, tz + 8.2], [tx, ty + 2.4, tz], 58),
     retrieve_vessels: camera([dx + (tent ? 1.8 : 5.2), dy + 3.7, tent ? -4.4 : -6.2], innerTarget, tent ? 66 : 64),
     // Angle the view from the entrance past the altar toward the lamps.
     evening_lamps: era === 'shiloh'
@@ -503,7 +503,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
     // From low down, so that he stays in the picture from his feet to his head while he is on the ramp.
     daily_terumas_hadeshen: tent
       ? viewOf('ashes', era, [-1, 2.4, 6], [3, 2.5, -1], 54)
-      : viewOf('ashes', era, [-4, 2.4, 7], [3, 3.5, -1], 54),
+      : viewOf('ashes', era, [-4, 2.1, 8.6], [3, 2.5, -0.4], 56),
     // From beyond the laver, with the fires of the altar behind it.
     daily_maarachah_kiyor: tent
       ? camera([kx - 7, 5.6, kz + 8.4], [kx + 6, 1.9, kz + 1.2], 47)
@@ -523,7 +523,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
     daily_shema_ketores_payis: viewOf('payis', era, [-1.2, 5.2, 8.9], [0.1, 2.0, -0.6], 46),
     daily_morning_ketores_eivarim: third
       ? camera([-99, 13.8, -3.4], [-94.6, 12.3, 0], 48)
-      : camera([hx + 3, hy + 4, -3.6], [hx - 1.5, hy + 2, 0], 53),
+      : camera([hx + 3.8, hy + 4.3, -1.2], [hx - 1.5, hy + 2, 0.2], 54),
     daily_birkas_kohanim_shir: tent
       ? viewOf('blessing', era, [6.9, 9.4, 18.4], [1.1, 1.1, 3], 48)
       // In the second Temple the ledge of the altar comes near to the steps, so the eye is above it.
@@ -1053,7 +1053,7 @@ const dailyChangesByEra: Record<EarlierEra, DailyChanges> = {
       },
       he: {
         subtitle: 'לילה במשכן שילה',
-        narration: 'עלי שוכב במקומו, והנער שמואל בתחום היכל ה׳. נר אלקים טרם יכבה. הלויים שומרים את משמרת המשכן. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
+        narration: 'עלי שוכב במקומו, והנער שמואל בתחום היכל ה׳. נר אלוקים טרם יכבה. הלויים שומרים את משמרת המשכן. הסיבוב באבוקות ממחיש את המנהג המאוחר שבמשנה.',
         citations: [cite('שמואל א׳', 'ג, ב–ג', 'עלי ושמואל בלילה.'), cite('במדבר', 'יח, ב–ה', 'משמרת המשכן.'), tamidHe('א, ג', 'הסיבוב באבוקות בתקופה מאוחרת.')],
       },
     },
