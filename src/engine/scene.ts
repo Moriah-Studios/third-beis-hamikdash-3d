@@ -376,7 +376,7 @@ const DEEP_NIGHT: Preset = {
   horizonSun: [0.020, 0.032, 0.082], horizonAnti: [0.015, 0.026, 0.068],
   glow: [0.006, 0.010, 0.026], discRadiance: 3.1, discSize: 0.014, moon: 1, stars: 1,
   clouds: 0.45, cloudLit: [0.048, 0.068, 0.135], cloudShade: [0.006, 0.012, 0.030],
-  fogDensity: 0.00046, mist: 0.0022, mistColor: [0.018, 0.028, 0.064], hemisphere: 0.055, environment: 0.28,
+  fogDensity: 0.00046, mist: 0.0022, mistColor: [0.018, 0.028, 0.064], hemisphere: 0.075, environment: 0.34,
   exposure: 0.62, exposureIndoors: 1.0,
   bloom: 0.30, bloomThreshold: 1.75, beams: 0.0, lampGlow: 1.15, rooms: 0.78,
 };

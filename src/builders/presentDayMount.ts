@@ -1697,15 +1697,21 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     // The outline comes later, but the WebGPU scene looks for vertex colours as soon as a mesh is added.
     const pending = new THREE.BufferGeometry().setAttribute('color', new THREE.Float32BufferAttribute([], 4))
     const ribbon = new THREE.Mesh(pending, light()), ghost = new THREE.Mesh(ribbon.geometry, light())
+    ribbon.material.polygonOffset = true
+    ribbon.material.polygonOffsetFactor = -1
+    ribbon.material.polygonOffsetUnits = -2
     ghost.material.depthFunc = THREE.GreaterDepth
     ghost.renderOrder = 8
     ribbon.renderOrder = 9
     group.add(ghost, ribbon)
 
-    // What a Temple wall hides stays faintly visible from above, never from the plaza.
+    // What a Temple wall hides stays faintly visible from above, never flattening depth behind solid walls from the plaza.
     const base = { front: 1, veiled: 1, faint: 1, ghost: 1 }
     clear.onBeforeRender = (_renderer, _scene, camera) => { front.strength.value = base.front * glassFill(camera) }
-    veiled.onBeforeRender = (_renderer, _scene, camera) => { behind.strength.value = base.veiled * overview(camera) * glassFill(camera) }
+    veiled.onBeforeRender = (_renderer, _scene, camera) => {
+      const ov = overview(camera)
+      behind.strength.value = base.veiled * ov * ov * glassFill(camera)
+    }
     faint.onBeforeRender = (_renderer, _scene, camera) => { faint.material.opacity = base.faint * overview(camera) }
     ghost.onBeforeRender = (_renderer, _scene, camera) => { ghost.material.opacity = base.ghost * overview(camera) }
 
@@ -1766,12 +1772,14 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     // 100% a strong crystal (fill about 0.45, rim already saturated), never the opaque 0.63 slab of a 3.15 strength.
     const glass = alpha < 0.35 ? (alpha / 0.35) * 0.95 : 0.95 + ((alpha - 0.35) / 0.65) * 1.25
     base.front = glass
-    base.veiled = glass * 0.9
+    // Occluded glass inside solid masonry stays softer so outer stone walls retain crisp front/back depth (even at 0.65+).
+    const veiledScale = alpha < 0.35 ? (alpha / 0.35) * 0.48 : 0.48 + ((alpha - 0.35) / 0.65) * 0.24
+    base.veiled = Math.min(veiledScale, 0.72)
     line.material.opacity = strength
-    base.faint = strength * 0.7
-    // The measured squares stay legible even when the slider reaches zero.
+    base.faint = strength * 0.38
+    // The measured squares stay legible even when the slider reaches zero; soften the occluded portion behind walls.
     ribbon.material.opacity = 1
-    base.ghost = solid ? 0.42 : 0.5
+    base.ghost = solid ? 0.28 : 0.22
   }
 
   function restore() {

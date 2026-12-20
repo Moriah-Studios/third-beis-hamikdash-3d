@@ -117,6 +117,7 @@ export interface HudActions {
   setExistingPlatform(on: boolean): void;
   setMatmoniyos(on: boolean): void;
   setSanctuaryCutaway(on: boolean): void;
+  onHudModeChange?(mode: HudMode): void;
   openSpotlight(spotlight: WeeklyParshaSpotlight): void;
   openGuidedTour(): void;
   openShiur(): void;
@@ -968,10 +969,11 @@ export class TempleHUD {
     if (mode !== 'full') {
       this.feedback?.close();
       this.whatsNew?.close();
-      this.setDrawer(false);
+      this.setDrawer(false, false);
       this.setMore(false);
       this.showTip(null, 0, 0);
     }
+    this.actions.onHudModeChange?.(mode);
     this.sync();
   }
 
@@ -1949,8 +1951,8 @@ export class TempleHUD {
       if (next) this.makeRoom();
     } else if ('sanctuaryCutaway' in button.dataset) {
       const next = !actions.state.sanctuaryCutaway;
-      actions.setSanctuaryCutaway(next);
       if (next) this.setDrawer(false);
+      actions.setSanctuaryCutaway(next);
     } else if ('keilimStudio' in button.dataset) {
       actions.openKeilimStudio('aron_habris');
       this.setDrawer(false);
@@ -2049,16 +2051,28 @@ export class TempleHUD {
       for (const card of cards) card.open = open;
       this.syncExpand();
     } else if (button === this.ref('sourceBack')) {
-      const from = this.shownSource;
-      this.showTab(this.tab);
-      // Return to the row that was open, for the keyboard and for the eye.
-      const row = this.ref('drawer').querySelector<HTMLElement>(`${this.tab === 'tour' ? '.src-more' : '.src-row'}[data-source="${from}"]`);
-      row?.scrollIntoView({ block: 'nearest' });
-      row?.focus({ preventScroll: true });
+      this.backFromSource();
     } else {
       return false;
     }
     return true;
+  }
+
+  private backFromSource(): void {
+    const from = this.shownSource;
+    this.showTab(this.tab);
+    // Return to the row that was open, for the keyboard and for the eye.
+    const row = from
+      ? this.ref('drawer').querySelector<HTMLElement>(`${this.tab === 'tour' ? '.src-more' : '.src-row'}[data-source="${from}"]`)
+      : null;
+    if (row) {
+      row.scrollIntoView({ block: 'nearest' });
+      row.focus({ preventScroll: true });
+    } else if (this.tab === 'sources') {
+      this.ref('sourceSearch').focus({ preventScroll: true });
+    } else {
+      this.ref('inspectorClose').focus({ preventScroll: true });
+    }
   }
 
   private bindStage(signal: AbortSignal): void {
@@ -2434,7 +2448,7 @@ export class TempleHUD {
 
   private cancelSheetDrag?: () => void;
 
-  private setDrawer(open: boolean): void {
+  private setDrawer(open: boolean, restoreFocus = true): void {
     this.cancelSheetDrag?.();
     const wasOpen = this.drawerOpen;
     // A sheet opens at its usual size (tall in landscape), unless a tap on a vessel chose a place that leaves the vessel in view.
@@ -2445,7 +2459,7 @@ export class TempleHUD {
     this.placement = null;
     if (open && !wasOpen) {
       const active = document.activeElement;
-      this.drawerOpener = active instanceof HTMLElement && !this.ref('drawer').contains(active) ? active : null;
+      this.drawerOpener = active instanceof HTMLElement && active !== document.body && !this.ref('drawer').contains(active) ? active : null;
     }
     this.drawerOpen = open;
     this.element.classList.toggle('has-drawer', open);
@@ -2457,9 +2471,17 @@ export class TempleHUD {
         if (this.element.classList.contains('has-touch')) this.ref('drawer').focus({ preventScroll: true });
         else this.ref('inspectorClose').focus({ preventScroll: true });
       }
-    } else if (wasOpen && this.drawerOpener && document.contains(this.drawerOpener)) {
-      this.drawerOpener.focus({ preventScroll: true });
+    } else if (wasOpen) {
+      const opener = this.drawerOpener;
       this.drawerOpener = null;
+      if (restoreFocus) {
+        if (opener && opener !== document.body && document.contains(opener) && opener.getClientRects().length > 0
+            && !opener.closest('[hidden], [inert]') && getComputedStyle(opener).visibility !== 'hidden') {
+          opener.focus({ preventScroll: true });
+        } else {
+          this.focusVisibleOpener(this.ref('guide'));
+        }
+      }
     }
     this.syncSheet();
     this.syncToggles();
@@ -2528,8 +2550,15 @@ export class TempleHUD {
       this.showTab('sources');
       this.ref('sourceSearch').focus({ preventScroll: true });
     } else if (event.code === 'Escape') {
-      if (this.drawerOpen) this.setDrawer(false);
-      else if (sequence) actions.exitSequence();
+      if (this.drawerOpen) {
+        if (this.ref('drawer').dataset.view === 'detail') this.backFromSource();
+        else this.setDrawer(false);
+      } else if (this.actions.state.sanctuaryCutaway) {
+        event.preventDefault();
+        actions.setSanctuaryCutaway(false);
+      } else if (sequence) {
+        actions.exitSequence();
+      }
       this.setMore(false);
     } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
       // On foot the arrows belong to the walker.

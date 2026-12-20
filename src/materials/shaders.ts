@@ -1294,7 +1294,12 @@ uniform vec3 uSunRadiance;
 uniform vec3 uAmbient;
 uniform vec3 uFireGlow;
 ${GLSL_SAMPLE_NOISE_2D}
-float heap(vec3 q) { return tbTexNoise3(q) * 0.64 + tbTexNoise3(q * 2.07 + 5.1) * 0.36; }
+float heap(vec3 q) {
+  vec3 q2 = vec3(q.x * 1.73 - q.z * 1.29, q.y * 2.31 + 3.7, q.z * 1.67 + q.x * 1.13) + vec3(5.1, 1.9, 8.3);
+  return tbTexNoise3(q * vec3(1.0, 0.86, 1.0)) * 0.56
+       + tbTexNoise3(q2) * 0.30
+       + tbTexNoise3(q * vec3(3.47, 2.83, 3.19) + vec3(2.4, 7.1, 4.6)) * 0.14;
+}
 void main() {
   float y = vUv.y * uHeight;
   float x = (vUv.x * 2.0 - 1.0) * uHalfWidth;
@@ -1302,8 +1307,8 @@ void main() {
   float yy = y - uTime * uRise;
   // Billowing silhouette. Each side varies on its own; the centre line stays fixed.
   float side = x < 0.0 ? -7.3 : 7.3;
-  float edge = tbTexNoise3(vec3(side, yy / uRadius1, uTime * 0.07)) * 0.62
-             + tbTexNoise3(vec3(side * 1.9, yy / (uRadius1 * 0.42), uTime * 0.13)) * 0.38;
+  float edge = tbTexNoise3(vec3(side, yy / uRadius1, uTime * 0.065)) * 0.62
+             + tbTexNoise3(vec3(side * 1.91, yy / (uRadius1 * 0.37) + 11.3, uTime * 0.117)) * 0.38;
   float nx = x / (radius * (0.64 + 0.60 * edge));
   if (abs(nx) >= 1.0) discard;
   float rim = 1.0 - nx * nx;
@@ -1313,8 +1318,8 @@ void main() {
   float big = heap(q);
   float dx = heap(q + vec3(0.24, 0.0, 0.0)) - big;
   float dy = heap(q + vec3(0.0, 0.24, 0.0)) - big;
-  float fine = tbTexNoise3(q * 3.1 + big * 2.4) * 0.62
-             + tbTexNoise3(q * 7.3 + big * 3.1 - vec3(0.0, uTime * 0.2, 0.0)) * 0.38;
+  float fine = tbTexNoise3(q * vec3(2.93, 2.67, 3.07) + big * 2.4 + vec3(1.7, 0.0, 3.1)) * 0.62
+             + tbTexNoise3(q * vec3(6.47, 5.83, 6.91) + big * 3.1 - vec3(0.0, uTime * 0.183, 0.0)) * 0.38;
   vec3 n = normalize(vRight * (nx - dx * 3.4) + vToCam * (nz + 0.20) - vec3(0.0, dy * 3.4, 0.0));
   // Light goes on from drop to drop inside the smoke. So it shades softly, the folds between two billows
   // are darker, and even in full sun it is less bright than white stone.
@@ -1323,14 +1328,20 @@ void main() {
   // Thin rims scatter sunlight forwards when the sun is behind the column.
   vec3 viewDir = normalize(vWorld - cameraPosition);
   float through = pow(max(dot(viewDir, uSunDirection), 0.0), 5.0) * (1.0 - 0.8 * rim);
-  vec3 light = uAmbient * (0.70 + 0.25 * n.y) * open + uSunRadiance * 0.3183 * (0.52 * lit + 0.50 * through);
+  // Gently dampen upper-plume sky/moon scatter after dark so it blends naturally into deep indigo night.
+  float ambLum = dot(uAmbient, vec3(0.2126, 0.7152, 0.0722));
+  float sunLum = dot(uSunRadiance, vec3(0.2126, 0.7152, 0.0722));
+  float nightPlume = 1.0 - smoothstep(0.35, 1.15, ambLum + sunLum);
+  float upperNightFade = mix(1.0, mix(1.0, 0.34, smoothstep(0.18, 0.82, vUv.y)), nightPlume);
+  vec3 light = (uAmbient * (0.70 + 0.25 * n.y) * open + uSunRadiance * 0.3183 * (0.52 * lit + 0.50 * through)) * upperNightFade;
   // The fire lights the column from below.
   light += uFireGlow * exp(-y / (uRadius0 * 4.0)) * (0.70 - 0.50 * n.y) * uIntensity;
   // The rim frays instead of ending on a line.
   float body = smoothstep(0.0, 0.90, rim * (0.50 + 0.90 * fine)) * smoothstep(0.08, 0.60, big * 0.62 + fine * 0.46);
   // It gathers slowly out of the last wisps of flame.
   float ends = smoothstep(0.0, 1.0, y / (uRadius0 * 7.0)) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
-  float alpha = clamp(body * ends * uDensity * mix(1.0, 0.6, vUv.y) * min(uIntensity, 1.0), 0.0, 0.94);
+  float nightAlphaFade = mix(1.0, mix(1.0, 0.65, smoothstep(0.28, 0.86, vUv.y)), nightPlume);
+  float alpha = clamp(body * ends * uDensity * mix(1.0, 0.6, vUv.y) * nightAlphaFade * min(uIntensity, 1.0), 0.0, 0.94);
   gl_FragColor = vec4(uTint * light * alpha, alpha);
   ${FRAGMENT_OUTPUT}
 }

@@ -2554,27 +2554,12 @@ export function createTslSceneBridge(options: {
     mat.transparent = src.transparent;
     mat.fog = src.fog;
     mat.color.copy(src.color);
-    if (src.customProgramCacheKey() === 'jerusalem-doves') {
-      const orbit = attribute('aOrbit', 'vec4'), motion = attribute('aMotion', 'vec4');
-      const time = bindUniform(src.userData.tsl?.uBirdTime, 0);
-      const angle = motion.y.add(time.mul(motion.x));
-      const flap = sin(time.mul(motion.z).add(motion.y.mul(7))).mul(0.45).mul(abs(positionGeometry.x));
-      const local = positionGeometry.add(vec3(0, flap, 0)).mul(motion.w);
-      const bank = sign(motion.x).mul(0.26);
-      const x = local.x.mul(cos(bank)).sub(local.y.mul(sin(bank)));
-      const y = local.x.mul(sin(bank)).add(local.y.mul(cos(bank)));
-      const fwd = normalize(vec2(sin(angle).negate(), cos(angle).mul(0.78)).mul(sign(motion.x)));
-      const ground = orbit.xz.add(vec2(cos(angle), sin(angle).mul(0.78)).mul(orbit.w))
-        .add(vec2(fwd.y.negate(), fwd.x).mul(x)).add(fwd.mul(local.z));
-      mat.positionNode = vec3(ground.x, orbit.y.add(sin(angle.mul(2).add(motion.y)).mul(2.6)).add(y), ground.y);
-    } else {
-      const strength = bindUniform(src.userData.tsl?.uStrength ?? effectUniforms(src).uStrength, 1);
-      const face = abs(dot(normalViewGeometry, normalize(positionView)));
-      const rim = pow(max(float(1).sub(face), 0), 2.4);
-      const color = vertexColor().rgb;
-      mat.colorNode = mix(color.mul(1.25), color.mul(2.4).add(0.1), rim);
-      mat.opacityNode = strength.mul(rim.mul(0.75).add(0.2));
-    }
+    const strength = bindUniform(src.userData.tsl?.uStrength ?? effectUniforms(src).uStrength, 1);
+    const face = abs(dot(normalViewGeometry, normalize(positionView)));
+    const rim = pow(max(float(1).sub(face), 0), 2.4);
+    const color = vertexColor().rgb;
+    mat.colorNode = mix(color.mul(1.25), color.mul(2.4).add(0.1), rim);
+    mat.opacityNode = strength.mul(rim.mul(0.75).add(0.2));
     return mat;
   };
 
@@ -2586,6 +2571,34 @@ export function createTslSceneBridge(options: {
     const matrix = mesh instanceof THREE.InstancedMesh ? instanceMatrix() : null;
     const vertex = vertexColor();
     switch (key) {
+      case 'jerusalem-doves': {
+        const orbit = attribute('aOrbit', 'vec4'), motion = attribute('aMotion', 'vec4');
+        const time = bindUniform(meta?.uBirdTime, 0);
+        const angle = motion.y.add(time.mul(motion.x));
+        const flap = sin(time.mul(motion.z).add(motion.y.mul(7))).mul(0.45).mul(abs(positionGeometry.x));
+        const local = positionGeometry.add(vec3(0, flap, 0)).mul(motion.w);
+        const bank = sign(motion.x).mul(0.26);
+        const cb = cos(bank), sb = sin(bank);
+        const x = local.x.mul(cb).sub(local.y.mul(sb));
+        const y = local.x.mul(sb).add(local.y.mul(cb));
+        const fwd = normalize(vec2(sin(angle).negate(), cos(angle).mul(0.78)).mul(sign(motion.x)));
+        const right = vec2(fwd.y.negate(), fwd.x);
+        const ground = orbit.xz.add(vec2(cos(angle), sin(angle).mul(0.78)).mul(orbit.w))
+          .add(right.mul(x)).add(fwd.mul(local.z));
+        mat.positionNode = vec3(ground.x, orbit.y.add(sin(angle.mul(2).add(motion.y)).mul(2.6)).add(y), ground.y);
+        const bNorm = vec3(
+          normalGeometry.x.mul(cb).sub(normalGeometry.y.mul(sb)),
+          normalGeometry.x.mul(sb).add(normalGeometry.y.mul(cb)),
+          normalGeometry.z,
+        );
+        const worldNorm = normalize(vec3(
+          right.x.mul(bNorm.x).add(fwd.x.mul(bNorm.z)),
+          bNorm.y,
+          right.y.mul(bNorm.x).add(fwd.y.mul(bNorm.z)),
+        ));
+        mat.normalNode = normalize(modelNormalMatrix.mul(worldNorm));
+        break;
+      }
       case 'modern-aerial-roof': {
         const maps = meta ?? options.groundAerialUniforms;
         if (!maps?.uAerialNear?.value || !maps?.uAerialWide?.value) break;
@@ -2948,7 +2961,7 @@ export function createTslSceneBridge(options: {
       } else {
         nodeMat = createBuilderMaterial(src, mesh, cacheKey);
       }
-    } else if (src instanceof THREE.MeshBasicMaterial && ['jerusalem-doves', 'present-day-glass'].includes(src.customProgramCacheKey())) {
+    } else if (src instanceof THREE.MeshBasicMaterial && src.customProgramCacheKey() === 'present-day-glass') {
       nodeMat = createBuilderBasic(src);
     } else {
       // Fallback for non-standard materials with onBeforeCompile

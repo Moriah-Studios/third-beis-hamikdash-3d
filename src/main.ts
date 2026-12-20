@@ -1732,6 +1732,29 @@ async function boot(): Promise<Temple> {
   };
 
   // Lazy-loaded Sanctuary Cutaway (roof-off Heichal/Devir, glowing Amah Traksin Z-path & architectural schematics).
+  let cutawayPrevCam: { pos: Vec3; target: Vec3; fov: number } | null = null;
+  let storyReturnFocus: HTMLElement | null = null;
+  let studioReturnFocus: HTMLElement | null = null;
+  const captureReturnFocus = (): HTMLElement | null => {
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  };
+  const restoreVisibleFocus = (target: HTMLElement | null): void => {
+    const isVisible = (el: HTMLElement | null): el is HTMLElement =>
+      !!el && el.isConnected && el !== document.body && el.getClientRects().length > 0
+      && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
+    if (isVisible(target)) {
+      target.focus({ preventScroll: true });
+      return;
+    }
+    for (const sel of ['[data-ref="guide"]', '[data-open="study"]', '[data-ref="more"]']) {
+      const candidate = document.querySelector<HTMLElement>(sel);
+      if (isVisible(candidate)) {
+        candidate.focus({ preventScroll: true });
+        return;
+      }
+    }
+  };
   const syncCutaway = onDemand(
     async () => {
       const { createSanctuaryCutaway } = await import('./builders/sanctuaryCutaway');
@@ -1748,12 +1771,14 @@ async function boot(): Promise<Temple> {
         },
       });
       cutaway.setLanguage(lang);
+      cutaway.setHudHidden?.(hud.mode === 'hidden');
       addOverlay(cutaway.group);
       engine.addAnimated(cutaway);
       return cutaway;
     },
     (ctrl) => {
       ctrl.setLanguage(lang);
+      ctrl.setHudHidden?.(hud.mode === 'hidden');
       ctrl.setActive(cutawayOn, era, [temples], shittah.evenHashtiyah);
       engine.visibility.invalidateShadows();
       if (cutawayOn && !vr?.isPresenting) {
@@ -1762,11 +1787,26 @@ async function boot(): Promise<Temple> {
         const { pos, target, fov } = ctrl.getCutawayCamera(era);
         if (deterministic) film.setCamera(templeMeters(pos), templeMeters(target), fov);
         else film.flyTo(templeMeters(pos), templeMeters(target), fov);
+      } else if (!cutawayOn && cutawayPrevCam) {
+        const back = cutawayPrevCam;
+        cutawayPrevCam = null;
+        if (!vr?.isPresenting && !sequence && !storyTheater?.active && !keilimUi?.active) {
+          if (deterministic) film.setCamera(back.pos, back.target, back.fov);
+          else film.flyTo(back.pos, back.target, back.fov);
+        }
       }
       if (deterministic) draw(true);
     },
   );
   const setSanctuaryCutaway = (on: boolean): void => {
+    if (on && !cutawayOn && !vr?.isPresenting) {
+      const { position, target } = film.view;
+      cutawayPrevCam = {
+        pos: [position.x, position.y, position.z],
+        target: [target.x, target.y, target.z],
+        fov: engine.camera.fov,
+      };
+    }
     cutawayOn = on;
     engine.visibility.setCutaway(on);
     film.setCutaway(on);
@@ -2219,6 +2259,7 @@ async function boot(): Promise<Temple> {
 
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): void => {
+    storyReturnFocus = captureReturnFocus();
     guidedTour?.stop();
     shiurStudio?.close();
     hud.closeOverlays();
@@ -2307,6 +2348,9 @@ async function boot(): Promise<Temple> {
               }
               leaveSequence();
               hud.sync();
+              const back = storyReturnFocus;
+              storyReturnFocus = null;
+              restoreVisibleFocus(back);
             },
           }, lang);
         }
@@ -2636,6 +2680,9 @@ async function boot(): Promise<Temple> {
     engine.visibility.invalidateShadows();
     hud.sync();
     refresh();
+    const back = studioReturnFocus;
+    studioReturnFocus = null;
+    restoreVisibleFocus(back);
   };
 
   const studioAspect = (): number => engine.camera.aspect || (engine.renderer.domElement.clientWidth / Math.max(1, engine.renderer.domElement.clientHeight));
@@ -2712,6 +2759,7 @@ async function boot(): Promise<Temple> {
   }
 
   const openKeilimStudio = (id: InspectableKliId = 'aron_habris', initialExplode = 0, isCurrent = () => true): void => {
+    studioReturnFocus = captureReturnFocus();
     guidedTour?.pause();
     hud.closeOverlays();
     storyTheater?.close();
@@ -3836,6 +3884,9 @@ async function boot(): Promise<Temple> {
       setSanctuaryCutaway(on);
       hud.sync();
     },
+    onHudModeChange(mode) {
+      cutaway?.setHudHidden?.(mode === 'hidden');
+    },
     openKeilimStudio(id) {
       openKeilimStudio(id ?? 'aron_habris');
     },
@@ -4226,6 +4277,7 @@ async function boot(): Promise<Temple> {
     },
     setHudMode(mode) {
       hud.setMode(mode);
+      cutaway?.setHudHidden?.(mode === 'hidden');
     },
     renderFrame: () => redraw(true),
     getStats: () => {

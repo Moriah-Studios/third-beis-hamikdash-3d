@@ -37,6 +37,7 @@ export interface SanctuaryCutawayController {
   setActive(on: boolean, era: TempleEraId, roots: readonly THREE.Object3D[], evenHashtiyah?: ShittahOptions['evenHashtiyah']): void;
   setEra(era: TempleEraId, roots: readonly THREE.Object3D[], evenHashtiyah?: ShittahOptions['evenHashtiyah']): void;
   setEvenHashtiyah?(reading: ShittahOptions['evenHashtiyah']): void;
+  setHudHidden?(hidden: boolean): void;
   setLanguage(lang: Lang): void;
   getCutawayCamera(era: TempleEraId): { pos: Vec3; target: Vec3; fov: number };
   update(elapsed: number): void;
@@ -550,11 +551,36 @@ export function createSanctuaryCutaway(
   let builtEvenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center';
 
   const hiddenRoofs: { object: THREE.Object3D; prev: boolean }[] = [];
+  const defaultTabForEra = (era: TempleEraId): CutawayTab =>
+    era === 'bayis_shlishi' ? 'stack' : 'traksin';
+
   let active = false;
+  let hudHidden = false;
   let currentLang: Lang = 'en';
   let currentTab: CutawayTab = 'traksin';
+  let returnFocus: HTMLElement | null = null;
   let disposed = false;
   let section: THREE.Group | undefined;
+
+  const isVisibleFocusable = (el: HTMLElement | null): el is HTMLElement =>
+    !!el && el.isConnected && el !== document.body && el.getClientRects().length > 0
+    && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
+
+  const restoreFocus = (): void => {
+    const back = returnFocus;
+    returnFocus = null;
+    if (isVisibleFocusable(back)) {
+      back.focus({ preventScroll: true });
+      return;
+    }
+    for (const sel of ['[data-open="study"]', '[data-ref="guide"]', '[data-ref="more"]']) {
+      const candidate = document.querySelector<HTMLElement>(sel);
+      if (isVisibleFocusable(candidate)) {
+        candidate.focus({ preventScroll: true });
+        return;
+      }
+    }
+  };
 
   const syncSection = (): void => {
     const show = active && builtEra === 'bayis_sheni' && currentTab === 'stack';
@@ -633,7 +659,7 @@ export function createSanctuaryCutaway(
       ? 'min(36dvh, 430px)' : '';
     card.dir = isHe ? 'rtl' : 'ltr';
     card.classList.toggle('is-minimized', minimized);
-    document.body.classList.toggle('has-cutaway-expanded', active && !minimized);
+    document.body.classList.toggle('has-cutaway-expanded', active && !minimized && !hudHidden);
     const tabBtn = (id: CutawayTab, en: string, he: string) =>
       `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${currentTab === id}">${isHe ? he : en}</button>`;
     let body = '';
@@ -668,7 +694,9 @@ export function createSanctuaryCutaway(
         <div>
           <span class="cutaway-kicker">${isHe ? 'חתך אדריכלי · בית המקדש' : 'Architectural Cutaway & Schematic'}</span>
           <h4>${stack
-            ? (isHe ? 'גובה ההיכל בבית שני · מאה אמה' : `Bayis Sheni · ${STACK_HEIGHT} amos in height`)
+            ? (builtEra === 'bayis_shlishi'
+              ? (isHe ? 'גובה ההיכל בבית שלישי · מאה אמה' : `Bayis Shlishi · ${STACK_HEIGHT} amos in height`)
+              : (isHe ? 'גובה ההיכל בבית שני · מאה אמה' : `Bayis Sheni · ${STACK_HEIGHT} amos in height`))
             : (isHe ? 'אמה טרקסין · 4 כניסות · שערי חולדה' : 'Amah Traksin · 4 Entries · Huldah Section')}</h4>
         </div>
         <div class="cutaway-head-actions">
@@ -718,16 +746,35 @@ export function createSanctuaryCutaway(
   };
   card.addEventListener('click', onClick);
 
+  const onKeyDown = (ev: KeyboardEvent): void => {
+    if (!active || ev.defaultPrevented || ev.code !== 'Escape' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (
+      document.querySelector('.hud.has-drawer')
+      || document.body.classList.contains('story-active')
+      || document.body.classList.contains('pt-active')
+      || document.body.classList.contains('keilim-studio-active')
+    ) return;
+    ev.preventDefault();
+    callbacks.onClose();
+  };
+  document.addEventListener('keydown', onKeyDown);
+
   const pulsePos = new THREE.Vector3();
 
   return {
     group,
     setActive(on, era, roots, reading) {
       if (disposed) return;
-      if (on && !active) minimized = window.matchMedia('(max-height: 500px)').matches;
+      const wasActive = active;
+      if (on && !active) {
+        minimized = window.matchMedia('(max-height: 500px)').matches;
+        currentTab = defaultTabForEra(era);
+        const focused = document.activeElement;
+        returnFocus = focused instanceof HTMLElement && focused !== document.body && !card.contains(focused) ? focused : null;
+      }
       active = on;
       group.visible = on;
-      card.hidden = !on;
+      card.hidden = !on || hudHidden;
       if (on) {
         rebuildPath(era, reading ?? builtEvenHashtiyah);
         hideRoofs(roots);
@@ -735,16 +782,26 @@ export function createSanctuaryCutaway(
       } else {
         document.body.classList.remove('has-cutaway-expanded');
         restoreRoofs();
+        if (wasActive) restoreFocus();
       }
       syncSection();
     },
     setEra(era, roots, reading) {
       if (disposed) return;
       if (!active) return;
+      if (era !== builtEra && (currentTab === 'traksin' || currentTab === 'stack')) {
+        currentTab = defaultTabForEra(era);
+      }
       rebuildPath(era, reading ?? builtEvenHashtiyah);
       hideRoofs(roots);
       syncSection();
       renderCard();
+    },
+    setHudHidden(hidden) {
+      if (disposed) return;
+      hudHidden = hidden;
+      card.hidden = !active || hudHidden;
+      document.body.classList.toggle('has-cutaway-expanded', active && !minimized && !hudHidden);
     },
     setEvenHashtiyah(reading) {
       if (disposed || reading === builtEvenHashtiyah) return;
@@ -789,6 +846,7 @@ export function createSanctuaryCutaway(
       active = false;
       document.body.classList.remove('has-cutaway-expanded');
       restoreRoofs();
+      document.removeEventListener('keydown', onKeyDown);
       card.removeEventListener('click', onClick);
       card.remove();
       if (section) {

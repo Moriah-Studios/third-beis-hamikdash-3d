@@ -688,7 +688,14 @@ function buildCirclingDoves(): {
   geo.setAttribute('aMotion', new THREE.InstancedBufferAttribute(motionAttr, 4));
 
   const timeUniform = { value: 0 };
-  const mat = new THREE.MeshBasicMaterial({ color: 0xf4eee0, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({
+    name: 'jerusalem-circling-doves',
+    color: 0xe6decb,
+    roughness: 0.85,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uBirdTime = timeUniform;
     shader.vertexShader = shader.vertexShader
@@ -696,6 +703,21 @@ function buildCirclingDoves(): {
 attribute vec4 aOrbit;
 attribute vec4 aMotion;
 uniform float uBirdTime;`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float bnAngle = aMotion.y + uBirdTime * aMotion.x;
+        float bnBank = sign(aMotion.x) * 0.26;
+        float bncb = cos(bnBank), bnsb = sin(bnBank);
+        vec3 bNorm = vec3(objectNormal.x * bncb - objectNormal.y * bnsb, objectNormal.x * bnsb + objectNormal.y * bncb, objectNormal.z);
+        float bnRx = aOrbit.w;
+        float bnRz = aOrbit.w * 0.78;
+        vec2 bnVel = vec2(-sin(bnAngle) * bnRx, cos(bnAngle) * bnRz) * sign(aMotion.x);
+        vec2 bnFwd = normalize(bnVel);
+        vec2 bnRight = vec2(-bnFwd.y, bnFwd.x);
+        objectNormal = normalize(vec3(
+          bnRight.x * bNorm.x + bnFwd.x * bNorm.z,
+          bNorm.y,
+          bnRight.y * bNorm.x + bnFwd.y * bNorm.z
+        ));`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float bAngle = aMotion.y + uBirdTime * aMotion.x;
         float bFlap = sin(uBirdTime * aMotion.z + aMotion.y * 7.0) * 0.45 * abs(position.x);
@@ -1567,14 +1589,16 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
     botY += seatDy;
     topY += seatDy;
 
-    // Subtle warm Jerusalem limestone variation so distant towers never read as flat uniform white boxes.
+    // Subtle warm Jerusalem limestone variation & gentle distance dampening so far skyline towers never glare flat white.
     const rawLuma = (r * 0.2126 + g * 0.7152 + bl * 0.0722) / 255;
     const bHash = (((b * 2654435761) >>> 24) & 0xff) / 255;
     const stoneTone = 0.86 + bHash * 0.14;
     const warmMix = rawLuma > 0.72 ? (rawLuma - 0.72) * 1.15 : 0;
-    const linR = srgbByteToLinear(r) * stoneTone * (1 - warmMix * 0.06);
-    const linG = srgbByteToLinear(g) * stoneTone * (1 - warmMix * 0.11);
-    const linB = srgbByteToLinear(bl) * stoneTone * (1 - warmMix * 0.20);
+    const farTowerT = Math.max(0, Math.min(1, (distFromOrigin - 950) / 1400));
+    const farDamp = 1 - farTowerT * (0.08 + 0.10 * Math.max(towerMix, rawLuma > 0.65 ? (rawLuma - 0.65) * 2.2 : 0));
+    const linR = srgbByteToLinear(r) * stoneTone * (1 - warmMix * 0.06) * farDamp;
+    const linG = srgbByteToLinear(g) * stoneTone * (1 - warmMix * 0.11) * farDamp;
+    const linB = srgbByteToLinear(bl) * stoneTone * (1 - warmMix * 0.20) * farDamp;
 
     const rBaseVert = rVertCursor;
     for (let i = 0; i < n; i++) {
@@ -2029,17 +2053,20 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aTowerMix;\nvarying float vTowerMix;\nvarying vec2 vWallUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTowerMix = aTowerMix;\nvWallUv = uv;');
+      .replace('#include <common>', '#include <common>\nattribute float aTowerMix;\nvarying float vTowerMix;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTowerMix = aTowerMix;\nvWallUv = uv;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWallDist = length(mvPosition.xyz);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTowerMix;\nvarying vec2 vWallUv;')
+      .replace('#include <common>', '#include <common>\nvarying float vTowerMix;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         // Cool glass-and-limestone tone on tall modern towers visible even across the skyline
-        vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.74, 0.81, 0.90), vTowerMix * 0.62);
-        // Subtle macro facade bands remain softly legible at skyline distance so tall towers avoid flat white glare
-        float macroBand = smoothstep(0.32, 0.42, fract(vWallUv.y / 6.8)) * (1.0 - smoothstep(0.72, 0.82, fract(vWallUv.y / 6.8)));
-        float heightAo = mix(0.84, 1.0, smoothstep(0.0, 10.0, vWallUv.y));
-        baseTint *= mix(1.0, mix(0.95, 0.78, vTowerMix), macroBand * 0.65) * heightAo;
+        vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.79, 0.88), vTowerMix * 0.65);
+        // Low-frequency horizontal facade bands remain legible at skyline distance so tall towers avoid flat bright glare
+        float macroPhase = fract(vWallUv.y / 6.8);
+        float macroBand = smoothstep(0.28, 0.40, macroPhase) * (1.0 - smoothstep(0.68, 0.80, macroPhase));
+        float subBand = smoothstep(0.24, 0.34, fract(vWallUv.y / 3.4)) * (1.0 - smoothstep(0.68, 0.78, fract(vWallUv.y / 3.4)));
+        float heightAo = mix(0.80, 1.0, smoothstep(0.0, 12.0, vWallUv.y));
+        baseTint *= mix(1.0, mix(0.90, 0.68, vTowerMix), macroBand * 0.75) * mix(1.0, mix(0.95, 0.84, vTowerMix), subBand * 0.45) * heightAo;
         diffuseColor.rgb = baseTint;
         float wPx = max(length(dFdx(vWallUv)), length(dFdy(vWallUv)));
         float wDetail = 1.0 - smoothstep(0.25, 1.4, wPx);
@@ -2059,7 +2086,15 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
           vec3 glassCol = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), vTowerMix);
           vec3 facade = mix(diffuseColor.rgb * stoneShade, glassCol, winMask * groundMask * mix(0.78, 0.88, vTowerMix));
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
-        }`);
+        }`)
+      .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
+        // Dampen distant high-rise ambient/env glare at twilight & night so skyline towers settle behind the dark horizon mist.
+        float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
+        float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);
+        float tbDistMask = smoothstep(850.0, 2300.0, vWallDist);
+        gl_FragColor.rgb *= mix(1.0, 0.42, tbNight * tbDistMask * (0.45 + 0.55 * vTowerMix));
+      #endif
+      #include <fog_fragment>`);
   };
   mat.customProgramCacheKey = () => 'modern-aerial-wall';
   return mat;
