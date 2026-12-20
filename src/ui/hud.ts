@@ -357,8 +357,7 @@ function template(lang: Lang): string {
     <div class="hud-time" data-ref="timeBox" dir="ltr" role="group" aria-label="${w('timeOfDay')}">
       <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
       <span class="hud-time-track">
-        <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" list="hud-time-ticks" />
-        <datalist id="hud-time-ticks">${TIME_STOPS.map((h) => `<option value="${h}"></option>`).join('')}</datalist>
+        <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
         <span class="hud-time-stops" aria-hidden="true">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[lang].label)}"></button>`).join('')}</span>
       </span>
       <span class="hud-time-label" data-ref="timeLabel" dir="${lang === 'he' ? 'rtl' : 'ltr'}"></span>

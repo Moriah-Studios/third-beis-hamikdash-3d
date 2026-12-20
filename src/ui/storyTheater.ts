@@ -56,6 +56,28 @@ export interface StoryTheaterController {
   dispose(): void;
 }
 
+const stIcon = (path: string): string =>
+  `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+
+const ST_ICONS = {
+  prev: stIcon('<path d="M10 3.5 5.5 8 10 12.5"/>'),
+  next: stIcon('<path d="M6 3.5 10.5 8 6 12.5"/>'),
+  soundOn: stIcon('<path d="M2.5 6v4h2.6l3.2 2.8V3.2L5.1 6z"/><path d="M11 5.6a3.4 3.4 0 0 1 0 4.8M13 3.8a6 6 0 0 1 0 8.4"/>'),
+  soundOff: stIcon('<path d="M2.5 6v4h2.6l3.2 2.8V3.2L5.1 6z"/><path d="m10.8 6 3.2 4m0-4-3.2 4"/>'),
+  close: stIcon('<path d="m4 4 8 8M12 4 4 12"/>'),
+};
+
+interface ObstacleRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function rectsOverlap(l: number, t: number, r: number, b: number, o: ObstacleRect): boolean {
+  return l < o.right && r > o.left && t < o.bottom && b > o.top;
+}
+
 function esc(s: string): string {
   return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
@@ -103,9 +125,26 @@ export function createStoryTheater(
   let opener: HTMLElement | null = null;
   let resumeAfterReading = false;
 
+  let cachedObstacles: {
+    barRect: ObstacleRect | null;
+    sideObstacles: ObstacleRect[];
+    topBottom: number;
+    vw: number;
+    vh: number;
+    sampledAt: number;
+  } = { barRect: null, sideObstacles: [], topBottom: 0, vw: 0, vh: 0, sampledAt: -Infinity };
+  const invalidateObstacles = (): void => {
+    cachedObstacles.sampledAt = -Infinity;
+  };
+  const onResize = (): void => {
+    positionCommentary();
+    invalidateObstacles();
+  };
+
   // The theater bar can scroll on phones. Anchor the card alongside it so the
   // bar's overflow cannot clip the card.
   const positionCommentary = (): void => {
+    invalidateObstacles();
     if (commentary.hidden) return;
     const rect = bar.getBoundingClientRect();
     commentary.style.setProperty('--st-commentary-bottom', `${window.innerHeight - rect.top + 8}px`);
@@ -113,7 +152,7 @@ export function createStoryTheater(
   };
   const barObserver = new ResizeObserver(positionCommentary);
   barObserver.observe(bar);
-  window.addEventListener('resize', positionCommentary);
+  window.addEventListener('resize', onResize);
 
   const commentaryTitle = (): string => lang === 'he' ? 'מפרשים' : 'Commentaries';
   const renderCommentary = (): void => {
@@ -170,12 +209,12 @@ export function createStoryTheater(
           <span class="st-count" dir="ltr">${sceneIdx + 1}/${total}</span>
         </div>
         <div class="st-controls" dir="ltr">
-          <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">◀</span><span class="st-label">${esc(isHe ? 'הקודם' : 'Prev')}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.prev}</span><span class="st-label">${esc(isHe ? 'הקודם' : 'Prev')}</span></button>
           <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? (isHe ? 'השהה' : 'Pause') : (isHe ? 'נגן' : 'Play'))}</button>
-          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(isHe ? 'צלילים ואווירה' : 'Toggle story soundscape')}"><span class="st-symbol" aria-hidden="true">${soundOn ? '🔊' : '🔇'}</span><span class="st-label">${esc(soundOn ? (isHe ? 'צליל' : 'Sound On') : (isHe ? 'מושתק' : 'Muted'))}</span></button>
-          <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">▶</span><span class="st-label">${esc(isHe ? 'הבא' : 'Next')}</span></button>
+          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(isHe ? 'צלילים ואווירה' : 'Toggle story soundscape')}"><span class="st-symbol" aria-hidden="true">${soundOn ? ST_ICONS.soundOn : ST_ICONS.soundOff}</span><span class="st-label">${esc(soundOn ? (isHe ? 'צליל' : 'Sound On') : (isHe ? 'מושתק' : 'Muted'))}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.next}</span><span class="st-label">${esc(isHe ? 'הבא' : 'Next')}</span></button>
           <button type="button" class="pt-mini-btn" data-st-toggle aria-expanded="${!compact}">${compact ? (isHe ? 'קרא' : 'Read') : (isHe ? 'מזער' : 'Hide')}</button>
-          <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">✕</span><span class="st-label">${esc(isHe ? 'סיום' : 'Exit')}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">${ST_ICONS.close}</span><span class="st-label">${esc(isHe ? 'סיום' : 'Exit')}</span></button>
         </div>
       </div>
       <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
@@ -201,6 +240,7 @@ export function createStoryTheater(
       (bar.querySelector<HTMLElement>(selector) ?? bar.querySelector<HTMLElement>('[data-st-play]'))?.focus({ preventScroll: true });
     }
     positionCommentary();
+    invalidateObstacles();
   };
 
   const enterScene = (idx: number): void => {
@@ -396,13 +436,62 @@ export function createStoryTheater(
   };
   window.addEventListener('keydown', onKeyDown, true);
 
-  const placed = labelEls.map(() => ({ x: 0, y: 0 }));
+  const labelMetrics = labelEls.map(() => ({ w: 0, h: 0, lang: '' }));
+  const placed = labelEls.map(() => ({ x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, h: 0 }));
+
+  const toVisibleRect = (el: Element | null, pad = 8): ObstacleRect | null => {
+    if (!(el instanceof HTMLElement) || el.hidden) return null;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) < 0.05) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
+    return { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad };
+  };
+
+  const sampleObstacles = (now: number): typeof cachedObstacles => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (now - cachedObstacles.sampledAt < 200 && cachedObstacles.vw === vw && cachedObstacles.vh === vh) {
+      return cachedObstacles;
+    }
+    const barRect = toVisibleRect(bar, 8);
+    const topRect = toVisibleRect(document.querySelector('.hud-top'), 0);
+    const topBottom = topRect ? Math.max(0, topRect.bottom) : 0;
+    const sideObstacles: ObstacleRect[] = [];
+    const commRect = toVisibleRect(commentary, 8);
+    if (commRect) sideObstacles.push(commRect);
+    for (const el of document.querySelectorAll('.temple-minimap, .hud-minimap, .hud-card')) {
+      const r = toVisibleRect(el, 8);
+      if (r) sideObstacles.push(r);
+    }
+    cachedObstacles = { barRect, sideObstacles, topBottom, vw, vh, sampledAt: now };
+    return cachedObstacles;
+  };
+
+  const hitsAnyObstacle = (
+    l: number,
+    t: number,
+    r: number,
+    b: number,
+    obs: typeof cachedObstacles,
+  ): boolean => {
+    if (l < 8 || r > obs.vw - 8 || t < obs.topBottom + 8 || b > obs.vh - 8) return true;
+    if (obs.barRect && rectsOverlap(l, t, r, b, obs.barRect)) return true;
+    for (const o of obs.sideObstacles) {
+      if (rectsOverlap(l, t, r, b, o)) return true;
+    }
+    return false;
+  };
+
   const updateLabels = (labels: readonly StoryLabelProjection[]): void => {
-    if (!spec) {
+    if (!spec || !labels.length) {
       for (const el of labelEls) el.hidden = true;
       return;
     }
-    // Simple vertical de-overlap so adjacent character nameplates never collide on screen
+    const obs = sampleObstacles(performance.now());
+    const minTop = obs.topBottom + 8;
+    const maxPushUp = Math.min(180, obs.vh * 0.28);
+    // Obstacle-aware placement with sibling vertical de-overlap
     let count = 0;
     for (let i = 0; i < labelEls.length; i++) {
       const el = labelEls[i]!;
@@ -411,21 +500,88 @@ export function createStoryTheater(
         el.hidden = true;
         continue;
       }
-      el.hidden = false;
-      let y = Math.round(lbl.y);
-      const x = Math.round(lbl.x);
-      for (let j = 0; j < count; j++) {
-        const prev = placed[j]!;
-        if (Math.abs(x - prev.x) < 165 && Math.abs(y - prev.y) < 30) {
-          y = prev.y - 30;
+      const txt = lbl.text[lang];
+      const metric = labelMetrics[i]!;
+      if (el.textContent !== txt) {
+        el.textContent = txt;
+        metric.w = 0;
+        metric.h = 0;
+      }
+      if (metric.w === 0 || metric.lang !== lang) {
+        el.style.opacity = '0';
+        el.hidden = false;
+        metric.w = el.offsetWidth || 180;
+        metric.h = el.offsetHeight || 26;
+        metric.lang = lang;
+      }
+      const halfW = metric.w / 2;
+      const pillH = metric.h;
+      const minX = halfW + 10;
+      const maxX = obs.vw - halfW - 10;
+      if (minX > maxX) {
+        el.hidden = true;
+        el.style.opacity = '0';
+        continue;
+      }
+      let x = Math.round(Math.max(minX, Math.min(maxX, lbl.x)));
+      const origY = Math.round(lbl.y);
+      let y = Math.min(origY, obs.vh - 10);
+
+      // Push above the bottom StoryTheater card (barRect already carries 8px pad)
+      if (obs.barRect && rectsOverlap(x - halfW, y - pillH, x + halfW, y, obs.barRect)) {
+        if (origY > obs.barRect.bottom + 8 || origY - obs.barRect.top > maxPushUp) {
+          el.hidden = true;
+          el.style.opacity = '0';
+          continue;
+        }
+        y = Math.round(obs.barRect.top - 2);
+      }
+
+      // Avoid minimap, open commentary panel, and any visible HUD cards
+      for (const o of obs.sideObstacles) {
+        if (!rectsOverlap(x - halfW, y - pillH, x + halfW, y, o)) continue;
+        const nudgeLeft = Math.round(o.left - halfW - 2);
+        const nudgeRight = Math.round(o.right + halfW + 2);
+        const preferLeft = (o.left + o.right) * 0.5 >= obs.vw * 0.5;
+        const primary = preferLeft ? nudgeLeft : nudgeRight;
+        const secondary = preferLeft ? nudgeRight : nudgeLeft;
+        if (primary >= minX && primary <= maxX && !hitsAnyObstacle(primary - halfW, y - pillH, primary + halfW, y, obs)) {
+          x = primary;
+        } else if (secondary >= minX && secondary <= maxX && !hitsAnyObstacle(secondary - halfW, y - pillH, secondary + halfW, y, obs)) {
+          x = secondary;
+        } else if (origY <= o.bottom + 8 && origY - o.top <= maxPushUp && o.top - 2 - pillH >= minTop) {
+          y = Math.round(o.top - 2);
         }
       }
-      placed[count]!.x = x;
-      placed[count++]!.y = y;
+
+      // Sibling vertical de-overlap (>= 28px pitch and clear of taller pills)
+      for (let j = 0; j < count; j++) {
+        const prev = placed[j]!;
+        const horizHit = x - halfW < prev.right + 6 && x + halfW > prev.left - 6;
+        const vertGap = Math.max(28, prev.h + 6);
+        if (horizHit && Math.abs(y - prev.y) < vertGap) {
+          y = prev.y - vertGap;
+        }
+      }
+
+      // Final clearance check — hide cleanly rather than letting half a word peek behind UI
+      if (hitsAnyObstacle(x - halfW, y - pillH, x + halfW, y, obs)) {
+        el.hidden = true;
+        el.style.opacity = '0';
+        continue;
+      }
+
+      const slot = placed[count++]!;
+      slot.x = x;
+      slot.y = y;
+      slot.left = x - halfW;
+      slot.top = y - pillH;
+      slot.right = x + halfW;
+      slot.bottom = y;
+      slot.h = pillH;
+      el.hidden = false;
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       el.style.opacity = lbl.opacity.toFixed(2);
-      const txt = lbl.text[lang];
-      if (el.textContent !== txt) el.textContent = txt;
     }
   };
 
@@ -466,6 +622,8 @@ export function createStoryTheater(
     close,
     setLanguage(next: Lang) {
       lang = next;
+      for (const m of labelMetrics) { m.w = 0; m.h = 0; }
+      invalidateObstacles();
       if (!commentary.hidden) renderCommentary();
       if (spec) render();
     },
@@ -489,7 +647,7 @@ export function createStoryTheater(
     get currentSceneId() { return spec?.scenes[sceneIdx]?.id ?? null; },
     dispose() {
       window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('resize', positionCommentary);
+      window.removeEventListener('resize', onResize);
       barObserver.disconnect();
       host.stopStoryAmbience?.();
       syncBodyClasses(false);

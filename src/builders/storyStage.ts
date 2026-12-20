@@ -3616,7 +3616,7 @@ export function createStoryStage(): StoryStageController {
       if (projVec.z < -1 || projVec.z > 1) continue;
       const sx = (projVec.x * 0.5 + 0.5) * width;
       const sy = (-projVec.y * 0.5 + 0.5) * height;
-      if (sx < 60 || sx > width - 60 || sy < 72 || sy > height - 180) continue;
+      if (sx < -40 || sx > width + 40 || sy < 0 || sy > height + 40) continue;
       const point = lbl.projected ??= { id: lbl.id, text: lbl.text, x: sx, y: sy, opacity: 0.94 };
       point.x = sx;
       point.y = sy;

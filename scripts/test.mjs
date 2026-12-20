@@ -3780,6 +3780,128 @@ async function checkPass39(vite) {
   void vite;
 }
 
+async function checkPass40(vite) {
+  console.log('\nPass #40 Flush Paroches Cuffs, NW Mikveh, Grounded Amphorae, Kiyor Lean, Double Gate Seams, Obstacle-Aware Story Labels, SVG Icons & Compact Mobile Menu');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Flush Paroches tie-back cuffs in shittahVisuals.ts (foldedCurtain) & templeEras.ts (foldedDrape)
+  const shittahSrc = read('src/builders/shittahVisuals.ts');
+  const curtainStart = shittahSrc.indexOf('function foldedCurtain(');
+  const curtainEnd = shittahSrc.indexOf('\nfunction ', curtainStart + 10);
+  assert.ok(curtainStart >= 0 && curtainEnd > curtainStart, 'Could not slice foldedCurtain() in shittahVisuals.ts');
+  const curtainSlice = shittahSrc.slice(curtainStart, curtainEnd);
+  assert.ok(
+    curtainSlice.includes('const zOuter = edge(clasp) + 0.08;')
+    && curtainSlice.includes('const zInner = edge(clasp) - 0.56;')
+    && curtainSlice.includes('const cuffShape = new THREE.Shape().absellipse(')
+    && !curtainSlice.includes('edge(clasp) - 0.42'),
+    'shittahVisuals.ts foldedCurtain() must seat tie-back cuff flush at edge(clasp) + 0.08 without old - 0.42 offset'
+  );
+  const erasSrc = read('src/builders/templeEras.ts');
+  const drapeStart = erasSrc.indexOf('function foldedDrape(');
+  const drapeEnd = erasSrc.indexOf('\nfunction ', drapeStart + 10);
+  assert.ok(drapeStart >= 0 && drapeEnd > drapeStart, 'Could not slice foldedDrape() in templeEras.ts');
+  const drapeSlice = erasSrc.slice(drapeStart, drapeEnd);
+  assert.ok(
+    drapeSlice.includes('const zOuter = edge(clasp) + 0.08;')
+    && drapeSlice.includes('const zInner = edge(clasp) - 0.50;')
+    && drapeSlice.includes('const cuffShape = new THREE.Shape().absellipse(')
+    && !drapeSlice.includes('edge(clasp) - 0.28'),
+    'templeEras.ts foldedDrape() must seat tie-back cuff flush at edge(clasp) + 0.08 without old - 0.28 offset'
+  );
+  console.log('  PASS  foldedCurtain() & foldedDrape() tie-back cuffs flush at edge(clasp) + 0.08');
+
+  // 2. NW Lishkas HaMetzora'im mikveh steps/liner/water & SW amphora flat foot
+  assert.ok(
+    shittahSrc.includes("kit.box('kachal', 109.0, 118.0, floor + 0.02, floor + 0.14, -59.0, -50.0);")
+    && shittahSrc.includes('const x0 = 118.85 + s * 0.75;')
+    && shittahSrc.includes('const x1 = 118.0 - s * 0.80;')
+    && shittahSrc.includes('new THREE.PlaneGeometry(9.0 * AMAH, 9.0 * AMAH)')
+    && shittahSrc.includes('[0, 0], [0.29, 0], [0.31, 0.06]'),
+    'shittahVisuals.ts must align NW mikveh outer steps (118.85), inner steps (118.0), liner [109.0,118.0,-59.0,-50.0], 9.0*AMAH water, and SW amphora foot [0.29, 0]'
+  );
+  console.log('  PASS  NW Lishkas HaMetzora\'im mikveh geometry & SW amphora flat foot verified');
+
+  // 3. Kiyor washing lean & Double Gate rib thickness / zero aperture margin
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const kiyorIdx = kohanimSrc.indexOf("case 'kiyor_washing':");
+  assert.ok(kiyorIdx >= 0, 'Missing kiyor_washing case in kohanim.ts');
+  const kiyorSlice = kohanimSrc.slice(kiyorIdx, kiyorIdx + 650);
+  assert.ok(
+    kiyorSlice.includes('lean: 0.44') && kiyorSlice.includes('hipY: 0.89'),
+    'kohanim.ts kiyor_washing must use eased lean: 0.44 and hipY: 0.89'
+  );
+  const huldahSrc = read('src/builders/huldahInteriors.ts');
+  assert.ok(
+    huldahSrc.includes('archSection(hw - 0.11, VAULT_RISE - 0.13, 0.15, 0, Math.PI)'),
+    'huldahInteriors.ts Double Gate vault rib thickness must be 0.15'
+  );
+  assert.ok(
+    erasSrc.includes('const half = ((arches - 1) * bayPitch) / 2 + archR;')
+    && erasSrc.includes('return { a: u - half, b: u + half, y0, y1: y0 + archTop };')
+    && erasSrc.includes('f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.42, 14), exitD - 0.42, exitD + 0.02, 1);'),
+    'templeEras.ts Double Gate must remove +0.12 aperture margins and trim exit hood rib to 0.42 at exitD - 0.42'
+  );
+  console.log('  PASS  kiyor_washing lean/hipY & Double Gate rib/aperture seams verified');
+
+  // 4. storyStage.ts dropped sy > height - 180; storyTheater.ts DOM obstacle avoidance & inline SVG icons
+  const stageSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    !stageSrc.includes('sy > height - 180')
+    && stageSrc.includes('if (sx < -40 || sx > width + 40 || sy < 0 || sy > height + 40) continue;'),
+    'storyStage.ts must drop hardcoded sy > height - 180 cull so storyTheater handles DOM obstacle avoidance'
+  );
+  const theaterSrc = read('src/ui/storyTheater.ts');
+  assert.ok(
+    theaterSrc.includes('sampleObstacles')
+    && theaterSrc.includes('rectsOverlap')
+    && theaterSrc.includes('hitsAnyObstacle')
+    && theaterSrc.includes('.temple-minimap, .hud-minimap, .hud-card'),
+    'storyTheater.ts must implement DOM obstacle rect avoidance'
+  );
+  assert.ok(
+    theaterSrc.includes('<svg viewBox="0 0 16 16"')
+    && theaterSrc.includes('${ST_ICONS.prev}')
+    && theaterSrc.includes('${ST_ICONS.next}')
+    && theaterSrc.includes('${ST_ICONS.close}')
+    && theaterSrc.includes('ST_ICONS.soundOn'),
+    'storyTheater.ts must use inline <svg> icons in ST_ICONS'
+  );
+  const symbolSpans = [...theaterSrc.matchAll(/class="st-symbol"[^>]*>([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+  assert.ok(symbolSpans.length >= 4, 'Expected at least 4 .st-symbol spans in storyTheater.ts');
+  for (const body of symbolSpans) {
+    assert.ok(body.includes('ST_ICONS.'), `.st-symbol must render ST_ICONS SVG, found: ${body}`);
+    for (const glyph of ['✕', '◀', '▶', '🔊', '🔇']) {
+      assert.ok(!body.includes(glyph), `.st-symbol must not contain glyph ${glyph}`);
+    }
+  }
+  console.log('  PASS  storyStage cull relaxed, storyTheater DOM obstacle avoidance & inline SVG icons verified');
+
+  // 5. hud.ts single solar tick row & main.css compact portrait .hud-menu + .st-reading bottom fade
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    !hudSrc.includes('list="hud-time-ticks"')
+    && !hudSrc.includes('<datalist id="hud-time-ticks">'),
+    'hud.ts must remove duplicate native datalist ticks (hud-time-ticks)'
+  );
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('.hud-menu .hud-extras .hud-license-link')
+    && cssSrc.includes('.hud:lang(he) .hud-menu .hud-segment button')
+    && cssSrc.includes('mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);'),
+    'main.css must compact portrait .hud-menu (pairing Export/License) and add .st-reading bottom scroll fade'
+  );
+  console.log('  PASS  hud.ts single solar tick row & main.css compact portrait menu / .st-reading fade verified');
+
+  // 6. Safari 3e8c280 guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  Safari 3e8c280 guards intact');
+  void vite;
+}
+
 async function checkPass21(vite) {
   console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
@@ -4919,6 +5041,7 @@ async function main() {
     await checkPass37(vite);
     await checkPass38(vite);
     await checkPass39(vite);
+    await checkPass40(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
