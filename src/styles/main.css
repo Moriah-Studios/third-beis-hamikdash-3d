@@ -3216,9 +3216,11 @@ body.has-story-theater .hud-live-day {
   bottom: calc(max(12px, env(safe-area-inset-bottom)) + 72px);
   inset-inline-start: max(12px, env(safe-area-inset-left));
   z-index: var(--z-overlay-scene);
+  display: flex;
+  flex-direction: column;
   width: min(440px, calc(100vw - 24px));
-  max-height: min(62dvh, 430px);
-  overflow-y: auto;
+  max-height: min(72dvh, 520px);
+  overflow: hidden;
   padding: 12px 14px;
   border: 1px solid rgba(224, 190, 90, 0.45);
   border-radius: 6px;
@@ -3237,6 +3239,7 @@ body.has-story-theater .hud-live-day {
 .cutaway-head-actions { display: flex; align-items: center; gap: 5px; flex: none; }
 .cutaway-card[hidden] { display: none; }
 .cutaway-head {
+  flex: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -3268,6 +3271,7 @@ body.has-story-theater .hud-live-day {
 }
 .cutaway-close:hover, .cutaway-min:hover { background: rgba(224, 190, 90, 0.24); }
 .cutaway-tabs {
+  flex: none;
   display: flex;
   gap: 6px;
   margin-bottom: 10px;
@@ -3286,6 +3290,16 @@ body.has-story-theater .hud-live-day {
   background: rgba(212, 175, 55, 0.22);
   border-color: var(--hud-gold);
   color: var(--hud-ivory);
+}
+.cutaway-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 55, 0.45) transparent;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
 }
 .cutaway-svg {
   display: block;
@@ -3319,6 +3333,9 @@ body.has-story-theater .hud-live-day {
 .cutaway-entry:hover { background: rgba(212, 175, 55, 0.16); border-color: var(--hud-gold); }
 .cutaway-entry-num {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 36px;
   padding: 2px 5px;
   border: 1px solid rgba(212, 175, 55, 0.45);
@@ -3328,6 +3345,7 @@ body.has-story-theater .hud-live-day {
   color: var(--hud-gold);
   background: rgba(11, 10, 14, 0.65);
 }
+.cutaway-entry-num svg { display: block; }
 .cutaway-entry-text { display: flex; flex-direction: column; gap: 2px; }
 .cutaway-entry-text strong { font: 600 0.78rem/1.3 var(--font-ui); color: var(--hud-ivory); }
 .cutaway-entry-text small { font: 400 0.72rem/1.35 var(--font-ui); color: var(--hud-dim); }
@@ -4775,6 +4793,41 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .hud .measure-pill { flex-direction: column; align-items: stretch; gap: 8px; width: calc(100vw - 24px); }
   .measure-pill .mr-actions { flex-direction: row; }
   .measure-pill .mr-actions .hud-button { flex: 1 1 0; min-height: 36px; }
+}
+@media (min-width: 900px) {
+  .hud.has-drawer:not(.has-wide-drawer) .measure-pill {
+    --mr-reserve: calc(var(--hud-edge) + var(--hud-drawer) + 190px);
+    left: auto;
+    right: auto;
+    transform: none;
+    inset-inline: 12px var(--mr-reserve);
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100vw - var(--mr-reserve) - 24px);
+  }
+  .hud.has-drawer.has-wide-drawer .measure-pill {
+    --mr-reserve: calc(var(--hud-edge) + var(--hud-drawer) + 12px);
+    left: auto;
+    right: auto;
+    transform: none;
+    inset-inline: 12px var(--mr-reserve);
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100vw - var(--mr-reserve) - 24px);
+  }
+}
+@media (min-width: 900px) and (max-width: 1180px) {
+  .hud.has-drawer .measure-pill {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hud.has-drawer .measure-pill .mr-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hud.has-drawer .measure-pill .mr-actions {
+    flex-wrap: wrap;
+  }
 }
 
 /* Narration stays separate from the transport so a long passage can scroll. */

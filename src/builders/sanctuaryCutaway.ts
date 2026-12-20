@@ -242,7 +242,7 @@ const ENTRIES: readonly {
   },
   {
     stageId: 'short_prayer',
-    num: '★',
+    num: '<svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.2l2.06 4.18 4.61.67-3.34 3.25.79 4.59L8 11.72l-4.12 2.17.79-4.59-3.34-3.25 4.61-.67z"/></svg>',
     enTitle: 'Outside · Tefillah Ketzarah',
     enSub: 'Brief prayer in outer Heichal so the nation will not fear he died inside (Yoma 5:1, 53b)',
     heTitle: 'בהיכל · תפילה קצרה',
@@ -312,7 +312,9 @@ function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
     <rect x="236" y="84" width="20" height="22" rx="4" fill="rgba(220,204,175,0.42)" stroke="#f3c96b" stroke-width="1.3"/>
     <!-- Glowing Z-Path -->
     <path d="M 384 95 L 334 136 L 304 136 L 304 54 L 274 54 L 258 88" fill="none" stroke="#f3c96b" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#tbGoldArr)"/>
-    <text x="246" y="121" text-anchor="middle" fill="#f0e4cc" font-size="9.5">${isHe ? `אבן השתייה (<tspan direction="ltr">${etzba3Cm}</tspan> ס״מ)` : `Even HaShtiyah (${etzba3Cm} cm)`}</text>
+    <text x="246" y="120" text-anchor="middle" fill="#f0e4cc" font-size="9.2">${isHe
+      ? `<tspan x="246" dy="0">אבן השתייה</tspan><tspan x="246" dy="11.5">(<tspan direction="ltr">${etzba3Cm}</tspan> ס״מ)</tspan>`
+      : `<tspan x="246" dy="0">Even HaShtiyah</tspan><tspan x="246" dy="11.5">(${etzba3Cm} cm)</tspan>`}</text>
     <text x="364" y="68" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'היכל' : 'Heichal'}</text>
     <text x="304" y="168" text-anchor="middle" fill="#f3c96b" font-size="9.5">${isHe ? `דרום ← אמה (<tspan direction="ltr">${amahCm}</tspan> ס״מ) ← צפון` : `South → 1 amah (${amahCm} cm) → North`}</text>
   </svg>`;
@@ -336,7 +338,7 @@ function svgHuldahSection(lang: Lang): string {
     <line x1="228" y1="38" x2="228" y2="60" stroke="#c7a562" stroke-width="2"/>
     <text x="196" y="53" text-anchor="middle" fill="#f5e9ce" font-size="10">${isHe ? 'הסטיו המלכותי' : 'Royal Stoa'}</text>
     <!-- Herodian retaining platform fill -->
-    <path d="M 132 60 L 398 60 L 398 152 L 132 152 Z" fill="rgba(166,143,108,0.22)" stroke="#9a835a" stroke-width="1.3"/>
+    <path d="M 132 60 L 360 60 L 360 152 L 132 152 Z" fill="rgba(166,143,108,0.22)" stroke="#9a835a" stroke-width="1.3"/>
     <!-- Vaulted ascending subterranean tunnel carved through platform -->
     <path d="M 132 132 L 265 110 L 330 60 L 352 60 L 278 128 L 132 148 Z" fill="rgba(18,14,10,0.92)" stroke="#f3c96b" stroke-width="1.3"/>
     <!-- Pilgrim climb arrow -->
@@ -346,13 +348,13 @@ function svgHuldahSection(lang: Lang): string {
     <rect x="28" y="143" width="22" height="9" fill="rgba(78,150,185,0.55)" stroke="#7cc2e0" stroke-width="1"/>
     <!-- Dimension callout: vertical rise (not tunnel length), existing and reconstructed -->
     <line x1="366" y1="60" x2="366" y2="146" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
-    <text x="388" y="88" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? `${HULDAH_RISE_EXISTING_M} מ׳` : `${HULDAH_RISE_EXISTING_M} m`}</text>
-    <text x="388" y="99" text-anchor="middle" fill="#e6dac2" font-size="8.5">${isHe ? 'קיים' : 'existing'}</text>
-    <text x="388" y="116" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? `כ־${HULDAH_RISE_RECONSTRUCTED_M} מ׳` : `≈${HULDAH_RISE_RECONSTRUCTED_M} m`}</text>
-    <text x="388" y="127" text-anchor="middle" fill="#e6dac2" font-size="8.5">${isHe ? 'משוחזר' : 'reconstructed'}</text>
-    <text x="388" y="139" text-anchor="middle" fill="#c9bca4" font-size="8">${isHe ? 'גובה אנכי' : 'vertical rise'}</text>
+    <text x="390" y="88" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `${HULDAH_RISE_EXISTING_M} מ׳` : `${HULDAH_RISE_EXISTING_M} m`}</text>
+    <text x="390" y="99" text-anchor="middle" fill="#e6dac2" font-size="8.2">${isHe ? 'קיים' : 'existing'}</text>
+    <text x="390" y="116" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `כ־${HULDAH_RISE_RECONSTRUCTED_M} מ׳` : `≈${HULDAH_RISE_RECONSTRUCTED_M} m`}</text>
+    <text x="390" y="127" text-anchor="middle" fill="#e6dac2" font-size="8">${isHe ? 'משוחזר' : 'reconstructed'}</text>
+    <text x="390" y="139" text-anchor="middle" fill="#c9bca4" font-size="7.8">${isHe ? 'גובה אנכי' : 'vertical rise'}</text>
     <text x="58" y="128" text-anchor="middle" fill="#e6dac2" font-size="9.5">${isHe ? 'מקוואות ומעלות' : 'Mikva’os & Steps'}</text>
-    <text x="218" y="142" text-anchor="middle" fill="#f0e4cc" font-size="9.5">${isHe ? 'מנהרה מקומרת' : 'Vaulted Tunnel'}</text>
+    <text x="236" y="147" text-anchor="middle" fill="#f0e4cc" font-size="9">${isHe ? 'מנהרה מקומרת' : 'Vaulted Tunnel'}</text>
     <text x="338" y="53" text-anchor="middle" fill="#f0e4cc" font-size="10">${isHe ? 'רחבת הר הבית' : 'Temple Plaza'}</text>
     <text x="210" y="169" text-anchor="middle" fill="#c9bca4" font-size="9.5">${isHe ? 'מקוואות ← שער חולדה ← מנהרה עולה ← רחבת הר הבית (סכמטי)' : 'Mikva’os → Huldah Gate → rising tunnel → Temple Plaza (schematic)'}</text>
   </svg>`;
