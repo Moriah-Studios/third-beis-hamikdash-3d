@@ -176,17 +176,24 @@ const RAMP_STATIONS = ['ramp-0', 'ramp-1', 'ramp-2', 'ramp-3'] as const;
  * - One Kohen offers the Ketores, the one whom the lot chose (Yoma 2:4, Tamid 6:3), so the Kohen of the model at the golden altar steps aside.
  * - The six living Kohanim on the Ulam steps replace the two static blessing stations (`blessing--1`, `blessing-1`) during Birkas Kohanim (Tamid 7:2).
  * - One Kohen lights the lamps at evening (Shemos 30:8), so the Kohen of the model at the Menorah steps aside.
+ * - Before the Heichal doors open (daily_night_watch, daily_terumas_hadeshen, daily_maarachah_kiyor) and after lockup (daily_evening_neilah),
+ *   the Sanctuary is locked and empty (Middos 1:1–2; Tamid 1:1–4, 3:6), so lights, bread, and gadol step aside.
  */
 export function ambientSupersededStations(slot: AmbientAvodahSlotId, era: TempleEraId): readonly string[] {
   const earlier = era !== 'bayis_shlishi';
   switch (slot) {
+    case 'daily_night_watch':
+    case 'daily_terumas_hadeshen':
+    case 'daily_maarachah_kiyor':
+      return ['lights', 'bread', 'gadol'];
     case 'daily_morning_ketores_eivarim':
       return earlier ? ['gadol', ...RAMP_STATIONS] : ['gadol'];
     case 'daily_birkas_kohanim_shir':
       return ['blessing--1', 'blessing-1'];
     case 'daily_afternoon_tamid_menorah':
-    case 'daily_evening_neilah':
       return earlier ? RAMP_STATIONS : [];
+    case 'daily_evening_neilah':
+      return earlier ? ['lights', 'bread', 'gadol', ...RAMP_STATIONS] : ['lights', 'bread', 'gadol'];
     case 'daily_evening_lamps':
       return earlier ? ['lights', ...RAMP_STATIONS] : ['lights'];
     case 'daily_midday_korbanos':

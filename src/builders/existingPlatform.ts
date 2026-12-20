@@ -251,6 +251,44 @@ function addSegmentBox(
   target.push(toNonIndexedBoxUV(g, tile));
 }
 
+/** Extrude a smooth sloped slab along the outward/inward axis (`c0 -> c1`, `y0 -> y1`) spanning `u0..u1`. */
+function addSegmentSlope(
+  target: THREE.BufferGeometry[],
+  a: Point2,
+  b: Point2,
+  u0: number,
+  u1: number,
+  c0: number,
+  y0: number,
+  c1: number,
+  y1: number,
+  thickBot: number,
+  thickTop: number,
+  tile: number | [number, number] = [4.8, 4.8],
+): void {
+  const lu = Math.abs(u1 - u0);
+  if (lu <= 0.02 || Math.abs(c1 - c0) <= 0.02) return;
+  const cEast = Math.max(c0, c1);
+  const yEast = c0 >= c1 ? y0 : y1;
+  const cWest = Math.min(c0, c1);
+  const yWest = c0 >= c1 ? y1 : y0;
+  // In rotateY(PI/2 + yaw), shape px maps to -c, so px0 = -cEast < px1 = -cWest (strictly CCW).
+  const sh = new THREE.Shape()
+    .moveTo(-cEast, yEast - thickBot)
+    .lineTo(-cWest, yWest - thickBot)
+    .lineTo(-cWest, yWest + thickTop)
+    .lineTo(-cEast, yEast + thickTop)
+    .closePath();
+  const yaw = segmentBearing(a, b);
+  const ux = Math.cos(yaw), uz = -Math.sin(yaw);
+  const um = (u0 + u1) * 0.5;
+  const g = new THREE.ExtrudeGeometry(sh, { depth: lu, bevelEnabled: false, curveSegments: 1 })
+    .translate(0, 0, -lu * 0.5)
+    .rotateY(Math.PI * 0.5 + yaw)
+    .translate(a[0] + ux * um, 0, a[1] + uz * um);
+  target.push(toNonIndexedBoxUV(g, tile));
+}
+
 export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatformController {
   const group = new THREE.Group();
   group.name = 'bayis-shlishi-existing-platform';
@@ -626,6 +664,64 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     for (const s of [-1, 1] as const) {
       addSegmentBox(stoneParts, sw, bend, uBarclay + s * 2.4 - 0.25, uBarclay + s * 2.4 + 0.25, ESPLANADE_Y, ESPLANADE_Y + 1.05, -3.6, -0.4, 4.8);
     }
+    // Grounded Mughrabi Ascent Bridge / Ramp descending WEST from the balcony (c = -3.6..-22.6),
+    // turning via a piered mid-landing, then descending SOUTH along the plaza edge (u = 79.8..61.8)
+    // to meet Kotel Plaza cleanly (keeping Barclay's Gate lintel & the open prayer wall north unobstructed).
+    const mgLeg1C0 = -3.6;
+    const mgLeg1C1 = -22.6;
+    const mgMidY = -7.68;
+    const mgFootingY = kotelPlazaY - 1.5;
+    const mgU0 = uBarclay - 2.0;
+    const mgU1 = uBarclay + 2.0;
+    // Leg 1: smooth continuous sloped deck, dressed paving & flanking parapets heading west (-c).
+    addSegmentSlope(stoneParts, sw, bend, mgU0 - 0.48, mgU1 + 0.48, mgLeg1C0, ESPLANADE_Y, mgLeg1C1, mgMidY, 0.78, 0, [4.8, 4.8]);
+    addSegmentSlope(paveParts, sw, bend, mgU0, mgU1, mgLeg1C0, ESPLANADE_Y, mgLeg1C1, mgMidY, 0.04, 0.05, [3.6, 3.6]);
+    for (const [pu0, pu1] of [[mgU0 - 0.48, mgU0], [mgU1, mgU1 + 0.48]] as const) {
+      addSegmentSlope(stoneParts, sw, bend, pu0, pu1, mgLeg1C0, ESPLANADE_Y, mgLeg1C1, mgMidY, 0.04, 1.05, [4.8, 4.8]);
+      addSegmentSlope(paveParts, sw, bend, pu0 - 0.08, pu1 + 0.08, mgLeg1C0, ESPLANADE_Y + 1.05, mgLeg1C1, mgMidY + 1.05, 0, 0.16, [3.2, 3.2]);
+    }
+    // Two grounded masonry support piers under Leg 1 (clear west of Barclay's Gate lintel at c = -0.62..0.04).
+    for (const [pc, topY] of [[-9.8, -3.64], [-16.6, -5.79]] as const) {
+      addSegmentBox(stoneParts, sw, bend, mgU0 - 0.35, mgU1 + 0.35, mgFootingY, topY - 0.65, pc - 0.65, pc + 0.65, [4.8, 4.8]);
+      addSegmentBox(paveParts, sw, bend, mgU0 - 0.52, mgU1 + 0.52, topY - 0.92, topY - 0.62, pc - 0.82, pc + 0.82, [3.6, 3.6]);
+      addSegmentBox(stoneParts, sw, bend, mgU0 - 0.62, mgU1 + 0.62, mgFootingY, kotelPlazaY + 0.42, pc - 0.92, pc + 0.92, [4.8, 4.8]);
+    }
+    // Mid-landing platform at c = -26.8..-22.6, y = mgMidY (open east to Leg 1, open south to Leg 2).
+    const mgLandC0 = -26.8;
+    const mgLandC1 = mgLeg1C1;
+    const mgLandU0 = uBarclay - 2.2;
+    const mgLandU1 = uBarclay + 2.48;
+    addSegmentBox(stoneParts, sw, bend, mgLandU0, mgLandU1, mgFootingY, mgMidY - 0.05, mgLandC0, mgLandC1, [4.8, 4.8]);
+    addSegmentBox(paveParts, sw, bend, mgLandU0 + 0.04, mgLandU1 - 0.48, mgMidY - 0.05, mgMidY + 0.05, mgLandC0 + 0.48, mgLandC1, [3.6, 3.6]);
+    // West & north parapets on the mid-landing (protecting drop & preserving open sightline north to the Kotel).
+    addSegmentBox(stoneParts, sw, bend, mgLandU0, mgLandU1, mgMidY, mgMidY + 1.05, mgLandC0, mgLandC0 + 0.48, [4.8, 4.8]);
+    addSegmentBox(paveParts, sw, bend, mgLandU0 - 0.08, mgLandU1 + 0.08, mgMidY + 1.05, mgMidY + 1.21, mgLandC0 - 0.08, mgLandC0 + 0.56, [3.2, 3.2]);
+    addSegmentBox(stoneParts, sw, bend, mgLandU1 - 0.48, mgLandU1, mgMidY, mgMidY + 1.05, mgLandC0 + 0.48, mgLandC1, [4.8, 4.8]);
+    addSegmentBox(paveParts, sw, bend, mgLandU1 - 0.56, mgLandU1 + 0.08, mgMidY + 1.05, mgMidY + 1.21, mgLandC0 + 0.40, mgLandC1 + 0.08, [3.2, 3.2]);
+    // Leg 2: smooth continuous southward descent (u = 79.8 -> 61.8) from mgMidY down to kotelPlazaY.
+    const mgLeg2U0 = uBarclay - 20.2;
+    const mgLeg2U1 = mgLandU0;
+    const makeLeg2Shape = (thickBot: number, thickTop: number) => new THREE.Shape()
+      .moveTo(mgLeg2U0, kotelPlazaY - thickBot)
+      .lineTo(mgLeg2U1, mgMidY - thickBot)
+      .lineTo(mgLeg2U1, mgMidY + thickTop)
+      .lineTo(mgLeg2U0, kotelPlazaY + thickTop)
+      .closePath();
+    addSegmentExtrusion(stoneParts, sw, bend, makeLeg2Shape(0.78, 0), 0, mgLandC0, mgLandC1, [4.8, 4.8]);
+    addSegmentExtrusion(paveParts, sw, bend, makeLeg2Shape(0.04, 0.05), 0, mgLandC0 + 0.48, mgLandC1 - 0.48, [3.6, 3.6]);
+    for (const [pc0, pc1] of [[mgLandC0, mgLandC0 + 0.48], [mgLandC1 - 0.48, mgLandC1]] as const) {
+      addSegmentExtrusion(stoneParts, sw, bend, makeLeg2Shape(0.04, 1.05), 0, pc0, pc1, [4.8, 4.8]);
+      addSegmentExtrusion(paveParts, sw, bend, makeLeg2Shape(-1.05, 1.21), 0, pc0 - 0.08, pc1 + 0.08, [3.2, 3.2]);
+    }
+    // Grounded intermediate pier & lower plaza abutment beneath Leg 2.
+    addSegmentBox(stoneParts, sw, bend, 70.2, 71.6, mgFootingY, -10.55, mgLandC0 + 0.12, mgLandC1 - 0.12, [4.8, 4.8]);
+    addSegmentBox(stoneParts, sw, bend, 69.95, 71.85, mgFootingY, kotelPlazaY + 0.42, mgLandC0 - 0.12, mgLandC1 + 0.12, [4.8, 4.8]);
+    addSegmentBox(stoneParts, sw, bend, mgLeg2U0, mgLeg2U0 + 3.2, mgFootingY, kotelPlazaY + 0.3, mgLandC0 + 0.1, mgLandC1 - 0.1, [4.8, 4.8]);
+    // Flush dressed entry apron welcoming walkers from the Kotel Plaza floor onto the Mughrabi Ascent.
+    addSegmentBox(paveParts, sw, bend, mgLeg2U0 - 4.2, mgLeg2U0 + 0.25, kotelPlazaY - 0.05, kotelPlazaY + 0.06, mgLandC0 - 0.6, mgLandC1 + 0.6, [3.6, 3.6]);
+    for (const [pc0, pc1] of [[mgLandC0 - 0.15, mgLandC0 + 0.55], [mgLandC1 - 0.55, mgLandC1 + 0.15]] as const) {
+      addSegmentBox(stoneParts, sw, bend, mgLeg2U0 - 0.45, mgLeg2U0 + 0.25, kotelPlazaY, kotelPlazaY + 1.05, pc0, pc1, [4.8, 4.8]);
+    }
   }
 
   // Western Stone Master Course (13.55 × 3.30 m + 2.00 / 12.12 / 8.00 m flanking blocks along bend -> nw)
@@ -672,6 +768,62 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // All 5 Northern Western Wall Gate Portals (Ablution, Cotton Merchants', Iron, Inspector's, Ghawanima) along bend -> nw
+  // Each receives a grounded Old City arched bridge landing & stepped viaduct descending westward (-c) to terrainHeightAt.
+  const upYawN = segmentBearing(bend, nw);
+  const upCosN = Math.cos(upYawN), upSinN = Math.sin(upYawN);
+  const sampleUpTerrain = (u: number, c: number): number =>
+    terrainHeightAt(bend[0] + u * upCosN + c * upSinN, bend[1] - u * upSinN + c * upCosN);
+  const addWesternGateViaduct = (uGate: number, hw: number): void => {
+    const deckHW = hw + 0.9;
+    const landC = -6.5;
+    const endC = -44.5;
+    const endGroundY = sampleUpTerrain(uGate, endC);
+    const footY = endGroundY + 0.14;
+    const deckThick = 1.1;
+    // Level paved entry landing outside gate portal (c = -6.5..-0.55), carried clear of Warren's Gate/Western Stone.
+    addSegmentBox(stoneParts, bend, nw, uGate - deckHW - 0.48, uGate + deckHW + 0.48, ESPLANADE_Y - deckThick, ESPLANADE_Y - 0.04, landC, -0.5, [4.8, 4.8]);
+    addSegmentBox(paveParts, bend, nw, uGate - deckHW, uGate + deckHW, ESPLANADE_Y - 0.04, ESPLANADE_Y + 0.04, landC, -0.5, [3.6, 3.6]);
+    for (const s of [-1, 1] as const) {
+      const pu0 = s < 0 ? uGate - deckHW - 0.48 : uGate + deckHW;
+      const pu1 = s < 0 ? uGate - deckHW : uGate + deckHW + 0.48;
+      addSegmentBox(stoneParts, bend, nw, pu0, pu1, ESPLANADE_Y, ESPLANADE_Y + 1.05, landC, -0.45, [4.8, 4.8]);
+      addSegmentBox(paveParts, bend, nw, pu0 - 0.08, pu1 + 0.08, ESPLANADE_Y + 1.05, ESPLANADE_Y + 1.21, landC - 0.06, -0.42, [3.2, 3.2]);
+    }
+    // Grounded outer landing pier at c = -7.2..-5.6 (leaving c = -5.6..0 arched open north-south).
+    const p1G = sampleUpTerrain(uGate, -6.4);
+    addSegmentBox(stoneParts, bend, nw, uGate - deckHW - 0.48, uGate + deckHW + 0.48, p1G - 3.5, ESPLANADE_Y - deckThick, -7.2, -5.6, [4.8, 4.8]);
+    // 28 stepped treads (with 2 level rest landings) descending westward to meet the natural Old City hillside.
+    const steps = 28;
+    const totalRun = landC - endC; // +38.0 m
+    const stepLen = totalRun / steps;
+    const totalDrop = ESPLANADE_Y - footY;
+    for (let i = 0; i < steps; i++) {
+      const cEast = landC - i * stepLen;
+      const cWest = landC - (i + 1) * stepLen;
+      const cMid = (cEast + cWest) * 0.5;
+      // Pause slope on two mid-viaduct landings (steps 9 & 19) for authentic Old City stepped-lane cadence.
+      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2;
+      const effTotal = steps - 2;
+      const sy = ESPLANADE_Y - (effIdx / effTotal) * totalDrop;
+      const localG = sampleUpTerrain(uGate, cMid);
+      const isPier = i === 6 || i === 13 || i === 20;
+      const soffit = isPier || sy - 1.75 <= localG + 1.5 ? localG - 3.2 : sy - 1.65;
+      addSegmentBox(stoneParts, bend, nw, uGate - deckHW, uGate + deckHW, soffit, sy - 0.06, cWest - 0.04, cEast + 0.04, [4.8, 4.8]);
+      addSegmentBox(paveParts, bend, nw, uGate - deckHW + 0.03, uGate + deckHW - 0.03, sy - 0.06, sy + 0.03, cWest - 0.04, cEast + 0.04, [3.6, 3.6]);
+      // Stepped stone cheek parapets strictly following each tread slope (never flat-topped walls).
+      for (const s of [-1, 1] as const) {
+        const pu0 = s < 0 ? uGate - deckHW - 0.48 : uGate + deckHW;
+        const pu1 = s < 0 ? uGate - deckHW : uGate + deckHW + 0.48;
+        addSegmentBox(stoneParts, bend, nw, pu0, pu1, soffit, sy + 1.05, cWest - 0.04, cEast + 0.04, [4.8, 4.8]);
+        addSegmentBox(paveParts, bend, nw, pu0 - 0.06, pu1 + 0.06, sy + 1.05, sy + 1.19, cWest - 0.05, cEast + 0.05, [3.2, 3.2]);
+      }
+    }
+    // Grounded paved western street entry apron meeting the hillside grade cleanly.
+    const apronG = sampleUpTerrain(uGate, endC - 1.8);
+    const apronY = Math.min(footY, apronG + 0.14);
+    addSegmentBox(stoneParts, bend, nw, uGate - deckHW - 0.55, uGate + deckHW + 0.55, apronG - 3.0, apronY - 0.05, endC - 3.4, endC + 0.1, [4.8, 4.8]);
+    addSegmentBox(paveParts, bend, nw, uGate - deckHW - 0.35, uGate + deckHW + 0.35, apronY - 0.05, apronY + 0.05, endC - 3.3, endC + 0.1, [3.6, 3.6]);
+  };
   for (const [uGate, hw, springH, rise] of [
     [uAblution, 2.4, 2.2, 1.3],
     [uCotton, 2.8, 2.7, 1.55],
@@ -685,6 +837,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     addSegmentBox(stoneParts, bend, nw, uGate - outerW - 0.18, uGate + outerW + 0.18, topY, topY + 0.34, -0.68, 2.12, 4.8);
     // Deep recessed dark-cedar/bronze double-leaf arched gate doors & dressed reveals visible from BOTH west & east faces
     addBothSidedGateDoor(bend, nw, uGate, hw, ESPLANADE_Y, springH, rise);
+    addWesternGateViaduct(uGate, hw);
   }
 
   // 5. Excavated Kotel Prayer Plaza along the Western Wall (OUTWARD WEST = -c, between Robinson's Arch and Wilson's Arch, y = -13.2 m)
@@ -827,6 +980,79 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       addColoredSegmentBox(doorParts, [wilson[0] - 0.5, bridgeZ + 6.8], [wilson[0] - 0.5, bridgeZ - 6.8],
         6.8 - s * 5.1 - 0.14, 6.8 - s * 5.1 + 0.14, sy - 0.07, sy + 0.07, 0.3, 1.9, 0x2a2520);
     }
+  }
+  // Street of the Chain (Rechov HaShalsheles) western continuation: grounded stepped viaduct
+  // descending west from bridgeEndX to meet the natural Jewish Quarter / Old City hillside (terrainHeightAt).
+  {
+    const wLandEndX = bridgeEndX - 4.0;
+    const wFinalX = bridgeEndX - 46.0;
+    const wEndY = terrainHeightAt(wFinalX, bridgeZ) + 0.14;
+    const wHalf = bridgeHalfW + 0.8;
+    const wDeckHalf = bridgeHalfW + 0.05;
+    // Level western landing connecting flush to the end of Wilson's Bridge deck.
+    stoneParts.push(toNonIndexedBoxUV(
+      new THREE.BoxGeometry(4.08, 1.3, wHalf * 2).translate((bridgeEndX + wLandEndX) * 0.5, bridgeDeckY - 0.65, bridgeZ),
+      [6, 6],
+    ));
+    paveParts.push(toNonIndexedBoxUV(
+      new THREE.BoxGeometry(4.08, 0.08, wDeckHalf * 2).translate((bridgeEndX + wLandEndX) * 0.5, bridgeDeckY + 0.01, bridgeZ),
+      [3.6, 3.6],
+    ));
+    for (const s of [-1, 1] as const) {
+      stoneParts.push(toNonIndexedBoxUV(
+        new THREE.BoxGeometry(4.08, 1.15, 0.75).translate((bridgeEndX + wLandEndX) * 0.5, bridgeDeckY + 0.575, bridgeZ + s * (bridgeHalfW + 0.4)),
+        [6, 6],
+      ));
+    }
+    const wSteps = 30;
+    const wRun = wLandEndX - wFinalX; // 42.0 m
+    const wStepLen = wRun / wSteps;
+    const wDrop = bridgeDeckY - wEndY;
+    for (let i = 0; i < wSteps; i++) {
+      const xEast = wLandEndX - i * wStepLen;
+      const xWest = wLandEndX - (i + 1) * wStepLen;
+      const xMid = (xEast + xWest) * 0.5;
+      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2;
+      const effTotal = wSteps - 2;
+      const sy = bridgeDeckY - (effIdx / effTotal) * wDrop;
+      const localG = terrainHeightAt(xMid, bridgeZ);
+      const isPier = i === 0 || i === 7 || i === 14 || i === 21;
+      const soffit = isPier || sy - 1.85 <= localG + 1.5 ? localG - 3.5 : sy - 1.75;
+      const hBody = Math.max(0.25, sy - 0.06 - soffit);
+      stoneParts.push(toNonIndexedBoxUV(
+        new THREE.BoxGeometry(wStepLen + 0.08, hBody, wDeckHalf * 2).translate(xMid, soffit + hBody * 0.5, bridgeZ),
+        [4.8, 4.8],
+      ));
+      paveParts.push(toNonIndexedBoxUV(
+        new THREE.BoxGeometry(wStepLen + 0.08, 0.09, wDeckHalf * 2).translate(xMid, sy - 0.015, bridgeZ),
+        [3.6, 3.6],
+      ));
+      // Stepped side cheek parapets strictly following each tread slope.
+      const hCheek = Math.max(0.3, sy + 1.15 - soffit);
+      for (const s of [-1, 1] as const) {
+        const cz = bridgeZ + s * (bridgeHalfW + 0.4);
+        stoneParts.push(toNonIndexedBoxUV(
+          new THREE.BoxGeometry(wStepLen + 0.08, hCheek, 0.75).translate(xMid, soffit + hCheek * 0.5, cz),
+          [4.8, 4.8],
+        ));
+        paveParts.push(toNonIndexedBoxUV(
+          new THREE.BoxGeometry(wStepLen + 0.1, 0.15, 0.89).translate(xMid, sy + 1.225, cz),
+          [3.2, 3.2],
+        ));
+      }
+    }
+    // Grounded western Street of the Chain entry apron meeting the hillside grade cleanly.
+    const wApronG = terrainHeightAt(wFinalX - 1.8, bridgeZ);
+    const wApronY = Math.min(wEndY, wApronG + 0.14);
+    const wApronH = Math.max(0.3, wApronY - 0.05 - (wApronG - 3.2));
+    stoneParts.push(toNonIndexedBoxUV(
+      new THREE.BoxGeometry(3.8, wApronH, wHalf * 2).translate(wFinalX - 1.8, wApronG - 3.2 + wApronH * 0.5, bridgeZ),
+      [4.8, 4.8],
+    ));
+    paveParts.push(toNonIndexedBoxUV(
+      new THREE.BoxGeometry(3.7, 0.1, wHalf * 2 - 0.2).translate(wFinalX - 1.8, wApronY, bridgeZ),
+      [3.6, 3.6],
+    ));
   }
 
   // 7. Davidson Park, in the same wall frame and metres as presentDayMount.

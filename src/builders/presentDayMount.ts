@@ -916,6 +916,47 @@ function westernWall(stone: Masonry) {
 
   // Deep recessed warm-stone gate passage & bronze-studded twin cedar/iron doors inside Chain Gate (visible from BOTH sides).
   recessedDoor(esplanade - 0.1, 4.4, 4.85, -1.05, 2, true, false, true);
+  // Grounded Chain Gate bridge deck spanning from the door threshold across Wilson's Arch (plaza+11.7 -> esplanade)
+  // plus a western Street of the Chain stepped viaduct descending to meet the Old City hillside (groundAt).
+  {
+    const sinW = Math.sin(yaw), cosW = Math.cos(yaw);
+    const wilsonG = (lz: number) => groundAt(wx + lz * sinW, wz + lz * cosW);
+    const bridgeHW = 5.4;
+    // Masonry bridge box grounding Chain Gate's threshold down onto the Wilson's Arch vault deck (-16.5..-0.5).
+    stone.use(ASHLAR, LIMESTONE).box(0, plaza + 11.7, -8.5, bridgeHW * 2 + 1.0, esplanade - (plaza + 11.7), 16.0);
+    stone.use(DRESSED, PALE).box(0, esplanade - 0.1, -8.5, bridgeHW * 2, 0.14, 16.0);
+    for (const s of [-1, 1] as const) {
+      stone.use(ASHLAR, 0xcab99c).box(s * (bridgeHW + 0.35), esplanade, -9.8, 0.7, 1.1, 13.4);
+      stone.use(DRESSED, PALE).box(s * (bridgeHW + 0.35), esplanade + 1.1, -9.8, 0.84, 0.16, 13.5);
+    }
+    const chStartZ = -16.5;
+    const chEndZ = -56.5;
+    const chEndY = wilsonG(chEndZ) + 0.12;
+    const chSteps = 28;
+    const chStepD = (chStartZ - chEndZ) / chSteps;
+    const chDrop = esplanade - chEndY;
+    for (let i = 0; i < chSteps; i++) {
+      const zEast = chStartZ - i * chStepD;
+      const zWest = chStartZ - (i + 1) * chStepD;
+      const zMid = (zEast + zWest) * 0.5;
+      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2;
+      const sy = esplanade - (effIdx / (chSteps - 2)) * chDrop;
+      const localG = wilsonG(zMid);
+      const isPier = i === 0 || i === 7 || i === 14 || i === 21;
+      const soffit = isPier || sy - 1.85 <= localG + 1.5 ? localG - 3.5 : sy - 1.75;
+      stone.use(ASHLAR, LIMESTONE).box(0, soffit, zMid, bridgeHW * 2, Math.max(0.25, sy - 0.06 - soffit), chStepD + 0.06);
+      stone.use(DRESSED, PALE).box(0, sy - 0.06, zMid, bridgeHW * 2 - 0.06, 0.1, chStepD + 0.06);
+      for (const s of [-1, 1] as const) {
+        const px = s * (bridgeHW + 0.35);
+        stone.use(ASHLAR, 0xcab99c).box(px, soffit, zMid, 0.7, Math.max(0.3, sy + 1.1 - soffit), chStepD + 0.06);
+        stone.use(DRESSED, PALE).box(px, sy + 1.1, zMid, 0.84, 0.15, chStepD + 0.08);
+      }
+    }
+    const chApronG = wilsonG(chEndZ - 1.8);
+    const chApronY = Math.min(chEndY, chApronG + 0.12);
+    stone.use(ASHLAR, LIMESTONE).box(0, chApronG - 3.0, chEndZ - 1.8, bridgeHW * 2 + 1.4, Math.max(0.3, chApronY - 0.05 - (chApronG - 3.0)), 3.7);
+    stone.use(DRESSED, PALE).box(0, chApronY - 0.05, chEndZ - 1.8, bridgeHW * 2 + 1.0, 0.1, 3.6);
+  }
   // A low arcade closes the court on the north (recessed reveals, doors & fanlights facing plaza +Z).
   stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
   for (let i = 0; i < 7; i++) {
@@ -1045,12 +1086,30 @@ function westernWall(stone: Masonry) {
     // Concrete footing plinth anchoring the bent solidly into the plaza.
     stone.use(ASHLAR, 0xb0a38e).box(0, plaza - 1.0, bz, 2.4, 1.35, 0.95)
   }
-  // Solid lower stone landing abutment & dressed curb apron grounding the western end of the ramp into the plaza.
-  stone.use(ASHLAR, 0xb8a88c).box(0, plaza - 1.0, rampEndZ - 1.1, 3.0, rampEndY - (plaza - 1.0), 2.6)
-  stone.use(DRESSED, 0xd8cbb2).box(0, plaza - 0.06, rampEndZ - 1.1, 4.4, 0.11, 4.0)
+  // Solid lower stone landing abutment & dressed descending stair grounding the western end of the ramp into the plaza.
+  const endWorldX = bx + (rampEndZ - 9.4) * Math.sin(yaw)
+  const localPlazaY = prayerLevel(endWorldX)
+  stone.use(ASHLAR, 0xb8a88c).box(0, localPlazaY - 1.0, rampEndZ - 1.1, 3.0, rampEndY - (localPlazaY - 1.0), 2.6)
+  stone.use(DRESSED, 0xd8cbb2).box(0, rampEndY - 0.08, rampEndZ - 1.1, 2.5, 0.12, 2.4)
   stone.use(DRESSED, 0x8a6d48)
   for (const edge of [-1.17, 1.17]) stone.box(edge, rampEndY, rampEndZ - 1.1, 0.18, 1.15, 2.5)
-  stone.box(0, rampEndY, rampEndZ - 2.3, 2.5, 1.15, 0.18)
+  // Open west face onto an 8-step dressed limestone stairway descending straight to the Kotel Plaza floor.
+  const mgSteps = 8
+  const mgStairStartZ = rampEndZ - 2.3
+  const mgStairEndZ = mgStairStartZ - 7.2
+  const mgStepD = (mgStairStartZ - mgStairEndZ) / mgSteps
+  for (let i = 0; i < mgSteps; i++) {
+    const zMid = mgStairStartZ - (i + 0.5) * mgStepD
+    const sy = rampEndY - ((i + 1) / mgSteps) * (rampEndY - localPlazaY)
+    stone.use(ASHLAR, 0xb8a88c).box(0, localPlazaY - 1.0, zMid, 2.6, Math.max(0.2, sy - (localPlazaY - 1.0)), mgStepD + 0.05)
+    stone.use(DRESSED, 0xd8cbb2).box(0, sy - 0.07, zMid, 2.44, 0.1, mgStepD + 0.06)
+    for (const edge of [-1.26, 1.26]) {
+      stone.use(ASHLAR, 0xcab99c).box(edge, localPlazaY - 1.0, zMid, 0.32, sy + 1.05 - (localPlazaY - 1.0), mgStepD + 0.05)
+      stone.use(DRESSED, PALE).box(edge, sy + 1.05, zMid, 0.42, 0.14, mgStepD + 0.07)
+    }
+  }
+  // Flush dressed Kotel Plaza entry apron welcoming walkers onto the Mughrabi Ramp steps.
+  stone.use(DRESSED, 0xd8cbb2).box(0, localPlazaY - 0.06, mgStairEndZ - 1.5, 4.2, 0.12, 3.2)
   // Robinson's Arch: coursed ASHLAR voussoir blocks projecting near the southwest corner with mortar joints.
   const [rx, rz] = along(1885)
   stone.orient(rx, rz, yaw)
@@ -1099,6 +1158,7 @@ function westernWall(stone: Masonry) {
   stone.use(DRESSED, 0xdccba6).box(0, -7.3, -0.42, 7.4, 1.6, 0.84)
   stone.use(DRESSED, PALE).box(0, -5.7, -0.48, 7.7, 0.28, 0.96)
   // All 5 Northern Western Wall gate portals (Ablution, Cotton Merchants', Iron, Inspector's, Ghawanima) along bend -> nw, visible from BOTH west & east faces.
+  const sinUp = Math.sin(yawUp), cosUp = Math.cos(yawUp)
   for (const [distM, halfW, archRise] of [
     [48.0, 2.4, 3.0],   // Ablution Gate (Bab al-Mathara), directly above Warren's Gate
     [86.0, 2.8, 3.6],   // Cotton Merchants' Gate (Shaar HaKatanim)
@@ -1115,6 +1175,44 @@ function westernWall(stone: Masonry) {
     stone.use(DRESSED, PALE).arch(0, esplanade + springH, 0.35, halfW, 2.7, 0, halfW + 0.65, 10)
     stone.box(0, esplanade + totalH, 0.35, (halfW + 1.5) * 2, 0.36, 3.0)
     recessedDoor(esplanade, halfW - 0.05, springH + halfW - 0.1, -0.08, 2, true, false, true)
+    // Grounded Old City arched bridge landing & stepped viaduct descending westward (-Z) to groundAt.
+    const gateG = (lz: number) => groundAt(gx + lz * sinUp, gz + lz * cosUp)
+    const deckW = (halfW + 0.9) * 2
+    const landZ = -6.5
+    const endZ = -44.5
+    const endY = gateG(endZ) + 0.12
+    stone.use(ASHLAR, LIMESTONE).box(0, esplanade - 1.1, landZ * 0.5 - 0.25, deckW + 0.96, 1.06, Math.abs(landZ) - 0.4)
+    stone.use(DRESSED, PALE).box(0, esplanade - 0.04, landZ * 0.5 - 0.25, deckW, 0.1, Math.abs(landZ) - 0.4)
+    for (const s of [-1, 1] as const) {
+      const px = s * (halfW + 1.14)
+      stone.use(ASHLAR, 0xcab99c).box(px, esplanade, landZ * 0.5 - 0.25, 0.48, 1.05, Math.abs(landZ) - 0.4)
+      stone.use(DRESSED, PALE).box(px, esplanade + 1.05, landZ * 0.5 - 0.25, 0.62, 0.14, Math.abs(landZ) - 0.3)
+    }
+    // Grounded outer landing pier (leaving -5.6..0 clear above Warren's Gate & the Western Stone).
+    const p1G = gateG(-6.4)
+    stone.use(ASHLAR, LIMESTONE).box(0, p1G - 3.5, -6.4, deckW + 0.96, esplanade - 1.1 - (p1G - 3.5), 1.6)
+    const vSteps = 28
+    const vStepD = (landZ - endZ) / vSteps
+    const vDrop = esplanade - endY
+    for (let i = 0; i < vSteps; i++) {
+      const zMid = landZ - (i + 0.5) * vStepD
+      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2
+      const sy = esplanade - (effIdx / (vSteps - 2)) * vDrop
+      const localG = gateG(zMid)
+      const isPier = i === 6 || i === 13 || i === 20
+      const soffit = isPier || sy - 1.75 <= localG + 1.5 ? localG - 3.2 : sy - 1.65
+      stone.use(ASHLAR, LIMESTONE).box(0, soffit, zMid, deckW, Math.max(0.25, sy - 0.06 - soffit), vStepD + 0.06)
+      stone.use(DRESSED, PALE).box(0, sy - 0.06, zMid, deckW - 0.06, 0.1, vStepD + 0.06)
+      for (const s of [-1, 1] as const) {
+        const px = s * (halfW + 1.14)
+        stone.use(ASHLAR, 0xcab99c).box(px, soffit, zMid, 0.48, Math.max(0.3, sy + 1.05 - soffit), vStepD + 0.06)
+        stone.use(DRESSED, PALE).box(px, sy + 1.05, zMid, 0.62, 0.14, vStepD + 0.08)
+      }
+    }
+    const apronG = gateG(endZ - 1.8)
+    const apronY = Math.min(endY, apronG + 0.12)
+    stone.use(ASHLAR, LIMESTONE).box(0, apronG - 3.0, endZ - 1.8, deckW + 1.1, Math.max(0.3, apronY - 0.05 - (apronG - 3.0)), 3.6)
+    stone.use(DRESSED, PALE).box(0, apronY - 0.05, endZ - 1.8, deckW + 0.7, 0.1, 3.5)
   }
   // Jewish Quarter western entrance stairs descending into the west edge of the Kotel Prayer Plaza (with stepped cheek parapets).
   const jqWestTop = prayerCourt[0]!

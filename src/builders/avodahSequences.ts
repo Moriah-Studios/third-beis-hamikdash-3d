@@ -71,6 +71,7 @@ export interface AvodahSequenceController {
 }
 
 const AVODAH_LOD_SCALE: Record<QualityPreset, number> = {
+  ultra_low: 0.55,
   low: 0.72,
   medium: 1.0,
   high: 1.85,
@@ -2770,27 +2771,31 @@ interface Scene {
   free: () => void;
 }
 
-/** The men of an earlier model who make way for the cast of a stage: those on the ramp, the Ketores Kohen Gadol, blessing stations, and one among the men with the bowls. */
+/** The men of an earlier model who make way for the cast of a stage: those on the ramp, the Ketores Kohen Gadol, blessing stations, and one among the men with the bowls. Before the Heichal doors open and after lockup (Middos 1:1–2; Tamid 1:1–4, 3:6), the Sanctuary is empty. */
 const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
-  daily_terumas_hadeshen: ['ramp-'],
-  daily_maarachah_kiyor: ['ramp-'],
+  daily_night_watch: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'blessing--1', 'blessing-1', 'wash-east', 'wash-south', 'ramp-', 'north-', 'wood', 'embers', 'service-', 'court-', 'vessels-', 'silver-', 'music-'],
+  daily_terumas_hadeshen: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'ramp-'],
+  daily_maarachah_kiyor: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'ramp-'],
   daily_menorah_dishun: ['gadol', 'kohen_gadol_'],
   daily_morning_ketores_eivarim: ['gadol', 'kohen_gadol_', 'ramp-'],
   daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
   daily_afternoon_tamid_menorah: ['ramp-'],
-  daily_evening_neilah: ['ramp-'],
+  daily_evening_neilah: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'ramp-'],
   daily_midday_korbanos: ['north-1'],
   first_viduy: ['blessing--1', 'blessing-1'],
   azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol', 'kohen_gadol_'],
 } satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'azazel' | 'first_viduy', readonly string[]>>;
-/** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations; Korbanos stages clear conflicting static Kohanim. */
+/** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); locked-Heichal stages hide lights, bread, and gadol (Middos 1:1–2; Tamid 1:1–4, 3:6); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations; Korbanos stages clear conflicting static Kohanim. */
 const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
-  daily_terumas_hadeshen: ['ramp-'],
+  daily_night_watch: ['lights', 'bread', 'gadol', 'blessing--1', 'blessing-1', 'wash-east', 'wash-south', 'ramp-', 'north-', 'wood', 'embers', 'service-', 'court-', 'vessels-', 'silver-', 'music-'],
+  daily_terumas_hadeshen: ['lights', 'bread', 'gadol', 'ramp-'],
+  daily_maarachah_kiyor: ['lights', 'bread', 'gadol'],
   daily_menorah_dishun: ['gadol'],
   daily_morning_ketores_eivarim: ['gadol'],
   daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
+  daily_evening_neilah: ['lights', 'bread', 'gadol'],
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol'],
 } satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind, readonly string[]>>;
@@ -3212,9 +3217,10 @@ export function buildAvodahSequences(
     const root = new THREE.Group();
     root.name = `Avodah sequences: ${era}`;
     const cast = new Map<string, BuiltKohanim>();
-    const figureFor = (state: SequenceSceneState): BuiltKohanim => {
+    const figureFor = (state: SequenceSceneState): BuiltKohanim | null => {
       const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
       const stage = stageOf(state, era);
+      if (garments === 'bigdei_zahav' && spot === 'default_heichal' && MAKE_WAY[stage]?.some((prefix) => prefix === 'gadol' || prefix === 'kohen_gadol_')) return null;
       const own = stationFor(stage, spot, era);
       const key = `${garments}_${own ? stage : spot}`;
       let figure = cast.get(key);
@@ -3481,7 +3487,10 @@ export function buildAvodahSequences(
       if (model) following.push({ hem, model });
     });
     const inThird = scene === third;
-    body.visible = !shown || !inThird;
+    const gadolCleared = inThird && clearing.some((prefix) => main.name.startsWith(prefix));
+    const mainAllowed = main.userData.avodahActive !== false && !main.userData.storyHidden && !main.userData.festivalHidden;
+    body.userData.hiddenBySequence = inThird && (Boolean(shown) || gadolCleared);
+    body.visible = !inThird || (!body.userData.hiddenBySequence && mainAllowed);
     if (shown) {
       shown.group.visible = true;
       if (inThird && spot === 'default_heichal' && !shown.group.position.equals(main.position)) {

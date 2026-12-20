@@ -435,6 +435,55 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   // Supporting arched undercroft wall & low stone parapet along the inner stair edge
   addBox(stairsGroup, vaultStone, -126.8, -118.2, -16.0, -14.8, -4.08, -3.86, LIMESTONE_TILE);
 
+  // Eastern winding branch toward Lishkas Dir HaEitzim (NE corner of Ezras Nashim), reconciling the
+  // two Chazal traditions on where King Yoshiyahu concealed the Aron HaBris: Yoma 53b (beneath the Devir)
+  // vs. Shekalim 6:1–2 / Yoma 54a (beneath Lishkas Dir HaEitzim). Positioned north of the cutaway camera ray.
+  {
+    const branch = new THREE.Group();
+    branch.name = 'matmoniyos-dir-haeitzim-branch';
+    chamber.add(branch);
+    const [bx0, bx1, bz0, bz1] = [-115.2, -109.2, -5.6, -2.6];
+    const [byFloor, bySpring, byCrown] = [-16.0, -12.8, -11.4];
+    // Stepped ascending floor leading east toward Dir HaEitzim (5 stone treads).
+    for (let i = 0; i < 5; i++) {
+      const sx0 = bx0 + i * 1.15;
+      const sx1 = sx0 + 1.17;
+      const sy = byFloor + (i + 1) * 0.36;
+      addBox(branch, vaultStone, sx0, sx1, byFloor - 0.12, sy, bz0, bz1, LIMESTONE_TILE);
+      addBox(branch, daisMarble, sx0 - 0.02, sx1 + 0.02, sy - 0.08, sy + 0.01, bz0, bz1, MARBLE_TILE);
+    }
+    // Flanking stone walls, arched threshold jambs & east cutaway frame
+    addBox(branch, vaultStone, bx0, bx1, byFloor - 0.12, byCrown + 0.45, bz0 - 0.45, bz0, LIMESTONE_TILE);
+    addBox(branch, vaultStone, bx0, bx1, byFloor - 0.12, byCrown + 0.45, bz1, bz1 + 0.45, LIMESTONE_TILE);
+    for (const sz of [bz0, bz1 - 0.32]) {
+      addBox(branch, daisMarble, bx0 - 0.18, bx0 + 0.35, byFloor, bySpring, sz, sz + 0.32, MARBLE_TILE);
+    }
+    // Barrel vault ceiling along X axis
+    const halfZ = (bz1 - bz0) / 2;
+    const rise = byCrown - bySpring;
+    const shell = new THREE.Shape();
+    shell.moveTo(-(halfZ + 0.45), 0);
+    shell.lineTo(-(halfZ + 0.45), rise + 0.45);
+    shell.lineTo(halfZ + 0.45, rise + 0.45);
+    shell.lineTo(halfZ + 0.45, 0);
+    shell.lineTo(halfZ, 0);
+    for (let i = 0; i <= 12; i++) {
+      const ang = (i / 12) * Math.PI;
+      shell.lineTo(Math.cos(ang) * halfZ, Math.sin(ang) * rise);
+    }
+    shell.closePath();
+    const bVaultRaw = new THREE.ExtrudeGeometry(shell, { depth: bx1 - bx0, bevelEnabled: false, curveSegments: 12 });
+    bVaultRaw.rotateY(Math.PI / 2);
+    bVaultRaw.translate(bx0, bySpring, (bz0 + bz1) / 2);
+    const bVaultGeo = applyBoxUV(bVaultRaw, LIMESTONE_TILE);
+    bVaultRaw.dispose();
+    addMesh(branch, bVaultGeo, vaultStone);
+    // Warm amber cutaway arch lintel glow marking the eastern Dir HaEitzim branch (zero PointLights!)
+    const branchGlow = new THREE.CircleGeometry(1.15, 20);
+    branchGlow.rotateY(-Math.PI / 2);
+    addMesh(branch, branchGlow, glowHaloMat, bx1 - 0.25, byFloor + 2.4, (bz0 + bz1) / 2);
+  }
+
   // ---------------------------------------------------------------------------
   // 3. TRANSLUCENT VERTICAL GOLDEN ALIGNMENT SHAFT (y = -3.25 .. +9.0 at [-124, 0])
   // Directly beneath Even HaShtiyah!

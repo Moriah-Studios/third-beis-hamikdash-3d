@@ -92,6 +92,7 @@ const NO_SHADOW_SECTIONS: ReadonlySet<string> = new Set([
   'Bazichei Levonah',
   'Shofar',
   'Magrefah',
+  'Shitin Vault',
   'Lishkas HaKeilim',
 ]);
 
@@ -2578,6 +2579,59 @@ function exteriorAltar(w: Workshop) {
   box(base, marble, [tablet[0], tablet[1] + 0.02, tablet[2]], [1, 0.06, 1], 0.016);
   ring(base, dark, [tablet[0], tablet[1] + 0.07, tablet[2]], 0.15, 0.023);
   box(base, dark, [tablet[0] - 0.15, tablet[1] + 0.065, tablet[2]], [0.07, 0.07, 0.11], 0.014);
+  // Deep subterranean Shitin libation cavity directly beneath the SW altar corner & marble ring-slab (Middos 3:3, Sukkah 49a).
+  // Built in local altar coordinates (Azarah floor y = 4.0) so Bayis Sheni's exhibit shift seats it right beneath its Yesod too.
+  {
+    const vault = section('Shitin Vault', 'shitin_vault');
+    const stone = finish(0x6d5f4e, 0.9);
+    const wineSheen = finish(0x3a1119, 0.16);
+    const [vx0, vx1, vz0, vz1] = [-18.2, -13.2, 13.2, 18.0];
+    const [vyFloor, vySpring, vyCrown] = [-1.8, 1.6, 3.5];
+    const vcX = mid(vx0, vx1);
+    const vcZ = mid(vz0, vz1);
+    const halfX = (vx1 - vx0) / 2;
+    const rise = vyCrown - vySpring;
+    const shell = new THREE.Shape();
+    shell.moveTo(-(halfX + 0.45), 0);
+    shell.lineTo(-(halfX + 0.45), rise + 0.45);
+    shell.lineTo(halfX + 0.45, rise + 0.45);
+    shell.lineTo(halfX + 0.45, 0);
+    shell.lineTo(halfX, 0);
+    for (let i = 0; i <= 14; i++) {
+      const ang = (i / 14) * Math.PI;
+      shell.lineTo(Math.cos(ang) * halfX, Math.sin(ang) * rise);
+    }
+    shell.closePath();
+    const vaultGeo = new THREE.ExtrudeGeometry(shell, { depth: vz1 - vz0, bevelEnabled: false, curveSegments: 14 });
+    vaultGeo.translate(vcX, vySpring, vz0);
+    mesh(vault, stone, mapped(vaultGeo, stone, origin));
+    // Floor slab, recessed base basin & perimeter masonry walls (FrontSide, zero dynamic PointLights).
+    box(vault, stone, [vcX, vyFloor - 0.25, vcZ], [vx1 - vx0 + 0.9, 0.5, vz1 - vz0 + 0.9]);
+    box(vault, stone, [vx0 - 0.225, mid(vyFloor, vySpring), vcZ], [0.45, vySpring - vyFloor, vz1 - vz0 + 0.9]);
+    box(vault, stone, [vx1 + 0.225, mid(vyFloor, vySpring), vcZ], [0.45, vySpring - vyFloor, vz1 - vz0 + 0.9]);
+    box(vault, stone, [vcX, mid(vyFloor, vyCrown), vz0 - 0.225], [vx1 - vx0 + 0.9, vyCrown - vyFloor, 0.45]);
+    box(vault, stone, [vcX, mid(vyFloor, vyCrown), vz1 + 0.225], [vx1 - vx0 + 0.9, vyCrown - vyFloor, 0.45]);
+    // Subtle glistening libation-wine moisture sheen pooled at the base of the stone cavity.
+    const pool = new THREE.PlaneGeometry(vx1 - vx0 - 0.5, vz1 - vz0 - 0.5).rotateX(-Math.PI / 2);
+    mesh(vault, wineSheen, mapped(pool, wineSheen, origin), [vcX, vyFloor + 0.04, vcZ]);
+    // Twin vertical libation drain shafts dropping from the SW Yesod nostrils straight into the vault ceiling.
+    for (const [sx, sy, sz] of a.shitin) {
+      rod(vault, dark, [sx, vySpring + rise - 0.15, sz], [sx, sy - 0.06, sz], 0.125, 0.125, 12);
+    }
+    // 1×1 amah vertical access shaft descending beneath the marble ring-slab with recessed stone foothold niches.
+    const [tx, ty, tz] = tablet;
+    const shaftBot = vySpring + rise * 0.45;
+    for (const s of [-1, 1]) {
+      box(vault, stone, [tx + s * 0.52, mid(shaftBot, ty - 0.04), tz], [0.16, ty - 0.04 - shaftBot, 1.2]);
+      box(vault, stone, [tx, mid(shaftBot, ty - 0.04), tz + s * 0.52], [1.2, ty - 0.04 - shaftBot, 0.16]);
+    }
+    for (let i = 0; i < 4; i++) {
+      const fy = shaftBot + 0.35 + i * 0.42;
+      box(vault, marble, [tx - 0.36, fy, tz], [0.14, 0.08, 0.38]);
+    }
+    // Short southern carved outflow stub pointing toward the Azarah Amah tributary.
+    rod(vault, dark, [-16.1, vyFloor + 0.42, vz1 - 0.1], [-16.1, vyFloor + 0.28, vz1 + 1.4], 0.26, 0.26, 10);
+  }
   const block = new THREE.ExtrudeGeometry(drain, { depth: sw.y[1] - sw.y[0], bevelEnabled: false });
   block.rotateX(-Math.PI / 2).translate(0, sw.y[0], 0);
   mesh(base, lime, mapped(block, lime, origin));

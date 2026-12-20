@@ -6232,6 +6232,7 @@ interface StationCast extends BuiltKohanim {
 }
 
 const KOHANIM_LOD_SCALE: Record<QualityPreset, number> = {
+  ultra_low: 0.6,
   low: 0.75,
   medium: 1.0,
   high: 1.65,
@@ -6651,7 +6652,14 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
         figure.userData.avodahActive = active;
         figure.visible = active && !figure.userData.festivalHidden && !figure.userData.storyHidden;
         if (!active) dormant.add(figure.name);
+        if (figure.name === 'gadol') {
+          const gadolBody = figure.children.find((o) => o.name === 'body');
+          if (gadolBody && !gadolBody.userData.hiddenBySequence) {
+            gadolBody.visible = figure.visible;
+          }
+        }
       }
+      syncContactShadows();
       rebuildDistantBatch();
     },
     hydrateStations(names, targetTier = HERO.tier) {

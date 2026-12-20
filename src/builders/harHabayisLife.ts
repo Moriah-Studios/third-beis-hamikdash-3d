@@ -3413,6 +3413,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let stage = getStage(era, night, holyDay, ezrasNashim).stage;
 
   const NEAR_PX_BY_QUALITY: Record<QualityPreset, number> = {
+    ultra_low: 40,
     low: 30,
     medium: 24,
     high: 12,

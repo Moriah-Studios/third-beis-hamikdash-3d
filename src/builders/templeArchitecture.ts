@@ -2880,6 +2880,38 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
     }
     for (const { x, y: h, z } of DUCHAN.steps) step(kit, 'shish', x[0], x[1], h[0], h[1], [[z[0], z[1]]]);
   });
+
+  // Kipin al Gabei Kipin — staggered double-tier arches over hollow voids beneath the Azarah floor (Parah 3:3, Zevachim 88a, Rambam BHB 5:1).
+  // Kept strictly below the y = 4.0 court slab (y ∈ [-10.0, 2.8]) so zero z-fighting or above-ground occlusion occurs.
+  kit.about('kipin_undercroft', () => {
+    const [kx0, kx1, kz0, kz1] = [-46, -10, 26, 38];
+    const buildStaggeredTier = (y0: number, springY: number, y1: number, centers: readonly number[], halfSpan: number): void => {
+      // Base deck of tier
+      kit.box('limestone', kx0, kx1, y0 - 0.45, y0, kz0, kz1);
+      // Hollow barrel-arch spandrels along the front (south) and back (north) faces
+      const faceZ: readonly P2[] = [[kz0, kz0 + 1.4], [kz1 - 1.4, kz1]];
+      for (const zBand of faceZ) {
+        for (let i = 0; i <= centers.length; i++) {
+          const px0 = i === 0 ? kx0 : centers[i - 1]! + halfSpan;
+          const px1 = i === centers.length ? kx1 : centers[i]! - halfSpan;
+          if (px1 > px0 + 0.05) kit.box('limestone', px0, px1, y0, springY, zBand[0], zBand[1]);
+        }
+        for (const c of centers) {
+          kit.archivolt('shish', 'x', c, springY, halfSpan, 0.55, zBand);
+        }
+      }
+      // Solid interior cross-piers between bays and vault cap between tiers
+      for (let i = 1; i < centers.length; i++) {
+        const px0 = centers[i - 1]! + halfSpan;
+        const px1 = centers[i]! - halfSpan;
+        if (px1 > px0 + 0.05) kit.box('limestone', px0, px1, y0, springY, kz0 + 1.4, kz1 - 1.4);
+      }
+      kit.box('limestone', kx0, kx1, y1 - 0.6, y1, kz0, kz1);
+    };
+    // Lower tier: 4 arches; Upper tier: 3 staggered arches shifted half a bay so upper piers rest over lower arch crowns.
+    buildStaggeredTier(-10.0, -7.6, -3.8, [-41.5, -32.5, -23.5, -14.5], 2.8);
+    buildStaggeredTier(-3.8, -1.2, 2.8, [-37.0, -28.0, -19.0], 2.8);
+  });
 }
 
 // ---------------------------------------------------------------------------

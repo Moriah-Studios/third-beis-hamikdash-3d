@@ -59,6 +59,7 @@ export interface FestivalStagingController {
 }
 
 const FESTIVAL_LOD_SCALE: Record<QualityPreset, number> = {
+  ultra_low: 0.55,
   low: 0.72,
   medium: 1.0,
   high: 1.85,

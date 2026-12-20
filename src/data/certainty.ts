@@ -1,4 +1,4 @@
-import type { Lang } from './i18n'
+import type { BaseLang } from './i18n'
 
 export type CertaintyLevel = 'explicit' | 'derived' | 'locked' | 'reconstruction'
 
@@ -8,7 +8,7 @@ export interface CertaintyInfo {
   he: { label: string; reason: string }
 }
 
-export const CERTAINTY_META: Record<CertaintyLevel, Record<Lang, {
+export const CERTAINTY_META: Record<CertaintyLevel, Record<BaseLang, {
   label: string
   description: string
 }> & { color: string }> = {
@@ -329,6 +329,18 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
   moked_mikveh_tunnel: badge('reconstruction',
     'Middos and Tamid describe the passage, lamps, bath and hearth. Stair flights, depths and vault dimensions are reconstructed.',
     'במידות ובתמיד מתואר סדר המסילה, הנרות, בית הטבילה והמדורה. מהלכי המדרגות, העומק ומידות הקמרון משוחזרים.'),
+  shitin_vault: badge('reconstruction',
+    'Middos and Sukkah attest the nostril drains, 1 × 1 amah ring-slab and deep Shitin cavity. Vault dimensions and shaft niches are reconstructed.',
+    'במידות ובסוכה מפורשים הנקבים, טבלת השיש וחלל השיתין העמוק. מידות הקמרון ושקעי המדרך משוחזרים.'),
+  kipin_undercroft: badge('reconstruction',
+    'Parah, Zevachim and Rambam establish staggered arches over arches beneath the courts. Bay spacing and under-floor depth are reconstructed.',
+    'בפרה, בזבחים וברמב״ם מפורש מבנה כיפין על גבי כיפין תחת העזרות. מרווחי הקשתות ועומק המפלס משוחזרים.'),
+  bor_hagolah_cisterns: badge('reconstruction',
+    'Middos, Eruvin and Yoma attest Bor HaGolah, its mounted wheel and the Ein Eitam aqueduct supply. Subterranean vault dimensions are reconstructed.',
+    'במידות, בעירובין וביומא מפורשים בור הגולה, הגלגל הקבוע והספקת המים מעין עיטם. מידות הבורות המקומרים משוחזרות.'),
+  moked_tadi_tunnel: badge('reconstruction',
+    'Middos and Tamid record the Beis HaKisei custom, the lit Mesibah and exiting by northern Sha’ar Tadi. Tunnel alignment and length are reconstructed.',
+    'במידות ובתמיד מתוארים נוהל בית הכיסא, המסיבה המאירה והיציאה דרך שער טדי. תוואי המנהרה ואורכה משוחזרים.'),
   leviim_instrument_vaults: badge('reconstruction',
     'Middos places the Levites’ instrument chambers beneath Ezras Yisrael opening into Ezras Nashim. Vault interiors and doorway counts are reconstructed.',
     'במידות מפורש שלשכות הלוויים פתוחות תחת עזרת ישראל לעזרת נשים. פנים הקמרונות ומספר הפתחים משוחזרים.'),
