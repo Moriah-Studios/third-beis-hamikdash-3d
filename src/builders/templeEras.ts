@@ -3591,6 +3591,85 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
 }
 
 /**
+ * Closed elliptical spun-gold cuff band with top/bottom rolled bead lips and a gently domed outer belly.
+ * Uses analytic welded normals across `a = 0 / 2π` so there are zero flat vertical stripes or seam creases.
+ */
+function rolledEllipticalCuff(xHalf: number, zHalf: number, halfH: number, thick: number, beadR: number, radialSegments = 48): THREE.BufferGeometry {
+  const midR = -thick * 0.5;
+  const rIn = midR - beadR;
+  const belly = thick * 0.25;
+  const joinAngle = 0.42;
+  const joinY = halfH - beadR * Math.sin(joinAngle);
+  const prof: [number, number][] = [];
+  for (let s = 0; s <= 7; s++) {
+    const t = Math.PI + (Math.PI + joinAngle) * (s / 7);
+    prof.push([midR + Math.cos(t) * beadR, -halfH + Math.sin(t) * beadR]);
+  }
+  for (let s = 1; s < 8; s++) {
+    const u = s / 8;
+    prof.push([Math.sin(u * Math.PI) * belly, -joinY + u * 2 * joinY]);
+  }
+  for (let s = 0; s <= 7; s++) {
+    const t = -joinAngle + (Math.PI + joinAngle) * (s / 7);
+    prof.push([midR + Math.cos(t) * beadR, halfH + Math.sin(t) * beadR]);
+  }
+  for (let s = 1; s < 4; s++) prof.push([rIn, halfH - (s / 4) * 2 * halfH]);
+
+  const profCount = prof.length;
+  const profNorm: [number, number][] = prof.map((_, j) => {
+    const prev = prof[(j - 1 + profCount) % profCount]!;
+    const next = prof[(j + 1) % profCount]!;
+    const dr = next[0] - prev[0];
+    const dy = next[1] - prev[1];
+    const len = Math.hypot(dy, -dr) || 1;
+    return [dy / len, -dr / len];
+  });
+
+  const stride = radialSegments + 1;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j <= profCount; j++) {
+    const pj = j === profCount ? 0 : j;
+    const [rOff, py] = prof[pj]!;
+    const [nr, ny] = profNorm[pj]!;
+    const rx = xHalf + rOff;
+    const rz = zHalf + rOff;
+    const v = j / profCount;
+    for (let i = 0; i <= radialSegments; i++) {
+      const a = i === radialSegments ? 0 : (i / radialSegments) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      positions.push(ca * rx, py, sa * rz);
+      const hx = ca / rx;
+      const hz = sa / rz;
+      const hlen = Math.hypot(hx, hz) || 1;
+      const nx = nr * (hx / hlen);
+      const nz = nr * (hz / hlen);
+      const nlen = Math.hypot(nx, ny, nz) || 1;
+      normals.push(nx / nlen, ny / nlen, nz / nlen);
+      uvs.push(i / radialSegments, v);
+    }
+  }
+  for (let j = 0; j < profCount; j++) {
+    for (let i = 0; i < radialSegments; i++) {
+      const p00 = j * stride + i;
+      const p10 = p00 + 1;
+      const p01 = p00 + stride;
+      const p11 = p01 + 1;
+      indices.push(p00, p01, p10, p10, p01, p11);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/**
  * Opposite-end folded Paroches (Mishnah Yoma 5:1, Amah Traksin).
  * Spans solidly from the fixed wall (`-open * half`) past the center (`z = 0`), then folds back at its
  * free end (`open = +1` south, `-1` north) with a golden clasp ring and pin, along the edge of `parochesEdgeAt`.
@@ -3621,6 +3700,9 @@ function foldedDrape(
       const y = lerp(y0, y1, v);
       const end = edge(y);
       const gather = (half - end) / half;
+      // Naturally cinch pleats inside the spun-gold tie-back cuff so no fold ridge pokes through the band.
+      const claspDy = (y - clasp) / 1.05;
+      const pinch = 1 - 0.62 * Math.exp(-(claspDy * claspDy));
       for (let i = 0; i <= nu; i++) {
         const u = i / nu; // 0 at fixed wall (-open * half), 1 at free folded edge
         const pleat = 0.08 + gather * depth * (0.25 + 0.75 * u);
@@ -3628,7 +3710,7 @@ function foldedDrape(
         const fold = Math.sin(turn) + 0.22 * Math.sin(u * TAU * 31 + v * 4.5);
         const roll = gather * 0.16 * smoothstep(u, 0.92, 1);
         position.push(
-          x + out * (fold * pleat * 0.55 + roll),
+          x + out * ((fold * pleat * 0.55 + roll) * pinch),
           y,
           open * lerp(-half, end, u ** (1 - 0.1 * gather)),
         );
@@ -3666,7 +3748,7 @@ function foldedDrape(
   tagSource(lod, w.kit.source);
   w.solids.add(lod);
 
-  // Gold tie-back cuff hugging the folded free edge with rolled bead rims and a front boss, plus rod and hanging rings.
+  // Single smooth closed elliptical rolled-rim band (curved outer belly + top/bottom bead lips) with analytic welded seam normals.
   const k = w.kit;
   const zInner = edge(clasp) - 0.50;
   const zOuter = edge(clasp) + 0.08;
@@ -3676,19 +3758,7 @@ function foldedDrape(
   const xMax = 0.16;
   const cx = x + out * ((xMin + xMax) / 2);
   const xHalf = (xMax - xMin) / 2;
-  const cuffShape = new THREE.Shape().absellipse(0, 0, xHalf, zHalf, 0, Math.PI * 2, false, 0);
-  cuffShape.holes.push(new THREE.Path().absellipse(0, 0, xHalf - 0.055, zHalf - 0.055, 0, Math.PI * 2, true, 0));
-  k.add(w.m.gold, new THREE.ExtrudeGeometry(cuffShape, { depth: 0.30, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).translate(cx, clasp + 0.15, claspZ), false);
-  const rimCurve = new THREE.CatmullRomCurve3(
-    Array.from({ length: 24 }, (_, i) => {
-      const a = (i / 24) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(a) * (xHalf - 0.025), 0, Math.sin(a) * (zHalf - 0.025));
-    }),
-    true,
-  );
-  for (const dy of [-0.15, 0.15]) {
-    k.add(w.m.gold, new THREE.TubeGeometry(rimCurve, 24, 0.032, 8, true).translate(cx, clasp + dy, claspZ), false);
-  }
+  k.add(w.m.gold, rolledEllipticalCuff(xHalf, zHalf, 0.15, 0.055, 0.032).translate(cx, clasp, claspZ), false);
   k.add(w.m.gold, new THREE.SphereGeometry(0.12, 14, 10).scale(0.5, 1, 1).translate(x + out * (xMax + 0.02), clasp, claspZ), false);
   k.rod(w.m.gold, [x, y1 + 0.22, -half - 0.1], [x, y1 + 0.22, half + 0.1], 0.12, 12);
   for (let i = 0; i < 18; i++) {
@@ -3963,8 +4033,9 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
     ashMound(w, [ax + 4.9, 0.04, az - 1.6], 0.42);
   });
   w.person('watch-fire', [ax - 1.95, surface, az + 0.9], EAST);
-  w.person('ramp-0', [ax - 0.15, rampAt(6.4), az + 6.4], NORTH);
-  w.person('ramp-1', [ax + 0.2, rampAt(9.6), az + 9.6], NORTH);
+  // Lift Kohanim +0.24 amos so forward toes (~0.67 amos uphill on the 1:3 earthen slope) sit cleanly atop the tread.
+  w.person('ramp-0', [ax - 0.15, rampAt(6.4) + 0.24, az + 6.4], NORTH);
+  w.person('ramp-1', [ax + 0.2, rampAt(9.6) + 0.24, az + 9.6], NORTH);
   w.person('service-1', [ax + 3.6, 0.04, az - 5.4], NORTH);
   w.person('embers', [ax + 6.9, 0.04, az - 1.6], WEST);
   function rampAt(z: number): number { return 3 * (1 - (z - 2.5) / 9); }
@@ -7793,8 +7864,9 @@ function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0
   }
   const jut = (a: number, b: number, lo: number, hi: number, d: number): void =>
     k.slab(wall, a, b, lo, hi, Math.min(face - s * 0.8, face + s * d), Math.max(face - s * 0.8, face + s * d));
-  for (const d of signs) jut(c + d * 2.35 - 0.35, c + d * 2.35 + 0.35, y0, y0 + high, 0.22);
-  jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);
+  const jambHigh = Math.min(high, tall);
+  for (const d of signs) jut(c + d * 2.35 - 0.35, c + d * 2.35 + 0.35, y0, y0 + jambHigh, 0.22);
+  if (top !== 'cutaway') jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);
   if (top === 'roof') k.slab(m.cedar, x0 - 0.3, x1 + 0.3, y0 + h, y0 + h + 0.8, z0 - 0.3, z1 + 0.3);
 }
 
@@ -8432,8 +8504,9 @@ function herodianPlatformAndWalls(w: Workshop): void {
   let su = 0;
   for (const h of southHoles) {
     if (h.a > su) sf.box(m.limestone, su, h.a, foundation, -0.04, -1.6, 0);
-    sf.box(m.limestone, h.a, h.b, foundation, h.y0, -1.6, 0);
-    sf.box(m.limestone, h.a, h.b, h.y1, -0.04, -1.6, 0);
+    // 0.02-amah overlap at jamb/lintel joints eliminates hairline vertical seams on the retaining wall.
+    sf.box(m.limestone, h.a - 0.02, h.b + 0.02, foundation, h.y0, -1.6, 0);
+    sf.box(m.limestone, h.a - 0.02, h.b + 0.02, h.y1, -0.04, -1.6, 0);
     su = h.b;
   }
   if (su < southLen) sf.box(m.limestone, su, southLen, foundation, -0.04, -1.6, 0);
@@ -8621,10 +8694,11 @@ function herodianChuldahGates(w: Workshop): void {
     }));
 
     // Recessed Herodian portal facade projecting cleanly from the Southern Retaining Wall
-    f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 12);
+    f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 20);
     for (const bay of bays) {
-      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.15), 1.23, 1.75, 12);
-      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.55) - 0.55, bay.c + s * (bay.r + 0.55) + 0.55, 0, bay.spring, 1.23, 1.75);
+      // Keep outer radius at bay.r + 1.04 (2 * 5.623 = 11.246 < bayPitch = 11.250), flush piers, and 0.005-amah front clearance.
+      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.355, 1.8, 20);
+      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.52) - 0.52, bay.c + s * (bay.r + 0.52) + 0.52, 0, bay.spring, 1.355, 1.8);
     }
     // Flush stone threshold floor bridging Southern Steps landing cleanly through the portal bays into the tunnel
     f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 2.0);
@@ -11152,11 +11226,11 @@ function buildSheni(store: Store): BuiltEra {
         k.rod(m.clay, [wx + s * 0.34, level + 1.10, wz], [wx + s * 0.32, level + 0.78, wz], 0.036, 6);
       }
     }
-    // Beis HaNitzotz, raised watch ledge overlooking the court.
+    // Beis HaNitzotz, raised watch ledge flanking west of the doorway (clear of the guard at x = -50, z = -64).
     const edge = -HALF + 6.8;
-    k.slab(m.limestone, -55, -49, level, level + 1.8, edge - 2, edge);
-    k.slab(m.shish, -55, -49, level + 1.8, level + 2, edge - 2, edge);
-    for (let i = 0; i < 4; i++) k.slab(m.shish, -49 + i * 0.7, -48.3 + i * 0.7, level, level + 1.6 - i * 0.4, edge - 2, edge);
+    k.slab(m.limestone, -55.2, -52.0, level, level + 1.8, edge - 2, edge);
+    k.slab(m.shish, -55.2, -52.0, level + 1.8, level + 2, edge - 2, edge);
+    for (let i = 0; i < 4; i++) k.slab(m.shish, -55.2, -52.0, level, level + 1.6 - i * 0.4, edge - 2.7 - i * 0.7, edge - 2.0 - i * 0.7);
   });
 
   // --- Six chambers in the eastern Azarah, by the Mishnah as it stands and by the Rambam ----------

@@ -415,6 +415,85 @@ function ritzpahOnColumns(kit: Kit): void {
 // ---------------------------------------------------------------------------
 
 /**
+ * Closed elliptical spun-gold cuff band with top/bottom rolled bead lips and a gently domed outer belly.
+ * Uses analytic welded normals across `a = 0 / 2π` so there are zero flat vertical stripes or seam creases.
+ */
+function rolledEllipticalCuff(xHalf: number, zHalf: number, halfH: number, thick: number, beadR: number, radialSegments = 48): THREE.BufferGeometry {
+  const midR = -thick * 0.5;
+  const rIn = midR - beadR;
+  const belly = thick * 0.25;
+  const joinAngle = 0.42;
+  const joinY = halfH - beadR * Math.sin(joinAngle);
+  const prof: [number, number][] = [];
+  for (let s = 0; s <= 7; s++) {
+    const t = Math.PI + (Math.PI + joinAngle) * (s / 7);
+    prof.push([midR + Math.cos(t) * beadR, -halfH + Math.sin(t) * beadR]);
+  }
+  for (let s = 1; s < 8; s++) {
+    const u = s / 8;
+    prof.push([Math.sin(u * Math.PI) * belly, -joinY + u * 2 * joinY]);
+  }
+  for (let s = 0; s <= 7; s++) {
+    const t = -joinAngle + (Math.PI + joinAngle) * (s / 7);
+    prof.push([midR + Math.cos(t) * beadR, halfH + Math.sin(t) * beadR]);
+  }
+  for (let s = 1; s < 4; s++) prof.push([rIn, halfH - (s / 4) * 2 * halfH]);
+
+  const profCount = prof.length;
+  const profNorm: [number, number][] = prof.map((_, j) => {
+    const prev = prof[(j - 1 + profCount) % profCount]!;
+    const next = prof[(j + 1) % profCount]!;
+    const dr = next[0] - prev[0];
+    const dy = next[1] - prev[1];
+    const len = Math.hypot(dy, -dr) || 1;
+    return [dy / len, -dr / len];
+  });
+
+  const stride = radialSegments + 1;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j <= profCount; j++) {
+    const pj = j === profCount ? 0 : j;
+    const [rOff, py] = prof[pj]!;
+    const [nr, ny] = profNorm[pj]!;
+    const rx = xHalf + rOff;
+    const rz = zHalf + rOff;
+    const v = j / profCount;
+    for (let i = 0; i <= radialSegments; i++) {
+      const a = i === radialSegments ? 0 : (i / radialSegments) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      positions.push(ca * rx, py, sa * rz);
+      const hx = ca / rx;
+      const hz = sa / rz;
+      const hlen = Math.hypot(hx, hz) || 1;
+      const nx = nr * (hx / hlen);
+      const nz = nr * (hz / hlen);
+      const nlen = Math.hypot(nx, ny, nz) || 1;
+      normals.push(nx / nlen, ny / nlen, nz / nlen);
+      uvs.push(i / radialSegments, v);
+    }
+  }
+  for (let j = 0; j < profCount; j++) {
+    for (let i = 0; i < radialSegments; i++) {
+      const p00 = j * stride + i;
+      const p10 = p00 + 1;
+      const p01 = p00 + stride;
+      const p11 = p01 + 1;
+      indices.push(p00, p01, p10, p10, p01, p11);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/**
  * The curtain hangs on the full width of its rod. At its free end, on the side `open` (+1 = south), it is
  * folded back and held by a golden clasp, so that half of the doorway stays clear. It faces `out` (+1 = east).
  */
@@ -432,6 +511,9 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
       const y = lerp(bottom, top, v);
       const end = edge(y);
       const gather = (9.85 - end) / 9.85;
+      // Naturally cinch pleats inside the spun-gold tie-back cuff so no fold ridge pokes through the band.
+      const claspDy = (y - clasp) / 1.05;
+      const pinch = 1 - 0.62 * Math.exp(-(claspDy * claspDy));
       for (let i = 0; i <= nu; i++) {
         const u = i / nu; // 0 at the fixed end, 1 at the free end
         const depth = 0.1 + gather * 0.26 * (0.25 + 0.75 * u);
@@ -439,7 +521,7 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
         const turn = u * Math.PI * 2 * 15 + Math.sin(v * 2.7) * 0.4;
         const fold = Math.sin(turn) + 0.22 * Math.sin(u * Math.PI * 2 * 33 + v * 5);
         const roll = gather * 0.2 * smoothstep(u, 0.93, 1);
-        position.push(x + out * (fold * depth * 0.6 + roll), y, open * lerp(-9.85, end, u ** (1 - 0.12 * gather)));
+        position.push(x + out * ((fold * depth * 0.6 + roll) * pinch), y, open * lerp(-9.85, end, u ** (1 - 0.12 * gather)));
         uv.push(0.5 - (face * open * (u * 20 - 10)) / 20, v);
       }
     }
@@ -460,7 +542,7 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
     ownUV: true, coarse: ([[120, 17, 0.045], [60, 9, 0.12]] as const).map(([nu, nv, error]) => ({ geometry: cloth(nu, nv, face), error })),
   });
   const gold = (g: THREE.BufferGeometry, px: number, py: number, pz: number) => kit.add('inGold', g.translate(px, py, pz));
-  // Clasp: a sculpted gold tie-back cuff hugging the gathered free edge, with rolled bead rims and a front boss.
+  // Clasp: a single smooth closed elliptical spun-gold cuff hugging the gathered free edge, with rolled bead rims and a front boss.
   const zInner = edge(clasp) - 0.56;
   const zOuter = edge(clasp) + 0.08;
   const at = open * ((zInner + zOuter) / 2);
@@ -469,17 +551,7 @@ function foldedCurtain(kit: Kit, x: number, out: 1 | -1, open: 1 | -1): void {
   const xMax = 0.34;
   const cx = x + out * ((xMin + xMax) / 2);
   const xHalf = (xMax - xMin) / 2;
-  const cuffShape = new THREE.Shape().absellipse(0, 0, xHalf, zHalf, 0, Math.PI * 2, false, 0);
-  cuffShape.holes.push(new THREE.Path().absellipse(0, 0, xHalf - 0.065, zHalf - 0.065, 0, Math.PI * 2, true, 0));
-  gold(new THREE.ExtrudeGeometry(cuffShape, { depth: 0.34, bevelEnabled: false, curveSegments: 20 }).rotateX(Math.PI / 2).translate(0, 0.17, 0), cx, clasp, at);
-  const rimCurve = new THREE.CatmullRomCurve3(
-    Array.from({ length: 24 }, (_, i) => {
-      const a = (i / 24) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(a) * (xHalf - 0.03), 0, Math.sin(a) * (zHalf - 0.03));
-    }),
-    true,
-  );
-  for (const dy of [-0.17, 0.17]) gold(new THREE.TubeGeometry(rimCurve, 24, 0.036, 8, true), cx, clasp + dy, at);
+  gold(rolledEllipticalCuff(xHalf, zHalf, 0.17, 0.065, 0.036), cx, clasp, at);
   gold(new THREE.SphereGeometry(0.14, 16, 10).scale(0.5, 1, 1), x + out * (xMax + 0.02), clasp, at);
   // The rod with its rings, and the pillars of cedar cased in gold (Shmos 26:32).
   gold(new THREE.CylinderGeometry(0.16, 0.16, 19.9, 14).rotateX(Math.PI / 2), x, top + 0.32, 0);

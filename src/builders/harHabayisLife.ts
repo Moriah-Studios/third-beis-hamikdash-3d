@@ -2567,11 +2567,27 @@ function sanhedrin(stage: Stage, { sanhedrin: at }: Plan): void {
   });
   // Three rows, each with the number of a small court. In Bayis Sheni this is the half of the chamber that belongs to
   // the Azarah, where nobody sits but a king of the house of David, so there they stand. Yoma 25a.
-  const [apart, deep] = at.built ? [at.built === 'across' ? 0.7 : 0.78, 1.55] : [1.17, 1.65];
+  // Clear the 4-amah inner Azarah doorway so entering visitors have an unobstructed entrance axis.
+  const [apart, deep] = at.built ? [at.built === 'across' ? 0.56 : 0.78, 1.55] : [1.17, 1.65];
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 23; i++) {
       const seed = chance(row * 31 + i * 7);
-      const home = within(at, (i - 11) * apart, -4.3 - row * deep - 0.12 * seed);
+      let across: number;
+      if (at.built === 'wall') {
+        const westCount = 11;
+        const eastCount = 23 - westCount;
+        const gapHalf = 2.35;
+        const wallEdge = 8.75;
+        across = i < westCount
+          ? lerp(-wallEdge, -gapHalf, i / (westCount - 1))
+          : lerp(gapHalf, wallEdge, (i - westCount) / (eastCount - 1));
+      } else if (at.built === 'across') {
+        // In Rambam's plan `turn` is WEST so `across` runs along Z; keep clear of the south inner doorway at z = -58.5.
+        across = lerp(-7.6, 4.7, i / 22);
+      } else {
+        across = (i - 11) * apart;
+      }
+      const home = within(at, across, -4.3 - row * deep - 0.12 * seed);
       const looks = looksAt(home, speakers);
       stage.person(id, home, {
         kind: at.built ? 'robe' : 'grounded', size: at.built ? 0.85 : 0.97, arms: false, act: (t) => listen(t, seed + 0.3 * row, looks, speakers.length),

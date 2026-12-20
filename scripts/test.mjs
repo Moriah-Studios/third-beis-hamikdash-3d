@@ -3793,7 +3793,7 @@ async function checkPass40(vite) {
   assert.ok(
     curtainSlice.includes('const zOuter = edge(clasp) + 0.08;')
     && curtainSlice.includes('const zInner = edge(clasp) - 0.56;')
-    && curtainSlice.includes('const cuffShape = new THREE.Shape().absellipse(')
+    && (curtainSlice.includes('const cuffShape = new THREE.Shape().absellipse(') || curtainSlice.includes('rolledEllipticalCuff('))
     && !curtainSlice.includes('edge(clasp) - 0.42'),
     'shittahVisuals.ts foldedCurtain() must seat tie-back cuff flush at edge(clasp) + 0.08 without old - 0.42 offset'
   );
@@ -3805,7 +3805,7 @@ async function checkPass40(vite) {
   assert.ok(
     drapeSlice.includes('const zOuter = edge(clasp) + 0.08;')
     && drapeSlice.includes('const zInner = edge(clasp) - 0.50;')
-    && drapeSlice.includes('const cuffShape = new THREE.Shape().absellipse(')
+    && (drapeSlice.includes('const cuffShape = new THREE.Shape().absellipse(') || drapeSlice.includes('rolledEllipticalCuff('))
     && !drapeSlice.includes('edge(clasp) - 0.28'),
     'templeEras.ts foldedDrape() must seat tie-back cuff flush at edge(clasp) + 0.08 without old - 0.28 offset'
   );
@@ -3900,6 +3900,136 @@ async function checkPass40(vite) {
   }
   console.log('  PASS  Safari 3e8c280 guards intact');
   void vite;
+}
+
+async function checkPass41(vite) {
+  console.log('\nPass #41 Pure-Hebrew Shiur Studio RTL, SVG Classroom Arrows, Kedushah Legend, Measure BiDi, Cutaway Doorframes, Nitzotz/Gazis Clearance, Mishkan Ramp Feet, Double Gate Arch & Spun-Gold Cuffs');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Shiur Studio RTL & lessonSchema pure-Hebrew validation
+  const studioSrc = read('src/ui/shiurStudio.ts');
+  const sourceLabelMatch = studioSrc.match(/const sourceLabel = \(id: string\): string => \{([\s\S]*?)\};/);
+  assert.ok(sourceLabelMatch, 'Could not locate sourceLabel() in src/ui/shiurStudio.ts');
+  assert.ok(
+    !sourceLabelMatch[1].includes('· ${id}') && sourceLabelMatch[1].includes("lang === 'he' ? entry.titleHe : entry.titleEn"),
+    'shiurStudio.ts sourceLabel() must omit raw snake_case ID suffix'
+  );
+  assert.ok(
+    studioSrc.includes("pick(stop.title) || t('untitled')")
+    && studioSrc.includes("textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; }, { auto: true })")
+    && studioSrc.includes("dir: opts.auto ? 'auto' : opts.he ? 'rtl' : 'ltr'")
+    && studioSrc.includes('shiurIssues(draft, lang)'),
+    'shiurStudio.ts must use pick(stop.title) for <summary>, dir: auto on author, and pass lang to shiurIssues(draft, lang)'
+  );
+  const { blankShiurLesson, shiurIssues } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
+  const blankDraft = blankShiurLesson();
+  const heIssues = shiurIssues(blankDraft, 'he');
+  assert.ok(heIssues.length > 0, 'Expected validation issues for an empty Shiur draft');
+  for (const issue of heIssues) {
+    assert.ok(!/[A-Za-z]/.test(issue.message), `shiurIssues(..., 'he') must return pure Hebrew (0 Latin), got: ${issue.message}`);
+  }
+  const fullDraft = blankShiurLesson();
+  fullDraft.title.en = 'Title';
+  fullDraft.stops[0].title.en = 'Stop';
+  fullDraft.stops[0].note.en = 'Note';
+  fullDraft.stops[0].challenge = {
+    kind: 'mc', prompt: { en: '' }, explanation: { en: '' }, choices: [{ en: '' }], correctIndex: 99,
+  };
+  for (const issue of shiurIssues(fullDraft, 'he')) {
+    assert.ok(!/[A-Za-z]/.test(issue.message), `shiurIssues(..., 'he') challenge message must be pure Hebrew, got: ${issue.message}`);
+  }
+  const shiurCss = read('src/styles/shiur.css');
+  assert.ok(
+    /\.shiur-chips li\s*\{[^}]*padding-inline\s*:/.test(shiurCss),
+    'src/styles/shiur.css must use logical padding-inline on .shiur-chips li'
+  );
+  console.log('  PASS  Shiur Studio RTL, pure-Hebrew shiurIssues(), and logical padding-inline verified');
+
+  // 2. Classroom Bar monochrome inline SVG chevrons (no emoji arrows)
+  const classroomSrc = read('src/ui/classroomBar.ts');
+  assert.ok(
+    classroomSrc.includes("document.createElementNS(SVG_NS, 'svg')")
+    && classroomSrc.includes("chevronIcon(he ? 'right' : 'left')")
+    && classroomSrc.includes("chevronIcon(he ? 'left' : 'right')")
+    && !classroomSrc.includes('◀')
+    && !classroomSrc.includes('▶'),
+    'src/ui/classroomBar.ts must use inline SVG chevrons via createElementNS without ◀/▶ glyphs'
+  );
+  console.log('  PASS  Classroom Bar inline SVG chevrons verified');
+
+  // 3. Kedushah legend swatches, Measure BiDi wrap, Teacher Sheet print serif
+  const kedushahSrc = read('src/builders/kedushahOverlay.ts');
+  const kedushahCss = read('src/styles/kedushah.css');
+  assert.ok(
+    kedushahSrc.includes('class="kd-legend"')
+    && kedushahSrc.includes('renderLegend()')
+    && kedushahSrc.includes("swatch.className = 'kd-swatch'")
+    && kedushahCss.includes('.kedushah-panel .kd-legend')
+    && kedushahCss.includes('.kedushah-panel .kd-swatch'),
+    'kedushahOverlay.ts & kedushah.css must render .kd-legend color swatches'
+  );
+  const measureSrc = read('src/ui/measureRuler.ts');
+  assert.ok(
+    measureSrc.includes("t(lang, 'measureStandard', '@@NUM@@')")
+    && measureSrc.includes('<bdi dir="ltr">'),
+    'measureRuler.ts must wrap measureStandard numeric value in <bdi dir="ltr">'
+  );
+  const teacherSrc = read('src/ui/teacherSheet.ts');
+  assert.ok(
+    teacherSrc.includes("'Frank Ruhl Libre'"),
+    "teacherSheet.ts must include 'Frank Ruhl Libre' print serif font"
+  );
+  console.log('  PASS  Kedushah legend swatches, Measure BiDi & Teacher Sheet serif verified');
+
+  // 4. templeEras.ts cutaway doorframes, Nitzotz watch ledge, Mishkan ramp Kohanim, Double Gate arch & rolledEllipticalCuff
+  const erasSrc = read('src/builders/templeEras.ts');
+  const shittahSrc = read('src/builders/shittahVisuals.ts');
+  assert.ok(
+    erasSrc.includes('const jambHigh = Math.min(high, tall);')
+    && erasSrc.includes("if (top !== 'cutaway') jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);"),
+    "templeEras.ts must clamp cutaway doorjambs and omit floating lintel when top === 'cutaway'"
+  );
+  assert.ok(
+    erasSrc.includes('k.slab(m.limestone, -55.2, -52.0, level, level + 1.8, edge - 2, edge);')
+    && erasSrc.includes('k.slab(m.shish, -55.2, -52.0, level + 1.8, level + 2, edge - 2, edge);'),
+    'templeEras.ts must place Beis HaNitzotz watch ledge west of doorway (-55.2 to -52.0)'
+  );
+  assert.ok(
+    erasSrc.includes("w.person('ramp-0', [ax - 0.15, rampAt(6.4) + 0.24, az + 6.4], NORTH);")
+    && erasSrc.includes("w.person('ramp-1', [ax + 0.2, rampAt(9.6) + 0.24, az + 9.6], NORTH);"),
+    'templeEras.ts must lift Mishkan ramp Kohanim by +0.24 amos'
+  );
+  assert.ok(
+    erasSrc.includes('f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.355, 1.8, 20);')
+    && erasSrc.includes('f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 20);')
+    && erasSrc.includes('sf.box(m.limestone, h.a - 0.02, h.b + 0.02, foundation, h.y0, -1.6, 0);'),
+    'templeEras.ts must fix Double Gate archRing (bay.r + 1.04, 1.355, curveSegments: 20) and retaining-wall overlap'
+  );
+  assert.ok(
+    erasSrc.includes('function rolledEllipticalCuff(') && erasSrc.includes('radialSegments = 48')
+    && shittahSrc.includes('function rolledEllipticalCuff(') && shittahSrc.includes('radialSegments = 48'),
+    'Both templeEras.ts and shittahVisuals.ts must use rolledEllipticalCuff with radialSegments = 48'
+  );
+  console.log('  PASS  Cutaway doorframes, Nitzotz ledge, Mishkan ramp +0.24, Double Gate arch & 48-seg cuffs verified');
+
+  // 5. harHabayisLife.ts Lishkas HaGazis inner doorway clearance for Sanhedrin disciples
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  const sanhedrinSrc = functionSource(lifeSrc, 'sanhedrin');
+  assert.ok(
+    sanhedrinSrc.includes("if (at.built === 'wall')")
+    && sanhedrinSrc.includes('const gapHalf = 2.35;')
+    && sanhedrinSrc.includes("else if (at.built === 'across')")
+    && sanhedrinSrc.includes('lerp(-7.6, 4.7, i / 22)'),
+    'harHabayisLife.ts sanhedrin() must clear the Lishkas HaGazis inner doorway for both wall and across layouts'
+  );
+  console.log('  PASS  Lishkas HaGazis inner doorway clearance verified');
+
+  // 6. Safari 3e8c280 guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  Safari 3e8c280 guards intact');
 }
 
 async function checkPass21(vite) {
@@ -5042,6 +5172,7 @@ async function main() {
     await checkPass38(vite);
     await checkPass39(vite);
     await checkPass40(vite);
+    await checkPass41(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
