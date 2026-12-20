@@ -5437,7 +5437,7 @@ async function checkPass51(vite) {
     'main.css must constrain .hud.has-drawer .hud-help with drawer-reserve max-width',
   );
   const baseCutIdx = cssSrc.indexOf('\n.cutaway-card {');
-  const mobileCutIdx = cssSrc.lastIndexOf('@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {\n  .cutaway-card {');
+  const mobileCutIdx = cssSrc.lastIndexOf('@media (max-width: 820px), (max-height: 500px) {\n  .cutaway-card {');
   assert.ok(baseCutIdx > 0 && mobileCutIdx > baseCutIdx,
     `Mobile @media (max-width: 820px) .cutaway-card (${mobileCutIdx}) must appear strictly after base .cutaway-card (${baseCutIdx})`);
   console.log('  PASS  main.css tablet .measure-pill hide, .hud-help drawer reserve & mobile .cutaway-card cascade');
@@ -5471,10 +5471,128 @@ async function checkPass51(vite) {
   // 7. changelog.ts Pass #51 bullet present & pure Hebrew
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  assert.ok(v150.en[0].startsWith('Pass #51:'), 'Top EN bullet must start with Pass #51:');
-  assert.ok(v150.he[0].startsWith('סבב 51:'), 'Top HE bullet must start with סבב 51:');
-  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #51 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #51 top bullet present (EN + 100% pure Hebrew)');
+  const en51 = v150.en.find((b) => b.startsWith('Pass #51:'));
+  const he51 = v150.he.find((b) => b.startsWith('סבב 51:'));
+  assert.ok(en51, '1.5.0 EN must include Pass #51:');
+  assert.ok(he51, '1.5.0 HE must include סבב 51:');
+  assert.ok(!/[A-Za-z]/.test(he51), 'Pass #51 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #51 bullet present (EN + 100% pure Hebrew)');
+}
+
+async function checkPass52(vite) {
+  console.log('\nPass #52 Cutaway Roof/Lishkas Seals, Keilim X-Ray/Fire Clip, Present-Only Minimap, Landscape Layout & OG/PWA Meta');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeArchitecture.ts: piers & spandrels stop at FLOOR + 40.4, west end wall -146.2..-146, nicheSpan on Lishkas HaMevashlim z-bench
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes("kit.box('limestone', x - 1.3, x + 1.3, FLOOR + 21, FLOOR + 40.4, ...side(s, 14, 20));")
+      && archSrc.includes('[b, FLOOR + 40.4], [a, FLOOR + 40.4]')
+      && archSrc.includes("kit.box('cedar', -146, east, FLOOR + 40.4, FLOOR + 41, ...side(s, 14, 20));"),
+    'templeArchitecture.ts piers & spandrels must stop at FLOOR + 40.4 strictly below the cedar tie-beam',
+  );
+  assert.ok(
+    archSrc.includes("kit.box('limestone', -146.2, -146, FLOOR + 21, FLOOR + 41, -20, 20);"),
+    'templeArchitecture.ts west end wall must be trimmed to -146.2..-146',
+  );
+  assert.ok(
+    archSrc.includes('nicheSpan: P2 = a')
+      && archSrc.includes('const centres = bays(nicheSpan[0], nicheSpan[1], n);')
+      && archSrc.includes("bench('z', span(Z, 2, 38), X(28), -sx, 8, 1, span(Z, 5.6, 34.4));"),
+    'templeArchitecture.ts Lishkas HaMevashlim z-bench must pass nicheSpan = span(Z, 5.6, 34.4)',
+  );
+  console.log('  PASS  templeArchitecture.ts FLOOR+40.4 piers/spandrels, -146.2..-146 west wall & Lishkas nicheSpan');
+
+  // 2. keilimInspector.ts: nestedArkShell (FrontSide, 0.13) & syncEffectCutawayVisibility()
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  assert.ok(
+    keilimSrc.includes('const nestedArkShell =')
+      && keilimSrc.includes("currentId === 'aron_habris'")
+      && keilimSrc.includes('(isSelected ? 0.3 : 0.13)')
+      && keilimSrc.includes('(layeredWing || nestedArkShell) ? THREE.FrontSide : THREE.DoubleSide'),
+    'keilimInspector.ts must use nestedArkShell (FrontSide, 0.13) for aron_habris X-Ray',
+  );
+  assert.ok(
+    keilimSrc.includes('function syncEffectCutawayVisibility(): void')
+      && keilimSrc.includes('fx.object.visible = clipPlane.distanceToPoint(fxWorldPos) >= -0.02;')
+      && keilimSrc.includes('syncEffectCutawayVisibility();'),
+    'keilimInspector.ts must call syncEffectCutawayVisibility() to hide clipped effects',
+  );
+  console.log('  PASS  keilimInspector.ts nestedArkShell X-Ray (FrontSide, 0.13) & syncEffectCutawayVisibility()');
+
+  // 3. minimap.ts: setPresentOnly(on: boolean) with pure-Hebrew captions + hud.ts wiring & COMPACT_QUERY
+  const minimapSrc = read('src/ui/minimap.ts');
+  assert.ok(
+    minimapSrc.includes('setPresentOnly(on: boolean)')
+      && minimapSrc.includes("const presentInside = zone('present_har_habayis'")
+      && minimapSrc.includes("const presentOutside = zone('present_outside'"),
+    'minimap.ts must implement setPresentOnly(on: boolean) with present-day zones',
+  );
+  const presentZoneMatches = minimapSrc.match(/const present(?:Inside|Outside) = zone\([\s\S]*?\)/g) ?? [];
+  assert.equal(presentZoneMatches.length, 2, 'Expected presentInside and presentOutside zone definitions');
+  for (const m of presentZoneMatches) {
+    const args = [...m.matchAll(/'([^']*)'/g)].map((g) => g[1]);
+    // args: id, en, he, ruleEn, ruleHe, srcEn, srcHe
+    for (const heText of [args[2], args[4], args[6]]) {
+      assert.ok(heText && !/[A-Za-z]/.test(heText), `Present-day minimap Hebrew string must have 0 Latin letters: ${heText}`);
+    }
+  }
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes("const COMPACT_QUERY = '(max-width: 820px), (max-height: 500px)';")
+      && hudSrc.includes("this.minimap.setPresentOnly(this.actions.state.today === 'present_only');")
+      && hudSrc.includes("this.minimap.setPresentOnly(state.today === 'present_only');"),
+    'hud.ts must wire setPresentOnly and drop (pointer: coarse) from COMPACT_QUERY',
+  );
+  console.log('  PASS  minimap.ts setPresentOnly (pure HE) & hud.ts wiring + COMPACT_QUERY');
+
+  // 4. shiur.css, kedushah.css & main.css landscape layout rules
+  const shiurCss = read('src/styles/shiur.css');
+  assert.ok(
+    /\.shiur-modal\s*\{[\s\S]*?grid-template-rows:\s*minmax\(0,\s*1fr\)/.test(shiurCss)
+      && /\.shiur-dialog\s*\{[\s\S]*?min-height:\s*0;/.test(shiurCss)
+      && /\.shiur-modal-body\s*\{[\s\S]*?min-height:\s*0;/.test(shiurCss)
+      && /\.shiur-player\s*\{[\s\S]*?max-height:\s*calc\(100dvh - 58px - env\(safe-area-inset-top\)\);/.test(shiurCss),
+    'shiur.css must set grid-template-rows, min-height: 0 on dialog/body, and top-bar clearance on .shiur-player',
+  );
+  const kedushahCss = read('src/styles/kedushah.css');
+  assert.ok(
+    /@media\s*\(max-height:\s*500px\)\s*\{[\s\S]*?\.kedushah-panel/.test(kedushahCss),
+    'kedushah.css must add @media (max-height: 500px) compact rules',
+  );
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    mainCss.includes('max-height: min(56dvh, 212px);')
+      && mainCss.includes('.pt-era-select { max-width: 156px; }')
+      && !/\(max-height:\s*500px\)\s*and\s*\(pointer:\s*coarse\)/.test(mainCss)
+      && /\.shortcuts-modal \.apps-body\s*\{[\s\S]*?mask-image:\s*linear-gradient\(to bottom,\s*#000 calc\(100% - 28px\),\s*transparent 100%\)/.test(mainCss),
+    'main.css must pin .story-theater (212px), widen .pt-era-select (156px), drop (pointer: coarse) from max-height: 500px queries, and add 28px scroll-fade on .shortcuts-modal .apps-body',
+  );
+  console.log('  PASS  shiur.css, kedushah.css & main.css landscape + shortcuts scroll-fade rules');
+
+  // 5. index.html OG/Twitter meta & manifest.webmanifest id/lang
+  const indexHtml = read('index.html');
+  for (const needle of [
+    'property="og:title"',
+    'property="og:description"',
+    'property="og:url" content="https://mikdash.app/"',
+    'property="og:image" content="https://mikdash.app/icons/icon-512.png"',
+    'name="twitter:card"',
+  ]) {
+    assert.ok(indexHtml.includes(needle), `index.html missing ${needle}`);
+  }
+  const manifest = JSON.parse(read('public/manifest.webmanifest'));
+  assert.equal(manifest.id, '/', 'manifest.webmanifest must contain "id": "/"');
+  assert.equal(manifest.lang, 'en', 'manifest.webmanifest must contain "lang": "en"');
+  console.log('  PASS  index.html OG/Twitter meta & manifest.webmanifest id/lang');
+
+  // 6. changelog.ts Pass #52 top bullet (EN + 100% pure Hebrew)
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
+  assert.ok(v150.en[0].startsWith('Pass #52:'), 'Top EN bullet must start with Pass #52:');
+  assert.ok(v150.he[0].startsWith('סבב 52:'), 'Top HE bullet must start with סבב 52:');
+  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #52 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #52 top bullet present (EN + 100% pure Hebrew)');
 }
 
 async function checkPass21(vite) {
@@ -6628,6 +6746,7 @@ async function main() {
     await checkPass49(vite);
     await checkPass50(vite);
     await checkPass51(vite);
+    await checkPass52(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

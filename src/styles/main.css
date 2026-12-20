@@ -1370,7 +1370,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
  * The scene comes first: one slim bar on top, one at the foot, a badge for the map, and sheets
  * that rise from the bottom edge for the lists and cards. Everything else folds into the menu.
  */
-@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 820px), (max-height: 500px) {
   .hud {
     --hud-edge: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
     --hud-top-y: max(6px, env(safe-area-inset-top));
@@ -1862,7 +1862,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .src-count { margin-top: 4px; }
   .src-row { padding: 6px 12px; gap: 1px 10px; }
 }
-@media (max-height: 500px) and (pointer: coarse), (max-width: 820px) and (max-height: 500px) {
+@media (max-height: 500px) {
   .hud { --hud-bar-h: 40px; --hud-tl-h: 38px; }
   .hud .hud-more, .hud .hud-quick { width: 36px; min-width: 36px; height: 34px; min-height: 34px; }
   .hud .hud-transport .hud-play { width: 30px; height: 30px; }
@@ -2950,7 +2950,7 @@ body.has-story-theater .hud-live-day {
 :lang(he) .pt-body, :lang(he) .pt-choice, :lang(he) .st-narration { font-size: 0.92rem; }
 :lang(he) .pt-compass-obj, :lang(he) .pt-interact-pill, :lang(he) .st-story-title { font-size: 0.92rem; }
 :lang(he) .pt-dress-note, :lang(he) .pt-walk-hint, :lang(he) .pt-act-btn, :lang(he) .pt-convo-btn, :lang(he) .pt-cand-tab, :lang(he) .pt-check-btn { font-size: 0.82rem; }
-@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 820px), (max-height: 500px) {
   .pt-compass {
     top: calc(max(6px, env(safe-area-inset-top)) + 52px);
     width: calc(100vw - max(16px, env(safe-area-inset-left) + env(safe-area-inset-right)));
@@ -3106,7 +3106,7 @@ body.has-story-theater .hud-live-day {
 }
 
 /* Landscape phone Walkthrough & Story layout: single-row compass + side-docked card so the 3D scene stays wide open */
-@media (max-height: 500px) and (pointer: coarse), (max-width: 820px) and (max-height: 500px) {
+@media (max-height: 500px) {
   .pt-compass {
     top: calc(max(6px, env(safe-area-inset-top)) + 44px);
     padding: 4px 8px;
@@ -3127,7 +3127,7 @@ body.has-story-theater .hud-live-day {
   .pt-compass-mid { flex: 1 1 0; min-width: 88px; overflow: hidden; }
   .pt-compass-exit { order: 4; margin-inline-start: 0; }
   .pt-compass-sub { display: none; }
-  .pt-era-select { max-width: 112px; }
+  .pt-era-select { max-width: 156px; }
   .pt-mode-btn, .pt-compass .pt-mini-btn, .pt-era-select { min-height: 36px; padding: 4px 7px; }
   .pt-card {
     inset-inline-start: auto;
@@ -3144,7 +3144,14 @@ body.has-story-theater .hud-live-day {
     height: 88px;
   }
   body.has-playthrough-walk .hud-pad i { inset: 25px; }
-  .story-theater { max-height: 44dvh; padding: 6px 10px; }
+  .story-theater {
+    display: flex;
+    flex-direction: column;
+    max-height: min(56dvh, 212px);
+    overflow: hidden;
+    padding: 6px 10px;
+    gap: 4px;
+  }
   .st-controls .pt-mini-btn { min-height: 36px; padding: 4px 9px; }
 }
 .awe-title { font: 600 0.72rem/1.3 var(--font-ui); letter-spacing: 0.09em; text-transform: uppercase; color: var(--hud-gold); }
@@ -3356,7 +3363,7 @@ body.has-story-theater .hud-live-day {
 }
 
 /* Compact Sanctuary Cutaway card on mobile (placed after base rules to win cascade). */
-@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 820px), (max-height: 500px) {
   .cutaway-card {
     inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px);
@@ -4729,8 +4736,10 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 .shortcuts-modal .apps-dialog { width: min(640px, 100%); }
 .shortcuts-modal .apps-body {
   min-height: 0;
-  padding-bottom: 22px;
+  padding-bottom: 32px;
   overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
 }
 .sc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .sc-group {
@@ -5009,6 +5018,60 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .guided-tour-bar .gt-dot { height: 20px; }
 }
 
+@media (max-height: 500px) {
+  /* Keep Story Theater header & all 8 footer controls pinned inside short landscape viewports. */
+  .story-theater {
+    display: flex;
+    flex-direction: column;
+    max-height: min(56dvh, 212px);
+    overflow: hidden;
+    padding: 6px 10px;
+    gap: 4px;
+    overscroll-behavior: contain;
+  }
+  .story-theater > :not(.st-reading) { flex: none; }
+  .story-theater .st-top { flex-wrap: nowrap; gap: 8px; margin: 0; }
+  .story-theater .st-meta { width: auto; flex: 1 1 auto; min-width: 0; }
+  .story-theater .st-controls { width: auto; flex: none; gap: 4px; }
+  .story-theater .st-controls .pt-mini-btn { flex: 0 0 auto; min-width: 34px; min-height: 32px; padding: 3px 6px; }
+  .story-theater .st-scrub { height: 14px; padding: 5px 0; margin: 0; }
+  .story-theater .st-scrub::before { top: 5px; }
+  .story-theater .st-scene-title { font-size: 0.94rem; line-height: 1.2; margin: 0; }
+  .story-theater .st-reading {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding-bottom: 14px;
+    font-size: 0.84rem;
+    line-height: 1.38;
+  }
+  .story-theater .st-reading .st-narration { margin: 0 0 2px; font-size: 0.84rem; line-height: 1.38; }
+  :lang(he) .story-theater .st-reading .st-narration { font-size: 0.9rem; line-height: 1.36; }
+  .story-theater .st-foot { flex: none; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 6px; }
+  .story-theater .st-foot :is(.st-commentary-toggle, .pt-src-link) { flex: none; min-height: 30px; padding: 3px 8px; font-size: 0.74rem; white-space: nowrap; }
+  .story-theater .st-dot { flex: 0 0 26px; height: 30px; }
+
+  /* Give landscape Playthrough Story card full vertical room below the compact compass bar. */
+  .pt-card:not(.is-collapsed) {
+    top: calc(max(6px, env(safe-area-inset-top)) + 96px);
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 6px 10px 8px;
+    scroll-padding-top: 56px;
+    overflow-y: auto;
+  }
+  .pt-card:not(.is-collapsed) .pt-head {
+    top: -6px;
+    margin: -6px -10px 5px;
+    padding: 5px 10px;
+  }
+  .pt-card.is-collapsed {
+    top: auto;
+  }
+}
+
 @media (max-width: 820px) and (prefers-reduced-motion: no-preference), (max-height: 520px) and (max-width: 960px) and (prefers-reduced-motion: no-preference) {
   .st-reading, .gt-caption, .pt-card { scroll-behavior: smooth; }
 }
@@ -5109,7 +5172,7 @@ body.has-walkthrough .hud-help,
 .hud .onb-card .onb-skip { border-color: transparent; color: var(--hud-dim); }
 .hud .onb-card .onb-next { padding: 0 14px; border-color: var(--hud-gold); background: var(--hud-gold); color: #1a1409; font-weight: 600; }
 .hud .onb-card .onb-next:hover { background: #efd07a; }
-@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 820px), (max-height: 500px) {
   /* Avoid thumbstick peeking behind the docked walkthrough card on mobile. */
   body.has-walkthrough .hud-pad { visibility: hidden; pointer-events: none; }
   /* It may lie over the stage panel, whose words must not show through. */
