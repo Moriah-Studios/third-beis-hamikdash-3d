@@ -1177,11 +1177,33 @@ function coalesceStaticSolids(
         coarseMesh.receiveShadow = receive;
         coarseMesh.castShadow = false;
         if (dominantSource) tagSource(coarseMesh, dominantSource);
+        merged.computeBoundingBox();
+        const spanBox = merged.boundingBox!.clone();
+        const invWorld = new THREE.Matrix4();
+        const camWorld = new THREE.Vector3();
+        const camLocal = new THREE.Vector3();
+        const nearestWorld = new THREE.Vector3();
         const lod = new THREE.LOD();
         lod.name = out.name;
         if (dominantSource) tagSource(lod, dominantSource);
         lod.addLevel(out, 0);
         lod.addLevel(coarseMesh, 210);
+        // Measure distance to the nearest point on the spanning mesh's world bounds rather than (0, 0, 0),
+        // so perimeter close-ups (e.g. Barclay's Gate, Robinson's Arch) stay at full detail instead of
+        // degrading to the 1.0–1.4 m simplified overview mesh beyond 210 m from Mount center.
+        lod.update = (camera: THREE.Camera): void => {
+          const levels = lod.levels;
+          if (levels.length <= 1) return;
+          camWorld.setFromMatrixPosition(camera.matrixWorld);
+          invWorld.copy(lod.matrixWorld).invert();
+          camLocal.copy(camWorld).applyMatrix4(invWorld);
+          spanBox.clampPoint(camLocal, nearestWorld).applyMatrix4(lod.matrixWorld);
+          const zoom = (camera as THREE.PerspectiveCamera).zoom ?? 1;
+          const dist = camWorld.distanceTo(nearestWorld) / zoom;
+          const far = dist >= levels[1]!.distance;
+          levels[0]!.object.visible = !far;
+          levels[1]!.object.visible = far;
+        };
         target.add(lod);
         continue;
       }
@@ -4102,9 +4124,10 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
     ashMound(w, [ax + 4.9, 0.04, az - 1.6], 0.42);
   });
   w.person('watch-fire', [ax - 1.95, surface, az + 0.9], EAST);
-  // Lift Kohanim +0.24 amos so forward toes (~0.67 amos uphill on the 1:3 earthen slope) sit cleanly atop the tread.
-  w.person('ramp-0', [ax - 0.15, rampAt(6.4) + 0.24, az + 6.4], NORTH);
-  w.person('ramp-1', [ax + 0.2, rampAt(9.6) + 0.24, az + 9.6], NORTH);
+  // Lift Kohanim so forward toes uphill on the 1:3 slope sit cleanly atop the tread (extra +0.08 on rough earth).
+  const rampLift = stone ? 0.24 : 0.32;
+  w.person('ramp-0', [ax - 0.15, rampAt(6.4) + rampLift, az + 6.4], NORTH);
+  w.person('ramp-1', [ax + 0.2, rampAt(9.6) + rampLift, az + 9.6], NORTH);
   w.person('service-1', [ax + 3.6, 0.04, az - 5.4], NORTH);
   w.person('embers', [ax + 6.9, 0.04, az - 1.6], WEST);
   function rampAt(z: number): number { return 3 * (1 - (z - 2.5) / 9); }
@@ -4791,12 +4814,29 @@ function buildMishkan(store: Store): BuiltEra {
       }
       for (const e of signs) add(m.gold, new THREE.PlaneGeometry(0.83, by1 - by0).rotateY((e * Math.PI) / 2).translate(e * 0.75, 0, 0));
     });
-    // Recess the silver backing behind the rounded lips, closing the seams between sockets.
-    k.slab(socketSilver, tentW - 0.6, tentW - 0.4, 0, by0, -6, 6);
-    for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, 0, by0, s * 5.5 - 0.1, s * 5.5 + 0.1);
+    // Thick shadow-casting silver backing sunk below the sand plane (y = -0.25..by0) behind the rounded socket lips,
+    // sealing seams and eliminating shadow-bias sawtooth sunlight leaks along the south wall base.
+    k.slab(socketSilver, tentW - 0.88, tentW - 0.12, -0.25, by0, -5.9, 5.9);
+    for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, -0.25, by0, s * 5.5 - 0.38, s * 5.5 + 0.38);
+    // Warm compressed desert-sand floor inside Ohel Moed with subtle Menorah-lit ochre bounce (zero extra PointLights).
+    const ohelFloor = w.ownMaterial(copyProgram((m.sand as THREE.MeshStandardMaterial).clone(), m.sand as THREE.MeshStandardMaterial));
+    ohelFloor.defines = { ...ohelFloor.defines, TB_NO_POINT_LIGHTS: '' };
+    ohelFloor.vertexColors = false;
+    ohelFloor.normalMap = null;
+    ohelFloor.color.set('#d2ae7c');
+    ohelFloor.roughness = 0.92;
+    ohelFloor.metalness = 0.0;
+    ohelFloor.envMapIntensity = 0.35;
+    ohelFloor.emissive.set('#8f6939');
+    ohelFloor.emissiveMap = ohelFloor.map;
+    ohelFloor.emissiveIntensity = 0.22;
+    ohelFloor.polygonOffset = true;
+    ohelFloor.polygonOffsetFactor = -1;
+    ohelFloor.polygonOffsetUnits = -1;
+    k.slab(ohelFloor, tentW - 0.12, tentE + 0.45, -0.02, 0.052, -5.12, 5.12);
     repeated(w, 'adonim', sockets, (add) => {
-      // Cast in one piece: a foot, a hollow body and a lip that the board covers.
-      const side: Profile = [[0.64, 0], [0.64, 0.12], [0.63, 0.19], [0.58, 0.25], [0.535, 0.33], [0.515, 0.46], [0.515, 0.64], [0.535, 0.76], [0.575, 0.83], [0.585, 0.9], [0.575, 0.97], [0.53, 1.04]];
+      // Cast in one piece: a foot sunk into the sand plane, a hollow body and a lip that the board covers.
+      const side: Profile = [[0.64, -0.15], [0.64, 0.12], [0.63, 0.19], [0.58, 0.25], [0.535, 0.33], [0.515, 0.46], [0.515, 0.64], [0.535, 0.76], [0.575, 0.83], [0.585, 0.9], [0.575, 0.97], [0.53, 1.04]];
       // Their edges are round, so that the eye finds two under each board.
       const across: Profile = [[-0.346, -0.085], [-0.322, -0.03], [-0.26, -0.004], [0.26, -0.004], [0.322, -0.03], [0.346, -0.085]];
       for (const s of signs) add(socketSilver, sheetOf(side.length - 1, across.length - 1, v3(0, 0, s), (u, t, o) => {
@@ -4806,7 +4846,7 @@ function buildMishkan(store: Store): BuiltEra {
         o.y = y;
         o.z = s * (z + back);
       }));
-      add(socketSilver, block(0.69, 1.03, 0.86, 0, 0.515));
+      add(socketSilver, block(0.69, 1.18, 0.86, 0, 0.44));
     });
     // Each ring stands out from its plate, so that a bar can run through it along the wall.
     repeated(w, 'gold-rings', rings, (add) => {
@@ -4872,8 +4912,9 @@ function buildMishkan(store: Store): BuiltEra {
 
   // --- Paroches on four pillars in silver sockets (closed continuously across the width; Shemos 26:33, Yoma 5:1) ---
   w.about('paroches', () => {
-    poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, socketSilver);
-    drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });
+    // Tucked socket scale keeps silver socket rims flush behind the lower Paroches hem (matching Shiloh).
+    poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, socketSilver, 0.62);
+    drape(w, m.tapestry, L.parochesX + 0.36, 0.05, 9.62, 4.95, 0, { depth: 0.34 });
   });
 
   w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: tentE + 0.72, open: 2.4 }] };
@@ -4892,7 +4933,7 @@ function buildMishkan(store: Store): BuiltEra {
   // --- Mizbeach HaNechoshes 5 × 5 × 3 -------------------------------------------------------
   bronzeAltar(w, L.altar, 'earth', 21);
   w.addNightFloorGlow(L.altar[0], 0.1, L.altar[2], 15, 15, [0.42, 0.18, 0.045]);
-  w.fx(pillarOfCloud(70 * AMAH, 5.4 * AMAH), [L.aron[0], by1 + 0.1, 0]);
+  w.fx(pillarOfCloud(70 * AMAH, 7.2 * AMAH), [L.aron[0], by1 + 0.1, 0]);
 
   // --- Kiyor and Kano between the altar and the Tent ----------------------------------------
   w.about('kiyor', () => kiyor(w, [L.kiyor[0], 0.04, L.kiyor[2]], 1.2));
@@ -9199,12 +9240,8 @@ function robinsonsArch(w: Workshop): void {
         }
         f.box(m.shish, buMid - doorHalf - 0.55, buMid + doorHalf + 0.55, doorTop, doorTop + 0.65, pierD0 + 1.05, pierD0 + 1.8);
         f.box(m.shish, buMid - doorHalf - 0.5, buMid + doorHalf + 0.5, bayStreetY - 0.6, doorFloor, pierD0 + 1.12, pierD0 + 1.72);
-        // Warm olivewood planked double taberna door with dark bronze stiles & cross straps.
-        f.box(m.olive, buMid - doorHalf, buMid + doorHalf, doorFloor, doorTop, pierD0 + 1.32, pierD0 + 1.66);
-        f.box(m.darkBronze, buMid - 0.09, buMid + 0.09, doorFloor, doorTop, pierD0 + 1.28, pierD0 + 1.34);
-        for (const hy of [doorFloor + 1.3, doorTop - 1.3]) {
-          f.box(m.darkBronze, buMid - doorHalf + 0.06, buMid + doorHalf - 0.06, hy - 0.12, hy + 0.12, pierD0 + 1.28, pierD0 + 1.33);
-        }
+        // Clean Herodian coffered olivewood double taberna doors (no crossing bars).
+        cofferedDoubleDoor(f, buMid, doorHalf, doorFloor, doorTop, pierD0 + 1.32, -1, 0.34, 2, m.olive, m.darkBronze, m.bronze, m.dark);
       }
     } else {
       f.box(m.limestone, bu0, bu0 + bayLen, -90, topHere + 2.2, pierD0, pierD1);
@@ -9357,6 +9394,91 @@ function trumpetingStoneTextures(): { map: THREE.CanvasTexture; bumpMap: THREE.C
 }
 
 /**
+ * Cross-free Herodian coffered double doors: thin dark center parting seam, stacked framed rectangular panels
+ * (perimeter stiles & rails only — zero bars crossing any panel), short outer-edge bronze strap hinges extending
+ * ~20% inward from each jamb edge, and symmetric circular bronze ring pulls on escutcheon bosses at mid-lower height.
+ */
+function cofferedDoubleDoor(
+  f: Face,
+  uCenter: number,
+  halfW: number,
+  y0: number,
+  y1: number,
+  faceD: number,
+  dir: 1 | -1,
+  leafDepth: number,
+  panels: 2 | 3,
+  leafMat: THREE.Material,
+  trimMat: THREE.Material,
+  hingeMat: THREE.Material,
+  darkMat: THREE.Material,
+): void {
+  const spanD = (a: number, b: number): readonly [number, number] => {
+    const d0 = faceD + dir * a;
+    const d1 = faceD + dir * b;
+    return [Math.min(d0, d1), Math.max(d0, d1)];
+  };
+  const doorH = y1 - y0;
+  const seamHalf = 0.03;
+  const edgeMargin = 0.04;
+  const [back0, back1] = spanD(-leafDepth, -0.02);
+  // Thin dark center parting seam behind the leaves.
+  f.box(darkMat, uCenter - seamHalf - 0.02, uCenter + seamHalf + 0.02, y0, y1, back0, back1);
+
+  const [leafD0, leafD1] = spanD(-leafDepth, 0);
+  const trimPop = Math.min(0.06, Math.max(0.04, halfW * 0.015));
+  const [trimD0, trimD1] = spanD(0, trimPop);
+  const [hingeD0, hingeD1] = spanD(0, trimPop + 0.03);
+
+  const leafW = halfW - edgeMargin - seamHalf;
+  const stileW = Math.min(0.34, leafW * 0.14);
+  const railH = Math.min(0.62, doorH * 0.065);
+  const panelTotalH = doorH - railH * (panels + 1);
+  const panelH = panelTotalH / panels;
+  const mouldT = Math.min(0.14, Math.max(0.06, leafW * 0.045));
+  const strapLen = leafW * 0.20;
+  const strapH = Math.min(0.26, Math.max(0.14, railH * 0.48));
+  const ringR = Math.min(0.26, Math.max(0.14, leafW * 0.12));
+  const tubeR = ringR * 0.21;
+  const bossR = ringR * 1.28;
+  const pullY = y0 + doorH * 0.42;
+  const pullOffset = Math.min(0.72, Math.max(0.26, leafW * 0.22));
+  const hingeYs = [y0 + railH * 0.5, y1 - railH * 0.5] as const;
+
+  for (const s of signs) {
+    const lu0 = s < 0 ? uCenter - halfW + edgeMargin : uCenter + seamHalf;
+    const lu1 = s < 0 ? uCenter - seamHalf : uCenter + halfW - edgeMargin;
+    f.box(leafMat, lu0, lu1, y0, y1, leafD0, leafD1);
+
+    // Stacked rectangular coffered panel perimeter frames (no bar crossing the middle of any panel).
+    const pu0 = lu0 + stileW;
+    const pu1 = lu1 - stileW;
+    if (pu1 - pu0 > mouldT * 2.5 && panelH > mouldT * 2.5) {
+      for (let i = 0; i < panels; i++) {
+        const py0 = y0 + railH + i * (panelH + railH);
+        const py1 = py0 + panelH;
+        f.box(trimMat, pu0, pu0 + mouldT, py0, py1, trimD0, trimD1);
+        f.box(trimMat, pu1 - mouldT, pu1, py0, py1, trimD0, trimD1);
+        f.box(trimMat, pu0 + mouldT, pu1 - mouldT, py0, py0 + mouldT, trimD0, trimD1);
+        f.box(trimMat, pu0 + mouldT, pu1 - mouldT, py1 - mouldT, py1, trimD0, trimD1);
+      }
+    }
+
+    // Short outer-edge bronze strap hinges extending ~20% inward from the jamb edge on top & bottom rails.
+    const hu0 = s < 0 ? lu0 : lu1 - strapLen;
+    const hu1 = s < 0 ? lu0 + strapLen : lu1;
+    for (const hy of hingeYs) {
+      f.box(hingeMat, hu0, hu1, hy - strapH * 0.5, hy + strapH * 0.5, hingeD0, hingeD1);
+    }
+
+    // Symmetric circular bronze ring pull mounted on a circular escutcheon boss plate.
+    const pu = uCenter + s * (seamHalf + pullOffset);
+    f.add(hingeMat, new THREE.CylinderGeometry(bossR, bossR, 0.05, 16).rotateX(Math.PI / 2).translate(pu, pullY, faceD + dir * 0.025));
+    f.add(hingeMat, new THREE.TorusGeometry(ringR, tubeR, 8, 20).translate(pu, pullY, faceD + dir * (0.05 + tubeR * 0.85)));
+  }
+}
+
+/**
  * Barclay's Gate on the Herodian Western Wall (82.0 m north of SW corner, [-160.82, 166.42] m):
  * clear 5.06 × 8.80 m portal opening crowned by a monolithic 7.20 × 2.10 m marginal-drafted lintel.
  * Sealed with recessed bronze-clad Herodian leaves so the retaining plinth stays watertight.
@@ -9378,32 +9500,26 @@ function barclaysGate(w: Workshop): void {
   const lintelHW = (7.20 / 2) / AMAH; // 7.50 amos
   const lintelH = 2.10 / AMAH; // 4.375 amos
   const lintelTop = sill + openH + lintelH;
+  // Push frame, lintel boss & recessed bronze leaves proud of the Herodian retaining wall courses.
+  const off = 0.28;
 
   // Threshold & stepped stone sill meeting Tyropoeon sidewalk
-  f.box(m.shish, -hw - 1.1, hw + 1.1, sill - 3.5, sill, -0.4, 0.72);
-  // Flanking Herodian drafted ashlar jamb piers (proud of inset plinth face)
+  f.box(m.shish, -hw - 1.1, hw + 1.1, sill - 3.5, sill, -0.4, 0.72 + off);
+  // Flanking Herodian drafted ashlar jamb piers (proud of retaining wall face)
   for (const s of signs) {
     const j0 = s < 0 ? -hw - 1.25 : hw;
     const j1 = s < 0 ? -hw : hw + 1.25;
-    f.box(m.ashlar, j0, j1, sill, sill + openH, -0.4, 0.48);
-    f.box(m.shish, s < 0 ? -hw - 0.3 : hw - 0.05, s < 0 ? -hw + 0.05 : hw + 0.3, sill, sill + openH, 0.16, 0.56);
+    f.box(m.ashlar, j0, j1, sill, sill + openH, -0.4, 0.48 + off);
+    f.box(m.shish, s < 0 ? -hw - 0.3 : hw - 0.05, s < 0 ? -hw + 0.05 : hw + 0.3, sill, sill + openH, 0.16 + off, 0.56 + off);
   }
-  // Recessed dark bronze-clad gate leaves (no open hole through the retaining plinth)
-  f.box(m.dark, -hw, hw, sill, sill + openH, -0.35, -0.05);
-  for (const s of signs) {
-    const lx0 = s < 0 ? -hw + 0.12 : 0.08;
-    const lx1 = s < 0 ? -0.08 : hw - 0.12;
-    f.box(m.darkBronze, lx0, lx1, sill + 0.08, sill + openH - 0.12, -0.05, 0.18);
-    f.box(m.bronze, (lx0 + lx1) * 0.5 - 0.16, (lx0 + lx1) * 0.5 + 0.16, sill + 0.15, sill + openH - 0.2, 0.16, 0.24);
-  }
-  for (const ry of [0.22, 0.5, 0.78]) {
-    f.box(m.bronze, -hw + 0.14, hw - 0.14, sill + openH * ry - 0.16, sill + openH * ry + 0.16, 0.16, 0.26);
-  }
+  // Watertight recessed backing behind bronze coffered leaves (no open hole through the retaining plinth)
+  f.box(m.dark, -hw, hw, sill, sill + openH, -0.35, -0.02 + off);
+  cofferedDoubleDoor(f, 0, hw, sill + 0.08, sill + openH - 0.12, 0.18 + off, 1, 0.20, 3, m.darkBronze, m.bronze, m.bronze, m.dark);
   // Monumental monolithic Herodian lintel (7.20 × 2.10 m) with recessed marginal draft & proud boss
   const margin = 0.14 / AMAH;
-  f.box(m.ashlar, -lintelHW, lintelHW, sill + openH, lintelTop, -0.45, 0.42);
-  f.box(m.limestone, -lintelHW + margin, lintelHW - margin, sill + openH + margin, lintelTop - margin, 0.42, 0.72);
-  f.box(m.shish, -lintelHW - 0.18, lintelHW + 0.18, lintelTop, lintelTop + 0.36, -0.2, 0.62);
+  f.box(m.ashlar, -lintelHW, lintelHW, sill + openH, lintelTop, -0.45, 0.42 + off);
+  f.box(m.limestone, -lintelHW + margin, lintelHW - margin, sill + openH + margin, lintelTop - margin, 0.42 + off, 0.72 + off);
+  f.box(m.shish, -lintelHW - 0.18, lintelHW + 0.18, lintelTop, lintelTop + 0.36, -0.2, 0.62 + off);
 }
 
 /**
@@ -9465,10 +9581,9 @@ function warrensGate(w: Workshop): void {
     const j1 = s < 0 ? uCenter - hw : uCenter + hw + 1.15;
     f.box(m.ashlar, j0, j1, sill, sill + openH, -0.35, 0.62);
   }
-  // Recessed dark timber/stone sealed portal interior
+  // Recessed sealed portal interior harmonized with coffered double doors (no crossing bars).
   f.box(m.dark, uCenter - hw, uCenter + hw, sill, sill + openH, -0.25, 0.02);
-  f.box(m.olive, uCenter - hw + 0.16, uCenter + hw - 0.16, sill + 0.1, sill + openH - 0.15, 0.02, 0.20);
-  f.box(m.darkBronze, uCenter - 0.12, uCenter + 0.12, sill + 0.1, sill + openH - 0.15, 0.18, 0.28);
+  cofferedDoubleDoor(f, uCenter, hw, sill + 0.08, sill + openH - 0.12, 0.24, 1, 0.22, 3, m.olive, m.darkBronze, m.bronze, m.dark);
   // Monolithic Herodian lintel (7.4 × 1.6 m) + projecting cornice cap
   const margin = 0.12 / AMAH;
   f.box(m.ashlar, uCenter - lintelHW, uCenter + lintelHW, sill + openH, sill + openH + lintelH, -0.4, 0.56);
