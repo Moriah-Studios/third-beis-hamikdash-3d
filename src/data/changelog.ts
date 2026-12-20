@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.15.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four Final Temple Ceremonies: Shekalim, Sacred Craftsmen, Kohen Gadol Investiture & Urim VeTumim',
+      he: 'ארבעה מעמדות מקדש חדשים: מחצית השקל, מלאכת הקודש, חינוך כהן גדול ואורים ותומים',
+    },
+    en: [
+      'Machatzis HaShekel & Terumas HaLishkah (5 stages across all six sanctuaries, with live Hebrew calendar dates on 1 Adar, 25 Adar, and the three annual Perakim): follow the Adar proclamation, money-changers’ tables, pocketless vault entry, three three-se’ah baskets inscribed Alef, Beis, and Gimel, and the thirteen trumpet-shaped Shofaros chests (Mishnah Shekalim 1, 3, 6:5).',
+      'Sacred Craftsmen of the Sanctuary (5 stages): step inside Beis Avtinas to compound the 368 maneh of eleven Ketores spices with the rhythmic “Hadek heitev” bronze mortar beat, watch Beis Garmu bake the twelve double-curved Lechem HaPanim loaves in three molds, prepare the daily twelve Chavitin griddle cakes in Lishkas Osei Chavitin, and visit the ninety-six garment niches of Lishkas Pinchas HaMalbish.',
+      'Investiture of the Kohen Gadol & Minchas Chinuch (4 stages): era-faithful induction contrasting Moshe’s Shemen HaMishchah anointing oil in the Mishkan, Shiloh, and First Temple with the seven-day Merubeh Begadim vestment investiture in the Second Temple, followed by Minchas Chinuch and Birkas Kohanim.',
+      'Sanhedrin Lineage Court & Urim VeTumim Inquiry (4 stages): witness the Great Sanhedrin of seventy-one in Lishkas HaGazis (“Yom Tov hayu osim”), a king inquiring behind the Kohen Gadol, and the twelve Choshen stones responding live to your chosen Shittah (Rambam’s protruding stones or Ramban’s glowing letters).',
+    ],
+    he: [
+      'מחצית השקל ותרומת הלשכה (חמישה שלבים בכל ששת המקדשים, עם תזמון חי בלוח העברי בא׳ באדר, כ״ה באדר ושלושת הפרקים): הכרזת השקלים, שולחנות השולחנים, הכניסה ללשכה ללא כיסים, שלוש הקופות א׳ ב׳ ג׳ ושלוש־עשרה השופרות (משנה שקלים א׳, ג׳, ו׳, ה׳).',
+      'מלאכת הקודש (חמישה שלבים): בית אבטינס בהכנת שס״ח מנים של אחד־עשר סממני הקטורת לצליל המכתשת הקצוב ״הדק היטב, היטב הדק״, בית גרמו באפיית שנים־עשר לחמי הפנים בשלושת הדפוסים, הכנת שנים־עשר מעשי החביתין בלשכת עושי חביתין ותשעים ושישה חלונות לשכת פנחס המלביש.',
+      'חינוך הכהן הגדול ומנחת חינוך (ארבעה שלבים): הבחנה נאמנה למקורות בין משיחה בשמן המשחה במשכן, שילה ובית ראשון לבין שבעת ימי מרובה בגדים בבית שני, ולאחריהם מנחת חינוך וברכת כהנים.',
+      'בדיקת יוחסין בלשכת הגזית ושאלת אורים ותומים (ארבעה שלבים): הסנהדרין הגדולה בלשכת הגזית (״יום טוב היו עושים״), שאלת המלך מאחורי הכהן הגדול ושתים־עשרה אבני החושן המגיבות חי לשיטה שנבחרה (אותיות בולטות כרמב״ם או מאירות כרמב״ן).',
+    ],
+  },
+  {
     version: '1.14.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

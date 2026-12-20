@@ -43,6 +43,10 @@ export type FestivalEventId =
   | 'taharas_hametzora'
   | 'tiglachas_hanazir'
   | 'seder_hasotah'
+  | 'shekalim_lishkah'
+  | 'sacred_craftsmen'
+  | 'kohen_gadol_investiture'
+  | 'sanhedrin_urim'
 
 /** The set pieces. Each belongs to one event, and a stage shows the ones that it lists. */
 export type EventStagingKey =
@@ -169,6 +173,28 @@ export type EventStagingKey =
   | 'sotah_scroll_vessel' // the parchment and the earthen vessel, inside `threshold`
   | 'sotah_barley_offering' // the basket and the Tenufah, at `loaves`
   | 'sotah_blessing_peace' // husband and wife in peace, at `ox`
+  // The half-shekel and its chamber
+  | 'shekalim_adar_proclaim' // the call of 1 Adar, at `ox`
+  | 'shekalim_tables_open' // the tables of the money changers, at `gathering`
+  | 'shekalim_vault_entry' // the one who enters the chamber, with no fold, pocket or shoe, at `meeting`
+  | 'shekalim_three_baskets' // three baskets marked Alef, Beis and Gimmel, and leather mats over the coins, at `meeting`
+  | 'shekalim_thirteen_shofaros' // thirteen chests, narrow at the mouth and wide below, at `shofaros`
+  // The craftsmen of the Mikdash
+  | 'crafts_pitum_spices' // the eleven spices and the scales of Beis Avtinas, at `waterGate`
+  | 'crafts_mortar_hadek' // the bronze mortar, and the smoke that rises straight, at `waterGate`
+  | 'crafts_garmu_molds' // the three molds, the oven and the twelve loaves, at `woodStore`
+  | 'crafts_chavitin_griddle' // the Chavitin on the flat pan, at `chavitin`
+  | 'crafts_pinchas_garments' // the ninety-six places for garments and the chest of the Kohen Gadol, at `pinchas`
+  // A new Kohen Gadol
+  | 'kg_vestments_pinchas' // he puts on the eight garments, at `pinchas`
+  | 'kg_anointing_or_merubeh' // Shemen HaMishchah, or in the Second Temple the eight garments alone, at `loaves`
+  | 'kg_minchas_chinuch' // his meal offering at the south-western corner of the altar, at `basket`
+  | 'kg_par_miluim_blessing' // the bull and rams of the Miluim, and Birkas Kohanim, at `blessing`
+  // The Sanhedrin and the Urim VeTumim
+  | 'sanhedrin_lineage_court' // seventy-one elders who examine the Kohanim, at `sanhedrin`
+  | 'sanhedrin_white_feast' // the Kohen in white and the festive day, at `meeting`
+  | 'urim_king_question' // the king asks, and the Kohen Gadol faces the Shechinah, at `blessing`
+  | 'urim_choshen_letters' // the letters of the twelve stones, at `blessing`. They give no answer in the Second Temple
 
 /** The main sound of a stage. */
 export type FestivalAudioCue =
@@ -184,6 +210,7 @@ export type FestivalAudioCue =
   | 'pyre'
   | 'wind'
   | 'fast_trumpets' // a public fast: the trumpets sound long and the shofar short
+  | 'mortar_rhythm' // rhythmic bronze-mortar pounding of Pitum HaKetores, “Hadek heitev”, Kerisos 6b
 
 /** What the sources say about this event in the chosen era. */
 export type FestivalPractice =
@@ -316,6 +343,12 @@ export interface FestivalSite {
   cauldron: Vec3
   /** The tile with a ring in the floor of the Heichal, on the right of one who comes in. Sotah 2:2. */
   heichalTile: Vec3
+  /** The thirteen chests shaped like a shofar, beside the southern wall of Ezras Nashim. An open place on the east where no such court is known. */
+  shofaros: Vec3
+  /** Lishkas Pinchas HaMalbish, north of the eastern gate. In Herod’s House its doorway faces south. An open place where the model has no chamber. */
+  pinchas: Vec3
+  /** Lishkas Osei Chavitin, south of the eastern gate. In Herod’s House its doorway faces north. An open place where the model has no chamber. */
+  chavitin: Vec3
 }
 
 const { mishkan: M, bayis_rishon: R, bayis_sheni: S, bayis_shlishi: T } = ERA_LAYOUT
@@ -390,6 +423,9 @@ const tentCourt = (): FestivalSite => {
     immersion: [gate + 13, tentFloor, -6],
     cauldron: [gate + 11, tentFloor, 0],
     heichalTile: [M.tent.x1 - 4, tentFloor, -2.5],
+    shofaros: [gate + 14, tentFloor, 12],
+    pinchas: [gate + 10, tentFloor, -10],
+    chavitin: [gate + 10, tentFloor, 10],
   }
 }
 
@@ -445,6 +481,10 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     immersion: [S.nashim.x0 + 28.3, secondFloor.nashim, -47.5],
     cauldron: [S.nashim.x1 - 29, secondFloor.nashim, 41.5],
     heichalTile: [-78, S.levels.ulam + 0.08, -6],
+    shofaros: [80, secondFloor.nashim, 53.5],
+    // No chamber is drawn in the House of Ezra. x = 21 keeps the set pieces clear of the wall of the Azarah at x = 25.
+    pinchas: [21, secondFloor.yisrael, -18],
+    chavitin: [21, secondFloor.yisrael, 18],
   }
 }
 
@@ -500,6 +540,9 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       immersion: [R.innerCourt.x1 + 24, outer, -6],
       cauldron: [R.innerCourt.x1 + 22, outer, 0],
       heichalTile: [-80, 0.08, -5],
+      shofaros: [gathering[0], outer, 34],
+      pinchas: [R.innerCourt.x1 + 14, outer, -16],
+      chavitin: [R.innerCourt.x1 + 14, outer, 16],
     }
   })(),
   // Lishkas HaGazis is not built in the model of this era. Sitting is allowed in Ezras Nashim.
@@ -513,7 +556,12 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
     // Joins flush with Sha'ar Shushan's eastern stone terrace (d = 12 amos -> x ≈ 282.2, y = 0) through its axial opening.
     const site = secondTemple(281.8, 0)
     const [, court] = site.altar.center
-    return { ...site, hearth: [-80, court, -68.2], officer: [-84, court, -50.5], meeting: [20, site.meeting[1], 9] }
+    // Both chambers are 17.8 to 24.2 in x on the inside, and the doorway of each is 19 to 23, so x = 21 is the middle.
+    const yisrael = site.meeting[1]
+    return {
+      ...site, hearth: [-80, court, -68.2], officer: [-84, court, -50.5], meeting: [20, yisrael, 9],
+      pinchas: [21, yisrael, -16.5], chavitin: [21, yisrael, 16.5],
+    }
   })(),
   bayis_shlishi: (() => {
     const [ax, floor, az] = T.altar
@@ -567,6 +615,9 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       immersion: [148, 0, -7.6],
       cauldron: [146, 0, -1.6],
       heichalTile: [-78, 10, -6],
+      shofaros: [154, 0, 52],
+      pinchas: [106, 0, -24],
+      chavitin: [106, 0, 24],
     }
   })(),
 }
@@ -602,6 +653,7 @@ const BOOKS = {
   rashiVayikra: ['Rashi, Vayikra', 'רש״י ויקרא'],
   rashiBamidbar: ['Rashi, Bamidbar', 'רש״י במדבר'],
   rashiYoma: ['Rashi, Yoma', 'רש״י יומא'],
+  rambanShmos: ['Ramban, Shmos', 'רמב״ן שמות'],
   sifriDevarim: ['Sifri, Devarim', 'ספרי דברים'],
   mBikkurim: ['Mishnah Bikkurim', 'משנה ביכורים'],
   mPesachim: ['Mishnah Pesachim', 'משנה פסחים'],
@@ -614,6 +666,7 @@ const BOOKS = {
   mSotah: ['Mishnah Sotah', 'משנה סוטה'],
   mNazir: ['Mishnah Nazir', 'משנה נזיר'],
   mSanhedrin: ['Mishnah Sanhedrin', 'משנה סנהדרין'],
+  mHorayos: ['Mishnah Horayos', 'משנה הוריות'],
   mMenachos: ['Mishnah Menachos', 'משנה מנחות'],
   mArachin: ['Mishnah Arachin', 'משנה ערכין'],
   mTamid: ['Mishnah Tamid', 'משנה תמיד'],
@@ -637,12 +690,15 @@ const BOOKS = {
   bBavaKamma: ['Bavli Bava Kamma', 'בבלי בבא קמא'],
   bBavaBasra: ['Bavli Bava Basra', 'בבלי בבא בתרא'],
   bAvodahZarah: ['Bavli Avodah Zarah', 'בבלי עבודה זרה'],
+  bHorayos: ['Bavli Horayos', 'בבלי הוריות'],
   bZevachim: ['Bavli Zevachim', 'בבלי זבחים'],
   bMenachos: ['Bavli Menachos', 'בבלי מנחות'],
   bArachin: ['Bavli Arachin', 'בבלי ערכין'],
+  bKerisos: ['Bavli Kerisos', 'בבלי כריתות'],
   ySukkah: ['Yerushalmi Sukkah', 'ירושלמי סוכה'],
   tefillah: ['Rambam, Hilchos Tefillah UNesias Kapayim', 'רמב״ם הלכות תפילה ונשיאת כפים'],
   shofar: ['Rambam, Hilchos Shofar', 'רמב״ם הלכות שופר'],
+  shekalim: ['Rambam, Hilchos Shekalim', 'רמב״ם הלכות שקלים'],
   lulav: ['Rambam, Hilchos Lulav', 'רמב״ם הלכות לולב'],
   kiddushHachodesh: ['Rambam, Hilchos Kiddush HaChodesh', 'רמב״ם הלכות קידוש החודש'],
   chanukah: ['Rambam, Hilchos Megillah VaChanukah', 'רמב״ם הלכות מגילה וחנוכה'],
@@ -4981,10 +5037,662 @@ const SEDER_HASOTAH: EventDraft = {
 }
 
 // ---------------------------------------------------------------------------
+// The half-shekel and the chamber of the Shekalim
+// ---------------------------------------------------------------------------
+
+const atShofaros = (site: FestivalSite): Vec3 => site.shofaros
+const atPinchas = (site: FestivalSite): Vec3 => site.pinchas
+const atChavitin = (site: FestivalSite): Vec3 => site.chavitin
+const atWaterGate = (site: FestivalSite): Vec3 => site.waterGate
+
+const halfShekel = src('shmos', '30:11–16', 'ל, יא–טז', 'Half a shekel from each man, rich and poor alike.', '״מחצית השקל״ מכל איש. ״העשיר לא ירבה והדל לא ימעיט״.')
+const threeWithdrawals = src('mShekalim', '3:1–2', 'ג, א–ב', 'The three times, the three baskets, and what the one who enters may not wear. He is shown as a Kohen. The Mishnah does not say who he is.', 'שלושת הפרקים, שלוש הקופות, ומה אין התורם לובש. הוא מוצג ככהן. במשנה לא נתפרש מי הוא.')
+const chamberPlace = src('shekalim', '2:4–5', 'ב, ד–ה', 'The shekalim were gathered in a chamber of the Mikdash, and three baskets were filled from it. Its place is not given. The open place here is a choice of the model.', 'את השקלים אספו בלשכה שבמקדש, וממנה מילאו שלוש קופות. מקומה לא נתפרש, והמקום הפתוח כאן הוא בחירה של המודל.')
+
+const SHEKALIM: EventDraft = {
+  id: 'shekalim_lishkah',
+  title: ['Machatzis HaShekel · Terumas HaLishkah', 'מחצית השקל · תרומת הלשכה'],
+  subtitle: ['Every Jew has the same share in the offerings', 'לכל אחד מישראל חלק שווה בקרבנות'],
+  badge: ['From 1 Adar', 'מאחד באדר'],
+  overview: [
+    'Each year every man gives half a shekel. The rich do not give more and the poor do not give less. The coins are gathered in a chamber of the Mikdash, and three times a year baskets are filled from it. They buy the Tamid and the other offerings of the whole nation.',
+    'בכל שנה נותן כל איש מחצית השקל. העשיר אינו מרבה והדל אינו ממעיט. את המטבעות אוספים בלשכה שבמקדש, ושלוש פעמים בשנה ממלאים ממנה קופות. מהן קונים את התמידים ואת שאר קרבנות הציבור.',
+  ],
+  notes: {
+    mishkan: note('recorded', [
+      'In the wilderness each man who was counted gave half a shekel. The silver was used for the sockets of the Mishkan. No chamber, tables or chests are described there. These come from the Mishnah and are shown for teaching.',
+      'במדבר נתן כל העובר על הפקודים מחצית השקל, ומן הכסף יצקו את אדני המשכן. אין שם תיאור של לשכה, של שולחנות או של שופרות. אלה ידועים מן המשנה, והם מוצגים לשם לימוד.',
+    ], halfShekel, src('shmos', '38:25–27', 'לח, כה–כז', 'The silver of those who were counted, and the hundred sockets.', 'כסף פקודי העדה ומאת האדנים.')),
+    shiloh: note('commanded', [
+      'The half-shekel had already been commanded. No book tells how the coins were gathered at Shiloh. The order of the Mishnah is shown for teaching.',
+      'מצוות מחצית השקל כבר ניתנה. אין בכתובים תיאור של איסוף השקלים בשילה. סדר המשנה מוצג לשם לימוד.',
+    ], halfShekel),
+    bayis_rishon: note('recorded', [
+      'In the days of King Yehoash, Yehoyada HaKohen took a chest, made a hole in its lid and set it beside the altar, on the right. The Kohanim who guarded the threshold put into it the silver that was brought, and with it the House was repaired. The rest of the order is known from the Mishnah.',
+      'בימי יהואש לקח יהוידע הכהן ארון אחד, נקב חור בדלתו ונתן אותו אצל המזבח בימין. הכהנים שומרי הסף נתנו בו את הכסף המובא, ובו תיקנו את בדק הבית. שאר הסדר ידוע מן המשנה.',
+    ],
+    src('melachim2', '12:10–13', 'יב, י–יג', 'The chest of Yehoyada and the repair of the House.', 'הארון שעשה יהוידע ותיקון בדק הבית.'),
+    src('divrei2', '24:6–11', 'כד, ו–יא', 'The people bring the gift of Moshe with joy, and fill the chest.', 'העם מביאים בשמחה את משאת משה, עד לכלה.')),
+    bayis_sheni_ezra: note('recorded', [
+      'Those who returned took it on themselves to give a third of a shekel each year for the Lechem HaPanim, the Tamid and the other offerings. The Mishnah says that later the gift was made in other coins, and it was always given equally. The order of the Mishnah is shown here.',
+      'שבי הגולה קיבלו עליהם לתת שלישית השקל בשנה ללחם המערכת, לתמיד ולשאר הקרבנות. במשנה נאמר שבמשך הזמן השתנה המטבע, אך יד כולם הייתה שווה. כאן מוצג הסדר שבמשנה.',
+    ],
+    src('nechemyah', '10:33–34', 'י, לג–לד', 'A third of a shekel each year, for the service of the House.', '״שלישית השקל בשנה לעבודת בית אלוקינו״.'),
+    src('mShekalim', '2:4', 'ב, ד', 'The coins changed with time. When some wished to give a smaller coin, it was not accepted.', 'המטבעות השתנו עם הזמן. ״בקשו לשקול דינרים ולא קיבלו מהן״.')),
+    bayis_sheni: note('recorded', [
+      'Maseches Shekalim describes this era: the call on 1 Adar, the tables, the chamber and the thirteen chests. It also tells where the coins came from, and how those who handled them kept themselves free of every suspicion.',
+      'מסכת שקלים מתארת את התקופה הזאת: ההשמעה באחד באדר, השולחנות, הלשכה ושלושה עשר השופרות. עוד היא מספרת כיצד נשמרו העוסקים בכסף מכל חשד.',
+    ],
+    src('mShekalim', '1:1–6:6', 'א, א – ו, ו', 'The order of the half-shekel.', 'סדר השקלים.'), threeWithdrawals),
+    bayis_shlishi: note('awaited', [
+      'The Mishnah says that the half-shekel is given only while the House stands. We remember it today with Parshas Shekalim. When the House is rebuilt the mitzvah returns. The order of the Mishnah is shown here.',
+      'במשנה שנינו שהשקלים אינם נוהגים אלא בפני הבית. כיום אנו זוכרים את המצווה בקריאת פרשת שקלים. כשייבנה הבית תשוב המצווה לנהוג. כאן מוצג הסדר שבמשנה.',
+    ],
+    src('mShekalim', '8:8', 'ח, ח', 'The half-shekel and Bikkurim are given only while the House stands.', '״השקלים והביכורים אין נוהגין אלא בפני הבית״.'), offeringsReturn),
+  },
+  stages: [
+    {
+      id: 'shekalim_adar', durationSec: 16, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['shekalim_adar_proclaim'],
+      look: atOx, fixed: true, shot: [[8.4, 4.4, 6.6], [-0.4, 2, 0], 50],
+      title: ['The call for the half-shekel', 'משמיעים על השקלים'],
+      subtitle: ['“On 1 Adar they announce the Shekalim”', '״באחד באדר משמיעין על השקלים״'],
+      badge: ['1 Adar', 'א׳ באדר'],
+      narration: [
+        'On the first of Adar, Beis Din sends out a call to all Israel: prepare your half-shekel. The new year of the offerings begins on the first of Nissan, and from then the Tamid is bought with new coins. The call goes out a month ahead, so that every town has time.',
+        'באחד באדר שולח בית דין להשמיע בכל ישראל: הכינו את מחציות השקל. שנת הקרבנות מתחילה באחד בניסן, ומאז קונים את התמיד מן התרומה החדשה. לכן משמיעים חודש קודם, כדי שלכל עיר יהיה זמן להתכונן.',
+      ],
+      sources: [
+        src('mShekalim', '1:1', 'א, א', 'On 1 Adar they announce the Shekalim.', '״באחד באדר משמיעין על השקלים״.'),
+        src('bMegillah', '29b', 'כט ע״ב', 'From 1 Nissan the offerings come from the new gift, so the call comes before it.', 'בניסן מקריבים מתרומה חדשה, ולכן מקדימים ומשמיעים באדר.'),
+        halfShekel,
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+    {
+      id: 'shekalim_tables', durationSec: 17, lighting: 'midday', audioCue: 'crowd',
+      props: ['shekalim_tables_open'],
+      look: atGathering, fixed: true, shot: [[8, 5.4, -6], [0, 1.6, 0.6], 52],
+      shots: { tent: [[5.6, 5, -7.4], [0, 1.6, 0.6], 54] },
+      title: ['The tables of the money changers', 'שולחנות השולחנים'],
+      subtitle: ['First in the towns, then in the Mikdash', 'תחילה במדינה ואחר כך במקדש'],
+      badge: ['15 and 25 Adar', 'ט״ו וכ״ה באדר'],
+      narration: [
+        'On the fifteenth of Adar money changers sit at their tables in the towns. On the twenty-fifth they sit in the Mikdash. Every man brings a half-shekel, and those who come with other coins change them here. The rich man and the poor man put down the same coin.',
+        'בחמישה עשר באדר יושבים השולחנים ליד שולחנותיהם במדינה, ובעשרים וחמישה בו הם יושבים במקדש. כל איש מביא מחצית השקל, ומי שבידו מטבע אחר מחליף אותו כאן. העשיר והעני מניחים אותו מטבע.',
+      ],
+      sources: [
+        src('mShekalim', '1:3', 'א, ג', 'The tables on 15 Adar in the towns and on 25 Adar in the Mikdash. Their place in the Mikdash is not given. The open court is a choice of the model.', '״בחמישה עשר בו שולחנות היו יושבין במדינה. בעשרים וחמישה ישבו במקדש״. מקומם במקדש לא נתפרש, והחצר הפתוחה היא בחירה של המודל.'),
+        src('shekalim', '1:9', 'א, ט', 'The same order as law.', 'הסדר הזה להלכה.'),
+        halfShekel,
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+    {
+      id: 'shekalim_vault', durationSec: 18, lighting: 'midday', audioCue: 'reading',
+      props: ['shekalim_vault_entry'],
+      // Beside Nikanor the camera stands in the doorway of Lishkas Osei Chavitin, which opens to the north.
+      look: atMeeting, fixed: true, shot: [[2.2, 4.2, 6.8], [0, 2.1, -0.2], 50],
+      shots: { bayis_sheni: [[1.2, 4.2, 6.6], [0, 2.1, -0.2], 52] },
+      title: ['Clean before Hashem and before Israel', 'נקיים מה׳ ומישראל'],
+      subtitle: ['No pocket, no fold and no shoe', 'לא בפרגוד חפות ולא במנעל'],
+      badge: ['Three times a year', 'שלושה פרקים בשנה'],
+      narration: [
+        'Three times a year they take from the chamber: before Pesach, before Shavuos and before Sukkos. The one who goes in wears no cloak with a fold, no shoes or sandals, no tefillin and no amulet. If he ever became rich, people might say that he took from the chamber. A person must be clear in the eyes of people, as he must be before Hashem.',
+        '״בשלושה פרקים בשנה תורמין את הלשכה: בפרוס הפסח, בפרוס עצרת, בפרוס החג״. התורם אינו נכנס בפרגוד חפות, לא במנעל ולא בסנדל, לא בתפילין ולא בקמיע. אם יעשיר, שמא יאמרו: ״מתרומת הלשכה העשיר״. ״לפי שאדם צריך לצאת ידי הבריות כדרך שצריך לצאת ידי המקום״.',
+      ],
+      sources: [
+        threeWithdrawals,
+        src('bamidbar', '32:22', 'לב, כב', '“You shall be clean before Hashem and before Israel.”', '״והייתם נקיים מה׳ ומישראל״.'),
+        chamberPlace,
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+    {
+      id: 'shekalim_baskets', durationSec: 18, lighting: 'midday', audioCue: 'reading',
+      props: ['shekalim_three_baskets'],
+      look: atMeeting, fixed: true, shot: [[-2, 4.4, 6.4], [0, 1.4, -0.4], 46],
+      shots: { bayis_sheni: [[0.8, 4.4, 6.5], [0, 1.4, -0.4], 46] },
+      title: ['Alef, Beis, Gimmel', 'אלף, בית, גימל'],
+      subtitle: ['“Shall I take?” “Take, take, take!”', '״אתרום?״ ״תרום, תרום, תרום!״'],
+      badge: ['Three baskets of three se’ah', 'שלוש קופות של שלוש סאין'],
+      narration: [
+        'He fills three baskets of three se’ah each, marked Alef, Beis and Gimmel, so that they know which was filled first and use it first. He asks, “Shall I take?”, and they answer three times: “Take!” He takes on behalf of all Israel, the near and the far. After he has taken, he covers the coins that remain with leather mats, so that he will not take from the same coins again.',
+        'הוא ממלא שלוש קופות של שלוש סאין כל אחת, וכתוב עליהן אלף, בית, גימל, כדי שיידעו איזו נתרמה ראשונה וישתמשו בה תחילה. הוא שואל: ״אתרום?״ והם עונים לו שלוש פעמים: ״תרום!״ הוא תורם לשם כל ישראל, הקרובים והרחוקים. אחר שתרם הוא מחפה את הנשאר בקטבלאות, יריעות של עור, כדי שלא יתרום שוב מן הדבר התרום.',
+      ],
+      sources: [
+        src('mShekalim', '3:2–3', 'ג, ב–ג', 'The baskets and the words “Take, take, take”. Rabbi Yishmael says that the letters were Greek.', 'הקופות, האותיות ו״תרום, תרום, תרום״. רבי ישמעאל אומר: ״יוונית כתוב בהן״.'),
+        src('mShekalim', '3:4', 'ג, ד', 'The leather mats, and for whom each withdrawal is made: Eretz Yisrael, the cities near it, and Bavel, Madai and the far lands.', 'הקטבלאות, ולשם מי כל תרומה: ארץ ישראל, הכרכים המוקפים לה, ובבל, מדי ומדינות הרחוקות.'),
+        src('mShekalim', '4:1', 'ד, א', 'The coins buy the Tamid, the Musaf, their wine, the Omer, the two loaves and Lechem HaPanim.', 'מן התרומה לוקחים תמידים, מוספים ונסכיהם, העומר, שתי הלחם ולחם הפנים.'),
+        chamberPlace,
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+    {
+      id: 'shekalim_shofaros', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'crowd',
+      props: ['shekalim_thirteen_shofaros'],
+      look: atShofaros, fixed: true, shot: [[-3.4, 4.6, -10.4], [0, 1.6, 0], 54],
+      title: ['The thirteen Shofaros', 'שלושה עשר שופרות'],
+      subtitle: ['Narrow at the mouth and wide below', 'צרים מלמעלה ורחבים מלמטה'],
+      badge: ['All year', 'כל השנה'],
+      narration: [
+        'Thirteen chests shaped like a shofar stand in the Mikdash. They are narrow at the mouth and wide below, so that no one can reach in. Two are for the shekalim of this year and of last year. The others are for bird offerings, young birds for an Olah, wood, frankincense and gold for the Kapores. The last six are for free gifts.',
+        'שלושה עשר שופרות עומדים במקדש. הם עשויים כשופר, צרים מלמעלה ורחבים מלמטה, כדי שלא יוכלו להוציא מהם. שניים לשקלים: ״תקלין חדתין״ ו״תקלין עתיקין״. האחרים לקינין, לגוזלי עולה, לעצים, ללבונה ולזהב לכפורת, ושישה לנדבה.',
+      ],
+      sources: [
+        src('mShekalim', '6:5', 'ו, ה', 'The thirteen chests and the words on each of them.', 'שלושה עשר השופרות ומה שכתוב על כל אחד.'),
+        src('shekalim', '2:1–3', 'ב, א–ג', 'Their shape and their use. The Mishnah does not say where in the Mikdash they stood. Their place here is a choice of the model.', 'צורתם ושימושם. במשנה לא נתפרש היכן במקדש עמדו, ומקומם כאן הוא בחירה של המודל.'),
+      ],
+      eras: {
+        ...tents(() => forTeaching),
+        bayis_rishon: { ...forTeaching, more: [src('melachim2', '12:10', 'יב, י', 'One chest, with a hole in its lid, is told of in this House.', 'בבית הזה מסופר על ארון אחד שחור נקוב בדלתו.')] },
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// The families who prepared the Ketores, the bread, the Chavitin and the garments
+// ---------------------------------------------------------------------------
+
+const officersOfTheMikdash = src('mShekalim', '5:1', 'ה, א', 'The officers of the Mikdash. Beis Garmu make Lechem HaPanim, Beis Avtinas make the Ketores, and Pinchas is in charge of the garments.', 'הממונים שהיו במקדש: ״בית גרמו על מעשה לחם הפנים, בית אבטינס על מעשה הקטורת... ופנחס על המלבוש״.')
+const makersInDivreiHayamim = src('divrei1', '9:30–32', 'ט, ל–לב', 'Sons of the Kohanim mix the spices. Matisyah is trusted with what is made on the pan, and others prepare the bread every Shabbos.', '״ומן בני הכהנים רוקחי המרקחת לבשמים״. מתתיה ״באמונה על מעשה החביתים״, ואחרים ״על לחם המערכת להכין שבת שבת״.')
+const avtinasPlace = src('bYoma', '19a', 'יט ע״א', 'The chamber of Beis Avtinas was above the Water Gate. The work is shown on the ground beside the gate, so that it can be seen.', 'לשכת בית אבטינס הייתה על גבי שער המים. המלאכה מוצגת על הקרקע אצל השער, כדי שתיראה.')
+/** Beis Avtinas worked above the Water Gate. In these eras no such gate is known. */
+const noAvtinas = (where: string, whereHe: string): SceneChange => ({
+  ...forTeaching,
+  more: [src('mYoma', '1:5', 'א, ה', `The upper chamber of Beis Avtinas is known from the Second Temple. ${where}, the place shown is a choice of the model.`, `עליית בית אבטינס ידועה מן הבית השני. ${whereHe} המקום המוצג הוא בחירה של המודל.`)],
+})
+const avtinasEras = {
+  mishkan: noAvtinas('In the Mishkan', 'במשכן'),
+  shiloh: noAvtinas('At Shiloh', 'בשילה'),
+  bayis_rishon: noAvtinas('In the First Temple', 'בבית הראשון'),
+}
+
+const CRAFTSMEN: EventDraft = {
+  id: 'sacred_craftsmen',
+  title: ['The Craftsmen of the Mikdash', 'אומני הקודש'],
+  subtitle: ['Ketores, bread, Chavitin and holy garments', 'קטורת, לחם, חביתין ובגדי קודש'],
+  badge: ['The work behind the service', 'המלאכה שמאחורי העבודה'],
+  overview: [
+    'Before an offering reaches the altar, many hands prepare it. Some blend the spices of the Ketores, and some bake Lechem HaPanim. Others make the daily Chavitin of the Kohen Gadol, or look after the garments. The Mishnah keeps the names of the families who did this work.',
+    'לפני שהקרבן עולה למזבח עוסקות בהכנתו ידיים רבות. יש המפטמים את סממני הקטורת ויש האופים את לחם הפנים. אחרים עושים את חביתי הכהן הגדול, או שומרים על בגדי הכהונה. במשנה נשמרו שמות המשפחות שעסקו במלאכה הזאת.',
+  ],
+  notes: {
+    mishkan: note('recorded', [
+      'The Torah commands the Ketores, Lechem HaPanim, the meal offering of the Kohen Gadol and the holy garments. Betzalel made the first Ketores, “the work of a perfumer”. The families and the chambers belong to the Second Temple, and are shown here for teaching.',
+      'התורה מצווה על הקטורת, על לחם הפנים, על מנחת הכהן הגדול ועל בגדי הקודש. בצלאל עשה את הקטורת הראשונה, ״מעשה רוקח״. המשפחות והלשכות ידועות מן הבית השני, והן מוצגות כאן לשם לימוד.',
+    ],
+    src('shmos', '30:34–38, 37:29', 'ל, לד–לח; לז, כט', 'The Ketores, and how it was made.', 'הקטורת ועשייתה.'),
+    src('vayikra', '6:13–15, 24:5–9', 'ו, יג–טו; כד, ה–ט', 'The meal offering on a pan, and Lechem HaPanim.', 'המנחה שעל המחבת ולחם הפנים.')),
+    shiloh: note('commanded', [
+      'These commands were kept in the Mishkan at Shiloh, but no book describes how the work was done there. The order of the Mishnah is shown for teaching.',
+      'הציוויים האלה נהגו במשכן שילה, אך אין בכתובים תיאור של המלאכה שם. סדר המשנה מוצג לשם לימוד.',
+    ], src('shmos', '30:34–38', 'ל, לד–לח', 'The command of the Ketores.', 'ציווי הקטורת.'), src('vayikra', '24:5–9', 'כד, ה–ט', 'The command of Lechem HaPanim.', 'ציווי לחם הפנים.')),
+    bayis_rishon: note('recorded', [
+      'Divrei HaYamim names those who were trusted with this work: sons of the Kohanim who mixed the spices, Matisyah, who was over what is made on the pan, and those who prepared the bread every Shabbos. King Aviyah also speaks of the Ketores and of the bread on the pure table.',
+      'בדברי הימים נזכרים הנאמנים על המלאכה: בני הכהנים רוקחי המרקחת, מתתיה שעל מעשה החביתים, והמכינים את לחם המערכת שבת שבת. גם המלך אביה מזכיר את קטורת הסמים ואת מערכת הלחם על השולחן הטהור.',
+    ], makersInDivreiHayamim, src('divrei2', '13:11', 'יג, יא', 'The Ketores and the bread in the days of Aviyah.', 'הקטורת ומערכת הלחם בימי אביה.')),
+    bayis_sheni_ezra: note('recorded', [
+      'In the days of Nechemyah the people gave each year for Lechem HaPanim, and frankincense was stored in a chamber of the House. The families of the Mishnah and their chambers are shown here as Maseches Yoma and Maseches Middos describe them.',
+      'בימי נחמיה נתן העם בכל שנה ללחם המערכת, והלבונה נשמרה בלשכה שבבית. המשפחות והלשכות מוצגות כאן כפי שהן מתוארות במסכת יומא ובמסכת מידות.',
+    ],
+    src('nechemyah', '10:33–34, 13:5, 13:9', 'י, לג–לד; יג, ה; יג, ט', 'The yearly gift for the bread, and the chamber of the frankincense.', 'הנתינה השנתית ללחם, והלשכה שבה נתנו את הלבונה.'), officersOfTheMikdash),
+    bayis_sheni: note('recorded', [
+      'The Mishnah names the families of this era. The Sages faulted Beis Garmu and Beis Avtinas for not teaching their skill. The families answered that they knew the House would be destroyed, and feared that a person who was not worthy would learn it and use it for idols. For this they were remembered with praise.',
+      'במשנה נזכרות המשפחות של התקופה הזאת. חכמים התרעמו על בית גרמו ועל בית אבטינס שלא לימדו את אומנותם. הם השיבו שידעו שהבית עתיד ליחרב, וחששו שמא ילמד אדם שאינו הגון וישתמש בה לעבודה זרה. ועל הדבר הזה הזכירו אותם לשבח.',
+    ],
+    officersOfTheMikdash,
+    src('mYoma', '3:11', 'ג, יא', 'Beis Garmu and Beis Avtinas did not wish to teach.', 'בית גרמו ובית אבטינס ״לא רצו ללמד״.'),
+    src('bYoma', '38a', 'לח ע״א', 'Their skill, their reason and their praise.', 'אומנותם, טעמם ושבחם.')),
+    bayis_shlishi: note('awaited', [
+      'Yechezkel saw chambers where the Kohanim bake the meal offering and others where they put on and take off the holy garments. The Rambam writes that in the days of Mashiach the offerings return. The order of the Mishnah is shown here.',
+      'יחזקאל ראה מקום שבו הכהנים אופים את המנחה, ולשכות שבהן הם לובשים ופושטים את בגדי הקודש. הרמב״ם כותב שבימי המשיח חוזרים הקרבנות. כאן מוצג הסדר שבמשנה.',
+    ],
+    src('yechezkel', '46:20', 'מו, כ', 'The place where the Kohanim bake the meal offering.', '״אשר יאפו את המנחה״.'),
+    src('yechezkel', '42:13–14, 44:17–19', 'מב, יג–יד; מד, יז–יט', 'The chambers of the holy garments.', 'לשכות הקודש ובגדי השרת.'), offeringsReturn),
+  },
+  stages: [
+    {
+      id: 'crafts_spices', durationSec: 18, lighting: 'tamid_morning', audioCue: 'reading',
+      props: ['crafts_pitum_spices'],
+      look: atWaterGate, fixed: true, shot: [[3.8, 4.4, 4.4], [-0.1, 1.8, -0.3], 56],
+      title: ['The eleven spices', 'אחד עשר סממנים'],
+      subtitle: ['368 maneh for a year', 'שלוש מאות שישים ושמונה מנה לשנה'],
+      badge: ['Beis Avtinas', 'בית אבטינס'],
+      narration: [
+        'Beis Avtinas weigh eleven spices for the Ketores, among them balm, onycha, galbanum and frankincense. The amount for a year is 368 maneh. There is one maneh for each of the 365 days of the solar year, half in the morning and half in the afternoon. From the other three the Kohen Gadol fills his hands on Yom Kippur.',
+        'בית אבטינס שוקלים אחד עשר סממנים לקטורת, ובהם הצרי, הציפורן, החלבנה והלבונה. ״פיטום הקטורת שלוש מאות שישים ושמונה מנה״. שלוש מאות שישים וחמישה כמניין ימות החמה, מנה לכל יום, פרס בשחרית ופרס בין הערביים. ומשלושת המנים היתרים ממלא הכהן הגדול את חופניו ביום הכיפורים.',
+      ],
+      sources: [
+        src('bKerisos', '6a', 'ו ע״א', 'The spices, their weights, and the 368 maneh.', 'הסממנים, משקלם, ושלוש מאות שישים ושמונה המנים.'),
+        src('shmos', '30:34', 'ל, לד', 'The spices that the Torah names.', 'הסממנים המפורשים בתורה.'),
+        src('mYoma', '3:11', 'ג, יא', 'Beis Avtinas and the making of the Ketores.', 'בית אבטינס ומעשה הקטורת.'),
+        avtinasPlace,
+      ],
+      eras: avtinasEras,
+    },
+    {
+      id: 'crafts_mortar', durationSec: 18, lighting: 'tamid_morning', audioCue: 'mortar_rhythm',
+      props: ['crafts_mortar_hadek'],
+      look: atWaterGate, fixed: true, shot: [[2.8, 4, 4.4], [0.1, 1.9, -0.2], 50],
+      title: ['“Grind it well”', '״הדק היטב״'],
+      subtitle: ['The voice is good for the spices', 'הקול יפה לבשמים'],
+      badge: ['The bronze mortar', 'המכתשת של נחושת'],
+      narration: [
+        'The spices are pounded in a mortar of bronze. As one man grinds, another calls out in time with him: “Grind it well, well grind it,” because the voice is good for the spices. Beis Avtinas also add an herb called ma’aleh ashan, “that raises smoke”. With it the smoke of the Ketores goes up straight as a rod.',
+        'את הסממנים כותשים במכתשת של נחושת. ״כשהוא שוחק אומר: הדק היטב, היטב הדק, מפני שהקול יפה לבשמים״. בית אבטינס נותנים בקטורת גם עשב ששמו ״מעלה עשן״. בזכותו העשן ״מתמר ועולה כמקל״, ואינו מתפזר לכאן ולכאן.',
+      ],
+      sources: [
+        src('bKerisos', '6b', 'ו ע״ב', 'The words said while grinding, and their reason.', 'המילים שאומרים בשעת השחיקה, וטעמן.'),
+        src('bYoma', '38a', 'לח ע״א', 'The herb of Beis Avtinas, and the smoke that rises like a rod.', 'מעלה עשן של בית אבטינס, והעשן המתמר ועולה כמקל.'),
+        src('bArachin', '10b', 'י ע״ב', 'The bronze mortar of the Mikdash was from the days of Moshe.', '״מכתשת היתה במקדש, של נחושת היתה, ומימות משה היתה״.'),
+        avtinasPlace,
+      ],
+      eras: avtinasEras,
+    },
+    {
+      id: 'crafts_garmu', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'night_fire',
+      props: ['crafts_garmu_molds'],
+      look: atWoodStore, fixed: true, shot: [[-3.4, 4.6, 7.8], [0.9, 1.7, -0.3], 50],
+      title: ['The bread of Beis Garmu', 'לחם הפנים של בית גרמו'],
+      subtitle: ['Twelve loaves and three molds', 'שתים עשרה חלות ושלושה דפוסים'],
+      badge: ['Friday', 'ערב שבת'],
+      narration: [
+        'On Friday Beis Garmu bake the twelve loaves of Lechem HaPanim. Each loaf has raised sides, like a box without a lid, or, in another view, like a rocking boat. To keep this shape they use three molds: one for the dough, one in the oven, and one of gold for the bread when it comes out. Others could bake it, but only Beis Garmu knew how to take it from the oven whole.',
+        'בערב שבת אופים בית גרמו את שתים עשרה חלות לחם הפנים. לכל חלה דפנות זקופות, ״כמין תיבה פרוצה״, ולדעה אחרת ״כמין ספינה רוקדת״. כדי לשמור על צורתה יש שלושה דפוסים: אחד לבצק, אחד בתנור, ואחד של זהב ללחם כשרודים אותו. אחרים ידעו לאפות כמותם, אך לא ידעו לרדות כמותם.',
+      ],
+      sources: [
+        src('mMenachos', '11:1–2', 'יא, א–ב', 'The kneading, the shaping in a mold and the baking. Views differ on whether the work is done inside the Azarah.', 'הלישה, העריכה בדפוס והאפייה. נחלקו אם המלאכה נעשית בתוך העזרה.'),
+        src('bMenachos', '94a–b', 'צד ע״א–ע״ב', 'The three molds, and the two views about the shape.', 'שלושת הדפוסים, ושתי הדעות בצורת הלחם.'),
+        src('bYoma', '38a', 'לח ע״א', 'Beis Garmu and the craftsmen from Alexandria.', 'בית גרמו והאומנים שהביאו מאלכסנדריה.'),
+        src('mMiddos', '1:6', 'א, ו', 'The chamber of those who make the bread was in Beis HaMoked. The open place here is a choice of the model.', 'לשכת עושי לחם הפנים הייתה בבית המוקד. המקום הפתוח כאן הוא בחירה של המודל.'),
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: { more: [makersInDivreiHayamim] } },
+    },
+    {
+      id: 'crafts_chavitin', durationSec: 18, lighting: 'tamid_morning', audioCue: 'night_fire',
+      props: ['crafts_chavitin_griddle'],
+      // In Herod’s House the camera is inside the chamber and looks over the cook to the hearth on the south.
+      look: atChavitin, fixed: true, shot: [[-4.4, 4.6, 5.6], [-0.2, 1.9, 0.7], 50],
+      shots: { bayis_sheni: [[1.5, 6.2, -1.7], [-0.5, 1.7, 6], 60] },
+      title: ['The Chavitin of the Kohen Gadol', 'חביתי כהן גדול'],
+      subtitle: ['Lishkas Osei Chavitin', 'לשכת עושי חביתין'],
+      badge: ['Every day', 'בכל יום'],
+      narration: [
+        'Every day the Kohen Gadol brings a meal offering of his own: an issaron of fine flour with three log of oil. It is made into twelve cakes. The dough is scalded in boiling water, baked a little, and then fried on a flat pan, the Machavas. Half is offered with the morning Tamid and half with the Tamid of the afternoon.',
+        'בכל יום מביא הכהן הגדול מנחה משלו: עישרון סולת ושלושה לוגין שמן. עושים ממנה שתים עשרה חלות. חולטים את הבצק ברותחים, אופים אותו מעט, ואחר כך מטגנים על המחבת. מחציתה קרבה עם תמיד של שחר, ומחציתה עם תמיד של בין הערביים.',
+      ],
+      sources: [
+        src('vayikra', '6:13–15', 'ו, יג–טו', '“On a pan it shall be made with oil... half in the morning and half in the evening.”', '״על מחבת בשמן תעשה... מחציתה בבקר ומחציתה בערב״.'),
+        src('bMenachos', '50b', 'נ ע״ב', 'A whole issaron is brought and divided, and how the cakes are baked and fried.', 'מביא עישרון שלם וחוצהו, וסדר האפייה והטיגון.'),
+        src('temidin', '3:18–22', 'ג, יח–כב', 'The Chavitin of every day.', 'החביתין שבכל יום.'),
+        src('mMiddos', '1:4', 'א, ד', 'The chamber stood beside Sha’ar Nikanor.', 'שתי לשכות לשער ניקנור, ואחת מהן ״לשכת עושי חביתין״.'),
+      ],
+      eras: {
+        ...tents(() => ({ subtitle: ['Minchas Kohen Mashiach', 'מנחת כהן משיח'] })),
+        bayis_rishon: { subtitle: ['“Over what is made on the pan”', '״על מעשה החביתים״'], more: [makersInDivreiHayamim] },
+        bayis_shlishi: { subtitle: ['Beside the eastern gate', 'אצל שער המזרח'] },
+      },
+    },
+    {
+      id: 'crafts_pinchas', durationSec: 17, lighting: 'tamid_morning', audioCue: 'reading',
+      props: ['crafts_pinchas_garments'],
+      // The chamber opens to the south, and the camera looks in through its doorway.
+      look: atPinchas, fixed: true, shot: [[-0.3, 4.4, 5.3], [0, 2, -1.6], 56],
+      title: ['The keeper of the garments', 'פנחס המלביש'],
+      subtitle: ['Ninety-six places for the holy garments', 'תשעים ושישה חלונות לבגדי הקודש'],
+      badge: ['Before the service', 'לפני העבודה'],
+      narration: [
+        'Pinchas is in charge of the garments of the Kohanim. There are ninety-six places for them, four for each of the twenty-four watches: one each for tunics, trousers, belts and hats. The name of the garment is written on each, and they are closed until the week of that watch. The golden garments of the Kohen Gadol are shown in a chest of their own.',
+        'פנחס ממונה על בגדי הכהונה. תשעים ושישה חלונות לבגדים, ארבעה לכל אחד מעשרים וארבעה המשמרות: לכתנות, למכנסיים, לאבנטים ולמגבעות. שם הבגד כתוב על כל חלון, והם סגורים עד השבוע של אותו משמר. בגדי הזהב של הכהן הגדול מוצגים בתיבה משלהם.',
+      ],
+      sources: [
+        src('mMiddos', '1:4', 'א, ד', 'Lishkas Pinchas HaMalbish, beside Sha’ar Nikanor.', '״לשכת פנחס המלביש״, אצל שער ניקנור.'),
+        src('keilim', '8:8–10', 'ח, ח–י', 'The ninety-six places. The chest of cedar and gold is a choice of the model.', 'תשעים ושישה החלונות. תיבת הארז והזהב היא בחירה של המודל.'),
+        src('mTamid', '5:3', 'ה, ג', 'The places for the garments, with the name of the garment on each.', '״וחלונות היו שם, וכתוב עליהם תשמישי הכלים״.'),
+        officersOfTheMikdash,
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// The induction of a new Kohen Gadol
+// ---------------------------------------------------------------------------
+
+const oilHidden = src('bYoma', '52b', 'נב ע״ב', 'King Yoshiyahu hid the Aron, and with it the flask of Shemen HaMishchah.', 'משנגנז הארון נגנזה עמו צלוחית של שמן המשחה. ״ומי גנזו? יאשיהו״.')
+const byGarments = src('mHorayos', '3:4', 'ג, ד', 'A Kohen Gadol who is anointed with Shemen HaMishchah, and one who is inducted by the number of his garments.', '״משוח בשמן המשחה״ ו״מרובה בגדים״.')
+const eightGarments = src('shmos', '28:4–43', 'כח, ד–מג', 'The eight garments.', 'שמונת הבגדים.')
+const ownOffering = src('vayikra', '6:13–16', 'ו, יג–טז', 'The offering on the day of his induction, a tenth of an eifah of fine flour, all of it burned.', '״ביום המשח אותו עשירית האיפה סולת״. ״כליל תהיה לא תאכל״.')
+const firstInduction = src('vayikra', '8:1–36', 'ח, א–לו', 'Moshe dresses and anoints Aharon, and offers the bull and the two rams.', 'משה מלביש את אהרן, מושח אותו ומקריב את הפר ואת שני האילים.')
+
+/** The oil had been hidden before the Second Temple was built. */
+const inductedByGarments: SceneChange = {
+  title: ['Seven days in the eight garments', 'שבעה ימים בשמונה בגדים'],
+  subtitle: ['Merubeh Begadim', 'מרובה בגדים'],
+  badge: ['Seven days', 'שבעת ימים'],
+  narration: [
+    'In this House there is no Shemen HaMishchah. King Yoshiyahu hid it with the Aron before the first destruction. Here the new Kohen Gadol is inducted by his garments alone. For seven days he puts on the eight garments, and so he is called Merubeh Begadim, “one with many garments”. The Mishnah finds only one difference between him and one who was anointed: the bull that is brought for a mistaken ruling.',
+    'בבית הזה אין שמן המשחה. יאשיהו המלך גנז אותו עם הארון לפני חורבן הבית הראשון. כאן מתחנך הכהן הגדול בבגדים בלבד. שבעה ימים הוא לובש את שמונת הבגדים, ולכן הוא נקרא ״מרובה בגדים״. ״אין בין כהן המשוח בשמן המשחה למרובה בגדים אלא פר הבא על כל המצוות״.',
+  ],
+  sources: [
+    byGarments,
+    oilHidden,
+    src('shmos', '29:29–30', 'כט, כט–ל', '“Seven days shall the Kohen who follows him wear them.”', '״שבעת ימים ילבשם הכהן תחתיו מבניו״.'),
+    src('keilim', '1:8, 4:13', 'א, ח; ד, יג', 'In the Second Temple he was inducted by wearing the garments.', 'בבית שני נתחנך הכהן הגדול בלבישת הבגדים.'),
+  ],
+}
+
+const KOHEN_GADOL: EventDraft = {
+  id: 'kohen_gadol_investiture',
+  title: ['A New Kohen Gadol', 'חינוך כהן גדול'],
+  subtitle: ['Seven days of induction', 'שבעת ימי החינוך'],
+  badge: ['When a Kohen Gadol is appointed', 'כשמתמנה כהן גדול'],
+  overview: [
+    'When a Kohen Gadol dies, another takes his place. He puts on the eight garments for seven days and brings a meal offering of his own. While there was Shemen HaMishchah, he was anointed with it too. Once the oil had been hidden, the garments alone inducted him.',
+    'כשכהן גדול מת, אחר מתמנה תחתיו. הוא לובש את שמונת הבגדים שבעה ימים ומביא מנחה משלו. כל זמן שהיה שמן המשחה, היו גם מושחים אותו. משנגנז השמן נתחנך הכהן הגדול בבגדים בלבד.',
+  ],
+  notes: {
+    mishkan: note('recorded', [
+      'Moshe dressed Aharon, poured Shemen HaMishchah on his head, and served for seven days. On the eighth day Aharon served and blessed the people. Before Aharon died, Moshe took off his garments and put them on Elazar his son.',
+      'משה הלביש את אהרן, יצק משמן המשחה על ראשו, ושימש שבעה ימים. ביום השמיני עבד אהרן ובירך את העם. לפני פטירתו של אהרן הפשיט משה את בגדיו והלביש אותם את אלעזר בנו.',
+    ], firstInduction, src('bamidbar', '20:25–28', 'כ, כה–כח', 'The garments pass from Aharon to Elazar.', 'הבגדים עוברים מאהרן לאלעזר.')),
+    shiloh: note('commanded', [
+      'A prophet reminded Eli at Shiloh that Hashem had chosen his fathers to go up to the altar, burn the Ketores and wear the Ephod. No book describes how a Kohen Gadol was inducted there. The order of the Torah is shown.',
+      'בשילה הזכיר איש האלוקים לעלי שה׳ בחר בבית אביו לעלות על המזבח, להקטיר קטורת ולשאת אפוד. אין בכתובים תיאור של חינוך כהן גדול שם. כאן מוצג הסדר שבתורה.',
+    ], src('shmuel1', '2:27–28', 'ב, כז–כח', 'The words to Eli.', 'הדברים שנאמרו לעלי.'), src('vayikra', '21:10', 'כא, י', 'The Kohen Gadol is anointed and wears the garments.', '״אשר יוצק על ראשו שמן המשחה ומלא את ידו ללבש את הבגדים״.')),
+    bayis_rishon: note('recorded', [
+      'When Shlomo was made king, Tzadok was anointed as Kohen. The Shemen HaMishchah that Moshe made was used in this House, until King Yoshiyahu hid it with the Aron. After that a Kohen Gadol was inducted by his garments alone.',
+      'כשהומלך שלמה נמשח צדוק לכהן. בבית הזה השתמשו בשמן המשחה שעשה משה, עד שגנז אותו יאשיהו המלך עם הארון. מאז נתחנכו הכהנים הגדולים בבגדים בלבד.',
+    ], src('divrei1', '29:22', 'כט, כב', 'Shlomo is anointed king, and Tzadok is anointed as Kohen.', '״וימשחו לה׳ לנגיד ולצדוק לכהן״.'), oilHidden),
+    bayis_sheni_ezra: note('recorded', [
+      'Yehoshua ben Yehotzadak was the first Kohen Gadol of this House. Zecharyah saw him in a vision, dressed in clean garments with a pure turban on his head. There was no Shemen HaMishchah, so a Kohen Gadol was inducted by seven days in the eight garments.',
+      'יהושע בן יהוצדק היה הכהן הגדול הראשון בבית הזה. זכריה ראה אותו במראה הנבואה, לבוש בגדים נקיים וצניף טהור על ראשו. לא היה שמן המשחה, ולכן נתחנך הכהן הגדול בלבישת שמונת הבגדים שבעה ימים.',
+    ], src('zecharyah', '3:1–5', 'ג, א–ה', 'Yehoshua the Kohen Gadol is dressed.', '״וישימו הצניף הטהור על ראשו וילבשהו בגדים״.'), oilHidden, byGarments),
+    bayis_sheni: note('recorded', [
+      'The Mishnah speaks of two kinds of Kohen Gadol: one who was anointed, and Merubeh Begadim, who was inducted by his garments. All who served in this House were of the second kind, because Shemen HaMishchah had been hidden in the days of Yoshiyahu.',
+      'במשנה נזכרים ״משוח בשמן המשחה״ ו״מרובה בגדים״, שנתחנך בבגדיו. כל הכהנים הגדולים של הבית הזה היו מרובי בגדים, כי שמן המשחה נגנז כבר בימי יאשיהו.',
+    ], byGarments, oilHidden),
+    bayis_shlishi: note('awaited', [
+      'The Gemara says that all the Shemen HaMishchah that Moshe made remains whole for the time to come. Then a Kohen Gadol will be anointed again, as in the days of Aharon.',
+      'בגמרא נאמר על שמן המשחה שעשה משה: ״וכולו קיים לעתיד לבוא״. אז יימשח הכהן הגדול שוב, כבימי אהרן.',
+    ], src('bHorayos', '11b', 'יא ע״ב', 'All of the oil remains for the time to come.', '״וכולו קיים לעתיד לבוא, שנאמר: זה לי לדורותיכם״.'), offeringsReturn),
+  },
+  stages: [
+    {
+      id: 'kg_vestments', durationSec: 17, lighting: 'tamid_morning', audioCue: 'reading',
+      props: ['kg_vestments_pinchas'],
+      look: atPinchas, fixed: true, shot: [[0.3, 4.2, 5.3], [0, 2.2, -1.2], 54],
+      title: ['The eight garments', 'שמונת הבגדים'],
+      subtitle: ['“For honor and for splendor”', '״לכבוד ולתפארת״'],
+      badge: ['The first day', 'היום הראשון'],
+      narration: [
+        'The new Kohen Gadol puts on the garments of gold. An ordinary Kohen wears four: a tunic, trousers, a belt and a hat. The Kohen Gadol adds the Me’il with its bells, the Ephod, the Choshen with its twelve stones, and the golden Tzitz on his forehead. The names of the tribes are over his heart when he comes before Hashem.',
+        'הכהן הגדול החדש לובש את בגדי הזהב. כהן הדיוט לובש ארבעה: כתונת, מכנסיים, אבנט ומגבעת. הכהן הגדול לובש מצנפת על ראשו, ומוסיף את המעיל ופעמוניו, את האפוד, את החושן ושתים עשרה אבניו, ואת ציץ הזהב על מצחו. שמות השבטים על ליבו בבואו לפני ה׳.',
+      ],
+      sources: [
+        eightGarments,
+        src('mYoma', '7:5', 'ז, ה', 'Four garments for an ordinary Kohen and eight for the Kohen Gadol.', '״כהן גדול משמש בשמונה כלים, וההדיוט בארבעה״.'),
+        src('mMiddos', '1:4', 'א, ד', 'Lishkas Pinchas HaMalbish is the chamber of the garments. That he dresses there is a choice of the model.', 'לשכת פנחס המלביש היא לשכת הבגדים. לבישתו שם היא בחירה של המודל.'),
+      ],
+    },
+    {
+      id: 'kg_anointing', durationSec: 18, lighting: 'midday', audioCue: 'reading',
+      props: ['kg_anointing_or_merubeh'],
+      look: atLoaves, fixed: true, shot: [[-1.2, 3.8, 8.2], [0, 2.1, 0], 46],
+      // Nearer in, between the two standing trumpeters of this era.
+      shots: { bayis_sheni_ezra: [[-3, 3.8, 4.4], [0.2, 2, 0], 54] },
+      title: ['Shemen HaMishchah', 'שמן המשחה'],
+      subtitle: ['Oil on his head and between his eyelids', 'שמן על ראשו ובין ריסי עיניו'],
+      badge: ['Seven days', 'שבעת ימים'],
+      narration: [
+        'Shemen HaMishchah is poured on his head. Then oil is placed between his eyelids, and the two are joined in a shape like the Greek letter chi. He is anointed and wears the eight garments for seven days. This oil was made once, by Moshe, and no one may make another like it.',
+        'יוצקים משמן המשחה על ראשו. אחר כך נותנים לו שמן בין ריסי עיניו, ומושכים ומחברים ביניהם ״כמין כי יוונית״. שבעה ימים מושחים אותו והוא לובש את שמונת הבגדים. את השמן הזה עשה משה פעם אחת, ואסור לעשות כמתכונתו.',
+      ],
+      sources: [
+        src('bKerisos', '5b', 'ה ע״ב', 'The shape of the anointing, and the two views about which comes first.', 'צורת המשיחה, והדעות מה קודם למה.'),
+        src('bHorayos', '12a', 'יב ע״א', 'The oil on the head and between the eyelids.', 'השמן שעל הראש ושבין ריסי העיניים.'),
+        src('shmos', '30:22–33', 'ל, כב–לג', 'The making of the oil, and the prohibition to make another like it.', 'מעשה השמן, ואיסור עשייתו במתכונתו.'),
+        src('keilim', '4:12–13', 'ד, יב–יג', 'Anointing and wearing the garments, seven days each.', 'המשיחה ולבישת הבגדים, שבעה ימים.'),
+      ],
+      eras: {
+        mishkan: { more: [src('vayikra', '8:12', 'ח, יב', 'Moshe pours the oil on the head of Aharon.', '״ויצק משמן המשחה על ראש אהרן״.')] },
+        bayis_rishon: { more: [oilHidden] },
+        bayis_sheni_ezra: inductedByGarments,
+        bayis_sheni: inductedByGarments,
+        bayis_shlishi: {
+          narration: [
+            'The Shemen HaMishchah that Moshe made was hidden in the days of King Yoshiyahu. The Gemara says that all of it remains for the time to come. Then it will be poured again on the head of the Kohen Gadol and placed between his eyelids, in a shape like the Greek letter chi, and he will wear the eight garments for seven days.',
+            'שמן המשחה שעשה משה נגנז בימי יאשיהו המלך. בגמרא נאמר שכולו קיים לעתיד לבוא. אז ישובו ויצקו אותו על ראש הכהן הגדול וייתנו ממנו בין ריסי עיניו, ״כמין כי יוונית״, והוא ילבש את שמונת הבגדים שבעה ימים.',
+          ],
+          more: [oilHidden, src('bHorayos', '11b', 'יא ע״ב', 'All of the oil remains for the time to come.', '״וכולו קיים לעתיד לבוא״.')],
+        },
+      },
+    },
+    {
+      id: 'kg_chinuch', durationSec: 17, lighting: 'midday', audioCue: 'night_fire',
+      props: ['kg_minchas_chinuch'],
+      look: atBasket, fixed: true, shot: [[-6.8, 4.2, -3.6], [-0.7, 2, -0.2], 48],
+      title: ['Minchas Chinuch', 'מנחת חינוך'],
+      subtitle: ['“It shall be wholly burned”', '״כליל תהיה לא תאכל״'],
+      badge: ['His first service', 'תחילת עבודתו'],
+      narration: [
+        'Every Kohen brings a meal offering on the first day that he serves: a tenth of an eifah of fine flour. The Kohen Gadol brings one when he is inducted, and from then on he brings Chavitin every day. It is brought to the south-western corner of the altar. No one eats of the meal offering of a Kohen. All of it is burned for Hashem.',
+        'כל כהן מביא מנחה ביום הראשון לעבודתו: עשירית האיפה סולת. הכהן הגדול מביא אותה כשהוא מתחנך, ומאז הוא מביא חביתין בכל יום. מגישים את המנחה לקרן הדרומית־מערבית של המזבח. ממנחת כהן אין אוכלים, וכולה עולה כליל לה׳.',
+      ],
+      sources: [
+        ownOffering,
+        src('mMenachos', '4:5', 'ד, ה', 'The daily meal offering of the Kohen Gadol, and what is done if he dies and another is appointed.', 'חביתי כהן גדול בכל יום, ומה עושים אם מת ומינו אחר תחתיו.'),
+        src('mMenachos', '5:5', 'ה, ה', 'The meal offering of Kohanim and of the anointed Kohen is brought near to the altar.', 'מנחת כהנים ומנחת כהן משיח טעונות הגשה.'),
+        src('keilim', '5:16', 'ה, טז', 'The offering on the first day of service, for an ordinary Kohen and for the Kohen Gadol.', 'מנחת החינוך של כהן הדיוט ושל כהן גדול.'),
+      ],
+    },
+    {
+      id: 'kg_blessing', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'trumpets',
+      props: ['kg_par_miluim_blessing'],
+      look: atBlessing, fixed: true, shot: [[11, 4.6, 5.4], [0, 2.2, 0], 50],
+      title: ['The new Kohen Gadol blesses Israel', 'הכהן הגדול החדש מברך את ישראל'],
+      subtitle: ['“To bless His people Israel with love”', '״לברך את עמו ישראל באהבה״'],
+      badge: ['Birkas Kohanim', 'ברכת כהנים'],
+      narration: [
+        'The Kohen Gadol stands with his brothers and blesses the people. The other Kohanim raise their hands above their heads, and he raises his no higher than the Tzitz. A bull north of the altar recalls the Miluim, the seven days in which Moshe offered a bull and two rams to induct Aharon and his sons. It is shown for teaching. What each new Kohen Gadol brings is the meal offering.',
+        'הכהן הגדול עומד עם אחיו ומברך את העם. שאר הכהנים מגביהים את ידיהם למעלה מראשיהם, והוא אינו מגביה את ידיו למעלה מן הציץ. הפר שמצפון למזבח מזכיר את המילואים, שבעת הימים שבהם הקריב משה פר ושני אילים לחנך את אהרן ואת בניו. הוא מוצג לשם לימוד. מה שמביא כל כהן גדול חדש הוא מנחת החינוך.',
+      ],
+      sources: [
+        src('bamidbar', '6:22–27', 'ו, כב–כז', 'The words of the blessing.', 'נוסח הברכה.'),
+        src('mSotah', '7:6', 'ז, ו', 'How high the Kohanim and the Kohen Gadol raise their hands. Rabbi Yehudah says that he too raises them above the Tzitz.', 'עד היכן מגביהים את הידיים. רבי יהודה אומר: ״אף כהן גדול מגביה את ידיו למעלה מן הציץ״.'),
+        firstInduction,
+        src('shmos', '29:1–37', 'כט, א–לז', 'The command of the Miluim.', 'ציווי המילואים.'),
+      ],
+      eras: {
+        mishkan: {
+          narration: [
+            'For seven days Moshe offers the bull and the two rams of the Miluim, to induct Aharon and his sons. On the eighth day Aharon serves for the first time. He raises his hands toward the people and blesses them. Fire comes out from before Hashem onto the altar, and all the people see it, sing and fall on their faces.',
+            'שבעה ימים מקריב משה את הפר ואת שני אילי המילואים, לחנך את אהרן ואת בניו. ביום השמיני עובד אהרן בפעם הראשונה. הוא נושא את ידיו אל העם ומברכם. אש יוצאת מלפני ה׳ על המזבח, וכל העם רואים, מרננים ונופלים על פניהם.',
+          ],
+          more: [src('vayikra', '9:22–24', 'ט, כב–כד', 'Aharon blesses the people, and the fire comes down.', 'אהרן מברך את העם, והאש יוצאת מלפני ה׳.')],
+        },
+        bayis_sheni_ezra: { more: [src('bMenachos', '45a', 'מה ע״א', 'In the days of Ezra they offered Miluim, as in the days of Moshe, for the new altar.', '״מילואים הקריבו בימי עזרא, כדרך שהקריבו בימי משה״.')] },
+        bayis_shlishi: { more: [src('yechezkel', '43:25–27', 'מג, כה–כז', 'Seven days of offerings will induct the altar, and from the eighth day the Kohanim serve.', 'שבעת ימים יחנכו את המזבח, ומן היום השמיני יעבדו הכהנים.')] },
+      },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// The court that examines the Kohanim, and the question before the Urim VeTumim
+// ---------------------------------------------------------------------------
+
+const courtOfLineage = src('mMiddos', '5:4', 'ה, ד', 'The Great Sanhedrin sat in Lishkas HaGazis and judged the Kehunah: who wears black and leaves, who wears white and serves, and the festive day for all.', 'בלשכת הגזית ישבה סנהדרי גדולה ודנה את הכהונה: מי לובש שחורים ויוצא, מי לובש לבנים ומשמש, ויום הטוב שעשו.')
+const whoMayAsk = src('mYoma', '7:5', 'ז, ה', 'They ask only for a king, for Beis Din and for one whom the community needs.', '״ואין נשאלין אלא למלך, ולבית דין, ולמי שהציבור צריך בו״.')
+const howTheyAsk = src('bYoma', '73a', 'עג ע״א', 'The one who asks faces the Kohen Gadol, who faces the Shechinah. The question is asked quietly, and one matter at a time.', '״השואל פניו כלפי נשאל, והנשאל פניו כלפי שכינה״. אין שואלים בקול, ואין שואלים שני דברים כאחד.')
+const inTheSecondHouse = src('keilim', '10:10', 'י, י', 'In the Second Temple they made Urim VeTumim to complete the eight garments, but did not ask by them, because the holy spirit was not there.', 'עשו בבית שני אורים ותומים כדי להשלים שמונה בגדים, ולא היו נשאלים בהם, מפני שלא הייתה שם רוח הקודש.')
+const alphabetOnTheStones = src('bYoma', '73b', 'עג ע״ב', 'The names of the Avos and “Shivtei Yeshurun” complete the letters. Rabbi Yochanan says that the letters stood out, and Reish Lakish says that they joined together.', 'שמות האבות ו״שבטי ישורון״ משלימים את האותיות. רבי יוחנן אומר: ״בולטות״, וריש לקיש אומר: ״מצטרפות״.')
+
+/** Urim VeTumim did not answer in the Second Temple. */
+const noQuestion: SceneChange = {
+  title: ['No question is asked', 'אין שואלים'],
+  subtitle: ['One of the five things that were missing', 'אחד מחמישה דברים שחסרו'],
+  badge: ['Shown for teaching', 'לשם לימוד'],
+  narration: [
+    'In this House the Urim VeTumim do not answer. The Gemara counts them among the five things that the First Temple had and the Second did not. The Kohen Gadol wears the Choshen so that his eight garments are complete, but no one asks by it. The scene shows for teaching how it was done before. A king or a leader asks quietly, one matter at a time, and the Kohen Gadol faces the Shechinah.',
+    'בבית הזה אין האורים והתומים משיבים. בגמרא הם נמנים בין חמישה דברים שהיו במקדש ראשון וחסרו במקדש שני. הכהן הגדול לובש את החושן כדי להשלים שמונה בגדים, אך אין שואלים בו. המעמד מראה לשם לימוד כיצד נעשה הדבר קודם לכן: מלך או מנהיג שואל בלחש, דבר אחד בכל פעם, והכהן הגדול פניו כלפי שכינה.',
+  ],
+  sources: [fiveThings, inTheSecondHouse, whoMayAsk, howTheyAsk],
+}
+const noAnswer: SceneChange = {
+  title: ['The stones of the Choshen', 'אבני החושן'],
+  subtitle: ['Twelve tribes over his heart', 'שנים עשר שבטים על ליבו'],
+  badge: ['Shown for teaching', 'לשם לימוד'],
+  narration: [
+    'The twelve stones of the Choshen carry the names of the tribes. With the names of Avraham, Yitzchak and Yaakov and the words “Shivtei Yeshurun”, they hold all twenty-two letters. In the First Temple and before it, letters stood out in answer to a question, and the Kohen Gadol read them with the holy spirit. In this House the stones are worn, but they give no answer.',
+    'על שתים עשרה אבני החושן חקוקים שמות השבטים. עם שמות אברהם, יצחק ויעקב והמילים ״שבטי ישורון״ יש בהן כל עשרים ושתיים האותיות. בבית הראשון ולפניו היו אותיות בולטות כתשובה לשאלה, והכהן הגדול קרא אותן ברוח הקודש. בבית הזה לובשים את האבנים, אך הן אינן משיבות.',
+  ],
+  sources: [
+    fiveThings,
+    inTheSecondHouse,
+    alphabetOnTheStones,
+    src('keilim', '9:7', 'ט, ז', 'The names on the stones. The Rambam writes “Shivtei Kah” in place of “Shivtei Yeshurun”.', 'השמות שעל האבנים. הרמב״ם כותב ״שבטי י־ה״ במקום ״שבטי ישורון״.'),
+  ],
+}
+
+const SANHEDRIN_URIM: EventDraft = {
+  id: 'sanhedrin_urim',
+  title: ['The Sanhedrin and the Urim VeTumim', 'הסנהדרין והאורים והתומים'],
+  subtitle: ['Who may serve, and how Israel asks', 'מי ראוי לשרת, וכיצד ישראל שואלים'],
+  badge: ['Judgment and guidance', 'משפט והכוונה'],
+  overview: [
+    'The Great Sanhedrin examines the lineage of every Kohen before he serves, and a day on which no fault is found is a day of joy. Until the end of the First Temple, the Urim VeTumim gave the nation an answer in its great decisions. In the Second Temple the Choshen was worn, but it did not answer.',
+    'הסנהדרין הגדולה בודקת את ייחוסו של כל כהן לפני שהוא משרת, ויום שלא נמצא בו פסול הוא יום של שמחה. בימי המשכן והבית הראשון ענו האורים והתומים לעם בהכרעות הגדולות. בבית השני לבשו את החושן, אך הוא לא השיב.',
+  ],
+  notes: {
+    mishkan: note('recorded', [
+      'Hashem told Moshe to gather seventy elders at Ohel Moed, and with Moshe they were seventy-one. Of Yehoshua it was said that he would stand before Elazar HaKohen, who would ask for him by the judgment of the Urim. The court of lineage is known from the Mishnah, and is shown for teaching.',
+      'ה׳ ציווה את משה לאסוף שבעים זקנים אל אוהל מועד, ומשה על גביהם הרי שבעים ואחד. על יהושע נאמר: ״ולפני אלעזר הכהן יעמד ושאל לו במשפט האורים״. הדיון בייחוס הכהנים ידוע מן המשנה, והוא מוצג לשם לימוד.',
+    ],
+    src('bamidbar', '11:16', 'יא, טז', 'The seventy elders.', 'שבעים הזקנים.'),
+    src('mSanhedrin', '1:6', 'א, ו', 'The Great Sanhedrin had seventy-one, as with Moshe and the elders.', '״סנהדרי גדולה היתה של שבעים ואחד... ומשה על גביהן״.'),
+    src('bamidbar', '27:21', 'כז, כא', 'Yehoshua and Elazar HaKohen.', 'יהושע ואלעזר הכהן.')),
+    shiloh: note('recorded', [
+      'Yehoshua cast lots at Shiloh to divide the land. The Gemara says that Elazar HaKohen wore the Urim VeTumim, and Yehoshua and all Israel stood before him. The court of lineage is known from the Mishnah, and is shown for teaching.',
+      'בשילה הטיל יהושע גורל וחילק את הארץ. בגמרא נאמר שאלעזר היה ״מלובש אורים ותומים, ויהושע וכל ישראל עומדים לפניו״. הדיון בייחוס הכהנים ידוע מן המשנה, והוא מוצג לשם לימוד.',
+    ],
+    src('yehoshua', '18:10', 'יח, י', 'The lots at Shiloh.', 'הגורל בשילה.'),
+    src('bBavaBasra', '122a', 'קכב ע״א', 'Elazar wears the Urim VeTumim when the land is divided.', 'אלעזר מלובש אורים ותומים בחלוקת הארץ.')),
+    bayis_rishon: note('recorded', [
+      'The Gemara counts the Urim VeTumim among the things that the First Temple had and the Second did not. The Mishnah says that they ceased when the first prophets died, and the Gemara discusses who these were. King Yehoshafat set up a court of Kohanim, Levi’im and heads of families in Jerusalem.',
+      'בגמרא נמנים האורים והתומים בין הדברים שהיו במקדש ראשון וחסרו במקדש שני. במשנה נאמר: ״משמתו נביאים הראשונים בטלו אורים ותומים״, ובגמרא נחלקו מי הם. יהושפט המלך העמיד בירושלים בית דין מן הלויים, הכהנים וראשי האבות.',
+    ],
+    fiveThings,
+    src('mSotah', '9:12', 'ט, יב', 'When the first prophets died, the Urim VeTumim ceased.', '״משמתו נביאים הראשונים בטלו אורים ותומים״.'),
+    src('divrei2', '19:8–11', 'יט, ח–יא', 'The court of Yehoshafat.', 'בית הדין של יהושפט.')),
+    bayis_sheni_ezra: note('recorded', [
+      'Some who came up from Bavel said that they were Kohanim, but could not find the record of their families. They were kept from the holy offerings “until a Kohen stands with Urim VeTumim”. In this House the Urim VeTumim did not answer. They are one of the five things that the Second Temple lacked. The Choshen was worn to complete the eight garments.',
+      'מן העולים מבבל היו שאמרו שהם כהנים, אך לא מצאו את כתב ייחוסם. נאמר להם שלא יאכלו מקודש הקודשים ״עד עמד כהן לאורים ולתומים״. בבית הזה לא השיבו האורים והתומים, והם אחד מחמישה דברים שחסרו בבית השני. את החושן לבשו כדי להשלים שמונה בגדים.',
+    ],
+    src('ezra', '2:61–63', 'ב, סא–סג', 'The families whose record was not found.', 'המשפחות שלא נמצא כתב ייחוסן.'), fiveThings, inTheSecondHouse),
+    bayis_sheni: note('recorded', [
+      'The Mishnah describes the court in Lishkas HaGazis that judged the Kehunah in this House. The Urim VeTumim did not answer here. They are one of the five things that the Second Temple lacked. The Choshen was worn only to complete the eight garments, so the last two scenes are shown for teaching.',
+      'במשנה מתואר בית הדין שבלשכת הגזית, שדן את הכהונה בבית הזה. האורים והתומים לא השיבו כאן, והם אחד מחמישה דברים שחסרו בבית השני. את החושן לבשו רק כדי להשלים שמונה בגדים, ולכן שני המעמדות האחרונים מוצגים לשם לימוד.',
+    ], courtOfLineage, fiveThings, inTheSecondHouse),
+    bayis_shlishi: note('awaited', [
+      'We pray for the judges to return as at first. The Rambam writes that Mashiach will make the lineage of Israel clear by the holy spirit, beginning with the sons of Levi. Ezra’s words also look ahead to the day when “a Kohen stands with Urim VeTumim”.',
+      'אנו מתפללים: ״השיבה שופטינו כבראשונה״. הרמב״ם כותב שהמשיח יברר את ייחוסם של ישראל ברוח הקודש, ומטהר את בני לוי תחילה. גם דברי עזרא צופים אל היום שבו יעמוד ״כהן לאורים ולתומים״.',
+    ],
+    src('yeshayahu', '1:26', 'א, כו', '“I will restore your judges as at first.”', '״ואשיבה שפטיך כבראשונה״.'),
+    src('rambamMelachim', '12:3', 'יב, ג', 'Mashiach makes the lineage clear, beginning with the sons of Levi.', 'המשיח מייחס את ישראל ברוח הקודש, ומתחיל בבני לוי.'),
+    src('ezra', '2:63', 'ב, סג', 'Until a Kohen stands with Urim VeTumim.', '״עד עמד כהן לאורים ולתומים״.')),
+  },
+  stages: [
+    {
+      id: 'sanhedrin_lineage', durationSec: 18, lighting: 'tamid_morning', audioCue: 'reading',
+      props: ['sanhedrin_lineage_court'],
+      look: atSanhedrin, shot: [[2.5, 8.5, -9.5], [0, 1, 4], 62],
+      shots: { tent: [[-9, 9, -15], [0, 1.5, 3], 50], bayis_sheni: [[2.5, 8.5, -7], [0, 1, 4], 68] },
+      title: ['The court examines the Kohanim', 'הסנהדרין דנה את הכהונה'],
+      subtitle: ['Seventy-one elders in half a circle', 'שבעים ואחד זקנים כחצי גורן עגולה'],
+      badge: ['Before his first service', 'לפני תחילת עבודתו'],
+      narration: [
+        'The seventy-one elders of the Great Sanhedrin sit in half a circle, so that they can see one another. Kohanim who wish to serve come before them. The court examines the lineage of each one, and checks that he has no blemish. They sit in the half of Lishkas HaGazis that is not holy ground, because only a king of the house of David may sit in the Azarah.',
+        'שבעים ואחד זקני הסנהדרין הגדולה יושבים כחצי גורן עגולה, כדי שיהיו רואים זה את זה. לפניהם באים כהנים הרוצים לשרת. בית הדין בודק את ייחוסו של כל אחד, ובודק שאין בו מום. הם יושבים בחציה של לשכת הגזית שהיה חול, כי אין ישיבה בעזרה אלא למלכי בית דוד.',
+      ],
+      sources: [
+        courtOfLineage,
+        src('mSanhedrin', '4:3', 'ד, ג', 'The Sanhedrin sat like half a round threshing floor.', '״סנהדרין היתה כחצי גורן עגולה, כדי שיהו רואין זה את זה״.'),
+        src('bYoma', '25a', 'כה ע״א', 'Half of Lishkas HaGazis was holy and half was not, and the Sanhedrin sat in the half that was not.', 'לשכת הגזית ״חציה בקודש וחציה בחול״, והסנהדרין ישבה בחול.'),
+      ],
+      eras: {
+        ...tents(() => ({ ...forTeaching, more: [src('habechirah', '7:6', 'ז, ו', 'No one sits in the Azarah except kings of the house of David. The court is therefore shown outside the court of the Mishkan.', 'אין ישיבה בעזרה אלא למלכי בית דוד. לכן בית הדין מוצג מחוץ לחצר המשכן.')] })),
+        bayis_rishon: forTeaching,
+        bayis_sheni_ezra: { more: [src('habechirah', '7:6', 'ז, ו', 'No one sits in the Azarah except kings of the house of David. The model has no Lishkas HaGazis in this era, so the court sits in Ezras Nashim.', 'אין ישיבה בעזרה אלא למלכי בית דוד. במודל אין לשכת הגזית בתקופה זו, ולכן בית הדין יושב בעזרת הנשים.')] },
+      },
+    },
+    {
+      id: 'sanhedrin_feast', durationSec: 17, lighting: 'midday', audioCue: 'crowd',
+      props: ['sanhedrin_white_feast'],
+      look: atMeeting, fixed: true, shot: [[-3.4, 4.2, 6.4], [0.3, 1.9, -0.5], 50],
+      shots: { bayis_sheni: [[0.6, 4.2, 6.5], [0.2, 1.9, -0.6], 52] },
+      title: ['Dressed in white', 'לובש לבנים'],
+      subtitle: ['“And they made a festive day”', '״ויום טוב היו עושים״'],
+      badge: ['No fault was found', 'שלא נמצא בו פסול'],
+      narration: [
+        'A Kohen in whom a fault is found puts on black, wraps himself in black, and quietly leaves. One in whom no fault is found puts on white, wraps himself in white, and goes in to serve with his brothers. They make a festive day when no fault is found in the family of Aharon. They say: “Blessed is He Who chose Aharon and his sons to stand and serve before Hashem.”',
+        'כהן שנמצא בו פסול לובש שחורים, מתעטף שחורים, ויוצא והולך לו. וכהן שלא נמצא בו פסול לובש לבנים, מתעטף לבנים, נכנס ומשמש עם אחיו הכהנים. ״ויום טוב היו עושים, שלא נמצא פסול בזרעו של אהרן הכהן״. וכך היו אומרים: ״ברוך הוא שבחר באהרן ובבניו לעמוד לשרת לפני ה׳ בבית קודשי הקודשים״.',
+      ],
+      sources: [
+        courtOfLineage,
+        src('bYoma', '19a', 'יט ע״א', 'The same account of the court, the black and the white. The joy of the family is shown in the court. Its place is a choice of the model.', 'אותו הסדר של בית הדין, השחורים והלבנים. השמחה מוצגת בחצר, ומקומה הוא בחירה של המודל.'),
+      ],
+      eras: { ...tents(() => forTeaching), bayis_rishon: forTeaching },
+    },
+    {
+      id: 'urim_question', durationSec: 18, lighting: 'midday', audioCue: 'reading',
+      props: ['urim_king_question'],
+      look: atBlessing, fixed: true, shot: [[1.4, 4, 7.6], [0, 2.1, 0], 46],
+      title: ['The king asks', 'המלך שואל'],
+      subtitle: ['One question, in a quiet voice', 'שאלה אחת, בלחש'],
+      badge: ['A matter of the whole nation', 'לצורך הציבור'],
+      narration: [
+        'A question is brought only for a king, for Beis Din, or for one whom the community needs. The Kohen Gadol stands in his eight garments and faces the Shechinah. The one who asks stands behind him, facing him. He does not call out, and he does not only think the question. He speaks quietly, as Chanah did in her prayer. He asks one matter at a time.',
+        'אין שואלים אלא למלך, לבית דין או למי שהציבור צריך בו. הכהן הגדול עומד בשמונת בגדיו ופניו כלפי שכינה. השואל עומד מאחוריו ופניו אל הכהן. הוא אינו שואל בקול רם ואינו מהרהר בליבו בלבד, אלא מדבר בלחש, כדרך שאמרה חנה בתפילתה. הוא שואל דבר אחד בכל פעם.',
+      ],
+      sources: [
+        whoMayAsk,
+        howTheyAsk,
+        src('keilim', '10:11–12', 'י, יא–יב', 'The order of the question as law. The place shown is a choice of the model.', 'סדר השאלה להלכה. המקום המוצג הוא בחירה של המודל.'),
+        src('bamidbar', '27:21', 'כז, כא', '“He shall ask for him by the judgment of the Urim.”', '״ושאל לו במשפט האורים״.'),
+      ],
+      eras: { bayis_sheni_ezra: noQuestion, bayis_sheni: noQuestion },
+    },
+    {
+      id: 'urim_letters', durationSec: 18, lighting: 'midday', audioCue: 'reading',
+      props: ['urim_choshen_letters'],
+      look: atBlessing, fixed: true, shot: [[7, 3.8, -1.4], [1, 2.4, 1], 46],
+      title: ['The letters of the Choshen', 'אותיות החושן'],
+      subtitle: ['All twenty-two letters on twelve stones', 'כל עשרים ושתיים האותיות על שתים עשרה אבנים'],
+      badge: ['The answer', 'התשובה'],
+      narration: [
+        'The names of the tribes do not hold every letter. So the names of Avraham, Yitzchak and Yaakov and the words “Shivtei Yeshurun” are engraved too, and all twenty-two letters are there. The letters of the answer stand out from the stones, and the Ramban writes that they shine. The Kohen Gadol joins them into words with the holy spirit.',
+        'בשמות השבטים לבדם אין כל האותיות. לכן חקוקים על האבנים גם שמות אברהם, יצחק ויעקב והמילים ״שבטי ישורון״, ויש בהן כל עשרים ושתיים האותיות. אותיות התשובה בולטות מן האבנים, והרמב״ן כותב שהן מאירות. הכהן הגדול מצרף אותן למילים ברוח הקודש.',
+      ],
+      sources: [
+        alphabetOnTheStones,
+        src('keilim', '9:7', 'ט, ז', 'The names on the stones. The Rambam writes “Shivtei Kah” in place of “Shivtei Yeshurun”.', 'השמות שעל האבנים. הרמב״ם כותב ״שבטי י־ה״ במקום ״שבטי ישורון״.'),
+        src('keilim', '10:11', 'י, יא', 'The holy spirit rests on the Kohen, and he sees the letters stand out.', 'רוח הקודש לובשת את הכהן, והוא רואה את האותיות בולטות.'),
+        src('rambanShmos', '28:30', 'כח, ל', 'The letters shone to the eyes of the Kohen, and he joined them with the holy spirit.', 'האותיות מאירות אל עיני הכהן, והוא מצרף אותן ברוח הקודש.'),
+      ],
+      eras: { bayis_sheni_ezra: noAnswer, bayis_sheni: noAnswer },
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
 
-const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH, SHALOSH_REGALIM, PESACH_SHENI, SHEMINI_ATZERES, MAAMAD_TAANIS, TAHARAS_HAMETZORA, TIGLACHAS_HANAZIR, SEDER_HASOTAH] as const
+const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH, SHALOSH_REGALIM, PESACH_SHENI, SHEMINI_ATZERES, MAAMAD_TAANIS, TAHARAS_HAMETZORA, TIGLACHAS_HANAZIR, SEDER_HASOTAH, SHEKALIM, CRAFTSMEN, KOHEN_GADOL, SANHEDRIN_URIM] as const
 
 const LANGUAGES = { en: 0, he: 1 } as const
 type Language = keyof typeof LANGUAGES

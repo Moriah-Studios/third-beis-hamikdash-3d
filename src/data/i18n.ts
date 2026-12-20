@@ -70,6 +70,7 @@ export const FESTIVAL_IDS = [
   'pesach', 'shalosh_regalim', 'korban_haomer', 'pesach_sheni', 'shavuos', 'tu_bav_eitzim', 'rosh_hashanah', 'sukkos',
   'shemini_atzeres', 'hakhel', 'yovel', 'chanukah_kislev', 'chanukas_habayis', 'shabbos_lechem', 'rosh_chodesh',
   'kiddush_hachodesh', 'maamad_taanis', 'parah_adumah', 'taharas_hametzora', 'tiglachas_hanazir', 'seder_hasotah',
+  'shekalim_lishkah', 'sacred_craftsmen', 'kohen_gadol_investiture', 'sanhedrin_urim',
 ] as const satisfies readonly FestivalEventId[]
 
 const side = HAR_HABAYIS.size

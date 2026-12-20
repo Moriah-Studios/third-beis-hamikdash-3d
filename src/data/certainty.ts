@@ -508,6 +508,20 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
     'Bamidbar 5:11–31, Mishnah Sotah 1:4–3:5 & 9:9, Mishnah Yoma 3:10, Bavli Shabbos 116a, and Rambam Hilchos Sotah 3:1–4:19 explicitly detail the Sanhedrin counsel, Sha’ar Nikanor rite, Kiyor water and Heichal floor earth, Queen Helene’s golden tablet, Minchas Kena’os, Shalom Bayis, and the cessation under Rabban Yochanan ben Zakkai.',
     'במדבר ה׳, משנת סוטה א׳–ג׳ וט׳, ט׳, משנת יומא ג׳, י׳, בבלי שבת קט״ז ע״א ורמב״ם הלכות סוטה ג׳–ד׳ מפרטים במפורש את איום הסנהדרין, המעמד בשער ניקנור, מי הכיור ועפר ההיכל, טבלת הזהב של הילני המלכה, מנחת הקנאות, שלום הבית וביטול המים בימי רבן יוחנן בן זכאי.'),
 
+  // Pass #115 Track 115D — Avodah Expansion Wave C
+  shekalim_terumas_halishkah: badge('explicit',
+    'Shemos 30:11–16, Melachim II 12:10–17, Mishnah Shekalim 1:1, 1:3, 3:1–4 & 6:5, and Rambam Hilchos Shekalim 1:9 & 2:1–10 explicitly set forth the annual half-shekel calendar, the thirteen trumpet-shaped Shofaros chests, and the three-Perakim Terumas HaLishkah with three three-se’ah baskets and katabliya leather mats.',
+    'שמות ל׳, מלכים ב׳ י״ב, משנת שקלים א׳, ג׳ וו׳ ורמב״ם הלכות שקלים א׳–ב׳ מפרטים במפורש את לוח מחצית השקל, שלוש־עשרה השופרות ותרומת הלשכה בשלושת הפרקים בשלוש קופות ובקטבליאות של עור.'),
+  sacred_craftsmen_avtinas_garmu: badge('explicit',
+    'Shemos 30:34–38, Vayikra 6:12–16 & 24:5–9, Mishnah Yoma 3:11, Bavli Kerisos 6a–b, Mishnah Menachos 11:1–5 & Bavli Menachos 94a–b, and Rambam Hilchos Klei HaMikdash 2:1–9 & Temidin UMusafin 3:18–22, 5:6–10 explicitly detail the 368-maneh Ketores of Beis Avtinas, Beis Garmu’s three Defus molds for Lechem HaPanim, and the twelve daily Chavitin cakes in Lishkas Osei Chavitin.',
+    'שמות ל׳, ויקרא ו׳ וכ״ד, משנת יומא ג׳, י״א, בבלי כריתות ו׳ ע״א–ע״ב, משנת מנחות י״א ובבלי מנחות צ״ד ע״א–ע״ב ורמב״ם הלכות כלי המקדש ותמידין ומוספין מפרטים במפורש את קטורת שס״ח המנים של בית אבטינס, שלושת דפוסי בית גרמו ללחם הפנים ושתים־עשרה חלות החביתין בלשכת עושי חביתין.'),
+  kohen_gadol_investiture_rite: badge('explicit',
+    'Shemos 29:1–37, Vayikra 6:13–15 & 8:1–36, Bavli Kerisos 5b & Horayos 12a, Mishnah Horayos 3:4 & Bavli Yoma 52b, and Rambam Hilchos Klei HaMikdash 4:12–16 & Ma’aseh HaKorbanos 13:4 explicitly prescribe the seven-day Miluim investiture, Greek-Chi anointing with Shemen HaMishchah, Second Temple Merubeh Begadim, and the Kalil Minchas Chinuch.',
+    'שמות כ״ט, ויקרא ו׳ וח׳, בבלי כריתות ה׳ ע״ב והוריות י״ב ע״א, משנת הוריות ג׳, ד׳ ובבלי יומא נ״ב ע״ב ורמב״ם הלכות כלי המקדש ומעשה הקרבנות מפרטים במפורש את שבעת ימי המילואים, משיחת שמן המשחה כמין כי יוונית, חינוך מרובה בגדים בבית שני ומנחת החינוך הנקטרת כליל.'),
+  sanhedrin_lineage_urim_rite: badge('explicit',
+    'Bamidbar 27:21, Mishnah Middos 5:4, Mishnah Yoma 7:5 & Bavli Yoma 21b, 73a–b, and Rambam Hilchos Klei HaMikdash 10:10–12 & Bi’as HaMikdash 6:11 explicitly establish the Great Sanhedrin’s priestly lineage court in Lishkas HaGazis, the Urim VeTumim inquiry protocol across all twenty-two letters on the twelve Choshen stones, and its absence in the Second Temple.',
+    'במדבר כ״ז, משנת מדות ה׳, ד׳, משנת יומא ז׳, ה׳ ובבלי יומא כ״א ע״ב וע״ג ע״א–ע״ב ורמב״ם הלכות כלי המקדש וביאת המקדש מפרטים במפורש את ישיבת הסנהדרין לבדיקת יוחסי הכהונה בלשכת הגזית, סדר השאלה באורים ותומים בכל כ״ב האותיות על י״ב אבני החושן וחסרונם בבית שני.'),
+
   siloam_first_temple_dam: badge('reconstruction',
     'Archaeological context: radiocarbon-dated monumental dam at the southern Tyropoeon. Primary Torah and Chazal sources govern the Sanctuary architecture.',
     'הקשר ארכאולוגי: סכר קדום מדרום לגיא המרכזי המתוארך לתקופת בית ראשון. מידות התורה וחז״ל הן הקובעות את מבנה המקדש.'),

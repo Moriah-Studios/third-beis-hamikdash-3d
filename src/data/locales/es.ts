@@ -865,6 +865,10 @@ export const LOCALE_ES = {
     taharas_hametzora: 'Taharat HaMetzorá · La purificación y el regreso',
     tiglachas_hanazir: 'Tiglájat HaNazir · La culminación del voto del nazir',
     seder_hasotah: 'Séder HaSotá · El Nombre borrado por la paz del hogar',
+    shekalim_lishkah: 'Majatzit HaShékel · El medio siclo y la cámara del tesoro',
+    sacred_craftsmen: 'Los artesanos del Mikdash · Ketóret, pan, javitín y vestiduras sagradas',
+    kohen_gadol_investiture: 'Kohén Gadol · Los siete días de investidura',
+    sanhedrin_urim: 'Sanedrín y Urim VeTumim · El linaje y la respuesta',
   },
 
   guidedTours: {

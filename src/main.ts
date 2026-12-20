@@ -1874,10 +1874,13 @@ async function boot(): Promise<Temple> {
     setShittah?(options: { soregChel: boolean; ezrasNashim: boolean }): void;
   };
   let festival: FestivalController | undefined;
-  const syncFestivalShittah = (): void => festival?.setShittah?.({
-    soregChel: shittah.outerCourt === 'soreg_chel',
-    ezrasNashim: shittah.ezrasNashim === 'included',
-  });
+  const syncFestivalShittah = (): void => {
+    festival?.setShittah?.({
+      soregChel: shittah.outerCourt === 'soreg_chel',
+      ezrasNashim: shittah.ezrasNashim === 'included',
+    });
+    festival?.setUrimMode?.(shittah.choshenUrimMode);
+  };
   /**
    * A festival may hold a vessel out of sight that a reading or an era is about to exchange. So it gives it back
    * first, and `syncFestival` then takes the new one.

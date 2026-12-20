@@ -520,7 +520,8 @@ const VOWELS = [[640, 1150], [430, 1850], [390, 820], [520, 1500]] as const
 
 function festivalBusForCue(cue: FestivalAudioCue): AudioBusName {
   // 'fast_trumpets' (Mishnah Rosh Hashanah 3:3–4) is music like 'shofar' and 'trumpets', so it takes the courtyard reverb below.
-  return cue === 'water' || cue === 'night_fire' || cue === 'pyre' || cue === 'wind' || cue === 'crowd'
+  // 'mortar_rhythm' (Kerisos 6b) is the sound of bronze and wood in a workroom, so it is an effect, not music.
+  return cue === 'water' || cue === 'night_fire' || cue === 'pyre' || cue === 'wind' || cue === 'crowd' || cue === 'mortar_rhythm'
     ? 'sfx'
     : 'music'
 }
@@ -553,7 +554,7 @@ class FestivalScene {
     this.nextPop = now
 
     const reverbTarget: ReverbPreset | null =
-      bus === 'music'
+      bus === 'music' || cue === 'mortar_rhythm'
         ? 'courtyard'
         : stageId === 'chanukah_menorah_miracle' || stageId === 'chanukah_cruse_of_oil'
           ? 'heichal'
@@ -827,6 +828,22 @@ class FestivalScene {
           this.horn(at + (held - 0.8) / 2, 0.8, 0.17, 0.05)
         }
         return held + 3.6
+      }
+      case 'mortar_rhythm': {
+        // Pitum HaKetores, Kerisos 6b: "Hadek heitev, heitev hadek" - the spices are ground fine in the bronze mortar of
+        // Beis Avtinas. The pestle falls about 1.8 times a second, a full stroke and then a lighter one, as two hands
+        // take turns. Each stroke is a bronze ring over a soft thud of the wooden floor.
+        const beat = 1 / 1.8
+        const full = step % 2 === 0
+        // The hand is not a metronome: the stroke is a few thousandths of a second early or late.
+        const when = at + (Math.random() - 0.5) * 0.012
+        const ring = pitch(full ? 12 : 19)
+        this.note('bell', { hz: ring, at: when, length: full ? 0.62 : 0.42, level: full ? 0.05 : 0.028, attack: 0.004, release: full ? 0.42 : 0.28 }, this.out)
+        // Bronze has overtones that are not whole multiples, so a quieter ring that is not a harmonic is added.
+        this.note('bell', { hz: ring * 2.76, at: when, length: 0.22, level: full ? 0.012 : 0.006, attack: 0.002, release: 0.16 }, this.out)
+        this.burst(when, 0.05, full ? 0.075 : 0.04, 'bandpass', 2300 + (full ? 0 : 500), true)
+        this.burst(when, 0.11, full ? 0.15 : 0.085, 'lowpass', 150)
+        return beat
       }
       case 'instruments': {
         const beat = 0.22

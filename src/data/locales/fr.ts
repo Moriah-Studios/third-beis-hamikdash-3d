@@ -737,6 +737,10 @@ export const LOCALE_FR: LocalePack = {
     taharas_hametzora: 'Taharat HaMetsora · La purification et le retour',
     tiglachas_hanazir: 'Tigla’hat HaNazir · L’achèvement du vœu du Nazir',
     seder_hasotah: 'Séder HaSota · Le Nom effacé pour la paix du foyer',
+    shekalim_lishkah: 'Ma’hatsit HaChékel · Le demi-sicle et la chambre du trésor',
+    sacred_craftsmen: 'Les artisans du Mikdach · Ketoret, pain, ‘Havitin et vêtements sacrés',
+    kohen_gadol_investiture: 'Kohen Gadol · Les sept jours d’investiture',
+    sanhedrin_urim: 'Sanhédrin et Ourim VeToumim · La lignée et la réponse',
   },
   guidedTours: {
     first_visit: 'Première visite : du Har HaBayith au Dévir',

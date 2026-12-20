@@ -11332,9 +11332,9 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 193, `Expected 193 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 193, 'Expected 193 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 228, `Expected 228 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 197, `Expected 197 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 197, 'Expected 197 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 232, `Expected 232 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
@@ -11516,11 +11516,11 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 193, 'Expected 193 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 193, 'Expected 193 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 193, 'Expected 193 SOURCE_TEXTS_HE');
-  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 228, 'Expected 228 SOURCE_LIBRARY');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 228, 'Expected 228 SOURCE_CERTAINTY');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 197, 'Expected 197 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 197, 'Expected 197 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 197, 'Expected 197 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 232, 'Expected 232 SOURCE_LIBRARY');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 232, 'Expected 232 SOURCE_CERTAINTY');
   const newIds = [
     'shushan_amah_rods', 'silver_kevesh_table', 'yechezkel_altar_tiers',
     'mishkan_kerashim_taper', 'mishkan_tent_roof', 'aron_badim_orientation',
@@ -12755,6 +12755,7 @@ async function main() {
     await checkPass111(vite);
     await checkPass113WaveA(vite);
     await checkPass114WaveB(vite);
+    await checkPass115WaveC(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
@@ -12795,8 +12796,8 @@ async function checkPass113WaveA(vite) {
   const { SOURCE_ENTRIES } = await vite.ssrLoadModule('/src/data/sources.ts');
   const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const waveIds = ['shalosh_regalim', 'pesach_sheni', 'shemini_atzeres', 'maamad_taanis'];
-  assert.equal(FESTIVAL_EVENTS.length, 21, `Expected 21 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
-  assert.equal(FESTIVAL_IDS.length, 21, `Expected 21 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
+  assert.equal(FESTIVAL_EVENTS.length, 25, `Expected 25 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
+  assert.equal(FESTIVAL_IDS.length, 25, `Expected 25 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const id of waveIds) {
     assert.ok(FESTIVAL_IDS.includes(id), `FESTIVAL_IDS missing ${id}`);
     for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
@@ -12834,8 +12835,8 @@ async function checkPass114WaveB(vite) {
   const waveIds = ['taharas_hametzora', 'tiglachas_hanazir', 'seder_hasotah'];
   const expectedStageCounts = { taharas_hametzora: 6, tiglachas_hanazir: 5, seder_hasotah: 6 };
   const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
-  assert.equal(FESTIVAL_EVENTS.length, 21, `Expected 21 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
-  assert.equal(FESTIVAL_IDS.length, 21, `Expected 21 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
+  assert.equal(FESTIVAL_EVENTS.length, 25, `Expected 25 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
+  assert.equal(FESTIVAL_IDS.length, 25, `Expected 25 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const era of eras) {
     assert.ok(Array.isArray(FESTIVAL_SITES[era]?.heichalTile) && FESTIVAL_SITES[era].heichalTile.length === 3,
       `FESTIVAL_SITES.${era} missing heichalTile anchor`);
@@ -12862,6 +12863,53 @@ async function checkPass114WaveB(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.14.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.14.0].title.he');
   console.log('  PASS  Wave B: 21 festivals (3 new × 6 eras, 17 stages), heichalTile anchors, 193 sources & changelog 1.14.0');
+}
+
+async function checkPass115WaveC(vite) {
+  console.log('\nPass #115 Wave C: Shekalim, Sacred Craftsmen, Kohen Gadol Investiture & Sanhedrin/Urim Across All 6 Eras');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { FESTIVAL_EVENTS, FESTIVAL_SITES, getEventForEra } = await vite.ssrLoadModule('/src/data/events.ts');
+  const { FESTIVAL_IDS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const { SOURCE_ENTRIES } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const waveIds = ['shekalim_lishkah', 'sacred_craftsmen', 'kohen_gadol_investiture', 'sanhedrin_urim'];
+  const expectedStageCounts = { shekalim_lishkah: 5, sacred_craftsmen: 5, kohen_gadol_investiture: 4, sanhedrin_urim: 4 };
+  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  assert.equal(FESTIVAL_EVENTS.length, 25, `Expected 25 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
+  assert.equal(FESTIVAL_IDS.length, 25, `Expected 25 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
+  for (const era of eras) {
+    for (const key of ['shofaros', 'pinchas', 'chavitin']) {
+      assert.ok(Array.isArray(FESTIVAL_SITES[era]?.[key]) && FESTIVAL_SITES[era][key].length === 3,
+        `FESTIVAL_SITES.${era} missing ${key} anchor`);
+    }
+  }
+  for (const id of waveIds) {
+    assert.ok(FESTIVAL_IDS.includes(id), `FESTIVAL_IDS missing ${id}`);
+    for (const era of eras) {
+      const ev = getEventForEra(id, era);
+      assert.ok(ev && ev.stages.length === expectedStageCounts[id], `${id} expected ${expectedStageCounts[id]} stages in ${era}, got ${ev?.stages.length}`);
+      assertPureHebrewValue(ev.he, `events.${id}.${era}.he`);
+    }
+  }
+  const festSrc = read('src/builders/festivalStaging.ts');
+  for (const fn of ['buildShekalimLishkah', 'buildSacredCraftsmen', 'buildKohenGadolInvestiture', 'buildSanhedrinUrim']) {
+    assert.ok(festSrc.includes(`function ${fn}(`), `festivalStaging.ts missing ${fn}`);
+  }
+  assert.ok(festSrc.includes('setUrimMode'), 'festivalStaging.ts missing setUrimMode');
+  assert.ok(read('src/main.ts').includes('setUrimMode'), 'main.ts missing setUrimMode sync');
+  assert.ok(read('src/engine/templeAudio.ts').includes("case 'mortar_rhythm':"), 'templeAudio.ts missing mortar_rhythm cue');
+  assert.ok(read('src/data/liveSchedule.ts').includes("'shekalim_lishkah'"), 'liveSchedule.ts missing shekalim_lishkah');
+  for (const sid of ['shekalim_terumas_halishkah', 'sacred_craftsmen_avtinas_garmu', 'kohen_gadol_investiture_rite', 'sanhedrin_lineage_urim_rite']) {
+    assert.ok(SOURCE_ENTRIES.some((s) => s.id === sid), `sources.ts missing ${sid}`);
+    assertPureHebrewValue(SOURCE_ENTRIES_HE[sid], `SOURCE_ENTRIES_HE.${sid}`);
+  }
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.15.0');
+  assert.ok(cl, 'changelog.ts missing 1.15.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.15.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.15.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.15.0].title.he');
+  console.log('  PASS  Wave C: 25 festivals (4 new × 6 eras, 18 stages), mortar_rhythm cue, Shekalim calendar, live setUrimMode, 197 sources & changelog 1.15.0');
 }
 
 main().catch((err) => {

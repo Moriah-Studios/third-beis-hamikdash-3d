@@ -97,6 +97,7 @@ export type LiveEventId =
   | 'pesach_sheni'
   | 'shemini_atzeres'
   | 'maamad_taanis'
+  | 'shekalim_lishkah'
 
 /** Events that are only mentioned beside the main one, in `LiveMikdashMoment.also`. */
 export type LiveRelatedEventId = LiveEventId | 'kiddush_hachodesh' | 'yovel'
@@ -1049,6 +1050,21 @@ const isErevPesach = on(NISSAN, 14)
 const isTaanisEsther = ({ isLeapYear, month, day, isShabbos, dayOfWeek }: HebrewDate): boolean =>
   month === (isLeapYear ? ADAR_II : ADAR) && ((day === 13 && !isShabbos) || (day === 11 && dayOfWeek === 4))
 
+/** Adar, or Adar II in a leap year: the Adar of the Shekalim. Adar I of a leap year has none of them. */
+const isShekalimAdar = ({ isLeapYear, month }: HebrewDate): boolean => month === (isLeapYear ? ADAR_II : ADAR)
+
+/** 1 Adar (Adar II in a leap year): the Beis Din announces the Shekalim. Mishnah Shekalim 1:1. */
+const isShekalimAnnouncement = (hd: HebrewDate): boolean => isShekalimAdar(hd) && hd.day === 1
+
+/** 25 Adar (Adar II in a leap year): the money-changers sit in the Mikdash. Mishnah Shekalim 1:3. */
+const isShekalimTables = (hd: HebrewDate): boolean => isShekalimAdar(hd) && hd.day === 25
+
+/** 21 Iyar, fifteen days before Shavuos: Pras HaAtzeres, the second of the three times of the Terumas HaLishkah. Mishnah Shekalim 3:1. */
+const isPrasHaAtzeres = on(IYAR, 21)
+
+/** 1 Nissan and 1 Tishrei: Pras HaPesach and Pras HaChag, fifteen days before Pesach and before Sukkos. Mishnah Shekalim 3:1. */
+const isPrasHaPesachOrHaChag = (hd: HebrewDate): boolean => on(NISSAN, 1)(hd) || on(TISHREI, 1)(hd)
+
 /** Shabbos, and the days of Yom Tov on which the Torah forbids work: the first and the seventh of Pesach, Shavuos, Rosh HaShanah, Yom Kippur, the first of Sukkos and Shemini Atzeres. Vayikra 23. */
 export function isHolyDay(date: HebrewDate): boolean {
   const { month, day } = date
@@ -1456,6 +1472,25 @@ const EVENT_RULES: readonly LiveEventRule[] = [
     ],
   },
   {
+    // On Shabbos 25 Adar is listed beside the Shabbos service (`RELATED_EVENT_RULES`).
+    eventId: 'shekalim_lishkah', heading: text('Shekalim · The money-changers’ tables in the Mikdash', 'שקלים · שולחנות הצרפים במקדש'),
+    falls: hd => !hd.isShabbos && isShekalimTables(hd),
+    stages: [
+      at('07:00', '17:59', 'shekalim_tables',
+        text('The money-changers sit in the Mikdash', 'הצרפים יושבים במקדש'),
+        text('Mishnah Shekalim 1:1–3', 'משנה שקלים א, א–ג')),
+    ],
+  },
+  {
+    eventId: 'shekalim_lishkah', heading: text('Terumas HaLishkah · Pras HaAtzeres', 'תרומת הלשכה · פרס העצרת'),
+    falls: isPrasHaAtzeres,
+    stages: [
+      at('06:00', '17:59', 'shekalim_baskets',
+        text('The Shekalim are taken from the Lishkah', 'תורמים את הלשכה מן השקלים'),
+        text('Mishnah Shekalim 3:1–2', 'משנה שקלים ג, א–ב')),
+    ],
+  },
+  {
     eventId: 'rosh_chodesh', heading: text('Rosh Chodesh', 'ראש חודש'), falls: hd => hd.isRoshChodesh,
     stages: [
       at('18:00', '04:29', 'rc_night_watch',
@@ -1510,7 +1545,14 @@ interface LiveRelatedRule {
   heading: LiveText
   note: LiveText
   falls: (hd: HebrewDate) => boolean
+  /** The stage of the event that the day belongs to, when the event has one. Absent when no single stage fits. */
+  stageId?: string
 }
+
+const SHEKALIM_ON_SHABBOS_NOTE = text(
+  'The money-changers’ day, 25 Adar, falls on Shabbos, so the Shabbos service is the one shown.',
+  'יום ישיבת השולחנים, חמישה ועשרים באדר, חל בשבת, ולכן מוצגת כאן עבודת השבת.',
+)
 
 const RELATED_EVENT_RULES: readonly LiveRelatedRule[] = [
   {
@@ -1546,6 +1588,30 @@ const RELATED_EVENT_RULES: readonly LiveRelatedRule[] = [
       'בימי המשנה, בתענית ציבור, אנשי המעמד של המשמר מתכנסים ומתענים, והכהנים נושאים את כפיהם ארבע פעמים ביום (משנה תענית ד, א–ג). שופר של זכרים כפופים נתקע קצר, ושתי החצוצרות נתקעות באמצע ומאריכות, כי מצוות היום בחצוצרות, בהיפוך מראש השנה (משנה ראש השנה ג, ג–ד).',
     ),
     falls: hd => fastDayForDate(hd) !== null || isTaanisEsther(hd),
+  },
+  {
+    // The announcement of the Shekalim and the setting up of the tables in the provinces.
+    eventId: 'shekalim_lishkah', heading: text('Shekalim · The announcement of 1 Adar', 'שקלים · השמעה באחד באדר'),
+    note: text(
+      'On 1 Adar the Beis Din announces that the half-shekel is due, and on 15 Adar the money-changers sit in the provinces. In a leap year the announcement is on 1 Adar II (Mishnah Shekalim 1:1–3; Mishnah Megillah 1:4).',
+      'באחד באדר משמיעין על השקלים, ובחמישה עשר בו יושבים השולחנים במדינה. בשנה מעוברת ההשמעה היא באחד באדר שני (משנה שקלים א, א–ג; משנה מגילה א, ד).',
+    ),
+    falls: isShekalimAnnouncement,
+  },
+  {
+    // Pras HaPesach on 1 Nissan and Pras HaChag on 1 Tishrei. Pras HaAtzeres on 21 Iyar is always a weekday, so it is a main event.
+    eventId: 'shekalim_lishkah', heading: text('Terumas HaLishkah · Pras HaPesach and Pras HaChag', 'תרומת הלשכה · פרס הפסח ופרס החג'),
+    note: text(
+      'Three times in the year the Lishkah is emptied, fifteen days before each of the festivals: Pras HaPesach on 1 Nissan, Pras HaAtzeres on 21 Iyar and Pras HaChag on 1 Tishrei. The new Shekalim are taken for the public offerings (Mishnah Shekalim 3:1–2).',
+      'בשלושה פרקים בשנה תורמים את הלשכה, חמישה עשר יום לפני כל רגל: פרס הפסח באחד בניסן, פרס העצרת בעשרים ואחד באייר ופרס החג באחד בתשרי. נוטלים מן השקלים לקרבנות הציבור (משנה שקלים ג, א–ב).',
+    ),
+    falls: isPrasHaPesachOrHaChag,
+    stageId: 'shekalim_vault',
+  },
+  {
+    eventId: 'shekalim_lishkah', heading: text('Shekalim · The money-changers’ tables', 'שקלים · שולחנות הצרפים'), note: SHEKALIM_ON_SHABBOS_NOTE,
+    falls: hd => hd.isShabbos && isShekalimTables(hd),
+    stageId: 'shekalim_tables',
   },
 ]
 
@@ -1667,7 +1733,7 @@ export function getLiveMikdashMoment(
 
   for (const related of RELATED_EVENT_RULES) {
     if (!related.falls(hebrewDate)) continue
-    also.push({ eventId: related.eventId, stageId: null, title: related.heading })
+    also.push({ eventId: related.eventId, stageId: related.stageId ?? null, title: related.heading })
     notes.push(related.note)
   }
   if (hebrewDate.isRoshChodesh && lighting === 'twilight') also.push(KIDDUSH_HACHODESH)
