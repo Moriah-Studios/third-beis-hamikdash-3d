@@ -619,16 +619,29 @@ function buildUnhewnStoneAltarProp(s: Stage) {
   return p.finish(s, 'Unhewn stones and pyre');
 }
 
+/** Radius (m) and height (m) of the Moriah summit lathe, so props can follow the slope. */
+const summitProfile: [number, number][] = [
+  [58, -28], [51, -21.6], [44, -15.8], [38, -10.8], [32, -6.8],
+  [27, -3.9], [22, -1.75], [18, -0.68], [15, -0.18], [12.5, 0], [0, 0],
+];
+
+/** How far (m) the bare summit lies below the court datum at a point, given the summit centre in amos. */
+function summitDrop(xAmos: number, zAmos: number, centreAmos: number) {
+  const r = Math.hypot((xAmos - centreAmos) * AMAH, zAmos * AMAH);
+  for (let i = 0; i < summitProfile.length - 1; i++) {
+    const [rOuter, hOuter] = summitProfile[i]!;
+    const [rInner, hInner] = summitProfile[i + 1]!;
+    if (r >= rInner) return -lerp(hInner, hOuter, Math.min(1, (r - rInner) / (rOuter - rInner)));
+  }
+  return 0;
+}
+
 function buildSummit(s: Stage, centre: number = ax, threshing = true) {
   // With the temple hidden the Jerusalem terrain is several metres below the court datum.
   const hill = new Parts();
   const earth = s.surface(0xffffff);
   earth.vertexColors = true;
   const outcrop = s.surface(0xcbb494);
-  const summitProfile: [number, number][] = [
-    [58, -28], [51, -21.6], [44, -15.8], [38, -10.8], [32, -6.8],
-    [27, -3.9], [22, -1.75], [18, -0.68], [15, -0.18], [12.5, 0], [0, 0],
-  ];
   const earthGeo = new THREE.LatheGeometry(
     summitProfile.map(([r, h]) => new THREE.Vector2(r, h)),
     32,
@@ -3348,6 +3361,233 @@ function parashasHamelech(s: Stage, id: string) {
   sunbeams(s, [14, court, 14], 10);
 }
 
+// ── Shmuel & David: the prophetic blueprint of the Sanctuary ────────────────────────────────
+// Prop-local geometry is in metres; every outline coordinate below is in amos and converted once.
+
+/** Carved cedar survey table: unrolled map of the hilltop, a six-handbreadth measuring reed and two laid scrolls. */
+function surveyTable(s: Stage) {
+  const p = new Parts();
+  const cedar = s.surface(0x8a5a35), parchment = s.surface(0xf0d9a6), ink = s.surface(0x3a2616), reed = s.surface(0xd5af69);
+  p.box(cedar, [2.6, 0.07, 1.05], [0, 0.865, 0]);
+  for (const sx of sides) for (const sz of sides) p.box(cedar, [0.09, 0.83, 0.09], [sx * 1.18, 0.415, sz * 0.45]);
+  for (const sz of sides) {
+    p.box(cedar, [2.4, 0.1, 0.04], [0, 0.78, sz * 0.45]);
+    p.box(s.m.gold, [2.58, 0.012, 0.012], [0, 0.903, sz * 0.51]);
+  }
+  p.box(parchment, [1.5, 0.01, 0.8], [-0.2, 0.905, 0]);
+  const rect = (cx: number, cz: number, w: number, d: number) => {
+    for (const sz of sides) p.box(ink, [w, 0.004, 0.012], [cx, 0.912, cz + sz * d / 2]);
+    for (const sx of sides) p.box(ink, [0.012, 0.004, d], [cx + sx * w / 2, 0.912, cz]);
+  };
+  rect(-0.2, 0, 1.3, 0.66);
+  rect(-0.55, 0, 0.5, 0.26);
+  rect(0.15, 0, 0.16, 0.16);
+  for (let i = 0; i < 8; i++) p.box(ink, [0.07, 0.004, 0.012], [0.4 - i * 0.14, 0.912, 0.2]);
+  p.add(s.m.gold, new THREE.SphereGeometry(0.03, 8, 6), -0.78, 0.92, 0);
+  p.add(reed, new THREE.CylinderGeometry(0.014, 0.014, 1.9, 8).rotateZ(east), -0.2, 0.92, 0.43);
+  for (let i = 0; i <= 4; i++) p.add(ink, new THREE.CylinderGeometry(0.017, 0.017, 0.012, 8).rotateZ(east), -1.15 + i * 0.48, 0.92, 0.43);
+  const table = p.finish(s, 'Prophetic survey table');
+  [[0.62, false], [0.92, true]].forEach(([x, turned]) => {
+    const scroll = buildScroll(s, turned as boolean);
+    scroll.rotation.x = -east;
+    scroll.position.set(x as number, 0.915, 0.3);
+    table.add(scroll);
+  });
+  return table;
+}
+
+/** Narrow cedar table the King and the prince share, its long edge running north to south. */
+function handoffTable(s: Stage) {
+  const p = new Parts();
+  const cedar = s.surface(0x8a5a35);
+  p.box(cedar, [0.7, 0.07, 1.7], [0, 0.865, 0]);
+  for (const sx of sides) for (const sz of sides) p.box(cedar, [0.09, 0.83, 0.09], [sx * 0.28, 0.415, sz * 0.74]);
+  for (const sx of sides) p.box(s.m.gold, [0.012, 0.012, 1.68], [sx * 0.34, 0.903, 0]);
+  return p.finish(s, 'Cedar table of the king');
+}
+
+/** The scroll of the plan of the Beis HaMikdash: parchment, crimson cord and a gold seal. */
+function blueprintScroll(s: Stage) {
+  const p = new Parts();
+  const parchment = s.surface(0xf6e3b5), cord = s.surface(0x8a1e24);
+  p.add(parchment, new THREE.CylinderGeometry(0.05, 0.05, 0.38, 14), 0, 0.08, 0);
+  for (const y of [-0.12, 0.28]) p.add(s.m.gold, new THREE.CylinderGeometry(0.062, 0.062, 0.025, 14), 0, y, 0);
+  p.add(cord, new THREE.TorusGeometry(0.053, 0.008, 6, 16).rotateX(east), 0, 0.08, 0);
+  p.add(s.m.gold, new THREE.CylinderGeometry(0.04, 0.04, 0.014, 14).rotateX(east), 0, 0.08, 0.056);
+  return p.finish(s, 'Gold-sealed blueprint scroll');
+}
+
+/**
+ * The golden vision of the House: edge rods of the Ulam, Heichal, Devir and Mizbeach plus Yachin and Boaz.
+ * Additive gold rods (no shaders); the frame scales upward from the court datum while short footings
+ * keep every corner post tied to the sloping rock beneath it.
+ */
+function buildBlueprintOutline(s: Stage, centre: number, rise: boolean) {
+  const rodA = s.glow(0xffd36b, 0.7), rodB = s.glow(0xfff0b8, 0.55), footMat = s.glow(0xe0a83c, 0.45);
+  const frame = new Parts(), feet = new Parts();
+  const thick = 0.09;
+  let n = 0;
+  const rod = () => (n++ % 2 ? rodA : rodB);
+  const wireBox = (x0: number, x1: number, z0: number, z1: number, height: number, mid = false) => {
+    const [X0, X1, Z0, Z1, H] = [x0 * AMAH, x1 * AMAH, z0 * AMAH, z1 * AMAH, height * AMAH];
+    for (const y of mid ? [0.045, H / 2, H] : [0.045, H]) {
+      for (const z of [Z0, Z1]) frame.box(rod(), [X1 - X0 + thick, thick, thick], [(X0 + X1) / 2, y, z]);
+      for (const x of [X0, X1]) frame.box(rod(), [thick, thick, Z1 - Z0 + thick], [x, y, (Z0 + Z1) / 2]);
+    }
+    for (const [xa, X] of [[x0, X0], [x1, X1]] as const) for (const [za, Z] of [[z0, Z0], [z1, Z1]] as const) {
+      frame.box(rod(), [thick, H, thick], [X, H / 2, Z]);
+      const depth = summitDrop(xa, za, centre);
+      if (depth > 0.05) feet.box(footMat, [thick, depth, thick], [X, -depth / 2, Z]);
+    }
+  };
+  wireBox(-24, -18, -10, 10, 30);
+  wireBox(-44, -24, -10, 10, 30, true);
+  wireBox(-56, -44, -10, 10, 20);
+  wireBox(-10, -2, -4, 4, 10);
+  // The Ulam doorway, open to the east.
+  const doorH = 12 * AMAH;
+  for (const z of [-3.5, 3.5]) frame.box(rod(), [thick, doorH, thick], [-18 * AMAH, doorH / 2, z * AMAH]);
+  frame.box(rod(), [thick, thick, 7 * AMAH], [-18 * AMAH, doorH, 0]);
+  // Yachin and Boaz: eighteen amos high, twelve amos round (Yirmiyahu 52:21).
+  const pillarH = 18 * AMAH, radius = 12 / (2 * PI) * AMAH;
+  for (const z of [-5, 5]) {
+    const cx = -15.5 * AMAH, cz = z * AMAH;
+    for (let i = 0; i < 8; i++) {
+      const a = i * PI / 4;
+      frame.add(rod(), new THREE.CylinderGeometry(0.035, 0.035, pillarH, 6), cx + radius * cos(a), pillarH / 2, cz + radius * sin(a));
+    }
+    for (const h of [0.05, pillarH * 0.5, pillarH * 0.9, pillarH]) {
+      frame.add(rod(), new THREE.TorusGeometry(h >= pillarH * 0.9 ? radius * 1.25 : radius, 0.04, 5, 20).rotateX(east), cx, h, cz);
+    }
+  }
+  const vision = s.put(frame.finish(s, 'Golden blueprint outline'), 0, court, 0);
+  s.put(feet.finish(s, 'Blueprint footings'), 0, court, 0);
+  s.frames.push((t, time) => {
+    vision.scale.y = rise ? lerp(0.15, 1, smoothstep(time, 0.5, 7.5)) : 1;
+    const fade = rise ? 0.45 + 0.55 * smoothstep(time, 0, 2.5) : 1;
+    rodA.opacity = (0.7 + 0.15 * sin(2.1 * t)) * fade;
+    rodB.opacity = (0.55 + 0.15 * sin(2.1 * t + PI)) * fade;
+    footMat.opacity = 0.45 * fade;
+  });
+}
+
+function shmuelDavidBlueprint(s: Stage, id: string) {
+  const shlomoName = label('Shlomo', 'שלמה');
+  const awe = (rig: DetailedHumanRig, phase: number) => {
+    s.frames.push(t => { rig.head.rotation.x = -0.06 + 0.02 * sin(t * 0.9 + phase); });
+  };
+  if (id === 'blueprint_ramah_survey') {
+    buildSummit(s, 4, false);
+    s.put(surveyTable(s), 4, court, 0);
+    const shmuel = civilian(s, 'civilian_rishon', [3.0, court, 2.1], 3.0, 0, 'idle', label('Shmuel HaNavi', 'שמואל הנביא'));
+    s.elder(shmuel, 'pilgrim_biblical');
+    linenEphod(s, shmuel);
+    const young = civilian(s, 'civilian_rishon', [5.2, court, 2.1], 5.2, 0, 'idle', label('David', 'דוד'));
+    young.root.scale.setScalar(0.94);
+    s.hold(young, musicProps(s, true).kinnor.clone(), 'left');
+    s.frames.push(t => {
+      // Both lean over the map; the prophet points west along the table toward the summit.
+      shmuel.torso.rotation.set(0.28, 0.5, 0);
+      shmuel.head.rotation.set(0.12, 0.35, 0);
+      shmuel.rightArm.rotation.x = -1.2 + 0.03 * sin(t);
+      shmuel.rightForearm.rotation.x = -0.25;
+      shmuel.leftArm.rotation.x = -0.7;
+      shmuel.leftForearm.rotation.x = -0.9;
+      young.torso.rotation.set(0.32, 0.3, 0);
+      young.head.rotation.set(0.18, 0.3 + 0.03 * sin(0.8 * t), 0);
+      young.rightArm.rotation.x = -0.85;
+      young.rightForearm.rotation.x = -0.7;
+      young.leftArm.rotation.x = -0.15;
+      young.leftForearm.rotation.x = -0.45;
+    });
+    [2.2, 4.0, 5.8].forEach((x, i) => {
+      const sage = civilian(s, 'civilian_rishon', [x, court, -2.1], x, 0);
+      if (i % 2 === 0) s.elder(sage, 'pilgrim_biblical');
+      sage.torso.rotation.x = 0.16;
+      glanceDown(s, sage, i, 0.2);
+    });
+    return;
+  }
+  if (id === 'blueprint_david_to_shlomo') {
+    buildSummit(s, 0, false);
+    s.put(handoffTable(s), 0, court, 0);
+    const king = s.actor('king_shlomo', 2, court, 0, -2, 0, 'idle', david);
+    const prince = civilian(s, 'civilian_rishon', [-2, court, 0], 2, 0, 'idle', shlomoName);
+    prince.root.scale.setScalar(0.94);
+    const scroll = s.put(blueprintScroll(s), 0, court, 0);
+    const aura = s.glow(0xffd36b, 0.2);
+    scroll.add(new THREE.Mesh(s.own(new THREE.SphereGeometry(0.34, 16, 12)), aura));
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    s.frames.push((t, time) => {
+      const giver = smoothstep(time, 1, 3.2) - smoothstep(time, 5, 7);
+      const taker = smoothstep(time, 2.4, 4.6) - 0.65 * smoothstep(time, 6.5, 9);
+      king.rightArm.rotation.x = -0.35 - 0.95 * giver;
+      king.rightForearm.rotation.x = -0.9 + 0.65 * giver;
+      king.head.rotation.x = 0.08;
+      prince.rightArm.rotation.x = -0.35 - 0.95 * taker;
+      prince.rightForearm.rotation.x = -0.9 + 0.65 * taker;
+      prince.torso.rotation.x = 0.12 * smoothstep(time, 4.5, 6.5);
+      king.handHold.getWorldPosition(a);
+      prince.handHold.getWorldPosition(b);
+      const u = smoothstep(time, 3.2, 5.4);
+      scroll.position.copy(a).lerp(b, u);
+      scroll.position.y += 0.07 * sin(PI * u);
+      scroll.parent?.updateWorldMatrix(true, false);
+      scroll.parent?.worldToLocal(scroll.position);
+      aura.opacity = (0.12 + 0.18 * smoothstep(time, 2.5, 4.5)) * (0.85 + 0.15 * sin(5 * t));
+    });
+    for (let i = 0; i < 6; i++) {
+      const angle = PI * (0.14 + 0.72 * i / 5);
+      const x = 6.2 * cos(angle), z = 6.2 * sin(angle);
+      const elder = civilian(s, 'civilian_rishon', [x, court, z], 0, 0);
+      if (i % 2 === 0) s.elder(elder, 'pilgrim_biblical');
+      elder.torso.rotation.x = 0.1;
+      glanceDown(s, elder, i, 0.1);
+    }
+    return;
+  }
+  if (id === 'blueprint_golden_outline') {
+    buildSummit(s, -12, false);
+    buildBlueprintOutline(s, -12, true);
+    buildCloudGlow(s, [-34, 14, 0], [10, 7, 6], 0xffd98a, 0.06);
+    const king = s.actor('king_shlomo', 4, court, 5.2, -40, 5.2, 'idle', david);
+    const prince = civilian(s, 'civilian_rishon', [4, court, 7.2], -40, 7.2, 'idle', shlomoName);
+    prince.root.scale.setScalar(0.94);
+    s.frames.push(() => {
+      king.rightArm.rotation.x = -0.85;
+      king.rightForearm.rotation.x = -0.35;
+      prince.leftArm.rotation.x = prince.rightArm.rotation.x = -0.5;
+      prince.leftForearm.rotation.x = prince.rightForearm.rotation.x = -1.1;
+    });
+    awe(king, 0);
+    awe(prince, 1.7);
+    return;
+  }
+  // blueprint_chazak_vematz
+  buildSummit(s, -8, false);
+  buildBlueprintOutline(s, -8, false);
+  buildCloudGlow(s, [-34, 14, 0], [10, 7, 6], 0xffd98a, 0.06);
+  const prince = civilian(s, 'civilian_rishon', [2, court, 0], -40, 0, 'idle', shlomoName);
+  prince.root.scale.setScalar(0.94);
+  const king = s.actor('king_shlomo', 3.4, court, 0.9, 2, 0, 'idle', david);
+  const blessing = s.glow(0xffd36b, 0.2);
+  prince.torso.add(new THREE.Mesh(s.own(new THREE.SphereGeometry(0.5, 16, 12)).translate(0, 0.5, 0), blessing));
+  s.frames.push((t, time) => {
+    const lay = smoothstep(time, 1.5, 3.2);
+    king.rightArm.rotation.x = -0.35 - 0.85 * lay;
+    king.rightForearm.rotation.x = -0.9 + 0.55 * lay + 0.04 * sin(2 * t) * lay;
+    king.head.rotation.x = 0.1;
+    prince.head.rotation.x = 0.1 * lay;
+    blessing.opacity = (0.06 + 0.16 * lay) * (0.85 + 0.15 * sin(4 * t));
+  });
+  for (let i = 0; i < 10; i++) {
+    const z = -9 + i * 2;
+    const elder = civilian(s, 'civilian_rishon', [14 - 8 * (1 - (z / 9) ** 2), court, z], 2, 0, 'cheer');
+    if (i % 2 === 0) s.elder(elder, 'pilgrim_biblical');
+  }
+  sunbeams(s, [6, court, 0], 14);
+}
+
 const scenes = new Map<string, (s: Stage, id: string) => void>();
 for (const id of ['eldad_seventy_gather', 'eldad_cloud_prophecy', 'eldad_camp_report', 'eldad_moshe_humility']) scenes.set(id, eldadScenes);
 for (const id of ['miriam_sudden_call', 'miriam_pillar_cloud', 'miriam_keil_na', 'miriam_seven_days']) scenes.set(id, miriamScenes);
@@ -3379,6 +3619,7 @@ for (const id of ['yoshiyahu_decree', 'yoshiyahu_lift', 'yoshiyahu_descent', 'yo
 for (const id of ['ezra_altar', 'ezra_trumpets', 'ezra_tears_joy', 'ezra_chaggai']) scenes.set(id, ezraFoundation);
 for (const id of ['david_levite_shoulders', 'david_six_paces', 'david_linen_dance', 'david_tent_zion']) scenes.set(id, davidAronJerusalem);
 for (const id of ['melech_copying_scroll', 'melech_arm_torah', 'melech_humble_reading', 'melech_royal_pillar']) scenes.set(id, parashasHamelech);
+for (const id of ['blueprint_ramah_survey', 'blueprint_david_to_shlomo', 'blueprint_golden_outline', 'blueprint_chazak_vematz']) scenes.set(id, shmuelDavidBlueprint);
 
 export const EARLY_EXTRA_SCENE_IDS: ReadonlySet<string> = new Set(scenes.keys());
 

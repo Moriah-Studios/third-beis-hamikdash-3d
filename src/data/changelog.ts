@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.11.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Complete 77-Story 3D Encyclopedia: Shmuel & David’s Blueprint, Ezra at the Water Gate, the Nasi’s Shabbos Offering & Kibbutz Galuyos',
+      he: 'השלמת כל שבעים ושבעה הסיפורים בתלת־ממד: תבנית המקדש, עזרא בשער המים, עולת הנשיא וקיבוץ גלויות',
+    },
+    en: [
+      'Shmuel & David — The Prophetic Blueprint of the Sanctuary: witness Shmuel HaNavi and David studying the site of Har HaMoriah, David passing the prophetic blueprint scroll to young Shlomo, shimmering golden outlines rising over the stone summit, and David’s blessing to be strong and courageous.',
+      'Ezra HaSofer’s Public Torah Reading at the Water Gate: gather before the wooden tower on the first of Tishrei as Ezra opens the Sefer Torah, the assembly answers Amen while the Levi’im explain every verse, awe turns to festival joy, and leafy Sukkos bloom across Jerusalem.',
+      'The Nasi’s Shabbos & Rosh Chodesh Gate Offering: behold the Third Temple’s Inner Eastern Gate closed on weekdays yet open from dawn to evening on Shabbos and Rosh Chodesh, the Nasi bowing at the threshold during the offering, and pilgrims flowing north-to-south and south-to-north across the outer courtyard.',
+      'Kibbutz Galuyos & The Eternal Birkas Kohanim: crown the complete 77-story, 308-scene 3D catalog as contemporary families arrive barefoot across Har HaBayis, Kohanim ascend the twelve Ulam steps for the Priestly Blessing, and radiant afternoon light covers the House of Prayer for all nations.',
+    ],
+    he: [
+      'שמואל ודוד — תבנית בית המקדש ברוח הקודש: צפו בשמואל הנביא ודוד מבררים את מקום הר המוריה, במסירת מגילת התבנית מדוד לשלמה, בקווי הזהב של התבנית העולים מעל הסלע, ובברכת החיזוק ״חזק ואמץ ועשה״.',
+      'קריאת התורה של עזרא הסופר לפני שער המים: התאספו באחד בתשרי מול מגדל העץ כשעזרא פותח את ספר התורה, העם עונה אמן והלוויים מבארִים כל פסוק, הדמעות הופכות לשמחת חג, וסוכות ירוקות פורחות ברחבות ירושלים.',
+      'שער הפנימי ועולת הנשיא בשבת ובראש חודש: התבוננו בשער המזרחי הפנימי של הבית השלישי הסגור בימות החול ונפתח בשבת ובראש חודש, בנשיא המשתחווה על הסף בעת העולה, ובעולי הרגל הנכנסים מצפון ויוצאים מדרום.',
+      'קיבוץ גלויות וברכת כהנים הנצחית: חותמים את כל שבעים ושבעה הסיפורים עם משפחות הבאות יחפות אל הר הבית, כהנים העולים בשתים־עשרה מעלות האולם לברכת כהנים, ואור זהוב העוטף את בית התפילה לכל העמים.',
+    ],
+  },
+  {
     version: '1.10.8',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

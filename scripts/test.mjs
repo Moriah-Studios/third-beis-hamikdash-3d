@@ -2995,6 +2995,30 @@ async function checkPass97(vite) {
   console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
 }
 
+async function checkPass110(vite) {
+  console.log('\nPass #110: GRAND FINALE Wave 13 (Shmuel & David Blueprint, Ezra Water Gate, Nasi Yechezkel 46, Kibbutz Galuyos — 77 Stories / 308 Scenes, 52/52 100% Complete!)');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const earlySrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraEarly.ts'), 'utf8');
+  const laterSrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
+  for (const id of ['shmuel_david_blueprint', 'ezra_water_gate_torah', 'nasi_shabbos_gate_yechezkel', 'kibbutz_galuyos_birkas_kohanim']) {
+    const st = TANACH_STORIES[id];
+    assert.ok(st && st.scenes.length === 4, 'Missing 4-scene Pass #110 story: ' + id);
+    assert.equal(STORY_COMMENTARIES[id]?.length, 4, id + ' must have 4 commentaries');
+    const src = id === 'shmuel_david_blueprint' ? earlySrc : laterSrc;
+    for (const sc of st.scenes) {
+      assert.ok(src.includes(sc.id), 'Missing 3D scene ' + sc.id);
+    }
+  }
+  assert.equal(Object.keys(TANACH_STORIES).length, 77, 'Complete story catalog must total 77 stories');
+  assert.equal(Object.keys(STORY_COMMENTARIES).length, 77, 'Complete commentary catalog must total 77 stories');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl110 = CHANGELOG_ENTRIES.find(e => e.version === '1.11.0');
+  assert.ok(cl110, 'Missing changelog entry 1.11.0');
+  checkAllHeFields(cl110, 'CHANGELOG 1.11.0');
+  console.log('  PASS  Pass #110 GRAND FINALE 4 stories (16 scenes, 77 stories / 308 scenes = 100% of all 52 roadmap stories!), 16 commentaries & pure-HE changelog 1.11.0 verified');
+}
+
 async function checkPass109(vite) {
   console.log('\nPass #109: Tier-4 Wave 12 (Nikanor Threshold, Tzitz & Choshen, Sefiras HaShekel, Parashas HaMelech — 73 Stories / 292 Scenes)');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -12263,7 +12287,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 69);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 73);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -12276,7 +12300,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [15, 17, 5, 28, 4]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [15, 18, 6, 28, 6]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -12497,6 +12521,7 @@ async function main() {
     await checkPass107(vite);
     await checkPass108(vite);
     await checkPass109(vite);
+    await checkPass110(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

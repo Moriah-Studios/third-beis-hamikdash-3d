@@ -701,6 +701,10 @@ export const LOCALE_FR: LocalePack = {
     nikanor_metzora_threshold: 'Chaar Nikanor et le seuil de la purification',
     tzitz_choshen_vestments: 'Le Tsits et le ‘Hochen : les huit vêtements d’or',
     sefiras_hashekel_vault: 'Le demi-chékel et Teroumat HaLichka',
+    shmuel_david_blueprint: 'Chmouel et David : le plan prophétique du Sanctuaire',
+    ezra_water_gate_torah: 'Ezra HaSofer lit la Torah devant la Porte des Eaux',
+    nasi_shabbos_gate_yechezkel: 'L’offrande du Nassi à la porte, Chabbath et Roch ‘Hodech',
+    kibbutz_galuyos_birkas_kohanim: 'Kibbouts Galouyot et l’éternelle Birkat Kohanim',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

@@ -10,6 +10,89 @@
 import type { TanachStorySpec } from './stories';
 
 export const LATER_EXTRA_STORIES = {
+  ezra_water_gate_torah: {
+    id: 'ezra_water_gate_torah',
+    title: { en: 'Ezra HaSofer’s Public Torah Reading at the Water Gate', he: 'קריאת התורה של עזרא הסופר לפני שער המים' },
+    sourceBadge: { en: 'Nechemyah 8:1–18 · Megillah 3a, 31b · Bava Kamma 82a', he: 'נחמיה ח׳, א׳–י״ח · מגילה ג׳ ע״א, ל״א ע״ב · בבא קמא פ״ב ע״א' },
+    // The place is discussed in Yoma 69b: Rabbi Eliezer ben Yaakov learns from this verse that the reading is on Har HaBayis, and Rav Chisda says in Ezras Nashim.
+    // The story follows Har HaBayis and stands on the open esplanade in the southeast, round [150, 0, 110], outside the Soreg and the Chel.
+    // Nechemyah 8:15–16: the branches were cut on the hills outside and brought in. Nothing is planted on Har HaBayis.
+    scenes: [
+      {
+        id: 'ezra_wooden_tower',
+        era: 'bayis_sheni_ezra',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'Ezra Stands on the Wooden Tower', he: '״ויעמוד עזרא הסופר על מגדל עץ״' },
+        narration: {
+          en: 'It is the first of Tishrei, Rosh Hashanah. The whole people gathers as one in the square before the Water Gate and asks Ezra to bring the Torah of Moshe. He stands on a wooden tower made for this day. Men, women and all who can understand listen to him from first light until midday.',
+          he: 'באחד לחודש השביעי, ראש השנה, נאספים כל העם ״כאיש אחד אל הרחוב אשר לפני שער המים״ ומבקשים מעזרא להביא את ספר תורת משה. הוא עומד על מגדל עץ ״אשר עשו לדבר״, וקורא ״מן האור עד מחצית היום, נגד האנשים והנשים והמבינים״.',
+        },
+        citation: { en: 'Nechemyah 8:1–4 · Yoma 69b', he: 'נחמיה ח׳, א׳–ד׳ · יומא ס״ט ע״ב' },
+        sourceId: 'hakhel_bimah',
+        glide: [
+          { t: 0, pos: [171, 10, 132], target: [150, 4.6, 110], fov: 54 },
+          { t: 10, pos: [163.5, 7.4, 124.5], target: [150, 5, 110], fov: 50 },
+        ],
+      },
+      {
+        id: 'ezra_amen_translation',
+        era: 'bayis_sheni_ezra',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: '“Amen, Amen!”', he: '״ויענו כל העם אמן אמן״' },
+        narration: {
+          en: 'Ezra opens the Sefer Torah before everyone’s eyes, and the whole people stands. He blesses Hashem, and they answer “Amen, Amen!” with raised hands and bow to the ground. The Levi’im help the people understand. The Gemara explains that “clearly” in this verse means the Targum, the translation into Aramaic.',
+          he: '״ויפתח עזרא הספר לעיני כל העם… וכפתחו עמדו כל העם״. עזרא מברך את ה׳, וכל העם עונים ״אמן אמן״ במועל ידיהם, קדים ומשתחווים. הלוויים מבינים את העם לתורה. ״ויקראו בספר… מפורש״, ודורשת הגמרא: ״מפורש, זה תרגום״.',
+        },
+        citation: { en: 'Nechemyah 8:5–8 · Megillah 3a', he: 'נחמיה ח׳, ה׳–ח׳ · מגילה ג׳ ע״א' },
+        sourceId: 'hakhel_bimah',
+        glide: [
+          { t: 0, pos: [178, 9.4, 115], target: [150, 5, 110], fov: 52 },
+          { t: 10, pos: [171.5, 7.8, 112.5], target: [150, 5.4, 110], fov: 48 },
+        ],
+      },
+      {
+        id: 'ezra_chedvas_hashem',
+        era: 'bayis_sheni_ezra',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: '“The Joy of Hashem Is Your Strength”', he: '״כי חדוות ה׳ היא מעוזכם״' },
+        narration: {
+          en: 'The people weep when they hear the words of the Torah. Nechemyah, Ezra and the Levi’im comfort them: “This day is holy to Hashem. Do not mourn and do not weep.” They are to eat and drink well, and to send portions to anyone who has nothing prepared, “for the joy of Hashem is your strength.”',
+          he: 'העם בוכים כשומעם את דברי התורה. נחמיה, עזרא והלוויים מנחמים אותם: ״היום קדוש הוא לה׳ אלוקיכם, אל תתאבלו ואל תבכו״. ״אכלו משמנים ושתו ממתקים, ושלחו מנות לאין נכון לו… ואל תיעצבו, כי חדוות ה׳ היא מעוזכם״.',
+        },
+        citation: { en: 'Nechemyah 8:9–12', he: 'נחמיה ח׳, ט׳–י״ב' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [166, 8.6, 91], target: [153, 3.6, 110], fov: 54 },
+          { t: 10, pos: [161.5, 7, 96], target: [152, 4, 110], fov: 50 },
+        ],
+      },
+      {
+        id: 'ezra_sukkos_booths',
+        era: 'bayis_sheni_ezra',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'Sukkos in Every Courtyard', he: '״ויעשו להם סוכות״' },
+        narration: {
+          en: 'On the second day they learn the mitzvah of Sukkos in the Torah. The people go out to the hills and bring branches of olive, myrtle, palm and leafy trees. They build Sukkos on their roofs, in their yards, in the courts of the House of Hashem and in the square of the Water Gate. There had been nothing like it since Yehoshua bin Nun.',
+          he: 'ביום השני הם מוצאים כתוב בתורה את מצוות הסוכה. ״צאו ההר והביאו עלי זית ועלי עץ שמן ועלי הדס ועלי תמרים ועלי עץ עבות״. הם עושים סוכות על הגגות, בחצרות, ״ובחצרות בית האלוקים וברחוב שער המים״. ״כי לא עשו מימי ישוע בן נון כן… ותהי שמחה גדולה מאוד״.',
+        },
+        citation: { en: 'Nechemyah 8:13–18 · Sukkah 12a · Arachin 32b', he: 'נחמיה ח׳, י״ג–י״ח · סוכה י״ב ע״א · ערכין ל״ב ע״ב' },
+        sourceId: 'shiloach_pilgrimage',
+        glide: [
+          { t: 0, pos: [166, 7.6, 127], target: [150, 2.8, 110], fov: 52 },
+          { t: 10, pos: [175, 14.5, 138], target: [147, 4, 106], fov: 56 },
+        ],
+      },
+    ],
+  },
+
   chashmonaim_altar_stones: {
     id: 'chashmonaim_altar_stones',
     title: { en: 'The Chashmonaim & the Stored Altar Stones', he: 'אבני המזבח הגנוזות בבית המוקד' },
@@ -3201,6 +3284,174 @@ export const LATER_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [214, 40, -6], target: [330, -30, 10], fov: 56 },
           { t: 11, pos: [262, 46, 2], target: [440, -34, 26], fov: 58 },
+        ],
+      },
+    ],
+  },
+
+  nasi_shabbos_gate_yechezkel: {
+    id: 'nasi_shabbos_gate_yechezkel',
+    title: { en: 'The Nasi’s Shabbos & Rosh Chodesh Gate Offering', he: 'שער הפנימי ועולת הנשיא בשבת ובראש חודש' },
+    sourceBadge: { en: 'Yechezkel 46:1–12 · Radak · Metzudos · Malbim on Yechezkel 46', he: 'יחזקאל מ״ו, א׳–י״ב · רד״ק · מצודות · מלבי״ם על יחזקאל מ״ו' },
+    // This is the inner eastern gate, whose passage runs from x = 100 to x = 50. The outer eastern gate stays shut always (Yechezkel 44:1–2).
+    // Yechezkel 46:12: on a weekday the gate also opens when the Nasi brings a free-will offering, and it is shut after he leaves.
+    // Yechezkel 46:4 lists six lambs and a ram, and Bamidbar 28:9 lists two lambs. The narration calls the offering “the Nasi’s Olah” and not Mussaf.
+    // Yechezkel 46:9 speaks of the Moadim. In scenes 1 and 3 the camera and its sightline stay inside the passage (|z| < 4.25).
+    scenes: [
+      {
+        id: 'nasi_weekday_shut_gate',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Six Days the Gate Is Shut', he: '״יהיה סגור ששת ימי המעשה״' },
+        narration: {
+          en: 'We stand inside the eastern gate of the inner court, before its closed doors. Yechezkel is told that this gate shall be shut on the six working days, and shall be opened on Shabbos and on Rosh Chodesh. If the Nasi brings a free-will offering on a weekday, the gate is opened for him and shut again when he leaves.',
+          he: 'אנו עומדים בתוך השער המזרחי של החצר הפנימית, מול דלתותיו הסגורות. ״שער החצר הפנימית הפונה קדים יהיה סגור ששת ימי המעשה, וביום השבת ייפתח, וביום החודש ייפתח״. ואם יעשה הנשיא נדבה ביום חול, פותחים לו את השער, וסוגרים אותו אחרי צאתו.',
+        },
+        citation: { en: 'Yechezkel 46:1, 46:12', he: 'יחזקאל מ״ו, א׳, י״ב' },
+        sourceId: 'inner_gates',
+        glide: [
+          { t: 0, pos: [88, 9.6, 2.5], target: [54, 9, 0], fov: 52 },
+          { t: 10, pos: [79, 8.4, 1.5], target: [54, 8.6, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'nasi_shabbos_east_open',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'On Shabbos the Gate Opens', he: '״וביום השבת ייפתח״' },
+        narration: {
+          en: 'On Shabbos and on Rosh Chodesh the gate stands open, and it is not shut until evening. The Nasi comes in from outside through the vestibule of the gate and stands beside the gatepost while the Kohanim bring his offerings. The people also bow before Hashem, at the entrance of this gate.',
+          he: 'בשבת ובראש חודש השער פתוח, ״והשער לא ייסגר עד הערב״. ״ובא הנשיא דרך אולם השער מחוץ, ועמד על מזוזת השער״, והכהנים עושים את קורבנותיו. ״והשתחוו עם הארץ פתח השער ההוא, בשבתות ובחודשים, לפני ה׳״.',
+        },
+        citation: { en: 'Yechezkel 46:1–3', he: 'יחזקאל מ״ו, א׳–ג׳' },
+        sourceId: 'east_gate_bronze_doors',
+        glide: [
+          { t: 0, pos: [25, 9.8, -3], target: [51, 7.2, 0], fov: 54 },
+          { t: 10, pos: [33, 8.8, -1.5], target: [51, 7, -0.5], fov: 50 },
+        ],
+      },
+      {
+        id: 'nasi_threshold_offering',
+        era: 'bayis_shlishi',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'The Nasi Bows at the Threshold', he: '״והשתחווה על מפתן השער״' },
+        narration: {
+          en: 'We look west from the gate toward the Mizbeach. On Shabbos the Nasi’s Olah is six unblemished lambs and an unblemished ram. On Rosh Chodesh a young bull is added. The Kohanim bring his Olah and his Shelamim, and the Nasi bows at the threshold of the gate.',
+          he: 'אנו מביטים מן השער מערבה אל המזבח. ״והעולה אשר יקריב הנשיא לה׳ ביום השבת, שישה כבשים תמימים ואיל תמים״, ובראש חודש נוסף פר בן בקר. הכהנים עושים ״את עולתו ואת שלמיו״, והנשיא משתחווה על מפתן השער.',
+        },
+        citation: { en: 'Yechezkel 46:2, 46:4–7', he: 'יחזקאל מ״ו, ב׳, ד׳–ז׳' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [66, 9.4, 3], target: [36, 7, 0], fov: 56 },
+          { t: 10, pos: [60, 8.4, 2], target: [32, 7, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'nasi_north_south_pilgrims',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'In by the North, Out by the South', he: '״הבא דרך שער צפון… יצא דרך שער נגב״' },
+        narration: {
+          en: 'On the Moadim the people come barefoot, in Yom Tov dress, to bow before Hashem. Whoever enters by the north gate goes out by the south gate, and whoever enters by the south goes out by the north. No one turns back through the gate by which he came. The Nasi walks among them, coming and going with the people.',
+          he: 'במועדים באים העם להשתחוות לפני ה׳, יחפים ובבגדי יום טוב. ״הבא דרך שער צפון להשתחוות, יצא דרך שער נגב, והבא דרך שער נגב, יצא דרך שער צפונה״. ״לא ישוב דרך השער אשר בא בו, כי נכחו יצא״. ״והנשיא בתוכם, בבואם יבוא ובצאתם יצאו״.',
+        },
+        citation: { en: 'Yechezkel 46:9–10 · Mishnah Berachos 9:5', he: 'יחזקאל מ״ו, ט׳–י׳ · משנה ברכות ט׳, ה׳' },
+        sourceId: 'outer_gates',
+        glide: [
+          { t: 0, pos: [172, 15, 30], target: [140, 2.5, 0], fov: 54 },
+          { t: 10, pos: [160, 11, 21], target: [140, 2.8, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  kibbutz_galuyos_birkas_kohanim: {
+    id: 'kibbutz_galuyos_birkas_kohanim',
+    title: { en: 'Kibbutz Galuyos & The Eternal Birkas Kohanim', he: 'קיבוץ גלויות וברכת כהנים הנצחית' },
+    sourceBadge: { en: 'Bamidbar 6:22–27 · Yeshayahu 2:2–3, 56:7 · Tamid 7:2 · Rambam, Melachim 12', he: 'במדבר ו׳, כ״ב–כ״ז · ישעיהו ב׳, ב׳–ג׳; נ״ו, ז׳ · תמיד ז׳, ב׳ · רמב״ם מלכים י״ב' },
+    // The outer eastern gate stays shut (Yechezkel 44:1–2), so the people enter by the north and south gates (46:9) and cross the eastern court.
+    // The ingathering itself is in Rambam, Melachim 11:1. Chapter 12 describes the days that follow it.
+    // Tamid 7:2: in the Mikdash the Kohanim stand on the steps of the Ulam, raise their hands above their heads and say one blessing.
+    // Scene 3 looks east from behind the Kohanim, so their raised hands are not shown from the front (Chagigah 16a).
+    scenes: [
+      {
+        id: 'kibbutz_global_arrival',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'From Every Corner of the Earth', he: '״ומקבץ נדחי ישראל״' },
+        narration: {
+          en: 'Families arrive from every corner of the earth. They come barefoot and in Yom Tov dress, in by the north and south gates and across the wide eastern court, with children beside their parents. Mashiach has built the Mikdash and gathers the dispersed of Israel, and they say: “Come, let us go up to the mountain of Hashem.”',
+          he: 'משפחות באות מארבע כנפות הארץ, יחפות ובבגדי יום טוב, והילדים לצד הוריהם. הן נכנסות בשערי הצפון והדרום וחוצות את החצר המזרחית הרחבה. המלך המשיח ״בונה המקדש ומקבץ נדחי ישראל״, והכול אומרים: ״לכו ונעלה אל הר ה׳, אל בית אלוקי יעקב״.',
+        },
+        citation: { en: 'Yeshayahu 2:2–3, 27:13 · Yechezkel 46:9 · Rambam, Melachim 11:1, 12:5', he: 'ישעיהו ב׳, ב׳–ג׳; כ״ז, י״ג · יחזקאל מ״ו, ט׳ · רמב״ם הלכות מלכים י״א, א׳; י״ב, ה׳' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [178, 9.5, 18], target: [160, 2.6, 0], fov: 56 },
+          { t: 11, pos: [175, 7.6, 12], target: [154, 4, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'kibbutz_kohanim_duchan',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'levitical_choir',
+        title: { en: 'The Kohanim Go Up to the Ulam', he: '״באו ועמדו על מעלות האולם״' },
+        narration: {
+          en: 'The morning Avodah is done. Barefoot and in white linen, the Kohanim go up the twelve steps of the Ulam. In the Mikdash these steps are their Duchan, the place from which they bless the people. They stand in rows before the golden entrance, with their faces toward the people.',
+          he: 'עבודת הבוקר נשלמה. הכהנים, יחפים ובבגדי לבן, עולים בשתים עשרה המעלות של האולם. ״באו ועמדו על מעלות האולם״: במקדש אלה הן מקום הדוכן, ומהן מברכים את העם. הם עומדים שורות שורות לפני הפתח, ופניהם כלפי העם.',
+        },
+        citation: { en: 'Mishnah Tamid 7:2 · Rambam, Beis HaBechirah 6:4 · Sotah 38a', he: 'משנה תמיד ז׳, ב׳ · רמב״ם הלכות בית הבחירה ו׳, ד׳ · סוטה ל״ח ע״א' },
+        sourceId: 'ulam_steps',
+        glide: [
+          { t: 0, pos: [-21, 8.4, 9], target: [-46, 11.5, 0], fov: 56 },
+          { t: 11, pos: [-26, 9.4, 5.5], target: [-47.5, 13, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'kibbutz_birkas_kohanim',
+        era: 'bayis_shlishi',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: '“May Hashem Bless You and Guard You”', he: '״יברכך ה׳ וישמרך״' },
+        narration: {
+          en: 'We stand behind the Kohanim and look east over the Azarah. They raise their hands above their heads, as is done in the Mikdash, and say the three verses as one blessing. The people listen with heads bowed. “They shall place My Name upon the children of Israel, and I will bless them.”',
+          he: 'אנו עומדים מאחורי הכהנים ומביטים מזרחה אל העזרה. הם נושאים את ידיהם ״על גבי ראשיהן״, כדרך שעושים במקדש, ואומרים את שלושת הפסוקים ״ברכה אחת״. העם מקשיבים בראש מורכן. ״ושמו את שמי על בני ישראל, ואני אברכם״.',
+        },
+        citation: { en: 'Bamidbar 6:22–27 · Sotah 38a · Mishnah Tamid 7:2', he: 'במדבר ו׳, כ״ב–כ״ז · סוטה ל״ח ע״א · משנה תמיד ז׳, ב׳' },
+        sourceId: 'avodah_birchas_kohanim',
+        glide: [
+          { t: 0, pos: [-58, 17.5, 3], target: [-36, 9, 0], fov: 60 },
+          { t: 11, pos: [-56.5, 16.4, 1], target: [-36, 9.4, 0], fov: 60 },
+        ],
+      },
+      {
+        id: 'kibbutz_house_of_prayer',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_afternoon',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: '“A House of Prayer for All the Peoples”', he: '״כי ביתי בית תפילה ייקרא לכל העמים״' },
+        narration: {
+          en: 'The view rises over the courts, and the House stands golden in the afternoon light. “For My House shall be called a house of prayer for all the peoples.” The next verse calls Hashem the One “Who gathers the dispersed of Israel.” From the Mishkan to the Third Beis HaMikdash, every story here leads to this House. May we see it soon, in our days!',
+          he: 'המבט עולה מעל החצרות, והבית עומד זהוב באור אחר הצהריים. ״כי ביתי בית תפילה ייקרא לכל העמים״, ובפסוק הבא: ״נאום ה׳ אלוקים, מקבץ נדחי ישראל״. מן המשכן ועד בית המקדש השלישי, כל הסיפורים כאן מובילים אל הבית הזה. במהרה בימינו, אמן!',
+        },
+        citation: { en: 'Yeshayahu 56:7–8 · Rambam, Melachim 12:5', he: 'ישעיהו נ״ו, ז׳–ח׳ · רמב״ם הלכות מלכים י״ב, ה׳' },
+        sourceId: 'ulam',
+        glide: [
+          { t: 0, pos: [92, 36, 42], target: [-38, 24, 0], fov: 54 },
+          { t: 11, pos: [152, 92, 80], target: [-38, 30, 0], fov: 56 },
         ],
       },
     ],

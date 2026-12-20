@@ -830,6 +830,10 @@ export const LOCALE_RU = {
     nikanor_metzora_threshold: 'Врата Никанора и порог очищения',
     tzitz_choshen_vestments: 'Циц и Хошен: восемь золотых одеяний',
     sefiras_hashekel_vault: 'Половина шекеля и Трумат а-Лишка',
+    shmuel_david_blueprint: 'Шмуэль и Давид: пророческий чертёж Храма',
+    ezra_water_gate_torah: 'Эзра а-Софер читает Тору перед Водными воротами',
+    nasi_shabbos_gate_yechezkel: 'Приношение Наси у ворот в Шаббат и Рош Ходеш',
+    kibbutz_galuyos_birkas_kohanim: 'Кибуц Галуйот и вечный Биркат Коаним',
   },
 
   festivals: {

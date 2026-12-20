@@ -1310,6 +1310,94 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  shmuel_david_blueprint: {
+    id: 'shmuel_david_blueprint',
+    title: { en: 'Shmuel & David: The Prophetic Blueprint of the Sanctuary', he: 'שמואל ודוד — תבנית בית המקדש ברוח הקודש' },
+    sourceBadge: { en: 'Zevachim 54b · Divrei HaYamim I 28:11–19 · Rashi Zevachim 54b', he: 'זבחים נ״ד ע״ב · דברי הימים א׳ כ״ח, י״א–י״ט · רש״י זבחים נ״ד ע״ב' },
+    // Zevachim 54b places Shmuel and David at Ramah, before David was king and long before he bought the Goren. Scene 1 is staged on the hilltop that they identified.
+    // Midrash Shmuel 15:3 is the source for “Megillas Beis HaMikdash”. The verses say only that the plan was in writing.
+    // The golden outlines and the dawn are artistic. The blessing was said before the leaders of Israel in Yerushalayim (Divrei HaYamim I 28:1).
+    // `hideTemple` hides only the visuals. The colliders of the court stay, so every camera stands west of x = 23 and clear of the altar.
+    scenes: [
+      {
+        id: 'blueprint_ramah_survey',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Shmuel and David Search for the Place', he: '״יושבין ברמה ועוסקין בנויו של עולם״' },
+        narration: {
+          en: 'Years before David is king, he sits with Shmuel HaNavi at Ramah, and they search for the place of the Beis HaMikdash. The Torah says, “you shall go up to the place.” In Sefer Yehoshua they see that the border in Binyamin’s portion only goes up. “This is its place.” We show them here on the hilltop that they found.',
+          he: 'שנים לפני שמלך, יושב דוד עם שמואל הנביא ברמה, ושניהם מבקשים את מקום המקדש. בתורה כתוב: ״וקמת ועלית אל המקום״. הם מביאים את ספר יהושע ורואים שבגבול בנימין כתוב ״ועלה״ ולא כתוב ״וירד״. אמרו: ״שמע מינה, הכא הוא מקומו״. כאן הם מוצגים על ראש ההר שמצאו.',
+        },
+        citation: { en: 'Zevachim 54b · Shmuel I 19:18–19 · Devarim 17:8', he: 'זבחים נ״ד ע״ב · שמואל א׳ י״ט, י״ח–י״ט · דברים י״ז, ח׳' },
+        sourceId: 'goren_aravnah',
+        glide: [
+          { t: 0, pos: [15, 7.2, -6.5], target: [4, 2.2, 0.3], fov: 54 },
+          { t: 10, pos: [11.5, 5.6, -4], target: [4, 2, 0.5], fov: 50 },
+        ],
+      },
+      {
+        id: 'blueprint_david_to_shlomo',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“All in Writing, From the Hand of Hashem”', he: '״הכול בכתב מיד ה׳ עליי השכיל״' },
+        narration: {
+          en: 'King David gives his son Shlomo the written plan of the House: the Ulam, its chambers and treasuries, the inner rooms and the place of the Kapores. The plan includes the golden Keruvim, which the verse calls the Merkavah. The Midrash tells of a Megillas Beis HaMikdash, handed down from Moshe to the prophets, to David and then to Shlomo.',
+          he: 'דוד המלך נותן לשלמה בנו ״את תבנית האולם ואת בתיו וגנזכיו ועליותיו וחדריו הפנימים ובית הכפורת״, וגם את ״תבנית המרכבה הכרובים זהב״. במדרש מסופר על ״מגילת בית המקדש״ שנמסרה ממשה ליהושע, לזקנים ולנביאים, ומהם לדוד, ודוד מסרה לשלמה.',
+        },
+        citation: { en: 'Divrei HaYamim I 28:11–19 · Midrash Shmuel 15:3', he: 'דברי הימים א׳ כ״ח, י״א–י״ט · מדרש שמואל ט״ו, ג׳' },
+        sourceId: 'heichal',
+        glide: [
+          { t: 0, pos: [8, 6.6, -14.5], target: [0, 2.3, 0], fov: 52 },
+          { t: 10, pos: [4.5, 5, -10.5], target: [0, 2.5, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'blueprint_golden_outline',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'The Measures of the House Rise in Gold', he: '״ותבנית כל אשר היה ברוח עמו״' },
+        narration: {
+          en: 'Golden lines rise over the bare stone to show what the plan describes. The House is sixty amos long and twenty wide, forty for the Heichal and twenty for the Devir. The Ulam stands before it, and the Mizbeach stands in the court. David and Shlomo look over every measure. The lines are our picture, and nothing has been built yet.',
+          he: 'קווים של זהב עולים מעל הסלע ומראים את מה שכתוב בתבנית. הבית שישים אמה אורכו ועשרים רוחבו: ארבעים להיכל ועשרים לדביר. האולם על פני ההיכל, והמזבח בחצר. דוד ושלמה מתבוננים בכל מידה ומידה. הקווים הם המחשה שלנו, ועדיין לא נבנה דבר.',
+        },
+        citation: { en: 'Divrei HaYamim I 28:11–12 · Melachim I 6:2–3, 6:17–20 · Divrei HaYamim II 4:1', he: 'דברי הימים א׳ כ״ח, י״א–י״ב · מלכים א׳ ו׳, ב׳–ג׳, י״ז–כ׳ · דברי הימים ב׳ ד׳, א׳' },
+        sourceId: 'ulam',
+        glide: [
+          { t: 0, pos: [13, 9, 20], target: [-18, 6, 0], fov: 56 },
+          { t: 10, pos: [17, 14.5, 27], target: [-24, 10, 0], fov: 58 },
+        ],
+      },
+      {
+        id: 'blueprint_chazak_vematz',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        hideTemple: true,
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: '“Be Strong and of Good Courage, and Do It”', he: '״חזק ואמץ ועשה״' },
+        narration: {
+          en: 'Before the leaders of Israel, King David blesses his young son: “Be strong and of good courage, and do it. Do not fear and do not be dismayed, for Hashem is with you.” Hashem will not leave him until all the work of the House of Hashem is finished. The sun rises over Har HaMoriah, where Shlomo will build.',
+          he: 'לעיני ראשי ישראל מחזק דוד המלך את שלמה בנו: ״חזק ואמץ ועשה, אל תירא ואל תיחת, כי ה׳ אלוקים אלוקיי עמך, לא ירפך ולא יעזבך עד לכלות כל מלאכת עבודת בית ה׳״. השמש זורחת על הר המוריה, ושם יבנה שלמה את הבית.',
+        },
+        citation: { en: 'Divrei HaYamim I 28:1, 28:8–10, 28:20', he: 'דברי הימים א׳ כ״ח, א׳, ח׳–י׳, כ׳' },
+        sourceId: 'goren_aravnah',
+        glide: [
+          { t: 0, pos: [6.5, 6.4, -14], target: [-5, 3.4, 0], fov: 54 },
+          { t: 10, pos: [11, 9, -18], target: [-8, 6, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
   rishon_shamir_build: {
     id: 'rishon_shamir_build',
     title: { en: 'Building the First Temple With the Shamir', he: 'בניין הבית הראשון והשמיר' },

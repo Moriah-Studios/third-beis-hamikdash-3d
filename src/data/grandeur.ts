@@ -130,6 +130,7 @@ export type StoryId =
   | 'shlomo_givon_dream'
   | 'david_aron_jerusalem'
   | 'david_aravnah'
+  | 'shmuel_david_blueprint'
   | 'rishon_shamir_build'
   | 'shlomo_dedication'
   | 'parashas_hamelech_torah'
@@ -146,6 +147,7 @@ export type StoryId =
   | 'jerusalem_expansion'
   | 'urim_vetumim_inquiry'
   | 'ezra_foundation'
+  | 'ezra_water_gate_torah'
   | 'shimon_hatzaddik'
   | 'shimon_alexander'
   | 'chanukah_menorah'
@@ -180,8 +182,10 @@ export type StoryId =
   | 'yochanan_ben_zakkai_doors'
   | 'yechezkel_measuring_reed'
   | 'yechezkel_healing_river'
+  | 'nasi_shabbos_gate_yechezkel'
   | 'rabbi_akiva_promise'
   | 'shechinah_return'
+  | 'kibbutz_galuyos_birkas_kohanim'
   | 'asarah_beteves'
   | 'shivah_asar_betammuz'
   | 'tishah_beav'
@@ -435,6 +439,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'shmuel_david_blueprint',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Shmuel & David: The Prophetic Blueprint of the Sanctuary',
+      subtitle: 'Shmuel and David find the place of the House, David gives Shlomo the written plan & golden lines show its measures on the hilltop',
+      badge: 'Zevachim 54b · Divrei HaYamim I 28 · 4 Scenes',
+    },
+    he: {
+      title: 'שמואל ודוד — תבנית בית המקדש ברוח הקודש',
+      subtitle: 'שמואל ודוד מוצאים את מקום המקדש, דוד מוסר לשלמה את התבנית הכתובה, וקווי זהב מראים את מידות הבית',
+      badge: 'זבחים נ״ד · דברי הימים א׳ כ״ח · 4 סצנות',
+    },
+  },
+  {
     id: 'rishon_shamir_build',
     group: 'bayis_rishon',
     en: {
@@ -656,6 +674,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'בכי הזקנים ותרועת השמחה ביסוד הבית השני',
       subtitle: 'עולי בבל בונים את המזבח ומייסדים את ההיכל, והזקנים בוכים בשעה שהעם מריע בשמחה',
       badge: 'עזרא ג׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'ezra_water_gate_torah',
+    group: 'bayis_sheni_ezra',
+    en: {
+      title: 'Ezra HaSofer’s Public Torah Reading at the Water Gate',
+      subtitle: 'Ezra reads the Torah from a wooden tower on Rosh Hashanah, tears turn to joy & Sukkos fill the courtyards of Yerushalayim',
+      badge: 'Nechemyah 8 · Megillah 3a · 4 Scenes',
+    },
+    he: {
+      title: 'קריאת התורה של עזרא הסופר לפני שער המים',
+      subtitle: 'עזרא קורא בתורה על מגדל עץ בראש השנה, הבכי נהפך לשמחה, וסוכות ממלאות את חצרות ירושלים',
+      badge: 'נחמיה ח׳ · מגילה ג׳ · 4 סצנות',
     },
   },
   {
@@ -1135,6 +1167,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'nasi_shabbos_gate_yechezkel',
+    group: 'third_temple',
+    en: {
+      title: 'The Nasi’s Shabbos & Rosh Chodesh Gate Offering',
+      subtitle: 'The inner eastern gate opens on Shabbos and Rosh Chodesh, the Nasi bows at its threshold & the people cross from north to south',
+      badge: 'Yechezkel 46 · 4 Scenes',
+    },
+    he: {
+      title: 'שער הפנימי ועולת הנשיא בשבת ובראש חודש',
+      subtitle: 'השער המזרחי הפנימי נפתח בשבת ובראש חודש, הנשיא משתחווה על מפתנו, והעם עוברים מצפון לדרום',
+      badge: 'יחזקאל מ״ו · 4 סצנות',
+    },
+  },
+  {
     id: 'rabbi_akiva_promise',
     group: 'third_temple',
     en: {
@@ -1160,6 +1206,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'שוב כבוד ה׳ אל הבית השלישי והשער הסגור',
       subtitle: 'נבואת יחזקאל מתקיימת — כבוד ה׳ שב מדרך הקדים, ממלא את הבית השלישי והשער המזרחי נסגר לעולם',
       badge: 'יחזקאל מ״ג–מ״ד · 4 סצנות',
+    },
+  },
+  {
+    id: 'kibbutz_galuyos_birkas_kohanim',
+    group: 'third_temple',
+    en: {
+      title: 'Kibbutz Galuyos & The Eternal Birkas Kohanim',
+      subtitle: 'Israel gathers from every corner of the earth, the Kohanim bless the people from the Ulam steps & the House of prayer stands in light',
+      badge: 'Bamidbar 6 · Yeshayahu 56 · 4 Scenes',
+    },
+    he: {
+      title: 'קיבוץ גלויות וברכת כהנים הנצחית',
+      subtitle: 'ישראל מתקבצים מארבע כנפות הארץ, הכהנים מברכים את העם ממעלות האולם, ובית התפילה עומד באור',
+      badge: 'במדבר ו׳ · ישעיהו נ״ו · 4 סצנות',
     },
   },
   {

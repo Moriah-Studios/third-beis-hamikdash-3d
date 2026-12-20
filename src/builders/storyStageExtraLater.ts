@@ -1,7 +1,7 @@
 /** Additive staging for the later Story Theater scenes. All world anchors are in amos. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AMAH, HEICHAL, INNER_GATES, KIYOR, MIZBEACH_HAOLAH, OUTER_GATES, rampY, type Vec3 } from '../data/dimensions';
+import { AMAH, HEICHAL, ULAM, INNER_GATES, KIYOR, MIZBEACH_HAOLAH, OUTER_GATES, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { FESTIVAL_SITES } from '../data/events';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
@@ -6496,7 +6496,230 @@ function shekelEqualTamid(stage: Staging) {
   }
 }
 
+// Nechemyah 8. Props use metres locally, while the stage takes amos.
+const plazaY = .04;
+const innerY = 4.04;
+
+function waterGate(stage: Staging, moment: 'read' | 'amen' | 'joy') {
+  const p = new PropModel();
+  const deck = 1.8, top = plazaY + deck / AMAH;
+  p.box('cedar', [2.6, .16, 5.6], [0, deck - .1, 0]);
+  for (let i = -6; i <= 6; i++) p.box('endgrain', [2.6, .04, .393], [0, deck - .02, i * .4]);
+  for (const side of SIGNS) {
+    for (const end of SIGNS) p.box('cedar', [.16, 2.76, .16], [1.22 * end, 1.38, side * 2.7]);
+    p.rod('cedar', [-1.22, .1, side * 2.7], [1.22, 1.68, side * 2.7], .075);
+    for (const h of [2.22, 2.68]) {
+      p.box('oliveWood', [2.54, .08, .09], [0, h, side * 2.7]);
+      p.box('oliveWood', [.09, .08, 2.16], [-1.22, h, side * 1.62]);
+      p.box('oliveWood', [.09, .08, 5.4 / 2], [1.22, h, side * 1.35]);
+    }
+    p.rod('cedar', [-4, .05, side * .5], [-1.3, 1.73, side * .5], .09);
+  }
+  for (let i = 0; i < 10; i++) p.box('endgrain', [.27, .09, 1.16], [-3.865 + i * .27, .135 + i * .18, 0]);
+  p.box('cedar', [.15, 1, .18], [.64, deck + .5, 0]);
+  p.add('oliveWood', new THREE.BoxGeometry(.65, .055, .82).rotateZ(.32).translate(.64, deck + 1, 0));
+  stage.put(p.finish('Migdal etz'), [150, plazaY, 110]);
+  const ezra = elder(stage, [150, top, 110], [164, 110], label('Ezra HaSofer', 'עזרא הסופר'), moment === 'joy');
+  const scroll = buildSeferTorahProp(true);
+  const holdScroll = offeringGrip(stage, ezra, scroll, .21);
+  if (moment === 'amen') radiance(stage, [151, top + 4.8, 110], 2, 1.5, .32);
+  stage.animate((_, t) => {
+    const lift = moment === 'amen' ? ease(t / 2) : 0;
+    // Follow both rollers from the sloped reading board to the raised position.
+    holdScroll(0, lerp(.26, 1.08, lift), lerp(.61, .3, lift));
+    scroll.rotation.set(lerp(-1.25, 0, lift), Math.PI, 0, 'YXZ');
+  });
+  if (moment === 'read') for (const z of [-4.3, -2.1, 2.1, 4.3]) elder(stage, [149, top, 110 + z], [164, 110]);
+  if (moment === 'joy') {
+    const leader = elder(stage, [150, top, 107], [164, 110], label('Nechemyah', 'נחמיה'), true);
+    offerBeforeHim(stage, leader);
+    const basket = wickerBasket(), food = new PropModel();
+    for (const side of SIGNS) food.oval('bread', [.34, .13, .14], [0, .68, side * .21]);
+    for (let i = -2; i <= 2; i++) food.oval(i % 2 ? 'pomegranate' : 'figGold', [.092, .1, .09], [i * .18, .8, 0]);
+    basket.add(food.finish('Gifts of bread and fruit'));
+    for (const side of SIGNS) for (const x of [155, 159, 163]) stage.put(basket.clone(), [x, plazaY, 110 + side * 10]);
+  }
+  for (let i = 0; i < (moment === 'read' ? 14 : 16); i++) {
+    const x = 155 + Math.floor(i / 4) * 2.65, z = 110 + (i % 4 - 1.5) * 3.3;
+    const listener = stage.actor('pilgrim_herodian', [x, plazaY, z], [150, 110], moment === 'joy' ? 'speak_joy' : 'idle');
+    if (i % 5 === 0) listener.root.scale.multiplyScalar(.72);
+    stage.animate((_, t) => {
+      listener.head.rotation.x = moment === 'joy' ? .48 - .65 * ease((t - i * .09) / 3) : -.22;
+      if (moment === 'amen') {
+        const raise = ease((t - .8) / 1.3);
+        listener.leftArm.rotation.x = listener.rightArm.rotation.x = -2.4 * raise;
+        listener.leftArm.rotation.z = .32 * raise;
+        listener.rightArm.rotation.z = -.32 * raise;
+      }
+    });
+  }
+  if (moment === 'amen') for (const x of [156, 161]) for (const side of SIGNS)
+    stage.actor('levi_choir', [x, plazaY, 110 + side * 7.6], [x, 110], 'speak_joy');
+}
+
+function waterGateBooths(stage: Staging) {
+  const p = new PropModel(), rnd = seededRandom(110);
+  for (const side of SIGNS) {
+    for (const end of SIGNS) p.box('cedar', [.12, 2.45, .12], [side * 1.7, 1.225, end * 1.7]);
+    for (let i = -5; i <= 5; i++) {
+      p.box('oliveWood', [.055, 2.35, .06], [side * 1.7, 1.175, i * .3]);
+      p.box('endgrain', [.07, .09, 3.4], [side * 1.7, 1.2 + i * .21, 0]);
+    }
+  }
+  for (let i = -5; i <= 5; i++) {
+    p.box('cedar', [3.4, .085, .07], [0, 1.2 + i * .21, -1.7]);
+    p.rod('oliveWood', [i * .3, 2.36, -1.7], [i * .3, 2.36, 1.7], .04);
+    p.rod('cedar', [-1.87, 2.42, i * .34], [1.87, 2.42, i * .34], .035);
+    for (let j = -9; j <= 9; j++) for (const side of SIGNS) {
+      const x = j * .19, z = i * .34, length = .21 + rnd() * .3;
+      p.add(i % 3 ? 'leafDeep' : 'leafSun', new THREE.SphereGeometry(1, 5, 3)
+        .scale(.085, .035, length).rotateX(.14).rotateY(side * .68)
+        .translate(x, 2.46 + rnd() * .08, z + side * length * .55));
+    }
+  }
+  const booth = p.finish('Leafy sukkah'), palm = new PropModel(), fruit = new PropModel();
+  for (let i = -3; i <= 3; i++) palm.rod('hyssop', [0, -.12, 0], [i * .035, 1.1 - .16 * Math.abs(i), 0], .016, .003);
+  palm.rod('cord', [0, .07, 0], [0, .14, 0], .032);
+  fruit.oval('citron', [.052, .078, .05], [0, .04, 0]);
+  const lulav = palm.finish('Lulav'), esrog = fruit.finish('Esrog');
+  for (const side of SIGNS) for (const col of [-1, 0, 1]) {
+    const x = 150 + col * 9, z = 110 + side * 6;
+    stage.put(booth.clone(), [x, plazaY, z], side === 1 ? Math.PI : 0);
+    westernSun(stage, [x, .5, z], -3);
+    for (const dx of col ? [-1.4, 1.4] : [-2, 0, 2]) {
+      const man = stage.actor('pilgrim_herodian', [x + dx, plazaY, z], [x, 110], 'speak_joy');
+      offerBeforeHim(stage, man);
+      holdUpright(stage, man, lulav.clone());
+      stage.grip(esrog.clone(), leftPalm(man));
+    }
+  }
+}
+
+function innerGateDoors(stage: Staging, open: boolean) {
+  const leaf = buildBronzeDoorLeafProp(5), wood = new PropModel();
+  for (const side of SIGNS) for (let i = 0; i < 5; i++)
+    wood.box('cedar', [2.16, 1.65, .012], [0, .075 + (i + .5) * (19.9 * AMAH - .15) / 5, side * .076]);
+  leaf.add(wood.finish('Cedar infill'));
+  for (const side of SIGNS) {
+    stage.put(leaf.clone(), open ? [55, innerY, side * 4.75] : [52.5, innerY, side * 2.5],
+      open ? 0 : side * Math.PI / 2);
+    if (!open) stage.actor('kohen_white', [58, innerY, side * 4.5], [75, 0], 'idle');
+  }
+  if (open) {
+    westernSun(stage, [43, 4.5, 0], -7);
+    radiance(stage, [52, 11, 0], 5, 9, .21);
+  }
+}
+
+function nasiGate(stage: Staging, offering: boolean) {
+  innerGateDoors(stage, true);
+  const nasi = stage.host.place('modern_frum', offering ? 47 : 48.5, offering ? -2.5 : -3.6, 0, 0, 'idle',
+    { elder: true, fixedY: innerY, label: label('The Nasi', 'הנשיא') });
+  if (!offering) {
+    stage.animate(() => { nasi.head.rotation.x = .18; });
+    trumpetPair(stage, [[46, innerY, -4.6], [49, innerY, -.8]], [0, 0]);
+    return;
+  }
+  stage.animate((_, t) => applyProstrationPose(nasi, ease((t - .4) / 3.5)));
+  const lamb = pesachLamb(false);
+  for (let i = -3; i <= 3; i++) {
+    const animal = stage.put(lamb.clone(), [32, innerY, 2 * i], -Math.PI / 2);
+    if (i) continue;
+    const horns = new PropModel();
+    for (const side of SIGNS) horns.add('horn', new THREE.TorusGeometry(.105, .03, 7, 22, 5.3)
+      .rotateY(side * Math.PI / 2).translate(side * .14, .75, .4));
+    animal.add(horns.finish('Curled ram horns'));
+    animal.scale.setScalar(1.28);
+  }
+  for (const z of [-6, -2, 2, 6]) offerBeforeHim(stage, stage.actor('kohen_white', [34, innerY, z], [32, z], 'idle'));
+}
+
+function pilgrimageLanes(stage: Staging) {
+  const markers = new PropModel();
+  for (const side of SIGNS) {
+    const x = 140 - side * 4;
+    for (let i = 0; i < 16; i++) {
+      const z = side * (i * 2.5 - 30);
+      stage.walk('modern_frum', [x, plazaY, z], [x, plazaY, z + side * 24], 14);
+    }
+    for (let z = -32; z <= 32; z += 4) for (const edge of SIGNS)
+      markers.box('stoneWarm', [.075, .012, .65], [(-4 * side + edge * 2) * AMAH, 0, z * AMAH]);
+  }
+  stage.put(markers.finish('Processional inlay'), [140, plazaY, 0]);
+}
+
+function globalArrival(stage: Staging) {
+  westernSun(stage, [159, 1, 0], -15);
+  radiance(stage, [180, 11, 0], 23, 11, .24);
+  for (let i = 0; i < 20; i++) {
+    const x = 166 + Math.floor(i / 5) * 5 + Math.sin(i), z = (i % 5 - 2) * 6;
+    for (const offset of SIGNS) {
+      const lane = z + offset;
+      const walker = stage.walk(offset === 1 && i % 2 ? 'woman_modern' : 'modern_frum',
+        [x, plazaY, lane], [x - 24, plazaY, lane], 15);
+      if (offset === -1) walker.root.scale.multiplyScalar(.72);
+    }
+  }
+}
+
+function duchanAscent(stage: Staging) {
+  const floor = (x: number) => (ULAM.stairs.find(step => x >= step.x[0] && x < step.x[1])?.y[1] ?? 4) + .04;
+  for (let i = 0; i < 14; i++) {
+    const rear = i % 2 === 0, start = rear ? -38.5 : -34.5, end = rear ? -48.5 : -45.5;
+    const z = (i - 6.5) * 1.55;
+    const kohen = stage.walk('kohen_white', [start, floor(start), z], [end, floor(end), z], 8, floor);
+    stage.animate((_, t) => { kohen.root.rotation.y = lerp(-Math.PI / 2, Math.PI / 2, ease((t - 8) / 1.5)); });
+  }
+}
+
+function duchanBlessing(stage: Staging, finale: boolean) {
+  const count = finale ? 12 : 10;
+  for (let i = 0; i < count; i++) {
+    const z = -10 + i * 20 / (count - 1);
+    stage.actor('kohen_white', [-48.5, 10.04, z], [0, z], finale ? 'idle' : 'pray_arms_up');
+  }
+  radiance(stage, [-49.7, 16, 0], 16, 10, .27);
+  for (let i = 0; i < (finale ? 24 : 16); i++) {
+    const outer = finale && i >= 12;
+    const idx = outer ? i - 12 : i;
+    const side = idx % 2 === 0 ? -1 : 1;
+    const row = Math.floor(idx / 2);
+    const x = outer ? 120 + 14 * (row % 3) : 20 + (finale ? 10 * (row % 3) : 6.5 * (row % 4));
+    const z = outer ? side * (10 + 10 * Math.floor(row / 3)) : side * (25 + 6.5 * Math.floor(row / (finale ? 3 : 4)));
+    const man = stage.actor('modern_frum', [x, outer ? plazaY : innerY, z], [-48, 0], 'idle');
+    stage.animate(t => { man.head.rotation.x = .22 + .035 * Math.sin(t + i); });
+  }
+  if (finale) {
+    westernSun(stage, [-47, 110, 0], -32);
+    westernSun(stage, [22, 6, 0], -28);
+    radiance(stage, [-54, 113, 0], 68, 33, .39);
+    radiance(stage, [21, 13, 0], 47, 14, .17);
+    return;
+  }
+  const ring = new THREE.RingGeometry(.989, 1, 96).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 3; i++) {
+    const wave = stage.put(new THREE.Mesh(ring, airTint(0xffd88a, 0)), [-48, 14.5, 0]);
+    stage.animate((_, t) => {
+      const u = (t / 10 + i / 3) % 1;
+      wave.scale.setScalar(1 + u * 41);
+      wave.material.opacity = .23 * Math.sin(Math.PI * u);
+    });
+  }
+}
+
 const scenes = {
+  ezra_wooden_tower: stage => waterGate(stage, 'read'),
+  ezra_amen_translation: stage => waterGate(stage, 'amen'),
+  ezra_chedvas_hashem: stage => waterGate(stage, 'joy'),
+  ezra_sukkos_booths: waterGateBooths,
+  nasi_weekday_shut_gate: stage => innerGateDoors(stage, false),
+  nasi_shabbos_east_open: stage => nasiGate(stage, false),
+  nasi_threshold_offering: stage => nasiGate(stage, true),
+  nasi_north_south_pilgrims: pilgrimageLanes,
+  kibbutz_global_arrival: globalArrival,
+  kibbutz_kohanim_duchan: duchanAscent,
+  kibbutz_birkas_kohanim: stage => duchanBlessing(stage, false),
+  kibbutz_house_of_prayer: stage => duchanBlessing(stage, true),
   metzora_chamber_exit: metzoraChamberExit,
   metzora_fifteen_steps: metzoraFifteenSteps,
   metzora_nikanor_rite: metzoraNikanorRite,

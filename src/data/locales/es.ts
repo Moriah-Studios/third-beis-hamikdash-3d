@@ -828,6 +828,10 @@ export const LOCALE_ES = {
     nikanor_metzora_threshold: 'Sháar Nikanor y el umbral de la purificación',
     tzitz_choshen_vestments: 'El Tzitz y el Joshen: las ocho vestiduras de oro',
     sefiras_hashekel_vault: 'El medio shékel y Terumat HaLishká',
+    shmuel_david_blueprint: 'Shmuel y David: el plano profético del Santuario',
+    ezra_water_gate_torah: 'Ezra HaSofer lee la Torá ante la Puerta de las Aguas',
+    nasi_shabbos_gate_yechezkel: 'La ofrenda del Nasí en la puerta, en Shabat y Rosh Jódesh',
+    kibbutz_galuyos_birkas_kohanim: 'Kibutz Galuyot y la eterna Birkat Kohanim',
   },
 
   festivals: {
