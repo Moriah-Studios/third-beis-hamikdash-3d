@@ -49,7 +49,7 @@ const messages: Record<string, readonly [string, string]> = {
   featuredPromoDismiss: ['Dismiss featured story banner', 'הסתרת התראת הסיפור המומלץ'],
   featuredPromoUpcoming: ['Approaching', 'מתקרב'],
   featuredPromoToday: ['Today', 'היום'],
-  nightHintDesktop: ['Night in Jerusalem · Switch to Day', 'לילה בירושלים · מעבר ליום'],
+  nightHintDesktop: ['Night view · Switch to Day', 'מבט לילה · מעבר ליום'],
   nightHintShort: ['Switch to Day', 'מעבר ליום'],
   nightHintTooltip: ['Showing live Jerusalem night. Click to switch to daylight.', 'מוצג לילה בירושלים בשידור חי. לחצו למעבר לאור יום.'],
   nightHintManualTooltip: ['Currently viewing night or twilight. Click to switch to daylight.', 'כעת מוצג לילה או דמדומים. לחצו למעבר לאור יום.'],

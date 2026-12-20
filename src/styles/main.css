@@ -3703,7 +3703,25 @@ body.keilim-studio-active .cutaway-card {
 }
 .ki-title { margin: 0; font: 600 1.08rem/1.22 var(--font-display); color: #fff8e6; }
 .ki-title-he { font: 500 1.12rem/1.2 var(--font-hebrew); color: var(--hud-gold); }
+.ki-mobile-sub-row { display: none; }
 .ki-mobile-sub { display: none; margin: 0; }
+.ki-amah-pill {
+  display: none;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(224, 190, 90, 0.42);
+  background: rgba(224, 190, 90, 0.14);
+  color: var(--hud-gold);
+  font: 600 0.66rem/1.3 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ki-amah-pill.is-chazon-ish {
+  border-color: rgba(92, 225, 230, 0.56);
+  background: rgba(92, 225, 230, 0.16);
+  color: #9bf0f3;
+}
 .ki-subtitle { margin: 0; font: 400 0.78rem/1.35 var(--font-ui); color: var(--hud-dim); }
 .ki-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; }
 .ki-action-btn, .ki-close-btn {
@@ -4192,7 +4210,7 @@ body.keilim-studio-active .cutaway-card {
 .ki-kli-cite { margin: 0; font: 600 0.7rem/1.3 var(--font-ui); color: var(--hud-gold); }
 
 .ki-overlay[dir="rtl"] :is(
-  .ki-badge, .ki-measure-pill, .ki-title, .ki-title-main, .ki-mobile-sub, .ki-subtitle,
+  .ki-badge, .ki-measure-pill, .ki-amah-pill, .ki-title, .ki-title-main, .ki-mobile-sub, .ki-subtitle,
   .ki-action-btn, .ki-close-btn, .ki-close-label, .ki-category-btn, .ki-vessel-btn,
   .ki-preset-chip, .ki-control-label, .ki-mini-btn, .ki-seg-btn, .ki-toggle-btn, .ki-hint,
   .ki-mini-pill-btn, .ki-dock-tab, .ki-quick-label, .ki-quick-btn,
@@ -4211,7 +4229,7 @@ body.keilim-studio-active .cutaway-card {
   .ki-slider { height: 44px; }
   .ki-slider::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; }
   .ki-slider::-moz-range-thumb { width: 22px; height: 22px; }
-  .ki-vessel-btn { min-height: 40px; }
+  .ki-category-btn, .ki-vessel-btn { min-height: 44px; }
   .ki-seg-btn, .ki-toggle-btn, .ki-mini-btn, .ki-preset-chip, .ki-part-trigger { min-height: 44px; }
 }
 
@@ -4220,6 +4238,7 @@ body.keilim-studio-active .cutaway-card {
   .ki-overlay {
     padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     gap: 8px;
+    background: linear-gradient(180deg, rgba(11, 9, 8, 0.72) 0%, rgba(11, 9, 8, 0.34) 18%, rgba(11, 9, 8, 0) 30%);
   }
 
   /* Compact title and grouped navigation */
@@ -4231,16 +4250,18 @@ body.keilim-studio-active .cutaway-card {
     padding: 7px 10px 8px;
     gap: 6px;
     border-radius: 12px;
+    background: rgba(13, 11, 9, 0.94);
   }
   .ki-header-top {
     flex-wrap: nowrap;
     align-items: center;
-    gap: 8px;
+    gap: 14px;
   }
   .ki-title-group {
     flex: 1 1 auto;
     min-width: 0;
-    gap: 1px;
+    padding-inline-end: 4px;
+    gap: 2px;
   }
   .ki-title-row,
   .ki-subtitle,
@@ -4256,13 +4277,25 @@ body.keilim-studio-active .cutaway-card {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .ki-mobile-sub-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
   .ki-mobile-sub {
     display: block;
+    flex: 1 1 auto;
+    min-width: 0;
     font: 500 0.75rem/1.22 var(--font-hebrew);
     color: var(--hud-gold);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .ki-amah-pill {
+    display: inline-flex;
+    align-items: center;
   }
   .ki-overlay[dir="rtl"] .ki-mobile-sub {
     color: var(--hud-dim);
@@ -4279,12 +4312,15 @@ body.keilim-studio-active .cutaway-card {
     font-size: 1.3rem;
     line-height: 1;
   }
+  .ki-category-btn {
+    min-height: 44px;
+  }
   .ki-vessel-tabs {
     gap: 6px;
     padding: 1px 0;
   }
   .ki-vessel-btn {
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 14px;
     font-size: 0.78rem;
   }
@@ -4414,7 +4450,7 @@ body.keilim-studio-active .cutaway-card {
   .ki-dock-chevron-btn {
     flex: none;
     min-width: 44px;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0;
     border: 1px solid rgba(224, 190, 90, 0.32);
     border-radius: 999px;
@@ -4433,7 +4469,7 @@ body.keilim-studio-active .cutaway-card {
     gap: 6px;
   }
   .ki-dock-tab {
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 12px;
     border: 1px solid rgba(224, 190, 90, 0.32);
     border-radius: 999px;
@@ -4478,7 +4514,7 @@ body.keilim-studio-active .cutaway-card {
   }
   .ki-quick-btn {
     flex: none;
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 12px;
     border: 1px solid rgba(224, 190, 90, 0.38);
     border-radius: 999px;
@@ -4576,7 +4612,9 @@ body.keilim-studio-active .cutaway-card {
     font-size: 0.84rem;
     line-height: 1.15;
   }
+  .ki-mobile-sub-row,
   .ki-mobile-sub,
+  .ki-amah-pill,
   .ki-subtitle { display: none; }
   .ki-close-btn {
     min-width: 26px;

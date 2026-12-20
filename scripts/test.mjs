@@ -3079,7 +3079,7 @@ async function checkPass33(vite) {
     && mountSrc.includes('behind.strength.value = base.veiled * ov * ov * glassFill(camera)'),
     'presentDayMount.ts must soften veiled overlay opacity (cap 0.72), use ov * ov, and set polygonOffset on ribbon');
   const sceneSrc = read('src/engine/scene.ts');
-  assert.ok(sceneSrc.includes('hemisphere: 0.075, environment: 0.34,')
+  assert.ok(sceneSrc.includes('hemisphere: 0.11, environment: 0.56,')
     && sceneSrc.includes('const isWebKit =')
     && sceneSrc.includes('const SAFARI_PIXEL_RATIO_CAP:')
     && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
@@ -3189,7 +3189,7 @@ async function checkPass34(vite) {
   const stageSrc = read('src/builders/storyStage.ts');
   assert.ok(stageSrc.includes('function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group')
     && stageSrc.includes('Zer Zahav')
-    && stageSrc.includes('TorusGeometry(0.056, 0.014')
+    && (stageSrc.includes('TorusGeometry(0.056, 0.014') || stageSrc.includes('geo.torus(0.056, 0.014'))
     && stageSrc.includes('clean-shaven youthful ravyah figures, strictly two outstretched wings')
     && stageSrc.includes("if (sceneId === 'shimon_menorah')")
     && stageSrc.includes('blending: THREE.AdditiveBlending'),
@@ -4591,9 +4591,11 @@ async function checkPass45(_vite) {
   const lifeSrc = read('src/builders/harHabayisLife.ts');
   assert.ok(
     lifeSrc.includes("case 'glow': return new Shape().loft([")
-    && lifeSrc.includes('{ y: 0, w: 0.82, c: [0.032, 0.012, 0.003] }')
-    && lifeSrc.includes('{ y: 0, w: 0.56, c: [0.13, 0.052, 0.014] }')
-    && lifeSrc.includes('{ y: 0, w: 0.28, c: [0.32, 0.13, 0.036] }')
+    && lifeSrc.includes('{ y: 0, w: 0.90, c: [0.004, 0.0017, 0.0005] }')
+    && lifeSrc.includes('{ y: 0, w: 0.72, c: [0.024, 0.010, 0.003] }')
+    && lifeSrc.includes('{ y: 0, w: 0.54, c: [0.068, 0.029, 0.008] }')
+    && lifeSrc.includes('{ y: 0, w: 0.36, c: [0.132, 0.057, 0.017] }')
+    && lifeSrc.includes('{ y: 0, w: 0.18, c: [0.192, 0.083, 0.024] }')
     && lifeSrc.includes("fire: glowing('har-habayis-fire', THREE.AdditiveBlending, { ...flat, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),"),
     'harHabayisLife.ts must use multi-ring Gaussian falloff for glow and polygonOffset on fire material'
   );
@@ -7908,6 +7910,97 @@ async function checkPass63(vite) {
   console.log('  PASS  flythrough.ts EAST_GATE.bayis_shlishi spawns at [248, 0, 0]');
 }
 
+async function checkPass64(vite) {
+  console.log('\nPass #64 Story Props & Framing, Moonlit DEEP_NIGHT, Mobile Keilim Touch/Dock Lift, Explode Spacing & Zero-VAO-Leak InstancedMesh Disposal');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. storyStage.ts & storyStageExtraEarly.ts sculpted props + explicit TSL Fresnel glow tag.
+  const storySrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    storySrc.includes('function buildStoryGoat(')
+      && storySrc.includes('TubeGeometry')
+      && storySrc.includes('function buildStoryAron(')
+      && storySrc.includes('function buildHarpProp(')
+      && storySrc.includes('function buildTrumpetProp(')
+      && storySrc.includes("mat.name = 'story-fresnel-glow';")
+      && storySrc.includes("mat.userData.tsl = { kind: 'story-fresnel-glow' };"),
+    'storyStage.ts must port sculpted buildStoryGoat (TubeGeometry horns), buildStoryAron, buildHarpProp, buildTrumpetProp & story-fresnel-glow TSL tag',
+  );
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(
+    earlySrc.includes("mat.name = 'story-fresnel-glow';")
+      && earlySrc.includes("mat.userData.tsl = { kind: 'story-fresnel-glow' };"),
+    'storyStageExtraEarly.ts must tag story-fresnel-glow for TSL parity',
+  );
+  console.log('  PASS  storyStage.ts & storyStageExtraEarly.ts sculpted props & story-fresnel-glow TSL tag');
+
+  // 2. storyStageExtraLater.ts parahHeifer at t=0 + randomized pyre border stones + flame taper + flagstone terrace deck.
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    laterSrc.includes('from: shushan - 22, to: shushan - 0.8')
+      && laterSrc.includes('Irregular seeded limestone ring boulders')
+      && laterSrc.includes('makeFlagstoneTexture()')
+      && /pow\(1 - age, 1\.4\)/.test(laterSrc),
+    'storyStageExtraLater.ts must launch parahHeifer visibly at t=0 with randomized pyre boulders, upper flame taper & flagstone terrace deck',
+  );
+  console.log('  PASS  storyStageExtraLater.ts parahHeifer t=0 launch, pyre boulders, flame taper & flagstone terrace');
+
+  // 3. scene.ts DEEP_NIGHT moonlit lift & i18n.ts era-neutral night banner.
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('hemisphere: 0.11, environment: 0.56,') && sceneSrc.includes('exposure: 0.78'),
+    'scene.ts DEEP_NIGHT must use hemisphere: 0.11, environment: 0.56, exposure: 0.78',
+  );
+  const i18nMod = await vite.ssrLoadModule('/src/data/i18n.ts');
+  assert.equal(i18nMod.UI_STRINGS.en.nightHintDesktop, 'Night view · Switch to Day');
+  assert.equal(i18nMod.UI_STRINGS.he.nightHintDesktop, 'מבט לילה · מעבר ליום');
+  assert.ok(!/[A-Za-z]/.test(i18nMod.UI_STRINGS.he.nightHintDesktop), 'nightHintDesktop Hebrew must contain zero Latin letters');
+  console.log('  PASS  scene.ts moonlit DEEP_NIGHT & era-neutral i18n nightHintDesktop (0 Latin in HE)');
+
+  // 4. keilimInspector.ts non-colliding shulchan / bigdei_kehunah explode offsets & setKeilimStudioBottomFraction export.
+  const kiSrc = read('src/builders/keilimInspector.ts');
+  assert.ok(
+    kiSrc.includes('export function setKeilimStudioBottomFraction(')
+      && kiSrc.includes('explodeOffset: [0, 0.68, 0]')
+      && kiSrc.includes('explodeOffset: [0, 0.34, 0.38]')
+      && kiSrc.includes('explodeOffset: [-0.84, 0.04, 0.04]')
+      && kiSrc.includes('explodeOffset: [0.92, 0.10, -0.22]')
+      && kiSrc.includes('explodeOffset: [0.78, -0.58, 0.28]'),
+    'keilimInspector.ts must export setKeilimStudioBottomFraction and use non-colliding shulchan & bigdei_kehunah explode offsets',
+  );
+  console.log('  PASS  keilimInspector.ts explode offsets & setKeilimStudioBottomFraction export');
+
+  // 5. keilimInspectorUi.ts .ki-amah-pill (0 Latin in HE) & main.css 44px mobile touch targets.
+  const kiUiSrc = read('src/ui/keilimInspectorUi.ts');
+  assert.ok(
+    kiUiSrc.includes('class="ki-amah-pill')
+      && kiUiSrc.includes('setKeilimStudioBottomFraction('),
+    'keilimInspectorUi.ts must render .ki-amah-pill and call setKeilimStudioBottomFraction',
+  );
+  const amahUnitLine = kiUiSrc.match(/const amahUnit = isHe \? '([^']+)' : 'cm';/);
+  assert.ok(amahUnitLine && !/[A-Za-z]/.test(amahUnitLine[1]), 'amahUnit Hebrew must contain zero Latin letters');
+  const cssSrc = read('src/styles/main.css');
+  for (const sel of ['.ki-category-btn', '.ki-vessel-btn', '.ki-dock-chevron-btn', '.ki-dock-tab', '.ki-quick-btn']) {
+    const escaped = sel.replace('.', '\\.');
+    assert.ok(
+      new RegExp(`${escaped}[^{]*\\{[^}]*min-height:\\s*44px`).test(cssSrc),
+      `main.css must set min-height: 44px on ${sel}`,
+    );
+  }
+  console.log('  PASS  keilimInspectorUi.ts .ki-amah-pill (0 Latin) & main.css 44px mobile Keilim touch targets');
+
+  // 6. templeEras.ts disposes InstancedMeshes on evicted era subtrees (including cloned __eraShared subtrees safely).
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('function disposeInstancedMesh(')
+      && erasSrc.includes('__eraSharedInstanceAttrs')
+      && erasSrc.includes('disposeInstancedMesh(o as THREE.InstancedMesh);')
+      && erasSrc.includes('inst.dispose();'),
+    'templeEras.ts must safely call InstancedMesh.dispose() on evicted era meshes including cloned __eraShared subtrees',
+  );
+  console.log('  PASS  templeEras.ts safe InstancedMesh.dispose() on evicted era & __eraShared subtrees');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -8218,6 +8311,7 @@ async function main() {
     await checkPass61(vite);
     await checkPass62(vite);
     await checkPass63(vite);
+    await checkPass64(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

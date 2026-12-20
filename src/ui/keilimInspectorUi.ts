@@ -19,6 +19,7 @@ import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../dat
 import {
   INSPECTABLE_KEILIM,
   KLI_CATEGORIES,
+  setKeilimStudioBottomFraction,
   type CutawayAxis,
   type InspectableKliId,
   type KliInspectionState,
@@ -41,6 +42,7 @@ export interface KeilimInspectorUiOptions {
   onSelectPart(partId: string | null): void;
   onResetView(): void;
   onOpenSource(sourceId: string): void;
+  onViewportBottomChange?(fraction: number): void;
   onClose(): void;
 }
 
@@ -224,6 +226,43 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   let selectedPartId: string | null = null;
   let partsCollapsed = false;
   let mobileDock: MobileDockMode = 'quick';
+  let lastBottomFraction = -1;
+  let bottomSyncRaf = 0;
+
+  const applyBottomFraction = (fraction: number): void => {
+    const clamped = fraction > 0.01 ? Math.max(0.2, Math.min(0.6, fraction)) : 0;
+    if (Math.abs(clamped - lastBottomFraction) < 0.005) return;
+    lastBottomFraction = clamped;
+    setKeilimStudioBottomFraction(clamped);
+    options.onViewportBottomChange?.(clamped);
+  };
+
+  const syncDockBottomFraction = (): void => {
+    if (bottomSyncRaf) {
+      cancelAnimationFrame(bottomSyncRaf);
+      bottomSyncRaf = 0;
+    }
+    const isPortraitExpanded =
+      active &&
+      (mobileDock === 'controls' || mobileDock === 'parts') &&
+      window.innerWidth <= 820 &&
+      window.innerHeight > 420;
+    if (!isPortraitExpanded) {
+      applyBottomFraction(0);
+      return;
+    }
+    bottomSyncRaf = requestAnimationFrame(() => {
+      bottomSyncRaf = 0;
+      if (!active || (mobileDock !== 'controls' && mobileDock !== 'parts') || window.innerWidth > 820 || window.innerHeight <= 420) {
+        applyBottomFraction(0);
+        return;
+      }
+      const dockEl = root.querySelector<HTMLElement>('.ki-dock-stack');
+      const measured = dockEl ? dockEl.getBoundingClientRect().height : 0;
+      const vh = Math.max(1, window.innerHeight);
+      applyBottomFraction(measured > 40 ? measured / vh : 0.48);
+    });
+  };
 
   // Pointer swipe tracking on the mobile dock top bar
   let swipeStartX = 0;
@@ -278,6 +317,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       delete root.dataset.mobileDock;
       delete root.dataset.partsCollapsed;
       syncBodyClass(false);
+      syncDockBottomFraction();
       return;
     }
 
@@ -389,6 +429,14 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       : `<button type="button" class="ki-quick-btn${turntableOn ? ' is-active' : ''}" data-ki-spin aria-pressed="${turntableOn}">${esc(t.turntable)}</button>`;
 
     const mobileSubtitle = isHe ? kli.subtitle.he : kli.title.he;
+    const amahCm = String(Math.round(AMAH_STANDARDS[amahStandard].meters * 1000) / 10);
+    const amahUnit = isHe ? 'ס״מ' : 'cm';
+    const amahAria = isHe
+      ? `מידת האמה הפעילה: ${amahCm} ס״מ`
+      : `Active amah standard: ${amahCm} cm`;
+    const amahPillHtml = isArchaeology
+      ? ''
+      : `<span class="ki-amah-pill${amahStandard === 'chazon_ish' ? ' is-chazon-ish' : ''}" aria-label="${esc(amahAria)}"><span dir="ltr">${amahCm}</span> ${amahUnit}</span>`;
 
     root.innerHTML = `
       <header class="ki-header" style="grid-template-columns:minmax(0,1fr)">
@@ -401,7 +449,10 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
             <h2 class="ki-title">
               <span class="ki-title-main">${esc(kli.title[lang])}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
             </h2>
-            <p class="ki-mobile-sub"${isHe ? '' : ' lang="he"'}>${esc(mobileSubtitle)}</p>
+            <div class="ki-mobile-sub-row">
+              <p class="ki-mobile-sub"${isHe ? '' : ' lang="he"'}>${esc(mobileSubtitle)}</p>
+              ${amahPillHtml}
+            </div>
             <p class="ki-subtitle">${esc(kli.subtitle[lang])}</p>
           </div>
           <div class="ki-header-actions">
@@ -608,6 +659,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     if (controlsEl && prevControlsScroll !== 0) controlsEl.scrollTop = prevControlsScroll;
     const partsListEl = root.querySelector<HTMLElement>('.ki-parts-list');
     if (partsListEl && prevPartsScroll !== 0) partsListEl.scrollTop = prevPartsScroll;
+    syncDockBottomFraction();
   };
 
   // Delegated click handler
@@ -880,6 +932,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   root.addEventListener('pointerup', onPointerUp);
   root.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('resize', syncDockBottomFraction);
 
   return {
     open(nextState, initialExplode = 0) {
@@ -941,6 +994,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       active = false;
       state = null;
       syncBodyClass(false);
+      syncDockBottomFraction();
       railObserver.disconnect();
       root.removeEventListener('click', onClick);
       root.removeEventListener('input', onInput);
@@ -949,6 +1003,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       root.removeEventListener('pointerup', onPointerUp);
       root.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', syncDockBottomFraction);
       root.remove();
     },
   };

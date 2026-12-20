@@ -1432,6 +1432,18 @@ const PIXEL = 0.0009;
 /** The same for a row of equal vessels, where the eye does not rest on one. */
 const ROW_PIXEL = 0.0028;
 
+const EMPTY_INSTANCE_MATRIX = new THREE.InstancedBufferAttribute(new Float32Array(0), 16);
+
+function disposeInstancedMesh(inst: THREE.InstancedMesh): void {
+  if (inst.userData?.__eraSharedInstanceAttrs) {
+    // Detach shared Third Temple instance buffers before dispose() so Three.js only
+    // releases this clone's VAO binding state without deleting live source buffers.
+    inst.instanceMatrix = EMPTY_INSTANCE_MATRIX;
+    inst.instanceColor = null;
+  }
+  inst.dispose();
+}
+
 /** The same mesh in another place. Geometry, material and instance matrices are shared. */
 function copyMesh(from: THREE.Mesh): THREE.Mesh {
   const many = from as THREE.InstancedMesh;
@@ -1440,6 +1452,7 @@ function copyMesh(from: THREE.Mesh): THREE.Mesh {
     const copy = new THREE.InstancedMesh(from.geometry, from.material, 0);
     copy.instanceMatrix = many.instanceMatrix;
     copy.instanceColor = many.instanceColor;
+    copy.userData.__eraSharedInstanceAttrs = true;
     copy.count = many.count;
     copy.computeBoundingSphere();
     to = copy;
@@ -3454,11 +3467,26 @@ class Workshop {
           const skinned = o as THREE.SkinnedMesh;
           if (skinned.isSkinnedMesh && skinned.skeleton) skeletons.add(skinned.skeleton);
         };
+        const collectOwnedInShared = (o: THREE.Object3D): void => {
+          if ((o as THREE.InstancedMesh).isInstancedMesh) {
+            disposeInstancedMesh(o as THREE.InstancedMesh);
+          }
+          for (const child of o.children) {
+            if (child.userData?.__eraOwnedGeo) {
+              const mesh = child as THREE.Mesh;
+              if (mesh.geometry) geos.add(mesh.geometry);
+            }
+            collectOwnedInShared(child);
+          }
+        };
         const walk = (o: THREE.Object3D, inEffect: boolean): void => {
-          if (o.userData?.__eraShared) return;
+          if (o.userData?.__eraShared) {
+            collectOwnedInShared(o);
+            return;
+          }
           noteSkeleton(o);
           if ((o as THREE.InstancedMesh).isInstancedMesh) {
-            (o as THREE.InstancedMesh).dispose();
+            disposeInstancedMesh(o as THREE.InstancedMesh);
           }
           if ((o as THREE.Light).isLight) {
             (o as THREE.Light).dispose?.();
@@ -3470,15 +3498,6 @@ class Workshop {
             for (const mat of list) if (!sharedMats.has(mat)) mats.add(mat);
           }
           for (const child of o.children) walk(child, inEffect);
-        };
-        const collectOwnedInShared = (o: THREE.Object3D): void => {
-          for (const child of o.children) {
-            if (child.userData?.__eraOwnedGeo) {
-              const mesh = child as THREE.Mesh;
-              if (mesh.geometry) geos.add(mesh.geometry);
-            }
-            collectOwnedInShared(child);
-          }
         };
         const effectRoots = new Set<THREE.Object3D>(this.ownedEffects);
         const visit = (o: THREE.Object3D): void => {
@@ -3492,7 +3511,7 @@ class Workshop {
           }
           noteSkeleton(o);
           if ((o as THREE.InstancedMesh).isInstancedMesh) {
-            (o as THREE.InstancedMesh).dispose();
+            disposeInstancedMesh(o as THREE.InstancedMesh);
           }
           if ((o as THREE.Light).isLight) {
             (o as THREE.Light).dispose?.();

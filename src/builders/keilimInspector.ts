@@ -199,6 +199,7 @@ export interface KeilimInspectorStage {
   setCutaway(axis: CutawayAxis, normalizedPos: number, flip?: boolean): void;
   setXray(on: boolean): void;
   setTurntable(on: boolean): void;
+  setViewportBottomFraction(fraction: number): void;
   selectPart(partId: string | null): { target: THREE.Vector3; distance: number } | null;
   update(dt: number, elapsed: number): void;
   dispose(): void;
@@ -688,7 +689,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'חצאי קני זהב חלולים המונחים בין החלות — שלושה תחת כל חלה אמצעית ושניים תחת העליונה — להזרמת אוויר בין החלות.',
       },
       citation: { en: 'Menachos 97a · Beis HaBechirah 3:14–15', he: 'מנחות צ״ז ע״א · הלכות בית הבחירה ג׳, י״ד–ט״ו' },
-      explodeOffset: [0, 0.56, -0.4],
+      explodeOffset: [0, 0.44, -0.48],
     },
     {
       id: 'lechem_hapanim',
@@ -699,7 +700,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שתים עשרה חלות מצה כנגד שנים עשר השבטים, מקופלות משני צדדיהן כתיבה פרוצה (מנחות צ״ד ע״ב), ונשארות חמות בנס משבת לשבת.',
       },
       citation: { en: 'Vayikra 24:5–6 · Menachos 94b · Yoma 21a', he: 'ויקרא כ״ד, ה׳–ו׳ · מנחות צ״ד ע״ב · יומא כ״א ע״א' },
-      explodeOffset: [0, 0.94, 0],
+      explodeOffset: [0, 0.68, 0],
     },
     {
       id: 'bazichim',
@@ -710,7 +711,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שני בזיכי זהב טהור מלאים לבונה זכה. שוליהם שטוחים, ולכן הם עומדים על השולחן עצמו בצד שתי המערכות, בשני הטפחים הפנויים ביניהן (רמב״ם). שניהם מוקטרים על מזבח העולה בכל שבת לאזכרה. (במנחות י״א, ה׳ נידונה גם הדעה שהבזיכים מונחים על גבי המערכות: «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה».)',
       },
       citation: { en: 'Vayikra 24:7 · Menachos 11:5 · Beis HaBechirah 3:14 · Temidin UMusafin 5:2', he: 'ויקרא כ״ד, ז׳ · מנחות י״א, ה׳ · הלכות בית הבחירה ג׳, י״ד · הלכות תמידין ומוספין ה׳, ב׳' },
-      explodeOffset: [0, 0.42, 0],
+      explodeOffset: [0, 0.34, 0.38],
     },
   ],
 
@@ -939,14 +940,14 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       measure: { en: 'Inside the fold', he: 'בין כפלי החושן' },
       detail: { en: 'Rashi describes writing placed inside the Choshen. The glow marks its position. No sacred text is reproduced here.', he: 'רש״י מתאר כתב שהונח בין כפלי החושן. האור מסמן את מקומו ללא העתקת הכתב הקדוש.' },
       citation: { en: 'Shemos 28:30 · Rashi ad loc.', he: 'שמות כ״ח, ל׳ ורש״י שם' },
-      explodeOffset: [-0.64, 0.04, 0.26],
+      explodeOffset: [-0.84, 0.04, 0.04],
     },
     {
       id: 'ephod', name: { en: 'Ephod & Avnei Shoham', he: 'אפוד ואבני שוהם' },
       measure: { en: 'Two stones · six names apiece', he: 'שתי אבנים · שישה שמות על כל אחת' },
       detail: { en: 'Gold is woven with blue, purple, scarlet and linen. The two shoulder stones bear the names of the sons of Yisrael.', he: 'זהב שזור בתכלת, ארגמן, תולעת שני ושש. שמות בני ישראל חקוקים בשתי אבני הכתפיים.' },
       citation: { en: 'Shemos 28:6–14', he: 'שמות כ״ח, ו׳–י״ד' },
-      explodeOffset: [0.54, 0.14, -0.16],
+      explodeOffset: [0.92, 0.10, -0.22],
     },
     {
       id: 'meil', name: { en: 'Me’il · robe of Techeiles', he: 'מעיל התכלת' },
@@ -967,7 +968,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       measure: { en: 'Linen · waist to thighs', he: 'בד · ממתניים ועד ירכיים' },
       detail: { en: 'The linen breeches were worn next to the body, beneath the checkered tunic.', he: 'מכנסי הבד נלבשו על הבשר מתחת לכתונת התשבץ.' },
       citation: { en: 'Shemos 28:42 · 39:28', he: 'שמות כ״ח, מ״ב · ל״ט, כ״ח' },
-      explodeOffset: [0.54, -0.44, 0.15],
+      explodeOffset: [0.78, -0.58, 0.28],
     },
     {
       id: 'thread_ply_board', name: { en: 'Thread-Ply & Natural Dye Board', he: 'לוח שזירת החוטים והצבעים הטבעיים' },
@@ -1120,6 +1121,18 @@ let chosenShittah: Partial<StudioShittah> | null = null;
 /** Tell the Studio which Shittos are in force. Pass null to read them again from the address and the browser storage. */
 export function setKeilimStudioShittah(options: Partial<ShittahOptions> | null): void {
   chosenShittah = options;
+}
+
+let activeStudioStage: KeilimInspectorStage | null = null;
+let pendingBottomFraction = 0;
+
+/**
+ * Notify the active Keilim Studio stage how much of the bottom portrait viewport is covered
+ * by an expanded mobile dock sheet (0..0.6), so the vessel lifts cleanly into the open upper band.
+ */
+export function setKeilimStudioBottomFraction(fraction: number): void {
+  pendingBottomFraction = Number.isFinite(fraction) ? Math.max(0, Math.min(0.6, fraction)) : 0;
+  activeStudioStage?.setViewportBottomFraction(pendingBottomFraction);
 }
 
 /** The Shittos in force when a vessel is built: the choice made with `setKeilimStudioShittah`, else the one the page remembers. */
@@ -3265,10 +3278,15 @@ export function createKeilimInspector(
 
   const prevLocalClipping = renderer.localClippingEnabled;
 
+  // Vertical framing carrier lifted cleanly when a mobile portrait bottom sheet expands
+  const stageLiftGroup = new THREE.Group();
+  stageLiftGroup.name = 'KeilimStageLift';
+  group.add(stageLiftGroup);
+
   // Turntable & Vessel Root (also carries Three.js r187 WebGPU ClippingGroup contract for cutaway slicing)
   const vesselPivot = new THREE.Group();
   vesselPivot.name = 'KeilimStudioPivot';
-  group.add(vesselPivot);
+  stageLiftGroup.add(vesselPivot);
 
   // Museum-Grade Sanctuary Rotunda Studio Backdrop (0 dynamic PointLights, 3 lightweight draw calls)
   const studioDomeGeo = new THREE.SphereGeometry(62, 32, 20);
@@ -3371,7 +3389,7 @@ export function createKeilimInspector(
   const galleryFloor = new THREE.Mesh(galleryFloorGeo, galleryFloorMat);
   galleryFloor.position.y = -0.128;
   galleryFloor.name = 'KeilimGalleryFloor';
-  group.add(galleryFloor);
+  stageLiftGroup.add(galleryFloor);
 
   // Distant Sanctuary Treasury Colonnade (12 warm limestone columns with bases, capitals & entablature at r = 24 m)
   const colonnadeGroup = new THREE.Group();
@@ -3461,12 +3479,12 @@ export function createKeilimInspector(
   }
   colAoInst.instanceMatrix.needsUpdate = true;
   colonnadeGroup.add(colAoInst);
-  group.add(colonnadeGroup);
+  stageLiftGroup.add(colonnadeGroup);
 
   // Subtle Warm Jerusalem-Limestone Studio Plinth (not clipped by cutaway!)
   const plinthGroup = new THREE.Group();
   plinthGroup.name = 'KeilimStudioPlinth';
-  group.add(plinthGroup);
+  stageLiftGroup.add(plinthGroup);
 
   const plinthMat = makeNoPointLightStd({
     color: 0x352c23,
@@ -3578,6 +3596,7 @@ export function createKeilimInspector(
   let selectedPartId: string | null = null;
   let baseCamera: KliCameraPreset | null = null;
   let lastAspect: number | undefined;
+  let viewportBottomFraction = pendingBottomFraction;
   let basePlinthRadius = 1.1;
   const contactAoFootprint = { cx: 0, cz: 0, w: 1.0, d: 1.0 };
   const vesselBounds = new THREE.Box3();
@@ -3774,7 +3793,7 @@ export function createKeilimInspector(
       if (!(node instanceof THREE.Mesh) || !node.visible || activeEffectObjects.has(node)) return;
       meshBox.setFromObject(node);
       if (meshBox.isEmpty()) return;
-      if (meshBox.min.y <= 0.25) {
+      if (meshBox.min.y - stageLiftGroup.position.y <= 0.25) {
         groundBox.union(meshBox);
       }
     });
@@ -3838,11 +3857,12 @@ export function createKeilimInspector(
     // The taller mannequin needs much less horizontal clearance than the wide stands.
     const portraitWidth =
       currentId === 'bigdei_kehunah' ? 0.4 + 0.14 * exp
-      : currentId === 'chatzotzros_instruments' || currentId === 'ketores_machtah' ? 0.71
-      : currentId === 'yam_shel_shlomo' ? 0.78
-      : 0.95;
+      : currentId === 'aron_habris' ? 0.62
+      : currentId === 'chatzotzros_instruments' || currentId === 'ketores_machtah' ? 0.64
+      : currentId === 'yam_shel_shlomo' ? 0.72
+      : 0.74;
     const aspectScale = effAspect !== undefined && effAspect < 0.9
-      ? THREE.MathUtils.clamp(portraitWidth / Math.max(0.4, effAspect), 1, 1.75)
+      ? THREE.MathUtils.clamp(portraitWidth / Math.max(0.4, effAspect), 1, 1.48)
       : 1;
 
     // Pull back and lift aim slightly as parts expand outward & upward during Exploded View.
@@ -4190,6 +4210,7 @@ export function createKeilimInspector(
     plinthGroup.scale.set(basePlinthRadius, 1, basePlinthRadius);
 
     applyExplodePositions(0);
+    syncStageLift();
     recomputeBounds();
     updateContactAoFootprint();
     applyExplodePositions(0);
@@ -4250,6 +4271,31 @@ export function createKeilimInspector(
     applyMaterialStates();
   }
 
+  function syncStageLift(): void {
+    let nextLift = 0;
+    if (viewportBottomFraction > 0.01 && baseCamera) {
+      const cam = getCameraPreset(lastAspect, currentExplode);
+      const dist = cam.pos.distanceTo(cam.target);
+      const vh = renderer.domElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 844);
+      const headerPx = vh < 500 ? STUDIO_LANDSCAPE_HEADER_PX : STUDIO_HEADER_PX;
+      const topFrac = THREE.MathUtils.clamp(headerPx / Math.max(1, vh), 0.12, 0.26);
+      // Lift vessel/plinth into the center of the open strip above an expanded mobile dock sheet.
+      // At fov = 42 deg, frustum height at distance d is 2 * d * tan(21 deg) ~= 0.7677 * d.
+      const shiftFrac = THREE.MathUtils.clamp((viewportBottomFraction - topFrac) * 0.5, 0, 0.24);
+      nextLift = shiftFrac * 0.7677 * dist;
+    }
+    if (Math.abs(stageLiftGroup.position.y - nextLift) > 1e-4) {
+      stageLiftGroup.position.y = nextLift;
+      stageLiftGroup.updateMatrixWorld(true);
+      if (cutawayAxis !== 'off') syncCutawayPlane();
+    }
+  }
+
+  function setViewportBottomFraction(fraction: number): void {
+    viewportBottomFraction = Number.isFinite(fraction) ? Math.max(0, Math.min(0.6, fraction)) : 0;
+    syncStageLift();
+  }
+
   function setTurntable(on: boolean): void {
     turntableOn = on;
   }
@@ -4297,6 +4343,7 @@ export function createKeilimInspector(
       currentExplode += diff * alpha;
       if (Math.abs(targetExplode - currentExplode) < 1e-4) currentExplode = targetExplode;
       applyExplodePositions(currentExplode);
+      syncStageLift();
       if (cutawayAxis !== 'off') syncCutawayPlane();
     }
 
@@ -4312,6 +4359,10 @@ export function createKeilimInspector(
   }
 
   function dispose(): void {
+    if (activeStudioStage === stage) activeStudioStage = null;
+    viewportBottomFraction = 0;
+    pendingBottomFraction = 0;
+    stageLiftGroup.position.y = 0;
     clearCurrentVessel();
     currentId = null;
     renderer.localClippingEnabled = prevLocalClipping;
@@ -4350,7 +4401,7 @@ export function createKeilimInspector(
     group.clear();
   }
 
-  return {
+  const stage: KeilimInspectorStage = {
     group,
     get currentId() {
       return currentId;
@@ -4363,8 +4414,11 @@ export function createKeilimInspector(
     setCutaway,
     setXray,
     setTurntable,
+    setViewportBottomFraction,
     selectPart,
     update,
     dispose,
   };
+  activeStudioStage = stage;
+  return stage;
 }
