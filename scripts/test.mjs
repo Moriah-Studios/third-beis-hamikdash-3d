@@ -2995,6 +2995,31 @@ async function checkPass97(vite) {
   console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
 }
 
+async function checkPass100(vite) {
+  console.log('\nPass #100: Four New Tier-1 Live 3D Stories (Hillel, Yechezkel Reed, Kamtza & Bar Kamtza, Dir HaEitzim — 37 Stories / 148 Scenes)');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const stageSrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
+  const newIds = ['hillel_pesach_shabbos', 'yechezkel_measuring_reed', 'kamtza_bar_kamtza', 'dir_haeitzim_aron'];
+  for (const id of newIds) {
+    const st = TANACH_STORIES[id];
+    assert.ok(st, 'Missing Pass #100 story: ' + id);
+    assert.equal(st.scenes.length, 4, id + ' must have 4 scenes');
+    assert.equal(STORY_COMMENTARIES[id]?.length, 4, id + ' must have 4 commentaries');
+    for (const sc of st.scenes) {
+      assert.ok(stageSrc.includes(sc.id + ':'), 'Missing 3D scene registration for ' + sc.id);
+    }
+  }
+  assert.ok(!stageSrc.includes('Olive and fig wood'), 'Tamid 2:3 excludes olive wood from the Altar woodpile');
+  assert.ok(!stageSrc.includes('Roman emissary'), 'Keilim 1:8 bars non-Jewish Roman emissaries from the Azarah');
+  assert.ok(TANACH_STORIES.dir_haeitzim_aron.title.he.includes('המשונה'), 'Shekalim 6:2 wording must use האבן המשונה');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl100 = CHANGELOG_ENTRIES.find(e => e.version === '1.9.9');
+  assert.ok(cl100, 'Missing changelog entry 1.9.9');
+  checkAllHeFields(cl100, 'CHANGELOG 1.9.9');
+  console.log('  PASS  Pass #100 4 new Tier-1 stories (16 scenes), 16 commentaries, 3D staging, Tamid 2:3 & Keilim 1:8 guards & pure-HE changelog 1.9.9 verified');
+}
+
 async function checkPass99(vite) {
   console.log('\nPass #99: Four New Tier-1 Live 3D Stories (Korach, Mateh Aharon, Shimon & Alexander, Chizkiyahu — 33 Stories / 132 Scenes)');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -3024,8 +3049,9 @@ async function checkPass99(vite) {
     }
   }
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
-  assert.equal(CHANGELOG_ENTRIES[0].version, '1.9.8', 'Top changelog entry must be 1.9.8');
-  checkAllHeFields(CHANGELOG_ENTRIES[0], 'CHANGELOG 1.9.8');
+  const cl99 = CHANGELOG_ENTRIES.find(e => e.version === '1.9.8');
+  assert.ok(cl99, 'Missing changelog entry 1.9.8');
+  checkAllHeFields(cl99, 'CHANGELOG 1.9.8');
   console.log('  PASS  Pass #99 4 new Tier-1 stories (16 scenes), 16 commentaries, 3D staging, Keilim 1:8 Soreg clearance & pure-HE changelog 1.9.8 verified');
 }
 
@@ -12045,7 +12071,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 29);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 33);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -12058,7 +12084,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [8, 8, 4, 7, 2]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [8, 8, 4, 10, 3]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -12269,6 +12295,7 @@ async function main() {
     await checkPass97(vite);
     await checkPass98(vite);
     await checkPass99(vite);
+    await checkPass100(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

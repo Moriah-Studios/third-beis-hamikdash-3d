@@ -661,6 +661,10 @@ export const LOCALE_FR: LocalePack = {
     tzom_gedalyah: 'Tsom Guedalya : la dernière braise et le retour d’Ezra',
     jerusalem_expansion: 'Extension cérémonielle de Jérusalem',
     urim_vetumim_inquiry: 'Consultation des Ourim et Toumim',
+    hillel_pesach_shabbos: 'Hillel et le Korban Pessa’h le Chabbath',
+    kamtza_bar_kamtza: 'Kamtsa et Bar Kamtsa : l’offrande au défaut caché',
+    dir_haeitzim_aron: 'La dalle surélevée de Lichkat Dir HaEtsim',
+    yechezkel_measuring_reed: 'La vision d’Ézéchiel : le guide mesureur et le roseau de six coudées',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

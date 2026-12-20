@@ -788,6 +788,10 @@ export const LOCALE_ES = {
     tzom_gedalyah: 'Tzom Guedaliá: la última brasa y el retorno de Ezra',
     jerusalem_expansion: 'Expansión ceremonial de Jerusalén',
     urim_vetumim_inquiry: 'Consulta de los Urim y Tumim',
+    hillel_pesach_shabbos: 'Hilel y el Korbán Pésaj en Shabat',
+    kamtza_bar_kamtza: 'Kamtza y Bar Kamtza: la ofrenda con defecto',
+    dir_haeitzim_aron: 'La losa elevada de Lishkat Dir HaEitzim',
+    yechezkel_measuring_reed: 'La visión de Yejezkel: el guía medidor y la caña de seis amot',
   },
 
   festivals: {

@@ -6,7 +6,7 @@
 
 ---
 
-## Already Implemented Stories (33 Stories — Do Not Duplicate)
+## Already Implemented Stories (37 Stories — Do Not Duplicate)
 
 Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src/data/storiesExtraEarly.ts`](../src/data/storiesExtraEarly.ts), and [`src/data/storiesExtraLater.ts`](../src/data/storiesExtraLater.ts):
 
@@ -39,29 +39,33 @@ Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src
 | 25 | `agrippas_bikkurim` | King Agrippas Carrying His Bikkurim Basket | `bayis_sheni` | `stories.ts` |
 | 26 | `esrog_nisuch` | The Esrogim of Sukkos — Nisuch HaMayim | `bayis_sheni` | `stories.ts` |
 | 27 | `rabban_gamliel_shohevah` | Rabban Shimon ben Gamliel & The Eight Torches | `bayis_sheni` | `stories.ts` |
-| 28 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 29 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 30 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 31 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 32 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
-| 33 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 28 | `hillel_pesach_shabbos` | Hillel & the *Pesach* on Shabbos | `bayis_sheni` | `storiesExtraLater.ts` |
+| 29 | `kamtza_bar_kamtza` | Kamtza & Bar Kamtza’s Blemished Offering | `bayis_sheni` | `storiesExtraLater.ts` |
+| 30 | `dir_haeitzim_aron` | The Broken Floor Tile in *Lishkas Dir HaEitzim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 31 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 32 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 33 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 34 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 35 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
+| 36 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 37 | `yechezkel_measuring_reed` | *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed | `bayis_shlishi` | `storiesExtraLater.ts` |
 
-> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98** and Ranks #5–#8 in **Pass #99**; every single one of the **44 remaining queued stories** (Ranks #9–#52) covers a distinct episode from the 33 already built.
+> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98**, Ranks #5–#8 in **Pass #99**, and Ranks #9–#12 in **Pass #100**; every single one of the **40 remaining queued stories** (Ranks #13–#52) covers a distinct episode from the 37 already built.
 
 ---
 
-## Master Catalog: 52 Primary-Source Stories (8 Implemented in Passes #98–#99 · 44 Queued, Next: Rank #9)
+## Master Catalog: 52 Primary-Source Stories (12 Implemented in Passes #98–#100 · 40 Queued, Next: Rank #13)
 
-Era distribution across the 52 catalog stories (8 implemented in Passes #98–#99 · 44 remaining queued):
+Era distribution across the 52 catalog stories (12 implemented in Passes #98–#100 · 40 remaining queued):
 - **Mishkan** (7 total: 4 implemented in Passes #98–#99, 3 queued)
 - **Shiloh / Nov / Givon** (6 total: 1 implemented in Pass #98, 5 queued, incl. Ramah blueprint preview → *Bayis Rishon*)
 - **Bayis Rishon** (11 total: 2 implemented in Passes #98–#99, 9 queued)
-- **Bayis Sheni — Ezra & Herod** (24 total: 1 implemented in Pass #99, 23 queued: 2 `bayis_sheni_ezra`, 21 `bayis_sheni`)
-- **Bayis Shlishi** (4 queued)
+- **Bayis Sheni — Ezra & Herod** (24 total: 4 implemented in Passes #99–#100, 20 queued: 2 `bayis_sheni_ezra`, 18 `bayis_sheni`)
+- **Bayis Shlishi** (4 total: 1 implemented in Pass #100, 3 queued)
 
 ---
 
-### Tier 1 — Iconic / Must-Build (Ranks 1–14 · #1–#8 Implemented, Next: #9)
+### Tier 1 — Iconic / Must-Build (Ranks 1–14 · #1–#12 Implemented, Next: #13)
 
 #### Rank #1 — Building the Mishkan & Betzalel’s Craftsmanship `[IMPLEMENTED — Pass #98]`
 - **StoryId:** `mishkan_betzalel`
@@ -151,7 +155,8 @@ Era distribution across the 52 catalog stories (8 implemented in Passes #98–#9
   3. **Yeshayahu’s Urgent Answer (*Melachim II* 19:20–34):** Through the bronze-pillared doorway arrives the prophet’s pledge: *“He shall not shoot an arrow here… I will shield this city!”*
   4. **Dawn of Miraculous Deliverance (*Melachim II* 19:35–36):** First light sweeps over the silent eastern ridges as the siege disappears overnight and all Jerusalem gathers in the Azarah singing *Hallel*.
 
-#### Rank #9 — Hillel & the *Pesach* on Shabbos (*Pesachim* 66a)
+#### Rank #9 — Hillel & the *Pesach* on Shabbos (*Pesachim* 66a) `[IMPLEMENTED — Pass #100]`
+- **StoryId:** `hillel_pesach_shabbos`
 - **Era:** `bayis_sheni`
 - **Primary Citations:** *Pesachim* 66a–b · *Tosefta Pesachim* 4:13–14 · *Yerushalmi Pesachim* 6:1
 - **3D Location:** *Ezras Kohanim*, *Beis HaMitbachayim* north hooks, *Soreg* / *Nikanor* gates, and *Lishkas HaGazis* courtyard steps.
@@ -161,7 +166,8 @@ Era distribution across the 52 catalog stories (8 implemented in Passes #98–#9
   3. **“Tuck the Knife Into the Fleece!” (*Pesachim* 66a):** When asked what to do for those who forgot to bring their knife before Shabbos, Hillel gently reminds them of their own living tradition: tuck the blade between the lamb’s horns or wool and let the animal carry it.
   4. **Crowned *Nasi* of Israel (*Pesachim* 66a):** The B'nei Beseira yield humbly, seating Hillel as *Nasi* as joyful *Hallel* and the silver trumpets echo over the courtyard while the *shurah* lines form for the Pesach offering.
 
-#### Rank #10 — *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed
+#### Rank #10 — *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed `[IMPLEMENTED — Pass #100]`
+- **StoryId:** `yechezkel_measuring_reed`
 - **Era:** `bayis_shlishi`
 - **Primary Citations:** *Yechezkel* 40:1–49, 41:1–26, 42:15–20 · *Rashi*, *Radak*, *Metzudos*, *Malbim* on *Yechezkel* 40–42
 - **3D Location:** Full `bayis_shlishi` complex — East Gate (`x = 261`), 500×500 courtyard, *Ritzpah* 30 chambers, inner gates, *Ulam*–*Heichal*–*Devir*, *Beis HaChalifos*, western *Binyan*.
@@ -171,7 +177,8 @@ Era distribution across the 52 catalog stories (8 implemented in Passes #98–#9
   3. **Ascending Into the Inner Court (*Yechezkel* 40:28–47):** Moving up the eight inner steps onto the 100 × 100 *Azarah* centered on the monumental Altar, framing the *Ulam*’s ten/twelve-amah approach.
   4. **“Write It Before Their Eyes!” (*Yechezkel* 43:10–11):** A sweeping aerial pullback revealing the complete 500 × 500 Sanctuary square — reminding viewers that studying its design itself counts as building it (*Midrash Tanchuma Tzav* 14).
 
-#### Rank #11 — Kamtza & Bar Kamtza’s Blemished Offering (*Gittin* 55b–56a)
+#### Rank #11 — Kamtza & Bar Kamtza’s Blemished Offering (*Gittin* 55b–56a) `[IMPLEMENTED — Pass #100]`
+- **StoryId:** `kamtza_bar_kamtza`
 - **Era:** `bayis_sheni`
 - **Primary Citations:** *Gittin* 55b–56a · *Likkutei Sichos* Vol. 28 (Chazon)
 - **3D Location:** *Beis HaMitbachayim* / *Ezras Kohanim* altar inspection station (`x ≈ 20`), *Lishkas HaGazis*, eastern *Ezras Nashim* colonnade.
@@ -181,12 +188,13 @@ Era distribution across the 52 catalog stories (8 implemented in Passes #98–#9
   3. **Rabbi Zechariah ben Avkulas’s Hesitation (*Gittin* 56a):** As the tense council lingers in silence, the fateful decision not to offer — and not to silence the instigator — sets tragedy in motion.
   4. **The Call to *Ahavas Yisrael*:** Twilight falls over the *Soreg* and golden Sanctuary facade, underscoring *Chazal*’s lesson that boundless love heals what baseless division broke.
 
-#### Rank #12 — The Broken Floor Tile in *Lishkas Dir HaEitzim* (Hidden *Aron*)
+#### Rank #12 — The Broken Floor Tile in *Lishkas Dir HaEitzim* (Hidden *Aron*) `[IMPLEMENTED — Pass #100]`
+- **StoryId:** `dir_haeitzim_aron`
 - **Era:** `bayis_sheni`
 - **Primary Citations:** *Mishnah Shekalim* 6:1–2 · *Yoma* 53b–54a · *Rambam, Beis HaBechirah* 4:1
 - **3D Location:** Northeast corner of *Ezras Nashim* (*Lishkas Dir HaEitzim* / Wood Chamber) + cutaway downward view into deep subterranean *Matmoniyos* vaults (`matmoniyosCutaway.ts`).
 - **Storyboard (4 scenes):**
-  1. **Sorting Worm-Free Wood (*Shekalim* 6:2):** A gentle, slightly blemished Kohen sits sorting seasoned olive and fig logs in the open-sky *Lishkas Dir HaEitzim*, setting aside any log with a wormhole.
+  1. **Sorting Worm-Free Wood (*Shekalim* 6:2):** A gentle, slightly blemished Kohen sits sorting seasoned fig, walnut, and oil-tree logs in the open-sky *Lishkas Dir HaEitzim*, setting aside any log with a wormhole.
   2. **One Floor Stone Slightly Raised (*Shekalim* 6:2):** As his gaze sweeps the stone floor, he notices a single limestone flagstone sitting subtly proud and hollow compared to its neighbors.
   3. **“He Did Not Finish Speaking!” (*Yoma* 54a):** Calling eagerly across the chamber to his fellow Kohen, the floor glows faintly with hidden sanctity — before he can reveal the secret, the silent reverence of the chamber closes the moment forever.
   4. **Deep Below the Sanctuary (*Rambam* 4:1):** Camera transitions cleanly down into the winding subterranean *Matmoniyos* corridors constructed by King Shlomo, preserving the *Aron* beneath the mount until the redemption.
@@ -457,6 +465,7 @@ Era distribution across the 52 catalog stories (8 implemented in Passes #98–#9
 
 1. **Wave 1 (`[IMPLEMENTED — Pass #98]`):** Ranks **#1** (`mishkan_betzalel`), **#2** (`nadav_avihu_silence`), **#3** (`shmuel_shiloh_call`), **#4** (`rishon_shamir_build`).
 2. **Wave 2 (`[IMPLEMENTED — Pass #99]`):** Ranks **#5** (`korach_censers`), **#6** (`mateh_aharon`), **#7** (`shimon_alexander`), **#8** (`chizkiyahu_sancheriv`).
-3. **Next Wave (High Visual Reuse & Interactive Teaching — Starting at Rank #9):** Ranks **#9** (Hillel *Pesach* on Shabbos), **#10** (`bayis_shlishi` Yechezkel reed), **#11** (Kamtza & Bar Kamtza), **#12** (`bayis_sheni` hidden *Aron* tile — reuses `matmoniyosCutaway.ts`!), **#14** (Healing River).
-4. **Wave D (Atmospheric Night & Architecture Showcases):** Ranks **#13**, **#24**, **#26**, **#27**, **#28**, **#34**, **#35**, **#36**, **#40**, **#52**.
-5. **Wave E (Complete Primary-Source Encyclopedia):** Remaining Tier 2–4 stories (#15–#23, #25, #29–#33, #37–#39, #41–#51).
+3. **Wave 3 (`[IMPLEMENTED — Pass #100]`):** Ranks **#9** (`hillel_pesach_shabbos`), **#10** (`yechezkel_measuring_reed`), **#11** (`kamtza_bar_kamtza`), **#12** (`dir_haeitzim_aron`).
+4. **Next Wave (Completing Tier-1 & Starting Tier-2 — Starting at Rank #13):** Ranks **#13** (Yeshayahu’s Vision in the *Heichal*), **#14** (*Yechezkel* 47 Healing River), **#15** (Capture of the *Aron* & Eli’s Fall at Shiloh), **#16** (David & Achimelech’s *Lechem HaPanim* at Nov).
+5. **Wave 5 (Atmospheric Night & Architecture Showcases):** Ranks **#24**, **#26**, **#27**, **#28**, **#34**, **#35**, **#36**, **#40**, **#52**.
+6. **Wave 6 (Complete Primary-Source Encyclopedia):** Remaining Tier 2–4 stories (#17–#23, #25, #29–#33, #37–#39, #41–#51).

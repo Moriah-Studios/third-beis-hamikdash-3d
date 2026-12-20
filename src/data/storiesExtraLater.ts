@@ -1112,4 +1112,445 @@ export const LATER_EXTRA_STORIES = {
       },
     ],
   },
+
+  hillel_pesach_shabbos: {
+    id: 'hillel_pesach_shabbos',
+    title: {
+      en: 'Hillel & the Korban Pesach on Shabbos',
+      he: 'הלל הזקן וקרבן פסח הדוחה שבת',
+    },
+    sourceBadge: {
+      en: 'Pesachim 66a–b · Tosefta Pesachim 4:13–14',
+      he: 'פסחים ס״ו ע״א–ע״ב · תוספתא פסחים ד׳, י״ג–י״ד',
+    },
+    scenes: [
+      {
+        id: 'hillel_shabbos_question',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: {
+          en: 'Erev Pesach Falls on Shabbos',
+          he: 'ארבעה עשר בניסן שחל להיות בשבת',
+        },
+        narration: {
+          en: 'The fourteenth of Nisan falls on Shabbos. Below the fifteen steps, pilgrims wait with their lambs while the elders of B’nei Beseira search their memory. The halachah has slipped from them: does the Korban Pesach override Shabbos or not? Someone speaks up: “There is a man who came up from Bavel, Hillel, who served Shemayah and Avtalyon.”',
+          he: 'ארבעה עשר בניסן חל להיות בשבת. למרגלות חמש עשרה המעלות ממתינים עולי הרגל עם כבשיהם, וזקני בני בתירה מתלבטים, כי נעלמה מהם ההלכה: האם פסח דוחה את השבת או לא? אמרו להם: ״אדם אחד יש שעלה מבבל, והלל הבבלי שמו, ששימש שני גדולי הדור, שמעיה ואבטליון״.',
+        },
+        citation: {
+          en: 'Pesachim 66a · Middos 2:5',
+          he: 'פסחים ס״ו ע״א · מדות ב׳, ה׳',
+        },
+        sourceId: 'sheni_nikanor_fifteen_steps',
+        glide: [
+          { t: 0, pos: [86, 13.4, 16], target: [60, 8.4, 0], fov: 54 },
+          { t: 10, pos: [78, 11.4, 10], target: [54, 8.6, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'hillel_three_proofs',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: '“In Its Appointed Time” — Even on Shabbos',
+          he: '״במועדו״ — ואפילו בשבת',
+        },
+        narration: {
+          en: 'Standing before the elders, for only kings of the House of David may sit in the Azarah, Hillel gives his proofs. The Torah says “in its appointed time” of the Tamid and of the Pesach alike, and the Tamid is offered on Shabbos. The Tamid carries no penalty of kares, yet it overrides Shabbos; the Pesach, which does, surely overrides it too. And both are offerings of the whole community.',
+          he: 'הלל עומד לפני הזקנים, שאין ישיבה בעזרה אלא למלכי בית דוד בלבד, ומביא את ראיותיו. גזירה שווה: נאמר ״במועדו״ בתמיד ונאמר ״במועדו״ בפסח, והתמיד דוחה את השבת. קל וחומר: תמיד שאין בו כרת דוחה את השבת, פסח שיש בו כרת לא כל שכן. והיקש: זה קרבן ציבור וזה קרבן ציבור.',
+        },
+        citation: {
+          en: 'Pesachim 66a · Yerushalmi Pesachim 6:1 · Tosefta Pesachim 4:13 · Yoma 25a',
+          he: 'פסחים ס״ו ע״א · ירושלמי פסחים ו׳, א׳ · תוספתא פסחים ד׳, י״ג · יומא כ״ה ע״א',
+        },
+        sourceId: 'har_sanhedrin_71',
+        glide: [
+          { t: 0, pos: [7.5, 24, 12], target: [20.5, 15.2, 0], fov: 50 },
+          { t: 10, pos: [9, 22.4, 8.5], target: [20.5, 15.2, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'hillel_knife_fleece',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: {
+          en: '“They Are the Children of Prophets”',
+          he: '״אם אין נביאים הן — בני נביאים הן״',
+        },
+        narration: {
+          en: 'What of those who forgot to bring a knife before Shabbos? Hillel answers that he once heard this halachah and has forgotten it. “Leave it to Israel — if they are not prophets, they are the children of prophets!” And the people know what to do: whoever brings a lamb tucks the knife in its wool, and whoever brings a kid sets it between its horns. Hillel sees it and remembers what his teachers taught.',
+          he: 'ומי ששכח ולא הביא סכין מערב שבת, מה יעשה? הלל משיב: ״הלכה זו שמעתי ושכחתי, אלא הנח להן לישראל — אם אין נביאים הן, בני נביאים הן!״ ואכן, מי שפסחו טלה תוחב את הסכין בצמרו, ומי שפסחו גדי תוחבו בין קרניו. ראה הלל את המעשה ונזכר בהלכה שקיבל מרבותיו.',
+        },
+        citation: {
+          en: 'Pesachim 66a–b · Tosefta Pesachim 4:14',
+          he: 'פסחים ס״ו ע״א–ע״ב · תוספתא פסחים ד׳, י״ד',
+        },
+        sourceId: 'beis_hamitbachayim',
+        glide: [
+          { t: 0, pos: [76, 13.4, 12], target: [59, 7.4, 0], fov: 50 },
+          { t: 10, pos: [69.5, 11.6, 7.5], target: [59, 7.2, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'hillel_crowned_nasi',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: {
+          en: 'B’nei Beseira Appoint Hillel Nasi',
+          he: 'בני בתירה ממנים את הלל לנשיא',
+        },
+        narration: {
+          en: 'The elders of B’nei Beseira give up their own honor for the truth of the Torah and appoint Hillel Nasi over them. Silver trumpets sound, rows of Kohanim pass the bowls from hand to hand, and the Levi’im sing Hallel as all Israel brings the Korban Pesach in its time.',
+          he: 'זקני בני בתירה מוותרים על כבודם למען אמיתה של תורה וממנים את הלל לנשיא עליהם. חצוצרות הכסף תוקעות, שורות הכהנים מעבירות את הבזיכים מיד ליד, והלויים קוראים את ההלל, וכל ישראל מקריבים את הפסח במועדו.',
+        },
+        citation: {
+          en: 'Pesachim 66a · Tosefta Pesachim 4:14 · Mishnah Pesachim 5:5–7',
+          he: 'פסחים ס״ו ע״א · תוספתא פסחים ד׳, י״ד · משנה פסחים ה׳, ה׳–ז׳',
+        },
+        sourceId: 'sheni_nikanor_doors',
+        glide: [
+          { t: 0, pos: [7, 26.5, -9], target: [21.5, 15.4, 0], fov: 50 },
+          { t: 10, pos: [5.5, 26, -12], target: [21.5, 15.6, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  kamtza_bar_kamtza: {
+    id: 'kamtza_bar_kamtza',
+    title: {
+      en: 'Kamtza & Bar Kamtza’s Blemished Offering',
+      he: 'קמצא ובר קמצא — קרבן בעל מום',
+    },
+    sourceBadge: {
+      en: 'Gittin 55b–56a · Yoma 9b',
+      he: 'גיטין נ״ה ע״ב–נ״ו ע״א · יומא ט׳ ע״ב',
+    },
+    scenes: [
+      {
+        id: 'kamtza_blemish_found',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'A Hidden Blemish in the Emperor’s Calf',
+          he: 'מום נסתר בעגל ששלח הקיסר',
+        },
+        narration: {
+          en: 'Shamed at a feast while the Sages present stayed silent, Bar Kamtza tells the Roman emperor that the Jews have rebelled. To test them, the emperor sends a fine calf as an offering, and on the way Bar Kamtza wounds it. The Kohanim who inspect it stop in alarm. There is a tiny blemish in the upper lip, and some say in the eye, which disqualifies it here though Rome would not count it a flaw.',
+          he: 'בר קמצא הושפל בסעודה וחכמים שישבו שם לא מחו, והוא הלך ואמר לקיסר רומי שהיהודים מרדו בו. לבחון אותם שלח הקיסר בידו עגל משובח לקרבן, ובדרך הטיל בו בר קמצא מום. הכהנים הבודקים נעצרים בחרדה: מום קטן בניב שפתיים, ויש אומרים בדוקין שבעין — מקום שלנו הוא מום ולהם אינו מום.',
+        },
+        citation: {
+          en: 'Gittin 55b–56a',
+          he: 'גיטין נ״ה ע״ב–נ״ו ע״א',
+        },
+        sourceId: 'beis_hamitbachayim',
+        glide: [
+          { t: 0, pos: [4.5, 22, -14], target: [12, 17.4, -18], fov: 52 },
+          { t: 10, pos: [6, 20.4, -17], target: [12, 17.3, -18], fov: 48 },
+        ],
+      },
+      {
+        id: 'kamtza_sages_dilemma',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: {
+          en: 'Peace With Rome or the Law of the Altar?',
+          he: 'שלום מלכות או דין המזבח',
+        },
+        narration: {
+          en: 'Beside Lishkas HaGazis the Sages weigh a painful choice. Most are ready to offer the calf for the sake of peace with the kingdom. Rabbi Zechariah ben Avkulas objects: “People will say that blemished animals may be offered on the Altar.”',
+          he: 'סמוך ללשכת הגזית שוקלים חכמים הכרעה קשה. סברו חכמים להקריב את העגל משום שלום מלכות. אמר להם רבי זכריה בן אבקולס: ״יאמרו, בעלי מומין קרבים לגבי מזבח!״',
+        },
+        citation: {
+          en: 'Gittin 56a',
+          he: 'גיטין נ״ו ע״א',
+        },
+        sourceId: 'sheni_azarah_six_chambers',
+        glide: [
+          { t: 0, pos: [6, 23, 40], target: [20.5, 15.2, 50], fov: 52 },
+          { t: 10, pos: [8.5, 21.4, 42.5], target: [20.5, 15.2, 50], fov: 48 },
+        ],
+      },
+      {
+        id: 'kamtza_zechariah_pause',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: {
+          en: 'Rabbi Zechariah ben Avkulas Holds Back',
+          he: 'ענוותנותו של רבי זכריה בן אבקולס',
+        },
+        narration: {
+          en: 'Some propose to stop the informer by force, so that he cannot return to Rome. Rabbi Zechariah holds back again: “People will say that one who blemishes an offering is put to death.” The calf is not offered, the informer is not stopped, and the shadows lengthen. Rabbi Yochanan later said that this humility of Rabbi Zechariah ben Avkulas destroyed our House and exiled us from our land.',
+          he: 'יש שסברו לעצור את המלשין בכוח, שלא ילך ויאמר למלכות. שוב נמנע רבי זכריה: ״יאמרו, מטיל מום בקדשים ייהרג!״ העגל לא הוקרב, המלשין לא נעצר, והצללים מתארכים בעזרה. אמר רבי יוחנן: ענוותנותו של רבי זכריה בן אבקולס החריבה את ביתנו, שרפה את היכלנו והגליתנו מארצנו.',
+        },
+        citation: {
+          en: 'Gittin 56a',
+          he: 'גיטין נ״ו ע״א',
+        },
+        sourceId: 'har_sanhedrin_71',
+        glide: [
+          { t: 0, pos: [8, 23.6, 43.5], target: [20.8, 15.4, 49.5], fov: 48 },
+          { t: 10, pos: [11.5, 22.6, 45.5], target: [20.8, 15.4, 49.5], fov: 46 },
+        ],
+      },
+      {
+        id: 'kamtza_ahavas_yisrael',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: 'What Hatred Broke, Love Can Mend',
+          he: 'מה שהחריבה השנאה תבנה האהבה',
+        },
+        narration: {
+          en: 'Why was the Second House destroyed, when its people studied Torah, kept the mitzvos and did acts of kindness? Because there was baseless hatred among them, says the Gemara. That teaches us how to repair it. At the Soreg, in the last light on the golden facade, Jews stand together as one, for love of every fellow Jew brings the House closer.',
+          he: 'מקדש שני, שהיו עוסקים בתורה ובמצוות ובגמילות חסדים, מפני מה חרב? מפני שהייתה בו שנאת חינם. מכאן נלמד גם דרך התיקון. ליד הסורג, באור אחרון על חזית הזהב, עומדים יהודים יחד כאיש אחד, שאהבת כל אחד מישראל מקרבת את בניין הבית.',
+        },
+        citation: {
+          en: 'Yoma 9b · Vayikra 19:18',
+          he: 'יומא ט׳ ע״ב · ויקרא י״ט, י״ח',
+        },
+        sourceId: 'sheni_soreg_chel',
+        glide: [
+          { t: 0, pos: [214, 7.4, 15], target: [190, 3.2, 0], fov: 52 },
+          { t: 10, pos: [222, 13, 10], target: [180, 11, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
+  dir_haeitzim_aron: {
+    id: 'dir_haeitzim_aron',
+    title: {
+      en: 'The Raised Flagstone in Lishkas Dir HaEitzim',
+      he: 'האבן המשונה בלשכת דיר העצים',
+    },
+    sourceBadge: {
+      en: 'Mishnah Shekalim 6:1–2 · Yoma 53b–54a',
+      he: 'משנה שקלים ו׳, א׳–ב׳ · יומא נ״ג ע״ב–נ״ד ע״א',
+    },
+    scenes: [
+      {
+        id: 'dir_sorting_wood',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: {
+          en: 'A Quiet Service in the Chamber of Wood',
+          he: 'עבודה שקטה בלשכת העצים',
+        },
+        narration: {
+          en: 'In the open northeast chamber of Ezras Nashim, a Kohen whose blemish keeps him from serving at the Altar still has a share in its fire. He sits checking logs of fig, walnut and oil-tree one by one, for wood with a worm in it may not go up on the Altar.',
+          he: 'בלשכה הצפונית המזרחית של עזרת נשים, הפתוחה אל השמים, יושב כהן בעל מום. אף שאינו עובד על גבי המזבח, יש לו חלק באש שעליו: הוא בודק גזרי תאנה, אגוז ועץ שמן בזה אחר זה, שכל עץ שנמצא בו תולעת פסול מעל גבי המזבח.',
+        },
+        citation: {
+          en: 'Mishnah Middos 2:5 · Tamid 2:3 · Shekalim 6:2',
+          he: 'משנה מדות ב׳, ה׳ · תמיד ב׳, ג׳ · שקלים ו׳, ב׳',
+        },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [131.5, 13.2, -45.5], target: [143, 7.6, -37.2], fov: 52 },
+          { t: 10, pos: [135.5, 10.6, -42.5], target: [143, 7.4, -37.0], fov: 48 },
+        ],
+      },
+      {
+        id: 'dir_raised_tile',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'One Stone Unlike the Others',
+          he: '״ראה הרצפה שהיא משונה מחברותיה״',
+        },
+        narration: {
+          en: 'As he works, the Kohen’s eye falls on the floor. One flagstone is not like its neighbors. The family of Rabban Gamliel and the family of Rabbi Chananyah, deputy of the Kohanim, would bow an extra time facing this chamber, for they had a tradition from their fathers that the Aron is hidden there.',
+          he: 'תוך כדי מלאכתו נופל מבטו של הכהן על הרצפה, והנה אבן אחת משונה מחברותיה. של בית רבן גמליאל ושל בית רבי חנניה סגן הכהנים היו משתחווים השתחוויה נוספת כנגד דיר העצים, שכן מסורת בידם מאבותיהם ששם הארון נגנז.',
+        },
+        citation: {
+          en: 'Mishnah Shekalim 6:1–2 · Yoma 54a',
+          he: 'משנה שקלים ו׳, א׳–ב׳ · יומא נ״ד ע״א',
+        },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [148, 14.2, -31.0], target: [143, 6.5, -37.2], fov: 50 },
+          { t: 10, pos: [145.5, 11.2, -33.5], target: [143, 6.5, -37.2], fov: 44 },
+        ],
+      },
+      {
+        id: 'dir_silent_secret',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'The Secret He Did Not Finish Telling',
+          he: '״לא הספיק לגמור את הדבר״',
+        },
+        narration: {
+          en: 'He turns to tell his fellow Kohen what he has seen. Before he can finish the sentence, his soul departs, and the stone keeps its secret. Then they knew for certain that the Aron was hidden there. The golden seam you see here is only a sign of that hidden holiness.',
+          he: 'הוא פונה לספר לחברו הכהן מה ראה. לא הספיק לגמור את הדבר עד שיצאה נשמתו, והאבן שמרה את סודה. וידעו בייחוד ששם הארון נגנז. קו הזהב הנראה כאן אינו אלא סימן לקדושה הנסתרת.',
+        },
+        citation: {
+          en: 'Mishnah Shekalim 6:2 · Yoma 54a',
+          he: 'משנה שקלים ו׳, ב׳ · יומא נ״ד ע״א',
+        },
+        sourceId: 'klei_shareis_ketores_aron',
+        glide: [
+          { t: 0, pos: [154, 11.6, -43.5], target: [145.5, 7.4, -36.0], fov: 50 },
+          { t: 10, pos: [151.5, 10.2, -42.0], target: [145.5, 7.3, -36.0], fov: 46 },
+        ],
+      },
+      {
+        id: 'dir_hidden_matmoniyos',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: 'In Deep and Winding Vaults',
+          he: '״במטמוניות עמוקות ועקלקלות״',
+        },
+        narration: {
+          en: 'Where is the Aron? One view in the Gemara says it was taken to Bavel, one that it lies hidden in its own place, and one that it is beneath this chamber of wood. Rambam writes that when Shlomo built the House, knowing it would one day be destroyed, he prepared a place below to hide the Aron, in deep and winding vaults. King Yoshiyahu had it hidden there. We await the day it will be revealed.',
+          he: 'היכן הארון? יש בגמרא מי שאומר שגלה לבבל, מי שאומר שבמקומו נגנז, ומי שאומר שהוא גנוז בלשכת דיר העצים. וכתב הרמב״ם: בעת שבנה שלמה את הבית וידע שסופו ליחרב, בנה בו מקום לגנוז בו הארון למטה במטמוניות עמוקות ועקלקלות, ויאשיהו המלך ציווה וגנזו שם. ואנו מצפים ליום שבו ייגלה.',
+        },
+        citation: {
+          en: 'Rambam, Beis HaBechirah 4:1 · Yoma 53b–54a',
+          he: 'רמב״ם הלכות בית הבחירה ד׳, א׳ · יומא נ״ג ע״ב–נ״ד ע״א',
+        },
+        sourceId: 'aron_habris',
+        glide: [
+          { t: 0, pos: [153, 26, -47], target: [143, 7, -37.2], fov: 52 },
+          { t: 11, pos: [188, 46, -56], target: [146, 33, -34], fov: 56 },
+        ],
+      },
+    ],
+  },
+
+  yechezkel_measuring_reed: {
+    id: 'yechezkel_measuring_reed',
+    title: {
+      en: 'Yechezkel’s Vision of the Measuring Guide & Six-Amah Reed',
+      he: 'חזון יחזקאל — קנה המידה של שש אמות',
+    },
+    sourceBadge: {
+      en: 'Yechezkel 40–43 · Tanchuma Tzav 14',
+      he: 'יחזקאל מ׳–מ״ג · מדרש תנחומא צו י״ד',
+    },
+    scenes: [
+      {
+        id: 'yechezkel_six_amah_reed',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: {
+          en: 'A Cord of Flax and a Reed of Six Amos',
+          he: '״ופתיל פשתים בידו וקנה המידה״',
+        },
+        narration: {
+          en: 'In the twenty-fifth year of the exile, Yechezkel is brought in a vision to Eretz Yisrael and set on a very high mountain. At the gate he sees one who shines like bronze, with a cord of flax and a measuring reed of six amos, each an amah and a tefach. We show him only as light. He measures the wall: one reed thick and one reed high.',
+          he: 'בעשרים וחמש שנה לגלות מובא יחזקאל במראות אלוקים אל ארץ ישראל ומונח אל הר גבוה מאוד. בשער הוא רואה ״איש מראהו כמראה נחושת, ופתיל פשתים בידו וקנה המידה״ — שש אמות באמה וטפח. כאן הוא מיוצג באור בלבד. והוא מודד את רוחב הבניין קנה אחד, וקומה קנה אחד.',
+        },
+        citation: {
+          en: 'Yechezkel 40:1–5',
+          he: 'יחזקאל מ׳, א׳–ה׳',
+        },
+        sourceId: 'outer_gates',
+        glide: [
+          { t: 0, pos: [276, 3.6, 13.5], target: [258, -1.0, 1.5], fov: 54 },
+          { t: 10, pos: [269.5, 1.8, 9.5], target: [257.5, -1.2, 1.5], fov: 50 },
+        ],
+      },
+      {
+        id: 'yechezkel_gate_chambers',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'Three Chambers on This Side, Three on That',
+          he: '״שלושה מפה ושלושה מפה״',
+        },
+        narration: {
+          en: 'The measuring goes on through the eastern gatehouse, fifty amos long and twenty-five wide. Three guard chambers stand on each side, all of one measure, each one reed long and one reed wide. Palm trees are carved on the pilasters. Every detail is told to a prophet in exile, because the House will be built.',
+          he: 'המדידה נמשכת אל תוך שער הקדים, חמישים אמה אורכו ועשרים וחמש אמה רוחבו. שלושה תאים מכאן ושלושה מכאן, מידה אחת לשלושתם, קנה אחד אורך וקנה אחד רוחב, ״ואל איל תמרים״. כל פרט נאמר לנביא בגולה, כי עתיד הבית להיבנות.',
+        },
+        citation: {
+          en: 'Yechezkel 40:6–16',
+          he: 'יחזקאל מ׳, ו׳–ט״ז',
+        },
+        sourceId: 'ramchal_gate_eilim',
+        glide: [
+          { t: 0, pos: [248, 5.4, -1.2], target: [232, 4.6, 0], fov: 58 },
+          { t: 10, pos: [221, 5.4, -1.2], target: [206, 4.6, 0], fov: 58 },
+        ],
+      },
+      {
+        id: 'yechezkel_inner_court',
+        era: 'bayis_shlishi',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: {
+          en: 'A Hundred by a Hundred, and the Altar Before the House',
+          he: '״מאה אמה אורך ורוחב מאה אמה מרובעת״',
+        },
+        narration: {
+          en: 'Eight steps lead up through the inner gate to the court, a hundred amos long and a hundred wide, a perfect square, with the Altar standing before the House. Beyond it, twelve steps of half an amah each rise to the Ulam, as shown in this model.',
+          he: 'שמונה מעלות עולות דרך השער הפנימי אל החצר, מאה אמה אורך ומאה אמה רוחב, מרובעת, ״והמזבח לפני הבית״. מעבר לו עולות אל האולם שתים עשרה מעלות של חצי אמה, כפי שהן מוצגות בדגם זה.',
+        },
+        citation: {
+          en: 'Yechezkel 40:28–49 · Rambam, Beis HaBechirah 6:4',
+          he: 'יחזקאל מ׳, כ״ח–מ״ט · רמב״ם הלכות בית הבחירה ו׳, ד׳',
+        },
+        sourceId: 'inner_gates',
+        glide: [
+          { t: 0, pos: [122, 8.4, 0], target: [106, 8.4, 0], fov: 56 },
+          { t: 6.5, pos: [47, 13.5, 0], target: [28, 13.5, 0], fov: 56 },
+          { t: 10, pos: [41, 26, 12], target: [8, 15, 2], fov: 58 },
+        ],
+      },
+      {
+        id: 'yechezkel_write_design',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_afternoon',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: '“Write It Before Their Eyes”',
+          he: '״וכתוב לעיניהם״',
+        },
+        narration: {
+          en: '“Tell the House of Israel of the House… and write it before their eyes.” Yechezkel asked: they are in exile, can they build it? Hashem answered: because My children are in exile, shall the building of My House stand idle? Let them study the form of the House, and I will count it as if they were building it. The great square before you is that study, and we await the House itself.',
+          he: '״הגד את בית ישראל את הבית… וכתוב לעיניהם״. שאל יחזקאל: והלוא הם בגולה, וכי יכולים הם לבנות? אמר לו הקב״ה: ובשביל שבני נתונים בגולה יהא בניין ביתי בטל? יתעסקו בצורת הבית, ואני מעלה עליהם כאילו הם עוסקים בבניינו. הריבוע הגדול שלפניכם הוא הלימוד הזה, ואנו מצפים לבית עצמו.',
+        },
+        citation: {
+          en: 'Yechezkel 42:15–20, 43:10–11 · Midrash Tanchuma, Tzav 14',
+          he: 'יחזקאל מ״ב, ט״ו–כ׳; מ״ג, י׳–י״א · מדרש תנחומא צו י״ד',
+        },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [130, 70, 78], target: [10, 14, 0], fov: 52 },
+          { t: 11, pos: [330, 250, 270], target: [0, 4, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
 } satisfies Record<string, TanachStorySpec>;

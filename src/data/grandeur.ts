@@ -135,11 +135,15 @@ export type StoryId =
   | 'chanukah_menorah'
   | 'nikanor_doors'
   | 'sanhedrin_gazis'
+  | 'hillel_pesach_shabbos'
   | 'parah_adumah'
   | 'hakhel_king'
   | 'agrippas_bikkurim'
   | 'esrog_nisuch'
   | 'rabban_gamliel_shohevah'
+  | 'kamtza_bar_kamtza'
+  | 'dir_haeitzim_aron'
+  | 'yechezkel_measuring_reed'
   | 'rabbi_akiva_promise'
   | 'shechinah_return'
   | 'asarah_beteves'
@@ -465,6 +469,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'hillel_pesach_shabbos',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Hillel & the Korban Pesach on Shabbos',
+      subtitle: 'Erev Pesach falls on Shabbos, Hillel brings three proofs & the people of Israel carry their knives in the lambs’ wool',
+      badge: 'Pesachim 66a–b · 4 Scenes',
+    },
+    he: {
+      title: 'הלל הזקן וקרבן פסח הדוחה שבת',
+      subtitle: 'ערב פסח חל בשבת, הלל מביא שלוש ראיות, וישראל תוחבים את הסכין בצמר הטלה',
+      badge: 'פסחים ס״ו · 4 סצנות',
+    },
+  },
+  {
     id: 'parah_adumah',
     group: 'bayis_sheni',
     en: {
@@ -532,6 +550,48 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'רבן שמעון בן גמליאל ושמונה אבוקות של אור',
       subtitle: 'מנורות הזהב מאירות את ירושלים ורבן שמעון בן גמליאל מלהטט בשמונה אבוקות של אור בעזרת נשים',
       badge: 'סוכה נ״א–נ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'kamtza_bar_kamtza',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Kamtza & Bar Kamtza’s Blemished Offering',
+      subtitle: 'A hidden blemish in the emperor’s calf, a painful debate beside Lishkas HaGazis & a call to love every fellow Jew',
+      badge: 'Gittin 55b–56a · 4 Scenes',
+    },
+    he: {
+      title: 'קמצא ובר קמצא — קרבן בעל מום',
+      subtitle: 'מום נסתר בעגל הקיסר, הכרעה קשה סמוך ללשכת הגזית וקריאה לאהבת ישראל',
+      badge: 'גיטין נ״ה–נ״ו · 4 סצנות',
+    },
+  },
+  {
+    id: 'dir_haeitzim_aron',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Raised Flagstone in Lishkas Dir HaEitzim',
+      subtitle: 'A Kohen sorting wood for the Altar notices one unusual floor stone & the place of the hidden Aron stays a secret',
+      badge: 'Shekalim 6:1–2 · 4 Scenes',
+    },
+    he: {
+      title: 'האבן המשונה בלשכת דיר העצים',
+      subtitle: 'כהן הבודק עצים למערכה מבחין באבן משונה ברצפה, וסוד מקומו של הארון הגנוז נשמר',
+      badge: 'שקלים ו׳, א׳–ב׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'yechezkel_measuring_reed',
+    group: 'third_temple',
+    en: {
+      title: 'Yechezkel’s Vision of the Measuring Guide & Six-Amah Reed',
+      subtitle: 'A guide of light measures the gates, chambers and inner court & Yechezkel writes the design before Israel’s eyes',
+      badge: 'Yechezkel 40–43 · 4 Scenes',
+    },
+    he: {
+      title: 'חזון יחזקאל — קנה המידה של שש אמות',
+      subtitle: 'מודד של אור מודד את השערים, התאים והחצר הפנימית, ויחזקאל כותב את צורת הבית לעיני ישראל',
+      badge: 'יחזקאל מ׳–מ״ג · 4 סצנות',
     },
   },
   {

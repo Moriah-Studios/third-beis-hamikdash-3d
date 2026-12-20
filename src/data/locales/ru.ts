@@ -790,6 +790,10 @@ export const LOCALE_RU = {
     tzom_gedalyah: 'Цом Гедалья: последний уголёк и возвращение Эзры',
     jerusalem_expansion: 'Торжественное расширение Иерусалима',
     urim_vetumim_inquiry: 'Вопрошание Урим и Туммим',
+    hillel_pesach_shabbos: 'Гилель и Корбан Песах в Шаббат',
+    kamtza_bar_kamtza: 'Камца и Бар Камца: жертва с изъяном',
+    dir_haeitzim_aron: 'Приподнятая плита в Лишкат Дир а-Эйцим',
+    yechezkel_measuring_reed: 'Видение Йехезкеля: измеряющий проводник и трость в шесть амот',
   },
 
   festivals: {

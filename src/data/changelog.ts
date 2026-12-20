@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.9',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Tanach & Gemara Stories: Hillel on Shabbos, Yechezkel’s Measuring Reed, Kamtza & Bar Kamtza, and Dir HaEitzim',
+      he: 'ארבעה סיפורי תנ״ך וגמרא חדשים בתלת־ממד: הלל בשבת, קנה המידה של יחזקאל, קמצא ובר קמצא ודיר העצים',
+    },
+    en: [
+      'Hillel & the Korban Pesach on Shabbos: witness Erev Pesach falling on Shabbos below the fifteen steps of Nikanor, Hillel proving from Torah and received tradition that the Pesach offering overrides Shabbos, Israel bringing knives tucked into their animals’ wool and horns, and the elders of B’nei Beseira humbly seating Hillel as Nasi.',
+      'Yechezkel’s Vision of the Measuring Guide & Six-Amah Reed: stand outside the monumental Outer East Gate beside the radiant six-amah measuring reed, glide through the fifty-amah gatehouse chambers and carved palm pilasters, ascend into the inner Azarah facing the Altar, and survey the full five-hundred-amah Sanctuary square.',
+      'Kamtza & Bar Kamtza’s Blemished Offering: watch inspecting Kohanim discover the subtle hidden blemish on the calf sent from Rome, follow the Sages’ agonizing dilemma beside Lishkas HaGazis, pause with Rabbi Zechariah ben Avkulas in late afternoon shadows, and close in twilight unity outside the Soreg.',
+      'The Raised Flagstone in Lishkas Dir HaEitzim: enter the open-sky northeast wood chamber where Kohanim check fig and walnut logs for wormholes, spot the single paving stone set apart from its neighbors, witness the quiet golden sign marking the hidden secret, and look out across the Sanctuary toward the subterranean vaults of King Shlomo.',
+    ],
+    he: [
+      'הלל הזקן וקרבן פסח הדוחה שבת: ערב פסח שחל בשבת למרגלות חמש עשרה מעלות ניקנור, דרשותיו ומסורתו של הלל שקורבן פסח דוחה שבת, עם ישראל המביא סכינים תחובות בצמר ובקרניים, וענוות בני בתירה שמינו את הלל לנשיא.',
+      'חזון יחזקאל — קנה המידה של שש אמות: עמידה לפני השער המזרחי החיצון ליד קנה המידה המאיר, מעבר בתאי השער החמישים אמה ועמודי התמרים, עלייה אל העזרה הפנימית מול המזבח ומבט־על על כל הר הבית המרובע.',
+      'קמצא ובר קמצא — קרבן בעל מום: הכהנים הבודקים מגלים את המום הנסתר בעגל ששלח הקיסר, התלבטות החכמים ליד לשכת הגזית, היסוסו של רבי זכריה בן אבקולס בצללי בין הערביים ותפילה לאחדות ולאהבת חינם מול הסורג.',
+      'האבן המשונה בלשכת דיר העצים: לשכת העצים הפתוחה בפינה הצפון־מזרחית ובה בודקים הכהנים עצי תאנה ואגוז מתולעים, הגילוי של אבן הריצוף המשונה מחברותיה, האות השקט והמבט אל מטמוניות שלמה המלך מתחת לבית.',
+    ],
+  },
+  {
     version: '1.9.8',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

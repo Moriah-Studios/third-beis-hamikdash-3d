@@ -25,6 +25,7 @@ const ritva = { en: 'Ritva', he: 'ריטב״א' };
 const meiri = { en: 'Meiri', he: 'מאירי' };
 const tiferes = { en: 'Tiferes Yisrael', he: 'תפארת ישראל' };
 const bavli = { en: 'Talmud Bavli', he: 'תלמוד בבלי' };
+const mishnah = { en: 'Mishnah', he: 'משנה' };
 const midrashRabbah = { en: 'Midrash Rabbah', he: 'מדרש רבה' };
 
 function commentary(
@@ -506,6 +507,60 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'הרבי קושר את השמחה הגדולה בשאיבת המים להלכה למשה מסיני שאינה מפורשת בתורה שבכתב. המעמד מדגים כיצד השמחה גדלה כשההתמסרות למצווה נובעת מפנימיותו של האדם המקיים אותה.',
     }),
   ],
+  hillel_pesach_shabbos: [
+    commentary(bavli, { en: 'Pesachim 66a · “B’moado” — Pesach overrides Shabbos', he: 'פסחים ס״ו ע״א · ״במועדו״ — פסח דוחה את השבת' }, {
+      en: 'When the fourteenth of Nissan fell on Shabbos, the Elders of B’nei Beseira forgot whether the Korban Pesach overrides Shabbos. Hillel of Babylonia stepped forward and proved the halachah through three hermeneutic principles — gezeirah shavah (verbal analogy), kal va’chomer (a fortiori reasoning), and hekeish (scriptural comparison) — showing that just as the daily Tamid written with “b’moado” (in its appointed time) overrides Shabbos, so too the Korban Pesach written with “b’moado” overrides Shabbos.',
+      he: 'כשחל ארבעה עשר בניסן להיות בשבת, נעלמה הלכה מבני בתירה אם קרבן פסח דוחה את השבת. עמד הלל הבבלי והוכיח את ההלכה בשלוש מידות — גזירה שווה, קל וחומר והיקש — ולמד שכשם שהתמיד שנאמר בו ״במועדו״ דוחה את השבת, כך אף קרבן הפסח שנאמר בו ״במועדו״ דוחה את השבת.',
+    }),
+    commentary(bavli, { en: 'Pesachim 66a · The primacy of received Mesorah', he: 'פסחים ס״ו ע״א · קדימות המסורה המקובלת' }, {
+      en: 'Remarkably, although Hillel spent the entire day advancing all three logical derivations before the B’nei Beseira, they raised counter-arguments to each proof and did not accept his ruling until he declared: “Thus have I heard directly from my teachers Shemayah and Avtalyon.” The Gemara teaches an enduring pillar of Torah law: brilliant reasoning illuminates the halachah, yet unbroken received tradition (mesorah) from Sinai holds decisive authority.',
+      he: 'אף שישב הלל ודרש לפניהם כל היום כולו בשלוש הראיות הללו, השיבו בני בתירה פירכות על כל אחת מהן ולא קיבלו ממנו עד שאמר להם: ״כך שמעתי מפי שמעיה ואבטליון״. הגמרא מלמדת יסוד נצחי בפסיקת ההלכה: הפלפול והסברה מאירים את הדרך, אך המסורה המקובלת איש מפי איש היא שמכריעה את הדין.',
+    }),
+    commentary(bavli, { en: 'Pesachim 66a · “If they are not prophets, they are children of prophets”', he: 'פסחים ס״ו ע״א · אם אין נביאים הם, בני נביאים הם' }, {
+      en: 'When asked what a person should do if he forgot to bring his slaughtering knife to the Temple before Shabbos, Hillel replied that he had learned this halachah too, yet it had slipped his mind — adding, “Leave it to Israel; if they are not prophets, they are the children of prophets.” The next morning Israel brought their lambs with each knife tucked into the wool or wedged between the horns, and witnessing their living practice immediately reminded Hillel of the exact teaching of Shemayah and Avtalyon.',
+      he: 'כששאלו אותו מה יעשה מי ששכח ולא הביא סכין מערב שבת, השיב הלל ששמע גם הלכה זו אך נשתכחה ממנו, והוסיף: ״הנח להם לישראל — אם אין נביאים הם, בני נביאים הם״. למחרת הביאו ישראל את פסחיהם כשהסכין תחובה בצמרו של הכבש או בין קרניו, ומראה מעשיהם החי הזכיר להלל מיד את ההלכה שלמד משמעיה ואבטליון.',
+    }),
+    commentary({ en: 'Tosefta · Talmud Yerushalmi', he: 'תוספתא · תלמוד ירושלמי' }, { en: 'Tosefta Pesachim 4:13–14 · Yerushalmi Pesachim 6:1 · The humility of B’nei Beseira', he: 'תוספתא פסחים ד׳, י״ג–י״ד · ירושלמי פסחים ו׳, א׳ · ענוותנותם של בני בתירה' }, {
+      en: 'The moment Hillel cited his direct tradition from Shemayah and Avtalyon, the Elders of B’nei Beseira rose without a trace of pride, stepped down from the presidency, and seated Hillel in their place as Nasi of Israel. Chazal immortalize their selfless nobility alongside Hillel’s greatness, counting the B’nei Beseira among the rare righteous leaders who relinquished personal honor solely for the honor of Torah.',
+      he: 'ברגע שהביא הלל את קבלתו משמעיה ואבטליון, עמדו זקני בני בתירה ללא שמץ של גאווה, ויתרו על הנשיאות והושיבו את הלל בראשם לנשיא ישראל. חז״ל הנציחו את גדלות נפשם לצד גדולתו של הלל, ומנו את בני בתירה בין יחידי הסגולה שוויתרו על כבודם האישי אך ורק לכבודה של תורה.',
+    }),
+  ],
+  kamtza_bar_kamtza: [
+    commentary(bavli, { en: 'Gittin 55b–56a · Public humiliation and the hidden blemish', he: 'גיטין נ״ה ע״ב–נ״ו ע״א · הלבנת פנים והמום הנסתר' }, {
+      en: 'The Gemara traces the destruction of Jerusalem to a banquet host who mistakenly invited his enemy Bar Kamtza instead of his friend Kamtza and expelled him in public humiliation while the Sages sat silently. Embittered, Bar Kamtza slandered Israel to Caesar and placed a subtle blemish on the emperor’s peace-offering calf — either on its upper lip or a fine film on the eye (duk she’b’ayin) — an invalidating blemish by Torah law, though unnoticed by Roman eyes.',
+      he: 'הגמרא תולה את חורבן ירושלים בבעל סעודה שזימן בטעות את שונאו בר קמצא במקום אוהבו קמצא, וגירשו בבושת פנים לעיני החכמים שישבו ושתקו. מתוך מרירות הלשין בר קמצא על ישראל לפני הקיסר והטיל מום דק בעגל ששלח הקיסר לקרבן — בניב שפתיים או בדוק שבעין — מום הפוסל לפי דין תורה, אף שבעיני הרומאים אינו נחשב למום.',
+    }),
+    commentary(bavli, { en: 'Gittin 56a · The Sages’ agonizing halachic dilemma', he: 'גיטין נ״ו ע״א · התלבטות החכמים בין שלום מלכות לכבוד המזבח' }, {
+      en: 'Standing beside the Altar, the Sages first considered offering Caesar’s calf for the sake of peace with the Roman government (mishum shalom malchus). Yet Rabbi Zechariah ben Avkulas objected that people would mistakenly conclude blemished animals are permitted upon the Altar; and when they weighed silencing Bar Kamtza so he could not report back to Caesar, he feared people would say one who blemishes a consecrated animal incurs capital punishment.',
+      he: 'בעומדם בעזרה ביקשו החכמים תחילה להקריב את עגל הקיסר משום שלום מלכות. אולם רבי זכריה בן אבקולס חשש שיאמרו הבריות שבעלי מומים קרבים על גבי המזבח; וכששקלו לעצור את בר קמצא כדי שלא ישוב וילשין לפני הקיסר, חשש שיאמרו שהמטיל מום בקודשים חייב מיתה.',
+    }),
+    commentary(bavli, { en: 'Gittin 56a · The sobering lesson of misplaced scrupulousness', he: 'גיטין נ״ו ע״א · ענוותנותו של רבי זכריה בן אבקולס' }, {
+      en: 'Rabbi Yochanan sighed over the fateful hesitation: “Anvasanuso shel Rabbi Zechariah ben Avkulas hechrevah es beiseinu” — his overly cautious restraint destroyed our House, burned our Sanctuary, and exiled us from our land. The Gemara imparts a sobering lesson in leadership: when the survival of an entire nation hangs in the balance, misplaced hesitation in the name of scrupulousness can carry devastating consequences.',
+      he: 'על היסוס גורלי זה נאנח רבי יוחנן ואמר: ״ענוותנותו של רבי זכריה בן אבקולס החריבה את ביתנו ושרפה את היכלנו והגליתנו מארצנו״. הגמרא מעמידה אזהרה נוקבת לדורות: כשגורל האומה כולה מונח על כף המאזניים, הימנעות מהכרעה נחושה מתוך זהירות מופרזת עלולה להמיט אסון כבד.',
+    }),
+    commentary(bavli, { en: 'Yoma 9b · From causeless hatred to causeless love', he: 'יומא ט׳ ע״ב · משנאת חינם לאהבת חינם' }, {
+      en: 'Asking why the Second Beis HaMikdash was destroyed despite Israel’s devoted Torah study, mitzvos, and acts of charity, the Gemara answers plainly: because of sinas chinam — baseless hatred — teaching that causeless discord outweighs the gravest transgressions. The remedy mirrors the root cause: just as baseless division brought down the Second House, unconditional ahavas chinam (causeless love) and honoring every fellow Jew rebuild the Third Beis HaMikdash.',
+      he: 'הגמרא שואלת מפני מה חרב בית שני, והלא היו עוסקים בתורה ובמצוות ובגמילות חסדים, ומשיבה בפשטות: מפני שהייתה בו שנאת חינם — ללמד ששנאת חינם שקולה כנגד העבירות החמורות ביותר. ותיקונה במידה כנגד מידה: כשם שפירוד לבבות החריב את הבית השני, כך אהבת חינם וכבוד הזולת בונים את בית המקדש השלישי.',
+    }),
+  ],
+  dir_haeitzim_aron: [
+    commentary(mishnah, { en: 'Middos 2:5 · Shekalim 6:2 · Inspecting wood in Lishkas Dir HaEitzim', he: 'מידות ב׳, ה׳ · שקלים ו׳, ב׳ · בדיקת העצים בלשכת דיר העצים' }, {
+      en: 'In the northeast corner of Ezras Nashim stood Lishkas Dir HaEitzim, an unroofed forty-by-forty-amah chamber where Kohanim who had physical blemishes (ba’alei mumin) sat faithfully inspecting every log bound for the Altar fire. Any piece of wood found with a wormhole was set aside as unfit for the Altar, ensuring that only pure, flawless wood ascended the Mizbeach — while giving blemished Kohanim an honored, vital share in the daily Sanctuary service.',
+      he: 'בקרן הצפונית מזרחית של עזרת נשים עמדה לשכת דיר העצים — לשכה פתוחה לשמים בת ארבעים על ארבעים אמה, שבה ישבו כהנים בעלי מומים ומתלעים את העצים המיועדים למערכת המזבח. כל עץ שנמצאה בו תולעת נפסל מעל גבי המזבח, וכך עלו למערכה רק עצים שלמים ונקיים, ובעלי המומים נטלו חלק נכבד ויומיומי בעבודת המקדש.',
+    }),
+    commentary(mishnah, { en: 'Shekalim 6:2 · The floor stone that differed from its neighbors', he: 'שקלים ו׳, ב׳ · אבן הרצפה המשונה מחברותיה' }, {
+      en: 'Mishnah Shekalim records that one day a Kohen busy sorting wood in Lishkas Dir HaEitzim noticed a single paving stone in the chamber floor markedly different from all the flagstones beside it. Remembering the sacred tradition handed down from his fathers, he immediately recognized that directly beneath that distinctive stone lay the hidden resting place of the Aron HaBris.',
+      he: 'משנת שקלים מספרת שמעשה בכהן אחד שהיה מתעסק בבדיקת העצים בלשכת דיר העצים, והבחין באבן אחת ברצפת הלשכה שהיא משונה מחברותיה. מיד נזכר במסורת אבותיו והבין כי מתחת לאותה אבן מיוחדת שוכן מקום גניזתו של ארון הברית.',
+    }),
+    commentary(bavli, { en: 'Yoma 53b–54a · Silence guarding the hidden Aron', he: 'יומא נ״ג ע״ב–נ״ד ע״א · דממת היראה השומרת על גניזת הארון' }, {
+      en: 'As the Kohen turned to tell his fellow Kohen what he had discovered, he did not finish his sentence before his soul departed in quiet suddenness — and all who witnessed the awe-filled moment knew with certainty that the Aron HaBris truly lay concealed beneath that very spot. The Gemara preserves this event in solemn reverence, showing that Heaven guarded the secret of the Aron until the time appointed for its return.',
+      he: 'כשפנה הכהן לספר לחברו על מה שראה, לא הספיק לגמור את דבריו עד שיצאה נשמתו בדממה — וידעו הכול בבירור וביראת כבוד ששם אכן גנוז ארון הברית. הגמרא מוסרת מעשה זה בחרדת קודש, ללמד שמן השמים שמרו על סוד מקום הארון עד שיגיע עת התגלותו.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Hilchos Beis HaBechirah 4:1 · Shlomo’s subterranean Matmoniyos', he: 'משנה תורה, הלכות בית הבחירה ד׳, א׳ · המטמוניות העמוקות שבנה שלמה' }, {
+      en: 'Rambam codifies the unbroken tradition behind Dir HaEitzim: knowing through prophecy that the First Temple would one day be destroyed, King Shlomo constructed deep, winding subterranean vaults (matmoniyos) beneath the Sanctuary mount from the very outset. Years later, King Yoshiyahu commanded that the Aron HaBris be concealed in that prepared chamber together with Mateh Aharon (Aharon’s blossoming staff), Tzintzenes HaMan (the jar of Manna), and the flask of Shemen HaMishchah (anointing oil), keeping them safely within the Temple Mount until the redemption.',
+      he: 'הרמב״ם פוסק את המסורת הברורה העומדת מאחורי מעשה דיר העצים: שלמה המלך, שידע ברוח הקודש שסוף הבית להיחרב, בנה מראש מטמוניות עמוקות ועקלקלות מתחת להר הבית כדי לגנוז בהן את הארון. דורות לאחר מכן ציווה יאשיהו המלך לגנוז שם את ארון הברית יחד עם מטה אהרן, צנצנת המן וצלוחית שמן המשחה — והם שמורים בקדושת הר הבית עד ביאת הגואל.',
+    }),
+  ],
   rabbi_akiva_promise: [
     commentary({ en: 'Maharsha', he: 'מהרש״א' }, { en: 'Chiddushei Aggados, Makkos 24b · Yeshayahu 8:2', he: 'חידושי אגדות, מכות כ״ד ע״ב · ישעיהו ח׳, ב׳' }, {
       en: 'Maharsha answers why Zechariah’s promise is certain. Yeshayahu 8:2 joins Uriah and Zechariah as two paired witnesses. Once Uriah’s prophecy of ruin came true, Zechariah’s paired prophecy of rebuilding is confirmed. This is a proof about the future: the redemption will surely come. It leaves one question open. The other Sages also believed Zechariah’s prophecy would be fulfilled, yet they wept, while Rabbi Akiva laughed right then.',
@@ -540,6 +595,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(aruchHaAsid, { en: 'Hilchos Beis HaBechirah, Siman 6–8, 14–15', he: 'הלכות בית הבחירה, סימן ו׳–ח׳, י״ד–ט״ו' }, {
       en: 'Aruch HaShulchan Ha’Asid aligns Yechezkel’s prophetic altar tiers (Cheik HaAretz through the 24×24 Ariel hearth) with the eternal Kedushah of the Sanctuary site awaiting the Shechinah’s return.',
       he: 'ערוך השולחן העתיד משלב את מדרגות המזבח שביחזקאל (מחיק הארץ עד אריאל בן עשרים וארבע) עם הקדושה הנצחית של מקום המקדש המצפה לשוב השכינה.',
+    }),
+  ],
+  yechezkel_measuring_reed: [
+    commentary(rashi, { en: 'Yechezkel 40:3–5 · The measuring reed of six long amos', he: 'יחזקאל מ׳, ג׳–ה׳ · קנה המידה בן שש אמות טופחות' }, {
+      en: 'Rashi explains the measuring reed held by the prophetic guide at the East Gate: it measured six elongated amos, each amah consisting of a standard five-handbreadth amah plus an extra handbreadth — making six tefachim per amah — and served to measure every wall, threshold, and gate of the Third Beis HaMikdash with exact precision. Measuring the surrounding wall as one reed thick and one reed high establishes the geometric scale governing the entire prophetic blueprint.',
+      he: 'רש״י מפרש את קנה המידה שביד המודד בשער המזרחי: אורכו שש אמות גדולות, שכל אמה היא אמה בת חמישה טפחים ועוד טפח — היינו שש אמות בנות שישה טפחים כל אחת — שבהן נמדדו בדיוק נמרץ כל חומה, סף ושער של בית המקדש השלישי. מדידת החומה המקיפה ברוחב קנה אחד ובגובה קנה אחד קובעת את קנה המידה המדויק של כל תבנית הנבואה.',
+    }),
+    commentary({ en: 'Radak & Metzudas David', he: 'רד״ק ומצודת דוד' }, { en: 'Yechezkel 40:6–16 · The 50×25 gatehouses, Ta’im, Eilim, and palm motifs', he: 'יחזקאל מ׳, ו׳–ט״ז · השערים בני חמישים על עשרים וחמש, התאים, האילים והתמרים' }, {
+      en: 'Radak and Metzudas David map the monumental fifty-by-twenty-five-amah gatehouses framing the outer and inner courts of Yechezkel’s Temple. Each gate corridor holds three recessed guard chambers (Ta’im) along either side separated by sturdy piers (Eilim), pierced by splayed windows and adorned with carved palm-tree motifs (timorim) rising along the pilasters to welcome pilgrims into the sacred courts.',
+      he: 'הרד״ק ומצודת דוד מבארים את מבנה השערים האדירים בני חמישים אמה אורך ועשרים וחמש אמה רוחב המקיפים את החצרות של בית יחזקאל. לאורך כל מסדרון שער קבועים שלושה תאים משני צדדיו וביניהם אילים רחבים, ובהם חלונות אטומים ועיטורי תמרים חקוקים על האילים המקבלים את פני הבאים לחצרות הקודש.',
+    }),
+    commentary(rashi, { en: 'Yechezkel 43:10–11 · Contemplating the House awakens longing and teshuvah', he: 'יחזקאל מ״ג, י׳–י״א · ההתבוננות בצורת הבית מעוררת תשובה' }, {
+      en: 'Why did Hashem command Yechezkel to describe every gate, chamber, and dimension of the future Temple to a people still in Babylonian exile? Rashi explains “haged es Beis Yisrael es ha’Bayis v’yikalmu me’avonosaihem”: gazing upon the majesty, harmony, and holiness of the Sanctuary they lost moves Israel to deep remorse, heartfelt teshuvah, and active longing to merit its rebuilding.',
+      he: 'מדוע ציווה ה׳ את יחזקאל לתאר בפני גולי בבל כל שער, לשכה ומידה של הבית העתיד? רש״י מבאר את הפסוק ״הגד את בית ישראל את הבית וייכלמו מעוונותיהם״: ההתבוננות בהדר הבית, בתפארתו ובקדושתו שאבדו להם מעוררת בלב ישראל בושה פנימית, תשובה שלמה וכיסופים עזים לזכות לבניינו.',
+    }),
+    commentary({ en: 'Midrash Tanchuma', he: 'מדרש תנחומא' }, { en: 'Parashas Tzav 14 · Studying the Temple’s design counts as building it', he: 'פרשת צו י״ד · העוסק בצורת הבית כאילו עוסק בבניינו' }, {
+      en: 'When Yechezkel asked Hashem how Israel in exile could measure a Temple they could not yet build, Hashem replied: “Because My children are in exile, shall the building of My House cease? Tell them to study the design of the House in Torah, and in the merit of their learning I will account it before Me as though they were actively building it!” Thus every moment spent exploring Yechezkel’s blueprint becomes an act of building the Third Beis HaMikdash.',
+      he: 'כששאל יחזקאל לפני הקב״ה כיצד ימדדו בני ישראל בגלות בית שאין בידם לבנותו עדיין, השיב לו הקב״ה: ״וכי מפני שבניי נתונים בגולה יהא בניין ביתי בטל? אמור להם שיעסקו בקריאת צורת הבית שבתורה, ובשכר שהם קוראים ולומדים בה מעלה אני עליהם כאילו הם עוסקים בבניינו!״ כך הופך כל לימוד בתבנית יחזקאל להשתתפות ממשית בבניין בית המקדש השלישי.',
     }),
   ],
   asarah_beteves: [
