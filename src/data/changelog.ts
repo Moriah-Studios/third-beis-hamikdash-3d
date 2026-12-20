@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.17.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Live Shittah Visual Compare Mode (3D Translucent Overlay & Exact Measurement Deltas)',
+      he: 'השוואת שיטות חיה בתלת־ממד (שכבה שקופה והבדלי מידות מדויקים)',
+    },
+    en: [
+      'Compare any two commentary presets side by side directly in 3D: open Shittos or Settings and click Compare Shittos to keep Opinion A as the solid stone and gold sanctuary while projecting Opinion B’s architectural differences as a translucent sapphire overlay with crisp edge outlines.',
+      'Instant Swap & Opacity Control: flip Opinion A and Opinion B with a single click to invert which commentary is solid and which is overlaid, and adjust overlay transparency smoothly from 0% to 85%.',
+      'Interactive Difference List across all 42 modelled disputes: inspect exact amos and tefachim differences (such as south vs. east altar ramp, Ezras Nashim, Soreg & Chel, Western Binyan, Devir ceiling height, incense altar dimensions, and amah standard) and click any row to spotlight its 3D overlay in gold and glide the camera straight to the dispute.',
+    ],
+    he: [
+      'השוואה ישירה של כל שתי שיטות פרשנים בתלת־ממד: פתחו את לשונית השיטות או ההגדרות ולחצו על השוואת שיטות כדי להציג שיטה אחת כבניין המוצק ואת ההבדלים האדריכליים של השיטה השנייה כשכבה שקופה כחולה עם קווי מתאר חדים.',
+      'החלפה מיידית ושליטה בשקיפות: החליפו בלחיצה אחת איזו שיטה מוצגת כבניין המוצק ואיזו כשכבה השקופה, וכווננו את עוצמת השקיפות בנוחות.',
+      'רשימת הבדלים אינטראקטיבית לכל 42 המחלוקות המודגמות: צפו בהפרשי האמות והטפחים המדויקים (כגון כבש בדרום מול מזרח, עזרת נשים, סורג וחיל, הבניין המערבי, גובה תקרת קודש הקדשים, מזבח הקטורת ושיעור האמה), ולחצו על כל שורה כדי להאיר אותה בזהב ולטוס ישר אל המקום.',
+    ],
+  },
+  {
     version: '1.16.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

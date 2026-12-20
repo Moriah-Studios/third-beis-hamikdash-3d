@@ -32,6 +32,8 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import { setVolumePlumeQuality } from './materials/volumePlume';
+import type { ShittahCompareOverlay } from './builders/shittahCompareOverlay';
+import type { ShittahCompareBarController } from './ui/shittahCompareBar';
 import type { ShittahController } from './builders/shittahVisuals';
 import type { TempleErasController } from './builders/templeEras';
 import type { HarHabayisLifeController } from './builders/harHabayisLife';
@@ -2296,6 +2298,11 @@ async function boot(): Promise<Temple> {
     labelPage(era, today === 'present_only');
   };
 
+  let compareBar: ShittahCompareBarController | undefined;
+  let compareOverlay: ShittahCompareOverlay | undefined;
+  let compareRequested = false;
+  let comparison: { a: ShittahOptions; b: ShittahOptions; opacity: number } | undefined;
+
   /** A sequence that is open goes on in the new era, at the same stage. */
   const setEra = (next: TempleEraId, fly: boolean): Promise<void> | undefined => {
     const prevEra = era;
@@ -2347,6 +2354,12 @@ async function boot(): Promise<Temple> {
         labelPage(next, today === 'present_only');
       }
       lens?.setEra(era, shittah);
+      const previousComparison = comparison;
+      compareBar?.setEra(era);
+      // Some era changes only update the bar labels, leaving the same presets selected.
+      if (comparison && comparison === previousComparison && compareBar?.isOpen()) {
+        compareOverlay?.setComparison(comparison.a, comparison.b, era, comparison.opacity);
+      }
       presentDay?.setEra(era);
       jerusalemCity?.setEra(era);
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
@@ -3963,6 +3976,7 @@ async function boot(): Promise<Temple> {
   const setLanguage = (next: Lang): void => {
     lang = next;
     palette?.setLang(lang);
+    compareBar?.setLang(lang);
     labelPage(era, today === 'present_only');
     scaleRef?.setLanguage(next);
     cutaway?.setLanguage(next);
@@ -4599,6 +4613,79 @@ async function boot(): Promise<Temple> {
     if (today === 'present_only') setPresentDay('off');
   };
 
+  const currentPreset = () => SHITTAH_PRESETS.find(({ options }) =>
+    SHITTAH_CONTROLS.every(({ key }) => options[key] === shittah[key]));
+  const presetOptions = (id: ShittahPresetId) => SHITTAH_PRESETS.find((preset) => preset.id === id)?.options;
+  const openComparison = async (): Promise<void> => {
+    if (compareRequested || hud.mode === 'cinema') return;
+    compareRequested = true;
+    try {
+      if (!compareBar) {
+        const [{ createShittahCompareOverlay }, { createShittahCompareBar }] = await Promise.all([
+          import('./builders/shittahCompareOverlay'), import('./ui/shittahCompareBar'),
+        ]);
+        if (!compareRequested || compareBar) return;
+        const overlay = compareOverlay = createShittahCompareOverlay();
+        overlay.group.visible = false;
+        temples.add(overlay.group);
+        compareBar = createShittahCompareBar({
+          getLang: () => lang,
+          getEra: () => era,
+          onApplyPresetA(id) {
+            const options = presetOptions(id);
+            if (!options) return;
+            setShittah(options);
+            persistShittah(shittah);
+          },
+          onChangeComparison(presetA, presetB, opacity) {
+            const a = presetOptions(presetA);
+            const b = presetOptions(presetB);
+            if (!a || !b) return;
+            comparison = { a, b, opacity: opacity / 100 };
+            overlay.setComparison(a, b, era, comparison.opacity);
+            overlay.group.visible = true;
+            refresh();
+          },
+          onHighlightKey(key) {
+            overlay.setHighlightKey(key);
+            refresh();
+          },
+          async onFocusCamera(cam) {
+            prepareStudy();
+            openExplore();
+            if (cam.era && cam.era !== era) await setEra(cam.era, false);
+            if (!compareBar?.isOpen() || (cam.era && cam.era !== era)) return;
+            moveCamera(cam);
+            refresh();
+          },
+          onClose() {
+            compareRequested = false;
+            comparison = undefined;
+            overlay.clear();
+            overlay.group.visible = false;
+            document.body.classList.remove('has-compare');
+            refresh();
+          },
+        });
+      }
+      prepareStudy();
+      openExplore();
+      const a = currentPreset()?.id ?? 'rambam_yechezkel';
+      const b = a === 'rambam_yechezkel' || a === 'rambam_rebbe' ? 'rashi_middos' : 'rambam_yechezkel';
+      document.body.classList.add('has-compare');
+      compareBar.open(a, b);
+    } catch (error) {
+      compareRequested = false;
+      document.body.classList.remove('has-compare');
+      compareBar?.dispose();
+      compareBar = undefined;
+      compareOverlay?.group.removeFromParent();
+      compareOverlay?.dispose();
+      compareOverlay = undefined;
+      studyError(error);
+    }
+  };
+
   let kedushahOn = false;
   const syncKedushah = onDemand(
     async () => {
@@ -4937,6 +5024,7 @@ async function boot(): Promise<Temple> {
       hud.sync();
       refresh();
     },
+    openShittahCompare() { void openComparison(); },
     printSheet() { void printSheet().catch(studyError); },
     openPassport() { void openPassport().catch(studyError); },
     openGuidedTour() { void openGuidedTour().catch(studyError); },
@@ -4957,6 +5045,11 @@ async function boot(): Promise<Temple> {
     setShittah(options) {
       setShittah(options);
       persistShittah(shittah);
+      if (compareBar?.isOpen()) {
+        const preset = currentPreset();
+        if (preset) compareBar.syncPresetA(preset.id);
+        else compareBar.close();
+      }
     },
     startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, shareUrl, viewUrl, setMeasure, templeMeters,
     setRenderer(mode) {
@@ -4981,7 +5074,11 @@ async function boot(): Promise<Temple> {
       hud.sync();
     },
     onHudModeChange(mode) {
-      if (mode === 'cinema') palette?.close();
+      if (mode === 'cinema') {
+        palette?.close();
+        compareRequested = false;
+        compareBar?.close();
+      }
       cutaway?.setHudHidden?.(mode === 'hidden');
       if (mode !== 'full') {
         followPersonKey = null;
@@ -5052,6 +5149,11 @@ async function boot(): Promise<Temple> {
   }));
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
+    compareRequested = false;
+    compareBar?.dispose();
+    compareOverlay?.group.removeFromParent();
+    compareOverlay?.dispose();
+    document.body.classList.remove('has-compare');
     paletteDisposed = true;
     palette?.dispose();
     palette = undefined;

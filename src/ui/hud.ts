@@ -31,6 +31,7 @@ import {
   POI_HE,
   SUPPORTED_LANGS,
   UI_STRINGS,
+  t as uiText,
   areHebrewSourcesLoaded,
   baseLang,
   ensureHebrewSources,
@@ -140,6 +141,7 @@ export interface HudActions {
   openGuidedTour(): void;
   openShiur(): void;
   openPassport(): void;
+  openShittahCompare?(): void;
   printSheet(): void;
   setClassroom(on: boolean): void;
   setKedushah(on: boolean): void;
@@ -445,6 +447,7 @@ function template(lang: Lang): string {
     ${realismToggle(lang, 'settings')}
     ${broadWallToggle(lang)}
     <button type="button" class="hud-button" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
+    <button type="button" class="hud-button" data-ref="compareShittos">${escapeHtml(uiText(lang, 'compareShittos'))}</button>
     <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
     <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
     ${group('settingsGroupTools', 'Tools & About', 'כלים ואודות')}
@@ -2311,6 +2314,7 @@ export class TempleHUD {
     study('shiur', this.actions.openShiur);
     study('shiurExtras', this.actions.openShiur);
     study('passport', this.actions.openPassport);
+    study('compareShittos', () => this.actions.openShittahCompare?.());
     study('printSheet', this.actions.printSheet);
     study('classroom', () => this.actions.setClassroom(!this.actions.state.classroom));
     study('kedushah', () => this.actions.setKedushah(!this.actions.state.kedushah));
@@ -2394,7 +2398,10 @@ export class TempleHUD {
       target.scrollBy({ left: dir * Math.max(120, Math.round(target.clientWidth * 0.65)), behavior: 'smooth' });
       return false;
     }
-    if ('scaleRef' in button.dataset) {
+    if (button.dataset.action === 'compareShittos') {
+      this.setDrawer(false);
+      this.actions.openShittahCompare?.();
+    } else if ('scaleRef' in button.dataset) {
       actions.setScaleReference(!actions.state.scaleRef);
     } else if ('existingPlatform' in button.dataset) {
       actions.setExistingPlatform(!actions.state.existingPlatform);
@@ -3157,6 +3164,7 @@ export class TempleHUD {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.isContentEditable || target?.closest?.('input, select, textarea, [contenteditable]')) return;
+    if (target?.closest?.('.cmp-bar')) return;
     // Story Theater, Playthroughs, and Keilim 3D Studio own their own keyboard shortcuts,
     // except Escape when the HUD drawer or More menu is open (they yield via sceneKeysBlocked).
     if (

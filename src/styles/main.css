@@ -6831,3 +6831,149 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
   .cmdp-clear, .cmdp-close { min-width: 44px; }
   .cmdp-input { font-size: 1rem; }
 }
+
+/* Shittah comparison stays alongside the model, below the study drawer. */
+.hud .shittah-compare-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  margin-block: 12px;
+  color: #e6c36a;
+  border-color: var(--hud-hair);
+  background: linear-gradient(105deg, #e6c36a1c, #38bdf80d);
+}
+.hud .shittah-compare-btn:hover { border-color: var(--hud-gold); }
+.cmp-bar[hidden], .cmp-bar [hidden], body:has(.hud[data-mode='cinema']) .cmp-bar {
+  display: none !important;
+}
+.cmp-bar {
+  --cmp-a: #e6c36a;
+  --cmp-b: #38bdf8;
+  position: fixed;
+  z-index: var(--z-overlay-bar);
+  inset-inline-start: var(--hud-edge);
+  bottom: calc(var(--hud-base) + 14px);
+  box-sizing: border-box;
+  width: min(390px, calc(100vw - 2 * var(--hud-edge)));
+  max-height: min(64dvh, 520px, calc(100dvh - var(--hud-base) - 32px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--hud-hair) transparent;
+  scrollbar-width: thin;
+  padding: 14px;
+  border: 1px solid var(--hud-hair);
+  border-radius: 16px;
+  background: linear-gradient(150deg, #1d1914f7, #0c0d10f7);
+  box-shadow: 0 12px 40px #0008;
+  color: var(--hud-ivory);
+  color-scheme: dark;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: start;
+  pointer-events: auto;
+}
+.cmp-bar[dir='rtl'], [dir='rtl'] .cmp-bar { direction: rtl; }
+.cmp-bar :is(button, select) {
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  background: #ffffff08;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cmp-bar select { width: 100%; padding-inline: 6px; text-overflow: ellipsis; }
+.cmp-bar option { background: #171614; }
+.cmp-bar input[type='range'] { min-width: 0; flex: 1; accent-color: var(--cmp-b); cursor: pointer; }
+.cmp-bar :is(button, select):hover { background: #e6c36a10; border-color: var(--hud-hair); }
+.cmp-bar :focus-visible { outline: 2px solid var(--cmp-a); outline-offset: 2px; }
+.cmp-swatch-a, .cmp-swatch-b {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cmp-a);
+}
+.cmp-swatch-b { background: var(--cmp-b); }
+.cmp-bar .cmp-row {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 9px 10px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.cmp-row[aria-pressed='true'], .cmp-row.is-active {
+  color: var(--cmp-a);
+  background: #e6c36a1a;
+  border-color: var(--cmp-a);
+}
+.cmp-bar :is(header, .cmp-head, .cmp-actions, .cmp-opacity, .cmp-label, .cmp-row-head) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cmp-bar :is(h2, h3, .cmp-title) {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--cmp-a);
+}
+.cmp-bar button:has(> svg:only-child) {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  padding: 0;
+}
+.cmp-bar svg { width: 18px; height: 18px; }
+.cmp-bar :is(.cmp-presets, .cmp-pickers) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  margin-block: 12px;
+}
+.cmp-bar label { min-width: 0; }
+.cmp-bar :is(label, .cmp-count, .cmp-empty, .cmp-label) {
+  font-size: 13px;
+  color: var(--hud-dim);
+}
+.cmp-bar :is(.cmp-label, .cmp-count) { margin-block: 4px; }
+.cmp-bar :is(.cmp-opacity, .cmp-count) { padding-block: 6px; }
+.cmp-bar output { font-variant-numeric: tabular-nums; }
+.cmp-bar :is(.cmp-list, .cmp-diffs, .cmp-rows) {
+  display: grid;
+  gap: 6px;
+  padding: 3px;
+  margin: 0;
+  list-style: none;
+}
+.cmp-row :is(.cmp-row-title, strong) { font-weight: 600; }
+.cmp-row :is(.cmp-row-a, .cmp-value-a) { color: var(--cmp-a); }
+.cmp-row :is(.cmp-row-b, .cmp-value-b) { color: var(--cmp-b); }
+.cmp-badge {
+  margin-inline-start: auto;
+  border-radius: 5px;
+  background: #38bdf81a;
+  color: var(--cmp-b);
+  padding: 1px 5px;
+  font-size: 12px;
+}
+@media (max-width: 820px) {
+  .cmp-bar {
+    bottom: calc(var(--hud-base) + env(safe-area-inset-bottom) + 8px);
+    max-height: min(48dvh, 420px);
+    padding: 10px;
+    border-radius: 12px;
+  }
+  .cmp-bar :is(button, select) { min-height: 44px; }
+  .cmp-bar select { font-size: 16px; }
+  .cmp-bar :is(.cmp-presets, .cmp-pickers) { gap: 5px; margin-block: 8px; }
+}

@@ -12760,6 +12760,7 @@ async function main() {
     await checkPass114WaveB(vite);
     await checkPass115WaveC(vite);
     await checkPass116SearchAndNav(vite);
+    await checkPass117ShittahCompare(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
@@ -12949,6 +12950,48 @@ async function checkPass116SearchAndNav(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.16.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.16.0].title.he');
   console.log(`  PASS  Pass #116: ${items.length} searchable entries across 8 categories, niqqud/gershayim matching, 1180px nav declutter & changelog 1.16.0`);
+}
+
+async function checkPass117ShittahCompare(vite) {
+  console.log('\nPass #117: Live Shittah Visual Diff / Compare Mode');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const diffMod = await vite.ssrLoadModule('/src/data/shittahDiff.ts');
+  const overlayMod = await vite.ssrLoadModule('/src/builders/shittahCompareOverlay.ts');
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
+  const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
+  assert.equal(pair1.totalControls, 42, `Expected 42 totalControls, got ${pair1.totalControls}`);
+  assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
+  assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
+  for (const row of [...pair1.rows, ...pair2.rows]) {
+    assertPureHebrewValue(row.labelHe, `shittahDiff.${row.key}.labelHe`);
+    assertPureHebrewValue(row.deltaHe, `shittahDiff.${row.key}.deltaHe`);
+    assertPureHebrewValue(row.optionLabelA.he, `shittahDiff.${row.key}.optionLabelA.he`);
+    assertPureHebrewValue(row.optionLabelB.he, `shittahDiff.${row.key}.optionLabelB.he`);
+  }
+  const overlay = overlayMod.createShittahCompareOverlay();
+  const optA = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe').options;
+  const optB = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'rashi_middos').options;
+  overlay.setComparison(optA, optB, 'bayis_shlishi', 0.4);
+  assert.ok(overlay.group.children.length > 0, 'Compare overlay must build 3D ghost geometry for differing presets');
+  overlay.group.traverse((obj) => {
+    if (obj.isMesh && obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) assert.notEqual(mat.side, 2, 'Compare overlay must never use DoubleSide');
+    }
+  });
+  overlay.setHighlightKey('ezrasNashim');
+  overlay.dispose();
+  assert.equal(overlay.group.children.length, 0, 'Compare overlay dispose() must remove all children');
+  assert.ok(read('src/ui/sourcesView.ts').includes('data-action="compareShittos"'), 'sourcesView.ts missing compareShittos button');
+  assert.ok(read('src/styles/main.css').includes('.cmp-bar'), 'main.css missing .cmp-bar styles');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.17.0');
+  assert.ok(cl, 'changelog.ts missing 1.17.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.17.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.17.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.17.0].title.he');
+  console.log(`  PASS  Pass #117: 42-control diff engine, translucent FrontSide 3D ghost overlay, Compare Bar & changelog 1.17.0`);
 }
 
 main().catch((err) => {

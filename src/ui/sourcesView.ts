@@ -350,6 +350,7 @@ const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceLike): bool
 
 /** Words for the controls that src/data/i18n.ts does not have: [English, Hebrew]. */
 const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
+  compareShittos: ['Compare Two Shittos', 'השוואת שתי שיטות'],
   langEn: ['EN', 'אנגלית'],
   tabPlay: ['Play', 'מסלולים'], tabPlayHint: ['Interactive playthroughs and live 3D Tanach & Gemara stories', 'מסלולי חוויה אינטראקטיביים וצפייה בסיפורי תנ״ך וגמרא בתלת־ממד'],
   playPanelIntro: [
@@ -953,6 +954,12 @@ export const shittosPanel = (lang: Lang): string => {
     <h3>${t(lang, 'shittosTitle')}</h3>
     <p>${t(lang, 'shittosNote')}</p>
   </header>
+  <button type="button" class="hud-button shittah-compare-btn" data-action="compareShittos">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2v20M9 5H3v14h6M15 5h6v14h-6"/><path d="M6 9v6m12-6v6"/>
+    </svg>
+    ${t(lang, 'compareShittos')}
+  </button>
   <h4>${t(lang, 'presets')} <span class="panel-custom" data-ref="shittahCustom" hidden>${t(lang, 'custom')}</span></h4>
   ${PRIMARY_SHITTAH_PRESETS.map((root) => {
     const rootText = localizeShittahPreset(lang, root);
