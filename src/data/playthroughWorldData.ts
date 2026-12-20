@@ -455,7 +455,7 @@ export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMe
   yom_kippur_kohen_gadol: [
     {
       actorKind: 'yk_segan_goats',
-      actorName: { en: 'The Segan & Two Identical Goats', he: 'הסגן ושני השעירים' },
+      actorName: { en: 'Segan & Two Goats', he: 'הסגן ושני השעירים' },
       actionVerb: { en: 'Draw the golden Goralos', he: 'הטל את הגורלות בקלפי' },
       greeting: {
         en: '“My master Kohen Gadol, the wooden Kalpi and both goats stand ready to your right and left.”',
@@ -617,18 +617,21 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       return steps[stepIdx] ?? steps[0]!;
     }
     // Default: Herodian bayis_sheni (Southern Steps -> Chuldah -> Herodian Esplanade -> Azarah -> Exit)
+    // Stage 1 sits on the flat open southern plaza at DG[0] + 5, clear of both Ophel mikva'os (u = -10 ends at
+    // DG[0] - 3.8; u = +18 starts at DG[0] + 14.3) and HULDAH_APPROACH (DG[0] - 22.9 ± 3.1).
+    // Terrain height verified via terrainHeightAt (~ -90.5 to -93.7 amos).
     const steps: StepWorldLayout[] = [
       {
-        spawnAmos: [DG[0] - 8, DG[1] + 64],
-        stationAmos: [DG[0] - 4, DG[1] + 54],
-        autoWalkVia: [[DG[0] - 4, DG[1] + 54]],
+        spawnAmos: [DG[0] + 5, DG[1] + 64],
+        stationAmos: [DG[0] + 5, DG[1] + 50],
+        autoWalkVia: [[DG[0] + 5, DG[1] + 50]],
         interactRadius: 12,
-        storyCamera: { pos: [-112, -48, DG[1] + 72], target: [DG[0] - 4, -42, DG[1] + 54], fov: 58 },
+        storyCamera: { pos: [DG[0] + 5, -86.26, DG[1] + 68], target: [DG[0] + 5, -87.46, DG[1] + 50], fov: 58 },
       },
       {
-        spawnAmos: [DG[0] - 4, DG[1] + 54],
+        spawnAmos: [DG[0] + 5, DG[1] + 50],
         stationAmos: [DG[0], DG[1] + 10],
-        autoWalkVia: [[DG[0], DG[1] + 34], [DG[0], DG[1] + 10]],
+        autoWalkVia: [[DG[0] + 5, DG[1] + 34], [DG[0], DG[1] + 34], [DG[0], DG[1] + 10]],
         interactRadius: 10,
         storyCamera: { pos: [DG[0] - 4, -22, DG[1] + 28], target: [DG[0], -16, DG[1] + 4], fov: 60 },
       },
@@ -748,7 +751,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: [DG[0] + 2, DG[1] + 46],
         autoWalkVia: [[DG[0] + 2, DG[1] + 46]],
         interactRadius: 12,
-        storyCamera: { pos: [DG[0] + 2, -46, DG[1] + 68], target: [DG[0] + 2, -43, DG[1] + 44], fov: 58 },
+        storyCamera: { pos: [DG[0] + 2, -85.41, DG[1] + 63], target: [DG[0] + 2, -87.12, DG[1] + 46], fov: 58 },
       },
       {
         spawnAmos: [DG[0] + 2, DG[1] + 46],
@@ -779,8 +782,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'yom_kippur_kohen_gadol') {
     if (era === 'mishkan' || era === 'shiloh') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [-44, -8], stationAmos: [-50, -10], autoWalkVia: [[-50, -10]], interactRadius: 11, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
-        { spawnAmos: [-50, -10], stationAmos: [-88, 6], autoWalkVia: [[-70, 6], [-88, 6]], interactRadius: 9, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
+        { spawnAmos: [-44, -8], stationAmos: [-50.75, -10], autoWalkVia: [[-50.75, -10]], interactRadius: 11, storyCamera: camAt(-44, -8, -55, -10, 0.04) },
+        { spawnAmos: [-50.75, -10], stationAmos: [-88, 6], autoWalkVia: [[-70, 6], [-88, 6]], interactRadius: 9, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
         { spawnAmos: [-88, 6], stationAmos: [-121, 0], autoWalkVia: [...TENT_TO_INCENSE.slice(0, -1), [-116, 0], [-121, 0]], interactRadius: 7, storyCamera: camAt(-118, 0, -124, 0, 0.04) },
         { spawnAmos: [-121, 0], stationAmos: [-92, 0], autoWalkVia: [[-116, 0], ...TENT_FROM_INCENSE, [-92, 0]], interactRadius: 9, storyCamera: camAt(-84, 4, -99, 0, 0.04) },
       ];
@@ -788,8 +791,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_rishon') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [16, -16], stationAmos: [8, -14], autoWalkVia: [[8, -14]], interactRadius: 12, storyCamera: camAt(18, -12, -10, -8, 0.06) },
-        { spawnAmos: [8, -14], stationAmos: [-44, 6], autoWalkVia: [[-26, -12], [-44, 6]], interactRadius: 10, storyCamera: camAt(-36, 8, -68, 0, 0.06) },
+        { spawnAmos: [16, -16], stationAmos: [7.25, -18], autoWalkVia: [[7.25, -18]], interactRadius: 12, storyCamera: camAt(16, -14, 7.25, -18, 0.06) },
+        { spawnAmos: [7.25, -18], stationAmos: [-44, 6], autoWalkVia: [[-26, -12], [-44, 6]], interactRadius: 10, storyCamera: camAt(-36, 8, -68, 0, 0.06) },
         { spawnAmos: [-44, 6], stationAmos: [-119, 0], autoWalkVia: [[-66, 0], ...aroundIncense(-96, 'inward'), [-104, 0], [-113, 0], [-119, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 0.08) },
         { spawnAmos: [-119, 0], stationAmos: [-50, 4], autoWalkVia: [[-113, 0], [-104, 0], ...aroundIncense(-96, 'outward'), [-70, 0], [-50, 4]], interactRadius: 10, storyCamera: camAt(-42, 6, -68, 0, 0.06) },
       ];
@@ -798,14 +801,15 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
       const steps: StepWorldLayout[] = [
         {
+          // Aligned directly with the yom_kippur sequence (stage 3) sculpted Kalpi table & goats at `lots` [6.25, -22].
           spawnAmos: [16, -16],
-          stationAmos: [8, -18],
-          autoWalkVia: [[8, -18]],
+          stationAmos: [6.25, -22],
+          autoWalkVia: [[6.25, -22]],
           interactRadius: 12,
-          storyCamera: { pos: [15, 16 + PILGRIM_EYE, -10.5], target: [-2, 16 + 3.2, -18], fov: 56 },
+          storyCamera: { pos: [14.5, 16 + PILGRIM_EYE, -14], target: [6.25, 16 + 2.5, -22], fov: 56 },
         },
         {
-          spawnAmos: [8, -18],
+          spawnAmos: [6.25, -22],
           // East of the foot of the full-width Ulam flight (x = -31), so that the Kohen Gadol does not stand on a tread.
           stationAmos: [-30.5, 6],
           autoWalkVia: [[-22, -10], [-30.5, 6]],
@@ -835,8 +839,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [22, -26], stationAmos: [20, -18], autoWalkVia: [[20, -18]], interactRadius: 12, storyCamera: camAt(26, -28, 20, -18, 4) },
-      { spawnAmos: [20, -18], stationAmos: [-26, 6], autoWalkVia: [[-10, -18], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -50, 0, 4) },
+      { spawnAmos: [18.5, -21], stationAmos: [24.3, -26], autoWalkVia: [[24.3, -26]], interactRadius: 12, storyCamera: camAt(18.6, -21.6, 25, -25.9, 4) },
+      { spawnAmos: [24.3, -26], stationAmos: [-26, 6], autoWalkVia: [[-10, -18], [-26, 6]], interactRadius: 10, storyCamera: camAt(-18, 6, -50, 0, 4) },
       { spawnAmos: [-26, 6], stationAmos: [-116, 0], autoWalkVia: [[-44, 0], [-68, 0], ...aroundIncense(-95, 'inward'), [-102, 0], [-109, 0], [-116, 0]], interactRadius: 7, storyCamera: camAt(-113, 0, -124, 0, 13) },
       { spawnAmos: [-116, 0], stationAmos: [-28, 4], autoWalkVia: [[-109, 0], [-102, 0], ...aroundIncense(-95, 'outward'), [-68, 0], [-44, 0], [-28, 4]], interactRadius: 10, storyCamera: camAt(-22, 6, -50, 0, 4) },
     ];
@@ -878,7 +882,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       stationAmos: [DG[0] + 8, DG[1] + 40],
       autoWalkVia: [[DG[0] + 8, DG[1] + 40]],
       interactRadius: 12,
-      storyCamera: { pos: [DG[0] + 20, -48, DG[1] + 58], target: [DG[0] + 8, -44, DG[1] + 40], fov: 58 },
+      storyCamera: { pos: [DG[0] + 10, -84.12, DG[1] + 56], target: [DG[0] + 8, -86.17, DG[1] + 40], fov: 58 },
     },
     {
       spawnAmos: [8, 42],

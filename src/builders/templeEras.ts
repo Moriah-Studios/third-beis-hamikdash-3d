@@ -6963,15 +6963,30 @@ function buildEzra(store: Store): BuiltEra {
     w.addNightFloorGlow(ax, court + 0.06, 0, 23, 36, [0.42, 0.18, 0.045], 13);
     w.addNightFloorGlow(ax + 2, top + 0.06, 4.9, 9.0, 9.0, [0.42, 0.18, 0.045]);
   });
-  // Subtle oil-lamp floor pools inside Ezras Nashim (zero PointLights, batched with the Mizbeach pool).
+  // Softened oil-lamp floor pools inside Ezras Nashim (zero PointLights, batched with the Mizbeach pool),
+  // physically grounded beside modest batched stone-and-bronze oil-lamp stands.
   {
     const nashimGlowY = lv.nashim + 0.10;
-    w.addNightFloorGlow(nz.x1 - 18, nashimGlowY, 0, 18, 18, [0.24, 0.105, 0.028]);
-    w.addNightFloorGlow(nz.x0 + 22, nashimGlowY, 0, 22, 22, [0.26, 0.115, 0.030]);
+    const lampFloor = lv.nashim + 0.04;
+    const addNashimLampStand = (lx: number, lz: number): void => {
+      // Stepped ashlar plinth, slim bronze column, shallow pinched oil bowl & warm emissive flame tip.
+      k.slab(m.ashlar, lx - 0.55, lx + 0.55, lampFloor, lampFloor + 0.55, lz - 0.55, lz + 0.55);
+      k.slab(m.ashlar, lx - 0.42, lx + 0.42, lampFloor + 0.55, lampFloor + 1.05, lz - 0.42, lz + 0.42);
+      k.add(m.bronze, new THREE.CylinderGeometry(0.11, 0.16, 2.2, 8).translate(lx, lampFloor + 2.15, lz), false);
+      k.add(m.bronze, new THREE.CylinderGeometry(0.42, 0.18, 0.24, 10).translate(lx, lampFloor + 3.35, lz), false);
+      k.add(EMBERS, new THREE.ConeGeometry(0.12, 0.34, 8).translate(lx, lampFloor + 3.60, lz), false);
+    };
+    w.addNightFloorGlow(nz.x1 - 18, nashimGlowY, 0, 13, 13, [0.13, 0.056, 0.015]);
+    w.addNightFloorGlow(nz.x0 + 22, nashimGlowY, 0, 15, 15, [0.14, 0.060, 0.016]);
     for (const s of signs) {
-      w.addNightFloorGlow(nz.x0 + 24, nashimGlowY, s * (HALF - 20), 20, 20, [0.20, 0.088, 0.022]);
-      w.addNightFloorGlow(nz.x1 - 24, nashimGlowY, s * (HALF - 20), 20, 20, [0.20, 0.088, 0.022]);
-      w.addNightFloorGlow(mid(nz.x0, nz.x1), nashimGlowY, s * (HALF - 20), 20, 20, [0.18, 0.078, 0.020]);
+      addNashimLampStand(nz.x1 - 18, s * 9.5);
+      addNashimLampStand(nz.x0 + 22, s * 9.5);
+      w.addNightFloorGlow(nz.x0 + 24, nashimGlowY, s * (HALF - 20), 13, 13, [0.10, 0.044, 0.011]);
+      w.addNightFloorGlow(nz.x1 - 24, nashimGlowY, s * (HALF - 20), 13, 13, [0.10, 0.044, 0.011]);
+      w.addNightFloorGlow(mid(nz.x0, nz.x1), nashimGlowY, s * (HALF - 20), 13, 13, [0.095, 0.041, 0.010]);
+      addNashimLampStand(nz.x0 + 24, s * (HALF - 20));
+      addNashimLampStand(nz.x1 - 24, s * (HALF - 20));
+      addNashimLampStand(mid(nz.x0, nz.x1), s * (HALF - 20));
     }
   }
   w.person('wood', [ax + 8, top, 4.4], WEST);

@@ -4624,6 +4624,186 @@ async function checkPass45(_vite) {
   console.log('  PASS  templeEras.ts night floor glow, scene.ts Ezra viaduct/materials, 192x96 terrain & Safari guards verified');
 }
 
+async function checkPass46(vite) {
+  console.log('\nPass #46 Shiur/Keilim/Kedushah Coexistence, HE Quiz/SVG/Escape, 28/28 Mitzvah Badges, Pesach/Southern Steps/YK/Shiloach & Soft Ezra Nashim Glow');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. STARTER_SHIURIM validation + encodeShiurHash/decodeShiurHash round-trip
+  const { STARTER_SHIURIM } = await vite.ssrLoadModule('/src/data/curricula.ts');
+  const { encodeShiurHash, decodeShiurHash, isShiurKeli } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
+  const { TEMPLE_ERA_MAP } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const validSourceIds = new Set(Object.keys(SOURCE_MAP));
+  const starterIds = STARTER_SHIURIM.map((s) => s.id).sort();
+  assert.deepEqual(starterIds, ['keilim_halachah', 'middos_intro', 'three_temples'], 'STARTER_SHIURIM must contain all 3 starter lessons');
+  for (const lesson of STARTER_SHIURIM) {
+    checkAllHeFields(lesson, `STARTER_SHIURIM.${lesson.id}`);
+    assert.ok(lesson.stops.length > 0, `Starter lesson ${lesson.id} must have stops`);
+    for (const [idx, stop] of lesson.stops.entries()) {
+      const tag = `STARTER_SHIURIM.${lesson.id}.stops[${idx}]`;
+      assert.ok(Object.hasOwn(TEMPLE_ERA_MAP, stop.era), `Invalid era ${stop.era} at ${tag}`);
+      if (stop.sourceId !== undefined) {
+        assert.ok(validSourceIds.has(stop.sourceId), `Invalid sourceId ${stop.sourceId} at ${tag}`);
+      }
+      if (stop.keilimId !== undefined) {
+        assert.ok(isShiurKeli(stop.keilimId), `Invalid keilimId ${stop.keilimId} at ${tag}`);
+      }
+      const { pos, target, fov } = stop.cameraAmos;
+      assert.ok(
+        Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite)
+        && Array.isArray(target) && target.length === 3 && target.every(Number.isFinite)
+        && Number.isFinite(fov),
+        `Non-finite cameraAmos at ${tag}`,
+      );
+      if (stop.challenge?.sourceId !== undefined) {
+        assert.ok(validSourceIds.has(stop.challenge.sourceId), `Invalid challenge.sourceId ${stop.challenge.sourceId} at ${tag}`);
+      }
+      if (stop.challenge?.targetSourceIds) {
+        for (const tid of stop.challenge.targetSourceIds) {
+          assert.ok(validSourceIds.has(tid), `Invalid targetSourceId ${tid} at ${tag}`);
+        }
+      }
+    }
+    const hash = encodeShiurHash(lesson);
+    assert.ok(typeof hash === 'string' && hash.length > 0, `encodeShiurHash failed for ${lesson.id}`);
+    const decoded = decodeShiurHash(hash);
+    assert.ok(decoded, `decodeShiurHash returned null for ${lesson.id}`);
+    assert.equal(decoded.title.en, lesson.title.en, `Hash round-trip title.en mismatch for ${lesson.id}`);
+    assert.equal(decoded.title.he, lesson.title.he, `Hash round-trip title.he mismatch for ${lesson.id}`);
+    assert.equal(decoded.stops.length, lesson.stops.length, `Hash round-trip stops.length mismatch for ${lesson.id}`);
+    for (let i = 0; i < lesson.stops.length; i += 1) {
+      assert.equal(decoded.stops[i].era, lesson.stops[i].era, `Hash round-trip era mismatch at ${lesson.id}[${i}]`);
+      assert.equal(decoded.stops[i].sourceId, lesson.stops[i].sourceId, `Hash round-trip sourceId mismatch at ${lesson.id}[${i}]`);
+      assert.equal(decoded.stops[i].keilimId, lesson.stops[i].keilimId, `Hash round-trip keilimId mismatch at ${lesson.id}[${i}]`);
+    }
+  }
+  console.log('  PASS  STARTER_SHIURIM (3 lessons, eras, sourceIds, keilimIds, finite cameras, pure HE, hash round-trip)');
+
+  // 2. 28/28 MITZVAH_BADGE_HE coverage across all 5 playthroughs x 6 eras x ezrasNashim variants
+  const { PLAYTHROUGHS, resolvePlaythroughStep } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const ppSrc = read('src/ui/passportModal.ts');
+  const badgeBlock = ppSrc.match(/const MITZVAH_BADGE_HE: Readonly<Record<string, string>> = \{([\s\S]*?)\n\};/);
+  assert.ok(badgeBlock, 'MITZVAH_BADGE_HE map missing from src/ui/passportModal.ts');
+  const badgeHeMap = new Map();
+  for (const m of badgeBlock[1].matchAll(/^\s*'((?:\\'|[^'])+)'\s*:\s*'((?:\\'|[^'])+)'\s*,?\s*$/gm)) {
+    const en = m[1].replace(/\\'/g, "'");
+    const he = m[2].replace(/\\'/g, "'");
+    assertPureHebrewValue(he, `MITZVAH_BADGE_HE[${en}]`);
+    badgeHeMap.set(en, he);
+  }
+  assert.equal(badgeHeMap.size, 28, `Expected 28 MITZVAH_BADGE_HE entries, found ${badgeHeMap.size}`);
+  const allEras = Object.keys(TEMPLE_ERA_MAP);
+  const emittedBadges = new Set();
+  for (const [ptId, spec] of Object.entries(PLAYTHROUGHS)) {
+    for (const era of allEras) {
+      for (const ezrasNashim of ['omitted', 'included']) {
+        for (const step of spec.steps) {
+          const resolved = resolvePlaythroughStep(ptId, step.id, era, { ezrasNashim });
+          for (const choice of resolved.step.choices) {
+            if (choice.badge) {
+              assertPureHebrewValue(choice.badge.he, `${ptId}/${step.id}/${era}/${ezrasNashim}/${choice.id}.badge.he`);
+              emittedBadges.add(choice.badge.en);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.equal(emittedBadges.size, 28, `Expected 28 unique emitted Mitzvah badges, found ${emittedBadges.size}: ${[...emittedBadges].sort().join(', ')}`);
+  for (const badgeEn of emittedBadges) {
+    assert.ok(badgeHeMap.has(badgeEn), `Missing MITZVAH_BADGE_HE translation for emitted badge "${badgeEn}"`);
+    assertPureHebrewValue(badgeHeMap.get(badgeEn), `MITZVAH_BADGE_HE[${badgeEn}]`);
+  }
+  console.log(`  PASS  28/28 MITZVAH_BADGE_HE coverage across 5 playthroughs x ${allEras.length} eras x 2 ezrasNashim variants (0 Latin in HE)`);
+
+  // 3. shiurStudio.ts: titleEn/titleHe, HE_CHOICE_MARKS, inline svgIcon (no ▾/▴/↑/↓), dir="ltr" cite refs, playerEscape, body.shiur-active
+  const shiurSrc = read('src/ui/shiurStudio.ts');
+  for (const ch of ['▾', '▴', '↑', '↓']) {
+    assert.ok(!shiurSrc.includes(ch), `shiurStudio.ts must not contain raw arrow/chevron literal '${ch}'`);
+  }
+  assert.ok(
+    shiurSrc.includes('titleEn: lesson.title.en,')
+    && shiurSrc.includes('...(lesson.title.he ? { titleHe: lesson.title.he } : {}),')
+    && shiurSrc.includes("const HE_CHOICE_MARKS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו'] as const;")
+    && shiurSrc.includes('function svgIcon(')
+    && shiurSrc.includes("h('span', { dir: 'ltr', class: 'shiur-cite-ref' }, c.ref)")
+    && shiurSrc.includes('function playerEscape(event: KeyboardEvent): void')
+    && shiurSrc.includes("document.body.classList.add('shiur-active');")
+    && shiurSrc.includes("document.body.classList.remove('shiur-active');"),
+    'shiurStudio.ts must pass titleEn/titleHe, use HE_CHOICE_MARKS & svgIcon, wrap cite refs in dir="ltr", implement playerEscape, and toggle body.shiur-active',
+  );
+  console.log('  PASS  shiurStudio.ts bilingual completion, HE choice marks, inline SVGs, LTR cite refs, playerEscape & shiur-active verified');
+
+  // 4. main.css & passportModal.ts / passport.css coexistence and BiDi isolation
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    !mainCss.includes('body.keilim-studio-active :is(.kedushah-panel, .shiur-player)'),
+    'main.css must NOT hide .shiur-player during keilim-studio-active',
+  );
+  assert.ok(
+    mainCss.includes('body.keilim-studio-active .kedushah-panel { display: none !important; }')
+    && mainCss.includes('body.shiur-active .kedushah-panel')
+    && mainCss.includes('body.shiur-active .kedushah-panel :is(p, .kd-legend) { display: none; }'),
+    'main.css must hide only .kedushah-panel in Keilim Studio and compact .kedushah-panel on mobile when body.shiur-active',
+  );
+  const ppCss = read('src/styles/passport.css');
+  assert.ok(
+    ppSrc.includes('<b dir="ltr">') && ppCss.includes('unicode-bidi: isolate;'),
+    'passportModal.ts and passport.css must use <b dir="ltr"> with unicode-bidi: isolate',
+  );
+  console.log('  PASS  main.css Keilim/Shiur coexistence & mobile Kedushah compaction, passportModal/css BiDi isolation verified');
+
+  // 5. playthroughWorldData.ts: Pesach Stage 1 clear of Ophel mikvaos & HULDAH_APPROACH + ground-relative Southern Steps storyCamera Y < -80
+  const { resolveStepLayout } = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const { HERODIAN_AMOS } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
+  const dgX = HERODIAN_AMOS.doubleGate[0];
+  const pesachS1 = resolveStepLayout('oleh_regel_pesach', 0, 'bayis_sheni');
+  const pesachDx = pesachS1.stationAmos[0] - dgX;
+  assert.ok(pesachDx > -3.8 && pesachDx < 14.3, `oleh_regel_pesach Stage 1 must sit on the clear open plaza between mikveh-10 and mikveh+18 (got dx=${pesachDx})`);
+  assert.ok(Math.abs(pesachDx + 22.92) > 4.0, `oleh_regel_pesach Stage 1 must stay clear of HULDAH_APPROACH (got dx=${pesachDx})`);
+  for (const ptId of ['oleh_regel_pesach', 'bikkurim_shavuos', 'sukkos_simchas_beis_hashoevah']) {
+    const layout = resolveStepLayout(ptId, 0, 'bayis_sheni');
+    assert.ok(
+      layout.storyCamera.pos[1] < -80 && layout.storyCamera.target[1] < -80,
+      `${ptId} Stage 1 bayis_sheni storyCamera Y must be ground-relative (< -80), got pos=${layout.storyCamera.pos[1]}, target=${layout.storyCamera.target[1]}`,
+    );
+  }
+  const ptWorldDataSrc = read('src/data/playthroughWorldData.ts');
+  assert.ok(ptWorldDataSrc.includes("actorName: { en: 'Segan & Two Goats', he: 'הסגן ושני השעירים' }"), 'yk_segan_goats title should be concise');
+  console.log('  PASS  playthroughWorldData.ts Pesach clear plaza spawn (DG[0]+5) & 3 Southern Steps storyCamera Y < -80 verified');
+
+  // 6. playthroughWorld.ts: deduplicate yk_segan_goats + shiloach-stone-curb
+  const ptWorldSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(
+    ptWorldSrc.includes('suppressSequenceDuplicate = false')
+    && ptWorldSrc.includes('if (suppressSequenceDuplicate) break;')
+    && ptWorldSrc.includes("&& interact.actorKind === 'yk_segan_goats';")
+    && ptWorldSrc.includes("geo.lathe('shiloach-stone-curb'"),
+    'playthroughWorld.ts must deduplicate yk_segan_goats via suppressSequenceDuplicate and build shiloach-stone-curb',
+  );
+  console.log('  PASS  playthroughWorld.ts yk_segan_goats deduplication & shiloach-stone-curb verified');
+
+  // 7. templeEras.ts: softened buildEzra Ezras Nashim glow (<= 0.14 R), batched addNashimLampStand, 0 new PointLights & Safari guards
+  const erasSrc = read('src/builders/templeEras.ts');
+  const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
+  assert.equal(pointLightAdds, 2, `templeEras.ts must not introduce extra PointLight instances (found ${pointLightAdds})`);
+  const ezraSrc = functionSource(erasSrc, 'buildEzra');
+  assert.ok(ezraSrc.includes('const addNashimLampStand ='), 'buildEzra must define batched addNashimLampStand');
+  const nashimGlowBlock = ezraSrc.match(/const nashimGlowY = lv\.nashim \+ 0\.10;([\s\S]*?)w\.person\('wood'/);
+  assert.ok(nashimGlowBlock, 'Could not locate Ezras Nashim floor glow block in buildEzra');
+  const glowColors = [...nashimGlowBlock[1].matchAll(/w\.addNightFloorGlow\([^\n]*\[([0-9.]+),\s*[0-9.]+,\s*[0-9.]+\]\);/g)];
+  assert.ok(glowColors.length >= 5, `Expected >= 5 Ezras Nashim glow pools in buildEzra, found ${glowColors.length}`);
+  for (const m of glowColors) {
+    const r = Number(m[1]);
+    assert.ok(r <= 0.14, `Ezras Nashim floor glow R channel must be <= 0.14, got ${r}`);
+  }
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  templeEras.ts softened Ezra Nashim glow (R <= 0.14), addNashimLampStand, 0 new PointLights & Safari guards intact');
+}
+
 async function checkPass21(vite) {
   console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
@@ -5769,6 +5949,7 @@ async function main() {
     await checkPass43(vite);
     await checkPass44(vite);
     await checkPass45(vite);
+    await checkPass46(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

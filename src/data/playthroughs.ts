@@ -738,7 +738,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'When the lot "LaHashem" comes up in your right hand, what does the Segan announce?', he: 'כשעולה הגורל ״לה׳״ בימינך, מה אומר הסגן?' },
         lighting: 'tamid_morning',
-        camera: { pos: [14.5, 16 + PILGRIM_EYE, -14], target: [-2, 16 + 3.2, -18], fov: 56 },
+        camera: { pos: [14.5, 16 + PILGRIM_EYE, -14], target: [6.25, 16 + 2.5, -22], fov: 56 },
         sequence: { id: 'yom_kippur', stage: 3 },
         choices: [
           {

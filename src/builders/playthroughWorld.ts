@@ -1078,6 +1078,7 @@ function buildStationActor(
   kind: StationActorKind,
   era: TempleEraId,
   props: ReadonlySet<PlayerPropId>,
+  suppressSequenceDuplicate = false,
 ): THREE.Group {
   const g = new THREE.Group();
   const civ = dressForCivilian(era);
@@ -1229,6 +1230,9 @@ function buildStationActor(
       break;
     }
     case 'yk_segan_goats': {
+      // When the active yom_kippur sequence (stage 3) runs, avodahSequences.ts already renders
+      // the sculpted goats, draped Kalpi table with golden/boxwood lots, and Kohen Gadol / Segan.
+      if (suppressSequenceDuplicate) break;
       const segan = buildCharacter(mats, geo, 'kohen', true);
       g.add(segan.root);
       const kalpi = new THREE.Mesh(geo.box(0.45, 0.65, 0.45), mats.wood);
@@ -1272,9 +1276,27 @@ function buildStationActor(
       kohen.handHold.add(buildGoldenFlask(mats, geo));
       kohen.rightArm.rotation.x = -0.8;
       g.add(kohen.root);
-      const pool = new THREE.Mesh(geo.circle(1.15, 16), mats.water);
+      // Shifted forward clear of the yellow station ring (r = 0.95..1.18 m), framed inside a carved
+      // limestone curb with a stone basin bed so sloped Ophel ground never pokes through the water.
+      const curbGeo = geo.lathe('shiloach-stone-curb', [
+        [0.82, 0.0],
+        [1.00, 0.0],
+        [1.00, 0.16],
+        [0.98, 0.20],
+        [0.85, 0.20],
+        [0.83, 0.16],
+        [0.83, 0.04],
+      ], 24);
+      const curb = new THREE.Mesh(curbGeo, mats.stone);
+      curb.position.set(0, 0, 1.65);
+      g.add(curb);
+      const bed = new THREE.Mesh(geo.circle(0.84, 24), mats.stone);
+      bed.rotation.x = -Math.PI / 2;
+      bed.position.set(0, 0.04, 1.65);
+      g.add(bed);
+      const pool = new THREE.Mesh(geo.circle(0.85, 24), mats.water);
       pool.rotation.x = -Math.PI / 2;
-      pool.position.set(0, 0.04, 1.25);
+      pool.position.set(0, 0.13, 1.65);
       g.add(pool);
       break;
     }
@@ -1654,7 +1676,10 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const root = new THREE.Group();
       root.position.set(posAmos[0] * AMAH, posAmos[1] * AMAH, posAmos[2] * AMAH);
 
-      const actor = buildStationActor(mats, geo, interact.actorKind, state.era, state.props);
+      const suppressSeqProp = state.specId === 'yom_kippur_kohen_gadol'
+        && state.stepIdx === 0
+        && interact.actorKind === 'yk_segan_goats';
+      const actor = buildStationActor(mats, geo, interact.actorKind, state.era, state.props, suppressSeqProp);
       root.add(actor);
 
       const animalHeads: THREE.Object3D[] = [];
