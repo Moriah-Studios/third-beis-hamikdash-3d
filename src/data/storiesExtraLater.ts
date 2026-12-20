@@ -1223,6 +1223,90 @@ export const LATER_EXTRA_STORIES = {
     ],
   },
 
+  hillel_simchas_hashoevah: {
+    id: 'hillel_simchas_hashoevah',
+    title: {
+      en: 'Hillel’s Simchas Beis HaSho’evah: “If I Am Here, All Are Here!”',
+      he: 'הלל הזקן בשמחת בית השואבה — ״אם אני כאן הכל כאן״',
+    },
+    sourceBadge: { en: 'Sukkah 53a · Avos 2:6', he: 'סוכה נ״ג ע״א · אבות ב׳, ו׳' },
+    // Rashi (Sukkah 53a) explains that Hillel speaks in the name of Hashem. Tosafos quote Rashi and also bring the Yerushalmi's reading.
+    scenes: [
+      {
+        id: 'hillel_lamps_glow',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'Every Courtyard in Jerusalem Is Lit', he: '״לא הייתה חצר בירושלים שאינה מאירה״' },
+        narration: {
+          en: 'It is a night of Sukkos in Ezras Nashim. Four golden lampstands, each fifty amos high, burn above the court, and no courtyard in Jerusalem is without their light. Below them, pious men and men of good deeds dance with torches in their hands.',
+          he: 'ליל חג הסוכות בעזרת נשים. ארבע מנורות של זהב, גובה כל אחת חמישים אמה, דולקות מעל העזרה, ״ולא הייתה חצר בירושלים שאינה מאירה מאור בית השואבה״. למטה מרקדים חסידים ואנשי מעשה באבוקות של אור שבידיהם.',
+        },
+        citation: { en: 'Mishnah Sukkah 5:2–4 · Sukkah 51a–b, 52b', he: 'משנה סוכה ה׳, ב׳–ד׳ · סוכה נ״א ע״א–ע״ב, נ״ב ע״ב' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [128, 20, 8], target: [70, 34, 0], fov: 64 },
+          { t: 10, pos: [104, 13, 6], target: [70, 12, 0], fov: 56 },
+        ],
+      },
+      {
+        id: 'hillel_im_ani_kan',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: '“If I Am Here, Everyone Is Here”', he: '״אם אני כאן הכל כאן״' },
+        narration: {
+          en: 'Hillel HaZaken rejoices before the fifteen steps and says: “If I am here, everyone is here; and if I am not here, who is here?” Rashi explains that he speaks in the name of Hashem: as long as the Shechinah rests in this House, its honor endures and everyone comes to it.',
+          he: 'הלל הזקן שמח לפני חמש עשרה המעלות ואומר: ״אם אני כאן הכל כאן, ואם איני כאן מי כאן?״ פירש רש״י שהוא דורש בשמו של הקדוש ברוך הוא: כל זמן שהשכינה שורה בבית הזה כבודו קיים, והכל באים לשם.',
+        },
+        citation: { en: 'Sukkah 53a · Rashi and Tosafos there', he: 'סוכה נ״ג ע״א · רש״י ותוספות שם' },
+        sourceId: 'sheni_nikanor_fifteen_steps',
+        glide: [
+          { t: 0, pos: [74, 13.4, 12.8], target: [56, 8.8, 0], fov: 50 },
+          { t: 10, pos: [71, 12.4, 10.7], target: [56, 8.8, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'hillel_heart_feet',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“There My Feet Carry Me”', he: '״שם רגליי מוליכות אותי״' },
+        narration: {
+          en: 'The torch-bearers stop to listen as Hillel says: “To the place that I love, there my feet carry me.” He goes on in the name of Hashem: “If you come to My House, I will come to your house,” as the Torah says: “In every place where I have My Name mentioned, I will come to you and bless you.”',
+          he: 'נושאי האבוקות עומדים להקשיב, והלל אומר: ״למקום שאני אוהב, שם רגליי מוליכות אותי. אם תבוא אל ביתי, אני אבוא אל ביתך״, שנאמר: ״בכל המקום אשר אזכיר את שמי אבוא אליך וברכתיך״.',
+        },
+        citation: { en: 'Sukkah 53a · Shemos 20:21', he: 'סוכה נ״ג ע״א · שמות כ׳, כ״א' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [80, 13.2, -8.4], target: [62, 8.7, 0], fov: 50 },
+          { t: 10, pos: [73.6, 11, -5.4], target: [62, 8.8, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'hillel_levite_songs',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The Levi’im Sing on the Fifteen Steps', he: 'שירת הלויים על חמש עשרה המעלות' },
+        narration: {
+          en: 'The Levi’im stand on the fifteen steps, which correspond to the fifteen Songs of Ascent in Tehillim. They play harps, lyres, cymbals and instruments without number, and the flute of Beis HaSho’evah sounds with them. “Whoever has not seen the joy of Beis HaSho’evah has never seen joy in his life.”',
+          he: 'הלויים עומדים על חמש עשרה המעלות, כנגד חמש עשרה שיר המעלות שבתהילים, ״בכינורות ובנבלים ובמצלתיים… ובכלי שיר בלא מספר״, ועמם החליל של בית השואבה. ״מי שלא ראה שמחת בית השואבה לא ראה שמחה מימיו״.',
+        },
+        citation: { en: 'Mishnah Sukkah 5:1, 5:4 · Sukkah 51a–b · Middos 2:5', he: 'משנה סוכה ה׳, א׳, ד׳ · סוכה נ״א ע״א–ע״ב · מדות ב׳, ה׳' },
+        sourceId: 'sheni_nikanor_fifteen_steps',
+        glide: [
+          { t: 0, pos: [58, 13.4, 9], target: [38, 11.8, 0], fov: 52 },
+          { t: 11, pos: [84, 20, 5], target: [36, 14, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
   kamtza_bar_kamtza: {
     id: 'kamtza_bar_kamtza',
     title: {

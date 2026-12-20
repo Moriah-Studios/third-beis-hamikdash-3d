@@ -4229,6 +4229,303 @@ function riverHealed(stage: Staging) {
   healingShafts(stage, [320, 362, 404, 438], 0.34);
 }
 
+// ---------------------------------------------------------------------------
+// Hillel HaZaken at Simchas Beis HaShoevah. Sukkah 5:2–4 and 53a, Avos 2:6.
+// Four golden candelabra of fifty amos stand in Ezras Nashim. Their bowls and the
+// torches in the dancers' hands are drawn as instanced flames, with no scene lights.
+// ---------------------------------------------------------------------------
+
+const SHOEVAH_LAMP_AMOS = 50;
+const SHOEVAH_LAMPS: readonly (readonly [number, number])[] = [[68, -22], [68, 22], [108, -22], [108, 22]];
+const SHOEVAH_BOWL_ARMS = [0, 1, 2, 3].map(i => Math.PI / 4 + (i * Math.PI) / 2);
+const SHOEVAH_ARM = 1.7;
+const shoevahDancers = { en: 'Elders and men of deeds dancing with torches', he: 'זקנים ואנשי מעשה מרקדים באבוקות' };
+const shoevahSages = { en: 'Sages with torches', he: 'חכמים נושאי אבוקות' };
+const shoevahDisciples = { en: 'Disciples around Hillel', he: 'תלמידים וחכמים סביב הלל' };
+const shoevahLevites = { en: 'Levi’im on the fifteen steps', he: 'הלויים על חמש עשרה המעלות' };
+
+/** One candelabrum: a stepped foot, a tapering shaft with knops, four arms with golden bowls and four leaning ladders. */
+function shoevahCandelabrum(): THREE.Group {
+  const p = new PropModel();
+  const h = SHOEVAH_LAMP_AMOS * AMAH;
+  p.rod('gold', [0, 0, 0], [0, 0.34, 0], 1.25, 1.15);
+  p.rod('gold', [0, 0.34, 0], [0, 0.78, 0], 0.8, 0.62);
+  p.rod('gold', [0, 0.78, 0], [0, h, 0], 0.34, 0.15);
+  for (let i = 1; i <= 9; i++) {
+    const y = (h * i) / 10;
+    p.oval('gold', [0.4 - i * 0.021, 0.2, 0.4 - i * 0.021], [0, y, 0]);
+  }
+  p.oval('gold', [0.36, 0.3, 0.36], [0, h + 0.16, 0]);
+  for (const a of SHOEVAH_BOWL_ARMS) {
+    const bx = Math.cos(a) * SHOEVAH_ARM;
+    const bz = Math.sin(a) * SHOEVAH_ARM;
+    p.rod('gold', [0, h - 0.1, 0], [bx, h + 0.28, bz], 0.07);
+    p.rod('gold', [bx, h + 0.28, bz], [bx, h + 0.44, bz], 0.2, 0.38);
+    p.oval('gold', [0.52, 0.26, 0.52], [bx, h + 0.46, bz]);
+    // Oil standing in the bowl, and the lip of the wick.
+    p.oval('ochre', [0.4, 0.07, 0.4], [bx, h + 0.66, bz]);
+    // The ladder leans from the pavement against the bowl of its lamp.
+    const foot = new THREE.Vector3(Math.cos(a) * 5.4, 0, Math.sin(a) * 5.4);
+    const head = new THREE.Vector3(bx * 1.12, h + 0.32, bz * 1.12);
+    const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.27);
+    for (const s of SIGNS) {
+      p.rod('cedar', foot.clone().addScaledVector(side, s).toArray() as Vec3, head.clone().addScaledVector(side, s).toArray() as Vec3, 0.032);
+    }
+    for (let k = 1; k < 34; k++) {
+      const c = foot.clone().lerp(head, k / 34);
+      p.rod('cedar', c.clone().sub(side).toArray() as Vec3, c.clone().add(side).toArray() as Vec3, 0.016);
+    }
+  }
+  return p.finish('Golden candelabrum of fifty amos');
+}
+
+/** A wooden torch with a bronze cup. Its flame belongs to `flameField`. The origin is the grip. */
+function shoevahTorch(): THREE.Group {
+  const p = new PropModel();
+  p.rod('cedar', [0, -0.14, 0], [0, 0.40, 0], 0.024, 0.018);
+  p.rod('bronze', [0, 0.38, 0], [0, 0.47, 0], 0.03, 0.058);
+  p.oval('char', [0.05, 0.04, 0.05], [0, 0.49, 0]);
+  return p.finish('Torch');
+}
+
+function goldHarp(): THREE.Group {
+  const p = new PropModel();
+  p.oval('gold', [0.26, 0.135, 0.064], [0, -0.04, 0.02]);
+  for (const s of SIGNS) {
+    p.rod('gold', [s * 0.15, 0, 0.02], [s * 0.25, 0.43, 0.02], 0.027, 0.019);
+    p.oval('relief', [0.052, 0.04, 0.041], [s * 0.25, 0.43, 0.02]);
+  }
+  p.rod('gold', [-0.25, 0.4, 0.02], [0.25, 0.4, 0.02], 0.025);
+  for (let i = -3; i <= 3; i++) p.rod('silver', [i * 0.041, 0, 0.077], [i * 0.055, 0.4, 0.047], 0.0028);
+  return p.finish('Golden harp');
+}
+
+function leviteFlute(): THREE.Group {
+  const p = new PropModel();
+  p.rod('cedar', [0, -0.2, -0.015], [0, 0.4, 0.04], 0.016);
+  for (const y of [0.08, 0.2, 0.32]) p.rod('gold', [0, y, 0.002 + y * 0.09], [0, y + 0.02, 0.004 + y * 0.09], 0.021);
+  return p.finish('Flute');
+}
+
+function cymbalPair(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'Bronze cymbals';
+  for (const s of SIGNS) {
+    const p = new PropModel();
+    p.add('bronze', new THREE.CylinderGeometry(0.15, 0.15, 0.012, 16).rotateZ(Math.PI / 2));
+    p.oval('relief', [0.02, 0.04, 0.04], [s * 0.012, 0, 0]);
+    const disc = p.finish(s < 0 ? 'Left cymbal' : 'Right cymbal');
+    disc.position.set(s * 0.08, 0.06, 0);
+    group.add(disc);
+  }
+  return group;
+}
+
+/** Keep a gripped prop upright in the world whatever the pose of the hand. */
+function holdUpright(stage: Staging, rig: DetailedHumanRig, prop: THREE.Object3D): void {
+  const q = new THREE.Quaternion();
+  stage.grip(prop, rig.handHold);
+  stage.animate(() => {
+    rig.handHold.updateWorldMatrix(true, false);
+    rig.handHold.getWorldQuaternion(q);
+    prop.quaternion.copy(q).invert();
+  });
+}
+
+interface FlameSource {
+  size: number;
+  /** Writes the base of the flame in the local space of `field`. */
+  at(out: THREE.Vector3, field: THREE.Object3D): void;
+}
+
+/** Every flame of a scene in two instanced draws: an amber body and a pale core. Nothing here lights the scene. */
+function flameField(stage: Staging, sources: readonly FlameSource[]): void {
+  const tint = (color: number, opacity: number) => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.FrontSide,
+  });
+  const make = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, sources.length);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    stage.put(mesh, [0, 0, 0]);
+    return mesh;
+  };
+  const body = make('Amber flames', new THREE.ConeGeometry(0.07, 0.3, 7).translate(0, 0.15, 0), tint(0xff8a2a, 0.86));
+  const core = make('Flame cores', new THREE.ConeGeometry(0.04, 0.17, 6).translate(0, 0.085, 0), tint(0xfff0b0, 0.95));
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  const matrix = new THREE.Matrix4();
+  stage.animate(t => {
+    body.updateWorldMatrix(true, false);
+    sources.forEach((source, i) => {
+      source.at(position, body);
+      const lick = 0.88 + 0.16 * Math.sin(9 * t + i * 1.9) + 0.07 * Math.sin(13.7 * t + i * 0.7);
+      scale.set(source.size * (0.92 + 0.1 * Math.cos(7.3 * t + i)), source.size * lick, source.size * (0.92 + 0.1 * Math.sin(8.1 * t + i)));
+      matrix.compose(position, turn, scale);
+      body.setMatrixAt(i, matrix);
+      core.setMatrixAt(i, matrix);
+    });
+    body.instanceMatrix.needsUpdate = true;
+    core.instanceMatrix.needsUpdate = true;
+  });
+}
+
+/** Puts a torch in the right hand and returns its flame. */
+function holdTorch(stage: Staging, rig: DetailedHumanRig, proto: THREE.Group): FlameSource {
+  holdUpright(stage, rig, proto.clone());
+  return {
+    size: 1,
+    at(out, field) {
+      rig.handHold.updateWorldMatrix(true, false);
+      rig.handHold.getWorldPosition(out);
+      out.y += 0.5;
+      field.worldToLocal(out);
+    },
+  };
+}
+
+/** The four candelabra with a halo above each. Returns the flames of the sixteen bowls. */
+function shoevahLamps(stage: Staging): FlameSource[] {
+  const lamp = shoevahCandelabrum();
+  const sources: FlameSource[] = [];
+  for (const [x, z] of SHOEVAH_LAMPS) {
+    stage.put(lamp.clone(), [x, NASHIM_FLOOR, z]);
+    for (const a of SHOEVAH_BOWL_ARMS) {
+      sources.push({
+        size: 3.4,
+        at: out => out.set(x * AMAH + Math.cos(a) * SHOEVAH_ARM, NASHIM_FLOOR * AMAH + SHOEVAH_LAMP_AMOS * AMAH + 0.7, z * AMAH + Math.sin(a) * SHOEVAH_ARM),
+      });
+    }
+    radiance(stage, [x, NASHIM_FLOOR + SHOEVAH_LAMP_AMOS + 1.6, z], 8, 7, 0.5);
+  }
+  return sources;
+}
+
+/** Dancers go round an ellipse while they hold their torches. */
+function torchDancers(stage: Staging, proto: THREE.Group, count: number, [cx, cz]: readonly [number, number], rx: number, rz: number,
+  label: BilingualText, speed = 0.2): FlameSource[] {
+  const sources: FlameSource[] = [];
+  for (let i = 0; i < count; i++) {
+    const start = (i / count) * TAU;
+    const rig = stage.host.place(i % 3 === 1 ? 'tanna_sage' : 'pilgrim_herodian', cx + rx * Math.cos(start), cz + rz * Math.sin(start), cx, cz,
+      i % 2 ? 'cheer' : 'speak_joy', { fixedY: NASHIM_FLOOR, elder: i % 3 !== 2, phase: i * 0.9, label: i === 0 ? label : undefined });
+    sources.push(holdTorch(stage, rig, proto));
+    stage.animate((_, t) => {
+      const a = start + speed * t;
+      rig.root.position.x = (cx + rx * Math.cos(a)) * AMAH;
+      rig.root.position.z = (cz + rz * Math.sin(a)) * AMAH;
+      rig.root.rotation.y = Math.atan2(-rx * Math.sin(a), rz * Math.cos(a));
+    });
+  }
+  return sources;
+}
+
+/** Torch-bearers stand in arcs round `centre` and look at it. */
+function torchArcs(stage: Staging, proto: THREE.Group, centre: readonly [number, number],
+  rows: readonly { radius: number; spread: number; count: number }[], label: BilingualText, sway = true): FlameSource[] {
+  const sources: FlameSource[] = [];
+  let n = 0;
+  for (const { radius, spread, count } of rows) {
+    for (let i = 0; i < count; i++) {
+      const a = THREE.MathUtils.degToRad(count > 1 ? -spread + (2 * spread * i) / (count - 1) : 0);
+      const x = centre[0] + radius * Math.cos(a);
+      const z = centre[1] + radius * Math.sin(a);
+      const rig = stage.host.place(n % 2 ? 'tanna_sage' : 'pilgrim_herodian', x, z, centre[0], centre[1], n % 4 === 3 ? 'speak_joy' : 'idle',
+        { fixedY: NASHIM_FLOOR, elder: n % 3 !== 2, phase: n * 0.7, label: n === 0 ? label : undefined });
+      sources.push(holdTorch(stage, rig, proto));
+      if (sway) {
+        const seed = n;
+        stage.animate(t => { rig.head.rotation.y = 0.18 * Math.sin(0.9 * t + seed); });
+      }
+      n++;
+    }
+  }
+  return sources;
+}
+
+function hillelLampsGlow(stage: Staging): void {
+  const flames = shoevahLamps(stage);
+  const dancers = torchDancers(stage, shoevahTorch(), 14, [71, 0], 15, 13, shoevahDancers);
+  radiance(stage, [71, NASHIM_FLOOR + 1.5, 0], 26, 3.4, 0.16);
+  flameField(stage, [...flames, ...dancers]);
+}
+
+function hillelImAniKan(stage: Staging): void {
+  const flames = shoevahLamps(stage);
+  const sage = elder(stage, [56, NASHIM_FLOOR, 0], [72, 0], hillel, true);
+  stage.animate(t => { sage.head.rotation.y = 0.14 * Math.sin(0.8 * t); });
+  const torches = torchArcs(stage, shoevahTorch(), [56, 0], [
+    { radius: 7.5, spread: 48, count: 5 },
+    { radius: 13, spread: 44, count: 5 },
+  ], shoevahSages);
+  radiance(stage, [56, NASHIM_FLOOR + 1.6, 0], 4.2, 2.8, 0.22);
+  radiance(stage, [64, NASHIM_FLOOR + 1.2, 0], 14, 2.4, 0.14);
+  flameField(stage, [...flames, ...torches]);
+}
+
+function hillelHeartFeet(stage: Staging): void {
+  const flames = shoevahLamps(stage);
+  const sage = elder(stage, [62, NASHIM_FLOOR, 0], [68, 0], hillel, true);
+  stage.animate(t => { sage.head.rotation.y = 0.16 * Math.sin(0.7 * t + 1); });
+  const torches = torchArcs(stage, shoevahTorch(), [62, 0], [
+    { radius: 5, spread: 50, count: 4 },
+    { radius: 9, spread: 60, count: 6 },
+  ], shoevahDisciples);
+  // Warm light runs over the paving towards Sha’ar Nikanor.
+  radiance(stage, [62, NASHIM_FLOOR + 1.6, 0], 4.2, 2.8, 0.2);
+  radiance(stage, [52, NASHIM_FLOOR + 0.6, 0], 18, 1.7, 0.18);
+  radiance(stage, [44, NASHIM_FLOOR + 0.6, 0], 12, 1.5, 0.14);
+  flameField(stage, [...flames, ...torches]);
+}
+
+type LeviteTool = 'harp' | 'flute' | 'cymbals';
+
+function hillelLeviteSongs(stage: Staging): void {
+  const flames = shoevahLamps(stage);
+  const gateX = SHENI.nashim.x0;
+  const tools: readonly LeviteTool[] = ['harp', 'flute', 'cymbals'];
+  const harp = goldHarp();
+  const flute = leviteFlute();
+  const cymbals = cymbalPair();
+  // The fifteen treads are half rings. Tread t rises to nashim + t/2 amos, and its outer rim is at 6 + (15 - t)/2 amos.
+  for (let j = 0; j < 14; j++) {
+    const side = j < 7 ? -1 : 1;
+    const k = j % 7;
+    const tread = 14 - 2 * k;
+    const a = THREE.MathUtils.degToRad(side * (14 + 7 * k));
+    const r = 6 + 0.5 * (15 - tread) - 0.19;
+    const x = gateX + r * Math.cos(a);
+    const z = r * Math.sin(a);
+    const tool = tools[(j + k) % 3]!;
+    const y = SHENI.levels.nashim + tread * 0.5;
+    const player = stage.actor('levi_choir', [x, y, z], [x + 8, z], tool === 'harp' ? 'play_harp' : tool === 'flute' ? 'blow_trumpet' : 'cheer',
+      j === 0 ? shoevahLevites : undefined);
+    if (tool === 'harp') {
+      stage.grip(harp.clone(), leftPalm(player)).rotation.x = 1.33;
+    } else if (tool === 'flute') {
+      stage.grip(flute.clone(), player.handHold).rotation.x = -2.62;
+    } else {
+      const pair = cymbals.clone();
+      holdUpright(stage, player, pair);
+      stage.animate(t => {
+        const clash = 0.5 + 0.5 * Math.sin(6.5 * t + j);
+        pair.children[0]!.position.x = -(0.03 + 0.06 * clash);
+        pair.children[1]!.position.x = 0.03 + 0.06 * clash;
+      });
+    }
+  }
+  const sage = elder(stage, [58, NASHIM_FLOOR, 0], [gateX + 12, 0], hillel, true);
+  stage.animate(t => { sage.head.rotation.y = 0.12 * Math.sin(0.8 * t); });
+  const dancers = torchDancers(stage, shoevahTorch(), 12, [58, 0], 10, 10, shoevahDancers, -0.22);
+  doorGleam(stage, undefined, gateX, NIKANOR_SILL);
+  radiance(stage, [gateX + 12, NASHIM_FLOOR + 3.6, 0], 14, 4.6, 0.2);
+  radiance(stage, [58, NASHIM_FLOOR + 1.5, 0], 22, 3, 0.14);
+  flameField(stage, [...flames, ...dancers]);
+}
+
 const scenes = {
   hillel_shabbos_question: hillelQuestion,
   hillel_three_proofs: hillelProofs,
@@ -4297,6 +4594,10 @@ const scenes = {
   urim_approach: urimApproach,
   urim_question: urimQuestion,
   urim_letters_answer: urimLettersAnswer,
+  hillel_lamps_glow: hillelLampsGlow,
+  hillel_im_ani_kan: hillelImAniKan,
+  hillel_heart_feet: hillelHeartFeet,
+  hillel_levite_songs: hillelLeviteSongs,
 } satisfies Record<string, (stage: Staging) => void>;
 
 export const LATER_EXTRA_SCENE_IDS: ReadonlySet<string> = new Set(Object.keys(scenes));

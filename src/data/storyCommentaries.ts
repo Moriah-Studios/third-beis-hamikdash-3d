@@ -393,6 +393,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'דברי הימים ורש״י מראים כיצד שילב חזקיהו עשייה מעשית נמרצת עם ביטחון גמור. הוא חיזק את חומות ירושלים — ובהן החומה הרחבה — והיטה את מי הגיחון בנקבת השילוח אל תוך העיר, אך את מבטחו השלם תלה אך ורק בה׳ בתפילתו המשותפת עם ישעיהו בבית המקדש.',
     }),
   ],
+  yoshiyahu_sefer_torah: [
+    commentary(rashi, { en: 'Melachim II 22:4–7 · Complete faithfulness of the Temple craftsmen', he: 'מלכים ב׳ כ״ב, ד׳–ז׳ · נאמנותם המוחלטת של עושי מלאכת בדק הבית' }, {
+      en: 'Rashi highlights the extraordinary moral integrity of the overseers and craftsmen entrusted with repairing the First Temple’s masonry and cedar beams under King Yoshiyahu: “However, no accounting was made with them of the silver placed in their hand, because they acted in complete faithfulness (b’emunah hem osim).” Just as in the days of King Yoash (Melachim II 12:16), sacred work for the House of Hashem was carried out with spotless honesty, inspiring complete public trust.',
+      he: 'רש״י מדגיש את היושר המוסרי הנעלה של הממונים ועושי המלאכה שהופקדו על חיזוק בדק הבית הראשון ואבניו בימי יאשיהו המלך: ״אך לא יחושב איתם הכסף הניתן על ידם, כי באמונה הם עושים״. כפי שהיה בימי יואש המלך (מלכים ב׳ י״ב, ט״ז), מלאכת הקודש של בית ה׳ נעשתה בנקיות כפיים גמורה שעוררה אמון מלא בעיני העם כולו.',
+    }),
+    commentary(bavli, { en: 'Yoma 52b · Rashi on Melachim II 22:8 · Moshe’s original Sefer Torah', he: 'יומא נ״ב ע״ב · רש״י על מלכים ב׳ כ״ב, ח׳ · ספר התורה של משה רבנו' }, {
+      en: 'Both the Gemara in Yoma 52b and Rashi on Melachim II 22:8 explain why Chilkiah HaKohen Gadol’s discovery in the Temple shook King Yoshiyahu so deeply: the scroll was the original Sefer Torah written by Moshe Rabbeinu’s own hand (Divrei HaYamim II 34:14), where Yoshiyahu beheld the sobering verse “yolech Hashem oscha v’es malkecha” (“Hashem will lead you and your king whom you set over yourself to a nation you have not known,” Devarim 28:36). Seeing that warning laid open before him moved Yoshiyahu to rend his garments and awaken Judah to heartfelt teshuvah.',
+      he: 'הגמרא ביומא נ״ב ע״ב ורש״י על מלכים ב׳ כ״ב, ח׳ מסבירים מדוע זעזעה מציאת הספר בידי חלקיהו הכהן הגדול את יאשיהו המלך עד עמקי נפשו: היה זה ספר התורה המקורי שכתב משה רבנו בידו (דברי הימים ב׳ ל״ד, י״ד), ובו ראה יאשיהו את הפסוק המרעיד ״יולך ה׳ אותך ואת מלכך אשר תקים עליך אל גוי אשר לא ידעת״ (דברים כ״ח, ל״ו). מראה אזהרה זו הפתוחה לנגד עיניו הניע את יאשיהו לקרוע את בגדיו ולעורר את יהודה לתשובה שלמה.',
+    }),
+    commentary(bavli, { en: 'Megillah 14b · Why Yoshiyahu sent to Chuldah the prophetess', he: 'מגילה י״ד ע״ב · מדוע שלח יאשיהו אל חולדה הנביאה' }, {
+      en: 'The Gemara asks why King Yoshiyahu dispatched his royal delegation to inquire of Chuldah the prophetess rather than Yirmiyahu, who prophesied in that very generation. Chazal answer that Yirmiyahu had gone to summon back the exiled Ten Tribes, and moreover “nashim rachmaniyos hen” — women are more compassionate — so Yoshiyahu hoped Chuldah would plead fervently for mercy on behalf of Jerusalem and the Sanctuary.',
+      he: 'הגמרא שואלת מדוע שלח יאשיהו המלך את משלחת שריו לדרוש את ה׳ מפי חולדה הנביאה ולא מפי ירמיהו הנביא שפעל באותו הדור. חז״ל משיבים שירמיהו הלך להחזיר את עשרת השבטים מגלותם, ועוד ש״נשים רחמניות הן״ — ויאשיהו קיווה שחולדה תבקש רחמים מרובים בעד ירושלים ובעד בית המקדש.',
+    }),
+    commentary({ en: 'Rashi & Radak', he: 'רש״י ורד״ק' }, { en: 'Melachim II 23:1–3 · Renewing the covenant beside the Sanctuary pillar', he: 'מלכים ב׳ כ״ג, א׳–ג׳ · חידוש הברית על העמוד בבית ה׳' }, {
+      en: 'Rashi and Radak recount the solemn national assembly led by King Yoshiyahu in the courtyard of the First Temple: standing at the royal station beside the Sanctuary pillar (“al ha’amud”), he read every word of the newly found Sefer HaBris aloud before elders, Kohanim, prophets, and all Judah — from the greatest elder to the smallest child. Together the king and the entire nation renewed their covenant to walk after Hashem and keep His mitzvos with all their heart and all their soul.',
+      he: 'רש״י והרד״ק מתארים את מעמד ההתכנסות הלאומי המרומם שהוביל יאשיהו המלך בחצר הבית הראשון: בעומדו במקום המלוכה על העמוד שבמקדש קרא בקול את כל דברי ספר הברית שנמצא בפני הזקנים, הכהנים, הנביאים וכל יושבי יהודה — מגדול ועד קטן. יחד חידשו המלך והעם כולו את הברית ללכת אחר ה׳ ולשמור את מצוותיו בכל לבבם ובכל נפשם.',
+    }),
+  ],
   yoshiyahu_aron: [
     commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 4:1', he: 'משנה תורה, הלכות בית הבחירה ד׳, א׳' }, {
       en: 'Rambam records that Shlomo foresaw the destruction and prepared a hiding place deep beneath the House. Yoshiyahu ordered the Aron concealed in that prepared place, together with the sacred objects kept with it.',
@@ -409,6 +427,42 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 21, Beshalach II', he: 'לקוטי שיחות חלק כ״א, בשלח ב׳' }, {
       en: 'The Rebbe explains why Rambam includes Shlomo’s preparations for hiding the Aron in the laws of building the Temple. The hiding place was built into the House from the start, so even in concealment the Aron remained in a place set aside for it within the Temple.\n\nArchaeological context from the IAA and Tel Aviv University excavations at Givati Parking Lot. A clay seal impression reads “Nathan-Melech, servant of the king.” The name recalls the royal official mentioned in Melachim II 23:11 in the account of Yoshiyahu’s reforms.',
       he: 'הרבי מבאר מדוע כלל הרמב״ם בהלכות בניין המקדש את הכנת מקום הגניזה בידי שלמה. מקום הגניזה היה חלק מתכנית הבית מראש, ולכן גם בהסתרו נשאר הארון במקום שיועד לו במקדש.\n\nהקשר ארכאולוגי מחפירות רשות העתיקות ואוניברסיטת תל אביב בחניון גבעתי. על טביעת חותם בטין נכתב ״לנתן מלך עבד המלך״. השם מזכיר את נתן מלך הסריס הנזכר במלכים ב׳ כ״ג, י״א, בתיאור מעשי יאשיהו.',
+    }),
+  ],
+  yirmiyahu_gate_sermon: [
+    commentary({ en: 'Radak & Malbim', he: 'רד״ק ומלבי״ם' }, { en: 'Yirmiyahu 7:4 · Why “Heichal Hashem” was repeated three times', he: 'ירמיהו ז׳, ד׳ · מדוע חזרו שלוש פעמים על ״היכל ה׳״' }, {
+      en: 'Standing at the main gate of the First Temple, Yirmiyahu warned the crowds against repeating the empty slogan “Heichal Hashem, Heichal Hashem, Heichal Hashem hemah!” Radak and Malbim explain the threefold repetition: the people placed false confidence in the physical stones of the three-part Sanctuary (Ulam, Heichal, and Devir) — or in the three annual pilgrimage festivals — while neglecting justice, mercy, and mitzvah, forgetting that holiness endures only through righteous living.',
+      he: 'בעומדו בשער בית ה׳ הזהיר ירמיהו את העולים שלא להישען על הקריאה הריקה ״היכל ה׳, היכל ה׳, היכל ה׳ המה!״ הרד״ק והמלבי״ם מבארים את הכפילות המשולשת: העם בטח ביטחון שווא באבניו הגשמיות של המקדש על שלושת חלקיו (אולם, היכל ודביר) — או בשלוש הרגלים — בעודו מזניח משפט, צדקה ומצוות, ושכח שקדושת המקדש מתקיימת אך ורק מתוך יושר וצדק.',
+    }),
+    commentary(rashi, { en: 'Yirmiyahu 7:12–14 · “Go now to My place which was in Shiloh”', he: 'ירמיהו ז׳, י״ב–י״ד · ״לכו נא אל מקומי אשר בשילה״' }, {
+      en: 'To break through the people’s complacency, Yirmiyahu pointed to the silent ruins of Shiloh, where Hashem had caused His Name to dwell for centuries before Jerusalem. Rashi underscores the unmistakable lesson: Shiloh stood as living historical proof that even a Divinely chosen Sanctuary housing the Aron HaBris cannot shield unrepentant wrongdoing if Israel refuses to amend its deeds.',
+      he: 'כדי לעורר את לב העם משאננותו הפנה ירמיהו את מבטם אל חורבות שילה השוממות, שבהן שיכן ה׳ את שמו דורות רבים קודם ירושלים. רש״י מדגיש את ההוכחה החיה: שילה עמדה כעדות מוחשית לכך שגם משכן נבחר שבו שכן ארון הברית אינו מגן על עוון ללא תשובה כאשר ישראל מסרבים להיטיב את מעשיהם.',
+    }),
+    commentary(radak, { en: 'Yirmiyahu 26:8–15 · Fearless prophetic integrity inside the courtyard', he: 'ירמיהו כ״ו, ח׳–ט״ו · יושר נבואי ללא מורא בחצר בית ה׳' }, {
+      en: 'When angry officials and false prophets seized Yirmiyahu inside the Temple courtyard and threatened him with death for warning that the House could become like Shiloh, he neither retreated nor compromised his message. Radak highlights his calm, fearless prophetic integrity: declaring quietly “I am in your hands — do to me as seems good and right in your eyes,” Yirmiyahu nevertheless warned them solemnly not to bring innocent blood upon themselves and the city, for Hashem had truly sent him.',
+      he: 'כאשר תפסו שרים ונביאי שקר בזעם את ירמיהו בתוך חצר המקדש ואיימו עליו במוות על שהתריע כי הבית עלול להיות כשילה, לא נסוג הנביא ולא התפשר על אמת נבואתו. הרד״ק מאיר את עמידתו השלווה והאיתנה: תוך שהוא אומר בנחת ״הנני בידכם, עשו לי כטוב וכישר בעיניכם״, הוא מזהיר אותם באומץ שלא להביא דם נקי על עצמם ועל העיר, כי באמת שלחו ה׳.',
+    }),
+    commentary(rashi, { en: 'Yirmiyahu 26:17–24 · Chizkiyahu’s precedent and Achikam ben Shaphan', he: 'ירמיהו כ״ו, י״ז–כ״ד · תקדים חזקיהו המלך והגנת אחיקם בן שפן' }, {
+      en: 'At the critical moment of Yirmiyahu’s trial inside the gatehouse, elders of the land rose and recalled how Michah HaMorashti had delivered a similarly harsh warning (“Zion shall be plowed like a field,” Michah 3:12) in the days of King Chizkiyahu. Rashi notes their decisive moral precedent: Chizkiyahu did not silence or harm Michah, but feared Hashem and responded with sincere teshuvah that averted the decree — and alongside those elders, Achikam ben Shaphan stood protectively beside Yirmiyahu to guard his life.',
+      he: 'ברגע המכריע של משפט ירמיהו בשער הבית קמו מזקני הארץ והזכירו כיצד השמיע מיכה המורשתי אזהרה חריפה דומה (״ציון שדה תיחרש״, מיכה ג׳, י״ב) בימי חזקיהו המלך. רש״י מציין את תקדימם המוסרי המכריע: חזקיהו לא השתיק את מיכה ולא פגע בו, אלא ירא את ה׳ והשיב בתשובה שלמה שביטלה את הגזירה — ולצד הזקנים עמד אחיקם בן שפן להגנת ירמיהו ושמר על נפשו.',
+    }),
+  ],
+  yechezkel_shechinah_ten_stages: [
+    commentary(bavli, { en: 'Rosh Hashanah 31a · The ten gradual journeys of the Shechinah', he: 'ראש השנה ל״א ע״א · עשר המסעות ההדרגתיים של השכינה' }, {
+      en: 'Rabbi Yochanan traces through Scripture the exact ten gradual journeys by which the Shechinah withdrew from Jerusalem before the destruction: from the Kapores to one Keruv, from the first Keruv to the second Keruv, from the Keruv to the Heichal threshold, from the threshold to the courtyard, from the courtyard to the Altar, from the Altar to the roof, from the roof to the wall, from the wall to the city, from the city to Har HaZeisim, and from Har HaZeisim to the desert — matching the ten exiles of the Sanhedrin.',
+      he: 'רבי יוחנן מונה מן המקראות את עשר המסעות המדויקים שבהם נסתלקה השכינה בהדרגה מירושלים קודם החורבן: מכפורת לכרוב, מכרוב לכרוב, מכרוב למפתן הבית, ממפתן לחצר, מחצר למזבח, ממזבח לגג, מגג לחומה, מחומה לעיר, מעיר להר הזיתים ומהר הזיתים למדבר — כנגד עשר הגלויות של הסנהדרין.',
+    }),
+    commentary(midrashRabbah, { en: 'Eichah Rabbah, Pesichta 25 · Three and a half years on Har HaZeisim', he: 'איכה רבה, פתיחתא כ״ה · שלוש שנים ומחצה על הר הזיתים' }, {
+      en: 'Eichah Rabbah reveals Hashem’s boundless reluctance to part from His children: upon reaching Har HaZeisim overlooking the Temple Mount, the Shechinah lingered there for three and a half years, calling out three times every single day: “Shuvu banim shovavim!” (“Return, wayward children!”). Only after waiting patiently through those years of tender pleading did the visible Presence finally ascend.',
+      he: 'איכה רבה מגלה את צער הפרידה העמוק של הקב״ה מבניו: בהגיעה אל הר הזיתים המשקיף על הר הבית, התעכבה השכינה במקום שלוש שנים ומחצה והייתה קוראת ומכריזה ברחמים: ״שובו בנים שובבים!״ רק לאחר המתנה ארוכה של קריאות רחמים נסתלק הכבוד הגלוי ועלה למקומו.',
+    }),
+    commentary({ en: 'Rashi & Radak', he: 'רש״י ורד״ק' }, { en: 'Yechezkel 10:4, 18–19 · Pausing deliberately at every threshold', he: 'יחזקאל י׳, ד׳, י״ח–י״ט · העמידה המכוונת על כל מפתן ומפתן' }, {
+      en: 'Even while sitting in Babylonian exile by the river Kevar, Yechezkel beheld the radiant Kavod rising from above the Keruvim, pausing at the Heichal threshold, and hovering again at the entrance of the Eastern Gate. Rashi and Radak explain why the Divine Glory moved so slowly and deliberately from station to station: every lingering pause was an open, merciful invitation hoping Israel would take heart and return in teshuvah.',
+      he: 'אף בשבתו בגלות בבל על נהר כבר זכה יחזקאל לחזות בכבוד ה׳ מתעלה מעל הכרובים, עומד על מפתן ההיכל ומתעכב שוב בפתח השער הקדמוני. רש״י והרד״ק מבארים מדוע נע הכבוד באיטיות ובתחנות מדודות כל כך: כל עמידה והשתהות היו הזמנה פתוחה ורחומה לתשובה, בתקווה שישראל יתעוררו וישובו אל ה׳.',
+    }),
+    commentary(bavli, { en: 'Megillah 29a · “Wherever Israel was exiled, the Shechinah went with them”', he: 'מגילה כ״ט ע״א · ״בכל מקום שגלו ישראל שכינה עמהם״' }, {
+      en: 'Alongside the ten stages of withdrawal, the Gemara in Megillah 29a proclaims Israel’s enduring consolation: “B’chol makom she’galu Yisrael, Shechinah imahem” — in every place where Israel was exiled, the Shechinah accompanied them. Though the visible Glory departed the Temple Mount, Hashem’s Presence never forsook His people, dwelling beside them in every exile while awaiting the joyous return to Zion.',
+      he: 'לצד עשר המסעות של הסתלקות השכינה משמיעה הגמרא במגילה כ״ט ע״א את נחמת הדורות של ישראל: ״בכל מקום שגלו ישראל שכינה עמהם״. אף שהכבוד הגלוי נסתלק מהר הבית, לא עזבה השכינה את בני ישראל מעולם, אלא ליוותה אותם בכל גלות וגלות כשהיא מצפה יחד עמהם לשיבה בשמחה אל ציון.',
     }),
   ],
   jerusalem_expansion: [
@@ -631,6 +685,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 38, Nasso I', he: 'לקוטי שיחות חלק ל״ח, נשא א׳' }, {
       en: 'The Rebbe links the extraordinary joy of the water drawing to a rite handed down to Moshe at Sinai whose command is implicit in the Written Torah. He uses the celebration to show how joy can grow when devotion comes from within the person performing the mitzvah.',
       he: 'הרבי קושר את השמחה הגדולה בשאיבת המים להלכה למשה מסיני שאינה מפורשת בתורה שבכתב. המעמד מדגים כיצד השמחה גדלה כשההתמסרות למצווה נובעת מפנימיותו של האדם המקיים אותה.',
+    }),
+  ],
+  hillel_simchas_hashoevah: [
+    commentary({ en: 'Mishnah · Talmud Bavli', he: 'משנה · תלמוד בבלי' }, { en: 'Mishnah Sukkah 5:2–4 · Sukkah 51b · Four golden candelabra and flaming torches', he: 'משנה סוכה ה׳, ב׳–ד׳ · סוכה נ״א ע״ב · ארבע מנורות הזהב ואבוקות האור' }, {
+      en: 'Mishnah Sukkah and the Gemara on 51b describe the radiant nighttime illumination of Simchas Beis HaSho’evah in Ezras Nashim: four towering fifty-amah golden candelabra crowned with golden oil bowls lit up every courtyard in Jerusalem throughout the nights of Sukkos. Beneath their blaze, pious sages and men of exemplary deeds (chasidim v’anshei ma’aseh) danced with flaming torches before the fifteen semicircular steps while the Levi’im filled the night with song and instruments.',
+      he: 'משנת סוכה והגמרא בדף נ״א ע״ב מתארות את ההארה הלילית המופלאה של שמחת בית השואבה בעזרת נשים: ארבע מנורות זהב אדירות בגובה חמישים אמה שבראשיהן ספלי זהב מלאי שמן האירו את כל חצרות ירושלים בלילות חג הסוכות. לאורן רקדו חסידים ואנשי מעשה באבוקות של אור לפני חמש עשרה המעלות החצי־עגולות, בעוד הלויים ממלאים את הלילה בשירה ובכלי נגינה.',
+    }),
+    commentary(bavli, { en: 'Sukkah 53a · Tosafos · “Im ani kan, hakol kan”', he: 'סוכה נ״ג ע״א · תוספות · ״אם אני כאן הכל כאן״' }, {
+      en: 'Amid the overflowing joy of Simchas Beis HaSho’evah, Hillel HaZaken declared: “Im ani kan, hakol kan; v’im eini kan, mi kan?” (“If I am here, everyone is here; and if I am not here, who is here?”). As Tosafos and Rashi explain, Hillel spoke with complete humility in the voice of Hashem Himself: wherever the Shechinah dwells in the Sanctuary, all blessing and people gather; and where the Shechinah is absent, what remains? Tosafos further notes from the Yerushalmi that Hillel also voiced the singular preciousness of Israel’s praise before Heaven.',
+      he: 'בלב שמחת בית השואבה הכריז הלל הזקן: ״אם אני כאן הכל כאן, ואם איני כאן מי כאן?״ התוספות ורש״י מסבירים כי הלל העניו דיבר בלשון הקב״ה כביכול: כל מקום שהשכינה שורה בו מתאספים אליו כל הברכה והעם, ובמקום שאין השכינה שורה בו — מה נשאר? עוד מציינים התוספות מן הירושלמי שהלל ביטא גם את חיבת קילוסם המיוחד של ישראל לפני המקום.',
+    }),
+    commentary(bavli, { en: 'Sukkah 53a · “To the place that I love, there my feet carry me”', he: 'סוכה נ״ג ע״א · ״למקום שאני אוהב שם רגליי מוליכות אותי״' }, {
+      en: 'Hillel followed with his joyous teaching on love of the Beis HaMikdash: “L’makom she’ani ohev, sham raglai molichos osi” — love of the Sanctuary draws a person’s footsteps there naturally. He then voiced Hashem’s reciprocal promise: “If you come to My House, I will come to your house; and if you do not come to My House, I will not come to your house — as it is written, ‘In every place where I cause My Name to be remembered, I will come to you and bless you’ (Shemos 20:21).”',
+      he: 'מיד השמיע הלל את דברו מלא השמחה על אהבת בית המקדש: ״למקום שאני אוהב שם רגליי מוליכות אותי״ — אהבת המקדש מושכת את צעדי האדם מאליהם אל חצרותיו. ואז הביא את הבטחת הקב״ה במידה כנגד מידה: ״אם תבוא אל ביתי אני אבוא אל ביתך, ואם לא תבוא אל ביתי לא אבוא אל ביתך — שנאמר: בכל המקום אשר אזכיר את שמי אבוא אליך וברכתיך״ (שמות כ׳, כ״א).',
+    }),
+    commentary({ en: 'Mishnah · Talmud Bavli', he: 'משנה · תלמוד בבלי' }, { en: 'Mishnah Avos 2:6 · Sukkah 53a · Uniting exultant joy with middah k’neged middah', he: 'משנה אבות ב׳, ו׳ · סוכה נ״ג ע״א · חיבור השמחה העילאית עם מידה כנגד מידה' }, {
+      en: 'In the very same passage of Sukkah 53a, Chazal pair Hillel’s jubilant songs in the Sanctuary with his solemn reflection preserved in Mishnah Avos 2:6 — seeing a skull floating on the water and contemplating middah k’neged middah (measure for measure). By placing exultant festival joy alongside humble moral awareness, the Sages teach that authentic Temple rejoicing never drifts into levity, but elevates the heart in awe and responsibility before Hashem.',
+      he: 'באותה סוגיה ממש בסוכה נ״ג ע״א מצמידים חז״ל את שירי השמחה המרוממים של הלל במקדש אל דבריו המרצינים שבמשנת אבות ב׳, ו׳ — כשראה גולגולת שצפה על פני המים והתבונן בהנהגת מידה כנגד מידה. בסמיכות זו בין שמחת חג עילאית לתודעה מוסרית ענווה מלמדים חכמים ששמחת המקדש האמיתית אינה גולשת לקלות ראש, אלא מרוממת את הלב ביראת שמים ובאחריות.',
     }),
   ],
   hillel_pesach_shabbos: [

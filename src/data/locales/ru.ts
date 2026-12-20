@@ -802,6 +802,10 @@ export const LOCALE_RU = {
     zechariah_azarah: 'Зехария бен Йеояда в Азаре',
     uziyahu_ketores: 'Кеторет Узияу и цараат в Эйхале',
     chizkiyahu_great_pesach: 'Великий Песах Хизкияу и очищение Храма',
+    yoshiyahu_sefer_torah: 'Йошияу и Сефер Тора, найденный в Храме',
+    yirmiyahu_gate_sermon: 'Речь Йирмеяу у ворот Храма («Эйхаль Ашем!»)',
+    yechezkel_shechinah_ten_stages: 'Видение Йехезкеля: Шхина удаляется в десять этапов',
+    hillel_simchas_hashoevah: 'Гилель на Симхат Бейт а-Шоэва: «Если Я здесь — все здесь!»',
   },
 
   festivals: {

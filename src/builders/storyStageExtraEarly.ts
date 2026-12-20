@@ -803,11 +803,14 @@ function torch(s: Stage, x: number, y: number, z: number) {
   });
 }
 
-function buildScroll(s: Stage) {
+function buildScroll(s: Stage, turned = false) {
   const p = new Parts();
   const parchment = s.surface(0xf4deb1);
   for (const x of [0, 0.32]) {
     p.add(s.m.wood, new THREE.CylinderGeometry(0.022, 0.022, 0.62, 10), x, 0.2);
+    if (turned) for (const y of [-0.11, 0.51]) {
+      p.turn(s.m.gold, [[0, -0.03], [0.031, -0.022], [0.038, 0], [0.031, 0.022], [0, 0.03]], x, y);
+    }
     p.add(parchment, new THREE.CylinderGeometry(0.055, 0.055, 0.39, 14), x, 0.2);
     for (const y of [-0.015, 0.415]) p.add(s.m.gold, new THREE.CylinderGeometry(0.074, 0.074, 0.025, 14), x, y);
   }
@@ -2369,7 +2372,242 @@ function greatPesach(s: Stage, id: string) {
   sunbeams(s, [-38, court, 0], 14);
 }
 
+// II Melachim 22–23. Workmen receive the silver beside the dressed stones.
+function yoshiyahuRepairs(s: Stage) {
+  const { wood, bronze, silver } = s.m;
+  const chest = new Parts();
+  chest.box(wood, [0.92, 0.62, 0.56], [0, 0.34, 0]);
+  for (const side of sides) {
+    chest.box(wood, [0.98, 0.07, 0.28], [0, 0.685, side * 0.16]);
+    chest.box(wood, [0.36, 0.07, 0.04], [side * 0.31, 0.685, 0]);
+    chest.box(bronze, [0.072, 0.73, 0.61], [side * 0.34, 0.365, 0]);
+    chest.box(bronze, [0.95, 0.054, 0.58], [0, 0.34 + side * 0.27, 0]);
+    for (let i = 0; i < 5; i++) chest.add(bronze, new THREE.SphereGeometry(0.017, 8, 6), side * 0.34, 0.09 + i * 0.14, 0.305);
+  }
+  chest.box(bronze, [0.09, 0.19, 0.03], [0, 0.61, 0.31]);
+  s.put(chest.finish(s, 'Bronze-bound cedar donation chest'), -30, court, -12);
+
+  const yard = new Parts(), stone = s.surface(0xe5d3ae);
+  for (const side of sides) {
+    for (const leg of sides) yard.add(wood, new THREE.BoxGeometry(0.11, 1.55, 0.1).rotateX(leg * 0.28),
+      side * 1.28, 0.75, -0.52 - leg * 0.21);
+    yard.box(wood, [0.14, 0.1, 0.92], [side * 1.28, 0.54, -0.52]);
+    for (let row = 0; row < 3; row++) for (const offset of sides) {
+      yard.box(stone, [0.78, 0.29, 0.58], [side * 2.54 + offset * 0.4, 0.145 + row * 0.29, 0.5]);
+    }
+  }
+  for (let i = 0; i < 3; i++) yard.box(wood, [3.6, 0.085, 0.22], [0, 1.53, -0.75 + i * 0.23]);
+  s.put(yard.finish(s, 'Trestle scaffold and dressed limestone'), -30, court, -16);
+  for (const side of sides) {
+    const priest = s.actor('kohen_white', -30 + side * 1.65, court, -12, -30 + side * 4, -12);
+    const receiver = civilian(s, 'civilian_rishon', [-30 + side * 4, court, -12], -30, -12);
+    const coins = new Parts();
+    for (let i = 0; i < 4; i++) coins.add(silver, new THREE.CylinderGeometry(0.036, 0.036, 0.008, 16), 0, 0.04 + i * 0.009);
+    const payment = coins.finish(s, 'Silver for the workmen');
+    const giver = s.hold(priest, payment), palm = s.hold(receiver, new THREE.Group(), 'left');
+    s.frames.push((t, time) => {
+      const reach = smoothstep(time, 0, 2);
+      priest.rightArm.rotation.x = receiver.leftArm.rotation.x = -0.44 - reach * 0.55;
+      priest.rightForearm.rotation.x = receiver.leftForearm.rotation.x = -0.72;
+      palm.getWorldPosition(payment.position);
+      giver.worldToLocal(payment.position).multiplyScalar(smoothstep(time, 2, 3));
+      receiver.head.rotation.x = 0.24 + 0.04 * sin(t);
+    });
+
+    const mason = civilian(s, 'civilian_rishon', [-30 + side * 5.3, court, -16.25], -30 + side * 5.3, -14);
+    const tool = new Parts();
+    if (side < 0) {
+      tool.box(wood, [0.86, 0.035, 0.05], [0.14, 0, 0]);
+      for (let i = 0; i < 12; i++) tool.box(bronze, [0.009, 0.004, 0.04], [i * 0.07 - 0.25, 0.018, 0]);
+    } else {
+      tool.box(wood, [0.035, 0.035, 0.34], [0, 0, 0.09]);
+      tool.box(bronze, [0.075, 0.15, 0.075], [0, 0, 0.24]);
+    }
+    s.hold(mason, tool.finish(s, side < 0 ? 'Graduated rule' : 'Dressing hammer'));
+    s.frames.push(t => {
+      mason.head.rotation.x = 0.38;
+      mason.rightArm.rotation.x = -0.28;
+      mason.rightForearm.rotation.x = side < 0 ? -0.58 + 0.06 * sin(t) : -0.98 - 0.56 * sin(4 * t);
+    });
+  }
+}
+
+function yoshiyahuTorah(s: Stage, id: string) {
+  const king = label('King Yoshiyahu', 'יאשיהו המלך'), scribe = label('Shaphan the Scribe', 'שפן הסופר');
+  const scroll = buildScroll(s, true);
+  if (id === 'yoshiyahu_covenant_pillar') {
+    s.actor('king_shlomo', -48, court, 6, -32, 6, 'speak_joy', king);
+    const p = new Parts();
+    p.turn(s.m.wood, [[0, 0], [0.31, 0], [0.29, 0.08], [0.12, 0.17], [0.075, 0.82], [0.23, 0.97], [0, 0.97]]);
+    p.box(s.m.wood, [0.73, 0.07, 0.78], [0, 1, 0]);
+    const stand = s.put(p.finish(s, 'Covenant reading stand'), -46.5, court, 6, -east);
+    scroll.rotation.x = -east;
+    scroll.position.set(-0.16, 1.11, 0.2);
+    stand.add(scroll);
+    for (let i = 0; i < 22; i++) {
+      const x = -42 + 4 * Math.floor(i / 6), z = -6 + 4 * (i % 6);
+      if (i < 6) s.actor('kohen_white', x, court, z, -48, 6, 'pray_arms_up');
+      else {
+        const listener = civilian(s, 'civilian_rishon', [x, court, z], -48, 6, 'pray_arms_up');
+        if (i < 10) s.elder(listener, 'pilgrim_biblical');
+      }
+    }
+    sunbeams(s, [-46.5, court, 6], 12);
+    return;
+  }
+  const found = id === 'yoshiyahu_scroll_found';
+  const shaphan = civilian(s, 'civilian_rishon', found ? [-44, court, -6] : [-39, court, 0],
+    found ? -48 : -35, found ? -6 : 0, found ? 'idle' : 'speak_joy', scribe);
+  const bearer = found ? s.actor('kohen_gadol_zahav', -48, court, -6, -44, -6, 'idle',
+    label('Chilkiah HaKohen Gadol', 'חלקיהו הכהן הגדול')) : shaphan;
+  scroll.position.x = -0.02; // Centre the 32 cm roller span across the 28 cm grip.
+  scroll.rotation.x = found ? 0 : 0.62;
+  scroll.rotation.y = found ? 0 : PI;
+  s.hold(bearer, scroll);
+  s.frames.push((t, time) => {
+    bearer.leftArm.rotation.x = bearer.rightArm.rotation.x = found ? -0.38 - 0.54 * smoothstep(time, 0, 4) : -0.45;
+    bearer.leftForearm.rotation.x = bearer.rightForearm.rotation.x = found ? -1.02 : -1.32;
+    shaphan.head.rotation.x = 0.25 + 0.045 * sin(t * 2);
+  });
+  if (found) {
+    for (const side of sides) {
+      const witness = s.actor('kohen_white', -46, court, -6 + side * 3, -46, -6);
+      s.frames.push((_, time) => { witness.head.rotation.x = -0.21 * sin(PI * smoothstep(time, 1, 3)); });
+    }
+    return;
+  }
+  const yoshiyahu = s.actor('king_shlomo', -35, court, 0, -39, 0, 'idle', king);
+  s.frames.push(t => {
+    yoshiyahu.head.rotation.x = 0.36;
+    yoshiyahu.leftArm.rotation.x = yoshiyahu.rightArm.rotation.x = -0.53;
+    yoshiyahu.leftForearm.rotation.x = yoshiyahu.rightForearm.rotation.x = -2.51;
+    yoshiyahu.leftForearm.rotation.z = -(yoshiyahu.rightForearm.rotation.z = 0.26 + 0.04 * sin(t));
+  });
+  for (let i = -2; i <= 2; i++) {
+    const adviser = civilian(s, 'civilian_rishon', [-32 + Math.abs(i), court, 3 * i], -35, 0);
+    s.frames.push(() => { adviser.head.rotation.x = 0.23; });
+  }
+}
+
+function yirmiyahuSermon(s: Stage, id: string) {
+  const tribunal = id === 'yirmiyahu_princes_shield', confronted = id === 'yirmiyahu_confronted';
+  const x = tribunal ? 19 : confronted ? 18 : 24;
+  const prophet = civilian(s, 'civilian_rishon', [x, court, 0], tribunal ? 14 : 36, 0,
+    tribunal || confronted ? 'idle' : 'speak_joy', label('Yirmiyahu HaNavi', 'ירמיהו הנביא'));
+  s.elder(prophet, 'pilgrim_biblical');
+  travelMantle(s, prophet, false);
+  if (!tribunal && !confronted) {
+    const warning = id === 'yirmiyahu_shiloh_warning';
+    s.frames.push(t => {
+      if (warning) {
+        // Facing east, the left shoulder's local +X points north.
+        prophet.leftArm.rotation.set(0, 0, 1.83 + 0.06 * sin(t));
+        prophet.leftForearm.rotation.x = -0.12;
+        prophet.head.rotation.y = 0.64;
+      } else prophet.rightArm.rotation.x = -1.02 + 0.17 * sin(t * 2);
+    });
+    for (let i = 0; i < (warning ? 12 : 14); i++) {
+      const z = warning ? -8 + (i % 6) * 3.2 : -10 + (i % 7) * 10 / 3;
+      const pilgrim = warning
+        ? civilian(s, 'civilian_rishon', [i < 6 ? 30.5 : 34.5, court, z], x, 0)
+        : s.actor('pilgrim_biblical', i < 7 ? 32.5 : 36.5, court, z, x, 0, 'walk', undefined,
+          [i < 7 ? 30.5 : 33.5, z], 8, undefined, 'civilian_rishon');
+      if (warning && i === 3) pilgrim.root.scale.multiplyScalar(0.78);
+      if (warning && i % 4 === 0) s.elder(pilgrim, 'pilgrim_biblical');
+      if (!warning) s.frames.push(t => {
+        pilgrim.head.rotation.y = Math.atan2(-1, -z / (i < 7 ? 5 : 9)) + east;
+        if (i % 3 === 0) {
+          pilgrim.rightArm.rotation.x = -1.44 + 0.12 * sin(t + i);
+          pilgrim.rightForearm.rotation.x = -0.39;
+        }
+      });
+    }
+    return;
+  }
+  for (let i = 0; i < 8; i++) {
+    const side = i % 2 ? 1 : -1;
+    const px = tribunal ? 14 + (i % 4 < 2 ? 0 : 2) : 15 + Math.floor(i / 2) * 2.3;
+    const z = side * (tribunal ? 1.5 + 3 * Number(i >= 4) : i < 2 ? 1.7 : 4.5);
+    const accuser = i % 4 < 2 ? s.actor('kohen_white', px, court, z, x, 0)
+      : civilian(s, 'civilian_rishon', [px, court, z], x, 0);
+    if (i % 4 >= 2) s.elder(accuser, 'pilgrim_biblical');
+    s.frames.push(t => {
+      accuser.rightArm.rotation.x = -1.26 + 0.21 * sin(t * 3 + i);
+      accuser.rightForearm.rotation.x = -0.35;
+    });
+  }
+  if (!tribunal) return;
+  // Advance from the eastern bench around the prophet to face the western accusers.
+  const achikam = s.actor('pilgrim_biblical', 21.5, court, -2.5, 15, 0, 'walk',
+    label('Achikam ben Shaphan', 'אחיקם בן שפן'), [17.6, -2.5], 3, undefined, 'civilian_rishon');
+  s.frames.push((_, time) => {
+    achikam.rightArm.rotation.x = -1.42 * smoothstep(time, 1, 3);
+    achikam.rightForearm.rotation.x = -0.48;
+  });
+  const cloak = new Parts(), blue = s.surface(0x193e83);
+  cloak.add(blue, new THREE.SphereGeometry(1, 20, 12).scale(0.26, 0.09, 0.18), 0, 0.49);
+  cloak.add(blue, new THREE.SphereGeometry(1, 20, 14).scale(0.26, 0.57, 0.1), 0, 0.02, -0.14);
+  cloak.add(s.surface(0xe3cca1), new THREE.SphereGeometry(1, 20, 14).scale(0.225, 0.51, 0.1), 0, 0.04, -0.157);
+  achikam.torso.add(cloak.finish(s, 'Royal blue-bordered cloak'));
+  for (let i = -2; i <= 2; i++) {
+    const advances = i === 1 || i === -2;
+    const prince = s.actor('pilgrim_biblical', 24, court, 3 * i, 15, 0, advances ? 'walk' : 'idle',
+      undefined, advances ? [17.6, i === 1 ? 1.8 : -5] : undefined, 5, undefined, 'civilian_rishon');
+    if (i % 2) s.elder(prince, 'pilgrim_biblical');
+    s.frames.push(t => {
+      prince.leftArm.rotation.x = prince.rightArm.rotation.x = -1.1 + 0.07 * sin(t + i);
+      prince.leftArm.rotation.z = 0.72;
+      prince.rightArm.rotation.z = -0.72;
+      prince.leftForearm.rotation.x = prince.rightForearm.rotation.x = -0.68;
+    });
+  }
+}
+
+// The journey is represented exclusively by light. Site positions are in amos,
+// while the radii and shaft heights passed to the effects are in metres.
+function shechinahJourney(s: Stage, id: string) {
+  const inside = id === 'shechinah_keruv_threshold', altar = id === 'shechinah_altar_court';
+  const gate = id === 'shechinah_east_gate_wall';
+  const start: XYZ = inside ? [-108, 5.5, 0] : altar ? [-52, 8, 0] : gate ? [34, 16, 0] : [140, 26, 0];
+  const end: XYZ = inside ? [-76, 6.5, 0] : altar ? [-13, 14, 0] : start;
+  const height = inside ? 11 : altar ? 30 : gate ? 42 : 65;
+  const radius = height * 0.15;
+  const core = buildCloudGlow(s, start, [radius, radius, radius], 0xffe491, 0.26);
+  const veil = buildCloudGlow(s, start, [radius * 1.9, radius * 0.86, radius * 1.6], 0xffb54b, 0.13);
+  const shaft = sunbeams(s, [start[0], inside ? devir : court, 0], height, true, 'widen');
+  s.frames.push((t, time) => {
+    const u = smoothstep(time, 0, 9);
+    core.position.set(lerp(start[0], end[0], u) * AMAH, lerp(start[1], end[1], u) * AMAH, 0);
+    veil.position.copy(core.position);
+    veil.scale.setScalar(1 + 0.07 * sin(t * 0.78));
+    shaft.position.x = core.position.x;
+  });
+  for (const side of sides) {
+    if (inside) {
+      const witness = s.actor('kohen_white', -82, devir, side * 5.5, -86, 0);
+      s.frames.push(t => {
+        witness.torso.rotation.x = 0.64 + 0.04 * sin(t);
+        witness.head.rotation.x = 0.34;
+      });
+    }
+    if (altar) for (let i = 0; i < 4; i++) {
+      const x = -38 + i * 3.3, z = side * (5 + (i % 2) * 5);
+      const witness = i % 2 ? civilian(s, 'civilian_rishon', [x, court, z], -13, 0, 'pray_arms_up')
+        : s.actor('kohen_white', x, court, z, -13, 0, 'pray_arms_up');
+      if (i % 2) s.elder(witness, 'pilgrim_biblical');
+      s.frames.push(() => {
+        witness.root.rotation.y = Math.atan2(core.position.x - x * AMAH, -z * AMAH);
+        witness.head.rotation.x = -0.42;
+      });
+    }
+  }
+}
+
 const scenes = new Map<string, (s: Stage, id: string) => void>();
+scenes.set('yoshiyahu_repairs', yoshiyahuRepairs);
+for (const id of ['yoshiyahu_scroll_found', 'yoshiyahu_rends_garment', 'yoshiyahu_covenant_pillar']) scenes.set(id, yoshiyahuTorah);
+for (const id of ['yirmiyahu_gate_call', 'yirmiyahu_shiloh_warning', 'yirmiyahu_confronted', 'yirmiyahu_princes_shield']) scenes.set(id, yirmiyahuSermon);
+for (const id of ['shechinah_keruv_threshold', 'shechinah_altar_court', 'shechinah_east_gate_wall', 'shechinah_har_hazeisim']) scenes.set(id, shechinahJourney);
 for (const id of ['givon_thousand_olos', 'givon_lev_shomea', 'givon_wisdom_granted', 'givon_dawn_builder']) scenes.set(id, givon);
 for (const id of ['zechariah_stands_high', 'zechariah_tense_court', 'zechariah_solemn_dusk', 'zechariah_teshuvah_lesson']) scenes.set(id, zechariah);
 for (const id of ['uziyahu_proud_approach', 'uziyahu_eighty_kohanim', 'uziyahu_forehead_sign', 'uziyahu_hasty_exit']) scenes.set(id, uziyahu);

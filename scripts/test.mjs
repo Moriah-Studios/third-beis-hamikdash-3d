@@ -2995,6 +2995,29 @@ async function checkPass97(vite) {
   console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
 }
 
+async function checkPass103(vite) {
+  console.log('\nPass #103: Tier-2 Wave 6 (Yoshiyahu Sefer Torah, Yirmiyahu Gate Sermon, Shechinah 10 Stages, Hillel Simchas Beis HaShoevah — 49 Stories / 196 Scenes)');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const earlySrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraEarly.ts'), 'utf8');
+  const laterSrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
+  for (const id of ['yoshiyahu_sefer_torah', 'yirmiyahu_gate_sermon', 'yechezkel_shechinah_ten_stages']) {
+    const st = TANACH_STORIES[id];
+    assert.ok(st && st.scenes.length === 4, 'Missing 4-scene Pass #103 story: ' + id);
+    assert.equal(STORY_COMMENTARIES[id]?.length, 4, id + ' must have 4 commentaries');
+    for (const sc of st.scenes) assert.ok(earlySrc.includes("'" + sc.id + "'"), 'Missing early 3D scene ' + sc.id);
+  }
+  const hs = TANACH_STORIES.hillel_simchas_hashoevah;
+  assert.ok(hs && hs.scenes.length === 4, 'Missing 4-scene hillel_simchas_hashoevah');
+  assert.equal(STORY_COMMENTARIES.hillel_simchas_hashoevah?.length, 4, 'hillel_simchas_hashoevah must have 4 commentaries');
+  for (const sc of hs.scenes) assert.ok(laterSrc.includes(sc.id + ':'), 'Missing later 3D scene ' + sc.id);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl103 = CHANGELOG_ENTRIES.find(e => e.version === '1.10.2');
+  assert.ok(cl103, 'Missing changelog entry 1.10.2');
+  checkAllHeFields(cl103, 'CHANGELOG 1.10.2');
+  console.log('  PASS  Pass #103 4 new Tier-2 stories (16 scenes), 16 commentaries, 3D staging & pure-HE changelog 1.10.2 verified');
+}
+
 async function checkPass102(vite) {
   console.log('\nPass #102: Tier-2 Wave 5 (Shlomo at Givon, Zechariah, Uziyahu, Chizkiyahu Great Pesach — 45 Stories / 180 Scenes)');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -12117,7 +12140,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 41);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 45);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -12130,7 +12153,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [11, 12, 4, 10, 4]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [11, 15, 4, 11, 4]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -12344,6 +12367,7 @@ async function main() {
     await checkPass100(vite);
     await checkPass101(vite);
     await checkPass102(vite);
+    await checkPass103(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

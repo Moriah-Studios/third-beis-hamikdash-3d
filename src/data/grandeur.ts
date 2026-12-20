@@ -133,7 +133,10 @@ export type StoryId =
   | 'yeshayahu_heichal_vision'
   | 'chizkiyahu_sancheriv'
   | 'chizkiyahu_great_pesach'
+  | 'yoshiyahu_sefer_torah'
   | 'yoshiyahu_aron'
+  | 'yirmiyahu_gate_sermon'
+  | 'yechezkel_shechinah_ten_stages'
   | 'jerusalem_expansion'
   | 'urim_vetumim_inquiry'
   | 'ezra_foundation'
@@ -143,6 +146,7 @@ export type StoryId =
   | 'nikanor_doors'
   | 'sanhedrin_gazis'
   | 'hillel_pesach_shabbos'
+  | 'hillel_simchas_hashoevah'
   | 'parah_adumah'
   | 'hakhel_king'
   | 'agrippas_bikkurim'
@@ -449,6 +453,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'yoshiyahu_sefer_torah',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yoshiyahu Finding the Sefer Torah in the Temple',
+      subtitle: 'Faithful workers repair the House, Chilkiah finds the Sefer Torah of Moshe & the whole people renew the covenant',
+      badge: 'Melachim II 22–23 · Yoma 52b · 4 Scenes',
+    },
+    he: {
+      title: 'מציאת ספר התורה בימי יאשיהו המלך',
+      subtitle: 'עושי המלאכה מחזקים את הבית באמונה, חלקיהו מוצא את ספר התורה של משה, וכל העם עומד בברית',
+      badge: 'מלכים ב׳ כ״ב–כ״ג · יומא נ״ב · 4 סצנות',
+    },
+  },
+  {
     id: 'yoshiyahu_aron',
     group: 'bayis_rishon',
     en: {
@@ -460,6 +478,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'גניזת ארון הברית בידי יאשיהו המלך',
       subtitle: 'הארון נגנז במטמוניות העמוקות שהכין שלמה, ואבן השתייה נשארת במקומו בבית שני',
       badge: 'יומא נ״ב–נ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'yirmiyahu_gate_sermon',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yirmiyahu’s Temple Gate Sermon (“Heichal Hashem!”)',
+      subtitle: 'The prophet calls for justice and recalls Shiloh, angry men seize him & the princes and Achikam ben Shaphan protect him',
+      badge: 'Yirmiyahu 7, 26 · 4 Scenes',
+    },
+    he: {
+      title: 'נאום ירמיהו בשער המקדש — ״היכל ה׳ המה״',
+      subtitle: 'הנביא תובע משפט ומזכיר את שילה, נתפס בידי מתנגדיו, והשרים ואחיקם בן שפן מגינים עליו',
+      badge: 'ירמיהו ז׳, כ״ו · 4 סצנות',
+    },
+  },
+  {
+    id: 'yechezkel_shechinah_ten_stages',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yechezkel’s Vision of the Shechinah Departing in Ten Stages',
+      subtitle: 'Golden light leaves the Kapores slowly, stage after stage & waits on Har HaZeisim for Israel to return',
+      badge: 'Rosh Hashanah 31a · Yechezkel 9–11 · 4 Scenes',
+    },
+    he: {
+      title: 'עשר מסעות השכינה — חזון יחזקאל',
+      subtitle: 'אור זהוב נפרד מן הכפורת לאט, מסע אחר מסע, וממתין על הר הזיתים לתשובתם של ישראל',
+      badge: 'ראש השנה ל״א · יחזקאל ט׳–י״א · 4 סצנות',
     },
   },
   {
@@ -586,6 +632,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'הלל הזקן וקרבן פסח הדוחה שבת',
       subtitle: 'ערב פסח חל בשבת, הלל מביא שלוש ראיות, וישראל תוחבים את הסכין בצמר הטלה',
       badge: 'פסחים ס״ו · 4 סצנות',
+    },
+  },
+  {
+    id: 'hillel_simchas_hashoevah',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Hillel’s Simchas Beis HaSho’evah: “If I Am Here, All Are Here!”',
+      subtitle: 'Four golden lampstands light the night, torches circle the court & Hillel teaches where the heart leads the feet',
+      badge: 'Sukkah 53a · 4 Scenes',
+    },
+    he: {
+      title: 'הלל הזקן בשמחת בית השואבה — ״אם אני כאן הכל כאן״',
+      subtitle: 'ארבע מנורות זהב מאירות את הלילה, אבוקות סובבות בעזרה, והלל מלמד לאן הרגליים מוליכות את האוהב',
+      badge: 'סוכה נ״ג · 4 סצנות',
     },
   },
   {

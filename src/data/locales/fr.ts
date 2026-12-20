@@ -673,6 +673,10 @@ export const LOCALE_FR: LocalePack = {
     zechariah_azarah: 'Zekharia ben Yehoyada dans l’Azara',
     uziyahu_ketores: 'La Ketoret d’Ouziyahou et la tsara’at dans le Héikhal',
     chizkiyahu_great_pesach: 'Le grand Pessa’h de ‘Hizkiyahou et la purification du Temple',
+    yoshiyahu_sefer_torah: 'Yochiyahou et le Séfer Torah retrouvé dans le Temple',
+    yirmiyahu_gate_sermon: 'Le discours de Yirmeyahou à la porte du Temple (« Heikhal Hachem ! »)',
+    yechezkel_shechinah_ten_stages: 'La vision d’Ézéchiel : la Chékhina se retire en dix étapes',
+    hillel_simchas_hashoevah: 'Hillel à Sim’hat Beith HaChoéva : « Si Je suis ici, tous sont ici ! »',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

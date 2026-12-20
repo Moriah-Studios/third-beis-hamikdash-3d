@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.2',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Tanach & Gemara Stories: Yoshiyahu’s Sefer Torah, Yirmiyahu at the Gate, Ten Stages of the Shechinah & Hillel at Simchas Beis HaSho’evah',
+      he: 'ארבעה סיפורי תנ״ך וגמרא חדשים בתלת־ממד: ספר התורה של יאשיהו, נאום ירמיהו, עשר מסעות השכינה והלל בשמחת בית השואבה',
+    },
+    en: [
+      'Yoshiyahu Finding the Sefer Torah in the Temple: watch faithful craftsmen restore First Temple stonework, Chilkiah HaKohen Gadol entrust Moshe’s Sefer Torah to Shaphan, young King Yoshiyahu rend his garments in teshuvah, and all Judah renew the covenant beside the Heichal pillar.',
+      'Yirmiyahu’s Temple Gate Sermon: stand at the First Temple entrance as Yirmiyahu calls pilgrims beyond false trust in stone walls toward justice and righteousness, points to the memory of Shiloh, faces accusers in the courtyard, and is shielded by Achikam ben Shaphan and the elders.',
+      'Yechezkel’s Vision of the Shechinah Departing in Ten Stages: trace the reluctant golden light of the Presence moving step by step from the Kapores to the Heichal threshold, the bronze Altar, the eastern gate, and Har HaZeisim — waiting in love for Israel’s return.',
+      'Hillel’s Simchas Beis HaSho’evah: step into nighttime Ezras Nashim glowing beneath four fifty-amah golden candelabra, hear Hillel’s timeless words “If I am here, all are here,” and watch Levi’im musicians play across all fifteen semicircular steps.',
+    ],
+    he: [
+      'מציאת ספר התורה בימי יאשיהו המלך: בעלי המלאכה הנאמנים בבדק הבית, מציאת ספר התורה בידי חלקיהו הכהן הגדול, קריעת בגדיו של יאשיהו בתשובה וכריתת הברית ליד עמוד ההיכל.',
+      'נאום ירמיהו בשער המקדש: קריאתו של ירמיהו למשפט וצדקה מול הבטחה שקרית באבני הבית, הזכרת משכן שילה, העמידה באומץ מול המאשימים והגנת אחיקם בן שפן והשרים.',
+      'עשר מסעות השכינה — חזון יחזקאל: מסע האור הזהוב של כבוד ה׳ שלב אחר שלב מן הכפורת למפתן ההיכל, למזבח הנחושת, לשער המזרח ולהר הזיתים — בציפייה לשובם של ישראל.',
+      'הלל הזקן בשמחת בית השואבה: עזרת נשים בלילה לאור ארבע מנורות הזהב בנות חמישים אמה, קריאתו של הלל ״אם אני כאן הכל כאן״ ושירת הלויים על חמש עשרה המעלות.',
+    ],
+  },
+  {
     version: '1.10.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

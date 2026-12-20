@@ -980,6 +980,87 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  yoshiyahu_sefer_torah: {
+    id: 'yoshiyahu_sefer_torah',
+    title: { en: 'Yoshiyahu Finding the Sefer Torah in the Temple', he: 'מציאת ספר התורה בימי יאשיהו המלך' },
+    sourceBadge: { en: 'Melachim II 22–23 · Yoma 52b', he: 'מלכים ב׳ כ״ב–כ״ג · יומא נ״ב ע״ב' },
+    // Tanach does not say where Shaphan read to the king. The model stages it in the court, and the narration says so.
+    scenes: [
+      {
+        id: 'yoshiyahu_repairs',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'They Work in Complete Faithfulness', he: '״כי באמונה הם עושים״' },
+        narration: {
+          en: 'In the eighteenth year of King Yoshiyahu, the House of Hashem is repaired. The silver that the people brought is given to the carpenters, builders and masons, who buy timber and hewn stone. No accounting is made with them, because they work in complete faithfulness.',
+          he: 'בשנת שמונה עשרה למלך יאשיהו מחזקים את בדק בית ה׳. הכסף שהביא העם ניתן לחרשים, לבונים ולגודרים, לקנות עצים ואבני מחצב. ״אך לא ייחשב איתם הכסף הניתן על ידם, כי באמונה הם עושים״.',
+        },
+        citation: { en: 'Melachim II 22:3–7 · Divrei HaYamim II 34:8–13', he: 'מלכים ב׳ כ״ב, ג׳–ז׳ · דברי הימים ב׳ ל״ד, ח׳–י״ג' },
+        sourceId: 'rishon_sanctuary_yatzia',
+        glide: [
+          { t: 0, pos: [-38, 7.5, 0], target: [-30, 2.4, -14], fov: 54 },
+          { t: 10, pos: [-34.5, 5.6, -3], target: [-30, 2.2, -13.5], fov: 52 },
+        ],
+      },
+      {
+        id: 'yoshiyahu_scroll_found',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“I Have Found the Sefer Torah”', he: '״ספר התורה מצאתי בבית ה׳״' },
+        narration: {
+          en: 'While the silver is being brought out, Chilkiah the Kohen Gadol finds the Sefer Torah given through Moshe. In it stands the warning: “Hashem will lead you and your king into exile.” Chilkiah tells Shaphan the scribe, “I have found the Sefer Torah in the House of Hashem,” and hands it to him.',
+          he: 'בעת הוצאת הכסף מוצא חלקיהו הכהן הגדול את ספר תורת ה׳ ביד משה, ובו הפסוק המרעיד: ״יולך ה׳ אותך ואת מלכך אשר תקים עליך״. הוא אומר לשפן הסופר: ״ספר התורה מצאתי בבית ה׳״, ונותן את הספר בידו.',
+        },
+        citation: { en: 'Melachim II 22:8 · Divrei HaYamim II 34:14–15 · Devarim 28:36 · Yoma 52b', he: 'מלכים ב׳ כ״ב, ח׳ · דברי הימים ב׳ ל״ד, י״ד–ט״ו · דברים כ״ח, ל״ו · יומא נ״ב ע״ב' },
+        sourceId: 'heichal',
+        glide: [
+          { t: 0, pos: [-36, 6.2, 3], target: [-46, 2.5, -6], fov: 52 },
+          { t: 10, pos: [-40.5, 4.8, -1], target: [-46, 2.6, -6], fov: 48 },
+        ],
+      },
+      {
+        id: 'yoshiyahu_rends_garment',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'The King Tears His Garments', he: '״ויקרע את בגדיו״' },
+        narration: {
+          en: 'Shaphan reads the scroll to King Yoshiyahu, shown here in the court. When the young king hears the words of the Torah, he weeps and tears his garments. He sends Chilkiah, Shaphan and others to ask the word of Hashem from Chuldah the prophetess. She answers that because his heart is soft and humble, the evil will not come in his days.',
+          he: 'שפן קורא את הספר לפני המלך יאשיהו, וכאן מוצג המעמד בחצר. כשמוע המלך הצעיר את דברי התורה הוא בוכה וקורע את בגדיו. הוא שולח את חלקיהו, את שפן ואת חבריהם לדרוש את ה׳ מפי חולדה הנביאה, והיא משיבה: ״יען רך לבבך ותיכנע מפני ה׳״, לא תבוא הרעה בימיו.',
+        },
+        citation: { en: 'Melachim II 22:10–20', he: 'מלכים ב׳ כ״ב, י׳–כ׳' },
+        sourceId: 'rishon_yachin_boaz',
+        glide: [
+          { t: 0, pos: [-43.5, 6.4, 9], target: [-37, 2.6, 0], fov: 52 },
+          { t: 10, pos: [-42, 4.6, 5.5], target: [-36.2, 2.7, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'yoshiyahu_covenant_pillar',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The Whole People Enter the Covenant', he: '״ויעמוד כל העם בברית״' },
+        narration: {
+          en: 'The king goes up to the House of Hashem with the elders, the Kohanim, the prophets and all the people, young and old. Standing by the pillar, he reads to them all the words of the Book of the Covenant. He promises to follow Hashem with all his heart and soul, and the whole people enter the covenant.',
+          he: 'המלך עולה אל בית ה׳ עם הזקנים, הכהנים, הנביאים וכל העם, ״למקטון ועד גדול״. הוא עומד על העמוד וקורא באוזניהם את כל דברי ספר הברית, וכורת ברית ״ללכת אחר ה׳… בכל לב ובכל נפש״. ״ויעמוד כל העם בברית״.',
+        },
+        citation: { en: 'Melachim II 23:1–3', he: 'מלכים ב׳ כ״ג, א׳–ג׳' },
+        sourceId: 'rishon_yachin_boaz',
+        glide: [
+          { t: 0, pos: [-41, 6.8, -7], target: [-47.5, 3, 5.5], fov: 52 },
+          { t: 10, pos: [-27, 11.5, -15], target: [-44, 3.6, 3.5], fov: 56 },
+        ],
+      },
+    ],
+  },
+
   yoshiyahu_aron: {
     id: 'yoshiyahu_aron',
     title: { en: 'King Yoshiyahu Conceals the Aron HaBris', he: 'גניזת ארון הברית בידי יאשיהו המלך' },
@@ -1055,6 +1136,171 @@ export const EARLY_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [-116.8, 27.2, -7.2], target: [-122, 22.8, 0], fov: 55 },
           { t: 11, pos: [-120.5, 25.4, -6.0], target: [-122.8, 22.2, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  yirmiyahu_gate_sermon: {
+    id: 'yirmiyahu_gate_sermon',
+    title: { en: 'Yirmiyahu’s Temple Gate Sermon (“Heichal Hashem!”)', he: 'נאום ירמיהו בשער המקדש — ״היכל ה׳ המה״' },
+    sourceBadge: { en: 'Yirmiyahu 7:1–15, 26:1–19', he: 'ירמיהו ז׳, א׳–ט״ו; כ״ו, א׳–י״ט' },
+    // The fourth scene stands inside the inner court, where only kings of the House of David may sit (Yoma 25a).
+    // The narration therefore says that the princes come to the entrance of the New Gate, and does not show them seated.
+    scenes: [
+      {
+        id: 'yirmiyahu_gate_call',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: '“Do Not Trust in Deceitful Words”', he: '״אל תבטחו לכם אל דברי השקר״' },
+        narration: {
+          en: 'People come through the gate to bow before Hashem. Yirmiyahu stands at the gate and calls: “Improve your ways and your deeds. Do not trust in deceitful words, saying: The Temple of Hashem, the Temple of Hashem, the Temple of Hashem are these!”',
+          he: 'העם באים בשער להשתחוות לה׳, וירמיהו עומד בשער בית ה׳ וקורא: ״היטיבו דרכיכם ומעלליכם… אל תבטחו לכם אל דברי השקר לאמור: היכל ה׳, היכל ה׳, היכל ה׳ המה!״',
+        },
+        citation: { en: 'Yirmiyahu 7:1–4', he: 'ירמיהו ז׳, א׳–ד׳' },
+        sourceId: 'rishon_bronze_altar',
+        glide: [
+          { t: 0, pos: [42, 8.5, 5], target: [24, 2.8, 0], fov: 52 },
+          { t: 10, pos: [38, 6.6, 3.4], target: [24, 2.8, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'yirmiyahu_shiloh_warning',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: '“Go Now to My Place That Was in Shiloh”', he: '״לכו נא אל מקומי אשר בשילה״' },
+        narration: {
+          en: 'Yirmiyahu pleads for justice between one person and another, and for the stranger, the orphan and the widow. Then Hashem will let the people dwell in this place. He points north: “Go now to My place that was in Shiloh, where I first caused My Name to dwell, and see what I did to it.”',
+          he: 'ירמיהו מבקש לעשות משפט בין איש לרעהו ולא לעשוק גר, יתום ואלמנה, ואז ישכין ה׳ את העם במקום הזה. הוא מצביע צפונה: ״כי לכו נא אל מקומי אשר בשילה, אשר שיכנתי שמי שם בראשונה, וראו את אשר עשיתי לו״.',
+        },
+        citation: { en: 'Yirmiyahu 7:5–14', he: 'ירמיהו ז׳, ה׳–י״ד' },
+        sourceId: 'shiloh_stone_walls_curtains',
+        glide: [
+          { t: 0, pos: [40, 7.8, -4], target: [24, 2.8, 0], fov: 52 },
+          { t: 10, pos: [36, 6.4, -3], target: [24, 2.9, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'yirmiyahu_confronted',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'They Seize the Prophet', he: '״ויתפשו אותו… לאמור מות תמות״' },
+        narration: {
+          en: 'At the start of King Yehoyakim’s reign, Yirmiyahu warns again in the court that this House may become like Shiloh. The priests, the false prophets and the people seize him and say that he must die. He answers: “I am in your hands. But know that Hashem truly sent me to you.”',
+          he: 'בראשית ממלכת יהויקים שב ירמיהו ומזהיר בחצר בית ה׳ שהבית הזה עלול להיות כשילה. הכהנים, נביאי השקר והעם תופסים אותו ואומרים: ״מות תמות״. הוא משיב: ״ואני הנני בידכם… כי באמת שלחני ה׳ עליכם״.',
+        },
+        citation: { en: 'Yirmiyahu 26:1–15', he: 'ירמיהו כ״ו, א׳–ט״ו' },
+        sourceId: 'rishon_sanctuary_yatzia',
+        glide: [
+          { t: 0, pos: [23.5, 6.8, -9.5], target: [18, 2.7, 0], fov: 54 },
+          { t: 10, pos: [23.2, 5.6, -7], target: [18, 2.8, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'yirmiyahu_princes_shield',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Achikam ben Shaphan Protects Him', he: '״אך יד אחיקם בן שפן הייתה את ירמיהו״' },
+        narration: {
+          en: 'The princes of Yehudah come up to the entrance of the New Gate to judge the case. They say: “This man does not deserve death, for he spoke to us in the name of Hashem.” Elders recall that Michah gave a warning like this, and King Chizkiyahu did not harm him but prayed to Hashem. Achikam ben Shaphan protects Yirmiyahu.',
+          he: 'שרי יהודה עולים אל פתח שער ה׳ החדש לשפוט, ואומרים: ״אין לאיש הזה משפט מוות, כי בשם ה׳ דיבר אלינו״. הזקנים מזכירים שגם מיכה המורשתי ניבא כך, וחזקיהו המלך לא פגע בו אלא ירא את ה׳ וחילה את פניו. ״אך יד אחיקם בן שפן הייתה את ירמיהו״.',
+        },
+        citation: { en: 'Yirmiyahu 26:10, 16–24 · Michah 3:12', he: 'ירמיהו כ״ו, י׳, ט״ז–כ״ד · מיכה ג׳, י״ב' },
+        sourceId: 'rishon_yachin_boaz',
+        glide: [
+          { t: 0, pos: [5.5, 7.5, 7.5], target: [18.5, 2.7, 0], fov: 54 },
+          { t: 10, pos: [9, 6.2, 6.8], target: [18.5, 2.8, 0], fov: 50 },
+        ],
+      },
+    ],
+  },
+
+  yechezkel_shechinah_ten_stages: {
+    id: 'yechezkel_shechinah_ten_stages',
+    title: { en: 'Yechezkel’s Vision of the Shechinah Departing in Ten Stages', he: 'עשר מסעות השכינה — חזון יחזקאל' },
+    sourceBadge: { en: 'Rosh Hashanah 31a · Yechezkel 9–11 · Eichah Rabbah', he: 'ראש השנה ל״א ע״א · יחזקאל ט׳–י״א · איכה רבה' },
+    // Only golden light is shown, never a figure. The camera keeps ahead of it in the first scene, so the light comes towards the viewer.
+    // Rosh Hashanah 31a and Eichah Rabbah (Pesichta 25) list the ten stages in different orders. The eastern gate is in Yechezkel 10:19
+    // and Eichah Rabbah, and the three and a half years are in Eichah Rabbah only.
+    scenes: [
+      {
+        id: 'shechinah_keruv_threshold',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'From the Kapores to the Threshold', he: 'מן הכפורת אל מפתן הבית' },
+        narration: {
+          en: 'In Bavel, Yechezkel is shown the House in a vision. The Sages teach that the Shechinah left it in ten stages. The glory of Hashem rises from above the Kapores to the Keruv, and from the Keruv to the threshold of the House. Here it is shown only as golden light.',
+          he: 'יחזקאל הנביא רואה בבבל במראה את בית המקדש. ״עשר מסעות נסעה שכינה״: מן הכפורת אל הכרוב, מכרוב לכרוב, ומן הכרוב אל מפתן הבית. ״וירם כבוד ה׳ מעל הכרוב על מפתן הבית״. כאן מוצג הדבר באור זהוב בלבד.',
+        },
+        citation: { en: 'Rosh Hashanah 31a · Yechezkel 8:3, 9:3, 10:4', he: 'ראש השנה ל״א ע״א · יחזקאל ח׳, ג׳; ט׳, ג׳; י׳, ד׳' },
+        sourceId: 'heichal',
+        glide: [
+          { t: 0, pos: [-79, 6.2, 1.5], target: [-106, 5.4, 0], fov: 58 },
+          { t: 10, pos: [-58, 6.8, 2.4], target: [-77, 6, 0], fov: 56 },
+        ],
+      },
+      {
+        id: 'shechinah_altar_court',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'From the Threshold to the Court and the Altar', he: 'ממפתן לחצר, ומחצר למזבח' },
+        narration: {
+          en: 'From the threshold the light goes out to the court, “and the court was filled with the brightness of the glory of Hashem.” From the court it moves to the bronze Altar. At every stage it lingers, as if waiting for Israel to return.',
+          he: 'מן המפתן יוצא האור אל החצר, ״והחצר מלאה את נוגה כבוד ה׳״, ומן החצר אל מזבח הנחושת. בכל מסע ומסע הוא מתעכב, כביכול ממתין לישראל שישובו.',
+        },
+        citation: { en: 'Rosh Hashanah 31a · Yechezkel 10:4, 18', he: 'ראש השנה ל״א ע״א · יחזקאל י׳, ד׳, י״ח' },
+        sourceId: 'rishon_bronze_altar',
+        glide: [
+          { t: 0, pos: [-22, 13, 34], target: [-46, 8, 0], fov: 56 },
+          { t: 10, pos: [6, 19, 36], target: [-14, 13, 0], fov: 56 },
+        ],
+      },
+      {
+        id: 'shechinah_east_gate_wall',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'The Roof, the Wall and the Eastern Gate', he: 'הגג, החומה ושער בית ה׳ הקדמוני' },
+        narration: {
+          en: 'The Gemara continues: from the Altar to the roof, from the roof to the wall, and from the wall to the city. Yechezkel also sees the glory stand at the entrance of the eastern gate of the House. Stage after stage it leaves slowly, as one who does not want to go.',
+          he: 'ממשיכה הגמרא: ״וממזבח לגג, ומגג לחומה, ומחומה לעיר״. יחזקאל רואה את הכבוד עומד גם ב״פתח שער בית ה׳ הקדמוני״. מסע אחר מסע, לאט לאט, כמי שאינו רוצה להיפרד.',
+        },
+        citation: { en: 'Rosh Hashanah 31a · Yechezkel 10:19 · Eichah Rabbah, Pesichta 25', he: 'ראש השנה ל״א ע״א · יחזקאל י׳, י״ט · איכה רבה, פתיחתא כ״ה' },
+        sourceId: 'rishon_sanctuary_yatzia',
+        glide: [
+          { t: 0, pos: [66, 17, -24], target: [30, 13, 0], fov: 56 },
+          { t: 10, pos: [92, 27, -30], target: [24, 14, 0], fov: 58 },
+        ],
+      },
+      {
+        id: 'shechinah_har_hazeisim',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: '“Return, O Straying Children!”', he: '״שובו בנים שובבים!״' },
+        narration: {
+          en: 'The glory of Hashem stands on the mountain east of the city, Har HaZeisim. Rabbi Yonasan teaches that the Shechinah waited there for three and a half years, hoping that Israel would return, while a heavenly voice called: “Return, O straying children!” Yechezkel later sees the glory come back from the east to the Third House. May it be soon, in our days!',
+          he: '״ויעל כבוד ה׳ מעל תוך העיר, ויעמוד על ההר אשר מקדם לעיר״, הוא הר הזיתים. אמר רבי יונתן: שלוש שנים ומחצה ישבה שם השכינה, סבורה שמא ישראל יעשו תשובה, ובת קול מכרזת: ״שובו בנים שובבים!״ ועתיד הכבוד לשוב מדרך הקדים אל הבית השלישי, במהרה בימינו, אמן!',
+        },
+        citation: { en: 'Yechezkel 11:23, 43:1–5 · Eichah Rabbah, Pesichta 25', he: 'יחזקאל י״א, כ״ג; מ״ג, א׳–ה׳ · איכה רבה, פתיחתא כ״ה' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [44, 34, -24], target: [140, 24, 0], fov: 56 },
+          { t: 11, pos: [68, 43, -15], target: [400, 14, 0], fov: 60 },
         ],
       },
     ],

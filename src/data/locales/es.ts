@@ -800,6 +800,10 @@ export const LOCALE_ES = {
     zechariah_azarah: 'Zejariá ben Yehoyadá en la Azará',
     uziyahu_ketores: 'El Ketóret de Uziyahu y la tzaraat en el Heijal',
     chizkiyahu_great_pesach: 'El gran Pésaj de Jizkiyahu y la purificación del Templo',
+    yoshiyahu_sefer_torah: 'Yoshiyahu y el Séfer Torá hallado en el Templo',
+    yirmiyahu_gate_sermon: 'El discurso de Yirmiyahu en la puerta del Templo («¡Heijal Hashem!»)',
+    yechezkel_shechinah_ten_stages: 'La visión de Yejezkel: la Shejiná se aleja en diez etapas',
+    hillel_simchas_hashoevah: 'Hilel en Simjat Beit HaSho’evá: «Si Yo estoy aquí, todos están aquí»',
   },
 
   festivals: {
