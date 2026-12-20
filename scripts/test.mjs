@@ -2857,8 +2857,8 @@ async function checkPass31(vite) {
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('const cloneWarmGold = (')
     && erasSrc.includes('copy.name = `${src.name} (${tag})`;')
-    && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.35, 0.42, 'rishon-devir');")
-    && erasSrc.includes("const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48, 'rishon-devir');")
+    && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54 });")
+    && erasSrc.includes("const devirRelief = cloneWarmGold(room.relief, 1.65, 0.32, 'rishon-devir', {")
     && erasSrc.includes('const cloneAltarBronze = (base: THREE.Material, emissiveIntensity: number): THREE.Material =>')
     && erasSrc.includes("copy.name = `${src.name} (rishon-altar)`;")
     && erasSrc.includes('const altarBronze = cloneAltarBronze(m.bronze, 0.34);')
@@ -3586,8 +3586,8 @@ async function checkPass38(vite) {
     && cssSrc.includes("[dir='rtl'] .src-pills:not(.story-groups)")
     && cssSrc.includes('.ki-parts-list')
     && cssSrc.includes('mask-image: linear-gradient(#000 calc(100% - 28px), transparent);')
-    && cssSrc.includes('mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);')
-    && cssSrc.includes('mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent);'),
+    && cssSrc.includes('mask-image: linear-gradient(90deg, #000 calc(100% - 42px), rgba(0, 0, 0, 0.35) calc(100% - 14px), transparent);')
+    && cssSrc.includes('mask-image: linear-gradient(270deg, #000 calc(100% - 42px), rgba(0, 0, 0, 0.35) calc(100% - 14px), transparent);'),
     'src/styles/main.css must define vertical & RTL-aware horizontal scroll-fade masks');
   assert.ok(cssSrc.includes('.ki-part-chevron-icon {')
     && cssSrc.includes("[dir='rtl'] .ki-part-chevron-icon { transform: scaleX(-1); }")
@@ -4001,10 +4001,10 @@ async function checkPass41(vite) {
     'templeEras.ts must lift Mishkan ramp Kohanim by +0.24 amos'
   );
   assert.ok(
-    erasSrc.includes('f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.355, 1.8, 20);')
+    erasSrc.includes('f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.345, 1.8, 20);')
     && erasSrc.includes('f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 20);')
     && erasSrc.includes('sf.box(m.limestone, h.a - 0.02, h.b + 0.02, foundation, h.y0, -1.6, 0);'),
-    'templeEras.ts must fix Double Gate archRing (bay.r + 1.04, 1.355, curveSegments: 20) and retaining-wall overlap'
+    'templeEras.ts must fix Double Gate archRing (bay.r + 1.04, 1.345, curveSegments: 20) and retaining-wall overlap'
   );
   assert.ok(
     erasSrc.includes('function rolledEllipticalCuff(') && erasSrc.includes('radialSegments = 48')
@@ -4860,15 +4860,15 @@ async function checkPass47(vite) {
   );
   console.log('  PASS  main.ts Keilim×Shiur find3d pick forwarding & unified audio mute sync');
 
-  // 3. playthroughs.ts: bikkurim_shoulder -> stage 0, sukkos_water_gate -> stage 3
+  // 3. playthroughs.ts: bikkurim_shoulder -> stage 0, sukkos_water_gate -> stage 7
   const { PLAYTHROUGHS } = await vite.ssrLoadModule('/src/data/playthroughs.ts');
   const bikkurimShoulder = PLAYTHROUGHS.bikkurim_shavuos.steps.find((s) => s.id === 'bikkurim_shoulder');
   const sukkosWaterGate = PLAYTHROUGHS.sukkos_simchas_beis_hashoevah.steps.find((s) => s.id === 'sukkos_water_gate');
   assert.ok(bikkurimShoulder && bikkurimShoulder.sequence?.stage === 0, 'bikkurim_shoulder must map to sequence stage 0');
-  assert.ok(sukkosWaterGate && sukkosWaterGate.sequence?.stage === 3, 'sukkos_water_gate must map to sequence stage 3 (daytime shiloach drawing)');
+  assert.ok(sukkosWaterGate && sukkosWaterGate.sequence?.stage === 7, 'sukkos_water_gate must map to sequence stage 7 (daytime Water Gate trumpeters)');
   const { FESTIVAL_EVENT_MAP } = await vite.ssrLoadModule('/src/data/events.ts');
-  assert.equal(FESTIVAL_EVENT_MAP.sukkos.stages[3]?.id, 'sukkos_shiloach_drawing', 'sukkos stage 3 must be sukkos_shiloach_drawing');
-  console.log('  PASS  playthroughs.ts bikkurim_shoulder (stage 0) & sukkos_water_gate (stage 3: sukkos_shiloach_drawing)');
+  assert.equal(FESTIVAL_EVENT_MAP.sukkos.stages[7]?.id, 'sukkos_water_gate', 'sukkos stage 7 must be sukkos_water_gate');
+  console.log('  PASS  playthroughs.ts bikkurim_shoulder (stage 0) & sukkos_water_gate (stage 7: sukkos_water_gate)');
 
   // 4. playthroughWorldData.ts: zero blind wall cameras & kohen_ketores aligned near Mizbeach HaZahav
   const { resolveStepLayout } = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
@@ -4914,6 +4914,128 @@ async function checkPass47(vite) {
   assert.ok(cloneFnMatch && cloneFnMatch[0].includes("TB_NO_POINT_LIGHTS: ''"),
     'cloneWarmGold in templeEras.ts must keep TB_NO_POINT_LIGHTS define');
   console.log('  PASS  templeEras.ts zero added PointLights, gold floor normalMap=null & cloneWarmGold TB_NO_POINT_LIGHTS');
+}
+
+async function checkPass48(vite) {
+  console.log('\nPass #48 Source Certainty 148/148, Rishon Gold Relief, Chuldah/Robinson/Spout Seals, Shortcuts Modal & Sukkos Stage 7');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. 100% SOURCE_CERTAINTY coverage + zero Latin in Hebrew + explicit archaeological framing
+  const { SOURCE_ENTRIES, SOURCE_LIBRARY, isArchaeologySource } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { SOURCE_CERTAINTY } = await vite.ssrLoadModule('/src/data/certainty.ts');
+  const sourceIds = SOURCE_ENTRIES.map((s) => s.id);
+  assert.equal(sourceIds.length, 148, `Expected 148 SOURCE_ENTRIES, got ${sourceIds.length}`);
+  const missingCert = sourceIds.filter((id) => !Object.prototype.hasOwnProperty.call(SOURCE_CERTAINTY, id));
+  assert.deepEqual(missingCert, [], `Missing explicit SOURCE_CERTAINTY entries: ${missingCert.join(', ')}`);
+  const byId = new Map(SOURCE_LIBRARY.map((s) => [s.id, s]));
+  let archCount = 0;
+  for (const [id, info] of Object.entries(SOURCE_CERTAINTY)) {
+    assert.ok(
+      info && info.en && info.he && typeof info.en.reason === 'string' && typeof info.he.reason === 'string',
+      `Invalid certainty entry: ${id}`,
+    );
+    assert.ok(!/[A-Za-z]/.test(info.he.label), `Latin characters found in SOURCE_CERTAINTY[${id}].he.label: ${info.he.label}`);
+    assert.ok(!/[A-Za-z]/.test(info.he.reason), `Latin characters found in SOURCE_CERTAINTY[${id}].he.reason: ${info.he.reason}`);
+    assert.ok(!/no specific textual basis/i.test(info.en.reason), `Fallback certainty text found in SOURCE_CERTAINTY[${id}]`);
+    const entry = byId.get(id);
+    if (entry && isArchaeologySource(entry)) {
+      archCount++;
+      assert.ok(
+        /archaeolog|excavat|historical|inscription|survey|pool|road|arch|wall|cistern|quarry|plaster|amulet|stone/i.test(info.en.reason),
+        `Archaeology entry SOURCE_CERTAINTY[${id}] must explicitly frame archaeological/historical context`,
+      );
+      assert.ok(
+        /ארכאולוג|ארכיאולוג|חפיר|היסטור|כתוב|שריד|תעוד|ממצא/.test(info.he.reason),
+        `Archaeology entry SOURCE_CERTAINTY[${id}] Hebrew note must frame archaeological/historical context`,
+      );
+    }
+  }
+  assert.ok(archCount > 0, 'Expected archaeology certainty entries in SOURCE_CERTAINTY');
+  console.log(`  PASS  SOURCE_CERTAINTY covers ${sourceIds.length}/${sourceIds.length} SOURCE_ENTRIES (${archCount} archaeology, 0 Latin in HE, 0 fallbacks)`);
+
+  // 2. D48-01: Burnished antique gold, clamped heichalRelief/devirRelief, zero added PointLights, photoTextures ORM easing
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('copy.emissive.setHex(0xd9a13b);'), 'cloneWarmGold must use burnished antique gold 0xd9a13b');
+  const heichalReliefBlock = erasSrc.match(/const heichalRelief = cloneWarmGold\([\s\S]*?\}\);/);
+  const devirReliefBlock = erasSrc.match(/const devirRelief = cloneWarmGold\([\s\S]*?\}\);/);
+  for (const [label, match] of [['heichalRelief', heichalReliefBlock], ['devirRelief', devirReliefBlock]]) {
+    assert.ok(
+      match && match[0].includes('maxMetalness: 0.48') && match[0].includes('minRoughness: 0.46'),
+      `templeEras.ts ${label} must clamp maxMetalness: 0.48 and minRoughness: 0.46`,
+    );
+  }
+  const cloneFnMatch = erasSrc.match(/const cloneWarmGold = \([\s\S]*?\n  \};/);
+  assert.ok(cloneFnMatch && cloneFnMatch[0].includes("TB_NO_POINT_LIGHTS: ''"), 'cloneWarmGold must define TB_NO_POINT_LIGHTS');
+  const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
+  assert.equal(pointLightAdds, 2, `templeEras.ts must have zero added PointLights (expected 2, got ${pointLightAdds})`);
+  const photoSrc = read('src/materials/photoTextures.ts');
+  const cheruvimBlock = photoSrc.match(/apply\('goldCheruvimRelief',\s*'goldRelief',\s*\{[\s\S]*?\}\);/);
+  assert.ok(
+    cheruvimBlock
+      && cheruvimBlock[0].includes('strength: 1.65')
+      && cheruvimBlock[0].includes('cavity: 1.05')
+      && cheruvimBlock[0].includes('roughness: 0.32'),
+    'photoTextures.ts goldCheruvimRelief must ease ORM to strength: 1.65, cavity: 1.05, roughness: 0.32',
+  );
+  console.log('  PASS  D48-01 burnished gold 0xd9a13b, relief clamps, zero added PointLights & goldCheruvimRelief ORM easing');
+
+  // 3. D48-02 / D48-05 / D48-08: Chuldah tympanum apron, Robinson's Arch tabernae backing+doors, spout kachal backing
+  const huldahSrc = read('src/builders/huldahInteriors.ts');
+  assert.ok(
+    huldahSrc.includes('if (!layout.existing)') && huldahSrc.includes('const tympTop = 7.55;'),
+    'huldahInteriors.ts must add exterior tympanum apron guarded by !layout.existing',
+  );
+  const robinsonFn = erasSrc.match(/function robinsonsArch\([\s\S]*?\nfunction /);
+  assert.ok(robinsonFn, 'robinsonsArch function must exist in templeEras.ts');
+  assert.ok(
+    robinsonFn[0].includes('f.box(m.limestone, buMid - r - 0.1, buMid + r + 0.1')
+      && robinsonFn[0].includes('f.box(m.olive, buMid - doorHalf, buMid + doorHalf')
+      && !robinsonFn[0].includes('f.box(m.dark, buMid - r * 0.55'),
+    "Robinson's Arch tabernae must use solid m.limestone backing + m.olive doors instead of floating m.dark boxes",
+  );
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  const spoutSection = archSrc.match(/oKit\.ring\('shish', \[x0, x1, zs - half - 1\.2[\s\S]*?oKit\.archivolt/);
+  assert.ok(
+    spoutSection
+      && spoutSection[0].includes("oKit.quad('kachal'")
+      && spoutSection[0].includes("oKit.plate('kachal'")
+      && !spoutSection[0].includes("'dark'"),
+    "templeArchitecture.ts river spout backing must use 'kachal' instead of 'dark'",
+  );
+  console.log("  PASS  D48-02/05/08 Chuldah tympanum apron, Robinson's Arch tabernae & 'kachal' spout backing");
+
+  // 4. D48-03 / D48-07 / D48-09: --z-menu: 45, ShortcutsModal (? key, / preserved), menu/drawer exclusion, erasPanel above Today's Mount
+  const cssSrc = read('src/styles/main.css');
+  const zDrawer = Number(cssSrc.match(/--z-drawer:\s*(\d+)/)?.[1]);
+  const zMenu = Number(cssSrc.match(/--z-menu:\s*(\d+)/)?.[1]);
+  const zModal = Number(cssSrc.match(/--z-modal:\s*(\d+)/)?.[1]);
+  assert.ok(zMenu === 45 && zDrawer < zMenu && zMenu < zModal, `Expected --z-drawer (${zDrawer}) < --z-menu (${zMenu}=45) < --z-modal (${zModal})`);
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes('class ShortcutsModal extends HudWindow')
+      && hudSrc.includes('data-ref="shortcutsOpen"')
+      && hudSrc.includes("event.key === '?' || (event.shiftKey && event.code === 'Slash')")
+      && hudSrc.includes("(!event.shiftKey && event.code === 'Slash') || (event.key === '/' && event.code !== 'KeyQ')"),
+    'hud.ts must define ShortcutsModal, More menu button, ? shortcut, and preserve / for sourceSearch',
+  );
+  assert.ok(
+    hudSrc.includes('if (open && this.drawerOpen) this.setDrawer(false, false);'),
+    'hud.ts setMore(true) must close open drawer for mutual exclusion',
+  );
+  const erasIdx = hudSrc.indexOf('${erasPanel(lang)}');
+  const todayIdx = hudSrc.indexOf('<section class="today-card"');
+  assert.ok(erasIdx > 0 && todayIdx > erasIdx, 'hud.ts must place ${erasPanel(lang)} above Today’s Mount Overlay');
+  console.log('  PASS  D48-03/07/09 --z-menu: 45 stacking, ShortcutsModal (? /), mutual exclusion & erasPanel hierarchy');
+
+  // 5. D48-06: sukkos_water_gate appended at SUKKOS.stages[7] with pure Hebrew
+  const { FESTIVAL_EVENT_MAP } = await vite.ssrLoadModule('/src/data/events.ts');
+  const wg = FESTIVAL_EVENT_MAP.sukkos.stages[7];
+  assert.ok(wg && wg.id === 'sukkos_water_gate', `Expected SUKKOS.stages[7].id === 'sukkos_water_gate', got ${wg?.id}`);
+  assert.equal(FESTIVAL_EVENT_MAP.sukkos.stages[3]?.id, 'sukkos_shiloach_drawing', 'Earlier stage index 3 must not shift');
+  assert.ok(!/[A-Za-z]/.test(wg.he.title), `Latin in sukkos_water_gate Hebrew title: ${wg.he.title}`);
+  assert.ok(!/[A-Za-z]/.test(wg.he.subtitle), `Latin in sukkos_water_gate Hebrew subtitle: ${wg.he.subtitle}`);
+  assert.ok(!/[A-Za-z]/.test(wg.he.narration), `Latin in sukkos_water_gate Hebrew narration: ${wg.he.narration}`);
+  console.log('  PASS  D48-06 SUKKOS.stages[7] sukkos_water_gate appended without shifting indices (0 Latin in HE)');
 }
 
 async function checkPass21(vite) {
@@ -6063,6 +6185,7 @@ async function main() {
     await checkPass45(vite);
     await checkPass46(vite);
     await checkPass47(vite);
+    await checkPass48(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

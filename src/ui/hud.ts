@@ -296,6 +296,7 @@ const ICONS = {
   export: icon('<path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M3.5 13v3.5h13V13"/>'),
   apps: icon('<rect x="3" y="3.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3.5" width="5.5" height="5.5" rx="1"/><rect x="3" y="11" width="5.5" height="5.5" rx="1"/><path d="M14.2 11v5.5M11.5 13.8H17"/>'),
   news: icon('<path d="M10 2.8 11.8 8.2 17.2 10l-5.4 1.8L10 17.2l-1.8-5.4L2.8 10l5.4-1.8z"/>'),
+  keyboard: icon('<rect x="2.2" y="5" width="15.6" height="10" rx="1.6"/><path d="M5.2 8.2h1M8 8.2h1M10.8 8.2h1M13.6 8.2h1M5.2 10.7h1M8 10.7h1M10.8 10.7h1M13.6 10.7h1M6.6 13.1h6.8"/>'),
   ruler: icon('<path d="m3 13.5 10.5-10 3.5 3.5-10.5 10z"/><path d="m6.2 10.4 1.7 1.7M8.8 7.9l1.2 1.2M11.4 5.4l1.7 1.7"/>'),
   hud: icon('<path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/>'),
   eye: icon('<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.2"/>'),
@@ -385,6 +386,7 @@ function template(lang: Lang): string {
     <button type="button" class="hud-button hud-text-button" data-ref="appsOpen" aria-haspopup="dialog" title="${w('appsVrHint')}">${ICONS.apps}<span>${w('appsVr')}</span></button>
     <button type="button" class="hud-button" data-ref="replayWalkthrough">${w('walkthroughReplay')}</button>
     <button type="button" class="hud-button hud-text-button" data-ref="whatsNew" aria-haspopup="dialog" title="${w('whatsNewHint')}">${ICONS.news}<span>${w('whatsNew')}</span></button>
+    <button type="button" class="hud-button hud-text-button" data-ref="shortcutsOpen" aria-haspopup="dialog" title="${w('shortcutsHint')}">${ICONS.keyboard}<span>${w('shortcutsTitle')}</span></button>
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export', 'exportHint')}
     ${iconButton('hud', 'hud', 'hudHint')}
@@ -510,6 +512,7 @@ function template(lang: Lang): string {
   </div>
   <div class="src-panel" data-panel="shittos">${shittosPanel(lang)}</div>
   <div class="src-panel" data-panel="eras">
+    ${erasPanel(lang)}
     <section class="today-card" aria-label="${w('todayTitle')}">
       <h3>${w('todayTitle')}</h3>
       <div class="hud-segment" role="group" aria-label="${w('todayTitle')}">
@@ -528,7 +531,6 @@ function template(lang: Lang): string {
       </div>
     </section>
     ${broadWallToggle(lang)}
-    ${erasPanel(lang)}
   </div>
   <div class="src-panel" data-panel="avodah" data-ref="guided">
     <div class="hud-segment guide-lists" role="group" aria-label="${w('tabGuided')}">
@@ -858,6 +860,83 @@ class WhatsNewModal extends HudWindow {
   }
 }
 
+/** Keyboard shortcuts reference dialog, reusing the shared HudWindow shell. */
+class ShortcutsModal extends HudWindow {
+  private returnFocus: HTMLElement | null = null;
+
+  constructor(lang: Lang, private readonly fallbackFocus: () => void) {
+    super(lang, 'shortcuts-modal');
+  }
+
+  protected override noteOpener(): void {
+    const active = document.activeElement;
+    this.returnFocus = active instanceof HTMLElement && active !== document.body && active.isConnected ? active : null;
+  }
+
+  protected giveFocusBack(): void {
+    const back = this.returnFocus;
+    this.returnFocus = null;
+    if (back?.isConnected && back.getClientRects().length > 0 && !back.closest('[hidden], [inert]') && getComputedStyle(back).visibility !== 'hidden') {
+      back.focus({ preventScroll: true });
+    } else {
+      this.fallbackFocus();
+    }
+  }
+
+  protected markup(w: (key: string) => string): string {
+    const keycap = (label: string, ltr = true): string => `<kbd${ltr ? ' dir="ltr"' : ''}>${label}</kbd>`;
+    const row = (keys: string, labelKey: string): string => `<div class="sc-row"><dt>${keys}</dt><dd>${w(labelKey)}</dd></div>`;
+    const isHe = this.lang === 'he';
+    return `
+<section class="apps-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" aria-describedby="shortcuts-lede" tabindex="-1">
+  <header class="apps-head">
+    <h2 id="shortcuts-title">${w('shortcutsTitle')}</h2>
+    <button type="button" class="hud-button hud-icon" data-apps="close" title="${w('close')}" aria-label="${w('close')}">${ICONS.close}</button>
+  </header>
+  <div class="apps-body" tabindex="0" role="region" aria-labelledby="shortcuts-title">
+    <p class="apps-lede" id="shortcuts-lede">${w('shortcutsLede')}</p>
+    <div class="sc-grid">
+      <section class="sc-group">
+        <h3>${w('shortcutsGroupNav')}</h3>
+        <dl>
+          ${row(keycap('C'), 'scCamera')}
+          ${row(keycap('F'), 'scWalk')}
+          ${row(`${keycap('W')}${keycap('A')}${keycap('S')}${keycap('D')}`, 'scMove')}
+          ${row(`${keycap('Q')}${keycap('E')}`, 'scElev')}
+          ${row(keycap(w('scKeyShift'), !isHe), 'scSprint')}
+          ${row(`${keycap('←')}${keycap('→')}`, 'scSeek')}
+        </dl>
+      </section>
+      <section class="sc-group">
+        <h3>${w('shortcutsGroupPlayback')}</h3>
+        <dl>
+          ${row(keycap(w('scKeySpace'), !isHe), 'scPlay')}
+          ${row(keycap('M'), 'scMute')}
+        </dl>
+      </section>
+      <section class="sc-group">
+        <h3>${w('shortcutsGroupModes')}</h3>
+        <dl>
+          ${row(keycap('I'), 'scInspector')}
+          ${row(keycap('S'), 'scSources')}
+          ${row(keycap('H'), 'scHud')}
+        </dl>
+      </section>
+      <section class="sc-group">
+        <h3>${w('shortcutsGroupDialogs')}</h3>
+        <dl>
+          ${row(keycap('/'), 'scSearch')}
+          ${row(keycap('?'), 'scHelp')}
+          ${row(keycap(w('scKeyEsc'), !isHe), 'scClose')}
+        </dl>
+      </section>
+    </div>
+    ${isHe ? `<p class="sc-note">${w('scKeyNoteHe')}</p>` : ''}
+  </div>
+</section>`;
+  }
+}
+
 /** Copy text to the clipboard. Without the right to use it, try the old way with a hidden field. */
 async function writeClipboard(text: string): Promise<boolean> {
   try {
@@ -895,6 +974,7 @@ export class TempleHUD {
   private feedback?: FeedbackModal;
   private apps?: AppsModal;
   private whatsNew?: WhatsNewModal;
+  private shortcuts?: ShortcutsModal;
   /** The controls of the other eras are unfolded. Kept while the era and the language change. */
   private otherErasOpen = false;
   private measuring = false;
@@ -975,6 +1055,7 @@ export class TempleHUD {
     if (mode !== 'full') {
       this.feedback?.close();
       this.whatsNew?.close();
+      this.shortcuts?.close();
       this.setDrawer(false, false);
       this.setMore(false);
       this.showTip(null, 0, 0);
@@ -1073,7 +1154,7 @@ export class TempleHUD {
   /** True while a drawer, the menu, a window or the ruler of the HUD is open over the scene. */
   get overlayOpen(): boolean {
     return this.drawerOpen || this.measuring || this.element.classList.contains('has-more')
-      || Boolean(this.apps?.isOpen || this.whatsNew?.isOpen || this.feedback?.isOpen());
+      || Boolean(this.apps?.isOpen || this.whatsNew?.isOpen || this.shortcuts?.isOpen || this.feedback?.isOpen());
   }
 
   /** Close any open HUD drawer, More popover, or hover tooltip (e.g. when entering Studio/Story/Playthrough). */
@@ -1285,6 +1366,7 @@ export class TempleHUD {
     this.feedback?.dispose();
     this.apps?.dispose();
     this.whatsNew?.dispose();
+    this.shortcuts?.dispose();
     this.attached.clear();
     this.element.remove();
   }
@@ -1305,7 +1387,7 @@ export class TempleHUD {
     this.element.insertBefore(this.minimap.element, this.ref('drawer'));
     // The window of the reporter lives in the root, so that the cinema and hidden modes cover it too.
     if (this.feedback) this.element.appendChild(this.feedback.element);
-    for (const dialog of [this.apps, this.whatsNew]) {
+    for (const dialog of [this.apps, this.whatsNew, this.shortcuts]) {
       if (!dialog) continue;
       dialog.setLanguage(this.lang);
       this.element.appendChild(dialog.element);
@@ -1813,7 +1895,7 @@ export class TempleHUD {
       if (!this.compact.matches || !btn) return;
       if (btn.dataset.ref === 'sound' || btn.dataset.ref === 'audioHrtf') return;
       // The window of the versions opens over the menu, and gives the focus back to this button.
-      if (btn.dataset.ref === 'whatsNew') return;
+      if (btn.dataset.ref === 'whatsNew' || btn.dataset.ref === 'shortcutsOpen') return;
       this.setMore(false);
     }, { signal });
     this.bindSheet(signal);
@@ -1826,6 +1908,7 @@ export class TempleHUD {
     click(this.ref('appsOpen'), () => this.openApps());
     click(this.ref('appsFooter'), () => this.openApps());
     click(this.ref('whatsNew'), () => void this.openWhatsNew());
+    click(this.ref('shortcutsOpen'), () => this.openShortcuts());
     click(this.ref('feedback'), () => this.openFeedback());
     click(this.ref('feedbackQuick'), () => this.openFeedback());
     click(this.ref('sound'), () => void this.sound());
@@ -1928,7 +2011,7 @@ export class TempleHUD {
       if (e.pointerType === 'touch') this.element.classList.add('has-touch');
       const target = e.target as Element;
       this.lastTap = { y: e.clientY, scene: !target.closest?.('.hud'), at: performance.now() };
-      if (this.whatsNew?.isOpen) return;
+      if (this.whatsNew?.isOpen || this.shortcuts?.isOpen) return;
       // On a phone the whole menu is one sheet. Otherwise only the folded controls are.
       if (!target.closest?.(this.compact.matches ? '.hud-menu, .hud-more' : '.hud-extras, .hud-more')) this.setMore(false);
     }, { signal, capture: true });
@@ -2539,6 +2622,7 @@ export class TempleHUD {
 
   /** The lighting, quality, sound, share and export controls, which fold away on narrow screens. */
   private setMore(open: boolean): void {
+    if (open && this.drawerOpen) this.setDrawer(false, false);
     this.element.classList.toggle('has-more', open);
     this.ref('more').setAttribute('aria-expanded', String(open));
   }
@@ -2577,7 +2661,10 @@ export class TempleHUD {
     } else if (event.code === 'KeyS' && !event.repeat && full && film.mode === 'cinematic') {
       // In explore mode S walks back, so there the slash does the same.
       this.toggleTab('sources');
-    } else if ((event.code === 'Slash' || (event.key === '/' && event.code !== 'KeyQ')) && full) {
+    } else if ((event.key === '?' || (event.shiftKey && event.code === 'Slash')) && full) {
+      event.preventDefault();
+      this.openShortcuts();
+    } else if (((!event.shiftKey && event.code === 'Slash') || (event.key === '/' && event.code !== 'KeyQ')) && full) {
       // On a Hebrew keyboard the Q key, which goes down, also writes a slash.
       event.preventDefault();
       this.showTab('sources');
@@ -2667,6 +2754,19 @@ export class TempleHUD {
       console.error(error);
       this.notify('loadingFailed');
     }
+  }
+
+  private openShortcuts(): void {
+    this.setMore(false);
+    this.showTip(null, 0, 0);
+    if (this.measuring) this.actions.setMeasure(false);
+    this.shortcuts ??= new ShortcutsModal(this.lang, () => {
+      const button = this.ref('shortcutsOpen');
+      this.focusVisibleOpener(button);
+    });
+    this.shortcuts.setLanguage(this.lang);
+    if (!this.shortcuts.element.isConnected) this.element.appendChild(this.shortcuts.element);
+    this.shortcuts.open();
   }
 
   /** What the reporter knows of the scene. Read when the window opens, and again when the language changes. */

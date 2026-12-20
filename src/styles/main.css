@@ -17,6 +17,8 @@
   --z-overlay-bar: 32;
   --z-studio: 36;
   --z-drawer: 42;
+  /* Open More menu: strictly above the drawer, strictly below walkthrough & modals. */
+  --z-menu: 45;
   /* The cards of the first visit: over the drawer, under every window. */
   --z-walkthrough: 48;
   --z-modal: 52;
@@ -89,8 +91,8 @@ html[lang='he'] {
   border-radius: 3px;
   white-space: nowrap;
 }
-/* Lift the top bar stacking context while the More menu is open so the menu sits above Walkthrough compass & Story bar. */
-.hud.has-more .hud-top { z-index: var(--z-drawer); }
+/* Lift the top bar stacking context while the More menu is open so the menu sits above drawer, Walkthrough compass & Story bar. */
+.hud.has-more .hud-top { z-index: var(--z-menu); }
 .hud-drawer:focus { outline: none; }
 .hud-brand { display: grid; grid-template-columns: minmax(0, auto); min-width: 0; }
 .hud-brand > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -638,13 +640,13 @@ html[lang='he'] {
 .src-filter input::-webkit-search-cancel-button { filter: sepia(1) saturate(2); }
 .src-pills { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 7px; padding-bottom: 2px; overflow-x: auto; scrollbar-width: none; }
 .src-pills:not(.story-groups) {
-  padding-inline-end: 24px;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  padding-inline-end: 36px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 42px), rgba(0, 0, 0, 0.35) calc(100% - 14px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 42px), rgba(0, 0, 0, 0.35) calc(100% - 14px), transparent);
 }
 [dir='rtl'] .src-pills:not(.story-groups) {
-  -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent);
+  -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 42px), rgba(0, 0, 0, 0.35) calc(100% - 14px), transparent);
+  mask-image: linear-gradient(270deg, #000 calc(100% - 42px), rgba(0, 0, 0, 0.35) calc(100% - 14px), transparent);
 }
 .src-pills::-webkit-scrollbar { display: none; }
 .src-pills button { flex: none;
@@ -734,15 +736,20 @@ html[lang='he'] {
 
 .src-detail .src-badge {
   display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 3px 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 3px;
+  column-gap: 8px;
+  max-width: 100%;
+  padding: 3px 11px;
   border: 1px solid var(--hud-hair);
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
+  line-height: 1.3;
+  white-space: nowrap;
   color: var(--hud-dim);
 }
-.src-badge span { font-size: 0.82rem; }
+.src-badge span { font-size: 0.78rem; white-space: nowrap; }
 .src-detail .src-badge[data-kind='archaeology'] { border-color: rgba(176, 166, 146, 0.6); background: rgba(176, 166, 146, 0.12); color: #cfc6b0; }
 .src-detail section[data-kind='archaeology'] > h4 { color: #cfc6b0; }
 .src-detail .src-title { display: grid; gap: 3px; margin-top: 12px; outline: none; }
@@ -928,7 +935,8 @@ body.deterministic.is-ready #loader { display: none; }
 .today-card {
   display: grid;
   gap: 8px;
-  margin-bottom: 16px;
+  margin-top: 18px;
+  margin-bottom: 12px;
   padding: 10px;
   background: rgba(212, 175, 55, 0.055);
   border: 1px solid var(--hud-hair);
@@ -1770,7 +1778,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     -webkit-mask-image: none;
     mask-image: none;
     padding-inline-end: 0;
-    padding-block: 4px;
+    padding-block: 0;
   }
   [dir='rtl'] .src-tabs {
     -webkit-mask-image: none;
@@ -1799,8 +1807,22 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     border-bottom-color: var(--hud-gold);
     background: rgba(212, 175, 55, 0.14);
   }
-  .hud-drawer > header { align-items: flex-start; padding-top: 2px; }
-  .hud .hud-drawer > header .hud-icon { margin-top: 4px; }
+  .hud-drawer > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 4px 6px;
+    padding: 6px 6px 4px;
+  }
+  .hud .hud-drawer > header .hud-icon {
+    min-width: 36px;
+    min-height: 36px;
+    margin-top: 0;
+    align-self: start;
+    justify-self: end;
+    border-color: rgba(212, 175, 55, 0.2);
+    border-radius: 6px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -4654,6 +4676,54 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 .whats-new:lang(he) .news-entry h3 { font-size: 1.2rem; }
 .whats-new:lang(he) .news-meta { font-size: 0.95rem; }
 .whats-new:lang(he) .news-entry ul { font-size: 1.04rem; }
+
+/* Keyboard shortcuts help modal, reusing the shared HudWindow shell. */
+.shortcuts-modal .apps-dialog { width: min(640px, 100%); }
+.shortcuts-modal .apps-body {
+  min-height: 0;
+  padding-bottom: 22px;
+  overscroll-behavior: contain;
+}
+.sc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sc-group {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--hud-hair);
+  border-inline-start: 3px solid var(--hud-gold);
+  border-radius: 2px;
+  background: rgba(212, 175, 55, 0.045);
+}
+.sc-group h3 { margin: 0; font: 500 0.84rem/1.3 var(--font-display); letter-spacing: 0.04em; color: var(--hud-gold); }
+.sc-group dl { display: grid; gap: 7px; margin: 0; }
+.sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sc-row dt { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; flex: none; margin: 0; }
+.sc-row dd { margin: 0; font: 400 0.8rem/1.35 var(--font-ui); color: var(--hud-ivory); text-align: end; }
+.sc-row kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid rgba(224, 190, 90, 0.5);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: rgba(255, 248, 224, 0.07);
+  font: 600 0.72rem/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color: var(--hud-gold);
+  white-space: nowrap;
+}
+.sc-note { margin: 0; font: 400 0.78rem/1.45 var(--font-ui); color: var(--hud-dim); }
+.shortcuts-modal:lang(he) :is(.sc-group h3, .sc-row dd, .sc-note, .sc-row kbd) { font-family: var(--font-hebrew); letter-spacing: 0; }
+.shortcuts-modal:lang(he) .sc-group h3 { font-size: 1rem; }
+.shortcuts-modal:lang(he) .sc-row dd { font-size: 0.92rem; }
+.shortcuts-modal:lang(he) .sc-note { font-size: 0.88rem; }
+.shortcuts-modal:lang(he) .sc-row kbd { font-size: 0.82rem; font-weight: 500; }
+@media (max-width: 640px) {
+  .sc-grid { grid-template-columns: minmax(0, 1fr); }
+  .sc-row dd { font-size: 0.78rem; }
+}
 
 /* The ruler: the readout floats over the scene above the timeline. */
 .hud .measure-pill {
