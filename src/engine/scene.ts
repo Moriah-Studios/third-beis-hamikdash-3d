@@ -1653,10 +1653,18 @@ export function buildJerusalemTerrain(
     g.translate(0, APPROACH_LEVEL - stage * (i + 0.5) - 0.02, 0);
     addStone(wallParts, g);
   }
-  // The short face between the terrace and the platform floor.
-  const riser = new THREE.BoxGeometry(PLATFORM_HALF * 2, -APPROACH_LEVEL, PLATFORM_HALF * 2);
-  riser.translate(0, APPROACH_LEVEL / 2 - 0.04, 0);
-  addStone(wallParts, riser);
+  // The short face between the terrace and the platform floor (kept separate so Bayis Rishon can wear weathered limestone).
+  const riserGeo = new THREE.BoxGeometry(PLATFORM_HALF * 2, -APPROACH_LEVEL, PLATFORM_HALF * 2);
+  riserGeo.translate(0, APPROACH_LEVEL / 2 - 0.04, 0);
+  const riserRaw = applyBoxUV(riserGeo.index ? riserGeo.toNonIndexed() : riserGeo, blockTile);
+  if (riserGeo !== riserRaw) riserGeo.dispose();
+  const rishonRiserMat = own(stone.clone());
+  rishonRiserMat.name = 'jerusalem-limestone-rishon';
+  rishonRiserMat.color.set('#b8a485');
+  rishonRiserMat.roughness = 0.94;
+  rishonRiserMat.metalness = 0;
+  rishonRiserMat.side = THREE.FrontSide;
+  rishonRiserMat.defines = { ...rishonRiserMat.defines, TB_NO_POINT_LIGHTS: '' };
   if (parapet) {
     // Cut clean openings in the terrace parapet where each approach connects to the Mount.
     const openingsOf = (along: 'x' | 'z', side: -1 | 1): readonly [number, number][] => {
@@ -1823,7 +1831,16 @@ export function buildJerusalemTerrain(
   westBridge.receiveShadow = true;
   group.add(westBridge);
 
-  const platform: THREE.Mesh[] = [walls];
+  const riserMesh = new THREE.Mesh(own(indexGeometry(riserRaw)), stone);
+  riserMesh.name = 'platform-riser';
+  riserMesh.userData.defaultMaterial = stone;
+  riserMesh.userData.rishonMaterial = rishonRiserMat;
+  tagSource(riserMesh, 'jerusalem_limestone');
+  riserMesh.castShadow = true;
+  riserMesh.receiveShadow = true;
+  group.add(riserMesh);
+
+  const platform: THREE.Mesh[] = [walls, riserMesh];
   let mountMode: MountTerrainMode = 'square';
   let westBridgeWanted = true;
   let underlyingHill: THREE.Mesh | undefined;
@@ -1831,18 +1848,30 @@ export function buildJerusalemTerrain(
   const modernUrban = { value: 0 };
   const broadWallClear = { value: 0 };
 
-  const pave = (half: number, y: number, name: string) => {
+  const rishonTerraceMat = own(materials.courtyardPavement.clone());
+  rishonTerraceMat.name = 'approach-terrace-rishon';
+  rishonTerraceMat.color.set('#b49f7d');
+  rishonTerraceMat.roughness = 0.96;
+  rishonTerraceMat.metalness = 0;
+  rishonTerraceMat.side = THREE.FrontSide;
+  rishonTerraceMat.defines = { ...rishonTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
+
+  const pave = (half: number, y: number, name: string, rishonMat?: THREE.Material) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
     g.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(own(applyBoxUV(g, 4.8)), materials.courtyardPavement);
     mesh.position.y = y;
     mesh.name = name;
+    if (rishonMat) {
+      mesh.userData.defaultMaterial = materials.courtyardPavement;
+      mesh.userData.rishonMaterial = rishonMat;
+    }
     tagSource(mesh, 'har_habayis');
     mesh.receiveShadow = true;
     group.add(mesh);
     platform.push(mesh);
   };
-  pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace');
+  pave(outer - 0.1, APPROACH_LEVEL, 'approach-terrace', rishonTerraceMat);
   if (deck) pave(PLATFORM_HALF, -0.02, 'platform-deck');
 
   // Trees and rocks, placed by seeded rejection sampling.
@@ -2011,10 +2040,10 @@ export function buildJerusalemTerrain(
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
   scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.2], [olive0, 0.34], [oliveFar, 0.55]], 1740, 145, 620, grove, olive, 0.25, detailNear);
-  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.32]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
+  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
   scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
   scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
-  scatter('outcrops', 200, [[rockGeometry(2), 0], [rockGeometry(1), 0.1], [rockGeometry(0), 0.26]], 2200, 143, 1250,
+  scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
 
   // Shallow fractured ledges emerging from the foot of the square walls.

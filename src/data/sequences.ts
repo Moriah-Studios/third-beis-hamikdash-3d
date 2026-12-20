@@ -378,14 +378,14 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     lots: standing(24.3, 4, -26),
     // East of the foot of the Ulam stair (x = -31), clear of the stair and of the bend of the stream.
     goat: standing(-28.5, 4, 1.8, east),
-    pan: standing(sacredPoint[0] + 1.75, 10.0),
-    blood: standing(-106.8, 10, 2.4, 0),
+    pan: standing(sacredPoint[0] + 1.75, 10.08),
+    blood: standing(-106.8, 10.08, 2.4, 0),
     // Ten amos from the foot of the ramp and three tefachim from its side. Tamid 1:4.
     ashes: standing(9.4, 4, 36, east),
     lamb: standing(-9.6, 4, -23.5),
     lambLate: standing(9.6, 4, -23.5),
-    lamps: standing(-100.1, 10, 5.5, 0),
-    ketores: standing(gadol.position[0] - 1.1, 10, 2, 0),
+    lamps: standing(-100.1, 10.08, 5.5, 0),
+    ketores: standing(gadol.position[0] - 1.1, 10.08, 2, 0),
     wine: standing(-11.9, MIZBEACH_HAOLAH.topY, 11.9, bearing.southWest),
     watch: standing(-25, 4, -28, bearing.northWest),
     // Before the chamber of the Kohanim who keep the watch of the House. Yechezkel 40:44-45.
@@ -398,7 +398,7 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
     blessing: standing(-48.95, 10, 0, east),
     signals: standing(-28.5, 4, -4.6, east),
     midday: standing(5, 4, -43, 1.9),
-    kindling: standing(-99.6, 10, 3.4, 0),
+    kindling: standing(-99.6, 10.08, 3.4, 0),
     // Between the bronze leaves of the inner eastern gate. The altar is seen through its passage.
     gate: standing(93.2, 4, 0, east),
   },
@@ -448,7 +448,7 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
   const tent = isMishkanPlan(era)
   const sheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
   const reach = tent ? 6 : 11
-  const innerTarget: Vec3 = sheni ? foundationStone : [sacredPoint[0], dy + 1.8, 0]
+  const innerTarget: Vec3 = sheni ? [foundationStone[0], dy + 2.0, foundationStone[2]] : [sacredPoint[0], dy + 2.0, 0]
   return {
     morning_tamid: camera([tx + reach, ty + 5, tz + 5], [tx, ty + 1.7, tz], 54),
     white_linen: era === 'bayis_sheni' ? camera([-1, 35, -52], [-6, 30, -61.5], 52) : immersionView(era),
@@ -458,7 +458,8 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
       : camera([bx + 2, by + 5, bz + 8], [bx - 1, by + 1.5, bz], 55),
     goat_lottery: lotteryView(era),
     // Devir cameras sit cleanly inside the Devir (x < -114.2) so opposite-folded Bayis Sheni Parochos never block sightlines.
-    inner_ketores: camera([dx + (tent ? 1.6 : 4), dy + 4, tent ? 3.8 : 5], innerTarget, tent ? 65 : 59),
+    // Pulled back and aimed slightly higher so the Kohen Gadol's Mitznefes clears the top HUD bar.
+    inner_ketores: camera([dx + (tent ? 1.8 : 5.2), dy + 3.9, tent ? 4.2 : 6.2], innerTarget, tent ? 67 : 64),
     short_prayer: sheni
       ? camera([-101.5, ulam + 4.4, 4.2], [-109.5, ulam + 2.4, 0], 54)
       : camera([px + (tent ? 4.5 : 5.5), py + (tent ? 3.8 : 4.2), tent ? 2.8 : 3.2], [px - 0.5, py + 2.0, pz], 54),
@@ -472,12 +473,12 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
     // The goat and the Kohen Gadol at its head stand south of the flight at z = 14.6 to 15.7 (`goat` and `stationFor`), so both views take them
     // in, together with the wool in the doorway in the House of Hordos, at 16:9 and in portrait.
     azazel: era === 'bayis_sheni'
-      ? camera([-27, 26, 27], [-48, 22.5, 10.5], 54)
+      ? camera([-39.5, 21.0, 29.0], [-45.8, 22.0, 8.5], 60)
       : sheni
         ? camera([-36, ulam - 1, 26], [-43.5, ulam - 3.8, 13], 56)
         : camera([ex + (tent ? 11 : 15), ey + 4.4, 7.5], [ex + 1.5, ey + 1.6, 0.8], 55),
     torah_musaf: camera([tx - reach, ty + 6, tz + 6], [tx, ty + 1, tz], 55),
-    retrieve_vessels: camera([dx + (tent ? 1.5 : 4), dy + 3.5, tent ? -4 : -5], innerTarget, 62),
+    retrieve_vessels: camera([dx + (tent ? 1.8 : 5.2), dy + 3.7, tent ? -4.4 : -6.2], innerTarget, tent ? 66 : 64),
     // Angle the view from the entrance past the altar toward the lamps.
     evening_lamps: era === 'shiloh'
       ? camera([hx + 3.4, hy + 4.1, 3.9], [hx - 1.6, hy + 2, 0.8], 60)

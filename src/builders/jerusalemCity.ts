@@ -742,6 +742,7 @@ interface LandmarkGroups {
 interface LandmarkMaterials {
   limestone: THREE.Material;
   pave: THREE.Material;
+  earthRoof: THREE.Material;
   shish: THREE.Material;
   cedar: THREE.Material;
   water: THREE.Material;
@@ -1058,9 +1059,26 @@ function buildArchaeologicalLandmarks(
   // 2. Solomonic Ophel Wall, Four-Chambered Gatehouse & Royal Ophel Palace (Bayis Rishon ONLY)
   const setRishonOphel = lazyGroup('ir-david-rishon-ophel', (rishonOphel) => {
     const stone: THREE.BufferGeometry[] = [];
-    const shish: THREE.BufferGeometry[] = [];
+    const roof: THREE.BufferGeometry[] = [];
     const cedar: THREE.BufferGeometry[] = [];
     const pave: THREE.BufferGeometry[] = [];
+    const addFlatEarthRoof = (
+      x0: number, x1: number, z0: number, z1: number, y0: number,
+      parapetH: number, parapetT: number, allSides = true,
+    ): void => {
+      // Recessed compacted-earth flat First Temple roof framed by weathered limestone parapet & coping.
+      addBoxMeshPart(roof, x0 + parapetT * 0.4, x1 - parapetT * 0.4, y0, y0 + 0.34, z0 + parapetT * 0.4, z1 - parapetT * 0.4, paveTile);
+      addBoxMeshPart(stone, x0, x1, y0, y0 + parapetH, z0, z0 + parapetT, stoneTile);
+      addBoxMeshPart(stone, x0, x1, y0, y0 + parapetH, z1 - parapetT, z1, stoneTile);
+      addBoxMeshPart(stone, x0 - 0.12, x1 + 0.12, y0 + parapetH, y0 + parapetH + 0.18, z0 - 0.12, z0 + parapetT + 0.12, stoneTile);
+      addBoxMeshPart(stone, x0 - 0.12, x1 + 0.12, y0 + parapetH, y0 + parapetH + 0.18, z1 - parapetT - 0.12, z1 + 0.12, stoneTile);
+      if (allSides) {
+        addBoxMeshPart(stone, x0, x0 + parapetT, y0, y0 + parapetH, z0 + parapetT, z1 - parapetT, stoneTile);
+        addBoxMeshPart(stone, x1 - parapetT, x1, y0, y0 + parapetH, z0 + parapetT, z1 - parapetT, stoneTile);
+        addBoxMeshPart(stone, x0 - 0.12, x0 + parapetT + 0.12, y0 + parapetH, y0 + parapetH + 0.18, z0 + parapetT, z1 - parapetT, stoneTile);
+        addBoxMeshPart(stone, x1 - parapetT - 0.12, x1 + 0.12, y0 + parapetH, y0 + parapetH + 0.18, z0 + parapetT, z1 - parapetT, stoneTile);
+      }
+    };
 
     // Four-chambered Solomonic Ophel Gatehouse aligned directly with the South Staircase landing (z = 216, y = -34.8 m)
     const gateY = -34.6;
@@ -1071,7 +1089,7 @@ function buildArchaeologicalLandmarks(
       const tx0 = s < 0 ? -19 : 6.2;
       const tx1 = s < 0 ? -6.2 : 19;
       addBoxMeshPart(stone, tx0, tx1, gFoot, gateY + 14.2, 216, 238, stoneTile);
-      addBoxMeshPart(shish, tx0 - 0.3, tx1 + 0.3, gateY + 14.2, gateY + 15.0, 215.7, 238.3, shishTile);
+      addFlatEarthRoof(tx0, tx1, 216, 238, gateY + 14.2, 1.0, 0.85, true);
       for (const pz of [217, 224, 231, 237]) {
         const px0 = s < 0 ? -6.2 : 4.6;
         const px1 = s < 0 ? -4.6 : 6.2;
@@ -1081,7 +1099,7 @@ function buildArchaeologicalLandmarks(
     // Lintel architrave & Cedar upper gallery spanning across the central passage
     addBoxMeshPart(cedar, -6.5, 6.5, gateY + 10.4, gateY + 11.4, 216.5, 237.5, cedarTile);
     addBoxMeshPart(stone, -6.5, 6.5, gateY + 11.4, gateY + 14.2, 216.5, 237.5, stoneTile);
-    addBoxMeshPart(shish, -6.8, 6.8, gateY + 14.2, gateY + 15.0, 216.2, 237.8, shishTile);
+    addFlatEarthRoof(-6.2, 6.2, 216.5, 237.5, gateY + 14.2, 0.9, 0.85, false);
 
     // Solomonic Ophel Fortification Wall flanking west & east of gate and enclosing Ir David ridge (without western/northern quarters!)
     addWallSegment(stone, -54, 222, -19, 222, 3.4, 11.5, stoneTile, 35);
@@ -1104,7 +1122,7 @@ function buildArchaeologicalLandmarks(
     addBoxMeshPart(stone, 26, 78, palY - 0.2, palY + 12.2, 226, 266, stoneTile);
     // Courtyards & cedar-crowned House of the Forest of Lebanon wing
     addBoxMeshPart(cedar, 25, 79, palY + 12.2, palY + 13.0, 225, 267, cedarTile);
-    addBoxMeshPart(shish, 24.5, 79.5, palY + 13.0, palY + 13.8, 224.5, 267.5, shishTile);
+    addFlatEarthRoof(25.2, 78.8, 225.2, 266.8, palY + 13.0, 1.0, 1.0, true);
     // Cedar pillars in rows under the hall roof (I Melachim 7:2–3).
     for (const cz of [179.8, 198, 216.2]) {
       for (let cx = 25.5; cx <= 78.5; cx += 8.8) {
@@ -1112,13 +1130,13 @@ function buildArchaeologicalLandmarks(
       }
     }
     addBoxMeshPart(cedar, 24, 80, palY + 11.2, palY + 12.2, 178.4, 217.5, cedarTile);
-    addBoxMeshPart(shish, 23.6, 80.4, palY + 12.2, palY + 12.9, 178.0, 218.0, shishTile);
+    addFlatEarthRoof(24.2, 79.8, 178.6, 217.3, palY + 12.2, 0.95, 1.0, true);
 
     // Broad First-Temple Ophel promenade connecting the South Staircase through the Four-Chambered Gate into Ir David
     addRoadStrip(pave, stone, PROMENADE_PATH, 7.5, paveTile, stoneTile, 7, 0.35, 0.55, 14, { 0: gateY, 3: -65.03, 4: -65.03 });
 
     register(rishonOphel, makeMergedMesh('ir-david-rishon-stone', stone, mats.limestone, 'ir_david'));
-    register(rishonOphel, makeMergedMesh('ir-david-rishon-shish', shish, mats.shish, 'ir_david'));
+    register(rishonOphel, makeMergedMesh('ir-david-rishon-earth-roof', roof, mats.earthRoof, 'ir_david'));
     register(rishonOphel, makeMergedMesh('ir-david-rishon-cedar', cedar, mats.cedar, 'ir_david'));
     register(rishonOphel, makeMergedMesh('ir-david-rishon-pave', pave, mats.pave, 'ir_david'));
   });
@@ -2112,10 +2130,21 @@ export function buildJerusalemCity(
   void HERODIAN_WORLD_METERS;
   void pointDist;
 
+  const rishonEarthRoofMat = materials.courtyardPavement.clone();
+  rishonEarthRoofMat.name = 'ir-david-rishon-earth-roof';
+  rishonEarthRoofMat.color.set('#a89373');
+  rishonEarthRoofMat.roughness = 0.95;
+  rishonEarthRoofMat.metalness = 0;
+  rishonEarthRoofMat.side = THREE.FrontSide;
+  rishonEarthRoofMat.normalScale.set(0.35, 0.35);
+  noPtLights(rishonEarthRoofMat);
+  own(rishonEarthRoofMat);
+
   // Lazy Archaeological Ir David Landmark Groups (registered in `pickable` under `quarters`)
   const landmarkMats: LandmarkMaterials = {
     limestone: distantMat(materials.jerusalemLimestone),
     pave: distantMat(materials.courtyardPavement),
+    earthRoof: distantMat(rishonEarthRoofMat),
     shish: distantMat(materials.avneiShish),
     cedar: distantMat(materials.lebanonCedar),
     water: waterMat,

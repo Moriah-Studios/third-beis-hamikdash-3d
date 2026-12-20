@@ -5558,18 +5558,19 @@ function altarVessels(w: Workshop, x: number, y: number, z: number): void {
 function hillOfMoriah(w: Workshop, court: Area): void {
   const { kit: k, m } = w;
   const [, x1, , z1] = court;
-  const eastWay: Area = [x1, 250, -8, 8];
-  const southWay: Area = [-10, 10, z1, 250];
+  const eastWay: Area = [x1, 249.5, -8, 8];
+  const southWay: Area = [-10, 10, z1, 249.5];
   openMount(w, 0.02, [court, eastWay, southWay], [[246, 0], [0, 246], [20, -246], [-246, 0]], 830, 0);
   k.slab(m.fieldstone, eastWay[0], eastWay[1], 0, 0.03, eastWay[2], eastWay[3]);
   k.slab(m.fieldstone, southWay[0], southWay[1], 0, 0.03, southWay[2], southWay[3]);
   const gap = (c: number, half: number): Hole => ({ a: c - half, b: c + half, y0: 0, y1: 99 });
   k.ring(m.drystone, -246.5, 246.5, -246.5, 246.5, 3, 0, 4.2, { e: [gap(0, 8)], s: [gap(0, 8)], n: [gap(20, 5)], w: [gap(0, 5)] });
   // Broad dressed-stone steps descending from all four gate openings (y = 0) down to the Square approach terrace (y = -3.5).
-  gateSteps(new Face(k, [246.5, 0, 0], EAST), m.drystone, 8.5, 3, 3.5, () => 1.3);
-  gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8.5, 3, 3.5, () => 1.3);
-  gateSteps(new Face(k, [20, 0, -246.5], NORTH), m.drystone, 5.5, 3, 3.5, () => 1.3);
-  gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5.5, 3, 3.5, () => 1.3);
+  const gateOpts = { cheeks: true, jambMaterial: m.limestone } as const;
+  gateSteps(new Face(k, [246.5, 0, 0], EAST), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts);
+  gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts);
+  gateSteps(new Face(k, [20, 0, -246.5], NORTH), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
+  gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
 }
 
 /** Gild the wooden frames on these copies only. The original meshes belong to the shared model. */
@@ -7551,10 +7552,16 @@ function azarahChambers(w: Workshop, half: number, levels: { kohanim: number; yi
   room(-42, -26, side); // HaEtz
   room(-42, -26, other); // HaMedichin
   // The bath of the Kohen Gadol on the roof of HaParvah. Middos 5:3.
+  // Shifted 0.5 amos east (x: -6.5..-2.5, outer kerb -7.1..-1.9) to clear the immersion screen post at (-7.68, -59.02).
   const bath = span(other, half - 8, half - 4);
-  k.ring(m.shish, -7, -3, ...bath, 0.6, y + 12.8, y + 13.9);
-  k.slab(m.shish, -7, -3, y + 12.8, y + 13, ...bath);
-  k.add(w.water, new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2).translate(-5, y + 13.6, other * (half - 6)), false);
+  k.ring(m.shish, -6.5, -2.5, ...bath, 0.6, y + 12.8, y + 13.9);
+  k.ring(m.shish, -6.5, -2.5, ...bath, 0.72, y + 13.9, y + 14.04);
+  k.slab(m.shish, -6.5, -2.5, y + 12.8, y + 13, ...bath);
+  const stepZ0 = other < 0 ? bath[1] + 0.6 : bath[0] - 1.4;
+  k.slab(m.shish, -5.3, -3.7, y + 12.8, y + 13.25, stepZ0, stepZ0 + 0.8);
+  const upperStepZ0 = other < 0 ? bath[1] + 0.6 : bath[0] - 1.0;
+  k.slab(m.shish, -5.3, -3.7, y + 13.25, y + 13.62, upperStepZ0, upperStepZ0 + 0.4);
+  k.add(w.water, new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2).translate(-4.5, y + 13.6, other * (half - 6)), false);
 }
 
 /** Lishkas HaGolah: a well with a wheel over it, which gave water to the whole Azarah. Middos 5:4. */
@@ -7700,12 +7707,42 @@ function carvedFrieze(f: Face, stone: THREE.Material, half: number, y0: number, 
 }
 
 /** Steps that go down from the gate to the ground outside, 3½ amos below. `tread` gives the width of each. */
-function gateSteps(f: Face, stone: THREE.Material, half: number, from: number, landing: number, tread: (i: number) => number): number {
+function gateSteps(
+  f: Face,
+  stone: THREE.Material,
+  half: number,
+  from: number,
+  landing: number,
+  tread: (i: number) => number,
+  options?: { cheeks?: boolean; jambMaterial?: THREE.Material },
+): number {
   let d = from + landing;
+  const cheeks = options?.cheeks ?? false;
+  const jambMat = options?.jambMaterial ?? stone;
   f.box(stone, -half, half, -3.5, 0, from, d);
+  if (cheeks) {
+    for (const s of signs) {
+      const [u0, u1] = s < 0 ? [-half - 0.85, -half] : [half, half + 0.85];
+      const [j0, j1] = s < 0 ? [-half - 1.15, -half] : [half, half + 1.15];
+      // Flanking drafted stone piers/jambs framing the gate opening flush with the wall.
+      f.box(jambMat, j0, j1, -3.5, 4.25, from - 0.25, from + 0.65);
+      f.box(jambMat, j0 - 0.12, j1 + 0.12, 4.25, 4.5, from - 0.35, from + 0.78);
+      // Landing cheek wall.
+      f.box(stone, u0, u1, -3.5, 0.85, from + 0.65, d);
+      f.box(jambMat, u0 - 0.08, u1 + 0.08, 0.85, 1.0, from + 0.65, d);
+    }
+  }
   for (let i = 1; i <= 6; i++) {
     const next = d + tread(i);
-    f.box(stone, -half, half, -3.5, -0.5 * i, d, next);
+    const yTop = -0.5 * i;
+    f.box(stone, -half, half, -3.5, yTop, d, next);
+    if (cheeks) {
+      for (const s of signs) {
+        const [u0, u1] = s < 0 ? [-half - 0.85, -half] : [half, half + 0.85];
+        f.box(stone, u0, u1, -3.5, yTop + 0.85, d, next);
+        f.box(jambMat, u0 - 0.08, u1 + 0.08, yTop + 0.85, yTop + 1.0, d, next);
+      }
+    }
     d = next;
   }
   return d;
@@ -10913,6 +10950,7 @@ export function buildTempleEras(
       }
     }
   };
+  let rishonTerrainStyled = false;
   const settle = (): void => {
     resolveWorldRefs();
     const land = era === 'bayis_shlishi' ? null : built.get(era)?.land ?? null;
@@ -10920,6 +10958,22 @@ export function buildTempleEras(
     const today = !!cachedTodayObj && cachedTodayObj.visible;
     const away = land !== null && !today;
     if (land && land.visible !== away) land.visible = away;
+    if (cachedHillsObj) {
+      const wantRishon = era === 'bayis_rishon' && !away;
+      if (wantRishon !== rishonTerrainStyled) {
+        cachedHillsObj.traverse((o) => {
+          if (!isMesh(o)) return;
+          const { defaultMaterial, rishonMaterial } = o.userData as {
+            defaultMaterial?: THREE.Material;
+            rishonMaterial?: THREE.Material;
+          };
+          if (defaultMaterial && rishonMaterial) {
+            o.material = wantRishon ? rishonMaterial : defaultMaterial;
+          }
+        });
+        rishonTerrainStyled = wantRishon;
+      }
+    }
     if (away === abroad) return;
     if (!cachedHillsObj) return;
     cachedHillsObj.visible = !away;
