@@ -573,11 +573,11 @@ export class TempleMinimap {
       .temple-minimap[data-collapsed=true] .mm-dot { display:inline-block }
       /* A phone folds the map into a round badge: a compass, and a dot in the colour of the precinct. */
       .temple-minimap[data-compact=true] { max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain }
-      .temple-minimap[data-compact=true] button { min-height:40px }
-      .temple-minimap[data-compact=true] .mm-zoom { width:40px }
-      .temple-minimap[data-compact=true][data-collapsed=true] { width:42px; height:42px; border-radius:50%; overflow:visible;
+      .temple-minimap[data-compact=true] button { min-height:44px }
+      .temple-minimap[data-compact=true] .mm-zoom { width:44px; min-width:44px; min-height:44px }
+      .temple-minimap[data-compact=true][data-collapsed=true] { width:44px; height:44px; border-radius:50%; overflow:visible;
         background:#0b0a0dcc; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px) }
-      .temple-minimap[data-compact=true][data-collapsed=true] button { position:relative; width:42px; height:42px; min-height:42px;
+      .temple-minimap[data-compact=true][data-collapsed=true] button { position:relative; width:44px; height:44px; min-width:44px; min-height:44px;
         padding:0; border-radius:50%; background:transparent }
       .temple-minimap[data-compact=true][data-collapsed=true] .mm-glyph { display:block }
       .temple-minimap[data-compact=true][data-collapsed=true] .mm-label { display:none }

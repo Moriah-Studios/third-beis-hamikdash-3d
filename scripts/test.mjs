@@ -2761,10 +2761,10 @@ async function checkPass30(vite) {
   const festSrc = read('src/builders/festivalStaging.ts');
   assert.ok(festSrc.includes("...multitude(kit, courtSource(era), waiting, site.music, 'men', 24, 'the two waiting groups'),"),
     'festivalStaging.ts pesach_crowd waiting groups must use full: 24');
-  assert.ok(festSrc.includes("const lambOnly = style === 'lambs' ? kit.shape('carried lamb mesh', () => model((m) => {")
-    && festSrc.includes('drawCarriedLamb(m);')
+  assert.ok(festSrc.includes("const farLambOnly = style === 'lambs' ? kit.shape('carried lamb far mesh', () => model((m) => {")
+    && festSrc.includes('drawCarriedLambFar(m);')
     && festSrc.includes('const makeFlock = (base: THREE.BufferGeometry, tag: string): THREE.BufferGeometry => kit.shape('),
-    'festivalStaging.ts must sculpt draped distant carried lambs via drawCarriedLamb');
+    'festivalStaging.ts must sculpt draped distant carried lambs via drawCarriedLambFar');
   assert.ok(festSrc.includes("if (era === 'bayis_shlishi') return range(10).map((i) => [x - 0.8, y, (i % 2 ? 1 : -1) * (7.2 + (i >> 1) * 2.5)] as const);"),
     'festivalStaging.ts choirPlaces must align bayis_shlishi trumpeters at x - 0.8');
   assert.ok(festSrc.includes("const y = yBase + (era === 'bayis_shlishi' ? 0.08 : 0);")
@@ -2776,7 +2776,7 @@ async function checkPass30(vite) {
   // 7. Track 30B: storyStageExtraLater.ts — shifted brazier & carrier label
   const storyLateSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(storyLateSrc.includes('stage.put(watchBrazier(false), [13.6, 0.03, 229.6]);')
-    && storyLateSrc.includes('i === 0 ? 1.05 : undefined);'),
+    && storyLateSrc.includes('i === 0 ? 1.65 : undefined);'),
     'storyStageExtraLater.ts must shift watchBrazier & water carrier label in tevesWaterRation');
   console.log('  PASS  tevesWaterRation brazier & carrier label offset');
 
@@ -3039,10 +3039,10 @@ async function checkPass32(vite) {
     'playthroughWorld.ts must apply TB_NO_POINT_LIGHTS via noPt() to woolWhiteGlow and water');
   console.log('  PASS  playthroughWorld.ts TB_NO_POINT_LIGHTS on woolWhiteGlow & water');
 
-  // 5. storyStageExtraLater.ts — lowered Scribes of the court labelYOffsetM
+  // 5. storyStageExtraLater.ts — Scribes of the court labelYOffsetM (raised to 1.62 in Pass #77)
   const extraLaterSrc = read('src/builders/storyStageExtraLater.ts');
-  assert.ok(/Scribes of the court[\s\S]*?s === -1 \? 1\.05 : undefined/.test(extraLaterSrc),
-    'storyStageExtraLater.ts must nudge Scribes of the court labelYOffsetM down to seated desk height');
+  assert.ok(/Scribes of the court[\s\S]*?s === -1 \? 1\.62 : undefined/.test(extraLaterSrc),
+    'storyStageExtraLater.ts must set Scribes of the court labelYOffsetM clear above the seated scribe');
   console.log('  PASS  storyStageExtraLater.ts Scribes of the court callout anchor');
 
   // 6. scene.ts — Safari 3e8c280 guards intact
@@ -3065,7 +3065,7 @@ async function checkPass33(vite) {
     && citySrc.includes("TB_NO_POINT_LIGHTS: ''")
     && citySrc.includes('#include <beginnormal_vertex>')
     && citySrc.includes('const farDamp =')
-    && citySrc.includes('float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);'),
+    && citySrc.includes('float tbNight = 1.0 - smoothstep(0.03, 0.14, tbFogLuma);'),
     'jerusalemCity.ts must use scene-lit MeshStandardMaterial doves with TB_NO_POINT_LIGHTS, beginnormal_vertex banking, farDamp & tbNight');
   const tslSrc = read('src/materials/tslShaders.ts');
   assert.ok(tslSrc.includes("case 'jerusalem-doves':")
@@ -3230,7 +3230,7 @@ async function checkPass34(vite) {
   // 4. Track 34B: night skyline clamp + window dots, MergedCityMesh, Ezra seam, split East balcony, Perf Round 8
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(citySrc.includes('class MergedCityMesh extends THREE.Mesh')
-    && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * 0.10), tbPostMask * 0.96);')
+    && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * tbNightCap), tbPostMask * 0.96);')
     && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain'),
     'jerusalemCity.ts must include MergedCityMesh, post-fog night skyline clamp & warm window dots');
   const erasSrc = read('src/builders/templeEras.ts');
@@ -3301,7 +3301,8 @@ async function checkPass35(vite) {
   }
   assert.ok(!citySrc.includes("combined.name = 'herodian-stone';"), 'jerusalemCity.ts must split monolithic herodian-stone into 3 zones');
   assert.ok(citySrc.includes('min(gl_FragColor.rgb, tbAir * 0.10), tbNight * tbDistMask * 0.96')
-    && citySrc.includes('min(gl_FragColor.rgb, tbAir * 0.10), tbPostMask * 0.96')
+    && citySrc.includes('float tbNightCap = mix(0.42, 0.14, tbNight);')
+    && citySrc.includes('min(gl_FragColor.rgb, tbAir * tbNightCap), tbPostMask * 0.96')
     && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.82, 1.15, vTowerMix)'),
     'jerusalemCity.ts must clamp both aerial roofs & walls to tbAir * 0.10 at night and emit warm amber window dots');
   console.log('  PASS  jerusalemCity.ts 3-zone stone, tbAir * 0.10 wall/roof clamp & amber window dots');
@@ -3487,7 +3488,8 @@ async function checkPass37(vite) {
   const modernWallBlock = tslSrc.match(/case 'modern-aerial-wall': \{[\s\S]*?\n      \}/);
   const modernRoofBlock = tslSrc.match(/case 'modern-aerial-roof': \{[\s\S]*?\n      \}/);
   assert.ok(modernRoofBlock && modernRoofBlock[0].includes('tbAir.mul(0.10)')
-    && modernWallBlock && modernWallBlock[0].includes('tbAir.mul(0.10)')
+    && modernWallBlock && modernWallBlock[0].includes('const tbNightCap = mix(float(0.42), float(0.14), tbNight);')
+    && modernWallBlock[0].includes('tbAir.mul(tbNightCap)')
     && modernWallBlock[0].includes('winGain')
     && modernWallBlock[0].includes('vec3(1.0, 0.58, 0.18)'),
     'src/materials/tslShaders.ts must apply directional tbAir night clamp to modern-aerial-roof/wall and amber window dots to modern-aerial-wall');
@@ -3738,9 +3740,9 @@ async function checkPass39(vite) {
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(
     citySrc.includes('float tbDay = smoothstep(0.28, 0.55, tbFogLuma);')
-    && citySrc.includes('float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);')
+    && citySrc.includes('float tbNight = 1.0 - smoothstep(0.03, 0.14, tbFogLuma);')
     && citySrc.includes('tbDayStrat')
-    && citySrc.includes('tbAir * 0.10')
+    && citySrc.includes('tbAir * tbNightCap')
     && citySrc.includes('amber'),
     'jerusalemCity.ts must include tbDay while preserving tbNight, tbAir * 0.10 clamp & amber window dots'
   );
@@ -9370,7 +9372,7 @@ function checkPass75() {
       && laterSrc.includes("flames.name = 'Siege campfire cores';")
       && laterSrc.includes('// Broken jagged merlon teeth stepping down both breach shoulders.')
       && laterSrc.includes('const x = SHENI.nashim.x0 + 3.15;')
-      && laterSrc.includes('const MOURNING_TUNICS = [')
+      && laterSrc.includes('const MOURNING_DYES:')
       && laterSrc.includes('function tintActorGarment(stage: Staging, rig: DetailedHumanRig, tintHex: number): void {')
       && laterSrc.includes('stage.cleanup(() => cloned.dispose());'),
     'storyStageExtraLater.ts missing Pass #75 soundShofar clamp, siegeLines fire cores, jagged tammuz merlons, nikanorHoist +3.15, or tintActorGarment cleanup',
@@ -9490,6 +9492,125 @@ function checkPass76() {
     'minimap.ts missing .mm-toggle-icon badge or still appends raw spaced +/− to label',
   );
   console.log('  PASS  minimap.ts renders .mm-toggle-icon badge without raw spaced +/−');
+}
+
+function checkPass77() {
+  console.log('\nPass #77: Tucked Far-Lambs, Omer/Shavuos/Birkas Kohanim Staging, Clear Esrog Horn & Upright Spears, Nikanor/Gazis/Gedalyah Craft, Twilight Towers (GLSL+TSL), Kidron/Shiloh Stonework & 44px/36px Mobile Drawers');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. festivalStaging.ts: drawCarriedLambFar used by makeFlock, shavuos_lambs keeper stepped back, omer_parching AO + blessing hides, rc_birkas_kohanim row-2 center, goat:procession, exact 6 TB_NO_POINT_LIGHTS
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes('function drawCarriedLambFar(m: Model): void {')
+      && festSrc.includes('drawCarriedLambFar(m);')
+      && festSrc.includes('const merged = mergeGeometries([base, farLambOnly!]);')
+      && festSrc.includes('{ shape: keeper, at: [x - 0.25, y, z + apart + 1.72], turn: EAST + 0.8 },')
+      && festSrc.includes("bowlAo.name = 'flour bowl grounding shadow';")
+      && festSrc.includes("...[-3.4, -6.5, -9.6].map((bz) => ({ name: 'blessing--1', near: [-50.5, 22, bz] as const })),")
+      && festSrc.includes("...[3.4, 6.5, 9.6].map((bz) => ({ name: 'blessing-1', near: [-50.5, 22, bz] as const })),")
+      && festSrc.includes("? (r === 0 ? x : (era === 'bayis_shlishi' ? -41.5 : -42.5))")
+      && festSrc.includes("kit.shape('goat:procession', () => model((m) => drawLamb(m, 'near', linear(0x7c6550), 'goat')));"),
+    'festivalStaging.ts missing Pass #77 drawCarriedLambFar, shavuos_lambs keeper shift, omer_parching AO/blessing hides, rc_birkas_kohanim row-2 center, or goat:procession',
+  );
+  const noPtCount = (festSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(noPtCount, 6, `festivalStaging.ts must contain exact 6 TB_NO_POINT_LIGHTS markers, got ${noPtCount}`);
+  console.log('  PASS  festivalStaging.ts far-lambs, Shavuos keeper, Omer AO/hides, Birkas Kohanim row-2, goat:procession & exact 6 TB_NO_POINT_LIGHTS');
+
+  // 2. storyStage.ts: esrog_salt_horn repairer clear (-26.2, 10.6), shards tucked [-0.38..+0.38], upright spears in updateStaffs()
+  const stSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stSrc.includes("const repairer = place('kohen_white', -26.2, 10.6, -26.5, 13.5, 'tend_menorah', {")
+      && stSrc.includes("coloredPart(geo.box(0.09, 0.05, 0.08), 0xd9cfc0, [-0.36, 0.025, 0.32], [0.08, 0.6, 0.12]),")
+      && stSrc.includes("coloredPart(geo.box(0.07, 0.04, 0.06), 0xd9cfc0, [-0.22, 0.02, 0.38], [-0.06, 1.1, 0.08]),")
+      && stSrc.includes("coloredPart(geo.box(0.06, 0.04, 0.06), 0xd9cfc0, [-0.38, 0.02, 0.16], [0.1, 0.2, -0.06]),")
+      && stSrc.includes('const staffed: { rig: StoryActorRig; staff: THREE.Group; footOffset?: number; minLift?: number }[] = [];')
+      && stSrc.includes('for (const { rig, staff, footOffset = 0.575, minLift = -0.3 } of staffed) {')
+      && stSrc.includes('staffed.push({ rig: g1, staff: s1, footOffset: 0.375, minLift: -0.9 });')
+      && stSrc.includes('staffed.push({ rig: g2, staff: s2, footOffset: 0.375, minLift: -0.9 });')
+      && stSrc.includes('staffed.push({ rig: guard, staff: spear, footOffset: 0.375, minLift: -0.9 });'),
+    'storyStage.ts missing Pass #77 repairer shift, tucked buildSwHornPatch shards, or updateStaffs() upright spears',
+  );
+  console.log('  PASS  storyStage.ts esrog_salt_horn repairer clear, tucked shards & upright Yoash spears');
+
+  // 3. storyStageExtraLater.ts: nikanor_harbor beam a.y += 0.06, dyeMourningGarment with cleanup, teves_water_ration labelYOffsetM 1.65
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    laterSrc.includes('a.y += 0.06;')
+      && laterSrc.includes('function dyeMourningGarment(stage: Staging, rig: DetailedHumanRig, idx: number): void {')
+      && laterSrc.includes('stage.cleanup(() => cloned.dispose());')
+      && laterSrc.includes('dyeMourningGarment(stage, rig, i);')
+      && /i === 0 \? \{ en: 'Water for the besieged city', he: 'מים לעיר הנצורה' \} : undefined,\s*i === 0 \? 1\.65 : undefined/.test(laterSrc),
+    'storyStageExtraLater.ts missing Pass #77 nikanor_harbor beam a.y += 0.06, dyeMourningGarment with cleanup, or teves_water_ration labelYOffsetM 1.65',
+  );
+  console.log('  PASS  storyStageExtraLater.ts nikanor_harbor beam, dyeMourningGarment cleanup & teves_water_ration label lift');
+
+  // 4. storiesExtraLater.ts: gazis_semicircle camera glide pulled back/higher (27.6)
+  const storiesLaterSrc = read('src/data/storiesExtraLater.ts');
+  assert.ok(
+    storiesLaterSrc.includes('{ t: 0, pos: [6.5, 27.6, 56.8], target: [13, 15.0, 69.4], fov: 66 },')
+      && storiesLaterSrc.includes('{ t: 11, pos: [19.5, 26.8, 56.8], target: [13, 15.2, 69.8], fov: 64 },'),
+    'storiesExtraLater.ts missing Pass #77 gazis_semicircle elevated/pulled-back camera glide (27.6)',
+  );
+  console.log('  PASS  storiesExtraLater.ts gazis_semicircle camera glide elevated (27.6)');
+
+  // 5. Exact GLSL ↔ WebGPU TSL parity for modern-aerial-wall twilight towers + heroLimestoneMat / heroShishMat
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const modernWallBlock = tslSrc.match(/case 'modern-aerial-wall': \{[\s\S]*?\n      \}/);
+  assert.ok(
+    citySrc.includes('float tbNight = 1.0 - smoothstep(0.03, 0.14, tbFogLuma);')
+      && citySrc.includes('float tbNightCap = mix(0.42, 0.14, tbNight);')
+      && citySrc.includes('gl_FragColor.rgb *= mix(1.0, 0.24, tbNight * tbDistMask * (0.70 + 0.30 * vTowerMix));')
+      && modernWallBlock
+      && modernWallBlock[0].includes('const tbNight = float(1).sub(smoothstep(0.03, 0.14, tbFogLuma));')
+      && modernWallBlock[0].includes('const tbNightCap = mix(float(0.42), float(0.14), tbNight);')
+      && modernWallBlock[0].includes('.mul(mix(float(1), float(0.24), tbNight.mul(tbDistMask).mul(mix(float(0.70), float(1.0), tower))));')
+      && citySrc.includes("heroLimestoneMat.name = 'modern-hero-limestone-mat';")
+      && citySrc.includes("heroShishMat.name = 'modern-hero-shish-mat';")
+      && citySrc.includes('heroLimestoneMat,')
+      && citySrc.includes('heroShishMat,'),
+    'jerusalemCity.ts / tslShaders.ts missing exact GLSL↔TSL twilight tower parity or heroLimestoneMat/heroShishMat',
+  );
+  console.log('  PASS  jerusalemCity.ts ↔ tslShaders.ts exact twilight tower parity & hero landmark materials');
+
+  // 6. templeEras.ts: weathered-stone bevel & riser strips on Kidron stair + tapered Shiloh terrace endpoints
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('sf.box(m.old, 9.95, 22.05, -0.34, 0.03, 11.78, 12.26);')
+      && erasSrc.includes('sf.box(m.old, 10.04, 21.96, y - 0.01, prevY - 0.05, d0 + 0.02, d0 + 0.14);')
+      && erasSrc.includes('const taperedHigh = (j: number): number => (endCounts.get(footKey(pair[j]!.at)) ?? 0) < 2 ? 0 : pair[j]!.high;'),
+    'templeEras.ts missing Pass #77 Kidron stair weathered bevel/riser strips or tapered Shiloh terrace endpoints',
+  );
+  console.log('  PASS  templeEras.ts Kidron stair bevel/risers & tapered Shiloh terrace endpoints');
+
+  // 7. main.css: 44px portrait #hud-menu/.hud-time-stop/.hud-time-live/.src-filter input; 36px landscape .src-filter input/.src-pills button/.src-pills-cue/.hud-play + full-height side-sheet .hud-drawer
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('@media (max-width: 820px) and (min-height: 501px), (pointer: coarse) and (min-height: 501px)')
+      && /\.hud \.hud-menu \.hud-extras \.hud-time-stop\s*\{[\s\S]{0,120}width:\s*44px;[\s\S]{0,60}height:\s*44px;/.test(cssSrc)
+      && /\.hud \.hud-menu \.hud-extras \.hud-time-live\s*\{[\s\S]{0,120}min-width:\s*44px;\s*min-height:\s*44px;/.test(cssSrc)
+      && cssSrc.includes('.src-filter input { height: 44px; min-height: 44px; }')
+      && cssSrc.includes('.src-filter input { height: 36px; min-height: 36px; font-size: 0.85rem; }')
+      && cssSrc.includes('.src-pills button { min-height: 36px; padding: 4px 10px; font-size: 0.72rem; }')
+      && cssSrc.includes('.hud .src-pills-cue { width: 36px; min-width: 36px; min-height: 36px; padding-inline-end: 4px; }')
+      && cssSrc.includes('.hud .hud-transport .hud-play { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }')
+      && cssSrc.includes('.hud[data-sheet=\'tall\'] .hud-drawer,')
+      && cssSrc.includes('width: min(460px, 56vw);')
+      && cssSrc.includes('.hud .hud-sheet-handle { display: none; }'),
+    'main.css missing Pass #77 44px portrait menu/search targets, 36px landscape targets, or full-height side-sheet .hud-drawer',
+  );
+  console.log('  PASS  main.css 44px portrait menu/search, 36px landscape controls & full-height side-sheet drawer');
+
+  // 8. minimap.ts: compact controls & collapsed badge raised to 44px
+  const mmSrc = read('src/ui/minimap.ts');
+  assert.ok(
+    mmSrc.includes('.temple-minimap[data-compact=true] button { min-height:44px }')
+      && mmSrc.includes('.temple-minimap[data-compact=true] .mm-zoom { width:44px; min-width:44px; min-height:44px }')
+      && mmSrc.includes('.temple-minimap[data-compact=true][data-collapsed=true] { width:44px; height:44px;')
+      && mmSrc.includes('.temple-minimap[data-compact=true][data-collapsed=true] button { position:relative; width:44px; height:44px; min-width:44px; min-height:44px;'),
+    'minimap.ts missing Pass #77 44px compact controls & collapsed badge',
+  );
+  console.log('  PASS  minimap.ts compact controls & collapsed badge raised to 44px');
 }
 
 async function main() {
@@ -9815,6 +9936,7 @@ async function main() {
     await checkPass74(vite);
     checkPass75();
     checkPass76();
+    checkPass77();
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
