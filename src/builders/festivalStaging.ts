@@ -2078,7 +2078,7 @@ class Kit {
   living(men: readonly Living[]): LivingCast {
     const metres = ([x, y, z]: Amos): [number, number, number] => [x * AMAH, y * AMAH, z * AMAH];
     const cast = this.own(buildFestivalActors(men.map(({ at, way, ...man }) => ({
-      ...man, position: at && metres(at),
+      ...man, era: this.era, position: at && metres(at),
       path: way?.map(({ at: point, pause, face }) => { const [x, y, z] = metres(point); return { x, y, z, pause, face }; }),
     })), this.library));
     cast.group.scale.setScalar(1 / AMAH);
@@ -3639,6 +3639,15 @@ function choir(kit: Kit): Record<'singer' | 'distant' | 'flute' | 'trumpet' | 'l
   };
 }
 
+/** Static silver-±1 trumpet Kohanim at the Duchan / east Azarah edge in each era. */
+function staticTrumpeters(era: TempleEraId, y: number): Standing[] {
+  if (era === 'bayis_shlishi') return [-1, 1].map((s) => ({ name: `silver-${s}`, near: [31.5, 4, s * 10] as const }));
+  if (era === 'bayis_sheni') return [-1, 1].map((s) => ({ name: `silver-${s}`, near: [6, y, s * 10] as const }));
+  if (era === 'bayis_sheni_ezra') return [-1, 1].map((s) => ({ name: `silver-${s}`, near: [6, y, s * 5] as const }));
+  if (era === 'bayis_rishon') return [-1, 1].map((s) => ({ name: `silver-${s}`, near: [13, y, s * 7] as const }));
+  return [];
+}
+
 /** The whole choir with its harps, lyres and trumpets, each in his place. */
 function choirParts(kit: Kit, era: TempleEraId, site: FestivalSite): Part[] {
   const { singer, distant, lyre, harp, trumpet } = choir(kit);
@@ -4363,7 +4372,10 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const watcher = kit.figure('Kohen at the loaves', 'close', KOHEN, { right: [-0.42, 2.0, 0.78], left: [0.42, 2.0, 0.78], nod: 0.4, lean: 0.08 });
     pieces.push(piece(['shavuos_loaves'], [
       kit.still('two loaves of new wheat', 'service_vessels_93', [{ shape: table, at: [x, y, z], turn: EAST }, { shape: watcher, at: [x - 1.75, y, z - 0.3], turn: EAST + 0.1 }]),
-    ]));
+    ], {
+      // Hide the static court Kohen behind the right festival Kohen's shoulder in Bayis Shlishi.
+      hides: era === 'bayis_shlishi' ? [{ name: 'court--1', near: [21, 4, -10] }] : [],
+    }));
   }
 
   // --- Two lambs ----------------------------------------------------------------
@@ -5572,7 +5584,8 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     // Two Kohanim stand at the table of the fats, west of the ramp. Tamid 7:3.
     const west: Record<TempleEraId, readonly (readonly [number, number])[]> = {
       mishkan: [[-63.6, 5.2], [-63.8, 7.8]], shiloh: [[-63.6, 5.2], [-63.8, 7.8]], bayis_rishon: [[-24.5, 18], [-24.5, 22.5]],
-      bayis_sheni_ezra: [[-34.2, 23], [-34.2, 28.6]], bayis_sheni: [[-34.2, 23], [-34.2, 28.6]], bayis_shlishi: [[-24.8, 21.4], [-24.8, 30.8]],
+      // In Bayis Shlishi, step trumpeters south of the stream (z ≈ 22.5) and clear of the Kiyor wash stations.
+      bayis_sheni_ezra: [[-34.2, 23], [-34.2, 28.6]], bayis_sheni: [[-34.2, 23], [-34.2, 28.6]], bayis_shlishi: [[-22.2, 24.4], [-22.2, 30.8]],
     };
     const parts: Part[] = west[era].map(([x, z], i) => ({ shape: blower, at: [x, floor, z], turn: heading(ax - x, az - z) + (i ? 0.08 : 0.2), size: tent ? 0.95 : 1 }));
     // Others bring the parts of the offering to the foot of the ramp.
@@ -5585,7 +5598,17 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     const { distant, flute, lyre, harp } = choir(kit);
     const order = [distant, lyre, distant, flute, distant, harp];
     choirPlaces(era, site).slice(0, 7).forEach((at, i) => parts.push({ shape: order[i % order.length]!, at, turn: WEST + Math.sin(i * 2.3) * 0.12 }));
-    pieces.push(piece(['rosh_chodesh_trumpets'], [kit.still('Kohanim and Leviim at the Musaf', 'avodah_chatzotzros', parts)]));
+    pieces.push(piece(['rosh_chodesh_trumpets'], [kit.still('Kohanim and Leviim at the Musaf', 'avodah_chatzotzros', parts)], {
+      hides: [
+        ...staticTrumpeters(era, floor),
+        ...(era === 'bayis_shlishi'
+          ? ([
+              { name: 'wash-south', near: [-24, 4, 19.1] },
+              { name: 'wash-east', near: [-24, 4, 12.9] },
+            ] as const)
+          : []),
+      ],
+    }));
   }
 
   // --- The blessing ---------------------------------------------------------------------------
@@ -6467,7 +6490,17 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   }
 
   // --- The song ------------------------------------------------------------------------
-  pieces.push(piece(['shabbos_choir'], [kit.still('Leviim who sing for Shabbos', tent ? 'musical_instruments' : 'leviim_choir', choirParts(kit, era, site))]));
+  pieces.push(piece(['shabbos_choir'], [kit.still('Leviim who sing for Shabbos', tent ? 'musical_instruments' : 'leviim_choir', choirParts(kit, era, site))], {
+    hides: [
+      ...staticTrumpeters(era, site.altar.center[1]),
+      ...(era === 'bayis_shlishi'
+        ? ([
+            { name: 'Shofar', near: [36.3, 5.5, -18.8] },
+            { name: 'Shofar', near: [36.3, 5.5, 0] },
+          ] as const)
+        : []),
+    ],
+  }));
   return pieces;
 }
 
@@ -7140,8 +7173,8 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     pieces.push(piece(['omer_waving'], [men.group, kit.still('what is offered with the Omer', 'mizbeach_haolah', [
       { shape: lamb, at: [x + 2.9, y, z + 1.4], turn: WEST + 0.3 },
     ])], {
-      // In Ezra's court one of the trumpeters of the daily service stands between the one who waves and the eye.
-      hides: era === 'bayis_sheni_ezra' ? [{ name: 'silver-1', near: [6, y, 5] }] : [],
+      // Hide static Duchan trumpeters overlapping the waving scene and choir.
+      hides: staticTrumpeters(era, y),
       update: (t) => men.update(t),
     }));
   }
@@ -8104,9 +8137,13 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         m.within(frame(-0.5, 3.14, 0.08), () => drawWoodBundle(m, 1.28, 0.28, 4, 5, 4));
       });
       for (let px = x + 2; px < approach(era)[1]; px += 3.4) {
-        // The moving bearers use the middle of the opening. Flank them on the north, clear of the stream.
-        const lanes = era === 'bayis_shlishi' && shittos.ezrasNashim && px > 178 ? [-5, -3.4] : [-13, -11.3, 7.5, 9.2, 10.9];
+        // The moving bearers use the middle of the opening. Flank them clear of the minimap in Bayis Shlishi.
+        const lanes = era === 'bayis_shlishi'
+          ? (shittos.ezrasNashim && px > 178 ? [-5, -3.4] : [-13, -11.3, 5.4, 7.0])
+          : [-13, -11.3, 7.5, 9.2, 10.9];
         for (const pz of lanes) {
+          // Keep the cedar log beam silhouetted cleanly against open pavement in Bayis Shlishi.
+          if (era === 'bayis_shlishi' && pz < -5 && px < x + 22) continue;
           const at: Vec3 = [px, ground.floor(px, pz, site.ox[1]), pz];
           if (!ground.clear(...at, 0.7)) continue;
           if (kit.viewDistance(at)) carriers.push({ at, turn: WEST, color: dyeOf(carriers.length) });
@@ -8250,14 +8287,15 @@ function drawTinMenorah(m: Model): void {
 }
 
 /** A small sealed cruse of clay. Its foot is at the origin. */
-function drawCruse(m: Model): void {
+function drawCruse(m: Model, miracle = false): void {
   m.take(WHITE);
-  m.turned([[0.08, 0], [0.16, 0.05], [0.215, 0.18], [0.2, 0.31], [0.1, 0.43], [0.062, 0.5], [0.062, 0.58], [0.1, 0.63], [0.1, 0.66], [0, 0.66]], 14, { color: (i) => shade(CLAY, i > 5 ? 0.82 : 1) });
-  m.limb([v3(0.07, 0.58, 0), v3(0.2, 0.52, 0), v3(0.19, 0.34, 0)], [0.028], 6, shade(CLAY, 0.9));
+  const body = miracle ? linear(0xd6894b) : CLAY;
+  m.turned([[0.08, 0], [0.16, 0.05], [0.215, 0.18], [0.2, 0.31], [0.1, 0.43], [0.062, 0.5], [0.062, 0.58], [0.1, 0.63], [0.1, 0.66], [0, 0.66]], 14, { color: (i) => shade(body, i > 5 ? 0.88 : 1) });
+  m.limb([v3(0.07, 0.58, 0), v3(0.2, 0.52, 0), v3(0.19, 0.34, 0)], [0.028], 6, shade(body, 0.92));
   // A cloth over the mouth, a cord round the neck, and the seal of the Kohen Gadol on it.
   m.turned([[0.135, 0.56], [0.125, 0.64], [0.085, 0.7], [0, 0.71]], 12, { color: (i, a) => shade(LINEN, 0.85 + 0.15 * Math.sin(a * 6 + i)) });
-  m.turned([[0.085, 0.54], [0.1, 0.56], [0.085, 0.585]], 10, { color: linear(0x6e5a38) });
-  m.within(frame(0, 0.47, 0.11, 0, EAST - 0.25), () => m.turned([[0.075, -0.015], [0.085, 0.02], [0.06, 0.035], [0.055, 0.02], [0, 0.028]], 12, { color: CRIMSON }));
+  m.turned([[0.085, 0.54], [0.1, 0.56], [0.085, 0.585]], 10, { color: miracle ? GOLD : linear(0x6e5a38) });
+  m.within(frame(0, 0.47, 0.11, 0, EAST - 0.25), () => m.turned([[0.075, -0.015], [0.085, 0.02], [0.06, 0.035], [0.055, 0.02], [0, 0.028]], 12, { color: miracle ? GOLD : CRIMSON }));
 }
 
 /** A stone of the altar, round and whole, as it comes out of the ground. */
@@ -8372,26 +8410,60 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
     const [x, y, z] = site.menorah;
     // Where the source places it, and in the House of the future, the Menorah of tin takes the place of the golden one.
     const own = era === 'bayis_sheni_ezra' || era === 'bayis_shlishi';
-    const stand = kit.shape('small stand with the cruse', () => model((m) => {
-      const oak = linear(0x86603a);
+    const standMat = kit.own(new THREE.MeshStandardMaterial({
+      name: 'chanukah-cedar-stand',
+      color: 0xc9965c,
+      emissive: 0x643c1a,
+      emissiveIntensity: 0.62,
+      roughness: 0.72,
+      metalness: 0.05,
+      side: THREE.FrontSide,
+    }));
+    standMat.defines = { ...standMat.defines, TB_NO_POINT_LIGHTS: '' };
+    const cruseMat = kit.own(new THREE.MeshStandardMaterial({
+      name: 'chanukah-miracle-cruse',
+      vertexColors: true,
+      emissive: 0x704218,
+      emissiveIntensity: 0.56,
+      roughness: 0.42,
+      metalness: 0.12,
+      side: THREE.FrontSide,
+    }));
+    cruseMat.defines = { ...cruseMat.defines, TB_NO_POINT_LIGHTS: '' };
+    const standGeo = kit.shape('small cedar stand', () => model((m) => {
       m.take(WHITE);
-      m.box(0, 1.36, 0, 0.9, 0.08, 0.9, oak);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 0.36, 0.66, sz * 0.36, 0.08, 1.32, 0.08, oak, 'yY');
-      m.within(frame(0, 1.4, 0, 0.5, 0, 0, 1.15), () => drawCruse(m));
+      m.box(0, 1.36, 0, 0.9, 0.08, 0.9, WHITE);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 0.36, 0.66, sz * 0.36, 0.08, 1.32, 0.08, WHITE, 'yY');
+    }));
+    const cruseGeo = kit.shape('miracle oil cruse', () => model((m) => {
+      m.within(frame(0, 1.4, 0, 0.5, 0, 0, 1.15), () => drawCruse(m, true));
     }));
     const k = tent ? 0.72 : 1;
-    const parts: Part[] = [{ shape: stand, at: [x + 1.5 * k, y, z - 2.7 * k], turn: 0.2 }];
+    const standGroup = new THREE.Group();
+    standGroup.name = 'small stand with the cruse';
+    standGroup.position.set(x + 1.5 * k, y, z - 2.7 * k);
+    standGroup.rotation.y = 0.2;
+    const standMesh = tagSource(new THREE.Mesh(standGeo, standMat), 'menorah');
+    standMesh.castShadow = true;
+    standMesh.receiveShadow = true;
+    const cruseMesh = tagSource(new THREE.Mesh(cruseGeo, cruseMat), 'menorah');
+    cruseMesh.castShadow = true;
+    cruseMesh.receiveShadow = true;
+    standGroup.add(standMesh, cruseMesh);
+    const parts: Part[] = [];
     const source = own && era === 'bayis_sheni_ezra' ? 'ezra_hasmonean_menorah' : 'menorah';
     const men = kit.living([
       // He trims the seven lamps and lights them, one after the other, in the place of the one who does so every day.
       { role: 'kohen', action: 'tend_menorah', at: [x + 0.95, y, z], yaw: WEST, gap: 0.6 * AMAH, seed: 81, name: 'the Kohen who lights the lamps', source },
-      { role: 'kohen', action: 'stand', at: [x - 1 * k, y, z - 4.3 * k], yaw: heading(0.3, 1), seed: 82, detail: 0.012, name: 'a Kohen who sees the wonder', source },
+      // Step the second Kohen cleanly west onto open Heichal floor (>= 4.2 amos clear of lampStep and >= 5.3 amos clear of tend_menorah in Bayis Shlishi).
+      { role: 'kohen', action: 'stand', at: [x - 3.6 * k, y, z - 2.8 * k], yaw: heading(3.6, 2.8), seed: 82, detail: 0.012, name: 'a Kohen who sees the wonder', source },
     ]);
     if (own) parts.push({ shape: kit.shape('Menorah of iron and tin', () => model(drawTinMenorah)), at: [x, y, z] });
     // The flames of the golden Menorah go out of sight with it, so this one has its own.
     const burning = MENORAH.lamps.map((lamp) => toV3([x, y + 0.11, z]).add(toV3(lamp)).sub(toV3(MENORAH.position)));
     pieces.push(piece(['chanukah_lamps'], [
-      men.group, kit.still('the Menorah of the Chashmonaim', source, parts),
+      men.group, standGroup,
+      ...(parts.length ? [kit.still('the Menorah of the Chashmonaim', source, parts)] : []),
       ...(own ? [kit.flames(burning.map((at) => ({ at, size: 0.3, broad: 0.8 })), 4).mesh] : []),
     ], {
       lamps: own ? [{ at: toV3([x, y + MENORAH.height + 0.5, z - 0.4]), color: 0xffb562, power: 9, seed: 6 }] : [],
@@ -8406,7 +8478,9 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
       congregation(kit, era, site.duchan, 1050, 83, (x, z) => tent && x > -78 && x < -58 && z < 0)));
     pieces.push(piece(['chanukah_hallel'], [
       kit.still('Leviim who sing Hallel', tent ? 'musical_instruments' : 'leviim_choir', choirParts(kit, era, site)),
-    ]));
+    ], {
+      hides: staticTrumpeters(era, site.altar.center[1]),
+    }));
   }
   return pieces;
 }

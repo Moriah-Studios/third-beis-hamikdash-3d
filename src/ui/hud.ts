@@ -45,7 +45,7 @@ import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceLibraryCounts, sourceRows, sourceTotal, sourceView, stageBody, t, tourRows,
+  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceLibraryCounts, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 
@@ -494,6 +494,7 @@ function template(lang: Lang): string {
   </div>
   <ol class="src-tour" data-ref="tour"></ol>
   <div class="src-catalog">
+    <p class="src-scale-note" data-ref="sourceScaleNote" role="note" hidden></p>
     <div class="src-filter">
       <input type="search" data-ref="sourceSearch" placeholder="${w('searchPlaceholder')}" aria-label="${w('searchLabel')}" autocomplete="off" spellcheck="false" />
       <div class="src-pills" data-ref="sourceScope" role="group" aria-label="${w('eraFilter')}"></div>
@@ -1123,6 +1124,10 @@ export class TempleHUD {
     // The words state the length of the model at its own scale.
     if (this.changed('amah', state.shittah.amahStandard)) {
       this.write('unit', t(lang, 'scale').split(' · ')[0]!.replace(String(BASE_AMAH_METERS), String(AMAH_STANDARDS[state.shittah.amahStandard].meters)));
+      const note = this.ref('sourceScaleNote');
+      const noteHtml = sourcesScaleNote(lang, state.shittah.amahStandard);
+      note.hidden = !noteHtml;
+      note.innerHTML = noteHtml;
     }
     if (this.changed('today', state.today)) {
       for (const button of this.element.querySelectorAll<HTMLElement>('[data-today]')) {

@@ -1319,7 +1319,7 @@ class Kit {
       if (mesh.geometry.hasAttribute('uv')) mesh.geometry = indexGeometry(mesh.geometry);
       mesh.geometry.computeBoundingSphere();
       mesh.name = `era-${(mesh.material as THREE.Material).name || 'surface'}`;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = !mesh.material || !(mesh.material as THREE.Material).userData?.noReceiveShadow;
       if (source) tagSource(mesh, source);
       this.root.add(mesh);
     };
@@ -8052,7 +8052,7 @@ const GAZIS = { x0: 3, x1: 23, deep: 9, high: 12 } as const;
  * "like half of a round threshing floor", so that each saw the others (Sanhedrin 4:3). Every bench is open before the outer
  * door, so that one can walk from one door to the other.
  */
-function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, split }: GazisPlan): void {
+function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, split }: GazisPlan, podiumBase = floor): void {
   const { kit: k, m } = w;
   const { x0, x1, deep, high } = GAZIS;
   const t = 0.8;
@@ -8080,7 +8080,18 @@ function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, s
   // Stop inner coping at the marble jamb outer edges (inner ± 2.7) so jambs sit flush without overlap.
   for (const [a, b] of [[x0 + t, inner - 2.7], [inner + 2.7, x1 - t]] as const) box(m.shish, a, b, floor + 3, floor + 3.35, -deep - 0.08, -deep + t + 0.08);
   // Inner cutaway doorway: clamp jambs flush with the 3.35 coping, omit floating lintel, and inset inner face by 0.03 to avoid z-fighting.
-  for (const e of signs) box(m.shish, inner + e * 2.34 - 0.36, inner + e * 2.34 + 0.36, floor, floor + 3.35, -deep - 0.22, -deep + t - 0.03);
+  // When the inner doorway stands above the Ezras Yisrael podium (podiumBase < floor), extend the proud outer front marble casing
+  // down to podiumBase so engaged pilasters seat solidly onto the lower floor beside the five marble steps.
+  for (const e of signs) {
+    const jx0 = inner + e * 2.34 - 0.36;
+    const jx1 = inner + e * 2.34 + 0.36;
+    if (podiumBase < floor && jx1 > 11.5) {
+      box(m.shish, jx0, jx1, floor, floor + 3.35, -deep, -deep + t - 0.03);
+      box(m.shish, jx0, jx1, podiumBase, floor + 3.35, -deep - 0.22, -deep);
+    } else {
+      box(m.shish, jx0, jx1, floor, floor + 3.35, -deep - 0.22, -deep + t - 0.03);
+    }
+  }
   // Outer full-height doorway: inset inner back face by 0.03 (and reveal/soffit proud by 0.02) to eliminate coplanar z-fighting.
   for (const e of signs) box(m.shish, outer + e * 2.34 - 0.36, outer + e * 2.34 + 0.36, floor, floor + 9, deep - t + 0.03, deep + 0.22);
   box(m.shish, outer - 3, outer + 3, floor + 8.98, floor + 9.7, deep - t + 0.03, deep + 0.22);
@@ -8211,7 +8222,7 @@ function azarahChambers(w: Workshop, half: number, levels: { kohanim: number; yi
   k.slab(m.limestone, 11.5, 23, low, y, ...span(side, half - GAZIS.deep, half));
   pierced(k, m.limestone, [11.5, 23, otherSpan[0], otherSpan[1]], low, y, [[11.5, 22.2, otherInner[0], otherInner[1]]]);
   k.slab(m.limestone, 11.5, 22.2, low, y - 0.35, ...otherInner);
-  gazis(w, half, y, plan);
+  gazis(w, half, y, plan, low);
   gazisStairs(w, half, y, foot, plan);
   doorSteps(w, plan.inner, side * (half - GAZIS.deep), side, low, y);
   room(3, 23, other); // HaMelach
@@ -8220,6 +8231,15 @@ function azarahChambers(w: Workshop, half: number, levels: { kohanim: number; yi
   room(-13, 3, side, 'cutaway'); // HaGolah
   golahWell(w, -5, y + 0.04, side * (half - 6), w.water);
   room(-13, 3, other); // HaParvah
+  // Neat limestone corner pilaster with shish base/cap trim framing the vertical seam at HaParvah's west face (x = -13).
+  {
+    const faceZ = other * (half - deep);
+    const z0 = other < 0 ? faceZ : faceZ - 0.28;
+    const z1 = other < 0 ? faceZ + 0.28 : faceZ;
+    k.slab(m.limestone, -13.36, -12.64, y, y + 12, z0, z1);
+    k.slab(m.shish, -13.42, -12.58, y, y + 0.55, other < 0 ? faceZ : faceZ - 0.34, other < 0 ? faceZ + 0.34 : faceZ);
+    k.slab(m.shish, -13.42, -12.58, y + 11.45, y + 12, other < 0 ? faceZ : faceZ - 0.34, other < 0 ? faceZ + 0.34 : faceZ);
+  }
   room(-42, -26, side); // HaEtz
   room(-42, -26, other); // HaMedichin
   // The bath of the Kohen Gadol on the roof of HaParvah. Middos 5:3.
@@ -11129,6 +11149,18 @@ function buildSheni(store: Store): BuiltEra {
   });
   w.about('inner_gates', () => {
     // Three gates in the north and three in the south, with gilded doors in two leaves. Middos 2:3, 2:6.
+    // Dedicated door-leaf material skips PCF self-shadowing to prevent diagonal shadow-acne moiré on the broad flat gold leaves.
+    const goldGate = w.ownMaterial((m.gold as THREE.MeshStandardMaterial).clone());
+    goldGate.name = 'azarah-gold-gate';
+    goldGate.defines = { ...goldGate.defines, TB_NO_POINT_LIGHTS: '' };
+    // Smooth out the fine hammered normal map on broad flat gate leaves to eliminate diagonal ripple/moiré interference.
+    goldGate.normalMap = null;
+    goldGate.roughness = 0.28;
+    goldGate.metalness = 0.92;
+    goldGate.polygonOffset = true;
+    goldGate.polygonOffsetFactor = -1;
+    goldGate.polygonOffsetUnits = -2;
+    goldGate.userData = { ...goldGate.userData, noReceiveShadow: true };
     const studs: THREE.Matrix4[] = [];
     for (const s of signs) {
       for (const x of [-80, -50, -20]) {
@@ -11137,7 +11169,7 @@ function buildSheni(store: Store): BuiltEra {
         const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
           k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
         for (const d of signs) {
-          out(m.gold, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.14);
+          out(goldGate, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.14);
           for (const [lo, hi] of [[0.5, 5.6], [6.4, 11.6], [12.4, 17.5]] as const) {
             const [a, b] = d < 0 ? [x - 3.6, x - 0.5] : [x + 0.5, x + 3.6];
             out(m.gold, a, b, lo, lo + 0.2, 0.20);
@@ -11146,10 +11178,11 @@ function buildSheni(store: Store): BuiltEra {
             out(m.gold, b - 0.2, b, lo, hi, 0.20);
             for (let i = 0; i < 4; i++) studs.push(mx([mid(a, b) - 1.2 + i * 0.8, court + lo - 0.35, zf - s * 0.17], [0, 0, 0], [1, 1, 0.6]));
           }
-          out(m.gold, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.6, 0.24);
+          // Stop jambs cleanly at 18.0 to meet the lintel (18..20, proud at 0.26) with zero coplanar overlap.
+          out(m.gold, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);
           k.add(m.gold, new THREE.TorusGeometry(0.34, 0.06, 8, 24).translate(x + d * 0.7, court + 5.9, zf - s * 0.26), false);
         }
-        out(m.gold, x - 5.3, x + 5.3, 18, 20, 0.24);
+        out(goldGate, x - 5.3, x + 5.3, 18, 20, 0.26);
         out(m.gold, x - 5.7, x + 5.7, 20, 20.5, 0.30);
       }
     }

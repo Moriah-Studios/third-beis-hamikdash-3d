@@ -1076,8 +1076,8 @@ async function checkFestivalSurfacesPass5(vite) {
   const code = staging.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(code, /new\s+(?:THREE\.)?PointLight\b/, 'festivalStaging.ts must not allocate a PointLight');
   assert.doesNotMatch(code, /new\s+(?:THREE\.)?(?:SpotLight|RectAreaLight|DirectionalLight)\b/, 'festivalStaging.ts must not allocate any light');
-  assert.equal((code.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 4, "'festival-paint', 'festival-card', 'sukkosLampGold', and 'lechem-hapanim-baked' must define TB_NO_POINT_LIGHTS");
-  console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint, festival-card, sukkosLampGold, and lechem-hapanim-baked');
+  assert.equal((code.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 6, "'festival-paint', 'festival-card', 'sukkosLampGold', 'lechem-hapanim-baked', 'chanukah-cedar-stand', and 'chanukah-miracle-cruse' must define TB_NO_POINT_LIGHTS");
+  console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint, festival-card, sukkosLampGold, lechem-hapanim-baked, chanukah-cedar-stand, and chanukah-miracle-cruse');
 }
 
 /**
@@ -3280,7 +3280,7 @@ async function checkPass35(vite) {
 
   // 2. Track 35A: sacredVessels.ts lean hearth, batchGlowHalos, coalesceStaticVessels / MergedVesselMesh
   const vesselsSrc = read('src/builders/sacredVessels.ts');
-  assert.ok(vesselsSrc.includes('lean: true, light: false, seed: 81 + i')
+  assert.ok(vesselsSrc.includes('lean: true, secondary: i > 0, light: false, seed: 81 + i')
     && vesselsSrc.includes('function batchGlowHalos(root: THREE.Group)')
     && vesselsSrc.includes('class MergedVesselMesh extends THREE.Mesh')
     && vesselsSrc.includes('function coalesceStaticVessels(solids: THREE.Group): void')
@@ -4041,7 +4041,8 @@ async function checkPass42(vite) {
   const gazisSrc = functionSource(erasSrc, 'gazis');
   assert.ok(
     gazisSrc.includes('for (const [a, b] of [[x0 + t, inner - 2.7], [inner + 2.7, x1 - t]] as const)')
-    && gazisSrc.includes('for (const e of signs) box(m.shish, inner + e * 2.34 - 0.36, inner + e * 2.34 + 0.36, floor, floor + 3.35, -deep - 0.22, -deep + t - 0.03);')
+    && gazisSrc.includes('const jx0 = inner + e * 2.34 - 0.36;')
+    && gazisSrc.includes('box(m.shish, jx0, jx1, floor, floor + 3.35, -deep - 0.22, -deep + t - 0.03);')
     && !gazisSrc.includes('box(m.shish, inner - 3, inner + 3,')
     && gazisSrc.includes('for (const e of signs) box(m.shish, outer + e * 2.34 - 0.36, outer + e * 2.34 + 0.36, floor, floor + 9, deep - t + 0.03, deep + 0.22);')
     && gazisSrc.includes('box(m.shish, outer - 3, outer + 3, floor + 8.98, floor + 9.7, deep - t + 0.03, deep + 0.22);'),
@@ -4195,6 +4196,153 @@ async function checkPass42(vite) {
     assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
   }
   console.log('  PASS  Safari 3e8c280 guards intact');
+}
+
+async function checkPass43(vite) {
+  console.log('\nPass #43 Perf Round 10, Festival/Chamber Staging Fixes, Sources 57.6cm Note, stageCount Wrap & Bayis Shlishi Living Dress');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. scene.ts: ContactShadePass skips NON_CONTACT_NAMES & Safari 3e8c280 guards stay intact
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const name of ['sky', 'jerusalem-city', 'modern-day-jerusalem', 'existing-chuldah-sconces']) {
+    assert.ok(sceneSrc.includes(`'${name}'`), `scene.ts NON_CONTACT_NAMES must include '${name}'`);
+  }
+  assert.ok(
+    sceneSrc.includes('const NON_CONTACT_NAMES: ReadonlySet<string>')
+    && sceneSrc.includes('NON_CONTACT_NAMES.has(object.name)'),
+    'scene.ts ContactShadePass must cull NON_CONTACT_NAMES roots'
+  );
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  console.log('  PASS  scene.ts ContactShadePass NON_CONTACT_NAMES & Safari 3e8c280 guards verified');
+
+  // 2. Perf Round 10: templeArchitecture.ts, shaders.ts, existingPlatform.ts, sacredVessels.ts, kohanim.ts
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('if (distant && lod0Tris > 15000)')
+    && archSrc.includes('const quadrants: Map<Mat, SourceParts[]>[]')
+    && archSrc.includes("buildOutlet('spring-outlet-herodian'")
+    && archSrc.includes("buildOutlet('spring-outlet-square'")
+    && archSrc.includes('outlet.add(detailLevels([child, blank], [0, 0.35]));'),
+    'templeArchitecture.ts must quadrant-split heavy outer pools (lod0Tris > 15000) & wrap spring-outlet-* in detailLevels'
+  );
+  const shadersSrc = read('src/materials/shaders.ts');
+  assert.ok(
+    shadersSrc.includes('secondary?: boolean;')
+    && shadersSrc.includes('const pieces = secondary ? 48 : lean ? 110 : 180;'),
+    'shaders.ts must add secondary?: boolean ultra-lean hearth option'
+  );
+  const platformSrc = read('src/builders/existingPlatform.ts');
+  assert.ok(
+    platformSrc.includes("sconceGroup.name = 'Huldah Double Gate interior';")
+    && platformSrc.includes('sconceGroup.add(sconceMesh);'),
+    "existingPlatform.ts must nest sconces under 'Huldah Double Gate interior'"
+  );
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  assert.ok(vesselsSrc.includes('const NEVER_COALESCE_SECTIONS: ReadonlySet<string>'), 'sacredVessels.ts must define NEVER_COALESCE_SECTIONS');
+  for (const sec of ['Shofar', 'Magrefah', 'Kiyor', 'Muchni', 'Dadim', 'Kano']) {
+    assert.ok(vesselsSrc.includes(`'${sec}'`), `sacredVessels.ts NEVER_COALESCE_SECTIONS must protect '${sec}'`);
+  }
+  assert.ok(vesselsSrc.includes('function coalesceStaticVessels('), 'sacredVessels.ts must coalesce safe static service vessels');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(
+    kohanimSrc.includes('contactShadows.visible = minVisibleDist2 <= 140 * 140;'),
+    'kohanim.ts must distance-gate contactShadows at 140 m'
+  );
+  console.log('  PASS  Perf Round 10 (quadrant LOD, secondary hearths, sconces, vessel coalescing, contactShadows gate) verified');
+
+  // 3. dimensions.ts: bayis_shlishi wash-east north of Kiyor
+  const { KOHANIM_STATIONS } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const washEast = KOHANIM_STATIONS.find((s) => s.id === 'wash-east');
+  assert.ok(washEast, 'KOHANIM_STATIONS must contain wash-east');
+  assert.deepStrictEqual(washEast.position, [-24, 4, 12.9], 'bayis_shlishi wash-east must sit north of Kiyor at [-24, 4, 12.9]');
+  assert.strictEqual(washEast.facing, 0, 'bayis_shlishi wash-east must face south (facing 0)');
+  console.log('  PASS  dimensions.ts bayis_shlishi wash-east [-24, 4, 12.9] facing south verified');
+
+  // 4. templeEras.ts: gazis podium jamb casing, North Azarah gold gate clamp & noReceiveShadow, HaParvah x=-13 pilaster
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, split }: GazisPlan, podiumBase = floor): void')
+    && erasSrc.includes('box(m.shish, jx0, jx1, podiumBase, floor + 3.35, -deep - 0.22, -deep);')
+    && erasSrc.includes('gazis(w, half, y, plan, low);'),
+    'templeEras.ts gazis() must extend proud front marble jamb casing down to podiumBase (low)'
+  );
+  assert.ok(
+    erasSrc.includes('out(m.gold, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.0, 0.24);')
+    && erasSrc.includes("goldGate.name = 'azarah-gold-gate';")
+    && erasSrc.includes('noReceiveShadow: true')
+    && erasSrc.includes('TB_NO_POINT_LIGHTS'),
+    'templeEras.ts North Azarah gold gate must clamp jamb hi to 18.0 and use azarah-gold-gate with noReceiveShadow & TB_NO_POINT_LIGHTS'
+  );
+  assert.ok(
+    erasSrc.includes('k.slab(m.limestone, -13.36, -12.64, y, y + 12, z0, z1);')
+    && erasSrc.includes('k.slab(m.shish, -13.42, -12.58, y, y + 0.55,')
+    && erasSrc.includes('k.slab(m.shish, -13.42, -12.58, y + 11.45, y + 12,'),
+    'templeEras.ts must add HaParvah x = -13 corner pilaster with shish base/cap trim'
+  );
+  console.log('  PASS  templeEras.ts Gazis podium casing, North Gate moiré fix & HaParvah pilaster verified');
+
+  // 5. festivalStaging.ts + livingAvodah.ts: Chanukah, staticTrumpeters, Shofar, court--1, contemporary living dress
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes("name: 'chanukah-cedar-stand'")
+    && festSrc.includes("name: 'chanukah-miracle-cruse'")
+    && festSrc.includes('standMat.defines = { ...standMat.defines, TB_NO_POINT_LIGHTS: \'\' };')
+    && festSrc.includes('cruseMat.defines = { ...cruseMat.defines, TB_NO_POINT_LIGHTS: \'\' };'),
+    'festivalStaging.ts chanukah_menorah_miracle must define chanukah-cedar-stand & chanukah-miracle-cruse with TB_NO_POINT_LIGHTS'
+  );
+  const shabbosSrc = functionSource(festSrc, 'buildShabbos');
+  const rcSrc = functionSource(festSrc, 'buildRoshChodesh');
+  const omerSrc = functionSource(festSrc, 'buildOmer');
+  const chanukahSrc = functionSource(festSrc, 'buildChanukah');
+  const shavuosSrc = functionSource(festSrc, 'buildShavuos');
+  assert.ok(
+    festSrc.includes('function staticTrumpeters(era: TempleEraId, y: number): Standing[]')
+    && shabbosSrc.includes('...staticTrumpeters(era, site.altar.center[1])')
+    && rcSrc.includes('...staticTrumpeters(era, floor)')
+    && omerSrc.includes('hides: staticTrumpeters(era, y)')
+    && chanukahSrc.includes('hides: staticTrumpeters(era, site.altar.center[1])'),
+    'festivalStaging.ts must hide staticTrumpeters in shabbos_choir, rc_musaf, omer_waving & chanukah_hallel'
+  );
+  assert.ok(
+    shabbosSrc.includes("{ name: 'Shofar', near: [36.3, 5.5, -18.8] }")
+    && shabbosSrc.includes("{ name: 'Shofar', near: [36.3, 5.5, 0] }"),
+    'festivalStaging.ts shabbos_choir must hide bare Shofar vessels'
+  );
+  assert.ok(
+    shavuosSrc.includes("hides: era === 'bayis_shlishi' ? [{ name: 'court--1', near: [21, 4, -10] }] : [],"),
+    'festivalStaging.ts shavuos_loaves must hide static court--1 Kohen in bayis_shlishi'
+  );
+  const livingSrc = read('src/builders/livingAvodah.ts');
+  assert.ok(
+    livingSrc.includes('readonly era?: TempleEraId;')
+    && livingSrc.includes("const modern = role === 'israelite' && era === 'bayis_shlishi';")
+    && festSrc.includes('...man, era: this.era, position: at && metres(at),'),
+    'livingAvodah.ts & festivalStaging.ts must pass era and dress bayis_shlishi living Israelites in contemporary Yom Tov garments'
+  );
+  console.log('  PASS  festivalStaging.ts & livingAvodah.ts Chanukah/Shabbos/RC/Omer/Shavuos/Eitzim fixes verified');
+
+  // 6. i18n.ts + sourcesView.ts + hud.ts + main.css: pure-Hebrew .src-scale-note & unwrapped .stage-meta
+  const { sourcesScaleNote } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  assert.strictEqual(sourcesScaleNote('en', 'rav_chaim_naeh'), '', 'sourcesScaleNote must be empty at 48 cm default');
+  assert.strictEqual(sourcesScaleNote('he', 'rav_chaim_naeh'), '', 'sourcesScaleNote (HE) must be empty at 48 cm default');
+  const noteEn = sourcesScaleNote('en', 'chazon_ish');
+  const noteHe = sourcesScaleNote('he', 'chazon_ish');
+  assert.ok(noteEn.includes('57.6') && noteHe.includes('57.6'), 'sourcesScaleNote must display 57.6 cm under chazon_ish');
+  const noteHeText = noteHe.replace(/<[^>]+>/g, '');
+  assert.ok(!/[A-Za-z]/.test(noteHeText), `Hebrew .src-scale-note must have 0 Latin chars, got: ${noteHeText}`);
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes('data-ref="sourceScaleNote"') && hudSrc.includes('sourcesScaleNote(lang, state.shittah.amahStandard)'),
+    'hud.ts must wire sourceScaleNote under chazon_ish'
+  );
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('.hud-stage > header .stage-meta {') && cssSrc.includes('white-space: normal;'),
+    'main.css must unwrap .hud-stage > header .stage-meta with white-space: normal'
+  );
+  console.log('  PASS  pure-Hebrew .src-scale-note (0 Latin) & unwrapped .stage-meta verified');
 }
 
 async function checkPass21(vite) {
@@ -5339,6 +5487,7 @@ async function main() {
     await checkPass40(vite);
     await checkPass41(vite);
     await checkPass42(vite);
+    await checkPass43(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

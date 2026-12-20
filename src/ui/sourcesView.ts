@@ -20,6 +20,7 @@ import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
 import { SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
+import type { AmahStandardId } from '../data/units';
 import { SOURCE_ADDENDA, SOURCE_LIBRARY, SOURCE_MAP, TORAH_SOURCE_CATEGORIES, isArchaeologySource } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
 
@@ -529,6 +530,12 @@ export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META)
   const { label, description } = CERTAINTY_META[level][lang];
   return `<li title="${escapeHtml(description)}">${dot(level)}${escapeHtml(label)}</li>`;
 }).join('');
+
+/** Compact notice shown at the top of the Sources tab when Chazon Ish (57.6 cm) scale is active. */
+export const sourcesScaleNote = (lang: Lang, amahStandard: AmahStandardId): string => {
+  if (amahStandard !== 'chazon_ish') return '';
+  return escapeHtml(t(lang, 'sourcesChazonIshNote')).replace(/(\d+(?:\.\d+)?)/g, '<span dir="ltr">$1</span>');
+};
 
 /** The heading and the note above the archaeological context, in a list or after the Torah sources of a search. */
 const archaeologyHeading = (lang: Lang): string => `

@@ -3603,7 +3603,7 @@ const CHANUKAH: EventDraft = {
     {
       id: 'chanukah_menorah_miracle', durationSec: 18, lighting: 'twilight', audioCue: 'night_fire',
       props: ['chanukah_lamps'],
-      look: atMenorah, fixed: true, shot: [[6.2, 3.4, -4.4], [-0.5, 2.25, 0.2], 40],
+      look: atMenorah, fixed: true, shot: [[7.8, 4.2, -5.8], [-0.8, 2.35, 0.2], 50],
       shots: { tent: [[4.9, 3.1, -3.3], [-0.5, 2, 0.1], 44], bayis_rishon: [[3, 5, -5.6], [0, 3.45, 0], 42] },
       title: ['The Menorah burns for eight days', 'המנורה דולקת שמונה ימים'],
       subtitle: ['Iron spits covered with tin', 'שיפודים של ברזל מחופים בבעץ'],

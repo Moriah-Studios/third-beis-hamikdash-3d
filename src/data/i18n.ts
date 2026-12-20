@@ -239,6 +239,8 @@ const messages: Record<string, readonly [string, string]> = {
   archaeologySources: ['Archaeological & Primary Context', 'מקורות ארכאולוגיים והקשר תורני'],
   archaeologyNote: ['Archaeological Context — Excavated finds shown as historical context alongside the model. Primary Torah and Chazal measurements always govern the architecture.',
     'הקשר ארכאולוגי — ממצאים ארכאולוגיים המוצגים כרקע היסטורי לצד הדגם. מידות התורה וחז״ל הן הקובעות תמיד את המבנה.'],
+  sourcesChazonIshNote: ['Inline prose dimensions reflect the 48 cm amah; live 3D, Measure Tool, Sanctuary Cutaway & Keilim Studio use 57.6 cm (Chazon Ish). Archaeological measurements are unchanged.',
+    'המידות בטקסט המקורות הן לפי אמה של 48 ס״מ; הדגם התלת־ממדי, כלי המדידה, חתך ההיכל ומעבדת הכלים מוצגים לפי חזון איש (57.6 ס״מ). מידות ארכיאולוגיות אינן משתנות.'],
   torahCategories: ['Torah and Chazal sources', 'מקורות התורה וחז״ל'],
   granularDetails: ['Granular Details', 'פרטי המבנה והכלים'],
   detailsSources: ['Details & Their Sources', 'פרטים ומקורותיהם'],

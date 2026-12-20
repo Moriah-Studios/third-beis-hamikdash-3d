@@ -114,6 +114,8 @@ export interface LivingActorSpec {
   readonly role: LivingRole;
   readonly action: LivingAction;
   readonly prop?: LivingProp;
+  /** Era currently being built; selects contemporary Yom Tov dress for Israelites in Bayis Shlishi. */
+  readonly era?: TempleEraId;
   /** Where he stands, in metres. Not used with `path`. */
   readonly position?: readonly [number, number, number];
   readonly yaw?: number;
@@ -769,6 +771,11 @@ const TECHEILES = linear(0x1f4f95), ARGAMAN = linear(0x6b1f5c), TOLAAS = linear(
 const SKINS = [0xc68f6c, 0xb9805c, 0xcf9c7b, 0xa87250, 0xbf8a68].map(linear);
 const HAIRS = [0x1c120c, 0x3a2415, 0x261810, 0x8c857c, 0x50331f, 0xbdb8ae].map(linear);
 const COATS = [0x8c4a3a, 0x5b7391, 0x73805a, 0xb98d45, 0x6f5a40, 0x7a3f52, 0x3f6a6a, 0xa56f3c].map(linear);
+const MODERN_SUITS = [0x15161c, 0x17181f, 0x1b2842, 0x283446, 0x1e2028].map(linear);
+const MODERN_TROUSERS = linear(0x14161e);
+const MODERN_SHIRT = linear(0xf2efe6);
+const MODERN_HAT = linear(0x121319);
+const MODERN_FUR = linear(0x2d1e14);
 
 /** Puts the points of one part on one to four bones. */
 function bind(geometry: THREE.BufferGeometry, weigh: (x: number, y: number, z: number, set: (bone: number, weight: number) => void) => void, uvScale = 0): THREE.BufferGeometry {
@@ -856,7 +863,7 @@ function getLinenRoughnessMap(): THREE.DataTexture {
 }
 
 /** With `detail` his clothes are cut from fewer rows, and his head, hands and feet lose the corners that nobody can see. */
-function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand, PlainHand], detail: number): THREE.BufferGeometry {
+function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand, PlainHand], detail: number, era?: TempleEraId): THREE.BufferGeometry {
   const rand = randomFrom(seed * 977 + 13);
   const plainer = (part: THREE.BufferGeometry): THREE.BufferGeometry => {
     if (!detail) return part;
@@ -864,14 +871,18 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     part.dispose();
     return out;
   };
+  const modern = role === 'israelite' && era === 'bayis_shlishi';
+  const modernStyle = modern ? (seed % 3 === 0 ? 'chabad' : seed % 3 === 1 ? 'chassidish' : 'sefardi') : null;
   const cut = detail ? { rows: 11, cols: 18 } : role === 'kohen' ? { rows: 16, cols: 26 } : {};
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
   const skin = pick(SKINS);
   const gadol = role === 'kohen_gadol' || role === 'kohen_gadol_lavan';
   const hair = gadol ? linear(0x9a948b) : pick(HAIRS);
-  const coat = pick(COATS);
-  const belt = pick(COATS);
-  const cloth: RGB = role === 'levi' ? linear(0xd6cbb0) : role === 'israelite' ? shade(linear(0xd8cdb4), 0.85 + 0.15 * rand()) : LINEN;
+  const coat = modern
+    ? (modernStyle === 'chassidish' ? MODERN_SUITS[0]! : modernStyle === 'chabad' ? MODERN_SUITS[1]! : pick(MODERN_SUITS))
+    : pick(COATS);
+  const belt = modern ? MODERN_HAT : pick(COATS);
+  const cloth: RGB = modern ? MODERN_TROUSERS : role === 'levi' ? linear(0xd6cbb0) : role === 'israelite' ? shade(linear(0xd8cdb4), 0.85 + 0.15 * rand()) : LINEN;
   const parts: THREE.BufferGeometry[] = [];
 
   const head = plainHead({
@@ -880,6 +891,34 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     cloth: role === 'israelite' ? pick([linear(0xe0d7c0), linear(0xc9b48d), linear(0xcdbb98), shade(coat, 1.15)]) : role === 'levi' ? linear(0xddd3ba) : LINEN,
     accent: role === 'levi' ? TECHEILES : undefined,
   });
+  if (modern) {
+    // Replace the ancient headwrap with contemporary Yom Tov headwear (fedora, shtreimel, or velvet kippah).
+    head[3]!.dispose();
+    const hat = new Sculpt();
+    const hatZ = -0.008;
+    if (modernStyle === 'chabad') {
+      // Pinched dark Borsalino fedora: oval brim, ribbon band, and tapered crown.
+      hat.turned([
+        [0.08, 0.058], [0.145, 0.054], [0.148, 0.06], [0.098, 0.068],
+        [0.096, 0.092], [0.088, 0.135], [0.076, 0.162], [0.001, 0.156],
+      ], 18, UP, { color: (i) => (i === 4 ? shade(MODERN_HAT, 0.72) : MODERN_HAT) });
+    } else if (modernStyle === 'chassidish') {
+      // Fur shtreimel crown ring with dark velvet flat top.
+      hat.turned([
+        [0.075, 0.052], [0.13, 0.054], [0.142, 0.09], [0.138, 0.132], [0.118, 0.148],
+        [0.07, 0.144], [0.001, 0.142],
+      ], 20, UP, { color: (i, a) => (i >= 5 ? MODERN_HAT : shade(MODERN_FUR, 0.88 + 0.18 * Math.sin(a * 11 + i * 2))) });
+    } else {
+      // Snug dark velvet kippah seated cleanly on the crown.
+      hat.turned([
+        [0.076, 0.072], [0.078, 0.086], [0.066, 0.108], [0.04, 0.124], [0.001, 0.128],
+      ], 16, UP, { color: () => MODERN_HAT });
+    }
+    const hatGeo = hat.build();
+    hatGeo.scale(0.96, 1, 1.09);
+    hatGeo.translate(0, 0, hatZ + (modernStyle === 'sefardi' ? -0.018 : 0));
+    head[3] = hatGeo;
+  }
   head.forEach((part, i) => {
     // The neck stays on the trunk up to the collar and only turns with the head where it enters the skull (the pivot is at 1.524),
     // so a bow cannot swing its lower back edge out through the robe. The face and turban follow the head from the chin up.
@@ -892,12 +931,21 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     const warp = Math.sin(y * 220) * Math.cos(theta * 42);
     const diamond = Math.sin((y * 55 + theta * 10)) * Math.sin((y * 55 - theta * 10));
     const weave = 0.955 + 0.032 * warp + 0.025 * diamond;
+    if (modern) {
+      const front = Math.abs(theta > Math.PI ? theta - TAU : theta);
+      const collarOpen = 0.34 - Math.max(0, 1.476 - y) * 1.15;
+      if (y > 1.24 && front < collarOpen) return shade(MODERN_SHIRT, 0.96 + 0.03 * warp);
+      const hemY = modernStyle === 'chassidish' ? 0.24 : 0.78;
+      if (y < hemY) return shade(MODERN_TROUSERS, 0.94 + 0.04 * diamond);
+      if (modernStyle === 'chassidish' && y > 1.07 && y < 1.14) return shade(MODERN_HAT, 0.85);
+      return shade(coat, 0.94 + 0.04 * diamond);
+    }
     if (role === 'levi') return (y > 0.15 && y < 0.185) || (y > 0.11 && y < 0.125) ? TECHEILES : shade(cloth, weave);
     // The people wear a coat over a tunic, in its own colour.
     if (role === 'israelite') return y < 0.3 ? shade(cloth, weave) : y < 0.34 ? shade(belt, 0.9) : shade(coat, weave);
     return shade(cloth, weave);
   };
-  parts.push(bind(plainSheet({ ...cut, from: 1.476, to: 0.06, seed: seed % 5, tint: robe, edges: role === 'levi' ? [0.185, 0.15, 0.125, 0.11] : role === 'israelite' ? [0.3, 0.34] : [] }), robed, role === 'kohen' || role === 'kohen_gadol_lavan' ? 10 : 6));
+  parts.push(bind(plainSheet({ ...cut, from: 1.476, to: 0.06, seed: seed % 5, tint: robe, edges: modern ? [modernStyle === 'chassidish' ? 0.24 : 0.78, 1.24] : role === 'levi' ? [0.185, 0.15, 0.125, 0.11] : role === 'israelite' ? [0.3, 0.34] : [] }), robed, role === 'kohen' || role === 'kohen_gadol_lavan' ? 10 : 6));
   if (role === 'kohen_gadol') {
     // The Me'il of techeiles with its bells, and the Ephod over it.
     parts.push(bind(plainSheet({ from: 1.462, to: 0.4, seed: 2, out: 0.016, rows: 10, edges: [0.425], tint: (y) => (y < 0.425 ? shade(TECHEILES, 0.7) : TECHEILES) }), robed));
@@ -957,7 +1005,7 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
         }), robed));
       }
     }
-  } else if (role !== 'kohen_gadol') {
+  } else if (role !== 'kohen_gadol' && !modern) {
     parts.push(bind(plainSheet({ ...SASH, seed: 0, out: 0.013, rows: detail ? 3 : 6, cols: detail ? 18 : 24, flat: true, tint: sash }), robed));
     for (const [a, b, end] of [[-0.2, 0.02, role === 'kohen_gadol_lavan' ? 0.34 : 0.62], [0.06, 0.26, role === 'kohen_gadol_lavan' ? 0.4 : 0.68]] as const) {
       parts.push(bind(plainSheet({ from: 1.08, to: end, seed: 0, out: 0.028, theta: [a, b], cols: 5, rows: detail ? 3 : 7, flat: true, tint: sash }), robed));
@@ -974,7 +1022,7 @@ function sculptPerson(role: LivingRole, seed: number, hands: readonly [PlainHand
     const arm: RGB = role === 'israelite' ? coat : role === 'kohen_gadol' ? LINEN : cloth;
     sleeve.domeRows = detail ? 2 : 3;
     sleeve.tube(line, (t, a) => plainSleeve(t) * (1 + 0.05 * Math.sin(a * 3 + t * 16 + s) * Math.sin(t * Math.PI)), detail ? 8 : 11, {
-      domeStart: true, color: (t, a) => shade(arm, 0.9 + 0.1 * Math.sin(a * 2 + t * 21 + s) - 0.15 * smoothstep(t, 0.985, 1)),
+      domeStart: true, color: (t, a) => (modern && t > 0.92 ? MODERN_SHIRT : shade(arm, 0.9 + 0.1 * Math.sin(a * 2 + t * 21 + s) - 0.15 * smoothstep(t, 0.985, 1))),
     });
     parts.push(bind(sleeve.build(), (_x, y, _z, set) => {
       const low = smoothstep(elbow + 0.05 - y, 0, 0.1);
@@ -1348,8 +1396,9 @@ class Person implements LivingActor {
       return bone;
     });
     const { detail = 0 } = spec;
-    const key = `${role} ${seed} ${shapes.join(' ')} ${detail}`;
-    const bodyGeo = stock.geometry(key, owner, () => sculptPerson(role, seed, shapes, detail));
+    const modernTag = role === 'israelite' && spec.era === 'bayis_shlishi' ? ' modern' : '';
+    const key = `${role}${modernTag} ${seed} ${shapes.join(' ')} ${detail}`;
+    const bodyGeo = stock.geometry(key, owner, () => sculptPerson(role, seed, shapes, detail, spec.era));
     this.body = new THREE.SkinnedMesh(bodyGeo, stock.cloth(owner, warm));
     this.body.name = 'body';
     this.body.castShadow = false;

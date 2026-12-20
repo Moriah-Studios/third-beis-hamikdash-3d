@@ -818,7 +818,8 @@ export const KOHANIM_STATIONS: readonly Station[] = [
   // On the top step of the stone, as he tends the lamps (Beis HaBechirah 3:11).
   station('lights', pt((lampStep.x[0] + lampStep.x[1]) / 2, lampStep.y[1], lampPos[2]), west, 'menorah_tending'),
   station('bread', pt(-99, F, -5.8), north, 'shulchan_service'),
-  station('wash-east', pt(-20.9, 4, 16), west, 'kiyor_washing'),
+  // North of the Kiyor (mirroring bayis_sheni) to clear the SW zerikah lane and rc_musaf trumpeter sightline.
+  station('wash-east', pt(-24, 4, 12.9), south, 'kiyor_washing'),
   station('wash-south', pt(-24, 4, 19.1), north, 'kiyor_washing'),
   station('wood', pt(7, altarTop, 5.5), north, 'altar_fire'),
   station('embers', pt(-5, altarTop, 8), west, 'altar_fire'),
