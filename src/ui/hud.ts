@@ -486,7 +486,19 @@ function template(lang: Lang): string {
   </header>
   <div class="src-panel" data-panel="play" data-ref="playPanel">
     <div class="hud-study">
-      <button type="button" class="hud-button hud-button-gold" data-ref="spotlight" hidden></button>
+      <article class="hud-parsha-card" data-ref="parshaCard" hidden>
+        <div class="hud-parsha-head">
+          <p class="hud-parsha-eyebrow" data-ref="parshaEyebrow"></p>
+          <div class="hud-parsha-loc" role="group" aria-label="${escapeHtml(lang === 'he' ? 'לוח הקריאה' : 'Reading schedule')}">
+            <button type="button" data-ref="parshaDiaspora" aria-pressed="true">${lang === 'he' ? 'חו״ל' : 'Diaspora'}</button>
+            <button type="button" data-ref="parshaIsrael" aria-pressed="false">${lang === 'he' ? 'ארץ ישראל' : 'Israel'}</button>
+          </div>
+        </div>
+        <h4 class="hud-parsha-title" data-ref="parshaTitle"></h4>
+        <p class="hud-parsha-summary" data-ref="parshaSummary"></p>
+        <p class="hud-parsha-cite" data-ref="parshaCite"></p>
+        <button type="button" class="hud-button hud-button-gold hud-parsha-cta" data-ref="spotlight" hidden></button>
+      </article>
       <button type="button" class="hud-button hud-button-gold hud-story-spotlight" data-ref="storySpotlight" hidden></button>
       <button type="button" class="hud-button" data-ref="guidedTour">${w('guidedTour')}</button>
       <button type="button" class="hud-button" data-ref="shiur">${w('shiurBuilder')}</button>
@@ -985,6 +997,8 @@ export class TempleHUD {
   /** The controls of the other eras are unfolded. Kept while the era and the language change. */
   private otherErasOpen = false;
   private measuring = false;
+  /** User-selected Parsha schedule override (null = auto-detect from timezone). */
+  private parshaIsrael: boolean | null = null;
   /** Session-scoped dismissal for the seasonal fast-story pill beside `.hud-live`. */
   private promoDismissedKey: string | null = null;
   private lastPromoKey: string | null = null;
@@ -1061,9 +1075,7 @@ export class TempleHUD {
     this.element.dataset.mode = mode;
     this.minimap.setVisible(mode === 'full');
     if (mode !== 'full') {
-      this.feedback?.close();
-      this.whatsNew?.close();
-      this.shortcuts?.close();
+      this.closeModals();
       this.setDrawer(false, false);
       this.setMore(false);
       this.showTip(null, 0, 0);
@@ -2427,18 +2439,47 @@ export class TempleHUD {
   }
 
   private async loadSpotlight(): Promise<void> {
+    const card = this.ref('parshaCard');
+    const eyebrow = this.ref('parshaEyebrow');
+    const title = this.ref('parshaTitle');
+    const summary = this.ref('parshaSummary');
+    const cite = this.ref('parshaCite');
+    const diasporaBtn = this.ref<HTMLButtonElement>('parshaDiaspora');
+    const israelBtn = this.ref<HTMLButtonElement>('parshaIsrael');
     const button = this.ref<HTMLButtonElement>('spotlight');
     try {
       const { getWeeklyParshaSpotlight, isDefaultIsraelTimezone } = await import('../data/parshaLinks');
-      if (!button.isConnected) return;
-      const week = getWeeklyParshaSpotlight(new Date(), { israel: isDefaultIsraelTimezone() });
-      button.textContent = t(this.lang, 'thisWeek', week.parshaName[this.lang]);
-      button.title = week.title[this.lang] + ' · ' + week.actionLabel[this.lang];
+      if (!card.isConnected || !button.isConnected) return;
+      const israel = this.parshaIsrael ?? isDefaultIsraelTimezone();
+      const week = getWeeklyParshaSpotlight(new Date(), { israel });
+      const { lang } = this;
+      const weekLabel = t(lang, 'thisWeek', week.parshaName[lang]);
+      eyebrow.textContent = weekLabel;
+      title.textContent = week.title[lang];
+      summary.textContent = week.summary[lang];
+      cite.textContent = week.citation[lang];
+      card.dataset.differs = String(week.differsByLocation);
+      diasporaBtn.setAttribute('aria-pressed', String(!israel));
+      israelBtn.setAttribute('aria-pressed', String(israel));
+      diasporaBtn.onclick = () => {
+        if (this.parshaIsrael === false) return;
+        this.parshaIsrael = false;
+        void this.loadSpotlight();
+      };
+      israelBtn.onclick = () => {
+        if (this.parshaIsrael === true) return;
+        this.parshaIsrael = true;
+        void this.loadSpotlight();
+      };
+      button.innerHTML = `<span>${escapeHtml(week.actionLabel[lang])}</span><span class="hud-parsha-cta-icon">${ICONS.next}</span>`;
+      button.setAttribute('aria-label', `${weekLabel} — ${week.actionLabel[lang]}`);
+      button.title = `${week.title[lang]} · ${week.actionLabel[lang]}`;
       button.onclick = () => {
         this.closeOverlays();
         this.actions.openSpotlight(week);
       };
       button.hidden = false;
+      card.hidden = false;
     } catch (error) {
       console.warn('Weekly reading unavailable', error);
     }
@@ -2791,7 +2832,16 @@ export class TempleHUD {
     this.toast(t(this.lang, 'viewLinkFailed'), 6000);
   }
 
+  /** Dismiss any open modal window so sibling modals never stack behind a backdrop. */
+  private closeModals(): void {
+    this.apps?.close();
+    this.whatsNew?.close();
+    this.shortcuts?.close();
+    this.feedback?.close();
+  }
+
   private openApps(): void {
+    this.closeModals();
     this.setMore(false);
     this.showTip(null, 0, 0);
     // The ruler and the window both take the Escape key. Only one of them holds it.
@@ -2804,12 +2854,14 @@ export class TempleHUD {
 
   /** Close Settings first so the dropdown never bleeds through behind the modal backdrop; restore focus on close. */
   private async openWhatsNew(): Promise<void> {
+    this.closeModals();
     this.setMore(false);
     this.showTip(null, 0, 0);
     if (this.measuring) this.actions.setMeasure(false);
     try {
       const { CHANGELOG_ENTRIES } = await import('../data/changelog');
       if (this.listeners.signal.aborted || this.currentMode !== 'full') return;
+      this.closeModals();
       this.whatsNew ??= new WhatsNewModal(this.lang, CHANGELOG_ENTRIES, () => {
         const button = this.ref('whatsNew');
         button.focus({ preventScroll: true });
@@ -2826,6 +2878,7 @@ export class TempleHUD {
   }
 
   private openShortcuts(): void {
+    this.closeModals();
     this.setMore(false);
     this.showTip(null, 0, 0);
     if (this.measuring) this.actions.setMeasure(false);
@@ -2863,11 +2916,14 @@ export class TempleHUD {
   }
 
   private openFeedback(prefill?: Parameters<FeedbackModal['open']>[0]): void {
+    this.closeModals();
     this.setMore(false);
     this.showTip(null, 0, 0);
+    if (this.measuring) this.actions.setMeasure(false);
     if (this.feedback) return this.feedback.open(prefill);
     void import('./feedbackModal').then(({ FeedbackModal }) => {
       if (this.listeners.signal.aborted || this.currentMode !== 'full' || this.feedback) return;
+      this.closeModals();
       this.feedback = new FeedbackModal(() => this.feedbackContext());
       this.feedback.setLanguage(this.lang);
       this.element.appendChild(this.feedback.element);

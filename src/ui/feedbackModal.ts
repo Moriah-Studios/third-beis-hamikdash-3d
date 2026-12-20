@@ -98,7 +98,7 @@ const WORDS = {
   name: ['Your name', 'שם'],
   namePlaceholder: ['Optional', 'לא חובה'],
   email: ['Your email address', 'כתובת דואר אלקטרוני'],
-  emailPlaceholder: ['Optional — only if you want a reply', 'לא חובה — רק אם תרצו לקבל מענה'],
+  emailPlaceholder: ['Optional (for reply)', 'לא חובה — רק אם תרצו לקבל מענה'],
   emailError: ['Please enter a valid email address.', 'נא להזין כתובת דואר אלקטרוני תקינה.'],
   privacyNotice: [
     'Public feedback: the title and details below may be visible publicly — please do not put personal information in them. Your optional name and email below go privately only to the site owner.',
@@ -227,6 +227,7 @@ export class FeedbackModal {
     this.element = document.createElement('div');
     this.element.className = 'fb-modal';
     this.element.hidden = true;
+    this.element.inert = true;
     const { signal } = this.listeners;
     this.element.addEventListener('click', (event) => {
       // The backdrop is the element itself, outside of the dialog.
@@ -283,6 +284,7 @@ export class FeedbackModal {
     }
     this.opened = true;
     this.element.hidden = false;
+    this.element.inert = false;
     window.cancelAnimationFrame(this.openFrame);
     this.openFrame = window.requestAnimationFrame(() => this.element.classList.add('is-open'));
     this.focusFirst();
@@ -295,6 +297,7 @@ export class FeedbackModal {
     window.clearTimeout(this.statusTimer);
     this.element.classList.remove('is-open');
     this.element.hidden = true;
+    this.element.inert = true;
     const back = this.returnFocus;
     this.returnFocus = null;
     if (back?.isConnected) back.focus({ preventScroll: true });

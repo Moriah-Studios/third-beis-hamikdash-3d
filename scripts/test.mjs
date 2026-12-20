@@ -2595,9 +2595,9 @@ async function checkPass29(vite) {
   }
   assert.ok(sheni1.maxZ <= 12.2 && sheni1.minZ >= 5.5, 'bayis_sheni south vestibule loop must clear Nikanor leaf & chamber');
 
-  // Verify changelog contains Pass #29 bilingual entry
+  // Verify changelog documents night-to-daylight toggle cleanly (no internal Pass # prefix)
   const changelogSrc = read('src/data/changelog.ts');
-  assert.ok(changelogSrc.includes('Pass #29'), 'changelog.ts must document Pass #29');
+  assert.ok(changelogSrc.includes('Switch to Day') && changelogSrc.includes('מעבר לאור יום'), 'changelog.ts must document the night-to-daylight button in EN and HE');
 
   console.log('  PASS  night-to-daylight button, pure-Hebrew strings, era time preservation & obstacle-checked Tamid 1:3 circuits');
 }
@@ -2857,7 +2857,7 @@ async function checkPass31(vite) {
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('const cloneWarmGold = (')
     && erasSrc.includes('copy.name = `${src.name} (${tag})`;')
-    && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54 });")
+    && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54, flat: true });")
     && erasSrc.includes("const devirRelief = cloneWarmGold(room.relief, 1.65, 0.32, 'rishon-devir', {")
     && erasSrc.includes('const cloneAltarBronze = (base: THREE.Material, emissiveIntensity: number): THREE.Material =>')
     && erasSrc.includes("copy.name = `${src.name} (rishon-altar)`;")
@@ -2943,7 +2943,8 @@ async function checkPass32(vite) {
     && erasSrc.includes('if (open > 0.01) {'),
     'templeEras.ts must close Mishkan & Shiloh Paroches continuously (open = 0) and only tie cords when open');
   assert.ok(erasSrc.includes("baked.name = 'lechem-hapanim-baked';")
-    && erasSrc.includes('baked.color.setHex(0xffd794);')
+    && erasSrc.includes('baked.color.setHex(0xffe1a8);')
+    && erasSrc.includes('baked.emissive.setHex(0xd4923a);')
     && erasSrc.includes("TB_NO_POINT_LIGHTS: ''"),
     'templeEras.ts shulchan() must tint copied Lechem HaPanim loaves golden-baked with TB_NO_POINT_LIGHTS');
   assert.ok(erasSrc.includes('const SHADOW_CELL = { least: 0.14, most: 0.36, ofLength: 0.06 } as const;')
@@ -5212,25 +5213,25 @@ async function checkPass50(vite) {
   );
   console.log('  PASS  main.css logical .measure-pill (--mr-reserve + inset-inline) & .cutaway-body scroll-fade');
 
-  // 2. changelog.ts: top 12 bullets (Passes #51 -> #40) free of dev tokens & Latin in HE
+  // 2. changelog.ts: v1.5.0 bullets clean, user-facing, symmetric, free of Pass # / סבב prefixes, dev tokens & Latin in HE
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
   assert.ok(v150, 'Missing 1.5.0 changelog entry');
-  assert.ok(v150.en.some((b) => b.startsWith('Pass #50:')), '1.5.0 EN must include Pass #50:');
-  assert.ok(v150.he.some((b) => b.startsWith('סבב 50:')), '1.5.0 HE must include סבב 50:');
-  for (let i = 0; i < 12; i++) {
+  assert.equal(v150.en.length, v150.he.length, '1.5.0 EN/HE bullet count mismatch');
+  for (let i = 0; i < v150.en.length; i++) {
     const en = v150.en[i] ?? '';
     const he = v150.he[i] ?? '';
     assert.ok(en.length > 40 && he.length > 30, `Changelog bullet ${i} too short`);
     for (const [label, text] of [['EN', en], ['HE', he]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+/.test(text), `Internal pass prefix in 1.5.0 ${label}[${i}]: ${text}`);
       assert.ok(!/0x[0-9a-f]+/i.test(text), `Raw hex code in 1.5.0 ${label}[${i}]: ${text}`);
       assert.ok(!/--[a-z-]+/i.test(text), `CSS custom property in 1.5.0 ${label}[${i}]: ${text}`);
-      assert.ok(!/\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js)\b/.test(text), `Filename in 1.5.0 ${label}[${i}]: ${text}`);
+      assert.ok(!/\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b/.test(text), `Filename in 1.5.0 ${label}[${i}]: ${text}`);
       assert.ok(!/checkPass\d*/i.test(text), `checkPass token in 1.5.0 ${label}[${i}]: ${text}`);
     }
     assert.ok(!/[A-Za-z]/.test(he), `Latin characters in 1.5.0 HE[${i}]: ${he}`);
   }
-  console.log('  PASS  changelog.ts Passes #50-#40 clean (0 hex/CSS/filenames/checkPass, 0 Latin in HE)');
+  console.log('  PASS  changelog.ts v1.5.0 clean (0 Pass #/סבב/hex/CSS/filenames/checkPass, 0 Latin in HE)');
 
   // 3. sanctuaryCutaway.ts: zero bare '★', inline <svg> star, 2-line Even HaShtiyah, narrowed Huldah fill
   const cutSrc = read('src/builders/sanctuaryCutaway.ts');
@@ -5329,7 +5330,8 @@ async function checkPass50(vite) {
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;')
-      && /const heichalCorniceGold = [\s\S]*?TB_NO_POINT_LIGHTS: ''/.test(erasSrc),
+      && /const makeSheniFlatGold = [\s\S]*?TB_NO_POINT_LIGHTS: ''/.test(erasSrc)
+      && erasSrc.includes('const heichalCorniceGold = makeSheniFlatGold('),
     'templeEras.ts must keep normalMap = null on floorGold and TB_NO_POINT_LIGHTS on heichalCorniceGold',
   );
   assert.equal((erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 2, 'templeEras.ts must have zero added PointLights');
@@ -5470,15 +5472,14 @@ async function checkPass51(vite) {
   }
   console.log('  PASS  ShortcutsModal dir="ltr", inline sun/close SVGs & zero raw dingbat glyphs in 5 UI/cutaway files');
 
-  // 7. changelog.ts Pass #51 bullet present & pure Hebrew
+  // 7. changelog.ts documents Pass #51 user-facing highlights cleanly (EN + 100% pure Hebrew, no Pass # prefix)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  const en51 = v150.en.find((b) => b.startsWith('Pass #51:'));
-  const he51 = v150.he.find((b) => b.startsWith('סבב 51:'));
-  assert.ok(en51, '1.5.0 EN must include Pass #51:');
-  assert.ok(he51, '1.5.0 HE must include סבב 51:');
-  assert.ok(!/[A-Za-z]/.test(he51), 'Pass #51 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #51 bullet present (EN + 100% pure Hebrew)');
+  const idx51 = v150.en.findIndex((b) => /Birkas Kohanim|duplicate Kohanim/i.test(b));
+  assert.ok(idx51 >= 0, '1.5.0 EN must document Tamid/Birkas Kohanim highlights');
+  assert.ok(!/Pass\s*#|סבב\s+\d+/.test(v150.en[idx51]) && !/Pass\s*#|סבב\s+\d+/.test(v150.he[idx51]), 'Changelog bullets must not contain Pass # / סבב prefixes');
+  assert.ok(!/[A-Za-z]/.test(v150.he[idx51]), 'Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts user-facing Tamid/Birkas Kohanim bullet clean (EN + 100% pure Hebrew)');
 }
 
 async function checkPass52(vite) {
@@ -5588,15 +5589,14 @@ async function checkPass52(vite) {
   assert.equal(manifest.lang, 'en', 'manifest.webmanifest must contain "lang": "en"');
   console.log('  PASS  index.html OG/Twitter meta & manifest.webmanifest id/lang');
 
-  // 6. changelog.ts Pass #52 bullet present (EN + 100% pure Hebrew)
+  // 6. changelog.ts documents Pass #52 user-facing highlights cleanly (EN + 100% pure Hebrew, no Pass # prefix)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  const en52 = v150.en.find((b) => b.startsWith('Pass #52:'));
-  const he52 = v150.he.find((b) => b.startsWith('סבב 52:'));
-  assert.ok(en52, '1.5.0 EN must include Pass #52:');
-  assert.ok(he52, '1.5.0 HE must include סבב 52:');
-  assert.ok(!/[A-Za-z]/.test(he52), 'Pass #52 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #52 bullet present (EN + 100% pure Hebrew)');
+  const idx52 = v150.en.findIndex((b) => /Lishkas HaMevashlim|Present-Day minimap/i.test(b));
+  assert.ok(idx52 >= 0, '1.5.0 EN must document cutaway/Lishkas HaMevashlim/minimap highlights');
+  assert.ok(!/Pass\s*#|סבב\s+\d+/.test(v150.en[idx52]) && !/Pass\s*#|סבב\s+\d+/.test(v150.he[idx52]), 'Changelog bullets must not contain Pass # / סבב prefixes');
+  assert.ok(!/[A-Za-z]/.test(v150.he[idx52]), 'Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts user-facing cutaway/minimap bullet clean (EN + 100% pure Hebrew)');
 }
 
 async function checkPass53(vite) {
@@ -5698,15 +5698,14 @@ async function checkPass53(vite) {
   assert.equal((sceneSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'scene.ts must add zero PointLights');
   console.log('  PASS  scene.ts ContactShadePass culling, zero PointLights & Safari guards intact');
 
-  // 7. changelog.ts Pass #53 bullet present (EN + 100% pure Hebrew)
+  // 7. changelog.ts documents Pass #53 user-facing highlights cleanly (EN + 100% pure Hebrew, no Pass # prefix)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  const en53 = v150.en.find((b) => b.startsWith('Pass #53:'));
-  const he53 = v150.he.find((b) => b.startsWith('סבב 53:'));
-  assert.ok(en53, '1.5.0 EN must include Pass #53:');
-  assert.ok(he53, '1.5.0 HE must include סבב 53:');
-  assert.ok(!/[A-Za-z]/.test(he53), 'Pass #53 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #53 bullet present (EN + 100% pure Hebrew)');
+  const idx53 = v150.en.findIndex((b) => /Film captions|Trumpeting Stone/i.test(b));
+  assert.ok(idx53 >= 0, '1.5.0 EN must document film captions/Keilim highlights');
+  assert.ok(!/Pass\s*#|סבב\s+\d+/.test(v150.en[idx53]) && !/Pass\s*#|סבב\s+\d+/.test(v150.he[idx53]), 'Changelog bullets must not contain Pass # / סבב prefixes');
+  assert.ok(!/[A-Za-z]/.test(v150.he[idx53]), 'Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts user-facing film/Keilim bullet clean (EN + 100% pure Hebrew)');
 }
 
 async function checkPass54(vite) {
@@ -5821,15 +5820,14 @@ async function checkPass54(vite) {
     "scene.ts NON_CONTACT_NAMES must include 'palm'");
   console.log("  PASS  scene.ts 'palm' in NON_CONTACT_NAMES");
 
-  // 7. changelog.ts Pass #54 bullet (EN + 100% pure Hebrew)
+  // 7. changelog.ts documents Pass #54 user-facing highlights cleanly (EN + 100% pure Hebrew, no Pass # prefix)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  const p54En = v150.en.find((s) => s.startsWith('Pass #54:'));
-  const p54He = v150.he.find((s) => s.startsWith('סבב 54:'));
-  assert.ok(p54En, 'EN bullet starting with Pass #54: must exist');
-  assert.ok(p54He, 'HE bullet starting with סבב 54: must exist');
-  assert.ok(!/[A-Za-z]/.test(p54He), 'Pass #54 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #54 bullet present (EN + 100% pure Hebrew)');
+  const idx54 = v150.en.findIndex((s) => /Royal Stoa camera|162-column nave/i.test(s));
+  assert.ok(idx54 >= 0, '1.5.0 EN must document Royal Stoa/Devir/Lesson Builder highlights');
+  assert.ok(!/Pass\s*#|סבב\s+\d+/.test(v150.en[idx54]) && !/Pass\s*#|סבב\s+\d+/.test(v150.he[idx54]), 'Changelog bullets must not contain Pass # / סבב prefixes');
+  assert.ok(!/[A-Za-z]/.test(v150.he[idx54]), 'Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts user-facing Royal Stoa/Lesson Builder bullet clean (EN + 100% pure Hebrew)');
 }
 
 async function checkPass55(vite) {
@@ -5925,19 +5923,20 @@ async function checkPass55(vite) {
   );
   console.log('  PASS  presentDayMount.ts clamped prayerCourt wireframe & grounding skirt');
 
-  // 7. changelog.ts Pass #55 bullet (EN + 100% pure Hebrew, zero internal jargon)
+  // 7. changelog.ts documents Pass #55 user-facing highlights cleanly (EN + 100% pure Hebrew, zero internal jargon)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  const en55 = v150.en.find((s) => s.startsWith('Pass #55:'));
-  const he55 = v150.he.find((s) => s.startsWith('סבב 55:'));
-  assert.ok(en55, 'EN bullet starting with Pass #55: must exist');
-  assert.ok(he55, 'HE bullet starting with סבב 55: must exist');
-  assert.ok(!/[A-Za-z]/.test(he55), 'Pass #55 Hebrew bullet must contain zero Latin letters');
-  assert.ok(!badEn.test(en55), 'Pass #55 EN bullet must not contain standalone "God"');
-  assert.ok(!badHe.test(he55), 'Pass #55 HE bullet must follow reverent Hebrew spelling');
-  assert.ok(!/\.(ts|js|mjs|css)\b|harmonizeAvnet|edgeFade|MAKE_WAY|createStoryFireColumnMaterial/.test(en55),
-    'Pass #55 EN changelog bullet must not contain internal file/code jargon');
-  console.log('  PASS  changelog.ts Pass #55 bullet present (EN + 100% pure Hebrew, zero jargon)');
+  const idx55 = v150.en.findIndex((s) => /Reverent Hebrew and English/i.test(s));
+  assert.ok(idx55 >= 0, '1.5.0 EN must document reverent Hebrew/English & staging highlights');
+  const en55 = v150.en[idx55];
+  const he55 = v150.he[idx55];
+  assert.ok(!/Pass\s*#|סבב\s+\d+/.test(en55) && !/Pass\s*#|סבב\s+\d+/.test(he55), 'Changelog bullets must not contain Pass # / סבב prefixes');
+  assert.ok(!/[A-Za-z]/.test(he55), 'Hebrew bullet must contain zero Latin letters');
+  assert.ok(!badEn.test(en55), 'EN bullet must not contain standalone "God"');
+  assert.ok(!badHe.test(he55), 'HE bullet must follow reverent Hebrew spelling');
+  assert.ok(!/\.(ts|js|mjs|css|json)\b|harmonizeAvnet|edgeFade|MAKE_WAY|createStoryFireColumnMaterial/.test(en55),
+    'EN changelog bullet must not contain internal file/code jargon');
+  console.log('  PASS  changelog.ts user-facing reverent wording bullet clean (EN + 100% pure Hebrew, zero jargon)');
 }
 
 async function checkPass56(vite) {
@@ -5954,10 +5953,10 @@ async function checkPass56(vite) {
   );
   console.log('  PASS  avodahSequences.ts first_viduy/azazel clearing & z + 1.25 stand-off');
 
-  // 2. templeEras.ts: MAX_RESIDENT_ERAS = 2, washAvnetGeos + disposal, Kidron grate & balustrade, ezraRelief/w.fill, window trim & fifteenSteps apron
+  // 2. templeEras.ts: MAX_RESIDENT_ERAS = 1, washAvnetGeos + disposal, Kidron grate & balustrade, ezraRelief/w.fill, window trim & fifteenSteps apron
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
-    erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 2 : 2;')
+    erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;')
       && erasSrc.includes('private readonly washAvnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();')
       && erasSrc.includes('this.washAvnetGeos.clear();')
       && erasSrc.includes('// Recessed shadow backing niche behind the grate bars (never protruding onto the wall face).')
@@ -5976,7 +5975,7 @@ async function checkPass56(vite) {
       && erasSrc.includes('t.repeat.set(4, 4);'),
     'templeEras.ts missing Pass #56 VRAM cap, washAvnetGeos, Kidron grate/balustrade, ezraRelief/Devir w.fill, window frames, or fifteenSteps landing',
   );
-  console.log('  PASS  templeEras.ts MAX_RESIDENT_ERAS=2, washAvnetGeos, Kidron grate/balustrade, ezraRelief & window/steps polish');
+  console.log('  PASS  templeEras.ts MAX_RESIDENT_ERAS=1, washAvnetGeos, Kidron grate/balustrade, ezraRelief & window/steps polish');
 
   // 3. photoTextures.ts & kohanim.ts: createStripedAvnetTexture(), paroches diffuse tint & neutral avnet sheen
   const texSrc = read('src/materials/photoTextures.ts');
@@ -6050,19 +6049,136 @@ async function checkPass56(vite) {
   );
   console.log('  PASS  hud.ts single noResults, sourcesView.ts backToAllTorah, main.css .src-pills-cue / @container hud-study / mobile .src-row');
 
-  // 8. changelog.ts Pass #56 top bullet (EN + 100% pure Hebrew, zero internal jargon, reverent wording)
+  // 8. changelog.ts Pass #56 user-facing bullets clean (EN + 100% pure Hebrew, zero Pass # prefix, zero internal jargon, reverent wording)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
   const badHe = /אלוה|אלהים|מיהוה|לאדנינו|אלק(?!נה)/;
   const badEn = /\bGod\b/;
-  assert.ok(v150.en[0].startsWith('Pass #56:'), 'Top EN bullet must start with Pass #56:');
-  assert.ok(v150.he[0].startsWith('סבב 56:'), 'Top HE bullet must start with סבב 56:');
-  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #56 Hebrew bullet must contain zero Latin letters');
-  assert.ok(!badEn.test(v150.en[0]), 'Pass #56 EN bullet must not contain standalone "God"');
-  assert.ok(!badHe.test(v150.he[0]), 'Pass #56 HE bullet must follow reverent Hebrew spelling');
-  assert.ok(!/\.(ts|js|mjs|css)\b|FarBatch|MAX_RESIDENT_ERAS|washAvnetGeos|ezraRelief|MAKE_WAY|createStripedAvnetTexture|revealActivePill|src-pills-cue|hud-study|backToAllTorah|noResults/.test(v150.en[0]),
+  const idx56 = v150.en.findIndex((s) => /goat dispatch and first confession/i.test(s));
+  assert.ok(idx56 >= 0, '1.5.0 EN must document Yom Kippur goat dispatch & first confession highlights');
+  assert.ok(!/Pass\s*#|סבב\s+\d+/.test(v150.en[idx56]) && !/Pass\s*#|סבב\s+\d+/.test(v150.he[idx56]), 'Changelog bullets must not contain Pass # / סבב prefixes');
+  assert.ok(!/[A-Za-z]/.test(v150.he[idx56]), 'Pass #56 Hebrew bullet must contain zero Latin letters');
+  assert.ok(!badEn.test(v150.en[idx56]), 'Pass #56 EN bullet must not contain standalone "God"');
+  assert.ok(!badHe.test(v150.he[idx56]), 'Pass #56 HE bullet must follow reverent Hebrew spelling');
+  assert.ok(!/\.(ts|js|mjs|css|json)\b|FarBatch|MAX_RESIDENT_ERAS|washAvnetGeos|ezraRelief|MAKE_WAY|createStripedAvnetTexture|revealActivePill|src-pills-cue|hud-study|backToAllTorah|noResults/.test(v150.en[idx56]),
     'Pass #56 EN changelog bullet must not contain internal file/code jargon');
-  console.log('  PASS  changelog.ts Pass #56 top bullet present (EN + 100% pure Hebrew, zero jargon)');
+  console.log('  PASS  changelog.ts Pass #56 user-facing bullet clean (EN + 100% pure Hebrew, zero jargon)');
+}
+
+async function checkPass57(vite) {
+  console.log('\nPass #57 Full 6-Era VRAM Flush, Rishon Gold/Shulchanos/Devir/Yachin-Boaz, Evening Teni, Modal Exclusion, Weekly Parsha Card, Clean Changelog & UI Polish');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. photoTextures.ts: disposeEraTextures + eraLoadToken guard
+  const texSrc = read('src/materials/photoTextures.ts');
+  assert.ok(
+    texSrc.includes('export function disposeEraTextures(): void {')
+      && texSrc.includes('let eraLoadToken = 0;')
+      && texSrc.includes('const token = ++eraLoadToken;')
+      && texSrc.includes('if (token !== eraLoadToken) {')
+      && texSrc.includes('photo.dispose();'),
+    'photoTextures.ts missing disposeEraTextures() or eraLoadToken stale-decode guard',
+  );
+  console.log('  PASS  photoTextures.ts disposeEraTextures() & eraLoadToken guard');
+
+  // 2. templeEras.ts: MAX_RESIDENT_ERAS = 1, releaseEraStore(), Mats.dispose()/Store.dispose(), Man.parked, flat gold walls, -113.42 west relief, bakeLechemMaterial, devirContactAo, devir-chains anchors, Yachin & Boaz base collar
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;')
+      && erasSrc.includes('const releaseEraStore = (): void => {')
+      && erasSrc.includes('releaseEraStore();')
+      && erasSrc.includes('readonly dispose: () => void;')
+      && erasSrc.includes('disposeEraTextures();')
+      && erasSrc.includes('store.dispose();')
+      && erasSrc.includes('private parked = false;')
+      && erasSrc.includes('this.crowd.release(this.place, this.parked || own);')
+      && erasSrc.includes('opts?: { maxMetalness?: number; maxRoughness?: number; minRoughness?: number; normalScale?: number; aoMapIntensity?: number; flat?: boolean }')
+      && erasSrc.includes('panel(-113.42, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);')
+      && erasSrc.includes('function bakeLechemMaterial(')
+      && erasSrc.includes('baked.emissive.setHex(0xd4923a);')
+      && erasSrc.includes('obj.castShadow = false;')
+      && erasSrc.includes('shulchan(w, [L.vesselsX, floor, -L.vesselsZ], bakedLechemClones);')
+      && erasSrc.includes('bakeLechemMaterial(w, mat, mesh.geometry, bakedLechemClones)')
+      && erasSrc.includes('decal.userData.devirContactAo = tag;')
+      && erasSrc.includes("'devir-chains'")
+      && erasSrc.includes('Cast-gold wall anchor escutcheons & rings seating both chain ends')
+      && erasSrc.includes('Low cast-bronze base torus collar & plinth foot seating the shaft cleanly'),
+    'templeEras.ts missing one or more Pass #57 VRAM / Rishon / Devir / Yachin-Boaz invariants',
+  );
+  console.log('  PASS  templeEras.ts VRAM flush, Man.parked, flat gold, -113.42 relief, shared bakeLechemMaterial, devirContactAo, devir-chains anchors & Yachin/Boaz collar');
+
+  // 3. avodahSequences.ts: evening_lamps returns null (no loose floor teni basket)
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  assert.ok(
+    /case 'evening_lamps':\s*return null;/.test(avodahSrc),
+    "avodahSequences.ts must return null for case 'evening_lamps'",
+  );
+  console.log('  PASS  avodahSequences.ts evening_lamps returns null (zero stray teni basket)');
+
+  // 4. hud.ts: closeModals() invoked across all 4 modal openers + .hud-parsha-card with Israel/Diaspora toggle & preserved data-ref="spotlight"
+  const hudSrc = read('src/ui/hud.ts');
+  const closeCalls = (hudSrc.match(/this\.closeModals\(\);/g) ?? []).length;
+  assert.ok(
+    hudSrc.includes('private closeModals(): void {')
+      && hudSrc.includes('this.apps?.close();')
+      && hudSrc.includes('this.whatsNew?.close();')
+      && hudSrc.includes('this.shortcuts?.close();')
+      && hudSrc.includes('this.feedback?.close();')
+      && closeCalls >= 5
+      && hudSrc.includes('class="hud-parsha-card" data-ref="parshaCard"')
+      && hudSrc.includes('data-ref="parshaDiaspora"')
+      && hudSrc.includes('data-ref="parshaIsrael"')
+      && hudSrc.includes('data-ref="spotlight"'),
+    `hud.ts missing Pass #57 closeModals() mutual exclusion (calls=${closeCalls}) or .hud-parsha-card with Israel/Diaspora toggle & spotlight CTA`,
+  );
+  // Check each of the 4 modal opener bodies directly
+  for (const opener of ['private openApps():', 'private async openWhatsNew():', 'private openShortcuts():', 'private openFeedback(']) {
+    const start = hudSrc.indexOf(opener);
+    assert.ok(start >= 0, `Missing ${opener} in hud.ts`);
+    assert.ok(hudSrc.slice(start, start + 180).includes('this.closeModals();'), `${opener} must call this.closeModals()`);
+  }
+  console.log('  PASS  hud.ts closeModals() across all 4 modal openers & .hud-parsha-card with Israel/Diaspora toggle');
+
+  // 5. feedbackModal.ts: this.element.inert parity & concise 'Optional (for reply)' placeholder
+  const fbSrc = read('src/ui/feedbackModal.ts');
+  assert.ok(
+    fbSrc.includes("emailPlaceholder: ['Optional (for reply)',")
+      && (fbSrc.match(/this\.element\.inert = true;/g) ?? []).length >= 2
+      && fbSrc.includes('this.element.inert = false;'),
+    'feedbackModal.ts missing inert parity or concise Optional (for reply) placeholder',
+  );
+  console.log('  PASS  feedbackModal.ts inert parity & concise emailPlaceholder');
+
+  // 6. main.css: .src-pills-cue gradient backing, 2x2 .fb-pills grid, .apps-body scroll fade, .sc-row dd text-align: start, .hud-parsha-card
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    /\.hud \.src-pills-cue\s*\{[\s\S]{0,400}background:\s*linear-gradient\(90deg,\s*transparent,\s*var\(--hud-glass\)/.test(cssSrc)
+      && /\.fb-pills\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/.test(cssSrc)
+      && /\.apps-body\s*\{[\s\S]{0,400}mask-image:\s*linear-gradient\(to bottom,\s*#000 calc\(100% - 28px\),\s*transparent 100%\);/.test(cssSrc)
+      && /\.sc-row dd\s*\{[^}]*text-align:\s*start;/.test(cssSrc)
+      && cssSrc.includes('.hud-parsha-card {'),
+    'main.css missing Pass #57 .src-pills-cue gradient, 2x2 .fb-pills, .apps-body scroll fade, .sc-row dd start-alignment, or .hud-parsha-card',
+  );
+  console.log('  PASS  main.css .src-pills-cue gradient, 2x2 .fb-pills, .apps-body fade, .sc-row dd start & .hud-parsha-card');
+
+  // 7. changelog.ts: zero Pass # / סבב, zero dev tokens, zero בנקיון, symmetric EN/HE lengths, 0 Latin in HE across ALL entries
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const devTokens = /TB_NO_POINT_LIGHTS|ContactShadePass|\bTSL\b|\bWGSL\b|Uint8Array|toNonIndexed|coalesceStaticSolids|Shade\.finish|storyHidden|J3DB|StudyNotes\.json|desktop-hd|\bLOD\b|\.(ts|js|mjs|css|json)\b/;
+  const badHe = /אלוה|אלהים|מיהוה|לאדנינו|אלק(?!נה)/;
+  const badEn = /\bGod\b/;
+  for (const entry of CHANGELOG_ENTRIES) {
+    assert.equal(entry.en.length, entry.he.length, `changelog ${entry.version} EN/HE length mismatch`);
+    for (const [i, en] of entry.en.entries()) {
+      const he = entry.he[i];
+      assert.ok(!/Pass\s*#/i.test(en) && !/סבב\s*\d*/.test(he), `Pass #/סבב prefix in changelog ${entry.version}[${i}]`);
+      assert.ok(!devTokens.test(en) && !devTokens.test(he), `Dev token in changelog ${entry.version}[${i}]: ${en}`);
+      assert.ok(!he.includes('בנקיון'), `Spelling בנקיון in changelog ${entry.version}[${i}]`);
+      assert.ok(!/[A-Za-z]/.test(he), `Latin letter in changelog ${entry.version} HE[${i}]`);
+      assert.ok(!badEn.test(en), `Standalone God in changelog ${entry.version} EN[${i}]`);
+      assert.ok(!badHe.test(he), `Non-reverent Hebrew in changelog ${entry.version} HE[${i}]`);
+    }
+  }
+  console.log('  PASS  changelog.ts clean across all releases (0 Pass #/סבב, 0 dev tokens, 0 בנקיון, symmetric EN/HE, 0 Latin in HE)');
 }
 
 async function checkPass21(vite) {
@@ -7221,6 +7337,7 @@ async function main() {
     await checkPass54(vite);
     await checkPass55(vite);
     await checkPass56(vite);
+    await checkPass57(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
