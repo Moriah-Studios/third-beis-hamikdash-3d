@@ -8336,7 +8336,10 @@ async function checkPass67(vite) {
   assert.ok(
     laterSrc.includes('const textures = new Set<THREE.Texture>();')
       && laterSrc.includes('if (m instanceof THREE.MeshBasicMaterial && m.alphaMap) textures.add(m.alphaMap);')
-      && laterSrc.includes('if (m instanceof THREE.MeshStandardMaterial && m.map) textures.add(m.map);')
+      && laterSrc.includes('if (m instanceof THREE.MeshStandardMaterial) {')
+      && laterSrc.includes('if (m.map) textures.add(m.map);')
+      && laterSrc.includes('if (m.normalMap) textures.add(m.normalMap);')
+      && laterSrc.includes('if (m.bumpMap) textures.add(m.bumpMap);')
       && laterSrc.includes('for (const tex of textures) tex.dispose();'),
     'storyStageExtraLater.ts missing Set<THREE.Texture> deduplicated disposal',
   );
@@ -8879,6 +8882,154 @@ async function checkPass71(vite) {
   console.log('  PASS  guidedTour.css, passport.css & main.css 44x44 touch targets & .fb-close gold border');
 }
 
+async function checkPass72(vite) {
+  console.log('\nPass #72: Cross-Era Frame-0 Flush, Live Minimap Sync, HE RTL Placeholder Bidi, 844x390 Landscape Polish, Story Climax Staging & Bayis Sheni Exterior Perf');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. main.ts: ensureEraReadyAndFlush, flushEraFrame, syncViewerMinimap, monotonic tokens & cross-era awaits
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('const flushEraFrame = (): void => {')
+      && mainSrc.includes('const ensureEraReadyAndFlush = (targetEra: TempleEraId, flush = true): Promise<void> | undefined => {')
+      && mainSrc.includes('const syncViewerMinimap = (): void => {')
+      && mainSrc.includes('let aweToken = 0;')
+      && mainSrc.includes('let playthroughToken = 0;')
+      && mainSrc.includes('let tourEnterToken = 0;')
+      && mainSrc.includes('const token = ++aweToken;')
+      && mainSrc.includes('const token = ++playthroughToken;')
+      && mainSrc.includes('const token = ++tourEnterToken;')
+      && mainSrc.includes('if (changed && started) syncViewerMinimap();')
+      && mainSrc.includes('if (eraTask) return eraTask.then(applyStop);')
+      && mainSrc.includes('if (eraTask) await eraTask;')
+      && (mainSrc.match(/ensureEraReadyAndFlush\(/g) || []).length >= 7,
+    'main.ts missing Pass #72 frame-0 flush helpers, monotonic tokens, syncViewerMinimap, or cross-era awaits',
+  );
+  console.log('  PASS  main.ts cross-era flush, monotonic tokens & live minimap sync');
+
+  // 2. guidedTourBar.ts & hud.ts: async onEnterStop with enterToken, viewerY dirty check
+  const gtBarSrc = read('src/ui/guidedTourBar.ts');
+  assert.ok(
+    gtBarSrc.includes('onEnterStop(stop: GuidedTourStop, index: number, tour: GuidedTour): Promise<void> | void;')
+      && gtBarSrc.includes('let enterToken = 0;')
+      && gtBarSrc.includes('const token = ++enterToken;')
+      && gtBarSrc.includes('if (token !== enterToken || !tour || disposed) return;')
+      && gtBarSrc.includes("if (pending && typeof pending.then === 'function')"),
+    'guidedTourBar.ts missing async onEnterStop or monotonic enterToken guard',
+  );
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    hudSrc.includes('private viewerY = NaN;')
+      && hudSrc.includes('position.y === this.viewerY')
+      && hudSrc.includes('this.viewerY = position.y;'),
+    'hud.ts missing viewerY in setViewer dirty check',
+  );
+  console.log('  PASS  guidedTourBar.ts async enterToken & hud.ts viewerY dirty check');
+
+  // 3. HE RTL empty placeholder dir handling in feedbackModal.ts, shiurStudio.ts & main.css
+  const fbSrc = read('src/ui/feedbackModal.ts');
+  assert.ok(
+    fbSrc.includes('private inputDir(')
+      && fbSrc.includes('target.dir = this.inputDir(target.name);')
+      && fbSrc.includes("return hasValue ? 'ltr' : (this.lang === 'he' ? 'rtl' : 'ltr');")
+      && fbSrc.includes("return hasValue ? 'auto' : (this.lang === 'he' ? 'rtl' : 'ltr');"),
+    'feedbackModal.ts missing HE RTL empty placeholder inputDir handling',
+  );
+  const shiurSrc = read('src/ui/shiurStudio.ts');
+  assert.ok(
+    shiurSrc.includes("const linkDir = (val: string): 'ltr' | 'rtl' => (val.trim().length > 0 ? 'ltr' : (lang === 'he' ? 'rtl' : 'ltr'));")
+      && shiurSrc.includes("if (opts.auto) el.dir = el.value.trim().length > 0 ? 'auto' : (lang === 'he' ? 'rtl' : 'ltr');")
+      && shiurSrc.includes("if (opts.auto && value.trim().length === 0) control.dir = lang === 'he' ? 'rtl' : 'ltr';"),
+    'shiurStudio.ts missing HE RTL empty placeholder dir handling',
+  );
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    mainCss.includes("[dir='rtl'] :is(input, textarea):placeholder-shown {")
+      && mainCss.includes('.pt-card.has-more-below {')
+      && mainCss.includes('.pt-era-select { max-width: 184px; }')
+      && mainCss.includes('@media (max-height: 500px) and (orientation: landscape)'),
+    'main.css missing RTL placeholder-shown rule, .pt-card.has-more-below fade, or 184px landscape .pt-era-select',
+  );
+  console.log('  PASS  feedbackModal.ts, shiurStudio.ts & main.css RTL empty placeholders & scroll fade');
+
+  // 4. 844x390 landscape rules in guidedTour.css, classroom.css, playthroughOverlay.ts, passport.css
+  const gtCss = read('src/styles/guidedTour.css');
+  const clsCss = read('src/styles/classroom.css');
+  const ptOverlaySrc = read('src/ui/playthroughOverlay.ts');
+  const ppCss = read('src/styles/passport.css');
+  assert.ok(
+    gtCss.includes('@media (max-height: 500px) and (orientation: landscape)')
+      && gtCss.includes('min-height: 36px;')
+      && gtCss.includes('height: 36px;')
+      && clsCss.includes('@media (max-height: 500px) and (orientation: landscape)')
+      && clsCss.includes('flex-wrap: nowrap;')
+      && clsCss.includes('min-height: 40px;')
+      && ptOverlaySrc.includes("card.classList.toggle('has-more-below', more);")
+      && ptOverlaySrc.includes("card.addEventListener('scroll', syncCardScrollCue, { passive: true });")
+      && ppCss.includes('@media (max-height: 500px) and (orientation: landscape)')
+      && ppCss.includes('padding: 8px 16px;'),
+    'Missing Pass #72 844x390 landscape rules in guidedTour.css, classroom.css, playthroughOverlay.ts, or passport.css',
+  );
+  console.log('  PASS  844x390 landscape bar, scroll-cue & compact modal header rules');
+
+  // 5. storyStage.ts climax ghost suppression & upright oil cruse
+  const stSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stSrc.includes("replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');")
+      && stSrc.includes("replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2');")
+      && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol', 'lights');")
+      && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'bread', 'kohen_gadol_bigdei_zahav_incense_offering');")
+      && stSrc.includes('const keepCruseUpright = (): void => {')
+      && stSrc.includes('keepCruseUpright();'),
+    'storyStage.ts missing Pass #72 ghost suppression or keepCruseUpright',
+  );
+  console.log('  PASS  storyStage.ts Chanah/Shlomo/Shimon/Chanukah suppression & keepCruseUpright');
+
+  // 6. storyStageExtraEarly.ts, storyStageExtraLater.ts & story cameras
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(
+    earlySrc.includes('p.box(trim, [0.68, 0.24, 0.54], [exit, 0.12, sign * 1.42]);')
+      && earlySrc.includes('arm.rotation.x = -0.42 * lift;')
+      && earlySrc.includes('arm.rotation.z = -side * 0.14 * lift;')
+      && earlySrc.includes('forearm.rotation.x = -1.15 * lift;'),
+    'storyStageExtraEarly.ts missing yoshiyahu_descent footing plinth or shoulder-carry elbow angles',
+  );
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    laterSrc.includes('function buildHerodianRubblePile(')
+      && laterSrc.includes('if (m.normalMap) textures.add(m.normalMap);')
+      && laterSrc.includes('stage.put(buildHerodianRubblePile(22, 11, 4.6, 1.25),'),
+    'storyStageExtraLater.ts missing buildHerodianRubblePile or normalMap disposal',
+  );
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { EARLY_EXTRA_STORIES } = await vite.ssrLoadModule('/src/data/storiesExtraEarly.ts');
+  const shlomoFire = TANACH_STORIES.shlomo_dedication.scenes.find((s) => s.id === 'shlomo_fire');
+  const yoshiyahu = EARLY_EXTRA_STORIES.yoshiyahu_aron.scenes.find((s) => s.id === 'yoshiyahu_descent');
+  const ezraTears = EARLY_EXTRA_STORIES.ezra_foundation.scenes.find((s) => s.id === 'ezra_tears_joy');
+  assert.deepStrictEqual(shlomoFire?.glide[0]?.pos, [28, 12.5, 25], 'shlomo_fire camera[0].pos mismatch');
+  assert.deepStrictEqual(yoshiyahu?.glide[0]?.pos, [-117.2, 9.6, 6.2], 'yoshiyahu_descent camera[0].pos mismatch');
+  assert.deepStrictEqual(ezraTears?.glide[0]?.pos, [2.6, 22.0, -2.2], 'ezra_tears_joy camera[0].pos mismatch');
+  console.log('  PASS  storyStageExtraEarly/Later & shlomo_fire/yoshiyahu_descent/ezra_tears_joy cameras');
+
+  // 7. templeEras.ts & scene.ts perf optimizations
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('noPointLights<T extends THREE.Material>(src: T): T {')
+      && erasSrc.includes('const interiorMats = w.m;')
+      && erasSrc.includes('const exteriorMats: Mats = {')
+      && erasSrc.includes('shish: w.noPointLights(interiorMats.shish),')
+      && erasSrc.includes('w.m = interiorMats;\n    try {\n      beisHaMoked(w, wallTop, lv.kohanim);'),
+    'templeEras.ts missing Workshop.noPointLights or buildSheni exterior clones preserving beisHaMoked interiorMats',
+  );
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes("'era-courtyardPavement-far_ws',")
+      && sceneSrc.includes("'soreg-posts',")
+      && sceneSrc.includes("'Nanasim and Ankalios',"),
+    'scene.ts NON_CONTACT_NAMES missing Pass #72 exterior cull entries',
+  );
+  console.log('  PASS  templeEras.ts noPointLights & scene.ts NON_CONTACT_NAMES');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -9197,6 +9348,7 @@ async function main() {
     await checkPass69();
     await checkPass70(vite);
     await checkPass71(vite);
+    await checkPass72(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

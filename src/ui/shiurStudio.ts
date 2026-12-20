@@ -497,7 +497,15 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   }
 
   function renderLibrary(): HTMLElement {
-    const linkInput = h('input', { type: 'url', class: 'shiur-input', placeholder: t('pasteLink'), 'aria-label': t('pasteLink'), dir: 'ltr' });
+    const linkDir = (val: string): 'ltr' | 'rtl' => (val.trim().length > 0 ? 'ltr' : (lang === 'he' ? 'rtl' : 'ltr'));
+    const linkInput = h('input', {
+      type: 'url', class: 'shiur-input', placeholder: t('pasteLink'), 'aria-label': t('pasteLink'),
+      dir: linkDir(''),
+      oninput: (event: Event) => {
+        const el = event.target as HTMLInputElement;
+        el.dir = linkDir(el.value);
+      },
+    });
     const linkError = h('p', { class: 'shiur-error', role: 'alert' });
     linkError.hidden = true;
     const openLink = () => {
@@ -560,9 +568,14 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       'data-field': labelKey, class: 'shiur-input', maxlength: max, value,
       dir: opts.auto ? 'auto' : opts.he ? 'rtl' : 'ltr',
       ...(opts.auto ? {} : { lang: opts.he ? 'he' : 'en' }),
-      oninput: (event: Event) => onInput((event.target as HTMLInputElement).value),
+      oninput: (event: Event) => {
+        const el = event.target as HTMLInputElement | HTMLTextAreaElement;
+        if (opts.auto) el.dir = el.value.trim().length > 0 ? 'auto' : (lang === 'he' ? 'rtl' : 'ltr');
+        onInput(el.value);
+      },
     };
     const control = opts.area ? h('textarea', { ...attrs, rows: 3 }, value) : h('input', { ...attrs, type: 'text' });
+    if (opts.auto && value.trim().length === 0) control.dir = lang === 'he' ? 'rtl' : 'ltr';
     return h('label', { class: 'shiur-field' }, h('span', {}, opts.labelText ?? t(labelKey)), control);
   }
 

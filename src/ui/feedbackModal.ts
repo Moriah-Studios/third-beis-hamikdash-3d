@@ -379,7 +379,7 @@ export class FeedbackModal {
 
     <div class="fb-field" data-fb="titleField">
       <label for="${uid}-title">${w('shortTitle')} <small>${w('required')}</small></label>
-      <input id="${uid}-title" name="title" type="text" dir="auto" maxlength="${MAX_TITLE}" autocomplete="off"
+      <input id="${uid}-title" name="title" type="text" dir="${this.inputDir('title')}" maxlength="${MAX_TITLE}" autocomplete="off"
         placeholder="${w('titlePlaceholder')}" value="${escapeHtml(this.values.title)}"
         aria-describedby="${uid}-title-error" aria-required="true" />
       <p class="fb-error" id="${uid}-title-error" data-fb="titleError" role="alert"></p>
@@ -387,13 +387,13 @@ export class FeedbackModal {
 
     <div class="fb-field">
       <label for="${uid}-details">${w('details')} <small>${w('optional')}</small></label>
-      <textarea id="${uid}-details" name="details" dir="auto" rows="5" placeholder="${w('detailsPlaceholder')}">${escapeHtml(this.values.details)}</textarea>
+      <textarea id="${uid}-details" name="details" dir="${this.inputDir('details')}" rows="5" placeholder="${w('detailsPlaceholder')}">${escapeHtml(this.values.details)}</textarea>
     </div>
 
     <div class="fb-field fb-source${featured ? ' is-featured' : ''}" data-fb="sourceField">
       <label for="${uid}-source">${w('source')} <small>${w('optional')}</small>
         <span class="fb-featured" data-fb="featured"${featured ? '' : ' hidden'}>${w('sourceFeatured')}</span></label>
-      <input id="${uid}-source" name="source" type="text" dir="auto" maxlength="${MAX_SOURCE}" autocomplete="off"
+      <input id="${uid}-source" name="source" type="text" dir="${this.inputDir('source')}" maxlength="${MAX_SOURCE}" autocomplete="off"
         placeholder="${w('sourcePlaceholder')}" value="${escapeHtml(this.values.source)}" />
     </div>
 
@@ -406,12 +406,12 @@ export class FeedbackModal {
       <div class="fb-private-grid">
         <div class="fb-field">
           <label for="${uid}-name">${w('name')} <small>${w('optional')}</small></label>
-          <input id="${uid}-name" name="name" type="text" dir="auto" maxlength="${MAX_NAME}" autocomplete="name"
+          <input id="${uid}-name" name="name" type="text" dir="${this.inputDir('name')}" maxlength="${MAX_NAME}" autocomplete="name"
             placeholder="${w('namePlaceholder')}" value="${escapeHtml(this.values.name)}" />
         </div>
         <div class="fb-field" data-fb="emailField">
           <label for="${uid}-email">${w('email')} <small>${w('optional')}</small></label>
-          <input id="${uid}-email" name="email" type="email" dir="ltr" maxlength="${MAX_EMAIL}" autocomplete="email" inputmode="email"
+          <input id="${uid}-email" name="email" type="email" dir="${this.inputDir('email')}" maxlength="${MAX_EMAIL}" autocomplete="email" inputmode="email"
             placeholder="${w('emailPlaceholder')}" value="${escapeHtml(this.values.email)}"
             aria-describedby="${uid}-email-error" />
           <p class="fb-error" id="${uid}-email-error" data-fb="emailError" role="alert"></p>
@@ -460,6 +460,7 @@ export class FeedbackModal {
       const target = event.target as HTMLInputElement | HTMLTextAreaElement;
       if (target.name === 'title' || target.name === 'details' || target.name === 'source' || target.name === 'name' || target.name === 'email') {
         this.values[target.name] = target.value;
+        target.dir = this.inputDir(target.name);
         if (target.name === 'title' && this.titleMissing && target.value.trim()) {
           this.titleMissing = false;
           this.syncTitle();
@@ -491,6 +492,13 @@ export class FeedbackModal {
       this.syncSubject();
       this.syncPreview();
     });
+  }
+
+  /** Use RTL/LTR for empty placeholders so Hebrew hints do not fall back to LTR under dir="auto". */
+  private inputDir(name: 'title' | 'details' | 'source' | 'name' | 'email'): 'auto' | 'rtl' | 'ltr' {
+    const hasValue = this.values[name].trim().length > 0;
+    if (name === 'email') return hasValue ? 'ltr' : (this.lang === 'he' ? 'rtl' : 'ltr');
+    return hasValue ? 'auto' : (this.lang === 'he' ? 'rtl' : 'ltr');
   }
 
   private field(name: string): HTMLInputElement {

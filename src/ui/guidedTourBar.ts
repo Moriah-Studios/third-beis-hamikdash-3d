@@ -31,7 +31,7 @@ export interface GuidedTourCallbacks {
    * A stop begins. Set its era and lighting, and start its `sequence` or leave the one that is open. Do not move the
    * camera here: `onMoveCamera` follows at once, and its pose wins over the pose of a sequence.
    */
-  onEnterStop(stop: GuidedTourStop, index: number, tour: GuidedTour): void;
+  onEnterStop(stop: GuidedTourStop, index: number, tour: GuidedTour): Promise<void> | void;
   /** Fly to a pose in amos. Called at the start of a stop, and again during it when the stop has more views. */
   onMoveCamera(camera: EraCamera): void;
   /** Open the source card. The tour is already paused. */
@@ -267,6 +267,7 @@ export function createGuidedTourController(
   /** The narration of this stop is over. */
   let read = false;
   let dwell = 0;
+  let enterToken = 0;
 
   let pickerOpen = false;
   let resumeAfterPicker = false;
@@ -474,15 +475,30 @@ export function createGuidedTourController(
     });
   };
 
-  function enterStop(index: number): void {
+  function enterStop(index: number, revealBar = false): void {
     if (!tour) return;
+    const token = ++enterToken;
     stopIdx = Math.max(0, Math.min(tour.stops.length - 1, index));
     shotIdx = -1;
-    callbacks.onEnterStop(stopNow(), stopIdx, tour);
-    // The app may have closed the tour while it changed the scene.
-    if (!tour) return;
-    narrate();
-    sync();
+    const finish = (): void => {
+      // The app may have closed the tour or moved on to another stop while switching eras.
+      if (token !== enterToken || !tour || disposed) return;
+      if (revealBar) {
+        document.body.classList.add('guided-tour-active');
+        setShown(bar, true);
+      }
+      narrate();
+      sync();
+    };
+    const pending = callbacks.onEnterStop(stopNow(), stopIdx, tour);
+    if (pending && typeof pending.then === 'function') {
+      void pending.then(finish, (error: unknown) => {
+        console.error('Guided tour stop failed:', error);
+        finish();
+      });
+      return;
+    }
+    finish();
   }
 
   const play = (): void => {
@@ -515,16 +531,15 @@ export function createGuidedTourController(
     closePicker();
     clearDwell();
     tour = GUIDED_TOUR_MAP[tourId];
-    document.body.classList.add('guided-tour-active');
-    setShown(bar, true);
     setPlaying(true);
-    enterStop(stopIndex);
+    enterStop(stopIndex, true);
   };
 
   const stop = (): void => {
     resumeAfterPicker = false;
     closePicker();
     if (!tour) return;
+    enterToken++;
     clearDwell();
     narrator.stop();
     tour = null;
@@ -726,6 +741,7 @@ export function createGuidedTourController(
     dispose() {
       if (disposed) return;
       disposed = true;
+      enterToken++;
       clearDwell();
       tour = null;
       playing = false;

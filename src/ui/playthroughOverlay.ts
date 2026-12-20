@@ -664,11 +664,29 @@ export function createPlaythroughOverlay(
     action?.focus();
   };
 
+  const syncCardScrollCue = (): void => {
+    const more = !card.hidden
+      && card.scrollHeight > card.clientHeight + 2
+      && card.scrollTop + card.clientHeight < card.scrollHeight - 2;
+    card.classList.toggle('has-more-below', more);
+  };
+  let cardCueRaf = 0;
+  const scheduleCardScrollCue = (): void => {
+    if (cardCueRaf) return;
+    cardCueRaf = window.requestAnimationFrame(() => {
+      cardCueRaf = 0;
+      syncCardScrollCue();
+    });
+  };
+  card.addEventListener('scroll', syncCardScrollCue, { passive: true });
+  window.addEventListener('resize', scheduleCardScrollCue, { passive: true });
+
   const renderCard = (): void => {
     const active = document.activeElement;
     const key = active && card.contains(active) ? active.getAttributeNames().find(name => name.startsWith('data-pt-')) : null;
     const value = key && active?.getAttribute(key);
     drawCard();
+    scheduleCardScrollCue();
     if (!key || card.hidden) return;
     const replacement = [...card.querySelectorAll<HTMLElement>('button:enabled')].find(el => el.getAttribute(key) === value);
     if (replacement) replacement.focus({ preventScroll: true });
@@ -1745,6 +1763,9 @@ export function createPlaythroughOverlay(
     get dialogueOpen() { return stationOpen || openBystander !== null || inspectedLandmark !== null; },
     dispose() {
       window.clearTimeout(toastTimer);
+      if (cardCueRaf) window.cancelAnimationFrame(cardCueRaf);
+      card.removeEventListener('scroll', syncCardScrollCue);
+      window.removeEventListener('resize', scheduleCardScrollCue);
       window.removeEventListener('keydown', onKeyDown, true);
       document.body.classList.remove('pt-active', 'has-playthrough-walk');
       wrap.remove();

@@ -12,6 +12,26 @@ body.is-classroom [class*="hud-"] a[href^="http"] { display: none !important; }
   .classroom-bar button { padding: .5rem .72rem; font-size: .98rem; }
   body.is-classroom .hud > .temple-minimap { bottom: calc(var(--hud-base, 112px) + 12px); }
 }
+@media (max-height: 500px) and (orientation: landscape) {
+  body.is-classroom .classroom-bar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: .35rem;
+    padding: .35rem .5rem;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    scrollbar-width: thin;
+  }
+  body.is-classroom .classroom-bar button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: .35rem .6rem;
+    font-size: .85rem;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+}
 body.is-classroom .source-card, body.is-classroom .sources-card, body.is-classroom .source-modal, body.is-classroom .source-tooltip { font-size: 1.25em; }
 body.is-classroom .source-card h2, body.is-classroom .source-card h3, body.is-classroom .source-modal h2 { font-size: 1.5em; }
 body.is-classroom .src-detail .src-summary,

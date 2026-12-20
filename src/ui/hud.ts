@@ -1016,6 +1016,7 @@ export class TempleHUD {
   private listeners = new AbortController();
   private readonly written = new Map<string, unknown>();
   private viewerX = NaN;
+  private viewerY = NaN;
   private viewerZ = NaN;
   private viewerYaw = NaN;
   /** The time slider is being dragged. */
@@ -1139,8 +1140,9 @@ export class TempleHUD {
 
   /** Where the viewer is, in world metres, and where they face: radians about +Y with zero to the north. */
   setViewer(position: { x: number; y: number; z: number }, yaw: number): void {
-    if (position.x === this.viewerX && position.z === this.viewerZ && yaw === this.viewerYaw) return;
+    if (position.x === this.viewerX && position.y === this.viewerY && position.z === this.viewerZ && yaw === this.viewerYaw) return;
     this.viewerX = position.x;
+    this.viewerY = position.y;
     this.viewerZ = position.z;
     this.viewerYaw = yaw;
     this.minimap.update(position, yaw);

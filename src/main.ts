@@ -2060,6 +2060,7 @@ async function boot(): Promise<Temple> {
       const { pos, target, fov } = cameraForEraZone(next, zone);
       if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
     }
+    if (changed && started) syncViewerMinimap();
     syncAddress();
     return eraLoad;
   };
@@ -2250,7 +2251,12 @@ async function boot(): Promise<Temple> {
     exitSequence();
   };
 
+  let aweToken = 0;
+  let playthroughToken = 0;
+  let tourEnterToken = 0;
+
   const playAweMoment = (id: AweMomentId): void => {
+    const token = ++aweToken;
     guidedTour?.stop();
     shiurStudio?.close();
     storyTheater?.close();
@@ -2258,43 +2264,50 @@ async function boot(): Promise<Temple> {
     const momentSpec = AWE_MOMENTS.find((m) => m.id === id);
     if (!momentSpec) return;
     if (today === 'present_only') setPresentDay('off');
-    if (momentSpec.preferredEra && momentSpec.switchFromEras?.includes(era)) {
-      setEra(momentSpec.preferredEra, false);
-    }
-    if (momentSpec.existingPlatform) {
-      existingPlatformOn = true;
-      syncExistingPlatform(true);
-      syncMountMode();
-    }
-    if (momentSpec.sequence) {
-      startSequence(momentSpec.sequence.id, momentSpec.sequence.stage, false, momentSpec.lighting);
-      film.setLighting(momentSpec.lighting);
-      return;
-    }
-    leaveSequence();
-    film.setLighting(momentSpec.lighting);
-    // The walls of the Mount were surveyed in metres and keep their size.
-    const place = momentSpec.existingPlatform ? meters : templeMeters;
-    if (momentSpec.glideByEra) {
-      if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
-      const rawPts = momentSpec.glideByEra(era, existingPlatformOn);
-      if (vr?.isPresenting && rawPts.length) {
-        teleportVrToAmos(rawPts[0]!.pos, rawPts[0]!.target, true);
-      } else {
-        const pts = rawPts.map((w) => ({
-          t: w.t,
-          pos: place(w.pos),
-          target: place(w.target),
-          fov: w.fov,
-        }));
-        film.playGlide(pts);
+    const finish = (): void => {
+      if (token !== aweToken) return;
+      if (momentSpec.existingPlatform) {
+        existingPlatformOn = true;
+        syncExistingPlatform(true);
+        syncMountMode();
       }
-    } else if (momentSpec.cameraByEra) {
-      if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
-      const { pos, target, fov } = momentSpec.cameraByEra(era);
-      if (vr?.isPresenting) teleportVrToAmos(pos, target, false);
-      else film.flyTo(place(pos), place(target), fov);
-    }
+      if (momentSpec.sequence) {
+        startSequence(momentSpec.sequence.id, momentSpec.sequence.stage, false, momentSpec.lighting);
+        film.setLighting(momentSpec.lighting);
+        flushEraFrame();
+        return;
+      }
+      leaveSequence();
+      film.setLighting(momentSpec.lighting);
+      // The walls of the Mount were surveyed in metres and keep their size.
+      const place = momentSpec.existingPlatform ? meters : templeMeters;
+      if (momentSpec.glideByEra) {
+        if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
+        const rawPts = momentSpec.glideByEra(era, existingPlatformOn);
+        if (vr?.isPresenting && rawPts.length) {
+          teleportVrToAmos(rawPts[0]!.pos, rawPts[0]!.target, true);
+        } else {
+          const pts = rawPts.map((w) => ({
+            t: w.t,
+            pos: place(w.pos),
+            target: place(w.target),
+            fov: w.fov,
+          }));
+          film.playGlide(pts);
+        }
+      } else if (momentSpec.cameraByEra) {
+        if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
+        const { pos, target, fov } = momentSpec.cameraByEra(era);
+        if (vr?.isPresenting) teleportVrToAmos(pos, target, false);
+        else film.flyTo(place(pos), place(target), fov);
+      }
+      flushEraFrame();
+    };
+    const eraTask = momentSpec.preferredEra && momentSpec.switchFromEras?.includes(era)
+      ? ensureEraReadyAndFlush(momentSpec.preferredEra, false)
+      : undefined;
+    if (eraTask) void eraTask.then(finish);
+    else finish();
   };
 
   const standAt = (xAmos: number, zAmos: number) => film.standPoint(xAmos, zAmos);
@@ -2467,52 +2480,65 @@ async function boot(): Promise<Temple> {
                 applyScene(_spec, scene) {
                   // Neither "Today only" nor the translucent overlay may stand in a story's Temple scene.
                   if (today !== 'off') setPresentDay('off');
-                  if (era !== scene.era) void setEra(scene.era, false);
-                  if (scene.id === 'teves_broad_wall_watch') {
-                    if (storyPrevBroadWall === null) storyPrevBroadWall = rishonBroadWall;
-                    if (!rishonBroadWall) setRishonBroadWall(true);
-                  } else if (storyPrevBroadWall !== null) {
-                    const prev = storyPrevBroadWall;
-                    storyPrevBroadWall = null;
-                    if (rishonBroadWall !== prev) setRishonBroadWall(prev);
-                  }
-                  if (scene.sequence) {
-                    startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting, true);
-                  } else {
-                    leaveSequence();
-                  }
-                  setStoryTempleHidden(Boolean(scene.hideTemple), scene.id);
-                  setStorySanhedrinHidden(scene.id.startsWith('gazis_'));
-                  setStoryHoldGadol(scene.id === 'shimon_menorah');
-                  film.pause();
-                  film.setWalking(false);
-                  film.setLighting(scene.lighting);
-                  const stage = storyStage;
-                  if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
-                  activeStoryCue = { cue: scene.audioCue, sceneId: scene.id };
-                  if (audioEngine?.enabled && !userMutedAudio && (storyTheater ? storyTheater.playing : true)) {
-                    playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
-                  } else {
-                    playthroughSfx?.stopStoryAmbience();
-                  }
-                  if (vr?.isPresenting) {
-                    if (scene.glide.length >= 1) {
-                      const w = scene.glide[0]!;
-                      teleportVrToAmos(w.pos, w.target, false);
+                  const applyContent = (flush: boolean): void => {
+                    if (scene.id === 'teves_broad_wall_watch') {
+                      if (storyPrevBroadWall === null) storyPrevBroadWall = rishonBroadWall;
+                      if (!rishonBroadWall) setRishonBroadWall(true);
+                    } else if (storyPrevBroadWall !== null) {
+                      const prev = storyPrevBroadWall;
+                      storyPrevBroadWall = null;
+                      if (rishonBroadWall !== prev) setRishonBroadWall(prev);
                     }
-                  } else if (scene.glide.length >= 2) {
-                    film.playGlide(scene.glide.map((w) => ({
-                      t: w.t,
-                      pos: templeMeters(w.pos),
-                      target: templeMeters(w.target),
-                      fov: w.fov,
-                    })));
-                  } else if (scene.glide.length === 1) {
-                    const w = scene.glide[0]!;
-                    film.flyTo(templeMeters(w.pos), templeMeters(w.target), w.fov);
+                    if (scene.sequence) {
+                      startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting, true);
+                    } else {
+                      leaveSequence();
+                    }
+                    setStoryTempleHidden(Boolean(scene.hideTemple), scene.id);
+                    setStorySanhedrinHidden(scene.id.startsWith('gazis_'));
+                    setStoryHoldGadol(scene.id === 'shimon_menorah');
+                    film.pause();
+                    film.setWalking(false);
+                    film.setLighting(scene.lighting);
+                    const stage = storyStage;
+                    if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
+                    activeStoryCue = { cue: scene.audioCue, sceneId: scene.id };
+                    if (audioEngine?.enabled && !userMutedAudio && (storyTheater ? storyTheater.playing : true)) {
+                      playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
+                    } else {
+                      playthroughSfx?.stopStoryAmbience();
+                    }
+                    if (vr?.isPresenting) {
+                      if (scene.glide.length >= 1) {
+                        const w = scene.glide[0]!;
+                        teleportVrToAmos(w.pos, w.target, false);
+                      }
+                    } else if (scene.glide.length >= 2) {
+                      film.playGlide(scene.glide.map((w) => ({
+                        t: w.t,
+                        pos: templeMeters(w.pos),
+                        target: templeMeters(w.target),
+                        fov: w.fov,
+                      })));
+                    } else if (scene.glide.length === 1) {
+                      const w = scene.glide[0]!;
+                      film.flyTo(templeMeters(w.pos), templeMeters(w.target), w.fov);
+                    }
+                    syncStoryFrame();
+                    syncViewerMinimap();
+                    if (flush) flushEraFrame();
+                    hud.sync();
+                  };
+                  const eraTask = era !== scene.era ? ensureEraReadyAndFlush(scene.era, false) : undefined;
+                  if (eraTask) {
+                    const activeToken = storyToken;
+                    void eraTask.then(() => {
+                      if (activeToken !== storyToken || !storyTheater?.active || storyTheater.currentSceneId !== scene.id) return;
+                      applyContent(true);
+                    });
+                    return;
                   }
-                  syncStoryFrame();
-                  hud.sync();
+                  applyContent(false);
                 },
                 openSource(sourceId) {
                   hud.openSource(sourceId);
@@ -2602,6 +2628,7 @@ async function boot(): Promise<Temple> {
 
   /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
   const startPlaythrough = (id: PlaythroughMenuId, eraOverride?: TempleEraId): void => {
+    const token = ++playthroughToken;
     const preCtx = !deterministic && audioEngine?.enabled && !userMutedAudio ? createPreAudioContext() : undefined;
     guidedTour?.stop();
     shiurStudio?.close();
@@ -2610,139 +2637,170 @@ async function boot(): Promise<Temple> {
     storyToken++;
     storyTheater?.close();
     const run = async (): Promise<void> => {
-      if (!playthroughCtrl || !playthroughWorld || !playthroughSfx) {
-        const [{ createPlaythroughOverlay }, { createPlaythroughWorld }] = await Promise.all([
-          import('./ui/playthroughOverlay'),
-          import('./builders/playthroughWorld'),
-          ensureSfx(preCtx),
-        ]);
-        if (!playthroughWorld) {
-          await syncHumanQuality(engine.quality);
-          playthroughWorld = createPlaythroughWorld();
-          addOverlay(playthroughWorld.group);
-        }
-        if (!playthroughCtrl) {
-          playthroughCtrl = createPlaythroughOverlay(ui, {
-            applyScene({ spec, step, era: chosenEra, mode, layout, worldState, repositionWalker }) {
-              // Neither "Today only" nor the translucent overlay may stand in a playthrough's Temple scene.
-              if (today !== 'off') setPresentDay('off');
-              if (era !== chosenEra) setEra(chosenEra, false);
-              if (spec.existingPlatform && chosenEra === 'bayis_shlishi') {
-                existingPlatformOn = true;
-                syncExistingPlatform(true);
-                syncMountMode();
-              }
-              if (step.sequence) {
-                startSequence(step.sequence.id, step.sequence.stage, false, step.lighting);
-              } else {
-                leaveSequence();
-              }
-              film.pause();
-              film.setLighting(step.lighting);
-              lastPlaythroughWorldState = worldState;
-              playthroughWorld?.sync(worldState, standAt);
-              setSolitaryHeichal(step.id === 'kohen_ketores' || step.id === 'yk_devir');
-              if (vr?.isPresenting) {
-                if (mode === 'story') {
-                  teleportVrToAmos(layout.storyCamera.pos, layout.storyCamera.target, false);
-                } else if (repositionWalker) {
-                  teleportVrToAmos(
-                    standAt(layout.spawnAmos[0], layout.spawnAmos[1]),
-                    standAt(layout.stationAmos[0], layout.stationAmos[1]),
-                    true,
-                  );
-                }
-              } else if (mode === 'story') {
-                // Keep walker synced to the current step so switching Story -> 1st Person never strands the user at Stage 1.
-                film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
-                  instant: true,
-                  perspective: 'first_person',
-                });
-                film.setWalking(false);
-                if (deterministic) film.setCamera(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
-                else film.flyTo(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
-              } else if (repositionWalker || !film.walking) {
-                film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
-                  instant: true,
-                  perspective: mode,
-                });
-              } else {
-                film.setWalkPerspective(mode);
-              }
-              if (vr?.isPresenting) syncPlaythroughVrFrame(0);
-              else {
-                syncPlaythroughFrame(0);
-                if (deterministic) draw(true);
-              }
-              hud.sync();
-            },
-            setWalkPerspective(perspective) {
-              film.setWalkPerspective(perspective);
-              syncPlaythroughFrame(0);
-              if (deterministic) draw(true);
-              hud.sync();
-            },
-            setOverheadAngle(preset) {
-              film.setOverheadAngle(preset);
-              syncPlaythroughFrame(0);
-              if (deterministic) draw(true);
-              hud.sync();
-            },
-            nudgeWalkAngle(dYaw, dPitch) {
-              film.nudgeWalkAngle(dYaw, dPitch);
-              syncPlaythroughFrame(0);
-              if (deterministic) draw(true);
-              hud.sync();
-            },
-            startAutoWalk(waypoints, stopRadius, onArrive) {
-              film.autoWalkTo(waypoints, stopRadius, onArrive);
-            },
-            cancelAutoWalk() {
-              film.cancelAutoWalk();
-            },
-            triggerEffect(kind, posAmos) {
-              playthroughWorld?.triggerEffect(kind, posAmos);
-            },
-            triggerGesture(gesture) {
-              playthroughWorld?.triggerPlayerGesture(gesture, vr?.isPresenting ? vrFeetAmos : film.getWalkerState().feetAmos);
-            },
-            playSfx(kind) {
-              if (audioEngine?.enabled && !userMutedAudio) playthroughSfx?.play(kind);
-            },
-            setSfxEnabled(on) {
-              void setUnifiedSound(on);
-            },
-            openSource(sourceId) {
-              hud.openSource(sourceId);
-            },
-            teleportToStation() {
-              const stPos = playthroughWorld?.getActiveStationPos();
-              if (!stPos || !vr?.isPresenting) return;
-              const dx = vrFeetAmos[0] - stPos[0];
-              const dz = vrFeetAmos[2] - stPos[2];
-              const len = Math.hypot(dx, dz);
-              const nx = len > 0.2 ? dx / len : 1;
-              const nz = len > 0.2 ? dz / len : 0;
-              teleportVrToAmos(standAt(stPos[0] + nx * 3.8, stPos[2] + nz * 3.8), stPos, true);
-              syncPlaythroughVrFrame(0);
-            },
-            onExit() {
-              setSolitaryHeichal(false);
-              lastPlaythroughWorldState = null;
-              if (playthroughWorld) {
-                overlays.delete(playthroughWorld.group);
-                playthroughWorld.dispose();
-                playthroughWorld = undefined;
-              }
-              film.cancelAutoWalk();
-              film.setWalkPerspective('first_person');
-              film.setWalking(false);
-              leaveSequence();
-              hud.sync();
-            },
-          }, lang);
-        }
-      }
+      const [{ PLAYTHROUGH_META }] = await Promise.all([
+        import('./data/playthroughWorldData'),
+        !playthroughCtrl || !playthroughWorld || !playthroughSfx
+          ? Promise.all([
+            import('./ui/playthroughOverlay'),
+            import('./builders/playthroughWorld'),
+            ensureSfx(preCtx),
+          ]).then(async ([{ createPlaythroughOverlay }, { createPlaythroughWorld }]) => {
+            if (token !== playthroughToken) return;
+            if (!playthroughWorld) {
+              await syncHumanQuality(engine.quality);
+              if (token !== playthroughToken) return;
+              playthroughWorld = createPlaythroughWorld();
+              addOverlay(playthroughWorld.group);
+            }
+            if (!playthroughCtrl) {
+              playthroughCtrl = createPlaythroughOverlay(ui, {
+                applyScene({ spec, step, era: chosenEra, mode, layout, worldState, repositionWalker }) {
+                  // Neither "Today only" nor the translucent overlay may stand in a playthrough's Temple scene.
+                  if (today !== 'off') setPresentDay('off');
+                  const applyContent = (flush: boolean): void => {
+                    if (spec.existingPlatform && chosenEra === 'bayis_shlishi') {
+                      existingPlatformOn = true;
+                      syncExistingPlatform(true);
+                      syncMountMode();
+                    }
+                    if (step.sequence) {
+                      startSequence(step.sequence.id, step.sequence.stage, false, step.lighting);
+                    } else {
+                      leaveSequence();
+                    }
+                    film.pause();
+                    film.setLighting(step.lighting);
+                    lastPlaythroughWorldState = worldState;
+                    playthroughWorld?.sync(worldState, standAt);
+                    setSolitaryHeichal(step.id === 'kohen_ketores' || step.id === 'yk_devir');
+                    if (vr?.isPresenting) {
+                      if (mode === 'story') {
+                        teleportVrToAmos(layout.storyCamera.pos, layout.storyCamera.target, false);
+                      } else if (repositionWalker) {
+                        teleportVrToAmos(
+                          standAt(layout.spawnAmos[0], layout.spawnAmos[1]),
+                          standAt(layout.stationAmos[0], layout.stationAmos[1]),
+                          true,
+                        );
+                      }
+                    } else if (mode === 'story') {
+                      // Keep walker synced to the current step so switching Story -> 1st Person never strands the user at Stage 1.
+                      film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
+                        instant: true,
+                        perspective: 'first_person',
+                      });
+                      film.setWalking(false);
+                      if (deterministic) film.setCamera(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
+                      else film.flyTo(templeMeters(layout.storyCamera.pos), templeMeters(layout.storyCamera.target), layout.storyCamera.fov);
+                    } else if (repositionWalker || !film.walking) {
+                      film.placeWalker(layout.spawnAmos[0], layout.spawnAmos[1], layout.stationAmos, {
+                        instant: true,
+                        perspective: mode,
+                      });
+                    } else {
+                      film.setWalkPerspective(mode);
+                    }
+                    if (vr?.isPresenting) syncPlaythroughVrFrame(0);
+                    else {
+                      syncPlaythroughFrame(0);
+                      syncViewerMinimap();
+                      if (flush) flushEraFrame();
+                      else if (deterministic) draw(true);
+                    }
+                    hud.sync();
+                  };
+                  const eraTask = era !== chosenEra ? ensureEraReadyAndFlush(chosenEra, false) : undefined;
+                  if (eraTask) {
+                    const activeToken = playthroughToken;
+                    void eraTask.then(() => {
+                      if (activeToken !== playthroughToken || !playthroughCtrl?.active || era !== chosenEra) return;
+                      applyContent(true);
+                    });
+                    return;
+                  }
+                  applyContent(false);
+                },
+                setWalkPerspective(perspective) {
+                  film.setWalkPerspective(perspective);
+                  syncPlaythroughFrame(0);
+                  syncViewerMinimap();
+                  if (deterministic) draw(true);
+                  hud.sync();
+                },
+                setOverheadAngle(preset) {
+                  film.setOverheadAngle(preset);
+                  syncPlaythroughFrame(0);
+                  syncViewerMinimap();
+                  if (deterministic) draw(true);
+                  hud.sync();
+                },
+                nudgeWalkAngle(dYaw, dPitch) {
+                  film.nudgeWalkAngle(dYaw, dPitch);
+                  syncPlaythroughFrame(0);
+                  syncViewerMinimap();
+                  if (deterministic) draw(true);
+                  hud.sync();
+                },
+                startAutoWalk(waypoints, stopRadius, onArrive) {
+                  film.autoWalkTo(waypoints, stopRadius, onArrive);
+                },
+                cancelAutoWalk() {
+                  film.cancelAutoWalk();
+                },
+                triggerEffect(kind, posAmos) {
+                  playthroughWorld?.triggerEffect(kind, posAmos);
+                },
+                triggerGesture(gesture) {
+                  playthroughWorld?.triggerPlayerGesture(gesture, vr?.isPresenting ? vrFeetAmos : film.getWalkerState().feetAmos);
+                },
+                playSfx(kind) {
+                  if (audioEngine?.enabled && !userMutedAudio) playthroughSfx?.play(kind);
+                },
+                setSfxEnabled(on) {
+                  void setUnifiedSound(on);
+                },
+                openSource(sourceId) {
+                  hud.openSource(sourceId);
+                },
+                teleportToStation() {
+                  const stPos = playthroughWorld?.getActiveStationPos();
+                  if (!stPos || !vr?.isPresenting) return;
+                  const dx = vrFeetAmos[0] - stPos[0];
+                  const dz = vrFeetAmos[2] - stPos[2];
+                  const len = Math.hypot(dx, dz);
+                  const nx = len > 0.2 ? dx / len : 1;
+                  const nz = len > 0.2 ? dz / len : 0;
+                  teleportVrToAmos(standAt(stPos[0] + nx * 3.8, stPos[2] + nz * 3.8), stPos, true);
+                  syncPlaythroughVrFrame(0);
+                },
+                onExit() {
+                  playthroughToken++;
+                  setSolitaryHeichal(false);
+                  lastPlaythroughWorldState = null;
+                  if (playthroughWorld) {
+                    overlays.delete(playthroughWorld.group);
+                    playthroughWorld.dispose();
+                    playthroughWorld = undefined;
+                  }
+                  film.cancelAutoWalk();
+                  film.setWalkPerspective('first_person');
+                  film.setWalking(false);
+                  leaveSequence();
+                  hud.sync();
+                },
+              }, lang);
+            }
+          })
+          : Promise.resolve(),
+      ]);
+      if (token !== playthroughToken || !playthroughCtrl) return;
+      const meta = PLAYTHROUGH_META[id];
+      const targetEra = eraOverride && meta.availableEras.includes(eraOverride) ? eraOverride : meta.defaultEra;
+      if (today !== 'off') setPresentDay('off');
+      const eraTask = ensureEraReadyAndFlush(targetEra, false);
+      if (eraTask) await eraTask;
+      if (token !== playthroughToken || !playthroughCtrl) return;
+      flushEraFrame();
       playthroughCtrl.start(id, eraOverride);
       playthroughCtrl.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);
       if (vr?.isPresenting) vr.openPanel('activity');
@@ -3674,6 +3732,10 @@ async function boot(): Promise<Temple> {
     earlier?.syncAvodahVisibility();
   };
   const ahead = new THREE.Vector3();
+  const syncViewerMinimap = (): void => {
+    engine.camera.getWorldDirection(ahead);
+    hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
+  };
   /** Bring animation and interface in step with the film, without drawing. */
   const settle = (dt = 0) => {
     syncAvodahClock();
@@ -3686,12 +3748,32 @@ async function boot(): Promise<Temple> {
     syncStoryFrame();
     if (kedushahOn) updateKedushah();
     hud.sync();
-    engine.camera.getWorldDirection(ahead);
-    hud.setViewer(engine.camera.position, Math.atan2(-ahead.x, -ahead.z));
+    syncViewerMinimap();
   };
   let exporting: Promise<ArrayBuffer> | null = null;
   const exactDetail = { immediate: true };
   const liveDetail = { immediate: false };
+  const flushEraFrame = (): void => {
+    if (exporting) return;
+    settle();
+    ruler?.update();
+    if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
+    if (temples.visible) kohanim.updateForCamera(engine.camera, exactDetail);
+    engine.renderer.info.reset();
+    engine.render();
+  };
+  const ensureEraReadyAndFlush = (targetEra: TempleEraId, flush = true): Promise<void> | undefined => {
+    const eraTask = era !== targetEra
+      ? setEra(targetEra, false)
+      : (inEarlierEra() && !earlier ? syncEra(true) : undefined);
+    if (!eraTask) {
+      if (flush) flushEraFrame();
+      return undefined;
+    }
+    return eraTask.then(() => {
+      if (flush) flushEraFrame();
+    });
+  };
   const draw = (immediate = deterministic) => {
     // The exporter borrows materials and hides effects; keep the last frame up.
     if (exporting || pending.size) return;
@@ -3979,15 +4061,22 @@ async function boot(): Promise<Temple> {
     const { createGuidedTourController } = await import('./ui/guidedTourBar');
     guidedTour ??= createGuidedTourController(ui, {
       onEnterStop(stop) {
+        const token = ++tourEnterToken;
         shiurStudio?.close();
         storyTheater?.close();
         playthroughCtrl?.close();
         leaveSequence();
         if (today === 'present_only') setPresentDay('off');
-        setEra(stop.era, false);
-        film.pause();
-        if (stop.sequence) startSequence(stop.sequence.id, stop.sequence.stage, false);
-        film.setLighting(stop.lighting);
+        const applyStop = (): void => {
+          if (token !== tourEnterToken) return;
+          film.pause();
+          if (stop.sequence) startSequence(stop.sequence.id, stop.sequence.stage, false);
+          film.setLighting(stop.lighting);
+          flushEraFrame();
+        };
+        const eraTask = ensureEraReadyAndFlush(stop.era, false);
+        if (eraTask) return eraTask.then(applyStop);
+        applyStop();
       },
       onMoveCamera: moveCamera,
       onInspectSource: openSource,
@@ -3996,7 +4085,10 @@ async function boot(): Promise<Temple> {
         audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
         audioEngine?.setDuck('music', speaking ? 0.18 : 1);
       },
-      onExit: leaveSequence,
+      onExit() {
+        tourEnterToken++;
+        leaveSequence();
+      },
     }, lang, shittah.amahStandard);
     guidedTour.openPicker();
   };
@@ -4058,9 +4150,15 @@ async function boot(): Promise<Temple> {
     passportModal ??= createPassportModal(ui, {
       onOpenEra(id) {
         prepareStudy();
-        setEra(id, false);
-        moveCamera(TEMPLE_ERA_MAP[era].overviewCameraAmos);
-        if (era === builtEra) recordEraVisited(era);
+        const finish = (): void => {
+          if (era !== id) return;
+          moveCamera(TEMPLE_ERA_MAP[era].overviewCameraAmos);
+          if (era === builtEra) recordEraVisited(era);
+          flushEraFrame();
+        };
+        const eraTask = ensureEraReadyAndFlush(id, false);
+        if (eraTask) void eraTask.then(finish);
+        else finish();
       },
       onOpenStory: startStory,
       onOpenKeilim: openKeilimStudio,
@@ -4095,10 +4193,13 @@ async function boot(): Promise<Temple> {
         if (today === 'present_only') setPresentDay('off');
         leaveSequence();
         film.pause();
-        setEra(stop.era, false);
+        const eraTask = ensureEraReadyAndFlush(stop.era, false);
+        if (eraTask) await eraTask;
+        if (!context.isCurrent()) return;
         applyShittah({ ...beforeShiur.shittah, ...stop.shittah });
         setKedushah(stop.kedushahOverlay ?? beforeShiur.kedushah);
         moveCamera(stop.cameraAmos ?? TEMPLE_ERA_MAP[stop.era].overviewCameraAmos);
+        flushEraFrame();
         if (isShiurKeli(stop.keilimId)) {
           // Let scene additions settle before the studio saves and hides the scene.
           await waitForScene();
@@ -4111,12 +4212,17 @@ async function boot(): Promise<Temple> {
         if (!beforeShiur) return;
         const saved = beforeShiur;
         beforeShiur = undefined;
-        setEra(saved.era, false);
-        applyShittah(saved.shittah ?? {});
-        setKedushah(saved.kedushah);
-        if (saved.today !== today) setPresentDay(saved.today);
-        hud.setMode(saved.mode);
-        moveCamera(saved.cameraAmos);
+        const restore = (): void => {
+          applyShittah(saved.shittah ?? {});
+          setKedushah(saved.kedushah);
+          if (saved.today !== today) setPresentDay(saved.today);
+          hud.setMode(saved.mode);
+          moveCamera(saved.cameraAmos);
+          flushEraFrame();
+        };
+        const eraTask = ensureEraReadyAndFlush(saved.era, false);
+        if (eraTask) void eraTask.then(restore);
+        else restore();
       },
       onStateChange({ active, modalOpen }) {
         document.body.classList.toggle('shiur-active', active);
