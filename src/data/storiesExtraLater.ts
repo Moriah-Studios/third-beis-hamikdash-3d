@@ -813,8 +813,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Yoma 35b · Pesachim 57a', he: 'יומא ל״ה ע״ב · פסחים נ״ז ע״א' },
         sourceId: 'kohen_gadol',
         glide: [
-          { t: 0, pos: [21.6, 18.8, 13.8], target: [21.0, 16.2, 21.0], fov: 52 },
-          { t: 10, pos: [21.4, 18.0, 15.0], target: [21.0, 16.0, 21.0], fov: 48 },
+          { t: 0, pos: [21.0, 18.6, 43.2], target: [20.0, 16.0, 34.2], fov: 52 },
+          { t: 10, pos: [20.6, 17.6, 41.4], target: [20.0, 15.8, 34.2], fov: 48 },
         ],
       },
       {

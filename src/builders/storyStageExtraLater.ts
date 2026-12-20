@@ -5510,11 +5510,11 @@ function pabiIntegrity(stage: Staging) {
     const d = Math.sqrt(1 - (i / 4) ** 2);
     p.rod('flour', [i * .09, .22, .18 * d], [i * .06, 1.48, .12 * d], .023, .012);
   }
-  stage.put(p.finish('Fine linen tunic'), [19.5, YISRAEL_FLOOR, 20.5], Math.PI / 2);
-  radiance(stage, [19.5, YISRAEL_FLOOR + 2, 20.5], 1.45, 2.1, .19);
-  stage.actor('kohen_gadol_lavan', [19.5, YISRAEL_FLOOR, 22.6], [23.5, 21], 'idle',
+  stage.put(p.finish('Fine linen tunic'), [18.5, YISRAEL_FLOOR, 33.5], Math.PI / 2);
+  radiance(stage, [18.5, YISRAEL_FLOOR + 2, 33.5], 1.45, 2.1, .19);
+  stage.actor('kohen_gadol_lavan', [18.5, YISRAEL_FLOOR, 35.8], [22.6, 34.0], 'idle',
     { en: 'Yishmael ben Pabi', he: 'ישמעאל בן פאבי' });
-  for (let i = -2; i <= 2; i++) elder(stage, [23.6 - .25 * i * i, YISRAEL_FLOOR, 20.8 + 1.5 * i], [19.5, 20.8], undefined, i % 2 === 0);
+  for (let i = -2; i <= 2; i++) elder(stage, [22.6 - .25 * i * i, YISRAEL_FLOOR, 34.0 + 1.5 * i], [18.5, 34.0], undefined, i % 2 === 0);
 }
 
 function westernSun(stage: Staging, at: Vec3, span: number) {
