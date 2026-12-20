@@ -10114,6 +10114,167 @@ async function checkPass81(vite) {
   console.log('  PASS  Global invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, 0 Latin in HE (1.6.2)');
 }
 
+async function checkPass82(vite) {
+  console.log('\nPass #82: Local Timezone Default, AAA Phase 1+2 (WebGL2/TSL/Unreal/Unity), Hierarchical Primary & Sub-Shittos Tree & Global Invariants');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 82A: Local timezone default in main.ts & livingAvodah.ts
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes("const liveTimeZone: LiveTimeZone = params.get('tz')?.toLowerCase() === 'jerusalem' ? 'Asia/Jerusalem' : 'local';")
+      && mainSrc.includes('getLiveMikdashMoment(liveNow(), { timeZone: liveTimeZone })')
+      && mainSrc.includes('const liveClockHour = (date: Date, useJerusalem = liveTimeZone === \'Asia/Jerusalem\'): number =>')
+      && mainSrc.includes('const liveSunsetHour = (): number | undefined => {')
+      && mainSrc.includes("if (liveTimeZone === 'local') return 18.0;")
+      && mainSrc.includes('livingAvodah.isPreDawnNow(liveNow(), liveTimeZone)'),
+    'main.ts missing Track 82A local timezone default, ?tz=jerusalem override, liveClockHour, liveSunsetHour, or liveTimeZone wiring',
+  );
+  const livingMod = await vite.ssrLoadModule('/src/builders/livingAvodah.ts');
+  const localPreDawn = new Date(2026, 11, 19, 4, 0, 0);
+  const localMidday = new Date(2026, 11, 19, 12, 0, 0);
+  assert.equal(livingMod.isPreDawnNow(localPreDawn, 'local'), true, 'isPreDawnNow local 04:00 must be true');
+  assert.equal(livingMod.isPreDawnNow(localMidday, 'local'), false, 'isPreDawnNow local 12:00 must be false');
+  // Preserve default Asia/Jerusalem CI behavior (2026-12-19T02:00:00Z = 04:00 IST, 2026-12-19T10:00:00Z = 12:00 IST)
+  assert.equal(livingMod.isPreDawnNow(new Date('2026-12-19T02:00:00Z')), true, 'isPreDawnNow default Asia/Jerusalem 04:00 IST must be true');
+  assert.equal(livingMod.isPreDawnNow(new Date('2026-12-19T10:00:00Z')), false, 'isPreDawnNow default Asia/Jerusalem 12:00 IST must be false');
+  console.log('  PASS  Track 82A: local timezone default, ?tz=jerusalem opt-in & isPreDawnNow local/Jerusalem verified');
+
+  // 2. Track 82B: AAA Phase 1+2 WebGL2 + WebGPU TSL parity & goldFloor normalMap=null
+  const texSrc = read('src/materials/textures.ts');
+  assert.ok(
+    texSrc.includes('export interface MacroVariationOptions')
+      && texSrc.includes('dFdx(tbGrainP)')
+      && texSrc.includes('dFdy(tbGrainP)')
+      && texSrc.includes('tbBaseDark = (1.0 - smoothstep(-16.0, -1.5, vTbMacro.y))')
+      && texSrc.includes('tbUp * tbDustNoise * 0.055 * uTbMacroOpt.y')
+      && texSrc.includes('dFdx(tbGeoN)')
+      && texSrc.includes('dFdy(tbGeoN)')
+      && texSrc.includes('t.ao = clamp(1 - joint * 0.28')
+      && texSrc.includes('t.ao = clamp(1 - joint * 0.30'),
+    'textures.ts missing Track 82B tb-macro v2 specular AA, micro-grain fade, ledge dust, base darkening, or ORM crevice AO',
+  );
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const macroStart = tslSrc.indexOf('const createMacroStandardMaterial =');
+  const macroEnd = tslSrc.indexOf('// 4. Jerusalem Terrain Ground', macroStart);
+  assert.ok(macroStart > 0 && macroEnd > macroStart, 'tslShaders.ts missing createMacroStandardMaterial bounds');
+  const macroBody = tslSrc.slice(macroStart, macroEnd);
+  assert.ok(
+    macroBody.includes('dFdx(grainP)')
+      && macroBody.includes('dFdy(grainP)')
+      && macroBody.includes('dustNoise')
+      && macroBody.includes('smoothstep(-16.0, -1.5, positionWorld.y)')
+      && macroBody.includes('dFdx(geoN)')
+      && macroBody.includes('dFdy(geoN)')
+      && !macroBody.includes('tslFallback'),
+    'tslShaders.ts createMacroStandardMaterial missing Track 82B TSL parity or contains tslFallback',
+  );
+  assert.ok(
+    tslSrc.includes("if (cacheKey === 'tb-macro') {\n        nodeMat = createMacroStandardMaterial("),
+    'tslShaders.ts missing tb-macro v2 dispatch wiring',
+  );
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;'),
+    'templeEras.ts goldFloor must keep normalMap = null',
+  );
+  console.log('  PASS  Track 82B: tb-macro v2 GLSL ↔ TSL parity, 0 tslFallback in macro path, enriched ORM AO & goldFloor normalMap=null verified');
+
+  // 3. Track 82C & 82D: Unreal Engine 5 & Unity URP parity
+  const ueBoot = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleExperienceBootstrap.cpp');
+  assert.ok(
+    ueBoot.includes('ContactShadowLength')
+      && ueBoot.includes('RayleighScatteringScale')
+      && ueBoot.includes('UPostProcessComponent')
+      && ueBoot.includes('EAutoExposureMethod::AEM_Histogram'),
+    'Unreal TempleExperienceBootstrap.cpp missing AAA Phase 1+2 atmosphere/post-process/contact shadow features',
+  );
+  const ueGlb = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleGlb.cpp');
+  assert.ok(
+    ueGlb.includes('0.08') && ueGlb.includes('0.24') && ueGlb.includes('MinRough'),
+    'Unreal TempleGlb.cpp missing 0.08/0.24 specular-AA roughness floors',
+  );
+  const ueSlate = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
+  assert.ok(
+    ueSlate.includes('TEXT("Local time")') && ueSlate.includes('TEXT("שעון מקומי")'),
+    'Unreal TemplePackSlateOverlay.cpp missing Local time / שעון מקומי labels',
+  );
+  assertPureHebrewValue('שעון מקומי', 'TemplePackSlateOverlay.cpp local time label');
+  const unityCtrl = read('engines/unity/Runtime/TemplePackAppController.cs');
+  assert.ok(
+    unityCtrl.includes('EnsurePostProcessVolume') && unityCtrl.includes('SetSolarHourToLocalTime'),
+    'Unity TemplePackAppController.cs missing EnsurePostProcessVolume or SetSolarHourToLocalTime',
+  );
+  const unityLoader = read('engines/unity/Runtime/TemplePackLoader.cs');
+  assert.ok(
+    unityLoader.includes('EnhanceImportedMaterials')
+      && unityLoader.includes('DefaultAnisoLevel = 8')
+      && unityLoader.includes('MaxDielectricSmoothness')
+      && unityLoader.includes('MaxMetalSmoothness'),
+    'Unity TemplePackLoader.cs missing EnhanceImportedMaterials / anisoLevel = 8 / smoothness clamping',
+  );
+  console.log('  PASS  Track 82C/82D: Unreal 5 & Unity URP AAA atmosphere, specular-AA roughness floors & local time parity verified');
+
+  // 4. Track 82E: Hierarchical Primary & Sub-Shittos Preset Tree
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const roots = shittosMod.PRIMARY_SHITTAH_PRESETS.map((p) => p.id);
+  assert.deepEqual(
+    roots,
+    ['rambam_yechezkel', 'rashi_middos', 'ramchal_mishkanei_elyon'],
+    `Expected 3 root presets, got ${JSON.stringify(roots)}`,
+  );
+  const rambamSubs = shittosMod.subShittahPresetsOf('rambam_yechezkel').map((p) => p.id);
+  assert.ok(rambamSubs.includes('rambam_rebbe') && rambamSubs.includes('gra_chazon_ish'),
+    `Expected rambam_rebbe & gra_chazon_ish under rambam_yechezkel, got ${JSON.stringify(rambamSubs)}`);
+  const rashiSubs = shittosMod.subShittahPresetsOf('rashi_middos').map((p) => p.id);
+  for (const id of ['tosefos_yom_tov', 'radak', 'metzudos', 'malbim']) {
+    assert.ok(rashiSubs.includes(id), `Expected ${id} under rashi_middos, got ${JSON.stringify(rashiSubs)}`);
+  }
+  const sourcesViewSrc = read('src/ui/sourcesView.ts');
+  assert.ok(
+    sourcesViewSrc.includes('shittah-preset-tree')
+      && sourcesViewSrc.includes('shittah-sub-group')
+      && sourcesViewSrc.includes("he: 'שיטות משנה'"),
+    'sourcesView.ts missing shittah-preset-tree / shittah-sub-group / שיטות משנה',
+  );
+  assertPureHebrewValue('שיטות משנה', 'sourcesView.ts SUB_SHITTAH_LABEL.he');
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('.shittah-preset-tree')
+      && cssSrc.includes('.shittah-sub-group')
+      && cssSrc.includes('.hud .shittah-sub-group > summary, .hud .choice-primary, .hud .choice-sub { min-height: 44px; }')
+      && cssSrc.includes('.hud .shittah-sub-group > summary, .hud .choice-primary, .hud .choice-sub { min-height: 36px; }'),
+    'main.css missing shittah preset tree styles or 44px/36px touch targets',
+  );
+  console.log('  PASS  Track 82E: 3 root presets, nested sub-shittos, pure-Hebrew שיטות משנה & 44px/36px RTL-safe tree CSS verified');
+
+  // 5. Global invariants & changelog 1.6.3
+  const srcFiles = [];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|mjs|css)$/.test(ent.name)) srcFiles.push(full);
+    }
+  };
+  walk(path.join(ROOT, 'src'));
+  let pointLightCount = 0;
+  for (const file of srcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+    assert.ok(!/sefaria|septuagint|10-step|ten-step/i.test(text), `Forbidden reference in ${path.relative(ROOT, file)}`);
+  }
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight(, got ${pointLightCount}`);
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl163 = CHANGELOG_ENTRIES.find((e) => e.version === '1.6.3');
+  assert.ok(cl163, 'changelog.ts missing 1.6.3 entry');
+  assertPureHebrewValue(cl163.he, 'CHANGELOG_ENTRIES[1.6.3].he');
+  assertPureHebrewValue(cl163.title.he, 'CHANGELOG_ENTRIES[1.6.3].title.he');
+  console.log('  PASS  Global invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, 0 Latin in HE (1.6.3)');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -10442,6 +10603,7 @@ async function main() {
     await checkPass79(vite);
     await checkPass80(vite);
     await checkPass81(vite);
+    await checkPass82(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

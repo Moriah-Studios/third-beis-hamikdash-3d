@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.6.3',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Local Time Schedule, Nested Opinions Tree & Refined Stonework',
+      he: 'לוח זמנים בשעון מקומי, עץ שיטות מקונן ועידון עבודת האבן',
+    },
+    en: [
+      'The live clock and daily Temple schedule now follow your local timezone by default, so the sky and services match your own day wherever you open the app.',
+      'The Opinions panel is now organized as a clear two-level tree of primary authorities and sub-opinions: Rambam expands to Rambam & the Rebbe and the Study of Measures, Rashi expands to Tosefos Yom Tov, Radak, Metzudos, and Malbim, and Ramchal stands as its own root.',
+      'Stonework, masonry seams, and outer wall weathering are noticeably sharper up close, distant gold and marble show far less shimmer, and matching lighting and material refinements appear across the web viewer and the Unreal and Unity builds.',
+    ],
+    he: [
+      'השעון החי וסדר העבודה היומי במקדש פועלים כעת כברירת מחדל לפי אזור הזמן המקומי שלכם, כך שהשמים והעבודות מתואמים לשעה שבה אתם פותחים את התצוגה.',
+      'חלונית השיטות מאורגנת כעת כעץ ברור בן שתי רמות של שיטות ראשיות ושיטות משנה: מתחת לרמב״ם מופיעים הרמב״ם והרבי ועיון המידות, מתחת לרש״י מופיעים תוספות יום טוב, רד״ק, מצודות ומלבי״ם, ורמח״ל עומד כשיטה ראשית נפרדת.',
+      'פרטי האבן, חריצי המלט והבליה העדינה של החומות החיצוניות חדים יותר מקרוב, הנצנוץ הרחוק על זהב ושיש פחת משמעותית, ושדרוגי תאורה וחומרים תואמים נוספו לתצוגת הדפדפן וכן לגרסאות האנריל והיוניטי.',
+    ],
+  },
+  {
     version: '1.6.2',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
