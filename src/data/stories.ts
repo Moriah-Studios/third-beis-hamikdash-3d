@@ -357,8 +357,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Bikkurim 3:6 · Devarim 26:5–10', he: 'משנה ביכורים ג׳, ו׳ · דברים כ״ו, ה׳–י׳' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [-34, 20.8, 30], target: [-22, 18.2, 19], fov: 48 },
-          { t: 10, pos: [-30, 22.0, 32], target: [-20, 18.8, 17], fov: 48 },
+          { t: 0, pos: [-36.5, 22.8, 37.5], target: [-24.5, 19.8, 17.5], fov: 54 },
+          { t: 10, pos: [-34.5, 23.4, 34.5], target: [-24.0, 20.2, 16.5], fov: 53 },
         ],
       },
     ],
@@ -699,7 +699,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
 
   chanukah_menorah: {
     id: 'chanukah_menorah',
-    title: { en: 'The Chashmonaim Purify the Temple & The Oil Miracle', he: 'טיהור המקדש בידי החשמונאים ונס פך השמן' },
+    title: { en: 'Chashmonaim Purify the Temple & Oil Miracle', he: 'טיהור המקדש בידי החשמונאים ונס פך השמן' },
     sourceBadge: { en: 'Shabbos 21b · Middos 1:6 · Menachos 28b', he: 'שבת כ״א ע״ב · מדות א׳, ו׳ · מנחות כ״ח ע״ב' },
     scenes: [
       {

@@ -122,6 +122,7 @@ interface LabelAnchor {
 interface StageMats {
   propVertexColor: THREE.MeshStandardMaterial;
   gold: THREE.MeshStandardMaterial;
+  cruseSeal: THREE.MeshStandardMaterial;
   satinGold: THREE.MeshStandardMaterial;
   bronze: THREE.MeshStandardMaterial;
   silver: THREE.MeshStandardMaterial;
@@ -139,7 +140,7 @@ interface StageMats {
   flameHalo: THREE.ShaderMaterial;
   fireCore: THREE.MeshBasicMaterial;
   fireOuter: THREE.MeshBasicMaterial;
-  flamePillar: THREE.MeshBasicMaterial;
+  flamePillar: THREE.ShaderMaterial;
   waterSpark: THREE.MeshBasicMaterial;
   dawnGlow: THREE.MeshBasicMaterial;
   contactShadow: THREE.MeshBasicMaterial;
@@ -191,6 +192,45 @@ function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6):
   return mat;
 }
 
+function createStoryFireColumnMaterial(opacity = 0.84): THREE.ShaderMaterial {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: opacity },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 color;
+      varying vec3 vColor;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        vColor = color;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDirW = normalize(cameraPosition - worldPos.xyz);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        float facing = abs(dot(normalize(vNormalW), normalize(vViewDirW)));
+        float edge = pow(facing, 2.35);
+        gl_FragColor = vec4(vColor * edge * uOpacity, edge * uOpacity);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+  });
+  mat.name = 'story-fire-column';
+  mat.userData.tsl = { kind: 'story-fire-column' };
+  return mat;
+}
+
 function createStageMats(): StageMats {
   const all: THREE.Material[] = [];
   const track = <T extends THREE.Material>(m: T): T => { all.push(m); return m; };
@@ -215,6 +255,7 @@ function createStageMats(): StageMats {
   return {
     propVertexColor: std(0xffffff, 0.88, 0.03, true),
     gold: std(0xe6be4c, 0.22, 0.88),
+    cruseSeal: stdEmissive(0xf2cb56, 0.18, 0.86, false, 0xffc648, 0.55),
     satinGold: std(0xdcb04a, 0.36, 0.72),
     bronze: std(0x9f713a, 0.34, 0.76),
     silver: std(0xd8dde4, 0.22, 0.86),
@@ -232,9 +273,7 @@ function createStageMats(): StageMats {
     flameHalo: track(createFresnelGlowMaterial(0xffb84d, 0.36, 2.4)),
     fireCore: track(new THREE.MeshBasicMaterial({ color: 0xffcf6e, transparent: true, opacity: 0.86, depthWrite: false })),
     fireOuter: track(new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.54, depthWrite: false })),
-    flamePillar: track(new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
-    })),
+    flamePillar: track(createStoryFireColumnMaterial(0.84)),
     waterSpark: track(new THREE.MeshBasicMaterial({ color: 0x8beeff, transparent: true, opacity: 0.85, depthWrite: false })),
     dawnGlow: track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.32, depthWrite: false })),
@@ -1391,7 +1430,8 @@ function buildSealedCruseProp(mats: StageMats, geo: GeoPool): THREE.Group {
     coloredPart(geo.torus(0.032, 0.006, 5, 12), null, [0, 0.336, 0], [Math.PI / 2, 0, 0]),
     coloredPart(geo.cyl(0.022, 0.022, 0.008, 10), null, [0, 0.338, 0]),
   ]));
-  g.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(sealGeo, mats.gold));
+  g.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(sealGeo, mats.cruseSeal));
+  g.scale.setScalar(1.3);
   return g;
 }
 const PALM_LOCAL = new THREE.Vector3(0, -0.317, 0.015);
@@ -2092,7 +2132,7 @@ export function createStoryStage(): StoryStageController {
       const fireColumn = new THREE.Group();
       const buildPillarLayer = (key: string, rBot: number, rTop: number, h: number, cBot: number, cMid: number, cTop: number) =>
         geo.get(key, () => {
-          const g = new THREE.CylinderGeometry(rTop, rBot, h, 18, 12, true).translate(0, h / 2, 0);
+          const g = new THREE.CylinderGeometry(rTop, rBot, h, 24, 16, true).translate(0, h / 2, 0);
           const pos = g.getAttribute('position');
           const colors = new Float32Array(pos.count * 3);
           const bot = new THREE.Color(cBot);
@@ -2102,10 +2142,10 @@ export function createStoryStage(): StoryStageController {
           const tmp = new THREE.Color();
           for (let i = 0; i < pos.count; i++) {
             const f = THREE.MathUtils.clamp(pos.getY(i) / h, 0, 1);
-            if (f < 0.08) tmp.copy(black).lerp(bot, f / 0.08);
-            else if (f < 0.42) tmp.copy(bot).lerp(mid, (f - 0.08) / 0.34);
-            else if (f < 0.78) tmp.copy(mid).lerp(top, (f - 0.42) / 0.36);
-            else tmp.copy(top).lerp(black, (f - 0.78) / 0.22);
+            if (f < 0.14) tmp.copy(black).lerp(bot, THREE.MathUtils.smoothstep(f, 0, 0.14));
+            else if (f < 0.44) tmp.copy(bot).lerp(mid, THREE.MathUtils.smoothstep(f, 0.14, 0.44));
+            else if (f < 0.72) tmp.copy(mid).lerp(top, THREE.MathUtils.smoothstep(f, 0.44, 0.72));
+            else tmp.copy(top).lerp(black, THREE.MathUtils.smoothstep(f, 0.72, 1.0));
             colors[i * 3] = tmp.r;
             colors[i * 3 + 1] = tmp.g;
             colors[i * 3 + 2] = tmp.b;
@@ -2129,10 +2169,10 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 7.4,
       });
 
-      // King Shlomo & all Israel bowing prostrate inside the court right before the Altar!
-      place('king_shlomo', 9, 2.2, -13, 0, 'prostrate', {
+      // King Shlomo & all Israel bowing prostrate inside the court clear of the front bronze Altar wall.
+      place('king_shlomo', 11.5, 4.5, -13, 0, 'prostrate', {
         label: { en: 'King Shlomo & Israel Bowing', he: 'שלמה וישראל משתחווים' },
-        labelYOffsetM: 3.35,
+        labelYOffsetM: 1.55,
         fixedY: 0.06,
       });
       for (const [px, pz] of [[12, 11], [15, 5], [15, -4], [12, -11], [7, 13], [7, -12]] as const) {
@@ -2224,23 +2264,88 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shimon_wool') {
-      // Crimson wool strip suspended before the Ulam doorway that transforms to snow-white in real time!
-      const post = new THREE.Mesh(geo.cyl(0.06, 0.07, 3.8, 8), mats.gold);
-      post.position.y = 1.9;
+      // Gently curved, tapered draped crimson wool ribbon (Leshon Shel Zehoris, Yoma 67a) suspended from a
+      // slender gilded crossbar anchored across the Ezra Ulam doorway jambs (x = -51, z = ±7 amos) — no step pole.
       const stripGroup = new THREE.Group();
-      stripGroup.add(post);
-      const ribbon = new THREE.Mesh(geo.box(0.18, 1.35, 0.06), mats.woolRibbon);
-      ribbon.position.set(0, 2.8, 0.12);
-      stripGroup.add(ribbon);
-      // The Ezra Ulam flight is twelve treads rising westward (`secondTempleUlamTopAt`); every root stands on the
-      // middle of a real tread, never on the shared edge between two, so none is buried in the steps.
+      const spanM = 14.05 * AMAH; // 6.74 m spanning flush between the stone doorway jambs
+      const barGeo = geo.get('shimon-ulam-crossbar', () => mergeAndDispose([
+        coloredPart(geo.cyl(0.032, 0.032, spanM, 10), null, [0, 0, 0], [Math.PI / 2, 0, 0]),
+        coloredPart(geo.cyl(0.075, 0.075, 0.14, 10), null, [0, 0, -spanM / 2 + 0.07], [Math.PI / 2, 0, 0]),
+        coloredPart(geo.cyl(0.075, 0.075, 0.14, 10), null, [0, 0, spanM / 2 - 0.07], [Math.PI / 2, 0, 0]),
+        coloredPart(geo.torus(0.06, 0.016, 6, 14), null, [0, -0.02, 0], [0, 0, 0]),
+      ]));
+      stripGroup.add(new THREE.Mesh(barGeo, mats.gold));
+
+      const ribbonPivot = new THREE.Group();
+      ribbonPivot.position.set(0, -0.03, 0);
+      const ribbonGeo = geo.get('merged:shimon-wool-tongue', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        // Soft knotted wool tie wrapping the gilded ring at the top of the draped ribbon.
+        parts.push(coloredPart(geo.torus(0.062, 0.030, 8, 14), null, [0, 0.01, 0], [0, 0, 0]));
+        // Closed thick curved tongue-shaped ribbon (FrontSide) flaring softly mid-drape and tapering to a rounded tip.
+        const segsY = 20;
+        const len = 2.05;
+        const positions: number[] = [];
+        const uvs: number[] = [];
+        const indices: number[] = [];
+        const widthAt = (u: number): number => {
+          // Starts narrow at the knot (0.075 half-width), widens gently to 0.155, tapers to a soft tongue tip.
+          const flare = Math.sin(u * Math.PI * 0.78);
+          const tip = Math.max(0.06, Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (u - 0.62) / 0.38), 2))));
+          return (0.068 + 0.092 * flare) * tip;
+        };
+        const swayX = (u: number): number => 0.11 * Math.sin(u * Math.PI * 1.45) + 0.045 * u * u;
+        const waveZ = (u: number): number => 0.065 * Math.sin(u * Math.PI * 1.9);
+        const thickAt = (u: number): number => 0.022 * (1 - 0.45 * u);
+        // Build front (+X), back (-X), and side edge strips cleanly as a closed FrontSide mesh.
+        for (let iy = 0; iy <= segsY; iy++) {
+          const u = iy / segsY;
+          const y = -u * len;
+          const w = widthAt(u);
+          const cx = swayX(u);
+          const cz = waveZ(u);
+          const th = thickAt(u);
+          // 4 vertices per ring: front-left, front-right, back-right, back-left (facing +X / -X outward)
+          positions.push(
+            cx + th, y, cz - w,
+            cx + th, y, cz + w,
+            cx - th, y, cz + w,
+            cx - th, y, cz - w,
+          );
+          uvs.push(0, u, 1, u, 0, u, 1, u);
+        }
+        for (let iy = 0; iy < segsY; iy++) {
+          const a = iy * 4;
+          const b = (iy + 1) * 4;
+          for (let s = 0; s < 4; s++) {
+            const s1 = (s + 1) % 4;
+            indices.push(a + s, b + s1, b + s, a + s, a + s1, b + s1);
+          }
+        }
+        // Top & bottom end caps so the closed ribbon has zero open seams (outward FrontSide winding).
+        const last = segsY * 4;
+        indices.push(0, 2, 1, 0, 3, 2);
+        indices.push(last, last + 1, last + 2, last, last + 2, last + 3);
+        const ribbonBuf = new THREE.BufferGeometry();
+        ribbonBuf.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        ribbonBuf.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        ribbonBuf.setIndex(indices);
+        ribbonBuf.computeVertexNormals();
+        parts.push(coloredPart(ribbonBuf, null));
+        ribbonBuf.dispose();
+        return mergeAndDispose(parts);
+      });
+      const ribbon = new THREE.Mesh(ribbonGeo, mats.woolRibbon);
+      ribbonPivot.add(ribbon);
+      stripGroup.add(ribbonPivot);
+      // Anchor flush inside the stone pilasters of the Ezra Ulam doorway jambs (x = -51 amos, z = ±7 amos).
+      putObj(stripGroup, -50.95, 0, 0, 30.2);
       const ulamTread = (x: number): number => secondTempleUlamTopAt(x) ?? 16;
-      putObj(stripGroup, -43, 0, Math.PI / 2, ulamTread(-43));
       labels.push({
         id: 'crimson-wool',
         text: { en: 'Leshon Shel Zehoris Turning White!', he: 'לשון של זהורית מלבינה!' },
-        target: stripGroup,
-        yOffsetM: 3.9,
+        target: ribbonPivot,
+        yOffsetM: 0.55,
       });
 
       place('kohen_gadol_zahav', -36.5, -2.2, -43, 0, 'bless', {
@@ -2260,7 +2365,8 @@ export function createStoryStage(): StoryStageController {
         mats.woolRibbon.color.copy(crimsonCol).lerp(snowWhite, t);
         mats.woolRibbon.emissive.copy(whiteEmissive);
         mats.woolRibbon.emissiveIntensity = t * (0.55 + 0.15 * Math.sin(elapsed * 4));
-        ribbon.rotation.z = Math.sin(elapsed * 2.2) * 0.08;
+        ribbonPivot.rotation.z = Math.sin(elapsed * 1.9) * 0.06;
+        ribbonPivot.rotation.x = Math.cos(elapsed * 1.4) * 0.03;
       };
       return;
     }
@@ -3502,14 +3608,25 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 1.95,
       });
 
-      const finder = place('kohen_white', -96.4, 4.3, -98.2, 5.6, 'hold_flask_high', {
+      const finder = place('kohen_white', -96.4, 4.3, -92.0, 2.0, 'hold_flask_high', {
         label: { en: 'One Sealed Cruse of Pure Oil', he: 'פך שמן אחד חתום בחותם כהן גדול' },
         fixedY: 22.08,
       });
       const cruse = buildSealedCruseProp(mats, geo);
+      // Counter-rotate handHold's raised-arm tilt so the amphora stays upright with its golden seal clearly visible on top.
+      cruse.position.set(0.06, -0.02, 0.04);
       finder.handHold.add(cruse);
 
       place('elder_kohen_gadol', -95.4, 6.8, -96.4, 4.3, 'speak_joy', { fixedY: 22.08 });
+      const keepCruseUpright = (): void => {
+        finder.rightArm.rotation.z = -0.36;
+        finder.handHold.updateWorldMatrix(true, false);
+        finder.handHold.getWorldQuaternion(_qHand);
+        cruse.quaternion.copy(_qHand).invert();
+        cruse.position.copy(_vOff.set(0, 0.04, 0).applyQuaternion(cruse.quaternion));
+      };
+      keepCruseUpright();
+      fxUpdate = () => keepCruseUpright();
       return;
     }
 

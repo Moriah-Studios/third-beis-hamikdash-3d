@@ -5060,6 +5060,18 @@ function buildMishkan(store: Store): BuiltEra {
         for (const e of signs) add(gold, strip([[e * 0.685, 0.485], [e * 0.75, 0.415]], s));
       }
       for (const e of signs) add(m.gold, new THREE.PlaneGeometry(0.83, by1 - by0).rotateY((e * Math.PI) / 2).translate(e * 0.75, 0, 0));
+      // Solid top cap flush at y = +half matching the crowned, bevelled plank profile so Cutaway mode shows clean gold tops without sawtooth spikes.
+      const capShape = new THREE.Shape();
+      const capPts: readonly (readonly [number, number])[] = [
+        [0.748, -0.413], [0.685, -0.483], [0.3425, -0.517], [0, -0.528],
+        [-0.3425, -0.517], [-0.685, -0.483], [-0.748, -0.413],
+        [-0.748, 0.413], [-0.685, 0.483], [-0.3425, 0.517], [0, 0.528],
+        [0.3425, 0.517], [0.685, 0.483], [0.748, 0.413],
+      ];
+      capShape.moveTo(capPts[0]![0], capPts[0]![1]);
+      for (let i = 1; i < capPts.length; i++) capShape.lineTo(capPts[i]![0], capPts[i]![1]);
+      capShape.closePath();
+      add(m.gold, new THREE.ExtrudeGeometry(capShape, { depth: 0.08, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, half - 0.08, 0));
     });
     // Thick shadow-casting silver backing sunk below the sand plane (y = -0.25..by0) behind the rounded socket lips,
     // sealing seams and eliminating shadow-bias sawtooth sunlight leaks along the south wall base.

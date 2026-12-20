@@ -22,7 +22,7 @@ export interface StoryStageHost {
   mats: Record<'wood' | 'bronze' | 'silver' | 'gold' | 'saltCrystal', Surface>
     & Record<'cloudGlow' | 'fireCore' | 'fireOuter' | 'waterSpark', THREE.MeshBasicMaterial>;
   spawnActor(role: Role, x: number, z: number, lookX: number, lookZ: number, pose: Pose,
-    opts: { fixedY: number; label?: BilingualText; walkTo?: readonly [number, number]; walkDur?: number }): DetailedHumanRig;
+    opts: { fixedY: number; label?: BilingualText; labelYOffsetM?: number; walkTo?: readonly [number, number]; walkDur?: number }): DetailedHumanRig;
   addProp(prop: THREE.Object3D, x: number, z: number, yaw: number, fixedY: number): void;
   buildStoryOx(options?: { gildedHorns?: boolean; garland?: boolean }): THREE.Group;
   buildStoryAron(): THREE.Group;
@@ -96,8 +96,8 @@ class Stage {
   }
 
   actor(role: Role, x: number, y: number, z: number, lookX: number, lookZ: number,
-    pose: Pose = 'idle', name?: BilingualText, walkTo?: readonly [number, number], walkDur?: number) {
-    const rig = this.host.spawnActor(role, x, z, lookX, lookZ, pose, { fixedY: y, label: name, walkTo, walkDur });
+    pose: Pose = 'idle', name?: BilingualText, walkTo?: readonly [number, number], walkDur?: number, labelYOffsetM?: number) {
+    const rig = this.host.spawnActor(role, x, z, lookX, lookZ, pose, { fixedY: y, label: name, labelYOffsetM, walkTo, walkDur });
     if (name === moshe || name === david || pose === 'weep') this.elder(rig, role);
     return rig;
   }
@@ -370,12 +370,14 @@ function buildSilverBasinKafProp(s: Stage, basin: boolean) {
 }
 
 function gatherAtTent(s: Stage, count: number, radius: number, focus: number, walking = false) {
+  const crowdPoses: readonly Pose[] = ['idle', 'daven', 'speak_joy'];
   for (let i = 0; i < count; i++) {
     const a = (i / (count - 1) - 0.5) * 2.72;
     const x = focus + radius * cos(a);
     const z = radius * sin(a);
+    const pose: Pose = walking ? 'walk' : crowdPoses[i % crowdPoses.length]!;
     const elder = s.actor('pilgrim_biblical', x + (walking ? 1.8 : 0), sand, z, focus, 0,
-      walking ? 'walk' : 'daven', undefined, walking ? [x, z] : undefined, 3 + i * 0.19);
+      pose, undefined, walking ? [x, z] : undefined, 3 + i * 0.19);
     if (walking) s.elder(elder, 'pilgrim_biblical');
   }
 }
@@ -442,10 +444,22 @@ function eighthDay(s: Stage, id: string) {
   if (blessing) buildCloudGlow(s, [door + 2.5, 4.5, 0], [1.8, 2.55, 3.3]);
   for (const sign of sides) {
     const priest = sign === 1;
-    s.actor(priest ? 'kohen_gadol_zahav' : 'pilgrim_biblical', door + (blessing ? 1.8 : 5), sand,
+    const actor = s.actor(priest ? 'kohen_gadol_zahav' : 'pilgrim_biblical', door + (blessing ? 3.2 : 5), sand,
       sign * 1.55, kx, 0, blessing ? 'bless' : 'speak_joy', priest ? aharon : moshe,
-      blessing ? [door + 7, sign * 1.55] : undefined, 4.2);
-    for (const z of [4, 6.4]) s.actor('kohen_white', door + 8, sand, sign * z, door + 5, 0, 'daven');
+      undefined, undefined, priest ? 2.45 : 2.35);
+    if (blessing && priest) {
+      // Hold Aharon in unmistakable raised-arm Nesias Kapayim posture from t = 0.
+      s.frames.push((t) => {
+        const lift = -2.18 + 0.06 * sin(t * 1.6);
+        actor.leftArm.rotation.x = lift;
+        actor.rightArm.rotation.x = lift;
+        actor.leftForearm.rotation.x = -0.35;
+        actor.rightForearm.rotation.x = -0.35;
+        actor.leftArm.rotation.z = 0.24;
+        actor.rightArm.rotation.z = -0.24;
+      });
+    }
+    for (const z of [4, 6.4]) s.actor('kohen_white', door + 8, sand, sign * z, door + 5, 0, z === 4 ? 'daven' : 'idle');
   }
   gatherAtTent(s, 12, 10, door + 5, !blessing);
 }
@@ -1046,6 +1060,35 @@ function yoshiyahu(s: Stage, id: string) {
         skinIndex.setXYZ(i, torso, left, right);
         skinWeight.setXYZ(i, bend, (1 - bend) / 2, (1 - bend) / 2);
       }
+    }
+    // Soften and feather the contact shadow disc so it blends gently onto the bright golden Kodesh HaKodashim floor.
+    for (const child of priest.root.children) {
+      if (!(child instanceof THREE.Mesh) || child instanceof THREE.SkinnedMesh) continue;
+      if (!(child.geometry instanceof THREE.CircleGeometry)) continue;
+      let softTex: THREE.CanvasTexture | undefined;
+      if (typeof document !== 'undefined') {
+        const size = 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+          grad.addColorStop(0, 'rgba(59, 42, 18, 0.85)');
+          grad.addColorStop(0.55, 'rgba(59, 42, 18, 0.35)');
+          grad.addColorStop(1, 'rgba(59, 42, 18, 0.0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, size, size);
+          softTex = s.own(new THREE.CanvasTexture(canvas));
+        }
+      }
+      child.material = s.own(new THREE.MeshBasicMaterial({
+        map: softTex ?? null,
+        color: softTex ? 0xffffff : 0x3b2a12,
+        transparent: true,
+        opacity: softTex ? 0.22 : 0.11,
+        depthWrite: false,
+      }));
     }
     buildCloudGlow(s, ezra.stone, [0.86, 0.34, 1.12], 0xffdf99, 0.08);
     s.frames.push((_, time) => {

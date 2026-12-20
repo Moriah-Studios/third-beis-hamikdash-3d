@@ -618,11 +618,13 @@ class Staging {
       object.removeFromParent();
     }
     for (const g of geometries) g.dispose();
+    const textures = new Set<THREE.Texture>();
     for (const m of materials) {
-      if (m instanceof THREE.MeshBasicMaterial) m.alphaMap?.dispose();
-      if (m instanceof THREE.MeshStandardMaterial) m.map?.dispose();
+      if (m instanceof THREE.MeshBasicMaterial && m.alphaMap) textures.add(m.alphaMap);
+      if (m instanceof THREE.MeshStandardMaterial && m.map) textures.add(m.map);
       m.dispose();
     }
+    for (const tex of textures) tex.dispose();
     for (const clear of this.cleaners) clear();
     this.owned.length = 0;
     this.ticks.length = 0;
@@ -2621,9 +2623,11 @@ function avFirstTempleDusk(stage: Staging): void {
     ['woman_shiloh', 47, 25, 'weep'], ['woman_shiloh', 43.5, 28.5, 'daven'], ['pilgrim_biblical', 41, -11, 'weep'],
     ['kohen_white', 37, 8.5, 'weep'], ['kohen_white', 37.5, -7.5, 'daven'],
   ];
-  mourners.forEach(([role, x, z, action], i) => {
-    stage.actor(role, [x, 0.03, z], [-68, 0], action, i === 0 ? { en: 'The eve of the tenth of Av', he: 'ליל עשרה באב' } : undefined);
+  mourners.forEach(([role, x, z, action]) => {
+    stage.actor(role, [x, 0.03, z], [-68, 0], action);
   });
+  // Anchor the callout in the open Azarah foreground before the burning Sanctuary rather than over the outer wall.
+  stage.actor('kohen_white', [-40, 0.06, 16], [-68, 0], 'weep', { en: 'The eve of the tenth of Av', he: 'ליל עשרה באב' });
 }
 
 function sanctuaryKey(): THREE.Group {
