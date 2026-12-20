@@ -798,6 +798,10 @@ export const LOCALE_RU = {
     shiloh_aron_capture: 'Пленение Арона и падение Эли в Шило',
     david_nov_lechem: 'Давид и Лехем а-Паним Ахимелеха в Нове',
     yechezkel_healing_river: 'Река исцеления, текущая к Мёртвому морю',
+    shlomo_givon_dream: 'Сон Шломо о мудрости в Гивоне',
+    zechariah_azarah: 'Зехария бен Йеояда в Азаре',
+    uziyahu_ketores: 'Кеторет Узияу и цараат в Эйхале',
+    chizkiyahu_great_pesach: 'Великий Песах Хизкияу и очищение Храма',
   },
 
   festivals: {

@@ -1095,7 +1095,7 @@ function buildStoneTimberCourseProp(s: Stage) {
   return p.finish(s, 'Three courses of stone and one of cedar');
 }
 
-function musicians(s: Stage, firstTemple = false) {
+function musicians(s: Stage, firstTemple = false, festival = false) {
   const horn = new Parts();
   horn.turn(s.m.silver, [[0, -0.33], [0.029, -0.33], [0.019, -0.28], [0.024, 0.32],
     [0.046, 0.47], [0.126, 0.58], [0.118, 0.585], [0.032, 0.47], [0, 0.33]]);
@@ -1107,10 +1107,10 @@ function musicians(s: Stage, firstTemple = false) {
   const cymbal = disc.finish(s, 'Bronze cymbal');
   const harp = new Parts();
   if (firstTemple) {
-    harp.box(s.m.wood, [0.31, 0.15, 0.075], [0, 0.04, 0.14]);
-    harp.box(s.m.wood, [0.39, 0.034, 0.035], [0, 0.4, 0.14]);
+    harp.box(festival ? s.m.gold : s.m.wood, [0.31, 0.15, 0.075], [0, 0.04, 0.14]);
+    harp.box(festival ? s.m.gold : s.m.wood, [0.39, 0.034, 0.035], [0, 0.4, 0.14]);
     for (const sign of sides)
-      harp.add(s.m.wood, new THREE.BoxGeometry(0.033, 0.32, 0.036).rotateZ(-sign * 0.13), sign * 0.15, 0.245, 0.14);
+      harp.add(festival ? s.m.gold : s.m.wood, new THREE.BoxGeometry(0.033, 0.32, 0.036).rotateZ(-sign * 0.13), sign * 0.15, 0.245, 0.14);
     for (let i = -3; i <= 3; i++) harp.box(s.m.gold, [0.004, 0.37, 0.004], [i * 0.032, 0.215, 0.18]);
     harp.add(s.m.gold, new THREE.TorusGeometry(0.036, 0.005, 6, 14), 0, 0.042, 0.18);
   }
@@ -1131,6 +1131,10 @@ function musicians(s: Stage, firstTemple = false) {
         instrument.scale.y = mouth.length() / 0.33;
         instrument.quaternion.setFromUnitVectors(forward, mouth.normalize().negate());
       });
+      if (festival && i === 1) {
+        const harpist = s.actor('levi_choir', -27, court, sign * 4, -38, 0, 'play_harp');
+        harpist.handHold.add(kinnor.clone());
+      }
       if (firstTemple && i !== 1) {
         const player = s.actor('levi_choir', -30, court, z, -38, 0, 'play_harp');
         player.handHold.add(kinnor.clone());
@@ -1375,20 +1379,22 @@ function oilLamp(s: Stage, x: number, z: number) {
   s.frames.push(t => light.scale.setScalar(1 + 0.05 * sin(13 * t)));
 }
 
-function sunbeams(s: Stage, point: XYZ, height: number, concentric = false) {
-  const shafts = s.instances(s.own(new THREE.CylinderGeometry(0.15, 1, 1, 16, 1, true)),
-    s.own(createSoftGlowMaterial(0xffda89, 0.065)), 3);
+function sunbeams(s: Stage, point: XYZ, height: number, concentric = false,
+  style: 'slant' | 'widen' | 'warning' = 'slant') {
+  const shafts = s.instances(s.own(new THREE.CylinderGeometry(style === 'widen' ? 1 : 0.15, style === 'widen' ? 0.23 : 1, 1, 16, 1, true)),
+    s.own(style === 'warning' ? createSoftGlowMaterial(0xfff8d6, 0.28) : createSoftGlowMaterial(0xffda89, 0.065)), 3);
   s.put(shafts, ...point);
   const matrix = new THREE.Matrix4();
   const size = new THREE.Vector3();
   s.frames.push(t => {
     for (let i = 0; i < shafts.count; i++) {
       const width = height * (concentric ? 0.055 + i * 0.045 + 0.016 * sin(2 * t + i) : 0.07 + 0.01 * sin(t * 0.6 + i));
-      shafts.setMatrixAt(i, matrix.makeRotationZ(-0.23).scale(size.set(width, height, width))
-        .setPosition(height * 0.115, height * 0.48, concentric ? 0 : (i - 1) * height * 0.15));
+      shafts.setMatrixAt(i, matrix.makeRotationZ(style === 'slant' ? -0.23 : 0).scale(size.set(width, height, width))
+        .setPosition(style === 'slant' ? height * 0.115 : 0, height * 0.48, concentric ? 0 : (i - 1) * height * 0.15));
     }
     shafts.instanceMatrix.needsUpdate = true;
   });
+  return shafts;
 }
 
 function doorpostChair(s: Stage, yaw: number) {
@@ -1523,13 +1529,15 @@ function shamir(s: Stage, id: string) {
   }
 }
 
-function firepan(s: Stage, coals = true) {
-  const p = new Parts();
-  p.turn(s.m.bronze, [[0, 0], [0.09, 0], [0.16, 0.07], [0.165, 0.09], [0.148, 0.09],
+function firepan(s: Stage, coals = true, golden = false) {
+  const p = new Parts(), metal = golden ? s.m.gold : s.m.bronze;
+  p.turn(metal, [[0, 0], [0.09, 0], [0.16, 0.07], [0.165, 0.09], [0.148, 0.09],
     [0.14, 0.07], [0.08, 0.018], [0, 0.018]], 0, -0.06, 0.38);
-  p.box(s.m.bronze, [0.038, 0.034, 0.36], [0, 0, 0.085]);
+  p.box(metal, [0.038, 0.034, 0.36], [0, 0, 0.085]);
   if (coals) p.turn(s.m.fireOuter, [[0, 0], [0.115, 0.023], [0, 0.05]], 0, -0.04, 0.38);
-  return p.finish(s, 'Bronze machtah');
+  if (golden && coals) for (let i = 0; i < 7; i++)
+    p.add(s.m.fireCore, new THREE.IcosahedronGeometry(0.029), 0.075 * cos(i * 2.4), 0.007, 0.38 + 0.075 * sin(i * 2.4));
+  return p.finish(s, golden ? 'Golden machtah' : 'Bronze machtah');
 }
 
 function bronzePlating(s: Stage) {
@@ -2084,7 +2092,288 @@ function nov(s: Stage, id: string) {
   });
 }
 
+function givon(s: Stage, id: string) {
+  const shlomo = label('King Shlomo', 'שלמה המלך');
+  if (id === 'givon_thousand_olos') {
+    s.actor('king_shlomo', -68, sand, 2.5, mx, 0, 'idle', shlomo);
+    for (const side of sides) {
+      // The stone ramp occupies the south centreline through z = 11.5.
+      const priest = s.actor('kohen_white', side > 0 ? mx + 2.85 : mx, sand, side * 4.5, mx, 0);
+      s.frames.push(t => { priest.rightArm.rotation.x = -1.32 + 0.2 * sin(1.4 * t + side); });
+      s.actor('kohen_white', -54, sand, side * 2.5, mx, 0, 'daven');
+    }
+    const hearth = s.put(new THREE.Group(), mx, 3.05, 0);
+    const fire = s.own(createVolumePlume({ mode: 'fire_column', size: [2.2, 3.6, 2.2], density: 5, rise: 0.58 }));
+    const smoke = s.own(createVolumePlume({ mode: 'siege_smoke', base: [0, 1.2, 0], size: [5, 11, 5],
+      radius: [0.07, 0.24], colorA: 0xffebc9, colorB: 0xa39c99, density: 4, rise: 0.18 }));
+    hearth.add(fire.mesh, smoke.mesh);
+    buildCloudGlow(s, [mx, 4.6, 0], [1.2, 1.7, 1.2], 0xff882d, 0.21);
+    s.frames.push(t => { fire.update(t); smoke.update(t); });
+    return;
+  }
+  if (id === 'givon_dawn_builder') {
+    s.actor('king_shlomo', -72, sand, 0, -64, 0, 'speak_joy', shlomo);
+    for (const side of sides) for (let i = 0; i < 5; i++) {
+      const angle = (i + 0.5) * PI / 10;
+      const x = -66 + 5 * cos(angle), z = side * 9 * sin(angle);
+      if (i < 2) s.actor('kohen_white', x, sand, z, -72, 0);
+      else s.elder(civilian(s, 'civilian_shiloh', [x, sand, z], -72, 0), 'pilgrim_biblical', 'civilian_shiloh');
+    }
+    return;
+  }
+  const wisdom = id === 'givon_wisdom_granted';
+  s.actor('king_shlomo', -72, sand, 0, -90, 0, wisdom ? 'daven' : 'pray_arms_up', shlomo);
+  sunbeams(s, [-72, sand, 0], 10, true, wisdom ? 'widen' : 'slant');
+  buildCloudGlow(s, [-72, 3, 0], [1.6, 2.9, 1.6]);
+  if (!wisdom) return;
+  const p = new Parts();
+  p.turn(s.m.wood, [[0, 0], [0.31, 0], [0.31, 0.05], [0.16, 0.1], [0.09, 0.18],
+    [0.12, 0.24], [0.07, 0.3], [0.07, 0.62], [0.14, 0.69], [0.11, 0.74], [0.25, 0.81], [0, 0.81]]);
+  p.box(s.m.wood, [0.76, 0.065, 0.7], [0, 0.84, 0]);
+  for (const sign of sides) p.box(s.m.gold, [0.72, 0.013, 0.009], [0, 0.84, sign * 0.35]);
+  const desk = s.put(p.finish(s, 'Carved reading stand'), -74.5, sand, 0, east);
+  const scroll = buildScroll(s);
+  scroll.rotation.x = -east;
+  scroll.position.set(-0.16, 0.947, 0.2);
+  desk.add(scroll);
+}
+
+function foldedLinen(s: Stage, sash = false) {
+  const p = new Parts(), cloth = s.surface(0xfff9ed);
+  for (let i = 0; i < 3; i++) {
+    p.box(cloth, [0.54 - i * 0.018, 0.038, 0.36], [0, 0.02 + i * 0.04, 0]);
+    p.add(cloth, new THREE.CylinderGeometry(0.02, 0.02, 0.54 - i * 0.018, 10).rotateZ(east),
+      0, 0.02 + i * 0.04, i === 1 ? -0.18 : 0.18);
+  }
+  if (sash) {
+    p.box(cloth, [0.12, 0.132, 0.412], [0.09, 0.066, 0]);
+    [0x334f88, 0x753863, 0xaa3936].forEach((color, i) => {
+      p.box(s.surface(color), [0.018, 0.136, 0.416], [0.05 + i * 0.04, 0.068, 0]);
+    });
+  }
+  return p.finish(s, sash ? 'Folded linen tunic and striped avnet' : 'Folded polishing linen');
+}
+
+function zechariah(s: Stage, id: string) {
+  if (id === 'zechariah_teshuvah_lesson') {
+    sunbeams(s, [-36, court, 0], 12);
+    sunbeams(s, [ax, 10, 0], 12);
+    for (let i = 0; i < 6; i++) {
+      const z = (i - 2.5) * 3;
+      s.actor('kohen_white', -39, court, z, -68, 0, 'daven');
+      civilian(s, 'civilian_rishon', [-33, court, z + 0.8], -68, 0, 'daven');
+    }
+    return;
+  }
+  const p = new Parts(), stone = s.surface(0xd2c1a5), edge = s.surface(0xe4d6be);
+  for (let i = 0; i < 2; i++) {
+    const width = 1.8 - i * 0.38, y = i * 0.275;
+    p.box(stone, [width - 0.045, 0.235, width - 0.045], [0, y + 0.1175, 0]);
+    p.box(edge, [width, 0.04, width], [0, y + 0.255, 0]);
+  }
+  s.put(p.finish(s, 'Dressed limestone steps'), -36, court, 0);
+  if (id === 'zechariah_solemn_dusk') {
+    s.put(foldedLinen(s, true), -33.3, court, 0, 0.22);
+    buildCloudGlow(s, [-33.3, 0.5, 0], [0.91, 0.75, 0.91], 0xffad55, 0.16);
+    for (const z of [-7, -3, 3, 7]) {
+      const mourner = s.actor('kohen_white', -44, court, z, -36, 0);
+      s.frames.push(() => { mourner.head.rotation.x = 0.37; });
+    }
+    return;
+  }
+  const tense = id === 'zechariah_tense_court';
+  const prophet = s.actor('kohen_white', -36, court + 0.55 / AMAH, 0, -24, 0,
+    tense ? 'idle' : 'speak_joy', label('Zechariah ben Yehoyada', 'זכריה בן יהוידע'));
+  const mantle = new Parts(), wool = s.surface(0x485975);
+  mantle.add(wool, new THREE.SphereGeometry(0.25, 18, 12).scale(1, 0.32, 0.68), 0, 0.49);
+  mantle.add(wool, new THREE.SphereGeometry(0.23, 18, 12).scale(1, 2.25, 0.35), 0, 0.06, -0.14);
+  prophet.torso.add(mantle.finish(s, 'Prophetic mantle'));
+  const king = s.actor('king_shlomo', -26, court, 0, -36, 0, 'idle', label('King Yoash', 'יואש המלך'));
+  if (tense) s.frames.push((_, time) => { king.root.rotation.y = -east + PI * smoothstep(time, 1, 4); });
+  for (const side of sides) for (let i = 0; i < (tense ? 5 : 4); i++) {
+    const z = side * (2.1 + i * (tense ? 1.72 : 1.95));
+    const x = (tense ? -25 : -24) - 0.3 * i * i;
+    const noble = civilian(s, 'civilian_rishon', [x, court, z], -36, 0);
+    if (tense) s.frames.push((_, time) => {
+      noble.root.position.x = (x - 1.35 * smoothstep(time, 0.2 * i, 3 + 0.2 * i)) * AMAH;
+    });
+  }
+}
+
+function uziyahu(s: Stage, id: string) {
+  const name = label('King Uziyahu', 'עוזיהו המלך');
+  const azaryahu = label('Azaryahu HaKohen', 'עזריהו הכהן');
+  if (id === 'uziyahu_hasty_exit') {
+    const king = s.actor('king_shlomo', -38, court, 0, -24, 0, 'walk', name, [-24, 0], 5);
+    s.frames.push(() => { king.head.rotation.x = 0.34; });
+    s.actor('kohen_gadol_zahav', -43, court, -2.5, -29, -2.5, 'walk', azaryahu, [-29, -2.5], 5);
+    for (const side of sides) for (let i = 0; i < 3; i++) {
+      const z = side * (6 - i * 2);
+      s.actor('kohen_white', -41 - i * 2, court, z, -27 - i * 2, z, 'walk', undefined, [-27 - i * 2, z], 5);
+    }
+    return;
+  }
+  if (id === 'uziyahu_forehead_sign') {
+    const king = s.actor('king_shlomo', -84, devir, 0, -95, 0, 'idle', name);
+    const p = new Parts();
+    p.add(s.own(new THREE.MeshBasicMaterial({ color: 0xfffbed })),
+      new THREE.SphereGeometry(0.017, 16, 10).scale(1, 0.72, 0.32));
+    const mark = p.finish(s, 'Pale brow mark');
+    mark.position.set(0, 0.029, 0.101);
+    king.head.add(mark);
+    const flash = sunbeams(s, [-84, devir, 0], 9, true, 'warning');
+    s.frames.push((_, time) => {
+      const appear = smoothstep(time, 1.1, 1.42);
+      mark.scale.setScalar(appear);
+      const width = appear * (0.43 - 0.28 * smoothstep(time, 1.6, 3));
+      flash.scale.set(width, 1, width);
+      king.torso.rotation.x = -0.18 * appear + 0.13 * smoothstep(time, 1.6, 3);
+      king.head.rotation.x = -0.15 * appear;
+    });
+    for (const z of [-2.5, 2.5, -5, 5]) {
+      const leader = z === -2.5;
+      const man = s.actor(leader ? 'kohen_gadol_zahav' : 'kohen_white', -81, devir, z, -72, 0, 'idle', leader ? azaryahu : undefined);
+      s.frames.push((t, time) => { man.rightArm.rotation.x = -(1.6 + 0.11 * sin(5 * t + z)) * smoothstep(time, 1.4, 2); });
+    }
+    return;
+  }
+  const approach = id === 'uziyahu_proud_approach';
+  const king = approach ? s.actor('king_shlomo', -46, court, 0, -56, 0, 'walk', name, [-56, 0], 6)
+    : s.actor('king_shlomo', -78, devir, 0, -95, 0, 'idle', name);
+  s.frames.push(t => {
+    king.rightArm.rotation.x = -0.41 + 0.04 * sin(4 * t);
+    king.rightForearm.rotation.x = -1.15;
+  });
+  s.hold(king, firepan(s, true, true));
+  if (approach) {
+    for (const side of sides) for (const x of [-38, -42])
+      s.actor('kohen_white', x, court, side * 5, x - 11, side * 2.5, 'walk', undefined, [x - 11, side * 2.5], 6);
+    return;
+  }
+  const leader = s.actor('kohen_gadol_zahav', -83, devir, 0, -78, 0, 'idle', azaryahu);
+  s.frames.push((_, time) => { leader.rightArm.rotation.x = -1.15 - 0.42 * smoothstep(time, 0, 1); });
+  for (const x of [-85, -88, -91]) for (const side of sides) for (const z of [2, 4.25, 6.5])
+    s.actor('kohen_white', x, devir, side * z, -78, 0);
+}
+
+function openGoldenDoors(s: Stage) {
+  // Swing from the jambs into the recessed doorway, in front of the fixed open leaves.
+  const p = new Parts(), width = 4.85 * AMAH, height = 19.85 * AMAH;
+  p.box(s.m.gold, [0.105, height, width], [0, height / 2, width / 2]);
+  for (const z of [0.12, width - 0.12]) p.box(s.m.gold, [0.17, height, 0.14], [0, height / 2, z]);
+  for (let i = 0; i <= 4; i++) {
+    const y = 0.15 + i * (height - 0.3) / 4;
+    p.box(s.m.gold, [0.18, 0.14, width], [0, y, width / 2]);
+    if (i < 4) p.add(s.m.gold, new THREE.TorusGeometry(0.69, 0.046, 8, 32).rotateY(east), 0.055, y + 1.15, width / 2);
+  }
+  const leaf = p.finish(s, 'Raised gold door panels');
+  for (const side of sides) {
+    const door = s.put(leaf.clone(), first.house.x1, devir, -side * 4.85);
+    door.scale.z = side;
+    s.frames.push((_, time) => { door.rotation.y = -side * east * smoothstep(time, 0.5, 6); });
+  }
+  const light = sunbeams(s, [first.house.x1, devir, 0], 9);
+  s.frames.push((_, time) => { light.scale.z = 0.04 + 0.96 * smoothstep(time, 0.5, 6); });
+}
+
+function greatPesach(s: Stage, id: string) {
+  const name = label('King Chizkiyahu', 'חזקיהו המלך');
+  if (id === 'chizkiyahu_open_doors') {
+    s.actor('king_shlomo', -44, court, 0, -68, 0, 'speak_joy', name);
+    openGoldenDoors(s);
+    const cloth = foldedLinen(s);
+    cloth.scale.setScalar(0.36);
+    for (const side of sides) {
+      s.actor('kohen_white', -49, court, side, -64, side, 'walk', undefined, [-64, side], 9);
+      for (const z of [3.5, 6]) s.actor('kohen_white', -49, court, side * z, -68, 0, 'daven');
+      for (const z of [2.5, 5.5]) {
+        const worker = civilian(s, 'civilian_rishon', [-53, court, side * z], -68, side * z);
+        const panel = new Parts();
+        panel.box(s.m.gold, [0.06, 1.52, 0.88], [0, 0.76, 0]);
+        panel.add(s.m.gold, new THREE.TorusGeometry(0.28, 0.025, 8, 24).rotateY(east), 0.035, 1.03);
+        s.put(panel.finish(s, 'Gold facing under repair'), -54.25, court, side * z);
+        s.frames.push(t => {
+          worker.rightArm.rotation.x = -1.07 + 0.18 * sin(4 * t + z);
+          worker.rightForearm.rotation.x = -0.52;
+        });
+        s.hold(worker, cloth.clone());
+      }
+    }
+    return;
+  }
+  if (id === 'chizkiyahu_cleanse_house') {
+    const p = new Parts();
+    p.turn(s.m.gold, [[0, 0], [0.1, 0], [0.19, 0.085], [0.21, 0.12], [0.19, 0.12], [0.09, 0.015], [0, 0.015]]);
+    p.turn(s.m.waterSpark, [[0.17, 0.095], [0, 0.095]]);
+    const basin = p.finish(s, 'Gold washing basin');
+    p.turn(s.m.gold, [[0, 0], [0.08, 0], [0.12, 0.14], [0.11, 0.21], [0.052, 0.28], [0.068, 0.34], [0.048, 0.34], [0.038, 0.28]], 0, -0.18, 0.17);
+    p.add(s.m.gold, new THREE.TorusGeometry(0.079, 0.013, 8, 18).rotateY(east), 0, 0, 0.06);
+    const pitcher = p.finish(s, 'Handled water pitcher');
+    const cloth = foldedLinen(s);
+    cloth.scale.setScalar(0.43);
+    for (let i = 0; i < 4; i++) {
+      const x = -37 + 3.6 * i;
+      const priest = s.actor('kohen_white', x, court, 35, x, 32);
+      const levi = s.actor('levi_choir', x, court, 32.8, x, 35);
+      const tool = (i % 2 ? cloth : pitcher).clone();
+      s.frames.push(t => {
+        const stroke = sin(2.4 * t + i);
+        priest.rightArm.rotation.x = -0.56;
+        priest.rightForearm.rotation.x = -0.96;
+        levi.leftArm.rotation.x = -0.97 - 0.17 * stroke;
+        levi.leftForearm.rotation.x = -0.95;
+        tool.rotation.x = i % 2 ? 0 : 0.75 + 0.54 * stroke;
+      });
+      s.hold(priest, basin.clone());
+      s.hold(levi, tool, 'left');
+    }
+    sunbeams(s, [-38, 5, 46], 10);
+    return;
+  }
+  if (id === 'chizkiyahu_runners_iyar') {
+    s.actor('king_shlomo', 12, court, 0, 21, 0, 'speak_joy', name);
+    const p = new Parts();
+    p.add(s.surface(0xffeac2), new THREE.CylinderGeometry(0.041, 0.041, 0.39, 16));
+    p.add(s.m.gold, new THREE.CylinderGeometry(0.044, 0.044, 0.037, 16));
+    p.add(s.surface(0x982c27), new THREE.CylinderGeometry(0.03, 0.03, 0.017, 12).rotateX(east), 0, 0, 0.045);
+    const letter = p.finish(s, 'Sealed royal proclamation');
+    for (const side of sides) {
+      const scribe = civilian(s, 'civilian_rishon', [15, court, side * 3], 19, side * 3);
+      s.frames.push(t => { scribe.rightArm.rotation.x = -1.15 + 0.24 * sin(2 * t); });
+      const sender = s.hold(scribe, new THREE.Group());
+      for (const i of [0, 1]) {
+        const z = side * (3 + 2 * i);
+        const runner = s.actor('pilgrim_biblical', 17 + i * 4, court, z, 24, z, 'walk',
+          side === -1 && !i ? label('Royal Runners', 'הרצים') : undefined, [20 + i * 4, z], 2, undefined, 'civilian_rishon');
+        s.frames.push(() => { runner.rightForearm.rotation.x = -1.15; });
+        const scroll = letter.clone();
+        const receiver = s.hold(runner, scroll);
+        if (i === 0) {
+          // Follow the two moving palms through the exchange, then stay in the runner's grip.
+          s.frames.push((_, time) => {
+            const turn = smoothstep(time, 0.3, 1.05);
+            runner.root.rotation.y = lerp(-east, east, turn);
+            runner.rightArm.rotation.x = -0.85 * (1 - turn);
+            sender.getWorldPosition(scroll.position);
+            receiver.worldToLocal(scroll.position).multiplyScalar(1 - smoothstep(time, 0, 0.32));
+          });
+        }
+      }
+    }
+    return;
+  }
+  s.actor('king_shlomo', -38, court, 0, -30, 0, 'cheer', name);
+  musicians(s, true, true);
+  for (const side of sides) for (let i = 0; i < 5; i++)
+    civilian(s, 'civilian_rishon', [-41 + i * 3.5, court, side * (10 + sin(i))], -34, 0, 'cheer');
+  sunbeams(s, [-38, court, 0], 14);
+}
+
 const scenes = new Map<string, (s: Stage, id: string) => void>();
+for (const id of ['givon_thousand_olos', 'givon_lev_shomea', 'givon_wisdom_granted', 'givon_dawn_builder']) scenes.set(id, givon);
+for (const id of ['zechariah_stands_high', 'zechariah_tense_court', 'zechariah_solemn_dusk', 'zechariah_teshuvah_lesson']) scenes.set(id, zechariah);
+for (const id of ['uziyahu_proud_approach', 'uziyahu_eighty_kohanim', 'uziyahu_forehead_sign', 'uziyahu_hasty_exit']) scenes.set(id, uziyahu);
+for (const id of ['chizkiyahu_open_doors', 'chizkiyahu_cleanse_house', 'chizkiyahu_runners_iyar', 'chizkiyahu_fourteen_days']) scenes.set(id, greatPesach);
 for (const id of ['yeshayahu_year_uziyahu', 'yeshayahu_kadosh_smoke', 'yeshayahu_glowing_coal', 'yeshayahu_hineni']) scenes.set(id, yeshayahuVision);
 for (const id of ['shiloh_aron_taken', 'shiloh_eli_waits', 'shiloh_runner_news', 'shiloh_quiet_stone']) scenes.set(id, shilohCapture);
 for (const id of ['nov_david_arrives', 'nov_warm_loaves', 'nov_pikuach_nefesh', 'nov_sword_ephod']) scenes.set(id, nov);

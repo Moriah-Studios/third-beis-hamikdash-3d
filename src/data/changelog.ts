@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Tanach & Gemara Stories: Shlomo at Givon, Zechariah ben Yehoyada, King Uziyahu & Chizkiyahu’s Great Pesach',
+      he: 'ארבעה סיפורי תנ״ך וגמרא חדשים בתלת־ממד: חלום שלמה בגבעון, זכריה בעזרה, עוזיהו בהיכל והפסח הגדול של חזקיהו',
+    },
+    en: [
+      'Shlomo’s Dream of Wisdom at Givon: witness young King Shlomo offering a thousand Olos upon Betzalel’s bronze Altar, asking in his night dream solely for a listening heart to judge Israel justly, receiving wisdom beyond compare, and rising at dawn ready to build the Permanent House.',
+      'Zechariah ben Yehoyada in the Azarah: stand in the First Temple courtyard as the Kohen and prophet courageously calls King Yoash and the nobles back to Hashem, followed by quiet twilight remembrance and Chazal’s enduring call to gratitude and teshuvah.',
+      'Uziyahu’s Ketores & Tzara’as in the Heichal: watch Azaryahu HaKohen Gadol and eighty valiant Kohanim stand firmly before King Uziyahu inside Solomon’s gilded Heichal, upholding the sacred boundary of Kehunah when the sudden warning sign appears.',
+      'Chizkiyahu’s Great Pesach & Cleansing the Temple: see King Chizkiyahu reopen and repair the gilded doors of the House, Kohanim and Levi’im cleanse every vessel over sixteen days, royal runners summon all tribes from Be’er Sheva to Dan, and fourteen days of joyful music fill Jerusalem.',
+    ],
+    he: [
+      'חלום שלמה המלך בגבעון — לב שומע: אלף העולות על מזבח הנחושת של בצלאל, בקשת לב שומע לשפוט את ישראל בצדק בחלום הלילה, מתנת החכמה שאין דומה לה והשחר המבשר את בניין בית העולמים.',
+      'זכריה בן יהוידע בעזרת בית ראשון: עמידתו האמיצה של הכהן והנביא בעזרה מול המלך והשרים, הדממה העמוקה בין הערביים ולקח חז״ל על הכרת הטוב ותשובה שלמה.',
+      'עוזיהו המלך — הקטורת והצרעת בהיכל: עמידת עזריהו הכהן הגדול ושמונים כהנים בני חיל מול המלך בהיכל הזהב, האות הפתאומי במצחו וגבול קדושת הכהונה לדורות.',
+      'טיהור המקדש והפסח הגדול של חזקיהו: פתיחת דלתות ההיכל בחודש הראשון, שישה עשר ימי טיהור המקדש וכליו, שליחת הרצים מבאר שבע ועד דן וארבעה עשר ימי שמחה ושיר בירושלים.',
+    ],
+  },
+  {
     version: '1.10.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

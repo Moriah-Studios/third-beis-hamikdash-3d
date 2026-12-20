@@ -6,7 +6,7 @@
 
 ---
 
-## Already Implemented Stories (41 Stories — Do Not Duplicate)
+## Already Implemented Stories (45 Stories — Do Not Duplicate)
 
 Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src/data/storiesExtraEarly.ts`](../src/data/storiesExtraEarly.ts), and [`src/data/storiesExtraLater.ts`](../src/data/storiesExtraLater.ts):
 
@@ -22,48 +22,52 @@ Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src
 | 8 | `shmuel_shiloh_call` | Shmuel Hears the Call of Hashem at Shiloh | `shiloh` | `storiesExtraEarly.ts` |
 | 9 | `shiloh_aron_capture` | Capture of the *Aron* & Eli’s Fall at Shiloh | `shiloh` | `storiesExtraEarly.ts` |
 | 10 | `david_nov_lechem` | David & Achimelech’s *Lechem HaPanim* at Nov | `shiloh` | `storiesExtraEarly.ts` |
-| 11 | `david_aravnah` | King David Purchases Goren Aravnah | `bayis_rishon` | `storiesExtraEarly.ts` |
-| 12 | `rishon_shamir_build` | Building the First Temple With the Shamir | `bayis_rishon` | `storiesExtraEarly.ts` |
-| 13 | `shlomo_dedication` | King Shlomo’s Dedication of the First Temple | `bayis_rishon` | `stories.ts` |
-| 14 | `yehoyada_yoash` | Crowning Seven-Year-Old King Yoash in the Azarah | `bayis_rishon` | `stories.ts` |
-| 15 | `yeshayahu_heichal_vision` | Yeshayahu’s Vision in the *Heichal* | `bayis_rishon` | `storiesExtraEarly.ts` |
-| 16 | `chizkiyahu_sancheriv` | Chizkiyahu Spreading Sancheriv’s Letter Before Hashem | `bayis_rishon` | `storiesExtraEarly.ts` |
-| 17 | `yoshiyahu_aron` | King Yoshiyahu Conceals the Aron HaBris | `bayis_rishon` → `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
-| 18 | `jerusalem_expansion` | Ceremonial Expansion of Jerusalem & the Azarah | `bayis_rishon` | `storiesExtraLater.ts` |
-| 19 | `urim_vetumim_inquiry` | Consulting the Urim veTumim | `bayis_rishon` | `storiesExtraLater.ts` |
-| 20 | `ezra_foundation` | Weeping & Shouting at the Second Temple Foundation | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
-| 21 | `shimon_hatzaddik` | Shimon HaTzaddik’s Forty Years of Miracles | `bayis_sheni_ezra` | `stories.ts` |
-| 22 | `shimon_alexander` | Shimon HaTzaddik & Alexander the Great at the Gates | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
-| 23 | `chanukah_menorah` | Chashmonaim Purify the Temple & Oil Miracle | `bayis_sheni_ezra` | `stories.ts` |
-| 24 | `nikanor_doors` | The Miracle of Nikanor’s Bronze Doors | `bayis_sheni` | `storiesExtraLater.ts` |
-| 25 | `sanhedrin_gazis` | The Sanhedrin of Seventy-One in Lishkas HaGazis | `bayis_sheni` | `storiesExtraLater.ts` |
-| 26 | `parah_adumah` | The Parah Adumah Procession Across the Eastern Causeway | `bayis_sheni` | `storiesExtraLater.ts` |
-| 27 | `hakhel_king` | Hakhel — The King Reads the Torah in Ezras Nashim | `bayis_sheni` | `storiesExtraLater.ts` |
-| 28 | `agrippas_bikkurim` | King Agrippas Carrying His Bikkurim Basket | `bayis_sheni` | `stories.ts` |
-| 29 | `esrog_nisuch` | The Esrogim of Sukkos — Nisuch HaMayim | `bayis_sheni` | `stories.ts` |
-| 30 | `rabban_gamliel_shohevah` | Rabban Shimon ben Gamliel & The Eight Torches | `bayis_sheni` | `stories.ts` |
-| 31 | `hillel_pesach_shabbos` | Hillel & the *Pesach* on Shabbos | `bayis_sheni` | `storiesExtraLater.ts` |
-| 32 | `kamtza_bar_kamtza` | Kamtza & Bar Kamtza’s Blemished Offering | `bayis_sheni` | `storiesExtraLater.ts` |
-| 33 | `dir_haeitzim_aron` | The Broken Floor Tile in *Lishkas Dir HaEitzim* | `bayis_sheni` | `storiesExtraLater.ts` |
-| 34 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 35 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 36 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 37 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 38 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
-| 39 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
-| 40 | `yechezkel_measuring_reed` | *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed | `bayis_shlishi` | `storiesExtraLater.ts` |
-| 41 | `yechezkel_healing_river` | The River of Healing Flowing to the Dead Sea | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 11 | `shlomo_givon_dream` | Shlomo’s Dream of Wisdom at Givon | `shiloh` | `storiesExtraEarly.ts` |
+| 12 | `david_aravnah` | King David Purchases Goren Aravnah | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 13 | `rishon_shamir_build` | Building the First Temple With the Shamir | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 14 | `shlomo_dedication` | King Shlomo’s Dedication of the First Temple | `bayis_rishon` | `stories.ts` |
+| 15 | `yehoyada_yoash` | Crowning Seven-Year-Old King Yoash in the Azarah | `bayis_rishon` | `stories.ts` |
+| 16 | `zechariah_azarah` | Zechariah ben Yehoyada in the Azarah | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 17 | `uziyahu_ketores` | Uziyahu’s *Ketores* & *Tzara’as* in the *Heichal* | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 18 | `yeshayahu_heichal_vision` | Yeshayahu’s Vision in the *Heichal* | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 19 | `chizkiyahu_great_pesach` | Chizkiyahu’s Great Pesach & Cleansing the Temple | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 20 | `chizkiyahu_sancheriv` | Chizkiyahu Spreading Sancheriv’s Letter Before Hashem | `bayis_rishon` | `storiesExtraEarly.ts` |
+| 21 | `yoshiyahu_aron` | King Yoshiyahu Conceals the Aron HaBris | `bayis_rishon` → `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
+| 22 | `jerusalem_expansion` | Ceremonial Expansion of Jerusalem & the Azarah | `bayis_rishon` | `storiesExtraLater.ts` |
+| 23 | `urim_vetumim_inquiry` | Consulting the Urim veTumim | `bayis_rishon` | `storiesExtraLater.ts` |
+| 24 | `ezra_foundation` | Weeping & Shouting at the Second Temple Foundation | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
+| 25 | `shimon_hatzaddik` | Shimon HaTzaddik’s Forty Years of Miracles | `bayis_sheni_ezra` | `stories.ts` |
+| 26 | `shimon_alexander` | Shimon HaTzaddik & Alexander the Great at the Gates | `bayis_sheni_ezra` | `storiesExtraEarly.ts` |
+| 27 | `chanukah_menorah` | Chashmonaim Purify the Temple & Oil Miracle | `bayis_sheni_ezra` | `stories.ts` |
+| 28 | `nikanor_doors` | The Miracle of Nikanor’s Bronze Doors | `bayis_sheni` | `storiesExtraLater.ts` |
+| 29 | `sanhedrin_gazis` | The Sanhedrin of Seventy-One in Lishkas HaGazis | `bayis_sheni` | `storiesExtraLater.ts` |
+| 30 | `parah_adumah` | The Parah Adumah Procession Across the Eastern Causeway | `bayis_sheni` | `storiesExtraLater.ts` |
+| 31 | `hakhel_king` | Hakhel — The King Reads the Torah in Ezras Nashim | `bayis_sheni` | `storiesExtraLater.ts` |
+| 32 | `agrippas_bikkurim` | King Agrippas Carrying His Bikkurim Basket | `bayis_sheni` | `stories.ts` |
+| 33 | `esrog_nisuch` | The Esrogim of Sukkos — Nisuch HaMayim | `bayis_sheni` | `stories.ts` |
+| 34 | `rabban_gamliel_shohevah` | Rabban Shimon ben Gamliel & The Eight Torches | `bayis_sheni` | `stories.ts` |
+| 35 | `hillel_pesach_shabbos` | Hillel & the *Pesach* on Shabbos | `bayis_sheni` | `storiesExtraLater.ts` |
+| 36 | `kamtza_bar_kamtza` | Kamtza & Bar Kamtza’s Blemished Offering | `bayis_sheni` | `storiesExtraLater.ts` |
+| 37 | `dir_haeitzim_aron` | The Broken Floor Tile in *Lishkas Dir HaEitzim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 38 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 39 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 40 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 41 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 42 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
+| 43 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 44 | `yechezkel_measuring_reed` | *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 45 | `yechezkel_healing_river` | The River of Healing Flowing to the Dead Sea | `bayis_shlishi` | `storiesExtraLater.ts` |
 
-> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98**, Ranks #5–#8 in **Pass #99**, Ranks #9–#12 in **Pass #100**, and Ranks #13–#16 in **Pass #101** (marking Tier-1 **14/14 100% COMPLETE!**); every single one of the **36 remaining queued stories** (Ranks #17–#52) covers a distinct episode from the 41 already built.
+> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98**, Ranks #5–#8 in **Pass #99**, Ranks #9–#12 in **Pass #100**, Ranks #13–#16 in **Pass #101** (marking Tier-1 **14/14 100% COMPLETE!**), and Ranks #17–#20 in **Pass #102**; every single one of the **32 remaining queued stories** (Ranks #21–#52) covers a distinct episode from the 45 already built.
 
 ---
 
-## Master Catalog: 52 Primary-Source Stories (16 Implemented in Passes #98–#101 · 36 Queued, Next: Rank #17)
+## Master Catalog: 52 Primary-Source Stories (20 Implemented in Passes #98–#102 · 32 Queued, Next: Rank #21)
 
-Era distribution across the 52 catalog stories (16 implemented in Passes #98–#101 · 36 remaining queued):
+Era distribution across the 52 catalog stories (20 implemented in Passes #98–#102 · 32 remaining queued):
 - **Mishkan** (7 total: 4 implemented in Passes #98–#99, 3 queued)
-- **Shiloh / Nov / Givon** (6 total: 3 implemented in Passes #98 & #101, 3 queued, incl. Ramah blueprint preview → *Bayis Rishon*)
-- **Bayis Rishon** (11 total: 3 implemented in Passes #98–#99 & #101, 8 queued)
+- **Shiloh / Nov / Givon** (6 total: 4 implemented in Passes #98, #101 & #102, 2 queued, incl. Ramah blueprint preview → *Bayis Rishon*)
+- **Bayis Rishon** (11 total: 6 implemented in Passes #98–#99 & #101–#102, 5 queued)
 - **Bayis Sheni — Ezra & Herod** (24 total: 4 implemented in Passes #99–#100, 20 queued: 2 `bayis_sheni_ezra`, 18 `bayis_sheni`)
 - **Bayis Shlishi** (4 total: 2 implemented in Passes #100–#101, 2 queued)
 
@@ -227,7 +231,7 @@ Era distribution across the 52 catalog stories (16 implemented in Passes #98–#
 
 ---
 
-### Tier 2 — Major Gemara & Tanach (Ranks 15–28 · #15–#16 Implemented, Next: #17)
+### Tier 2 — Major Gemara & Tanach (Ranks 15–28 · #15–#20 Implemented, Next: #21)
 
 #### Rank #15 — Capture of the *Aron* & Eli’s Fall at Shiloh `[IMPLEMENTED — Pass #101]`
 - **StoryId:** `shiloh_aron_capture`
@@ -243,29 +247,33 @@ Era distribution across the 52 catalog stories (16 implemented in Passes #98–#
 - **3D Location:** Portable *Ohel Moed* courtyard, golden *Shulchan* (`x ≈ -103`) holding 12 fresh loaves.
 - **Storyboard (4 scenes — expanded in Pass #101 to 4 scenes):** (1) Exhausted David arrives alone at dawn before Achimelech HaKohen outside the tabernacle of Nov; (2) Twelve warm *Lechem HaPanim* loaves sit freshly removed from the golden *Shulchan* (*Shabbos* transition per *Menachos* 95b–96a); (3) Recognizing life-threatening *bulmus* (*Yoma* 82b–83a), Achimelech verifies ritual purity (*Shmuel I* 21:5–7) and offers the consecrated loaves under *pikuach nefesh*; (4) Achimelech retrieves Goliath’s wrapped sword from behind the *Ephod* as David departs swiftly.
 
-#### Rank #17 — Shlomo’s Dream of Wisdom at Givon
+#### Rank #17 — Shlomo’s Dream of Wisdom at Givon `[IMPLEMENTED — Pass #102]`
+- **StoryId:** `shlomo_givon_dream`
 - **Era:** `shiloh` (Givon great *Bamah* phase)
-- **Primary Citations:** *Melachim I* 3:4–15 · *Divrei HaYamim II* 1:3–13 · *Zevachim* 118b
+- **Primary Citations:** *Melachim I* 3:4–15 · *Divrei HaYamim II* 1:3–13 · *Zevachim* 118b · *Shir HaShirim Rabbah* 1:9
 - **3D Location:** Givon courtyard featuring the original copper *Mizbeach* of Betzalel & *Ohel Moed* tent.
-- **Storyboard (3 scenes):** (1) Young King Shlomo brings a thousand offerings on Moshe’s bronze Altar under the open Judean twilight sky; (2) In the quiet night dream, Shlomo asks not for wealth or long life, but for a *“lev shomea”* — a listening, discerning heart; (3) Morning breaks as Shlomo rises crowned with unmatched wisdom, ready to build the Permanent House.
+- **Storyboard (4 scenes — expanded in Pass #102 to 4 scenes):** (1) Young King Shlomo brings a thousand offerings on Betzalel’s copper Altar under the open Judean twilight sky; (2) In the quiet night dream, Shlomo calls himself *“na’ar katan”* and asks not for wealth or long life, but for a *“lev shomea”* — a listening, discerning heart; (3) Hashem grants unmatched wisdom alongside unasked honor and treasure; (4) Awakening at dawn, Shlomo returns immediately to Jerusalem to stand before the *Aron HaBris* and offer thanksgiving.
 
-#### Rank #18 — Chizkiyahu’s Great Pesach & Cleansing the Temple
+#### Rank #18 — Chizkiyahu’s Great Pesach & Cleansing the Temple `[IMPLEMENTED — Pass #102]`
+- **StoryId:** `chizkiyahu_great_pesach`
 - **Era:** `bayis_rishon`
-- **Primary Citations:** *Divrei HaYamim II* 29:1–36, 30:1–27 · *Pesachim* 64b · *Sanhedrin* 12a
+- **Primary Citations:** *Divrei HaYamim II* 29:1–36, 30:1–27 · *Sanhedrin* 12a–b · *Pesachim* 56a, 64b
 - **3D Location:** *Bayis Rishon* *Ulam* doors, bronze *Mizbeach*, *Yam Shel Shlomo*, full outer court.
-- **Storyboard (4 scenes):** (1) Chizkiyahu throws open the gilded doors of the *Heichal* in Nissan after years of neglect; (2) Kohanim and Levi’im cleanse the golden *Shulchan*, *Menorah*, and bronze *Mizbeach* over sixteen days; (3) Royal runners invite every tribe from Dan to Be’er Sheva for a unified *Pesach Sheni* celebration in Iyar; (4) Fourteen unforgettable days of Levitical music and joyful thanksgiving echo across the sunlit courts.
+- **Storyboard (4 scenes — expanded/delivered at 4 scenes in Pass #102):** (1) On the first day of Nissan, Chizkiyahu throws open and repairs the gilded doors of the *Heichal* that Achaz had sealed; (2) Kohanim and Levi’im cleanse the outer court, *Heichal*, golden *Shulchan*, *Menorah*, and bronze *Mizbeach* over sixteen days; (3) Royal runners invite every tribe from Dan to Be’er Sheva for a unified Pesach celebration in the second month; (4) Chizkiyahu prays *“Hashem ha’tov yechaper b’ad”* as fourteen unforgettable days of Levitical music and joyful thanksgiving echo across the sunlit courts.
 
-#### Rank #19 — Uziyahu’s *Ketores* & *Tzara’as* in the *Heichal*
+#### Rank #19 — Uziyahu’s *Ketores* & *Tzara’as* in the *Heichal* `[IMPLEMENTED — Pass #102]`
+- **StoryId:** `uziyahu_ketores`
 - **Era:** `bayis_rishon`
-- **Primary Citations:** *Divrei HaYamim II* 26:16–21 · *Rosh Hashanah* 19b · *Rashi* on *Melachim II* 15:5
+- **Primary Citations:** *Divrei HaYamim II* 26:16–21 · *Rosh Hashanah* 19b · *Rashi* on *Melachim II* 15:5 · *Rambam, Klei HaMikdash* 4:1–2
 - **3D Location:** *Bayis Rishon* *Heichal* threshold & golden *Mizbeach HaZahav*.
-- **Storyboard (3 scenes):** (1) Flush with royal pride, King Uziyahu strides past the outer court holding a golden incense pan toward the *Heichal*; (2) Azaryahu HaKohen and eighty courageous Kohanim block his path firmly: *“It is not for you, Uziyahu, to burn incense to Hashem!”*; (3) A stark warning flash of sudden *tzara’as* appears on the king’s forehead — teaching even kings the sanctity of *Bigdei Kehunah* boundaries.
+- **Storyboard (4 scenes — expanded in Pass #102 to 4 scenes):** (1) Flush with royal pride, King Uziyahu strides past the outer court holding a golden incense pan toward the *Heichal*; (2) Azaryahu HaKohen Gadol and eighty courageous Kohanim (*b’nei chayil*) block his path firmly: *“Lo lecha Uziyahu l’haktir laHashem!”*; (3) Sudden *tzara’as* appears on the king’s forehead inside the *Heichal* amid the great earthquake; (4) Uziyahu hastens out of the Sanctuary, affirming for all generations the sacred separation between *Keser Malchus* and *Keser Kehunah*.
 
-#### Rank #20 — Zechariah ben Yehoyada in the Azarah
+#### Rank #20 — Zechariah ben Yehoyada in the Azarah `[IMPLEMENTED — Pass #102]`
+- **StoryId:** `zechariah_azarah`
 - **Era:** `bayis_rishon`
 - **Primary Citations:** *Divrei HaYamim II* 24:17–22 · *Gittin* 57b · *Sanhedrin* 96b
 - **3D Location:** *Bayis Rishon* *Ezras Kohanim* beside the bronze *Mizbeach* and royal steps.
-- **Storyboard (3 scenes):** (1) Standing elevated in the *Ezras Kohanim*, Zechariah — Kohen, prophet, and son of Yehoyada — bravely calls King Yoash and the elders back to Torah faithfulness; (2) Tense silence sweeps the sunlit court as the courtyard crowd turns against its own guardian; (3) Dusk falls with deep solemnity over the Altar stones — later echoing in *Chazal*’s midrashic teaching of *teshuvah* and moral courage.
+- **Storyboard (4 scenes — expanded in Pass #102 to 4 scenes):** (1) After Yehoyada HaKohen’s passing, Judean princes flatter King Yoash into straying from the Sanctuary; (2) Standing elevated in the *Ezras Kohanim*, Zechariah — Kohen, prophet, and judge — bravely calls King Yoash and the elders back to Torah faithfulness; (3) Forgetting Yehoyada’s kindness (*kefuy tovah*), the courtyard turns against its own guardian on Shabbos and Yom Kippur; (4) Dusk falls with deep solemnity over the Azarah stones — echoing *Chazal*’s midrashic teaching of justice, moral courage, and sincere *teshuvah*.
 
 #### Rank #21 — Yoshiyahu Finding the *Sefer Torah* in the Temple
 - **Era:** `bayis_rishon`
@@ -475,6 +483,7 @@ Era distribution across the 52 catalog stories (16 implemented in Passes #98–#
 2. **Wave 2 (`[IMPLEMENTED — Pass #99]`):** Ranks **#5** (`korach_censers`), **#6** (`mateh_aharon`), **#7** (`shimon_alexander`), **#8** (`chizkiyahu_sancheriv`).
 3. **Wave 3 (`[IMPLEMENTED — Pass #100]`):** Ranks **#9** (`hillel_pesach_shabbos`), **#10** (`yechezkel_measuring_reed`), **#11** (`kamtza_bar_kamtza`), **#12** (`dir_haeitzim_aron`).
 4. **Wave 4 (`[IMPLEMENTED — Pass #101]` — Tier-1 14/14 100% Complete!):** Ranks **#13** (`yeshayahu_heichal_vision`), **#14** (`yechezkel_healing_river`), **#15** (`shiloh_aron_capture`), **#16** (`david_nov_lechem`).
-5. **Next Wave (Tier-2 Continuation — Starting at Rank #17):** Ranks **#17** (Shlomo’s Dream of Wisdom at Givon), **#18** (Chizkiyahu’s Great Pesach & Cleansing the Temple), **#19** (Uziyahu’s *Ketores* & *Tzara’as* in the *Heichal*), **#20** (Zechariah ben Yehoyada in the Azarah).
-6. **Wave 6 (Atmospheric Night & Architecture Showcases):** Ranks **#24**, **#26**, **#27**, **#28**, **#34**, **#35**, **#36**, **#40**, **#52**.
-7. **Wave 7 (Complete Primary-Source Encyclopedia):** Remaining Tier 2–4 stories (#21–#23, #25, #29–#33, #37–#39, #41–#51).
+5. **Wave 5 (`[IMPLEMENTED — Pass #102]` — All 4 expanded to 4 scenes):** Ranks **#17** (`shlomo_givon_dream`), **#18** (`chizkiyahu_great_pesach`), **#19** (`uziyahu_ketores`), **#20** (`zechariah_azarah`).
+6. **Next Wave (Tier-2 Continuation — Starting at Rank #21):** Ranks **#21** (Yoshiyahu Finding the *Sefer Torah* in the Temple), **#22** (Yirmiyahu’s Temple Gate Sermon), **#23** (*Yechezkel*’s Vision of the *Shechinah* Departing in 10 Stages), **#24** (Hillel’s *Simchas Beis HaSho’evah*).
+7. **Wave 7 (Atmospheric Night & Architecture Showcases):** Ranks **#26**, **#27**, **#28**, **#34**, **#35**, **#36**, **#40**, **#52**.
+8. **Wave 8 (Complete Primary-Source Encyclopedia):** Remaining Tier 2–4 stories (#25, #29–#33, #37–#39, #41–#51).

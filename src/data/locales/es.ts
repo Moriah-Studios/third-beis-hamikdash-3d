@@ -796,6 +796,10 @@ export const LOCALE_ES = {
     shiloh_aron_capture: 'La captura del Arón y la caída de Elí en Shiló',
     david_nov_lechem: 'David y el Lejem HaPanim de Ajimélej en Nov',
     yechezkel_healing_river: 'El río de sanación que fluye hacia el Mar Muerto',
+    shlomo_givon_dream: 'El sueño de sabiduría de Shlomó en Guivón',
+    zechariah_azarah: 'Zejariá ben Yehoyadá en la Azará',
+    uziyahu_ketores: 'El Ketóret de Uziyahu y la tzaraat en el Heijal',
+    chizkiyahu_great_pesach: 'El gran Pésaj de Jizkiyahu y la purificación del Templo',
   },
 
   festivals: {

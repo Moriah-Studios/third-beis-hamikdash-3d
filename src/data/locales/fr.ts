@@ -669,6 +669,10 @@ export const LOCALE_FR: LocalePack = {
     shiloh_aron_capture: 'La capture de l’Aron et la chute d’Éli à Chilo',
     david_nov_lechem: 'David et le Lé’hem HaPanim d’A’himélekh à Nov',
     yechezkel_healing_river: 'Le fleuve de guérison qui coule vers la mer Morte',
+    shlomo_givon_dream: 'Le rêve de sagesse de Chélomo à Guivon',
+    zechariah_azarah: 'Zekharia ben Yehoyada dans l’Azara',
+    uziyahu_ketores: 'La Ketoret d’Ouziyahou et la tsara’at dans le Héikhal',
+    chizkiyahu_great_pesach: 'Le grand Pessa’h de ‘Hizkiyahou et la purification du Temple',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

@@ -2995,6 +2995,26 @@ async function checkPass97(vite) {
   console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
 }
 
+async function checkPass102(vite) {
+  console.log('\nPass #102: Tier-2 Wave 5 (Shlomo at Givon, Zechariah, Uziyahu, Chizkiyahu Great Pesach — 45 Stories / 180 Scenes)');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const earlySrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraEarly.ts'), 'utf8');
+  const newIds = ['shlomo_givon_dream', 'zechariah_azarah', 'uziyahu_ketores', 'chizkiyahu_great_pesach'];
+  for (const id of newIds) {
+    const st = TANACH_STORIES[id];
+    assert.ok(st, 'Missing Pass #102 story: ' + id);
+    assert.equal(st.scenes.length, 4, id + ' must have 4 scenes');
+    assert.equal(STORY_COMMENTARIES[id]?.length, 4, id + ' must have 4 commentaries');
+    for (const sc of st.scenes) assert.ok(earlySrc.includes("'" + sc.id + "'"), 'Missing 3D scene ' + sc.id);
+  }
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl102 = CHANGELOG_ENTRIES.find(e => e.version === '1.10.1');
+  assert.ok(cl102, 'Missing changelog entry 1.10.1');
+  checkAllHeFields(cl102, 'CHANGELOG 1.10.1');
+  console.log('  PASS  Pass #102 4 new Tier-2 stories (16 scenes), 16 commentaries, 3D staging & pure-HE changelog 1.10.1 verified');
+}
+
 async function checkPass101(vite) {
   console.log('\nPass #101: Tier-1 14/14 Finale & Tier-2 Opener (Yeshayahu, Healing River, Shiloh Aron, David at Nov — 41 Stories / 164 Scenes)');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -3071,7 +3091,7 @@ async function checkPass99(vite) {
     wg.setEra('bayis_sheni_ezra');
     for (const kf of shimonPeace.glide) {
       assert.ok(!wg.blocked(kf.pos[0], kf.pos[2], kf.pos[1]), 'shimon_alex_peace camera blocked in ' + std);
-      assert.equal(wg.rayWallClearFraction(kf.pos, kf.target), 1, 'shimon_alex_peace sightline blocked in ' + std);
+      assert.equal(wg.rayWallClearFraction(...kf.pos, ...kf.target), 1, 'shimon_alex_peace sightline blocked in ' + std);
     }
   }
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
@@ -12097,7 +12117,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 37);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 41);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -12110,7 +12130,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [10, 9, 4, 10, 4]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [11, 12, 4, 10, 4]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -12323,6 +12343,7 @@ async function main() {
     await checkPass99(vite);
     await checkPass100(vite);
     await checkPass101(vite);
+    await checkPass102(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

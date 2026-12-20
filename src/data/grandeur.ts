@@ -123,12 +123,16 @@ export type StoryId =
   | 'shmuel_shiloh_call'
   | 'shiloh_aron_capture'
   | 'david_nov_lechem'
+  | 'shlomo_givon_dream'
   | 'david_aravnah'
   | 'rishon_shamir_build'
   | 'shlomo_dedication'
   | 'yehoyada_yoash'
+  | 'zechariah_azarah'
+  | 'uziyahu_ketores'
   | 'yeshayahu_heichal_vision'
   | 'chizkiyahu_sancheriv'
+  | 'chizkiyahu_great_pesach'
   | 'yoshiyahu_aron'
   | 'jerusalem_expansion'
   | 'urim_vetumim_inquiry'
@@ -305,6 +309,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'shlomo_givon_dream',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Shlomo’s Dream of Wisdom at Givon',
+      subtitle: 'A thousand Olos on Betzalel’s Altar, a night dream in which Shlomo asks only for an understanding heart & a return to Jerusalem',
+      badge: 'Melachim I 3 · 4 Scenes',
+    },
+    he: {
+      title: 'חלום שלמה המלך בגבעון — לב שומע',
+      subtitle: 'אלף עולות על מזבח בצלאל, חלום בלילה שבו מבקש שלמה רק לב שומע, והשיבה לירושלים',
+      badge: 'מלכים א׳ ג׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'david_aravnah',
     group: 'bayis_rishon',
     en: {
@@ -361,6 +379,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'zechariah_azarah',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Zechariah ben Yehoyada in the Azarah',
+      subtitle: 'A prophet rebukes the king and the people, a kindness is forgotten & the Sages teach the weight of innocent blood',
+      badge: 'Divrei HaYamim II 24 · Gittin 57b · 4 Scenes',
+    },
+    he: {
+      title: 'זכריה בן יהוידע בעזרת בית ראשון',
+      subtitle: 'נביא מוכיח את המלך ואת העם, חסד נשכח, וחכמים מלמדים את חומרתו של דם נקי',
+      badge: 'דברי הימים ב׳ כ״ד · גיטין נ״ז · 4 סצנות',
+    },
+  },
+  {
+    id: 'uziyahu_ketores',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Uziyahu’s Ketores & Tzara’as in the Heichal',
+      subtitle: 'A proud king enters to burn the Ketores, eighty Kohanim stand before him & tzara’as appears on his forehead',
+      badge: 'Divrei HaYamim II 26 · 4 Scenes',
+    },
+    he: {
+      title: 'עוזיהו המלך — הקטורת והצרעת בהיכל',
+      subtitle: 'מלך גאה נכנס להקטיר קטורת, שמונים כהנים עומדים מולו, והצרעת זורחת במצחו',
+      badge: 'דברי הימים ב׳ כ״ו · 4 סצנות',
+    },
+  },
+  {
     id: 'yeshayahu_heichal_vision',
     group: 'bayis_rishon',
     en: {
@@ -386,6 +432,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'חזקיהו פורש את איגרת סנחריב לפני ה׳',
       subtitle: 'אשור צר על ירושלים, המלך מתפלל בבית ה׳, ישעיהו מביא את התשובה והמצור נגמר בלילה אחד',
       badge: 'מלכים ב׳ י״ט · 4 סצנות',
+    },
+  },
+  {
+    id: 'chizkiyahu_great_pesach',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Chizkiyahu’s Great Pesach & Cleansing the Temple',
+      subtitle: 'The closed doors are opened, the House is cleansed in sixteen days & all Israel is called to fourteen days of joy',
+      badge: 'Divrei HaYamim II 29–30 · 4 Scenes',
+    },
+    he: {
+      title: 'טיהור המקדש והפסח הגדול של חזקיהו',
+      subtitle: 'הדלתות הסגורות נפתחות, הבית מיטהר בשישה עשר יום, וכל ישראל נקראים לארבעה עשר ימי שמחה',
+      badge: 'דברי הימים ב׳ כ״ט–ל׳ · 4 סצנות',
     },
   },
   {

@@ -734,6 +734,88 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  shlomo_givon_dream: {
+    id: 'shlomo_givon_dream',
+    title: { en: 'Shlomo’s Dream of Wisdom at Givon', he: 'חלום שלמה המלך בגבעון — לב שומע' },
+    sourceBadge: { en: 'Melachim I 3:4–15 · Divrei HaYamim II 1:3–13', he: 'מלכים א׳ ג׳, ד׳–ט״ו · דברי הימים ב׳ א׳, ג׳–י״ג' },
+    // Givon has no model of its own, so the court of Shiloh stands in for it, and the narration says so.
+    // The Aron was in Jerusalem (Divrei HaYamim II 1:4), so no camera looks behind the Paroches.
+    scenes: [
+      {
+        id: 'givon_thousand_olos',
+        era: 'shiloh',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: 'A Thousand Olos at the Great Bamah', he: '״אלף עולות יעלה שלמה״' },
+        narration: {
+          en: 'Young King Shlomo goes up to the great Bamah at Givon, in the hills near Jerusalem. Moshe’s Ohel Moed and Betzalel’s bronze Altar stand there. We stage it here in the court of our Shiloh model. Shlomo brings a thousand Olos on the Altar.',
+          he: 'שלמה המלך הצעיר עולה לגבעון, ״כי היא הבמה הגדולה״. שם עומדים אוהל מועד שעשה משה ומזבח הנחושת שעשה בצלאל. כאן הם מוצגים בחצר של דגם שילה. ״אלף עולות יעלה שלמה על המזבח ההוא״.',
+        },
+        citation: { en: 'Melachim I 3:4 · Divrei HaYamim II 1:3–6', he: 'מלכים א׳ ג׳, ד׳ · דברי הימים ב׳ א׳, ג׳–ו׳' },
+        sourceId: 'mishkan_bronze_altar',
+        glide: [
+          { t: 0, pos: [-55, 7.4, -15], target: [-63, 2.8, 0], fov: 54 },
+          { t: 10, pos: [-58.5, 5.6, -11.5], target: [-64, 2.7, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'givon_lev_shomea',
+        era: 'shiloh',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“Ask What I Shall Give You”', he: '״ונתת לעבדך לב שומע״' },
+        narration: {
+          en: 'That night Hashem appears to Shlomo in a dream and says: “Ask what I shall give you.” Shlomo does not ask for long life, for wealth or for victory over his enemies. He asks for a “lev shomea”, an understanding heart, to judge the people and to tell good from evil.',
+          he: 'בלילה ההוא נראה ה׳ אל שלמה בחלום ואומר לו: ״שאל מה אתן לך״. שלמה אינו מבקש אורך ימים, עושר או ניצחון על אויביו. הוא מבקש: ״ונתת לעבדך לב שומע לשפוט את עמך, להבין בין טוב לרע״.',
+        },
+        citation: { en: 'Melachim I 3:5–9, 3:11 · Divrei HaYamim II 1:7–10', he: 'מלכים א׳ ג׳, ה׳–ט׳, י״א · דברי הימים ב׳ א׳, ז׳–י׳' },
+        sourceId: 'shiloh_stone_walls_curtains',
+        glide: [
+          { t: 0, pos: [-77.5, 5.6, -7.5], target: [-72, 2.5, 0], fov: 50 },
+          { t: 10, pos: [-76, 4.5, -5], target: [-72, 2.5, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'givon_wisdom_granted',
+        era: 'shiloh',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Wisdom, and Also What He Did Not Ask For', he: '״הנה נתתי לך לב חכם ונבון״' },
+        narration: {
+          en: 'Shlomo’s request is good in the eyes of Hashem. Hashem gives him a wise and discerning heart, like no one before him or after him. Hashem also gives him what he did not ask for: wealth and honor. Long life is promised to him if he walks in the ways of Hashem, as David his father did.',
+          he: '״וייטב הדבר״ בעיני ה׳. הוא אומר לשלמה: ״הנה נתתי לך לב חכם ונבון, אשר כמוך לא היה לפניך ואחריך לא יקום כמוך״. ועוד הוא מוסיף לו: ״וגם אשר לא שאלת נתתי לך, גם עושר גם כבוד״. ואם ילך בדרכי ה׳ כדוד אביו, יאריך ימים.',
+        },
+        citation: { en: 'Melachim I 3:10–14 · Divrei HaYamim II 1:11–12', he: 'מלכים א׳ ג׳, י׳–י״ד · דברי הימים ב׳ א׳, י״א–י״ב' },
+        sourceId: 'shiloh_kodashim_kalim',
+        glide: [
+          { t: 0, pos: [-66, 5, -7.5], target: [-72.5, 2.7, 0], fov: 48 },
+          { t: 10, pos: [-62.5, 7.8, -11], target: [-76, 4, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'givon_dawn_builder',
+        era: 'shiloh',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Shlomo Awakes, Ready to Build', he: '״וייקץ שלמה והנה חלום״' },
+        narration: {
+          en: 'Shlomo awakes and understands that the dream was true. He returns to Jerusalem and stands before the Aron of Hashem, which David had brought up there. He offers Olos and Shelamim and makes a feast for all his servants. In the fourth year of his reign he will begin to build the House of Hashem.',
+          he: '״וייקץ שלמה והנה חלום״, והוא מבין שחלום אמת הוא. הוא שב לירושלים ועומד לפני ארון ברית ה׳, שהעלה דוד לשם. הוא מעלה עולות, עושה שלמים ועורך משתה לכל עבדיו. בשנה הרביעית למלכותו יתחיל לבנות את בית ה׳.',
+        },
+        citation: { en: 'Melachim I 3:15 with Rashi, 6:1 · Divrei HaYamim II 1:4, 1:13', he: 'מלכים א׳ ג׳, ט״ו ורש״י שם; ו׳, א׳ · דברי הימים ב׳ א׳, ד׳, י״ג' },
+        sourceId: 'shiloh_kodashim_kalim',
+        glide: [
+          { t: 0, pos: [-62, 8.5, -15.5], target: [-69, 2.6, 0], fov: 54 },
+          { t: 10, pos: [-68.5, 5.8, -11], target: [-69.5, 2.6, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
   david_aravnah: {
     id: 'david_aravnah',
     title: { en: 'King David Purchases Goren Aravnah', he: 'דוד המלך קונה את גורן ארוונה היבוסי' },
@@ -978,6 +1060,168 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  zechariah_azarah: {
+    id: 'zechariah_azarah',
+    title: { en: 'Zechariah ben Yehoyada in the Azarah', he: 'זכריה בן יהוידע בעזרת בית ראשון' },
+    sourceBadge: { en: 'Divrei HaYamim II 24:17–22 · Gittin 57b', he: 'דברי הימים ב׳ כ״ד, י״ז–כ״ב · גיטין נ״ז ע״ב' },
+    // The killing is told in one plain sentence and never shown: only a folded white mantle lies on the stones.
+    scenes: [
+      {
+        id: 'zechariah_stands_high',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'A Prophet Stands Above the People', he: '״ויעמוד מעל לעם״' },
+        narration: {
+          en: 'After Yehoyada HaKohen passes away, the officers of Yehudah win over King Yoash, and they leave the House of Hashem for idols. A spirit of prophecy comes upon Zechariah, the son of Yehoyada. He stands above the people and cries: “Why do you transgress the commandments of Hashem?”',
+          he: 'אחרי מות יהוידע הכהן באים שרי יהודה אל המלך יואש והוא שומע להם, ״ויעזבו את בית ה׳״. רוח נבואה לובשת את זכריה בן יהוידע, ״ויעמוד מעל לעם״. הוא קורא: ״למה אתם עוברים את מצוות ה׳ ולא תצליחו?״',
+        },
+        citation: { en: 'Divrei HaYamim II 24:17–20', he: 'דברי הימים ב׳ כ״ד, י״ז–כ׳' },
+        sourceId: 'rishon_bronze_altar',
+        glide: [
+          { t: 0, pos: [-25, 6.6, 14], target: [-34, 3.4, 0], fov: 54 },
+          { t: 10, pos: [-30.5, 5, 10], target: [-35, 3.6, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'zechariah_tense_court',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'The Kindness of Yehoyada Is Forgotten', he: '״ולא זכר יואש המלך החסד״' },
+        narration: {
+          en: 'The court falls silent. The officers conspire against Zechariah, and the king gives his word to them. As a child, Yoash was hidden in this House and crowned in this court by Yehoyada, Zechariah’s father. Now the king does not remember that kindness.',
+          he: 'דממה יורדת על העזרה. השרים קושרים על זכריה, והמלך מסכים עימם. כאן, בבית הזה, הוחבא יואש בילדותו, וכאן המליך אותו יהוידע, אביו של זכריה. ״ולא זכר יואש המלך החסד אשר עשה יהוידע אביו עימו״.',
+        },
+        citation: { en: 'Divrei HaYamim II 24:21–22, 22:11–23:11', he: 'דברי הימים ב׳ כ״ד, כ״א–כ״ב; כ״ב, י״א–כ״ג, י״א' },
+        sourceId: 'rishon_yachin_boaz',
+        glide: [
+          { t: 0, pos: [-46.5, 7.6, -13], target: [-31, 2.4, 0], fov: 54 },
+          { t: 10, pos: [-43.5, 6, -10], target: [-31, 2.5, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'zechariah_solemn_dusk',
+        era: 'bayis_rishon',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: '“May Hashem See and Require It”', he: '״ירא ה׳ וידרוש״' },
+        narration: {
+          en: 'At the king’s command, Zechariah is killed in the court of the House of Hashem. His last words are: “May Hashem see and require it.” Evening comes over the quiet stones. A folded white mantle is all that we show.',
+          he: 'במצוות המלך נהרג זכריה בחצר בית ה׳. ״וכמותו אמר: ירא ה׳ וידרוש״. הערב יורד על אבני הרצפה הדוממות. רק גלימה לבנה מקופלת מוצגת כאן.',
+        },
+        citation: { en: 'Divrei HaYamim II 24:21–22', he: 'דברי הימים ב׳ כ״ד, כ״א–כ״ב' },
+        sourceId: 'rishon_bronze_altar',
+        glide: [
+          { t: 0, pos: [-27.5, 6.8, 9.5], target: [-34.5, 1.2, 0], fov: 50 },
+          { t: 10, pos: [-30.2, 4.4, 5.6], target: [-33.8, 0.9, 0], fov: 44 },
+        ],
+      },
+      {
+        id: 'zechariah_teshuvah_lesson',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Court Does Not Forget', he: 'דמו של זכריה וכוחה של תשובה' },
+        narration: {
+          en: 'The Gemara teaches that the blood of Zechariah did not rest in the Azarah until the destruction of the First Temple. Even Nevuzaradan, who destroyed it, was shaken by the weight of innocent blood, and he did teshuvah. The story calls us to listen to rebuke, to remember kindness and to return to Hashem.',
+          he: 'הגמרא מלמדת שדמו של זכריה לא נח בעזרה עד חורבן הבית הראשון. אפילו נבוזראדן, שהחריב את הבית, הזדעזע מחומרתו של דם נקי והרהר בתשובה. הסיפור קורא לנו לשמוע תוכחה, לזכור חסד ולשוב אל ה׳.',
+        },
+        citation: { en: 'Gittin 57b · Sanhedrin 96b', he: 'גיטין נ״ז ע״ב · סנהדרין צ״ו ע״ב' },
+        sourceId: 'rishon_sanctuary_yatzia',
+        glide: [
+          { t: 0, pos: [-27, 7, -12], target: [-44, 4.6, 0], fov: 52 },
+          { t: 10, pos: [-25.5, 11.5, -19], target: [-52, 7.5, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
+  uziyahu_ketores: {
+    id: 'uziyahu_ketores',
+    title: { en: 'Uziyahu’s Ketores & Tzara’as in the Heichal', he: 'עוזיהו המלך — הקטורת והצרעת בהיכל' },
+    sourceBadge: { en: 'Divrei HaYamim II 26:16–21 · Rashi Melachim II 15:5', he: 'דברי הימים ב׳ כ״ו, ט״ז–כ״א · רש״י מלכים ב׳ ט״ו, ה׳' },
+    // The king faces west, so the camera of the third scene starts behind the golden altar (x = -96) and looks east to his forehead.
+    scenes: [
+      {
+        id: 'uziyahu_proud_approach',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'His Heart Was Lifted in Pride', he: '״וכחזקתו גבה ליבו״' },
+        narration: {
+          en: 'King Uziyahu of Yehudah has won wars, built towers and become famous far away. When he is strong, his heart becomes proud. With an incense pan in his hand he walks past Yachin and Boaz to enter the Heichal and burn the Ketores himself, a service that belongs only to the Kohanim.',
+          he: 'עוזיהו מלך יהודה ניצח במלחמות, בנה מגדלים, ושמו יצא למרחוק. ״וכחזקתו גבה ליבו עד להשחית״. מחתה בידו, והוא עובר בין יכין לבועז כדי להיכנס אל ההיכל ולהקטיר את הקטורת בעצמו, עבודה המסורה לכהנים בלבד.',
+        },
+        citation: { en: 'Divrei HaYamim II 26:6–16', he: 'דברי הימים ב׳ כ״ו, ו׳–ט״ז' },
+        sourceId: 'rishon_yachin_boaz',
+        glide: [
+          { t: 0, pos: [-34, 6.2, 10], target: [-46.5, 3, 0], fov: 54 },
+          { t: 10, pos: [-38, 5, 7], target: [-54, 3.2, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'uziyahu_eighty_kohanim',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Eighty Kohanim Stand Before the King', he: '״לא לך עוזיהו להקטיר לה׳״' },
+        narration: {
+          en: 'Azaryahu, the Kohen Gadol, goes in after the king, and with him eighty brave Kohanim of Hashem. They stand up to Uziyahu and say: “It is not for you, Uziyahu, to burn incense to Hashem, but for the Kohanim, the sons of Aharon, who are sanctified for it. Leave the Mikdash!”',
+          he: 'עזריהו הכהן הגדול בא אחרי המלך, ״ועימו כהנים לה׳ שמונים בני חיל״. הם עומדים מולו ואומרים: ״לא לך עוזיהו להקטיר לה׳, כי לכהנים בני אהרן המקודשים להקטיר. צא מן המקדש כי מעלת״.',
+        },
+        citation: { en: 'Divrei HaYamim II 26:17–18 · Bamidbar 17:5', he: 'דברי הימים ב׳ כ״ו, י״ז–י״ח · במדבר י״ז, ה׳' },
+        sourceId: 'heichal',
+        glide: [
+          { t: 0, pos: [-75.5, 6.2, 7.2], target: [-82.5, 2.6, 0], fov: 58 },
+          { t: 10, pos: [-76, 4.8, 5.2], target: [-81.5, 2.7, 0], fov: 56 },
+        ],
+      },
+      {
+        id: 'uziyahu_forehead_sign',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: 'Tzara’as on the King’s Forehead', he: '״והצרעת זרחה במצחו״' },
+        narration: {
+          en: 'Uziyahu becomes angry at the Kohanim, with the incense pan still in his hand. At that moment, in the House of Hashem beside the golden altar of the Ketores, tzara’as breaks out on his forehead. Azaryahu and all the Kohanim turn to him and see it.',
+          he: '״ויזעף עוזיהו, ובידו מקטרת להקטיר״. בעודו כועס על הכהנים, בבית ה׳ אצל מזבח הקטורת, ״והצרעת זרחה במצחו״. עזריהו וכל הכהנים פונים אליו, ״והנה הוא מצורע במצחו״.',
+        },
+        citation: { en: 'Divrei HaYamim II 26:19–20 · Rashi, Melachim II 15:5', he: 'דברי הימים ב׳ כ״ו, י״ט–כ׳ · רש״י, מלכים ב׳ ט״ו, ה׳' },
+        sourceId: 'mizbeach_hazahav',
+        glide: [
+          { t: 0, pos: [-101, 6.6, -1.2], target: [-88, 2.6, 0], fov: 54 },
+          { t: 10, pos: [-89, 4.4, -2.6], target: [-84, 3.1, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'uziyahu_hasty_exit',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'The King Hurries Out', he: '״וגם הוא נדחף לצאת״' },
+        narration: {
+          en: 'The Kohanim hurry the king out of the Mikdash, and he himself rushes to leave, because Hashem has struck him. He remains a metzora until the day of his death and lives in a separate house, while his son Yosam leads the people. Even a king must respect the boundary of the Kehunah.',
+          he: 'הכהנים ממהרים להוציא את המלך מן המקדש, ״וגם הוא נדחף לצאת כי ניגעו ה׳״. עד יום מותו הוא מצורע ויושב ״בית החופשית״, ויותם בנו שופט את העם. גם מלך חייב לכבד את גבולות הכהונה.',
+        },
+        citation: { en: 'Divrei HaYamim II 26:20–21 · Melachim II 15:5', he: 'דברי הימים ב׳ כ״ו, כ׳–כ״א · מלכים ב׳ ט״ו, ה׳' },
+        sourceId: 'rishon_sanctuary_yatzia',
+        glide: [
+          { t: 0, pos: [-27, 7.2, -13], target: [-36, 2.6, 0], fov: 54 },
+          { t: 10, pos: [-30.5, 6, -12], target: [-27.5, 2.6, 0], fov: 54 },
+        ],
+      },
+    ],
+  },
+
   yeshayahu_heichal_vision: {
     id: 'yeshayahu_heichal_vision',
     title: { en: 'Yeshayahu’s Vision in the Heichal', he: 'חזון ישעיהו הנביא בהיכל' },
@@ -1134,6 +1378,88 @@ export const EARLY_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [-51, 8.5, 17], target: [-34, 3.2, 0], fov: 54 },
           { t: 11, pos: [-53, 13.5, 24], target: [-25, 5, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
+  chizkiyahu_great_pesach: {
+    id: 'chizkiyahu_great_pesach',
+    title: { en: 'Chizkiyahu’s Great Pesach & Cleansing the Temple', he: 'טיהור המקדש והפסח הגדול של חזקיהו' },
+    sourceBadge: { en: 'Divrei HaYamim II 29–30 · Sanhedrin 12a', he: 'דברי הימים ב׳ כ״ט–ל׳ · סנהדרין י״ב ע״א' },
+    // Only Kohanim entered the House to purify it, and the Levi’im carried out what they removed (Divrei HaYamim II 29:16).
+    // The trumpets belong to the Kohanim, and the harps, lyres and cymbals to the Levi’im (29:25–26).
+    scenes: [
+      {
+        id: 'chizkiyahu_open_doors',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'The Doors Are Opened Again', he: '״פתח את דלתות בית ה׳ ויחזקם״' },
+        narration: {
+          en: 'King Achaz had shut the doors of the House of Hashem. In the first month of the first year of his reign, his son Chizkiyahu opens them and repairs them. He gathers the Kohanim and the Levi’im and says: “Sanctify yourselves now, and sanctify the House of Hashem.”',
+          he: 'המלך אחז סגר את דלתות בית ה׳. בשנה הראשונה למלכותו, בחודש הראשון, חזקיהו בנו ״פתח את דלתות בית ה׳ ויחזקם״. הוא אוסף את הכהנים ואת הלוויים ואומר: ״עתה התקדשו, וקדשו את בית ה׳״.',
+        },
+        citation: { en: 'Divrei HaYamim II 28:24, 29:3–11', he: 'דברי הימים ב׳ כ״ח, כ״ד; כ״ט, ג׳–י״א' },
+        sourceId: 'heichal_doors',
+        glide: [
+          { t: 0, pos: [-30.5, 6.6, -7.5], target: [-50, 4.6, 0], fov: 54 },
+          { t: 10, pos: [-35.5, 5.2, -4.2], target: [-62, 6.4, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'chizkiyahu_cleanse_house',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Sixteen Days of Cleansing', he: '״וביום שישה עשר לחודש הראשון כילו״' },
+        narration: {
+          en: 'The work takes sixteen days. The Kohanim go into the House to purify it and bring everything impure out to the court, and the Levi’im carry it away to Nachal Kidron. They cleanse the Altar, the Shulchan and all their vessels, and they restore the vessels that Achaz had cast aside. The scene is set beside Yam Shel Shlomo.',
+          he: 'שישה עשר יום נמשכת המלאכה. הכהנים באים אל פנים הבית לטהר ומוציאים את הטומאה לחצר, והלוויים נושאים אותה אל נחל קדרון. הם מטהרים את המזבח, את השולחן ואת כל כליהם, ומתקינים את הכלים שהזניח אחז. המעמד מוצג ליד ים של שלמה.',
+        },
+        citation: { en: 'Divrei HaYamim II 29:12–19', he: 'דברי הימים ב׳ כ״ט, י״ב–י״ט' },
+        sourceId: 'rishon_yam_shel_shlomo',
+        glide: [
+          { t: 0, pos: [-24, 8, 22], target: [-34, 3.4, 36], fov: 56 },
+          { t: 10, pos: [-28.5, 5.8, 24.5], target: [-33.5, 3.1, 35], fov: 52 },
+        ],
+      },
+      {
+        id: 'chizkiyahu_runners_iyar',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'Letters to All Israel', he: '״וילכו הרצים באיגרות״' },
+        narration: {
+          en: 'Not enough Kohanim have sanctified themselves, and the people have not yet gathered. So the king and the assembly decide to keep the Pesach in the second month. The Gemara discusses how Chizkiyahu adjusted the calendar that year. Runners carry his letters from Be’er Sheva to Dan: “Return to Hashem!” Some mock them, but others humble themselves and come to Jerusalem.',
+          he: 'הכהנים לא התקדשו די הצורך והעם עוד לא נאסף, ולכן נועצים המלך והקהל לעשות את הפסח בחודש השני. הגמרא דנה בעיבור השנה של חזקיהו. הרצים יוצאים באיגרות המלך ״מבאר שבע ועד דן״: ״בני ישראל, שובו אל ה׳״. יש הלועגים להם, ויש הנכנעים ובאים לירושלים.',
+        },
+        citation: { en: 'Divrei HaYamim II 30:1–12 · Sanhedrin 12a–b', he: 'דברי הימים ב׳ ל׳, א׳–י״ב · סנהדרין י״ב ע״א–ע״ב' },
+        sourceId: 'rishon_bronze_altar',
+        glide: [
+          { t: 0, pos: [3.5, 6.8, 11.5], target: [15.5, 2.6, 0], fov: 54 },
+          { t: 10, pos: [7, 5.2, 8.2], target: [17, 2.7, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'chizkiyahu_fourteen_days',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Seven Days Become Fourteen', he: '״ותהי שמחה גדולה בירושלים״' },
+        narration: {
+          en: 'For seven days the people keep the festival with great joy. The Levi’im play harps, lyres and cymbals, and the Kohanim sound the trumpets. Then the whole assembly decides to celebrate seven days more. “There was great joy in Jerusalem, for since the days of Shlomo there had been nothing like this in Jerusalem.”',
+          he: 'שבעת ימים חוגג העם בשמחה גדולה. הלוויים מנגנים בנבלים, בכינורות ובמצלתיים, והכהנים תוקעים בחצוצרות. אז נועצים כל הקהל ״לעשות שבעת ימים אחרים״. ״ותהי שמחה גדולה בירושלים, כי מימי שלמה בן דוד מלך ישראל לא כזאת בירושלים״.',
+        },
+        citation: { en: 'Divrei HaYamim II 29:25–26, 30:21–27', he: 'דברי הימים ב׳ כ״ט, כ״ה–כ״ו; ל׳, כ״א–כ״ז' },
+        sourceId: 'rishon_sanctuary_yatzia',
+        glide: [
+          { t: 0, pos: [-25.5, 8, -15], target: [-36, 3, 0], fov: 54 },
+          { t: 11, pos: [-24.5, 13, -22], target: [-39, 4.6, 0], fov: 58 },
         ],
       },
     ],

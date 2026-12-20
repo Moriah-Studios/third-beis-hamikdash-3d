@@ -223,6 +223,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'המלבי״ם מסביר כיצד הכיר דוד את מקום המקדש העתיד. אש ירדה מן השמים והמגפה נעצרה, ודוד נצטווה להקריב בגורן אף שהמשכן והמזבח היו אז בגבעון.',
     }),
   ],
+  shlomo_givon_dream: [
+    commentary(bavli, { en: 'Zevachim 118b · Fifty-seven years of Nov and Givon', he: 'זבחים קי״ח ע״ב · חמישים ושבע שנות נוב וגבעון' }, {
+      en: 'The Gemara calculates that following the destruction of Shiloh, the portable Mishkan stood at Nov and then at Givon for a combined fifty-seven years, during which private bamos were permitted across Israel. At Givon stood the original copper Mizbeach crafted by Betzalel in the wilderness and the Ohel Moed tent, even while the Aron HaBris already rested inside the tent King David had pitched in Jerusalem.',
+      he: 'הגמרא מחשבת שלאחר חורבן שילה עמד המשכן בנוב ולאחר מכן בגבעון במשך חמישים ושבע שנים יחד, ובימיהן היו הבמות מותרות בישראל. בגבעון ניצב מזבח הנחושת המקורי שעשה בצלאל במדבר עם אוהל מועד, אף על פי שארון הברית כבר נח בתוך האוהל שנטה לו דוד המלך בירושלים.',
+    }),
+    commentary({ en: 'Rashi & Radak', he: 'רש״י ורד״ק' }, { en: 'Melachim I 3:5–9 · “A listening heart” (Lev Shomea)', he: 'מלכים א׳ ג׳, ה׳–ט׳ · ״לב שומע״ וענוות ״נער קטון״' }, {
+      en: 'Rashi and Radak highlight young King Shlomo’s remarkable humility when Hashem appeared to him in a dream at Givon and invited him to ask for anything: calling himself “na’ar katan” (“a small lad”), Shlomo did not ask for riches, long life, or triumph over enemies. He requested solely a “lev shomea” — a listening, discerning heart able to distinguish good from evil and judge Hashem’s vast people with justice and fairness.',
+      he: 'רש״י והרד״ק מדגישים את ענוותו המופלאה של שלמה המלך הצעיר כשנגלה אליו ה׳ בחלום בגבעון ונתן לו לשאול כל אשר יחפוץ: שלמה כינה את עצמו ״נער קטון״ ולא ביקש עושר, אריכות ימים או ניצחון על אויבים. הוא שאל דבר אחד בלבד — ״לב שומע״, לב נבון ומקשיב המסוגל להבחין בין טוב לרע ולשפוט את עם ה׳ הרב בצדק וביושר.',
+    }),
+    commentary(midrashRabbah, { en: 'Shir HaShirim Rabbah 1:9 · Asking for wisdom brings all treasure with it', he: 'שיר השירים רבה א׳, ט׳ · המבקש חכמה זוכה לכל האוצרות עמה' }, {
+      en: 'Shir HaShirim Rabbah illustrates why Shlomo’s request so pleased Hashem through a parable of a beloved royal advisor told by his sovereign to ask for any gift. Reasoning that gold and silver soon pass while asking for the king’s own daughter would bring every royal honor and treasure along with her, he asked for the princess; so too Shlomo asked for wisdom alone, knowing that all honor and treasure come with wisdom.',
+      he: 'שיר השירים רבה ממשיל את שמחת הקב״ה בבקשתו של שלמה ליועץ חביב שהמלך אמר לו לשאול כל מתנה שירצה. חשב היועץ בליבו שדברי כסף וזהב כלים ואילו אם יבקש את בת המלך עצמה יבואו עמה כל הכבוד והאוצרות, וכך שאל את בת המלך; אף שלמה ביקש חכמה בלבד, ביודעו שכל הכבוד והאוצרות באים עמה.',
+    }),
+    commentary(rashi, { en: 'Melachim I 3:15 · Standing before the Aron HaBris in Jerusalem', he: 'מלכים א׳ ג׳, ט״ו · עלייה לירושלים לעמוד לפני ארון הברית' }, {
+      en: 'Rashi notes that immediately upon awakening from his dream at Givon, King Shlomo did not linger at the great Bamah but returned directly to Jerusalem to stand before the Aron HaBris, offering Olah and Shelamim thanksgiving sacrifices and making a feast for all his servants. His swift return united newly bestowed royal wisdom with heartfelt devotion to the Sanctuary — preparing the way for the permanent Beis HaMikdash.',
+      he: 'רש״י מציין כי מיד משהקיץ שלמה המלך מחלומו בגבעון, לא התעכב בבמה הגדולה אלא שב בזריזות לירושלים לעמוד לפני ארון ברית ה׳, להעלות עולות ושלמי הודאה ולעשות משתה לכל עבדיו. שיבתו המיידית איחדה את חכמת המלכות שניתנה לו עם דבקות שלמה במקדש — כהקדמה ישירה לבניין בית העולמים.',
+    }),
+  ],
   rishon_shamir_build: [
     commentary(bavli, { en: 'Gittin 68a–b · Sotah 48b · The Shamir', he: 'גיטין ס״ח ע״א–ע״ב · סוטה מ״ח ע״ב · השמיר' }, {
       en: 'To build the First Temple without iron tools, King Shlomo sought the barleycorn-sized Shamir created on the eve of the first Shabbos (Avos 5:6). Sotah 48b records how it was kept wrapped in tufts of wool inside a lead vessel packed with barley bran, silently cleaving massive ashlars along marked lines with zero metal contact.',
@@ -285,6 +303,42 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       },
     ),
   ],
+  zechariah_azarah: [
+    commentary({ en: 'Rashi & Radak', he: 'רש״י ורד״ק' }, { en: 'Divrei HaYamim II 24:17–20 · Fearless rebuke inside the Azarah', he: 'דברי הימים ב׳ כ״ד, י״ז–כ׳ · תוכחת אמת בעזרה בלא מורא' }, {
+      en: 'Rashi and Radak trace the tragic turning point after the passing of the righteous Yehoyada HaKohen: flatterers among the princes of Yehudah swayed King Yoash away from the House of Hashem into straying. Clothed with the spirit of prophecy, Yehoyada’s son Zechariah — standing simultaneously as Kohen, prophet, and judge in the Azarah — spoke truth without fear: “Why do you transgress the commandments of Hashem?”',
+      he: 'רש״י והרד״ק מתארים את המפנה הכואב שאירע לאחר פטירת יהוידע הכהן הצדיק: שרי יהודה באו והשתחוו למלך יואש בחנופה והטו את ליבו מעבודת בית ה׳. אז לבשה רוח נבואה את זכריה בן יהוידע — שעמד בעזרה ככהן, נביא ודיין — והוא ניצב מעל העם והשמיע דברי אמת בלא מורא: ״למה אתם עוברים את מצוות ה׳?״',
+    }),
+    commentary(bavli, { en: 'Gittin 57b · Sanhedrin 96b · Seven severe transgressions on one dark day', he: 'גיטין נ״ז ע״ב · סנהדרין צ״ו ע״ב · שבע עבירות חמורות ביום אחד' }, {
+      en: 'The Gemara records the solemn teaching that seven severe transgressions coincided on that dark day: killing a Kohen, a prophet, and a judge, shedding innocent blood inside the sacred Azarah on a day that was both Shabbos and Yom Kippur, and profaning Hashem’s Name. Chazal preserve this somber reckoning to teach how far ingratitude and silencing honest rebuke can lead.',
+      he: 'הגמרא מוסרת כי שבע עבירות חמורות נצטרפו באותו יום נורא: הרגו כהן, נביא ודיין, שפכו דם נקי בתוך העזרה המקודשת ביום שחל בו גם שבת וגם יום הכיפורים, וחיללו שם שמים. חז״ל שמרו חשבון נוקב זה ללמד עד להיכן עלולות כפיות טובה והשתקת קול התוכחה להוביל.',
+    }),
+    commentary(bavli, { en: 'Gittin 57b · The simmering blood and the call to teshuvah', he: 'גיטין נ״ז ע״ב · הדם התוסס וקריאת התשובה' }, {
+      en: 'The Gemara relates the midrashic account of Zechariah’s blood simmering upon the Azarah stones for more than two centuries until Nebuzaradan arrived at the destruction of the First Temple and beheld it still seething. While illustrating that Hashem never ignores injustice, Chazal note that the blood stilled only when mercy was invoked — teaching that Heaven eagerly awaits sincere teshuvah.',
+      he: 'הגמרא מביאה את המדרש המרטיט על דמו של זכריה שהוסיף לתסוס על אבני העזרה יותר ממאתיים שנה, עד לבוא נבוזראדן בחורבן הבית הראשון שראה אותו רותח במקומו. תוך שהמדרש ממחיש שהקב״ה לעולם אינו מתעלם מעוול, מלמדים חז״ל שהדם נח לבסוף רק כשהוזכרו רחמים — ללמד שהשמים מצפים בכיליון עיניים לתשובה שלמה.',
+    }),
+    commentary(rashi, { en: 'Divrei HaYamim II 24:22 · The stark warning against kefuy tovah (ingratitude)', he: 'דברי הימים ב׳ כ״ד, כ״ב · אזהרה חמורה מפני כפיות טובה' }, {
+      en: 'Rashi underscores the verse’s stark warning against kefuy tovah (ingratitude): “King Yoash did not remember the kindness that Yehoyada his father had done for him.” Yehoyada had rescued Yoash as a helpless infant, sheltered him in the Sanctuary for six years, and crowned him king in the Beis HaMikdash — teaching that forgetting gratitude toward a human benefactor leads swiftly to forgetting Hashem.',
+      he: 'רש״י מדגיש את אזהרת הכתוב הנוקבת מפני כפיות טובה: ״ולא זכר יואש המלך החסד אשר עשה יהוידע אביו עמו״. יהוידע הציל את חיי יואש כתינוק חסר ישע, הסתירו במקדש שש שנים והמליכו בבית המקדש — ללמד ששכחת הכרת הטוב כלפי מיטיב בשר ודם מובילה במהרה לשכחת הקב״ה.',
+    }),
+  ],
+  uziyahu_ketores: [
+    commentary(rashi, { en: 'Divrei HaYamim II 26:16–18 · Spiritual boundaries bind even the greatest monarch', he: 'דברי הימים ב׳ כ״ו, ט״ז–י״ח · גבולות הקודש מחייבים גם את גדול המלכים' }, {
+      en: 'Rashi explains how King Uziyahu — who had reigned righteously, fortified Jerusalem, and won sweeping victories through Hashem’s help — allowed military success to lift his heart (“u’kechezkaso gavah libo”). Crossing into the Heichal to perform the priestly Ketores service proved for all generations that sacred Torah boundaries bind even the greatest monarch.',
+      he: 'רש״י מבאר כיצד עוזיהו המלך — שמלך ביושר, ביצר את ירושלים וזכה לניצחונות רבים בעזרת ה׳ — נתן להצלחתו הצבאית להגביה את ליבו (״וכחזקתו גבה ליבו״). ניסיונו להיכנס להיכל ולעסוק בעבודת הקטורת של הכהנים הוכיח לדורות שגבולות הקודש שבתורה מחייבים גם את גדול המלכים.',
+    }),
+    commentary(radak, { en: 'Divrei HaYamim II 26:17–18 · Azaryahu and eighty brave Kohanim', he: 'דברי הימים ב׳ כ״ו, י״ז–י״ח · עזריהו ושמונים כהנים בני חיל' }, {
+      en: 'Radak highlights the quiet courage of Azaryahu HaKohen Gadol and eighty brave Kohanim (b’nei chayil) who stood respectfully yet unyieldingly before the king inside the Sanctuary: “Lo lecha Uziyahu l’haktir laHashem” (“It is not for you, Uziyahu, to burn incense to Hashem, only for the consecrated sons of Aharon”). Unarmed, they defended the sanctity of Kehunah without wavering.',
+      he: 'הרד״ק מדגיש את עוז רוחם של עזריהו הכהן הגדול ושמונים כהנים בני חיל שניצבו בכבוד אך ללא פשרה בפני המלך בתוך ההיכל: ״לא לך עוזיהו להקטיר לה׳, כי לכהנים בני אהרן המקודשים להקטיר״. בלא כלי נשק הגנו בגאון על קדושת הכהונה מבלי לסגת.',
+    }),
+    commentary(rashi, { en: 'Melachim II 15:5 · Rosh Hashanah 19b · Tzara’as, the great earthquake, and Yeshayahu’s call', he: 'מלכים ב׳ ט״ו, ה׳ · ראש השנה י״ט ע״ב · הצרעת, הרעש הגדול ונבואת ישעיהו' }, {
+      en: 'Rashi connects the sudden appearance of tzara’as upon Uziyahu’s forehead right inside the Heichal with the great earthquake remembered by Amos (1:1) and Zechariah (14:5), when the Sanctuary shuddered and the stricken king rushed outward. Following Chazal (Rosh Hashanah 19b), Rashi explains that this very day — when the king was reckoned as dead — inaugurated Yeshayahu’s prophecy in Yeshayahu 6.',
+      he: 'רש״י מקשר בין הופעתה הפתאומית של הצרעת במצחו של עוזיהו בתוך ההיכל ובין הרעש הגדול הנזכר בעמוס (א׳, א׳) ובזכריה (י״ד, ה׳), עת רעד המקדש והמלך המצורע נחפז לצאת החוצה. על פי חז״ל (ראש השנה י״ט ע״ב) מבאר רש״י כי באותו יום ממש — שבו נחשב המלך כמת — נפתחה נבואת ישעיהו בישעיהו פרק ו׳.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Klei HaMikdash 4:1–2 · Separating Keser Malchus and Keser Kehunah', he: 'משנה תורה, הלכות כלי המקדש ד׳, א׳–ב׳ · ההפרדה בין כתר מלכות לכתר כהונה' }, {
+      en: 'Rambam rules that only the consecrated descendants of Aharon may perform the Sanctuary Avodah, and any non-Kohen — even a righteous monarch of David’s line — is strictly barred from encroaching on their service. Maintaining the sharp separation between the royal crown (Keser Malchus) and the priestly crown (Keser Kehunah) safeguards Israel’s divinely ordained balance of sacred leadership.',
+      he: 'הרמב״ם פוסק כי רק בני אהרן המקודשים רשאים לעבוד את עבודת המקדש, וכל זר — אפילו מלך צדיק מבית דוד — מוזהר שלא להתקרב לעבודתם. ההפרדה הברורה בין כתר מלכות לכתר כהונה מגינה על האיזון המקודש שקבעה התורה בהנהגת עם ישראל.',
+    }),
+  ],
   yeshayahu_heichal_vision: [
     commentary(rashi, { en: 'Yeshayahu 6:1 · In the year King Uziyahu was stricken', he: 'ישעיהו ו׳, א׳ · בשנת מות המלך עוזיהו' }, {
       en: 'Rashi explains that “in the year King Uziyahu died” refers to the day Uziyahu was struck with tzara’as upon attempting to offer Ketores inside the Heichal — for a metzora is reckoned as one who has died (Nedarim 64b; Divrei HaYamim II 26:16–21). On that very day the great earthquake shook the Sanctuary, and Yeshayahu beheld his inaugural prophetic vision of Hashem’s sovereign glory filling the House.',
@@ -301,6 +355,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(rashi, { en: 'Yeshayahu 6:6–8 · Purified by the Altar ember and “Hineni, shlacheni!”', he: 'ישעיהו ו׳, ו׳–ח׳ · טיהור השפתיים ברצפת המזבח ו״הנני שלחני״' }, {
       en: 'Rashi notes that because Yeshayahu had spoken harshly of Israel by saying “I dwell among a people of impure lips,” a glowing ember lifted with tongs from the golden Altar touched his mouth to cleanse his speech and remove his fault. Purified and uplifted, Yeshayahu answered Hashem’s call without a moment’s hesitation — “Hineni, shlacheni!” (“Here I am, send me!”) — accepting his prophetic mission with wholehearted readiness.',
       he: 'רש״י מציין כי מפני שאמר ישעיהו ״בתוך עם טמא שפתיים אנוכי יושב״ ודיבר קשות על ישראל, ניטלה רצפה לוהטת במלקחיים מעל מזבח הזהב ונגעה בפיו כדי לטהר את שפתיו ולהסיר את עוונו. מיד משנטהר השיב ישעיהו לקריאת ה׳ בלא היסוס — ״הנני שלחני!״ — וקיבל עליו את שליחות הנבואה בלב שלם ובנפש חפצה.',
+    }),
+  ],
+  chizkiyahu_great_pesach: [
+    commentary(rashi, { en: 'Divrei HaYamim II 29:3–5 · Opening the Temple doors on day one', he: 'דברי הימים ב׳ כ״ט, ג׳–ה׳ · פתיחת דלתות בית ה׳ כבר ביום הראשון' }, {
+      en: 'Rashi stresses the extraordinary immediacy of King Chizkiyahu’s spiritual renewal: on the very first day of his first Nissan, he opened and repaired the Temple doors that his father Achaz had sealed shut. Gathering the Kohanim and Levi’im in the Eastern Square without a single day’s delay, he demonstrated that returning to Hashem begins with decisive, immediate action.',
+      he: 'רש״י מדגיש את הזריזות יוצאת הדופן שבה פתח חזקיהו המלך את תיקון המקדש: כבר ביום הראשון לניסן הראשון למלכותו פתח וחיזק את דלתות בית ה׳ שסגר אביו אחז. באספו את הכהנים והלויים אל רחוב המזרח בלא דיחוי של יום אחד, הראה כי תשובה אל ה׳ מתחילה במעשה מיידי ונחוש.',
+    }),
+    commentary(radak, { en: 'Divrei HaYamim II 29:15–19 · Sixteen days of methodical, joyful purification', he: 'דברי הימים ב׳ כ״ט, ט״ו–י״ט · שישה עשר ימי טיהור מסודרים ושמחים' }, {
+      en: 'Radak traces the sixteen days of methodical, joyful purification undertaken by the Kohanim and Levi’im: beginning on the first of Nissan, they spent eight days cleansing the outer court up to the Ulam porch and eight further days purifying the Heichal interior, the bronze Mizbeach, the golden Shulchan, and all the sacred vessels. By the sixteenth of Nissan, every vessel stood restored to active service.',
+      he: 'הרד״ק מתאר את שישה עשר ימי הטיהור המסודרים והשמחים שביצעו הכהנים והלויים: מראש חודש ניסן הקדישו שמונה ימים לטיהור החצר החיצונה עד אולם ה׳ ושמונה ימים נוספים לטיהור פנים ההיכל, מזבח העולה, השולחן וכל כלי הקודש. בשישה עשר בניסן שבו כל הכלים המקודשים לעבודתם במלוא הדרם.',
+    }),
+    commentary(bavli, { en: 'Sanhedrin 12a–b · Pesachim 56a · Intercalating Nissan to unite all Israel', he: 'סנהדרין י״ב ע״א–ע״ב · פסחים נ״ו ע״א · עיבור ניסן לאיחוד כל ישראל בפסח' }, {
+      en: 'Why was Chizkiyahu’s great Pesach kept in the second month? Chazal explain in Sanhedrin 12a–b and Pesachim 56a that Chizkiyahu intercalated Nissan into a second Adar so that impure Kohanim and distant northern tribes would have time to purify themselves and reach Jerusalem together. While noting that declaring an intercalation after Nissan began was irregular, the Sages honor Chizkiyahu’s devotion to uniting the entire nation before Hashem.',
+      he: 'מדוע נחוג פסח חזקיהו הגדול בחודש השני? חז״ל מבארים בסנהדרין י״ב ע״א–ע״ב ובפסחים נ״ו ע״א שחזקיהו עיבר את ניסן ועשה אותו אדר שני כדי לאפשר לכהנים הטמאים ולשבטי הצפון הרחוקים להיטהר ולעלות לירושלים יחדיו. אף שהגמרא מציינת שעיבור ניסן לאחר שנכנס החודש לא היה כשורה, מוקירים חכמים את מסירותו לאיחוד האומה כולה לפני ה׳.',
+    }),
+    commentary(rashi, { en: 'Divrei HaYamim II 30:18–26 · “May the good Hashem grant atonement”', he: 'דברי הימים ב׳ ל׳, י״ח–כ״ו · ״ה׳ הטוב יכפר בעד״ וארבעה עשר ימי שמחה' }, {
+      en: 'Rashi highlights Chizkiyahu’s tender plea when many northern pilgrims from Ephraim, Menasheh, Yissachar, and Zevulun arrived eager to celebrate yet still lacking full ritual purity: “Hashem ha’tov yechaper b’ad — May the good Hashem grant atonement for every heart set to seek Him!” Hashem answered his prayer at once, inaugurating fourteen days of unprecedented joy in Jerusalem unmatched since the days of King Shlomo.',
+      he: 'רש״י מאיר את תפילתו הרחומה של חזקיהו כאשר עולי רגל רבים מאפרים, ממנשה, מיששכר ומזבולון הגיעו לירושלים בלב נרגש אף שטרם השלימו את טהרתם כדין: ״ה׳ הטוב יכפר בעד כל לבבו הכין לדרוש את ה׳!״ תפילתו נענתה מיד, והקהל כולו חגג ארבעה עשר ימי שמחה חסרי תקדים בירושלים מאז ימי שלמה המלך.',
     }),
   ],
   chizkiyahu_sancheriv: [
