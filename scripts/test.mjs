@@ -3300,7 +3300,7 @@ async function checkPass35(vite) {
   assert.ok(!citySrc.includes("combined.name = 'herodian-stone';"), 'jerusalemCity.ts must split monolithic herodian-stone into 3 zones');
   assert.ok(citySrc.includes('min(gl_FragColor.rgb, fogColor * 0.10), tbNight * tbDistMask * 0.96')
     && citySrc.includes('min(gl_FragColor.rgb, fogColor * 0.10), tbPostMask * 0.96')
-    && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.65, 1.15, vTowerMix)'),
+    && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.82, 1.15, vTowerMix)'),
     'jerusalemCity.ts must clamp both aerial roofs & walls to fogColor * 0.10 at night and emit warm amber window dots');
   console.log('  PASS  jerusalemCity.ts 3-zone stone, fogColor * 0.10 wall/roof clamp & amber window dots');
 
@@ -3312,8 +3312,8 @@ async function checkPass35(vite) {
     && hudSrc.includes('this.liveRowResizeObserver?.disconnect();'),
     'hud.ts must observe liveRow height and publish --hud-live-row-h with cleanup in dispose()');
   const cssSrc = read('src/styles/main.css');
-  assert.ok(cssSrc.includes('.hud:is(.has-live, .has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 30px) + 6px); }')
-    && cssSrc.includes('.hud.has-live:is(.has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 66px) + 6px); }')
+  assert.ok(cssSrc.includes('.hud:is(.has-live, .has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 30px) + 10px); }')
+    && cssSrc.includes('.hud.has-live:is(.has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 66px) + 10px); }')
     && cssSrc.includes('--hud-live-row-h'),
     'main.css must push .hud-help & .hud-stage below live/promo/night row via --hud-live-row-h');
   console.log('  PASS  hud.ts liveRowResizeObserver & main.css --hud-live-row-h overlap guards');
@@ -4497,7 +4497,7 @@ async function checkPass44(_vite) {
     && sceneSrc.includes('const rings = 96;'),
     'scene.ts must use 192x96 polar terrain grid'
   );
-  for (const name of ['sky', 'ground', 'jerusalem-city', 'modern-day-jerusalem', 'existing-chuldah-sconces', 'existing-herodian-walls', 'distant-figures-batch', 'olives-near', 'olives-far', 'cypress-near', 'cypress-far', 'outcrops']) {
+  for (const name of ['sky', 'ground', 'jerusalem-city', 'modern-day-jerusalem', 'existing-chuldah-sconces', 'distant-figures-batch', 'olives-near', 'olives-far', 'cypress-near', 'cypress-far', 'outcrops']) {
     assert.ok(sceneSrc.includes(`'${name}'`), `scene.ts NON_CONTACT_NAMES must include '${name}'`);
   }
   for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
@@ -6181,6 +6181,126 @@ async function checkPass57(vite) {
   console.log('  PASS  changelog.ts clean across all releases (0 Pass #/סבב, 0 dev tokens, 0 בנקיון, symmetric EN/HE, 0 Latin in HE)');
 }
 
+async function checkPass58(vite) {
+  console.log('\nPass #58 Ezekiel River Winding/Clearance & Foam, SE Retaining Wall Footing/AO, Golden Hour, Altar Night Glow, Residential Windows, Tile/Stage Eviction & Shortcuts Grid');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeArchitecture.ts: upward +Y waterGeometry winding, 0.24 river clearance, plunge-pool foam disc, buildAltarNightGlow (zero PointLights)
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('index.push(p - 1, p - around - 2, p, p, p - around - 2, p - around - 1);')
+      && archSrc.includes('lerp(-0.45, 0.24, sink(x, z))')
+      && archSrc.includes('pIdx.push(0, next, v);')
+      && archSrc.includes('lay(poolGeo, rapid);')
+      && archSrc.includes('function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } {')
+      && archSrc.includes("deckMesh.name = 'mizbeach-night-fire-glow';")
+      && archSrc.includes("rampMesh.name = 'kevesh-night-fire-glow';")
+      && archSrc.includes('altarNightGlow.update(day);'),
+    'templeArchitecture.ts missing Pass #58 water winding, 0.24 clearance, plunge-pool foam disc, or buildAltarNightGlow',
+  );
+  const glowStart = archSrc.indexOf('function buildAltarNightGlow(');
+  const glowEnd = archSrc.indexOf('function buildLight(', glowStart);
+  assert.ok(
+    glowStart >= 0 && glowEnd > glowStart && !archSrc.slice(glowStart, glowEnd).includes('PointLight'),
+    'buildAltarNightGlow must add zero PointLights',
+  );
+  console.log('  PASS  templeArchitecture.ts water winding, 0.24 clearance, plunge-pool foam disc & buildAltarNightGlow (0 PointLights)');
+
+  // 2. existingPlatform.ts: edge-to-edge SE retaining wall skirts (zero ±0.1 overlap), battered footing socle & terrain-contact vertex AO
+  const platSrc = read('src/builders/existingPlatform.ts');
+  assert.ok(
+    platSrc.includes('addSegmentBox(stoneParts, seIn, se, 0, eastSkirtLen, FOOTING_Y, ESPLANADE_Y - 1.2, 0, WALL_THICK);')
+      && platSrc.includes('addSegmentBox(stoneParts, sw, swIn, 0, westSkirtLen, FOOTING_Y, ESPLANADE_Y - 1.2, 0, WALL_THICK);')
+      && !platSrc.includes('addSegmentBox(stoneParts, seIn, se, -0.1, pointDist(seIn, se) + 0.1')
+      && !platSrc.includes('addSegmentBox(stoneParts, sw, swIn, -0.1, pointDist(sw, swIn) + 0.1')
+      && platSrc.includes('const addTerrainFooting = (')
+      && platSrc.includes('addTerrainFooting(seIn, se, 0, eastSkirtLen + 0.55, -0.55, 0.02, 8);')
+      && platSrc.includes('const ty = terrainHeightAt(x + nrm.getX(i) * 0.6, z + nrm.getZ(i) * 0.6);')
+      && platSrc.includes('k = Math.min(k, 0.56 + 0.44 * ts);'),
+    'existingPlatform.ts missing Pass #58 edge-to-edge SE skirts, battered footing socle, or terrain-contact vertex AO',
+  );
+  console.log('  PASS  existingPlatform.ts edge-to-edge SE skirts, battered footing socle & terrain-contact vertex AO');
+
+  // 3. jerusalemCity.ts & tslShaders.ts: matching night window thresholds (0.83, 70.0, 1.8, 0.82)
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    citySrc.includes('step(mix(0.83, 0.80, vTowerMix), tbWinHash)')
+      && citySrc.includes('smoothstep(70.0, 200.0, vWallDist)')
+      && citySrc.includes('smoothstep(1.8, 5.5, vWallUv.y)')
+      && citySrc.includes('mix(0.82, 1.15, vTowerMix)'),
+    'jerusalemCity.ts missing Pass #58 night window thresholds (0.83, 70.0, 1.8, 0.82)',
+  );
+  assert.ok(
+    tslSrc.includes('step(mix(float(0.83), float(0.80), tower), winHash)')
+      && tslSrc.includes('smoothstep(70.0, 200.0, wallDist)')
+      && tslSrc.includes('smoothstep(1.8, 5.5, coords.y)')
+      && tslSrc.includes('mix(float(0.82), float(1.15), tower)'),
+    'tslShaders.ts missing matching Pass #58 night window thresholds (0.83, 70.0, 1.8, 0.82)',
+  );
+  console.log('  PASS  jerusalemCity.ts & tslShaders.ts night window thresholds matched (0.83, 70.0, 1.8, 0.82)');
+
+  // 4. scene.ts: GOLDEN_HOUR keyframe at 17.4 & 'existing-herodian-walls' removed from NON_CONTACT_NAMES
+  const sceneSrc = read('src/engine/scene.ts');
+  const nonContactBlock = sceneSrc.match(/const NON_CONTACT_NAMES: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/);
+  assert.ok(nonContactBlock, 'Could not locate NON_CONTACT_NAMES in scene.ts');
+  assert.ok(
+    sceneSrc.includes('const GOLDEN_HOUR: Preset = {')
+      && sceneSrc.includes("[17.4, 'golden_hour']")
+      && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, golden_hour: GOLDEN_HOUR, deep_night: DEEP_NIGHT };')
+      && !nonContactBlock[1].includes("'existing-herodian-walls'"),
+    'scene.ts missing GOLDEN_HOUR at 17.4 or still excludes existing-herodian-walls in NON_CONTACT_NAMES',
+  );
+  console.log("  PASS  scene.ts GOLDEN_HOUR keyframe at 17.4 & 'existing-herodian-walls' removed from NON_CONTACT_NAMES");
+
+  // 5. main.ts: isNight excludes || engine.timeOfDay === 'twilight' & calls materials.evictUnusedTiles(engine.scene)
+  const mainSrc = read('src/main.ts');
+  const isNightMatch = mainSrc.match(/get isNight\(\)\s*\{([\s\S]*?)\}/);
+  assert.ok(isNightMatch, 'Could not locate get isNight() in src/main.ts');
+  assert.ok(
+    !isNightMatch[1].includes("engine.timeOfDay === 'twilight'")
+      && mainSrc.includes('return film.solarHour < 5.5 || film.solarHour >= (sunset ?? 19);')
+      && mainSrc.includes('if (era === \'bayis_shlishi\' && prevEra !== \'bayis_shlishi\') {')
+      && mainSrc.includes('materials.evictUnusedTiles(engine.scene);'),
+    'main.ts must drop twilight from isNight and call materials.evictUnusedTiles(engine.scene) on return to bayis_shlishi',
+  );
+  console.log('  PASS  main.ts isNight excludes twilight & calls materials.evictUnusedTiles(engine.scene)');
+
+  // 6. harHabayisLife.ts & textures.ts: evictInactiveStages & evictUnusedTiles reference-safe eviction
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  const texSrc = read('src/materials/textures.ts');
+  assert.ok(
+    lifeSrc.includes('const MAX_SAME_ERA_STAGES = 4;')
+      && lifeSrc.includes('const evictInactiveStages = (activeKey: string): void => {')
+      && lifeSrc.includes('evictInactiveStages(nextStage.key);')
+      && lifeSrc.includes('if (k === activeKey || s === stage) continue;')
+      && lifeSrc.includes('stages.clear();'),
+    'harHabayisLife.ts missing reference-safe evictInactiveStages()',
+  );
+  assert.ok(
+    texSrc.includes('evictUnusedTiles(activeRoot: THREE.Object3D): number;')
+      && texSrc.includes('evictUnusedTiles(activeRoot: THREE.Object3D): number {')
+      && texSrc.includes('const protectedTextures = new Set<THREE.Texture>();')
+      && texSrc.includes('if (liveMats.has(m)) continue;')
+      && texSrc.includes('if (tex && !protectedTextures.has(tex)) owned.add(tex);')
+      && texSrc.includes('export function evictUnusedTiledMaterials('),
+    'textures.ts missing reference-safe evictUnusedTiles()',
+  );
+  console.log('  PASS  harHabayisLife.ts evictInactiveStages() & textures.ts reference-safe evictUnusedTiles()');
+
+  // 7. main.css: .sc-group dl 2-column grid + .sc-row { display: contents; } & 10px night-pill breathing room
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    /\.sc-group dl\s*\{[\s\S]{0,220}grid-template-columns:\s*minmax\(0,\s*max-content\)\s*minmax\(0,\s*1fr\);/.test(cssSrc)
+      && cssSrc.includes('.sc-row { display: contents; }')
+      && cssSrc.includes('.hud:is(.has-live, .has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 30px) + 10px); }')
+      && cssSrc.includes('.hud.has-live:is(.has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 66px) + 10px); }'),
+    'main.css missing Pass #58 .sc-group dl 2-column grid, .sc-row display: contents, or 10px night-pill breathing room',
+  );
+  console.log('  PASS  main.css .sc-group dl 2-column grid, .sc-row display: contents & 10px night-pill spacing');
+  void vite;
+}
+
 async function checkPass21(vite) {
   console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
@@ -6590,7 +6710,7 @@ async function checkPass24(vite) {
   // 1. DEEP_NIGHT keyframe, terrain ring budget, preserved PRESETS.twilight & Safari LRU cap
   assert.ok(sceneSrc.includes('const DEEP_NIGHT: Preset = {')
     && sceneSrc.includes("[19.75, 'deep_night'], [24, 'deep_night']")
-    && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, deep_night: DEEP_NIGHT };'),
+    && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, golden_hour: GOLDEN_HOUR, deep_night: DEEP_NIGHT };'),
     'scene.ts must define DEEP_NIGHT solar keyframe while preserving canonical PRESETS.twilight');
   assert.ok(sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;')
     && sceneSrc.includes('const around = 192;')
@@ -7338,6 +7458,7 @@ async function main() {
     await checkPass55(vite);
     await checkPass56(vite);
     await checkPass57(vite);
+    await checkPass58(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

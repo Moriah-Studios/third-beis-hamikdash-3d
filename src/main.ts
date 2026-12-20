@@ -2020,6 +2020,10 @@ async function boot(): Promise<Temple> {
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
       scaleRef?.setEra(era);
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
+      // Free orphaned tiled material clones & cloned texture wrappers after alternate eras are flushed.
+      if (era === 'bayis_shlishi' && prevEra !== 'bayis_shlishi') {
+        materials.evictUnusedTiles(engine.scene);
+      }
     }
     if (sequence && changed) {
       startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true);
@@ -4054,7 +4058,7 @@ async function boot(): Promise<Temple> {
       },
       get isNight() {
         const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
-        return film.solarHour < 5.5 || film.solarHour >= (sunset ?? 19) || engine.timeOfDay === 'twilight';
+        return film.solarHour < 5.5 || film.solarHour >= (sunset ?? 19);
       },
     },
     loadEvents() {

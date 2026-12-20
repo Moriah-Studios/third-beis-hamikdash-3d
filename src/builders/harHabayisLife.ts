@@ -3340,14 +3340,40 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const stageKey = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): string =>
     `${id}:${dark}:${holy}:${(id === 'bayis_shlishi' && nashim) || (id === 'bayis_sheni' && gazisInNorth)}:${hiddenStations.size ? [...hiddenStations].sort().join(',') : ''}`;
   const stages = new Map<string, Stage>();
-  const getStage = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): Stage => {
+  const getStage = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): { key: string; stage: Stage } => {
     const key = stageKey(id, dark, holy, nashim);
     let built = stages.get(key);
-    if (!built) {
+    if (built) {
+      // Refresh LRU recency.
+      stages.delete(key);
+      stages.set(key, built);
+    } else {
       built = makeStage(id, dark, holy, nashim, gazisInNorth, m, hiddenStations);
       stages.set(key, built);
     }
-    return built;
+    return { key, stage: built };
+  };
+  const MAX_SAME_ERA_STAGES = 4;
+  const evictInactiveStages = (activeKey: string): void => {
+    for (const [k, s] of stages) {
+      if (k === activeKey || s === stage) continue;
+      if (s.era !== era) {
+        s.dispose();
+        stages.delete(k);
+      }
+    }
+    while (stages.size > MAX_SAME_ERA_STAGES) {
+      let oldest: string | null = null;
+      for (const [k, s] of stages) {
+        if (k !== activeKey && s !== stage) {
+          oldest = k;
+          break;
+        }
+      }
+      if (!oldest) break;
+      stages.get(oldest)!.dispose();
+      stages.delete(oldest);
+    }
   };
 
   let era: TempleEraId = 'bayis_shlishi';
@@ -3359,7 +3385,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let nearPx = 24;
   let time = 0;
   let disposed = false;
-  let stage = getStage(era, night, holyDay, ezrasNashim);
+  let stage = getStage(era, night, holyDay, ezrasNashim).stage;
 
   const NEAR_PX_BY_QUALITY: Record<QualityPreset, number> = {
     low: 30,
@@ -3980,7 +4006,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       currentModern = wantModern;
       syncFigureGeometries(currentModern, currentHi);
     }
-    stage = getStage(era, night, holyDay, ezrasNashim);
+    const nextStage = getStage(era, night, holyDay, ezrasNashim);
+    stage = nextStage.stage;
     ensureCapacity(stage);
     movingProps.length = 0;
     for (const [name, mesh] of layers) {
@@ -4024,6 +4051,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       for (const p of stage.people) if (p.station === target.id) target.people.push(p);
       target.mesh.visible = target.people.length > 0 || !!stage.targets.get(target.id)?.length;
     }
+    // Evict stale non-active-era stages (and cap same-era variants) AFTER furniture/targets swap.
+    evictInactiveStages(nextStage.key);
     if (!night) captain.x = captain.z = 1e6;
     if (group.visible) draw(time);
   };
@@ -4427,6 +4456,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       for (const { mesh } of targets) mesh.dispose();
       for (const g of nothing) g.dispose();
       for (const one of stages.values()) one.dispose();
+      stages.clear();
       farClothBatch.dispose();
       farMatteBatch.dispose();
       for (const material of [...Object.values(own), farClothMat, unseen]) material.dispose();

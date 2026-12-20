@@ -130,6 +130,12 @@ export interface MaterialLibrary {
   setQuality(quality: MaterialQuality): void;
   /** Directly set color/normal and ORM anisotropy across all initialized materials. */
   setAnisotropy(colorAnisotropy: number, ormAnisotropy?: number): void;
+  /**
+   * Dispose cached `tiled()` clones no longer referenced by any material in
+   * `activeRoot` (never touches base library materials or live texture instances).
+   * Returns the number of evicted tiled clones.
+   */
+  evictUnusedTiles(activeRoot: THREE.Object3D): number;
   dispose(): void;
 }
 
@@ -1849,6 +1855,43 @@ export function createMaterialLibrary(
       const { color, orm } = anisotropyFor(next, maxAnisotropy);
       library.setAnisotropy(color, orm);
     },
+    evictUnusedTiles(activeRoot: THREE.Object3D): number {
+      if (tiles.size === 0) return 0;
+      const liveMats = new Set<THREE.Material>();
+      activeRoot.traverse((obj) => {
+        const mat = (obj as { material?: THREE.Material | THREE.Material[] }).material;
+        if (!mat) return;
+        if (Array.isArray(mat)) {
+          for (const m of mat) liveMats.add(m);
+        } else {
+          liveMats.add(mat);
+        }
+      });
+      // Protect every Texture wrapper still referenced by base materials or live scene objects.
+      const protectedTextures = new Set<THREE.Texture>();
+      const collectTextures = (mat: THREE.Material): void => {
+        for (const slot of Object.keys(mapSlots)) {
+          const tex = Object.getOwnPropertyDescriptor(mat, slot)?.value as THREE.Texture | null | undefined;
+          if (tex) protectedTextures.add(tex);
+        }
+      };
+      for (const m of base.values()) collectTextures(m);
+      for (const m of liveMats) collectTextures(m);
+      let evicted = 0;
+      for (const [key, m] of tiles) {
+        if (liveMats.has(m)) continue;
+        const owned = new Set<THREE.Texture>();
+        for (const slot of Object.keys(mapSlots)) {
+          const tex = Object.getOwnPropertyDescriptor(m, slot)?.value as THREE.Texture | null | undefined;
+          if (tex && !protectedTextures.has(tex)) owned.add(tex);
+        }
+        for (const tex of owned) tex.dispose();
+        m.dispose();
+        tiles.delete(key);
+        evicted++;
+      }
+      return evicted;
+    },
     dispose() {
       for (const m of tiles.values()) disposeMaterial(m);
       for (const m of base.values()) disposeMaterial(m);
@@ -1860,4 +1903,12 @@ export function createMaterialLibrary(
     Object.defineProperty(library, name, { enumerable: true, get: () => get(name) });
   }
   return library as unknown as MaterialLibrary;
+}
+
+/** Dispose cached `tiled()` clones unused by `activeRoot` (safe helper for era teardown). */
+export function evictUnusedTiledMaterials(
+  library: MaterialLibrary,
+  activeRoot: THREE.Object3D,
+): number {
+  return library.evictUnusedTiles(activeRoot);
 }
