@@ -626,7 +626,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: [DG[0] + 5, DG[1] + 50],
         autoWalkVia: [[DG[0] + 5, DG[1] + 50]],
         interactRadius: 12,
-        storyCamera: { pos: [DG[0] + 5, -86.26, DG[1] + 68], target: [DG[0] + 5, -87.46, DG[1] + 50], fov: 58 },
+        // Grounded Bayis Sheni Ophel terrain: station y ≈ -91.09, spawn y ≈ -93.26.
+        storyCamera: { pos: [DG[0] + 5, -87.0, DG[1] + 68], target: [DG[0] + 5, -89.4, DG[1] + 50], fov: 58 },
       },
       {
         spawnAmos: [DG[0] + 5, DG[1] + 50],
@@ -884,11 +885,13 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   // Default: bayis_sheni
   const steps: StepWorldLayout[] = [
     {
-      spawnAmos: [DG[0] + 13, DG[1] + 48],
-      stationAmos: [DG[0] + 8, DG[1] + 40],
-      autoWalkVia: [[DG[0] + 8, DG[1] + 40]],
+      // Centered on the open Ophel plaza between the western (u = -10) and eastern (u = +18) mikva'os,
+      // well clear of the Southern Steps foot (d = 39.9) and framed so the Kohen's flask clears .pt-compass.
+      spawnAmos: [DG[0] + 4, DG[1] + 54],
+      stationAmos: [DG[0] + 4, DG[1] + 46],
+      autoWalkVia: [[DG[0] + 4, DG[1] + 46]],
       interactRadius: 12,
-      storyCamera: { pos: [DG[0] + 10, -84.12, DG[1] + 56], target: [DG[0] + 8, -86.17, DG[1] + 40], fov: 58 },
+      storyCamera: { pos: [DG[0] + 4, -83.5, DG[1] + 64], target: [DG[0] + 4, -86.5, DG[1] + 46], fov: 58 },
     },
     {
       spawnAmos: [8, 42],

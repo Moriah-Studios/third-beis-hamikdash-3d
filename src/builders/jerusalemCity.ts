@@ -1578,6 +1578,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
   const wallUv = new Float32Array(wallVertCount * 2);
   const wallColor = new Float32Array(wallVertCount * 3);
   const wallTowerMix = new Float32Array(wallVertCount);
+  const wallTopAttr = new Float32Array(wallVertCount);
   const wallIdx = new Uint32Array(totalWallQuads * 6);
 
   let off = 28;
@@ -1628,9 +1629,17 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       off += n * 4 + triCount * 3;
       continue;
     }
-    // Re-seat pre-baked southern buildings onto the refined 1-to-1 Tyropoeon profile.
+    // Re-seat pre-baked southern buildings onto the refined 1-to-1 Tyropoeon profile,
+    // using vertex-level minimum downhill delta for botY so steep-slope corners never expose gaps.
     const seatDy = terrainSouthDeltaAt(cx, cz);
-    botY += seatDy;
+    let minSeatDy = seatDy;
+    for (let i = 0; i < n; i++) {
+      const vx = dv.getInt16(off + i * 4, true) * posScale;
+      const vz = dv.getInt16(off + i * 4 + 2, true) * posScale;
+      const vDy = terrainSouthDeltaAt(vx, vz);
+      if (vDy < minSeatDy) minSeatDy = vDy;
+    }
+    botY += minSeatDy;
     topY += seatDy;
 
     // Subtle warm Jerusalem limestone variation & gentle distance dampening so far skyline towers never glare flat white.
@@ -1663,6 +1672,9 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       roofIdx[rIdxCursor++] = rBaseVert + dv.getUint8(off++);
     }
 
+    // Anchor vertical facade UVs 1:1 from the roofline (vTop) downward so tall downhill foundation
+    // skirts carry negative UVs (solid ashlar stone with AO, zero stretched windows/courses).
+    const vBot = Math.max(-30, vTop - (topY - botY));
     let uMeters = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -1697,8 +1709,9 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
         wallColor[p3 + 2] = linB * ao;
         const p2 = wVertCursor * 2;
         wallUv[p2] = k === 0 || k === 3 ? u0 : u1;
-        wallUv[p2 + 1] = k < 2 ? 0 : vTop;
+        wallUv[p2 + 1] = k < 2 ? vBot : vTop;
         wallTowerMix[wVertCursor] = towerMix;
+        wallTopAttr[wVertCursor] = vTop;
         wVertCursor++;
       }
       wallIdx[wIdxCursor++] = wBase;
@@ -1723,6 +1736,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
   wallGeo.setAttribute('uv', new THREE.BufferAttribute(wallUv.subarray(0, wVertCursor * 2), 2));
   wallGeo.setAttribute('color', new THREE.BufferAttribute(wallColor.subarray(0, wVertCursor * 3), 3));
   wallGeo.setAttribute('aTowerMix', new THREE.BufferAttribute(wallTowerMix.subarray(0, wVertCursor), 1));
+  wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.subarray(0, wVertCursor), 1));
   wallGeo.setIndex(new THREE.BufferAttribute(wallIdx.subarray(0, wIdxCursor), 1));
   wallGeo.computeBoundingBox();
   wallGeo.computeBoundingSphere();
@@ -1854,7 +1868,10 @@ function buildModernHeroAccents(
   // 7. King David Hotel Monumental Stepped Limestone Facade Crown at [-1268.9, +409.0]
   {
     const kx = -1268.9, kz = 409.0;
-    const ky = Math.max(76.0, terrainHeightAt(kx, kz) + 31.0);
+    const kyGround = terrainHeightAt(kx, kz);
+    const ky = Math.max(76.0, kyGround + 31.0);
+    // Solid limestone base skirt down into terrain so the crown never floats if a J3DB block is culled
+    addBoxMeshPart(limestone, kx - 13.5, kx + 13.5, kyGround - 2.0, ky + 7.6, kz - 55, kz + 55, stoneTile);
     // Long main cornice & flanking pavilion crowns rising crisply above the King David ridge
     addBoxMeshPart(trim, kx - 14, kx + 14, ky + 7.5, ky + 9.4, kz - 56, kz + 56, shishTile);
     addBoxMeshPart(limestone, kx - 13, kx + 13, ky + 9.4, ky + 14.5, kz - 54, kz - 34, stoneTile);
@@ -1866,7 +1883,7 @@ function buildModernHeroAccents(
   {
     const yx = -1392.9, yz = 398.5;
     const yy = terrainHeightAt(yx, yz);
-    addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy + 8, yy + 46, yz - 4.2, yz + 4.2, shishTile);
+    addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy - 2.0, yy + 46, yz - 4.2, yz + 4.2, shishTile);
     addBoxMeshPart(trim, yx - 4.8, yx + 4.8, yy + 45.5, yy + 47.0, yz - 4.8, yz + 4.8, shishTile);
     whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(3.8, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(yx, yy + 47.0, yz), shishTile));
     steel.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.18, 0.7, 5.5, 6).translate(yx, yy + 52.5, yz), shishTile));
@@ -1972,7 +1989,7 @@ function buildModernHeroAccents(
   {
     const ax = 1228.4, az = -948.5;
     const ay = terrainHeightAt(ax, az);
-    addBoxMeshPart(religiousStone, ax - 4.8, ax + 4.8, ay + 10, ay + 54, az - 4.8, az + 4.8, stoneTile);
+    addBoxMeshPart(religiousStone, ax - 4.8, ax + 4.8, ay - 2.0, ay + 54, az - 4.8, az + 4.8, stoneTile);
     addBoxMeshPart(religiousTrim, ax - 5.4, ax + 5.4, ay + 53.5, ay + 55.2, az - 5.4, az + 5.4, shishTile);
     religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.5, 4.2, 13, 8).translate(ax, ay + 61.5, az), shishTile));
   }
@@ -2076,11 +2093,16 @@ uniform vec4 uAerialWideRect;`)
         vec2 tbUvWide = (vTbWorld.xz - uAerialWideRect.xy) * uAerialWideRect.zw;
         float tbNearEdge = min(min(tbUvNear.x, 1.0 - tbUvNear.x), min(tbUvNear.y, 1.0 - tbUvNear.y));
         float tbNearMask = smoothstep(0.0, 0.05, tbNearEdge);
-        diffuseColor.rgb *= mix(
+        vec3 tbRoofTex = mix(
           texture2D(uAerialWide, clamp(tbUvWide, 0.0, 1.0)).rgb,
           texture2D(uAerialNear, clamp(tbUvNear, 0.0, 1.0)).rgb,
           tbNearMask
-        );`)
+        );
+        // Gently ease pitch-black baked aerial tree/alley shadows on flat roofs into readable warm limestone.
+        float tbTexLuma = dot(tbRoofTex, vec3(0.2126, 0.7152, 0.0722));
+        float tbShadowLift = 1.0 - smoothstep(0.06, 0.24, tbTexLuma);
+        tbRoofTex = mix(tbRoofTex, max(tbRoofTex * 1.45, vec3(0.24, 0.21, 0.17)), tbShadowLift * 0.62);
+        diffuseColor.rgb *= tbRoofTex;`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
         // Match aerial wall night darkening & post-fog clamp on distant roofs, plus subtle daylight roof tone modulation.
         float tbFogLuma = dot(fogColor, vec3(0.2126, 0.7152, 0.0722));
@@ -2114,11 +2136,11 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
   mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aTowerMix;\nvarying float vTowerMix;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTowerMix = aTowerMix;\nvWallUv = uv;')
+      .replace('#include <common>', '#include <common>\nattribute float aTowerMix;\nattribute float aWallTop;\nvarying float vTowerMix;\nvarying float vWallTop;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTowerMix = aTowerMix;\nvWallTop = aWallTop;\nvWallUv = uv;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWallDist = length(mvPosition.xyz);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTowerMix;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
+      .replace('#include <common>', '#include <common>\nvarying float vTowerMix;\nvarying float vWallTop;\nvarying vec2 vWallUv;\nvarying float vWallDist;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         // Cool glass-and-limestone tone on tall modern towers visible even across the skyline
         vec3 baseTint = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.79, 0.88), vTowerMix * 0.65);
@@ -2144,8 +2166,10 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
             * smoothstep(mix(0.22, 0.10, vTowerMix), mix(0.26, 0.14, vTowerMix), winX)
             * (1.0 - smoothstep(mix(0.74, 0.86, vTowerMix), mix(0.78, 0.90, vTowerMix), winX));
           float groundMask = smoothstep(1.2, 3.0, vWallUv.y);
+          float roofMask = smoothstep(0.95, 1.55, vWallTop - vWallUv.y);
+          float winBelowTop = step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);
           vec3 glassCol = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), vTowerMix);
-          vec3 facade = mix(diffuseColor.rgb * stoneShade, glassCol, winMask * groundMask * mix(0.78, 0.88, vTowerMix));
+          vec3 facade = mix(diffuseColor.rgb * stoneShade, glassCol, winMask * groundMask * roofMask * winBelowTop * mix(0.78, 0.88, vTowerMix));
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
         }`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
@@ -2176,7 +2200,8 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
         float tbDot = smoothstep(0.22, 0.34, tbWinF.y) * (1.0 - smoothstep(0.66, 0.78, tbWinF.y))
           * smoothstep(0.20, 0.32, tbWinF.x) * (1.0 - smoothstep(0.68, 0.80, tbWinF.x));
         float tbWinDist = smoothstep(70.0, 200.0, vWallDist) * (1.0 - smoothstep(2400.0, 4600.0, vWallDist));
-        float tbWinGain = tbNight * smoothstep(1.8, 5.5, vWallUv.y) * tbWinDist * tbLit * tbDot;
+        float tbNightRoof = smoothstep(0.95, 1.55, vWallTop - vWallUv.y) * step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);
+        float tbWinGain = tbNight * smoothstep(1.8, 5.5, vWallUv.y) * tbNightRoof * tbWinDist * tbLit * tbDot;
         gl_FragColor.rgb += vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.82, 1.15, vTowerMix) * (0.65 + 0.35 * tbWinHash);
       #endif`);
   };

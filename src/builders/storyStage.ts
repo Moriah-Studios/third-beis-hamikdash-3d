@@ -1780,8 +1780,8 @@ export function createStoryStage(): StoryStageController {
       replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'copy: Luchos and Sefer Torah');
       const aronGroup = new THREE.Group();
       aronGroup.add(buildStoryAron(mats, geo));
-      // 4 carrying Kohanim attached to the Aron group so they march in perfect lockstep; slightly wider & further along poles so the Aron stays clear in the sightline
-      const carrierSpots = [-1, 1].flatMap(side => [-1.48, 1.48].map(z => [side * (storyPoleX + 0.04), z] as const));
+      // 4 carrying Kohanim offset laterally so the golden Badim poles rest along their inner shoulders rather than piercing torso centers
+      const carrierSpots = [-1, 1].flatMap(side => [-1.48, 1.48].map(z => [side * (storyPoleX + 0.24), z] as const));
       const carriers: StoryActorRig[] = [];
       for (const [cx, cz] of carrierSpots) {
         const k = buildStoryActor(humanBank, 'kohen_white', 'walk', cx * 2);

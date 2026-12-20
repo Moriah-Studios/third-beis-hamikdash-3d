@@ -216,10 +216,10 @@ export function buildJerusalemPilgrims(
       oval(dress ? coat : cedar, 0, waist + 0.75, -0.039, 0.295, 0.32, 0.25);
       if (!modern) {
         drum(cedar, 0, waist + 0.035, 0, 0.46, 0.07, 0.34);
-        box(linen, 0, waist + 0.31, -0.135, 0.40, 0.42, 0.055);
+        flare(linen, 0, waist + 0.30, -0.135, 0.39, 0.42, 0.06);
         for (const s of [-1, 1]) {
-          box(linen, s * 0.17, waist + 0.31, 0.04, 0.14, 0.48, 0.29);
-          box(ink, s * 0.17, waist + 0.14, 0.187, 0.14, 0.028, 0.01);
+          flare(linen, s * 0.155, waist + 0.31, 0.04, 0.135, 0.44, 0.26);
+          box(ink, s * 0.155, waist + 0.14, 0.168, 0.118, 0.024, 0.01);
         }
         drum(linen, 0, waist + 0.852, 0, 0.316, 0.115, 0.316);
       } else if (!dress) {

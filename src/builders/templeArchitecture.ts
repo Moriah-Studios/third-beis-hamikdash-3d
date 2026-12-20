@@ -4271,10 +4271,10 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   const { landing, zs, half } = buildOutlet('spring-outlet-herodian', HERODIAN_EAST_EDGE, true);
   buildOutlet('spring-outlet-square', TERRACE_EDGE, false);
 
-  // Down the slope along WATER_PATH, then south with the Kidron. The level follows the ground.
+  // Down the slope along WATER_PATH, then south through the Kidron valley floor well west of Yad Avshalom (+277.4, +106.7 m).
   const line = new THREE.CatmullRomCurve3([
     new THREE.Vector3(landing - 1.5, 0, zs), ...WATER_PATH.filter((p) => p[0] > landing + 4).map((p) => new THREE.Vector3(p[0], 0, p[2])),
-    new THREE.Vector3(478, 0, 42), new THREE.Vector3(522, 0, 84), new THREE.Vector3(541, 0, 160), new THREE.Vector3(541, 0, 280), new THREE.Vector3(526, 0, 400),
+    new THREE.Vector3(468, 0, 42), new THREE.Vector3(495, 0, 84), new THREE.Vector3(502, 0, 160), new THREE.Vector3(502, 0, 280), new THREE.Vector3(492, 0, 400),
   ], false, 'centripetal');
   const n = 220;
   const rows: WaterRow[] = range(n + 1).map((i) => {

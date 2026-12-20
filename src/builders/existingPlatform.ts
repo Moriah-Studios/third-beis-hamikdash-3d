@@ -480,6 +480,20 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     fCursor = Math.max(fCursor, g1);
   }
   if (southLen > fCursor + 1) addTerrainFooting(sw, se, fCursor, southLen + 0.55, -0.02, 0.55, 8);
+  // North Wall (`nw -> ne`, outward is -c) — anchors northern retaining face visually into the Antonia/Muslim Quarter ridge.
+  const northLen = pointDist(nw, ne);
+  addTerrainFooting(nw, ne, -0.55, northLen + 0.55, -0.55, 0.02, 12);
+  // West Wall (`bend -> nw` & SW corner of `sw -> bend`, outward is -c), cleanly skipping Robinson's Arch,
+  // Kotel Prayer Plaza, Barclay's Gate, Wilson's Arch, Western Stone Master Course, and Warren's Gate.
+  const westUpStart = proj(bend, nw, wilson) + 52.0;
+  const westUpLen = pointDist(bend, nw);
+  if (westUpLen > westUpStart + 1) {
+    addTerrainFooting(bend, nw, westUpStart, westUpLen + 0.55, -0.55, 0.02, 12);
+  }
+  const swFootingEnd = proj(sw, bend, robinson) - 10.0;
+  if (swFootingEnd > 1) {
+    addTerrainFooting(sw, bend, -0.55, swFootingEnd, -0.55, 0.02, 8);
+  }
 
   // 2. Paved Herodian Esplanade Deck (top of the existing platform at y = APPROACH_LEVEL = -1.68 m) with exit cutouts
   const deckShape = new THREE.Shape();

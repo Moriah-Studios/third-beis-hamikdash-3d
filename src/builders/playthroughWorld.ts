@@ -22,7 +22,7 @@ import { AMAH } from '../data/dimensions';
 import { mergeRigidParts } from '../engine/visibility';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import type { WalkerState } from '../cinematic/flythrough';
+import { WalkGround, type WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
 import { buildDetailedHuman, getSharedHumanAssetBank, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
@@ -1240,6 +1240,7 @@ function buildBeaconMarker(
   const posAttr = ringGeo.getAttribute('position') as THREE.BufferAttribute;
   const cosY = Math.cos(facingYaw);
   const sinY = Math.sin(facingYaw);
+  let maxAbsDelta = 0;
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
     const vz = posAttr.getZ(i);
@@ -1247,6 +1248,7 @@ function buildBeaconMarker(
     const dzA = (-vx * sinY + vz * cosY) / AMAH;
     const sampled = standAt(posAmos[0] + dxA, posAmos[2] + dzA);
     const rawDeltaM = (sampled[1] - posAmos[1]) * AMAH;
+    maxAbsDelta = Math.max(maxAbsDelta, Math.abs(rawDeltaM));
     // Follow gentle slopes and Southern Steps risers, but ignore adjacent vertical walls/platforms (>0.65m jump).
     const deltaM = Math.abs(rawDeltaM) > 0.65 ? 0 : THREE.MathUtils.clamp(rawDeltaM, -0.45, 0.45);
     posAttr.setY(i, deltaM + 0.07);
@@ -1257,6 +1259,8 @@ function buildBeaconMarker(
 
   const ring = new THREE.Mesh(ringGeo, isPrimary ? mats.beaconGold : mats.beaconCyan);
   ring.renderOrder = 1;
+  // Suppress secondary bystander ground rings on steep narrow stairs (e.g., Southern Steps) where a 1.56 m ring hangs over open air.
+  if (!isPrimary && maxAbsDelta > 0.22) ring.visible = false;
   group.add(ring);
 
   const diamond = new THREE.Mesh(
@@ -1440,10 +1444,10 @@ function buildStationActor(
       kalpi.position.set(0, 0.325, 0.75);
       g.add(kalpi);
       const goatRight = buildGoat(mats, geo, 'neck');
-      goatRight.position.set(-1.15, 0, 0.65);
+      goatRight.position.set(-1.45, 0, 0.85);
       g.add(goatRight);
       const goatLeft = buildGoat(mats, geo, 'horns');
-      goatLeft.position.set(1.15, 0, 0.65);
+      goatLeft.position.set(1.45, 0, 0.85);
       g.add(goatLeft);
       break;
     }
@@ -1868,8 +1872,20 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     }
   };
 
-  const sync = (state: PlaythroughWorldState, standAt: (xAmos: number, zAmos: number) => Vec3): void => {
+  const eraGround = new WalkGround();
+  const sync = (state: PlaythroughWorldState, rawStandAt: (xAmos: number, zAmos: number) => Vec3): void => {
     clearActors();
+    // Guard against cold-start async era loading (bayis_shlishi -> bayis_sheni) where the caller's
+    // WalkGround still holds the previous era's Southern Steps slope heights until templeEras finishes loading.
+    eraGround.setEra(state.era);
+    eraGround.setExistingPlatform(true);
+    const standAt = (xAmos: number, zAmos: number): Vec3 => {
+      const caller = rawStandAt(xAmos, zAmos);
+      if (state.era === 'bayis_shlishi') return caller;
+      const expected = eraGround.stand(xAmos, zAmos);
+      if (expected && Math.abs(caller[1] - expected[1]) > 0.5) return expected;
+      return caller;
+    };
     const meta = PLAYTHROUGH_META[state.specId];
     rebuildPlayer(meta.role, state.era, state.props);
 

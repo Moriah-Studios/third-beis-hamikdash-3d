@@ -9445,17 +9445,28 @@ function herodianChuldahGates(w: Workshop): void {
     // A short terrace stair links the south entry landing to the hillside.
     const entry = hl + rim + 1.1;
     const approach = 9;
-    const foot = Math.max(grade(-1.8, entry + approach), grade(0, entry + approach),
-      grade(1.8, entry + approach)) - gy;
+    const footSamples = [
+      grade(-1.8, entry + approach),
+      grade(0, entry + approach),
+      grade(1.8, entry + approach),
+    ];
+    const foot = Math.max(...footSamples) - gy;
+    const footLow = Math.min(
+      ...footSamples,
+      grade(-2.6, entry + approach + 2.2),
+      grade(0, entry + approach + 2.2),
+      grade(2.6, entry + approach + 2.2),
+    ) - gy;
+    const stairBase = Math.min(-skirt, footLow - 5.0);
     const approachSteps = Math.max(1, Math.ceil((0.05 - foot) / 0.42));
     for (let i = 0; i < approachSteps; i++) {
       const from = entry + approach * i / approachSteps;
       const to = entry + approach * (i + 1) / approachSteps;
       const top = lerp(0.05, foot, i / approachSteps);
-      mf.box(ophelStone, -1.9, 1.9, Math.min(-skirt, foot - 3.0), top, from, to);
+      mf.box(ophelStone, -1.9, 1.9, stairBase, top, from, to);
     }
-    // Grounded limestone threshold apron embedding the base of the exterior approach stair into the slope.
-    mf.box(ophelStone, -2.6, 2.6, Math.min(-skirt, foot - 3.0), foot + 0.08, entry + approach - 0.3, entry + approach + 2.2);
+    // Grounded limestone threshold apron embedding the base of the exterior approach stair deeply into the Ophel slope.
+    mf.box(ophelStone, -2.6, 2.6, stairBase, foot + 0.08, entry + approach - 0.3, entry + approach + 2.2);
     // Clear ritual immersion water surface filling the lower rock-cut basin
     const waterEnd = hl - 3 * tread;
     const waterStart = pool ? -waterEnd : -hl + 0.09;

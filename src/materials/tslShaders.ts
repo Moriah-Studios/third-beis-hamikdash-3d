@@ -2748,8 +2748,11 @@ export function createTslSceneBridge(options: {
         const a = positionWorld.xz.sub(near.xy).mul(near.zw);
         const b = positionWorld.xz.sub(wide.xy).mul(wide.zw);
         const edge = min(a, vec2(1).sub(a));
-        mat.colorNode = mix(texture(maps.uAerialWide.value, clamp(b, 0, 1)).rgb,
+        const rawRoofTex = mix(texture(maps.uAerialWide.value, clamp(b, 0, 1)).rgb,
           texture(maps.uAerialNear.value, clamp(a, 0, 1)).rgb, smoothstep(0, 0.05, min(edge.x, edge.y)));
+        const tbTexLuma = dot(rawRoofTex, vec3(0.2126, 0.7152, 0.0722));
+        const tbShadowLift = float(1).sub(smoothstep(0.06, 0.24, tbTexLuma));
+        mat.colorNode = mix(rawRoofTex, max(rawRoofTex.mul(1.45), vec3(0.24, 0.21, 0.17)), tbShadowLift.mul(0.62));
         mat.setupFog = (builder, color) => {
           if (!('fogNode' in builder && builder.fogNode)) return color;
           const rgba = color as Node<'vec4'>;
@@ -2773,6 +2776,9 @@ export function createTslSceneBridge(options: {
       case 'modern-aerial-wall': {
         mat.vertexColors = false;
         const tower = geo.hasAttribute('aTowerMix') ? attribute('aTowerMix', 'float') : float(0);
+        const wallTop = geo.hasAttribute('aWallTop') ? attribute('aWallTop', 'float') : float(1000);
+        const roofMask = smoothstep(0.95, 1.55, wallTop.sub(coords.y));
+        const winBelowTop = step(floor(coords.y.div(3.4)).mul(3.4).add(2.9), wallTop);
         const baseTint = mix(vertex.rgb, vertex.rgb.mul(vec3(0.72, 0.79, 0.88)), tower.mul(0.65));
         const macroPhase = fract(coords.y.div(6.8));
         const macroBand = smoothstep(0.28, 0.40, macroPhase).mul(float(1).sub(smoothstep(0.68, 0.80, macroPhase)));
@@ -2791,7 +2797,7 @@ export function createTslSceneBridge(options: {
         const mask = smoothstep(0.26, 0.3, story).mul(float(1).sub(smoothstep(0.72, 0.76, story)))
           .mul(smoothstep(mix(float(0.22), float(0.10), tower), mix(float(0.26), float(0.14), tower), pane))
           .mul(float(1).sub(smoothstep(mix(float(0.74), float(0.86), tower), mix(float(0.78), float(0.90), tower), pane)))
-          .mul(smoothstep(1.2, 3, coords.y)).mul(mix(float(0.78), float(0.88), tower));
+          .mul(smoothstep(1.2, 3, coords.y)).mul(roofMask).mul(winBelowTop).mul(mix(float(0.78), float(0.88), tower));
         const glass = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), tower);
         mat.colorNode = mix(mix(stone, glass, mask), base, smoothstep(0.25, 1.4, max(length(dFdx(coords)), length(dFdy(coords)))));
         mat.setupFog = (builder, color) => {
@@ -2823,7 +2829,7 @@ export function createTslSceneBridge(options: {
           const winDot = smoothstep(0.22, 0.34, winF.y).mul(float(1).sub(smoothstep(0.66, 0.78, winF.y)))
             .mul(smoothstep(0.20, 0.32, winF.x)).mul(float(1).sub(smoothstep(0.68, 0.80, winF.x)));
           const winDist = smoothstep(70.0, 200.0, wallDist).mul(float(1).sub(smoothstep(2400.0, 4600.0, wallDist)));
-          const winGain = tbNight.mul(smoothstep(1.8, 5.5, coords.y)).mul(winDist).mul(lit).mul(winDot);
+          const winGain = tbNight.mul(smoothstep(1.8, 5.5, coords.y)).mul(roofMask).mul(winBelowTop).mul(winDist).mul(lit).mul(winDot);
           const withWindows = clamped.add(
             vec3(1.0, 0.58, 0.18).mul(winGain).mul(mix(float(0.82), float(1.15), tower)).mul(winHash.mul(0.35).add(0.65)),
           );
@@ -3080,7 +3086,7 @@ export function createTslSceneBridge(options: {
     if (!noColor && (isNode || (!isShader && !custom))) return src;
 
     // Keep variants independent when one material is shared across different LOD geometries.
-    const layout = ['color', 'aSway', 'course', 'aStone', 'aTowerMix', 'aLeaf', 'aDye', 'aShore', 'uv', 'normal', 'aSlice', 'aIsSpark', 'aKind', 'aGrain', 'aLog', 'aTilt', 'aSeed', 'aShape', 'aOffset'];
+    const layout = ['color', 'aSway', 'course', 'aStone', 'aTowerMix', 'aWallTop', 'aLeaf', 'aDye', 'aShore', 'uv', 'normal', 'aSlice', 'aIsSpark', 'aKind', 'aGrain', 'aLog', 'aTilt', 'aSeed', 'aShape', 'aOffset'];
     const key = [noColor, mesh instanceof THREE.InstancedMesh,
       mesh instanceof THREE.InstancedMesh && !!mesh.instanceColor,
       ...layout.map(name => geometry.getAttribute(name)?.itemSize ?? 0)].join('/');

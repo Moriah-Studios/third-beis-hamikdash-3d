@@ -46,7 +46,7 @@ import type { PresentDayMode, PresentDayMountController } from './builders/prese
 import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
 import type { ExistingPlatformController } from './builders/existingPlatform';
-import type { PlaythroughWorld } from './builders/playthroughWorld';
+import type { PlaythroughWorld, PlaythroughWorldState } from './builders/playthroughWorld';
 import type { OverheadAnglePreset, PlaythroughController, PlaythroughPlayMode } from './ui/playthroughOverlay';
 import type { StoryTheaterController } from './ui/storyTheater';
 import type { StoryStageController } from './builders/storyStage';
@@ -1481,6 +1481,11 @@ async function boot(): Promise<Temple> {
         const stage = storyStage;
         overlayAtBase(stage.group, () => stage.setScene(storyTheater!.currentSceneId!, standAt));
       }
+      if (playthroughCtrl?.active && playthroughWorld && lastPlaythroughWorldState) {
+        const ptWorld = playthroughWorld;
+        const ptState = lastPlaythroughWorldState;
+        overlayAtBase(ptWorld.group, () => ptWorld.sync(ptState, standAt));
+      }
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       trackAssets(controller.ready);
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
@@ -1654,6 +1659,7 @@ async function boot(): Promise<Temple> {
   let cutaway: SanctuaryCutawayController | undefined;
   let playthroughCtrl: PlaythroughController | undefined;
   let playthroughWorld: PlaythroughWorld | undefined;
+  let lastPlaythroughWorldState: PlaythroughWorldState | null = null;
   let playthroughSfx: PlaythroughSfx | undefined;
   let lastFootstepIdx = -1;
   let storyTheater: StoryTheaterController | undefined;
@@ -2558,6 +2564,7 @@ async function boot(): Promise<Temple> {
               }
               film.pause();
               film.setLighting(step.lighting);
+              lastPlaythroughWorldState = worldState;
               playthroughWorld?.sync(worldState, standAt);
               setSolitaryHeichal(step.id === 'kohen_ketores' || step.id === 'yk_devir');
               if (vr?.isPresenting) {
@@ -2646,6 +2653,7 @@ async function boot(): Promise<Temple> {
             },
             onExit() {
               setSolitaryHeichal(false);
+              lastPlaythroughWorldState = null;
               if (playthroughWorld) {
                 overlays.delete(playthroughWorld.group);
                 playthroughWorld.dispose();
