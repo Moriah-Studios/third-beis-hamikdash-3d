@@ -210,6 +210,8 @@ interface RoomMats { gold: THREE.Material; floor: THREE.Material; relief: THREE.
 /** Tile sizes in metres, where they differ from that of the library. The relief has registers of 6 amos, as in the Third model. */
 const ROOM_TILES = new WeakMap<THREE.Material, readonly [number, number]>();
 
+/** Material library key for the carved gold relief frieze/panels. */
+const ROOM_RELIEF_KEY: MaterialName = 'goldCheruvimRelief';
 /** Find them in the Third model, which makes them. Without it the plain ones serve. */
 function roomMats(m: Mats, roots: readonly THREE.Object3D[]): RoomMats {
   const found = new Set<THREE.MeshStandardMaterial>();
@@ -2971,6 +2973,7 @@ class Workshop {
     const even = (name: string, shade: number, roughness: number): THREE.MeshStandardMaterial => {
       const gold = this.ownMaterial(copyProgram(source.clone(), source));
       gold.name = name;
+      gold.vertexColors = false;
       // Keep normalMap null per MODELLING_LESSONS.md (avoids broad wave ripples on metallic gold floors).
       gold.normalMap = gold.aoMap = gold.metalnessMap = null;
       gold.map = map;
@@ -7554,22 +7557,35 @@ function buildRishon(store: Store): BuiltEra {
     const src = base as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (${tag})`;
+    // Earlier-era relief panels & wall slabs carry no vertex-color attribute; clear `vertexColors` inherited from `inRelief`.
+    copy.vertexColors = false;
     copy.envMap = src.envMap;
     copy.envMapIntensity = env;
-    if (opts?.maxMetalness !== undefined) copy.metalness = Math.min(copy.metalness, opts.maxMetalness);
-    if (opts?.maxRoughness !== undefined) copy.roughness = Math.min(copy.roughness, opts.maxRoughness);
-    if (opts?.minRoughness !== undefined) copy.roughness = Math.max(copy.roughness, opts.minRoughness);
-    if (opts?.flat) {
-      // Remove crumpled-foil hammered normalMap ripples on broad flat gold wall slabs while preserving warm satin gold sheen.
-      copy.normalMap = null;
-      if (copy.normalScale) copy.normalScale = new THREE.Vector2(0, 0);
-      copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
-    } else if (opts?.normalScale !== undefined && copy.normalScale) {
-      copy.normalScale = new THREE.Vector2(opts.normalScale, opts.normalScale);
+    const applyFinish = (target: THREE.MeshStandardMaterial): void => {
+      target.vertexColors = false;
+      if (opts?.maxMetalness !== undefined) target.metalness = Math.min(target.metalness, opts.maxMetalness);
+      if (opts?.maxRoughness !== undefined) target.roughness = Math.min(target.roughness, opts.maxRoughness);
+      if (opts?.minRoughness !== undefined) target.roughness = Math.max(target.roughness, opts.minRoughness);
+      if (opts?.flat) {
+        // Remove crumpled-foil hammered normalMap ripples on broad flat gold wall slabs while preserving warm satin gold sheen.
+        target.normalMap = null;
+        if (target.normalScale) target.normalScale = new THREE.Vector2(0, 0);
+        target.defines = { ...target.defines, TB_NO_SHEET_WAVE: '' };
+      } else if (opts?.normalScale !== undefined && target.normalScale) {
+        target.normalScale = new THREE.Vector2(opts.normalScale, opts.normalScale);
+      }
+      if (opts?.aoMapIntensity !== undefined) target.aoMapIntensity = opts.aoMapIntensity;
+      target.emissive.setHex(0x000000);
+      target.emissiveIntensity = 0;
+    };
+    applyFinish(copy);
+    if (typeof store.library.linkClone === 'function') {
+      store.library.linkClone(base === room.relief ? ROOM_RELIEF_KEY : 'pureGold', copy, {
+        preserveNormalScale: true,
+        skipNormalMap: Boolean(opts?.flat),
+        onSync: (mat) => applyFinish(mat),
+      });
     }
-    if (opts?.aoMapIntensity !== undefined) copy.aoMapIntensity = opts.aoMapIntensity;
-    copy.emissive.setHex(0x000000);
-    copy.emissiveIntensity = 0;
     registerInteriorEnvMaterial(copy, tag.includes('devir') ? 'devir' : 'heichal');
     const tile = ROOM_TILES.get(base);
     if (tile) ROOM_TILES.set(copy, tile);
@@ -8421,14 +8437,25 @@ function buildEzra(store: Store): BuiltEra {
     const src = room.relief as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (ezra-frieze)`;
+    copy.vertexColors = false;
     copy.envMap = src.envMap;
     copy.envMapIntensity = 1.0;
-    copy.metalness = Math.min(Math.max(copy.metalness, 0.80), 0.90);
-    copy.roughness = Math.max(copy.roughness, 0.38);
-    if (copy.normalScale) copy.normalScale = new THREE.Vector2(0.65, 0.65);
-    copy.aoMapIntensity = 0.40;
-    copy.emissive.setHex(0x000000);
-    copy.emissiveIntensity = 0;
+    const applyEzraFinish = (target: THREE.MeshStandardMaterial): void => {
+      target.vertexColors = false;
+      target.metalness = Math.min(Math.max(target.metalness, 0.80), 0.90);
+      target.roughness = Math.max(target.roughness, 0.38);
+      if (target.normalScale) target.normalScale = new THREE.Vector2(0.65, 0.65);
+      target.aoMapIntensity = 0.40;
+      target.emissive.setHex(0x000000);
+      target.emissiveIntensity = 0;
+    };
+    applyEzraFinish(copy);
+    if (typeof store.library.linkClone === 'function') {
+      store.library.linkClone(ROOM_RELIEF_KEY, copy, {
+        preserveNormalScale: true,
+        onSync: (mat) => applyEzraFinish(mat),
+      });
+    }
     registerInteriorEnvMaterial(copy, 'heichal');
     const tile = ROOM_TILES.get(room.relief);
     if (tile) ROOM_TILES.set(copy, tile);
@@ -15008,6 +15035,7 @@ function buildSheni(store: Store): BuiltEra {
     const src = room.gold as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (${name})`;
+    copy.vertexColors = false;
     copy.envMap = src.envMap;
     copy.envMapIntensity = env;
     copy.metalness = 0.90;
@@ -15017,6 +15045,15 @@ function buildSheni(store: Store): BuiltEra {
     copy.emissive.setHex(0x000000);
     copy.emissiveIntensity = 0;
     copy.defines = { ...copy.defines, TB_NO_SHEET_WAVE: '' };
+    if (typeof store.library.linkClone === 'function') {
+      store.library.linkClone('pureGold', copy, {
+        preserveRoughness: true,
+        preserveMetalness: true,
+        preserveNormalScale: true,
+        skipNormalMap: true,
+        onSync: (mat) => { mat.vertexColors = false; mat.emissive.setHex(0x000000); mat.emissiveIntensity = 0; },
+      });
+    }
     registerInteriorEnvMaterial(copy, name.includes('devir') ? 'devir' : 'heichal');
     const tile = ROOM_TILES.get(room.gold);
     if (tile) ROOM_TILES.set(copy, tile);

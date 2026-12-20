@@ -13596,6 +13596,13 @@ async function checkFeedbackDeviceAndVersion(vite) {
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(sceneSrc.includes('readonly rendererSummary: string;'), 'scene.ts missing rendererSummary');
   assert.equal((sceneSrc.match(/new THREE\.WebGLRenderer\(/g) ?? []).length, 1, 'scene.ts must keep exactly one WebGLRenderer context');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('target.vertexColors = false;')
+      && erasSrc.includes('ROOM_RELIEF_KEY')
+      && erasSrc.includes('store.library.linkClone('),
+    'templeEras.ts must clear vertexColors and linkClone ROOM_RELIEF_KEY on cloned room relief materials',
+  );
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.20.2');
   assert.ok(cl, 'changelog.ts missing 1.20.2');

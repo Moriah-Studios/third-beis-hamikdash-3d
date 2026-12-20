@@ -21,6 +21,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.20.4',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Restored Warm Gold Relief Walls Inside the First Temple & Ezra Sanctuary',
+      he: 'השבת זוהר הזהב המלא לקירות התבליט בהיכל בית ראשון ובית שני',
+    },
+    en: [
+      'Fixed a shading bug that caused the carved palm-and-cheruvim gold relief walls inside King Solomon’s Heichal and Kodesh HaKodashim (and the gold rosette frieze in Ezra’s Sanctuary) to render black instead of warm burnished gold, and kept those sanctuary relief walls synced when interior high-resolution textures finish streaming.',
+    ],
+    he: [
+      'תוקנה תקלת תאורה שגרמה לקירות התבליט המוזהבים של התימורות והכרובים בהיכל ובדביר של שלמה המלך (ולאפריז הזהב במקדש עזרא) להופיע כהים במקום זהב חם ומאיר, עם סנכרון מלא לטעינת מרקמי הפנים.',
+    ],
+  },
+  {
     version: '1.20.3',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
