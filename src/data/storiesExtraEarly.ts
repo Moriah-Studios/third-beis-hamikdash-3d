@@ -329,6 +329,168 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  eldad_meidad_elders: {
+    id: 'eldad_meidad_elders',
+    title: { en: 'Eldad, Meidad & the Seventy Elders at Ohel Moed', he: 'אלדד ומידד ושבעים הזקנים באוהל מועד' },
+    sourceBadge: { en: 'Bamidbar 11:16–30 · Sanhedrin 17a', he: 'במדבר י״א, ט״ז–ל׳ · סנהדרין י״ז ע״א' },
+    // Rashi gives the image of the lamp at Bamidbar 11:17. “V’lo yasafu” (11:25) has two readings, so the English does not translate it.
+    scenes: [
+      {
+        id: 'eldad_seventy_gather',
+        era: 'mishkan',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'Seventy Elders Around the Tent', he: '״ויעמד אותם סביבות האוהל״' },
+        narration: {
+          en: 'Moshe has told Hashem that he cannot carry the whole people alone. Hashem tells him to gather seventy elders who will share the burden with him. Moshe brings them to Ohel Moed and stands them around the Tent.',
+          he: 'משה אומר לפני ה׳: ״לא אוכל אנוכי לבדי לשאת את כל העם הזה״. ה׳ מצווה אותו לאסוף שבעים איש מזקני ישראל, ״ונשאו איתך במשא העם״. משה מביא אותם אל אוהל מועד, ״ויעמד אותם סביבות האוהל״.',
+        },
+        citation: { en: 'Bamidbar 11:14–17, 11:24', he: 'במדבר י״א, י״ד–י״ז, כ״ד' },
+        sourceId: 'mishkan_kerashim_coverings',
+        glide: [
+          { t: 0, pos: [-60, 9.5, -17], target: [-82, 2.4, 0], fov: 54 },
+          { t: 10, pos: [-64, 7.6, -15], target: [-83, 2.5, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'eldad_cloud_prophecy',
+        era: 'mishkan',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: 'One Lamp Lights Another', he: '״ויאצל מן הרוח אשר עליו״' },
+        narration: {
+          en: 'Hashem descends in the Cloud and speaks to Moshe. He places some of the spirit that is on Moshe upon the seventy elders, and they prophesy. Rashi compares Moshe to a lamp from which other lamps are lit: its own light is not lessened at all.',
+          he: '״וירד ה׳ בענן וידבר אליו, ויאצל מן הרוח אשר עליו וייתן על שבעים איש הזקנים״. כנוח עליהם הרוח הם מתנבאים, ״ולא יספו״. רש״י ממשיל את משה לנר שמדליקים ממנו נרות הרבה, ואורו אינו חסר כלום.',
+        },
+        citation: { en: 'Bamidbar 11:17, 11:25 · Rashi 11:17', he: 'במדבר י״א, י״ז, כ״ה · רש״י י״א, י״ז' },
+        sourceId: 'mishkan_roof_drapery',
+        glide: [
+          { t: 0, pos: [-63, 7.5, 16], target: [-91, 5, 0], fov: 54 },
+          { t: 10, pos: [-66, 6.4, 14.5], target: [-91.5, 5.2, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'eldad_camp_report',
+        era: 'mishkan',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'Two Prophets Inside the Camp', he: '״אלדד ומידד מתנבאים במחנה״' },
+        narration: {
+          en: 'Eldad and Meidad have stayed in the camp. The Gemara says that they felt unworthy of such greatness. Now they are prophesying there, and a young man runs to tell Moshe. Yehoshua bin Nun, who serves Moshe, says: “My lord Moshe, restrain them!”',
+          he: 'אלדד ומידד נשארו במחנה. הגמרא מביאה שאמרו: ״אין אנו ראויים לאותה גדולה״. עתה הם מתנבאים שם, ״וירץ הנער ויגד למשה״. יהושע בן נון, משרת משה, אומר: ״אדוני משה, כלאם״.',
+        },
+        citation: { en: 'Bamidbar 11:26–28 · Sanhedrin 17a', he: 'במדבר י״א, כ״ו–כ״ח · סנהדרין י״ז ע״א' },
+        sourceId: 'mishkan_courtyard_pillars',
+        glide: [
+          { t: 0, pos: [0, 9, 11], target: [-25, 2.2, -2], fov: 54 },
+          { t: 10, pos: [-5, 7.4, 9], target: [-25.5, 2.3, -2], fov: 54 },
+        ],
+      },
+      {
+        id: 'eldad_moshe_humility',
+        era: 'mishkan',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: '“Would That All the People Were Prophets”', he: '״ומי ייתן כל עם ה׳ נביאים״' },
+        narration: {
+          en: 'Moshe answers Yehoshua: “Are you zealous for my sake? Would that all of Hashem’s people were prophets, that Hashem would place His spirit upon them!” He is glad that others have received prophecy. Then Moshe and the elders return to the camp.',
+          he: 'משה משיב ליהושע: ״המקנא אתה לי? ומי ייתן כל עם ה׳ נביאים, כי ייתן ה׳ את רוחו עליהם״. הוא שמח שגם אחרים זכו לנבואה. ״וייאסף משה אל המחנה, הוא וזקני ישראל״.',
+        },
+        citation: { en: 'Bamidbar 11:29–30', he: 'במדבר י״א, כ״ט–ל׳' },
+        sourceId: 'mishkan_courtyard_pillars',
+        glide: [
+          { t: 0, pos: [-9, 7.8, -7.5], target: [-29, 2.3, 0], fov: 54 },
+          { t: 10, pos: [-13, 6.2, -5.5], target: [-29.5, 2.4, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  miriam_ohel_moed: {
+    id: 'miriam_ohel_moed',
+    title: { en: 'Miriam, Aharon & Moshe Summoned to Ohel Moed', he: 'מרים, אהרן ומשה בפתח אוהל מועד' },
+    sourceBadge: { en: 'Bamidbar 12:1–15 · Sotah 9b', he: 'במדבר י״ב, א׳–ט״ו · סוטה ט׳ ע״ב' },
+    // “Very humble” (anav me’od) is the Torah’s own statement in 12:3, not part of the words spoken from the Cloud in 12:6–8.
+    scenes: [
+      {
+        id: 'miriam_sudden_call',
+        era: 'mishkan',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“Go Out, the Three of You”', he: '״צאו שלושתכם אל אוהל מועד״' },
+        narration: {
+          en: 'Miriam and Aharon have spoken about Moshe, and Hashem has heard it. The Torah says that Moshe was very humble, more than any person on earth. Suddenly Hashem tells all three of them to go out to Ohel Moed, and they go.',
+          he: 'מרים ואהרן דיברו במשה, ״וישמע ה׳״. התורה מעידה: ״והאיש משה עניו מאוד מכל האדם אשר על פני האדמה״. ״ויאמר ה׳ פתאום אל משה ואל אהרן ואל מרים: צאו שלושתכם אל אוהל מועד, ויצאו שלושתם״.',
+        },
+        citation: { en: 'Bamidbar 12:1–4', he: 'במדבר י״ב, א׳–ד׳' },
+        sourceId: 'mishkan_kerashim_coverings',
+        glide: [
+          { t: 0, pos: [-68, 7.6, -12.5], target: [-89, 2.6, 0], fov: 52 },
+          { t: 10, pos: [-73, 6, -9.5], target: [-89.5, 2.6, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'miriam_pillar_cloud',
+        era: 'mishkan',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: 'The Pillar of Cloud at the Entrance', he: '״פה אל פה אדבר בו״' },
+        narration: {
+          en: 'Hashem descends in a pillar of cloud at the entrance of the Tent and calls Aharon and Miriam forward. Other prophets see a vision or a dream. “Not so is My servant Moshe,” Hashem says. “In all My house he is trusted. Mouth to mouth I speak with him.”',
+          he: '״וירד ה׳ בעמוד ענן ויעמוד פתח האוהל, ויקרא אהרן ומרים ויצאו שניהם״. לשאר הנביאים ה׳ מתוודע במראה ובחלום. ״לא כן עבדי משה, בכל ביתי נאמן הוא. פה אל פה אדבר בו״.',
+        },
+        citation: { en: 'Bamidbar 12:5–8', he: 'במדבר י״ב, ה׳–ח׳' },
+        sourceId: 'mishkan_roof_drapery',
+        glide: [
+          { t: 0, pos: [-66, 5.6, -3.5], target: [-93.5, 4.6, 0], fov: 54 },
+          { t: 10, pos: [-72, 4.6, -2.5], target: [-93.5, 4.8, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'miriam_keil_na',
+        era: 'mishkan',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“Please, Hashem, Heal Her Now”', he: '״א־ל נא רפא נא לה״' },
+        narration: {
+          en: 'The cloud leaves the Tent, and Miriam is stricken with tzaraas. Aharon pleads with Moshe for their sister. Moshe cries out to Hashem in five short words: “Keil na refa na lah”, please heal her now. The Gemara learns from him that a prayer may be very short.',
+          he: 'הענן סר מעל האוהל, ומרים מצורעת כשלג. אהרן מתחנן לפני משה על אחותם. ״ויצעק משה אל ה׳ לאמור: א־ל נא רפא נא לה״, חמש מילים בלבד. הגמרא מביאה את תפילתו כדוגמה לתפילה קצרה.',
+        },
+        citation: { en: 'Bamidbar 12:9–13 · Berachos 34a', he: 'במדבר י״ב, ט׳–י״ג · ברכות ל״ד ע״א' },
+        sourceId: 'mishkan_kerashim_coverings',
+        glide: [
+          { t: 0, pos: [-73.5, 6.4, -10.5], target: [-88, 2.5, 0], fov: 50 },
+          { t: 10, pos: [-77, 5, -8.5], target: [-88, 2.5, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'miriam_seven_days',
+        era: 'mishkan',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'All Israel Waits for Miriam', he: '״והעם לא נסע עד היאסף מרים״' },
+        narration: {
+          en: 'Miriam stays outside the camp for seven days, and the whole people does not travel until she returns. The Mishnah explains why she receives this honor. She once waited by the river to watch over her baby brother Moshe, and now all Israel waits for her.',
+          he: '״ותיסגר מרים מחוץ למחנה שבעת ימים, והעם לא נסע עד היאסף מרים״. המשנה מבארת את הכבוד הזה במידה כנגד מידה: מרים המתינה למשה שעה אחת על שפת היאור, ״לפיכך נתעכבו לה ישראל שבעה ימים במדבר״.',
+        },
+        citation: { en: 'Bamidbar 12:14–15 · Shemos 2:4 · Sotah 9b', he: 'במדבר י״ב, י״ד–ט״ו · שמות ב׳, ד׳ · סוטה ט׳ ע״ב' },
+        sourceId: 'mishkan_courtyard_pillars',
+        glide: [
+          { t: 0, pos: [-2, 10, 14], target: [-26, 2.4, 0], fov: 54 },
+          { t: 10, pos: [-7, 7.6, 11], target: [-27, 2.4, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
   korach_censers: {
     id: 'korach_censers',
     title: { en: 'Korach’s 250 Censers & Aharon Stopping the Plague', he: 'מחתות קורח ואהרן עוצר את המגפה' },
@@ -486,6 +648,168 @@ export const EARLY_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [-120.4, 4, 3.9], target: [-122.4, 1.2, 0], fov: 56 },
           { t: 10, pos: [-120.4, 3, 2.6], target: [-122.2, 0.9, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  tzelofchad_daughters: {
+    id: 'tzelofchad_daughters',
+    title: { en: 'The Daughters of Tzelofchad at Ohel Moed', he: 'בנות צלפחד בפתח אוהל מועד' },
+    sourceBadge: { en: 'Bamidbar 27:1–11 · Bava Basra 119b', he: 'במדבר כ״ז, א׳–י״א · בבא בתרא קי״ט ע״ב' },
+    // Fortieth year: Aharon has passed away and Elazar is Kohen Gadol. The second sister is Noa (נעה), not Noach.
+    scenes: [
+      {
+        id: 'tzelofchad_five_sisters',
+        era: 'mishkan',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'Five Sisters Come Forward', he: '״ותקרבנה בנות צלפחד״' },
+        narration: {
+          en: 'It is the fortieth year in the wilderness, and the Land is soon to be divided. Machlah, Noa, Choglah, Milkah and Tirtzah, the daughters of Tzelofchad, come forward. They stand before Moshe, Elazar HaKohen, the Nesi’im and the whole congregation.',
+          he: 'שנת הארבעים במדבר, והארץ עומדת להתחלק. ״ותקרבנה בנות צלפחד״: מחלה, נעה, חוגלה, מלכה ותרצה. הן עומדות ״לפני משה ולפני אלעזר הכהן ולפני הנשיאים וכל העדה, פתח אוהל מועד״.',
+        },
+        citation: { en: 'Bamidbar 27:1–2', he: 'במדבר כ״ז, א׳–ב׳' },
+        sourceId: 'mishkan_courtyard_pillars',
+        glide: [
+          { t: 0, pos: [-16, 6.6, 11], target: [-31, 2.4, 0], fov: 52 },
+          { t: 10, pos: [-19.5, 5, 8.5], target: [-31, 2.4, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'tzelofchad_plea',
+        era: 'mishkan',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“Give Us a Portion”', he: '״תנה לנו אחוזה״' },
+        narration: {
+          en: 'The sisters say: “Why should our father’s name be lost to his family because he had no son? Give us a portion among our father’s brothers.” The Gemara calls them wise, learned and righteous. Rashi adds that they loved the Land of Israel, as their ancestor Yosef did.',
+          he: 'הן אומרות: ״למה ייגרע שם אבינו מתוך משפחתו כי אין לו בן? תנה לנו אחוזה בתוך אחי אבינו״. אומרת הגמרא: ״חכמניות הן, דרשניות הן, צדקניות הן״. ורש״י מוסיף שחיבבו את הארץ, כיוסף אביהם.',
+        },
+        citation: { en: 'Bamidbar 27:3–4 · Bava Basra 119b · Rashi 27:1', he: 'במדבר כ״ז, ג׳–ד׳ · בבא בתרא קי״ט ע״ב · רש״י כ״ז, א׳' },
+        sourceId: 'mishkan_courtyard_pillars',
+        glide: [
+          { t: 0, pos: [-20, 5.6, -9.5], target: [-31.5, 2.5, 0], fov: 50 },
+          { t: 10, pos: [-22.5, 4.4, -7], target: [-31.5, 2.5, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'tzelofchad_before_hashem',
+        era: 'mishkan',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: '“The Daughters of Tzelofchad Speak Justly”', he: '״כן בנות צלפחד דוברות״' },
+        narration: {
+          en: 'Moshe does not decide the case himself. He brings it before Hashem at Ohel Moed. Hashem answers: “The daughters of Tzelofchad speak justly. Give them a portion among their father’s brothers.”',
+          he: 'משה אינו פוסק מעצמו: ״ויקרב משה את משפטן לפני ה׳״. וה׳ משיב: ״כן בנות צלפחד דוברות, נתון תיתן להם אחוזת נחלה בתוך אחי אביהם, והעברת את נחלת אביהן להן״.',
+        },
+        citation: { en: 'Bamidbar 27:5–7', he: 'במדבר כ״ז, ה׳–ז׳' },
+        sourceId: 'mishkan_kerashim_coverings',
+        glide: [
+          { t: 0, pos: [-72, 6.2, -8], target: [-90, 3, 0], fov: 50 },
+          { t: 10, pos: [-76.5, 5, -6], target: [-90, 3.1, 0], fov: 47 },
+        ],
+      },
+      {
+        id: 'tzelofchad_eternal_law',
+        era: 'mishkan',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'A Law Written Through Their Merit', he: '״לחוקת משפט״' },
+        narration: {
+          en: 'Moshe teaches the people the law of inheritance: when a man leaves no son, his daughter inherits. The Gemara says that this passage should have been written through Moshe. The daughters of Tzelofchad merited that it was written through them.',
+          he: 'משה מלמד את ישראל את פרשת נחלות: ״איש כי ימות ובן אין לו, והעברתם את נחלתו לבתו״. אומרת הגמרא: ראויה הייתה פרשת נחלות להיכתב על ידי משה, ״אלא שזכו בנות צלפחד ונכתבה על ידן״.',
+        },
+        citation: { en: 'Bamidbar 27:8–11 · Bava Basra 119a', he: 'במדבר כ״ז, ח׳–י״א · בבא בתרא קי״ט ע״א' },
+        sourceId: 'mishkan_courtyard_pillars',
+        glide: [
+          { t: 0, pos: [-12, 8.8, -13], target: [-31, 2.4, 0], fov: 54 },
+          { t: 10, pos: [-17, 6.4, -10], target: [-31, 2.4, 0], fov: 50 },
+        ],
+      },
+    ],
+  },
+
+  yehoshua_shiloh_lots: {
+    id: 'yehoshua_shiloh_lots',
+    title: { en: 'Yehoshua & Elazar Dividing Eretz Yisrael at Shiloh', he: 'יהושע ואלעזר מחלקים את הארץ בגורל בשילה' },
+    sourceBadge: { en: 'Yehoshua 18:1–10 · Bava Basra 122a', he: 'יהושע י״ח, א׳–י׳ · בבא בתרא קכ״ב ע״א' },
+    // Yehoshua 18:10 names Yehoshua as casting the lots. In Bava Basra 122a Elazar draws from the two urns and Yehoshua stands before him. The text keeps both.
+    scenes: [
+      {
+        id: 'yehoshua_erects_shiloh',
+        era: 'shiloh',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'Ohel Moed Stands at Shiloh', he: '״וישכינו שם את אוהל מועד״' },
+        narration: {
+          en: 'All Israel assembles at Shiloh and sets up Ohel Moed there. Seven tribes have not yet received their portions. Yehoshua asks them how long they will delay, and tells them to choose three men from each tribe to walk through the Land and write it down.',
+          he: '״וייקהלו כל עדת בני ישראל שילה, וישכינו שם את אוהל מועד״. שבעה שבטים עוד לא קיבלו את נחלתם. יהושע שואל: ״עד אנה אתם מתרפים לבוא לרשת את הארץ״, ומצווה לבחור שלושה אנשים לשבט, שיתהלכו בארץ ויכתבו אותה.',
+        },
+        citation: { en: 'Yehoshua 18:1–6', he: 'יהושע י״ח, א׳–ו׳' },
+        sourceId: 'shiloh_stone_walls_curtains',
+        glide: [
+          { t: 0, pos: [-46, 11, -17], target: [-68, 2.6, 0], fov: 54 },
+          { t: 10, pos: [-52, 8.6, -14.5], target: [-69, 2.6, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'yehoshua_survey_scrolls',
+        era: 'shiloh',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'The Land Written in a Scroll', he: '״ויכתבוה לערים לשבעה חלקים על ספר״' },
+        narration: {
+          en: 'The men walk through the Land and write down its cities in a scroll, divided into seven portions. With three men from each of the seven tribes, there are twenty-one of them. They return to Yehoshua at the camp in Shiloh and lay the scroll before him.',
+          he: '״וילכו האנשים ויעברו בארץ, ויכתבוה לערים לשבעה חלקים על ספר״. שלושה אנשים לכל אחד משבעת השבטים, עשרים ואחד בסך הכול. ״ויבואו אל יהושע אל המחנה שילה״, והספר בידם.',
+        },
+        citation: { en: 'Yehoshua 18:4, 18:8–9', he: 'יהושע י״ח, ד׳, ח׳–ט׳' },
+        sourceId: 'shiloh_kodashim_kalim',
+        glide: [
+          { t: 0, pos: [-61, 6.6, -10], target: [-72, 2.4, 0], fov: 50 },
+          { t: 10, pos: [-64, 5.2, -7.8], target: [-72, 2.4, 0], fov: 47 },
+        ],
+      },
+      {
+        id: 'yehoshua_urim_lots',
+        era: 'shiloh',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: 'The Lots and the Urim VeTumim', he: '״וישלך להם יהושע גורל בשילה״' },
+        narration: {
+          en: 'Yehoshua casts lots for the tribes before Hashem. The Gemara describes how the Land was divided: Elazar wears the Urim VeTumim, and two urns stand before him, one for the tribes and one for the borders. He announces each tribe and its portion by ruach hakodesh, and then the same lots come up in his hand.',
+          he: '״וישלך להם יהושע גורל בשילה לפני ה׳״. הגמרא מתארת את חלוקת הארץ: אלעזר מלובש אורים ותומים, ולפניו קלפי של שבטים וקלפי של תחומים. הוא מכוון ברוח הקודש ואומר איזה שבט עולה ואיזה תחום עולה עמו, ואחר כך אותם הגורלות עולים בידו.',
+        },
+        citation: { en: 'Yehoshua 18:10 · Bava Basra 122a', he: 'יהושע י״ח, י׳ · בבא בתרא קכ״ב ע״א' },
+        sourceId: 'choshen_mishpat',
+        glide: [
+          { t: 0, pos: [-62, 8, -8.5], target: [-83, 2.6, 0], fov: 52 },
+          { t: 10, pos: [-66.5, 6.4, -6.5], target: [-83.5, 2.7, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'yehoshua_tribes_inherit',
+        era: 'shiloh',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Seven Tribes Receive Their Portions', he: '״ויכלו מחלק את הארץ״' },
+        narration: {
+          en: 'Binyamin, Shimon, Zevulun, Yissachar, Asher, Naftali and Dan receive their portions. Elazar HaKohen, Yehoshua and the heads of the tribes complete the division by lot at Shiloh, before Hashem, at the entrance of Ohel Moed.',
+          he: 'בנימין, שמעון, זבולון, יששכר, אשר, נפתלי ודן מקבלים את נחלותיהם. אלעזר הכהן, יהושע וראשי האבות משלימים את החלוקה ״בגורל בשילה לפני ה׳, פתח אוהל מועד, ויכלו מחלק את הארץ״.',
+        },
+        citation: { en: 'Yehoshua 18:10–11, 19:1–51', he: 'יהושע י״ח, י׳–י״א · י״ט, א׳–נ״א' },
+        sourceId: 'shiloh_kodashim_kalim',
+        glide: [
+          { t: 0, pos: [-62, 5.8, -10], target: [-72, 2.5, 0], fov: 48 },
+          { t: 10, pos: [-55, 9.6, -16], target: [-73, 2.8, 0], fov: 54 },
         ],
       },
     ],

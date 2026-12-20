@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.4',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Mishkan & Shiloh Stories: Eldad & Meidad, Miriam at Ohel Moed, Tzelofchad’s Daughters & Dividing the Land at Shiloh',
+      he: 'ארבעה סיפורי משכן ושילה חדשים בתלת־ממד: אלדד ומידד, מרים באוהל מועד, בנות צלפחד וחלוקת הארץ בשילה',
+    },
+    en: [
+      'Eldad, Meidad & the Seventy Elders at Ohel Moed: watch seventy elders gather around the tent entrance, prophecy rest upon them as the Cloud of Glory descends, a runner report Eldad and Meidad prophesying in the camp, and Moshe reply with timeless humility.',
+      'Miriam, Aharon & Moshe Summoned to Ohel Moed: witness the sudden hush at the doorway of Ohel Moed, the Pillar of Cloud affirming Moshe’s clear prophecy, Moshe’s brief five-word prayer for his sister, and all Israel waiting seven full days in honor.',
+      'The Daughters of Tzelofchad at Ohel Moed: see the five wise sisters — Machlah, Noa, Choglah, Milkah, and Tirtzah — present their plea for a share in Eretz Yisrael, Moshe bring their question before Hashem, and the eternal Torah law of inheritance proclaimed.',
+      'Yehoshua & Elazar Dividing Eretz Yisrael at Shiloh: assemble at Shiloh as surveyors chart the seven remaining portions, Yehoshua and Elazar HaKohen Gadol cast lots from twin urns confirmed by the Urim VeTumim, and each tribe receives its scroll in harmony.',
+    ],
+    he: [
+      'אלדד ומידד ושבעים הזקנים באוהל מועד: התאספות שבעים הזקנים סביב אוהל מועד, שריית רוח הנבואה בענן הכבוד, בשורת הנער על אלדד ומידד במחנה וענוותו הנצחית של משה.',
+      'מרים, אהרן ומשה בפתח אוהל מועד: הקריאה הפתאומית לאוהל מועד, עמוד הענן המעיד על נבואת משה, תפילתו הקצרה והעמוקה של משה והמתנת העם כולו שבעה ימים לכבוד מרים.',
+      'בנות צלפחד בפתח אוהל מועד: עמידתן של חמש האחיות החכמות — מחלה, נעה, חגלה, מלכה ותרצה — בבקשת נחלה בארץ ישראל, הקרבת משפטן לפני ה׳ וקביעת פרשת הנחלות לדורות.',
+      'יהושע ואלעזר מחלקים את הארץ בגורל בשילה: כינוס ישראל בשילה, כתיבת ספר שבעת החלקים, הטלת הגורלות משני הקלפיות על פי האורים והתומים ומסירת מגילות הנחלה בשלום.',
+    ],
+  },
+  {
     version: '1.10.3',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

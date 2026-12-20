@@ -810,6 +810,10 @@ export const LOCALE_RU = {
     yochanan_bas_kol: 'Йоханан Коэн Гадоль и Бат Коль из Кодеш а-Кодашим',
     rabbi_yishmael_lifnai: 'Рабби Ишмаэль бен Элиша входит Лифнай ве-Лифним',
     yochanan_ben_zakkai_doors: 'Раббан Йоханан бен Закай и двери, открывшиеся сами',
+    eldad_meidad_elders: 'Эльдад, Мейдад и семьдесят старейшин у Оэль Моэд',
+    miriam_ohel_moed: 'Мирьям, Аарон и Моше призваны к Оэль Моэд',
+    tzelofchad_daughters: 'Дочери Цлофхада у Оэль Моэд',
+    yehoshua_shiloh_lots: 'Йеошуа и Элазар делят Эрец Исраэль в Шило',
   },
 
   festivals: {

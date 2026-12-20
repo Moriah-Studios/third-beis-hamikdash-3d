@@ -117,8 +117,12 @@ export type StoryId =
   | 'mishkan_eighth_day'
   | 'nadav_avihu_silence'
   | 'mishkan_nesiim'
+  | 'eldad_meidad_elders'
+  | 'miriam_ohel_moed'
   | 'korach_censers'
   | 'mateh_aharon'
+  | 'tzelofchad_daughters'
+  | 'yehoshua_shiloh_lots'
   | 'chanah_shiloh'
   | 'shmuel_shiloh_call'
   | 'shiloh_aron_capture'
@@ -233,6 +237,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'eldad_meidad_elders',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Eldad, Meidad & the Seventy Elders at Ohel Moed',
+      subtitle: 'Seventy elders receive prophecy from the spirit upon Moshe, two more prophesy in the camp & Moshe wishes it for all Israel',
+      badge: 'Bamidbar 11 · 4 Scenes',
+    },
+    he: {
+      title: 'אלדד ומידד ושבעים הזקנים באוהל מועד',
+      subtitle: 'שבעים הזקנים מתנבאים מן הרוח אשר על משה, אלדד ומידד מתנבאים במחנה, ומשה מאחל זאת לכל עם ה׳',
+      badge: 'במדבר י״א · 4 סצנות',
+    },
+  },
+  {
+    id: 'miriam_ohel_moed',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Miriam, Aharon & Moshe Summoned to Ohel Moed',
+      subtitle: 'The pillar of cloud stands at the Tent, Moshe prays five words for his sister & all Israel waits seven days for her',
+      badge: 'Bamidbar 12 · Sotah 9b · 4 Scenes',
+    },
+    he: {
+      title: 'מרים, אהרן ומשה בפתח אוהל מועד',
+      subtitle: 'עמוד הענן עומד בפתח האוהל, משה מתפלל חמש מילים על אחותו, וכל ישראל ממתינים לה שבעה ימים',
+      badge: 'במדבר י״ב · סוטה ט׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'korach_censers',
     group: 'mishkan_shiloh',
     en: {
@@ -258,6 +290,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'מטה אהרן הפורח',
       subtitle: 'שנים עשר מטות מונחים לפני הארון, רק מטה אהרן מוציא פרחים ושקדים, והוא נשמר שם לאות',
       badge: 'במדבר י״ז · יומא נ״ב · 4 סצנות',
+    },
+  },
+  {
+    id: 'tzelofchad_daughters',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'The Daughters of Tzelofchad at Ohel Moed',
+      subtitle: 'Five sisters ask for their father’s portion in the Land, Hashem affirms their words & the law of inheritance is taught',
+      badge: 'Bamidbar 27 · Bava Basra 119b · 4 Scenes',
+    },
+    he: {
+      title: 'בנות צלפחד בפתח אוהל מועד',
+      subtitle: 'חמש אחיות מבקשות את נחלת אביהן בארץ, ה׳ מאשר את דבריהן, ופרשת נחלות נכתבת על ידן',
+      badge: 'במדבר כ״ז · בבא בתרא קי״ט · 4 סצנות',
+    },
+  },
+  {
+    id: 'yehoshua_shiloh_lots',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Yehoshua & Elazar Dividing Eretz Yisrael at Shiloh',
+      subtitle: 'Ohel Moed is set up at Shiloh, surveyors write the Land in a scroll & seven tribes receive their portions by lot',
+      badge: 'Yehoshua 18 · Bava Basra 122a · 4 Scenes',
+    },
+    he: {
+      title: 'יהושע ואלעזר מחלקים את הארץ בגורל בשילה',
+      subtitle: 'אוהל מועד מוקם בשילה, שליחי השבטים כותבים את הארץ בספר, ושבעה שבטים מקבלים את נחלתם בגורל',
+      badge: 'יהושע י״ח · בבא בתרא קכ״ב · 4 סצנות',
     },
   },
   {

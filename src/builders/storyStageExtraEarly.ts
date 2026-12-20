@@ -8,7 +8,7 @@ import { createVolumePlume } from '../materials/volumePlume';
 import { createFresnelGlowMaterial, createStoryFireColumnMaterial } from './storyStage';
 import { getSharedHumanAssetBank, type DetailedDress, type DetailedHumanRig, type HumanAssetBank } from './humanFigures';
 
-type Role = 'elder_kohen_gadol' | 'pilgrim_biblical' | 'pilgrim_herodian' | 'kohen_white' | 'kohen_gadol_zahav'
+type Role = 'woman_shiloh' | 'child_shmuel' | 'elder_kohen_gadol' | 'pilgrim_biblical' | 'pilgrim_herodian' | 'kohen_white' | 'kohen_gadol_zahav'
   | 'levi_choir' | 'king_shlomo' | 'king_agrippas';
 type Pose = 'seated_watch' | 'idle' | 'walk' | 'speak_joy' | 'bless' | 'weep' | 'cheer' | 'daven'
   | 'prostrate' | 'pray_arms_up' | 'play_harp' | 'blow_trumpet' | 'tenufah' | 'carry_shoulder' | 'hold_spear';
@@ -24,7 +24,7 @@ export interface StoryStageHost {
   mats: Record<'wood' | 'bronze' | 'silver' | 'gold' | 'saltCrystal', Surface>
     & Record<'cloudGlow' | 'fireCore' | 'fireOuter' | 'waterSpark', THREE.MeshBasicMaterial>;
   spawnActor(role: Role, x: number, z: number, lookX: number, lookZ: number, pose: Pose,
-    opts: { fixedY: number; label?: BilingualText; labelYOffsetM?: number; walkTo?: readonly [number, number]; walkDur?: number; dress?: DetailedDress }): DetailedHumanRig;
+    opts: { fixedY: number; elder?: boolean; label?: BilingualText; labelYOffsetM?: number; walkTo?: readonly [number, number]; walkDur?: number; dress?: DetailedDress }): DetailedHumanRig;
   addProp(prop: THREE.Object3D, x: number, z: number, yaw: number, fixedY: number): void;
   buildStoryOx(options?: { gildedHorns?: boolean; garland?: boolean }): THREE.Group;
   buildStoryAron(): THREE.Group;
@@ -2603,7 +2603,279 @@ function shechinahJourney(s: Stage, id: string) {
   }
 }
 
+const yehoshua = label('Yehoshua bin Nun', 'יהושע בן נון');
+const elazar = label('Elazar HaKohen', 'אלעזר הכהן');
+const miriam = label('Miriam', 'מרים');
+
+// Preserve the weave and shading of the shared Biblical costumes. Only replace
+// the specified yarns on a private copy, never the bank's skinned geometry.
+function dyeCloth(s: Stage, rig: DetailedHumanRig, dyes: [number, number][]) {
+  const colors = dyes.map(([from, to]) => ({ yarn: new THREE.Color(from), dye: new THREE.Color(to) }));
+  for (const mesh of rig.root.children) {
+    if (!(mesh instanceof THREE.SkinnedMesh)) continue;
+    const geo: THREE.BufferGeometry = mesh.geometry;
+    const attr = geo.getAttribute('color');
+    if (!attr) continue;
+    let copy: THREE.BufferGeometry | undefined;
+    for (let i = 0; i < attr.count; i++) {
+      for (const { yarn, dye } of colors) {
+        const shade = attr.getZ(i) / yarn.b;
+        if (shade < 0.55 || shade > 1.35 || Math.abs(attr.getX(i) - yarn.r * shade) > 0.002
+          || Math.abs(attr.getY(i) - yarn.g * shade) > 0.002) continue;
+        copy ??= s.own(geo.clone());
+        copy.getAttribute('color').setXYZ(i, dye.r * shade, dye.g * shade, dye.b * shade);
+        break;
+      }
+    }
+    if (copy) mesh.geometry = copy;
+  }
+}
+
+function mishkanElder(s: Stage, x: number, z: number, toX: number, pose: Pose = 'idle', name?: BilingualText) {
+  return s.host.spawnActor('pilgrim_biblical', x, z, toX, 0, pose,
+    { fixedY: sand, dress: 'civilian_mishkan', elder: true, label: name });
+}
+
+function eldadScenes(s: Stage, id: string) {
+  const prophecy = id === 'eldad_cloud_prophecy';
+  if (prophecy || id === 'eldad_seventy_gather') {
+    civilian(s, 'civilian_mishkan', [-88, sand, 0], -74, 0, prophecy ? 'idle' : 'speak_joy', moshe);
+    const shafts = prophecy ? s.instances(s.own(new THREE.CylinderGeometry(0.08, 0.36, 3, 12, 1, true)),
+      s.glow(0xffda83, 0.1), 18) : null;
+    if (shafts) {
+      s.put(shafts, -88, sand, 0);
+      const cloud = buildCloudGlow(s, [-90, sand, 0], [3, 2.6, 4.5], 0xffedbd, 0.16);
+      sunbeams(s, [-90, sand, 0], 18, true, 'widen');
+      s.frames.push((_, time) => {
+        cloud.position.y = sand * AMAH + lerp(15, 5, smoothstep(time, 0, 4));
+        shafts.material.opacity = 0.1 * smoothstep(time, 2, 5);
+      });
+    }
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < 18; i++) {
+      const angle = lerp(-1.1, 1.1, i / 17);
+      const radius = 12.5 - 0.6 * (i % 2);
+      const dx = radius * cos(angle), z = radius * sin(angle);
+      mishkanElder(s, -88 + dx, z, -88, prophecy ? (i % 3 ? 'pray_arms_up' : 'speak_joy') : 'idle');
+      shafts?.setMatrixAt(i, matrix.makeTranslation(dx * AMAH, 3.5, z * AMAH));
+    }
+    return;
+  }
+  const report = id === 'eldad_camp_report';
+  civilian(s, 'civilian_mishkan', [-34, sand, 0], -31, -2, report ? 'idle' : 'speak_joy', moshe);
+  const leader = civilian(s, 'civilian_mishkan', [report ? -32.5 : -31, sand, report ? -2.5 : -2],
+    -34, 0, report ? 'speak_joy' : 'idle', yehoshua);
+  if (report) {
+    const runner = s.actor('child_shmuel', -28, sand, 1.5, -34, 0, 'speak_joy');
+    s.frames.push(t => { runner.torso.rotation.x = 0.28 + 0.045 * sin(6 * t); });
+    mishkanElder(s, -16, -9, -34, 'pray_arms_up', label('Eldad', 'אלדד'));
+    mishkanElder(s, -16, -6.5, -34, 'pray_arms_up', label('Meidad', 'מידד'));
+  } else {
+    s.frames.push((_, time) => { leader.torso.rotation.x = 0.24 * smoothstep(time, 0, 2); });
+    for (const side of sides) for (let i = 0; i < 4; i++) {
+      const z = side * (2 + i * 2);
+      if (i % 2) mishkanElder(s, -28, z, -34);
+      else civilian(s, 'civilian_mishkan', [-24, sand, z], -34, 0);
+    }
+  }
+}
+
+function waitingCamp(s: Stage) {
+  const p = new Parts();
+  const pack = s.surface(0x9d673c), cord = s.surface(0xe2c593);
+  for (const side of sides) for (let i = 0; i < 8; i++) {
+    const x = -33 + 2.2 * i, z = side * (5 + i % 3 * 2.5);
+    if (i % 4 === 0) mishkanElder(s, x, z, -36);
+    else if (i % 4 === 1) civilian(s, 'civilian_mishkan', [x, sand, z], -36, 0);
+    else s.actor(i % 4 === 2 ? 'woman_shiloh' : 'child_shmuel', x, sand, z, -36, 0);
+    if (i % 4 !== 1) continue;
+    const cx = (x + 33) * AMAH, cz = side * 3 * AMAH;
+    for (const d of sides) {
+      p.add(s.m.wood, new THREE.CylinderGeometry(0.034, 0.034, 1.9, 10).rotateZ(east), cx, 0.035, cz + d * 0.055);
+      p.box(cord, [0.045, 0.08, 0.19], [cx + d * 0.56, 0.04, cz]);
+      p.box(cord, [0.038, 0.38, 0.35], [cx + d * 0.17, 0.19, cz + side * 0.38]);
+    }
+    p.box(pack, [0.57, 0.36, 0.33], [cx, 0.18, cz + side * 0.38]);
+    p.add(pack, new THREE.CylinderGeometry(0.095, 0.095, 0.61, 14).rotateZ(east), cx, 0.45, cz + side * 0.38);
+  }
+  s.put(p.finish(s, 'Bound travel poles and lowered packs'), -33, sand, 0);
+}
+
+function miriamScenes(s: Stage, id: string) {
+  if (id === 'miriam_seven_days') return waitingCamp(s);
+  if (id === 'miriam_keil_na') {
+    civilian(s, 'civilian_mishkan', [-88, sand, -0.5], -94, 0, 'pray_arms_up', moshe);
+    const brother = s.actor('kohen_gadol_zahav', -86, sand, 1.6, -88, -0.5, 'speak_joy', aharon);
+    s.frames.push((_, time) => { brother.root.rotation.y = lerp(0.55, Math.atan2(-2, -2.1), smoothstep(time, 0, 1.5)); });
+    const sister = s.actor('woman_shiloh', -84, sand, 5, -88, 0, 'idle', miriam);
+    dyeCloth(s, sister, [[0xe4dac5, 0xfffaf1], [0x284369, 0xd8d0be]]);
+    sunbeams(s, [-88, sand, 0], 12);
+    return;
+  }
+  const pillar = id === 'miriam_pillar_cloud';
+  civilian(s, 'civilian_mishkan', [pillar ? -86 : -88, sand, 0], -94, 0, 'idle', moshe);
+  for (const side of sides) {
+    const sibling = s.actor(side < 0 ? 'kohen_gadol_zahav' : 'woman_shiloh', -88, sand, side * 2.8,
+      -93.5, 0, pillar ? 'walk' : 'idle', side < 0 ? aharon : miriam, pillar ? [-89.5, side * 2] : undefined, 2);
+    if (pillar) s.frames.push((_, time) => { sibling.torso.rotation.x = 0.28 * smoothstep(time, 2, 3.4); });
+  }
+  if (pillar) {
+    sunbeams(s, [-93.5, sand, 0], 16, true, 'warning');
+    for (const y of [5, 14, 23]) buildCloudGlow(s, [-93.5, y, 0], [1.35, 3.8, 1.35], 0xfff6dc, 0.19);
+  }
+}
+
+function daughters(s: Stage, id: string) {
+  if (id === 'tzelofchad_before_hashem') {
+    civilian(s, 'civilian_mishkan', [-89, sand, 0], -94, 0, 'daven', moshe);
+    sunbeams(s, [-90, sand, 0], 14);
+    buildCloudGlow(s, [-92, 6, 0], [2, 3, 2.7]);
+    return;
+  }
+  const plea = id === 'tzelofchad_plea', law = id === 'tzelofchad_eternal_law';
+  const teacher = civilian(s, 'civilian_mishkan', [-36, sand, 0], -29, 0, law ? 'speak_joy' : 'idle', moshe);
+  if (law) s.hold(teacher, buildScroll(s, true));
+  const listeners = [teacher, s.actor('kohen_gadol_zahav', -36, sand, -3.2, -29, 0, 'idle', elazar)];
+  for (const side of sides) for (let i = 0; i < 4; i++) {
+    listeners.push(mishkanElder(s, -38 + i, side * (4.5 + 1.5 * i), -29));
+  }
+  if (plea) s.frames.push(t => {
+    listeners.forEach((rig, i) => { rig.head.rotation.z = 0.09 * sin(i + t * 0.7); });
+  });
+  const dyes = [0x394e72, 0xa35a41, 0xbe914c, 0x778462, 0xeadcbd];
+  dyes.forEach((dye, i) => {
+    const sister = s.actor('woman_shiloh', plea ? -29.5 : -29, sand, (i - 2) * (plea || law ? 1.6 : 2),
+      -36, 0, law ? 'cheer' : plea && i === 2 ? 'speak_joy' : 'idle',
+      i === 2 ? label('Daughters of Tzelofchad', 'בנות צלפחד') : undefined);
+    dyeCloth(s, sister, [[0x284369, dye], [0xe4dac5, new THREE.Color(dye).lerp(new THREE.Color(0xfff4db), 0.4).getHex()]]);
+  });
+}
+
+function shilohStand(s: Stage, lots: boolean) {
+  const p = new Parts();
+  const cedar = s.m.wood, band = s.m.bronze;
+  const ink = s.surface(0x402b20), sheet = s.surface(lots ? 0xc79356 : 0xefd59c);
+  for (const side of sides) {
+    for (const end of sides) {
+      p.turn(cedar, [[0, 0], [0.075, 0], [0.075, 0.06], [0.05, 0.09], [0.04, 0.63],
+        [0.068, 0.68], [0.048, 0.72], [0.068, 0.8]], side * 0.32, 0, end * 0.62);
+    }
+    p.box(cedar, [0.06, 0.12, 1.26], [side * 0.32, 0.74, 0]);
+    for (let j = -5; j <= 5; j++) {
+      p.add(band, new THREE.BoxGeometry(0.012, 0.05, 0.05).rotateX(PI / 4), side * 0.35, 0.74, j * 0.1);
+    }
+  }
+  p.box(cedar, [0.9, 0.08, 1.52], [0, 0.84, 0]);
+  if (lots) {
+    for (const side of sides) {
+      const z = side * 0.37;
+      p.turn(cedar, [[0, 0], [0.19, 0], [0.22, 0.07], [0.24, 0.31], [0.2, 0.44],
+        [0.21, 0.48], [0.17, 0.48], [0.16, 0.44], [0.2, 0.31], [0.17, 0.06], [0, 0.06]], 0, 0.88, z);
+      for (const [y, radius] of [[0.08, 0.225], [0.31, 0.244], [0.46, 0.213]] as const) {
+        p.add(band, new THREE.CylinderGeometry(radius, radius, 0.034, 24, 1, true), 0, 0.88 + y, z);
+      }
+      p.add(ink, new THREE.CylinderGeometry(0.19, 0.19, 0.01, 24), 0, 1.16, z);
+      for (let j = -3; j <= 3; j++) {
+        p.add(sheet, new THREE.BoxGeometry(0.086, 0.19, 0.025).rotateX(j * 0.1),
+          0.05 * sin(j * 2), 1.27 + 0.028 * cos(j * 4), z + j * 0.037);
+      }
+    }
+  } else {
+    p.box(sheet, [0.68, 0.009, 1.23], [0, 0.886, 0]);
+    for (const side of sides) {
+      p.add(sheet, new THREE.CylinderGeometry(0.054, 0.054, 0.68, 20).rotateZ(east), 0, 0.934, side * 0.6);
+      p.add(cedar, new THREE.CylinderGeometry(0.003, 0.012, 0.35, 8).rotateX(east + side * 0.015),
+        0.39, 0.893, side * 0.24);
+    }
+    // Six winding divisions separate the seven portions on the survey sheet.
+    for (let i = 0; i < 6; i++) {
+      const points = Array.from({ length: 7 }, (_, j) =>
+        new THREE.Vector3((j - 3) * 0.1, 0.892, (i - 2.5) * 0.16 + 0.043 * sin(4 * i + 2 * j)));
+      p.add(ink, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.004, 5));
+    }
+  }
+  s.put(p.finish(s, lots ? 'Twin bronze-banded kalpiyos and lots' : 'Survey map and reed styluses'),
+    lots ? -84.2 : -72, sand, 0);
+}
+
+function shilohLots(s: Stage, id: string) {
+  const erect = id === 'yehoshua_erects_shiloh', survey = id === 'yehoshua_survey_scrolls';
+  const lots = id === 'yehoshua_urim_lots';
+  const x = erect ? -74 : survey ? -74.5 : lots ? -86 : -78;
+  const offset = erect || survey ? 0 : lots ? 1.6 : 1.5;
+  const leader = civilian(s, 'civilian_shiloh', [x, sand, -offset], x + 6, -offset, lots ? 'idle' : 'speak_joy', yehoshua);
+  dyeCloth(s, leader, [[0x6b2248, 0x234aa1], [0x1f568c, 0x315ab0]]);
+  if (erect) {
+    for (const side of sides) for (let i = 0; i < 7; i++) {
+      civilian(s, 'civilian_shiloh', [-64 + i % 2 * 2, sand, side * (1 + i * 1.5)], x, 0);
+    }
+    return;
+  }
+  if (survey || lots) shilohStand(s, lots);
+  if (survey) {
+    for (let i = -3; i <= 3; i++) {
+      civilian(s, 'civilian_shiloh', [-68 - Math.abs(i) * 0.65, sand, i * 2], -72, 0, i === 0 ? 'speak_joy' : 'idle');
+    }
+    return;
+  }
+  const priest = s.actor('kohen_gadol_zahav', x, sand, offset, x + 6, offset, lots ? 'idle' : 'speak_joy', elazar);
+  if (lots) {
+    const glow = buildCloudGlow(s, [0, 0, 0], [0.17, 0.17, 0.09], 0xffc451, 0.17);
+    priest.torso.add(glow);
+    glow.position.set(0, 1.255 - 0.82, 0.19);
+    for (let i = -3; i <= 3; i++) shilohPrince(s, -78, i * 8 / 3, 'idle');
+    return;
+  }
+
+  sunbeams(s, [-76, sand, 0], 16);
+  const p = new Parts();
+  p.add(s.surface(0xf3d7a3), new THREE.CylinderGeometry(0.045, 0.045, 0.38, 16).rotateZ(east));
+  const ribbon = s.surface(0x8c4129);
+  for (const side of sides) p.add(ribbon,
+    new THREE.CylinderGeometry(0.049, 0.049, 0.026, 16).rotateZ(east), side * 0.065);
+  const deed = p.finish(s, 'Tied inheritance scroll');
+  // Five princes already hold their portions. The last two step up together.
+  for (let i = -3; i <= 3; i++) {
+    const prince = shilohPrince(s, i === 0 ? -67 : -72, i * 8 / 3, 'cheer');
+    if (Math.abs(i) !== 1) {
+      s.hold(prince, deed.clone());
+      continue;
+    }
+    const giver = i < 0 ? leader : priest;
+    s.frames.push((_, time) => {
+      const approach = smoothstep(time, 0, 3);
+      prince.root.position.set(lerp(-72, -76.1, approach) * AMAH, sand * AMAH, i * lerp(8 / 3, offset, approach) * AMAH);
+      prince.root.rotation.y = -east;
+      prince.leftLeg.rotation.x = 0.34 * sin(time * 2 * PI) * (1 - smoothstep(time, 2.6, 3));
+      prince.rightLeg.rotation.x = -prince.leftLeg.rotation.x;
+      const lift = smoothstep(time, 3.2, 4.6);
+      prince.torso.position.y = lerp(0.82, prince.torso.position.y, lift);
+      prince.leftArm.rotation.z *= lift;
+      prince.leftArm.rotation.x = lerp(-0.52, prince.leftArm.rotation.x, lift);
+      prince.leftForearm.rotation.x = lerp(-1.05, prince.leftForearm.rotation.x, lift);
+      giver.rightArm.rotation.x = -0.52;
+      giver.rightForearm.rotation.x = -1.05;
+    });
+    // Resolve both grips after posing, then change parents at palm contact.
+    const scroll = deed.clone();
+    const offered = s.hold(giver, scroll);
+    const received = s.hold(prince, scroll, 'left');
+    s.frames.push((_, time) => {
+      const grip = time < 3.1 ? offered : received;
+      if (scroll.parent !== grip) grip.add(scroll);
+    });
+  }
+}
+
+function shilohPrince(s: Stage, x: number, z: number, pose: Pose) {
+  return s.host.spawnActor('pilgrim_biblical', x, z, -83, 0, pose, { fixedY: sand, dress: 'civilian_shiloh', elder: true });
+}
+
 const scenes = new Map<string, (s: Stage, id: string) => void>();
+for (const id of ['eldad_seventy_gather', 'eldad_cloud_prophecy', 'eldad_camp_report', 'eldad_moshe_humility']) scenes.set(id, eldadScenes);
+for (const id of ['miriam_sudden_call', 'miriam_pillar_cloud', 'miriam_keil_na', 'miriam_seven_days']) scenes.set(id, miriamScenes);
+for (const id of ['tzelofchad_five_sisters', 'tzelofchad_plea', 'tzelofchad_before_hashem', 'tzelofchad_eternal_law']) scenes.set(id, daughters);
+for (const id of ['yehoshua_erects_shiloh', 'yehoshua_survey_scrolls', 'yehoshua_urim_lots', 'yehoshua_tribes_inherit']) scenes.set(id, shilohLots);
 scenes.set('yoshiyahu_repairs', yoshiyahuRepairs);
 for (const id of ['yoshiyahu_scroll_found', 'yoshiyahu_rends_garment', 'yoshiyahu_covenant_pillar']) scenes.set(id, yoshiyahuTorah);
 for (const id of ['yirmiyahu_gate_call', 'yirmiyahu_shiloh_warning', 'yirmiyahu_confronted', 'yirmiyahu_princes_shield']) scenes.set(id, yirmiyahuSermon);

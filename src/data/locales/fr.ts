@@ -681,6 +681,10 @@ export const LOCALE_FR: LocalePack = {
     yochanan_bas_kol: 'Yo’hanan Kohen Gadol et la Bat Kol venue du Kodech HaKodachim',
     rabbi_yishmael_lifnai: 'Rabbi Yichmaël ben Élicha entre Lifnaï VeLifnim',
     yochanan_ben_zakkai_doors: 'Rabban Yo’hanan ben Zakkaï et les portes qui s’ouvrent d’elles-mêmes',
+    eldad_meidad_elders: 'Eldad, Meidad et les soixante-dix Anciens à l’Ohel Moed',
+    miriam_ohel_moed: 'Myriam, Aharon et Moché appelés à l’Ohel Moed',
+    tzelofchad_daughters: 'Les filles de Tselof’had à l’Ohel Moed',
+    yehoshua_shiloh_lots: 'Yehochoua et Élazar partagent Erets Israël à Chilo',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

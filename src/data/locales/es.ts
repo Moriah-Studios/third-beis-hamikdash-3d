@@ -808,6 +808,10 @@ export const LOCALE_ES = {
     yochanan_bas_kol: 'Yojanán Kohén Gadol y la Bat Kol desde el Kódesh HaKodashim',
     rabbi_yishmael_lifnai: 'Rabí Yishmael ben Elishá entra en Lifnai VeLifnim',
     yochanan_ben_zakkai_doors: 'Rabán Yojanán ben Zakai y las puertas que se abren solas',
+    eldad_meidad_elders: 'Eldad, Meidad y los setenta ancianos en Ohel Moed',
+    miriam_ohel_moed: 'Miriam, Aharón y Moshé convocados a Ohel Moed',
+    tzelofchad_daughters: 'Las hijas de Tzelofjad en Ohel Moed',
+    yehoshua_shiloh_lots: 'Yehoshúa y Elazar reparten Éretz Israel en Shiló',
   },
 
   festivals: {
