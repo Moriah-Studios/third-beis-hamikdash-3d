@@ -1,0 +1,13 @@
+{
+  "$schema": "monotonic-architecture-ratchet/v1",
+  "description": "Downward-only architecture and quality ceilings. Run `npm run ratchet` to verify and `npm run ratchet -- --lower` to lock in improvements. Ceilings may only decrease unless justified by an explicit Constitution/PR amendment.",
+  "ceilings": {
+    "pointLightConstructors": 6,
+    "tslFallbackSites": 3,
+    "rawShaderMaterials": 40,
+    "doubleSideMaterials": 68,
+    "forbiddenReferences": 0,
+    "latinInHebrewData": 0,
+    "tsIgnoreDirectives": 0
+  }
+}

@@ -149,7 +149,7 @@ interface StageMats {
   textures: THREE.Texture[];
 }
 
-function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6): THREE.ShaderMaterial {
+export function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(color) },
@@ -194,7 +194,7 @@ function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6):
   return mat;
 }
 
-function createStoryFireColumnMaterial(opacity = 0.84): THREE.ShaderMaterial {
+export function createStoryFireColumnMaterial(opacity = 0.84): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uOpacity: { value: opacity },

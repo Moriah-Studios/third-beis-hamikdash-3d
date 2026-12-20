@@ -24,13 +24,14 @@ import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import type { KorbanStageKind } from '../data/korbanos';
 import type { ShittahOptions } from '../data/shittos';
-import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra, isHolyDayNow } from '../data/sequences';
+import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getLeviteWatchPostAmos, getSequenceForEra, isHolyDayNow } from '../data/sequences';
 import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { detailLevels, markShadowOnly, onlyFullDetail, simplifyGeometry } from '../engine/visibility';
 import { GLSL_BILLBOARD, GLSL_NOISE, seededRandom } from '../materials/shaders';
 import type { AtmosphereState } from '../materials/shaders';
+import { createVolumePlume, setVolumePlumeQuality } from '../materials/volumePlume';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
@@ -850,37 +851,38 @@ void main() {
 /** The walls, the floor and the ceiling of the Kodesh HaKodashim, in amos. */
 interface HolyRoom { low: Vec3; high: Vec3 }
 
-/** A pillar of smoke from the fire-pan and a slow translucent cloud about the Aron. Every frame depends on `elapsed` alone. */
-function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.Group; update: (elapsed: number) => void; setAtmosphere: (state: AtmosphereState) => void } {
+interface HolyCloud {
+  group: THREE.Group;
+  update: (elapsed: number) => void;
+  setAtmosphere: (state: AtmosphereState) => void;
+  /** Move the fire-pan, and the smoke that rises from it, by `dx` metres along X. The cloud still fills the same room. */
+  shift: (dx: number) => void;
+}
+
+/**
+ * The cloud that fills the room, and the thin pillar that feeds it. Every frame depends on `elapsed` alone.
+ * The cloud is one ray-marched box. The pillar is a hand wide, far less than one step through a room of twenty amos,
+ * so it keeps its own puffs: one draw each.
+ */
+function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): HolyCloud {
   const group = new THREE.Group();
   group.name = 'holy_of_holies_incense';
   const rand = seededRandom(1613);
-  const [rising, resting, veil] = [22, 66, 18];
-  const count = rising + resting + veil;
+  const rising = 22;
   const puffs: number[] = [];
   const seeds: number[] = [];
-  const kinds: number[] = [];
-  for (let i = 0; i < count; i++) {
-    seeds.push(i < rising ? i / rising : rand(), rand(), rand(), rand());
-    kinds.push(i < rising ? 0 : 1);
-    if (i < rising) puffs.push(0, 0, 0, 1);
-    else if (i < rising + resting) {
-      // A bank around the Aron and over the Kapores: thick at the sides, thin in the line of sight to the Cheruvim.
-      const a = (i * 2.399963) % (Math.PI * 2);
-      const ringed = 0.55 + 0.45 * Math.sqrt(rand());
-      puffs.push(...meters([-124.2 + Math.cos(a) * 2.3 * ringed, low[1] + 0.7 + 4.1 * rand() ** 1.2, Math.sin(a) * 4.1 * ringed]), 1.1 + 0.85 * rand());
-    } else {
-      puffs.push(...meters([-124 + (rand() - 0.5) * 9, low[1] + 5.6 + 2.8 * rand(), (rand() - 0.5) * 12]), 1.9 + 1.1 * rand());
-    }
+  for (let i = 0; i < rising; i++) {
+    seeds.push(i / rising, rand(), rand(), rand());
+    puffs.push(0, 0, 0, 1);
   }
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(puffs), 4));
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seeds), 4));
-  geometry.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(kinds), 1));
-  geometry.instanceCount = count;
-  geometry.boundingSphere = new THREE.Sphere(v3(...meters([-124, low[1] + 4.5, 0])), amah(10));
+  geometry.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(rising), 1));
+  geometry.instanceCount = rising;
+  geometry.boundingSphere = new THREE.Sphere(v3(source[0], source[1] + 1.7, source[2]), 4.2);
   const uniforms = {
     uLow: { value: v3(...meters(low)) },
     uHigh: { value: v3(...meters(high)) },
@@ -889,20 +891,48 @@ function buildHolyCloud(source: Vec3, { low, high }: HolyRoom): { group: THREE.G
     uSource: { value: v3(...source) },
     uGlow: { value: new THREE.Color(1.38, 1.18, 0.86) },
   };
-  const cloud = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+  const pillar = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     name: 'ketores cloud', vertexShader: CLOUD_VERTEX, fragmentShader: CLOUD_FRAGMENT, uniforms,
     transparent: true, depthWrite: false, premultipliedAlpha: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   }));
-  cloud.name = 'cloud of Ketores';
-  cloud.renderOrder = 24;
-  group.add(cloud);
+  pillar.name = 'pillar of smoke from the Machtah';
+  pillar.renderOrder = 25;
+
+  const [from, to] = [meters(low), meters(high)];
+  const foot: Vec3 = [(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2];
+  const volume = createVolumePlume({
+    mode: 'ketores_cloud',
+    name: 'cloud of Ketores',
+    size: [to[0] - from[0], to[1] - from[1], to[2] - from[2]],
+    base: foot,
+    source: [source[0] - foot[0], source[1] - foot[1], source[2] - foot[2]],
+  });
+  const cloud = volume.mesh;
+  const home = { x: cloud.position.x, source: volume.material.uniforms.uSource!.value.x as number };
+  group.add(cloud, pillar);
   // It never leaves the room.
   group.userData.worldBounds = new THREE.Box3(v3(...meters([low[0] + 0.1, low[1] + 0.1, low[2] + 0.1])), v3(...meters([high[0] - 0.1, high[1] - 0.1, high[2] - 0.1])));
+  const { uSunColor, uAmbient } = volume.material.uniforms;
+  const setGlow = (beamStrength: number): void => {
+    uniforms.uGlow.value.setRGB(0.96, 0.78, 0.52).lerp(new THREE.Color(1.38, 1.18, 0.86), beamStrength);
+    // No sunbeam reaches this room. The cloud takes the same light of the hour as the pillar, from above.
+    uSunColor!.value.copy(uniforms.uGlow.value).multiplyScalar(0.52);
+    uAmbient!.value.copy(uniforms.uGlow.value).multiplyScalar(0.40);
+  };
+  setGlow(1);
   return {
     group,
-    update(elapsed) { uniforms.uTime.value = elapsed; },
-    setAtmosphere({ beamStrength }) { uniforms.uGlow.value.setRGB(0.96, 0.78, 0.52).lerp(new THREE.Color(1.38, 1.18, 0.86), beamStrength); },
+    update(elapsed) {
+      uniforms.uTime.value = elapsed;
+      volume.update(elapsed);
+    },
+    setAtmosphere({ beamStrength }) { setGlow(beamStrength); },
+    shift(dx) {
+      group.position.x = dx;
+      cloud.position.x = home.x - dx;
+      volume.material.uniforms.uSource!.value.x = home.source + dx / cloud.scale.x;
+    },
   };
 }
 
@@ -2238,55 +2268,40 @@ function nightWatch(p: Prop, t: Troupe, stock: RiteMaterials, holyDay: boolean):
     return;
   }
 
-  // Sleepy Levite slumped / seated flush on the marble floor near his post (base y = 0, barefoot).
-  p.within(0.2, 0, 0.05, () => {
-    const robe = LEVI_ROBE;
-    // Seated draped tunic skirt resting flush on marble floor.
-    t.ball(0, 0.56, -0.05, [0.46, 0.56, 0.42], robe, 14);
-    // Tucked bent legs & knees reaching forward toward the cloak hem.
-    for (const s of [-1, 1]) {
-      t.tube([v3(s * 0.2, 0.46, 0.08), v3(s * 0.24, 0.52, 0.56), v3(s * 0.19, 0.12, 0.66)], (u) => lerp(0.19, 0.13, u), 10, tone(robe, 0.94));
-      t.ball(s * 0.19, 0.055, 0.78, [0.09, 0.055, 0.14], SKIN, 8);
-    }
-    // Forward-slumped torso, woven sash, bowed shoulders & head.
-    t.tube([v3(0, 0.78, -0.08), v3(0, 1.24, 0.06), v3(0, 1.62, 0.24)], (u) => lerp(0.35, 0.29, u), 12, robe);
-    t.tube([v3(-0.34, 0.94, 0.02), v3(0, 0.92, 0.26), v3(0.34, 0.94, 0.02)], () => 0.085, 8, LEVI_SASH[0]!);
-    t.ball(0, 1.88, 0.34, [0.165, 0.21, 0.185], SKIN, 12);
-    t.ball(0, 1.98, 0.31, [0.19, 0.12, 0.2], LEVI_SASH[0]!, 12);
-    t.ball(0, 1.73, 0.44, [0.11, 0.11, 0.09], BROWN_HAIR, 8);
-    // Slumped/startled arms shielding lap near the singeing hem.
-    t.tube([v3(-0.28, 1.5, 0.2), v3(-0.36, 1.12, 0.42), v3(-0.14, 0.84, 0.56)], (u) => lerp(0.085, 0.06, u), 8, tone(robe, 0.92));
-    t.tube([v3(0.28, 1.5, 0.2), v3(0.4, 1.06, 0.36), v3(0.28, 0.58, 0.46)], (u) => lerp(0.085, 0.06, u), 8, tone(robe, 0.92));
-    t.ball(0.28, 0.56, 0.47, 0.065, SKIN, 8);
-    // Draped hem edge resting near the ember glow.
-    t.ball(0.36, 0.08, 0.38, [0.22, 0.09, 0.18], tone(robe, 0.82), 10);
-  }, 0.25);
+  // Sculpted drowsy Levite at his exterior Har HaBayis guard post (Mishnah Middos 1:1–2; Rambam Beis HaBechirah 8:6),
+  // slumped forward and jolting awake as the Ish Har HaBayis taps him beside his singeing cloak hem.
+  t.person(0.2, 0.05, 0.25, leviGarb, {
+    right: [-0.26, 1.54, 0.58],
+    left: [0.24, 1.50, 0.54],
+    lean: 0.36,
+    nod: 0.48,
+  });
 
   // Tiny warm singeing ember glow + dark scorched flecks + thin rising smoke wisp right by the cloak hem.
   const coals = p.of(stock.ember);
   const rand = seededRandom(120);
   for (let i = 0; i < 4; i++) {
-    coal(coals, rand, 0.55 + (i - 1.5) * 0.04, 0.055 + 0.025 * (i % 2), 0.4 + (i % 2) * 0.04, 0.022, true);
+    coal(coals, rand, 0.52 + (i - 1.5) * 0.04, 0.055 + 0.025 * (i % 2), 0.36 + (i % 2) * 0.04, 0.022, true);
   }
-  p.flame(0.58, 0.09, 0.42, 0.24, 1.35, 0.72);
-  p.pool(0.58, 0.03, 0.42, 2.2, 0.45);
+  p.flame(0.55, 0.09, 0.38, 0.24, 1.35, 0.72);
+  p.pool(0.55, 0.03, 0.38, 2.2, 0.45);
   const wisp = p.of(stock.matter);
   for (const [wx, wy, wz, wr] of [
-    [0.58, 0.34, 0.42, 0.048],
-    [0.62, 0.56, 0.4, 0.062],
-    [0.67, 0.82, 0.37, 0.075],
+    [0.55, 0.34, 0.38, 0.048],
+    [0.59, 0.56, 0.36, 0.062],
+    [0.64, 0.82, 0.33, 0.075],
   ] as const) {
     wisp.blob(place(wx, wy, wz, wr * 0.85, wr * 1.35, wr * 0.85), 8, [0.68, 0.60, 0.50]);
   }
 
-  // Ish Har HaBayis standing beside him with his wooden staff angled downward.
+  // Ish Har HaBayis standing beside him with his wooden staff angled gently toward the drowsy guard.
   t.person(-1.25, 0.55, towards(-1.25, 0.55, 0.2, 0.05), officerGarb, {
     right: [-0.28, 1.92, 0.74],
     left: [0.3, 1.78, 0.42],
     lean: 0.14,
     nod: 0.22,
   }, (right) => {
-    const tip = v3(right.x + 0.28, 0.62, right.z + 0.96);
+    const tip = v3(right.x + 0.28, 1.08, right.z + 0.96);
     const butt = v3(right.x - 0.16, right.y + 0.62, right.z - 0.32);
     t.tube([butt, right, tip], (u) => lerp(0.052, 0.038, u), 10, BARK);
   });
@@ -2504,7 +2519,11 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     case 'daily_night_watch': {
       const holyDay = isHolyDayNow();
       people((t) => nightWatch(p, t, stock, holyDay));
-      const watch = stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
+      // Place the Levite guard post strictly OUTSIDE the Azarah (Mishnah Middos 1:1–2; Rambam Beis HaBechirah 7:6, 8:6).
+      const post = getLeviteWatchPostAmos(era);
+      const watch = p.finish('shemiras_hamikdash', 'avodah_guards');
+      watch.position.set(...meters(post.pos));
+      watch.rotation.y = post.yaw;
       // In Bayis Shlishi the Medurah burns inside Beis HaMoked, never as an open campfire on the Azarah marble floor.
       if (!tent) return watch;
       return together(watch, another('hearth', 'medurah', 'avodah_guards', (_, q) => {
@@ -3037,7 +3056,8 @@ export function buildAvodahSequences(
   let evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center';
   const devirDx = (era: TempleEraId): number => evenHashtiyahDxFor(era, evenHashtiyah);
   const placeCloudForShift = (cloud: ReturnType<typeof buildHolyCloud>, era: TempleEraId): void => {
-    cloud.group.position.x = amah(devirDx(era));
+    cloud.shift(amah(devirDx(era)));
+    for (const part of cloud.group.children) part.updateMatrix();
     cloud.group.updateMatrix();
     cloud.group.updateMatrixWorld(true);
   };
@@ -3710,6 +3730,7 @@ export function buildAvodahSequences(
     getRealismMode: () => realismMode,
     setQuality(next: QualityPreset) {
       quality = next;
+      setVolumePlumeQuality(next);
       applyStockQuality();
       applyQualityToSubtree(group);
       applyQualityToSubtree(eraGroup);

@@ -21,7 +21,7 @@ import {
   MeshStandardNodeMaterial,
 } from 'three/webgpu';
 import {
-  Fn, If,
+  Fn, If, Loop, cameraNear, cameraFar, linearDepth, viewportDepthTexture,
   wgsl,
   wgslFn,
   context,
@@ -87,11 +87,13 @@ import {
   sqrt,
   texture,
   uniform,
+  uniformArray,
   uv,
   vec2,
   vec3,
   vec4,
   instanceColor,
+  instanceIndex,
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
 import { SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_WEATHER, getSharedCrackleTexture, getSharedNoise2D } from './shaders';
@@ -1971,8 +1973,139 @@ export function createTslSceneBridge(options: {
   };
 
   // -------------------------------------------------------------------------
-  // 8. Volumetric Sunbeam (`sunbeam` ShaderMaterial)
+  // 8. Soft particles, volume plumes and sunbeams
   // -------------------------------------------------------------------------
+  // One RENDER-scoped viewport snapshot shared by every transparent particle.
+  const sceneDepth = viewportDepthTexture();
+  const particleContact = (softness: number) => {
+    const separation = linearDepth(sceneDepth).sub(linearDepth()).mul(cameraFar.sub(cameraNear));
+    return select(sceneDepth.r.greaterThanEqual(0.99999), float(1), smoothstep(0, Math.max(0.02, softness), separation));
+  };
+
+  const createVolumePlume = (src: THREE.ShaderMaterial, _geometry: THREE.BufferGeometry, mesh?: THREE.Object3D) => {
+    const mat = new MeshBasicNodeMaterial();
+    const u = src.uniforms;
+    const meta = (src.userData.tsl ?? {}) as Record<string, unknown>;
+    const mode = String(meta.mode ?? 'siege_smoke');
+    const fire = mode === 'fire_column';
+    const ketores = mode === 'ketores_cloud';
+    const isInstanced = Boolean(meta.instanced) && mesh instanceof THREE.InstancedMesh && mesh.count > 0;
+    mat.name = `ray-marched-volume ${mode} [TSL]`;
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.side = src.side;
+    const time = bindUniform(u.uTime, 0);
+    const intensity = bindUniform(u.uIntensity, 1);
+    const sun = bindUniform(u.uSunDirection, new THREE.Vector3(0.45, 0.8, 0.4).normalize());
+    const sunColor = bindUniform(u.uSunColor, new THREE.Color(0.62, 0.58, 0.52));
+    const ambient = bindUniform(u.uAmbient, new THREE.Color(0.50, 0.50, 0.52));
+    const a = bindUniform(u.uColorA, new THREE.Color(1, 1, 1));
+    const b = bindUniform(u.uColorB, new THREE.Color(1, 1, 1));
+    const glow = bindUniform(u.uGlow, new THREE.Color(0, 0, 0));
+    const curveX = bindUniform(u.uCurve, 0);
+    const curveZ = bindUniform(u.uCurveZ, 0);
+    const densityScale = bindUniform(u.uDensity, fire ? 13 : ketores ? 3.4 : 9);
+    const rise = bindUniform(u.uRise, fire ? 1.5 : ketores ? 0.016 : 0.11);
+    const billow = bindUniform(u.uBillow, 1);
+    const radiusPair = bindUniform(u.uRadius, new THREE.Vector2(fire ? 0.22 : 0.09, fire ? 0.42 : 0.29));
+    const aspect = bindUniform(u.uAspect, new THREE.Vector3(1, 1, 1));
+    const sourceLocal = bindUniform(u.uSource, new THREE.Vector3(0, 0, 0));
+
+    // Precompute per-instance inverse matrices once so instanced smoke() plumes ray-march in exact unit-box space.
+    let invInstBuffer: ReturnType<typeof uniformArray<'mat4'>> | null = null;
+    if (isInstanced) {
+      const inst = mesh as THREE.InstancedMesh;
+      const invMatrices: THREE.Matrix4[] = [];
+      for (let i = 0; i < inst.count; i++) {
+        const m = new THREE.Matrix4();
+        inst.getMatrixAt(i, m);
+        m.invert();
+        invMatrices.push(m);
+      }
+      invInstBuffer = uniformArray(invMatrices, 'mat4');
+    }
+
+    mat.colorNode = Fn(() => {
+      // Box space runs [-0.5, 0.5] matching volumePlume.ts GLSL; positionGeometry stays pre-instance.
+      const camObj = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1));
+      const eye = invInstBuffer ? invInstBuffer.element(instanceIndex).mul(camObj).xyz : camObj.xyz;
+      const ray = positionGeometry.sub(eye);
+      const safe = mix(vec3(1e-6), ray, step(vec3(1e-6), abs(ray)));
+      const ta = vec3(-0.5).sub(eye).div(safe);
+      const tb = vec3(0.5).sub(eye).div(safe);
+      const lo = min(ta, tb);
+      const hi = max(ta, tb);
+      const t0 = max(float(0), max(lo.x, max(lo.y, lo.z)));
+      const backDepth = linearDepth().mul(cameraFar.sub(cameraNear)).add(cameraNear);
+      const solidDepth = linearDepth(sceneDepth).mul(cameraFar.sub(cameraNear)).add(cameraNear);
+      const depthFrac = select(sceneDepth.r.greaterThanEqual(0.99999), float(1), solidDepth.div(max(backDepth, 1e-4)));
+      const t1 = min(min(hi.x, min(hi.y, hi.z)), min(float(1), depthFrac));
+      const span = max(float(0), t1.sub(t0));
+      const stride = span.div(20);
+      const trans = float(1).toVar();
+      const rgb = vec3(0).toVar();
+      const viewDir = normalize(positionWorld.sub(cameraPosition));
+      const sunPhase = dot(sun, viewDir).mul(0.25).add(0.75);
+      const lightTint = ambient.add(sunColor.mul(sunPhase));
+      const sigma = densityScale.mul(min(intensity, float(1)));
+      Loop(20, ({ i }) => {
+        const p = eye.add(ray.mul(t0.add(float(i).add(0.5).mul(stride))));
+        const h = p.y.add(0.5);
+        const q = p.mul(aspect);
+        if (ketores) {
+          const wall = smoothstep(vec3(0), vec3(0.07), vec3(0.5).sub(abs(p)));
+          const room = wall.x.mul(wall.y).mul(wall.z);
+          const from = q.sub(sourceLocal);
+          const aside = length(vec2(from.x.mul(0.8), from.z));
+          const bank = exp(pow(h.sub(0.20).div(0.24), float(2)).negate()).mul(smoothstep(0.06, 0.30, aside));
+          const veil = smoothstep(0.34, 0.88, h);
+          const sight = float(1).sub(exp(pow(from.z.div(0.15), float(2)).negate()).mul(float(1).sub(smoothstep(0.30, 0.52, h))).mul(0.82));
+          const fill = float(0.16).add(bank.mul(0.80)).add(veil.mul(0.62)).mul(sight);
+          const drift = vec3(sin(time.mul(0.11)).mul(0.22), time.mul(rise).negate(), cos(time.mul(0.09)).mul(0.22));
+          const n = sampleNoise3(q.mul(5.2).mul(billow).add(drift.mul(5.2)).add(3.7));
+          const dens = room.mul(fill).mul(smoothstep(0.30, 0.68, n.add(fill.sub(0.5).mul(0.10))));
+          const opacity = float(1).sub(exp(dens.mul(stride).mul(sigma).negate()));
+          const col = mix(b, a, h.mul(0.55).add(0.35)).mul(lightTint).add(glow.mul(exp(length(from).mul(-3.2)).mul(0.45)));
+          rgb.addAssign(col.mul(trans).mul(opacity));
+          trans.mulAssign(float(1).sub(opacity));
+        } else if (fire) {
+          // Local +Y flows toward the altar; bow follows 4*h*(1-h) - 0.5 matching GLSL plumeSpine.
+          const spine = vec2(curveX, curveZ).mul(h.mul(float(1).sub(h)).mul(4).sub(0.5));
+          const off = q.xz.sub(spine);
+          const rad = mix(radiusPair.x, radiusPair.y, h);
+          const r = length(off).div(max(rad, 1e-4));
+          const ends = smoothstep(0, 0.16, h).mul(float(1).sub(smoothstep(0.88, 1, h)));
+          const s = vec3(off.x, q.y.sub(time.mul(rise)).mul(0.42), off.y).mul(6.4).mul(billow);
+          const n = sampleNoise3(s);
+          const dens = saturate(float(1).sub(r.mul(1.05)).mul(0.95).add(n.sub(0.5).mul(1.6))).mul(ends).mul(smoothstep(1.35, 0.95, r));
+          const opacity = float(1).sub(exp(dens.mul(stride).mul(sigma).negate()));
+          // Hottest white-gold core near the +Y altar end and center of the flame tongue.
+          const heat = saturate(dens.mul(0.75).add(h.mul(0.45)));
+          const col = mix(b, a, heat).mul(float(1.15).add(heat.mul(0.65)));
+          rgb.addAssign(col.mul(trans).mul(opacity));
+          trans.mulAssign(float(1).sub(opacity));
+        } else {
+          const spine = vec2(curveX, curveZ).mul(h.mul(h).sub(0.5));
+          const off = q.xz.sub(spine);
+          const rad = mix(radiusPair.x, radiusPair.y, pow(max(h, 1e-4), float(0.72)));
+          const r = length(off).div(max(rad, 1e-4));
+          const ends = smoothstep(0, 0.045, h).mul(float(1).sub(smoothstep(0.50, 1, h)));
+          const s = vec3(off.x, q.y.sub(time.mul(rise)), off.y).mul(vec3(1, 0.82, 1)).mul(6.2).mul(billow);
+          const n = sampleNoise3(s);
+          const dens = saturate(float(1).sub(r).mul(mix(1.7, 1.15, h)).add(n.sub(0.5).mul(mix(1.5, 2.3, h)))).mul(ends).mul(smoothstep(1.35, 0.9, r)).mul(mix(1.0, 0.62, h));
+          const opacity = float(1).sub(exp(dens.mul(stride).mul(sigma).negate()));
+          const col = mix(b, a, n.mul(0.65).add(h.mul(0.25))).mul(lightTint).add(glow.mul(float(1).sub(smoothstep(0, 0.35, h))).mul(0.55));
+          rgb.addAssign(col.mul(trans).mul(opacity));
+          trans.mulAssign(float(1).sub(opacity));
+        }
+      });
+      const alpha = float(1).sub(trans);
+      return vec4(rgb.div(max(alpha, 1e-5)), alpha);
+    })();
+    bridgeShaderHandle(src, mat);
+    return mat;
+  };
+
   const createSunbeamMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
     mat.name = 'sunbeam [TSL]';
@@ -2007,7 +2140,7 @@ export function createTslSceneBridge(options: {
     });
 
     mat.colorNode = uColor;
-    mat.opacityNode = beamFactor();
+    mat.opacityNode = beamFactor().mul(particleContact(0.85));
     bridgeShaderHandle(src, mat);
     return mat;
   };
@@ -2215,7 +2348,7 @@ export function createTslSceneBridge(options: {
 
       mat.colorNode = Fn(() => {
         const { col, alpha } = evalFlameVolume(positionLocal);
-        const flameCol = vec4(col.mul(max(intensity, 1)).mul(alpha), alpha);
+        const flameCol = vec4(col.mul(max(intensity, 1)).mul(alpha), alpha).mul(particleContact(0.18));
 
         const spUv = positionGeometry.xy.mul(0.5);
         const spFade = float(1).sub(smoothstep(0.1, 0.5, length(spUv)))
@@ -2240,7 +2373,7 @@ export function createTslSceneBridge(options: {
     mat.colorNode = Fn(() => {
       const { col, alpha } = evalFlameVolume(positionLocal);
       // Beer-Lambert transmittance keeps the 16- and 34-slice quality modes consistent.
-      return vec4(col.mul(max(intensity, 1)), alpha);
+      return vec4(col.mul(max(intensity, 1)), alpha.mul(particleContact(0.18)));
     })();
 
     bridgeShaderHandle(src, mat);
@@ -2378,7 +2511,7 @@ export function createTslSceneBridge(options: {
         body.mul(ends).mul(uDensity).mul(mix(float(1), float(0.6), uv().y)).mul(nightAlphaFade).mul(min(uIntensity, 1)).mul(edgeMask),
         0,
         0.94,
-      );
+      ).mul(particleContact(0.45));
       return src.blending === THREE.CustomBlending
         ? vec4(uTint.mul(light).mul(alpha), alpha)
         : vec4(uTint.mul(light), alpha);
@@ -2440,7 +2573,7 @@ export function createTslSceneBridge(options: {
 
     const forward = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), sun), 0), 4);
     mat.colorNode = uGlow.mul(forward.mul(0.8).add(0.74));
-    mat.opacityNode = wispDensity();
+    mat.opacityNode = wispDensity().mul(particleContact(0.32));
     bridgeShaderHandle(src, mat);
     return mat;
   };
@@ -3801,7 +3934,9 @@ export function createTslSceneBridge(options: {
       const name = sm.name || mesh.name;
       const kind = (sm.userData?.tsl as { kind?: unknown } | undefined)?.kind;
 
-      if (kind === 'azarah_dust_motes') {
+      if (kind === 'ray-marched-volume') {
+        nodeMat = createVolumePlume(sm, geometry, mesh);
+      } else if (kind === 'azarah_dust_motes') {
         const mat = new PointsNodeMaterial();
         mat.transparent = true;
         mat.depthWrite = false;

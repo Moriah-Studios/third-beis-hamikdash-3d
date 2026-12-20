@@ -4,6 +4,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, ARON } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import type { BilingualText } from '../data/playthroughs';
+import { createVolumePlume } from '../materials/volumePlume';
+import { createFresnelGlowMaterial, createStoryFireColumnMaterial } from './storyStage';
 import { getSharedHumanAssetBank, type DetailedDress, type DetailedHumanRig, type HumanAssetBank } from './humanFigures';
 
 type Role = 'pilgrim_biblical' | 'pilgrim_herodian' | 'kohen_white' | 'kohen_gadol_zahav'
@@ -193,45 +195,7 @@ class Parts {
 }
 
 function createSoftGlowMaterial(color: number, opacity: number, power = 2.8): THREE.ShaderMaterial {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color(color) },
-      uOpacity: { value: opacity },
-      uPower: { value: power },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vNormalW;
-      varying vec3 vViewDirW;
-      void main() {
-        vec4 localPos = vec4(position, 1.0);
-        vec3 localNormal = normal;
-        #ifdef USE_INSTANCING
-          localPos = instanceMatrix * localPos;
-          localNormal = mat3(instanceMatrix) * localNormal;
-        #endif
-        vec4 worldPos = modelMatrix * localPos;
-        vNormalW = normalize(mat3(modelMatrix) * localNormal);
-        vViewDirW = normalize(cameraPosition - worldPos.xyz);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      uniform float uPower;
-      varying vec3 vNormalW;
-      varying vec3 vViewDirW;
-      void main() {
-        float facing = max(dot(normalize(vNormalW), normalize(vViewDirW)), 0.0);
-        float a = pow(facing, uPower) * uOpacity;
-        gl_FragColor = vec4(uColor * a, a);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.FrontSide,
-  });
+  const mat = createFresnelGlowMaterial(color, opacity, power);
   mat.name = 'story-fresnel-glow';
   mat.userData.tsl = { kind: 'story-fresnel-glow' };
   return mat;
@@ -252,75 +216,39 @@ function buildCloudGlow(s: Stage, point: XYZ, size: XYZ, color = 0xffcf73, opaci
   return glow;
 }
 
+/** Fire that comes down from `from` to the altar at `to`: one ray-marched volume about a thin white-gold core. */
 function buildFireColumn(s: Stage, from: XYZ, to: XYZ) {
   const ray = s.put(new THREE.Group(), ...from);
   const delta = new THREE.Vector3(...to).sub(new THREE.Vector3(...from)).multiplyScalar(AMAH);
   const length = delta.length();
   ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
-  const beamMat = s.own(new THREE.ShaderMaterial({
-    uniforms: {
-      uOpacity: { value: 0.72 },
-    },
-    vertexShader: /* glsl */ `
-      attribute vec3 color;
-      varying vec3 vColor;
-      varying vec3 vNormalW;
-      varying vec3 vViewDirW;
-      void main() {
-        vColor = color;
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vNormalW = normalize(mat3(modelMatrix) * normal);
-        vViewDirW = normalize(cameraPosition - worldPos.xyz);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uOpacity;
-      varying vec3 vColor;
-      varying vec3 vNormalW;
-      varying vec3 vViewDirW;
-      void main() {
-        float facing = abs(dot(normalize(vNormalW), normalize(vViewDirW)));
-        float edge = pow(facing, 2.35);
-        gl_FragColor = vec4(vColor * edge * uOpacity, edge * uOpacity);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.FrontSide,
-  }));
+  const beamMat = s.own(createStoryFireColumnMaterial(0.72));
   beamMat.name = 'story-fire-column';
   beamMat.userData.tsl = { kind: 'story-fire-column' };
-  const layers = [
-    [1.85, 0.92, 0x8a2c04, 0xff6a14, 0x2a0800],
-    [1.08, 0.52, 0xff861a, 0xffbc4a, 0x521800],
-    [0.52, 0.24, 0xffdc8c, 0xfff1c0, 0x803806],
-  ] as const;
   const extended = length + 0.65;
-  for (const [rTop, rBot, cBot, cMid, cTop] of layers) {
-    const geo = s.own(new THREE.CylinderGeometry(rTop, rBot, extended, 20, 12, true).translate(0, extended / 2, 0));
-    const pos = geo.getAttribute('position');
-    const colors = new Float32Array(pos.count * 3);
-    const bot = new THREE.Color(cBot);
-    const mid = new THREE.Color(cMid);
-    const top = new THREE.Color(cTop);
-    const black = new THREE.Color(0x000000);
-    const tmp = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const f = THREE.MathUtils.clamp(pos.getY(i) / extended, 0, 1);
-      // Soft fade at the heavenly origin (f=0) AND softly dissolve into the altar tongues (f=1) — zero hard horizontal cut.
-      if (f < 0.24) tmp.copy(black).lerp(top, smoothstep(f, 0, 0.24));
-      else if (f < 0.68) tmp.copy(top).lerp(mid, smoothstep(f, 0.24, 0.68));
-      else if (f < 0.91) tmp.copy(mid).lerp(bot, smoothstep(f, 0.68, 0.91));
-      else tmp.copy(bot).lerp(black, smoothstep(f, 0.91, 1.0));
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    ray.add(new THREE.Mesh(geo, beamMat));
+  // The core is thinner than one step of the ray through the fire, so it stays a surface of its own.
+  const coreGeo = s.own(new THREE.CylinderGeometry(0.46, 0.22, extended, 20, 12, true).translate(0, extended / 2, 0));
+  const pos = coreGeo.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const [bot, mid, top, black] = [0xffdc8c, 0xfff1c0, 0x803806, 0x000000].map(hex => new THREE.Color(hex)) as
+    [THREE.Color, THREE.Color, THREE.Color, THREE.Color];
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const f = THREE.MathUtils.clamp(pos.getY(i) / extended, 0, 1);
+    // Soft fade at the heavenly origin (f=0) AND softly dissolve into the altar tongues (f=1) — zero hard horizontal cut.
+    if (f < 0.24) tmp.copy(black).lerp(top, smoothstep(f, 0, 0.24));
+    else if (f < 0.68) tmp.copy(top).lerp(mid, smoothstep(f, 0.24, 0.68));
+    else if (f < 0.91) tmp.copy(mid).lerp(bot, smoothstep(f, 0.68, 0.91));
+    else tmp.copy(bot).lerp(black, smoothstep(f, 0.91, 1.0));
+    tmp.toArray(colors, i * 3);
   }
+  coreGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const core = new THREE.Mesh(coreGeo, beamMat);
+  // Local +Y runs from Heaven to the altar, and the fire flows that way.
+  const fire = s.own(createVolumePlume({
+    mode: 'fire_column', name: 'story-fire-column', size: [4.4, extended, 4.4], radius: [0.2, 0.4],
+  }));
+  ray.add(fire.mesh, core);
   const flare = buildCloudGlow(s, to, [2.2, 2.3, 2.2], 0xff8d2c, 0.28);
   const teardrop = [[0.0, 0.0], [0.62, 0.14], [0.76, 0.34], [0.56, 0.58], [0.24, 0.84], [0.02, 1.0]]
     .map(([r, y]) => new THREE.Vector2(r, y));
@@ -331,7 +259,10 @@ function buildFireColumn(s: Stage, from: XYZ, to: XYZ) {
     // Immediately visible at t=0 (deterministic load) and plunges cleanly onto the altar.
     const u = lerp(0.92, 1.0, smoothstep(time, 0, 1.1));
     const w = (1 + sin(t * 15) * 0.1) * lerp(1.0, 0.68, smoothstep(time, 3.2, 5.8));
-    ray.scale.set(w, u, w);
+    ray.scale.y = u;
+    core.scale.set(w, 1, w);
+    fire.setIntensity(w);
+    fire.update(t);
     ray.visible = true;
     const impact = lerp(0.9, 1.0, smoothstep(time, 0, 0.85));
     flare.scale.setScalar(impact * (0.95 + 0.38 * w));
@@ -1206,67 +1137,16 @@ function ezraFoundation(s: Stage, id: string) {
   if (id === 'ezra_altar') {
     s.actor('pilgrim_herodian', 7.2, kohanim, -2.5, x, 0, 'speak_joy', label('Zerubavel', 'זרובבל'), undefined, undefined, undefined, 'civilian_ezra');
     s.actor('kohen_gadol_zahav', 7.2, kohanim, 1.6, x, 0, 'pray_arms_up', label('Yehoshua ben Yehotzadak', 'יהושע בן יהוצדק'));
-    // Soft multi-layered crossed-card smoke wisps (zero hard-edged sphere rings).
-    const size = 48;
-    const pixels = new Uint8Array(size * size * 4);
-    for (let j = 0; j < size; j++) {
-      for (let i = 0; i < size; i++) {
-        const px = ((i + 0.5) / size) * 2 - 1;
-        const py = ((j + 0.5) / size) * 2 - 1;
-        const r = Math.hypot(px, py);
-        const ripple = sin(px * 7 + py * 5) * sin(py * 9) * 0.08 * r;
-        const edge = 1 - smoothstep(r + ripple, 0.06, 0.92);
-        pixels.fill(Math.round(255 * edge * edge), (j * size + i) * 4, (j * size + i + 1) * 4);
-      }
-    }
-    const alphaMap = s.own(new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat));
-    alphaMap.minFilter = THREE.LinearFilter;
-    alphaMap.magFilter = THREE.LinearFilter;
-    alphaMap.needsUpdate = true;
-    const smokeMat = s.own(new THREE.MeshBasicMaterial({
-      color: 0xe8dfd2,
-      alphaMap,
-      transparent: true,
-      blending: THREE.NormalBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
+    // Pale wood smoke that rises from the rebuilt altar and leans south as it cools.
+    const smoke = s.own(createVolumePlume({
+      mode: 'siege_smoke', name: 'Ezra altar smoke wisps', size: [7, 13, 7], radius: [0.075, 0.27], curveBend: [0.05, 0.25],
+      colorA: 0xf0e8dc, colorB: 0xa79a8b, glow: 0x4a2410, density: 5.2, rise: 0.13,
     }));
-    const cards = [0, PI / 2, PI / 4].map((angle, i) => {
-      const card = new THREE.PlaneGeometry(2, 2);
-      if (i === 2) card.rotateX(PI / 3);
-      return card.rotateY(angle);
-    });
-    const puffGeo = mergeGeometries(cards)!;
-    for (const card of cards) card.dispose();
-    const count = 14;
-    const smoke = s.own(new THREE.BatchedMesh(count, puffGeo.getAttribute('position').count, puffGeo.index!.count, smokeMat));
-    const shape = smoke.addGeometry(puffGeo);
-    puffGeo.dispose();
-    for (let i = 0; i < count; i++) smoke.addInstance(shape);
-    smoke.name = 'Ezra altar smoke wisps';
-    smoke.frustumCulled = false;
-    smoke.perObjectFrustumCulled = false;
-    smoke.sortObjects = true;
-    s.put(smoke, x + 2, base + 8.6, 4.9);
-    const xf = new THREE.Object3D();
-    const tint = new THREE.Vector4();
-    s.frames.push(t => {
-      for (let i = 0; i < count; i++) {
-        const u = (t * 0.08 + i / count) % 1;
-        const r = (0.65 + u * 2.15) * (0.65 + 0.55 * sin(PI * u));
-        xf.position.set(
-          0.75 * u * sin(5.2 * u + t * 0.5 + i * 0.7),
-          11.5 * u,
-          1.8 * u * u + 0.25 * cos(4 * u + t * 0.4 + i),
-        );
-        xf.rotation.y = i * 0.85 + t * 0.08 * (i % 2 ? 1 : -1);
-        xf.scale.set(r, r * 1.25, r);
-        xf.updateMatrix();
-        smoke.setMatrixAt(i, xf.matrix);
-        smoke.setColorAt(i, tint.set(1, 1, 1, 0.24 * sin(PI * u)));
-      }
-    });
+    const rising = new THREE.Group();
+    rising.name = 'Ezra altar smoke';
+    rising.add(smoke.mesh);
+    s.put(rising, x + 2, base + 8.6, 4.9);
+    s.frames.push(t => smoke.update(t));
     return;
   }
   if (id === 'ezra_trumpets') {

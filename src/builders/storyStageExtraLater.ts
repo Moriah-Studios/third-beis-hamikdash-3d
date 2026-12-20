@@ -7,6 +7,7 @@ import { FESTIVAL_SITES } from '../data/events';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
 import { terrainHeightAt } from '../engine/scene';
+import { createVolumePlume } from '../materials/volumePlume';
 import {
   applyProstrationPose, buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
 } from './humanFigures';
@@ -1512,7 +1513,16 @@ function parahAshes(stage: Staging): void {
   stage.actor('tanna_sage', [x - 6.2, y, z + 4.3], [x, z], 'idle');
   const flame = veil(stage, 'Amber flame', 24, 0xff691a, THREE.AdditiveBlending, SITE.pyre);
   const core = veil(stage, 'Yellow-white flame cores', 12, 0xffda73, THREE.AdditiveBlending, SITE.pyre);
-  const smoke = veil(stage, 'Rising wood smoke', 27, 0x706259, THREE.NormalBlending, SITE.pyre);
+  // It leaves the flames two metres up, leans east with the wind and opens as it cools.
+  const smoke = createVolumePlume({
+    mode: 'siege_smoke', name: 'Rising wood smoke', size: [7.4, 11, 5.2], base: [0, 1.7, 0], radius: [0.06, 0.25], curveBend: [0.45, -0.09],
+    colorA: 0x9a8a7c, colorB: 0x3d342e, glow: 0x8a3510, density: 14, rise: 0.17,
+  });
+  const rising = new THREE.Group();
+  rising.name = 'Wood smoke of the pyre';
+  rising.add(smoke.mesh);
+  stage.put(rising, SITE.pyre);
+  stage.cleanup(() => smoke.dispose());
   stage.animate((elapsed) => {
     for (let i = 0; i < 24; i++) {
       const age = (elapsed * (0.52 + (i % 3) * 0.14) + i * 0.618) % 1;
@@ -1544,12 +1554,7 @@ function parahAshes(stage: Staging): void {
         );
       }
     }
-    for (let i = 0; i < 27; i++) {
-      const age = (elapsed * 0.13 + i / 27) % 1;
-      smoke.set(i, age * 3.45 + Math.sin(i * 2.3 + elapsed) * age * 0.55, 2.0 + age * 9.4,
-        0.21 * Math.sin(i * 1.7) - age * 0.7, 0.41 + age * 1.43, 0.58 + age * 0.93,
-        0.33 * Math.sin(age * Math.PI));
-    }
+    smoke.update(elapsed);
   });
 }
 
@@ -1856,22 +1861,26 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.15, 0.07);`,
 
 type Plume = { at: Vec3; height: number; radius: number };
 
-/** Slow drifting smoke: one batch for every plume of a scene. Plume sizes are in amos. */
+/**
+ * Slow drifting smoke: one ray-marched box for each plume, and one draw for every plume of a scene. Plume sizes are in
+ * amos. More `lobes` give finer billows. The smoke leans east and opens as it rises.
+ */
 function smoke(stage: Staging, plumes: readonly Plume[], lobes: number, tint: number, opacity: number): void {
-  const batch = veil(stage, 'Drifting smoke', plumes.length * lobes, tint, THREE.NormalBlending, [0, 0, 0]);
-  stage.animate((elapsed) => {
-    plumes.forEach(({ at, height, radius }, p) => {
-      for (let i = 0; i < lobes; i++) {
-        const age = (elapsed * 0.035 + i / lobes + p * 0.37) % 1;
-        const r = radius * AMAH * lerp(0.42, 1.5, age);
-        batch.set(p * lobes + i,
-          at[0] * AMAH + AMAH * radius * (1.9 * age * age + 0.34 * Math.sin(i * 2.4 + elapsed * 0.22) * age),
-          (at[1] + height * age) * AMAH,
-          at[2] * AMAH + AMAH * radius * 0.34 * Math.cos(i * 1.9 + elapsed * 0.17) * age,
-          r, r * 1.15, opacity * Math.sin(age * Math.PI));
-      }
-    });
+  if (!plumes.length) return;
+  const boxes = plumes.map(({ at, height, radius }) => {
+    const r = radius * AMAH;
+    return { base: [at[0] * AMAH, at[1] * AMAH, at[2] * AMAH] as Vec3, size: [r * 4.5, height * AMAH, r * 3.1] as Vec3 };
   });
+  const lit = new THREE.Color(tint);
+  const volume = createVolumePlume({
+    mode: 'siege_smoke', name: 'Drifting smoke', size: boxes[0]!.size, plumes: boxes,
+    radius: [0.085, 0.31], curveBend: [0.42, 0.04], fog: true,
+    colorA: lit.clone().multiplyScalar(1.45), colorB: lit.clone().multiplyScalar(0.42),
+    density: 22 * opacity, rise: 0.045, billow: THREE.MathUtils.clamp(0.7 + lobes * 0.025, 0.8, 1.2),
+  });
+  stage.put(volume.mesh, [0, 0, 0]);
+  stage.cleanup(() => volume.dispose());
+  stage.animate((elapsed) => volume.update(elapsed));
 }
 
 /** Low embers or a watchfire: soft light in the air, and no lamp in the scene. `strength` follows the scene clock. */

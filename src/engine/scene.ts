@@ -21,7 +21,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, animationVisible,
+  GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_PARTICLE_DEPTH, animationVisible,
   createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
@@ -2597,6 +2597,62 @@ function isFiligreeNonContact(object: THREE.Object3D): boolean {
  *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
  *  - The noise is seeded, so the same moment always gives the same picture.
  */
+/** Keep the last scene depth separate from both alternating composer attachments.
+ * Only the main camera draw can consume it, never a probe, shadow or headset render. */
+class ParticleRenderPass extends RenderPass {
+  private particleDepthTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly lastEye = new THREE.Vector3();
+  private readonly lastRotation = new THREE.Quaternion();
+  private readonly lastProjection = new THREE.Matrix4();
+  private valid = false;
+
+  invalidate(): void {
+    this.valid = false;
+    SHARED_PARTICLE_DEPTH.uDepthReady.value = 0;
+    SHARED_PARTICLE_DEPTH.uDepthTex.value = null;
+  }
+
+  override setSize(width: number, height: number): void {
+    this.invalidate();
+    SHARED_PARTICLE_DEPTH.uDepthInvSize.value.set(1 / Math.max(1, Math.floor(width)), 1 / Math.max(1, Math.floor(height)));
+    this.particleDepthTarget?.setSize(width, height);
+  }
+
+  override render(...args: Parameters<RenderPass['render']>): void {
+    const [renderer, , read] = args;
+    const { width, height } = read;
+    const cam = this.camera;
+    const depth = SHARED_PARTICLE_DEPTH;
+    const target = this.particleDepthTarget ??= new THREE.WebGLRenderTarget(width, height, {
+      format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType),
+    });
+    // Binding an uninitialized depth texture as a sampler can allocate it at its pre-resize size.
+    depth.uDepthTex.value = this.valid ? target.depthTexture : null;
+    depth.uDepthReady.value = Number(this.valid && this.lastEye.distanceToSquared(cam.position) < 1
+      && this.lastRotation.angleTo(cam.quaternion) < 0.15 && this.lastProjection.equals(cam.projectionMatrix));
+    try {
+      super.render(...args);
+    } finally {
+      depth.uDepthReady.value = 0;
+    }
+    // RenderPass writes readBuffer. Copy before any post pass clears it. r187 blits
+    // DEPTH_BUFFER_BIT between initialized, matching DEPTH_COMPONENT24 framebuffers.
+    renderer.setRenderTarget(null);
+    renderer.initRenderTarget(target);
+    renderer.copyTextureToTexture(read.depthTexture!, target.depthTexture!);
+    this.lastEye.copy(cam.position);
+    this.lastRotation.copy(cam.quaternion);
+    this.lastProjection.copy(cam.projectionMatrix);
+    this.valid = true;
+  }
+
+  override dispose(): void {
+    this.invalidate();
+    this.particleDepthTarget?.dispose();
+    this.particleDepthTarget = null;
+  }
+}
+
 /** Lightweight radial screen-space volumetric god-rays reusing ContactShadePass depthTexture (zero extra draws). */
 class GodraysPass extends Pass {
   private readonly mat = new THREE.ShaderMaterial({
@@ -3382,6 +3438,7 @@ export class TempleEngine {
   readonly bloom: UnrealBloomPass;
   /** Shade in corners and joints. Runs in the 'high' and 'ultra' presets (WebGL2). */
   readonly contactShade: GTAOPass | null;
+  private readonly particlePass: ParticleRenderPass | null = null;
   private readonly contactPass: ContactShadePass | null;
   private readonly godrays: GodraysPass | null;
   private readonly filmicGrade: FilmicGradePass | null;
@@ -3542,6 +3599,7 @@ export class TempleEngine {
       const { signal } = this.contextEvents;
       domElement.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
+        this.particlePass?.invalidate();
         this.contextLost = true;
       }, { signal });
       domElement.addEventListener('webglcontextrestored', () => {
@@ -3665,9 +3723,12 @@ export class TempleEngine {
         dispose() {},
       } as unknown as UnrealBloomPass;
     } else {
-      const target = new THREE.WebGLRenderTarget(16, 16, targetFormat!);
+      const target = new THREE.WebGLRenderTarget(16, 16, {
+        ...targetFormat!, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType),
+      });
       this.composer = new EffectComposer(this.renderer, target);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.particlePass = new ParticleRenderPass(this.scene, this.camera);
+      this.composer.addPass(this.particlePass);
       this.contactPass = new ContactShadePass(this.scene, this.camera);
       this.contactShade = this.contactPass;
       this.composer.addPass(this.contactPass);
@@ -4417,6 +4478,8 @@ export class TempleEngine {
       cam.near = near;
       cam.updateProjectionMatrix();
     }
+    SHARED_PARTICLE_DEPTH.uCameraNearFar.value.set(cam.near, cam.far);
+    if (stereo || isFastPreset(this.qualityPreset)) this.particlePass?.invalidate();
     const shadow = this.sun.shadow.camera;
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
     const visibilityShadows = this.visibility.update(
@@ -4627,6 +4690,7 @@ export class TempleEngine {
     this.filmicGrade?.dispose();
     this.output?.dispose();
     this.fxaa?.dispose();
+    this.particlePass?.dispose();
     this.composer?.dispose();
     this.webgpuPost?.dispose();
     this.tslBridge?.dispose();

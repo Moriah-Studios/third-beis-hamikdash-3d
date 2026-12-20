@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.3',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Soft-Edged Fire & Smoke, Volumetric Ketores & Heavenly Fire, Exterior Levite Watch Post & Profiling Tools',
+      he: 'אש ועשן בעלי שוליים רכים, קטורת ואש מן השמיים תלת־ממדיות, משמרת לויים מחוץ לעזרה וכלי מדידת ביצועים',
+    },
+    en: [
+      'Added depth-aware soft particle blending for Altar fire, rising smoke, Ketores wisps, and volumetric sunbeams so flames and light shafts fade smoothly against stone, marble, and gold without hard clipping seams.',
+      'Upgraded the Yom Kippur Ketores cloud inside the Kodesh HaKodashim, the descending Heavenly Fire columns, and historical story smoke plumes to true three-dimensional volumetric rendering with full next-generation graphics parity.',
+      'Moved the Mishnah Middos night-watch sleeping Levite vignette strictly outside the Azarah onto an exterior Har HaBayis guard post across every era, and replaced the placeholder seated figure with a sculpted drowsy Levite matching the Ish Har HaBayis and torch-bearing attendants.',
+      'Added automated performance diagnostics including a seven-band fragment overdraw heat map, GPU timing reports, and an automated architectural guardrail ratchet to keep rendering lean on mobile and desktop.',
+    ],
+    he: [
+      'נוסף מיזוג עומק רך לאש המזבח, לעמוד העשן, לאדי הקטורת ולקרני השמש, כך שהלהבות ואלומות האור נמוגות בעדינות במפגש עם אבן, שיש וזהב ללא קווי חיתוך חדים.',
+      'ענן הקטורת של יום הכיפורים בקודש הקודשים, עמודי האש היורדים מן השמיים ותימרות העשן בסיפורי התנ״ך שודרגו לנפח תלת־ממדי מלא עם תאימות מלאה למנוע הגרפי החדש.',
+      'משמרת הלילה של הלוי הנרדם על פי משנה מדות הועברה אל מחוץ לעזרה לעמדת שמירה חיצונית בהר הבית בכל התקופות, והדמות הזמנית הוחלפה בלוי מפוסל התואם את איש הר הבית ומלוויו נושאי האבוקות.',
+      'נוספו כלי אבחון אוטומטיים לביצועים, ובהם מפת חום של חפיפת שכבות, מדידת זמני עיבוד גרפי ובקרת תקרות אוטומטית השומרת על ריצה חלקה בנייד ובמחשב.',
+    ],
+  },
+  {
     version: '1.9.2',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

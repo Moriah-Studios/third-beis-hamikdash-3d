@@ -804,7 +804,34 @@ void main() {
 }
 `;
 
+export const SHARED_PARTICLE_DEPTH = {
+  uDepthTex: { value: null as THREE.Texture | null },
+  uDepthInvSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+  uCameraNearFar: { value: new THREE.Vector2(0.35, 2000) },
+  uDepthReady: { value: 0 },
+};
+
+export const GLSL_PARTICLE_CONTACT = /* glsl */ `
+uniform sampler2D uDepthTex;
+uniform vec2 uDepthInvSize, uCameraNearFar;
+uniform float uDepthReady;
+
+float tbLinearizeDepth(float d, vec2 nf) {
+  return nf.x * nf.y / max(nf.y - d * (nf.y - nf.x), 1e-5);
+}
+
+float tbParticleContact(float softnessMeters) {
+  if (uDepthReady < 0.5) return 1.0;
+  float d = texture2D(uDepthTex, gl_FragCoord.xy * uDepthInvSize).r;
+  if (d >= 0.99999) return 1.0;
+  float sceneZ = tbLinearizeDepth(d, uCameraNearFar);
+  float fragZ = tbLinearizeDepth(gl_FragCoord.z, uCameraNearFar);
+  return smoothstep(0.0, max(softnessMeters, 0.02), sceneZ - fragZ);
+}
+`;
+
 const FLAME_FRAGMENT = /* glsl */ `
+${GLSL_PARTICLE_CONTACT}
 varying vec3 vFire;
 varying vec3 vAway;
 varying vec2 vSparkUv;
@@ -884,7 +911,7 @@ void main() {
     thick *= 1.2 + 0.8 * col.r;
   #endif
   float body = (1.0 - exp(-thick)) * min(uIntensity, 1.0);
-  gl_FragColor = vec4(col * max(uIntensity, 1.0) * body, body);
+  gl_FragColor = vec4(col * max(uIntensity, 1.0) * body, body) * tbParticleContact(0.18);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -1406,6 +1433,7 @@ void main() {
 `;
 
 const SMOKE_FRAGMENT = /* glsl */ `
+${GLSL_PARTICLE_CONTACT}
 varying vec2 vUv;
 varying vec3 vRight;
 varying vec3 vToCam;
@@ -1480,7 +1508,7 @@ void main() {
   float ends = smoothstep(0.0, 1.0, y / (uRadius0 * 7.0)) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
   float nightAlphaFade = mix(1.0, mix(1.0, 0.65, smoothstep(0.28, 0.86, vUv.y)), nightPlume);
   float alpha = clamp(body * ends * uDensity * mix(1.0, 0.6, vUv.y) * nightAlphaFade * min(uIntensity, 1.0), 0.0, 0.94);
-  gl_FragColor = vec4(uTint * light * alpha, alpha);
+  gl_FragColor = vec4(uTint * light * alpha, alpha) * tbParticleContact(0.45);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -1653,6 +1681,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     vertexShader: FLAME_VERTEX,
     fragmentShader: FLAME_FRAGMENT,
     uniforms: {
+      ...SHARED_PARTICLE_DEPTH,
       uTime, uIntensity,
       uSeed: { value: (seed * 3.71) % 50 },
       uSliceDepth: { value: 0 },
@@ -1682,6 +1711,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
       vertexShader: SMOKE_VERTEX,
       fragmentShader: SMOKE_FRAGMENT,
       uniforms: {
+        ...SHARED_PARTICLE_DEPTH,
         ...shared,
         uWind: SHARED_WEATHER.uWind,
         uHeight: { value: smokeHeight },
@@ -1746,6 +1776,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
 // ---------------------------------------------------------------------------
 
 const KETORES_FRAGMENT = /* glsl */ `
+${GLSL_PARTICLE_CONTACT}
 varying vec2 vUv;
 varying float vSeed;
 varying vec3 vWorld;
@@ -1785,7 +1816,7 @@ void main() {
   // camera nearly touches fades out.
   float alpha = 0.54 * (1.0 - exp(-d * uIntensity)) * smoothstep(0.35, 1.5, length(vWorld - cameraPosition));
   if (alpha < 0.003) discard;
-  gl_FragColor = vec4(uGlow * forward * alpha, alpha * 0.80);
+  gl_FragColor = vec4(uGlow * forward * alpha, alpha * 0.80) * tbParticleContact(0.32);
   ${FRAGMENT_OUTPUT}
 }
 `;
@@ -1908,7 +1939,10 @@ export function createKetoresIncenseSystem(options: KetoresOptions = {}): Animat
       side: THREE.FrontSide,
       vertexShader: SHEET_VERTEX,
       fragmentShader: KETORES_FRAGMENT,
-      uniforms: { uTime, uIntensity, uSunDirection, uGlow, uLean: { value: 0.4 }, uNoise2D: { value: getSharedNoise2D() } },
+      uniforms: {
+        ...SHARED_PARTICLE_DEPTH, uTime, uIntensity, uSunDirection, uGlow,
+        uLean: { value: 0.4 }, uNoise2D: { value: getSharedNoise2D() },
+      },
     }));
   wisps.renderOrder = 22;
   object.add(wisps);
@@ -2417,6 +2451,7 @@ export function createVolumetricSunbeamMaterial(
     ...PREMULTIPLIED,
     side: THREE.FrontSide,
     uniforms: {
+      ...SHARED_PARTICLE_DEPTH,
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(color) },
       uStrength: { value: strength },
@@ -2439,6 +2474,7 @@ export function createVolumetricSunbeamMaterial(
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
+      ${GLSL_PARTICLE_CONTACT}
       varying vec3 vNormalW;
       varying vec3 vWorld;
       varying vec3 vAxis;
@@ -2460,7 +2496,7 @@ export function createVolumetricSunbeamMaterial(
         float air = mix(1.0, 0.35 + 1.3 * streak * (0.45 + 1.1 * motes), uDust);
         float nearFade = smoothstep(0.3, 5.0, distance(cameraPosition, vWorld));
         // FrontSide draws half as many fragments as DoubleSide; 1.35× preserves visual luminance.
-        gl_FragColor = vec4(uColor * (uStrength * 1.35) * soft * along * air * nearFade, 0.0);
+        gl_FragColor = vec4(uColor * (uStrength * 1.35) * soft * along * air * nearFade, 0.0) * tbParticleContact(0.85);
         ${FRAGMENT_OUTPUT}
       }`,
   });

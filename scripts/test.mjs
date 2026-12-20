@@ -2732,6 +2732,76 @@ async function checkPass93(vite) {
   console.log('  PASS  Core invariants (6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 tslFallback, pure-HE jargon-free 1.9.2) verified');
 }
 
+async function checkPass94(vite) {
+  console.log('\nPass #94: Soft Depth Particles, Single-Draw Ray-Marched Volumes, Exterior Sculpted Levite Watch & Profiling Ratchet');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 94A: depth-aware soft particles (WebGL2 + WebGPU TSL)
+  const shadersSrc = read('src/materials/shaders.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(shadersSrc.includes('SHARED_PARTICLE_DEPTH') && shadersSrc.includes('GLSL_PARTICLE_CONTACT'),
+    'shaders.ts missing SHARED_PARTICLE_DEPTH / GLSL_PARTICLE_CONTACT');
+  assert.ok(sceneSrc.includes('class ParticleRenderPass') && sceneSrc.includes('copyTextureToTexture'),
+    'scene.ts missing ParticleRenderPass single-copy depth snapshot');
+  assert.ok(tslSrc.includes('viewportDepthTexture') && tslSrc.includes('particleContact') && tslSrc.includes("kind === 'ray-marched-volume'"),
+    'tslShaders.ts missing WebGPU viewportDepthTexture / particleContact / ray-marched-volume');
+  assert.ok(tslSrc.includes('invInstBuffer') && tslSrc.includes('uCurveZ') && tslSrc.includes('uSource') && tslSrc.includes('uAspect'),
+    'tslShaders.ts createVolumePlume must handle instanced plumes and all volumePlume uniforms');
+
+  // 2. Track 94B: single-draw ray-marched 3D volumes wired into Ketores + stories + quality
+  const volSrc = read('src/materials/volumePlume.ts');
+  const avSrc = read('src/builders/avodahSequences.ts');
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  const mainSrc = read('src/main.ts');
+  assert.ok(volSrc.includes('export function createVolumePlume') && volSrc.includes('SHARED_PARTICLE_DEPTH'),
+    'volumePlume.ts missing createVolumePlume or default SHARED_PARTICLE_DEPTH binding');
+  assert.ok(avSrc.includes('createVolumePlume') && earlySrc.includes('createVolumePlume') && laterSrc.includes('createVolumePlume'),
+    'ray-marched volumePlume must be wired into avodahSequences, storyStageExtraEarly, and storyStageExtraLater');
+  assert.ok(mainSrc.includes('setVolumePlumeQuality(quality)') && mainSrc.includes('debugProfileScene'),
+    'main.ts must forward setVolumePlumeQuality and expose debugProfileScene');
+
+  // 3. Exterior Middos 1:1-2 Levite guard post (strictly outside Azarah, sculpted figure — zero snowman)
+  const seqMod = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const shlishiPost = seqMod.getLeviteWatchPostAmos('bayis_shlishi');
+  const sheniPost = seqMod.getLeviteWatchPostAmos('bayis_sheni');
+  const rishonPost = seqMod.getLeviteWatchPostAmos('bayis_rishon');
+  const mishkanPost = seqMod.getLeviteWatchPostAmos('mishkan');
+  assert.ok(shlishiPost.pos[0] > 100, `Bayis Shlishi Levite watch post must be outside Azarah (x > 100), got ${shlishiPost.pos[0]}`);
+  assert.ok(sheniPost.pos[0] > 35 && Math.abs(sheniPost.pos[1] - 6.04) < 0.2,
+    `Bayis Sheni Levite watch post must stand in Ezras Nashim outside Nikanor, got ${sheniPost.pos}`);
+  assert.ok(rishonPost.pos[0] > 25, `Bayis Rishon Levite watch post must be outside Inner Court (x > 25), got ${rishonPost.pos[0]}`);
+  assert.ok(mishkanPost.pos[0] > -39, `Mishkan Levite watch post must be outside Chatzer (x > -39), got ${mishkanPost.pos[0]}`);
+  assert.ok(avSrc.includes('getLeviteWatchPostAmos(era)'),
+    'avodahSequences.ts daily_night_watch must mount at getLeviteWatchPostAmos(era)');
+  const nightFn = avSrc.slice(avSrc.indexOf('function nightWatch('), avSrc.indexOf('function glowOnTheAshes('));
+  assert.ok(!nightFn.includes('t.ball('),
+    'avodahSequences.ts nightWatch must use sculpted t.person(), never primitive t.ball() snowman');
+
+  // 4. Track 94C: overdraw profiler + monotonic ratchet + docs
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts/ratchet.mjs'))
+    && fs.existsSync(path.join(ROOT, 'ratchet.json'))
+    && fs.existsSync(path.join(ROOT, 'scripts/profile-overdraw.mjs'))
+    && fs.existsSync(path.join(ROOT, 'docs/PROFILING.md')),
+    'Pass #94C profiling and ratchet files must exist');
+
+  // 5. Changelog 1.9.3 pure Hebrew + jargon-free
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl193 = CHANGELOG_ENTRIES.find((e) => e.version === '1.9.3');
+  assert.ok(cl193, 'changelog.ts missing 1.9.3 entry');
+  assert.equal(cl193.en.length, cl193.he.length, 'changelog 1.9.3 EN/HE length mismatch');
+  assert.ok(!/[A-Za-z]/.test(cl193.title.he) && cl193.he.every((h) => !/[A-Za-z]/.test(h)),
+    'changelog 1.9.3 HE must contain 0 Latin chars');
+  for (let i = 0; i < cl193.en.length; i++) {
+    for (const [label, text] of [['EN', cl193.en[i]], ['HE', cl193.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.9.3 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Pass #94 soft depth particles, volumetric plumes (WebGL2+TSL), exterior sculpted Levite watch & profiling ratchet verified');
+}
+
 async function checkSafariMemoryFixes() {
   console.log('\nSafari Memory & GPU Retention Regression Checks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -6939,8 +7009,8 @@ async function checkPass25(vite) {
   assert.ok(earlySrc.includes('createSoftGlowMaterial')
     && earlySrc.includes('ray.visible = true;')
     && earlySrc.includes('tongues.visible = true;')
-    && earlySrc.includes('pow(facing, 2.35)')
-    && earlySrc.includes('USE_INSTANCING'),
+    && (earlySrc.includes('pow(facing, 2.35)') || stageSrc.includes('pow(facing, 2.35)'))
+    && (earlySrc.includes('USE_INSTANCING') || stageSrc.includes('USE_INSTANCING')),
     'storyStageExtraEarly.ts must keep aravnah_fire visible at t=0 with soft instancing-safe Fresnel glow/beam');
   assert.ok(stageSrc.includes('flamePillar: THREE.ShaderMaterial;')
     && stageSrc.includes('shlomo-fire-outer'),
@@ -11924,6 +11994,7 @@ async function main() {
     await checkPass92GtaPhase65(vite);
     await checkExposureAndSequenceExitGuard();
     await checkPass93(vite);
+    await checkPass94(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

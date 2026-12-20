@@ -419,6 +419,24 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   },
 }
 
+/**
+ * Exterior Levite night-watch guard post per Mishnah Middos 1:1–2 ("חמשה על חמשה שערי העזרה מבחוץ")
+ * and Rambam, Hilchos Beis HaBechirah 7:6 & 8:6: Levi'im stand guard strictly OUTSIDE the Azarah
+ * (while the two patrolling Kohanim groups inspect INSIDE the Azarah at `ritePlaces[era].watch`).
+ */
+export const leviteWatchPost: Record<TempleEraId, PriestSpot> = {
+  mishkan: standing(-26, 0.04, -14, Math.PI * 0.6),
+  shiloh: standing(-26, 0.04, -14, Math.PI * 0.6),
+  bayis_rishon: standing(46, 0.03, -18, -Math.PI * 0.55),
+  bayis_sheni_ezra: standing(74, 6.04, -18, -Math.PI * 0.55),
+  bayis_sheni: standing(74, 6.04, -18, -Math.PI * 0.55),
+  bayis_shlishi: standing(132, 0.08, -16, -Math.PI * 0.55),
+}
+
+export function getLeviteWatchPostAmos(era: TempleEraId): PriestSpot {
+  return leviteWatchPost[era]
+}
+
 export function getEraRitePlaceAmos(
   place: RitePlace,
   era: TempleEraId,
@@ -517,9 +535,12 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
   const lampsY = hy + (tent ? 1.9 : 1.3)
   return {
     // In the Third House the view looks south-east across both converging torch-bearing guard patrols toward the glowing night altar.
-    daily_night_watch: third ? camera([-44.5, 13.2, -35.5], [-14.0, 9.5, -14.5], 58)
-      : era === 'bayis_sheni' ? camera([13, 19.5, 3], [20, 15.5, 9], 62)
-      : viewOf('watch', era, [-2, 4, 11.4], [-0.2, 2, 0], 46),
+    // Exterior Levite guard post outside the Azarah gates (Mishnah Middos 1:1–2; Rambam Beis HaBechirah 8:6),
+    // framed looking west-southwest across the Ish Har HaBayis & guard toward the lit Eastern Gate & Sanctuary.
+    daily_night_watch: third ? camera([146.5, 6.4, -22.5], [130.5, 3.6, -14.5], 50)
+      : sheni ? camera([86, 11.8, -23.5], [73, 9.0, -17.5], 50)
+      : era === 'bayis_rishon' ? camera([58, 5.8, -23.5], [45, 3.0, -17.5], 50)
+      : camera([-14, 5.4, -19.5], [-27, 2.8, -13.5], 50),
     // From low down, so that he stays in the picture from his feet to his head while he is on the ramp.
     daily_terumas_hadeshen: tent
       ? viewOf('ashes', era, [-1, 2.4, 6], [3, 2.5, -1], 54)
@@ -572,12 +593,12 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     durationSec: 12, sceneState: { ...ordinary, lighting: 'twilight' },
     en: {
       title: 'The night watch', subtitle: 'Shemiras HaMikdash at twenty-four posts',
-      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge. Before dawn two groups inspect the Azarah. On weekdays they carry two torches. On Shabbos they use lamps lit in place before Shabbos. At the chamber of the Chavitin they say: “Shalom, hakol shalom.” All is at peace. On weekdays the Ish Har HaBayis patrols all twenty-four posts with torches before him; if a Levite falls asleep on watch, he taps him with his staff and may singe his cloak, and people ask: “What is that sound in the Courtyard? The voice of a Levite being struck and his garment singed because he fell asleep on his watch!” (Skipped on Shabbos.)',
+      narration: 'Kohanim keep watch at three posts inside and Levi’im at twenty-one posts outside the Azarah. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge. Before dawn two groups inspect the Azarah. On weekdays they carry two torches. On Shabbos they use lamps lit in place before Shabbos. At the chamber of the Chavitin they say: “Shalom, hakol shalom.” All is at peace. On weekdays the Ish Har HaBayis patrols all twenty-four posts with torches before him; if a Levite outside the Azarah gates falls asleep on watch, he taps him with his staff and may singe his cloak, and people ask: “What is that sound in the Courtyard? The voice of a Levite being struck and his garment singed because he fell asleep on his watch!” (Skipped on Shabbos.)',
       citations: [cite('Mishnah Middos', '1:1–2', 'The twenty-four posts and the officer’s round.'), tamid('1:1', 'The three posts of the Kohanim, the fire and the keys.'), tamid('1:3', 'The two groups with torches, and their greeting.'), cite('Rambam, Hilchos Beis HaBechirah', '8:1–10', 'The laws of the watch.')],
     },
     he: {
       title: 'שמירת המקדש בלילה', subtitle: 'עשרים וארבעה מקומות שמירה',
-      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם. לפני עלות השחר בודקים הכהנים את העזרה בשתי כתות. בחול שתי אבוקות בידם ובשבת בודקים לאור נרות שהדליקו מערב שבת. כשהכתות נפגשות בלשכת עושי חביתין הן אומרות: ״שלום, הכל שלום״. בחול מחזר איש הר הבית על כל משמר ומשמר ואבוקות דולקות לפניו; מי שנמצא ישן על משמרו, חובטו במקלו ורשות בידו לשרוף את כסותו, והם אומרים: ״מה קול בעזרה? קול בן לוי לוקה ובגדיו נשרפין על שישן לו על משמרו״. בשבת אין אבוקות ואין הבערה.',
+      narration: 'הכהנים שומרים בשלושה מקומות בפנים והלויים בעשרים ואחד מקומות מחוץ לשערי העזרה. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם. לפני עלות השחר בודקים הכהנים את העזרה בשתי כתות. בחול שתי אבוקות בידם ובשבת בודקים לאור נרות שהדליקו מערב שבת. כשהכתות נפגשות בלשכת עושי חביתין הן אומרות: ״שלום, הכל שלום״. בחול מחזר איש הר הבית על כל משמר ומשמר ואבוקות דולקות לפניו; מי מן הלויים שמחוץ לעזרה שנמצא ישן על משמרו, חובטו במקלו ורשות בידו לשרוף את כסותו, והם אומרים: ״מה קול בעזרה? קול בן לוי לוקה ובגדיו נשרפין על שישן לו על משמרו״. בשבת אין אבוקות ואין הבערה.',
       citations: [cite('משנה מדות', 'א, א–ב', 'עשרים וארבע המשמרות וסיבובו של איש הר הבית.'), tamidHe('א, א', 'שלושת משמרות הכהנים, המדורה והמפתחות.'), tamidHe('א, ג', 'שתי הכתות באבוקות וברכת השלום.'), cite('רמב״ם הלכות בית הבחירה', 'ח, א–י', 'הלכות שמירת המקדש.')],
     },
   },

@@ -31,6 +31,7 @@
  */
 import './styles/main.css';
 import * as THREE from 'three';
+import { setVolumePlumeQuality } from './materials/volumePlume';
 import type { ShittahController } from './builders/shittahVisuals';
 import type { TempleErasController } from './builders/templeEras';
 import type { HarHabayisLifeController } from './builders/harHabayisLife';
@@ -228,6 +229,8 @@ export interface TempleAppApi {
   exportKeilimGLB(id: InspectableKliId, opts?: ExportOptions): Promise<ArrayBuffer>;
   /** Probe WebGPU hardware capabilities and audit active scene WebGPU/TSL shader readiness. */
   getGpuReport(): Promise<GpuAdapterReport>;
+  /** Expose live Three.js handles for automated fragment-overdraw & GPU timer profiling (`npm run profile:overdraw`). */
+  debugProfileScene(): { THREE: typeof THREE; renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera };
   /** The link that "Share Link" copies. */
   getShareUrl(): string;
 }
@@ -3767,6 +3770,7 @@ async function boot(): Promise<Temple> {
   };
 
   const applyPeopleQuality = (quality: QualityPreset): void => {
+    setVolumePlumeQuality(quality);
     kohanim.setQuality(quality);
     life?.setQuality(quality);
     avodah?.setQuality(quality);
@@ -5356,6 +5360,12 @@ async function boot(): Promise<Temple> {
         adapterInfo: engine.webgpuAdapterInfo,
       });
     },
+    debugProfileScene: () => ({
+      THREE,
+      renderer: engine.renderer,
+      scene: engine.scene,
+      camera: engine.camera,
+    }),
     getShareUrl: shareUrl,
     setSolarHour(hour) {
       actions.setSolarHour(hour);
@@ -5461,6 +5471,7 @@ window.__TEMPLE_APP__ = {
   setWalking: (on) => built().setWalking(on),
   exportKeilimGLB: (id, opts) => built().exportKeilimGLB(id, opts),
   getGpuReport: () => built().getGpuReport(),
+  debugProfileScene: () => built().debugProfileScene(),
   getShareUrl: () => built().getShareUrl(),
 };
 
