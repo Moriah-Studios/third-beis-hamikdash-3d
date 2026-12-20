@@ -719,6 +719,7 @@ function copyStandardProps(
   dst.color.copy(src.color);
   dst.emissive.copy(src.emissive);
   dst.emissiveIntensity = src.emissiveIntensity;
+  dst.emissiveMap = src.emissiveMap;
   dst.roughness = src.roughness;
   dst.metalness = src.metalness;
   dst.envMapIntensity = src.envMapIntensity;
@@ -780,6 +781,18 @@ function copyStandardProps(
   }
 }
 
+/** Match the WebGL slope filter on normal-mapped surfaces (including lazily attached photoTextures maps). */
+function applyNormalMapSpecularAA(mat: MeshStandardNodeMaterial): boolean {
+  if (!mat.normalMap || mat.roughnessNode) return false;
+  // StandardNodeMaterial adds its own geometric roughness afterwards, so only measure the variation introduced by the map.
+  const slope = normalView.sub(normalViewGeometry);
+  const dx = dFdx(slope);
+  const dy = dFdy(slope);
+  const variance = dot(dx, dx).add(dot(dy, dy)).mul(0.18);
+  mat.roughnessNode = sqrt(materialRoughness.mul(materialRoughness).add(min(variance.mul(2), 0.12)));
+  return true;
+}
+
 /** Incrementally mirror any texture or scalar updates that arrived asynchronously (photo/marble maps). */
 function syncMaterialMirror(mirror: MaterialMirror): void {
   const { source, target } = mirror;
@@ -832,6 +845,7 @@ function syncMaterialMirror(mirror: MaterialMirror): void {
         target[slot] = map;
         changed = true;
       }
+      if (applyNormalMapSpecularAA(target)) changed = true;
     }
     if (target.envMap !== source.envMap) { target.envMap = source.envMap; changed = true; }
     if (!target.color.equals(source.color)) target.color.copy(source.color);
@@ -3178,15 +3192,6 @@ export function createTslSceneBridge(options: {
       const mirror = { source: src, target: nodeMat, hasUV: geometry.hasAttribute('uv') };
       if (nodeMat instanceof MeshStandardNodeMaterial && !geometry.hasAttribute('normal')) nodeMat.flatShading = true;
       syncMaterialMirror(mirror);
-      // Match the WebGL slope filter. StandardNodeMaterial adds its own geometric
-      // roughness afterwards, so only measure the variation introduced by the map.
-      if (nodeMat instanceof MeshStandardNodeMaterial && nodeMat.normalMap && !nodeMat.roughnessNode) {
-        const slope = normalView.sub(normalViewGeometry);
-        const dx = dFdx(slope);
-        const dy = dFdy(slope);
-        const variance = dot(dx, dx).add(dot(dy, dy)).mul(0.18);
-        nodeMat.roughnessNode = sqrt(materialRoughness.mul(materialRoughness).add(min(variance.mul(2), 0.12)));
-      }
       mirrors.add(mirror);
       nodeMat.addEventListener('dispose', () => mirrors.delete(mirror));
     }

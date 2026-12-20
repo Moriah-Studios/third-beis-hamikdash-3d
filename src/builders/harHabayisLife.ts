@@ -2030,8 +2030,10 @@ const RISHON: Plan = {
 
 const campGround = level(0.04);
 
+const jitter = (seed: number, lo: number, hi: number): number => lerp(lo, hi, chance(seed));
+
 /** The court of the Mishkan, in the wilderness and at Shiloh. Its gate looks east, at x = -39. */
-const campPlan = (circles: readonly Place[], sotah: Place, far: number): Plan => ({
+const campPlan = (circles: readonly Place[], sotah: Place, far: number, seed: number): Plan => ({
   threshold: { x: -38.2, y: 0.04, z: -1.9, turn: WEST, inside: 2.3 },
   sotah,
   offerings: {
@@ -2040,19 +2042,36 @@ const campPlan = (circles: readonly Place[], sotah: Place, far: number): Plan =>
   },
   circles,
   posts: [
-    ...signs.flatMap((s) => range(6).map((i): Post => [-139 + i * 20, 0.04, s * 34, s < 0 ? NORTH : SOUTH])),
-    ...[-24, -12, 0, 12, 24].map((z): Post => [-148, 0.04, z, WEST]),
-    ...[-27, -14, 14, 27].map((z): Post => [-29, 0.04, z, EAST]),
+    ...signs.flatMap((s) => range(6).map((i): Post => [
+      -139 + i * 20 + jitter(seed + s * 100 + i * 7 + 1, -3.5, 3.5),
+      0.04,
+      s * (34 + jitter(seed + s * 100 + i * 7 + 2, 0, 3.2)),
+      (s < 0 ? NORTH : SOUTH) + jitter(seed + s * 100 + i * 7 + 3, -0.55, 0.55),
+    ])),
+    ...[-24, -12, 0, 12, 24].map((z, i): Post => [
+      -148 - jitter(seed + 300 + i * 11 + 1, 0, 2.8),
+      0.04,
+      min(25.0, z + jitter(seed + 300 + i * 11 + 2, -2.2, 2.2)),
+      WEST + jitter(seed + 300 + i * 11 + 3, -0.55, 0.55),
+    ]),
+    ...[-27, -14, 14, 27].map((z, i): Post => [
+      -29 + jitter(seed + 500 + i * 13 + 1, 0, 2.8),
+      0.04,
+      z + jitter(seed + 500 + i * 13 + 2, -2.0, 2.0),
+      EAST + jitter(seed + 500 + i * 13 + 3, -0.55, 0.55),
+    ]),
     // Moshe, Aharon and his sons keep the watch in the east, before the gate. Bamidbar 3:38.
-    [-33.4, 0.04, 9.4, EAST], [-33.4, 0.04, -9.4, EAST], [-45, 0.04, -14, EAST],
+    [-33.4, 0.04, 9.4, EAST + jitter(seed + 701, -0.18, 0.18)],
+    [-33.4, 0.04, -9.4, EAST + jitter(seed + 702, -0.18, 0.18)],
+    [-45, 0.04, -14, EAST + jitter(seed + 703, -0.18, 0.18)],
   ],
   // Past the bushes of Shiloh, which stand at the south-western corner.
   round: [[-23, 39.8], [-23, -37.2], [-150.2, -37.2], [-150.2, 27], [-143, 39.8]].map(([x, z]) => campGround(x!, z!)),
 });
 
 const PLANS: Record<TempleEraId, Plan> = {
-  mishkan: campPlan([{ x: -8, y: 0.04, z: 19, turn: WEST }, { x: -8, y: 0.04, z: -19, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -4),
-  shiloh: campPlan([{ x: -17, y: 0.04, z: 22, turn: WEST }, { x: -21, y: 0.04, z: -20, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -8),
+  mishkan: campPlan([{ x: -8, y: 0.04, z: 19, turn: WEST }, { x: -8, y: 0.04, z: -19, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -4, 100),
+  shiloh: campPlan([{ x: -17, y: 0.04, z: 22, turn: WEST }, { x: -21, y: 0.04, z: -20, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -8, 200),
   bayis_rishon: RISHON,
   bayis_sheni_ezra: EZRA,
   bayis_sheni: SHENI,

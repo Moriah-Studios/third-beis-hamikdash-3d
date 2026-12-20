@@ -128,7 +128,8 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   const daisMarble = cloneLit(materials.avneiShish, 'matmoniyos-dais-marble', 0x423522, 0.48, 0.34);
   const goldMat = cloneLit(materials.pureGold, 'matmoniyos-gold', 0x735212, 0.38, 0.22);
   const acaciaMat = cloneLit(materials.lebanonCedar, 'matmoniyos-acacia', 0x301a0b, 0.38, 0.72);
-  const cutSection = makeStd('matmoniyos-cut-section', 0x3a3024, 0.92, 0.02, 0x1d160e, 0.38);
+  const cutSection = makeStd('matmoniyos-cut-section', 0x564736, 0.90, 0.02, 0x3e3225, 0.62);
+  const earthSkirt = makeStd('matmoniyos-earth-skirt', 0x2f251b, 0.96, 0.0, 0x1a140e, 0.52);
   const oliveWoodMat = makeStd('matmoniyos-olivewood', 0x8f6638, 0.72, 0.04, 0x26180a, 0.34);
   const blossomMat = makeStd('matmoniyos-blossom', 0xffe4df, 0.58, 0.02, 0x4c342e, 0.38);
 
@@ -245,6 +246,12 @@ export function buildMatmoniyosCutaway(materials: MaterialLibrary): MatmoniyosCo
   // West rear wall (x ∈ [-133, -131.8]) & North wall (z ∈ [-9, -7.8])
   addBox(chamber, vaultStone, -133.0, -131.8, -16.0, -8.8, -9.0, 9.0, LIMESTONE_TILE);
   addBox(chamber, vaultStone, -131.8, -115.0, -16.0, -8.8, -9.0, -7.8, LIMESTONE_TILE);
+
+  // Matte dark-earth subterranean backdrop skirt sealing exterior void & distant city windows
+  // behind the west, north, and north-east cutaway edges (FrontSide solid slabs, zero PointLights).
+  addBox(chamber, earthSkirt, -135.5, -133.05, -16.25, -2.6, -16.0, 14.5);
+  addBox(chamber, earthSkirt, -133.05, -108.0, -16.25, -2.6, -16.0, -9.05);
+  addBox(chamber, earthSkirt, -115.0, -108.0, -16.25, -2.6, -9.05, -6.05);
 
   // North-East corner cutaway pier framing the upper stairs without blocking SE rays
   addBox(chamber, vaultStone, -116.3, -115.0, -16.0, -8.8, -9.0, -6.0, LIMESTONE_TILE);

@@ -2747,16 +2747,16 @@ class Workshop {
       gold.normalMap = gold.aoMap = gold.metalnessMap = null;
       gold.map = map;
       gold.roughnessMap = roughnessMap;
-      gold.color.copy(source.color).multiply(new THREE.Color('#e2b150')).multiplyScalar(shade);
-      gold.metalness = 0.72;
+      gold.color.copy(source.color).multiply(new THREE.Color('#f0c262')).multiplyScalar(shade);
+      gold.metalness = 0.68;
       gold.roughness = roughness;
-      gold.envMapIntensity = 0.82;
-      gold.emissive.setHex(0x6e4a14);
-      gold.emissiveIntensity = 0.15;
+      gold.envMapIntensity = 1.05;
+      gold.emissive.setHex(0xb6812c);
+      gold.emissiveIntensity = 0.20;
       gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
       return gold;
     };
-    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.56), seam: even('era-floor-seam', 0.78, 0.64) });
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.48), seam: even('era-floor-seam', 0.82, 0.58) });
   }
 
   /** Continuous seamless gold-plated cedar floor (I Melachim 6:30 · Middos 4:1). */
@@ -11851,6 +11851,24 @@ function buildSheni(store: Store): BuiltEra {
     for (const mat4 of links) k.add(m.gold, linkGeo.clone().applyMatrix4(mat4), false);
     linkGeo.dispose();
   });
+  // Warm burnished gold clone for Heichal upper cornice mouldings so undersides never reflect dark floor bands.
+  const heichalCorniceGold = (() => {
+    const src = room.gold as THREE.MeshStandardMaterial;
+    const copy = w.ownMaterial(src.clone());
+    copy.name = `${src.name} (sheni-heichal-cornice)`;
+    copy.onBeforeCompile = src.onBeforeCompile;
+    copy.customProgramCacheKey = src.customProgramCacheKey;
+    copy.envMap = src.envMap;
+    copy.envMapIntensity = 1.55;
+    copy.metalness = Math.min(copy.metalness, 0.72);
+    copy.roughness = Math.min(copy.roughness, 0.54);
+    copy.emissive.setHex(0xd9a13b);
+    copy.emissiveIntensity = 0.22;
+    copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+    const tile = ROOM_TILES.get(room.gold);
+    if (tile) ROOM_TILES.set(copy, tile);
+    return copy;
+  })();
   // Gold within: floor, walls and ceiling of the Heichal and the Kodesh HaKodashim.
   const gilded = (x0: number, x1: number): void => {
     w.goldFloor(x0, x1, U - 0.35, floor, 10);
@@ -11867,7 +11885,8 @@ function buildSheni(store: Store): BuiltEra {
       }
       for (const [lo, hi] of [[floor, floor + 0.7], [U + 19, U + 19.6], [lowerTop - 1.2, lowerTop - 0.2]] as const) {
         const gap = northDoor && lo === floor ? holes.map((g) => ({ ...g, y1: hi })) : [];
-        k.wall(room.gold, 'x', x0, x1, s < 0 ? -9.8 : 9.62, s < 0 ? -9.62 : 9.8, lo, hi, gap);
+        const corniceMat = lo === floor ? room.gold : heichalCorniceGold;
+        k.wall(corniceMat, 'x', x0, x1, s < 0 ? -9.8 : 9.62, s < 0 ? -9.62 : 9.8, lo, hi, gap);
       }
     }
     // The Devir ceiling and its openings are built with the Aliyah.

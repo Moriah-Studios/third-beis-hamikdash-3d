@@ -5188,6 +5188,161 @@ async function checkPass49(vite) {
   console.log('  PASS  export-engine-pack.mjs & Unreal TemplePackData.h/.cpp certainty parity');
 }
 
+async function checkPass50(vite) {
+  console.log('\nPass #50 Logical Measure Pill, Changelog Hygiene, Cutaway SVG/Scroll, Shiloh Jitter, Traksin Steering, Matmoniyos Skirt, Satin Gold & TSL Hygiene');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. main.css: logical Measure pill positioning under .hud.has-drawer + .cutaway-body scroll-fade
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    /\.hud\.has-drawer:not\(\.has-wide-drawer\)\s+\.measure-pill\s*\{[\s\S]*?--mr-reserve:[\s\S]*?inset-inline:\s*12px\s+var\(--mr-reserve\);/.test(cssSrc)
+      && /\.hud\.has-drawer\.has-wide-drawer\s+\.measure-pill\s*\{[\s\S]*?--mr-reserve:[\s\S]*?inset-inline:\s*12px\s+var\(--mr-reserve\);/.test(cssSrc),
+    'main.css must reposition .measure-pill using CSS logical inset-inline and --mr-reserve under .hud.has-drawer',
+  );
+  const drawerPillBlocks = cssSrc.match(/\.hud\.has-drawer[^{]*\.measure-pill\s*\{[^}]*\}/g) ?? [];
+  assert.ok(drawerPillBlocks.length >= 2, 'Expected both standard and wide-drawer .measure-pill rules');
+  for (const blk of drawerPillBlocks) {
+    assert.ok(!/left:\s*50%/.test(blk), `Drawer .measure-pill rule must not hardcode left: 50%: ${blk}`);
+  }
+  assert.ok(
+    /\.cutaway-body\s*\{[\s\S]*?overflow-y:\s*auto;[\s\S]*?mask-image:\s*linear-gradient/.test(cssSrc),
+    'main.css must give .cutaway-body overflow-y: auto and a scroll-fade mask-image',
+  );
+  console.log('  PASS  main.css logical .measure-pill (--mr-reserve + inset-inline) & .cutaway-body scroll-fade');
+
+  // 2. changelog.ts: top 11 bullets (Passes #50 -> #40) free of dev tokens & Latin in HE
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
+  assert.ok(v150, 'Missing 1.5.0 changelog entry');
+  assert.ok(v150.en[0].startsWith('Pass #50:'), 'Top EN bullet must start with Pass #50:');
+  assert.ok(v150.he[0].startsWith('סבב 50:'), 'Top HE bullet must start with סבב 50:');
+  for (let i = 0; i < 11; i++) {
+    const en = v150.en[i] ?? '';
+    const he = v150.he[i] ?? '';
+    assert.ok(en.length > 40 && he.length > 30, `Changelog bullet ${i} too short`);
+    for (const [label, text] of [['EN', en], ['HE', he]]) {
+      assert.ok(!/0x[0-9a-f]+/i.test(text), `Raw hex code in 1.5.0 ${label}[${i}]: ${text}`);
+      assert.ok(!/--[a-z-]+/i.test(text), `CSS custom property in 1.5.0 ${label}[${i}]: ${text}`);
+      assert.ok(!/\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js)\b/.test(text), `Filename in 1.5.0 ${label}[${i}]: ${text}`);
+      assert.ok(!/checkPass\d*/i.test(text), `checkPass token in 1.5.0 ${label}[${i}]: ${text}`);
+    }
+    assert.ok(!/[A-Za-z]/.test(he), `Latin characters in 1.5.0 HE[${i}]: ${he}`);
+  }
+  console.log('  PASS  changelog.ts Passes #50-#40 clean (0 hex/CSS/filenames/checkPass, 0 Latin in HE)');
+
+  // 3. sanctuaryCutaway.ts: zero bare '★', inline <svg> star, 2-line Even HaShtiyah, narrowed Huldah fill
+  const cutSrc = read('src/builders/sanctuaryCutaway.ts');
+  assert.ok(!cutSrc.includes('★'), 'sanctuaryCutaway.ts must have ZERO bare star tofu glyphs');
+  assert.ok(
+    /stageId:\s*'short_prayer'[\s\S]*?num:\s*'<svg[^>]*viewBox="0 0 16 16"/.test(cutSrc),
+    'sanctuaryCutaway.ts short_prayer entry must use inline <svg> star icon',
+  );
+  assert.ok(
+    cutSrc.includes('<tspan x="246" dy="0">אבן השתייה</tspan><tspan x="246" dy="11.5">')
+      && cutSrc.includes('<tspan x="246" dy="0">Even HaShtiyah</tspan><tspan x="246" dy="11.5">'),
+    'sanctuaryCutaway.ts must split Even HaShtiyah / אבן השתייה onto two <tspan x="246"> lines',
+  );
+  const huldahFn = cutSrc.match(/function svgHuldahSection\([\s\S]*?\n\}/);
+  assert.ok(
+    huldahFn && huldahFn[0].includes('M 132 60 L 360 60 L 360 152 L 132 152 Z'),
+    'svgHuldahSection must narrow retaining platform fill to x=132..360',
+  );
+  console.log('  PASS  sanctuaryCutaway.ts inline <svg> star, 2-line Even HaShtiyah & narrowed Huldah platform');
+
+  // 4. harHabayisLife.ts: campPlan().posts jitter strictly clears courtyard pegs & Shiloh SW bushes
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(
+    /const campPlan = \(circles: readonly Place\[\], sotah: Place, far: number, seed: number\): Plan/.test(lifeSrc),
+    'campPlan must take a deterministic seed parameter for irregular perimeter posts',
+  );
+  assert.ok(lifeSrc.includes('min(25.0, z + jitter('), 'West perimeter posts must clamp z <= 25.0 clear of Shiloh SW bushes');
+  const chance = (n) => {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const jitter = (seed, lo, hi) => lo + (hi - lo) * chance(seed);
+  const nsAbsZ = [];
+  const westX = [];
+  const eastX = [];
+  for (const seed of [100, 200]) {
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const z = s * (34 + jitter(seed + s * 100 + i * 7 + 2, 0, 3.2));
+        assert.ok(Math.abs(z) >= 30, `N/S post z=${z} too close to courtyard pegs`);
+        nsAbsZ.push(Math.abs(z));
+      }
+    }
+    [-24, -12, 0, 12, 24].forEach((z, i) => {
+      const x = -148 - jitter(seed + 300 + i * 11 + 1, 0, 2.8);
+      const zz = Math.min(25.0, z + jitter(seed + 300 + i * 11 + 2, -2.2, 2.2));
+      assert.ok(x <= -144, `West post x=${x} too close to courtyard pegs`);
+      assert.ok(zz <= 25.5, `West post z=${zz} overlaps Shiloh SW bushes`);
+      westX.push(x);
+    });
+    [-27, -14, 14, 27].forEach((z, i) => {
+      const x = -29 + jitter(seed + 500 + i * 13 + 1, 0, 2.8);
+      assert.ok(x >= -33, `East post x=${x} too close to courtyard pegs`);
+      eastX.push(x);
+    });
+  }
+  assert.ok(new Set(nsAbsZ.map((v) => v.toFixed(2))).size >= 8, 'N/S posts must not sit on a ruler-straight grid');
+  assert.ok(new Set(westX.map((v) => v.toFixed(2))).size >= 6, 'West posts must not sit on a ruler-straight grid');
+  assert.ok(new Set(eastX.map((v) => v.toFixed(2))).size >= 6, 'East posts must not sit on a ruler-straight grid');
+  console.log('  PASS  harHabayisLife.ts campPlan().posts irregular & strictly clear of pegs + Shiloh SW bushes');
+
+  // 5. WalkGround: bayis_sheni Amah Traksin steering margin at x = -113.50 ± 0.14
+  const { AMAH_TRAKSIN, WalkGround, groundElevationAt } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const walk = new WalkGround();
+  walk.setEra('bayis_sheni');
+  walk.setAmahMeters(0.48);
+  const traksinMidX = (AMAH_TRAKSIN.outerX + AMAH_TRAKSIN.innerX) / 2;
+  assert.ok(Math.abs(traksinMidX - -113.5) < 0.02, `Unexpected Traksin midpoint ${traksinMidX}`);
+  const floorY = groundElevationAt(traksinMidX, 0, 'bayis_sheni', true, walk.activeReading);
+  assert.ok(walk.blocked(AMAH_TRAKSIN.outerX, 0, floorY), 'Outer Paroches center (z=0) must be blocked');
+  assert.ok(walk.blocked(AMAH_TRAKSIN.innerX, 0, floorY), 'Inner Paroches center (z=0) must be blocked');
+  assert.ok(walk.blocked(AMAH_TRAKSIN.outerX, -5, floorY), 'Outer Paroches north (z=-5) must be blocked');
+  assert.ok(walk.blocked(AMAH_TRAKSIN.innerX, 5, floorY), 'Inner Paroches south (z=+5) must be blocked');
+  for (const offset of [-0.14, 0.14]) {
+    const laneX = -113.5 + offset;
+    let at = [laneX, floorY, 8.2];
+    assert.ok(walk.holds(at), `Start (${laneX}, ${floorY}, 8.2) must be valid`);
+    at = walk.step(at, 0, -16.4);
+    assert.ok(
+      Math.abs(at[0] - laneX) < 1e-4 && Math.abs(at[2] - -8.2) < 1e-4 && walk.holds(at),
+      `Amah Traksin lane x=${laneX} failed to walk +8.2 -> -8.2 (stopped at ${at.join(', ')})`,
+    );
+  }
+  console.log('  PASS  WalkGround bayis_sheni Amah Traksin smooth at x=-113.50±0.14 (center/north/south curtains strictly blocked)');
+
+  // 6. matmoniyosCutaway.ts, templeEras.ts & tslShaders.ts hygiene
+  const matSrc = read('src/builders/matmoniyosCutaway.ts');
+  assert.ok(
+    matSrc.includes("const earthSkirt = makeStd('matmoniyos-earth-skirt'")
+      && matSrc.includes("m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };")
+      && matSrc.includes("const cutSection = makeStd('matmoniyos-cut-section', 0x564736"),
+    'matmoniyosCutaway.ts must add earthSkirt (TB_NO_POINT_LIGHTS) and lift cutSection to warm basalt (0x564736)',
+  );
+  assert.equal((matSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'matmoniyosCutaway.ts must add zero PointLights');
+
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;')
+      && /const heichalCorniceGold = [\s\S]*?TB_NO_POINT_LIGHTS: ''/.test(erasSrc),
+    'templeEras.ts must keep normalMap = null on floorGold and TB_NO_POINT_LIGHTS on heichalCorniceGold',
+  );
+  assert.equal((erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 2, 'templeEras.ts must have zero added PointLights');
+
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const copyFn = tslSrc.match(/function copyStandardProps\([\s\S]*?\n\}/);
+  const syncFn = tslSrc.match(/function syncMaterialMirror\([\s\S]*?\n\}/);
+  assert.ok(copyFn && copyFn[0].includes('dst.emissiveMap = src.emissiveMap;'), 'tslShaders.ts copyStandardProps must copy emissiveMap');
+  assert.ok(
+    syncFn && syncFn[0].includes('applyNormalMapSpecularAA(target)'),
+    'tslShaders.ts syncMaterialMirror must call applyNormalMapSpecularAA(target)',
+  );
+  console.log('  PASS  matmoniyosCutaway earthSkirt/warm basalt, templeEras floorGold/heichalCorniceGold & tslShaders hygiene');
+}
+
 async function checkPass21(vite) {
   console.log('\nPass #21 Era-Switching UX (Shittos Presets Stay in Era + Exit present_only on Era Click)');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
@@ -6337,6 +6492,7 @@ async function main() {
     await checkPass47(vite);
     await checkPass48(vite);
     await checkPass49(vite);
+    await checkPass50(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

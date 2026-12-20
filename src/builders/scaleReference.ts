@@ -138,11 +138,11 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
   }
 
   labels.push({
-    pos: [rulerX, heichalTopY + 4.2, rulerZ],
+    pos: [tent ? rulerX : rulerX - 14.5, tent ? heichalTopY + 1.8 : heichalTopY - 2.6, rulerZ],
     en: `${sanctuaryHAmos} amos · ${totalHM.toFixed(0)} m (~${stories} stories)`,
     he: `${sanctuaryHAmos} אמה · ${totalHM.toFixed(0)} מ׳ (כ־${stories} קומות)`,
     color: '#ffcf6b',
-    scale: tent ? 0.52 : 1.35,
+    scale: tent ? 0.56 : 1.12,
   });
 
   if (!tent && totalHM >= 28) {
@@ -175,7 +175,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
       en: totalHM >= 46 ? '15-story tower · 46 m' : '9-story tower · 29 m',
       he: totalHM >= 46 ? 'מגדל 15 קומות · 46 מ׳' : 'מגדל 9 קומות · 29 מ׳',
       color: '#5ce1e6',
-      scale: 1.15,
+      scale: 1.02,
     });
   }
 
@@ -203,11 +203,11 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
   disposables.push(bodyGeo, humanMat);
   seg([doorX, doorFloorY, doorZ - 0.5], [doorX, doorFloorY + 1.75, doorZ - 0.5], CYAN);
   labels.push({
-    pos: [doorX, doorFloorY + 2.8, doorZ + 1.2],
+    pos: [doorX, tent ? doorFloorY + 2.85 : doorFloorY + 3.65, doorZ + 1.2],
     en: 'Human · 1.75 m',
     he: 'גובה אדם · 1.75 מ׳',
     color: '#5ce1e6',
-    scale: tent ? 0.42 : 0.68,
+    scale: tent ? 0.52 : 0.92,
   });
 
   // --- 3. Regulation Football Field (100 m × 50 m) on the Temple Mount plateau ---

@@ -2136,7 +2136,12 @@ export class WalkGround {
     if (Math.abs(x) > OUTER_WALK || z < -OUTER_WALK || z > OUTER_WALK_SOUTH) return true;
     const ceilY = feet + BODY_HEIGHT_METERS / this.amahMeters;
     const stepY = feet + STEP;
-    const girth = this.girthAmos;
+    // Gently slim shoulder clearance inside the 1-amah Amah Traksin corridor (Yoma 5:1)
+    // so walkers get ±0.17 amos of steering margin while all curtain faces stay 100% blocked.
+    const inTraksin = (this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra')
+      && x >= -114.4 && x <= -112.6 && Math.abs(z) <= 10.2
+      && feet >= ERA_LAYOUT[this.era].levels.ulam - 0.5 && feet <= ERA_LAYOUT[this.era].levels.ulam + 2.0;
+    const girth = inTraksin ? Math.min(this.girthAmos, 0.28) : this.girthAmos;
     const g2 = girth * girth;
     for (let s = 0; s < this.solids.length; s++) {
       const solid = this.solids[s]!;
