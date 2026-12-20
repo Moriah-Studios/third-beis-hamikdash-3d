@@ -1025,7 +1025,30 @@ html[lang='he'] {
 .sw-update-banner:focus-visible {
   border-color: #f4dfaa;
   background: rgba(28, 22, 15, 0.98);
-  outline: none;
+}
+.sw-update-banner:focus-visible {
+  outline: 2px solid #e0be5a;
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  inset-block-start: -100px;
+  inset-inline-start: max(12px, env(safe-area-inset-left));
+  padding: 9px 16px;
+  border: 1px solid #e0be5a;
+  border-radius: 6px;
+  background: var(--obsidian, #0b0a0d);
+  color: #f4dfaa;
+  font: 600 0.85rem/1.3 var(--font-ui, system-ui, sans-serif);
+  text-decoration: none;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65);
+}
+.skip-link:focus-visible {
+  inset-block-start: max(12px, env(safe-area-inset-top));
+  outline: 2px solid #e0be5a;
+  outline-offset: 2px;
 }
 
 /* ---------------------------------------------------------------- loading */

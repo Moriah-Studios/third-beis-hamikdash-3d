@@ -1775,7 +1775,11 @@ export function buildJerusalemTerrain(
       terrainHeightAt(t, outer), terrainHeightAt(t, -outer),
     );
   }
-  const stone = materials.jerusalemLimestone;
+  const stone = own(materials.jerusalemLimestone.clone());
+  stone.onBeforeCompile = materials.jerusalemLimestone.onBeforeCompile;
+  stone.customProgramCacheKey = materials.jerusalemLimestone.customProgramCacheKey;
+  stone.userData = { ...materials.jerusalemLimestone.userData };
+  stone.defines = { ...stone.defines, TB_NO_POINT_LIGHTS: '' };
   const blockTile: [number, number] = [7.2, 7.2]; // courses of 1.2 m, larger than in the buildings
   // Extra 12 m footing margin keeps the east retaining wall solidly rooted into the steep Kidron slope.
   const stages = Math.ceil((APPROACH_LEVEL - (lowest - 12)) / stage) + 1;
@@ -2023,14 +2027,20 @@ export function buildJerusalemTerrain(
   ezraTerraceMat.side = THREE.FrontSide;
   ezraTerraceMat.defines = { ...ezraTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
 
+  const deckPave = own(materials.courtyardPavement.clone());
+  deckPave.onBeforeCompile = materials.courtyardPavement.onBeforeCompile;
+  deckPave.customProgramCacheKey = materials.courtyardPavement.customProgramCacheKey;
+  deckPave.userData = { ...materials.courtyardPavement.userData };
+  deckPave.defines = { ...deckPave.defines, TB_NO_POINT_LIGHTS: '' };
+
   const pave = (half: number, y: number, name: string, rishonMat?: THREE.Material, ezraMat?: THREE.Material) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
     g.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(own(applyBoxUV(g, 4.8)), materials.courtyardPavement);
+    const mesh = new THREE.Mesh(own(applyBoxUV(g, 4.8)), deckPave);
     mesh.position.y = y;
     mesh.name = name;
     if (rishonMat || ezraMat) {
-      mesh.userData.defaultMaterial = materials.courtyardPavement;
+      mesh.userData.defaultMaterial = deckPave;
       if (rishonMat) mesh.userData.rishonMaterial = rishonMat;
       if (ezraMat) mesh.userData.ezraMaterial = ezraMat;
     }
@@ -2364,6 +2374,26 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'soreg-lattice',
   'soreg-posts',
   'Nanasim and Ankalios',
+  'houses of the town',
+  'olive trees',
+  'grass',
+  'loose stones',
+  'camp of the Levi\'im',
+  'courtyard-pegs',
+  'tent-pegs',
+  'courtyard-cords',
+  'tent-cords',
+  'era-era-rope',
+  'mishkan-copper-clasps',
+  'shiloh-clasps',
+  'shiloh-rings',
+  'gold-rings',
+  'nashim-rafters',
+  'ezra-beam-ends',
+  'yatzia-beam-ends',
+  'volute capitals',
+  'moriah-bedrock',
+  'chutHaSikra',
 ]);
 
 function isNonContactObject(object: THREE.Object3D): boolean {

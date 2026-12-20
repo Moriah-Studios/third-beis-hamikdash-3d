@@ -8,12 +8,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Beis HaMikdash" />
-    <meta name="description" content="A cinematic three-dimensional view of the Third Beis HaMikdash." />
+    <meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew." />
     <meta property="og:title" content="The Third Beis HaMikdash" />
     <meta property="og:description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://mikdash.app/" />
     <meta property="og:image" content="https://mikdash.app/icons/icon-512.png" />
+    <meta property="og:image:alt" content="The Third Beis HaMikdash 3D emblem and sanctuary preview" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="The Third Beis HaMikdash" />
     <meta name="twitter:description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew." />
@@ -28,8 +29,9 @@
     <link rel="stylesheet" href="./src/styles/base.css" />
   </head>
   <body>
+    <a class="skip-link" href="#ui">Skip to controls</a>
     <main id="app" aria-label="Three-dimensional view of the Beis HaMikdash"></main>
-    <div id="ui"></div>
+    <div id="ui" tabindex="-1"></div>
     <!-- Add the class "is-ready" to <body> to fade this out. -->
     <div id="loader">
       <div id="loader-lang" class="loader-lang"></div>

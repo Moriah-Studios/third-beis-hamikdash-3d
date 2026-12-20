@@ -3012,8 +3012,8 @@ async function checkPass32(vite) {
   checkLayout('yom_kippur_kohen_gadol', 1, 'bayis_sheni', 'C7');
   checkLayout('yom_kippur_kohen_gadol', 3, 'bayis_sheni', 'C7');
   const sukkosS3 = worldMod.resolveStepLayout('sukkos_simchas_beis_hashoevah', 3, 'bayis_shlishi');
-  assert.ok(sukkosS3.autoWalkVia.some(([x, z]) => x === 135 && z === 0),
-    'sukkos_simchas_beis_hashoevah bayis_shlishi step 3 autoWalkVia must route via [135, 0]');
+  assert.ok(sukkosS3.autoWalkVia.some(([x, z]) => x === 165 && z === 0),
+    'sukkos_simchas_beis_hashoevah bayis_shlishi step 3 autoWalkVia must route via [165, 0]');
   const walkS3 = new WalkGround();
   walkS3.setEra('bayis_shlishi');
   walkS3.setShittah(DEFAULT_SHITTAH);
@@ -3029,7 +3029,7 @@ async function checkPass32(vite) {
       at = [r[0], r[1], r[2]];
     }
   }
-  console.log('  PASS  playthroughWorldData.ts C1–C7 zero blocked() & sukkos step 3 autoWalkVia [135, 0]');
+  console.log('  PASS  playthroughWorldData.ts C1–C7 zero blocked() & sukkos step 3 autoWalkVia [165, 0]');
 
   // 4. playthroughWorld.ts — TB_NO_POINT_LIGHTS on woolWhiteGlow & water
   const ptWorldSrc = read('src/builders/playthroughWorld.ts');
@@ -9030,6 +9030,130 @@ async function checkPass72(vite) {
   console.log('  PASS  templeEras.ts noPointLights & scene.ts NON_CONTACT_NAMES');
 }
 
+async function checkPass73(vite) {
+  console.log('\nPass #73: Bayis Shlishi Playthroughs, Story Finales & Oil Stream, Warm-Bounce TSL Parity, Early-4-Era Perf, Skip-Link & SW Focus Outline');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. tslShaders.ts: warm-bounce cases inside createBuilderMaterial
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const cbmStart = tslSrc.indexOf('const createBuilderMaterial =');
+  const cbmEnd = tslSrc.indexOf('mat.userData.tslFallback = true;', cbmStart);
+  assert.ok(cbmStart >= 0 && cbmEnd > cbmStart, 'tslShaders.ts missing createBuilderMaterial switch');
+  const cbmBody = tslSrc.slice(cbmStart, cbmEnd);
+  assert.ok(
+    cbmBody.includes("case 'chanukah-warm-bounce':")
+      && cbmBody.includes("case 'herodian-rubble-warm':")
+      && cbmBody.includes("case 'kotel-warm-bounce':")
+      && cbmBody.includes('vec3(0.30, 0.19, 0.08)')
+      && cbmBody.includes('vec3(0.14, 0.09, 0.04)')
+      && cbmBody.includes('vec3(0.24, 0.15, 0.07)'),
+    'tslShaders.ts createBuilderMaterial missing Pass #73 warm-bounce TSL parity cases',
+  );
+  console.log('  PASS  tslShaders.ts chanukah-warm-bounce, herodian-rubble-warm & kotel-warm-bounce cases');
+
+  // 2. storyStage.ts: shimon_fire, shimon_menorah curved oil stream & disposal, chanah_shmuel anti-collinearity, chanukah_hallel replaceExhibits
+  const stSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stSrc.includes("place('kohen_gadol_zahav', 2, 19, -13, 8, 'idle', {")
+      && stSrc.includes('new THREE.CatmullRomCurve3(')
+      && stSrc.includes('new THREE.TubeGeometry(oilInitCurve, oilSegs, 0.0085, oilRadial, false)')
+      && stSrc.includes('addCleanup(() => oilStreamGeo.dispose());')
+      && stSrc.includes("place('elder_kohen_gadol', -94.5, 0.2, -89.0, 1.4, 'bless', {")
+      && stSrc.includes("place('child_shmuel', -91.8, 1.0, -94.5, 0.2, 'idle', {")
+      && stSrc.includes("place('woman_shiloh', -89.8, 4.4, -94.5, 0.2, 'speak_joy', {")
+      && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');"),
+    'storyStage.ts missing Pass #73 Shimon fire/menorah oil stream, Chanah anti-collinearity, or Chanukah replaceExhibits',
+  );
+  console.log('  PASS  storyStage.ts shimon_fire (2,19), curved oil stream, chanah_shmuel & chanukah_hallel');
+
+  // 3. storyStageExtraEarly.ts & storyStageExtraLater.ts
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    earlySrc.includes("s.replaceFixed('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');")
+      && laterSrc.includes("{ en: 'The King', he: 'המלך' }")
+      && laterSrc.includes("copy.customProgramCacheKey = () => 'kotel-warm-bounce';")
+      && laterSrc.includes('for (const copy of nasiWarmSeen.values()) copy.dispose();')
+      && laterSrc.includes('trumpetPair(stage, [[162, 0, 12], [162, 0, -12]], [230, 0],'),
+    'storyStageExtraEarly/Later missing Pass #73 ezra_chaggai, hakhelTrumpets, shechinahNasi, or avJoy fixes',
+  );
+  console.log('  PASS  storyStageExtraEarly/Later ezra_chaggai, hakhelTrumpets, shechinahNasi & avJoy');
+
+  // 4. playthroughWorldData.ts & stories.ts: bayis_shlishi routes & cameras + shimon_fire unoccluded camera
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const shimonFire = TANACH_STORIES.shimon_hatzaddik.scenes.find((s) => s.id === 'shimon_fire');
+  assert.deepStrictEqual(shimonFire?.glide[0]?.pos, [18, 25.0, 35]);
+  assert.deepStrictEqual(shimonFire?.glide[0]?.target, [-11, 16.5, 11]);
+  const { resolveStepLayout } = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const pesachS3 = resolveStepLayout('oleh_regel_pesach', 3, 'bayis_shlishi');
+  assert.deepStrictEqual(pesachS3.stationAmos, [26, 26]);
+  assert.deepStrictEqual(pesachS3.autoWalkVia, [[110, 0], [60, 0], [26, 0], [26, 26]]);
+  assert.ok(Math.abs(pesachS3.storyCamera.pos[1] - 12.94) < 1e-6, `pesach s3 elevated camera y expected 12.94, got ${pesachS3.storyCamera.pos[1]}`);
+  const payisSteps = [0, 1, 2, 3, 4].map((i) => resolveStepLayout('kohen_morning_payis', i, 'bayis_shlishi'));
+  assert.deepStrictEqual(payisSteps[0].stationAmos, [-20, 26.5]);
+  assert.deepStrictEqual(payisSteps[1].stationAmos, [24, 30]);
+  assert.deepStrictEqual(payisSteps[2].stationAmos, [-26, 2]);
+  assert.ok(Math.abs(payisSteps[3].storyCamera.pos[1] - 13.44) < 1e-6, `payis s3 camera y expected 13.44 (floor 10 + eye), got ${payisSteps[3].storyCamera.pos[1]}`);
+  assert.ok(Math.abs(payisSteps[4].storyCamera.pos[1] - 11.44) < 1e-6, `payis s4 camera y expected 11.44 (floor 8 + eye), got ${payisSteps[4].storyCamera.pos[1]}`);
+  const bikSteps = [1, 2, 3].map((i) => resolveStepLayout('bikkurim_shavuos', i, 'bayis_shlishi'));
+  assert.deepStrictEqual(bikSteps[0].autoWalkVia, [[258, 0], [224, 0], [174, 0], [174, 12]]);
+  assert.deepStrictEqual(bikSteps[1].autoWalkVia, [[174, 0], [82, 0]]);
+  assert.deepStrictEqual(bikSteps[2].stationAmos, [-20, 26.5]);
+  const ykSteps = [1, 2, 3].map((i) => resolveStepLayout('yom_kippur_kohen_gadol', i, 'bayis_shlishi'));
+  assert.deepStrictEqual(ykSteps[0].autoWalkVia, [[24.3, -38], [-26, -38], [-26, 6]]);
+  assert.ok(Math.abs(ykSteps[1].storyCamera.pos[1] - 13.44) < 1e-6, `yom_kippur s2 camera y expected 13.44 (floor 10 + eye), got ${ykSteps[1].storyCamera.pos[1]}`);
+  assert.deepStrictEqual(ykSteps[2].stationAmos, [-28, -1]);
+  const sukSteps = [0, 1, 2, 3].map((i) => resolveStepLayout('sukkos_simchas_beis_hashoevah', i, 'bayis_shlishi'));
+  assert.equal(sukSteps[0].storyCamera.fov, 58);
+  assert.equal(sukSteps[1].storyCamera.fov, 58);
+  assert.deepStrictEqual(sukSteps[2].stationAmos, [-18, 26.5]);
+  assert.deepStrictEqual(sukSteps[3].spawnAmos, [-18, 26.5]);
+  console.log('  PASS  playthroughWorldData.ts bayis_shlishi routes & cameras (all 5 playthroughs)');
+
+  // 5. templeEras.ts & scene.ts: early 4 eras exterior noPointLights, stripPointLights, NON_CONTACT_NAMES, retaining-walls/platform-deck TB_NO_POINT_LIGHTS
+  const erasSrc = read('src/builders/templeEras.ts');
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    erasSrc.includes('const stripPointLights = (root: THREE.Object3D): void => {')
+      && erasSrc.includes("stripPointLights(w.exhibit(store.parts('Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kevesh offering tables'),")
+      && erasSrc.includes("stripPointLights(w.exhibit(store.parts('Taba’os', 'Nanasim and Ankalios', 'Rinsing tables'),")
+      && erasSrc.includes('const machbarBronze = w.noPointLights(m.bronze);')
+      && erasSrc.includes('const campCedar = w.noPointLights(m.cedar);')
+      && erasSrc.includes('const townJudean = w.noPointLights(m.judean);')
+      && erasSrc.includes('const ybBronze = w.noPointLights(m.bronze);')
+      && erasSrc.includes('const ezraTimber = w.noPointLights(m.cedar);')
+      && erasSrc.includes('const postMat = w.noPointLights(mat);'),
+    'templeEras.ts missing Pass #73 early-4-era noPointLights or stripPointLights',
+  );
+  assert.ok(
+    sceneSrc.includes("stone.defines = { ...stone.defines, TB_NO_POINT_LIGHTS: '' };")
+      && sceneSrc.includes("deckPave.defines = { ...deckPave.defines, TB_NO_POINT_LIGHTS: '' };")
+      && sceneSrc.includes("'houses of the town',")
+      && sceneSrc.includes("'camp of the Levi\\'im',")
+      && sceneSrc.includes("'ezra-beam-ends',")
+      && sceneSrc.includes("'yatzia-beam-ends',")
+      && sceneSrc.includes("'moriah-bedrock',")
+      && sceneSrc.includes("'chutHaSikra',"),
+    'scene.ts missing Pass #73 retaining-walls/platform-deck TB_NO_POINT_LIGHTS or NON_CONTACT_NAMES entries',
+  );
+  console.log('  PASS  templeEras.ts early-4-era noPointLights/stripPointLights & scene.ts TB_NO_POINT_LIGHTS/NON_CONTACT_NAMES');
+
+  // 6. main.css & index.html: SW focus outline, skip-link, tabindex="-1", synced description & og:image:alt
+  const mainCss = read('src/styles/main.css');
+  const htmlSrc = read('index.html');
+  assert.ok(
+    /\.sw-update-banner:focus-visible\s*\{[^}]*outline:\s*2px\s+solid\s+#e0be5a;/.test(mainCss)
+      && mainCss.includes('.skip-link {')
+      && mainCss.includes('.skip-link:focus-visible {')
+      && htmlSrc.includes('<a class="skip-link" href="#ui">Skip to controls</a>')
+      && htmlSrc.includes('<div id="ui" tabindex="-1"></div>')
+      && htmlSrc.includes('<meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew." />')
+      && htmlSrc.includes('<meta property="og:image:alt" content="The Third Beis HaMikdash 3D emblem and sanctuary preview" />'),
+    'main.css or index.html missing Pass #73 SW focus outline, skip-link, #ui tabindex, description sync, or og:image:alt',
+  );
+  console.log('  PASS  main.css & index.html SW focus outline, skip-link, #ui tabindex, description & og:image:alt');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -9349,6 +9473,7 @@ async function main() {
     await checkPass70(vite);
     await checkPass71(vite);
     await checkPass72(vite);
+    await checkPass73(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

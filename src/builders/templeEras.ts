@@ -4359,8 +4359,9 @@ function bronzeAltar(w: Workshop, [ax, , az]: V3, ramp: 'earth' | 'stone', seed:
       }
       for (const y of [n0, n1]) wires.push(turn.clone().multiply(link([-2.6, y, 2.6], [2.6, y, 2.6], 0.045)));
     }
-    batch(w, m.bronze, net, wires, 'machbar');
-    batch(w, m.bronze, new THREE.OctahedronGeometry(0.058), knots, 'machbar-knots');
+    const machbarBronze = w.noPointLights(m.bronze);
+    batch(w, machbarBronze, net, wires, 'machbar');
+    batch(w, machbarBronze, new THREE.OctahedronGeometry(0.058), knots, 'machbar-knots');
     // Straps hold the net at the four corners.
     for (const x of signs) for (const z of signs) k.slab(m.bronze, ax + x * 2.6 - 0.07, ax + x * 2.6 + 0.07, n0 - 0.08, n1 + 0.04, az + z * 2.6 - 0.07, az + z * 2.6 + 0.07);
     horns(w, m.bronze, ax - 2.32, ax + 2.32, stone ? 3.03 : 3, az - 2.32, az + 2.32, 0.62, 0.2);
@@ -4473,7 +4474,7 @@ function strewn(w: Workshop, mat: THREE.Material, count: number, reach: number, 
     p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s);
   }
   stone.computeVertexNormals();
-  batch(w, mat, stone, places, 'loose stones', { far: [{ shape: new THREE.IcosahedronGeometry(0.56, 0), from: 45 }], shadow: null });
+  batch(w, w.noPointLights(mat), stone, places, 'loose stones', { far: [{ shape: new THREE.IcosahedronGeometry(0.56, 0), from: 45 }], shadow: null });
 }
 
 /** The wilderness of Sinai: level sand where the camp stands, and mountains of red granite round it. */
@@ -4780,7 +4781,7 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
     const clasp = new Sculpt();
     clasp.tube(spline([v3(-0.2, -0.01, 0), v3(-0.14, 0.03, 0), v3(0, 0.0, 0), v3(0.14, 0.03, 0), v3(0.2, -0.01, 0)], 12), () => 0.026, 6, { domeStart: true, domeEnd: true });
     clasp.blob(place(0, 0.015, 0, 0.045, 0.03, 0.04), 8);
-    batch(w, m.bronze, clasp.build(), places, 'mishkan-copper-clasps', { shadow: null });
+    batch(w, w.noPointLights(m.bronze), clasp.build(), places, 'mishkan-copper-clasps', { shadow: null });
   }
 
   // --- The rolls along the south, with their ties -------------------------------------------
@@ -4841,7 +4842,7 @@ function coverings(w: Workshop, x0: number, x1: number, top: number): void {
   // The corner that is drawn up hangs from the roof.
   cords.push(link([west - 0.98, 8.45, half + 0.32], [west - 0.1, roof + 0.02, half - 0.1], 0.04));
   batch(w, m.rope, ropeGeometry(14, 4, 3), cords, 'tent-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
-  batch(w, m.bronze, pegGeometry(), pegs, 'tent-pegs');
+  batch(w, w.noPointLights(m.bronze), pegGeometry(), pegs, 'tent-pegs');
 }
 
 /** The peg of a tent, with the cord wound round it. Its point is in the ground. */
@@ -4917,8 +4918,10 @@ function campOfLevi(w: Workshop): void {
   campGoat.defines = { ...campGoat.defines, TB_NO_POINT_LIGHTS: '' };
   campGoat.color.setRGB(2.05, 1.72, 1.32);
   campGoat.roughness = 0.96;
+  const campCedar = w.noPointLights(m.cedar);
+  const campRope = w.noPointLights(m.rope);
   flock(w, 'camp of the Levi\'im', tents, [
-    { from: 0, parts: [[campGoat, bare(campTent(10, 32))], [m.cedar, bare(frame.build())], [m.rope, bare(lines.build())]] },
+    { from: 0, parts: [[campGoat, bare(campTent(10, 32))], [campCedar, bare(frame.build())], [campRope, bare(lines.build())]] },
     { from: 38, parts: [[campGoat, bare(campTent(5, 10))]] },
     { from: 95, parts: [[campGoat, bare(campTent(3, 5))]] },
   ], { traits: [{ name: 'color', size: 3, values: Float32Array.from(shades) }] });
@@ -4966,12 +4969,14 @@ function buildMishkan(store: Store): BuiltEra {
       if (Math.abs(p[0] - cx0) < 0.01 && Math.abs(p[2]) < 24) return WEST;
       return p[2] > centre[2] ? SOUTH : NORTH;
     };
+    const pillarCedar = w.noPointLights(m.cedar);
+    const pillarBronze = w.noPointLights(m.bronze);
     repeated(w, 'courtyard-pillar', pillars.map((p) => mx(p, [0, outward(p), 0])), (add) => {
       const turned = (pts: Profile, seg = 16): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
-      add(m.cedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 14).translate(0, 2.6, 0));
+      add(pillarCedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 14).translate(0, 2.6, 0));
       // Copper socket in two steps.
-      add(m.bronze, block(1.0, 0.22, 1.0, 0, 0.11));
-      add(m.bronze, turned([[0.46, 0.22], [0.44, 0.34], [0.36, 0.42], [0.36, 0.5], [0.3, 0.54]]));
+      add(pillarBronze, block(1.0, 0.22, 1.0, 0, 0.11));
+      add(pillarBronze, turned([[0.46, 0.22], [0.44, 0.34], [0.36, 0.42], [0.36, 0.5], [0.3, 0.54]]));
       // Silver: the overlaid capital, and the bands (Chishukim) round the shaft. Shemos 27:17, 38:17.
       add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.53], [0.32, 4.6], [0.27, 4.64], [0.3, 4.84], [0.37, 4.9], [0.37, 4.98], [0.22, 5.06], [0.001, 5.1]]));
       for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, turned([[0.262, h], [0.3, h + 0.02], [0.3, h + 0.11], [0.262, h + 0.13]]));
@@ -4983,9 +4988,9 @@ function buildMishkan(store: Store): BuiltEra {
       from: 20,
       build: (add) => {
         const turned = (pts: Profile): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 8);
-        add(m.cedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 8, 1, true).translate(0, 2.6, 0));
-        add(m.bronze, block(1.0, 0.22, 1.0, 0, 0.11));
-        add(m.bronze, turned([[0.46, 0.22], [0.36, 0.42], [0.3, 0.54]]));
+        add(pillarCedar, new THREE.CylinderGeometry(0.25, 0.28, 4.4, 8, 1, true).translate(0, 2.6, 0));
+        add(pillarBronze, block(1.0, 0.22, 1.0, 0, 0.11));
+        add(pillarBronze, turned([[0.46, 0.22], [0.36, 0.42], [0.3, 0.54]]));
         add(pillarSilver, turned([[0.25, 4.5], [0.32, 4.57], [0.27, 4.64], [0.37, 4.94], [0.22, 5.05], [0.001, 5.1]]));
         for (const h of [1.2, 2.45, 3.7]) add(pillarSilver, new THREE.CylinderGeometry(0.3, 0.3, 0.13, 8, 1, true).translate(0, h + 0.065, 0));
       },
@@ -5006,7 +5011,7 @@ function buildMishkan(store: Store): BuiltEra {
     }
     // The twisted strands show from a few steps away. Beyond that a cord is a plain thin line.
     batch(w, m.rope, ropeGeometry(16, 4, 3), cords, 'courtyard-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
-    batch(w, m.bronze, pegGeometry(), pegs, 'courtyard-pegs');
+    batch(w, w.noPointLights(m.bronze), pegGeometry(), pegs, 'courtyard-pegs');
     // Hangings of twisted linen. They sag a little between the hooks and end above the sand.
     const hang = (axis: 'x' | 'z', a0: number, a1: number, c: number): void => {
       const sheet = new Sculpt();
@@ -5745,17 +5750,20 @@ function hillsOfEfrayim(w: Workshop): void {
   });
   oliveTrees(w, trees, greens);
   /** A room with a parapet round its roof, and the ends of its beams above the door. The door is at -X. */
+  const townJudean = w.noPointLights(m.judean);
+  const townBark = w.noPointLights(m.bark);
+  const townDark = w.noPointLights(m.dark);
   const roomOf = (add: Parameters<Assemble>[0], wide: number, high: number, deep: number, x: number, z: number, y = 0): void => {
-    add(m.judean, block(wide, high + (y ? 0 : 3), deep, x, y + (y ? high : high - 3) / 2, z));
+    add(townJudean, block(wide, high + (y ? 0 : 3), deep, x, y + (y ? high : high - 3) / 2, z));
     for (const s of signs) {
-      add(m.judean, block(wide, 0.8, 0.55, x, y + high + 0.4, z + s * (deep / 2 - 0.27)));
-      add(m.judean, block(0.55, 0.8, deep - 1.1, x + s * (wide / 2 - 0.27), y + high + 0.4, z));
+      add(townJudean, block(wide, 0.8, 0.55, x, y + high + 0.4, z + s * (deep / 2 - 0.27)));
+      add(townJudean, block(0.55, 0.8, deep - 1.1, x + s * (wide / 2 - 0.27), y + high + 0.4, z));
     }
-    for (let i = 0; i < 4; i++) add(m.bark, block(0.7, 0.28, 0.28, x - wide / 2 - 0.2, y + high - 0.5, z + ((i - 1.5) * deep) / 4.4));
+    for (let i = 0; i < 4; i++) add(townBark, block(0.7, 0.28, 0.28, x - wide / 2 - 0.2, y + high - 0.5, z + ((i - 1.5) * deep) / 4.4));
   };
   const opening = (add: Parameters<Assemble>[0], x: number, y: number, z: number, wide: number, high: number): void => {
-    add(m.dark, block(0.12, high, wide, x - 0.02, y + high / 2, z));
-    add(m.bark, block(0.3, 0.3, wide + 0.9, x - 0.05, y + high + 0.15, z));
+    add(townDark, block(0.12, high, wide, x - 0.02, y + high / 2, z));
+    add(townBark, block(0.3, 0.3, wide + 0.9, x - 0.05, y + high + 0.15, z));
   };
   const kinds: readonly Assemble[] = [
     // An upper room on one side, and steps outside that lead to the roof.
@@ -5765,19 +5773,19 @@ function hillsOfEfrayim(w: Workshop): void {
       opening(add, -5.5, 0, -2.6, 1.9, 4);
       for (const z of [1.6, 4.2]) opening(add, -5.5, 3.6, z, 0.7, 0.9);
       opening(add, 0.3, 6, 3.6, 1.6, 2.7);
-      for (let i = 0; i < 6; i++) add(m.judean, block(1.5, i + 1, 2, -4 + i * 1.5, (i + 1) / 2, -7.5));
+      for (let i = 0; i < 6; i++) add(townJudean, block(1.5, i + 1, 2, -4 + i * 1.5, (i + 1) / 2, -7.5));
     },
     // A long low house with a walled yard in front of it.
     (add) => {
       roomOf(add, 7, 5, 15, 2.5, 0);
       opening(add, -1, 0, 1.5, 1.9, 3.8);
       opening(add, -1, 3, -4.5, 0.7, 0.9);
-      for (const s of signs) add(m.judean, block(6, 5.4, 0.6, -4, -0.3, s * 7.2));
-      add(m.judean, block(0.6, 5.4, 8.4, -7, -0.3, -3.3));
-      add(m.judean, block(0.6, 5.4, 3.4, -7, -0.3, 5.8));
+      for (const s of signs) add(townJudean, block(6, 5.4, 0.6, -4, -0.3, s * 7.2));
+      add(townJudean, block(0.6, 5.4, 8.4, -7, -0.3, -3.3));
+      add(townJudean, block(0.6, 5.4, 3.4, -7, -0.3, 5.8));
       // A shelter of branches in the yard.
-      add(m.bark, block(4.4, 0.25, 5, -3.2, 3.5, -4.6));
-      for (const z of [-2.4, -6.6]) add(m.bark, block(0.25, 3.5, 0.25, -5.2, 1.75, z));
+      add(townBark, block(4.4, 0.25, 5, -3.2, 3.5, -4.6));
+      for (const z of [-2.4, -6.6]) add(townBark, block(0.25, 3.5, 0.25, -5.2, 1.75, z));
     },
     // A tall house beside a low one.
     (add) => {
@@ -5871,23 +5879,29 @@ function buildShiloh(store: Store): BuiltEra {
     const t = 1.5;
     const wallH = L.courtyardWallHeight;
     const gate: Hole[] = [{ a: -8, b: 8, y0: 0, y1: 99 }];
-    const stones = new Masonry(w, m.judeanBlock, [2.2, 1, t], 611);
-    ashlarRing(stones, k, m.judean, cx0 - t, cx1 + t, cz0 - t, cz1 + t, t, courses(0, wallH, 5), { e: gate });
-    // A coping that throws the rain off.
-    k.ring(m.ashlar, cx0 + 0.2, cx1 - 0.2, cz0 + 0.2, cz1 - 0.2, t + 0.4, wallH, wallH + 0.35, { e: gate });
-    // The gate in the east: two piers, a beam of cedar over them, and its leaves open against the piers.
     const [px0, px1] = [cx1 - 0.6, cx1 + t + 0.6];
-    for (const s of signs) {
-      const [a, b] = s < 0 ? [-8, -5] : [5, 8];
-      courses(0, 7.5, 6).forEach((row, i) => {
-        if (i % 2) stones.course('z', a, b, px0, px1, row);
-        else for (const [c0, c1] of [[a, mid(a, b)], [mid(a, b), b]] as const) stones.course('x', px0, px1, c0, c1, row);
-      });
-      k.slab(m.judean, px0 + 0.06, px1 - 0.06, 0, 7.5, a + 0.06, b - 0.06);
-      k.slab(m.ashlar, px0 - 0.25, px1 + 0.25, 7.5, 8, a - 0.25, b + 0.25);
-      k.slab(m.ashlar, px0 - 0.12, px1 + 0.12, 8, 8.3, a - 0.12, b + 0.12);
+    const prevMats = w.m;
+    w.m = { ...prevMats, judeanBlock: w.noPointLights(prevMats.judeanBlock) };
+    try {
+      const stones = new Masonry(w, w.m.judeanBlock, [2.2, 1, t], 611);
+      ashlarRing(stones, k, m.judean, cx0 - t, cx1 + t, cz0 - t, cz1 + t, t, courses(0, wallH, 5), { e: gate });
+      // A coping that throws the rain off.
+      k.ring(m.ashlar, cx0 + 0.2, cx1 - 0.2, cz0 + 0.2, cz1 - 0.2, t + 0.4, wallH, wallH + 0.35, { e: gate });
+      // The gate in the east: two piers, a beam of cedar over them, and its leaves open against the piers.
+      for (const s of signs) {
+        const [a, b] = s < 0 ? [-8, -5] : [5, 8];
+        courses(0, 7.5, 6).forEach((row, i) => {
+          if (i % 2) stones.course('z', a, b, px0, px1, row);
+          else for (const [c0, c1] of [[a, mid(a, b)], [mid(a, b), b]] as const) stones.course('x', px0, px1, c0, c1, row);
+        });
+        k.slab(m.judean, px0 + 0.06, px1 - 0.06, 0, 7.5, a + 0.06, b - 0.06);
+        k.slab(m.ashlar, px0 - 0.25, px1 + 0.25, 7.5, 8, a - 0.25, b + 0.25);
+        k.slab(m.ashlar, px0 - 0.12, px1 + 0.12, 8, 8.3, a - 0.12, b + 0.12);
+      }
+      stones.finish('shiloh-court-stones', 0.07);
+    } finally {
+      w.m = prevMats;
     }
-    stones.finish('shiloh-court-stones', 0.07);
     k.slab(m.cedar, px0 + 0.5, px1 - 0.5, 6.5, 7.4, -5, 5);
     // Its leaves are swung right back against the piers, clear of the way in.
     for (const s of signs) {
@@ -5934,7 +5948,7 @@ function buildShiloh(store: Store): BuiltEra {
       const clasp = new THREE.TorusGeometry(0.11, 0.04, 5, 10).rotateY(Math.PI / 2).scale(1, 0.5, 1);
       const across = overWall(yerios).filter((p) => p.z < yerios.out - 0.3);
       const heightAt = (z: number): number => across.reduce((best, p) => (Math.abs(p.z - Math.abs(z)) < Math.abs(best.z - Math.abs(z)) ? p : best)).y;
-      batch(w, m.gold, clasp, range(50).map((i) => mx([seam, heightAt(-7.1 + (i * 14.2) / 49) + 0.03, -7.1 + (i * 14.2) / 49])), 'shiloh-clasps', { shadow: null });
+      batch(w, w.noPointLights(m.gold), clasp, range(50).map((i) => mx([seam, heightAt(-7.1 + (i * 14.2) / 49) + 0.03, -7.1 + (i * 14.2) / 49])), 'shiloh-clasps', { shadow: null });
 
       // The curtains of goat hair cover all of it in the rain. Here they are drawn back to the west, so that the weave shows,
       // and they hang one amah lower than the Yeri'os, as the Torah says of them. Shemos 26:13.
@@ -5965,7 +5979,7 @@ function buildShiloh(store: Store): BuiltEra {
       const strings = cords.build();
       rk.add(m.rope, strings, false);
       batch(w, m.rope, ropeGeometry(8, 4, 3), ties, 'shiloh-cords', { far: [{ shape: plainRope(), from: 7 }], shadow: null });
-      batch(w, m.bronze, new THREE.TorusGeometry(0.16, 0.04, 6, 14), rings, 'shiloh-rings');
+      batch(w, w.noPointLights(m.bronze), new THREE.TorusGeometry(0.16, 0.04, 6, 14), rings, 'shiloh-rings');
     });
   });
 
@@ -6191,7 +6205,7 @@ function yamShelShlomo(w: Workshop, cx: number, y0: number, cz: number): void {
   // Three stand side by side in each quarter, spaced outward so corner oxen and horns clear neighboring flanks.
   const oxen = range(4).flatMap((q) => [-1, 0, 1].map((i) => mx([cx, y0 + 0.4, cz], [0, (-q * Math.PI) / 2, 0]).multiply(mx([4.38 - Math.abs(i) * 0.08, 0, i * 1.56]))));
   const ox = oxGeometry();
-  batch(w, m.bronze, ox, oxen, 'yam-oxen', { cells: [0.035, 0.09, 0.2], shadow: simplifyGeometry(ox, 0.36) });
+  batch(w, w.noPointLights(m.bronze), ox, oxen, 'yam-oxen', { cells: [0.035, 0.09, 0.2], shadow: simplifyGeometry(ox, 0.36) });
   // Eruvin 14b. Match the inspector's square lower three amos and round upper two,
   // including the return under the shoulder and a handbreadth of bronze on the inside.
   const bottom = y0 + 0.4 + 3.05;
@@ -6314,10 +6328,12 @@ function mechonos(w: Workshop, places: readonly { at: V3; yaw: number }[]): void
   const reliefs = [simplifyGeometry(relief, 0.16), simplifyGeometry(relief, 0.085), relief] as const;
   const turned = (pts: Profile, seg: number): THREE.BufferGeometry => new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg);
   /** `fine` is 2 beside it, 1 from some steps away, and 0 from afar. */
+  const mechBronze = w.noPointLights(m.bronze);
+  const mechRelief = w.noPointLights(m.bronzeRelief);
   const stand = (fine: 0 | 1 | 2): Version['parts'] => shapesOf((add) => {
     const of = <T>(list: readonly [T, T, T]): T => list[fine];
-    const bronze = (g: THREE.BufferGeometry): void => add(m.bronze, g);
-    const cast = (g: THREE.BufferGeometry): void => add(m.bronzeRelief, g);
+    const bronze = (g: THREE.BufferGeometry): void => add(mechBronze, g);
+    const cast = (g: THREE.BufferGeometry): void => add(mechRelief, g);
     for (const sx of signs) {
       for (const sz of signs) {
         // Corner post with a moulded foot and a shoulder that carries the basin.
@@ -6402,17 +6418,21 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
   };
   /** The middle of a cord round the bowl, `h` above the foot of the capital. */
   const cordRadius = (h: number): number => radius(H + h) + 0.06;
+  const ybBronze = w.noPointLights(m.bronze);
+  const ybRelief = w.noPointLights(m.bronzeRelief);
+  const ybDark = w.noPointLights(m.darkBronze);
+  const ybBright = w.noPointLights(m.brightBronze);
   /** `fine` is 2 beside it, 1 from some steps away, and 0 from afar. */
   const pillar = (fine: 0 | 1 | 2): Version['parts'] => shapesOf((add) => {
     const of = <T>(list: readonly [T, T, T]): T => list[fine];
     const turned = (mat: THREE.Material, pts: Profile): void => add(mat, new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), of([12, 24, 40])));
     // One picture goes round the shaft, so its bands are 1.7 amos high and 3 amos apart.
-    add(m.bronzeRelief, reliefLathe([[R, 0], [R * 1.012, 6], [R, 11], [R * 0.95, 15], [R * 0.9, H - 0.68]], of([12, 24, 40]), 1, 0));
+    add(ybRelief, reliefLathe([[R, 0], [R * 1.012, 6], [R, 11], [R * 0.95, 15], [R * 0.9, H - 0.68]], of([12, 24, 40]), 1, 0));
     // Low cast-bronze base torus collar & plinth foot seating the shaft cleanly onto the pavement (total height stays 18 + 5 amos).
-    add(m.darkBronze, new THREE.CylinderGeometry(R + 0.24, R + 0.30, 0.16, of([12, 24, 40])).translate(0, 0.08, 0));
-    add(m.brightBronze, new THREE.TorusGeometry(R + 0.10, 0.12, of([4, 6, 8]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, 0.22, 0));
-    turned(m.bronze, fine ? [[R * 0.9, H - 0.7], [1.9, H - 0.6], [1.98, H - 0.46], [1.9, H - 0.32], [1.78, H - 0.28], [1.78, H - 0.18], [1.88, H - 0.1], [1.72, H]] : [[R * 0.9, H - 0.7], [1.95, H - 0.4], [1.72, H]]);
-    turned(m.darkBronze, fine === 2 ? bowl : bowl.filter((_, i) => i % 2 === 0 || i === bowl.length - 1));
+    add(ybDark, new THREE.CylinderGeometry(R + 0.24, R + 0.30, 0.16, of([12, 24, 40])).translate(0, 0.08, 0));
+    add(ybBright, new THREE.TorusGeometry(R + 0.10, 0.12, of([4, 6, 8]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, 0.22, 0));
+    turned(ybBronze, fine ? [[R * 0.9, H - 0.7], [1.9, H - 0.6], [1.98, H - 0.46], [1.9, H - 0.32], [1.78, H - 0.28], [1.78, H - 0.18], [1.88, H - 0.1], [1.72, H]] : [[R * 0.9, H - 0.7], [1.95, H - 0.4], [1.72, H]]);
+    turned(ybDark, fine === 2 ? bowl : bowl.filter((_, i) => i % 2 === 0 || i === bowl.length - 1));
     // Net (Sevachah): chains crossed over the bowl, between two cords.
     const [lo, hi] = [H + 0.3, H + 2.5];
     const net = new Sculpt();
@@ -6424,9 +6444,9 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
         return v3(Math.cos(a) * (radius(h) + 0.05), h, Math.sin(a) * (radius(h) + 0.05));
       }), () => 0.07, of([3, 3, 4]));
     }
-    add(m.brightBronze, net.build());
+    add(ybBright, net.build());
     // Cords close the net above and below, and two more carry the fruit.
-    for (const h of [lo, hi, ...FRUIT_CORDS.map((y) => H + y)]) add(m.brightBronze, new THREE.TorusGeometry(cordRadius(h - H), 0.085, of([3, 4, 6]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, h, 0));
+    for (const h of [lo, hi, ...FRUIT_CORDS.map((y) => H + y)]) add(ybBright, new THREE.TorusGeometry(cordRadius(h - H), 0.085, of([3, 4, 6]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, h, 0));
     // Seven festoons of chain to each capital. I Melachim 7:17.
     if (fine) {
       const chains = new Sculpt();
@@ -6437,7 +6457,7 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
           return v3(Math.cos(a) * 2.04, H - 0.36 - 0.95 * Math.sin((q / links) * Math.PI), Math.sin(a) * 2.04);
         }), (t, a) => 0.085 * (1 + 0.3 * Math.sin(t * 60 + a * 2)), of([3, 3, 5]));
       }
-      add(m.brightBronze, chains.build());
+      add(ybBright, chains.build());
     }
     // Lilies (Maaseh Shoshan): ten petals that open wide and bend over at their tips, and eight that still stand up between them. Each is hollow, with a rib.
     const lily = new Sculpt();
@@ -6458,7 +6478,7 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
         o.z = e * reach + c * u * half;
       }, { outward: v3(side ? -c : c, 0, side ? -e : e) });
     }
-    add(m.brightBronze, lily.build());
+    add(ybBright, lily.build());
   });
   flock(w, 'yachin-boaz', at, [{ from: 0, parts: pillar(2) }, { from: 15, parts: pillar(1) }, { from: 75, parts: pillar(0) }]);
   // "Two hundred pomegranates in rows round about" each capital, a hundred on each of two cords. Each second one hangs lower, so that all
@@ -6489,7 +6509,7 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
     });
   }));
   // The bowl throws the shadow. That of the fruit would not be seen.
-  batch(w, m.brightBronze, fruit, hung, 'yachin-boaz-pomegranates', { shadow: null, far: [{ shape: farFruit, from: 24 }] });
+  batch(w, ybBright, fruit, hung, 'yachin-boaz-pomegranates', { shadow: null, far: [{ shape: farFruit, from: 24 }] });
 }
 
 /**
@@ -6633,12 +6653,13 @@ function buildRishon(store: Store): BuiltEra {
       f.box(m.limestone, -2.3, 2.3, 0, 1.2, 0, 0.65);
     }
     const gates = [[ic.x1 - 0.5, WEST, 6.7, 8, 1.35], [ic.x1 + 3.5, EAST, 6.7, 8, 1.35], [oc.x1 - 0.5, WEST, 9.7, 10, 1.35], [oc.x1 + 4.5, EAST, 9.7, 10, 1.35], [-58, EAST, 13, 26.6, 2.3]] as const;
-    repeated(w, 'volute capitals', gates.flatMap(([x, yaw, z, y, size]) => signs.map((s) => mx([x, y, s * z], [0, yaw, 0], [size, size, size]))), voluteCapital(m.limestone), {
+    const capStone = w.noPointLights(m.limestone);
+    repeated(w, 'volute capitals', gates.flatMap(([x, yaw, z, y, size]) => signs.map((s) => mx([x, y, s * z], [0, yaw, 0], [size, size, size]))), voluteCapital(capStone), {
       from: 70,
       build: (add) => {
-        for (const s of signs) add(m.limestone, new THREE.CylinderGeometry(0.46, 0.46, 0.28, 8).rotateX(Math.PI / 2).translate(s * 0.6, 0.5, 0.14));
-        add(m.limestone, boss(2.3, 0.18, 0.42, [0, 1, 2, 3, 4]).translate(0, 0.97, 0));
-        add(m.limestone, boss(0.9, 0.6, 0.24, [0, 1, 4]));
+        for (const s of signs) add(capStone, new THREE.CylinderGeometry(0.46, 0.46, 0.28, 8).rotateX(Math.PI / 2).translate(s * 0.6, 0.5, 0.14));
+        add(capStone, boss(2.3, 0.18, 0.42, [0, 1, 2, 3, 4]).translate(0, 0.97, 0));
+        add(capStone, boss(0.9, 0.6, 0.24, [0, 1, 4]));
       },
     });
   });
@@ -6711,11 +6732,13 @@ function buildRishon(store: Store): BuiltEra {
       for (let z = -15; z <= 15; z += 2) ends.push(mx([west - 0.02, y1 - 0.5, z], [0, Math.PI / 2, 0]));
       for (const z of [-10, 0, 10]) slits.push(mx([west, y0 + 2.5, z], [0, Math.PI / 2, 0]));
     }
-    batch(w, m.cedar, block(0.5, 0.36, 0.5), ends, 'yatzia-beam-ends');
+    const slitDark = w.noPointLights(m.dark);
+    const slitStone = w.noPointLights(m.limestone);
+    batch(w, w.noPointLights(m.cedar), block(0.5, 0.36, 0.5), ends, 'yatzia-beam-ends');
     repeated(w, 'yatzia-window', slits, (add) => {
-      add(m.dark, block(0.5, 1.7, 0.06));
-      for (const d of signs) add(m.limestone, block(0.2, 2.1, 0.24, d * 0.35));
-      for (const d of signs) add(m.limestone, block(0.9, 0.2, 0.3, 0, d * 0.95));
+      add(slitDark, block(0.5, 1.7, 0.06));
+      for (const d of signs) add(slitStone, block(0.2, 2.1, 0.24, d * 0.35));
+      for (const d of signs) add(slitStone, block(0.9, 0.2, 0.3, 0, d * 0.95));
     }, undefined, { shadow: null });
     // The entrance to the side chambers, in the south wall. I Melachim 6:8.
     k.slab(m.cedar, -90.4, -87.6, 0.1, 3.9, 21, 21.12);
@@ -7356,12 +7379,14 @@ function buildEzra(store: Store): BuiltEra {
       // A long bench against the wall.
       k.slab(m.ashlar, px0, px1, lv.nashim, lv.nashim + 0.95, s < 0 ? -HALF : HALF - 1.1, s < 0 ? -HALF + 1.1 : HALF);
     }
+    const postAshlar = w.noPointLights(m.ashlar);
+    const postCedar = w.noPointLights(m.cedar);
     repeated(w, 'nashim-posts', posts, (add) => {
-      add(m.ashlar, block(1.3, 0.5, 1.3, 0, 0.25, 0));
-      add(m.cedar, new THREE.CylinderGeometry(0.4, 0.46, high - 1.1, 12).translate(0, mid(0.5, high - 0.6), 0));
-      add(m.cedar, block(2, 0.5, 0.75, 0, high - 0.35, 0));
+      add(postAshlar, block(1.3, 0.5, 1.3, 0, 0.25, 0));
+      add(postCedar, new THREE.CylinderGeometry(0.4, 0.46, high - 1.1, 12).translate(0, mid(0.5, high - 0.6), 0));
+      add(postCedar, block(2, 0.5, 0.75, 0, high - 0.35, 0));
     });
-    batch(w, m.cedar, applyBoxUV(block(0.3, 0.36, deep + 0.6), [1.2, 1.2]), rafters, 'nashim-rafters');
+    batch(w, postCedar, applyBoxUV(block(0.3, 0.36, deep + 0.6), [1.2, 1.2]), rafters, 'nashim-rafters');
   });
   for (const s of signs) w.person(`usher-${s}`, [nz.x1 - 3.4, lv.nashim + 0.04, s * 7.4], WEST);
 
@@ -7422,8 +7447,20 @@ function buildEzra(store: Store): BuiltEra {
   // --- The altar, for which the returnees added four amos in the south and the west -------------
   const [ax, ay] = L.altar;
   const top = L.altarTopY;
+  const stripPointLights = (root: THREE.Object3D): void => {
+    const cache = new Map<THREE.Material, THREE.Material>();
+    const convert = (mat: THREE.Material): THREE.Material => {
+      let next = cache.get(mat);
+      if (!next) { next = w.noPointLights(mat); cache.set(mat, next); }
+      return next;
+    };
+    root.traverse((o) => {
+      if (!isMesh(o)) return;
+      o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material);
+    });
+  };
   w.about('ezra_altar_expansion', () => {
-    w.exhibit(store.parts('Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kevesh offering tables'), [0, 4, 0], { at: [ax, ay, 0] }, 1, 'ezra_altar_expansion');
+    stripPointLights(w.exhibit(store.parts('Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Kevesh offering tables'), [0, 4, 0], { at: [ax, ay, 0] }, 1, 'ezra_altar_expansion'));
     // The joint between the old altar and the addition, as it shows on the top (exact 5-tefach outer edge).
     const tHalf = MIZBEACH_HAOLAH.top.x[1];
     k.slab(m.limestone, ax - 10.07, ax - 9.93, top, top + 0.02, -(tHalf - 0.1), 10.07, false);
@@ -7470,7 +7507,7 @@ function buildEzra(store: Store): BuiltEra {
   w.about('kiyor', () => kiyor(w, [kx, court, kz], 1.3));
   w.person('wash-east', [kx + 3.05, court, kz], WEST);
   w.person('wash-south', [kx - 3.05, court, kz], EAST);
-  w.exhibit(store.parts('Taba’os', 'Nanasim and Ankalios', 'Rinsing tables'), [0, 4, 0], { at: [ax, court, 0] });
+  stripPointLights(w.exhibit(store.parts('Taba’os', 'Nanasim and Ankalios', 'Rinsing tables'), [0, 4, 0], { at: [ax, court, 0] }));
   for (const s of signs) {
     w.person(`service-${s}`, [ax + s * 8.4, court, -31.4], SOUTH);
     w.person(`silver-${s}`, [6, court, s * 5], WEST);
@@ -7537,11 +7574,12 @@ function buildEzra(store: Store): BuiltEra {
         if (y > door.top || Math.abs(z) > door.half + 2) ends.push(mx([H.x1 + 0.3, y, z]));
       }
     }
-    batch(w, m.cedar, applyBoxUV(block(0.85, 0.85, 0.85), [2, 2]), ends, 'ezra-beam-ends');
+    const ezraTimber = w.noPointLights(m.cedar);
+    batch(w, ezraTimber, applyBoxUV(block(0.85, 0.85, 0.85), [2, 2]), ends, 'ezra-beam-ends');
     // Cedar and dressed stone that wait for the builders, south of the House.
     const logs: THREE.Matrix4[] = [];
     for (let row = 0; row < 3; row++) for (let i = 0; i < 5 - row; i++) logs.push(mx([-66 + row * 0.4, court + 0.55 + row * 0.92, 52 + (i + row / 2) * 1.12], [0, 0, Math.PI / 2], [1, 1, 1]));
-    batch(w, m.cedar, applyBoxUV(new THREE.CylinderGeometry(0.5, 0.55, 14, 12), [2, 2]), logs, 'ezra-cedar-logs');
+    batch(w, ezraTimber, applyBoxUV(new THREE.CylinderGeometry(0.5, 0.55, 14, 12), [2, 2]), logs, 'ezra-cedar-logs');
     for (const [x, y, z] of [[-84, 0, 52], [-84, 0, 55], [-84, 2.1, 53.4], [-90, 0, 53]] as const) k.slab(m.ashlar, x - 2.3, x + 2.3, court + y, court + y + 2.1, z - 1.2, z + 1.2);
   });
   w.about('ezra_sixty_sanctuary', () => {
@@ -8366,7 +8404,8 @@ function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { ma
     { from: 62, parts: [] }, // less than half a pixel wide
   ], { cluster: 12, shadow: null }); // less than a texel of the shadow map
   const tall = H + 0.12;
-  batch(w, mat, dressed(w, mergeGeometries([
+  const postMat = w.noPointLights(mat);
+  batch(w, postMat, dressed(w, mergeGeometries([
     block(post, tall, post, 0, tall / 2), block(post * 1.35, 0.14, post * 1.35, 0, tall + 0.07), block(post * 1.3, 0.2, post * 1.3, 0, 0.1),
     new THREE.ConeGeometry(post * 0.82, 0.2, 4).rotateY(Math.PI / 4).translate(0, tall + 0.24, 0),
   ], false)!, mat), posts, 'soreg-posts', { far: [{ shape: dressed(w, boss(post, tall + 0.2, post, [0, 1, 4, 5]).translate(0, 0, -post / 2), mat), from: 30 }] });
