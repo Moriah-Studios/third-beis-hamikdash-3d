@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.8',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Stories: Sha’ar Nikanor’s Threshold, the Kohen Gadol’s Eight Vestments, Half-Shekel Vault & the King’s Sefer Torah',
+      he: 'ארבעה סיפורים חדשים בתלת־ממד: סף שער ניקנור, שמונה בגדי הזהב, מחצית השקל ותרומת הלשכה, וספר התורה של המלך',
+    },
+    en: [
+      'Sha’ar Nikanor & the Threshold of Purification: follow a healed citizen emerging from Lishkas HaMetzora’im, ascending the fifteen semicircular steps to the bronze gate threshold for the blood and oil rite, and reuniting joyfully with family.',
+      'The Tzitz & Choshen — Eight Golden Vestments: inspect the twelve tribal stones of the Choshen, the Ephod’s Shoham shoulder stones, the hammered gold Tzitz across the forehead, and the chiming bells of the Me’il on the Ulam steps.',
+      'Sefiras HaShekel & Terumas HaLishkah: visit the thirteen bronze Shofar chests in Ezras Nashim, the transparent pocketless entry into the treasury, the three silver-filled Alef–Beis–Gimmel baskets, and the equal communal Tamid.',
+      'Parashas HaMelech & the King’s Sefer Torah: watch a First Temple king copying his personal scroll from the Azarah master Sefer Torah, fastening his compact scroll to his arm, reading humbly beside Yachin and Boaz, and standing by the royal pillar.',
+    ],
+    he: [
+      'שער ניקנור וספו של המיטהר: לוו את המיטהר היוצא מלשכת המצורעים, עולה בחמש־עשרה המעלות אל סף השער למתן הדם והשמן, ושב בשמחה אל חיק משפחתו.',
+      'הציץ והחושן — שמונה בגדי הזהב: התבוננו בשתים־עשרה אבני השבטים בחושן, באבני השוהם באפוד, בציץ הזהב על המצח, ובפעמוני המעיל על מעלות האולם.',
+      'מחצית השקל ותרומת הלשכה: בקרו בשלושה־עשר שופרות הנחושת בעזרת נשים, בכניסה הנקייה מכל חשד ללשכת השקלים, בשלוש קופות א׳–ב׳–ג׳ המלאות כסף, ובתמיד הציבור השווה לכל ישראל.',
+      'פרשת המלך וספר התורה של המלך: צפו במלך בית ראשון הכותב ספר תורה מספר העזרה, קושר ספר תורה קטן על זרועו, קורא בענווה מול יכין ובועז, ועומד על העמוד לפני העם.',
+    ],
+  },
+  {
     version: '1.10.7',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

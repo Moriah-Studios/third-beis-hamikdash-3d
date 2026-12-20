@@ -3154,6 +3154,200 @@ function buildFestivalBasket(s: Stage) {
   return p.finish(s, 'Basket of loaves, date-cakes and raisin-cakes');
 }
 
+// ── Parashas HaMelech: the king's own Sefer Torah (Devarim 17:18–20; Sanhedrin 21b; Melachim II 11:14, 23:3) ──
+const melech = label('The King of Israel', 'מלך ישראל');
+const soferLabel = label('Sofer', 'סופר');
+const seniorKohen = label('Senior Kohen', 'כהן בכיר');
+
+/** Cedar standing desk: an angled stand for the Azarah's master scroll and a fresh scroll being copied beside it. */
+function melechDesk(s: Stage) {
+  const { wood, gold, bronze } = s.m;
+  const p = new Parts();
+  p.box(wood, [2.8, 0.07, 0.9], [0, 0.965, 0]);
+  for (const x of sides) for (const z of sides) p.box(wood, [0.1, 0.93, 0.1], [x * 1.3, 0.465, z * 0.38]);
+  for (const z of sides) p.box(wood, [2.6, 0.12, 0.05], [0, 0.88, z * 0.4]);
+  for (const x of sides) p.box(wood, [0.05, 0.12, 0.76], [x * 1.3, 0.88, 0]);
+  p.box(gold, [2.7, 0.012, 0.012], [0, 1.003, 0.43]);
+  // Angled stand: the board is raised on its north (far) edge, so it reads from the south.
+  p.add(wood, new THREE.BoxGeometry(0.76, 0.025, 0.74).rotateX(0.3), -0.9, 1.14, -0.05);
+  p.box(wood, [0.7, 0.25, 0.04], [-0.9, 1.125, -0.4]);
+  p.box(wood, [0.76, 0.05, 0.03], [-0.9, 1.045, 0.31]);
+  p.turn(bronze, [[0, 0], [0.04, 0], [0.045, 0.03], [0.03, 0.06], [0.04, 0.075], [0, 0.075]], 1.22, 1, -0.25);
+  const desk = p.finish(s, 'Carved cedar scribe desk');
+  const holder = new THREE.Group();
+  holder.position.set(-0.9, 1.16, -0.05);
+  holder.rotation.x = 0.3;
+  const master = buildScroll(s, true);
+  master.rotation.x = -east;
+  master.position.set(-0.16, 0.017, 0.2);
+  holder.add(master);
+  desk.add(holder);
+  const fresh = buildScroll(s);
+  fresh.rotation.x = -east;
+  fresh.position.set(0.7 - 0.16, 1.01, 0.2);
+  desk.add(fresh);
+  // Two lines of fresh ink spread across the new scroll as the scribes copy.
+  const ink = s.surface(0x1d1a17), line = s.own(new THREE.BoxGeometry(0.2, 0.002, 0.011).translate(0.1, 0, 0));
+  const lines = [0.16, 0.04].map((z, i) => {
+    const mark = new THREE.Mesh(line, ink);
+    mark.position.set(0.7 - 0.1, 1.054, z);
+    desk.add(mark);
+    return { mark, i };
+  });
+  s.frames.push((_, time) => {
+    for (const { mark, i } of lines) mark.scale.x = Math.max(0.001, smoothstep(time, 0.5 + i * 3.5, 4 + i * 3.5));
+  });
+  return desk;
+}
+
+/** Compact gold-encased miniature Sefer Torah: case, two rollers, finials and woven cord. */
+function miniTorahCase(s: Stage) {
+  const { gold, wood } = s.m;
+  const p = new Parts();
+  p.add(gold, new THREE.CylinderGeometry(0.052, 0.052, 0.2, 16));
+  p.add(wood, new THREE.CylinderGeometry(0.012, 0.012, 0.28, 8));
+  for (const y of [-0.105, 0.105]) p.add(gold, new THREE.CylinderGeometry(0.062, 0.062, 0.018, 16), 0, y);
+  for (const y of [-0.14, 0.14]) p.add(gold, new THREE.SphereGeometry(0.02, 8, 6), 0, y);
+  [0x2f6fb0, 0xf1e6c9, 0xa61f1b].forEach((color, i) => {
+    p.add(s.surface(color), new THREE.TorusGeometry(0.055 + 0.003 * i, 0.006, 6, 20).rotateX(PI / 2), 0, -0.06 + i * 0.06);
+  });
+  return p.finish(s, 'Miniature gold-cased Sefer Torah');
+}
+
+/** The king reads from an open scroll: head bowed in humility, arms raised to the page. */
+function kingReads(s: Stage, king: DetailedHumanRig, nod = 0.045) {
+  const scroll = buildScroll(s, true);
+  scroll.position.x = -0.02;
+  scroll.rotation.x = 0.62;
+  scroll.rotation.y = PI;
+  s.hold(king, scroll);
+  s.frames.push(t => {
+    king.leftArm.rotation.x = king.rightArm.rotation.x = -0.45;
+    king.leftForearm.rotation.x = king.rightForearm.rotation.x = -1.32;
+    king.head.rotation.x = 0.3 + nod * sin(t * 1.3);
+  });
+}
+
+function glanceDown(s: Stage, rig: DetailedHumanRig, phase: number, base = 0.12) {
+  s.frames.push(t => { rig.head.rotation.x = base + 0.05 * sin(t * 1.1 + phase); });
+}
+
+function melechPillar(s: Stage) {
+  const { bronze } = s.m;
+  const stone = s.surface(0xe4d6b4), groove = s.surface(0xb8a584), p = new Parts();
+  p.box(s.m.wood, [4.0, 0.2, 3.0], [0, 0.1, 0]);
+  p.box(stone, [3.0, 0.2, 2.2], [0, 0.3, 0]);
+  const x = 1.0, y = 0.4, z = -0.3;
+  p.turn(stone, [[0, 0], [0.36, 0], [0.36, 0.1], [0.3, 0.15], [0.26, 0.22], [0.25, 2.3], [0.26, 2.36], [0, 2.36]], x, y, z);
+  for (let i = 0; i < 12; i++) {
+    const a = i * PI / 6;
+    p.box(groove, [0.02, 1.95, 0.05], [x + 0.25 * cos(a), y + 1.28, z + 0.25 * sin(a)], -a);
+  }
+  p.turn(bronze, [[0, 2.36], [0.3, 2.36], [0.31, 2.42], [0.4, 2.62], [0.42, 2.78], [0.3, 2.84], [0, 2.84]], x, y, z);
+  p.turn(bronze, [[0.27, 2.3], [0.3, 2.3], [0.3, 2.36], [0.27, 2.36]], x, y, z);
+  return p.finish(s, 'Royal standing pillar on a two-step dais');
+}
+
+function parashasHamelech(s: Stage, id: string) {
+  const sage = (x: number, z: number, lx: number, lz: number, phase: number) => {
+    const rig = civilian(s, 'civilian_rishon', [x, court, z], lx, lz);
+    if (phase % 2 === 0) s.elder(rig, 'pilgrim_biblical');
+    glanceDown(s, rig, phase);
+    return rig;
+  };
+  if (id === 'melech_copying_scroll') {
+    s.put(melechDesk(s), 8, court, 18);
+    // Desk-local +x/+z map to world +x/+z (yaw 0): the south side reads upright.
+    const king = s.actor('king_shlomo', 6.1, court, 19.3, 6.1, 17, 'idle', melech);
+    s.frames.push(t => {
+      king.leftArm.rotation.x = king.rightArm.rotation.x = -0.35;
+      king.leftForearm.rotation.x = king.rightForearm.rotation.x = -0.85;
+      king.head.rotation.x = 0.34 + 0.03 * sin(t * 0.9);
+    });
+    [9.0, 9.9].forEach((x, i) => {
+      const scribe = civilian(s, 'civilian_rishon', [x, court, 19.3], x, 17, 'idle', soferLabel);
+      const quill = new Parts();
+      quill.add(s.m.wood, new THREE.CylinderGeometry(0.006, 0.003, 0.22, 6).rotateX(-0.5));
+      quill.add(s.surface(0xf1ead7), new THREE.BoxGeometry(0.02, 0.1, 0.004), 0, 0.12, -0.06);
+      s.hold(scribe, quill.finish(s, 'Reed quill'));
+      s.frames.push(t => {
+        scribe.rightArm.rotation.x = -0.5;
+        scribe.rightForearm.rotation.x = -0.95 + 0.07 * sin(5 * t + i * 2.1);
+        scribe.leftArm.rotation.x = -0.4;
+        scribe.leftForearm.rotation.x = -0.9;
+        scribe.head.rotation.x = 0.42;
+      });
+    });
+    for (const x of [5.5, 6.8]) {
+      const guard = s.actor('kohen_white', x, court, 16.7, 6.1, 18);
+      glanceDown(s, guard, x, 0.1);
+    }
+    sunbeams(s, [8, court, 18], 9);
+    return;
+  }
+  if (id === 'melech_arm_torah') {
+    const king = s.actor('king_shlomo', 8, court, 18, 40, 18, 'idle', melech);
+    const priest = s.actor('kohen_white', 8, court, 16.8, 8, 18, 'idle', seniorKohen);
+    const out = Math.sign(king.leftArm.position.x) || 1;
+    const mini = miniTorahCase(s);
+    const armCase = mini.clone();
+    armCase.position.set(out * 0.075, -0.15, 0);
+    const radiance = s.glow(0xffd36b, 0.3);
+    armCase.add(new THREE.Mesh(s.own(new THREE.SphereGeometry(0.17, 12, 8)), radiance));
+    const cord = s.surface(0xa61f1b), bandGeo = s.own(new THREE.TorusGeometry(0.058, 0.007, 6, 20).rotateX(PI / 2));
+    const bands = [-0.09, -0.21].map(y => {
+      const band = new THREE.Mesh(bandGeo, cord);
+      band.position.y = y;
+      return band;
+    });
+    king.leftArm.add(armCase, ...bands);
+    const handCase = mini.clone();
+    handCase.rotation.z = 1.2;
+    s.hold(priest, handCase);
+    s.frames.push((t, time) => {
+      const fastened = time >= 3.4;
+      handCase.visible = !fastened;
+      armCase.visible = bands[0].visible = bands[1].visible = fastened;
+      radiance.opacity = 0.32 * smoothstep(time, 3.4, 4.6) * (0.75 + 0.25 * sin(4 * t));
+      const raise = smoothstep(time, 0.5, 2) * (1 - smoothstep(time, 5, 7));
+      king.leftArm.rotation.x = -0.05 - 0.5 * raise;
+      king.leftForearm.rotation.x = -0.9 * raise;
+      king.rightArm.rotation.x = -0.05;
+      king.head.rotation.x = -0.05;
+      const reach = 1 - smoothstep(time, 5, 6.5);
+      priest.leftArm.rotation.x = priest.rightArm.rotation.x = -0.2 - 0.55 * reach;
+      priest.leftForearm.rotation.x = priest.rightForearm.rotation.x = -0.4 - 0.7 * reach + 0.06 * sin(6 * t) * smoothstep(time, 2.5, 3.5) * reach;
+      priest.head.rotation.x = 0.28;
+    });
+    [[11, 15.8], [11.8, 17.3], [11.8, 19], [11, 20.5]].forEach(([x, z], i) => {
+      if (i % 2) glanceDown(s, s.actor('kohen_white', x, court, z, 8, 18), i, 0.1);
+      else sage(x, z, 8, 18, i);
+    });
+    sunbeams(s, [8, court, 18], 9);
+    return;
+  }
+  if (id === 'melech_humble_reading') {
+    const king = s.actor('king_shlomo', -24, court, 18, -60, 18, 'idle', melech);
+    kingReads(s, king);
+    for (const x of [-26.4, -21.6]) {
+      const guard = civilian(s, 'civilian_rishon', [x, court, 24], -60, 24, 'hold_spear');
+      s.elder(guard, 'pilgrim_biblical');
+    }
+    sunbeams(s, [-24, court, 18], 10);
+    return;
+  }
+  // melech_royal_pillar
+  s.put(melechPillar(s), 14, court, 14);
+  const [kx0, kz0] = [14 - 0.4 / AMAH, 14 + 0.2 / AMAH];
+  const king = s.actor('king_shlomo', kx0, court + 0.4 / AMAH, kz0, kx0, 40, 'idle', melech);
+  kingReads(s, king, 0.02);
+  for (let i = 0; i < 8; i++) {
+    const a = PI * (0.2 + 0.6 * i / 7);
+    sage(kx0 + 5.5 * cos(a), kz0 + 5.5 * sin(a), kx0, kz0, i);
+  }
+  sunbeams(s, [14, court, 14], 10);
+}
+
 const scenes = new Map<string, (s: Stage, id: string) => void>();
 for (const id of ['eldad_seventy_gather', 'eldad_cloud_prophecy', 'eldad_camp_report', 'eldad_moshe_humility']) scenes.set(id, eldadScenes);
 for (const id of ['miriam_sudden_call', 'miriam_pillar_cloud', 'miriam_keil_na', 'miriam_seven_days']) scenes.set(id, miriamScenes);
@@ -3184,6 +3378,7 @@ for (const id of ['aravnah_floor', 'aravnah_purchase', 'aravnah_fire', 'aravnah_
 for (const id of ['yoshiyahu_decree', 'yoshiyahu_lift', 'yoshiyahu_descent', 'yoshiyahu_stone']) scenes.set(id, yoshiyahu);
 for (const id of ['ezra_altar', 'ezra_trumpets', 'ezra_tears_joy', 'ezra_chaggai']) scenes.set(id, ezraFoundation);
 for (const id of ['david_levite_shoulders', 'david_six_paces', 'david_linen_dance', 'david_tent_zion']) scenes.set(id, davidAronJerusalem);
+for (const id of ['melech_copying_scroll', 'melech_arm_torah', 'melech_humble_reading', 'melech_royal_pillar']) scenes.set(id, parashasHamelech);
 
 export const EARLY_EXTRA_SCENE_IDS: ReadonlySet<string> = new Set(scenes.keys());
 

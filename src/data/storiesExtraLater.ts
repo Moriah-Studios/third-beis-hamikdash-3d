@@ -1102,6 +1102,256 @@ export const LATER_EXTRA_STORIES = {
     ],
   },
 
+  nikanor_metzora_threshold: {
+    id: 'nikanor_metzora_threshold',
+    title: { en: 'Sha’ar Nikanor & the Threshold of Purification', he: 'שער ניקנור וספּוֹ של המצורע והמיטהר' },
+    sourceBadge: { en: 'Mishnah Negaim 14:8–10 · Sotah 7a · Middos 2:5 · Rambam, Mechusrei Kapparah 1:2–4', he: 'משנה נגעים י״ד, ח׳–י׳ · סוטה ז׳ ע״א · מידות ב׳, ה׳ · רמב״ם מחוסרי כפרה א׳, ב׳–ד׳' },
+    // Pesachim 85b gives the reason that Sha’ar Nikanor was not sanctified. The order of the rite is in Rambam, Mechusrei Kapparah 4:1–2.
+    // Rabbi Yehudah (Negaim 14:8) does not require the immersion on the eighth day. The scene follows the first opinion.
+    // The family meeting in scene 4 is an artistic addition.
+    scenes: [
+      {
+        id: 'metzora_chamber_exit',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Eighth Day Begins', he: '״טבל בלשכת המצורעים״' },
+        narration: {
+          en: 'He has counted seven days, shaved and immersed. On the eighth day he immerses once more, in Lishkas HaMetzora’im, the open chamber in the northwest corner of Ezras Nashim. Now he comes out in clean clothes, on his way to Sha’ar Nikanor.',
+          he: 'המיטהר ספר שבעה ימים, גילח וטבל. ביום השמיני הוא טובל פעם שנייה בלשכת המצורעים, הלשכה הצפונית מערבית של עזרת הנשים, שאינה מקורה. עכשיו הוא יוצא בבגדים נקיים, בדרכו אל שער ניקנור.',
+        },
+        citation: { en: 'Mishnah Negaim 14:8 · Middos 2:5 · Rambam, Mechusrei Kapparah 4:1', he: 'משנה נגעים י״ד, ח׳ · מידות ב׳, ה׳ · רמב״ם הלכות מחוסרי כפרה ד׳, א׳' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [39.5, 14, -43], target: [54, 8, -32], fov: 56 },
+          { t: 10, pos: [42.5, 11.5, -39], target: [53.5, 8.2, -32], fov: 52 },
+        ],
+      },
+      {
+        id: 'metzora_fifteen_steps',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Up the Fifteen Steps', he: '״מעלין אותה לשער המזרח״' },
+        narration: {
+          en: 'Fifteen steps, rounded like half a threshing floor, lead from Ezras Nashim up to Sha’ar Nikanor. He is healed and pure, but until his offerings are brought his atonement is incomplete, and he may not enter the Azarah. He stands at this gate, where the Kohanim also purify women after childbirth.',
+          he: 'חמש עשרה מעלות ״מוקפות כחצי גורן עגולה״ עולות מעזרת הנשים אל שער ניקנור. המיטהר כבר נרפא וטבל, אבל הוא ״מחוסר כפרה״ עד שיביא את קורבנותיו, ואינו נכנס לעזרה. הוא עומד בשער זה, ״ששם… מטהרין את היולדות ומטהרין את המצורעין״.',
+        },
+        citation: { en: 'Middos 2:5 · Sotah 7a · Rambam, Mechusrei Kapparah 1:1, 4:2', he: 'מידות ב׳, ה׳ · סוטה ז׳ ע״א · רמב״ם הלכות מחוסרי כפרה א׳, א׳; ד׳, ב׳' },
+        sourceId: 'sheni_nikanor_fifteen_steps',
+        glide: [
+          { t: 0, pos: [61, 14, -14], target: [41, 9.5, -2], fov: 56 },
+          { t: 10, pos: [57.5, 13, -11], target: [38.5, 11, -1], fov: 52 },
+        ],
+      },
+      {
+        id: 'metzora_nikanor_rite',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'He Stands in the Gate, the Kohen Stands Inside', he: '״הכהן מבפנים והמצורע מבחוץ״' },
+        narration: {
+          en: 'Sha’ar Nikanor was not given the holiness of the Azarah, so that he can stand there and reach inside. He puts in his head, and the Kohen places blood of the Asham on his right ear. He puts in his hand, for the right thumb, and his foot, for the right big toe. Then oil from the log is placed on the same spots.',
+          he: '״מפני מה לא נתקדשה שער ניקנור? מפני שמצורעין עומדין שם ומכניסין בהונות ידם״. ״הכניס ראשו, ונתן על תנוך אוזנו. ידו, ונתן על בוהן ידו. רגלו, ונתן על בוהן רגלו״. תחילה נותן הכהן מדם האשם, ואחר כך נותן מלוג השמן ״על מקום דם האשם״.',
+        },
+        citation: { en: 'Vayikra 14:14–18 · Mishnah Negaim 14:8–10 · Pesachim 85b · Rambam, Mechusrei Kapparah 4:2', he: 'ויקרא י״ד, י״ד–י״ח · משנה נגעים י״ד, ח׳–י׳ · פסחים פ״ה ע״ב · רמב״ם הלכות מחוסרי כפרה ד׳, ב׳' },
+        sourceId: 'sheni_nikanor_doors',
+        glide: [
+          { t: 0, pos: [39, 20, 5.5], target: [27, 15.8, 0], fov: 50 },
+          { t: 10, pos: [36.5, 18.6, 4], target: [27, 15.9, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'metzora_restored_family',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Home Among His People', he: '״וכיפר עליו הכהן וטהר״' },
+        narration: {
+          en: 'While he was a metzora he had to sit alone, outside the camp. Now his offerings have been brought, the Kohen has atoned for him, and he is pure. He goes down into Ezras Nashim, where his family and friends are waiting for him.',
+          he: 'כל ימי נגעו נאמר עליו: ״בדד יישב, מחוץ למחנה מושבו״. עכשיו הובאו קורבנותיו, ״וכיפר עליו הכהן וטהר״. הוא יורד אל עזרת הנשים, ושם מחכים לו בני משפחתו וחבריו.',
+        },
+        citation: { en: 'Vayikra 13:46, 14:20', he: 'ויקרא י״ג, מ״ו; י״ד, כ׳' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [79, 13, 29], target: [64.5, 8, 18], fov: 54 },
+          { t: 10, pos: [75, 11, 26], target: [64.5, 8.2, 18], fov: 50 },
+        ],
+      },
+    ],
+  },
+
+  tzitz_choshen_vestments: {
+    id: 'tzitz_choshen_vestments',
+    title: { en: 'The Tzitz & Choshen: Eight Golden Vestments', he: 'הציץ והחושן — שמונה בגדי זהב של הכהן הגדול' },
+    sourceBadge: { en: 'Shemos 28:1–39 · Yoma 71b–73b · Zevachim 88b · Rambam, Klei HaMikdash 8–10', he: 'שמות כ״ח, א׳–ל״ט · יומא ע״א ע״ב–ע״ג ע״ב · זבחים פ״ח ע״ב · רמב״ם כלי המקדש ח׳–י׳' },
+    // In the Second House the Urim veTumim completed the eight garments, but they were not consulted (Rambam, Klei HaMikdash 10:10).
+    // Zevachim 88b: 72 bells, or 36 according to Rabbi Dosa in the name of Rabbi Yehudah. The model follows the Me’il setting.
+    // Scene 4 stands on the Ulam steps. At x = -44 the tread is at y = 20.5, not at the Azarah floor.
+    scenes: [
+      {
+        id: 'vestments_eight_garments',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Eight Garments, Each One Atones', he: '״אף בגדי כהונה מכפרין״' },
+        narration: {
+          en: 'Kohanim lay out the eight garments of the Kohen Gadol: tunic, trousers, sash, turban, Me’il, Ephod, Choshen and Tzitz. The Torah places the garments next to the offerings, and the Gemara explains why. Just as offerings atone, so do the garments. The turban, which is worn high, atones for haughtiness.',
+          he: 'הכהנים מכינים את שמונת הבגדים של הכהן הגדול: כתונת, מכנסיים, אבנט, מצנפת, מעיל, אפוד, חושן וציץ. ״מה קורבנות מכפרין, אף בגדי כהונה מכפרין״. על המצנפת אומרת הגמרא: ״יבוא דבר שבגובה, ויכפר על גובה״.',
+        },
+        citation: { en: 'Shemos 28:4 · Mishnah Yoma 7:5 · Zevachim 88b', he: 'שמות כ״ח, ד׳ · משנה יומא ז׳, ה׳ · זבחים פ״ח ע״ב' },
+        sourceId: 'kohen_gadol',
+        glide: [
+          { t: 0, pos: [17, 22.6, 41], target: [7.8, 18, 34.3], fov: 54 },
+          { t: 10, pos: [14.5, 20.9, 38.5], target: [7.8, 18.1, 34.3], fov: 50 },
+        ],
+      },
+      {
+        id: 'vestments_choshen_ephod',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Names of the Tribes Over His Heart', he: '״ונשא אהרן את שמות בני ישראל״' },
+        narration: {
+          en: 'Twelve stones are set in gold on the Choshen, in four rows of three. Each one is engraved with the name of a tribe. Two Shoham stones on the shoulders of the Ephod carry the names again, six on each stone. The Kohen Gadol brings all Israel with him, on his shoulders and over his heart.',
+          he: 'שתים עשרה אבנים קבועות בחושן במשבצות זהב, ״ארבעה טורים אבן״, ועל כל אבן חקוק שם של שבט. על כתפות האפוד שתי אבני שוהם, ״שישה משמותם על האבן האחת״, ושישה על השנייה. הכהן הגדול נושא את שמות בני ישראל על כתפיו ועל ליבו, ״לזיכרון לפני ה׳ תמיד״.',
+        },
+        citation: { en: 'Shemos 28:9–12, 28:17–21, 28:29 · Rambam, Klei HaMikdash 9:6–9', he: 'שמות כ״ח, ט׳–י״ב, י״ז–כ״א, כ״ט · רמב״ם הלכות כלי המקדש ט׳, ו׳–ט׳' },
+        sourceId: 'choshen_mishpat',
+        glide: [
+          { t: 0, pos: [15, 20.6, 37], target: [8.2, 18.3, 34.3], fov: 48 },
+          { t: 10, pos: [12.4, 19.4, 35.4], target: [8.2, 18.4, 34.2], fov: 44 },
+        ],
+      },
+      {
+        id: 'vestments_tzitz_forehead',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: '“Kodesh LaHashem”', he: '״קודש לה׳״' },
+        narration: {
+          en: 'The Tzitz is a plate of pure gold, two fingers wide, that reaches from ear to ear. The words “Kodesh LaHashem” stand out on it in raised letters. A cord of techeiles ties it in place. It rests on the forehead of the Kohen Gadol and atones for brazenness.',
+          he: '״ועשית ציץ זהב טהור״. הציץ הוא ״כמין טס של זהב, ורוחב שתי אצבעות, ומוקף מאוזן לאוזן״. אותיותיו בולטות, והוא קשור בפתיל תכלת. ״והיה על מצח אהרן״, ״וציץ מכפר על עזות פנים״.',
+        },
+        citation: { en: 'Shemos 28:36–38 · Shabbos 63b · Zevachim 88b · Rambam, Klei HaMikdash 9:1–2', he: 'שמות כ״ח, ל״ו–ל״ח · שבת ס״ג ע״ב · זבחים פ״ח ע״ב · רמב״ם הלכות כלי המקדש ט׳, א׳–ב׳' },
+        sourceId: 'tzitz',
+        glide: [
+          { t: 0, pos: [15, 20.9, 31.5], target: [8, 19, 34], fov: 44 },
+          { t: 10, pos: [12.2, 20, 32.8], target: [8, 19.2, 34], fov: 40 },
+        ],
+      },
+      {
+        id: 'vestments_meil_bells',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The Sound of the Golden Bells', he: '״ונשמע קולו בבואו אל הקודש״' },
+        narration: {
+          en: 'The Kohen Gadol goes up the steps of the Ulam in the Me’il, which is all techeiles. Golden bells and woolen pomegranates hang along its hem. The Gemara counts seventy-two bells, and Rabbi Dosa says thirty-six. Their sound is heard as he comes to the Kodesh, and it atones for the sound of lashon hara.',
+          he: 'הכהן הגדול עולה במעלות האולם במעיל שכולו תכלת. בשוליו תלויים פעמוני זהב ורימונים של תכלת, ארגמן ותולעת שני. לדעת חכמים שבעים ושניים פעמונים, ולדעת רבי דוסא שלושים ושישה. ״ונשמע קולו בבואו אל הקודש״, ו״יבוא דבר שבקול, ויכפר על קול הרע״.',
+        },
+        citation: { en: 'Shemos 28:31–35 · Zevachim 88b · Rambam, Klei HaMikdash 9:3–4', he: 'שמות כ״ח, ל״א–ל״ה · זבחים פ״ח ע״ב · רמב״ם הלכות כלי המקדש ט׳, ג׳–ד׳' },
+        sourceId: 'meil',
+        glide: [
+          { t: 0, pos: [-33, 25.6, 10.5], target: [-44, 22, 0], fov: 54 },
+          { t: 10, pos: [-36, 24.4, 8], target: [-44.5, 22.2, 0], fov: 50 },
+        ],
+      },
+    ],
+  },
+
+  sefiras_hashekel_vault: {
+    id: 'sefiras_hashekel_vault',
+    title: { en: 'Sefiras HaShekel & Terumas HaLishkah', he: 'מחצית השקל ותרומת הלשכה' },
+    sourceBadge: { en: 'Mishnah Shekalim 1:1–3, 3:1–4 · Shekalim 6:5 · Rambam, Shekalim 2:1–6', he: 'משנה שקלים א׳, א׳–ג׳, ג׳, א׳–ד׳, ו׳, ה׳ · רמב״ם שקלים ב׳, א׳–ו׳' },
+    // Mishnah Shekalim 1:1, 1:3: the call is on 1 Adar, the tables open in the towns on 15 Adar and in the Mikdash on 25 Adar.
+    // The sources do not say where the tables or the chamber of the Shekalim stood. They are staged in Ezras Nashim and in the south of the Azarah.
+    // Scenes 2 and 3 stand at z = 51, south of the foot of the Kevesh. At z = 42 the ramp covers the floor.
+    // The Mishnah does not say that the one who takes the Terumah is a Kohen. He is shown as one.
+    scenes: [
+      {
+        id: 'shekel_adar_proclamation',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'The Call for the Half-Shekel', he: '״באחד באדר משמיעין על השקלים״' },
+        narration: {
+          en: 'On the first of Adar the call goes out for the half-shekel. On the fifteenth the money changers sit at their tables in the towns, and on the twenty-fifth they sit in the Mikdash, shown here in Ezras Nashim. Thirteen chests shaped like a shofar stand in the Mikdash. One is marked for this year’s shekalim and one for last year’s.',
+          he: '״באחד באדר משמיעין על השקלים״. ״בחמישה עשר בו שולחנות היו יושבין במדינה. בעשרים וחמישה ישבו במקדש״, וכאן הם מוצגים בעזרת הנשים. ״שלושה עשר שופרות היו במקדש״: על אחד כתוב ״תקלין חדתין״, לשקלי שנה זו, ועל אחד ״תקלין עתיקין״, לשקלי השנה שעברה.',
+        },
+        citation: { en: 'Mishnah Shekalim 1:1, 1:3, 6:5 · Rambam, Shekalim 1:9, 2:2', he: 'משנה שקלים א׳, א׳, ג׳; ו׳, ה׳ · רמב״ם הלכות שקלים א׳, ט׳; ב׳, ב׳' },
+        sourceId: 'adar_shulchanim',
+        glide: [
+          { t: 0, pos: [106, 17.5, -4], target: [86, 7.5, -18], fov: 56 },
+          { t: 10, pos: [101.5, 14.8, -7], target: [86, 7.6, -18], fov: 54 },
+        ],
+      },
+      {
+        id: 'shekel_pocketless_entry',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Nowhere to Hide a Coin', he: '״והייתם נקיים מה׳ ומישראל״' },
+        narration: {
+          en: 'Three times a year coins are taken from the chamber of the shekalim. The one who goes in may not wear a garment with a fold, shoes, sandals, tefillin or an amulet. If he later became rich, people might say he took from the chamber. A person must be clear in the eyes of people, as he must be before Hashem.',
+          he: '״בשלושה פרקים בשנה תורמין את הלשכה״. ״אין התורם נכנס לא בפרגוד חפות, ולא במנעל, ולא בסנדל, ולא בתפילין, ולא בקמיע״, שמא יעשיר ויאמרו: ״מתרומת הלשכה העשיר״. ״לפי שאדם צריך לצאת ידי הבריות כדרך שצריך לצאת ידי המקום, שנאמר: והייתם נקיים מה׳ ומישראל״.',
+        },
+        citation: { en: 'Mishnah Shekalim 3:1–2 · Bamidbar 32:22 · Rambam, Shekalim 2:10', he: 'משנה שקלים ג׳, א׳–ב׳ · במדבר ל״ב, כ״ב · רמב״ם הלכות שקלים ב׳, י׳' },
+        sourceId: 'azarah',
+        glide: [
+          { t: 0, pos: [-1, 22.8, 47], target: [-15.5, 17.8, 50], fov: 54 },
+          { t: 10, pos: [-4.5, 20.8, 48], target: [-15.5, 17.9, 50.5], fov: 50 },
+        ],
+      },
+      {
+        id: 'shekel_alef_beis_gimmel',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Alef, Beis, Gimmel', he: '״תרום, תרום, תרום״' },
+        narration: {
+          en: '“Shall I take?” he asks, and they answer three times: “Take!” He fills three baskets of three se’ah each, marked Alef, Beis and Gimmel. The first is for Eretz Yisrael, the second for the cities around it, and the third for Bavel, Madai and the distant lands. He also has in mind the coins that have not yet arrived.',
+          he: '״אתרום?״ ״תרום, תרום, תרום!״ ״בשלוש קופות של שלוש שלוש סאין תורמין את הלשכה, וכתוב בהן אלף בית גימל״. הראשונה ״לשם ארץ ישראל״, השנייה ״לשום כרכים המקיפין לה״, והשלישית ״לשום בבל ולשום מדי ולשום מדינות הרחוקות״. הוא מתכוון גם על השקלים שעדיין לא הגיעו ללשכה.',
+        },
+        citation: { en: 'Mishnah Shekalim 3:2–4 · Rambam, Shekalim 2:5–9', he: 'משנה שקלים ג׳, ב׳–ד׳ · רמב״ם הלכות שקלים ב׳, ה׳–ט׳' },
+        sourceId: 'azarah',
+        glide: [
+          { t: 0, pos: [-3, 22.6, 53.2], target: [-15.8, 17.4, 50.5], fov: 52 },
+          { t: 10, pos: [-6.5, 20.6, 52.2], target: [-15.8, 17.5, 50.8], fov: 48 },
+        ],
+      },
+      {
+        id: 'shekel_equal_tamid',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Every Jew Has an Equal Share', he: '״העשיר לא ירבה והדל לא ימעיט״' },
+        narration: {
+          en: 'The coins from the chamber buy the Tamid, the lamb that is offered every morning and every afternoon for all Israel. “The rich shall not give more, and the poor shall not give less, than half a shekel.” Every one who gives has the same share in the daily offering.',
+          he: '״התרומה, מה היו עושין בה? לוקחין בה תמידין ומוספין ונסכיהם״. ״את הכבש האחד תעשה בבוקר, ואת הכבש השני תעשה בין הערביים״. ״העשיר לא ירבה והדל לא ימעיט ממחצית השקל״, ולכל הנותנים חלק שווה בקורבן התמיד.',
+        },
+        citation: { en: 'Shemos 30:15 · Bamidbar 28:4 · Mishnah Shekalim 4:1', he: 'שמות ל׳, ט״ו · במדבר כ״ח, ד׳ · משנה שקלים ד׳, א׳' },
+        sourceId: 'avodah_mizbeach',
+        glide: [
+          { t: 0, pos: [14.5, 22.8, 28], target: [5.8, 17.6, 13.8], fov: 54 },
+          { t: 10, pos: [13, 20.8, 23], target: [5.8, 17.7, 13.8], fov: 50 },
+        ],
+      },
+    ],
+  },
+
   sanhedrin_gazis: {
     id: 'sanhedrin_gazis',
     title: {

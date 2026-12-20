@@ -56,6 +56,19 @@ const ease = (t: number) => THREE.MathUtils.smoothstep(t, 0, 1);
 const world = ([x, y, z]: Vec3): THREE.Vector3 => new THREE.Vector3(x * AMAH, y * AMAH, z * AMAH);
 
 const finishes = {
+  oliveWood: [0xbb884c, .7, .06],
+  odem: [0xbc1935, .18, .06],
+  pitdah: [0xefd845, .18, .06],
+  barekes: [0x20ab68, .18, .06],
+  nofech: [0x29a4aa, .18, .06],
+  sapir: [0x204399, .18, .06],
+  yahalom: [0xedfaff, .18, .06],
+  leshem: [0xef7b34, .18, .06],
+  shevo: [0xa0968d, .18, .06],
+  achlamah: [0x8a4ab6, .18, .06],
+  tarshish: [0x70cee1, .18, .06],
+  shoham: [0x171923, .18, .06],
+  yashfeh: [0x719746, .18, .06],
   bronze: [0xad733e, 0.29, 0.70],
   relief: [0xc79755, 0.35, 0.58],
   gold: [0xe7ba59, 0.29, 0.72],
@@ -6102,7 +6115,400 @@ function whitewashTamid(stage: Staging) {
   trumpetPair(stage, Array.from({ length: 6 }, (_, i): Vec3 => [6 + i % 3 * 2, AZARAH_FLOOR, 18 + Math.floor(i / 3) * 2.5]), [-13, 0]);
 }
 
+// Wave 12 — scene anchors use amos, hand props and display details use metres.
+function label(en: string, he: string): BilingualText { return { en, he }; }
+const healedCitizen = label('Healed Citizen', 'המיטהר');
+
+function cedarStand(p: PropModel, width: number, depth: number, h = .82) {
+  p.box('cedar', [width, .08, depth], [0, h - .04, 0]);
+  for (const s of SIGNS) {
+    p.box('endgrain', [width, .025, .018], [0, h - .04, s * depth / 2]);
+    for (const t of SIGNS) {
+      const x = s * (width / 2 - .075), z = t * (depth / 2 - .075);
+      p.rod('cedar', [x, 0, z], [x, h - .08, z], .045, .063);
+      for (const y of [.07, h - .14]) p.oval('endgrain', [.075, .04, .075], [x, y, z]);
+    }
+  }
+}
+
+function rim(p: PropModel, finish: Finish, x: number, y: number, z: number, radius: number, tube = .009) {
+  p.add(finish, new THREE.TorusGeometry(radius, tube, 5, 24).rotateX(Math.PI / 2).translate(x, y, z));
+}
+
+// Keep open vessels level as the elbow flexes.
+function carryVessel(stage: Staging, palm: THREE.Object3D, kind: 'olive' | 'log' | 'basin') {
+  const p = new PropModel();
+  if (kind === 'log') {
+    p.oval('gold', [.084, .113, .084], [0, .06, 0]);
+    p.rod('gold', [0, .14, 0], [0, .235, 0], .04, .025);
+    rim(p, 'gold', 0, .235, 0, .033);
+    p.add('gold', new THREE.TorusGeometry(.052, .009, 6, 16).translate(.064, .131, 0));
+  } else {
+    const finish = kind === 'olive' ? 'oliveWood' : 'silver';
+    p.rod(finish, [0, .01, 0], [0, .097, 0], .05, .119);
+    rim(p, finish, 0, .1, 0, .119);
+    if (kind === 'basin') p.oval('wool', [.11, .005, .11], [0, .098, 0]);
+  }
+  const vessel = stage.grip(p.finish(kind), palm);
+  stage.animate(() => palm.getWorldQuaternion(vessel.quaternion).invert());
+}
+
+function metzoraChamberExit(stage: Staging) {
+  const man = stage.walk('pilgrim_herodian', [56, NASHIM_FLOOR, -34], [52, NASHIM_FLOOR, -30], 7, undefined, healedCitizen);
+  stage.animate(() => {
+    man.leftArm.rotation.set(-.38, 0, .18);
+    man.rightArm.rotation.set(-.38, 0, -.18);
+    man.leftForearm.rotation.x = man.rightForearm.rotation.x = -1.14;
+  });
+  carryVessel(stage, man.handHold, 'olive');
+  carryVessel(stage, leftPalm(man), 'olive');
+  for (const s of SIGNS) {
+    const guide = elder(stage, [53 + s * 1.5, NASHIM_FLOOR, -31 + s * 1.5], [30, 0], undefined, true);
+    stage.animate(t => { guide.rightArm.rotation.x = -1.15 + .13 * Math.sin(t + s); });
+  }
+}
+
+function metzoraFifteenSteps(stage: Staging) {
+  const gate = SHENI.nashim.x0;
+  const man = stage.walk('pilgrim_herodian', [48, NASHIM_FLOOR, -4], [gate + 6, YISRAEL_FLOOR, 0], 13,
+    (x, z) => {
+      const radius = Math.hypot(x - gate, z);
+      const tread = THREE.MathUtils.clamp((13.55 - radius) * 2, 0, 15);
+      return NASHIM_FLOOR + .5 * (Math.floor(tread) + ease((tread % 1) * 3));
+    }, healedCitizen);
+  stage.animate(() => { man.head.rotation.x = .22; });
+  for (const s of SIGNS) {
+    stage.actor('pilgrim_herodian', [gate + 14, NASHIM_FLOOR, -2 + s * 2.6], [gate, 0], 'idle');
+    const levi = stage.actor('levi_choir', [gate + Math.sqrt(10.3 ** 2 - 25), NASHIM_FLOOR + 3, s * 5], [48, -4], 'idle');
+    stage.animate(() => { levi.head.rotation.x = .26; });
+  }
+}
+
+function metzoraNikanorRite(stage: Staging) {
+  const man = stage.actor('pilgrim_herodian', [26.4, YISRAEL_FLOOR, 0], [24.0, 0], 'idle', healedCitizen);
+  const priest = stage.actor('kohen_white', [24.0, YISRAEL_FLOOR, 0], [26.4, 0], 'idle');
+  stage.animate(t => {
+    man.rightArm.rotation.set(-1.28, 0, -.03);
+    man.rightForearm.rotation.set(-.37, 0, 0);
+    priest.leftArm.rotation.set(-.44, 0, .26);
+    priest.leftForearm.rotation.set(-1.1, 0, 0);
+    priest.rightArm.rotation.set(-1.22 + .14 * Math.cos(1.5 * t), .49, 0, 'YXZ');
+    priest.rightForearm.rotation.set(-.49, 0, 0);
+  });
+  carryVessel(stage, priest.handHold, 'log');
+  carryVessel(stage, leftPalm(priest), 'basin');
+  const stand = new PropModel();
+  cedarStand(stand, .66, .48);
+  stage.put(stand.finish('Cedar vessel stand'), [23.2, YISRAEL_FLOOR, -2.2]);
+  for (const s of SIGNS) stage.actor('kohen_white', [23.2 + s * 1.35, YISRAEL_FLOOR, -3.5], [26.4, 0], 'idle');
+}
+
+function metzoraRestoredFamily(stage: Staging) {
+  stage.actor('pilgrim_herodian', [64, NASHIM_FLOOR, 18], [68, 18], 'speak_joy', healedCitizen);
+  for (let i = -2; i <= 2; i++) {
+    const kin = stage.actor('pilgrim_herodian', [64 + 3 * Math.cos(i * .65), NASHIM_FLOOR, 18 + 3 * Math.sin(i * .65)], [64, 18], 'speak_joy');
+    if (Math.abs(i) === 1) kin.root.scale.setScalar(.72);
+    stage.animate(t => {
+      const lift = -1.12 + .12 * Math.sin(t + i);
+      kin.leftArm.rotation.set(lift, 0, .53);
+      kin.rightArm.rotation.set(lift, 0, -.53);
+    });
+  }
+  radiance(stage, [65, NASHIM_FLOOR + 4, 18], 4, 2.4, .3);
+}
+
+const vestmentSite: Vec3 = [8, AZARAH_FLOOR, 34];
+const stones = ['odem', 'pitdah', 'barekes', 'nofech', 'sapir', 'yahalom',
+  'leshem', 'shevo', 'achlamah', 'tarshish', 'shoham', 'yashfeh'] as const;
+
+function breastplateDisplay() {
+  const p = new PropModel();
+  p.box('techeiles', [.82, .82, .056], [0, 0, 0]);
+  // Four rows read from the viewer's right.
+  stones.forEach((stone, i) => {
+    const x = (1 - i % 3) * .26, y = (1.5 - Math.floor(i / 3)) * .2;
+    p.box('gold', [.235, .184, .046], [x, y, .045]);
+    p.add(stone, new THREE.CylinderGeometry(.074, .092, .058, 8).rotateX(Math.PI / 2)
+      .scale(1.16, .89, 1).translate(x, y, .093));
+  });
+  for (const s of SIGNS) {
+    p.box('gold', [.024, .84, .08], [.41 * s, 0, 0]);
+    p.box('gold', [.84, .024, .08], [0, .41 * s, 0]);
+    p.box('techeiles', [.235, .45, .04], [.36 * s, .61, -.026]);
+    p.oval('gold', [.125, .092, .047], [.36 * s, .75, .02]);
+    p.oval('shoham', [.108, .078, .047], [.36 * s, .75, .04]);
+    for (let j = 0; j < 12; j++) {
+      p.add('gold', new THREE.TorusGeometry(.022, .006, 6, 12).rotateY(j % 2 ? 1 : -.45)
+        .translate(s * (.36 + .056 * Math.sin(Math.PI * j / 11)), .4 + j * .025, .055));
+    }
+  }
+  return p.finish('Choshen and Ephod');
+}
+
+function vestmentsEightGarments(stage: Staging) {
+  const p = new PropModel();
+  cedarStand(p, 2.18, .91);
+  for (let i = 0; i < 3; i++) {
+    p.box('techeiles', [.72, .057, .56], [-.58, .85 + i * .058, .03]);
+    p.rod('techeiles', [-.94, .85 + i * .058, .31], [-.22, .85 + i * .058, .31], .032);
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = -.923 + i * .04;
+    p.oval(i % 2 ? 'pomegranate' : 'gold', [.018, .024, .018], [x, .944, .353]);
+    if (!(i % 2)) p.oval('gold', [.008, .01, .008], [x, .92, .353]);
+  }
+  p.add('gold', new THREE.TorusGeometry(.134, .012, 8, 24, Math.PI).rotateX(Math.PI / 2)
+    .scale(1, 2.8, 1).translate(.78, .856, -.07));
+  const table = stage.put(p.finish('Cedar vestment table'), vestmentSite, Math.PI / 2);
+  const folded = breastplateDisplay();
+  folded.rotation.x = -Math.PI / 2;
+  folded.scale.setScalar(.61);
+  folded.position.set(.16, .855, .13);
+  table.add(folded);
+  stage.actor('kohen_gadol_zahav', [6.3, AZARAH_FLOOR, 34], [12, 34], 'idle');
+  for (const z of [31, 36, 37.6]) stage.actor('kohen_white', [6.6, AZARAH_FLOOR, z], [8, 34], 'idle');
+}
+
+function vestmentsChoshenEphod(stage: Staging) {
+  const p = new PropModel();
+  p.box('cedar', [.92, .1, .58], [0, .05, 0]);
+  p.rod('cedar', [0, .1, -.075], [0, 1.86, -.075], .083, .045);
+  p.box('cedar', [.91, .086, .066], [0, 1.86, -.075]);
+  const stand = stage.put(p.finish('Choshen display stand'), vestmentSite, Math.PI / 2);
+  const plate = breastplateDisplay();
+  plate.position.y = 1.14;
+  stand.add(plate);
+  stage.actor('kohen_gadol_zahav', [8, AZARAH_FLOOR, 36], [12, 34], 'idle');
+  radiance(stage, [8.3, AZARAH_FLOOR + 2.4, 34], 1.25, 1.4, .16);
+}
+
+function vestmentsTzitzForehead(stage: Staging) {
+  const kg = stage.actor('kohen_gadol_zahav', vestmentSite, [15, 34], 'idle');
+  for (const s of SIGNS) {
+    const aide = stage.actor('kohen_white', [7.6, AZARAH_FLOOR, 34 + s * 1.32], [8, 34], 'idle');
+    const cord = new PropModel();
+    cord.rod('techeiles', [0, 0, 0], [s * .135, -.068, -.05], .004);
+    const tie = stage.grip(cord.finish('Techeiles tie'), kg.head);
+    tie.position.set(0, .04, -.108);
+    stage.animate(t => {
+      const pull = Math.sin(t * 1.9 + s * .35);
+      tie.rotation.z = s * .26 * pull;
+      aide.leftArm.rotation.set(-1.69, -.22, 0, 'YXZ');
+      aide.rightArm.rotation.set(-1.69, .22, 0, 'YXZ');
+      aide.leftForearm.rotation.x = aide.rightForearm.rotation.x = -.52 + .1 * pull;
+    });
+  }
+  radiance(stage, [8.23, AZARAH_FLOOR + 3.3, 34], .37, .17, .42);
+}
+
+function vestmentsMeilBells(stage: Staging) {
+  // At x = -44 the flight already rises above the court pavement.
+  const kg = stage.actor('kohen_gadol_zahav', ulamApproach(-44, 0), [-60, 0], 'walk');
+  stage.animate(t => {
+    const step = Math.sin(t * 1.7);
+    kg.leftLeg.rotation.x = .21 * step;
+    kg.rightLeg.rotation.x = -.21 * step;
+    kg.torso.rotation.z = .032 * step;
+    kg.torso.position.y = .82 + .028 * step ** 2;
+  });
+  for (const s of SIGNS) {
+    const ring = new PropModel();
+    rim(ring, 'gold', 0, 0, 0, .25, .003);
+    const shimmer = stage.grip(ring.finish('Me’il bell shimmer'), kg.torso);
+    shimmer.position.y = .396 - .82;
+    stage.animate(t => {
+      const pulse = .5 + .5 * s * Math.cos(t * 3.4);
+      shimmer.scale.set(1 + .25 * pulse, 1, .82 + .22 * pulse);
+      shimmer.position.y = -.424 + .025 * s * pulse;
+    });
+    for (const x of [-44, -41]) {
+      const kohen = stage.actor('kohen_white', ulamApproach(x, s * 4.5), [-44, 0], 'idle');
+      stage.animate(t => { kohen.torso.rotation.x = .16 + .055 * Math.sin(t); });
+    }
+  }
+}
+
+function coinStack(p: PropModel, x: number, y: number, z: number, count: number) {
+  for (let i = 0; i < count; i++) {
+    p.rod('silver', [x, y + i * .009, z], [x, y + i * .009 + .008, z], .023);
+  }
+}
+
+function moneyTable() {
+  const p = new PropModel();
+  cedarStand(p, 1.6, .72);
+  p.rod('relief', [0, .82, 0], [0, 1.42, 0], .032, .014);
+  p.rod('relief', [-.36, 1.37, 0], [.36, 1.37, 0], .012);
+  for (const s of SIGNS) {
+    const x = s * .32;
+    p.rod('relief', [x, 1, 0], [x, 1.04, 0], .05, .115);
+    for (let i = 0; i < 3; i++) {
+      const a = TAU * i / 3;
+      p.rod('relief', [x, 1.37, 0], [x + .11 * Math.sin(a), 1.04, .11 * Math.cos(a)], .004);
+    }
+    for (let j = 0; j < 5; j++) coinStack(p, s * (.38 + j * .067), .82, .19, 3 + j % 4);
+  }
+  return p.finish('Moneychanger’s scales and half-shekels');
+}
+
+function shekelAdarProclamation(stage: Staging) {
+  const table = moneyTable();
+  for (const s of SIGNS) {
+    stage.put(table.clone(), [82, NASHIM_FLOOR, -18 + s * 3], Math.PI / 2);
+    stage.actor('pilgrim_herodian', [80.6, NASHIM_FLOOR, -18 + s * 3], [86, -18], 'speak_joy');
+  }
+  trumpetPair(stage, [[82, NASHIM_FLOOR, -18]], [90, -18]);
+  const chests = new PropModel();
+  for (let i = -6; i <= 6; i++) {
+    const a = i * .156;
+    const x = 12 * Math.cos(a), z = 12 * Math.sin(a);
+    const profile = [[0, 0], [.33, 0], [.35, .12], [.32, .49], [.095, .88], [.075, 1.04],
+      [.113, 1.11], [.094, 1.11], [.056, 1.04], [.074, .88], [0, .8]] as const;
+    chests.add('bronze', new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 20)
+      .translate(x * AMAH, 0, z * AMAH));
+    rim(chests, 'relief', x * AMAH, 1.11, z * AMAH, .106);
+    rim(chests, 'relief', x * AMAH, .12, z * AMAH, .35);
+    if (i % 2 === 0) continue;
+    const target: Vec3 = [82 + x, NASHIM_FLOOR, -18 + z];
+    const pilgrim = stage.walk('pilgrim_herodian', [82 + 1.36 * x, NASHIM_FLOOR, -18 + 1.36 * z],
+      [82 + 1.1 * x, NASHIM_FLOOR, -18 + 1.1 * z], 4);
+    const coin = new PropModel();
+    coinStack(coin, 0, 0, 0, 1);
+    const gift = stage.put(coin.finish('Half-shekel'), target);
+    const mouth = gift.position.clone();
+    mouth.y += 1.11;
+    stage.animate((_, time) => {
+      const reach = ease((time - 3) / 1.4);
+      pilgrim.rightArm.rotation.set(-.4 - .59 * reach, .24 * reach, 0, 'YXZ');
+      pilgrim.rightForearm.rotation.x = -.48;
+      const drop = ease((time - 4.4) / .55);
+      pilgrim.handHold.getWorldPosition(gift.position);
+      gift.position.lerp(mouth, ease(drop * 2));
+      gift.position.y -= .17 * drop ** 2;
+      gift.visible = drop < 1;
+    });
+  }
+  stage.put(chests.finish('Thirteen Shofaros'), [82, NASHIM_FLOOR, -18]);
+}
+
+const treasurySite: Vec3 = [-16, AZARAH_FLOOR, 51];
+
+function mountTreasury(stage: Staging, prop: THREE.Group, at: Vec3) {
+  stage.put(prop, at, Math.PI / 2);
+}
+
+function shekelPocketlessEntry(stage: Staging) {
+  const p = new PropModel();
+  p.box('cedar', [2.34, .2, .3], [0, 2.41, 0]);
+  for (const s of SIGNS) {
+    p.box('cedar', [.2, 2.32, .3], [s * 1.06, 1.16, 0]);
+    for (let j = 0; j < 5; j++) p.box('endgrain', [.188, 2.3, .1], [s * (.096 + j * .192), 1.15, 0]);
+    p.box('bronze', [.58, .07, .05], [0, 1.17 + s * .16, .08]);
+    p.oval('wool', [.061, .061, .026], [0, 1.17 + s * .16, .116]);
+  }
+  mountTreasury(stage, p.finish('Sealed treasury doors'), [-17.5, AZARAH_FLOOR, 51]);
+  const appointed = stage.actor('kohen_white', treasurySite, [-12, 51], 'idle', label('Appointed Kohen', 'הכהן התורם'));
+  stage.animate(t => {
+    for (const s of SIGNS) {
+      const arm = s > 0 ? appointed.leftArm : appointed.rightArm;
+      const forearm = s > 0 ? appointed.leftForearm : appointed.rightForearm;
+      arm.rotation.set(-.32, 0, .32 * s);
+      forearm.rotation.set(-1.38 + .06 * Math.sin(t), s * 1.55, 0);
+    }
+  });
+  for (const i of [-1, 0, 1]) {
+    const inspector = stage.actor('kohen_white', [-13 + i * i, AZARAH_FLOOR, 51 + i * 2], [-16, 51], 'idle');
+    stage.animate(() => { inspector.head.rotation.x = .28; });
+  }
+}
+
+function shekelAlefBeisGimmel(stage: Staging) {
+  const p = new PropModel();
+  p.box('stone', [2.85, .46, .93], [0, .23, 0]);
+  p.box('linen', [2.89, .032, .97], [0, .476, 0]);
+  p.box('linen', [2.89, .24, .022], [0, .36, .48]);
+  // Raised strokes of א, ב, ג on the outward face, right to left.
+  const letters = [
+    [[-5, 6, 5, -6], [1, -1, 5, 6], [-1, 1, -5, -6]],
+    [[-5, 6, 4, 6], [4, 6, 4, -6], [-5, -6, 6, -6]],
+    [[-3, 6, 2, 6], [2, 6, 4, -6], [3, 0, -5, -6]],
+  ] as const;
+  letters.forEach((strokes, i) => {
+    const x = (1 - i) * .92;
+    p.rod('wicker', [x, .49, 0], [x, 1.02, 0], .27, .36);
+    for (let j = 0; j < 17; j++) rim(p, 'cord', x, .5 + j * .031, 0, .27 + j * .0053, .012);
+    for (let j = 0; j < 24; j++) {
+      const a = j * TAU / 24, dx = Math.sin(a), dz = Math.cos(a);
+      p.rod('wicker', [x + .28 * dx, .49, .28 * dz], [x + .367 * dx, 1.02, .367 * dz], .011);
+    }
+    rim(p, 'gold', x, 1.02, 0, .363, .02);
+    p.oval('silver', [.35, .052, .35], [x, .972, 0]);
+    for (let j = 0; j < 58; j++) {
+      const a = j * 2.4, r = .041 * Math.sqrt(j);
+      coinStack(p, x + r * Math.cos(a), 1.012 - .34 * r * r, r * Math.sin(a), 2 + j % 3);
+    }
+    p.box('bronze', [.21, .178, .035], [x, .776, .344]);
+    for (const [a, b, c, d] of strokes) {
+      p.rod('gold', [x + .01 * a, .776 + .01 * b, .365], [x + .01 * c, .776 + .01 * d, .365], .012);
+    }
+    const lid = new PropModel();
+    lid.rod('wicker', [0, .014, 0], [0, .066, 0], .38, .36);
+    rim(lid, 'gold', 0, .026, 0, .373, .013);
+    lid.add('gold', new THREE.TorusGeometry(.065, .011, 6, 16).translate(0, .058, 0));
+    const z = 51 - x / AMAH;
+    const cover = stage.put(lid.finish('Kufah cover'), [-16, AZARAH_FLOOR, z]);
+    const priest = stage.actor('kohen_white', [-17.34, AZARAH_FLOOR, z], [-16, z], 'idle');
+    stage.animate((_, time) => {
+      const t = time - i * .6;
+      const lift = ease(t / 2) * (1 - ease((t - 4) / 2));
+      cover.position.y = AZARAH_FLOOR * AMAH + 1.043 + lift * .4;
+      priest.leftArm.rotation.x = priest.rightArm.rotation.x = -1.04 - lift * .65;
+      priest.leftForearm.rotation.x = priest.rightForearm.rotation.x = -.42;
+    });
+  });
+  mountTreasury(stage, p.finish('Three covered kufos'), treasurySite);
+}
+
+function shekelEqualTamid(stage: Staging) {
+  const lamb = pesachLamb(false);
+  lamb.name = 'Tamid lamb';
+  for (const child of lamb.children) {
+    if (child instanceof THREE.Mesh && child.material.color.r > .6) child.material.color.setHex(0xffffff);
+  }
+  stage.put(lamb, [6, AZARAH_FLOOR, 14], -Math.PI * .75);
+  stage.animate((_, time) => {
+    const step = ease(time / 3);
+    lamb.position.set((6 - .5 * step) * AMAH, AZARAH_FLOOR * AMAH, (14 - .5 * step) * AMAH);
+    lamb.rotation.z = .025 * Math.sin(step * TAU * 2);
+  });
+  const p = new PropModel();
+  p.rod('stone', [0, 0, 0], [0, .78, 0], .21, .15);
+  p.box('stonePale', [.5, .07, .5], [0, .815, 0]);
+  p.rod('silver', [0, .85, 0], [0, .98, 0], .08, .19);
+  rim(p, 'silver', 0, .98, 0, .19);
+  for (let j = -2; j <= 2; j++) coinStack(p, j * .057, .98, 0, 3 - Math.abs(j));
+  stage.put(p.finish('Communal half-shekels'), [8, AZARAH_FLOOR, 16]);
+  for (const s of SIGNS) {
+    const lead = stage.walk('kohen_white', [5.1 + s, AZARAH_FLOOR, 13.1 - s],
+      [4.6 + s, AZARAH_FLOOR, 12.6 - s], 3);
+    stage.animate(t => { lead.head.rotation.x = .15 + .05 * Math.sin(t); });
+    for (const d of [0, 2]) stage.actor('kohen_white', [6 + s * 2.5 + d, AZARAH_FLOOR, 14 - s * 3 + d], [-10, 0], 'idle');
+  }
+}
+
 const scenes = {
+  metzora_chamber_exit: metzoraChamberExit,
+  metzora_fifteen_steps: metzoraFifteenSteps,
+  metzora_nikanor_rite: metzoraNikanorRite,
+  metzora_restored_family: metzoraRestoredFamily,
+  vestments_eight_garments: vestmentsEightGarments,
+  vestments_choshen_ephod: vestmentsChoshenEphod,
+  vestments_tzitz_forehead: vestmentsTzitzForehead,
+  vestments_meil_bells: vestmentsMeilBells,
+  shekel_adar_proclamation: shekelAdarProclamation,
+  shekel_pocketless_entry: shekelPocketlessEntry,
+  shekel_alef_beis_gimmel: shekelAlefBeisGimmel,
+  shekel_equal_tamid: shekelEqualTamid,
   omer_kidron_reaping: omerHarvest,
   omer_thirteen_sieves: omerSieves,
   omer_tenufah_waving: stage => omerWave(stage, false),

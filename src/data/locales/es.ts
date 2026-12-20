@@ -824,6 +824,10 @@ export const LOCALE_ES = {
     ten_miracles_mikdash: 'Los diez milagros manifiestos del Beit HaMikdash',
     choni_hameagel_rain: 'Joni HaMe’aguel y la plegaria por la lluvia',
     chashmonaim_altar_stones: 'Los Jashmonaim y las piedras guardadas del Altar',
+    parashas_hamelech_torah: 'Parashat HaMélej y el Séfer Torá del rey',
+    nikanor_metzora_threshold: 'Sháar Nikanor y el umbral de la purificación',
+    tzitz_choshen_vestments: 'El Tzitz y el Joshen: las ocho vestiduras de oro',
+    sefiras_hashekel_vault: 'El medio shékel y Terumat HaLishká',
   },
 
   festivals: {

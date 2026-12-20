@@ -826,6 +826,10 @@ export const LOCALE_RU = {
     ten_miracles_mikdash: 'Десять явных чудес Храма',
     choni_hameagel_rain: 'Хони а-Меагель и молитва о дожде',
     chashmonaim_altar_stones: 'Хашмонаим и сокрытые камни жертвенника',
+    parashas_hamelech_torah: 'Глава о царе и царский свиток Торы',
+    nikanor_metzora_threshold: 'Врата Никанора и порог очищения',
+    tzitz_choshen_vestments: 'Циц и Хошен: восемь золотых одеяний',
+    sefiras_hashekel_vault: 'Половина шекеля и Трумат а-Лишка',
   },
 
   festivals: {

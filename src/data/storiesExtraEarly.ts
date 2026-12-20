@@ -1390,6 +1390,89 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  parashas_hamelech_torah: {
+    id: 'parashas_hamelech_torah',
+    title: { en: 'Parashas HaMelech & the King’s Sefer Torah', he: 'פרשת המלך וספר התורה של המלך' },
+    sourceBadge: { en: 'Devarim 17:18–20 · Sanhedrin 21b–22a · Rambam, Melachim 3:1', he: 'דברים י״ז, י״ח–כ׳ · סנהדרין כ״א ע״ב–כ״ב ע״א · רמב״ם מלכים ג׳, א׳' },
+    // The sources do not say where the king writes or reads his scroll. Every scene is staged in the inner court.
+    // The scroll on the arm “like an amulet” is in Sanhedrin 22a. Rambam, Melachim 3:1 says only that it never leaves him.
+    // Scene 3 stands at x = -24, west of the altar ramp (x -17..-9, z 10..40).
+    scenes: [
+      {
+        id: 'melech_copying_scroll',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The King Writes a Torah of His Own', he: '״וכתב לו את משנה התורה הזאת״' },
+        narration: {
+          en: 'A new king has come to the throne. The Torah commands him to write a Sefer Torah for himself, even if his fathers left him one. Scribes work beside him. His scroll is corrected from the Sefer Torah of the Azarah, under the Beis Din of seventy-one. The writing is shown here in the courtyard.',
+          he: '״והיה כשבתו על כסא ממלכתו, וכתב לו את משנה התורה הזאת על ספר״. המלך כותב לו ספר תורה לעצמו, ״יתר על הספר שהניחו לו אבותיו״, והסופרים עובדים לצידו. מגיהים את ספרו ״מספר העזרה, על פי בית דין של שבעים ואחד״. הכתיבה מוצגת כאן בחצר.',
+        },
+        citation: { en: 'Devarim 17:18 · Sanhedrin 21b · Rambam, Melachim 3:1', he: 'דברים י״ז, י״ח · סנהדרין כ״א ע״ב · רמב״ם הלכות מלכים ג׳, א׳' },
+        sourceId: 'hakhel_bimah',
+        glide: [
+          { t: 0, pos: [16.5, 7.6, 7], target: [8, 2.2, 18], fov: 54 },
+          { t: 10, pos: [14, 5.8, 10], target: [8, 2.4, 18], fov: 50 },
+        ],
+      },
+      {
+        id: 'melech_arm_torah',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'A Small Scroll on the King’s Arm', he: '״עושה אותה כמין קמיע ותולה בזרועו״' },
+        narration: {
+          en: 'The Gemara learns from the verse that the king has two Sifrei Torah. One stays in his treasury. The other goes out and comes in with him. He makes it like an amulet and hangs it on his arm, as the verse says: “I have set Hashem before me always.”',
+          he: 'מן הפסוק ״משנה התורה״ לומדת הגמרא שלמלך שתי תורות: ״אחת שיוצאה ונכנסת עמו, ואחת שמונחת לו בבית גנזיו״. אותה שיוצאה ונכנסת עמו ״עושה אותה כמין קמיע ותולה בזרועו, שנאמר: שויתי ה׳ לנגדי תמיד״.',
+        },
+        citation: { en: 'Sanhedrin 21b–22a · Tehillim 16:8', he: 'סנהדרין כ״א ע״ב–כ״ב ע״א · תהילים ט״ז, ח׳' },
+        sourceId: 'hakhel_bimah',
+        glide: [
+          { t: 0, pos: [17, 7.6, 28], target: [8.6, 2.4, 18], fov: 52 },
+          { t: 10, pos: [14.5, 5.6, 25], target: [8.4, 2.6, 18], fov: 48 },
+        ],
+      },
+      {
+        id: 'melech_humble_reading',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“So That His Heart Not Grow Haughty”', he: '״לבלתי רום לבבו מאחיו״' },
+        narration: {
+          en: 'Facing the pillars Yachin and Boaz, the king reads quietly from his scroll. It is with him when he goes to war, when he sits in judgment and when he eats, and he reads it all the days of his life. He learns to fear Hashem and to keep His Torah, “so that his heart not grow haughty over his brothers.”',
+          he: 'מול העמודים יכין ובועז קורא המלך בשקט בספר התורה שלו. ״יוצא למלחמה, מוציאה עמו… יושב בדין, היא עמו. מיסב, היא כנגדו״. ״וקרא בו כל ימי חייו, למען ילמד ליראה את ה׳… לבלתי רום לבבו מאחיו״.',
+        },
+        citation: { en: 'Devarim 17:19–20 · Mishnah Sanhedrin 2:4', he: 'דברים י״ז, י״ט–כ׳ · משנה סנהדרין ב׳, ד׳' },
+        sourceId: 'rishon_yachin_boaz',
+        glide: [
+          { t: 0, pos: [-39, 7.4, 6], target: [-23.5, 2.4, 18], fov: 56 },
+          { t: 10, pos: [-35.5, 5.8, 9.5], target: [-23.5, 2.6, 18], fov: 54 },
+        ],
+      },
+      {
+        id: 'melech_royal_pillar',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The King Stands by the Pillar', he: '״עומד על העמוד כמשפט״' },
+        narration: {
+          en: 'In the Beis HaMikdash the king has a set place to stand, by the pillar. Yoash stood there when he was crowned, and Yoshiyahu stood there when he renewed the covenant. Here the king stands with his scroll before the elders and the people. The Torah promises long days to a king who keeps it, “he and his sons, in the midst of Israel.”',
+          he: 'במקדש יש למלך מקום קבוע לעמוד בו. ביואש נאמר: ״והנה המלך עומד על העמוד כמשפט״, וביאשיהו נאמר: ״ויעמוד המלך על העמוד ויכרות את הברית לפני ה׳״. כאן עומד המלך עם ספרו לפני הזקנים והעם, ״למען יאריך ימים על ממלכתו, הוא ובניו, בקרב ישראל״.',
+        },
+        citation: { en: 'Melachim II 11:14, 23:3 · Devarim 17:20', he: 'מלכים ב׳ י״א, י״ד; כ״ג, ג׳ · דברים י״ז, כ׳' },
+        sourceId: 'azarah',
+        glide: [
+          { t: 0, pos: [22, 8.8, 31], target: [14, 2.8, 14.5], fov: 52 },
+          { t: 10, pos: [18.5, 6.8, 27.5], target: [13.8, 3, 14.5], fov: 50 },
+        ],
+      },
+    ],
+  },
+
   yoshiyahu_sefer_torah: {
     id: 'yoshiyahu_sefer_torah',
     title: { en: 'Yoshiyahu Finding the Sefer Torah in the Temple', he: 'מציאת ספר התורה בימי יאשיהו המלך' },

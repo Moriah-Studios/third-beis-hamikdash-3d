@@ -132,6 +132,7 @@ export type StoryId =
   | 'david_aravnah'
   | 'rishon_shamir_build'
   | 'shlomo_dedication'
+  | 'parashas_hamelech_torah'
   | 'yehoyada_yoash'
   | 'zechariah_azarah'
   | 'uziyahu_ketores'
@@ -161,6 +162,9 @@ export type StoryId =
   | 'omer_night_harvest'
   | 'ten_miracles_mikdash'
   | 'choni_hameagel_rain'
+  | 'nikanor_metzora_threshold'
+  | 'tzitz_choshen_vestments'
+  | 'sefiras_hashekel_vault'
   | 'sanhedrin_gazis'
   | 'hillel_pesach_shabbos'
   | 'hillel_simchas_hashoevah'
@@ -456,6 +460,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'חנוכת הבית הראשון בימי שלמה המלך',
       subtitle: 'הכנסת ארון הברית אל תחת כנפי הכרובים, ענן הכבוד הממלא את ההיכל וירידת האש מן השמיים',
       badge: 'מלכים א׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'parashas_hamelech_torah',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Parashas HaMelech & the King’s Sefer Torah',
+      subtitle: 'The king writes a Sefer Torah of his own, carries it on his arm & reads it every day to keep his heart humble',
+      badge: 'Devarim 17 · Sanhedrin 21b · 4 Scenes',
+    },
+    he: {
+      title: 'פרשת המלך וספר התורה של המלך',
+      subtitle: 'המלך כותב ספר תורה לעצמו, תולה אותו בזרועו וקורא בו כל ימי חייו, ״לבלתי רום לבבו מאחיו״',
+      badge: 'דברים י״ז · סנהדרין כ״א · 4 סצנות',
     },
   },
   {
@@ -862,6 +880,48 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'חוני המעגל ותפילת הגשמים',
       subtitle: 'כשאין יורדים גשמים הוא עג עוגה, עומד בתוכה ומתחנן כבן לפני אביו עד שיורדים גשמי ברכה',
       badge: 'תענית כ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'nikanor_metzora_threshold',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Sha’ar Nikanor & the Threshold of Purification',
+      subtitle: 'A healed metzora climbs the fifteen steps, stands in the gate while the Kohen stands inside & returns to his family',
+      badge: 'Negaim 14 · Sotah 7a · 4 Scenes',
+    },
+    he: {
+      title: 'שער ניקנור וספּוֹ של המצורע והמיטהר',
+      subtitle: 'המצורע שנרפא עולה בחמש עשרה המעלות, עומד בשער והכהן מבפנים, וחוזר טהור אל משפחתו',
+      badge: 'נגעים י״ד · סוטה ז׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'tzitz_choshen_vestments',
+    group: 'bayis_sheni',
+    en: {
+      title: 'The Tzitz & Choshen: Eight Golden Vestments',
+      subtitle: 'Eight garments that atone, twelve tribal stones over the heart, a golden plate on the forehead & bells on the Me’il',
+      badge: 'Shemos 28 · Zevachim 88b · 4 Scenes',
+    },
+    he: {
+      title: 'הציץ והחושן — שמונה בגדי זהב של הכהן הגדול',
+      subtitle: 'שמונה בגדים המכפרים, שתים עשרה אבני השבטים על הלב, ציץ הזהב על המצח ופעמוני המעיל',
+      badge: 'שמות כ״ח · זבחים פ״ח · 4 סצנות',
+    },
+  },
+  {
+    id: 'sefiras_hashekel_vault',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Sefiras HaShekel & Terumas HaLishkah',
+      subtitle: 'The call goes out in Adar, three baskets are filled for Jews near and far & every giver has an equal share in the Tamid',
+      badge: 'Shekalim 1, 3 · Shemos 30 · 4 Scenes',
+    },
+    he: {
+      title: 'מחצית השקל ותרומת הלשכה',
+      subtitle: 'באדר משמיעים על השקלים, שלוש קופות נתרמות בשם הקרובים והרחוקים, ולכולם חלק שווה בקורבן התמיד',
+      badge: 'שקלים א׳, ג׳ · שמות ל׳ · 4 סצנות',
     },
   },
   {

@@ -697,6 +697,10 @@ export const LOCALE_FR: LocalePack = {
     ten_miracles_mikdash: 'Les dix miracles manifestes du Beit HaMikdach',
     choni_hameagel_rain: '‘Honi HaMeaguel et la prière pour la pluie',
     chashmonaim_altar_stones: 'Les ‘Hachmonaïm et les pierres de l’Autel mises en gueniza',
+    parashas_hamelech_torah: 'Parachat HaMélekh et le Séfer Torah du roi',
+    nikanor_metzora_threshold: 'Chaar Nikanor et le seuil de la purification',
+    tzitz_choshen_vestments: 'Le Tsits et le ‘Hochen : les huit vêtements d’or',
+    sefiras_hashekel_vault: 'Le demi-chékel et Teroumat HaLichka',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',
