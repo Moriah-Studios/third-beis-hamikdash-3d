@@ -14,6 +14,11 @@ export type ShittahPresetId =
   | 'metzudos'
   | 'malbim'
   | 'ramchal_mishkanei_elyon'
+  | 'tiferes_yisrael'
+  | 'rosh_shemayah'
+  | 'ramban_mishkan'
+  | 'gra_yechezkel'
+  | 'abarbanel_shlishi'
 
 export interface ShittahOptions {
   lechemShape: 'rambam_box' | 'rashi_boat'
@@ -51,6 +56,13 @@ export interface ShittahOptions {
   argamanHue: 'rambam_crimson' | 'raavad_purple'
   choshenUrimMode: 'rambam_yah_bulging' | 'rashi_yeshurun_glow'
   menorahEmergency: 'gold_mikshah' | 'non_gold_hollow'
+  mishkanKerashim: 'rashi_uniform' | 'ramban_tapered'
+  mishkanRoof: 'rashi_flat' | 'ibn_ezra_pitched'
+  aronPoles: 'rashi_long' | 'ramban_short'
+  menorahBase: 'rambam_tripod' | 'rashi_box'
+  shulchanMisgeres: 'rambam_below' | 'rashi_above'
+  rishonUlamHeight: 'melachim_30' | 'divrei_hayamim_120'
+  sheniAzarahGates: 'middos_7' | 'abba_yosi_13'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -91,6 +103,13 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   argamanHue: 'rambam_crimson',
   choshenUrimMode: 'rambam_yah_bulging',
   menorahEmergency: 'gold_mikshah',
+  mishkanKerashim: 'rashi_uniform',
+  mishkanRoof: 'rashi_flat',
+  aronPoles: 'rashi_long',
+  menorahBase: 'rambam_tripod',
+  shulchanMisgeres: 'rambam_below',
+  rishonUlamHeight: 'melachim_30',
+  sheniAzarahGates: 'middos_7',
 }
 
 interface PresetText {
@@ -294,6 +313,118 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       name: 'רמח״ל · משכני עליון',
       summary: 'תבנית הבית העתיד לפי הרמח״ל: הר הבית שלושת אלפים אמה, עמודים של שישים אמה בכל שער, רצפה מוגבהת, כבש בדרום, ולשכות בנות שלוש קומות הנשענות על עמודים שבעובי הכותל. אין בניין נפרד במערב. הדגם שומר על תבנית החצרות שלו: לפי הרמח״ל מידת החצר החיצונה 317 על 312 אמה, הסורג והחיל מחוץ לה, הרצפה בגובה השערים, ומאחורי הבית אחת עשרה אמה. בעניינים שלא דן בהם נשארת ברירת המחדל.',
       citations: ['רמח״ל, משכני עליון א, א; א, ג–ד; א, ז–ט; ב, ב; ב, ד–ה; ג, ב; ד, א; ה, א–ג', 'יחזקאל מ, ט–יז; מא, יב–טו; מב, א–כ'],
+    },
+  },
+  {
+    id: 'tiferes_yisrael',
+    parent: 'rashi_middos',
+    options: {
+      ...DEFAULT_SHITTAH,
+      lionFootprint: 'stepped',
+      sheniChambersOrder: 'middos',
+      sheniAzarahGates: 'middos_7',
+      lechemShape: 'rambam_box',
+      menorahBase: 'rashi_box',
+      shulchanMisgeres: 'rashi_above',
+    },
+    en: {
+      name: 'Tiferes Yisrael · Yachin u’Boaz & Tzuras Beis HaMikdash',
+      summary: 'Follows the stepped 100/70 lion-shaped outline and Middos chamber order with seven Azarah gates, box-shaped Menorah pedestal, and raised Shulchan rim (misgeres).',
+      citations: ['Tiferes Yisrael, Yachin u’Boaz on Middos 1:4–5, 4:7, 5:3–4', 'Tzuras Beis HaMikdash', 'Menachos 96b · Rashi on Shemos 25:25, 31'],
+    },
+    he: {
+      name: 'תפארת ישראל · יכין ובועז וצורת בית המקדש',
+      summary: 'תבנית צורת הארי המדורגת (100 ו־70 אמה) וסדר הלשכות כמשנת מדות, עם שבעה שערי עזרה, ירך מנורה מרובעת כתיבה ומסגרת שולחן בולטת כלפי מעלה.',
+      citations: ['תפארת ישראל, יכין ובועז על מדות א, ד–ה; ד, ז; ה, ג–ד', 'צורת בית המקדש', 'בבלי מנחות צו ע״ב · רש״י על שמות כה, כה ולא'],
+    },
+  },
+  {
+    id: 'rosh_shemayah',
+    parent: 'rashi_middos',
+    options: {
+      ...DEFAULT_SHITTAH,
+      lionFootprint: 'stepped',
+      taimPlan: 'row_cells',
+      sheniAzarahGates: 'abba_yosi_13',
+      sheniChambersOrder: 'middos',
+      menorahBase: 'rashi_box',
+    },
+    en: {
+      name: 'Rosh & R’ Shemayah · Middos Blueprint',
+      summary: 'Follows the stepped 100/70 lion plan, horizontal rows of 38 Ta’im side-cells, and Middos chamber order, paired with the thirteen Azarah gates of Abba Yosi ben Chanan and R’ Shemayah and a box-shaped Menorah pedestal.',
+      citations: ['Rosh & R’ Shemayah on Middos 4:3, 4:7, 5:3–4', 'Mishnah Shekalim 6:3', 'Rashi on Shemos 25:31'],
+    },
+    he: {
+      name: 'הרא״ש ור׳ שמעיה · תבנית מדות',
+      summary: 'תבנית הארי המדורגת (100 ו־70 אמה), שלושים ושמונה תאים בשורות אופקיות וסדר הלשכות כמשנת מדות, עם שלושה עשר שערי עזרה כדעת אבא יוסי בן חנן ור׳ שמעיה וירך מנורה מרובעת כתיבה.',
+      citations: ['רא״ש ור׳ שמעיה על מדות ד, ג; ד, ז; ה, ג–ד', 'משנה שקלים ו, ג', 'רש״י על שמות כה, לא'],
+    },
+  },
+  {
+    id: 'ramban_mishkan',
+    parent: 'rashi_middos',
+    options: {
+      ...DEFAULT_SHITTAH,
+      mishkanKerashim: 'ramban_tapered',
+      aronPoles: 'ramban_short',
+      meilCut: 'raavad_unsplit',
+      choshenUrimMode: 'rashi_yeshurun_glow',
+      menorahBase: 'rashi_box',
+    },
+    en: {
+      name: 'Ramban · Chumash & Mishkan Synthesis',
+      summary: 'Combines Ramban’s readings of the Mishkan planks tapering to one etzba at the top and the Aron poles running along the 1½-amah short ends, alongside an unsplit Me’il, glowing “Shivtei Yeshurun” Choshen letters, and a box-shaped Menorah base.',
+      citations: ['Ramban on Shemos 25:12–15, 26:16', 'Shabbos 98b · Menachos 98b', 'Rashi on Shemos 25:31 · Yoma 73b'],
+    },
+    he: {
+      name: 'הרמב״ן · חומש ותבנית המשכן',
+      summary: 'משלב את שיטת הרמב״ן בקרשי המשכן המשופעים לאצבע אחת למעלה ובבדי הארון הנמשכים לאורך הדפנות הקצרות (אמה וחצי), לצד מעיל שלם שאינו חלוק, אותיות ״שבטי ישורון״ מאירות בחושן וירך מנורה מרובעת.',
+      citations: ['רמב״ן על שמות כה, יב–טו; כו, טז', 'בבלי שבת צח ע״ב · בבלי מנחות צח ע״ב', 'רש״י על שמות כה, לא · בבלי יומא עג ע״ב'],
+    },
+  },
+  {
+    id: 'gra_yechezkel',
+    parent: 'rambam_yechezkel',
+    options: {
+      ...DEFAULT_SHITTAH,
+      outerCourt: 'yechezkel_open',
+      ezrasNashim: 'omitted',
+      lionFootprint: 'stepped',
+      amahStandard: 'rav_chaim_naeh',
+      sheniAzarahGates: 'abba_yosi_13',
+      menorahBranches: 'curved',
+    },
+    en: {
+      name: 'Vilna Gaon · Yechezkel 40–48 & Eliyahu Rabbah',
+      summary: 'Open outer court without a separate Ezras Nashim, stepped sanctuary plan, standard 48-cm amah measure, curved Menorah branches, and thirteen Azarah gates per Abba Yosi ben Chanan.',
+      citations: ['Vilna Gaon (Tzuras HaBayis / Yechezkel 40–48)', 'Mishnah Shekalim 6:3 · Eliyahu Rabbah', 'Yechezkel 40:17–19'],
+    },
+    he: {
+      name: 'הגר״א · יחזקאל מ–מח ואליהו רבה',
+      summary: 'חצר חיצונה פתוחה בלא עזרת נשים נפרדת, תבנית מדורגת להיכל, שיעור אמה של 48 ס״מ, קני מנורה מעוגלים ושלושה עשר שערי עזרה כדעת אבא יוסי בן חנן.',
+      citations: ['ביאור הגר״א ליחזקאל מ–מח', 'משנה שקלים ו, ג · אליהו רבה', 'יחזקאל מ, יז–יט'],
+    },
+  },
+  {
+    id: 'abarbanel_shlishi',
+    parent: 'rambam_yechezkel',
+    options: {
+      ...DEFAULT_SHITTAH,
+      mishkanRoof: 'ibn_ezra_pitched',
+      ezrasNashim: 'omitted',
+      outerCourt: 'yechezkel_open',
+      rishonUlamHeight: 'divrei_hayamim_120',
+      menorahBranches: 'curved',
+    },
+    en: {
+      name: 'Abarbanel · Yechezkel 40–48 & Shemos 26',
+      summary: 'Combines Abarbanel’s pitched tent roof (shipei ohel) for the Mishkan, open outer court without Ezras Nashim, monumental 120-amah First Temple Ulam facade, and curved Menorah branches.',
+      citations: ['Abarbanel on Shemos 26', 'Abarbanel on Melachim I 6:3 & Yechezkel 40–48', 'Divrei HaYamim II 3:4'],
+    },
+    he: {
+      name: 'אברבנאל · יחזקאל מ–מח ושמות כו',
+      summary: 'משלב את שיטת אברבנאל בגג משופע לאוהל המשכן (שיפוע אוהל), חצר חיצונה פתוחה בלא עזרת נשים, חזית אולם בת 120 אמה בבית ראשון וקני מנורה מעוגלים.',
+      citations: ['אברבנאל על שמות כו', 'אברבנאל על מלכים א ו, ג ויחזקאל מ–מח', 'דברי הימים ב ג, ד'],
     },
   },
 ]
@@ -908,6 +1039,104 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'חומר המנורה ועיטוריה',
       optionA: choice('זהב מקשה · בעיטורי גביעים כפתורים ופרחים', 'מנורת זהב טהור עשויה כמקשה אחת ובה עשרים ושנים גביעים, אחד עשר כפתורים ותשעה פרחים.', 'רמב״ם הלכות בית הבחירה ג, ד–ה · שמות כה, לא–לו'),
       optionB: choice('שעת הדחק · מתכת אחרת, חלולה וחלקה', 'כשאין זהב (כבימי החשמונאים) מותר לעשות מנורה חלולה משאר מתכות בלא גביעים, כפתורים ופרחים.', 'רמב״ם הלכות בית הבחירה ג, ד–ה · בבלי מנחות כח ע״ב · בבלי ראש השנה כד ע״ב'),
+    },
+  },
+  {
+    key: 'mishkanKerashim', zone: 'sanctuary', values: ['rashi_uniform', 'ramban_tapered'],
+    focusAmos: { pos: [-96, 9, 14], target: [-114, 5, 0], fov: 50 },
+    en: {
+      title: 'Thickness of the Mishkan planks (Kerashim)',
+      optionA: choice('Rashi & R’ Nechemyah · Uniform 1 amah', 'Each upright plank maintains an even one-amah thickness from base to top, forming a flat vertical outer wall.', 'Shabbos 98b · Shemos 26:16 · Rashi there'),
+      optionB: choice('Ramban & R’ Yehudah · Tapered to 1 etzba', 'Each plank is one amah thick at the base and tapers smoothly upward to one fingerbreadth (etzba) at the top.', 'Shabbos 98b · Ramban on Shemos 26:16'),
+    },
+    he: {
+      title: 'עובי קרשי המשכן',
+      optionA: choice('רש״י ור׳ נחמיה · אמה אחת שווה', 'כל קרש שומר על עובי אחיד של אמה אחת מתחתיתו ועד ראשו ויוצר כותל אנכי ישר.', 'בבלי שבת צח ע״ב · שמות כו, טז · רש״י שם'),
+      optionB: choice('רמב״ן ור׳ יהודה · משופע עד אצבע', 'עובי כל קרש אמה אחת למטה והוא הולך ומשתפע כלפי מעלה עד לעובי אצבע אחת בראשו.', 'בבלי שבת צח ע״ב · רמב״ן על שמות כו, טז'),
+    },
+  },
+  {
+    key: 'mishkanRoof', zone: 'sanctuary', values: ['rashi_flat', 'ibn_ezra_pitched'],
+    focusAmos: { pos: [-92, 16, 18], target: [-114, 8, 0], fov: 52 },
+    en: {
+      title: 'Profile of the Mishkan roof',
+      optionA: choice('Rashi · Flat horizontal roof', 'The layered linen, goat-hair, ram-skin, and tachash coverings stretch flat horizontally across the ten-amah ceiling.', 'Shemos 26:1–14 · Rashi there · Shabbos 98b'),
+      optionB: choice('Ibn Ezra & Abarbanel · Pitched ridge tent', 'The coverings rise to a central ridge (shipei ohel) sloping downward on either side to shed rain and wind.', 'Ibn Ezra on Shemos 26:1–14 · Abarbanel on Shemos 26'),
+    },
+    he: {
+      title: 'צורת גג המשכן',
+      optionA: choice('רש״י · גג שטוח ואופקי', 'יריעות התכלת והעזים ומכסאות העורות פרוסות בשטח אופקי ישר על פני עשר האמות.', 'שמות כו, א–יד · רש״י שם · בבלי שבת צח ע״ב'),
+      optionB: choice('אבן עזרא ואברבנאל · גג משופע כשיפוע אוהל', 'היריעות עולות אל שדרה מרכזית ויורדות בשיפוע משני הצדדים להסטת גשם ורוח.', 'אבן עזרא על שמות כו, א–יד · אברבנאל על שמות כו'),
+    },
+  },
+  {
+    key: 'aronPoles', zone: 'vessels_garments', values: ['rashi_long', 'ramban_short'],
+    focusAmos: { pos: [-119.8, 12.6, 2.2], target: [-123.5, 11.2, 0], fov: 44 },
+    en: {
+      title: 'Orientation of the Aron poles (Baddim)',
+      optionA: choice('Rashi & R’ Yehudah · Along 2½-amah long sides', 'The golden rings and acacia poles run along the two 2½-amah long sides of the Ark, matching the face of the Paroches.', 'Shemos 25:12–15 · Menachos 98b · Rashi there'),
+      optionB: choice('Ramban & R’ Meir · Along 1½-amah short ends', 'The poles run along the two 1½-amah short ends of the Ark, carried lengthwise between the poles.', 'Menachos 98b · Ramban on Shemos 25:12–15'),
+    },
+    he: {
+      title: 'כיוון בדי הארון',
+      optionA: choice('רש״י ור׳ יהודה · בצלעות האורך (ב׳ וחצי אמות)', 'הטבעות והבדים נתונים בשתי צלעות האורך של הארון (אמתיים וחצי), כנגד פני הפרוכת.', 'שמות כה, יב–טו · בבלי מנחות צח ע״ב · רש״י שם'),
+      optionB: choice('רמב״ן ור׳ מאיר · בצלעות הרוחב (אמה וחצי)', 'הבדים נתונים בשתי צלעות הרוחב הקצרות של הארון (אמה וחצי).', 'בבלי מנחות צח ע״ב · רמב״ן על שמות כה, יב–טו'),
+    },
+  },
+  {
+    key: 'menorahBase', zone: 'vessels_garments', values: ['rambam_tripod', 'rashi_box'],
+    focusAmos: { pos: [-103.5, 11.6, 6.2], target: [-99, 10.6, 7.5], fov: 42 },
+    en: {
+      title: 'Shape of the Menorah base (Yerech)',
+      optionA: choice('Rambam · Three-legged tripod', 'The central shaft rests on a triangular flared base supported by three curved legs, per Hilchos Beis HaBechirah.', 'Rambam, Hilchos Beis HaBechirah 3:2 · Shemos 25:31'),
+      optionB: choice('Rashi · Box-like pedestal (Yerech)', 'The base is formed as a solid box-like pedestal with a hollow base chamber underneath, following Rashi and Baraisa d’Meleches HaMishkan.', 'Rashi on Shemos 25:31 · Baraisa d’Meleches HaMishkan 10'),
+    },
+    he: {
+      title: 'צורת ירך המנורה (הבסיס)',
+      optionA: choice('רמב״ם · תלת־רגל (שלוש רגליים)', 'הקנה המרכזי ניצב על בסיס משולש הנתמך בשלוש רגליים, כדברי הרמב״ם בהלכות בית הבחירה.', 'רמב״ם הלכות בית הבחירה ג, ב · שמות כה, לא'),
+      optionB: choice('רש״י · כמין תיבה', 'ירך המנורה עשויה כתיבה וחלול תחתיה כמין רגלי תיבה, כדברי רש״י וברייתא דמלאכת המשכן.', 'רש״י על שמות כה, לא · ברייתא דמלאכת המשכן פרק י'),
+    },
+  },
+  {
+    key: 'shulchanMisgeres', zone: 'vessels_garments', values: ['rambam_below', 'rashi_above'],
+    focusAmos: { pos: [-96.5, 13.0, -5.8], target: [-99, 11.6, -7.5], fov: 42 },
+    en: {
+      title: 'Position of the Shulchan frame (Misgeres)',
+      optionA: choice('Rambam & Tosafos · Structural apron below tabletop', 'The one-tefach wooden frame joins the four legs beneath the tabletop to brace the table, leaving the top flush.', 'Menachos 96b · Tosafos there · Rambam, Hilchos Beis HaBechirah 3:13'),
+      optionB: choice('Rashi · Raised rim above tabletop', 'The one-tefach frame rises above the top surface of the Shulchan like a parapet around the edges.', 'Menachos 96b · Rashi on Shemos 25:25'),
+    },
+    he: {
+      title: 'מקום מסגרת השולחן',
+      optionA: choice('רמב״ם ותוספות · מתחת לדף השולחן', 'מסגרת ברוחב טפח מחברת את ארבע הרגליים מתחת לדף השולחן לחיזוק, וראש השולחן חלק.', 'בבלי מנחות צו ע״ב · תוספות שם · רמב״ם הלכות בית הבחירה ג, יג'),
+      optionB: choice('רש״י · מסגרת בולטת מעל הדף', 'המסגרת ברוחב טפח עולה מעל פני השולחן כמעקה המקיף את שוליו.', 'בבלי מנחות צו ע״ב · רש״י על שמות כה, כה'),
+    },
+  },
+  {
+    key: 'rishonUlamHeight', zone: 'sanctuary', values: ['melachim_30', 'divrei_hayamim_120'],
+    focusAmos: { pos: [-10, 68, 72], target: [-74, 42, 0], fov: 56 },
+    en: {
+      title: 'Height of the Bayis Rishon Ulam',
+      optionA: choice('Melachim I · Flush 30 amos', 'Follows the 30-amah height of the main Sanctuary hall, giving a unified horizontal roofline.', 'Melachim I 6:2–3 · Rashi there'),
+      optionB: choice('Divrei HaYamim II · Monumental 120-amah tower', 'Raises the Ulam entrance facade to a monumental 120 amos, as stated in II Divrei HaYamim and explained by Radak, Ralbag, and Metzudos.', 'Divrei HaYamim II 3:4 · Radak, Ralbag & Metzudos there'),
+    },
+    he: {
+      title: 'גובה האולם בבית ראשון',
+      optionA: choice('מלכים א · שלושים אמה בגובה הבית', 'האולם עומד בגובה שלושים אמה בשווה עם גג ההיכל והדביר בקו אופקי אחיד.', 'מלכים א ו, ב–ג · רש״י שם'),
+      optionB: choice('דברי הימים ב · מגדל בן מאה ועשרים אמה', 'חזית האולם מתנשאת לגובה מאה ועשרים אמה, ככתוב בדברי הימים ב וכביאורי רד״ק, רלב״ג ומצודות.', 'דברי הימים ב ג, ד · רד״ק, רלב״ג ומצודות שם'),
+    },
+  },
+  {
+    key: 'sheniAzarahGates', zone: 'second_temple', values: ['middos_7', 'abba_yosi_13'],
+    focusAmos: { pos: [52, 130, 88], target: [-56, 20, 0], fov: 62 },
+    en: {
+      title: 'Number of Azarah gates in Bayis Sheni',
+      optionA: choice('Middos & Rambam · 7 Azarah gates', 'Three gates on the north, three on the south, and Nikanor on the east form the seven principal gates of the Azarah.', 'Mishnah Middos 1:4–5, 2:6 · Rambam, Hilchos Beis HaBechirah 5:14–16'),
+      optionB: choice('Abba Yosi ben Chanan · 13 Azarah gates', 'Records thirteen gates around the Azarah court, following Mishnah Shekalim 6:3, R’ Shemayah, Tosefos Yom Tov (Tzuras HaBayis), and R’ Shlomo Sirilio.', 'Mishnah Shekalim 6:3 · R’ Shemayah · Tosefos Yom Tov (Tzuras HaBayis) · R’ Shlomo Sirilio'),
+    },
+    he: {
+      title: 'מספר שערי העזרה בבית שני',
+      optionA: choice('משנה מדות ורמב״ם · שבעה שערים', 'שלושה שערים בצפון, שלושה בדרום ושער ניקנור במזרח — שבעת השערים העיקריים של העזרה.', 'משנה מדות א, ד–ה; ב, ו · רמב״ם הלכות בית הבחירה ה, יד–טז'),
+      optionB: choice('אבא יוסי בן חנן · שלושה עשר שערים', 'מונה שלושה עשר שערים מסביב לעזרה, על פי משנת שקלים וביאורי ר׳ שמעיה, תוספות יום טוב (צורת הבית) ור׳ שלמה סיריליאו.', 'משנה שקלים ו, ג · ר׳ שמעיה · תוספות יום טוב (צורת הבית) · ר׳ שלמה סיריליאו'),
     },
   },
 ]

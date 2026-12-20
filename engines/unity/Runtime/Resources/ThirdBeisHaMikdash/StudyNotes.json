@@ -124,6 +124,20 @@
      "en": "The seven days of dedication represent the work a person can do within ordinary human capacities. The eighth day reveals a holiness beyond those limits, and the Mishkan shows how that revelation can dwell within the world prepared for it.",
      "he": "שבעת ימי המילואים מייצגים את העבודה שבכוח האדם לעשות לפי מידתו. ביום השמיני מתגלה קדושה שלמעלה ממידה זו, והמשכן מראה כיצד גילוי זה שורה בתוך העולם שהוכן לקבלו."
     }
+   },
+   {
+    "commentator": {
+     "en": "Ramban",
+     "he": "רמב״ן"
+    },
+    "work": {
+     "en": "Shemos 26:15–16 · Mishkan construction",
+     "he": "שמות כ״ו, ט״ו–ט״ז · בניין המשכן"
+    },
+    "explanation": {
+     "en": "Ramban harmonizes the sanctuary’s forty-eight gold-plated acacia boards (supporting R’ Yehudah’s tapered profile) with the four layered coverings erected on the eighth day so the Shechinah could rest visibly over the people.",
+     "he": "הרמב״ן מבאר את ארבעים ושמונה קרשי השיטים מצופי הזהב (כשיטת רבי יהודה שהולכים ודקים למעלה) ואת ארבעת הכיסויים שהוקמו כדי שתשרה השכינה בגלוי בתוך ישראל."
+    }
    }
   ],
   "mishkan_nesiim": [
@@ -299,6 +313,34 @@
     "explanation": {
      "en": "Shlomo asks how a building could contain the One whom even the heavens cannot hold. He asks that Hashem attend to prayers directed toward the House and hear them from heaven.",
      "he": "שלמה שואל כיצד יוכל בית להכיל את מי שאף השמים אינם יכולים להכילו. הוא מבקש שה׳ יפנה אל התפילות הנישאות כלפי הבית וישמע אותן מן השמים."
+    }
+   },
+   {
+    "commentator": {
+     "en": "Ralbag",
+     "he": "רלב״ג"
+    },
+    "work": {
+     "en": "Melachim I 6–7 · Architecture of Solomon’s House",
+     "he": "מלכים א׳ ו׳–ז׳ · מבנה בית שלמה"
+    },
+    "explanation": {
+     "en": "Ralbag synthesizes Solomon’s complete building plan — the three-tier Yatzi’a ledges, outward-splayed Shkufim Atumim windows, bronze pillars Yachin and Boaz, ten wheeled Mechonot, and the Ulam height divergence with Divrei HaYamim II 3:4.",
+     "he": "הרלב״ג מסכם את תכנית בניין שלמה כולה: מגרעות שלוש קומות היציע, חלוני שקופים אטומים, עמודי יכין ובועז, עשר המכונות האופניות ושאלת גובה האולם לעומת דברי הימים ב׳ ג׳, ד׳."
+    }
+   },
+   {
+    "commentator": {
+     "en": "Aruch HaShulchan Ha’Asid",
+     "he": "ערוך השולחן העתיד"
+    },
+    "work": {
+     "en": "Hilchos Beis HaBechirah, Siman 12–13",
+     "he": "הלכות בית הבחירה, סימן י״ב–י״ג"
+    },
+    "explanation": {
+     "en": "Aruch HaShulchan Ha’Asid reviews the orientation of the Aron and its ten-amah poles reaching the Paroches inside the newly dedicated Devir.",
+     "he": "ערוך השולחן העתיד סוקר את העמדת הארון ובדיו בני עשר האמות המגיעים עד הפרוכת בתוך הדביר שנחנך."
     }
    }
   ],
@@ -664,6 +706,34 @@
      "en": "The Rebbe explains why the Gemara centers the oil miracle while Al HaNissim recounts the military victory. The victory made it possible to rededicate the House, and the miracle of pure oil expresses the spiritual freedom at the heart of that victory.",
      "he": "הרבי מסביר מדוע הגמרא מעמידה במרכז את נס השמן, ואילו על הנסים מספר על הניצחון במלחמה. הניצחון אפשר את חידוש העבודה במקדש, ונס השמן הטהור מבטא את החירות הרוחנית שעמדה במרכזו."
     }
+   },
+   {
+    "commentator": {
+     "en": "Rabbeinu Chananel",
+     "he": "רבנו חננאל"
+    },
+    "work": {
+     "en": "Shabbos 21b–22b · The Menorah miracle",
+     "he": "שבת כ״א ע״ב–כ״ב ע״ב · נס המנורה"
+    },
+    "explanation": {
+     "en": "Rabbeinu Chananel underscores that the intact seal of the Kohen Gadol safeguarded the flask from ritual impurity, enabling the Hasmoneans to rekindle the Sanctuary Menorah immediately upon rededication.",
+     "he": "רבנו חננאל מדגיש שחותמו השלם של הכהן הגדול שמר על פך השמן מטומאה ואפשר לחשמונאים להדליק מיד את מנורת המקדש בחנוכת הבית."
+    }
+   },
+   {
+    "commentator": {
+     "en": "Ritva",
+     "he": "ריטב״א"
+    },
+    "work": {
+     "en": "Shabbos 21b · Eight days of lights",
+     "he": "שבת כ״א ע״ב · שמונת ימי החנוכה"
+    },
+    "explanation": {
+     "en": "Ritva explains that even after the first night’s oil burned, the miracle multiplied in each remaining day, uniting the purity of the Sanctuary oil with public thanksgiving across Israel.",
+     "he": "הריטב״א מבאר שהנס התמשך בכל יום משמונת הימים וחיבר את טהרת שמן המקדש עם פרסומי ניסא והודאה בישראל."
+    }
    }
   ],
   "nikanor_doors": [
@@ -795,6 +865,48 @@
     "explanation": {
      "en": "The Rebbe reads the red heifer as a model for all mitzvos because it reveals the Divine will that underlies even those commandments whose reasons we grasp. Its ash can restore purity after contact with death, a possibility the Midrash says left Moshe astonished.",
      "he": "הרבי רואה בפרה האדומה דוגמה לכל המצוות, שכן היא מגלה את הרצון האלוקי שביסודן גם כשיש להן טעם מובן. אפרה מחזיר את הטהרה לאחר מגע במת, אפשרות שעליה תמה משה לפי המדרש."
+    }
+   },
+   {
+    "commentator": {
+     "en": "Rash mi’Shantz",
+     "he": "ר״ש משאנץ"
+    },
+    "work": {
+     "en": "Parah 3:1–3 · Lishkas Beis HaEven & oxen",
+     "he": "פרה ג׳, א׳–ג׳ · לשכת בית האבן והשוורים"
+    },
+    "explanation": {
+     "en": "Rash mi’Shantz details how the children born in walled courts over hollow rock cavities rode upon oxen bearing stone vessels to Shiloach so no hidden grave impurity could touch the water.",
+     "he": "הר״ש משאנץ מפרט כיצד תינוקות שגדלו בחצרות בנויות על סלע וחלל מתחתן רכבו על שוורים ונשאו כלי אבן לשילוח כדי שלא תחול עליהם טומאת קבר התהום."
+    }
+   },
+   {
+    "commentator": {
+     "en": "Tiferes Yisrael",
+     "he": "תפארת ישראל"
+    },
+    "work": {
+     "en": "Parah 3:1–3 · Double-arched causeway",
+     "he": "פרה ג׳, א׳–ג׳ · כבש הכיפין"
+    },
+    "explanation": {
+     "en": "Tiferes Yisrael maps the alternating pier-over-arch engineering of the causeway linking Har HaBayis to Har HaMishchah to seal off any unseen grave beneath the valley.",
+     "he": "תפארת ישראל ממפה את בניית הכיפין על גבי כיפין מהר הבית להר המשחה כדי לחצוץ מפני כל קבר תהום שבנחל."
+    }
+   },
+   {
+    "commentator": {
+     "en": "Meiri",
+     "he": "מאירי"
+    },
+    "work": {
+     "en": "Yoma 2a · Seven-day quarantine",
+     "he": "יומא ב׳ ע״א · הפרשת שבעה ימים"
+    },
+    "explanation": {
+     "en": "Meiri contrasts the biblical seven-day separation before Yom Kippur with the heightened rabbinic quarantine in Lishkas Beis HaEven preceding the burning of the Parah Adumah.",
+     "he": "המאירי מבחין בין הפרשת שבעת הימים שלפני יום הכיפורים לבין ההפרשה המחמירה בלשכת בית האבן קודם שריפת הפרה האדומה."
     }
    }
   ],
@@ -1101,6 +1213,20 @@
     "explanation": {
      "en": "Rambam associates Yechezkel’s plan with the future Temple and notes that its details are not fully explained in the prophecy. The builders of the Second Temple followed Shlomo’s plan while incorporating features that were clear to them from Yechezkel.",
      "he": "הרמב״ם מייחס את תבנית יחזקאל למקדש העתיד ומציין שפרטיה אינם מפורשים לגמרי בנבואה. בוני הבית השני בנו כבניין שלמה ושילבו בו פרטים שנתבארו להם מתוך דברי יחזקאל."
+    }
+   },
+   {
+    "commentator": {
+     "en": "Aruch HaShulchan Ha’Asid",
+     "he": "ערוך השולחן העתיד"
+    },
+    "work": {
+     "en": "Hilchos Beis HaBechirah, Siman 6–8, 14–15",
+     "he": "הלכות בית הבחירה, סימן ו׳–ח׳, י״ד–ט״ו"
+    },
+    "explanation": {
+     "en": "Aruch HaShulchan Ha’Asid aligns Yechezkel’s prophetic altar tiers (Cheik HaAretz through the 24×24 Ariel hearth) with the eternal Kedushah of the Sanctuary site awaiting the Shechinah’s return.",
+     "he": "ערוך השולחן העתיד משלב את מדרגות המזבח שביחזקאל (מחיק הארץ עד אריאל בן עשרים וארבע) עם הקדושה הנצחית של מקום המקדש המצפה לשוב השכינה."
     }
    }
   ],

@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.8.0',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Classic Commentators Across Every Era, First Temple Fire Lion, Lifelike People & Deeper Study Controls',
+      he: 'שיטות הראשונים ומפרשי המשנה בכל הדורות, ארי רבוץ מן האש, דמויות חיות והעמקת בקרי הלימוד',
+    },
+    en: [
+      'The First Temple copper altar now crowns its wood pyre with a living crouching fire lion sculpted from layered glowing flames, alongside deeper carved striding-lion reliefs across the ten bronze laver stands.',
+      'Across every era, Kohanim, Levi’im, and courtyard visitors now show warm natural skin tones under Jerusalem sunlight, subtle highlights in the eyes, realistic sheen across woven linen, silk, and velvet garments, and soft shadows anchoring every foot cleanly to the stone floor.',
+      'Seven new cross-era opinion controls let you switch between uniform and tapered Tabernacle planks, flat and pitched tent roofs, long-side and short-end Ark poles, tripod and box-shaped Menorah bases, low and raised Showbread table rims, the 30- or 120-cubit First Temple front hall, and seven or thirteen Second Temple courtyard gates, joined by five new nested commentator profiles including Tiferes Yisrael, Rosh & R’ Shemayah, Ramban, Gra, and Abarbanel.',
+      'The Second Temple gains the two master cubit measuring rods above the Shushan Gate, the silver service-vessel table west of the altar ramp, and labeled elevation guides for the prophetic altar tiers described by Yechezkel.',
+      'The Sources library expands with eleven new bilingual primary entries and full Hebrew references spanning all fifty-one chapters of Aruch HaShulchan Ha’Asid, plus richer classic commentaries on five stories synced across the Unreal and Unity editions.',
+    ],
+    he: [
+      'על מזבח הנחושת בבית ראשון נחה כעת דמות חיה של ארי רבוץ עשוי שכבות להבה מוארות בתוך המערכה, לצד תבליטי אריות מחוטבים ועמוקים יותר בעשר המכונות.',
+      'בכל הדורות מציגים הכהנים, הלוויים ועולי הרגל גווני עור טבעיים וחמימים באור ירושלים, ברק עדין בעיניים, מרקם אריג עשיר בבד הפשתן, המשי והקטיפה, והצללה רכה המצמידה כל רגל אל אבני הרצפה.',
+      'שבעה בקרי לימוד חדשים מאפשרים לעבור בין קרשי משכן שווים או הולכים ודקים, גג אוהל שטוח או משופע, בדי ארון באורכו או ברוחבו, בסיס מנורה בן שלוש רגליים או תיבה מדורגת, מסגרת שולחן נמוכה או מוגבהת, אולם בית ראשון בגובה שלושים או מאה ועשרים אמה ושבעה או שלושה עשר שערי עזרה בבית שני, לצד חמש שיטות משנה חדשות של תפארת ישראל, הרא״ש ור׳ שמעיה, הרמב״ן, הגר״א ואברבנאל.',
+      'בבית השני נוספו שתי אמות המידה בעליית שער שושן, שולחן הכסף לכלי השרת במערב הכבש וסימוני מדרגות מזבח העולה לפי חזון יחזקאל.',
+      'ספריית המקורות מתרחבת באחד עשר ערכי מקור דו־לשוניים חדשים ובציונים עבריים מלאים לכל חמישים ואחד הסימנים של ערוך השולחן העתיד, לצד פירושי ראשונים נוספים לחמישה סיפורים המסונכרנים גם בגרסאות הנוספות.',
+    ],
+  },
+  {
     version: '1.7.0',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

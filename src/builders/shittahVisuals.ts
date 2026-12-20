@@ -27,7 +27,7 @@ import type { AtmosphereState } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setBazichimPlacement, setCheruvimFacing, setLechemShape, tone } from './sacredVessels';
+import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAronPoles, setBazichimPlacement, setCheruvimFacing, setLechemShape, setMenorahBase, setShulchanMisgeres, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
 import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
@@ -1002,6 +1002,7 @@ const SECOND_TEMPLE_GROUPS: Readonly<Record<string, (options: ShittahOptions) =>
   'sheni-ulam-wall-bands': ({ ulamRovadin }) => ulamRovadin === 'rambam_wall_bands',
   'sheni-taim-row': ({ taimPlan, lionFootprint }) => !(taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper'),
   'sheni-taim-nested': ({ taimPlan, lionFootprint }) => taimPlan === 'rambam_nested' && lionFootprint === 'rambam_taper',
+  'sheni-azarah-13-gates': (opts) => ((opts as ShittahOptions & { sheniAzarahGates?: 'middos_7' | 'abba_yosi_13' }).sheniAzarahGates ?? 'middos_7') === 'abba_yosi_13',
 };
 
 /** Where a figure goes in a variant: position in amos, and a turn added to his own. */
@@ -1464,6 +1465,60 @@ export function buildShittahVisuals(
   const showRear = fence('soreg_chel_rear', 'rear');
 
   const extraMaterials: THREE.Material[] = [];
+
+  // Yechezkel 43:13–17 Prophetic Altar Tiers subtle datum markers & raycastable bands:
+  // Cheik HaAretz (base furrow), Azarah Ketanah, Azarah Gedolah, Harel, and Ariel (12×12 per quadrant = 24×24 hearth).
+  {
+    const tiersGroup = tagSource(new THREE.Group(), 'yechezkel_altar_tiers');
+    tiersGroup.name = 'yechezkel_altar_tiers';
+    const yBase = MIZBEACH_HAOLAH.position[1];
+    const datumMat = new THREE.MeshStandardMaterial({
+      name: 'Yechezkel altar tier datum',
+      color: 0xc29346,
+      metalness: 0.55,
+      roughness: 0.45,
+      emissive: 0x5c3e12,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    datumMat.defines = { ...datumMat.defines, TB_NO_POINT_LIGHTS: '' };
+    extraMaterials.push(datumMat);
+    const tierSpecs: readonly { name: string; half: number; y: number }[] = [
+      { name: 'cheik_haaretz', half: 17.0, y: yBase + 0.08 },
+      { name: 'azarah_ketanah', half: 16.25, y: yBase + 1.0 },
+      { name: 'azarah_gedolah', half: 15.4, y: yBase + 5.0 },
+      { name: 'harel', half: 14.5, y: yBase + 9.0 },
+      { name: 'ariel_24x24', half: 12.0, y: yBase + 9.85 },
+    ];
+    const barT = 0.045;
+    const barH = 0.045;
+    for (const tier of tierSpecs) {
+      const tg = tagSource(new THREE.Group(), 'yechezkel_altar_tiers');
+      tg.name = `yechezkel_${tier.name}`;
+      // Four subtle corner L-brackets at each prophetic tier elevation (non-shadow-casting, FrontSide).
+      for (const sx of signs) {
+        for (const sz of signs) {
+          const armLen = 1.6;
+          const bx = new THREE.Mesh(new THREE.BoxGeometry(armLen, barH, barT), datumMat);
+          bx.position.set(sx * (tier.half - armLen / 2), tier.y, sz * tier.half);
+          bx.castShadow = false;
+          bx.userData.sourceId = 'yechezkel_altar_tiers';
+          tg.add(bx);
+          const bz = new THREE.Mesh(new THREE.BoxGeometry(barT, barH, armLen), datumMat);
+          bz.position.set(sx * tier.half, tier.y, sz * (tier.half - armLen / 2));
+          bz.castShadow = false;
+          bz.userData.sourceId = 'yechezkel_altar_tiers';
+          tg.add(bz);
+        }
+      }
+      tiersGroup.add(tg);
+    }
+    tiersGroup.scale.setScalar(AMAH);
+    group.add(tiersGroup);
+  }
   const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', (kit) => ezrasNashimThird(kit, extraMaterials));
   const showRitzpahColumns = lazyArea('ritzpah_on_columns', 'outer_lishkos', ritzpahOnColumns);
   // Far from every lamp, so both use the materials without point lights.
@@ -1698,10 +1753,14 @@ export function buildShittahVisuals(
     // 2. Ark, Cheruvim, Solomon's Cheruvim, jar & staff live inside 'Sacred vessels' (amos).
     refs.vessels.traverse((o) => {
       if (o.name === 'Aron poles' && o.parent?.name === 'Sacred vessels') {
-        // West end starts at -125.0 (local x = -1.0 from ARON.position = -124.0); east end stays pinned at -114.5.
-        const len = ARON.poles[0].size[0];
-        const s = (len - dx) / len;
-        shiftX(o, dx + (s - 1), s);
+        if (o.userData.aronPoles === 'ramban_short') {
+          shiftX(o, dx);
+        } else {
+          // West end starts at -125.0 (local x = -1.0 from ARON.position = -124.0); east end stays pinned at -114.5.
+          const len = ARON.poles[0].size[0];
+          const s = (len - dx) / len;
+          shiftX(o, dx + (s - 1), s);
+        }
       } else if (DEV_SHIFT_VESSELS.has(o.name) && o.parent?.name === 'Sacred vessels') {
         shiftX(o, dx);
       }
@@ -1794,6 +1853,14 @@ export function buildShittahVisuals(
     argamanHue: () => {},
     choshenUrimMode: () => {},
     menorahEmergency: () => {},
+    // Pass #85 — Cross-Era Architectural Relics & Shittah Controls:
+    mishkanKerashim: () => {},
+    mishkanRoof: () => {},
+    aronPoles: (v) => setAronPoles(refs.vessels, v),
+    menorahBase: (v) => { setMenorahBase(refs.vessels, v); setMenorahBase(group, v); },
+    shulchanMisgeres: (v) => setShulchanMisgeres(refs.vessels, v),
+    rishonUlamHeight: () => {},
+    sheniAzarahGates: () => {},
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -1823,6 +1890,8 @@ export function buildShittahVisuals(
       show(defaults, 'menorah_straight', !curved && !emergency);
       menorahCurved = showMenorahCurved(curved && !emergency);
       menorahEmergencyStraight = showMenorahEmergencyStraight(!curved && emergency);
+      const baseMode = (options as ShittahOptions & { menorahBase?: 'rambam_tripod' | 'rashi_box' }).menorahBase ?? 'rambam_tripod';
+      setMenorahBase(group, baseMode);
       menorahEmergencyCurved = showMenorahEmergencyCurved(curved && emergency);
     }
     // Synchronize Heichal vessel orientation + depth (inner ⅓ vs inner ½) + altar standback.
@@ -1949,8 +2018,23 @@ export function buildShittahVisuals(
       }
       if (stoneMoved) controller.onMoved?.();
     }
+    if (era === 'mishkan') {
+      const ext = options as ShittahOptions & {
+        mishkanKerashim?: 'rashi_uniform' | 'ramban_tapered';
+        mishkanRoof?: 'rashi_flat' | 'ibn_ezra_pitched';
+      };
+      const taper = ext.mishkanKerashim === 'ramban_tapered';
+      const pitched = ext.mishkanRoof === 'ibn_ezra_pitched';
+      for (const o of all('mishkan-kerashim-uniform')) o.visible = !taper;
+      for (const o of all('mishkan-kerashim-tapered')) o.visible = taper;
+      for (const o of all('mishkan-roof-flat')) o.visible = !pitched;
+      for (const o of all('mishkan-roof-pitched')) o.visible = pitched;
+    }
     // Shlomo's House was gold throughout (I Melachim 6:22). The bare stone behind the doors is told of the Second House.
     if (era === 'bayis_rishon') {
+      const ext = options as ShittahOptions & { rishonUlamHeight?: 'melachim_30' | 'divrei_hayamim_120' };
+      const tallUlam = ext.rishonUlamHeight === 'divrei_hayamim_120';
+      for (const o of all('rishon-ulam-120')) o.visible = tallUlam;
       for (const wall of all(HEICHAL_DOOR_GROUPS.bareWall)) wall.visible = false;
       const dx = options.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
       let devirMoved = false;

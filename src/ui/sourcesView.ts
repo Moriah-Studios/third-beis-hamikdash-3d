@@ -129,6 +129,14 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   argamanHue: THIRD_ONLY,
   choshenUrimMode: THIRD_ONLY,
   menorahEmergency: THIRD_ONLY,
+  // Pass #85: Mishkan, Kelim, Bayis Rishon & Bayis Sheni Shittah controls.
+  mishkanKerashim: ['mishkan'],
+  mishkanRoof: ['mishkan'],
+  aronPoles: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_shlishi'],
+  menorahBase: EVERY_ERA,
+  shulchanMisgeres: EVERY_ERA,
+  rishonUlamHeight: ['bayis_rishon'],
+  sheniAzarahGates: SECOND_HOUSE,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 

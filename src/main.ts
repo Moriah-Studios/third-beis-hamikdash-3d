@@ -59,7 +59,7 @@ import {
   PASSPORT_KEILIM_IDS, recordEraVisited, recordKeliInspected, recordShiurCompleted,
   recordShittahExplored, recordStoryWatched,
 } from './data/progressStore';
-import { buildSacredVessels, setCheruvimFacing, setLechemShape } from './builders/sacredVessels';
+import { buildSacredVessels, setAronPoles, setCheruvimFacing, setLechemShape, setMenorahBase, setShulchanMisgeres } from './builders/sacredVessels';
 import { buildTempleArchitecture } from './builders/templeArchitecture';
 import { CinematicFlythrough, filmDuration, lightingAt } from './cinematic/flythrough';
 import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
@@ -1260,6 +1260,9 @@ async function boot(): Promise<Temple> {
   const vessels = buildSacredVessels(materials);
   setCheruvimFacing(vessels.group, DEFAULT_SHITTAH.cheruvimFacing);
   setLechemShape(vessels.group, DEFAULT_SHITTAH.lechemShape);
+  setAronPoles(vessels.group, DEFAULT_SHITTAH.aronPoles);
+  setMenorahBase(vessels.group, DEFAULT_SHITTAH.menorahBase);
+  setShulchanMisgeres(vessels.group, DEFAULT_SHITTAH.shulchanMisgeres);
   type KohanimCast = ReturnType<typeof import('./builders/kohanim').buildKohanim>;
   const kohanimSlot = new THREE.Group();
   kohanimSlot.name = 'Kohanim and Leviim slot';
@@ -1280,6 +1283,7 @@ async function boot(): Promise<Temple> {
   emptyKohanim.group.name = 'Kohanim and Leviim';
   let kohanim: KohanimCast = emptyKohanim;
   const installKohanim = (built: KohanimCast): void => {
+    if (kohanim !== built) kohanim.dispose?.();
     kohanim = built;
     kohanimLoaded = true;
     built.setQuality(engine.quality);
@@ -1559,7 +1563,7 @@ async function boot(): Promise<Temple> {
   let shiurStudio: ShiurStudio | undefined;
   let era: TempleEraId = 'bayis_shlishi';
   let keilimStudioSetShittah: ((options: Partial<ShittahOptions> | null) => void) | undefined;
-  let reloadKeilimStudioForShittah: ((lechemChanged: boolean, bellsChanged: boolean) => void) | undefined;
+  let reloadKeilimStudioForShittah: ((changedKlis: readonly InspectableKliId[]) => void) | undefined;
   /** `seconds` is the time spent in this stage, `lighting` the choice to go back to. */
   let sequence: { id: GuideId; stage: number; playing: boolean; seconds: number; lighting: LightingChoice; hour: number | null } | null = null;
   // One place holds the sequence or the festival that is open, so starting either always ends the other.
@@ -2352,6 +2356,9 @@ async function boot(): Promise<Temple> {
     const prevLechem = shittah.lechemShape;
     const prevBells = shittah.meilBells;
     const prevEven = shittah.evenHashtiyah;
+    const prevAronPoles = shittah.aronPoles;
+    const prevMenorahBase = shittah.menorahBase;
+    const prevShulchanMisgeres = shittah.shulchanMisgeres;
     const next: ShittahOptions = { ...shittah, ...options };
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
@@ -2361,6 +2368,9 @@ async function boot(): Promise<Temple> {
     scaleTo(shittah.amahStandard);
     setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
     setLechemShape(vessels.group, shittah.lechemShape);
+    setAronPoles(vessels.group, shittah.aronPoles);
+    setMenorahBase(vessels.group, shittah.menorahBase);
+    setShulchanMisgeres(vessels.group, shittah.shulchanMisgeres);
     kohanim.setGarmentShittah?.({
       kohenHedyotAvnet: shittah.kohenHedyotAvnet,
       meilCut: shittah.meilCut,
@@ -2384,9 +2394,12 @@ async function boot(): Promise<Temple> {
     if (shittah.evenHashtiyah !== prevEven && sequence && openAvodah()) {
       startSequence(sequence.id, sequence.stage, sequence.playing);
     }
-    if (shittah.lechemShape !== prevLechem || shittah.meilBells !== prevBells) {
-      reloadKeilimStudioForShittah?.(shittah.lechemShape !== prevLechem, shittah.meilBells !== prevBells);
-    }
+    const studioDirty: InspectableKliId[] = [];
+    if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres) studioDirty.push('shulchan');
+    if (shittah.meilBells !== prevBells) studioDirty.push('bigdei_kehunah');
+    if (shittah.aronPoles !== prevAronPoles) studioDirty.push('aron_habris');
+    if (shittah.menorahBase !== prevMenorahBase) studioDirty.push('menorah');
+    if (studioDirty.length > 0) reloadKeilimStudioForShittah?.(studioDirty);
   };
   const setShittah = (options: Partial<ShittahOptions>): void => {
     const changed = SHITTAH_CONTROLS.filter(({ key }) => options[key] !== undefined && options[key] !== shittah[key]);
@@ -3179,7 +3192,7 @@ async function boot(): Promise<Temple> {
   let keilimStage: KeilimInspectorStage | undefined;
   /** What the parked stage's vessel was built for. The stage is built again when any of these has changed. */
   let keilimStageMadeFor = '';
-  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${engine.quality}`;
+  const keilimStageKey = (): string => `${shittah.lechemShape}|${shittah.meilBells}|${shittah.aronPoles}|${shittah.menorahBase}|${shittah.shulchanMisgeres}|${engine.quality}`;
   const dropKeilimStage = (): void => {
     if (!keilimStage) return;
     engine.scene.remove(keilimStage.group);
@@ -3321,10 +3334,10 @@ async function boot(): Promise<Temple> {
 
   const studioAspect = (): number => engine.camera.aspect || (engine.renderer.domElement.clientWidth / Math.max(1, engine.renderer.domElement.clientHeight));
 
-  reloadKeilimStudioForShittah = (lechemChanged, bellsChanged) => {
+  reloadKeilimStudioForShittah = (changedKlis) => {
     if (!keilimUi?.active || !keilimStage) return;
     const currentKli = keilimStage.currentId;
-    if ((currentKli === 'shulchan' && lechemChanged) || (currentKli === 'bigdei_kehunah' && bellsChanged)) {
+    if (currentKli && changedKlis.includes(currentKli)) {
       const prevExplode = keilimUi.explode;
       const st = keilimStage.load(currentKli, studioAspect());
       keilimStageMadeFor = keilimStageKey();
@@ -4816,6 +4829,13 @@ async function boot(): Promise<Temple> {
     ? (params.get('shittah') ?? '')
     : (deterministic ? '' : (storedShittah() ?? ''));
   const parsedShittah = readShittah(initialShittah);
+  for (const control of SHITTAH_CONTROLS) {
+    const direct = params.get(control.key);
+    if (direct !== null) {
+      const option = resolveShittahValue(control.key, direct);
+      if (option !== undefined) (parsedShittah as Record<string, unknown>)[control.key] = option;
+    }
+  }
   const amahParam = params.get('amah')?.trim().toLowerCase();
   const shittahHasExplicitAmah = (params.get('shittah') ?? '').split(',').some((part) => {
     const [key, value] = part.split(':');

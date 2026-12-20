@@ -22,8 +22,8 @@ export const MIDDOS_INTRO: ShiurLesson = {
     {
       title: { en: 'Har HaBayis and the Soreg', he: 'הר הבית והסורג' },
       note: {
-        en: 'Har HaBayis is a square of five hundred by five hundred amos (Middos 2:1). Inside the wall stood the Soreg, a lattice ten tefachim high. Beyond it lay the Chel, ten amos wide, with twelve steps. The nearer one came to the Heichal, the greater the sanctity.',
-        he: 'הר הבית הוא ריבוע של חמש מאות אמה על חמש מאות אמה (מידות ב, א). מבפנים לחומה עמד הסורג, סבכה גבוהה עשרה טפחים. לפנים ממנו היה החיל, רחב עשר אמות, ובו שתים עשרה מעלות. ככל שמתקרבים להיכל, קדושת המקום גדלה.',
+        en: 'Har HaBayis is a square of five hundred by five hundred amos (Middos 2:1). Inside the wall stood the Soreg, a lattice ten tefachim high. Beyond it lay the Chel, ten amos wide, with twelve steps. The nearer one came to the Heichal, the greater the sanctity (Bartenura on Keilim 1:6–9; Sefer HaChinuch #388; Aruch HaShulchan Ha’Asid, Siman 14–15, 19–21).',
+        he: 'הר הבית הוא ריבוע של חמש מאות אמה על חמש מאות אמה (מידות ב, א). מבפנים לחומה עמד הסורג, סבכה גבוהה עשרה טפחים. לפנים ממנו היה החיל, רחב עשר אמות, ובו שתים עשרה מעלות. ככל שמתקרבים להיכל, קדושת המקום גדלה (רע״ב על כלים א, ו–ט; ספר החינוך מצווה שפ״ח; ערוך השולחן העתיד, סימן י״ד–ט״ו, י״ט–כ״א).',
       },
       era: 'bayis_sheni',
       cameraAmos: { pos: [193, 10, 22], target: [172, 2, 10], fov: 55 },
@@ -69,8 +69,8 @@ export const MIDDOS_INTRO: ShiurLesson = {
     {
       title: { en: 'The Mizbeach HaOlah and the Kevesh', he: 'מזבח העולה והכבש' },
       note: {
-        en: 'The Mizbeach was thirty-two amos square at its base and narrowed by setbacks to the Sovev and then to the place of the Ma’arachah (Middos 3:1). The Kevesh, the ramp on the south side, was thirty-two amos long and sixteen wide (Middos 3:3).',
-        he: 'המזבח היה שלושים ושתים אמה על שלושים ושתים אמה בבסיסו, ומשם נסוג בהדרגה אל הסובב ואל מקום המערכה (מידות ג, א). הכבש, בדרום המזבח, ארכו שלושים ושתים אמה ורחבו שש עשרה (מידות ג, ג).',
+        en: 'The Mizbeach was thirty-two amos square at its base and narrowed by setbacks to the Sovev and then to the place of the Ma’arachah (Middos 3:1). The Kevesh, the ramp on the south side, was thirty-two amos long and sixteen wide (Middos 3:3). West of the Kevesh stood the marble and silver tables (Shekalim 6:4), and Yechezkel 43:13–17 maps the prophetic tiers up to the 24×24 Ariel hearth.',
+        he: 'המזבח היה שלושים ושתים אמה על שלושים ושתים אמה בבסיסו, ומשם נסוג בהדרגה אל הסובב ואל מקום המערכה (מידות ג, א). הכבש, בדרום המזבח, ארכו שלושים ושתים אמה ורחבו שש עשרה (מידות ג, ג). ממערב לכבש עמדו שולחנות השיש והכסף (שקלים ו, ד), ויחזקאל מ״ג, י״ג–י״ז מתאר את מדרגות המזבח עד אריאל בן עשרים וארבע על עשרים וארבע.',
       },
       era: 'bayis_sheni',
       cameraAmos: { pos: [18, 38, 52], target: [-13, ERA_LAYOUT.bayis_sheni.altarTopY, 0], fov: 55 },
@@ -128,8 +128,8 @@ export const KEILIM_HALACHAH: ShiurLesson = {
     {
       title: { en: 'Aron HaBris', he: 'ארון הברית' },
       note: {
-        en: 'Betzalel made the Aron two and a half amos long, one and a half wide and one and a half high (Shmos 25:10). It was three chests nested one inside another: two of gold around one of wood (Yoma 72b). Open it in the Keilim Studio to see each layer.',
-        he: 'בצלאל עשה את הארון באורך אמתיים וחצי, ברוחב אמה וחצי ובגובה אמה וחצי (שמות כה, י). שלושה ארונות היו זה בתוך זה, שניים של זהב ובאמצע אחד של עץ (יומא עב ע״ב). פתחו את הארון בסטודיו כלי המקדש כדי לראות כל שכבה.',
+        en: 'Betzalel made the Aron two and a half amos long, one and a half wide and one and a half high (Shmos 25:10). It was three chests nested one inside another: two of gold around one of wood (Yoma 72b). Rishonim (Rashi & Ramban, Menachos 98b; Ba’al HaTurim; Sefer HaChinuch #95–109; Semag Positive #163–175) expound its golden crown (Zer Zahav) and permanent carrying poles (Badim). Open it in the Keilim Studio to see each layer.',
+        he: 'בצלאל עשה את הארון באורך אמתיים וחצי, ברוחב אמה וחצי ובגובה אמה וחצי (שמות כה, י). שלושה ארונות היו זה בתוך זה, שניים של זהב ובאמצע אחד של עץ (יומא עב ע״ב). הראשונים (רש״י ורמב״ן, מנחות צח ע״ב; בעל הטורים; ספר החינוך מצוות צ״ה–ק״ט; סמ״ג עשין קס״ג–קע״ה) מבארים את זר הזהב ואת בדיו הקבועים. פתחו את הארון בסטודיו כלי המקדש כדי לראות כל שכבה.',
       },
       era: 'bayis_shlishi',
       cameraAmos: { pos: [-118.6, 13, 3.3], target: [-124, 11.6, 0], fov: 46 },
@@ -239,8 +239,8 @@ export const THREE_TEMPLES: ShiurLesson = {
     {
       title: { en: 'The Mishkan in the Desert', he: 'המשכן במדבר' },
       note: {
-        en: 'The Mishkan was thirty amos long and ten wide and high. It was built of forty-eight gold-covered boards on silver sockets (Shmos 26:15–30), and four coverings were spread over it. It stood in a courtyard of a hundred by fifty amos and could be carried through the desert.',
-        he: 'המשכן היה באורך שלושים אמה, ברוחב עשר אמות ובגובה עשר. הוא נבנה מארבעים ושמונה קרשים מצופי זהב על אדני כסף (שמות כו, טו–ל), וארבעה כיסויים נפרשו מעליו. הוא עמד בחצר שאורכה מאה אמה ורחבה חמישים, ואפשר היה לשאת אותו במדבר.',
+        en: 'The Mishkan was thirty amos long and ten wide and high. It was built of forty-eight gold-covered boards on silver sockets (Shmos 26:15–30), and four coverings were spread over it. Compare Rashi/R’ Nechemyah (uniform amah thickness, flat roof) with Ramban/R’ Yehudah (tapered boards) and Ibn Ezra/Chizkuni (pitched Shipei Ohel roof). It stood in a courtyard of a hundred by fifty amos and could be carried through the desert.',
+        he: 'המשכן היה באורך שלושים אמה, ברוחב עשר אמות ובגובה עשר. הוא נבנה מארבעים ושמונה קרשים מצופי זהב על אדני כסף (שמות כו, טו–ל), וארבעה כיסויים נפרשו מעליו. השוו בין שיטת רש״י ורבי נחמיה (עובי אמה שווה וגג שטוח) לרמב״ן ורבי יהודה (קרשים הולכים ודקים) ולאבן עזרא וחזקוני (שפוי אוהל). הוא עמד בחצר שאורכה מאה אמה ורחבה חמישים, ואפשר היה לשאת אותו במדבר.',
       },
       era: 'mishkan',
       cameraAmos: { pos: [-93, 16, 22], target: [-113, 7, 5], fov: 55 },
@@ -311,8 +311,8 @@ export const THREE_TEMPLES: ShiurLesson = {
     {
       title: { en: 'The House of Yechezkel’s Vision', he: 'בית חזון יחזקאל' },
       note: {
-        en: 'Yechezkel saw the future House in his vision (Yechezkel 40–48). The Rambam teaches that Melech HaMoshiach will build the Beis HaMikdash in its place (Hilchos Melachim 11:1). In the vision, water flows out from beneath the threshold of the House toward the east (Yechezkel 47:1).',
-        he: 'יחזקאל ראה בחזונו את הבית העתידי (יחזקאל מ–מח). הרמב״ם מלמד שמלך המשיח יבנה את בית המקדש במקומו (הלכות מלכים יא, א). בחזון יוצאים מים מתחת למפתן הבית קדימה, לצד מזרח (יחזקאל מז, א).',
+        en: 'Yechezkel saw the future House in his vision (Yechezkel 40–48), including the prophetic altar tiers up to the 24×24 Ariel hearth (Yechezkel 43:13–17). The Rambam teaches that Melech HaMoshiach will build the Beis HaMikdash in its place (Hilchos Melachim 11:1; Sefer HaChinuch #95). In the vision, water flows out from beneath the threshold of the House toward the east (Yechezkel 47:1).',
+        he: 'יחזקאל ראה בחזונו את הבית העתידי (יחזקאל מ–מח), ובו מדרגות המזבח עד אריאל בן עשרים וארבע על עשרים וארבע (יחזקאל מ״ג, י״ג–י״ז). הרמב״ם מלמד שמלך המשיח יבנה את בית המקדש במקומו (הלכות מלכים יא, א; ספר החינוך צ״ה). בחזון יוצאים מים מתחת למפתן הבית קדימה, לצד מזרח (יחזקאל מז, א).',
       },
       era: 'bayis_shlishi',
       cameraAmos: { pos: [-30, 21, 30], target: [-24, 4, 18], fov: 68 },

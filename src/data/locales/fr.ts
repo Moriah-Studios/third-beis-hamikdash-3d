@@ -436,6 +436,26 @@ export const LOCALE_FR: LocalePack = {
       name: 'Ram’hal · Michkanei Elyon',
       summary: 'Le plan du Temple futur selon le Ram’hal : un mont de 3 000 coudées, des piliers de soixante coudées à chaque porte, une Ritsfa surélevée, une rampe au sud et des chambres de trois étages portées par des piliers intégrés à leurs murs, sans édifice distinct à l’ouest. Le modèle conserve son propre plan de parvis : le Ram’hal donne 317 × 312 coudées au parvis extérieur, place le Soreg et le ‘Héil à l’extérieur, élève la Ritsfa à hauteur des portes et laisse onze coudées derrière le Sanctuaire.',
     },
+    tiferes_yisrael: {
+      name: 'Tiféreth Israël · Yakhin ouBoaz et Tsourath Beith HaMikdach',
+      summary: 'Suit la silhouette en forme de lion en gradins (100 et 70 coudées) et l’ordre des chambres de Midoth, avec sept portes de l’Azara, un socle de Ménora en forme de boîte et un rebord (misguéreth) du Choul’han surélevé.',
+    },
+    rosh_shemayah: {
+      name: 'Roch et Rabbi Chémaya · Plan de Midoth',
+      summary: 'Suit le plan du lion en gradins (100 et 70 coudées), les rangées horizontales de 38 cellules Taïm et l’ordre des chambres de Midoth, associés aux treize portes de l’Azara d’Abba Yossi ben ‘Hanan et de Rabbi Chémaya ainsi qu’au socle de Ménora en boîte.',
+    },
+    ramban_mishkan: {
+      name: 'Ramban · ‘Houmach et synthèse du Michkan',
+      summary: 'Réunit les lectures du Ramban sur les planches du Michkan effilées jusqu’à un doigt (etsba) au sommet et les barres de l’Arche le long des petits côtés d’une coudée et demie, avec un Me’il non fendu, des lettres lumineuses « Chivtei Yechouroun » et un socle de Ménora en boîte.',
+    },
+    gra_yechezkel: {
+      name: 'Gaon de Vilna · Ézéchiel 40–48 et Éliyahou Rabba',
+      summary: 'Parvis extérieur ouvert sans Ezrat Nachim séparée, plan en gradins du Sanctuaire, mesure standard de la coudée à 48 cm, branches courbes de la Ménora et treize portes de l’Azara selon Abba Yossi ben ‘Hanan.',
+    },
+    abarbanel_shlishi: {
+      name: 'Abarbanel · Ézéchiel 40–48 et Chemoth 26',
+      summary: 'Combine la tente à toit en pente (chipou’a ohel) du Michkan selon Abarbanel, le parvis extérieur ouvert sans Ezrat Nachim, la façade monumentale de 120 coudées de l’Oulam du Premier Temple et les branches courbes de la Ménora.',
+    },
   },
   shittahControls: {
     lechemShape: {
@@ -577,6 +597,34 @@ export const LOCALE_FR: LocalePack = {
     menorahEmergency: {
       title: 'Matériau et ornements de la Ménora',
       options: ['Or battu (mikcha) · Ornements complets', 'Urgence sans or · Creuse et unie'],
+    },
+    mishkanKerashim: {
+      title: 'Épaisseur des planches du Michkan (Kérachim)',
+      options: ['Rachi et R’ Né’hémya · 1 coudée uniforme', 'Ramban et R’ Yéhouda · Effilée jusqu’à 1 etsba'],
+    },
+    mishkanRoof: {
+      title: 'Profil du toit du Michkan',
+      options: ['Rachi · Toit plat horizontal', 'Ibn Ezra et Abarbanel · Tente à double pente'],
+    },
+    aronPoles: {
+      title: 'Orientation des barres de l’Arche (Badim)',
+      options: ['Rachi et R’ Yéhouda · Grands côtés (2½ coudées)', 'Ramban et R’ Méïr · Petits côtés (1½ coudée)'],
+    },
+    menorahBase: {
+      title: 'Forme du socle de la Ménora (Yérekh)',
+      options: ['Rambam · Trépied à trois pieds', 'Rachi · Piédestal en forme de boîte'],
+    },
+    shulchanMisgeres: {
+      title: 'Position du cadre du Choul’han (Misguéreth)',
+      options: ['Rambam et Tossefoth · Ceinture sous le plateau', 'Rachi · Rebord surélevé au-dessus du plateau'],
+    },
+    rishonUlamHeight: {
+      title: 'Hauteur de l’Oulam du Premier Temple',
+      options: ['Rois I · 30 coudées de niveau', 'Chroniques II · Tour monumentale de 120 coudées'],
+    },
+    sheniAzarahGates: {
+      title: 'Nombre de portes de l’Azara au Second Temple',
+      options: ['Midoth et Rambam · 7 portes', 'Abba Yossi ben ‘Hanan · 13 portes'],
     },
   },
   stories: {

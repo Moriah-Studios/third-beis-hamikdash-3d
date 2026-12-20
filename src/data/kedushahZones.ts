@@ -333,22 +333,25 @@ export const TEN_KEDUSHAH_LEVELS: readonly KedushahLevelEntry[] = [
     level: 1, id: 'eretz_yisrael', en: 'Eretz Yisrael', he: 'ארץ ישראל',
     sourceRef: 'Beis HaBechirah 7:12', sourceId: 'kedushah_rishonah_eternal',
     rule: {
-      en: 'Holier than all other lands: the Omer, the Shtei HaLechem (Two Loaves), and Bikkurim (First Fruits) are brought solely from Eretz Yisrael (Keilim 1:6; Beis HaBechirah 7:12).',
-      he: 'מקודשת מכל הארצות: ממנה מביאים את העומר, את שתי הלחם ואת הביכורים (כלים א, ו; בית הבחירה ז, יב).',
+      en: 'Holier than all other lands: the Omer, the Shtei HaLechem (Two Loaves), and Bikkurim (First Fruits) are brought solely from Eretz Yisrael (Keilim 1:6; Rash mi’Shantz & Bartenura on Keilim 1:6; Beis HaBechirah 7:12; Aruch HaShulchan Ha’Asid, Siman 14–15).',
+      he: 'מקודשת מכל הארצות: ממנה מביאים את העומר, את שתי הלחם ואת הביכורים (כלים א, ו; ר״ש משאנץ ורע״ב על כלים א, ו; בית הבחירה ז, יב; ערוך השולחן העתיד, סימן י״ד–ט״ו).',
     },
   },
   {
     level: 2, id: 'walled_cities', en: 'Walled Cities of Eretz Yisrael', he: 'עיירות המוקפות חומה',
     sourceRef: 'Beis HaBechirah 7:13', sourceId: 'ten_laws_jerusalem',
     rule: {
-      en: 'Holier than the rest of the land: a Metzora is sent outside their walls, and once a corpse has been carried out it may not be returned (nor a corpse brought inside unless it dies within; Keilim 1:7; Beis HaBechirah 7:13).',
-      he: 'מקודשות ממנה: משלחים מתוכן את המצורעים, ואין מחזירים לתוכן מת שהוצא מהן ואין מביאים מת לתוכן (כלים א, ז; בית הבחירה ז, יג).',
+      en: 'Holier than the rest of the land: a Metzora is sent outside their walls, and once a corpse has been carried out it may not be returned (nor a corpse brought inside unless it dies within; Keilim 1:7; Bartenura on Keilim 1:7; Beis HaBechirah 7:13; Aruch HaShulchan Ha’Asid, Siman 19–21).',
+      he: 'מקודשות ממנה: משלחים מתוכן את המצורעים, ואין מחזירים לתוכן מת שהוצא מהן ואין מביאים מת לתוכן (כלים א, ז; רע״ב על כלים א, ז; בית הבחירה ז, יג; ערוך השולחן העתיד, סימן י״ט–כ״א).',
     },
   },
   {
     level: 3, id: 'har_habayis', en: 'Har HaBayis', he: 'הר הבית',
     sourceRef: 'Beis HaBechirah 7:15', sourceId: 'mora_mikdash_laws',
-    rule: rules[3],
+    rule: {
+      en: `${rules[3].en} Open margins around the court are uneven: largest on the south, then east, then north, and smallest on the west (Middos 2:1; Bartenura on Middos 2:1; Aruch HaShulchan Ha’Asid, Siman 19–21).`,
+      he: `${rules[3].he} הפנוי שסביב העזרה אינו שווה: מרובה מן הדרום, שני לו מן המזרח, שלישי לו מן הצפון ומעוט מן המערב (מדות ב, א; רע״ב על מדות ב, א; ערוך השולחן העתיד, סימן י״ט–כ״א).`,
+    },
   },
   {
     level: 4, id: 'cheil', en: 'Cheil', he: 'החיל',
@@ -383,11 +386,14 @@ export const TEN_KEDUSHAH_LEVELS: readonly KedushahLevelEntry[] = [
   {
     level: 10, id: 'kodesh_hakodashim', en: 'Kodesh HaKodashim', he: 'קודש הקדשים',
     sourceRef: 'Beis HaBechirah 7:22–23', sourceId: 'devir_repair_hierarchy',
-    rule: rules[10],
+    rule: {
+      en: `${rules[10].en} (Keilim 1:9; Rash mi’Shantz on Keilim 1; Aruch HaShulchan Ha’Asid, Siman 14–15, 19–21).`,
+      he: `${rules[10].he} (כלים א, ט; ר״ש משאנץ על כלים א; ערוך השולחן העתיד, סימן י״ד–ט״ו, י״ט–כ״א).`,
+    },
   },
 ] as const
 
-/** Ten special enactments unique to Jerusalem (Bava Kamma 82b · Beis HaBechirah 7:14). */
+/** Ten special enactments unique to Jerusalem (Bava Kamma 82b · Beis HaBechirah 7:14 · Aruch HaShulchan Ha’Asid, Siman 19–21 & 14–15). */
 export const JERUSALEM_TEN_LAWS: readonly Text[] = [
   { en: 'No corpse may remain overnight in Jerusalem.', he: 'אין מלינים בה את המת.' },
   { en: 'Human bones may not be carried through Jerusalem.', he: 'אין מעבירים בה עצמות אדם.' },
@@ -402,8 +408,8 @@ export const JERUSALEM_TEN_LAWS: readonly Text[] = [
 ] as const
 
 const jerusalem = zone('jerusalem', 2, 'Jerusalem · approximate city limits', 'ירושלים · גבול העיר המשוער', 'ten_laws_jerusalem', {
-  en: 'Walled cities exclude a metzora and restrict burial (7:13). Jerusalem, Machaneh Yisrael, adds eating Kodashim Kalim and Ma’aser Sheni along with ten special laws — no overnight corpse, transported bones, leased houses, Ger Toshav, graves (save David and Chuldah), gardens (save Ginnas Veradim), dunghills, kilns, chickens, or overhanging balconies (Beis HaBechirah 7:14). Jerusalem and the Azarah retain eternal sanctity because the Shechinah never departed (6:14–16).',
-  he: 'מעיירות מוקפות חומה משלחים מצורעים ואין מכניסים מת (ז, יג). בירושלים, מחנה ישראל, אוכלים קדשים קלים ומעשר שני ונוהגים בה עשרה דברים מיוחדים: אין מלינים מת, אין מעבירים עצמות, אין משכירים בתים, אין מושיבים גר תושב, אין מקיימים קברות חוץ מקברי בית דוד וחולדה, אין נוטעים גנות חוץ מגינת הוורדים, ואין עושים בה אשפות, כבשונים, תרנגולים או זיזים וגזוזטראות לרשות הרבים (בית הבחירה ז, יד). קדושת ירושלים והעזרה עומדת גם בחורבנן כי השכינה אינה בטלה (ו, יד–טז).',
+  en: 'Walled cities exclude a metzora and restrict burial (7:13). Jerusalem, Machaneh Yisrael, adds eating Kodashim Kalim and Ma’aser Sheni along with ten special laws — no overnight corpse, transported bones, leased houses, Ger Toshav, graves (save David and Chuldah), gardens (save Ginnas Veradim), dunghills, kilns, chickens, or overhanging balconies (Beis HaBechirah 7:14; Aruch HaShulchan Ha’Asid, Siman 19–21). Jerusalem and the Azarah retain eternal sanctity because the Shechinah never departed (6:14–16; Siman 14–15; Bartenura & Rash mi’Shantz on Keilim 1).',
+  he: 'מעיירות מוקפות חומה משלחים מצורעים ואין מכניסים מת (ז, יג). בירושלים, מחנה ישראל, אוכלים קדשים קלים ומעשר שני ונוהגים בה עשרה דברים מיוחדים: אין מלינים מת, אין מעבירים עצמות, אין משכירים בתים, אין מושיבים גר תושב, אין מקיימים קברות חוץ מקברי בית דוד וחולדה, אין נוטעים גנות חוץ מגינת הוורדים, ואין עושים בה אשפות, כבשונים, תרנגולים או זיזים וגזוזטראות לרשות הרבים (בית הבחירה ז, יד; ערוך השולחן העתיד, סימן י״ט–כ״א). קדושת ירושלים והעזרה עומדת גם בחורבנן כי השכינה אינה בטלה (ו, יד–טז; סימן י״ד–ט״ו; רע״ב ור״ש משאנץ על כלים א).',
 })
 
 export function zoneAt(areas: readonly KedushahArea[], x: number, z: number): KedushahZone {

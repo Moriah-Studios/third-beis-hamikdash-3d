@@ -1340,6 +1340,24 @@ export function setCheruvimFacing(root: THREE.Object3D, facing: ShittahOptions['
   });
 }
 
+export function setAronPoles(root: THREE.Object3D, mode: 'rashi_long' | 'ramban_short') {
+  root.traverse((part) => {
+    if (part.userData.aronPoles) part.visible = part.userData.aronPoles === mode;
+  });
+}
+
+export function setMenorahBase(root: THREE.Object3D, mode: 'rambam_tripod' | 'rashi_box') {
+  root.traverse((part) => {
+    if (part.userData.menorahBase) part.visible = part.userData.menorahBase === mode;
+  });
+}
+
+export function setShulchanMisgeres(root: THREE.Object3D, mode: 'rambam_below' | 'rashi_above') {
+  root.traverse((part) => {
+    if (part.userData.shulchanMisgeres) part.visible = part.userData.shulchanMisgeres === mode;
+  });
+}
+
 function cheruvim({ m, section, versions }: Workshop) {
   const dualVersions = (part: Group, errors: readonly [number, number], build: (close: Group, room: Group) => void) => {
     let roomStash: Group | undefined;
@@ -1403,12 +1421,38 @@ function ark(w: Workshop) {
     frame(g, mat, mid(0.12, y), x - i * 0.032, z - i * 0.032, y - 0.12, 0.016);
   }
   panels(g, gold, x, y, z);
-  // The rings belong to the Aron. The poles are a part of their own, so that an era with a smaller Kodesh HaKodashim
-  // can show them shorter (templeEras.ts). Here they reach east until they press on the Paroches. Yoma 54a.
+  // Sibling pole & ring orientations (Menachos 98b; Rashi vs Ramban on Shemos 25:15):
+  // - Default 'rashi_long': E-W poles through rings on the 1.5-amah ends so the 2.5-amah length spans between them and presses the Paroches (Yoma 54a).
+  // - Alternate 'ramban_short': N-S poles with rings mounted along the 2.5-amah long E/W sides.
   const [pole] = ARON.poles;
   const poleY = pole.position[1] - ARON.position[1] + 0.05;
-  poleRings(g, gold, 0.61, poleY, Math.abs(pole.position[2]), 0.05);
-  poleRods(section('Aron poles', 'aron_habris', ARON.position), gold, poleY, Math.abs(pole.position[2]), pole.size[0], 0.05, pole.position[0] - ARON.position[0]);
+  const ringsLong = section('Aron HaBris', 'aron_habris', ARON.position);
+  ringsLong.userData.aronPoles = 'rashi_long';
+  ringsLong.visible = true;
+  poleRings(ringsLong, gold, 0.61, poleY, Math.abs(pole.position[2]), 0.05);
+  const polesLong = section('Aron poles', 'aron_habris', ARON.position);
+  polesLong.userData.aronPoles = 'rashi_long';
+  polesLong.visible = true;
+  poleRods(polesLong, gold, poleY, Math.abs(pole.position[2]), pole.size[0], 0.05, pole.position[0] - ARON.position[0]);
+
+  const shortSideX = x / 2 + 0.07;
+  const shortLen = 5.4;
+  const ringsShort = section('Aron HaBris', 'aron_habris', ARON.position);
+  ringsShort.userData.aronPoles = 'ramban_short';
+  ringsShort.visible = false;
+  for (const s of sides) {
+    for (const end of sides) {
+      ring(ringsShort, gold, [s * shortSideX, poleY, end * 0.92], 0.05 * 1.48, 0.05 * 0.39, 'z');
+      oval(ringsShort, gold, [s * (shortSideX - 0.05 * 1.65), poleY, end * 0.92], [0.05, 0.05 * 1.4, 0.05 * 1.2]);
+    }
+  }
+  const polesShort = section('Aron poles', 'aron_habris', ARON.position);
+  polesShort.userData.aronPoles = 'ramban_short';
+  polesShort.visible = false;
+  for (const s of sides) {
+    rod(polesShort, gold, [s * shortSideX, poleY, -shortLen / 2], [s * shortSideX, poleY, shortLen / 2], 0.05, 0.05, 24);
+    for (const end of sides) ring(polesShort, gold, [s * shortSideX, poleY, end * (shortLen / 2 - 0.05)], 0.05, 0.05 * 0.22, 'z');
+  }
   crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
   const lid = section('Kapores', 'aron_habris', ARON.kapores.position);
   // Warm satin-gold finish on the flat +Y lid using goldenRoom() so zenith reflection stays rich pure gold, not dark slate.
@@ -1771,6 +1815,20 @@ export function menorahFeet(g: Group, gold: Mat): void {
   });
 }
 
+/** Stepped square-to-octagonal Yerech pedestal base (Rashi & Baraisa d'Meleches HaMishkan). */
+export function menorahBoxBase(g: Group, gold: Mat): void {
+  box(g, gold, [0, 0.04, 0], [0.76, 0.08, 0.76], 0.015);
+  box(g, gold, [0, 0.092, 0], [0.64, 0.026, 0.64], 0.008);
+  box(g, gold, [0, 0.145, 0], [0.56, 0.082, 0.56], 0.014);
+  for (const sx of sides) {
+    for (const sz of sides) {
+      box(g, gold, [sx * 0.31, 0.032, sz * 0.31], [0.11, 0.064, 0.11], 0.012);
+    }
+  }
+  const waist = new THREE.CylinderGeometry(0.19, 0.26, 0.10, 8);
+  mesh(g, gold, waist, [0, 0.23, 0]);
+}
+
 /** The lampstand with its lamps. Without `path` the branches are straight, as the Rambam drew them.
  *  When `options.emergency` is true (Beis HaBechirah 3:4–5), builds a plain non-gold emergency Menorah without
  *  goblets, knops, or flowers (e.g. Chashmonaim era). */
@@ -1786,7 +1844,14 @@ export function buildLampstand(
   const menorah = section('Menorah', 'menorah');
   const g = at(menorah, MENORAH.position);
   const base = 3 * hand;
-  menorahFeet(g, gold);
+  const feetTripod = section('Menorah', 'menorah');
+  feetTripod.userData.menorahBase = 'rambam_tripod';
+  feetTripod.visible = true;
+  menorahFeet(at(feetTripod, MENORAH.position), gold);
+  const feetBox = section('Menorah', 'menorah');
+  feetBox.userData.menorahBase = 'rashi_box';
+  feetBox.visible = false;
+  menorahBoxBase(at(feetBox, MENORAH.position), gold);
   mesh(
     g,
     gold,
@@ -2028,12 +2093,12 @@ function menorahSteps({ m, section }: Workshop) {
   );
 }
 
-export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain = false) {
+export function table(parent: Group, mat: Mat, item: Item, turnedLegs: boolean, drain = false, omitMisgeres = false) {
   const g = at(parent, item.position);
   const [w, h, d] = item.size;
   const top = drain ? h - 0.045 : h;
   box(g, mat, [0, top - 0.081, 0], [w, 0.162, d], 0.023);
-  frame(g, mat, top - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
+  if (!omitMisgeres) frame(g, mat, top - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
   if (drain) {
     box(g, mat, [0, h - 0.028, -d / 2 + 0.04], [w - 0.16, 0.056, 0.07], 0.016);
     for (const s of sides) {
@@ -2174,8 +2239,19 @@ export function loafGeometry([width, height, depth]: Vec3, seed: number, boat = 
 
 function showbread({ m, section }: Workshop) {
   const gold = chasedGold(m);
-  const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true);
+  const g = table(section('Shulchan', 'shulchan'), gold, SHULCHAN, true, false, true);
   const [w, h, d] = SHULCHAN.size;
+  // Sibling Misgeres frame positions (Menachos 96b; Tosafos/Rambam below vs Rashi raised rim above).
+  const misgeresBelow = section('Shulchan', 'shulchan');
+  misgeresBelow.userData.shulchanMisgeres = 'rambam_below';
+  misgeresBelow.visible = true;
+  frame(at(misgeresBelow, SHULCHAN.position), gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
+  const misgeresAbove = section('Shulchan', 'shulchan');
+  misgeresAbove.userData.shulchanMisgeres = 'rashi_above';
+  misgeresAbove.visible = false;
+  const rim = at(misgeresAbove, SHULCHAN.position);
+  frame(rim, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
+  frame(rim, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
   // Four uprights, forked at each course (Mishnah Menachos 11:6). Every fork ends in two prongs that hold a reed.
@@ -3094,11 +3170,32 @@ function serviceVessels({ m, section }: Workshop) {
   const silver = m.silverVessel,
     gold = m.pureGold;
   const tables = section('Kevesh offering tables', 'kevesh');
+  const silverTables = section('Kevesh offering tables', 'silver_kevesh_table');
   // One of marble for the limbs and one of silver for the vessels of the service (Shekalim 6:4).
   for (const item of KEVESH.tables) {
     const precious = item.material === 'silver';
-    const g = table(tables, precious ? silver : m.avneiShish, item, true);
-    if (precious) continue;
+    const g = table(precious ? silverTables : tables, precious ? silver : m.avneiShish, item, true);
+    if (precious) {
+      // Refined chased silver edge collar & foot ferrules completing the 13 Temple tables (Shekalim 6:4).
+      const [sw, sh, sd] = item.size;
+      frame(g, silver, sh - 0.081, sw + 0.026, sd + 0.026, 0.048, 0.026);
+      for (const i of sides)
+        for (const j of sides)
+          turned(
+            g,
+            silver,
+            [i * (sw / 2 - 0.132), 0, j * (sd / 2 - 0.132)],
+            [
+              [0.118, 0],
+              [0.122, 0.028],
+              [0.11, 0.052],
+              [0.09, 0.074],
+              [0.068, 0.096],
+            ],
+            14,
+          );
+      continue;
+    }
     // Bronze binds the edge of the marble and shoes its feet.
     const [w, h, d] = item.size;
     frame(g, m.corinthianBronze, h - 0.081, w + 0.028, d + 0.028, 0.05, 0.03);

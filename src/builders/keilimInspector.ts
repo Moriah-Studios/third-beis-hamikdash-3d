@@ -61,7 +61,11 @@ import {
   lampLinenMaterial,
   lampOilMaterial,
   loafGeometry,
+  menorahBoxBase,
   menorahFeet,
+  setAronPoles,
+  setMenorahBase,
+  setShulchanMisgeres,
   mapped,
   mesh,
   oval,
@@ -463,10 +467,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Carrying Poles (Badim)', he: 'בדי הארון' },
       measure: { en: 'Acacia clad in gold · span 10 amos in Devir', he: 'עצי שיטים מצופי זהב · אורך 10 אמות בדביר' },
       detail: {
-        en: 'Two gold-overlaid acacia poles permanently locked in the four rings (lo yasuru mimenu — never removed). In the Temple they extended east until pressing visibly into the Paroches (Yoma 54a).',
-        he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו). בבית המקדש האריכו מזרחה עד שבלטו בפרוכת (יומא נ״ד ע״א).',
+        en: 'Two gold-overlaid acacia poles permanently locked in the four rings (lo yasuru mimenu — never removed), pressing visibly into the Paroches (Yoma 54a). Shittah variant switches between Rashi’s mounting along the 2½-amah long span and Ramban’s mounting on the opposite pair of faces along the 1½-amah short ends (Menachos 98b; Ramban on Shemos 25:15).',
+        he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו) ובולטים בפרוכת (יומא נ״ד ע״א). שיטות הראשונים חלוקות בכיוון הקביעה: לפי רש״י בצדדים הארוכים (שתי אמות ומחצה) ולפי הרמב״ן בצלעות הקצרות (אמה ומחצה) (מנחות צ״ח ע״ב; רמב״ן על שמות כ״ה, ט״ו).',
       },
-      citation: { en: 'Shemos 25:13–15 · Yoma 54a · Beis HaBechirah 4:1', he: 'שמות כ״ה, י״ג–ט״ו · יומא נ״ד ע״א · בית הבחירה ד׳, א׳' },
+      citation: { en: 'Shemos 25:13–15 · Yoma 54a · Menachos 98b · Beis HaBechirah 4:1', he: 'שמות כ״ה, י״ג–ט״ו · יומא נ״ד ע״א · מנחות צ״ח ע״ב · בית הבחירה ד׳, א׳' },
       explodeOffset: [0, 0, 0.72],
     },
     {
@@ -634,13 +638,13 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     },
     {
       id: 'menorah_base',
-      name: { en: 'Tripod Base (Yerech) & Base Flower', he: 'ירך המנורה, שלוש הרגליים והפרח' },
+      name: { en: 'Base (Yerech) & Base Flower', he: 'ירך המנורה והפרח התחתון' },
       measure: { en: '3 tefachim tall · 24 cm', he: 'גובה 3 טפחים · 24 ס״מ' },
       detail: {
-        en: 'The lowest three handbreadths comprise the three sculpted feet (Rambam, Beis HaBechirah 3:2, 10), ribbed chased bell, and the broad foundational almond flower (Perach).',
-        he: 'שלושה טפחים תחתונים שבהם שלוש הרגליים (רמב״ם בית הבחירה ג׳, ב׳, י׳), פעמון המנורה והפרח התחתון.',
+        en: 'The lowest three handbreadths anchor the Menorah above the ribbed chased bell and foundational almond flower (Perach). Shittah variant switches between Rambam’s three sculpted tripod legs (Beis HaBechirah 3:2, 10) and Rashi’s stepped box-like pedestal Yerech (Baraisa d’Meleches HaMishkan).',
+        he: 'שלושה טפחים תחתונים הנושאים את פעמון המנורה והפרח התחתון. שיטות הראשונים חלוקות בצורת הירך: לפי הרמב״ם שלוש רגליים מעוצבות (בית הבחירה ג׳, ב׳, י׳) ולפי רש״י וברייתא דמלאכת המשכן בסיס תיבתי מדורג.',
       },
-      citation: { en: 'Shemos 25:31 · Menachos 28b · Beis HaBechirah 3:2, 10', he: 'שמות כ״ה, ל״א · מנחות כ״ח ע״ב · בית הבחירה ג׳, ב׳, י׳' },
+      citation: { en: 'Shemos 25:31 · Menachos 28b · Beis HaBechirah 3:2, 10 · Rashi', he: 'שמות כ״ה, ל״א · מנחות כ״ח ע״ב · בית הבחירה ג׳, ב׳, י׳ · רש״י' },
       explodeOffset: [0, 0, 0],
     },
     {
@@ -684,10 +688,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Gold-Clad Table, Misgeres & Zer Zahav', he: 'גוף השולחן, המסגרת וזר הזהב' },
       measure: { en: '2 × 1 × 1½ amos · 96 × 48 × 72 cm', he: '2 × 1 × 1.5 אמות · 96 × 48 × 72 ס״מ' },
       detail: {
-        en: 'Acacia wood tabletop overlaid in pure gold (visible inside in X-Ray mode), surrounded by a one-tefach Misgeres frame, golden Zer crown symbolizing the Crown of Kingship, four legs, rings and poles.',
-        he: 'לוח עצי שיטים מצופה זהב טהור (נראה מבפנים בשקיפות), מוקף מסגרת טפח וזר זהב המסמל כתר מלכות, ארבע רגליים, טבעות ובדים.',
+        en: 'Acacia wood tabletop overlaid in pure gold (visible inside in X-Ray mode), golden Zer crown symbolizing the Crown of Kingship, four legs, rings and poles. Shittah variant switches the one-tefach Misgeres between a structural apron below the tabletop (Tosafos & Rambam) and a raised gold rim rising above the tabletop (Rashi on Menachos 96b).',
+        he: 'לוח עצי שיטים מצופה זהב טהור (נראה מבפנים בשקיפות), זר זהב המסמל כתר מלכות, ארבע רגליים, טבעות ובדים. שיטות הראשונים חלוקות במיקום מסגרת הטפח: לפי התוספות והרמב״ם מתחת לשולחן בין הרגליים, ולפי רש״י (מנחות צ״ו ע״ב) שפה מוגבהת מעל משטח השולחן.',
       },
-      citation: { en: 'Shemos 25:23–28 · Yoma 72b · Beis HaBechirah 3:12', he: 'שמות כ״ה, כ״ג–כ״ח · יומא ע״ב ע״ב · בית הבחירה ג׳, י״ב' },
+      citation: { en: 'Shemos 25:23–28 · Yoma 72b · Menachos 96b · Beis HaBechirah 3:12', he: 'שמות כ״ה, כ״ג–כ״ח · יומא ע״ב ע״ב · מנחות צ״ו ע״ב · בית הבחירה ג׳, י״ב' },
       explodeOffset: [0, 0, 0],
       xrayShell: true,
     },
@@ -1136,8 +1140,12 @@ interface VesselBuildContext {
   ownTexture(tex: THREE.Texture): THREE.Texture;
 }
 
-/** The Shittos that the Studio follows: the loaf shape and the bells of the Me'il. */
-type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'>;
+/** The Shittos that the Studio follows: loaf shape, Me'il bells, Aron poles, Menorah base, and Shulchan Misgeres. */
+type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
+  aronPoles: 'rashi_long' | 'ramban_short';
+  menorahBase: 'rambam_tripod' | 'rashi_box';
+  shulchanMisgeres: 'rambam_below' | 'rashi_above';
+};
 let chosenShittah: Partial<StudioShittah> | null = null;
 
 /** Tell the Studio which Shittos are in force. Pass null to read them again from the address and the browser storage. */
@@ -1180,7 +1188,14 @@ function studioShittah(): StudioShittah {
     }
     chosen = read as Partial<ShittahOptions>;
   }
-  return { lechemShape: chosen?.lechemShape ?? DEFAULT_SHITTAH.lechemShape, meilBells: chosen?.meilBells ?? DEFAULT_SHITTAH.meilBells };
+  const ext = chosen as Partial<StudioShittah> | null;
+  return {
+    lechemShape: chosen?.lechemShape ?? DEFAULT_SHITTAH.lechemShape,
+    meilBells: chosen?.meilBells ?? DEFAULT_SHITTAH.meilBells,
+    aronPoles: ext?.aronPoles ?? 'rashi_long',
+    menorahBase: ext?.menorahBase ?? 'rambam_tripod',
+    shulchanMisgeres: ext?.shulchanMisgeres ?? 'rambam_below',
+  };
 }
 
 /** The Studio header takes about this many pixels from the top of the canvas, and a canvas shorter than the second number needs room for it. */
@@ -1366,7 +1381,23 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.032);
     panels(g, gold, x, y, z);
     crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
-    poleRings(g, gold, 0.61, 0.55, 1.32, 0.05);
+    const aronMode = studioShittah().aronPoles;
+    if (aronMode === 'rashi_long') {
+      const ringsLong = at(g, origin, 'aron_rings_long');
+      ringsLong.userData.aronPoles = 'rashi_long';
+      poleRings(ringsLong, gold, 0.61, 0.55, 1.32, 0.05);
+    } else {
+      const ringsShort = at(g, origin, 'aron_rings_short');
+      ringsShort.userData.aronPoles = 'ramban_short';
+      const shortSideX = x / 2 + 0.07;
+      for (const s of sides) {
+        for (const end of sides) {
+          ring(ringsShort, gold, [s * shortSideX, 0.55, end * 0.92], 0.05 * 1.48, 0.05 * 0.39, 'z');
+          oval(ringsShort, gold, [s * (shortSideX - 0.05 * 1.65), 0.55, end * 0.92], [0.05, 0.05 * 1.4, 0.05 * 1.2]);
+        }
+      }
+    }
+    setAronPoles(g, aronMode);
   }
 
   // 2. Middle Acacia Wood Ark (Aron Etz Shittim)
@@ -1389,15 +1420,31 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     frame(g, brightGold, y - 0.002, x - 0.074, z - 0.074, 0.024, 0.078);
   }
 
-  // 4. Carrying Poles (Badim) — gold-clad acacia poles passing through the rings
+  // 4. Carrying Poles (Badim) — gold-clad acacia poles passing through the rings (Rashi long vs Ramban short)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('poles'));
     const poleLen = 4.6;
-    poleRods(g, gold, 0.55, 1.32, poleLen, 0.05, 0);
-    // Inner acacia core rods visible when sliced with cutaway
-    for (const s of sides) {
-      rod(g, acacia, [-poleLen / 2 + 0.06, 0.55, s * 1.32], [poleLen / 2 - 0.06, 0.55, s * 1.32], 0.036, 0.036, 16);
+    const aronMode = studioShittah().aronPoles;
+    if (aronMode === 'rashi_long') {
+      const polesLong = at(g, origin, 'aron_poles_long');
+      polesLong.userData.aronPoles = 'rashi_long';
+      poleRods(polesLong, gold, 0.55, 1.32, poleLen, 0.05, 0);
+      // Inner acacia core rods visible when sliced with cutaway
+      for (const s of sides) {
+        rod(polesLong, acacia, [-poleLen / 2 + 0.06, 0.55, s * 1.32], [poleLen / 2 - 0.06, 0.55, s * 1.32], 0.036, 0.036, 16);
+      }
+    } else {
+      const polesShort = at(g, origin, 'aron_poles_short');
+      polesShort.userData.aronPoles = 'ramban_short';
+      const shortSideX = x / 2 + 0.07;
+      const shortLen = 5.4;
+      for (const s of sides) {
+        rod(polesShort, gold, [s * shortSideX, 0.55, -shortLen / 2], [s * shortSideX, 0.55, shortLen / 2], 0.05, 0.05, 24);
+        rod(polesShort, acacia, [s * shortSideX, 0.55, -shortLen / 2 + 0.06], [s * shortSideX, 0.55, shortLen / 2 - 0.06], 0.036, 0.036, 16);
+        for (const end of sides) ring(polesShort, gold, [s * shortSideX, 0.55, end * (shortLen / 2 - 0.05)], 0.05, 0.05 * 0.22, 'z');
+      }
     }
+    setAronPoles(g, aronMode);
   }
 
   // 5. Luchos HaBris (Whole & Broken Tablets)
@@ -1813,10 +1860,20 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   const kaftor = knopGeometry();
   const perach = flowerGeometry();
 
-  // 2. Menorah Base (3 feet, ribbed bell & foundational flower)
+  // 2. Menorah Base (Rambam 3-legged tripod vs Rashi stepped box pedestal + ribbed bell & flower)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_base'));
-    menorahFeet(g, gold);
+    const menorahBaseMode = studioShittah().menorahBase;
+    if (menorahBaseMode === 'rambam_tripod') {
+      const baseTripod = at(g, origin, 'menorah_base_tripod');
+      baseTripod.userData.menorahBase = 'rambam_tripod';
+      menorahFeet(baseTripod, gold);
+    } else {
+      const baseBox = at(g, origin, 'menorah_base_box');
+      baseBox.userData.menorahBase = 'rashi_box';
+      menorahBoxBase(baseBox, gold);
+    }
+    setMenorahBase(g, menorahBaseMode);
     mesh(
       g,
       gold,
@@ -2010,7 +2067,19 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   // 1. Shulchan Frame (gold table, turned legs, Misgeres, Zer Zahav, poles + inner acacia core!)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('shulchan_frame'));
-    const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true);
+    const tbl = table(g, gold, { ...SHULCHAN, position: origin }, true, false, true);
+    const misgeresMode = studioShittah().shulchanMisgeres;
+    if (misgeresMode === 'rambam_below') {
+      const misgeresBelow = at(tbl, origin, 'shulchan_misgeres_below');
+      misgeresBelow.userData.shulchanMisgeres = 'rambam_below';
+      frame(misgeresBelow, gold, h - 0.16 - hand / 2, w - 0.086, d - 0.086, hand, 0.072);
+    } else {
+      const misgeresAbove = at(tbl, origin, 'shulchan_misgeres_above');
+      misgeresAbove.userData.shulchanMisgeres = 'rashi_above';
+      frame(misgeresAbove, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
+      frame(misgeresAbove, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
+    }
+    setShulchanMisgeres(tbl, misgeresMode);
     crown(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
     poles(tbl, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
     // Inner acacia core slab inside tabletop (remains opaque when X-Ray turns outer gold translucent!)

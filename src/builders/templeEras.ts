@@ -76,6 +76,10 @@ export interface TempleErasController {
    * the men copied into the earlier eras, and the Kohen Gadol of the era, stand only at the hour of their Avodah.
    */
   syncAvodahVisibility: () => void;
+  setMishkanKerashim: (mode: 'rashi_uniform' | 'ramban_tapered') => void;
+  setMishkanRoof: (mode: 'rashi_flat' | 'ibn_ezra_pitched') => void;
+  setRishonUlamHeight: (mode: 'melachim_30' | 'divrei_hayamim_120') => void;
+  setSheniAzarahGates: (mode: 'middos_7' | 'abba_yosi_13') => void;
 }
 
 export interface TempleErasOptions {
@@ -2584,6 +2588,9 @@ class Store {
           // take the default shape alone, whatever the last Shittah choice left shown. Twelve loaves a table, not twenty-four.
           const shape = o.userData.lechemShape as string | undefined;
           if (shape !== undefined && shape !== DEFAULT_LECHEM_SHAPE) return;
+          if (o.userData.aronPoles !== undefined && o.userData.aronPoles !== 'rashi_long') return;
+          if (o.userData.menorahBase !== undefined && o.userData.menorahBase !== 'rambam_tripod') return;
+          if (o.userData.shulchanMisgeres !== undefined && o.userData.shulchanMisgeres !== 'rambam_below') return;
           found.push(o);
         });
       }
@@ -2604,7 +2611,11 @@ class Store {
       const { group } = finish();
       group.updateMatrixWorld(true);
       this.bent = [];
-      group.traverse((o) => { if (marksOf(o).sourceId) this.bent!.push(o); });
+      group.traverse((o) => {
+        if (!marksOf(o).sourceId) return;
+        if (o.userData.menorahBase !== undefined && o.userData.menorahBase !== 'rambam_tripod') return;
+        this.bent!.push(o);
+      });
     }
     return this.bent;
   }
@@ -3267,6 +3278,34 @@ class Workshop {
     const worn: string = MEIL_HEMS[meilBells];
     const hems: readonly string[] = Object.values(MEIL_HEMS);
     this.kohenGadol?.traverse((o) => { if (hems.includes(o.name)) o.visible = o.name === worn; });
+    const opts = options as ShittahOptions & {
+      mishkanKerashim?: 'rashi_uniform' | 'ramban_tapered';
+      mishkanRoof?: 'rashi_flat' | 'ibn_ezra_pitched';
+      rishonUlamHeight?: 'melachim_30' | 'divrei_hayamim_120';
+      sheniAzarahGates?: 'middos_7' | 'abba_yosi_13';
+    };
+    const setVariant = (name: string, visible: boolean): void => {
+      for (const suffix of ['', ' roof']) {
+        const entry = this.variants.get(`${name}${suffix}`);
+        if (entry) entry.site.group.visible = visible;
+      }
+    };
+    if (opts.mishkanKerashim !== undefined) {
+      const taper = opts.mishkanKerashim === 'ramban_tapered';
+      setVariant('mishkan-kerashim-uniform', !taper);
+      setVariant('mishkan-kerashim-tapered', taper);
+    }
+    if (opts.mishkanRoof !== undefined) {
+      const pitched = opts.mishkanRoof === 'ibn_ezra_pitched';
+      setVariant('mishkan-roof-flat', !pitched);
+      setVariant('mishkan-roof-pitched', pitched);
+    }
+    if (opts.rishonUlamHeight !== undefined) {
+      setVariant('rishon-ulam-120', opts.rishonUlamHeight === 'divrei_hayamim_120');
+    }
+    if (opts.sheniAzarahGates !== undefined) {
+      setVariant('sheni-azarah-13-gates', opts.sheniAzarahGates === 'abba_yosi_13');
+    }
   }
 
   finish(): BuiltEra {
@@ -3754,159 +3793,387 @@ function kiyor(w: Workshop, p: V3, s: number): void {
 }
 
 /**
- * Ari Ravutz: sculpted crouching-lion silhouette of the celestial fire atop Bayis Rishon's
- * Bronze Altar (Yoma 21b, Likkutei Sichos), facing east (+X) in two concentric flame layers.
+ * Ari Ravutz: anatomically sculpted crouching-lion form of the heavenly fire atop Bayis Rishon's
+ * Bronze Altar (Yoma 21b, Zevachim 61b, Rashi Yoma 21b s.v. ari), facing east (+X).
+ * Built from two concentric volumetric blackbody-fire layers (incandescent inner core + turbulent
+ * outer mantle with ascending flame wisps) settling directly into the burning wood pyre.
+ * Zero pagan/Assyrian motifs, zero cartoon facial details, zero extra PointLights.
  */
 function ariRavutz(w: Workshop, at: V3): void {
-  const buildLionLayer = (inflate: number, withFlameTongues: boolean): THREE.BufferGeometry => {
+  const orient = (
+    x: number, y: number, z: number,
+    rx: number, ry: number, rz: number,
+    sx: number, sy: number, sz: number,
+  ): THREE.Matrix4 =>
+    new THREE.Matrix4().compose(
+      v3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')),
+      v3(sx, sy, sz),
+    );
+
+  const buildLionLayer = (inflate: number, withOuterDetail: boolean): THREE.BufferGeometry => {
     const s = new Sculpt();
+    s.domeRows = withOuterDetail ? 3 : 2;
+    const rand = seededRandom(withOuterDetail ? 2107 : 2101);
     const r = (x: number) => x * inflate;
+    const seg = (hi: number, lo: number) => (withOuterDetail ? hi : lo);
 
-    // Crouched feline torso, waist, broad chest & arched neck facing east (+X)
+    // 1. Muscular crouching feline torso: pelvis -> lean tucked waist -> deep ribcage -> broad withers -> thick arched neck.
     const spine = spline([
-      v3(-1.55, 1.88, 0),
-      v3(-0.78, 2.02, 0),
-      v3(0.32, 2.42, 0),
-      v3(0.94, 3.05, 0),
-      v3(1.28, 3.46, 0),
-    ], 22);
+      v3(-1.42, 1.72, 0),
+      v3(-0.74, 1.74, 0),
+      v3(-0.04, 1.98, 0),
+      v3(0.58, 2.38, 0),
+      v3(1.04, 2.86, 0),
+      v3(1.30, 3.18, 0),
+    ], seg(26, 18));
     s.tube(spine, (t, a) => {
+      // Width swells at pelvis (0.05), pinches cleanly at lumbar waist (0.28), expands deeply across
+      // ribcage & shoulder hump (0.58), and carries into a heavy muscular lion neck (0.80..1.0).
       const base = t < 0.28
-        ? THREE.MathUtils.lerp(0.41, 0.32, t / 0.28)
-        : t < 0.58
-          ? THREE.MathUtils.lerp(0.32, 0.50, (t - 0.28) / 0.30)
-          : t < 0.84
-            ? THREE.MathUtils.lerp(0.50, 0.39, (t - 0.58) / 0.26)
-            : THREE.MathUtils.lerp(0.39, 0.30, (t - 0.84) / 0.16);
-      const oval = 1 + 0.12 * Math.sin(a * 2);
-      return r(base * oval);
-    }, 12, { domeStart: true, domeEnd: true });
+        ? THREE.MathUtils.lerp(0.37, 0.28, t / 0.28)
+        : t < 0.56
+          ? THREE.MathUtils.lerp(0.28, 0.48, (t - 0.28) / 0.28)
+          : t < 0.80
+            ? THREE.MathUtils.lerp(0.48, 0.39, (t - 0.56) / 0.24)
+            : THREE.MathUtils.lerp(0.39, 0.29, (t - 0.80) / 0.20);
+      // Slight lateral flattening along ribcage/waist so the crouched body has feline depth.
+      const ribOval = 1 + (t < 0.65 ? 0.13 : 0.06) * Math.cos(a * 2);
+      return r(base * ribOval);
+    }, seg(14, 10), { domeStart: true, domeEnd: true });
 
-    // Sculpted lion head, muzzle, jaw & ears
-    s.blob(place(1.36, 3.48, 0, r(0.35), r(0.31), r(0.33)), 12);
-    s.blob(place(1.72, 3.38, 0, r(0.25), r(0.17), r(0.20)), 10);
-    s.blob(place(1.64, 3.18, 0, r(0.18), r(0.10), r(0.15)), 8);
+    // Deep sternum / chest brisket settling warmly down between the forelegs into the pyre.
+    s.blob(orient(0.68, 1.90, 0, 0, 0, -0.32, r(0.44), r(0.40), r(0.38)), seg(12, 10));
+    // Dorsal shoulder hump / withers ridge bridging the upper back into the neck.
+    s.blob(orient(0.44, 2.52, 0, 0, 0, -0.22, r(0.40), r(0.22), r(0.30)), seg(10, 8));
+    // Paired sculpted scapulae (shoulder blades), deep rib flanks, and powerful crouched pelvis/haunches.
     for (const side of signs) {
-      s.blob(place(1.22, 3.84, side * 0.24, r(0.08), r(0.12), r(0.07)), 8);
+      s.blob(orient(0.46, 2.40, side * 0.29, 0.14 * side, 0, -0.46, r(0.32), r(0.24), r(0.19)), seg(10, 8));
+      s.blob(orient(-0.08, 1.95, side * 0.25, 0, 0, 0.10, r(0.48), r(0.31), r(0.22)), seg(10, 8));
+      s.blob(orient(-1.12, 1.80, side * 0.33, -0.08 * side, 0, 0.28, r(0.36), r(0.27), r(0.24)), seg(10, 8));
+      s.blob(orient(-1.32, 1.62, side * 0.34, 0, 0, 0.16, r(0.28), r(0.26), r(0.22)), seg(10, 8));
     }
 
-    // Radiating fiery mane tufts framing the crown & shoulders
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * TAU;
-      const topBias = Math.max(0, Math.cos(ang));
-      const rootPt = v3(1.14 + Math.cos(ang) * 0.08, 3.30 + Math.cos(ang) * 0.38, Math.sin(ang) * 0.34);
-      const midPt = v3(0.84 + Math.cos(ang) * 0.04, 3.55 + Math.cos(ang) * 0.55 + topBias * 0.12, Math.sin(ang) * 0.52);
-      const tipPt = v3(0.46 - topBias * 0.14, 3.74 + Math.cos(ang) * 0.62 + topBias * 0.22, Math.sin(ang) * 0.44);
-      s.tube(spline([rootPt, midPt, tipPt], 8), (t) => r(0.17 * (1 - 0.86 * t)), 7, { domeStart: true, domeEnd: true });
-    }
-
-    // Extended crouched forelegs & heavy forepaws resting east on the wood pyre
+    // 2. Regal forward-leaning lion head: sloping cranial vault, brow ridge, broad squared muzzle,
+    //    slightly recessed lower jaw & small tucked ears (strictly no cartoon eyes/nose/whiskers).
+    s.blob(orient(1.34, 3.24, 0, 0, 0, -0.18, r(0.34), r(0.27), r(0.30)), seg(12, 10));
+    // Broad nasal bridge & squared feline muzzle facing east (+X).
+    s.blob(orient(1.64, 3.16, 0, 0, 0, -0.34, r(0.25), r(0.15), r(0.19)), seg(10, 8));
+    s.blob(orient(1.81, 3.09, 0, 0, 0, -0.06, r(0.13), r(0.13), r(0.18)), seg(10, 8));
+    // Slightly recessed lower jaw / chin tucked firmly under the muzzle.
+    s.blob(orient(1.66, 2.94, 0, 0, 0, -0.08, r(0.19), r(0.085), r(0.145)), seg(10, 8));
     for (const side of signs) {
-      const fore = spline([
-        v3(0.45, 2.44, side * 0.44),
-        v3(0.86, 1.80, side * 0.44),
-        v3(1.42, 1.44, side * 0.38),
-        v3(2.04, 1.38, side * 0.36),
-      ], 14);
-      s.tube(fore, (t) => r(THREE.MathUtils.lerp(0.24, 0.15, t)), 8, { domeStart: true, domeEnd: true });
-      s.blob(place(2.10, 1.38, side * 0.36, r(0.26), r(0.11), r(0.17)), 8);
-
-      // Crouched feline hind haunches & tucked paws
-      const hind = spline([
-        v3(-1.48, 1.94, side * 0.36),
-        v3(-0.92, 1.98, side * 0.50),
-        v3(-1.60, 1.54, side * 0.48),
-        v3(-1.04, 1.40, side * 0.46),
-      ], 14);
-      s.tube(hind, (t) => r(THREE.MathUtils.lerp(0.27, 0.15, t)), 8, { domeStart: true, domeEnd: true });
-      s.blob(place(-0.92, 1.40, side * 0.46, r(0.23), r(0.11), r(0.16)), 8);
+      // Defined supraorbital brow ridges & zygomatic cheeks giving sculptural nobility in profile.
+      s.blob(orient(1.52, 3.36, side * 0.15, -0.12 * side, -0.18 * side, -0.22, r(0.15), r(0.075), r(0.10)), seg(8, 6));
+      s.blob(orient(1.44, 3.11, side * 0.23, 0, 0.16 * side, -0.10, r(0.17), r(0.13), r(0.10)), seg(8, 6));
+      // Broad squared upper-lip flanks (smooth feline form, zero whisker dots).
+      s.blob(orient(1.75, 3.04, side * 0.12, 0, 0.12 * side, -0.08, r(0.13), r(0.095), r(0.095)), seg(8, 6));
+      // Small rounded tucked lion ears set slightly back behind the crown ridge.
+      s.blob(orient(1.18, 3.53, side * 0.23, -0.22 * side, -0.20 * side, 0.38, r(0.085), r(0.115), r(0.055)), seg(8, 6));
     }
 
-    // Sweeping curled tail rising behind the haunches
+    // 3. Natural multi-tiered flowing mane: overlapping swept flame-locks cascading smoothly back
+    //    over the crown, cheeks, throat, chest brisket, and broad shoulders (no uniform radial spokes).
+    const crownCount = withOuterDetail ? 14 : 8;
+    for (let i = 0; i < crownCount; i++) {
+      const frac = i / crownCount;
+      const ang = (frac * 2 - 1) * Math.PI * 0.96 + (rand() - 0.5) * 0.14;
+      const cA = Math.cos(ang); // +1 = top crown, -1 = throat/chest
+      const sA = Math.sin(ang); // +-1 = cheek sides
+      const top = Math.max(0, cA);
+      const low = Math.max(0, -cA);
+      const len = (0.58 + 0.30 * top + 0.24 * Math.abs(sA) + rand() * 0.16) * (withOuterDetail ? 1.0 : 0.80);
+      const lift = 0.14 * top - 0.26 * low + (rand() - 0.3) * 0.10;
+      const rootPt = v3(1.24 + 0.08 * cA + (rand() - 0.5) * 0.05, 3.16 + 0.28 * cA, sA * 0.29);
+      const midPt = v3(rootPt.x - len * 0.48, rootPt.y + lift * 0.55 + 0.10 * Math.abs(sA), sA * (0.40 + 0.09 * rand()));
+      const tipPt = v3(rootPt.x - len * 0.82, rootPt.y + lift + 0.16 + (top > 0.4 ? 0.18 * rand() : 0.08), sA * (0.31 + 0.10 * (1 - top)));
+      const baseR = r((withOuterDetail ? 0.16 : 0.14) * (0.86 + 0.26 * top + 0.10 * rand()));
+      s.tube(spline([rootPt, midPt, tipPt], seg(9, 6)), (t) => baseR * (1 - 0.72 * t ** 1.15), seg(7, 5), { domeStart: true, domeEnd: true });
+    }
+
+    // Tier 2: heavy shoulder cape cascading from nape & flanks across the scapulae and ribcage.
+    const capeCount = withOuterDetail ? 16 : 9;
+    for (let i = 0; i < capeCount; i++) {
+      const frac = i / capeCount;
+      const ang = (frac * 2 - 1) * Math.PI * 0.92 + (rand() - 0.5) * 0.12;
+      const cA = Math.cos(ang);
+      const sA = Math.sin(ang);
+      const top = Math.max(0, cA);
+      const low = Math.max(0, -cA);
+      const len = (0.78 + 0.34 * (1 - low * 0.35) + rand() * 0.22) * (withOuterDetail ? 1.0 : 0.84);
+      const rootPt = v3(0.96 + 0.06 * cA, 2.90 + 0.38 * cA - 0.16 * low, sA * 0.36);
+      const midPt = v3(rootPt.x - len * 0.52, rootPt.y + 0.08 * top - 0.24 * low + 0.06 * (rand() - 0.5), sA * (0.49 + 0.08 * rand()));
+      const tipPt = v3(rootPt.x - len * 0.86, rootPt.y + 0.30 * top - 0.30 * low + 0.14 * rand(), sA * (0.39 + 0.10 * (1 - top)));
+      const baseR = r((withOuterDetail ? 0.195 : 0.165) * (0.84 + 0.22 * rand()));
+      s.tube(spline([rootPt, midPt, tipPt], seg(9, 6)), (t) => baseR * (1 - 0.70 * t ** 1.1), seg(7, 5), { domeStart: true, domeEnd: true });
+    }
+
+    // Tier 3: dense throat/chest bib locks bridging smoothly from under the jaw down into the brisket fire.
+    const bibCount = withOuterDetail ? 6 : 4;
+    for (let i = 0; i < bibCount; i++) {
+      const zSpread = (i / Math.max(1, bibCount - 1) - 0.5) * 0.46;
+      const sway = (rand() - 0.5) * 0.08;
+      const rootPt = v3(1.18 - Math.abs(zSpread) * 0.25, 2.74 - Math.abs(zSpread) * 0.18, zSpread);
+      const midPt = v3(0.96 + sway, 2.26, zSpread * 1.18);
+      const tipPt = v3(0.68 + sway * 1.5, 1.76 + (rand() - 0.5) * 0.10, zSpread * 0.92);
+      const baseR = r(withOuterDetail ? 0.185 : 0.155);
+      s.tube(spline([rootPt, midPt, tipPt], seg(8, 5)), (t) => baseR * (1 - 0.78 * t), seg(7, 5), { domeStart: true, domeEnd: true });
+    }
+
+    // 4. Compact crouched forelegs & grounded feline paws tucked firmly onto the burning pyre logs.
+    for (const side of signs) {
+      const strideX = side > 0 ? 0.06 : -0.04; // subtle natural asymmetry
+      const upperArm = spline([
+        v3(0.54, 2.22, side * 0.35),
+        v3(0.44, 1.84, side * 0.41),
+        v3(0.36, 1.56, side * 0.41),
+      ], seg(10, 7));
+      s.tube(upperArm, (t) => r(THREE.MathUtils.lerp(0.26, 0.20, t)), seg(9, 7), { domeStart: true, domeEnd: true });
+
+      const foreArm = spline([
+        v3(0.32, 1.52, side * 0.40),
+        v3(0.58 + strideX * 0.4, 1.43, side * 0.37),
+        v3(0.82 + strideX * 0.7, 1.33, side * 0.33),
+        v3(0.98 + strideX, 1.22, side * 0.31),
+      ], seg(14, 10));
+      s.tube(foreArm, (t) => r(THREE.MathUtils.lerp(0.20, 0.145, t)), seg(9, 7), { domeStart: true, domeEnd: true });
+
+      // Compact heavy feline forepaw curved slightly downward into the top burning logs (well inside the pyre).
+      const px = 1.05 + strideX;
+      const pz = side * 0.31;
+      s.blob(orient(px, 1.18, pz, 0, 0, -0.22, r(0.19), r(0.10), r(0.16)), seg(10, 8));
+      // Subtle sculpted toe ridges tucked downward into the embers (no cartoon claws).
+      if (withOuterDetail) {
+        for (const toe of [-0.09, -0.03, 0.03, 0.09]) {
+          s.blob(orient(px + 0.13 - Math.abs(toe) * 0.18, 1.15, pz + toe, 0, 0, -0.28, r(0.072), r(0.068), r(0.044)), 6);
+        }
+      }
+
+      // 5. Powerful tucked hind thighs, bent hocks & tucked hind paws hugging the lower flank in the coals.
+      const thigh = spline([
+        v3(-1.26, 1.72, side * 0.36),
+        v3(-0.88, 1.62, side * 0.49),
+        v3(-0.78, 1.48, side * 0.50),
+      ], seg(10, 7));
+      s.tube(thigh, (t) => r(THREE.MathUtils.lerp(0.29, 0.22, t)), seg(9, 7), { domeStart: true, domeEnd: true });
+
+      const hindLeg = spline([
+        v3(-0.84, 1.50, side * 0.48),
+        v3(-1.46, 1.38, side * 0.46),
+        v3(-1.20, 1.28, side * 0.44),
+        v3(-0.90, 1.23, side * 0.43),
+      ], seg(14, 10));
+      s.tube(hindLeg, (t) => r(THREE.MathUtils.lerp(0.21, 0.145, t)), seg(9, 7), { domeStart: true, domeEnd: true });
+      s.blob(orient(-0.84, 1.22, side * 0.43, 0, 0, -0.04, r(0.23), r(0.11), r(0.16)), seg(10, 8));
+    }
+
+    // 6. Low sinuous feline tail sweeping backward along the pyre floor and curling gently upward to a flame tuft.
     const tail = spline([
-      v3(-1.82, 1.90, 0),
-      v3(-2.36, 2.25, 0.18),
-      v3(-2.32, 2.94, 0.28),
-      v3(-1.94, 3.24, 0.16),
-    ], 14);
-    s.tube(tail, (t) => r(0.085 * (1 - 0.35 * t) + 0.06 * Math.exp(-(((t - 0.92) / 0.10) ** 2))), 7, { domeStart: true, domeEnd: true });
+      v3(-1.48, 1.70, 0),
+      v3(-1.94, 1.44, 0.22),
+      v3(-2.34, 1.46, 0.45),
+      v3(-2.45, 1.92, 0.51),
+      v3(-2.22, 2.38, 0.34),
+    ], seg(16, 12));
+    s.tube(tail, (t) => r(0.082 * (1 - 0.38 * t) + 0.068 * Math.exp(-(((t - 0.90) / 0.10) ** 2))), seg(8, 6), { domeStart: true, domeEnd: true });
 
-    // Ascending flame tongues sweeping off the spine & crown on the outer flame mantle
-    if (withFlameTongues) {
-      for (let i = 0; i < 6; i++) {
-        const fx = -1.25 + i * 0.48;
-        const fy = 2.15 + Math.max(0, fx) * 0.65;
-        const tipH = 0.75 + (i % 2) * 0.35 + (i >= 4 ? 0.25 : 0);
-        s.tube(
-          spline([v3(fx, fy, 0), v3(fx - 0.14, fy + tipH * 0.55, (i % 2 ? 1 : -1) * 0.06), v3(fx - 0.28, fy + tipH, 0)], 7),
-          (t) => 0.14 * (1 - 0.88 * t),
-          6,
-          { domeEnd: true },
-        );
+    // 7. Organic asymmetrical rising flame wisps off the mane, shoulders, spine & tail tuft on the outer mantle.
+    if (withOuterDetail) {
+      const wisps: readonly [THREE.Vector3, number, number, number][] = [
+        [v3(1.10, 3.48, 0.04), 1.12, -0.26, 0.11],
+        [v3(0.84, 3.30, -0.22), 0.96, -0.24, 0.10],
+        [v3(0.82, 3.24, 0.24), 0.88, -0.20, 0.095],
+        [v3(0.46, 2.76, 0.02), 1.20, -0.30, 0.13],
+        [v3(0.32, 2.58, -0.26), 0.78, -0.22, 0.09],
+        [v3(0.24, 2.54, 0.28), 0.82, -0.18, 0.09],
+        [v3(-0.08, 2.28, -0.05), 1.05, -0.28, 0.115],
+        [v3(-0.48, 2.10, 0.08), 0.86, -0.22, 0.10],
+        [v3(-0.88, 1.98, -0.08), 0.74, -0.24, 0.095],
+        [v3(-1.26, 1.96, 0.05), 0.68, -0.20, 0.09],
+        [v3(-2.22, 2.42, 0.34), 0.56, 0.08, 0.068],
+        [v3(-2.34, 2.18, 0.42), 0.44, -0.10, 0.055],
+      ];
+      for (let i = 0; i < wisps.length; i++) {
+        const [base, height, leanX, thick] = wisps[i]!;
+        const swayZ = (i % 2 ? 1 : -1) * (0.08 + 0.05 * rand());
+        const path = spline([
+          base,
+          v3(base.x + leanX * 0.45, base.y + height * 0.42, base.z + swayZ),
+          v3(base.x + leanX * 0.88, base.y + height * 0.78, base.z - swayZ * 0.55),
+          v3(base.x + leanX, base.y + height, base.z + swayZ * 0.2),
+        ], 8);
+        s.tube(path, (t) => thick * (1 - 0.90 * t ** 1.05), 6, { domeStart: true, domeEnd: true });
       }
     }
 
     return s.build();
   };
 
+  const uTime = { value: 0 };
+  const FIRE_VERTEX = /* glsl */ `
+    uniform float uTime;
+    uniform float uLayer;
+    varying vec3 vLocalPos;
+    varying vec3 vNormalV;
+    varying vec3 vViewPos;
+    void main() {
+      vec3 pos = position;
+      float h = clamp((position.y - 1.12) / 3.25, 0.0, 1.0);
+      float flutter = smoothstep(0.18, 0.95, h);
+      float w1 = sin(position.y * 2.7 - uTime * 5.2 + position.x * 1.9);
+      float w2 = cos(position.x * 3.1 + position.z * 2.6 - uTime * 6.4);
+      float w3 = 0.5 + 0.5 * sin(position.x * 2.3 + position.z * 2.3 - uTime * 7.1);
+      float amp = mix(0.018, 0.078, uLayer) * flutter * (0.5 + 0.8 * h);
+      pos.x += w1 * amp * 0.72;
+      pos.z += w2 * amp * 0.85;
+      pos.y += w3 * amp * 0.55;
+      vLocalPos = pos;
+      vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+      vViewPos = mvPos.xyz;
+      vNormalV = normalize(normalMatrix * normal);
+      gl_Position = projectionMatrix * mvPos;
+    }
+  `;
+  const FIRE_FRAGMENT = /* glsl */ `
+    uniform float uTime;
+    uniform float uLayer;
+    varying vec3 vLocalPos;
+    varying vec3 vNormalV;
+    varying vec3 vViewPos;
+
+    float hash31(vec3 p) {
+      p = fract(p * 0.1031);
+      p += dot(p, p.yzx + 33.33);
+      return fract((p.x + p.y) * p.z);
+    }
+
+    float noise3(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+      float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+      float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+      float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+      float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+      float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+      float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+      float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+      float nx00 = mix(n000, n100, f.x);
+      float nx10 = mix(n010, n110, f.x);
+      float nx01 = mix(n001, n101, f.x);
+      float nx11 = mix(n011, n111, f.x);
+      float nxy0 = mix(nx00, nx10, f.y);
+      float nxy1 = mix(nx01, nx11, f.y);
+      return mix(nxy0, nxy1, f.z);
+    }
+
+    float fbm3(vec3 p) {
+      float v = 0.0;
+      v += 0.54 * noise3(p);
+      v += 0.30 * noise3(p * 2.07 + vec3(11.3, 4.7, 7.1));
+      v += 0.16 * noise3(p * 4.13 + vec3(3.1, 17.9, 13.7));
+      return v;
+    }
+
+    void main() {
+      vec3 q = vLocalPos * vec3(1.35, 1.05, 1.35) + vec3(0.0, -uTime * 1.65, 0.0);
+      float n1 = fbm3(q);
+      float n2 = fbm3(q * 1.85 + vec3(n1 * 0.85, -uTime * 1.2, 5.2));
+      float turb = mix(n1, n2, 0.45);
+
+      float ndv = clamp(abs(dot(normalize(vNormalV), normalize(-vViewPos))), 0.0, 1.0);
+      float h = clamp((vLocalPos.y - 1.12) / 3.25, 0.0, 1.0);
+      float hearth = 1.0 - smoothstep(0.0, 0.34, h);
+      float radialHearth = smoothstep(1.35, 0.25, length(vLocalPos.xz - vec2(0.15, 0.0)));
+      float coreVert = smoothstep(1.45, 2.05, vLocalPos.y) * (1.0 - smoothstep(2.65, 3.25, vLocalPos.y));
+      float limbMask = smoothstep(1.18, 1.85, vLocalPos.y);
+
+      float coreBias = mix(0.18, 0.02, uLayer);
+      float rim = pow(ndv, 1.45);
+      float heat = clamp(
+        coreBias
+          + rim * 0.30
+          + (turb - 0.46) * 0.72
+          + radialHearth * hearth * 0.22
+          + radialHearth * coreVert * 0.28
+          - h * mix(0.28, 0.52, uLayer)
+          - (1.0 - limbMask) * 0.14,
+        0.0,
+        1.0
+      );
+
+      vec3 cCrimson = vec3(0.90, 0.16, 0.02);
+      vec3 cOrange  = vec3(1.00, 0.45, 0.05);
+      vec3 cGold    = vec3(1.00, 0.72, 0.14);
+      vec3 cWhite   = vec3(1.00, 0.95, 0.76);
+      float whiteMask = smoothstep(0.66, 0.94, heat) * radialHearth * coreVert * (1.0 - uLayer * 0.92);
+      vec3 fireCol = mix(cCrimson, cOrange, smoothstep(0.08, 0.38, heat));
+      fireCol = mix(fireCol, cGold, smoothstep(0.36, 0.72, heat));
+      fireCol = mix(fireCol, cWhite, whiteMask);
+      float gain = mix(0.95, 0.78, uLayer) * (0.68 + 0.36 * heat) + whiteMask * 0.42;
+      vec3 col = fireCol * gain;
+
+      float tipFade = 1.0 - smoothstep(0.62, 1.0, h) * (1.0 - turb * 0.68);
+      float edgeSoft = smoothstep(mix(0.14, 0.22, uLayer), mix(0.62, 0.78, uLayer), rim * 0.92 + (turb - 0.48) * 0.46);
+      float limbAlpha = mix(0.62, 1.0, smoothstep(0.08, 0.65, radialHearth));
+      float baseAlpha = mix(0.62, 0.40, uLayer);
+      float alpha = clamp(edgeSoft * tipFade * baseAlpha * limbAlpha * mix(0.70, 1.16, turb), 0.0, 1.0);
+      if (uLayer > 0.5) {
+        alpha *= smoothstep(0.28, 0.68, turb + ndv * 0.34 - h * 0.38);
+      }
+
+      gl_FragColor = vec4(col, alpha);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }
+  `;
+
+  const makeFireMat = (name: string, layer: number): THREE.ShaderMaterial => {
+    const uLayer = { value: layer };
+    const mat = new THREE.ShaderMaterial({
+      name,
+      vertexShader: FIRE_VERTEX,
+      fragmentShader: FIRE_FRAGMENT,
+      uniforms: { uTime, uLayer },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      side: THREE.FrontSide,
+      toneMapped: true,
+      fog: false,
+    });
+    mat.customProgramCacheKey = () => 'ari-ravutz-fire';
+    mat.userData.tsl = { kind: 'ari-ravutz-fire', uniforms: { uTime, uLayer } };
+    return w.ownMaterial(mat);
+  };
+
   const lionGroup = new THREE.Group();
   lionGroup.name = 'ari-ravutz';
 
-  // Tone-mapped, lit golden-amber body: the sculpted head, mane, chest and paws keep their 3D
-  // shading instead of blowing out to flat white against the midday sky.
-  const coreMat = new THREE.MeshStandardMaterial({
-    name: 'ari-ravutz-core',
-    color: 0xffa824,
-    emissive: 0xff8c1a,
-    emissiveIntensity: 1.35,
-    roughness: 0.55,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-    fog: false,
-  });
-  coreMat.defines = { ...coreMat.defines, TB_NO_POINT_LIGHTS: '' };
-  // Translucent fiery orange-red aura around the golden body.
-  const mantleMat = new THREE.MeshBasicMaterial({
-    name: 'ari-ravutz-mantle',
-    color: 0xff4808,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    // Additive fragments commute, and neither layer writes depth. Render both faces together.
-    side: THREE.DoubleSide,
-    forceSinglePass: true,
-    toneMapped: true,
-    fog: false,
-  });
+  const coreMat = makeFireMat('ari-ravutz-core', 0.0);
+  const mantleMat = makeFireMat('ari-ravutz-mantle', 1.0);
 
-  const coreMesh = new THREE.Mesh(buildLionLayer(1.0, false), coreMat);
+  const coreMesh = new THREE.Mesh(buildLionLayer(0.86, false), coreMat);
   coreMesh.name = 'ari-ravutz-core-mesh';
   coreMesh.renderOrder = 22;
   coreMesh.castShadow = false;
   coreMesh.receiveShadow = false;
   coreMesh.raycast = () => undefined;
 
-  const mantleMesh = new THREE.Mesh(buildLionLayer(1.13, true), mantleMat);
+  const mantleMesh = new THREE.Mesh(buildLionLayer(1.04, true), mantleMat);
   mantleMesh.name = 'ari-ravutz-mantle-mesh';
   mantleMesh.renderOrder = 23;
   mantleMesh.castShadow = false;
   mantleMesh.receiveShadow = false;
   mantleMesh.raycast = () => undefined;
 
-  lionGroup.add(mantleMesh, coreMesh);
+  lionGroup.add(coreMesh, mantleMesh);
 
   w.animate(lionGroup, at, (elapsed) => {
-    const pulse = Math.sin(elapsed * 5.2);
-    const ripple = Math.sin(elapsed * 7.6 + 1.1);
-    coreMesh.scale.set(1 + 0.014 * pulse, 1 + 0.024 * ripple, 1 + 0.014 * pulse);
-    mantleMesh.scale.set(1 + 0.032 * ripple, 1 + 0.058 * pulse, 1 + 0.028 * Math.cos(elapsed * 6.4));
-    coreMat.opacity = 0.76 + 0.05 * pulse;
-    coreMat.emissiveIntensity = 1.35 + 0.18 * ripple;
-    mantleMat.opacity = 0.26 + 0.07 * ripple;
-    lionGroup.rotation.z = Math.sin(elapsed * 2.1) * 0.012;
+    uTime.value = elapsed;
+    const breath = Math.sin(elapsed * 2.4);
+    lionGroup.scale.set(1 + 0.008 * breath, 1 + 0.015 * breath, 1 + 0.008 * breath);
   });
 }
 
@@ -5131,33 +5398,58 @@ function buildMishkan(store: Store): BuiltEra {
       for (const d of signs) sockets.push(mx([tentW - 0.5, 0, s * 5.25 + d * 0.375], [0, Math.PI / 2, 0]));
       for (const ry of ringY) rings.push(mx([tentW - 1.2, ry, s * 5.25], [0, -Math.PI / 2, 0]));
     }
-    repeated(w, 'kerashim', boards, (add) => {
-      // Planed boards with bevelled edges and a slight crown, so each mirrors the light on its own. The tenons are out of sight in the sockets.
-      const half = (by1 - by0) / 2;
-      const strip = (pts: Profile, s: number): THREE.BufferGeometry => sheetOf(1, pts.length - 1, v3(0, 0, s), (u, t, o) => {
-        const [x, z] = pts[Math.round(t * (pts.length - 1))]!;
-        o.x = x;
-        o.y = lerp(-half, half, u);
-        o.z = s * z;
+    w.variant('mishkan-kerashim-uniform', true, () => {
+      repeated(w, 'kerashim', boards, (add) => {
+        // Planed boards with bevelled edges and a slight crown, so each mirrors the light on its own. The tenons are out of sight in the sockets.
+        const half = (by1 - by0) / 2;
+        const strip = (pts: Profile, s: number): THREE.BufferGeometry => sheetOf(1, pts.length - 1, v3(0, 0, s), (u, t, o) => {
+          const [x, z] = pts[Math.round(t * (pts.length - 1))]!;
+          o.x = x;
+          o.y = lerp(-half, half, u);
+          o.z = s * z;
+        });
+        for (const s of signs) {
+          const gold = s < 0 ? store.room.gold : m.gold;
+          add(gold, strip([-1, -0.5, 0, 0.5, 1].map((t) => [t * 0.685, 0.53 - 0.045 * t * t] as const), s));
+          for (const e of signs) add(gold, strip([[e * 0.685, 0.485], [e * 0.75, 0.415]], s));
+        }
+        for (const e of signs) add(m.gold, new THREE.PlaneGeometry(0.83, by1 - by0).rotateY((e * Math.PI) / 2).translate(e * 0.75, 0, 0));
+        // Solid top cap flush at y = +half matching the crowned, bevelled plank profile so Cutaway mode shows clean gold tops without sawtooth spikes.
+        const capShape = new THREE.Shape();
+        const capPts: readonly (readonly [number, number])[] = [
+          [0.748, -0.413], [0.685, -0.483], [0.3425, -0.517], [0, -0.528],
+          [-0.3425, -0.517], [-0.685, -0.483], [-0.748, -0.413],
+          [-0.748, 0.413], [-0.685, 0.483], [-0.3425, 0.517], [0, 0.528],
+          [0.3425, 0.517], [0.685, 0.483], [0.748, 0.413],
+        ];
+        capShape.moveTo(capPts[0]![0], capPts[0]![1]);
+        for (let i = 1; i < capPts.length; i++) capShape.lineTo(capPts[i]![0], capPts[i]![1]);
+        capShape.closePath();
+        add(m.gold, new THREE.ExtrudeGeometry(capShape, { depth: 0.08, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, half - 0.08, 0));
       });
-      for (const s of signs) {
-        const gold = s < 0 ? store.room.gold : m.gold;
-        add(gold, strip([-1, -0.5, 0, 0.5, 1].map((t) => [t * 0.685, 0.53 - 0.045 * t * t] as const), s));
-        for (const e of signs) add(gold, strip([[e * 0.685, 0.485], [e * 0.75, 0.415]], s));
-      }
-      for (const e of signs) add(m.gold, new THREE.PlaneGeometry(0.83, by1 - by0).rotateY((e * Math.PI) / 2).translate(e * 0.75, 0, 0));
-      // Solid top cap flush at y = +half matching the crowned, bevelled plank profile so Cutaway mode shows clean gold tops without sawtooth spikes.
-      const capShape = new THREE.Shape();
-      const capPts: readonly (readonly [number, number])[] = [
-        [0.748, -0.413], [0.685, -0.483], [0.3425, -0.517], [0, -0.528],
-        [-0.3425, -0.517], [-0.685, -0.483], [-0.748, -0.413],
-        [-0.748, 0.413], [-0.685, 0.483], [-0.3425, 0.517], [0, 0.528],
-        [0.3425, 0.517], [0.685, 0.483], [0.748, 0.413],
-      ];
-      capShape.moveTo(capPts[0]![0], capPts[0]![1]);
-      for (let i = 1; i < capPts.length; i++) capShape.lineTo(capPts[i]![0], capPts[i]![1]);
-      capShape.closePath();
-      add(m.gold, new THREE.ExtrudeGeometry(capShape, { depth: 0.08, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, half - 0.08, 0));
+    });
+    // Tapered Kerashim (Shabbos 98b; Ramban on Shemos 26:16): 1 amah thick at base tapering smoothly to 1 etzba (~0.042 amah) at top.
+    w.variant('mishkan-kerashim-tapered', false, () => {
+      w.about('mishkan_kerashim_taper', () => {
+        repeated(w, 'kerashim-tapered', boards, (add) => {
+          const halfH = (by1 - by0) / 2;
+          const baseZ = 0.50;
+          const topZ = 1 / 48; // half of 1 etzba (1/24 amah)
+          const halfW = 0.748;
+          // Inward (-Z) vertical face stays plumb; outward (+Z) face slopes inward to 1 etzba at the crown.
+          const profile = new THREE.Shape();
+          profile.moveTo(-baseZ, -halfH);
+          profile.lineTo(baseZ, -halfH);
+          profile.lineTo(-baseZ + 2 * topZ, halfH);
+          profile.lineTo(-baseZ, halfH);
+          profile.closePath();
+          const taperedGeo = new THREE.ExtrudeGeometry(profile, { depth: halfW * 2, bevelEnabled: false });
+          taperedGeo.translate(0, 0, -halfW);
+          taperedGeo.rotateY(Math.PI / 2);
+          taperedGeo.computeVertexNormals();
+          add(m.gold, taperedGeo);
+        });
+      });
     });
     // Thick shadow-casting silver backing sunk below the sand plane (y = -0.25..by0) behind the rounded socket lips,
     // sealing seams and eliminating shadow-bias sawtooth sunlight leaks along the south wall base.
@@ -5216,37 +5508,84 @@ function buildMishkan(store: Store): BuiltEra {
     for (const y of ringY) for (const s of signs) bar('z', s * 0.16, s * 5.9, y, tentW - 1.2);
     bar('z', -5.5, 5.5, hidden, tentW - 0.5, [false, false]);
 
-    w.roof((rk) => {
-      w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1));
+    w.roof(() => {
+      w.variant('mishkan-roof-flat', true, () => {
+        const rk = w.kit;
+        w.about('mishkan_roof_drapery', () => coverings(w, tentW, tentE, by1));
 
-      // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
-      // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
-      const ceiling = by1 - 0.02;
-      // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
-      // Subtle catenary cloth sag (0.045 amah) between the 4-amah seam lines while pinned at wall rails & seams.
-      const woven = new THREE.PlaneGeometry(10, tentE - tentW, 10, 48).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
-      const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
-      for (let i = 0; i < at.count; i++) {
-        const px = at.getX(i), pz = at.getZ(i);
-        const span = (((tentE - px) % YERIAH) + YERIAH) % YERIAH;
-        const seamSag = Math.sin((span / YERIAH) * Math.PI);
-        const crossArch = Math.max(0, Math.cos((pz / 5) * Math.PI * 0.5));
-        at.setY(i, at.getY(i) - 0.045 * seamSag * crossArch);
-        uv.setXY(i, -pz / YERIAH, (px - tentE) / YERIAH);
-      }
-      woven.computeVertexNormals();
-      rk.add(m.yerios, woven, false);
-      for (let i = 1; i < 8; i++) {
-        const x = tentE - 4 * i;
-        if (Math.abs(x - L.parochesX) > 0.5) rk.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
-      }
-      const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.8 + (9.6 * i) / 49]);
-      repeated(w, 'kersim', clasps.map((p) => mx(p)), (add) => {
-        const clasp = new Sculpt();
-        clasp.tube(spline([v3(-0.2, 0.02, 0), v3(-0.14, -0.06, 0), v3(0, -0.02, 0), v3(0.14, -0.06, 0), v3(0.2, 0.02, 0)], 14), () => 0.028, 7, { domeStart: true, domeEnd: true });
-        clasp.blob(place(0, -0.03, 0, 0.05, 0.035, 0.045), 8);
-        add(m.gold, clasp.build());
-        for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
+        // The ten Yeri'os, each 4 amos wide, sewn in two sets of five. Fifty loops of Techeiles on each
+        // set meet in fifty golden clasps (Kersim) above the Paroches. Shemos 26:1–6, 26:33.
+        const ceiling = by1 - 0.02;
+        // Within, each Yeri'ah shows its row of Cheruvim, upright for those who come in and look up to the west.
+        // Subtle catenary cloth sag (0.045 amah) between the 4-amah seam lines while pinned at wall rails & seams.
+        const woven = new THREE.PlaneGeometry(10, tentE - tentW, 10, 48).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2).translate(mid(tentW, tentE), ceiling - 0.005, 0);
+        const [at, uv] = [woven.getAttribute('position'), woven.getAttribute('uv')];
+        for (let i = 0; i < at.count; i++) {
+          const px = at.getX(i), pz = at.getZ(i);
+          const span = (((tentE - px) % YERIAH) + YERIAH) % YERIAH;
+          const seamSag = Math.sin((span / YERIAH) * Math.PI);
+          const crossArch = Math.max(0, Math.cos((pz / 5) * Math.PI * 0.5));
+          at.setY(i, at.getY(i) - 0.045 * seamSag * crossArch);
+          uv.setXY(i, -pz / YERIAH, (px - tentE) / YERIAH);
+        }
+        woven.computeVertexNormals();
+        rk.add(m.yerios, woven, false);
+        for (let i = 1; i < 8; i++) {
+          const x = tentE - 4 * i;
+          if (Math.abs(x - L.parochesX) > 0.5) rk.slab(m.wool, x - 0.035, x + 0.035, ceiling - 0.02, ceiling, -5, 5, false);
+        }
+        const clasps = range(50).map((i): V3 => [L.parochesX, ceiling - 0.06, -4.8 + (9.6 * i) / 49]);
+        repeated(w, 'kersim', clasps.map((p) => mx(p)), (add) => {
+          const clasp = new Sculpt();
+          clasp.tube(spline([v3(-0.2, 0.02, 0), v3(-0.14, -0.06, 0), v3(0, -0.02, 0), v3(0.14, -0.06, 0), v3(0.2, 0.02, 0)], 14), () => 0.028, 7, { domeStart: true, domeEnd: true });
+          clasp.blob(place(0, -0.03, 0, 0.05, 0.035, 0.045), 8);
+          add(m.gold, clasp.build());
+          for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
+        });
+      });
+
+      // Pitched/gabled ridge tent (shipei ohel — Ibn Ezra & Abarbanel on Shemos 26:1–14).
+      w.variant('mishkan-roof-pitched', false, () => {
+        w.about('mishkan_tent_roof', () => {
+          const rk = w.kit;
+          const ridgeY = by1 + 3.8;
+          const xWest = tentW - 0.95;
+          const xEast = tentE + 0.85;
+          // Central cedar/gold ridge beam & gable king posts.
+          rk.rod(m.gold, [xWest, ridgeY - 0.14, 0], [xEast, ridgeY - 0.14, 0], 0.16, 10);
+          for (const gx of [tentW - 0.5, L.parochesX, tentE + 0.45]) {
+            rk.rod(m.gold, [gx, by1 - 0.05, 0], [gx, ridgeY - 0.14, 0], 0.13, 10);
+          }
+          // Outer draped goat-hair tent slopes (overhanging walls) & inner woven yerios ceiling slopes.
+          for (const s of signs) {
+            rk.add(m.goat, sheetOf(4, 24, v3(0, 1, s * 0.6), (u, t, o) => {
+              o.x = lerp(xWest, xEast, t);
+              o.z = s * lerp(0, 6.45, u);
+              o.y = lerp(ridgeY + 0.05, by1 - 0.35, u) - 0.06 * Math.sin(u * Math.PI);
+              o.u = (xEast - o.x) / YERIAH;
+              o.v = u * 1.6;
+            }), false);
+            rk.add(m.yerios, sheetOf(3, 24, v3(0, -1, -s * 0.6), (u, t, o) => {
+              o.x = lerp(tentW, tentE, t);
+              o.z = s * lerp(0, 5.15, u);
+              o.y = lerp(ridgeY - 0.22, by1 - 0.02, u);
+              o.u = (tentE - o.x) / YERIAH;
+              o.v = u * 1.4;
+            }), false);
+          }
+          // East & west triangular gable curtains closing the ridge ends.
+          for (const [gx, dir] of [[xWest + 0.05, -1], [xEast - 0.05, 1]] as const) {
+            const tri = new THREE.Shape();
+            tri.moveTo(-6.2, by1 - 0.1);
+            tri.lineTo(6.2, by1 - 0.1);
+            tri.lineTo(0, ridgeY + 0.04);
+            tri.closePath();
+            const gGeo = new THREE.ShapeGeometry(tri);
+            gGeo.rotateY(dir * Math.PI / 2);
+            gGeo.translate(gx, 0, 0);
+            rk.add(m.goat, gGeo, false);
+          }
+        });
       });
     });
 
@@ -6634,13 +6973,37 @@ function mechonahRelief(): THREE.BufferGeometry {
   const limb = (pts: readonly (readonly [number, number])[], r0: number, r1: number): void => {
     s.tube(spline(pts.map(([x, y]) => v3(x, y, 0.02)), 5), (t) => r0 + (r1 - r0) * t, 5, { domeEnd: true });
   };
-  // Lion, walking to the left, with a mane and a raised tail.
+  // Lion, striding to the left in low cast-bronze relief (Melachim I 7:29, 7:36),
+  // with deep chest, tapering waist, muscular haunches, layered swept mane, squared head,
+  // bent striding legs with paw pads, and an S-curved tufted tail.
   const lx = -0.98;
-  s.blob(at(lx + 0.06, 0.04, 0.3, 0.13), 10);
-  s.blob(at(lx - 0.22, 0.14, 0.17, 0.19), 10);
-  s.blob(at(lx - 0.33, 0.2, 0.1, 0.1), 8);
-  for (const [a, b] of [[-0.24, -0.3], [-0.12, -0.08], [0.2, 0.14], [0.3, 0.34]] as const) limb([[lx + a, 0], [lx + b, -0.2], [lx + b - 0.04, -0.4]], 0.07, 0.045);
-  limb([[lx + 0.34, 0.08], [lx + 0.46, 0.2], [lx + 0.4, 0.38]], 0.035, 0.05);
+  // Torso: tapering waist curving into deep ribcage and muscular rump.
+  s.blob(at(lx + 0.04, 0.03, 0.26, 0.115, 0.06), 10);
+  s.blob(at(lx - 0.13, 0.065, 0.165, 0.145, -0.14), 10);
+  s.blob(at(lx + 0.24, 0.035, 0.135, 0.14, -0.22), 10);
+  // Layered flowing mane across shoulders, nape & chest ruff.
+  s.blob(at(lx - 0.21, 0.115, 0.155, 0.17, 0.20), 10);
+  limb([[lx - 0.28, 0.23], [lx - 0.17, 0.27], [lx - 0.06, 0.24]], 0.06, 0.024);
+  limb([[lx - 0.24, 0.16], [lx - 0.10, 0.19], [lx + 0.01, 0.15]], 0.058, 0.022);
+  limb([[lx - 0.26, 0.01], [lx - 0.17, -0.06], [lx - 0.07, -0.04]], 0.052, 0.024);
+  // Squared feline cranial vault, broad muzzle, recessed jaw & small tucked ear.
+  s.blob(at(lx - 0.34, 0.19, 0.092, 0.078, 0.08), 8);
+  s.blob(at(lx - 0.425, 0.165, 0.058, 0.046, -0.06), 8);
+  s.blob(at(lx - 0.40, 0.12, 0.044, 0.027, 0.04), 6);
+  s.blob(at(lx - 0.295, 0.268, 0.027, 0.036, 0.34), 6);
+  // Striding forelegs (extended left, supporting right) with paw pads.
+  limb([[lx - 0.18, 0.00], [lx - 0.28, -0.18], [lx - 0.36, -0.37]], 0.068, 0.040);
+  s.blob(at(lx - 0.385, -0.385, 0.054, 0.030), 6);
+  limb([[lx - 0.11, -0.01], [lx - 0.09, -0.20], [lx - 0.14, -0.38]], 0.065, 0.040);
+  s.blob(at(lx - 0.165, -0.39, 0.052, 0.030), 6);
+  // Bent striding hindlegs (hock angles) with paw pads.
+  limb([[lx + 0.22, -0.01], [lx + 0.20, -0.16], [lx + 0.30, -0.24], [lx + 0.25, -0.38]], 0.072, 0.038);
+  s.blob(at(lx + 0.22, -0.39, 0.050, 0.029), 6);
+  limb([[lx + 0.27, -0.02], [lx + 0.15, -0.16], [lx + 0.14, -0.25], [lx + 0.07, -0.38]], 0.070, 0.038);
+  s.blob(at(lx + 0.04, -0.39, 0.050, 0.029), 6);
+  // S-curved tufted tail rising clear of the Cheruv wing.
+  limb([[lx + 0.31, 0.06], [lx + 0.43, 0.13], [lx + 0.45, 0.27], [lx + 0.37, 0.37]], 0.032, 0.022);
+  s.blob(at(lx + 0.355, 0.385, 0.036, 0.050, 0.42), 6);
   // Ox, walking to the right, with horns.
   const ox = 0.98;
   s.blob(at(ox - 0.05, 0.03, 0.34, 0.17), 10);
@@ -7090,6 +7453,51 @@ function buildRishon(store: Store): BuiltEra {
     for (const s of signs) k.slab(m.ashlar, -68.2, -57.6, H - 0.7, H, s < 0 ? -16.45 : 15.85, s < 0 ? -15.85 : 16.45);
     k.slab(m.ashlar, -58.2, -57.5, H - 0.7, H, -16.45, 16.45);
     k.slab(m.limestone, -68, -57, court, 0.12, -10, 10);
+  });
+  // Monumental 120-amah Ulam tower facade (II Divrei HaYamim 3:4; Radak; Ralbag; Metzudos).
+  w.variant('rishon-ulam-120', false, () => {
+    w.about('rishon_ulam_120', () => {
+      const topY = 120;
+      const ulamGold = w.noPointLights(m.gold);
+      const ulamStone = w.noPointLights(m.limestone);
+      const ulamTrim = w.noPointLights(m.ashlar);
+      const ulamCedar = w.noPointLights(m.cedar);
+      // Hollow upper tower walls rising cleanly above the 30-amah Ulam roof (x = -68..-58, z = -16..16).
+      k.wall(ulamStone, 'x', -68, -58, 10, 16, H, topY);
+      k.wall(ulamStone, 'x', -68, -58, -16, -10, H, topY);
+      k.wall(ulamStone, 'z', -10, 10, -68, -64.5, H, topY);
+      k.wall(ulamStone, 'z', -10, 10, -60.5, -58, H, topY, [
+        { a: -3.2, b: 3.2, y0: 44, y1: 54 },
+        { a: -3.2, b: 3.2, y0: 72, y1: 82 },
+        { a: -2.8, b: 2.8, y0: 98, y1: 108 },
+      ]);
+      // Subtle recessed cedar & gold window frames along the towering east facade.
+      for (const [wy0, wy1, wh] of [[44, 54, 3.2], [72, 82, 3.2], [98, 108, 2.8]] as const) {
+        k.slab(ulamCedar, -60.8, -60.3, wy0, wy1, -wh, wh);
+        for (const s of signs) k.slab(ulamGold, -58.2, -57.6, wy0 - 0.5, wy1 + 0.5, s * wh - 0.45, s * wh + 0.45);
+        k.slab(ulamGold, -58.2, -57.5, wy1, wy1 + 0.85, -wh - 0.8, wh + 0.8);
+      }
+      // Corner ashlar pilasters + golden belt cornices at 60, 90, and 118 amos.
+      for (const s of signs) {
+        k.slab(ulamTrim, -68.4, -57.5, H, topY, s < 0 ? -16.5 : 14.3, s < 0 ? -14.3 : 16.5);
+      }
+      for (const cy of [60, 90, 118]) {
+        k.slab(ulamGold, -68.6, -57.3, cy, cy + 1.2, -16.8, 16.8);
+      }
+      // Golden crown parapet & crenellations crowning y = 120..122.6.
+      k.ring(ulamGold, -68.2, -57.8, -16.2, 16.2, 1.0, topY, topY + 1.4);
+      for (let z = -15; z <= 15; z += 3.0) {
+        k.slab(ulamGold, -58.4, -57.6, topY + 1.4, topY + 2.6, z - 0.75, z + 0.75);
+        k.slab(ulamGold, -68.4, -67.6, topY + 1.4, topY + 2.6, z - 0.75, z + 0.75);
+      }
+      for (const s of signs) {
+        for (let x = -67; x <= -59; x += 2.6) {
+          k.slab(ulamGold, x - 0.65, x + 0.65, topY + 1.4, topY + 2.6, s < 0 ? -16.4 : 15.6, s < 0 ? -15.6 : 16.4);
+        }
+      }
+      // Upper roof slab sealing the tower crown.
+      k.slab(ulamCedar, -67.8, -58.2, topY - 0.6, topY + 0.2, -15.8, 15.8);
+    });
   });
   w.about('lebanon_cedar', () => {
     w.roof((rk) => {
@@ -7755,6 +8163,42 @@ function buildEzra(store: Store): BuiltEra {
       }
       out(m.ashlar, x - 5.1, x + 5.1, 9.5, 10.7, 0.55);
     }
+  });
+  // Six additional Azarah gate portals completing the 13 Azarah gates (Shekalim 6:3; Abba Yosi ben Chanan).
+  w.variant('sheni-azarah-13-gates', false, () => {
+    w.about('thirteen_azarah_gates', () => {
+      const addNS = (x: number, s: 1 | -1): void => {
+        const zf = s * HALF;
+        const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
+          k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
+        for (const d of signs) {
+          const [a, b] = d < 0 ? [x - 3.5, x - 0.05] : [x + 0.05, x + 3.5];
+          out(m.cedar, a, b, 0, 9.5, 0.24);
+          for (const y of [0.4, 4.6, 8.4]) out(m.cedar, a + 0.2, b - 0.2, y, y + 0.6, 0.40);
+          for (const y of [2.5, 6.8]) out(m.bronze, a, b - 0.4, y, y + 0.22, 0.32);
+          out(m.ashlar, d < 0 ? x - 4.8 : x + 3.5, d < 0 ? x - 3.5 : x + 4.8, 0, 9.5, 0.48);
+        }
+        out(m.ashlar, x - 5.1, x + 5.1, 9.5, 10.7, 0.58);
+      };
+      const addEW = (xf: number, dir: 1 | -1, z: number): void => {
+        const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
+          k.slab(mat, Math.min(xf, xf + dir * d), Math.max(xf, xf + dir * d), court + lo, court + hi, a, b);
+        for (const d of signs) {
+          const [a, b] = d < 0 ? [z - 3.5, z - 0.05] : [z + 0.05, z + 3.5];
+          out(m.cedar, a, b, 0, 9.5, 0.24);
+          for (const y of [0.4, 4.6, 8.4]) out(m.cedar, a + 0.2, b - 0.2, y, y + 0.6, 0.40);
+          for (const y of [2.5, 6.8]) out(m.bronze, a, b - 0.4, y, y + 0.22, 0.32);
+          out(m.ashlar, d < 0 ? z - 4.8 : z + 3.5, d < 0 ? z - 3.5 : z + 4.8, 0, 9.5, 0.48);
+        }
+        out(m.ashlar, z - 5.1, z + 5.1, 9.5, 10.7, 0.58);
+      };
+      addNS(-96, -1); // 4th north gate
+      addNS(-96, 1);  // 4th south gate
+      addEW(az.x0 + 0.02, 1, -34); // west-north gate
+      addEW(az.x0 + 0.02, 1, 34);  // west-south gate
+      addEW(az.x1 - 0.02, -1, -34); // east-north Sha'ar HaChalifos / Upper gate
+      addEW(az.x1 - 0.02, -1, 34);  // east-south Sha'ar HaChalifos / Yechonyah gate
+    });
   });
 
   // --- The Azarah ------------------------------------------------------------------------------
@@ -11037,6 +11481,41 @@ function shushanGate(
     f.box(plain ? m.cedar : m.ashlar, -9.4, 9.4, 12.4, 16.5, Math.min(d, d + out * 0.06), Math.max(d, d + out * 0.06));
     shushanRelief(f, trim, 12.45, d + out * 0.06, out, false);
   }
+  // Two master Amah standards displayed above Sha'ar Shushan on the plaza-facing (west) side (Keilim 17:9-10).
+  // Exact 1:1 Torah ratios (20.5 etzbaos = 5 tefachim + 1/2 etzba; 25 etzbaos = 6 tefachim + 1 etzba) scaled 2x for display legibility on the monumental portal.
+  if (!plain) {
+    w.about('shushan_amah_rods', () => {
+      const displayScale = 2.0;
+      const rodMat = w.noPointLights(m.bronze);
+      const ferruleMat = w.noPointLights(m.gold);
+      const ledgeMat = w.noPointLights(m.shish);
+      const backMat = w.noPointLights(m.ashlar);
+      const dBase = back - 0.12;
+      // Carved marble display ledge & ashlar backing plaque cleanly below the Shushan relief.
+      f.box(ledgeMat, -1.65, 1.65, 11.55, 11.72, dBase - 0.42, dBase);
+      f.box(backMat, -1.55, 1.55, 11.72, 12.36, dBase - 0.12, dBase);
+      const specs = [
+        { y: 12.14, tefachim: 6, etzbaos: 25 },   // Building cubit (6 tefachim + 1 etzba)
+        { y: 11.88, tefachim: 5, etzbaos: 20.5 }, // Vessel cubit (5 tefachim + 1/2 etzba)
+      ] as const;
+      for (const s of specs) {
+        const len = (s.etzbaos / 24) * displayScale;
+        const u0 = -len / 2, u1 = len / 2;
+        f.box(rodMat, u0, u1, s.y - 0.032, s.y + 0.032, dBase - 0.24, dBase - 0.16);
+        // Golden end-ferrules
+        f.box(ferruleMat, u0 - 0.04, u0 + 0.035, s.y - 0.044, s.y + 0.044, dBase - 0.25, dBase - 0.15);
+        f.box(ferruleMat, u1 - 0.035, u1 + 0.04, s.y - 0.044, s.y + 0.044, dBase - 0.25, dBase - 0.15);
+        // Etched tefach tick marks along the rod face
+        const tefachW = (4 / 24) * displayScale;
+        for (let t = 1; t <= s.tefachim; t++) {
+          const tx = u0 + t * tefachW;
+          if (tx < u1 - 0.02) {
+            f.box(ferruleMat, tx - 0.012, tx + 0.012, s.y - 0.042, s.y + 0.042, dBase - 0.255, dBase - 0.235);
+          }
+        }
+      }
+    });
+  }
   if (place?.stepDrop) {
     // Eastern landing outside Sha'ar Shushan, extended across u = -10..+22 so the northern Kidron
     // staircase arrives cleanly onto a full stone terrace flush with the Shushan Gate threshold.
@@ -13171,6 +13650,40 @@ function buildSheni(store: Store): BuiltEra {
     duchanSteps(k, m.shish, 0, HALF);
     k.slab(m.pave, 10, 11.5, lv.kohanim - 0.45, court, -HALF, HALF);
   });
+  // Six additional Azarah gate portals completing the 13 Azarah gates (Shekalim 6:3; Abba Yosi ben Chanan).
+  w.variant('sheni-azarah-13-gates', false, () => {
+    w.about('thirteen_azarah_gates', () => {
+      const gateGold = w.noPointLights(m.gold);
+      const gateTrim = w.noPointLights(m.shish);
+      const addNS = (x: number, s: 1 | -1): void => {
+        const zf = s * HALF;
+        const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
+          k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
+        for (const d of signs) {
+          out(gateGold, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.16);
+          out(gateTrim, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18, 0.26);
+        }
+        out(gateTrim, x - 5.3, x + 5.3, 18, 20, 0.30);
+        out(gateGold, x - 5.6, x + 5.6, 20, 21.1, 0.36);
+      };
+      const addEW = (xf: number, dir: 1 | -1, z: number): void => {
+        const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
+          k.slab(mat, Math.min(xf, xf + dir * d), Math.max(xf, xf + dir * d), court + lo, court + hi, a, b);
+        for (const d of signs) {
+          out(gateGold, z + (d < 0 ? -4 : 0.06), z + (d < 0 ? -0.06 : 4), 0, 18, 0.16);
+          out(gateTrim, z + d * 4.6 - 0.5, z + d * 4.6 + 0.5, 0, 18, 0.26);
+        }
+        out(gateTrim, z - 5.3, z + 5.3, 18, 20, 0.30);
+        out(gateGold, z - 5.6, z + 5.6, 20, 21.1, 0.36);
+      };
+      addNS(-112, -1); // 4th north gate
+      addNS(-112, 1);  // 4th south gate
+      addEW(az.x0 + 0.02, 1, -34); // west-north gate
+      addEW(az.x0 + 0.02, 1, 34);  // west-south gate
+      addEW(az.x1 - 0.02, -1, -34); // east-north Sha'ar HaChalifos / Upper gate
+      addEW(az.x1 - 0.02, -1, 34);  // east-south Sha'ar HaChalifos / Yechonyah gate
+    });
+  });
   w.about('inner_gates', () => {
     // Three gates in the north and three in the south, with gilded doors in two leaves. Middos 2:3, 2:6.
     // Dedicated door-leaf material skips PCF self-shadowing to prevent diagonal shadow-acne moiré on the broad flat gold leaves.
@@ -13320,6 +13833,16 @@ function buildSheni(store: Store): BuiltEra {
   const atAltar = { at: [ax, ay, 0] as V3 };
   w.exhibit(store.parts('Yesod', 'Sovev and Makom HaMa’arachah', 'Kevesh', 'Shitin Vault'), [0, 4, 0], atAltar);
   w.exhibit(store.parts('Kevesh offering tables'), [0, 4, 0], { at: [ax, court, 0] });
+  // Service vessels resting on the silver table west of the Kevesh (Shekalim 6:4 — completes the 13 Temple tables).
+  w.about('silver_kevesh_table', () => {
+    const sx = ax - 18, sy = court + 1.50, sz = 28;
+    const sv = w.noPointLights(m.silver);
+    const gd = w.noPointLights(m.gold);
+    k.lathe(gd, sx, sy, sz, [[0.0, 0.0], [0.09, 0.015], [0.18, 0.08], [0.22, 0.19], [0.20, 0.21], [0.16, 0.12], [0.06, 0.04], [0.0, 0.03]], 16);
+    for (const s of signs) {
+      k.lathe(sv, sx + s * 0.62, sy, sz, [[0.0, 0.0], [0.06, 0.02], [0.13, 0.12], [0.15, 0.22], [0.13, 0.23], [0.10, 0.10], [0.0, 0.03]], 14);
+    }
+  });
   const top = L.altarTopY;
   w.about('mizbeach_haolah', () => {
     ashMound(w, [ax - 1, top, -1.5], 0.9);
@@ -13925,6 +14448,22 @@ export function buildTempleEras(
     syncAvodahVisibility() {
       const dormant = dormantNow();
       for (const b of built.values()) b.syncAvodah(dormant);
+    },
+    setMishkanKerashim(mode) {
+      shittah = { ...shittah, mishkanKerashim: mode } as ShittahOptions;
+      for (const b of built.values()) b.applyShittah(shittah);
+    },
+    setMishkanRoof(mode) {
+      shittah = { ...shittah, mishkanRoof: mode } as ShittahOptions;
+      for (const b of built.values()) b.applyShittah(shittah);
+    },
+    setRishonUlamHeight(mode) {
+      shittah = { ...shittah, rishonUlamHeight: mode } as ShittahOptions;
+      for (const b of built.values()) b.applyShittah(shittah);
+    },
+    setSheniAzarahGates(mode) {
+      shittah = { ...shittah, sheniAzarahGates: mode } as ShittahOptions;
+      for (const b of built.values()) b.applyShittah(shittah);
     },
   };
 }

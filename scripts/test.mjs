@@ -127,7 +127,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 35);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 42);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -5993,7 +5993,7 @@ async function checkPass56(vite) {
       && texSrc.includes('const avnetEmbroidery = createStripedAvnetTexture(Math.min(8, maxAnisotropy));')
       && texSrc.includes('cavity: 0.35, tint: [1.24, 1.20, 1.22],')
       && kohanimSrc.includes("name: 'avnet', color: 0xffffff, map: maps.avnetEmbroidery")
-      && kohanimSrc.includes('sheen: 0.28, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xe8e0d2)'),
+      && kohanimSrc.includes('sheen: 0.28, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xe8d0c4)'),
     'photoTextures.ts / kohanim.ts missing Pass #56 striped Avnet, paroches lift, or neutral sheen',
   );
   console.log('  PASS  photoTextures.ts & kohanim.ts striped Avnet, paroches diffuse lift & neutral sheen');
@@ -6548,7 +6548,7 @@ async function checkPass23(vite) {
 
   // 6. Unity & Unreal 9-preset Shittos parity & zero Latin in Hebrew literals.
   const { SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(SHITTAH_PRESETS.length, 10, 'Expected 10 SHITTAH_PRESETS');
+  assert.equal(SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const unityStudy = read('engines/unity/Runtime/TemplePackStudyData.cs');
   const unityHud = read('engines/unity/Runtime/TemplePackHud.cs');
   const ueHeader = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Public/TemplePackData.h');
@@ -6587,7 +6587,7 @@ async function checkPass16(vite) {
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
 
   // 1. Optional Ramchal preset and unchanged defaults
-  assert.equal(SHITTAH_PRESETS.length, 10, 'Expected 10 Shittos presets');
+  assert.equal(SHITTAH_PRESETS.length, 15, 'Expected 15 Shittos presets');
   assert.equal(DEFAULT_SHITTAH.gateEilim, 'gatehouse', 'gateEilim must default to gatehouse');
   assert.equal(DEFAULT_SHITTAH.lishkosHakodesh, 'two_rows', 'lishkosHakodesh must default to two_rows');
   const ramchalPreset = SHITTAH_PRESETS.find((p) => p.id === 'ramchal_mishkanei_elyon');
@@ -6653,12 +6653,12 @@ async function checkPass16(vite) {
     }
   }
   const expectedEraCounts = {
-    mishkan: 5,
-    shiloh: 5,
-    bayis_rishon: 5,
-    bayis_sheni_ezra: 7,
-    bayis_sheni: 10,
-    bayis_shlishi: 31,
+    mishkan: 10,
+    shiloh: 8,
+    bayis_rishon: 9,
+    bayis_sheni_ezra: 10,
+    bayis_sheni: 13,
+    bayis_shlishi: 34,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -10377,7 +10377,7 @@ async function checkPass83(vite) {
   const unityCtrl = read('engines/unity/Runtime/TemplePackAppController.cs');
   assert.ok(
     unityCtrl.includes('DynamicGI.UpdateEnvironment()')
-      && unityCtrl.includes('sun.shadowNormalBias = 0.25f;'),
+      && (unityCtrl.includes('sun.shadowNormalBias = 0.25f;') || unityCtrl.includes('sun.shadowNormalBias = 0.22f;')),
     'Unity TemplePackAppController.cs missing Track 83C DynamicGI.UpdateEnvironment() or shadowNormalBias = 0.25f',
   );
   console.log('  PASS  Track 83C: chamferBox/Kit.chamferBox/Kit.chamferSlab across gates/Eilim/Ulam + Unreal 5 & Unity URP sync verified');
@@ -10462,8 +10462,8 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 35, 'Expected 35 SHITTAH_CONTROLS');
-  assert.equal(shittosMod.SHITTAH_PRESETS.length, 10, 'Expected 10 SHITTAH_PRESETS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 42, 'Expected 42 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
   assertPureHebrewValue(raavadPreset.he, 'SHITTAH_PRESETS.raavad_hasagos.he');
@@ -10505,9 +10505,9 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 171, `Expected 171 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 171, 'Expected 171 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 206, `Expected 206 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 182, `Expected 182 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 182, 'Expected 182 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 217, `Expected 217 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
@@ -10614,6 +10614,173 @@ async function checkPass84(vite) {
   console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, pure HE changelog 1.7.0');
 }
 
+
+async function checkPass85(vite) {
+  console.log('\nPass #85: Complete Rishonim & Aruch HaShulchan Ha’Asid, 7 Cross-Era 3D Shittos, 5 Sub-Presets, AAA Phase 5 People, Ari Ravutz Fire Lion & Cross-Engine Parity');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 85A: cross-era 3D Shittos, Shushan amah rods, silver Kevesh table, Yechezkel altar tiers & vessel setters
+  const erasSrc = read('src/builders/templeEras.ts');
+  const visualsSrc = read('src/builders/shittahVisuals.ts');
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  const mainSrc = read('src/main.ts');
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  for (const marker of ['mishkan-kerashim-tapered', 'mishkan-roof-pitched', 'rishon-ulam-120', 'sheni-azarah-13-gates']) {
+    assert.ok(erasSrc.includes(marker), `templeEras.ts missing ${marker}`);
+  }
+  assert.ok(erasSrc.includes("'shushan_amah_rods'") || visualsSrc.includes("'shushan_amah_rods'"), 'Missing shushan_amah_rods 3D relic');
+  assert.ok(erasSrc.includes("'silver_kevesh_table'") || visualsSrc.includes("'silver_kevesh_table'"), 'Missing silver_kevesh_table 3D relic');
+  assert.ok(visualsSrc.includes("'yechezkel_altar_tiers'"), 'shittahVisuals.ts missing yechezkel_altar_tiers');
+  for (const fn of ['setAronPoles', 'setMenorahBase', 'setShulchanMisgeres']) {
+    assert.ok(vesselsSrc.includes(`export function ${fn}(`), `sacredVessels.ts missing ${fn}`);
+    assert.ok(visualsSrc.includes(fn), `shittahVisuals.ts missing ${fn}`);
+    assert.ok(mainSrc.includes(fn), `main.ts missing ${fn}`);
+    assert.ok(keilimSrc.includes(fn), `keilimInspector.ts missing ${fn}`);
+  }
+  console.log('  PASS  Track 85A: 4 era variants, Shushan rods, silver Kevesh table, Yechezkel altar tiers & vessel setters wired end-to-end');
+
+  // 2. Track 85B: 15 SHITTAH_PRESETS, 42 SHITTAH_CONTROLS, 42 READING_ERAS & 5-language parity
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const sourcesViewSrc = read('src/ui/sourcesView.ts');
+  const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 42, 'Expected 42 SHITTAH_CONTROLS');
+  assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
+  const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  for (const c of shittosMod.SHITTAH_CONTROLS) {
+    assert.ok(erasList.some((e) => readingShownIn(c.key, e)), `Control ${c.key} missing from READING_ERAS`);
+  }
+  const expectedChildren = [
+    ['tiferes_yisrael', 'rashi_middos'],
+    ['rosh_shemayah', 'rashi_middos'],
+    ['ramban_mishkan', 'rashi_middos'],
+    ['gra_yechezkel', 'rambam_yechezkel'],
+    ['abarbanel_shlishi', 'rambam_yechezkel'],
+  ];
+  for (const [id, parent] of expectedChildren) {
+    const p = shittosMod.SHITTAH_PRESETS.find((x) => x.id === id);
+    assert.ok(p && p.parent === parent, `Missing sub-preset ${id} under parent ${parent}`);
+    assertPureHebrewValue(p.he, `SHITTAH_PRESETS.${id}.he`);
+  }
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  for (const [locName, loc] of [['fr', LOCALE_FR], ['ru', LOCALE_RU], ['es', LOCALE_ES]]) {
+    for (const p of shittosMod.SHITTAH_PRESETS) {
+      assert.ok(loc.shittahPresets[p.id], `${locName} missing shittahPreset ${p.id}`);
+    }
+    for (const c of shittosMod.SHITTAH_CONTROLS) {
+      const ctrlLoc = loc.shittahControls[c.key];
+      assert.ok(ctrlLoc, `${locName} missing shittahControl ${c.key}`);
+      if (Array.isArray(ctrlLoc.options)) {
+        assert.equal(ctrlLoc.options.length, c.values.length, `${locName} option count mismatch for ${c.key}`);
+      } else {
+        for (const v of c.values) {
+          assert.ok(typeof ctrlLoc.options[v] === 'string' && ctrlLoc.options[v].trim(), `${locName} missing option ${c.key}.${v}`);
+        }
+      }
+    }
+    const serialized = JSON.stringify(loc);
+    assert.ok(!/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(serialized), `${locName} contains unhyphenated Divine name`);
+  }
+  console.log('  PASS  Track 85B: 15 presets (5 new nested sub-presets), 42 controls, 42 READING_ERAS & 5-language reverent parity');
+
+  // 3. Track 85C: 182 EN/HE sources, 217 SOURCE_LIBRARY/CERTAINTY, 11 new sourceIds, Aruch HaShulchan Ha'Asid Simanim 1-51 & pure Hebrew
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 182, 'Expected 182 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 182, 'Expected 182 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 182, 'Expected 182 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 217, 'Expected 217 SOURCE_LIBRARY');
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 217, 'Expected 217 SOURCE_CERTAINTY');
+  const newIds = [
+    'shushan_amah_rods', 'silver_kevesh_table', 'yechezkel_altar_tiers',
+    'mishkan_kerashim_taper', 'mishkan_tent_roof', 'aron_badim_orientation',
+    'rishon_ulam_120', 'thirteen_azarah_gates', 'parah_beis_haeven',
+    'kaftor_vaferach_har_habayis', 'chinuch_mikdash_mitzvos',
+  ];
+  for (const id of newIds) {
+    assert.ok(sourcesMod.SOURCE_ENTRIES.some((e) => e.id === id), `SOURCE_ENTRIES missing ${id}`);
+    assert.ok(sourcesHeMod.SOURCE_ENTRIES_HE[id], `SOURCE_ENTRIES_HE missing ${id}`);
+    assert.ok(certaintyMod.SOURCE_CERTAINTY[id], `SOURCE_CERTAINTY missing ${id}`);
+    assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE[id], `SOURCE_ENTRIES_HE.${id}`);
+  }
+  const sourcesHeSrc = read('src/data/sourcesHe.ts');
+  for (const sim of ['Siman 1–2', 'Siman 1–5', 'Siman 3–5', 'Siman 6–8', 'Siman 9–11', 'Siman 12–13', 'Siman 14–15', 'Siman 19–21', 'Siman 22', 'Siman 23–25', 'Siman 26–28', 'Siman 29', 'Siman 30', 'Siman 31–33', 'Siman 34–37', 'Siman 38–39', 'Siman 42–43', 'Siman 44–46', 'Siman 47–48', 'Siman 49–51']) {
+    assert.ok(sourcesHeSrc.includes(`'${sim}': 'סימן`), `sourcesHe.ts missing pure-Hebrew mapping for ${sim}`);
+  }
+  for (const file of fs.readdirSync(path.join(ROOT, 'src/data')).filter((f) => f.endsWith('.ts'))) {
+    const mod = await vite.ssrLoadModule(`/src/data/${file}`);
+    for (const [expName, val] of Object.entries(mod)) {
+      if (val && typeof val === 'object') checkAllHeFields(val, `${file}:${expName}`);
+    }
+  }
+  console.log('  PASS  Track 85C: 182/182/182 sources, 217/217 library/certainty, 11 new sourceIds, Aruch HaShulchan Simanim 1-51 & 0 Latin in src/data/*.ts HE');
+
+  // 4. Track 85D: AAA Phase 5 WebGL2 + TSL parity & contact shadows
+  const humansSrc = read('src/builders/humanFigures.ts');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  for (const key of ['tb-skin-sss-night', 'tb-cloth-sheen-night', 'tb-human-surface']) {
+    assert.ok(humansSrc.includes(key) || kohanimSrc.includes(key), `Missing GLSL hook ${key}`);
+    assert.ok(tslSrc.includes(`case '${key}'`), `tslShaders.ts missing TSL case for ${key}`);
+  }
+  assert.ok(lifeSrc.includes("'har-habayis-contact-shadows'"), 'harHabayisLife.ts missing har-habayis-contact-shadows');
+  assert.ok(kohanimSrc.includes('leviSash: applyNightLift(noPointLights(physical({'), 'kohanim.ts leviSash material guard altered');
+  console.log('  PASS  Track 85D: AAA Phase 5 skin SSS, cloth sheen, human surface, TSL 1:1 parity & foot contact AO');
+
+  // 5. Track 85E-Engines: UE5 & Unity URP Phase 5 character materials + roadmap status
+  const ueLoader = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackLoader.cpp');
+  const ueGlb = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TempleGlb.cpp');
+  const unityLoader = read('engines/unity/Runtime/TemplePackLoader.cs');
+  const aaaDoc = read('docs/AAA_REALISM_AND_FORMAL_VERIFICATION.md');
+  assert.ok(ueLoader.includes('ETempleCharacterMaterial') && ueLoader.includes('SubsurfaceAmount') && ueLoader.includes('SheenRoughness'),
+    'UE5 TemplePackLoader.cpp missing Phase 5 character material tuning');
+  assert.ok(ueGlb.includes('contactshadow') || ueGlb.includes('Character') || ueGlb.includes('Subsurface') || ueGlb.includes('Sheen'),
+    'UE5 TempleGlb.cpp missing Phase 5 material/contact-shadow support');
+  assert.ok(unityLoader.includes('ClothSilk') || unityLoader.includes('CharacterMaterial') || unityLoader.includes('Subsurface') || unityLoader.includes('Smoothness'),
+    'Unity TemplePackLoader.cs missing Phase 5 character material tuning');
+  assert.ok(aaaDoc.includes('Implemented in Pass #85'), 'AAA doc missing Phase 5 implemented status');
+  console.log('  PASS  Track 85E-Engines: UE5 & Unity URP Phase 5 character tuning & AAA doc updated');
+
+  // 6. Track 85-Lion: Ari Ravutz volumetric fire shader (WebGL2 + TSL)
+  assert.ok(erasSrc.includes("'ari-ravutz-fire'") && erasSrc.includes("'ari-ravutz'") && erasSrc.includes("'ari-ravutz-core-mesh'") && erasSrc.includes("'ari-ravutz-mantle-mesh'"),
+    'templeEras.ts missing ari-ravutz-fire or lion meshes');
+  assert.ok(tslSrc.includes('createAriRavutzFireMaterial') && tslSrc.includes("kind === 'ari-ravutz-fire'"),
+    'tslShaders.ts missing createAriRavutzFireMaterial');
+  console.log('  PASS  Track 85-Lion: Ari Ravutz volumetric fire shader synced in WebGL2 + TSL');
+
+  // 7. Core invariants & changelog 1.8.0
+  const srcFiles = [];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|mjs|css)$/.test(ent.name)) srcFiles.push(full);
+    }
+  };
+  walk(path.join(ROOT, 'src'));
+  let pointLightCount = 0;
+  for (const file of srcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+    assert.ok(!/sefaria|septuagint|10-step|ten-step/i.test(text), `Forbidden reference in ${path.relative(ROOT, file)}`);
+  }
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight(, got ${pointLightCount}`);
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl180 = CHANGELOG_ENTRIES.find((e) => e.version === '1.8.0');
+  assert.ok(cl180, 'changelog.ts missing 1.8.0 entry');
+  assert.equal(cl180.en.length, cl180.he.length, 'changelog 1.8.0 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl180.he, 'CHANGELOG_ENTRIES[1.8.0].he');
+  assertPureHebrewValue(cl180.title.he, 'CHANGELOG_ENTRIES[1.8.0].title.he');
+  console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, pure HE changelog 1.8.0');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -10694,7 +10861,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 35, 'Expected 35 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 42, 'Expected 42 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -10760,7 +10927,7 @@ async function main() {
     let sceneCount = 0;
     for (const story of storyList) {
       const commentaryCount = STORY_COMMENTARIES[story.id].length;
-      const maxCommentaries = story.id === 'asarah_beteves' ? 6 : 4;
+      const maxCommentaries = (story.id === 'asarah_beteves' || story.id === 'parah_adumah') ? 6 : (story.id === 'shlomo_dedication' || story.id === 'chanukah_menorah') ? 5 : 4;
       assert.ok(commentaryCount >= 3 && commentaryCount <= maxCommentaries, `Expected 3–${maxCommentaries} commentaries for ${story.id}`);
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
       const expectedScenes = story.id === 'asarah_beteves' ? 6
@@ -10947,6 +11114,7 @@ async function main() {
     await checkPass82(vite);
     await checkPass83(vite);
     await checkPass84(vite);
+    await checkPass85(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -434,6 +434,26 @@ export const LOCALE_ES = {
       name: 'Ramjal · Mishkanei Elyón',
       summary: 'El plano del Ramjal para la Casa futura: un monte de 3,000 amot, pilares de sesenta amot en cada puerta, Ritzpá elevada, rampa sur y cámaras de tres pisos sostenidas por pilares dentro de sus muros. No hay edificio separado al oeste. El modelo conserva su propio trazado de patios: él asigna 317 × 312 amot al patio exterior, ubica el Soreg y el Jeil fuera de él, eleva la Ritzpá a la altura de las puertas y deja once amot detrás de la Casa. Los puntos que no trata mantienen su valor predeterminado.',
     },
+    tiferes_yisrael: {
+      name: 'Tiféret Israel · Yajín uBoaz y Tzurat Beit HaMikdash',
+      summary: 'Sigue la silueta escalonada de león (100 y 70 amot) y el orden de las cámaras de Middot, con siete puertas de la Azará, pedestal cuadrado de la Menorah y borde elevado (misguéret) del Shulján.',
+    },
+    rosh_shemayah: {
+      name: 'Rosh y R’ Shemayá · Plano de Middot',
+      summary: 'Sigue el plano escalonado de león (100 y 70 amot), las filas horizontales de 38 celdas Ta’im y el orden de cámaras de Middot, junto con las trece puertas de la Azará de Abba Yosi ben Janán y R’ Shemayá y pedestal cuadrado de la Menorah.',
+    },
+    ramban_mishkan: {
+      name: 'Rambán · Jumash y síntesis del Mishkán',
+      summary: 'Reúne las lecturas del Rambán sobre las tablas del Mishkán ahusadas hasta un dedo (etzba) en la cima y las varas del Arca a lo largo de los extremos cortos de 1½ amá, junto con un Meíl sin abertura, letras luminosas «Shivtei Yeshurún» y pedestal cuadrado de la Menorah.',
+    },
+    gra_yechezkel: {
+      name: 'Gaón de Vilna · Yejezkel 40–48 y Eliyahu Rabbá',
+      summary: 'Patio exterior abierto sin Ezrat Nashim separada, plano escalonado del Santuario, medida estándar de amá de 48 cm, brazos curvos de la Menorah y trece puertas de la Azará según Abba Yosi ben Janán.',
+    },
+    abarbanel_shlishi: {
+      name: 'Abarbanel · Yejezkel 40–48 y Shemot 26',
+      summary: 'Combina el techo inclinado de tienda (shipua óhel) del Mishkán según Abarbanel, patio exterior abierto sin Ezrat Nashim, fachada monumental de 120 amot del Ulam del Primer Templo y brazos curvos de la Menorah.',
+    },
   },
 
   shittahControls: {
@@ -681,6 +701,55 @@ export const LOCALE_ES = {
       options: {
         gold_mikshah: 'Oro batido (mikshá) · Ornamentos completos',
         non_gold_hollow: 'Emergencia sin oro · Hueca y lisa',
+      },
+    },
+    mishkanKerashim: {
+      title: 'Grosor de las tablas del Mishkán (Kerashim)',
+      options: {
+        rashi_uniform: 'Rashi y R’ Nejemía · 1 amá uniforme',
+        ramban_tapered: 'Rambán y R’ Yehudá · Ahusada hasta 1 etzba',
+      },
+    },
+    mishkanRoof: {
+      title: 'Perfil del techo del Mishkán',
+      options: {
+        rashi_flat: 'Rashi · Techo plano horizontal',
+        ibn_ezra_pitched: 'Ibn Ezra y Abarbanel · Tienda a dos aguas',
+      },
+    },
+    aronPoles: {
+      title: 'Orientación de las varas del Arca (Badim)',
+      options: {
+        rashi_long: 'Rashi y R’ Yehudá · Lados largos (2½ amot)',
+        ramban_short: 'Rambán y R’ Meir · Extremos cortos (1½ amá)',
+      },
+    },
+    menorahBase: {
+      title: 'Forma de la base de la Menorah (Yérej)',
+      options: {
+        rambam_tripod: 'Rambam · Trípode de tres patas',
+        rashi_box: 'Rashi · Pedestal en forma de caja',
+      },
+    },
+    shulchanMisgeres: {
+      title: 'Posición del marco del Shulján (Misguéret)',
+      options: {
+        rambam_below: 'Rambam y Tosafot · Faldón bajo el tablero',
+        rashi_above: 'Rashi · Borde elevado sobre el tablero',
+      },
+    },
+    rishonUlamHeight: {
+      title: 'Altura del Ulam del Primer Templo',
+      options: {
+        melachim_30: 'Reyes I · 30 amot a nivel',
+        divrei_hayamim_120: 'Crónicas II · Torre monumental de 120 amot',
+      },
+    },
+    sheniAzarahGates: {
+      title: 'Número de puertas de la Azará en el Segundo Templo',
+      options: {
+        middos_7: 'Middot y Rambam · 7 puertas',
+        abba_yosi_13: 'Abba Yosi ben Janán · 13 puertas',
       },
     },
   },
