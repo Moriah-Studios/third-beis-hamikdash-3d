@@ -157,13 +157,16 @@ const WORDS = {
 
 type WordKey = keyof typeof WORDS;
 
-/** Pure Hebrew translations for the 22 canonical playthrough badges in `src/data/playthroughs.ts`. */
+/** Pure Hebrew translations for all 28 canonical & era-adapted playthrough badges in `src/data/playthroughs.ts`. */
 const MITZVAH_BADGE_HE: Readonly<Record<string, string>> = {
   'Korban Pesach': 'שה תמים לפסח',
   'Entered Tahor': 'טהרה ומורא מקדש',
   'Nesachim Seal': 'חותם נסכים',
+  'Laws of Nesachim': 'דיני נסכים',
   'Azarah Hallel': 'הלל בשלוש כיתות',
+  'Blood service': 'עבודת הדם',
   'Seder in Yerushalayim': 'ליל הסדר בירושלים',
+  'Pesach with the group': 'פסח בחבורה',
   'Kiddush Yadayim': 'קידוש ידיים ורגליים',
   'Terumas HaDeshen': 'תרומת הדשן',
   'Tamid Shel Shachar': 'תמיד של שחר',
@@ -171,13 +174,16 @@ const MITZVAH_BADGE_HE: Readonly<Record<string, string>> = {
   'Birkas Kohanim': 'ברכת כהנים במקדש',
   'Seven Species Basket': 'טנא שבעת המינים',
   'Jerusalem Welcome': 'קבלת פנים בירושלים',
+  'Honoring the pilgrims': 'כבוד העולים',
   'King Agrippas’s Honor': 'נשיאת הטנא על הכתף',
+  'Basket on your shoulder': 'טנא על הכתף',
   'Mikra Bikkurim': 'מקרא ביכורים ולינה',
   'Goral LaHashem': 'גורל לה׳ בימין',
   'Bigdei Lavan': 'בגדי לבן טהורים',
   'Lifnei VeLifnim': 'עבודת לפני ולפנים',
   'Kapparah Sealed': 'לשון של זהורית לבנה',
   'Golden Shiloach Flask': 'צלוחית הזהב מהשילוח',
+  'Drawing water in joy': 'שאיבת מים בששון',
   'Sha’ar HaMayim': 'תרועת שער המים',
   'Nisuch HaMayim': 'ניסוך המים במזבח',
   'Simchas Beis HaShoevah': 'שמחת בית השואבה',
@@ -683,10 +689,9 @@ export function createPassportModal(
               <i class="pp-bar-fill" style="width: ${passportSummary.overall.pct}%"></i>
             </div>
             <div class="pp-stat-strip">
-              <span class="pp-stat-chip">${esc(w(lang, 'statSources'))}: <b>${formatRatio(
-                passportSummary.sourcesReadCount,
-                passportSummary.sourcesTotalCount,
-              )}</b></span>
+              <span class="pp-stat-chip">${esc(w(lang, 'statSources'))}: <b dir="ltr">${
+                passportSummary.sourcesReadCount
+              } / ${passportSummary.sourcesTotalCount}</b></span>
               <span class="pp-stat-chip">${esc(w(lang, 'statBadges'))}: <b><span dir="ltr">${
                 passportSummary.mitzvahBadgesCount
               }</span></b></span>

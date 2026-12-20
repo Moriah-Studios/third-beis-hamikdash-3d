@@ -255,6 +255,9 @@
 }
 
 .pp-stat-chip b {
+  display: inline;
+  direction: ltr;
+  unicode-bidi: isolate;
   font-weight: 600;
   color: var(--hud-gold, #e0be5a);
   font-variant-numeric: tabular-nums;

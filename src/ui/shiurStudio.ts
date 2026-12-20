@@ -61,6 +61,8 @@ export interface ShiurStopContext {
 export interface ShiurCompletion {
   id: string;
   title: string;
+  titleEn?: string;
+  titleHe?: string;
   score: number;
   total: number;
 }
@@ -254,6 +256,30 @@ const setHidden = (el: HTMLElement, hidden: boolean): void => {
   el.toggleAttribute('inert', hidden);
 };
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgIcon(pathD: string, size = 14): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', pathD);
+  svg.append(path);
+  return svg;
+}
+
+const ICON_CHEVRON_DOWN = 'M3.5 6 8 10.5 12.5 6';
+const ICON_CHEVRON_UP = 'M3.5 10 8 5.5 12.5 10';
+const ICON_ARROW_UP = 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7';
+const ICON_ARROW_DOWN = 'M8 3.5v9M4.5 9 8 12.5 11.5 9';
+const HE_CHOICE_MARKS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו'] as const;
+
 const FOCUSABLE = 'summary, a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 // ---------------------------------------------------------------------------
@@ -392,12 +418,28 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     }
   }
 
+  function playerEscape(event: KeyboardEvent): void {
+    if (modalOpen || !lesson || event.defaultPrevented || event.key !== 'Escape') return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (topDialog()) return;
+    if (document.querySelector('.hud.has-drawer, .hud.has-more')) return;
+    if (document.body.classList.contains('keilim-studio-active')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    exitFromPlayer();
+  }
+
   root.addEventListener('keydown', event => {
     if (modalOpen) modalKey(event);
     else if ((event.target as Element).closest('input, textarea, select, [contenteditable]')) event.stopPropagation();
+    else playerEscape(event);
   });
   const outsideKey = (event: KeyboardEvent): void => {
-    if (!modal.contains(event.target as Node)) modalKey(event);
+    if (!modal.contains(event.target as Node)) {
+      if (modalOpen) modalKey(event);
+      else playerEscape(event);
+    }
   };
   document.addEventListener('keydown', outsideKey, true);
   modal.addEventListener('pointerdown', (event) => { if (event.target === modal) closeLibrary(); });
@@ -477,7 +519,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           starter.description ? bi('p', starter.description, 'shiur-card-desc') : null,
           h('p', { class: 'shiur-meta' }, t('meta', starter.stops.length, challenges)),
           h('ol', { class: 'shiur-card-stops' }, ...starter.stops.map((stop) => bi('li', stop.title))),
-          h('div', { class: 'shiur-row' },
+          h('div', { class: 'shiur-row shiur-card-actions' },
             h('button', { type: 'button', class: 'shiur-btn shiur-btn-primary', onclick: () => startLesson(cloneShiurLesson(starter), { builtIn: true }) }, t('start')),
             h('button', { type: 'button', class: 'shiur-btn', onclick: () => remix(starter) }, t('remix'))));
       })),
@@ -643,8 +685,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       summary,
       h('div', { class: 'shiur-stop-body' },
         h('div', { class: 'shiur-row shiur-stop-tools' },
-          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', ...(i === 0 ? { disabled: true } : {}), onclick: () => move(i, -1) }, '↑ ' + t('up')),
-          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', ...(i === draft.stops.length - 1 ? { disabled: true } : {}), onclick: () => move(i, 1) }, '↓ ' + t('down')),
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-icon-label-btn', ...(i === 0 ? { disabled: true } : {}), onclick: () => move(i, -1) }, svgIcon(ICON_ARROW_UP, 13), h('span', {}, t('up'))),
+          h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-icon-label-btn', ...(i === draft.stops.length - 1 ? { disabled: true } : {}), onclick: () => move(i, 1) }, svgIcon(ICON_ARROW_DOWN, 13), h('span', {}, t('down'))),
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', ...(draft.stops.length <= 1 ? { disabled: true } : {}), onclick: () => { draft.stops.splice(i, 1); rerenderBuilder(); } }, t('remove'))),
         pairFields('stopTitleEn', 'stopTitleHe', asRecord, 'title', SHIUR_LIMITS.title, false, undefined, () => {
           summaryTitle.textContent = pick(stop.title) || t('untitled');
@@ -850,6 +892,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     results = clean.stops.map(() => ({ status: 'open', misses: 0, hintShown: false }));
     if (wasModal) { modalOpen = false; setHidden(modal, true); returnFocus = null; }
     setHidden(player, false);
+    document.body.classList.add('shiur-active');
     renderPlayer();
     applyCurrent();
     emit();
@@ -896,7 +939,16 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     const { score: got, total } = score();
     if (!preview && !reported) {
       reported = true;
-      try { callbacks.onComplete?.({ id: shared ? sharedShiurId(encodeShiurHash(lesson)) : lesson.id, title: lesson.title.en, score: got, total }); } catch { /* Reporting must not break the summary. */ }
+      try {
+        callbacks.onComplete?.({
+          id: shared ? sharedShiurId(encodeShiurHash(lesson)) : lesson.id,
+          title: lesson.title.en,
+          titleEn: lesson.title.en,
+          ...(lesson.title.he ? { titleHe: lesson.title.he } : {}),
+          score: got,
+          total,
+        });
+      } catch { /* Reporting must not break the summary. */ }
     }
     renderPlayer();
     if (lang === 'he') void ensureHebrewSources().then(() => { if (phase === 'summary' && !disposed) renderPlayer(); }, () => undefined);
@@ -910,6 +962,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     cleanupPrint();
     setHidden(player, true);
     player.replaceChildren();
+    document.body.classList.remove('shiur-active');
     callbacks.onExit?.();
     emit();
   }
@@ -974,7 +1027,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         const state = locked ? (k === c.correctIndex ? ' is-correct' : k === result.picked ? ' is-wrong' : '') : '';
         const button = bi('button', choice, 'shiur-choice' + state);
         button.type = 'button';
-        button.prepend(h('span', { class: 'shiur-choice-mark', 'aria-hidden': 'true' }, String.fromCharCode(65 + k)));
+        const mark = lang === 'he' ? (HE_CHOICE_MARKS[k] ?? String(k + 1)) : String.fromCharCode(65 + k);
+        button.prepend(h('span', { class: 'shiur-choice-mark', 'aria-hidden': 'true' }, mark));
         if (locked) button.setAttribute('aria-disabled', 'true');
         button.addEventListener('click', () => {
           if (result.status !== 'open') return;
@@ -1046,7 +1100,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         preview ? h('span', { class: 'shiur-badge' }, t('previewBadge')) : null,
         bi('span', current.title, 'shiur-p-lesson')),
       h('div', { class: 'shiur-row shiur-p-tools' },
-        h('button', { type: 'button', class: 'shiur-icon-btn shiur-collapse', 'aria-expanded': String(!collapsed), 'aria-label': collapsed ? t('expand') : t('collapse'), onclick: () => { collapsed = !collapsed; renderPlayer(); } }, collapsed ? '▴' : '▾'),
+        h('button', { type: 'button', class: 'shiur-icon-btn shiur-collapse', 'aria-expanded': String(!collapsed), 'aria-label': collapsed ? t('expand') : t('collapse'), onclick: () => { collapsed = !collapsed; renderPlayer(); } }, svgIcon(collapsed ? ICON_CHEVRON_UP : ICON_CHEVRON_DOWN, 14)),
         h('button', { type: 'button', class: 'shiur-icon-btn', 'aria-label': preview ? t('backToBuilder') : t('exit'), title: preview ? t('backToBuilder') : t('exit'), onclick: exitFromPlayer }, '×')));
     const dots = h('ol', { class: 'shiur-dots', 'aria-label': t('progress') },
       ...current.stops.map((_, i) => h('li', { class: i === index ? 'is-here' : i < index ? 'is-past' : '', ...(i === index ? { 'aria-current': 'step' } : {}) })));
@@ -1070,9 +1124,18 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   function sourceRows(ids: string[], withButtons: boolean): HTMLElement {
     return h('ul', { class: 'shiur-sources' }, ...ids.map((id) => {
-      let citations = '';
-      try { citations = getLocalizedSource(id, lang).citations.slice(0, 4).map((c) => `${c.work} ${c.ref}`).join(' · '); } catch { citations = ''; }
-      return h('li', {}, h('strong', {}, localizedTitle(id)), citations ? h('span', { class: 'shiur-cite' }, ' — ' + citations) : null,
+      let citeNodes: Child[] = [];
+      try {
+        const list = getLocalizedSource(id, lang).citations.slice(0, 4);
+        list.forEach((c, idx) => {
+          if (idx > 0) citeNodes.push(' · ');
+          citeNodes.push(c.work, ' ', h('span', { dir: 'ltr', class: 'shiur-cite-ref' }, c.ref));
+        });
+      } catch { citeNodes = []; }
+      return h('li', {},
+        h('span', { class: 'shiur-source-text' },
+          h('strong', {}, localizedTitle(id)),
+          citeNodes.length ? h('span', { class: 'shiur-cite' }, ' — ', ...citeNodes) : null),
         withButtons ? sourceButton(id, t('open')) : null);
     }));
   }
@@ -1180,7 +1243,10 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       ++applySeq;
       document.removeEventListener('keydown', outsideKey, true);
       root.remove();
-      if (hadLesson) callbacks.onExit?.();
+      if (hadLesson) {
+        document.body.classList.remove('shiur-active');
+        callbacks.onExit?.();
+      }
     },
   };
 }

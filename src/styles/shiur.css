@@ -84,8 +84,8 @@
 
 .shiur-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .shiur-card {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   padding: 14px;
   border: 1px solid var(--shiur-hair);
@@ -95,6 +95,9 @@
 .shiur-card-desc { margin: 0; color: var(--shiur-dim); font-size: 0.9rem; line-height: 1.45; }
 .shiur-meta { margin: 0; color: var(--shiur-gold); font-size: 0.78rem; }
 .shiur-card-stops { margin: 0; padding-inline-start: 1.2em; color: var(--shiur-dim); font-size: 0.86rem; line-height: 1.5; }
+.shiur-card-actions { margin-top: auto; padding-top: 6px; }
+.shiur-icon-label-btn { display: inline-flex; align-items: center; gap: 5px; }
+.shiur-icon-label-btn svg, .shiur-icon-btn svg { flex: none; display: block; }
 
 /* ------------------------------------------------------------ controls */
 
@@ -171,20 +174,20 @@ select.shiur-input { background: #1a1610; }
   bottom: calc(var(--hud-base, 112px) + 8px);
   margin-inline: auto;
   width: min(580px, calc(100vw - 24px));
-  max-height: min(58vh, 520px);
+  max-height: min(66vh, 580px);
   display: flex;
   pointer-events: auto;
 }
 .shiur-p-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-height: 0;
-  padding: 10px 14px 12px;
+  padding: 8px 14px 10px;
   border: 1px solid var(--shiur-hair);
   border-radius: 3px;
-  background: rgba(13, 11, 8, 0.9);
+  background: rgba(13, 11, 8, 0.92);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
@@ -217,21 +220,36 @@ select.shiur-input { background: #1a1610; }
 .shiur-dots li.is-past { background: rgba(224, 190, 90, 0.55); }
 .shiur-dots li.is-here { background: var(--shiur-gold); }
 
-.shiur-p-body { display: grid; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-inline-end: 2px; }
-.shiur-p-body h3, .shiur-summary h3 { margin: 0; font: 500 1.14rem/1.25 var(--font-display, serif); }
+.shiur-p-body {
+  display: grid;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(224, 190, 90, 0.48) transparent;
+  padding-inline-end: 2px;
+  padding-bottom: 2px;
+  background:
+    linear-gradient(rgba(13, 11, 8, 0.92) 30%, rgba(13, 11, 8, 0)) center top / 100% 20px local no-repeat,
+    linear-gradient(rgba(13, 11, 8, 0), rgba(13, 11, 8, 0.92) 70%) center bottom / 100% 22px local no-repeat,
+    radial-gradient(farthest-side at 50% 0, rgba(224, 190, 90, 0.28), transparent) center top / 100% 10px scroll no-repeat,
+    radial-gradient(farthest-side at 50% 100%, rgba(224, 190, 90, 0.36), transparent) center bottom / 100% 12px scroll no-repeat;
+}
+.shiur-p-body h3, .shiur-summary h3 { margin: 0; font: 500 1.1rem/1.22 var(--font-display, serif); }
 .shiur-root:lang(he) :is(.shiur-p-body h3, .shiur-summary h3) { font-family: var(--font-hebrew, serif); letter-spacing: 0; }
-.shiur-p-note { margin: 0; font-size: 0.94rem; line-height: 1.5; color: var(--shiur-ivory); }
+.shiur-p-note { margin: 0; font-size: 0.91rem; line-height: 1.45; color: var(--shiur-ivory); }
 .shiur-p-nav { display: flex; justify-content: space-between; gap: 8px; }
+.shiur-p-nav .shiur-btn { min-height: 36px; padding: 6px 14px; }
 
-.shiur-q { display: grid; gap: 8px; padding: 10px; border: 1px solid rgba(224, 190, 90, 0.3); border-radius: 3px; background: rgba(224, 190, 90, 0.07); }
-.shiur-q-prompt { margin: 0; font-weight: 600; line-height: 1.4; }
-.shiur-choices { display: grid; gap: 6px; }
+.shiur-q { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid rgba(224, 190, 90, 0.3); border-radius: 3px; background: rgba(224, 190, 90, 0.07); }
+.shiur-q-prompt { margin: 0; font-weight: 600; line-height: 1.38; }
+.shiur-choices { display: grid; gap: 5px; }
 .shiur-choice {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
-  padding: 8px 10px;
+  min-height: 36px;
+  padding: 6px 10px;
   border: 1px solid var(--shiur-hair);
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.05);
@@ -254,17 +272,69 @@ select.shiur-input { background: #1a1610; }
 @keyframes shiur-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .shiur-pulse { animation: none; } }
 
-.shiur-player.is-summary { max-height: min(78vh, 640px); }
+.shiur-player.is-summary { max-height: min(82vh, 640px); }
 .shiur-summary { overflow-y: auto; scrollbar-width: thin; }
 .shiur-summary h4 { margin: 4px 0 0; font-size: 0.9rem; color: var(--shiur-gold); }
-.shiur-score { margin: 0; font-size: 1.3rem; font-weight: 600; }
-.shiur-result-list { display: grid; gap: 4px; margin: 0; padding-inline-start: 1.4em; }
+.shiur-score { margin: 0; font-size: 1.24rem; font-weight: 600; }
+.shiur-result-list { display: grid; gap: 3px; margin: 0; padding-inline-start: 1.4em; }
 .shiur-result-list li.is-correct::marker { color: var(--shiur-good); }
 .shiur-result-list li.is-wrong::marker { color: var(--shiur-bad); }
 .shiur-status { margin-inline-start: 8px; color: var(--shiur-dim); font-size: 0.82rem; }
-.shiur-sources { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.86rem; line-height: 1.45; }
+.shiur-sources { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 0.84rem; line-height: 1.4; }
+.shiur-sources li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shiur-source-text { flex: 1; min-width: 0; }
 .shiur-cite { color: var(--shiur-dim); }
-.shiur-sources .shiur-btn { margin-inline-start: 8px; }
+.shiur-cite-ref { unicode-bidi: isolate; }
+.shiur-sources .shiur-btn { flex: none; margin-inline-start: 0; }
+
+/* Coexist cleanly with Keilim 3D Studio: sit strictly above .ki-overlay (--z-studio: 36)
+   and below drawers (--z-drawer: 42) and modals (--z-modal: 52). */
+body.keilim-studio-active .shiur-player,
+body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player {
+  z-index: calc(var(--z-studio, 36) + 2);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-height: min(44dvh, 360px);
+}
+body.keilim-studio-active .shiur-player.is-summary,
+body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player.is-summary {
+  max-height: min(62dvh, 480px);
+}
+@media (min-width: 1120px) {
+  body.keilim-studio-active .shiur-player,
+  body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player {
+    inset-inline-start: 358px;
+    inset-inline-end: 380px;
+    width: auto;
+    max-width: 520px;
+  }
+}
+@media (min-width: 821px) and (max-width: 1119px) {
+  body.keilim-studio-active .shiur-player,
+  body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player {
+    width: min(460px, calc(100vw - 24px));
+    max-height: min(38dvh, 300px);
+  }
+}
+
+/* Mobile portrait: keep an open 3D viewport band between the top Kedushah strip and bottom player. */
+@media (max-width: 740px) and (min-height: 521px) {
+  body.shiur-active:not(.is-classroom):not(.keilim-studio-active) .shiur-player {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: calc(100vw - 16px);
+    max-height: 44dvh;
+  }
+  body.shiur-active:not(.is-classroom):not(.keilim-studio-active) .shiur-player.is-summary {
+    max-height: 68dvh;
+  }
+}
+@media (max-width: 820px) {
+  body.keilim-studio-active .shiur-player,
+  body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 116px);
+    width: calc(100vw - 16px);
+    max-height: min(38dvh, 280px);
+  }
+}
 
 /* Phones in landscape have little height. Move the card to the side so the 3D view stays clear. */
 @media (max-height: 520px) and (orientation: landscape) {
@@ -329,6 +399,6 @@ select.shiur-input { background: #1a1610; }
   .shiur-print-q { margin-top: 4pt; padding-inline-start: 8pt; border-inline-start: 2px solid #000; }
   .shiur-print-prompt { font-weight: 700; }
   .shiur-print-root .shiur-sources { display: block; margin: 0; padding-inline-start: 1.2em; list-style: disc; font-size: 10pt; }
-  .shiur-print-root .shiur-sources li { margin-bottom: 4pt; break-inside: avoid; }
+  .shiur-print-root .shiur-sources li { display: list-item; margin-bottom: 4pt; break-inside: avoid; }
   .shiur-print-root .shiur-cite { color: #000; }
 }
