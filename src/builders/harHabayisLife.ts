@@ -616,29 +616,42 @@ function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
   return shape.build();
 }
 
-/** One who sits on the ground with his legs crossed below the robe, with indigo Tallis hem border & collar hem. */
+/** One who sits on the ground with his legs crossed below the robe, sculpted shoulders, folded arms, and knee contour. */
 function groundedShape(detail: MeshDetail): THREE.BufferGeometry {
+  const sides = detailSides(detail, 10, 14, 22);
   return new Shape()
     .loft([
-      { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) },
-      { y: 0.16, w: 0.72, d: 0.59, z: 0.134, c: WHITE },
-      { y: 0.25, w: 0.695, d: 0.56, z: 0.125, c: shade(WHITE, 0.84) },
-      { y: 0.36, w: 0.64, d: 0.50, z: 0.10, c: shade(WHITE, 0.92) },
-      { y: 0.56, w: 0.46, d: 0.36, z: 0.02, c: shade(WHITE, 0.78) },
-      { y: 1.02, w: 0.46, d: 0.30, z: -0.04, c: shade(WHITE, 0.92) },
-      { y: 1.38, w: 0.40, d: 0.24, z: -0.035 },
-    ], detailSides(detail, 8, 12, 20), {
-      paint: folds(0.08),
-      dye: (ring) => (ring === 1 ? 0 : 1),
-      trimMask: (ring) => (ring === 1 ? 0.92 : 0),
-      ripple: (ring, a) => 1 + (ring < 4 ? 0.035 * cos(4 * a) : 0.02 * cos(6 * a)),
-      top: 1.74,
+      { y: 0.02, w: 0.68, d: 0.56, z: 0.16, c: shade(WHITE, 0.72) },
+      { y: 0.18, w: 0.70, d: 0.58, z: 0.22, c: shade(WHITE, 0.94) },
+      { y: 0.34, w: 0.64, d: 0.52, z: 0.18, c: shade(WHITE, 0.98) },
+      { y: 0.48, w: 0.48, d: 0.38, z: 0.05, c: shade(WHITE, 0.80) },
+      { y: 0.78, w: 0.43, d: 0.30, z: -0.02, c: shade(WHITE, 0.90) },
+      { y: 1.16, w: 0.46, d: 0.29, z: -0.04, c: shade(WHITE, 0.96) },
+      { y: 1.44, w: 0.44, d: 0.25, z: -0.04, c: WHITE },
+      { y: 1.56, w: 0.25, d: 0.18, z: -0.03, c: shade(WHITE, 0.92) },
+    ], sides, {
+      paint: folds(0.06),
+      dye: (ring) => (ring === 1 ? 0.18 : 1),
+      trimMask: (ring) => (ring === 1 ? 0.76 : 0),
+      ripple: (ring, a) => (ring <= 2 ? 1 + 0.08 * cos(2 * a) + 0.04 * cos(4 * a) : 1 + 0.025 * cos(6 * a)),
+      top: 1.66,
       topAt: -0.03,
     })
+    // Draped crossed knee lobes in front so silhouette reads unmistakably human instead of a bell.
     .loft([
-      { y: 1.48, w: 0.245, d: 0.185, z: -0.03, c: shade(WHITE, 0.88) },
-      { y: 1.56, w: 0.215, d: 0.165, z: -0.03, c: WHITE },
-    ], detailSides(detail, 6, 10, 16), { color: WHITE, dye: 0, trimMask: 0.88 })
+      { y: 0.06, w: 0.26, d: 0.24, c: shade(WHITE, 0.82) },
+      { y: 0.22, w: 0.28, d: 0.24, c: WHITE },
+      { y: 0.34, w: 0.18, d: 0.16, c: shade(WHITE, 0.92) },
+    ], 8, { color: WHITE, dye: 1, base: true, top: 0.36, at: spot(-0.34, 0, 0.28) })
+    .loft([
+      { y: 0.06, w: 0.26, d: 0.24, c: shade(WHITE, 0.82) },
+      { y: 0.22, w: 0.28, d: 0.24, c: WHITE },
+      { y: 0.34, w: 0.18, d: 0.16, c: shade(WHITE, 0.92) },
+    ], 8, { color: WHITE, dye: 1, base: true, top: 0.36, at: spot(0.34, 0, 0.28) })
+    .loft([
+      { y: 1.48, w: 0.24, d: 0.18, z: -0.03, c: shade(WHITE, 0.88) },
+      { y: 1.56, w: 0.21, d: 0.16, z: -0.03, c: WHITE },
+    ], detailSides(detail, 6, 10, 16), { color: WHITE, dye: 0.25, trimMask: 0.72 })
     .build();
 }
 
@@ -647,7 +660,6 @@ const NECK: Ring = { y: -0.08, w: 0.135, d: 0.15, z: 0.01 };
 const JAW: Ring = { y: 0.08, w: 0.165, d: 0.19, z: 0.03 };
 const CHEEK: Ring = { y: 0.21, w: 0.184, d: 0.198, z: 0.025 };
 const BROW: Ring = { y: 0.34, w: 0.195, d: 0.205, z: 0.02 };
-const EYE_DARK = linear(0x1f1814);
 const LIP_TONE = linear(0xb0755c);
 
 /** High/Ultra sculpted facial features: brows, eyes, sculpted ears, optional lips & peyos. */
@@ -670,15 +682,16 @@ function addFaceSculpt(
       { y: 0.235, w: 0.036, d: 0.044, c: flush(0.96) },
       { y: 0.285, w: 0.028, d: 0.036, c: flush(0.90) },
     ], 6, { color: flush(0.92), top: 0.305, base: true, at: spot(s * earX, 0, 0.008) });
-    // Eye sclera/iris & upper brow ridge on +Z
+    // Subtle shaded eye recess & natural brow ridge (avoid stark protruding black cylinders on mid-distance crowds)
+    const eyeTone = shade(SKIN, 0.34);
     shape.loft([
-      { y: eyeY - 0.015, w: 0.022, d: 0.014, c: EYE_DARK },
-      { y: eyeY + 0.015, w: 0.022, d: 0.014, c: EYE_DARK },
-    ], 6, { color: EYE_DARK, dye: 0, hairMask: 0, top: eyeY + 0.019, base: true, at: spot(s * eyeX, 0, eyeZ) });
+      { y: eyeY - 0.009, w: 0.021, d: 0.007, c: eyeTone },
+      { y: eyeY + 0.009, w: 0.021, d: 0.007, c: eyeTone },
+    ], 6, { color: eyeTone, dye: 0.25, hairMask: 0, top: eyeY + 0.011, base: true, at: spot(s * eyeX, 0, eyeZ - 0.006) });
     shape.loft([
-      { y: browY - 0.009, w: 0.038, d: 0.013, c: WHITE },
-      { y: browY + 0.009, w: 0.036, d: 0.012, c: WHITE },
-    ], 6, { color: WHITE, dye: 0, hairMask: 1, top: browY + 0.012, base: true, at: spot(s * (eyeX + 0.004), 0, eyeZ + 0.006) });
+      { y: browY - 0.006, w: 0.036, d: 0.008, c: WHITE },
+      { y: browY + 0.006, w: 0.034, d: 0.007, c: WHITE },
+    ], 6, { color: WHITE, dye: 0, hairMask: 1, top: browY + 0.008, base: true, at: spot(s * (eyeX + 0.003), 0, eyeZ - 0.001) });
     // Sculpted Chassidish peyos framing the cheeks when wearing shtreimel/spodik
     if (peyos) {
       shape.loft([
@@ -1029,7 +1042,7 @@ function modernSuitShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
   const isShirtV = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
-    return (ring === 4 && f < 0.56) || (ring === 3 && f < 0.28);
+    return (ring === 4 && f < 0.34) || (ring === 3 && f < 0.14);
   };
   const isLapel = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
@@ -1068,7 +1081,7 @@ function modernKapoteShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
   const isShirtV = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
-    return (ring === 3 && f < 0.52) || (ring === 2 && f < 0.25);
+    return (ring === 3 && f < 0.30) || (ring === 2 && f < 0.12);
   };
   const isLapel = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
@@ -1159,7 +1172,7 @@ function modernSeatedSuitShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 12, 20);
   const isShirtV = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
-    return (ring === 4 && f < 0.56) || (ring === 3 && f < 0.28);
+    return (ring === 4 && f < 0.34) || (ring === 3 && f < 0.14);
   };
   const isLapel = (ring: number, side: number): boolean => {
     const f = frontAngle(side, sides);
@@ -5612,6 +5625,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
   };
 
+  const heroViewerWorld = new THREE.Vector3();
   const draw = (t: number, frustum?: THREE.Frustum, detailDepth = 0, camXAmos = 0, camYAmos = 999, camZAmos = 0): void => {
     const { acts, people } = stage;
     // Perf Round 9: when viewing from strictly outside a solid Har HaBayis outer wall/gate/chamber belt
@@ -5670,7 +5684,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     for (const tiny of tinyBuckets.values()) tiny.count = 0;
     aoCount = 0;
-    nearHeroPool.beginFrame(t, currentModern);
+    nearHeroPool.beginFrame(
+      t,
+      currentModern,
+      viewer.on ? heroViewerWorld.set(viewer.x * AMAH, 1.65, viewer.z * AMAH) : undefined,
+    );
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;

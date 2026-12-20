@@ -21,6 +21,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.21.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Lifelike Anatomically Sculpted People, Fitted Headwear & Ultra-Fast Startup',
+      he: 'דמויות ריאליסטיות מפוסלות, כיסויי ראש וזקנים מדויקים ופתיחה מהירה במיוחד',
+    },
+    en: [
+      'Upgraded people across Har HaBayis and the courtyards to eight lifelike, anatomically sculpted figures with photoreal portraits and eyes, tailored garments in rich wool, silk, sable fur, and Bukharian weave, seamless skin-locked sculpted beards, and eight fitted headwear styles (Borsalino, shtreimel, turban, tichel, sheitel, Bukharian cap, knitted kippah, and beret).',
+      'Ultra-fast startup (over 85% smaller initial download): Har HaBayis now opens in a fraction of the time while sculpted characters, headwear, foliage, and sanctuary interior detail stream smoothly in the background with zero interruption.',
+    ],
+    he: [
+      'דמויות משודרגות וריאליסטיות בהר הבית ובעזרות עם שמונה טיפוסים אנטומיים מפוסלים, תווי פנים ועיניים טבעיים, בגדים בעלי מרקמי צמר, משי, פרווה ואריגה בוכרית, זקנים מפוסלים צמודים לפנים ושמונה כיסויי ראש מותאמים (כובע, שטריימל, מצנפת, מטפחת, פאה, כיפה בוכרית, כיפה סרוגה וברט).',
+      'פתיחה מהירה במיוחד (הפחתה של למעלה מ־85% בנפח הטעינה הראשוני): הר הבית נפתח כעת בזריזות בזמן שהדמויות המפוסלות, הצמחייה ופרטי פנים ההיכל נטענים ברקע ללא הפרעה.',
+    ],
+  },
+  {
     version: '1.20.5',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

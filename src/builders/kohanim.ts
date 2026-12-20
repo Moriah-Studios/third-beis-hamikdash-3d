@@ -4852,10 +4852,10 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   const eye = {} as Record<ScanName, THREE.Material>;
   for (const name of Object.keys(faces) as ScanName[]) {
     const map = faces[name];
-    const normalMap = maps.normalFromAlbedo(map, 1.4);
+    const normalMap = maps.faceAnatomicalNormal ?? maps.normalFromAlbedo(map, 1.4);
     const roughnessMap = createSkinRoughnessMap(SCANS[name]);
     skin[name] = skinTones[name].map(({ color, warm }, i) => applySkinSSS(physical({
-      name: `skin-${name}-${i}`, map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(color).multiply(neutral),
+      name: `skin-${name}-${i}`, map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.75, 0.75), color: new THREE.Color(color).multiply(neutral),
       roughness: 0.64, sheen: 0.14, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xffe4cc).lerp(new THREE.Color(0xff9a78), warm * 0.55),
     })));
     const gloss = physical({
@@ -4976,6 +4976,9 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   ephod.name = 'ephod';
   ephod.vertexColors = true;
   ephod.color.setRGB(0.66, 0.62, 0.86);
+  // Subtle golden-thread metallic lift while preserving the 4-yarn woven base (Shemos 28:6–8).
+  ephod.metalness = 0.30;
+  ephod.roughness = 0.62;
   // The library's gold, shaded by the vertex colours in the recesses of a setting.
   const gold = materials.pureGold.clone();
   gold.name = 'figure-gold';
@@ -5025,9 +5028,9 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       name: 'choshen',
       map: maps.choshenBreastplate,
       normalMap: maps.choshenNormal ?? maps.normalFromAlbedo(maps.choshenBreastplate, 1.6),
-      ...(maps.choshenOrmh ? { aoMap: maps.choshenOrmh, roughnessMap: maps.choshenOrmh } : {}),
-      roughness: 0.5,
-      metalness: 0.25,
+      ...(maps.choshenOrmh ? { aoMap: maps.choshenOrmh, roughnessMap: maps.choshenOrmh, aoMapIntensity: 0.85 } : {}),
+      roughness: 0.36,
+      metalness: 0.42,
     })),
     gem: cutStones(physical({ name: 'choshen-stones', roughness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.03, ior: 1.72 })),
     get tzitz(): THREE.Material {

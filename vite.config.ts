@@ -15,7 +15,7 @@ const MOBILE_TEXTURES: readonly { label: string; size: number; linear?: boolean;
     label: 'opening surfaces', size: 512, names: [
       'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
       'tashbetz-linen', 'gold-cheruvim-relief-v4', 'paroches-lion-v4', 'paroches-eagle-v4',
-      'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+      'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail',
       'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
     ],
   },

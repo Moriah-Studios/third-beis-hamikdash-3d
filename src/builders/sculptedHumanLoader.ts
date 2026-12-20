@@ -24,6 +24,7 @@
  * is released cleanly in `dispose()`.
  */
 import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { AMAH } from '../data/dimensions';
 import type { QualityPreset } from '../engine/scene';
 import { disposeHeroAsset, loadHeroAsset, type HeroAssetTier } from '../engine/assetLibrary';
@@ -36,15 +37,19 @@ export type SculptedArchetype =
   | 'human_woman_sculpt'
   | 'human_child_sculpt'
   | 'human_man_suit_sculpt'
-  | 'human_man_kapote_sculpt';
+  | 'human_man_kapote_sculpt'
+  | 'human_seated_sculpt'
+  | 'human_grounded_sculpt';
 
 export const ARCHETYPE_HEIGHT_M: Readonly<Record<SculptedArchetype, number>> = {
-  human_man_sculpt: 1.752,
-  human_elder_sculpt: 1.70,
-  human_woman_sculpt: 1.63,
-  human_child_sculpt: 1.18,
-  human_man_suit_sculpt: 1.752,
-  human_man_kapote_sculpt: 1.752,
+  human_man_sculpt: 1.748,
+  human_elder_sculpt: 1.718,
+  human_woman_sculpt: 1.605,
+  human_child_sculpt: 1.357,
+  human_man_suit_sculpt: 1.748,
+  human_man_kapote_sculpt: 1.748,
+  human_seated_sculpt: 1.304,
+  human_grounded_sculpt: 1.008,
 };
 
 const ALL_ARCHETYPES: readonly SculptedArchetype[] = [
@@ -54,7 +59,21 @@ const ALL_ARCHETYPES: readonly SculptedArchetype[] = [
   'human_child_sculpt',
   'human_man_suit_sculpt',
   'human_man_kapote_sculpt',
+  'human_seated_sculpt',
+  'human_grounded_sculpt',
 ];
+
+const SCULPTED_BEARD_ASSETS = {
+  neatTrimmed: 'beard_neat_sculpt',
+  fullMedium: 'beard_full_sculpt',
+  teimaniCurled: 'beard_full_sculpt',
+  longFlowing: 'beard_long_sculpt',
+} as const;
+const ALL_BEARD_ASSETS = [
+  'beard_neat_sculpt',
+  'beard_full_sculpt',
+  'beard_long_sculpt',
+] as const;
 
 const SCULPTED_HEADWEAR_ASSETS = {
   borsalino: 'headwear_borsalino_sculpt',
@@ -64,18 +83,27 @@ const SCULPTED_HEADWEAR_ASSETS = {
   turban: 'headwear_turban_sculpt',
   tichel: 'headwear_tichel_sculpt',
   womanVeil: 'headwear_tichel_sculpt',
+  sheitel: 'headwear_sheitel_sculpt',
+  bukharian: 'headwear_bukharian_sculpt',
+  serugah: 'headwear_serugah_sculpt',
+  kippah: 'headwear_serugah_sculpt',
+  womanHat: 'headwear_beret_sculpt',
 } as const;
 const ALL_HEADWEAR_ASSETS = [
   'headwear_borsalino_sculpt',
   'headwear_shtreimel_sculpt',
   'headwear_turban_sculpt',
   'headwear_tichel_sculpt',
+  'headwear_sheitel_sculpt',
+  'headwear_bukharian_sculpt',
+  'headwear_serugah_sculpt',
+  'headwear_beret_sculpt',
 ] as const;
 
-const PROMOTE_DIST_M = 22.0;
-const RELEASE_DIST_M = 25.0;
+const PROMOTE_DIST_M = 28.0;
+const RELEASE_DIST_M = 32.0;
 const TAU = Math.PI * 2;
-const maxPoolFor = (q: QualityPreset): number => (q === 'ultra' ? 16 : 12);
+const maxPoolFor = (q: QualityPreset): number => (q === 'ultra' ? 64 : q === 'high' ? 56 : 16);
 
 type RGB = readonly [number, number, number];
 
@@ -142,6 +170,7 @@ interface PoolSlot {
     shinR?: THREE.Object3D;
     footR?: THREE.Object3D;
   };
+  boneRest: Record<string, { local: THREE.Quaternion; parentWorld: THREE.Quaternion; parentWorldInv: THREE.Quaternion }>;
   headMesh?: THREE.SkinnedMesh;
   socketHeadwear?: THREE.Object3D;
   socketBeard?: THREE.Object3D;
@@ -153,6 +182,7 @@ interface PoolSlot {
   eyeMat?: THREE.MeshStandardMaterial;
   defaultFaceMap: THREE.Texture | null;
   limbsMat?: THREE.MeshStandardMaterial;
+  scalpHairMat?: THREE.MeshStandardMaterial;
   skinnedMeshes: THREE.SkinnedMesh[];
   clonedMaterials: THREE.Material[];
   skeletons: THREE.Skeleton[];
@@ -160,7 +190,6 @@ interface PoolSlot {
   headwearKey: string;
   beardGroup: THREE.Group | null;
   beardMatCore: THREE.MeshStandardMaterial | null;
-  beardMatWisp: THREE.MeshStandardMaterial | null;
   beardKey: string;
   propMesh: THREE.Object3D | null;
   propKey: string;
@@ -168,14 +197,6 @@ interface PoolSlot {
   blinkSeed: number;
   distM: number;
   touched: boolean;
-}
-
-interface HairCardAssets {
-  albedo: THREE.CanvasTexture;
-  alphaDense: THREE.CanvasTexture;
-  alphaWisp: THREE.CanvasTexture;
-  normal: THREE.DataTexture;
-  geoms: Map<string, { core: THREE.BufferGeometry; wisp: THREE.BufferGeometry; simanim?: THREE.BufferGeometry }>;
 }
 
 interface HeadwearTexPack {
@@ -192,7 +213,7 @@ interface HeadwearTexPack {
 export interface NearHeroPool {
   setQuality(q: QualityPreset): void;
   setModern(modern: boolean): void;
-  beginFrame(elapsed: number, modern: boolean): void;
+  beginFrame(elapsed: number, modern: boolean, camWorldPos?: THREE.Vector3): void;
   updateCandidate(person: NearHeroPersonInfo, pose: NearHeroPose, viewDistM: number, visible: boolean): boolean;
   endFrame(): void;
   dispose(): void;
@@ -210,12 +231,14 @@ function hashKey(key: string): number {
 }
 
 function tierForQuality(q: QualityPreset): HeroAssetTier | null {
-  if (q === 'ultra') return 'hd';
-  if (q === 'high') return 'lite';
+  if (q === 'ultra' || q === 'high') return 'hd';
+  if (q === 'medium') return 'lite';
   return null;
 }
 
 function archetypeFor(p: NearHeroPersonInfo, modern: boolean): SculptedArchetype {
+  if (p.kind === 'grounded') return 'human_grounded_sculpt';
+  if (p.kind === 'seated' || p.kind === 'sacredSeated') return 'human_seated_sculpt';
   if (p.ageGroup === 'child') return 'human_child_sculpt';
   if (p.isWoman) return 'human_woman_sculpt';
   if (modern && !p.isSacred && p.kind === 'kapote') return 'human_man_kapote_sculpt';
@@ -224,8 +247,8 @@ function archetypeFor(p: NearHeroPersonInfo, modern: boolean): SculptedArchetype
   return 'human_man_sculpt';
 }
 
-function isEligibleKind(kind: string): boolean {
-  return kind !== 'seated' && kind !== 'grounded' && kind !== 'sacredSeated';
+function isEligibleKind(_kind: string): boolean {
+  return true;
 }
 
 /** Attach hero skin SSS wrap + crimson-amber scatter + backlit translucency + pore micro-normal. */
@@ -466,140 +489,6 @@ function createHeadwearTextures(): HeadwearTexPack | null {
   return { furAlbedo, furNormal, feltNormal, linenNormal, knitAlbedo, knitNormal, hairAlbedo, hairNormal };
 }
 
-/** Generate a crisp 512x512 combed beard fiber albedo, dense/feathered alpha maps, and normal map (browser only). */
-function createBeardHairCardAssets(): HairCardAssets | null {
-  if (typeof document === 'undefined') return null;
-  const size = 512;
-  const makeCanvas = () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    return [c, c.getContext('2d')!] as const;
-  };
-  const [albedoC, aCtx] = makeCanvas();
-  const [denseC, dCtx] = makeCanvas();
-  const [wispC, wCtx] = makeCanvas();
-
-  aCtx.fillStyle = '#9a9088';
-  aCtx.fillRect(0, 0, size, size);
-  dCtx.fillStyle = '#000000';
-  dCtx.fillRect(0, 0, size, size);
-  wCtx.fillStyle = '#000000';
-  wCtx.fillRect(0, 0, size, size);
-
-  let seed = 1337;
-  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-
-  for (let i = 0; i < 640; i++) {
-    const x0 = rand() * size;
-    const wave = (rand() - 0.5) * 14;
-    const thick = 1.1 + rand() * 2.1;
-    const shadeVal = Math.round(135 + rand() * 115);
-    const len = size * (0.68 + rand() * 0.34);
-
-    aCtx.strokeStyle = `rgb(${shadeVal},${Math.round(shadeVal * 0.96)},${Math.round(shadeVal * 0.91)})`;
-    aCtx.lineWidth = thick;
-    aCtx.beginPath();
-    aCtx.moveTo(x0, 0);
-    aCtx.quadraticCurveTo(x0 + wave, len * 0.52, x0 + wave * 0.4, len);
-    aCtx.stroke();
-
-    const gradD = dCtx.createLinearGradient(0, 0, 0, len);
-    gradD.addColorStop(0, 'rgba(255,255,255,0.0)');
-    gradD.addColorStop(0.14, 'rgba(255,255,255,0.92)');
-    gradD.addColorStop(0.76, 'rgba(255,255,255,0.84)');
-    gradD.addColorStop(1, 'rgba(255,255,255,0.0)');
-    dCtx.strokeStyle = gradD;
-    dCtx.lineWidth = thick * 1.35;
-    dCtx.beginPath();
-    dCtx.moveTo(x0, 0);
-    dCtx.quadraticCurveTo(x0 + wave, len * 0.52, x0 + wave * 0.4, len);
-    dCtx.stroke();
-
-    if (i % 2 === 0) {
-      const gradW = wCtx.createLinearGradient(0, 0, 0, len);
-      gradW.addColorStop(0, 'rgba(255,255,255,0.0)');
-      gradW.addColorStop(0.22, 'rgba(255,255,255,0.62)');
-      gradW.addColorStop(0.80, 'rgba(255,255,255,0.45)');
-      gradW.addColorStop(1, 'rgba(255,255,255,0.0)');
-      wCtx.strokeStyle = gradW;
-      wCtx.lineWidth = thick * 1.1;
-      wCtx.beginPath();
-      wCtx.moveTo(x0, 0);
-      wCtx.quadraticCurveTo(x0 + wave * 1.3, len * 0.5, x0 + wave * 0.55, len);
-      wCtx.stroke();
-    }
-  }
-
-  const normal = normalTexFromCanvas(albedoC, 2.2, 1);
-  normal.wrapT = THREE.ClampToEdgeWrapping;
-  const prep = (c: HTMLCanvasElement, srgb: boolean) => {
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.ClampToEdgeWrapping;
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.needsUpdate = true;
-    return t;
-  };
-  return {
-    albedo: prep(albedoC, true),
-    alphaDense: prep(denseC, false),
-    alphaWisp: prep(wispC, false),
-    normal,
-    geoms: new Map(),
-  };
-}
-
-/** Build a curved multi-row hair-card shell matching `kohanim.ts` skull jaw proportions. */
-function buildBeardCardShell(length: number, fullness: number, depthOff: number, cols = 20, rows = 8): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const col: number[] = [];
-  const idx: number[] = [];
-  for (let i = 0; i <= rows; i++) {
-    const s = i / rows;
-    for (let j = 0; j <= cols; j++) {
-      const u = (j / cols) * 2 - 1;
-      const phi = u * 1.24;
-      const jawDrop = 1 - u * u * 0.62;
-      const topY = -0.064 + Math.abs(u) * 0.042;
-      const hang = (0.016 + length * jawDrop) * (1 + 0.14 * Math.sin(u * 17) * s);
-      const y = topY - s * (0.046 + hang);
-      const wBase = 0.071 + 0.008 * Math.sin(Math.abs(u) * 1.4);
-      const radW = wBase * (1 - 0.15 * s * s);
-      const radZ = 0.090 + fullness * depthOff * Math.sin(s * Math.PI * 0.85) + 0.003 * Math.sin(phi * 16 + s * 2);
-      pos.push(Math.sin(phi) * radW, y, Math.cos(phi) * radZ - 0.010 * s * s);
-      uv.push(u * 1.2 + 0.5, 1 - s);
-      const k = (0.68 + 0.34 * Math.min(1, s * 1.3)) * (0.85 + 0.15 * Math.cos(phi));
-      col.push(k, k, k);
-    }
-  }
-  const stride = cols + 1;
-  for (let i = 0; i < rows; i++) {
-    for (let j = 0; j < cols; j++) {
-      const a = i * stride + j;
-      idx.push(a, a + stride, a + stride + 1, a, a + stride + 1, a + 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-function buildSimanimGeo(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  for (const s of [-1, 1]) {
-    const c = new THREE.CylinderGeometry(0.007, 0.005, 0.11, 7);
-    c.rotateZ(s * 0.08);
-    c.translate(s * 0.082, -0.028, 0.020);
-    parts.push(c);
-  }
-  return mergeSimple(parts);
-}
-
 function mergeSimple(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   let vCount = 0;
   let iCount = 0;
@@ -650,10 +539,11 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   const loading = new Set<string>();
   const failed = new Set<string>();
   const ready = new Set<string>();
+  const archetypeTemplates = new Map<string, THREE.Group>();
   const slots: PoolSlot[] = [];
 
-  let hairCards: HairCardAssets | null = null;
   let hwTex: HeadwearTexPack | null = null;
+  let liveCamWorld: THREE.Vector3 | null = null;
   const heritageFaceMaps = new Map<string, THREE.Texture>();
   const heritageFacePending = new Set<string>();
   const headwearGeoms = new Map<string, THREE.BufferGeometry>();
@@ -661,8 +551,15 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   const sculptedHwTemplates = new Map<string, THREE.Group>();
   const sculptedHwLoading = new Set<string>();
   const sculptedHwFailed = new Set<string>();
+  const sculptedBeardTemplates = new Map<string, THREE.Group>();
+  const sculptedBeardLoading = new Set<string>();
+  const sculptedBeardFailed = new Set<string>();
   const propGeoms = new Map<string, THREE.BufferGeometry>();
   const propMats = new Map<string, THREE.MeshStandardMaterial>();
+  const frameCandidates: Array<{ key: string; dist: number }> = [];
+  const allowedKeys = new Set<string>();
+  const tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+  const tmpDeltaQ = new THREE.Quaternion();
   const tmpColor = new THREE.Color();
   const whiteColor = new THREE.Color(1, 1, 1);
 
@@ -696,21 +593,42 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
   };
 
   const faceTextureFor = (p: NearHeroPersonInfo, slot: PoolSlot): THREE.Texture | null => {
-    if (p.ageGroup === 'child' || p.isWoman) return slot.defaultFaceMap;
-    if (p.ageGroup === 'elder') return ensureFaceTexture('face-elder-sage') ?? slot.defaultFaceMap;
+    if (p.ageGroup === 'child' || p.isWoman) return ensureFaceTexture('mh-skin-woman') ?? slot.defaultFaceMap;
+    if (p.ageGroup === 'elder') return ensureFaceTexture('mh-skin-elder') ?? slot.defaultFaceMap;
     switch (p.heritage) {
-      case 'ashkenazi': return ensureFaceTexture('face-ashkenazi-man') ?? slot.defaultFaceMap;
+      case 'ashkenazi': return ensureFaceTexture('mh-skin-ashkenazi') ?? slot.defaultFaceMap;
       case 'sefardi':
-      case 'mizrachi': return ensureFaceTexture('face-sephardi-man') ?? slot.defaultFaceMap;
+      case 'mizrachi': return ensureFaceTexture('mh-skin-sephardi') ?? slot.defaultFaceMap;
       case 'teimani':
-      case 'ethiopian': return ensureFaceTexture('face-ethiopian-teimani-man') ?? slot.defaultFaceMap;
+      case 'ethiopian': return ensureFaceTexture('mh-skin-teimani') ?? slot.defaultFaceMap;
       default: return slot.defaultFaceMap;
     }
   };
 
-  const ensureHairCards = (): HairCardAssets | null => {
-    if (!hairCards) hairCards = createBeardHairCardAssets();
-    return hairCards;
+  const ensureSculptedBeard = (assetName: string, tier: HeroAssetTier): THREE.Group | null => {
+    const cacheKey = `${tier}/${assetName}`;
+    const tpl = sculptedBeardTemplates.get(cacheKey);
+    if (tpl) return tpl;
+    if (sculptedBeardLoading.has(cacheKey) || sculptedBeardFailed.has(cacheKey)) return null;
+    sculptedBeardLoading.add(cacheKey);
+    loadHeroAsset(assetName, tier).then(
+      (grp) => {
+        sculptedBeardLoading.delete(cacheKey);
+        if (disposed || activeTier !== tier) return;
+        sculptedBeardTemplates.set(cacheKey, grp);
+        for (const s of slots) {
+          if (s.beardKey && s.beardKey in SCULPTED_BEARD_ASSETS
+            && SCULPTED_BEARD_ASSETS[s.beardKey as keyof typeof SCULPTED_BEARD_ASSETS] === assetName) {
+            s.beardKey = '';
+          }
+        }
+      },
+      () => {
+        sculptedBeardLoading.delete(cacheKey);
+        sculptedBeardFailed.add(cacheKey);
+      },
+    );
+    return null;
   };
 
   const beardStyleFor = (p: NearHeroPersonInfo): 'none' | 'longFlowing' | 'fullMedium' | 'neatTrimmed' | 'teimaniCurled' => {
@@ -760,7 +678,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     return null;
   };
 
-  const buildSculptedHeadwearInstance = (key: string, tpl: THREE.Group): THREE.Group => {
+  const buildSculptedHeadwearInstance = (key: string, tpl: THREE.Group, archetype: SculptedArchetype): THREE.Group => {
     const clone = tpl.clone(true);
     clone.name = `headwear-sculpt-${key}`;
     clone.traverse((node) => {
@@ -773,29 +691,47 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         mat = srcMat.clone();
         mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
         mat.side = THREE.FrontSide;
-        if (key === 'spodik' && mat.name === 'fur_mat') mat.color.setHex(0x624e44);
-        else if (key === 'shtreimel' && mat.name === 'fur_mat') mat.color.setHex(0x9a7052);
+        if (key === 'spodik' && mat.name === 'fur_mat') mat.color.setHex(0x908680);
+        else if (key === 'shtreimel' && mat.name === 'fur_mat') mat.color.setHex(0xffffff);
         else if (key === 'flatHat' && mat.name === 'hat_mat') mat.color.setHex(0x16171d);
         else if (key === 'borsalino' && mat.name === 'hat_mat') mat.color.setHex(0x14151b);
-        else if (key === 'turban' && mat.name === 'turban_mat') mat.color.setHex(0xe8e0cc);
+        else if (key === 'turban' && mat.name === 'turban_mat') mat.color.setHex(0xece4d2);
         else if (key === 'tichel' && mat.name === 'tichel_mat') mat.color.setHex(0x2b4562);
         else if (key === 'womanVeil' && mat.name === 'tichel_mat') mat.color.setHex(0xdfd4bc);
+        else if (key === 'sheitel' && mat.name === 'sheitel_mat') mat.color.setHex(0xffffff);
+        else if (key === 'bukharian' && mat.name === 'bukharian_mat') mat.color.setHex(0xffffff);
+        else if (key === 'serugah' && mat.name === 'serugah_mat') mat.color.setHex(0x2d4e8a);
+        else if (key === 'kippah' && mat.name === 'serugah_mat') {
+          mat.color.setHex(0x161922);
+          mat.roughness = 0.90;
+          mat.normalScale.set(0.18, 0.18);
+        } else if (key === 'womanHat' && mat.name === 'beret_mat') mat.color.setHex(0x3b2434);
         mat.needsUpdate = true;
         headwearMats.set(mKey, mat);
       }
       node.material = mat;
     });
-    if (key === 'spodik') clone.scale.set(0.84, 1.38, 0.88);
-    else if (key === 'flatHat') clone.scale.set(1.04, 0.88, 1.04);
+    const headScale = archetype === 'human_woman_sculpt' ? 0.94
+      : archetype === 'human_child_sculpt' ? 0.91
+        : (archetype === 'human_elder_sculpt' || archetype === 'human_seated_sculpt') ? 0.97
+          : 1.0;
+    if (key === 'spodik') {
+      clone.scale.set(0.88 * headScale, 1.24 * headScale, 0.90 * headScale);
+    } else if (key === 'flatHat') {
+      clone.scale.set(1.04 * headScale, headScale, 1.04 * headScale);
+    } else {
+      clone.scale.setScalar(headScale);
+    }
+    clone.position.set(0, 0, 0);
     return clone;
   };
 
-  const getHeadwear = (key: string): THREE.Object3D | null => {
+  const getHeadwear = (key: string, archetype: SculptedArchetype): THREE.Object3D | null => {
     if (key === 'none') return null;
     if (activeTier && key in SCULPTED_HEADWEAR_ASSETS) {
       const assetName = SCULPTED_HEADWEAR_ASSETS[key as keyof typeof SCULPTED_HEADWEAR_ASSETS];
       const tpl = ensureSculptedHeadwear(assetName, activeTier);
-      if (tpl) return buildSculptedHeadwearInstance(key, tpl);
+      if (tpl) return buildSculptedHeadwearInstance(key, tpl, archetype);
     }
     const tx = ensureHwTex();
     const cachedGeom = (k: string, build: () => THREE.BufferGeometry) => {
@@ -1036,16 +972,65 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     return new THREE.Mesh(g, m);
   };
 
+  /** Open V-spread Sefer cradled cleanly across both seated hands (FrontSide, TB_NO_POINT_LIGHTS). */
+  const getSeferProp = (): THREE.Group => {
+    let coverG = propGeoms.get('sefer-cover');
+    if (!coverG) {
+      coverG = new THREE.BoxGeometry(0.118, 0.010, 0.165);
+      propGeoms.set('sefer-cover', coverG);
+    }
+    let spineG = propGeoms.get('sefer-spine');
+    if (!spineG) {
+      spineG = new THREE.BoxGeometry(0.022, 0.014, 0.166);
+      propGeoms.set('sefer-spine', spineG);
+    }
+    let pageG = propGeoms.get('sefer-page');
+    if (!pageG) {
+      pageG = new THREE.BoxGeometry(0.108, 0.016, 0.150);
+      propGeoms.set('sefer-page', pageG);
+    }
+    let coverM = propMats.get('sefer-cover');
+    if (!coverM) {
+      coverM = new THREE.MeshStandardMaterial({ name: 'hero-sefer-cover', color: 0x3b2416, roughness: 0.72, metalness: 0.06, side: THREE.FrontSide });
+      coverM.defines = { ...coverM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('sefer-cover', coverM);
+    }
+    let pageM = propMats.get('sefer-page');
+    if (!pageM) {
+      pageM = new THREE.MeshStandardMaterial({ name: 'hero-sefer-page', color: 0xede4cc, roughness: 0.92, metalness: 0, side: THREE.FrontSide });
+      pageM.defines = { ...pageM.defines, TB_NO_POINT_LIGHTS: '' };
+      propMats.set('sefer-page', pageM);
+    }
+    const grp = new THREE.Group();
+    grp.name = 'hero-open-sefer';
+    grp.add(new THREE.Mesh(spineG, coverM));
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Group();
+      const board = new THREE.Mesh(coverG, coverM);
+      board.position.set(side * 0.062, 0.002, 0);
+      const leaf = new THREE.Mesh(pageG, pageM);
+      leaf.position.set(side * 0.058, 0.013, 0);
+      wing.add(board, leaf);
+      wing.rotation.z = side * 0.14;
+      grp.add(wing);
+    }
+    // `socket_hand_r` sits at palm in upright counter-rotated space; offset inward to center open Sefer across both hands.
+    grp.position.set(0.28, 0.015, 0.04);
+    grp.rotation.set(0.32, 0, 0);
+    return grp;
+  };
+
   const initSlot = (archetype: SculptedArchetype, tier: HeroAssetTier, root: THREE.Group): PoolSlot => {
     const slot: PoolSlot = {
       archetype, tier, root,
       bones: {},
+      boneRest: {},
       defaultFaceMap: null,
       skinnedMeshes: [],
       clonedMaterials: [],
       skeletons: [],
       headwearMesh: null, headwearKey: '',
-      beardGroup: null, beardMatCore: null, beardMatWisp: null, beardKey: '',
+      beardGroup: null, beardMatCore: null, beardKey: '',
       propMesh: null, propKey: '',
       personKey: null, blinkSeed: 0, distM: 1e9, touched: false,
     };
@@ -1101,10 +1086,35 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           } else if (mat.name === 'eye_cornea_mat') {
             slot.eyeMat = cloned;
             attachHeroEyeCornea(cloned);
+          } else if (mat.name === 'scalp_hair_mat') {
+            slot.scalpHairMat = cloned;
           }
         }
       }
     });
+    // Capture Blender bone rest quaternions BEFORE any animation mutates them so `setBoneDelta` preserves exact rest pose!
+    root.updateMatrixWorld(true);
+    for (const [bKey, bone] of Object.entries(slot.bones)) {
+      if (!bone) continue;
+      const parentWorld = bone.parent
+        ? bone.parent.getWorldQuaternion(new THREE.Quaternion())
+        : new THREE.Quaternion();
+      slot.boneRest[bKey] = {
+        local: bone.quaternion.clone(),
+        parentWorld,
+        parentWorldInv: parentWorld.clone().invert(),
+      };
+    }
+    // Counter-rotate sockets so headwear, skin-locked beards, Sefer, and staff sit upright regardless of parent bone tail orientation.
+    if (slot.socketHeadwear && slot.bones.head) {
+      slot.socketHeadwear.quaternion.copy(slot.bones.head.getWorldQuaternion(new THREE.Quaternion())).invert();
+    }
+    if (slot.socketBeard && slot.bones.head) {
+      slot.socketBeard.quaternion.copy(slot.bones.head.getWorldQuaternion(new THREE.Quaternion())).invert();
+    }
+    if (slot.socketHandR && slot.bones.forearmR) {
+      slot.socketHandR.quaternion.copy(slot.bones.forearmR.getWorldQuaternion(new THREE.Quaternion())).invert();
+    }
     root.visible = false;
     heroGroup.add(root);
     slots.push(slot);
@@ -1118,12 +1128,15 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     loadHeroAsset(archetype, tier).then(
       (root) => {
         loading.delete(key);
-        if (disposed || activeTier !== tier || slots.length >= maxPoolFor(quality)) {
+        if (disposed || activeTier !== tier) {
           root.traverse((n) => { if (n instanceof THREE.SkinnedMesh) n.skeleton.dispose(); });
           return;
         }
+        archetypeTemplates.set(key, root);
         ready.add(key);
-        initSlot(archetype, tier, root);
+        if (slots.length < maxPoolFor(quality)) {
+          initSlot(archetype, tier, cloneSkinned(root) as THREE.Group);
+        }
       },
       () => {
         loading.delete(key);
@@ -1138,18 +1151,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const existing = slots.find((s) => !s.touched && s.archetype === archetype && s.tier === tier);
     if (existing) return existing;
     if (slots.length >= maxPoolFor(quality)) return null;
-    if (!loading.has(`slot:${key}`)) {
-      loading.add(`slot:${key}`);
-      loadHeroAsset(archetype, tier).then((root) => {
-        loading.delete(`slot:${key}`);
-        if (disposed || activeTier !== tier || slots.length >= maxPoolFor(quality)) {
-          root.traverse((n) => { if (n instanceof THREE.SkinnedMesh) n.skeleton.dispose(); });
-          return;
-        }
-        initSlot(archetype, tier, root);
-      }, () => { loading.delete(`slot:${key}`); });
-    }
-    return null;
+    const tpl = archetypeTemplates.get(key);
+    if (!tpl) { ensureLoaded(archetype, tier); return null; }
+    return initSlot(archetype, tier, cloneSkinned(tpl) as THREE.Group);
   };
 
   const applySlotStyle = (slot: PoolSlot, p: NearHeroPersonInfo): void => {
@@ -1162,9 +1166,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       linearColor(p.skin, tmpColor).lerp(whiteColor, 0.65);
       slot.skinMat.color.copy(tmpColor);
     }
-    if (slot.eyeMat && faceMap && slot.eyeMat.map !== faceMap) {
-      slot.eyeMat.map = faceMap;
-      slot.eyeMat.needsUpdate = true;
+    // Note: NEVER overwrite slot.eyeMat.map — eye_cornea_mat keeps its dedicated photoreal iris + sclera map!
+    if (slot.scalpHairMat) {
+      linearColor(p.hairRgb, tmpColor).lerp(whiteColor, 0.65);
+      slot.scalpHairMat.color.copy(tmpColor);
     }
     if (slot.limbsMat) {
       slot.limbsMat.color.setHex(0xc99672);
@@ -1205,68 +1210,62 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     const hwKey = headwearKeyFor(p);
     if (slot.socketHeadwear && slot.headwearKey !== hwKey) {
       if (slot.headwearMesh) { slot.headwearMesh.removeFromParent(); slot.headwearMesh = null; }
-      const hw = getHeadwear(hwKey);
+      const hw = getHeadwear(hwKey, slot.archetype);
       if (hw) { slot.socketHeadwear.add(hw); slot.headwearMesh = hw; }
       slot.headwearKey = hwKey;
     }
 
-    // Layered alpha-tested hair-card beard socket with Kajiya-Kay anisotropic sheen
+    // Skin-locked sculpted beard GLB on socket_beard (FrontSide strictly, zero DoubleSide overhead!)
     const bKey = beardStyleFor(p);
     if (slot.socketBeard && slot.beardKey !== bKey) {
       if (slot.beardGroup) { slot.beardGroup.removeFromParent(); slot.beardGroup = null; }
-      const hc = bKey === 'none' ? null : ensureHairCards();
-      if (hc) {
-        let pack = hc.geoms.get(bKey);
-        if (!pack) {
-          const len = bKey === 'longFlowing' ? 0.075 : bKey === 'fullMedium' ? 0.042 : 0.018;
-          const full = bKey === 'longFlowing' ? 1.0 : bKey === 'fullMedium' ? 0.85 : 0.62;
-          pack = {
-            core: buildBeardCardShell(len * 0.96, full * 1.05, 0.0085, 20, 8),
-            wisp: buildBeardCardShell(len * 1.08, full * 1.22, 0.0145, 24, 9),
-            simanim: bKey === 'teimaniCurled' ? buildSimanimGeo() : undefined,
-          };
-          hc.geoms.set(bKey, pack);
-        }
-        if (!slot.beardMatCore) {
-          slot.beardMatCore = new THREE.MeshStandardMaterial({
-            name: 'hero-beard-core', map: hc.albedo, alphaMap: hc.alphaDense, normalMap: hc.normal,
-            normalScale: new THREE.Vector2(0.85, 0.85), alphaTest: 0.25, side: THREE.DoubleSide,
-            vertexColors: true, roughness: 0.82, metalness: 0,
+      if (bKey !== 'none' && activeTier && bKey in SCULPTED_BEARD_ASSETS) {
+        const assetName = SCULPTED_BEARD_ASSETS[bKey as keyof typeof SCULPTED_BEARD_ASSETS];
+        const tpl = ensureSculptedBeard(assetName, activeTier);
+        if (tpl) {
+          const g = tpl.clone(true);
+          g.name = `beard-sculpt-${bKey}`;
+          const bScale = (slot.archetype === 'human_elder_sculpt' || slot.archetype === 'human_seated_sculpt') ? 0.97 : 1.0;
+          g.scale.setScalar(bScale);
+          g.traverse((node) => {
+            if (!(node instanceof THREE.Mesh)) return;
+            const srcMat = node.material;
+            if (!(srcMat instanceof THREE.MeshStandardMaterial)) return;
+            if (!slot.beardMatCore) {
+              const cloned = srcMat.clone();
+              cloned.side = THREE.FrontSide;
+              cloned.defines = { ...cloned.defines, TB_NO_POINT_LIGHTS: '' };
+              attachHeroHairAniso(cloned);
+              slot.beardMatCore = cloned;
+              slot.clonedMaterials.push(cloned);
+            }
+            node.material = slot.beardMatCore;
           });
-          slot.beardMatCore.defines = { ...slot.beardMatCore.defines, TB_NO_POINT_LIGHTS: '' };
-          attachHeroHairAniso(slot.beardMatCore);
-          slot.beardMatWisp = new THREE.MeshStandardMaterial({
-            name: 'hero-beard-wisp', map: hc.albedo, alphaMap: hc.alphaWisp, normalMap: hc.normal,
-            normalScale: new THREE.Vector2(0.7, 0.7), transparent: true, depthWrite: false, side: THREE.DoubleSide,
-            vertexColors: true, roughness: 0.80, metalness: 0,
-          });
-          slot.beardMatWisp.defines = { ...slot.beardMatWisp.defines, TB_NO_POINT_LIGHTS: '' };
-          attachHeroHairAniso(slot.beardMatWisp);
-          slot.clonedMaterials.push(slot.beardMatCore, slot.beardMatWisp);
+          slot.socketBeard.add(g);
+          slot.beardGroup = g;
+          slot.beardKey = bKey;
         }
-        const g = new THREE.Group();
-        g.name = `beard-${bKey}`;
-        g.add(new THREE.Mesh(pack.core, slot.beardMatCore!));
-        g.add(new THREE.Mesh(pack.wisp, slot.beardMatWisp!));
-        if (pack.simanim) g.add(new THREE.Mesh(pack.simanim, slot.beardMatCore!));
-        slot.socketBeard.add(g);
-        slot.beardGroup = g;
+      } else {
+        slot.beardKey = bKey;
       }
-      slot.beardKey = bKey;
     }
-    if (slot.beardMatCore && slot.beardMatWisp) {
+    if (slot.beardMatCore) {
       linearColor(p.hairRgb, slot.beardMatCore.color);
-      linearColor(p.hairRgb, slot.beardMatWisp.color);
     }
 
-    // Staff strictly for Ish Har HaBayis (Middos 1:2)
-    const pKey = p.personaId === 'ish_har_habayis' ? 'staff' : 'none';
+    // Staff strictly for Ish Har HaBayis (Middos 1:2); open Sefer for seated Sanhedrin/Torah learners
+    const isSeatedHero = p.kind === 'seated' || p.kind === 'sacredSeated';
+    const pKey = p.personaId === 'ish_har_habayis' ? 'staff' : (isSeatedHero ? 'sefer' : 'none');
     if (slot.socketHandR && slot.propKey !== pKey) {
       if (slot.propMesh) { slot.propMesh.removeFromParent(); slot.propMesh = null; }
       if (pKey === 'staff') {
         const s = getStaffProp();
         slot.socketHandR.add(s);
         slot.propMesh = s;
+      } else if (pKey === 'sefer') {
+        const sf = getSeferProp();
+        slot.socketHandR.add(sf);
+        slot.propMesh = sf;
       }
       slot.propKey = pKey;
     }
@@ -1283,60 +1282,145 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     slot.personKey = p.personKey;
   };
 
-  /** Natural 15-bone human walk kinematics + breathing + staggered morph-target eyelid blinking. */
+  /** Multi-harmonic 15-bone human locomotion + seated debate gestures + micro-saccades + double-blinks. */
   const syncSlotPose = (slot: PoolSlot, p: NearHeroPersonInfo, pose: NearHeroPose): void => {
-    const scaleY = (p.size * 3.65 * AMAH) / ARCHETYPE_HEIGHT_M[slot.archetype];
+    const isSeatedHero = slot.archetype === 'human_seated_sculpt';
+    const isGroundedHero = slot.archetype === 'human_grounded_sculpt';
+    const isLowPosture = isSeatedHero || isGroundedHero;
+    // Match exact 1-amah bench/ground scale (`0.48 m`) on both seated & cross-legged heroes across amah standards.
+    const scaleY = isLowPosture
+      ? p.size * (AMAH / 0.48)
+      : (p.size * 3.65 * AMAH) / ARCHETYPE_HEIGHT_M[slot.archetype];
     const scaleXZ = scaleY * p.widthScale;
-    const go = pose.go;
+    const seed = slot.blinkSeed;
+    const go = isLowPosture ? 0 : pose.go;
     const phase = pose.steps * TAU;
-    const stride = go > 0.02 ? Math.sin(phase) * pose.reach * go * 1.15 : 0;
     const sSin = go > 0.02 ? Math.sin(phase) : 0;
     const cCos = go > 0.02 ? Math.cos(phase) : 0;
-    const bob = go > 0.02 ? Math.abs(sSin) * 0.018 * go : 0;
-    const swayX = go > 0.02 ? cCos * 0.014 * go : 0;
-    const breathWave = Math.sin(elapsedTime * 1.45 + slot.blinkSeed * TAU);
+    const sSin2 = go > 0.02 ? Math.sin(phase * 2) : 0;
+    const cCos2 = go > 0.02 ? Math.cos(phase * 2) : 0;
+    const stride = go > 0.02 ? (sSin * 1.08 + 0.12 * sSin2) * pose.reach * go : 0;
+    // Double-bounce vertical pelvis arc (lowest at heel-strike double support, highest at mid-stance)
+    const bob = go > 0.02 ? (0.016 - 0.014 * cCos2) * go : 0;
+    const swayX = go > 0.02 ? cCos * 0.016 * go : Math.sin(elapsedTime * 0.42 + seed * TAU) * (isLowPosture ? 0.002 : 0.006);
+    const breathWave = Math.sin(elapsedTime * (1.35 + seed * 0.25) + seed * TAU);
 
+    const worldX = pose.x * AMAH;
+    const worldY = pose.y * AMAH;
+    const worldZ = pose.z * AMAH;
     slot.root.position.set(
-      pose.x * AMAH + Math.cos(pose.yaw) * swayX,
-      pose.y * AMAH + bob + pose.breath * 0.010 * breathWave,
-      pose.z * AMAH - Math.sin(pose.yaw) * swayX,
+      worldX + Math.cos(pose.yaw) * swayX,
+      worldY + bob + pose.breath * 0.010 * breathWave,
+      worldZ - Math.sin(pose.yaw) * swayX,
     );
     slot.root.rotation.set(0, pose.yaw, 0);
     slot.root.scale.set(scaleXZ, scaleY, scaleXZ);
 
+    // Subtle periodic micro-saccades + live viewer look-at (strictly non-deterministic when `liveCamWorld` is supplied)
+    let lookYaw = Math.sin(elapsedTime * 0.62 + seed * 11.3) * 0.055 * (1 - go * 0.7);
+    let lookPitch = Math.sin(elapsedTime * 0.47 + seed * 7.7) * 0.030 * (1 - go * 0.6);
+    if (liveCamWorld && go < 0.15) {
+      const dx = liveCamWorld.x - worldX;
+      const dz = liveCamWorld.z - worldZ;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.8 && d < 6.5) {
+        let rel = Math.atan2(dx, dz) - pose.yaw;
+        while (rel > Math.PI) rel -= TAU;
+        while (rel < -Math.PI) rel += TAU;
+        if (Math.abs(rel) < 1.15) {
+          const w = THREE.MathUtils.clamp((6.5 - d) / 4.0, 0, 1) * (1 - go * 5);
+          lookYaw += THREE.MathUtils.clamp(rel * 0.42, -0.32, 0.32) * w;
+          lookPitch -= 0.03 * w;
+        }
+      }
+    }
+
     const { pelvis, spine, chest, neck, head, armL, forearmL, armR, forearmR, legL, shinL, footL, legR, shinR, footR } = slot.bones;
-    const hipYaw = go > 0.02 ? sSin * 0.075 * go : 0;
-    if (pelvis) pelvis.rotation.set(0, hipYaw, go > 0.02 ? cCos * 0.024 * go : 0);
-    if (spine) spine.rotation.set((pose.lean + p.stoop) * 0.55, -hipYaw * 0.45, pose.side * 0.6);
-    if (chest) chest.rotation.set((pose.lean + p.stoop) * 0.45 + breathWave * 0.012, -hipYaw * 1.2, pose.side * 0.4);
-    if (neck) neck.rotation.set((pose.nod - p.stoop * 0.45) * 0.45, pose.twist * 0.45, pose.tilt * 0.4);
-    if (head) head.rotation.set((pose.nod - p.stoop * 0.45) * 0.55, pose.twist * 0.55, pose.tilt * 0.6);
+    const setBoneDelta = (bKey: string, bone: THREE.Object3D | undefined, rx: number, ry: number, rz: number): void => {
+      if (!bone) return;
+      const rest = slot.boneRest[bKey];
+      if (!rest) return;
+      if (rx === 0 && ry === 0 && rz === 0) {
+        bone.quaternion.copy(rest.local);
+        return;
+      }
+      tmpDeltaQ.setFromEuler(tmpEuler.set(rx, ry, rz));
+      bone.quaternion.copy(rest.parentWorldInv).multiply(tmpDeltaQ).multiply(rest.parentWorld).multiply(rest.local);
+    };
+    const hipYaw = go > 0.02 ? (sSin * 0.082 + 0.012 * sSin2) * go : 0;
+    const hipRoll = go > 0.02 ? cCos * 0.032 * go : 0;
+    const weightShift = go < 0.05 && !isLowPosture ? Math.sin(elapsedTime * 0.38 + seed * TAU) * 0.016 : 0;
+    // Dignified subtle shuckling / learning sway for seated scholars & cross-legged courtyard learners
+    const learnSway = isLowPosture ? Math.sin(elapsedTime * (1.1 + seed * 0.4) + seed * TAU) * 0.045 : 0;
+    const talkWave = Math.sin(elapsedTime * (2.1 + seed * 0.6) + seed * 13.7);
+    const talkWave2 = Math.sin(elapsedTime * (1.5 + seed * 0.5) + seed * 5.2);
 
-    // Asymmetric knee flexion & ankle pitch for authentic heel-strike / toe-off gait
-    if (legL) legL.rotation.set(stride, 0, 0);
-    if (legR) legR.rotation.set(-stride, 0, 0);
-    const kneeL = go > 0.02 ? Math.max(0.06, Math.max(0, -cCos) * 0.62 + Math.max(0, sSin) * 0.14) * go : 0;
-    const kneeR = go > 0.02 ? Math.max(0.06, Math.max(0, cCos) * 0.62 + Math.max(0, -sSin) * 0.14) * go : 0;
-    if (shinL) shinL.rotation.set(kneeL, 0, 0);
-    if (shinR) shinR.rotation.set(kneeR, 0, 0);
-    if (footL) footL.rotation.set(go > 0.02 ? (-stride * 0.35 - kneeL * 0.25) : 0, 0, 0);
-    if (footR) footR.rotation.set(go > 0.02 ? (stride * 0.35 - kneeR * 0.25) : 0, 0, 0);
+    setBoneDelta('pelvis', pelvis, 0, hipYaw, hipRoll + weightShift);
+    setBoneDelta('spine', spine, (pose.lean + p.stoop) * 0.55 + learnSway * 0.65, -hipYaw * 0.48, pose.side * 0.6 - weightShift * 0.6);
+    setBoneDelta('chest', chest, (pose.lean + p.stoop) * 0.45 + breathWave * 0.014 + learnSway * 0.45, -hipYaw * 1.28, pose.side * 0.4);
+    setBoneDelta('neck', neck, (pose.nod - p.stoop * 0.45) * 0.45 + lookPitch * 0.45, pose.twist * 0.45 + lookYaw * 0.45, pose.tilt * 0.4);
+    setBoneDelta('head', head, (pose.nod - p.stoop * 0.45) * 0.55 + lookPitch * 0.55 - learnSway * 0.35, pose.twist * 0.55 + lookYaw * 0.55, pose.tilt * 0.6);
 
-    // Counter-swinging arms with deeper elbow bend on forward swing
-    if (armL) armL.rotation.set(-stride * 0.72 + (pose.ly < 2.2 ? -0.35 : 0), 0, -0.07);
-    if (armR) armR.rotation.set(stride * 0.72 + (pose.ry < 2.2 ? -0.35 : 0), 0, 0.07);
-    if (forearmL) forearmL.rotation.set(-0.18 - Math.max(0, stride * 0.36), 0, 0);
-    if (forearmR) forearmR.rotation.set(-0.18 - Math.max(0, -stride * 0.36), 0, 0);
+    if (isSeatedHero) {
+      // Legs remain cleanly seated at rest; gently adduct arms inward around the open Sefer + subtle debate wave
+      setBoneDelta('legL', legL, 0, 0, 0);
+      setBoneDelta('legR', legR, 0, 0, 0);
+      setBoneDelta('shinL', shinL, 0, 0, 0);
+      setBoneDelta('shinR', shinR, 0, 0, 0);
+      setBoneDelta('footL', footL, 0, 0, 0);
+      setBoneDelta('footR', footR, 0, 0, 0);
+      const debate = 0.5 + 0.5 * Math.sin(elapsedTime * 0.45 + seed * 9.1);
+      setBoneDelta('armL', armL, -0.06 - 0.06 * debate * Math.max(0, talkWave), -0.28, 0.14);
+      setBoneDelta('armR', armR, -0.06 + 0.02 * talkWave2, 0.28, -0.14);
+      setBoneDelta('forearmL', forearmL, -0.04 - 0.08 * debate * Math.max(0, talkWave), 0.08 * debate * talkWave2, 0);
+      setBoneDelta('forearmR', forearmR, -0.02 + 0.02 * talkWave2, 0, 0);
+    } else if (isGroundedHero) {
+      // Cross-legged legs & hands stay serene and grounded at rest
+      setBoneDelta('legL', legL, 0, 0, 0);
+      setBoneDelta('legR', legR, 0, 0, 0);
+      setBoneDelta('shinL', shinL, 0, 0, 0);
+      setBoneDelta('shinR', shinR, 0, 0, 0);
+      setBoneDelta('footL', footL, 0, 0, 0);
+      setBoneDelta('footR', footR, 0, 0, 0);
+      setBoneDelta('armL', armL, 0.02 * breathWave, -0.12, 0.08);
+      setBoneDelta('armR', armR, 0.02 * breathWave, 0.12, -0.08);
+      setBoneDelta('forearmL', forearmL, 0, 0, 0);
+      setBoneDelta('forearmR', forearmR, 0, 0, 0);
+    } else {
+      // Multi-harmonic heel-strike / loading-response / toe-off leg & foot kinematics around exact MakeHuman rest pose
+      setBoneDelta('legL', legL, stride, 0, 0);
+      setBoneDelta('legR', legR, -stride, 0, 0);
+      const kneeLoadL = go > 0.02 ? Math.max(0, sSin) * 0.16 : 0;
+      const kneeLoadR = go > 0.02 ? Math.max(0, -sSin) * 0.16 : 0;
+      const kneeL = go > 0.02 ? Math.max(0.04, Math.max(0, -cCos) * 0.72 + kneeLoadL) * go : 0;
+      const kneeR = go > 0.02 ? Math.max(0.04, Math.max(0, cCos) * 0.72 + kneeLoadR) * go : 0;
+      setBoneDelta('shinL', shinL, kneeL, 0, 0);
+      setBoneDelta('shinR', shinR, kneeR, 0, 0);
+      setBoneDelta('footL', footL, go > 0.02 ? (-stride * 0.36 - kneeL * 0.28 + 0.08 * cCos) : 0, 0, 0);
+      setBoneDelta('footR', footR, go > 0.02 ? (stride * 0.36 - kneeR * 0.28 - 0.08 * cCos) : 0, 0, 0);
 
-    // Deterministic staggered 3D eyelid blink (`0 -> 1 -> 0` over ~0.15 s every 3.6–6.0 s)
+      // Phase-lagged arm counter-swing + gentle conversational idle gesturing (standing arms already lowered in rest pose!)
+      const idleGest = go < 0.05 && (pose.ly < 2.2 || pose.ry < 2.2) ? (0.06 + 0.08 * Math.max(0, talkWave)) : 0;
+      const sLag = go > 0.02 ? Math.sin(phase - 0.22) * pose.reach * go * 1.1 : 0;
+      setBoneDelta('armL', armL, -sLag * 0.72 + (pose.ly < 2.2 ? -0.24 - idleGest : 0), 0, 0);
+      setBoneDelta('armR', armR, sLag * 0.72 + (pose.ry < 2.2 ? -0.24 - idleGest * 0.6 : 0), 0, 0);
+      setBoneDelta('forearmL', forearmL, -0.08 - Math.max(0, sLag * 0.35) - idleGest * 0.5, 0, 0);
+      setBoneDelta('forearmR', forearmR, -0.08 - Math.max(0, -sLag * 0.35) - idleGest * 0.3, 0, 0);
+    }
+
+    // Deterministic staggered 3D eyelid blink with occasional natural double-blink
     if (slot.headMesh?.morphTargetInfluences) {
-      const period = 3.6 + slot.blinkSeed * 2.4;
-      const tMod = (elapsedTime + slot.blinkSeed * 7.0) % period;
+      const period = 3.4 + seed * 2.6;
+      const tMod = (elapsedTime + seed * 7.0) % period;
       let blink = 0;
-      if (tMod < 0.06) blink = tMod / 0.06;
-      else if (tMod < 0.09) blink = 1;
-      else if (tMod < 0.16) blink = 1 - (tMod - 0.09) / 0.07;
-      slot.headMesh.morphTargetInfluences[0] = blink;
+      if (tMod < 0.055) blink = tMod / 0.055;
+      else if (tMod < 0.085) blink = 1;
+      else if (tMod < 0.15) blink = 1 - (tMod - 0.085) / 0.065;
+      else if (seed > 0.72 && tMod > 0.22 && tMod < 0.35) {
+        const dt2 = tMod - 0.22;
+        blink = dt2 < 0.05 ? dt2 / 0.05 : 1 - (dt2 - 0.05) / 0.08;
+      }
+      slot.headMesh.morphTargetInfluences[0] = Math.max(0, Math.min(1, blink));
     }
   };
 
@@ -1352,15 +1436,23 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
           for (const m of s.clonedMaterials) m.dispose();
         }
         slots.length = 0;
+        archetypeTemplates.clear();
+        ready.clear();
+        sculptedHwTemplates.clear();
+        sculptedBeardTemplates.clear();
+        frameCandidates.length = 0;
+        allowedKeys.clear();
       } else {
         const cast = next === 'high' || next === 'ultra';
         for (const s of slots) for (const sm of s.skinnedMeshes) sm.castShadow = cast;
       }
     },
     setModern(isModern) { modern = isModern; },
-    beginFrame(elapsed, isModern) {
+    beginFrame(elapsed, isModern, camWorldPos) {
       elapsedTime = elapsed;
       modern = isModern;
+      liveCamWorld = camWorldPos ?? null;
+      frameCandidates.length = 0;
       for (const s of slots) s.touched = false;
     },
     updateCandidate(p, pose, viewDistM, visible) {
@@ -1368,6 +1460,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       const existing = slots.find((s) => s.personKey === p.personKey && s.tier === activeTier);
       const limit = existing ? RELEASE_DIST_M : PROMOTE_DIST_M;
       if (viewDistM > limit) return false;
+      frameCandidates.push({ key: p.personKey, dist: viewDistM });
+      if (allowedKeys.size > 0 && !allowedKeys.has(p.personKey)) return false;
       const arch = archetypeFor(p, modern);
       let slot = existing && existing.archetype === arch ? existing : undefined;
       if (!slot) {
@@ -1378,16 +1472,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       if (!slot) return false;
       slot.touched = true;
       slot.distM = viewDistM;
-      if (slot.personKey !== p.personKey) applySlotStyle(slot, p);
+      if (slot.personKey !== p.personKey || slot.beardKey === '' || slot.headwearKey === '') applySlotStyle(slot, p);
       else if (slot.skinMat && p.ageGroup !== 'child' && !p.isWoman) {
         const wanted = faceTextureFor(p, slot);
         if (wanted && slot.skinMat.map !== wanted) {
           slot.skinMat.map = wanted;
           slot.skinMat.needsUpdate = true;
-          if (slot.eyeMat) {
-            slot.eyeMat.map = wanted;
-            slot.eyeMat.needsUpdate = true;
-          }
         }
       }
       syncSlotPose(slot, p, pose);
@@ -1395,6 +1485,12 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       return true;
     },
     endFrame() {
+      frameCandidates.sort((a, b) => a.dist - b.dist);
+      allowedKeys.clear();
+      const cap = maxPoolFor(quality);
+      for (let i = 0; i < frameCandidates.length && i < cap; i++) {
+        allowedKeys.add(frameCandidates[i]!.key);
+      }
       for (const s of slots) {
         if (!s.touched) {
           s.root.visible = false;
@@ -1416,6 +1512,10 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       for (const m of headwearMats.values()) m.dispose();
       headwearMats.clear();
       sculptedHwTemplates.clear();
+      sculptedBeardTemplates.clear();
+      archetypeTemplates.clear();
+      frameCandidates.length = 0;
+      allowedKeys.clear();
       for (const g of propGeoms.values()) g.dispose();
       propGeoms.clear();
       for (const m of propMats.values()) m.dispose();
@@ -1433,20 +1533,9 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         hwTex.hairNormal.dispose();
         hwTex = null;
       }
-      if (hairCards) {
-        hairCards.albedo.dispose();
-        hairCards.alphaDense.dispose();
-        hairCards.alphaWisp.dispose();
-        hairCards.normal.dispose();
-        for (const p of hairCards.geoms.values()) {
-          p.core.dispose();
-          p.wisp.dispose();
-          p.simanim?.dispose();
-        }
-        hairCards = null;
-      }
       for (const name of ALL_ARCHETYPES) disposeHeroAsset(name);
       for (const name of ALL_HEADWEAR_ASSETS) disposeHeroAsset(name);
+      for (const name of ALL_BEARD_ASSETS) disposeHeroAsset(name);
     },
   };
 }

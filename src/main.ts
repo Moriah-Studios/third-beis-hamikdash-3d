@@ -1099,6 +1099,7 @@ const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
     },
     loadCharacterPhotos: () => Promise.resolve(),
     loadInteriorPhotos: () => Promise.resolve(),
+    upgradeExteriorPhotos: () => Promise.resolve(),
   };
 };
 
@@ -1205,15 +1206,18 @@ async function boot(): Promise<Temple> {
     return named >= 0 ? named : THREE.MathUtils.clamp(Math.trunc(Number(stage)) || 0, 0, stages.length - 1);
   };
   const askedEvent = startId || startLive ? null : FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null;
+  const fastBoot = !deterministic && !startId && !askedEvent && !startClassroom && !startShiur
+    && !params.has('inspect') && !params.has('keilim') && !params.has('kli')
+    && !params.has('story') && !point('at');
   // Without its library the app opens as if the address had named no festival.
   const eventTask = askedEvent && loadEvents().then(() => askedEvent, (error: unknown) => {
     console.error(error);
     return null;
   });
-  const sequenceTask = startId || startLive ? loadSequences().catch((error: unknown) => console.error(error)) : null;
+  const sequenceTask = (startId || (startLive && !fastBoot)) ? loadSequences().catch((error: unknown) => console.error(error)) : null;
   // Without the calendar or the festival of the day the app opens with the film.
   const momentTask = startLive ? loadSchedule().then(async (live) => {
-    if (live.kind === 'event') await loadEvents();
+    if (!fastBoot && live.kind === 'event') await loadEvents();
     return live;
   }).catch((error: unknown) => {
     console.error(error);
@@ -1248,6 +1252,7 @@ async function boot(): Promise<Temple> {
     autoQuality: !explicitQuality && !storedQuality,
     webgpu: webgpuRuntime,
     webgpuFallbackReason,
+    deferSculptedFlora: fastBoot,
   });
   engine.renderer.info.autoReset = false;
   // The terrain already uses the engine's library, so everything else shares it.
@@ -1259,7 +1264,7 @@ async function boot(): Promise<Temple> {
   });
 
   status(t(lang, 'loadingMaterials'), 34);
-  const kohanimModTask = showPeople ? import('./builders/kohanim') : null;
+  const kohanimModTask = showPeople && !fastBoot ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
   const deferInterior = !deterministic && !initialCutaway.on && !startClassroom && !startShiur && !point('at');
   let realSkinMaps: PhotorealisticSkinMaps | null = null;
@@ -1272,6 +1277,7 @@ async function boot(): Promise<Temple> {
         quality: toMaterialQuality(engine.quality),
         deferCharacters: !deterministic,
         deferInterior,
+        progressiveExterior: fastBoot,
       }).then((maps) => {
         realSkinMaps = maps;
         skinMaps = maps;
@@ -1285,8 +1291,10 @@ async function boot(): Promise<Temple> {
   const [startEvent, startMoment] = await Promise.all([eventTask, momentTask, sequenceTask]);
   const asking: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
   // Without the stages the app opens as if the address had named no sequence.
-  const startGuide: GuideId | null = asking && (isFestival(asking) || sequenceLib) ? asking : null;
-  const startStage = startGuide ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra) : 0;
+  const startGuide: GuideId | null = asking && (isFestival(asking) || sequenceLib || (fastBoot && startMoment !== null)) ? asking : null;
+  const startStage = startGuide && (isFestival(startGuide) ? library : sequenceLib)
+    ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra)
+    : 0;
   const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
@@ -5310,8 +5318,11 @@ async function boot(): Promise<Temple> {
   }
   following = startMoment !== null;
   liveHourOn = following;
-  if (startGuide) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
-  else syncLife(lifeAllowed());
+  if (startGuide) {
+    if (!fastBoot) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
+  } else if (!fastBoot) {
+    syncLife(lifeAllowed());
+  }
   if (startMoment) tickLiveHour();
   if (startHour !== null && !startLighting && !startMoment) film.setSolarHour(startHour);
   if (params.get('weather')?.toLowerCase() === 'rain') engine.setWeather('rain', false);
@@ -5352,7 +5363,7 @@ async function boot(): Promise<Temple> {
     if (startTab) hud.openTab(startTab);
   }
   await marbles;
-  const ornamentTask = architecture.setOrnamentQuality?.(engine.quality) ?? Promise.resolve();
+  const ornamentTask = fastBoot ? Promise.resolve() : (architecture.setOrnamentQuality?.(engine.quality) ?? Promise.resolve());
   if (deterministic) await Promise.allSettled([fonts, document.fonts.ready, ornamentTask, engine.waitForSculptedAssets()]);
   started = true;
   settle();
@@ -5360,7 +5371,16 @@ async function boot(): Promise<Temple> {
   if (deterministic || !deferInterior) {
     engine.bakeInteriorReflection();
   }
-  draw(deterministic);
+  if (fastBoot) {
+    engine.setBootFastFrame(true);
+    try {
+      draw(false);
+    } finally {
+      engine.setBootFastFrame(false);
+    }
+  } else {
+    draw(deterministic);
+  }
   syncLoaderLanguage = (next) => setLanguage(next);
   /** Once, for a first visit: quiet toast instead of an auto-popping 4-card modal. Full walkthrough stays in Settings. */
   const offerWalkthrough = (): void => {
@@ -5373,7 +5393,9 @@ async function boot(): Promise<Temple> {
       hud.toast(t(lang, 'welcomeExploreToast'), 4500);
     }
   };
+  let deferredLiveCancelled = false;
   const enterExperience = (choice: LoaderChoice): void => {
+    if (choice !== 'live') deferredLiveCancelled = true;
     document.body.classList.add('is-ready');
     if (choice === 'default') {
       openExplore();
@@ -5412,12 +5434,53 @@ async function boot(): Promise<Temple> {
   }
   if (!deterministic && initialQuality !== 'ultra_low') {
     requestAnimationFrame(() => {
-      syncCity(true);
-      void skinMaps.loadInteriorPhotos().then(() => {
-        if (document.body.classList.contains('is-failed')) return;
-        architecture.syncMaterials();
-        if (deferInterior) engine.bakeInteriorReflection();
+      if (document.body.classList.contains('is-failed')) return;
+      const stage2Tasks: Promise<unknown>[] = [];
+      if (fastBoot) {
+        stage2Tasks.push(
+          skinMaps.upgradeExteriorPhotos().then(() => {
+            if (document.body.classList.contains('is-failed')) return;
+            architecture.syncMaterials();
+            if (started) draw(false);
+          }),
+          engine.hydrateSculptedFlora(),
+          architecture.setOrnamentQuality?.(engine.quality) ?? Promise.resolve(),
+        );
+        if (showPeople) {
+          stage2Tasks.push(ensurePeople().then(() => {
+            if (started) draw(false);
+          }));
+        }
+        if (startGuide && !deferredLiveCancelled && !sequence && !film.playing && !storyTheater?.active && !keilimUi?.active) {
+          const wantLiveGuide = startMoment !== null;
+          stage2Tasks.push(
+            (isFestival(startGuide) ? loadEvents() : loadSequences()).then(() => {
+              if (!deferredLiveCancelled && !sequence && !film.playing && !storyTheater?.active && !keilimUi?.active) {
+                startSequence(startGuide, startMoment?.stageId ?? startStage, false, wantLiveGuide ? 'auto' : startLighting ?? 'auto');
+                if (!document.body.classList.contains('is-ready')) film.land();
+              } else if (!sequence) {
+                syncLife(lifeAllowed());
+              }
+            }).catch((error: unknown) => {
+              console.error(error);
+              syncLife(lifeAllowed());
+            }),
+          );
+        } else if (!sequence) {
+          syncLife(lifeAllowed());
+        }
         if (started) draw(false);
+      }
+      void Promise.allSettled(stage2Tasks);
+      requestAnimationFrame(() => {
+        if (document.body.classList.contains('is-failed')) return;
+        syncCity(true);
+        void skinMaps.loadInteriorPhotos().then(() => {
+          if (document.body.classList.contains('is-failed')) return;
+          architecture.syncMaterials();
+          if (deferInterior) engine.bakeInteriorReflection();
+          if (started) draw(false);
+        });
       });
     });
   }

@@ -42,14 +42,17 @@ export interface PhotorealisticSkinMaps {
   choshenBreastplate: THREE.Texture;
   choshenNormal?: THREE.Texture;
   choshenOrmh?: THREE.Texture;
+  faceAnatomicalNormal?: THREE.Texture;
   tashbetzLinen: THREE.Texture;
   tashbetzNormal?: THREE.Texture;
   avnetEmbroidery: THREE.Texture;
   normalFromAlbedo: (tex: THREE.Texture, strength?: number) => THREE.DataTexture;
-  /** Load deferred character textures (faces + choshen) in-place when `deferCharacters: true` was used. */
+  /** Load deferred character textures (faces + choshen + anatomical face normal) in-place when `deferCharacters: true` was used. */
   loadCharacterPhotos: () => Promise<void>;
   /** Load deferred interior Sanctuary textures (gold relief, Paroches, cedar, bronze, marbles, avnet) when `deferInterior: true` was used. */
   loadInteriorPhotos: () => Promise<void>;
+  /** Upgrade 512 px opening exterior photos to full quality after first paint when `progressiveExterior: true` was used. */
+  upgradeExteriorPhotos: () => Promise<void>;
 }
 
 export interface LoadPhotorealisticOptions {
@@ -58,6 +61,8 @@ export interface LoadPhotorealisticOptions {
   deferCharacters?: boolean;
   /** Defer interior Sanctuary textures & baked pairs so outdoor boot completes far faster. */
   deferInterior?: boolean;
+  /** Boot high/ultra immediately on 512 px exterior copies, then call `upgradeExteriorPhotos()` after frame 1. */
+  progressiveExterior?: boolean;
 }
 
 const FILES = {
@@ -121,7 +126,7 @@ const BAKED_PBR_MAPS: Partial<Record<PhotoName, { readonly normal: string; reado
 const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
   'tashbetz-linen', 'gold-cheruvim-relief-v4', 'paroches-lion-v4', 'paroches-eagle-v4',
-  'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+  'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail',
   'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
   'choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin',
   'face-elder-sage', 'face-sephardi-man', 'face-woman-modest',
@@ -998,16 +1003,18 @@ export async function loadPhotorealisticTextures(
   preferRgbaLinear = isWebGpuRenderer(renderer);
   const maxAnisotropy = getRendererMaxAnisotropy(renderer);
   const activeQuality = options?.quality ?? textureQuality();
-  const { orm: ormAnisotropy } = anisotropyFor(activeQuality, maxAnisotropy);
-  const derivedSize = derivedSizeFor(activeQuality);
   const deferCharacters = options?.deferCharacters ?? false;
   const deferInterior = options?.deferInterior ?? false;
+  const progressive = Boolean(options?.progressiveExterior) && (activeQuality === 'high' || activeQuality === 'ultra');
+  const stage1Quality: MaterialQuality = progressive ? 'low' : activeQuality;
+  const stage1DerivedSize = derivedSizeFor(stage1Quality);
+  const { orm: stage1OrmAniso } = anisotropyFor(stage1Quality, maxAnisotropy);
 
   const load = async (name: PhotoName, forcedQuality?: MaterialQuality): Promise<[PhotoName, THREE.Texture | null]> => {
     const url = `./textures/${FILES[name]}.webp`;
     try {
       const wrap = PICTURE_PHOTOS.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-      const quality = forcedQuality ?? (deferCharacters && CHARACTER_PHOTOS.has(name) ? textureQuality() : options?.quality ?? textureQuality());
+      const quality = forcedQuality ?? (deferCharacters && CHARACTER_PHOTOS.has(name) ? textureQuality() : stage1Quality);
       const { color } = anisotropyFor(quality, maxAnisotropy);
       const tex = prepare(await loadCappedPhoto(url, quality), FILES[name], color, wrap);
       return [name, tex];
@@ -1024,33 +1031,36 @@ export async function loadPhotorealisticTextures(
   const bootBakedNames = (Object.keys(BAKED_PBR_MAPS) as PhotoName[]).filter(
     (n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n)),
   );
-  const detailSize = activeQuality === 'low' ? 256 : 512;
+  const detailSize = stage1Quality === 'low' ? 256 : 512;
   const loadDetail = async (key: keyof typeof DETAIL_FILES): Promise<[keyof typeof DETAIL_FILES, THREE.Texture | null]> => {
     const url = `./textures/${DETAIL_FILES[key]}.webp`;
     try {
-      const { color } = anisotropyFor(activeQuality, maxAnisotropy);
-      const tex = prepare(await loadCappedPhoto(url, activeQuality), DETAIL_FILES[key], color, THREE.RepeatWrapping);
+      const { color } = anisotropyFor(stage1Quality, maxAnisotropy);
+      const tex = prepare(await loadCappedPhoto(url, stage1Quality), DETAIL_FILES[key], color, THREE.RepeatWrapping);
       return [key, tex];
     } catch {
       return [key, null];
     }
   };
   const token = ++activePhotoToken;
-  const { color: colorAniso } = anisotropyFor(activeQuality, maxAnisotropy);
+  const { color: stage1ColorAniso } = anisotropyFor(stage1Quality, maxAnisotropy);
   const loadBakedDetails = async () => {
     const [stoneMicro, beatenGold, skinMicro, clothMicro] = await Promise.all([
-      loadLinearCompanion('stone-micro-detail-normal', activeQuality, colorAniso, THREE.RepeatWrapping),
-      loadLinearCompanion('beaten-gold-detail-normal', activeQuality, colorAniso, THREE.RepeatWrapping),
-      loadLinearCompanion('skin-micro-detail-normal', activeQuality, colorAniso, THREE.RepeatWrapping),
-      loadLinearCompanion('woven-cloth-detail-normal', activeQuality, colorAniso, THREE.RepeatWrapping),
+      loadLinearCompanion('stone-micro-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
+      loadLinearCompanion('beaten-gold-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
+      loadLinearCompanion('skin-micro-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
+      loadLinearCompanion('woven-cloth-detail-normal', activeQuality, stage1ColorAniso, THREE.RepeatWrapping),
     ]);
     return { stoneMicro, beatenGold, skinMicro, clothMicro };
   };
-  const [photosList, bakedNormals, colorDetailList, bakedList] = await Promise.all([
+  const [photosList, bakedNormals, colorDetailList, bakedList, initFaceAnatNormal] = await Promise.all([
     Promise.all(bootNames.map((n) => load(n))),
     loadBakedDetails(),
     Promise.all((['judeanRock', 'fireTurbulence'] as const).map(loadDetail)),
-    Promise.all(bootBakedNames.map((n) => loadBakedPair(n, activeQuality, colorAniso, ormAnisotropy))),
+    Promise.all(bootBakedNames.map((n) => loadBakedPair(n, stage1Quality, stage1ColorAniso, stage1OrmAniso))),
+    deferCharacters
+      ? Promise.resolve(null)
+      : loadLinearCompanion('human-face-anatomical-normal', activeQuality, anisotropyFor(activeQuality, maxAnisotropy).color, THREE.ClampToEdgeWrapping),
   ]);
   const fallbackKeys: (keyof typeof DETAIL_FILES)[] = [];
   if (!bakedNormals.stoneMicro) fallbackKeys.push('stoneMicro');
@@ -1064,9 +1074,9 @@ export async function loadPhotorealisticTextures(
 
   if (token === activePhotoToken) {
     applyDetailMaps(details, detailSize, bakedNormals);
-    applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, false, bakedPairs);
+    applyBaseUpgrades(materials, photos, stage1DerivedSize, stage1OrmAniso, false, bakedPairs);
     materials.syncLinked();
-    loadedPhotoSignature = photoSignatureFor(activeQuality);
+    loadedPhotoSignature = photoSignatureFor(progressive ? stage1Quality : activeQuality);
     interiorPhotosLoaded = !deferInterior;
   } else {
     for (const tex of Object.values(photos)) tex?.dispose();
@@ -1076,6 +1086,7 @@ export async function loadPhotorealisticTextures(
       pair?.ormh.dispose();
     }
     for (const tex of Object.values(bakedNormals)) tex?.dispose();
+    initFaceAnatNormal?.dispose();
   }
   releaseScratchCanvas();
 
@@ -1096,6 +1107,9 @@ export async function loadPhotorealisticTextures(
   const choshenOrmh = deferCharacters
     ? plainLinearTexture(255, 180, 64)
     : (bakedPairs.choshen?.ormh ?? undefined);
+  const faceAnatomicalNormal = deferCharacters
+    ? plainLinearTexture(128, 128, 255)
+    : (initFaceAnatNormal ?? undefined);
   const tashbetzNormal = bakedPairs.tashbetz?.normal ?? undefined;
 
   const characterTargets: { name: PhotoName; texture: THREE.Texture }[] = [
@@ -1136,10 +1150,74 @@ export async function loadPhotorealisticTextures(
           pair?.ormh.dispose();
         }
       })(),
+      (async () => {
+        const q = textureQuality();
+        const { color } = anisotropyFor(q, maxAnisotropy);
+        const loaded = await loadLinearCompanion('human-face-anatomical-normal', q, color, THREE.ClampToEdgeWrapping);
+        if (loaded && faceAnatomicalNormal) {
+          upgradeTextureInPlace(faceAnatomicalNormal, loaded);
+        } else {
+          loaded?.dispose();
+        }
+      })(),
     ]).then(() => {
       characterPhotosLoaded = true;
     });
     return characterTask;
+  };
+
+  let exteriorUpgradeTask: Promise<void> | null = null;
+  let exteriorUpgraded = !progressive;
+  const upgradeExteriorPhotos = (): Promise<void> => {
+    if (!progressive || exteriorUpgraded) return Promise.resolve();
+    if (exteriorUpgradeTask) return exteriorUpgradeTask;
+    const myToken = token;
+    exteriorUpgradeTask = (async () => {
+      const q = textureQuality();
+      if (q === 'low') {
+        exteriorUpgraded = true;
+        return;
+      }
+      const { color, orm } = anisotropyFor(q, maxAnisotropy);
+      const [fullPhotosList, fullBakedList] = await Promise.all([
+        Promise.all(bootNames.map((n) => load(n, q))),
+        Promise.all(bootBakedNames.map((n) => loadBakedPair(n, q, color, orm))),
+      ]);
+      const fullPhotos = Object.fromEntries(fullPhotosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
+      const fullBaked = Object.fromEntries(fullBakedList) as Partial<Record<PhotoName, BakedPair | null>>;
+      if (myToken !== activePhotoToken) {
+        for (const tex of Object.values(fullPhotos)) tex?.dispose();
+        for (const pair of Object.values(fullBaked)) {
+          pair?.normal.dispose();
+          pair?.ormh.dispose();
+        }
+        return;
+      }
+      const oldTextures = collectBaseTextures(materials);
+      applyBaseUpgrades(materials, fullPhotos, derivedSizeFor(q), orm, true, fullBaked);
+      if (fullPhotos.tashbetz && lastTashbetzRef) {
+        upgradeTextureInPlace(lastTashbetzRef, fullPhotos.tashbetz, derivedSizeFor(q));
+      }
+      materials.syncLinked();
+      const keepTextures = collectBaseTextures(materials);
+      if (lastTashbetzRef) keepTextures.add(lastTashbetzRef);
+      for (const oldTex of oldTextures) {
+        if (keepTextures.has(oldTex)) continue;
+        const entry = derived.get(oldTex);
+        if (entry) {
+          if (entry.surface && !keepTextures.has(entry.surface)) entry.surface.dispose();
+          for (const nTex of entry.normals.values()) {
+            if (!keepTextures.has(nTex)) nTex.dispose();
+          }
+          derived.delete(oldTex);
+        }
+        oldTex.dispose();
+      }
+      loadedPhotoSignature = photoSignatureFor(q);
+      exteriorUpgraded = true;
+      releaseScratchCanvas();
+    })();
+    return exteriorUpgradeTask;
   };
 
   let interiorTask: Promise<void> | null = null;
@@ -1188,12 +1266,14 @@ export async function loadPhotorealisticTextures(
     choshenBreastplate,
     choshenNormal,
     choshenOrmh,
+    faceAnatomicalNormal,
     tashbetzLinen,
     tashbetzNormal,
     avnetEmbroidery,
     normalFromAlbedo: (tex, strength = 2) => normalFromAlbedo(tex, tex === lastTashbetzRef ? strength * LINEN_RELIEF : strength),
     loadCharacterPhotos,
     loadInteriorPhotos,
+    upgradeExteriorPhotos,
   };
 }
 

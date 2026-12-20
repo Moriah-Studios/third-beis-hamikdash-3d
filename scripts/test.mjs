@@ -3094,7 +3094,7 @@ async function checkPass111(vite) {
     assert.ok(authorSrc.includes(tok), `author-sculpted-humans.mjs missing ${tok}`);
   }
   for (const tier of ['lite', 'hd']) {
-    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt', 'human_man_suit_sculpt', 'human_man_kapote_sculpt']) {
+    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt', 'human_man_suit_sculpt', 'human_man_kapote_sculpt', 'human_seated_sculpt', 'human_grounded_sculpt']) {
       const p = path.join(ROOT, `public/models/${tier}/${name}.glb`);
       assert.ok(fs.existsSync(p) && fs.statSync(p).size > 5120, `Missing or tiny compiled hero GLB: ${p}`);
       if (tier === 'hd') {
@@ -3102,7 +3102,7 @@ async function checkPass111(vite) {
         const gltf = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
         for (const sName of ['socket_headwear', 'socket_beard']) {
           const sn = gltf.nodes.find((n) => n.name === sName);
-          assert.ok(sn && !sn.rotation && !sn.scale && Array.isArray(sn.translation) && sn.translation[1] > 0.04,
+          assert.ok(sn && !sn.rotation && !sn.scale && (!sn.translation || (Array.isArray(sn.translation) && Math.abs(sn.translation[1]) < 0.02)),
             `${name} (${tier}): invalid ${sName} transform ${JSON.stringify(sn)}`);
         }
       }
@@ -3113,7 +3113,20 @@ async function checkPass111(vite) {
     bakuHumansSrc.includes("scene.cycles.device = 'CPU'") && bakuHumansSrc.includes('session.shutdown'),
     'scripts/baku/author-aaa-humans.mjs must enforce CPU Cycles and call session.shutdown',
   );
-  for (const hat of ['headwear_borsalino_sculpt', 'headwear_shtreimel_sculpt', 'headwear_turban_sculpt', 'headwear_tichel_sculpt']) {
+  for (const beard of ['beard_neat_sculpt', 'beard_full_sculpt', 'beard_long_sculpt']) {
+    const master = path.join(ROOT, 'assets-src/models', `${beard}.glb`);
+    const lite = path.join(ROOT, 'public/models/lite', `${beard}.glb`);
+    const hd = path.join(ROOT, 'public/models/hd', `${beard}.glb`);
+    for (const file of [master, lite, hd]) {
+      assert.ok(fs.existsSync(file), `Missing sculpted beard GLB: ${path.relative(ROOT, file)}`);
+      assert.equal(fs.readFileSync(file).readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
+    }
+    assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${beard}: lite GLB must not exceed hd GLB size`);
+  }
+  for (const hat of [
+    'headwear_borsalino_sculpt', 'headwear_shtreimel_sculpt', 'headwear_turban_sculpt', 'headwear_tichel_sculpt',
+    'headwear_sheitel_sculpt', 'headwear_bukharian_sculpt', 'headwear_serugah_sculpt', 'headwear_beret_sculpt',
+  ]) {
     const master = path.join(ROOT, 'assets-src/models', `${hat}.glb`);
     const lite = path.join(ROOT, 'public/models/lite', `${hat}.glb`);
     const hd = path.join(ROOT, 'public/models/hd', `${hat}.glb`);
@@ -3123,10 +3136,29 @@ async function checkPass111(vite) {
     }
     assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${hat}: lite GLB must not exceed hd GLB size`);
   }
-  const photoTexSrc = read('src/materials/photoTextures.ts');
   const offlineTexSrc = read('src/engine/offlineCache.ts');
   const optTexSrc = read('scripts/optimize-textures.mjs');
+  const photoTexSrc = read('src/materials/photoTextures.ts');
   const viteCfgSrc = read('vite.config.ts');
+  const mobile512Block = photoTexSrc.match(/MOBILE_512_KEYS[\s\S]*?\]\)/)?.[0] ?? '';
+  const mobileTexBlock = viteCfgSrc.match(/MOBILE_TEXTURES\s*=\s*new Set\([\s\S]*?\)/)?.[0] ?? '';
+  for (const w2Tex of [
+    'human-face-anatomical-normal', 'human-face-anatomical-ao',
+    'beard-hair-cards-albedo', 'beard-hair-cards-alpha', 'beard-hair-cards-normal',
+    'aaa-sable-fur-albedo', 'aaa-sable-fur-normal',
+    'aaa-suit-wool-albedo', 'aaa-suit-wool-normal',
+    'aaa-silk-kapote-albedo', 'aaa-silk-kapote-normal',
+    'aaa-judean-wool-albedo', 'aaa-judean-wool-normal',
+    'aaa-bukharian-fabric-albedo', 'aaa-bukharian-fabric-normal',
+    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-woman',
+  ]) {
+    const fp = path.join(ROOT, 'public/textures', `${w2Tex}.webp`);
+    assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1000, `Missing Wave 2 human texture: ${w2Tex}.webp`);
+    assert.ok(offlineTexSrc.includes(`'textures/${w2Tex}.webp'`), `offlineCache.ts missing textures/${w2Tex}.webp`);
+    assert.ok(optTexSrc.includes(`'${w2Tex}'`), `optimize-textures.mjs missing ${w2Tex}`);
+    assert.ok(!mobile512Block.includes(`'${w2Tex}'`), `MOBILE_512_KEYS must omit native 512px lazy texture ${w2Tex}`);
+    assert.ok(!mobileTexBlock.includes(`'${w2Tex}'`), `MOBILE_TEXTURES must omit native 512px lazy texture ${w2Tex}`);
+  }
   for (const key of [
     'tashbetz-linen-normal', 'tashbetz-linen-ormh',
     'avnet-embroidery-normal', 'avnet-embroidery-ormh',
@@ -3143,14 +3175,17 @@ async function checkPass111(vite) {
     assert.ok(viteCfgSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
   }
   const texLibSrc = read('src/materials/textures.ts');
+  const sceneBootSrc = read('src/engine/scene.ts');
   const mainBootSrc = read('src/main.ts');
   assert.ok(
     photoTexSrc.includes('deferInterior') && photoTexSrc.includes('loadInteriorPhotos')
+      && photoTexSrc.includes('progressiveExterior') && photoTexSrc.includes('upgradeExteriorPhotos')
+      && sceneBootSrc.includes('deferSculptedFlora') && sceneBootSrc.includes('setBootFastFrame')
       && texLibSrc.includes('skipPhotoBacked') && mainBootSrc.includes('skinMaps.loadInteriorPhotos()'),
-    'Fast-boot streaming optimizations (deferInterior, loadInteriorPhotos, skipPhotoBacked) missing',
+    'Fast-boot streaming optimizations (deferInterior, loadInteriorPhotos, progressiveExterior, upgradeExteriorPhotos, deferSculptedFlora, setBootFastFrame, skipPhotoBacked) missing',
   );
   const swVersionNum = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
-  assert.ok(swVersionNum >= 42, `public/sw.js must be >= mikdash-v42 (got ${swVersionNum})`);
+  assert.ok(swVersionNum >= 47, `public/sw.js must be >= mikdash-v47 (got ${swVersionNum})`);
   assert.ok(kohanimSrc.includes('under === 4') && kohanimSrc.includes('tbGraze') && kohanimSrc.includes('kohanim-hair-aniso'), 'kohanim.ts missing cuff lining, tbGraze clamp, or kohanim-hair-aniso');
   for (const key of ["case 'hero-skin-sss':", "case 'hero-cloth-sheen':", "case 'hero-eye-cornea':", "case 'hero-hair-aniso':", "case 'kohanim-hair-aniso':"]) {
     assert.ok(tslSrc.includes(key), `tslShaders.ts missing ${key}`);
@@ -12178,9 +12213,14 @@ async function checkPass91GtaPhase6(vite) {
   }
   const viteSrc = read('vite.config.ts');
   const photoSrc = read('src/materials/photoTextures.ts');
-  for (const key of ['kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail']) {
+  for (const key of ['kotel-stones', 'stone-micro-detail', 'beaten-gold-detail']) {
     assert.ok(viteSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
     assert.ok(photoSrc.includes(`'${key}'`), `photoTextures.ts MOBILE_512_KEYS missing ${key}`);
+  }
+  const mobile512Block = photoSrc.slice(photoSrc.indexOf('MOBILE_512_KEYS'), photoSrc.indexOf('MOBILE_1024_KEYS'));
+  for (const native512 of ['judean-rock-detail', 'fire-turbulence-detail']) {
+    assert.ok(!viteSrc.includes(`'${native512}'`), `vite.config.ts MOBILE_TEXTURES must omit native 512px ${native512}`);
+    assert.ok(!mobile512Block.includes(`'${native512}'`), `photoTextures.ts MOBILE_512_KEYS must omit native 512px ${native512}`);
   }
   assert.ok(photoSrc.includes('DERIVED_SIZE_HIGH = 1024'), 'photoTextures.ts missing 1024 px derived maps for High/Ultra');
   assert.ok(photoSrc.includes('disposeSharedDetailMaps'), 'photoTextures.ts missing disposeSharedDetailMaps');

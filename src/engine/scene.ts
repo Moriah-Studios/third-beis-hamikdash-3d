@@ -3512,6 +3512,8 @@ export interface TempleEngineOptions {
   webgpu?: WebGpuRuntimeHandle | null;
   /** Optional diagnostic reason recorded when `?renderer=webgpu` fell back to WebGL2. */
   webgpuFallbackReason?: string | null;
+  /** Defer initial sculpted flora GLB swap until `hydrateSculptedFlora()` is called after frame 1. */
+  deferSculptedFlora?: boolean;
 }
 
 function createRainStreaks() {
@@ -3687,6 +3689,8 @@ export class TempleEngine {
   private readonly shDevir: THREE.SphericalHarmonics3;
   private readonly floraSwapper: SculptedAssetSwapper | null;
   private floraTask: Promise<void> = Promise.resolve();
+  private floraDeferred = false;
+  private bootFastFrame = false;
   private nearShadowTarget: THREE.WebGLRenderTarget | null = null;
   private nearShadowCam: THREE.OrthographicCamera | null = null;
   private nearDepthMaterial: THREE.MeshDepthMaterial | null = null;
@@ -3948,6 +3952,7 @@ export class TempleEngine {
       this.visibility.add(this.terrain.group);
     }
     this.floraSwapper = this.terrain ? createSculptedAssetSwapper(this.terrain.group) : null;
+    this.floraDeferred = Boolean(options.deferSculptedFlora);
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
     if (this.webgpu) {
@@ -4078,7 +4083,7 @@ export class TempleEngine {
     }
     this.visibility.detailScale = q.detailScale;
     this.terrain?.setCoarse(q.coarseTerrain);
-    if (this.floraSwapper) this.floraTask = this.floraSwapper.setQuality(preset);
+    if (this.floraSwapper && !this.floraDeferred) this.floraTask = this.floraSwapper.setQuality(preset);
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
     this.bloom.enabled = q.bloom;
@@ -4095,6 +4100,19 @@ export class TempleEngine {
   /** Await any in-flight lazy sculpted flora swap (used by deterministic captures). */
   waitForSculptedAssets(): Promise<void> {
     return this.floraTask;
+  }
+
+  /** Trigger deferred sculpted flora GLB swap after the opening frame renders. */
+  hydrateSculptedFlora(): Promise<void> {
+    if (!this.floraDeferred) return this.floraTask;
+    this.floraDeferred = false;
+    if (this.floraSwapper) this.floraTask = this.floraSwapper.setQuality(this.qualityPreset);
+    return this.floraTask;
+  }
+
+  /** Skip expensive contact-shade (GTAO) and godray passes for the single fast opening paint frame. */
+  setBootFastFrame(on: boolean): void {
+    this.bootFastFrame = on;
   }
 
   /** Bring the WebGPU effects in step with the quality, the light and the headset. Nothing happens on WebGL2. */
@@ -5065,6 +5083,17 @@ export class TempleEngine {
     } else if (stereo || isFastPreset(this.qualityPreset)) {
       // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
       this.renderer.render(this.scene, cam);
+    } else if (this.bootFastFrame) {
+      // Frame 1 fast paint: keep lighting, sky, shadows, bloom & filmic output; skip GTAO/godrays until frame 2.
+      const prevContact = this.contactShade!.enabled;
+      this.contactShade!.enabled = false;
+      this.godrays?.prepare(false);
+      this.particlePass!.outdoors = this.visibility.exteriorVisible;
+      try {
+        this.composer!.render(0);
+      } finally {
+        this.contactShade!.enabled = prevContact;
+      }
     } else {
       // The shafts need the depth of the contact shade, and a sky to come from: a closed Heichal or Devir shows none.
       const outdoors = this.visibility.exteriorVisible;

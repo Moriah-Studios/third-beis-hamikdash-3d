@@ -38,6 +38,14 @@ const groups = [
     'tashbetz-linen', 'tashbetz-linen-normal', 'tashbetz-linen-ormh',
     'avnet-embroidery', 'avnet-embroidery-normal', 'avnet-embroidery-ormh',
     'beaten-gold-detail-normal', 'stone-micro-detail-normal', 'skin-micro-detail-normal', 'woven-cloth-detail-normal',
+    'human-face-anatomical-normal', 'human-face-anatomical-ao',
+    'beard-hair-cards-albedo', 'beard-hair-cards-alpha', 'beard-hair-cards-normal',
+    'aaa-sable-fur-albedo', 'aaa-sable-fur-normal',
+    'aaa-suit-wool-albedo', 'aaa-suit-wool-normal',
+    'aaa-silk-kapote-albedo', 'aaa-silk-kapote-normal',
+    'aaa-judean-wool-albedo', 'aaa-judean-wool-normal',
+    'aaa-bukharian-fabric-albedo', 'aaa-bukharian-fabric-normal',
+    'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-woman',
   ] },
 ];
 
