@@ -97,7 +97,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         public event Action<float> OnExplodeChanged;
         public event Action<string, GameObject> OnKliChanged;
         public event Action OnToggleHudRequested;
-        /// <summary>The time of day was changed. The value is the requested Jerusalem solar hour in [0, 24).</summary>
+        /// <summary>The time of day was changed. The value is the requested local solar hour in [0, 24).</summary>
         public event Action<float> OnSolarHourChanged;
 
         /// <summary>Source IDs under a tap, best match first (at most three).</summary>
@@ -133,7 +133,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         /// <summary>For a UI of your own that the event system does not know. True keeps the camera still.</summary>
         public bool PointerOverUi { get; set; }
 
-        /// <summary>Requested Jerusalem solar hour in [0, 24). Morning Tamid (06:30) at start.</summary>
+        /// <summary>Requested local solar hour in [0, 24). Morning Tamid (06:30) at start.</summary>
         public float SolarHour { get; private set; } = TempleAtmosphere.DefaultSolarHour;
         public bool SuspendDesktopCamera { get; set; }
 
@@ -247,7 +247,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         private const float SolarEaseSpeed = 7f;
 
         /// <summary>
-        /// Sets the time of day, in hours on the Jerusalem solar clock (0 = midnight). Values wrap into [0, 24).
+        /// Sets the time of day, in hours on the local solar clock (0 = midnight). Values wrap into [0, 24).
         /// The sun or moon, sky, ambient light and haze glide to the new hour.
         /// </summary>
         public void SetSolarHour(float hour)
@@ -261,6 +261,12 @@ namespace ThirdBeisHaMikdash.EnginePack
         public void SetLightingPreset(TempleAtmosphere.SolarWindow window)
         {
             SetSolarHour(TempleAtmosphere.PresetHour(window));
+        }
+
+        /// <summary>Synchronizes the solar clock to the device's local wall-clock time (<see cref="DateTime.Now"/>).</summary>
+        public void SetSolarHourToLocalTime()
+        {
+            SetSolarHour(TempleAtmosphere.CurrentLocalSolarHour());
         }
 
         private void UpdateSolarHour()
@@ -1827,11 +1833,18 @@ namespace ThirdBeisHaMikdash.EnginePack
         public const float GroundSkirtY = -18f;
         public const float GroundSkirtRadius = 3400f;
         public static readonly Color Obsidian = new Color32(11, 10, 13, 255);
-        public static readonly Color AmbientSky = HexColor(0x9B, 0xB8, 0xD8);
-        public static readonly Color AmbientEquator = HexColor(0xD8, 0xC8, 0xAE);
-        public static readonly Color AmbientGround = HexColor(0x8F, 0x7D, 0x65);
-        public static readonly Color SkyTint = HexColor(0x6E, 0x98, 0xC8);
-        public static readonly Color SkyGroundTint = HexColor(0xB5, 0x9E, 0x7C);
+        public const float SunSize = 0.032f;
+        public const float SunSizeConvergence = 6.5f;
+        public const float MiddayFogDensity = 0.00024f;
+        public const float BloomThreshold = 1.15f;
+        public const float BloomIntensity = 0.25f;
+        public const float BloomScatter = 0.65f;
+        public const float ColorContrast = 6f;
+        public static readonly Color AmbientSky = HexColor(0x94, 0xB6, 0xDC);
+        public static readonly Color AmbientEquator = HexColor(0xDC, 0xCA, 0xAD);
+        public static readonly Color AmbientGround = HexColor(0x9C, 0x88, 0x6C);
+        public static readonly Color SkyTint = HexColor(0x62, 0x92, 0xCC);
+        public static readonly Color SkyGroundTint = HexColor(0xC4, 0xAD, 0x87);
         public static readonly Color LimestoneGround = HexColor(0xB8, 0xA5, 0x85);
 
         public const string SkyShaderName = "Skybox/Procedural";
@@ -1844,6 +1857,7 @@ namespace ThirdBeisHaMikdash.EnginePack
         public const string VolumeProfileTypeName = "UnityEngine.Rendering.VolumeProfile, " + CoreAssembly;
         public const string CameraDataTypeName = "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, " + UniversalAssembly;
         private const string TonemappingTypeName = "UnityEngine.Rendering.Universal.Tonemapping, " + UniversalAssembly;
+        private const string BloomTypeName = "UnityEngine.Rendering.Universal.Bloom, " + UniversalAssembly;
         private const string ColorAdjustmentsTypeName = "UnityEngine.Rendering.Universal.ColorAdjustments, " + UniversalAssembly;
 
         private static bool _warned;
@@ -1859,16 +1873,16 @@ namespace ThirdBeisHaMikdash.EnginePack
             RenderSettings.ambientEquatorColor = AmbientEquator;
             RenderSettings.ambientGroundColor = AmbientGround;
 
-            // A faint warm haze that melts the ground skirt into the sky at the horizon.
+            // Crisp high-altitude aerial-perspective haze that melts the ground skirt into the horizon.
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = AmbientEquator;
-            RenderSettings.fogDensity = 0.00032f;
+            RenderSettings.fogDensity = MiddayFogDensity;
 
             if (skyMaterial != null) RenderSettings.skybox = skyMaterial;
         }
 
-        /// <summary>Warm Mediterranean procedural sky. Returns null when the shader is not in this build.</summary>
+        /// <summary>High-altitude (~750 m ASL) Jerusalem procedural sky. Returns null when the shader is not in this build.</summary>
         public static Material CreateSkyMaterial()
         {
             Shader sky = Shader.Find(SkyShaderName);
@@ -1883,12 +1897,13 @@ namespace ThirdBeisHaMikdash.EnginePack
             if (material == null) return;
             if (material.HasProperty("_SkyTint")) material.SetColor("_SkyTint", SkyTint);
             if (material.HasProperty("_GroundColor")) material.SetColor("_GroundColor", SkyGroundTint);
-            if (material.HasProperty("_AtmosphereThickness")) material.SetFloat("_AtmosphereThickness", 0.85f);
-            if (material.HasProperty("_Exposure")) material.SetFloat("_Exposure", 0.9f);
-            if (material.HasProperty("_SunSize")) material.SetFloat("_SunSize", 0.045f);
+            if (material.HasProperty("_AtmosphereThickness")) material.SetFloat("_AtmosphereThickness", 0.78f);
+            if (material.HasProperty("_Exposure")) material.SetFloat("_Exposure", 0.96f);
+            if (material.HasProperty("_SunSize")) material.SetFloat("_SunSize", SunSize);
+            if (material.HasProperty("_SunSizeConvergence")) material.SetFloat("_SunSizeConvergence", SunSizeConvergence);
         }
 
-        // ---------------------------------------------------------------- 24-hour Jerusalem solar clock
+        // ---------------------------------------------------------------- 24-hour local solar clock
 
         /// <summary>The five halachic windows of the Temple day, in the order of the day.</summary>
         public enum SolarWindow { MorningTamid, MiddayOfferings, AfternoonTamid, EveningLamps, NightWatch }
@@ -1923,20 +1938,28 @@ namespace ThirdBeisHaMikdash.EnginePack
 
         private static Color Hex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
 
-        // Sorted by hour. The last key (24) repeats the first, so the clock wraps without a seam.
+        // Sorted by hour (~750 m ASL Jerusalem clarity, warm limestone bounce, golden sunset haze, deep moonlit indigo night).
+        // The last key (24) repeats the first, so the clock wraps without a seam.
         private static readonly SkyKey[] SkyKeys =
         {
-            Key(0.00f, 0x0B1230, 0x151A24, 0x1B2540, 0x242C44, 0x14171F, 0x151B30, 0.55f, 0.34f, 0.00045f),
-            Key(4.75f, 0x101A3C, 0x1A1F2B, 0x222E52, 0x2C3552, 0x181B25, 0x1C2542, 0.60f, 0.40f, 0.00045f),
-            Key(5.75f, 0xC98B6B, 0x8A6E5A, 0x8C86A0, 0xC9A58A, 0x6E5C4B, 0xCFA68A, 0.95f, 0.72f, 0.00042f),
-            Key(6.50f, 0x86A6CC, 0xB59E7C, 0xA3B4D0, 0xE0C8A6, 0x8F7D65, 0xE0CBAA, 0.90f, 0.85f, 0.00036f),
-            Key(12.0f, 0x6E98C8, 0xB59E7C, 0x9BB8D8, 0xD8C8AE, 0x8F7D65, 0xD8C8AE, 0.85f, 0.90f, 0.00032f),
-            Key(15.5f, 0x7499C4, 0xB59E7C, 0x9BB0CE, 0xDCC8A4, 0x8F7D65, 0xDCC8A6, 0.88f, 0.88f, 0.00034f),
-            Key(18.25f, 0xD28A5C, 0x9A7A5C, 0xA39AA6, 0xE0B48A, 0x7C6652, 0xE0B48C, 1.10f, 0.78f, 0.00040f),
-            Key(19.25f, 0x5B4E80, 0x3A3340, 0x4E4A78, 0x7A5E78, 0x2E2A38, 0x6A5878, 0.90f, 0.52f, 0.00044f),
-            Key(21.50f, 0x0F1838, 0x181C28, 0x1F2A4A, 0x293350, 0x161923, 0x182040, 0.60f, 0.38f, 0.00045f),
-            Key(24.0f, 0x0B1230, 0x151A24, 0x1B2540, 0x242C44, 0x14171F, 0x151B30, 0.55f, 0.34f, 0.00045f),
+            Key(0.00f, 0x0A1233, 0x121826, 0x1A2648, 0x222D4A, 0x141824, 0x131B36, 0.58f, 0.36f, 0.00052f),
+            Key(4.75f, 0x0F193E, 0x181E2C, 0x202D54, 0x2A3454, 0x171B26, 0x192344, 0.62f, 0.42f, 0.00050f),
+            Key(5.75f, 0xCE8964, 0x947359, 0x8F88A2, 0xD2AA8B, 0x765F4C, 0xD4A88B, 1.05f, 0.76f, 0.00044f),
+            Key(6.50f, 0x7CA2D0, 0xBE9F7A, 0xA0B5D4, 0xE2CA9E, 0x927D63, 0xE0CBA8, 0.88f, 0.88f, 0.00032f),
+            Key(12.0f, 0x6292CC, 0xC4AD87, 0x94B6DC, 0xDCCAAD, 0x9C886C, 0xDCCAAD, 0.78f, 0.96f, 0.00024f),
+            Key(15.5f, 0x6F96C8, 0xC2A882, 0x96B0D2, 0xDEC8A2, 0x968266, 0xDEC9A4, 0.86f, 0.92f, 0.00030f),
+            Key(18.25f, 0xD88752, 0xA67F5C, 0xA49AA6, 0xE4B284, 0x826850, 0xE2B286, 1.18f, 0.80f, 0.00048f),
+            Key(19.25f, 0x52487E, 0x3A3142, 0x4A467A, 0x765C7A, 0x2F293A, 0x645478, 0.94f, 0.50f, 0.00050f),
+            Key(21.50f, 0x0E173B, 0x161B2A, 0x1E2A4E, 0x273252, 0x161A26, 0x162042, 0.60f, 0.39f, 0.00052f),
+            Key(24.0f, 0x0A1233, 0x121826, 0x1A2648, 0x222D4A, 0x141824, 0x131B36, 0.58f, 0.36f, 0.00052f),
         };
+
+        /// <summary>Returns the device's current local wall-clock time as fractional hours in [0, 24).</summary>
+        public static float CurrentLocalSolarHour()
+        {
+            DateTime now = DateTime.Now;
+            return WrapHour(now.Hour + now.Minute / 60f + now.Second / 3600f);
+        }
 
         /// <summary>Wraps any hour into [0, 24).</summary>
         public static float WrapHour(float hour)
@@ -2002,6 +2025,8 @@ namespace ThirdBeisHaMikdash.EnginePack
                 if (sky.HasProperty("_GroundColor")) sky.SetColor("_GroundColor", Color.Lerp(a.Ground, b.Ground, t));
                 if (sky.HasProperty("_AtmosphereThickness")) sky.SetFloat("_AtmosphereThickness", Mathf.Lerp(a.Thickness, b.Thickness, t));
                 if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", Mathf.Lerp(a.Exposure, b.Exposure, t));
+                if (sky.HasProperty("_SunSize")) sky.SetFloat("_SunSize", SunSize);
+                if (sky.HasProperty("_SunSizeConvergence")) sky.SetFloat("_SunSizeConvergence", SunSizeConvergence);
             }
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -2009,6 +2034,7 @@ namespace ThirdBeisHaMikdash.EnginePack
             RenderSettings.ambientEquatorColor = Color.Lerp(a.AmbEquator, b.AmbEquator, t);
             RenderSettings.ambientGroundColor = Color.Lerp(a.AmbGround, b.AmbGround, t);
             RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = Color.Lerp(a.Fog, b.Fog, t);
             RenderSettings.fogDensity = Mathf.Lerp(a.FogDensity, b.FogDensity, t);
         }
@@ -2100,7 +2126,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                     camera.allowHDR = true;
                     EnablePostProcessing(camera);
                 }
-                EnsureGlobalVolume(parent);
+                EnsurePostProcessVolume(parent);
                 if (!Application.isEditor) TuneRenderPipelineAsset(UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline);
                 return EnsureGroundSkirt(parent);
             }
@@ -2172,8 +2198,11 @@ namespace ThirdBeisHaMikdash.EnginePack
             return TrySet(data, "renderPostProcessing", true);
         }
 
-        /// <summary>Adds the global volume with ACES tonemapping unless the scene already has one.</summary>
-        public static Component EnsureGlobalVolume(Transform parent)
+        /// <summary>Adds the global volume with ACES tonemapping, subtle Bloom, and ColorAdjustments unless the scene already has one.</summary>
+        public static Component EnsureGlobalVolume(Transform parent) => EnsurePostProcessVolume(parent);
+
+        /// <summary>Reflection-safe URP Global Post-Processing Volume (ACES tonemapping, subtle Bloom, ColorAdjustments contrast +6).</summary>
+        public static Component EnsurePostProcessVolume(Transform parent)
         {
             Type volumeType = Type.GetType(VolumeTypeName);
             if (volumeType == null) return null;
@@ -2202,27 +2231,44 @@ namespace ThirdBeisHaMikdash.EnginePack
             return volume;
         }
 
-        /// <summary>A VolumeProfile with ACES tonemapping and a gentle warm grade, or null without URP.</summary>
+        /// <summary>A VolumeProfile with ACES tonemapping, subtle Bloom, and a gentle warm grade, or null without URP.</summary>
         public static ScriptableObject BuildVolumeProfile()
         {
             Type profileType = Type.GetType(VolumeProfileTypeName);
+            if (profileType == null) return null;
+
             Type tonemapping = Type.GetType(TonemappingTypeName);
+            Type bloomType = Type.GetType(BloomTypeName);
             Type colorAdjustments = Type.GetType(ColorAdjustmentsTypeName);
-            if (profileType == null || tonemapping == null || colorAdjustments == null) return null;
+            if (tonemapping == null && bloomType == null && colorAdjustments == null) return null;
 
             ScriptableObject profile = ScriptableObject.CreateInstance(profileType);
             profile.name = "TempleVolumeProfile";
             MethodInfo add = profileType.GetMethod("Add", new[] { typeof(Type), typeof(bool) });
             if (add == null) return profile;
 
-            object tone = add.Invoke(profile, new object[] { tonemapping, true });
-            SetParameter(tone, "mode", "ACES");
+            if (tonemapping != null)
+            {
+                object tone = add.Invoke(profile, new object[] { tonemapping, true });
+                SetParameter(tone, "mode", "ACES");
+            }
 
-            object grade = add.Invoke(profile, new object[] { colorAdjustments, true });
-            SetParameter(grade, "postExposure", PostExposure);
-            SetParameter(grade, "contrast", 8f);
-            SetParameter(grade, "saturation", 6f);
-            SetParameter(grade, "colorFilter", new Color(1f, 0.975f, 0.94f));
+            if (bloomType != null)
+            {
+                object bloom = add.Invoke(profile, new object[] { bloomType, true });
+                SetParameter(bloom, "threshold", BloomThreshold);
+                SetParameter(bloom, "intensity", BloomIntensity);
+                SetParameter(bloom, "scatter", BloomScatter);
+            }
+
+            if (colorAdjustments != null)
+            {
+                object grade = add.Invoke(profile, new object[] { colorAdjustments, true });
+                SetParameter(grade, "postExposure", PostExposure);
+                SetParameter(grade, "contrast", ColorContrast);
+                SetParameter(grade, "saturation", 6f);
+                SetParameter(grade, "colorFilter", new Color(1f, 0.975f, 0.94f));
+            }
             return profile;
         }
 

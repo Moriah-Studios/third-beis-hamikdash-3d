@@ -270,30 +270,85 @@ void FTempleGlb::Prepare(const FString &Source)
     for (auto Material : Doc["materials"].List(true))
     {
         const FString Name = Material.Get("name");
+        const bool bCloth = Name.Contains(TEXT("paroch")) || Name.Contains(TEXT("curtain"));
+        const bool bTapestry = Name.Contains(TEXT("Tapestry"));
+        const bool bOpaque = Material.Get("alphaMode", TEXT("OPAQUE")) == TEXT("OPAQUE");
+        const bool bExplicitDoubleSided = Material["doubleSided"].Has() && Material["doubleSided"].Flag();
+
+        // Keep opaque masonry and independent front/back tapestry primitives single-sided
+        // unless the source glTF explicitly marks the material double-sided.
+        if (bCloth && !bTapestry)
+            Material.Obj()->SetBoolField(TEXT("doubleSided"), true);
+        else if (bOpaque && !bExplicitDoubleSided)
+            Material.Obj()->SetBoolField(TEXT("doubleSided"), false);
+
+        // Preserve occlusionTexture and default strength when unset.
+        auto Occlusion = Material["occlusionTexture"];
+        if (Occlusion.Has())
+        {
+            const double Strength = Occlusion["strength"].Has()
+                ? FMath::Clamp(Occlusion["strength"].Num(), 0.0, 1.0)
+                : 0.85;
+            Occlusion.Obj()->SetNumberField(TEXT("strength"), Strength);
+        }
+
+        // Preserve authored normalTexture scale cleanly.
+        auto Normal = Material["normalTexture"];
+        if (Normal.Has() && Normal["scale"].Has())
+            Normal.Obj()->SetNumberField(TEXT("scale"), FMath::Max(0.0, Normal["scale"].Num()));
+
         auto Pbr = Material["pbrMetallicRoughness"];
         if (!Pbr.Has())
             continue;
-        double Metal = 0, Rough = .84;
-        if (Name.Contains(TEXT("paroch")) || Name.Contains(TEXT("curtain")))
+
+        const bool bWater = Name.Contains(TEXT("water"));
+        const bool bGold = Name.Contains(TEXT("inGold")) || Name.Contains(TEXT("inCarved")) ||
+                           Name.Contains(TEXT("inSatin")) || Name.Contains(TEXT("pureGold (room)")) ||
+                           Name.Contains(TEXT("pureGold (carved)")) || Name.Contains(TEXT("pureGold (satin)"));
+        const bool bLimestone = Name.Contains(TEXT("limestone"));
+
+        double Metal = Pbr["metallicFactor"].Has() ? Pbr["metallicFactor"].Num() : 1.0;
+        double Rough = Pbr["roughnessFactor"].Has() ? Pbr["roughnessFactor"].Num() : 1.0;
+        bool bWriteMetal = false;
+        bool bWriteRough = false;
+
+        if (bCloth)
         {
-            // Keep independent front and back tapestry primitives single-sided.
-            if (!Name.Contains(TEXT("Tapestry")))
-                Material.Obj()->SetBoolField(TEXT("doubleSided"), true);
-            Rough = .98;
+            Metal = 0.0;
+            Rough = 0.98;
+            bWriteMetal = bWriteRough = true;
         }
-        else if (Name.Contains(TEXT("inGold")) || Name.Contains(TEXT("inCarved")) ||
-                 Name.Contains(TEXT("inSatin")) || Name.Contains(TEXT("pureGold (room)")) ||
-                 Name.Contains(TEXT("pureGold (carved)")) || Name.Contains(TEXT("pureGold (satin)")))
+        else if (bGold)
         {
-            Metal = .97;
-            Rough = Name.Contains(TEXT("satin")) ? .32 : .19;
+            Metal = 0.97;
+            Rough = Name.Contains(TEXT("satin")) ? 0.32 : 0.19;
+            bWriteMetal = bWriteRough = true;
         }
-        else if (Name.Contains(TEXT("water")))
-            Rough = .08;
-        else if (!Name.Contains(TEXT("limestone")))
-            continue;
-        Pbr.Obj()->SetNumberField(TEXT("metallicFactor"), Metal);
-        Pbr.Obj()->SetNumberField(TEXT("roughnessFactor"), Rough);
+        else if (bWater)
+        {
+            Metal = 0.0;
+            Rough = 0.08;
+            bWriteMetal = bWriteRough = true;
+        }
+        else if (bLimestone)
+        {
+            Metal = 0.0;
+            Rough = 0.84;
+            bWriteMetal = bWriteRough = true;
+        }
+
+        // Enforce Specular-AA roughness floor (>= 0.08 metals/water, >= 0.24 dielectric masonry/stone).
+        const double MinRough = (bWater || Metal >= 0.5) ? 0.08 : 0.24;
+        if (Rough < MinRough)
+        {
+            Rough = MinRough;
+            bWriteRough = true;
+        }
+
+        if (bWriteMetal)
+            Pbr.Obj()->SetNumberField(TEXT("metallicFactor"), Metal);
+        if (bWriteRough)
+            Pbr.Obj()->SetNumberField(TEXT("roughnessFactor"), Rough);
     }
     FString Json = Doc.Dump();
     FTCHARToUTF8 Utf(*Json);

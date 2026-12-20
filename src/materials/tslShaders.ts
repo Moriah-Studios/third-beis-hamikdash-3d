@@ -783,13 +783,16 @@ function copyStandardProps(
 
 /** Match the WebGL slope filter on normal-mapped surfaces (including lazily attached photoTextures maps). */
 function applyNormalMapSpecularAA(mat: MeshStandardNodeMaterial): boolean {
-  if (!mat.normalMap || mat.roughnessNode) return false;
+  if (!mat.normalMap || (mat.roughnessNode && !mat.userData._tbAllowNormalAA)) return false;
+  if (mat.userData._tbNormalAAApplied) return false;
+  mat.userData._tbNormalAAApplied = true;
   // StandardNodeMaterial adds its own geometric roughness afterwards, so only measure the variation introduced by the map.
+  const baseRough = mat.roughnessNode ? (mat.roughnessNode as Node<'float'>) : materialRoughness;
   const slope = normalView.sub(normalViewGeometry);
   const dx = dFdx(slope);
   const dy = dFdy(slope);
   const variance = dot(dx, dx).add(dot(dy, dy)).mul(0.18);
-  mat.roughnessNode = sqrt(materialRoughness.mul(materialRoughness).add(min(variance.mul(2), 0.12)));
+  mat.roughnessNode = sqrt(baseRough.mul(baseRough).add(min(variance.mul(2), 0.12)));
   return true;
 }
 
@@ -1072,15 +1075,18 @@ export function createTslSceneBridge(options: {
   };
 
   // -------------------------------------------------------------------------
-  // 3. Macro Variation Standard Material (`tb-macro` — architecture, stone, gold)
+  // 3. Macro Variation Standard Material (`tb-macro` v2 — architecture, stone, gold)
   // -------------------------------------------------------------------------
   const createMacroStandardMaterial = (
     src: THREE.MeshStandardMaterial,
     amount = 0.12,
     metres = 11,
+    roughAmount = 1.0,
+    weathering = 0.8,
   ): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
+    mat.userData._tbAllowNormalAA = true;
     const invMetres = 1 / Math.max(0.1, metres);
 
     mat.colorNode = Fn(() => {
@@ -1092,7 +1098,35 @@ export function createTslSceneBridge(options: {
       const m2 = pair.y.sub(0.5);
       const lumMod = float(1.0).add(m1.mul(2.0 * amount));
       const warmMod = vec3(1.0, 1.0, 1.0).add(vec3(0.5, 0.0, -0.8).mul(m2.mul(amount)));
-      return (convert(materialColor, 'vec4') as Node<'vec4'>).mul(vec4(warmMod.mul(lumMod), 1));
+      const col = (convert(materialColor, 'vec4') as Node<'vec4'>).mul(vec4(warmMod.mul(lumMod), 1));
+      // Phase 2: distance-faded micro-grain mineral depth (zero moiré at distance).
+      const grainP = mp.mul(6.7).add(41.2);
+      const grainRate = max(length(dFdx(grainP)), length(dFdy(grainP)));
+      const grainFade = float(1.0).sub(smoothstep(0.25, 0.85, grainRate));
+      const micro = sampleNoise2(grainP);
+      let rgb = col.rgb.mul(float(1.0).add(micro.sub(0.5).mul(0.03 * roughAmount).mul(grainFade)));
+      // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.
+      const up = smoothstep(0.65, 0.96, normalWorldGeometry.y);
+      const dustNoise = clamp(pair.x.mul(1.15).sub(0.15), 0.0, 1.0);
+      rgb = mix(rgb, vec3(0.68, 0.58, 0.40), up.mul(dustNoise).mul(0.055 * weathering));
+      const baseDark = float(1.0).sub(smoothstep(-16.0, -1.5, positionWorld.y)).mul(float(0.7).add(pair.y.mul(0.3)));
+      rgb = rgb.mul(float(1.0).sub(baseDark.mul(0.14 * weathering)));
+      return vec4(rgb, col.a);
+    })();
+
+    mat.roughnessNode = Fn(() => {
+      // Phase 2: distance-faded micro-roughness breakup.
+      const mp = positionWorld.xz.add(vec2(positionWorld.y.mul(0.61), positionWorld.y.mul(-0.47))).mul(invMetres);
+      const rp = mp.mul(6.7).add(41.2);
+      const rFade = float(1.0).sub(smoothstep(0.25, 0.85, max(length(dFdx(rp)), length(dFdy(rp)))));
+      const rMicro = sampleNoise2(rp);
+      const rBreakup = clamp(materialRoughness.add(rMicro.sub(0.5).mul(0.09 * roughAmount).mul(rFade)), 0.04, 1.0);
+      // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
+      const geoN = normalViewGeometry;
+      const ndx = dFdx(geoN);
+      const ndy = dFdy(geoN);
+      const nVar = clamp(dot(ndx, ndx).add(dot(ndy, ndy)), 0.0, 0.25);
+      return clamp(sqrt(rBreakup.mul(rBreakup).add(nVar.mul(0.45))), 0.04, 1.0);
     })();
 
     return mat;
@@ -3224,10 +3258,16 @@ export function createTslSceneBridge(options: {
       }
     } else if (src instanceof THREE.MeshStandardMaterial) {
       const cacheKey = typeof src.customProgramCacheKey === 'function' ? src.customProgramCacheKey() : '';
-      const tslMeta = src.userData?.tsl as { amount?: number; metres?: number } | undefined;
+      const tslMeta = src.userData?.tsl as { amount?: number; metres?: number; roughAmount?: number; weathering?: number } | undefined;
 
       if (cacheKey === 'tb-macro') {
-        nodeMat = createMacroStandardMaterial(src, tslMeta?.amount ?? 0.12, tslMeta?.metres ?? 11);
+        nodeMat = createMacroStandardMaterial(
+          src,
+          tslMeta?.amount ?? 0.12,
+          tslMeta?.metres ?? 11,
+          tslMeta?.roughAmount ?? 1.0,
+          tslMeta?.weathering ?? 0.8,
+        );
       } else if (cacheKey === 'tb-ground' || src.name === 'jerusalem-ground') {
         nodeMat = createGroundMaterial(src);
       } else if (cacheKey === 'tb-foliage' || cacheKey === 'tb-foliage present-day' || src.name === 'hillside-detail') {

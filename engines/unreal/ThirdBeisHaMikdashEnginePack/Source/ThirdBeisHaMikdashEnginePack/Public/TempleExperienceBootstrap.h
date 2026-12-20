@@ -58,6 +58,10 @@ private:
     TObjectPtr<class UDirectionalLightComponent> Sun;
     UPROPERTY(VisibleAnywhere, Category="Temple")
     TObjectPtr<class UDirectionalLightComponent> Moon;
+    UPROPERTY(VisibleAnywhere, Category="Temple")
+    TObjectPtr<class UExponentialHeightFogComponent> Fog;
+    UPROPERTY(VisibleAnywhere, Category="Temple")
+    TObjectPtr<class UPostProcessComponent> PostProcess;
     UPROPERTY()
     TObjectPtr<class UStaticMesh> Shape;
     UPROPERTY()

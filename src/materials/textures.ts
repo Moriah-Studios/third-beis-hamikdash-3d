@@ -216,24 +216,54 @@ export function applyBoxUV(
   return g;
 }
 
+export interface MacroVariationOptions {
+  /** Multiplier for close-up distance-faded micro-roughness & grain breakup (default 1). */
+  roughAmount?: number;
+  /** Multiplier for horizontal ledge dust & deep outer-wall base grounding (default 0.8). */
+  weathering?: number;
+}
+
 /**
  * Break up visible repetition on large surfaces with slow brightness and
- * warmth changes taken from world position. Safe on any standard material.
+ * warmth changes taken from world position, plus Phase 1 geometric specular AA
+ * (`dFdx`/`dFdy` normal-variance roughness clamp) and Phase 2 distance-faded
+ * micro-roughness breakup & subtle height-blended masonry weathering.
+ * Safe on any standard material (never attaches a normalMap).
  */
 export function addMacroVariation(
-  material: THREE.MeshStandardMaterial, amount = 0.12, metres = 11,
+  material: THREE.MeshStandardMaterial,
+  amount = 0.12,
+  metres = 11,
+  options?: MacroVariationOptions,
 ): void {
+  const roughAmount = options?.roughAmount ?? 1.0;
+  const weathering = options?.weathering ?? 0.8;
   const noiseTex = getSharedNoise2D();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTbMacro = { value: new THREE.Vector2(amount, 1 / metres) };
+    shader.uniforms.uTbMacroOpt = { value: new THREE.Vector2(roughAmount, weathering) };
     shader.uniforms.uNoise2D = { value: noiseTex };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTbMacro;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;')
       .replace('#include <begin_vertex>',
-        `#include <begin_vertex>\n${GLSL_WORLD_POSITION}\nvTbMacro = tbWorld4.xyz;`);
+        `#include <begin_vertex>\n${GLSL_WORLD_POSITION}\nvTbMacro = tbWorld4.xyz;\n`
+        + `vec3 tbWN = objectNormal;\n`
+        + `#ifdef USE_BATCHING\n`
+        + `  mat3 tbBm = mat3(batchingMatrix);\n`
+        + `  tbWN /= max(vec3(dot(tbBm[0], tbBm[0]), dot(tbBm[1], tbBm[1]), dot(tbBm[2], tbBm[2])), vec3(1e-8));\n`
+        + `  tbWN = tbBm * tbWN;\n`
+        + `#endif\n`
+        + `#ifdef USE_INSTANCING\n`
+        + `  mat3 tbIm = mat3(instanceMatrix);\n`
+        + `  tbWN /= max(vec3(dot(tbIm[0], tbIm[0]), dot(tbIm[1], tbIm[1]), dot(tbIm[2], tbIm[2])), vec3(1e-8));\n`
+        + `  tbWN = tbIm * tbWN;\n`
+        + `#endif\n`
+        + `mat3 tbMm = mat3(modelMatrix);\n`
+        + `tbWN /= max(vec3(dot(tbMm[0], tbMm[0]), dot(tbMm[1], tbMm[1]), dot(tbMm[2], tbMm[2])), vec3(1e-8));\n`
+        + `vTbMacroN = tbMm * tbWN;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nuniform vec2 uTbMacro;\n${GLSL_SAMPLE_NOISE_2D}`)
+        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\n${GLSL_SAMPLE_NOISE_2D}`)
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         // Fast 2-tap texture macro noise (2 texture2D taps vs 12 2D hashes on every wall & floor pixel).
         vec2 tbMp = (vTbMacro.xz + vec2(vTbMacro.y * 0.61, -vTbMacro.y * 0.47)) * uTbMacro.y;
@@ -241,10 +271,37 @@ export function addMacroVariation(
         float tbM = (tbPair.x * 0.67 + tbTexNoise2(tbMp * 2.03 + 17.3) * 0.33) - 0.5;
         float tbM2 = tbPair.y - 0.5;
         diffuseColor.rgb *= 1.0 + tbM * 2.0 * uTbMacro.x;
-        diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * tbM2 * uTbMacro.x;`);
+        diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * tbM2 * uTbMacro.x;
+        // Phase 2: distance-faded micro-grain mineral depth (zero moiré at distance).
+        vec2 tbGrainP = tbMp * 6.7 + 41.2;
+        float tbGrainRate = max(length(dFdx(tbGrainP)), length(dFdy(tbGrainP)));
+        float tbGrainFade = 1.0 - smoothstep(0.25, 0.85, tbGrainRate);
+        float tbMicro = tbTexNoise2(tbGrainP);
+        diffuseColor.rgb *= 1.0 + (tbMicro - 0.5) * 0.03 * tbGrainFade * uTbMacroOpt.x;
+        // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.
+        vec3 tbWorldN = length(vTbMacroN) > 1e-6 ? normalize(vTbMacroN) : vec3(0.0, 1.0, 0.0);
+        float tbUp = smoothstep(0.65, 0.96, tbWorldN.y);
+        float tbDustNoise = clamp(tbPair.x * 1.15 - 0.15, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.58, 0.40), tbUp * tbDustNoise * 0.055 * uTbMacroOpt.y);
+        float tbBaseDark = (1.0 - smoothstep(-16.0, -1.5, vTbMacro.y)) * (0.7 + 0.3 * tbPair.y);
+        diffuseColor.rgb *= 1.0 - tbBaseDark * 0.14 * uTbMacroOpt.y;`)
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
+        // Phase 2: distance-faded micro-roughness breakup (reuses tbMicro/tbGrainFade from map_fragment).
+        roughnessFactor = clamp(roughnessFactor + (tbMicro - 0.5) * 0.09 * tbGrainFade * uTbMacroOpt.x, 0.04, 1.0);
+        // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
+        #ifdef FLAT_SHADED
+          vec3 tbCross = cross(dFdx(vTbMacro), dFdy(vTbMacro));
+          vec3 tbGeoN = length(tbCross) > 1e-6 ? normalize(tbCross) : vec3(0.0, 1.0, 0.0);
+        #else
+          vec3 tbGeoN = length(vNormal) > 1e-6 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0);
+        #endif
+        vec3 tbNdX = dFdx(tbGeoN);
+        vec3 tbNdY = dFdy(tbGeoN);
+        float tbNVar = clamp(dot(tbNdX, tbNdX) + dot(tbNdY, tbNdY), 0.0, 0.25);
+        roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + tbNVar * 0.45), 0.04, 1.0);`);
   };
   material.customProgramCacheKey = () => 'tb-macro';
-  material.userData.tsl = { kind: 'macro', amount, metres };
+  material.userData.tsl = { kind: 'macro', amount, metres, roughAmount, weathering };
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +464,8 @@ interface Texel {
   h: number;
   rough: number;
   metal: number;
+  /** Optional painter crevice occlusion multiplier (1 = open, lower = occluded). */
+  ao: number;
 }
 function setColor(t: Texel, c: RGB, k = 1): void { t.r = c[0] * k; t.g = c[1] * k; t.b = c[2] * k; }
 function mixColor(t: Texel, c: RGB, a: number): void {
@@ -497,13 +556,16 @@ function paintMaps(paint: Painter, options: MapOptions): MapPixels {
   const normal = new Uint8Array(n * 3);
   const orm = new Uint8Array(n * 3);
   const field = new Float32Array(n);
-  const t: Texel = { r: 0, g: 0, b: 0, h: 0, rough: 0.5, metal: 0 };
+  const aoField = new Float32Array(n);
+  const t: Texel = { r: 0, g: 0, b: 0, h: 0, rough: 0.5, metal: 0, ao: 1 };
   for (let y = 0, i = 0; y < h; y++) {
     const v = (y + 0.5) / h;
     for (let x = 0; x < w; x++, i++) {
       t.metal = 0;
+      t.ao = 1;
       paint((x + 0.5) / w, v, t);
       field[i] = t.h;
+      aoField[i] = t.ao;
       const o = i * 4;
       albedo[o] = clamp(t.r) * 255 + 0.5;
       albedo[o + 1] = clamp(t.g) * 255 + 0.5;
@@ -531,7 +593,7 @@ function paintMaps(paint: Painter, options: MapOptions): MapPixels {
       normal[o + 1] = (-dy * inv * 0.5 + 0.5) * 255 + 0.5;
       normal[o + 2] = (inv * 0.5 + 0.5) * 255 + 0.5;
       const hollow = Math.max(0, near[i]! - field[i]!) * 2.2 + Math.max(0, wide[i]! - field[i]!) * 1.3;
-      orm[o] = clamp(1 - hollow * cavity, 0.25, 1) * 255 + 0.5;
+      orm[o] = clamp((1 - hollow * cavity) * aoField[i]!, 0.22, 1) * 255 + 0.5;
     }
   }
   return [albedo, normal, orm];
@@ -930,7 +992,8 @@ function marbleWaveWallPainter(): Painter {
     mixColor(t, [0.46, 0.45, 0.42], joint * 0.5);
     // Recessed courses sit in the shadow of the one above.
     if (!out) scaleColor(t, 1 - 0.17 * smooth(0.82, 1, fy));
-    t.rough = lerp(t.rough, 0.75, joint);
+    t.ao = clamp(1 - joint * 0.26 - (!out ? smooth(0.80, 1, fy) * 0.12 : 0), 0.35, 1);
+    t.rough = clamp(lerp(t.rough, 0.80, joint) + (out ? -0.02 : 0.02), 0.14, 0.95);
   };
 }
 
@@ -951,7 +1014,7 @@ function limestonePainter(): Painter {
     const dy = Math.min(fy, 1 - fy) / rows;
     const wobble = (tap(n.mid, u * 2, v * 2) - 0.5) * 0.0022;
     const d = Math.min(block.d, dy) + wobble;
-    const face = blockEdge(d, 0.0016, 0.0028);
+    const face = blockEdge(d, 0.0014, 0.0024);
     const boss = smooth(0.0135, 0.0185, d); // raised centre inside the drafted margin
     const ox = id * 5;
     const cloud = tap(n.low, u * 2 + ox, v * 2 + ox);
@@ -973,8 +1036,9 @@ function limestonePainter(): Painter {
     const streak = smooth(0.55, 0.8, tap(n.mid, u * 3, v * 0 + row * 0.17)) * smooth(0.4, 1, fy);
     const bedWeather = (1 - smooth(0, 0.18, 1 - fy)) * 0.05;
     scaleColor(t, 1 - streak * 0.10 - bedWeather);
-    t.h = 0.10 + face * 0.44 + boss * 0.24 + (mid - 0.5) * 0.16 * boss + (fine - 0.5) * 0.075 + comb - pit * 0.12;
-    t.rough = clamp(0.80 + (fine - 0.5) * 0.16 + joint * 0.12 - boss * 0.06, 0, 1);
+    t.h = 0.06 + face * 0.46 + boss * 0.26 + (mid - 0.5) * 0.17 * boss + (fine - 0.5) * 0.085 + comb * 1.15 - pit * 0.13;
+    t.ao = clamp(1 - joint * 0.28 - (1 - face) * 0.10 - pit * 0.08, 0.3, 1);
+    t.rough = clamp(0.79 + (mid - 0.5) * 0.10 + (fine - 0.5) * 0.18 + joint * 0.16 + pit * 0.08 - boss * 0.08, 0.55, 0.99);
   };
 }
 
@@ -1003,9 +1067,10 @@ function pavementPainter(): Painter {
     const face = smooth(0.0018, 0.0085, dEdge);
     const joint = 1 - smooth(0.0008, 0.0032, dEdge);
     mixColor(t, [0.54, 0.49, 0.41], joint * 0.72);
-    t.h = 0.34 + face * 0.30 + id * 0.05 + (mid - 0.5) * 0.05 + (fine - 0.5) * 0.02;
+    t.h = 0.28 + face * 0.35 + id * 0.05 + (mid - 0.5) * 0.055 + (fine - 0.5) * 0.025;
+    t.ao = clamp(1 - joint * 0.30 - (1 - face) * 0.08, 0.3, 1);
     // Worn smooth by footsteps across each flagstone face, rougher in the mortar joints.
-    t.rough = clamp(0.46 + (cloud - 0.5) * 0.18 + (1 - smooth(0.006, 0.04, dEdge)) * 0.14 + joint * 0.36 + (fine - 0.5) * 0.1, 0, 1);
+    t.rough = clamp(0.45 + (cloud - 0.5) * 0.20 + (1 - smooth(0.006, 0.045, dEdge)) * 0.16 + joint * 0.40 + (fine - 0.5) * 0.12, 0.24, 0.98);
   };
 }
 
@@ -1556,6 +1621,7 @@ interface Recipe {
   painter: () => Painter;
   cloth?: Cloth;
   macro?: [amount: number, metres: number];
+  macroOpt?: MacroVariationOptions;
 }
 
 /**
@@ -1580,16 +1646,16 @@ const parochesRecipe: Recipe = {
 };
 
 const RECIPES: Record<MaterialName, Recipe> = {
-  avneiShish: { size: 1024, bump: 9, painter: () => marblePainter(SHISH, 0.11), macro: [0.05, 9] },
-  avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9] },
-  avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9] },
-  marbleWaveWall: { size: 1024, bump: 10, cavity: 1.1, painter: marbleWaveWallPainter, macro: [0.08, 14] },
-  jerusalemLimestone: { size: 1024, bump: 7, cavity: 1.1, painter: limestonePainter, macro: [0.15, 13] },
-  courtyardPavement: { size: 1024, bump: 7, cavity: 1.0, painter: pavementPainter, macro: [0.11, 16] },
-  altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5] },
+  avneiShish: { size: 1024, bump: 9, painter: () => marblePainter(SHISH, 0.11), macro: [0.05, 9], macroOpt: { roughAmount: 0.65, weathering: 0.25 } },
+  avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
+  avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
+  marbleWaveWall: { size: 1024, bump: 10, cavity: 1.22, painter: marbleWaveWallPainter, macro: [0.08, 14], macroOpt: { roughAmount: 0.85, weathering: 0.65 } },
+  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0 } },
+  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.11, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65 } },
+  altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5], macroOpt: { roughAmount: 0.6, weathering: 0.2 } },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {
-    size: 512, bump: 3.2, cavity: 0.16, macro: [0.05, 8],
+    size: 512, bump: 3.2, cavity: 0.16, macro: [0.05, 8], macroOpt: { roughAmount: 0.3, weathering: 0.0 },
     // Finer, softer hammered facets keep close-up vessels (kuz, Tzintzenes HaMan, Keruvim) smooth and luminous.
     painter: () => metalPainter(hex('#EABA57'), hex('#C98C30'), {
       metal: 0.97, rough: 0.2, cells: 38, dent: 0.2, patinaAmount: 0.28, seed: 61,
@@ -1602,7 +1668,7 @@ const RECIPES: Record<MaterialName, Recipe> = {
       metal: 0.94, rough: 0.28, cells: 20, dent: 0.5, patinaAmount: 0.52, seed: 67,
     }),
   },
-  lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4] },
+  lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4], macroOpt: { roughAmount: 0.85, weathering: 0.3 } },
   parochesTapestry: parochesRecipe,
   parochesBackTapestry: parochesRecipe,
   tashbetzLinen: { size: 1024, bump: 3.2, cavity: 0.45, painter: tashbetzPainter, cloth: { sheen: [1, 0.98, 0.94], amount: 0.25 } },
@@ -1809,7 +1875,7 @@ export function createMaterialLibrary(
       material.metalness = 0;
     }
     deferMaps(material, recipe, maxTextureSize, getAniso, getMaxSize, forceRgba);
-    if (recipe.macro) addMacroVariation(material, ...recipe.macro);
+    if (recipe.macro) addMacroVariation(material, recipe.macro[0], recipe.macro[1], recipe.macroOpt);
     material.userData.tileMeters = TILE_METERS[name];
     base.set(name, material);
     return material;
@@ -1837,7 +1903,7 @@ export function createMaterialLibrary(
       const orm = again(source.roughnessMap!);
       material.aoMap = material.roughnessMap = material.metalnessMap = orm;
       const macro = RECIPES[name].macro;
-      if (macro) addMacroVariation(material, ...macro);
+      if (macro) addMacroVariation(material, macro[0], macro[1], RECIPES[name].macroOpt);
       tiles.set(key, material);
       return material;
     },

@@ -923,6 +923,7 @@ namespace ThirdBeisHaMikdash.EnginePack
                 if (root.GetComponentInChildren<Renderer>(true) == null)
                     throw new InvalidDataException($"glTFast imported '{modelName}' without any renderers.");
 
+                EnhanceImportedMaterials(root);
                 return new ImportedModel { Root = root, Import = gltf };
             }
             catch
@@ -938,6 +939,162 @@ namespace ThirdBeisHaMikdash.EnginePack
             Task.FromException<ImportedModel>(new InvalidOperationException(
                 $"Cannot import '{modelName}'. Install com.unity.cloud.gltfast 6.0.0 or newer and check the GLTFAST define."));
 #endif
+
+        private const int DefaultAnisoLevel = 8;
+        private const float MaxDielectricSmoothness = 0.72f;
+        private const float MaxMetalSmoothness = 0.92f;
+        private const float MinOcclusionStrength = 0.85f;
+
+        private static readonly string[] EnhancedTextureProperties =
+        {
+            "_BaseMap", "baseColorTexture", "_MainTex",
+            "_BumpMap", "normalTexture",
+            "_MetallicGlossMap", "metallicRoughnessTexture",
+            "_OcclusionMap", "occlusionTexture"
+        };
+
+        private static readonly string[] OcclusionStrengthProperties =
+        {
+            "_OcclusionStrength", "occlusionStrength", "occlusionTextureStrength"
+        };
+
+        private static readonly string[] MetalMaterialKeywords =
+        {
+            "gold", "silver", "bronze", "brass", "copper", "iron", "metal", "gild", "zahav", "kesef", "nehoshes"
+        };
+
+        private static readonly string[] DielectricMaterialKeywords =
+        {
+            "stone", "limestone", "masonry", "ashlar", "marble", "alabaster", "pave", "flagstone",
+            "wall", "plaster", "whitewash", "stucco", "brick", "wood", "cedar", "acacia", "shittim",
+            "fabric", "cloth", "linen", "wool", "curtain", "paroches", "terrain", "rock", "dirt",
+            "sand", "earth", "ground", "roof", "tile", "terracotta", "clay", "avnei", "shish",
+            "kachal", "marmora", "evenhashtiyah", "sikra"
+        };
+
+        /// <summary>
+        /// One-time post-import material pass run on each loaded GLB before <c>OriginalMaterials</c>
+        /// is cached for Keilim Studio X-Ray/highlight composition:
+        ///   - Trilinear filtering + anisoLevel = 8 on albedo, normal, metallic/roughness, and AO textures
+        ///   - Specular-AA smoothness clamping on opaque materials (stone &lt;= 0.72, metal &lt;= 0.92)
+        ///   - Minimum occlusion strength (&gt;= 0.85) wherever an AO / ORM occlusion map is bound
+        ///   - GPU instancing enabled on opaque materials
+        /// </summary>
+        public static void EnhanceImportedMaterials(GameObject root)
+        {
+            if (root == null) return;
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            var visitedMaterials = new HashSet<Material>();
+            var visitedTextures = new HashSet<Texture>();
+
+            foreach (Renderer rend in renderers)
+            {
+                if (rend == null) continue;
+                Material[] mats = rend.sharedMaterials;
+                if (mats == null) continue;
+
+                foreach (Material mat in mats)
+                {
+                    if (mat == null || !visitedMaterials.Add(mat)) continue;
+
+                    // 1. Sharp oblique filtering on albedo, normal, and ORM / AO maps.
+                    foreach (string texProp in EnhancedTextureProperties)
+                    {
+                        if (!mat.HasProperty(texProp)) continue;
+                        Texture tex = mat.GetTexture(texProp);
+                        if (tex != null && visitedTextures.Add(tex))
+                        {
+                            tex.filterMode = FilterMode.Trilinear;
+                            tex.anisoLevel = DefaultAnisoLevel;
+                        }
+                    }
+
+                    bool isOpaque = IsOpaqueMaterial(mat);
+                    if (isOpaque)
+                    {
+                        // 2. Specular-AA smoothness clamping (suppresses distant masonry fireflies while keeping gold gleaming).
+                        bool isMetal = IsMetallicMaterial(mat);
+                        float maxSmoothness = isMetal ? MaxMetalSmoothness : MaxDielectricSmoothness;
+                        float minRoughness = 1f - maxSmoothness;
+
+                        if (mat.HasProperty("_Smoothness"))
+                        {
+                            float s = mat.GetFloat("_Smoothness");
+                            if (s > maxSmoothness) mat.SetFloat("_Smoothness", maxSmoothness);
+                        }
+                        if (mat.HasProperty("_Glossiness"))
+                        {
+                            float g = mat.GetFloat("_Glossiness");
+                            if (g > maxSmoothness) mat.SetFloat("_Glossiness", maxSmoothness);
+                        }
+                        if (mat.HasProperty("roughnessFactor"))
+                        {
+                            float r = mat.GetFloat("roughnessFactor");
+                            if (r < minRoughness) mat.SetFloat("roughnessFactor", minRoughness);
+                        }
+
+                        // 4. Enable GPU instancing on opaque materials.
+                        mat.enableInstancing = true;
+                    }
+
+                    // 3. Boost crevice AO strength where an occlusion map is bound.
+                    bool hasOcclusionMap =
+                        (mat.HasProperty("_OcclusionMap") && mat.GetTexture("_OcclusionMap") != null)
+                        || (mat.HasProperty("occlusionTexture") && mat.GetTexture("occlusionTexture") != null);
+                    if (hasOcclusionMap)
+                    {
+                        foreach (string occProp in OcclusionStrengthProperties)
+                        {
+                            if (!mat.HasProperty(occProp)) continue;
+                            float strength = mat.GetFloat(occProp);
+                            if (strength < MinOcclusionStrength) mat.SetFloat(occProp, MinOcclusionStrength);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool IsOpaqueMaterial(Material mat)
+        {
+            if (mat.renderQueue >= (int)UnityEngine.Rendering.RenderQueue.Transparent)
+                return false;
+            if (mat.HasProperty("_Surface") && mat.GetFloat("_Surface") >= 0.5f)
+                return false;
+            if (mat.HasProperty("_Mode") && mat.GetFloat("_Mode") >= 2f)
+                return false;
+            if (mat.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") || mat.IsKeywordEnabled("_ALPHABLEND_ON"))
+                return false;
+            return true;
+        }
+
+        private static bool IsMetallicMaterial(Material mat)
+        {
+            string name = mat.name ?? string.Empty;
+            if (ContainsMaterialKeyword(name, MetalMaterialKeywords)) return true;
+            if (ContainsMaterialKeyword(name, DielectricMaterialKeywords)) return false;
+
+            // In glTF 2.0 ORM exports, metallicFactor defaults to 1.0 even for dielectric masonry,
+            // so only trust the scalar threshold when no metallic/roughness texture is bound.
+            bool hasOrmMap =
+                (mat.HasProperty("_MetallicGlossMap") && mat.GetTexture("_MetallicGlossMap") != null)
+                || (mat.HasProperty("metallicRoughnessTexture") && mat.GetTexture("metallicRoughnessTexture") != null);
+            if (hasOrmMap) return false;
+
+            if (mat.HasProperty("_Metallic")) return mat.GetFloat("_Metallic") >= 0.5f;
+            if (mat.HasProperty("metallicFactor")) return mat.GetFloat("metallicFactor") >= 0.5f;
+            return false;
+        }
+
+        private static bool ContainsMaterialKeyword(string name, string[] keywords)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            foreach (string keyword in keywords)
+            {
+                if (name.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// Toggles translucent X-Ray rendering on outer housing shells (`xrayShell == true`)

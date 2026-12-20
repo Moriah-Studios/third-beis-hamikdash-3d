@@ -5,6 +5,7 @@
 #include "TemplePackSlateOverlay.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -46,9 +47,10 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Moon = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Moon"));
     auto Sky = CreateDefaultSubobject<USkyLightComponent>(TEXT("Sky"));
     auto Air = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Air"));
-    auto Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
+    Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
     auto Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
-    USceneComponent* Parts[] = {Sun, Moon, Sky, Air, Fog, Clouds};
+    PostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("PostProcess"));
+    USceneComponent* Parts[] = {Sun, Moon, Sky, Air, Fog, Clouds, PostProcess};
     for (auto Part : Parts)
     {
         Part->SetupAttachment(RootComponent);
@@ -59,7 +61,54 @@ ATempleExperienceBootstrap::ATempleExperienceBootstrap()
     Moon->SetAtmosphereSunLightIndex(1);
     Sun->SetUseTemperature(true);
     Moon->SetUseTemperature(true);
+    // Screen-space contact shadows keep thin vessel legs, Menorah branches, and columns grounded.
+    Sun->ContactShadowLength = 0.04f;
+    // Jerusalem (~750 m ASL) physical atmosphere with warm limestone ground bounce.
+    Air->BottomRadius = 6360.0f;
+    Air->GroundAlbedo = FColor(186, 166, 134);
+    Air->RayleighScatteringScale = 0.0331f;
+    Air->MieScatteringScale = 0.003996f;
+    Air->MieAnisotropy = 0.80f;
+    Air->AerialPespectiveViewDistanceScale = 1.0f;
+    // Crisp Jerusalem dry-air aerial perspective; 45 m clear foreground keeps courtyards razor-sharp.
+    Fog->FogDensity = 0.0045f;
+    Fog->FogHeightFalloff = 0.25f;
+    Fog->StartDistance = 4500.0f;
+    Fog->FogInscatteringLuminance = FLinearColor(0.46f, 0.62f, 0.84f);
+    // Warm limestone bounce in the lower sky hemisphere.
     Sky->bRealTimeCapture = true;
+    Sky->bLowerHemisphereIsBlack = true;
+    Sky->LowerHemisphereColor = FLinearColor(0.28f, 0.24f, 0.18f, 1.0f);
+    // Unbound filmic ACES tone curve, balanced bloom, SSAO, and clamped auto-exposure.
+    PostProcess->bUnbound = true;
+    PostProcess->bEnabled = true;
+    auto& PP = PostProcess->Settings;
+    PP.bOverride_ToneCurveAmount = true;
+    PP.ToneCurveAmount = 1.0f;
+    PP.bOverride_FilmSlope = true;
+    PP.FilmSlope = 0.88f;
+    PP.bOverride_FilmToe = true;
+    PP.FilmToe = 0.55f;
+    PP.bOverride_FilmShoulder = true;
+    PP.FilmShoulder = 0.26f;
+    PP.bOverride_FilmBlackClip = true;
+    PP.FilmBlackClip = 0.0f;
+    PP.bOverride_FilmWhiteClip = true;
+    PP.FilmWhiteClip = 0.04f;
+    PP.bOverride_BloomIntensity = true;
+    PP.BloomIntensity = 0.28f;
+    PP.bOverride_BloomThreshold = true;
+    PP.BloomThreshold = 1.15f;
+    PP.bOverride_AmbientOcclusionIntensity = true;
+    PP.AmbientOcclusionIntensity = 0.55f;
+    PP.bOverride_AmbientOcclusionRadius = true;
+    PP.AmbientOcclusionRadius = 140.0f;
+    PP.bOverride_AutoExposureMethod = true;
+    PP.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
+    PP.bOverride_AutoExposureMinBrightness = true;
+    PP.AutoExposureMinBrightness = 0.35f;
+    PP.bOverride_AutoExposureMaxBrightness = true;
+    PP.AutoExposureMaxBrightness = 2.4f;
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     Shape = Sphere.Object;
@@ -149,6 +198,16 @@ void ATempleExperienceBootstrap::SetSolarHour(float Hour)
     Moon->SetIntensity(.3 * FMath::Max(0., -ToSun.Z));
     Sun->SetTemperature(2600 + 3700 * FMath::Clamp(ToSun.Z * 2., 0., 1.));
     Moon->SetTemperature(7500 - 800 * ToSun.Z);
+    if (Fog)
+    {
+        const float SunZ = static_cast<float>(ToSun.Z);
+        const FLinearColor NightAir(0.03f, 0.05f, 0.12f);
+        const FLinearColor GoldenAir(0.86f, 0.52f, 0.28f);
+        const FLinearColor MiddayAir(0.46f, 0.62f, 0.84f);
+        const float DawnAlpha = FMath::SmoothStep(-0.12f, 0.08f, SunZ);
+        const float DayAlpha = FMath::SmoothStep(0.06f, 0.45f, SunZ);
+        Fog->SetFogInscatteringColor(FMath::Lerp(FMath::Lerp(NightAir, GoldenAir, DawnAlpha), MiddayAir, DayAlpha));
+    }
     int32 Next = SolarHour < 5.5f ? 4 : 0;
     while (Next < 4 && SolarHour >= Services[Next].Until)
         ++Next;

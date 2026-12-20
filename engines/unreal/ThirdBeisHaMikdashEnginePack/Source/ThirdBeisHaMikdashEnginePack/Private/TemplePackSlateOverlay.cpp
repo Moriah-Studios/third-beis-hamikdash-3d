@@ -304,7 +304,7 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
     };
     if (Tab == "settings")
     {
-        Heading(bHebrew ? TEXT("שעון ירושלים") : TEXT("Jerusalem time"), true);
+        Heading(bHebrew ? TEXT("שעון מקומי") : TEXT("Local time"), true);
         Menu->AddSlot().AutoHeight().Padding(6)[SNew(STextBlock).Text(this, &STemplePackOverlay::ClockLabel).ColorAndOpacity(Ivory)];
         Menu->AddSlot().AutoHeight().Padding(8)
         [

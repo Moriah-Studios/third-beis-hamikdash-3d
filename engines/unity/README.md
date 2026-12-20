@@ -20,7 +20,7 @@ Drop-in Unity URP package for loading the Third Beis HaMikdash 3D models (`.glb`
 5. Press **Play**.
 
 ## Included Components
-- **`TemplePackLoader`**: Loads `manifest.json` + Torah JSONs, imports Era & Keilim `.glb` models via `glTFast`, spawns X-mirrored `BoxCollider`s from `WALL_COLLIDERS`, frames Era cameras, and drives `kli-part-*` exploded views, translucent X-Ray shells, and golden part highlights.
+- **`TemplePackLoader`**: Loads `manifest.json` + Torah JSONs, imports Era & Keilim `.glb` models via `glTFast`, applies one-time PBR material enhancements (`anisoLevel = 8`, Trilinear filtering, Specular-AA smoothness clamping, AO strength boost, GPU instancing), spawns X-mirrored `BoxCollider`s from `WALL_COLLIDERS`, frames Era cameras, and drives `kli-part-*` exploded views, translucent X-Ray shells, and golden part highlights.
   An era loads behind the one on screen and takes its place in a single frame. `SetCutaway`, `Stories`, `Playthroughs`, `Events`, `SequencesForEra` and `ShittahControls` expose the rest of the pack.
 - **`TemplePackFx`**: Animated altar fire, embers and smoke, Menorah flames, incense, and flowing water, attached to each model as it loads and released with it.
 - **`TemplePackStudyData`**: Reads the stories, sequences, playthroughs, festivals and Shittos into one step-by-step model. Commentaries and Korban notes come from `Resources/ThirdBeisHaMikdash/StudyNotes.json`.
