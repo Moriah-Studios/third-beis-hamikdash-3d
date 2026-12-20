@@ -594,7 +594,8 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
     for (const file of walkFiles(path.join(ROOT, 'src'), ['.ts'])) {
       const code = fs.readFileSync(file, 'utf8');
       for (const match of code.matchAll(/(?:gold-cheruvim-relief|yerios-tapestry|paroches-lion|paroches-eagle)[\w-]*\.webp/g)) {
-        assert.ok(match[0].endsWith(match[0].startsWith('yerios') ? '-v3.webp' : '-v4.webp'), match[0]);
+        const suffixRe = match[0].startsWith('yerios') ? /-v3(?:-(?:normal|ormh))?\.webp$/ : /-v4(?:-(?:normal|ormh))?\.webp$/;
+        assert.ok(suffixRe.test(match[0]), match[0]);
       }
       assert.doesNotMatch(code, /paroches-tapestry-v|-v2\.webp/, `Legacy texture in ${file}`);
     }
@@ -2416,8 +2417,8 @@ async function checkPass20(vite) {
       && photoSrc.includes('return DERIVED_SIZE_HIGH;'),
     'derivedSizeFor must gate 1024 derived maps on high/ultra and >= 4GB deviceMemory',
   );
-  assert.ok(photoSrc.includes('upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy });'),
-    'apply() must pass derivedSize into upgrade()');
+  assert.ok(photoSrc.includes('upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy, baked: bakedPairs?.[photo] ?? null }, shared);'),
+    'apply() must pass derivedSize and bakedPairs into upgrade()');
   const goldMatch = photoSrc.match(/apply\('goldCheruvimRelief',\s*'goldRelief',\s*\{[\s\S]*?tint:\s*\[\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)\s*\]/);
   assert.ok(goldMatch, 'Missing goldCheruvimRelief tint definition');
   for (let i = 1; i <= 3; i++) {
@@ -12392,6 +12393,82 @@ async function checkPass111HalachahAndOverlaps(vite) {
   console.log('  PASS  Pass #111 halachic architecture, 3D overlap sweep, Herodian road continuity, clean loader & changelog 1.11.2 verified');
 }
 
+async function checkStage3PbrAndRadiosity(vite) {
+  console.log('\nStage 3A & 3C Baked PBR Companion Maps & Sanctuary Cycles SH Radiosity');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const bases = [
+    'jerusalem-limestone-ashlar',
+    'courtyard-pavement',
+    'gold-cheruvim-relief-v4',
+    'altar-whitewash',
+    'jerusalem-marble-wave',
+    'avnei-shish-marble',
+    'avnei-kachal-marble',
+    'avnei-marmora-marble',
+    'corinthian-bronze-patina',
+    'lebanon-cedar',
+    'paroches-lion-v4',
+    'paroches-eagle-v4',
+  ];
+  const keys1024 = bases.flatMap((b) => [`${b}-normal`, `${b}-ormh`]);
+  const allKeys = [...keys1024, 'beaten-gold-detail-normal'];
+  for (const key of allKeys) {
+    const file = path.join(ROOT, 'public/textures', `${key}.webp`);
+    assert.ok(fs.existsSync(file) && fs.statSync(file).size > 5_000, `Missing or undersized baked PBR map: ${key}.webp`);
+  }
+
+  const photoSrc = read('src/materials/photoTextures.ts');
+  const viteSrc = read('vite.config.ts');
+  const offlineSrc = read('src/engine/offlineCache.ts');
+  const optSrc = read('scripts/optimize-textures.mjs');
+  for (const key of keys1024) {
+    assert.ok(photoSrc.includes(`'${key}'`), `photoTextures.ts missing ${key}`);
+    assert.ok(viteSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
+    assert.ok(offlineSrc.includes(`'textures/${key}.webp'`), `offlineCache.ts CORE_TEXTURE_ASSETS missing ${key}.webp`);
+    assert.ok(optSrc.includes(`'${key}'`), `scripts/optimize-textures.mjs missing ${key}`);
+  }
+  assert.ok(photoSrc.includes("'beaten-gold-detail-normal'"), 'photoTextures.ts missing beaten-gold-detail-normal');
+  assert.ok(offlineSrc.includes("'textures/beaten-gold-detail-normal.webp'"), 'offlineCache.ts missing beaten-gold-detail-normal.webp');
+  assert.ok(optSrc.includes("'beaten-gold-detail-normal'"), 'optimize-textures.mjs missing beaten-gold-detail-normal');
+  assert.ok(
+    photoSrc.includes('BAKED_PBR_MAPS')
+      && photoSrc.includes('loadLinearCompanion')
+      && photoSrc.includes('tex.colorSpace = THREE.NoColorSpace')
+      && photoSrc.includes('if (options.baked)')
+      && photoSrc.includes('normal?.dispose();')
+      && photoSrc.includes('ormh?.dispose();'),
+    'photoTextures.ts must load linear NoColorSpace baked pairs, bypass derive() when present, and dispose sibling on partial failure',
+  );
+
+  const { SANCTUARY_RADIOSITY_SH } = await vite.ssrLoadModule('/src/data/sanctuaryRadiosity.ts');
+  for (const zone of ['ulam', 'heichal', 'devir']) {
+    const coeffs = SANCTUARY_RADIOSITY_SH[zone];
+    assert.equal(coeffs.length, 9, `${zone} radiosity SH must have 9 RGB coefficients`);
+    for (const tuple of coeffs) {
+      assert.equal(tuple.length, 3, `${zone} SH coefficient must be RGB`);
+      for (const v of tuple) assert.ok(Number.isFinite(v), `${zone} SH coefficient must be finite`);
+    }
+    const [r, g, b] = coeffs[0];
+    assert.ok(r > g && g > b && b > 0, `${zone} DC band must be warm golden irradiance (r > g > b > 0), got ${coeffs[0]}`);
+  }
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes("sanctuary-radiosity-probe")
+      && sceneSrc.includes('new THREE.LightProbe(')
+      && sceneSrc.includes('this.interiorRadiosity.intensity = 0;'),
+    'scene.ts must wire THREE.LightProbe sanctuary-radiosity-probe with intensity = 0 outdoors',
+  );
+  for (const script of ['bake-masonry-pbr.mjs', 'bake-hero-pbr.mjs', 'bake-sanctuary-radiosity.mjs']) {
+    const src = read(`scripts/baku/${script}`);
+    assert.ok(src.includes('session.shutdown'), `scripts/baku/${script} must shut down Baku cleanly`);
+    if (script !== 'bake-hero-pbr.mjs') {
+      assert.ok(src.includes("scene.cycles.device = 'CPU'"), `scripts/baku/${script} must enforce CPU Cycles`);
+    }
+  }
+  console.log('  PASS  25/25 baked PBR maps synced, linear/fallback verified, Cycles SH radiosity & Baku scripts verified');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -12756,6 +12833,7 @@ async function main() {
     await checkPass111HalachahAndOverlaps(vite);
     await checkPass111(vite);
     await checkSafariMemoryFixes();
+    await checkStage3PbrAndRadiosity(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');

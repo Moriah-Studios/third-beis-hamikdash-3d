@@ -15,6 +15,18 @@ const groups = [
     'face-ashkenazi-man', 'face-ethiopian-teimani-man',
     'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
     'skin-micro-detail', 'woven-cloth-detail',
+    'jerusalem-limestone-ashlar-normal', 'jerusalem-limestone-ashlar-ormh',
+    'courtyard-pavement-normal', 'courtyard-pavement-ormh',
+    'gold-cheruvim-relief-v4-normal', 'gold-cheruvim-relief-v4-ormh',
+    'altar-whitewash-normal', 'altar-whitewash-ormh',
+    'jerusalem-marble-wave-normal', 'jerusalem-marble-wave-ormh',
+    'avnei-shish-marble-normal', 'avnei-shish-marble-ormh',
+    'avnei-kachal-marble-normal', 'avnei-kachal-marble-ormh',
+    'avnei-marmora-marble-normal', 'avnei-marmora-marble-ormh',
+    'corinthian-bronze-patina-normal', 'corinthian-bronze-patina-ormh',
+    'lebanon-cedar-normal', 'lebanon-cedar-ormh',
+    'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
+    'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
   ] },
   { size: 2048, quality: 88, names: [
     'jerusalem-marble-wave', 'jerusalem-limestone-ashlar', 'courtyard-pavement',
@@ -22,7 +34,7 @@ const groups = [
     'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina',
   ] },
   { size: 512, quality: 82, names: [
-    'tashbetz-linen', 'avnet-embroidery',
+    'tashbetz-linen', 'avnet-embroidery', 'beaten-gold-detail-normal',
   ] },
 ];
 

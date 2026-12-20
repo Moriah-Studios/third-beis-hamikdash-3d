@@ -89,6 +89,21 @@ const CHARACTER_PHOTOS = new Set<PhotoName>([
  * Smaller copies that `npm run build` writes beside the originals (`mobileTextures` in `vite.config.ts`). Keep both lists
  * the same. A name that is only here costs one failed request, and then the original loads.
  */
+const BAKED_PBR_MAPS: Partial<Record<PhotoName, { readonly normal: string; readonly ormh: string }>> = {
+  limestone: { normal: 'jerusalem-limestone-ashlar-normal', ormh: 'jerusalem-limestone-ashlar-ormh' },
+  pavement: { normal: 'courtyard-pavement-normal', ormh: 'courtyard-pavement-ormh' },
+  goldRelief: { normal: 'gold-cheruvim-relief-v4-normal', ormh: 'gold-cheruvim-relief-v4-ormh' },
+  whitewash: { normal: 'altar-whitewash-normal', ormh: 'altar-whitewash-ormh' },
+  marbleWave: { normal: 'jerusalem-marble-wave-normal', ormh: 'jerusalem-marble-wave-ormh' },
+  shish: { normal: 'avnei-shish-marble-normal', ormh: 'avnei-shish-marble-ormh' },
+  kachal: { normal: 'avnei-kachal-marble-normal', ormh: 'avnei-kachal-marble-ormh' },
+  marmora: { normal: 'avnei-marmora-marble-normal', ormh: 'avnei-marmora-marble-ormh' },
+  bronze: { normal: 'corinthian-bronze-patina-normal', ormh: 'corinthian-bronze-patina-ormh' },
+  cedar: { normal: 'lebanon-cedar-normal', ormh: 'lebanon-cedar-ormh' },
+  paroches: { normal: 'paroches-lion-v4-normal', ormh: 'paroches-lion-v4-ormh' },
+  parochesBack: { normal: 'paroches-eagle-v4-normal', ormh: 'paroches-eagle-v4-ormh' },
+};
+
 const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'jerusalem-limestone-ashlar', 'courtyard-pavement', 'jerusalem-marble-wave', 'altar-whitewash', 'lebanon-cedar',
   'tashbetz-linen', 'gold-cheruvim-relief-v4', 'paroches-lion-v4', 'paroches-eagle-v4',
@@ -97,6 +112,18 @@ const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin',
   'face-elder-sage', 'face-sephardi-man', 'face-woman-modest',
   'face-ashkenazi-man', 'face-ethiopian-teimani-man',
+  'jerusalem-limestone-ashlar-normal', 'jerusalem-limestone-ashlar-ormh',
+  'courtyard-pavement-normal', 'courtyard-pavement-ormh',
+  'gold-cheruvim-relief-v4-normal', 'gold-cheruvim-relief-v4-ormh',
+  'altar-whitewash-normal', 'altar-whitewash-ormh',
+  'jerusalem-marble-wave-normal', 'jerusalem-marble-wave-ormh',
+  'avnei-shish-marble-normal', 'avnei-shish-marble-ormh',
+  'avnei-kachal-marble-normal', 'avnei-kachal-marble-ormh',
+  'avnei-marmora-marble-normal', 'avnei-marmora-marble-ormh',
+  'corinthian-bronze-patina-normal', 'corinthian-bronze-patina-ormh',
+  'lebanon-cedar-normal', 'lebanon-cedar-ormh',
+  'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
+  'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
 ]);
 const MOBILE_1024_KEYS: ReadonlySet<string> = new Set(['jerusalem-aerial-near', 'jerusalem-aerial-wide']);
 
@@ -478,17 +505,38 @@ function normalFromAlbedo(tex: THREE.Texture, strength = 2): THREE.DataTexture {
 // Upgrading the library
 // ---------------------------------------------------------------------------
 
+interface BakedPair {
+  readonly normal: THREE.Texture;
+  readonly ormh: THREE.Texture;
+}
+
 interface Upgrade extends SurfaceOptions {
   strength: number;
   roughness: number;
   metalness?: number;
   /** Multiplies the image colour. Makes up for shading that is baked into a photo. */
   tint?: readonly [number, number, number];
+  /** Pre-baked Baku/Cycles tangent normal + linear RGBA ORM+Height pair; bypasses CPU `derive()`. */
+  baked?: BakedPair | null;
 }
 
 /** `shared` is for a material whose present maps belong to another one too, so they are not disposed of. */
 function upgrade(material: THREE.MeshStandardMaterial, photo: THREE.Texture | null, options: Upgrade, shared = false): void {
   if (!photo) return;
+  if (options.baked) {
+    if (!shared) disposeMaps(material);
+    material.map = photo;
+    material.normalMap = options.baked.normal;
+    material.normalScale.set(1, 1);
+    material.aoMap = options.baked.ormh;
+    material.roughnessMap = options.baked.ormh;
+    material.metalnessMap = options.baked.ormh;
+    material.roughness = options.roughness;
+    material.metalness = options.metalness ?? 0;
+    material.color.setRGB(...(options.tint ?? [1, 1, 1]));
+    material.needsUpdate = true;
+    return;
+  }
   const { surface } = derive(photo, options.strength, options);
   // Without a packed map the old one would multiply the new roughness, so keep the whole fallback.
   if (!surface) return;
@@ -715,9 +763,54 @@ const LINEN_REPEAT = 3;
 /** Share of the relief that a caller asks for. Six-ply linen is nearly flat. */
 const LINEN_RELIEF = 0.45;
 
+async function loadLinearCompanion(
+  fileBase: string,
+  quality: MaterialQuality,
+  anisotropy: number,
+  wrap: THREE.Wrapping = THREE.RepeatWrapping,
+): Promise<THREE.Texture | null> {
+  const url = `./textures/${fileBase}.webp`;
+  try {
+    const tex = await loadCappedPhoto(url, quality);
+    tex.name = fileBase;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.wrapS = tex.wrapT = wrap;
+    tex.anisotropy = anisotropy;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+async function loadBakedPair(
+  name: PhotoName,
+  quality: MaterialQuality,
+  colorAniso: number,
+  ormAniso: number,
+): Promise<[PhotoName, BakedPair | null]> {
+  const entry = BAKED_PBR_MAPS[name];
+  if (!entry) return [name, null];
+  const wrap = PICTURE_PHOTOS.has(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  const [normal, ormh] = await Promise.all([
+    loadLinearCompanion(entry.normal, quality, colorAniso, wrap),
+    loadLinearCompanion(entry.ormh, quality, ormAniso, wrap),
+  ]);
+  if (!normal || !ormh) {
+    normal?.dispose();
+    ormh?.dispose();
+    return [name, null];
+  }
+  return [name, { normal, ormh }];
+}
+
 function applyDetailMaps(
   details: Partial<Record<keyof typeof DETAIL_FILES, THREE.Texture | null>>,
   detailSize: number,
+  bakedBeatenGoldNormal?: THREE.Texture | null,
 ): Set<THREE.Texture> {
   const created = new Set<THREE.Texture>();
   if (details.stoneMicro) {
@@ -729,7 +822,11 @@ function applyDetailMaps(
     }
     details.stoneMicro.dispose();
   }
-  if (details.beatenGold) {
+  if (bakedBeatenGoldNormal) {
+    SHARED_DETAIL_MAPS.beatenGoldNormal.value = bakedBeatenGoldNormal;
+    created.add(bakedBeatenGoldNormal);
+    details.beatenGold?.dispose();
+  } else if (details.beatenGold) {
     const built = buildNormalData(details.beatenGold, 0.22, detailSize, 'none');
     if (built) {
       const nTex = linearTexture(built.data, built.width, built.height, details.beatenGold);
@@ -764,7 +861,7 @@ function applyDetailMaps(
     }
     details.clothMicro.dispose();
   }
-  if (details.stoneMicro || details.beatenGold || details.judeanRock || details.fireTurbulence || details.skinMicro || details.clothMicro) {
+  if (details.stoneMicro || details.beatenGold || bakedBeatenGoldNormal || details.judeanRock || details.fireTurbulence || details.skinMicro || details.clothMicro) {
     SHARED_DETAIL_MAPS.ready.value = 1;
   }
   for (const t of created) ownedDetailTextures.add(t);
@@ -802,17 +899,14 @@ function applyBaseUpgrades(
   derivedSize: number,
   ormAnisotropy: number,
   shared = false,
+  bakedPairs?: Partial<Record<PhotoName, BakedPair | null>>,
 ): void {
   // Before any map is derived from it, because those copy its repeat.
   photos.tashbetz?.repeat.setScalar(LINEN_REPEAT);
 
   const apply = (name: MaterialName, photo: PhotoName, opts: Upgrade): void => {
     try {
-      if (shared) {
-        upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy }, true);
-      } else {
-        upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy });
-      }
+      upgrade(materials[name], photos[photo] ?? null, { ...opts, size: derivedSize, ormAnisotropy, baked: bakedPairs?.[photo] ?? null }, shared);
     } catch (error) {
       console.warn(`Could not upgrade ${name}. The procedural version stays in use.`, error);
     }
@@ -894,21 +988,30 @@ export async function loadPhotorealisticTextures(
     }
   };
   const token = ++activePhotoToken;
-  const [photosList, detailList] = await Promise.all([
+  const { color: colorAniso } = anisotropyFor(activeQuality, maxAnisotropy);
+  const [photosList, detailList, bakedList, bakedBeatenGoldNormal] = await Promise.all([
     Promise.all(bootNames.map((n) => load(n))),
     Promise.all((Object.keys(DETAIL_FILES) as (keyof typeof DETAIL_FILES)[]).map(loadDetail)),
+    Promise.all((Object.keys(BAKED_PBR_MAPS) as PhotoName[]).map((n) => loadBakedPair(n, activeQuality, colorAniso, ormAnisotropy))),
+    loadLinearCompanion('beaten-gold-detail-normal', activeQuality, colorAniso, THREE.RepeatWrapping),
   ]);
   const photos = Object.fromEntries(photosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
   const details = Object.fromEntries(detailList) as Partial<Record<keyof typeof DETAIL_FILES, THREE.Texture | null>>;
+  const bakedPairs = Object.fromEntries(bakedList) as Partial<Record<PhotoName, BakedPair | null>>;
 
   if (token === activePhotoToken) {
-    applyDetailMaps(details, detailSize);
-    applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, false);
+    applyDetailMaps(details, detailSize, bakedBeatenGoldNormal);
+    applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, false, bakedPairs);
     materials.syncLinked();
     loadedPhotoSignature = photoSignatureFor(activeQuality);
   } else {
     for (const tex of Object.values(photos)) tex?.dispose();
     for (const tex of Object.values(details)) tex?.dispose();
+    for (const pair of Object.values(bakedPairs)) {
+      pair?.normal.dispose();
+      pair?.ormh.dispose();
+    }
+    bakedBeatenGoldNormal?.dispose();
   }
   releaseScratchCanvas();
 
@@ -1014,16 +1117,24 @@ export async function reloadPhotorealisticTextures(
   };
 
   const bootNames = (Object.keys(FILES) as PhotoName[]).filter((n) => !CHARACTER_PHOTOS.has(n));
-  const [photosList, detailList] = await Promise.all([
+  const [photosList, detailList, bakedList, bakedBeatenGoldNormal] = await Promise.all([
     Promise.all(bootNames.map(loadPhoto)),
     Promise.all((Object.keys(DETAIL_FILES) as (keyof typeof DETAIL_FILES)[]).map(loadDetail)),
+    Promise.all((Object.keys(BAKED_PBR_MAPS) as PhotoName[]).map((n) => loadBakedPair(n, quality, color, ormAnisotropy))),
+    loadLinearCompanion('beaten-gold-detail-normal', quality, color, THREE.RepeatWrapping),
   ]);
   const photos = Object.fromEntries(photosList) as Partial<Record<PhotoName, THREE.Texture | null>>;
   const details = Object.fromEntries(detailList) as Partial<Record<keyof typeof DETAIL_FILES, THREE.Texture | null>>;
+  const bakedPairs = Object.fromEntries(bakedList) as Partial<Record<PhotoName, BakedPair | null>>;
 
   if (token !== activePhotoToken) {
     for (const tex of Object.values(photos)) tex?.dispose();
     for (const tex of Object.values(details)) tex?.dispose();
+    for (const pair of Object.values(bakedPairs)) {
+      pair?.normal.dispose();
+      pair?.ormh.dispose();
+    }
+    bakedBeatenGoldNormal?.dispose();
     return false;
   }
 
@@ -1033,8 +1144,8 @@ export async function reloadPhotorealisticTextures(
   for (const t of prevOwnedDetails) oldTextures.add(t);
 
   // 2. Bind new detail & base textures (using shared=true so old textures stay alive until linked clones rebind).
-  applyDetailMaps(details, detailSize);
-  applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, true);
+  applyDetailMaps(details, detailSize, bakedBeatenGoldNormal);
+  applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, true, bakedPairs);
 
   // 3. Upgrade tashbetz & already-loaded character photos in-place (keeps existing mesh references valid).
   if (existingSkinMaps && photos.tashbetz && lastTashbetzRef) {
