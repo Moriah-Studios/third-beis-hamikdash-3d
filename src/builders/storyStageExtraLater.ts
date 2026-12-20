@@ -849,7 +849,8 @@ function gazisCourt(stage: Staging, approval: boolean): void {
   for (const s of SIGNS) {
     const x = GAZIS_X + s * 2.6;
     const scribe = stage.actor('pilgrim_herodian', [x, GAZIS_FLOOR, GAZIS_Z - 2.64], [x, GAZIS_Z], 'seated_watch',
-      s === -1 ? { en: 'Scribes of the court', he: 'סופרי הדיינים' } : undefined);
+      s === -1 ? { en: 'Scribes of the court', he: 'סופרי הדיינים' } : undefined,
+      s === -1 ? 1.05 : undefined);
     stage.put(writingTableDress(), [x, SHENI.levels.kohanim + 1.87, GAZIS_Z - 0.95]);
     const p = new PropModel();
     p.rod('cedar', [0, -0.14, 0], [0, 0.075, 0], 0.005);

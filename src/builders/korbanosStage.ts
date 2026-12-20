@@ -1105,7 +1105,7 @@ function holesAndArrow(c: Ctx, into: Bake, withArrow: boolean): void {
   for (const h of s.holes) into.put(M.hole, G.disc, xf(m3([h[0], h[1] + 0.012, h[2]]), [0.2 * A, 1, 0.2 * A]))
   if (!withArrow) return
   const mid = holeCentre(s)
-  into.put(M.glow, G.ring, xf(m3([mid[0], mid[1] + 0.04, mid[2]]), 0.62 * A))
+  into.put(M.glow, G.ring, xf(m3([mid[0], mid[1] + 0.04, mid[2]]), 0.44 * A))
   // The channel runs out from the corner, on the floor of the court.
   const dir = new THREE.Quaternion().setFromUnitVectors(_u, new THREE.Vector3(-0.7, 0, 0.7).normalize())
   for (let i = 0; i < 3; i++) {
@@ -1297,12 +1297,12 @@ function buildKarnos(c: Ctx): void {
     const hx = s.ax + sx * s.hornC
     const hz = sz * s.hornC
     const halo = new THREE.Mesh(G.ring, M.glow)
-    halo.position.copy(m3([hx, s.topY + s.hornH + 0.1, hz]))
-    halo.scale.set(0.86 * A, 1, 0.86 * A)
+    halo.position.copy(m3([hx, s.topY + s.hornH + 0.02, hz]))
+    halo.scale.set(0.78 * A, 1, 0.78 * A)
     halo.name = `keren-${corner}-halo`
     f.classroom.g.add(halo)
-    for (let i = 0; i <= k; i++) f.classroom.b.put(M.glow, G.sphere, xf(m3([hx, s.topY + s.hornH + 0.24 + i * 0.28, hz]), 0.11 * A))
-    f.ticks.push((t) => { const p = 1 + 0.34 * Math.max(0, Math.sin((t * 0.9 - k * 0.7) * Math.PI)) ** 2; halo.scale.set(0.86 * A * p, 1, 0.86 * A * p) })
+    for (let i = 0; i <= k; i++) f.classroom.b.put(M.glow, G.sphere, xf(m3([hx, s.topY + s.hornH + 0.18 + i * 0.28, hz]), 0.11 * A))
+    f.ticks.push((t) => { const p = 1 + 0.30 * Math.max(0, Math.sin((t * 0.9 - k * 0.7) * Math.PI)) ** 2; halo.scale.set(0.78 * A * p, 1, 0.78 * A * p) })
     for (const face of ['x', 'z'] as const) frame(c, f.classroom.b, hornFace(s, corner, face, hornY, 1.0, s.hornH * 0.9 + 0.1), 1.0, s.hornH * 0.9 + 0.1)
   })
   // The way of the Kohen: arrows along the Sovev, turning to the right (derech yamin). Each is 0.5 amos wide and 1.6 long, the width of
@@ -1709,9 +1709,9 @@ function buildMenachos(c: Ctx): void {
   f.classroom.b.put(M.glow, G.ring, xf(pan.clone().add(new THREE.Vector3(0, 0.07, 0)), [0.2, 0.2, 0.2]))
   f.classroom.b.put(M.glowSoft, G.sphere, xf(pan.clone().add(new THREE.Vector3(0.03, 0.09, 0.02)), [0.06, 0.04, 0.06]))
   f.classroom.b.put(M.glow, G.sphere, xf(pan.clone().add(new THREE.Vector3(-0.1, 0.12, 0.04)), 0.014))
-  const yesodCornerTop = m3([s.ax + sx * s.yesodHalf, s.yesodTop + 0.035, sz * s.yesodHalf])
-  f.classroom.b.put(M.glow, G.ring, xf(yesodCornerTop.clone().add(new THREE.Vector3(sx * 0.12, 0, sz * 0.12)), [0.32 * A, 1, 0.32 * A]))
-  f.classroom.b.put(M.glow, G.cone, xf(yesodCornerTop.clone().add(new THREE.Vector3(sx * 0.16, 0.38, sz * 0.16)), [0.065, 0.18, 0.065], [Math.PI, 0, 0]))
+  const yesodCornerFloor = m3([s.ax + sx * s.yesodHalf, s.base + 0.032, sz * s.yesodHalf])
+  f.classroom.b.put(M.glow, G.ring, xf(yesodCornerFloor.clone().add(new THREE.Vector3(sx * 0.26, 0, sz * 0.26)), [0.28 * A, 1, 0.28 * A]))
+  f.classroom.b.put(M.glow, G.cone, xf(yesodCornerFloor.clone().add(new THREE.Vector3(sx * 0.26, 0.34, sz * 0.26)), [0.065, 0.18, 0.065], [Math.PI, 0, 0]))
   // The remnant rests in a banded silver vessel on a turned cedar-and-bronze pedestal beside him.
   const vessel = stand.clone().add(new THREE.Vector3(sx * 0.9, 0, 0.0))
   f.base.b.put(M.cedar, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.04, 0)), [0.25, 0.08, 0.25]))
@@ -1771,12 +1771,18 @@ function buildHaof(c: Ctx): void {
   }
   // Olas HaOf: above the red line, at the south-eastern corner, from the Sovev. Chatas HaOf: below, at the south-western corner, from the floor.
   // Each Kohen holds the bird snugly between both palms before him, at chest height.
-  const se = m3(walkAt(s, 'SE'))
-  const seYawW = -Math.PI / 2
-  const seHand = se.clone().add(new THREE.Vector3(-0.4, 1.38, 0.0))
+  const se = s.stone
+    ? m3([s.ax + s.upperHalf + 0.40, s.sovevY as number, s.upperHalf - 0.82])
+    : m3(walkAt(s, 'SE'))
+  const seYawW = s.stone ? -Math.PI / 2 - 0.24 : -Math.PI / 2
+  const seFwd = new THREE.Vector3(Math.sin(seYawW), 0, Math.cos(seYawW))
+  const seSide = new THREE.Vector3(Math.cos(seYawW), 0, -Math.sin(seYawW))
+  const seHand = se.clone().addScaledVector(seFwd, 0.40).add(new THREE.Vector3(0, 1.38, 0))
   person(c, {
-    at: se, yaw: seYawW, kohen: true, handR: seHand.clone().add(new THREE.Vector3(0, 0, -0.055)), handL: seHand.clone().add(new THREE.Vector3(0, -0.008, 0.055)),
-    carry: (b) => dove(b, seHand.clone().sub(se).applyAxisAngle(_u, -seYawW).add(new THREE.Vector3(0, 0.025, 0)), 0.5),
+    at: se, yaw: seYawW, kohen: true,
+    handR: seHand.clone().addScaledVector(seSide, -0.055),
+    handL: seHand.clone().addScaledVector(seSide, 0.055).add(new THREE.Vector3(0, -0.008, 0)),
+    carry: (b) => dove(b, seHand.clone().sub(se).applyAxisAngle(_u, -seYawW).add(new THREE.Vector3(0, 0.025, 0)), 0.42),
   }, f.crew.g)
   const sw = m3(throwerAt(s, 'SW', 1.7))
   const swFace = m3([s.ax - s.half, (s.lowBand[0] + s.lowBand[1]) / 2, s.half - 0.4])

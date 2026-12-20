@@ -175,8 +175,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'har_sanhedrin_71',
         glide: [
-          { t: 0, pos: [8, 24.4, 60.2], target: [13, 16.8, 70.5], fov: 64 },
-          { t: 11, pos: [18, 23.4, 60.2], target: [13, 17.0, 71.0], fov: 62 },
+          { t: 0, pos: [8, 25.4, 60.2], target: [13, 16.0, 69.8], fov: 66 },
+          { t: 11, pos: [18, 24.6, 60.2], target: [13, 16.2, 70.2], fov: 64 },
         ],
       },
       {

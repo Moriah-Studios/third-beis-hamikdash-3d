@@ -2907,13 +2907,143 @@ async function checkPass31(vite) {
 
   // 10. Track 31B: sequences.ts — updated white_linen & 4-era daily_menorah_dishun cameras
   const seqSrc = read('src/data/sequences.ts');
-  assert.ok(seqSrc.includes("white_linen: era === 'bayis_sheni' ? camera([-9.5, 34.5, -53], [-4.5, 30, -60.5], 52) : immersionView(era),")
-    && seqSrc.includes('camera([-105.6, 14.4, 1.4], [-98.8, 12.2, 6.2], 54)')
-    && seqSrc.includes('camera([mx + 6.8, hy + 4.1, -3.0], [mx - 0.6, lampsY + 0.2, mz - 0.2], 56)')
+  assert.ok(seqSrc.includes("white_linen: era === 'bayis_sheni' ? camera([-9.0, 35.1, -53.2], [-4.3, 30.6, -60.6], 54) : immersionView(era),")
+    && seqSrc.includes('camera([-107.4, 14.6, 2.8], [-97.6, 12.2, 5.2], 62)')
+    && seqSrc.includes('camera([mx + 6.4, hy + 4.3, -4.1], [mx - 0.4, lampsY + 0.2, mz + 0.2], 59)')
     && seqSrc.includes('camera([mx + 6.4, hy + 4.3, 1.2], [mx - 0.6, lampsY + 0.55, mz], 58)')
     && seqSrc.includes('camera([mx + 6.0, hy + 4.3, 2.2], [mx - 0.5, lampsY + 0.3, mz], 58)'),
     'sequences.ts must update Bayis Sheni white_linen and all 4 daily_menorah_dishun cameras');
   console.log('  PASS  sequences.ts white_linen & 4-era daily_menorah_dishun cameras');
+}
+
+async function checkPass32(vite) {
+  console.log('\nPass #32 Zero-NaN Skinning, Closed Mishkan/Shiloh Paroches, Perf Round 6 & Playthrough/Craft Polish');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeEras.ts — zero-NaN distantMan weights, Crowd.finish wSum guard, .toNonIndexed() guards, closed Paroches, baked loaves, SHADOW_CELL, stoa-columns frustumCulled
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(!erasSrc.includes('weight / (from.array instanceof Uint16Array ? 65535 : 255)'),
+    'templeEras.ts distantMan() must not divide normalized integer skin weights by 255/65535');
+  assert.ok(erasSrc.includes('if (wSum <= 1e-6) skinMat.copy(invInto);')
+    && erasSrc.includes('if (v.lengthSq() > 1e-12) v.normalize();'),
+    'templeEras.ts Crowd.finish() must guard wSum <= 1e-6 and near-zero normals');
+  assert.ok(erasSrc.includes('stoaWinLimeRaw.index ? stoaWinLimeRaw.toNonIndexed() : stoaWinLimeRaw')
+    && erasSrc.includes('stoaArchRaw.index ? stoaArchRaw.toNonIndexed() : stoaArchRaw')
+    && erasSrc.includes('raw.index ? raw.toNonIndexed() : raw'),
+    'templeEras.ts must guard .toNonIndexed() calls with .index checks');
+  assert.ok(erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });')
+    && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.45, 4.95, 0, { depth: 0.34 });')
+    && erasSrc.includes('if (open > 0.01) {'),
+    'templeEras.ts must close Mishkan & Shiloh Paroches continuously (open = 0) and only tie cords when open');
+  assert.ok(erasSrc.includes("baked.name = 'lechem-hapanim-baked';")
+    && erasSrc.includes('baked.color.setHex(0xffd794);')
+    && erasSrc.includes("TB_NO_POINT_LIGHTS: ''"),
+    'templeEras.ts shulchan() must tint copied Lechem HaPanim loaves golden-baked with TB_NO_POINT_LIGHTS');
+  assert.ok(erasSrc.includes('const SHADOW_CELL = { least: 0.14, most: 0.36, ofLength: 0.06 } as const;')
+    && erasSrc.includes('mesh.frustumCulled = true;')
+    && erasSrc.includes("batch(w, m.shish, marble(flutedColumn(high, 0.85)), columns, 'stoa-columns'"),
+    'templeEras.ts must use tuned SHADOW_CELL and enable frustumCulled on Flock/stoa-columns');
+  console.log('  PASS  templeEras.ts skinning/NaN guards, closed Paroches, baked loaves, SHADOW_CELL & frustumCulled');
+
+  // 2. Track 32A perf/visual checks: templeArchitecture, visibility, harHabayisLife, jerusalemCity, jerusalemPilgrims, shaders
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes('kit.box(\'inShish\', x0, FACE, FLOOR - 0.55, FLOOR - 0.26, ...STAIR_SLOT);')
+    && archSrc.includes('() => FLOOR - 0.12')
+    && archSrc.includes('lerp(FLOOR - 0.12, 3.86')
+    && archSrc.includes('function simplifyShadowOutline(')
+    && archSrc.includes('simplifyShadowOutline(part.geometry, 0.22)'),
+    'templeArchitecture.ts must raise STAIR_SLOT water to FLOOR - 0.12 and simplify shadow outlines');
+  const visSrc = read('src/engine/visibility.ts');
+  assert.ok(visSrc.includes('const SANCTUARY_VESSEL_SECTIONS = new Set([')
+    && visSrc.includes("if (at.name === 'Sacred vessels') return inVesselSection;")
+    && visSrc.includes('Math.min(55, 114.6 * this.amahScale)'),
+    'visibility.ts must occlude interior Sacred vessels outside the Sanctuary');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(lifeSrc.includes('const skipFarProps = useFar && viewDist > 160;')
+    && lifeSrc.includes('if (!skipFarProps) {'),
+    'harHabayisLife.ts must skip sub-pixel far head props beyond 160 m');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes('function flatFarHouseGeometry(): THREE.BufferGeometry')
+    && citySrc.includes("makeBatch(herodianCityGroup, 'city-herodian-lower', flatFarGeo!")
+    && citySrc.includes("makeBatch(herodianCityGroup, 'city-north-houses', flatFarGeo!"),
+    'jerusalemCity.ts must use flatFarHouseGeometry for distant Herodian quarters');
+  const pilgSrc = read('src/builders/jerusalemPilgrims.ts');
+  assert.ok(pilgSrc.includes("flush('tabernae-and-shulchanim', false, 220);"),
+    'jerusalemPilgrims.ts must gate tabernae-and-shulchanim behind a 220 m LOD');
+  const shdSrc = read('src/materials/shaders.ts');
+  assert.ok(shdSrc.includes('float topFade = (1.0 - smoothstep(1.85, 2.75, p.y)) * (1.0 - smoothstep(1.0, 1.5, h));')
+    && shdSrc.includes('* topFade;'),
+    'shaders.ts must apply topFade fire-slice cutoff above the altar pyre');
+  console.log('  PASS  Track 32A water, shadow simplify, vessel occlusion, far props/houses/tabernae LOD & topFade');
+
+  // 3. playthroughWorldData.ts — zero blocked() spawn/station/camera regressions across C1–C7 + sukkos step 3 via [135, 0]
+  const { WalkGround, groundElevationAt } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const worldMod = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const checkLayout = (id, stepIdx, era, label) => {
+    const walk = new WalkGround();
+    walk.setEra(era);
+    walk.setShittah(DEFAULT_SHITTAH);
+    const lay = worldMod.resolveStepLayout(id, stepIdx, era);
+    for (const [kind, [x, z]] of [['spawn', lay.spawnAmos], ['station', lay.stationAmos]]) {
+      const y = groundElevationAt(x, z, era, true, walk.activeReading);
+      assert.ok(!walk.blocked(x, z, y), `${label} (${id}/${era}[${stepIdx}]) ${kind} blocked at (${x}, ${z}, ${y})`);
+    }
+    const [cx, cy, cz] = lay.storyCamera.pos;
+    assert.ok(!walk.blocked(cx, cz, cy), `${label} (${id}/${era}[${stepIdx}]) camera blocked at (${cx}, ${cy}, ${cz})`);
+  };
+  checkLayout('oleh_regel_pesach', 0, 'bayis_shlishi', 'C1');
+  checkLayout('oleh_regel_pesach', 1, 'bayis_shlishi', 'C1');
+  checkLayout('kohen_morning_payis', 0, 'bayis_shlishi', 'C2');
+  checkLayout('kohen_morning_payis', 1, 'bayis_shlishi', 'C2');
+  checkLayout('bikkurim_shavuos', 3, 'bayis_shlishi', 'C3');
+  checkLayout('bikkurim_shavuos', 2, 'bayis_sheni', 'C4');
+  checkLayout('sukkos_simchas_beis_hashoevah', 2, 'bayis_shlishi', 'C5');
+  checkLayout('sukkos_simchas_beis_hashoevah', 3, 'bayis_shlishi', 'C5');
+  checkLayout('sukkos_simchas_beis_hashoevah', 3, 'bayis_sheni', 'C6');
+  checkLayout('yom_kippur_kohen_gadol', 1, 'bayis_sheni', 'C7');
+  checkLayout('yom_kippur_kohen_gadol', 3, 'bayis_sheni', 'C7');
+  const sukkosS3 = worldMod.resolveStepLayout('sukkos_simchas_beis_hashoevah', 3, 'bayis_shlishi');
+  assert.ok(sukkosS3.autoWalkVia.some(([x, z]) => x === 135 && z === 0),
+    'sukkos_simchas_beis_hashoevah bayis_shlishi step 3 autoWalkVia must route via [135, 0]');
+  const walkS3 = new WalkGround();
+  walkS3.setEra('bayis_shlishi');
+  walkS3.setShittah(DEFAULT_SHITTAH);
+  let at = [sukkosS3.spawnAmos[0], groundElevationAt(sukkosS3.spawnAmos[0], sukkosS3.spawnAmos[1], 'bayis_shlishi', true, walkS3.activeReading), sukkosS3.spawnAmos[1]];
+  for (const [tx, tz] of sukkosS3.autoWalkVia) {
+    for (let k = 0; k < 600; k++) {
+      const dx = tx - at[0], dz = tz - at[2];
+      const d = Math.hypot(dx, dz);
+      if (d < 0.35) break;
+      const stepLen = Math.min(d, 0.5);
+      const r = walkS3.step(at, (dx / d) * stepLen, (dz / d) * stepLen);
+      assert.ok(Math.hypot(r[0] - at[0], r[2] - at[2]) >= 0.05, `sukkos step 3 stuck at (${at[0].toFixed(2)}, ${at[2].toFixed(2)}) -> (${tx}, ${tz})`);
+      at = [r[0], r[1], r[2]];
+    }
+  }
+  console.log('  PASS  playthroughWorldData.ts C1–C7 zero blocked() & sukkos step 3 autoWalkVia [135, 0]');
+
+  // 4. playthroughWorld.ts — TB_NO_POINT_LIGHTS on woolWhiteGlow & water
+  const ptWorldSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(ptWorldSrc.includes('woolWhiteGlow: noPt(')
+    && ptWorldSrc.includes('water: noPt(')
+    && /const noPt =[\s\S]*?TB_NO_POINT_LIGHTS: ''/.test(ptWorldSrc),
+    'playthroughWorld.ts must apply TB_NO_POINT_LIGHTS via noPt() to woolWhiteGlow and water');
+  console.log('  PASS  playthroughWorld.ts TB_NO_POINT_LIGHTS on woolWhiteGlow & water');
+
+  // 5. storyStageExtraLater.ts — lowered Scribes of the court labelYOffsetM
+  const extraLaterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(/Scribes of the court[\s\S]*?s === -1 \? 1\.05 : undefined/.test(extraLaterSrc),
+    'storyStageExtraLater.ts must nudge Scribes of the court labelYOffsetM down to seated desk height');
+  console.log('  PASS  storyStageExtraLater.ts Scribes of the court callout anchor');
+
+  // 6. scene.ts — Safari 3e8c280 guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('const isWebKit =')
+    && sceneSrc.includes('const SAFARI_PIXEL_RATIO_CAP:')
+    && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
+    'scene.ts must keep Safari 3e8c280 memory guards intact');
+  console.log('  PASS  scene.ts Safari 3e8c280 guards intact');
 }
 
 async function checkPass21(vite) {
@@ -3428,8 +3558,8 @@ async function checkPass25(vite) {
     && laterSrc.includes('const radius = inner + 0.66;'),
     'storyStageExtraLater.ts must include organic sculpted heifer & grounded Sanhedrin riser spacing');
   assert.ok(festSrc.includes('Connect ankles cleanly beneath trouser/robe legs')
-    && festSrc.includes('Softly curved lamb torso hugging behind the neck'),
-    'festivalStaging.ts must include grounded attached feet and curved carried lamb');
+    && festSrc.includes('Pinched-waist torso with broader shoulder hump'),
+    'festivalStaging.ts must include grounded attached feet and sculpted carried lamb');
   console.log('  PASS  Story/Festival fire, risers, heifer, feet & carried lamb');
 
   // 3. TSL WebGPU parity & WGSL safety + night mist smoothing in both scene.ts & tslShaders.ts
@@ -4047,6 +4177,7 @@ async function main() {
     await checkPass29(vite);
     await checkPass30(vite);
     await checkPass31(vite);
+    await checkPass32(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

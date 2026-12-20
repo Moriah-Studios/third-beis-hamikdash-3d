@@ -136,6 +136,10 @@ function createMaterials(): WorldMats {
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
     return m;
   };
+  const noPt = (m: THREE.MeshStandardMaterial) => {
+    m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+    return track(m);
+  };
 
   return {
     eyeDark: track(new THREE.MeshBasicMaterial({ color: 0x1a130e })),
@@ -143,7 +147,7 @@ function createMaterials(): WorldMats {
     linenWarm: std(0xe7ddcc, 0.88),
     argaman: std(0x6d254b, 0.78),
     crimson: std(0xb32626, 0.72),
-    woolWhiteGlow: track(new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8e0, emissiveIntensity: 0.45, roughness: 0.6 })),
+    woolWhiteGlow: noPt(new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8e0, emissiveIntensity: 0.45, roughness: 0.6 })),
     gold: std(0xe2b84a, 0.24, 0.88),
     silver: std(0xd7dce2, 0.22, 0.86),
     bronze: std(0x9b6e39, 0.36, 0.74),
@@ -160,7 +164,7 @@ function createMaterials(): WorldMats {
     oxBrown: std(0x6c4022, 0.84),
     oxDark: std(0x422614, 0.82),
     oliveLeaf: std(0x4c7436, 0.78),
-    water: track(new THREE.MeshStandardMaterial({ color: 0x3ba6c4, roughness: 0.14, metalness: 0.1, transparent: true, opacity: 0.86 })),
+    water: noPt(new THREE.MeshStandardMaterial({ color: 0x3ba6c4, roughness: 0.14, metalness: 0.1, transparent: true, opacity: 0.86 })),
     sheepVertexColor: std(0xffffff, 0.95, 0.02, true),
     beaconGold: track(new THREE.MeshBasicMaterial({ color: 0xf0c954, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false })),
     beaconCyan: track(new THREE.MeshBasicMaterial({ color: 0x6ce8ee, transparent: true, opacity: 0.54, side: THREE.DoubleSide, depthWrite: false })),

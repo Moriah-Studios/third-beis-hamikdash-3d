@@ -2954,28 +2954,104 @@ function drawLamb(m: Model, tier: Tier, coat: RGB = FLEECE, horns?: 'ram' | 'goa
   m.take(WHITE);
 }
 
-/** A lamb draped naturally across the shoulders, with head, drooping ears, and legs held in front. */
+/** A lamb draped naturally across the shoulders, sculpted with woolly fleece silhouette, raised head, floppy ears, and 4 slender legs. */
 function drawCarriedLamb(m: Model): void {
-  const wool = shade(FLEECE, 0.78);
-  const darkWool = shade(FLEECE, 0.62);
-  const hoof = linear(0x4a3a2c);
+  const wool = shade(FLEECE, 0.82);
+  const darkWool = shade(FLEECE, 0.64);
+  const hoof = linear(0x3a2c20);
+  const nose = linear(0x3b2a22);
   m.take(wool);
-  // Softly curved lamb torso hugging behind the neck and drooping down across both shoulders.
-  m.limb([
-    v3(-0.46, 2.58, 0.22), v3(-0.34, 2.86, -0.06), v3(-0.14, 2.98, -0.24),
-    v3(0.14, 2.97, -0.23), v3(0.34, 2.82, -0.04), v3(0.45, 2.58, 0.18),
-  ], [0.11, 0.17, 0.20, 0.19, 0.16, 0.09], 7, (i) => shade(wool, i === 2 || i === 3 ? 1.04 : 0.86), true);
-  // Sculpted lamb head, tapered snout & soft drooping ears peeking forward over left shoulder.
-  m.limb([v3(-0.44, 2.74, 0.12), v3(-0.47, 2.72, 0.30), v3(-0.44, 2.60, 0.46)], [0.105, 0.095, 0.048], 6, shade(wool, 0.84), true);
+
+  // Pinched-waist torso with broader shoulder hump, subtle wool-fleece ripples, and warm-ochre belly -> cream dorsal shading.
+  const spine = [
+    v3(-0.48, 2.66, 0.20),
+    v3(-0.35, 2.88, -0.05),
+    v3(-0.14, 2.97, -0.22),
+    v3(0.14, 2.97, -0.21),
+    v3(0.34, 2.83, -0.03),
+    v3(0.45, 2.60, 0.16),
+  ];
+  const baseRadii = [0.10, 0.19, 0.15, 0.18, 0.15, 0.08];
+  const sides = 10;
+  const n = spine.length;
+  const axis = v3(0, 1, 0);
+  const frames = spine.map((_, i) => {
+    const along = spine[Math.min(n - 1, i + 1)]!.clone().sub(spine[Math.max(0, i - 1)]!).normalize();
+    const u = axis.clone().addScaledVector(along, -axis.dot(along)).normalize();
+    return { u, v: along.cross(u) };
+  });
+  m.grid(n, sides, (i, j, o) => {
+    const k = Math.min(i, n - 1);
+    const a = (j / sides) * TAU;
+    const ripple = i >= n ? 0 : 0.02 * Math.sin(k * 2.3 + j * 2.1) * (k === 0 || k === n - 1 ? 0.35 : 1);
+    const r = i >= n ? 0 : baseRadii[k]! + ripple;
+    const { u, v } = frames[k]!;
+    const p = spine[k]!;
+    const cu = Math.cos(a) * r;
+    const sv = Math.sin(a) * r;
+    o.x = p.x + u.x * cu + v.x * sv;
+    o.y = p.y + u.y * cu + v.y * sv;
+    o.z = p.z + u.z * cu + v.z * sv;
+    // u points roughly upward (+Y): belly (cos < 0) warm-ochre 0.72 -> dorsal curls (cos > 0) cream 0.94.
+    const lift = lerp(0.72, 0.94, 0.5 + 0.5 * Math.cos(a));
+    const tuftShade = 0.96 + 0.06 * Math.sin(k * 3.1 + j * 1.9);
+    const base = lerp(0.86, 1.0, 0.5 + 0.5 * Math.cos(a));
+    [o.r, o.g, o.b] = shade(blend(darkWool, wool, base), lift * tuftShade);
+  }, { closed: true });
+
+  // Raised curved neck & head held clear up and slightly outward over the left shoulder for crisp rear & 3/4 silhouette.
+  m.limb(
+    [v3(-0.44, 2.74, 0.14), v3(-0.50, 2.86, 0.19), v3(-0.52, 2.84, 0.22)],
+    [0.105, 0.092, 0.088],
+    7,
+    (i) => shade(wool, i === 0 ? 0.88 : 0.94),
+    true,
+  );
+  // Cranium + tapered muzzle pointing slightly forward-outward.
+  m.limb(
+    [v3(-0.52, 2.85, 0.19), v3(-0.53, 2.83, 0.34), v3(-0.51, 2.74, 0.49)],
+    [0.092, 0.082, 0.044],
+    7,
+    (i) => (i === 2 ? blend(shade(wool, 0.78), nose, 0.45) : shade(wool, 0.90)),
+    true,
+  );
+  // Darker nose tip & small side eyes.
+  m.ball(v3(-0.51, 2.73, 0.515), v3(0.026, 0.021, 0.024), nose, 5, 3);
   for (const s of [-1, 1]) {
-    m.limb([v3(-0.46 + s * 0.08, 2.76, 0.22), v3(-0.46 + s * 0.15, 2.64, 0.20)], [0.036, 0.018], 4, darkWool, true);
+    m.ball(v3(-0.53 + s * 0.068, 2.845, 0.32), 0.016, linear(0x16100c), 4, 2);
+    // Wider outward-flared floppy ears (0.048 -> 0.022) unmistakable from rear and 3/4 views.
+    m.limb(
+      [
+        v3(-0.52 + s * 0.075, 2.875, 0.20),
+        v3(-0.52 + s * 0.175, 2.815, 0.18),
+        v3(-0.52 + s * 0.235, 2.715, 0.16),
+      ],
+      [0.048, 0.036, 0.022],
+      5,
+      darkWool,
+      true,
+    );
   }
+
   // Short curled wool tail on the right rump.
-  m.limb([v3(0.43, 2.62, 0.10), v3(0.48, 2.48, 0.16)], [0.055, 0.032], 4, darkWool, true);
-  // Fore & hind legs tucked gently forward to meet the bearer's raised hands with hooves.
-  for (const s of [-1, 1]) {
-    m.limb([v3(s * 0.35, 2.64, 0.14), v3(s * 0.29, 2.46, 0.28), v3(s * 0.22, 2.30, 0.39)], [0.068, 0.045, 0.036], 4,
-      (i) => (i === 2 ? hoof : shade(darkWool, 0.92)), true);
+  m.limb([v3(0.43, 2.64, 0.10), v3(0.49, 2.52, 0.12), v3(0.47, 2.43, 0.18)], [0.058, 0.044, 0.028], 5, darkWool, true);
+
+  // 4 distinct slender legs (pair of forelegs on left shoulder, pair of hind legs on right rump) with dark lower legs & hooves.
+  for (const [side, xOff, zOff] of [
+    [-1, -0.43, 0.14],
+    [-1, -0.31, 0.19],
+    [1, 0.30, 0.17],
+    [1, 0.41, 0.12],
+  ] as const) {
+    const handX = side * 0.23 + (Math.abs(xOff) > 0.36 ? side * 0.05 : -side * 0.03);
+    const handZ = zOff + 0.14;
+    m.limb(
+      [v3(xOff, 2.64, zOff), v3((xOff + handX) * 0.5, 2.46, zOff + 0.10), v3(handX, 2.28, handZ + 0.10)],
+      [0.052, 0.034, 0.028],
+      5,
+      (i) => (i === 2 ? hoof : i === 1 ? shade(hoof, 1.35) : shade(darkWool, 0.90)),
+      true,
+    );
   }
 }
 
@@ -3898,21 +3974,58 @@ function drawOx(m: Model, hide: RGB, dressed: boolean, stance: 'walking' | 'lyin
   m.limb([v3(0, 2.45, -2.06), v3(0, 2.2, -2.3), v3(0.02, 1.5, -2.36), v3(0.04, 1.05, -2.34)], [0.08, 0.06, 0.045, 0.04], 5, shade(hide, 0.85));
   m.limb([v3(0.04, 1.1, -2.34), v3(0.05, 0.9, -2.35), v3(0.06, 0.6, -2.33)], [0.045, 0.1, 0.03], 5, linear(0x33231a), true);
 
+  // Subtle hanging dewlap fold beneath the throat/brisket for an unmistakable ox profile.
+  m.alive = 0.2;
+  m.limb(
+    [v3(0, 2.40, 1.98), v3(0, 2.02, 1.78), v3(0, 1.66, 1.46), v3(0, 1.44, 1.04)],
+    [0.10, 0.12, 0.095, 0.06],
+    7,
+    (i) => shade(hide, 0.68 + i * 0.04),
+    true,
+  );
   m.alive = 0.35;
   m.within(frame(0, 2.74, 2.28, stance === 'lying' ? -0.8 : 0, 0.62), () => {
     const face = shade(hide, 1.03);
+    const muzzle = linear(0x2d2019);
     m.take(face);
     m.loft([
-      { y: 0.02, z: -0.16, w: 0.12, d: 0.16, pitch: up }, { y: 0.02, z: -0.04, w: 0.235, d: 0.25, pitch: up }, { y: 0, z: 0.2, w: 0.235, d: 0.26, pitch: up },
-      { y: -0.04, z: 0.46, w: 0.18, d: 0.21, pitch: up },
-      { y: -0.07, z: 0.72, w: 0.155, d: 0.165, pitch: up }, { y: -0.08, z: 0.88, w: 0.165, d: 0.15, pitch: up }, { y: -0.08, z: 0.97, w: 0.1, d: 0.1, pitch: up },
-      { y: -0.08, z: 0.99, w: 0, pitch: up },
-    ], 10, (i, a, o) => {
-      const c = i > 4 ? linear(0x3a2a22) : i === 4 ? blend(face, linear(0xd9c3a5), 0.5) : face;
-      [o.r, o.g, o.b] = shade(c, lerp(0.68, 1.04, 0.5 + 0.5 * Math.cos(a)));
+      { y: 0.03, z: -0.17, w: 0.13, d: 0.16, pitch: up },
+      { y: 0.03, z: -0.04, w: 0.245, d: 0.255, pitch: up },
+      { y: 0.015, z: 0.20, w: 0.245, d: 0.27, pitch: up },
+      { y: -0.035, z: 0.46, w: 0.18, d: 0.215, pitch: up },
+      { y: -0.065, z: 0.72, w: 0.158, d: 0.168, pitch: up },
+      { y: -0.075, z: 0.89, w: 0.178, d: 0.158, pitch: up },
+      { y: -0.075, z: 0.985, w: 0.11, d: 0.105, pitch: up },
+      { y: -0.075, z: 1.01, w: 0, pitch: up },
+    ], 14, (i, a, o) => {
+      // Sculpt subtle brow swell around the eyes and gentle bridge taper down the nasal bone.
+      if (i === 2) {
+        const brow = Math.max(0, Math.cos(a)) * 0.02;
+        const cheek = Math.abs(Math.sin(a)) * 0.014;
+        o.y += brow;
+        o.x *= 1 + cheek * 2;
+      } else if (i === 5) {
+        // Broadened nostril wing flare on the dampened muzzle pad.
+        o.x *= 1 + 0.06 * Math.abs(Math.sin(a));
+      }
+      const c = i > 4 ? muzzle : i === 4 ? blend(face, linear(0xd9c3a5), 0.5) : face;
+      [o.r, o.g, o.b] = shade(c, lerp(0.64, 1.06, 0.5 + 0.5 * Math.cos(a)));
     });
+    // Subtle dark lower-lip crease under muzzle pad.
+    m.ball(v3(0, -0.155, 0.87), v3(0.115, 0.042, 0.085), shade(muzzle, 0.72), 6, 3);
     for (const s of [-1, 1]) {
-      m.ball(v3(s * 0.215, 0.085, 0.2), v3(0.032, 0.04, 0.045), linear(0x120b08), 6, 3);
+      // Recessed dark nostrils on either side of the muzzle tip.
+      m.ball(v3(s * 0.082, -0.062, 0.945), v3(0.032, 0.024, 0.036), linear(0x140d0a), 5, 3);
+      // Brow ridge + shaded eyelid rim framing each dark eye cleanly.
+      m.limb(
+        [v3(s * 0.145, 0.175, 0.12), v3(s * 0.228, 0.138, 0.20), v3(s * 0.208, 0.105, 0.30)],
+        [0.026, 0.034, 0.02],
+        5,
+        shade(hide, 0.72),
+        true,
+      );
+      m.ball(v3(s * 0.214, 0.086, 0.205), v3(0.038, 0.044, 0.052), shade(hide, 0.56), 6, 3);
+      m.ball(v3(s * 0.224, 0.086, 0.21), v3(0.030, 0.036, 0.042), linear(0x120b08), 6, 3);
       // Ears hang out to the sides below the horns.
       m.limb([v3(s * 0.2, 0.06, -0.04), v3(s * 0.4, 0.02, -0.06), v3(s * 0.58, -0.07, -0.02)], [0.05, 0.095, 0.015], 5, shade(hide, 0.8), true);
       const horn = [v3(s * 0.15, 0.17, -0.06), v3(s * 0.36, 0.28, -0.07), v3(s * 0.54, 0.46, 0.02), v3(s * 0.56, 0.72, 0.12), v3(s * 0.47, 0.94, 0.18)];
@@ -4980,11 +5093,20 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         }
       }
     });
+    // Carved dark-cedar backrest panel behind the Nasi's white marble chair for clean contrast against the doorway jamb.
+    const nasiRow = TIERS[0]!;
+    const nasiZ = z + nasiRow.r - (aisle ? 0.45 : 0) + 0.54;
+    const nasiBacking = kit.shape('nasi chair backing', () => model((m) => {
+      m.box(0, 1.38, 0, 1.5, 2.3, 0.16, DARK_WOOD);
+      m.box(0, 2.58, -0.02, 1.66, 0.14, 0.22, shade(DARK_WOOD, 0.82));
+      for (const sx of [-0.72, 0.72]) m.box(sx, 1.35, -0.03, 0.14, 2.48, 0.2, linear(0x7e5f34));
+    }));
+    parts.push({ shape: nasiBacking, at: [x, y + nasiRow.seat - 1.1 * full, nasiZ], turn: SOUTH });
     // "Two scribes of the judges stand before them, one on the right and one on the left."
-    const scribe = kit.figure('scribe', 'mid', { ...MAN, robe: LINEN, mantle: linear(0x6d7f8c), hatTint: WOOL }, {
+    const scribe = kit.figure('scribe', 'near', { ...MAN, robe: LINEN, mantle: linear(0x6d7f8c), hatTint: WOOL, sleeve: 0.14 }, {
       right: [-0.2, 2.02, 0.76], left: [0.36, 1.98, 0.7], nod: 0.4, lean: 0.12,
     }, (m, { right }) => {
-      m.limb([right.clone().add(v3(0, -0.1, 0.06)), right.clone().add(v3(-0.1, 0.34, -0.04))], [0.012, 0.02], 3, linear(0x8a6a3c));
+      m.limb([right.clone().add(v3(0, -0.1, 0.06)), right.clone().add(v3(-0.1, 0.34, -0.04))], [0.014, 0.022], 5, linear(0x8a6a3c), true);
     });
     const desk = kit.shape('scroll on a desk', () => model((m) => drawLectern(m, 1.7, 1.1)));
     const page = kit.shape('page for a desk', () => model((m) => {

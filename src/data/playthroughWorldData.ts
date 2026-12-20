@@ -608,8 +608,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     if (era === 'bayis_shlishi') {
       const steps: StepWorldLayout[] = [
-        { spawnAmos: [268, 32], stationAmos: [264, 22], autoWalkVia: [[264, 22]], interactRadius: 12, storyCamera: camAt(272, 34, 264, 22, -3.5) },
-        { spawnAmos: [246, 6], stationAmos: [220, 0], autoWalkVia: [[228, 0], [220, 0]], interactRadius: 10, storyCamera: camAt(236, 4, 210, 0, 0) },
+        { spawnAmos: [262, 28], stationAmos: [260, 18], autoWalkVia: [[260, 18]], interactRadius: 12, storyCamera: camAt(264, 30, 258, 16, -3.5) },
+        { spawnAmos: [240, 0], stationAmos: [220, 0], autoWalkVia: [[228, 0], [220, 0]], interactRadius: 10, storyCamera: camAt(236, 4, 210, 0, 0) },
         { spawnAmos: [220, 0], stationAmos: [152, 16], autoWalkVia: [[195, 0], [152, 16]], interactRadius: 11, storyCamera: camAt(172, 12, 152, 16, 0) },
         { spawnAmos: [152, 16], stationAmos: [26, 18], autoWalkVia: [[110, 0], [60, 0], [26, 18]], interactRadius: 12, storyCamera: camAt(40, 20, 0, 0, 4) },
         { spawnAmos: [26, 18], stationAmos: [165, -20], autoWalkVia: [[75, 0], [165, -20]], interactRadius: 12, storyCamera: camAt(140, -16, 165, -20, 0) },
@@ -692,8 +692,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     }
     // Default: bayis_shlishi
     const steps: StepWorldLayout[] = [
-      { spawnAmos: [-15, 23], stationAmos: [-22, 18], autoWalkVia: [[-22, 18]], interactRadius: 12, storyCamera: camAt(-14, 24, -25, 15, 4) },
-      { spawnAmos: [-22, 18], stationAmos: [24, 30], autoWalkVia: [[14, 30], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 32, 0, 0, 4) },
+      { spawnAmos: [-15, 23], stationAmos: [-20, 20], autoWalkVia: [[-20, 20]], interactRadius: 12, storyCamera: camAt(-14, 24, -25, 15, 4) },
+      { spawnAmos: [-20, 20], stationAmos: [24, 30], autoWalkVia: [[-21, 49], [0, 49], [24, 49], [24, 30]], interactRadius: 10, storyCamera: camAt(34, 32, 0, 0, 4) },
       { spawnAmos: [24, 30], stationAmos: [-26, 2], autoWalkVia: [[10, 22], [-26, 2]], interactRadius: 10, storyCamera: camAt(-20, 6, -50, 0, 4) },
       { spawnAmos: [-26, 2], stationAmos: [-84, 0], autoWalkVia: [[-44, 0], [-66, 0], [-84, 0]], interactRadius: 8, storyCamera: camAt(-76, 2, -94, 0, 13) },
       { spawnAmos: [-84, 0], stationAmos: [-42, 0], autoWalkVia: [[-64, 0], [-42, 0]], interactRadius: 10, storyCamera: camAt(-42, 0, 20, 0, 10) },
@@ -735,7 +735,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         { spawnAmos: [264, 12], stationAmos: [256, 6], autoWalkVia: [[256, 6]], interactRadius: 12, storyCamera: camAt(264, 12, 256, 6, -3.5) },
         { spawnAmos: [256, 6], stationAmos: [174, 12], autoWalkVia: [[224, 0], [174, 12]], interactRadius: 11, storyCamera: camAt(190, 10, 174, 12, 0) },
         { spawnAmos: [174, 12], stationAmos: [82, 0], autoWalkVia: [[82, 0]], interactRadius: 11, storyCamera: camAt(96, 4, 70, 0, 4) },
-        { spawnAmos: [82, 0], stationAmos: [-22, 18], autoWalkVia: [[60, 0], [10, 22], [-22, 18]], interactRadius: 11, storyCamera: camAt(-28, 22, 0, 0, 4) },
+        { spawnAmos: [82, 0], stationAmos: [-20, 20], autoWalkVia: [[60, 0], [24, 0], [14, 49], [-21, 49], [-21, 22], [-20, 20]], interactRadius: 11, storyCamera: camAt(-28, 22, 0, 0, 4) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
@@ -769,7 +769,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: [-32, 14],
         autoWalkVia: [[24, 0], [-4, 22], [-32, 14]],
         interactRadius: 11,
-        storyCamera: camAt(-34, 18, -13, 0, 16),
+        storyCamera: camAt(-29.5, 22, -13, 0, 16),
       },
     ];
     return steps[stepIdx] ?? steps[0]!;
@@ -857,8 +857,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     const steps: StepWorldLayout[] = [
       { spawnAmos: [264, 18], stationAmos: [256, 14], autoWalkVia: [[256, 14]], interactRadius: 12, storyCamera: camAt(264, 18, 256, 14, -3.5) },
       { spawnAmos: [256, 14], stationAmos: [16, 48], autoWalkVia: [[220, 0], [75, 0], [16, 48]], interactRadius: 11, storyCamera: camAt(24, 46, 0, 20, 4) },
-      { spawnAmos: [16, 48], stationAmos: [-8, 10], autoWalkVia: [[0, 46], [0, 24], [0, 10], [-8, 10]], interactRadius: 9, storyCamera: camAt(-14, 14, 0, 0, 14) },
-      { spawnAmos: [-8, 10], stationAmos: [152, 24], autoWalkVia: [[0, 24], [0, 46], [75, 0], [152, 24]], interactRadius: 12, storyCamera: camAt(172, 28, 130, 0, 0) },
+      { spawnAmos: [16, 48], stationAmos: [-18, 20], autoWalkVia: [[0, 49], [-21, 49], [-21, 24], [-18, 20]], interactRadius: 9, storyCamera: camAt(-22, 23, -15.5, 15.5, 4) },
+      { spawnAmos: [-18, 20], stationAmos: [152, 24], autoWalkVia: [[-21, 24], [-21, 49], [0, 49], [28, 49], [28, 0], [75, 0], [135, 0], [152, 24]], interactRadius: 12, storyCamera: camAt(172, 28, 130, 0, 0) },
     ];
     return steps[stepIdx] ?? steps[0]!;
   }
@@ -867,7 +867,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       { spawnAmos: [212, 18], stationAmos: [204, 14], autoWalkVia: [[204, 14]], interactRadius: 12, storyCamera: camAt(224, 24, 204, 14, 0.04) },
       { spawnAmos: [204, 14], stationAmos: [8, 48], autoWalkVia: [[164, 0], [26, 0], [8, 48]], interactRadius: 11, storyCamera: camAt(18, 52, -13, 20, 16) },
       { spawnAmos: [8, 48], stationAmos: [-20, 12.5], autoWalkVia: [[-13, 46], [-13, 24], [-13, 12.5], [-20, 12.5]], interactRadius: 9, storyCamera: camAt(-24, 14, -13, 0, 25) },
-      { spawnAmos: [-20, 12.5], stationAmos: [106, 22], autoWalkVia: [[-20, 12.5], [-13, 12.5], [-13, 24], [-13, 46.5], [8, 48], [12, 30], [12, 0], [26, 0], [106, 22]], interactRadius: 12, storyCamera: camAt(126, 26, 76, 0, 6) },
+      { spawnAmos: [-20, 12.5], stationAmos: [106, 22], autoWalkVia: [[-20, 12.5], [-13, 12.5], [-13, 24], [-13, 46.5], [8, 48], [8, 30], [8, 0], [26, 0], [106, 22]], interactRadius: 12, storyCamera: camAt(126, 26, 76, 0, 6) },
     ];
     return steps[stepIdx] ?? steps[0]!;
   }
@@ -881,7 +881,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       storyCamera: { pos: [DG[0] + 20, -48, DG[1] + 58], target: [DG[0] + 8, -44, DG[1] + 40], fov: 58 },
     },
     {
-      spawnAmos: [12, 50],
+      spawnAmos: [8, 42],
       stationAmos: [-10, 48],
       autoWalkVia: [[DG[0], DG[1] - 58], [186, 100], [186, 0], [164, 0], [26, 0], [-10, 48]],
       interactRadius: 11,
@@ -897,7 +897,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     {
       spawnAmos: [-20, 12.5],
       stationAmos: [106, 24],
-      autoWalkVia: [[-20, 12.5], [-13, 12.5], [-13, 24], [-13, 46.5], [8, 48], [12, 30], [12, 0], [26, 0], [106, 24]],
+      autoWalkVia: [[-20, 12.5], [-13, 12.5], [-13, 24], [-13, 46.5], [8, 48], [8, 30], [8, 0], [26, 0], [106, 24]],
       interactRadius: 12,
       storyCamera: camAt(124, 24, 76, 0, 6),
     },
