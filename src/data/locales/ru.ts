@@ -794,6 +794,10 @@ export const LOCALE_RU = {
     kamtza_bar_kamtza: 'Камца и Бар Камца: жертва с изъяном',
     dir_haeitzim_aron: 'Приподнятая плита в Лишкат Дир а-Эйцим',
     yechezkel_measuring_reed: 'Видение Йехезкеля: измеряющий проводник и трость в шесть амот',
+    yeshayahu_heichal_vision: 'Видение Йешаяу в Эйхале',
+    shiloh_aron_capture: 'Пленение Арона и падение Эли в Шило',
+    david_nov_lechem: 'Давид и Лехем а-Паним Ахимелеха в Нове',
+    yechezkel_healing_river: 'Река исцеления, текущая к Мёртвому морю',
   },
 
   festivals: {

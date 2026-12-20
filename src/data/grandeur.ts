@@ -121,10 +121,13 @@ export type StoryId =
   | 'mateh_aharon'
   | 'chanah_shiloh'
   | 'shmuel_shiloh_call'
+  | 'shiloh_aron_capture'
+  | 'david_nov_lechem'
   | 'david_aravnah'
   | 'rishon_shamir_build'
   | 'shlomo_dedication'
   | 'yehoyada_yoash'
+  | 'yeshayahu_heichal_vision'
   | 'chizkiyahu_sancheriv'
   | 'yoshiyahu_aron'
   | 'jerusalem_expansion'
@@ -144,6 +147,7 @@ export type StoryId =
   | 'kamtza_bar_kamtza'
   | 'dir_haeitzim_aron'
   | 'yechezkel_measuring_reed'
+  | 'yechezkel_healing_river'
   | 'rabbi_akiva_promise'
   | 'shechinah_return'
   | 'asarah_beteves'
@@ -273,6 +277,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'shiloh_aron_capture',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Capture of the Aron & Eli’s Fall at Shiloh',
+      subtitle: 'The Aron leaves for battle, aged Eli waits by the road for news & the 369 years of Shiloh come to an end',
+      badge: 'Shmuel I 4 · 4 Scenes',
+    },
+    he: {
+      title: 'שביית ארון הברית ונפילת עלי בשילה',
+      subtitle: 'הארון יוצא למערכה, עלי הזקן מצפה לשמועה יד הדרך, ומסתיימות שלוש מאות שישים ותשע שנות שילה',
+      badge: 'שמואל א׳ ד׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'david_nov_lechem',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'David & Achimelech’s Lechem HaPanim at Nov',
+      subtitle: 'Fleeing and starving, David receives holy bread because saving a life comes first & takes the sword of Goliath',
+      badge: 'Shmuel I 21 · 4 Scenes',
+    },
+    he: {
+      title: 'דוד ואחימלך — לחם הפנים בנוב עיר הכהנים',
+      subtitle: 'דוד הבורח והרעב מקבל לחם קודש מפני פיקוח נפש ונוטל את חרב גוליית',
+      badge: 'שמואל א׳ כ״א · 4 סצנות',
+    },
+  },
+  {
     id: 'david_aravnah',
     group: 'bayis_rishon',
     en: {
@@ -326,6 +358,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'המלכת יואש בן שבע בעזרת הבית הראשון',
       subtitle: 'לאחר שש שנים שבהן הוחבא במקדש ממליך יהוידע הכהן הגדול את יואש הנער על העמוד בחצוצרות',
       badge: 'מלכים ב׳ י״א–י״ב · 4 סצנות',
+    },
+  },
+  {
+    id: 'yeshayahu_heichal_vision',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Yeshayahu’s Vision in the Heichal',
+      subtitle: 'Light and smoke fill the golden Heichal, a glowing coal purifies his lips & Yeshayahu answers “Here I am; send me!”',
+      badge: 'Yeshayahu 6 · 4 Scenes',
+    },
+    he: {
+      title: 'חזון ישעיהו הנביא בהיכל',
+      subtitle: 'אור ועשן ממלאים את ההיכל, גחלת מן המזבח מטהרת את שפתיו וישעיהו עונה ״הנני שלחני״',
+      badge: 'ישעיהו ו׳ · 4 סצנות',
     },
   },
   {
@@ -592,6 +638,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'חזון יחזקאל — קנה המידה של שש אמות',
       subtitle: 'מודד של אור מודד את השערים, התאים והחצר הפנימית, ויחזקאל כותב את צורת הבית לעיני ישראל',
       badge: 'יחזקאל מ׳–מ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'yechezkel_healing_river',
+    group: 'third_temple',
+    en: {
+      title: 'The River of Healing Flowing to the Dead Sea',
+      subtitle: 'A thread of water from beneath the threshold becomes a great river, fruit trees line its banks & the Salt Sea is healed',
+      badge: 'Yechezkel 47 · 4 Scenes',
+    },
+    he: {
+      title: 'נהר המרפא היוצא מן המקדש אל ים המלח',
+      subtitle: 'חוט של מים מתחת מפתן הבית נעשה נחל גדול, עצי פרי על שתי גדותיו וים המלח נרפא',
+      badge: 'יחזקאל מ״ז · 4 סצנות',
     },
   },
   {

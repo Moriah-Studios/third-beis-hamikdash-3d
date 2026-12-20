@@ -572,6 +572,168 @@ export const EARLY_EXTRA_STORIES = {
     ],
   },
 
+  shiloh_aron_capture: {
+    id: 'shiloh_aron_capture',
+    title: { en: 'Capture of the Aron & Eli’s Fall at Shiloh', he: 'שביית ארון הברית ונפילת עלי בשילה' },
+    sourceBadge: { en: 'Shmuel I 4:1–18 · Zevachim 118b', he: 'שמואל א׳ ד׳, א׳–י״ח · זבחים קי״ח ע״ב' },
+    // Eli’s seat stands at [-95, 0, 5], clear of the doorpost wall.
+    scenes: [
+      {
+        id: 'shiloh_aron_taken',
+        era: 'shiloh',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'The Aron Is Taken From Shiloh', he: '״נקחה אלינו משילה את ארון ברית ה׳״' },
+        narration: {
+          en: 'After a defeat at Even HaEzer, the elders of Israel say: “Let us take the Aron of the covenant of Hashem from Shiloh, and it will save us.” The covered Aron is carried out on its poles through the courtyard. Chofni and Pinchas, the sons of Eli, go with it.',
+          he: 'אחרי המפלה באבן העזר אומרים זקני ישראל: ״נקחה אלינו משילה את ארון ברית ה׳, ויבוא בקרבנו ויושיענו״. הארון המכוסה נישא בבדיו דרך החצר, ועימו שני בני עלי, חפני ופינחס.',
+        },
+        citation: { en: 'Shmuel I 4:1–4', he: 'שמואל א׳ ד׳, א׳–ד׳' },
+        sourceId: 'shiloh_stone_walls_curtains',
+        glide: [
+          { t: 0, pos: [-62, 8.5, -13], target: [-80, 2.6, 0], fov: 52 },
+          { t: 10, pos: [-66, 6, -10.5], target: [-74, 2.6, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'shiloh_eli_waits',
+        era: 'shiloh',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'Eli Waits Beside the Road', he: '״כי היה ליבו חרד על ארון האלוקים״' },
+        narration: {
+          en: 'Eli HaKohen is ninety-eight years old and can no longer see. He sits on his chair beside the road, waiting for news from the battle, “for his heart trembled for the Aron” of Hashem.',
+          he: 'עלי הכהן ״בן תשעים ושמונה שנה, ועיניו קמה ולא יכול לראות״. הוא יושב על הכיסא יד הדרך ומצפה לשמועה מן המערכה, ״כי היה ליבו חרד על ארון האלוקים״.',
+        },
+        citation: { en: 'Shmuel I 4:13, 4:15', he: 'שמואל א׳ ד׳, י״ג, ט״ו' },
+        sourceId: 'shiloh_doorpost_eli',
+        glide: [
+          { t: 0, pos: [-84.5, 5.4, 0.5], target: [-95, 2.6, 5], fov: 50 },
+          { t: 10, pos: [-88.5, 4.4, 1.8], target: [-95, 2.7, 5], fov: 46 },
+        ],
+      },
+      {
+        id: 'shiloh_runner_news',
+        era: 'shiloh',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'The Runner From the Battle', he: '״וירץ איש בנימין מהמערכה״' },
+        narration: {
+          en: 'A man of Binyamin runs from the battle and reaches Shiloh that same day, his clothes torn and earth on his head. He tells Eli that Israel has fled, that Chofni and Pinchas have died and that the Aron has been taken. At the mention of the Aron, Eli falls from his chair and passes away. He had judged Israel for forty years.',
+          he: 'איש בנימין רץ מן המערכה ומגיע לשילה ביום ההוא, ״ומדיו קרועים ואדמה על ראשו״. הוא מספר לעלי שנס ישראל, שמתו חפני ופינחס ושנלקח הארון. כשהוא מזכיר את הארון נופל עלי מעל הכיסא ונפטר, ״והוא שפט את ישראל ארבעים שנה״.',
+        },
+        citation: { en: 'Shmuel I 4:12–18', he: 'שמואל א׳ ד׳, י״ב–י״ח' },
+        sourceId: 'shiloh_kodashim_kalim',
+        glide: [
+          { t: 0, pos: [-85, 5.6, -0.8], target: [-91.2, 2.6, 5.2], fov: 50 },
+          { t: 10, pos: [-87.5, 4.6, 0.4], target: [-93.6, 2.6, 5.1], fov: 46 },
+        ],
+      },
+      {
+        id: 'shiloh_quiet_stone',
+        era: 'shiloh',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Shiloh Falls Silent', he: '״לכו נא אל מקומי אשר בשילו״' },
+        narration: {
+          en: 'The Mishkan stood at Shiloh for 369 years, with walls of stone and the woven Yerios above. After Eli’s death Shiloh was destroyed, and the Mishkan moved to Nov. Yirmeyahu later sends the people to look at Shiloh and learn: a holy place does not protect those who will not mend their ways. Teshuvah does.',
+          he: 'שלוש מאות שישים ותשע שנים עמד המשכן בשילה, אבנים מלמטה ויריעות מלמעלה. אחרי מות עלי חרבה שילה, והמשכן עבר לנוב. ברבות הימים אומר ירמיהו לעם ללכת אל שילה וללמוד: אין המקום הקדוש מגן על מי שאינו שב. ״היטיבו דרכיכם ומעלליכם״.',
+        },
+        citation: { en: 'Zevachim 118b · Yirmeyahu 7:3–14', he: 'זבחים קי״ח ע״ב · ירמיהו ז׳, ג׳–י״ד' },
+        sourceId: 'shiloh_stone_walls_curtains',
+        glide: [
+          { t: 0, pos: [-79, 6.2, -6.5], target: [-94.5, 2.8, 4.6], fov: 50 },
+          { t: 10, pos: [-66, 12.5, -15], target: [-94, 4, 2], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  david_nov_lechem: {
+    id: 'david_nov_lechem',
+    title: { en: 'David & Achimelech’s Lechem HaPanim at Nov', he: 'דוד ואחימלך — לחם הפנים בנוב עיר הכהנים' },
+    sourceBadge: { en: 'Shmuel I 21:1–10 · Menachos 95b–96a', he: 'שמואל א׳ כ״א, א׳–י׳ · מנחות צ״ה ע״ב–צ״ו ע״א' },
+    // Nov has no model of its own, so the court of Shiloh stands in for it. The Aron was not at Nov, so no camera looks behind the Paroches.
+    scenes: [
+      {
+        id: 'nov_david_arrives',
+        era: 'shiloh',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'David Comes to Nov Alone', he: '״מדוע אתה לבדך״' },
+        narration: {
+          en: 'After Shiloh, the Mishkan stood at Nov, the city of Kohanim. We stage it here in the court of our Shiloh model. David is fleeing from King Shaul and arrives alone and hungry. Achimelech HaKohen comes trembling to meet him: “Why are you alone?”',
+          he: 'אחרי שילה עמד המשכן בנוב, עיר הכהנים. כאן הוא מוצג בחצר של דגם שילה. דוד בורח מפני שאול ומגיע לבדו, רעב ועייף. ״ויחרד אחימלך לקראת דוד, ויאמר לו: מדוע אתה לבדך ואיש אין איתך״.',
+        },
+        citation: { en: 'Shmuel I 21:1–3, 22:19 · Zevachim 118b', he: 'שמואל א׳ כ״א, א׳–ג׳; כ״ב, י״ט · זבחים קי״ח ע״ב' },
+        sourceId: 'shiloh_kodashim_kalim',
+        glide: [
+          { t: 0, pos: [-68.5, 6.4, -8.5], target: [-80, 2.6, 0], fov: 52 },
+          { t: 10, pos: [-73, 4.8, -6.2], target: [-78, 2.6, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'nov_warm_loaves',
+        era: 'shiloh',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Bread Still Warm After a Week', he: '״לשום לחם חום ביום הילקחו״' },
+        narration: {
+          en: 'Every Shabbos the twelve loaves of the Lechem HaPanim are taken from the golden Shulchan, and fresh loaves take their place at once. By a miracle, the old loaves are still as warm as on the day they were set out. They are holy, and only Kohanim eat them.',
+          he: 'בכל שבת מסלקים את שנים עשר לחמי הפנים מן השולחן הטהור, ומיד נותנים לחם חדש במקומם. נס היה בלחם הפנים: ״סילוקו כסידורו״, והוא עודנו חם כביום שנערך. לחם קודש הוא, ורק הכהנים אוכלים אותו.',
+        },
+        citation: { en: 'Shmuel I 21:7 · Vayikra 24:5–9 · Menachos 95b–96b · Yoma 21a', he: 'שמואל א׳ כ״א, ז׳ · ויקרא כ״ד, ה׳–ט׳ · מנחות צ״ה ע״ב–צ״ו ע״ב · יומא כ״א ע״א' },
+        sourceId: 'avodah_shulchan',
+        glide: [
+          { t: 0, pos: [-101.4, 4.8, 0.9], target: [-107.5, 2, -2.6], fov: 58 },
+          { t: 10, pos: [-105.6, 4, 1.4], target: [-103, 1.8, -3], fov: 52 },
+        ],
+      },
+      {
+        id: 'nov_pikuach_nefesh',
+        era: 'shiloh',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Five Loaves to Save a Life', he: '״חמישה לחם תנה בידי״' },
+        narration: {
+          en: 'David asks for five loaves, but there is no bread except the Lechem HaPanim. The Gemara explains that David’s life was in danger from hunger. Pikuach nefesh, saving a life, overrides the prohibition, so Achimelech gives him the holy bread.',
+          he: 'דוד מבקש: ״חמישה לחם תנה בידי או הנמצא״, אך אין שם לחם אלא לחם הפנים. הגמרא מבארת שדוד היה מסוכן מרעב. פיקוח נפש דוחה את האיסור, ״וייתן לו הכהן קודש״.',
+        },
+        citation: { en: 'Shmuel I 21:4–7 · Menachos 95b–96a · Yoma 82b', he: 'שמואל א׳ כ״א, ד׳–ז׳ · מנחות צ״ה ע״ב–צ״ו ע״א · יומא פ״ב ע״ב' },
+        sourceId: 'lechem_hapanim',
+        glide: [
+          { t: 0, pos: [-78.5, 5.4, -6.8], target: [-84, 2.6, 0], fov: 50 },
+          { t: 10, pos: [-81.5, 4.3, -4.8], target: [-84, 2.7, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'nov_sword_ephod',
+        era: 'shiloh',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: '“There Is None Like It; Give It to Me”', he: '״אין כמוה, תננה לי״' },
+        narration: {
+          en: 'David asks whether there is a spear or a sword at hand. Achimelech answers that the sword of Goliath, whom David struck down in the Valley of Elah, is there, wrapped in a cloth behind the Ephod. David says: “There is none like it; give it to me.” He takes it and continues his flight that same day.',
+          he: 'דוד שואל אם יש שם חנית או חרב. אחימלך משיב: ״חרב גוליית הפלשתי אשר הכית בעמק האלה, הנה היא לוטה בשמלה אחרי האפוד״. אומר דוד: ״אין כמוה, תננה לי״. הוא נוטל אותה וממשיך בבריחתו ביום ההוא.',
+        },
+        citation: { en: 'Shmuel I 21:9–11', he: 'שמואל א׳ כ״א, ט׳–י״א' },
+        sourceId: 'ephod',
+        glide: [
+          { t: 0, pos: [-81, 5.4, -5], target: [-87.5, 2.6, 2.6], fov: 50 },
+          { t: 10, pos: [-84.4, 4.2, -3], target: [-87, 2.7, 2.5], fov: 46 },
+        ],
+      },
+    ],
+  },
+
   david_aravnah: {
     id: 'david_aravnah',
     title: { en: 'King David Purchases Goren Aravnah', he: 'דוד המלך קונה את גורן ארוונה היבוסי' },
@@ -811,6 +973,87 @@ export const EARLY_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [-116.8, 27.2, -7.2], target: [-122, 22.8, 0], fov: 55 },
           { t: 11, pos: [-120.5, 25.4, -6.0], target: [-122.8, 22.2, 0], fov: 52 },
+        ],
+      },
+    ],
+  },
+
+  yeshayahu_heichal_vision: {
+    id: 'yeshayahu_heichal_vision',
+    title: { en: 'Yeshayahu’s Vision in the Heichal', he: 'חזון ישעיהו הנביא בהיכל' },
+    sourceBadge: { en: 'Yeshayahu 6:1–8 · Yevamos 49b', he: 'ישעיהו ו׳, א׳–ח׳ · יבמות מ״ט ע״ב' },
+    // The whole story is a prophetic vision, not a physical entry into the Heichal. The Seraphim appear only as light and smoke.
+    scenes: [
+      {
+        id: 'yeshayahu_year_uziyahu',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: 'In the Year of King Uziyahu’s Death', he: '״בשנת מות המלך עוזיהו״' },
+        narration: {
+          en: 'In the year of King Uziyahu’s death, Yeshayahu is shown the Heichal in a prophetic vision. Rashi explains that this was the year the king was struck with tzaraas. Light fills the gilded hall, and the glory of Hashem fills the House. Yeshayahu stands in awe, facing the golden altar and the Paroches.',
+          he: '״בשנת מות המלך עוזיהו״ נראה ההיכל לישעיהו במראה הנבואה. רש״י מפרש שזו השנה שבה נצטרע המלך. אור ממלא את ההיכל המצופה זהב, וכבוד ה׳ ממלא את הבית, ״ושוליו מלאים את ההיכל״. ישעיהו עומד ביראה, ופניו אל מזבח הזהב ואל הפרוכת.',
+        },
+        citation: { en: 'Yeshayahu 6:1 with Rashi · Melachim I 6:4 · Yevamos 49b', he: 'ישעיהו ו׳, א׳ ורש״י שם · מלכים א׳ ו׳, ד׳ · יבמות מ״ט ע״ב' },
+        sourceId: 'heichal',
+        glide: [
+          { t: 0, pos: [-69.5, 7.2, 2.6], target: [-92, 3.4, 0], fov: 54 },
+          { t: 10, pos: [-71.5, 6, 2.2], target: [-92, 3.6, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'yeshayahu_kadosh_smoke',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: '“Kadosh, Kadosh, Kadosh”', he: '״קדוש, קדוש, קדוש״' },
+        narration: {
+          en: 'Yeshayahu hears the Seraphim call to one another: “Kadosh, Kadosh, Kadosh… the whole earth is full of His glory.” The posts of the threshold shake at the sound, and the House fills with smoke. We show this only through light and smoke.',
+          he: 'ישעיהו שומע את השרפים קוראים זה אל זה: ״קדוש, קדוש, קדוש… מלוא כל הארץ כבודו״. ״וינועו אמות הסיפים מקול הקורא, והבית יימלא עשן״. כאן מוצג המראה באור ובעשן בלבד.',
+        },
+        citation: { en: 'Yeshayahu 6:2–4', he: 'ישעיהו ו׳, ב׳–ד׳' },
+        sourceId: 'mizbeach_hazahav',
+        glide: [
+          { t: 0, pos: [-72.5, 5.2, -2.6], target: [-94, 4, 0], fov: 54 },
+          { t: 10, pos: [-75, 7.6, -3.4], target: [-95, 5.6, 0], fov: 58 },
+        ],
+      },
+      {
+        id: 'yeshayahu_glowing_coal',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Glowing Coal From the Altar', he: '״ובידו רצפה… מעל המזבח״' },
+        narration: {
+          en: 'Yeshayahu says: “I am a man of unclean lips, and I dwell among a people of unclean lips.” In the vision, a glowing coal from the altar is brought to his mouth, and he is told: “Your iniquity is removed, and your sin is atoned for.” Now he is ready for his mission.',
+          he: 'ישעיהו אומר: ״איש טמא שפתיים אנוכי, ובתוך עם טמא שפתיים אנוכי יושב״. במראה הנבואה מובאת רצפה, גחלת לוהטת מעל המזבח, ונוגעת בפיו, ונאמר לו: ״וסר עוונך וחטאתך תכופר״. עתה הוא מוכן לשליחותו.',
+        },
+        citation: { en: 'Yeshayahu 6:5–7 with Rashi', he: 'ישעיהו ו׳, ה׳–ז׳ ורש״י שם' },
+        sourceId: 'avodah_ketores',
+        glide: [
+          { t: 0, pos: [-88, 5.2, 7.4], target: [-90.5, 3, 0], fov: 56 },
+          { t: 10, pos: [-87.5, 4.4, 5.6], target: [-88.5, 3.2, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'yeshayahu_hineni',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: '“Here I Am; Send Me!”', he: '״הנני שלחני״' },
+        narration: {
+          en: 'Yeshayahu hears the call: “Whom shall I send, and who will go for us?” He answers at once: “Hineni, shlacheni!” — “Here I am; send me!” Around him stand the ten golden Menoros and ten golden Shulchanos that Shlomo made, with those of Moshe between them.',
+          he: 'ישעיהו שומע את הקריאה: ״את מי אשלח ומי ילך לנו״, ומיד הוא עונה: ״הנני שלחני״. סביבו עומדים עשר מנורות הזהב ועשרת שולחנות הזהב שעשה שלמה, ושל משה ביניהם.',
+        },
+        citation: { en: 'Yeshayahu 6:8 · Divrei HaYamim II 4:7–8 · Menachos 98b–99a', he: 'ישעיהו ו׳, ח׳ · דברי הימים ב׳ ד׳, ז׳–ח׳ · מנחות צ״ח ע״ב–צ״ט ע״א' },
+        sourceId: 'rishon_ten_menoros_shulchanos',
+        glide: [
+          { t: 0, pos: [-109.5, 7.2, 1.2], target: [-88, 3.4, 0], fov: 58 },
+          { t: 10, pos: [-90.5, 4.8, 2], target: [-82, 3.2, 0], fov: 50 },
         ],
       },
     ],

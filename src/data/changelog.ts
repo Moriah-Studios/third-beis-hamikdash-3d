@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Tanach & Gemara Stories: Yeshayahu in the Heichal, The River of Healing, Shiloh’s Aron & David at Nov',
+      he: 'ארבעה סיפורי תנ״ך וגמרא חדשים בתלת־ממד: חזון ישעיהו, נהר המרפא, שביית הארון בשילה ודוד בנוב',
+    },
+    en: [
+      'Yeshayahu’s Vision in the Heichal: enter Solomon’s gilded Heichal in prophetic vision as light shafts fill the Sanctuary, fragrant smoke rises amid the call of Kedushah, a single glowing coal lifts from the golden Altar, and Yeshayahu answers “Hineni, shlacheni!”',
+      'The River of Healing Flowing to the Dead Sea: follow the crystal spring emerging beneath the Third Temple threshold, trace its widening channel past the East Gate, behold fruit-laden orchards flourishing along the Kidron Valley banks strictly outside Har HaBayis, and look eastward toward the healed Salt Sea.',
+      'Capture of the Aron & Eli’s Fall at Shiloh: witness the covered Aron borne out of Shiloh on its poles, aged Eli waiting by the doorpost with trembling heart, the Benjamite runner arriving at dusk with tragic tidings, and the quiet twilight lesson of true repentance.',
+      'David & Achimelech’s Lechem HaPanim at Nov: follow fleeing David arriving at the sanctuary courtyard at dawn, see the twelve warm loaves resting on the golden removal table on Shabbos, watch Achimelech give five loaves to save a life, and see Goliath’s wrapped sword brought out from behind the Ephod.',
+    ],
+    he: [
+      'חזון ישעיהו הנביא בהיכל: קרני אור שוטפות את היכל הזהב של שלמה בחזון הנבואה, עשן הקטורת ממלא את הבית בקריאת קדושה, רצפת אש זוהרת נישאת ממזבח הזהב וישעיהו משיב ״הנני שלחני״.',
+      'נהר המרפא היוצא מן המקדש אל ים המלח: פלג המים היוצא מתחת למפתן הבית השלישי, התרחבותו אל מחוץ לשער המזרחי, עצי הפרי הפורחים לאורך הנחל בעמק מחוץ להר הבית והמבט אל הים הנרפא.',
+      'שביית ארון הברית ונפילת עלי בשילה: הכהנים נושאים את הארון המכוסה בבדיו אל שדה הקרב, עלי הזקן ממתין ליד המזוזה ולבו חרד על ארון ה׳, איש בנימין המבשר בין הערביים והדממה המלמדת על כוחה של תשובה.',
+      'דוד ואחימלך — לחם הפנים בנוב עיר הכהנים: בואו של דוד הנמלט עם שחר, שתים עשרה חלות לחם הפנים החמות על שולחן הזהב בשבת, מסירת חמש החלות מפני פיקוח נפש והוצאת חרב גלית העטופה מאחורי האפוד.',
+    ],
+  },
+  {
     version: '1.9.9',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

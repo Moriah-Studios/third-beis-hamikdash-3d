@@ -6,7 +6,7 @@ import { ERA_LAYOUT } from '../data/eras';
 import { FESTIVAL_SITES } from '../data/events';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
-import { terrainHeightAt } from '../engine/scene';
+import { gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
 import { createVolumePlume } from '../materials/volumePlume';
 import {
   applyProstrationPose, buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
@@ -93,6 +93,13 @@ const finishes = {
   flour: [0xf1e6cd, 0.97, 0],
   sapphire: [0x2b5ea8, 0.34, 0.04],
   engraving: [0xbfd4ef, 0.6, 0],
+  bark: [0x6a4a31, 0.95, 0],
+  leafEmerald: [0x1f8c4e, 0.82, 0],
+  leafDeep: [0x146a3b, 0.86, 0],
+  leafSun: [0x4fae3f, 0.80, 0],
+  figGold: [0xe2a92f, 0.52, 0],
+  pomegranate: [0xb1112d, 0.46, 0.02],
+  citron: [0xf2d443, 0.50, 0],
 } as const;
 type Finish = keyof typeof finishes;
 
@@ -3905,10 +3912,19 @@ function dirTile(stage: Staging, moment: 'inspect' | 'turn' | 'memory') {
   });
 }
 
-function yechezkel(stage: Staging, [x, fixedY, z]: Vec3, writing = false, following = false) {
-  const prophet = stage.host.place('pilgrim_biblical', x, z, fixedY === 4 ? 32 : x - 5, following ? z : 0, following ? 'walk' : 'idle', {
+interface YechezkelPath {
+  look?: readonly [number, number];
+  walkTo?: readonly [number, number];
+  walkDur?: number;
+  /** Head pitch in radians; positive looks down. */
+  gaze?: number;
+}
+
+function yechezkel(stage: Staging, [x, fixedY, z]: Vec3, writing = false, following = false, path: YechezkelPath = {}) {
+  const [lookX, lookZ] = path.look ?? [fixedY === 4 ? 32 : x - 5, following ? z : 0];
+  const prophet = stage.host.place('pilgrim_biblical', x, z, lookX, lookZ, following ? 'walk' : 'idle', {
     fixedY, elder: true, label: { en: 'Yechezkel HaNavi', he: 'יחזקאל הנביא' },
-    walkTo: following ? [208, z] : undefined, walkDur: 12,
+    walkTo: following ? (path.walkTo ?? [208, z]) : undefined, walkDur: path.walkDur ?? 12,
   });
   const scroll = propheticScroll();
   if (writing) {
@@ -3924,15 +3940,18 @@ function yechezkel(stage: Staging, [x, fixedY, z]: Vec3, writing = false, follow
   stage.grip(pen.finish('Reed stylus'), prophet.handHold);
   offerBeforeHim(stage, prophet);
   stage.animate(t => {
-    prophet.head.rotation.x = writing ? 0.34 : -0.12;
+    prophet.head.rotation.x = writing ? 0.34 : (path.gaze ?? -0.12);
     if (writing) {
       prophet.rightForearm.rotation.x = -1.08 + 0.08 * Math.sin(4 * t);
       prophet.rightForearm.rotation.z = 0.10 + 0.11 * Math.sin(2.5 * t);
     }
   });
+  return prophet;
 }
 
-function measuringReed(stage: Staging, at: Vec3, glide = false) {
+/** `glide` is the travel in amos along x over `duration` seconds; `true` is the 32-amah westward walk of the gate scene. */
+function measuringReed(stage: Staging, at: Vec3, glide: boolean | number = false, duration = 12) {
+  const travel = glide === true ? -32 : glide || 0;
   const p = new PropModel();
   const half = 3 * AMAH;
   p.rod('gold', [-half, 0, 0], [half, 0, 0], 0.035, 0.03);
@@ -3944,7 +3963,7 @@ function measuringReed(stage: Staging, at: Vec3, glide = false) {
   const reed = stage.put(p.finish('Six-amah measuring reed'), at);
   const glow = veil(stage, 'Measuring light', 1, 0xffd775, THREE.AdditiveBlending, at, THREE.FrontSide);
   stage.animate((t, seconds) => {
-    const dx = glide ? -32 * AMAH * Math.min(1, seconds / 12) : 0.12 * Math.sin(0.7 * t);
+    const dx = travel ? travel * AMAH * Math.min(1, seconds / duration) : 0.12 * Math.sin(0.7 * t);
     const dy = 0.055 * Math.sin(1.4 * t);
     reed.position.set(at[0] * AMAH + dx, at[1] * AMAH + dy, at[2] * AMAH);
     glow.set(0, dx, dy, 0, 0.84, 3.7, 0.68);
@@ -4012,6 +4031,204 @@ function yechezkelDesign(stage: Staging) {
   pulseGold(stage, ribbons, 'Five hundred and one hundred amah squares', [0, 0, 0]);
 }
 
+// ---------------------------------------------------------------------------
+// Yechezkel 47:1–12 — the river from beneath the threshold, and the trees on its banks
+// ---------------------------------------------------------------------------
+
+/** Centre line of the valley river below the Eastern Wall, from `WATER_PATH` and the Catmull-Rom spine in `buildStream()`. */
+const RIVER_SPINE: readonly (readonly [number, number])[] = [[265.5, 10.2], [295, 10.6], [350, 13], [425, 26], [468, 42]];
+const RIVER_WIDTHS: readonly (readonly [number, number])[] = [[276, 1.3], [300, 2.6], [425, 6.4], [600, 7.5]];
+/** No fruit tree stands inside Har HaBayis (Devarim 16:21; Rambam, Beis HaBechirah 1:9): the orchards begin well outside its Eastern Wall. */
+const ORCHARD_MIN_X = 282;
+
+function piecewise(table: readonly (readonly [number, number])[], x: number): number {
+  if (x <= table[0]![0]) return table[0]![1];
+  for (let i = 1; i < table.length; i++) {
+    const [x1, v1] = table[i]!;
+    const [x0, v0] = table[i - 1]!;
+    if (x <= x1) return lerp(v0, v1, (x - x0) / (x1 - x0));
+  }
+  return table.at(-1)![1];
+}
+const riverZ = (x: number) => piecewise(RIVER_SPINE, x);
+const riverHalf = (x: number) => piecewise(RIVER_WIDTHS, x);
+/** Ground height in metres at amos coordinates; the lower of the smooth terrain and the graded mesh, so a trunk never floats. */
+const valleyGround = (x: number, z: number) => Math.min(terrainHeightAt(x * AMAH, z * AMAH), gradedTerrainHeightAt(x * AMAH, z * AMAH));
+
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function lowOval(p: PropModel, finish: Finish, [rx, ry, rz]: Vec3, at: Vec3, width = 8, height = 5): void {
+  p.add(finish, new THREE.SphereGeometry(1, width, height).scale(rx, ry, rz).translate(...at));
+}
+
+type FruitTree = 'fig' | 'pomegranate' | 'citron';
+const FRUIT_TREES: Record<FruitTree, { fruit: Finish; r: number; stretch: number; height: number; spread: number }> = {
+  fig: { fruit: 'figGold', r: 0.105, stretch: 1.15, height: 3.3, spread: 1.9 },
+  pomegranate: { fruit: 'pomegranate', r: 0.12, stretch: 1, height: 2.7, spread: 1.45 },
+  citron: { fruit: 'citron', r: 0.1, stretch: 1.4, height: 3.1, spread: 1.55 },
+};
+const FOLIAGE: readonly Finish[] = ['leafEmerald', 'leafDeep', 'leafSun'];
+
+/** One gnarled fruit tree in world metres with its foot at `y` (the ground), merged into `p`. */
+function plantFruitTree(p: PropModel, rnd: () => number, [x, y, z]: Vec3, kind: FruitTree, scale: number): void {
+  const k = FRUIT_TREES[kind];
+  const h = k.height * scale;
+  const reach = k.spread * scale;
+  const lean: [number, number] = [(rnd() - 0.5) * 0.5 * scale, (rnd() - 0.5) * 0.5 * scale];
+  const fork: Vec3 = [x + lean[0], y + h * 0.5, z + lean[1]];
+  p.rod('bark', [x, y - 0.35, z], [x, y + 0.45 * scale, z], 0.36 * scale, 0.22 * scale);
+  p.rod('bark', [x, y + 0.3 * scale, z], fork, 0.21 * scale, 0.12 * scale);
+  const turn = rnd() * TAU;
+  const lobes = 4;
+  for (let i = 0; i < lobes; i++) {
+    const a = turn + i * TAU / lobes + (rnd() - 0.5) * 0.5;
+    const out = reach * (0.5 + 0.2 * rnd());
+    const centre: Vec3 = [fork[0] + Math.cos(a) * out, y + h * (0.8 + 0.14 * rnd() - (i % 2) * 0.09), fork[2] + Math.sin(a) * out];
+    p.rod('bark', fork, [lerp(fork[0], centre[0], 0.8), lerp(fork[1], centre[1], 0.8) - 0.05, lerp(fork[2], centre[2], 0.8)], 0.1 * scale, 0.05 * scale);
+    const size: Vec3 = [reach * 0.62, reach * 0.5, reach * 0.62];
+    lowOval(p, FOLIAGE[(i + Math.floor(rnd() * 3)) % 3]!, size, centre);
+    for (let f = 0; f < 3; f++) {
+      const polar = 0.45 + rnd() * 1.4;
+      const az = rnd() * TAU;
+      const r = k.r * scale * (0.9 + 0.3 * rnd());
+      lowOval(p, k.fruit, [r, r * k.stretch, r], [
+        centre[0] + size[0] * 0.95 * Math.sin(polar) * Math.cos(az),
+        centre[1] + size[1] * 0.95 * Math.cos(polar),
+        centre[2] + size[2] * 0.95 * Math.sin(polar) * Math.sin(az),
+      ], 5, 3);
+    }
+  }
+  lowOval(p, FOLIAGE[Math.floor(rnd() * 3)]!, [reach * 0.55, reach * 0.42, reach * 0.55], [fork[0], y + h * 1.0, fork[2]]);
+}
+
+/** Two rows of fruit trees on both banks of the valley river between `x0` and `x1` (amos), seated on the valley earth. */
+function healingGrove(stage: Staging, name: string, x0: number, x1: number, columns: number, seed: number, grow: number): number {
+  const rnd = seededRandom(seed);
+  const trees = new PropModel();
+  const kinds: readonly FruitTree[] = ['fig', 'pomegranate', 'citron', 'citron', 'fig', 'pomegranate'];
+  let count = 0;
+  for (let c = 0; c < columns; c++) {
+    for (const bank of SIGNS) {
+      const x = Math.max(ORCHARD_MIN_X, lerp(x0, x1, (c + 0.5) / columns) + (rnd() - 0.5) * 3 + (bank > 0 ? 2.5 : 0));
+      const z = riverZ(x) + bank * (riverHalf(x) * 1.45 + 2.6 + rnd() * 2.4 * grow);
+      const scale = (0.85 + 0.35 * rnd()) * grow;
+      plantFruitTree(trees, rnd, [x * AMAH, valleyGround(x, z), z * AMAH], kinds[(c * 2 + (bank > 0 ? 1 : 0) + Math.floor(rnd() * 2)) % kinds.length]!, scale);
+      count++;
+    }
+  }
+  stage.put(trees.finish(name), [0, 0, 0]);
+  return count;
+}
+
+/** A shimmering turquoise-emerald ribbon laid just above the valley river, with no lights of its own. */
+function healingRibbon(stage: Staging, x0: number, x1: number): void {
+  const rows = Math.ceil((x1 - x0) / 4);
+  const position: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= rows; j++) {
+    const x = lerp(x0, x1, j / rows);
+    const zc = riverZ(x);
+    const w = riverHalf(x) * 0.82;
+    const zs = [zc - w, zc, zc + w];
+    const y = Math.max(...zs.map(z => valleyGround(x, z))) + 0.31;
+    for (const z of zs) position.push(x * AMAH, y, z * AMAH);
+    if (j === 0) continue;
+    for (const cell of [0, 1]) {
+      const a = 3 * (j - 1) + cell, b = a + 1, c = 3 * j + cell, d = c + 1;
+      index.push(a, b, c, b, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x19b9a2, emissive: 0x10a58e, emissiveIntensity: 0.6, roughness: 0.14, metalness: 0.1,
+    transparent: true, opacity: 0.42, depthWrite: false, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2,
+  });
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+  const ribbon = new THREE.Mesh(geometry, material);
+  ribbon.name = 'Healing river shimmer';
+  ribbon.renderOrder = 6;
+  stage.put(ribbon, [0, 0, 0]);
+  stage.animate(t => {
+    material.opacity = 0.4 + 0.07 * Math.sin(1.3 * t);
+    material.emissiveIntensity = 0.62 + 0.22 * Math.sin(1.1 * t + 1);
+  });
+}
+
+/** Soft golden columns of light standing over the river at the given x positions (amos). */
+function healingShafts(stage: Staging, xs: readonly number[], strength: number): void {
+  const glow = veil(stage, 'Healing light shafts', xs.length, 0xffd98a, THREE.AdditiveBlending, [0, 0, 0], THREE.FrontSide);
+  const half = 7;
+  stage.animate(t => xs.forEach((x, i) => {
+    const z = riverZ(x);
+    glow.set(i, x * AMAH, valleyGround(x, z) + half, z * AMAH, 2.4, half, strength * (0.85 + 0.15 * Math.sin(1.1 * t + 1.7 * i)));
+  }));
+}
+
+/** Where the prophet stands on the terrace at the Eastern Wall, above the valley. */
+const RIVER_TERRACE: Vec3 = [264, -3.5, -1.5];
+
+function riverThreshold(stage: Staging) {
+  const floor = 10.08;
+  yechezkel(stage, [-54, floor, -2.5], false, false, { look: [-54, 3], gaze: 0.42 });
+  measuringReed(stage, [-57.5, floor + 2.6, 0.9]);
+  radiance(stage, [-60, floor + 1.0, 3], 0.8, 1.0, 0.3);
+  // Turquoise glints drift down the hairline stream that comes out from under the threshold.
+  const glints = veil(stage, 'Spring shimmer', 10, 0x70f0e6, THREE.AdditiveBlending, [0, floor, 0], THREE.FrontSide);
+  stage.animate(t => {
+    for (let i = 0; i < 10; i++) {
+      const x = -66 + 16 * ((i / 10 + 0.045 * t) % 1);
+      const twinkle = Math.max(0, Math.sin(3.1 * t + 1.9 * i));
+      glints.set(i, x * AMAH, 0.1 + 0.05 * Math.sin(2 * t + i), (3 + 0.25 * Math.sin(1.7 * i)) * AMAH, 0.07 + 0.09 * twinkle, 0.07 + 0.09 * twinkle, 0.25 + 0.75 * twinkle);
+    }
+  });
+}
+
+function riverDepths(stage: Staging) {
+  const stations = [170, 195, 220];
+  yechezkel(stage, [155, 0, 0.4], false, true, { look: [160, 0.4], walkTo: [230, 0.4], walkDur: 28 });
+  measuringReed(stage, [160, 2.4, 5.6], 72, 28);
+  // Posts on both kerbs at each station, with one band for the ankle, two with the knee, three with the loins (Yechezkel 47:3–5).
+  const posts = new PropModel();
+  stations.forEach((x, k) => {
+    const edge = riverHalf(x) + 0.6;
+    for (const s of SIGNS) {
+      const z = (3 + s * edge) * AMAH;
+      posts.rod('gold', [x * AMAH, 0.06, z], [x * AMAH, 1.7, z], 0.03, 0.024);
+      for (let band = 0; band <= k; band++) posts.box('gold', [0.12, 0.04, 0.12], [x * AMAH, [0.2, 0.55, 1.0][band]!, z]);
+    }
+    posts.box('gold', [0.05, 0.04, 2 * edge * AMAH], [x * AMAH, 1.7, 3 * AMAH]);
+  });
+  pulseGold(stage, posts, 'Depth measuring stations', [0, 0, 0]);
+  const light = veil(stage, 'Station light', stations.length, 0xffd775, THREE.AdditiveBlending, [0, 0, 0], THREE.FrontSide);
+  stage.animate(t => stations.forEach((x, i) => light.set(i, x * AMAH, 1.8, 3 * AMAH, 0.35, 1.8, 0.4 + 0.12 * Math.sin(1.5 * t + i))));
+}
+
+function riverOrchards(stage: Staging) {
+  yechezkel(stage, RIVER_TERRACE, false, false, { look: [330, 14], gaze: 0.16 });
+  healingGrove(stage, 'Healing river fruit trees', 286, 374, 10, 4701, 1);
+  healingRibbon(stage, 276, 382);
+  healingShafts(stage, [305, 345], 0.3);
+}
+
+function riverHealed(stage: Staging) {
+  yechezkel(stage, RIVER_TERRACE, false, false, { look: [400, 20], gaze: 0.1 });
+  healingGrove(stage, 'Healed valley fruit trees', 292, 438, 12, 4712, 1.25);
+  healingRibbon(stage, 276, 442);
+  healingShafts(stage, [320, 362, 404, 438], 0.34);
+}
+
 const scenes = {
   hillel_shabbos_question: hillelQuestion,
   hillel_three_proofs: hillelProofs,
@@ -4029,6 +4246,10 @@ const scenes = {
   yechezkel_gate_chambers: yechezkelGate,
   yechezkel_inner_court: yechezkelCourt,
   yechezkel_write_design: yechezkelDesign,
+  river_threshold_trickle: riverThreshold,
+  river_ankle_to_waist: riverDepths,
+  river_healing_orchards: riverOrchards,
+  river_dead_sea_healed: riverHealed,
   nikanor_harbor: nikanorHarbor,
   nikanor_hoist: nikanorHoist,
   nikanor_sages: nikanorSages,

@@ -1553,4 +1553,86 @@ export const LATER_EXTRA_STORIES = {
       },
     ],
   },
+
+  yechezkel_healing_river: {
+    id: 'yechezkel_healing_river',
+    title: { en: 'The River of Healing Flowing to the Dead Sea', he: 'נהר המרפא היוצא מן המקדש אל ים המלח' },
+    sourceBadge: { en: 'Yechezkel 47:1–12 · Yoma 77b–78a', he: 'יחזקאל מ״ז, א׳–י״ב · יומא ע״ז ע״ב–ע״ח ע״א' },
+    // The cameras follow the built-in stream. WATER_PATH gives its place, but outside the mount the river lies on the terrain,
+    // about 55 to 125 amos below the court, so the targets there use the terrain height.
+    scenes: [
+      {
+        id: 'river_threshold_trickle',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Water From Beneath the Threshold', he: '״מים יוצאים מתחת מפתן הבית״' },
+        narration: {
+          en: 'Yechezkel is brought back to the entrance of the House and sees water coming out from beneath the threshold, toward the east. The Gemara says that it leaves the Kodesh HaKodashim as thin as the horns of a locust, and at the Ulam it is still only as wide as a thread. From there it runs down the southern side of the Ulam steps.',
+          he: 'יחזקאל מושב אל פתח הבית, ״והנה מים יוצאים מתחת מפתן הבית קדימה״. הגמרא אומרת שביציאתו מבית קודש הקודשים דומה המעיין לקרני חגבים, ובאולם הוא עדיין דק כחוט של ערב. משם הוא יורד בצד הדרומי של מעלות האולם.',
+        },
+        citation: { en: 'Yechezkel 47:1 · Yoma 77b–78a', he: 'יחזקאל מ״ז, א׳ · יומא ע״ז ע״ב–ע״ח ע״א' },
+        sourceId: 'prophetic_spring',
+        glide: [
+          { t: 0, pos: [-57, 14.4, -1.5], target: [-65, 10.1, 3], fov: 56 },
+          { t: 10, pos: [-43, 13.6, -3], target: [-50, 9.8, 3], fov: 54 },
+        ],
+      },
+      {
+        id: 'river_ankle_to_waist',
+        era: 'bayis_shlishi',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Ankles, Knees, Waist', he: '״מי אפסיים… מים ברכיים… מי מותניים״' },
+        narration: {
+          en: 'The stream passes south of the Altar and flows out to the east. Beyond the gate the guide measures a thousand amos, and the water reaches Yechezkel’s ankles. After another thousand it reaches his knees, after a third his waist, and after a fourth it is a river that no one can cross. The golden posts beside the stream mark the first three depths in miniature.',
+          he: 'הנחל עובר מדרום למזבח ויוצא מזרחה. מחוץ לשער מודד האיש אלף אמה, והמים מגיעים עד הקרסוליים, ״מי אפסיים״. עוד אלף, והם עד הברכיים; אלף שלישי, והם עד המותניים; ואחרי האלף הרביעי, ״נחל אשר לא אוכל לעבור״. עמודי הזהב שליד הנחל מסמנים בזעיר אנפין את שלושת העומקים הראשונים.',
+        },
+        citation: { en: 'Yechezkel 47:1–5', he: 'יחזקאל מ״ז, א׳–ה׳' },
+        sourceId: 'prophetic_spring',
+        glide: [
+          { t: 0, pos: [142, 8.5, -10], target: [164, 1.5, 2.5], fov: 54 },
+          { t: 10, pos: [166, 6.4, -8.5], target: [189, 1.4, 2.8], fov: 52 },
+        ],
+      },
+      {
+        id: 'river_healing_orchards',
+        era: 'bayis_shlishi',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'bikkurim_flute',
+        title: { en: 'Fruit for Food and Leaves for Healing', he: '״והיה פריו למאכל ועלהו לתרופה״' },
+        narration: {
+          en: 'Outside Har HaBayis, in the valley to the east, trees of every fruit grow on both banks. No tree is planted on the mount itself. Their leaves do not wither, and they bear new fruit every month, “because their waters come out of the Mikdash.” The fruit is for food and the leaves are for healing.',
+          he: 'מחוץ להר הבית, בעמק שבמזרח, גדלים על שתי גדות הנחל עצי מאכל לרוב. בהר הבית עצמו אין נוטעים כל אילן. ״לא ייבול עלהו ולא ייתום פריו, לחודשיו יבכר, כי מימיו מן המקדש המה יוצאים, והיה פריו למאכל ועלהו לתרופה״.',
+        },
+        citation: { en: 'Yechezkel 47:7, 12 · Devarim 16:21', he: 'יחזקאל מ״ז, ז׳, י״ב · דברים ט״ז, כ״א' },
+        sourceId: 'outer_gates',
+        glide: [
+          { t: 0, pos: [398, -56, 50], target: [340, -70, 13], fov: 54 },
+          { t: 10, pos: [346, -44, 44], target: [300, -57, 11], fov: 54 },
+        ],
+      },
+      {
+        id: 'river_dead_sea_healed',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_afternoon',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: 'The Salt Sea Is Healed', he: '״ונרפאו המים״' },
+        narration: {
+          en: 'From above the Outer East Gate we look east over the green valley. The river flows on to the Salt Sea, and its waters are healed. Wherever the river comes there is life, with a great many fish, and fishermen will spread their nets beside Ein Gedi. May we see it soon, in our days!',
+          he: 'ממעל לשער המזרח החיצון נשקף העמק הירוק. הנחל ממשיך אל ים המלח, ״ונרפאו המים״. ״וחי כל אשר יבוא שמה הנחל״, והדגה רבה מאוד, ודייגים יפרשו את רשתותיהם ליד עין גדי. במהרה בימינו, אמן!',
+        },
+        citation: { en: 'Yechezkel 47:8–10', he: 'יחזקאל מ״ז, ח׳–י׳' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [214, 40, -6], target: [330, -30, 10], fov: 56 },
+          { t: 11, pos: [262, 46, 2], target: [440, -34, 26], fov: 58 },
+        ],
+      },
+    ],
+  },
 } satisfies Record<string, TanachStorySpec>;

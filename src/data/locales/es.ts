@@ -792,6 +792,10 @@ export const LOCALE_ES = {
     kamtza_bar_kamtza: 'Kamtza y Bar Kamtza: la ofrenda con defecto',
     dir_haeitzim_aron: 'La losa elevada de Lishkat Dir HaEitzim',
     yechezkel_measuring_reed: 'La visión de Yejezkel: el guía medidor y la caña de seis amot',
+    yeshayahu_heichal_vision: 'La visión de Yeshayahu en el Heijal',
+    shiloh_aron_capture: 'La captura del Arón y la caída de Elí en Shiló',
+    david_nov_lechem: 'David y el Lejem HaPanim de Ajimélej en Nov',
+    yechezkel_healing_river: 'El río de sanación que fluye hacia el Mar Muerto',
   },
 
   festivals: {

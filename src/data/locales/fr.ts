@@ -665,6 +665,10 @@ export const LOCALE_FR: LocalePack = {
     kamtza_bar_kamtza: 'Kamtsa et Bar Kamtsa : l’offrande au défaut caché',
     dir_haeitzim_aron: 'La dalle surélevée de Lichkat Dir HaEtsim',
     yechezkel_measuring_reed: 'La vision d’Ézéchiel : le guide mesureur et le roseau de six coudées',
+    yeshayahu_heichal_vision: 'La vision de Yechayahou dans le Héikhal',
+    shiloh_aron_capture: 'La capture de l’Aron et la chute d’Éli à Chilo',
+    david_nov_lechem: 'David et le Lé’hem HaPanim d’A’himélekh à Nov',
+    yechezkel_healing_river: 'Le fleuve de guérison qui coule vers la mer Morte',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

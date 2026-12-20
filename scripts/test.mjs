@@ -2995,6 +2995,32 @@ async function checkPass97(vite) {
   console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
 }
 
+async function checkPass101(vite) {
+  console.log('\nPass #101: Tier-1 14/14 Finale & Tier-2 Opener (Yeshayahu, Healing River, Shiloh Aron, David at Nov — 41 Stories / 164 Scenes)');
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const earlySrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraEarly.ts'), 'utf8');
+  const laterSrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
+  const earlyIds = ['yeshayahu_heichal_vision', 'shiloh_aron_capture', 'david_nov_lechem'];
+  for (const id of earlyIds) {
+    const st = TANACH_STORIES[id];
+    assert.ok(st, 'Missing Pass #101 story: ' + id);
+    assert.equal(st.scenes.length, 4, id + ' must have 4 scenes');
+    assert.equal(STORY_COMMENTARIES[id]?.length, 4, id + ' must have 4 commentaries');
+    for (const sc of st.scenes) assert.ok(earlySrc.includes("'" + sc.id + "'"), 'Missing early 3D scene ' + sc.id);
+  }
+  const river = TANACH_STORIES.yechezkel_healing_river;
+  assert.ok(river && river.scenes.length === 4, 'Missing 4-scene yechezkel_healing_river');
+  assert.equal(STORY_COMMENTARIES.yechezkel_healing_river?.length, 4, 'yechezkel_healing_river must have 4 commentaries');
+  for (const sc of river.scenes) assert.ok(laterSrc.includes(sc.id + ':'), 'Missing later 3D scene ' + sc.id);
+  assert.ok(!earlySrc.includes('Marble removal table'), 'Menachos 11:7 requires golden table for outgoing Lechem HaPanim');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl101 = CHANGELOG_ENTRIES.find(e => e.version === '1.10.0');
+  assert.ok(cl101, 'Missing changelog entry 1.10.0');
+  checkAllHeFields(cl101, 'CHANGELOG 1.10.0');
+  console.log('  PASS  Pass #101 4 new stories (16 scenes, Tier-1 14/14 complete), 16 commentaries, Menachos 11:7 gold table & pure-HE changelog 1.10.0 verified');
+}
+
 async function checkPass100(vite) {
   console.log('\nPass #100: Four New Tier-1 Live 3D Stories (Hillel, Yechezkel Reed, Kamtza & Bar Kamtza, Dir HaEitzim — 37 Stories / 148 Scenes)');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -12071,7 +12097,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 33);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 37);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -12084,7 +12110,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [8, 8, 4, 10, 3]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [10, 9, 4, 10, 4]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -12296,6 +12322,7 @@ async function main() {
     await checkPass98(vite);
     await checkPass99(vite);
     await checkPass100(vite);
+    await checkPass101(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
