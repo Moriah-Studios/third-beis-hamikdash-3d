@@ -1403,11 +1403,11 @@ function buildStationActor(
       artisan.root.rotation.y = 0.5;
       g.add(artisan.root);
       const ox = buildGildedOx(mats, geo);
-      ox.position.set(0.95, 0, 0.2);
+      ox.position.set(1.18, 0, 0.05);
       ox.rotation.y = -0.35;
       g.add(ox);
       const flutist = buildCharacter(mats, geo, 'levi', false);
-      flutist.root.position.set(0.15, 0, 1.35);
+      flutist.root.position.set(-0.38, 0, 1.65);
       flutist.root.rotation.y = -0.25;
       flutist.rightArm.rotation.x = -1.25;
       flutist.leftArm.rotation.x = -1.15;
@@ -1448,12 +1448,12 @@ function buildStationActor(
       break;
     }
     case 'yk_lavan_screen': {
-      const screen = new THREE.Mesh(geo.box(2.4, 2.1, 0.05), mats.linenWhite);
+      const screen = new THREE.Mesh(geo.box(1.8, 2.1, 0.05), mats.linenWhite);
       screen.position.set(0, 1.05, 0);
       g.add(screen);
       for (const s of [-1, 1]) {
         const k = buildCharacter(mats, geo, 'kohen');
-        k.root.position.set(s * 1.25, 0, 0.12);
+        k.root.position.set(s * 0.95, 0, 0.12);
         g.add(k.root);
       }
       break;

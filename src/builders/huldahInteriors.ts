@@ -82,7 +82,7 @@ export function huldahLayout(existing: boolean, bays: GateBays, landingY: number
     }
   }
 
-  return { bays, half, pitch, start, hallEnd, middle, shaft, exit, hallY, exitY, deckBase, hallEdges, lanes, treads, pillars, flightBays, bayEdge, profile, floor };
+  return { existing, bays, half, pitch, start, hallEnd, middle, shaft, exit, hallY, exitY, deckBase, hallEdges, lanes, treads, pillars, flightBays, bayEdge, profile, floor };
 }
 
 type Layout = ReturnType<typeof huldahLayout>;
@@ -506,6 +506,33 @@ export function buildHuldahInterior(
     for (let i = 0; i < bays; i++) {
       const u0 = hallEdges[i]!, u1 = hallEdges[i + 1]!;
       arch((u0 + u1) / 2, hallY + HALL_SPRING, d, (u1 - u0) / 2 - 0.09, PENDENTIVE_RISE - 0.095, 0.35);
+    }
+  }
+  // Seal the spandrel/tympanum gap between the reconstructed outer portal arch crown (7.40 m)
+  // and the lower interior saucer dome / front vault rib (6.305 m–7.12 m) without intruding into clearance.
+  if (!layout.existing) {
+    const tympTop = 7.55;
+    for (let i = 0; i < bays; i++) {
+      const u0 = hallEdges[i]!, u1 = hallEdges[i + 1]!;
+      const center = (u0 + u1) / 2;
+      const hw = (u1 - u0) / 2 - 0.09;
+      const rise = PENDENTIVE_RISE - 0.095;
+      const leftPad = i === 0 ? -half - 0.25 : u0;
+      const rightPad = i === bays - 1 ? half + 0.25 : u1;
+      const shape = new THREE.Shape();
+      shape.moveTo(leftPad - center, tympTop);
+      shape.lineTo(leftPad - center, HALL_SPRING);
+      shape.lineTo(-hw, HALL_SPRING);
+      const segs = 20;
+      for (let s = 1; s < segs; s++) {
+        const a = Math.PI * (1 - s / segs);
+        shape.lineTo(Math.cos(a) * hw, HALL_SPRING + Math.sin(a) * rise);
+      }
+      shape.lineTo(hw, HALL_SPRING);
+      shape.lineTo(rightPad - center, HALL_SPRING);
+      shape.lineTo(rightPad - center, tympTop);
+      shape.closePath();
+      add(extrude(shape, 0.30).translate(center, hallY, start - 0.08));
     }
   }
 

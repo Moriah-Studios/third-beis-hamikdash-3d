@@ -6399,13 +6399,13 @@ function buildRishon(store: Store): BuiltEra {
     });
   });
   // Dedicated warm-bounce gold clones for Shlomo's Heichal & windowless Devir (I Melachim 6:21–22),
-  // preventing metallic gold from reflecting pitch black at grazing angles without adding dynamic PointLights.
+  // preventing metallic gold from reflecting dark bronze/black at grazing angles without adding dynamic PointLights.
   const cloneWarmGold = (
     base: THREE.Material,
     env: number,
     emissiveIntensity: number,
     tag: string,
-    opts?: { maxMetalness?: number; maxRoughness?: number },
+    opts?: { maxMetalness?: number; maxRoughness?: number; minRoughness?: number; normalScale?: number; aoMapIntensity?: number },
   ): THREE.Material => {
     const src = base as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(src.clone());
@@ -6416,15 +6416,25 @@ function buildRishon(store: Store): BuiltEra {
     copy.envMapIntensity = env;
     if (opts?.maxMetalness !== undefined) copy.metalness = Math.min(copy.metalness, opts.maxMetalness);
     if (opts?.maxRoughness !== undefined) copy.roughness = Math.min(copy.roughness, opts.maxRoughness);
-    copy.emissive.setHex(0x6e4a14);
+    if (opts?.minRoughness !== undefined) copy.roughness = Math.max(copy.roughness, opts.minRoughness);
+    if (opts?.normalScale !== undefined && copy.normalScale) {
+      copy.normalScale = new THREE.Vector2(opts.normalScale, opts.normalScale);
+    }
+    if (opts?.aoMapIntensity !== undefined) copy.aoMapIntensity = opts.aoMapIntensity;
+    copy.emissive.setHex(0xd9a13b);
     copy.emissiveIntensity = emissiveIntensity;
     copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
     const tile = ROOM_TILES.get(base);
     if (tile) ROOM_TILES.set(copy, tile);
     return copy;
   };
-  const heichalGold = cloneWarmGold(room.gold, 1.35, 0.30, 'rishon-heichal', { maxMetalness: 0.72, maxRoughness: 0.54 });
-  const heichalRelief = cloneWarmGold(room.relief, 1.45, 0.44, 'rishon-heichal', { maxMetalness: 0.68, maxRoughness: 0.56 });
+  const heichalGold = cloneWarmGold(room.gold, 1.55, 0.20, 'rishon-heichal', { maxMetalness: 0.72, maxRoughness: 0.54 });
+  const heichalRelief = cloneWarmGold(room.relief, 1.65, 0.30, 'rishon-heichal', {
+    maxMetalness: 0.48,
+    minRoughness: 0.46,
+    normalScale: 0.65,
+    aoMapIntensity: 0.35,
+  });
   // Gilded cedar coffers (I Melachim 6:9,22). Keep the carved figures on upright surfaces.
   const coffers = (west: number, east: number, top: number, reach = 9.82, mat: THREE.Material = heichalGold): void => w.roof(rk => {
     rk.slab(mat, west, east, top, top + 0.2, -10, 10);
@@ -6470,8 +6480,13 @@ function buildRishon(store: Store): BuiltEra {
     coffers(-113.5, -74, H - 0.2, 9.82, heichalGold);
   });
   w.about('kodesh_hakodashim', () => {
-    const devirGold = cloneWarmGold(room.gold, 1.35, 0.42, 'rishon-devir');
-    const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48, 'rishon-devir');
+    const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54 });
+    const devirRelief = cloneWarmGold(room.relief, 1.65, 0.32, 'rishon-devir', {
+      maxMetalness: 0.48,
+      minRoughness: 0.46,
+      normalScale: 0.65,
+      aoMapIntensity: 0.35,
+    });
     w.goldFloor(-134, -113.5, 0, floor, 10);
     // Two registers per tile, four complete five-amah registers. Put vertical seams on palms.
     for (const side of signs) {
@@ -8483,7 +8498,7 @@ function fine(w: Workshop, name: string, reach: number, build: (kit: Kit) => voi
 
 /** Voussoirs: grooves between the stones of an arch, and a keystone. */
 function carvedArch(f: Face, stone: THREE.Material, { c, r, spring }: Bay, front: number, wide: number): void {
-  for (const [a, b, d] of [[0.12, 0.34, 0.16], [wide - 0.42, wide - 0.1, 0.24], [wide * 0.46, wide * 0.56, 0.12]] as const) f.cut(stone, archRing(c, spring, r + a, r + b), front, front + d, 12);
+  for (const [a, b, d] of [[0.12, 0.34, 0.16], [wide - 0.42, wide - 0.1, 0.24], [wide * 0.46, wide * 0.56, 0.12]] as const) f.cut(stone, archRing(c, spring, r + a, r + b), front, front + d, 20);
   // Beads along the middle of the ring.
   const beads = Math.round((Math.PI * (r + wide * 0.7)) / 0.62);
   for (let i = 0; i <= beads; i++) {
@@ -8831,9 +8846,9 @@ function herodianChuldahGates(w: Workshop): void {
     // Recessed Herodian portal facade projecting cleanly from the Southern Retaining Wall
     f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 20);
     for (const bay of bays) {
-      // Keep outer radius at bay.r + 1.04 (2 * 5.623 = 11.246 < bayPitch = 11.250), flush piers, and 0.005-amah front clearance.
-      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.355, 1.8, 20);
-      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.52) - 0.52, bay.c + s * (bay.r + 0.52) + 0.52, 0, bay.spring, 1.355, 1.8);
+      // Keep outer radius at bay.r + 1.04 (2 * 5.623 = 11.246 < bayPitch = 11.250), flush piers, and seal front seam.
+      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.345, 1.8, 20);
+      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.52) - 0.52, bay.c + s * (bay.r + 0.52) + 0.52, 0, bay.spring, 1.345, 1.8);
     }
     // Flush stone threshold floor bridging Southern Steps landing cleanly through the portal bays into the tunnel
     f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 2.0);
@@ -9169,11 +9184,27 @@ function robinsonsArch(w: Workshop): void {
       // Dressed voussoir trim rings framing each graduated arch on east & west faces (embedded 0.12 amos to close gaps).
       f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), pierD0 - 0.22, pierD0 + 0.12, 8);
       f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), pierD1 - 0.12, pierD1 + 0.22, 8);
-      // Subtle recessed taberna shop doorways beneath the taller northern bays
+      // Solid recessed bay backing wall + warm planked taberna doors with dressed stone jambs & lintels.
       if (i < 4 && sp > -60) {
-        const doorTop = Math.min(sp - 0.5, upperStreetY + 8.0);
-        f.box(m.dark, buMid - r * 0.55, buMid + r * 0.55, upperStreetY + 0.4, doorTop, pierD0 + 1.2, pierD0 + 1.65);
-        f.box(m.shish, buMid - r * 0.65, buMid + r * 0.65, doorTop, doorTop + 0.65, pierD0 + 1.0, pierD0 + 1.9);
+        const bayStreetY = buMid < 46 ? upperStreetY : lerp(upperStreetY, -81, Math.min(1, (buMid - 44) / 64));
+        const doorFloor = bayStreetY + 0.4;
+        const doorTop = Math.min(sp - 0.5, bayStreetY + 8.0);
+        const doorHalf = r * 0.52;
+        // Solid limestone bay backing extending to street bedding so nothing floats inside the hollow arch.
+        f.box(m.limestone, buMid - r - 0.1, buMid + r + 0.1, Math.min(bayStreetY - 4, -76), topHere + 0.2, pierD0 + 1.65, pierD0 + 3.2);
+        // Grounded dressed stone jambs, lintel & threshold framing the recessed taberna doorway.
+        for (const s of signs) {
+          const jx0 = buMid + s * (doorHalf + 0.25) - 0.25;
+          f.box(m.shish, jx0, jx0 + 0.5, bayStreetY - 0.6, doorTop, pierD0 + 1.12, pierD0 + 1.72);
+        }
+        f.box(m.shish, buMid - doorHalf - 0.55, buMid + doorHalf + 0.55, doorTop, doorTop + 0.65, pierD0 + 1.05, pierD0 + 1.8);
+        f.box(m.shish, buMid - doorHalf - 0.5, buMid + doorHalf + 0.5, bayStreetY - 0.6, doorFloor, pierD0 + 1.12, pierD0 + 1.72);
+        // Warm olivewood planked double taberna door with dark bronze stiles & cross straps.
+        f.box(m.olive, buMid - doorHalf, buMid + doorHalf, doorFloor, doorTop, pierD0 + 1.32, pierD0 + 1.66);
+        f.box(m.darkBronze, buMid - 0.09, buMid + 0.09, doorFloor, doorTop, pierD0 + 1.28, pierD0 + 1.34);
+        for (const hy of [doorFloor + 1.3, doorTop - 1.3]) {
+          f.box(m.darkBronze, buMid - doorHalf + 0.06, buMid + doorHalf - 0.06, hy - 0.12, hy + 0.12, pierD0 + 1.28, pierD0 + 1.33);
+        }
       }
     } else {
       f.box(m.limestone, bu0, bu0 + bayLen, -90, topHere + 2.2, pierD0, pierD1);
@@ -9267,7 +9298,7 @@ function robinsonsArch(w: Workshop): void {
       f.box(m.ashlar, c - 3.5, c + 1, shopY, shopY + 1.7, 5.4, 7.2);
       f.box(m.shish, c - 3.55, c + 1.2, shopY + 1.7, shopY + 1.95, 5.2, 7.4);
       f.box(m.ashlar, c - 3.5, c + 3.5, shopY, shopY + 0.95, 0.4, 2);
-      f.cut(m.shish, archRing(c, bay.spring, bay.r, bay.r + 0.6), 7.6, 7.95);
+      f.cut(m.shish, archRing(c, bay.spring, bay.r, bay.r + 0.6), 7.42, 7.72);
     }
   }
 }

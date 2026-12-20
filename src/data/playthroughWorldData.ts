@@ -814,12 +814,12 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         },
         {
           spawnAmos: [6.25, -22],
-          // East of the foot of the full-width Ulam flight (x = -31), so that the Kohen Gadol does not stand on a tread.
-          stationAmos: [-30.5, 6],
-          autoWalkVia: [[-22, -10], [-30.5, 6]],
+          // South of both the Mizbeach (z <= 16) and Kiyor (x <= -32.7, z <= 18.8) so the narrowed linen screen & flanking Kohanim stand unobstructed.
+          stationAmos: [-30.5, 22],
+          autoWalkVia: [[-22, -20], [-30.5, -18], [-30.5, 22]],
           interactRadius: 10,
-          // Level view between the Ulam foot (-31) and Mizbeach (-29), north of the Kiyor (z = 14.2..18.8).
-          storyCamera: { pos: [-29.4, 16 + 4.2, 13], target: [-32.5, 19.5, 2], fov: 60 },
+          // Level view looking north straight onto the screen & both Kohanim; clears Mizbeach, Kevesh ramp, Kiyor & Ulam steps (works on desktop & mobile portrait).
+          storyCamera: { pos: [-30.5, 16 + 3.8, 34], target: [-30.5, 16 + 2.4, 22], fov: 56 },
         },
         {
           spawnAmos: [-32, 6],

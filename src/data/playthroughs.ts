@@ -941,7 +941,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         prompt: { en: 'Which verse gives Simchas Beis HaShoevah its name?', he: 'איזה פסוק מקנה לשמחת בית השואבה את שמה?' },
         lighting: 'tamid_morning',
         camera: { pos: [2, 16 + PILGRIM_EYE, 54], target: [-18, 16 + 2.8, 58], fov: 58 },
-        sequence: { id: 'sukkos', stage: 3 },
+        sequence: { id: 'sukkos', stage: 7 },
         choices: [
           {
             id: 'ushavtem_mayim',

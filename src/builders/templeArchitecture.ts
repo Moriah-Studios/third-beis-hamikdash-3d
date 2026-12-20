@@ -4167,24 +4167,24 @@ function waterGeometry(rows: readonly WaterRow[], level?: (x: number, z: number)
   return g;
 }
 
-/** Marble kerbs on both sides of the water, with a pale bed between them. */
+/** Marble kerbs on both sides of the water, with a shaded blue-grey stone bed beneath so the stream reads clearly across cream flagstones. */
 function raisedChannel(kit: Kit, points: readonly Reach[], floor: number): void {
   const [north, south] = banks(points);
   const wide = points.map((p) => ({ ...p, half: p.half + 0.35 }));
   const [farNorth, farSouth] = banks(wide);
   for (let i = 0; i + 1 < points.length; i++) {
     for (const [near, far] of [[north, farNorth], [south, farSouth]] as const) {
-      kit.prism('shish', [near[i]!, near[i + 1]!, far[i + 1]!, far[i]!], floor - 0.04, floor + 0.2, (x, z, y) => [x, y, z]);
+      kit.prism('shish', [near[i]!, near[i + 1]!, far[i + 1]!, far[i]!], floor - 0.04, floor + 0.24, (x, z, y) => [x, y, z]);
     }
-    kit.quad('shish', [[north[i]![0], floor + 0.03, north[i]![1]], [north[i + 1]![0], floor + 0.03, north[i + 1]![1]],
+    kit.quad('kachal', [[north[i]![0], floor + 0.03, north[i]![1]], [north[i + 1]![0], floor + 0.03, north[i + 1]![1]],
       [south[i + 1]![0], floor + 0.03, south[i + 1]![1]], [south[i]![0], floor + 0.03, south[i]![1]]], [points[i]!.x, floor + 2, points[i]!.z]);
   }
 }
 
 function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updater[] {
-  const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.14, clarity: 0.62, shallowColor: '#8adfd9', doubleSide: false, noPointLights: true, floorColor: '#6d9b98' });
+  const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.14, clarity: 0.48, shallowColor: '#48b8b8', doubleSide: false, noPointLights: true, floorColor: '#1f5a60' });
   const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8', doubleSide: true, noPointLights: true, floorColor: '#2a332f' });
-  const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.74, doubleSide: false, noPointLights: true, floorColor: '#2a332f' });
+  const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.56, doubleSide: false, noPointLights: true, floorColor: '#1d4d52' });
   // Reaches that flow alike are one sheet. The eye meets the water once, so one pass shows both of its sides.
   const sheets = [['still', calm], ['falling', rapid], ['river', river]] as const;
   const laid = new Map<THREE.Material, THREE.BufferGeometry[]>(sheets.map(([, material]) => [material, []]));
@@ -4235,9 +4235,10 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
       oKit.ring('shish', [x0, x1, zs - half - 1.2, zs + half + 1.2], -0.3, cornice(0.8, 0.35));
       for (const [x, out] of [[x0, -1], [x1, 1]] as const) {
         const at = (z: number, y: number): P3 => [x + out * 0.03, y, z];
-        oKit.quad('dark', [at(zs - half, -3.5), at(zs + half, -3.5), at(zs + half, -2.2), at(zs - half, -2.2)], [x + out * 5, -3, zs]);
+        // Shaded wet blue-grey limestone culvert backing instead of a pitch-black void.
+        oKit.quad('kachal', [at(zs - half, -3.5), at(zs + half, -3.5), at(zs + half, -2.2), at(zs - half, -2.2)], [x + out * 5, -3, zs]);
         const outline = arc(zs, -2.2, half, 0, Math.PI);
-        oKit.plate('dark', 'z', outline, out > 0 ? [x - 0.02, x + 0.03] : [x - 0.03, x + 0.02]);
+        oKit.plate('kachal', 'z', outline, out > 0 ? [x - 0.02, x + 0.03] : [x - 0.03, x + 0.02]);
         oKit.archivolt('shish', 'z', zs, -2.2, half, 0.4, out > 0 ? [x - 0.05, x + 0.25] : [x - 0.25, x + 0.05]);
       }
       oKit.box('shish', x1, x1 + 0.7, -4.1, -3.5, zs - half - 0.4, zs + half + 0.4);

@@ -613,7 +613,7 @@ export async function loadPhotorealisticTextures(
   apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.22, cavity: 1.75 });
   apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.36, cavity: 1.65 });
   apply('goldCheruvimRelief', 'goldRelief', {
-    strength: 2.15, roughness: 0.24, metalness: 0.9, metal: 'all', polish: 0.38, cavity: 1.65, tint: [1.16, 1.02, 0.78],
+    strength: 1.65, roughness: 0.32, metalness: 0.9, metal: 'all', polish: 0.38, cavity: 1.05, tint: [1.16, 1.02, 0.78],
   });
   // Rashi, Shemos 26:1 and Yoma 72b: lion east, eagle west.
   const paroches: Upgrade = {

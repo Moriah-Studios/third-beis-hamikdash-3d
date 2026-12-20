@@ -1007,6 +1007,48 @@ const SUKKOS: EventDraft = {
         },
       },
     },
+    {
+      // Appended at index 7 so earlier stage indices referenced by playthroughs & liveSchedule never shift.
+      id: 'sukkos_water_gate', durationSec: 14, lighting: 'tamid_morning', audioCue: 'trumpets',
+      props: ['sukkos_water_gate'],
+      look: (site) => site.waterGate, shot: [[22, 3.3, -7.5], [0, 2.2, 0], 58],
+      shots: { tent: [[9, 3.2, 6], [0, 2.2, 0], 52] },
+      title: ['Trumpets at the Water Gate', 'תרועה בשער המים'],
+      subtitle: ['Tekiah, teruah and tekiah on the way up from the Shiloach', 'תקיעה, תרועה ותקיעה בעלייה מן השילוח'],
+      badge: ['Early morning', 'שחרית'],
+      narration: [
+        'When the procession carrying the golden three-log flask from the Shiloach reaches Sha’ar HaMayim on the south side of the Azarah, the Kohanim lift their silver trumpets and sound tekiah, teruah and tekiah before ascending the altar ramp.',
+        'בהגיע תהלוכת צלוחית הזהב המחזיקה שלושה לוגים מן השילוח אל שער המים שבדרום העזרה, מריעים הכהנים בחצוצרות הכסף: תקיעה, תרועה ותקיעה, קודם עלייתם אל כבש המזבח.',
+      ],
+      sources: [
+        src('mSukkah', '4:9', 'ד, ט', 'When they reached the Water Gate, they sounded tekiah, teruah and tekiah.', 'הגיעו לשער המים – תקעו והריעו ותקעו.'),
+        src('bSukkah', '48a–b', 'מח ע״א–ע״ב', 'The libation of water and the joy of drawing it from the spring.', 'ניסוך המים ושמחת שאיבתם מן המעיין.'),
+        src('yeshayahu', '12:3', 'יב, ג', '“You shall draw water with joy from the springs of salvation.”', '״ושאבתם מים בששון ממעיני הישועה״.'),
+      ],
+      eras: {
+        ...tents(() => ({
+          subtitle: ['Trumpets at the gate of the court', 'חצוצרות בשער החצר'],
+          narration: [
+            'In the Second Temple, Kohanim greeted the golden flask at the Water Gate with tekiah, teruah and tekiah. Shown here at the gate of the court for comparison.',
+            'בבית השני קיבלו הכהנים את צלוחית הזהב בשער המים בתקיעה, תרועה ותקיעה. המעמד מוצג כאן בשער החצר לשם השוואה.',
+          ],
+        })),
+        bayis_rishon: {
+          subtitle: ['At the eastern gate of the inner court', 'בשער המזרח של העזרה הפנימית'],
+          narration: [
+            'As recorded in the Mishnah for the Second Temple, the Kohanim greet the water procession with tekiah, teruah and tekiah.',
+            'כפי שנמסר במשנה על הבית השני, הכהנים מקבלים את תהלוכת המים בתקיעה, תרועה ותקיעה.',
+          ],
+        },
+        bayis_shlishi: {
+          subtitle: ['At the south gate of the outer court', 'בשער הדרומי של החצר החיצונה'],
+          narration: [
+            'As in the Second Temple, Kohanim welcome the water flask at the southern gate with tekiah, teruah and tekiah.',
+            'כמעשה הבית השני, הכהנים מקבלים את צלוחית המים בשער הדרומי בתקיעה, תרועה ותקיעה.',
+          ],
+        },
+      },
+    },
   ],
 }
 
