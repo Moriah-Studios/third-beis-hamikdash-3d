@@ -28,6 +28,7 @@ const MOBILE_TEXTURES: readonly { label: string; size: number; linear?: boolean;
       'lebanon-cedar-normal', 'lebanon-cedar-ormh',
       'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
       'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
+      'choshen-breastplate-normal', 'choshen-breastplate-ormh',
     ],
   },
   { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin', 'face-elder-sage', 'face-sephardi-man', 'face-woman-modest', 'face-ashkenazi-man', 'face-ethiopian-teimani-man'] },
@@ -49,7 +50,7 @@ function mobileTextures(): Plugin {
           const original = await this.fs.readFile(`${publicDir}/textures/${name}.webp`);
           const { data, info } = await sharp(original)
             .resize(size, size, { fit: 'inside', withoutEnlargement: true })
-            .webp(linear ? { quality: 88, alphaQuality: 92, smartSubsample: false, effort: 6 } : { quality: 82 })
+            .webp(linear ? { quality: 78, alphaQuality: 78, smartSubsample: false, effort: 6 } : { quality: 82 })
             .toBuffer({ resolveWithObject: true });
           if (Math.max(info.width, info.height) > size || data.byteLength >= original.byteLength) {
             this.error(`${name}-${size}.webp is not smaller than its original`);

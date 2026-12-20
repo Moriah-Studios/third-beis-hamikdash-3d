@@ -990,15 +990,23 @@ const frontAngle = (side: number, sides: number): number => {
   return min(a, TAU - a);
 };
 
-/** Distinct separated trouser legs from ankle (above bare feet) up to hip. */
+/** Distinct separated full-cut trouser legs from ankle (above bare feet) up to hip with pressed front crease. */
 function addTrouserLegs(shape: Shape, topY: number, detail: MeshDetail, color: RGB, dyeVal: number): void {
   const sides = detailSides(detail, 6, 8, 14);
   for (const s of signs) {
     shape.loft([
-      { y: 0.14, w: 0.112, d: 0.125, c: shade(color, 0.78) },
-      { y: lerp(0.14, topY, 0.45), w: 0.132, d: 0.148, c: shade(color, 0.88) },
-      { y: topY, w: 0.162, d: 0.185, c: shade(color, 0.85) },
-    ], sides, { color, dye: dyeVal, at: spot(s * 0.168, 0, 0.01) });
+      { y: 0.14, w: 0.132, d: 0.146, c: shade(color, 0.80) },
+      { y: lerp(0.14, topY, 0.48), w: 0.160, d: 0.172, c: shade(color, 0.90) },
+      { y: topY, w: 0.184, d: 0.194, c: shade(color, 0.88) },
+    ], sides, {
+      color,
+      dye: dyeVal,
+      paint: (_r, side, c) => {
+        const frontCrease = Math.max(0, cos((side / sides) * TAU)) ** 6;
+        return shade(c, 0.94 + 0.10 * frontCrease);
+      },
+      at: spot(s * 0.162, 0, 0.01),
+    });
   }
 }
 
@@ -1030,11 +1038,12 @@ function modernSuitShape(detail: MeshDetail): THREE.BufferGeometry {
   const shape = new Shape();
   addTrouserLegs(shape, 1.66, detail, WHITE, 1);
   shape.loft([
-    { y: 1.48, w: 0.37, d: 0.275, c: shade(WHITE, 0.84) },
-    { y: 1.92, w: 0.345, d: 0.258, c: shade(WHITE, 0.92) },
-    { y: 2.38, w: 0.395, d: 0.272, c: shade(WHITE, 0.96) },
-    { y: 2.68, w: 0.422, d: 0.258 },
-    { y: 2.88, w: 0.258, d: 0.188, c: shade(WHITE, 0.94) },
+    { y: 1.46, w: 0.405, d: 0.305, c: shade(WHITE, 0.84) },
+    { y: 1.92, w: 0.358, d: 0.268, c: shade(WHITE, 0.92) },
+    { y: 2.38, w: 0.408, d: 0.278, c: shade(WHITE, 0.96) },
+    { y: 2.68, w: 0.432, d: 0.262 },
+    { y: 2.86, w: 0.292, d: 0.205, c: shade(WHITE, 0.95) },
+    { y: 2.94, w: 0.215, d: 0.172, c: shade(WHITE, 0.93) },
   ], sides, {
     paint: (ring, side, c) => {
       if (isShirtV(ring, side)) return SHIRT_WHITE;
@@ -1042,6 +1051,7 @@ function modernSuitShape(detail: MeshDetail): THREE.BufferGeometry {
       return shade(c, side % 2 ? 0.94 : 1);
     },
     dye: (ring, side) => (isShirtV(ring, side) ? 0 : 1),
+    ripple: (ring, a) => (ring === 0 ? 1 + 0.025 * cos(6 * a) : 1),
     top: 3.04,
   });
   shape.loft([
@@ -1091,10 +1101,11 @@ function modernKapoteShape(detail: MeshDetail): THREE.BufferGeometry {
     }
   }
   shape.loft([
-    { y: 2.04, w: 0.345, d: 0.268, c: shade(WHITE, 0.93) },
-    { y: 2.40, w: 0.40, d: 0.276, c: shade(WHITE, 0.96) },
-    { y: 2.68, w: 0.424, d: 0.26 },
-    { y: 2.88, w: 0.258, d: 0.188, c: shade(WHITE, 0.94) },
+    { y: 2.04, w: 0.352, d: 0.272, c: shade(WHITE, 0.93) },
+    { y: 2.40, w: 0.412, d: 0.282, c: shade(WHITE, 0.96) },
+    { y: 2.68, w: 0.436, d: 0.264 },
+    { y: 2.86, w: 0.292, d: 0.205, c: shade(WHITE, 0.95) },
+    { y: 2.94, w: 0.215, d: 0.172, c: shade(WHITE, 0.93) },
   ], sides, {
     paint: (ring, side, c) => {
       if (isShirtV(ring, side)) return SHIRT_WHITE;
@@ -1280,34 +1291,34 @@ function modernHeadShape(
   const hatSides = detailSides(detail, 8, 12, 22);
   if (hat === 'fedora') {
     shape.loft([
-      { y: 0.312, w: 0.282, d: 0.324, z: 0.015, c: shade(HAT_DARK, 0.86) },
-      { y: 0.332, w: 0.284, d: 0.326, z: 0.015, c: shade(HAT_DARK, 1.08) },
-      { y: 0.338, w: 0.202, d: 0.236, z: 0.005, c: HAT_BAND },
-      { y: 0.382, w: 0.198, d: 0.232, z: 0.004, c: HAT_BAND },
-      { y: 0.515, w: 0.172, d: 0.208, z: -0.004, c: HAT_DARK },
-      { y: 0.552, w: 0.132, d: 0.175, z: -0.006, c: shade(HAT_DARK, 0.92) },
+      { y: 0.312, w: 0.266, d: 0.304, z: 0.012, c: shade(HAT_DARK, 0.86) },
+      { y: 0.330, w: 0.268, d: 0.306, z: 0.012, c: shade(HAT_DARK, 1.08) },
+      { y: 0.336, w: 0.194, d: 0.226, z: 0.004, c: HAT_BAND },
+      { y: 0.378, w: 0.190, d: 0.222, z: 0.003, c: HAT_BAND },
+      { y: 0.502, w: 0.168, d: 0.200, z: -0.004, c: HAT_DARK },
+      { y: 0.536, w: 0.130, d: 0.168, z: -0.006, c: shade(HAT_DARK, 0.92) },
     ], hatSides, {
       color: HAT_DARK,
       dye: 0,
       base: true,
-      ripple: (r, a) => (r >= 4 ? 1 - 0.07 * abs(sin(a)) * smoothstep(cos(a), 0.1, 0.9) : 1),
-      top: 0.545,
+      ripple: (r, a) => (r >= 4 ? 1 - 0.085 * abs(sin(a)) * smoothstep(cos(a), 0.1, 0.9) : 1),
+      top: 0.532,
       topAt: -0.006,
     });
   } else if (hat === 'flatHat') {
     // Yeshivish / Litvish Homburg / Brisker flat hat: stiff curled-edge flat brim & crisp flatter cylindrical crown (no front pinch).
     shape.loft([
-      { y: 0.338, w: 0.296, d: 0.326, z: 0.008, c: shade(HAT_DARK, 0.92) },
-      { y: 0.320, w: 0.274, d: 0.304, z: 0.008, c: shade(HAT_DARK, 1.04) },
-      { y: 0.328, w: 0.205, d: 0.232, z: 0.004, c: HAT_BAND },
-      { y: 0.376, w: 0.204, d: 0.230, z: 0.004, c: HAT_BAND },
-      { y: 0.512, w: 0.200, d: 0.224, z: 0.002, c: HAT_DARK },
-      { y: 0.530, w: 0.172, d: 0.194, z: 0.002, c: shade(HAT_DARK, 0.94) },
+      { y: 0.338, w: 0.278, d: 0.306, z: 0.006, c: shade(HAT_DARK, 0.92) },
+      { y: 0.320, w: 0.258, d: 0.286, z: 0.006, c: shade(HAT_DARK, 1.04) },
+      { y: 0.328, w: 0.198, d: 0.224, z: 0.003, c: HAT_BAND },
+      { y: 0.372, w: 0.196, d: 0.222, z: 0.003, c: HAT_BAND },
+      { y: 0.498, w: 0.192, d: 0.214, z: 0.002, c: HAT_DARK },
+      { y: 0.516, w: 0.168, d: 0.188, z: 0.002, c: shade(HAT_DARK, 0.94) },
     ], hatSides, {
       color: HAT_DARK,
       dye: 0,
       base: true,
-      top: 0.528,
+      top: 0.514,
       topAt: 0.002,
     });
   } else if (hat === 'spodik') {

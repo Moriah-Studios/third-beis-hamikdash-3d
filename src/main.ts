@@ -1098,6 +1098,7 @@ const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
       return n;
     },
     loadCharacterPhotos: () => Promise.resolve(),
+    loadInteriorPhotos: () => Promise.resolve(),
   };
 };
 
@@ -1251,13 +1252,16 @@ async function boot(): Promise<Temple> {
   engine.renderer.info.autoReset = false;
   // The terrain already uses the engine's library, so everything else shares it.
   const materials = engine.materials;
-  const attachMarbles = prepareMarbles(() => new MarbleWorker(), toMaterialQuality(engine.quality));
-
-  status(t(lang, 'loadingMaterials'), 34);
   let showPeople = engine.quality !== 'ultra_low';
   const skipPhotosAtBoot = engine.quality === 'ultra_low';
+  const attachMarbles = prepareMarbles(() => new MarbleWorker(), toMaterialQuality(engine.quality), {
+    skipPhotoBacked: !skipPhotosAtBoot,
+  });
+
+  status(t(lang, 'loadingMaterials'), 34);
   const kohanimModTask = showPeople ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
+  const deferInterior = !deterministic && !initialCutaway.on && !startClassroom && !startShiur && !point('at');
   let realSkinMaps: PhotorealisticSkinMaps | null = null;
   let skinMaps!: PhotorealisticSkinMaps;
   let skinMapsTask: Promise<PhotorealisticSkinMaps> | null = null;
@@ -1267,6 +1271,7 @@ async function boot(): Promise<Temple> {
       skinMapsTask = loadPhotorealisticTextures(materials, engine.renderer, {
         quality: toMaterialQuality(engine.quality),
         deferCharacters: !deterministic,
+        deferInterior,
       }).then((maps) => {
         realSkinMaps = maps;
         skinMaps = maps;
@@ -1285,13 +1290,14 @@ async function boot(): Promise<Temple> {
   const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
-  skinMaps = photos ? await photos : createPlaceholderSkinMaps();
-  if (!photos) materials.syncLinked();
 
+  // Build architecture & vessels concurrently while Stage 1 exterior photos & kohanim chunk download!
   status(t(lang, 'loadingHouse'), 54);
   const architecture = buildTempleArchitecture(materials);
   status(t(lang, 'loadingVessels'), 70);
   const vessels = buildSacredVessels(materials);
+  skinMaps = photos ? await photos : createPlaceholderSkinMaps();
+  materials.syncLinked();
   setCheruvimFacing(vessels.group, DEFAULT_SHITTAH.cheruvimFacing);
   setLechemShape(vessels.group, DEFAULT_SHITTAH.lechemShape);
   setAronPoles(vessels.group, DEFAULT_SHITTAH.aronPoles);
@@ -1865,7 +1871,7 @@ async function boot(): Promise<Temple> {
   const syncSequence = onDemand(
     async () => {
       const maps = await ensureSkinMaps();
-      void maps.loadCharacterPhotos();
+      if (deterministic || started) void maps.loadCharacterPhotos();
       await ensurePeople();
       const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, maps, bases), true);
       avodah = service;
@@ -5346,7 +5352,9 @@ async function boot(): Promise<Temple> {
   started = true;
   settle();
   architecture.syncMaterials();
-  engine.bakeInteriorReflection();
+  if (deterministic || !deferInterior) {
+    engine.bakeInteriorReflection();
+  }
   draw(deterministic);
   syncLoaderLanguage = (next) => setLanguage(next);
   /** Once, for a first visit: quiet toast instead of an auto-popping 4-card modal. Full walkthrough stays in Settings. */
@@ -5397,7 +5405,17 @@ async function boot(): Promise<Temple> {
     document.body.classList.add('is-loaded');
     status(LOADER_TEXT.ready[baseLang(lang)], 100);
   }
-  if (!deterministic && initialQuality !== 'ultra_low') requestAnimationFrame(() => syncCity(true));
+  if (!deterministic && initialQuality !== 'ultra_low') {
+    requestAnimationFrame(() => {
+      syncCity(true);
+      void skinMaps.loadInteriorPhotos().then(() => {
+        if (document.body.classList.contains('is-failed')) return;
+        architecture.syncMaterials();
+        if (deferInterior) engine.bakeInteriorReflection();
+        if (started) draw(false);
+      });
+    });
+  }
 
   if (!deterministic) {
     if (filmRequested && autoplay && !startClassroom && !startShiur && !keilimUi?.active && !storyTheater?.active && film.mode === 'cinematic') film.play();

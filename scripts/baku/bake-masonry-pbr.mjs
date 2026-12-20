@@ -669,7 +669,7 @@ return { name, ms: { normal: tNormal, ao: tAO, height: tHeight, rough: tRough } 
     .webp({ quality: 96, smartSubsample: false, effort: 6 })
     .toFile(normalOut);
   await sharp(ormhBuf, { raw: { width: w, height: h, channels: 4 } })
-    .webp({ quality: 94, alphaQuality: 96, smartSubsample: false, effort: 6 })
+    .webp({ quality: 82, alphaQuality: 80, smartSubsample: false, effort: 6 })
     .toFile(ormhOut);
 
   const [nStat, oStat] = await Promise.all([fs.stat(normalOut), fs.stat(ormhOut)]);

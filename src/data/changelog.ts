@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.20.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Sculpted Realistic People & Headwear, Sacred Garment Relief & Faster Startup',
+      he: 'דמויות וכיסויי ראש מפוסלים, תבליטי בגדי כהונה וטעינה מהירה משמעותית',
+    },
+    en: [
+      'Upgraded people across Har HaBayis and the courtyards with sculpted, cloth-draped figures (including tailored suits and kapotes), modular sculpted headwear (Borsalino hats, shtreimels, turbans, and draped tichels), natural hair sheen, and subtle eye blinking.',
+      'Added finely woven relief detail to the Kohanim’s sacred garments — Tashbetz checkered linen, embroidered Avnet sash, and twelve-stone Choshen breastplate — alongside delicate stone, skin, and woven-fabric micro-detail.',
+      'Faster startup with two-stage exterior-first loading and streamlined texture compression, cutting initial texture download size by over half so Har HaBayis opens smoothly while interior sanctuary details finish streaming seamlessly in the background.',
+    ],
+    he: [
+      'דמויות משודרגות ומפוסלות בהר הבית ובעזרות עם קפלי בגדים טבעיים (כולל חליפות וקפוטות מחויטות), כיסויי ראש מפוסלים (כובעים, שטריימלים, מצנפות ומטפחות קשורות), ברק שיער טבעי ומצמוץ עדין.',
+      'תבליטי אריג ועומק חדשים לבגדי הכהונה — כותונת התשבץ, רקמת האבנט ואבני החושן — לצד מרקמי עומק עדינים לאבן, לעור ולאריג.',
+      'פתיחה מהירה הרבה יותר בזכות טעינה דו־שלבית המקדימה את החוץ ודחיסת מרקמים משופרת, המפחיתה ביותר ממחצית את נפח הטעינה הראשוני בזמן שפרטי פנים ההיכל נטענים ברקע ללא הפרעה.',
+    ],
+  },
+  {
     version: '1.20.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

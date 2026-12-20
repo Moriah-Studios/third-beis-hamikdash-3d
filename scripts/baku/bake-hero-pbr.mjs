@@ -39,60 +39,78 @@ const HERO_SPECS = [
   {
     base: 'gold-cheruvim-relief-v4', size: 1024, strength: 0.65, specSuppress: 0.5,
     metal: 'all', aoMin: 0.42, roughRange: [0.64, 1.0], metalRange: [0.78, 1.0],
-    normalGain: 1.35, tileable: true,
+    normalGain: 1.35, tileable: true, pom: true,
   },
   {
     base: 'altar-whitewash', size: 1024, strength: 0.80, specSuppress: 0.55,
     metal: 'none', aoMin: 0.62, roughRange: [0.88, 1.0], metalRange: [0, 0],
-    normalGain: 1.15, tileable: true,
+    normalGain: 1.15, tileable: true, pom: true,
   },
   {
     base: 'jerusalem-marble-wave', size: 1024, strength: 0.72, specSuppress: 0.60,
     metal: 'none', aoMin: 0.50, roughRange: [0.56, 0.98], metalRange: [0, 0],
-    normalGain: 1.25, tileable: true,
+    normalGain: 1.25, tileable: true, pom: false,
   },
   {
     base: 'avnei-shish-marble', size: 1024, strength: 0.70, specSuppress: 0.60,
     metal: 'none', aoMin: 0.72, roughRange: [0.58, 0.96], metalRange: [0, 0],
-    normalGain: 0.85, tileable: true,
+    normalGain: 0.85, tileable: true, pom: false,
   },
   {
     base: 'avnei-kachal-marble', size: 1024, strength: 0.70, specSuppress: 0.60,
     metal: 'none', aoMin: 0.72, roughRange: [0.60, 0.96], metalRange: [0, 0],
-    normalGain: 0.85, tileable: true,
+    normalGain: 0.85, tileable: true, pom: false,
   },
   {
     base: 'avnei-marmora-marble', size: 1024, strength: 0.70, specSuppress: 0.60,
     metal: 'none', aoMin: 0.72, roughRange: [0.60, 0.96], metalRange: [0, 0],
-    normalGain: 0.85, tileable: true,
+    normalGain: 0.85, tileable: true, pom: false,
   },
   {
     base: 'corinthian-bronze-patina', size: 1024, strength: 0.68, specSuppress: 0.50,
     metal: 'all', aoMin: 0.46, roughRange: [0.56, 1.0], metalRange: [0.72, 1.0],
-    normalGain: 1.10, tileable: true,
+    normalGain: 1.10, tileable: true, pom: false,
   },
   {
     base: 'lebanon-cedar', size: 1024, strength: 0.78, specSuppress: 0.55,
     metal: 'none', aoMin: 0.48, roughRange: [0.66, 1.0], metalRange: [0, 0],
-    normalGain: 1.35, tileable: true,
+    normalGain: 1.35, tileable: true, pom: true,
   },
   // Yoma 71b: Paroches uses 4 woven yarns with strictly zero gold thread (metalness = 0).
   {
     base: 'paroches-lion-v4', size: 1024, strength: 0.65, specSuppress: 0.45,
     metal: 'none', aoMin: 0.76, roughRange: [0.86, 1.0], metalRange: [0, 0],
-    normalGain: 1.05, tileable: false,
+    normalGain: 1.05, tileable: false, pom: false,
   },
   {
     base: 'paroches-eagle-v4', size: 1024, strength: 0.65, specSuppress: 0.45,
     metal: 'none', aoMin: 0.76, roughRange: [0.86, 1.0], metalRange: [0, 0],
-    normalGain: 1.05, tileable: false,
+    normalGain: 1.05, tileable: false, pom: false,
+  },
+  // Sacred garments (Bigdei Kehunah): photometric PBR normals + AO/roughness (albedo untouched).
+  {
+    base: 'tashbetz-linen', size: 512, strength: 0.72, specSuppress: 0.50,
+    metal: 'none', aoMin: 0.74, roughRange: [0.84, 1.0], metalRange: [0, 0],
+    normalGain: 0.90, tileable: true, pom: false,
+  },
+  {
+    base: 'avnet-embroidery', size: 512, strength: 0.70, specSuppress: 0.45,
+    metal: 'none', aoMin: 0.68, roughRange: [0.80, 1.0], metalRange: [0, 0],
+    normalGain: 1.10, tileable: true, pom: false,
+  },
+  {
+    base: 'choshen-breastplate', size: 1024, strength: 0.68, specSuppress: 0.55,
+    metal: 'all', aoMin: 0.54, roughRange: [0.38, 0.92], metalRange: [0.22, 0.85],
+    normalGain: 1.25, tileable: false, pom: false,
   },
 ];
 
-const DETAIL_SPEC = {
-  base: 'beaten-gold-detail', size: 512, strength: 0.65, specSuppress: 0.50,
-  normalGain: 1.15, tileable: true,
-};
+const DETAIL_SPECS = [
+  { base: 'beaten-gold-detail', size: 512, strength: 0.65, specSuppress: 0.50, normalGain: 1.15, tileable: true },
+  { base: 'stone-micro-detail', size: 512, strength: 0.72, specSuppress: 0.50, normalGain: 1.35, tileable: true },
+  { base: 'skin-micro-detail', size: 512, strength: 0.68, specSuppress: 0.55, normalGain: 0.55, tileable: true },
+  { base: 'woven-cloth-detail', size: 512, strength: 0.70, specSuppress: 0.50, normalGain: 0.95, tileable: true },
+];
 
 const clamp = (v, lo = 0, hi = 1) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -247,7 +265,7 @@ async function bakeHero(spec) {
     const oB = Math.round(clamp(ao) * 255);
     const rB = Math.round(clamp(rough) * 255);
     const mB = Math.round(clamp(metal) * 255);
-    const hB = Math.round(clamp(hNorm) * 255);
+    const hB = spec.pom ? Math.round(clamp(hNorm) * 255) : 255;
     ormhBuf[i * 4] = oB;
     ormhBuf[i * 4 + 1] = rB;
     ormhBuf[i * 4 + 2] = mB;
@@ -260,10 +278,10 @@ async function bakeHero(spec) {
   const normalOut = path.join(TEX_DIR, `${spec.base}-normal.webp`);
   const ormhOut = path.join(TEX_DIR, `${spec.base}-ormh.webp`);
   await sharp(normalBuf, { raw: { width: w, height: h, channels: 3 } })
-    .webp({ quality: 95, smartSubsample: false, effort: 6 })
+    .webp({ quality: 90, smartSubsample: false, effort: 6 })
     .toFile(normalOut);
   await sharp(ormhBuf, { raw: { width: w, height: h, channels: 4 } })
-    .webp({ quality: 94, alphaQuality: 96, smartSubsample: false, effort: 6 })
+    .webp({ quality: 82, alphaQuality: 80, smartSubsample: false, effort: 6 })
     .toFile(ormhOut);
 
   await Promise.all([
@@ -304,8 +322,9 @@ async function main() {
     for (const spec of selected) {
       await bakeHero(spec);
     }
-    if (!opts.only || opts.only === DETAIL_SPEC.base) {
-      await bakeDetail(DETAIL_SPEC);
+    const details = opts.only ? DETAIL_SPECS.filter((s) => s.base === opts.only) : DETAIL_SPECS;
+    for (const d of details) {
+      await bakeDetail(d);
     }
     console.log(`\nDone. QA contact sheets in ${QA_DIR}`);
   } finally {

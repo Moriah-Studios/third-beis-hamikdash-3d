@@ -27,6 +27,7 @@ const groups = [
     'lebanon-cedar-normal', 'lebanon-cedar-ormh',
     'paroches-lion-v4-normal', 'paroches-lion-v4-ormh',
     'paroches-eagle-v4-normal', 'paroches-eagle-v4-ormh',
+    'choshen-breastplate-normal', 'choshen-breastplate-ormh',
   ] },
   { size: 2048, quality: 88, names: [
     'jerusalem-marble-wave', 'jerusalem-limestone-ashlar', 'courtyard-pavement',
@@ -34,7 +35,9 @@ const groups = [
     'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina',
   ] },
   { size: 512, quality: 82, names: [
-    'tashbetz-linen', 'avnet-embroidery', 'beaten-gold-detail-normal',
+    'tashbetz-linen', 'tashbetz-linen-normal', 'tashbetz-linen-ormh',
+    'avnet-embroidery', 'avnet-embroidery-normal', 'avnet-embroidery-ormh',
+    'beaten-gold-detail-normal', 'stone-micro-detail-normal', 'skin-micro-detail-normal', 'woven-cloth-detail-normal',
   ] },
 ];
 

@@ -3088,11 +3088,72 @@ async function checkPass111(vite) {
 
   const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
   assert.ok(loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes('socket_beard'), 'sculptedHumanLoader.ts missing hero/beard hooks');
+  assert.ok(loaderSrc.includes('human_man_suit_sculpt') && loaderSrc.includes('human_man_kapote_sculpt') && loaderSrc.includes('hwTex.furAlbedo.dispose()'), 'sculptedHumanLoader.ts missing suit/kapote archetypes or hwTex disposal');
+  const authorSrc = read('scripts/author-sculpted-humans.mjs');
+  for (const tok of ['bone_shin_l', 'bone_foot_l', 'eye_cornea_mat', "targetNames: ['blink']"]) {
+    assert.ok(authorSrc.includes(tok), `author-sculpted-humans.mjs missing ${tok}`);
+  }
   for (const tier of ['lite', 'hd']) {
-    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt']) {
+    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt', 'human_man_suit_sculpt', 'human_man_kapote_sculpt']) {
       const p = path.join(ROOT, `public/models/${tier}/${name}.glb`);
       assert.ok(fs.existsSync(p) && fs.statSync(p).size > 5120, `Missing or tiny compiled hero GLB: ${p}`);
+      if (tier === 'hd') {
+        const buf = fs.readFileSync(p);
+        const gltf = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+        for (const sName of ['socket_headwear', 'socket_beard']) {
+          const sn = gltf.nodes.find((n) => n.name === sName);
+          assert.ok(sn && !sn.rotation && !sn.scale && Array.isArray(sn.translation) && sn.translation[1] > 0.04,
+            `${name} (${tier}): invalid ${sName} transform ${JSON.stringify(sn)}`);
+        }
+      }
     }
+  }
+  const bakuHumansSrc = read('scripts/baku/author-aaa-humans.mjs');
+  assert.ok(
+    bakuHumansSrc.includes("scene.cycles.device = 'CPU'") && bakuHumansSrc.includes('session.shutdown'),
+    'scripts/baku/author-aaa-humans.mjs must enforce CPU Cycles and call session.shutdown',
+  );
+  for (const hat of ['headwear_borsalino_sculpt', 'headwear_shtreimel_sculpt', 'headwear_turban_sculpt', 'headwear_tichel_sculpt']) {
+    const master = path.join(ROOT, 'assets-src/models', `${hat}.glb`);
+    const lite = path.join(ROOT, 'public/models/lite', `${hat}.glb`);
+    const hd = path.join(ROOT, 'public/models/hd', `${hat}.glb`);
+    for (const file of [master, lite, hd]) {
+      assert.ok(fs.existsSync(file), `Missing headwear GLB: ${path.relative(ROOT, file)}`);
+      assert.equal(fs.readFileSync(file).readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${path.relative(ROOT, file)}`);
+    }
+    assert.ok(fs.statSync(lite).size <= fs.statSync(hd).size, `${hat}: lite GLB must not exceed hd GLB size`);
+  }
+  const photoTexSrc = read('src/materials/photoTextures.ts');
+  const offlineTexSrc = read('src/engine/offlineCache.ts');
+  const optTexSrc = read('scripts/optimize-textures.mjs');
+  const viteCfgSrc = read('vite.config.ts');
+  for (const key of [
+    'tashbetz-linen-normal', 'tashbetz-linen-ormh',
+    'avnet-embroidery-normal', 'avnet-embroidery-ormh',
+    'choshen-breastplate-normal', 'choshen-breastplate-ormh',
+    'stone-micro-detail-normal', 'skin-micro-detail-normal', 'woven-cloth-detail-normal',
+  ]) {
+    const fp = path.join(ROOT, 'public/textures', `${key}.webp`);
+    assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1000, `Missing baked garment/detail map: ${key}.webp`);
+    assert.ok(photoTexSrc.includes(`'${key}'`), `photoTextures.ts missing ${key}`);
+    assert.ok(offlineTexSrc.includes(`'textures/${key}.webp'`), `offlineCache.ts missing textures/${key}.webp`);
+    assert.ok(optTexSrc.includes(`'${key}'`), `optimize-textures.mjs missing ${key}`);
+  }
+  for (const key of ['choshen-breastplate-normal', 'choshen-breastplate-ormh']) {
+    assert.ok(viteCfgSrc.includes(`'${key}'`), `vite.config.ts MOBILE_TEXTURES missing ${key}`);
+  }
+  const texLibSrc = read('src/materials/textures.ts');
+  const mainBootSrc = read('src/main.ts');
+  assert.ok(
+    photoTexSrc.includes('deferInterior') && photoTexSrc.includes('loadInteriorPhotos')
+      && texLibSrc.includes('skipPhotoBacked') && mainBootSrc.includes('skinMaps.loadInteriorPhotos()'),
+    'Fast-boot streaming optimizations (deferInterior, loadInteriorPhotos, skipPhotoBacked) missing',
+  );
+  const swVersionNum = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVersionNum >= 42, `public/sw.js must be >= mikdash-v42 (got ${swVersionNum})`);
+  assert.ok(kohanimSrc.includes('under === 4') && kohanimSrc.includes('tbGraze') && kohanimSrc.includes('kohanim-hair-aniso'), 'kohanim.ts missing cuff lining, tbGraze clamp, or kohanim-hair-aniso');
+  for (const key of ["case 'hero-skin-sss':", "case 'hero-cloth-sheen':", "case 'hero-eye-cornea':", "case 'hero-hair-aniso':", "case 'kohanim-hair-aniso':"]) {
+    assert.ok(tslSrc.includes(key), `tslShaders.ts missing ${key}`);
   }
 
   // Verify strictly 6 PointLight constructors across src/.
