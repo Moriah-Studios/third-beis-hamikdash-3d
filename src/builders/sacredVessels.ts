@@ -173,6 +173,30 @@ export function ring(
   return part;
 }
 
+// Guarantee every vertex normal is strictly unit length (zero/degenerate cap normals trigger GLTFExporter warnings).
+function ensureUnitNormals(g: THREE.BufferGeometry, fallbackDir?: THREE.Vector3) {
+  const normals = g.getAttribute('normal');
+  if (!normals) return;
+  const fx = fallbackDir ? fallbackDir.x : 0;
+  const fy = fallbackDir ? fallbackDir.y : 1;
+  const fz = fallbackDir ? fallbackDir.z : 0;
+  let dirty = false;
+  for (let i = 0; i < normals.count; i++) {
+    const nx = normals.getX(i);
+    const ny = normals.getY(i);
+    const nz = normals.getZ(i);
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-6) {
+      normals.setXYZ(i, fx, fy, fz);
+      dirty = true;
+    } else if (Math.abs(len - 1) > 0.0004) {
+      normals.setXYZ(i, nx / len, ny / len, nz / len);
+      dirty = true;
+    }
+  }
+  if (dirty) normals.needsUpdate = true;
+}
+
 // Rebuild highlights across a deformed surface's UV seam, including the
 // duplicate vertices that meet at each pole but have separate UVs.
 function radialNormals(g: THREE.BufferGeometry, segments: number, lathe = false) {
@@ -190,9 +214,21 @@ function radialNormals(g: THREE.BufferGeometry, segments: number, lathe = false)
     const step = pole ? 1 : segments;
     sum.setScalar(0);
     for (let j = 0; j <= segments; j += step) sum.add(tmp.fromBufferAttribute(normals, first + j * stride));
-    sum.normalize();
+    if (sum.lengthSq() < 1e-12 && pole && rings > 1) {
+      // Closed cap pole whose fan normals cancelled or vanished: orient along axis from neighbor ring.
+      const neighbor = i === 0 ? 1 : i - 1;
+      const nFirst = lathe ? neighbor : neighbor * (segments + 1);
+      sum.setScalar(0);
+      for (let j = 0; j < segments; j++) sum.add(tmp.fromBufferAttribute(pos, nFirst + j * stride));
+      sum.multiplyScalar(1 / segments);
+      tmp.fromBufferAttribute(pos, first);
+      sum.subVectors(tmp, sum);
+    }
+    if (sum.lengthSq() < 1e-12) sum.set(0, 1, 0);
+    else sum.normalize();
     for (let j = 0; j <= segments; j += step) normals.setXYZ(first + j * stride, sum.x, sum.y, sum.z);
   }
+  ensureUnitNormals(g);
 }
 
 /** A tube whose radius changes on the way, from f = 0 to f = 1. */
@@ -1012,6 +1048,7 @@ function figurePair(
           positions.setXYZ(i, x * Math.cos(turn) + z * Math.sin(turn), y, z * Math.cos(turn) - x * Math.sin(turn));
         }
         geo.computeVertexNormals();
+        ensureUnitNormals(geo);
       }
     }
     mesh(parentC, gold, geoC, p);

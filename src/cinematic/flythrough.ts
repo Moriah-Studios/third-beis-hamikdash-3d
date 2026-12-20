@@ -3151,7 +3151,7 @@ export class CinematicFlythrough {
     if (this.perspective === perspective) return;
     this.perspective = perspective;
     if (perspective === 'overhead') {
-      this.overheadYaw = this.yaw;
+      this.overheadYaw = this.bestOverheadYaw(this.yaw);
       this.overheadSpringDist = this.overheadDist;
     }
     if (this.isWalking) {
@@ -3174,6 +3174,9 @@ export class CinematicFlythrough {
       this.overheadPitch = 0.72;
       this.overheadDist = 10.5;
     }
+    if (this.isWalking && this.perspective === 'overhead') {
+      this.overheadYaw = this.bestOverheadYaw(this.overheadYaw);
+    }
     this.overheadSpringDist = this.overheadDist;
     if (this.isWalking) {
       this.serial++;
@@ -3181,6 +3184,44 @@ export class CinematicFlythrough {
       this.place(this.position, this.target);
       this.applyExplore(1);
     }
+  }
+
+  /**
+   * Choose the nearest unobstructed overhead azimuth when a wall or chamber sits immediately behind
+   * the player (e.g. Pinchas HaMalbish beside Sha'ar Nikanor at Yom Kippur Step 0).
+   */
+  private bestOverheadYaw(baseYaw: number, dist = this.overheadDist, pitch = this.overheadPitch): number {
+    const wx = this.ground.worldX(this.feet[0]);
+    const wy = this.feet[1] * this.amahMeters;
+    const wz = this.feet[2] * this.amahMeters;
+    const horiz = Math.cos(pitch) * dist;
+    const vert = Math.sin(pitch) * dist;
+    const test = (yaw: number): number => {
+      const gx = wx + Math.sin(yaw) * horiz;
+      const gy = wy + 1.15 + vert;
+      const gz = wz + Math.cos(yaw) * horiz;
+      return this.ground.rayClearFraction(
+        this.feet[0], this.feet[1] + 2.8, this.feet[2],
+        this.ground.amosX(gx), gy / this.amahMeters, gz / this.amahMeters,
+      );
+    };
+    const baseClear = test(baseYaw);
+    if (baseClear >= 0.85) return baseYaw;
+    let bestYaw = baseYaw;
+    let bestFrac = baseClear;
+    for (let deg = 30; deg <= 180; deg += 30) {
+      for (const s of [-1, 1] as const) {
+        if (deg === 180 && s === 1) continue;
+        const cand = baseYaw + (s * deg * Math.PI) / 180;
+        const frac = test(cand);
+        if (frac >= 0.999) return cand;
+        if (frac > bestFrac + 0.05) {
+          bestFrac = frac;
+          bestYaw = cand;
+        }
+      }
+    }
+    return bestYaw;
   }
 
   /** Rotate or tilt the active walking camera angle by `(dYaw, dPitch)` radians (works in both 1st-Person & Overhead). */
@@ -3228,7 +3269,7 @@ export class CinematicFlythrough {
     this.feet = spot;
     this.eyeHeight = spot[1] + this.ground.eyeHeightAmos;
     this.yaw = Math.atan2(-forward.x, -forward.z);
-    this.overheadYaw = this.yaw;
+    this.overheadYaw = this.perspective === 'overhead' ? this.bestOverheadYaw(this.yaw) : this.yaw;
     this.overheadSpringDist = this.overheadDist;
     this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.28, 0.28);
     this.walkSpeed = 0;
@@ -3400,6 +3441,10 @@ export class CinematicFlythrough {
       const solidHere = this.ground.cameraFloor(this.ground.amosX(this.position.x), this.position.z / this.amahMeters, this.position.y / this.amahMeters, 0.65 / this.amahMeters + 0.05);
       const minOverY = Math.max(groundHere + 1.0, solidHere !== null ? solidHere * this.amahMeters + 0.65 : -Infinity);
       if (this.position.y < minOverY) this.position.y = minOverY;
+      // When tightly backed into a wall and pulled onto the player eye spot, look forward instead of down at feet.
+      if (this.overheadSpringDist < 0.75) {
+        this.target.set(0, 0, -3).applyEuler(this.rotation.set(this.pitch, this.yaw, 0, 'YXZ')).add(this.position);
+      }
       return;
     }
     this.position.set(this.ground.worldX(this.feet[0]), this.eyeHeight * this.amahMeters, this.feet[2] * this.amahMeters);

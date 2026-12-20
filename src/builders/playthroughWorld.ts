@@ -1232,10 +1232,13 @@ function buildBeaconMarker(
   posAmos: Vec3,
   standAt: (xAmos: number, zAmos: number) => Vec3,
   facingYaw = 0,
+  ringRadii?: readonly [number, number],
 ): { group: THREE.Group; ring: THREE.Mesh; diamond: THREE.Mesh } {
   const group = new THREE.Group();
   // Owned RingGeometry rotated directly into XZ so each vertex conforms to sloped terrain/steps cleanly.
-  const ringGeo = new THREE.RingGeometry(isPrimary ? 0.95 : 0.62, isPrimary ? 1.18 : 0.78, 24);
+  const innerR = ringRadii ? ringRadii[0] : (isPrimary ? 0.95 : 0.62);
+  const outerR = ringRadii ? ringRadii[1] : (isPrimary ? 1.18 : 0.78);
+  const ringGeo = new THREE.RingGeometry(innerR, outerR, 24);
   ringGeo.rotateX(-Math.PI / 2);
   const posAttr = ringGeo.getAttribute('position') as THREE.BufferAttribute;
   const cosY = Math.cos(facingYaw);
@@ -1482,11 +1485,14 @@ function buildStationActor(
     }
     case 'shiloach_spring': {
       const kohen = buildCharacter(mats, geo, 'kohen');
+      kohen.root.position.set(0, 0, 0.45);
+      kohen.torso.rotation.x = 0.14;
       kohen.handHold.add(buildGoldenFlask(mats, geo));
-      kohen.rightArm.rotation.x = -0.8;
+      kohen.rightArm.rotation.x = -0.95;
       g.add(kohen.root);
-      // Shifted forward clear of the yellow station ring (r = 0.95..1.18 m), framed inside a carved
-      // limestone curb with a stone basin bed so sloped Ophel ground never pokes through the water.
+      // Compact beacon ring (0.62..0.78 m, peak hover 0.975 m) clears the limestone curb outer rim
+      // (center z = 2.15 m, outer radius 1.00 m -> starts at z = 1.15 m, +0.175 m gap even when hovered).
+      const curbZ = 2.15;
       const curbGeo = geo.lathe('shiloach-stone-curb', [
         [0.82, 0.0],
         [1.00, 0.0],
@@ -1497,15 +1503,15 @@ function buildStationActor(
         [0.83, 0.04],
       ], 24);
       const curb = new THREE.Mesh(curbGeo, mats.stone);
-      curb.position.set(0, 0, 1.65);
+      curb.position.set(0, 0, curbZ);
       g.add(curb);
       const bed = new THREE.Mesh(geo.circle(0.84, 24), mats.stone);
       bed.rotation.x = -Math.PI / 2;
-      bed.position.set(0, 0.04, 1.65);
+      bed.position.set(0, 0.04, curbZ);
       g.add(bed);
       const pool = new THREE.Mesh(geo.circle(0.85, 24), mats.water);
       pool.rotation.x = -Math.PI / 2;
-      pool.position.set(0, 0.13, 1.65);
+      pool.position.set(0, 0.13, curbZ);
       g.add(pool);
       break;
     }
@@ -1916,7 +1922,9 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const animalHeads: THREE.Object3D[] = [];
       actor.traverse((obj) => { if (obj.name === 'animalHead') animalHeads.push(obj); });
 
-      const beacon = buildBeaconMarker(mats, geo, true, posAmos, standAt, 0);
+      const ringRadii: readonly [number, number] | undefined =
+        interact.actorKind === 'shiloach_spring' ? [0.62, 0.78] : undefined;
+      const beacon = buildBeaconMarker(mats, geo, true, posAmos, standAt, 0, ringRadii);
       root.add(beacon.group);
 
       const hitBox = new THREE.Mesh(geo.cyl(interact.actorKind === 'shepherd_pen' ? 2.4 : 1.35, interact.actorKind === 'shepherd_pen' ? 2.4 : 1.35, 2.7, 8), mats.invisibleHit);

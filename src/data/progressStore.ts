@@ -646,6 +646,146 @@ export function exportPassportJson(): string {
   );
 }
 
+export type ImportPassportResult =
+  | { readonly ok: true; readonly importedCount: number }
+  | { readonly ok: false; readonly error: 'invalid_json' | 'invalid_schema' };
+
+const MAX_IMPORT_BYTES = 1_000_000;
+const MAX_IMPORTED_BADGES = 120;
+const MAX_BADGE_LEN = 120;
+const MAX_SOURCE_ID_LEN = 80;
+const PROGRESS_ARRAY_KEYS = [
+  'erasVisited',
+  'keilimInspected',
+  'playthroughsCompleted',
+  'mitzvahBadges',
+  'storiesWatched',
+  'shittosExplored',
+  'sourcesRead',
+  'shiurimCompleted',
+] as const;
+
+function sanitizeBoundedStrings(raw: unknown, maxLen: number, maxCount: number, allowed?: ReadonlySet<string>): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= maxCount) break;
+    const clean = shortText(item, maxLen);
+    if (!clean || seen.has(clean)) continue;
+    if (allowed && !allowed.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+function mergeUnique<T extends string>(existing: T[], incoming: readonly T[]): void {
+  const seen = new Set<string>(existing);
+  for (const item of incoming) {
+    if (seen.has(item)) continue;
+    seen.add(item);
+    existing.push(item);
+  }
+}
+
+/**
+ * Strictly validate and safely merge a JSON backup exported by `exportPassportJson()`
+ * (or a raw persisted `mikdash-passport-v1` state object).
+ * Rejects malformed JSON, unknown schemas, oversized payloads, and non-canonical IDs.
+ */
+export function importPassportJson(raw: string): ImportPassportResult {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_IMPORT_BYTES) {
+    return { ok: false, error: 'invalid_schema' };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'invalid_json' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'invalid_schema' };
+  }
+  const envelope = parsed as Record<string, unknown>;
+  const hasSchema = Object.prototype.hasOwnProperty.call(envelope, 'schema');
+  if (hasSchema && envelope.schema !== PASSPORT_STORAGE_KEY) {
+    return { ok: false, error: 'invalid_schema' };
+  }
+
+  let body: Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(envelope, 'progress')) {
+    const prog = envelope.progress;
+    if (!prog || typeof prog !== 'object' || Array.isArray(prog)) {
+      return { ok: false, error: 'invalid_schema' };
+    }
+    body = prog as Record<string, unknown>;
+  } else {
+    body = envelope;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, 'version') && body.version !== 1) {
+    return { ok: false, error: 'invalid_schema' };
+  }
+  const hasRecognizedArray = PROGRESS_ARRAY_KEYS.some(
+    (key) => Object.prototype.hasOwnProperty.call(body, key) && Array.isArray(body[key]),
+  );
+  if (!hasRecognizedArray) {
+    return { ok: false, error: 'invalid_schema' };
+  }
+
+  const erasVisited = dedupeStrings(body.erasVisited, ERA_ID_SET) as TempleEraId[];
+  const keilimInspected = dedupeStrings(body.keilimInspected, KEILIM_ID_SET);
+  const playthroughsCompleted = dedupeStrings(body.playthroughsCompleted, PLAYTHROUGH_ID_SET);
+  const mitzvahBadges = sanitizeBoundedStrings(body.mitzvahBadges, MAX_BADGE_LEN, MAX_IMPORTED_BADGES);
+  const storiesWatched = dedupeStrings(body.storiesWatched, STORY_ID_SET) as StoryId[];
+  const shittosExplored = dedupeStrings(body.shittosExplored, SHITTAH_KEY_SET);
+  const validSources = sanitizeBoundedStrings(body.sourcesRead, MAX_SOURCE_ID_LEN, SOURCE_LIBRARY.length)
+    .filter((id) => Object.prototype.hasOwnProperty.call(SOURCE_MAP, id));
+  const shiurimCompleted = sanitizeShiurim(body.shiurimCompleted);
+
+  mergeUnique(state.erasVisited, erasVisited);
+  mergeUnique(state.keilimInspected, keilimInspected);
+  mergeUnique(state.playthroughsCompleted, playthroughsCompleted);
+  mergeUnique(state.mitzvahBadges, mitzvahBadges);
+  mergeUnique(state.storiesWatched, storiesWatched);
+  mergeUnique(state.shittosExplored, shittosExplored);
+  mergeUnique(state.sourcesRead, validSources);
+
+  for (const entry of shiurimCompleted) {
+    const existingIdx = state.shiurimCompleted.findIndex((s) => s.id === entry.id);
+    if (existingIdx >= 0) {
+      const prev = state.shiurimCompleted[existingIdx]!;
+      const bestTotal = Math.max(prev.total, entry.total);
+      const bestScore = Math.max(prev.score, entry.score);
+      state.shiurimCompleted[existingIdx] = {
+        id: prev.id,
+        title: entry.title || prev.title,
+        ...(entry.titleEn || prev.titleEn ? { titleEn: entry.titleEn || prev.titleEn } : {}),
+        ...(entry.titleHe || prev.titleHe ? { titleHe: entry.titleHe || prev.titleHe } : {}),
+        score: bestTotal > 0 ? Math.min(bestScore, bestTotal) : bestScore,
+        total: bestTotal,
+        dateIso: Date.parse(entry.dateIso) >= Date.parse(prev.dateIso) ? entry.dateIso : prev.dateIso,
+      };
+    } else {
+      state.shiurimCompleted.push(entry);
+    }
+  }
+  capShiurim(state.shiurimCompleted);
+
+  commitChange();
+  const importedCount =
+    erasVisited.length +
+    keilimInspected.length +
+    playthroughsCompleted.length +
+    mitzvahBadges.length +
+    storiesWatched.length +
+    shittosExplored.length +
+    validSources.length +
+    shiurimCompleted.length;
+  return { ok: true, importedCount };
+}
+
 /** Clear all local learning passport data and notify listeners. */
 export function resetPassport(): void {
   state = createEmptyState();

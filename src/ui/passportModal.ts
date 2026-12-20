@@ -21,6 +21,7 @@ import {
   exportPassportJson,
   getPassportState,
   getPassportSummary,
+  importPassportJson,
   resetPassport,
   subscribePassport,
   type PassportState,
@@ -67,6 +68,8 @@ export interface PassportModalController {
 
 const CHECK_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 8.5 6.5 12 13 4.5"/></svg>';
 const STAR_SVG = '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z"/></svg>';
+const EXPORT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 12.5v1h11v-1"/></svg>';
+const IMPORT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V2M4.5 5.5L8 2l3.5 3.5M2.5 12.5v1h11v-1"/></svg>';
 
 const WORDS = {
   kicker: ['Sefer Masa’os · Learning Passport', 'ספר מסעות · דרכון למידה'],
@@ -111,6 +114,7 @@ const WORDS = {
   cancelBtn: ['Cancel Download', 'ביטול הורדה'],
   clearCacheBtn: ['Clear Cache', 'ניקוי מטמון'],
   exportBtn: ['Export Progress', 'ייצוא התקדמות'],
+  importBtn: ['Import Progress', 'ייבוא התקדמות'],
   resetBtn: ['Reset Progress', 'איפוס התקדמות'],
   filteredModeBtn: ['Filtered Network Mode', 'מצב רשת מסוננת'],
   filteredModeOn: ['Procedural Terrain: On', 'שטח מקומי (ללא אריחי רשת): פעיל'],
@@ -136,6 +140,10 @@ const WORDS = {
   ],
   exportedMsg: ['Progress exported as a local backup file.', 'ההתקדמות יוצאה כקובץ גיבוי מקומי.'],
   exportFallbackMsg: ['Progress backup copied to clipboard.', 'גיבוי ההתקדמות הועתק ללוח.'],
+  importedMsg: ['Progress backup imported and merged.', 'גיבוי ההתקדמות יובא ואוחד בהצלחה.'],
+  importInvalidJsonMsg: ['That file is not valid JSON.', 'הקובץ אינו בפורמט נתונים תקין.'],
+  importInvalidSchemaMsg: ['That file is not a valid Sefer Masa’os backup.', 'הקובץ אינו גיבוי תקין של ספר המסעות.'],
+  importReadErrorMsg: ['Could not read the selected file.', 'לא ניתן לקרוא את הקובץ שנבחר.'],
   resetConfirmPrompt: [
     'Reset all local Sefer Masa’os progress and Mitzvah Badges on this device?',
     'לאפס את כל התקדמות ספר המסעות ואותות המצווה השמורים במכשיר זה?',
@@ -493,8 +501,10 @@ export function createPassportModal(
             data-pp-action="clear-cache"
             ${isCaching || !cacheStatus.ready ? 'disabled' : ''}
           >${esc(w(lang, 'clearCacheBtn'))}</button>
-          <button type="button" class="pp-btn" data-pp-action="export">${esc(w(lang, 'exportBtn'))}</button>
+          <button type="button" class="pp-btn" data-pp-action="export">${EXPORT_SVG}<span>${esc(w(lang, 'exportBtn'))}</span></button>
+          <button type="button" class="pp-btn" data-pp-action="import">${IMPORT_SVG}<span>${esc(w(lang, 'importBtn'))}</span></button>
           <button type="button" class="pp-btn pp-btn-danger" data-pp-action="reset-ask">${esc(w(lang, 'resetBtn'))}</button>
+          <input type="file" accept="application/json,.json" data-pp-import-file hidden aria-hidden="true" tabindex="-1" />
         </div>
         <div class="pp-confirm-bar" data-pp-confirm ${confirmResetOpen ? '' : 'hidden'}>
           <p>${esc(w(lang, 'resetConfirmPrompt'))}</p>
@@ -689,9 +699,10 @@ export function createPassportModal(
               <i class="pp-bar-fill" style="width: ${passportSummary.overall.pct}%"></i>
             </div>
             <div class="pp-stat-strip">
-              <span class="pp-stat-chip">${esc(w(lang, 'statSources'))}: <b dir="ltr">${
-                passportSummary.sourcesReadCount
-              } / ${passportSummary.sourcesTotalCount}</b></span>
+              <span class="pp-stat-chip">${esc(w(lang, 'statSources'))}: <b dir="ltr">${formatRatio(
+                passportSummary.sourcesReadCount,
+                passportSummary.sourcesTotalCount,
+              )}</b></span>
               <span class="pp-stat-chip">${esc(w(lang, 'statBadges'))}: <b><span dir="ltr">${
                 passportSummary.mitzvahBadgesCount
               }</span></b></span>
@@ -876,6 +887,9 @@ export function createPassportModal(
       else if (action === 'clear-cache') void handleClearCache();
       else if (action === 'toggle-filtered') handleToggleFiltered();
       else if (action === 'export') void handleExport();
+      else if (action === 'import') {
+        root.querySelector<HTMLInputElement>('[data-pp-import-file]')?.click();
+      }
       else if (action === 'reset-ask') {
         confirmResetOpen = true;
         updateOfflineSection();
@@ -923,6 +937,31 @@ export function createPassportModal(
     }
   };
 
+  const handleImportFile = async (input: HTMLInputElement): Promise<void> => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const result = importPassportJson(raw);
+      if (result.ok) {
+        feedbackText = w(lang, 'importedMsg');
+        render();
+        setFeedback(feedbackText);
+      } else {
+        setFeedback(w(lang, result.error === 'invalid_json' ? 'importInvalidJsonMsg' : 'importInvalidSchemaMsg'));
+      }
+    } catch {
+      setFeedback(w(lang, 'importReadErrorMsg'));
+    }
+  };
+
+  root.addEventListener('change', (event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.matches('[data-pp-import-file]')) {
+      void handleImportFile(target);
+    }
+  }, { signal });
   root.addEventListener('click', handleClick, { signal });
   root.addEventListener('keydown', handleKeyDown, { signal });
   window.addEventListener('keydown', (event) => {

@@ -7316,7 +7316,8 @@ async function checkPass60(vite) {
   const citySrc = read('src/builders/jerusalemCity.ts');
   const tslSrc = read('src/materials/tslShaders.ts');
   assert.ok(
-    citySrc.includes('const vBot = Math.max(-30, vTop - (topY - botY));')
+    (citySrc.includes('const vBot = Math.max(-30, vTop - (topY - botY));')
+      || citySrc.includes('wallUv[p2 + 1] = Math.max(-30, vTop - (topY - vy));'))
       && citySrc.includes("wallGeo.setAttribute('aWallTop', new THREE.BufferAttribute(wallTopAttr.subarray(0, wVertCursor), 1));")
       && citySrc.includes('float roofMask = smoothstep(0.95, 1.55, vWallTop - vWallUv.y);')
       && citySrc.includes('float winBelowTop = step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);')
@@ -7428,6 +7429,235 @@ async function checkPass60(vite) {
     'measureRuler.ts missing obsidian-backed InstancedMesh cylinder strokes or full .dispose()',
   );
   console.log('  PASS  measureRuler.ts obsidian-backed InstancedMesh strokes & .dispose() verified');
+}
+
+async function checkPass61(vite) {
+  console.log('\nPass #61 J3DB Stride-1/2 Grounding, Huldah Ramp & Pilasters, YK Overhead Cam & Shiloach Beacon, Passport Overflow/Contrast/BiDi/Import & Unit Aron Normals');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const THREE = await import('three');
+
+  // 1. scene.ts polarGridMinHeightAt + jerusalem-3d-buildings.bin zero-floater check across stride-1 & stride-2
+  const sceneMod = await vite.ssrLoadModule('/src/engine/scene.ts');
+  assert.equal(typeof sceneMod.polarGridMinHeightAt, 'function', 'scene.ts must export polarGridMinHeightAt');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(
+    citySrc.includes('polarGridMinHeightAt')
+      && citySrc.includes('const mp = polarGridMinHeightAt((vx + vnx) * 0.5, (vz + vnz) * 0.5, true);')
+      && citySrc.includes('botY = Math.min(botY + minSeatDy, minVertexPolarLow - 4.0);')
+      && citySrc.includes('ensureWallCapacity('),
+    'jerusalemCity.ts missing polarGridMinHeightAt vertex/midpoint seating or ensureWallCapacity',
+  );
+  const j3dbBuf = fs.readFileSync(path.join(ROOT, 'public/data/jerusalem-3d-buildings.bin'));
+  const dv = new DataView(j3dbBuf.buffer, j3dbBuf.byteOffset, j3dbBuf.byteLength);
+  const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+  assert.equal(magic, 'J3DB', 'Invalid J3DB header magic');
+  assert.equal(dv.getUint32(4, true), 2, 'Expected J3DB version 2');
+  const buildingCount = dv.getUint32(8, true);
+  const posScale = dv.getFloat32(24, true);
+  let off = 28;
+  let keptChecked = 0;
+  let floaters = 0;
+  for (let b = 0; b < buildingCount; b++) {
+    const n = dv.getUint8(off++);
+    const triCount = dv.getUint8(off++);
+    let botY = dv.getInt16(off, true) * posScale; off += 2;
+    const topY = dv.getInt16(off, true) * posScale; off += 2;
+    off += 2; // vTop
+    off += 3; // r, g, b
+    const towerMix = dv.getUint8(off++) / 255;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    const verts = [];
+    for (let i = 0; i < n; i++) {
+      const x = dv.getInt16(off + i * 4, true) * posScale;
+      const z = dv.getInt16(off + i * 4 + 2, true) * posScale;
+      verts.push([x, z]);
+      x0 = Math.min(x0, x); z0 = Math.min(z0, z);
+      x1 = Math.max(x1, x); z1 = Math.max(z1, z);
+    }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const distFromOrigin = Math.hypot(cx, cz);
+    const buildingHeight = topY - botY;
+    const isFarLowRise =
+      distFromOrigin > 650 &&
+      !(distFromOrigin <= 1200 && buildingHeight >= 14) &&
+      buildingHeight < 26 &&
+      towerMix <= 0.25;
+    if (!isFarLowRise) {
+      let minSeatDy = sceneMod.terrainSouthDeltaAt(cx, cz);
+      let minVertexPolarLow = sceneMod.polarGridMinHeightAt(cx, cz, true);
+      for (let i = 0; i < n; i++) {
+        const [vx, vz] = verts[i];
+        const [vnx, vnz] = verts[(i + 1) % n];
+        minSeatDy = Math.min(minSeatDy, sceneMod.terrainSouthDeltaAt(vx, vz));
+        minVertexPolarLow = Math.min(
+          minVertexPolarLow,
+          sceneMod.polarGridMinHeightAt(vx, vz, true),
+          sceneMod.polarGridMinHeightAt((vx + vnx) * 0.5, (vz + vnz) * 0.5, true),
+        );
+      }
+      const seatedBotY = Math.min(botY + minSeatDy, minVertexPolarLow - 4.0);
+      for (let i = 0; i < n; i++) {
+        const [vx, vz] = verts[i];
+        const [vnx, vnz] = verts[(i + 1) % n];
+        if (
+          seatedBotY > sceneMod.polarGridMinHeightAt(vx, vz, true)
+          || seatedBotY > sceneMod.polarGridMinHeightAt((vx + vnx) * 0.5, (vz + vnz) * 0.5, true)
+        ) {
+          floaters++;
+        }
+      }
+      keptChecked++;
+    }
+    off += n * 4 + triCount * 3;
+  }
+  assert.ok(keptChecked > 100, `Expected >100 J3DB buildings checked, got ${keptChecked}`);
+  assert.equal(floaters, 0, `Expected 0 J3DB floaters across stride-1 & stride-2, got ${floaters}`);
+  console.log(`  PASS  scene.ts polarGridMinHeightAt & J3DB (${keptChecked} buildings checked, 0 stride-1/2 floaters)`);
+
+  // 2. HULDAH_APPROACH terminates at 264.83 & huldahInteriors.ts flush Double Gate pilasters
+  assert.ok(
+    /const HULDAH_APPROACH[\s\S]*?\[huldahX - 11,\s*264\.83\]/.test(citySrc),
+    'jerusalemCity.ts HULDAH_APPROACH must terminate at z = 264.83',
+  );
+  const huldahSrc = read('src/builders/huldahInteriors.ts');
+  assert.ok(
+    huldahSrc.includes('const pushCoursedPier =')
+      && huldahSrc.includes('if (bays === 2) {')
+      && huldahSrc.includes('pushCoursedPier(Math.min(a, b), Math.max(a, b), hallY - 0.04, hallY + HALL_SPRING + 0.01')
+      && huldahSrc.includes('pushCoursedPier(Math.min(a, b), Math.max(a, b), floor(d + 0.13) - 0.04, profile(d) + VAULT_SPRING + 0.01'),
+    'huldahInteriors.ts missing flush Double Gate pilasters using pushCoursedPier',
+  );
+  console.log('  PASS  HULDAH_APPROACH (264.83) & huldahInteriors.ts flush Double Gate pilasters verified');
+
+  // 3. flythrough.ts bestOverheadYaw & playthroughWorld.ts shiloach_spring tighter ringRadii + shifted basin (2.15)
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(
+    flySrc.includes('private bestOverheadYaw(')
+      && flySrc.includes('this.overheadYaw = this.bestOverheadYaw(this.yaw);')
+      && flySrc.includes('this.overheadYaw = this.bestOverheadYaw(this.overheadYaw);'),
+    'flythrough.ts missing bestOverheadYaw() unobstructed overhead azimuth helper',
+  );
+  const ptWorldSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(
+    ptWorldSrc.includes("interact.actorKind === 'shiloach_spring' ? [0.62, 0.78] : undefined")
+      && ptWorldSrc.includes('const curbZ = 2.15;')
+      && ptWorldSrc.includes('ringRadii?: readonly [number, number]'),
+    'playthroughWorld.ts missing shiloach_spring compact ringRadii [0.62, 0.78] or curbZ = 2.15',
+  );
+  console.log('  PASS  flythrough.ts bestOverheadYaw & playthroughWorld.ts shiloach_spring beacon/basin verified');
+
+  // 4. passport.css overflow guards & dark-ink specificity
+  const ppCss = read('src/styles/passport.css');
+  assert.ok(
+    /\.pp-cat-card\s*\{[^}]*min-width:\s*0;/.test(ppCss)
+      && /\.pp-item-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/.test(ppCss)
+      && /\.pp-item-btn\s*\{[^}]*min-width:\s*0;/.test(ppCss)
+      && /\.pp-modal\s+\.pp-btn-primary\s*\{[^}]*color:\s*#161108;/.test(ppCss),
+    'passport.css missing min-width: 0 on .pp-cat-card/.pp-item-btn, minmax(0, 1fr) on .pp-item-list, or .pp-modal .pp-btn-primary dark ink',
+  );
+  console.log('  PASS  passport.css overflow guards & .pp-modal .pp-btn-primary dark ink verified');
+
+  // 5. progressStore.ts importPassportJson validation, stripping, score clamping & round-trip
+  const progressMod = await vite.ssrLoadModule('/src/data/progressStore.ts');
+  progressMod.resetPassport();
+  try {
+    assert.deepEqual(progressMod.importPassportJson('{bad json'), { ok: false, error: 'invalid_json' });
+    assert.deepEqual(progressMod.importPassportJson('{"foo":"bar"}'), { ok: false, error: 'invalid_schema' });
+    assert.deepEqual(progressMod.importPassportJson('{"schema":"other-app","progress":{"erasVisited":[]}}'), { ok: false, error: 'invalid_schema' });
+    assert.deepEqual(progressMod.importPassportJson('[]'), { ok: false, error: 'invalid_schema' });
+    assert.deepEqual(progressMod.importPassportJson(''), { ok: false, error: 'invalid_schema' });
+
+    const validSourceId = (await vite.ssrLoadModule('/src/data/sources.ts')).SOURCE_ENTRIES[0].id;
+    const dirtyPayload = JSON.stringify({
+      schema: 'mikdash-passport-v1',
+      progress: {
+        version: 1,
+        erasVisited: ['bayis_sheni', 'unknown_era'],
+        keilimInspected: ['aron_habris', 'fake_kli'],
+        playthroughsCompleted: ['yom_kippur_kohen_gadol', 'fake_pt'],
+        mitzvahBadges: ['Test Badge', 'Test Badge'],
+        storiesWatched: ['asarah_beteves', 'fake_story'],
+        shittosExplored: ['ezrasNashim', 'fake_shittah'],
+        sourcesRead: [validSourceId, 'nonexistent_source'],
+        shiurimCompleted: [
+          { id: 's1', title: 'Shiur 1', score: 99, total: 5, dateIso: '2026-12-01T00:00:00.000Z' },
+        ],
+      },
+    });
+    const imp = progressMod.importPassportJson(dirtyPayload);
+    assert.equal(imp.ok, true);
+    const snap = progressMod.getPassportState();
+    assert.deepEqual(snap.erasVisited, ['bayis_sheni']);
+    assert.deepEqual(snap.keilimInspected, ['aron_habris']);
+    assert.deepEqual(snap.playthroughsCompleted, ['yom_kippur_kohen_gadol']);
+    assert.deepEqual(snap.mitzvahBadges, ['Test Badge']);
+    assert.deepEqual(snap.storiesWatched, ['asarah_beteves']);
+    assert.deepEqual(snap.shittosExplored, ['ezrasNashim']);
+    assert.deepEqual(snap.sourcesRead, [validSourceId]);
+    assert.equal(snap.shiurimCompleted.length, 1);
+    assert.equal(snap.shiurimCompleted[0].score, 5, 'shiur score must be clamped to total');
+    assert.equal(snap.shiurimCompleted[0].total, 5);
+
+    const exported = progressMod.exportPassportJson();
+    progressMod.resetPassport();
+    const roundTrip = progressMod.importPassportJson(exported);
+    assert.equal(roundTrip.ok, true);
+    const rtSnap = progressMod.getPassportState();
+    assert.deepEqual(rtSnap.erasVisited, ['bayis_sheni']);
+    assert.deepEqual(rtSnap.keilimInspected, ['aron_habris']);
+    assert.deepEqual(rtSnap.sourcesRead, [validSourceId]);
+    assert.equal(rtSnap.shiurimCompleted[0].score, 5);
+  } finally {
+    progressMod.resetPassport();
+  }
+  console.log('  PASS  progressStore.ts importPassportJson validation, stripping, clamping & round-trip verified');
+
+  // 6. passportModal.ts formatRatio for statSources + pure Hebrew Import Progress labels/status
+  const ppModalSrc = read('src/ui/passportModal.ts');
+  assert.ok(
+    ppModalSrc.includes('formatRatio(')
+      && /statSources[\s\S]{0,80}formatRatio\(/.test(ppModalSrc),
+    'passportModal.ts must use formatRatio for statSources',
+  );
+  for (const key of ['importBtn', 'importedMsg', 'importInvalidJsonMsg', 'importInvalidSchemaMsg', 'importReadErrorMsg']) {
+    const m = ppModalSrc.match(new RegExp(`${key}:\\s*\\['[^']+',\\s*'([^']+)'\\]`));
+    assert.ok(m, `passportModal.ts missing bilingual entry for ${key}`);
+    assert.ok(!/[A-Za-z]/.test(m[1]), `passportModal.ts Hebrew string for ${key} contains Latin chars: ${m[1]}`);
+  }
+  console.log('  PASS  passportModal.ts formatRatio BiDi & pure-Hebrew Import Progress strings verified');
+
+  // 7. sacredVessels.ts: 0 non-unit / zero-length normal vertices on aron_habris & all built sacredVessels
+  const { buildSacredVessels } = await vite.ssrLoadModule('/src/builders/sacredVessels.ts');
+  const stub = new THREE.MeshStandardMaterial();
+  stub.userData.tileMeters = [1, 1];
+  const vessels = buildSacredVessels(new Proxy({}, { get: () => stub }));
+  let vesselMeshes = 0;
+  let aronMeshes = 0;
+  let badNormals = 0;
+  let badAronNormals = 0;
+  vessels.group.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry) return;
+    const norm = obj.geometry.getAttribute('normal');
+    if (!norm) return;
+    vesselMeshes++;
+    const isAron = obj.userData?.sourceId === 'aron_habris' || obj.parent?.userData?.sourceId === 'aron_habris' || /aron|kapores|cheruv/i.test(obj.name + ' ' + (obj.parent?.name ?? ''));
+    if (isAron) aronMeshes++;
+    for (let i = 0; i < norm.count; i++) {
+      const len = Math.hypot(norm.getX(i), norm.getY(i), norm.getZ(i));
+      if (!Number.isFinite(len) || len < 1e-6 || Math.abs(len - 1) > 0.001) {
+        badNormals++;
+        if (isAron) badAronNormals++;
+      }
+    }
+  });
+  vessels.group.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose?.();
+  });
+  stub.dispose();
+  assert.ok(vesselMeshes > 0 && aronMeshes > 0, `Expected sacred vessel meshes (total=${vesselMeshes}, aron=${aronMeshes})`);
+  assert.equal(badAronNormals, 0, `Expected 0 non-unit/zero normal vertices on aron_habris, got ${badAronNormals}`);
+  assert.equal(badNormals, 0, `Expected 0 non-unit/zero normal vertices across all sacredVessels, got ${badNormals}`);
+  console.log(`  PASS  sacredVessels.ts unit normals verified (${vesselMeshes} meshes, ${aronMeshes} aron_habris meshes, 0 bad normals)`);
 }
 
 async function main() {
@@ -7737,6 +7967,7 @@ async function main() {
     await checkPass58(vite);
     await checkPass59(vite);
     await checkPass60(vite);
+    await checkPass61(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
