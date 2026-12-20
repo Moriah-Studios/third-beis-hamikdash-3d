@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.16.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Instant Bilingual Search & Cleaner Navigation',
+      he: 'חיפוש מהיר דו־לשוני וניווט נקי ומסודר יותר',
+    },
+    en: [
+      'Instant Search across the entire Beis HaMikdash: press / or Ctrl+K (or click the Search icon in the top bar) to jump straight to any of the 77 3D stories, 25 Temple ceremonies, 33 inspectable sacred vessels, 15 Shittah presets, 10 Korbanos stages, 8 first-person journeys, 6 historical sanctuaries, or 232 Torah sources.',
+      'Smart English & Hebrew matching: search naturally in English or Hebrew with or without niqqud, apostrophes, or gershayim, filter by category pills, and navigate effortlessly with keyboard arrows.',
+      'Cleaner top bar and organized Settings menu: medium desktop screens now keep the full Hebrew and English Temple title unobstructed without crowding, and the Settings popover groups controls cleanly under Display & Lighting, Sound & Voices, Study & Classroom, and Tools & About.',
+    ],
+    he: [
+      'חיפוש מהיר בכל רחבי בית המקדש: לחצו על / או על סמל החיפוש בסרגל העליון כדי לקפוץ מיד לכל אחד מ־77 הסיפורים התלת־ממדיים, 25 מעמדות המקדש, 33 כלי הקודש, 15 שיטות הפרשנים, 10 שלבי הקרבנות, 8 המסעות בגוף ראשון, 6 התקופות או 232 מקורות התורה.',
+      'חיפוש חכם בעברית ובאנגלית: חפשו באופן טבעי עם או בלי ניקוד, גרשיים או מקפים, סננו לפי לשוניות נושאים ונווטו בקלות באמצעות מקשי החצים.',
+      'סרגל עליון מאוורר ותפריט הגדרות מאורגן: גם במסכים בינוניים כותרת המקדש מוצגת במלואה ללא קיצוץ, ותפריט ההגדרות מחולק כעת בצורה ברורה לתצוגה ותאורה, שמע וקולות, לימוד וכיתה, וכלים ומידע.',
+    ],
+  },
+  {
     version: '1.15.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

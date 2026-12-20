@@ -48,6 +48,8 @@ import type { JerusalemCityController } from './builders/jerusalemCity';
 import type { ScaleReferenceController } from './builders/scaleReference';
 import type { ExistingPlatformController } from './builders/existingPlatform';
 import type { PlaythroughWorld, PlaythroughWorldState } from './builders/playthroughWorld';
+import type { SearchAction } from './data/searchIndex';
+import type { CommandPaletteController } from './ui/commandPalette';
 import type { OverheadAnglePreset, PlaythroughController, PlaythroughPlayMode } from './ui/playthroughOverlay';
 import type { StoryTheaterController } from './ui/storyTheater';
 import type { StoryStageController } from './builders/storyStage';
@@ -3954,8 +3956,13 @@ async function boot(): Promise<Temple> {
     film.refresh();
   };
 
+  let palette: CommandPaletteController | undefined;
+  let loadingPalette = false;
+  let paletteDisposed = false;
+
   const setLanguage = (next: Lang): void => {
     lang = next;
+    palette?.setLang(lang);
     labelPage(era, today === 'present_only');
     scaleRef?.setLanguage(next);
     cutaway?.setLanguage(next);
@@ -4802,7 +4809,45 @@ async function boot(): Promise<Temple> {
     return shiurStudio;
   };
 
+  const handleSearchAction = (action: SearchAction): void => {
+    hud.closeOverlays();
+    switch (action.kind) {
+      case 'story': actions.watchStory(action.id); break;
+      case 'ceremony': startSequence(action.id, 0, true); break;
+      case 'kli': openKeilimStudio(action.id); break;
+      case 'shittah': {
+        const preset = SHITTAH_PRESETS.find((p) => p.id === action.id);
+        if (preset) {
+          actions.setShittah(preset.options);
+          actions.refresh();
+        }
+        break;
+      }
+      case 'korban': startSequence('korbanos', action.stage, true); break;
+      case 'playthrough': startPlaythrough(action.id); break;
+      case 'era': void setEra(action.id, true); break;
+      case 'source': openSource(action.id); break;
+    }
+  };
+
   const actions: HudActions = {
+    openSearch() {
+      if (loadingPalette || paletteDisposed || hud.mode === 'cinema') return;
+      if (palette) {
+        palette.open();
+        return;
+      }
+      loadingPalette = true;
+      void import('./ui/commandPalette').then(({ createCommandPalette }) => {
+        if (paletteDisposed || hud.mode === 'cinema') return;
+        palette = createCommandPalette({
+          getLang: () => lang,
+          onSelect: handleSearchAction,
+          onOpenChange(open: boolean) { document.body.classList.toggle('has-search', open); },
+        });
+        palette.open();
+      }).catch((error: unknown) => console.error(error)).finally(() => { loadingPalette = false; });
+    },
     state: {
       get era() { return inEarlierEra() && !earlier ? builtEra : era; },
       get today() { return today; },
@@ -4831,7 +4876,7 @@ async function boot(): Promise<Temple> {
       get kedushah() { return kedushahOn; },
       get rishonBroadWall() { return rishonBroadWall; },
       get realism() { return realismMode; },
-      get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen); },
+      get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen || palette?.isOpen()); },
       get liveNight() {
         if (!liveHourOn && !following) return false;
         const sunset = liveSunsetHour();
@@ -4936,6 +4981,7 @@ async function boot(): Promise<Temple> {
       hud.sync();
     },
     onHudModeChange(mode) {
+      if (mode === 'cinema') palette?.close();
       cutaway?.setHudHidden?.(mode === 'hidden');
       if (mode !== 'full') {
         followPersonKey = null;
@@ -5006,6 +5052,9 @@ async function boot(): Promise<Temple> {
   }));
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
+    paletteDisposed = true;
+    palette?.dispose();
+    palette = undefined;
     if (resizeRaf !== undefined) {
       window.cancelAnimationFrame(resizeRaf);
       resizeRaf = undefined;

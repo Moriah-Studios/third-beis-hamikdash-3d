@@ -30,6 +30,7 @@ import {
   LANG_LABELS,
   POI_HE,
   SUPPORTED_LANGS,
+  UI_STRINGS,
   areHebrewSourcesLoaded,
   baseLang,
   ensureHebrewSources,
@@ -118,6 +119,7 @@ export interface SceneState {
 }
 
 export interface HudActions {
+  openSearch?(): void;
   readonly state: SceneState;
   /** Redraw after the user changed something. */
   refresh(): void;
@@ -307,6 +309,7 @@ interface Focus { key: string; serial: number; content(lang: Lang): Omit<CardCon
 const icon = (path: string): string =>
   `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const ICONS = {
+  search: icon('<circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 4.5 4.5"/>'),
   vr: icon('<path d="M2 6.5Q2 5 4 5h12q2 0 2 1.5v7q0 1.5-2 1.5h-2.5L11 12.5H9L6.5 15H4q-2 0-2-1.5z"/><circle cx="6" cy="9.5" r="1.4"/><circle cx="14" cy="9.5" r="1.4"/>'),
   sound: icon('<path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="wave" d="M13 7.2a4 4 0 0 1 0 5.6M15.3 5a7 7 0 0 1 0 10"/><path class="mute" d="m13.2 8 4 4m0-4-4 4"/>'),
   feedback: icon('<path d="M4 4.5h12v8H9.2L6 15.8v-3.3H4z"/><path d="M7.2 7.6h5.6M7.2 9.9h3.4"/>'),
@@ -347,6 +350,10 @@ const isStagingEnv = typeof window !== 'undefined' && (
 function template(lang: Lang): string {
   const w = (key: string): string => escapeHtml(t(lang, key));
   const envKind = isStagingEnv ? 'staging' : 'beta';
+  const translated = (key: string, en: string, he: string): string =>
+    UI_STRINGS[baseLang(lang)][key] ? w(key) : escapeHtml(lang === 'he' ? he : en);
+  const group = (key: string, en: string, he: string): string =>
+    `<div class="hud-extras-group-label" role="heading" aria-level="2">${translated(key, en, he)}</div>`;
   const envLabel = isStagingEnv ? 'stagingBadge' : 'betaBadge';
   const envTitle = isStagingEnv ? 'stagingBadgeTitle' : 'betaBadgeTitle';
   const [unit, precinct] = t(lang, 'scale').split(' · ');
@@ -403,6 +410,7 @@ function template(lang: Lang): string {
   <button type="button" class="hud-button hud-guide" data-ref="guide" aria-expanded="false">${w('guide')}</button>
   <div class="hud-extras" data-ref="extras">
     <button type="button" class="hud-button hud-walk" data-walk title="${w('walkHint')}">${w('walk')}</button>
+    ${group('settingsGroupView', 'Display & Lighting', 'תצוגה ותאורה')}
     <div class="hud-time" data-ref="timeBox" dir="ltr" role="group" aria-label="${w('timeOfDay')}">
       <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
       <span class="hud-time-track">
@@ -413,9 +421,10 @@ function template(lang: Lang): string {
       <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
     </div>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
-    <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
-    <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="true">${w('overheardVoicesToggle')}</button>
     <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
+    <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
+    ${iconButton('hud', 'hud', 'hudHint')}
+    ${group('settingsGroupAudio', 'Sound & Voices', 'צליל וקולות')}
     ${iconButton('sound', 'soundOff')}
     <details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>
       <summary class="hud-sound-summary" data-ref="audioDropdownSummary">
@@ -430,12 +439,15 @@ function template(lang: Lang): string {
         <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
       </div>
     </details>
+    <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="true">${w('overheardVoicesToggle')}</button>
+    ${group('settingsGroupStudy', 'Study & Classroom', 'לימוד וכיתה')}
     <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
     ${realismToggle(lang, 'settings')}
     ${broadWallToggle(lang)}
     <button type="button" class="hud-button" data-ref="kedushah" aria-pressed="false">${w('kedushahZones')}</button>
     <button type="button" class="hud-button" data-ref="printSheet">${w('printSheet')}</button>
     <button type="button" class="hud-button" data-ref="shiurExtras">${w('shiurBuilder')}</button>
+    ${group('settingsGroupTools', 'Tools & About', 'כלים ואודות')}
     ${iconButton('vr', 'vr', 'vrHint')}
     <button type="button" class="hud-button hud-text-button" data-ref="copyView" title="${w('copyViewLinkHint')}">${ICONS.share}<span>${w('copyViewLink')}</span></button>
     <button type="button" class="hud-button hud-text-button" data-ref="measure" aria-pressed="false" title="${w('measureHint')}">${ICONS.ruler}<span>${w('measureTool')}</span></button>
@@ -445,7 +457,6 @@ function template(lang: Lang): string {
     <button type="button" class="hud-button hud-text-button" data-ref="shortcutsOpen" aria-haspopup="dialog" title="${w('shortcutsHint')}">${ICONS.keyboard}<span>${w('shortcutsTitle')}</span></button>
     ${iconButton('feedback', 'feedback', 'feedbackHint')}
     ${iconButton('export', 'export', 'exportHint')}
-    ${iconButton('hud', 'hud', 'hudHint')}
     <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
   </div>
   <div class="hud-lang" role="group" aria-label="${w('langLabel')}">
@@ -454,6 +465,7 @@ function template(lang: Lang): string {
     </select>
   </div>
   </div>
+  <button type="button" class="hud-button hud-icon hud-search-btn" data-ref="searchOpen" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k" aria-label="${translated('searchOpen', 'Search', 'חיפוש')}" title="${translated('searchOpenHint', 'Search', 'חיפוש')}">${ICONS.search}<kbd class="hud-search-kbd" aria-hidden="true">/</kbd></button>
   <button type="button" class="hud-button hud-icon hud-quick" data-ref="feedbackQuick" title="${w('feedbackHint')}" aria-label="${w('feedback')}">${ICONS.feedback}</button>
   <button type="button" class="hud-button hud-icon hud-quick" data-ref="hudQuick" title="${w('hideUi')}" aria-label="${w('hideUi')}">${ICONS.eye}</button>
   <button type="button" class="hud-button hud-icon hud-more" data-ref="more" aria-expanded="false" aria-controls="hud-menu" title="${w('menu')}" aria-label="${w('menu')}">${ICONS.more}</button>
@@ -1322,7 +1334,7 @@ export class TempleHUD {
 
   /** True while a drawer, the menu, a window or the ruler of the HUD is open over the scene. */
   get overlayOpen(): boolean {
-    return this.drawerOpen || this.measuring || this.element.classList.contains('has-more')
+    return document.body.classList.contains('has-search') || this.drawerOpen || this.measuring || this.element.classList.contains('has-more')
       || this.element.classList.contains('has-era-menu')
       || Boolean(this.apps?.isOpen || this.whatsNew?.isOpen || this.shortcuts?.isOpen || this.feedback?.isOpen());
   }
@@ -2201,6 +2213,7 @@ export class TempleHUD {
       this.setMore(false);
       this.actions.setMeasure(!this.measuring);
     });
+    click(this.ref('searchOpen'), () => this.actions.openSearch?.());
     click(this.ref('appsOpen'), () => this.openApps());
     click(this.ref('appsFooter'), () => this.openApps());
     click(this.ref('whatsNew'), () => void this.openWhatsNew());
@@ -3127,6 +3140,20 @@ export class TempleHUD {
   }
 
   private onKey(event: KeyboardEvent): void {
+    if (document.body.classList.contains('has-search')) return;
+    const searchKey = (event.ctrlKey || event.metaKey) && (event.code === 'KeyK' || event.key.toLowerCase() === 'k');
+    // On a Hebrew keyboard Q also writes a slash, but it doubles as the movement key.
+    const slash = (!event.shiftKey && event.code === 'Slash') || (event.key === '/' && event.code !== 'KeyQ');
+    if (!event.altKey && ((!event.shiftKey && searchKey) || (slash && !event.ctrlKey && !event.metaKey))) {
+      if (event.defaultPrevented || event.isComposing || this.currentMode === 'cinema'
+        || this.actions.state.studyModalOpen || this.apps?.isOpen || this.feedback?.isOpen()
+        || this.whatsNew?.isOpen || this.shortcuts?.isOpen || document.body.classList.contains('keilim-studio-active')) return;
+      if (!searchKey && [event.target, document.activeElement].some((node) =>
+        node instanceof Element && node.closest('input, select, textarea, [contenteditable]'))) return;
+      event.preventDefault();
+      if (!event.repeat) this.actions.openSearch?.();
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.isContentEditable || target?.closest?.('input, select, textarea, [contenteditable]')) return;
@@ -3179,16 +3206,10 @@ export class TempleHUD {
     } else if (event.code === 'KeyI' && !event.repeat && full) {
       this.toggleTab('tour');
     } else if (event.code === 'KeyS' && !event.repeat && full && film.mode === 'cinematic') {
-      // In explore mode S walks back, so there the slash does the same.
       this.toggleTab('sources');
     } else if ((event.key === '?' || (event.shiftKey && event.code === 'Slash')) && full) {
       event.preventDefault();
       this.openShortcuts();
-    } else if (((!event.shiftKey && event.code === 'Slash') || (event.key === '/' && event.code !== 'KeyQ')) && full) {
-      // On a Hebrew keyboard the Q key, which goes down, also writes a slash.
-      event.preventDefault();
-      this.showTab('sources');
-      this.ref('sourceSearch').focus({ preventScroll: true });
     } else if (event.code === 'Escape') {
       if (this.element.classList.contains('has-era-menu')) {
         this.setEraMenu(false);

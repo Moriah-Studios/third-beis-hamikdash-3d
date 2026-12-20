@@ -12759,6 +12759,7 @@ async function main() {
     await checkPass113WaveA(vite);
     await checkPass114WaveB(vite);
     await checkPass115WaveC(vite);
+    await checkPass116SearchAndNav(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
@@ -12913,6 +12914,41 @@ async function checkPass115WaveC(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.15.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.15.0].title.he');
   console.log('  PASS  Wave C: 25 festivals (4 new × 6 eras, 18 stages), mortar_rhythm cue, Shekalim calendar, live setUrimMode, 197 sources & changelog 1.15.0');
+}
+
+async function checkPass116SearchAndNav(vite) {
+  console.log('\nPass #116: Unified Bilingual Search / Command Palette & Decluttered Navigation');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const searchMod = await vite.ssrLoadModule('/src/data/searchIndex.ts');
+  const items = await searchMod.buildSearchIndex();
+  assert.ok(items.length >= 400, `Expected >=400 search index items, got ${items.length}`);
+  const byCat = {};
+  for (const item of items) {
+    byCat[item.category] = (byCat[item.category] ?? 0) + 1;
+    assertPureHebrewValue(item.titleHe, `searchIndex.${item.id}.titleHe`);
+    assertPureHebrewValue(item.subtitleHe, `searchIndex.${item.id}.subtitleHe`);
+  }
+  assert.equal(byCat.stories, 77, `Expected 77 indexed stories, got ${byCat.stories}`);
+  assert.equal(byCat.ceremonies, 25, `Expected 25 indexed ceremonies, got ${byCat.ceremonies}`);
+  assert.ok(byCat.keilim >= 33, `Expected >=33 indexed keilim, got ${byCat.keilim}`);
+  assert.equal(byCat.shittos, 15, `Expected 15 indexed shittos, got ${byCat.shittos}`);
+  assert.equal(byCat.korbanos, 10, `Expected 10 indexed korbanos, got ${byCat.korbanos}`);
+  assert.equal(byCat.playthroughs, 8, `Expected 8 indexed playthroughs, got ${byCat.playthroughs}`);
+  assert.equal(byCat.eras, 6, `Expected 6 indexed eras, got ${byCat.eras}`);
+  assert.ok(byCat.sources >= 197, `Expected >=197 indexed sources, got ${byCat.sources}`);
+  assert.ok(searchMod.searchCatalog(items, 'שַׁעַר נִיקָנוֹר').length >= 1, 'Niqqud Hebrew query failed');
+  assert.ok(searchMod.searchCatalog(items, 'רמבם').length >= 1, 'Gershayim-free Rambam query failed');
+  assert.ok(searchMod.searchCatalog(items, 'shekalim').length >= 1, 'English shekalim query failed');
+  assert.ok(read('src/ui/hud.ts').includes('data-ref="searchOpen"'), 'hud.ts missing searchOpen button');
+  assert.ok(read('src/styles/main.css').includes('.cmdp-backdrop'), 'main.css missing .cmdp-backdrop');
+  assert.ok(read('src/styles/main.css').includes('max-width: 1180px'), 'main.css missing 1180px nav declutter breakpoint');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.16.0');
+  assert.ok(cl, 'changelog.ts missing 1.16.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.16.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.16.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.16.0].title.he');
+  console.log(`  PASS  Pass #116: ${items.length} searchable entries across 8 categories, niqqud/gershayim matching, 1180px nav declutter & changelog 1.16.0`);
 }
 
 main().catch((err) => {
