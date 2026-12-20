@@ -1135,6 +1135,25 @@ export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): n
   );
 }
 
+/** Lowest terrain surface (m) across continuous `terrainHeightAt`, road grading, and both stride-1 (`q=high`) & stride-2 (`q=low`) polar grids. */
+export function polarGridMinHeightAt(x: number, z: number, aerial?: boolean): number {
+  const grade = aerial === undefined ? activeTerrainGrade : modernPerimeter(aerial);
+  let min = Math.min(
+    terrainHeightAt(x, z),
+    polarGridHeight(undefined, x, z, 1),
+    polarGridHeight(undefined, x, z, 2),
+  );
+  if (grade) {
+    min = Math.min(
+      min,
+      applyRoadGrade(grade, x, z),
+      polarGridHeight(grade, x, z, 1),
+      polarGridHeight(grade, x, z, 2),
+    );
+  }
+  return min;
+}
+
 /** Subscribe to Modern Jerusalem road-grade updates so terrain-hugging builders can re-seat cleanly. */
 export function onTerrainGradeChange(listener: () => void): () => void {
   gradeListeners.add(listener);

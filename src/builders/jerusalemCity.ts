@@ -33,6 +33,7 @@ import {
   MODERN_AERIAL_WIDE_RECT,
   MOUNT_APPROACHES,
   modernPerimeter,
+  polarGridMinHeightAt,
   terrainHeightAt,
   terrainSouthDeltaAt,
   type QualityPreset,
@@ -133,7 +134,7 @@ const OPHEL_SPUR_PATH: readonly [number, number][] = [
 
 const HULDAH_APPROACH: readonly [number, number][] = [
   OPHEL_SPUR_PATH[OPHEL_SPUR_PATH.length - 1]!,
-  [huldahX - 11, huldahZ + 17],
+  [huldahX - 11, 264.83],
 ];
 
 const PROMENADE_PATH: readonly [number, number][] = [[0, 244], [0, 310], [-10, 420], [-3, 564], [-3, 593]];
@@ -1390,8 +1391,74 @@ function buildArchaeologicalLandmarks(
     const plazaY = terrainHeightAt(plazaX, plazaZ) + 0.7;
     addRoadStrip(pave, stone, OPHEL_SPUR_PATH, 7.2, paveTile, stoneTile, 2.8, 0.42, 0.5, 8,
       { 3: plazaY }, roads.spur);
-    addRoadStrip(pave, stone, HULDAH_APPROACH, 3, paveTile, stoneTile, 2, 0.42, 0, 8,
-      { 0: plazaY });
+    // Continuous terrain-following sloped paved ramp to the Southern Steps foot (z = 264.83),
+    // eliminating the clipped detached slabs between the flanking Double Gate mikva'os.
+    {
+      const [ax, az] = HULDAH_APPROACH[0]!;
+      const [bx, bz] = HULDAH_APPROACH[1]!;
+      const dx = bx - ax;
+      const dz = bz - az;
+      const dist = Math.hypot(dx, dz) || 1;
+      const tx = dx / dist;
+      const tz = dz / dist;
+      const rx = -tz;
+      const rz = tx;
+      const halfW = 1.5;
+      const segs = 10;
+      const surfaceDepth = 0.22;
+      const pushQuad = (
+        target: THREE.BufferGeometry[],
+        p0: readonly [number, number, number],
+        p1: readonly [number, number, number],
+        p2: readonly [number, number, number],
+        p3: readonly [number, number, number],
+        tile: readonly [number, number],
+      ): void => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([
+          p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2],
+          p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2],
+        ], 3));
+        g.computeVertexNormals();
+        target.push(applyBoxUV(g, tile));
+      };
+      const stations: { lx: number; lz: number; rx: number; rz: number; top: number; mid: number; bot: number }[] = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const px = ax + dx * t;
+        const pz = az + dz * t;
+        const lx = px - rx * halfW;
+        const lz = pz - rz * halfW;
+        const rpx = px + rx * halfW;
+        const rpz = pz + rz * halfW;
+        const tL = terrainHeightAt(lx, lz);
+        const tC = terrainHeightAt(px, pz);
+        const tR = terrainHeightAt(rpx, rpz);
+        const tMax = Math.max(tL, tC, tR);
+        const tMin = Math.min(tL, tC, tR);
+        const yOff = THREE.MathUtils.lerp(0.7, 0.42, t);
+        const top = i === 0 ? plazaY : Math.max(tMax + 0.38, tC + yOff);
+        stations.push({ lx, lz, rx: rpx, rz: rpz, top, mid: top - surfaceDepth, bot: tMin - 4.0 });
+      }
+      for (let i = 0; i < segs; i++) {
+        const a = stations[i]!;
+        const b = stations[i + 1]!;
+        // Top paved surface (+Y normal)
+        pushQuad(pave, [a.lx, a.top, a.lz], [a.rx, a.top, a.rz], [b.rx, b.top, b.rz], [b.lx, b.top, b.lz], paveTile);
+        // Side coping band (pave) & grounded retaining skirt (stone)
+        pushQuad(pave, [a.lx, a.mid, a.lz], [a.lx, a.top, a.lz], [b.lx, b.top, b.lz], [b.lx, b.mid, b.lz], paveTile);
+        pushQuad(pave, [a.rx, a.mid, a.rz], [b.rx, b.mid, b.rz], [b.rx, b.top, b.rz], [a.rx, a.top, a.rz], paveTile);
+        pushQuad(stone, [a.lx, a.bot, a.lz], [a.lx, a.mid, a.lz], [b.lx, b.mid, b.lz], [b.lx, b.bot, b.lz], stoneTile);
+        pushQuad(stone, [a.rx, a.bot, a.rz], [b.rx, b.bot, b.rz], [b.rx, b.mid, b.rz], [a.rx, a.mid, a.rz], stoneTile);
+      }
+      // South & north end caps
+      const s0 = stations[0]!;
+      const s1 = stations[segs]!;
+      pushQuad(pave, [s0.lx, s0.mid, s0.lz], [s0.rx, s0.mid, s0.rz], [s0.rx, s0.top, s0.rz], [s0.lx, s0.top, s0.lz], paveTile);
+      pushQuad(stone, [s0.lx, s0.bot, s0.lz], [s0.rx, s0.bot, s0.rz], [s0.rx, s0.mid, s0.rz], [s0.lx, s0.mid, s0.lz], stoneTile);
+      pushQuad(pave, [s1.rx, s1.mid, s1.rz], [s1.lx, s1.mid, s1.lz], [s1.lx, s1.top, s1.lz], [s1.rx, s1.top, s1.rz], paveTile);
+      pushQuad(stone, [s1.rx, s1.bot, s1.rz], [s1.lx, s1.bot, s1.lz], [s1.lx, s1.mid, s1.lz], [s1.rx, s1.mid, s1.rz], stoneTile);
+    }
 
     register(shiloachHerodian, makeMergedMesh('ir-david-herodian-stone', stone, mats.limestone, 'shiloach_pilgrimage'));
     register(shiloachHerodian, makeMergedMesh('ir-david-herodian-pave', pave, mats.pave, 'shiloach_pilgrimage', true));
@@ -1572,14 +1639,33 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
   const roofNorm = new Float32Array(totalRoofVerts * 3);
   const roofIdx = new Uint32Array(totalRoofTris * 3);
 
-  const wallVertCount = totalWallQuads * 4;
-  const wallPos = new Float32Array(wallVertCount * 3);
-  const wallNorm = new Float32Array(wallVertCount * 3);
-  const wallUv = new Float32Array(wallVertCount * 2);
-  const wallColor = new Float32Array(wallVertCount * 3);
-  const wallTowerMix = new Float32Array(wallVertCount);
-  const wallTopAttr = new Float32Array(wallVertCount);
-  const wallIdx = new Uint32Array(totalWallQuads * 6);
+  let wallQuadCap = totalWallQuads;
+  let wallVertCount = wallQuadCap * 4;
+  let wallPos = new Float32Array(wallVertCount * 3);
+  let wallNorm = new Float32Array(wallVertCount * 3);
+  let wallUv = new Float32Array(wallVertCount * 2);
+  let wallColor = new Float32Array(wallVertCount * 3);
+  let wallTowerMix = new Float32Array(wallVertCount);
+  let wallTopAttr = new Float32Array(wallVertCount);
+  let wallIdx = new Uint32Array(wallQuadCap * 6);
+
+  const ensureWallCapacity = (extraQuads: number): void => {
+    const neededVerts = wVertCursor + extraQuads * 4;
+    if (neededVerts <= wallVertCount) return;
+    const grow = (nextCap: number): void => {
+      const nextVerts = nextCap * 4;
+      const np = new Float32Array(nextVerts * 3); np.set(wallPos); wallPos = np;
+      const nn = new Float32Array(nextVerts * 3); nn.set(wallNorm); wallNorm = nn;
+      const nu = new Float32Array(nextVerts * 2); nu.set(wallUv); wallUv = nu;
+      const nc = new Float32Array(nextVerts * 3); nc.set(wallColor); wallColor = nc;
+      const nt = new Float32Array(nextVerts); nt.set(wallTowerMix); wallTowerMix = nt;
+      const nta = new Float32Array(nextVerts); nta.set(wallTopAttr); wallTopAttr = nta;
+      const ni = new Uint32Array(nextCap * 6); ni.set(wallIdx); wallIdx = ni;
+      wallQuadCap = nextCap;
+      wallVertCount = nextVerts;
+    };
+    grow(Math.max(wallQuadCap * 2, Math.ceil(neededVerts / 4)));
+  };
 
   let off = 28;
   let rVertCursor = 0;
@@ -1629,18 +1715,45 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       off += n * 4 + triCount * 3;
       continue;
     }
-    // Re-seat pre-baked southern buildings onto the refined 1-to-1 Tyropoeon profile,
-    // using vertex-level minimum downhill delta for botY so steep-slope corners never expose gaps.
+    // Re-seat pre-baked southern buildings onto the refined 1-to-1 Tyropoeon profile AND
+    // guarantee botY stays buried beneath BOTH stride-1 (q=high) and stride-2 (q=low) polar
+    // terrain grids across every footprint vertex and edge midpoint (zero distant floaters).
     const seatDy = terrainSouthDeltaAt(cx, cz);
     let minSeatDy = seatDy;
+    let maxSeatDy = seatDy;
+    let minVertexTerrain = terrainHeightAt(cx, cz);
+    let maxVertexTerrain = minVertexTerrain;
+    let minVertexPolarLow = polarGridMinHeightAt(cx, cz, true);
     for (let i = 0; i < n; i++) {
       const vx = dv.getInt16(off + i * 4, true) * posScale;
       const vz = dv.getInt16(off + i * 4 + 2, true) * posScale;
+      const j = (i + 1) % n;
+      const vnx = dv.getInt16(off + j * 4, true) * posScale;
+      const vnz = dv.getInt16(off + j * 4 + 2, true) * posScale;
       const vDy = terrainSouthDeltaAt(vx, vz);
       if (vDy < minSeatDy) minSeatDy = vDy;
+      if (vDy > maxSeatDy) maxSeatDy = vDy;
+      const vt = terrainHeightAt(vx, vz);
+      if (vt < minVertexTerrain) minVertexTerrain = vt;
+      if (vt > maxVertexTerrain) maxVertexTerrain = vt;
+      const vp = polarGridMinHeightAt(vx, vz, true);
+      if (vp < minVertexPolarLow) minVertexPolarLow = vp;
+      const mp = polarGridMinHeightAt((vx + vnx) * 0.5, (vz + vnz) * 0.5, true);
+      if (mp < minVertexPolarLow) minVertexPolarLow = mp;
     }
-    botY += minSeatDy;
+    const origTopY = topY;
+    const isSteepSlope = maxVertexTerrain - minVertexTerrain > 4.0 || Math.abs(minSeatDy - seatDy) > 2.5;
     topY += seatDy;
+    if (isSteepSlope) {
+      // Gently lift downhill-sunk steep-slope buildings (e.g., Silwan) so they aren't reduced to
+      // 1-2 peeking window courses, capped relative to original height + uphill terrain delta.
+      const minExposed = Math.min(6.0, Math.max(3.8, vTop * 0.65));
+      const liftedTop = maxVertexTerrain + minExposed;
+      if (liftedTop > topY) {
+        topY = Math.min(liftedTop, origTopY + maxSeatDy + 2.0);
+      }
+    }
+    botY = Math.min(botY + minSeatDy, minVertexPolarLow - 4.0);
 
     // Subtle warm Jerusalem limestone variation & gentle distance dampening so far skyline towers never glare flat white.
     const rawLuma = (r * 0.2126 + g * 0.7152 + bl * 0.0722) / 255;
@@ -1674,7 +1787,47 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
 
     // Anchor vertical facade UVs 1:1 from the roofline (vTop) downward so tall downhill foundation
     // skirts carry negative UVs (solid ashlar stone with AO, zero stretched windows/courses).
-    const vBot = Math.max(-30, vTop - (topY - botY));
+    // On steep cross-slope footprints (e.g., Silwan), split each edge into upper facade + lower
+    // foundation skirt right along the local vertex terrain line so ground-contact AO sits at the
+    // visible intersection instead of buried underground.
+    const emitWallQuad = (
+      ax: number, az: number, bx: number, bz: number,
+      nx: number, nz: number, u0: number, u1: number,
+      ya0: number, yb0: number, ya1: number, yb1: number,
+      aoA0: number, aoB0: number, aoA1: number, aoB1: number,
+    ): void => {
+      const wBase = wVertCursor;
+      const xs = [ax, bx, bx, ax];
+      const ys = [ya0, yb0, yb1, ya1];
+      const zs = [az, bz, bz, az];
+      const aos = [aoA0, aoB0, aoB1, aoA1];
+      for (let k = 0; k < 4; k++) {
+        const p3 = wVertCursor * 3;
+        const vy = ys[k]!;
+        wallPos[p3] = xs[k]!;
+        wallPos[p3 + 1] = vy;
+        wallPos[p3 + 2] = zs[k]!;
+        wallNorm[p3] = nx;
+        wallNorm[p3 + 2] = nz;
+        const ao = aos[k]!;
+        wallColor[p3] = linR * ao;
+        wallColor[p3 + 1] = linG * ao;
+        wallColor[p3 + 2] = linB * ao;
+        const p2 = wVertCursor * 2;
+        wallUv[p2] = k === 0 || k === 3 ? u0 : u1;
+        wallUv[p2 + 1] = Math.max(-30, vTop - (topY - vy));
+        wallTowerMix[wVertCursor] = towerMix;
+        wallTopAttr[wVertCursor] = vTop;
+        wVertCursor++;
+      }
+      wallIdx[wIdxCursor++] = wBase;
+      wallIdx[wIdxCursor++] = wBase + 1;
+      wallIdx[wIdxCursor++] = wBase + 2;
+      wallIdx[wIdxCursor++] = wBase;
+      wallIdx[wIdxCursor++] = wBase + 2;
+      wallIdx[wIdxCursor++] = wBase + 3;
+    };
+    ensureWallCapacity(isSteepSlope ? n * 2 : n);
     let uMeters = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -1692,34 +1845,14 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       uMeters += len;
       const u1 = uMeters;
 
-      const wBase = wVertCursor;
-      const xs = [ax, bx, bx, ax];
-      const ys = [botY, botY, topY, topY];
-      const zs = [az, bz, bz, az];
-      for (let k = 0; k < 4; k++) {
-        const p3 = wVertCursor * 3;
-        wallPos[p3] = xs[k]!;
-        wallPos[p3 + 1] = ys[k]!;
-        wallPos[p3 + 2] = zs[k]!;
-        wallNorm[p3] = nx;
-        wallNorm[p3 + 2] = nz;
-        const ao = k < 2 ? 0.64 : 1.0;
-        wallColor[p3] = linR * ao;
-        wallColor[p3 + 1] = linG * ao;
-        wallColor[p3 + 2] = linB * ao;
-        const p2 = wVertCursor * 2;
-        wallUv[p2] = k === 0 || k === 3 ? u0 : u1;
-        wallUv[p2 + 1] = k < 2 ? vBot : vTop;
-        wallTowerMix[wVertCursor] = towerMix;
-        wallTopAttr[wVertCursor] = vTop;
-        wVertCursor++;
+      if (isSteepSlope) {
+        const ca = Math.max(botY + 0.25, Math.min(topY - 0.5, terrainHeightAt(ax, az)));
+        const cb = Math.max(botY + 0.25, Math.min(topY - 0.5, terrainHeightAt(bx, bz)));
+        emitWallQuad(ax, az, bx, bz, nx, nz, u0, u1, ca, cb, topY, topY, 0.62, 0.62, 1.0, 1.0);
+        emitWallQuad(ax, az, bx, bz, nx, nz, u0, u1, botY, botY, ca, cb, 0.54, 0.54, 0.62, 0.62);
+      } else {
+        emitWallQuad(ax, az, bx, bz, nx, nz, u0, u1, botY, botY, topY, topY, 0.64, 0.64, 1.0, 1.0);
       }
-      wallIdx[wIdxCursor++] = wBase;
-      wallIdx[wIdxCursor++] = wBase + 1;
-      wallIdx[wIdxCursor++] = wBase + 2;
-      wallIdx[wIdxCursor++] = wBase;
-      wallIdx[wIdxCursor++] = wBase + 2;
-      wallIdx[wIdxCursor++] = wBase + 3;
     }
   }
 

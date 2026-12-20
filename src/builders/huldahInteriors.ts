@@ -596,12 +596,32 @@ export function buildHuldahInterior(
   };
   type Pose = [u: number, y: number, d: number, w: number, h: number, depth: number, yaw: number];
   const blocks: Pose[] = [];
-  for (const { u0, u1, y0, y1, d0, d1 } of pillars) {
+  const pushCoursedPier = (u0: number, u1: number, y0: number, y1: number, d0: number, d1: number): void => {
     const courses = Math.ceil((y1 - y0) / 0.52);
     box(u0 + 0.026, u1 - 0.026, y0, y1, d0 + 0.026, d1 - 0.026, mortar);
     for (let i = 0; i < courses; i++) {
       const bottom = lerp(y0, y1, i / courses), top = lerp(y0, y1, (i + 1) / courses);
       blocks.push([(u0 + u1) / 2, (bottom + top) / 2, (d0 + d1) / 2, u1 - u0, top - bottom - 0.016, d1 - d0, 0]);
+    }
+  };
+  for (const { u0, u1, y0, y1, d0, d1 } of pillars) {
+    pushCoursedPier(u0, u1, y0, y1, d0, d1);
+  }
+  // Flush Double Gate outer-wall pilasters beneath every transverse arch/rib spring so no rib undercuts the flat ashlar wall.
+  if (bays === 2) {
+    for (const s of [-1, 1] as const) {
+      const wallU = s * half;
+      for (const d of [start + 0.11, middle, hallEnd + 0.11]) {
+        const a = wallU - s * 0.095;
+        const b = wallU + s * 0.02;
+        pushCoursedPier(Math.min(a, b), Math.max(a, b), hallY - 0.04, hallY + HALL_SPRING + 0.01, d - 0.18, d + 0.18);
+      }
+      for (let i = 0; i < layout.flightBays; i++) {
+        const d = layout.bayEdge(i) - 0.29;
+        const a = wallU - s * 0.115;
+        const b = wallU + s * 0.02;
+        pushCoursedPier(Math.min(a, b), Math.max(a, b), floor(d + 0.13) - 0.04, profile(d) + VAULT_SPRING + 0.01, d - 0.13, d + 0.13);
+      }
     }
   }
   instances(new THREE.BoxGeometry(), trim, blocks);
