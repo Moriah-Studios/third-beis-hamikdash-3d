@@ -17,8 +17,8 @@ import { escapeHtml, t } from './sourcesView';
 /** A press that moves further than this, in CSS pixels, is a drag and not a click. */
 const CLICK_SLOP = 6;
 const GOLD = 0xd4af37;
-const LEG_HORIZONTAL = 0xe8dcb0;
-const LEG_VERTICAL = 0x9fd4ff;
+const LEG_HORIZONTAL = 0xc9962c;
+const LEG_VERTICAL = 0x3b8fd9;
 const MARKER_SCREEN = 0.0065;
 const RING_SCREEN = 0.016;
 
@@ -131,10 +131,10 @@ export class MeasureRuler {
     this.lines = {
       main: line(this.track(new THREE.LineBasicMaterial({ color: GOLD, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false }))),
       horizontal: line(this.track(new THREE.LineDashedMaterial({
-        color: LEG_HORIZONTAL, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, dashSize: 0.6, gapSize: 0.4,
+        color: LEG_HORIZONTAL, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, dashSize: 0.6, gapSize: 0.4,
       }))),
       vertical: line(this.track(new THREE.LineDashedMaterial({
-        color: LEG_VERTICAL, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, dashSize: 0.6, gapSize: 0.4,
+        color: LEG_VERTICAL, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, dashSize: 0.6, gapSize: 0.4,
       }))),
     };
     options.scene.add(this.group);
@@ -380,7 +380,7 @@ export class MeasureRuler {
         ['measureHorizontal', reading.horizontal, 'mr-leg-h'],
         ['measureVertical', reading.vertical, 'mr-leg-v'],
       ] as const).map(([label, meters, tone]) => `<div class="mr-row ${tone}"><span class="mr-label">${w(label)}</span><span class="mr-value">${pair(meters, reading.amah)}</span></div>`).join('')
-      + `<p class="mr-note">${escapeHtml(t(lang, 'measureStandard', formats[lang].format(Math.round(reading.amah * 1000) / 10)))}</p>`
+      + `<p class="mr-note">${escapeHtml(t(lang, 'measureStandard', '@@NUM@@')).replace('@@NUM@@', `<bdi dir="ltr">${escapeHtml(formats[lang].format(Math.round(reading.amah * 1000) / 10))}</bdi>`)}</p>`
       : `<p class="mr-prompt">${w(this.ends.length === 0 ? 'measureFirst' : 'measureSecond')}</p>`;
     this.element.lang = lang;
     this.element.dir = lang === 'he' ? 'rtl' : 'ltr';

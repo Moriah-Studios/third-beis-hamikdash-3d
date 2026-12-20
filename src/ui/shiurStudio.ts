@@ -14,6 +14,7 @@ import { topDialog } from '../cinematic/flythrough';
 import { STARTER_SHIURIM } from '../data/curricula';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { ensureHebrewSources, getLocalizedSource, type Lang } from '../data/i18n';
+import { PASSPORT_CATALOG } from '../data/progressStore';
 import {
   SHIUR_ERA_IDS,
   SHIUR_KEILIM_IDS,
@@ -512,9 +513,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     else target[key] = current;
   }
 
-  function textField(labelKey: StringKey, value: string, max: number, onInput: (v: string) => void, opts: { area?: boolean; he?: boolean; labelText?: string } = {}): HTMLElement {
+  function textField(labelKey: StringKey, value: string, max: number, onInput: (v: string) => void, opts: { area?: boolean; he?: boolean; auto?: boolean; labelText?: string } = {}): HTMLElement {
     const attrs: Attrs = {
-      'data-field': labelKey, class: 'shiur-input', maxlength: max, value, dir: opts.he ? 'rtl' : 'ltr', lang: opts.he ? 'he' : 'en',
+      'data-field': labelKey, class: 'shiur-input', maxlength: max, value,
+      dir: opts.auto ? 'auto' : opts.he ? 'rtl' : 'ltr',
+      ...(opts.auto ? {} : { lang: opts.he ? 'he' : 'en' }),
       oninput: (event: Event) => onInput((event.target as HTMLInputElement).value),
     };
     const control = opts.area ? h('textarea', { ...attrs, rows: 3 }, value) : h('input', { ...attrs, type: 'text' });
@@ -522,11 +525,11 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   }
 
   /** Two inputs for one bilingual text, English then Hebrew. */
-  function pairFields(enKey: StringKey, heKey: StringKey, target: Record<string, unknown>, key: string, max: number, area = false, label?: [string, string]): HTMLElement {
+  function pairFields(enKey: StringKey, heKey: StringKey, target: Record<string, unknown>, key: string, max: number, area = false, label?: [string, string], onEdit?: () => void): HTMLElement {
     const text = (target[key] as ShiurText | undefined) ?? { en: '' };
     return h('div', { class: 'shiur-pair' },
-      textField(enKey, text.en, max, (v) => setText(target, key, 'en', v), { area, labelText: label?.[0] }),
-      textField(heKey, text.he ?? '', max, (v) => setText(target, key, 'he', v), { area, he: true, labelText: label?.[1] }));
+      textField(enKey, text.en, max, (v) => { setText(target, key, 'en', v); onEdit?.(); }, { area, labelText: label?.[0] }),
+      textField(heKey, text.he ?? '', max, (v) => { setText(target, key, 'he', v); onEdit?.(); }, { area, he: true, labelText: label?.[1] }));
   }
 
   function selectField(labelKey: StringKey, options: { value: string; label: string }[], value: string, onChange: (v: string) => void): HTMLElement {
@@ -537,7 +540,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   const sourceLabel = (id: string): string => {
     const entry = SOURCE_MAP[id];
-    return entry ? `${lang === 'he' ? entry.titleHe : entry.titleEn} · ${id}` : id;
+    return entry ? (lang === 'he' ? entry.titleHe : entry.titleEn) : id;
   };
 
   const sortedSources = [...SOURCE_LIBRARY].sort((a, b) => a.titleEn.localeCompare(b.titleEn));
@@ -585,7 +588,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
       h('section', { class: 'shiur-section' },
         h('h3', {}, t('details')),
         pairFields('titleEn', 'titleHe', draft as unknown as Record<string, unknown>, 'title', SHIUR_LIMITS.title),
-        textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; }),
+        textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; }, { auto: true }),
         pairFields('descEn', 'descHe', draft as unknown as Record<string, unknown>, 'description', SHIUR_LIMITS.description, true)),
       h('section', { class: 'shiur-section' },
         h('h3', {}, t('stops', draft.stops.length, SHIUR_LIMITS.stops)),
@@ -604,13 +607,19 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
         linkBox));
   }
 
+  const keliLabel = (id: string): string => {
+    const item = PASSPORT_CATALOG.keilim.find((k) => k.id === id);
+    return item ? (lang === 'he' ? item.he : item.en) : sourceLabel(id);
+  };
+
   function renderStopEditor(stop: ShiurStop, i: number): HTMLElement {
     const asRecord = stop as unknown as Record<string, unknown>;
     const eraOptions = SHIUR_ERA_IDS.map((id) => ({ value: id, label: lang === 'he' ? TEMPLE_ERA_MAP[id].he.name : TEMPLE_ERA_MAP[id].en.name }));
-    const keliOptions = [{ value: '', label: t('none') }, ...SHIUR_KEILIM_IDS.map((id) => ({ value: id, label: sourceLabel(id) }))];
+    const keliOptions = [{ value: '', label: t('none') }, ...SHIUR_KEILIM_IDS.map((id) => ({ value: id, label: keliLabel(id) }))];
     const cam = stop.cameraAmos;
     const shittahCount = stop.shittah ? Object.keys(stop.shittah).length : 0;
-    const summary = h('summary', {}, h('span', { class: 'shiur-stop-n' }, t('stopN', i + 1)), ' ', h('span', { class: 'shiur-stop-title' }, stop.title.en || t('untitled')));
+    const summaryTitle = h('span', { class: 'shiur-stop-title' }, pick(stop.title) || t('untitled'));
+    const summary = h('summary', {}, h('span', { class: 'shiur-stop-n' }, t('stopN', i + 1)), ' ', summaryTitle);
 
     const view = h('div', { class: 'shiur-capture' },
       h('button', { type: 'button', class: 'shiur-btn', onclick: () => {
@@ -620,13 +629,13 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           stop.cameraAmos = { pos: [...got.cameraAmos.pos], target: [...got.cameraAmos.target], ...(got.cameraAmos.fov !== undefined ? { fov: got.cameraAmos.fov } : {}) };
           if (got.shittah && Object.keys(got.shittah).length) stop.shittah = { ...got.shittah }; else delete stop.shittah;
           rerenderBuilder();
-          toast(t('captured', stop.cameraAmos.pos.map((n) => Math.round(n)).join(', ')));
+          toast(t('captured', `\u2066${stop.cameraAmos.pos.map((n) => Math.round(n)).join(', ')}\u2069`));
         } catch {
           toast(t('captureFail'));
         }
       } }, t('capture')),
       h('p', { class: 'shiur-note' },
-        cam ? t('captured', cam.pos.map((n) => Math.round(n)).join(', ')) : t('noCapture'),
+        cam ? t('captured', `\u2066${cam.pos.map((n) => Math.round(n)).join(', ')}\u2069`) : t('noCapture'),
         shittahCount ? ' · ' + t('shittahSaved', shittahCount) : ''),
       cam ? h('button', { type: 'button', class: 'shiur-btn shiur-btn-quiet', onclick: () => { delete stop.cameraAmos; delete stop.shittah; rerenderBuilder(); } }, t('clearView')) : null);
 
@@ -637,7 +646,9 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', ...(i === 0 ? { disabled: true } : {}), onclick: () => move(i, -1) }, '↑ ' + t('up')),
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-small', ...(i === draft.stops.length - 1 ? { disabled: true } : {}), onclick: () => move(i, 1) }, '↓ ' + t('down')),
           h('button', { type: 'button', class: 'shiur-btn shiur-btn-small shiur-btn-danger', ...(draft.stops.length <= 1 ? { disabled: true } : {}), onclick: () => { draft.stops.splice(i, 1); rerenderBuilder(); } }, t('remove'))),
-        pairFields('stopTitleEn', 'stopTitleHe', asRecord, 'title', SHIUR_LIMITS.title),
+        pairFields('stopTitleEn', 'stopTitleHe', asRecord, 'title', SHIUR_LIMITS.title, false, undefined, () => {
+          summaryTitle.textContent = pick(stop.title) || t('untitled');
+        }),
         pairFields('noteEn', 'noteHe', asRecord, 'note', SHIUR_LIMITS.note, true),
         selectField('era', eraOptions, stop.era, (v) => { stop.era = v as TempleEraId; }),
         view,
@@ -747,7 +758,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   /** The draft as a clean lesson, or null after showing what is missing. */
   function cleanDraft(): ShiurLesson | null {
     if (hasLatinInHebrew(draft)) { showHebrewError(); return null; }
-    const issues = shiurIssues(draft);
+    const issues = shiurIssues(draft, lang);
     const first = issues[0];
     if (first) {
       if (first.stop !== null) {

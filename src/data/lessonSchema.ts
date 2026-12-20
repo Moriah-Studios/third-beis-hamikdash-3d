@@ -7,7 +7,7 @@
  * A hash is untrusted input. `decodeShiurHash` never throws: it caps the size before decoding,
  * rebuilds every object from known keys only, and drops or trims anything it cannot validate.
  *
- * Every `he` string in the built-in curricula is pure Hebrew. This file holds no Hebrew prose.
+ * Every `he` string is pure Hebrew.
  */
 import type { InspectableKliId } from '../builders/keilimInspector';
 import { PASSPORT_CATALOG } from './progressStore';
@@ -330,25 +330,26 @@ export function cloneShiurLesson(lesson: ShiurLesson): ShiurLesson {
  * Human-readable problems that keep a draft from being previewed or shared. Empty when the draft is sound.
  * Each message names the stop (1-based) it concerns, or none for the lesson itself.
  */
-export function shiurIssues(lesson: ShiurLesson): { stop: number | null; message: string }[] {
+export function shiurIssues(lesson: ShiurLesson, lang: 'en' | 'he' = 'en'): { stop: number | null; message: string }[] {
   const issues: { stop: number | null; message: string }[] = [];
-  const add = (stop: number | null, message: string) => issues.push({ stop, message });
-  if (!lesson.title.en.trim()) add(null, 'Give the Shiur an English title.');
-  if (!lesson.stops.length) add(null, 'Add at least one stop.');
-  if (lesson.stops.length > SHIUR_LIMITS.stops) add(null, `A Shiur holds at most ${SHIUR_LIMITS.stops} stops.`);
+  const he = lang === 'he';
+  const add = (stop: number | null, en: string, heMsg: string) => issues.push({ stop, message: he ? heMsg : en });
+  if (!lesson.title.en.trim()) add(null, 'Give the Shiur an English title.', 'יש להזין כותרת באנגלית לשיעור.');
+  if (!lesson.stops.length) add(null, 'Add at least one stop.', 'יש להוסיף לפחות תחנה אחת.');
+  if (lesson.stops.length > SHIUR_LIMITS.stops) add(null, `A Shiur holds at most ${SHIUR_LIMITS.stops} stops.`, `שיעור יכול לכלול לכל היותר ${SHIUR_LIMITS.stops} תחנות.`);
   lesson.stops.forEach((stop, i) => {
     const at = i + 1;
-    if (!stop.title.en.trim()) add(at, 'Give the stop an English title.');
-    if (!stop.note.en.trim()) add(at, 'Write the teacher note in English.');
+    if (!stop.title.en.trim()) add(at, 'Give the stop an English title.', 'יש להזין כותרת באנגלית לתחנה.');
+    if (!stop.note.en.trim()) add(at, 'Write the teacher note in English.', 'יש לכתוב את הערת המורה באנגלית.');
     const c = stop.challenge;
     if (!c) return;
-    if (!c.prompt.en.trim()) add(at, 'The challenge needs an English prompt.');
-    if (!c.explanation.en.trim()) add(at, 'The challenge needs an English explanation.');
+    if (!c.prompt.en.trim()) add(at, 'The challenge needs an English prompt.', 'יש להזין שאלה באנגלית לאתגר.');
+    if (!c.explanation.en.trim()) add(at, 'The challenge needs an English explanation.', 'יש להזין הסבר באנגלית לאתגר.');
     if (c.kind === 'mc') {
-      if (c.choices.length < SHIUR_LIMITS.minChoices) add(at, 'A multiple-choice question needs at least two choices.');
-      if (c.choices.some((choice) => !choice.en.trim())) add(at, 'Fill in every choice in English.');
-      if (!Number.isInteger(c.correctIndex) || c.correctIndex < 0 || c.correctIndex >= c.choices.length) add(at, 'Mark one choice as correct.');
-    } else if (!c.targetSourceIds.some(isShiurSource)) add(at, 'Pick at least one target for the "Find It in 3D!" challenge.');
+      if (c.choices.length < SHIUR_LIMITS.minChoices) add(at, 'A multiple-choice question needs at least two choices.', 'שאלת בחירה צריכה לפחות שתי אפשרויות.');
+      if (c.choices.some((choice) => !choice.en.trim())) add(at, 'Fill in every choice in English.', 'יש למלא כל אפשרות באנגלית.');
+      if (!Number.isInteger(c.correctIndex) || c.correctIndex < 0 || c.correctIndex >= c.choices.length) add(at, 'Mark one choice as correct.', 'יש לסמן תשובה אחת כנכונה.');
+    } else if (!c.targetSourceIds.some(isShiurSource)) add(at, 'Pick at least one target for the "Find It in 3D!" challenge.', 'יש לבחור לפחות מבנה אחד לאתגר ״מצאו אותו בתלת־ממד״.');
   });
   return issues;
 }

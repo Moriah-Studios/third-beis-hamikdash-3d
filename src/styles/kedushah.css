@@ -87,6 +87,39 @@
   background: #191714;
   color: var(--hud-ivory);
 }
+.kedushah-panel .kd-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 8px 0 0;
+  padding: 7px 0 0;
+  border-top: 1px solid #e0be5a28;
+  list-style: none;
+  font-size: .7rem;
+  line-height: 1.25;
+  color: var(--hud-dim);
+}
+.kedushah-panel .kd-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.kedushah-panel .kd-legend li.is-active {
+  color: var(--hud-ivory);
+  font-weight: 600;
+}
+.kedushah-panel .kd-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1px solid #0006;
+}
+.kedushah-panel .kd-legend li.is-active .kd-swatch {
+  outline: 1px solid var(--hud-gold);
+  outline-offset: 1px;
+}
 .kedushah-panel footer {
   justify-content: space-between;
   border-top: 1px solid #e0be5a38;
@@ -97,6 +130,7 @@
 .kedushah-panel .kd-source { flex: none; font-weight: 600; }
 .kedushah-panel:lang(he) { font-size: .96rem; }
 .kedushah-panel:lang(he) :is(.kd-head, label, footer) { font-size: .9rem; }
+.kedushah-panel:lang(he) .kd-legend { font-size: .78rem; gap: 4px 9px; }
 @media (max-width: 700px) {
   .kedushah-panel {
     top: calc(78px + env(safe-area-inset-top));

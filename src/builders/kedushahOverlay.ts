@@ -12,10 +12,23 @@ import '../styles/kedushah.css'
 export type { KedushahRoleId } from '../data/kedushahZones'
 type Language = 'en' | 'he'
 const spectrum = {
-  0: '#e7cc91', 2: '#e0ac51', 3: '#ffd478', 4: '#f7ebae', 5: '#78dfcf',
+  0: '#e7cc91', 2: '#d99230', 3: '#efa62b', 4: '#e0c642', 5: '#78dfcf',
   6: '#54c7f5', 7: '#548dfc', 8: '#6374ff', 9: '#b4d6ff', 10: '#fffef6',
 }
 const accessColors = { permitted: '#64e5b5', conditional: '#ffba4f', restricted: '#ff5470' }
+type SpectrumLevel = keyof typeof spectrum
+const legendNames = (camp: boolean): Record<SpectrumLevel, { en: string; he: string }> => ({
+  0: { en: 'Outside', he: 'בחוץ' },
+  2: { en: 'Israel', he: 'מחנה ישראל' },
+  3: camp ? { en: 'Leviyah', he: 'מחנה לויה' } : { en: 'Mount', he: 'הר הבית' },
+  4: { en: 'Cheil', he: 'החיל' },
+  5: { en: 'Nashim', he: 'עזרת נשים' },
+  6: { en: 'Yisrael', he: 'עזרת ישראל' },
+  7: camp ? { en: 'Court', he: 'חצר' } : { en: 'Kohanim', he: 'עזרת כהנים' },
+  8: { en: 'Ulam', he: 'אולם' },
+  9: camp ? { en: 'Kodesh', he: 'הקודש' } : { en: 'Heichal', he: 'היכל' },
+  10: { en: 'Devir', he: 'קודש הקדשים' },
+})
 function tint(zone: KedushahZone, role: KedushahRoleId): string {
   if (role === 'all') return spectrum[zone.level]
   if (zone.level <= 3) return spectrum[3]
@@ -68,9 +81,10 @@ function buildRibbons(areas: readonly KedushahArea[], role: KedushahRoleId) {
           vertex(u0, end, height, fade)
           indices.push(k, k + 1, k + 2, k, k + 2, k + 3)
         }
-        const width = area.zone.level < 6 ? 0.55 : 0.32
-        strip(0, width, 0.84, 0.64)
-        strip(width, width * 3, 0.34, 0)
+        const outer = area.zone.level <= 4
+        const width = outer ? 0.7 : area.zone.level < 6 ? 0.58 : 0.34
+        strip(0, width, outer ? 0.94 : 0.86, outer ? 0.74 : 0.64)
+        strip(width, width * 3, outer ? 0.44 : 0.34, 0)
         if (veil) strip(0, 0, 0.42, 0, 0.82)
       }
     }
@@ -161,7 +175,9 @@ export function createKedushahController(container: HTMLElement, callbacks: {
       <cite style="font-size:.92em"></cite>
     </details>
     <label><span></span><select></select></label>
+    <ul class="kd-legend"></ul>
     <footer><cite></cite><button type="button" class="kd-source"></button></footer>`
+  const legend = panel.querySelector<HTMLUListElement>('.kd-legend')!
   const badge = panel.querySelector('summary b') as HTMLElement
   const close = panel.querySelector<HTMLButtonElement>('.kd-close')!
   const source = panel.querySelector<HTMLButtonElement>('.kd-source')!
@@ -182,6 +198,43 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     if (e.key === 'Escape') callbacks.onClose()
   }, { signal })
   container.append(panel)
+
+  function renderLegend() {
+    const t = labels[lang]
+    const camp = era === 'mishkan' || era === 'shiloh'
+    const names = legendNames(camp)
+    legend.setAttribute('aria-label', t.title)
+    if (role !== 'all') {
+      const items: [string, string, boolean][] = [
+        [spectrum[3], names[3][lang], active.level <= 3 && active.level > 0],
+        [accessColors.permitted, t.permitted, active.level > 3 && kedushahAccess(active, role) === 'permitted'],
+        [accessColors.conditional, t.conditional, active.level > 3 && kedushahAccess(active, role) === 'conditional'],
+        [accessColors.restricted, t.restricted, active.level > 3 && kedushahAccess(active, role) === 'restricted'],
+      ]
+      legend.replaceChildren(...items.map(([color, label, current]) => {
+        const li = document.createElement('li')
+        if (current) li.className = 'is-active'
+        const swatch = document.createElement('span')
+        swatch.className = 'kd-swatch'
+        swatch.style.background = color
+        swatch.setAttribute('aria-hidden', 'true')
+        li.append(swatch, document.createTextNode(label))
+        return li
+      }))
+      return
+    }
+    const levels = [...new Set(areas.map(a => a.zone.level).filter(lv => lv > 0))].sort((a, b) => a - b)
+    legend.replaceChildren(...levels.map(lv => {
+      const li = document.createElement('li')
+      if (lv === active.level) li.className = 'is-active'
+      const swatch = document.createElement('span')
+      swatch.className = 'kd-swatch'
+      swatch.style.background = spectrum[lv]
+      swatch.setAttribute('aria-hidden', 'true')
+      li.append(swatch, document.createTextNode(names[lv][lang]))
+      return li
+    }))
+  }
 
   function showZone() {
     const t = labels[lang]
@@ -206,6 +259,7 @@ export function createKedushahController(container: HTMLElement, callbacks: {
     small.textContent = lang === 'he' ? '' : active.he
     panel.querySelector('p')!.textContent = kedushahRule(active, role)[lang]
     panel.querySelector('footer cite')!.textContent = t.citation + '\n' + (camps ? t.camps : t.temple)
+    renderLegend()
   }
 
   function localize() {

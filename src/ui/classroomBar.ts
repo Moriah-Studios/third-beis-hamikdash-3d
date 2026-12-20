@@ -8,6 +8,26 @@ export interface ClassroomCallbacks {
   exit?: () => void
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+function chevronIcon(dir: 'left' | 'right'): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('width', '12')
+  svg.setAttribute('height', '12')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '2.2')
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.style.cssText = 'display:inline-block;flex:none'
+  const path = document.createElementNS(SVG_NS, 'path')
+  path.setAttribute('d', dir === 'left' ? 'M10.5 3L5.5 8l5 5' : 'M5.5 3l5 5-5 5')
+  svg.append(path)
+  return svg
+}
+
 export function createClassroomController(container: HTMLElement, callbacks: ClassroomCallbacks) {
   const bar = document.createElement('nav')
   bar.className = 'classroom-bar'
@@ -16,13 +36,22 @@ export function createClassroomController(container: HTMLElement, callbacks: Cla
   container.append(bar)
   let enabled = false, lang: 'en' | 'he' = 'en', cutaway = false, kedushah = false
   const buttons = Array.from({ length: 7 }, () => document.createElement('button'))
-  buttons.forEach(button => { button.type = 'button'; bar.append(button) })
+  buttons.forEach((button, i) => {
+    button.type = 'button'
+    if (i === 0 || i === 1) button.style.cssText = 'display:inline-flex;align-items:center;gap:.35rem'
+    bar.append(button)
+  })
   const render = () => {
-    const labels = lang === 'en' ? ['◀ Prev', 'Next ▶', 'Cutaway', 'Kedushah', 'עברית', 'Print Marei Mekomos', 'Exit Shiur Mode'] : ['◀ הקודם', 'הבא ▶', 'חתך', 'קדושה', 'English', 'הדפסת מראי מקומות', 'יציאה ממצב שיעור']
-    buttons.forEach((button, i) => { button.textContent = labels[i]! })
+    const he = lang === 'he'
+    const labels = he
+      ? ['הקודם', 'הבא', 'חתך', 'קדושה', 'English', 'הדפסת מראי מקומות', 'יציאה ממצב שיעור']
+      : ['Prev', 'Next', 'Cutaway', 'Kedushah', 'עברית', 'Print Marei Mekomos', 'Exit Shiur Mode']
+    buttons[0]!.replaceChildren(chevronIcon(he ? 'right' : 'left'), labels[0]!)
+    buttons[1]!.replaceChildren(labels[1]!, chevronIcon(he ? 'left' : 'right'))
+    for (let i = 2; i < buttons.length; i++) buttons[i]!.textContent = labels[i]!
     buttons[2]!.setAttribute('aria-pressed', String(cutaway)); buttons[3]!.setAttribute('aria-pressed', String(kedushah))
-    bar.dir = lang === 'he' ? 'rtl' : 'ltr'
-    bar.setAttribute('aria-label', lang === 'he' ? 'בקרת שיעור' : 'Classroom controls')
+    bar.dir = he ? 'rtl' : 'ltr'
+    bar.setAttribute('aria-label', he ? 'בקרת שיעור' : 'Classroom controls')
   }
   const setEnabled = (on: boolean) => { enabled = on; document.body.classList.toggle('is-classroom', on); bar.hidden = !on; bar.inert = !on }
   buttons[0]!.onclick = callbacks.previous; buttons[1]!.onclick = callbacks.next
