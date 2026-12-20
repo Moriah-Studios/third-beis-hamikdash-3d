@@ -41,6 +41,12 @@ interface Context {
   lang?: string;
   sourceId?: string;
   sourceTitle?: string;
+  appVersion?: string;
+  device?: string;
+  renderer?: string;
+  browser?: string;
+  userAgent?: string;
+  screen?: string;
   viewport?: string;
 }
 
@@ -283,6 +289,12 @@ function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string
     lang: c.lang === 'he' ? 'he' : c.lang === 'en' ? 'en' : '',
     sourceId: oneLine(c.sourceId, 120),
     sourceTitle: oneLine(c.sourceTitle, LIMITS.field),
+    appVersion: oneLine(c.appVersion, 64),
+    device: oneLine(c.device, LIMITS.field),
+    renderer: oneLine(c.renderer, LIMITS.field),
+    browser: oneLine(c.browser, 120),
+    userAgent: oneLine(c.userAgent, 260),
+    screen: oneLine(c.screen, 48),
     viewport: oneLine(c.viewport, 40),
   };
   return { title, details, category: category as Category, torahSource, name, email, context };
@@ -344,13 +356,26 @@ function markdown(report: Report): string {
     ['Quality', inertLine(c.quality ?? '')],
     ['Language', c.lang === 'he' ? 'Hebrew' : c.lang === 'en' ? 'English' : ''],
     ['Selected detail', c.sourceId ? `${c.sourceTitle ? `${inertLine(c.sourceTitle)} ` : ''}(${code(c.sourceId)})` : ''],
-    ['Viewport', c.viewport ? code(c.viewport) : ''],
   ];
   const known = rows.filter(([, value]) => value);
   if (c.shareUrl || known.length) {
     lines.push('', '### 3D Context');
     if (c.shareUrl) lines.push(`[Open this exact 3D view](${linkTarget(c.shareUrl)})`);
     for (const [label, value] of known) lines.push(`- **${label}:** ${value}`);
+  }
+  const envRows: [string, string | undefined][] = [
+    ['App version', c.appVersion ? code(c.appVersion) : ''],
+    ['Device', c.device ? code(c.device) : ''],
+    ['Renderer', c.renderer ? code(c.renderer) : ''],
+    ['Screen', c.screen ? code(c.screen) : ''],
+    ['Viewport', c.viewport ? code(c.viewport) : ''],
+    ['Browser', c.browser ? code(c.browser) : ''],
+    ['User-Agent', c.userAgent ? code(c.userAgent) : ''],
+  ];
+  const knownEnv = envRows.filter(([, value]) => value);
+  if (knownEnv.length) {
+    lines.push('', '### Device & Version');
+    for (const [label, value] of knownEnv) lines.push(`- **${label}:** ${value}`);
   }
   lines.push('', '---', '_Sent from the in-app feedback form._');
   return lines.join('\n');

@@ -21,6 +21,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.20.2',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Device & Version Diagnostics in the Feedback Form',
+      he: 'פרטי מכשיר וגרסה בטופס המשוב',
+    },
+    en: [
+      'The in-app feedback form now automatically attaches app version, device and operating system, browser, screen resolution, and active 3D graphics details alongside the current camera view so visual and performance reports are much easier to reproduce and fix.',
+    ],
+    he: [
+      'טופס המשוב המובנה מצרף כעת אוטומטית את גרסת האפליקציה, פרטי המכשיר ומערכת ההפעלה, הדפדפן, גודל המסך ומנוע התצוגה יחד עם זווית המצלמה הנוכחית, כדי לאפשר שחזור וטיפול מהיר יותר בדיווחי נראות וביצועים.',
+    ],
+  },
+  {
     version: '1.20.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

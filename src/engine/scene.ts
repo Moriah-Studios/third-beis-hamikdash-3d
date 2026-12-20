@@ -3336,18 +3336,23 @@ const DEFAULT_QUALITY: QualityPreset = 'low';
 const GOVERNOR_FLOOR = 0.85;
 const DESKTOP_GOVERNOR_FLOOR = 1.25;
 
-/** Detect software WebGL renderers on the single primary context (zero extra GL contexts). */
-function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+/** Read the GPU renderer string from the single primary WebGL context (zero extra GL contexts). */
+function readWebGLRendererName(renderer: THREE.WebGLRenderer): string {
   try {
     const gl = renderer.getContext() as WebGL2RenderingContext | null;
-    if (!gl) return false;
+    if (!gl) return '';
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
-    const raw = String(gl.getParameter(gl.RENDERER) ?? '');
-    return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(`${unmasked} ${raw}`);
+    const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '').trim() : '';
+    const raw = String(gl.getParameter(gl.RENDERER) ?? '').trim();
+    return unmasked || raw;
   } catch {
-    return false;
+    return '';
   }
+}
+
+/** Detect software WebGL renderers on the single primary context (zero extra GL contexts). */
+function isSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+  return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen/i.test(readWebGLRendererName(renderer));
 }
 /**
  * Average frame time below which the governor may raise the resolution again. A 60 Hz display delivers frames every
@@ -3584,6 +3589,8 @@ export class TempleEngine {
 
   readonly renderer: THREE.WebGLRenderer;
   readonly activeBackend: 'webgl2' | 'webgpu';
+  /** Human-readable backend & GPU summary from the single primary renderer context. */
+  readonly rendererSummary: string;
   readonly webgpuFallbackReason: string | null;
   readonly webgpuAdapterInfo: WebGpuRuntimeHandle['adapterInfo'] | undefined;
   readonly scene = new THREE.Scene();
@@ -3805,6 +3812,15 @@ export class TempleEngine {
         this.render();
         if (rebakeInterior) this.bakeInteriorReflection();
       }, { signal });
+    }
+
+    if (this.webgpu) {
+      const info = this.webgpuAdapterInfo;
+      const adapterLabel = [info?.description, info?.vendor, info?.architecture].filter(Boolean).join(' · ');
+      this.rendererSummary = adapterLabel ? `WebGPU · ${adapterLabel}` : 'WebGPU';
+    } else {
+      const gpuName = readWebGLRendererName(this.renderer);
+      this.rendererSummary = gpuName ? `WebGL2 · ${gpuName}` : 'WebGL2';
     }
 
     this.renderer.toneMapping = USE_AGX ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;

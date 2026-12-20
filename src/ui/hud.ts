@@ -101,6 +101,7 @@ export interface SceneState {
   readonly overheardVoices?: boolean;
   readonly immersiveUi?: boolean;
   readonly renderer?: 'webgl' | 'webgpu';
+  readonly rendererSummary?: string;
   readonly webgpuSupported?: boolean;
   readonly sound: boolean;
   readonly audioMixer?: AudioMixerState;
@@ -3503,6 +3504,7 @@ export class TempleHUD {
       shittahSummary,
       sequenceSummary: sequence && stage ? `${stage[eff].title} · ${t(lang, 'stageOf', sequence.stage + 1, stage.stages.length)}` : '',
       quality: t(lang, state.quality),
+      renderer: state.rendererSummary ?? (state.renderer === 'webgpu' ? 'WebGPU' : 'WebGL2'),
       lang: eff,
       sourceId: entry ? entry.id : null,
       sourceTitle: entry ? (eff === 'he' ? entry.titleHe : entry.titleEn) : null,

@@ -4982,6 +4982,7 @@ async function boot(): Promise<Temple> {
       get overheardVoices() { return overheardVoices; },
       get immersiveUi() { return immersiveUi; },
       get renderer() { return engine.activeBackend === 'webgpu' ? 'webgpu' : 'webgl'; },
+      get rendererSummary() { return engine.rendererSummary; },
       get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
       get events() { return library; },
       get sequences() { return sequenceLib; },

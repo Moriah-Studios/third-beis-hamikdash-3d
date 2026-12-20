@@ -1,5 +1,10 @@
 import sharp from 'sharp';
 import { defineConfig, type Plugin } from 'vite';
+import { CHANGELOG_ENTRIES } from './src/data/changelog';
+
+const APP_VERSION = CHANGELOG_ENTRIES[0]?.version ?? '0.1.0';
+const buildEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+const APP_COMMIT = (buildEnv?.WORKERS_CI_COMMIT_SHA || buildEnv?.CF_PAGES_COMMIT_SHA || buildEnv?.GITHUB_SHA || '').slice(0, 7);
 
 /**
  * Photographs that phones get in a smaller copy, by the longest side in pixels. `materials/photoTextures.ts` asks for
@@ -102,6 +107,10 @@ function deferSourcesIndex(): Plugin {
 // GitHub Pages sub-paths, a local static server and the dev server.
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_COMMIT__: JSON.stringify(APP_COMMIT),
+  },
   plugins: [mobileTextures(), deferSourcesIndex()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },

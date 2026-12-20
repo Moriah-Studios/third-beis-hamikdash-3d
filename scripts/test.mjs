@@ -12967,6 +12967,7 @@ async function main() {
     await checkStage3PbrAndRadiosity(vite);
     await checkPass119FormalRamchalAndEzrasNashim(vite);
     await checkPass120LocaleAndNativeParity(vite);
+    await checkFeedbackDeviceAndVersion(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13578,6 +13579,30 @@ async function checkPass120LocaleAndNativeParity(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.20.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.20.0].title.he');
   console.log('  PASS  Pass #120: 100% 5-lang parity (77 stories, 25 ceremonies, 43 controls, 15 presets, 8 playthroughs, 10 korbanos, 6 tours, 6 eras), Unity/Unreal masterLayout, CI guard & changelog 1.20.0');
+}
+
+async function checkFeedbackDeviceAndVersion(vite) {
+  console.log('\nFeedback Form: Device, Renderer & App Version Diagnostics');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const fbMod = await vite.ssrLoadModule('/src/ui/feedbackModal.ts');
+  const snap = fbMod.collectDeviceSnapshot();
+  assert.ok(typeof snap.appVersion === 'string' && /^v\d+\.\d+\.\d+/.test(snap.appVersion), `Expected semver appVersion, got ${snap.appVersion}`);
+  assert.ok(typeof snap.device === 'string' && snap.device.length > 0, 'collectDeviceSnapshot must return non-empty device summary');
+  assert.ok(typeof snap.browser === 'string' && snap.browser.length > 0, 'collectDeviceSnapshot must return non-empty browser summary');
+  const workerSrc = read('worker/index.ts');
+  for (const field of ['appVersion', 'device', 'renderer', 'browser', 'userAgent', 'screen', '### Device & Version']) {
+    assert.ok(workerSrc.includes(field), `worker/index.ts missing ${field}`);
+  }
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('readonly rendererSummary: string;'), 'scene.ts missing rendererSummary');
+  assert.equal((sceneSrc.match(/new THREE\.WebGLRenderer\(/g) ?? []).length, 1, 'scene.ts must keep exactly one WebGLRenderer context');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.20.2');
+  assert.ok(cl, 'changelog.ts missing 1.20.2');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.20.2 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.20.2].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.20.2].title.he');
+  console.log(`  PASS  Feedback diagnostics: ${snap.appVersion}, device/renderer/browser fields in modal + worker/index.ts & changelog 1.20.2`);
 }
 
 main().catch((err) => {
