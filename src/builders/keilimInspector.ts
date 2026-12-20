@@ -430,7 +430,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'תיבת הזהב החיצונית מזהב טהור, מעוטרת בפיתוחי רוזטות, זר זהב סביב המסמל כתר תורה, וארבע טבעות זהב יצוקות לבדים.',
       },
       citation: { en: 'Shemos 25:11–12 · Yoma 72b', he: 'שמות כ״ה, י״א–י״ב · יומא ע״ב ע״ב' },
-      explodeOffset: [0, -0.18, 0.42],
+      explodeOffset: [0, 0, 0.42],
       xrayShell: true,
     },
     {
@@ -454,7 +454,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'ארון הזהב הפנימי ששפתו עולה ומצפה את שפת העץ — ללמד שתלמיד חכם צריך שיהא תוכו כברו.',
       },
       citation: { en: 'Shemos 25:11 · Yoma 72b', he: 'שמות כ״ה, י״א · יומא ע״ב ע״ב' },
-      explodeOffset: [0, 0.05, 0],
+      explodeOffset: [0, 0.1, 0],
       xrayShell: true,
     },
     {
@@ -466,7 +466,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו). בבית המקדש האריכו מזרחה עד שבלטו בפרוכת (יומא נ״ד ע״א).',
       },
       citation: { en: 'Shemos 25:13–15 · Yoma 54a · Beis HaBechirah 4:1', he: 'שמות כ״ה, י״ג–ט״ו · יומא נ״ד ע״א · בית הבחירה ד׳, א׳' },
-      explodeOffset: [0, -0.18, 0.72],
+      explodeOffset: [0, 0, 0.72],
     },
     {
       id: 'luchos',
@@ -546,7 +546,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'כל כרוב עמד על רגליו על רצפת קודש הקודשים המצופה זהב (דברי הימים ב׳ ג׳, י״ג), ופרש כנפיו לאורך עשר אמות מקיר הדביר ועד למרכז הבית.',
       },
       citation: { en: 'I Melachim 6:27, 30 · II Divrei HaYamim 3:13', he: 'מלכים א׳ ו׳, כ״ז, ל׳ · דברי הימים ב׳ ג׳, י״ג' },
-      explodeOffset: [0, -0.34, 0],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'olivewood_core',
@@ -607,7 +607,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'אבן בת שלוש מעלות עמדה לפני המנורה ועליה עמד הכהן להטיב את הנרות, ועל המדרגה השנייה הניח את המלקחיים, המחתה וכוד השמן.',
       },
       citation: { en: 'Shemos 25:38 · Tamid 3:9 · Beis HaBechirah 3:11', he: 'שמות כ״ה, ל״ח · תמיד ג׳, ט׳ · בית הבחירה ג׳, י״א' },
-      explodeOffset: [0.58, -0.22, 0],
+      explodeOffset: [0.38, 0, 0],
     },
     {
       id: 'menorah_base',
@@ -618,7 +618,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שלושה טפחים תחתונים שבהם שלוש הרגליים (רמב״ם בית הבחירה ג׳, ב׳, י׳), פעמון המנורה והפרח התחתון.',
       },
       citation: { en: 'Shemos 25:31 · Menachos 28b · Beis HaBechirah 3:2, 10', he: 'שמות כ״ה, ל״א · מנחות כ״ח ע״ב · בית הבחירה ג׳, ב׳, י׳' },
-      explodeOffset: [0, -0.25, 0],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'menorah_shaft',
@@ -629,7 +629,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'הקנה המרכזי נושא ארבעה גביעים משוקדים הפוכים כגביעי אלכסנדריה, חמישה כפתורים (שלושה מהם למוצא הקנים) ושני פרחים.',
       },
       citation: { en: 'Shemos 25:34–35 · Menachos 28b · Beis HaBechirah 3:9–10', he: 'שמות כ״ה, ל״ד–ל״ה · מנחות כ״ח ע״ב · בית הבחירה ג׳, ט׳–י׳' },
-      explodeOffset: [0, 0.08, 0],
+      explodeOffset: [0, 0.18, 0],
     },
     {
       id: 'menorah_branches',
@@ -640,7 +640,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'לפי ציור הרמב״ם בכתב ידו (פירוש המשניות מנחות ג׳, ז׳) ורש״י, שישה קנים אלכסוניים ישרים עולים משלושת הכפתורים עד לגובה שווה.',
       },
       citation: { en: 'Shemos 25:32–33 · Rambam Menachos 3:7 · Likkutei Sichos 21', he: 'שמות כ״ה, ל״ב–ל״ג · רמב״ם מנחות ג׳, ז׳ · לקוטי שיחות כ״א' },
-      explodeOffset: [0, 0.48, 0],
+      explodeOffset: [0, 0.38, 0],
     },
     {
       id: 'menorah_lamps',
@@ -651,7 +651,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שבעה נרות זהב עם שמן זית זך כתית למאור. ששת הנרות הצדדיים פונים אל הנר האמצעי — הנר המערבי שדלק בנס תמיד.',
       },
       citation: { en: 'Shemos 25:37, 27:20 · Shabbos 22b · Beis HaBechirah 3:7–8', he: 'שמות כ״ה, ל״ז; כ״ז, כ׳ · שבת כ״ב ע״ב · בית הבחירה ג׳, ז׳–ח׳' },
-      explodeOffset: [0, 0.96, 0],
+      explodeOffset: [0, 0.62, 0],
     },
   ],
 
@@ -665,7 +665,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'לוח עצי שיטים מצופה זהב טהור (נראה מבפנים בשקיפות), מוקף מסגרת טפח וזר זהב המסמל כתר מלכות, ארבע רגליים, טבעות ובדים.',
       },
       citation: { en: 'Shemos 25:23–28 · Yoma 72b · Beis HaBechirah 3:12', he: 'שמות כ״ה, כ״ג–כ״ח · יומא ע״ב ע״ב · בית הבחירה ג׳, י״ב' },
-      explodeOffset: [0, -0.18, 0],
+      explodeOffset: [0, 0, 0],
       xrayShell: true,
     },
     {
@@ -677,7 +677,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'ארבעה עמודי זהב העומדים על רצפת ההיכל לצד השולחן (מנחות צ״ז ע״א) ומתפצלים לחמש קומות לתמוך בקנים ובחלות.',
       },
       citation: { en: 'Mishnah Menachos 11:6 · Menachos 94b, 97a · Beis HaBechirah 3:13', he: 'משנה מנחות י״א, ו׳ · מנחות צ״ד ע״ב, צ״ז ע״א · בית הבחירה ג׳, י״ג' },
-      explodeOffset: [0, 0.0, 0.52],
+      explodeOffset: [0, 0.0, 0.42],
     },
     {
       id: 'kanim',
@@ -688,7 +688,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'חצאי קני זהב חלולים המונחים בין החלות — שלושה תחת כל חלה אמצעית ושניים תחת העליונה — להזרמת אוויר בין החלות.',
       },
       citation: { en: 'Menachos 97a · Beis HaBechirah 3:14–15', he: 'מנחות צ״ז ע״א · הלכות בית הבחירה ג׳, י״ד–ט״ו' },
-      explodeOffset: [0, 0.44, -0.46],
+      explodeOffset: [0, 0.56, -0.4],
     },
     {
       id: 'lechem_hapanim',
@@ -699,7 +699,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שתים עשרה חלות מצה כנגד שנים עשר השבטים, מקופלות משני צדדיהן כתיבה פרוצה (מנחות צ״ד ע״ב), ונשארות חמות בנס משבת לשבת.',
       },
       citation: { en: 'Vayikra 24:5–6 · Menachos 94b · Yoma 21a', he: 'ויקרא כ״ד, ה׳–ו׳ · מנחות צ״ד ע״ב · יומא כ״א ע״א' },
-      explodeOffset: [0, 0.85, 0],
+      explodeOffset: [0, 0.94, 0],
     },
     {
       id: 'bazichim',
@@ -710,7 +710,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שני בזיכי זהב טהור מלאים לבונה זכה. שוליהם שטוחים, ולכן הם עומדים על השולחן עצמו בצד שתי המערכות, בשני הטפחים הפנויים ביניהן (רמב״ם). שניהם מוקטרים על מזבח העולה בכל שבת לאזכרה. (במנחות י״א, ה׳ נידונה גם הדעה שהבזיכים מונחים על גבי המערכות: «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה».)',
       },
       citation: { en: 'Vayikra 24:7 · Menachos 11:5 · Beis HaBechirah 3:14 · Temidin UMusafin 5:2', he: 'ויקרא כ״ד, ז׳ · מנחות י״א, ה׳ · הלכות בית הבחירה ג׳, י״ד · הלכות תמידין ומוספין ה׳, ב׳' },
-      explodeOffset: [0, 0.3, 0],
+      explodeOffset: [0, 0.42, 0],
     },
   ],
 
@@ -724,7 +724,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'ציפוי זהב טהור סביב ארבעת הצדדים עם פיתוחים ומסגרות, שתי טבעות זהב מתחת לזרו בשתי זויות מנוגדות (שמות ל׳, ד׳), ושני בדי עצי שיטים מצופי זהב העוברים בהן. הפעילו שקיפות מעטפת לצפייה בליבת עצי השיטים שבתוכו.',
       },
       citation: { en: 'Shemos 30:3–5 · Beis HaBechirah 3:17', he: 'שמות ל׳, ג׳–ה׳ · הלכות בית הבחירה ג׳, י״ז' },
-      explodeOffset: [0, -0.14, 0.36],
+      explodeOffset: [0, 0, 0.36],
       xrayShell: true,
     },
     {
@@ -747,7 +747,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'ארבע קרנות ממנו יהיו להזאות הדם ביום הכיפורים ובחטאות פנימיות, וזר זהב סביב המסמל כתר כהונה (יומא ע״ב ע״ב).',
       },
       citation: { en: 'Shemos 30:2–3, 10 · Yoma 72b', he: 'שמות ל׳, ב׳–ג׳, י׳ · יומא ע״ב ע״ב' },
-      explodeOffset: [0, 0.68, 0],
+      explodeOffset: [0, 0.38, 0],
     },
     {
       id: 'hearth_ketores',
@@ -758,7 +758,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'שלא כשאר הכלים, התורה מצווה בפירוש לצפות את גגו בזהב. שחרית ובין הערביים היו מקטירים עליו פרס קטורת מ־11 סממנים על גחלי אש.',
       },
       citation: { en: 'Shemos 30:3, 7–8 · Kerisos 6a · Tamid 6:2–3', he: 'שמות ל׳, ג׳, ז׳–ח׳ · כריתות ו׳ ע״א · תמיד ו׳, ב׳–ג׳' },
-      explodeOffset: [0, 1.18, 0],
+      explodeOffset: [0, 0.62, 0],
     },
   ],
 
@@ -772,7 +772,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'כן נחושת מעוצב הנושא את הכיור בין האולם למזבח, מוקף באגן שיש הקולט את מי הקידוש.',
       },
       citation: { en: 'Shemos 30:18, 38:8 · Middos 3:6', he: 'שמות ל׳, י״ח; ל״ח, ח׳ · מידות ג׳, ו׳' },
-      explodeOffset: [0, -0.32, 0],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'kiyor_basin',
@@ -783,7 +783,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'עשוי ממראות הנחושת של הנשים הצדקניות (מראות הצובאות, שמות ל״ח, ח׳). הפעילו שקיפות מעטפת לראות את המים שבתוכו.',
       },
       citation: { en: 'Shemos 30:18–21, 38:8 · Rashi Shemos 38:8', he: 'שמות ל׳, י״ח–כ״א; ל״ח, ח׳ · רש״י שמות ל״ח, ח׳' },
-      explodeOffset: [0, 0.36, 0],
+      explodeOffset: [0, 0.52, 0],
       xrayShell: true,
     },
     {
@@ -795,7 +795,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'מתחילה היו לו שני דדים, והכהן הגדול בן קטין עשה לו שנים עשר דדים (יומא ג׳, י׳) כדי ש־12 כהני התמיד יקדשו בבת אחת.',
       },
       citation: { en: 'Mishnah Yoma 3:10 · Beis HaBechirah 3:18', he: 'משנה יומא ג׳, י׳ · הלכות בית הבחירה ג׳, י״ח' },
-      explodeOffset: [0, 0.88, 0],
+      explodeOffset: [0, 0.96, 0],
     },
     {
       id: 'muchni',
@@ -806,7 +806,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'בן קטין עשה מוכני לכיור. הרמב״ם כותב שהיו בו המים תמיד והוא חול, כדי שלא ייפסלו המים בלינה. כאן מוצגים גלגל ושרשראות מעל בור מים. בפירוש המשנה מתאר הרמב״ם ביומא כלי סביב הכיור שהמים מצויים בו תמיד, ובתמיד מכסה שמורידים אותו בגלגל.',
       },
       citation: { en: 'Yoma 37a · Tamid 1:4 · Beis HaBechirah 3:18 · Peirush HaMishnayos Yoma 3, Tamid 3 · Bi’as HaMikdash 5:14', he: 'יומא ל״ז ע״א · תמיד א׳, ד׳ · הלכות בית הבחירה ג׳, י״ח · פירוש המשניות יומא ג׳, תמיד ג׳ · הלכות ביאת המקדש ה׳, י״ד' },
-      explodeOffset: [-0.95, 0.12, 0],
+      explodeOffset: [-0.85, 0.12, 0],
     },
   ],
 
@@ -820,7 +820,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'היסוד הקיף את הצפון והמערב ואמה אחת בדרום ובמזרח — וחסר בקרן דרום־מזרח שלא הייתה בחלקו של בנימין. כולל שני נקבי השיתין.',
       },
       citation: { en: 'Middos 3:1–3 · Zevachim 53b · Beis HaBechirah 2:10–12', he: 'מידות ג׳, א׳–ג׳ · זבחים נ״ג ע״ב · בית הבחירה ב׳, י׳–י״ב' },
-      explodeOffset: [0, -0.28, 0],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'sovev',
@@ -831,7 +831,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'כונס אמה בת חמישה טפחים מכל צד (מעוגל ל־30 במשנת מדות ג׳, א׳) ויוצר שביל להילוך הכהנים, ומוקף באמצעו בחוט הסיקרא האדום המבדיל בין דמים עליונים לתחתונים.',
       },
       citation: { en: 'Middos 3:1 · Beis HaBechirah 2:7, 9', he: 'מידות ג׳, א׳ · הלכות בית הבחירה ב׳, ז׳, ט׳' },
-      explodeOffset: [0, 0.14, 0],
+      explodeOffset: [0, 0.28, 0],
     },
     {
       id: 'maarachah_karnos',
@@ -842,7 +842,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'גג המזבח בגובה 53 טפחים (מעוגל ל־28 במשנת מדות ג׳, א׳) ועליו ארבע קרנות חלולות בפינות. מקום המערכה, עשרים וארבע אמות וארבעה טפחים על עשרים וארבע אמות וארבעה טפחים (מעוגל ל־24 במשנת מדות), מסומן בשפה נמוכה מסוידת סביב קרקע מושחרת מפיח האש, בתוך אמה הילוך הכוהנים. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
       },
       citation: { en: 'Yechezkel 43:15–16 · Middos 3:1, 4 · Beis HaBechirah 2:8', he: 'יחזקאל מ״ג, ט״ו–ט״ז · מידות ג׳, א׳, ד׳ · בית הבחירה ב׳, ח׳' },
-      explodeOffset: [0, 0.56, 0],
+      explodeOffset: [0, 0.72, 0],
       xrayShell: true,
     },
     {
@@ -854,7 +854,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'הבונים יצקו לתבנית סביב אבנים שלמות תערובת של זפת מותכת, סיד וקוניא (עופרת מותכת). הפסים הכהים, הבהירים והאפורים־כחולים מבדילים בין החומרים. שכבת המלח הלבנה להמחשה בלבד. בשני המקורות לא נזכר מלח בתערובת.',
       },
       citation: { en: 'Zevachim 54a · Rambam, Beis HaBechirah 2:16', he: 'זבחים נ״ד ע״א · רמב״ם, הלכות בית הבחירה ב׳, ט״ז' },
-      explodeOffset: [0, 0.33, 0],
+      explodeOffset: [0, 0.48, 0],
     },
     {
       id: 'tapuach',
@@ -865,7 +865,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'תל הדשן המרכזי (התפוח) לצד שלוש המערכות: מערכה גדולה לקרבנות, מערכה שנייה לגחלי הקטורת ומערכה שלישית לקיום האש התמידית.',
       },
       citation: { en: 'Vayikra 6:6 · Tamid 2:2 · Yoma 45a · Temidin 2:4', he: 'ויקרא ו׳, ו׳ · תמיד ב׳, ב׳ · יומא מ״ה ע״א · תמידין ב׳, ד׳' },
-      explodeOffset: [0, 1.02, 0],
+      explodeOffset: [0, 0.96, 0],
     },
     {
       id: 'kevesh',
@@ -876,7 +876,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'כבש חלק המגשים את הציווי ״לא תעלה במעלות על מזבחי״ (שמות כ׳, כ״ג), כולל חלון הרבודה במערב, אמה על אמה, ושני כבשים קטנים ליסוד ולסובב.',
       },
       citation: { en: 'Shemos 20:23 · Middos 3:3 · Zevachim 62b · Beis HaBechirah 2:13–14', he: 'שמות כ׳, כ״ג · מידות ג׳, ג׳ · זבחים ס״ב ע״ב · בית הבחירה ב׳, י״ג–י״ד' },
-      explodeOffset: [0, -0.05, 0.85],
+      explodeOffset: [0, 0, 0.82],
     },
   ],
   yam_shel_shlomo: [
@@ -1492,8 +1492,8 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
 
   return {
     // From the south-east, so that the jar and the staff before it are both in view.
-    pos: new THREE.Vector3(5.1, 2.9, 2.9),
-    target: new THREE.Vector3(0.45, 0.95, -0.45),
+    pos: new THREE.Vector3(5.38, 3.04, 3.08),
+    target: new THREE.Vector3(0.42, 0.86, -0.42),
     radius: 2.75,
   };
 }
@@ -1856,8 +1856,8 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   }
 
   return {
-    pos: new THREE.Vector3(2.85, 1.48, 2.05),
-    target: new THREE.Vector3(0.25, 0.82, 0),
+    pos: new THREE.Vector3(3.95, 2.24, 3.45),
+    target: new THREE.Vector3(0.28, 0.94, 0),
     radius: 1.9,
   };
 }
@@ -1989,8 +1989,8 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   resin.dispose();
 
   return {
-    pos: new THREE.Vector3(2.45, 1.62, 2.35),
-    target: new THREE.Vector3(0, 0.94, 0),
+    pos: new THREE.Vector3(2.35, 2.22, 3.55),
+    target: new THREE.Vector3(0, 0.92, 0),
     radius: 1.75,
   };
 }
@@ -2082,8 +2082,8 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
   acacia.dispose();
 
   return {
-    pos: new THREE.Vector3(1.62, 1.18, 1.62),
-    target: new THREE.Vector3(0, 0.58, 0),
+    pos: new THREE.Vector3(2.2, 1.56, 2.2),
+    target: new THREE.Vector3(0, 0.62, 0),
     radius: 1.2,
   };
 }
@@ -2308,8 +2308,8 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
   }
 
   return {
-    pos: new THREE.Vector3(2.85, 2.05, 3.25),
-    target: new THREE.Vector3(-0.62, 0.82, 0),
+    pos: new THREE.Vector3(3.32, 2.38, 4.02),
+    target: new THREE.Vector3(-0.58, 0.78, 0),
     radius: 2.55,
   };
 }
@@ -2558,8 +2558,8 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
   }
 
   return {
-    pos: new THREE.Vector3(3.45, 2.55, 4.05),
-    target: new THREE.Vector3(0, 0.42, 0.35),
+    pos: new THREE.Vector3(3.65, 2.68, 4.28),
+    target: new THREE.Vector3(0, 0.44, 0.32),
     radius: 2.95,
   };
 }

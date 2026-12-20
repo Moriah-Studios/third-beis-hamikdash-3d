@@ -163,6 +163,13 @@ function esc(s: string): string {
     .replaceAll('"', '&quot;');
 }
 
+/** Wrap numeric `×` dimension tuples (e.g. `2.5 × 1.5 × 1.5`, `120 × 72 × 72`) in `<span dir="ltr">` so RTL never reverses them. */
+function formatMeasure(s: string): string {
+  return esc(s).replace(/[\d½⅓⅔¼¾⅛.,]+(?:\s*×\s*[\d½⅓⅔¼¾⅛.,]+)+/g, (tuple) => `<span dir="ltr">${tuple}</span>`);
+}
+
+const CHEVRON_SVG = '<svg class="ki-part-chevron-icon" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.25 2.25 8 6l-3.75 3.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): KeilimInspectorUi {
   const hostParent = options.parent ?? document.body;
 
@@ -307,7 +314,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <span class="ki-part-title">${esc(part.name[lang])}</span>
               <span class="ki-part-meta">
                 ${part.xrayShell ? `<span class="ki-shell-tag">${esc(t.shellBadge)}</span>` : ''}
-                <span class="ki-part-chevron" aria-hidden="true">${isSel ? '▾' : isHe ? '◂' : '▸'}</span>
+                <span class="ki-part-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
               </span>
             </button>
             ${
@@ -315,7 +322,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
                 ? `<div class="ki-part-body">
                     <div class="ki-part-measure">
                       <span class="ki-part-label">${esc(t.measureLabel)}</span>
-                      <span>${esc(part.measure[lang])}</span>
+                      <span>${formatMeasure(part.measure[lang])}</span>
                     </div>
                     <p class="ki-part-detail">${esc(part.detail[lang])}</p>
                     <div class="ki-part-cite">
@@ -335,7 +342,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           <div class="ki-part-banner-info">
             <div class="ki-part-banner-head">
               <strong class="ki-part-banner-name">${esc(selectedPart.name[lang])}</strong>
-              <span class="ki-part-banner-measure">${esc(selectedPart.measure[lang])}</span>
+              <span class="ki-part-banner-measure">${formatMeasure(selectedPart.measure[lang])}</span>
             </div>
             <p class="ki-part-banner-note">${esc(selectedPart.detail[lang])}</p>
           </div>
@@ -358,7 +365,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           <div class="ki-title-group">
             <div class="ki-title-row">
               <span class="ki-badge">${esc(t.studioBadge)}</span>
-              <span class="ki-measure-pill">${esc(kli.measure[lang])}</span>
+              <span class="ki-measure-pill">${formatMeasure(kli.measure[lang])}</span>
             </div>
             <h2 class="ki-title">
               <span class="ki-title-main">${esc(kli.title[lang])}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
