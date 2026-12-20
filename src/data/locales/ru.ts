@@ -757,9 +757,13 @@ export const LOCALE_RU = {
   },
 
   stories: {
+    mishkan_betzalel: 'Строительство Мишкана и мастерство Бецалеля',
     mishkan_eighth_day: 'Восьмой день Мишкана',
+    nadav_avihu_silence: 'Надав и Авиу и молчание Аарона',
     mishkan_nesiim: 'Двенадцать несиим и шесть крытых повозок',
+    shmuel_shiloh_call: 'Шмуэль слышит зов Вс-вышнего в Шило',
     david_aravnah: 'Царь Давид покупает гумно Аравны',
+    rishon_shamir_build: 'Строительство Первого Храма с помощью шамира',
     yoshiyahu_aron: 'Царь Йошияу скрывает Ковчег Завета',
     ezra_foundation: 'Плач и ликование при закладке Второго Храма',
     chanah_shiloh: 'Безмолвная молитва Ханы в Шило',

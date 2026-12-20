@@ -24,6 +24,8 @@ const rChananel = { en: 'Rabbeinu Chananel', he: 'רבנו חננאל' };
 const ritva = { en: 'Ritva', he: 'ריטב״א' };
 const meiri = { en: 'Meiri', he: 'מאירי' };
 const tiferes = { en: 'Tiferes Yisrael', he: 'תפארת ישראל' };
+const bavli = { en: 'Talmud Bavli', he: 'תלמוד בבלי' };
+const midrashRabbah = { en: 'Midrash Rabbah', he: 'מדרש רבה' };
 
 function commentary(
   commentator: BilingualText,
@@ -34,6 +36,24 @@ function commentary(
 }
 
 export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
+  mishkan_betzalel: [
+    commentary(bavli, { en: 'Berachos 55a · “You were in the shadow of G-d”', he: 'ברכות נ״ה ע״א · בצל א־ל היית' }, {
+      en: 'Moshe instructed Betzalel to make the Aron, the vessels, and then the Mishkan, following the order of Parashas Terumah. Betzalel replied that in the way of the world one first builds a house and afterward brings the vessels inside, perceiving that Hashem had commanded the Mishkan first. Moshe marveled: “Perhaps you were in the shadow of G-d (b’tzel Keil hayisa) and knew!”',
+      he: 'משה ציווה את בצלאל לעשות ארון, כלים ומשכן כסדר פרשת תרומה. השיב בצלאל שמנהגו של עולם שאדם בונה בית תחילה ואחר כך מכניס לתוכו כלים, והבין שכן ציווה הקב״ה למשה לעשות משכן, ארון וכלים. תמה משה ואמר לו: ״שמא בצל א־ל היית וידעת!״',
+    }),
+    commentary(rashi, { en: 'Shemos 36:5–7 · Enough and more than enough', he: 'שמות ל״ו, ה׳–ז׳ · דיים והותר' }, {
+      en: 'When the craftsmen reported that Israel was bringing far more than the work required, Moshe proclaimed throughout the camp to cease bringing gifts. Rashi explains “dayam v’hoser” (Shemos 36:7): the outpouring of donated gold, yarns, and acacia wood was ample for the entire Mishkan and even left a generous surplus.',
+      he: 'כשהודיעו החכמים העושים במלאכה שהעם מרבים להביא מדי העבודה, הכריז משה במחנה לחדול מלהביא עוד נדבה. רש״י מפרש ״דיים והותר״ (שמות ל״ו, ז׳): שפע הנדבות שהביאו ישראל הספיק לכל מלאכת המשכן ועוד הותירו ממנו.',
+    }),
+    commentary(bavli, { en: 'Shabbos 98b–99a · The boards and silver sockets', he: 'שבת צ״ח ע״ב–צ״ט ע״א · הקרשים ואדני הכסף' }, {
+      en: 'The Gemara details the precision of the forty-eight upright acacia boards (Kerashim) — ten amos high, one-and-a-half amos wide, and one amah thick at the base — whose carved twin tenons locked snugly into ninety-six hollow silver sockets (Adanim), joined by four more sockets under the Paroches pillars to form the hundred silver bases cast from Israel’s census silver.',
+      he: 'הגמרא מפרטת את דיוקם של ארבעים ושמונה קרשי השיטים — גובהם עשר אמות, רוחבם אמה וחצי ועוביים אמה — שידותיהם החרוצות ננעצו בתוך תשעים ושישה אדני כסף חלולים, ועם ארבעת אדני עמודי הפרוכת השלימו מאה אדנים שנוצקו מכסף הפקודים.',
+    }),
+    commentary(midrashRabbah, { en: 'Bamidbar Rabbah 12:12 · The Cloud of Glory', he: 'במדבר רבה י״ב, י״ב · ענן הכבוד' }, {
+      en: 'Once Betzalel and the artisans completed every board, woven curtain, and golden vessel, Moshe erected the Mishkan on the first of Nissan. Immediately the Anan HaKavod (Cloud of Glory) covered Ohel Moed and Hashem’s glory filled the Sanctuary, sealing human craftsmanship with the visible indwelling of the Shechinah.',
+      he: 'משהשלימו בצלאל וחכמי הלב כל קרש, יריעה וכלי והקים משה את המשכן באחד בניסן, כיסה מיד ענן הכבוד את אוהל מועד וכבוד ה׳ מלא את המשכן — וחתם את מעשה ידי ישראל בהשראת השכינה בגלוי.',
+    }),
+  ],
   mishkan_eighth_day: [
     commentary(rashi, { en: 'Vayikra 9:7 · Approach the altar', he: 'ויקרא ט׳, ז׳ · קרב אל המזבח' }, {
       en: 'Aharon was ashamed and afraid to approach the altar. Moshe asked him why he was ashamed and reminded him that this was the very service for which he had been chosen.',
@@ -50,6 +70,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(ramban, { en: 'Shemos 26:15–16 · Mishkan construction', he: 'שמות כ״ו, ט״ו–ט״ז · בניין המשכן' }, {
       en: 'Ramban harmonizes the sanctuary’s forty-eight gold-plated acacia boards (supporting R’ Yehudah’s tapered profile) with the four layered coverings erected on the eighth day so the Shechinah could rest visibly over the people.',
       he: 'הרמב״ן מבאר את ארבעים ושמונה קרשי השיטים מצופי הזהב (כשיטת רבי יהודה שהולכים ודקים למעלה) ואת ארבעת הכיסויים שהוקמו כדי שתשרה השכינה בגלוי בתוך ישראל.',
+    }),
+  ],
+  nadav_avihu_silence: [
+    commentary(rashi, { en: 'Vayikra 10:3 · Through those near to Me', he: 'ויקרא י׳, ג׳ · בקרובי אקדש' }, {
+      en: 'Rashi explains Moshe’s consoling words to Aharon: Moshe had known from Sinai (“v’nikdash bichvodi,” Shemos 29:43) that the Mishkan would be sanctified through Hashem’s honored ones. He had thought it would be through himself or Aharon; now he recognized that Nadav and Avihu were even greater than them.',
+      he: 'רש״י מבאר את דברי התנחומים של משה לאהרן: יודע היה משה מסיני (״ונקדש בכבודי״, שמות כ״ט, מ״ג) שיתקדש הבית במכובדיו של המקום. סבור היה שמדובר בו או באהרן, ועתה ראה שנדב ואביהוא גדולים מהם.',
+    }),
+    commentary(bavli, { en: 'Zevachim 115b · And Aharon was silent', he: 'זבחים קט״ו ע״ב · וידם אהרן' }, {
+      en: 'The Gemara teaches that Aharon’s composed, luminous silence in accepting Hashem’s decree — “Vayidom Aharon” — earned him an immediate and eternal reward: Hashem addressed the next section, Parashas Shesuyei Yayin (Vayikra 10:8–11), directly to Aharon alone, entrusting him personally with guarding priestly sobriety and teaching sacred boundaries.',
+      he: 'הגמרא מלמדת ששתיקתו המאירה והשלווה של אהרן בקבלת הדין — ״וידם אהרן״ — זיכתה אותו בשכר מיוחד: נתייחד עמו הדיבור לבדו בפרשת שתויי יין (ויקרא י׳, ח׳–י״א), ונמסרה לו אישית השמירה על צלילות הדעת וההבדלה בין קודש לחול.',
+    }),
+    commentary(midrashRabbah, { en: 'Vayikra Rabbah 20:10 · Disciplined Avodah', he: 'ויקרא רבה כ׳, י׳ · סדר העבודה כציווי ה׳' }, {
+      en: 'Vayikra Rabbah emphasizes why the Torah stresses that Nadav and Avihu brought incense “which Hashem had not commanded them” (Vayikra 10:1). The passage establishes an enduring principle for every generation of Kohanim: true Sanctuary Avodah rests not on spontaneous initiative, however lofty, but on exact fidelity to Hashem’s command.',
+      he: 'ויקרא רבה מדגיש מדוע מציינת התורה שנדב ואביהוא הקריבו אש זרה ״אשר לא ציווה אותם״ (ויקרא י׳, א׳). המדרש קובע כלל לדורות לכל הכהנים: עבודת המקדש האמיתית נמדדת בנאמנות מדויקת לציווי ה׳, ולא ביוזמה עצמית נעלה ככל שתהיה.',
+    }),
+    commentary({ en: 'Ohr HaChaim', he: 'אור החיים' }, { en: 'Vayikra 10:1 · Spiritual longing tempered by Halachah', he: 'ויקרא י׳, א׳ · דבקות בתוך גבול ההלכה' }, {
+      en: 'Ohr HaChaim explains that Nadav and Avihu acted out of overwhelming love and yearning to draw close to the supernal light revealed on the eighth day, so intensely that their souls departed in ecstatic devotion. Yet the Torah still calls their offering “eish zarah,” teaching that even the purest spiritual longing must remain anchored within halachic bounds.',
+      he: 'אור החיים מבאר שנדב ואביהוא פעלו מתוך תשוקה עזה ואהבה להתקרב אל האור העליון שנגלה ביום השמיני, עד שכלתה נפשם בדבקות. אף על פי כן קוראת התורה לקורבנם ״אש זרה״, ללמד שגם כיסופי הקדושה הנעלים ביותר חייבים להישמר בתוך גבולות ההלכה.',
     }),
   ],
   mishkan_nesiim: [
@@ -80,6 +118,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'תפילת חנה מלמדת שגם בקשה אישית עמוקה יכולה לבטא התמסרות לה׳. נדרה להקדיש את בנה לעבודתו מגלה את משמעות דבריה על שפיכת נפשה לפני ה׳.',
     }),
   ],
+  shmuel_shiloh_call: [
+    commentary(rashi, { en: 'Shmuel I 3:3 · Resting in the Ezras Levi’im', he: 'שמואל א׳ ג׳, ג׳ · שוכב בעזרת הלויים' }, {
+      en: 'Rashi explains “v’Shmuel shochev b’heichal Hashem” as an inverted clause (mikra mesoras), citing Kiddushin 78b and Yoma 25a: sitting — and certainly lying down — is forbidden in the Azarah except for kings of the House of David. Shmuel rested in the Ezras Levi’im alcove outside the Kodesh, while the Lamp of G-d burned in the Heichal where the Aron stood until morning.',
+      he: 'רש״י מפרש ש״ושמואל שוכב בהיכל ה׳״ הוא מקרא מסורס על פי קידושין ע״ח ע״ב ויומא כ״ה ע״א: אין ישיבה בעזרה — וכל שכן שכיבה — אלא למלכי בית דוד בלבד. שמואל שכב בעזרת הלויים מחוץ לקודש, ואילו נר אלוקים דלק בהיכל ה׳ אשר שם הארון עד הבוקר.',
+    }),
+    commentary(radak, { en: 'Shmuel I 3:3 · Outside the Sanctuary', he: 'שמואל א׳ ג׳, ג׳ · מחוץ לקודש' }, {
+      en: 'Radak likewise affirms that young Shmuel never slept inside the Kodesh itself, which only Kohanim entered for Avodah. He explains that Shmuel lay in one of the Levitical chambers bordering the Shiloh enclosure — broadly included under the Sanctuary precinct — while the golden Menorah shone beside the Paroches before dawn.',
+      he: 'גם הרד״ק מדגיש ששמואל הנער לא שכב מעולם בתוך הקודש עצמו, שאין נכנסים אליו אלא כהנים לעבודה. הוא מבאר ששמואל לן באחת הלשכות שבעזרת הלויים הסמוכה למשכן שילה, הכלולה בלשון היכל ה׳, בעוד המנורה מאירה מול הפרוכת קודם עלות השחר.',
+    }),
+    commentary(bavli, { en: 'Kiddushin 72b · Yoma 38b · Before the Lamp of G-d went out', he: 'קידושין ע״ב ע״ב · יומא ל״ח ע״ב · ונר אלוקים טרם יכבה' }, {
+      en: 'The Gemara reads “the Lamp of G-d had not yet gone out” — literally the Menorah burning through the night until morning (Shemos 27:21; Menachos 86b) — as a timeless sign of continuity in Israel: before the sun of Eli set, the sun of Shmuel HaRamasi was already rising in Shiloh.',
+      he: 'הגמרא דורשת את הכתוב ״ונר אלוקים טרם יכבה״ — כפשוטו, אור המנורה הדולקת מערב עד בוקר (שמות כ״ז, כ״א; מנחות פ״ו ע״ב) — כסימן לרציפות ההנהגה בישראל: עד שלא כבתה שמשו של עלי, כבר זרחה שמשו של שמואל הרמתי בשילה.',
+    }),
+    commentary(metzudos, { en: 'Shmuel I 3:9–19 · None of his words fell to the ground', he: 'שמואל א׳ ג׳, ט׳–י״ט · לא הפיל מכל דבריו ארצה' }, {
+      en: 'Metzudas David traces Eli’s humble recognition after the third night call that Hashem Himself was addressing the child, guiding Shmuel to answer “Speak, Hashem, for Your servant listens.” He explains “lo hipil mi’kol devarav artzah” (3:19): Hashem stood with Shmuel so every word of his prophecy came true, establishing him as a faithful prophet across Israel.',
+      he: 'מצודת דוד מתאר את הכרתו הענווה של עלי בפעם השלישית שה׳ הוא הקורא לנער, והדרכתו לומר ״דבר ה׳ כי שומע עבדך״. על ״ולא הפיל מכל דבריו ארצה״ (ג׳, י״ט) הוא מבאר שה׳ היה עמו וקיים את כל דברי נבואתו, וכך נודע נאמן לנביא בכל ישראל.',
+    }),
+  ],
   david_aravnah: [
     commentary(radak, { en: 'Divrei HaYamim I 21:25', he: 'דברי הימים א׳ כ״א, כ״ה' }, {
       en: 'Radak brings the Sages’ account that each of the twelve tribes contributed fifty shekalim. This reconciles the fifty in Shmuel with the six hundred in Divrei HaYamim and makes the purchase a shared act of Israel.',
@@ -92,6 +148,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(malbim, { en: 'Divrei HaYamim I 21:28', he: 'דברי הימים א׳ כ״א, כ״ח' }, {
       en: 'Malbim explains how David recognized the site of the future Temple. Fire came down and the plague stopped, and David had been directed to sacrifice at the threshing floor even though the Mishkan and its altar were in Givon.',
       he: 'המלבי״ם מסביר כיצד הכיר דוד את מקום המקדש העתיד. אש ירדה מן השמים והמגפה נעצרה, ודוד נצטווה להקריב בגורן אף שהמשכן והמזבח היו אז בגבעון.',
+    }),
+  ],
+  rishon_shamir_build: [
+    commentary(bavli, { en: 'Gittin 68a–b · Sotah 48b · The Shamir', he: 'גיטין ס״ח ע״א–ע״ב · סוטה מ״ח ע״ב · השמיר' }, {
+      en: 'To build the First Temple without iron tools, King Shlomo sought the barleycorn-sized Shamir created on the eve of the first Shabbos (Avos 5:6). Sotah 48b records how it was kept wrapped in tufts of wool inside a lead vessel packed with barley bran, silently cleaving massive ashlars along marked lines with zero metal contact.',
+      he: 'כדי לבנות את הבית הראשון בלא כלי ברזל ביקש שלמה המלך את השמיר, שברייתו כשעורה ונברא בין השמשות (אבות ה׳, ו׳). בסוטה מ״ח ע״ב מתואר שמשמרין אותו כרוך בספוגין של צמר בתוך כלי של עופרת מלא סובין של שעורים, והוא מבקע בדממה אבני גזית עצומות בלא מגע ברזל.',
+    }),
+    commentary(rashi, { en: 'Melachim I 6:7 · Devarim 27:5–6 · No iron lifted', he: 'מלכים א׳ ו׳, ז׳ · דברים כ״ז, ה׳–ו׳ · לא תניף עליהם ברזל' }, {
+      en: 'Rashi explains that the Temple’s stones were finished whole away from the mount so no hammer, axe, or iron tool was heard during construction. Echoing Mishnah Middos 3:4 and Shemos 20:22, iron was created to shorten human life while the Sanctuary and Altar were created to lengthen life and bring peace; what shortens life may not be lifted against what lengthens it.',
+      he: 'רש״י מסביר שאבני הבית הושלמו בשמיר מחוץ להר, כך שמקבות וגרזן וכל כלי ברזל לא נשמעו בבית בהיבנותו. כדברי המשנה במידות ג׳, ד׳ ובשמות כ׳, כ״ב, הברזל נברא לקצר ימיו של אדם והמקדש והמזבח נבראו להאריך ימיו ולהרבות שלום — ואינו בדין שיונף המקצר על המאריך.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 1:12 · Melachim I 6:22', he: 'משנה תורה, הלכות בית הבחירה א׳, י״ב · מלכים א׳ ו׳, כ״ב' }, {
+      en: 'Rambam rules that no projecting bare wood may ever be built into the Sanctuary structure. Inside Shlomo’s Heichal and Devir, every cedar plank lining the stone walls and floors was completely overlaid with pure gold (Melachim I 6:15–22), leaving zero exposed wood anywhere within the inner sanctum.',
+      he: 'הרמב״ם פוסק שאין בונין במקדש עץ בולט וגלוי כלל. בהיכל ובדביר של שלמה חופו כל לוחות הארז שציפו את קירות האבן והרצפה בזהב טהור עד תום כל הבית (מלכים א׳ ו׳, ט״ו–כ״ב), ולא נראה שום עץ חשוף בפנים המקדש.',
+    }),
+    commentary(radak, { en: 'Melachim I 6:11–13 · Covenant of enduring Presence', he: 'מלכים א׳ ו׳, י״א–י״ג · ברית השראת השכינה' }, {
+      en: 'Radak explains why Hashem’s word interrupts the architectural chronicle mid-construction: stone, cedar, and hammered gold alone cannot secure the Shechinah. Hashem pledges to dwell eternally among Israel (“v’shachanti b’soch Bnei Yisrael”) on condition that the king and nation walk faithfully in His statutes and commandments.',
+      he: 'הרד״ק מבאר מדוע מפסיק דבר ה׳ את תיאור הבנייה באמצעה: אין די באבני גזית, בארזים ובזהב כדי להבטיח את קיום השכינה. ה׳ מבטיח לשכון לעולם בתוך בני ישראל בתנאי שהמלך והעם ילכו בנאמנות בחוקותיו ובמצוותיו.',
     }),
   ],
   shlomo_dedication: [

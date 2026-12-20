@@ -113,10 +113,14 @@ export const STORY_GROUPS = [
 export type StoryGroupId = typeof STORY_GROUPS[number]['id'];
 
 export type StoryId =
+  | 'mishkan_betzalel'
   | 'mishkan_eighth_day'
+  | 'nadav_avihu_silence'
   | 'mishkan_nesiim'
   | 'chanah_shiloh'
+  | 'shmuel_shiloh_call'
   | 'david_aravnah'
+  | 'rishon_shamir_build'
   | 'shlomo_dedication'
   | 'yehoyada_yoash'
   | 'yoshiyahu_aron'
@@ -149,6 +153,20 @@ export interface StoryMenuItem {
 /** Lightweight menu cards for watching live 3D Tanach & Gemara stories; full scene data lazy-loads on click. */
 export const STORY_MENU: readonly StoryMenuItem[] = [
   {
+    id: 'mishkan_betzalel',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Building the Mishkan & Betzalel’s Craftsmanship',
+      subtitle: 'Israel gives more than enough, Betzalel weaves the Yerios, the Kerashim rise & the Cloud of Glory fills the Mishkan',
+      badge: 'Shemos 35–40 · 4 Scenes',
+    },
+    he: {
+      title: 'בניין המשכן וחכמת בצלאל',
+      subtitle: 'העם מביא די והותר, בצלאל אורג את היריעות, הקרשים מוקמים וכבוד ה׳ מלא את המשכן',
+      badge: 'שמות ל״ה–מ׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'mishkan_eighth_day',
     group: 'mishkan_shiloh',
     en: {
@@ -160,6 +178,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'שמיני למילואים — ברכת אהרן ואש מן השמיים',
       subtitle: 'אהרן מתחיל בעבודה ומברך את העם בפעם הראשונה, ואש יוצאת מלפני ה׳ אל המזבח',
       badge: 'ויקרא ט׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'nadav_avihu_silence',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Nadav & Avihu and the Silence of Aharon',
+      subtitle: 'Aharon loses two sons on the day of his joy, accepts the judgment in silence & all Israel mourns with him',
+      badge: 'Vayikra 10 · 4 Scenes',
+    },
+    he: {
+      title: 'נדב ואביהוא ושתיקת אהרן',
+      subtitle: 'ביום שמחתו מאבד אהרן שני בנים, מקבל את הדין בשתיקה, וכל בית ישראל בוכים עמו',
+      badge: 'ויקרא י׳ · 4 סצנות',
     },
   },
   {
@@ -191,6 +223,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'shmuel_shiloh_call',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Shmuel Hears the Call of Hashem at Shiloh',
+      subtitle: 'Three times young Shmuel runs to Eli in the night, until he learns to answer Hashem & becomes a prophet to all Israel',
+      badge: 'Shmuel I 3 · 4 Scenes',
+    },
+    he: {
+      title: 'שמואל הנער שומע את קריאת ה׳ בשילה',
+      subtitle: 'שלוש פעמים רץ שמואל אל עלי בלילה, עד שהוא לומד לענות לה׳ ונעשה נביא לכל ישראל',
+      badge: 'שמואל א׳ ג׳ · 4 סצנות',
+    },
+  },
+  {
     id: 'david_aravnah',
     group: 'bayis_rishon',
     en: {
@@ -202,6 +248,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'דוד המלך קונה את גורן ארוונה היבוסי',
       subtitle: 'דוד קונה במחיר מלא את הגורן שבהר המוריה, בונה מזבח ונענה באש מן השמיים',
       badge: 'שמואל ב׳ כ״ד · 4 סצנות',
+    },
+  },
+  {
+    id: 'rishon_shamir_build',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Building the First Temple With the Shamir',
+      subtitle: 'No iron tool is heard in the House, the tiny Shamir splits the great stones & gold covers every cedar wall',
+      badge: 'Melachim I 6 · 4 Scenes',
+    },
+    he: {
+      title: 'בניין הבית הראשון והשמיר',
+      subtitle: 'כלי ברזל לא נשמע בבית, השמיר הזעיר מבקע את האבנים הגדולות, וזהב מכסה את קירות הארז',
+      badge: 'מלכים א׳ ו׳ · 4 סצנות',
     },
   },
   {

@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.7',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Tanach & Gemara Stories: Betzalel, Nadav & Avihu, Young Shmuel at Shiloh & The Shamir',
+      he: 'ארבעה סיפורי תנ״ך וגמרא חדשים בתלת־ממד: בצלאל, נדב ואביהוא, שמואל בשילה והשמיר',
+    },
+    en: [
+      'Building the Mishkan & Betzalel’s Craftsmanship: witness Israel’s overflowing donations outside the desert courtyard, Betzalel’s four-yarn loom and wisdom (Berachos 55a), the rising of the forty-eight gilded boards on silver sockets, and the Cloud of Glory settling over Ohel Moed.',
+      'Nadav & Avihu’s Eish Zarah & Aharon’s Silence: trace the uncommanded incense pans, the solemn celestial fire from the Devir, Aharon’s luminous composed stillness (“Vayidom Aharon”), and Mishael and Elzafan bearing the biers past the bronze Altar.',
+      'Shmuel Hears Hashem’s Voice Beside the Aron at Shiloh: step into the nighttime Shiloh courtyard where young Shmuel rests in the Levites’ alcove beside the glowing lamp, hurries three times to aged Eli HaKohen at the doorpost, receives his prophetic call at dawn, and rises as prophet to all Israel.',
+      'Construction of Bayis Rishon with the Shamir: watch King Shlomo’s craftsmen set dressed ashlar blocks in silence without iron tools, observe the barleycorn-sized Shamir resting in wool and lead cleave massive limestone, see cedar paneling overlaid completely in pure gold inside the Heichal, and hear Hashem’s covenant before the finished House.',
+    ],
+    he: [
+      'מלאכת המשכן וחכמת בצלאל: צפו בתרומות ישראל השופעות מחוץ לשער החצר, בנול יריעות המשכן ובחכמת בצלאל (ברכות נ״ה ע״א), בהקמת ארבעים ושמונה הקרשים על אדני הכסף ובענן הכבוד השוכן על אוהל מועד.',
+      'אש זרה של נדב ואביהוא ושתיקת אהרן: התחקו אחר המחתות, האש היוצאת מן הקודש, שתיקתו המאירה של אהרן (״וידם אהרן״) ומישאל ואלצפן הנושאים אותם אל מחוץ לחצר.',
+      'שמואל שומע את קול ה׳ בשילה: היכנסו אל חצר שילה בלילה, שבה שמואל הנער שוכב בעזרת הלויים לצד הנר הדולק, רץ שלוש פעמים אל עלי הכהן הזקן היושב על המזוזה, שומע את קריאת הנבואה עם שחר וקם לנביא לכל ישראל.',
+      'בניית הבית הראשון בעזרת השמיר: ראו את בוני שלמה המלך מציבים אבני גזית בדממה ללא כלי ברזל, את השמיר הנתון בצמר ובעופרת המבקע אבנים אדירות, את ציפוי ארזי ההיכל בזהב טהור ללא עץ חשוף ואת ברית ה׳ לפני הבית המוגמר.',
+    ],
+  },
+  {
     version: '1.9.6',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
