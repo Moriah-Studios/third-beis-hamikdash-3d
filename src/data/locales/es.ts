@@ -804,6 +804,10 @@ export const LOCALE_ES = {
     yirmiyahu_gate_sermon: 'El discurso de Yirmiyahu en la puerta del Templo («¡Heijal Hashem!»)',
     yechezkel_shechinah_ten_stages: 'La visión de Yejezkel: la Shejiná se aleja en diez etapas',
     hillel_simchas_hashoevah: 'Hilel en Simjat Beit HaSho’evá: «Si Yo estoy aquí, todos están aquí»',
+    bava_ben_buta_semichah: 'Bava ben Buta: 3.000 ovejas y la semijá en Yom Tov',
+    yochanan_bas_kol: 'Yojanán Kohén Gadol y la Bat Kol desde el Kódesh HaKodashim',
+    rabbi_yishmael_lifnai: 'Rabí Yishmael ben Elishá entra en Lifnai VeLifnim',
+    yochanan_ben_zakkai_doors: 'Rabán Yojanán ben Zakai y las puertas que se abren solas',
   },
 
   festivals: {

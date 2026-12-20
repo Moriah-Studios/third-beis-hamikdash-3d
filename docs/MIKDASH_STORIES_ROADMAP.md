@@ -6,7 +6,7 @@
 
 ---
 
-## Already Implemented Stories (49 Stories — Do Not Duplicate)
+## Already Implemented Stories (53 Stories — Do Not Duplicate)
 
 Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src/data/storiesExtraEarly.ts`](../src/data/storiesExtraEarly.ts), and [`src/data/storiesExtraLater.ts`](../src/data/storiesExtraLater.ts):
 
@@ -51,28 +51,32 @@ Verified directly against [`src/data/stories.ts`](../src/data/stories.ts), [`src
 | 37 | `rabban_gamliel_shohevah` | Rabban Shimon ben Gamliel & The Eight Torches | `bayis_sheni` | `stories.ts` |
 | 38 | `hillel_simchas_hashoevah` | Hillel’s *Simchas Beis HaSho’evah*: “If I Am Here, All Are Here!” | `bayis_sheni` | `storiesExtraLater.ts` |
 | 39 | `hillel_pesach_shabbos` | Hillel & the *Pesach* on Shabbos | `bayis_sheni` | `storiesExtraLater.ts` |
-| 40 | `kamtza_bar_kamtza` | Kamtza & Bar Kamtza’s Blemished Offering | `bayis_sheni` | `storiesExtraLater.ts` |
-| 41 | `dir_haeitzim_aron` | The Broken Floor Tile in *Lishkas Dir HaEitzim* | `bayis_sheni` | `storiesExtraLater.ts` |
-| 42 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 43 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 44 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 45 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
-| 46 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
-| 47 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
-| 48 | `yechezkel_measuring_reed` | *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed | `bayis_shlishi` | `storiesExtraLater.ts` |
-| 49 | `yechezkel_healing_river` | The River of Healing Flowing to the Dead Sea | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 40 | `bava_ben_buta_semichah` | Bava ben Buta’s 3,000 Sheep & *Semichah* on Yom Tov | `bayis_sheni` | `storiesExtraLater.ts` |
+| 41 | `yochanan_bas_kol` | Yochanan Kohen Gadol & the *Bas Kol* From *Kodesh HaKodashim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 42 | `rabbi_yishmael_lifnai` | Rabbi Yishmael ben Elisha Entering *Lifnai VeLifnim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 43 | `kamtza_bar_kamtza` | Kamtza & Bar Kamtza’s Blemished Offering | `bayis_sheni` | `storiesExtraLater.ts` |
+| 44 | `dir_haeitzim_aron` | The Broken Floor Tile in *Lishkas Dir HaEitzim* | `bayis_sheni` | `storiesExtraLater.ts` |
+| 45 | `yochanan_ben_zakkai_doors` | Rabban Yochanan ben Zakkai & the Doors Opening Themselves | `bayis_sheni` | `storiesExtraLater.ts` |
+| 46 | `asarah_beteves` | Tenth of Teves: The Siege of Jerusalem | `bayis_rishon` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 47 | `shivah_asar_betammuz` | Seventeenth of Tammuz: The Walls Are Breached | `mishkan` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 48 | `tishah_beav` | Tishah BeAv: Two Destructions and an Unbroken Promise | `bayis_rishon` → `bayis_sheni` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 49 | `tzom_gedalyah` | Tzom Gedalyah: The Last Ember and Ezra’s Return | `bayis_rishon` → `bayis_sheni_ezra` → `bayis_shlishi` | `storiesExtraLater.ts` |
+| 50 | `rabbi_akiva_promise` | Rabbi Akiva’s Laughter & The Third Temple Promise | `bayis_sheni` → `bayis_shlishi` | `stories.ts` |
+| 51 | `shechinah_return` | The Return of the Shechinah & The Sealed Eastern Gate | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 52 | `yechezkel_measuring_reed` | *Yechezkel*’s Vision of the Measuring Guide & Six-Amah Reed | `bayis_shlishi` | `storiesExtraLater.ts` |
+| 53 | `yechezkel_healing_river` | The River of Healing Flowing to the Dead Sea | `bayis_shlishi` | `storiesExtraLater.ts` |
 
-> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98**, Ranks #5–#8 in **Pass #99**, Ranks #9–#12 in **Pass #100**, Ranks #13–#16 in **Pass #101** (marking Tier-1 **14/14 100% COMPLETE!**), Ranks #17–#20 in **Pass #102**, and Ranks #21–#24 in **Pass #103**; every single one of the **28 remaining queued stories** (Ranks #25–#52) covers a distinct episode from the 49 already built.
+> **Note on Chanukah:** `chanukah_menorah` is **already implemented** in `src/data/stories.ts:700` (defiled stones in *Beis HaMoked*, seven iron spits overlaid with tin, sealed cruse of pure oil, and eight days of Hallel). Consequently, Chanukah is **not** duplicated below; Rank #44 focuses strictly on the distinct halachic dedication of the new whole-stone *Mizbeach* (*Avodah Zarah* 52b, *Megillas Ta'anis* 23 Cheshvan). Ranks #1–#4 below were implemented in **Pass #98**, Ranks #5–#8 in **Pass #99**, Ranks #9–#12 in **Pass #100**, Ranks #13–#16 in **Pass #101** (marking Tier-1 **14/14 100% COMPLETE!**), Ranks #17–#20 in **Pass #102**, Ranks #21–#24 in **Pass #103**, and Ranks #25–#28 in **Pass #104** (marking **100% OF BOTH TIER 1 (14/14) AND TIER 2 (14/14) COMPLETE = 53 STORIES!**); every single one of the **24 remaining queued stories** (Ranks #29–#52) covers a distinct episode from the 53 already built.
 
 ---
 
-## Master Catalog: 52 Primary-Source Stories (24 Implemented in Passes #98–#103 · 28 Queued, Next: Rank #25)
+## Master Catalog: 52 Primary-Source Stories (28 Implemented in Passes #98–#104 · 24 Queued, Next: Rank #29)
 
-Era distribution across the 52 catalog stories (24 implemented in Passes #98–#103 · 28 remaining queued):
+Era distribution across the 52 catalog stories (28 implemented in Passes #98–#104 · 24 remaining queued):
 - **Mishkan** (7 total: 4 implemented in Passes #98–#99, 3 queued)
 - **Shiloh / Nov / Givon** (6 total: 4 implemented in Passes #98, #101 & #102, 2 queued, incl. Ramah blueprint preview → *Bayis Rishon*)
 - **Bayis Rishon** (11 total: 9 implemented in Passes #98–#99 & #101–#103, 2 queued)
-- **Bayis Sheni — Ezra & Herod** (24 total: 5 implemented in Passes #99–#100 & #103, 19 queued: 2 `bayis_sheni_ezra`, 17 `bayis_sheni`)
+- **Bayis Sheni — Ezra & Herod** (24 total: 9 implemented in Passes #99–#100 & #103–#104, 15 queued: 2 `bayis_sheni_ezra`, 13 `bayis_sheni`)
 - **Bayis Shlishi** (4 total: 2 implemented in Passes #100–#101, 2 queued)
 
 ---
@@ -235,7 +239,7 @@ Era distribution across the 52 catalog stories (24 implemented in Passes #98–#
 
 ---
 
-### Tier 2 — Major Gemara & Tanach (Ranks 15–28 · #15–#24 Implemented, Next: #25)
+### Tier 2 — Major Gemara & Tanach (Ranks 15–28 · ALL 14 IMPLEMENTED!)
 
 #### Rank #15 — Capture of the *Aron* & Eli’s Fall at Shiloh `[IMPLEMENTED — Pass #101]`
 - **StoryId:** `shiloh_aron_capture`
@@ -307,33 +311,37 @@ Era distribution across the 52 catalog stories (24 implemented in Passes #98–#
 - **3D Location:** Nighttime *Ezras Nashim* lit by four 50-amah golden lampstands, 15 semicircular steps.
 - **Storyboard (4 scenes — expanded in Pass #103 to 4 scenes):** (1) Four fifty-amah golden candelabra crowned with golden oil bowls illuminate all Jerusalem as sages dance with flaming torches before the fifteen semicircular steps; (2) Amid the rejoicing, Hillel HaZaken raises his voice in humility speaking in Hashem’s name: *“Im ani kan, hakol kan — If I am here, everyone is here; and if I am not here, who is here?”*; (3) He adds the joyous teaching of love for the Sanctuary: *“To the place my heart loves, there my feet carry me — if you come to My House, I will come to your house”*; (4) Closing alongside *Avos* 2:6’s reflection on *middah k’neged middah*, uniting exultant festival joy with humble moral awareness.
 
-#### Rank #25 — Bava ben Buta’s 3,000 Sheep & *Semichah* on Yom Tov
+#### Rank #25 — Bava ben Buta’s 3,000 Sheep & *Semichah* on Yom Tov `[IMPLEMENTED — Pass #104]`
+- **StoryId:** `bava_ben_buta_semichah`
 - **Era:** `bayis_sheni`
 - **Primary Citations:** *Beitzah* 20a–b · *Bava Basra* 3b–4a · *Chagigah* 16b
 - **3D Location:** *Ezras Kohanim* / *Ezras Yisrael* barrier (`x ≈ 20`), northern *Beis HaMitbachayim* pens, *Nikanor* steps.
-- **Storyboard (3 scenes):** (1) Intense scholarly debate between Beis Shammai and Beis Hillel over performing *semichah* on Yom Tov festival offerings; (2) Seeing the courtyard crowded with Beis Shammai supporters, elder Bava ben Buta brings three thousand prime sheep and goats of Kedar onto Har HaBayis declaring: *“Bring them, lay hands on them, and offer them!”*; (3) The law swings gently to Beis Hillel’s ruling for all generations as joyous families offer *Shalmei Simchah*.
+- **Storyboard (4 scenes — expanded in Pass #104 to 4 scenes):** (1) Five generations of *Zugos* culminate in an intense scholarly debate between Beis Shammai and Beis Hillel over performing *semichah* on Yom Tov festival offerings; (2) Seeing the courtyard crowded with Beis Shammai supporters, elder Bava ben Buta — himself a senior disciple of Shammai who knew the halachah followed Hillel — fills Har HaBayis with three thousand prime sheep and goats of Kedar declaring: *“Whoever wishes to perform semichah, come and lay hands!”*; (3) Without a single harsh word or clash, Hillel’s ruling prevails peacefully for all generations as joyous families offer *Shalmei Simchah*; (4) Closing tribute to the same righteous elder Bava ben Buta advising Herod to rebuild the Beis HaMikdash in shimmering white, blue, and alabaster marble (*Bava Basra* 3b–4a).
 
-#### Rank #26 — Yochanan Kohen Gadol & the *Bas Kol* From *Kodesh HaKodashim*
+#### Rank #26 — Yochanan Kohen Gadol & the *Bas Kol* From *Kodesh HaKodashim* `[IMPLEMENTED — Pass #104]`
+- **StoryId:** `yochanan_bas_kol`
 - **Era:** `bayis_sheni`
-- **Primary Citations:** *Sotah* 33a · *Yerushalmi Sotah* 9:13 · *Tosefta Sotah* 13:5
-- **3D Location:** *Kodesh* / *Amah Traksin* double *Parochos* corridor (`x ≈ -113`) during Yom Kippur incense offering.
-- **Storyboard (3 scenes):** (1) Clad in pure *Bigdei Lavan*, Yochanan Kohen Gadol enters quietly past the offset double curtains holding the glowing pan of *Ketores*; (2) An unmistakable heavenly *Bas Kol* echoes inside the silent room in Aramaic: *“Nitzchu talyaya d’azlu l’agacha krava l’Antiochia!”* — announcing victory afar; (3) Stepping back out to the breathless *Azarah*, Yochanan records the exact hour and word — later confirmed when the couriers arrive.
+- **Primary Citations:** *Sotah* 33a · *Yoma* 9b · *Yerushalmi Sotah* 9:13 · *Tosefta Sotah* 13:5 · *Mishnah Yoma* 5:1 · *Rambam, Beis HaBechirah* 4:1
+- **3D Location:** *Kodesh* / *Amah Traksin* opposite-folded double *Parochos* corridor (`x ≈ -113`) and *Even HaShtiyah* during Yom Kippur incense offering.
+- **Storyboard (4 scenes — expanded in Pass #104 to 4 scenes):** (1) Clad in pure *Bigdei Lavan*, Yochanan Kohen Gadol enters quietly past the opposite-folded double *Parochos* (*Amah Traksin*) toward the *Even HaShtiyah* holding the glowing pan of *Ketores*; (2) An unmistakable heavenly *Bas Kol* echoes inside the silent room in Aramaic: *“Nitzchu talyaya d’azlu l’agacha krava l’Antiochia!”* — announcing the victory of the young soldiers at Antioch; (3) Stepping back out to the breathless *Azarah*, Yochanan immediately records the exact day and hour; (4) Weeks later couriers arrive from the distant front confirming the victory occurred at that very hour — affirming the undiminished sanctity of the Second Temple’s *Kodesh HaKodashim*.
 
-#### Rank #27 — Rabbi Yishmael ben Elisha Entering *Lifnai VeLifnim*
+#### Rank #27 — Rabbi Yishmael ben Elisha Entering *Lifnai VeLifnim* `[IMPLEMENTED — Pass #104]`
+- **StoryId:** `rabbi_yishmael_lifnai`
 - **Era:** `bayis_sheni`
-- **Primary Citations:** *Berachos* 7a · *Likkutei Sichos* Vol. 18 / Chassidic discourse on *"Yishmael b'ni barcheni"*
-- **3D Location:** *Kodesh HaKodashim* (`x ≈ -124`) beside the *Even HaShtiyah* (`floor + 0.125 amah`) on Yom Kippur, illuminated only by golden incense ember glow.
-- **Storyboard (3 scenes):** (1) Dressed in spotless white linen, Rabbi Yishmael ben Elisha pauses before the *Even HaShtiyah* as fragrant incense curls upward in reverent gloom; (2) A gentle radiant presence fills the silent space (zero physical figure depicted!), evoking the unforgettable request: *“Yishmael, My son, bless Me!”*; (3) Bowing softly, the Kohen Gadol offers the tender blessing that Hashem’s mercy always conquers His strictness (*“yichbeshu rachamecha es ka’asecha”*).
+- **Primary Citations:** *Berachos* 7a · *Yoma* 53b · *Rashi* & *Maharsha* on *Berachos* 7a
+- **3D Location:** *Kodesh HaKodashim* (`x ≈ -124`) beside the *Even HaShtiyah* (`floor + 0.125 amah`) on Yom Kippur, illuminated only by golden incense ember glow, and outer *Heichal* brief prayer station.
+- **Storyboard (4 scenes — expanded in Pass #104 to 4 scenes):** (1) Dressed in spotless white linen, Rabbi Yishmael ben Elisha pauses before the *Even HaShtiyah* as fragrant *Ketores* curls upward in reverent hush; (2) A gentle radiant presence fills the silent space (zero physical figure depicted!), evoking the unforgettable invitation: *“Yishmael, My son, bless Me!”*; (3) Bowing softly, the Kohen Gadol offers the tender blessing that Hashem’s mercy always conquers strictness (*“Yehi ratzon milfanecha she’yichbeshu rachamecha es ka’asecha…”*) and Heaven metaphorically “nods” in glad acceptance; (4) Stepping back into the outer *Heichal*, he recites the brief Yom Kippur prayer (*Yoma* 53b) for rain, sustenance, and unity so the waiting congregation will not grow alarmed.
 
-#### Rank #28 — Rabban Yochanan ben Zakkai & the Doors Opening Themselves
+#### Rank #28 — Rabban Yochanan ben Zakkai & the Doors Opening Themselves `[IMPLEMENTED — Pass #104]`
+- **StoryId:** `yochanan_ben_zakkai_doors`
 - **Era:** `bayis_sheni`
-- **Primary Citations:** *Yoma* 39b · *Gittin* 56a–b · *Avos deRabbi Nosson* 4
+- **Primary Citations:** *Yoma* 39b · *Gittin* 56a–b · *Avos deRabbi Nosson* 4:5
 - **3D Location:** Towering bronze/gilded doors of the *Heichal* (`x ≈ -69.5`) at midnight, transitioning to the western Jerusalem wall gate at dusk.
-- **Storyboard (4 scenes):** (1) During the final forty years before the *Churban*, the western lamp flickers and the heavy *Heichal* doors swing mysteriously open on their own each night; (2) Rabban Yochanan ben Zakkai rebukes the open doorway with Zechariah 11:1: *“Heichal, Heichal, why do you frighten yourself? I know your end…”*; (3) Years later under siege, Rabban Yochanan slips quietly past the southern gates to preserve Torah at Yavneh (*“Ten li Yavneh v’chachameha!”*); (4) Closing sunrise over the *Bayis Shlishi* horizon — proof that preserving Torah rebuilds the House.
+- **Storyboard (4 scenes):** (1) During the final forty years before the *Churban*, the western lamp flickers, the crimson wool ceases turning white, and the heavy *Heichal* doors swing mysteriously open on their own each night; (2) Rabban Yochanan ben Zakkai rebukes the open doorway with *Zechariah* 11:1: *“Heichal, Heichal, why do you frighten yourself? I know your end…”*; (3) Years later under siege, carried out by Rabbi Eliezer and Rabbi Yehoshua, Rabban Yochanan makes the far-sighted plea that saves Judaism: *“Ten li Yavneh v’chachameha!”*; (4) Comforting weeping Rabbi Yehoshua with *gemilus chasadim* (*Avos deRabbi Nosson* 4:5) as sunrise rises over the *Bayis Shlishi* horizon — proof that Torah and loving-kindness rebuild the House.
 
 ---
 
-### Tier 3 — Rich Gemara & Midrash (Ranks 29–40)
+### Tier 3 — Rich Gemara & Midrash (Ranks 29–40 · Next: #29)
 
 #### Rank #29 — Eldad, Meidad & the Seventy Elders at *Ohel Moed*
 - **Era:** `mishkan`
@@ -493,6 +501,7 @@ Era distribution across the 52 catalog stories (24 implemented in Passes #98–#
 4. **Wave 4 (`[IMPLEMENTED — Pass #101]` — Tier-1 14/14 100% Complete!):** Ranks **#13** (`yeshayahu_heichal_vision`), **#14** (`yechezkel_healing_river`), **#15** (`shiloh_aron_capture`), **#16** (`david_nov_lechem`).
 5. **Wave 5 (`[IMPLEMENTED — Pass #102]` — All 4 expanded to 4 scenes):** Ranks **#17** (`shlomo_givon_dream`), **#18** (`chizkiyahu_great_pesach`), **#19** (`uziyahu_ketores`), **#20** (`zechariah_azarah`).
 6. **Wave 6 (`[IMPLEMENTED — Pass #103]` — #22 & #24 expanded to 4 scenes):** Ranks **#21** (`yoshiyahu_sefer_torah`), **#22** (`yirmiyahu_gate_sermon`), **#23** (`yechezkel_shechinah_ten_stages`), **#24** (`hillel_simchas_hashoevah`).
-7. **Next Wave (Tier-2 Finale — Completing ALL of Tier-2!):** Ranks **#25** (Bava ben Buta’s 3,000 Sheep & *Semichah* on Yom Tov), **#26** (Yochanan Kohen Gadol & the *Bas Kol* From *Kodesh HaKodashim*), **#27** (Rabbi Yishmael ben Elisha Entering *Lifnai VeLifnim*), **#28** (Rabban Yochanan ben Zakkai & the Doors Opening Themselves).
-8. **Wave 8 (Atmospheric Night & Architecture Showcases):** Ranks **#34**, **#35**, **#36**, **#40**, **#52**.
-9. **Wave 9 (Complete Primary-Source Encyclopedia):** Remaining Tier 3–4 stories (#29–#33, #37–#39, #41–#51).
+7. **Wave 7 (`[IMPLEMENTED — Pass #104]` — Tier-1 14/14 + Tier-2 14/14 100% Complete! #25, #26 & #27 expanded to 4 scenes):** Ranks **#25** (`bava_ben_buta_semichah`), **#26** (`yochanan_bas_kol`), **#27** (`rabbi_yishmael_lifnai`), **#28** (`yochanan_ben_zakkai_doors`).
+8. **Next Wave (Tier-3 Launch — Opening Tier 3!):** Ranks **#29** (Eldad, Meidad & the Seventy Elders at *Ohel Moed*), **#30** (Miriam, Aharon & Moshe Summoned to *Ohel Moed*), **#31** (Tzelofchad’s Daughters at the Entrance of *Ohel Moed*), **#32** (Yehoshua & Elazar Dividing the Land / *Urim VeTumim* Inquiry).
+9. **Wave 9 (Atmospheric Night & Architecture Showcases):** Ranks **#34**, **#35**, **#36**, **#40**, **#52**.
+10. **Wave 10 (Complete Primary-Source Encyclopedia):** Remaining Tier 3–4 stories (#33, #37–#39, #41–#51).

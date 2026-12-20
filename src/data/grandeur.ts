@@ -144,9 +144,12 @@ export type StoryId =
   | 'shimon_alexander'
   | 'chanukah_menorah'
   | 'nikanor_doors'
+  | 'yochanan_bas_kol'
   | 'sanhedrin_gazis'
   | 'hillel_pesach_shabbos'
   | 'hillel_simchas_hashoevah'
+  | 'bava_ben_buta_semichah'
+  | 'rabbi_yishmael_lifnai'
   | 'parah_adumah'
   | 'hakhel_king'
   | 'agrippas_bikkurim'
@@ -154,6 +157,7 @@ export type StoryId =
   | 'rabban_gamliel_shohevah'
   | 'kamtza_bar_kamtza'
   | 'dir_haeitzim_aron'
+  | 'yochanan_ben_zakkai_doors'
   | 'yechezkel_measuring_reed'
   | 'yechezkel_healing_river'
   | 'rabbi_akiva_promise'
@@ -607,6 +611,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'yochanan_bas_kol',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Yochanan Kohen Gadol & the Bas Kol From Kodesh HaKodashim',
+      subtitle: 'A voice in Aramaic tells the Kohen Gadol of a distant victory & the hour he marks proves exact',
+      badge: 'Sotah 33a · 4 Scenes',
+    },
+    he: {
+      title: 'יוחנן כהן גדול ובת הקול מקודש הקודשים',
+      subtitle: 'בת קול בלשון ארמי מבשרת לכהן גדול על ניצחון רחוק, והשעה שצוינה מתבררת כמדויקת',
+      badge: 'סוטה ל״ג · 4 סצנות',
+    },
+  },
+  {
     id: 'sanhedrin_gazis',
     group: 'bayis_sheni',
     en: {
@@ -646,6 +664,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'הלל הזקן בשמחת בית השואבה — ״אם אני כאן הכל כאן״',
       subtitle: 'ארבע מנורות זהב מאירות את הלילה, אבוקות סובבות בעזרה, והלל מלמד לאן הרגליים מוליכות את האוהב',
       badge: 'סוכה נ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'bava_ben_buta_semichah',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Bava ben Buta’s 3,000 Sheep & Semichah on Yom Tov',
+      subtitle: 'An elder of Beis Shammai brings a great flock up to the House of Hashem & the halachah is set like Beis Hillel',
+      badge: 'Beitzah 20a–b · 4 Scenes',
+    },
+    he: {
+      title: 'בבא בן בוטא — שלושת אלפים צאן וסמיכה ביום טוב',
+      subtitle: 'זקן מתלמידי שמאי מעלה צאן רב אל בית ה׳, והלכה נקבעת כבית הלל',
+      badge: 'ביצה כ׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'rabbi_yishmael_lifnai',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Rabbi Yishmael ben Elisha Entering Lifnai VeLifnim',
+      subtitle: 'Ketores and golden light in Kodesh HaKodashim & a prayer that mercy prevail for Israel',
+      badge: 'Berachos 7a · 4 Scenes',
+    },
+    he: {
+      title: 'רבי ישמעאל בן אלישע — ״ישמעאל בני ברכני״',
+      subtitle: 'קטורת ואור זהוב בקודש הקודשים, ותפילה שיגברו הרחמים על ישראל',
+      badge: 'ברכות ז׳ · 4 סצנות',
     },
   },
   {
@@ -744,6 +790,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'האבן המשונה בלשכת דיר העצים',
       subtitle: 'כהן הבודק עצים למערכה מבחין באבן משונה ברצפה, וסוד מקומו של הארון הגנוז נשמר',
       badge: 'שקלים ו׳, א׳–ב׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'yochanan_ben_zakkai_doors',
+    group: 'bayis_sheni',
+    en: {
+      title: 'Rabban Yochanan ben Zakkai & the Doors Opening Themselves',
+      subtitle: 'The Heichal’s doors swing open in warning, a Sage asks for Yavneh & Torah carries Israel to the Third House',
+      badge: 'Yoma 39b · Gittin 56 · 4 Scenes',
+    },
+    he: {
+      title: 'רבן יוחנן בן זכאי — דלתות ההיכל שנפתחו מאליהן',
+      subtitle: 'דלתות ההיכל נפתחות לאות אזהרה, רבן יוחנן מבקש את יבנה, והתורה מוליכה את ישראל אל הבית השלישי',
+      badge: 'יומא ל״ט · גיטין נ״ו · 4 סצנות',
     },
   },
   {

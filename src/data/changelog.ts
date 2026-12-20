@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.10.3',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Gemara Stories: Bava ben Buta, Yochanan Kohen Gadol, Rabbi Yishmael ben Elisha & Rabban Yochanan ben Zakkai',
+      he: 'ארבעה סיפורי גמרא חדשים בתלת־ממד: בבא בן בוטא, יוחנן כהן גדול, רבי ישמעאל בן אלישע ורבן יוחנן בן זכאי',
+    },
+    en: [
+      'Bava ben Buta’s 3,000 Sheep & Semichah on Yom Tov: follow the classic Yom Tov dispute between Beis Shammai and Hillel, Bava ben Buta filling the courtyard with prime sheep of Kedar so any pilgrim could perform semichah, and peaceful festival harmony across the fifteen steps of Nikanor.',
+      'Yochanan Kohen Gadol & the Bas Kol From Kodesh HaKodashim: walk in pure white linen past the golden vessels into the silent Devir, hear the Aramaic Bas Kol announcing victory afar at Antioch, and witness the exact hour recorded and confirmed.',
+      'Rabbi Yishmael ben Elisha Entering Lifnai VeLifnim: enter the hushed Kodesh HaKodashim beside the Even HaShtiyah on Yom Kippur, bathed in pure golden radiance, as Rabbi Yishmael voices the timeless blessing that Hashem’s mercy always prevail over strict justice.',
+      'Rabban Yochanan ben Zakkai & the Doors Opening Themselves: stand before the towering Heichal doors opening on their own at night, hear Rabban Yochanan’s solemn warning from Zechariah, walk with his disciples toward Yavneh to preserve Torah, and behold the sunrise over the Third Beis HaMikdash.',
+    ],
+    he: [
+      'בבא בן בוטא — שלושת אלפים צאן וסמיכה ביום טוב: המחלוקת העתיקה בין בית שמאי להלל על הסמיכה ביום טוב, מילוי העזרה בצאן קדר בידי בבא בן בוטא למען האמת והשלום ושמחת החג על חמש עשרה מעלות ניקנור.',
+      'יוחנן כהן גדול ובת הקול מקודש הקודשים: הכניסה בבגדי לבן אל ההיכל ולפני ולפנים, בת הקול בארמית המבשרת על ניצחון הנערים באנטוכיא וציון השעה המדויקת שנתאמתה.',
+      'רבי ישמעאל בן אלישע — ״ישמעאל בני ברכני״: הכניסה אל קודש הקודשים ליד אבן השתייה ביום הכיפורים, הדממה הזוהרת ותפילת הברכה הנצחית שיכבשו רחמיו את כעסו.',
+      'רבן יוחנן בן זכאי — דלתות ההיכל שנפתחו מאליהן: פתיחת דלתות ההיכל מאליהן בלילה, קריאת רבן יוחנן מנבואת זכריה, היציאה לשמר את התורה ביבנה וזריחת השחר על בית המקדש השלישי.',
+    ],
+  },
+  {
     version: '1.10.2',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

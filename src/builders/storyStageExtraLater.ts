@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, HEICHAL, INNER_GATES, MIZBEACH_HAOLAH, OUTER_GATES, rampY, type Vec3 } from '../data/dimensions';
-import { ERA_LAYOUT } from '../data/eras';
+import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { FESTIVAL_SITES } from '../data/events';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
@@ -13,7 +13,7 @@ import {
 } from './humanFigures';
 
 type Role = 'pilgrim_herodian' | 'tanna_sage' | 'kohen_white' | 'levi_choir' | 'king_agrippas'
-  | 'pilgrim_biblical' | 'woman_shiloh' | 'modern_frum' | 'woman_modern' | 'kohen_gadol_zahav';
+  | 'pilgrim_biblical' | 'woman_shiloh' | 'modern_frum' | 'woman_modern' | 'kohen_gadol_zahav' | 'kohen_gadol_lavan';
 type Action = 'idle' | 'walk' | 'seated_watch' | 'speak_joy' | 'prostrate' | 'blow_trumpet' | 'play_harp'
   | 'daven' | 'weep' | 'cheer' | 'pray_arms_up' | 'tenufah';
 type Tick = (elapsed: number, sceneElapsed: number) => void;
@@ -4526,7 +4526,340 @@ function hillelLeviteSongs(stage: Staging): void {
   flameField(stage, [...flames, ...dancers]);
 }
 
+const bava = { en: 'Bava ben Buta', he: 'בבא בן בוטא' };
+const yochanan = { en: 'Yochanan Kohen Gadol', he: 'יוחנן כהן גדול' };
+const yishmael = { en: 'Rabbi Yishmael ben Elisha', he: 'רבי ישמעאל בן אלישע' };
+const rabban = { en: 'Rabban Yochanan ben Zakkai', he: 'רבן יוחנן בן זכאי' };
+const SANCTUARY_FLOOR = SHENI.levels.ulam + 0.08;
+
+function bavaDebate(stage: Staging) {
+  elder(stage, [20, YISRAEL_FLOOR, -2], [20, 4], hillel, true);
+  for (const s of SIGNS) for (let i = -2; i <= 2; i++) {
+    const sage = elder(stage, [21 + 1.5 * i, YISRAEL_FLOOR, s * (7 - 0.68 * i * i)], [21, -s * 5],
+      i ? undefined : s < 0 ? { en: 'Beis Shammai', he: 'בית שמאי' } : { en: 'Beis Hillel', he: 'בית הלל' }, true);
+    stage.animate(t => {
+      const beat = Math.sin(t * 2.3 + i + s);
+      sage.head.rotation.set(0.08 + beat * 0.09, 0.19 * Math.sin(t + i), 0);
+      sage.rightForearm.rotation.x = -1.1 + 0.34 * beat;
+    });
+  }
+}
+
+function kedarGoat() {
+  const p = new PropModel();
+  p.oval('darkleather', [0.17, 0.19, 0.37], [0, 0.48, 0]);
+  p.rod('darkleather', [0, 0.45, 0.22], [0, 0.79, 0.36], 0.14, 0.085);
+  p.oval('char', [0.103, 0.115, 0.16], [0, 0.78, 0.42]);
+  p.oval('muzzle', [0.068, 0.055, 0.08], [0, 0.73, 0.53]);
+  p.rod('char', [0, 0.72, 0.52], [0, 0.57, 0.48], 0.04, 0.006);
+  for (const s of SIGNS) {
+    p.oval('ochre', [0.013, 0.012, 0.014], [s * 0.091, 0.8, 0.48]);
+    p.oval('darkleather', [0.102, 0.03, 0.04], [s * 0.135, 0.79, 0.366]);
+    p.rod('hoofDark', [s * 0.05, 0.84, 0.39], [s * 0.084, 1, 0.31], 0.039, 0.025);
+    p.rod('hoofDark', [s * 0.084, 1, 0.31], [s * 0.13, 1.07, 0.16], 0.025, 0.003);
+    for (const end of SIGNS) {
+      p.rod('darkleather', [s * 0.1, 0.04, end * 0.24], [s * 0.1, 0.45, end * 0.21], 0.022, 0.056);
+      p.oval('hoofDark', [0.036, 0.035, 0.05], [s * 0.1, 0.035, end * 0.24]);
+    }
+  }
+  return p.finish('Goat of Kedar');
+}
+
+function bavaFlock(stage: Staging) {
+  elder(stage, [60, NASHIM_FLOOR, 0], [74, 0], bava, true);
+  // One instanced draw per finish, sharing the prototype buffers with the stage.
+  for (const goat of [false, true]) {
+    const model = goat ? kedarGoat() : pesachLamb(false);
+    const spots = Array.from({ length: 18 }, (_, i) => i).filter(i => (i % 3 === 1) === goat);
+    const pose = new THREE.Object3D();
+    const batches = model.children.map(part => {
+      const mesh = part as THREE.Mesh;
+      const batch = new THREE.InstancedMesh(mesh.geometry, mesh.material, spots.length);
+      batch.name = model.name;
+      batch.frustumCulled = false;
+      return stage.put(batch, [78, NASHIM_FLOOR, 0]);
+    });
+    stage.animate(t => spots.forEach((i, j) => {
+      pose.position.set((5 * (i % 6) - 12.5 + Math.sin(i)) * AMAH, 0, (11 * (Math.floor(i / 6) - 1) + 4 * Math.cos(i * 2)) * AMAH);
+      pose.rotation.y = -1.57 + 0.65 * Math.cos(i);
+      const size = 0.95 + 0.09 * Math.sin(i * 3.6);
+      pose.scale.set(size, size + 0.009 * Math.sin(2 * t + i), size);
+      pose.updateMatrix();
+      for (const batch of batches) {
+        batch.setMatrixAt(j, pose.matrix);
+        batch.instanceMatrix.needsUpdate = true;
+      }
+    }));
+  }
+  for (const s of SIGNS) for (let i = 0; i < 4; i++) {
+    const watcher = stage.actor('pilgrim_herodian', [62 + 8 * i, NASHIM_FLOOR, s * (i ? 19 : 7)], [60, 0], 'idle');
+    stage.animate(t => { watcher.head.rotation.y = s * 0.42 * Math.sin(t * 0.74 + i); });
+  }
+}
+
+function bavaSemichah(stage: Staging) {
+  const sheep = pesachLamb(false);
+  for (const z of [-14, -10, -7]) {
+    const facing = z === -7 ? 1 : -1;
+    stage.put(sheep.clone(), [11.5, AZARAH_FLOOR, z], facing > 0 ? 0 : Math.PI);
+    const owner = stage.actor('pilgrim_herodian', [11.5, AZARAH_FLOOR, z + facing * 2.02], [11.5, z], 'idle');
+    stage.animate(t => {
+      owner.torso.rotation.x = 0.55 + 0.012 * Math.sin(1.7 * t);
+      owner.head.rotation.x = 0.26;
+      owner.rightArm.rotation.set(-0.69, 0, 0.15);
+      owner.leftArm.rotation.set(-0.69, 0, -0.15);
+      owner.leftForearm.rotation.x = owner.rightForearm.rotation.x = -0.55;
+    });
+    stage.actor('kohen_white', [10.1, AZARAH_FLOOR, z], [11.5, z], 'idle');
+  }
+  elder(stage, [18.5, YISRAEL_FLOOR, -10.5], [11.5, -10], hillel);
+}
+
+function bavaSimchah(stage: Staging) {
+  elder(stage, [56, NASHIM_FLOOR, -2], [56, 2], bava, true);
+  elder(stage, [56, NASHIM_FLOOR, 2], [56, -2], hillel);
+  for (const s of SIGNS) for (let i = 0; i < 4; i++) {
+    const at: Vec3 = [53 + 4 * i, NASHIM_FLOOR, s * (8 - 0.45 * i * i)];
+    if (i % 2) elder(stage, at, [56, 0], undefined, true);
+    else stage.actor('pilgrim_herodian', at, [56, 0], 'cheer');
+  }
+  trumpetPair(stage, [-4, -1.4, 1.4, 4].map(z => [SHENI.nashim.x0, NIKANOR_SILL, z]), [56, 0]);
+  radiance(stage, [52, 10, 0], 9, 4, 0.14);
+}
+
+// The pan's origin is the centre of its base. The handle extends back toward the carrier.
+function goldenVessel(ladle: boolean) {
+  const p = new PropModel();
+  const r = ladle ? 0.095 : 0.155;
+  p.add('gold', new THREE.LatheGeometry([[0, 0], [r * 0.73, 0], [r, 0.09], [r - 0.012, 0.09],
+    [r * 0.68, 0.015], [0, 0.015]].map(([x, y]) => new THREE.Vector2(x, y)), 24));
+  p.add('relief', new THREE.TorusGeometry(r, 0.009, 6, 24).rotateX(Math.PI / 2).translate(0, 0.09, 0));
+  p.rod('gold', [0, 0.065, -r * 0.85], [0, 0.065, -0.46], 0.018, 0.024);
+  p.oval('relief', [0.03, 0.03, 0.036], [0, 0.065, -0.46]);
+  p.oval(ladle ? 'ochre' : 'char', [r * 0.88, 0.034, r * 0.88], [0, 0.065, 0]);
+  if (!ladle) for (let i = 0; i < 13; i++) {
+    const d = 0.031 * Math.sqrt(i);
+    p.oval('ochre', [0.026, 0.019, 0.022], [d * Math.sin(2.4 * i), 0.097 - d * 0.12, d * Math.cos(2.4 * i)]);
+  }
+  const vessel = p.finish(ladle ? 'Golden kaf' : 'Golden machtah');
+  if (!ladle) {
+    const coals = vessel.children.at(-1) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    coals.material.emissive.setHex(0xff490b);
+  }
+  return vessel;
+}
+
+function incensePan(stage: Staging, rig: DetailedHumanRig, action: 'carry' | 'set' | 'pour' | 'rest') {
+  // The eastern lip of the stone extends past x=-123.1.
+  const seat: Vec3 = [-123.1, SHENI.stone[1], 0];
+  const pan = stage.put(goldenVessel(false), seat, -Math.PI / 2);
+  const target = world(seat);
+  const grip = new THREE.Vector3();
+  const mist = veil(stage, 'Rising ketores', 10, 0xffebcc, THREE.NormalBlending, [0, 0, 0], THREE.FrontSide);
+  const glow = veil(stage, 'Coals', 1, 0xff7224, THREE.AdditiveBlending, [0, 0, 0], THREE.FrontSide);
+  if (action === 'pour') {
+    const grains = new PropModel();
+    for (let i = 0; i < 24; i++) {
+      const u = i / 24;
+      lowOval(grains, 'ochre', [0.006, 0.007, 0.006], [0.19 * u, 0.11 + 0.25 * u, 0.02 * Math.sin(i * 7)]);
+    }
+    const stream = stage.put(grains.finish('Ketores from cupped hands'), seat);
+    stage.animate((t, time) => {
+      stream.visible = time >= 3.18 && time < 4.38;
+      stream.position.y = target.y - 0.012 * ((t * 15) % 1);
+    });
+  }
+  if (action === 'carry') {
+    const kaf = stage.grip(goldenVessel(true), leftPalm(rig));
+    kaf.position.set(0, -0.33, -0.065);
+    kaf.rotation.x = Math.PI / 2;
+  }
+  stage.animate((t, time) => {
+    const down = ease((time - 0.6) / 2.8);
+    const rise = ease((time - 4) / 2.6);
+    const bend = down - rise;
+    if (action === 'carry' || action === 'set') {
+      const k = action === 'set' ? bend : 0;
+      rig.torso.rotation.x = 1.46 * k;
+      if (action === 'set') rig.torso.position.y = 0.82 - 0.16 * k;
+      rig.head.rotation.x = 0.14;
+      rig.rightArm.rotation.set(-0.44 - 0.76 * k, 0, 0.23 * k);
+      rig.rightForearm.rotation.set(-Math.PI / 2 + 0.44 + 0.81 * k, 0, 0);
+      if (action === 'carry') {
+        rig.leftArm.rotation.copy(rig.rightArm.rotation);
+        rig.leftForearm.rotation.copy(rig.rightForearm.rotation);
+      }
+      rig.handHold.getWorldPosition(grip);
+      pan.parent?.worldToLocal(grip);
+      grip.x -= 0.33;
+      grip.y -= 0.065;
+      pan.position.copy(grip).lerp(target, action === 'carry' ? 0 : ease((down - 0.85) / 0.15));
+    }
+    if (action === 'pour') {
+      rig.torso.rotation.x = 1.27 * bend;
+      rig.head.rotation.x = 0.18;
+      rig.leftArm.rotation.set(-0.82 - 0.38 * bend, 0, -0.18);
+      rig.rightArm.rotation.set(-0.82 - 0.38 * bend, 0, 0.18);
+      rig.rightForearm.rotation.x = rig.leftForearm.rotation.x = -0.73 + 0.48 * bend;
+    }
+    const { x, y, z } = pan.position;
+    glow.set(0, x, y + 0.12, z, 0.41, 0.31, 0.64 + 0.08 * Math.sin(12 * t));
+    const strength = action === 'carry' ? 0 : action === 'rest' ? 1 : ease((time - 3) / 2);
+    for (let i = 0; i < 10; i++) {
+      const u = (i / 10 + t * 0.24) % 1;
+      const r = 0.085 + u * (0.12 + strength * 0.43);
+      mist.set(i, x + r * 0.35 * Math.sin(t + u * 7), y + 0.13 + u * (0.56 + strength * 1.52),
+        z + r * 0.26 * Math.cos(t + u * 9), r, 1.8 * r, (0.09 + strength * 0.18) * Math.sin(Math.PI * u));
+    }
+  });
+}
+
+function whiteLinen(stage: Staging, label: BilingualText, x: number) {
+  const rig = stage.walk('kohen_gadol_lavan', [x, SANCTUARY_FLOOR, 2.4], [-108, SANCTUARY_FLOOR, 2.4], 12, undefined, label);
+  incensePan(stage, rig, 'carry');
+}
+
+function devir(stage: Staging, label: BilingualText, scene: 'set' | 'pour' | 'voice' | 'veil' | 'bless') {
+  const rig = stage.actor('kohen_gadol_lavan', [-121.4, SANCTUARY_FLOOR, 0], [-124, 0], 'idle', label);
+  incensePan(stage, rig, scene === 'set' || scene === 'pour' ? scene : 'rest');
+  if (scene === 'voice') {
+    const centre: Vec3 = [-124, SANCTUARY_FLOOR + 2.4, 0];
+    radiance(stage, centre, 1.6, 1.65, 0.31);
+    for (let i = 0; i < 3; i++) {
+      const ring = stage.put(new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 64),
+        new THREE.MeshBasicMaterial({ color: 0xffda89, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })),
+      centre, Math.PI / 2);
+      stage.animate(t => {
+        const u = (t / 5 + i / 3) % 1;
+        ring.scale.setScalar(0.18 + u * 1.04);
+        ring.material.opacity = 0.32 * Math.sin(Math.PI * u);
+        rig.head.rotation.x = -0.19;
+      });
+    }
+  } else if (scene === 'veil' || scene === 'bless') {
+    radiance(stage, [-124, SANCTUARY_FLOOR + 3.2, 0], 2.8, 4.8, scene === 'veil' ? 0.36 : 0.29);
+    stage.animate(() => {
+      rig.torso.rotation.x = scene === 'veil' ? 0 : 0.28;
+      rig.head.rotation.x = scene === 'veil' ? -0.08 : 0.34;
+      if (scene === 'bless') {
+        rig.rightArm.rotation.set(-0.6, 0, -0.18);
+        rig.leftArm.rotation.set(-0.6, 0, 0.18);
+        rig.leftForearm.rotation.set(-1.22, 0.72, 0);
+        rig.rightForearm.rotation.set(-1.22, -0.72, 0);
+      }
+    });
+  }
+}
+
+function recordHour(stage: Staging) {
+  stage.actor('kohen_gadol_zahav', ulamApproach(-34, 0), [-30, 0], 'speak_joy', yochanan);
+  for (const s of SIGNS) {
+    const writer = stage.actor('kohen_white', [-30, AZARAH_FLOOR, s * 2.8], [-34, 0], 'idle');
+    const sheet = new PropModel();
+    sheet.box('parchment', [0.34, 0.28, 0.005], [-0.17, 0, 0]);
+    for (const x of [0, -0.34]) sheet.rod('parchment', [x, -0.16, 0], [x, 0.16, 0], 0.022);
+    stage.grip(sheet.finish('Record of the hour'), leftPalm(writer)).rotation.x = 2.3;
+    const pen = new PropModel();
+    pen.rod('wicker', [0, 0.1, 0], [0, -0.11, 0], 0.008, 0.004);
+    pen.rod('ink', [0, -0.11, 0], [0, -0.14, 0], 0.004, 0.001);
+    stage.grip(pen.finish('Reed stylus'), writer.handHold).rotation.x = -0.52;
+    offerBeforeHim(stage, writer);
+    stage.animate(t => {
+      writer.head.rotation.x = 0.32;
+      writer.rightForearm.rotation.set(-0.84 + 0.07 * Math.sin(5 * t + s), 0, 0.22 + 0.18 * Math.sin(t * 2));
+    });
+    for (const x of [-36, -33, -30]) stage.actor('kohen_white', ulamApproach(x, s * 6), [-34, 0], 'idle');
+  }
+}
+
+function ulamApproach(x: number, z: number): Vec3 {
+  return [x, (secondTempleUlamTopAt(x) ?? SHENI.levels.kohanim) + 0.04, z];
+}
+
+function doorsOpen(stage: Staging) {
+  const torch = shoevahTorch();
+  const flames: FlameSource[] = [];
+  for (const s of SIGNS) for (let i = 0; i < 3; i++) {
+    const guard = stage.actor('kohen_white', ulamApproach(-44.5 + 4 * i, s * (3 + i * 3)), [-59, 0], 'idle');
+    stage.animate(t => {
+      guard.head.rotation.x = -0.37 + 0.05 * Math.sin(1.7 * t + i);
+      guard.rightArm.rotation.set(-0.76, 0, -0.22);
+      guard.rightForearm.rotation.x = -1.21;
+    });
+    flames.push(holdTorch(stage, guard, torch));
+  }
+  flameField(stage, flames);
+  const draft = veil(stage, 'Moonlit doorway', 4, 0xb7dcff, THREE.AdditiveBlending, [-51, 26, 0], THREE.FrontSide);
+  stage.animate(t => {
+    for (let i = 0; i < 4; i++) {
+      const u = (t * 0.16 + i / 4) % 1;
+      draft.set(i, 5 * u, 1 - 2 * u, Math.sin(t + i), 2.4, 4.5, 0.15 * Math.sin(Math.PI * u));
+    }
+  });
+  radiance(stage, [-57, 26, 0], 3.5, 6, 0.19);
+}
+
+function heichalRebuke(stage: Staging) {
+  const sage = elder(stage, ulamApproach(-42, 0), [-65, 0], rabban, true);
+  stage.animate(t => {
+    sage.rightArm.rotation.set(-1.64 + 0.08 * Math.sin(t), 0, -0.21);
+    sage.rightForearm.rotation.x = -0.57;
+    sage.head.rotation.x = -0.19;
+  });
+  for (const s of SIGNS) {
+    stage.actor('pilgrim_herodian', ulamApproach(-35.5, 5 * s), [-42, 0], 'idle');
+    stage.actor('kohen_white', ulamApproach(-38.5, 5 * s), [-51, 0], 'idle');
+  }
+}
+
+function yavnehRequest(stage: Staging) {
+  const sage = stage.host.place('pilgrim_herodian', 196, 0, 208, 0, 'walk',
+    { elder: true, label: rabban, fixedY: PAVEMENT, walkTo: [208, 0], walkDur: 14 });
+  stage.grip(propheticScroll(), sage.torso).position.set(0.18, 0.24, 0.14);
+  stage.animate(() => {
+    sage.leftArm.rotation.set(-0.25, 0, 0.23);
+    sage.leftForearm.rotation.set(-1.28, -0.82, 0);
+    sage.head.rotation.x = 0.17;
+  });
+  for (const s of SIGNS) stage.walk('pilgrim_herodian', [194, PAVEMENT, s * 2.5], [206, PAVEMENT, s * 2.5], 14, undefined,
+    s < 0 ? { en: 'R. Eliezer', he: 'רבי אליעזר' } : { en: 'R. Yehoshua', he: 'רבי יהושע' });
+}
+
+function torahRebuilds(stage: Staging) {
+  const tablet = new PropModel();
+  tablet.box('cedar', [0.4, 0.29, 0.028], [0, 0, 0]);
+  tablet.box('parchment', [0.36, 0.25, 0.032], [0, 0, 0]);
+  for (let i = 0; i < 7; i++) tablet.box('ink', [0.27 - i % 3 * 0.026, 0.006, 0.002], [0, i * 0.028 - 0.084, -0.017]);
+  const books = [buildSeferTorahProp(true), tablet.finish('Study tablet')];
+  for (let i = 0; i < 12; i++) {
+    const a = TAU * i / 12;
+    const scholar = stage.host.place('modern_frum', 152 + 8 * Math.cos(a), 9 * Math.sin(a), 25, 0, 'idle', { elder: true, fixedY: 0 });
+    const book = stage.grip(books[i % 2].clone(), scholar.torso);
+    book.position.set(0, 0.37, 0.44);
+    book.rotation.x = 0.78;
+    offerBeforeHim(stage, scholar);
+    stage.animate(t => { scholar.head.rotation.x = -0.09 + 0.28 * Math.max(0, Math.sin(0.55 * t + i)); });
+  }
+  radiance(stage, [140, 6, 0], 12, 6, 0.19);
+}
+
 const scenes = {
+  bava_debate_yom_tov: bavaDebate,
+  bava_three_thousand: bavaFlock,
+  bava_hillel_semichah: bavaSemichah,
+  bava_shalmei_simchah: bavaSimchah,
+  yochanan_enters_kodesh: (stage: Staging) => whiteLinen(stage, yochanan, -92),
+  yochanan_traksin_hush: (stage: Staging) => devir(stage, yochanan, 'pour'),
+  yochanan_bas_kol_voice: (stage: Staging) => devir(stage, yochanan, 'voice'),
+  yochanan_records_hour: recordHour,
+  yishmael_white_linen: (stage: Staging) => whiteLinen(stage, yishmael, -100),
+  yishmael_ketores_devir: (stage: Staging) => devir(stage, yishmael, 'set'),
+  yishmael_barcheni: (stage: Staging) => devir(stage, yishmael, 'veil'),
+  yishmael_mercy_blessing: (stage: Staging) => devir(stage, yishmael, 'bless'),
+  rybz_doors_open: doorsOpen,
+  rybz_heichal_rebuke: heichalRebuke,
+  rybz_yavneh_request: yavnehRequest,
+  rybz_torah_rebuilds: torahRebuilds,
   hillel_shabbos_question: hillelQuestion,
   hillel_three_proofs: hillelProofs,
   hillel_knife_fleece: hillelFleece,

@@ -120,6 +120,91 @@ export const LATER_EXTRA_STORIES = {
     ],
   },
 
+  yochanan_bas_kol: {
+    id: 'yochanan_bas_kol',
+    title: {
+      en: 'Yochanan Kohen Gadol & the Bas Kol From Kodesh HaKodashim',
+      he: 'יוחנן כהן גדול ובת הקול מקודש הקודשים',
+    },
+    sourceBadge: { en: 'Sotah 33a · Tosefta Sotah 13:5', he: 'סוטה ל״ג ע״א · תוספתא סוטה י״ג, ה׳' },
+    // Chazal say that the voice came from Kodesh HaKodashim. They do not name the day. These scenes show Yom Kippur, when the Kohen Gadol enters.
+    // The recording of the hour is in the Tosefta and the Yerushalmi (Sotah 9:13). No one writes on Yom Kippur, so the narration puts the writing after the fast.
+    scenes: [
+      {
+        id: 'yochanan_enters_kodesh',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'In White Linen Through the Heichal', he: 'בבגדי לבן בתוך ההיכל' },
+        narration: {
+          en: 'Yochanan Kohen Gadol walks west through the golden Heichal in plain white linen. The pan of glowing coals is in his right hand and the ladle of Ketores is in his left. The young men of Israel have gone out to battle at Antioch, and no news of them has come.',
+          he: 'יוחנן כהן גדול מהלך מערבה בהיכל הזהב בבגדי לבן של בד. המחתה ובה גחלים לוחשות בימינו, וכף הקטורת בשמאלו. נערי ישראל יצאו להילחם באנטוכיא, ועדיין לא באה מהם שמועה.',
+        },
+        citation: { en: 'Vayikra 16:4, 16:12 · Mishnah Yoma 5:1 · Yerushalmi Sotah 9:13', he: 'ויקרא ט״ז, ד׳, י״ב · משנה יומא ה׳, א׳ · ירושלמי סוטה ט׳, י״ג' },
+        sourceId: 'heichal',
+        glide: [
+          { t: 0, pos: [-85, 27.6, 3], target: [-97, 24.2, 0], fov: 54 },
+          { t: 10, pos: [-93, 26.8, 3.2], target: [-106, 24.4, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'yochanan_traksin_hush',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Ketores in the Hush of the Devir', he: '״ונתמלא כל הבית כולו עשן״' },
+        narration: {
+          en: 'He has passed between the two curtains. The Aron was hidden away long ago, and only the Even HaShtiyah stands here, three fingers above the floor. Yochanan heaps the Ketores on the coals, and the fragrant smoke fills the whole chamber. No other person is in the House.',
+          he: 'הוא עבר בין שתי הפרוכות. הארון נגנז זה מכבר, וכאן רק אבן השתייה, גבוהה מן הארץ שלוש אצבעות. יוחנן צובר את הקטורת על גבי הגחלים, והבית כולו מתמלא עשן ריחני. ״וכל אדם לא יהיה באוהל מועד בבואו לכפר בקודש״.',
+        },
+        citation: { en: 'Mishnah Yoma 5:1–2 · Vayikra 16:13, 16:17', he: 'משנה יומא ה׳, א׳–ב׳ · ויקרא ט״ז, י״ג, י״ז' },
+        sourceId: 'sheni_empty_devir',
+        glide: [
+          { t: 0, pos: [-117.4, 26.8, 6], target: [-123, 23.4, 0], fov: 54 },
+          { t: 10, pos: [-118.4, 25.4, 4.6], target: [-123, 23.4, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'yochanan_bas_kol_voice',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: '“The Young Men Have Won!”', he: '״נצחו טליא!״' },
+        narration: {
+          en: 'Out of the silence of Kodesh HaKodashim, Yochanan hears a Bas Kol. It speaks in Aramaic, the language of the people: “Nitzchu talya d’azlu l’agacha krava l’Antochya” — the young men who went to wage war at Antioch have won! The golden light here is only a sign of the voice that he heard.',
+          he: 'מתוך הדממה שומע יוחנן כהן גדול בת קול מבית קודש הקודשים, והיא מדברת בלשון ארמי, לשון העם: ״נצחו טליא דאזלו לאגחא קרבא לאנטוכיא״ — ניצחו הנערים שהלכו לערוך מלחמה באנטוכיא! האור הזהוב הנראה כאן אינו אלא סימן לקול ששמע.',
+        },
+        citation: { en: 'Sotah 33a', he: 'סוטה ל״ג ע״א' },
+        sourceId: 'sheni_empty_devir',
+        glide: [
+          { t: 0, pos: [-130.4, 26.6, -5.4], target: [-122.4, 24.6, 0], fov: 54 },
+          { t: 10, pos: [-128.8, 25.6, -3.8], target: [-122.4, 24.8, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'yochanan_records_hour',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'The Very Same Hour', he: '״ואותה שעה הייתה שנצחו״' },
+        narration: {
+          en: 'Back in the Azarah, Yochanan tells the Kohanim what he heard, and they mark the day and the hour. After the fast the record is written down. When word arrives from far-off Antioch, they compare the two. The victory came at that very hour.',
+          he: 'בצאתו אל העזרה מספר יוחנן לכהנים את אשר שמע, והם מציינים את היום ואת השעה. במוצאי הצום נכתב הדבר. וכשבאה השמועה מאנטוכיא הרחוקה, ״וכיוונו, ואותה שעה הייתה שנצחו״.',
+        },
+        citation: { en: 'Tosefta Sotah 13:5 · Yerushalmi Sotah 9:13 · Sotah 33a', he: 'תוספתא סוטה י״ג, ה׳ · ירושלמי סוטה ט׳, י״ג · סוטה ל״ג ע״א' },
+        sourceId: 'kohen_gadol',
+        glide: [
+          { t: 0, pos: [-36.5, 23.4, -18], target: [-32, 18.2, 0], fov: 54 },
+          { t: 10, pos: [-33.5, 21.6, -13], target: [-32, 18.2, 0], fov: 50 },
+        ],
+      },
+    ],
+  },
+
   sanhedrin_gazis: {
     id: 'sanhedrin_gazis',
     title: {
@@ -1307,6 +1392,175 @@ export const LATER_EXTRA_STORIES = {
     ],
   },
 
+  bava_ben_buta_semichah: {
+    id: 'bava_ben_buta_semichah',
+    title: {
+      en: 'Bava ben Buta’s 3,000 Sheep & Semichah on Yom Tov',
+      he: 'בבא בן בוטא — שלושת אלפים צאן וסמיכה ביום טוב',
+    },
+    sourceBadge: { en: 'Beitzah 20a–b · Chagigah 16b', he: 'ביצה כ׳ ע״א–ע״ב · חגיגה ט״ז ע״ב' },
+    // The Bavli (Beitzah 20a–b) says “all the sheep of Kedar in Jerusalem” and places them in the Azarah.
+    // The number 3,000, the check for blemishes and the place on Har HaBayis come from the Yerushalmi (Beitzah 2:4, Chagigah 2:3).
+    scenes: [
+      {
+        id: 'bava_debate_yom_tov',
+        era: 'bayis_sheni',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: 'May One Lean on an Offering on Yom Tov?', he: 'האם סומכים ביום טוב?' },
+        narration: {
+          en: 'It is Yom Tov in Ezras Yisrael. The disciples of Beis Shammai and Beis Hillel stand and debate: may a person lean his hands on his festival offering today? Beis Shammai say no, and Beis Hillel say yes. It is a question that the leaders of each generation have debated since the first of the Zugos.',
+          he: 'יום טוב בעזרת ישראל. תלמידי בית שמאי ותלמידי בית הלל עומדים ודנים: האם מותר לאדם לסמוך היום את ידיו על קרבן החג שלו? בית שמאי אוסרים ובית הלל מתירים. במחלוקת זו נחלקו גדולי כל דור ודור מימי הזוג הראשון.',
+        },
+        citation: { en: 'Beitzah 20a · Mishnah Chagigah 2:2 · Chagigah 16a–b', he: 'ביצה כ׳ ע״א · משנה חגיגה ב׳, ב׳ · חגיגה ט״ז ע״א–ע״ב' },
+        sourceId: 'har_sanhedrin_71',
+        glide: [
+          { t: 0, pos: [6, 23, 9], target: [20.5, 15.4, 0], fov: 54 },
+          { t: 10, pos: [8, 21.2, 5], target: [20.5, 15.4, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'bava_three_thousand',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'shofar_fanfare',
+        title: { en: 'Three Thousand Sheep of Kedar', he: '״שלושת אלפים צאן מצאן קדר״' },
+        narration: {
+          en: 'Beis Shammai are about to have the law set their way. But one of their own elders, Bava ben Buta, knows that the halachah follows Beis Hillel. He sends for three thousand sheep of Kedar, checks them for blemishes and brings them up to the House of Hashem. “Whoever wishes to lay hands,” he calls, “come and lay hands!”',
+          he: 'בית שמאי מבקשים לקבוע הלכה כמותם. אך אחד מזקני תלמידי שמאי, בבא בן בוטא, יודע שהלכה כבית הלל. הוא שולח ומביא שלושת אלפים צאן מצאן קדר, בודק אותם ממומים ומעלה אותם אל בית ה׳, וקורא: ״כל מי שרוצה לסמוך, יבוא ויסמוך!״',
+        },
+        citation: { en: 'Beitzah 20a–b · Yerushalmi Beitzah 2:4, Chagigah 2:3', he: 'ביצה כ׳ ע״א–ע״ב · ירושלמי ביצה ב׳, ד׳, חגיגה ב׳, ג׳' },
+        sourceId: 'sheni_ezras_nashim',
+        glide: [
+          { t: 0, pos: [108, 18, 17], target: [78, 7.5, 0], fov: 56 },
+          { t: 10, pos: [95, 12.6, 10], target: [66, 8.4, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'bava_hillel_semichah',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Leaning Both Hands on the Offering', he: '״יבוא ויסמוך״' },
+        narration: {
+          en: 'One after another, the owners step into the northern part of the court. An Israelite may enter Ezras Kohanim for this mitzvah. Each one leans both hands on the head of his offering. That day the halachah was set like Beis Hillel, and no one there raised any objection.',
+          he: 'בזה אחר זה נכנסים הבעלים אל צפון העזרה, שכן מותר לישראל להיכנס לעזרת כהנים לצורך הסמיכה. כל אחד סומך את שתי ידיו על ראש קרבנו. ״ואותו היום גברה ידן של בית הלל וקבעו הלכה כמותן, ולא היה שם אדם שערער בדבר כלום״.',
+        },
+        citation: { en: 'Beitzah 20b · Chagigah 16b · Keilim 1:8', he: 'ביצה כ׳ ע״ב · חגיגה ט״ז ע״ב · כלים א׳, ח׳' },
+        sourceId: 'beis_hamitbachayim',
+        glide: [
+          { t: 0, pos: [5, 22, -21], target: [11, 17.4, -10.5], fov: 52 },
+          { t: 10, pos: [6, 20.2, -17.5], target: [11, 17.4, -10.5], fov: 48 },
+        ],
+      },
+      {
+        id: 'bava_shalmei_simchah',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'Rejoicing Together Before Hashem', he: '״ושמחת בחגך״' },
+        narration: {
+          en: 'By the fifteen steps below Sha’ar Nikanor, families, scholars and Kohanim share the joy of Yom Tov and their Shalmei Simchah. Bava ben Buta belonged to one school, yet he stood up for the ruling he knew to be true. The two schools still treated each other with love and friendship, as it says: “Love truth and peace.”',
+          he: 'לפני חמש עשרה המעלות שלמטה משער ניקנור שמחים יחד משפחות, חכמים וכהנים בשמחת יום טוב ובשלמי שמחה. בבא בן בוטא היה מתלמידי שמאי, ועמד על ההלכה שידע שהיא אמת. ובית שמאי ובית הלל נהגו חיבה וריעות זה בזה, לקיים מה שנאמר: ״והאמת והשלום אהבו״.',
+        },
+        citation: { en: 'Devarim 16:14 · Pesachim 109a · Yevamos 14b · Zechariah 8:19', he: 'דברים ט״ז, י״ד · פסחים ק״ט ע״א · יבמות י״ד ע״ב · זכריה ח׳, י״ט' },
+        sourceId: 'sheni_nikanor_fifteen_steps',
+        glide: [
+          { t: 0, pos: [73, 13, 11], target: [56, 8.8, 0], fov: 52 },
+          { t: 10, pos: [83, 18, 4], target: [44, 12.5, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
+  rabbi_yishmael_lifnai: {
+    id: 'rabbi_yishmael_lifnai',
+    title: {
+      en: 'Rabbi Yishmael ben Elisha Entering Lifnai VeLifnim',
+      he: 'רבי ישמעאל בן אלישע — ״ישמעאל בני ברכני״',
+    },
+    sourceBadge: { en: 'Berachos 7a · Yoma 5:1', he: 'ברכות ז׳ ע״א · משנה יומא ה׳, א׳' },
+    // Nothing of Hashem is depicted or described here. The scenes show only light, and the narration gives only the words that were spoken.
+    scenes: [
+      {
+        id: 'yishmael_white_linen',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'White Linen on Yom Kippur', he: '״כתונת בד קודש ילבש״' },
+        narration: {
+          en: 'It is Yom Kippur. Rabbi Yishmael ben Elisha walks through the golden Heichal in plain white linen, carrying the glowing coals and the Ketores. Before him hang the two curtains, one amah apart. The outer one is folded open at the south, and the inner one at the north.',
+          he: 'יום הכיפורים. רבי ישמעאל בן אלישע מהלך בהיכל הזהב בבגדי לבן של בד, ובידיו מחתת הגחלים וכף הקטורת. לפניו שתי הפרוכות וביניהן אמה: ״החיצונה הייתה פרופה מן הדרום, והפנימית מן הצפון״.',
+        },
+        citation: { en: 'Vayikra 16:4 · Mishnah Yoma 5:1', he: 'ויקרא ט״ז, ד׳ · משנה יומא ה׳, א׳' },
+        sourceId: 'kohen_gadol',
+        glide: [
+          { t: 0, pos: [-91, 27.4, -3.6], target: [-102.5, 24.3, 0], fov: 54 },
+          { t: 10, pos: [-97.5, 26.4, -3.4], target: [-109.5, 24.8, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'yishmael_ketores_devir',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'The Golden Pan on the Even HaShtiyah', he: 'המחתה על אבן השתייה' },
+        narration: {
+          en: '“Once I went in to offer Ketores Lifnai VeLifnim,” Rabbi Yishmael relates. He sets the golden pan on the Even HaShtiyah and heaps the fragrant Ketores on its coals. Outside, all Israel waits and prays.',
+          he: '״פעם אחת״, מספר רבי ישמעאל בן אלישע, ״נכנסתי להקטיר קטורת לפני ולפנים״. הוא מניח את מחתת הזהב על אבן השתייה וצובר את הקטורת הריחנית על גבי הגחלים. ובחוץ כל ישראל עומדים ומתפללים.',
+        },
+        citation: { en: 'Berachos 7a · Mishnah Yoma 4:4, 5:1–2', he: 'ברכות ז׳ ע״א · משנה יומא ד׳, ד׳, ה׳, א׳–ב׳' },
+        sourceId: 'sheni_empty_devir',
+        glide: [
+          { t: 0, pos: [-130.6, 27, 5.8], target: [-122.6, 23.6, 0], fov: 54 },
+          { t: 10, pos: [-128.6, 25, 4], target: [-122.6, 23.6, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'yishmael_barcheni',
+        era: 'bayis_sheni',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'celestial_fire',
+        title: { en: '“Yishmael, My Son, Bless Me!”', he: '״ישמעאל בני, ברכני!״' },
+        narration: {
+          en: 'A still, golden light fills Kodesh HaKodashim. We show light and nothing more, for no picture can show what is holy beyond all form. And Rabbi Yishmael is told: “Yishmael, My son, bless Me!”',
+          he: 'אור זהוב ושקט ממלא את קודש הקודשים. אין אנו מראים אלא אור בלבד, ״כי לא ראיתם כל תמונה״. ונאמר לו לרבי ישמעאל: ״ישמעאל בני, ברכני!״',
+        },
+        citation: { en: 'Berachos 7a · Devarim 4:15', he: 'ברכות ז׳ ע״א · דברים ד׳, ט״ו' },
+        sourceId: 'avodah_ketores',
+        glide: [
+          { t: 0, pos: [-117, 25.4, -6.4], target: [-123.6, 25, 0], fov: 54 },
+          { t: 10, pos: [-116.8, 26.6, -4.6], target: [-123.8, 25.6, 0], fov: 58 },
+        ],
+      },
+      {
+        id: 'yishmael_mercy_blessing',
+        era: 'bayis_sheni',
+        lighting: 'tamid_afternoon',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: '“May Your Mercy Conquer Your Anger”', he: '״שיכבשו רחמיך את כעסך״' },
+        narration: {
+          en: 'With his head bowed, Rabbi Yishmael answers: “May it be Your will that Your mercy conquer Your anger, that Your mercy prevail over Your attributes, that You deal with Your children with the measure of mercy, and that You go beyond the letter of the law for them.” The Gemara learns from this never to take any person’s blessing lightly.',
+          he: 'בראש מורכן משיב רבי ישמעאל: ״יהי רצון מלפניך שיכבשו רחמיך את כעסך, ויגולו רחמיך על מידותיך, ותתנהג עם בניך במידת הרחמים, ותיכנס להם לפנים משורת הדין״. ״וקא משמע לן, שלא תהא ברכת הדיוט קלה בעיניך״.',
+        },
+        citation: { en: 'Berachos 7a', he: 'ברכות ז׳ ע״א' },
+        sourceId: 'sheni_empty_devir',
+        glide: [
+          { t: 0, pos: [-128.4, 24.9, 3.4], target: [-122, 24.4, 0], fov: 48 },
+          { t: 11, pos: [-131, 27.2, 6], target: [-122.4, 24.8, 0], fov: 56 },
+        ],
+      },
+    ],
+  },
+
   kamtza_bar_kamtza: {
     id: 'kamtza_bar_kamtza',
     title: {
@@ -1522,6 +1776,91 @@ export const LATER_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [153, 26, -47], target: [143, 7, -37.2], fov: 52 },
           { t: 11, pos: [188, 46, -56], target: [146, 33, -34], fov: 56 },
+        ],
+      },
+    ],
+  },
+
+  yochanan_ben_zakkai_doors: {
+    id: 'yochanan_ben_zakkai_doors',
+    title: {
+      en: 'Rabban Yochanan ben Zakkai & the Doors Opening Themselves',
+      he: 'רבן יוחנן בן זכאי — דלתות ההיכל שנפתחו מאליהן',
+    },
+    sourceBadge: { en: 'Yoma 39b · Gittin 56a–b', he: 'יומא ל״ט ע״ב · גיטין נ״ו ע״א–ע״ב' },
+    // Gittin 56a: his disciples carried him out of Jerusalem as if he had died. The walk past the Soreg is a simplified staging of that departure.
+    scenes: [
+      {
+        id: 'rybz_doors_open',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ruin_wind',
+        title: { en: 'The Doors Open on Their Own', he: '״והיו דלתות ההיכל נפתחות מאליהן״' },
+        narration: {
+          en: 'In the last forty years before the destruction, the signs change. The lot for Hashem no longer comes up in the right hand, and the western lamp no longer stays lit. The great doors of the Heichal are locked in the evening, yet they swing open with no one touching them, and the Kohanim on watch tremble.',
+          he: 'ארבעים שנה קודם חורבן הבית משתנים הסימנים: ״לא היה גורל עולה בימין… ולא היה נר מערבי דולק, והיו דלתות ההיכל נפתחות מאליהן״. נועלים את הדלתות הגדולות מבערב, והן נפתחות ואין יד נוגעת בהן, והכהנים השומרים חרדים.',
+        },
+        citation: { en: 'Yoma 39b · Yerushalmi Yoma 6:3', he: 'יומא ל״ט ע״ב · ירושלמי יומא ו׳, ג׳' },
+        sourceId: 'heichal_doors',
+        glide: [
+          { t: 0, pos: [-31.5, 23, 8.5], target: [-52, 25.5, 0], fov: 56 },
+          { t: 10, pos: [-41, 26.2, 1.5], target: [-62, 27, 0], fov: 54 },
+        ],
+      },
+      {
+        id: 'rybz_heichal_rebuke',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: '“Heichal, Heichal, Why Do You Frighten Yourself?”', he: '״היכל, היכל, מפני מה אתה מבעית עצמך?״' },
+        narration: {
+          en: 'Rabban Yochanan ben Zakkai faces the open doorway and rebukes it: “Heichal, Heichal, why do you frighten yourself? I know that your end is to be destroyed. Zechariah ben Iddo has already prophesied about you: ‘Open your doors, Lebanon, and let fire consume your cedars.’”',
+          he: 'רבן יוחנן בן זכאי עומד מול הפתח הפתוח וגוער בו: ״היכל, היכל, מפני מה אתה מבעית עצמך? יודע אני בך שסופך עתיד ליחרב, וכבר נתנבא עליך זכריה בן עדוא: ׳פתח לבנון דלתיך ותאכל אש בארזיך׳״.',
+        },
+        citation: { en: 'Yoma 39b · Zechariah 11:1', he: 'יומא ל״ט ע״ב · זכריה י״א, א׳' },
+        sourceId: 'sheni_lion_sanctuary',
+        glide: [
+          { t: 0, pos: [-32.5, 24, 10.5], target: [-43, 22.2, 0], fov: 52 },
+          { t: 10, pos: [-37, 24.4, 8.4], target: [-46, 23.6, 0], fov: 52 },
+        ],
+      },
+      {
+        id: 'rybz_yavneh_request',
+        era: 'bayis_sheni',
+        lighting: 'twilight',
+        durationSec: 11,
+        audioCue: 'shiloh_whisper',
+        title: { en: '“Give Me Yavneh and Its Sages”', he: '״תן לי יבנה וחכמיה״' },
+        narration: {
+          en: 'Years later Jerusalem is under Roman siege. Rabban Yochanan ben Zakkai leaves it in secret with the help of his disciples Rabbi Eliezer and Rabbi Yehoshua. The Roman commander lets him make a request. He asks for what will keep Israel alive: “Give me Yavneh and its Sages.”',
+          he: 'שנים אחר כך ירושלים נתונה במצור. רבן יוחנן בן זכאי יוצא ממנה בסתר בעזרת תלמידיו, רבי אליעזר ורבי יהושע. המצביא הרומי מניח לו לבקש בקשה, והוא מבקש את הדבר שיקיים את ישראל: ״תן לי יבנה וחכמיה״.',
+        },
+        citation: { en: 'Gittin 56a–b', he: 'גיטין נ״ו ע״א–ע״ב' },
+        sourceId: 'sheni_soreg_chel',
+        glide: [
+          { t: 0, pos: [219, 8.4, 13], target: [196, 2.6, 0], fov: 52 },
+          { t: 10, pos: [223, 6.6, 9], target: [205, 2.8, 0], fov: 50 },
+        ],
+      },
+      {
+        id: 'rybz_torah_rebuilds',
+        era: 'bayis_shlishi',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: { en: 'From Yavneh to the Third House', he: '״כי מציון תצא תורה״' },
+        narration: {
+          en: 'The Torah saved at Yavneh went with Israel through every exile. Here the morning rises over the Third Beis HaMikdash, and Sages learn Torah again before the House. “For Torah will go out from Zion, and the word of Hashem from Jerusalem.” May we see it soon, in our days!',
+          he: 'התורה שניצלה ביבנה הלכה עם ישראל בכל גלויותיו. וכאן זורח הבוקר על בית המקדש השלישי, והחכמים שבים ולומדים לפני הבית. ״כי מציון תצא תורה ודבר ה׳ מירושלים״. במהרה בימינו, אמן!',
+        },
+        citation: { en: 'Rosh Hashanah 31a–b · Yeshayahu 2:2–3', he: 'ראש השנה ל״א ע״א–ע״ב · ישעיהו ב׳, ב׳–ג׳' },
+        sourceId: 'har_habayis',
+        glide: [
+          { t: 0, pos: [180, 16, 14], target: [152, 4, 0], fov: 54 },
+          { t: 5, pos: [206, 34, 32], target: [112, 22, 0], fov: 56 },
+          { t: 11, pos: [236, 74, 58], target: [100, 36, 0], fov: 58 },
         ],
       },
     ],

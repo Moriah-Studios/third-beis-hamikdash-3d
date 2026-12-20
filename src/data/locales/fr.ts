@@ -677,6 +677,10 @@ export const LOCALE_FR: LocalePack = {
     yirmiyahu_gate_sermon: 'Le discours de Yirmeyahou à la porte du Temple (« Heikhal Hachem ! »)',
     yechezkel_shechinah_ten_stages: 'La vision d’Ézéchiel : la Chékhina se retire en dix étapes',
     hillel_simchas_hashoevah: 'Hillel à Sim’hat Beith HaChoéva : « Si Je suis ici, tous sont ici ! »',
+    bava_ben_buta_semichah: 'Bava ben Bouta : 3 000 brebis et la Sémikha à Yom Tov',
+    yochanan_bas_kol: 'Yo’hanan Kohen Gadol et la Bat Kol venue du Kodech HaKodachim',
+    rabbi_yishmael_lifnai: 'Rabbi Yichmaël ben Élicha entre Lifnaï VeLifnim',
+    yochanan_ben_zakkai_doors: 'Rabban Yo’hanan ben Zakkaï et les portes qui s’ouvrent d’elles-mêmes',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',
