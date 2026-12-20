@@ -36,7 +36,7 @@ import type { ChangelogEntry } from '../data/changelog';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { AMAH_STANDARDS, BASE_AMAH_METERS } from '../data/units';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, formatHalachicMetric } from '../data/units';
 import { CHAPTER_SOURCES, SOURCE_MAP } from '../data/sources';
 import type { SourceEntry } from '../data/sources';
 import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
@@ -302,6 +302,7 @@ const ICONS = {
   eye: icon('<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.2"/>'),
   more: icon('<path d="M4 6h12M4 10h12M4 14h12"/>'),
   close: icon('<path d="m5 5 10 10M15 5 5 15"/>'),
+  exitWalk: icon('<path d="M8.5 3.5H4.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4"/><path d="M12.5 13.5 16 10l-3.5-3.5"/><path d="M16 10H7.5"/>'),
   prev: icon('<path d="M12.5 4.5 7 10l5.5 5.5"/>'),
   next: icon('<path d="M7.5 4.5 13 10l-5.5 5.5"/>'),
   sun: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.15 1.15M11.45 11.45l1.15 1.15M12.6 3.4l-1.15 1.15M4.55 11.45 3.4 12.6"/></svg>',
@@ -344,6 +345,7 @@ function template(lang: Lang): string {
     ${lang === 'en' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
   </div>
   <span class="hud-scale"><span data-ref="unit">${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
+  <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[lang])}" hidden>${lang === 'he' ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
   <div class="hud-menu" data-ref="menu" id="hud-menu">
   <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
     <button type="button" data-ref="modeFilm">${w('film')}</button>
@@ -456,6 +458,7 @@ function template(lang: Lang): string {
 <p class="hud-help" data-ref="help"></p>
 
 <div class="hud-pad" data-ref="pad" role="application" aria-label="${w('movePad')}"><i data-ref="padKnob"></i></div>
+<button type="button" class="hud-walk-exit" data-ref="walkExit" hidden>${ICONS.exitWalk}<span>${w('exitWalk')}</span></button>
 
 <footer class="hud-timeline hud-panel">
   <div class="hud-transport">
@@ -1097,8 +1100,11 @@ export class TempleHUD {
     if (this.tab === 'sources') this.listSources();
     if (this.tab === 'play') void this.loadSpotlight();
     if (this.shownSource) {
-      this.ref('sourceDetail').innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang);
-      this.ref('sourceDetail').querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
+      const amahStandard = this.actions.state.shittah.amahStandard;
+      const detail = this.ref('sourceDetail');
+      detail.innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang, amahStandard);
+      detail.dataset.amah = amahStandard;
+      detail.querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
       this.syncExpand();
     }
     this.ref('drawer').dataset.view = view;
@@ -1139,7 +1145,11 @@ export class TempleHUD {
     const entry = Object.hasOwn(SOURCE_MAP, id) ? SOURCE_MAP[id]! : null;
     if (!entry || this.currentMode !== 'full') return false;
     const article = this.ref('sourceDetail');
-    if (this.shownSource !== id) article.innerHTML = sourceDetail(entry, this.lang);
+    const amahStandard = this.actions.state.shittah.amahStandard;
+    if (this.shownSource !== id || article.dataset.amah !== amahStandard) {
+      article.innerHTML = sourceDetail(entry, this.lang, amahStandard);
+      article.dataset.amah = amahStandard;
+    }
     recordSourceRead(id);
     this.shownSource = id;
     if (this.tab !== 'tour') this.tab = 'sources';
@@ -1237,11 +1247,27 @@ export class TempleHUD {
     if (eraChanged) this.syncEra();
     // The words state the length of the model at its own scale.
     if (this.changed('amah', state.shittah.amahStandard)) {
-      this.write('unit', t(lang, 'scale').split(' · ')[0]!.replace(String(BASE_AMAH_METERS), String(AMAH_STANDARDS[state.shittah.amahStandard].meters)));
+      const amahStandard = state.shittah.amahStandard;
+      this.write('unit', t(lang, 'scale').split(' · ')[0]!.replace(String(BASE_AMAH_METERS), String(AMAH_STANDARDS[amahStandard].meters)));
       const note = this.ref('sourceScaleNote');
-      const noteHtml = sourcesScaleNote(lang, state.shittah.amahStandard);
+      const noteHtml = sourcesScaleNote(lang, amahStandard);
       note.hidden = !noteHtml;
       note.innerHTML = noteHtml;
+      this.ref('amahBadge').hidden = amahStandard !== 'chazon_ish';
+      this.ref('tour').innerHTML = tourRows(
+        lang, DIMENSIONS, state.era, state.scaleRef, state.existingPlatform, state.matmoniyos, state.sanctuaryCutaway, state.today !== 'off', amahStandard,
+      );
+      this.ref('eraDetail').innerHTML = eraDetail(state.era, lang, amahStandard);
+      this.ref('eraDetail').dataset.amah = amahStandard;
+      if (this.shownSource) {
+        const detail = this.ref('sourceDetail');
+        const opened = [...detail.querySelectorAll('details')].map((card) => card.open);
+        detail.innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang, amahStandard);
+        detail.dataset.amah = amahStandard;
+        detail.querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
+        this.syncExpand();
+      }
+      this.written.delete('card');
     }
     if (this.changed('today', state.today)) {
       for (const button of this.element.querySelectorAll<HTMLElement>('[data-today]')) {
@@ -1278,6 +1304,9 @@ export class TempleHUD {
       this.ref('modeExplore').setAttribute('aria-pressed', String(film.mode === 'explore'));
     }
     const walkingChanged = this.changed('walking', film.walking);
+    if (walkingChanged || modeChanged) {
+      this.ref('walkExit').hidden = !(film.mode === 'explore' && film.walking);
+    }
     if (walkingChanged) {
       for (const walk of this.element.querySelectorAll<HTMLButtonElement>('[data-walk]')) {
         walk.setAttribute('aria-pressed', String(film.walking));
@@ -1496,13 +1525,15 @@ export class TempleHUD {
     }).join('');
     this.ref('chapters').scrollLeft = 0;
 
+    const amahStandard = this.actions.state.shittah.amahStandard;
     this.ref('tour').innerHTML = tourRows(
-      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway, this.actions.state.today !== 'off',
+      lang, DIMENSIONS, era, this.actions.state.scaleRef, this.actions.state.existingPlatform, this.actions.state.matmoniyos, this.actions.state.sanctuaryCutaway, this.actions.state.today !== 'off', amahStandard,
     );
     this.syncDaily();
     this.syncShittosGroups();
     if (this.tab === 'sources') this.listSources();
-    this.ref('eraDetail').innerHTML = eraDetail(era, this.lang);
+    this.ref('eraDetail').innerHTML = eraDetail(era, this.lang, amahStandard);
+    this.ref('eraDetail').dataset.amah = amahStandard;
     for (const card of this.element.querySelectorAll<HTMLElement>('[data-era].choice')) card.setAttribute('aria-pressed', String(card.dataset.era === era));
     // The table is drawn once for each language, so that it keeps its place when the era changes.
     if (this.ref('eraMatrix').firstElementChild) this.markCurrentColumn();
@@ -1852,7 +1883,7 @@ export class TempleHUD {
     else return;
     this.write('cardHebrew', content.hebrew);
     this.write('cardTitle', lang === 'he' ? '' : content.title);
-    this.write('cardDim', content.dimension);
+    this.write('cardDim', formatHalachicMetric(content.dimension, this.actions.state.shittah.amahStandard));
     this.write('cardCaption', content.caption);
     this.write('cardSource', content.source);
   }
@@ -1913,6 +1944,9 @@ export class TempleHUD {
         this.ref('more').setAttribute('aria-expanded', 'false');
       });
     }
+    click(this.ref('walkExit'), () => {
+      this.film.setWalking(false);
+    });
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-open]')) {
       click(button, () => this.toggleTab(button.dataset.open as DrawerTab));
     }

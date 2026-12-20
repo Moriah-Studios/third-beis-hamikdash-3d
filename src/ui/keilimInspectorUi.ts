@@ -15,7 +15,7 @@
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
 import type { Lang } from '../data/i18n';
-import { AMAH_STANDARDS, BASE_AMAH_METERS, type AmahStandardId } from '../data/units';
+import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../data/units';
 import {
   INSPECTABLE_KEILIM,
   KLI_CATEGORIES,
@@ -168,14 +168,8 @@ function esc(s: string): string {
     .replaceAll('"', '&quot;');
 }
 
-const HALACHIC_MEASURE_RE = /(?:amos|amah|tefach|אמות|אמה|טפח)/i;
-const METRIC_TUPLE_RE = /(\d+(?:\.\d+)?(?:\s*×\s*\d+(?:\.\d+)?)*)(\s*)(cm|ס״מ|מ׳|m)(?![A-Za-z\u0590-\u05FF³²])/g;
-
-function fmtScaled(value: number, factor: number, unit: string): string {
-  const scaled = value * factor;
-  const precision = unit === 'm' || unit === 'מ׳' ? 100 : 10;
-  return String(Math.round(scaled * precision) / precision);
-}
+export const HALACHIC_MEASURE_RE = /(?:amos|amah|tefach|אמות|אמה|טפח)/i;
+export const METRIC_TUPLE_RE = /(\d+(?:\.\d+)?(?:\s*×\s*\d+(?:\.\d+)?)*)(\s*)(cm|ס״מ|מ׳|m)(?![A-Za-z\u0590-\u05FF³²])/g;
 
 /**
  * Rescale halachic cm/m dimension tuples for Torah exhibits derived from amos/tefachim
@@ -189,15 +183,10 @@ function formatMeasure(
   isArchaeology: boolean,
   appendScaleTag = false,
 ): string {
-  const factor = AMAH_STANDARDS[amahStandard].meters / BASE_AMAH_METERS;
-  let didScale = false;
-  const text = !isArchaeology && factor !== 1 && HALACHIC_MEASURE_RE.test(s)
-    ? s.replace(METRIC_TUPLE_RE, (_match, nums: string, space: string, unit: string) => {
-        didScale = true;
-        const scaledNums = nums.replace(/\d+(?:\.\d+)?/g, (n) => fmtScaled(Number(n), factor, unit));
-        return `${scaledNums}${space}${unit}`;
-      })
-    : s;
+  const { text, didScale } = scaleHalachicMetric(s, amahStandard, {
+    isArchaeology,
+    requireHalachicUnit: true,
+  });
   const formatted = esc(text).replace(/[\d½⅓⅔¼¾⅛.,]+(?:\s*×\s*[\d½⅓⅔¼¾⅛.,]+)+/g, (tuple) => `<span dir="ltr">${tuple}</span>`);
   if (appendScaleTag && didScale && amahStandard === 'chazon_ish') {
     const amahCm = String(Math.round(AMAH_STANDARDS[amahStandard].meters * 1000) / 10);

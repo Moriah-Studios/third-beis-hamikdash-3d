@@ -70,3 +70,59 @@ export function formatMeasure(
   const value = displayUnit === 'amos' ? amos : displayUnit === 'meters' ? meters : meters * FEET_PER_METER;
   return `${numberFormat[lang].format(value)} ${DISPLAY_LABELS[displayUnit][lang]}`;
 }
+
+export const HALACHIC_UNIT_RE = /(?:amos|amah|tefach|etzba|אמות|אמה|טפח|אצבע)/i;
+export const HALACHIC_METRIC_RE = /(?<![A-Za-z\u0590-\u05FF\d.])([~≈]|כ־)?(\d+(?:\.\d+)?(?:\s*(?:×|על|–|-|\/|,)\s*\d+(?:\.\d+)?)*)(\s*)(cm|ס״מ|ס"מ|מ׳|מ'|m)(?![A-Za-z\u0590-\u05FF³²])/g;
+
+function roundHalachicMetric(value: number, factor: number, unit: string): string {
+  const scaled = value * factor;
+  const isMeters = unit === 'm' || unit === 'מ׳' || unit === "מ'";
+  if (!isMeters) {
+    return String(Math.round(scaled * 10) / 10);
+  }
+  const precision = scaled < 1 ? 1000 : scaled < 10 ? 100 : 10;
+  return String(Math.round(scaled * precision) / precision);
+}
+
+export interface FormatHalachicMetricOptions {
+  /** Never rescale physical archaeological measurements. */
+  readonly isArchaeology?: boolean;
+  /** When true (e.g. mixed vessel cards), require a halachic unit cue (amos/amah/tefach/אמות/אמה/טפח). */
+  readonly requireHalachicUnit?: boolean;
+}
+
+/**
+ * Rescale halachic metric values inside prose/dimension strings and report whether any value changed.
+ * Leaves `rav_chaim_naeh` (48 cm), archaeological entries, approximate physical dimensions (`~`/`≈`/`כ־`),
+ * amah counts, and non-metric citations untouched.
+ */
+export function scaleHalachicMetric(
+  text: string,
+  amahStandard: AmahStandardId,
+  options: FormatHalachicMetricOptions = {},
+): { text: string; didScale: boolean } {
+  const factor = AMAH_STANDARDS[amahStandard].meters / BASE_AMAH_METERS;
+  if (factor === 1 || options.isArchaeology || (options.requireHalachicUnit && !HALACHIC_UNIT_RE.test(text))) {
+    return { text, didScale: false };
+  }
+  let didScale = false;
+  const scaled = text.replace(HALACHIC_METRIC_RE, (match, approx: string | undefined, nums: string, space: string, unit: string) => {
+    if (approx) return match;
+    didScale = true;
+    const scaledNums = nums.replace(/\d+(?:\.\d+)?/g, (n) => roundHalachicMetric(Number(n), factor, unit));
+    return `${scaledNums}${space}${unit}`;
+  });
+  return { text: scaled, didScale };
+}
+
+/**
+ * Rescale halachic metric numbers (`m`, `cm`, `מ׳`, `מ'`, `ס״מ`, `ס"מ`) for the active amah standard.
+ * Returns `text` unchanged for `rav_chaim_naeh` (48 cm) or archaeological measurements.
+ */
+export function formatHalachicMetric(
+  text: string,
+  amahStandard: AmahStandardId,
+  options: FormatHalachicMetricOptions = {},
+): string {
+  return scaleHalachicMetric(text, amahStandard, options).text;
+}

@@ -174,7 +174,7 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
 /* The Hebrew face is smaller on the line than the Latin one. */
 :is(.guided-tour-bar, .guided-tour-picker):lang(he) :is(.gt-btn, .gt-seg button, .gt-badge, .gt-cite) { font-size: 0.88rem; }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 820px) {
   .gt-btn, .gt-seg button { min-height: 44px; }
   .gt-icon { width: 44px; height: 44px; }
   .guided-tour-bar .gt-dot { height: 44px; }
@@ -190,7 +190,9 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
     padding: 8px 10px 10px;
   }
   .gt-top { flex-wrap: wrap; }
-  .gt-meta { flex-basis: 100%; }
+  .gt-meta { flex-basis: 100%; gap: 2px 10px; }
+  .gt-title { flex: 1 0 100%; }
+  .gt-cite { flex: 1 1 100%; }
   .gt-ends, .gt-options { flex: 0 1 auto; flex-wrap: wrap; gap: 5px; }
   .gt-controls { flex-wrap: wrap; justify-content: center; }
   .gt-options { justify-content: center; }
@@ -204,7 +206,7 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
 /* A phone on its side: one row of controls, and the scene stays open above it. */
 @media (max-height: 500px) {
   .guided-tour-bar { max-height: 62dvh; overflow-y: auto; padding-block: 6px 8px; }
-  .gt-title { font-size: 1rem; }
+  .gt-title { flex: 0 1 auto; font-size: 1rem; }
   .gt-caption { min-height: 0; font-size: 0.95rem; line-height: 1.35; }
   .gt-controls, .gt-top { flex-wrap: nowrap; }
   .gt-cite { display: none; }

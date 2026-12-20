@@ -3229,7 +3229,7 @@ async function checkPass34(vite) {
   // 4. Track 34B: night skyline clamp + window dots, MergedCityMesh, Ezra seam, split East balcony, Perf Round 8
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(citySrc.includes('class MergedCityMesh extends THREE.Mesh')
-    && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.10), tbPostMask * 0.96);')
+    && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, tbAir * 0.10), tbPostMask * 0.96);')
     && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain'),
     'jerusalemCity.ts must include MergedCityMesh, post-fog night skyline clamp & warm window dots');
   const erasSrc = read('src/builders/templeEras.ts');
@@ -3299,11 +3299,11 @@ async function checkPass35(vite) {
     assert.ok(citySrc.includes(`emitStoneZone('${zone}'`), `jerusalemCity.ts must emit ${zone}`);
   }
   assert.ok(!citySrc.includes("combined.name = 'herodian-stone';"), 'jerusalemCity.ts must split monolithic herodian-stone into 3 zones');
-  assert.ok(citySrc.includes('min(gl_FragColor.rgb, fogColor * 0.10), tbNight * tbDistMask * 0.96')
-    && citySrc.includes('min(gl_FragColor.rgb, fogColor * 0.10), tbPostMask * 0.96')
+  assert.ok(citySrc.includes('min(gl_FragColor.rgb, tbAir * 0.10), tbNight * tbDistMask * 0.96')
+    && citySrc.includes('min(gl_FragColor.rgb, tbAir * 0.10), tbPostMask * 0.96')
     && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.82, 1.15, vTowerMix)'),
-    'jerusalemCity.ts must clamp both aerial roofs & walls to fogColor * 0.10 at night and emit warm amber window dots');
-  console.log('  PASS  jerusalemCity.ts 3-zone stone, fogColor * 0.10 wall/roof clamp & amber window dots');
+    'jerusalemCity.ts must clamp both aerial roofs & walls to tbAir * 0.10 at night and emit warm amber window dots');
+  console.log('  PASS  jerusalemCity.ts 3-zone stone, tbAir * 0.10 wall/roof clamp & amber window dots');
 
   // 4. Track 35B: hud.ts liveRowResizeObserver / --hud-live-row-h & main.css selectors
   const hudSrc = read('src/ui/hud.ts');
@@ -3485,11 +3485,11 @@ async function checkPass37(vite) {
     'src/materials/tslShaders.ts must bridge createSacredGlowHaloMaterial and createStoryFresnelGlowMaterial');
   const modernWallBlock = tslSrc.match(/case 'modern-aerial-wall': \{[\s\S]*?\n      \}/);
   const modernRoofBlock = tslSrc.match(/case 'modern-aerial-roof': \{[\s\S]*?\n      \}/);
-  assert.ok(modernRoofBlock && modernRoofBlock[0].includes('fogColorNode.mul(0.10)')
-    && modernWallBlock && modernWallBlock[0].includes('fogColorNode.mul(0.10)')
+  assert.ok(modernRoofBlock && modernRoofBlock[0].includes('tbAir.mul(0.10)')
+    && modernWallBlock && modernWallBlock[0].includes('tbAir.mul(0.10)')
     && modernWallBlock[0].includes('winGain')
     && modernWallBlock[0].includes('vec3(1.0, 0.58, 0.18)'),
-    'src/materials/tslShaders.ts must apply fogColor night clamp to modern-aerial-roof/wall and amber window dots to modern-aerial-wall');
+    'src/materials/tslShaders.ts must apply directional tbAir night clamp to modern-aerial-roof/wall and amber window dots to modern-aerial-wall');
   const smokeBlock = tslSrc.match(/const createSmokePillarMaterial =[\s\S]*?\n  \};/);
   const sootBlock = tslSrc.match(/const createSootMaterial =[\s\S]*?\n  \};/);
   assert.ok(smokeBlock && smokeBlock[0].includes('const heap = (q: Node<\'vec3\'>) =>')
@@ -3739,9 +3739,9 @@ async function checkPass39(vite) {
     citySrc.includes('float tbDay = smoothstep(0.28, 0.55, tbFogLuma);')
     && citySrc.includes('float tbNight = 1.0 - smoothstep(0.06, 0.28, tbFogLuma);')
     && citySrc.includes('tbDayStrat')
-    && citySrc.includes('fogColor * 0.10')
+    && citySrc.includes('tbAir * 0.10')
     && citySrc.includes('amber'),
-    'jerusalemCity.ts must include tbDay while preserving tbNight, fogColor * 0.10 clamp & amber window dots'
+    'jerusalemCity.ts must include tbDay while preserving tbNight, tbAir * 0.10 clamp & amber window dots'
   );
   console.log('  PASS  jerusalemCity.ts tbDay skyline stratification + preserved tbNight clamp & amber dots verified');
 
@@ -4345,7 +4345,7 @@ async function checkPass43(vite) {
   assert.ok(!/[A-Za-z]/.test(noteHeText), `Hebrew .src-scale-note must have 0 Latin chars, got: ${noteHeText}`);
   const hudSrc = read('src/ui/hud.ts');
   assert.ok(
-    hudSrc.includes('data-ref="sourceScaleNote"') && hudSrc.includes('sourcesScaleNote(lang, state.shittah.amahStandard)'),
+    hudSrc.includes('data-ref="sourceScaleNote"') && hudSrc.includes('sourcesScaleNote(lang, amahStandard)'),
     'hud.ts must wire sourceScaleNote under chazon_ish'
   );
   const cssSrc = read('src/styles/main.css');
@@ -7806,6 +7806,108 @@ async function checkPass62(vite) {
   console.log('  PASS  playthroughOverlay.ts compass.hidden & main.css .pt-compass[hidden]');
 }
 
+async function checkPass63(vite) {
+  console.log('\nPass #63 Western Mikveh/Audio Sync, Directional Horizon Fog, Live 57.6cm Chazon Ish Metric Parity, Mobile Touch Targets & Open Walk Spawn');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Both jerusalemPilgrims.ts and templeAudio.ts place the western Double Gate mikveh at u = -38 (zero stale -34, 48).
+  for (const rel of ['src/builders/jerusalemPilgrims.ts', 'src/engine/templeAudio.ts']) {
+    const src = read(rel);
+    assert.ok(!src.includes('-34, 48'), `${rel} must not contain stale western mikveh coordinate -34, 48`);
+    assert.ok(src.includes('-38, 48'), `${rel} must place the western Double Gate mikveh at u = -38`);
+  }
+  console.log('  PASS  jerusalemPilgrims.ts & templeAudio.ts western mikveh synced to u = -38');
+
+  // 2. Directional horizon fog parity across WebGL2 (scene.ts + jerusalemCity.ts) and TSL (tslShaders.ts).
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('export const GLSL_HORIZON') && sceneSrc.includes('export function getSharedHorizonUniforms'),
+    'scene.ts must export GLSL_HORIZON and getSharedHorizonUniforms',
+  );
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(
+    citySrc.includes('getSharedHorizonUniforms') && citySrc.includes('tbHorizon('),
+    'jerusalemCity.ts must use getSharedHorizonUniforms and tbHorizon',
+  );
+  const tslSrc = read('src/materials/tslShaders.ts');
+  const roofBlock = tslSrc.match(/case 'modern-aerial-roof': \{[\s\S]*?\n      \}/);
+  const wallBlock = tslSrc.match(/case 'modern-aerial-wall': \{[\s\S]*?\n      \}/);
+  assert.ok(
+    roofBlock?.[0].includes('horizonColorNode(') && wallBlock?.[0].includes('horizonColorNode('),
+    'tslShaders.ts must use horizonColorNode for both modern-aerial-roof and modern-aerial-wall',
+  );
+  console.log('  PASS  Directional horizon fog parity (scene.ts, jerusalemCity.ts, tslShaders.ts)');
+
+  // 3. units.ts formatHalachicMetric() / scaleHalachicMetric() runtime tests.
+  const { formatHalachicMetric, scaleHalachicMetric } = await vite.ssrLoadModule('/src/data/units.ts');
+  assert.equal(formatHalachicMetric('2.88 m', 'chazon_ish'), '3.46 m');
+  assert.equal(formatHalachicMetric('2.88 מ׳', 'chazon_ish'), '3.46 מ׳');
+  assert.equal(formatHalachicMetric('14.4 × 4.8 × 4.8 m', 'chazon_ish'), '17.3 × 5.76 × 5.76 m');
+  assert.equal(formatHalachicMetric('48 cm', 'chazon_ish'), '57.6 cm');
+  assert.equal(formatHalachicMetric('~488 × 280 m', 'chazon_ish'), '~488 × 280 m');
+  assert.equal(formatHalachicMetric('כ־488 על 280 מ׳', 'chazon_ish'), 'כ־488 על 280 מ׳');
+  assert.deepEqual(
+    scaleHalachicMetric('2.88 m', 'chazon_ish', { isArchaeology: true }),
+    { text: '2.88 m', didScale: false },
+  );
+  assert.deepEqual(
+    scaleHalachicMetric('2.88 m', 'rav_chaim_naeh'),
+    { text: '2.88 m', didScale: false },
+  );
+  console.log('  PASS  units.ts formatHalachicMetric() / scaleHalachicMetric() runtime parity');
+
+  // 4. playthroughOverlay.ts uses AMAH_STANDARDS with zero hardcoded * 0.48.
+  const ptSrc = read('src/ui/playthroughOverlay.ts');
+  assert.ok(ptSrc.includes('AMAH_STANDARDS'), 'playthroughOverlay.ts must use AMAH_STANDARDS');
+  assert.ok(!/\*\s*0\.48\b/.test(ptSrc), 'playthroughOverlay.ts must not hardcode * 0.48');
+  console.log('  PASS  playthroughOverlay.ts uses AMAH_STANDARDS (0 hardcoded * 0.48)');
+
+  // 5. sourcesView.ts renders .src-detail-scale-note for non-archaeology chazon_ish detail cards;
+  //    exitWalk & chazonIshBadge Hebrew strings contain 0 Latin letters.
+  const svMod = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
+  const { SOURCE_LIBRARY } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const ulamEntry = SOURCE_LIBRARY.find((e) => e.id === 'ulam_steps');
+  const archEntry = SOURCE_LIBRARY.find((e) => e.category === 'archaeology');
+  assert.ok(ulamEntry && archEntry, 'Expected ulam_steps and an archaeology source entry');
+  const ulamEnCi = svMod.sourceDetail(ulamEntry, 'en', 'chazon_ish');
+  const ulamHeCi = svMod.sourceDetail(ulamEntry, 'he', 'chazon_ish');
+  const archEnCi = svMod.sourceDetail(archEntry, 'en', 'chazon_ish');
+  assert.ok(ulamEnCi.includes('src-detail-scale-note') && ulamEnCi.includes('3.46 m'), 'EN ulam_steps chazon_ish must render .src-detail-scale-note and 3.46 m');
+  assert.ok(ulamHeCi.includes('src-detail-scale-note') && ulamHeCi.includes('3.46 מ׳'), 'HE ulam_steps chazon_ish must render .src-detail-scale-note and 3.46 מ׳');
+  assert.ok(!archEnCi.includes('src-detail-scale-note'), 'Archaeology source detail must not render .src-detail-scale-note');
+  const svSrc = read('src/ui/sourcesView.ts');
+  for (const key of ['exitWalk', 'chazonIshBadge']) {
+    const m = svSrc.match(new RegExp(`${key}:\\s*\\['[^']*',\\s*'([^']*)'\\]`));
+    assert.ok(m, `Missing ${key} in sourcesView.ts MORE_WORDS`);
+    assert.ok(!/[A-Za-z]/.test(m[1]), `Latin letter leaked into Hebrew ${key}: ${m[1]}`);
+  }
+  console.log('  PASS  sourcesView.ts .src-detail-scale-note & pure-Hebrew exitWalk / chazonIshBadge');
+
+  // 6. guidedTour.css & main.css mobile 44px touch targets + .hud-walk-exit / .hud-amah-badge.
+  const gtCss = read('src/styles/guidedTour.css');
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    gtCss.includes('(max-width: 820px)') && gtCss.includes('min-height: 44px'),
+    'guidedTour.css must define min-height: 44px inside (max-width: 820px)',
+  );
+  assert.ok(
+    mainCss.includes('(max-width: 820px)')
+      && mainCss.includes('min-height: 44px')
+      && mainCss.includes('.hud-walk-exit')
+      && mainCss.includes('.hud-amah-badge'),
+    'main.css must define mobile min-height: 44px targets, .hud-walk-exit, and .hud-amah-badge',
+  );
+  console.log('  PASS  guidedTour.css & main.css 44px mobile touch targets, .hud-walk-exit & .hud-amah-badge');
+
+  // 7. flythrough.ts spawns EAST_GATE.bayis_shlishi at [248, 0, 0].
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(
+    /bayis_shlishi:\s*\[248,\s*0,\s*0\]/.test(flySrc),
+    'flythrough.ts must spawn EAST_GATE.bayis_shlishi at [248, 0, 0]',
+  );
+  console.log('  PASS  flythrough.ts EAST_GATE.bayis_shlishi spawns at [248, 0, 0]');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -8115,6 +8217,7 @@ async function main() {
     await checkPass60(vite);
     await checkPass61(vite);
     await checkPass62(vite);
+    await checkPass63(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

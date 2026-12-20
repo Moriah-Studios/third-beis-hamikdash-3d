@@ -20,7 +20,7 @@ import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
 import { SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import type { AmahStandardId } from '../data/units';
+import { formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { SOURCE_ADDENDA, SOURCE_LIBRARY, SOURCE_MAP, TORAH_SOURCE_CATEGORIES, isArchaeologySource } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
 
@@ -309,6 +309,8 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   shittosTabHint: ['Compare opinions live in the model', 'השוואת השיטות בדגם'],
   avodahTabHint: ['Yom Kippur and the daily Tamid, stage by stage', 'יום הכיפורים וקרבן התמיד, שלב אחר שלב'],
   walk: ['Walk', 'הליכה'], walkHint: ['Walk at eye level, 1.65 m (F)', 'הליכה בגובה העיניים, 1.65 מ׳ (כ)'],
+  exitWalk: ['Exit Walk', 'יציאה מהליכה'],
+  chazonIshBadge: ['57.6 cm', 'חזון איש · 57.6 ס״מ'],
   walkHelp: ['Walking at eye level · W A S D or arrows to walk · drag to look · Shift faster · F to fly',
     'הליכה בגובה העיניים · חצים או המקשים ׳ ש ד ג להליכה · גררו כדי להביט סביב · מקש ההיסט להאצה · כ לריחוף'],
   movePad: ['Move', 'תנועה'],
@@ -594,10 +596,13 @@ const INSPECTABLE_KLI_IDS = new Set([
 /** More cards than this start closed, so that the list can be read at a glance. */
 const OPEN_CARDS = 4;
 
-export function sourceDetail(e: SourceEntry, lang: Lang): string {
+export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const text = getTexts(lang).get(e.id)!;
   const { level, [lang]: certainty } = certaintyOf(e);
   const details = text.subDetails ?? [];
+  const isArch = isArchaeologySource(e);
+  const fmtDim = (d: string): string => formatHalachicMetric(d, amahStandard, { isArchaeology: isArch });
+  const scaleNoteHtml = !isArch ? sourcesScaleNote(lang, amahStandard) : '';
   // The Hebrew name beside an English label. The entries of i18n.ts give one only for some of their details.
   const named = (i: number): string | undefined => (i < (e.subDetails?.length ?? 0) && !e.hebrew
     ? e.subDetails![i]!.hebrew : getTexts('he').get(e.id)!.subDetails![i]!.label);
@@ -608,12 +613,12 @@ export function sourceDetail(e: SourceEntry, lang: Lang): string {
     <summary>
       <span class="src-sub-label">${say(lang, d.label)}</span>
       ${hebrew ? `<span class="src-sub-he" lang="he" dir="rtl">${escapeHtml(hebrew)}</span>` : ''}
-      ${d.dimension ? `<span class="src-sub-dim">${say(lang, d.dimension)}</span>` : ''}
+      ${d.dimension ? `<span class="src-sub-dim">${say(lang, fmtDim(d.dimension))}</span>` : ''}
     </summary>
     ${citations(d.citations, lang)}
   </details>`;
   };
-  const kind = isArchaeologySource(e) ? ' data-kind="archaeology"' : '';
+  const kind = isArch ? ' data-kind="archaeology"' : '';
   return `
     <div class="src-badge-row">
       <p class="src-badge"${kind}>${escapeHtml(t(lang, e.category))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}</p>${e.era ? `
@@ -626,7 +631,8 @@ export function sourceDetail(e: SourceEntry, lang: Lang): string {
     <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(CERTAINTY_META[level][lang].description)}">
       <strong>${escapeHtml(certainty.label)}</strong> ${say(lang, certainty.reason)}
     </p>
-    ${text.dimension ? `<p class="src-dim"><span>${t(lang, 'dimensions')}</span> ${say(lang, text.dimension)}</p>` : ''}
+    ${text.dimension ? `<p class="src-dim"><span>${t(lang, 'dimensions')}</span> ${say(lang, fmtDim(text.dimension))}</p>` : ''}
+    ${scaleNoteHtml ? `<p class="src-scale-note src-detail-scale-note" role="note">${scaleNoteHtml}</p>` : ''}
     <p class="src-summary">${say(lang, text.summary)}</p>
     ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
       ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
@@ -672,12 +678,12 @@ export function bindReportLinks(
 const POI_SOURCE = new Map(SOURCE_LIBRARY.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
 
 /** The tour of an earlier era goes by its highlights. The empty `data-poi` gives the rows the look of the tour. */
-const highlightRows = (lang: Lang, era: EarlierEra): string => TEMPLE_ERA_MAP[era].highlights.map((h) => `
+const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string => TEMPLE_ERA_MAP[era].highlights.map((h) => `
       <li>
         <button type="button" data-poi="" data-highlight="${h.id}">
           <span class="hud-poi-he" lang="he" dir="rtl">${escapeHtml(h.he.label)}</span>
           ${lang === 'en' ? `<span class="hud-poi-title">${escapeHtml(h.en.label)}</span>` : ''}
-          <span class="hud-poi-caption">${say(lang, h[lang].detail)}</span>
+          <span class="hud-poi-caption">${say(lang, formatHalachicMetric(h[lang].detail, amahStandard))}</span>
           <span class="hud-poi-source">${say(lang, h[lang].citation)}</span>
         </button>
         ${HIGHLIGHT_SOURCE[h.id] ? `<button type="button" class="src-more" data-source="${HIGHLIGHT_SOURCE[h.id]}">${t(lang, 'viewFullSources')}</button>` : ''}
@@ -771,13 +777,13 @@ const aweSection = (
 
 /** The tour. `dimensions` holds the English measures by point of interest of Bayis Shlishi. */
 export const tourRows = (
-  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false, cutawayOn = false, todayOn = false,
-): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn, todayOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era) : POI_LIST.map((p) => {
+  lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false, cutawayOn = false, todayOn = false, amahStandard: AmahStandardId = 'rav_chaim_naeh',
+): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn, todayOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era, amahStandard) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const lines = lang === 'he'
-    ? { dim: he.dimension, caption: he.subtitle, source: he.citation }
-    : { dim: dimensions[p.id] ?? '', caption: p.caption, source: p.source };
+    ? { dim: formatHalachicMetric(he.dimension, amahStandard), caption: he.subtitle, source: he.citation }
+    : { dim: formatHalachicMetric(dimensions[p.id] ?? '', amahStandard), caption: p.caption, source: p.source };
   return `
       <li>
         <button type="button" data-poi="${p.id}">
@@ -869,7 +875,7 @@ export function shittosGroups(lang: Lang, era: TempleEraId, othersOpen: boolean)
 
 const ERA_FACTS: readonly (keyof EraText & string)[] = ['footprint', 'sanctuarySize', 'altarSize', 'laver', 'aronStatus', 'courtyardLayout'];
 
-export const erasPanel = (lang: Lang): string => `
+export const erasPanel = (lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string => `
   <header class="panel-head">
     <h3>${t(lang, 'erasTitle')}</h3>
     <p>${t(lang, 'erasNote')}</p>
@@ -880,7 +886,7 @@ export const erasPanel = (lang: Lang): string => `
       <span>${say(lang, era[lang].subtitle)}</span>
     </button>`).join('')}
   </div>
-  <div data-ref="eraDetail"></div>
+  <div data-ref="eraDetail" data-amah="${amahStandard}"></div>
   <section>
     <div class="src-section-head">
       <h4>${t(lang, 'comparison')} <span data-ref="comparisonCount"></span></h4>
@@ -904,7 +910,7 @@ export const comparisonTable = (lang: Lang, rows: readonly ComparisonRow[]): str
         </tbody>
       </table>`;
 
-export function eraDetail(id: TempleEraId, lang: Lang): string {
+export function eraDetail(id: TempleEraId, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const era = TEMPLE_ERA_MAP[id];
   const text = era[lang];
   return `
@@ -914,7 +920,7 @@ export function eraDetail(id: TempleEraId, lang: Lang): string {
     <div class="src-pills">${era.highlights.map((h) => `<button type="button" data-highlight="${h.id}" title="${escapeHtml(h[lang].detail)}">${say(lang, h[lang].label)}</button>`).join('')}</div>
     <details class="src-sub">
       <summary><span class="src-sub-label">${t(lang, 'measures')}</span></summary>
-      <dl class="era-facts">${ERA_FACTS.map((key) => `<dt>${t(lang, key)}</dt><dd>${say(lang, text[key] as string)}</dd>`).join('')}</dl>
+      <dl class="era-facts">${ERA_FACTS.map((key) => `<dt>${t(lang, key)}</dt><dd>${say(lang, formatHalachicMetric(text[key] as string, amahStandard))}</dd>`).join('')}</dl>
     </details>
     <details class="src-sub">
       <summary><span class="src-sub-label">${t(lang, 'primarySources')}</span></summary>

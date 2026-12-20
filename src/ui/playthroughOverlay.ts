@@ -20,6 +20,7 @@ import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { getLocalizedSource, type Lang } from '../data/i18n';
 import type { SourceEntry } from '../data/sources';
+import { AMAH_STANDARDS, formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { sceneKeysBlocked, type WalkPerspective } from '../cinematic/flythrough';
 import type { SfxKind } from '../engine/playthroughSfx';
 import {
@@ -163,10 +164,15 @@ const dirWord = (angleDeg: number, isHe: boolean): string => {
   return a > -110 ? (isHe ? 'משמאל' : 'to the left') : (isHe ? 'אחורנית לשמאל' : 'back left');
 };
 
-function relativeArrow(playerAmos: Vec3, yaw: number, targetAmos: Vec3): { arrived: boolean; angleDeg: number; distM: number } {
+function relativeArrow(
+  playerAmos: Vec3,
+  yaw: number,
+  targetAmos: Vec3,
+  amahStandard: AmahStandardId = 'rav_chaim_naeh',
+): { arrived: boolean; angleDeg: number; distM: number } {
   const dx = targetAmos[0] - playerAmos[0];
   const dz = targetAmos[2] - playerAmos[2];
-  const distM = Math.max(0, Math.round(Math.hypot(dx, dz) * 0.48));
+  const distM = Math.max(0, Math.round(Math.hypot(dx, dz) * AMAH_STANDARDS[amahStandard].meters));
   if (distM <= 2) return { arrived: true, angleDeg: 0, distM };
   const fwd = dx * -Math.sin(yaw) + dz * -Math.cos(yaw);
   const right = dx * Math.cos(yaw) + dz * -Math.sin(yaw);
@@ -273,19 +279,28 @@ export function createPlaythroughOverlay(
     return resolved;
   };
   const syncReading = () => {
-    if (era !== 'bayis_shlishi') return false;
     const url = window.__TEMPLE_APP__?.getShareUrl?.();
     const encoded = url && new URL(url).searchParams.get('shittah');
     const preset = SHITTAH_PRESETS.find(p => p.id === encoded);
     const values = encoded?.split(',') ?? [];
-    const options = preset?.options ?? {
-      ...DEFAULT_SHITTAH,
-      paroches: values.includes('paroches:offset') ? 'offset' : 'drawn',
-      ezrasNashim: values.includes('ezrasNashim:included') ? 'included' : 'omitted',
-    } as const;
-    if (options.paroches === reading.paroches && options.ezrasNashim === reading.ezrasNashim) return false;
-    reading = options;
-    return true;
+    const nextAmah: AmahStandardId = preset?.options.amahStandard
+      ?? (values.includes('amahStandard:chazon_ish') ? 'chazon_ish' : 'rav_chaim_naeh');
+    const nextParoches = era === 'bayis_shlishi'
+      ? (preset?.options.paroches ?? (values.includes('paroches:offset') ? 'offset' : 'drawn'))
+      : reading.paroches;
+    const nextEzrasNashim = era === 'bayis_shlishi'
+      ? (preset?.options.ezrasNashim ?? (values.includes('ezrasNashim:included') ? 'included' : 'omitted'))
+      : reading.ezrasNashim;
+    const layoutChanged = nextParoches !== reading.paroches || nextEzrasNashim !== reading.ezrasNashim;
+    const amahChanged = nextAmah !== reading.amahStandard;
+    if (!layoutChanged && !amahChanged) return { layoutChanged: false, amahChanged: false };
+    reading = {
+      ...(preset?.options ?? DEFAULT_SHITTAH),
+      amahStandard: nextAmah,
+      paroches: nextParoches,
+      ezrasNashim: nextEzrasNashim,
+    };
+    return { layoutChanged, amahChanged };
   };
   const refreshSelection = () => {
     const choiceId = picked?.id;
@@ -718,7 +733,7 @@ export function createPlaythroughOverlay(
         <h3 class="pt-title">${esc(isHe ? entry.titleHe : entry.titleEn)}</h3>
         <p class="pt-body">${esc(loc.summary)}</p>
         <div class="pt-fb-foot">
-          <span class="pt-cite">${esc(loc.dimension ?? '')}</span>
+          <span class="pt-cite">${esc(loc.dimension ? formatHalachicMetric(loc.dimension, reading.amahStandard, { isArchaeology: entry.category === 'archaeology' }) : '')}</span>
           <button type="button" class="pt-src-link" data-pt-src="${entry.id}">${isHe ? 'פתח מקורות מלאים' : 'Full Sources'}</button>
         </div>
       `;
@@ -864,7 +879,7 @@ export function createPlaythroughOverlay(
 
   const applyCurrentScene = (repositionWalker: boolean): void => {
     if (!spec) return;
-    if (syncReading()) refreshSelection();
+    if (syncReading().layoutChanged) refreshSelection();
     const { step } = current();
     const layout = resolveStepLayout(spec.id, stepIdx, era);
     host.applyScene({
@@ -1077,7 +1092,7 @@ export function createPlaythroughOverlay(
       const interactMeta = current().interaction;
       const st = lastStationPos;
       if (st) {
-        const { arrived, angleDeg, distM } = relativeArrow(lastFeet, lastYaw, st);
+        const { arrived, angleDeg, distM } = relativeArrow(lastFeet, lastYaw, st, reading.amahStandard);
         const dir = arrived ? (isHe ? 'כאן' : 'right here') : `${dirWord(angleDeg, isHe)}, ${isHe ? `כ־${distM} מ׳` : `~${distM} m away`}`;
         showToast(isHe
           ? `היעד הבא: ${interactMeta.actorName.he} (${dir}) — לחץ ״הלך ליעד״ להובלה!`
@@ -1091,11 +1106,14 @@ export function createPlaythroughOverlay(
     feetAmos, yaw, autoWalking, nearest, stationPos, callouts,
   }) => {
     if (!spec) return;
-    if (era === 'bayis_shlishi' && performance.now() >= nextReadingCheck) {
+    if (performance.now() >= nextReadingCheck) {
       nextReadingCheck = performance.now() + 500;
-      if (syncReading()) {
+      const changed = syncReading();
+      if (changed.layoutChanged) {
         refreshSelection();
         renderAll();
+      } else if (changed.amahChanged && inspectedLandmark) {
+        renderCard();
       }
     }
     lastFeet = feetAmos;
@@ -1118,9 +1136,9 @@ export function createPlaythroughOverlay(
     }
 
     if (compassDistEl && stationPos && !completed && mode !== 'story') {
-      const { arrived, angleDeg, distM } = relativeArrow(feetAmos, yaw, stationPos);
+      const { arrived, angleDeg, distM } = relativeArrow(feetAmos, yaw, stationPos, reading.amahStandard);
       const isArrived = arrived || distM <= 3;
-      const distKey = `${lang}:${isArrived ? 'arrived' : `${angleDeg}:${distM}`}`;
+      const distKey = `${lang}:${reading.amahStandard}:${isArrived ? 'arrived' : `${angleDeg}:${distM}`}`;
       if (distKey !== lastDistKey) {
         lastDistKey = distKey;
         const html = isArrived
