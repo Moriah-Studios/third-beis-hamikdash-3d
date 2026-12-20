@@ -101,6 +101,7 @@ export class SceneInspector {
 
   private search(x: number, y: number): string | null {
     const box = this.options.canvas.getBoundingClientRect();
+    if (!box.width || !box.height) return null;
     return this.options.picker.pick(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
   }
 

@@ -3727,27 +3727,36 @@ export function buildJerusalemCity(
     };
 
     modernLoadPromise = (async () => {
+      let nearRaw: THREE.Texture | null = null;
+      let wideRaw: THREE.Texture | null = null;
+      let transferred = false;
       try {
         const quality = textureQuality();
-        const [nearRaw, wideRaw, binResp] = await Promise.all([
+        const [nearRes, wideRes, binRes] = await Promise.allSettled([
           loadCappedPhoto(assetUrl('textures/jerusalem-aerial-near.webp'), quality, true),
           loadCappedPhoto(assetUrl('textures/jerusalem-aerial-wide.webp'), quality, true),
           fetch(assetUrl('data/jerusalem-3d-buildings.bin')),
         ]);
+        if (nearRes.status === 'fulfilled') nearRaw = nearRes.value;
+        if (wideRes.status === 'fulfilled') wideRaw = wideRes.value;
+
+        if (disposed) return;
+        if (nearRes.status === 'rejected') throw nearRes.reason;
+        if (wideRes.status === 'rejected') throw wideRes.reason;
+        if (binRes.status === 'rejected') throw binRes.reason;
+
+        const binResp = binRes.value;
         if (!binResp.ok) throw new Error(`HTTP ${binResp.status} loading jerusalem-3d-buildings.bin`);
         const binBuf = await binResp.arrayBuffer();
-        if (disposed) {
-          nearRaw.dispose();
-          wideRaw.dispose();
-          return;
-        }
-
-        modernNearTex = own(configureAerialTex(nearRaw));
-        modernWideTex = own(configureAerialTex(wideRaw));
+        if (disposed) return;
 
         const { roofGeo, wallGeo } = decodeJ3dbV2(binBuf);
         own(roofGeo);
         own(wallGeo);
+
+        modernNearTex = own(configureAerialTex(nearRaw!));
+        modernWideTex = own(configureAerialTex(wideRaw!));
+        transferred = true;
 
         const aerialRoofMat = own(createAerialRoofMaterial(modernNearTex, modernWideTex));
         const aerialWallMat = own(createAerialWallMaterial());
@@ -3811,6 +3820,11 @@ export function buildJerusalemCity(
         modernGroup.visible = false;
         syncRoad();
         console.warn('Modern aerial Jerusalem failed to load:', err);
+      } finally {
+        if (!transferred) {
+          nearRaw?.dispose();
+          wideRaw?.dispose();
+        }
       }
     })();
   };

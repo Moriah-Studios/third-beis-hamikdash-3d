@@ -91,7 +91,14 @@ function intersectRange(mesh: THREE.Mesh, raycaster: THREE.Raycaster, hits: THRE
   }
 }
 
+interface FrozenGroup {
+  children: { mesh: THREE.Mesh; matrix: THREE.Matrix4; geometry: THREE.BufferGeometry }[];
+  local: THREE.Box3;
+}
+
 interface CachedBox {
+  sphere: THREE.Sphere;
+  geometry: THREE.BufferGeometry;
   box: THREE.Box3;
   matrix: Float32Array;
   instanceVersion: number;
@@ -101,6 +108,9 @@ interface CachedBox {
 export class SourcePicker {
   private readonly raycaster = new THREE.Raycaster();
   /** Cached world boxes, invalidated on matrixWorld or InstancedMesh changes. */
+  private readonly frozen = new WeakMap<THREE.Object3D, FrozenGroup>();
+  private readonly groupBox = new THREE.Box3();
+  private readonly groupSphere = new THREE.Sphere();
   private readonly boxes = new WeakMap<THREE.Mesh, CachedBox>();
   private readonly batches = new WeakMap<THREE.InstancedMesh, {
     probe: THREE.Mesh; spheres: THREE.Sphere[]; version: number; count: number;
@@ -274,6 +284,39 @@ export class SourcePicker {
     return this.posed.expandByScalar(1e-6);
   }
 
+  // freezeStaticTransforms leaves animated branches live. Only aggregate
+  // groups of frozen, ordinary leaf meshes. Include hidden LODs so visibility
+  // changes need no rebuild. Nested groups are tested on their own descent.
+  private missesFrozenGroup(group: THREE.Object3D): boolean {
+    const children = group.children;
+    if (group.matrixAutoUpdate || children.length < 4 || (group as THREE.Mesh).isMesh) return false;
+    let cached = this.frozen.get(group);
+    for (let i = 0; i < children.length; i++) {
+      const mesh = children[i] as THREE.Mesh;
+      if (!mesh.isMesh || mesh.matrixAutoUpdate || mesh.children.length || mesh.userData.worldBounds
+        || mesh.morphTargetInfluences || mesh.raycast !== THREE.Mesh.prototype.raycast
+        || !(mesh.geometry.attributes.position instanceof THREE.BufferAttribute)
+        || mesh.geometry.attributes.position.usage !== THREE.StaticDrawUsage) return false;
+      const saved = cached?.children[i];
+      if (saved?.mesh !== mesh || saved.geometry !== mesh.geometry || !saved.matrix.equals(mesh.matrix)) cached = undefined;
+    }
+    if (!cached || cached.children.length !== children.length) {
+      const local = new THREE.Box3();
+      const parts = children.map(child => {
+        const mesh = child as THREE.Mesh;
+        const { geometry, matrix } = mesh;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        local.union(this.groupBox.copy(geometry.boundingBox!).applyMatrix4(matrix));
+        return { mesh, geometry, matrix: matrix.clone() };
+      });
+      this.frozen.set(group, cached = { children: parts, local });
+    }
+    group.updateWorldMatrix(true, false);
+    // Transform the box first, so non-uniformly scaled ancestors are safe.
+    this.groupBox.copy(cached.local).applyMatrix4(group.matrixWorld).getBoundingSphere(this.groupSphere);
+    return !this.raycaster.ray.intersectsSphere(this.groupSphere);
+  }
+
   /** `figure` is the distance to the box of the moving figure that holds this object, if any. */
   private collect(object: THREE.Object3D, figure: number | null): void {
     if (!object.visible || object.userData.shadowOnly) return;
@@ -282,10 +325,10 @@ export class SourcePicker {
       const near = this.entry(worldBounds);
       if (near === null) return;
       figure = near;
-    }
+    } else if (figure === null && this.missesFrozenGroup(object)) return;
     const mesh = object as THREE.Mesh;
     if (mesh.isMesh && mesh.layers.test(this.raycaster.layers) && !isLightEffect(mesh)) {
-      const near = figure ?? this.entry(this.boxOf(mesh));
+      const near = figure ?? this.meshEntry(mesh);
       if (near !== null) {
         const slot = this.pool[this.candidates.length] ??= { mesh: null, near: 0 };
         slot.mesh = mesh;
@@ -309,7 +352,7 @@ export class SourcePicker {
     return true;
   }
 
-  private boxOf(mesh: THREE.Mesh): THREE.Box3 {
+  private meshEntry(mesh: THREE.Mesh): number | null {
     mesh.updateWorldMatrix(true, false);
     const instanced = mesh as THREE.InstancedMesh;
     const isInstanced = Boolean(instanced.isInstancedMesh);
@@ -319,6 +362,8 @@ export class SourcePicker {
     let cached = this.boxes.get(mesh);
     if (!cached) {
       cached = {
+        sphere: new THREE.Sphere(),
+        geometry: mesh.geometry,
         box: new THREE.Box3(),
         matrix: new Float32Array(16),
         instanceVersion: -2,
@@ -326,9 +371,10 @@ export class SourcePicker {
       };
       this.boxes.set(mesh, cached);
     }
+    const replaced = cached.geometry !== mesh.geometry;
     const instanceChanged = isInstanced
-      && (cached.instanceVersion !== instanceVersion || cached.instanceCount !== instanceCount);
-    if (instanceChanged || !SourcePicker.sameMatrix(worldElements, cached.matrix)) {
+      && (replaced || cached.instanceVersion !== instanceVersion || cached.instanceCount !== instanceCount);
+    if (replaced || instanceChanged || !SourcePicker.sameMatrix(worldElements, cached.matrix)) {
       if (isInstanced) {
         if (instanceChanged || !instanced.boundingBox) instanced.computeBoundingBox();
         cached.box.copy(instanced.boundingBox!);
@@ -337,11 +383,16 @@ export class SourcePicker {
         cached.box.copy(mesh.geometry.boundingBox!);
       }
       cached.box.applyMatrix4(mesh.matrixWorld);
+      cached.geometry = mesh.geometry;
+      if (isInstanced) cached.box.getBoundingSphere(cached.sphere);
       cached.matrix.set(worldElements);
       cached.instanceVersion = instanceVersion;
       cached.instanceCount = instanceCount;
     }
-    return cached.box;
+    if (isInstanced && instanceCount >= 64 && !instanced.morphTexture
+      && mesh.raycast === THREE.InstancedMesh.prototype.raycast
+      && !this.raycaster.ray.intersectsSphere(cached.sphere)) return null;
+    return this.entry(cached.box);
   }
 }
 

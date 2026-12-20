@@ -3731,14 +3731,27 @@ export function createKeilimInspector(
   plinthRim.position.y = -0.004;
   plinthGroup.add(plinthRim);
 
+  // Both rings share a material and a transform: one merged geometry is one draw call instead of two.
   const ringGeos: THREE.BufferGeometry[] = [];
   for (const frac of [0.38, 0.68]) {
     const rGeo = new THREE.RingGeometry(frac - 0.005, frac + 0.005, 64);
     rGeo.rotateX(-Math.PI / 2);
     ringGeos.push(rGeo);
-    const rMesh = new THREE.Mesh(rGeo, plinthGridMat);
+  }
+  const plinthRingsGeo = mergeGeometries(ringGeos, false);
+  if (plinthRingsGeo) {
+    for (const rg of ringGeos) rg.dispose();
+    ringGeos.length = 0;
+    ringGeos.push(plinthRingsGeo);
+    const rMesh = new THREE.Mesh(plinthRingsGeo, plinthGridMat);
     rMesh.position.y = 0.002;
     plinthGroup.add(rMesh);
+  } else {
+    for (const rGeo of ringGeos) {
+      const rMesh = new THREE.Mesh(rGeo, plinthGridMat);
+      rMesh.position.y = 0.002;
+      plinthGroup.add(rMesh);
+    }
   }
 
   const contactAoMat = new THREE.MeshBasicMaterial({

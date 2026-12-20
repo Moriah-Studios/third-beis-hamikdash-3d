@@ -12,7 +12,7 @@
 import type { InspectableKliId } from '../builders/keilimInspector';
 import { PASSPORT_CATALOG } from './progressStore';
 import { TEMPLE_ERA_MAP, type TempleEraId } from './eras';
-import { SOURCE_MAP } from './sources';
+import { SOURCE_MAP } from './sourcesIndex';
 import { SHITTAH_CONTROLS, type ShittahOptions } from './shittos';
 
 // ---------------------------------------------------------------------------

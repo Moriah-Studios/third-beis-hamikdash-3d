@@ -35,6 +35,7 @@ export function textureQuality(): MaterialQuality {
 export function textureCap(quality: MaterialQuality, aerial = false): number | undefined {
   if (quality === 'low') return aerial ? 1024 : 512;
   if (quality === 'medium') return aerial ? 2048 : 1024;
+  if (quality === 'high') return aerial ? 2048 : undefined;
   return undefined;
 }
 

@@ -66,6 +66,18 @@ const FESTIVAL_LOD_SCALE: Record<QualityPreset, number> = {
   ultra: 3.4,
 };
 const FESTIVAL_SKIP_SHADOW = /\b(contact|patch|flames?|glow|smoke|cloud|water|sound)\b/i;
+/** A single prop whose world bounding radius is below this (small flasks, cups, cruses, ribbons) casts no shadow. */
+const TINY_PROP_RADIUS = 0.35;
+const tinyPropScale = new THREE.Vector3();
+const isTinyProp = (mesh: THREE.Mesh): boolean => {
+  if ((mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return false;
+  const geo = mesh.geometry;
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  const sphere = geo.boundingSphere;
+  if (!sphere) return false;
+  mesh.getWorldScale(tinyPropScale);
+  return sphere.radius * Math.max(tinyPropScale.x, tinyPropScale.y, tinyPropScale.z) < TINY_PROP_RADIUS;
+};
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -8881,7 +8893,8 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
     standMesh.castShadow = true;
     standMesh.receiveShadow = true;
     const cruseMesh = tagSource(new THREE.Mesh(cruseGeo, cruseMat), 'menorah');
-    cruseMesh.castShadow = true;
+    // The cruse is a tiny prop (radius well under 0.35 m): its shadow is not worth a shadow-map draw.
+    cruseMesh.castShadow = false;
     cruseMesh.receiveShadow = true;
     standGroup.add(standMesh, cruseMesh);
     const parts: Part[] = [];
@@ -9076,6 +9089,8 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
           }
           std.bumpScale = clothBump ? bumpScale : 0;
         }
+      } else if (isPaintMesh && isTinyProp(mesh)) {
+        mesh.castShadow = false;
       } else if (isPaintMesh) {
         const isCrowd = (mesh as THREE.InstancedMesh).isInstancedMesh && (mesh as THREE.InstancedMesh).count > 40;
         if (isUltra) mesh.castShadow = true;

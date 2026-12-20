@@ -550,7 +550,8 @@ export async function loadCappedPhoto(
   quality: MaterialQuality = textureQuality(),
   aerial = false,
 ): Promise<THREE.Texture> {
-  const cap = textureCap(quality, aerial);
+  // Preserve full 3072×3072 aerial resolution on ultra and ?deterministic=1 captures; cap desktop high to 2048×2048.
+  const cap = originalsOnly() && aerial ? undefined : textureCap(quality, aerial);
   const variant = mobileVariant(url, cap);
   const image = variant
     ? await loadImage(variant).catch(() => loadImage(url))

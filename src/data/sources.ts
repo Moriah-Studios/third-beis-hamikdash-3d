@@ -1,78 +1,40 @@
 import type { CertaintyLevel } from './certainty'
 import type { TempleEraId } from './eras'
 import { HAR_HABAYIS_SOURCE_ENTRIES } from './harHabayisLife'
-
-/** Textual evidence and model choices for the Explorer. Coordinates are in amos. */
-/**
- * The first five categories hold primary Torah and Chazal sources. `archaeology` holds excavated finds and sites. They
- * are shown as historical context and are never placed on par with the Torah sources: the measures of the Mikdash
- * come from the Torah and Chazal alone.
- */
-export type SourceCategory = 'architecture' | 'materials' | 'vessels' | 'garments' | 'avodah' | 'archaeology'
-
-export interface TorahCitation {
-  work: string
-  ref: string
-  note: string
-}
-
-export interface SourceSubDetail {
-  label: string
-  hebrew?: string
-  dimension?: string
-  citations: readonly TorahCitation[]
-}
-
-/** The Hebrew of an entry that carries its own. The title is in `titleHe`. */
-export interface SourceHebrew {
-  dimension?: string
-  summary: string
-  citations: readonly TorahCitation[]
-  subDetails?: readonly SourceSubDetail[]
-  reconciliation?: string
-}
-
-export interface SourceEntry {
-  era?: TempleEraId
-  id: string
-  category: SourceCategory
-  titleHe: string
-  titleEn: string
-  dimension?: string
-  summary: string
-  citations: readonly TorahCitation[]
-  subDetails?: readonly SourceSubDetail[]
-  reconciliation?: string
-  poiId?: string
-  focusAmos?: {
-    pos: readonly [number, number, number]
-    target: readonly [number, number, number]
-    fov?: number
-  }
-  /** Set together on the entries of BILINGUAL_ENTRIES. The others have these words in i18n.ts and certainty.ts. */
-  hebrew?: SourceHebrew
-  certainty?: { level: CertaintyLevel; en: string; he: string }
-}
-
-/** The categories of the Torah and Chazal sources, in the order of the drawer. */
-export const TORAH_SOURCE_CATEGORIES: readonly { id: SourceCategory; label: string; hebrew: string }[] = [
-  { id: 'architecture', label: 'Architecture', hebrew: 'מבנה הבית' },
-  { id: 'materials', label: 'Materials and colours', hebrew: 'חומרים וגוונים' },
-  { id: 'vessels', label: 'Sacred vessels', hebrew: 'כלי המקדש' },
-  { id: 'garments', label: 'People and garments', hebrew: 'משרתי המקדש ובגדיהם' },
-  { id: 'avodah', label: 'Avodah', hebrew: 'עבודת המקדש' },
-]
-
-/** The category of the excavated finds and sites. Separate from the Torah categories. */
-export const ARCHAEOLOGY_CATEGORY = { id: 'archaeology', label: 'Archaeological Context', hebrew: 'הקשר ארכאולוגי' } as const
-
-export const SOURCE_CATEGORIES: readonly { id: SourceCategory; label: string; hebrew: string }[] = [
-  ...TORAH_SOURCE_CATEGORIES,
+import {
   ARCHAEOLOGY_CATEGORY,
-]
+  CHAPTER_SOURCES,
+  SOURCE_CATEGORIES,
+  SOURCE_INDEX,
+  SOURCE_INDEX_MAP,
+  TORAH_SOURCE_CATEGORIES,
+  isArchaeologySource,
+  registerFullSources,
+} from './sourcesIndex'
+import type {
+  SourceCategory,
+  SourceEntry,
+  SourceFocusAmos,
+  SourceHebrew,
+  SourceSubDetail,
+  TorahCitation,
+} from './sourcesIndex'
 
-/** Whether the entry is excavated context, not a primary Torah or Chazal source. */
-export const isArchaeologySource = (e: SourceEntry): boolean => e.category === 'archaeology'
+export {
+  ARCHAEOLOGY_CATEGORY,
+  CHAPTER_SOURCES,
+  SOURCE_CATEGORIES,
+  TORAH_SOURCE_CATEGORIES,
+  isArchaeologySource,
+}
+export type {
+  SourceCategory,
+  SourceEntry,
+  SourceFocusAmos,
+  SourceHebrew,
+  SourceSubDetail,
+  TorahCitation,
+}
 
 const cite = (work: string, ref: string, note: string): TorahCitation => ({ work, ref, note })
 const book = (work: string) => (ref: string, note: string) => cite(work, ref, note)
@@ -3589,23 +3551,7 @@ export const SOURCE_MAP: Readonly<Record<string, SourceEntry>> =
   Object.fromEntries(SOURCE_LIBRARY.map(entry => [entry.id, entry]))
 if (Object.keys(SOURCE_MAP).length !== SOURCE_LIBRARY.length) throw new Error('Two sources share an id')
 for (const id of Object.keys(SOURCE_ADDENDA)) if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`No source "${id}"`)
+if (SOURCE_INDEX.length !== SOURCE_LIBRARY.length) throw new Error('SOURCE_INDEX count does not match SOURCE_LIBRARY')
+for (const entry of SOURCE_LIBRARY) if (!Object.hasOwn(SOURCE_INDEX_MAP, entry.id)) throw new Error(`SOURCE_INDEX missing "${entry.id}"`)
 
-// Keys mirror FLYTHROUGH_CHAPTERS. Keep lower thirds shorter than the Inspector notes.
-export const CHAPTER_SOURCES: Readonly<Record<string, string>> = {
-  mount: 'Yechezkel 43:1–5, 45:2 · Middos 2:1 · Beis HaBechirah 5:1',
-  outer: 'Yechezkel 40:5–16, 22, 44:1–3 · Middos 2:3 · Yoma 38a',
-  court: 'Yechezkel 40:17–19, 23, 27, 46:21–24 · Radak on 40:17',
-  inner: 'Yechezkel 40:28–37, 44–47 · Middos 2:6 · Tamid 7:3',
-  altar: 'Yechezkel 43:13–17 · Middos 3:1–4 · Tamid 2:1–5 · Avos 5:5',
-  basin: 'Shmos 30:18–21, 38:8 · Middos 3:6 · Yoma 37a · Zevachim 19b',
-  rings: 'Middos 3:5 · Tamid 3:5 · Shekalim 6:4 · Beis HaBechirah 5:14',
-  ulam: 'Yechezkel 40:48–49 · Melachim I 7:15–22 · Middos 3:6–8 · Tamid 7:2',
-  heichal: 'Yechezkel 41:1–2, 16–25 · Melachim I 6:4, 29–35 · Middos 4:1',
-  menorah: 'Shmos 25:31–40 · Menachos 28b–29a · Tamid 3:9 · Beis HaBechirah 3:1–12',
-  incense: 'Shmos 28:2–39, 30:1–10 · Tamid 6:2–3 · Klei HaMikdash 8:1–3',
-  table: 'Shmos 25:23–30 · Vayikra 24:5–9 · Menachos 11:5–7',
-  ark: 'Yechezkel 41:3–4 · Shmos 25:10–22 · Melachim I 6:20–28 · Yoma 53b',
-  doors: 'Yechezkel 41:23–26 · Melachim I 6:31–35 · Middos 4:1',
-  water: 'Yechezkel 47:1–12 · Yoma 77b–78a · Middos 2:6',
-  skyline: 'Yechezkel 43:10–12, 45:2 · Middos 4:6–7 · Sukkah 51b',
-}
+registerFullSources({ SOURCE_LIBRARY, SOURCE_MAP, SOURCE_ADDENDA })

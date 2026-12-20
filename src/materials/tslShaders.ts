@@ -21,7 +21,7 @@ import {
   MeshStandardNodeMaterial,
 } from 'three/webgpu';
 import {
-  Fn, If, Loop, cameraNear, cameraFar, linearDepth, viewportDepthTexture,
+  Discard, Fn, If, Loop, cameraNear, cameraFar, linearDepth, viewportDepthTexture,
   wgsl,
   wgslFn,
   context,
@@ -2132,11 +2132,14 @@ export function createTslSceneBridge(options: {
       const soft = pow(facing, uSoftness).mul(smoothstep(float(0.02), float(0.30), len));
       const vAlong = uv().y;
       const along = smoothstep(float(0.0), float(0.10), vAlong).mul(pow(max(float(1.0).sub(vAlong), float(0.0)), float(0.9)));
+      const nearFade = smoothstep(float(0.3), float(5.0), distance(cameraPosition, positionWorld));
+      const shaft = uStrength.mul(1.35).mul(soft).mul(along).mul(nearFade).toVar();
+      // As in the GLSL: stop before the noise where even its top could add no light that shows.
+      Discard(shaft.mul(mix(float(1.0), float(2.365), uDust)).mul(max(uColor.r, max(uColor.g, uColor.b))).lessThan(0.001));
       const streak = sampleNoise3(vec3(positionWorld.x.mul(0.42), positionWorld.z.mul(0.42), uSeed.mul(7.0)).add(axis.mul(uTime.mul(0.02))));
       const motes = sampleNoise3(positionWorld.mul(1.45).add(vec3(uTime.mul(0.05), uTime.mul(-0.03), uTime.mul(0.04))));
       const air = mix(float(1.0), float(0.35).add(streak.mul(float(0.45).add(motes.mul(1.1))).mul(1.3)), uDust);
-      const nearFade = smoothstep(float(0.3), float(5.0), distance(cameraPosition, positionWorld));
-      return uStrength.mul(1.35).mul(soft).mul(along).mul(air).mul(nearFade);
+      return shaft.mul(air);
     });
 
     mat.colorNode = uColor;
@@ -2251,6 +2254,15 @@ export function createTslSceneBridge(options: {
     vec3(1, 0, 0),
   );
 
+  /** Corner of a flame slice, fitted to the cylinder that the fragments keep. See FLAME_VERTEX in shaders.ts. */
+  const flameCard = (dir: Node<'vec3'>, up: Node<'vec3'>, slice: Node<'float'>) => {
+    const tilt = abs(dir.y);
+    const gap = max(abs(slice).mul(up.y).sub(tilt), 0).mul(1.75);
+    const halfWide = sqrt(max(float(1.46).sub(gap.mul(gap)), 0)).div(1.75);
+    const tall = select(positionGeometry.y.greaterThan(0), float(1.66), float(1.30)).mul(up.y).add(tilt.mul(1.21)).div(1.75);
+    return positionGeometry.xy.mul(vec2(halfWide, min(tall, 1)));
+  };
+
   const createAltarFlameMaterial = (src: THREE.ShaderMaterial, hasSparks = false): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
     mat.name = 'altar-flames [TSL]';
@@ -2263,7 +2275,11 @@ export function createTslSceneBridge(options: {
     const centre = vec3(0, 1.3, 0);
     const aSlice = attribute('aSlice', 'float');
 
-    const evalFlameVolume = (p: Node<'vec3'>) => {
+    /** Sparks share the draw, so with them only the fragments of the slices may be dropped. */
+    const evalFlameVolume = (p: Node<'vec3'>, isSlice?: Node<'bool'>) => {
+      const drop = (empty: Node<'bool'>) => Discard(isSlice ? isSlice.and(empty) : empty);
+      // The density is 0 at these bounds, so drop the fragment before any noise is read.
+      drop(p.y.lessThanEqual(0.02).or(p.y.greaterThan(2.95)).or(dot(p.xz, p.xz).greaterThan(1.45)));
       const eyeObj = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
       const along = normalize(p.sub(eyeObj));
       const drift = vec3(p.x, p.y.mul(0.72).sub(time.mul(1.35)), p.z).mul(1.55).add(seed);
@@ -2273,9 +2289,11 @@ export function createTslSceneBridge(options: {
       // Anti-comb projection along the line of sight so fine licks bridge across slices.
       const f = warped.sub(along.mul(dot(warped.sub(centre), along).mul(0.8)));
       const radius = length(xz).mul(p.y.mul(0.2).add(1));
+      drop(radius.greaterThanEqual(1));
       const tongue = smoothstep(0.12, 0.88, sampleNoise2(f.xz.mul(3.1).add(vec2(0.42, -0.33).mul(time)).add(seed)));
       const top = mix(float(0.75), float(2.35), exp(radius.mul(radius).mul(-2))).mul(tongue.mul(0.8).add(0.55));
       const h = p.y.div(top);
+      drop(h.greaterThan(1.75));
       const lick = vec3(f.x.mul(3.3).add(roll.x.mul(1.6)), f.y.mul(1.45).sub(time.mul(2.35)), f.z.mul(3.3).add(roll.y.mul(1.6))).add(seed.mul(1.7));
       const fine = sampleNoise3(lick.mul(vec3(2.3, 1.7, 2.3)).add(vec3(0, time.mul(-1.3), 4.1)));
       const tear = sampleNoise3(lick).mul(0.48)
@@ -2304,6 +2322,7 @@ export function createTslSceneBridge(options: {
       col = col.mul(float(1.0).sub(smoothstep(0.70, 1.45, h).mul(0.45)));
       const thick = smoothstep(0, 0.14, density).mul(depth).mul(3.6).mul(mix(float(0.40), float(1.0), smoothstep(0.55, 1.25, p.y)));
       const alpha = float(1).sub(exp(thick.negate())).mul(clamp(intensity, 0, 1));
+      drop(alpha.lessThan(0.004));
       return { col, alpha };
     };
 
@@ -2326,10 +2345,11 @@ export function createTslSceneBridge(options: {
         const dir = select(length(eye).greaterThan(1e-6), eye.div(max(length(eye), 1e-6)), vec3(0, 0, 1));
         const right = upright(dir);
         const up = cross(dir, right);
+        const card = flameCard(dir, up, aSlice);
         const flamePos = select(
           aSlice.greaterThan(999.0),
           vec3(0, 0, 0),
-          centre.add(dir.mul(aSlice).add(right.mul(positionGeometry.x)).add(up.mul(positionGeometry.y)).mul(1.75)),
+          centre.add(dir.mul(aSlice).add(right.mul(card.x)).add(up.mul(card.y)).mul(1.75)),
         );
         const k = floor(cycle);
         const angle = fract(aSeed.z.add(k.mul(0.618034))).mul(2 * Math.PI);
@@ -2347,7 +2367,7 @@ export function createTslSceneBridge(options: {
       })();
 
       mat.colorNode = Fn(() => {
-        const { col, alpha } = evalFlameVolume(positionLocal);
+        const { col, alpha } = evalFlameVolume(positionLocal, isSpark.lessThanEqual(0.5));
         const flameCol = vec4(col.mul(max(intensity, 1)).mul(alpha), alpha).mul(particleContact(0.18));
 
         const spUv = positionGeometry.xy.mul(0.5);
@@ -2366,8 +2386,8 @@ export function createTslSceneBridge(options: {
       const dir = select(length(eye).greaterThan(1e-6), eye.div(max(length(eye), 1e-6)), vec3(0, 0, 1));
       const right = upright(dir);
       const up = cross(dir, right);
-      return centre.add(dir.mul(aSlice)
-        .add(right.mul(positionGeometry.x)).add(up.mul(positionGeometry.y)).mul(1.75));
+      const card = flameCard(dir, up, aSlice);
+      return centre.add(dir.mul(aSlice).add(right.mul(card.x)).add(up.mul(card.y)).mul(1.75));
     })();
 
     mat.colorNode = Fn(() => {
@@ -2449,9 +2469,13 @@ export function createTslSceneBridge(options: {
     const eye = cameraPosition.sub(modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz);
     const right = upright(eye);
     const toCam = normalize(vec3(eye.x, 0, eye.z).add(vec3(0, 0, 1e-4)));
+    // Narrow each row of the card to the billows of the row above it. See SMOKE_VERTEX in shaders.ts.
+    const reach = mix(r0, r1, pow(min(positionGeometry.y.add(0.05), 1), 0.65)).mul(1.24);
+    const across = positionGeometry.x.mul(min(reach.div(uHalfWidth), 1));
+    const smokeX = varying(across.mul(2));
     mat.positionNode = Fn(() => {
       // Keep the pillar world-vertical, rotating only the width toward the camera.
-      const width = right.mul(positionGeometry.x).mul(uHalfWidth).mul(2);
+      const width = right.mul(across).mul(uHalfWidth).mul(2);
       const drift = weatherWind.mul(smoothstep(0.55, 1, positionGeometry.y));
       const delta = width.add(vec3(drift.x, positionGeometry.y.mul(uHeight), drift.y));
       return modelWorldMatrixInverse.mul(vec4(delta, 0)).xyz;
@@ -2471,7 +2495,7 @@ export function createTslSceneBridge(options: {
 
     mat.colorNode = Fn(() => {
       const y = uv().y.mul(uHeight);
-      const x = uv().x.mul(2).sub(1).mul(uHalfWidth);
+      const x = smokeX.mul(uHalfWidth);
       const radius = mix(r0, r1, pow(max(uv().y, 1e-5), 0.65));
       const scroll = y.sub(uTime.mul(uRise));
       const side = select(x.lessThan(0), float(-7.3), float(7.3));
@@ -2480,6 +2504,10 @@ export function createTslSceneBridge(options: {
       const nx = x.div(radius.mul(edge.mul(0.60).add(0.64)));
       const rim = max(float(1).sub(nx.mul(nx)), 0);
       const nz = sqrt(rim);
+      const ends = smoothstep(0, 1, y.div(r0.mul(7))).mul(float(1).sub(smoothstep(0.62, 1, uv().y)));
+      const cover = ends.mul(uDensity).mul(mix(float(1), float(0.6), uv().y)).mul(min(uIntensity, 1));
+      // The most that the noise below could leave here. At the rim and beyond it this is 0.
+      Discard(cover.mul(smoothstep(0, 0.90, rim.mul(1.5))).lessThan(0.004));
       const q = vec3(x, scroll, nz.mul(radius)).div(r1).mul(1.7).add(vec3(0, 0, uTime.mul(0.09)));
       const big = heap(q);
       const dx = heap(q.add(vec3(0.24, 0, 0))).sub(big);
@@ -2502,16 +2530,12 @@ export function createTslSceneBridge(options: {
         .add(radiance.mul(0.3183).mul(lit.mul(0.52).add(through.mul(0.50))))
         .mul(upperNightFade)
         .add(fire);
-      const ends = smoothstep(0, 1, y.div(r0.mul(7))).mul(float(1).sub(smoothstep(0.62, 1, uv().y)));
       const body = smoothstep(0, 0.90, rim.mul(fine.mul(0.90).add(0.50)))
         .mul(smoothstep(0.08, 0.60, big.mul(0.62).add(fine.mul(0.46))));
       const nightAlphaFade = mix(float(1), mix(float(1), float(0.65), smoothstep(0.28, 0.86, uv().y)), nightPlume);
-      const edgeMask = select(abs(nx).greaterThanEqual(1), float(0), float(1));
-      const alpha = clamp(
-        body.mul(ends).mul(uDensity).mul(mix(float(1), float(0.6), uv().y)).mul(nightAlphaFade).mul(min(uIntensity, 1)).mul(edgeMask),
-        0,
-        0.94,
-      ).mul(particleContact(0.45));
+      const solid = clamp(body.mul(cover).mul(nightAlphaFade), 0, 0.94);
+      Discard(solid.lessThan(0.004));
+      const alpha = solid.mul(particleContact(0.45));
       return src.blending === THREE.CustomBlending
         ? vec4(uTint.mul(light).mul(alpha), alpha)
         : vec4(uTint.mul(light), alpha);

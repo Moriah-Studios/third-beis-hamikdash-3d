@@ -2605,6 +2605,49 @@ class ParticleRenderPass extends RenderPass {
   private readonly lastRotation = new THREE.Quaternion();
   private readonly lastProjection = new THREE.Matrix4();
   private valid = false;
+  /** Meshes whose material reads the shared depth. Usually a handful, so the test of each frame is cheap. */
+  private readonly readers = new Set<THREE.Mesh>();
+  private readersDirty = true;
+  private readonly frustum = new THREE.Frustum();
+  private readonly viewProjection = new THREE.Matrix4();
+  private readonly reach = new THREE.Sphere();
+  /** False in a closed Heichal or Devir. The ball around the courtyard shafts or the Altar smoke reaches in there. */
+  outdoors = true;
+
+  /** A cloned material has uniforms of its own, which no pass fills, so it does not count. */
+  private static readsDepth(object: THREE.Object3D): object is THREE.Mesh {
+    const { material } = object as THREE.Mesh;
+    return !!material && !Array.isArray(material)
+      && (material as THREE.ShaderMaterial).uniforms?.uDepthReady === SHARED_PARTICLE_DEPTH.uDepthReady;
+  }
+
+  trackObject(object: THREE.Object3D): void {
+    if (ParticleRenderPass.readsDepth(object)) this.readers.add(object);
+  }
+
+  untrackObject(root: THREE.Object3D): void {
+    if (this.readers.size) root.traverse((object) => { this.readers.delete(object as THREE.Mesh); });
+  }
+
+  /** Whether the picture just drawn holds a soft particle. Runs after the draw, when each LOD has chosen its level. */
+  private depthWanted(): boolean {
+    if (this.readersDirty) {
+      this.scene.traverse((object) => { this.trackObject(object); });
+      this.readersDirty = false;
+    }
+    if (this.readers.size === 0) return false;
+    const { camera, frustum } = this;
+    frustum.setFromProjectionMatrix(
+      this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    for (const mesh of this.readers) {
+      if (!ParticleRenderPass.readsDepth(mesh) || !animationVisible(mesh, frustum)) continue;
+      const ball = mesh.geometry.boundingSphere;
+      // Larger than any room, so it stands outside of the walls that close this view.
+      if (!this.outdoors && ball && this.reach.copy(ball).applyMatrix4(mesh.matrixWorld).radius > 40) continue;
+      return true;
+    }
+    return false;
+  }
 
   invalidate(): void {
     this.valid = false;
@@ -2623,11 +2666,8 @@ class ParticleRenderPass extends RenderPass {
     const { width, height } = read;
     const cam = this.camera;
     const depth = SHARED_PARTICLE_DEPTH;
-    const target = this.particleDepthTarget ??= new THREE.WebGLRenderTarget(width, height, {
-      format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType),
-    });
     // Binding an uninitialized depth texture as a sampler can allocate it at its pre-resize size.
-    depth.uDepthTex.value = this.valid ? target.depthTexture : null;
+    depth.uDepthTex.value = this.valid ? this.particleDepthTarget!.depthTexture : null;
     depth.uDepthReady.value = Number(this.valid && this.lastEye.distanceToSquared(cam.position) < 1
       && this.lastRotation.angleTo(cam.quaternion) < 0.15 && this.lastProjection.equals(cam.projectionMatrix));
     try {
@@ -2635,6 +2675,15 @@ class ParticleRenderPass extends RenderPass {
     } finally {
       depth.uDepthReady.value = 0;
     }
+    // Without a soft particle in view nobody reads the copy. The first picture that has one again draws it with
+    // hard contact, as after a camera cut, and never against an old depth.
+    if (!this.depthWanted()) {
+      this.invalidate();
+      return;
+    }
+    const target = this.particleDepthTarget ??= new THREE.WebGLRenderTarget(width, height, {
+      format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType),
+    });
     // RenderPass writes readBuffer. Copy before any post pass clears it. r187 blits
     // DEPTH_BUFFER_BIT between initialized, matching DEPTH_COMPONENT24 framebuffers.
     renderer.setRenderTarget(null);
@@ -2650,6 +2699,8 @@ class ParticleRenderPass extends RenderPass {
     this.invalidate();
     this.particleDepthTarget?.dispose();
     this.particleDepthTarget = null;
+    this.readers.clear();
+    this.readersDirty = true;
   }
 }
 
@@ -2720,19 +2771,33 @@ class GodraysPass extends Pass {
     this.baseStrength = strength;
   }
 
-  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
-    this.mat.uniforms.tDiffuse!.value = readBuffer.texture;
-    this.mat.uniforms.tDepth!.value = this.contact.depthTexture;
+  /**
+   * Work out the strength for this view and leave the pass out where it would only copy the picture. Call it before the
+   * composer runs: that skips a disabled pass without a buffer swap, and later passes always follow this one.
+   */
+  prepare(possible: boolean): void {
+    this.enabled = possible && this.updateStrength() > 0.002;
+  }
+
+  private updateStrength(): number {
+    const elevFade = THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.04, 0.22);
+    if (elevFade === 0) return 0;
     this.cam.getWorldDirection(this.tmpFwd);
-    const facing = this.tmpFwd.dot(this.sunDirWorld);
+    const faceFade = THREE.MathUtils.smoothstep(this.tmpFwd.dot(this.sunDirWorld), 0.05, 0.35);
+    if (faceFade === 0) return 0;
     this.tmpWorld.copy(this.cam.position).addScaledVector(this.sunDirWorld, 1000).project(this.cam);
     (this.mat.uniforms.uSunScreenUv!.value as THREE.Vector2).set(this.tmpWorld.x * 0.5 + 0.5, this.tmpWorld.y * 0.5 + 0.5);
     (this.mat.uniforms.uSunColor!.value as THREE.Color).copy(this.sunColor);
-    const elevFade = THREE.MathUtils.smoothstep(this.sunDirWorld.y, 0.04, 0.22);
-    const faceFade = THREE.MathUtils.smoothstep(facing, 0.05, 0.35);
     const offEdge = Math.max(Math.abs(this.tmpWorld.x), Math.abs(this.tmpWorld.y));
     const edgeFade = 1 - THREE.MathUtils.smoothstep(offEdge, 0.85, 2.4);
-    this.mat.uniforms.uStrength!.value = this.baseStrength * elevFade * faceFade * edgeFade;
+    const strength = this.baseStrength * elevFade * faceFade * edgeFade;
+    this.mat.uniforms.uStrength!.value = strength;
+    return strength;
+  }
+
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+    this.mat.uniforms.tDiffuse!.value = readBuffer.texture;
+    this.mat.uniforms.tDepth!.value = this.contact.depthTexture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
   }
@@ -2867,6 +2932,10 @@ class ContactShadePass extends GTAOPass {
   private readonly tmpSunView = new THREE.Vector3();
   private readonly sunDirWorld = new THREE.Vector3(1, 0.3, 0).normalize();
   private transparentsDirty = true;
+  /** An entry came or went, so look once for entries that no longer hang on the scene. */
+  private connectivityDirty = true;
+  /** Frames since that look. A builder can also detach a mesh without an event. */
+  private sincePrune = 0;
   private resolutionScale = 0.5;
 
   setSunDirection(dir: THREE.Vector3): void {
@@ -2887,6 +2956,7 @@ class ContactShadePass extends GTAOPass {
       if (!this.nonContactSet.has(object)) {
         this.nonContactSet.add(object);
         this.cachedNonContact.push(object);
+        this.connectivityDirty = true;
       }
       return;
     }
@@ -2898,12 +2968,14 @@ class ContactShadePass extends GTAOPass {
       if (!this.transparentSet.has(object)) {
         this.transparentSet.add(object);
         this.cachedTransparents.push(object);
+        this.connectivityDirty = true;
       }
       return;
     }
     if (mesh.isMesh && !this.cullableSet.has(mesh)) {
       this.cullableSet.add(mesh);
       this.cachedCullable.push(mesh);
+      this.connectivityDirty = true;
     }
   }
 
@@ -2918,6 +2990,7 @@ class ContactShadePass extends GTAOPass {
       if (this.nonContactSet.delete(object)) removedNonContact = true;
       if ((object as THREE.Mesh).isMesh && this.cullableSet.delete(object as THREE.Mesh)) removedCullable = true;
     });
+    if (removedTransparent || removedNonContact || removedCullable) this.connectivityDirty = true;
     if (removedTransparent) {
       let write = 0;
       for (let i = 0; i < this.cachedTransparents.length; i++) {
@@ -2992,10 +3065,15 @@ class ContactShadePass extends GTAOPass {
       this.scene.traverse((object) => { this.trackObject(object); });
       this.transparentsDirty = false;
     }
+    const prune = this.connectivityDirty || ++this.sincePrune >= 600;
+    if (prune) {
+      this.connectivityDirty = false;
+      this.sincePrune = 0;
+    }
     let write = 0;
     for (let i = 0; i < cachedTransparents.length; i++) {
       const object = cachedTransparents[i]!;
-      if (!this.isConnected(object)) {
+      if (prune && !this.isConnected(object)) {
         transparentSet.delete(object);
         continue;
       }
@@ -3009,7 +3087,7 @@ class ContactShadePass extends GTAOPass {
     let writeNonContact = 0;
     for (let i = 0; i < cachedNonContact.length; i++) {
       const object = cachedNonContact[i]!;
-      if (!this.isConnected(object)) {
+      if (prune && !this.isConnected(object)) {
         nonContactSet.delete(object);
         continue;
       }
@@ -3027,12 +3105,13 @@ class ContactShadePass extends GTAOPass {
     let writeCullable = 0;
     for (let i = 0; i < cachedCullable.length; i++) {
       const mesh = cachedCullable[i]!;
-      if (!this.isConnected(mesh)) {
+      if (prune && !this.isConnected(mesh)) {
         cullableSet.delete(mesh);
         continue;
       }
       cachedCullable[writeCullable++] = mesh;
-      if (!mesh.visible || !mesh.parent) continue;
+      // The visibility pass empties the layers of what this view cannot see. Those draw nothing here either.
+      if (!mesh.visible || !mesh.parent || mesh.layers.mask === 0) continue;
       if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
         mesh.getWorldPosition(this.tmpObjPos);
         if (this.tmpObjPos.distanceToSquared(camPos) > 22 * 22) {
@@ -3826,7 +3905,6 @@ export class TempleEngine {
       this.contactPass.invalidateTransparents();
       if (q.contactSamples) this.contactShade.updateGtaoMaterial({ samples: q.contactSamples });
     }
-    if (this.godrays) this.godrays.enabled = q.contactSamples > 0;
     this.resize(...this.fixedSize);
   }
 
@@ -4136,6 +4214,7 @@ export class TempleEngine {
     const { geometry, material } = part as THREE.Mesh;
     if (material && !Array.isArray(material)) markLightLayer(material);
     this.contactPass?.trackObject(part);
+    this.particlePass?.trackObject(part);
     if (geometry?.hasAttribute('aSlice')) {
       setFireSlices(part as THREE.Mesh, isFastPreset(this.qualityPreset) && !this.visibility.exact);
     }
@@ -4159,6 +4238,7 @@ export class TempleEngine {
   /** Detach listeners and drop cached references when an object subtree leaves the scene graph. */
   private release(part: THREE.Object3D): void {
     this.contactPass?.untrackObject(part);
+    this.particlePass?.untrackObject(part);
     part.traverse((node) => {
       node.removeEventListener('childadded', this.onPart);
       node.removeEventListener('childremoved', this.onPartRemoved);
@@ -4504,6 +4584,10 @@ export class TempleEngine {
       // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
       this.renderer.render(this.scene, cam);
     } else {
+      // The shafts need the depth of the contact shade, and a sky to come from: a closed Heichal or Devir shows none.
+      const outdoors = this.visibility.exteriorVisible;
+      this.godrays?.prepare(this.contactPass!.enabled && outdoors);
+      this.particlePass!.outdoors = outdoors;
       this.composer!.render(0);
     }
   }

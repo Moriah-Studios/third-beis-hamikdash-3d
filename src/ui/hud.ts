@@ -50,16 +50,16 @@ import type { ChangelogEntry } from '../data/changelog';
 import type { LiveMikdashMoment } from '../data/liveSchedule';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoice } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
-import { AMAH_STANDARDS, BASE_AMAH_METERS, formatHalachicMetric } from '../data/units';
-import { CHAPTER_SOURCES, SOURCE_MAP } from '../data/sources';
-import type { SourceEntry } from '../data/sources';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, formatHalachicMetric, type AmahStandardId } from '../data/units';
+import { CHAPTER_SOURCES, SOURCE_INDEX_MAP, areFullSourcesLoaded, ensureFullSources, getLoadedSources } from '../data/sourcesIndex';
+import type { SourceIndexEntry } from '../data/sourcesIndex';
 import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
 import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
 import { TempleMinimap } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import {
   bindReportLinks, categoryPills, certaintyKey, comparisonTable, eraDetail, erasPanel, escapeHtml, findSources, playPanel, scopePills,
-  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceLibraryCounts, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows,
+  readingHome, readingShownIn, sharedReadingView, shittosGroups, shittosPanel, sourceDetail, sourceDetailPreview, sourceLibraryCounts, sourceRows, sourcesScaleNote, sourceTotal, sourceView, stageBody, t, tourRows,
 } from './sourcesView';
 import type { CategoryFilter, EraScope } from './sourcesView';
 
@@ -1091,6 +1091,7 @@ export class TempleHUD {
   private category: CategoryFilter = 'all';
   private scope: EraScope = 'all';
   private hebrewSourcesLoading = false;
+  private fullSourcesLoading = false;
   private shownSource: string | null = null;
   private focus: Focus | null = null;
   private exporting = false;
@@ -1169,11 +1170,7 @@ export class TempleHUD {
     if (this.tab === 'play') void this.loadSpotlight();
     if (this.shownSource) {
       const amahStandard = this.actions.state.shittah.amahStandard;
-      const detail = this.ref('sourceDetail');
-      detail.innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang, amahStandard);
-      detail.dataset.amah = amahStandard;
-      detail.querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
-      this.syncExpand();
+      this.renderSourceDetail(this.shownSource, lang, amahStandard, opened);
     }
     this.ref('drawer').dataset.view = view;
     this.setWide(wide);
@@ -1209,15 +1206,64 @@ export class TempleHUD {
     this.minimap.update(position, yaw);
   }
 
+  /** Render a source detail card immediately if full prose is loaded, or show a slim preview while lazy-loading. */
+  private renderSourceDetail(id: string, lang: Lang, amahStandard: AmahStandardId, opened?: boolean[]): void {
+    const detail = this.ref('sourceDetail');
+    const fullEntry = getLoadedSources()?.SOURCE_MAP[id];
+    const needsHe = baseLang(lang) === 'he' && !areHebrewSourcesLoaded();
+    if (fullEntry) {
+      detail.innerHTML = sourceDetail(fullEntry, lang, amahStandard);
+      detail.dataset.amah = amahStandard;
+      detail.dataset.full = '1';
+      if (opened) detail.querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
+      this.syncExpand();
+      if (needsHe && !this.hebrewSourcesLoading) {
+        this.hebrewSourcesLoading = true;
+        void ensureHebrewSources()
+          .then(() => {
+            if (this.listeners.signal.aborted || this.shownSource !== id) return;
+            const curOpened = [...detail.querySelectorAll('details')].map((card) => card.open);
+            this.renderSourceDetail(id, this.lang, this.actions.state.shittah.amahStandard, curOpened);
+          })
+          .catch((error: unknown) => {
+            console.error(error);
+          })
+          .finally(() => {
+            this.hebrewSourcesLoading = false;
+          });
+      }
+      return;
+    }
+    const meta = SOURCE_INDEX_MAP[id]!;
+    detail.innerHTML = sourceDetailPreview(meta, lang);
+    detail.dataset.amah = amahStandard;
+    detail.dataset.full = '0';
+    const tasks: Promise<unknown>[] = [ensureFullSources()];
+    if (needsHe) tasks.push(ensureHebrewSources());
+    void Promise.all(tasks)
+      .then(() => {
+        if (this.listeners.signal.aborted || this.shownSource !== id) return;
+        const loaded = getLoadedSources()?.SOURCE_MAP[id];
+        if (!loaded) return;
+        const curAmah = this.actions.state.shittah.amahStandard;
+        detail.innerHTML = sourceDetail(loaded, this.lang, curAmah);
+        detail.dataset.amah = curAmah;
+        detail.dataset.full = '1';
+        this.syncExpand();
+      })
+      .catch((error: unknown) => {
+        console.error(error);
+      });
+  }
+
   /** Open the source card of an entry. False for an unknown id, or outside the full interface. */
   openSource(id: string): boolean {
-    const entry = Object.hasOwn(SOURCE_MAP, id) ? SOURCE_MAP[id]! : null;
-    if (!entry || this.currentMode !== 'full') return false;
+    if (!Object.hasOwn(SOURCE_INDEX_MAP, id) || this.currentMode !== 'full') return false;
     const article = this.ref('sourceDetail');
     const amahStandard = this.actions.state.shittah.amahStandard;
-    if (this.shownSource !== id || article.dataset.amah !== amahStandard) {
-      article.innerHTML = sourceDetail(entry, this.lang, amahStandard);
-      article.dataset.amah = amahStandard;
+    const expectedFull = areFullSourcesLoaded() ? '1' : '0';
+    if (this.shownSource !== id || article.dataset.amah !== amahStandard || article.dataset.full !== expectedFull) {
+      this.renderSourceDetail(id, this.lang, amahStandard);
     }
     recordSourceRead(id);
     this.shownSource = id;
@@ -1295,7 +1341,7 @@ export class TempleHUD {
   }
 
   /** Name the thing under the pointer, at a point of the window. Null hides the label. */
-  showTip(entry: SourceEntry | null, x: number, y: number): void {
+  showTip(entry: Pick<SourceIndexEntry, 'titleHe' | 'titleEn'> | null, x: number, y: number): void {
     const tip = this.ref('tip');
     tip.hidden = !entry || this.currentMode !== 'full';
     if (tip.hidden) return;
@@ -1331,10 +1377,7 @@ export class TempleHUD {
       if (this.shownSource) {
         const detail = this.ref('sourceDetail');
         const opened = [...detail.querySelectorAll('details')].map((card) => card.open);
-        detail.innerHTML = sourceDetail(SOURCE_MAP[this.shownSource]!, lang, amahStandard);
-        detail.dataset.amah = amahStandard;
-        detail.querySelectorAll('details').forEach((card, i) => { card.open = opened[i] ?? card.open; });
-        this.syncExpand();
+        this.renderSourceDetail(this.shownSource, lang, amahStandard, opened);
       }
       this.written.delete('card');
     }
@@ -2511,7 +2554,7 @@ export class TempleHUD {
 
   /** Stay in the era in view when the thing stands there too. Otherwise go to the era of the source. */
   private flyToSource(id: string): void {
-    const { focusAmos, poiId, era = 'bayis_shlishi' } = SOURCE_MAP[id]!;
+    const { focusAmos, poiId, era = 'bayis_shlishi' } = SOURCE_INDEX_MAP[id]!;
     const here = sourceView(id, this.actions.state.era);
     if (here) {
       this.actions.playSequence(false);
@@ -2575,6 +2618,21 @@ export class TempleHUD {
 
   private listSources(): void {
     const query = this.ref<HTMLInputElement>('sourceSearch').value;
+    if (!areFullSourcesLoaded() && !this.fullSourcesLoading) {
+      this.fullSourcesLoading = true;
+      void ensureFullSources()
+        .then(() => {
+          if (this.listeners.signal.aborted) return;
+          this.written.delete('sourceQuery');
+          if (this.tab === 'sources') this.listSources();
+        })
+        .catch((error: unknown) => {
+          console.error(error);
+        })
+        .finally(() => {
+          this.fullSourcesLoading = false;
+        });
+    }
     if (/[\u0590-\u05ff]/.test(query) && !areHebrewSourcesLoaded() && !this.hebrewSourcesLoading) {
       this.hebrewSourcesLoading = true;
       void ensureHebrewSources()
@@ -2591,7 +2649,7 @@ export class TempleHUD {
         });
     }
     const { era } = this.actions.state;
-    const signature = `${era}|${this.lang}|${this.category}|${this.scope}|${areHebrewSourcesLoaded() ? 1 : 0}|${query}`;
+    const signature = `${era}|${this.lang}|${this.category}|${this.scope}|${areFullSourcesLoaded() ? 1 : 0}|${areHebrewSourcesLoaded() ? 1 : 0}|${query}`;
     if (this.written.get('sourceQuery') === signature) return;
     this.written.set('sourceQuery', signature);
     const found = findSources(query, this.category, this.scope, era);
@@ -3140,7 +3198,7 @@ export class TempleHUD {
     const { sequence } = state;
     const stage = sequence ? this.sequenceOf(sequence.id) : null;
     const reading = this.drawerOpen && this.ref('drawer').dataset.view === 'detail' ? this.shownSource : null;
-    const entry = reading && Object.hasOwn(SOURCE_MAP, reading) ? SOURCE_MAP[reading]! : null;
+    const entry = reading && Object.hasOwn(SOURCE_INDEX_MAP, reading) ? SOURCE_INDEX_MAP[reading]! : null;
     return {
       shareUrl: this.actions.shareUrl(),
       era: localizeEraName(lang, TEMPLE_ERA_MAP[state.era]),

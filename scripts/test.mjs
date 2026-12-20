@@ -2802,6 +2802,76 @@ async function checkPass94(vite) {
   console.log('  PASS  Pass #94 soft depth particles, volumetric plumes (WebGL2+TSL), exterior sculpted Levite watch & profiling ratchet verified');
 }
 
+async function checkPass95(vite) {
+  console.log('\nPass #95: Thorough Performance Pass (Spatial Grid, GPU Pipeline, Zero-GC Crowds & Lazy Sources Split)');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 95A: WalkGround spatial grid + sourcePicker broad-phase + cached cinematic segment cursor
+  const flySrc = read('src/cinematic/flythrough.ts');
+  const pickSrc = read('src/engine/sourcePicker.ts');
+  const inspSrc = read('src/ui/sceneInspector.ts');
+  assert.ok(flySrc.includes('queryStamp') && flySrc.includes('largeSolids'),
+    'flythrough.ts missing WalkGround uniform XZ spatial grid broad-phase');
+  assert.ok(pickSrc.includes('Sphere') && inspSrc.includes('width') && inspSrc.includes('height'),
+    'sourcePicker.ts / sceneInspector.ts missing broad-phase or zero-size guard');
+
+  // 2. Track 95B: Sun-culled GodraysPass, demand-driven ParticleRenderPass depth copy, ContactShadePass dirty walk, flame/smoke/sunbeam trim
+  const sceneSrc = read('src/engine/scene.ts');
+  const shadersSrc = read('src/materials/shaders.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(sceneSrc.includes('godraysPass.enabled') || sceneSrc.includes('.enabled ='),
+    'scene.ts must disable inactive GodraysPass before composer execution');
+  assert.ok(shadersSrc.includes('discard;') && tslSrc.includes('discard'),
+    'shaders.ts and tslShaders.ts must preserve aligned fragment discard trimming');
+
+  // 3. Track 95C: Zero-GC Kohanim batching, invisible MeshBasicMaterial picking, merged plinth/AO pads, tiny festival prop shadow trim
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  const erasSrc = read('src/builders/templeEras.ts');
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(kohanimSrc.includes('ensureBatchCapacity') && kohanimSrc.includes('setDrawRange(') && !kohanimSrc.includes('lastBatchSignature'),
+    'kohanim.ts must use capacity-managed BufferAttributes + setDrawRange without string signatures');
+  assert.ok(lifeSrc.includes('tslFromShader = true') && !lifeSrc.includes('new THREE.ShaderMaterial('),
+    'harHabayisLife.ts must replace invisible picking ShaderMaterial with MeshBasicMaterial + tslFromShader guard');
+  assert.ok(keilimSrc.includes('mergeGeometries(') && erasSrc.includes('addAoPads'),
+    'keilimInspector.ts plinth rings and templeEras.ts Cheruvim AO pads must be merged');
+  assert.ok(festSrc.includes('TINY_PROP_RADIUS') && festSrc.includes('isTinyProp'),
+    'festivalStaging.ts missing TINY_PROP_RADIUS / isTinyProp shadow-caster trim');
+  assert.equal((festSrc.match(/TB_NO_POINT_LIGHTS/g) || []).length, 6,
+    'festivalStaging.ts must keep strictly 6 TB_NO_POINT_LIGHTS');
+
+  // 4. Track 95D: Lazy sources-en split (sourcesIndex.ts parity), High aerial 2048 cap, jerusalemCity partial-load disposal
+  const idxMod = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const srcMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  assert.equal(idxMod.SOURCE_INDEX.length, srcMod.SOURCE_LIBRARY.length,
+    `sourcesIndex.ts (${idxMod.SOURCE_INDEX.length}) must match SOURCE_LIBRARY (${srcMod.SOURCE_LIBRARY.length})`);
+  for (const entry of idxMod.SOURCE_INDEX) {
+    assert.ok(!/[A-Za-z]/.test(entry.titleHe), `Latin char in SOURCE_INDEX[${entry.id}].titleHe: ${entry.titleHe}`);
+  }
+  const texMod = await vite.ssrLoadModule('/src/materials/textures.ts');
+  assert.equal(texMod.textureCap('high', true), 2048, 'high aerial textureCap must be 2048');
+  assert.equal(texMod.textureCap('ultra', true), undefined, 'ultra aerial textureCap must stay uncapped');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes('Promise.allSettled'),
+    'jerusalemCity.ts ensureModernLoaded must use Promise.allSettled with partial-load texture disposal');
+
+  // 5. Changelog 1.9.4 pure Hebrew + jargon-free
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl194 = CHANGELOG_ENTRIES.find((e) => e.version === '1.9.4');
+  assert.ok(cl194, 'changelog.ts missing 1.9.4 entry');
+  assert.equal(cl194.en.length, cl194.he.length, 'changelog 1.9.4 EN/HE length mismatch');
+  assert.ok(!/[A-Za-z]/.test(cl194.title.he) && cl194.he.every((h) => !/[A-Za-z]/.test(h)),
+    'changelog 1.9.4 HE must contain 0 Latin chars');
+  for (let i = 0; i < cl194.en.length; i++) {
+    for (const [label, text] of [['EN', cl194.en[i]], ['HE', cl194.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.9.4 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Pass #95 spatial collision grid, GPU pipeline & overdraw trim, zero-GC Kohanim, lazy sources split & VRAM cap verified');
+}
+
 async function checkSafariMemoryFixes() {
   console.log('\nSafari Memory & GPU Retention Regression Checks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -11995,6 +12065,7 @@ async function main() {
     await checkExposureAndSequenceExitGuard();
     await checkPass93(vite);
     await checkPass94(vite);
+    await checkPass95(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.4',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Major Performance Pass: Faster Loading, Spatial Collision Indexing, GPU Overdraw Cuts & Zero-Stall Crowds',
+      he: 'שדרוג ביצועים מקיף: טעינה מהירה יותר, מפתח התנגשויות מרחבי, קיצוץ עומס גרפי וקהל חלק ללא גמגומים',
+    },
+    en: [
+      'Cut initial startup download size by loading the full English Torah source library on demand while keeping instant hover labels, compass navigation, and fast source browsing available immediately.',
+      'Accelerated walking, flight, and hover inspection across all six eras with spatial grid collision indexing (over 85 percent fewer collision checks per step) and conservative bounding-sphere picking filters.',
+      'Reduced GPU fillrate and frame cost by skipping inactive fullscreen sun-shaft passes, making soft-particle depth copies demand-driven, removing redundant per-frame shadow-pass hierarchy scans, and trimming empty flame, smoke, and sunbeam margins by 32 to 55 percent.',
+      'Eliminated distance-transition memory stalls on the Kohanim crowd through reusable capacity-managed geometry buffers, merged duplicate studio and First Temple shadow-pad draw calls, trimmed tiny festival prop shadow casters, and lowered desktop High aerial texture memory usage with clean failure disposal.',
+    ],
+    he: [
+      'הוקטן משקל הטעינה הראשונית באמצעות טעינת ספריית המקורות המלאה לפי דרישה, תוך שמירה על תוויות ריחוף מיידיות, ניווט ודפדוף מהיר במקורות.',
+      'הואצו ההליכה, הריחוף וזיהוי העצמים בכל שש התקופות בעזרת מפתח התנגשויות מרחבי (הפחתה של למעלה משמונים וחמישה אחוזים בבדיקות התנגשות בכל צעד) וסינון מוקדם של מרחבי בחירה.',
+      'הופחת עומס העיבוד הגרפי על ידי דילוג על מעברי קרני שמש בלתי פעילים, ביצוע העתקת עומק לחלקיקים רק בעת הצורך, הסרת סריקות מיותרות של עץ הצללים וקיצוץ שוליים ריקים בלהבות, בעשן ובקרני השמש.',
+      'בוטלו השהיות זיכרון במעברי מרחק של קהל הכהנים באמצעות מאגרי גאומטריה רב־פעמיים, אוחדו קריאות ציור כפולות, צומצמו מטילי צל זעירים בחגים והופחתה צריכת הזיכרון של תצלומי האוויר במחשב עם פינוי מסודר במקרה של שגיאת טעינה.',
+    ],
+  },
+  {
     version: '1.9.3',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

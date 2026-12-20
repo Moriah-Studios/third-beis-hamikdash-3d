@@ -240,11 +240,38 @@ function accumulate(out: Triple, a: Vec3, b: Vec3, ease: number, weight: number,
   }
 }
 
+// Earlier films switch on the cut itself. The continuous camera keeps the
+// preceding Hermite segment at equality, including the final endpoint.
+class FilmCursor {
+  private index = 0;
+  constructor(private readonly times: number[], private readonly continuous = false) {}
+
+  private reached(i: number, t: number): boolean {
+    return this.continuous ? this.times[i]! < t : this.times[i]! <= t;
+  }
+
+  at(t: number): number {
+    const last = this.times.length - (this.continuous ? 2 : 1);
+    let i = this.index;
+    if (!i || this.reached(i, t)) {
+      if (i === last || !this.reached(i + 1, t)) return i;
+      i++;
+      if (i === last || !this.reached(i + 1, t)) return this.index = i;
+    }
+    let lo = 0, hi = last;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >>> 1;
+      if (this.reached(mid, t)) lo = mid;
+      else hi = mid - 1;
+    }
+    return this.index = lo;
+  }
+}
+
+const cameraCursor = new FilmCursor(CAMERA_KEYS.map(key => key.time), true);
+const filmCursors: Partial<Record<EarlierEra, FilmCursor>> = {};
 function keyIndex(era: EarlierEra, t: number): number {
-  const { keys } = ERA_FILMS[era];
-  let i = 0;
-  while (i + 1 < keys.length && keys[i + 1]!.t <= t) i++;
-  return i;
+  return (filmCursors[era] ??= new FilmCursor(ERA_FILMS[era].keys.map(key => key.t))).at(t);
 }
 
 /** Public samples are independent. The rig reuses its own buffer. */
@@ -271,8 +298,7 @@ function samplePose(out: PoseBuffer, seconds: number, float: boolean, era: Templ
   for (const [offset, weight] of DAMPING) {
     const at = t + offset * taper;
     if (era === 'bayis_shlishi') {
-      let i = 0;
-      while (i + 2 < CAMERA_KEYS.length && CAMERA_KEYS[i + 1]!.time < at) i++;
+      const i = cameraCursor.at(at);
       const a = CAMERA_KEYS[i]!, b = CAMERA_KEYS[i + 1]!;
       const dt = b.time - a.time, u = (at - a.time) / dt;
       const ease = u * u * (3 - 2 * u);
@@ -2055,12 +2081,83 @@ const BODY_PROBE_DIRS: readonly (readonly [number, number])[] = Array.from(
   { length: 8 },
   (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const,
 );
+const CELL = 12;
 export class WalkGround {
   private readonly next: Triple = [0, 0, 0];
   private era: TempleEraId = 'bayis_shlishi';
   private reading: ShittahOptions = DEFAULT_SHITTAH;
   private existingPlatform = true;
-  private solids: readonly Solid[] = groundOf('bayis_shlishi', DEFAULT_SHITTAH, true);
+  private solids: readonly Solid[] = [];
+  private readonly grid = new Map<number, Map<number, number[]>>();
+  private readonly largeSolids: number[] = [];
+  private readonly flightSample = new THREE.Vector3();
+  private stamps = new Int32Array(0);
+  private candidates = new Int32Array(0);
+  private queryStamp = 0;
+
+  constructor() { this.refreshSolids(); }
+
+  private indexSolids(solids: readonly Solid[]): void {
+    if (this.solids === solids) return;
+    this.solids = solids;
+    this.grid.clear();
+    this.largeSolids.length = 0;
+    this.stamps = new Int32Array(solids.length);
+    this.candidates = new Int32Array(solids.length);
+    for (let i = 0; i < solids.length; i++) {
+      const { x, z } = solids[i]!;
+      if (x[1] - x[0] > 48 || z[1] - z[0] > 48 || x[1] < x[0] || z[1] < z[0]) {
+        this.largeSolids.push(i);
+        continue;
+      }
+      for (let u = Math.floor(x[0] / CELL); u <= Math.floor(x[1] / CELL); u++) {
+        let column = this.grid.get(u);
+        if (!column) this.grid.set(u, column = new Map());
+        for (let v = Math.floor(z[0] / CELL); v <= Math.floor(z[1] / CELL); v++) {
+          let cell: number[] | undefined = column.get(v);
+          if (!cell) column.set(v, cell = []);
+          cell.push(i);
+        }
+      }
+    }
+  }
+
+  // Scratch belongs to one scan. Include a rounding margin for padded faces
+  // exactly on cell boundaries. Very long flights are cheaper to scan directly.
+  private query(x: number, z: number, pad: number, endX = x, endZ = z): number {
+    const margin = Math.max(0, pad) + 1e-8;
+    const left = Math.floor((Math.min(x, endX) - margin) / CELL);
+    const right = Math.floor((Math.max(x, endX) + margin) / CELL);
+    const low = Math.floor((Math.min(z, endZ) - margin) / CELL);
+    const high = Math.floor((Math.max(z, endZ) + margin) / CELL);
+    const { candidates, stamps, largeSolids } = this;
+    if (!((right - left + 1) * (high - low + 1) <= this.solids.length)
+      || !Number.isSafeInteger(right) || !Number.isSafeInteger(high)) {
+      for (let i = 0; i < this.solids.length; i++) candidates[i] = i;
+      return this.solids.length;
+    }
+    if (++this.queryStamp > 0x7fffffff) {
+      stamps.fill(0);
+      this.queryStamp = 1;
+    }
+    candidates.set(largeSolids);
+    let count = largeSolids.length;
+    for (let u = left; u <= right; u++) {
+      const column = this.grid.get(u);
+      if (!column) continue;
+      for (let v = low; v <= high; v++) {
+        const cell: number[] | undefined = column.get(v);
+        if (!cell) continue;
+        for (let j = 0; j < cell.length; j++) {
+          const i = cell[j]!;
+          if (stamps[i] === this.queryStamp) continue;
+          stamps[i] = this.queryStamp;
+          candidates[count++] = i;
+        }
+      }
+    }
+    return count;
+  }
 
   private amahMeters = BASE_AMAH_METERS;
 
@@ -2090,7 +2187,7 @@ export class WalkGround {
   private refreshSolids(): void {
     const solids = groundOf(this.era, this.reading, this.existingPlatform);
     if (this.amahMeters === BASE_AMAH_METERS) {
-      this.solids = solids;
+      this.indexSolids(solids);
       return;
     }
     // The surveyed platform and common approaches are siblings of the scaled Temple root.
@@ -2098,13 +2195,13 @@ export class WalkGround {
     const fixed = new Set(this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : SHARED_APPROACHES);
     const scale = this.amahMeters / BASE_AMAH_METERS;
     const fromBaseX = (x: number) => this.amosX(x * AMAH);
-    this.solids = solids.map((solid) => fixed.has(solid) ? {
+    this.indexSolids(solids.map((solid) => fixed.has(solid) ? {
       x: [fromBaseX(solid.x[0]), fromBaseX(solid.x[1])],
       z: [solid.z[0] / scale, solid.z[1] / scale],
       base: solid.base / scale,
       top: (x, z) => solid.top(this.worldX(x) / AMAH, z * scale) / scale,
       noFloor: solid.noFloor,
-    } : solid);
+    } : solid));
   }
 
   private baseFloor(x: number, z: number): number {
@@ -2143,8 +2240,8 @@ export class WalkGround {
       && feet >= ERA_LAYOUT[this.era].levels.ulam - 0.5 && feet <= ERA_LAYOUT[this.era].levels.ulam + 2.0;
     const girth = inTraksin ? Math.min(this.girthAmos, 0.28) : this.girthAmos;
     const g2 = girth * girth;
-    for (let s = 0; s < this.solids.length; s++) {
-      const solid = this.solids[s]!;
+    for (let s = 0, n = this.query(x, z, girth); s < n; s++) {
+      const solid = this.solids[this.candidates[s]!]!;
       if (solid.base >= ceilY) continue;
       const x0 = solid.x[0], x1 = solid.x[1], z0 = solid.z[0], z1 = solid.z[1];
       if (x + girth <= x0 || x - girth >= x1 || z + girth <= z0 || z - girth >= z1) continue;
@@ -2179,8 +2276,10 @@ export class WalkGround {
     const base = this.baseFloor(x, z);
     let best = !inMokedSub && base <= feet + STEP ? base : -Infinity;
     // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
+    const count = this.query(x, z, 0.1);
     for (const [dx, dz] of FOOT_PROBES) {
-      for (const solid of this.solids) {
+      for (let s = 0; s < count; s++) {
+        const solid = this.solids[this.candidates[s]!]!;
         if (solid.noFloor || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
         const top = solid.top(x + dx, z + dz);
         if (top <= feet + STEP && top > best) best = top;
@@ -2199,10 +2298,22 @@ export class WalkGround {
     const maxWalkTop = HIGHEST[this.era] + 0.5;
     let probeY = camY;
     let best: number | null = null;
+    const count = this.query(x, z, 0.35);
+    // Each raise changes eligibility later in the same pass. Merge back
+    // into original solid order without allocating a sorted slice.
+    for (let i = 1; i < count; i++) {
+      const id = this.candidates[i]!;
+      let j = i;
+      while (j && this.candidates[j - 1]! > id) {
+        this.candidates[j] = this.candidates[j - 1]!;
+        j--;
+      }
+      this.candidates[j] = id;
+    }
     for (let pass = 0; pass < 4; pass++) {
       let raised = false;
-      for (let s = 0; s < this.solids.length; s++) {
-        const solid = this.solids[s]!;
+      for (let s = 0; s < count; s++) {
+        const solid = this.solids[this.candidates[s]!]!;
         if (solid.noFloor) continue;
         if (x < solid.x[0] - 0.35 || x > solid.x[1] + 0.35 || z < solid.z[0] - 0.35 || z > solid.z[1] + 0.35) continue;
         const cx = Math.max(solid.x[0], Math.min(solid.x[1], x));
@@ -2270,8 +2381,8 @@ export class WalkGround {
       const px = x0 + (x1 - x0) * f;
       const py = y0 + (y1 - y0) * f;
       const pz = z0 + (z1 - z0) * f;
-      for (let s = 0; s < this.solids.length; s++) {
-        const solid = this.solids[s]!;
+      for (let s = 0, n = this.query(px, pz, pad); s < n; s++) {
+        const solid = this.solids[this.candidates[s]!]!;
         if (px < solid.x[0] - pad || px > solid.x[1] + pad || pz < solid.z[0] - pad || pz > solid.z[1] + pad) continue;
         if (py < solid.base - 0.45) continue;
         const top = solid.top(px, pz);
@@ -2296,8 +2407,8 @@ export class WalkGround {
       const px = x0 + (x1 - x0) * f;
       const py = y0 + (y1 - y0) * f;
       const pz = z0 + (z1 - z0) * f;
-      for (let s = 0; s < this.solids.length; s++) {
-        const solid = this.solids[s]!;
+      for (let s = 0, n = this.query(px, pz, pad); s < n; s++) {
+        const solid = this.solids[this.candidates[s]!]!;
         if (!isTallWallHit(solid, px, py, pz, pad)) continue;
         if (solidContainsPoint(solid, x0, y0, z0)) continue;
         return (k - 1) / samples;
@@ -2311,8 +2422,10 @@ export class WalkGround {
     const x = this.amosX(from.x), z = from.z / this.amahMeters;
     const dx = this.amosX(to.x) - x, dz = to.z / this.amahMeters - z;
     const speedBound = (from.distanceTo(to) + Math.PI * rise) / this.amahMeters;
-    const point = new THREE.Vector3();
-    for (const solid of this.solids) {
+    const point = this.flightSample;
+    const count = this.query(x, z, 0, x + dx, z + dz);
+    for (let s = 0; s < count; s++) {
+      const solid = this.solids[this.candidates[s]!]!;
       let enter = 0, leave = 1;
       if (dx === 0) {
         if (x < solid.x[0] || x > solid.x[1]) continue;
@@ -2339,8 +2452,8 @@ export class WalkGround {
 
   /** True when `(x, y, z)` in amos lies within `pad` amos of any tall (`>= 6` amos) `noFloor` wall solid. */
   hitsTallWall(x: number, y: number, z: number, pad = 0.75): boolean {
-    for (let s = 0; s < this.solids.length; s++) {
-      if (isTallWallHit(this.solids[s]!, x, y, z, pad)) return true;
+    for (let s = 0, n = this.query(x, z, pad); s < n; s++) {
+      if (isTallWallHit(this.solids[this.candidates[s]!]!, x, y, z, pad)) return true;
     }
     return false;
   }

@@ -1,8 +1,8 @@
 import { AMAH, HAR_HABAYIS, FLYTHROUGH_CHAPTERS, POI_LIST } from './dimensions'
 import type { FestivalEventId } from './events'
 import type { LocalePack } from './locales/fr'
-import { SOURCE_MAP } from './sources'
-import type { SourceCategory, TorahCitation } from './sources'
+import { SOURCE_INDEX_MAP, getLoadedSources } from './sourcesIndex'
+import type { SourceCategory, TorahCitation } from './sourcesIndex'
 
 export type Lang = 'en' | 'he' | 'fr' | 'ru' | 'es'
 export type BaseLang = 'en' | 'he'
@@ -588,28 +588,41 @@ export const areHebrewSourcesLoaded = (): boolean => heSources !== null
 
 export function ensureHebrewSources(): Promise<void> {
   if (heSources) return Promise.resolve()
-  return (heSourcesPromise ??= import('./sourcesHe').then((mod) => {
-    heSources = mod.SOURCE_ENTRIES_HE
-  }))
+  return (heSourcesPromise ??= import('./sourcesHe')
+    .then((mod) => {
+      heSources = mod.SOURCE_ENTRIES_HE
+    })
+    .catch((err: unknown) => {
+      heSourcesPromise = null
+      throw err
+    }))
 }
 
 export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry {
-  if (!Object.hasOwn(SOURCE_MAP, id)) throw new RangeError('Unknown source ' + id)
+  if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) throw new RangeError('Unknown source ' + id)
   const effective = baseLang(lang)
-  if (effective === 'he' && heSources) return heSources[id]!
-  const entry = SOURCE_MAP[id]!
-  if (effective === 'he') {
-    return {
-      title: entry.titleHe,
-      dimension: entry.dimension,
-      summary: entry.summary,
-      citations: entry.citations,
-      subDetails: entry.subDetails,
-      reconciliation: entry.reconciliation,
+  if (effective === 'he' && heSources && Object.hasOwn(heSources, id)) return heSources[id]!
+  const entry = getLoadedSources()?.SOURCE_MAP[id]
+  if (entry) {
+    if (effective === 'he') {
+      return {
+        title: entry.titleHe,
+        dimension: entry.dimension,
+        summary: entry.summary,
+        citations: entry.citations,
+        subDetails: entry.subDetails,
+        reconciliation: entry.reconciliation,
+      }
     }
+    const { titleEn: title, dimension, summary, citations, subDetails, reconciliation } = entry
+    return { title, dimension, summary, citations, subDetails, reconciliation }
   }
-  const { titleEn: title, dimension, summary, citations, subDetails, reconciliation } = entry
-  return { title, dimension, summary, citations, subDetails, reconciliation }
+  const meta = SOURCE_INDEX_MAP[id]!
+  return {
+    title: effective === 'he' ? meta.titleHe : meta.titleEn,
+    summary: '',
+    citations: [],
+  }
 }
 
 // The blueprint uses string IDs. Check its static Hebrew tables at module initialization,

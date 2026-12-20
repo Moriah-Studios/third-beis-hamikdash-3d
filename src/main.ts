@@ -98,7 +98,7 @@ import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequ
 import type { SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
-import { SOURCE_MAP, type SourceCategory } from './data/sources';
+import { SOURCE_INDEX_MAP, ensureFullSources, getLoadedSources, type SourceCategory } from './data/sourcesIndex';
 import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms, toMaterialQuality } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
@@ -2992,6 +2992,7 @@ async function boot(): Promise<Temple> {
     storyToken++;
     storyTheater?.close();
     const run = async (): Promise<void> => {
+      void ensureFullSources().catch(() => {});
       const [{ PLAYTHROUGH_META }] = await Promise.all([
         import('./data/playthroughWorldData'),
         !playthroughCtrl || !playthroughWorld || !playthroughSfx
@@ -3211,7 +3212,7 @@ async function boot(): Promise<Temple> {
         lastPtHoverAt = now;
         const landmarkId = picker.pick(nx, ny);
         ptCanvas.style.cursor = landmarkId ? 'pointer' : '';
-        hud.showTip(landmarkId ? SOURCE_MAP[landmarkId]! : null, ev.clientX, ev.clientY);
+        hud.showTip(landmarkId ? SOURCE_INDEX_MAP[landmarkId]! : null, ev.clientX, ev.clientY);
       } else if (playthroughCtrl.currentMode === 'overhead') {
         ptCanvas.style.cursor = '';
       }
@@ -3238,8 +3239,18 @@ async function boot(): Promise<Temple> {
       // Clicking a Temple building/vessel while walking in 1st-Person (or Shift-click in Overhead) inspects it!
       if (!playthroughCtrl.dialogueOpen && (playthroughCtrl.currentMode === 'first_person' || ev.shiftKey)) {
         const landmarkId = picker.pick(nx, ny);
-        if (landmarkId && SOURCE_MAP[landmarkId]) {
-          playthroughCtrl.inspectLandmark(SOURCE_MAP[landmarkId]!);
+        if (landmarkId && Object.hasOwn(SOURCE_INDEX_MAP, landmarkId)) {
+          const loaded = getLoadedSources()?.SOURCE_MAP[landmarkId];
+          if (loaded) {
+            playthroughCtrl.inspectLandmark(loaded);
+          } else {
+            void ensureFullSources().then(({ SOURCE_MAP }) => {
+              const entry = SOURCE_MAP[landmarkId];
+              if (entry && playthroughCtrl?.active && !playthroughCtrl.dialogueOpen) {
+                playthroughCtrl.inspectLandmark(entry);
+              }
+            }).catch((err: unknown) => { console.error(err); });
+          }
           return;
         }
       }
@@ -4313,7 +4324,11 @@ async function boot(): Promise<Temple> {
   const enterVR = async (): Promise<boolean> => {
     if (!navigator.xr) return false;
     if (!vr) {
-      const { createVRController } = await import('./engine/vrController');
+      const [{ createVRController }] = await Promise.all([
+        import('./engine/vrController'),
+        ensureFullSources().catch(() => {}),
+        lang === 'he' ? ensureHebrewSources().catch(() => {}) : Promise.resolve(),
+      ]);
       vr ??= createVRController({
         renderer: engine.renderer, scene: engine.scene, camera: engine.camera,
         // The rig samples the desktop eye on entry and restores the camera on exit.
@@ -4354,12 +4369,14 @@ async function boot(): Promise<Temple> {
             story: storyTheater?.getVrView() ?? null,
           }),
           resolveSource(id): VRSourceCard | null {
-            const entry = SOURCE_MAP[id];
-            if (!entry) return null;
+            const fullEntry = getLoadedSources()?.SOURCE_MAP[id];
+            const meta = fullEntry ?? SOURCE_INDEX_MAP[id];
+            if (!meta) return null;
+            if (!fullEntry) void ensureFullSources().catch(() => {});
             const localized = getLocalizedSource(id, lang);
             return {
               title: localized.title,
-              hebrew: entry.titleHe,
+              hebrew: meta.titleHe,
               dimension: localized.dimension,
               summary: localized.summary,
               citations: localized.citations,
@@ -4882,7 +4899,7 @@ async function boot(): Promise<Temple> {
     canvas: engine.renderer.domElement,
     picker,
     active: () => !ruler?.active && !actions.state.studyModalOpen && !vr?.isPresenting && !keilimUi?.active && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
-    hover: (id, x, y) => hud.showTip(id ? SOURCE_MAP[id]! : null, x, y),
+    hover: (id, x, y) => hud.showTip(id ? SOURCE_INDEX_MAP[id]! : null, x, y),
     open: (id) => {
       if (shiurStudio?.active && shiurStudio.handleSourcePick(id)) return;
       guidedTour?.pause();

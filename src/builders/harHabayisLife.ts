@@ -4234,8 +4234,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   // --- What the pointer finds -------------------------------------------------------------------
   // One block for each person and thing. The material is never drawn, so this costs no draw call, and the blocks are
-  // put in place only when somebody points. As a shader material it also stays out of an exported model.
-  const unseen = new THREE.ShaderMaterial({ name: 'har-habayis-target', visible: false, side: THREE.DoubleSide });
+  // put in place only when somebody points. `visible: false` keeps it out of the render lists, and `raycast` ignores that
+  // flag. `tslFromShader` makes `isUnexportable` in `main.ts` leave these blocks out of an exported model, as before.
+  const unseen = new THREE.MeshBasicMaterial({ name: 'har-habayis-target', visible: false, side: THREE.DoubleSide });
+  unseen.userData.tslFromShader = true;
   const cube = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const targetsIn = (s: Stage, id: HarHabayisStationId): number => s.people.filter((p) => p.station === id).length + (s.targets.get(id)?.length ?? 0);
   const pickRay = new THREE.Ray();

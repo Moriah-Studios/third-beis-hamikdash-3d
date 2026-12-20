@@ -12,7 +12,7 @@ import { TEMPLE_ERAS, type TempleEraId } from './eras';
 import { PLAYTHROUGH_MENU, STORY_MENU, type PlaythroughMenuId, type StoryId } from './grandeur';
 import type { PlaythroughId } from './playthroughs';
 import { SHITTAH_CONTROLS, type ShittahOptions } from './shittos';
-import { SOURCE_LIBRARY, SOURCE_MAP } from './sources';
+import { SOURCE_LIBRARY, SOURCE_MAP } from './sourcesIndex';
 import type { InspectableKliId } from '../builders/keilimInspector';
 
 // ---------------------------------------------------------------------------

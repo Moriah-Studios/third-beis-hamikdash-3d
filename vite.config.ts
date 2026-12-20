@@ -50,11 +50,42 @@ function mobileTextures(): Plugin {
   };
 }
 
+/**
+ * Startup modules that only validate Torah source IDs (`Object.hasOwn(SOURCE_MAP, id)` or
+ * `SOURCE_LIBRARY.map(({ id }) => id)`) are redirected to the slim `sourcesIndex.ts` catalog at build time
+ * so the ~346 KB English prose module (`sources.ts`) stays off the initial startup bundle and loads on demand.
+ */
+const ID_ONLY_SOURCE_IMPORTERS = [
+  '/src/engine/sourceTags.ts',
+  '/src/builders/specCompiler.ts',
+  '/src/engine/assetLibrary.ts',
+  '/src/builders/harHabayisLife.ts',
+] as const;
+
+function deferSourcesIndex(): Plugin {
+  let indexPath = '';
+  return {
+    name: 'defer-sources-index',
+    apply: 'build',
+    enforce: 'pre',
+    configResolved(config) {
+      indexPath = `${config.root.replace(/\\/g, '/')}/src/data/sourcesIndex.ts`;
+    },
+    resolveId(source, importer) {
+      if (!importer) return null;
+      if (source !== '../data/sources' && source !== './data/sources') return null;
+      const norm = importer.replace(/\\/g, '/');
+      if (ID_ONLY_SOURCE_IMPORTERS.some((suffix) => norm.endsWith(suffix))) return indexPath;
+      return null;
+    },
+  };
+}
+
 // `base: './'` keeps every asset URL relative, so the same build works from
 // GitHub Pages sub-paths, a local static server and the dev server.
 export default defineConfig({
   base: './',
-  plugins: [mobileTextures()],
+  plugins: [mobileTextures(), deferSourcesIndex()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
   worker: {
@@ -81,6 +112,7 @@ export default defineConfig({
             { name: 'webgpu-tsl', test: /\/src\/(?:engine\/webgpuRuntime|materials\/tslShaders)\.ts$/ },
             // Static imports, preloaded in parallel with the entry. Reuse the model across HUD-only releases.
             { name: 'temple-model', test: /\/src\/(builders\/(templeArchitecture|sacredVessels)|engine\/scene)\.ts$/ },
+            { name: 'sources-en', test: /\/src\/data\/sources\.ts$/ },
             { name: 'sources-he', test: /\/src\/data\/sourcesHe\.ts$/ },
             { name: 'kohanim', test: /\/src\/builders\/kohanim\.ts$/ },
             { name: 'matmoniyos', test: /\/src\/builders\/matmoniyosCutaway\.ts$/ },

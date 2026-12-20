@@ -21,7 +21,7 @@ import { baseLang } from './i18n';
 import type { Lang } from './i18n';
 import type { BilingualText } from './playthroughs';
 import { getSequenceForEra, type SequenceId } from './sequences';
-import { SOURCE_MAP } from './sources';
+import { SOURCE_MAP } from './sourcesIndex';
 import { AMAH_STANDARDS, type AmahStandardId } from './units';
 
 export type GuidedTourId = 'first_visit' | 'sacred_vessels' | 'day_in_mikdash';

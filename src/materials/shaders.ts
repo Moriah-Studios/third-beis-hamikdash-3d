@@ -747,7 +747,6 @@ attribute float aSlice;
 attribute float aIsSpark;
 attribute vec4 aSeed;
 uniform float uTime;
-uniform float uSliceDepth;
 uniform float uRadius;
 uniform float uRise;
 uniform float uSize;
@@ -795,9 +794,15 @@ void main() {
   vec3 toEye = normalize(eye - centre);
   vec3 right = normalize(vec3(toEye.z, 0.0, -toEye.x) + vec3(1e-5, 0.0, 0.0));
   vec3 up = cross(toEye, right);
-  vFire = centre + (toEye * aSlice + right * position.x + up * position.y) * ${FLAME_REACH.toFixed(2)};
-  // One step from this slice towards the next, along the line of sight.
-  vAway = normalize(vFire - eye) * uSliceDepth;
+  // Fit each slice to the upright cylinder that the fragment shader keeps (radius² 1.45, height 0..2.95). What lies
+  // outside of it was always thrown away, and the outermost slices miss it altogether.
+  float gap = max(0.0, abs(aSlice) * up.y - abs(toEye.y)) * ${FLAME_REACH.toFixed(2)};
+  float halfWide = sqrt(max(1.46 - gap * gap, 0.0)) * ${(1 / FLAME_REACH).toFixed(5)};
+  float tall = ((position.y > 0.0 ? ${(2.96 - FLAME_CENTRE).toFixed(2)} : ${FLAME_CENTRE.toFixed(2)}) * up.y + 1.21 * abs(toEye.y)) * ${(1 / FLAME_REACH).toFixed(5)};
+  vec2 card = position.xy * vec2(halfWide, min(tall, 1.0));
+  vFire = centre + (toEye * aSlice + right * card.x + up * card.y) * ${FLAME_REACH.toFixed(2)};
+  // The line of sight. Made a unit vector in the fragment, so that it does not depend on the size of the card.
+  vAway = vFire - eye;
   vSparkUv = vec2(0.0);
   vLife = 0.0;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vFire, 1.0);
@@ -854,7 +859,9 @@ void main() {
     return;
   }
   vec3 p = vFire;
-  if (p.y < 0.0 || p.y > 2.95 || dot(p.xz, p.xz) > 1.45) discard;
+  // These bounds, and the two on r and h below, are where the fades of the density reach 0. So nothing visible goes,
+  // and the noise is not read there.
+  if (p.y <= 0.02 || p.y >= 2.75 || dot(p.xz, p.xz) > 1.45) discard;
   float t = uTime;
   // The hot column rolls as it rises. Higher up it swings wider.
   vec3 drift = vec3(p.x, p.y * 0.72 - t * 1.35, p.z) * 1.55 + uSeed;
@@ -862,16 +869,16 @@ void main() {
   p.xz += roll * (0.10 + 0.42 * p.y);
   // Air drawn in from the sides gathers the flames towards the middle.
   float r = length(p.xz) * (1.0 + 0.20 * p.y);
-  if (r > 1.05) discard;
+  if (r >= 1.0) discard;
   // Fine licks are narrower than the gap between two slices. Drawn out along the line of sight they
   // go through several slices, and so they show as one clean edge and not as a comb of edges.
-  vec3 along = vAway / uSliceDepth;
+  vec3 along = normalize(vAway);
   vec3 f = p - along * dot(p - vec3(0.0, ${FLAME_CENTRE.toFixed(2)}, 0.0), along) * 0.8;
   // Every tongue has its own height, and the heights wander.
   float tongue = smoothstep(0.12, 0.88, tbTexNoise2(f.xz * 3.1 + vec2(t * 0.42, -t * 0.33) + uSeed));
   float top = mix(0.75, 2.35, exp(-r * r * 2.0)) * (0.55 + 0.80 * tongue);
   float h = p.y / top;
-  if (h > 1.55) discard;
+  if (h >= 1.5) discard;
   // Long licks, then fine tearing blended with fluid-simulated fire turbulence texture (Nano Banana VFX).
   vec3 lick = vec3(f.x * 3.3 + roll.x * 1.6, f.y * 1.45 - t * 2.35, f.z * 3.3 + roll.y * 1.6) + uSeed * 1.7;
   float fine = tbTexNoise3(lick * vec3(2.3, 1.7, 2.3) + vec3(0.0, -t * 1.3, 4.1));
@@ -911,6 +918,7 @@ void main() {
     thick *= 1.2 + 0.8 * col.r;
   #endif
   float body = (1.0 - exp(-thick)) * min(uIntensity, 1.0);
+  if (body < 0.004) discard;
   gl_FragColor = vec4(col * max(uIntensity, 1.0) * body, body) * tbParticleContact(0.18);
   ${FRAGMENT_OUTPUT}
 }
@@ -1410,6 +1418,9 @@ void main() {
 }
 `;
 
+/** Rows of quads in the smoke pillar. */
+const SMOKE_ROWS = 20;
+
 const SMOKE_VERTEX = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vRight;
@@ -1418,14 +1429,20 @@ varying vec3 vWorld;
 uniform vec2 uWind;
 uniform float uHeight;
 uniform float uHalfWidth;
+uniform float uRadius0;
+uniform float uRadius1;
 void main() {
-  vUv = uv;
   vec3 base = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   vec3 flatCam = vec3(cameraPosition.x - base.x, 0.0, cameraPosition.z - base.z);
   vToCam = normalize(flatCam + vec3(0.0, 0.0, 1e-4));
   vRight = vec3(vToCam.z, 0.0, -vToCam.x);
+  // Narrow the card to the widest that the billows can be at this height. Each row takes the radius of the row above
+  // it, so the straight edges between rows stay outside of the curve.
+  float reach = mix(uRadius0, uRadius1, pow(min(position.y + ${(1 / SMOKE_ROWS).toFixed(3)}, 1.0), 0.65)) * 1.24;
+  float across = position.x * min(reach / uHalfWidth, 1.0);
+  vUv = vec2(across + 0.5, uv.y);
   // Avos 5:5 — only the upper dispersion veil moves.
-  vec3 p = base + vRight * position.x * 2.0 * uHalfWidth + vec3(0.0, position.y * uHeight, 0.0);
+  vec3 p = base + vRight * across * 2.0 * uHalfWidth + vec3(0.0, position.y * uHeight, 0.0);
   p.xz += uWind * smoothstep(0.55, 1.0, position.y);
   vWorld = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -1473,17 +1490,31 @@ void main() {
   if (abs(nx) >= 1.0) discard;
   float rim = 1.0 - nx * nx;
   float nz = sqrt(rim);
+  // It gathers slowly out of the last wisps of flame.
+  float ends = smoothstep(0.0, 1.0, y / (uRadius0 * 7.0)) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
+  float cover = ends * uDensity * mix(1.0, 0.6, vUv.y) * min(uIntensity, 1.0);
+  // The most that the noise below could leave here. Stop before reading it where that is nothing.
+  if (cover * smoothstep(0.0, 0.90, rim * 1.5) < 0.004) discard;
   // Sample noise on the surface of a cylinder, so the column reads as round.
   vec3 q = vec3(x, yy, nz * radius) / uRadius1 * 1.7 + vec3(0.0, 0.0, uTime * 0.09);
   float big = heap(q);
-  float dx = heap(q + vec3(0.24, 0.0, 0.0)) - big;
-  float dy = heap(q + vec3(0.0, 0.24, 0.0)) - big;
   float fine = tbTexNoise3(q * vec3(2.93, 2.67, 3.07) + big * 2.4 + vec3(1.7, 0.0, 3.1)) * 0.62
              + tbTexNoise3(q * vec3(6.47, 5.83, 6.91) + big * 3.1 - vec3(0.0, uTime * 0.183, 0.0)) * 0.38;
   if (uFireTexReady > 0.5) {
     float wisp = dot(texture2D(uFireTex, vec2(x / (uRadius1 * 3.4) + 0.5, yy / (uRadius1 * 5.2))).rgb, vec3(0.45, 0.40, 0.15));
     fine = mix(fine, fine * 0.58 + clamp(wisp, 0.0, 1.0) * 0.65, 0.42);
   }
+  // Gently dampen upper-plume sky/moon scatter after dark so it blends naturally into deep indigo night.
+  float ambLum = dot(uAmbient, vec3(0.2126, 0.7152, 0.0722));
+  float sunLum = dot(uSunRadiance, vec3(0.2126, 0.7152, 0.0722));
+  float nightPlume = 1.0 - smoothstep(0.35, 1.15, ambLum + sunLum);
+  // The rim frays instead of ending on a line.
+  float body = smoothstep(0.0, 0.90, rim * (0.50 + 0.90 * fine)) * smoothstep(0.08, 0.60, big * 0.62 + fine * 0.46);
+  float nightAlphaFade = mix(1.0, mix(1.0, 0.65, smoothstep(0.28, 0.86, vUv.y)), nightPlume);
+  float alpha = clamp(body * cover * nightAlphaFade, 0.0, 0.94);
+  if (alpha < 0.004) discard;
+  float dx = heap(q + vec3(0.24, 0.0, 0.0)) - big;
+  float dy = heap(q + vec3(0.0, 0.24, 0.0)) - big;
   vec3 n = normalize(vRight * (nx - dx * 3.4) + vToCam * (nz + 0.20) - vec3(0.0, dy * 3.4, 0.0));
   // Light goes on from drop to drop inside the smoke. So it shades softly, the folds between two billows
   // are darker, and even in full sun it is less bright than white stone.
@@ -1494,20 +1525,10 @@ void main() {
   float cosSun = dot(viewDir, uSunDirection);
   float hgFwd = (1.0 - 0.62 * 0.62) / (4.0 * 3.14159 * pow(max(1.0 + 0.62 * 0.62 - 1.24 * cosSun, 0.05), 1.5));
   float through = (pow(max(cosSun, 0.0), 4.0) * 0.6 + min(hgFwd * 0.55, 1.4)) * (1.0 - 0.75 * rim);
-  // Gently dampen upper-plume sky/moon scatter after dark so it blends naturally into deep indigo night.
-  float ambLum = dot(uAmbient, vec3(0.2126, 0.7152, 0.0722));
-  float sunLum = dot(uSunRadiance, vec3(0.2126, 0.7152, 0.0722));
-  float nightPlume = 1.0 - smoothstep(0.35, 1.15, ambLum + sunLum);
   float upperNightFade = mix(1.0, mix(1.0, 0.34, smoothstep(0.18, 0.82, vUv.y)), nightPlume);
   vec3 light = (uAmbient * (0.70 + 0.25 * n.y) * open + uSunRadiance * 0.3183 * (0.52 * lit + 0.50 * through)) * upperNightFade;
   // The fire lights the column from below.
   light += uFireGlow * exp(-y / (uRadius0 * 4.0)) * (0.70 - 0.50 * n.y) * uIntensity;
-  // The rim frays instead of ending on a line.
-  float body = smoothstep(0.0, 0.90, rim * (0.50 + 0.90 * fine)) * smoothstep(0.08, 0.60, big * 0.62 + fine * 0.46);
-  // It gathers slowly out of the last wisps of flame.
-  float ends = smoothstep(0.0, 1.0, y / (uRadius0 * 7.0)) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
-  float nightAlphaFade = mix(1.0, mix(1.0, 0.65, smoothstep(0.28, 0.86, vUv.y)), nightPlume);
-  float alpha = clamp(body * ends * uDensity * mix(1.0, 0.6, vUv.y) * nightAlphaFade * min(uIntensity, 1.0), 0.0, 0.94);
   gl_FragColor = vec4(uTint * light * alpha, alpha) * tbParticleContact(0.45);
   ${FRAGMENT_OUTPUT}
 }
@@ -1702,7 +1723,7 @@ export function createAltarFireSystem(scale = 1, options: AltarFireOptions = {})
     const r0 = 0.62 * scale;
     const r1 = 1.75 * scale;
     const halfWidth = r1 * 1.3;
-    const quad = new THREE.PlaneGeometry(1, 1, 1, 20);
+    const quad = new THREE.PlaneGeometry(1, 1, 1, SMOKE_ROWS);
     quad.translate(0, 0.5, 0);
     quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, smokeHeight / 2, 0), smokeHeight / 2 + halfWidth);
     const pillar = new THREE.Mesh(quad, new THREE.ShaderMaterial({
@@ -2490,13 +2511,17 @@ export function createVolumetricSunbeamMaterial(
         float facing = abs(dot(normalize(vNormalW), vPerp / max(len, 1e-3)));
         float soft = pow(facing, uSoftness) * smoothstep(0.02, 0.30, len);
         float along = smoothstep(0.0, 0.10, vAlong) * pow(max(1.0 - vAlong, 0.0), 0.9);
+        float nearFade = smoothstep(0.3, 5.0, distance(cameraPosition, vWorld));
+        float shaft = uStrength * 1.35 * soft * along * nearFade;
+        // The shaft only adds light, so its alpha is 0. Test the most light it could add (2.365 is the top of the dust
+        // noise) before reading noise or depth. Courtyard shafts peak near 0.1, so the limit is far below 0.004.
+        if (shaft * mix(1.0, 2.365, uDust) * max(uColor.r, max(uColor.g, uColor.b)) < 0.001) discard;
         // 2 single-tap 3D noise lookups instead of 2× tbFbm3 (64 hashes/frag).
         float streak = tbTexNoise3(vec3(vWorld.xz * 0.42, uSeed * 7.0) + vAxis * uTime * 0.02);
         float motes = tbTexNoise3(vWorld * 1.45 + vec3(uTime * 0.05, -uTime * 0.03, uTime * 0.04));
         float air = mix(1.0, 0.35 + 1.3 * streak * (0.45 + 1.1 * motes), uDust);
-        float nearFade = smoothstep(0.3, 5.0, distance(cameraPosition, vWorld));
         // FrontSide draws half as many fragments as DoubleSide; 1.35× preserves visual luminance.
-        gl_FragColor = vec4(uColor * (uStrength * 1.35) * soft * along * air * nearFade, 0.0) * tbParticleContact(0.85);
+        gl_FragColor = vec4(uColor * shaft * air, 0.0) * tbParticleContact(0.85);
         ${FRAGMENT_OUTPUT}
       }`,
   });

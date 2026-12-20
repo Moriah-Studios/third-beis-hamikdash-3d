@@ -7708,8 +7708,13 @@ function buildRishon(store: Store): BuiltEra {
     }));
   })();
   {
-    const addAoPad = (parent: THREE.Object3D, tag: string, sx: number, sz: number, ox: number, oz: number): void => {
-      const geo = new THREE.PlaneGeometry(sx * AMAH, sz * AMAH).rotateX(-Math.PI / 2);
+    // Pads on one parent share a material, so they are merged into one geometry (one draw call).
+    const addAoPads = (parent: THREE.Object3D, tag: string, sx: number, sz: number, offsets: readonly (readonly [number, number])[]): void => {
+      const pads = offsets.map(([ox, oz]) => new THREE.PlaneGeometry(sx * AMAH, sz * AMAH)
+        .rotateX(-Math.PI / 2)
+        .translate(ox * AMAH, 0.014 * AMAH, oz * AMAH));
+      const geo = pads.length === 1 ? pads[0]! : mergeGeometries(pads, false) ?? pads[0]!;
+      if (geo !== pads[0]) for (const pad of pads) pad.dispose();
       const decal = new THREE.Mesh(geo, aoMat);
       decal.name = `${tag} contact AO`;
       decal.userData.devirContactAo = tag;
@@ -7718,11 +7723,10 @@ function buildRishon(store: Store): BuiltEra {
       decal.castShadow = false;
       decal.receiveShadow = false;
       decal.renderOrder = 1;
-      decal.position.set(ox * AMAH, 0.014 * AMAH, oz * AMAH);
       parent.add(decal);
     };
-    for (const s of signs) addAoPad(cheruvStand, 'cheruv-ao', 2.05, 2.45, 0.22, s * 5);
-    addAoPad(evenStand, 'aron-ao', 2.25, 3.25, 0, 0);
+    addAoPads(cheruvStand, 'cheruv-ao', 2.05, 2.45, signs.map((s) => [0.22, s * 5] as const));
+    addAoPads(evenStand, 'aron-ao', 2.25, 3.25, [[0, 0]]);
   }
 
   // --- Heichal: ten Menoros and that of Moshe between them, and so the tables ---------------

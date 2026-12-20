@@ -7164,7 +7164,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     });
   }
 
-  let batchSpans: { end: number; source: string }[] = [];
+  const batchSpans: { end: number; source: string }[] = [];
   const distantBatchMesh = new THREE.Mesh(new THREE.BufferGeometry(), distantMaterial);
   distantBatchMesh.name = 'distant-figures-batch';
   distantBatchMesh.castShadow = false;
@@ -7183,70 +7183,168 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   };
   group.add(distantBatchMesh);
 
-  let lastBatchSignature = '';
+  // Reusable batch state. Membership flags and the scratch index list are allocated once; the geometry keeps its
+  // attribute buffers and grows only when more figures than ever before are in the FAR tier at once.
+  const batchActive = new Uint8Array(batchEntries.length);
+  const batchScratch = new Uint16Array(batchEntries.length);
+  let batchMaxVerts = 0;
+  for (const e of batchEntries) batchMaxVerts += e.pos.length / 3;
+  const batchIndex32 = batchMaxVerts >= 65536;
+  let batchVertCap = 0;
+  let batchIndexCap = 0;
+  let batchPosAttr: THREE.BufferAttribute | undefined;
+  let batchNrmAttr: THREE.BufferAttribute | undefined;
+  let batchColAttr: THREE.BufferAttribute | undefined;
+  let batchIdxAttr: THREE.BufferAttribute | undefined;
+  const batchPosRange = { start: 0, count: 0 };
+  const batchColRange = { start: 0, count: 0 };
+  const batchIdxRange = { start: 0, count: 0 };
+  const batchCenter = new THREE.Vector3();
+  // While > 0, hydration installs mark the batch stale instead of rebuilding it once per station.
+  let batchDeferDepth = 0;
+  let batchStale = false;
+
+  const ensureBatchCapacity = (needV: number, needI: number): void => {
+    if (needV <= batchVertCap && needI <= batchIndexCap) return;
+    let maxIdx = 0;
+    for (const e of batchEntries) maxIdx += e.idx.length;
+    batchVertCap = Math.min(batchMaxVerts, Math.max(needV, Math.ceil(batchVertCap * 1.5)));
+    batchIndexCap = Math.min(maxIdx, Math.max(needI, Math.ceil(batchIndexCap * 1.5)));
+    batchPosAttr = new THREE.BufferAttribute(new Float32Array(batchVertCap * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    batchNrmAttr = new THREE.BufferAttribute(new Float32Array(batchVertCap * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    batchColAttr = new THREE.BufferAttribute(new Float32Array(batchVertCap * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    batchIdxAttr = new THREE.BufferAttribute(batchIndex32 ? new Uint32Array(batchIndexCap) : new Uint16Array(batchIndexCap), 1)
+      .setUsage(THREE.DynamicDrawUsage);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', batchPosAttr);
+    geo.setAttribute('normal', batchNrmAttr);
+    geo.setAttribute('color', batchColAttr);
+    geo.setIndex(batchIdxAttr);
+    geo.setDrawRange(0, 0);
+    geo.boundingBox = new THREE.Box3();
+    geo.boundingSphere = new THREE.Sphere();
+    distantBatchMesh.geometry.dispose();
+    distantBatchMesh.geometry = geo;
+  };
+
   const rebuildDistantBatch = (force = false): void => {
     if (!batchEntries.length) return;
-    let sig = '';
-    const active: StaticFarEntry[] = [];
+    if (batchDeferDepth > 0) {
+      batchStale = true;
+      return;
+    }
+    batchStale = false;
+    let changed = force;
+    let activeCount = 0;
     for (let i = 0; i < batchEntries.length; i++) {
       const entry = batchEntries[i]!;
       const farSlot = entry.station.lod.levels[FAR.tier]?.object;
       const hidden = Boolean(entry.station.figure.userData.festivalHidden || entry.station.figure.userData.storyHidden);
       const inFar = entry.station.figure.visible && !hidden && !!farSlot?.visible && entry.station.lod.visible;
-      sig += inFar ? '1' : '0';
-      if (inFar) active.push(entry);
+      const flag = inFar ? 1 : 0;
+      if (batchActive[i] !== flag) {
+        batchActive[i] = flag;
+        changed = true;
+      }
+      if (inFar) batchScratch[activeCount++] = i;
     }
-    if (!force && sig === lastBatchSignature) return;
-    lastBatchSignature = sig;
+    if (!changed) return;
     // Update individual FAR mesh visibility so batched figures are never double-drawn.
-    for (let i = 0; i < batchEntries.length; i++) {
-      const entry = batchEntries[i]!;
-      entry.farMesh.visible = sig[i] !== '1';
-    }
-    if (!active.length) {
+    for (let i = 0; i < batchEntries.length; i++) batchEntries[i]!.farMesh.visible = batchActive[i] !== 1;
+    if (!activeCount) {
       distantBatchMesh.visible = false;
-      distantBatchMesh.geometry.dispose();
-      distantBatchMesh.geometry = new THREE.BufferGeometry();
-      batchSpans = [];
+      distantBatchMesh.geometry.setDrawRange(0, 0);
+      batchSpans.length = 0;
       return;
     }
     let totalVerts = 0;
     let totalIndices = 0;
-    for (const e of active) {
+    for (let a = 0; a < activeCount; a++) {
+      const e = batchEntries[batchScratch[a]!]!;
       totalVerts += e.pos.length / 3;
       totalIndices += e.idx.length;
     }
-    const pos = new Float32Array(totalVerts * 3);
-    const nrm = new Float32Array(totalVerts * 3);
-    const col = new Float32Array(totalVerts * 4);
-    const idx = new Uint32Array(totalIndices);
-    const nextSpans: { end: number; source: string }[] = [];
+    ensureBatchCapacity(totalVerts, totalIndices);
+    const pos = batchPosAttr!.array as Float32Array;
+    const nrm = batchNrmAttr!.array as Float32Array;
+    const col = batchColAttr!.array as Float32Array;
+    const idx = batchIdxAttr!.array as Uint16Array | Uint32Array;
     let vOff = 0;
     let iOff = 0;
     let endTri = 0;
-    for (const e of active) {
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    // Spans are rewritten in place; entries already in the array are reused so no per-rebuild objects are made.
+    batchSpans.length = activeCount;
+    for (let a = 0; a < activeCount; a++) {
+      const e = batchEntries[batchScratch[a]!]!;
       pos.set(e.pos, vOff * 3);
       nrm.set(e.nrm, vOff * 3);
       col.set(e.col, vOff * 4);
+      const ep = e.pos;
+      for (let k = 0; k < ep.length; k += 3) {
+        const x = ep[k]!, y = ep[k + 1]!, z = ep[k + 2]!;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (z < minZ) minZ = z;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+        if (z > maxZ) maxZ = z;
+      }
       const srcIdx = e.idx;
       for (let k = 0; k < srcIdx.length; k++) idx[iOff + k] = srcIdx[k]! + vOff;
-      vOff += e.pos.length / 3;
+      vOff += ep.length / 3;
       iOff += srcIdx.length;
       endTri += e.triCount;
-      nextSpans.push({ end: endTri, source: e.source });
+      const span = batchSpans[a];
+      if (span) {
+        span.end = endTri;
+        span.source = e.source;
+      } else {
+        batchSpans[a] = { end: endTri, source: e.source };
+      }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
-    geo.setIndex(new THREE.BufferAttribute(totalVerts < 65536 ? new Uint16Array(idx) : idx, 1));
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
-    distantBatchMesh.geometry.dispose();
-    distantBatchMesh.geometry = geo;
-    distantBatchMesh.userData.worldBounds = geo.boundingBox!.clone().expandByScalar(0.3);
+    const geo = distantBatchMesh.geometry;
+    batchPosRange.count = vOff * 3;
+    batchColRange.count = vOff * 4;
+    batchIdxRange.count = iOff;
+    for (const [attr, range] of [
+      [batchPosAttr!, batchPosRange], [batchNrmAttr!, batchPosRange], [batchColAttr!, batchColRange], [batchIdxAttr!, batchIdxRange],
+    ] as const) {
+      attr.clearUpdateRanges();
+      attr.updateRanges.push(range);
+      attr.needsUpdate = true;
+    }
+    geo.setDrawRange(0, iOff);
+    // Bounds cover only the active figures: the buffers are larger than the draw range.
+    const box = geo.boundingBox!;
+    box.min.set(minX, minY, minZ);
+    box.max.set(maxX, maxY, maxZ);
+    box.getCenter(batchCenter);
+    let r2 = 0;
+    for (let a = 0; a < activeCount; a++) {
+      const ep = batchEntries[batchScratch[a]!]!.pos;
+      for (let k = 0; k < ep.length; k += 3) {
+        const dx = ep[k]! - batchCenter.x, dy = ep[k + 1]! - batchCenter.y, dz = ep[k + 2]! - batchCenter.z;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > r2) r2 = d2;
+      }
+    }
+    geo.boundingSphere!.set(batchCenter, Math.sqrt(r2));
+    const worldBounds = distantBatchMesh.userData.worldBounds as THREE.Box3 | undefined;
+    if (worldBounds) worldBounds.copy(box).expandByScalar(0.3);
+    else distantBatchMesh.userData.worldBounds = box.clone().expandByScalar(0.3);
     distantBatchMesh.visible = true;
-    batchSpans = nextSpans;
+  };
+  // Run `fn`, then rebuild the batch once if anything inside it asked for a rebuild.
+  const withBatchDeferred = <T>(fn: () => T): T => {
+    batchDeferDepth++;
+    try {
+      return fn();
+    } finally {
+      batchDeferDepth--;
+      if (batchDeferDepth === 0 && batchStale) rebuildDistantBatch();
+    }
   };
   rebuildDistantBatch(true);
 
@@ -7382,15 +7480,19 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     },
     hydrateStations(names, targetTier = HERO.tier) {
       const wanted = new Set(names);
-      for (const station of figures) {
-        if (wanted.has(station.figure.name) && targetTier < station.finest) {
-          install(station, targetTier);
+      withBatchDeferred(() => {
+        for (const station of figures) {
+          if (wanted.has(station.figure.name) && targetTier < station.finest) {
+            install(station, targetTier);
+          }
         }
-      }
+      });
     },
     hydrateAll() {
       stop();
-      for (const station of figures) install(station, HERO.tier);
+      withBatchDeferred(() => {
+        for (const station of figures) install(station, HERO.tier);
+      });
     },
     hydrateAtCamera(camera) { cast.updateForCamera(camera, { immediate: true }); },
     updateForCamera(camera, options) {
@@ -7410,15 +7512,21 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       let nearest: StationFigure | undefined;
       let best = Infinity;
       let minVisibleDist2 = Infinity;
-      for (const station of figures) {
-        if (!station.figure.visible || !station.lod.visible) continue;
-        const d = eye.distanceToSquared(position.setFromMatrixPosition(station.figure.matrixWorld)) / (zoom * zoom);
-        if (d < minVisibleDist2) minVisibleDist2 = d;
-        if (!station.finest) continue;
-        const target = d <= heroR2 ? HERO.tier : d <= nearR2 ? NEAR.tier : d <= midR2 ? MID.tier : FAR.tier;
-        if (target >= station.finest) continue;
-        if (immediate) install(station, target);
-        else if (d < best) { nearest = station; best = d; }
+      // Immediate hydration installs many stations in one frame: rebuild the distant batch once, after the loop.
+      if (immediate) batchDeferDepth++;
+      try {
+        for (const station of figures) {
+          if (!station.figure.visible || !station.lod.visible) continue;
+          const d = eye.distanceToSquared(position.setFromMatrixPosition(station.figure.matrixWorld)) / (zoom * zoom);
+          if (d < minVisibleDist2) minVisibleDist2 = d;
+          if (!station.finest) continue;
+          const target = d <= heroR2 ? HERO.tier : d <= nearR2 ? NEAR.tier : d <= midR2 ? MID.tier : FAR.tier;
+          if (target >= station.finest) continue;
+          if (immediate) install(station, target);
+          else if (d < best) { nearest = station; best = d; }
+        }
+      } finally {
+        if (immediate) batchDeferDepth--;
       }
       // Skip tiny invisible ground-blob draw calls from distant mount overviews (> 140 m).
       contactShadows.visible = minVisibleDist2 <= 140 * 140;

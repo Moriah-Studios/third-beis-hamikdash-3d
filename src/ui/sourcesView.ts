@@ -35,12 +35,21 @@ import type { ComparisonRow } from '../data/erasProse';
 import { PRIMARY_SHITTAH_PRESETS, SHITTAH_CONTROLS, SHITTAH_ZONES, subShittahPresetsOf } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import { formatHalachicMetric, type AmahStandardId } from '../data/units';
-import { SOURCE_ADDENDA, SOURCE_LIBRARY, SOURCE_MAP, TORAH_SOURCE_CATEGORIES, isArchaeologySource } from '../data/sources';
-import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
+import {
+  SOURCE_INDEX,
+  SOURCE_INDEX_MAP,
+  TORAH_SOURCE_CATEGORIES,
+  areFullSourcesLoaded,
+  getLoadedSources,
+  isArchaeologySource,
+} from '../data/sourcesIndex';
+import type { SourceCategory, SourceEntry, SourceIndexEntry, TorahCitation } from '../data/sourcesIndex';
 
 export type CategoryFilter = SourceCategory | 'all';
 /** The sources of the era in view, those of one named era, or all of them. */
 export type EraScope = 'current' | 'all' | TempleEraId;
+
+type SourceLike = SourceIndexEntry | SourceEntry;
 
 // ---------------------------------------------------------------------------
 // The text of a source in one language
@@ -51,26 +60,42 @@ function localise(e: SourceEntry, lang: Lang): LocalizedSourceEntry {
   const eff = baseLang(lang);
   const text: LocalizedSourceEntry = !e.hebrew ? getLocalizedSource(e.id, eff)
     : eff === 'he' ? { title: e.titleHe, ...e.hebrew } : { ...e, title: e.titleEn };
-  const more = SOURCE_ADDENDA[e.id];
+  const more = getLoadedSources()?.SOURCE_ADDENDA[e.id];
   return more ? { ...text, subDetails: [...(text.subDetails ?? []), ...more.map((d) => d[eff])] } : text;
 }
-const TEXTS_EN: ReadonlyMap<string, LocalizedSourceEntry> = new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'en')]));
+let textsEn: ReadonlyMap<string, LocalizedSourceEntry> | null = null;
+let textsEnFull = false;
 let textsHe: ReadonlyMap<string, LocalizedSourceEntry> | null = null;
 let textsHeLoaded = false;
+let textsHeFull = false;
 
 function getTexts(lang: Lang): ReadonlyMap<string, LocalizedSourceEntry> {
-  if (baseLang(lang) === 'en') return TEXTS_EN;
-  const loaded = areHebrewSourcesLoaded();
-  if (!textsHe || (loaded && !textsHeLoaded)) {
-    textsHe = new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'he')]));
-    textsHeLoaded = loaded;
+  const full = getLoadedSources();
+  const fullLoaded = full !== null;
+  if (baseLang(lang) === 'en') {
+    if (!textsEn || (fullLoaded && !textsEnFull)) {
+      textsEn = full
+        ? new Map(full.SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'en')]))
+        : new Map(SOURCE_INDEX.map((e) => [e.id, getLocalizedSource(e.id, 'en')]));
+      textsEnFull = fullLoaded;
+    }
+    return textsEn;
+  }
+  const heLoaded = areHebrewSourcesLoaded();
+  if (!textsHe || (heLoaded && !textsHeLoaded) || (fullLoaded && !textsHeFull)) {
+    textsHe = full
+      ? new Map(full.SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'he')]))
+      : new Map(SOURCE_INDEX.map((e) => [e.id, getLocalizedSource(e.id, 'he')]));
+    textsHeLoaded = heLoaded;
+    textsHeFull = fullLoaded;
   }
   return textsHe;
 }
 
-function certaintyOf(e: SourceEntry): CertaintyInfo {
-  if (!e.certainty) return getSourceCertainty(e.id);
-  const { level, en, he } = e.certainty;
+function certaintyOf(e: SourceLike): CertaintyInfo {
+  const inline = 'certainty' in e && e.certainty ? e.certainty : getLoadedSources()?.SOURCE_MAP[e.id]?.certainty;
+  if (!inline) return getSourceCertainty(e.id);
+  const { level, en, he } = inline;
   const { [level]: { en: { label }, he: { label: labelHe } } } = CERTAINTY_META;
   return { level, en: { label, reason: en }, he: { label: labelHe, reason: he } };
 }
@@ -291,14 +316,14 @@ const HIGHLIGHT_SOURCE: Readonly<Record<string, string>> = {
 for (const [era, views] of Object.entries(SHARED_SOURCES)) {
   for (const [highlight, ids] of Object.entries(views)) {
     if (!TEMPLE_ERA_MAP[era as TempleEraId].highlights.some((h) => h.id === highlight)) throw new Error(`No highlight "${highlight}"`);
-    for (const id of ids) if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`No source "${id}"`);
+    for (const id of ids) if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) throw new Error(`No source "${id}"`);
   }
 }
-for (const id of [...Object.values(HIGHLIGHT_SOURCE), ...Object.values(VESSEL_VIEWS).flatMap((views) => Object.keys(views))]) if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`No source "${id}"`);
+for (const id of [...Object.values(HIGHLIGHT_SOURCE), ...Object.values(VESSEL_VIEWS).flatMap((views) => Object.keys(views))]) if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) throw new Error(`No source "${id}"`);
 
 /** The camera for a source in the era in view. Null when its subject stands in another era. */
 export function sourceView(id: string, era: TempleEraId): EraCamera | null {
-  const entry = SOURCE_MAP[id]!;
+  const entry = SOURCE_INDEX_MAP[id]!;
   if ((entry.era ?? 'bayis_shlishi') === era) return entry.focusAmos ?? null;
   if (era === 'bayis_shlishi') return null;
   // A source of one era can also speak of another: the altar of the Mishkan stood at Shiloh too.
@@ -314,9 +339,9 @@ export function sourceView(id: string, era: TempleEraId): EraCamera | null {
 }
 
 /** True when the source speaks of something that stands in that era. */
-const belongsTo = (entry: SourceEntry, era: TempleEraId): boolean =>
+const belongsTo = (entry: SourceLike, era: TempleEraId): boolean =>
   (entry.era ?? 'bayis_shlishi') === era || sourceView(entry.id, era) !== null;
-const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceEntry): boolean =>
+const inScope = (scope: EraScope, era: TempleEraId) => (entry: SourceLike): boolean =>
   scope === 'all' || belongsTo(entry, scope === 'current' ? era : scope);
 
 // ---------------------------------------------------------------------------
@@ -368,6 +393,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   laver: ['Laver', 'הכיור'], aronStatus: ['Aron', 'הארון'], courtyardLayout: ['Courts', 'החצרות'],
   comparison: ['Side-by-Side Comparison', 'השוואה בין התקופות'], topic: ['Topic', 'נושא'],
   loadingComparison: ['Loading the comparison…', 'ההשוואה נטענת…'],
+  loadingSources: ['Loading full Torah sources…', 'טוען את המקורות המלאים…'],
   widen: ['Widen', 'הרחבה'], narrow: ['Narrow', 'צמצום'],
   avodahNote: ['Each sequence moves the camera, the light, the garments and the Kohen Gadol from stage to stage.',
     'בכל שלב משתנים המבט, התאורה, הבגדים ומקומו של הכהן הגדול.'],
@@ -462,27 +488,31 @@ const entryText = (e: LocalizedSourceEntry): string => [
   ...(e.subDetails ?? []).flatMap((d) => [d.label, d.dimension, ...d.citations.map(citationText)]),
 ].filter(Boolean).join(' ');
 
-/** One index for both languages, rebuilding automatically once lazy Hebrew sources finish loading. */
-let cachedIndex: { heLoaded: boolean; rows: readonly { entry: SourceEntry; text: string }[] } | null = null;
+/** One index for both languages, rebuilding automatically once lazy English or Hebrew sources finish loading. */
+let cachedIndex: { heLoaded: boolean; fullLoaded: boolean; rows: readonly { entry: SourceIndexEntry; text: string }[] } | null = null;
 
-function getSearchIndex(): readonly { entry: SourceEntry; text: string }[] {
-  const loaded = areHebrewSourcesLoaded();
-  if (cachedIndex && (!loaded || cachedIndex.heLoaded)) return cachedIndex.rows;
+function getSearchIndex(): readonly { entry: SourceIndexEntry; text: string }[] {
+  const heLoaded = areHebrewSourcesLoaded();
+  const fullLoaded = areFullSourcesLoaded();
+  if (cachedIndex && (!heLoaded || cachedIndex.heLoaded) && (!fullLoaded || cachedIndex.fullLoaded)) return cachedIndex.rows;
+  const enMap = getTexts('en');
   const heMap = getTexts('he');
-  const rows = SOURCE_LIBRARY.map((entry) => {
-    const english = TEXTS_EN.get(entry.id)!;
+  const fullMap = getLoadedSources()?.SOURCE_MAP;
+  const rows = SOURCE_INDEX.map((entry) => {
+    const english = enMap.get(entry.id)!;
     const hebrew = heMap.get(entry.id)!;
+    const fullEntry = fullMap?.[entry.id];
     return {
       entry,
       text: fold([
         entryText(english), entryText(hebrew),
         ...[english, hebrew].flatMap((e) => [...e.citations, ...(e.subDetails ?? []).flatMap((d) => d.citations)]).map((c) => hebrewRef(c.ref)),
-        ...(entry.subDetails ?? []).map((d) => d.hebrew ?? ''), t('en', entry.category), t('he', entry.category),
+        ...(fullEntry?.subDetails ?? []).map((d) => d.hebrew ?? ''), t('en', entry.category), t('he', entry.category),
         ...(entry.era ? [TEMPLE_ERA_MAP[entry.era].en.name, TEMPLE_ERA_MAP[entry.era].he.name] : []),
       ].join(' ')),
     };
   });
-  cachedIndex = { heLoaded: loaded, rows };
+  cachedIndex = { heLoaded, fullLoaded, rows };
   return rows;
 }
 
@@ -490,20 +520,20 @@ function getSearchIndex(): readonly { entry: SourceEntry; text: string }[] {
  * Whether the entry belongs in the list of that filter. Torah and Chazal sources and archaeological context never share
  * a list, except in a search through everything: a reader who types "Magdala" still finds it, in a group of its own.
  */
-const inTab = (entry: SourceEntry, category: CategoryFilter, searching: boolean): boolean =>
+const inTab = (entry: SourceLike, category: CategoryFilter, searching: boolean): boolean =>
   category === 'all' ? searching || !isArchaeologySource(entry) : entry.category === category;
 
 /**
  * Entries that hold every word of the query, in the order of the catalog. Those of the earlier era in view come first,
  * and before them matches in a title.
  */
-export function findSources(query: string, category: CategoryFilter, scope: EraScope, era: TempleEraId): SourceEntry[] {
+export function findSources(query: string, category: CategoryFilter, scope: EraScope, era: TempleEraId): SourceIndexEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const matches = getSearchIndex().filter(({ entry, text }) =>
     inTab(entry, category, words.length > 0) && inScope(scope, era)(entry) && words.every((w) => text.includes(w))).map(({ entry }) => entry);
   const first = scope === 'current' || scope === 'all' ? era : scope;
   const found = [...matches.filter((e) => e.era === first), ...matches.filter((e) => e.era !== first)];
-  const inTitle = (e: SourceEntry): boolean => words.every((w) => fold(`${e.titleEn} ${e.titleHe}`).includes(w));
+  const inTitle = (e: SourceIndexEntry): boolean => words.every((w) => fold(`${e.titleEn} ${e.titleHe}`).includes(w));
   const ranked = words.length ? [...found.filter(inTitle), ...found.filter((e) => !inTitle(e))] : found;
   // A search through everything lists the Torah sources first. The archaeological context follows, in a group of its own.
   return category === 'all' && words.length ? [...ranked.filter((e) => !isArchaeologySource(e)), ...ranked.filter(isArchaeologySource)] : ranked;
@@ -512,8 +542,8 @@ export function findSources(query: string, category: CategoryFilter, scope: EraS
 /** How many entries the drawer offers for that tab and scope, with those that a search through everything adds. */
 export function sourceTotal(query: string, category: CategoryFilter, scope: EraScope, era: TempleEraId): number {
   const searching = fold(query).split(/\s+/).some(Boolean);
-  const total = (e: SourceEntry): boolean => inScope(scope, era)(e) && (category === 'archaeology' ? isArchaeologySource(e) : searching && category === 'all' || !isArchaeologySource(e));
-  return SOURCE_LIBRARY.filter(total).length;
+  const total = (e: SourceLike): boolean => inScope(scope, era)(e) && (category === 'archaeology' ? isArchaeologySource(e) : searching && category === 'all' || !isArchaeologySource(e));
+  return SOURCE_INDEX.filter(total).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -522,15 +552,15 @@ export function sourceTotal(query: string, category: CategoryFilter, scope: EraS
 
 /** Single-source-of-truth split between primary Torah/Chazal sources and archaeological context entries. */
 export function sourceLibraryCounts(): { readonly torah: number; readonly archaeology: number; readonly total: number } {
-  const archaeology = SOURCE_LIBRARY.filter(isArchaeologySource).length;
-  const total = SOURCE_LIBRARY.length;
+  const archaeology = SOURCE_INDEX.filter(isArchaeologySource).length;
+  const total = SOURCE_INDEX.length;
   return { torah: total - archaeology, archaeology, total };
 }
 
 /** The pills count the Torah sources, or the archaeological context when that tab is chosen. */
-const inTabFamily = (category: CategoryFilter) => (e: SourceEntry): boolean => isArchaeologySource(e) === (category === 'archaeology');
+const inTabFamily = (category: CategoryFilter) => (e: SourceLike): boolean => isArchaeologySource(e) === (category === 'archaeology');
 const scopeSize = (scope: EraScope, era: TempleEraId, category: CategoryFilter): number =>
-  SOURCE_LIBRARY.filter(inTabFamily(category)).filter(inScope(scope, era)).length;
+  SOURCE_INDEX.filter(inTabFamily(category)).filter(inScope(scope, era)).length;
 
 /** Short names for the pills of the six eras, in order of time. */
 const ERA_PILLS: readonly (readonly [era: TempleEraId, word: string])[] = [
@@ -549,12 +579,12 @@ export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId, categ
 };
 
 /** The name of the era, beside a source that belongs to an earlier one. */
-const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
+const eraBadge = (e: SourceLike, lang: Lang): string => (e.era
   ? `<span class="src-era">${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[e.era]))}</span>`
   : '');
 
 export const categoryPills = (lang: Lang, chosen: CategoryFilter, scope: EraScope, era: TempleEraId): string => {
-  const entries = SOURCE_LIBRARY.filter(inScope(scope, era));
+  const entries = SOURCE_INDEX.filter(inScope(scope, era));
   const torah = entries.filter((e) => !isArchaeologySource(e));
   const archCount = entries.length - torah.length;
   const pill = (id: CategoryFilter, count: number, word: string = id, extra = ''): string => {
@@ -596,12 +626,15 @@ const archaeologyHeading = (lang: Lang): string => `
       <p>${escapeHtml(t(lang, 'archaeologyNote'))}</p>
     </li>`;
 
-export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string {
+export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
   const eff = baseLang(lang);
+  const fullLoaded = areFullSourcesLoaded();
+  const texts = fullLoaded ? getTexts(lang) : null;
   let grouped = false;
   return entries.map((e) => {
     const { level, [eff]: certainty } = certaintyOf(e);
-    const details = getTexts(lang).get(e.id)!.subDetails?.length ?? 0;
+    const details = texts?.get(e.id)?.subDetails?.length ?? ('subDetailCount' in e ? e.subDetailCount : (e.subDetails?.length ?? 0));
+    const citationCount = 'citations' in e ? e.citations.length : e.citationCount;
     const archaeology = isArchaeologySource(e);
     const heading = archaeology && !grouped ? archaeologyHeading(lang) : '';
     grouped ||= archaeology;
@@ -611,7 +644,7 @@ export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string 
         ${lang !== 'he' ? `<span class="src-row-en">${mixed(e.titleEn)}</span>` : ''}
         <span class="src-row-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
         <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certainty.reason)}">${dot(level)}${escapeHtml(certainty.label)}</span>
-          · ${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, e.citations.length, 'source', 'sourcePlural')}${
+          · ${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, citationCount, 'source', 'sourcePlural')}${
           details ? ` · ${counted(lang, details, 'detail', 'details')}` : ''}</span>
       </button>
     </li>`;
@@ -638,9 +671,34 @@ const INSPECTABLE_KLI_IDS = new Set([
 /** More cards than this start closed, so that the list can be read at a glance. */
 const OPEN_CARDS = 4;
 
+export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang): string {
+  const eff = baseLang(lang);
+  const { level, [eff]: certainty } = certaintyOf(e);
+  const isArch = isArchaeologySource(e);
+  const kind = isArch ? ' data-kind="archaeology"' : '';
+  return `
+    <div class="src-badge-row">
+      <p class="src-badge"${kind}>${escapeHtml(localizeSourceCategory(lang, e.category))}${eff === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}</p>${e.era ? `
+      ${eraBadge(e, lang)}` : ''}
+    </div>
+    <h3 class="src-title" tabindex="-1">
+      <span class="src-title-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
+      ${eff === 'en' ? `<span class="src-title-en">${mixed(e.titleEn)}</span>` : ''}
+    </h3>
+    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(CERTAINTY_META[level][eff].description)}">
+      <strong>${escapeHtml(certainty.label)}</strong> ${say(lang, certainty.reason)}
+    </p>
+    <p class="src-summary">${escapeHtml(t(lang, 'loadingSources'))}</p>
+    ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
+      ${e.focusAmos || e.poiId ? `<button type="button" class="hud-button hud-button-gold src-fly" data-fly="${e.id}">${t(lang, 'flyToDetail')}</button>` : ''}
+      ${INSPECTABLE_KLI_IDS.has(e.id) ? `<button type="button" class="hud-button src-inspect-btn" data-inspect-kli="${e.id}">${t(lang, 'inspectKli3d')}</button>` : ''}
+    </div>` : ''}
+    <p class="src-report-row"><button type="button" class="src-report" data-report="${e.id}">${escapeHtml(t(lang, 'reportDetail'))}</button></p>`;
+}
+
 export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const eff = baseLang(lang);
-  const text = getTexts(lang).get(e.id)!;
+  const text = areFullSourcesLoaded() ? (getTexts(lang).get(e.id) ?? localise(e, lang)) : localise(e, lang);
   const { level, [eff]: certainty } = certaintyOf(e);
   const details = text.subDetails ?? [];
   const isArch = isArchaeologySource(e);
@@ -648,7 +706,7 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
   const scaleNoteHtml = !isArch ? sourcesScaleNote(lang, amahStandard) : '';
   // The Hebrew name beside an English label. The entries of i18n.ts give one only for some of their details.
   const named = (i: number): string | undefined => (i < (e.subDetails?.length ?? 0) && !e.hebrew
-    ? e.subDetails![i]!.hebrew : getTexts('he').get(e.id)!.subDetails![i]!.label);
+    ? e.subDetails![i]!.hebrew : (areFullSourcesLoaded() ? getTexts('he').get(e.id) : localise(e, 'he'))?.subDetails?.[i]?.label);
   const subDetail = (d: (typeof details)[number], i: number): string => {
     const hebrew = eff === 'en' ? named(i) : undefined;
     return `
@@ -711,14 +769,14 @@ export function bindReportLinks(
   container.addEventListener('click', (event) => {
     const button = (event.target as Element).closest<HTMLElement>('[data-report]');
     const id = button?.dataset.report;
-    if (!onReportDetail || !id || !Object.hasOwn(SOURCE_MAP, id)) return;
-    const entry = SOURCE_MAP[id]!;
+    if (!onReportDetail || !id || !Object.hasOwn(SOURCE_INDEX_MAP, id)) return;
+    const entry = SOURCE_INDEX_MAP[id]!;
     onReportDetail(id, getLang() === 'he' ? entry.titleHe : entry.titleEn);
   }, { signal });
 }
 
 /** The full source entry behind each point of interest of the tour. */
-const POI_SOURCE = new Map(SOURCE_LIBRARY.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
+const POI_SOURCE = new Map(SOURCE_INDEX.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
 
 /** The tour of an earlier era goes by its highlights. The empty `data-poi` gives the rows the look of the tour. */
 const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string => {
