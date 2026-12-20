@@ -2045,12 +2045,24 @@ const campPlan = (circles: readonly Place[], sotah: Place, far: number, seed: nu
   },
   circles,
   posts: [
-    ...signs.flatMap((s) => range(6).map((i): Post => [
-      -139 + i * 20 + jitter(seed + s * 100 + i * 7 + 1, -3.5, 3.5),
-      0.04,
-      s * (34 + jitter(seed + s * 100 + i * 7 + 2, 0, 3.2)),
-      (s < 0 ? NORTH : SOUTH) + jitter(seed + s * 100 + i * 7 + 3, -0.55, 0.55),
-    ])),
+    ...signs.flatMap((s) => range(6).map((i): Post => {
+      // Soften south watch-post rhythm with gentle X spacing and wider Z stagger,
+      // staying safely clear of courtyard walls (±25), guy-rope pegs (±27.9), Shiloh SW bushes (x <= -143), and outer tents (z >= 71).
+      const southDx = s > 0 ? [0, 3.4, -2.8, 2.2, -3.2, 1.4][i]! : 0;
+      const southDz = s > 0 ? [0, 3.8, -1.6, 5.2, 0.8, 4.1][i]! : 0;
+      return [
+        clamp(
+          -139 + i * 20 + southDx + jitter(seed + s * 100 + i * 7 + 1, s > 0 ? -4.8 : -3.5, s > 0 ? 4.8 : 3.5),
+          -142.5,
+          -35.5,
+        ),
+        0.04,
+        s * (s > 0
+          ? 33.5 + southDz + jitter(seed + s * 100 + i * 7 + 2, -1.4, 3.8)
+          : 34 + jitter(seed + s * 100 + i * 7 + 2, 0, 3.2)),
+        (s < 0 ? NORTH : SOUTH) + jitter(seed + s * 100 + i * 7 + 3, -0.55, 0.55),
+      ];
+    })),
     ...[-24, -12, 0, 12, 24].map((z, i): Post => [
       -148 - jitter(seed + 300 + i * 11 + 1, 0, 2.8),
       0.04,

@@ -2265,9 +2265,9 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'shimon_wool') {
       // Gently curved, tapered draped crimson wool ribbon (Leshon Shel Zehoris, Yoma 67a) suspended from a
-      // slender gilded crossbar anchored across the Ezra Ulam doorway jambs (x = -51, z = ±7 amos) — no step pole.
+      // slender gilded crossbar anchored across the Ezra Ulam doorway reveal (x = -51.6, z = ±6.98 amos inner liners) — no step pole.
       const stripGroup = new THREE.Group();
-      const spanM = 14.05 * AMAH; // 6.74 m spanning flush between the stone doorway jambs
+      const spanM = 13.96 * AMAH; // 6.70 m spanning flush between the inner stone doorway jamb liners (±6.98 amos)
       const barGeo = geo.get('shimon-ulam-crossbar', () => mergeAndDispose([
         coloredPart(geo.cyl(0.032, 0.032, spanM, 10), null, [0, 0, 0], [Math.PI / 2, 0, 0]),
         coloredPart(geo.cyl(0.075, 0.075, 0.14, 10), null, [0, 0, -spanM / 2 + 0.07], [Math.PI / 2, 0, 0]),
@@ -2338,8 +2338,8 @@ export function createStoryStage(): StoryStageController {
       const ribbon = new THREE.Mesh(ribbonGeo, mats.woolRibbon);
       ribbonPivot.add(ribbon);
       stripGroup.add(ribbonPivot);
-      // Anchor flush inside the stone pilasters of the Ezra Ulam doorway jambs (x = -51 amos, z = ±7 amos).
-      putObj(stripGroup, -50.95, 0, 0, 30.2);
+      // Recessed 0.6 amos inside the stone doorway reveal between the ashlar jamb liners (x = -56..-50.95, z = ±6.98 amos).
+      putObj(stripGroup, -51.6, 0, 0, 30.2);
       const ulamTread = (x: number): number => secondTempleUlamTopAt(x) ?? 16;
       labels.push({
         id: 'crimson-wool',

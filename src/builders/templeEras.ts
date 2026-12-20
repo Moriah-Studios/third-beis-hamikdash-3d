@@ -5076,7 +5076,7 @@ function buildMishkan(store: Store): BuiltEra {
     // Thick shadow-casting silver backing sunk below the sand plane (y = -0.25..by0) behind the rounded socket lips,
     // sealing seams and eliminating shadow-bias sawtooth sunlight leaks along the south wall base.
     k.slab(socketSilver, tentW - 0.88, tentW - 0.12, -0.25, by0, -5.9, 5.9);
-    for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, -0.25, by0, s * 5.5 - 0.38, s * 5.5 + 0.38);
+    for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, -0.25, by0, s * 5.5 - 0.50, s * 5.5 + 0.50);
     // Warm compressed desert-sand floor inside Ohel Moed with subtle Menorah-lit ochre bounce (zero extra PointLights).
     const ohelFloor = w.ownMaterial(copyProgram((m.sand as THREE.MeshStandardMaterial).clone(), m.sand as THREE.MeshStandardMaterial));
     ohelFloor.defines = { ...ohelFloor.defines, TB_NO_POINT_LIGHTS: '' };
@@ -5092,7 +5092,7 @@ function buildMishkan(store: Store): BuiltEra {
     ohelFloor.polygonOffset = true;
     ohelFloor.polygonOffsetFactor = -1;
     ohelFloor.polygonOffsetUnits = -1;
-    k.slab(ohelFloor, tentW - 0.12, tentE + 0.45, -0.02, 0.052, -5.12, 5.12);
+    k.slab(ohelFloor, tentW - 0.12, tentE + 0.45, -0.02, 0.052, -5.25, 5.25);
     repeated(w, 'adonim', sockets, (add) => {
       // Cast in one piece: a foot sunk into the sand plane, a hollow body and a lip that the board covers.
       const side: Profile = [[0.64, -0.15], [0.64, 0.12], [0.63, 0.19], [0.58, 0.25], [0.535, 0.33], [0.515, 0.46], [0.515, 0.64], [0.535, 0.76], [0.575, 0.83], [0.585, 0.9], [0.575, 0.97], [0.53, 1.04]];
@@ -6806,7 +6806,9 @@ function buildRishon(store: Store): BuiltEra {
       for (let z = -6; z <= 6; z += 4)
         rk.slab(devirGold, -134, -114.5, 19.62, 20, z - 0.18, z + 0.18);
     });
-    k.wall(devirGold, 'z', -10, 10, -114.5, -113.5, 0, 20, [{ a: -3, b: 3, y0: 0, y1: 10 }]);
+    k.wall(devirGold, 'z', -10, 10, -114.5, -113.5, 0, 10, [{ a: -3, b: 3, y0: 0, y1: 10 }]);
+    // Single continuous upper lintel slab across z = -10..10 so no vertical UV/specular seams appear at z = ±3 above the Devir doorway.
+    k.slab(devirGold, -114.5, -113.5, 10, 20, -10, 10);
     // Olivewood leaves folded flat under the parted veil. The two jambs, sloping shoulders
     // and lintel form the five-sided surround (I Melachim 6:31–32).
     const devirLeaf = (side: number): void => {
@@ -6865,8 +6867,8 @@ function buildRishon(store: Store): BuiltEra {
   w.exhibit(store.parts('Tzintzenes HaMan', 'Mateh Aharon'), [-124, 10, 0], { at: [-124, floor, 0] });
   // Each Cheruv is ten amos from wing tip to wing tip and five from the middle. Together they span the 20 amos of the Devir, and the tips meet at z = 0.
   const cheruvStand = w.exhibit(store.parts('Olivewood cheruv'), [-126, 10, 0], { at: [-126, floor, 0] });
-  // Soft radial contact AO decals under Solomon's two Cheruvim feet (z = ±5) and Aron/Even HaShtiyah (zero extra PointLights).
-  {
+  // Soft radial contact AO texture/material shared by Devir (Cheruvim, Aron/Even HaShtiyah) and Heichal vessels (zero extra PointLights).
+  const aoMat = (() => {
     const aoSize = 64;
     const aoPixels = new Uint8Array(aoSize * aoSize * 4);
     for (let y = 0; y < aoSize; y++) {
@@ -6886,7 +6888,7 @@ function buildRishon(store: Store): BuiltEra {
     aoTex.colorSpace = THREE.SRGBColorSpace;
     aoTex.needsUpdate = true;
     w.ownedTextures.push(aoTex);
-    const aoMat = w.ownMaterial(eraSurface({
+    return w.ownMaterial(eraSurface({
       name: 'rishon-devir-contact-ao',
       color: 0xffffff,
       map: aoTex,
@@ -6900,6 +6902,8 @@ function buildRishon(store: Store): BuiltEra {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     }));
+  })();
+  {
     const addAoPad = (parent: THREE.Object3D, tag: string, sx: number, sz: number, ox: number, oz: number): void => {
       const geo = new THREE.PlaneGeometry(sx * AMAH, sz * AMAH).rotateX(-Math.PI / 2);
       const decal = new THREE.Mesh(geo, aoMat);
@@ -6924,7 +6928,9 @@ function buildRishon(store: Store): BuiltEra {
   const rows = (side: number): Spot[] => L.rowsZ.flatMap(z =>
     L.rowsX.map((x): Spot => ({ at: [x, floor, side * z] })));
   w.menorahs([{ at: [L.vesselsX, floor, L.vesselsZ] }], 'menorah', [0]);
-  w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1, 8]);
+  // Light only [1] beside Moshe's Menorah ([0]) so bayis_rishon matches Ezra/Sheni at 6 PointLights,
+  // avoiding a full duplicate NUM_POINT_LIGHTS=7 WebGL2 shader program suite (~30+ programs).
+  w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1]);
   const bakedLechemClones = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   shulchan(w, [L.vesselsX, floor, -L.vesselsZ], bakedLechemClones);
   w.row(
@@ -6940,6 +6946,30 @@ function buildRishon(store: Store): BuiltEra {
       : mat),
   );
   incenseAltar(w, [L.incenseX, floor, 0], 6);
+  // Batched soft radial contact AO pads under the 11 Menoros, 11 Shulchanos, and Mizbeach HaZahav (1 draw call, shared aoMat).
+  {
+    const aoParts: THREE.BufferGeometry[] = [];
+    const pushHeichalAo = (x: number, z: number, sx: number, sz: number): void => {
+      aoParts.push(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2).translate(x, floor + 0.014, z));
+    };
+    pushHeichalAo(L.vesselsX, L.vesselsZ, 2.35, 2.35);
+    for (const spot of rows(1)) pushHeichalAo(spot.at[0], spot.at[2], 2.35, 2.35);
+    pushHeichalAo(L.vesselsX, -L.vesselsZ, 2.75, 1.65);
+    for (const spot of rows(-1)) pushHeichalAo(spot.at[0], spot.at[2], 2.75, 1.65);
+    pushHeichalAo(L.incenseX, 0, 1.85, 1.85);
+    const mergedAo = mergeGeometries(aoParts, false);
+    for (const g of aoParts) g.dispose();
+    if (mergedAo) {
+      const heichalAo = new THREE.Mesh(mergedAo, aoMat);
+      heichalAo.name = 'rishon-heichal-contact-ao';
+      heichalAo.userData.noHit = true;
+      heichalAo.userData.__eraOwnedGeo = true;
+      heichalAo.castShadow = false;
+      heichalAo.receiveShadow = false;
+      heichalAo.renderOrder = 1;
+      w.solids.add(heichalAo);
+    }
+  }
   w.fill('Heichal east', [-83, 18], 28, 14.5);
   w.fill('Heichal west', [-103, 18], 26, 14.5);
   w.fill('Devir', [-121, 13.5], 18, 10.5);
