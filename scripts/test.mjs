@@ -7924,10 +7924,10 @@ async function checkPass64(vite) {
       && storySrc.includes('TubeGeometry')
       && storySrc.includes('function buildStoryAron(')
       && storySrc.includes('function buildHarpProp(')
-      && storySrc.includes('function buildTrumpetProp(')
+      && storySrc.includes('function buildLipTrumpetProp(')
       && storySrc.includes("mat.name = 'story-fresnel-glow';")
       && storySrc.includes("mat.userData.tsl = { kind: 'story-fresnel-glow' };"),
-    'storyStage.ts must port sculpted buildStoryGoat (TubeGeometry horns), buildStoryAron, buildHarpProp, buildTrumpetProp & story-fresnel-glow TSL tag',
+    'storyStage.ts must port sculpted buildStoryGoat (TubeGeometry horns), buildStoryAron, buildHarpProp, buildLipTrumpetProp & story-fresnel-glow TSL tag',
   );
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   assert.ok(
@@ -9170,7 +9170,7 @@ async function checkPass74(vite) {
       && festSrc.includes("{ name: 'vessels-1', near: [-20, 4, 28] }")
       && festSrc.includes("beaconPaint.customProgramCacheKey = () => 'festival-paint-beacon';")
       && festSrc.includes('totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.62, 0.24)')
-      && festSrc.includes("lifted.customProgramCacheKey = () => `${baseKey}-sukkos-warm`;")
+      && festSrc.includes("lifted.customProgramCacheKey = () => 'sukkos-warm-cloth';")
       && festSrc.includes('right: [-0.24, 1.78, 0.42], left: [0.24, 1.82, 0.44], elbows: { right: [-0.55, -1.0, 0.05], left: [0.55, -1.0, 0.05] }')
       && festSrc.includes("const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1]) : y;")
       && festSrc.includes('right: [-0.42, 2.5, 1.08], left: [0.42, 2.62, 1.08]')
@@ -9299,11 +9299,91 @@ async function checkPass74(vite) {
   const mainCss = read('src/styles/main.css');
   assert.ok(
     mainCss.includes('width: min(840px, calc(100vw - 24px));')
-      && mainCss.includes('max-height: min(17dvh, 122px);')
+      && mainCss.includes('max-height: min(21dvh, 148px);')
       && mainCss.includes('overflow-y: auto;'),
     'main.css missing Pass #74 .story-theater 840px width or capped scrollable .st-reading',
   );
   console.log('  PASS  main.css .story-theater min(840px, ...) & capped scrollable .st-reading');
+}
+
+function checkPass75() {
+  console.log('\nPass #75: WebGPU TSL Warm Cloth/Beacon Parity, Upright Torches, Two-Handed Trumpet Grip, Yovel/RH Rings, Bowing & Pesach Clearance, Story Craft & Taller Narration');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. tslShaders.ts: sukkos-warm-cloth & festival-paint-beacon (warmBeacon branch in festival-paint)
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    tslSrc.includes("case 'festival-paint-beacon':")
+      && tslSrc.includes("const warmBeacon = key === 'festival-paint-beacon';")
+      && tslSrc.includes("const paint = key === 'festival-paint' || warmBeacon;")
+      && tslSrc.includes('if (warmBeacon) {')
+      && tslSrc.includes("case 'sukkos-warm-cloth':")
+      && tslSrc.includes('vec3(0.95, 0.56, 0.22)'),
+    'tslShaders.ts missing sukkos-warm-cloth or festival-paint-beacon (warmBeacon branch)',
+  );
+  console.log('  PASS  tslShaders.ts handles sukkos-warm-cloth and festival-paint-beacon');
+
+  // 2. festivalStaging.ts: cacheKey, beaconPaint.userData.tsl ref, yovel axis.y clamp, bowingModernPalette, exact 6 TB_NO_POINT_LIGHTS
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes("lifted.customProgramCacheKey = () => 'sukkos-warm-cloth';")
+      && festSrc.includes("lifted.userData.tsl = { kind: 'sukkos-warm-cloth' };")
+      && festSrc.includes('if (kit.paint.userData.tsl) beaconPaint.userData.tsl = kit.paint.userData.tsl;')
+      && festSrc.includes('axis.y = Math.min(axis.y, 0.22);')
+      && festSrc.includes('const bowingModernPalette: readonly RGB[] = ['),
+    'festivalStaging.ts missing Pass #75 cacheKey, beaconPaint.userData.tsl ref, yovel axis.y clamp, or bowingModernPalette',
+  );
+  const noPtCount = (festSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(noPtCount, 6, `festivalStaging.ts must contain exact 6 TB_NO_POINT_LIGHTS markers, got ${noPtCount}`);
+  console.log('  PASS  festivalStaging.ts cacheKey, live TSL ref, yovel clamp, bowingModernPalette & exact 6 TB_NO_POINT_LIGHTS');
+
+  // 3. storyStage.ts: upright heldTorches, converged blow_trumpet arms, applyPilgrimDye with cleanup in esrog_pelted
+  const stSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stSrc.includes('const heldTorches: { hand: THREE.Group; torch: THREE.Group }[] = [];')
+      && stSrc.includes('torch.group.rotation.x = Math.PI;')
+      && stSrc.includes('tr.group.rotation.x = Math.PI;')
+      && stSrc.includes('torch.quaternion.copy(_qHand).invert();')
+      && stSrc.includes('a.rightArm.rotation.set(-1.70, 0, -0.20);')
+      && stSrc.includes('a.rightForearm.rotation.set(-1.45, 0, 0.65);')
+      && stSrc.includes('a.leftArm.rotation.set(-1.95, 0, 0.0);')
+      && stSrc.includes('const applyPilgrimDye = (rig: StoryActorRig, idx: number): void => {')
+      && stSrc.includes('addCleanup(() => cloned.dispose());')
+      && stSrc.includes('applyPilgrimDye(rig, i);'),
+    'storyStage.ts missing Pass #75 upright heldTorches, converged blow_trumpet grip, or applyPilgrimDye cleanup',
+  );
+  console.log('  PASS  storyStage.ts upright heldTorches, converged blow_trumpet arms & applyPilgrimDye cleanup');
+
+  // 4. storyStageExtraEarly.ts: nesiim_wagons leader stagger clear of wagon hoops
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(
+    earlySrc.includes('const leaderX = x - (side > 0 ? 7.4 : 4.1);')
+      && earlySrc.includes('const leaderZ = z + side * (side > 0 ? 3.05 : 3.35);'),
+    'storyStageExtraEarly.ts missing staggered nesiim_wagons leaders (x - 7.4 / x - 4.1)',
+  );
+  console.log('  PASS  storyStageExtraEarly.ts nesiim_wagons leaders staggered clear of canopy hoops');
+
+  // 5. storyStageExtraLater.ts: soundShofar clamp, siegeLines fire cores, tammuzWallBreach merlons/rubble, nikanorHoist +3.15, MOURNING_TUNICS/tintActorGarment
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    laterSrc.includes('horn.scale.y = THREE.MathUtils.clamp(mouth.length() / 0.33, 0.75, 1.25);')
+      && laterSrc.includes("flames.name = 'Siege campfire cores';")
+      && laterSrc.includes('// Broken jagged merlon teeth stepping down both breach shoulders.')
+      && laterSrc.includes('const x = SHENI.nashim.x0 + 3.15;')
+      && laterSrc.includes('const MOURNING_TUNICS = [')
+      && laterSrc.includes('function tintActorGarment(stage: Staging, rig: DetailedHumanRig, tintHex: number): void {')
+      && laterSrc.includes('stage.cleanup(() => cloned.dispose());'),
+    'storyStageExtraLater.ts missing Pass #75 soundShofar clamp, siegeLines fire cores, jagged tammuz merlons, nikanorHoist +3.15, or tintActorGarment cleanup',
+  );
+  console.log('  PASS  storyStageExtraLater.ts shofar clamp, siege embers, Tammuz merlons/rubble, Nikanor +3.15 & garment tinting');
+
+  // 6. main.css: taller .st-reading
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    mainCss.includes('max-height: min(21dvh, 148px);'),
+    'main.css .st-reading must use max-height: min(21dvh, 148px)',
+  );
+  console.log('  PASS  main.css .st-reading max-height: min(21dvh, 148px)');
 }
 
 async function main() {
@@ -9627,6 +9707,7 @@ async function main() {
     await checkPass72(vite);
     await checkPass73(vite);
     await checkPass74(vite);
+    checkPass75();
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

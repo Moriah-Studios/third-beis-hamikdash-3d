@@ -515,8 +515,10 @@ function wagonTeams(s: Stage, distributing: boolean) {
         i === 0 ? label('Gershon', 'בני גרשון') : i === 2 ? label('Merari', 'בני מררי') : undefined);
     } else {
       for (const side of sides) {
-        const leaderX = x - (side > 0 ? 6 : 1);
-        const leaderZ = z + side * 3.25;
+        // Offset leaders clear outside wagon wheels/yoke (half-width 2.21 amos) and forward of canopy hoops (front x - 2.76).
+        // Stagger north/south X positions so adjacent 8-amah lanes keep >= 2.4 amos pairwise clearance throughout the march.
+        const leaderX = x - (side > 0 ? 7.4 : 4.1);
+        const leaderZ = z + side * (side > 0 ? 3.05 : 3.35);
         s.actor('pilgrim_biblical', leaderX, sand, leaderZ, -35, leaderZ, 'walk', undefined,
           [leaderX - travel, leaderZ], duration);
       }

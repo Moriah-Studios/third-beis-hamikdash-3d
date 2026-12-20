@@ -888,10 +888,35 @@ function rope(stage: Staging): THREE.Mesh {
   return stage.put(mesh, [0, 0, 0]);
 }
 
+const MOURNING_TUNICS = [0xd8ccb8, 0xbec5cc, 0xd4be9e, 0xc7bdb2, 0xc8b4a0, 0xb8c0b4, 0xd8c8b6, 0xc4b8a8] as const;
+const DEFENDER_TUNICS = [0xe0d8c8, 0xc6beb0, 0xb4bec8, 0xd4be9c, 0xc0baa8, 0xd0c2b2, 0xbab8aa, 0xd8cab4] as const;
+
+/** Gently tint a rig's garment material so rows of identical roles wear natural muted variety (disposed on teardown). */
+function tintActorGarment(stage: Staging, rig: DetailedHumanRig, tintHex: number): void {
+  const seen = new Map<THREE.Material, THREE.Material>();
+  rig.root.traverse((obj) => {
+    if (!(obj instanceof THREE.SkinnedMesh) || !(obj.material instanceof THREE.MeshStandardMaterial)) return;
+    let copy = seen.get(obj.material);
+    if (!copy) {
+      const cloned = obj.material.clone();
+      cloned.color.multiply(new THREE.Color(tintHex));
+      stage.cleanup(() => cloned.dispose());
+      seen.set(obj.material, cloned);
+      copy = cloned;
+    }
+    obj.material = copy;
+  });
+}
+
 function nikanorHoist(stage: Staging): void {
-  const x = SHENI.nashim.x0 + 2.55;
+  // Nudge gantry +0.6 amos east so the right beam clears the top-step Levi'im.
+  const x = SHENI.nashim.x0 + 3.15;
   const hoist = stage.put(buildTimberHoistProp(), [x, SHENI.levels.yisrael, 0]);
-  const crew = SIGNS.map((s) => stage.actor('pilgrim_herodian', [x + 1.7, SHENI.levels.yisrael, s * 2.6], [x, s * 2.4], 'idle'));
+  const crew = SIGNS.map((s, i) => {
+    const worker = stage.actor('pilgrim_herodian', [x + 1.7, SHENI.levels.yisrael, s * 2.6], [x, s * 2.4], 'idle');
+    tintActorGarment(stage, worker, DEFENDER_TUNICS[i % DEFENDER_TUNICS.length]!);
+    return worker;
+  });
   const leafTop = new THREE.Vector3();
   const pulley = new THREE.Vector3();
   const hand = new THREE.Vector3();
@@ -1829,7 +1854,7 @@ function soundShofar(stage: Staging, rig: DetailedHumanRig): void {
   stage.animate(() => {
     rig.root.updateMatrixWorld(true);
     rig.handHold.worldToLocal(rig.head.localToWorld(mouth.set(0, 0.034, 0.109)));
-    horn.scale.y = mouth.length() / 0.33;
+    horn.scale.y = THREE.MathUtils.clamp(mouth.length() / 0.33, 0.75, 1.25);
     horn.quaternion.setFromUnitVectors(forward, mouth.normalize().negate());
   });
 }
@@ -1992,6 +2017,21 @@ function siegeLines(
     if (i % 2 === 0) haze.push({ at: [fx, fy + 3.2, fz], height: smokeHeight, radius: smokeRadius });
   });
   stage.put(p.finish('Siege bank, ridge tents and plain banners'), [0, 0, 0]);
+  // Bright emissive coal/flame cores make distant Kidron siege campfires legible at night with zero extra PointLights.
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa840, transparent: true, opacity: 0.96, depthWrite: false, fog: false });
+  const flameGeo = new THREE.ConeGeometry(1.6, 4.5, 6);
+  const flames = new THREE.InstancedMesh(flameGeo, flameMat, fires.length);
+  flames.name = 'Siege campfire cores';
+  flames.castShadow = false;
+  const fm = new THREE.Matrix4();
+  fires.forEach(({ at }, idx) => {
+    flames.setMatrixAt(idx, fm.makeScale(1.15, 1.1 + (idx % 3) * 0.25, 1.15).setPosition(at[0] * AMAH, (at[1] + 1.6) * AMAH, at[2] * AMAH));
+  });
+  flames.instanceMatrix.needsUpdate = true;
+  stage.put(flames, [0, 0, 0]);
+  stage.animate((elapsed) => {
+    flameMat.opacity = 0.84 + 0.14 * Math.sin(elapsed * 5.2);
+  });
   embers(stage, fires);
   smoke(stage, haze, 10, smokeColor, smokeOpacity);
 }
@@ -2032,7 +2072,7 @@ function tevesSiegeRings(stage: Staging): void {
     const watcher = stage.actor('pilgrim_biblical', [247.8, RISHON_RAMPART, z], [560, z * 2], alarm ? 'blow_trumpet' : 'idle',
       i === 1 ? { en: 'Watchers sound the shofar', he: 'הצופים תוקעים בשופר' } : undefined);
     if (alarm) soundShofar(stage, watcher);
-    else stage.animate(() => { watcher.rightArm.rotation.x = -1.5; watcher.rightForearm.rotation.x = -0.1; });
+    else stage.animate(() => { watcher.rightArm.rotation.x = -0.58; watcher.rightForearm.rotation.x = -0.72; });
   });
   // Ground-level praying citizens kept clearly north/inward above the Story Theater card.
   for (const [x, z] of [[237, 10], [239, 15], [236, 19], [238, 24]] as const) {
@@ -2049,7 +2089,7 @@ function tevesSiegeRings(stage: Staging): void {
     smokeOpacity: 0.54,
     smokeHeight: 92,
     smokeRadius: 12,
-    fireRadius: 10.5,
+    fireRadius: 18.5,
     tentScale: 1.45,
   });
 }
@@ -2553,18 +2593,36 @@ function tammuzWallBreach(stage: Staging): void {
   for (let i = 0; i < 40; i++) {
     const x = -110 + i * 8;
     const open = Math.abs(x - 62);
-    if (open < 13) continue;
     const z = northWallZ(x) - 92;
     const ground = Math.min(terrainY(x - 4, z), terrainY(x + 4, z)) - 3;
-    const crest = open < 37 ? lerp(-16, top, (open - 13) / 24) + (i % 2) * 2.1 : top;
+    if (open < 13) {
+      // Staggered low broken sill across the breach base instead of a clean sheer rectangular gap.
+      const sill = ground + 3.2 + (i % 3) * 1.6;
+      p.box('rubble', [8.08 * AMAH, (sill - ground) * AMAH, 6.2 * AMAH], [x * AMAH, (sill + ground) / 2 * AMAH, z * AMAH]);
+      continue;
+    }
+    const crest = open < 42 ? lerp(-9, top, (open - 13) / 29) + ((i * 3) % 4) * 1.45 - 1.2 : top;
     p.box('rubble', [8.04 * AMAH, (crest - ground) * AMAH, 6 * AMAH], [x * AMAH, (crest + ground) / 2 * AMAH, z * AMAH]);
-    if (open >= 37) p.box('rubble', [4 * AMAH, 2.4 * AMAH, 2 * AMAH], [x * AMAH, (crest + 1.2) * AMAH, (z - 2) * AMAH]);
+    if (open >= 42) {
+      p.box('rubble', [4 * AMAH, 2.4 * AMAH, 2 * AMAH], [x * AMAH, (crest + 1.2) * AMAH, (z - 2) * AMAH]);
+    } else if (open >= 15) {
+      // Broken jagged merlon teeth stepping down both breach shoulders.
+      const toothH = lerp(1.0, 2.5, (open - 15) / 27) * (i % 2 ? 1.15 : 0.72);
+      p.box(i % 3 ? 'stone' : 'rubble', [(2.4 + (i % 2) * 1.6) * AMAH, toothH * AMAH, 2.2 * AMAH],
+        [(x + (x < 62 ? -1.4 : 1.4)) * AMAH, (crest + toothH * 0.5) * AMAH, (z - 1.2) * AMAH]);
+    }
   }
-  for (let i = 0; i < 46; i++) {
-    const x = 62 + (((i * 0.618) % 1) - 0.5) * 34, z = northWallZ(62) - 92 + (((i * 0.414) % 1) - 0.5) * 22;
-    const s = 1 + (i % 4) * 0.3;
-    p.add(i % 3 ? 'rubble' : 'stone', new THREE.BoxGeometry(1.6 * s, s, 1.1 * s).rotateY(i).rotateZ((i % 5) * 0.14)
-      .translate(x * AMAH, terrainY(x, z) * AMAH + 0.5 + (i % 3) * 0.6, z * AMAH));
+  // Taller sloped mound of drafted limestone ashlar rubble fanned directly in front of the breach (kept clear north of the water pool).
+  for (let i = 0; i < 88; i++) {
+    const spread = ((i * 0.618) % 1) - 0.5;
+    const depth = ((i * 0.414) % 1) - 0.42;
+    const x = 62 + spread * 42;
+    const z = northWallZ(62) - 92 + depth * 28;
+    const dist = Math.hypot((x - 62) / 18, (z - (northWallZ(62) - 92)) / 12);
+    const mound = Math.max(0, 1 - dist * 0.68) * 5.2;
+    const s = 1.05 + (i % 4) * 0.34;
+    p.add(i % 3 ? 'rubble' : 'stone', new THREE.BoxGeometry(1.75 * s, 1.05 * s, 1.2 * s).rotateY(i * 1.17).rotateZ(((i % 5) - 2) * 0.14)
+      .translate(x * AMAH, terrainY(x, z) * AMAH + mound + 0.45 + (i % 3) * 0.55, z * AMAH));
   }
   stage.put(p.finish('Breached wall of the city'), [0, 0, 0]);
   smoke(stage, [[30, 6], [62, 0], [92, 8], [-40, 18], [138, 16]].map(([x, back], i): Plume => {
@@ -2573,13 +2631,15 @@ function tammuzWallBreach(stage: Staging): void {
   }), 12, 0x5c534b, 0.46);
   // Defenders on the flat roof of the northern stoa, behind its outer parapet (`stoas()` in templeEras.ts: 18 + 2.7),
   // and a line that stands in the court below. Nobody turns away.
-  for (const x of [28, 37, 47, 57, 68, 80]) {
-    stage.actor('pilgrim_herodian', [x, 20.7, northWallZ(x) + 9], [x, -700], x === 47 ? 'pray_arms_up' : 'idle',
+  [28, 37, 47, 57, 68, 80].forEach((x, idx) => {
+    const def = stage.actor('pilgrim_herodian', [x, 20.7, northWallZ(x) + 9], [x, -700], x === 47 ? 'pray_arms_up' : 'idle',
       x === 37 ? { en: 'Defenders on the northern rampart', he: 'המגינים על החומה הצפונית' } : undefined);
-  }
+    tintActorGarment(stage, def, DEFENDER_TUNICS[idx % DEFENDER_TUNICS.length]!);
+  });
   for (let i = 0; i < 12; i++) {
     const x = 16 + i * 5.6;
-    stage.actor(i % 4 === 1 ? 'tanna_sage' : 'pilgrim_herodian', [x, PAVEMENT, -436 + (i % 2) * 5], [58, -560], i % 4 === 1 ? 'daven' : 'idle');
+    const def = stage.actor(i % 4 === 1 ? 'tanna_sage' : 'pilgrim_herodian', [x, PAVEMENT, -436 + (i % 2) * 5], [58, -560], i % 4 === 1 ? 'daven' : 'idle');
+    if (i % 4 !== 1) tintActorGarment(stage, def, DEFENDER_TUNICS[(i + 3) % DEFENDER_TUNICS.length]!);
   }
 }
 
@@ -2994,6 +3054,16 @@ function ruinedMount(stage: Staging): void {
   for (const [x, z, i] of [[10, -30, 1], [17, 24, 2], [2, 27, 3], [-3, -24, 4], [19, -36, 5], [-30, 20, 6], [-32, -19, 7]] as const) {
     block(x, z, 1.25, i); block(x + 2.3, z + 1.2, 0.85, i + 2);
   }
+  // Transitional rubble/dust stone berm along the outer rim of the fallen floor slabs so the ruins feather into bare earth.
+  for (let i = 0; i < 44; i++) {
+    const edge = i % 3;
+    const x = edge === 0 ? 29 + (i % 5) * 2.2 : -84 + ((i * 2.6) % 116);
+    const z = edge === 0 ? -48 + ((i * 4.3) % 98) : (edge === 1 ? -51.5 : 51.5) + (edge === 1 ? -1 : 1) * ((i % 4) * 1.6);
+    const s = 0.72 + (i % 4) * 0.28;
+    p.add(i % 3 === 0 ? 'earth' : 'rubble', new THREE.BoxGeometry(2.6 * s * A, 0.42 * s * A, 1.7 * s * A)
+      .rotateY(i * 1.3).rotateZ(((i % 5) - 2) * 0.06)
+      .translate(x * A, (RUIN_FLOOR - 0.05) * A, z * A));
+  }
   stage.put(p.finish('Har HaBayis after the first Churban'), [0, 0, 0]);
 }
 
@@ -3012,6 +3082,7 @@ function gedalyahPilgrims(stage: Staging): void {
     const z = -15 - i * 3.5;
     const rig = stage.walk('pilgrim_biblical', [x, RUIN_FLOOR, z], [x - 0.8, RUIN_FLOOR, z + 14.5], 13, undefined,
       i === 1 ? { en: 'Pilgrims with Minchah and Levonah', he: 'עולים ובידם מנחה ולבונה' } : undefined);
+    tintActorGarment(stage, rig, MOURNING_TUNICS[i % MOURNING_TUNICS.length]!);
     const gift = stage.grip(i % 3 === 2 ? buildLevonahBox() : basin('clay', 'flour'), rig.torso);
     gift.position.set(0, 0.17, 0.42);
     offerBeforeHim(stage, rig);

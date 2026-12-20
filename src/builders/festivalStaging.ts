@@ -2560,7 +2560,6 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       if (!lifted) {
         lifted = kit.own(obj.material.clone());
         const baseCompile = obj.material.onBeforeCompile;
-        const baseKey = obj.material.customProgramCacheKey.call(obj.material);
         lifted.color.multiplyScalar(1.18);
         lifted.onBeforeCompile = (shader, renderer) => {
           baseCompile.call(lifted!, shader, renderer);
@@ -2575,7 +2574,8 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
               }`,
           );
         };
-        lifted.customProgramCacheKey = () => `${baseKey}-sukkos-warm`;
+        lifted.customProgramCacheKey = () => 'sukkos-warm-cloth';
+        lifted.userData.tsl = { kind: 'sukkos-warm-cloth' };
         warmDancerMats.set(obj.material, lifted);
       }
       obj.material = lifted;
@@ -3487,16 +3487,21 @@ function multitude(
   const modernMen = [chabad, brisk, flatHat, datiLeumi, chassidish, chazonIsh, yerushalmi, spodik, sefardi, modox] as const;
   const modernWomen = [womanTichel, womanSheitel, womanHat] as const;
   const modernWomenFar = [veiledTichel, veiledSheitel, veiled] as const;
-  const lambArms = { right: [-0.24, 2.32, 0.42] as Vec3, left: [0.24, 2.32, 0.42] as Vec3 };
+  const lambArms = [
+    { right: [-0.26, 2.28, 0.40] as Vec3, left: [0.22, 2.36, 0.42] as Vec3 },
+    { right: [-0.21, 2.20, 0.38] as Vec3, left: [0.27, 2.26, 0.40] as Vec3 },
+    { right: [-0.28, 2.34, 0.42] as Vec3, left: [0.20, 2.24, 0.39] as Vec3 },
+    { right: [-0.22, 2.26, 0.40] as Vec3, left: [0.26, 2.32, 0.41] as Vec3 },
+  ] as const;
   const bearers = style === 'lambs'
     ? modern
       ? [
-          kit.figure('lamb bearer chabad', 'mid', { robe: 'dye', modern: 'chabad', shirt: SHIRT_WHITE, hat: 'fedora', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.26, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
-          kit.figure('lamb bearer dati', 'mid', { robe: 'dye', modern: 'dati_leumi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: SERUGAH_BLUE, hair: BROWN_HAIR, beard: 0.16, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
-          kit.figure('lamb bearer chassid', 'mid', { robe: 'dye', modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.32, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
-          kit.figure('lamb bearer sefardi', 'mid', { robe: 'dye', modern: 'sefardi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: KIPPAH_DARK, hair: DARK_HAIR, beard: 0.2, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
+          kit.figure('lamb bearer chabad', 'mid', { robe: 'dye', modern: 'chabad', shirt: SHIRT_WHITE, hat: 'fedora', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.26, sleeve: 0.095, feet: true }, lambArms[0], drawCarriedLamb),
+          kit.figure('lamb bearer dati', 'mid', { robe: 'dye', modern: 'dati_leumi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: SERUGAH_BLUE, hair: BROWN_HAIR, beard: 0.16, sleeve: 0.095, feet: true }, lambArms[1], drawCarriedLamb),
+          kit.figure('lamb bearer chassid', 'mid', { robe: 'dye', modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.32, sleeve: 0.095, feet: true }, lambArms[2], drawCarriedLamb),
+          kit.figure('lamb bearer sefardi', 'mid', { robe: 'dye', modern: 'sefardi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: KIPPAH_DARK, hair: DARK_HAIR, beard: 0.2, sleeve: 0.095, feet: true }, lambArms[3], drawCarriedLamb),
         ]
-      : [kit.figure('lamb bearer', 'mid', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, lambArms, drawCarriedLamb)]
+      : [kit.figure('lamb bearer', 'mid', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, lambArms[0], drawCarriedLamb)]
     : null;
   const lambOnly = style === 'lambs' ? kit.shape('carried lamb mesh', () => model((m) => {
     m.alive = 1;
@@ -3541,7 +3546,7 @@ function multitude(
           ? (modern ? modernWomen[i % modernWomen.length]! : woman)
           : i % 6 === 2
             ? elder
-            : i % 6 === 0
+            : i % (modern ? 12 : 6) === 0
               ? praying
               : modern
                 ? modernMen[i % modernMen.length]!
@@ -3637,18 +3642,49 @@ function bowingMultitude(kit: Kit, era: TempleEraId, dedication: boolean): THREE
   // At this distance four sides of a folded cloak, the headcloth and two extended
   // sleeves are enough. Keep the detailed prostration beside the steps of the Ulam.
   const modernBowing = era === 'bayis_shlishi';
+  // Lift prostrating Bayis Shlishi suit tones slightly into dignified readable charcoal/navy/slate so rows never read as charred black planks on pale marble.
+  const bowingModernPalette: readonly RGB[] = [
+    0x414858, 0x354b72, 0x4f5f7a, 0x564840, 0x5b6472, 0x3c4860, 0x485060, 0x3f5476,
+  ].map(linear);
+  const bowingSpots = modernBowing
+    ? spots.map((s, i) => ({ ...s, color: bowingModernPalette[(i * 5 + Math.floor(i / bowingModernPalette.length) * 3) % bowingModernPalette.length]! }))
+    : spots;
   const bowing = kit.shape(`bowing in the distance${modernBowing ? ':modern' : ''}`, () => model((m) => {
-    m.take('dye');
+    const suit = m.take('dye');
     m.loft([
-      { y: 0.1, z: -1.55, w: 0.3, d: 0.1, pitch: EAST }, { y: 0.25, z: 0, w: 0.42, d: 0.25, pitch: EAST },
-      { y: 0.2, z: 0.82, w: 0.39, d: 0.19, pitch: EAST },
-    ], 4);
-    for (const side of [-1, 1]) m.limb([v3(side * 0.34, 0.15, 0.65), v3(side * 0.28, 0.06, 1.95)], [0.13, 0.065], 3, WHITE);
-    const headCol = modernBowing ? HAT_DARK : LINEN;
-    m.take(headCol);
-    m.ball(v3(0, 0.21, 1.12), v3(0.2, 0.2, 0.26), headCol, 4, 2);
+      { y: 0.1, z: -1.55, w: 0.28, d: 0.1, pitch: EAST }, { y: 0.16, z: -0.82, w: 0.35, d: 0.16, pitch: EAST },
+      { y: 0.27, z: -0.05, w: 0.40, d: 0.26, pitch: EAST }, { y: 0.24, z: 0.64, w: 0.44, d: 0.22, pitch: EAST },
+      { y: 0.18, z: 0.90, w: 0.18, d: 0.14, pitch: EAST },
+    ], 5, (i, a, o) => {
+      [o.r, o.g, o.b] = shade(suit, (i === 0 ? 0.78 : i === 3 ? 1.12 : 1.0) * (Math.cos(a) < -0.45 ? 0.72 : 1.0));
+    });
+    if (modernBowing) {
+      // Subtle crisp white shirt collar/shoulder strip separating coat from head/hat.
+      m.take(SHIRT_WHITE);
+      m.loft([
+        { y: 0.23, z: 0.72, w: 0.28, d: 0.17, pitch: EAST },
+        { y: 0.21, z: 0.90, w: 0.22, d: 0.15, pitch: EAST },
+      ], 5, (_, __, o) => { [o.r, o.g, o.b] = shade(SHIRT_WHITE, 0.92); });
+    }
+    for (const side of [-1, 1]) {
+      const armCol = m.take(modernBowing ? 'dye' : WHITE);
+      m.limb([v3(side * 0.35, 0.17, 0.64), v3(side * 0.43, 0.11, 1.24), v3(side * 0.30, 0.08, 1.68)], [0.125, 0.105, 0.09], 3, armCol);
+      m.take(SKIN);
+      m.limb([v3(side * 0.30, 0.08, 1.66), v3(side * 0.26, 0.05, 1.98)], [0.068, 0.048], 3, SKIN, true);
+    }
+    if (modernBowing) {
+      m.take(SKIN);
+      m.ball(v3(0, 0.17, 1.06), v3(0.18, 0.16, 0.19), shade(SKIN, 0.9), 4, 2);
+      const hatCol = linear(0x282d38);
+      m.take(hatCol);
+      m.ball(v3(0, 0.24, 1.15), v3(0.21, 0.17, 0.24), hatCol, 5, 2);
+    } else {
+      m.take(LINEN);
+      m.ball(v3(0, 0.21, 1.12), v3(0.2, 0.2, 0.26), LINEN, 4, 2);
+    }
+    m.take(WHITE);
   }));
-  const meshes = [kit.many('people who bow', tent ? courtSource(era) : 'azarah', bowing, spots, { shadow: false })];
+  const meshes = [kit.many('people who bow', tent ? courtSource(era) : 'azarah', bowing, bowingSpots, { shadow: false })];
   if (!tent) {
     const box: Plot = era === 'bayis_rishon' ? [-46, -26, -23, -10]
       : era === 'bayis_shlishi' ? [-38, -21, -37, -14] : [-44, -31, -36, -14];
@@ -3759,13 +3795,19 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const [ax, floor] = altar.center;
   const from = toV3(bowlRow.from);
   const to = toV3(bowlRow.to);
+  // Keep Bayis Shlishi Kohanim mizrak rows >= 1.5 amos clear east of the rightmost Beis HaMitbachayim flaying pillar (x = 15.95).
+  if (era === 'bayis_shlishi') {
+    from.x += 1.8;
+    to.x += 1.8;
+  }
 
   // --- The crowd ------------------------------------------------------------
   {
     // The active kat stands on the flanks, clear of the whole service lane from the
-    // staves to the altar. Two more kittos wait outside, leaving the central way open.
+    // staves to the altar and clear of the Kohanim mizrak-passing chain.
     const active = fill(innerCourt(era), 11, tent ? 82 : era === 'bayis_shlishi' ? 370 : era === 'bayis_rishon' ? 250 : 195, 1.4,
-      (x, z) => tent && z < 0 && x > -72 && x < -56);
+      (x, z) => (tent && z < 0 && x > -72 && x < -56)
+        || (!tent && Math.abs(x - from.x) < 4.5 && z > from.z - 2 && z < to.z + 2));
     if (!tent) {
       const flanks: readonly Plot[] = era === 'bayis_shlishi'
         ? [[-38, -20, -39, -14], [13, 22, 25, 46]]
@@ -5216,8 +5258,11 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const turn = NORTH;
     const place = { at: site.shofar, turn };
     const axis = HORN.getTangentAt(1).applyAxisAngle(UP, turn).normalize();
-    const mouth = HORN.getPointAt(1).applyMatrix4(spotMatrix(place));
-    const rings = soundRings(kit, [{ from: mouth, to: axis, births: range(5).map((i) => i / 5), color: SHOFAR_SOUND }], 4.8);
+    // Flatten the steep horn-tip tangent so rings radiate outward across the court rather than skyward.
+    axis.y = Math.min(axis.y, 0.22);
+    axis.normalize();
+    const mouth = HORN.getPointAt(1).applyMatrix4(spotMatrix(place)).addScaledVector(axis, -0.05);
+    const rings = soundRings(kit, [{ from: mouth, to: axis, births: range(5).map((i) => i / 5), color: SHOFAR_SOUND, size: 0.78 }], 4.2);
     pieces.push(piece(['yovel_shofar'], [kit.still('the shofar of Yovel', 'musical_instruments', [{ shape: blower, ...place }]), rings]));
   }
 
@@ -6788,6 +6833,8 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     const tip = new THREE.Vector3();
     // Diffuse-modulated warm torchlight bounce on the foreground masu'ah beacon holders (zero extra PointLights; preserves garment/skin contrast).
     const beaconPaint = kit.own(kit.paint.clone());
+    // Material.clone() deep-clones userData, detaching live clock/simchah uniform refs needed by WebGPU TSL.
+    if (kit.paint.userData.tsl) beaconPaint.userData.tsl = kit.paint.userData.tsl;
     const baseBeaconCompile = kit.paint.onBeforeCompile;
     beaconPaint.onBeforeCompile = (shader, renderer) => {
       baseBeaconCompile.call(beaconPaint, shader, renderer);
@@ -7386,12 +7433,17 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
     // The round is nine seconds. All three begin together, the trumpets end after three seconds, and the shofar goes on
     // for three seconds more. The round starts near its end, so that the first picture shows what the Mishnah tells.
     const births = (count: number): number[] => range(count).map((i) => ((9 - 5.2 + i * 0.55) / 9) % 1);
-    const sound = (i: number, dir: V3): Pick<Sound, 'from' | 'to'> => ({
-      from: tipsOf(men[i]!.shape)[0]!.clone().applyMatrix4(spotMatrix(men[i]!)), to: dir.clone().applyAxisAngle(UP, men[i]!.turn!),
-    });
+    const trumpetDir = v3(0, 0.22, 1);
+    const sound = (i: number, dir: V3, size: number): Pick<Sound, 'from' | 'to'> => {
+      const to = dir.clone().normalize().applyAxisAngle(UP, men[i]!.turn!);
+      return {
+        from: tipsOf(men[i]!.shape)[0]!.clone().applyMatrix4(spotMatrix(men[i]!)).addScaledVector(to, -0.08 * size),
+        to,
+      };
+    };
     const rings = soundRings(kit, [
-      { ...sound(0, STRAIGHT_HORN.dir), births: births(12), color: SHOFAR_SOUND, size: 0.9 },
-      ...[1, 2].map((i) => ({ ...sound(i, raised), births: births(6), color: TRUMPET_SOUND, size: 0.7 })),
+      { ...sound(0, STRAIGHT_HORN.dir, 0.9), births: births(12), color: SHOFAR_SOUND, size: 0.9 },
+      ...[1, 2].map((i) => ({ ...sound(i, trumpetDir, 0.68), births: births(6), color: TRUMPET_SOUND, size: 0.68 })),
     ], 9, 4.5);
     pieces.push(piece(['rh_blowers'], [kit.still('the shofar and two trumpets', 'avodah_chatzotzros', men), rings]));
   }
