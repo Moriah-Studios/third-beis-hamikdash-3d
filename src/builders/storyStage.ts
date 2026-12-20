@@ -3256,7 +3256,7 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 1.95,
       });
 
-      const kindler = place('kohen_white', -97.0, 4.6, -98.2, 5.6, 'tend_menorah', {
+      const kindler = place('kohen_white', -97.4, 4.4, -98.2, 5.6, 'tend_menorah', {
         label: { en: 'Kindling the Seven Lamps', he: 'הדלקת שבעת הנרות' },
         labelYOffsetM: 1.72,
         fixedY: 22.08,

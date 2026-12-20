@@ -61,6 +61,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'מימים ימימה עולים אלקנה וחנה מהר אפרים אל משכן שילה — קירות אבן ומעליהם יריעות המשכן.',
         },
         citation: { en: 'Shmuel I 1:3, 1:9 · Zevachim 118b', he: 'שמואל א׳ א׳, ג׳, ט׳ · זבחים קי״ח ע״ב' },
+        sourceId: 'shiloh_kodashim_kalim',
         glide: [
           { t: 0, pos: [-14, 6.2, 17], target: [-32, 2.2, 5], fov: 50 },
           { t: 10, pos: [-32, 6.0, 4], target: [-54, 3.0, 3], fov: 50 },
@@ -78,6 +79,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'בעומדה לפני היכל ה׳ ועלי הכהן יושב על הכיסא על מזוזת ההיכל, שופכת חנה את ליבה בלחש ומלמדת את כל הדורות הלכות תפילה.',
         },
         citation: { en: 'Shmuel I 1:12–13 · Berachos 31a–b', he: 'שמואל א׳ א׳, י״ב–י״ג · ברכות ל״א ע״א–ע״ב' },
+        sourceId: 'shiloh_doorpost_eli',
         glide: [
           { t: 0, pos: [-78, 4.8, 10], target: [-93, 3.4, 2.5], fov: 48 },
           { t: 11, pos: [-84, 4.2, 7.5], target: [-94, 3.2, 3.0], fov: 46 },
@@ -95,6 +97,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'בהכירו את עומק תפילתה מברך אותה עלי ברוח הקודש: ״לכי לשלום״ — ופניה לא היו לה עוד, ולתקופת הימים נולד שמואל הנביא.',
         },
         citation: { en: 'Shmuel I 1:17–20', he: 'שמואל א׳ א׳, י״ז–כ׳' },
+        sourceId: 'shiloh_doorpost_eli',
         glide: [
           { t: 0, pos: [-82, 4.6, -6], target: [-93, 3.2, 2.0], fov: 46 },
           { t: 10, pos: [-86, 4.2, -3], target: [-95, 3.4, 2.0], fov: 46 },
@@ -138,6 +141,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'לאחר שבע שנות בנייה בדממה באבן שלמה וארזי לבנון נקהלים זקני ישראל ושבטיו בחצר החיצונה לפני עמודי יכין ובועז.',
         },
         citation: { en: 'Melachim I 8:1–4', he: 'מלכים א׳ ח׳, א׳–ד׳' },
+        sourceId: 'rishon_sanctuary_yatzia',
         glide: [
           { t: 0, pos: [22, 10.5, 22], target: [4, 5.0, 0], fov: 52 },
           { t: 10, pos: [20, 9.5, 16], target: [-10, 6.5, 0], fov: 52 },
@@ -173,6 +177,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'בעומדו לפני מזבח הנחושת העצום וים שלמה שעל שנים עשר הבקר, פורש שלמה כפיו השמימה ומתפלל שישמע ה׳ כל תפילה הפונה אל הבית הזה.',
         },
         citation: { en: 'Melachim I 8:22–30, 8:54', he: 'מלכים א׳ ח׳, כ״ב–ל׳, נ״ד' },
+        sourceId: 'rishon_bronze_altar',
         glide: [
           { t: 0, pos: [21, 8.8, 16], target: [-2, 4.8, 0], fov: 50 },
           { t: 11, pos: [17, 8.2, -16], target: [-6, 5.8, 0], fov: 50 },
@@ -190,6 +195,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'אש יורדת מן השמים אל המזבח וכל בני ישראל כורעים על הרצפה ומודים ״כי טוב כי לעולם חסדו״ בשבעת ימי החנוכה ושבעת ימי חג הסוכות.',
         },
         citation: { en: 'Divrei HaYamim II 7:1–3 · Mo’ed Katan 9a', he: 'דברי הימים ב׳ ז׳, א׳–ג׳ · מועד קטן ט׳ ע״א' },
+        sourceId: 'rishon_bronze_altar',
         glide: [
           { t: 0, pos: [22, 11, 21], target: [-4, 6.5, 0], fov: 54 },
           { t: 10, pos: [21, 15, 24], target: [-8, 10, 0], fov: 54 },
@@ -215,6 +221,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'כל ארבעים שנה ששימש שמעון הצדיק ככהן גדול בבית שני, בכל יום כיפור, בשעה שעמד בבגדי לבן להטיל גורלות על השעירים, היה גורל ״לה׳״ — גורל פשוט של אשכרוע — עולה בימינו בלא יוצא מן הכלל. גורלות של זהב נעשו רק אחר כך, בימי בן גמלא.',
         },
         citation: { en: 'Yoma 37a, 39a', he: 'יומא ל״ז ע״א, ל״ט ע״א' },
+        sourceId: 'kalpi_goralos',
         glide: [
           { t: 0, pos: [18, 20.5, -22], target: [6, 18.5, -15], fov: 48 },
           { t: 10, pos: [15, 19.5, -9], target: [5.5, 18.8, -15], fov: 46 },
@@ -312,6 +319,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'בהגיעם אל הר הבית נוטל כל אדם — ואפילו אגריפס המלך בעצמו — את סל הביכורים על כתפו ונכנס בענווה עד שמגיע לעזרה.',
         },
         citation: { en: 'Bikkurim 3:4', he: 'משנה ביכורים ג׳, ד׳' },
+        sourceId: 'sheni_ezras_nashim',
         glide: [
           { t: 0, pos: [110, 11.5, 16], target: [86, 7.2, 4], fov: 50 },
           { t: 10, pos: [82, 11.0, 14], target: [54, 10.0, 2], fov: 52 },
@@ -374,6 +382,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: 'רבן גמליאל, רבי אלעזר בן עזריה ורבי יהושע עולים עם רבי עקיבא להר הבית החרב. שועל יוצא מבין אבני קודש הקודשים — והשלושה בוכים, ורבי עקיבא מחייך אל שמי המזרח. ״עקיבא, מפני מה אתה מצחק?!״ ״ואתם, מפני מה אתם בוכים?״ ״מקום שכתוב בו ׳והזר הקרב יומת׳ ועכשיו שועלים הלכו בו — ולא נבכה?!״',
         },
         citation: { en: 'Makkos 24b · Michah 3:12', he: 'מכות כ״ד ע״ב · מיכה ג׳, י״ב' },
+        sourceId: 'sheni_empty_devir',
         glide: [
           { t: 0, pos: [-92, 25, 15], target: [-105, 0.6, -1], fov: 30 },
           { t: 5.5, pos: [-82, 25, 26], target: [-93, 0.8, 1], fov: 40 },
@@ -393,6 +402,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
           he: '״לכך אני מצחק״, אומר רבי עקיבא. אוריה ניבא את החורבן (מיכה ג׳, י״ב); זכריה ניבא את הנחמה (ח׳, ד׳–ה׳). המהרש״א: ישעיהו ח׳, ב׳ קושר את שניהם כעדים, ולכן משנתקיימו דברי אוריה, דברי זכריה ודאיים. אך גם החכמים האמינו בכך, ובכל זאת בכו. הרבי מליובאוויטש (לקוטי שיחות חלק י״ט, שבת נחמו; חלק ט׳, ואתחנן ג׳) מוסיף מדוע צחק רבי עקיבא דווקא באותה שעה: הכתוב תלה את נבואת זכריה בנבואת אוריה, ״ציון שדה תחרש״. אין חורשים שדה כדי להשחיתו, שהחרישה היא הצעד הראשון והפעיל בזריעת יבול גדול בהרבה. לכן החורבן אינו רק סימן לנחמה שתבוא, אלא חלק מן ההכנה לבית המקדש השלישי הנצחי, וכנגד זה כפל הנחמה של שבת נחמו: ״עקיבא, נחמתנו! עקיבא, נחמתנו!״',
         },
         citation: { en: 'Makkos 24b · Michah 3:12 · Zechariah 8:4–5 · Likkutei Sichos vol. 19 & 9', he: 'מכות כ״ד ע״ב · מיכה ג׳, י״ב · זכריה ח׳, ד׳–ה׳ · לקוטי שיחות חי״ט וחט׳' },
+        sourceId: 'tishah_beav_churban',
         glide: [
           { t: 0, pos: [-90, 25, 24], target: [-77, 3, 4], fov: 40 },
           { t: 14, pos: [-86, 25, 20], target: [-75, 3, 3], fov: 34 },
@@ -742,8 +752,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Shabbos 21b · Rambam Hilchos Chanukah 3:2', he: 'שבת כ״א ע״ב · רמב״ם הלכות חנוכה ג׳, ב׳' },
         sourceId: 'menorah',
         glide: [
-          { t: 0, pos: [-91, 25.5, 2.5], target: [-100, 24.8, 7.4], fov: 44 },
-          { t: 10, pos: [-86, 26.2, 4.5], target: [-100, 25.0, 7.4], fov: 46 },
+          { t: 0, pos: [-90.5, 24.5, 8.6], target: [-98.2, 24.2, 5.6], fov: 50 },
+          { t: 10, pos: [-88.5, 25.0, 7.6], target: [-98.2, 24.2, 5.6], fov: 50 },
         ],
       },
       {

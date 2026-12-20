@@ -120,9 +120,17 @@ class Stage {
     const site = this.host.stageGroup.parent?.getObjectByName(era);
     for (const name of names) {
       const fixed = site?.children.find(child => child.name === name);
-      if (!fixed?.visible) continue;
+      if (!fixed) continue;
+      if (fixed.userData.storyHidden) continue;
+      const wasVisible = fixed.visible;
+      fixed.userData.storyHidden = true;
       fixed.visible = false;
-      this.own({ dispose() { fixed.visible = true; } });
+      this.own({
+        dispose() {
+          delete fixed.userData.storyHidden;
+          fixed.visible = wasVisible && fixed.userData.avodahActive !== false && !fixed.userData.festivalHidden;
+        },
+      });
     }
   }
 
@@ -1102,13 +1110,17 @@ function ezraFoundation(s: Stage, id: string) {
     });
   }
   const split = id === 'ezra_tears_joy';
+  if (split) s.replaceFixed('Bayis Sheni before Herod', 'entry-1', 'entry--1', 'silver-1', 'silver--1');
   for (const sign of sides) {
     for (let i = 0; i < 8; i++) {
       const elder = split && sign < 0;
       const rowX = (split ? 18 : 15.5) + (i % 2) * 3.3;
       const rowZ = sign * (1.4 + i * 2.45);
       const person = s.actor('pilgrim_herodian', rowX, yisrael, rowZ,
-        -47, -4, elder ? 'weep' : split ? 'cheer' : 'daven');
+        -47, -4, elder ? 'weep' : split ? 'cheer' : 'daven',
+        split && i === 2
+          ? (elder ? label('Weeping Elders', 'הזקנים הבוכים') : label('Joyful Youth', 'העם המריע'))
+          : undefined);
       if (elder) {
         s.frames.push(t => {
           const sob = sin(3.7 * t + i);

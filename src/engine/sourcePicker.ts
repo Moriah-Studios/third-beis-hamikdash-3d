@@ -91,10 +91,17 @@ function intersectRange(mesh: THREE.Mesh, raycaster: THREE.Raycaster, hits: THRE
   }
 }
 
+interface CachedBox {
+  box: THREE.Box3;
+  matrix: Float32Array;
+  instanceVersion: number;
+  instanceCount: number;
+}
+
 export class SourcePicker {
   private readonly raycaster = new THREE.Raycaster();
-  /** World boxes of the meshes that stand still. */
-  private readonly boxes = new WeakMap<THREE.Mesh, THREE.Box3>();
+  /** Cached world boxes, invalidated on matrixWorld or InstancedMesh changes. */
+  private readonly boxes = new WeakMap<THREE.Mesh, CachedBox>();
   private readonly batches = new WeakMap<THREE.InstancedMesh, {
     probe: THREE.Mesh; spheres: THREE.Sphere[]; version: number; count: number;
   }>();
@@ -295,21 +302,46 @@ export class SourcePicker {
     return ray.intersectBox(box, entryPoint) ? entryPoint.distanceTo(ray.origin) : null;
   }
 
+  private static sameMatrix(world: ArrayLike<number>, cached: Float32Array): boolean {
+    for (let i = 0; i < 16; i++) {
+      if (Math.fround(world[i]!) !== cached[i]) return false;
+    }
+    return true;
+  }
+
   private boxOf(mesh: THREE.Mesh): THREE.Box3 {
-    let box = this.boxes.get(mesh);
-    if (!box) {
-      const instanced = mesh as THREE.InstancedMesh;
-      if (instanced.isInstancedMesh) {
-        if (!instanced.boundingBox) instanced.computeBoundingBox();
-        box = instanced.boundingBox!.clone();
+    mesh.updateWorldMatrix(true, false);
+    const instanced = mesh as THREE.InstancedMesh;
+    const isInstanced = Boolean(instanced.isInstancedMesh);
+    const instanceVersion = isInstanced ? instanced.instanceMatrix.version : -1;
+    const instanceCount = isInstanced ? instanced.count : -1;
+    const worldElements = mesh.matrixWorld.elements;
+    let cached = this.boxes.get(mesh);
+    if (!cached) {
+      cached = {
+        box: new THREE.Box3(),
+        matrix: new Float32Array(16),
+        instanceVersion: -2,
+        instanceCount: -2,
+      };
+      this.boxes.set(mesh, cached);
+    }
+    const instanceChanged = isInstanced
+      && (cached.instanceVersion !== instanceVersion || cached.instanceCount !== instanceCount);
+    if (instanceChanged || !SourcePicker.sameMatrix(worldElements, cached.matrix)) {
+      if (isInstanced) {
+        if (instanceChanged || !instanced.boundingBox) instanced.computeBoundingBox();
+        cached.box.copy(instanced.boundingBox!);
       } else {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-        box = mesh.geometry.boundingBox!.clone();
+        cached.box.copy(mesh.geometry.boundingBox!);
       }
-      box.applyMatrix4(mesh.matrixWorld);
-      this.boxes.set(mesh, box);
+      cached.box.applyMatrix4(mesh.matrixWorld);
+      cached.matrix.set(worldElements);
+      cached.instanceVersion = instanceVersion;
+      cached.instanceCount = instanceCount;
     }
-    return box;
+    return cached.box;
   }
 }
 

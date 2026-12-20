@@ -388,9 +388,9 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Ezra 3:12–13', he: 'עזרא ג׳, י״ב–י״ג' },
         sourceId: 'ezra_foundation_tears_joy',
         glide: [
-          { t: 0, pos: [6.5, 20.5, -2.5], target: [19.5, 15.6, -10], fov: 56 },
-          { t: 6, pos: [5.5, 20.8, 0], target: [20, 15.6, 0], fov: 60 },
-          { t: 11, pos: [6.5, 20.5, 2.5], target: [19.5, 15.6, 10], fov: 56 },
+          { t: 0, pos: [4.2, 23.2, -3.5], target: [19.5, 15.8, -10], fov: 58 },
+          { t: 6, pos: [3.9, 23.6, 0], target: [20, 15.8, 0], fov: 62 },
+          { t: 11, pos: [4.2, 23.2, 3.5], target: [19.5, 15.8, 10], fov: 58 },
         ],
       },
       {

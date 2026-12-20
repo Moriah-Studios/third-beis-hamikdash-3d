@@ -9279,10 +9279,24 @@ function herodianChuldahGates(w: Workshop): void {
     f.box(m.limestone, -stepHalf, stepHalf, -dropBase, -0.18, 0.1, 2.05);
     f.box(m.shish, -stepHalf, stepHalf, -0.18, 0.02, 0.1, 2.05);
     let d = 2.0;
-    const footTerrainLocalY = terrainHeightAt(gateMeters[0], gateMeters[1] + 20) / AMAH - landingY - 0.8;
     const outerSteps = 20;
+    const stepTreads = Array.from({ length: outerSteps }, (_, idx) => ((idx + 1) % 2 ? 0.68 : 1.14) / AMAH);
+    const stepFootD = d + stepTreads.reduce((sum, tread) => sum + tread, 0);
+    const cosYaw = Math.cos(yaw);
+    const sinYaw = Math.sin(yaw);
+    const sampleStepFootLocalY = (u: number): number =>
+      terrainHeightAt(
+        (gateAmos[0] + u * cosYaw + stepFootD * sinYaw) * AMAH,
+        (gateAmos[1] - u * sinYaw + stepFootD * cosYaw) * AMAH,
+      ) / AMAH - landingY;
+    // Sample west, center, and east along the bottom riser so all 20 steps sit cleanly proud of graded terrain.
+    const footTerrainLocalY = Math.max(
+      sampleStepFootLocalY(-stepHalf),
+      sampleStepFootLocalY(0),
+      sampleStepFootLocalY(stepHalf),
+    ) + 0.18;
     for (let i = 1; i <= outerSteps; i++) {
-      const tread = (i % 2 ? 0.68 : 1.14) / AMAH; // 20 steps span ~37.9 amos -> ends at d ≈ 39.9, clear of Ophel mikva'os
+      const tread = stepTreads[i - 1]!; // 20 steps span ~37.9 amos -> ends at d ≈ 39.9, clear of Ophel mikva'os
       const top = (i / outerSteps) * footTerrainLocalY;
       f.box(m.limestone, -stepHalf, stepHalf, -dropBase, top - 0.18, d, d + tread + 0.08);
       f.box(m.shish, -stepHalf, stepHalf, top - 0.18, top + 0.02, d, d + tread + 0.08);
@@ -9442,31 +9456,38 @@ function herodianChuldahGates(w: Workshop): void {
       // Central low stone stair divider separating descending (tamei) from ascending (tahor) pilgrims
       mf.box(ophelStone, -0.18, 0.18, topY, topY + 0.56, z0 + 0.02, z1);
     }
-    // A short terrace stair links the south entry landing to the hillside.
+    // A short terrace stair links the south entry landing seamlessly to the hillside threshold apron.
     const entry = hl + rim + 1.1;
     const approach = 9;
     const footSamples = [
-      grade(-1.8, entry + approach),
+      grade(-2.6, entry + approach - 0.6),
+      grade(0, entry + approach - 0.6),
+      grade(2.6, entry + approach - 0.6),
+      grade(-2.6, entry + approach),
       grade(0, entry + approach),
-      grade(1.8, entry + approach),
+      grade(2.6, entry + approach),
     ];
-    const foot = Math.max(...footSamples) - gy;
-    const footLow = Math.min(
+    const apronSamples = [
       ...footSamples,
       grade(-2.6, entry + approach + 2.2),
       grade(0, entry + approach + 2.2),
       grade(2.6, entry + approach + 2.2),
-    ) - gy;
-    const stairBase = Math.min(-skirt, footLow - 5.0);
-    const approachSteps = Math.max(1, Math.ceil((0.05 - foot) / 0.42));
+    ];
+    const foot = Math.max(...footSamples) - gy;
+    const footLow = Math.min(...apronSamples) - gy;
+    const stairBase = Math.min(-skirt, footLow - 3.5);
+    const apronTop = foot + 0.08;
+    const approachSteps = Math.max(1, Math.ceil((0.05 - apronTop) / 0.42));
     for (let i = 0; i < approachSteps; i++) {
       const from = entry + approach * i / approachSteps;
-      const to = entry + approach * (i + 1) / approachSteps;
-      const top = lerp(0.05, foot, i / approachSteps);
+      const to = i === approachSteps - 1
+        ? entry + approach + 0.15
+        : entry + approach * (i + 1) / approachSteps;
+      const top = lerp(0.05, apronTop, (i + 1) / approachSteps) + (i === approachSteps - 1 ? 0.01 : 0);
       mf.box(ophelStone, -1.9, 1.9, stairBase, top, from, to);
     }
     // Grounded limestone threshold apron embedding the base of the exterior approach stair deeply into the Ophel slope.
-    mf.box(ophelStone, -2.6, 2.6, stairBase, foot + 0.08, entry + approach - 0.3, entry + approach + 2.2);
+    mf.box(ophelStone, -2.6, 2.6, stairBase, apronTop, entry + approach - 0.3, entry + approach + 2.2);
     // Clear ritual immersion water surface filling the lower rock-cut basin
     const waterEnd = hl - 3 * tread;
     const waterStart = pool ? -waterEnd : -hl + 0.09;
@@ -9476,7 +9497,8 @@ function herodianChuldahGates(w: Workshop): void {
   };
   mk.about('ophel_beis_hamikvaos', () => {
     // Cluster A: 4 rock-cut pilgrim mikva'os along the Ophel plaza beneath & east of the Double Gate steps
-    buildMikveh(doubleGate, -34, 48, 6.2, 9.2);
+    // u = -38.0 matches u = -10's 2.85 m curb clearance symmetrically across HULDAH_APPROACH.
+    buildMikveh(doubleGate, -38, 48, 6.2, 9.2);
     buildMikveh(doubleGate, -10, 49, 6.6, 9.6);
     buildMikveh(doubleGate, 18, 48, 6.2, 9.2);
     buildMikveh(doubleGate, 88, 30, 25, 20, 'pool');
