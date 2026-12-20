@@ -11038,6 +11038,117 @@ async function checkPass87(vite) {
   console.log('  PASS  Core invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, leviSash wrapper, 0 forbidden refs, pure HE & jargon-free changelog 1.8.2');
 }
 
+
+async function checkPass88(vite) {
+  console.log('\nPass #88: Hidden Altar Tier Brackets, Continuous 15 Semicircular East Gate Steps, Crimson Pesach Blood Floor & Hide Night Watch in Day View');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Stray yechezkel_altar_tiers brackets hidden by default in shittahVisuals.ts
+  const shittahVisSrc = read('src/builders/shittahVisuals.ts');
+  assert.ok(shittahVisSrc.includes('const altarTiersGroup = tagSource(new THREE.Group(), \'yechezkel_altar_tiers\');'),
+    'shittahVisuals.ts missing altarTiersGroup declaration');
+  assert.ok(shittahVisSrc.includes('altarTiersGroup.visible = false;'),
+    'shittahVisuals.ts must hide altarTiersGroup by default');
+  assert.ok(shittahVisSrc.includes('altarTiersGroup.visible = showDatum;'),
+    'shittahVisuals.ts must only show altarTiersGroup when outerAltarHeight === rashi_54');
+  console.log('  PASS  yechezkel_altar_tiers brackets hidden by default & tied to rashi_54');
+
+  // 2. inner_east_straight_steps variant + continuous 15 semicircular steps + synced center walk colliders
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes("if (gate.inner && gate.side === 'east') kit.variant('inner_east_straight_steps', drawSteps);"),
+    'templeArchitecture.ts missing inner_east_straight_steps variant guard');
+  assert.ok(shittahVisSrc.includes("show(defaults, 'inner_east_straight_steps', !on);"),
+    'shittahVisuals.ts must hide inner_east_straight_steps when ezrasNashim is included');
+  assert.ok(!shittahVisSrc.includes('function beyondZ('),
+    'shittahVisuals.ts must remove beyondZ center cutout for continuous 15 semicircular steps');
+
+  const specsSrc = read('src/specs/shittos.ts');
+  assert.ok(!/function nashimFlights[\s\S]{0,300}notch/.test(specsSrc),
+    'src/specs/shittos.ts nashimFlights() must not cut out a center notch');
+  const { WalkGround, groundElevationAt } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const walk = new WalkGround();
+  walk.setEra('bayis_shlishi');
+  walk.setShittah({ ...DEFAULT_SHITTAH, ezrasNashim: 'included', outerCourt: 'yechezkel_open' });
+  const h = (x, z) => groundElevationAt(x, z, 'bayis_shlishi', true, walk.activeReading);
+  const centerLanding = h(105, 0);
+  assert.ok(Math.abs(centerLanding - 4.02) < 0.01, `center landing (105, 0) must sit at 4.02, got ${centerLanding}`);
+  assert.ok(!walk.blocked(105, 0, centerLanding), 'center landing (105, 0) must be walkable');
+  let prev = h(122, 0);
+  for (let x = 121.5; x >= 100.5; x -= 0.5) {
+    const cur = h(x, 0);
+    assert.ok(cur + 1e-6 >= prev, `center stair climb dropped at x=${x}: ${prev} -> ${cur}`);
+    prev = cur;
+  }
+  const sideStep = h(105, 13);
+  assert.ok(Math.abs(sideStep - 2.78) < 0.02, `checkPass10 parity: (105, 13) expected ~2.780, got ${sideStep}`);
+  console.log(`  PASS  inner_east_straight_steps toggled, continuous 15 semicircular steps & center walk synced (105,0)=${centerLanding.toFixed(2)}, (105,13)=${sideStep.toFixed(3)}`);
+
+  // 3. isHiddenNightMoment in hud.ts + hud.sync() on lighting/hour switches in main.ts
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('const isHiddenNightMoment = (moment: LiveMikdashMoment, isNight: boolean): boolean =>'),
+    'hud.ts missing isHiddenNightMoment helper');
+  assert.ok(hudSrc.includes("moment.stageId === 'daily_night_watch'")
+    && hudSrc.includes("moment.stageId === 'rc_night_watch'")
+    && hudSrc.includes("moment.lighting === 'twilight'"),
+    'hud.ts isHiddenNightMoment must check daily_night_watch, rc_night_watch & twilight');
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('setLighting(choice) { film.setLighting(choice); hud.sync(); refresh(); },'),
+    'main.ts setLighting must call hud.sync()');
+  assert.ok(/film\.setSolarHour\(hour\);[\s\S]{0,120}hud\.sync\(\);/.test(mainSrc),
+    'main.ts solar-hour update must call hud.sync()');
+  console.log('  PASS  isHiddenNightMoment hides night watch in Day view & main.ts syncs HUD on lighting/hour change');
+
+  // 4. Rich crimson Korban Pesach blood floor + elevated pillar Kohanim + crimson-to-clear flush
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(festivalSrc.includes('const bloodPoolMat = kit.own(new THREE.MeshStandardMaterial({')
+    && festivalSrc.includes("color: '#7a0610'"),
+    'festivalStaging.ts bloodPoolMat must use rich crimson #7a0610');
+  assert.ok(festivalSrc.includes('pesach stepping plinth')
+    && festivalSrc.includes('Kohanim stepped onto stone plinths'),
+    'festivalStaging.ts missing elevated stepping plinth Kohanim');
+  assert.ok(festivalSrc.includes('const crimsonFlushMat = kit.film({')
+    && festivalSrc.includes('clarity: 0.88'),
+    'festivalStaging.ts crimsonFlushMat must set clarity: 0.88');
+
+  // Core invariants: exact 6 new THREE.PointLight( and exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts
+  const srcFiles = [];
+  const walkDir = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkDir(full);
+      else if (/\.(ts|tsx|js|mjs|css)$/.test(ent.name)) srcFiles.push(full);
+    }
+  };
+  walkDir(path.join(ROOT, 'src'));
+  let pointLightCount = 0;
+  for (const file of srcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+    assert.ok(!/sefaria|septuagint|10-step|ten-step/i.test(text), `Forbidden reference in ${path.relative(ROOT, file)}`);
+  }
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight(, got ${pointLightCount}`);
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+  console.log('  PASS  Rich crimson Korban Pesach blood floor (#7a0610), plinth Kohanim, crimsonFlushMat (clarity: 0.88), 6 PointLight & 6 TB_NO_POINT_LIGHTS');
+
+  // 5. Plain-language jargon-free pure-HE changelog 1.8.3
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl183 = CHANGELOG_ENTRIES.find((e) => e.version === '1.8.3');
+  assert.ok(cl183, 'changelog.ts missing 1.8.3 entry');
+  assert.equal(CHANGELOG_ENTRIES[0].version, '1.8.3', 'changelog 1.8.3 must be newest (first) entry');
+  assert.equal(cl183.en.length, cl183.he.length, 'changelog 1.8.3 EN/HE bullet count mismatch');
+  assertPureHebrewValue(cl183.he, 'CHANGELOG_ENTRIES[1.8.3].he');
+  assertPureHebrewValue(cl183.title.he, 'CHANGELOG_ENTRIES[1.8.3].title.he');
+  for (let i = 0; i < cl183.en.length; i++) {
+    for (const [label, text] of [['EN', cl183.en[i]], ['HE', cl183.he[i]]]) {
+      assert.ok(!/Pass\s*#|סבב\s+\d+|0x[0-9a-f]+|--[a-z-]+|\b[a-zA-Z0-9_-]+\.(?:ts|css|mjs|js|json)\b|checkPass\d*/i.test(text),
+        `Developer jargon in 1.8.3 ${label}[${i}]: ${text}`);
+    }
+  }
+  console.log('  PASS  Pure-Hebrew jargon-free changelog 1.8.3');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -11374,6 +11485,7 @@ async function main() {
     await checkPass85(vite);
     await checkPass86(vite);
     await checkPass87(vite);
+    await checkPass88(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

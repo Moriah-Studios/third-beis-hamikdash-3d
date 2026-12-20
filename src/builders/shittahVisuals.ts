@@ -1013,37 +1013,14 @@ interface Move { readonly to: Vec3; readonly turn?: number }
 // Mishnah Middos 2:5-6 · Rambam Beis HaBechirah 5:7-9 · Likkutei Sichos Vol. 18.
 // ---------------------------------------------------------------------------
 
-/** The parts of the triangles in `points` (x, y, z flat) that lie at |z| ≥ c, with their winding kept. */
-function beyondZ(points: readonly number[], c: number): number[] {
-  const out: number[] = [];
-  for (let i = 0; i + 8 < points.length; i += 9) {
-    const triangle = [0, 1, 2].map((k): Vec3 => [points[i + 3 * k]!, points[i + 3 * k + 1]!, points[i + 3 * k + 2]!]);
-    for (const side of signs) {
-      const inside = (p: Vec3) => side * p[2] >= c - 1e-9;
-      const kept: Vec3[] = [];
-      triangle.forEach((a, k) => {
-        const b = triangle[(k + 1) % 3]!;
-        if (inside(a)) kept.push(a);
-        if (inside(a) !== inside(b)) {
-          const t = (side * c - a[2]) / (b[2] - a[2]);
-          kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, side * c]);
-        }
-      });
-      for (let k = 1; k + 1 < kept.length; k++) out.push(...kept[0]!, ...kept[k]!, ...kept[k + 1]!);
-    }
-  }
-  return out;
-}
-
 /** Enclosed eastern court with 4 open-sky corner chambers, elevated gallery & 15 semicircular steps. */
 function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void {
   const { x: [x0, x1], half, wall: wallT, height: wallH, floor, westOpening, eastGate, sideGate, sidePosts, eastPosts, postHalf, deck: deckY0 } = EZRAS_NASHIM_THIRD;
 
-  // 15 semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה").
-  // Sweep one stair profile. Adjacent rings share the same angles, so the treads
-  // meet the risers without cracks. The gold nosings wrap just their own step.
+  // 15 continuous semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה").
+  // Sweep one unbroken stair profile from -90° to +90° (the straight inner-east flight is hidden while Ezras Nashim is shown).
   const marble: number[] = [], gold: number[] = [], caster: number[] = [];
-  const segments = 26;
+  const segments = 36;
   const at = (r: number, y: number, i: number): Vec3 => {
     const a = Math.PI * (i / segments - 0.5);
     return [x0 + r * Math.cos(a), y, r * Math.sin(a)];
@@ -1057,9 +1034,7 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
       parts.push(...a, ...c, ...d);
     }
   };
-  // The eight steps of the inner east gate (Yechezkel 40:31) stay as they are. The semicircle is cut back from them,
-  // so its steps and landing flank the gate stair on both sides and never cover it.
-  const { notch, treads } = NASHIM_STEPS;
+  const { treads } = NASHIM_STEPS;
   const ring = (i: number) => ({ r: treads[i]!.radius, y: treads[i]!.top });
   let inner = 0, previous = ring(0).y;
   for (let i = 0; i <= 15; i++) {
@@ -1076,10 +1051,10 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
       band(gold, r + 0.04, top, r + 0.04, lip);
       band(gold, r + 0.04, lip, r, lip);
     } else band(marble, inner, y, r, y);
-    // Close the two ends against the western wall, also visible from the gate.
+    // Close both western ends flush against the courtyard wall.
     for (const z of signs) {
-      const a: Vec3 = [x0, 0.02, z * Math.max(inner, notch)], b: Vec3 = [x0, 0.02, z * r];
-      const c: Vec3 = [x0, top, z * r], d: Vec3 = [x0, top, z * Math.max(inner, notch)];
+      const a: Vec3 = [x0, 0.02, z * inner], b: Vec3 = [x0, 0.02, z * r];
+      const c: Vec3 = [x0, top, z * r], d: Vec3 = [x0, top, z * inner];
       kit.quad('shish', [a, b, c, d], [x0 - 1, 0, 0]);
       if (z > 0) caster.push(...a, ...b, ...c, ...a, ...c, ...d);
       else caster.push(...a, ...c, ...b, ...a, ...d, ...c);
@@ -1089,20 +1064,41 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     if (i === 15) band(marble, r, lip, r, 0.02);
   }
   for (let i = 0; i < segments; i += 2) caster.push(...at(0, 0.02, i), ...at(inner, 0.02, i), ...at(inner, 0.02, i + 2));
-  kit.castOutline(beyondZ(caster, notch));
-  // The cut faces beside the gate stair: the profile of the landing and of the fifteen steps at |z| = notch.
-  const across = (r: number) => x0 + Math.sqrt(r * r - notch * notch);
-  const profile: [number, number][] = [[x0, 0.02], [x0, ring(0).y]];
-  for (let i = 0; i <= 15; i++) {
-    profile.push([across(ring(i).r), ring(i).y]);
-    profile.push([across(ring(i).r), i < 15 ? ring(i + 1).y : 0.02]);
-  }
-  for (const z of signs) kit.plate('shish', 'x', profile, z < 0 ? [-notch - 0.12, -notch] : [notch, notch + 0.12]);
-  for (const [mat, points] of [['shish', beyondZ(marble, notch)], ['gold', beyondZ(gold, notch)]] as const) {
+  kit.castOutline(caster);
+  for (const [mat, points] of [['shish', marble], ['gold', gold]] as const) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     g.computeVertexNormals();
     kit.quiet(() => kit.add(mat, g));
+  }
+  // Flush arched culvert mouth at the base of the 15th step where the Mayim Yotzim stream (z = 3.0) emerges into its channel.
+  {
+    const rOuter = ring(15).r;
+    const zStream = 3.0;
+    const xCulv = x0 + Math.sqrt(rOuter * rOuter - zStream * zStream);
+    const halfStream = 0.55;
+    for (const s of signs) {
+      kit.box('shish', xCulv - 0.55, xCulv + 0.24, 0.02, 0.34, zStream + (s < 0 ? -0.90 : halfStream), zStream + (s < 0 ? -halfStream : 0.90));
+    }
+    // Low segmental marble arch hood framing the stream outlet cleanly above the water (y = 0.09).
+    const archSegs = 10;
+    const archPts: [number, number][] = [[zStream - 0.90, 0.38], [zStream + 0.90, 0.38], [zStream + 0.90, 0.24]];
+    for (let k = archSegs; k >= 0; k--) {
+      const t = k / archSegs;
+      const z = zStream - halfStream + t * halfStream * 2;
+      const y = 0.24 + Math.sin(t * Math.PI) * 0.09;
+      archPts.push([z, y]);
+    }
+    archPts.push([zStream - 0.90, 0.24]);
+    kit.plate('shish', 'z', archPts, [xCulv - 0.45, xCulv + 0.24]);
+    // Recessed dark culvert backing slightly proud of the curved step riser so water emerges from a crisp opening without z-fighting.
+    kit.quad('dark', [
+      [xCulv + 0.16, 0.09, zStream - halfStream],
+      [xCulv + 0.16, 0.09, zStream + halfStream],
+      [xCulv + 0.16, 0.33, zStream + halfStream],
+      [xCulv + 0.16, 0.33, zStream - halfStream],
+    ], [xCulv + 1, 0.2, zStream]);
+    kit.box('gold', xCulv + 0.20, xCulv + 0.27, 0.31, 0.40, zStream - 0.13, zStream + 0.13);
   }
 
   // Courtyard flagstone paving inside Ezras Nashim.
@@ -1468,9 +1464,12 @@ export function buildShittahVisuals(
 
   // Yechezkel 43:13–17 Prophetic Altar Tiers subtle datum markers & raycastable bands:
   // Cheik HaAretz (base furrow), Azarah Ketanah, Azarah Gedolah, Harel, and Ariel (12×12 per quadrant = 24×24 hearth).
+  // Hidden by default so the Mizbeach remains clean whitewashed stone; shown only when outerAltarHeight === 'rashi_54'.
+  const altarTiersGroup = tagSource(new THREE.Group(), 'yechezkel_altar_tiers');
+  altarTiersGroup.name = 'yechezkel_altar_tiers';
+  altarTiersGroup.visible = false;
   {
-    const tiersGroup = tagSource(new THREE.Group(), 'yechezkel_altar_tiers');
-    tiersGroup.name = 'yechezkel_altar_tiers';
+    const tiersGroup = altarTiersGroup;
     const yBase = MIZBEACH_HAOLAH.position[1];
     const datumMat = new THREE.MeshStandardMaterial({
       name: 'Yechezkel altar tier datum',
@@ -1786,7 +1785,11 @@ export function buildShittahVisuals(
       incenseYechezkel = showIncenseYechezkel(on);
     },
     outerCourt: () => {},
-    ezrasNashim: (v) => { showNashim(v === 'included'); },
+    ezrasNashim: (v) => {
+      const on = v === 'included';
+      showNashim(on);
+      show(defaults, 'inner_east_straight_steps', !on);
+    },
     altarYesod: (v) => { showYesodAllRound(v === 'all_round'); },
     ritzpah: (v) => { showRitzpahColumns(v === 'on_columns'); },
     lechemShape: (v) => setLechemShape(refs.vessels, v),
@@ -1847,7 +1850,11 @@ export function buildShittahVisuals(
     kohenHedyotAvnet: () => {},
     meilCut: () => {},
     tzitzLines: () => {},
-    outerAltarHeight: (v) => { showAltarHeight54(v === 'rashi_54'); },
+    outerAltarHeight: (v) => {
+      const showDatum = v === 'rashi_54';
+      showAltarHeight54(showDatum);
+      altarTiersGroup.visible = showDatum;
+    },
     bazichimPlacement: (v) => setBazichimPlacement(refs.vessels, v),
     heichalVesselDepth: () => {},
     argamanHue: () => {},

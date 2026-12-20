@@ -703,12 +703,26 @@ const shirOf = ({ shirShelYom: { day, psalm, psalmHe, title } }: LiveMikdashMome
   return t(lang, 'liveShir', day[eff], eff === 'he' ? psalmHe : psalm, title[eff]);
 };
 
+/** True when a night-watch or twilight moment should be omitted because Day view is active. */
+const isHiddenNightMoment = (moment: LiveMikdashMoment, isNight: boolean): boolean =>
+  !isNight && (
+    moment.stageId === 'daily_night_watch'
+    || moment.stageId === 'rc_night_watch'
+    || moment.lighting === 'twilight'
+  );
+
 /** What the pill of the present hour explains when it is pointed at. */
-const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang): string => {
+const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang, hideNightLabel = false): string => {
   const eff = baseLang(lang);
   const { heading, title, window: { start, end }, source, notes, observances, hebrewDate } = moment;
   // The heading is the name of the festival itself when the hour belongs to one.
-  const days = observances.map((one) => one[eff]).filter((name) => name !== heading[eff]);
+  const days = observances.map((one) => one[eff]).filter((name) => hideNightLabel || name !== heading[eff]);
+  if (hideNightLabel) {
+    return `
+  <p class="live-day">${escapeHtml([hebrewDate.formatted[eff], ...days].join(' · '))}</p>
+  <p>${escapeHtml(shirOf(moment, lang))}</p>
+  ${following ? '' : `<p class="live-return">${escapeHtml(t(lang, 'liveReturn'))}</p>`}`;
+  }
   return `
   <p class="live-day">${escapeHtml([hebrewDate.formatted[eff], ...days].join(' · '))}</p>
   <h3>${escapeHtml(title[eff])}</h3>
@@ -1498,8 +1512,11 @@ export class TempleHUD {
     if (listed) this.syncFestivals();
     const { sequence, live } = state;
     this.syncStage(sequence, listed);
+    const isNight = state.isNight ?? true;
     const momentChanged = this.changed('live', live?.moment ?? null);
-    if (this.changed('following', live?.following ?? false) || momentChanged) this.syncLive(live);
+    const followingChanged = this.changed('following', live?.following ?? false);
+    const livePillChanged = this.changed('livePill', live ? `${live.moment.stageId}|${live.moment.lighting}|${live.following ? 1 : 0}|${isNight ? 1 : 0}|${lang}` : 'none');
+    if (momentChanged || followingChanged || livePillChanged) this.syncLive(live, isNight);
     this.syncNightHint(state);
     this.syncCard(chapter, sequence);
   }
@@ -1748,7 +1765,7 @@ export class TempleHUD {
     }
   }
 
-  private syncLive(live: SceneState['live']): void {
+  private syncLive(live: SceneState['live'], isNight = true): void {
     const { lang } = this;
     const pill = this.ref('live');
     const promoEl = this.ref('livePromo');
@@ -1762,12 +1779,14 @@ export class TempleHUD {
       return;
     }
     const { moment, following } = live;
+    const hideNightLabel = isHiddenNightMoment(moment, isNight);
     pill.classList.toggle('is-following', following);
     pill.setAttribute('aria-pressed', String(following));
     const eff = baseLang(lang);
-    this.write('liveWhat', `· ${shortDate(moment, lang)} · ${moment.title[eff]}`);
+    const dateText = shortDate(moment, lang);
+    this.write('liveWhat', hideNightLabel ? `· ${dateText}` : `· ${dateText} · ${moment.title[eff]}`);
     this.write('liveSub', shirOf(moment, lang));
-    this.ref('liveMore').innerHTML = liveDetail(moment, following, lang);
+    this.ref('liveMore').innerHTML = liveDetail(moment, following, lang, hideNightLabel);
 
     const promo = moment.featuredStory;
     const promoKey = this.promoStorageKey(moment);

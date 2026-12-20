@@ -2929,20 +2929,24 @@ function buildGate(kit: Kit, gate: Gate): void {
     kit.box('pave', -49.5, -0.5, 22.2, 22.5, -W + 0.5, W - 0.5);
     kit.parapet('limestone', [-50, 0, -W, W], 22.2, 1.3, 1.5);
 
-    // Steps with cheek walls.
+    // Steps with cheek walls. Wrap the inner-east exterior 8-step flight so Ezras Nashim's 15 semicircular steps replace it cleanly.
     const n = gate.steps.length;
     const widths: P2[] = slot ? [[-5, slot[0]], [slot[1], 5]] : [[-5, 5]];
-    for (const i of range(n)) step(kit, 'shish', n - i - 1, n - i, -drop, (i + 1 - n) / 2, widths);
-    if (slot) {
-      kit.prism('shish', [[0, -drop], [0, -0.55], [n, -drop - 0.1], [n, -drop - 0.4]], slot[0], slot[1], (a, b, t) => [a, b, t]);
-    }
-    for (const s of signs) {
-      const t = side(s, 5, 6.5);
-      kit.prism('limestone', [[0, -drop - 0.3], [0, 0.7], [0.8, 0.7], [n - 0.4, -drop + 1.2], [n + 0.9, -drop + 1.2], [n + 0.9, -drop - 0.3]], t[0], t[1], (a, b, z) => [a, b, z]);
-      const c = side(s, 4.95, 6.65);
-      kit.prism('shish', [[0.02, 0.7], [0.02, 1], [0.9, 1], [n - 0.4, -drop + 1.5], [n + 1.05, -drop + 1.5], [n + 1.05, -drop + 1.2], [n - 0.4, -drop + 1.2], [0.8, 0.7]], c[0], c[1], (a, b, z) => [a, b, z]);
-      kit.fix('gold', bossGeometry().rotateX(-Math.PI / 2), [n + 0.25, -drop + 1.5, s * 5.8], { s: [0.55, 0.9, 0.55] });
-    }
+    const drawSteps = (): void => {
+      for (const i of range(n)) step(kit, 'shish', n - i - 1, n - i, -drop, (i + 1 - n) / 2, widths);
+      if (slot) {
+        kit.prism('shish', [[0, -drop], [0, -0.55], [n, -drop - 0.1], [n, -drop - 0.4]], slot[0], slot[1], (a, b, t) => [a, b, t]);
+      }
+      for (const s of signs) {
+        const t = side(s, 5, 6.5);
+        kit.prism('limestone', [[0, -drop - 0.3], [0, 0.7], [0.8, 0.7], [n - 0.4, -drop + 1.2], [n + 0.9, -drop + 1.2], [n + 0.9, -drop - 0.3]], t[0], t[1], (a, b, z) => [a, b, z]);
+        const c = side(s, 4.95, 6.65);
+        kit.prism('shish', [[0.02, 0.7], [0.02, 1], [0.9, 1], [n - 0.4, -drop + 1.5], [n + 1.05, -drop + 1.5], [n + 1.05, -drop + 1.2], [n - 0.4, -drop + 1.2], [0.8, 0.7]], c[0], c[1], (a, b, z) => [a, b, z]);
+        kit.fix('gold', bossGeometry().rotateX(-Math.PI / 2), [n + 0.25, -drop + 1.5, s * 5.8], { s: [0.55, 0.9, 0.55] });
+      }
+    };
+    if (gate.inner && gate.side === 'east') kit.variant('inner_east_straight_steps', drawSteps);
+    else drawSteps();
   });
 }
 

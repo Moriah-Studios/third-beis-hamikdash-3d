@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.8.3',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Cleaner Altar Appearance, Continuous Semicircular East Gate Steps, Deeper Korban Pesach Courtyard & Accurate Day Header',
+      he: 'מזבח נקי ללא סימונים מיותרים, חמש עשרה מדרגות חצי־עגולות רציפות, צבע דם עמוק בקורבן פסח וכותרת יום מדויקת',
+    },
+    en: [
+      'The outer altar now shows clean whitewashed stone by default without stray corner guide brackets; the prophetic tier markers appear only when viewing the taller altar opinion.',
+      'In the Third Temple, the fifteen semicircular marble steps of the Women’s Courtyard now sweep continuously across the inner east gate with gold nosings and a flush arched stream outlet, replacing the straight staircase that previously cut through their center, and walking straight up the middle climbs smoothly to the landing.',
+      'During the Korban Pesach offering, the Courtyard floor now displays a richer, wet deep-crimson blood layer with Kohanim standing elevated on dressed-stone plinths above it, followed by a crimson-to-clear water flush draining eastward.',
+      'Switching from night to daytime while viewing the live schedule now cleanly hides the night-watch label in the top bar while keeping today’s Hebrew date and daily psalm in view.',
+    ],
+    he: [
+      'המזבח החיצון מציג כעת אבן מסוידת ונקייה כברירת מחדל ללא סימוני פינה מיותרים; סימוני המדרגות לפי חזון יחזקאל מוצגים רק בעת בחירת השיטה של המזבח הגבוה.',
+      'בבית השלישי נפרסות כעת חמש עשרה המדרגות חצי־העגולות משיש בעזרת הנשים ברציפות מלאה מול שער המזרח הפנימי, עם קצוות מוזהבים ומוצא מים מקושת וחלק, במקום המדרגות הישרות שחתכו בעבר את מרכזן, וההליכה במרכז עולה בצורה חלקה עד לרמה העליונה.',
+      'בזמן הקרבת קורבן פסח מציגה כעת רצפת העזרה שכבת דם עמוקה ורטובה בגוון ארגמן עשיר עם כהנים הניצבים על גבי מדרגות אבן מסותתות מעליה, ולאחר מכן שטיפת מים המשתנה מארגמן לצלול וזורמת מזרחה.',
+      'במעבר מתצוגת לילה לתצוגת יום בזמן הצפייה בלוח החי, כותרת משמרת הלילה מוסתרת כעת מהשורה העליונה תוך שמירה על התאריך העברי ושיר של יום.',
+    ],
+  },
+  {
     version: '1.8.2',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

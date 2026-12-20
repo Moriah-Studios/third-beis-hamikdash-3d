@@ -4288,7 +4288,7 @@ async function boot(): Promise<Temple> {
           },
           setEra(next) { setEra(next, false); refresh(); },
           setShittah(options) { actions.setShittah(options); },
-          setLighting(choice) { film.setLighting(choice); refresh(); },
+          setLighting(choice) { film.setLighting(choice); hud.sync(); refresh(); },
           setPresentDay(mode) { setPresentDay(mode); refresh(); },
           setTodayOpacity(opacity) { setPresentDay(today === 'off' ? 'overlay' : today, opacity); refresh(); },
           setExistingPlatform(on) { setExistingPlatform(on); refresh(); },
@@ -4623,6 +4623,7 @@ async function boot(): Promise<Temple> {
       film.setSolarHour(hour);
       syncAvodahClock();
       syncLifeVisibility();
+      hud.sync();
     },
     setClassroom(on) { void setClassroom(on).catch(studyError); },
     setKedushah,

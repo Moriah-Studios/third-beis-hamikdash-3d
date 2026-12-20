@@ -139,14 +139,14 @@ const [courtWest, courtEast] = EZRAS_NASHIM_THIRD.x;
 const { half: courtHalf, wall: courtWall, height: courtHeight, floor: courtFloor } = EZRAS_NASHIM_THIRD;
 
 /**
- * What a walker stands on: the half round without its middle, as narrow straight flights side by side. The edges of the
- * flights meet the ends of the steps along the west wall, and each flight follows the curve at its own middle.
+ * What a walker stands on: the continuous half round across z = 0, as narrow straight flights side by side. The edges
+ * of the flights meet the ends of the steps along the west wall, and each flight follows the curve at its own middle.
  */
 function nashimFlights(): SpecPrimitive[] {
-  const { notch, treads } = NASHIM_STEPS;
+  const { treads } = NASHIM_STEPS;
   const landing = treads[0]!.radius;
-  const inner = Math.ceil((landing - notch) / 0.75);
-  const edges = [...Array.from({ length: inner }, (_, i) => notch + ((landing - notch) * i) / inner), ...treads.map(({ radius }) => radius)];
+  const inner = Math.ceil(landing / 0.75);
+  const edges = [...Array.from({ length: inner }, (_, i) => (landing * i) / inner), ...treads.map(({ radius }) => radius)];
   return signs.flatMap((s) => edges.slice(1).map((outer, i): SpecPrimitive => {
     const at = (edges[i]! + outer) / 2;
     // From the foot up, as a flight is written.
