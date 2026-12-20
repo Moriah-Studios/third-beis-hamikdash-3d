@@ -228,10 +228,10 @@ export function simplifyGeometry(source: THREE.BufferGeometry, cell: number): TH
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(d, 3));
   for (const key of keys) {
-    const { itemSize, array } = source.getAttribute(key);
-    const out = new Float32Array(count * itemSize);
+    const { itemSize, array, normalized } = source.getAttribute(key);
+    const out = new (array.constructor as new (length: number) => typeof array)(count * itemSize);
     for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) out[i * itemSize + k] = array[from[i]! * itemSize + k]!;
-    g.setAttribute(key, new THREE.BufferAttribute(out, itemSize));
+    g.setAttribute(key, new THREE.BufferAttribute(out, itemSize, normalized));
   }
   for (const [key, targets] of Object.entries(source.morphAttributes)) {
     g.morphAttributes[key as 'position'] = targets!.map((target) => {
@@ -481,6 +481,8 @@ interface Item {
   subterranean?: 'huldah' | 'moked';
   /** Closed Devir interior item strictly behind the innermost partition portal. */
   devirOnly?: boolean;
+  /** High-poly closed-interior Sanctuary trim/veil culled when viewed from afar outside the eastern doorway cone. */
+  sanctuaryInterior?: boolean;
 }
 
 const ON = 1;
@@ -492,7 +494,7 @@ const NEAR_SHADOW = 25;
 const SHADOW_INTERVAL = 4;
 /** A live view draws casters up to this far outside of what it needs, so that the map lasts while the camera moves. */
 const SHADOW_MARGIN = 12;
-const MIN_CASTER = 0.35;
+const MIN_CASTER = 0.85;
 const instance = new THREE.Matrix4();
 const transform = new THREE.Matrix4();
 const movingCenter = new THREE.Vector3();
@@ -518,9 +520,19 @@ function clip(box: THREE.Box3, plane: THREE.Plane): void {
 const shadowBatches = new WeakMap<THREE.Mesh, () => void>();
 
 export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): void {
-  if (parts.length < 2) return;
-  const geometry = mergeGeometries(parts.map(part => part.geometry), false);
-  const mesh = new THREE.Mesh(geometry, parts[0]!.material);
+  const included: THREE.Mesh[] = [];
+  for (const part of parts) {
+    // Exclude interior Ulam shadow proxy (42.7k tris); outer Sanctuary walls & roof remain in `the House: shadow`.
+    if (part.name === 'Ulam: shadow') {
+      part.castShadow = false;
+      part.layers.mask = OFF;
+      continue;
+    }
+    included.push(part);
+  }
+  if (included.length < 2) return;
+  const geometry = mergeGeometries(included.map(part => part.geometry), false);
+  const mesh = new THREE.Mesh(geometry, included[0]!.material);
   mesh.name = 'Static architectural shadows';
   mesh.castShadow = true;
   mesh.layers.mask = OFF;
@@ -532,7 +544,7 @@ export function batchShadowOutlines(root: THREE.Group, parts: THREE.Mesh[]): voi
   index.setUsage(THREE.DynamicDrawUsage);
   const source = index.array.slice();
   let start = 0;
-  const ranges = parts.map(part => {
+  const ranges = included.map(part => {
     const end = start + part.geometry.index!.count;
     const range = { part, indices: source.subarray(start, end), active: true };
     start = end;
@@ -1006,11 +1018,12 @@ export class VisibilitySet {
     const subterranean = classifySubterranean(anchor);
     const lastPortal = (earlier ? this.house : third).portals.at(-1);
     const devirOnly = !moving && inside && !!lastPortal && measure.max.x <= (toCanonical ? this.house.portals.at(-1)!.max.x : lastPortal.max.x) + amah(0.1);
+    const sanctuaryInterior = !moving && !earlier && classifySanctuaryInterior(anchor);
     return {
       casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
       box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
       canonical, live: toCanonical && moving ? box : undefined,
-      subterranean, devirOnly,
+      subterranean, devirOnly, sanctuaryInterior,
       inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, measure, toCanonical), shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
@@ -1252,9 +1265,21 @@ export class VisibilitySet {
       || eye.x < portal.min.x;
   }
 
+  private sanctuaryInteriorHidden(item: Item): boolean {
+    if (this.cutaway || !item.sanctuaryInterior || !this.viewCount || this.views[0]!.room !== 0) return false;
+    const door = this.frame.portals[0];
+    if (!door) return false;
+    const { eye } = this;
+    const dx = eye.x - door.max.x;
+    const cy = (door.min.y + door.max.y) * 0.5;
+    const dist = Math.hypot(dx, eye.y - cy, eye.z);
+    if (dist <= 120 * this.amahScale) return false;
+    return dx < 0 || Math.abs(eye.z) > dx * 0.45 || eye.y > door.max.y + dx * 0.16;
+  }
+
   /** The detail level of an item in the shadow map, or NONE if its shadow stays out of sight. */
   private casterLevel(item: Item, sun: THREE.Vector3, pixel: number, texel: number, margin: number): number {
-    if (this.subterraneanHidden(item) || this.devirHidden(item)) return NONE;
+    if (this.subterraneanHidden(item) || this.devirHidden(item) || this.sanctuaryInteriorHidden(item)) return NONE;
     const { box } = item;
     const blur = Math.max(0, box.distanceToPoint(this.eye) - margin) * pixel;
     const minWidth = this.detailScale > 1 ? Math.max(blur, texel * 0.75) : blur;
@@ -1371,7 +1396,7 @@ export class VisibilitySet {
       } else if (item.moving) item.inside = !box.isEmpty() && this.frame.inside.containsPoint(box.getCenter(movingCenter));
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
-      item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item)
+      item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item)
         && this.seesBox(box, item.inside, item.rooms)
         ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel)) : NONE;
       item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
@@ -1485,6 +1510,15 @@ function distXZToBox(p: THREE.Vector3, b: THREE.Box3): number {
   const dx = Math.max(b.min.x - p.x, 0, p.x - b.max.x);
   const dz = Math.max(b.min.z - p.z, 0, p.z - b.max.z);
   return Math.hypot(dx, dz);
+}
+
+function classifySanctuaryInterior(object: THREE.Object3D): boolean {
+  const name = object.name;
+  if (name !== 'Ulam: inGold' && name !== 'Ulam: inBronze' && name !== 'paroches' && !name.endsWith(': paroches')) return false;
+  for (let at: THREE.Object3D | null = object.parent; at; at = at.parent) {
+    if (at.name === 'Ulam' || at.name === 'Kodesh HaKodashim' || at.name.startsWith('Kodesh HaKodashim:')) return true;
+  }
+  return false;
 }
 
 function classifySubterranean(object: THREE.Object3D): 'huldah' | 'moked' | undefined {

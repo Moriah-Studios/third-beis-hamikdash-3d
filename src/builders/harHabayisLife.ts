@@ -3350,7 +3350,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     vertexColors: true,
     roughness: 0.9,
     metalness: 0,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   });
   farClothMat.defines = { ...farClothMat.defines, TB_NO_POINT_LIGHTS: '' };
   const ball = REACH.getBoundingSphere(new THREE.Sphere());
@@ -3856,12 +3856,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     p.x = pose.x; p.y = pose.y; p.z = pose.z; p.yaw = pose.yaw;
     // Per-person frustum cull and distance-tier selection (far vs near).
     let useFar = false;
+    let viewDist = 0;
     if (frustum) {
       bounds.center.set(f.x * AMAH, (f.y + 1.8 * size) * AMAH, f.z * AMAH);
       bounds.radius = 3.2 * size * AMAH;
       if (!alreadyTestedVisible && !frustum.intersectsSphere(bounds)) return;
-      useFar = frustum.planes[5]!.distanceToPoint(bounds.center) >= detailDepth + bounds.radius;
+      viewDist = frustum.planes[5]!.distanceToPoint(bounds.center);
+      useFar = viewDist >= detailDepth + bounds.radius;
     }
+    const skipFarLimbs = useFar && viewDist > 160;
     const bodyBucket = useFar ? partByName[p.kind].far : partByName[p.kind].near;
     const body = bodyBucket.matrices;
     let o = slot(bodyBucket, p.body) * 16;
@@ -3899,7 +3902,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     column(head, o + 8, sy * cp * size, -sp * size, cy * cp * size);
     column(head, o + 12, out[0]!, out[1]!, out[2]!);
 
-    if (p.arms >= 0) {
+    if (p.arms >= 0 && !skipFarLimbs) {
       const armBucket = useFar ? partByName.arm.far : partByName.arm.near;
       const sleeveBucket = useFar ? partByName.sleeve.far : partByName.sleeve.near;
       shoulder[1] = joints.shoulder * tall + rise;
@@ -3908,7 +3911,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       shoulder[1] = joints.shoulder * tall + rise;
       arm(armBucket.matrices, sleeveBucket.matrices, first + 1, 1, joints);
     }
-    if (p.feet >= 0) {
+    if (p.feet >= 0 && !skipFarLimbs) {
       const footBucket = useFar ? partByName.foot.far : partByName.foot.near;
       const feet = footBucket.matrices;
       const first = slot(footBucket, p.feet, 2);

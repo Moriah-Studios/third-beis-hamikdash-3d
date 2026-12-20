@@ -526,7 +526,7 @@ export class Kit {
     });
     const { of, tint } = TINT[mat] ?? { of: mat, tint: undefined };
     const { parts } = this.section();
-    const casts = !this.silent && mat !== 'dark' && mat !== 'ember' && !LENT.has(this.source) && throwsShadow(shapes.at(-1)!.position);
+    const casts = !this.silent && mat !== 'dark' && mat !== 'ember' && !LENT.has(this.source) && throwsShadow(shapes.at(-1)!.position, this.distant);
     const part: Part = { shapes, errors: [0, ...coarse.map((c) => c.error * AMAH)], tint, casts };
     const list = parts.get(of);
     if (list) list.push(part);
@@ -1218,9 +1218,11 @@ function outline(parts: readonly Float32Array[]): THREE.BufferGeometry {
 
 const boundsOf = (position: Float32Array): THREE.Box3 => new THREE.Box3().setFromArray(position);
 
-function throwsShadow(position: Float32Array): boolean {
+function throwsShadow(position: Float32Array, distant = false): boolean {
   const { x, y, z } = boundsOf(position).getSize(new THREE.Vector3());
-  return Math.min(x, y, z) >= THIN && Math.hypot(x, y, z) / 2 >= TINY;
+  const minDim = distant ? 0.25 : THIN;
+  const minRadius = distant ? 0.85 : TINY;
+  return Math.min(x, y, z) >= minDim && Math.hypot(x, y, z) / 2 >= minRadius;
 }
 
 /** Cut a crowd across its longest side until no part is heavier than a sector. */
@@ -4195,6 +4197,41 @@ type AreaBuilder = (name: string, source: string, build: (kit: Kit) => void, dis
 /** Kits for later additions, by the group that they belong to. They share its palette and ornaments. */
 const areaBuilders = new WeakMap<THREE.Group, AreaBuilder>();
 
+function joinOuterLOD(
+  entries: readonly SourceParts[],
+  cell: number,
+  mat: Mat,
+): { geometry: THREE.BufferGeometry; spans: Span[]; triCount: number } {
+  const tinted = TINTED.has(mat);
+  const chunks: THREE.BufferGeometry[] = [];
+  const spans: Span[] = [];
+  let end = 0;
+  for (const { source, parts } of entries) {
+    const raw = tinted ? joinTinted(parts, 0, mat) : join(parts, 0);
+    const rawTris = (raw.index ? raw.index.count : raw.getAttribute('position').count) / 3;
+    const g = rawTris >= 120 ? simplifyGeometry(raw, cell) : raw;
+    if (g !== raw) raw.dispose();
+    const triCount = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+    if (triCount > 0) {
+      chunks.push(g);
+      end += triCount;
+      spans.push({ end, source });
+    } else {
+      g.dispose();
+    }
+  }
+  if (!chunks.length) return { geometry: new THREE.BufferGeometry(), spans: [], triCount: 0 };
+  if (chunks.length === 1) return { geometry: chunks[0]!, spans, triCount: end };
+  const allIndexed = chunks.every((c) => c.index !== null);
+  const prepared = allIndexed ? chunks : chunks.map((c) => (c.index ? c.toNonIndexed() : c));
+  const merged = mergeGeometries(prepared, false)!;
+  for (let i = 0; i < chunks.length; i++) {
+    if (prepared[i] !== chunks[i]) prepared[i]!.dispose();
+    chunks[i]!.dispose();
+  }
+  return { geometry: merged, spans, triCount: end };
+}
+
 /** Build one more area in the stone and metal of `architecture`. The caller adds the result to the scene. */
 export function buildArea(architecture: THREE.Group, ...area: Parameters<AreaBuilder>): THREE.Group {
   const build = areaBuilders.get(architecture);
@@ -4236,24 +4273,51 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   if (outerPool.size) {
     const outerBatch = new THREE.Group();
     outerBatch.name = 'Har HaBayis: outer-coalesced';
+    const makeOuterMesh = (geometry: THREE.BufferGeometry, material: THREE.Material, spans: Span[], mat: Mat): THREE.Mesh => {
+      const mesh = spans.length > 1 ? new Merged(geometry, material, spans) : new THREE.Mesh(geometry, material);
+      if (spans.length === 1 && spans[0]) tagSource(mesh, spans[0].source);
+      mesh.name = `Har HaBayis: ${mat}`;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      mesh.userData.shadowWidth = NO_SHADOW;
+      return mesh;
+    };
     for (const [mat, entries] of outerPool) {
       const allParts = entries.flatMap((e) => e.parts);
-      const levels = range(Math.max(...allParts.map((part) => part.shapes.length)));
+      const maxPartLevels = Math.max(...allParts.map((part) => part.shapes.length));
       const material = palette.get(mat, true);
-      const versions = levels.map((k) => {
-        const { geometry, spans } = joinWithSpans(entries, k, mat);
-        const mesh = spans.length > 1 ? new Merged(geometry, material, spans) : new THREE.Mesh(geometry, material);
-        if (spans.length === 1) tagSource(mesh, spans[0]!.source);
-        mesh.name = `Har HaBayis: ${mat}`;
-        mesh.castShadow = false;
-        mesh.receiveShadow = true;
-        mesh.matrixAutoUpdate = false;
-        mesh.updateMatrix();
-        mesh.userData.shadowWidth = NO_SHADOW;
-        return mesh;
-      });
-      const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
-      outerBatch.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+      if (maxPartLevels > 1) {
+        const levels = range(maxPartLevels);
+        const versions = levels.map((k) => {
+          const { geometry, spans } = joinWithSpans(entries, k, mat);
+          return makeOuterMesh(geometry, material, spans, mat);
+        });
+        const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
+        outerBatch.add(detailLevels(versions, errors));
+        continue;
+      }
+      const lod0 = joinWithSpans(entries, 0, mat);
+      const lod0Tris = (lod0.geometry.index ? lod0.geometry.index.count : lod0.geometry.getAttribute('position').count) / 3;
+      const versions: THREE.Mesh[] = [makeOuterMesh(lod0.geometry, material, lod0.spans, mat)];
+      const errors: number[] = [0];
+      // Coalesced outer masonry has no hand-authored coarse parts; synthesize distance LOD1/LOD2 per source
+      // so distant overview shots (>220m) shed fine mouldings/chamfers while close-ups stay at full LOD0.
+      if (lod0Tris > 10000) {
+        let prevTris = lod0Tris;
+        for (const [cell, err] of [[0.32, 0.16], [0.68, 0.30]] as const) {
+          const simplified = joinOuterLOD(entries, cell, mat);
+          if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
+            versions.push(makeOuterMesh(simplified.geometry, material, simplified.spans, mat));
+            errors.push(err);
+            prevTris = simplified.triCount;
+          } else {
+            simplified.geometry.dispose();
+          }
+        }
+      }
+      outerBatch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
     }
     group.add(outerBatch);
   }

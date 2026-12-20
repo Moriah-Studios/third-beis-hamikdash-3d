@@ -5640,12 +5640,12 @@ function buildRishon(store: Store): BuiltEra {
     // from the middle and ten across the wings, touch it with their tips. The stone behind it begins where the relief ends.
     k.wall(m.limestone, 'x', hx0, -134, 10, 16, 0, H);
     k.wall(m.limestone, 'x', hx0, -134, -16, -10, 0, H);
-    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, DEVIR_BACKING, 16, 0, DEVIR_RELIEF_TOP);
-    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, -16, -DEVIR_BACKING, 0, DEVIR_RELIEF_TOP);
-    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, 10, 16, DEVIR_RELIEF_TOP, H);
-    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X, -16, -10, DEVIR_RELIEF_TOP, H);
-    k.wall(m.limestone, 'x', DEVIR_WALL_X, hx1, 10, 16, 0, H, outerWindows);
-    k.wall(m.limestone, 'x', DEVIR_WALL_X, hx1, -16, -10, 0, H, outerWindows);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X + 0.02, DEVIR_BACKING, 16, 0, DEVIR_RELIEF_TOP);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X + 0.02, -16, -DEVIR_BACKING, 0, DEVIR_RELIEF_TOP);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X + 0.02, 10, 16, DEVIR_RELIEF_TOP, H);
+    k.wall(m.limestone, 'x', -134, DEVIR_WALL_X + 0.02, -16, -10, DEVIR_RELIEF_TOP, H);
+    k.wall(m.limestone, 'x', DEVIR_WALL_X - 0.02, hx1 + 0.02, 10, 16, 0, H, outerWindows);
+    k.wall(m.limestone, 'x', DEVIR_WALL_X - 0.02, hx1 + 0.02, -16, -10, 0, H, outerWindows);
     k.wall(m.limestone, 'z', -10, 10, hx0, -134, 0, H);
     k.wall(m.limestone, 'z', -10, 10, -74, hx1, 0, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
     for (const s of signs) {
@@ -5681,9 +5681,10 @@ function buildRishon(store: Store): BuiltEra {
       const west = hx0 - (5 + i);
       for (const s of signs) {
         const [za, zb] = s < 0 ? [-out, -16] : [16, out];
-        k.slab(m.limestone, west, hx1, y0, y1 - 0.7, za, zb);
+        k.slab(m.limestone, west, hx1 + 0.02, y0, y1 - 0.7, za, zb);
         k.slab(m.cedar, west - 0.2, hx1, y1 - 0.3, y1, s < 0 ? za - 0.2 : za, s < 0 ? zb : zb + 0.2);
-        k.slab(m.limestone, west + 0.15, hx1 - 0.15, y1 - 0.7, y1 - 0.3, za + (s < 0 ? 0.15 : 0), zb - (s < 0 ? 0 : 0.15));
+        // Extend recessed masonry course flush to hx1 so no hairline seam opens at the Ulam junction.
+        k.slab(m.limestone, west + 0.15, hx1 + 0.02, y1 - 0.7, y1 - 0.3, za + (s < 0 ? 0.15 : 0), zb - (s < 0 ? 0 : 0.15));
         // The ends of the cedar beams, which rest on the ledges and are not let into the wall.
         for (let x = west + 1; x < hx1 - 0.6; x += 2) ends.push(mx([x, y1 - 0.5, s * (out + 0.02)]));
         for (let x = west + 4; x < hx1 - 4; x += 8) if (!(s > 0 && i === 0 && Math.abs(x + 89) < 4)) slits.push(mx([x, y0 + 2.5, s * out]));
@@ -5760,35 +5761,60 @@ function buildRishon(store: Store): BuiltEra {
     coffers(-113.5, -74, H - 0.2);
   });
   w.about('kodesh_hakodashim', () => {
+    // Dedicated warm-bounce gold clones for Shlomo's windowless Devir (I Melachim 6:21–22),
+    // preventing metallic gold from reflecting pitch black without adding dynamic PointLights.
+    const cloneWarmGold = (base: THREE.Material, env: number, emissiveIntensity: number): THREE.Material => {
+      const src = base as THREE.MeshStandardMaterial;
+      const copy = w.ownMaterial(src.clone());
+      copy.name = `${src.name} (rishon-devir)`;
+      copy.onBeforeCompile = src.onBeforeCompile;
+      copy.customProgramCacheKey = src.customProgramCacheKey;
+      copy.envMap = src.envMap;
+      copy.envMapIntensity = env;
+      copy.emissive.setHex(0x6e4a14);
+      copy.emissiveIntensity = emissiveIntensity;
+      copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+      const tile = ROOM_TILES.get(base);
+      if (tile) ROOM_TILES.set(copy, tile);
+      return copy;
+    };
+    const devirGold = cloneWarmGold(room.gold, 1.35, 0.42);
+    const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48);
     w.goldFloor(-134, -113.5, 0, floor, 10);
     // Two registers per tile, four complete five-amah registers. Put vertical seams on palms.
     for (const side of signs) {
       // The face of the relief is at 10 amos, not 9.82: the wall is 20 amos across, and the Keruvim span all of it.
-      k.add(room.relief, onRelief(block(19.5, 20, 0.18, -124.25, 10, side * (DEVIR_BACKING - 0.09)), 10, [-124.25 + side * 1.25, 0, 0]), false);
+      k.add(devirRelief, onRelief(block(19.5, 20, 0.18, -124.25, 10, side * (DEVIR_BACKING - 0.09)), 10, [-124.25 + side * 1.25, 0, 0]), false);
     }
-    k.add(room.relief, onRelief(block(0.18, 20, 20, -133.91, 10), 10, [0, 0, 1.25]), false);
-    coffers(-134, -114.5, 20, 10);
-    k.wall(room.gold, 'z', -10, 10, -114.5, -113.5, 0, 20, [{ a: -3, b: 3, y0: 0, y1: 10 }]);
+    k.add(devirRelief, onRelief(block(0.18, 20, 20, -133.91, 10), 10, [0, 0, 1.25]), false);
+    w.roof((rk) => {
+      rk.slab(devirGold, -134, -114.5, 20, 20.2, -10, 10);
+      for (let x = -130; x < -115.5; x += 4)
+        rk.slab(devirGold, x - 0.22, x + 0.22, 19.5, 20, -10, 10);
+      for (let z = -6; z <= 6; z += 4)
+        rk.slab(devirGold, -134, -114.5, 19.62, 20, z - 0.18, z + 0.18);
+    });
+    k.wall(devirGold, 'z', -10, 10, -114.5, -113.5, 0, 20, [{ a: -3, b: 3, y0: 0, y1: 10 }]);
     // Olivewood leaves folded flat under the parted veil. The two jambs, sloping shoulders
     // and lintel form the five-sided surround (I Melachim 6:31–32).
     const devirLeaf = (side: number): void => {
       const z = side * 4.52;
-      k.slab(room.gold, -113.49, -113.39, floor, 9.98, z - 1.5, z + 1.5);
+      k.slab(devirGold, -113.49, -113.39, floor, 9.98, z - 1.5, z + 1.5);
       for (const dz of [-1.38, 0, 1.38])
         k.slab(room.floor, -113.4, -113.32, floor, 9.98, z + dz - 0.1, z + dz + 0.1);
       for (const y of [0.27, 5, 9.79])
-        k.slab(room.gold, -113.39, -113.31, y - 0.16, y + 0.16, z - 1.5, z + 1.5);
+        k.slab(devirGold, -113.39, -113.31, y - 0.16, y + 0.16, z - 1.5, z + 1.5);
       for (const y of [2.63, 7.37]) for (const dz of [-0.69, 0.69]) {
         const panel = new THREE.PlaneGeometry(1.16, 4.38).rotateY(Math.PI / 2).translate(-113.38, y, z + dz);
         const uv = panel.getAttribute('uv');
         for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.125 + uv.getX(i) / 4, uv.getY(i) / 2);
-        k.add(room.relief, panel, false);
+        k.add(devirRelief, panel, false);
       }
-      k.rod(room.gold, [-113.42, floor, side * 3], [-113.42, 10, side * 3], 0.12, 10);
-      k.rod(room.gold, [-113.42, 10, side * 3], [-113.42, 10.85, side * 2], 0.12, 10);
+      k.rod(devirGold, [-113.42, floor, side * 3], [-113.42, 10, side * 3], 0.12, 10);
+      k.rod(devirGold, [-113.42, 10, side * 3], [-113.42, 10.85, side * 2], 0.12, 10);
     };
     signs.forEach(devirLeaf);
-    k.rod(room.gold, [-113.42, 10.85, -2], [-113.42, 10.85, 2], 0.12, 10);
+    k.rod(devirGold, [-113.42, 10.85, -2], [-113.42, 10.85, 2], 0.12, 10);
   });
   // The doors of the Heichal are 20 high, as in the Third model. The wall there is at x = -66.
   gildedDoors(w, [hx1, 0, 0], { gold: true });
@@ -5840,14 +5866,30 @@ function buildRishon(store: Store): BuiltEra {
   // --- Altar of bronze, 20 × 20 × 10, with a long ramp. II Divrei HaYamim 4:1 -----------------
   const [ax] = L.altar;
   w.about('rishon_bronze_altar', () => {
-    k.slab(m.bronze, ax - 10, ax + 10, 0, 10, -10, 10);
+    // Subtle warm top-rim bounce on the bronze altar casing so the altar walls remain readable
+    // beneath the Ari fire at night (zero extra dynamic PointLights).
+    const cloneAltarBronze = (base: THREE.Material, emissiveIntensity: number): THREE.Material => {
+      const src = base as THREE.MeshStandardMaterial;
+      const copy = w.ownMaterial(src.clone());
+      copy.name = `${src.name} (rishon-altar)`;
+      copy.onBeforeCompile = src.onBeforeCompile;
+      copy.customProgramCacheKey = src.customProgramCacheKey;
+      copy.envMapIntensity = Math.max(src.envMapIntensity, 1.15);
+      copy.emissive.setHex(0x54290c);
+      copy.emissiveIntensity = emissiveIntensity;
+      copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+      return copy;
+    };
+    const altarBronze = cloneAltarBronze(m.bronze, 0.34);
+    const altarBrightBronze = cloneAltarBronze(m.brightBronze, 0.40);
+    k.slab(altarBronze, ax - 10, ax + 10, 0, 10, -10, 10);
     // Plinth, the ledge for the Kohanim, and the rim.
     for (const [t, y0, y1] of [[0.5, 0, 0.5], [0.3, 0.5, 0.75], [0.12, 4.2, 4.45], [0.34, 4.6, 4.85], [0.16, 4.85, 5], [0.12, 9.3, 9.5], [0.3, 9.85, 10.1]] as const) {
-      k.ring(m.brightBronze, ax - 10, ax + 10, -10, 10, t, y0, y1);
+      k.ring(altarBrightBronze, ax - 10, ax + 10, -10, 10, t, y0, y1);
     }
     // Reconstruction: the bronze cases an altar of stone, and the fires burn on the stone. Beis HaBechirah 1:13.
     k.slab(m.whitewash, ax - 9.75, ax + 9.75, 10, 10.1, -9.75, 9.75);
-    k.ring(m.bronze, ax - 10, ax + 10, -10, 10, 0.02, 9.95, 10.11);
+    k.ring(altarBronze, ax - 10, ax + 10, -10, 10, 0.02, 9.95, 10.11);
     // Plates of bronze with raised frames, and the rivets that hold them.
     const studs: THREE.Matrix4[] = [];
     for (let f = 0; f < 4; f++) {
@@ -5855,7 +5897,7 @@ function buildRishon(store: Store): BuiltEra {
       for (let i = -2; i <= 2; i++) {
         if (f === 0 && Math.abs(i) <= 1) continue; // behind the ramp
         for (const [y0, y1] of [[1.05, 3.95], [5.3, 9.05]] as const) {
-          const strip = (a: number, b: number, c: number, d: number): void => k.add(m.brightBronze, block(b - a, d - c, 0.16, mid(a, b), mid(c, d), 10.06).applyMatrix4(turn), false);
+          const strip = (a: number, b: number, c: number, d: number): void => k.add(altarBrightBronze, block(b - a, d - c, 0.16, mid(a, b), mid(c, d), 10.06).applyMatrix4(turn), false);
           const x = i * 3.9;
           // A cast plate with one band of Peka'im and lilies, in a raised frame.
           k.add(m.bronzeRelief, onRelief(block(3.2, y1 - y0 - 0.3, 0.06, x, mid(y0, y1), 10), 11, [x, mid(y0, y1), 0]).applyMatrix4(turn), false);
@@ -5867,8 +5909,8 @@ function buildRishon(store: Store): BuiltEra {
         }
       }
     }
-    batch(w, m.brightBronze, new THREE.SphereGeometry(0.075, 8, 6), studs, 'altar-rivets', { far: [{ shape: farKnop(0.075), from: 12 }], shadow: null });
-    horns(w, m.bronze, ax - 9.2, ax + 9.2, 10, -9.2, 9.2, 1.7, 0.6);
+    batch(w, altarBrightBronze, new THREE.SphereGeometry(0.075, 8, 6), studs, 'altar-rivets', { far: [{ shape: farKnop(0.075), from: 12 }], shadow: null });
+    horns(w, altarBronze, ax - 9.2, ax + 9.2, 10, -9.2, 9.2, 1.7, 0.6);
     k.prismZY(m.limestone, ax - 4, ax + 4, [[10, 0], [10, 10], [40, 0]]);
     for (const s of signs) k.prismZY(m.limestone, ax + s * 4.25 - 0.25, ax + s * 4.25 + 0.25, [[10, 0], [10, 10.35], [10.6, 10.35], [41.6, 0]]);
     w.fire([ax, 10.1, 2.2], 3.9, { smokeHeight: 55, seed: 31, range: 40 });
@@ -10448,20 +10490,20 @@ function buildSheni(store: Store): BuiltEra {
         const out = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d: number): void =>
           k.slab(mat, a, b, court + lo, court + hi, Math.min(zf, zf - s * d), Math.max(zf, zf - s * d));
         for (const d of signs) {
-          out(m.gold, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.25);
+          out(m.gold, x + (d < 0 ? -4 : 0.06), x + (d < 0 ? -0.06 : 4), 0, 18, 0.14);
           for (const [lo, hi] of [[0.5, 5.6], [6.4, 11.6], [12.4, 17.5]] as const) {
             const [a, b] = d < 0 ? [x - 3.6, x - 0.5] : [x + 0.5, x + 3.6];
-            out(m.gold, a, b, lo, lo + 0.2, 0.4);
-            out(m.gold, a, b, hi - 0.2, hi, 0.4);
-            out(m.gold, a, a + 0.2, lo, hi, 0.4);
-            out(m.gold, b - 0.2, b, lo, hi, 0.4);
-            for (let i = 0; i < 4; i++) studs.push(mx([mid(a, b) - 1.2 + i * 0.8, court + lo - 0.35, zf - s * 0.26], [0, 0, 0], [1, 1, 0.6]));
+            out(m.gold, a, b, lo, lo + 0.2, 0.20);
+            out(m.gold, a, b, hi - 0.2, hi, 0.20);
+            out(m.gold, a, a + 0.2, lo, hi, 0.20);
+            out(m.gold, b - 0.2, b, lo, hi, 0.20);
+            for (let i = 0; i < 4; i++) studs.push(mx([mid(a, b) - 1.2 + i * 0.8, court + lo - 0.35, zf - s * 0.17], [0, 0, 0], [1, 1, 0.6]));
           }
-          out(m.gold, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.6, 0.6);
-          k.add(m.gold, new THREE.TorusGeometry(0.34, 0.06, 8, 24).translate(x + d * 0.7, court + 5.9, zf - s * 0.5), false);
+          out(m.gold, x + d * 4.6 - 0.5, x + d * 4.6 + 0.5, 0, 18.6, 0.24);
+          k.add(m.gold, new THREE.TorusGeometry(0.34, 0.06, 8, 24).translate(x + d * 0.7, court + 5.9, zf - s * 0.26), false);
         }
-        out(m.gold, x - 5.3, x + 5.3, 18, 20, 0.6);
-        out(m.gold, x - 5.7, x + 5.7, 20, 20.5, 0.9);
+        out(m.gold, x - 5.3, x + 5.3, 18, 20, 0.24);
+        out(m.gold, x - 5.7, x + 5.7, 20, 20.5, 0.30);
       }
     }
     const azStudGeo = new THREE.SphereGeometry(0.14, 6, 4);

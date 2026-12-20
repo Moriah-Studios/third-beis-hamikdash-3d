@@ -1416,7 +1416,8 @@ function cypressGeometry(detail: number): THREE.BufferGeometry {
 }
 
 function farOliveGeometry(): THREE.BufferGeometry {
-  const crown = new THREE.IcosahedronGeometry(2.35, 0);
+  // 8-triangle octahedron silhouette for 600..2300 m groves (2.5x fewer tris than icosahedron 0).
+  const crown = new THREE.OctahedronGeometry(2.35, 0);
   roughen(crown, 0.25, 1.3, 3.1);
   smoothNormalsFromCentre(crown, 0);
   crown.scale(1.15, 0.78, 1.15);
@@ -1435,6 +1436,15 @@ function farCypressGeometry(): THREE.BufferGeometry {
 function rockGeometry(level: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, level);
   roughen(g, 0.55, 1.15, 21);
+  g.scale(1.25, 0.62, 0.95);
+  g.computeVertexNormals();
+  return tint(g, [0.30, 0.25, 0.18], [0.56, 0.49, 0.38], 0);
+}
+
+function farRockGeometry(): THREE.BufferGeometry {
+  // 8-triangle closed outcrop silhouette beyond ~350 m (2.5x fewer tris than rockGeometry(0)).
+  const g = new THREE.OctahedronGeometry(1, 0);
+  roughen(g, 0.45, 1.15, 21);
   g.scale(1.25, 0.62, 0.95);
   g.computeVertexNormals();
   return tint(g, [0.30, 0.25, 0.18], [0.56, 0.49, 0.38], 0);
@@ -2043,7 +2053,7 @@ export function buildJerusalemTerrain(
   scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
   scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.28], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
   scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
-  scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26]], 2200, 143, 1250,
+  scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26], [farRockGeometry(), 0.42]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
 
   // Shallow fractured ledges emerging from the foot of the square walls.

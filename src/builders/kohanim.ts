@@ -6483,7 +6483,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   let batchSpans: { end: number; source: string }[] = [];
   const distantBatchMesh = new THREE.Mesh(new THREE.BufferGeometry(), distantMaterial);
   distantBatchMesh.name = 'distant-figures-batch';
-  distantBatchMesh.castShadow = true;
+  distantBatchMesh.castShadow = false;
   distantBatchMesh.receiveShadow = true;
   distantBatchMesh.visible = false;
   distantBatchMesh.raycast = (raycaster, hits) => {
