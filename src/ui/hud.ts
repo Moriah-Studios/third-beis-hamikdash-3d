@@ -398,13 +398,19 @@ function template(lang: Lang): string {
     <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
     <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
     ${iconButton('sound', 'soundOff')}
-    <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
-      <label class="hud-mix-row"><span>${w('audioAmbient')}</span><input type="range" min="0" max="1" step="0.05" value="0.85" data-mix-bus="ambient" /></label>
-      <label class="hud-mix-row"><span>${w('audioMusic')}</span><input type="range" min="0" max="1" step="0.05" value="0.82" data-mix-bus="music" /></label>
-      <label class="hud-mix-row"><span>${w('audioSfx')}</span><input type="range" min="0" max="1" step="0.05" value="0.90" data-mix-bus="sfx" /></label>
-      <label class="hud-mix-row"><span>${w('audioUi')}</span><input type="range" min="0" max="1" step="0.05" value="0.65" data-mix-bus="ui" /></label>
-      <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
-    </div>
+    <details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>
+      <summary class="hud-sound-summary" data-ref="audioDropdownSummary">
+        <span class="hud-sound-summary-label" data-ref="audioDropdownLabel">${w('soundSettings')}</span>
+        <svg class="hud-sound-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </summary>
+      <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
+        <label class="hud-mix-row"><span>${w('audioAmbient')}</span><input type="range" min="0" max="1" step="0.05" value="0.85" data-mix-bus="ambient" /></label>
+        <label class="hud-mix-row"><span>${w('audioMusic')}</span><input type="range" min="0" max="1" step="0.05" value="0.82" data-mix-bus="music" /></label>
+        <label class="hud-mix-row"><span>${w('audioSfx')}</span><input type="range" min="0" max="1" step="0.05" value="0.90" data-mix-bus="sfx" /></label>
+        <label class="hud-mix-row"><span>${w('audioUi')}</span><input type="range" min="0" max="1" step="0.05" value="0.65" data-mix-bus="ui" /></label>
+        <button type="button" class="hud-button hud-mix-hrtf" data-ref="audioHrtf" aria-pressed="false">${w('audioHrtf')}</button>
+      </div>
+    </details>
     <button type="button" class="hud-button" data-ref="classroom" aria-pressed="false">${w('classroomMode')}</button>
     ${realismToggle(lang, 'settings')}
     ${broadWallToggle(lang)}
@@ -1140,8 +1146,10 @@ export class TempleHUD {
     const wide = this.ref('drawer').classList.contains('is-wide');
     const query = this.ref<HTMLInputElement>('sourceSearch').value;
     const opened = [...this.ref('sourceDetail').querySelectorAll('details')].map((card) => card.open);
+    const audioDropdownOpen = this.ref<HTMLDetailsElement>('audioDropdown').open;
     this.lang = lang;
     this.draw();
+    this.ref<HTMLDetailsElement>('audioDropdown').open = audioDropdownOpen;
     this.ref<HTMLInputElement>('sourceSearch').value = query;
     if (this.tab === 'sources') this.listSources();
     if (this.tab === 'play') void this.loadSpotlight();
@@ -1420,6 +1428,10 @@ export class TempleHUD {
       sound.setAttribute('aria-label', label);
       sound.title = label;
       sound.querySelector('.hud-icon-label')!.textContent = label;
+      const dropdown = this.ref<HTMLDetailsElement>('audioDropdown');
+      dropdown.hidden = !state.sound;
+      if (!state.sound) dropdown.open = false;
+      this.ref('audioDropdownLabel').textContent = t(lang, 'soundSettings');
       this.ref('audioMixer').hidden = !state.sound;
     }
     const mix = state.audioMixer;
@@ -2055,7 +2067,9 @@ export class TempleHUD {
     click(this.ref('restore'), () => this.setMode('full'));
     // Any choice in the menu of a phone closes it, except Sound & 3D HRTF so the Audio Mixer stays accessible.
     this.ref('menu').addEventListener('click', (event) => {
-      const btn = (event.target as Element).closest<HTMLElement>('button');
+      const target = event.target as Element;
+      if (target.closest?.('.hud-sound-dropdown')) return;
+      const btn = target.closest<HTMLElement>('button');
       if (!this.compact.matches || !btn) return;
       if (btn.dataset.ref === 'sound' || btn.dataset.ref === 'audioHrtf') return;
       // The window of the versions opens over the menu, and gives the focus back to this button.

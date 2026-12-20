@@ -162,6 +162,7 @@ export const LOCALE_ES = {
     scSeek: 'Saltar 5 s / Etapa anterior o siguiente',
     scPlay: 'Reproducir / Pausar película o secuencia',
     scMute: 'Silenciar / Activar audio',
+    soundSettings: 'Ajustes de sonido',
     scInspector: 'Mostrar u ocultar panel de recorrido e inspector',
     scSources: 'Mostrar u ocultar pestaña de Fuentes (en Película)',
     scHud: 'Cambiar modo de visualización del HUD',

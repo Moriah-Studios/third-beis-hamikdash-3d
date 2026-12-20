@@ -271,6 +271,7 @@ const messages: Record<string, readonly [string, string]> = {
   scSeek: ['Seek film 5 s / Prev or Next stage', 'דילוג 5 שניות בסרט או מעבר בין שלבים'],
   scPlay: ['Play / Pause film or sequence', 'הפעלה או השהיה של הסרט או סדר העבודה'],
   scMute: ['Mute / Unmute audio', 'השתקה או הפעלה של השמע'],
+  soundSettings: ['Sound settings', 'הגדרות שמע'],
   scInspector: ['Toggle Tour & Inspector drawer', 'פתיחה או סגירה של חלונית הסיור והמדריך'],
   scSources: ['Toggle Sources tab (in Film mode)', 'פתיחה או סגירה של לשונית המקורות (בסרט)'],
   scHud: ['Cycle HUD display mode', 'שינוי מצב התצוגה'],

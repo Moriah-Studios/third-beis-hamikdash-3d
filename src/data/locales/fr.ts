@@ -168,6 +168,7 @@ export const LOCALE_FR: LocalePack = {
     scSeek: 'Avancer/reculer de 5 s / Étape précédente ou suivante',
     scPlay: 'Lire / Mettre en pause le film ou la séquence',
     scMute: 'Couper / Rétablir le son',
+    soundSettings: 'Paramètres audio',
     scInspector: 'Ouvrir / Fermer le tiroir Visite et Inspecteur',
     scSources: 'Ouvrir / Fermer l’onglet Sources (en mode Film)',
     scHud: 'Changer le mode d’affichage du HUD',
