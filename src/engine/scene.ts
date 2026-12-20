@@ -2228,6 +2228,7 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'har-habayis-life',
   'body-shadow',
   'living-shadow-caster',
+  'palm',
   'olives-near',
   'olives-far',
   'cypress-near',

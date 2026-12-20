@@ -3920,8 +3920,8 @@ async function checkPass41(vite) {
     studioSrc.includes("pick(stop.title) || t('untitled')")
     && studioSrc.includes("textField('author', draft.author ?? '', SHIUR_LIMITS.author, (v) => { if (v) draft.author = v; else delete draft.author; }, { auto: true })")
     && studioSrc.includes("dir: opts.auto ? 'auto' : opts.he ? 'rtl' : 'ltr'")
-    && studioSrc.includes('shiurIssues(draft, lang)'),
-    'shiurStudio.ts must use pick(stop.title) for <summary>, dir: auto on author, and pass lang to shiurIssues(draft, lang)'
+    && studioSrc.includes('shiurIssues(candidate, lang)'),
+    'shiurStudio.ts must use pick(stop.title) for <summary>, dir: auto on author, and pass lang to shiurIssues(candidate, lang)'
   );
   const { blankShiurLesson, shiurIssues } = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
   const blankDraft = blankShiurLesson();
@@ -4005,10 +4005,10 @@ async function checkPass41(vite) {
     'templeEras.ts must lift Mishkan ramp Kohanim by >= +0.24 amos'
   );
   assert.ok(
-    erasSrc.includes('f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.345, 1.8, 20);')
+    erasSrc.includes('f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, ringOuter), 1.345, 1.8, 20);')
     && erasSrc.includes('f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 20);')
-    && erasSrc.includes('sf.box(m.limestone, h.a - 0.02, h.b + 0.02, foundation, h.y0, -1.6, 0);'),
-    'templeEras.ts must fix Double Gate archRing (bay.r + 1.04, 1.345, curveSegments: 20) and retaining-wall overlap'
+    && erasSrc.includes('sf.cut(m.limestone, southWall, -1.6, 0, 1);'),
+    'templeEras.ts must fix Double/Triple Gate archRing (ringOuter, 1.345, curveSegments: 20) and continuous southWall cut'
   );
   assert.ok(
     erasSrc.includes('function rolledEllipticalCuff(') && erasSrc.includes('radialSegments = 48')
@@ -5697,13 +5697,136 @@ async function checkPass53(vite) {
   assert.equal((sceneSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'scene.ts must add zero PointLights');
   console.log('  PASS  scene.ts ContactShadePass culling, zero PointLights & Safari guards intact');
 
-  // 7. changelog.ts Pass #53 top bullet (EN + 100% pure Hebrew)
+  // 7. changelog.ts Pass #53 bullet present (EN + 100% pure Hebrew)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  assert.ok(v150.en[0].startsWith('Pass #53:'), 'Top EN bullet must start with Pass #53:');
-  assert.ok(v150.he[0].startsWith('סבב 53:'), 'Top HE bullet must start with סבב 53:');
-  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #53 Hebrew bullet must contain zero Latin letters');
-  console.log('  PASS  changelog.ts Pass #53 top bullet present (EN + 100% pure Hebrew)');
+  const en53 = v150.en.find((b) => b.startsWith('Pass #53:'));
+  const he53 = v150.he.find((b) => b.startsWith('סבב 53:'));
+  assert.ok(en53, '1.5.0 EN must include Pass #53:');
+  assert.ok(he53, '1.5.0 HE must include סבב 53:');
+  assert.ok(!/[A-Za-z]/.test(he53), 'Pass #53 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #53 bullet present (EN + 100% pure Hebrew)');
+}
+
+async function checkPass54(vite) {
+  console.log('\nPass #54 Reverent Hebrew, Keilim Exploded/UV/Tris/HE-Plaque, Stoa/Devir/Dishun, Shiur RTL Footer, Seamless South Wall & 162-Col Stoa');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Zero מיהוה and zero האלוהים across src/data/
+  const dataDir = path.join(ROOT, 'src/data');
+  for (const name of fs.readdirSync(dataDir)) {
+    if (!name.endsWith('.ts')) continue;
+    const text = fs.readFileSync(path.join(dataDir, name), 'utf8');
+    assert.ok(!text.includes('מיהוה'), `src/data/${name} must not contain מיהוה`);
+    assert.ok(!text.includes('האלוהים'), `src/data/${name} must not contain האלוהים`);
+  }
+  console.log('  PASS  Zero מיהוה and zero האלוהים across src/data/');
+
+  // 2. Keilim polish: solomon_cheruvim lateral explode, double_paroches trimmed strands, yachin_boaz uvTile, menorah graffito HE plaque + onDispose
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  const archExtraSrc = read('src/builders/keilimExtraArchitecture.ts');
+  const archySrc = read('src/builders/keilimExtraArchaeology.ts');
+  assert.ok(
+    keilimSrc.includes('explodeOffset: [0.85, 0.08, 0],'),
+    'solomon_cheruvim gold_overlay must use lateral positive-Y explodeOffset [0.85, 0.08, 0]',
+  );
+  const goldOverlayMatch = keilimSrc.match(/id:\s*'gold_overlay'[\s\S]{0,1200}?explodeOffset:\s*\[([^\]]+)\]/);
+  assert.ok(goldOverlayMatch, 'Could not locate solomon_cheruvim gold_overlay explodeOffset');
+  const goldOffset = goldOverlayMatch[1].split(',').map((s) => Number(s.trim()));
+  assert.ok(goldOffset[0] !== 0 && goldOffset[1] >= 0, `gold_overlay explodeOffset must be lateral with non-negative Y (got [${goldOverlayMatch[1]}])`);
+  assert.ok(
+    archExtraSrc.includes('const samples = range(49).map((i) => {')
+      && archExtraSrc.includes('new THREE.TubeGeometry(new THREE.CatmullRomCurve3(samples), 48, 0.009, 4)'),
+    'double_paroches must use trimmed 49-sample / 48-seg / 4-radial thread segments',
+  );
+  assert.ok(
+    archExtraSrc.includes('function annulus(radius: number, inner: number, bottom: number, top: number, segments = 64, uvTile = 0)')
+      && archExtraSrc.includes('if (uvTile > 0)')
+      && archExtraSrc.includes('annulus(columnRadius, columnRadius - thickness, 0, shaftHeight, 72, 3)'),
+    'yachin_boaz shafts must use world-proportional annulus uvTile',
+  );
+  assert.ok(
+    archySrc.includes('onDispose(fn: () => void): void {')
+      && archySrc.includes('b.onDispose(() => observer.disconnect());')
+      && archySrc.includes("isHe ? '32 × 32 ס״מ — חריטת טיח (אביגד, 1969)'")
+      && archySrc.includes("isHe ? 'עדות ארכאולוגית · אינה פסיקה הלכתית'"),
+    'upper_city_menorah_graffito must render pure-Hebrew canvas caption and disconnect MutationObserver in onDispose',
+  );
+  const graffitoHeLines = [
+    '32 × 32 ס״מ — חריטת טיח (אביגד, 1969)',
+    'עדות ארכאולוגית · אינה פסיקה הלכתית',
+  ];
+  for (const line of graffitoHeLines) {
+    assert.ok(!/[A-Za-z]/.test(line), `Menorah graffito Hebrew line must have zero Latin: ${line}`);
+  }
+  console.log('  PASS  Keilim gold_overlay lateral explode, double_paroches trim, yachin_boaz uvTile & HE menorah graffito + onDispose');
+
+  // 3. sheni-stoa nave camera, ARON_IN_DEVIR pulled inside Devir, syncKetoresPlume suppressing plume on daily_menorah_dishun
+  const { TEMPLE_ERAS } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const sheniEra = TEMPLE_ERAS.find((e) => e.id === 'bayis_sheni');
+  const stoaHighlight = sheniEra?.highlights?.find((h) => h.id === 'sheni-stoa');
+  assert.ok(stoaHighlight && stoaHighlight.cameraAmos.pos[1] < 14,
+    `sheni-stoa highlight camera must sit inside nave (y < 14), got y=${stoaHighlight?.cameraAmos.pos[1]}`);
+  const toursSrc = read('src/data/guidedTours.ts');
+  assert.ok(
+    toursSrc.includes('const ARON_IN_DEVIR: EraCamera = { pos: [-114.6, 14.3, 9.0], target: [-124, 14.6, 0], fov: 72 };'),
+    'ARON_IN_DEVIR must be positioned inside the Devir with wide framing (fov: 72) clearing .hud-top',
+  );
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('const syncKetoresPlume = (): void => {')
+      && mainSrc.includes("stageOf(sequence).id === 'daily_menorah_dishun'")
+      && mainSrc.includes("if (child.name !== 'ketores-coals') child.visible = !suppress;"),
+    'main.ts syncKetoresPlume must suppress ambient Ketores plume during daily_menorah_dishun',
+  );
+  console.log('  PASS  sheni-stoa nave camera (y < 14), ARON_IN_DEVIR framing & syncKetoresPlume suppression');
+
+  // 4. Opaque .shiur-actions footer, ' · ' stop summary separator & Hebrew-only Shiur fallback
+  const shiurCss = read('src/styles/shiur.css');
+  const shiurActionsBlock = shiurCss.match(/\.shiur-actions\s*\{([^}]*)\}/);
+  assert.ok(
+    shiurActionsBlock
+      && shiurActionsBlock[1].includes('background: #0d0b08;')
+      && !shiurActionsBlock[1].includes('linear-gradient'),
+    'shiur.css .shiur-actions must use an opaque #0d0b08 background',
+  );
+  const shiurStudioSrc = read('src/ui/shiurStudio.ts');
+  assert.ok(
+    shiurStudioSrc.includes("' · ', summaryTitle")
+      && shiurStudioSrc.includes('function fillEnglishFromHebrew(value: unknown): void {')
+      && shiurStudioSrc.includes("if (lang === 'he') fillEnglishFromHebrew(candidate);"),
+    'shiurStudio.ts must use · stop summary separator and Hebrew-only fillEnglishFromHebrew fallback',
+  );
+  console.log('  PASS  shiur.css opaque .shiur-actions footer, · separator & Hebrew-only Shiur fallback');
+
+  // 5. templeEras.ts continuous southWall cut, ringOuter, colsPerRow = 40 (162 total), reach = 8.2 * SQRT1_2
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('const southWall = new THREE.Shape()')
+      && erasSrc.includes('sf.cut(m.limestone, southWall, -1.6, 0, 1);')
+      && erasSrc.includes('const ringOuter = bayPitch / 2 + 0.002;')
+      && erasSrc.includes('const colsPerRow = 40;')
+      && erasSrc.includes('const stepX = 13;')
+      && erasSrc.includes('for (const d of [18, 28] as const)')
+      && erasSrc.includes('const reach = 8.2 * Math.SQRT1_2;'),
+    'templeEras.ts must have continuous southWall cut, ringOuter = bayPitch / 2 + 0.002, colsPerRow = 40 (162 total), and reach = 8.2 * SQRT1_2',
+  );
+  console.log('  PASS  templeEras.ts southWall cut, Triple Gate ringOuter, 162-col Royal Stoa & Yam reach');
+
+  // 6. scene.ts 'palm' in NON_CONTACT_NAMES
+  const sceneSrc = read('src/engine/scene.ts');
+  const nonContactBlock = sceneSrc.match(/const NON_CONTACT_NAMES:[\s\S]*?\n\]\);/);
+  assert.ok(nonContactBlock && nonContactBlock[0].includes("'palm',"),
+    "scene.ts NON_CONTACT_NAMES must include 'palm'");
+  console.log("  PASS  scene.ts 'palm' in NON_CONTACT_NAMES");
+
+  // 7. changelog.ts Pass #54 top bullet (EN + 100% pure Hebrew)
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
+  assert.ok(v150.en[0].startsWith('Pass #54:'), 'Top EN bullet must start with Pass #54:');
+  assert.ok(v150.he[0].startsWith('סבב 54:'), 'Top HE bullet must start with סבב 54:');
+  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #54 Hebrew bullet must contain zero Latin letters');
+  console.log('  PASS  changelog.ts Pass #54 top bullet present (EN + 100% pure Hebrew)');
 }
 
 async function checkPass21(vite) {
@@ -6159,8 +6282,8 @@ async function checkPass24(vite) {
   assert.ok(ezraBlock && ezraBlock[0].includes('5 gate posts on the paved gate ways inside oldMount')
     && !ezraBlock[0].includes('...chelPosts('),
     'harHabayisLife.ts EZRA.posts must be grounded inside oldMount without legacy chelPosts spread');
-  assert.ok(erasSrc.includes('const reach = 7.55 * Math.SQRT1_2;'),
-    'templeEras.ts bayis_rishon Yam washers must use 7.55 * Math.SQRT1_2 clearance');
+  assert.ok(erasSrc.includes('const reach = 8.2 * Math.SQRT1_2;'),
+    'templeEras.ts bayis_rishon Yam washers must use 8.2 * Math.SQRT1_2 clearance');
   assert.ok(erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');")
     && erasSrc.includes("w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] }, 1, 'menorah');"),
     'templeEras.ts must tag Even HaMa’alos sourceId in both buildEzra and buildSheni');
@@ -6859,6 +6982,7 @@ async function main() {
     await checkPass51(vite);
     await checkPass52(vite);
     await checkPass53(vite);
+    await checkPass54(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

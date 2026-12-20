@@ -6679,7 +6679,7 @@ function buildRishon(store: Store): BuiltEra {
   // --- Yam Shel Shlomo and the ten Mechonos --------------------------------------------------
   const [sx, , sz] = L.sea;
   w.about('rishon_yam_shel_shlomo', () => yamShelShlomo(w, sx, court, sz));
-  const reach = 7.55 * Math.SQRT1_2;
+  const reach = 8.2 * Math.SQRT1_2;
   w.person('wash-east', [sx + reach, court, sz + reach], Math.atan2(-1, -1));
   w.person('wash-south', [sx + reach, court, sz - reach], Math.atan2(-1, 1));
   w.person('wash-south', [sx - reach, court, sz + reach], Math.atan2(1, -1));
@@ -7611,12 +7611,19 @@ function royalStoa(w: Workshop): void {
   const colRows = [8, 18, 28, 38] as const;
 
   const columns: THREE.Matrix4[] = [];
-  const stepX = 8;
-  const uMax = Math.floor((end - 4) / stepX) * stepX;
+  // Josephus, Antiquities 15.11.5: 162 Corinthian columns in four rows (4 × 40 = 160 across the full span + 2 flanking the eastern nave entrance).
+  const stepX = 13;
+  const colsPerRow = 40;
+  const uMax = ((colsPerRow - 1) * stepX) / 2;
   for (const d of colRows) {
-    for (let u = -uMax; u <= uMax; u += stepX) {
+    for (let i = 0; i < colsPerRow; i++) {
+      const u = -uMax + i * stepX;
       columns.push(frame.clone().multiply(mx([u, colBaseY, d], [0, ((columns.length * 7) % 4) * (Math.PI / 2), 0])));
     }
+  }
+  // Two eastern nave-entrance portico columns seated on the d = 18/28 stylobates directly beneath the east gable piers.
+  for (const d of [18, 28] as const) {
+    columns.push(frame.clone().multiply(mx([-end + 1.4, colBaseY, d], [0, ((columns.length * 7) % 4) * (Math.PI / 2), 0])));
   }
   const marble = (shape: THREE.BufferGeometry): THREE.BufferGeometry => wrapped(shape, m.shish, r);
   batch(w, m.shish, marble(corinthianColumn(colH, r)), columns, 'royal-stoa-columns', {
@@ -7717,10 +7724,10 @@ function royalStoa(w: Workshop): void {
   // Clerestory arched windows & half-column piers
   const bayCount = (uMax * 2) / stepX;
   const bays = [18, 28].flatMap((d) => range(bayCount).map((i) =>
-    frame.clone().multiply(mx([-uMax + 4 + stepX * i, 0, d], [0, d === 18 ? Math.PI : 0, 0])),
+    frame.clone().multiply(mx([-uMax + stepX / 2 + stepX * i, 0, d], [0, d === 18 ? Math.PI : 0, 0])),
   ));
   const bay: Bay = { c: 0, r: 2.1, spring: 33.8 };
-  const stoaWinLimeRaw = new THREE.ExtrudeGeometry(archedOutline(-4, 4, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75);
+  const stoaWinLimeRaw = new THREE.ExtrudeGeometry(archedOutline(-stepX / 2, stepX / 2, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75);
   const stoaWinLime = stoaWinLimeRaw.index ? stoaWinLimeRaw.toNonIndexed() : stoaWinLimeRaw;
   const stoaArchRaw = new THREE.ExtrudeGeometry(archRing(0, bay.spring, 2.1, 2.65), { depth: 2, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -1);
   const stoaWinTrim = mergeGeometries([
@@ -8692,15 +8699,24 @@ function herodianPlatformAndWalls(w: Workshop): void {
     gateAperture(doubleGate, doubleM, 2),
     gateAperture(tripleGate, tripleM, 3),
   ].sort((p, q) => p.a - q.a);
-  let su = 0;
+  // Single continuous southern wall face with rectangular gate holes (no vertical coplanar split seams above jambs).
+  const southWall = new THREE.Shape()
+    .moveTo(0, foundation)
+    .lineTo(southLen, foundation)
+    .lineTo(southLen, -0.04)
+    .lineTo(0, -0.04)
+    .closePath();
   for (const h of southHoles) {
-    if (h.a > su) sf.box(m.limestone, su, h.a, foundation, -0.04, -1.6, 0);
-    // 0.02-amah overlap at jamb/lintel joints eliminates hairline vertical seams on the retaining wall.
-    sf.box(m.limestone, h.a - 0.02, h.b + 0.02, foundation, h.y0, -1.6, 0);
-    sf.box(m.limestone, h.a - 0.02, h.b + 0.02, h.y1, -0.04, -1.6, 0);
-    su = h.b;
+    southWall.holes.push(
+      new THREE.Path()
+        .moveTo(h.a, h.y0)
+        .lineTo(h.a, h.y1)
+        .lineTo(h.b, h.y1)
+        .lineTo(h.b, h.y0)
+        .closePath(),
+    );
   }
-  if (su < southLen) sf.box(m.limestone, su, southLen, foundation, -0.04, -1.6, 0);
+  sf.cut(m.limestone, southWall, -1.6, 0, 1);
 
   // Esplanade deck holes matching the exact northern Huldah Tunnel Exit stairwells (d = -82.0..-63.6 from south wall)
   const cosS = Math.cos(southYaw), sinS = Math.sin(southYaw);
@@ -8886,10 +8902,12 @@ function herodianChuldahGates(w: Workshop): void {
 
     // Recessed Herodian portal facade projecting cleanly from the Southern Retaining Wall
     f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 20);
+    const pierHalf = (bayPitch / 2 - archR) / 2;
+    const ringOuter = bayPitch / 2 + 0.002;
     for (const bay of bays) {
-      // Keep outer radius at bay.r + 1.04 (2 * 5.623 = 11.246 < bayPitch = 11.250), flush piers, and seal front seam.
-      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 1.04), 1.345, 1.8, 20);
-      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + 0.52) - 0.52, bay.c + s * (bay.r + 0.52) + 0.52, 0, bay.spring, 1.345, 1.8);
+      // Meet adjacent arch rings cleanly past bayPitch / 2 (no springing sliver) while vertical piers join flush at ±bayPitch / 2.
+      f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, ringOuter), 1.345, 1.8, 20);
+      for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + pierHalf) - pierHalf, bay.c + s * (bay.r + pierHalf) + pierHalf, 0, bay.spring, 1.345, 1.8);
     }
     // Flush stone threshold floor bridging Southern Steps landing cleanly through the portal bays into the tunnel
     f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 2.0);
