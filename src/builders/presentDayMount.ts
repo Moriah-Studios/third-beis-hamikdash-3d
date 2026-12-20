@@ -931,31 +931,48 @@ function westernWall(stone: Masonry) {
     }
     const chStartZ = -16.5;
     const chEndZ = -56.5;
-    const chEndY = wilsonG(chEndZ) + 0.12;
-    const chSteps = 28;
-    const chStepD = (chStartZ - chEndZ) / chSteps;
+    const chEndY = wilsonG(chEndZ) + 0.15;
     const chDrop = esplanade - chEndY;
+    const chCauseway = chDrop < 1.2;
+    const chSteps = chCauseway ? 8 : Math.max(8, Math.min(24, Math.round(Math.abs(chDrop) * 1.8)));
+    const chStepD = (chStartZ - chEndZ) / chSteps;
+    const chLandings = chCauseway
+      ? new Set<number>()
+      : chSteps >= 16
+        ? new Set([Math.floor(chSteps / 3), Math.floor((chSteps * 2) / 3)])
+        : chSteps >= 10
+          ? new Set([Math.floor(chSteps / 2)])
+          : new Set<number>();
+    const chEffTotal = Math.max(1, chSteps - chLandings.size);
+    const chPiers = new Set([0, Math.round(chSteps * 0.25), Math.round(chSteps * 0.5), Math.round(chSteps * 0.75)]);
+    let chEffIdx = 0;
     for (let i = 0; i < chSteps; i++) {
       const zEast = chStartZ - i * chStepD;
       const zWest = chStartZ - (i + 1) * chStepD;
       const zMid = (zEast + zWest) * 0.5;
-      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2;
-      const sy = esplanade - (effIdx / (chSteps - 2)) * chDrop;
-      const localG = wilsonG(zMid);
-      const isPier = i === 0 || i === 7 || i === 14 || i === 21;
+      const localG = Math.max(wilsonG(zEast), wilsonG(zMid), wilsonG(zWest));
+      const baseSy = chCauseway
+        ? esplanade - (i / Math.max(1, chSteps - 1)) * Math.max(0, chDrop)
+        : esplanade - (chEffIdx / chEffTotal) * chDrop;
+      if (!chLandings.has(i)) chEffIdx++;
+      const sy = Math.max(baseSy, localG + 0.15);
+      const isPier = chPiers.has(i);
       const soffit = isPier || sy - 1.85 <= localG + 1.5 ? localG - 3.5 : sy - 1.75;
-      stone.use(ASHLAR, LIMESTONE).box(0, soffit, zMid, bridgeHW * 2, Math.max(0.25, sy - 0.06 - soffit), chStepD + 0.06);
-      stone.use(DRESSED, PALE).box(0, sy - 0.06, zMid, bridgeHW * 2 - 0.06, 0.1, chStepD + 0.06);
+      const bodyH = Math.max(0.25, sy - 0.06 - soffit);
+      stone.use(ASHLAR, LIMESTONE).box(0, soffit, zMid, bridgeHW * 2, bodyH, chStepD + 0.06);
+      stone.use(DRESSED, PALE).box(0, soffit + bodyH, zMid, bridgeHW * 2 - 0.06, 0.1, chStepD + 0.06);
       for (const s of [-1, 1] as const) {
         const px = s * (bridgeHW + 0.35);
-        stone.use(ASHLAR, 0xcab99c).box(px, soffit, zMid, 0.7, Math.max(0.3, sy + 1.1 - soffit), chStepD + 0.06);
-        stone.use(DRESSED, PALE).box(px, sy + 1.1, zMid, 0.84, 0.15, chStepD + 0.08);
+        const cheekH = Math.max(0.3, sy + 1.1 - soffit);
+        stone.use(ASHLAR, 0xcab99c).box(px, soffit, zMid, 0.7, cheekH, chStepD + 0.06);
+        stone.use(DRESSED, PALE).box(px, soffit + cheekH, zMid, 0.84, 0.15, chStepD + 0.08);
       }
     }
-    const chApronG = wilsonG(chEndZ - 1.8);
-    const chApronY = Math.min(chEndY, chApronG + 0.12);
-    stone.use(ASHLAR, LIMESTONE).box(0, chApronG - 3.0, chEndZ - 1.8, bridgeHW * 2 + 1.4, Math.max(0.3, chApronY - 0.05 - (chApronG - 3.0)), 3.7);
-    stone.use(DRESSED, PALE).box(0, chApronY - 0.05, chEndZ - 1.8, bridgeHW * 2 + 1.0, 0.1, 3.6);
+    const chApronG = Math.max(wilsonG(chEndZ), wilsonG(chEndZ - 1.8), wilsonG(chEndZ - 3.6));
+    const chApronY = Math.max(chApronG + 0.15, Math.min(chEndY, chApronG + 0.25));
+    const chApronH = Math.max(0.3, chApronY - 0.05 - (chApronG - 3.0));
+    stone.use(ASHLAR, LIMESTONE).box(0, chApronG - 3.0, chEndZ - 1.8, bridgeHW * 2 + 1.4, chApronH, 3.7);
+    stone.use(DRESSED, PALE).box(0, chApronG - 3.0 + chApronH, chEndZ - 1.8, bridgeHW * 2 + 1.0, 0.1, 3.6);
   }
   // A low arcade closes the court on the north (recessed reveals, doors & fanlights facing plaza +Z).
   stone.orient(...photo(304, 1451), bearing(photo(304, 1451), photo(607, 1451))).use(ASHLAR, LIMESTONE)
@@ -1191,28 +1208,47 @@ function westernWall(stone: Masonry) {
     // Grounded outer landing pier (leaving -5.6..0 clear above Warren's Gate & the Western Stone).
     const p1G = gateG(-6.4)
     stone.use(ASHLAR, LIMESTONE).box(0, p1G - 3.5, -6.4, deckW + 0.96, esplanade - 1.1 - (p1G - 3.5), 1.6)
-    const vSteps = 28
-    const vStepD = (landZ - endZ) / vSteps
     const vDrop = esplanade - endY
+    const vCauseway = vDrop < 1.2
+    const vSteps = vCauseway ? 8 : Math.max(8, Math.min(24, Math.round(Math.abs(vDrop) * 1.8)))
+    const vStepD = (landZ - endZ) / vSteps
+    const vLandings = vCauseway
+      ? new Set<number>()
+      : vSteps >= 16
+        ? new Set([Math.floor(vSteps / 3), Math.floor((vSteps * 2) / 3)])
+        : vSteps >= 10
+          ? new Set([Math.floor(vSteps / 2)])
+          : new Set<number>()
+    const vEffTotal = Math.max(1, vSteps - vLandings.size)
+    const vPiers = new Set([Math.round(vSteps * 0.25), Math.round(vSteps * 0.5), Math.round(vSteps * 0.75)])
+    let vEffIdx = 0
     for (let i = 0; i < vSteps; i++) {
-      const zMid = landZ - (i + 0.5) * vStepD
-      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2
-      const sy = esplanade - (effIdx / (vSteps - 2)) * vDrop
-      const localG = gateG(zMid)
-      const isPier = i === 6 || i === 13 || i === 20
+      const zEast = landZ - i * vStepD
+      const zWest = landZ - (i + 1) * vStepD
+      const zMid = (zEast + zWest) * 0.5
+      const localG = Math.max(gateG(zEast), gateG(zMid), gateG(zWest))
+      const baseSy = vCauseway
+        ? esplanade - (i / Math.max(1, vSteps - 1)) * Math.max(0, vDrop)
+        : esplanade - (vEffIdx / vEffTotal) * vDrop
+      if (!vLandings.has(i)) vEffIdx++
+      const sy = Math.max(baseSy, localG + 0.15)
+      const isPier = vPiers.has(i)
       const soffit = isPier || sy - 1.75 <= localG + 1.5 ? localG - 3.2 : sy - 1.65
-      stone.use(ASHLAR, LIMESTONE).box(0, soffit, zMid, deckW, Math.max(0.25, sy - 0.06 - soffit), vStepD + 0.06)
-      stone.use(DRESSED, PALE).box(0, sy - 0.06, zMid, deckW - 0.06, 0.1, vStepD + 0.06)
+      const bodyH = Math.max(0.25, sy - 0.06 - soffit)
+      stone.use(ASHLAR, LIMESTONE).box(0, soffit, zMid, deckW, bodyH, vStepD + 0.06)
+      stone.use(DRESSED, PALE).box(0, soffit + bodyH, zMid, deckW - 0.06, 0.1, vStepD + 0.06)
       for (const s of [-1, 1] as const) {
         const px = s * (halfW + 1.14)
-        stone.use(ASHLAR, 0xcab99c).box(px, soffit, zMid, 0.48, Math.max(0.3, sy + 1.05 - soffit), vStepD + 0.06)
-        stone.use(DRESSED, PALE).box(px, sy + 1.05, zMid, 0.62, 0.14, vStepD + 0.08)
+        const cheekH = Math.max(0.3, sy + 1.05 - soffit)
+        stone.use(ASHLAR, 0xcab99c).box(px, soffit, zMid, 0.48, cheekH, vStepD + 0.06)
+        stone.use(DRESSED, PALE).box(px, soffit + cheekH, zMid, 0.62, 0.14, vStepD + 0.08)
       }
     }
-    const apronG = gateG(endZ - 1.8)
-    const apronY = Math.min(endY, apronG + 0.12)
-    stone.use(ASHLAR, LIMESTONE).box(0, apronG - 3.0, endZ - 1.8, deckW + 1.1, Math.max(0.3, apronY - 0.05 - (apronG - 3.0)), 3.6)
-    stone.use(DRESSED, PALE).box(0, apronY - 0.05, endZ - 1.8, deckW + 0.7, 0.1, 3.5)
+    const apronG = Math.max(gateG(endZ), gateG(endZ - 1.8), gateG(endZ - 3.6))
+    const apronY = Math.max(apronG + 0.15, Math.min(endY, apronG + 0.25))
+    const apronH = Math.max(0.3, apronY - 0.05 - (apronG - 3.0))
+    stone.use(ASHLAR, LIMESTONE).box(0, apronG - 3.0, endZ - 1.8, deckW + 1.1, apronH, 3.6)
+    stone.use(DRESSED, PALE).box(0, apronG - 3.0 + apronH, endZ - 1.8, deckW + 0.7, 0.1, 3.5)
   }
   // Jewish Quarter western entrance stairs descending into the west edge of the Kotel Prayer Plaza (with stepped cheek parapets).
   const jqWestTop = prayerCourt[0]!

@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.6.1',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Real-Jerusalem Four-Side Terrain & Aligned Gate Approaches',
+      he: 'תוואי ירושלים האמיתי בארבעת עברי ההר ויישור מבואות השערים',
+    },
+    en: [
+      'The landscape surrounding all four sides of the Temple Mount now follows Jerusalem’s true elevations — including the northern Via Dolorosa and Antonia ridge, the narrow Tyropoeon valley rising steeply into the Jewish Quarter and Upper City on the west, the raised Ophel saddle on the south, and the deep Kidron valley leading up to the Mount of Olives on the east.',
+      'Every surrounding gate staircase, arched bridge, and street — including the Chuldah Southern Steps across eras, Wilson’s Arch viaduct, the western wall bridges, and the northern Tadi Gate descent — adapts smoothly to the updated terrain so steps meet the ground cleanly without buried arches or gaps.',
+      'Surrounding buildings across every neighborhood around the Mount settle cleanly onto the refined slopes.',
+    ],
+    he: [
+      'תוואי השטח המקיף את הר הבית מארבעת צדדיו עוקב כעת אחר גבהי ירושלים האמיתיים — ובהם רכס צפון העיר והאנטוניה, גיא הטרופאיון הצר העולה בתלילות אל הרובע היהודי והעיר העליונה במערב, אוכף העופל המוגבה בדרום, ועמק קדרון העמוק המטפס אל הר הזיתים במזרח.',
+      'כל מדרגות השערים, הגשרים המקושתים והרחובות הסמוכים — ובהם מעלות חולדה הדרומיות בין התקופות, גשר קשת וילסון, גשרי הכותל המערבי ומדרגות שער טדי בצפון — מותאמים כעת באופן חלק אל תוואי השטח המעודכן כך שכל מדרגה נושקת לקרקע ללא קשתות קבורות או פערים.',
+      'המבנים המקיפים את ההר בכל השכונות שסביב ירושלים מתייצבים כעת בהתאמה מדויקת אל המדרונות המעודכנים.',
+    ],
+  },
+  {
     version: '1.6.0',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

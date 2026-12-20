@@ -792,37 +792,53 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     // Grounded outer landing pier at c = -7.2..-5.6 (leaving c = -5.6..0 arched open north-south).
     const p1G = sampleUpTerrain(uGate, -6.4);
     addSegmentBox(stoneParts, bend, nw, uGate - deckHW - 0.48, uGate + deckHW + 0.48, p1G - 3.5, ESPLANADE_Y - deckThick, -7.2, -5.6, [4.8, 4.8]);
-    // 28 stepped treads (with 2 level rest landings) descending westward to meet the natural Old City hillside.
-    const steps = 28;
+    // Terrain-adaptive viaduct descending westward (-c) to meet the natural Old City hillside without burying steps.
     const totalRun = landC - endC; // +38.0 m
-    const stepLen = totalRun / steps;
     const totalDrop = ESPLANADE_Y - footY;
+    const isCauseway = totalDrop < 1.2;
+    const steps = isCauseway ? 8 : Math.max(8, Math.min(24, Math.round(totalDrop * 1.8)));
+    const stepLen = totalRun / steps;
+    const landingIdxs = isCauseway
+      ? new Set<number>()
+      : steps >= 16
+        ? new Set([Math.floor(steps / 3), Math.floor((steps * 2) / 3)])
+        : steps >= 10
+          ? new Set([Math.floor(steps / 2)])
+          : new Set<number>();
+    const effTotal = Math.max(1, steps - landingIdxs.size);
+    const pierIdxs = new Set([Math.round(steps * 0.25), Math.round(steps * 0.5), Math.round(steps * 0.75)]);
+    let effIdx = 0;
     for (let i = 0; i < steps; i++) {
       const cEast = landC - i * stepLen;
       const cWest = landC - (i + 1) * stepLen;
       const cMid = (cEast + cWest) * 0.5;
-      // Pause slope on two mid-viaduct landings (steps 9 & 19) for authentic Old City stepped-lane cadence.
-      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2;
-      const effTotal = steps - 2;
-      const sy = ESPLANADE_Y - (effIdx / effTotal) * totalDrop;
-      const localG = sampleUpTerrain(uGate, cMid);
-      const isPier = i === 6 || i === 13 || i === 20;
+      const localG = Math.max(sampleUpTerrain(uGate, cEast), sampleUpTerrain(uGate, cMid), sampleUpTerrain(uGate, cWest));
+      const baseSy = isCauseway
+        ? ESPLANADE_Y - (i / Math.max(1, steps - 1)) * Math.max(0, totalDrop)
+        : ESPLANADE_Y - (effIdx / effTotal) * totalDrop;
+      if (!landingIdxs.has(i)) effIdx++;
+      const sy = Math.max(baseSy, localG + 0.15);
+      const isPier = pierIdxs.has(i);
       const soffit = isPier || sy - 1.75 <= localG + 1.5 ? localG - 3.2 : sy - 1.65;
-      addSegmentBox(stoneParts, bend, nw, uGate - deckHW, uGate + deckHW, soffit, sy - 0.06, cWest - 0.04, cEast + 0.04, [4.8, 4.8]);
-      addSegmentBox(paveParts, bend, nw, uGate - deckHW + 0.03, uGate + deckHW - 0.03, sy - 0.06, sy + 0.03, cWest - 0.04, cEast + 0.04, [3.6, 3.6]);
+      const bodyTop = Math.max(soffit + 0.25, sy - 0.06);
+      const cheekTop = Math.max(soffit + 0.3, sy + 1.05);
+      addSegmentBox(stoneParts, bend, nw, uGate - deckHW, uGate + deckHW, soffit, bodyTop, cWest - 0.04, cEast + 0.04, [4.8, 4.8]);
+      addSegmentBox(paveParts, bend, nw, uGate - deckHW + 0.03, uGate + deckHW - 0.03, bodyTop, bodyTop + 0.09, cWest - 0.04, cEast + 0.04, [3.6, 3.6]);
       // Stepped stone cheek parapets strictly following each tread slope (never flat-topped walls).
       for (const s of [-1, 1] as const) {
         const pu0 = s < 0 ? uGate - deckHW - 0.48 : uGate + deckHW;
         const pu1 = s < 0 ? uGate - deckHW : uGate + deckHW + 0.48;
-        addSegmentBox(stoneParts, bend, nw, pu0, pu1, soffit, sy + 1.05, cWest - 0.04, cEast + 0.04, [4.8, 4.8]);
-        addSegmentBox(paveParts, bend, nw, pu0 - 0.06, pu1 + 0.06, sy + 1.05, sy + 1.19, cWest - 0.05, cEast + 0.05, [3.2, 3.2]);
+        addSegmentBox(stoneParts, bend, nw, pu0, pu1, soffit, cheekTop, cWest - 0.04, cEast + 0.04, [4.8, 4.8]);
+        addSegmentBox(paveParts, bend, nw, pu0 - 0.06, pu1 + 0.06, cheekTop, cheekTop + 0.14, cWest - 0.05, cEast + 0.05, [3.2, 3.2]);
       }
     }
     // Grounded paved western street entry apron meeting the hillside grade cleanly.
-    const apronG = sampleUpTerrain(uGate, endC - 1.8);
-    const apronY = Math.min(footY, apronG + 0.14);
-    addSegmentBox(stoneParts, bend, nw, uGate - deckHW - 0.55, uGate + deckHW + 0.55, apronG - 3.0, apronY - 0.05, endC - 3.4, endC + 0.1, [4.8, 4.8]);
-    addSegmentBox(paveParts, bend, nw, uGate - deckHW - 0.35, uGate + deckHW + 0.35, apronY - 0.05, apronY + 0.05, endC - 3.3, endC + 0.1, [3.6, 3.6]);
+    const apronG = Math.max(sampleUpTerrain(uGate, endC), sampleUpTerrain(uGate, endC - 1.8), sampleUpTerrain(uGate, endC - 3.4));
+    const apronY = Math.max(apronG + 0.15, Math.min(footY, apronG + 0.25));
+    const apronBot = apronG - 3.0;
+    const apronTop = Math.max(apronBot + 0.25, apronY - 0.05);
+    addSegmentBox(stoneParts, bend, nw, uGate - deckHW - 0.55, uGate + deckHW + 0.55, apronBot, apronTop, endC - 3.4, endC + 0.1, [4.8, 4.8]);
+    addSegmentBox(paveParts, bend, nw, uGate - deckHW - 0.35, uGate + deckHW + 0.35, apronTop, apronTop + 0.1, endC - 3.3, endC + 0.1, [3.6, 3.6]);
   };
   for (const [uGate, hw, springH, rise] of [
     [uAblution, 2.4, 2.2, 1.3],
@@ -1004,19 +1020,32 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
         [6, 6],
       ));
     }
-    const wSteps = 30;
     const wRun = wLandEndX - wFinalX; // 42.0 m
-    const wStepLen = wRun / wSteps;
     const wDrop = bridgeDeckY - wEndY;
+    const wIsCauseway = wDrop < 1.2;
+    const wSteps = wIsCauseway ? 8 : Math.max(8, Math.min(24, Math.round(wDrop * 1.8)));
+    const wStepLen = wRun / wSteps;
+    const wLandings = wIsCauseway
+      ? new Set<number>()
+      : wSteps >= 16
+        ? new Set([Math.floor(wSteps / 3), Math.floor((wSteps * 2) / 3)])
+        : wSteps >= 10
+          ? new Set([Math.floor(wSteps / 2)])
+          : new Set<number>();
+    const wEffTotal = Math.max(1, wSteps - wLandings.size);
+    const wPiers = new Set([0, Math.round(wSteps * 0.25), Math.round(wSteps * 0.5), Math.round(wSteps * 0.75)]);
+    let wEffIdx = 0;
     for (let i = 0; i < wSteps; i++) {
       const xEast = wLandEndX - i * wStepLen;
       const xWest = wLandEndX - (i + 1) * wStepLen;
       const xMid = (xEast + xWest) * 0.5;
-      const effIdx = i <= 9 ? i : i <= 19 ? i - 1 : i - 2;
-      const effTotal = wSteps - 2;
-      const sy = bridgeDeckY - (effIdx / effTotal) * wDrop;
-      const localG = terrainHeightAt(xMid, bridgeZ);
-      const isPier = i === 0 || i === 7 || i === 14 || i === 21;
+      const localG = Math.max(terrainHeightAt(xEast, bridgeZ), terrainHeightAt(xMid, bridgeZ), terrainHeightAt(xWest, bridgeZ));
+      const baseSy = wIsCauseway
+        ? bridgeDeckY - (i / Math.max(1, wSteps - 1)) * Math.max(0, wDrop)
+        : bridgeDeckY - (wEffIdx / wEffTotal) * wDrop;
+      if (!wLandings.has(i)) wEffIdx++;
+      const sy = Math.max(baseSy, localG + 0.15);
+      const isPier = wPiers.has(i);
       const soffit = isPier || sy - 1.85 <= localG + 1.5 ? localG - 3.5 : sy - 1.75;
       const hBody = Math.max(0.25, sy - 0.06 - soffit);
       stoneParts.push(toNonIndexedBoxUV(
@@ -1042,8 +1071,8 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       }
     }
     // Grounded western Street of the Chain entry apron meeting the hillside grade cleanly.
-    const wApronG = terrainHeightAt(wFinalX - 1.8, bridgeZ);
-    const wApronY = Math.min(wEndY, wApronG + 0.14);
+    const wApronG = Math.max(terrainHeightAt(wFinalX, bridgeZ), terrainHeightAt(wFinalX - 1.8, bridgeZ), terrainHeightAt(wFinalX - 3.6, bridgeZ));
+    const wApronY = Math.max(wApronG + 0.15, Math.min(wEndY, wApronG + 0.25));
     const wApronH = Math.max(0.3, wApronY - 0.05 - (wApronG - 3.2));
     stoneParts.push(toNonIndexedBoxUV(
       new THREE.BoxGeometry(3.8, wApronH, wHalf * 2).translate(wFinalX - 1.8, wApronG - 3.2 + wApronH * 0.5, bridgeZ),
@@ -1174,7 +1203,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const landC = 3.2;
     const startC = landC;
     const runC = 26;
-    const footY = Math.min(gateBotY - 11.5, terrainHeightAt(gate[0], gate[1] + startC + runC) - 2);
+    const footY = Math.min(gateBotY - 5.5, terrainHeightAt(gate[0], gate[1] + startC + runC) - 0.8);
     // Sample minimum terrain elevation across the full stair width & run so no flank hovers over the descending Ophel slope.
     let minTerrainY = Infinity;
     const uMin = u - stairWidth * 0.5 - 2;

@@ -9893,9 +9893,21 @@ function robinsonsArch(w: Workshop): void {
   const centre = 8.5 / AMAH;
   const east = centre - 4.3 / AMAH, west = centre + 4.3 / AMAH;
   const lowerStreetY = -81;
+  const southCos = Math.cos(yaw), southSin = Math.sin(yaw);
+  const southGround = (uu: number, d: number): number =>
+    terrainHeightAt((robinson[0] + uu * southCos + d * southSin) * AMAH, (robinson[1] - uu * southSin + d * southCos) * AMAH) / AMAH;
   for (let u = -244; u < 126; u += 2) {
-    const y = u < -38 ? upperStreetY + Math.ceil((-38 - u) / 4) * 0.54
-      : u < 46 ? upperStreetY : lerp(upperStreetY, lowerStreetY, Math.min(1, (u - 44) / 64));
+    let y: number;
+    if (u < -38) {
+      const baseY = upperStreetY + Math.ceil((-38 - u) / 4) * 0.54;
+      const gMax = Math.max(southGround(u + 1, 0.2), southGround(u + 1, centre), southGround(u + 1, pierD0));
+      const need = gMax + 0.85;
+      y = need <= baseY ? baseY : upperStreetY + Math.ceil((need - upperStreetY) / 0.54) * 0.54;
+    } else if (u < 46) {
+      y = upperStreetY;
+    } else {
+      y = lerp(upperStreetY, lowerStreetY, Math.min(1, (u - 44) / 64));
+    }
     const channel = u >= -8 && u < 42;
     const floor = channel ? y - 3.8 : y - 0.42;
     // The cistern mouths occupy a single paving course apiece. Continue
@@ -10237,10 +10249,19 @@ function barclaysGate(w: Workshop): void {
   // westLowerYaw + Math.PI: +u = SOUTH, +d = OUTWARD WEST (-X), -d = INWARD EAST (+X)
   const f = new Face(k, [pos[0], 0, pos[1]], HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI);
 
-  // Align sill cleanly with the terraced Tyropoeon Street rising north of Robinson's Arch (~-50.04 amos)
+  // Align sill cleanly with the terraced Tyropoeon Street rising north of Robinson's Arch (staying above real terrain)
   const streetSill = -50.04;
-  const groundSill = terrainHeightAt(pos[0] * AMAH, pos[1] * AMAH) / AMAH;
-  const sill = Math.max(streetSill, groundSill);
+  const barYaw = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI;
+  const barCos = Math.cos(barYaw), barSin = Math.sin(barYaw);
+  const barMaxG = Math.max(
+    terrainHeightAt((pos[0] + 0.2 * barSin) * AMAH, (pos[1] + 0.2 * barCos) * AMAH) / AMAH,
+    terrainHeightAt((pos[0] + 8.5 / AMAH * barSin) * AMAH, (pos[1] + 8.5 / AMAH * barCos) * AMAH) / AMAH,
+    terrainHeightAt((pos[0] + 31.5 * barSin) * AMAH, (pos[1] + 31.5 * barCos) * AMAH) / AMAH,
+  );
+  const barLocalStreetY = barMaxG + 0.85 <= streetSill
+    ? streetSill
+    : -63 + Math.ceil((barMaxG + 0.85 - -63) / 0.54) * 0.54;
+  const sill = Math.max(streetSill, barLocalStreetY + 0.40);
   const hw = (5.06 / 2) / AMAH; // 5.27 amos
   const openH = 8.80 / AMAH; // 18.33 amos
   const lintelHW = (7.20 / 2) / AMAH; // 7.50 amos
@@ -10509,7 +10530,11 @@ function kiponusGate(w: Workshop): void {
       w.solids.add(streetMesh);
     }
 
-    const [pitch, span, start, count] = [25.5, 9.5, firstSpan, 20];
+    const [pitch, span, start] = [25.5, 9.5, firstSpan];
+    // Dynamically stop the arched viaduct before the rising Western Hill buries any arch bay.
+    let count = 0;
+    while (count < 20 && groundUnder(0, start + (count + 0.5) * pitch) < -2.2) count++;
+    count = Math.max(8, Math.min(20, count));
     const deckEnd = start + pitch * count;
     f.box(m.pave, -half, half, -0.5, 0, -6.2, deckEnd + 14);
     const westRampD0 = deckEnd - 2;
@@ -10594,8 +10619,8 @@ function tadiGate(
   if (place?.stepDrop) {
     // Full stepped ramp descending to the northern Bezetha slope.
     const sf = new Face(k, at, yaw);
-    const steps = 22;
     const drop = place.stepDrop;
+    const steps = Math.max(10, Math.min(22, Math.round(drop * 0.85)));
     const halfW = 9.5 * size;
     sf.box(body, -halfW, halfW, -drop - 6, 0, 0, 6);
     for (let i = 0; i < steps; i++) {
@@ -12523,7 +12548,7 @@ function buildSheni(store: Store): BuiltEra {
     w.about('sheni_tadi_gate', () => tadiGate(w, workOfHerod(m), {
       at: [HERODIAN_AMOS.tadi[0], 0, HERODIAN_AMOS.tadi[1]],
       yaw: HERODIAN_WALLS_AMOS.northYaw + Math.PI,
-      stepDrop: 32,
+      stepDrop: Math.max(8, Math.round((-terrainHeightAt(HERODIAN_WORLD_METERS.tadi[0], HERODIAN_WORLD_METERS.tadi[1] - 18) + 1.0) / AMAH)),
     }));
     w.about('sheni_shushan_gate', () => shushanGate(w, workOfHerod(m), {
       at: [HERODIAN_AMOS.shushan[0], 0, HERODIAN_AMOS.shushan[1]],

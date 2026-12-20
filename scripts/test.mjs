@@ -9866,6 +9866,129 @@ async function checkPass79(vite) {
   console.log('  PASS  Global invariants: exact 6 PointLight, exact 6 TB_NO_POINT_LIGHTS, 0 forbidden refs');
 }
 
+async function checkPass80(vite) {
+  console.log('\nPass #80: 4-Side Real-Jerusalem Terrain Elevations, terrainDeltaAt/J3DB Re-Seating, Chuldah/Tadi/Wilson/Western Viaducts & Global Invariants');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. terrainDeltaAt exported by scene.ts and terrainSouthDeltaAt === terrainDeltaAt on all 4 sides
+  const { terrainHeightAt, terrainDeltaAt, terrainSouthDeltaAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  assert.equal(typeof terrainDeltaAt, 'function', 'scene.ts must export terrainDeltaAt');
+  assert.equal(typeof terrainSouthDeltaAt, 'function', 'scene.ts must export terrainSouthDeltaAt');
+  const paritySamples = [
+    ['east', 250, 0],
+    ['south', -47.5, 245.7],
+    ['west', -240, 20],
+    ['north', -130, -255],
+    ['ne', 138.4, -227.1],
+    ['sw', -170, 229],
+  ];
+  for (const [label, x, z] of paritySamples) {
+    const d = terrainDeltaAt(x, z);
+    const ds = terrainSouthDeltaAt(x, z);
+    assert.ok(Number.isFinite(d), `terrainDeltaAt(${label}) must be finite`);
+    assert.equal(ds, d, `terrainSouthDeltaAt(${label}) !== terrainDeltaAt(${label}) (${ds} vs ${d})`);
+  }
+  console.log('  PASS  terrainDeltaAt exported & terrainSouthDeltaAt matches across all 4 sides');
+
+  // 2. Real-Jerusalem 4-side elevation envelopes
+  const assertRange = (name, x, z, min, max) => {
+    const y = terrainHeightAt(x, z);
+    assert.ok(y >= min && y <= max, `${name} (${x}, ${z}) elevation ${y.toFixed(2)}m outside [${min}, ${max}]`);
+    return y;
+  };
+  const assertLt = (name, x, z, lim) => {
+    const y = terrainHeightAt(x, z);
+    assert.ok(y < lim, `${name} (${x}, ${z}) elevation ${y.toFixed(2)}m must be < ${lim}`);
+    return y;
+  };
+  const assertGt = (name, x, z, lim) => {
+    const y = terrainHeightAt(x, z);
+    assert.ok(y > lim, `${name} (${x}, ${z}) elevation ${y.toFixed(2)}m must be > ${lim}`);
+    return y;
+  };
+  // East
+  const goldenGate = assertRange('East Golden Gate', 132.7, -77.2, -25, -18);
+  const sePinnacle = assertRange('East SE Pinnacle', 120.4, 241.6, -49, -41);
+  const kidron = assertLt('East Kidron', 250, 0, -58);
+  const olives = assertGt('East Mount of Olives', 790, 0, 55);
+  // South
+  const doubleGate = assertRange('South Double Gate', -47.5, 245.7, -28, -22);
+  const tripleGate = assertRange('South Triple Gate', 26.5, 243.9, -29, -23);
+  const shiloach = assertLt('South Shiloach', -85.1, 841.5, -92.5);
+  // West
+  const davidson = assertLt('West Davidson Park', -170, 229, -30.5);
+  const wilson = assertRange('West Wilson', -161.6, 104, -22, -16.5);
+  const antoniaPlaza = assertLt('West Antonia Plaza', -188, -235, -14.5);
+  const upperCity = assertGt('West Upper City', -360, 0, 10);
+  // North
+  const tadi = assertRange('North Shaar Tadi', 0, -232.8, -9, -3.5);
+  const antoniaScarp = assertGt('North Antonia Bedrock Scarp', -130, -255, -1.0);
+  const neCorner = assertRange('North NE Corner / Birket Israel', 138.4, -227.1, -26, -19);
+  const struthion = assertLt('North Struthion', -233.6, -250.5, -23.0);
+  console.log(
+    `  PASS  4-side elevations — E:[${goldenGate.toFixed(1)}, ${sePinnacle.toFixed(1)}, ${kidron.toFixed(1)}, ${olives.toFixed(1)}]`
+      + ` S:[${doubleGate.toFixed(1)}, ${tripleGate.toFixed(1)}, ${shiloach.toFixed(1)}]`
+      + ` W:[${davidson.toFixed(1)}, ${wilson.toFixed(1)}, ${antoniaPlaza.toFixed(1)}, ${upperCity.toFixed(1)}]`
+      + ` N:[${tadi.toFixed(1)}, ${antoniaScarp.toFixed(1)}, ${neCorner.toFixed(1)}, ${struthion.toFixed(1)}]`,
+  );
+
+  // 3. templeEras.ts: dynamic tadiGate stepDrop (no hardcoded stepDrop: 32) & dynamic kiponusGate bay count
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(!/stepDrop:\s*32\b/.test(erasSrc), 'templeEras.ts must not hardcode stepDrop: 32 for tadiGate');
+  assert.ok(
+    erasSrc.includes('stepDrop: Math.max(8, Math.round((-terrainHeightAt(HERODIAN_WORLD_METERS.tadi[0], HERODIAN_WORLD_METERS.tadi[1] - 18) + 1.0) / AMAH))')
+      && erasSrc.includes('while (count < 20 && groundUnder(0, start + (count + 0.5) * pitch) < -2.2) count++;')
+      && erasSrc.includes('count = Math.max(8, Math.min(20, count));'),
+    'templeEras.ts missing dynamic tadiGate stepDrop or dynamic kiponusGate bay count',
+  );
+  console.log('  PASS  templeEras.ts dynamic tadiGate stepDrop & dynamic kiponusGate viaduct bay count');
+
+  // 4. existingPlatform.ts & presentDayMount.ts: Chuldah footY & terrain-adaptive viaduct step counts
+  const existingSrc = read('src/builders/existingPlatform.ts');
+  const presentSrc = read('src/builders/presentDayMount.ts');
+  assert.ok(
+    existingSrc.includes('gateBotY - 5.5'),
+    'existingPlatform.ts must use gateBotY - 5.5 for Chuldah Southern Steps footY',
+  );
+  assert.ok(
+    (existingSrc.match(/Math\.max\(8, Math\.min\(24,/g) ?? []).length >= 2,
+    'existingPlatform.ts must use Math.max(8, Math.min(24, ...)) for Western Wall viaducts & Wilson continuation',
+  );
+  assert.ok(
+    (presentSrc.match(/Math\.max\(8, Math\.min\(24,/g) ?? []).length >= 2,
+    'presentDayMount.ts must use Math.max(8, Math.min(24, ...)) for Chain Gate descent & Western Wall viaducts',
+  );
+  console.log('  PASS  existingPlatform.ts & presentDayMount.ts Chuldah footY & terrain-adaptive viaduct step counts');
+
+  // 5. Global invariants: exact 6 PointLight in src/, exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, 0 forbidden refs, 0 Latin in HE
+  const forbiddenRe = /sefaria|septuagint|10[\s-]+steps?[^.!?]{0,24}\bulam\b|mikdash\.farbreng\.org/i;
+  let pointLightCount = 0;
+  const walkSrc = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkSrc(full);
+      else if (/\.(ts|tsx|js|mjs)$/.test(ent.name)) {
+        const text = fs.readFileSync(full, 'utf8');
+        pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+        if (forbiddenRe.test(text)) {
+          throw new Error(`Forbidden reference found in ${path.relative(ROOT, full)}`);
+        }
+      }
+    }
+  };
+  walkSrc(path.join(ROOT, 'src'));
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight( in src/, got ${pointLightCount}`);
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl161 = CHANGELOG_ENTRIES.find((e) => e.version === '1.6.1');
+  assert.ok(cl161, 'changelog.ts missing 1.6.1 entry');
+  assertPureHebrewValue(cl161.he, 'CHANGELOG_ENTRIES[1.6.1].he');
+  assertPureHebrewValue(cl161.title.he, 'CHANGELOG_ENTRIES[1.6.1].title.he');
+  console.log('  PASS  Global invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, 0 Latin in HE (1.6.1)');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -10192,6 +10315,7 @@ async function main() {
     checkPass77();
     await checkPass78(vite);
     await checkPass79(vite);
+    await checkPass80(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

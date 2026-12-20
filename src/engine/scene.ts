@@ -943,22 +943,64 @@ function curve(points: readonly (readonly [number, number])[]): (x: number) => n
 // HaZeisim about 75 m above it, the shallow central valley to the west, the
 // Hinnom junction to the south, and higher ridges to the north.
 const EAST = curve([[120, -22], [165, -36], [245, -64], [290, -62], [430, -22], [600, 34], [790, 76], [930, 70], [1300, 12], [1900, -10], [2700, 30], [4600, 60]]);
-const WEST = curve([[120, -9], [160, -14], [225, -24], [300, -19], [470, 10], [680, 33], [1000, 26], [1500, 52], [2300, 64], [4600, 120]]);
+const LEGACY_WEST = curve([[120, -9], [160, -14], [225, -24], [300, -19], [470, 10], [680, 33], [1000, 26], [1500, 52], [2300, 64], [4600, 120]]);
+const WEST = curve([[120, -9], [165, -15], [185, -15.5], [230, -7.5], [285, 2.5], [360, 14], [470, 22], [680, 34], [1000, 28], [1500, 52], [2300, 64], [4600, 120]]);
 const LEGACY_SOUTH = curve([[120, -18], [190, -30], [340, -56], [520, -76], [640, -70], [900, -18], [1250, 36], [1700, 22], [2500, 62], [4600, 90]]);
 const SOUTH_EXTENDED = curve([[120, -18], [190, -30], [340, -56], [430, -66], [620, -76], [850, -86], [1000, -72], [1280, 20], [1700, 22], [2500, 62], [4600, 90]]);
-// Preserve bit-for-bit elevations inside s <= 340 (sw, robinson, doubleGate, tripleGate,
-// tyropoeonLanding) while extending the downhill Tyropoeon grade to the 1-to-1 Shiloach Pool.
+// Preserve bit-for-bit curve elevations inside s <= 340 while extending the downhill Tyropoeon grade to the 1-to-1 Shiloach Pool.
 const SOUTH = (s: number): number => (s <= 340 ? LEGACY_SOUTH(s) : SOUTH_EXTENDED(s));
-const NORTH = curve([[120, -9], [165, -14], [240, -15], [420, 6], [700, 24], [1050, 20], [1500, 74], [2300, 66], [4600, 120]]);
+const LEGACY_NORTH = curve([[120, -9], [165, -14], [240, -15], [420, 6], [700, 24], [1050, 20], [1500, 74], [2300, 66], [4600, 120]]);
+const NORTH = curve([[120, -8], [165, -8.5], [240, -5.5], [330, 0.5], [460, 10], [700, 24], [1050, 20], [1500, 74], [2300, 66], [4600, 120]]);
 
-/** Elevation delta (m) between the 1-to-1 southern terrain profile and LEGACY_SOUTH, used to re-seat pre-baked J3DB buildings. */
-export function terrainSouthDeltaAt(x: number, z: number): number {
-  if (z <= 0) return 0;
+/** Pre-Pass-80 smooth heightfield (without noise or basin excavations) used as the J3DB re-seating baseline. */
+function rawLegacyBase(x: number, z: number): number {
   const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
-  if (s <= 340 || s >= 2500) return 0;
   const r2 = x * x + z * z || 1;
   const ew = (x * x) / r2;
-  return (1 - ew) * (SOUTH(s) - LEGACY_SOUTH(s));
+  return ew * (x >= 0 ? EAST(s) : LEGACY_WEST(s)) + (1 - ew) * (z >= 0 ? LEGACY_SOUTH(s) : LEGACY_NORTH(s));
+}
+
+/** Real-Jerusalem smooth heightfield (without noise or basin excavations) across all 4 sides plus localized landforms. */
+function rawNewBase(x: number, z: number): number {
+  const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
+  const r2 = x * x + z * z || 1;
+  const ew = (x * x) / r2;
+  let base = ew * (x >= 0 ? EAST(s) : WEST(s)) + (1 - ew) * (z >= 0 ? SOUTH(s) : NORTH(s));
+
+  // South Ophel Saddle lift (Double & Triple Chuldah Gates) so landingY aligns with existingPlatform.ts gateBotY = -20.5 m.
+  if (x > -116 && x < 120 && z > 172 && z < 336) {
+    base += rectDepressionWeight(x, z, -64, 68, 224, 284, 52) * 13.5;
+  }
+  // NE Bethesda / Birket Israel valley dip so NE corner stays around -21..-23 m (real Birket Israel).
+  if (x > 34 && x < 213 && z > -316 && z < -150) {
+    base += rectDepressionWeight(x, z, 82, 165, -268, -198, 48) * -2.5;
+  }
+  // NW Antonia Bedrock Shoulder (zero at x <= -190 to keep Antonia Plaza & Struthion Pool untouched).
+  if (x > -190 && x < -68 && z > -306 && z < -216) {
+    base += rectDepressionWeight(x, z, -162, -96, -278, -244, 28) * 5.0;
+  }
+  // Davidson Park / Robinson's Arch Herodian Street cut (keeps -30.4 m street cleanly exposed).
+  if (x > -208 && x < -132 && z > 190 && z < 270) {
+    const w = rectDepressionWeight(x, z, -186, -154, 212, 248, 22);
+    if (w > 0 && base > -32.8) base = lerp(base, -32.8, w);
+  }
+  // Narrow Herodian Tyropoeon gorge right along the Upper Western Wall up to Antonia Plaza (-13.8 m),
+  // keeping Warren's Gate, Great Street & Antonia Plaza unburied while the Western Hill rises steeply west of x = -210 m.
+  if (x > -216 && x < -152 && z > -268 && z < 95) {
+    const w = rectDepressionWeight(x, z, -198, -162, -246, 75, 20);
+    if (w > 0 && base > -16.8) base = lerp(base, -16.8, w);
+  }
+  return base;
+}
+
+/** Elevation delta (m) between the 4-side real-Jerusalem terrain profile and the legacy pre-Pass-80 baseline, used to re-seat pre-baked J3DB buildings. */
+export function terrainDeltaAt(x: number, z: number): number {
+  return rawNewBase(x, z) - rawLegacyBase(x, z);
+}
+
+/** Backwards-compatible alias for `terrainDeltaAt` (re-seats all 4 sides of pre-baked J3DB buildings). */
+export function terrainSouthDeltaAt(x: number, z: number): number {
+  return terrainDeltaAt(x, z);
 }
 
 // Precomputed rotation for the Open-Sky Struthion Pool basin (NW of Antonia, [-233.6, -250.5], 52 × 14 m, yaw 0.68).
@@ -986,9 +1028,7 @@ function rectDepressionWeight(
 export function terrainHeightAt(x: number, z: number): number {
   // A rounded square distance, so the valleys wrap the corners of the platform.
   const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
-  const r2 = x * x + z * z || 1;
-  const ew = (x * x) / r2;
-  const base = ew * (x >= 0 ? EAST(s) : WEST(s)) + (1 - ew) * (z >= 0 ? SOUTH(s) : NORTH(s));
+  const base = rawNewBase(x, z);
   const far = THREE.MathUtils.smoothstep(s, 180, 1100);
   const hills = fbm(x * 0.0021 + 5.2, z * 0.0021 - 3.1, 4) * lerp(3, 42, far);
   const knolls = fbm(x * 0.011 + 1.7, z * 0.011 + 8.3, 3) * lerp(1.6, 7, far);
