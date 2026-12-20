@@ -477,7 +477,7 @@ export const LOCALE_FR: LocalePack = {
     },
     ramchal_mishkanei_elyon: {
       name: 'Ram’hal · Michkanei Elyon',
-      summary: 'Le plan du Temple futur selon le Ram’hal : un mont de 3 000 coudées, des piliers de soixante coudées à chaque porte, une Ritsfa surélevée, une rampe au sud et des chambres de trois étages portées par des piliers intégrés à leurs murs, sans édifice distinct à l’ouest. Le modèle conserve son propre plan de parvis : le Ram’hal donne 317 × 312 coudées au parvis extérieur, place le Soreg et le ‘Héil à l’extérieur, élève la Ritsfa à hauteur des portes et laisse onze coudées derrière le Sanctuaire.',
+      summary: 'Le plan du Temple futur selon le Ram’hal : active le plan d’ensemble dédié de Michkanei Elyon (enveloppe de 334 × 329 coudées, parvis extérieur de 317 × 312 coudées) avec une marge arrière de 11 coudées derrière le Sanctuaire, des portes de 50 coudées encadrées de piliers Eilim de 60 coudées, une Ritsfa surélevée, un mont de 3 000 coudées, le Soreg et le ‘Héil hors du parvis, une rampe au sud et des chambres de trois étages portées par des piliers dans leurs murs, sans édifice distinct à l’ouest.',
     },
     tiferes_yisrael: {
       name: 'Tiféreth Israël · Yakhin ouBoaz et Tsourath Beith HaMikdach',
@@ -668,6 +668,10 @@ export const LOCALE_FR: LocalePack = {
     sheniAzarahGates: {
       title: 'Nombre de portes de l’Azara au Second Temple',
       options: ['Midoth et Rambam · 7 portes', 'Abba Yossi ben ‘Hanan · 13 portes'],
+    },
+    masterLayout: {
+      title: 'Plan d’ensemble du Troisième Temple',
+      options: ['Ézéchiel · Carré de 500 × 500', 'Ram’hal · Michkanei Elyon 334 × 329'],
     },
   },
   stories: {

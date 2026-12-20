@@ -162,6 +162,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   shulchanMisgeres: EVERY_ERA,
   rishonUlamHeight: ['bayis_rishon'],
   sheniAzarahGates: SECOND_HOUSE,
+  masterLayout: THIRD_ONLY,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 

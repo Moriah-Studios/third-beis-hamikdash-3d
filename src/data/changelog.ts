@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.19.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Wrap-Around Women’s Courtyard Gallery, Ramchal 334 × 329 Master Layout & Exact Geometric Verification',
+      he: 'גזוזטרא היקפית ומדרגות חיצוניות בעזרת נשים, תכנית הרמח״ל (334 × 329) ואימות מידות מדויק',
+    },
+    en: [
+      'Second Temple Women’s Courtyard (Ezras Nashim) gallery upgraded to a continuous three-sided wrap-around G’zuztra balcony following the inner walls of the four unroofed corner chambers (Middos 2:5; Sukkah 51b), reached by four exterior stone staircases rising from the Chel to upper arched doorways so women ascend without crossing the men’s floor (Tiferes Yisrael).',
+      'Full Ramchal Mishkanei Elyon (334 × 329 amos) Third Temple Master Layout: switch between the standard 500 × 500 Yechezkel square and the Ramchal’s 334 × 329 outer / 317 × 312 inner enclosure with 60-amah Eilim pillars, 50-amah gate towers, colonnaded galleries, and the 11-amah rear passage — also inspectable side-by-side in Shittah Compare Mode.',
+      'Exact mathematical verification across all six eras and 43 scholarly Shittah controls: fifteen formal geometric theorems now confirm every court span, vessel dimension, portal clearance, and scholarly combination with zero rounding error.',
+    ],
+    he: [
+      'עזרת הנשים בבית שני שודרגה לגזוזטרא היקפית רצופה לאורך שלוש רוחות החצר (מדות ב׳, ה׳; סוכה נ״א ע״ב), סביב ארבע לשכות הפינה הפתוחות לשמים, עם ארבע מערכות מדרגות אבן חיצוניות העולות מן החיל אל פתחים עליונים מקושתים (תפארת ישראל).',
+      'תכנית־על מלאה של הבית השלישי לשיטת הרמח״ל בספר משכני עליון (334 × 329 אמות חיצוניות, 317 × 312 פנימיות): ניתן לעבור בין מתאר יחזקאל של 500 × 500 לבין מתאר הרמח״ל הכולל אילים בגובה 60 אמה, מגדלי שערים בגובה 50 אמה, רצפות עמודים ומעבר אחורי בן 11 אמות — וגם להשוותם זה מול זה במצב השוואת השיטות.',
+      'אימות מתמטי מדויק לכל שש התקופות ולכל 43 אפשרויות השיטות: חמישה־עשר משפטים גאומטריים מאמתים כל אורך חצר, מידת כלי ומרווח פתח בדיוק מוחלט וללא סטיות עיגול.',
+    ],
+  },
+  {
     version: '1.18.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

@@ -682,6 +682,9 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
     'משנת מדות א, א–ב והרמב״ם (בית הבחירה ח, א–י) מפרטים שלושה משמרות כהנים, עשרים ואחד משמרות לוויים וסיור איש הר הבית באבוקות בלילה. המיקומים מותאמים לתכנית הדגם.'),
 
   // Backfilled inline-only entries from src/data/sources.ts
+  ramchal_master_plan_334: badge('explicit',
+    'Ramchal explicitly states the 317 × 312 amos court (334 × 329 amos outer envelope), 11-amah rear margin, 50-amah gatehouses, and 60-amah Eilim in Mishkanei Elyon 1:1–1:9, 2:2–2:5; it stands as a disputed interpretive blueprint alongside the classical 500 × 500 amos Yechezkel/Middos plan.',
+    'הרמח״ל מפרש במפורש את מידות החצר 317 על 312 אמה (מעטפת 334 על 329 אמה), המרווח האחורי של 11 אמה, שערי 50 אמה ואילי 60 אמה במשכני עליון א, א–ט וב, ב–ה; שיטה זו עומדת כחלופה פרשנית במחלוקת לצד מתאר 500 על 500 אמה הקלאסי ביחזקאל ובמשנת מדות.'),
   ramchal_gate_eilim: badge('explicit',
     'The height, thickness, palms and placement at the ends of the Ulam are stated. The form of the capital is reconstructed.',
     'הגובה, העובי, הדקלים והמקום בקצות האולם מפורשים. צורת הכותרת משוחזרת.'),

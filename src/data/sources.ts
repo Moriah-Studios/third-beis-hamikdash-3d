@@ -2864,6 +2864,22 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       vessels('10:10–12 & Bi’as HaMikdash 6:11', 'Codifies both the Sanhedrin’s priestly lineage court in Lishkas HaGazis and the halachic protocol of inquiring of the Urim VeTumim.'),
     ],
   },
+  // Pass #119 Track 119C — Ramchal Mishkanei Elyon 334 × 329 Master Layout
+  {
+    id: 'ramchal_master_plan_334', era: 'bayis_shlishi', category: 'architecture',
+    titleEn: 'Ramchal Master Layout · 334 × 329 Envelope & 317 × 312 Court',
+    titleHe: 'מתאר־העל של הרמח״ל · מעטפת 334 × 329 וחצר 317 × 312',
+    dimension: '334 × 329 amos outer envelope · 317 × 312 amos court · 11-amah rear margin · 50-amah gatehouses · 60-amah Eilim',
+    summary: 'In Mishkanei Elyon, Rabbi Moshe Chaim Luzzatto (Ramchal) derives a compact, asymmetric master blueprint for the Third Beis HaMikdash that differs structurally from the standard 500 × 500 amos square of Mishnah Middos 2:1 and the classical commentators on Yechezkel 40–42. Measuring within the 500-reed (3,000-amah) Har HaBayis boundary (Yechezkel 42:15–20), Ramchal places the Soreg and Chel outside an outer court measuring 317 amos east–west by 312 amos north–south — yielding a 334 × 329 amos structural envelope once its perimeter wall thickness is included (Mishkanei Elyon 1:1–1:9). Along the eastern, northern, and southern walls stand fifty-amah-high gatehouses flanked by pairs of sixty-amah Eilim pillars carved with palms, with the raised Ritzpah gallery standing level with the gate porches and the three-storey Lishkos HaKodesh resting on wall-embedded Atikim pillars (Mishkanei Elyon 1:4–1:9, 2:2–2:5). Rather than placing a separate western Binyan Achorai behind the Sanctuary, Ramchal leaves an eleven-amah open margin directly behind the western wall of the House — echoing the eleven amos behind Beis HaKapores in Mishnah Middos 5:1.',
+    citations: [
+      cite('Ramchal, Mishkanei Elyon', '1:1–1:9', 'Sets forth the compact 317 × 312 amos outer court (334 × 329 amos with perimeter walls), external Soreg and Chel, raised Ritzpah gallery, 50-amah gates with 60-amah Eilim pillars, three-storey pillar-supported Lishkos HaKodesh, and the 11-amah rear margin behind the House.'),
+      cite('Ramchal, Mishkanei Elyon', '2:2–2:5', 'Details the symmetry of the inner and outer 50-amah gatehouses (outer porches inward, inner porches outward) and the continuous spatial geometry uniting the Azarah, Sanctuary, and flanking chambers.'),
+      vision('40:5–27', 'Records the measuring reed of six amos, the perimeter wall, the outer gatehouses, the sixty-amah Eilim, the thirty chambers on the Ritzpah, and the hundred-amah span between outer and inner gates.'),
+      vision('42:15–20', 'Measures the outer boundary of Har HaBayis as five hundred reeds on each of the four sides (3,000 × 3,000 amos in Ramchal’s reading), separating the sacred enclosure from the unconsecrated perimeter.'),
+      middos('2:1, 5:1', 'Provides the contrasting 500 × 500 amos Temple Mount square and the classic 11-amah measure behind Beis HaKapores that Ramchal harmonizes with Yechezkel’s rear boundary.'),
+    ],
+    focusAmos: view([220, 175, 220], [-20, 10, 0], 56),
+  },
 ]
 
 // ---------------------------------------------------------------------------

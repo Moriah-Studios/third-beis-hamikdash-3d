@@ -63,6 +63,7 @@ export interface ShittahOptions {
   shulchanMisgeres: 'rambam_below' | 'rashi_above'
   rishonUlamHeight: 'melachim_30' | 'divrei_hayamim_120'
   sheniAzarahGates: 'middos_7' | 'abba_yosi_13'
+  masterLayout: 'yechezkel_500' | 'ramchal_334x329'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -110,6 +111,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   shulchanMisgeres: 'rambam_below',
   rishonUlamHeight: 'melachim_30',
   sheniAzarahGates: 'middos_7',
+  masterLayout: 'yechezkel_500',
 }
 
 interface PresetText {
@@ -303,15 +305,16 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     options: {
       ...DEFAULT_SHITTAH, harHaBayisScale: 'kanim_500', outerCourt: 'soreg_chel', ritzpah: 'on_columns',
       westernBuilding: 'open_yard', gateEilim: 'sixty_amos', lishkosHakodesh: 'ramchal_pillars',
+      masterLayout: 'ramchal_334x329',
     },
     en: {
       name: 'Ramchal · Mishkanei Elyon',
-      summary: 'Ramchal’s plan of the future House: a mount of 3,000 amos, pillars of sixty amos at every gate, a raised Ritzpah, a south ramp, and chambers of three storeys carried on pillars within their walls. No separate building stands in the west. The model keeps its own court plan: he gives the outer court 317 × 312 amos, sets the Soreg and the Chel outside it, raises the Ritzpah to the height of the gates and leaves eleven amos behind the House. Readings that he does not discuss keep their defaults.',
+      summary: 'Ramchal’s plan of the future House: activates the dedicated 334 × 329 amos Mishkanei Elyon master layout (317 × 312 amos outer court) with an 11-amah rear margin behind the House, 50-amah gatehouses flanked by 60-amah Eilim pillars, a raised Ritzpah, a 3,000-amah mount, Soreg and Chel outside the court, a south ramp, and three-storey chambers carried on pillars within their walls, with no separate western building. Readings that he does not discuss keep their defaults.',
       citations: ['Ramchal, Mishkanei Elyon 1:1, 1:3–4, 1:7–9, 2:2, 2:4–5, 3:2, 4:1, 5:1–3', 'Yechezkel 40:9–17, 41:12–15, 42:1–20'],
     },
     he: {
       name: 'רמח״ל · משכני עליון',
-      summary: 'תבנית הבית העתיד לפי הרמח״ל: הר הבית שלושת אלפים אמה, עמודים של שישים אמה בכל שער, רצפה מוגבהת, כבש בדרום, ולשכות בנות שלוש קומות הנשענות על עמודים שבעובי הכותל. אין בניין נפרד במערב. הדגם שומר על תבנית החצרות שלו: לפי הרמח״ל מידת החצר החיצונה 317 על 312 אמה, הסורג והחיל מחוץ לה, הרצפה בגובה השערים, ומאחורי הבית אחת עשרה אמה. בעניינים שלא דן בהם נשארת ברירת המחדל.',
+      summary: 'תבנית הבית העתיד לפי הרמח״ל: מפעילה את מתאר־העל הייעודי של משכני עליון במידת 334 על 329 אמה (חצר חיצונה 317 על 312 אמה), מרווח אחורי של 11 אמה מאחורי הבית, שערי 50 אמה ולידם עמודי אילים בני 60 אמה, רצפה מוגבהת, הר הבית של 3,000 אמה, סורג וחיל מחוץ לחצר, כבש בדרום ולשכות בנות שלוש קומות הנשענות על עמודים שבעובי הכותל, ללא בניין מערבי נפרד. בעניינים שלא דן בהם נשארת ברירת המחדל.',
       citations: ['רמח״ל, משכני עליון א, א; א, ג–ד; א, ז–ט; ב, ב; ב, ד–ה; ג, ב; ד, א; ה, א–ג', 'יחזקאל מ, ט–יז; מא, יב–טו; מב, א–כ'],
     },
   },
@@ -1139,6 +1142,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'מספר שערי העזרה בבית שני',
       optionA: choice('משנה מדות ורמב״ם · שבעה שערים', 'שלושה שערים בצפון, שלושה בדרום ושער ניקנור במזרח — שבעת השערים העיקריים של העזרה.', 'משנה מדות א, ד–ה; ב, ו · רמב״ם הלכות בית הבחירה ה, יד–טז'),
       optionB: choice('אבא יוסי בן חנן · שלושה עשר שערים', 'מונה שלושה עשר שערים מסביב לעזרה, על פי משנת שקלים וביאורי ר׳ שמעיה, תוספות יום טוב (צורת הבית) ור׳ שלמה סיריליאו.', 'משנה שקלים ו, ג · ר׳ שמעיה · תוספות יום טוב (צורת הבית) · ר׳ שלמה סיריליאו'),
+    },
+  },
+  {
+    key: 'masterLayout', zone: 'courts_gates', values: ['yechezkel_500', 'ramchal_334x329'],
+    focusAmos: { pos: [220, 175, 220], target: [-20, 10, 0], fov: 56 },
+    en: {
+      title: 'Third Temple Master Layout',
+      optionA: choice('Yechezkel · 500 × 500 square', 'Standard prophetic court envelope of 500 × 500 amos with 100-amah gate spacing, 25-amah gatehouses, and full western yard.', 'Yechezkel 40:5–27, 42:15–20 · Mishnah Middos 2:1, 5:1'),
+      optionB: choice('Ramchal · 334 × 329 Mishkanei Elyon', 'Ramchal’s compact 334 × 329 amos envelope enclosing a 317 × 312 amos court, an 11-amah rear margin behind the House, 50-amah gatehouses, and 60-amah Eilim pillars.', 'Ramchal, Mishkanei Elyon 1:1–1:9, 2:2–2:5 · Yechezkel 40:5–27'),
+    },
+    he: {
+      title: 'מתאר־העל של בית שלישי',
+      optionA: choice('יחזקאל · ריבוע 500 × 500', 'מתאר החצר הנבואי התקני של 500 על 500 אמה, מרווח של 100 אמה בין השערים, בתי שער בגובה 25 אמה וגזרה מערבית מלאה.', 'יחזקאל מ, ה–כז; מב, טו–כ · משנה מדות ב, א; ה, א'),
+      optionB: choice('רמח״ל · 334 × 329 משכני עליון', 'מעטפת החצר של הרמח״ל במידת 334 על 329 אמה המקיפה חצר של 317 על 312 אמה, מרווח אחורי של 11 אמה מאחורי הבית, שערי 50 אמה ועמודי אילים בני 60 אמה.', 'רמח״ל, משכני עליון א, א–ט; ב, ב–ה · יחזקאל מ, ה–כז'),
     },
   },
 ]

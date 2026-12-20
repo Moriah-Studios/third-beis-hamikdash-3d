@@ -19,6 +19,7 @@ import type { ShittahGhostKey } from '../data/shittahDiff';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, SCALE_PIVOT_AMOS, toCanonicalAmos } from '../data/units';
 import { terrainHeightAt } from '../engine/scene';
+import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { ERA_SPECS } from '../specs/eras';
 import type { ArchitecturalSpec, MeasureBounds, SpecPrimitive } from '../specs/schema';
 import { CEDAR_ALTAR, EZRAS_NASHIM_THIRD, NASHIM_STEPS, SHITTAH_SPECS, vesselTurns } from '../specs/shittos';
@@ -256,6 +257,20 @@ function envelope(s: Sketch, era: TempleEraId): void {
 }
 
 const DRAW: Readonly<Record<ShittahGhostKey, Draw>> = {
+  masterLayout: (s, { b }) => {
+    if (b.masterLayout === 'yechezkel_500') {
+      for (const wall of OUTER_WALLS) s.box(wall);
+      s.ring({ x: [-250, 250], z: [-250, 250] }, 6);
+      return;
+    }
+    const { outer, court, x0, houseWest, ritzpahHeight } = RAMCHAL_MASTER_DIMS;
+    s.ring(outer, .3);
+    s.ring(court, ritzpahHeight);
+    s.box({ x: [x0, houseWest], y: [.15, .4], z: [-50, 50] });
+    for (const p of RAMCHAL_334_SPEC.primitives) {
+      if (p.kind === 'wall' || (p.kind === 'slab' && /-(tower|crown)$/.test(p.id))) s.box(measured(p.bounds));
+    }
+  },
   keveshDirection: (s, { b }) => {
     const width = b.keveshDirection === 'east' ? EAST_RAMP_WIDTH : KEVESH.width;
     s.prism(b.keveshDirection === 'east' ? 'x' : 'z', KEVESH.profile as readonly (readonly [number, number])[], -width / 2, width);

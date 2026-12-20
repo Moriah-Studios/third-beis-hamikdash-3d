@@ -475,7 +475,7 @@ export const LOCALE_ES = {
     },
     ramchal_mishkanei_elyon: {
       name: 'Ramjal · Mishkanei Elyón',
-      summary: 'El plano del Ramjal para la Casa futura: un monte de 3,000 amot, pilares de sesenta amot en cada puerta, Ritzpá elevada, rampa sur y cámaras de tres pisos sostenidas por pilares dentro de sus muros. No hay edificio separado al oeste. El modelo conserva su propio trazado de patios: él asigna 317 × 312 amot al patio exterior, ubica el Soreg y el Jeil fuera de él, eleva la Ritzpá a la altura de las puertas y deja once amot detrás de la Casa. Los puntos que no trata mantienen su valor predeterminado.',
+      summary: 'El plano del Ramjal para la Casa futura: activa el plano maestro dedicado de Mishkanei Elyón de 334 × 329 amot (patio exterior de 317 × 312 amot) con un margen posterior de 11 amot detrás de la Casa, puertas de 50 amot flanqueadas por pilares Eilim de 60 amot, Ritzpá elevada, un monte de 3,000 amot, Soreg y Jeil fuera del patio, rampa sur y cámaras de tres pisos sostenidas por pilares dentro de sus muros, sin edificio separado al oeste. Los puntos que no trata mantienen su valor predeterminado.',
     },
     tiferes_yisrael: {
       name: 'Tiféret Israel · Yajín uBoaz y Tzurat Beit HaMikdash',
@@ -793,6 +793,13 @@ export const LOCALE_ES = {
       options: {
         middos_7: 'Middot y Rambam · 7 puertas',
         abba_yosi_13: 'Abba Yosi ben Janán · 13 puertas',
+      },
+    },
+    masterLayout: {
+      title: 'Plano maestro del Tercer Templo',
+      options: {
+        yechezkel_500: 'Yejezkel · Cuadrado de 500 × 500',
+        ramchal_334x329: 'Ramjal · Mishkanei Elyón 334 × 329',
       },
     },
   },

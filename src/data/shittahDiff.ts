@@ -59,6 +59,7 @@ export const SHITTAH_GHOST_ERAS = {
   rishonUlamHeight: ['bayis_rishon'],
   mishkanRoof: ['mishkan', 'shiloh'],
   amahStandard: EVERY_ERA,
+  masterLayout: THIRD_ONLY,
 } as const satisfies { readonly [K in keyof ShittahOptions]?: readonly TempleEraId[] };
 export type ShittahGhostKey = keyof typeof SHITTAH_GHOST_ERAS;
 
@@ -263,6 +264,16 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   sheniAzarahGates: {
     middos_7: { en: '7 gates', he: '7 שערים', to: { en: '6 fewer', he: '6 פחות' } },
     abba_yosi_13: { en: '13 gates', he: '13 שערים', to: { en: '6 more', he: '6 יותר' } },
+  },
+  masterLayout: {
+    yechezkel_500: {
+      en: '500 × 500 amos Yechezkel square',
+      he: `ריבוע יחזקאל של ${ltr('500 × 500')} אמה`,
+    },
+    ramchal_334x329: {
+      en: '334 × 329 amos Ramchal Mishkanei Elyon envelope (317 × 312 court, 11-amah rear margin, 50-amah gates)',
+      he: `מעטפת משכני עליון לרמח״ל של ${ltr('334 × 329')} אמה (חצר ${ltr('317 × 312')}, מרווח אחורי של 11 אמה, שערי 50 אמה)`,
+    },
   },
 };
 
