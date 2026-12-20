@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.9.8',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Live 3D Tanach & Gemara Stories: Korach’s Censers, Aharon’s Blossoming Staff, Shimon HaTzaddik & Alexander, and King Chizkiyahu',
+      he: 'ארבעה סיפורי תנ״ך וגמרא חדשים בתלת־ממד: מחתות קורח, מטה אהרן, שמעון הצדיק ואלכסנדר וחזקיהו המלך',
+    },
+    en: [
+      'Korach’s 250 Censers & Aharon Stopping the Plague: behold the dawn test of the bronze firepans before Ohel Moed, Aharon hurrying with altar fire and Ketores to halt the plague, Elazar hammering the sanctified censers into bronze plating for the Altar, and peace returning to the Mishkan courtyard.',
+      'Aharon’s Blossoming Almond Staff: step inside the quiet Devir where twelve inscribed tribal staves rest before the Aron HaBris, witness Aharon’s staff sprouting buds, blossoms, and ripe almonds overnight, watch Moshe present all twelve staves to the princes, and see the eternal keepsake laid beside the Aron.',
+      'Shimon HaTzaddik & Alexander the Great at the Gates: follow the torchlit march through the night, Alexander dismounting from his chariot to bow at sunrise, his words to his astonished officers, and the peaceful meeting outside the Soreg boundary that spared the House of Hashem.',
+      'Chizkiyahu Spreading Sancheriv’s Letter Before Hashem: walk with King Chizkiyahu barefoot into the First Temple courtyard at twilight, see the scroll spread flat before the Heichal, hear Yeshayahu’s urgent pledge of salvation, and greet the dawn of miraculous deliverance.',
+    ],
+    he: [
+      'מחתות קורח ואהרן עוצר את המגפה: מבחן מאתיים וחמישים מחתות הנחושת לפני אוהל מועד, מרוצת אהרן עם האש והקטורת לעצור את המגפה, ריקוע המחתות המקודשות לציפוי מזבח הנחושת בידי אלעזר ושוב השלום לחצר המשכן.',
+      'מטה אהרן הפורח: כניסה אל דממת קודש הקודשים ובה שנים עשר המטות לפני ארון הברית, פריחת מטה אהרן בן לילה בפרח, ציץ ושקדים בשלים, הצגת כל המטות לפני שנים עשר הנשיאים והנחת מטה אהרן למשמרת עולם לפני העדות.',
+      'שמעון הצדיק ואלכסנדר מוקדון: התהלוכה באבוקות של אור כל הלילה, ירידת אלכסנדר ממרכבתו והשתחווייתו עם זריחת החמה, תשובתו לשריו הנדהמים והפגישה בשלום מחוץ לגבול הסורג שהצילה את בית ה׳.',
+      'חזקיהו פורש את איגרת סנחריב לפני ה׳: כניסת חזקיהו המלך יחף לחצר בית ראשון בין הערביים, פרישת האיגרת לפני ההיכל בתפילה נרגשת, הבטחת ההצלה בפי ישעיהו הנביא ושחר הישועה הניסית.',
+    ],
+  },
+  {
     version: '1.9.7',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

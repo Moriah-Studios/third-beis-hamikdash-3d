@@ -104,6 +104,42 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'מדוע הביאו הנשיאים שש עגלות בשותפות, כשיכלו להביא שתים עשרה? הרבי מסביר שהמשכן מלמד שיש לנצל במלואו כל דבר המוקדש לעבודת ה׳.',
     }),
   ],
+  korach_censers: [
+    commentary(rashi, { en: 'Bamidbar 16:1–7 · The sharpest vessel of all service', he: 'במדבר ט״ז, א׳–ז׳ · החריפה שבכל העבודות' }, {
+      en: 'Facing Korach’s challenge to the Kehunah, Moshe answered that Israel has one G-d, one Aron, one Torah, one Mizbeach, and one Kohen Gadol — yet two hundred and fifty contenders demanded the office. Rashi explains why Moshe proposed the test of the Ketores censers: incense is the most beloved of all Temple services yet the sharpest and most awe-filled, containing a lethal power that had just proved its solemnity with Nadav and Avihu.',
+      he: 'מול ערעורו של קורח על הכהונה השיב משה כי לישראל א־ל אחד, ארון אחד, תורה אחת, מזבח אחד וכהן גדול אחד — ואילו מאתיים וחמישים איש מבקשים כהונה גדולה. רש״י מבאר מדוע בחר משה במבחן מחתות הקטורת: הקטורת חביבה מכל העבודות אך היא החריפה והנוראה שבהן, וסם המוות נתון בתוכה כפי שהוכח זה עתה בנדב ואביהוא.',
+    }),
+    commentary(rashi, { en: 'Bamidbar 17:3 · Sanctified into plating for the bronze Altar', he: 'במדבר י״ז, ג׳ · קדושת המחתות לציפוי המזבח' }, {
+      en: 'Rashi explains “es machtos ha’chata’im ha’eileh b’nafshosam”: although the challengers sinned against their own souls by disputing the Kehunah, the two hundred and fifty bronze censers became sanctified the moment they were offered before Hashem and could never return to ordinary use. Elazar therefore hammered them into thin bronze plating for the Altar as an eternal sign reminding B’nei Yisrael that only Aharon’s seed may approach with Ketores.',
+      he: 'רש״י מפרש ״את מחתות החטאים האלה בנפשותם״: אף שהמערערים חטאו בנפשותם כשחלקו על הכהונה, נתקדשו מאתיים וחמישים מחתות הנחושת מעצם הקרבתן לפני ה׳ ואסור להחזירן לשימוש של חול. לכן רקען אלעזר לציפוי למזבח הנחושת, שיהיו לאות ולזיכרון לדורות לבני ישראל שרק זרע אהרן יקרב להקטיר קטורת.',
+    }),
+    commentary(bavli, { en: 'Shabbos 89a · The secret of Ketores halts the plague', he: 'שבת פ״ט ע״א · סוד הקטורת עוצר את המגפה' }, {
+      en: 'The Gemara reveals that when Moshe ascended on high to receive the Torah, every angel befriended him and gave him a gift — even the Angel of Death handed him the secret of the Ketores. Thus when the sudden plague struck the camp, Moshe knew immediately to instruct Aharon to take Altar fire and Ketores and run between the living and the dead, halting the plague (“vatei’atzar ha’mageifah”).',
+      he: 'הגמרא מגלה שכאשר עלה משה למרום לקבל את התורה, נעשה לו כל מלאך אוהב ומסר לו מתנה — ואף מלאך המוות מסר לו את סוד הקטורת. לפיכך כשפרצה המגפה במחנה, ידע משה מיד לצוות על אהרן ליטול אש מעל המזבח וקטורת ולרוץ בין המתים ובין החיים, וכך נעצרה המגפה.',
+    }),
+    commentary(rashi, { en: 'Bamidbar 17:12–13 · Aharon holds back the Angel of Death', he: 'במדבר י״ז, י״ב–י״ג · אהרן עוצר את מלאך המוות' }, {
+      en: 'Rashi cites the Sages’ account that Aharon literally seized the Angel of Death and held him back by force. When the Angel declared he was fulfilling Hashem’s decree, Aharon invoked the covenant and pointed to Hashem and Moshe standing at the entrance of Ohel Moed; as Aharon stood steadfastly between the living and the dead and the Ketores rose upward, the plague ceased at once.',
+      he: 'רש״י מביא את דברי חז״ל שאהרן אחז במלאך המוות ועצר אותו בעל כורחו. כשטען המלאך שהוא שליח ה׳, הזכיר אהרן את הברית והצביע על הקב״ה ועל משה העומדים בפתח אוהל מועד; ובעוד אהרן עומד איתן בין המתים ובין החיים ועשן הקטורת עולה, פסקה המגפה מיד.',
+    }),
+  ],
+  mateh_aharon: [
+    commentary(rashi, { en: 'Bamidbar 17:17–21 · Placed in the exact middle', he: 'במדבר י״ז, י״ז–כ״א · מטה אהרן באמצע המטות' }, {
+      en: 'Hashem commanded Moshe to collect twelve wooden staves — one for each tribal prince, with Aharon’s name inscribed for the tribe of Levi — and lay them before the Aron HaEidus. Rashi explains “u’mateh Aharon b’soch matosam”: Moshe positioned Aharon’s staff in the exact middle of the twelve so no one could claim it blossomed simply because it lay closer to the Shechinah.',
+      he: 'ה׳ ציווה על משה לאסוף שנים עשר מטות עץ — מטה לכל נשיא שבט, ושם אהרן חקוק על מטה לוי — ולהניחם לפני הארון בעדות. רש״י מבאר ״ומטה אהרן בתוך מטותם״: משה הניח את מטה אהרן בדיוק באמצע המטות, כדי שלא יוכלו לומר שפרח רק מפני שהונח קרוב יותר לשכינה.',
+    }),
+    commentary(rashi, { en: 'Bamidbar 17:23 · Why almonds blossomed in a single night', he: 'במדבר י״ז, כ״ג · מדוע גמל שקדים בלילה אחד' }, {
+      en: 'Overnight, Aharon’s dry staff sprouted buds, open blossoms, and ripe almonds all at once. Why specifically almonds (shekedim)? Rashi explains that the almond tree is the swiftest of all fruit trees to blossom, teaching that Hashem hastens swiftly to uphold the honor of the Kehunah against anyone who challenges it.',
+      he: 'בלילה אחד הוציא מטה אהרן היבש פרח, הצמיח ציץ וגמל שקדים בשלים בבת אחת. ומדוע דווקא שקדים? רש״י מסביר שהשקד ממהר להוציא פרחיו מכל עצי הפרי, ללמד שהקב״ה שוקד וממהר להעמיד את כבוד הכהונה ולהיפרע מן המערערים עליה.',
+    }),
+    commentary(midrashRabbah, { en: 'Bamidbar Rabbah 18:23 · Each prince reclaimed his own bare staff', he: 'במדבר רבה י״ח, כ״ג · ויראו ויקחו איש מטהו' }, {
+      en: 'Bamidbar Rabbah describes how Moshe brought all twelve staves out before the entire congregation so every prince could examine them closely and take back his own unchanged, dry wooden rod. Seeing the contrast with their own eyes ended every dispute forever, as Mateh Aharon retained its living blossoms and almonds in plain sight.',
+      he: 'במדבר רבה מתאר כיצד הוציא משה את כל שנים עשר המטות לעיני כל העדה, וכל נשיא בחן אותם מקרוב ונטל חזרה את מטה העץ היבש שלו ללא שינוי. מראה עיניהם שם קץ לכל מחלוקת לעולם, בעוד מטה אהרן נותר רענן בפרחיו ובשקדיו.',
+    }),
+    commentary(bavli, { en: 'Yoma 52b · Preserved before the Aron HaBris', he: 'יומא נ״ב ע״ב · שמור לפני ארון הברית' }, {
+      en: 'The Gemara records that Mateh Aharon — still miraculously bearing its fresh blossoms and almonds — was preserved forever before the Aron HaBris alongside the Tzintzenes HaMan (jar of Manna) and the flask of Shemen HaMishchah (anointing oil). Generations later, when King Yoshiyahu foresaw the exile, he concealed the Aron together with Mateh Aharon and these sacred keepsakes in the hidden chambers beneath the Temple.',
+      he: 'הגמרא מלמדת שמטה אהרן — בעודו נושא בנס את שקדיו ופרחיו — נשמר לדורות לפני ארון הברית לצד צנצנת המן וצלוחית שמן המשחה. דורות לאחר מכן, כשצפה יאשיהו המלך את החורבן, גנז את הארון יחד עם מטה אהרן וכלי הקודש האלה במטמוניות שמתחת למקדש.',
+    }),
+  ],
   chanah_shiloh: [
     commentary(rashi, { en: 'Berachos 31a · Cut off his voice', he: 'ברכות ל״א ע״א · יחתוך בקולו' }, {
       en: 'Rashi explains that the Gemara asks whether one should pray aloud. Chanah’s moving lips and inaudible voice show how the words of prayer can be articulated quietly.',
@@ -212,6 +248,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       },
     ),
   ],
+  chizkiyahu_sancheriv: [
+    commentary(rashi, { en: 'Melachim II 19:14–19 · Spreading the scroll before Hashem', he: 'מלכים ב׳ י״ט, י״ד–י״ט · פרישת האיגרת לפני ה׳' }, {
+      en: 'Upon receiving Sancheriv’s blasphemous letter, King Chizkiyahu carried it into the Beis HaMikdash and spread it open before Hashem. Rashi highlights the purity of Chizkiyahu’s plea: he prayed not for personal glory or political survival alone, but for the sanctification of Hashem’s Name — that all kingdoms of the earth might know that Hashem alone is G-d.',
+      he: 'משקיבל חזקיהו המלך את איגרת החירופים של סנחריב, עלה לבית ה׳ ופרש אותה פתוחה לפני ה׳. רש״י מדגיש את טוהר תפילתו של חזקיהו: הוא לא ביקש כבוד לעצמו בלבד אלא קידוש השם — שידעו כל ממלכות הארץ כי ה׳ הוא האלוקים לבדו.',
+    }),
+    commentary(radak, { en: 'Yeshayahu 37:21–35 · Immediate prophetic answer', he: 'ישעיהו ל״ז, כ״א–ל״ה · תשובת ה׳ המיידית בפי ישעיהו' }, {
+      en: 'Radak notes how swiftly Heaven answered Chizkiyahu’s heartfelt prayer in the Sanctuary: even before he left the courtyard, the prophet Yeshayahu dispatched Hashem’s solemn assurance that Sancheriv would not enter Jerusalem or shoot a single arrow into the city, declaring, “I will defend this city to save it, for My sake and for the sake of My servant David.”',
+      he: 'הרד״ק עומד על מהירות התשובה משמים לתפילתו הכנה של חזקיהו במקדש: עוד בטרם עזב את החצר שלח אליו ישעיהו הנביא את הבטחת ה׳ שסנחריב לא יבוא אל העיר ולא יורה שם אפילו חץ אחד, שנאמר ״וגנותי על העיר הזאת להושיעה למעני ולמען דוד עבדי״.',
+    }),
+    commentary(bavli, { en: 'Sanhedrin 94a–95b · Deliverance on the night of Pesach', he: 'סנהדרין צ״ד ע״א–צ״ה ע״ב · הנס בליל הפסח' }, {
+      en: 'The Gemara recounts the miraculous overnight deliverance of Jerusalem on the night of Pesach. While Sancheriv’s vast Assyrian host encamped right outside the walls, King Chizkiyahu and Israel remained steadfast in faith and recited Hallel inside the city — and by morning the entire besieging army had perished by Divine intervention without Israel drawing a single sword.',
+      he: 'הגמרא מספרת על ההצלה הניסית של ירושלים בן לילה בליל הפסח. בעוד מחנה אשור העצום חונה סביב חומות העיר, נותרו חזקיהו וישראל איתנים באמונתם ואמרו הלל בתוך ירושלים — ועם שחר נגף כל חיל הצר ביד ה׳ מבלי שישראל שלפו חרב אחת.',
+    }),
+    commentary(rashi, { en: 'Divrei HaYamim II 32:20–22 · Fortification anchored in faith', he: 'דברי הימים ב׳ ל״ב, כ׳–כ״ב · השתדלות וביטחון בה׳' }, {
+      en: 'Divrei HaYamim and Rashi show how Chizkiyahu united diligent practical action with absolute faith. He fortified Jerusalem’s walls — including the Broad Wall — and channeled the city’s waterworks through the Shiloach tunnel, yet placed his ultimate trust solely in Hashem by joining Yeshayahu in fervent prayer inside the Beis HaMikdash.',
+      he: 'דברי הימים ורש״י מראים כיצד שילב חזקיהו עשייה מעשית נמרצת עם ביטחון גמור. הוא חיזק את חומות ירושלים — ובהן החומה הרחבה — והיטה את מי הגיחון בנקבת השילוח אל תוך העיר, אך את מבטחו השלם תלה אך ורק בה׳ בתפילתו המשותפת עם ישעיהו בבית המקדש.',
+    }),
+  ],
   yoshiyahu_aron: [
     commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 4:1', he: 'משנה תורה, הלכות בית הבחירה ד׳, א׳' }, {
       en: 'Rambam records that Shlomo foresaw the destruction and prepared a hiding place deep beneath the House. Yoshiyahu ordered the Aron concealed in that prepared place, together with the sacred objects kept with it.',
@@ -292,6 +346,24 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary({ en: 'Maharsha', he: 'מהרש״א' }, { en: 'Chiddushei Aggados, Yoma 39a · Each kohen received an olive’s bulk', he: 'חידושי אגדות, יומא ל״ט ע״א · וכל כהן שמגיעו כזית' }, {
       en: 'Maharsha distinguishes two blessings in the portions distributed in Shimon HaTzaddik’s time. There was enough for each kohen to receive an olive’s bulk, and that small portion itself could satisfy him or even leave him with some to spare.',
       he: 'המהרש״א מבחין בשתי ברכות במנות שחולקו בימי שמעון הצדיק. היה די לתת לכל כהן כזית, ומנה קטנה זו עצמה יכלה להשביעו ואף להותיר.',
+    }),
+  ],
+  shimon_alexander: [
+    commentary(bavli, { en: 'Yoma 69a · Eis la’asos laHashem — marching forth in Bigdei Kehunah', he: 'יומא ס״ט ע״א · עת לעשות לה׳ — היציאה בבגדי כהונה' }, {
+      en: 'When the Kutim persuaded Alexander of Macedon to grant permission to destroy the Beis HaMikdash, Shimon HaTzaddik donned the sacred Bigdei Kehunah and marched out through the night with torch-bearing Kohanim and nobles of Israel to meet the conqueror. Although priestly garments are normally forbidden outside the Sanctuary, the Gemara explains it was permitted under “eis la’asos laHashem” (Tehillim 119:126) to save the House of Hashem.',
+      he: 'כשהסיתו הכותים את אלכסנדר מוקדון להחריב את בית המקדש, לבש שמעון הצדיק את בגדי הכהונה ויצא בלילה בראש כהנים ויקירי ירושלים הנושאים אבוקות אור לקראת המלך. אף שבגדי כהונה אסורים מחוץ למקדש, מבאר התלמוד שהותר הדבר משום ״עת לעשות לה׳״ (תהלים קי״ט, קכ״ו) כדי להציל את בית ה׳.',
+    }),
+    commentary(bavli, { en: 'Yoma 69a · Alexander dismounts and bows at sunrise', he: 'יומא ס״ט ע״א · אלכסנדר יורד ממרכבתו ומשתחווה' }, {
+      en: 'As the sun rose and Alexander beheld Shimon HaTzaddik, the mighty conqueror stepped down from his chariot and bowed low before him. To his astonished officers he explained that the very likeness of this elder appeared before him and led him to victory in every battle — whereupon he spared Jerusalem and reversed the decree of the Kutim.',
+      he: 'עם זריחת החמה משראה אלכסנדר את שמעון הצדיק, ירד מיד ממרכבתו והשתחווה לפניו ארצה. לשריו הנדהמים השיב כי דמות דיוקנו של זקן זה מופיעה לפניו ומנצחת עבורו בכל מלחמה — ובו במקום חס על ירושלים וביטל את מזימת הכותים.',
+    }),
+    commentary({ en: 'Megillas Ta’anis', he: 'מגילת תענית' }, { en: '21 Kislev & 25 Teves · Yom Har Gerizim — day of thanksgiving', he: 'כ״א בכסלו וכ״ה בטבת · יום הר גריזים — יום הודאה' }, {
+      en: 'Yoma 69a cites Megillas Ta’anis marking the twenty-first of Kislev as Yom Har Gerizim — with traditions also noting the twenty-fifth of Teves — a day on which fasting and eulogies were forbidden in lasting gratitude for the miraculous salvation of the Beis HaMikdash and the defeat of the Kutim’s plot.',
+      he: 'ביומא ס״ט ע״א מובא ממגילת תענית שיום כ״א בכסלו נקבע כיום הר גריזים — ובמסורות נוספות נזכר אף כ״ה בטבת — יום שאסור בו להספיד ולהתענות, להודאה לדורות על הצלת בית המקדש בנס ועל ביטול מזימת הכותים.',
+    }),
+    commentary({ en: 'Sefer Yosippon · Mishnah Keilim', he: 'ספר יוסיפון · משנה כלים' }, { en: 'Ch. 10 · Keilim 1:8 · Naming priestly sons Alexander & the Soreg boundary', he: 'פרק י׳ · כלים א׳, ח׳ · קריאת השם אלכסנדר וגבול הסורג' }, {
+      en: 'When Alexander sought a lasting tribute in Jerusalem, Shimon HaTzaddik upheld the absolute purity of the Sanctuary against any statue or graven image — and honored the Soreg boundary beyond which non-Jews do not enter (Keilim 1:8) — offering a far greater living honor instead: every priestly son born that year was named Alexander, preserving both peace and the sanctity of the House of Hashem.',
+      he: 'כשביקש אלכסנדר להנציח את שמו בירושלים, שמר שמעון הצדיק על טהרת המקדש מכל פסל וצלם — וכן על גבול הסורג שאין נוכרים נכנסים לפנים ממנו (כלים א׳, ח׳) — והציע תמורת זאת כבוד חי וגדול פי כמה: כל בן כהנים שנולד באותה שנה נקרא בשם אלכסנדר, וכך נשמרו הן השלום והן קדושתו הטהורה של בית ה׳.',
     }),
   ],
   chanukah_menorah: [

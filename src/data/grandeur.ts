@@ -117,17 +117,21 @@ export type StoryId =
   | 'mishkan_eighth_day'
   | 'nadav_avihu_silence'
   | 'mishkan_nesiim'
+  | 'korach_censers'
+  | 'mateh_aharon'
   | 'chanah_shiloh'
   | 'shmuel_shiloh_call'
   | 'david_aravnah'
   | 'rishon_shamir_build'
   | 'shlomo_dedication'
   | 'yehoyada_yoash'
+  | 'chizkiyahu_sancheriv'
   | 'yoshiyahu_aron'
   | 'jerusalem_expansion'
   | 'urim_vetumim_inquiry'
   | 'ezra_foundation'
   | 'shimon_hatzaddik'
+  | 'shimon_alexander'
   | 'chanukah_menorah'
   | 'nikanor_doors'
   | 'sanhedrin_gazis'
@@ -206,6 +210,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'קורבנות הנשיאים ועגלות הצב במשכן',
       subtitle: 'שנים עשר הנשיאים מביאים עגלות, בקר וכלי כסף, ומשה שומע את הקול מעל הכפורת',
       badge: 'במדבר ז׳ · 4 סצנות',
+    },
+  },
+  {
+    id: 'korach_censers',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Korach’s 250 Censers & Aharon Stopping the Plague',
+      subtitle: 'Two hundred and fifty men bring Ketores at Ohel Moed, their pans cover the altar & Aharon stands between the living and the dead',
+      badge: 'Bamidbar 16–17 · 4 Scenes',
+    },
+    he: {
+      title: 'מחתות קורח ואהרן עוצר את המגפה',
+      subtitle: 'מאתיים וחמישים איש מקריבים קטורת, מחתותיהם נעשות ציפוי למזבח ואהרן עומד בין המתים ובין החיים',
+      badge: 'במדבר ט״ז–י״ז · 4 סצנות',
+    },
+  },
+  {
+    id: 'mateh_aharon',
+    group: 'mishkan_shiloh',
+    en: {
+      title: 'Aharon’s Blossoming Almond Staff',
+      subtitle: 'Twelve staves lie before the Aron overnight, Aharon’s alone bears blossoms and almonds & it is kept there as a sign',
+      badge: 'Bamidbar 17 · Yoma 52b · 4 Scenes',
+    },
+    he: {
+      title: 'מטה אהרן הפורח',
+      subtitle: 'שנים עשר מטות מונחים לפני הארון, רק מטה אהרן מוציא פרחים ושקדים, והוא נשמר שם לאות',
+      badge: 'במדבר י״ז · יומא נ״ב · 4 סצנות',
     },
   },
   {
@@ -293,6 +325,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
+    id: 'chizkiyahu_sancheriv',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Chizkiyahu Spreading Sancheriv’s Letter Before Hashem',
+      subtitle: 'With Ashur at the gates the king prays in the House of Hashem, Yeshayahu brings the answer & the siege ends in one night',
+      badge: 'Melachim II 19 · 4 Scenes',
+    },
+    he: {
+      title: 'חזקיהו פורש את איגרת סנחריב לפני ה׳',
+      subtitle: 'אשור צר על ירושלים, המלך מתפלל בבית ה׳, ישעיהו מביא את התשובה והמצור נגמר בלילה אחד',
+      badge: 'מלכים ב׳ י״ט · 4 סצנות',
+    },
+  },
+  {
     id: 'yoshiyahu_aron',
     group: 'bayis_rishon',
     en: {
@@ -360,6 +406,20 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'ארבעים שנות הניסים של שמעון הצדיק',
       subtitle: 'נר מערבי הדולק תמיד, גורל השם העולה בימין ולשון של זהורית המלבינה ביום הכיפורים',
       badge: 'יומא ל״ט · 4 סצנות',
+    },
+  },
+  {
+    id: 'shimon_alexander',
+    group: 'bayis_sheni_ezra',
+    en: {
+      title: 'Shimon HaTzaddik & Alexander the Great at the Gates',
+      subtitle: 'The Kohen Gadol walks all night by torchlight, Alexander steps down from his chariot and bows & the House is saved',
+      badge: 'Yoma 69a · 4 Scenes',
+    },
+    he: {
+      title: 'שמעון הצדיק ואלכסנדר מוקדון',
+      subtitle: 'הכהן הגדול הולך כל הלילה לאור אבוקות, אלכסנדר יורד ממרכבתו ומשתחווה, והבית ניצל',
+      badge: 'יומא ס״ט · 4 סצנות',
     },
   },
   {

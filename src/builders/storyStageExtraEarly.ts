@@ -9,9 +9,9 @@ import { createFresnelGlowMaterial, createStoryFireColumnMaterial } from './stor
 import { getSharedHumanAssetBank, type DetailedDress, type DetailedHumanRig, type HumanAssetBank } from './humanFigures';
 
 type Role = 'elder_kohen_gadol' | 'pilgrim_biblical' | 'pilgrim_herodian' | 'kohen_white' | 'kohen_gadol_zahav'
-  | 'levi_choir' | 'king_shlomo';
+  | 'levi_choir' | 'king_shlomo' | 'king_agrippas';
 type Pose = 'seated_watch' | 'idle' | 'walk' | 'speak_joy' | 'bless' | 'weep' | 'cheer' | 'daven'
-  | 'pray_arms_up' | 'blow_trumpet' | 'tenufah' | 'carry_shoulder' | 'hold_spear';
+  | 'prostrate' | 'pray_arms_up' | 'play_harp' | 'blow_trumpet' | 'tenufah' | 'carry_shoulder' | 'hold_spear';
 type Frame = (elapsed: number, sceneElapsed: number) => void;
 type Disposable = { dispose(): void };
 type Surface = THREE.Material;
@@ -99,7 +99,7 @@ class Stage {
 
   actor(role: Role, x: number, y: number, z: number, lookX: number, lookZ: number,
     pose: Pose = 'idle', name?: BilingualText, walkTo?: readonly [number, number], walkDur?: number, labelYOffsetM?: number,
-    dressOverride?: 'civilian_mishkan' | 'civilian_shiloh' | 'civilian_rishon' | 'civilian_ezra') {
+    dressOverride?: 'civilian_sheni' | 'civilian_mishkan' | 'civilian_shiloh' | 'civilian_rishon' | 'civilian_ezra') {
     const rig = this.host.spawnActor(role, x, z, lookX, lookZ, pose, { fixedY: y, label: name, labelYOffsetM, walkTo, walkDur, dress: dressOverride });
     if (name === moshe) this.elder(rig, role, 'civilian_mishkan');
     else if (name === david || pose === 'weep') this.elder(rig, role, dressOverride);
@@ -108,7 +108,7 @@ class Stage {
 
   // Retain the host's skeleton, labels and choreography while using the shared
   // grey-bearded dress sets for elders and the white garments in the Devir.
-  elder(rig: DetailedHumanRig, role: Role, dressOverride?: 'civilian_mishkan' | 'civilian_shiloh' | 'civilian_rishon' | 'civilian_ezra') {
+  elder(rig: DetailedHumanRig, role: Role, dressOverride?: 'civilian_sheni' | 'civilian_mishkan' | 'civilian_shiloh' | 'civilian_rishon' | 'civilian_ezra') {
     const dress = dressOverride ?? (role === 'kohen_white' ? 'kohen_gadol_lavan' : role === 'king_shlomo' ? 'king_shlomo'
       : role === 'pilgrim_herodian' ? 'civilian_ezra' : 'civilian_rishon');
     const bank = this.humans ??= this.own(getSharedHumanAssetBank());
@@ -1095,7 +1095,7 @@ function buildStoneTimberCourseProp(s: Stage) {
   return p.finish(s, 'Three courses of stone and one of cedar');
 }
 
-function musicians(s: Stage) {
+function musicians(s: Stage, firstTemple = false) {
   const horn = new Parts();
   horn.turn(s.m.silver, [[0, -0.33], [0.029, -0.33], [0.019, -0.28], [0.024, 0.32],
     [0.046, 0.47], [0.126, 0.58], [0.118, 0.585], [0.032, 0.47], [0, 0.33]]);
@@ -1105,10 +1105,21 @@ function musicians(s: Stage) {
   disc.turn(s.m.bronze, [[0, -0.02], [0.051, -0.016], [0.09, 0.02], [0.19, 0.031],
     [0.19, 0.037], [0.09, 0.028], [0.051, -0.008], [0, -0.012]]);
   const cymbal = disc.finish(s, 'Bronze cymbal');
+  const harp = new Parts();
+  if (firstTemple) {
+    harp.box(s.m.wood, [0.31, 0.15, 0.075], [0, 0.04, 0.14]);
+    harp.box(s.m.wood, [0.39, 0.034, 0.035], [0, 0.4, 0.14]);
+    for (const sign of sides)
+      harp.add(s.m.wood, new THREE.BoxGeometry(0.033, 0.32, 0.036).rotateZ(-sign * 0.13), sign * 0.15, 0.245, 0.14);
+    for (let i = -3; i <= 3; i++) harp.box(s.m.gold, [0.004, 0.37, 0.004], [i * 0.032, 0.215, 0.18]);
+    harp.add(s.m.gold, new THREE.TorusGeometry(0.036, 0.005, 6, 14), 0, 0.042, 0.18);
+  }
+  const kinnor = harp.finish(s, 'Seven-string kinnor');
   for (const sign of sides) {
     for (let i = 0; i < 3; i++) {
       const z = sign * (1.35 + i * 2.65);
-      const priest = s.actor('kohen_white', 6.4, kohanim, z, 17, z + 6, 'blow_trumpet');
+      const y = firstTemple ? court : kohanim, target = firstTemple ? -38 : 17;
+      const priest = s.actor('kohen_white', firstTemple ? -33 : 6.4, y, z, target, firstTemple ? 0 : z + 6, 'blow_trumpet');
       const instrument = trumpet.clone();
       const grip = s.hold(priest, instrument);
       const mouth = new THREE.Vector3();
@@ -1120,7 +1131,12 @@ function musicians(s: Stage) {
         instrument.scale.y = mouth.length() / 0.33;
         instrument.quaternion.setFromUnitVectors(forward, mouth.normalize().negate());
       });
-      const levi = s.actor('levi_choir', 8.9, kohanim, z + 0.55, 17, z + 6);
+      if (firstTemple && i !== 1) {
+        const player = s.actor('levi_choir', -30, court, z, -38, 0, 'play_harp');
+        player.handHold.add(kinnor.clone());
+        continue;
+      }
+      const levi = s.actor('levi_choir', firstTemple ? -30 : 8.9, y, z + 0.55, target, firstTemple ? 0 : z + 6);
       s.frames.push(t => {
         const close = 0.5 + 0.5 * cos(5.4 * t + i * 0.18);
         levi.leftArm.rotation.x = levi.rightArm.rotation.x = -0.73;
@@ -1289,11 +1305,7 @@ function nadav(s: Stage, id: string) {
     for (const sign of sides) {
       const priest = s.actor('kohen_white', -94, sand, sign * 1.4, -99, sign * 1.4, 'idle',
         sign < 0 ? label('Nadav', 'נדב') : label('Avihu', 'אביהוא'));
-      p.turn(s.m.bronze, [[0, 0], [0.09, 0], [0.16, 0.07], [0.165, 0.09], [0.148, 0.09],
-        [0.14, 0.07], [0.08, 0.018], [0, 0.018]], 0, -0.06, 0.38);
-      p.box(s.m.bronze, [0.038, 0.034, 0.36], [0, 0, 0.085]);
-      p.turn(s.m.fireOuter, [[0, 0], [0.115, 0.023], [0, 0.05]], 0, -0.04, 0.38);
-      const pan = p.finish(s, 'Bronze machtah');
+      const pan = firepan(s);
       const smoke = s.own(createVolumePlume({ mode: 'siege_smoke', size: [0.46, 0.86, 0.46],
         base: [0, 0.01, 0.38], colorA: 0xffedd9, colorB: 0xdad5cd, density: 1.8, rise: 0.2 }));
       pan.add(smoke.mesh);
@@ -1506,7 +1518,344 @@ function shamir(s: Stage, id: string) {
   }
 }
 
+function firepan(s: Stage, coals = true) {
+  const p = new Parts();
+  p.turn(s.m.bronze, [[0, 0], [0.09, 0], [0.16, 0.07], [0.165, 0.09], [0.148, 0.09],
+    [0.14, 0.07], [0.08, 0.018], [0, 0.018]], 0, -0.06, 0.38);
+  p.box(s.m.bronze, [0.038, 0.034, 0.36], [0, 0, 0.085]);
+  if (coals) p.turn(s.m.fireOuter, [[0, 0], [0.115, 0.023], [0, 0.05]], 0, -0.04, 0.38);
+  return p.finish(s, 'Bronze machtah');
+}
+
+function bronzePlating(s: Stage) {
+  s.actor('kohen_white', -52.5, sand, 3.8, mx, 0, 'bless', label('Elazar HaKohen', 'אלעזר הכהן'));
+  for (const [x, z] of [[-52.5, -3.5], [-55.5, 5.2]])
+    s.actor('levi_choir', x, sand, z, mx, 0, 'idle', undefined, undefined, undefined, undefined, 'civilian_mishkan');
+  const p = new Parts();
+  p.box(s.m.wood, [0.82, 0.09, 2], [0, 0.75, 0]);
+  for (const a of sides) for (const b of sides)
+    p.box(s.m.wood, [0.09, 0.71, 0.09], [a * 0.33, 0.355, b * 0.88]);
+  s.put(p.finish(s, 'Cedar workbench'), -52, sand, 0);
+  const copper = s.surface(0xca8047);
+  copper.metalness = 0.78;
+  copper.roughness = 0.34;
+  s.frames.push(t => { copper.roughness = 0.34 + 0.04 * sin(t); });
+  p.box(copper, [0.58, 0.017, 0.6], [0, 0.0085, 0]);
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+    const edge = Math.max(Math.abs(i), Math.abs(j)) === 3;
+    p.add(edge ? s.m.bronze : copper, new THREE.SphereGeometry(1, 7, 4)
+      .scale(edge ? 0.013 : 0.047, edge ? 0.012 : 0.003, edge ? 0.013 : 0.046),
+      i * 0.086, 0.017, j * 0.09);
+  }
+  const sheet = p.finish(s, 'Hammered bronze with riveted border');
+  for (let i = -1; i <= 1; i++) s.put(sheet.clone(), -52, sand + 0.795 / AMAH, i * 1.34);
+  for (let i = 0; i < 4; i++) {
+    const face = s.put(new THREE.Group(), mx, sand, 0, i * east);
+    for (let j = 0; j < 4; j++) {
+      const panel = sheet.clone();
+      panel.rotation.x = east;
+      panel.position.set((j - 1.5) * 1.25 * AMAH, 0.88, 2.51 * AMAH);
+      face.add(panel);
+    }
+  }
+  const empty = firepan(s, false);
+  for (let i = 0; i < 6; i++) s.put(empty.clone(), -54.5, sand + (0.06 + i * 0.05) / AMAH, -4.8, i * 0.08);
+}
+
+function korach(s: Stage, id: string) {
+  if (id === 'korach_bronze_plating') return bronzePlating(s);
+  const runs = id === 'korach_aharon_runs';
+  const peace = id === 'korach_peace_returns';
+  const priest = s.actor('kohen_gadol_zahav', runs ? -22 : peace ? -89 : -90, sand, peace ? -1.6 : 0,
+    runs ? -14 : -44, runs ? 4 : 0, 'idle', aharon);
+  civilian(s, 'civilian_mishkan', runs ? [-31, sand, -3] : peace ? [-89, sand, 1.6] : [-89, sand, -3.6],
+    runs ? -22 : -44, 0, runs ? 'speak_joy' : 'idle', moshe);
+  const pan = firepan(s);
+  s.hold(priest, pan);
+  const plume = s.own(createVolumePlume({ mode: 'siege_smoke', base: [0, 0.01, 0.38],
+    size: runs ? [3.6, 4.8, 1.6] : peace ? [0.28, 1.7, 0.28] : [0.8, 2, 0.8],
+    colorA: 0xffefd9, colorB: 0xe5ddda, density: runs ? 3 : 1.3, rise: peace ? 0.1 : 0.35 }));
+  pan.add(plume.mesh);
+  s.frames.push(t => {
+    priest.rightArm.rotation.x = runs ? -0.94 + 0.06 * sin(t * 3) : -0.32;
+    priest.rightForearm.rotation.x = -1.45;
+    plume.update(t);
+  });
+  if (runs) {
+    buildCloudGlow(s, [-20, 1, 7], [3.4, 0.9, 1.8], 0xb2b4d7, 0.055);
+    for (const side of sides) for (let i = 0; i < 10; i++)
+      civilian(s, 'civilian_mishkan', [-26 + i % 5 * 2.8, sand, side * (i < 5 ? 5 : 9)], -22, 0,
+        side > 0 ? 'prostrate' : 'daven');
+  } else if (peace) {
+    for (let i = -6; i <= 6; i++) {
+      const man = civilian(s, 'civilian_mishkan', [-68 - 8 * (i / 6) ** 2, sand, i * 2], -89, 0);
+      s.frames.push(t => { man.torso.rotation.x = 0.31 + 0.12 * sin(t + i * 0.2); });
+    }
+  } else {
+    // Batch both pan surfaces across the cast, following each animated palm.
+    // The eastern curtain is at x = -39, so all three files stay west of it.
+    const grips = Array.from({ length: 25 }, (_, i) => {
+      const x = i ? -46 + (i - 1) % 3 * 2.8 : -45;
+      const z = i ? (Math.floor((i - 1) / 3) - 3.5) * 4.4 : 0;
+      const man = civilian(s, 'civilian_mishkan', [x, sand, z], -90, 0, 'idle', i ? undefined : label('Korach', 'קורח'));
+      s.frames.push(t => { man.rightForearm.rotation.x = -1.52 + 0.05 * sin(t + i); });
+      const handle = new THREE.Group();
+      s.hold(man, handle);
+      return handle;
+    });
+    const batches = pan.children.filter(o => o instanceof THREE.Mesh).map(o =>
+      s.put(s.instances(o.geometry, o.material, grips.length), 0, 0, 0));
+    const local = new THREE.Matrix4(), matrix = new THREE.Matrix4();
+    s.frames.push(() => {
+      batches[0].updateWorldMatrix(true, false);
+      local.copy(batches[0].matrixWorld).invert();
+      grips.forEach((grip, i) => {
+        grip.updateWorldMatrix(true, false);
+        matrix.multiplyMatrices(local, grip.matrixWorld);
+        for (const batch of batches) batch.setMatrixAt(i, matrix);
+      });
+      for (const batch of batches) batch.instanceMatrix.needsUpdate = true;
+    });
+  }
+}
+
+function almondStaff(s: Stage, flowering = false) {
+  const p = new Parts();
+  p.turn(s.m.wood, [[0, -0.86], [0.024, -0.86], [0.029, -0.81], [0.021, -0.76],
+    [0.026, 0.58], [0.032, 0.62], [0.024, 0.67], [0.035, 0.81], [0, 0.86]]);
+  const bark = s.surface(0x67361c);
+  for (const y of [-0.72, -0.69, 0.51, 0.54])
+    p.add(bark, new THREE.TorusGeometry(y < 0 ? 0.022 : 0.026, 0.003, 5, 12).rotateX(east), 0, y);
+  if (flowering) {
+    const leaf = s.surface(0x527836), fruit = s.surface(0xd69d50), petal = s.surface(0xffe3e8);
+    for (let i = 0; i < 7; i++) {
+      const y = -0.12 + i * 0.14, z = i % 2 ? -0.07 : 0.07;
+      p.add(bark, new THREE.CylinderGeometry(0.005, 0.012, 0.22, 6).rotateZ(0.95).rotateY(z * 2.8), -0.088, y, z / 4);
+      p.add(leaf, new THREE.SphereGeometry(1, 8, 5).scale(0.025, 0.073, 0.012).rotateZ(0.35), -0.1, y + 0.072, z / 3);
+      p.add(fruit, new THREE.SphereGeometry(1, 9, 6).scale(0.027, 0.048, 0.022).rotateZ(-0.28), -0.13, y - 0.01, z / 3);
+      for (let j = 0; j < 5; j++) {
+        const a = j * PI * 0.4;
+        p.add(petal, new THREE.SphereGeometry(1, 8, 5).scale(0.014, 0.037, 0.023).rotateX(a),
+          -0.18, y + 0.064 + cos(a) * 0.036, z / 2 + sin(a) * 0.036);
+      }
+      p.add(s.m.gold, new THREE.SphereGeometry(0.018, 8, 5), -0.192, y + 0.064, z / 2);
+    }
+  }
+  return p.finish(s, flowering ? 'Blossoming Mateh Aharon' : 'Turned almond wood');
+}
+
+function mateh(s: Stage, id: string) {
+  if (id === 'mateh_princes_behold') {
+    const dry = almondStaff(s);
+    const guide = civilian(s, 'civilian_mishkan', [-85.5, sand, 0], -75, 0, 'hold_spear', moshe);
+    s.hold(guide, almondStaff(s, true));
+    s.actor('kohen_gadol_zahav', -87.5, sand, -2.5, -75, 0, 'idle', aharon);
+    const sash = new Parts();
+    sash.add(s.surface(0x842d50), new THREE.CylinderGeometry(0.18, 0.19, 0.105, 20).scale(1.24, 1, 0.92), 0, 0.13);
+    const belt = sash.finish(s, 'Argaman sash');
+    for (let i = 0; i < 12; i++) {
+      const a = -1.1 + 0.2 * i;
+      const prince = civilian(s, 'civilian_mishkan', [-84 + 9.5 * cos(a), sand, 9.5 * sin(a)], -85.5, 0, 'hold_spear');
+      prince.torso.add(belt.clone());
+      s.hold(prince, dry.clone());
+    }
+    return;
+  }
+  const p = new Parts(), linen = s.surface(0xfff1cf);
+  if (id === 'mateh_eternal_keepsake') {
+    p.box(s.m.wood, [1.84, 0.17, 0.94], [0, 0.085, 0]);
+    p.box(s.m.gold, [1.86, 0.04, 0.96], [0, 0.17, 0]);
+    p.box(linen, [1.82, 0.02, 0.92], [0, 0.2, 0]);
+    p.turn(s.m.gold, [[0, 0], [0.12, 0], [0.16, 0.23], [0.12, 0.34], [0.15, 0.36],
+      [0.15, 0.39], [0.035, 0.44], [0.045, 0.48], [0, 0.49]], -0.27, 0.21, 0.2);
+    p.turn(s.m.gold, [[0, 0], [0.08, 0], [0.11, 0.12], [0.09, 0.19], [0.03, 0.25],
+      [0.03, 0.34], [0.05, 0.35], [0.04, 0.39], [0, 0.4]], 0.22, 0.21, 0.2);
+    const rest = s.put(p.finish(s, 'Manna jar and anointing oil'), -121.9, sand, 0);
+    const staff = almondStaff(s, true);
+    staff.rotation.z = -east;
+    staff.position.set(0, 0.245, -0.19);
+    rest.add(staff);
+    buildCloudGlow(s, [-121.9, 1, 0], [1.1, 0.7, 0.7]);
+    return;
+  }
+  const dry = almondStaff(s);
+  const bloom = id === 'mateh_blossoms';
+  p.box(linen, [0.9, 0.02, 2.6], [0, 0.01, 0]);
+  for (const side of sides) for (let i = -24; i <= 24; i++)
+    p.box(linen, [0.008, 0.008, 0.048], [i * 0.018, 0.005, side * 1.32]);
+  const cloth = s.put(p.finish(s, 'Fringed linen'), -121.6, sand, 0);
+  for (let i = 0; i < 12; i++) {
+    const staff = bloom && i === 6 ? almondStaff(s, true) : dry.clone();
+    staff.rotation.z = -east;
+    staff.position.set(0, 0.055, AMAH * (i - 5.5) * 4.2 / 11);
+    cloth.add(staff);
+  }
+  const guide = civilian(s, 'civilian_mishkan', [-120.2, sand, bloom ? -2.6 : 2.6], -121.6, 0, 'idle', moshe);
+  s.frames.push(t => { guide.head.rotation.x = 0.46 + 0.05 * sin(t); });
+  if (bloom) {
+    buildCloudGlow(s, [-121, 0.48, 0.19], [0.58, 0.44, 0.3]);
+    sunbeams(s, [-121, sand, 0], 3);
+  }
+}
+
+function chariot(s: Stage, x: number, z: number) {
+  const p = new Parts(), { wood, bronze } = s.m;
+  p.box(wood, [1.24, 0.1, 1.24], [0, 0.59, 0]);
+  p.box(wood, [0.11, 0.11, 1.72], [0, 0.5, 0]);
+  p.box(wood, [2.4, 0.09, 0.09], [-1.63, 0.54, 0]);
+  p.box(bronze, [0.11, 0.08, 1.48], [-2.78, 0.56, 0]);
+  for (const side of sides) {
+    const offset = side * 0.78;
+    p.add(bronze, new THREE.TorusGeometry(0.46, 0.04, 8, 36), 0, 0.5, offset);
+    p.add(bronze, new THREE.CylinderGeometry(0.09, 0.09, 0.2, 14).rotateX(east), 0, 0.5, offset);
+    for (let j = 0; j < 6; j++)
+      p.add(wood, new THREE.BoxGeometry(0.035, 0.9, 0.04).rotateZ(j * PI / 6), 0, 0.5, offset);
+    p.box(bronze, [0.54, 0.05, 0.05], [0.27, 1.29, side * 0.58]);
+    p.box(wood, [0.06, 0.68, 0.06], [0.54, 0.96, side * 0.58]);
+  }
+  for (const y of [0.7, 1.29])
+    p.add(bronze, new THREE.TorusGeometry(0.58, 0.035, 8, 32, PI).rotateZ(east).rotateX(east), 0, y);
+  for (let i = -5; i <= 5; i++)
+    p.box(wood, [0.055, 0.65, 0.13], [-0.58 * cos(i * PI / 10), 0.96, 0.58 * sin(i * PI / 10)], i * PI / 10);
+  s.put(p.finish(s, 'Cedar chariot with bronze rims'), x, sand, z);
+}
+
+function shimonAlexander(s: Stage, id: string) {
+  const march = id === 'shimon_alex_march', peace = id === 'shimon_alex_peace', bows = id === 'shimon_alex_bows';
+  // Per Mishnah Keilim 1:8, non-Jews remain on Har HaBayis strictly outside the Soreg & Chel (floor = sand).
+  const floor = sand;
+  const shimon = label('Shimon HaTzaddik', 'שמעון הצדיק');
+  s.actor('kohen_gadol_zahav', peace ? 194 : march ? 206 : 204, floor, peace ? -1.5 : 0,
+    peace ? 198 : 230, 0, march ? 'walk' : 'idle', shimon, march ? [209, 0] : undefined, 7);
+  const p = new Parts();
+  if (march) {
+    p.turn(s.m.wood, [[0, -0.4], [0.024, -0.4], [0.038, 0.43], [0, 0.43]]);
+    p.turn(s.m.bronze, [[0, 0.36], [0.05, 0.36], [0.09, 0.53], [0, 0.53]]);
+    const handle = p.finish(s, 'Processional torch');
+    p.turn(s.m.fireCore, [[0, 0], [0.074, 0.065], [0.04, 0.21], [0, 0.35]]);
+    p.add(s.own(createSoftGlowMaterial(0xffac44, 0.18)), new THREE.SphereGeometry(0.3, 12, 8), 0, 0.13);
+    const flame = p.finish(s, 'Torch flame');
+    for (const side of sides) for (let i = 0; i < 8; i++) {
+      const x = 200 + i % 2 * 4, z = side * (2 + i * 1.28);
+      const man = s.actor(i < 5 ? 'kohen_white' : 'pilgrim_herodian', x, floor, z, 230, z, 'walk', undefined, [x + 3, z], 7);
+      if (i >= 5) s.elder(man, 'pilgrim_herodian', 'civilian_sheni');
+      const torch = handle.clone(), tip = flame.clone();
+      tip.position.y = 0.52;
+      torch.add(tip);
+      s.hold(man, torch);
+      s.frames.push(t => {
+        man.rightArm.rotation.x = -0.8;
+        man.rightForearm.rotation.x = -1.22;
+        tip.scale.y = 1 + 0.17 * sin(11 * t + i * side);
+        tip.rotation.z = 0.12 * cos(t * 7 + i);
+      });
+    }
+    return;
+  }
+  const king = s.actor('king_agrippas', peace ? 198 : bows ? 213 : 216, floor, peace ? 1.5 : 0,
+    peace ? 0 : 204, 0, bows ? 'prostrate' : peace ? 'idle' : 'speak_joy',
+    label('Alexander of Macedon', 'אלכסנדר מוקדון'));
+  p.add(s.m.bronze, new THREE.TorusGeometry(0.118, 0.014, 8, 32).rotateX(east).scale(1, 1, 1.09), 0, 0.17);
+  king.head.add(p.finish(s, 'Bronze diadem'));
+  p.add(s.surface(0x652045), new THREE.SphereGeometry(1, 20, 12).scale(0.279, 0.12, 0.19).rotateZ(-0.19), 0, 0.57);
+  p.add(s.m.bronze, new THREE.SphereGeometry(0.037, 12, 8), -0.17, 0.61, 0.151);
+  king.torso.add(p.finish(s, 'Purple chlamys with bronze clasp'));
+  if (peace || bows) for (const side of sides) for (let i = 0; i < 3; i++) {
+    s.actor('kohen_white', (peace ? 192 : 201) - i * 2, floor, side * (2 + i * 2.4), peace ? 198 : 213, 0);
+    if (peace) {
+      const man = s.actor('pilgrim_herodian', 202 + i * 3, floor, side * (2 + i * 3), 194, 0);
+      if (!i) s.elder(man, 'pilgrim_herodian', 'civilian_sheni');
+    }
+  }
+  if (peace) return;
+  if (bows) {
+    chariot(s, 224, 4.5);
+    p.turn(s.m.wood, [[0, -1], [0.021, -1], [0.019, 1.11], [0, 1.11]]);
+    p.turn(s.m.bronze, [[0, 1.05], [0.03, 1.05], [0.067, 1.16], [0, 1.43]]);
+    const spear = p.finish(s, 'Bronze spear');
+    for (const side of sides) for (let i = 0; i < 3; i++)
+      s.hold(s.actor('pilgrim_herodian', 221 + 3 * i, floor, side * (7 + i), 213, 0, 'hold_spear'), spear.clone());
+  } else {
+    chariot(s, 226, 5);
+    sunbeams(s, [0, kohanim, 0], 65);
+    for (const [x, z] of [[220, -4.5], [221, 3.8], [223, -1.2]]) {
+      const general = s.actor('pilgrim_herodian', x, floor, z, 216, 0);
+      s.frames.push(t => {
+        general.head.rotation.y = 0.28 * sin(t + z);
+        general.leftForearm.rotation.x = -1.26 + 0.13 * cos(t + x);
+      });
+    }
+  }
+}
+
+function royalLetter(s: Stage, spread: boolean) {
+  const p = new Parts(), vellum = s.surface(0xffedc7), ink = s.surface(0x48272a), wax = s.surface(0x8a3023);
+  p.box(vellum, [1.32, 0.012, 0.78], [0, 0, 0]);
+  for (const side of sides) {
+    p.box(ink, [0.038, 0.003, 0.78], [side * 0.54, 0.007, 0]);
+    p.box(ink, [0.017, 0.005, 0.17], [side * 0.39, 0.009, 0.35]);
+    p.add(wax, new THREE.CylinderGeometry(0.048, 0.05, 0.023, 16), side * 0.39, 0.021, 0.35);
+    if (!spread) p.add(vellum, new THREE.CylinderGeometry(0.06, 0.06, 0.8, 16).rotateX(east), side * 0.66, 0.05);
+  }
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++)
+    p.box(ink, [0.12 + 0.04 * sin(i + j), 0.002, 0.009], [j * 0.18 - 0.36, 0.007, i * 0.06 - 0.26]);
+  return p.finish(s, 'Sealed letter');
+}
+
+function chizkiyahu(s: Stage, id: string) {
+  const name = label('King Chizkiyahu', 'חזקיהו המלך');
+  if (id === 'chizkiyahu_scroll') {
+    const king = s.actor('king_shlomo', -29, court, 0, -55.5, 0, 'walk', name, [-36, 0], 9);
+    const letter = royalLetter(s, false);
+    letter.scale.setScalar(0.55);
+    letter.position.x = 0.28;
+    letter.rotation.x = -0.52;
+    s.hold(king, letter);
+    s.frames.push(t => {
+      king.leftArm.rotation.x = king.rightArm.rotation.x = -0.55;
+      king.leftForearm.rotation.x = king.rightForearm.rotation.x = -1.1;
+      king.head.rotation.x = 0.29 + 0.04 * sin(t);
+    });
+    for (const side of sides) s.actor('kohen_white', -44, court, side * 7, -29, 0);
+    const glow = s.glow(0xff9638, 0.46);
+    const embers = s.put(s.instances(s.own(new THREE.SphereGeometry(1, 7, 4)), glow, 42), 0, 0, 0);
+    const m = new THREE.Matrix4();
+    s.frames.push(t => {
+      for (let i = 0; i < embers.count; i++) {
+        const r = 0.13 + 0.03 * sin(t * 5 + i), slope = sin(i * 17);
+        embers.setMatrixAt(i, m.makeScale(r, r * 0.66, r)
+          .setPosition((160 + 15 * slope) * AMAH, (-22 - 4 * slope) * AMAH, 45 * cos(i * 2) * AMAH));
+      }
+      embers.instanceMatrix.needsUpdate = true;
+    });
+    return;
+  }
+  const prayer = id === 'chizkiyahu_spread_letter', morning = id === 'chizkiyahu_deliverance';
+  const z = prayer || morning ? 0 : 0.8;
+  s.actor('king_shlomo', -38, court, z, prayer || morning ? -55.5 : -34, prayer || morning ? 0 : -3.8,
+    prayer ? 'pray_arms_up' : morning ? 'cheer' : 'idle', name);
+  if (!morning) s.put(royalLetter(s, true), -40.5, court + 0.03, z, east);
+  if (prayer || morning) sunbeams(s, [morning ? -40 : -55.5, court, 0], morning ? 16 : 10);
+  if (prayer) return;
+  const prophet = civilian(s, 'civilian_rishon', [morning ? -36 : -34, court, morning ? -3.5 : -3.8],
+    -38, z, morning ? 'daven' : 'speak_joy', label('Yeshayahu HaNavi', 'ישעיהו הנביא'));
+  s.elder(prophet, 'pilgrim_biblical');
+  s.hold(prophet, almondStaff(s), 'left');
+  s.frames.push(() => { prophet.leftForearm.rotation.x = -1.34; });
+  if (morning) musicians(s, true);
+  for (const side of sides) for (let i = 0; i < (morning ? 6 : 2); i++) {
+    const line = side * (morning ? 2 + i * 2.25 : 4 + i * 4);
+    if (!morning) s.actor('kohen_white', -30, court, line, -34, -3.8);
+    const citizen = civilian(s, 'civilian_rishon', [-26.5, court, line], -38, 0, morning ? 'cheer' : 'idle');
+    if (!morning) s.elder(citizen, 'pilgrim_biblical');
+  }
+}
+
 const scenes = new Map<string, (s: Stage, id: string) => void>();
+for (const id of ['korach_250_censers', 'korach_aharon_runs', 'korach_bronze_plating', 'korach_peace_returns']) scenes.set(id, korach);
+for (const id of ['mateh_twelve_staves', 'mateh_blossoms', 'mateh_princes_behold', 'mateh_eternal_keepsake']) scenes.set(id, mateh);
+for (const id of ['shimon_alex_march', 'shimon_alex_bows', 'shimon_alex_vision', 'shimon_alex_peace']) scenes.set(id, shimonAlexander);
+for (const id of ['chizkiyahu_scroll', 'chizkiyahu_spread_letter', 'chizkiyahu_yeshayahu', 'chizkiyahu_deliverance']) scenes.set(id, chizkiyahu);
 for (const id of ['betzalel_gifts', 'betzalel_wisdom', 'betzalel_kerashim', 'betzalel_cloud']) scenes.set(id, betzalel);
 for (const id of ['nadav_pans', 'nadav_fire', 'nadav_aharon_still', 'nadav_mishael']) scenes.set(id, nadav);
 for (const id of ['shmuel_lamp', 'shmuel_three_calls', 'shmuel_hineni', 'shmuel_prophet']) scenes.set(id, shmuel);
