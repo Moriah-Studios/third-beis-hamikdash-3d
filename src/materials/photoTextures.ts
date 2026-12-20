@@ -618,10 +618,21 @@ export async function loadPhotorealisticTextures(
   // Rashi, Shemos 26:1 and Yoma 72b: lion east, eagle west.
   const paroches: Upgrade = {
     // Yoma 71b: the Paroches uses the four woven materials without gold thread.
-    strength: 1.2, roughness: 0.88, metalness: 0, metal: 'none', polish: 0.05, cavity: 0.6, tint: [1.08, 1.06, 1.08],
+    // Slightly lifted diffuse tint & softer cavity keep the 4-yarn lion tapestry legible in evening lamp scenes.
+    strength: 1.2, roughness: 0.88, metalness: 0, metal: 'none', polish: 0.05, cavity: 0.35, tint: [1.24, 1.20, 1.22],
   };
   apply('parochesTapestry', 'paroches', paroches);
   apply('parochesBackTapestry', 'parochesBack', paroches);
+  // Subtle warm Menorah-bounce emissive preserves legibility in dusk/evening Heichal scenes with TB_NO_POINT_LIGHTS.
+  for (const name of ['parochesTapestry', 'parochesBackTapestry'] as const) {
+    const mat = materials[name];
+    if (mat.map) {
+      mat.emissiveMap = mat.map;
+      mat.emissive.set('#ffe0b8');
+      mat.emissiveIntensity = 0.42;
+      mat.needsUpdate = true;
+    }
+  }
   apply('lebanonCedar', 'cedar', { strength: 1.85, roughness: 0.55, polish: 0.34, cavity: 1.6 });
   // Smooth lime that a hand has trowelled over river stones. The tint keeps the noon sun from clipping it to white.
   apply('altarWhitewash', 'whitewash', { strength: 1.15, roughness: 0.95, polish: 0.06, cavity: 0.8, tint: [0.925, 0.905, 0.865] });
@@ -653,14 +664,61 @@ export async function loadPhotorealisticTextures(
     return characterTask;
   };
 
+  const avnetEmbroidery = createStripedAvnetTexture(Math.min(8, maxAnisotropy));
+
   return {
     kohenGadolFace,
     kohenFace,
     kohenYoungFace,
     choshenBreastplate,
     tashbetzLinen: photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6'),
-    avnetEmbroidery: photos.avnet ?? materials.avnetFabric.map ?? plainTexture('#8c3d52'),
+    avnetEmbroidery,
     normalFromAlbedo: (tex, strength = 2) => normalFromAlbedo(tex, tex === photos.tashbetz ? strength * LINEN_RELIEF : strength),
     loadCharacterPhotos,
   };
+}
+
+/**
+ * Crisp horizontal 4-color wool/linen Avnet stripe texture matching `AVNET_LINEAR` (Rambam, Klei HaMikdash 8:1).
+ * 24 bold bands across V ensure `AVNET_STRIPES` (`width = 0.17`) always samples all 4 distinct colors cleanly
+ * without mipmapping into flat dusty mauve at mid-distance.
+ */
+function createStripedAvnetTexture(anisotropy: number): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const colors = ['#9b2129', '#34508f', '#7a3563', '#cfc3ad'] as const;
+  const bands = 24;
+  const bandH = size / bands;
+  for (let b = 0; b < bands; b++) {
+    const y0 = Math.floor(b * bandH);
+    const y1 = Math.ceil((b + 1) * bandH);
+    ctx.fillStyle = colors[b & 3]!;
+    ctx.fillRect(0, y0, size, y1 - y0);
+    // Subtle dark stitched seam along band edges to keep color boundaries crisp through mipmaps.
+    ctx.fillStyle = 'rgba(18, 12, 16, 0.28)';
+    ctx.fillRect(0, y0, size, 2);
+    // Subtle woven weft highlight inside each stripe.
+    ctx.fillStyle = b % 4 === 3 ? 'rgba(255, 248, 232, 0.14)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(0, y0 + Math.floor((y1 - y0) * 0.35), size, Math.max(2, Math.floor((y1 - y0) * 0.24)));
+  }
+  // Fine horizontal warp/weft thread grain so close-up inspection still reads as woven wool/linen.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.07)';
+  for (let x = 0; x < size; x += 8) ctx.fillRect(x, 0, 2, size);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+  for (let x = 4; x < size; x += 8) ctx.fillRect(x, 0, 1, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.name = 'avnet-striped-wool-linen';
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = Math.max(4, anisotropy);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
 }

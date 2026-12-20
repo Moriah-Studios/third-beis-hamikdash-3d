@@ -321,7 +321,7 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
   // South-east of the Kiyor, off its footprint and its washing places, facing it.
   laver: standing(second.kiyor[0] + 2.6, kohanim + 0.04, second.kiyor[2] + 2.9, bearing.northWest),
   logs: standing(second.altar[0] - 10.4, second.altarTopY, 7, 0.3),
-  payis: standing(-16, kohanim + 0.04, -54, 1.8),
+  payis: standing(-10, kohanim + 0.04, -48, 1.8),
   // On the top landing of the twelve steps, half an amah each, with the later rows below it. Middos 3:6.
   // The flight stands at x = -51 and its top tread (22) is four amos deep (`secondTempleUlamTopAt`).
   blessing: standing(-48.5, ulam + 0.04, 0, east),
@@ -520,7 +520,7 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
         : sheni
           ? camera([mx + 6.4, hy + 4.3, 1.2], [mx - 0.6, lampsY + 0.55, mz], 58)
           : camera([mx + 6.0, hy + 4.3, 2.2], [mx - 0.5, lampsY + 0.3, mz], 58),
-    daily_shema_ketores_payis: viewOf('payis', era, [-1.2, 5.2, 8.9], [0.1, 2.0, -0.6], 46),
+    daily_shema_ketores_payis: viewOf('payis', era, [-1.4, 5.4, 9.4], [0.0, 2.0, -0.4], 48),
     daily_morning_ketores_eivarim: third
       ? camera([-99, 13.8, -3.4], [-94.6, 12.3, 0], 48)
       : camera([hx + 3.8, hy + 4.3, -1.2], [hx - 1.5, hy + 2, 0.2], 54),

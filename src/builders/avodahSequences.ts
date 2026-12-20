@@ -2772,8 +2772,9 @@ const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
   daily_afternoon_tamid_menorah: ['ramp-'],
   daily_evening_neilah: ['ramp-'],
   daily_midday_korbanos: ['north-1'],
-  azazel: ['wash-south'],
-} satisfies Partial<Record<DailyAvodahSlotId | 'azazel', readonly string[]>>;
+  first_viduy: ['blessing--1', 'blessing-1'],
+  azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
+} satisfies Partial<Record<DailyAvodahSlotId | 'azazel' | 'first_viduy', readonly string[]>>;
 /** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations. */
 const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
   daily_terumas_hadeshen: ['ramp-'],
@@ -2825,7 +2826,7 @@ function stationFor(stage: string, spot: KohenGadolPoseSpot, era: TempleEraId): 
     // He leans both hands on the head of the live goat and confesses (Yoma 6:2). He stands at its side, level with its head, and faces
     // it, as he does at the bull (`SPOTS.azarah_bull`): not on the steps of the Ulam, up to 17 amos from it and 6 amos higher.
     const { pos: [x, y, z] } = getEraRitePlaceAmos('goat', era);
-    return { pos: [x + HE_GOAT.poll[2] / AMAH, y, z + 1.13], yaw: Math.PI, pose: 'viduy' };
+    return { pos: [x + HE_GOAT.poll[2] / AMAH, y, z + 1.25], yaw: Math.PI, pose: 'viduy' };
   }
   const stone = (WITHOUT_ARON as readonly TempleEraId[]).includes(era);
   if (spot !== 'kodesh_hakodashim') return null;

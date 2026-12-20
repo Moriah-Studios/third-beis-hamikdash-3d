@@ -1965,8 +1965,8 @@ const SHENI_RAMBAM: Plan = {
 
 const EZRA: Plan = {
   circuit: { x0: 184.6, x1: 200.4, z0: -62, z1: 62, y: 0.05 },
-  sanhedrin: { x: 64, y: 6.04, z: 45.2, turn: SOUTH },
-  courts: [{ x: 220, y: 0.04, z: -22, turn: EAST }, { x: 54, y: 6.04, z: 16, turn: WEST }],
+  sanhedrin: { x: 74, y: 6.04, z: 38, turn: SOUTH },
+  courts: [{ x: 220, y: 0.04, z: -22, turn: EAST }, { x: 76, y: 6.04, z: -28, turn: WEST }],
   chests: { x: 92, y: 6.04, z: -57.3, turn: SOUTH },
   wood: {
     x: 144, y: 6.04, z: -48, turn: SOUTH,
@@ -3556,8 +3556,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
 
     private ensure(needV: number, needI: number): void {
-      if (needV > this.vCap) {
-        this.vCap = max(needV, Math.ceil(this.vCap * 1.5), 1024);
+      let rebuilt = false;
+      if (needV > this.vCap || (needV * 3 < this.vCap && this.vCap > 4096)) {
+        this.vCap = needV > this.vCap
+          ? max(needV, Math.ceil(this.vCap * 1.5), 1024)
+          : max(Math.ceil(needV * 1.25), 1024);
         this.pos = new Float32Array(this.vCap * 3);
         this.nrm = new Float32Array(this.vCap * 3);
         this.col = new Float32Array(this.vCap * 3);
@@ -3567,16 +3570,26 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         this.posAttr.setUsage(THREE.DynamicDrawUsage);
         this.nrmAttr.setUsage(THREE.DynamicDrawUsage);
         this.colAttr.setUsage(THREE.DynamicDrawUsage);
-        this.mesh.geometry.setAttribute('position', this.posAttr);
-        this.mesh.geometry.setAttribute('normal', this.nrmAttr);
-        this.mesh.geometry.setAttribute('color', this.colAttr);
+        rebuilt = true;
       }
-      if (needI > this.iCap) {
-        this.iCap = max(needI, Math.ceil(this.iCap * 1.5), 2048);
+      if (needI > this.iCap || (needI * 3 < this.iCap && this.iCap > 6144)) {
+        this.iCap = needI > this.iCap
+          ? max(needI, Math.ceil(this.iCap * 1.5), 2048)
+          : max(Math.ceil(needI * 1.25), 2048);
         this.idx = new Uint32Array(this.iCap);
         this.idxAttr = new THREE.BufferAttribute(this.idx, 1);
         this.idxAttr.setUsage(THREE.DynamicDrawUsage);
-        this.mesh.geometry.setIndex(this.idxAttr);
+        rebuilt = true;
+      }
+      if (rebuilt) {
+        const nextGeo = new THREE.BufferGeometry();
+        nextGeo.setAttribute('position', this.posAttr);
+        nextGeo.setAttribute('normal', this.nrmAttr);
+        nextGeo.setAttribute('color', this.colAttr);
+        nextGeo.setIndex(this.idxAttr);
+        nextGeo.setDrawRange(0, 0);
+        this.mesh.geometry.dispose();
+        this.mesh.geometry = nextGeo;
       }
     }
 

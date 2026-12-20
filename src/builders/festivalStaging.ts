@@ -3490,8 +3490,15 @@ function multitude(
   ordered.forEach(({ at, distance }, i) => {
     const small = style === 'families' && i % 7 === 3;
     const mother = style === 'women' || (style === 'families' && i % 3 === 1);
+    const lowDetail = i >= full;
+    // Subtle deterministic jitter on low-detail crowd rows so formations read organically instead of rigid grids.
+    const jx = lowDetail ? Math.sin(i * 12.9898 + 1.3) * 0.24 : 0;
+    const jz = lowDetail ? Math.sin(i * 78.233 + 2.7) * 0.24 : 0;
+    const jy = lowDetail ? Math.sin(i * 4.17 + 0.9) * 0.12 : Math.sin(i * 2.7) * 0.13;
     const spot: Spot = {
-      at, color: mother ? womanDyeOf(i, modern) : dyeOf(i), turn: heading(focus[0] - at[0], focus[2] - at[2]) + Math.sin(i * 2.7) * 0.13,
+      at: lowDetail ? [at[0] + jx, at[1], at[2] + jz] : at,
+      color: mother ? womanDyeOf(i, modern) : dyeOf(i),
+      turn: heading(focus[0] - at[0], focus[2] - at[2]) + jy,
       size: small ? 0.56 + (i * 0.31) % 0.18 : (mother ? 0.9 : 0.95) + (i * 0.37) % 0.1,
     };
     if (i < full) {
@@ -3881,7 +3888,8 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   {
     const [x, y, z] = staves;
     const bearer = (key: string, s: number): THREE.BufferGeometry => kit.figure(`staff ${key}`, 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, {
-      right: s > 0 ? [-0.36, 2.98, 0.42] : [-0.3, 1.9, 0.95], left: s > 0 ? [0.3, 1.9, 0.95] : [0.36, 2.98, 0.42], nod: 0.2,
+      // Align raised shoulder-side hand directly onto the pole axis (y = 3.00, z = 0 in load space).
+      right: s > 0 ? [-0.21, 3.00, 0.38] : [-0.3, 1.9, 0.95], left: s > 0 ? [0.3, 1.9, 0.95] : [0.21, 3.00, 0.38], nod: 0.2,
     });
     const right = bearer('right', 1);
     const left = bearer('left', -1);

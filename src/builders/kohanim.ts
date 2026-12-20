@@ -4391,8 +4391,8 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     lavan: lavan(),
     leviLinen: linen('levi-robe', 0xf7ead0, true),
     avnet: physical({
-      name: 'avnet', color: 0xe6e2ea, map: maps.avnetEmbroidery, normalMap: maps.normalFromAlbedo(maps.avnetEmbroidery, 1.8), side: THREE.DoubleSide,
-      roughness: 0.78, sheen: 0.55, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a7a88),
+      name: 'avnet', color: 0xffffff, map: maps.avnetEmbroidery, normalMap: maps.normalFromAlbedo(maps.avnetEmbroidery, 1.4), side: THREE.DoubleSide,
+      roughness: 0.78, sheen: 0.28, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xe8e0d2),
     }),
     leviSash: noPointLights(physical({
       name: 'levi-sash', color: 0x2f5f95, map: maps.tashbetzLinen, normalMap: linenNormal, side: THREE.DoubleSide,

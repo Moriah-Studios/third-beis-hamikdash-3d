@@ -795,7 +795,11 @@ function makeMats(lib: MaterialLibrary): Mats {
     judean,
     judeanBlock,
     old,
-    flagstone: tinted(lib, 'courtyardPavement', 'era-flagstone', '#e6cda0', 0.83),
+    flagstone: (() => {
+      const mat = tinted(lib, 'courtyardPavement', 'era-flagstone', '#e6cda0', 0.83);
+      mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+      return mat;
+    })(),
     gold: lib.pureGold,
     relief: lib.goldCheruvimRelief,
     bronze: lib.corinthianBronze,
@@ -815,8 +819,16 @@ function makeMats(lib: MaterialLibrary): Mats {
     masach: lib.avnetFabric,
     stone: lib.evenHaShtiyah,
     grass: eraSurface({ name: 'era-grass', color: '#b8ad94', roughness: 1, vertexColors: true }),
-    bark: tinted(lib, 'evenHaShtiyah', 'era-bark', '#7d7061', 1.3),
-    granite: tinted(lib, 'evenHaShtiyah', 'era-granite', '#c08a70', 0.8),
+    bark: (() => {
+      const mat = tinted(lib, 'evenHaShtiyah', 'era-bark', '#7d7061', 1.3);
+      mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+      return mat;
+    })(),
+    granite: (() => {
+      const mat = tinted(lib, 'evenHaShtiyah', 'era-granite', '#c08a70', 0.8);
+      mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+      return mat;
+    })(),
     olive: plain('era-olivewood', '#b58d50', 0.6),
     bread: plain('era-bread', '#d49b54', 0.8),
     clay: plain('era-clay', '#b4876a', 0.97),
@@ -893,15 +905,16 @@ function getSatinGoldFloorMaps(): { map: THREE.DataTexture; roughnessMap: THREE.
       const u = (x + 0.5) / n;
       const v = (y + 0.5) / n;
       // Subtle brushed linear streaks + soft hammered variation (no stone tile grid per I Melachim 6:30).
-      const brush = Math.sin(u * TAU * 48 + soft(u, v) * 2.5) * 0.018;
-      const g = grain(u, v) * 0.065 + soft(u, v) * 0.075 + brush;
-      const shade = clamp(0.92 + g, 0.82, 1.0);
+      // Low spatial frequency prevents diagonal specular moire inside the windowless Devir.
+      const brush = Math.sin(u * TAU * 12 + soft(u, v) * 1.4) * 0.007;
+      const g = grain(u, v) * 0.045 + soft(u, v) * 0.055 + brush;
+      const shade = clamp(0.93 + g, 0.85, 1.0);
       alb[k] = Math.round(shade * 255);
-      alb[k + 1] = Math.round(clamp(shade * 0.96, 0.78, 1.0) * 255);
-      alb[k + 2] = Math.round(clamp(shade * 0.86, 0.68, 1.0) * 255);
+      alb[k + 1] = Math.round(clamp(shade * 0.96, 0.81, 1.0) * 255);
+      alb[k + 2] = Math.round(clamp(shade * 0.86, 0.72, 1.0) * 255);
       alb[k + 3] = 255;
-      // Roughness variation centered around ~0.58–0.78 * mat.roughness for gentle satin sheen break-up.
-      const rv = Math.round(clamp(0.64 + (soft(u, v) - 0.5) * 0.24 + (grain(u, v) - 0.5) * 0.14 - brush * 1.5, 0.48, 0.88) * 255);
+      // Roughness variation centered around ~0.68–0.84 * mat.roughness for calm satin sheen without moire.
+      const rv = Math.round(clamp(0.74 + (soft(u, v) - 0.5) * 0.16 + (grain(u, v) - 0.5) * 0.08, 0.62, 0.90) * 255);
       rgh[k] = rv;
       rgh[k + 1] = rv;
       rgh[k + 2] = rv;
@@ -916,7 +929,7 @@ function getSatinGoldFloorMaps(): { map: THREE.DataTexture; roughnessMap: THREE.
     t.generateMipmaps = true;
     t.anisotropy = 4;
     t.colorSpace = cs;
-    t.repeat.set(6, 6);
+    t.repeat.set(4, 4);
     t.needsUpdate = true;
     return t;
   };
@@ -2063,6 +2076,7 @@ class Crowd {
   private caster: THREE.InstancedMesh | null = null;
   private readonly entries: EraFarEntry[] = [];
   private readonly avnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+  private readonly washAvnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   private batchMesh: THREE.Mesh | null = null;
   private batchMat: THREE.Material | null = null;
   private batchSpans: { end: number; source: string }[] = [];
@@ -2072,22 +2086,50 @@ class Crowd {
   /** Harmonize distant-figure waist sash vertex colors into crisp striped Avnet bands (zero extra draw calls). */
   harmonizeAvnet(geo: THREE.BufferGeometry, stationName: string): THREE.BufferGeometry {
     if (!isStaticKohenStation(stationName)) return geo;
-    const cached = this.avnetGeos.get(geo);
+    const isWashing = /^wash-/i.test(stationName);
+    const cache = isWashing ? this.washAvnetGeos : this.avnetGeos;
+    const cached = cache.get(geo);
     if (cached) return cached;
     const pos = geo.getAttribute('position');
     const col = geo.getAttribute('color');
     const si = geo.getAttribute('skinIndex');
     if (!pos || !col || col.itemSize < 4 || !si) return geo;
+    // Leaning Kiyor poses (`kiyor_washing`: lean 0.44, hipY 0.89, shift -0.18) drop the waist below [1.045, 1.21].
+    let yMin = 1.045;
+    let yMax = 1.21;
+    const cosLean = Math.cos(0.44);
+    const sinLean = Math.sin(0.44);
+    if (isWashing) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const a = col.getW(i);
+        const y = pos.getY(i);
+        const x = pos.getX(i), z = pos.getZ(i);
+        if (a < 0.25 && si.getX(i) === 0 && y >= 0.65 && y <= 1.25 && x * x + z * z > 0.0036) {
+          const proj = y * cosLean + z * sinLean;
+          if (proj < lo) lo = proj;
+          if (proj > hi) hi = proj;
+        }
+      }
+      if (hi - lo > 0.04) {
+        yMin = lo;
+        yMax = hi;
+      }
+    }
+    const span = Math.max(0.05, yMax - yMin);
     const nextCol = new Float32Array(pos.count * 4);
     let touched = false;
     for (let i = 0; i < pos.count; i++) {
       const r = col.getX(i), g = col.getY(i), b = col.getZ(i), a = col.getW(i);
       const y = pos.getY(i);
       const x = pos.getX(i), z = pos.getZ(i);
+      const coord = isWashing ? (y * cosLean + z * sinLean) : y;
+      const inY = isWashing ? (y >= 0.65 && y <= 1.25 && coord >= yMin && coord <= yMax) : (y >= 1.045 && y <= 1.21);
       // Bone 0 is `body`; `MATTE` (a < 0.25) inside the wrapAvnet belt band excludes linen robes (0.5) & metal (1.0).
-      if (a < 0.25 && si.getX(i) === 0 && y >= 1.045 && y <= 1.21 && x * x + z * z > 0.0036) {
+      if (a < 0.25 && si.getX(i) === 0 && inY && x * x + z * z > 0.0036) {
         const lum = Math.max(0.55, Math.min(1.18, (r * 0.299 + g * 0.587 + b * 0.114) * 2.1));
-        const band = Math.floor(((y - 1.045) / 0.165) * 12) & 3;
+        const band = Math.floor(((coord - yMin) / span) * 12) & 3;
         const [br, bg, bb] = AVNET_LINEAR[band]!;
         nextCol[i * 4] = Math.min(1, br * lum);
         nextCol[i * 4 + 1] = Math.min(1, bg * lum);
@@ -2102,12 +2144,12 @@ class Crowd {
       }
     }
     if (!touched) {
-      this.avnetGeos.set(geo, geo);
+      cache.set(geo, geo);
       return geo;
     }
     const clone = geo.clone();
     clone.setAttribute('color', new THREE.Float32BufferAttribute(nextCol, 4));
-    this.avnetGeos.set(geo, clone);
+    cache.set(geo, clone);
     return clone;
   }
 
@@ -2116,6 +2158,10 @@ class Crowd {
       if (cloned !== src) cloned.dispose();
     }
     this.avnetGeos.clear();
+    for (const [src, cloned] of this.washAvnetGeos) {
+      if (cloned !== src) cloned.dispose();
+    }
+    this.washAvnetGeos.clear();
   }
 
   /** He stands in his place now. Returns his number. */
@@ -2811,15 +2857,15 @@ class Workshop {
       gold.map = map;
       gold.roughnessMap = roughnessMap;
       gold.color.copy(source.color).multiply(new THREE.Color('#f0c262')).multiplyScalar(shade);
-      gold.metalness = 0.68;
+      gold.metalness = 0.62;
       gold.roughness = roughness;
-      gold.envMapIntensity = 1.05;
+      gold.envMapIntensity = 0.62;
       gold.emissive.setHex(0xb6812c);
-      gold.emissiveIntensity = 0.20;
+      gold.emissiveIntensity = 0.10;
       gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
       return gold;
     };
-    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.48), seam: even('era-floor-seam', 0.82, 0.58) });
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.58), seam: even('era-floor-seam', 0.82, 0.66) });
   }
 
   /** Continuous seamless gold-plated cedar floor (I Melachim 6:30 · Middos 4:1). */
@@ -7169,6 +7215,29 @@ function buildEzra(store: Store): BuiltEra {
     ashlarRing(great, k, null, H.x0, H.x1, -H.halfWidth, H.halfWidth, t, [[roof, summit - 0.4]]);
     great.finish('ezra-great-stones', 0.14, 0.62);
     timber.finish('ezra-cedar-courses', 0.2, 0.3);
+    // Slender dressed limestone sills, jambs, and lintels framing Ezra Sanctuary window cutouts.
+    const frameWindowZ = (xFace: number, outSign: 1 | -1, h: Hole): void => {
+      const xa = Math.min(xFace - outSign * 0.12, xFace + outSign * 0.34);
+      const xb = Math.max(xFace - outSign * 0.12, xFace + outSign * 0.34);
+      k.slab(m.ashlar, xa, xb, h.y0 - 0.32, h.y0 + 0.04, h.a - 0.36, h.b + 0.36);
+      k.slab(m.ashlar, xa, xb, h.y1 - 0.04, h.y1 + 0.34, h.a - 0.38, h.b + 0.38);
+      k.slab(m.ashlar, xa, xb, h.y0, h.y1, h.a - 0.28, h.a + 0.02);
+      k.slab(m.ashlar, xa, xb, h.y0, h.y1, h.b - 0.02, h.b + 0.28);
+    };
+    const frameWindowX = (zFace: number, outSign: 1 | -1, h: Hole): void => {
+      const za = Math.min(zFace - outSign * 0.12, zFace + outSign * 0.34);
+      const zb = Math.max(zFace - outSign * 0.12, zFace + outSign * 0.34);
+      k.slab(m.ashlar, h.a - 0.36, h.b + 0.36, h.y0 - 0.32, h.y0 + 0.04, za, zb);
+      k.slab(m.ashlar, h.a - 0.38, h.b + 0.38, h.y1 - 0.04, h.y1 + 0.34, za, zb);
+      k.slab(m.ashlar, h.a - 0.28, h.a + 0.02, h.y0, h.y1, za, zb);
+      k.slab(m.ashlar, h.b - 0.02, h.b + 0.28, h.y0, h.y1, za, zb);
+    };
+    for (const h of [window(-18), window(18)]) frameWindowZ(H.x1, 1, h);
+    for (const h of [window(-12), window(12)]) frameWindowZ(H.x0, -1, h);
+    for (const h of sideWindows) {
+      frameWindowX(-H.halfWidth, -1, h);
+      frameWindowX(H.halfWidth, 1, h);
+    }
     // The ends of the cross-beams that tie the courses of cedar into the wall.
     const ends: THREE.Matrix4[] = [];
     for (let i = 0; i < 6; i++) {
@@ -7214,12 +7283,30 @@ function buildEzra(store: Store): BuiltEra {
   for (const z of [3.4, 6.5, 9.6]) for (const s of signs) w.person(`blessing-${s}`, [-50.5, lv.ulam, s * z], EAST);
 
   // --- Within: walls of cedar over a foot of plain marble, and a little gold ---------------------
+  // Warm low-metalness clone of room.relief so the carved floral frieze reads warmly instead of crushing dark.
+  const ezraRelief = (() => {
+    const src = room.relief as THREE.MeshStandardMaterial;
+    const copy = w.ownMaterial(copyProgram(src.clone(), src));
+    copy.name = `${src.name} (ezra-frieze)`;
+    copy.envMap = src.envMap;
+    copy.envMapIntensity = 1.35;
+    copy.metalness = Math.min(copy.metalness, 0.45);
+    copy.roughness = Math.max(copy.roughness, 0.48);
+    if (copy.normalScale) copy.normalScale = new THREE.Vector2(0.65, 0.65);
+    copy.aoMapIntensity = 0.30;
+    copy.emissive.setHex(0xd9a13b);
+    copy.emissiveIntensity = 0.24;
+    copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+    const tile = ROOM_TILES.get(room.relief);
+    if (tile) ROOM_TILES.set(copy, tile);
+    return copy;
+  })();
   // One complete band of rosettes between the mouldings. Use the floral border of the gold relief.
   const frieze = (length: number, x: number, z: number, yaw: number): void => {
     const strip = new THREE.PlaneGeometry(length, 2.75).rotateY(yaw).translate(x, floor + 15.625, z);
     const uv = strip.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(length / 2.5) / 16, 0.92 + uv.getY(i) * 0.08);
-    k.add(room.relief, strip, false);
+    k.add(ezraRelief, strip, false);
   };
   /** Boards, posts and mouldings on both long walls of a room, its ceiling of beams, and its floor. */
   const lined = (x0: number, x1: number, half: number): void => {
@@ -7283,10 +7370,10 @@ function buildEzra(store: Store): BuiltEra {
   w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5], yaw: Math.PI }, 1, 'ezra_hasmonean_menorah');
   shulchan(w, [-100, floor, -7.5]);
   incenseAltar(w, [-95, floor, 0], 25);
-  w.fill('Ulam', [-61, U + 18], 17, 12);
-  w.fill('Heichal east', [-82, U + 15], 24, 13.5);
-  w.fill('Heichal west', [-102, U + 15], 23, 13.5);
-  w.fill('Devir', [-121, U + 12], 15, 10.5);
+  w.fill('Ulam', [-61, U + 18], 15, 12);
+  w.fill('Heichal east', [-82, U + 15], 18, 13.5);
+  w.fill('Heichal west', [-102, U + 15], 17, 13.5);
+  w.fill('Devir', [-121, U + 12], 4.5, 10.5);
   w.kohenGadolAt('bayis_sheni_ezra');
   // On the top step of the stone, 0.9 above the floor (Tamid 3:9, Beis HaBechirah 3:11).
   w.person('lights', [-101, floor + 0.9, 7.5], EAST);
@@ -9980,15 +10067,48 @@ function shushanGate(
     // descending all the way into the Kidron Valley slope with grounded masonry skirts so zero treads float!
     const steps = 44;
     const tread = 2.4;
-    const footGroundY = groundUnder(16, 12 + steps * tread);
+    const dStart = 12;
+    const dEnd = dStart + steps * tread;
+    const footGroundY = groundUnder(16, dEnd);
     const fullDrop = Math.max(drop, Math.ceil(-footGroundY + 1.5));
     for (let i = 0; i < steps; i++) {
-      const d0 = 12 + i * tread;
+      const d0 = dStart + i * tread;
       const d1 = d0 + tread + 0.06;
       const y = -((i + 1) * fullDrop) / steps;
       const skirtBot = Math.min(y - 10, groundUnder(16, (d0 + d1) * 0.5) - 10);
       sf.box(body, 10, 22, skirtBot, y, d0, d1);
-      for (const p of [10, 22]) sf.box(trim, p - 0.5, p + 0.5, y, y + 1.8, d0, d1);
+    }
+    // Continuous sloped stone cheek balustrade stringers (no sawtooth step caps) following the tread pitch.
+    for (const p of [10, 22]) {
+      const cheekShape = new THREE.Shape([
+        new THREE.Vector2(dStart, -0.4),
+        new THREE.Vector2(dEnd, -fullDrop - 0.4),
+        new THREE.Vector2(dEnd, -fullDrop + 1.85),
+        new THREE.Vector2(dStart, 1.85),
+      ]);
+      const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, { depth: 1.0, bevelEnabled: false })
+        .rotateY(-Math.PI / 2)
+        .translate(p + 0.5, 0, 0);
+      sf.add(trim, cheekGeo);
+      const copingShape = new THREE.Shape([
+        new THREE.Vector2(dStart - 0.12, 1.85),
+        new THREE.Vector2(dEnd + 0.12, -fullDrop + 1.85),
+        new THREE.Vector2(dEnd + 0.12, -fullDrop + 2.18),
+        new THREE.Vector2(dStart - 0.12, 2.18),
+      ]);
+      const copingGeo = new THREE.ExtrudeGeometry(copingShape, { depth: 1.24, bevelEnabled: false })
+        .rotateY(-Math.PI / 2)
+        .translate(p + 0.62, 0, 0);
+      sf.add(trim, copingGeo);
+    }
+    // Level masonry landing plinth and end newel piers at the foot of the Kidron stair.
+    const landEnd = dEnd + 4.5;
+    const landSkirt = Math.min(-fullDrop - 10, groundUnder(16, (dEnd + landEnd) * 0.5) - 10);
+    sf.box(body, 10, 22, landSkirt, -fullDrop, dEnd - 0.06, landEnd);
+    for (const p of [10, 22]) {
+      sf.box(trim, p - 0.5, p + 0.5, -fullDrop, -fullDrop + 1.85, dEnd, landEnd);
+      sf.box(trim, p - 0.62, p + 0.62, -fullDrop + 1.85, -fullDrop + 2.18, dEnd, landEnd + 0.12);
+      sf.box(trim, p - 0.66, p + 0.66, -fullDrop, -fullDrop + 2.38, landEnd - 1.15, landEnd + 0.18);
     }
   } else {
     gateSteps(new Face(k, at, yaw), body, 10 * size, wall, 4.5, () => 1.3);
@@ -10014,6 +10134,8 @@ function fifteenSteps(k: Kit, stone: THREE.Material, lip: THREE.Material, x: num
     k.add(stone, new THREE.CylinderGeometry(r, r, 0.5 * i - 0.1, 48, 1, false, 0, Math.PI).translate(x, floor + 0.25 * i - 0.05, 0));
     k.add(lip, new THREE.CylinderGeometry(r + 0.05, r + 0.05, 0.1, 48, 1, false, 0, Math.PI).translate(x, floor + 0.5 * i - 0.05, 0));
   }
+  // Thin top landing threshold apron bridging the semicircular summit cleanly into the Nikanor gate opening.
+  k.slab(lip, x - 0.35, x + 0.12, floor + 7.4, floor + 7.52, -6.0, 6.0);
 }
 
 /** The wall between Ezras Nashim and Ezras Yisrael with all its openings, cut from one piece, so that no light shines through a joint. */
@@ -10458,6 +10580,7 @@ function azarahAmahChannel(
     w.solids.add(waterMesh);
 
     // Optional exterior Kidron outfall culvert mouth on eastern Herodian retaining wall face near z = 50, y = -18.
+    // Built as a recessed carved stone drainage grate with vertical bars (zero cross motifs), drip sill, and runoff apron.
     if (addKidronOutfall) {
       const [neX, neZ] = HERODIAN_AMOS.ne;
       const [seX, seZ] = HERODIAN_AMOS.se;
@@ -10465,9 +10588,23 @@ function azarahAmahChannel(
       if (tEdge > 0 && tEdge < 1) {
         const ex = lerp(neX, seX, tEdge);
         const ef = new Face(k, [ex, -18, 50], HERODIAN_WALLS_AMOS.eastYaw + Math.PI);
-        ef.cut(m.shish, archRing(0, 0.8, 0.9, 1.45), -0.35, 0.5, 10);
-        ef.box(m.dark, -0.88, 0.88, 0, 1.65, -0.15, 0.1);
-        ef.box(m.shish, -1.5, 1.5, -0.25, 0.05, -0.2, 0.85);
+        // Recessed shadow backing niche behind the grate bars (never protruding onto the wall face).
+        ef.box(m.dark, -0.92, 0.92, 0.02, 1.62, -0.58, -0.22);
+        // Carved stone arch frame, flanking jamb piers, and projecting hood moulding.
+        ef.cut(m.shish, archRing(0, 0.8, 0.9, 1.48), -0.35, 0.55, 10);
+        for (const side of signs) {
+          ef.box(m.shish, side * 1.18 - 0.28, side * 1.18 + 0.28, 0.02, 0.9, -0.35, 0.52);
+        }
+        // Vertical carved stone drainage grate bars over the recessed mouth (no horizontal crossbars).
+        for (let bar = -2; bar <= 2; bar++) {
+          const u = bar * 0.34;
+          const barTop = 0.8 + Math.sqrt(Math.max(0, 0.9 * 0.9 - u * u));
+          ef.box(m.shish, u - 0.075, u + 0.075, 0.02, barTop, -0.18, 0.22);
+        }
+        // Shallow projecting stone drip sill with stepped underside corbel and weathered runoff apron below.
+        ef.box(m.shish, -1.55, 1.55, -0.28, 0.05, -0.25, 0.92);
+        ef.box(m.shish, -1.32, 1.32, -0.62, -0.28, -0.15, 0.52);
+        ef.box(m.old, -1.12, 1.12, -4.4, -0.62, -0.06, 0.07);
       }
     }
   });
@@ -11985,13 +12122,11 @@ function buildSheni(store: Store): BuiltEra {
     for (const mat4 of links) k.add(m.gold, linkGeo.clone().applyMatrix4(mat4), false);
     linkGeo.dispose();
   });
-  // Warm burnished gold clone for Heichal upper cornice mouldings so undersides never reflect dark floor bands.
+    // Warm burnished gold clone for Heichal upper cornice mouldings so undersides never reflect dark floor bands.
   const heichalCorniceGold = (() => {
     const src = room.gold as THREE.MeshStandardMaterial;
-    const copy = w.ownMaterial(src.clone());
+    const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (sheni-heichal-cornice)`;
-    copy.onBeforeCompile = src.onBeforeCompile;
-    copy.customProgramCacheKey = src.customProgramCacheKey;
     copy.envMap = src.envMap;
     copy.envMapIntensity = 1.55;
     copy.metalness = Math.min(copy.metalness, 0.72);
@@ -12064,10 +12199,10 @@ function buildSheni(store: Store): BuiltEra {
   w.exhibit(store.parts('Even HaMa’alos'), MENORAH.position, { at: [-100, floor, 7.5] }, 1, 'menorah');
   shulchan(w, [-100, floor, -7.5]);
   incenseAltar(w, [-95, floor, 0], 5);
-  w.fill('Ulam', [-61, U + 20], 22, 13);
-  w.fill('Heichal east', [-82, U + 18], 28, 14.5);
-  w.fill('Heichal west', [-102, U + 18], 26, 14.5);
-  w.fill('Devir', [-121, U + 13.5], 17, 10.5);
+  w.fill('Ulam', [-61, U + 20], 19, 13);
+  w.fill('Heichal east', [-82, U + 18], 22, 14.5);
+  w.fill('Heichal west', [-102, U + 18], 20, 14.5);
+  w.fill('Devir', [-121, U + 13.5], 5.5, 10.5);
   w.fx(sheniSunbeams(U, lowerTop), [0, 0, 0]);
   w.kohenGadolAt('bayis_sheni');
   // On the top step of the stone, 0.9 above the floor (Tamid 3:9, Beis HaBechirah 3:11).
@@ -12136,7 +12271,8 @@ export function buildTempleEras(
       && matchMedia('(pointer: coarse)').matches;
     return memory <= 4 || touch;
   };
-  const MAX_RESIDENT_ERAS = lowMemory() ? 2 : 5;
+  // Lower desktop resident era cap from 5 → 2 so cycling all 6 eras disposes stale VRAM & shader programs promptly.
+  const MAX_RESIDENT_ERAS = lowMemory() ? 2 : 2;
   /** Whether an era shows its own country now. The hills of Yerushalayim are not drawn then. */
   let abroad = false;
   let cachedWorld: THREE.Object3D | null = null;
