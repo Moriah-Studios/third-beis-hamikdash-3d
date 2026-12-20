@@ -500,8 +500,14 @@ function template(lang: Lang): string {
     <p class="src-scale-note" data-ref="sourceScaleNote" role="note" hidden></p>
     <div class="src-filter">
       <input type="search" data-ref="sourceSearch" placeholder="${w('searchPlaceholder')}" aria-label="${w('searchLabel')}" autocomplete="off" spellcheck="false" />
-      <div class="src-pills" data-ref="sourceScope" role="group" aria-label="${w('eraFilter')}"></div>
-      <div class="src-pills" data-ref="sourcePills" role="group" aria-label="${w('category')}"></div>
+      <div class="src-pills-wrap">
+        <div class="src-pills" data-ref="sourceScope" role="group" aria-label="${w('eraFilter')}"></div>
+        <button type="button" class="src-pills-cue" data-ref="sourceScopeCue" data-scroll-pills="sourceScope" aria-hidden="true" tabindex="-1" hidden>${ICONS.next}</button>
+      </div>
+      <div class="src-pills-wrap">
+        <div class="src-pills" data-ref="sourcePills" role="group" aria-label="${w('category')}"></div>
+        <button type="button" class="src-pills-cue" data-ref="sourcePillsCue" data-scroll-pills="sourcePills" aria-hidden="true" tabindex="-1" hidden>${ICONS.next}</button>
+      </div>
       <ul class="src-key" aria-label="${w('certaintyKey')}">${certaintyKey(lang)}</ul>
       <p class="src-count" data-ref="sourceCount" role="status"></p>
     </div>
@@ -2052,12 +2058,24 @@ export class TempleHUD {
       event.preventDefault();
       this.listSources();
     }, { signal });
+    for (const name of ['sourceScope', 'sourcePills'] as const) {
+      this.ref(name).addEventListener('scroll', () => this.syncPillScrollCue(name), { signal, passive: true });
+    }
+    window.addEventListener('resize', () => {
+      if (this.drawerOpen && this.tab === 'sources') this.syncPillScrollCues();
+    }, { signal, passive: true });
   }
 
   /** Returns false for a button that has a listener of its own. */
   private pressInDrawer(button: HTMLElement): boolean {
     const { actions } = this;
-    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list, awe, playthrough, story, inspectKli } = button.dataset;
+    const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list, awe, playthrough, story, inspectKli, scrollPills } = button.dataset;
+    if (scrollPills) {
+      const target = this.ref(scrollPills);
+      const dir = getComputedStyle(target).direction === 'rtl' ? -1 : 1;
+      target.scrollBy({ left: dir * Math.max(120, Math.round(target.clientWidth * 0.65)), behavior: 'smooth' });
+      return false;
+    }
     if ('scaleRef' in button.dataset) {
       actions.setScaleReference(!actions.state.scaleRef);
     } else if ('existingPlatform' in button.dataset) {
@@ -2358,11 +2376,54 @@ export class TempleHUD {
       : `<li class="src-empty"><p>${escapeHtml(t(this.lang, 'noResults'))}</p><button type="button" class="hud-button src-empty-reset" data-reset-sources>${escapeHtml(t(this.lang, 'resetFilters'))}</button></li>`;
     list.scrollTop = 0;
     const scopeTotal = sourceTotal(query, this.category, this.scope, era);
-    this.write('sourceCount', found.length
-      ? t(this.lang, 'sourceCount', found.length, scopeTotal)
-      : t(this.lang, 'noResults'));
-    this.ref('sourceScope').innerHTML = scopePills(this.lang, this.scope, era, this.category);
-    this.ref('sourcePills').innerHTML = categoryPills(this.lang, this.category, this.scope, era);
+    this.write('sourceCount', t(this.lang, 'sourceCount', found.length, scopeTotal));
+    const scopeRow = this.ref('sourceScope');
+    const pillRow = this.ref('sourcePills');
+    scopeRow.innerHTML = scopePills(this.lang, this.scope, era, this.category);
+    pillRow.innerHTML = categoryPills(this.lang, this.category, this.scope, era);
+    this.revealActivePill(scopeRow);
+    this.revealActivePill(pillRow);
+    this.syncPillScrollCues();
+  }
+
+  private revealActivePill(row: HTMLElement): void {
+    const active = row.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!active) return;
+    if (row.scrollWidth <= row.clientWidth) {
+      row.scrollLeft = 0;
+      return;
+    }
+    const a = active.getBoundingClientRect();
+    const b = row.getBoundingClientRect();
+    const edgePad = 42;
+    const isRtl = getComputedStyle(row).direction === 'rtl';
+    if (isRtl) {
+      if (a.left < b.left + edgePad) row.scrollLeft += a.left - (b.left + edgePad);
+      else if (a.right > b.right - 8) row.scrollLeft += a.right - (b.right - 8);
+    } else if (a.right > b.right - edgePad) {
+      row.scrollLeft += a.right - (b.right - edgePad);
+    } else if (a.left < b.left + 8) {
+      row.scrollLeft += a.left - (b.left + 8);
+    }
+  }
+
+  private syncPillScrollCue(name: 'sourceScope' | 'sourcePills'): void {
+    const row = this.ref(name);
+    const cue = this.ref(`${name}Cue`);
+    const max = row.scrollWidth - row.clientWidth;
+    const fits = max <= 4;
+    const offset = Math.abs(row.scrollLeft);
+    const canScrollStart = !fits && offset > 4;
+    const canScrollEnd = !fits && offset < max - 4;
+    row.classList.toggle('is-fitting', fits);
+    row.classList.toggle('has-scroll-start', canScrollStart);
+    row.classList.toggle('has-scroll-end', canScrollEnd);
+    cue.hidden = !canScrollEnd;
+  }
+
+  private syncPillScrollCues(): void {
+    this.syncPillScrollCue('sourceScope');
+    this.syncPillScrollCue('sourcePills');
   }
 
   private async loadSpotlight(): Promise<void> {
@@ -2604,6 +2665,11 @@ export class TempleHUD {
     }
     this.syncSheet();
     this.syncToggles();
+    if (open && this.tab === 'sources') {
+      this.revealActivePill(this.ref('sourceScope'));
+      this.revealActivePill(this.ref('sourcePills'));
+      this.syncPillScrollCues();
+    }
   }
 
   /** After a tap on a vessel on a phone, the card takes the half of the screen that the finger was not on. */

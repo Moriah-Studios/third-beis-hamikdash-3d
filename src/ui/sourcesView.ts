@@ -342,6 +342,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   feedbackHint: ['Feedback, issues & suggestions', 'משוב, תקלות והצעות'],
   eraFilter: ['Sources by era', 'מקורות לפי תקופה'],
   scopeCurrent: ['Current Era', 'התקופה הנוכחית'], scopeAll: ['All {0}', 'כל {0} המקורות'],
+  backToAllTorah: ['Back to All Torah', 'חזרה לכל מקורות התורה'],
   sourcesTabHint: ['{0} Torah sources + {1} Archaeological Context', '{0} מקורות תורה וחז״ל ועוד {1} ממצאים ארכיאולוגיים'],
   // The number of all the sources stands on the pill of `scopeAll`, so this line gives only those in the list.
   sourceCount: ['Sources shown: {0}', 'מקורות ברשימה: {0}'],
@@ -514,13 +515,21 @@ const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
 export const categoryPills = (lang: Lang, chosen: CategoryFilter, scope: EraScope, era: TempleEraId): string => {
   const entries = SOURCE_LIBRARY.filter(inScope(scope, era));
   const torah = entries.filter((e) => !isArchaeologySource(e));
+  const archCount = entries.length - torah.length;
   const pill = (id: CategoryFilter, count: number, word: string = id, extra = ''): string =>
     `<button type="button" data-category="${id}"${extra} aria-pressed="${id === chosen}">${escapeHtml(t(lang, word))} <span>${count}</span></button>`;
+  if (chosen === 'archaeology') {
+    // Keep Archaeological Context cleanly separated from Torah category counts while offering a one-tap return.
+    const backArrow = '<svg class="src-pill-back-icon" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M7.5 2.2L3.5 6l4 3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return pill('archaeology', archCount, 'archaeology', ' class="src-pill-arch"')
+      + '<span class="src-pill-divider" aria-hidden="true"></span>'
+      + `<button type="button" data-category="all" class="src-pill-back" aria-pressed="false">${backArrow}${escapeHtml(t(lang, 'backToAllTorah'))}</button>`;
+  }
   // The Torah and Chazal pills come first. A divider and a pill of its own set the archaeological context apart.
   return pill('all', torah.length, 'allTorah')
     + TORAH_SOURCE_CATEGORIES.map(({ id }) => pill(id, torah.filter((e) => e.category === id).length)).join('')
     + '<span class="src-pill-divider" aria-hidden="true"></span>'
-    + pill('archaeology', entries.length - torah.length, 'archaeology', ' class="src-pill-arch"');
+    + pill('archaeology', archCount, 'archaeology', ' class="src-pill-arch"');
 };
 
 const dot = (level: CertaintyLevel): string => `<i class="src-dot" style="--certainty:${CERTAINTY_META[level].color}"></i>`;

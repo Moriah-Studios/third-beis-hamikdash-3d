@@ -5858,7 +5858,7 @@ async function checkPass55(vite) {
   assert.ok(
     avodahSrc.includes("daily_menorah_dishun: ['gadol', 'kohen_gadol_'],")
       && avodahSrc.includes("daily_menorah_dishun: ['gadol'],")
-      && avodahSrc.includes("azazel: ['wash-south'],")
+      && avodahSrc.includes("azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],")
       && avodahSrc.includes('clearing = active ? (scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? [] : [];')
       && avodahSrc.includes('const tilt = (x: number) => new THREE.Matrix4().makeRotationX(-0.32).setPosition(x, 0.086, 0.315);')
       && avodahSrc.includes('p.within(0, top, -0.39, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.05);'),
@@ -5925,17 +5925,144 @@ async function checkPass55(vite) {
   );
   console.log('  PASS  presentDayMount.ts clamped prayerCourt wireframe & grounding skirt');
 
-  // 7. changelog.ts Pass #55 top bullet (EN + 100% pure Hebrew, zero internal jargon)
+  // 7. changelog.ts Pass #55 bullet (EN + 100% pure Hebrew, zero internal jargon)
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
-  assert.ok(v150.en[0].startsWith('Pass #55:'), 'Top EN bullet must start with Pass #55:');
-  assert.ok(v150.he[0].startsWith('סבב 55:'), 'Top HE bullet must start with סבב 55:');
-  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #55 Hebrew bullet must contain zero Latin letters');
-  assert.ok(!badEn.test(v150.en[0]), 'Pass #55 EN bullet must not contain standalone "God"');
-  assert.ok(!badHe.test(v150.he[0]), 'Pass #55 HE bullet must follow reverent Hebrew spelling');
-  assert.ok(!/\.(ts|js|mjs|css)\b|harmonizeAvnet|edgeFade|MAKE_WAY|createStoryFireColumnMaterial/.test(v150.en[0]),
+  const en55 = v150.en.find((s) => s.startsWith('Pass #55:'));
+  const he55 = v150.he.find((s) => s.startsWith('סבב 55:'));
+  assert.ok(en55, 'EN bullet starting with Pass #55: must exist');
+  assert.ok(he55, 'HE bullet starting with סבב 55: must exist');
+  assert.ok(!/[A-Za-z]/.test(he55), 'Pass #55 Hebrew bullet must contain zero Latin letters');
+  assert.ok(!badEn.test(en55), 'Pass #55 EN bullet must not contain standalone "God"');
+  assert.ok(!badHe.test(he55), 'Pass #55 HE bullet must follow reverent Hebrew spelling');
+  assert.ok(!/\.(ts|js|mjs|css)\b|harmonizeAvnet|edgeFade|MAKE_WAY|createStoryFireColumnMaterial/.test(en55),
     'Pass #55 EN changelog bullet must not contain internal file/code jargon');
-  console.log('  PASS  changelog.ts Pass #55 top bullet present (EN + 100% pure Hebrew, zero jargon)');
+  console.log('  PASS  changelog.ts Pass #55 bullet present (EN + 100% pure Hebrew, zero jargon)');
+}
+
+async function checkPass56(vite) {
+  console.log('\nPass #56 Azazel/Tamid S5 Staging, 6-Era VRAM & FarBatch Caps, Striped Avnet, Kidron Balustrade/Grate, Ezra Polish, Mobile UI & Changelog');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. avodahSequences.ts: MAKE_WAY.first_viduy, MAKE_WAY.azazel, and z + 1.25 goat stand-off
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  assert.ok(
+    avodahSrc.includes("first_viduy: ['blessing--1', 'blessing-1'],")
+      && avodahSrc.includes("azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],")
+      && avodahSrc.includes('return { pos: [x + HE_GOAT.poll[2] / AMAH, y, z + 1.25], yaw: Math.PI, pose: \'viduy\' };'),
+    'avodahSequences.ts missing Pass #56 first_viduy/azazel clearing or z + 1.25 stand-off',
+  );
+  console.log('  PASS  avodahSequences.ts first_viduy/azazel clearing & z + 1.25 stand-off');
+
+  // 2. templeEras.ts: MAX_RESIDENT_ERAS = 2, washAvnetGeos + disposal, Kidron grate & balustrade, ezraRelief/w.fill, window trim & fifteenSteps apron
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 2 : 2;')
+      && erasSrc.includes('private readonly washAvnetGeos = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();')
+      && erasSrc.includes('this.washAvnetGeos.clear();')
+      && erasSrc.includes('// Recessed shadow backing niche behind the grate bars (never protruding onto the wall face).')
+      && erasSrc.includes('ef.box(m.dark, -0.92, 0.92, 0.02, 1.62, -0.58, -0.22);')
+      && erasSrc.includes('for (let bar = -2; bar <= 2; bar++) {')
+      && !erasSrc.includes('ef.box(m.dark, -0.88, 0.88, 0, 1.65, -0.15, 0.1);')
+      && erasSrc.includes('const cheekShape = new THREE.Shape([')
+      && erasSrc.includes('const landEnd = dEnd + 4.5;')
+      && erasSrc.includes('const ezraRelief = (() => {')
+      && erasSrc.includes('k.add(ezraRelief, strip, false);')
+      && erasSrc.includes("w.fill('Devir', [-121, U + 12], 4.5, 10.5);")
+      && erasSrc.includes("w.fill('Devir', [-121, U + 13.5], 5.5, 10.5);")
+      && erasSrc.includes('const frameWindowZ = (xFace: number, outSign: 1 | -1, h: Hole): void => {')
+      && erasSrc.includes('const frameWindowX = (zFace: number, outSign: 1 | -1, h: Hole): void => {')
+      && erasSrc.includes('k.slab(lip, x - 0.35, x + 0.12, floor + 7.4, floor + 7.52, -6.0, 6.0);')
+      && erasSrc.includes('t.repeat.set(4, 4);'),
+    'templeEras.ts missing Pass #56 VRAM cap, washAvnetGeos, Kidron grate/balustrade, ezraRelief/Devir w.fill, window frames, or fifteenSteps landing',
+  );
+  console.log('  PASS  templeEras.ts MAX_RESIDENT_ERAS=2, washAvnetGeos, Kidron grate/balustrade, ezraRelief & window/steps polish');
+
+  // 3. photoTextures.ts & kohanim.ts: createStripedAvnetTexture(), paroches diffuse tint & neutral avnet sheen
+  const texSrc = read('src/materials/photoTextures.ts');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(
+    texSrc.includes('function createStripedAvnetTexture(anisotropy: number): THREE.CanvasTexture {')
+      && texSrc.includes("const colors = ['#9b2129', '#34508f', '#7a3563', '#cfc3ad'] as const;")
+      && texSrc.includes('const avnetEmbroidery = createStripedAvnetTexture(Math.min(8, maxAnisotropy));')
+      && texSrc.includes('cavity: 0.35, tint: [1.24, 1.20, 1.22],')
+      && kohanimSrc.includes("name: 'avnet', color: 0xffffff, map: maps.avnetEmbroidery")
+      && kohanimSrc.includes('sheen: 0.28, sheenRoughness: 0.65, sheenColor: new THREE.Color(0xe8e0d2)'),
+    'photoTextures.ts / kohanim.ts missing Pass #56 striped Avnet, paroches lift, or neutral sheen',
+  );
+  console.log('  PASS  photoTextures.ts & kohanim.ts striped Avnet, paroches diffuse lift & neutral sheen');
+
+  // 4. sequences.ts: shifted secondTemplePlaces.payis (-10, kohanim + 0.04, -48)
+  const seqSrc = read('src/data/sequences.ts');
+  assert.ok(
+    seqSrc.includes('payis: standing(-10, kohanim + 0.04, -48, 1.8),')
+      && seqSrc.includes("daily_shema_ketores_payis: viewOf('payis', era, [-1.4, 5.4, 9.4], [0.0, 2.0, -0.4], 48),"),
+    'sequences.ts missing Pass #56 shifted secondTemplePlaces.payis or Tamid S5 camera framing',
+  );
+  console.log('  PASS  sequences.ts shifted secondTemplePlaces.payis & Tamid S5 framing');
+
+  // 5. harHabayisLife.ts: spaced EZRA.sanhedrin / EZRA.courts[1] + FarBatch.ensure() shrink reallocation & dispose
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(
+    lifeSrc.includes('sanhedrin: { x: 74, y: 6.04, z: 38, turn: SOUTH },')
+      && lifeSrc.includes('courts: [{ x: 220, y: 0.04, z: -22, turn: EAST }, { x: 76, y: 6.04, z: -28, turn: WEST }],')
+      && lifeSrc.includes('if (needV > this.vCap || (needV * 3 < this.vCap && this.vCap > 4096)) {')
+      && lifeSrc.includes('if (needI > this.iCap || (needI * 3 < this.iCap && this.iCap > 6144)) {')
+      && lifeSrc.includes('this.mesh.geometry.dispose();')
+      && lifeSrc.includes('this.mesh.geometry = nextGeo;'),
+    'harHabayisLife.ts missing Pass #56 Ezra spacing or FarBatch.ensure() shrink reallocation with dispose',
+  );
+  console.log('  PASS  harHabayisLife.ts Ezra spacing & FarBatch.ensure() shrink/dispose');
+
+  // 6. festivalStaging.ts: seeded jitter in multitude() + aligned staves bearer hand height
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes('const jx = lowDetail ? Math.sin(i * 12.9898 + 1.3) * 0.24 : 0;')
+      && festSrc.includes('const jz = lowDetail ? Math.sin(i * 78.233 + 2.7) * 0.24 : 0;')
+      && festSrc.includes('right: s > 0 ? [-0.21, 3.00, 0.38] : [-0.3, 1.9, 0.95], left: s > 0 ? [0.3, 1.9, 0.95] : [0.21, 3.00, 0.38], nod: 0.2,'),
+    'festivalStaging.ts missing Pass #56 low-detail crowd jitter or aligned staves bearer hand height',
+  );
+  console.log('  PASS  festivalStaging.ts multitude() jitter & aligned staves bearer hand height');
+
+  // 7. hud.ts, sourcesView.ts & main.css: single noResults, backToAllTorah, revealActivePill, .src-pills-cue, @container hud-study, stacked .src-row
+  const hudSrc = read('src/ui/hud.ts');
+  const svSrc = read('src/ui/sourcesView.ts');
+  const cssSrc = read('src/styles/main.css');
+  const noResultsCount = (hudSrc.match(/'noResults'/g) ?? []).length;
+  assert.equal(noResultsCount, 1, `hud.ts must reference 'noResults' exactly once (found ${noResultsCount})`);
+  assert.ok(
+    hudSrc.includes('private revealActivePill(row: HTMLElement): void {')
+      && hudSrc.includes('private syncPillScrollCue(name:')
+      && hudSrc.includes('class="src-pills-cue"'),
+    'hud.ts missing Pass #56 revealActivePill / syncPillScrollCue / .src-pills-cue',
+  );
+  assert.ok(
+    svSrc.includes("backToAllTorah: ['Back to All Torah', 'חזרה לכל מקורות התורה'],")
+      && svSrc.includes("if (chosen === 'archaeology') {"),
+    'sourcesView.ts missing Pass #56 pure-Hebrew backToAllTorah or separated Archaeology filter bar',
+  );
+  assert.ok(
+    cssSrc.includes('container-name: hud-study;')
+      && cssSrc.includes('@container hud-study (max-width: 30.75rem)')
+      && cssSrc.includes('.src-pills-cue')
+      && /@media \(max-width: 520px\)[\s\S]{0,200}\.src-row\s*\{[\s\S]{0,120}flex-direction:\s*column;/.test(cssSrc),
+    'main.css missing Pass #56 @container hud-study, .src-pills-cue, or stacked mobile .src-row',
+  );
+  console.log('  PASS  hud.ts single noResults, sourcesView.ts backToAllTorah, main.css .src-pills-cue / @container hud-study / mobile .src-row');
+
+  // 8. changelog.ts Pass #56 top bullet (EN + 100% pure Hebrew, zero internal jargon, reverent wording)
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const v150 = CHANGELOG_ENTRIES.find((e) => e.version === '1.5.0');
+  const badHe = /אלוה|אלהים|מיהוה|לאדנינו|אלק(?!נה)/;
+  const badEn = /\bGod\b/;
+  assert.ok(v150.en[0].startsWith('Pass #56:'), 'Top EN bullet must start with Pass #56:');
+  assert.ok(v150.he[0].startsWith('סבב 56:'), 'Top HE bullet must start with סבב 56:');
+  assert.ok(!/[A-Za-z]/.test(v150.he[0]), 'Pass #56 Hebrew bullet must contain zero Latin letters');
+  assert.ok(!badEn.test(v150.en[0]), 'Pass #56 EN bullet must not contain standalone "God"');
+  assert.ok(!badHe.test(v150.he[0]), 'Pass #56 HE bullet must follow reverent Hebrew spelling');
+  assert.ok(!/\.(ts|js|mjs|css)\b|FarBatch|MAX_RESIDENT_ERAS|washAvnetGeos|ezraRelief|MAKE_WAY|createStripedAvnetTexture|revealActivePill|src-pills-cue|hud-study|backToAllTorah|noResults/.test(v150.en[0]),
+    'Pass #56 EN changelog bullet must not contain internal file/code jargon');
+  console.log('  PASS  changelog.ts Pass #56 top bullet present (EN + 100% pure Hebrew, zero jargon)');
 }
 
 async function checkPass21(vite) {
@@ -7093,6 +7220,7 @@ async function main() {
     await checkPass53(vite);
     await checkPass54(vite);
     await checkPass55(vite);
+    await checkPass56(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
