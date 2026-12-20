@@ -166,7 +166,7 @@ export function createKedushahController(container: HTMLElement, callbacks: {
       <p></p>
     </div>
     <details style="margin-block: 0 8px">
-      <summary style="cursor:pointer; padding-block:4px; color:var(--hud-gold)">
+      <summary style="cursor:pointer; color:var(--hud-gold)">
         <span></span>
         <b aria-live="polite" style="display:inline-block; padding:2px 7px; border-radius:6px; font-size:.92em"></b>
       </summary>

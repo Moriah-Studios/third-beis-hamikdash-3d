@@ -3009,7 +3009,7 @@ body.has-story-theater .hud-live-day {
   bottom: max(18px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: var(--z-overlay-bar);
-  width: min(740px, calc(100vw - 24px));
+  width: min(840px, calc(100vw - 24px));
   padding: 10px 14px 11px;
   border: 1px solid rgba(212, 175, 55, 0.46);
   border-radius: 7px;
@@ -3025,18 +3025,19 @@ body.has-story-theater .hud-live-day {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 10px;
+  gap: 6px 8px;
   margin-bottom: 6px;
 }
 .st-meta, .st-controls {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
 }
 .st-meta { flex: 1 1 auto; }
-.st-controls { flex: 0 0 auto; }
+.st-controls { flex: 0 0 auto; gap: 4px; }
+.st-controls .pt-mini-btn { padding: 3px 6px; }
 .st-badge {
   flex-shrink: 0;
   padding: 2px 8px;
@@ -3047,6 +3048,7 @@ body.has-story-theater .hud-live-day {
   font: 600 0.68rem/1.3 var(--font-ui);
 }
 .st-story-title {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5308,7 +5310,15 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
 }
 
 /* Narration stays separate from the transport so a long passage can scroll. */
-.st-reading { margin-bottom: 6px; }
+.st-reading {
+  max-height: min(17dvh, 122px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 6px;
+  padding-inline-end: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 55, 0.4) transparent;
+}
 .st-reading .st-narration { margin-bottom: 3px; }
 .st-symbol { display: none; }
 .st-symbol svg { display: block; flex: none; }
@@ -5372,6 +5382,7 @@ body.is-classroom .classroom-bar { max-height: 42dvh; overflow-y: auto; }
   .story-theater > :not(.st-reading), .guided-tour-bar > :not(.gt-caption) { flex: none; }
   .st-reading, .guided-tour-bar .gt-caption {
     min-height: 2.7em;
+    max-height: none;
     overflow-y: auto;
     overscroll-behavior: contain;
     margin: 3px 0;

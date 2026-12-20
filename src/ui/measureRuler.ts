@@ -46,6 +46,8 @@ export interface MeasureRulerOptions {
   allowed(): boolean;
   /** The ruler turned itself on or off. */
   onActive(active: boolean): void;
+  /** Markers or active state changed and the scene should redraw (e.g. deterministic mode). */
+  onChange?(): void;
 }
 
 interface End {
@@ -229,6 +231,7 @@ export class MeasureRuler {
     this.shown = '';
     this.render();
     this.options.onActive(on);
+    this.options.onChange?.();
   }
 
   /** Forget both ends, and keep the ruler on. */
@@ -238,6 +241,7 @@ export class MeasureRuler {
     this.group.visible = false;
     this.shown = '';
     this.render();
+    this.options.onChange?.();
   }
 
   setLanguage(lang: Lang): void {
@@ -350,6 +354,7 @@ export class MeasureRuler {
     this.markers[1]!.visible = this.rings[1]!.visible = this.ends.length === 2;
     this.shown = '';
     this.update();
+    this.options.onChange?.();
   }
 
   private screenUnit(point: THREE.Vector3): number {

@@ -8988,9 +8988,9 @@ async function checkPass72(vite) {
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   assert.ok(
     earlySrc.includes('p.box(trim, [0.68, 0.24, 0.54], [exit, 0.12, sign * 1.42]);')
-      && earlySrc.includes('arm.rotation.x = -0.42 * lift;')
-      && earlySrc.includes('arm.rotation.z = -side * 0.14 * lift;')
-      && earlySrc.includes('forearm.rotation.x = -1.15 * lift;'),
+      && earlySrc.includes('arm.rotation.x = lerp(-0.34, -0.42, lift);')
+      && earlySrc.includes('arm.rotation.z = -side * 0.14;')
+      && earlySrc.includes('forearm.rotation.x = lerp(-0.78, -1.15, lift);'),
     'storyStageExtraEarly.ts missing yoshiyahu_descent footing plinth or shoulder-carry elbow angles',
   );
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
@@ -9152,6 +9152,158 @@ async function checkPass73(vite) {
     'main.css or index.html missing Pass #73 SW focus outline, skip-link, #ui tabindex, description sync, or og:image:alt',
   );
   console.log('  PASS  main.css & index.html SW focus outline, skip-link, #ui tabindex, description & og:image:alt');
+}
+
+async function checkPass74(vite) {
+  console.log('\nPass #74: Festival Pool Clamp & TSL Parity, Garment Pleat Alignment, Moshe/Shlomo/Akiva/Shimon Stories, Chazon Ish Kidron Skirt, Dynamic Scale Reference, Instant Measure Redraw, 44px Kedushah & Scrollable Story Card');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. festivalStaging.ts & tslShaders.ts
+  const festSrc = read('src/builders/festivalStaging.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    festSrc.includes('float core = pow(fall, 2.0);')
+      && festSrc.includes('float inner = pow(fall, 3.0);')
+      && festSrc.includes('mix(vec3(0.92, 0.36, 0.06), vec3(1.0, 0.62, 0.20), inner)')
+      && festSrc.includes('poolCol = min(poolCol / (1.0 + poolCol * 1.4), vec3(0.42, 0.26, 0.10));')
+      && festSrc.includes("{ name: 'vessels--1', near: [-20, 4, 24] }")
+      && festSrc.includes("{ name: 'vessels-1', near: [-20, 4, 28] }")
+      && festSrc.includes("beaconPaint.customProgramCacheKey = () => 'festival-paint-beacon';")
+      && festSrc.includes('totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.62, 0.24)')
+      && festSrc.includes("lifted.customProgramCacheKey = () => `${baseKey}-sukkos-warm`;")
+      && festSrc.includes('right: [-0.24, 1.78, 0.42], left: [0.24, 1.82, 0.44], elbows: { right: [-0.55, -1.0, 0.05], left: [0.55, -1.0, 0.05] }')
+      && festSrc.includes("const lampY = era === 'bayis_shlishi' ? y + (MENORAH.evenHamaalos[0]!.y[1] - MENORAH.position[1]) : y;")
+      && festSrc.includes('right: [-0.42, 2.5, 1.08], left: [0.42, 2.62, 1.08]')
+      && festSrc.includes('m.within(frame(0, 2.64, 1.19, EAST, 0.1), () => drawLog(m, 0, 0, 0, 0.95, 0.13, 2, 9));'),
+    'festivalStaging.ts missing Pass #74 pool clamp, Rosh Chodesh hides, Kiddush HaChodesh warm bounce, Yerushalmi pose, Chanukah lampY, or Tu B’Av log clearance',
+  );
+  const poolIdx = tslSrc.indexOf("case 'festival-pool':");
+  const poolEnd = tslSrc.indexOf('break;', poolIdx);
+  const poolBlock = tslSrc.slice(poolIdx, poolEnd);
+  assert.ok(
+    poolIdx >= 0
+      && poolBlock.includes('pow(fall, 2.0)')
+      && poolBlock.includes('pow(fall, 3.0)')
+      && poolBlock.includes('vec3(0.92, 0.36, 0.06)')
+      && poolBlock.includes('vec3(1.0, 0.62, 0.20)')
+      && poolBlock.includes('min(poolCol.div(poolCol.mul(1.4).add(1.0)), vec3(0.42, 0.26, 0.10))'),
+    'tslShaders.ts festival-pool out of sync with festivalStaging.ts soft-clamped warm amber pool',
+  );
+  console.log('  PASS  festivalStaging.ts & tslShaders.ts pool clamp, TSL parity, and festival staging fixes');
+
+  // 2. humanFigures.ts: aligned cols: 36, from: 1.476, matched seed across all outer-garment presets, symmetric tallit, 72 bells & pomegranates
+  const hfSrc = read('src/builders/humanFigures.ts');
+  const dressStart = hfSrc.indexOf('if (isKGZahav) {');
+  const dressEnd = hfSrc.indexOf('if (!seated) {\n        for (const s of [-1, 1]) {', dressStart);
+  assert.ok(dressStart >= 0 && dressEnd > dressStart, 'humanFigures.ts missing outer-garment presets section');
+  const dressBody = hfSrc.slice(dressStart, dressEnd);
+  assert.equal((dressBody.match(/from:\s*1\.476,/g) ?? []).length, 6, 'Expected 6 outer-garment presets starting at from: 1.476');
+  assert.equal((dressBody.match(/cols:\s*36,/g) ?? []).length, 7, 'Expected 7 outer-garment sheets using cols: 36 (incl. Ephod)');
+  assert.ok(
+    hfSrc.includes('72 bells & pomegranates:')
+      && hfSrc.includes('seed: 1,\n            out: 0.022,')
+      && hfSrc.includes('seed: 1, out: 0.032, theta: [0.58, TAU - 0.58], cols: 36')
+      && hfSrc.includes('seed: 3,\n            out: 0.032,\n            theta: [0.48, TAU - 0.48],')
+      && hfSrc.includes('seed: 2,\n            out: 0.020,\n            theta: [0.24, TAU - 0.24],')
+      && hfSrc.includes('seed: 2,\n            out: 0.032,\n            theta: [0.32, TAU - 0.32],')
+      && hfSrc.includes('seed: 2,\n            out: 0.032,\n            theta: [0.34, TAU - 0.34],')
+      && hfSrc.includes('Math.abs(theta - 0.44) < 0.08 || Math.abs(theta - (TAU - 0.44)) < 0.08'),
+    'humanFigures.ts missing aligned outer-garment seed/cols/from, symmetric tallit opening, or 72 bells & pomegranates comment',
+  );
+  console.log('  PASS  humanFigures.ts aligned cols:36, from:1.476, matched seeds, symmetric tallit & 72 bells/pomegranates');
+
+  // 3. storyStage.ts, storyStageExtraEarly.ts, stories.ts, storiesExtraEarly.ts
+  const stSrc = read('src/builders/storyStage.ts');
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(
+    stSrc.includes("replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2');")
+      && stSrc.includes('yOffsetM: 1.12,'),
+    'storyStage.ts missing shlomo_prayer replaceExhibits or shimon_menorah yOffsetM 1.12',
+  );
+  assert.ok(
+    earlySrc.includes("if (name === moshe) this.elder(rig, role, 'civilian_mishkan');")
+      && earlySrc.includes("if (walking) s.elder(elder, 'pilgrim_biblical', 'civilian_mishkan');"),
+    'storyStageExtraEarly.ts missing civilian_mishkan attire for Moshe / walking elders',
+  );
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  const akiva = TANACH_STORIES.rabbi_akiva_promise.scenes.find((s) => s.id === 'akiva_faith');
+  assert.equal(akiva?.lighting, 'tamid_morning', 'akiva_faith must use tamid_morning lighting');
+  assert.ok((akiva?.glide[0]?.pos[1] ?? 99) <= 10, `akiva_faith opening camera must be lowered, got y=${akiva?.glide[0]?.pos[1]}`);
+  const { EARLY_EXTRA_STORIES } = await vite.ssrLoadModule('/src/data/storiesExtraEarly.ts');
+  assert.ok(EARLY_EXTRA_STORIES.mishkan_eighth_day, 'mishkan_eighth_day missing from storiesExtraEarly.ts');
+  console.log('  PASS  stories & staging: shlomo_prayer, Moshe civilian_mishkan, akiva_faith & shimon_menorah yOffsetM 1.12');
+
+  // 4. scene.ts & templeArchitecture.ts: 1.2× Chazon Ish Kidron terrain sampling, 20 m retaining-wall footing margin & Chazon Ish foundation skirt
+  const sceneSrc = read('src/engine/scene.ts');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    sceneSrc.includes('const chazonScale = 1.2;')
+      && sceneSrc.includes('terrainHeightAt(ciX(outer), t * chazonScale)')
+      && sceneSrc.includes('terrainHeightAt(ciX(t), outer * chazonScale)')
+      && sceneSrc.includes('const stages = Math.ceil((APPROACH_LEVEL - (lowest - 20)) / stage) + 1;')
+      && archSrc.includes("skirt.name = 'chazon-ish-foundation-skirt';")
+      && archSrc.includes("palette.get('limestone', true)"),
+    'scene.ts / templeArchitecture.ts missing 1.2x Chazon Ish Kidron terrain sampling, 20 m footing margin, or foundation skirt',
+  );
+  console.log('  PASS  scene.ts & templeArchitecture.ts 1.2x Chazon Ish Kidron sampling, 20 m footing & foundation skirt');
+
+  // 5. scaleReference.ts & main.ts: dynamic setAmahStandard(id), AMAH_STANDARDS sizing (57.6, 288, 18), scaleTo wiring, 0 Latin in HE
+  const scaleSrc = read('src/builders/scaleReference.ts');
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    scaleSrc.includes('setAmahStandard(id: AmahStandardId): void;')
+      && scaleSrc.includes('const amahMeters = AMAH_STANDARDS[amah].meters;')
+      && scaleSrc.includes('const mountM = Math.round(500 * amahMeters);')
+      && scaleSrc.includes('buildScaleReference(initialAmah: AmahStandardId')
+      && mainSrc.includes('scaleRef = buildScaleReference(shittah.amahStandard);')
+      && mainSrc.includes('controller.setAmahStandard(shittah.amahStandard);')
+      && mainSrc.includes('scaleRef?.setAmahStandard(id);'),
+    'scaleReference.ts / main.ts missing dynamic setAmahStandard(id) or scaleTo wiring',
+  );
+  for (const m of scaleSrc.matchAll(/\bhe:\s*'([^']*)'/g)) {
+    assert.ok(!/[A-Za-z]/.test(m[1]), `Latin char in scaleReference.ts HE literal: ${m[1]}`);
+  }
+  const { AMAH_STANDARDS } = await vite.ssrLoadModule('/src/data/units.ts');
+  const ciAmah = AMAH_STANDARDS.chazon_ish.meters;
+  assert.equal(Number((100 * ciAmah).toFixed(1)), 57.6);
+  assert.equal(Math.round(500 * ciAmah), 288);
+  assert.equal(Math.round((100 * ciAmah) / 3.2), 18);
+  console.log('  PASS  scaleReference.ts & main.ts dynamic Chazon Ish sizing (57.6 m, 288x288 m, ~18 stories) & 0 Latin in HE');
+
+  // 6. measureRuler.ts & main.ts: onChange?(): void called in setActive/clear/place & wired
+  const mrSrc = read('src/ui/measureRuler.ts');
+  assert.ok(
+    mrSrc.includes('onChange?(): void;')
+      && (mrSrc.match(/this\.options\.onChange\?\.\(\);/g) ?? []).length >= 3
+      && mainSrc.includes('onChange: () => { if (deterministic) draw(true); },'),
+    'measureRuler.ts / main.ts missing onChange hook in setActive/clear/place or deterministic redraw wiring',
+  );
+  console.log('  PASS  measureRuler.ts & main.ts onChange hook wired to deterministic redraw');
+
+  // 7. kedushah.css & kedushahOverlay.ts: 44px mobile touch targets
+  const kdCss = read('src/styles/kedushah.css');
+  const kdSrc = read('src/builders/kedushahOverlay.ts');
+  assert.ok(
+    kdCss.includes('@media (pointer: coarse), (max-width: 820px)')
+      && kdCss.includes('.kedushah-panel :is(button, select, summary) { min-height: 44px; }')
+      && kdCss.includes('.kedushah-panel .kd-close {')
+      && kdCss.includes('width: 44px;')
+      && kdCss.includes('height: 44px;')
+      && kdCss.includes('.kedushah-panel .kd-source { min-height: 44px; min-width: 44px;')
+      && !kdSrc.includes('padding-block:4px; color:var(--hud-gold)'),
+    'kedushah.css / kedushahOverlay.ts missing Pass #74 44px mobile touch targets',
+  );
+  console.log('  PASS  kedushah.css & kedushahOverlay.ts 44px mobile touch targets');
+
+  // 8. main.css: .story-theater min(840px, ...) & capped scrollable .st-reading
+  const mainCss = read('src/styles/main.css');
+  assert.ok(
+    mainCss.includes('width: min(840px, calc(100vw - 24px));')
+      && mainCss.includes('max-height: min(17dvh, 122px);')
+      && mainCss.includes('overflow-y: auto;'),
+    'main.css missing Pass #74 .story-theater 840px width or capped scrollable .st-reading',
+  );
+  console.log('  PASS  main.css .story-theater min(840px, ...) & capped scrollable .st-reading');
 }
 
 async function main() {
@@ -9474,6 +9626,7 @@ async function main() {
     await checkPass71(vite);
     await checkPass72(vite);
     await checkPass73(vite);
+    await checkPass74(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

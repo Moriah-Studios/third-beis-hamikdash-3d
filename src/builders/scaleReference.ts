@@ -3,25 +3,28 @@
  *
  * Loaded lazily ONLY when the user turns on "Scale Reference" — zero startup cost.
  * Renders museum-grade architectural benchmarks alongside the active Beis HaMikdash era:
- *  - Vertical height ruler next to the Sanctuary (3-story, 10-story, 15-story / 48 m / 100 amos,
- *    plus a translucent 46 m Statue of Liberty height line & 15-story architectural frame)
+ *  - Vertical height ruler next to the Sanctuary (scaled to the active amah standard, e.g.
+ *    48 m / ~15 stories at 48 cm or 57.6 m / ~18 stories at 57.6 cm, plus a fixed 46 m
+ *    15-story architectural frame)
  *  - Human scale silhouette (1.75 m) beside the monumental Ulam doorway (20 × 40 amos)
  *    and (in Bayis Sheni) beside a highlighted 13.6 m × 3.3 m Western Stone block on the Kotel
- *  - Regulation 100 m × 50 m football field outline on the 240 × 240 m Har HaBayis plateau
+ *  - Regulation 100 m × 50 m football field outline on the Har HaBayis plateau (240 × 240 m
+ *    at 48 cm or 288 × 288 m at 57.6 cm)
  *
  * All Hebrew labels are 100% pure Hebrew (zero Latin characters).
  */
 import * as THREE from 'three';
-import { AMAH } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { Lang } from '../data/i18n';
+import { AMAH_STANDARDS, BASE_AMAH_METERS, templeAmosToWorldMeters, type AmahStandardId } from '../data/units';
 
 export interface ScaleReferenceController {
   readonly group: THREE.Group;
   setVisible(visible: boolean): void;
   setEra(era: TempleEraId): void;
   setLanguage(lang: Lang): void;
+  setAmahStandard(id: AmahStandardId): void;
   dispose(): void;
 }
 
@@ -72,7 +75,9 @@ function makeSpriteLabel(text: string, color: string, scale = 1): THREE.Sprite {
   return sprite;
 }
 
-function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; disposables: Array<{ dispose(): void }> } {
+const fmtM = (m: number): string => String(Number(m.toFixed(1)));
+
+function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): { root: THREE.Group; disposables: Array<{ dispose(): void }> } {
   const root = new THREE.Group();
   root.name = `scale-reference-${era}`;
   const disposables: Array<{ dispose(): void }> = [];
@@ -103,6 +108,11 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
   const labels: LabelSpec[] = [];
   const tent = era === 'mishkan' || era === 'shiloh';
 
+  const amahMeters = AMAH_STANDARDS[amah].meters;
+  const scale = amahMeters / BASE_AMAH_METERS;
+  const toWorldX = (xAmos: number): number => templeAmosToWorldMeters(xAmos, 0, 0, scale)[0];
+  const mountM = Math.round(500 * amahMeters); // 240 m (48 cm) or 288 m (57.6 cm)
+
   // Sanctuary floor & total height in world metres
   const floorAmos =
     era === 'bayis_shlishi' ? 4
@@ -113,12 +123,12 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
       : era === 'bayis_rishon' ? 30
         : era === 'bayis_sheni_ezra' ? 60
           : 100;
-  const floorY = floorAmos * AMAH;
-  const totalHM = sanctuaryHAmos * AMAH; // 4.8 m, 14.4 m, 28.8 m, or 48.0 m
+  const floorY = floorAmos * amahMeters;
+  const totalHM = sanctuaryHAmos * amahMeters; // 4.8/5.8 m, 14.4/17.3 m, 28.8/34.6 m, or 48/57.6 m
 
   // --- 1. Vertical height ruler & 15-story building benchmark cleanly outside the Azarah/Soreg wall ---
-  const rulerX = (tent ? -99 : -62) * AMAH;
-  const rulerZ = (tent ? 14 : era === 'bayis_sheni' ? 92 : era === 'bayis_shlishi' ? 78 : 82) * AMAH;
+  const rulerX = toWorldX(tent ? -99 : -62);
+  const rulerZ = (tent ? 14 : era === 'bayis_sheni' ? 92 : era === 'bayis_shlishi' ? 78 : 82) * amahMeters;
   const rulerFloorY = tent ? floorY : 0; // stands on the open Har HaBayis pavement outside the Azarah!
   // Main vertical mast from Har HaBayis pavement up to Sanctuary parapet top
   const heichalTopY = floorY + totalHM;
@@ -126,7 +136,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
   seg([rulerX - 1.5, rulerFloorY, rulerZ], [rulerX + 1.5, rulerFloorY, rulerZ], GOLD);
   seg([rulerX - 3, heichalTopY, rulerZ], [rulerX + 3, heichalTopY, rulerZ], GOLD);
 
-  // Story ticks (3.2 m per modern story)
+  // Story ticks (3.2 m per modern story, fixed in real metres)
   const storyM = 3.2;
   const stories = Math.round(totalHM / storyM);
   for (let s = 1; s <= stories; s++) {
@@ -139,19 +149,20 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
 
   labels.push({
     pos: [tent ? rulerX : rulerX - 14.5, tent ? heichalTopY + 1.8 : heichalTopY - 2.6, rulerZ],
-    en: `${sanctuaryHAmos} amos · ${totalHM.toFixed(0)} m (~${stories} stories)`,
-    he: `${sanctuaryHAmos} אמה · ${totalHM.toFixed(0)} מ׳ (כ־${stories} קומות)`,
+    en: `${sanctuaryHAmos} amos · ${fmtM(totalHM)} m (~${stories} stories)`,
+    he: `${sanctuaryHAmos} אמה · ${fmtM(totalHM)} מ׳ (כ־${stories} קומות)`,
     color: '#ffcf6b',
     scale: tent ? 0.56 : 1.12,
   });
 
   if (!tent && totalHM >= 28) {
-    // Translucent 15-story modern building wireframe standing cleanly on Har HaBayis beside the Heichal
+    // Translucent 15-story modern building wireframe fixed in real metres standing beside the Heichal
     const bx0 = rulerX + 5;
     const bx1 = bx0 + 15;
     const bz0 = rulerZ - 7;
     const bz1 = rulerZ + 7;
     const benchH = Math.min(totalHM, 46); // 46 m = Statue of Liberty height (base to torch) / ~15 stories
+    const benchStories = Math.round(benchH / storyM);
     wireBox(bx0, bx1, rulerFloorY, rulerFloorY + benchH, bz0, bz1, CYAN);
     for (let y = rulerFloorY + storyM; y < rulerFloorY + benchH - 0.5; y += storyM) {
       rectXZ(bx0, bx1, bz0, bz1, y, CYAN);
@@ -172,20 +183,20 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
 
     labels.push({
       pos: [(bx0 + bx1) / 2, rulerFloorY + benchH * 0.56, bz1 + 3.5],
-      en: totalHM >= 46 ? '15-story tower · 46 m' : '9-story tower · 29 m',
-      he: totalHM >= 46 ? 'מגדל 15 קומות · 46 מ׳' : 'מגדל 9 קומות · 29 מ׳',
+      en: totalHM >= 46 ? '15-story tower · 46 m' : `${benchStories}-story tower · ${fmtM(benchH)} m`,
+      he: totalHM >= 46 ? 'מגדל 15 קומות · 46 מ׳' : `מגדל ${benchStories} קומות · ${fmtM(benchH)} מ׳`,
       color: '#5ce1e6',
       scale: 1.02,
     });
   }
 
   // --- 2. 1.75 m Human Scale Silhouette beside the Ulam / Sanctuary Entrance ---
-  const doorX = (tent ? -97 : -47) * AMAH;
-  const doorZ = (tent ? 3.5 : 14) * AMAH;
+  const doorX = toWorldX(tent ? -97 : -47);
+  const doorZ = (tent ? 3.5 : 14) * amahMeters;
   const doorFloorY = (era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
     ? ERA_LAYOUT.bayis_sheni.levels.ulam
     : era === 'bayis_shlishi' ? 9
-      : 0) * AMAH;
+      : 0) * amahMeters;
   // Crisp glowing 1.75 m sculpted human silhouette (draped robe, shoulders, neck & head)
   const humanMat = new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.85, fog: false });
   const bodyGeo = new THREE.LatheGeometry(
@@ -213,8 +224,8 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
   // --- 3. Regulation Football Field (100 m × 50 m) on the Temple Mount plateau ---
   if (!tent) {
     // Place in the open southern esplanade (inside 500×500 in Shlishi/Rishon/Ezra, or in the huge southern expansion in Sheni!)
-    const fieldCenterX = era === 'bayis_sheni' ? -18 : 0;
-    const fieldCenterZ = era === 'bayis_sheni' ? 148 : 82;
+    const fieldCenterX = era === 'bayis_sheni' ? -18 : toWorldX(0);
+    const fieldCenterZ = era === 'bayis_sheni' ? 148 : 82 * scale;
     const halfL = 50; // 100 m long E-W
     const halfW = 25; // 50 m wide N-S
     const fy = 0.25;
@@ -242,10 +253,10 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
       pos: [fieldCenterX, fy + 6.5, fieldCenterZ],
       en: era === 'bayis_sheni'
         ? 'Football Field (100 × 50 m) · Herod’s Mount is 488 m long'
-        : 'Football Field (100 × 50 m) · Har HaBayis is 240 × 240 m',
+        : `Football Field (100 × 50 m) · Har HaBayis is ${mountM} × ${mountM} m`,
       he: era === 'bayis_sheni'
         ? 'מגרש כדורגל (100×50 מ׳) · מתחם הורדוס 488 מ׳'
-        : 'מגרש כדורגל (100×50 מ׳) · הר הבית 240×240 מ׳',
+        : `מגרש כדורגל (100×50 מ׳) · הר הבית ${mountM}×${mountM} מ׳`,
       color: '#5ce1e6',
       scale: 1.65,
     });
@@ -253,8 +264,8 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
 
   // --- 4. Bayis Sheni: Highlight the 13.6 m × 3.3 m Western Stone block on the Kotel! ---
   if (era === 'bayis_sheni') {
-    const wx = HERODIAN_AMOS.wilson[0] * AMAH - 0.6;
-    const wz = (HERODIAN_AMOS.wilson[1] + 58) * AMAH;
+    const wx = HERODIAN_AMOS.wilson[0] * BASE_AMAH_METERS - 0.6;
+    const wz = (HERODIAN_AMOS.wilson[1] + 58) * BASE_AMAH_METERS;
     const wy = -17.5;
     const yaw = HERODIAN_WALLS_AMOS.westLowerYaw;
     const dx = Math.cos(yaw) * 6.8, dz = -Math.sin(yaw) * 6.8;
@@ -297,13 +308,14 @@ function buildScaleForEra(era: TempleEraId, lang: Lang): { root: THREE.Group; di
   return { root, disposables };
 }
 
-export function buildScaleReference(): ScaleReferenceController {
+export function buildScaleReference(initialAmah: AmahStandardId = 'rav_chaim_naeh'): ScaleReferenceController {
   const group = new THREE.Group();
   group.name = 'scale-reference';
   group.visible = false;
 
   let era: TempleEraId = 'bayis_shlishi';
   let lang: Lang = 'en';
+  let amah: AmahStandardId = initialAmah;
   let current: { root: THREE.Group; disposables: Array<{ dispose(): void }> } | null = null;
   let dirty = true;
 
@@ -317,7 +329,7 @@ export function buildScaleReference(): ScaleReferenceController {
   const rebuildIfVisible = (): void => {
     if (!group.visible || !dirty) return;
     clear();
-    current = buildScaleForEra(era, lang);
+    current = buildScaleForEra(era, lang, amah);
     group.add(current.root);
     dirty = false;
   };
@@ -337,6 +349,12 @@ export function buildScaleReference(): ScaleReferenceController {
     setLanguage(next: Lang) {
       if (next === lang) return;
       lang = next;
+      dirty = true;
+      rebuildIfVisible();
+    },
+    setAmahStandard(next: AmahStandardId) {
+      if (next === amah) return;
+      amah = next;
       dirty = true;
       rebuildIfVisible();
     },

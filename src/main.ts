@@ -1744,13 +1744,14 @@ async function boot(): Promise<Temple> {
   const syncScaleRef = onDemand(
     async () => {
       const { buildScaleReference } = await import('./builders/scaleReference');
-      scaleRef = buildScaleReference();
+      scaleRef = buildScaleReference(shittah.amahStandard);
       engine.scene.add(scaleRef.group);
       return scaleRef;
     },
     (controller) => {
       controller.setEra(era);
       controller.setLanguage(lang);
+      controller.setAmahStandard(shittah.amahStandard);
       controller.setVisible(scaleRefOn);
     },
   );
@@ -1942,6 +1943,8 @@ async function boot(): Promise<Temple> {
     const squareOutlet = architecture.group.getObjectByName('spring-outlet-square');
     if (herodianOutlet) herodianOutlet.visible = existingPlatformOn;
     if (squareOutlet) squareOutlet.visible = !existingPlatformOn;
+    const ciSkirt = architecture.group.getObjectByName('chazon-ish-foundation-skirt');
+    if (ciSkirt) ciSkirt.visible = era === 'bayis_shlishi' && temples.scale.x > 1.01 && today !== 'present_only' && !storyHidingTemple;
     film.setExistingPlatform(existingPlatformOn);
     festival?.setExistingPlatform?.(existingPlatformOn);
     jerusalemCity?.setExistingPlatform(existingPlatformOn);
@@ -2091,6 +2094,10 @@ async function boot(): Promise<Temple> {
     cutaway?.setAmahStandard(id);
     keilimUi?.setAmahStandard(id);
     guidedTour?.setAmahStandard(id);
+    scaleRef?.setAmahStandard(id);
+    const ciSkirt = architecture.group.getObjectByName('chazon-ish-foundation-skirt');
+    if (ciSkirt) ciSkirt.visible = era === 'bayis_shlishi' && scale > 1.01 && today !== 'present_only' && !storyHidingTemple;
+    if (deterministic && scaleRef?.group.visible) draw(true);
     engine.visibility.invalidateShadows();
   };
 
@@ -3572,6 +3579,7 @@ async function boot(): Promise<Temple> {
         lang,
         allowed: () => !vr?.isPresenting,
         onActive: (active) => hud.setMeasuring(active),
+        onChange: () => { if (deterministic) draw(true); },
       });
       hud.attach(ruler.element);
       ruler.setActive(true);
