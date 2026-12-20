@@ -453,7 +453,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
   esrog_nisuch: {
     id: 'esrog_nisuch',
     title: {
-      en: 'The Esrogim of Sukkos — The Sadducee Kohen Gadol at Nisuch HaMayim',
+      en: 'The Esrogim of Sukkos — Nisuch HaMayim',
       he: 'אתרוגי הסוכות — מעשה הצדוקי בניסוך המים',
     },
     sourceBadge: {

@@ -42,35 +42,57 @@ interface LabelSpec {
 
 function makeSpriteLabel(text: string, color: string, scale = 1): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  const w = 768, h = 128;
+  const w = 1152, h = 192;
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
 
-  // Crisp translucent museum pill with strong border for aerial legibility
-  ctx.fillStyle = 'rgba(10, 9, 14, 0.88)';
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 4;
-  const r = 24;
+  // High-contrast museum pill with subtle gold rim for crisp overview legibility
+  const r = 36;
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 9, 14, 0.94)';
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
+  ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.roundRect(8, 10, w - 16, h - 20, r);
+  ctx.roundRect(10, 12, w - 20, h - 24, r);
   ctx.fill();
   ctx.stroke();
 
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(16, 18, w - 32, h - 36, r - 6);
+  ctx.stroke();
+  ctx.restore();
+
+  // Fit font size proportionally (no horizontal glyph squishing)
+  const maxTextW = w - 84;
+  let fontPx = 62;
+  ctx.font = `800 ${fontPx}px system-ui, -apple-system, sans-serif`;
+  const measured = ctx.measureText(text).width;
+  if (measured > maxTextW) {
+    fontPx = Math.max(38, Math.floor((fontPx * maxTextW) / measured));
+    ctx.font = `800 ${fontPx}px system-ui, -apple-system, sans-serif`;
+  }
+
+  ctx.save();
   ctx.fillStyle = color;
   ctx.direction = /[\u0590-\u05ff]/.test(text) ? 'rtl' : 'ltr';
-  ctx.font = '700 40px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, w / 2, h / 2 + 2, w - 56);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 6;
+  ctx.fillText(text, w / 2, h / 2 + 2, maxTextW);
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, fog: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(24 * scale, 4 * scale, 1);
+  // 1.45× larger overview world scale (preserving 6:1 pill aspect)
+  sprite.scale.set(34.8 * scale, 5.8 * scale, 1);
   sprite.renderOrder = 20;
   return sprite;
 }

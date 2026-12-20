@@ -5639,9 +5639,9 @@ async function checkPass53(vite) {
   // 3. main.css strengthened .hud-card gradient & .hud-card-caption text-shadow + shiur.css 66px clearance
   const mainCss = read('src/styles/main.css');
   assert.ok(
-    mainCss.includes('rgba(13, 11, 8, 0.90) 0%, rgba(13, 11, 8, 0.80) 76%, rgba(13, 11, 8, 0.24) 100%')
+    mainCss.includes('rgba(13, 11, 8, 0.90) 0%, rgba(13, 11, 8, 0.80) 76%, rgba(13, 11, 8, 0.54) 100%')
       && /\.hud-card-caption\s*\{[^}]*text-shadow:/.test(mainCss),
-    'main.css must strengthen .hud-card gradient (0.90, 0.80, 0.24) and add text-shadow to .hud-card-caption',
+    'main.css must strengthen .hud-card gradient (0.90, 0.80, 0.54) and add text-shadow to .hud-card-caption',
   );
   const shiurCss = read('src/styles/shiur.css');
   assert.equal(
@@ -9613,6 +9613,115 @@ function checkPass77() {
   console.log('  PASS  minimap.ts compact controls & collapsed badge raised to 44px');
 }
 
+async function checkPass78(vite) {
+  console.log('\nPass #78: Batched Shohevah Lampstands & Amber Pools, Chanukah Cruse/Shards/Hides, Varied Mishkan Elders, Yoash/Chanah/Esrog/Teves/Nikanor & Avodah Craft, Crisp .hud-card Tail & Larger Scale Reference Labels');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. storyStage.ts: batched golden lampstand, LatheGeometry flames, amberPool, yoash_hidden replaceExhibits, tucked hold_spear, chanah_approach dress override, Sefalim AO, esrog_feet_pour water arc & label anchor
+  const stSrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    stSrc.includes("geo.get(`merged:story-lampstand-gold:${heightAmos}`")
+      && stSrc.includes("geo.get(`merged:story-lampstand-ladder:${heightAmos}`")
+      && stSrc.includes("geo.lathe('story-lamp-flame-outer'")
+      && stSrc.includes("geo.lathe('story-lamp-flame-core'")
+      && stSrc.includes('amberPool: track(new THREE.MeshBasicMaterial({')
+      && stSrc.includes('const pool = new THREE.Mesh(geo.circle(3.8, 20), mats.amberPool);')
+      && stSrc.includes('for (const tex of mats.textures) tex.dispose();')
+      && stSrc.includes("replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'service-1', 'service--1', 'blessing-1', 'blessing--1');")
+      && stSrc.includes('a.leftArm.rotation.z = -0.14;')
+      && stSrc.includes('a.leftForearm.rotation.x = -1.18;')
+      && stSrc.includes("dress: 'civilian_shiloh'")
+      && stSrc.includes('const ao = new THREE.Mesh(aoGeo, mats.contactShadow);')
+      && stSrc.includes('const sefalimAnchor = new THREE.Object3D();')
+      && stSrc.includes('const arcOut = Math.sin(u * Math.PI) * 0.085;'),
+    'storyStage.ts missing Pass #78 lampstand batching/flames/amberPool, yoash_hidden replaceExhibits, tucked hold_spear, chanah_approach dress, Sefalim AO, or esrog_feet_pour arc/anchor',
+  );
+  console.log('  PASS  storyStage.ts batched lampstands, Lathe flames, amberPool, Yoash/Chanah/Sefalim/Esrog fixes');
+
+  // 2. humanFigures.ts: civilian_mishkan uses LINEN_WARM + TECHEILES stripe
+  const hfSrc = read('src/builders/humanFigures.ts');
+  assert.ok(
+    /dress === 'civilian_mishkan'\s*\?\s*LINEN_WARM/.test(hfSrc)
+      && hfSrc.includes("const stripeRgb = isSage || dress === 'civilian_sheni' || dress === 'civilian_mishkan' ? TECHEILES : ARGAMAN;"),
+    'humanFigures.ts civilian_mishkan must use LINEN_WARM tallit with TECHEILES stripe',
+  );
+  console.log('  PASS  humanFigures.ts civilian_mishkan LINEN_WARM + TECHEILES stripe');
+
+  // 3. storyStageExtraEarly.ts: gatherAtTent varied elders with disposed s.own(...) cloth dyes
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(
+    earlySrc.includes('const elderWoolDyes = [0xe8dcc2, 0xcab087, 0xbfa992, 0x9aa384, 0xd9c6a3, 0x8d979f, 0xd6bfa0, 0xaba28b] as const;')
+      && earlySrc.includes('if (clothBank) s.own(clothBank);')
+      && earlySrc.includes('const mat = s.own(clothBank.clothMat.clone());'),
+    'storyStageExtraEarly.ts gatherAtTent must vary elders with disposed s.own(...) cloth dyes',
+  );
+  console.log('  PASS  storyStageExtraEarly.ts gatherAtTent varied desert-wool dyes with s.own cleanup');
+
+  // 4. storyStageExtraLater.ts: tevesTamidEndures label anchored to i === 0 (1.65), nikanorSages spread east
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    /!i \? \{ en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' \} : undefined,\s*!i \? 1\.65 : undefined/.test(laterSrc)
+      && laterSrc.includes('[[19.2, -3.2, 24.5, -1.6], [20.8, 1.4, 26.0, 2.2], [19.0, 5.2, 24.0, 1.8], [18.8, -6.2, 23.8, -2.6]]'),
+    'storyStageExtraLater.ts missing Pass #78 tevesTamidEndures i===0 label (1.65) or nikanorSages east shift',
+  );
+  console.log('  PASS  storyStageExtraLater.ts tevesTamidEndures i===0 label & nikanorSages east spread');
+
+  // 5. festivalStaging.ts: chanukah_cruse hides, drawCruse(m, true), 3D warm terracotta shards, reused sukkos-warm-cloth, shavuos_procession clearance, shabbos_lechem_exchange stance, exact 6 TB_NO_POINT_LIGHTS
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes('() => drawCruse(m, true)')
+      && festSrc.includes('const warmClay = linear(0xc97d4f);')
+      && festSrc.includes('m.box(0, 0, 0, w, 0.042, d, shade(warmClay, 0.88 + (k % 3) * 0.09));')
+      && festSrc.includes("lifted.customProgramCacheKey = () => 'sukkos-warm-cloth';")
+      && festSrc.includes("lifted.userData.tsl = { kind: 'sukkos-warm-cloth' };")
+      && festSrc.includes("hides: era === 'bayis_sheni' ? [")
+      && festSrc.includes("for (let pz = -width; pz < (third ? -0.4 : width); pz += 1.62)")
+      && festSrc.includes('{ shape: child, at: [x + 0.65, y, z - 4.95], turn: WEST, color: dyeOf(8), size: 0.62 },')
+      && festSrc.includes('const stand = 0.68 / AMAH;'),
+    'festivalStaging.ts missing Pass #78 Chanukah cruse/shards/warm-cloth/hides, Shavuos ox/curb clearance, or Shabbos lechem stance',
+  );
+  assert.equal((festSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 6, 'festivalStaging.ts must keep exact 6 TB_NO_POINT_LIGHTS');
+  console.log('  PASS  festivalStaging.ts Chanukah cruse/shards/hides, sukkos-warm-cloth reuse, Shavuos & Shabbos spacing, exact 6 TB_NO_POINT_LIGHTS');
+
+  // 6. avodahSequences.ts: wider WHITES ivory/linen spread & deterministic height/yaw jitter
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  assert.ok(
+    avodahSrc.includes('const WHITES = [0xfffdf8, 0xf6efde, 0xeae1cd, 0xfff5da, 0xe4d9c4, 0xfcf9f0, 0xefe6d2, 0xfbf4e4]')
+      && avodahSrc.includes('const facing = WEST + (random() - 0.5) * 0.24;')
+      && avodahSrc.includes('const height = 0.95 + random() * 0.09;'),
+    'avodahSequences.ts missing Pass #78 wider WHITES spread or height/yaw jitter',
+  );
+  console.log('  PASS  avodahSequences.ts wider WHITES ivory/linen spread & height/yaw jitter');
+
+  // 7. main.css: .hud-card LTR & RTL tail alpha 0.54 + padding-inline-end: 28px
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('padding-inline-end: 28px;')
+      && cssSrc.includes('background: linear-gradient(90deg, rgba(13, 11, 8, 0.90) 0%, rgba(13, 11, 8, 0.80) 76%, rgba(13, 11, 8, 0.54) 100%);')
+      && cssSrc.includes('[dir=\'rtl\'] .hud-card { background: linear-gradient(270deg, rgba(13, 11, 8, 0.90) 0%, rgba(13, 11, 8, 0.80) 76%, rgba(13, 11, 8, 0.54) 100%); }'),
+    'main.css missing Pass #78 .hud-card LTR/RTL 0.54 tail alpha or padding-inline-end: 28px',
+  );
+  console.log('  PASS  main.css .hud-card LTR/RTL 0.54 tail alpha & padding-inline-end: 28px');
+
+  // 8. scaleReference.ts: 1152x192 canvas & 34.8 * scale, 5.8 * scale sprite labels
+  const scaleSrc = read('src/builders/scaleReference.ts');
+  assert.ok(
+    scaleSrc.includes('const w = 1152, h = 192;')
+      && scaleSrc.includes('sprite.scale.set(34.8 * scale, 5.8 * scale, 1);'),
+    'scaleReference.ts missing Pass #78 1152x192 canvas or 34.8 * scale, 5.8 * scale',
+  );
+  console.log('  PASS  scaleReference.ts 1152x192 canvas & 34.8/5.8 overview sprite scale');
+
+  // 9. stories.ts: esrog_nisuch EN title shortened cleanly
+  const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
+  assert.equal(
+    TANACH_STORIES.esrog_nisuch.title.en,
+    'The Esrogim of Sukkos — Nisuch HaMayim',
+    `esrog_nisuch EN title mismatch: ${TANACH_STORIES.esrog_nisuch.title.en}`,
+  );
+  console.log('  PASS  stories.ts esrog_nisuch shortened EN title');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -9937,6 +10046,7 @@ async function main() {
     checkPass75();
     checkPass76();
     checkPass77();
+    await checkPass78(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
