@@ -3958,6 +3958,57 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
 }
 
 /**
+ * A parted curtain across Z (for north/south Azarah gates running along X), hanging from `y1` to `y0`
+ * between `x0 - half` and `x0 + half` with `open` amos clear on each side of `x0`. Batches cleanly into `w.kit`.
+ */
+function drapeAcrossZ(
+  w: Workshop,
+  mat: THREE.Material,
+  x0: number,
+  z: number,
+  y0: number,
+  y1: number,
+  half: number,
+  open: number,
+  { depth = 0.2, rod = true } = {},
+): void {
+  const [cols, rows] = [36, 8];
+  for (const s of signs) {
+    for (const face of mat === w.m.tapestry ? signs : [1]) {
+      const sheet = new Sculpt();
+      sheet.grid(rows, cols, (i, j, o) => {
+        const [u, v] = [j / cols, i / rows];
+        const fold = Math.sin(u * TAU * 6 + s) + 0.28 * Math.sin(u * TAU * 15 + v * 3);
+        o.x = x0 + s * (half + (open - half) * u);
+        o.y = y0 + v * (y1 - y0);
+        o.z = z + fold * depth * (0.35 + 0.65 * u) * 0.5;
+        o.u = 0.5 + (face * s * (1 - u)) / 2;
+        o.v = v;
+      }, { outward: v3(0, 0, face) });
+      w.kit.add(face > 0 ? mat : w.m.tapestryBack, sheet.build(), false);
+    }
+    if (open > 0.01) {
+      const y = y0 + (y1 - y0) * 0.38;
+      const innerX = x0 + s * (open + 0.08);
+      const jambX = x0 + s * half;
+      const faceZ = z + depth * 0.56;
+      w.kit.rod(w.m.gold, [innerX, y, faceZ], [jambX, y + 0.34, z], 0.042, 6);
+      w.kit.add(w.m.gold, new THREE.TorusGeometry(0.13, 0.028, 6, 10).translate(jambX - s * 0.04, y + 0.34, z), false);
+      w.kit.add(w.m.gold, new THREE.TorusGeometry(0.11, 0.024, 6, 10).translate(innerX, y, faceZ), false);
+    }
+  }
+  if (rod) {
+    w.kit.rod(w.m.gold, [x0 - half - 0.14, y1 + 0.1, z], [x0 + half + 0.14, y1 + 0.1, z], 0.09, 8);
+    for (const s of signs) {
+      for (let i = 0; i < 5; i++) {
+        const rx = x0 + s * lerp(open + 0.05, half - 0.1, i / 4);
+        w.kit.add(w.m.gold, new THREE.TorusGeometry(0.15, 0.03, 5, 10).translate(rx, y1 + 0.05, z), false);
+      }
+    }
+  }
+}
+
+/**
  * Closed elliptical spun-gold cuff band with top/bottom rolled bead lips and a gently domed outer belly.
  * Uses analytic welded normals across `a = 0 / 2π` so there are zero flat vertical stripes or seam creases.
  */
@@ -11246,7 +11297,62 @@ function lyre(f: Face, wood: THREE.Material, strings: THREE.Material, u: number,
   for (let i = -2; i <= 2; i++) f.box(strings, u + i * 0.11 * size - 0.012, u + i * 0.11 * size + 0.012, y + 0.3 * size, y + 1.05 * size, d + 0.1, d + 0.124, false);
 }
 
-/** The chamber of Pinchas, who dressed the Kohanim, and that of those who made the Chavitin. Middos 1:4. */
+/** The 24 priestly watches (Divrei HaYamim I 24:7–18) inscribed above Pinchas's 96 garment niches (Klei HaMikdash 8:8). */
+const MISHMAR_HEADERS: readonly (readonly string[])[] = [
+  ['יהויריב', 'ידעיה', 'חרים', 'שעורים', 'מלכיה', 'מימין', 'הקוץ', 'אביה'],
+  ['ישוע', 'שכניהו', 'אלישיב', 'יקים', 'חפה', 'ישבאב', 'בלגה', 'אמר'],
+  ['חזיר', 'הפצץ', 'פתחיה', 'יחזקאל', 'יכין', 'גמול', 'דליהו', 'מעזיהו'],
+];
+
+/** Create an inscribed cedar-and-gold Mishmar header band material (safe in headless Node without DOM). */
+function makeMishmarHeaderMat(w: Workshop, names: readonly string[]): THREE.Material {
+  if (typeof document === 'undefined') return w.m.gold;
+  const cw = 1024;
+  const ch = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return w.m.gold;
+  ctx.fillStyle = '#3a2414';
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.strokeStyle = '#c89b3c';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, cw - 6, ch - 6);
+  const cellW = cw / names.length;
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 32px "Frank Ruhl Libre Variable", "David Libre", "Noto Serif Hebrew", serif';
+  names.forEach((heName, idx) => {
+    const cx = cw - (idx + 0.5) * cellW;
+    if (idx > 0) {
+      ctx.beginPath();
+      ctx.moveTo(cw - idx * cellW, 12);
+      ctx.lineTo(cw - idx * cellW, ch - 12);
+      ctx.strokeStyle = '#b98c32';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#f0cb6d';
+    ctx.fillText(heName, cx, ch * 0.53, cellW - 10);
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  w.ownedTextures.push(tex);
+  const mat = new THREE.MeshStandardMaterial({
+    name: 'pinchas-mishmar-header',
+    map: tex,
+    roughness: 0.62,
+    metalness: 0.25,
+    side: THREE.FrontSide,
+  });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  return w.ownMaterial(mat);
+}
+
+/** The chamber of Pinchas, who dressed the Kohanim, and that of those who made the Chavitin. Middos 1:4; Klei HaMikdash 8:8–10. */
 function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
   const { m } = w;
   chamber(w, x0, x1, -25, -13, y, 11, 's');
@@ -11255,21 +11361,120 @@ function nikanorChambers(w: Workshop, x0: number, x1: number, y: number): void {
   {
     const kit = w.kit;
     const c = mid(x0, x1);
-    // Pinchas: a wardrobe with folded garments, and tunics on a rail.
-    kit.slab(m.cedar, c - 2.6, c + 2.6, y, y + 6.4, -24.2, -22.8);
-    for (let shelf = 0; shelf < 4; shelf++) {
-      const lo = y + 0.5 + shelf * 1.45;
-      kit.slab(m.dark, c - 2.4, c + 2.4, lo, lo + 1.2, -22.82, -22.76);
-      for (let i = 0; i < 5; i++) {
-        kit.slab(m.linen, c - 2.2 + i * 0.92, c - 1.55 + i * 0.92, lo, lo + 0.42, -23, -22.35);
-        if ((i + shelf) % 2) kit.slab([m.wool, m.linen, m.tapestry][i % 3]!, c - 2.15 + i * 0.92, c - 1.6 + i * 0.92, lo + 0.42, lo + 0.62, -22.95, -22.4);
+    // Pinchas: 96 recessed garment niches (Chalonas — 4 garment rows × 24 Mishmaros columns)
+    // across the north (8 cols), west (8 cols), and east (8 cols) walls, plus a separate locked
+    // cedar-and-gold chest for the Kohen Gadol's golden garments (Klei HaMikdash 8:8–10).
+    w.about('pinchas_96_niches', () => {
+      const rows = 4;
+      const baseH = y + 0.55;
+      const rowStep = 1.65;
+      const cabTop = baseH + rows * rowStep;
+      const nicheDepth = 0.85;
+      const backZ = -24.18;
+      const addBank = (
+        bankIdx: number,
+        spanLen: number,
+        cols: number,
+        toWorld: (u: number, ly: number, d: number) => V3,
+        boxLocal: (mat: THREE.Material, u0: number, u1: number, lo: number, hi: number, d0: number, d1: number) => void,
+        faceYaw: number,
+      ): void => {
+        const colW = spanLen / cols;
+        // Backing & recessed dark shell + outer plinth
+        boxLocal(m.cedar, 0, spanLen, y, baseH, 0, nicheDepth);
+        boxLocal(m.dark, 0.04, spanLen - 0.04, baseH, cabTop, 0.02, 0.08);
+        // Horizontal shelves (5 boards bounding 4 garment rows: breeches, tunic, sash, turban)
+        for (let r = 0; r <= rows; r++) {
+          const sy = baseH + r * rowStep;
+          boxLocal(m.cedar, 0, spanLen, sy - 0.06, sy + 0.06, 0, nicheDepth);
+        }
+        // Vertical dividers forming `cols` Mishmar columns
+        for (let col = 0; col <= cols; col++) {
+          const u = col * colW;
+          boxLocal(m.cedar, u - 0.045, u + 0.045, baseH, cabTop, 0, nicheDepth);
+        }
+        // Folded white linen garment stack tucked inside every cubby (batched into w.kit)
+        for (let r = 0; r < rows; r++) {
+          const lo = baseH + r * rowStep + 0.06;
+          for (let col = 0; col < cols; col++) {
+            const u0 = col * colW + 0.09;
+            const u1 = (col + 1) * colW - 0.09;
+            const bundleH = r === 2 ? 0.28 : r === 3 ? 0.44 : 0.38;
+            boxLocal(m.linen, u0, u1, lo, lo + bundleH, 0.14, nicheDepth - 0.08);
+            // Subtle secondary folded layer for visual depth
+            if ((r + col) % 2 === 0) {
+              boxLocal(m.linen, u0 + 0.04, u1 - 0.04, lo + bundleH, lo + bundleH + 0.16, 0.18, nicheDepth - 0.12);
+            } else if (r === 2) {
+              // Rolled sash accent ribbon band (Avnet)
+              boxLocal(m.wool, u0 + 0.06, u1 - 0.06, lo + bundleH, lo + bundleH + 0.12, 0.2, nicheDepth - 0.14);
+            }
+          }
+        }
+        // Inscribed Mishmar header band directly above the 8 columns
+        boxLocal(m.cedar, 0, spanLen, cabTop, cabTop + 0.72, 0, nicheDepth * 0.42);
+        const headerMat = makeMishmarHeaderMat(w, MISHMAR_HEADERS[bankIdx]!);
+        const midPt = toWorld(spanLen * 0.5, cabTop + 0.36, nicheDepth * 0.42 + 0.025);
+        const plaqueGeo = new THREE.PlaneGeometry(spanLen - 0.08, 0.64);
+        plaqueGeo.rotateY(faceYaw).translate(midPt[0], midPt[1], midPt[2]);
+        kit.add(headerMat, plaqueGeo, false);
+        // Gold top crown molding framing the header band
+        boxLocal(m.gold, -0.04, spanLen + 0.04, cabTop + 0.72, cabTop + 0.80, 0, nicheDepth * 0.46);
+      };
+
+      // North (back) wall: 8 columns × 4 rows = 32 cubbies (facing +Z)
+      const northX0 = c - 3.0;
+      addBank(
+        0,
+        6.0,
+        8,
+        (u, ly, d) => [northX0 + u, ly, backZ + d],
+        (mat, u0, u1, lo, hi, d0, d1) => kit.slab(mat, northX0 + u0, northX0 + u1, lo, hi, backZ + d0, backZ + d1),
+        0,
+      );
+      // West wall: 8 columns × 4 rows = 32 cubbies (facing +X)
+      const westX = x0 + 0.82;
+      const sideZ0 = -22.8;
+      addBank(
+        1,
+        7.2,
+        8,
+        (u, ly, d) => [westX + d, ly, sideZ0 + u],
+        (mat, u0, u1, lo, hi, d0, d1) => kit.slab(mat, westX + d0, westX + d1, lo, hi, sideZ0 + u0, sideZ0 + u1),
+        Math.PI / 2,
+      );
+      // East wall: 8 columns × 4 rows = 32 cubbies (facing -X)
+      const eastX = x1 - 0.82;
+      addBank(
+        2,
+        7.2,
+        8,
+        (u, ly, d) => [eastX - d, ly, sideZ0 + 7.2 - u],
+        (mat, u0, u1, lo, hi, d0, d1) => kit.slab(mat, eastX - d1, eastX - d0, lo, hi, sideZ0 + 7.2 - u1, sideZ0 + 7.2 - u0),
+        -Math.PI / 2,
+      );
+
+      // Separate enclosed cedar-and-gold chest for the Kohen Gadol's golden garments (Klei HaMikdash 8:9–10).
+      const cx0 = c - 0.95;
+      const cx1 = c + 0.95;
+      const cz0 = -19.5;
+      const cz1 = -18.5;
+      kit.slab(m.shish, cx0 - 0.14, cx1 + 0.14, y, y + 0.22, cz0 - 0.14, cz1 + 0.14);
+      kit.slab(m.cedar, cx0, cx1, y + 0.22, y + 1.38, cz0, cz1);
+      // Stepped cedar-and-gold lid
+      kit.slab(m.cedar, cx0 - 0.06, cx1 + 0.06, y + 1.38, y + 1.56, cz0 - 0.06, cz1 + 0.06);
+      kit.slab(m.gold, cx0 - 0.08, cx1 + 0.08, y + 1.56, y + 1.64, cz0 - 0.08, cz1 + 0.08);
+      // Gold corner brackets, horizontal bands, and locked clasp plate on the south face
+      for (const sx of [cx0, cx1 - 0.1]) {
+        kit.slab(m.gold, sx, sx + 0.1, y + 0.22, y + 1.4, cz0 - 0.02, cz0 + 0.06);
+        kit.slab(m.gold, sx, sx + 0.1, y + 0.22, y + 1.4, cz1 - 0.06, cz1 + 0.02);
       }
-    }
-    for (const s of signs) {
-      const x = c + s * 2.7;
-      kit.rod(m.cedar, [x, y + 4.4, -21.6], [x, y + 4.4, -15.4], 0.08);
-      for (let i = 0; i < 6; i++) kit.slab(m.linen, x - 0.45, x + 0.45, y + 1.2, y + 4.3, -21.1 + i * 1.0, -20.82 + i * 1.0);
-    }
+      for (const ly of [y + 0.28, y + 1.32]) {
+        kit.slab(m.gold, cx0 - 0.02, cx1 + 0.02, ly, ly + 0.08, cz0 - 0.02, cz1 + 0.02);
+      }
+      // Front lock escutcheon + hanging bronze ring
+      kit.slab(m.gold, c - 0.18, c + 0.18, y + 1.05, y + 1.48, cz1, cz1 + 0.06);
+      kit.add(m.bronze, new THREE.TorusGeometry(0.11, 0.024, 6, 12).translate(c, y + 1.16, cz1 + 0.09), false);
+    });
     // Chavitin: the hearth with its flat pan, the table, and the twelve cakes of the day.
     kit.slab(m.limestone, c - 2.4, c + 2.4, y, y + 2, 22.4, 24.2);
     kit.slab(m.dark, c - 1, c + 1, y + 0.3, y + 1.3, 22.36, 22.42);
@@ -12697,6 +12902,16 @@ function sheniChambers(w: Workshop, u: number, ceiling: number, roof: number): v
     rk.slab(m.wave, -56, -51, aliyahY, high, -45, 45);
     // The projecting ends distinguish the area above the Devir.
     for (let i = -9; i <= 9; i++) rk.slab(m.cedar, -114, -113, aliyahY, aliyahY + 0.4, i - 0.18, i + 0.18);
+    // Two upper Parochos in the Aliyah directly above the Amah Traksin divider (Klei HaMikdash 7:16–19).
+    // Preserves opposite-end folding (outer open south +Z, inner open north -Z) and lifts with Sanctuary Cutaway.
+    w.about('thirteen_parochos', () => {
+      const upperTop = high - 0.6;
+      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, aliyahY + 0.05, upperTop, 9.7, 1, 1, { tiers: 2, depth: 0.26 });
+      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, aliyahY + 0.05, upperTop, 9.7, -1, -1, { tiers: 2, depth: 0.26 });
+      for (const px of [AMAH_TRAKSIN.outerX, AMAH_TRAKSIN.innerX]) {
+        rk.rod(m.gold, [px, upperTop + 0.12, -9.85], [px, upperTop + 0.12, 9.85], 0.12, 10);
+      }
+    });
     // Two cedar poles beside the door lead to the roof opening.
     for (const side of signs) rk.cyl(m.cedar, -87.5 + side * 0.85, aliyahY, 28.5, 0.14, roof - aliyahY + 1);
     ceilingAssembly(rk, m, [-151, -73, -35, 35], high, [[-88.9, -86.1, 27.1, 29.9]]);
@@ -13390,6 +13605,45 @@ function buildSheni(store: Store): BuiltEra {
   w.exhibit(store.parts('Ulam bread tables'), [-63, 10, 0], { at: [-64, U + 0.05, 0] }, 1, 'ulam_tables');
   // The golden vine stands on poles over the door of the Heichal. Middos 3:8.
   w.exhibit(store.parts('Ulam: golden_vine'), [-66, 10, 0], { at: [-67, U, 0] });
+  // All 13 Parochos of Bayis Sheni (Rambam, Klei HaMikdash 7:16–19):
+  // 7 Azarah gates (3 north incl. Beis HaMoked arch, 3 south, 1 east Nikanor),
+  // 1 Ulam doorway, 1 Heichal doorway, 2 Amah Traksin (below), and 2 Aliyah (above in sheniChambers).
+  w.about('thirteen_parochos', () => {
+    // 3 north & 3 south Azarah gates (Beis HaMoked arch sits at z = -MOKED.inner).
+    for (const s of signs) {
+      for (const x of [-80, -50, -20]) {
+        if (s < 0 && x === MOKED.x) {
+          drapeAcrossZ(w, m.tapestry, x, -MOKED.inner + 0.35, court, court + 13.0, 4.9, 3.2, { depth: 0.18 });
+        } else {
+          drapeAcrossZ(w, m.tapestry, x, s * (HALF - 0.55), court, court + 17.85, 4.0, 2.6, { depth: 0.18 });
+        }
+      }
+    }
+    // 1 East Azarah gate — Nikanor Gate
+    const nikX = nz.x0 - 0.35;
+    const nikY0 = lv.yisrael + 0.05;
+    const nikY1 = lv.yisrael + 19.85;
+    drape(w, m.tapestry, nikX, nikY0, nikY1, 4.92, 3.15, { depth: 0.2 });
+    k.rod(m.gold, [nikX, nikY1 + 0.12, -5.05], [nikX, nikY1 + 0.12, 5.05], 0.1, 10);
+    for (const s of signs) {
+      for (let i = 0; i < 6; i++) {
+        const rz = s * lerp(3.2, 4.82, i / 5);
+        k.add(m.gold, new THREE.TorusGeometry(0.16, 0.032, 6, 12).rotateY(Math.PI / 2).translate(nikX, nikY1 + 0.06, rz), false);
+      }
+    }
+    // 1 Ulam doorway curtain
+    const ulamX = -51.6;
+    const ulamY0 = U + 0.05;
+    const ulamY1 = U + 39.2;
+    drape(w, m.tapestry, ulamX, ulamY0, ulamY1, 9.85, 6.2, { tiers: 2, depth: 0.26 });
+    k.rod(m.gold, [ulamX, ulamY1 + 0.14, -10.0], [ulamX, ulamY1 + 0.14, 10.0], 0.14, 10);
+    for (const s of signs) {
+      for (let i = 0; i < 6; i++) {
+        const rz = s * lerp(6.3, 9.75, i / 5);
+        k.add(m.gold, new THREE.TorusGeometry(0.2, 0.04, 6, 12).rotateY(Math.PI / 2).translate(ulamX, ulamY1 + 0.06, rz), false);
+      }
+    }
+  });
   // Outer embroidered Paroches at the Heichal doorway, parted cleanly aside to preserve interior sightlines
   // (Shekalim 8:5, Tamid 7:1, Middos 3:7/4:1, Rambam Klei HaMikdash 7:17, Josephus War 5.5.4), plus
   // opposite-folded Double Parochos with the 1-amah Amah Traksin corridor (Yoma 5:1).

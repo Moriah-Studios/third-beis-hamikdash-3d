@@ -1,5 +1,5 @@
 /**
- * Additional Live 3D Animated Stories — Second & Third Beis HaMikdash and the Four Fast Days (9 Stories, 36 Scenes).
+ * Additional Live 3D Animated Stories — Second & Third Beis HaMikdash, Bayis Rishon Rites & the Four Fast Days.
  *
  * Coordinates are in amos (+X east, -X west, -Z north, +Z south, +Y up; 1 amah = 0.48 m),
  * verified against `src/builders/templeEras.ts` (Bayis Sheni), `src/data/herodianMount.ts`,
@@ -936,6 +936,178 @@ export const LATER_EXTRA_STORIES = {
         glide: [
           { t: 0, pos: [16, 15, 158], target: [0, 7, 118], fov: 54 },
           { t: 11, pos: [3, 13, 150], target: [0, 18, 70], fov: 54 },
+        ],
+      },
+    ],
+  },
+
+  jerusalem_expansion: {
+    id: 'jerusalem_expansion',
+    title: {
+      en: 'Ceremonial Expansion of Jerusalem & the Azarah',
+      he: 'הוספה על ירושלים ועל העזרות',
+    },
+    sourceBadge: {
+      en: 'Shevuos 14a–15b · Rambam, Beis HaBechirah 6:10–13',
+      he: 'שבועות י״ד ע״א–ט״ו ע״ב · רמב״ם בית הבחירה ו׳, י׳–י״ג',
+    },
+    scenes: [
+      {
+        id: 'expansion_assembly',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 12,
+        audioCue: 'shofar_fanfare',
+        title: {
+          en: 'King, Prophet, Urim veTumim & Sanhedrin of Seventy-One',
+          he: 'המלך, הנביא, האורים ותומים וסנהדרין של שבעים ואחד',
+        },
+        narration: {
+          en: 'Neither the walls of Jerusalem nor the courtyards of the Beis HaMikdash may ever be enlarged by royal decree alone. As Rambam codifies from Shevuos, every expansion requires a King, a Prophet, the Kohen Gadol wearing the Urim veTumim, and the Great Sanhedrin of Seventy-One gathered together before the Sanctuary.',
+          he: 'אין מוסיפין על העיר ירושלים ולא על עזרות המקדש אלא על פי מלך, נביא, אורים ותומים וסנהדרין של שבעים ואחד זקנים — כולן נאספים כאחד לפני ההיכל לקדש את התחום החדש בהסכמה שלמה.',
+        },
+        citation: {
+          en: 'Mishnah Shevuos 2:2 · Shevuos 14a–15b · Rambam, Beis HaBechirah 6:10–11',
+          he: 'משנה שבועות ב׳, ב׳ · שבועות י״ד ע״א–ט״ו ע״ב · רמב״ם בית הבחירה ו׳, י׳–י״א',
+        },
+        sourceId: 'jerusalem_expansion_rite',
+        glide: [
+          { t: 0, pos: [64, 11.5, 19], target: [34, 3.2, -1], fov: 52 },
+          { t: 11, pos: [56, 7.6, 14], target: [38, 2.8, 0], fov: 48 },
+        ],
+      },
+      {
+        id: 'expansion_todah_procession',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'levitical_choir',
+        title: {
+          en: 'Two Loaves of Todah Along the New Boundary',
+          he: 'שתי חלות תודה מהלכות על הגבול החדש',
+        },
+        narration: {
+          en: 'Walking along the newly staked perimeter, Kohanim bear two loaves of thanksgiving (Todah) in solemn procession behind the Sanhedrin. As Shevuos 15b explains, the inner loaf closer to the Sanctuary is carried aloft and eaten at the boundary to seal its sanctity, while the outer trailing loaf is burned upon completion.',
+          he: 'בצעידה איטית לאורך התחום החדש נושאים הכהנים שתי חלות של תודה מאחורי הסנהדרין: הפנימית הקרובה למקדש נישאת ברום ונאכלת בגבול לקדש את המקום, והחיצונית ההולכת מאחריה נשרפת בסיום המעמד.',
+        },
+        citation: {
+          en: 'Shevuos 15a–b · Rambam, Beis HaBechirah 6:12',
+          he: 'שבועות ט״ו ע״א–ע״ב · רמב״ם בית הבחירה ו׳, י״ב',
+        },
+        sourceId: 'jerusalem_expansion_rite',
+        glide: [
+          { t: 0, pos: [58, 7.8, 52], target: [48, 2.5, 34], fov: 50 },
+          { t: 11, pos: [68, 7.2, 46], target: [54, 2.5, 35], fov: 48 },
+        ],
+      },
+      {
+        id: 'expansion_tehillim_corner',
+        era: 'bayis_rishon',
+        lighting: 'tamid_afternoon',
+        durationSec: 12,
+        audioCue: 'geulah_chorus',
+        title: {
+          en: '“Mizmor Shir Chanukas HaBayis” at Every Corner',
+          he: '״מזמור שיר חנוכת הבית״ בקרן העזרה',
+        },
+        narration: {
+          en: 'Halting at the corner of the outer court, the Levitical choir lifts cedar lyres and harps while Kohanim sound silver trumpets. Reciting Tehillim 30 — “Mizmor Shir Chanukas HaBayis” — and Tehillim 91, they consecrate every stone and angle forever.',
+          he: 'בקרן החצר החיצונית עומדים הלויים בכינורות ובנבלים והכהנים בחצוצרות כסף. הם אומרים מזמור שיר חנוכת הבית לדוד (תהילים ל׳) ויושב בסתר עליון (תהילים צ״א), ומקדשים את הקרן ואת כל האבנים לדורות עולם.',
+        },
+        citation: {
+          en: 'Shevuos 15b · Rambam, Beis HaBechirah 6:12–13 · Tehillim 30 & 91',
+          he: 'שבועות ט״ו ע״ב · רמב״ם בית הבחירה ו׳, י״ב–י״ג · תהילים ל׳, צ״א',
+        },
+        sourceId: 'jerusalem_expansion_rite',
+        glide: [
+          { t: 0, pos: [54, 8.8, 78], target: [29, 3.2, 60], fov: 52 },
+          { t: 11, pos: [48, 7.2, 72], target: [30, 3.0, 58], fov: 50 },
+        ],
+      },
+    ],
+  },
+
+  urim_vetumim_inquiry: {
+    id: 'urim_vetumim_inquiry',
+    title: {
+      en: 'Consulting the Urim veTumim',
+      he: 'השאלה באורים ותומים',
+    },
+    sourceBadge: {
+      en: 'Yoma 73a–b · Rambam, Klei HaMikdash 10:10–13',
+      he: 'יומא ע״ג ע״א–ע״ב · רמב״ם כלי המקדש י׳, י׳–י״ג',
+    },
+    scenes: [
+      {
+        id: 'urim_approach',
+        era: 'bayis_rishon',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: {
+          en: 'Only for King, Av Beis Din, or the Nation’s Need',
+          he: 'שואלין בהם רק למלך, לאב בית דין ולצרכי ציבור',
+        },
+        narration: {
+          en: 'During the First Temple era — while the Shechinah dwelled visibly within the Devir — the Urim veTumim could never be consulted for a private affair. Only a King, an Av Beis Din, or one upon whom the entire community depended approached the Kohen Gadol at the Ulam threshold.',
+          he: 'בימי הבית הראשון — בעת ששרתה השכינה בדביר — לא היו שואלין באורים ותומים להדיוט. רק למלך, לאב בית דין או למי שהציבור תלוי בו היו באים ביראת כבוד לפני הכהן הגדול שבפתח האולם.',
+        },
+        citation: {
+          en: 'Mishnah Yoma 7:5 · Yoma 21b, 73a · Rambam, Klei HaMikdash 10:12',
+          he: 'משנה יומא ז׳, ה׳ · יומא כ״א ע״ב, ע״ג ע״א · רמב״ם כלי המקדש י׳, י״ב',
+        },
+        sourceId: 'urim_vetumim_protocol',
+        glide: [
+          { t: 0, pos: [-46, 5.2, 6.2], target: [-64, 3.0, 0], fov: 50 },
+          { t: 10, pos: [-51, 4.4, 4.2], target: [-64.5, 2.8, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'urim_question',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'shiloh_whisper',
+        title: {
+          en: 'Facing Westward — One Quiet Question at a Time',
+          he: 'פניו כלפי השכינה — שאלה אחת בלחש',
+        },
+        narration: {
+          en: 'Robed in all eight Bigdei Zahav, the Kohen Gadol stands facing westward toward the Aron and the Shechinah. The King or Av Beis Din stands humbly behind him — never facing him as an equal — and whispers one single question softly, like a person praying alone before his Creator.',
+          he: 'הכהן הגדול לבוש שמונה בגדי זהב עומד ופניו למערב כנגד השכינה והארון. המלך או אב בית הדין עומד בענווה מאחוריו ושואל בקול נמוך — כאדם המתפלל בינו לבין עצמו — שאלה אחת בלבד בכל פעם.',
+        },
+        citation: {
+          en: 'Yoma 73a–b · Rambam, Klei HaMikdash 10:11–13',
+          he: 'יומא ע״ג ע״א–ע״ב · רמב״ם כלי המקדש י׳, י״א–י״ג',
+        },
+        sourceId: 'urim_vetumim_protocol',
+        glide: [
+          { t: 0, pos: [-60.5, 3.8, -5.6], target: [-64.5, 2.6, 0], fov: 48 },
+          { t: 11, pos: [-62.4, 3.4, -4.0], target: [-64.8, 2.7, 0], fov: 46 },
+        ],
+      },
+      {
+        id: 'urim_letters_answer',
+        era: 'bayis_rishon',
+        lighting: 'midday',
+        durationSec: 12,
+        audioCue: 'celestial_fire',
+        title: {
+          en: 'The Choshen Stones Protrude & Glow With the Answer',
+          he: 'אותיות החושן בולטות ומאירות את התשובה',
+        },
+        narration: {
+          en: 'Engraved upon the twelve Choshen gemstones are the names of the twelve tribes, Avraham, Yitzchak, Yaakov, and Shivtei Yeshurun — containing every letter of the Alef-Beis. Enveloped by Ruach HaKodesh, the Kohen Gadol gazes downward as the chosen letters subtly protrude and shimmer with warm golden light, spelling out the Divine counsel.',
+          he: 'על שתים עשרה אבני החושן חקוקים שמות השבטים, אברהם, יצחק, יעקב ושבטי ישורון — ובהם כל אותיות האלף־בית. ברוח הקודש מביט הכהן הגדול בחושן, ורואה את האותיות הנבחרות בולטות ומאירות בזוהר זהב עדין ומצטרפות לתשובה.',
+        },
+        citation: {
+          en: 'Shemos 28:30 · Yoma 73b · Rambam, Klei HaMikdash 10:11',
+          he: 'שמות כ״ח, ל׳ · יומא ע״ג ע״ב · רמב״ם כלי המקדש י׳, י״א',
+        },
+        sourceId: 'choshen_mishpat',
+        glide: [
+          { t: 0, pos: [-71.2, 3.1, 1.5], target: [-65.2, 2.65, 0], fov: 38 },
+          { t: 11, pos: [-69.0, 2.95, -1.2], target: [-65.2, 2.65, 0], fov: 38 },
         ],
       },
     ],

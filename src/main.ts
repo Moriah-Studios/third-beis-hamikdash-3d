@@ -1283,6 +1283,13 @@ async function boot(): Promise<Temple> {
     kohanim = built;
     kohanimLoaded = true;
     built.setQuality(engine.quality);
+    built.setGarmentShittah?.({
+      kohenHedyotAvnet: shittah.kohenHedyotAvnet,
+      meilCut: shittah.meilCut,
+      tzitzLines: shittah.tzitzLines,
+      argamanHue: shittah.argamanHue,
+      choshenUrimMode: shittah.choshenUrimMode,
+    });
     built.onHydrated = (figure, tier) => {
       // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
       if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
@@ -1321,6 +1328,13 @@ async function boot(): Promise<Temple> {
     kohanim = buildKohanim(materials, skinMaps);
     kohanimLoaded = true;
     kohanim.setQuality(engine.quality);
+    kohanim.setGarmentShittah?.({
+      kohenHedyotAvnet: shittah.kohenHedyotAvnet,
+      meilCut: shittah.meilCut,
+      tzitzLines: shittah.tzitzLines,
+      argamanHue: shittah.argamanHue,
+      choshenUrimMode: shittah.choshenUrimMode,
+    });
     kohanim.onHydrated = (figure, tier) => {
       // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
       if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
@@ -2347,6 +2361,13 @@ async function boot(): Promise<Temple> {
     scaleTo(shittah.amahStandard);
     setCheruvimFacing(vessels.group, shittah.cheruvimFacing);
     setLechemShape(vessels.group, shittah.lechemShape);
+    kohanim.setGarmentShittah?.({
+      kohenHedyotAvnet: shittah.kohenHedyotAvnet,
+      meilCut: shittah.meilCut,
+      tzitzLines: shittah.tzitzLines,
+      argamanHue: shittah.argamanHue,
+      choshenUrimMode: shittah.choshenUrimMode,
+    });
     lens?.setEra(era, shittah);
     if (matmoniyos) setCheruvimFacing(matmoniyos.group, shittah.cheruvimFacing);
     // The length of the amah scales the whole Temple and needs no other geometry.

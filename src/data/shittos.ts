@@ -6,6 +6,7 @@ import type { AmahStandardId } from './units'
 export type ShittahPresetId =
   | 'rambam_yechezkel'
   | 'rambam_rebbe'
+  | 'raavad_hasagos'
   | 'rashi_middos'
   | 'tosefos_yom_tov'
   | 'gra_chazon_ish'
@@ -41,6 +42,15 @@ export interface ShittahOptions {
   lishkosHakodesh: 'two_rows' | 'ramchal_pillars'
   evenHashtiyah: 'center' | 'rambam_west'
   taimPlan: 'row_cells' | 'rambam_nested'
+  kohenHedyotAvnet: 'rambam_shaatnez' | 'rashi_linen'
+  meilCut: 'rambam_split' | 'raavad_unsplit'
+  tzitzLines: 'one_line' | 'two_lines'
+  outerAltarHeight: 'rambam_58' | 'rashi_54'
+  bazichimPlacement: 'rambam_beside' | 'rashi_atop'
+  heichalVesselDepth: 'rambam_third' | 'raavad_half'
+  argamanHue: 'rambam_crimson' | 'raavad_purple'
+  choshenUrimMode: 'rambam_yah_bulging' | 'rashi_yeshurun_glow'
+  menorahEmergency: 'gold_mikshah' | 'non_gold_hollow'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -72,6 +82,15 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   lishkosHakodesh: 'two_rows',
   evenHashtiyah: 'center',
   taimPlan: 'row_cells',
+  kohenHedyotAvnet: 'rambam_shaatnez',
+  meilCut: 'rambam_split',
+  tzitzLines: 'one_line',
+  outerAltarHeight: 'rambam_58',
+  bazichimPlacement: 'rambam_beside',
+  heichalVesselDepth: 'rambam_third',
+  argamanHue: 'rambam_crimson',
+  choshenUrimMode: 'rambam_yah_bulging',
+  menorahEmergency: 'gold_mikshah',
 }
 
 interface PresetText {
@@ -130,6 +149,37 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
         'רמב״ם הלכות מלכים יא, א · בבלי סוכה מא ע״א',
         'ליקוטי שיחות חלק יא עמ׳ 181; חלק יח; חלק כא תרומה עמ׳ 164–171; חלק כט ראה; חלק לט',
         'קונטרס בית רבינו שבבבל (תשנ״ב) · בבלי מגילה כט ע״א',
+      ],
+    },
+  },
+  {
+    id: 'raavad_hasagos',
+    parent: 'rambam_yechezkel',
+    options: {
+      ...DEFAULT_SHITTAH,
+      kohenHedyotAvnet: 'rashi_linen',
+      meilCut: 'raavad_unsplit',
+      outerAltarHeight: 'rashi_54',
+      heichalVesselDepth: 'raavad_half',
+      argamanHue: 'raavad_purple',
+      choshenUrimMode: 'rashi_yeshurun_glow',
+    },
+    en: {
+      name: 'Ra’avad · Hasagos on Rambam',
+      summary: 'Key architectural, vessel, and Bigdei Kehunah glosses of the Ra’avad (with Rashi and Tosafos) on Hilchos Beis HaBechirah and Klei HaMikdash: pure-linen avnet for the Kohen Hedyot, unsplit Me’il robe with bells inside the pomegranates, 54-tefach (9-amah) Outer Altar, Heichal vessels at the inner half, royal purple Argaman, and “Shivtei Yeshurun” with glowing Urim VeTumim letters.',
+      citations: [
+        'Ra’avad on Hilchos Beis HaBechirah 2:6, 3:12',
+        'Ra’avad on Hilchos Klei HaMikdash 8:1, 8:13, 9:3–4, 9:7, 10:11',
+        'Rashi on Shmos 28:33–34 · Yoma 73b',
+      ],
+    },
+    he: {
+      name: 'הראב״ד · השגות על הרמב״ם',
+      summary: 'עיקרי השגות הראב״ד (עם רש״י ותוספות) על הלכות בית הבחירה וכלי המקדש: אבנט כהן הדיוט של בד לבן בלבד, מעיל שלם שאינו חלוק ופעמונים בתוך הרימונים, מזבח החיצון בגובה 54 טפחים (תשע אמות), כלי ההיכל בחצי הפנימי, ארגמן בגוון סגול מלכותי, ו״שבטי ישורון״ באותיות מאירות באורים ותומים.',
+      citations: [
+        'ראב״ד על הלכות בית הבחירה ב, ו; ג, יב',
+        'ראב״ד על הלכות כלי המקדש ח, א; ח, יג; ט, ג–ד; ט, ז; י, יא',
+        'רש״י על שמות כח, לג–לד · בבלי יומא עג ע״ב',
       ],
     },
   },
@@ -732,6 +782,132 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'מבנה שלושים ושמונה התאים בבית שני',
       optionA: choice('טור חדרים לאורך הבית', 'חמישה חדרים סדורים ממזרח למערב בין כתלים אטומים, ותא חמש הדלתות נמצא בקומה התחתונה.', 'משנה מדות ד, ג–ד'),
       optionB: choice('רמב״ם · תאים מקבילים ויציעים', 'חמישה חללים מקבילים מכל צד (6, 6, 5, 3 ו־5 אמות) ועוד שלושה טורים במערב (3, 3 ו־2), סך הכול שלושים ושמונה תאים. תא חמש הדלתות עולה לקומה האמצעית שמעל המסיבה, ובחוץ נבנים יציעים ברוחב חמש, שש ושבע אמות. נבחר יחד עם תבנית ההיצרות של הרמב״ם. עובי המחיצות ושער הפשפש הם שחזור.', 'רמב״ם הלכות בית הבחירה ד, ד–ו; ד, ט–יא · פירוש המשנה למדות ד, ב–ד'),
+    },
+  },
+  {
+    key: 'kohenHedyotAvnet', zone: 'vessels_garments', values: ['rambam_shaatnez', 'rashi_linen'],
+    focusAmos: { pos: [-94.6, 12.2, 2.4], target: [-93.6, 11.8, 0], fov: 38 },
+    en: {
+      title: 'Sash (Avnet) of the Kohen Hedyot',
+      optionA: choice('Rambam · Sha’atnez (wool & linen)', 'The ordinary Kohen’s avnet is woven of wool dyed Techeiles, Argaman, and Tola’as Shani blended with white linen, identical to the Kohen Gadol’s sash.', 'Rambam, Hilchos Klei HaMikdash 8:1–2 · Yoma 12b'),
+      optionB: choice('Rashi & Ra’avad · Pure linen', 'The Kohen Hedyot wears a white linen sash with no dyed wool; only the Kohen Gadol’s avnet contains sha’atnez (kilayim).', 'Rashi on Yoma 12b & Shmos 28:40 · Ra’avad on Hilchos Klei HaMikdash 8:1'),
+    },
+    he: {
+      title: 'אבנט כהן הדיוט',
+      optionA: choice('רמב״ם · שעטנז (צמר ופשתן)', 'אבנט כהן הדיוט ארוג צמר תכלת, ארגמן ותולעת שני עם שש משזר, כאבנט הכהן הגדול.', 'רמב״ם הלכות כלי המקדש ח, א–ב · בבלי יומא יב ע״ב'),
+      optionB: choice('רש״י וראב״ד · בוץ לבן בלבד', 'אבנט כהן הדיוט עשוי פשתן לבן בלא צמר צבוע, ורק אבנט הכהן הגדול הוא כלאים.', 'רש״י על יומא יב ע״ב ועל שמות כח, מ · ראב״ד על הלכות כלי המקדש ח, א'),
+    },
+  },
+  {
+    key: 'meilCut', zone: 'vessels_garments', values: ['rambam_split', 'raavad_unsplit'],
+    focusAmos: { pos: [-94.6, 11.4, 2.4], target: [-93.6, 11.2, 0], fov: 38 },
+    en: {
+      title: 'Cut & bells of the Me’il',
+      optionA: choice('Rambam · Split robe, bells beside pomegranates', 'The Me’il is open on both sides into two hanging panels (shnei kenafayim), with the golden bells hanging beside the hollow pomegranates along the hem.', 'Rambam, Hilchos Klei HaMikdash 9:3–4 · Zevachim 88b'),
+      optionB: choice('Ra’avad & Rashi · Unsplit robe, bells inside', 'An unsplit full robe draped over the shoulders like a tunic, with each golden bell suspended inside its pomegranate so the clapper strikes from within.', 'Ra’avad on Hilchos Klei HaMikdash 9:3–4 · Rashi on Shmos 28:33–34 · Ramban there'),
+    },
+    he: {
+      title: 'גזרת המעיל ופעמוניו',
+      optionA: choice('רמב״ם · חלוק לשתי כנפיים, פעמונים בצד הרימונים', 'המעיל פתוח משני צדדיו ועשוי שתי כנפיים, ופעמוני הזהב תלויים לסירוגין בצד הרימונים החלולים.', 'רמב״ם הלכות כלי המקדש ט, ג–ד · בבלי זבחים פח ע״ב'),
+      optionB: choice('ראב״ד ורש״י · מעיל שלם, פעמונים בתוך הרימונים', 'מעיל סגור מכל צדדיו כחלוק שלם, וכל פעמון זהב תלוי בתוך רימון ומקשקש מתוכו.', 'ראב״ד על הלכות כלי המקדש ט, ג–ד · רש״י ורמב״ן על שמות כח, לג–לד'),
+    },
+  },
+  {
+    key: 'tzitzLines', zone: 'vessels_garments', values: ['one_line', 'two_lines'],
+    focusAmos: { pos: [-94.5, 13.0, 1.3], target: [-93.6, 12.9, 0], fov: 32 },
+    en: {
+      title: 'Inscription lines on the Tzitz',
+      optionA: choice('One line · “Kodesh LaHashem”', 'Rambam rules the five-tefach-like gold plate carries “Kodesh LaHashem” engraved across a single horizontal line across the forehead.', 'Rambam, Hilchos Klei HaMikdash 9:1 · Shmos 28:36'),
+      optionB: choice('Two lines · “LaHashem” above “Kodesh”', 'Rabbi Eliezer b’R’ Yosi reports seeing the Tzitz inscribed on two lines, with the Divine Name above and “Kodesh” below.', 'Shabbos 63b · Sukkah 5a · Tosafos on Shabbos 63b'),
+    },
+    he: {
+      title: 'שורות הכתב שעל הציץ',
+      optionA: choice('שיטה אחת · ״קודש לה׳״', 'לדעת הרמב״ם חרותים הדברים ״קודש לה׳״ בשורה אחת לרוחב ציץ הזהב שעל המצח.', 'רמב״ם הלכות כלי המקדש ט, א · שמות כח, לו'),
+      optionB: choice('שתי שיטות · ״לה׳״ למעלה מ״קודש״', 'רבי אליעזר ברבי יוסי העיד שראה את הציץ כתוב בשתי שורות: השם מלמעלה ו״קודש״ מלמטה.', 'בבלי שבת סג ע״ב · בבלי סוכה ה ע״א · תוספות שבת סג ע״ב'),
+    },
+  },
+  {
+    key: 'outerAltarHeight', zone: 'azarah_altar', values: ['rambam_58', 'rashi_54'],
+    focusAmos: { pos: [34, 17, 28], target: [4, 11.5, 4], fov: 50 },
+    en: {
+      title: 'Height of the Outer Altar',
+      optionA: choice('Rambam · 58 tefachim (5-tefach amah)', 'Yesod (5 tefachim), Sovev (30), Makom HaMa’arachah (18), and Karnos (5) combine to 58 tefachim (9⅔ amos) using five-tefach amos on the altar structure.', 'Rambam, Hilchos Beis HaBechirah 2:6–8 · Zevachim 54a'),
+      optionB: choice('Ra’avad, Rashi & Tosafos · 54 tefachim (9 amos)', 'Measures the altar in standard six-tefach amos, giving a total height of 9 full amos (54 tefachim). In the 3D scene an elevation marker indicates the 54-tefach rim.', 'Ra’avad on Hilchos Beis HaBechirah 2:6 · Rashi & Tosafos on Zevachim 54a & 62b · Middos 3:1'),
+    },
+    he: {
+      title: 'גובה המזבח החיצון',
+      optionA: choice('רמב״ם · 58 טפחים (אמה בת ה׳ טפחים)', 'יסוד (5 טפחים), סובב (30), מקום המערכה (18) וקרנות (5) מצטרפים ל־58 טפחים באמה בת חמישה טפחים במבנה המזבח.', 'רמב״ם הלכות בית הבחירה ב, ו–ח · בבלי זבחים נד ע״א'),
+      optionB: choice('ראב״ד, רש״י ותוספות · 54 טפחים (ט׳ אמות)', 'מדידת המזבח באמה רגילה בת שישה טפחים מעמידה את גובהו הכולל על תשע אמות שלמות (54 טפחים). בדגם מסומן קו הגובה של 54 טפחים.', 'ראב״ד על הלכות בית הבחירה ב, ו · רש״י ותוספות זבחים נד ע״א וסב ע״ב · משנה מדות ג, א'),
+    },
+  },
+  {
+    key: 'bazichimPlacement', zone: 'vessels_garments', values: ['rambam_beside', 'rashi_atop'],
+    focusAmos: { pos: [-96.5, 13.4, -5.6], target: [-99, 12.1, -7.5], fov: 44 },
+    en: {
+      title: 'Placement of the Bazichim (frankincense bowls)',
+      optionA: choice('Rambam · On the table beside the stacks', 'Two golden flat-bottomed bowls rest directly on the Shulchan surface within the two-tefach gap between the two stacks of showbread.', 'Rambam, Hilchos Beis HaBechirah 3:14 · Hilchos Temidin 5:2'),
+      optionB: choice('Rashi & Menachos · Atop the bread stacks', 'Each frankincense bowl rests on top of the sixth (uppermost) loaf of its stack of Lechem HaPanim.', 'Rashi on Menachos 96a · Mishnah Menachos 11:5 · Vayikra 24:7'),
+    },
+    he: {
+      title: 'מקום בזיכי הלבונה',
+      optionA: choice('רמב״ם · על השולחן בצד המערכות', 'שני בזיכי הזהב עומדים על פני השולחן עצמו, ברווח שבין שתי מערכות לחם הפנים.', 'רמב״ם הלכות בית הבחירה ג, יד · הלכות תמידין ומוספין ה, ב'),
+      optionB: choice('רש״י ומנחות · על גבי המערכות', 'כל בזיך לבונה מונח למעלה על גבי החלה השישית והעליונה של כל אחת משתי מערכות הלחם.', 'רש״י על מנחות צו ע״א · משנה מנחות יא, ה · ויקרא כד, ז'),
+    },
+  },
+  {
+    key: 'heichalVesselDepth', zone: 'vessels_garments', values: ['rambam_third', 'raavad_half'],
+    focusAmos: { pos: [-82, 18.5, 0], target: [-96, 11.5, 0], fov: 66 },
+    en: {
+      title: 'Depth of vessels in the Heichal',
+      optionA: choice('Rambam · Inner third of the Heichal', 'The Menorah and Shulchan stand one-third of the way from the Paroches toward the doorway (at ~13⅓ amos inside the 40-amah Heichal), with the Golden Altar drawn slightly eastward.', 'Rambam, Hilchos Beis HaBechirah 3:12 · Yoma 33b'),
+      optionB: choice('Ra’avad & Kesef Mishneh · Inner half', 'Places the Menorah and Shulchan at the midpoint of the 40-amah Heichal (20 amos from the Paroches), keeping the Golden Altar positioned slightly east of them.', 'Ra’avad & Kesef Mishneh on Hilchos Beis HaBechirah 3:12 · Yoma 33b'),
+    },
+    he: {
+      title: 'מרחק כלי ההיכל מן הפרוכת',
+      optionA: choice('רמב״ם · שליש הפנימי של ההיכל', 'המנורה והשולחן ניצבים בשליש הפנימי של ארבעים אמות ההיכל מן הפרוכת ולחוץ, ומזבח הזהב משוך מעט מזרחה מהם.', 'רמב״ם הלכות בית הבחירה ג, יב · בבלי יומא לג ע״ב'),
+      optionB: choice('ראב״ד וכסף משנה · חצי הפנימי של ההיכל', 'המנורה והשולחן ניצבים באמצע אורך ההיכל (עשרים אמה מן הפרוכת), ומזבח הזהב משוך מעט מזרחה מהם.', 'ראב״ד וכסף משנה על הלכות בית הבחירה ג, יב · בבלי יומא לג ע״ב'),
+    },
+  },
+  {
+    key: 'argamanHue', zone: 'vessels_garments', values: ['rambam_crimson', 'raavad_purple'],
+    focusAmos: { pos: [-94.6, 11.9, 2.4], target: [-93.6, 11.6, 0], fov: 38 },
+    en: {
+      title: 'Hue of Argaman wool',
+      optionA: choice('Rambam · Deep red / crimson', 'Rambam describes Argaman as wool dyed red (adom), distinct from the sky-blue Techeiles and scarlet Tola’as Shani.', 'Rambam, Hilchos Klei HaMikdash 8:13 · Shmos 25:4'),
+      optionB: choice('Ra’avad · Royal purple / multi-toned', 'Ra’avad notes Argaman has a rich royal purple or mixed reddish-violet hue, matching the classical Tyrian purple tradition.', 'Ra’avad on Hilchos Klei HaMikdash 8:13 · Rashi on Shmos 25:4'),
+    },
+    he: {
+      title: 'גוון הארגמן',
+      optionA: choice('רמב״ם · צמר אדום', 'הרמב״ם מפרש שארגמן הוא צמר הצבוע אדום, נפרד מן התכלת ומן תולעת השני.', 'רמב״ם הלכות כלי המקדש ח, יג · שמות כה, ד'),
+      optionB: choice('ראב״ד · ארגמן סגול מלכותי', 'הראב״ד מפרש שארגמן הוא גוון סגול מלכותי ומורכב מאדום וסגול, כדעת רבים מן הראשונים.', 'ראב״ד על הלכות כלי המקדש ח, יג · רש״י על שמות כה, ד'),
+    },
+  },
+  {
+    key: 'choshenUrimMode', zone: 'vessels_garments', values: ['rambam_yah_bulging', 'rashi_yeshurun_glow'],
+    focusAmos: { pos: [-94.4, 12.2, 1.4], target: [-93.6, 12.0, 0], fov: 32 },
+    en: {
+      title: 'Choshen engraving & Urim VeTumim',
+      optionA: choice('Rambam · “Shivtei Yah” & bulging letters', 'Besides the twelve tribe names and Avraham, Yitzchak, and Yaakov, the breastplate concludes with “Shivtei Yah”, and the answering letters physically bulge (boltos) from the stones.', 'Rambam, Hilchos Klei HaMikdash 9:7, 10:11'),
+      optionB: choice('Yoma 73b, Rashi & Ra’avad · “Shivtei Yeshurun” & glowing letters', 'The extra phrase reads “Shivtei Yeshurun” (supplying the remaining Hebrew letters), and the divine answer illuminates the relevant stones so the letters shine (me’iros).', 'Yoma 73b · Rashi on Yoma 73b · Ra’avad on Hilchos Klei HaMikdash 9:7, 10:11'),
+    },
+    he: {
+      title: 'חקיקת החושן ואותיות האורים ותומים',
+      optionA: choice('רמב״ם · ״שבטי יה״ ואותיות בולטות', 'מלבד שמות השבטים ואבות העולם כתוב בחושן ״שבטי יה״, ובעת השאלה אותיות התשובה בולטות מאבני החושן.', 'רמב״ם הלכות כלי המקדש ט, ז; י, יא'),
+      optionB: choice('יומא, רש״י וראב״ד · ״שבטי ישורון״ ואותיות מאירות', 'נוסח התיבות הנוספות הוא ״שבטי ישורון״ להשלמת כל האותיות, ואותיות התשובה מאירות ונוצצות לעיני הכהן.', 'בבלי יומא עג ע״ב · רש״י שם · ראב״ד על הלכות כלי המקדש ט, ז; י, יא'),
+    },
+  },
+  {
+    key: 'menorahEmergency', zone: 'vessels_garments', values: ['gold_mikshah', 'non_gold_hollow'],
+    focusAmos: { pos: [-104.3, 12.4, 7.1], target: [-99, 11.8, 7.5], fov: 46 },
+    en: {
+      title: 'Menorah material & ornamentation',
+      optionA: choice('Beaten gold (mikshah) · Full ornaments', 'Made of one solid talent of beaten gold with 22 goblets, 11 knops, and 9 flowers as commanded for the ideal Mikdash Menorah.', 'Rambam, Hilchos Beis HaBechirah 3:4–5 · Shemos 25:31–36'),
+      optionB: choice('Emergency non-gold · Hollow & plain', 'When gold is unavailable (as in the Chashmonaim era), a valid Menorah may be hollow and crafted of tin or other metal without goblets, knops, or flowers.', 'Rambam, Hilchos Beis HaBechirah 3:4–5 · Menachos 28b · Rosh HaShanah 24b'),
+    },
+    he: {
+      title: 'חומר המנורה ועיטוריה',
+      optionA: choice('זהב מקשה · בעיטורי גביעים כפתורים ופרחים', 'מנורת זהב טהור עשויה כמקשה אחת ובה עשרים ושנים גביעים, אחד עשר כפתורים ותשעה פרחים.', 'רמב״ם הלכות בית הבחירה ג, ד–ה · שמות כה, לא–לו'),
+      optionB: choice('שעת הדחק · מתכת אחרת, חלולה וחלקה', 'כשאין זהב (כבימי החשמונאים) מותר לעשות מנורה חלולה משאר מתכות בלא גביעים, כפתורים ופרחים.', 'רמב״ם הלכות בית הבחירה ג, ד–ה · בבלי מנחות כח ע״ב · בבלי ראש השנה כד ע״ב'),
     },
   },
 ]

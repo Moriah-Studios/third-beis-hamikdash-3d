@@ -129,6 +129,7 @@ const KEILIM_ID_ORDER: Record<InspectableKliId, true> = {
   magdala_stone_studio: true,
   upper_city_menorah_graffito: true,
   ketef_hinnom_scrolls: true,
+  shemen_hamishchah: true,
 };
 
 export const PASSPORT_ERA_IDS: readonly TempleEraId[] = TEMPLE_ERAS.map((e) => e.id);
@@ -180,6 +181,7 @@ const KEILIM_FALLBACK_LABELS: Readonly<Record<InspectableKliId, { readonly en: s
   trumpeting_stone_studio: { en: 'Place of Trumpeting Stone', he: 'אבן בית התקיעה' },
   upper_city_menorah_graffito: { en: 'Upper City Menorah Graffito', he: 'חריטת המנורה מן הרובע היהודי' },
   ketef_hinnom_scrolls: { en: 'Ketef Hinnom Silver Scrolls', he: 'גלילי הכסף מכתף הינום' },
+  shemen_hamishchah: { en: 'Anointing Oil (Shemen HaMishchah)', he: 'שמן המשחה' },
 };
 
 export const PASSPORT_CATALOG = {

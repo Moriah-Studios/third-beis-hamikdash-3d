@@ -404,6 +404,10 @@ export const LOCALE_FR: LocalePack = {
       name: 'Rambam et le Rabbi · Beith HaBe’hira',
       summary: 'Le plan de Hilkhoth Beith HaBe’hira du Rambam tel qu’exposé par le Rabbi de Loubavitch dans Likoutei Si’hoth : Ménora à branches droites obliques avec calices coniques inversés et socle à 3 pieds, 12 marches de l’Oulam, Ezrat Nachim avec 4 chambres découvertes aux angles et 15 marches semi-circulaires, Soreg et ‘Héil, Kévech au sud, Yessod partiel et 72 clochettes — unissant la descente du Temple céleste à son achèvement terrestre par le Roi Machia’h. L’Ezrat Nachim est une adaptation schématique de 86 × 135 coudées intégrée au parvis de la vision d’Ézéchiel.',
     },
+    raavad_hasagos: {
+      name: 'Raavad · Hassagoth sur le Rambam',
+      summary: 'Principales gloses du Raavad (avec Rachi et Tossefoth) sur Hilkhoth Beith HaBe’hira et Klei HaMikdach : avnet de lin pur pour le Kohen Hédyot, Me’il entier non fendu avec clochettes à l’intérieur des grenades, autel extérieur de 54 téfa’him (9 coudées), ustensiles du Héikhal à la moitié intérieure, Argaman pourpre royal et « Chivtei Yechouroun » aux lettres lumineuses des Ourim et Toumim.',
+    },
     rashi_middos: {
       name: 'Rachi et Midoth',
       summary: 'Rachi compte douze marches, maintient la rampe de l’autel au sud, élève la Ritsfa comme une galerie et identifie le Binyan au Sanctuaire avec ses cellules. Le Soreg provient de Midoth et les 36 clochettes du témoignage de Rabbi Dossa.',
@@ -538,6 +542,42 @@ export const LOCALE_FR: LocalePack = {
       title: 'Plan des trente-huit Taïm au Second Temple',
       options: ['Rangée de chambres le long du Sanctuaire', 'Rambam · espaces parallèles imbriqués et Yétsii’m'],
     },
+    kohenHedyotAvnet: {
+      title: 'Ceinture (Avnet) du Kohen Hédyot',
+      options: ['Rambam · Chaatnez (laine et lin)', 'Rachi et Raavad · Lin pur'],
+    },
+    meilCut: {
+      title: 'Coupe et clochettes du Me’il',
+      options: ['Rambam · Robe fendue, clochettes à côté des grenades', 'Raavad et Rachi · Robe entière, clochettes à l’intérieur'],
+    },
+    tzitzLines: {
+      title: 'Lignes d’inscription du Tsits',
+      options: ['Une ligne · « Kodech LaHachem »', 'Deux lignes · « LaHachem » au-dessus de « Kodech »'],
+    },
+    outerAltarHeight: {
+      title: 'Hauteur de l’autel extérieur',
+      options: ['Rambam · 58 téfa’him (amah de 5 téfa’him)', 'Raavad, Rachi et Tossefoth · 54 téfa’him (9 coudées)'],
+    },
+    bazichimPlacement: {
+      title: 'Emplacement des Bazikhim (coupes d’encens)',
+      options: ['Rambam · Sur la table à côté des piles', 'Rachi et Mena’hoth · Au sommet des piles de pain'],
+    },
+    heichalVesselDepth: {
+      title: 'Profondeur des ustensiles dans le Héikhal',
+      options: ['Rambam · Tiers intérieur du Héikhal', 'Raavad et Kessef Michné · Moitié intérieure'],
+    },
+    argamanHue: {
+      title: 'Teinte de la laine Argaman',
+      options: ['Rambam · Rouge profond / cramoisi', 'Raavad · Pourpre royal / nuancé'],
+    },
+    choshenUrimMode: {
+      title: 'Gravure du ‘Hochen et Ourim et Toumim',
+      options: ['Rambam · « Chivtei Yah » et lettres en relief', 'Yoma 73b, Rachi et Raavad · « Chivtei Yechouroun » et lettres lumineuses'],
+    },
+    menorahEmergency: {
+      title: 'Matériau et ornements de la Ménora',
+      options: ['Or battu (mikcha) · Ornements complets', 'Urgence sans or · Creuse et unie'],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',
@@ -563,6 +603,8 @@ export const LOCALE_FR: LocalePack = {
     shivah_asar_betammuz: 'Dix-sept Tammouz : la brèche dans les murailles',
     tishah_beav: 'Ticha BeAv : deux destructions et une promesse intacte',
     tzom_gedalyah: 'Tsom Guedalya : la dernière braise et le retour d’Ezra',
+    jerusalem_expansion: 'Extension cérémonielle de Jérusalem',
+    urim_vetumim_inquiry: 'Consultation des Ourim et Toumim',
   },
   festivals: {
     sukkos: 'Soukkoth · Sim’hat Beith HaChoéva',

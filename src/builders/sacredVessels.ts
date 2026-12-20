@@ -1321,6 +1321,12 @@ export function setLechemShape(root: THREE.Object3D, shape: ShittahOptions['lech
   });
 }
 
+export function setBazichimPlacement(root: THREE.Object3D, placement: ShittahOptions['bazichimPlacement']) {
+  root.traverse((part) => {
+    if (part.userData.bazichimPlacement) part.visible = part.userData.bazichimPlacement === placement;
+  });
+}
+
 /** The two inward faces turn in opposite directions to look east (+X). */
 export function setCheruvimFacing(root: THREE.Object3D, facing: ShittahOptions['cheruvimFacing']) {
   root.traverse((part) => {
@@ -1765,9 +1771,16 @@ export function menorahFeet(g: Group, gold: Mat): void {
   });
 }
 
-/** The lampstand with its lamps. Without `path` the branches are straight, as the Rambam drew them. */
-export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPath) {
-  const gold = chasedGold(m);
+/** The lampstand with its lamps. Without `path` the branches are straight, as the Rambam drew them.
+ *  When `options.emergency` is true (Beis HaBechirah 3:4–5), builds a plain non-gold emergency Menorah without
+ *  goblets, knops, or flowers (e.g. Chashmonaim era). */
+export function buildLampstand(
+  { m, section, effect }: Workshop,
+  path?: BranchPath,
+  options?: { emergency?: boolean; metal?: THREE.Material },
+) {
+  const emergency = options?.emergency ?? false;
+  const gold = options?.metal ?? chasedGold(m);
   const bent = path && MENORAH.branches.map(path);
   // Cast from one piece of gold (Shemos 25:36), and drawn as one.
   const menorah = section('Menorah', 'menorah');
@@ -1826,42 +1839,45 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
     }
     return seat;
   }
-  // Gevi’im
-  const cups = at(menorah, origin);
-  const gevia = gobletGeometry();
-  MENORAH.goblets.forEach((p, i) => {
-    const cup = socket(cups, p, i - 4, [0.46, 0.58, 0.7]);
-    if (!i) cup.scale.y = 0.53;
-    mesh(cup, gold, gevia.clone());
-  });
-  gevia.dispose();
-  // Kaftorim
-  const knobs = at(menorah, origin);
-  const kaftor = knopGeometry();
-  MENORAH.knops.forEach((p, i) => {
-    const knob = socket(knobs, p, i - 5, [0.81]);
-    // The first and the last of the shaft lie close between a goblet and a flower.
-    if (i >= 5) knob.scale.setScalar(0.76);
-    else knob.scale.y = [0.39, 1, 1, 1, 0.56][i]!;
-    mesh(knob, gold, kaftor.clone());
-  });
-  kaftor.dispose();
-  // Perachim
-  const flowers = at(menorah, origin);
-  const perach = flowerGeometry();
-  MENORAH.flowers.forEach((p, i) => {
-    const calyx = socket(flowers, p, i - 3, [0.92]);
-    if (i === 0) calyx.scale.setScalar(1.54);
-    if (i === 1) calyx.scale.y = 0.4;
-    mesh(calyx, gold, perach.clone());
-    // Fit the tilted petals under the horizontal seat without moving their centres.
-    if (i >= 2) {
-      const reach = new THREE.Box3().setFromObject(calyx, true).max.y - calyx.position.y;
-      const clearance = MENORAH.position[1] + MENORAH.height - calyx.position.y;
-      calyx.scale.setScalar(Math.min(1, clearance / reach));
-    }
-  });
-  perach.dispose();
+  // Gevi’im, Kaftorim, and Perachim (omitted in emergency non-gold Menorah per Beis HaBechirah 3:4–5).
+  if (!emergency) {
+    // Gevi’im
+    const cups = at(menorah, origin);
+    const gevia = gobletGeometry();
+    MENORAH.goblets.forEach((p, i) => {
+      const cup = socket(cups, p, i - 4, [0.46, 0.58, 0.7]);
+      if (!i) cup.scale.y = 0.53;
+      mesh(cup, gold, gevia.clone());
+    });
+    gevia.dispose();
+    // Kaftorim
+    const knobs = at(menorah, origin);
+    const kaftor = knopGeometry();
+    MENORAH.knops.forEach((p, i) => {
+      const knob = socket(knobs, p, i - 5, [0.81]);
+      // The first and the last of the shaft lie close between a goblet and a flower.
+      if (i >= 5) knob.scale.setScalar(0.76);
+      else knob.scale.y = [0.39, 1, 1, 1, 0.56][i]!;
+      mesh(knob, gold, kaftor.clone());
+    });
+    kaftor.dispose();
+    // Perachim
+    const flowers = at(menorah, origin);
+    const perach = flowerGeometry();
+    MENORAH.flowers.forEach((p, i) => {
+      const calyx = socket(flowers, p, i - 3, [0.92]);
+      if (i === 0) calyx.scale.setScalar(1.54);
+      if (i === 1) calyx.scale.y = 0.4;
+      mesh(calyx, gold, perach.clone());
+      // Fit the tilted petals under the horizontal seat without moving their centres.
+      if (i >= 2) {
+        const reach = new THREE.Box3().setFromObject(calyx, true).max.y - calyx.position.y;
+        const clearance = MENORAH.position[1] + MENORAH.height - calyx.position.y;
+        calyx.scale.setScalar(Math.min(1, clearance / reach));
+      }
+    });
+    perach.dispose();
+  }
   // Clear olive oil (shemen zayis zach, Shemos 27:20). The gold of the bowl shows through it.
   const oil = lampOilMaterial();
   const linen = lampLinenMaterial();
@@ -2246,8 +2262,20 @@ function showbread({ m, section }: Workshop) {
     name: 'Frankincense', color: 0xfff6e4, emissive: 0xfff0d8, emissiveIntensity: 0.15,
     roughness: 0.42, flatShading: true,
   });
-  const bowls = section('Bazichei Levonah', 'shulchan');
-  for (const { position } of SHULCHAN.bazichim) bazich(at(bowls, position), gold, resin, rng);
+  resin.defines = { ...resin.defines, TB_NO_POINT_LIGHTS: '' };
+  // Rambam (Beis HaBechirah 3:14): directly on the Shulchan between the two stacks.
+  const bowlsBeside = section('Bazichei Levonah', 'shulchan');
+  bowlsBeside.userData.bazichimPlacement = 'rambam_beside';
+  bowlsBeside.visible = true;
+  for (const { position } of SHULCHAN.bazichim) bazich(at(bowlsBeside, position), gold, resin, rng);
+  // Rashi / Menachos 11:5: resting atop the 6th (uppermost) loaf of each stack (inner bed sits at +0.065 amah).
+  const topLoaves = [SHULCHAN.loaves[5]!, SHULCHAN.loaves[11]!];
+  const bowlsAtop = section('Bazichei Levonah', 'shulchan');
+  bowlsAtop.userData.bazichimPlacement = 'rashi_atop';
+  bowlsAtop.visible = false;
+  for (const loaf of topLoaves) {
+    bazich(at(bowlsAtop, [loaf.position[0], loaf.position[1] + 0.065, loaf.position[2]]), gold, resin, rng);
+  }
 }
 
 /** A bazich of frankincense. Its broad flat base stands on the table beside the stacks (Beis HaBechirah 3:14, Temidin UMusafin 5:2). */

@@ -120,6 +120,8 @@ export type StoryId =
   | 'shlomo_dedication'
   | 'yehoyada_yoash'
   | 'yoshiyahu_aron'
+  | 'jerusalem_expansion'
+  | 'urim_vetumim_inquiry'
   | 'ezra_foundation'
   | 'shimon_hatzaddik'
   | 'chanukah_menorah'
@@ -242,6 +244,34 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
       title: 'גניזת ארון הברית בידי יאשיהו המלך',
       subtitle: 'הארון נגנז במטמוניות העמוקות שהכין שלמה, ואבן השתייה נשארת במקומו בבית שני',
       badge: 'יומא נ״ב–נ״ג · 4 סצנות',
+    },
+  },
+  {
+    id: 'jerusalem_expansion',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Ceremonial Expansion of Jerusalem & the Azarah',
+      subtitle: 'King, Prophet, Urim veTumim & Sanhedrin of 71 sanctify the new boundary with two Todah loaves and Tehillim 30',
+      badge: 'Shevuos 14a–15b · 3 Scenes',
+    },
+    he: {
+      title: 'הוספה על ירושלים ועל העזרות',
+      subtitle: 'המלך, הנביא, האורים ותומים וסנהדרין של שבעים ואחד מקדשים את הגבול החדש בשתי תודות ובתהילים ל׳',
+      badge: 'שבועות י״ד–ט״ו · 3 סצנות',
+    },
+  },
+  {
+    id: 'urim_vetumim_inquiry',
+    group: 'bayis_rishon',
+    en: {
+      title: 'Consulting the Urim veTumim',
+      subtitle: 'Facing the Aron at the Ulam threshold, the Kohen Gadol reads the glowing Choshen letters for the nation’s need',
+      badge: 'Yoma 73a–b · 3 Scenes',
+    },
+    he: {
+      title: 'השאלה באורים ותומים',
+      subtitle: 'הכהן הגדול עומד מול הארון בפתח האולם וקורא את תשובת אותיות החושן המוארות לצרכי הציבור',
+      badge: 'יומא ע״ג · 3 סצנות',
     },
   },
   {

@@ -121,7 +121,7 @@ export const KLI_CATEGORIES = [
   },
   {
     id: 'service', title: { en: 'Vestments & Service', he: 'בגדים ועבודה' },
-    vessels: ['bigdei_kehunah', 'ketores_machtah', 'lechem_defusim', 'avtinas_machtesh', 'chavitin_pans', 'sacred_measures'],
+    vessels: ['bigdei_kehunah', 'ketores_machtah', 'lechem_defusim', 'avtinas_machtesh', 'chavitin_pans', 'sacred_measures', 'shemen_hamishchah'],
   },
   {
     id: 'music_treasury', title: { en: 'Music, Festival & Treasury', he: 'שיר, מועד ואוצר' },
@@ -534,6 +534,28 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       },
       citation: { en: 'Bamidbar 17:23–25 · Yoma 52b · Beis HaBechirah 4:1', he: 'במדבר י״ז, כ״ג–כ״ה · יומא נ״ב ע״ב · בית הבחירה ד׳, א׳' },
       explodeOffset: [-0.85, 0.0, 0.55],
+    },
+    {
+      id: 'shemen_hamishchah_flask',
+      name: { en: 'Anointing Oil Flask (Tzlachis Shemen HaMishchah)', he: 'צלוחית שמן המשחה' },
+      measure: { en: '12 log miraculous oil · cylindrical golden flask', he: '12 לוג שמן פלאי · צלוחית זהב גלילית' },
+      detail: {
+        en: 'Golden cylindrical-necked flask holding the sacred anointing oil prepared by Moshe Rabbeinu, hidden alongside the Aron by King Yoshiyahu (Beis HaBechirah 4:1; Kerisos 5b).',
+        he: 'צלוחית הזהב בעלת הצוואר הגלילי ובה שמן המשחה שעשה משה רבנו, שנגנזה לצד הארון על ידי יאשיהו המלך (בית הבחירה ד׳, א׳; כריתות ה׳ ע״ב).',
+      },
+      citation: { en: 'Shemos 30:22–33 · Kerisos 5b · Beis HaBechirah 4:1', he: 'שמות ל׳, כ״ב–ל״ג · כריתות ה׳ ע״ב · בית הבחירה ד׳, א׳' },
+      explodeOffset: [1.15, 0.0, 0.25],
+    },
+    {
+      id: 'argaz_plishtim',
+      name: { en: 'Philistine Tribute Chest (Argaz Plishtim)', he: 'ארגז פלשתים' },
+      measure: { en: 'Cedar & gold coffer placed beside the Aron', he: 'תיבת ארז וזהב המונחת לצד הארון' },
+      detail: {
+        en: 'The small cedar-and-gold chest sent by the Philistines when returning the captured Ark (Shmuel I 6:8). Per Rambam (Beis HaBechirah 4:1), it was placed permanently beside the Aron inside Kodesh HaKodashim.',
+        he: 'תיבת הארז והזהב הקטנה ששלחו הפלשתים בעת השבת הארון (שמואל א׳ ו׳, ח׳). לדברי הרמב״ם (בית הבחירה ד׳, א׳), הונחה בקביעות לצד הארון בקודש הקודשים.',
+      },
+      citation: { en: 'Shmuel I 6:8 · Beis HaBechirah 4:1', he: 'שמואל א׳ ו׳, ח׳ · בית הבחירה ד׳, א׳' },
+      explodeOffset: [1.15, 0.0, -0.45],
     },
   ],
 
@@ -1519,8 +1541,83 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
+  // 11. Tzlachis Shemen HaMishchah (Golden Cylindrical-Necked Anointing Oil Flask — Beis HaBechirah 4:1)
+  {
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('shemen_hamishchah_flask'));
+    const flask = at(g, [1.9, 0, 0.75]);
+    turned(
+      flask,
+      gold,
+      origin,
+      [
+        [0, 0],
+        [0.18, 0],
+        [0.2, 0.04],
+        [0.15, 0.09],
+        [0.23, 0.2],
+        [0.24, 0.36],
+        [0.18, 0.48],
+        [0.09, 0.56],
+        [0.085, 0.8],
+        [0.11, 0.84],
+        [0.105, 0.88],
+        [0, 0.88],
+      ],
+      32,
+    );
+    turned(
+      flask,
+      brightGold,
+      [0, 0.88, 0],
+      [
+        [0, 0],
+        [0.08, 0],
+        [0.075, 0.05],
+        [0.04, 0.09],
+        [0.048, 0.13],
+        [0, 0.15],
+      ],
+      24,
+    );
+    ring(flask, brightGold, [0, 0.28, 0], 0.242, 0.014, 'y');
+    ring(flask, brightGold, [0, 0.58, 0], 0.096, 0.014, 'y');
+    for (const s of sides) {
+      tube(flask, gold, [[s * 0.09, 0.68, 0], [s * 0.21, 0.62, 0], [s * 0.26, 0.46, 0], [s * 0.235, 0.32, 0]], 0.016, 16);
+    }
+  }
+
+  // 12. Argaz Plishtim (Small Cedar-and-Gold Chest beside the Aron — Shmuel I 6:8; Beis HaBechirah 4:1)
+  const cedar = makeNoPointLightStd({
+    color: 0x6f4624,
+    map: m.lebanonCedar.map ?? null,
+    roughness: 0.76,
+    metalness: 0.04,
+  });
+  {
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('argaz_plishtim'));
+    const chest = at(g, [1.85, 0, -0.55]);
+    const [cw, ch, cd] = [0.76, 0.5, 1.06] as const;
+    // Main cedar box
+    box(chest, cedar, [0, ch * 0.5, 0], [cw, ch, cd], 0.014);
+    // Stepped cedar-and-gold lid
+    box(chest, cedar, [0, ch + 0.055, 0], [cw + 0.05, 0.11, cd + 0.05], 0.012);
+    box(chest, gold, [0, ch + 0.125, 0], [cw + 0.07, 0.032, cd + 0.07], 0.008);
+    // Gold base & upper bands and vertical corner straps
+    frame(chest, gold, 0.03, cw + 0.015, cd + 0.015, 0.05, 0.018);
+    frame(chest, gold, ch - 0.03, cw + 0.015, cd + 0.015, 0.05, 0.018);
+    for (const sx of sides) {
+      for (const sz of sides) {
+        box(chest, gold, [sx * (cw * 0.5 + 0.005), ch * 0.5, sz * (cd * 0.5 + 0.005)], [0.05, ch + 0.01, 0.05], 0.006);
+      }
+    }
+    // Front clasp plate & ring on the +X side
+    box(chest, gold, [cw * 0.5 + 0.016, ch * 0.78, 0], [0.025, 0.16, 0.14], 0.004);
+    ring(chest, gold, [cw * 0.5 + 0.042, ch * 0.7, 0], 0.05, 0.011, 'x');
+  }
+
   // Clean up temporary non-library source materials that were cloned per-part
   acacia.dispose();
+  cedar.dispose();
   sapphire.dispose();
   goldInk.dispose();
   vellum.dispose();
@@ -1529,10 +1626,10 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
   beaten.dispose();
 
   return {
-    // From the south-east, so that the jar and the staff before it are both in view.
-    pos: new THREE.Vector3(5.38, 3.04, 3.08),
-    target: new THREE.Vector3(0.42, 0.86, -0.42),
-    radius: 2.75,
+    // From the south-east, framing the Aron together with the manna jar, staff, anointing oil flask and Argaz Plishtim.
+    pos: new THREE.Vector3(5.65, 3.12, 3.24),
+    target: new THREE.Vector3(0.56, 0.84, -0.22),
+    radius: 2.9,
   };
 }
 
@@ -3309,6 +3406,8 @@ const KLI_ID_ALIASES: Readonly<Record<string, InspectableKliId>> = {
   ketores: 'ketores_machtah',
   incense_altar: 'mizbeach_hazahav',
   yam: 'yam_shel_shlomo',
+  shemen: 'shemen_hamishchah',
+  anointing_oil: 'shemen_hamishchah',
 };
 
 /** Resolve an exact vessel ID, shorthand alias (e.g. 'aron' -> 'aron_habris'), or fall back safely to the first valid vessel. */

@@ -21,6 +21,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.7.0',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Second Temple Curtains, Priestly Garment Views, Anointing Oil Exhibit & Two New Stories',
+      he: 'שלוש עשרה הפרוכות, דקויות בגדי הכהונה, תצוגת שמן המשחה ושני סיפורים חדשים',
+    },
+    en: [
+      'The Second Temple now displays all thirteen woven curtains including the two upper-chamber curtains, along with the ninety-six labeled garment niches of Pinchas’s Chamber for the twenty-four priestly watches.',
+      'The High Priest now wears his Tefillin shel Rosh seated cleanly between the golden forehead plate and the lifted turban, with toggleable opinions for the side-split robe, single- or two-line inscription, crimson or purple dye, sash weave, and glowing or raised breastplate letters.',
+      'The Vessels Studio gains a dedicated Anointing Oil display with its cauldron, flask, spices, and plaques, plus the anointing oil flask and Philistine chest beside the Ark of the Covenant.',
+      'The Opinions panel adds nine new halachic study controls and a new Ra’avad sub-opinion nested beneath Rambam, paired with eighteen new bilingual primary source entries, the complete ten-level holiness ladder, the ten special laws of Jerusalem, and the daily schedule of twenty-one to forty-eight silver trumpet blasts.',
+      'Two new animated First Temple stories join the library — Ceremonial Expansion of Jerusalem & the Azarah and Consulting the Urim veTumim — alongside deeper corner and archway shading across the Huldah passages, Herodian stonework, and Third Temple architecture, plus a scrollable desktop menu.',
+    ],
+    he: [
+      'בבית השני מוצגות כעת כל שלוש עשרה הפרוכות ובכללן שתי פרוכות העלייה, לצד תשעים ושישה חלונות בגדי הכהונה בלשכת פנחס עם שמות עשרים וארבעה המשמרות.',
+      'הכהן הגדול עונד כעת תפילין של ראש היושבות בבירור בין הציץ למצנפת המוגבהת, עם אפשרות להחליף בין מעיל חתוך מהצדדים למעיל שלם, כתובת בשורה אחת או בשתיים, גוון ארגמן ארגמני או סגול, אריגת האבנט ואותיות חושן בולטות או מאירות.',
+      'בחדר הכלים נוספה תצוגה מיוחדת לשמן המשחה עם הסיר, הצפחת, קערות הבשמים והלוחות, וכן צפחת שמן המשחה וארגז הפלישתים לצד ארון הברית.',
+      'חלונית השיטות מתרחבת בתשעה בקרי לימוד חדשים ובשיטת משנה של הראב״ד מתחת לרמב״ם, לצד שמונה עשר ערכי מקור דו־לשוניים חדשים, עשר מעלות הקדושה, עשרת הדינים המיוחדים לירושלים וסדר התקיעות היומי של עשרים ואחת עד ארבעים ושמונה תקיעות חצוצרה.',
+      'שני סיפורים מונפשים חדשים מימי בית ראשון מצטרפים לספרייה — הוספה על ירושלים ועל העזרות והשאלה באורים ותומים — לצד הצללת עומק טבעית בקמרונות חולדה, באבני הבמה ההרודיאנית ובמבנה בית שלישי, ותפריט גלילה נוח במחשבים.',
+    ],
+  },
+  {
     version: '1.6.4',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

@@ -119,6 +119,16 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   thirdTempleCheruvim: THIRD_ONLY,
   gateEilim: THIRD_ONLY,
   lishkosHakodesh: THIRD_ONLY,
+  // Sefer HaMafteach Shittah controls (Pass #84): Bayis Shlishi focus views / shittahVisuals.ts.
+  kohenHedyotAvnet: THIRD_ONLY,
+  meilCut: THIRD_ONLY,
+  tzitzLines: THIRD_ONLY,
+  outerAltarHeight: THIRD_ONLY,
+  bazichimPlacement: THIRD_ONLY,
+  heichalVesselDepth: THIRD_ONLY,
+  argamanHue: THIRD_ONLY,
+  choshenUrimMode: THIRD_ONLY,
+  menorahEmergency: THIRD_ONLY,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 

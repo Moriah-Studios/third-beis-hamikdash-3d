@@ -16,6 +16,8 @@ const tosafos = { en: 'Tosafos', he: 'תוספות' };
 const bartenura = { en: 'Rabbi Ovadiah of Bartenura', he: 'רבי עובדיה מברטנורא' };
 const metzudos = { en: 'Metzudas David', he: 'מצודת דוד' };
 const rebbe = { en: 'The Lubavitcher Rebbe', he: 'הרבי מליובאוויטש' };
+const raavad = { en: 'Ra’avad', he: 'ראב״ד' };
+const aruchHaAsid = { en: 'Aruch HaShulchan Ha’Asid', he: 'ערוך השולחן העתיד' };
 
 function commentary(
   commentator: BilingualText,
@@ -134,6 +136,42 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 21, Beshalach II', he: 'לקוטי שיחות חלק כ״א, בשלח ב׳' }, {
       en: 'The Rebbe explains why Rambam includes Shlomo’s preparations for hiding the Aron in the laws of building the Temple. The hiding place was built into the House from the start, so even in concealment the Aron remained in a place set aside for it within the Temple.\n\nArchaeological context from the IAA and Tel Aviv University excavations at Givati Parking Lot. A clay seal impression reads “Nathan-Melech, servant of the king.” The name recalls the royal official mentioned in Melachim II 23:11 in the account of Yoshiyahu’s reforms.',
       he: 'הרבי מבאר מדוע כלל הרמב״ם בהלכות בניין המקדש את הכנת מקום הגניזה בידי שלמה. מקום הגניזה היה חלק מתכנית הבית מראש, ולכן גם בהסתרו נשאר הארון במקום שיועד לו במקדש.\n\nהקשר ארכאולוגי מחפירות רשות העתיקות ואוניברסיטת תל אביב בחניון גבעתי. על טביעת חותם בטין נכתב ״לנתן מלך עבד המלך״. השם מזכיר את נתן מלך הסריס הנזכר במלכים ב׳ כ״ג, י״א, בתיאור מעשי יאשיהו.',
+    }),
+  ],
+  jerusalem_expansion: [
+    commentary(rashi, { en: 'Shevuos 15a · Two loaves of Todah', he: 'שבועות ט״ו ע״א · שתי תודות' }, {
+      en: 'Rashi explains that the Sanhedrin carries two thanksgiving loaves along the expanded perimeter: the inner loaf closer to the Sanctuary is eaten to mark the consecrated boundary, while the outer loaf is burned once the procession concludes.',
+      he: 'רש״י מסביר שבית הדין נושא שתי חלות תודה לאורך הגבול המורחב: החלה הפנימית הקרובה למקדש נאכלת לסימן קידוש התחום, והחלה החיצונית נשרפת בתום התהלוכה.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Beis HaBechirah 6:10–13', he: 'משנה תורה, הלכות בית הבחירה ו׳, י׳–י״ג' }, {
+      en: 'Rambam codifies the full list of requirements for enlarging Jerusalem or the Azarah: a King, a Prophet, the Urim veTumim, the Great Sanhedrin of seventy-one, two Todah loaves, and Levitical song with Tehillim 30 at every corner. No area acquires full sanctity by decree alone.',
+      he: 'הרמב״ם פוסק את כל התנאים להרחבת ירושלים או העזרה: מלך, נביא, אורים ותומים, סנהדרין של שבעים ואחד, שתי תודות ושיר לויים במזמור שיר חנוכת הבית בכל פינה. אין שום שטח מתקדש בהכרזה בלבד.',
+    }),
+    commentary(raavad, { en: 'Hasagos on Beis HaBechirah 6:12', he: 'השגות על הלכות בית הבחירה ו׳, י״ב' }, {
+      en: 'Ra’avad distinguishes areas sanctified for the first time from renewals under Ezra, analyzing how prophetic authority and the Todah procession interacted when the Urim veTumim were absent.',
+      he: 'הראב״ד מבחין בין מקומות שנתקדשו לראשונה לבין חידוש הקדושה בימי עזרא, ומנתח כיצד חלה סמכות הנבואה ותהלוכת שתי התודות בהיעדר אורים ותומים.',
+    }),
+    commentary(aruchHaAsid, { en: 'Hilchos Beis HaBechirah, Siman 14', he: 'הלכות בית הבחירה, סימן י״ד' }, {
+      en: 'Aruch HaShulchan Ha’Asid synthesizes the order of the procession and clarifies the Halachic difference between enlarging Jerusalem’s walled perimeter and expanding the inner Azarah courts.',
+      he: 'ערוך השולחן העתיד מסכם את סדר התהלוכה ומבאר את החילוק ההלכתי בין הוספה על תחומי ירושלים לבין הרחבת העזרות הפנימיות.',
+    }),
+  ],
+  urim_vetumim_inquiry: [
+    commentary(rashi, { en: 'Yoma 73b · The letters lit up', he: 'יומא ע״ג ע״ב · האותיות מאירות' }, {
+      en: 'Rashi teaches that the letters inscribed on the twelve Choshen gemstones glowed from within — including the extra words Avraham, Yitzchak, Yaakov, and Shivtei Yeshurun so all twenty-two Hebrew letters were present — and Ruach HaKodesh guided the Kohen Gadol in combining them into the true answer.',
+      he: 'רש״י מלמד שהאותיות החקוקות בשתיים עשרה אבני החושן — ובהן גם אברהם, יצחק, יעקב ושבטי ישורון להשלמת כל כ״ב אותיות האלף־בית — היו מאירות מבפנים, ורוח הקודש לימדה את הכהן הגדול לצרפן לתשובה הנכונה.',
+    }),
+    commentary(ramban, { en: 'Shemos 28:30 · The Urim veTumim', he: 'שמות כ״ח, ל׳ · את האורים ואת התומים' }, {
+      en: 'Ramban explains the two-fold mystery: “Urim” caused the individual letters on the stones to shine, while “Tumim” granted the Kohen Gadol the clarity of mind to assemble those letters in exact order without error.',
+      he: 'הרמב״ן מבאר את כפילות השמות: ״אורים״ מאירים את האותיות הבודדות שבאבנים, ו״תומים״ מעניקים לכהן הגדול ישוב הדעת לצרף את האותיות בסדר המדויק ללא טעות.',
+    }),
+    commentary(rambam, { en: 'Mishneh Torah, Klei HaMikdash 10:10–13', he: 'משנה תורה, הלכות כלי המקדש י׳, י׳–י״ג' }, {
+      en: 'Rambam describes the strict courtly etiquette: the Kohen Gadol wears all eight golden garments facing the Aron, the King or Av Beis Din stands behind him asking one quiet question at a time, and the bulging Choshen letters spell out the reply only for public or royal need.',
+      he: 'הרמב״ם מתאר את כללי הכבוד והצניעות: הכהן הגדול לובש שמונה בגדי זהב ופניו אל הארון, המלך או אב בית הדין עומד מאחוריו ושואל בלחש שאלה אחת בכל פעם, ואותיות החושן בולטות ומגלות את התשובה רק לצרכי מלך או ציבור.',
+    }),
+    commentary(radak, { en: 'Shmuel I 23:9–12 · Consulting the Ephod', he: 'שמואל א׳ כ״ג, ט׳–י״ב · שאילת האפוד' }, {
+      en: 'Radak illustrates the rule of asking one question at a time through King David’s inquiry at Keilah: when two questions were asked together, only the first received a direct answer until the second was posed on its own.',
+      he: 'הרד״ק מדגים את הכלל של שאלה אחת בכל פעם ממעשה דוד המלך בקעילה: כשנשאלו שתי שאלות יחד ניתנה תשובה ישירה רק על הראשונה, עד שנשאלה השנייה בפני עצמה.',
     }),
   ],
   ezra_foundation: [

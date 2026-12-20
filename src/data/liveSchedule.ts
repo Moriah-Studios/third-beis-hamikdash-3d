@@ -148,6 +148,33 @@ export interface FeaturedStoryPromo {
   readonly loaderSub: LiveText
 }
 
+export type TrumpetBlastCategory =
+  | 'weekday'
+  | 'erev_shabbos'
+  | 'musaf'
+  | 'musaf_erev_shabbos'
+  | 'sukkos_chol_hamoed'
+  | 'sukkos_erev_shabbos'
+  | 'erev_pesach'
+  | 'erev_pesach_friday'
+  | 'erev_pesach_shabbos'
+
+export interface TrumpetBlastSegment {
+  readonly id: string
+  readonly count: number
+  readonly label: LiveText
+}
+
+export interface DailyTrumpetSchedule {
+  /** Total daily silver trumpet blasts (21–48 per Mishnah Sukkah 5:5 & Klei HaMikdash 7:5–6). */
+  readonly total: number
+  readonly category: TrumpetBlastCategory
+  readonly label: LiveText
+  readonly breakdown: readonly TrumpetBlastSegment[]
+  readonly source: LiveText
+  readonly note: LiveText | null
+}
+
 interface LiveMomentBase {
   hebrewDate: HebrewDate
   lighting: LiveLightingPreset
@@ -159,6 +186,8 @@ interface LiveMomentBase {
   title: LiveText
   source: LiveText
   shirShelYom: ShirShelYomEntry
+  /** Daily silver trumpet blast count (21–48) and breakdown (Klei HaMikdash 7:5–6; Sukkah 5:5). */
+  trumpetSchedule: DailyTrumpetSchedule
   /** The names of the day: Shabbos, Rosh Chodesh and the festivals. Empty on an ordinary weekday. */
   observances: readonly LiveText[]
   /** Other events of the same hour, such as Shabbos during Chanukah. */
@@ -763,10 +792,10 @@ export const DAILY_AVODAH_SLOTS: readonly DailyAvodahSlot[] = [
     id: 'daily_night_watch', ...span('20:00', '04:29'), lighting: 'twilight',
     title: text('The night watch', 'שמירת המקדש'),
     description: text(
-      'Kohanim keep watch at three posts and Levi’im at twenty-one all night, while the Kohanim of the morning watch sleep in Beis HaMoked. Shortly before dawn, two groups of Kohanim inspect the Azarah (with torches on weekdays) before Terumas HaDeshen.',
-      'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד כל הלילה, והכהנים שיעבדו בבוקר ישנים בבית המוקד. מעט לפני עלות השחר יוצאות שתי כתות של כהנים לבדוק את העזרה (באבוקות בימי החול) קודם תרומת הדשן.',
+      'Kohanim keep watch at three posts and Levi’im at twenty-one all night, while the Kohanim of the morning watch sleep in Beis HaMoked. Shortly before dawn on weekdays, two teams of Kohanim carry torches around the Azarah — one walking east and one west — meeting at Lishkas Osei Chavitin and declaring “Shalom, hakol shalom!” (Skipped on Friday night / Shabbos — no torches are carried.)',
+      'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד כל הלילה, והכהנים שיעבדו בבוקר ישנים בבית המוקד. מעט לפני עלות השחר בימי החול יוצאות שתי כתות של כהנים באבוקות לבדוק את העזרה — אחת הולכת דרך המזרח ואחת דרך המערב — נפגשות בלשכת עושי חביתין ואומרות: ״שלום, הכל שלום!״ (בליל שבת מדלגים על בדיקה זו, ואין נושאים אבוקות.)',
     ),
-    source: text('Mishnah Middos 1:1; Rambam, Hilchos Beis HaBechirah 8:1–4; Mishnah Tamid 1:1–3', 'משנה מדות א, א; רמב״ם הלכות בית הבחירה ח, א–ד; משנה תמיד א, א–ג'),
+    source: text('Mishnah Middos 1:1; Rambam, Hilchos Beis HaBechirah 8:1–4, 8:11–12; Mishnah Tamid 1:1–3', 'משנה מדות א, א; רמב״ם הלכות בית הבחירה ח, א–ד, יא–יב; משנה תמיד א, א–ג'),
     fallbackStageIndex: 0, fallbackStageId: 'terumas_hadeshen',
   },
   {
@@ -1039,6 +1068,223 @@ const EREV_PESACH_TAMID_FRIDAY = {
 }
 
 const isErevPesachFriday = (hd: HebrewDate): boolean => isErevPesach(hd) && hd.dayOfWeek === 5
+
+const TRUMPET_SOURCE = text(
+  'Mishnah Sukkah 5:5; Bavli Sukkah 53b; Rambam, Hilchos Klei HaMikdash 7:5–6',
+  'משנה סוכה ה, ה; בבלי סוכה נג ע״ב; רמב״ם הלכות כלי המקדש ז, ה–ו',
+)
+
+const BASE_TRUMPET_SEGMENTS: readonly TrumpetBlastSegment[] = [
+  { id: 'gates', count: 3, label: text('Opening of the gates', 'פתיחת השערים') },
+  { id: 'morning_tamid', count: 9, label: text('Morning Tamid', 'תמיד של שחר') },
+  { id: 'afternoon_tamid', count: 9, label: text('Afternoon Tamid', 'תמיד של בין הערביים') },
+]
+
+const MUSAF_TRUMPET_SEGMENT: TrumpetBlastSegment = {
+  id: 'musaf', count: 9, label: text('Musaf offering', 'קרבן המוסף'),
+}
+
+const EREV_SHABBOS_TRUMPET_SEGMENTS: readonly TrumpetBlastSegment[] = [
+  { id: 'erev_shabbos_cease', count: 3, label: text('To stop fieldwork', 'להבטיל את העם ממלאכה') },
+  { id: 'erev_shabbos_distinguish', count: 3, label: text('To distinguish Kodesh from Chol', 'להבדיל בין קודש לחול') },
+]
+
+const SUKKOS_WATER_TRUMPET_SEGMENTS: readonly TrumpetBlastSegment[] = [
+  { id: 'sukkos_upper_gate', count: 3, label: text('Upper Gate (Nikanor)', 'שער העליון') },
+  { id: 'sukkos_lower_gate', count: 3, label: text('Lower Gate', 'שער התחתון') },
+  { id: 'sukkos_water_drawing', count: 3, label: text('Water drawing from Shiloach', 'מילוי המים מן השילוח') },
+  { id: 'sukkos_altar', count: 3, label: text('Over the Mizbeach', 'על גבי המזבח') },
+]
+
+const SHABBOS_NO_TORCH_INSPECTION_NOTE = text(
+  'On Friday night / Shabbos the pre-dawn two-team torchlit Azarah inspection is skipped, as no torches are carried on Shabbos (Tamid 1:3; Beis HaBechirah 8:11–12).',
+  'בליל שבת מדלגים על בדיקת העזרה באבוקות לפני עלות השחר, שאין נושאים אבוקות בשבת (משנה תמיד א, ג; רמב״ם בית הבחירה ח, יא–יב).',
+)
+
+function hasMusafOffering(hd: HebrewDate): boolean {
+  return hd.isShabbos
+    || hd.isRoshChodesh
+    || isHolyDay(hd)
+    || (hd.month === NISSAN && hd.day >= 16 && hd.day <= 20)
+    || (hd.month === TISHREI && hd.day >= 16 && hd.day <= 21)
+}
+
+function trumpetScheduleForHebrewDate(hd: HebrewDate): DailyTrumpetSchedule {
+  const isFriday = hd.dayOfWeek === 5
+  const musaf = hasMusafOffering(hd)
+  const sukkosCholHaMoed = hd.month === TISHREI && hd.day >= 16 && hd.day <= 21
+
+  if (isErevPesach(hd)) {
+    if (isFriday) {
+      const breakdown: readonly TrumpetBlastSegment[] = [
+        ...BASE_TRUMPET_SEGMENTS,
+        { id: 'pesach_kitos_hallel', count: 27, label: text('Hallel during the three Kitos of Korban Pesach (3 × 9)', 'הלל בשלוש כיתות של קרבן פסח (שלש פעמים תשע)') },
+      ]
+      return {
+        total: 48,
+        category: 'erev_pesach_friday',
+        label: text('48 blasts · Erev Pesach on Friday (maximum)', 'מ״ח תקיעות · ערב פסח שחל בערב שבת (מרבי)'),
+        breakdown,
+        source: TRUMPET_SOURCE,
+        note: text(
+          'Reaches the Mishnaic maximum of 48 blasts (Sukkah 5:5; Klei HaMikdash 7:6). Three sets of 9 blasts accompany Hallel across the three Kitos of Korban Pesach; the Friday Erev Shabbos warning blasts fall within this 48-blast ceiling.',
+          'מגיע לשיעור המרבי של ארבעים ושמונה תקיעות (משנה סוכה ה, ה; כלי המקדש ז, ו). שלוש סדרות של תשע תקיעות מלוות את ההלל בשלוש כיתות הפסח, ותקיעות ערב שבת כלולות בגבול זה.',
+        ),
+      }
+    }
+    if (hd.isShabbos) {
+      const breakdown: readonly TrumpetBlastSegment[] = [
+        ...BASE_TRUMPET_SEGMENTS,
+        MUSAF_TRUMPET_SEGMENT,
+        { id: 'pesach_kitos_hallel', count: 18, label: text('Korban Pesach Hallel (capped at 48 total)', 'הלל בקרבן פסח (עד סך מ״ח תקיעות)') },
+      ]
+      return {
+        total: 48,
+        category: 'erev_pesach_shabbos',
+        label: text('48 blasts · Erev Pesach on Shabbos (capped)', 'מ״ח תקיעות · ערב פסח שחל בשבת (מרבי)'),
+        breakdown,
+        source: TRUMPET_SOURCE,
+        note: text(
+          'Capped at the Mishnaic standard maximum of 48 blasts (Sukkah 5:5). Bavli Sukkah 53b notes Rabbi Yehudah’s view counting 57 blasts when Erev Pesach falls on Shabbos (adding all 3 × 9 blasts for the three Kitos).',
+          'מוגבל לשיעור המרבי הרגיל של ארבעים ושמונה תקיעות (משנה סוכה ה, ה). בבבלי סוכה נג ע״ב מובאת דעת רבי יהודה המונה חמישים ושבע תקיעות כשחל ערב פסח בשבת.',
+        ),
+      }
+    }
+    const breakdown: readonly TrumpetBlastSegment[] = [
+      ...BASE_TRUMPET_SEGMENTS,
+      { id: 'pesach_kitos_hallel', count: 9, label: text('Three Kitos of Korban Pesach (3 × 3)', 'שלוש כיתות של קרבן פסח') },
+      { id: 'erev_yom_tov_cease', count: 3, label: text('To stop fieldwork (Erev Yom Tov)', 'להבטיל את העם ממלאכה (ערב יום טוב)') },
+      { id: 'erev_yom_tov_distinguish', count: 3, label: text('To distinguish Kodesh from Chol', 'להבדיל בין קודש לחול') },
+    ]
+    return {
+      total: 36,
+      category: 'erev_pesach',
+      label: text('36 blasts · Erev Pesach', 'ל״ו תקיעות · ערב פסח'),
+      breakdown,
+      source: TRUMPET_SOURCE,
+      note: text(
+        'Additional Hallel repetitions over the three Kitos of Korban Pesach could bring Erev Pesach to 42–48 blasts (Sukkah 53b; Pesachim 5:7; Klei HaMikdash 7:6).',
+        'חזרות נוספות של ההלל על שלוש כיתות קרבן פסח יכולות להעלות את המניין לארבעים ושתיים עד ארבעים ושמונה תקיעות (סוכה נג ע״ב; פסחים ה, ז; כלי המקדש ז, ו).',
+      ),
+    }
+  }
+
+  if (sukkosCholHaMoed && isFriday) {
+    const breakdown: readonly TrumpetBlastSegment[] = [
+      ...BASE_TRUMPET_SEGMENTS,
+      MUSAF_TRUMPET_SEGMENT,
+      ...SUKKOS_WATER_TRUMPET_SEGMENTS,
+      ...EREV_SHABBOS_TRUMPET_SEGMENTS,
+    ]
+    return {
+      total: 48,
+      category: 'sukkos_erev_shabbos',
+      label: text('48 blasts · Erev Shabbos of Sukkos (maximum)', 'מ״ח תקיעות · ערב שבת שבתוך החג (מרבי)'),
+      breakdown,
+      source: TRUMPET_SOURCE,
+      note: text(
+        'Exact maximum cited in Mishnah Sukkah 5:5: 21 daily + 9 Musaf + 12 water libation + 6 Erev Shabbos = 48 blasts.',
+        'המניין המרבי שבמשנה סוכה ה, ה: כ״א של יום חול + ט׳ של מוסף + י״ב של ניסוך המים + ו׳ של ערב שבת = מ״ח תקיעות.',
+      ),
+    }
+  }
+
+  if (sukkosCholHaMoed && !hd.isShabbos) {
+    const breakdown: readonly TrumpetBlastSegment[] = [
+      ...BASE_TRUMPET_SEGMENTS,
+      MUSAF_TRUMPET_SEGMENT,
+      ...SUKKOS_WATER_TRUMPET_SEGMENTS,
+    ]
+    return {
+      total: 42,
+      category: 'sukkos_chol_hamoed',
+      label: text('42 blasts · Chol HaMoed Sukkos', 'מ״ב תקיעות · חול המועד סוכות'),
+      breakdown,
+      source: TRUMPET_SOURCE,
+      note: null,
+    }
+  }
+
+  if (musaf && isFriday) {
+    const breakdown: readonly TrumpetBlastSegment[] = [
+      ...BASE_TRUMPET_SEGMENTS,
+      MUSAF_TRUMPET_SEGMENT,
+      ...EREV_SHABBOS_TRUMPET_SEGMENTS,
+    ]
+    return {
+      total: 36,
+      category: 'musaf_erev_shabbos',
+      label: text('36 blasts · Musaf & Erev Shabbos', 'ל״ו תקיעות · מוסף וערב שבת'),
+      breakdown,
+      source: TRUMPET_SOURCE,
+      note: text(
+        '21 daily + 9 Musaf + 6 Erev Shabbos blasts (even when multiple Musaf offerings coincide, only one set of 9 is sounded — Klei HaMikdash 7:5).',
+        'כ״א של יום + ט׳ של מוסף + ו׳ של ערב שבת (אף כשחלים כמה מוספים יחד תוקעים ט׳ תקיעות בלבד — כלי המקדש ז, ה).',
+      ),
+    }
+  }
+
+  if (musaf) {
+    const breakdown: readonly TrumpetBlastSegment[] = [
+      ...BASE_TRUMPET_SEGMENTS,
+      MUSAF_TRUMPET_SEGMENT,
+    ]
+    return {
+      total: 30,
+      category: 'musaf',
+      label: text('30 blasts · Musaf day', 'ל׳ תקיעות · יום מוסף'),
+      breakdown,
+      source: TRUMPET_SOURCE,
+      note: hd.isShabbos && hd.isRoshChodesh
+        ? text(
+          'Even when Shabbos and Rosh Chodesh coincide, only one set of 9 Musaf blasts is sounded (Klei HaMikdash 7:5).',
+          'גם כששבת וראש חודש חלים יחד תוקעים תשע תקיעות מוסף בלבד (כלי המקדש ז, ה).',
+        )
+        : sukkosCholHaMoed && hd.isShabbos
+          ? text(
+            'On Shabbos of Sukkos the water for the libation was drawn on Friday (Sukkah 4:10), so the water-drawing blasts are omitted.',
+            'בשבת של סוכות נשאבו המים מערב שבת (משנה סוכה ד, י), ולכן אין תוקעים למילוי המים.',
+          )
+          : null,
+    }
+  }
+
+  if (isFriday) {
+    const breakdown: readonly TrumpetBlastSegment[] = [
+      ...BASE_TRUMPET_SEGMENTS,
+      ...EREV_SHABBOS_TRUMPET_SEGMENTS,
+    ]
+    return {
+      total: 27,
+      category: 'erev_shabbos',
+      label: text('27 blasts · Erev Shabbos', 'כ״ז תקיעות · ערב שבת'),
+      breakdown,
+      source: TRUMPET_SOURCE,
+      note: null,
+    }
+  }
+
+  return {
+    total: 21,
+    category: 'weekday',
+    label: text('21 blasts · Ordinary weekday', 'כ״א תקיעות · יום חול'),
+    breakdown: BASE_TRUMPET_SEGMENTS,
+    source: TRUMPET_SOURCE,
+    note: null,
+  }
+}
+
+/**
+ * Daily Temple silver trumpet blast schedule (21–48 blasts) per Mishnah Sukkah 5:5,
+ * Bavli Sukkah 53b, and Rambam Hilchos Klei HaMikdash 7:5–6.
+ * Defaults to `Asia/Jerusalem` wall-clock time and real seasonal Jerusalem sunset rollover.
+ */
+export function getDailyTrumpetSchedule(
+  date: Date = new Date(),
+  timeZone: LiveTimeZone = JERUSALEM_TZ,
+): DailyTrumpetSchedule {
+  return trumpetScheduleForHebrewDate(gregorianToHebrew(date, true, timeZone))
+}
 
 /** The early Tamid of Erev Pesach, an hour earlier again when that day is a Friday. */
 const erevPesachTamid = (hd: HebrewDate): typeof EREV_PESACH_TAMID => (isErevPesachFriday(hd) ? EREV_PESACH_TAMID_FRIDAY : EREV_PESACH_TAMID)
@@ -1370,6 +1616,7 @@ export function getLiveMikdashMoment(
     hebrewDate,
     lighting,
     shirShelYom: SHIR_SHEL_YOM[hebrewDate.dayOfWeek]!,
+    trumpetSchedule: trumpetScheduleForHebrewDate(hebrewDate),
     observances: [
       ...OTHER_FESTIVALS.filter(festival => festival.falls(hebrewDate)).map(festival => festival.name),
       ...today.map(rule => rule.heading),
@@ -1429,6 +1676,9 @@ export function getLiveMikdashMoment(
   }
 
   const slot = DAILY_AVODAH_SLOTS[slotIndex >= 0 ? slotIndex : 0]!
+  if (slot.id === 'daily_night_watch' && hebrewDate.isShabbos) {
+    notes.push(SHABBOS_NO_TORCH_INSPECTION_NOTE)
+  }
   let rawWindow: LiveWindow = earlyTamid ? pesachTamid : slot
   if (slot.id === 'daily_night_watch' && isAfterSunset && sunsetMinute < rawWindow.startMinute) {
     rawWindow = span(formatMinute(sunsetMinute), rawWindow.end)

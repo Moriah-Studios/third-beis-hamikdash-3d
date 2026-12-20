@@ -649,7 +649,7 @@ function leftPalm(rig: DetailedHumanRig): THREE.Group {
   return palm;
 }
 
-type CrowdDress = 'elder' | 'herodian' | 'woman_sheni' | 'child_sheni' | 'modern_frum' | 'woman_modern' | 'child_modern' | 'returning_exile';
+type CrowdDress = 'elder' | 'herodian' | 'woman_sheni' | 'child_sheni' | 'modern_frum' | 'woman_modern' | 'child_modern' | 'returning_exile' | 'rishon_elder';
 type CrowdSpot = { at: Vec3; yaw: number; width?: number; scale?: number; variant?: number };
 const crowdDress: Record<CrowdDress, DetailedDress> = {
   elder: 'tanna_sage',
@@ -660,6 +660,7 @@ const crowdDress: Record<CrowdDress, DetailedDress> = {
   woman_modern: 'woman_modern',
   child_modern: 'child_modern',
   returning_exile: 'civilian_ezra',
+  rishon_elder: 'civilian_rishon',
 };
 
 /** Bake the shared skinned human into reusable instanced poses. Normals follow the same bones. */
@@ -3270,6 +3271,349 @@ function gedalyahJoy(stage: Staging): void {
     { en: 'Love truth and peace', he: 'האמת והשלום אהבו' });
 }
 
+// ---------------------------------------------------------------------------
+// Pass #84 — Bayis Rishon: Expansion of Jerusalem & Urim veTumim Inquiry
+// ---------------------------------------------------------------------------
+
+const RISHON_OUTER_FLOOR = 0.03;
+const RISHON_ULAM_FLOOR = 0.12;
+
+/** Carved cedar staff held upright by a First Temple prophet or elder. */
+function prophetStaff(): THREE.Group {
+  const p = new PropModel();
+  p.rod('cedar', [0, 0, 0], [0, 1.48, 0], 0.022, 0.017);
+  p.oval('endgrain', [0.036, 0.044, 0.036], [0, 1.50, 0]);
+  return p.finish('Prophet cedar staff');
+}
+
+/** Sculpted gold tray lined with folded linen holding a single golden-crust Todah thanksgiving loaf (Shevuos 15b). */
+function todahLoafTray(inner: boolean): THREE.Group {
+  const p = new PropModel();
+  p.add('gold', new THREE.CylinderGeometry(0.24, 0.19, 0.045, 16).translate(0, 0.0225, 0));
+  p.add('gold', new THREE.TorusGeometry(0.235, 0.015, 7, 18).rotateX(Math.PI / 2).translate(0, 0.048, 0));
+  // Folded white linen cloth lining beneath the loaf.
+  p.oval(inner ? 'linen' : 'stonePale', [0.195, 0.014, 0.195], [0, 0.048, 0]);
+  // Sculpted golden-crust braided oval Todah loaf.
+  p.oval('bread', [0.165, 0.068, 0.122], [0, 0.095, 0]);
+  p.oval('ochre', [0.132, 0.036, 0.088], [0, 0.132, 0]);
+  for (const offset of [-0.042, 0, 0.042]) {
+    p.oval('ochre', [0.052, 0.022, 0.096], [offset, 0.118, 0]);
+  }
+  return p.finish(inner ? 'Inner Todah loaf tray' : 'Outer Todah loaf tray');
+}
+
+/** Low curved limestone bench arc for the Great Sanhedrin seated outside the inner court. */
+function expansionBenchArc(radius: number, startRad: number, endRad: number): THREE.Group {
+  const p = new PropModel();
+  const shape = new THREE.Shape();
+  const r0 = radius - 0.55;
+  const r1 = radius + 0.55;
+  shape.absarc(0, 0, r1 * AMAH, startRad, endRad, false);
+  shape.absarc(0, 0, r0 * AMAH, endRad, startRad, true);
+  p.add('stone', new THREE.ExtrudeGeometry(shape, { depth: 0.72 * AMAH, bevelEnabled: false, curveSegments: 24 })
+    .rotateX(-Math.PI / 2));
+  p.add('marble', new THREE.ExtrudeGeometry(shape, { depth: 0.14 * AMAH, bevelEnabled: false, curveSegments: 24 })
+    .rotateX(-Math.PI / 2).translate(0, 0.72 * AMAH, 0));
+  return p.finish('Sanhedrin curved stone bench');
+}
+
+/** Pose King Shlomo in calm, humble stillness facing forward (optional subtle bow). */
+function poseRoyalStillness(stage: Staging, rig: DetailedHumanRig, bow = 0): void {
+  stage.animate((elapsed) => {
+    rig.torso.rotation.x = bow + Math.sin(elapsed * 1.4) * 0.012;
+    rig.head.rotation.x = bow * 1.15 + Math.sin(elapsed * 1.1) * 0.015;
+    rig.leftArm.rotation.set(-0.26, 0, 0.12);
+    rig.rightArm.rotation.set(-0.26, 0, -0.12);
+    rig.leftForearm.rotation.set(-0.88, 0, -0.18);
+    rig.rightForearm.rotation.set(-0.88, 0, 0.18);
+  });
+}
+
+function expansionAssembly(stage: Staging): void {
+  // Open First Temple outer court east of the inner gate (x > 28), floor y = 0.03 amos.
+  const cx = 44;
+  const cz = 0;
+  // Curved stone bench semicircle opening west toward the Sanctuary & King/Prophet/Kohen Gadol.
+  // In THREE.Shape rotated -PI/2 around X, angle 0 = +X (east), +PI/2 = -Z (north), -PI/2 = +Z (south).
+  stage.put(expansionBenchArc(10.5, -Math.PI * 0.44, Math.PI * 0.44), [cx, RISHON_OUTER_FLOOR, cz]);
+  stage.put(expansionBenchArc(12.6, -Math.PI * 0.42, Math.PI * 0.42), [cx, RISHON_OUTER_FLOOR, cz]);
+
+  const elders: CrowdSpot[] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = lerp(-Math.PI * 0.39, Math.PI * 0.39, i / 8);
+    const x = cx + Math.cos(a) * 10.5;
+    const z = cz - Math.sin(a) * 10.5;
+    elders.push({ at: [x, RISHON_OUTER_FLOOR + 0.65, z], yaw: facing(x, z, 38, 0), variant: i % 3, scale: 0.90 });
+  }
+  for (let i = 0; i < 11; i++) {
+    const a = lerp(-Math.PI * 0.39, Math.PI * 0.39, i / 10);
+    const x = cx + Math.cos(a) * 12.6;
+    const z = cz - Math.sin(a) * 12.6;
+    elders.push({ at: [x, RISHON_OUTER_FLOOR + 0.65, z], yaw: facing(x, z, 38, 0), variant: (i + 1) % 3, scale: 0.90 });
+  }
+  crowd(stage, 'rishon_elder', elders, true);
+
+  // Ceremonial cedar table bearing the two Todah loaves in the center of the assembly (sized so both gold trays seat cleanly).
+  const table = new PropModel();
+  table.box('cedar', [1.15, 0.08, 1.04], [0, 0.78, 0]);
+  for (const sx of SIGNS) for (const sz of SIGNS) {
+    table.box('cedar', [0.09, 0.76, 0.09], [sx * 0.48, 0.38, sz * 0.42]);
+  }
+  stage.put(table.finish('Todah ceremony table'), [45.0, RISHON_OUTER_FLOOR, 0]);
+  stage.put(todahLoafTray(true), [45.0, RISHON_OUTER_FLOOR + 0.82 / AMAH, -0.52]);
+  stage.put(todahLoafTray(false), [45.0, RISHON_OUTER_FLOOR + 0.82 / AMAH, 0.52]);
+
+  // Kohen Gadol wearing Choshen/Urim veTumim, flanked by the King (north) and Prophet (south).
+  stage.actor('kohen_gadol_zahav', [39.8, RISHON_OUTER_FLOOR, 0], [52, 0], 'idle',
+    { en: 'Kohen Gadol · Urim veTumim', he: 'כהן גדול · אורים ותומים' });
+  const king = stage.figure('king_shlomo', [41.2, RISHON_OUTER_FLOOR, -3.0], facing(41.2, -3.0, 52, 0));
+  poseRoyalStillness(stage, king, 0);
+  const prophet = stage.figure('civilian_rishon', [41.2, RISHON_OUTER_FLOOR, 3.0], facing(41.2, 3.0, 52, 0));
+  const staff = stage.grip(prophetStaff(), prophet.handHold);
+  staff.position.set(0, -0.68, 0.02);
+  stage.animate((elapsed) => {
+    prophet.torso.rotation.x = Math.sin(elapsed * 1.3) * 0.015;
+    prophet.leftArm.rotation.set(-0.62, 0, 0.10);
+    prophet.leftForearm.rotation.set(-0.66, 0, 0);
+    prophet.rightArm.rotation.set(-0.22, 0, -0.10);
+    prophet.rightForearm.rotation.set(-0.35, 0, 0);
+  });
+
+  // Two silver trumpeters flanking the inner court gate opening.
+  trumpetPair(stage, [[32.5, RISHON_OUTER_FLOOR, -5.0], [32.5, RISHON_OUTER_FLOOR, 5.0]], [50, 0],
+    { en: 'Silver trumpets summon the court', he: 'חצוצרות הכסף מכנסות את המעמד' });
+}
+
+function expansionTodahProcession(stage: Staging): void {
+  // Chalked limestone boundary line bollards connected by braided cord along z = 31 (outer court).
+  const line = new PropModel();
+  for (let i = 0; i <= 6; i++) {
+    const bx = 38 + i * 6;
+    line.add('stonePale', new THREE.CylinderGeometry(0.14, 0.18, 0.56, 10).translate(bx * AMAH, 0.28, 31 * AMAH));
+    line.oval('stonePale', [0.16, 0.07, 0.16], [bx * AMAH, 0.57, 31 * AMAH]);
+    if (i < 6) {
+      line.rod('cord', [bx * AMAH, 0.44, 31 * AMAH], [(bx + 6) * AMAH, 0.44, 31 * AMAH], 0.018);
+    }
+  }
+  stage.put(line.finish('New boundary line markers'), [0, RISHON_OUTER_FLOOR, 0]);
+
+  // Small stone hearth/brazier marker east of the procession where the trailing outer loaf is burned.
+  const hearth = new PropModel();
+  hearth.add('stone', new THREE.CylinderGeometry(0.46, 0.54, 0.48, 12).translate(0, 0.24, 0));
+  hearth.add('char', new THREE.CylinderGeometry(0.36, 0.38, 0.06, 12).translate(0, 0.49, 0));
+  stage.put(hearth.finish('Burning hearth for outer loaf'), [64.2, RISHON_OUTER_FLOOR, 39.0]);
+  embers(stage, [{ at: [64.2, RISHON_OUTER_FLOOR + 1.25, 39.0], radius: 0.9 }], () => 0.72);
+
+  // Inner Kohen bearing the first Todah loaf aloft (eaten at the boundary to seal sanctity).
+  const innerBearer = stage.walk('kohen_white', [46, RISHON_OUTER_FLOOR, 34], [61, RISHON_OUTER_FLOOR, 34], 12,
+    undefined, { en: 'Inner Todah Loaf (eaten)', he: 'חלת תודה פנימית (נאכלת)' }, 0.35);
+  const innerTray = stage.grip(todahLoafTray(true), innerBearer.torso);
+  innerTray.position.set(0, 0.38, 0.40);
+  stage.animate((elapsed) => {
+    const lift = Math.sin(elapsed * 1.8) * 0.035;
+    innerBearer.leftArm.rotation.set(-1.35 + lift, 0, -0.08);
+    innerBearer.rightArm.rotation.set(-1.35 + lift, 0, 0.08);
+    innerBearer.leftForearm.rotation.x = innerBearer.rightForearm.rotation.x = -0.35;
+  });
+
+  // Outer Kohen following slightly behind with the second loaf (burned after completion).
+  const outerBearer = stage.walk('kohen_white', [42, RISHON_OUTER_FLOOR, 39], [57, RISHON_OUTER_FLOOR, 39], 12,
+    undefined, { en: 'Outer Todah Loaf (burned)', he: 'חלת תודה חיצונית (נשרפת)' }, 0.25);
+  const outerTray = stage.grip(todahLoafTray(false), outerBearer.torso);
+  outerTray.position.set(0, 0.16, 0.42);
+  offerBeforeHim(stage, outerBearer);
+
+  // Kohen Gadol, King, and Prophet accompanying behind the two loaves.
+  stage.walk('kohen_gadol_zahav', [37.5, RISHON_OUTER_FLOOR, 36.2], [51.5, RISHON_OUTER_FLOOR, 36.2], 12);
+  const king = stage.figure('king_shlomo', [35.0, RISHON_OUTER_FLOOR, 34.4], facing(35.0, 34.4, 58, 34.4));
+  poseRoyalStillness(stage, king, 0);
+  const prophet = stage.figure('civilian_rishon', [35.0, RISHON_OUTER_FLOOR, 38.0], facing(35.0, 38.0, 58, 38.0));
+  const staff = stage.grip(prophetStaff(), prophet.handHold);
+  staff.position.set(0, -0.68, 0.02);
+  stage.animate(() => {
+    prophet.leftArm.rotation.set(-0.62, 0, 0.10);
+    prophet.leftForearm.rotation.set(-0.66, 0, 0);
+  });
+
+  // Accompanying Sanhedrin elders walking behind the leaders.
+  const escort: CrowdSpot[] = [];
+  for (let i = 0; i < 6; i++) {
+    const x = 31.0 - (i % 2) * 2.2;
+    const z = 32.8 + Math.floor(i / 2) * 3.4;
+    escort.push({ at: [x, RISHON_OUTER_FLOOR, z], yaw: facing(x, z, 60, z), variant: i % 3, scale: 0.96 });
+  }
+  crowd(stage, 'rishon_elder', escort);
+}
+
+function expansionTehillimCorner(stage: Staging): void {
+  // Southeast outer corner clear of the inner courtyard eastern wall face (x = 28.0) and slab (y = 0.06 inside x <= 28).
+  const corner = new PropModel();
+  corner.box('stone', [1.45, 0.72, 1.45], [0, 0.36, 0]);
+  corner.box('marble', [1.60, 0.14, 1.60], [0, 0.79, 0]);
+  corner.box('stonePale', [0.85, 0.22, 0.85], [0, 0.97, 0]);
+  stage.put(corner.finish('Consecrated courtyard cornerstone'), [29.8, RISHON_OUTER_FLOOR, 66.0]);
+
+  stage.put(festiveBanner('gold'), [29.6, RISHON_OUTER_FLOOR, 61.8], 0.35);
+  stage.put(festiveBanner('linen'), [31.2, RISHON_OUTER_FLOOR, 69.4], -0.45);
+
+  // Levitical choir with cedar lyres singing Tehillim 30 & 91 toward the corner.
+  lyrePlayers(stage, [
+    [35.2, RISHON_OUTER_FLOOR, 56.5],
+    [37.4, RISHON_OUTER_FLOOR, 59.0],
+    [38.8, RISHON_OUTER_FLOOR, 62.2],
+    [38.0, RISHON_OUTER_FLOOR, 65.4],
+    [35.6, RISHON_OUTER_FLOOR, 67.8],
+  ], [29.8, 65.5], { en: 'Levi’im singing Tehillim 30', he: 'הלויים שרים מזמור שיר חנוכת הבית' });
+
+  trumpetPair(stage, [[32.8, RISHON_OUTER_FLOOR, 53.8], [33.2, RISHON_OUTER_FLOOR, 70.4]], [29.8, 65.5]);
+
+  // Kohen Gadol, King, and Prophet presiding beside the cornerstone (clear of 1.60 m plinth).
+  stage.actor('kohen_gadol_zahav', [32.6, RISHON_OUTER_FLOOR, 63.0], [29.8, 66.0], 'pray_arms_up');
+  const king = stage.figure('king_shlomo', [33.2, RISHON_OUTER_FLOOR, 60.2], facing(33.2, 60.2, 29.8, 66.0));
+  poseRoyalStillness(stage, king, 0);
+  const prophet = stage.figure('civilian_rishon', [33.4, RISHON_OUTER_FLOOR, 66.6], facing(33.4, 66.6, 29.8, 66.0));
+  const staff = stage.grip(prophetStaff(), prophet.handHold);
+  staff.position.set(0, -0.68, 0.02);
+  stage.animate(() => {
+    prophet.leftArm.rotation.set(-0.62, 0, 0.10);
+    prophet.leftForearm.rotation.set(-0.66, 0, 0);
+  });
+
+  // Joyful Biblical-era onlookers behind the choir.
+  const onlookers: CrowdSpot[] = [];
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 6; i++) {
+    const x = 42.0 + row * 3.4 + (i % 2) * 0.6;
+    const z = 54.5 + i * 2.7 + row * 0.7;
+    onlookers.push({ at: [x, RISHON_OUTER_FLOOR, z], yaw: facing(x, z, 28.8, 64.0), variant: (i + row) % 3, scale: 0.96 });
+  }
+  crowd(stage, 'rishon_elder', onlookers, false, true);
+}
+
+/** Twelve illuminated Choshen gemstone overlays matched verbatim to `humanFigures.ts` torso-local coordinates. */
+function attachChoshenGlow(stage: Staging, rig: DetailedHumanRig, animateLetters: boolean): void {
+  const TORSO_Y = 0.82;
+  const gemsGroup = new THREE.Group();
+  gemsGroup.name = 'Choshen Urim veTumim glow';
+  const stoneGeo = new THREE.BoxGeometry(0.036, 0.030, 0.014);
+  const stoneMatBase = new THREE.MeshStandardMaterial({
+    color: 0xffdf80,
+    emissive: 0xffb830,
+    emissiveIntensity: 0.18,
+    roughness: 0.25,
+    metalness: 0.15,
+    side: THREE.FrontSide,
+  });
+  stoneMatBase.defines = { ...stoneMatBase.defines, TB_NO_POINT_LIGHTS: '' };
+
+  const stones: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; baseZ: number }[] = [];
+  for (let i = 0; i < 12; i++) {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const x = 0.056 - col * 0.056;
+    const y = 1.326 - row * 0.047 - TORSO_Y;
+    const baseZ = 0.172 - Math.abs(col - 1) * 0.005 + 0.005;
+    const mat = stoneMatBase.clone();
+    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+    const mesh = new THREE.Mesh(stoneGeo, mat);
+    mesh.position.set(x, y, baseZ);
+    gemsGroup.add(mesh);
+    stones.push({ mesh, mat, baseZ });
+  }
+  stoneMatBase.dispose();
+  stage.grip(gemsGroup, rig.torso);
+
+  // Delicate translucent golden halo veil anchored directly in front of the Choshen (world origin batch).
+  const halo = veil(stage, 'Choshen golden aura', 1, 0xffd166, THREE.AdditiveBlending, [0, 0, 0]);
+  const choshenWorld = new THREE.Vector3();
+  const centerStone = stones[4]!.mesh;
+  // Five stones illuminate sequentially to suggest protruding letters forming an answer (Yoma 73b).
+  const activeSequence = [1, 4, 3, 7, 10] as const;
+
+  stage.animate((elapsed, sceneElapsed) => {
+    let totalGlow = 0;
+    stones.forEach(({ mesh, mat, baseZ }, i) => {
+      if (!animateLetters) {
+        const pulse = 0.16 + 0.10 * Math.sin(elapsed * 2.0 + i * 0.5);
+        mat.emissiveIntensity = pulse;
+        mesh.position.z = baseZ;
+        totalGlow += pulse;
+        return;
+      }
+      const seqIdx = activeSequence.indexOf(i as typeof activeSequence[number]);
+      if (seqIdx < 0) {
+        mat.emissiveIntensity = 0.12 + 0.05 * Math.sin(elapsed * 1.4 + i);
+        mesh.position.z = baseZ;
+        return;
+      }
+      const reveal = ease((sceneElapsed - (1.0 + seqIdx * 1.6)) / 1.4);
+      const shimmer = 0.85 + 0.15 * Math.sin(elapsed * 4.2 + seqIdx * 1.1);
+      const intensity = 0.18 + reveal * 2.15 * shimmer;
+      mat.emissiveIntensity = intensity;
+      mesh.position.z = baseZ + reveal * 0.011;
+      totalGlow += reveal * shimmer;
+    });
+    rig.root.updateMatrixWorld(true);
+    centerStone.getWorldPosition(choshenWorld);
+    const radius = animateLetters ? 0.16 + Math.min(1, totalGlow * 0.22) * 0.14 : 0.14;
+    const opacity = animateLetters ? 0.10 + Math.min(1, totalGlow * 0.22) * 0.34 : 0.09;
+    halo.set(0, choshenWorld.x - 0.03, choshenWorld.y - 0.03, choshenWorld.z, radius, radius * 1.05, opacity);
+  });
+}
+
+function urimApproach(stage: Staging): void {
+  stage.host.replaceFixed?.('Bayis Rishon', 'blessing-1', 'blessing--1');
+  const kg = stage.actor('kohen_gadol_zahav', [-65.2, RISHON_ULAM_FLOOR, 0], [-124, 0], 'idle',
+    { en: 'Kohen Gadol · Bigdei Zahav', he: 'כהן גדול בבגדי זהב' });
+  attachChoshenGlow(stage, kg, false);
+
+  const king = stage.figure('king_shlomo', [-57.8, RISHON_ULAM_FLOOR, 0.2], facing(-57.8, 0.2, -124, 0));
+  poseRoyalStillness(stage, king, 0.05);
+  stage.animate((_elapsed, sceneElapsed) => {
+    const t = ease(sceneElapsed / 9.5);
+    king.root.position.x = lerp(-57.8, -61.4, t) * AMAH;
+  });
+
+  const avBeisDin = stage.figure('civilian_rishon', [-59.8, RISHON_ULAM_FLOOR, -2.5], facing(-59.8, -2.5, -124, 0));
+  stage.animate((elapsed) => {
+    avBeisDin.torso.rotation.x = 0.04 + Math.sin(elapsed * 1.2) * 0.01;
+    avBeisDin.head.rotation.x = 0.06;
+  });
+}
+
+function urimQuestion(stage: Staging): void {
+  stage.host.replaceFixed?.('Bayis Rishon', 'blessing-1', 'blessing--1');
+  const kg = stage.actor('kohen_gadol_zahav', [-65.2, RISHON_ULAM_FLOOR, 0], [-124, 0], 'daven',
+    { en: 'Facing the Aron & Shechinah', he: 'פניו למערב כלפי השכינה' });
+  attachChoshenGlow(stage, kg, false);
+
+  const king = stage.figure('king_shlomo', [-61.6, RISHON_ULAM_FLOOR, 0.0], facing(-61.6, 0.0, -124, 0));
+  poseRoyalStillness(stage, king, 0.12);
+
+  const avBeisDin = stage.figure('civilian_rishon', [-59.6, RISHON_ULAM_FLOOR, 2.4], facing(-59.6, 2.4, -124, 0));
+  stage.animate((elapsed) => {
+    avBeisDin.torso.rotation.x = 0.07 + Math.sin(elapsed * 1.3) * 0.01;
+    avBeisDin.head.rotation.x = 0.10;
+  });
+}
+
+function urimLettersAnswer(stage: Staging): void {
+  stage.host.replaceFixed?.('Bayis Rishon', 'blessing-1', 'blessing--1');
+  const kg = stage.actor('kohen_gadol_zahav', [-65.2, RISHON_ULAM_FLOOR, 0], [-124, 0], 'idle',
+    { en: 'Illuminated Choshen Letters', he: 'אותיות החושן מאירות' }, -0.05);
+  stage.animate(() => {
+    kg.head.rotation.x = 0.22;
+    kg.torso.rotation.x = 0.04;
+    kg.leftArm.rotation.set(-0.22, 0, 0.10);
+    kg.rightArm.rotation.set(-0.22, 0, -0.10);
+    kg.leftForearm.rotation.set(-0.42, 0, 0);
+    kg.rightForearm.rotation.set(-0.42, 0, 0);
+  });
+  attachChoshenGlow(stage, kg, true);
+
+  const king = stage.figure('king_shlomo', [-61.5, RISHON_ULAM_FLOOR, 0.0], facing(-61.5, 0.0, -124, 0));
+  poseRoyalStillness(stage, king, 0.10);
+}
+
 const scenes = {
   nikanor_harbor: nikanorHarbor,
   nikanor_hoist: nikanorHoist,
@@ -3312,6 +3656,12 @@ const scenes = {
   gedalyah_ember_out: gedalyahEmberOut,
   gedalyah_ezra_altar: gedalyahEzraAltar,
   gedalyah_seventh_joy: gedalyahJoy,
+  expansion_assembly: expansionAssembly,
+  expansion_todah_procession: expansionTodahProcession,
+  expansion_tehillim_corner: expansionTehillimCorner,
+  urim_approach: urimApproach,
+  urim_question: urimQuestion,
+  urim_letters_answer: urimLettersAnswer,
 } satisfies Record<string, (stage: Staging) => void>;
 
 export const LATER_EXTRA_SCENE_IDS: ReadonlySet<string> = new Set(Object.keys(scenes));

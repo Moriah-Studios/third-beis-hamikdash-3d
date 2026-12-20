@@ -554,6 +554,8 @@ const GARMENT_SOURCES: Readonly<Record<string, string>> = {
   'Meil armhole L': 'meil',
   'Meil armhole R': 'meil',
   'Techeiles cords': 'choshen_mishpat',
+  'Tefillin shel Rosh': 'kohen_gadol',
+  'Tefillin straps': 'kohen_gadol',
 };
 
 /** Service of the Kohen Gadol on Yom Kippur. He has no station in the blueprint for it. */
@@ -2639,6 +2641,18 @@ const MITZNEFES: TurbanStyle = {
   deep: curve([[0.06, 0.098], [0.085, 0.114], [0.11, 0.123], [0.135, 0.119], [0.16, 0.1], [0.178, 0.071], [0.19, 0.036], [0.195, 0]]),
   from: 0.083, top: 0.195, bands: 10, bandHeight: 0.04, puff: 0.0125, seed: 13,
 };
+/** Raised Mitznefes for the Kohen Gadol (Bigdei Zahav), clearing the Tefillin shel Rosh strictly between the Tzitz (0.0685 m) and turban lower lip (~0.094 m) (Klei HaMikdash 10:1–3). */
+const MITZNEFES_GADOL_LIFT = 0.030;
+const MITZNEFES_GADOL: TurbanStyle = {
+  side: (h) => MITZNEFES.side(h - MITZNEFES_GADOL_LIFT),
+  deep: (h) => MITZNEFES.deep(h - MITZNEFES_GADOL_LIFT),
+  from: MITZNEFES.from + MITZNEFES_GADOL_LIFT,
+  top: MITZNEFES.top + MITZNEFES_GADOL_LIFT,
+  bands: MITZNEFES.bands,
+  bandHeight: MITZNEFES.bandHeight,
+  puff: MITZNEFES.puff,
+  seed: MITZNEFES.seed,
+};
 
 /** The axis of a turban lies a little behind that of the head. */
 const TURBAN_Z = -0.0075;
@@ -2995,7 +3009,10 @@ interface Regalia {
   choshen: Sculpt;
   /** Its field between the stones, "like the work of the Ephod". Shmos 28:15. */
   field: Sculpt;
+  /** Ra'avad continuous unsplit Me'il. */
   techeiles: Sculpt;
+  /** Rambam side-split Me'il (shnei kenafayim — Klei HaMikdash 9:3–4), exposing the white Kesones underneath on the sides. */
+  techeilesSplit: Sculpt;
   wool: Sculpt;
 }
 
@@ -3015,6 +3032,7 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   const choshen = new Sculpt(3);
   const field = new Sculpt(3);
   const techeiles = new Sculpt(3);
+  const techeilesSplit = new Sculpt(3);
   const wool = new Sculpt(3);
   const upright = new Posture({ lean: 0 });
   const common = { posture: upright, detail, seed, walking: false };
@@ -3024,8 +3042,27 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
   // into a firm border, which stands a little proud of the wool above it.
   const borderTop = MEIL_HEM + 0.036;
   const robeOut = (y: number): number => meilOut(y) + (fine && y < borderTop ? 0.0024 : 0);
+  // 1) Continuous unsplit Me'il (Ra'avad reading).
   drapeSheet(techeiles, {
     ...common, from: 1.466, to: MEIL_HEM, out: robeOut, rows: Math.round(detail.robeRows * 0.85), edges: fine ? [borderTop] : [],
+  });
+  // 2) Rambam side-split Me'il (shnei kenafayim, Klei HaMikdash 9:3–4): solid yoke above the waist,
+  //    then front and back hanging panels separated down both sides beneath the arms so the white Kesones shows.
+  const splitY = 1.22;
+  const splitGap = 0.22;
+  const splitCols = Math.max(8, Math.round(detail.robeCols * 0.44));
+  drapeSheet(techeilesSplit, {
+    ...common, from: 1.466, to: splitY, out: robeOut, rows: Math.max(4, Math.round(detail.robeRows * 0.22)), turnHem: false,
+  });
+  drapeSheet(techeilesSplit, {
+    ...common, from: splitY, to: MEIL_HEM, out: robeOut,
+    theta: [-Math.PI / 2 + splitGap, Math.PI / 2 - splitGap],
+    cols: splitCols, rows: Math.max(6, Math.round(detail.robeRows * 0.65)), edges: fine ? [borderTop] : [],
+  });
+  drapeSheet(techeilesSplit, {
+    ...common, from: splitY, to: MEIL_HEM, out: robeOut,
+    theta: [Math.PI / 2 + splitGap, Math.PI * 1.5 - splitGap],
+    cols: splitCols, rows: Math.max(6, Math.round(detail.robeRows * 0.65)), edges: fine ? [borderTop] : [],
   });
   /** A point of the robe at a height, with all its folds. */
   const onRobe = (theta: number, y: number, out: number): V3 => {
@@ -3040,6 +3077,24 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     techeiles.tube(Array.from({ length: n + 1 }, (_, k) => onRobe((k / n) * TAU, y!, 0.0004)), () => wire!, by(detail, 5, 4, 3, 3), {
       uv: twill(1.3), color: (_, a) => grey(1.05 + 0.25 * Math.sin(a)),
     });
+    const halfN = Math.max(6, Math.round(n * 0.44));
+    for (const [t0, t1] of [[-Math.PI / 2 + splitGap, Math.PI / 2 - splitGap], [Math.PI / 2 + splitGap, Math.PI * 1.5 - splitGap]] as const) {
+      techeilesSplit.tube(Array.from({ length: halfN + 1 }, (_, k) => onRobe(lerp(t0, t1, k / halfN), y!, 0.0004)), () => wire!, by(detail, 5, 4, 3, 3), {
+        uv: twill(1.3), color: (_, a) => grey(1.05 + 0.25 * Math.sin(a)),
+      });
+    }
+  }
+  if (fine) {
+    // Subtle woven Techeiles hem binding along each vertical side-split edge.
+    const edgeRows = by(detail, 16, 10, 0, 0);
+    for (const edgeTheta of [-Math.PI / 2 + splitGap, Math.PI / 2 - splitGap, Math.PI / 2 + splitGap, Math.PI * 1.5 - splitGap]) {
+      techeilesSplit.tube(
+        Array.from({ length: edgeRows + 1 }, (_, k) => onRobe(edgeTheta, lerp(splitY, MEIL_HEM, k / edgeRows), 0.0006)),
+        () => 0.0024,
+        by(detail, 5, 4, 3, 3),
+        { uv: twill(0.8), color: (_, a) => grey(0.95 + 0.18 * Math.sin(a)) },
+      );
+    }
   }
   const rim = (y: number, out: number, wire: number, target: Sculpt, options?: Parameters<Sculpt['tube']>[3]): void => {
     const n = detail.wrap;
@@ -3319,8 +3374,8 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     setStone(gems, index, basis, STONE_HALF, GIRDLE, detail);
     goldHouse(settings, basis, STONE_HALF, detail);
   });
-  for (const part of [gold, binding, settings, gems, shoham, ephod, choshen, field, techeiles, wool]) part.cling();
-  return { gold, binding, bells72, rimonim72, bells36, rimonim36, settings, gems, shoham, ephod, choshen, field, techeiles, wool };
+  for (const part of [gold, binding, settings, gems, shoham, ephod, choshen, field, techeiles, techeilesSplit, wool]) part.cling();
+  return { gold, binding, bells72, rimonim72, bells36, rimonim36, settings, gems, shoham, ephod, choshen, field, techeiles, techeilesSplit, wool };
 }
 
 const TZITZ_SPAN = 1.42;
@@ -3392,14 +3447,82 @@ function buildTzitz(detail: Detail): { plate: THREE.BufferGeometry; trim: THREE.
     }
   }
   if (tier < 3) {
-    const crown = overCrown(MITZNEFES, onBrow(0, high - 0.004, 0.0062, new THREE.Vector3()), nape, 0.0016);
+    const crown = overCrown(MITZNEFES_GADOL, onBrow(0, high - 0.004, 0.0062, new THREE.Vector3()), nape, 0.0016);
     ribbon(evenly(crown, by(detail, 36, 20, 8, 0)), half, () => v3(1, 0, 0), v3(0, 1, 0));
     ties.blob(place(nape.x, nape.y, nape.z - 0.003, 0.0078, 0.0062, 0.0055), by(detail, 10, 7, 4, 4), mul(TECHEILES, 1.25), [0.3, 0.4]);
   }
   return { plate: plate.build(), trim: trim.build(), ties: ties.build() };
 }
 
-/** קדש לה׳ raised from beaten gold, written without the vav as in Shmos 28:36 and Rambam, Hilchos Klei HaMikdash 9:1. Drawn once the web font is ready. */
+/**
+ * Kohen Gadol Tefillin shel Rosh (Rambam, Klei HaMikdash 10:1–3; Zevachim 19a):
+ * black leather square Bayis seated strictly between the golden Tzitz upper edge (0.0685 m)
+ * and the raised white Mitznefes lower lip (~0.094 m), with black Retzuah straps passing back around the head.
+ */
+function buildTefillinShelRosh(detail: Detail): { bayis: THREE.BufferGeometry; straps: THREE.BufferGeometry } {
+  const { tier } = detail;
+  const bayis = new Sculpt();
+  const straps = new Sculpt();
+  const centerY = 0.0805;
+  const p = new THREE.Vector3();
+  skullPoint(0, centerY, p);
+  const frontZ = Math.max(p.z, 0.088);
+  const addBox = (
+    target: Sculpt,
+    cx: number, cy: number, cz: number,
+    wx: number, wy: number, wz: number,
+    tiltX = -0.22,
+    shade = 1,
+  ): void => {
+    const rot = new THREE.Matrix4().makeRotationX(tiltX);
+    const mat = new THREE.Matrix4().makeTranslation(cx, cy, cz).multiply(rot);
+    const hx = wx * 0.5, hy = wy * 0.5, hz = wz * 0.5;
+    const faces: readonly { n: V3; c: readonly V3[] }[] = [
+      { n: v3(0, 0, 1), c: [v3(-hx, -hy, hz), v3(hx, -hy, hz), v3(hx, hy, hz), v3(-hx, hy, hz)] },
+      { n: v3(0, 0, -1), c: [v3(hx, -hy, -hz), v3(-hx, -hy, -hz), v3(-hx, hy, -hz), v3(hx, hy, -hz)] },
+      { n: v3(1, 0, 0), c: [v3(hx, -hy, hz), v3(hx, -hy, -hz), v3(hx, hy, -hz), v3(hx, hy, hz)] },
+      { n: v3(-1, 0, 0), c: [v3(-hx, -hy, -hz), v3(-hx, -hy, hz), v3(-hx, hy, hz), v3(-hx, hy, -hz)] },
+      { n: v3(0, 1, 0), c: [v3(-hx, hy, hz), v3(hx, hy, hz), v3(hx, hy, -hz), v3(-hx, hy, -hz)] },
+      { n: v3(0, -1, 0), c: [v3(-hx, -hy, -hz), v3(hx, -hy, -hz), v3(hx, -hy, hz), v3(-hx, -hy, hz)] },
+    ];
+    const col = grey(shade);
+    for (const face of faces) {
+      target.grid(1, 1, (i, j, v) => {
+        const idx = i === 0 ? (j === 0 ? 0 : 1) : (j === 0 ? 3 : 2);
+        const q = face.c[idx]!.clone().applyMatrix4(mat);
+        v.x = q.x; v.y = q.y; v.z = q.z; v.u = j; v.v = i;
+        [v.r, v.g, v.b] = col;
+      }, { outward: face.n.clone().applyMatrix4(rot) });
+    }
+  };
+  // Flat Titura baseplate resting cleanly against the upper brow strictly between Tzitz (0.0685 m) and Mitznefes (~0.094 m)
+  addBox(bayis, 0, centerY, frontZ + 0.0025, 0.027, 0.021, 0.005, -0.22, 0.92);
+  // Crisp square leather Bayis projecting forward
+  addBox(bayis, 0, centerY + 0.0005, frontZ + 0.012, 0.0195, 0.0175, 0.017, -0.22, 1.0);
+  // Subtle three grooves dividing the four parshiyos chambers (visible on HERO / NEAR)
+  if (tier < 2) {
+    for (const ox of [-0.0049, 0, 0.0049]) {
+      addBox(bayis, ox, centerY + 0.0008, frontZ + 0.0209, 0.0011, 0.016, 0.0014, -0.22, 0.55);
+    }
+  }
+  // Black leather Retzuah straps passing back cleanly from both sides of the Titura under the Mitznefes to the nape
+  const nape = v3(0, 0.012, -0.104);
+  for (const side of [-1, 1]) {
+    const start = v3(side * 0.014, centerY - 0.001, frontZ + 0.001);
+    const pts = spline([
+      start,
+      v3(side * 0.056, centerY - 0.002, frontZ - 0.016),
+      v3(side * 0.088, 0.070, -0.018),
+      v3(side * 0.072, 0.036, -0.075),
+      v3(side * 0.024, 0.016, -0.102),
+      nape,
+    ], by(detail, 14, 9, 4, 2));
+    straps.tube(pts, () => 0.0026, by(detail, 5, 4, 3, 3), { color: () => grey(0.85) });
+  }
+  return { bayis: bayis.build(), straps: straps.build() };
+}
+
+/** קדש לה׳ raised from beaten gold, written without the vav as in Shmos 28:36 and Rambam, Hilchos Klei HaMikdash 9:1. Supports live 1-line / 2-line (Shabbos 63b; Sukkah 5a) toggling. */
 function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   const w = 1024;
   const h = 256;
@@ -3412,16 +3535,29 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   albedo.height = h;
   const paint = albedo.getContext('2d')!;
   const text = 'קדש לה׳';
+  let currentLines: TzitzLinesOption = 'one_line';
   /** The words take 10 cm of the 25 cm around the brow, so a viewer ahead or beside him can read them whole. */
-  const write = (c: CanvasRenderingContext2D, grow = 0): void => {
-    c.font = '700 200px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
+  const write = (c: CanvasRenderingContext2D, lines: TzitzLinesOption, grow = 0): void => {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.direction = 'rtl';
+    c.lineJoin = 'round';
+    if (lines === 'two_lines') {
+      // Shabbos 63b / Sukkah 5a / Rashi (Shmos 28:36): Divine Name above, "Kodesh" below.
+      c.font = '700 108px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
+      c.fillText('לה׳', w / 2, h * 0.34, w * 0.32);
+      c.fillText('קדש', w / 2, h * 0.71, w * 0.36);
+      if (grow) {
+        c.lineWidth = grow * 0.65;
+        c.strokeText('לה׳', w / 2, h * 0.34, w * 0.32);
+        c.strokeText('קדש', w / 2, h * 0.71, w * 0.36);
+      }
+      return;
+    }
+    c.font = '700 200px "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
     c.fillText(text, w / 2, h * 0.54, w * 0.41);
     if (!grow) return;
     c.lineWidth = grow;
-    c.lineJoin = 'round';
     c.strokeText(text, w / 2, h * 0.54, w * 0.41);
   };
   // Shallow facets left by the hammer.
@@ -3446,10 +3582,10 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
   const material = new THREE.MeshPhysicalMaterial({
     name: 'tzitz', map, color: 0xffffff, metalness: 1, roughness: 0.24, clearcoat: 0.12, clearcoatRoughness: 0.15,
   });
-  let drawn = false;
-  const draw = (): void => {
-    if (drawn) return;
-    drawn = true;
+  let drawnLines: TzitzLinesOption | null = null;
+  const draw = (lines: TzitzLinesOption = currentLines): void => {
+    if (drawnLines === lines) return;
+    drawnLines = lines;
     ctx.filter = 'none';
     ctx.fillStyle = '#404040';
     ctx.fillRect(0, 0, w, h);
@@ -3458,7 +3594,7 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
     ctx.strokeRect(20, 20, w - 40, h - 40);
     ctx.fillStyle = '#f4f4f4';
     ctx.filter = 'blur(2px)';
-    write(ctx);
+    write(ctx, lines);
     ctx.filter = 'none';
     const data = ctx.getImageData(0, 0, w, h).data;
     const height = new Float32Array(w * h);
@@ -3478,18 +3614,22 @@ function createTzitzMaterial(): THREE.MeshPhysicalMaterial {
     paint.strokeRect(20, 20, w - 40, h - 40);
     paint.filter = 'blur(2.5px)';
     paint.fillStyle = paint.strokeStyle = '#1f1002';
-    write(paint, 11);
+    write(paint, lines, 11);
     paint.filter = 'none';
     paint.fillStyle = '#ffeab2';
-    write(paint);
+    write(paint, lines);
     map.needsUpdate = true;
+  };
+  material.userData.setTzitzLines = (lines: TzitzLinesOption): void => {
+    currentLines = lines;
+    draw(lines);
   };
   const fontSpec = '700 100px "Frank Ruhl Libre Variable"';
   const fonts = typeof document !== 'undefined' ? (document.fonts as FontFaceSet | undefined) : undefined;
   if (!fonts || fonts.check(fontSpec, text)) {
-    draw();
+    draw(currentLines);
   } else {
-    fonts.load(fontSpec, text).then(draw, draw);
+    fonts.load(fontSpec, text).then(() => draw(currentLines), () => draw(currentLines));
   }
   return material;
 }
@@ -4075,6 +4215,7 @@ interface Wardrobe {
   readonly choshen: THREE.Material;
   readonly gem: THREE.Material;
   readonly tzitz: THREE.Material;
+  readonly tefillinLeather: THREE.Material;
   readonly wool: THREE.Material;
   readonly props: Readonly<Record<PropMaterial, THREE.Material>>;
 }
@@ -4422,6 +4563,9 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     get tzitz(): THREE.Material {
       return (tzitzCache ??= createTzitzMaterial());
     },
+    tefillinLeather: applyNightLift(noPointLights(standard({
+      name: 'tefillin-leather', color: 0x161412, roughness: 0.42, metalness: 0.08,
+    }))),
     wool: spunYarn(physical({ name: 'dyed-wool', roughness: 0.86, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xc8b4c8), side: THREE.DoubleSide })),
     props: {
       gold,
@@ -4451,6 +4595,102 @@ type Role = { readonly garment: Garb; readonly activity: Pose };
 
 /** Names of the two groups with the bells and pomegranates on every Me'il. */
 export const MEIL_HEMS = { rambam_72: 'meil_hem_rambam_72', rashi_36: 'meil_hem_rashi_36' } as const;
+
+/** Names of the two Me'il cut groups on every Kohen Gadol (Klei HaMikdash 9:3–4). */
+export const MEIL_CUTS = { rambam_split: 'meil_cut_rambam_split', raavad_unsplit: 'meil_cut_raavad_unsplit' } as const;
+
+export type MeilCutOption = keyof typeof MEIL_CUTS;
+export type AvnetOption = 'rambam_shaatnez' | 'rashi_linen';
+export type ArgamanOption = 'rambam_crimson' | 'raavad_purple';
+export type TzitzLinesOption = 'one_line' | 'two_lines';
+export type ChoshenUrimModeOption = 'rambam_yah_bulging' | 'rashi_yeshurun_glow';
+
+export interface GarmentShittahOptions {
+  kohenHedyotAvnet?: AvnetOption;
+  meilCut?: MeilCutOption;
+  argamanHue?: ArgamanOption;
+  tzitzLines?: TzitzLinesOption;
+  choshenUrimMode?: ChoshenUrimModeOption;
+}
+
+export interface KohenGadolShittahOptions extends GarmentShittahOptions {
+  avnet?: AvnetOption;
+  argaman?: ArgamanOption;
+}
+
+function applyGarmentMaterialShittah(
+  mats: {
+    ephod?: THREE.Material;
+    wool?: THREE.Material;
+    choshen?: THREE.Material;
+    gem?: THREE.Material;
+    tzitz?: THREE.Material;
+  },
+  opts: KohenGadolShittahOptions,
+): void {
+  const argaman = opts.argamanHue ?? opts.argaman;
+  if (argaman && mats.ephod instanceof THREE.MeshStandardMaterial) {
+    if (argaman === 'rambam_crimson') {
+      mats.ephod.color.setRGB(0.76, 0.56, 0.62);
+    } else {
+      mats.ephod.color.setRGB(0.66, 0.62, 0.86);
+    }
+  }
+  if (argaman && mats.wool instanceof THREE.MeshPhysicalMaterial) {
+    if (argaman === 'rambam_crimson') {
+      mats.wool.sheenColor.setHex(0xd49aa4);
+    } else {
+      mats.wool.sheenColor.setHex(0xc8b4c8);
+    }
+  }
+  if (opts.tzitzLines && mats.tzitz) {
+    const setLines = mats.tzitz.userData.setTzitzLines as ((lines: TzitzLinesOption) => void) | undefined;
+    setLines?.(opts.tzitzLines);
+  }
+  if (opts.choshenUrimMode) {
+    const glow = opts.choshenUrimMode === 'rashi_yeshurun_glow';
+    if (mats.choshen instanceof THREE.MeshStandardMaterial) {
+      mats.choshen.normalScale.setScalar(glow ? 0.85 : 1.9);
+      mats.choshen.emissive.setHex(glow ? 0xffe29a : 0x000000);
+      mats.choshen.emissiveIntensity = glow ? 0.28 : 0;
+    }
+    if (mats.gem instanceof THREE.MeshStandardMaterial) {
+      mats.gem.emissive.setHex(glow ? 0xffd27a : 0x000000);
+      mats.gem.emissiveIntensity = glow ? 0.22 : 0;
+    }
+  }
+}
+
+/**
+ * Toggle Kohen Gadol Bigdei Zahav Shittah options in place without rebuilding geometry:
+ * - `meilCut`: Rambam side-split (`shnei kenafayim`) vs. Ra'avad continuous unsplit `Me'il`
+ * - `avnet` / `kohenHedyotAvnet`: Rambam shaatnez embroidered `Avnet` vs. Rashi pure white linen `Avnet`
+ * - `argaman` / `argamanHue`: Rambam crimson-red tint vs. Ra'avad royal purple-violet tint
+ * - `tzitzLines`: 1-line `קדש לה׳` vs. 2-line `לה׳` above `קדש`
+ * - `choshenUrimMode`: Rambam bulging relief (`Shivtei Yah`) vs. Rashi inner stone glow (`Shivtei Yeshurun`)
+ */
+export function applyKohenGadolShittah(root: THREE.Object3D, opts: KohenGadolShittahOptions): void {
+  const mats = root.userData.kohenGadolMats as {
+    avnet?: THREE.Material;
+    lavan?: THREE.Material;
+    ephod?: THREE.Material;
+    wool?: THREE.Material;
+    choshen?: THREE.Material;
+    gem?: THREE.Material;
+    tzitz?: THREE.Material;
+  } | undefined;
+  const avnetMode = opts.avnet ?? opts.kohenHedyotAvnet;
+  root.traverse((obj) => {
+    if (opts.meilCut) {
+      if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
+      else if (obj.name === MEIL_CUTS.raavad_unsplit) obj.visible = opts.meilCut === 'raavad_unsplit';
+    }
+    if (avnetMode && mats?.avnet && mats?.lavan && obj instanceof THREE.Mesh && obj.name.startsWith('Avnet')) {
+      obj.material = avnetMode === 'rashi_linen' ? mats.lavan : mats.avnet;
+    }
+  });
+  if (mats) applyGarmentMaterialShittah(mats, opts);
+}
 
 /** The moving joints of one man. All his detail levels hang on the same joints. */
 interface Skeleton {
@@ -4991,12 +5231,8 @@ class Sculptor {
       const sculpt = new Sculpt(targets);
       const base = { posture, detail, seed, walking };
       if (gadol) {
-        // The Me'il hides the linen from chest to shin. That part is left out, so it can never show between the pleats.
-        drapeSheet(sculpt, { ...base, from: 1.478, to: 1.36, rows: Math.ceil(detail.robeRows * 0.12), turnHem: false });
-        drapeSheet(sculpt, {
-          ...base, from: MEIL_HEM + 0.1, to: 0.05, rows: Math.ceil(detail.robeRows * 0.4),
-          out: (y) => -0.024 * smoothstep(y, MEIL_HEM - 0.01, MEIL_HEM + 0.05),
-        });
+        // Keep the full Kesones linen beneath the side-split Me'il (Klei HaMikdash 9:3–4) so white linen shows cleanly in both side slits.
+        drapeSheet(sculpt, { ...base, from: 1.478, to: 0.05, rows: Math.round(detail.robeRows * 0.85) });
       } else {
         const edges = levi ? [0.135, 0.1, 0.088, 0.074, 1.4625] : [];
         if (tier < 2) {
@@ -5066,7 +5302,12 @@ class Sculptor {
         this.cache.delete(`pending|regalia-${name}|${id}`);
         return own;
       });
-      add('body', 'Meil', part('techeiles'), 'techeiles');
+      if (tier < 3) {
+        add('body', 'Meil', part('techeilesSplit'), 'techeiles', { hem: MEIL_CUTS.rambam_split });
+        add('body', 'Meil', part('techeiles'), 'techeiles', { hem: MEIL_CUTS.raavad_unsplit });
+      } else {
+        add('body', 'Meil', part('techeilesSplit'), 'techeiles');
+      }
       add('body', 'Ephod', part('ephod'), 'ephod');
       add('body', 'Choshen', part('choshen'), 'choshen');
       add('body', 'Choshen weave', part('field'), 'ephod');
@@ -5102,7 +5343,7 @@ class Sculptor {
     for (const part of tier < 2 ? (['core', 'wisps', 'flyaways'] as const) : (['core'] as const)) {
       add('skull', `Beard ${part}`, hair(part), tier < 2 ? part : 'core');
     }
-    const style = gadol || lavan ? MITZNEFES : levi ? LEVI_TURBAN : MIGBAAS;
+    const style = gadol ? MITZNEFES_GADOL : lavan ? MITZNEFES : levi ? LEVI_TURBAN : MIGBAAS;
     add('skull', gadol || lavan ? 'Mitznefes' : levi ? 'Turban' : 'Migbaas', this.make(`turban|${garment}|${tier}`, () => {
       const sculpt = new Sculpt();
       wrapTurban(sculpt, style, detail, levi ? blue : undefined);
@@ -5113,6 +5354,9 @@ class Sculptor {
       add('skull', 'Tzitz', this.make(`tzitz|${tier}`, () => tzitz.plate), 'tzitz');
       add('skull', 'Tzitz rim', this.make(`tzitz-rim|${tier}`, () => tzitz.trim), 'gold');
       add('skull', 'Tzitz ribbons', this.make(`tzitz-ties|${tier}`, () => tzitz.ties), 'wool');
+      const tefillin = buildTefillinShelRosh(detail);
+      add('skull', 'Tefillin shel Rosh', this.make(`tefillin-bayis|${tier}`, () => tefillin.bayis), 'tefillinLeather');
+      add('skull', 'Tefillin straps', this.make(`tefillin-straps|${tier}`, () => tefillin.straps), 'tefillinLeather');
     }
 
     add('body', 'Neck', this.make(`neck|${job.scan}|${id}`, () => {
@@ -6101,6 +6345,12 @@ function assemble(workshop: FigureWorkshop, role: Role, variant: number, look: L
         hem.visible = name === MEIL_HEMS.rambam_72;
         slot.add(hem);
       }
+      for (const name of Object.values(MEIL_CUTS)) {
+        const cut = new THREE.Group();
+        cut.name = name;
+        cut.visible = name === MEIL_CUTS.rambam_split;
+        slot.add(cut);
+      }
     }
     workshop.fill(slot, far, shadow, look, skeleton);
     slot.visible = detail === FAR;
@@ -6156,7 +6406,15 @@ export function createKohenGadolFigure(
   skinMaps: PhotorealisticSkinMaps,
   mode: 'bigdei_zahav' | 'bigdei_lavan',
   pose: Pose = 'incense_offering',
-  options?: { immediate?: boolean; onHydrated?: (figure: THREE.Group, tier?: number) => void },
+  options?: {
+    immediate?: boolean;
+    onHydrated?: (figure: THREE.Group, tier?: number) => void;
+    meilCut?: MeilCutOption;
+    avnet?: AvnetOption;
+    argaman?: ArgamanOption;
+    tzitzLines?: TzitzLinesOption;
+    choshenUrimMode?: ChoshenUrimModeOption;
+  },
 ): BuiltKohanim {
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
   const garment: Garb = mode === 'bigdei_zahav' ? 'kohen_gadol' : 'kohen_gadol_lavan';
@@ -6167,18 +6425,41 @@ export function createKohenGadolFigure(
   const station = assemble(workshop, role, variant, look, KOHEN_GADOL_HEIGHT, 0);
   const { figure, motion } = station;
   figure.name = `kohen_gadol_${mode}_${pose}`;
+  figure.userData.kohenGadolMats = {
+    avnet: wardrobe.avnet,
+    lavan: wardrobe.lavan,
+    ephod: wardrobe.ephod,
+    wool: wardrobe.wool,
+    choshen: wardrobe.choshen,
+    gem: wardrobe.gem,
+    get tzitz() { return mode === 'bigdei_zahav' ? wardrobe.tzitz : undefined; },
+  };
+  const shittahOpts: KohenGadolShittahOptions = {
+    meilCut: options?.meilCut ?? 'rambam_split',
+    avnet: options?.avnet ?? 'rambam_shaatnez',
+    argaman: options?.argaman ?? 'rambam_crimson',
+    tzitzLines: options?.tzitzLines,
+    choshenUrimMode: options?.choshenUrimMode,
+  };
   tagSource(figure, 'kohen_gadol');
   const allCached = workshop.has(workshop.key(role, variant, look, HERO))
     && workshop.has(workshop.key(role, variant, look, NEAR))
     && workshop.has(workshop.key(role, variant, look, MID));
   let asyncWorker: Worker | undefined;
   let disposed = false;
+  const applyAndNotify = (tier?: number): void => {
+    applyKohenGadolShittah(figure, shittahOpts);
+    options?.onHydrated?.(figure, tier);
+    figure.dispatchEvent({ type: 'visibility-refresh' } as never);
+  };
   if (options?.immediate === true || !workshop.createWorker || allCached) {
     hydrate(workshop, station, HERO.tier);
+    applyKohenGadolShittah(figure, shittahOpts);
   } else {
     // Hydrate MID synchronously so shadow proxies & MEIL_HEMS groups exist immediately,
     // then upgrade NEAR -> HERO off the main thread via the sculpting worker.
     hydrate(workshop, station, MID.tier);
+    applyKohenGadolShittah(figure, shittahOpts);
     const launchNext = (): void => {
       if (disposed || station.finest <= HERO.tier) {
         asyncWorker?.terminate();
@@ -6188,8 +6469,7 @@ export function createKohenGadolFigure(
       const nextDetail = LEVELS[station.finest - 1]![0];
       if (workshop.has(workshop.key(role, variant, look, nextDetail))) {
         hydrate(workshop, station, nextDetail.tier);
-        options?.onHydrated?.(figure, nextDetail.tier);
-        figure.dispatchEvent({ type: 'visibility-refresh' } as never);
+        applyAndNotify(nextDetail.tier);
         launchNext();
         return;
       }
@@ -6200,15 +6480,13 @@ export function createKohenGadolFigure(
           asyncWorker = undefined;
           if (!disposed) {
             hydrate(workshop, station, HERO.tier);
-            options?.onHydrated?.(figure, HERO.tier);
-            figure.dispatchEvent({ type: 'visibility-refresh' } as never);
+            applyAndNotify(HERO.tier);
           }
         };
         asyncWorker.onmessage = ({ data }: MessageEvent<PackedPiece[]>) => {
           if (disposed) return;
           hydrate(workshop, station, nextDetail.tier, data.map(unpackPiece));
-          options?.onHydrated?.(figure, nextDetail.tier);
-          figure.dispatchEvent({ type: 'visibility-refresh' } as never);
+          applyAndNotify(nextDetail.tier);
           launchNext();
         };
         asyncWorker.postMessage(workshop.job(role, variant, look, nextDetail));
@@ -6217,8 +6495,7 @@ export function createKohenGadolFigure(
         asyncWorker = undefined;
         if (!disposed) {
           hydrate(workshop, station, HERO.tier);
-          options?.onHydrated?.(figure, HERO.tier);
-          figure.dispatchEvent({ type: 'visibility-refresh' } as never);
+          applyAndNotify(HERO.tier);
         }
       }
     };
@@ -6249,6 +6526,8 @@ interface StationCast extends BuiltKohanim {
    * `bypassGating` is true (guided tours, chapters, sequences, festivals). Never called: every station stays shown.
    */
   setAvodahSchedule(hour: number, bypassGating: boolean, sunsetHour?: number): void;
+  /** Toggle garment Shittah visuals (Avnet, Me'il split, Argaman hue, Tzitz lines, Choshen Urim mode) live with zero rebuild. */
+  setGarmentShittah?(opts: GarmentShittahOptions): void;
 }
 
 const KOHANIM_LOD_SCALE: Record<QualityPreset, number> = {
@@ -6628,9 +6907,34 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     }
   };
 
+  let garmentShittah: GarmentShittahOptions = {
+    kohenHedyotAvnet: 'rambam_shaatnez',
+    meilCut: 'rambam_split',
+    argamanHue: 'rambam_crimson',
+    tzitzLines: 'one_line',
+    choshenUrimMode: 'rambam_yah_bulging',
+  };
+  const applyShittahToStation = (station: StationFigure, opts: GarmentShittahOptions): void => {
+    const garment = station.figure.userData.garment as Garment;
+    if (garment === 'kohen_gadol' && opts.meilCut) {
+      station.figure.traverse((obj) => {
+        if (obj.name === MEIL_CUTS.rambam_split) obj.visible = opts.meilCut === 'rambam_split';
+        else if (obj.name === MEIL_CUTS.raavad_unsplit) obj.visible = opts.meilCut === 'raavad_unsplit';
+      });
+    }
+    if (garment === 'kohen_hedyot' && opts.kohenHedyotAvnet) {
+      station.figure.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.name.startsWith('Avnet')) {
+          obj.material = opts.kohenHedyotAvnet === 'rashi_linen' ? wardrobe.lavan : wardrobe.avnet;
+        }
+      });
+    }
+  };
+
   const install = (station: StationFigure, target: number, pieces?: readonly Piece[]): void => {
     if (target >= station.finest) return;
     hydrate(workshop, station, target, pieces);
+    applyShittahToStation(station, garmentShittah);
     applyShadowQuality(station);
     rebuildDistantBatch();
     cast.onHydrated?.(station.figure, target);
@@ -6681,6 +6985,17 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       }
       syncContactShadows();
       rebuildDistantBatch();
+    },
+    setGarmentShittah(opts: GarmentShittahOptions) {
+      garmentShittah = { ...garmentShittah, ...opts };
+      for (const station of figures) applyShittahToStation(station, garmentShittah);
+      applyGarmentMaterialShittah({
+        ephod: wardrobe.ephod,
+        wool: wardrobe.wool,
+        choshen: wardrobe.choshen,
+        gem: wardrobe.gem,
+        tzitz: opts.tzitzLines ? wardrobe.tzitz : undefined,
+      }, garmentShittah);
     },
     hydrateStations(names, targetTier = HERO.tier) {
       const wanted = new Set(names);

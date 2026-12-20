@@ -402,6 +402,10 @@ export const LOCALE_ES = {
       name: 'Rambam y el Rebe · Beit HaBejirá',
       summary: 'El plano de Hiljot Beit HaBejirá del Rambam tal como lo expone el Rebe de Lubavitch en Likkutei Sijot: Menorah diagonal recta con copas cónicas invertidas y base de 3 patas, 12 peldaños al Ulam, Ezrat Nashim con 4 cámaras descubiertas y 15 escalones semicirculares, Soreg y Jeil, Kévesh sur, Yesod parcial y 72 campanillas — uniendo el descenso del Templo Celestial con su culminación terrenal por el Rey Mashíaj. La Ezrat Nashim es una adaptación esquemática de 86 × 135 amot integrada en el patio de la visión de Yejezkel.',
     },
+    raavad_hasagos: {
+      name: 'Ra’avad · Hasagot sobre el Rambam',
+      summary: 'Principales glosas del Ra’avad (junto con Rashi y Tosafot) sobre Hiljot Beit HaBejirá y Klei HaMikdash: avnet de lino puro para el Kóhen Hediot, Meíl entero sin aberturas con campanillas dentro de las granadas, Altar exterior de 54 tefajim (9 amot), recipientes del Heijal en la mitad interior, Argamán púrpura real y «Shivtei Yeshurún» con letras luminosas de los Urim y Tumim.',
+    },
     rashi_middos: {
       name: 'Rashi y Middot',
       summary: 'Rashi cuenta doce peldaños, mantiene la rampa del altar al sur, eleva la Ritzpá como una galería e interpreta el Binyán como la Casa con sus celdas. El Soreg proviene de Middot y las 36 campanillas de Rabí Dosa.',
@@ -616,6 +620,69 @@ export const LOCALE_ES = {
         rambam_nested: 'Rambam · espacios paralelos anidados y Yetzi’im',
       },
     },
+    kohenHedyotAvnet: {
+      title: 'Cinto (Avnet) del Kóhen Hediot',
+      options: {
+        rambam_shaatnez: 'Rambam · Shaatnez (lana y lino)',
+        rashi_linen: 'Rashi y Ra’avad · Lino puro',
+      },
+    },
+    meilCut: {
+      title: 'Corte y campanillas del Meíl',
+      options: {
+        rambam_split: 'Rambam · Manto abierto, campanillas junto a las granadas',
+        raavad_unsplit: 'Ra’avad y Rashi · Manto entero, campanillas adentro',
+      },
+    },
+    tzitzLines: {
+      title: 'Líneas de inscripción del Tzitz',
+      options: {
+        one_line: 'Una línea · «Kodesh LaHashem»',
+        two_lines: 'Dos líneas · «LaHashem» sobre «Kodesh»',
+      },
+    },
+    outerAltarHeight: {
+      title: 'Altura del Altar exterior',
+      options: {
+        rambam_58: 'Rambam · 58 tefajim (amá de 5 tefajim)',
+        rashi_54: 'Ra’avad, Rashi y Tosafot · 54 tefajim (9 amot)',
+      },
+    },
+    bazichimPlacement: {
+      title: 'Ubicación de los Bazijim (copas de incienso)',
+      options: {
+        rambam_beside: 'Rambam · Sobre la mesa junto a las pilas',
+        rashi_atop: 'Rashi y Menajot · Sobre la cima de las pilas de pan',
+      },
+    },
+    heichalVesselDepth: {
+      title: 'Profundidad de los recipientes en el Heijal',
+      options: {
+        rambam_third: 'Rambam · Tercio interior del Heijal',
+        raavad_half: 'Ra’avad y Kesef Mishné · Mitad interior',
+      },
+    },
+    argamanHue: {
+      title: 'Tono de la lana Argamán',
+      options: {
+        rambam_crimson: 'Rambam · Rojo profundo / carmesí',
+        raavad_purple: 'Ra’avad · Púrpura real / matizado',
+      },
+    },
+    choshenUrimMode: {
+      title: 'Grabado del Joshen y Urim y Tumim',
+      options: {
+        rambam_yah_bulging: 'Rambam · «Shivtei Yah» y letras en relieve',
+        rashi_yeshurun_glow: 'Yomá 73b, Rashi y Ra’avad · «Shivtei Yeshurún» y letras luminosas',
+      },
+    },
+    menorahEmergency: {
+      title: 'Material y ornamentos de la Menorah',
+      options: {
+        gold_mikshah: 'Oro batido (mikshá) · Ornamentos completos',
+        non_gold_hollow: 'Emergencia sin oro · Hueca y lisa',
+      },
+    },
   },
 
   stories: {
@@ -642,6 +709,8 @@ export const LOCALE_ES = {
     shivah_asar_betammuz: 'Diecisiete de Tamuz: se abren brechas en las murallas',
     tishah_beav: 'Tishá BeAv: dos destrucciones y una promesa intacta',
     tzom_gedalyah: 'Tzom Guedaliá: la última brasa y el retorno de Ezra',
+    jerusalem_expansion: 'Expansión ceremonial de Jerusalén',
+    urim_vetumim_inquiry: 'Consulta de los Urim y Tumim',
   },
 
   festivals: {

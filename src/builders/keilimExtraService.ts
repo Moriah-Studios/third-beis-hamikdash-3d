@@ -27,6 +27,7 @@ export const EXTRA_SERVICE_KEILIM_IDS = [
   'kalpi_goralos',
   'shohevah_lampstands',
   'sacred_measures',
+  'shemen_hamishchah',
 ] as const;
 
 export type ExtraServiceKliId = (typeof EXTRA_SERVICE_KEILIM_IDS)[number];
@@ -143,6 +144,28 @@ export const EXTRA_SERVICE_KEILIM_META: Record<ExtraServiceKliId, ExtraServiceKl
     citation: {
       en: 'Menachos 9:1–3 · Bamidbar 15:4–10 · Rambam, Klei HaMikdash 1:16–19',
       he: 'מנחות ט׳, א׳–ג׳ · במדבר ט״ו, ד׳–י׳ · רמב״ם כלי המקדש א׳, ט״ז–י״ט',
+    },
+  },
+  shemen_hamishchah: {
+    id: 'shemen_hamishchah',
+    sourceId: 'shemen_hamishchah',
+    title: { en: 'Shemen HaMishchah · Sacred Anointing Oil', he: 'שמן המשחה וצלוחית המשחה' },
+    shortTitle: { en: 'Anointing Oil', he: 'שמן המשחה' },
+    subtitle: {
+      en: 'Four measured spices, one Hin of olive oil, cauldron & golden flask',
+      he: 'ארבעה סממנים שקולים, הין שמן זית, יורה וצלוחית זהב',
+    },
+    measure: {
+      en: '500 Mor · 500 Kinamon · 250 Kaneh Bosem · 500 Kiddah · 1 Hin oil',
+      he: '500 מור · 500 קינמון · 250 קנה בושם · 500 קידה · הין שמן זית',
+    },
+    summary: {
+      en: 'Made once by Moshe Rabbeinu in the wilderness and concealed beside the Ark by King Yoshiyahu, the sacred anointing oil combined four exact spice measures steeped in water with one Hin (12 log) of pure olive oil. The Kohen Gadol was anointed with a Chi-shaped mark on the forehead and between the eyebrows; a Davidic king was anointed in a crown-circle upon the head beside a spring.',
+      he: 'נעשה פעם אחת בידי משה רבנו במדבר ונגנז עם הארון בימי יאשיהו המלך. ארבעת הסממנים נשלקו במים ועליהם יצק הין שלם (12 לוג) של שמן זית טהור. כהן גדול נמשח בצורת האות כף יוונית בין ריסי עיניו ועל ראשו, ומלך מבית דוד נמשח כמין נזר על ראשו על יד המעיין.',
+    },
+    citation: {
+      en: 'Shemos 30:22–33 · Kerisos 5a–b · Horayos 12a · Rambam, Klei HaMikdash 1:1–11',
+      he: 'שמות ל׳, כ״ב–ל״ג · כריתות ה׳ ע״א–ע״ב · הוריות י״ב ע״א · רמב״ם כלי המקדש א׳, א׳–י״א',
     },
   },
 };
@@ -449,6 +472,75 @@ export const EXTRA_SERVICE_PARTS: Readonly<Record<ExtraServiceKliId, readonly Kl
       detail: {
         en: 'A level marble top keeps each vessel true while it is filled. The table is an arrangement of the model and not a vessel named in the sources.',
         he: 'משטח שיש ישר שומר על כל כלי מאוזן בשעת המילוי. השולחן הוא סידור של הדגם ואינו כלי הנזכר במקורות.',
+      },
+      citation: { en: 'Display stand', he: 'מעמד לתצוגה' },
+      explodeOffset: [0, 0, 0],
+    },
+  ],
+  shemen_hamishchah: [
+    {
+      id: 'anointing_flask',
+      name: { en: 'Golden Anointing Flask (Tzlachis)', he: 'צלוחית שמן המשחה' },
+      measure: { en: '12 log original volume · miraculous preservation', he: 'נפח מקורי 12 לוג · נשמר בנס לדורות' },
+      detail: {
+        en: 'The golden cylindrical-necked flask holding Moshe’s Shemen HaMishchah. Though used to anoint the Mishkan, its vessels, Aharon, his sons, and the kings of Yehudah, all twelve log miraculously remained full until King Yoshiyahu concealed it beside the Aron.',
+        he: 'צלוחית הזהב בעלת הצוואר הגלילי ובה שמן המשחה שעשה משה. אף שנמשחו בו המשכן וכליו, אהרן ובניו ומלכי יהודה, נשאר ההין שלם בנס עד שגנזו יאשיהו המלך אצל הארון.',
+      },
+      citation: { en: 'Kerisos 5b · Beis HaBechirah 4:1 · Klei HaMikdash 1:1', he: 'כריתות ה׳ ע״ב · בית הבחירה ד׳, א׳ · כלי המקדש א׳, א׳' },
+      explodeOffset: [0, 0.36, 0.28],
+      xrayShell: true,
+    },
+    {
+      id: 'decanting_cauldron',
+      name: { en: 'Bronze Decanting Cauldron (Yoreh)', he: 'יורת השליקה והמזיגה' },
+      measure: { en: 'Holds steeped spices & 1 Hin of olive oil', he: 'מכילה את הסממנים השלוקים והין שמן זית' },
+      detail: {
+        en: 'Per the Rambam (Klei HaMikdash 1:2) and Kerisos 5a, Moshe steeped the four pounded spices in water until they absorbed moisture, poured the olive oil over them, boiled until the water evaporated, and decanted the fragrant anointing oil.',
+        he: 'לדברי הרמב״ם (כלי המקדש א׳, ב׳) וכריתות ה׳ ע״א, שלק משה את ארבעת הסממנים השחוקים במים, יצק עליהם הין שמן זית, בישל עד שנתאדו המים ושפך את שמן המשחה הבושם.',
+      },
+      citation: { en: 'Kerisos 5a · Rambam, Klei HaMikdash 1:2', he: 'כריתות ה׳ ע״א · רמב״ם כלי המקדש א׳, ב׳' },
+      explodeOffset: [0, 0.28, -0.26],
+    },
+    {
+      id: 'hin_oil_amphora',
+      name: { en: 'One-Hin Pure Olive Oil Amphora', he: 'כד ההין של שמן זית' },
+      measure: { en: '1 Hin = 12 log · ~4.15 L', he: 'הין אחד = 12 לוג · כ־4.15 ליטר' },
+      detail: {
+        en: 'A full Hin of clear first-press olive oil (Shemen Zayis Zach) was poured over the steeped spices. The same Hin vessel remained preserved in the Mikdash from the days of Moshe.',
+        he: 'הין שלם של שמן זית זך נוצק על הסממנים השלוקים. כלי ההין עצמו נשמר במקדש מימי משה רבנו.',
+      },
+      citation: { en: 'Shemos 30:24 · Menachos 9:2 · Klei HaMikdash 1:2', he: 'שמות ל׳, כ״ד · מנחות ט׳, ב׳ · כלי המקדש א׳, ב׳' },
+      explodeOffset: [-0.34, 0.14, 0.14],
+    },
+    {
+      id: 'spice_vessels',
+      name: { en: 'Four Measured Spice Vessels', he: 'ארבעת כלי הסממנים השקולים' },
+      measure: { en: '500 Mor · 500 Kinamon · 250 Kaneh Bosem · 500 Kiddah', he: '500 מור · 500 קינמון · 250 קנה בושם · 500 קידה' },
+      detail: {
+        en: 'The four exact Torah weights (Shemos 30:23–24): 500 shekalim of Mor (myrrh), 500 of Kinamon (cinnamon, weighed in two halves of 250), 250 of Kaneh Bosem, and 500 of Kiddah (cassia) — totaling 1,750 shekalim.',
+        he: 'ארבעת המשקלים המדויקים שבתורה (שמות ל׳, כ״ג–כ״ד): 500 שקל מור, 500 שקל קינמון (שקול בשני חצאים של 250), 250 שקל קנה בושם, ו־500 שקל קידה — סך הכול 1,750 שקל.',
+      },
+      citation: { en: 'Shemos 30:23–24 · Kerisos 5a · Klei HaMikdash 1:2', he: 'שמות ל׳, כ״ג–כ״ד · כריתות ה׳ ע״א · כלי המקדש א׳, ב׳' },
+      explodeOffset: [0.34, 0.12, 0.16],
+    },
+    {
+      id: 'anointing_diagram',
+      name: { en: 'Anointing Patterns · Chi & Crown Circle', he: 'סדר המשיחה · אות כף ונזר' },
+      measure: { en: 'Kohen Gadol (Chi) vs. Davidic King (Crown)', he: 'כהן גדול (כף) לעומת מלך בית דוד (נזר)' },
+      detail: {
+        en: 'The Kohen Gadol was anointed with oil poured on his head and drawn in a Chi-shaped mark (like the Greek letter chi) on his forehead between the eyebrows (Klei HaMikdash 1:9). A Davidic king was anointed in a crown-circle around his head beside a spring (Klei HaMikdash 1:10–11).',
+        he: 'הכהן הגדול נמשח ביציקה על ראשו ובמשיחה בין ריסי עיניו בצורת האות כף יוונית (כלי המקדש א׳, ט׳). מלך מבית דוד נמשח כמין נזר סביב ראשו על יד המעיין (כלי המקדש א׳, י׳–י״א).',
+      },
+      citation: { en: 'Horayos 12a · Rambam, Klei HaMikdash 1:9–11', he: 'הוריות י״ב ע״א · רמב״ם כלי המקדש א׳, ט׳–י״א' },
+      explodeOffset: [0, 0.16, 0.44],
+    },
+    {
+      id: 'anointing_table',
+      name: { en: 'Stepped Marble Preparation Plinth', he: 'שולחן השיש להכנת השמן' },
+      measure: { en: 'Display arrangement', he: 'מעמד לתצוגה' },
+      detail: {
+        en: 'A two-tier marble plinth framing the golden flask, bronze cauldron, Hin oil amphora, and four measured spice vessels together for close study.',
+        he: 'במת שיש דו־מפלסית המציגה יחד את צלוחית הזהב, יורת הברונזה, כד ההין וארבעת כלי הסממנים לעיון מקרוב.',
       },
       citation: { en: 'Display stand', he: 'מעמד לתצוגה' },
       explodeOffset: [0, 0, 0],
@@ -1459,6 +1551,192 @@ function buildSacredMeasures({ m, gold, solids, std, letters }: Bench): Framing 
 }
 
 // ---------------------------------------------------------------------------
+// Shemen HaMishchah (Klei HaMikdash 1:1–11; Beis HaBechirah 4:1)
+// ---------------------------------------------------------------------------
+
+function buildShemenHaMishchah({ m, gold, solids, std, letters }: Bench): Framing {
+  const silver = m.silverVessel;
+  const bronze = m.corinthianBronze;
+  const oil = std({
+    name: 'Anointing oil',
+    color: 0xdca52a,
+    roughness: 0.12,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const spiceColors = [0x6e3b1f, 0x8f4c24, 0xa87d3c, 0x5c3e26] as const;
+  const deck = 0.2;
+
+  // 1. Stepped marble preparation plinth
+  const plinth = solids('anointing_table');
+  box(plinth, m.avneiShish, [0, 0.035, 0.02], [2.18, 0.07, 1.24], 0.012);
+  box(plinth, m.avneiKachal, [0, 0.1, 0.02], [2.04, 0.07, 1.1], 0.012);
+  box(plinth, m.avneiShish, [0, 0.166, 0.02], [2.12, deck - 0.132, 1.18], 0.014);
+  frame(plinth, gold, 0.1, 2.05, 1.11, 0.014, 0.012);
+
+  // 2. Bronze decanting cauldron (Yoreh) at center back
+  const cauldron = solids('decanting_cauldron');
+  const cx = 0;
+  const cz = -0.24;
+  turned(
+    cauldron,
+    bronze,
+    [cx, deck, cz],
+    [
+      [0, 0], [0.2, 0], [0.215, 0.03], [0.17, 0.06],
+      [0.275, 0.17], [0.295, 0.33], [0.26, 0.42], [0.295, 0.46],
+      [0.275, 0.48], [0.24, 0.46], [0.25, 0.33], [0.23, 0.17],
+      [0.16, 0.08], [0, 0.08],
+    ],
+    44,
+  );
+  ring(cauldron, gold, [cx, deck + 0.33, cz], 0.297, 0.013, 'y', 6, 44);
+  ring(cauldron, gold, [cx, deck + 0.46, cz], 0.295, 0.014, 'y', 6, 44);
+  for (const s of sides) {
+    const h = at(cauldron, [cx + s * 0.285, deck + 0.33, cz]);
+    tube(h, gold, [[0, 0.05, 0], [s * 0.075, 0.02, 0], [s * 0.075, -0.075, 0], [0, -0.095, 0]], 0.015, 18);
+  }
+  // Golden steeped oil surface inside the cauldron
+  turned(cauldron, oil, [cx, deck, cz], [[0, 0.34], [0.246, 0.34], [0.246, 0.36], [0, 0.36]], 36);
+
+  // 3. Golden cylindrical-necked flask (Tzlachis Shemen HaMishchah) in foreground center
+  const flask = solids('anointing_flask');
+  const fx = 0;
+  const fz = 0.24;
+  turned(
+    flask,
+    gold,
+    [fx, deck, fz],
+    [
+      [0, 0], [0.115, 0], [0.125, 0.028], [0.095, 0.058],
+      [0.15, 0.13], [0.155, 0.25], [0.118, 0.33], [0.062, 0.39],
+      [0.058, 0.56], [0.072, 0.585], [0.07, 0.605], [0.048, 0.605],
+      [0.048, 0.39], [0, 0.39],
+    ],
+    44,
+  );
+  // Domed stopper & collar rings
+  turned(
+    flask,
+    gold,
+    [fx, deck + 0.6, fz],
+    [[0, 0], [0.052, 0], [0.05, 0.032], [0.026, 0.058], [0.032, 0.082], [0, 0.098]],
+    28,
+  );
+  for (const ry of [0.14, 0.26, 0.4, 0.56]) {
+    const r = ry < 0.3 ? 0.157 : 0.064;
+    ring(flask, silver, [fx, deck + ry, fz], r, 0.01, 'y', 6, 36);
+  }
+  for (const s of sides) {
+    const h = at(flask, [fx + s * 0.058, deck + 0.44, fz]);
+    tube(h, gold, [[0, 0.06, 0], [s * 0.082, 0.03, 0], [s * 0.1, -0.09, 0], [s * 0.088, -0.19, 0]], 0.012, 18);
+  }
+  // Inner oil core visible in X-Ray mode
+  turned(flask, oil, [fx, deck + 0.05, fz], [[0, 0], [0.114, 0], [0.124, 0.18], [0.044, 0.33], [0, 0.33]], 28);
+
+  // 4. One-Hin olive oil amphora (left side)
+  const amphora = solids('hin_oil_amphora');
+  const ax = -0.68;
+  const az = -0.02;
+  turned(
+    amphora,
+    silver,
+    [ax, deck, az],
+    [
+      [0, 0], [0.135, 0], [0.145, 0.03], [0.115, 0.065],
+      [0.19, 0.17], [0.205, 0.32], [0.155, 0.44], [0.085, 0.52],
+      [0.088, 0.6], [0.118, 0.64], [0.102, 0.655], [0.072, 0.6],
+      [0.07, 0.51], [0, 0.51],
+    ],
+    44,
+  );
+  ring(amphora, gold, [ax, deck + 0.25, az], 0.208, 0.012, 'y', 6, 40);
+  ring(amphora, gold, [ax, deck + 0.52, az], 0.09, 0.012, 'y', 6, 36);
+  for (const s of sides) {
+    const h = at(amphora, [ax, deck + 0.56, az]);
+    tube(h, gold, [[s * 0.086, 0.01, 0], [s * 0.22, -0.04, 0], [s * 0.23, -0.22, 0], [s * 0.18, -0.32, 0]], 0.014, 20);
+  }
+  const hinInk = letters('הין', 1.8, '#8a6216');
+  if (hinInk) {
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.095), hinInk);
+    plaque.position.set(ax, deck + 0.31, az + 0.212);
+    amphora.add(plaque);
+  }
+
+  // 5. Four measured spice vessels (Mor 500, Kinamon 500, Kaneh Bosem 250, Kiddah 500)
+  const spices = solids('spice_vessels');
+  const specs: readonly { label: string; x: number; z: number; scale: number; color: number }[] = [
+    { label: 'מור', x: 0.5, z: -0.2, scale: 1.0, color: spiceColors[0] },
+    { label: 'קינמון', x: 0.84, z: -0.2, scale: 1.0, color: spiceColors[1] },
+    { label: 'קנה בושם', x: 0.5, z: 0.18, scale: 0.79, color: spiceColors[2] },
+    { label: 'קידה', x: 0.84, z: 0.18, scale: 1.0, color: spiceColors[3] },
+  ];
+  for (const sp of specs) {
+    const sc = sp.scale;
+    const spiceMat = std({ name: `Spice ${sp.label}`, color: sp.color, roughness: 0.96 });
+    turned(
+      spices,
+      bronze,
+      [sp.x, deck, sp.z],
+      [
+        [0, 0], [0.095 * sc, 0], [0.115 * sc, 0.05 * sc],
+        [0.12 * sc, 0.2 * sc], [0.132 * sc, 0.23 * sc], [0.114 * sc, 0.235 * sc],
+        [0.104 * sc, 0.19 * sc], [0, 0.19 * sc],
+      ],
+      32,
+    );
+    ring(spices, gold, [sp.x, deck + 0.19 * sc, sp.z], 0.122 * sc, 0.008, 'y', 5, 32);
+    // Heaped spice mound inside each measured bowl
+    turned(
+      spices,
+      spiceMat,
+      [sp.x, deck + 0.19 * sc, sp.z],
+      [[0, 0], [0.102 * sc, 0], [0.08 * sc, 0.036 * sc], [0.038 * sc, 0.068 * sc], [0, 0.082 * sc]],
+      24,
+    );
+    const spInk = letters(sp.label, 2.2, '#f5d982');
+    if (spInk) {
+      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.072), spInk);
+      plaque.position.set(sp.x, deck + 0.044, sp.z + 0.13 * sc + 0.014);
+      plaque.rotation.x = -0.35;
+      spices.add(plaque);
+    }
+  }
+
+  // 6. Anointing pattern plaques: Kohen Gadol Chi (כ) vs. Davidic King crown circle
+  const diag = solids('anointing_diagram');
+  const pz = 0.48;
+  // Left plaque: Kohen Gadol Chi-shaped forehead mark
+  const chiPlaque = at(diag, [-0.34, deck, pz]);
+  box(chiPlaque, m.avneiKachal, [0, 0.012, 0], [0.26, 0.024, 0.14], 0.006);
+  frame(chiPlaque, gold, 0.014, 0.25, 0.13, 0.024, 0.008);
+  rod(chiPlaque, gold, [-0.042, 0.027, -0.036], [0.042, 0.027, 0.036], 0.008, 0.008, 10);
+  rod(chiPlaque, gold, [0.042, 0.027, -0.036], [-0.042, 0.027, 0.036], 0.008, 0.008, 10);
+  const chiInk = letters('כהן גדול', 2.4, '#8a6216');
+  if (chiInk) {
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.052), chiInk);
+    label.position.set(0, 0.003, 0.102);
+    label.rotation.x = -Math.PI / 2;
+    chiPlaque.add(label);
+  }
+  // Right plaque: Davidic King crown-circle mark
+  const crownPlaque = at(diag, [0.34, deck, pz]);
+  box(crownPlaque, m.avneiKachal, [0, 0.012, 0], [0.26, 0.024, 0.14], 0.006);
+  frame(crownPlaque, gold, 0.014, 0.25, 0.13, 0.024, 0.008);
+  ring(crownPlaque, gold, [0, 0.027, 0], 0.04, 0.008, 'y', 8, 28);
+  const kingInk = letters('מלך', 1.6, '#8a6216');
+  if (kingInk) {
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.052), kingInk);
+    label.position.set(0, 0.003, 0.102);
+    label.rotation.x = -Math.PI / 2;
+    crownPlaque.add(label);
+  }
+
+  return { radius: 1.32, defaultCamera: [0.65, 1.54, 2.52], defaultTarget: [0.02, 0.34, 0.02] };
+}
+
+// ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
@@ -1469,6 +1747,7 @@ const VESSELS: Readonly<Record<ExtraServiceKliId, readonly [unit: number, build:
   kalpi_goralos: [AMAH * 3, buildKalpi],
   shohevah_lampstands: [AMAH * 0.1, buildShohevahLampstand],
   sacred_measures: [AMAH * 2, buildSacredMeasures],
+  shemen_hamishchah: [AMAH * 2, buildShemenHaMishchah],
 };
 
 export function buildExtraServiceVessel(

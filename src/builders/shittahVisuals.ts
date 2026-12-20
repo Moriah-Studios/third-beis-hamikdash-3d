@@ -27,9 +27,9 @@ import type { AtmosphereState } from '../materials/shaders';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
-import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setCheruvimFacing, setLechemShape, tone } from './sacredVessels';
+import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setBazichimPlacement, setCheruvimFacing, setLechemShape, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
-import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal } from './templeArchitecture';
+import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
 export interface ShittahController {
@@ -1316,13 +1316,116 @@ export function buildShittahVisuals(
   };
 
   let menorahCurved: BuiltVessels | undefined;
+  let menorahEmergencyStraight: BuiltVessels | undefined;
+  let menorahEmergencyCurved: BuiltVessels | undefined;
+  let emergencyMetalMat: THREE.MeshStandardMaterial | undefined;
   let incenseYechezkel: BuiltVessels | undefined;
   let scrollOutside: BuiltVessels | undefined;
+  const getEmergencyMetal = (): THREE.MeshStandardMaterial => {
+    if (!emergencyMetalMat) {
+      emergencyMetalMat = new THREE.MeshStandardMaterial({
+        name: 'Emergency non-gold Menorah',
+        color: 0xc2c6cc,
+        metalness: 0.88,
+        roughness: 0.34,
+        envMap: goldenRoom(),
+        envMapIntensity: 0.8,
+        side: THREE.FrontSide,
+      });
+      emergencyMetalMat.defines = { ...emergencyMetalMat.defines, TB_NO_POINT_LIGHTS: '' };
+      extraMaterials.push(emergencyMetalMat);
+    }
+    return emergencyMetalMat;
+  };
   const showMenorahCurved = lazyVessel('menorah_curved', (w) => buildLampstand(w, curvedBranch));
+  const showMenorahEmergencyStraight = lazyVessel('menorah_emergency_straight', (w) =>
+    buildLampstand(w, undefined, { emergency: true, metal: getEmergencyMetal() }));
+  const showMenorahEmergencyCurved = lazyVessel('menorah_emergency_curved', (w) =>
+    buildLampstand(w, curvedBranch, { emergency: true, metal: getEmergencyMetal() }));
   const showKeveshEast = lazyVessel('kevesh_east', eastRamp);
   const showIncenseYechezkel = lazyVessel('incense_altar_yechezkel', cedarAltar);
   const showYesodAllRound = lazyVessel('yesod_all_round', yesodAllRound);
   const showScrollOutside = lazyVessel('sefer_torah_outside', scrollLedge);
+
+  // Lazy elevation comparison band for outerAltarHeight === 'rashi_54' (54 tefachim / 9 amos vs Rambam's 58 tefachim).
+  // Preserves coalesced altar draw calls, Shitin Vault, Kevesh, colliders, and validateBlueprint(240).
+  let altarHeight54: THREE.Group | undefined;
+  const showAltarHeight54 = (visible: boolean): void => {
+    if (!altarHeight54 && visible) {
+      const marker = tagSource(new THREE.Group(), 'mizbeach_haolah');
+      marker.name = 'outer_altar_height_54';
+      const yBase = MIZBEACH_HAOLAH.position[1];
+      const y54 = yBase + 54 / 6; // 9 full amos (Rashi / Ra'avad / Tosafos)
+      const y58 = yBase + 58 / 6; // 9⅔ amos (Rambam incl. 5-tefach karnos)
+      const bandH = y58 - y54; // 4 tefachim = 2/3 amah difference
+      const half = MIZBEACH_HAOLAH.widths[2] / 2 + 0.16;
+      const barThick = 0.085;
+      const barH = 0.095;
+      const rimMat = new THREE.MeshStandardMaterial({
+        name: 'Altar 54-tefach rim',
+        color: 0xd9a441,
+        metalness: 0.72,
+        roughness: 0.32,
+        emissive: 0x8c5c12,
+        emissiveIntensity: 0.35,
+        side: THREE.FrontSide,
+      });
+      rimMat.defines = { ...rimMat.defines, TB_NO_POINT_LIGHTS: '' };
+      const bandMat = new THREE.MeshStandardMaterial({
+        name: 'Altar 4-tefach height delta',
+        color: 0xb83728,
+        emissive: 0x7c1f16,
+        emissiveIntensity: 0.42,
+        roughness: 0.65,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        side: THREE.FrontSide,
+      });
+      bandMat.defines = { ...bandMat.defines, TB_NO_POINT_LIGHTS: '' };
+      extraMaterials.push(rimMat, bandMat);
+      // Four outer horizontal datum bars at exactly 54 tefachim (9 amos).
+      for (const s of signs) {
+        const barX = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + barThick, barH, barThick), rimMat);
+        barX.position.set(0, y54, s * half);
+        barX.castShadow = false;
+        marker.add(barX);
+        const barZ = new THREE.Mesh(new THREE.BoxGeometry(barThick, barH, half * 2 - barThick), rimMat);
+        barZ.position.set(s * half, y54, 0);
+        barZ.castShadow = false;
+        marker.add(barZ);
+      }
+      // Four slim FrontSide comparison faces spanning the 4-tefach delta (54 -> 58 tefachim).
+      const stripGeos: [number, number, number, number, number][] = [
+        [half * 2, bandH, 0, half, 0],
+        [half * 2, bandH, 0, -half, Math.PI],
+        [half * 2, bandH, half, 0, Math.PI / 2],
+        [half * 2, bandH, -half, 0, -Math.PI / 2],
+      ];
+      for (const [w, h, px, pz, ry] of stripGeos) {
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bandMat);
+        plane.position.set(px, (y54 + y58) / 2, pz);
+        plane.rotation.y = ry;
+        plane.castShadow = false;
+        plane.renderOrder = 2;
+        plane.raycast = () => undefined;
+        marker.add(plane);
+      }
+      // Four vertical corner plumb brackets framing the exact 4-tefach drop.
+      for (const sx of signs) {
+        for (const sz of signs) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, bandH + 0.14, 0.11), rimMat);
+          post.position.set(sx * (half + 0.04), (y54 + y58) / 2, sz * (half + 0.04));
+          post.castShadow = false;
+          marker.add(post);
+        }
+      }
+      marker.scale.setScalar(AMAH);
+      altarHeight54 = marker;
+      group.add(marker);
+    }
+    if (altarHeight54) altarHeight54.visible = visible;
+  };
 
   // Lazy area builder helper so unused shittah variants cost zero startup CPU / GPU memory.
   const lazyArea = (name: string, source: string, build: (kit: Kit) => void, distant = false): ((visible: boolean) => THREE.Group | undefined) => {
@@ -1429,34 +1532,82 @@ export function buildShittahVisuals(
   };
 
   /**
-   * Turn the Menorah of the Third House with its stone, its flames and the Kohen who tends it. Its solids are in amos and
-   * its flames in metres, and so are the round branches, which may be built after the turn was chosen.
+   * Turn the Menorah of the Third House with its stone, its flames and the Kohen who tends it, and shift east by `dxAmos`
+   * for Ra'avad's inner-half placement (`heichalVesselDepth === 'raavad_half'`).
    */
-  const menorahTurn = (visible: boolean): void => {
+  const HEICHAL_HALF_DX = 7; // -99 (inner ⅓ of [-112, -72]) -> -92 (exact inner ½)
+  const MENORAH_GROUP_NAMES = new Set([
+    'menorah_straight',
+    'menorah_curved',
+    'menorah_emergency_straight',
+    'menorah_emergency_curved',
+    'Even HaMa’alos',
+  ]);
+  const menorahTransform = (turned: boolean, dxAmos: number): void => {
     const pivot = MENORAH.position;
     const lights = figureNamed('lights');
-    const angle = visible ? quarterTurn(homeOf(lights).clone().sub(new THREE.Vector3(...meters(pivot))), pivot[2]) : 0;
+    const angle = turned ? quarterTurn(homeOf(lights).clone().sub(new THREE.Vector3(...meters(pivot))), pivot[2]) : 0;
     for (const root of [refs.vessels, group]) {
       const found: THREE.Object3D[] = [];
-      root.traverse((o) => { if (o.name === 'menorah_straight' || o.name === 'menorah_curved' || o.name === 'Even HaMa’alos') found.push(o); });
+      root.traverse((o) => { if (MENORAH_GROUP_NAMES.has(o.name)) found.push(o); });
       for (const o of found) {
-        turnAbout(o, new THREE.Vector3(...(o.parent!.name === 'Sacred vessels' ? pivot : meters(pivot))), angle);
+        const inAmos = o.parent!.name === 'Sacred vessels';
+        turnAbout(o, new THREE.Vector3(...(inAmos ? pivot : meters(pivot))), angle);
+        if (dxAmos) {
+          o.position.x += inAmos ? dxAmos : amah(dxAmos);
+          o.updateMatrix();
+          o.updateWorldMatrix(true, true);
+        }
         if (o.name !== 'Even HaMa’alos') keepNerMaaravi(o, angle);
       }
     }
     turnAbout(lights, new THREE.Vector3(...meters(pivot)), angle);
+    if (dxAmos) {
+      lights.position.x += amah(dxAmos);
+      lights.updateMatrix();
+      lights.updateWorldMatrix(true, true);
+    }
     updateFigureBounds(lights);
   };
-  const shulchanTurn = (visible: boolean): void => {
+  const shulchanTransform = (turned: boolean, dxAmos: number): void => {
     const pivot = SHULCHAN.position;
     const bread = figureNamed('bread');
-    const angle = visible ? quarterTurn(homeOf(bread).clone().sub(new THREE.Vector3(...meters(pivot))), pivot[2]) : 0;
+    const angle = turned ? quarterTurn(homeOf(bread).clone().sub(new THREE.Vector3(...meters(pivot))), pivot[2]) : 0;
     const found: THREE.Object3D[] = [];
     refs.vessels.traverse((o) => { if ((SHULCHAN_SECTIONS as readonly string[]).includes(o.name) && o.parent?.name === 'Sacred vessels') found.push(o); });
     if (found.length < SHULCHAN_SECTIONS.length) throw new Error('A part of the Shulchan is missing');
-    for (const o of found) turnAbout(o, new THREE.Vector3(...pivot), angle);
+    for (const o of found) {
+      turnAbout(o, new THREE.Vector3(...pivot), angle);
+      if (dxAmos) {
+        o.position.x += dxAmos;
+        o.updateMatrix();
+        o.updateWorldMatrix(true, true);
+      }
+    }
     turnAbout(bread, new THREE.Vector3(...meters(pivot)), angle);
+    if (dxAmos) {
+      bread.position.x += amah(dxAmos);
+      bread.updateMatrix();
+      bread.updateWorldMatrix(true, true);
+    }
     updateFigureBounds(bread);
+  };
+  const incenseTransform = (dxAmos: number, yechezkelAltar: boolean): void => {
+    for (const root of [refs.vessels, group]) {
+      root.traverse((o) => {
+        if (o.name !== 'incense_altar_shmos' && o.name !== 'incense_altar_yechezkel') return;
+        const inAmos = o.parent?.name === 'Sacred vessels';
+        shiftX(o, inAmos ? dxAmos : amah(dxAmos));
+      });
+    }
+    const { figure, position, turn: facing } = homes.get('gadol')!;
+    if (yechezkelAltar) figure.position.set(...meters([back.gadol!.to[0] + dxAmos, back.gadol!.to[1], back.gadol!.to[2]]));
+    else {
+      figure.position.copy(position);
+      if (dxAmos) figure.position.x += amah(dxAmos);
+    }
+    figure.rotation.y = facing;
+    updateFigureBounds(figure);
   };
   const figureNamed = (name: string): THREE.Object3D => {
     const figure = refs.kohanim.children.find((o) => o.name === name);
@@ -1563,16 +1714,7 @@ export function buildShittahVisuals(
   const defaults = [refs.architecture, refs.vessels, refs.kohanim];
   /** One entry for each dispute. It runs only when that answer changes. */
   const appliers: { [K in keyof ShittahOptions]: (value: ShittahOptions[K]) => void } = {
-    menorahBranches: (v) => {
-      const on = v === 'curved';
-      show(defaults, 'menorah_straight', !on);
-      menorahCurved = showMenorahCurved(on);
-      // It may have been built just now, and has to stand as the straight one does.
-      if (on && vesselTurns(current.vesselOrientation).menorah) {
-        menorahTurn(true);
-        controller.onMoved?.();
-      }
-    },
+    menorahBranches: () => {},
     keveshDirection: (v) => {
       const on = v === 'east';
       show(defaults, 'kevesh_south', !on);
@@ -1583,7 +1725,6 @@ export function buildShittahVisuals(
       const on = v === 'yechezkel_2x2x3';
       show(defaults, 'incense_altar_shmos', !on);
       incenseYechezkel = showIncenseYechezkel(on);
-      move(back, on);
     },
     outerCourt: () => {},
     ezrasNashim: (v) => { showNashim(v === 'included'); },
@@ -1614,11 +1755,7 @@ export function buildShittahVisuals(
     harHaBayisScale: (v) => showBoundary(v === 'kanim_500'),
     // The whole Temple is scaled in main.ts, without new geometry.
     amahStandard: () => {},
-    vesselOrientation: (v) => {
-      menorahTurn(vesselTurns(v).menorah);
-      shulchanTurn(vesselTurns(v).shulchan);
-      controller.onMoved?.();
-    },
+    vesselOrientation: () => {},
     seferTorahPosition: (v) => {
       const outside = v === 'outside_ryehudah';
       scrollOutside = showScrollOutside(outside);
@@ -1647,6 +1784,16 @@ export function buildShittahVisuals(
     },
     // Second House Ta'im plan — toggled inside `applyToEra` via SECOND_TEMPLE_GROUPS.
     taimPlan: () => {},
+    // Sefer HaMafteach Shittah controls (Pass #84):
+    kohenHedyotAvnet: () => {},
+    meilCut: () => {},
+    tzitzLines: () => {},
+    outerAltarHeight: (v) => { showAltarHeight54(v === 'rashi_54'); },
+    bazichimPlacement: (v) => setBazichimPlacement(refs.vessels, v),
+    heichalVesselDepth: () => {},
+    argamanHue: () => {},
+    choshenUrimMode: () => {},
+    menorahEmergency: () => {},
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };
@@ -1654,14 +1801,44 @@ export function buildShittahVisuals(
   const update = (elapsed: number): void => {
     last = elapsed;
     // Hidden flames need no work. `apply` brings them up to date.
-    if (current.menorahBranches === 'curved') menorahCurved?.update(elapsed);
+    if (current.menorahEmergency === 'gold_mikshah') {
+      if (current.menorahBranches === 'curved') menorahCurved?.update(elapsed);
+    } else {
+      if (current.menorahBranches === 'straight') menorahEmergencyStraight?.update(elapsed);
+      else menorahEmergencyCurved?.update(elapsed);
+    }
     if (current.incenseAltar === 'yechezkel_2x2x3') incenseYechezkel?.update(elapsed);
   };
   const apply = (options: ShittahOptions): void => {
+    const prev = current;
     const set = <K extends keyof ShittahOptions>(key: K): void => {
-      if (options[key] !== current[key]) appliers[key](options[key]);
+      if (options[key] !== prev[key]) appliers[key](options[key]);
     };
     (Object.keys(appliers) as (keyof ShittahOptions)[]).forEach(set);
+    // Synchronize the 4 Menorah variants (branches × emergency non-gold).
+    const menorahChanged = options.menorahBranches !== prev.menorahBranches || options.menorahEmergency !== prev.menorahEmergency;
+    if (menorahChanged) {
+      const curved = options.menorahBranches === 'curved';
+      const emergency = options.menorahEmergency === 'non_gold_hollow';
+      show(defaults, 'menorah_straight', !curved && !emergency);
+      menorahCurved = showMenorahCurved(curved && !emergency);
+      menorahEmergencyStraight = showMenorahEmergencyStraight(!curved && emergency);
+      menorahEmergencyCurved = showMenorahEmergencyCurved(curved && emergency);
+    }
+    // Synchronize Heichal vessel orientation + depth (inner ⅓ vs inner ½) + altar standback.
+    const heichalChanged =
+      menorahChanged
+      || options.vesselOrientation !== prev.vesselOrientation
+      || options.heichalVesselDepth !== prev.heichalVesselDepth
+      || options.incenseAltar !== prev.incenseAltar;
+    if (heichalChanged) {
+      const dx = options.heichalVesselDepth === 'raavad_half' ? HEICHAL_HALF_DX : 0;
+      const turns = vesselTurns(options.vesselOrientation);
+      menorahTransform(turns.menorah, dx);
+      shulchanTransform(turns.shulchan, dx);
+      incenseTransform(dx, options.incenseAltar === 'yechezkel_2x2x3');
+      controller.onMoved?.();
+    }
     // Harmonize Soreg & Chel with both Ezras Nashim (eastern expansion) and open_yard (rear closure).
     const soregOn = options.outerCourt === 'soreg_chel';
     showFence(soregOn && options.ezrasNashim === 'omitted');
