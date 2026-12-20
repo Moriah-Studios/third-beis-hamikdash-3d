@@ -1202,6 +1202,19 @@ export class TempleHUD {
     return true;
   }
 
+  /** Set the Sources category filter and refresh the pill row if Sources is visible. */
+  setSourceCategory(category: CategoryFilter): void {
+    this.category = category;
+    this.written.delete('sourceQuery');
+    if (this.tab === 'sources') {
+      this.listSources();
+      if (this.drawerOpen) {
+        this.revealActivePill(this.ref('sourcePills'));
+        this.syncPillScrollCues();
+      }
+    }
+  }
+
   /** Name the thing under the pointer, at a point of the window. Null hides the label. */
   showTip(entry: SourceEntry | null, x: number, y: number): void {
     const tip = this.ref('tip');

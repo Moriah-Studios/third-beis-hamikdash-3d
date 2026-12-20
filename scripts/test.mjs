@@ -3625,10 +3625,10 @@ async function checkPass38(vite) {
     && mainSrc.includes("parseCutawayParam(params.get('cutaway'))")
     && mainSrc.includes("params.get('matmoniyos') === '1'"),
     'src/main.ts bypassLoaderPicker must bypass loader for keilim, story, cutaway & matmoniyos deep-links');
-  assert.ok(mainSrc.includes("const inspectParam = (params.get('inspect') ?? params.get('keilim')) as InspectableKliId | null;")
+  assert.ok(mainSrc.includes("const inspectParam = (params.get('inspect') ?? params.get('keilim') ?? params.get('kli')) as InspectableKliId | null;")
     && mainSrc.includes("const storyParam = params.get('story') as StoryId | null;")
     && mainSrc.includes("startStory(storyParam, sceneIdx);"),
-    'src/main.ts must boot ?inspect=/?keilim= and ?story=/?scene= deep-links');
+    'src/main.ts must boot ?inspect=/?keilim=/?kli= and ?story=/?scene= deep-links');
   assert.ok(mainSrc.includes("query.set('cutaway', tab ?? '1');")
     && mainSrc.includes("if (matmoniyosOn) query.set('matmoniyos', '1');")
     && mainSrc.includes("query.set('inspect', keilimStage.currentId);")
@@ -4493,8 +4493,8 @@ async function checkPass44(_vite) {
   // 5. scene.ts: 192x96 polar terrain grid, NON_CONTACT_NAMES, Safari 3e8c280 guards
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
-    sceneSrc.includes('const around = 192;')
-    && sceneSrc.includes('const rings = 96;'),
+    sceneSrc.includes('const TERRAIN_AROUND = 192;')
+    && sceneSrc.includes('const TERRAIN_RINGS = 96;'),
     'scene.ts must use 192x96 polar terrain grid'
   );
   for (const name of ['sky', 'ground', 'jerusalem-city', 'modern-day-jerusalem', 'existing-chuldah-sconces', 'distant-figures-batch', 'olives-near', 'olives-far', 'cypress-near', 'cypress-far', 'outcrops']) {
@@ -4621,8 +4621,8 @@ async function checkPass45(_vite) {
     && sceneSrc.includes("ezraTerraceMat.name = 'approach-terrace-ezra';")
     && sceneSrc.includes('ezraWallMat.defines = { ...ezraWallMat.defines, TB_NO_POINT_LIGHTS: \'\' };')
     && sceneSrc.includes('ezraTerraceMat.defines = { ...ezraTerraceMat.defines, TB_NO_POINT_LIGHTS: \'\' };')
-    && sceneSrc.includes('const around = 192;')
-    && sceneSrc.includes('const rings = 96;'),
+    && sceneSrc.includes('const TERRAIN_AROUND = 192;')
+    && sceneSrc.includes('const TERRAIN_RINGS = 96;'),
     'scene.ts must split north-approach-bridge (hideInEzra), add Ezra materials with TB_NO_POINT_LIGHTS, and preserve 192x96 terrain'
   );
   for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
@@ -6713,8 +6713,8 @@ async function checkPass24(vite) {
     && sceneSrc.includes('const SOLAR_PRESETS: Record<SolarKey, Preset> = { ...PRESETS, golden_hour: GOLDEN_HOUR, deep_night: DEEP_NIGHT };'),
     'scene.ts must define DEEP_NIGHT solar keyframe while preserving canonical PRESETS.twilight');
   assert.ok(sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;')
-    && sceneSrc.includes('const around = 192;')
-    && sceneSrc.includes('const rings = 96;'),
+    && sceneSrc.includes('const TERRAIN_AROUND = 192;')
+    && sceneSrc.includes('const TERRAIN_RINGS = 96;'),
     'scene.ts must keep MAX_CACHED_ENVIRONMENTS = 4 and reduced 192x96 terrain grid');
   console.log('  PASS  DEEP_NIGHT keyframe, PRESETS.twilight, MAX_CACHED_ENVIRONMENTS=4 & 192x96 terrain grid');
 
@@ -7154,6 +7154,120 @@ async function checkPass28(vite) {
   console.log('  PASS  Broad Wall auto-toggle, 3-point promo UI wiring, 3D builders & Safari guards intact');
 }
 
+async function checkPass59(vite) {
+  console.log('\nPass #59 River/Terrain Grading & Ulam Turquoise, Chuldah & North East Footing, Mughrabi Rail, East-Ramp Night Glow, Reverence Parity, Deep-Links, Print Sheet RTL & Z-Index Tokens');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Unity StudyNotes.json reverence check
+  const studyNotes = read('engines/unity/Runtime/Resources/ThirdBeisHaMikdash/StudyNotes.json');
+  assert.ok(
+    !/מיהוה|אלוה|אלהים|לאדנינו|אלק(?!נה)|\bGod\b/.test(studyNotes),
+    'StudyNotes.json contains non-reverent divine wording',
+  );
+  console.log('  PASS  StudyNotes.json reverence check passed');
+
+  // 2. scripts/validate-engine-pack.mjs checkReverence & regex guards
+  const valSrc = read('scripts/validate-engine-pack.mjs');
+  assert.ok(
+    valSrc.includes('const NON_REVERENT_HE_RE = /מיהוה|אלוה|אלהים|לאדנינו|אלק(?!נה)/;')
+      && valSrc.includes('const NON_REVERENT_EN_RE = /\\bGod\\b/;')
+      && valSrc.includes('function checkReverence(')
+      && valSrc.includes("checkReverence(studyNotes, 'StudyNotes.json', check);")
+      && valSrc.includes("checkReverence(payload, 'data/' + domain + '.json', check);"),
+    'scripts/validate-engine-pack.mjs missing checkReverence or NON_REVERENT regex guards',
+  );
+  console.log('  PASS  scripts/validate-engine-pack.mjs checkReverence guards verified');
+
+  // 3. src/engine/scene.ts: gradedTerrainHeightAt, polarGridHeight, onTerrainGradeChange & cleaned ContactShadePass comment
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('export function gradedTerrainHeightAt(')
+      && sceneSrc.includes('function polarGridHeight(')
+      && sceneSrc.includes('polarGridHeight(grade, x, z, 1)')
+      && sceneSrc.includes('polarGridHeight(grade, x, z, 2)')
+      && sceneSrc.includes('export function onTerrainGradeChange(')
+      && sceneSrc.includes('for (const notify of gradeListeners) notify();')
+      && !sceneSrc.includes('Herodian exterior walls, far figures, and subterranean sconces outside CONTACT_BOX')
+      && sceneSrc.includes('Distant city, hillside terrain/scatter, far figures, and subterranean sconces outside CONTACT_BOX'),
+    'src/engine/scene.ts missing gradedTerrainHeightAt, polarGridHeight (stride 1 & 2), onTerrainGradeChange, or cleaned ContactShadePass comment',
+  );
+  console.log('  PASS  scene.ts gradedTerrainHeightAt, polarGridHeight, onTerrainGradeChange & cleaned AO comment verified');
+
+  // 4. src/builders/templeArchitecture.ts: reseatOuterStream, gradedTerrainHeightAt in buildStream, kevesh-east-night-fire-glow & ulamWater
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('const ulamWater = createPropheticWaterMaterial(')
+      && archSrc.includes("lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.12))), ulamWater);")
+      && archSrc.includes('top = Math.max(top, gradedTerrainHeightAt(wx, wz));')
+      && archSrc.includes('const reseatOuterStream = (): void => {')
+      && archSrc.includes('onTerrainGradeChange(reseatOuterStream);')
+      && archSrc.includes("eastRampMesh.name = 'kevesh-east-night-fire-glow';")
+      && archSrc.includes('eastRampMesh.visible = active && !southVisible;'),
+    'templeArchitecture.ts missing ulamWater, gradedTerrainHeightAt in buildStream, reseatOuterStream, or kevesh-east-night-fire-glow',
+  );
+  console.log('  PASS  templeArchitecture.ts ulamWater, gradedTerrainHeightAt, reseatOuterStream & kevesh-east-night-fire-glow verified');
+
+  // 5. src/builders/existingPlatform.ts: multi-sample minTerrainY & stairBaseY, elliptical Mughrabi railHalf & inner arch reveal, north East Wall addTerrainFooting
+  const platSrc = read('src/builders/existingPlatform.ts');
+  assert.ok(
+    platSrc.includes('addSegmentExtrusion(paveParts, a, b, vaultRibShape(hw, baseY + springH, rise, 0.12, 12), uGate, -0.50, 1.92, [3.6, 3.6]);')
+      && platSrc.includes('const railHalf = rise === archR')
+      && platSrc.includes('archR * Math.sqrt(Math.max(0, 1 - ny * ny))')
+      && platSrc.includes('addTerrainFooting(ne, seIn, 0, streamU - streamHalfSlot, -0.55, 0.02, 12);')
+      && platSrc.includes('addTerrainFooting(ne, seIn, streamU + streamHalfSlot, northEastLen, -0.55, 0.02, 12);')
+      && platSrc.includes('let minTerrainY = Infinity;')
+      && platSrc.includes('const stairBaseY = Math.max(FOOTING_Y, Math.min(footY - 6, minTerrainY - 3));'),
+    'existingPlatform.ts missing Mughrabi inner arch liner/elliptical railHalf, north East Wall footing, or multi-sample Chuldah stairBaseY',
+  );
+  console.log('  PASS  existingPlatform.ts Mughrabi liner/railHalf, north East Wall footing & multi-sample Chuldah stairBaseY verified');
+
+  // 6. src/main.ts & src/ui/hud.ts: ?kli= alias, ?tab= & ?cat= deep-link restore + setSourceCategory
+  const mainSrc = read('src/main.ts');
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(
+    mainSrc.includes("params.has('kli')")
+      && mainSrc.includes("const inspectParam = (params.get('inspect') ?? params.get('keilim') ?? params.get('kli')) as InspectableKliId | null;")
+      && mainSrc.includes("const rawTabParam = params.get('tab');")
+      && mainSrc.includes("const rawCatParam = params.get('cat');")
+      && mainSrc.includes('if (startSourceCat) hud.setSourceCategory(startSourceCat);')
+      && mainSrc.includes('if (startTab) hud.openTab(startTab);')
+      && hudSrc.includes('setSourceCategory(category: CategoryFilter): void {'),
+    'main.ts / hud.ts missing ?kli= alias, ?tab=/?cat= deep-link restore, or setSourceCategory()',
+  );
+  console.log('  PASS  main.ts & hud.ts ?kli=, ?tab=, ?cat= deep-links & setSourceCategory() verified');
+
+  // 7. src/ui/teacherSheet.ts: block-level biRow & .nowrap preventing orphan 1.2. wrap
+  const sheetSrc = read('src/ui/teacherSheet.ts');
+  assert.ok(
+    sheetSrc.includes('const biRow = (enHtml: string, heHtml: string) =>')
+      && sheetSrc.includes('.nowrap{white-space:nowrap}')
+      && sheetSrc.includes('<span class="nowrap"><bdi dir="ltr">1.2</bdi>.</span>')
+      && sheetSrc.includes('<span class="nowrap">ב־<bdi dir="ltr">1.2</bdi>.</span>')
+      && sheetSrc.includes('<ol class="bi-list">'),
+    'teacherSheet.ts missing block-level biRow or .nowrap guard against orphan 1.2. wrap',
+  );
+  console.log('  PASS  teacherSheet.ts block-level biRow & .nowrap orphan-wrap guard verified');
+
+  // 8. CSS visibility: hidden & semantic z-index tokens across main.css + 4 satellites
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('.hud:has(.temple-minimap button[aria-expanded=\'true\']) .hud-live-row { opacity: 0; pointer-events: none; visibility: hidden; }')
+      && cssSrc.includes('--z-kedushah: 30;')
+      && cssSrc.includes('--z-tour: 31;')
+      && cssSrc.includes('--z-shiur: 33;')
+      && cssSrc.includes('--z-classroom: 34;')
+      && cssSrc.includes('--z-banner: 48;')
+      && cssSrc.includes('z-index: var(--z-banner);')
+      && read('src/styles/kedushah.css').includes('z-index: var(--z-kedushah, 30);')
+      && read('src/styles/guidedTour.css').includes('z-index: var(--z-tour, 31);')
+      && read('src/styles/shiur.css').includes('z-index: var(--z-shiur, 33);')
+      && read('src/styles/classroom.css').includes('z-index: var(--z-classroom, 34);'),
+    'CSS missing visibility: hidden on expanded-minimap live row or semantic z-index tokens',
+  );
+  console.log('  PASS  main.css + 4 satellite stylesheets visibility: hidden & semantic z-index tokens verified');
+  void vite;
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -7459,6 +7573,7 @@ async function main() {
     await checkPass56(vite);
     await checkPass57(vite);
     await checkPass58(vite);
+    await checkPass59(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

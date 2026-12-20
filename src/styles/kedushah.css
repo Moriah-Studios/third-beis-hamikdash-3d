@@ -1,7 +1,7 @@
 .kedushah-panel[hidden] { display: none; }
 .kedushah-panel {
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-kedushah, 30);
   inset-inline-start: var(--hud-edge, 12px);
   top: max(110px, calc(env(safe-area-inset-top) + 96px));
   width: min(21rem, calc(100vw - 24px));

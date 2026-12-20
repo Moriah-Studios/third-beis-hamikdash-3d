@@ -84,7 +84,7 @@ import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequ
 import type { SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
-import { SOURCE_MAP } from './data/sources';
+import { SOURCE_MAP, type SourceCategory } from './data/sources';
 import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
@@ -488,6 +488,14 @@ function parseCutawayParam(raw: string | null): { on: boolean; tab: CutawayTab |
 }
 const initialCutaway = parseCutawayParam(params.get('cutaway'));
 
+type DrawerTabId = 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah';
+const DRAWER_TABS = new Set<DrawerTabId>(['play', 'tour', 'sources', 'shittos', 'eras', 'avodah']);
+const SOURCE_CAT_FILTERS = new Set<SourceCategory | 'all'>(['all', 'architecture', 'materials', 'vessels', 'garments', 'avodah', 'archaeology']);
+const rawTabParam = params.get('tab');
+const startTab = rawTabParam && DRAWER_TABS.has(rawTabParam as DrawerTabId) ? (rawTabParam as DrawerTabId) : null;
+const rawCatParam = params.get('cat');
+const startSourceCat = rawCatParam && SOURCE_CAT_FILTERS.has(rawCatParam as SourceCategory | 'all') ? (rawCatParam as SourceCategory | 'all') : null;
+
 const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || startHud === 'hidden'
   || filmRequested
@@ -500,7 +508,9 @@ const bypassLoaderPicker = deterministic || startClassroom || startShiur
   || params.has('walk')
   || params.has('inspect')
   || params.has('keilim')
+  || params.has('kli')
   || params.has('story')
+  || Boolean(startTab)
   || initialCutaway.on
   || params.get('matmoniyos') === '1';
 
@@ -4313,7 +4323,7 @@ async function boot(): Promise<Temple> {
     await loadShiur().then((studio) => studio.openFromHash(window.location.hash)).catch(studyError);
     await waitForScene();
   }
-  const inspectParam = (params.get('inspect') ?? params.get('keilim')) as InspectableKliId | null;
+  const inspectParam = (params.get('inspect') ?? params.get('keilim') ?? params.get('kli')) as InspectableKliId | null;
   if (!shiurStudio?.active && inspectParam && PASSPORT_KEILIM_IDS.includes(inspectParam)) {
     const exp = Number(params.get('explode') ?? 0) || 0;
     openKeilimStudio(inspectParam, THREE.MathUtils.clamp(exp, 0, 1));
@@ -4326,6 +4336,10 @@ async function boot(): Promise<Temple> {
     startStory(storyParam, sceneIdx);
     await waitForScene();
   }
+  if (!shiurStudio?.active && !keilimUi?.active && !storyTheater?.active) {
+    if (startSourceCat) hud.setSourceCategory(startSourceCat);
+    if (startTab) hud.openTab(startTab);
+  }
   await marbles;
   if (deterministic) await Promise.allSettled([fonts, document.fonts.ready]);
   started = true;
@@ -4334,7 +4348,7 @@ async function boot(): Promise<Temple> {
   syncLoaderLanguage = (next) => setLanguage(next);
   /** Once, for a first visit. A choice that opens an activity of its own leaves it for the next visit. */
   const offerWalkthrough = (): void => {
-    if (!startShiur && !keilimUi?.active && !storyTheater?.active && !cutawayOn && !matmoniyosOn && offersWalkthrough(params)) openWalkthrough().arm();
+    if (!startShiur && !keilimUi?.active && !storyTheater?.active && !cutawayOn && !matmoniyosOn && !startTab && offersWalkthrough(params)) openWalkthrough().arm();
   };
   const enterExperience = (choice: LoaderChoice): void => {
     document.body.classList.add('is-ready');

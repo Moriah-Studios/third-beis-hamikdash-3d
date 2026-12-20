@@ -14,13 +14,18 @@
   --z-hud-ambient: 10;
   --z-hud-bar: 20;
   --z-overlay-scene: 26;
+  --z-kedushah: 30;
+  --z-tour: 31;
   --z-overlay-bar: 32;
+  --z-shiur: 33;
+  --z-classroom: 34;
   --z-studio: 36;
   --z-drawer: 42;
   /* Open More menu: strictly above the drawer, strictly below walkthrough & modals. */
   --z-menu: 45;
-  /* The cards of the first visit: over the drawer, under every window. */
+  /* The cards of the first visit and service-worker banner: over the drawer, under every window. */
   --z-walkthrough: 48;
+  --z-banner: 48;
   --z-modal: 52;
 }
 /* Hebrew has no capitals to space out, no italics, and its own face at every size. */
@@ -981,7 +986,7 @@ html[lang='he'] {
 
 .sw-update-banner {
   position: fixed;
-  z-index: 48;
+  z-index: var(--z-banner);
   top: max(12px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
@@ -1557,7 +1562,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud:lang(he) .hud-live-day { font-size: 0.88rem; }
   .hud .live-day-full { display: none; }
   .hud .live-day-short { display: inline; }
-  .hud:has(.temple-minimap button[aria-expanded='true']) .hud-live-row { opacity: 0; pointer-events: none; }
+  .hud:has(.temple-minimap button[aria-expanded='true']) .hud-live-row { opacity: 0; pointer-events: none; visibility: hidden; }
   .hud .live-text { font-size: 0.72rem; line-height: 1.35; }
   .hud .live-sub {
     grid-column: 2;

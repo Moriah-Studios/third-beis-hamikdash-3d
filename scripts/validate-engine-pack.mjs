@@ -640,6 +640,22 @@ function validateStudyData(data, manifest, check) {
   }
 }
 
+const NON_REVERENT_HE_RE = /מיהוה|אלוה|אלהים|לאדנינו|אלק(?!נה)/;
+const NON_REVERENT_EN_RE = /\bGod\b/;
+
+function checkReverence(value, fieldPath, check) {
+  if (typeof value === 'string') {
+    check(!NON_REVERENT_HE_RE.test(value), `${fieldPath}: non-reverent Hebrew divine name`);
+    check(!NON_REVERENT_EN_RE.test(value), `${fieldPath}: standalone "God" (use Hashem / Divine)`);
+    return;
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      checkReverence(child, `${fieldPath}.${key}`, check);
+    }
+  }
+}
+
 async function validateUnityStudyNotes(stories, check) {
   const studyNotesPath = path.join(ROOT, 'engines', 'unity', 'Runtime', 'Resources', 'ThirdBeisHaMikdash', 'StudyNotes.json');
   const tsCommentariesPath = path.join(ROOT, 'src', 'data', 'storyCommentaries.ts');
@@ -660,6 +676,7 @@ async function validateUnityStudyNotes(stories, check) {
     }
   };
   checkHebrew(studyNotes, 'StudyNotes');
+  checkReverence(studyNotes, 'StudyNotes.json', check);
   const { STORY_COMMENTARIES } = await import(new URL('../src/data/storyCommentaries.ts', import.meta.url).href);
   const noteMap = studyNotes?.commentaries ?? {};
   const tsIds = Object.keys(STORY_COMMENTARIES);
@@ -799,6 +816,9 @@ async function main() {
   }
 
   try {
+    for (const [domain, payload] of Object.entries(data)) {
+      checkReverence(payload, 'data/' + domain + '.json', check);
+    }
     validateStudyData(data, manifest, check);
     await validateUnityStudyNotes(data.stories, check);
   } catch (err) {

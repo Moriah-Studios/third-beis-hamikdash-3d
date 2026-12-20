@@ -79,9 +79,17 @@ export async function openPrintableSourceSheet(options: PrintableSheetOptions): 
       .map(id => SOURCE_LIBRARY.find(s => s.id === id))
       .filter((s): s is SourceEntry => !!s)
 
+    const biRow = (enHtml: string, heHtml: string) =>
+      options.lang === 'he'
+        ? `<div class="bi-line" lang="he" dir="rtl">${heHtml}</div><div class="bi-line bi-secondary" lang="en" dir="ltr">${enHtml}</div>`
+        : `<div class="bi-line" lang="en" dir="ltr">${enHtml}</div><div class="bi-line bi-secondary" lang="he" dir="rtl">${heHtml}</div>`
+
     const readings = SHITTAH_CONTROLS.map(c => {
       const [en, he] = [shittahChoice(c, 'en', options.shittah), shittahChoice(c, 'he', options.shittah)]
-      return `<li><span lang="en" dir="ltr">${escape(c.en.title)}: ${escape(en.label)} (${escape(en.citation)})</span><br><span lang="he" dir="rtl">${ltrNums(escape(`${c.he.title}: ${he.label} (${he.citation})`))}</span></li>`
+      return `<li class="bi-item">${biRow(
+        `${escape(c.en.title)}: ${escape(en.label)} (${escape(en.citation)})`,
+        ltrNums(escape(`${c.he.title}: ${he.label} (${he.citation})`)),
+      )}</li>`
     }).join('')
 
     const citations = (lang: 'en' | 'he') => era[lang].citations
@@ -124,7 +132,10 @@ export async function openPrintableSourceSheet(options: PrintableSheetOptions): 
     const amahMeters = standard.meters
     const isChazonIsh = options.shittah.amahStandard === 'chazon_ish'
     const chazonIshNote = isChazonIsh
-      ? `<p class="scale-note"><span lang="en" dir="ltr">Note: Parenthetical metric figures in the era summary above assume the 48 cm standard; under Chazon Ish (<bdi dir="ltr">57.6 cm</bdi>), multiply those metre values by <bdi dir="ltr">1.2</bdi>.</span><br><span lang="he" dir="rtl">הערה: המידות במטרים שבסוגריים בתיאור התקופה למעלה מחושבות לפי שיעור <bdi dir="ltr">48</bdi> ס״מ; לפי שיעור חזון איש (<bdi dir="ltr">57.6</bdi> ס״מ) יש להכפיל ערכים אלו ב־<bdi dir="ltr">1.2</bdi>.</span></p>`
+      ? `<div class="scale-note">${biRow(
+        `Note: Parenthetical metric figures in the era summary above assume the <span class="nowrap"><bdi dir="ltr">48</bdi> cm</span> standard; under Chazon Ish (<span class="nowrap"><bdi dir="ltr">57.6</bdi> cm</span>), multiply those metre values by <span class="nowrap"><bdi dir="ltr">1.2</bdi>.</span>`,
+        `הערה: המידות במטרים שבסוגריים בתיאור התקופה למעלה מחושבות לפי שיעור <span class="nowrap"><bdi dir="ltr">48</bdi> ס״מ;</span> לפי שיעור חזון איש (<span class="nowrap"><bdi dir="ltr">57.6</bdi> ס״מ</span>) יש להכפיל ערכים אלו <span class="nowrap">ב־<bdi dir="ltr">1.2</bdi>.</span>`,
+      )}</div>`
       : ''
 
     const url = options.shareUrl ?? window.location.href
@@ -147,12 +158,17 @@ article.is-arch{border-color:#7a6f59;background:#faf8f3}
 .cert-row{display:grid;gap:.25em;margin:0 0 .8em;padding:.45em .7em;border:1px solid #cfc8b8;border-radius:4px;background:#f8f6f1;font-size:.86em}
 .cert-pill{display:block;line-height:1.4}
 .cert-dot{display:inline-block;width:.65em;height:.65em;border-radius:50%;background:var(--cert,#999);border:1px solid rgba(0,0,0,.25);margin-inline-end:.4em;vertical-align:baseline}
-.scale-note{font-size:.9em;color:#4a3d1f;background:#f7f2e4;border-inline-start:3px solid #9f7d2f;padding:.5em .8em;margin:.6em 0 0}
+.scale-note{font-size:.9em;color:#4a3d1f;background:#f7f2e4;border-inline-start:3px solid #9f7d2f;padding:.55em .85em;margin:.75em 0 0;display:grid;gap:.3em}
+.bi-item{margin:.55em 0}
+.bi-line{display:block;text-align:start;line-height:1.45}
+.bi-secondary{color:#3c372d;font-size:.95em;margin-top:.12em}
+.bi-list{list-style-position:outside;padding-inline-start:1.5em}
+.nowrap{white-space:nowrap}
 li{margin:.3em 0}
 a{overflow-wrap:anywhere}
 button{padding:.65em 1.2em;cursor:pointer}
 footer{margin-top:2em;border-top:1px solid #ccc;padding-top:.8em;font-size:.9em;color:#444}
-@media print{button{display:none}body{margin:0;max-width:none}}</style></head><body><button type="button" data-print>${pair('Print', 'הדפסה')}</button><h1>${options.title ? escape(options.title) : pair('Marei Mekomos', 'מראי מקומות')}</h1><h2><span lang="en" dir="ltr">${escape(era.en.name)}</span> / <span lang="he" dir="rtl">${escape(era.he.name)}</span></h2><p class="subtitle-std"><span lang="en" dir="ltr">Amah standard: ${escape(standard.label.en)}</span> · <span lang="he" dir="rtl">${ltrNums(escape(standard.label.he))}</span></p><div class="columns"><section lang="en" dir="ltr"><h3>Era sources</h3><ul>${citations('en')}</ul></section><section lang="he" dir="rtl"><h3>מקורות התקופה</h3><ul>${citations('he')}</ul></section></div><h2>${pair('Selected readings', 'השיטות שנבחרו')}</h2><ul>${readings}</ul><h2>${pair('Sources', 'מקורות')}</h2>${cards}<div class="box"><strong>${pair('Measurements', 'מידות')}</strong><p><span lang="en" dir="ltr">${escape(standard.label.en)}: 1 amah = 6 tefachim = <bdi dir="ltr">${amahMeters}</bdi> metres</span> / <span lang="he" dir="rtl">${ltrNums(escape(standard.label.he))}: אמה אחת = שישה טפחים = <bdi dir="ltr">${amahMeters}</bdi> מטרים</span></p><p><span lang="en" dir="ltr">${escape(era.en.sanctuarySize)}</span> / <span lang="he" dir="rtl">${ltrNums(escape(era.he.sanctuarySize))}</span></p>${chazonIshNote}</div><h2>${pair('Discussion', 'שאלות לעיון')}</h2><ol><li lang="en" dir="ltr">How do the sources describe the sanctuary in ${escape(era.en.name)}, and which features distinguish it from another era?<br><span lang="he" dir="rtl">כיצד המקורות מתארים את ${escape(era.he.name)}, ואילו פרטים מבדילים אותו מתקופה אחרת?</span></li><li lang="en" dir="ltr">What evidence supports the selected halachic readings, and what changes under the alternative?<br><span lang="he" dir="rtl">על אילו מקורות נסמכות השיטות שנבחרו, ומה משתנה לפי הדעה האחרת?</span></li><li lang="en" dir="ltr">How do the sanctuary's dimensions shape the service and experience of holiness?<br><span lang="he" dir="rtl">כיצד מידות המקדש משפיעות על העבודה ועל חוויית הקדושה?</span></li></ol><footer><p>${pair('View', 'לצפייה')}: <a dir="ltr" href="${escape(url)}">${escape(url)}</a></p>${footerLicense}</footer></body></html>`
+@media print{button{display:none}body{margin:0;max-width:none}}</style></head><body><button type="button" data-print>${pair('Print', 'הדפסה')}</button><h1>${options.title ? escape(options.title) : pair('Marei Mekomos', 'מראי מקומות')}</h1><h2><span lang="en" dir="ltr">${escape(era.en.name)}</span> / <span lang="he" dir="rtl">${escape(era.he.name)}</span></h2><p class="subtitle-std"><span lang="en" dir="ltr">Amah standard: ${escape(standard.label.en)}</span> · <span lang="he" dir="rtl">${ltrNums(escape(standard.label.he))}</span></p><div class="columns"><section lang="en" dir="ltr"><h3>Era sources</h3><ul>${citations('en')}</ul></section><section lang="he" dir="rtl"><h3>מקורות התקופה</h3><ul>${citations('he')}</ul></section></div><h2>${pair('Selected readings', 'השיטות שנבחרו')}</h2><ul class="bi-list">${readings}</ul><h2>${pair('Sources', 'מקורות')}</h2>${cards}<div class="box"><strong>${pair('Measurements', 'מידות')}</strong><div class="columns"><section lang="en" dir="ltr"><p>${escape(standard.label.en)}: 1 amah = 6 tefachim = <bdi dir="ltr">${amahMeters}</bdi> metres</p><p>${escape(era.en.sanctuarySize)}</p></section><section lang="he" dir="rtl"><p>${ltrNums(escape(standard.label.he))}: אמה אחת = שישה טפחים = <bdi dir="ltr">${amahMeters}</bdi> מטרים</p><p>${ltrNums(escape(era.he.sanctuarySize))}</p></section></div>${chazonIshNote}</div><h2>${pair('Discussion', 'שאלות לעיון')}</h2><ol class="bi-list"><li class="bi-item">${biRow(`How do the sources describe the sanctuary in ${escape(era.en.name)}, and which features distinguish it from another era?`, `כיצד המקורות מתארים את ${escape(era.he.name)}, ואילו פרטים מבדילים אותו מתקופה אחרת?`)}</li><li class="bi-item">${biRow(`What evidence supports the selected halachic readings, and what changes under the alternative?`, `על אילו מקורות נסמכות השיטות שנבחרו, ומה משתנה לפי הדעה האחרת?`)}</li><li class="bi-item">${biRow(`How do the sanctuary's dimensions shape the service and experience of holiness?`, `כיצד מידות המקדש משפיעות על העבודה ועל חוויית הקדושה?`)}</li></ol><footer><p>${pair('View', 'לצפייה')}: <a dir="ltr" href="${escape(url)}">${escape(url)}</a></p>${footerLicense}</footer></body></html>`
 
     if (popup) {
       popup.document.open(); popup.document.write(html); popup.document.close()

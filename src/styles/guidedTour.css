@@ -15,7 +15,7 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
   left: 50%;
   bottom: max(18px, env(safe-area-inset-bottom));
   /* Under the story bar (32), the studio (36), the drawer (42) and the dialogs (52). */
-  z-index: 31;
+  z-index: var(--z-tour, 31);
   width: min(max(980px, 58vw), calc(100vw - 24px));
   transform: translateX(-50%);
   padding: 10px 16px 12px;
