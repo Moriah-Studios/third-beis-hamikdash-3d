@@ -671,10 +671,10 @@ function bakePose(mesh: THREE.SkinnedMesh): { position: THREE.BufferAttribute; n
 function poseCrowd(rig: DetailedHumanRig, seated: boolean, raised: boolean): void {
   rig.torso.rotation.x = seated ? 0.06 : 0;
   rig.head.rotation.x = seated ? 0.08 : 0.024;
-  rig.leftArm.rotation.set(raised ? -2.35 : seated ? -0.32 : -0.17, 0, raised ? 0.37 : seated ? 0.05 : 0.12);
-  rig.rightArm.rotation.set(raised ? -2.16 : seated ? -0.34 : -0.24, 0, raised ? -0.34 : seated ? -0.05 : -0.12);
-  rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -0.78 : -0.12, 0, !raised && seated ? -0.24 : 0);
-  rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -0.76 : -0.23, 0, !raised && seated ? 0.24 : 0);
+  rig.leftArm.rotation.set(raised ? -2.35 : seated ? 0.06 : -0.17, 0, raised ? 0.37 : seated ? 0.08 : 0.12);
+  rig.rightArm.rotation.set(raised ? -2.16 : seated ? 0.05 : -0.24, 0, raised ? -0.34 : seated ? -0.08 : -0.12);
+  rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -1.18 : -0.12, 0, !raised && seated ? -0.22 : 0);
+  rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -1.16 : -0.23, 0, !raised && seated ? 0.22 : 0);
   rig.root.updateMatrixWorld(true);
 }
 
@@ -995,12 +995,12 @@ function gazisCourt(stage: Staging, approval: boolean): void {
   const seat = (angle: number, radius: number, rise: number): void => {
     const x = GAZIS_X + Math.cos(angle) * radius;
     const z = GAZIS_Z + Math.sin(angle) * radius;
-    elders.push({ at: [x, SHENI.levels.kohanim + rise, z], yaw: facing(x, z, GAZIS_X, GAZIS_Z - 2), width: 0.7 });
+    elders.push({ at: [x, SHENI.levels.kohanim + rise, z], yaw: facing(x, z, GAZIS_X, GAZIS_Z - 2), scale: 0.82 });
   };
   // The Nasi has the chair in the middle of the way.
   seat(Math.PI / 2, 5.34, 1.04);
   for (const { inner, rise, wing } of GAZIS_ROWS) {
-    const radius = inner + 0.66;
+    const radius = inner + 0.82;
     const edge = Math.acos((GAZIS_AISLE + 0.42) / radius);
     for (let i = 0; i < wing; i++) {
       const angle = lerp(0.10, edge, i / (wing - 1));
@@ -1015,6 +1015,16 @@ function gazisCourt(stage: Staging, approval: boolean): void {
     const scribe = stage.actor('pilgrim_herodian', [x, GAZIS_FLOOR, GAZIS_Z - 2.64], [x, GAZIS_Z], 'seated_watch',
       s === -1 ? { en: 'Scribes of the court', he: 'סופרי הדיינים' } : undefined,
       s === -1 ? 1.05 : undefined);
+    // Grounded cedar-and-marble stool seated cleanly on GAZIS_FLOOR beneath each scribe.
+    const stool = new PropModel();
+    stool.box('marble', [0.48, 0.06, 0.38], [0, 0.49, 0]);
+    stool.box('cedar', [0.44, 0.04, 0.34], [0, 0.44, 0]);
+    for (const a of SIGNS) for (const b of SIGNS) {
+      stool.box('cedar', [0.05, 0.44, 0.05], [a * 0.17, 0.22, b * 0.12]);
+    }
+    stool.box('endgrain', [0.34, 0.035, 0.035], [0, 0.16, 0]);
+    stool.box('endgrain', [0.035, 0.035, 0.24], [0, 0.16, 0]);
+    stage.put(stool.finish('Scribe’s stone-topped cedar stool'), [x, GAZIS_FLOOR, GAZIS_Z - 2.64]);
     stage.put(writingTableDress(), [x, SHENI.levels.kohanim + 1.87, GAZIS_Z - 0.95]);
     const p = new PropModel();
     p.rod('cedar', [0, -0.14, 0], [0, 0.075, 0], 0.005);
@@ -1456,64 +1466,10 @@ function parahAshes(stage: Staging): void {
   });
 }
 
-/** Lightweight vertex-colored Second Temple background figure (~136 tris) so dense Hakhel crowds stay cleanly under budget. */
-function buildLowPolyHakhelCrowd(stage: Staging, spots: readonly CrowdSpot[]): void {
-  if (!spots.length) return;
-  const parts: THREE.BufferGeometry[] = [];
-  const addPart = (geo: THREE.BufferGeometry, y: number, col: number): void => {
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    if (g !== geo) geo.dispose();
-    g.translate(0, y, 0);
-    for (const attr of Object.keys(g.attributes)) {
-      if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
-    }
-    const count = g.getAttribute('position').count;
-    const c = new THREE.Color(col);
-    const colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    parts.push(g);
-  };
-  // Robed tunic skirt, shoulders/tallit mantle, neck, head, and wrapped Judean headcloth.
-  addPart(new THREE.CylinderGeometry(0.18, 0.25, 0.94, 8), 0.47, 0xe8dfd0);
-  addPart(new THREE.CylinderGeometry(0.22, 0.19, 0.46, 8), 1.15, 0xf2ece1);
-  addPart(new THREE.CylinderGeometry(0.17, 0.25, 0.14, 8).scale(1.08, 1, 0.72), 1.40, 0xddd4c4);
-  addPart(new THREE.SphereGeometry(0.112, 8, 6), 1.56, 0xc79a74);
-  addPart(new THREE.CylinderGeometry(0.118, 0.132, 0.10, 8), 1.65, 0xeae1d0);
-  const merged = mergeGeometries(parts)!;
-  for (const part of parts) part.dispose();
-  merged.computeBoundingSphere();
-
-  const mat = standard(0xffffff, 0.90, 0.02, true);
-  const inst = new THREE.InstancedMesh(merged, mat, spots.length);
-  inst.name = 'Hakhel background crowd';
-  inst.castShadow = false;
-  inst.receiveShadow = true;
-  const palette = [0xe8dfcf, 0xd8c8ac, 0xc7b497, 0xe0d5c1, 0xa89276, 0xc9beaa, 0x8e9aab, 0xb59c80];
-  const xf = new THREE.Object3D();
-  const tint = new THREE.Color();
-  spots.forEach(({ at, yaw, scale = 1 }, i) => {
-    xf.position.copy(world(at));
-    xf.rotation.set(0, yaw, 0);
-    xf.scale.set(scale, scale, scale);
-    xf.updateMatrix();
-    inst.setMatrixAt(i, xf.matrix);
-    inst.setColorAt(i, tint.setHex(palette[i % palette.length]!));
-  });
-  inst.instanceMatrix.needsUpdate = true;
-  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-  stage.put(inst, [0, 0, 0]);
-}
-
 function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void {
   const people: Record<'herodian' | 'woman_sheni' | 'child_sheni', CrowdSpot[]> = { herodian: [], woman_sheni: [], child_sheni: [] };
-  const farCrowd: CrowdSpot[] = [];
   // Split floor blocks leave the Temple axis and the Bimah's eastern stair clear.
-  // Foreground and mid-range rows use detailed instanced Second Temple rigs; only the rear-most edge row uses lightweight silhouettes.
+  // All floor rows (including the outer perimeter) reuse the existing instanced Second Temple rigs (zero extra draw calls).
   const rows = dense ? 6 : 5;
   const cols = dense ? 13 : 11;
   for (const s of SIGNS) for (let row = 0; row < rows; row++) {
@@ -1521,18 +1477,13 @@ function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void
       const i = row * cols + col;
       const x = BIMAH_X - 30 + col * 5.0 + Math.sin(i * 2.4) * 0.9;
       const z = s * (7.7 + row * 3.5 + Math.cos(i * 1.3) * 0.7);
-      const nearFront = row < rows - 1;
       const spot: CrowdSpot = {
         at: [x, NASHIM_FLOOR, z], yaw: facing(x, z, BIMAH_X, 0),
         scale: (i % 7 === 5 ? 0.68 : 0.92 + (i % 5) * 0.028),
         variant: i % 4,
       };
-      if (nearFront) {
-        const kind = i % 7 === 5 ? 'child_sheni' : i % 3 === 0 ? 'woman_sheni' : 'herodian';
-        people[kind].push(spot);
-      } else {
-        farCrowd.push(spot);
-      }
+      const kind = i % 7 === 5 ? 'child_sheni' : i % 3 === 0 ? 'woman_sheni' : 'herodian';
+      people[kind].push(spot);
     }
   }
   // Exact cedar floorboards inside templeEras.galleries(): exclude all four 40-amah unroofed corner Lishkos
@@ -1576,7 +1527,6 @@ function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void
   crowd(stage, 'herodian', people.herodian, false, cheering);
   crowd(stage, 'woman_sheni', people.woman_sheni, false, cheering);
   crowd(stage, 'child_sheni', people.child_sheni, false, cheering);
-  buildLowPolyHakhelCrowd(stage, farCrowd);
 }
 
 function hakhelDais(stage: Staging): void {
@@ -1725,16 +1675,14 @@ function shechinahEnters(stage: Staging): void {
 function shechinahSealed(stage: Staging): void {
   const at: Vec3 = [OUTER_EAST.face - 0.65, OUTER_EAST.floor + 0.012, 0];
   const { group, north, south } = buildSealedGateLeavesProp();
+  north.rotation.y = 0;
+  south.rotation.y = 0;
   stage.put(group, at);
-  stage.animate((_, time) => {
-    const angle = (Math.PI / 2 - 0.06) * (1 - ease((time - 0.7) / 8.8));
-    north.rotation.y = -angle;
-    south.rotation.y = angle;
-  });
+  // Doors stand shut from t = 0 to fulfill Yechezkel 44:1–2 immediately as the golden seal cloud settles over them.
   shechinahCloud(stage, [
-    { time: 0, x: OUTER_EAST.face + 4, y: OUTER_EAST.floor + 8, width: 7.5, height: 5.7, alpha: 0.49 },
-    { time: 7.5, x: OUTER_EAST.face + 0.9, y: OUTER_EAST.floor + 7.9, width: 5.5, height: 5.1, alpha: 0.37 },
-    { time: 13.5, x: OUTER_EAST.face - 0.1, y: OUTER_EAST.floor + 7.7, width: 5.1, height: 4.4, alpha: 0.12 },
+    { time: 0, x: OUTER_EAST.face + 2.8, y: OUTER_EAST.floor + 8.0, width: 7.5, height: 5.7, alpha: 0.48 },
+    { time: 6.5, x: OUTER_EAST.face + 0.8, y: OUTER_EAST.floor + 7.9, width: 5.8, height: 5.1, alpha: 0.34 },
+    { time: 11.5, x: OUTER_EAST.face - 0.1, y: OUTER_EAST.floor + 7.7, width: 5.2, height: 4.5, alpha: 0.14 },
   ]);
 }
 
@@ -2589,10 +2537,10 @@ function tammuzWallBreach(stage: Staging): void {
       .translate(x * AMAH, terrainY(x, z) * AMAH + 0.5 + (i % 3) * 0.6, z * AMAH));
   }
   stage.put(p.finish('Breached wall of the city'), [0, 0, 0]);
-  smoke(stage, [[30, 8], [62, 0], [92, 10], [-40, 24], [138, 22]].map(([x, back], i): Plume => {
-    const z = northWallZ(x!) - 98 - back!;
-    return { at: [x!, terrainY(x!, z) + 5, z], height: 78 + (i % 3) * 16, radius: 22 };
-  }), 10, 0x6b6158, 0.24);
+  smoke(stage, [[30, 6], [62, 0], [92, 8], [-40, 18], [138, 16]].map(([x, back], i): Plume => {
+    const z = northWallZ(x!) - 96 - back!;
+    return { at: [x!, terrainY(x!, z) + 8, z], height: 92 + (i % 3) * 18, radius: 28 };
+  }), 12, 0x5c534b, 0.46);
   // Defenders on the flat roof of the northern stoa, behind its outer parapet (`stoas()` in templeEras.ts: 18 + 2.7),
   // and a line that stands in the court below. Nobody turns away.
   for (const x of [28, 37, 47, 57, 68, 80]) {
@@ -2634,7 +2582,17 @@ function tammuzTamidCeases(stage: Staging): void {
       basket.rotation.z = 0.03 * Math.sin(elapsed * 0.8 + i * 2);
     });
   });
-  for (const [x, z, yaw] of [[8.4, -22, 0.2], [11.2, -24.6, 1.4]] as const) stage.put(wickerBasket(), [x, AZARAH_FLOOR, z], yaw);
+  const basketAoMat = new THREE.MeshBasicMaterial({ color: 0x16110d, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.FrontSide });
+  const basketAoGeo = new THREE.CircleGeometry(0.56, 18).rotateX(-Math.PI / 2);
+  for (const [x, z, yaw] of [[8.4, -22, 0.2], [11.2, -24.6, 1.4]] as const) {
+    const basket = wickerBasket();
+    const ao = new THREE.Mesh(basketAoGeo, basketAoMat);
+    ao.position.set(0, 0.012, 0);
+    ao.castShadow = false;
+    ao.receiveShadow = false;
+    basket.add(ao);
+    stage.put(basket, [x, AZARAH_FLOOR, z], yaw);
+  }
   const mourners: readonly (readonly [number, number])[] = [[6.5, -12], [8.6, -15.4], [6.6, -18.6], [9.4, -9.2], [4.8, -21.6]];
   mourners.forEach(([x, z], i) => {
     stage.actor('kohen_white', [x, AZARAH_FLOOR, z], [-13, z * 0.5], i % 2 ? 'daven' : 'weep',

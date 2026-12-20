@@ -2066,12 +2066,21 @@ function banks(points: readonly Reach[]): [north: P2[], south: P2[]] {
     const outZ = i < points.length - 1 ? b.z - p.z : inZ;
     const l0 = Math.hypot(inX, inZ);
     const l1 = Math.hypot(outX, outZ);
-    let nx = -(inZ / l0 + outZ / l1);
-    let nz = inX / l0 + outX / l1;
+    const nx0 = l0 > 1e-6 ? -inZ / l0 : 0;
+    const nz0 = l0 > 1e-6 ? inX / l0 : 1;
+    const nx1 = l1 > 1e-6 ? -outZ / l1 : nx0;
+    const nz1 = l1 > 1e-6 ? outX / l1 : nz0;
+    let nx = nx0 + nx1;
+    let nz = nz0 + nz1;
     const l = Math.hypot(nx, nz);
-    nx /= l;
-    nz /= l;
-    const k = (s * p.half) / Math.max(0.4, (nx * -inZ + nz * inX) / l0);
+    if (l < 1e-6) {
+      nx = nx0;
+      nz = nz0;
+    } else {
+      nx /= l;
+      nz /= l;
+    }
+    const k = (s * p.half) / Math.max(0.4, nx * nx0 + nz * nz0);
     return [p.x + nx * k, p.z + nz * k] as const;
   });
   return [offset(-1), offset(1)];
@@ -4201,14 +4210,13 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   for (let i = ULAM.stairs.length - 1; i >= 0; i--) {
     const stepBox = ULAM.stairs[i]!;
     const top = Math.min(FLOOR - 0.08, stepBox.y[1] - 0.06);
-    stairWater.push({ x: stepBox.x[0], y: top, z: 3, half: streamHalfWidth(stepBox.x[0]) });
-    stairWater.push({ x: stepBox.x[1] - 0.12, y: top - 0.03, z: 3, half: streamHalfWidth(stepBox.x[1] - 0.12) });
-    if (i > 0) {
-      const next = ULAM.stairs[i - 1]!.y[1] - 0.06;
-      stairWater.push({ x: stepBox.x[1] + 0.04, y: next + 0.03, z: 3, half: streamHalfWidth(stepBox.x[1] + 0.04) });
-    }
+    const xStart = stairWater.length ? Math.max(stairWater.at(-1)!.x + 0.02, stepBox.x[0]) : stepBox.x[0];
+    const xEnd = Math.max(xStart + 0.02, stepBox.x[1] - 0.02);
+    stairWater.push({ x: xStart, y: top, z: 3, half: streamHalfWidth(xStart) });
+    stairWater.push({ x: xEnd, y: top - 0.02, z: 3, half: streamHalfWidth(xEnd) });
   }
-  stairWater.push({ x: STAIR_FOOT, y: 3.86, z: 3, half: streamHalfWidth(STAIR_FOOT) });
+  const footX = Math.max(stairWater.at(-1)!.x + 0.02, STAIR_FOOT);
+  stairWater.push({ x: footX, y: 3.86, z: 3, half: streamHalfWidth(footX) });
   lay(waterGeometry(rowsOf(stairWater)), ulamWater);
   lay(waterGeometry(rowsOf(reaches(STAIR_FOOT, 100, (_, y) => Math.min(y, 3.86)))), calm);
   lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);

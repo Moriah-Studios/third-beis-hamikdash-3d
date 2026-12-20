@@ -539,8 +539,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'east_gate_bronze_doors',
         glide: [
-          { t: 0, pos: [266, 9.5, 10], target: [248, 9.0, 0], fov: 48 },
-          { t: 10, pos: [264, 10.2, -9], target: [248, 9.5, 0], fov: 48 },
+          { t: 0, pos: [266, 9.4, 3.5], target: [248, 9.0, 0], fov: 48 },
+          { t: 10, pos: [265, 10.0, -3.5], target: [248, 9.5, 0], fov: 48 },
         ],
       },
       {
