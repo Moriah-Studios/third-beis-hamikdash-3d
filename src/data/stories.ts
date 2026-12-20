@@ -463,7 +463,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
     scenes: [
       {
         id: 'esrog_water_gate',
-        era: 'bayis_sheni',
+        era: 'bayis_sheni_ezra',
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'shofar_fanfare',
@@ -481,7 +481,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
       },
       {
         id: 'esrog_feet_pour',
-        era: 'bayis_sheni',
+        era: 'bayis_sheni_ezra',
         lighting: 'midday',
         durationSec: 12,
         audioCue: 'ketores_hush',
@@ -499,7 +499,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
       },
       {
         id: 'esrog_pelted',
-        era: 'bayis_sheni',
+        era: 'bayis_sheni_ezra',
         lighting: 'midday',
         durationSec: 12,
         audioCue: 'shofar_fanfare',
@@ -518,7 +518,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
       },
       {
         id: 'esrog_salt_horn',
-        era: 'bayis_sheni',
+        era: 'bayis_sheni_ezra',
         lighting: 'tamid_afternoon',
         durationSec: 12,
         audioCue: 'levitical_choir',

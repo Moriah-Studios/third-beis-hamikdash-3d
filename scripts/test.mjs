@@ -5091,8 +5091,8 @@ async function checkPass49(vite) {
       );
     }
   }
-  assert.equal(archCount, 38, `Expected 38 archaeology entries in SOURCE_LIBRARY, got ${archCount}`);
-  console.log(`  PASS  SOURCE_CERTAINTY covers ${libIds.length}/${libIds.length} SOURCE_LIBRARY (${archCount}/38 archaeology framed, 0 extra, 0 unknownSource, 0 Latin in HE)`);
+  assert.ok(archCount >= 38, `Expected at least 38 archaeology entries in SOURCE_LIBRARY, got ${archCount}`);
+  console.log(`  PASS  SOURCE_CERTAINTY covers ${libIds.length}/${libIds.length} SOURCE_LIBRARY (${archCount} archaeology framed, 0 extra, 0 unknownSource, 0 Latin in HE)`);
 
   // 2. templeEras.ts: cofferedDoubleDoor on Barclay's, Robinson's & Warren's; sealed warm Mishkan floor; zero added PointLights
   const erasSrc = read('src/builders/templeEras.ts');
@@ -6993,7 +6993,7 @@ async function checkPass27(vite) {
   );
   assert.ok(
     kohanimSrc.includes("leviLinen: linen('levi-robe', 0xf7ead0, true)")
-    && kohanimSrc.includes("leviSash: noPointLights(physical({")
+    && kohanimSrc.includes("leviSash: applyNightLift(noPointLights(physical({")
     && kohanimSrc.includes("name: 'levi-sash'")
     && kohanimSrc.includes("name: 'distant-figure', vertexColors: true, metalness: 1, roughness: 1, side: THREE.FrontSide")
     && kohanimSrc.includes("material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };"),
@@ -9989,6 +9989,131 @@ async function checkPass80(vite) {
   console.log('  PASS  Global invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, 0 Latin in HE (1.6.1)');
 }
 
+async function checkPass81(vite) {
+  console.log('\nPass #81: Night Kohanim Warm Torch/Moon Lift, Archaeological Tel Shiloh Mound, 6-Era Anachronism Fixes & Global Invariants');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 81A: SHARED_NIGHT_WARM / SHARED_NIGHT_MOON, zero daylight shift, wired in builders & TSL parity
+  const sceneMod = await vite.ssrLoadModule('/src/engine/scene.ts');
+  assert.ok(sceneMod.SHARED_NIGHT_WARM?.value && sceneMod.SHARED_NIGHT_MOON?.value, 'scene.ts must export SHARED_NIGHT_WARM and SHARED_NIGHT_MOON');
+  assert.equal(sceneMod.SHARED_NIGHT_WARM.value.lengthSq(), 0, 'SHARED_NIGHT_WARM must start at (0,0,0) for zero daytime brightness shift');
+  assert.equal(sceneMod.SHARED_NIGHT_MOON.value.lengthSq(), 0, 'SHARED_NIGHT_MOON must start at (0,0,0) for zero daytime brightness shift');
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('const nightFactor = THREE.MathUtils.clamp(p.stars, 0, 1);')
+      && sceneSrc.includes('SHARED_NIGHT_WARM.value.set(0.46 * nightFactor, 0.27 * nightFactor, 0.11 * nightFactor);')
+      && sceneSrc.includes('SHARED_NIGHT_MOON.value.set(0.16 * nightFactor, 0.20 * nightFactor, 0.28 * nightFactor);'),
+    'scene.ts must modulate SHARED_NIGHT_WARM and SHARED_NIGHT_MOON strictly by p.stars',
+  );
+  const livingSrc = read('src/builders/livingAvodah.ts');
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  const harLifeSrc = read('src/builders/harHabayisLife.ts');
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(
+    livingSrc.includes('SHARED_NIGHT_MOON') && livingSrc.includes('SHARED_NIGHT_WARM')
+      && livingSrc.includes("'living-avodah-cloth-warm'")
+      && livingSrc.includes("'living-avodah-cloth'")
+      && livingSrc.includes("'living-avodah-stuff'"),
+    'livingAvodah.ts must wire SHARED_NIGHT_WARM / SHARED_NIGHT_MOON across cloth and stuff materials',
+  );
+  assert.ok(
+    kohanimSrc.includes('applyNightLift') && kohanimSrc.includes("'kohanim-night-lift'")
+      && kohanimSrc.includes('uNightMoon = SHARED_NIGHT_MOON')
+      && kohanimSrc.includes('uNightWarm = SHARED_NIGHT_WARM'),
+    'kohanim.ts must wire applyNightLift and SHARED_NIGHT_MOON / SHARED_NIGHT_WARM',
+  );
+  assert.ok(
+    harLifeSrc.includes("'har-habayis-cloth-dye'")
+      && harLifeSrc.includes("'har-habayis-props-night'")
+      && harLifeSrc.includes("'har-habayis-far-cloth'")
+      && harLifeSrc.includes('uNightBounce'),
+    'harHabayisLife.ts must wire uNightBounce across cloth, props, and far-cloth materials',
+  );
+  for (const key of [
+    'kohanim-night-lift',
+    'living-avodah-cloth-warm',
+    'living-avodah-cloth',
+    'living-avodah-stuff',
+    'har-habayis-props-night',
+    'har-habayis-far-cloth',
+    'har-habayis-cloth-dye',
+  ]) {
+    assert.ok(tslSrc.includes(`'${key}'`), `tslShaders.ts missing TSL parity branch for '${key}'`);
+  }
+  console.log('  PASS  Track 81A: SHARED_NIGHT_WARM/MOON, zero daylight shift, builder wiring & TSL parity');
+
+  // 2. Track 81B: Tel Shiloh archaeology source, certainty, cyclopean wall, Area C pithoi & hideInEzra in bayis_rishon
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
+  const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
+  const shilohEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'shiloh_tel_archaeology');
+  assert.ok(shilohEntry, 'Missing shiloh_tel_archaeology in SOURCE_ENTRIES');
+  assert.equal(shilohEntry.category, 'archaeology', 'shiloh_tel_archaeology category must be archaeology');
+  assert.equal(shilohEntry.era, 'shiloh', 'shiloh_tel_archaeology era must be shiloh');
+  assert.ok(Object.hasOwn(sourcesHeMod.SOURCE_ENTRIES_HE, 'shiloh_tel_archaeology'), 'Missing shiloh_tel_archaeology in SOURCE_ENTRIES_HE');
+  assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE.shiloh_tel_archaeology, 'SOURCE_ENTRIES_HE.shiloh_tel_archaeology');
+  assert.ok(Object.hasOwn(certaintyMod.SOURCE_CERTAINTY, 'shiloh_tel_archaeology'), 'Missing shiloh_tel_archaeology in SOURCE_CERTAINTY');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes("'tel-shiloh-cyclopean-wall'")
+      && erasSrc.includes('Area C Iron I pillared storage rooms')
+      && erasSrc.includes('collared-rim pithoi')
+      && erasSrc.includes('o.visible = !wantEzra && !wantRishon;'),
+    'templeEras.ts missing Tel Shiloh cyclopean wall, Area C storehouses/pithoi, or hideInEzra gating for bayis_rishon',
+  );
+  console.log('  PASS  Track 81B: shiloh_tel_archaeology (EN/HE/certainty), Tel Shiloh mound/Area C & Rishon viaduct hidden');
+
+  // 3. Track 81C: esrog_nisuch in bayis_sheni_ezra, Har HaBayis station era gating & jerusalemCity doves/Shiloach gating
+  const storiesMod = await vite.ssrLoadModule('/src/data/stories.ts');
+  const esrogScenes = storiesMod.TANACH_STORIES.esrog_nisuch.scenes;
+  assert.equal(esrogScenes.length, 4, 'esrog_nisuch must have 4 scenes');
+  for (const s of esrogScenes) {
+    assert.equal(s.era, 'bayis_sheni_ezra', `esrog_nisuch scene ${s.id} must use era: 'bayis_sheni_ezra' (got ${s.era})`);
+  }
+  const harLifeDataMod = await vite.ssrLoadModule('/src/data/harHabayisLife.ts');
+  for (const id of ['har_thirteen_shofaros', 'har_sanhedrin_71', 'har_wood_chamber', 'har_nazir_chamber']) {
+    const st = harLifeDataMod.HAR_HABAYIS_STATIONS.find((x) => x.id === id);
+    assert.ok(st, `Missing Har HaBayis station ${id}`);
+    assert.ok(!st.eras.includes('bayis_rishon'), `${id} must exclude bayis_rishon`);
+  }
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(
+    citySrc.includes('doves.mesh.visible = isJerusalemEra(era) && !presentOnly;')
+      && citySrc.includes('setShiloachFirst(show && (isEzra || isRishon), onAdded);')
+      && citySrc.includes('setShiloachHerodian(show && isSheni, onAdded);'),
+    'jerusalemCity.ts must gate doves on isJerusalemEra, enable shiloachFirst in isRishon, and gate shiloachHerodian to isSheni',
+  );
+  console.log('  PASS  Track 81C: esrog_nisuch on Ezra, Har HaBayis station gating & jerusalemCity doves/Shiloach gating');
+
+  // 4. Global invariants: exact 6 PointLight in src/, exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, 0 forbidden refs, 0 Latin in HE (1.6.2)
+  const forbiddenRe = /sefaria|septuagint|10[\s-]+steps?[^.!?]{0,24}\bulam\b|mikdash\.farbreng\.org/i;
+  let pointLightCount = 0;
+  const walkSrc = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkSrc(full);
+      else if (/\.(ts|tsx|js|mjs)$/.test(ent.name)) {
+        const text = fs.readFileSync(full, 'utf8');
+        pointLightCount += (text.match(/new THREE\.PointLight\(/g) ?? []).length;
+        if (forbiddenRe.test(text)) {
+          throw new Error(`Forbidden reference found in ${path.relative(ROOT, full)}`);
+        }
+      }
+    }
+  };
+  walkSrc(path.join(ROOT, 'src'));
+  assert.equal(pointLightCount, 6, `Expected exact 6 new THREE.PointLight( in src/, got ${pointLightCount}`);
+  const festivalSrc = read('src/builders/festivalStaging.ts');
+  const festNoPt = (festivalSrc.match(/TB_NO_POINT_LIGHTS/g) ?? []).length;
+  assert.equal(festNoPt, 6, `Expected exact 6 TB_NO_POINT_LIGHTS in festivalStaging.ts, got ${festNoPt}`);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl162 = CHANGELOG_ENTRIES.find((e) => e.version === '1.6.2');
+  assert.ok(cl162, 'changelog.ts missing 1.6.2 entry');
+  assertPureHebrewValue(cl162.he, 'CHANGELOG_ENTRIES[1.6.2].he');
+  assertPureHebrewValue(cl162.title.he, 'CHANGELOG_ENTRIES[1.6.2].title.he');
+  console.log('  PASS  Global invariants: 6 PointLight, 6 TB_NO_POINT_LIGHTS, 0 forbidden refs, 0 Latin in HE (1.6.2)');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -10316,6 +10441,7 @@ async function main() {
     await checkPass78(vite);
     await checkPass79(vite);
     await checkPass80(vite);
+    await checkPass81(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

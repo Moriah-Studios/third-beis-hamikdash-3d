@@ -58,6 +58,12 @@ const BUILT_TEMPLES: readonly TempleEraId[] = [
   'bayis_shlishi',
 ];
 
+const SECOND_AND_THIRD_TEMPLES: readonly TempleEraId[] = [
+  'bayis_sheni_ezra',
+  'bayis_sheni',
+  'bayis_shlishi',
+];
+
 export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
   {
     id: 'har_hakafah_pilgrims',
@@ -108,7 +114,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     id: 'har_sanhedrin_71',
     schedule: 'daytime',
     anchorAmos: [38, 0, 66],
-    eras: BUILT_TEMPLES,
+    eras: SECOND_AND_THIRD_TEMPLES,
     source: {
       id: 'har_sanhedrin_71',
       category: 'avodah',
@@ -210,7 +216,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     schedule: 'daytime',
     weekdayOnly: true,
     anchorAmos: [156, 0, -46],
-    eras: BUILT_TEMPLES,
+    eras: SECOND_AND_THIRD_TEMPLES,
     source: {
       id: 'har_thirteen_shofaros',
       category: 'vessels',
@@ -266,7 +272,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     schedule: 'daytime',
     weekdayOnly: true,
     anchorAmos: [78, 0, -74],
-    eras: BUILT_TEMPLES,
+    eras: SECOND_AND_THIRD_TEMPLES,
     source: {
       id: 'har_wood_chamber',
       category: 'avodah',
@@ -322,7 +328,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     schedule: 'daytime',
     weekdayOnly: true,
     anchorAmos: [78, 0, 74],
-    eras: BUILT_TEMPLES,
+    eras: SECOND_AND_THIRD_TEMPLES,
     source: {
       id: 'har_nazir_chamber',
       category: 'avodah',
@@ -372,11 +378,11 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     source: {
       id: 'har_metzora_nikanor',
       category: 'avodah',
-      titleHe: 'טהרת המצורע בשער ניקנור',
-      titleEn: 'Purification of the Metzora at Nikanor Gate',
-      dimension: 'Gate threshold · Dam Asham & Log of Olive Oil',
+      titleHe: 'טהרת המצורע בשער המזרח',
+      titleEn: 'Purification of the Metzora at the Eastern Gate',
+      dimension: 'Eastern court entrance · Dam Asham & Log of Olive Oil',
       summary:
-        'On the eighth day of purification, a healed Metzora stood outside the threshold of the Eastern Azarah Gate (Nikanor) and extended his right ear, right thumb, and right great toe inward so a Kohen standing inside the Azarah could apply the guilt-offering blood, and then the olive oil that he held in his left palm.',
+        'On the eighth day of purification, a healed Metzora stood outside the eastern entrance of the sanctuary court — the entrance of Ohel Moed in the Mishkan and Shiloh, the Eastern Gate in the First Temple, and Nikanor Gate in the Second Temple — and extended his right ear, right thumb, and right great toe inward so a Kohen standing inside could apply the guilt-offering blood, and then the olive oil that he held in his left palm.',
       citations: [
         {
           work: 'Mishnah Negaim',
@@ -391,9 +397,9 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       ],
       focusAmos: { pos: [46, 8, 1.6], target: [49.7, 6, -3], fov: 44 },
       hebrew: {
-        dimension: 'מפתן שער העזרה · דם האשם ולוג השמן',
+        dimension: 'מפתן השער המזרחי · דם האשם ולוג השמן',
         summary:
-          'ביום השמיני לטהרתו עמד המצורע בשער המזרחי של העזרה (שער ניקנור), הכניס ראשו, ידו הימנית ורגלו הימנית פנימה, והכהן שבעזרה נתן מדם האשם, ואחר כך מן השמן שבכף ידו השמאלית, על תנוך אזנו, על בהן ידו ועל בהן רגלו.',
+          'ביום השמיני לטהרתו עמד המצורע בפתח המזרחי של החצר — פתח אהל מועד במשכן ובשילה, השער המזרחי בבית ראשון, ושער ניקנור בבית שני — הכניס ראשו, ידו הימנית ורגלו הימנית פנימה, והכהן שבפנים נתן מדם האשם, ואחר כך מן השמן שבכף ידו השמאלית, על תנוך אזנו, על בהן ידו ועל בהן רגלו.',
         citations: [
           {
             work: 'משנה נגעים',
@@ -528,12 +534,17 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     source: {
       id: 'har_watch_24_posts',
       category: 'avodah',
-      titleHe: 'שמירת המקדש · עשרים וארבעה משמרות ושוערים',
-      titleEn: '24-Post Shemiras HaMikdash & Levi Gatekeepers',
-      dimension: '21 Levi’im posts · 3 Kohanim posts · Posts by night · gatekeepers by day',
+      titleHe: 'שמירת המשכן והמקדש · מחנה הלוויים ועשרים וארבעה משמרות',
+      titleEn: 'Sanctuary Watch — Levitical Camp & 24 Temple Mount Posts',
+      dimension: 'Levitical camp watch (Mishkan/Shiloh) · 21 Levi’im & 3 Kohanim posts (Temples)',
       summary:
-        'As an honor and awe for the Sanctuary, Kohanim kept watch at three interior stations and Levi’im stood guard at twenty-one gates and corners around Har HaBayis. By day they guided crowds through the gates; by night the Officer of the Temple Mount patrolled with blazing torches from post to post.',
+        'As an honor and awe for the Sanctuary, the families of the Levi’im and Kohanim encamped around the Mishkan and Shiloh to guard it (Bamidbar 3:23–38). In the built Temples, Kohanim kept watch at three interior stations and Levi’im stood guard at twenty-one gates and corners around Har HaBayis. By day they guided crowds through the gates; by night the Officer of the Temple Mount patrolled with blazing torches from post to post.',
       citations: [
+        {
+          work: 'Bamidbar',
+          ref: '3:23–38',
+          note: 'In the wilderness, the families of Gershon, Kehas, and Merari encamped around the Mishkan on three sides, with Moshe, Aharon, and his sons guarding the east.',
+        },
         {
           work: 'Mishnah Middos',
           ref: '1:1–2',
@@ -547,10 +558,15 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
       ],
       focusAmos: { pos: [183, 8, -17], target: [199, 2.4, -3], fov: 46 },
       hebrew: {
-        dimension: 'עשרים ואחד משמרות לוויים · שלושה משמרות כהנים · משמרות בלילה · שוערים ביום',
+        dimension: 'שמירת מחנה הלוויים במשכן ובשילה · עשרים ואחד משמרות לוויים ושלושה כהנים במקדש',
         summary:
-          'לכבוד ולתפארת לבית שמרו הכהנים בשלושה מקומות והלוויים בעשרים ואחד מקומות בשערי הר הבית ופינותיו. ביום שימשו כשוערים והכווינו את העולים, ובלילה חיזר איש הר הבית על כל משמר ומשמר ואבוקות דולקות לפניו.',
+          'לכבוד ולתפארת לקודש חנו הלוויים והכהנים סביב המשכן ובשילה לשמור את משמרת הקודש (במדבר ג:כג–לח). ובמקדשים הקבועים שמרו הכהנים בשלושה מקומות והלוויים בעשרים ואחד מקומות בשערי הר הבית ופינותיו. ביום שימשו כשוערים והכווינו את העולים, ובלילה חיזר איש הר הבית על כל משמר ומשמר ואבוקות דולקות לפניו.',
         citations: [
+          {
+            work: 'במדבר',
+            ref: 'ג:כג–לח',
+            note: 'במדבר חנו בני גרשון, קהת ומררי סביב המשכן משלושה צדדים, ומשה ואהרן ובניו שמרו את המשמרת בקדם מזרחה.',
+          },
           {
             work: 'משנה מדות',
             ref: 'א:א–ב',

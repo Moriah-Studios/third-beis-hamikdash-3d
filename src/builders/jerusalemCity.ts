@@ -1529,8 +1529,8 @@ function buildArchaeologicalLandmarks(
       setCore(show, onAdded);
       setRishonOphel(show && isRishon, onAdded);
       setEzraOphel(show && isEzra, onAdded);
-      setShiloachFirst(show && isEzra, onAdded);
-      setShiloachHerodian(show && (isSheni || isShlishi), onAdded);
+      setShiloachFirst(show && (isEzra || isRishon), onAdded);
+      setShiloachHerodian(show && isSheni, onAdded);
       setOphelMikvaos(show && isShlishi, onAdded);
     },
     dispose: () => {
@@ -3729,7 +3729,7 @@ export function buildJerusalemCity(
     if (aerialActive) ensureModernLoaded();
     syncRoad();
 
-    doves.mesh.visible = !presentOnly;
+    doves.mesh.visible = isJerusalemEra(era) && !presentOnly;
   };
   syncVisibility();
   initialized = true;

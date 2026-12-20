@@ -2131,6 +2131,7 @@ export function createStoryStage(): StoryStageController {
       place('pilgrim_biblical', -88.4, -0.8, -94.5, 0.2, 'idle', {
         label: { en: 'Elkanah', he: 'אלקנה' },
         fixedY: 0.04,
+        dress: 'civilian_shiloh',
       });
       // Offering bulls nearby in courtyard
       putObj(buildStoryOx(mats, geo), -77, -6, 0.4, 0.04);
@@ -3065,7 +3066,7 @@ export function createStoryStage(): StoryStageController {
 
     // =========================================================================
     // STORY 6: THE ESROGIM OF SUKKOS — SADDUCEE KOHEN GADOL AT NISUCH HAMAYIM
-    // (Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16 — Bayis Sheni)
+    // (Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16 — Bayis Sheni before Herod)
     // =========================================================================
     if (sceneId === 'esrog_water_gate') {
       // Officiating Kohen carrying the gleaming 3-log golden flask from Sha'ar HaMayim (-20, 67.5) toward the Kevesh ramp!
@@ -3095,6 +3096,7 @@ export function createStoryStage(): StoryStageController {
         place('pilgrim_herodian', px, pz, -18, 54, 'cheer', {
           label: i === 1 ? { en: 'Pilgrims with Lulav & Esrog', he: 'עולי הרגל בלולב ואתרוג' } : undefined,
           fixedY: 16.04,
+          dress: 'civilian_ezra',
         }),
       );
       const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
@@ -3157,6 +3159,7 @@ export function createStoryStage(): StoryStageController {
         place('pilgrim_herodian', px, pz, -25, 12, 'cheer', {
           label: i === 1 ? { en: 'Outraged Pilgrims Calling “Hagbah Yadecha!”', he: 'קהל העזרה קורא ״הגבה ידך!״' } : undefined,
           fixedY: 16.04,
+          dress: 'civilian_ezra',
         }),
       );
       const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
@@ -3267,6 +3270,7 @@ export function createStoryStage(): StoryStageController {
         const rig = place('pilgrim_herodian', px, pz, -25.0, 12.0, 'hurl_esrog', {
           label: i === 2 ? { en: 'Pilgrims Hurling Esrogim', he: 'עולי הרגל רוגמים באתרוגים' } : undefined,
           phase: i * 0.43,
+          dress: 'civilian_ezra',
         });
         applyPilgrimDye(rig, i);
         return rig;
@@ -3455,7 +3459,7 @@ export function createStoryStage(): StoryStageController {
       // The side ramp lifts the surface to about 16.8 near x -28..-25 (z 20–27): two pilgrims moved west of x = -31,
       // and every pilgrim takes his height from the real ground instead of a fixed 16.04.
       const pilgrims = crowdSpots.map(([px, pz]) =>
-        place('pilgrim_herodian', px, pz, -25.0, 12.5, 'cheer'),
+        place('pilgrim_herodian', px, pz, -25.0, 12.5, 'cheer', { dress: 'civilian_ezra' }),
       );
       const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
       group.add(lulavInst);
@@ -4064,7 +4068,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         [14.8, -8.4], [16.8, -5.6], [15.2, -2.8], [17.0, 0.2], [15.2, 3.0], [16.8, 5.8], [14.8, 8.6],
       ];
       for (const [cx, cz] of celebrants) {
-        place('pilgrim_herodian', cx, cz, 6.0, 0, 'cheer');
+        place('pilgrim_herodian', cx, cz, 6.0, 0, 'cheer', { dress: 'civilian_ezra' });
       }
     }
   };

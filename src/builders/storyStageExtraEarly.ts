@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, ARON } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import type { BilingualText } from '../data/playthroughs';
-import { getSharedHumanAssetBank, type DetailedHumanRig, type HumanAssetBank } from './humanFigures';
+import { getSharedHumanAssetBank, type DetailedDress, type DetailedHumanRig, type HumanAssetBank } from './humanFigures';
 
 type Role = 'pilgrim_biblical' | 'pilgrim_herodian' | 'kohen_white' | 'kohen_gadol_zahav'
   | 'levi_choir' | 'king_shlomo';
@@ -22,7 +22,7 @@ export interface StoryStageHost {
   mats: Record<'wood' | 'bronze' | 'silver' | 'gold' | 'saltCrystal', Surface>
     & Record<'cloudGlow' | 'fireCore' | 'fireOuter' | 'waterSpark', THREE.MeshBasicMaterial>;
   spawnActor(role: Role, x: number, z: number, lookX: number, lookZ: number, pose: Pose,
-    opts: { fixedY: number; label?: BilingualText; labelYOffsetM?: number; walkTo?: readonly [number, number]; walkDur?: number }): DetailedHumanRig;
+    opts: { fixedY: number; label?: BilingualText; labelYOffsetM?: number; walkTo?: readonly [number, number]; walkDur?: number; dress?: DetailedDress }): DetailedHumanRig;
   addProp(prop: THREE.Object3D, x: number, z: number, yaw: number, fixedY: number): void;
   buildStoryOx(options?: { gildedHorns?: boolean; garland?: boolean }): THREE.Group;
   buildStoryAron(): THREE.Group;
@@ -96,10 +96,11 @@ class Stage {
   }
 
   actor(role: Role, x: number, y: number, z: number, lookX: number, lookZ: number,
-    pose: Pose = 'idle', name?: BilingualText, walkTo?: readonly [number, number], walkDur?: number, labelYOffsetM?: number) {
-    const rig = this.host.spawnActor(role, x, z, lookX, lookZ, pose, { fixedY: y, label: name, labelYOffsetM, walkTo, walkDur });
+    pose: Pose = 'idle', name?: BilingualText, walkTo?: readonly [number, number], walkDur?: number, labelYOffsetM?: number,
+    dressOverride?: 'civilian_mishkan' | 'civilian_shiloh' | 'civilian_rishon' | 'civilian_ezra') {
+    const rig = this.host.spawnActor(role, x, z, lookX, lookZ, pose, { fixedY: y, label: name, labelYOffsetM, walkTo, walkDur, dress: dressOverride });
     if (name === moshe) this.elder(rig, role, 'civilian_mishkan');
-    else if (name === david || pose === 'weep') this.elder(rig, role);
+    else if (name === david || pose === 'weep') this.elder(rig, role, dressOverride);
     return rig;
   }
 
@@ -391,7 +392,7 @@ function gatherAtTent(s: Stage, count: number, radius: number, focus: number, wa
     const z = radius * sin(a);
     const pose: Pose = walking ? 'walk' : crowdPoses[i % crowdPoses.length]!;
     const elder = s.actor('pilgrim_biblical', x + (walking ? 1.8 : 0), sand, z, focus, 0,
-      pose, undefined, walking ? [x, z] : undefined, 3 + i * 0.19);
+      pose, undefined, walking ? [x, z] : undefined, 3 + i * 0.19, undefined, 'civilian_mishkan');
     if (walking) s.elder(elder, 'pilgrim_biblical', 'civilian_mishkan');
     if (dyeMats && clothBank) {
       const mat = dyeMats[i % dyeMats.length]!;
@@ -409,7 +410,7 @@ function eighthDay(s: Stage, id: string) {
   if (id === 'eighth_avodah') {
     s.replaceFixed('Mishkan', 'wash-east', 'ramp-0', 'ramp-1');
     const a = s.actor('kohen_gadol_zahav', kx + 3.22, sand, kz, kx, kz, 'idle', aharon, undefined, undefined, 2.25);
-    s.actor('pilgrim_biblical', kx + 5.7, sand, kz - 2.3, kx + 3, kz, 'speak_joy', moshe, undefined, undefined, 2.35);
+    s.actor('pilgrim_biblical', kx + 5.7, sand, kz - 2.3, kx + 3, kz, 'speak_joy', moshe, undefined, undefined, 2.35, 'civilian_mishkan');
     const bowl = buildSilverBasinKafProp(s, true);
     const drops = s.instances(s.own(new THREE.SphereGeometry(0.022, 7, 5)), s.m.waterSpark, 14);
     s.put(drops, kx + 1.67 * 1.2, sand + 1.42 * 1.2, kz);
@@ -453,13 +454,13 @@ function eighthDay(s: Stage, id: string) {
     for (let i = 0; i < 16; i++) {
       const x = -49 + 5 * (i % 2);
       const z = -14 + 4 * Math.floor(i / 2) + (i % 2);
-      fallBeforeFire(s, s.actor('pilgrim_biblical', x, sand, z, mx, 0), (i % 5) * 0.1);
+      fallBeforeFire(s, s.actor('pilgrim_biblical', x, sand, z, mx, 0, 'idle', undefined, undefined, undefined, undefined, 'civilian_mishkan'), (i % 5) * 0.1);
     }
     for (const sign of sides) {
       const isMoshe = sign < 0;
       fallBeforeFire(s, s.actor(isMoshe ? 'pilgrim_biblical' : 'kohen_gadol_zahav',
         isMoshe ? -69.2 : -66, sand, isMoshe ? -9.6 : 6, mx, 0, 'idle', isMoshe ? moshe : aharon,
-        undefined, undefined, isMoshe ? 3.25 : 2.15), 0.35);
+        undefined, undefined, isMoshe ? 3.25 : 2.15, isMoshe ? 'civilian_mishkan' : undefined), 0.35);
     }
     return;
   }
@@ -469,7 +470,7 @@ function eighthDay(s: Stage, id: string) {
     const priest = sign === 1;
     const actor = s.actor(priest ? 'kohen_gadol_zahav' : 'pilgrim_biblical', door + (blessing ? 3.2 : 5), sand,
       sign * 1.55, kx, 0, blessing ? 'bless' : 'speak_joy', priest ? aharon : moshe,
-      undefined, undefined, priest ? 2.45 : 2.35);
+      undefined, undefined, priest ? 2.45 : 2.35, priest ? undefined : 'civilian_mishkan');
     if (blessing && priest) {
       // Hold Aharon in unmistakable raised-arm Nesias Kapayim posture from t = 0.
       s.frames.push((t) => {
@@ -542,7 +543,7 @@ function wagonTeams(s: Stage, distributing: boolean) {
         const leaderX = x - (side > 0 ? 7.4 : 4.1);
         const leaderZ = z + side * (side > 0 ? 3.05 : 3.35);
         s.actor('pilgrim_biblical', leaderX, sand, leaderZ, -35, leaderZ, 'walk', undefined,
-          [leaderX - travel, leaderZ], duration);
+          [leaderX - travel, leaderZ], duration, undefined, 'civilian_mishkan');
       }
     }
     return new THREE.Vector3(z * AMAH, 0, (mishkan.courtyard.x1 - x) * AMAH);
@@ -587,7 +588,7 @@ function nesiim(s: Stage, id: string) {
   if (id === 'nesiim_wagons' || id === 'nesiim_leviyim') {
     const receiving = id === 'nesiim_leviyim';
     wagonTeams(s, receiving);
-    s.actor('pilgrim_biblical', -34.5, sand, 0, -20, 0, 'speak_joy', moshe);
+    s.actor('pilgrim_biblical', -34.5, sand, 0, -20, 0, 'speak_joy', moshe, undefined, undefined, undefined, 'civilian_mishkan');
     if (receiving) {
       const pole = s.own(new THREE.CylinderGeometry(0.034, 0.034, 2.7, 10).rotateX(east));
       for (const z of [-6, -2, 0]) {
@@ -603,7 +604,7 @@ function nesiim(s: Stage, id: string) {
   if (voice) {
     s.replaceFixed('Mishkan', 'lights', 'bread');
     buildCloudGlow(s, [mishkan.aron[0], 3.4, 0], [0.64, 0.48, 0.55], 0xffdfab);
-    const mosheRig = s.actor('pilgrim_biblical', door - 5, sand, -0.9, mishkan.aron[0], 0, 'daven', moshe);
+    const mosheRig = s.actor('pilgrim_biblical', door - 5, sand, -0.9, mishkan.aron[0], 0, 'daven', moshe, undefined, undefined, undefined, 'civilian_mishkan');
     // Gently brighten Moshe's garment to a warmer medium slate-ochre inside the shadowed Ohel Moed (zero flat emissive).
     mosheRig.root.traverse((obj) => {
       if (!(obj instanceof THREE.SkinnedMesh)) return;
@@ -623,7 +624,7 @@ function nesiim(s: Stage, id: string) {
     });
   } else {
     const leader = s.actor('pilgrim_biblical', door + 12, sand, 0, door, 0, 'tenufah',
-      label('Nachshon ben Aminadav', 'נחשון בן עמינדב'), [door + 4.7, 0], 6.2);
+      label('Nachshon ben Aminadav', 'נחשון בן עמינדב'), [door + 4.7, 0], 6.2, undefined, 'civilian_mishkan');
     s.frames.push(() => {
       leader.leftArm.rotation.z = 0.29;
       leader.rightArm.rotation.z = -0.29;
@@ -1203,7 +1204,7 @@ function musicians(s: Stage) {
 function ezraFoundation(s: Stage, id: string) {
   const [x, base] = ezra.altar;
   if (id === 'ezra_altar') {
-    s.actor('pilgrim_herodian', 7.2, kohanim, -2.5, x, 0, 'speak_joy', label('Zerubavel', 'זרובבל'));
+    s.actor('pilgrim_herodian', 7.2, kohanim, -2.5, x, 0, 'speak_joy', label('Zerubavel', 'זרובבל'), undefined, undefined, undefined, 'civilian_ezra');
     s.actor('kohen_gadol_zahav', 7.2, kohanim, 1.6, x, 0, 'pray_arms_up', label('Yehoshua ben Yehotzadak', 'יהושע בן יהוצדק'));
     // Soft multi-layered crossed-card smoke wisps (zero hard-edged sphere rings).
     const size = 48;
@@ -1277,7 +1278,7 @@ function ezraFoundation(s: Stage, id: string) {
   }
   if (id === 'ezra_chaggai') {
     s.replaceFixed('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1');
-    const prophet = s.actor('pilgrim_herodian', 8.7, kohanim, -3, -51, -3, 'speak_joy', label('Chaggai', 'חגי הנביא'));
+    const prophet = s.actor('pilgrim_herodian', 8.7, kohanim, -3, -51, -3, 'speak_joy', label('Chaggai', 'חגי הנביא'), undefined, undefined, undefined, 'civilian_ezra');
     const shafts = s.instances(s.own(new THREE.CylinderGeometry(0.58, 1.95, 1, 12, 1, true)), s.glow(0xffbe57, 0.105), 5);
     s.put(shafts, ezra.heichalEast + 0.8, kohanim, 0);
     const scale = new THREE.Vector3();
@@ -1304,7 +1305,8 @@ function ezraFoundation(s: Stage, id: string) {
         -47, -4, elder ? 'weep' : split ? 'cheer' : 'daven',
         split && i === 2
           ? (elder ? label('Weeping Elders', 'הזקנים הבוכים') : label('Joyful Youth', 'העם המריע'))
-          : undefined);
+          : undefined,
+        undefined, undefined, undefined, 'civilian_ezra');
       if (elder) {
         s.frames.push(t => {
           const sob = sin(3.7 * t + i);

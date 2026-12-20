@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.6.2',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Warm Night Watch Lighting, Tel Shiloh Mound & Era Accuracy Refinements',
+      he: 'תאורת לילה חמה לשומרים, תל שילה ודיוקי תקופה בכל ששת המקדשים',
+    },
+    en: [
+      'Night Kohanim, watchmen, and torch-bearers now carry warm torchlight and soft moonlight across their robes, faces, and props so figures read clearly in the dark without looking like silhouettes.',
+      'The Tabernacle of Shiloh now stands atop the actual archaeological Tel Shiloh mound (Khirbet Seilun), surrounded by its cyclopean perimeter wall, southern approach road, western Area C pillared storage rooms with collared-rim jars, Wadi Seilun to the east, and Emek Shiloh vineyards to the south.',
+      'Across all six eras, historical details are more faithful: period-authentic clothing appears in the Mishkan, Shiloh, Ezra, and Chanukah scenes; the Hasmonean Esrogim of Sukkos story takes place in the pre-Herod Second Temple; the First Temple shows its own Shiloach reservoir without the later northern viaduct; Temple Mount stations align to the eras that had them; and Jerusalem doves appear only in the Jerusalem eras.',
+    ],
+    he: [
+      'הכוהנים, השומרים ונושאי הלפידים בלילה מוארים כעת באור לפידים חם ובאור ירח רך על בגדיהם, פניהם וחפציהם, כך שהדמויות נראות בבירור בחשכה ואינן מופיעות כצלליות כהות.',
+      'משכן שילה ניצב כעת על גבי תל שילה הארכיאולוגי (חירבת סילון), מוקף בחומת התמך הציקלופית, בדרך הגישה הדרומית, במחסני העמודים המערביים בשטח ג עם קנקני אגירה בעלי שפת צווארון, בוואדי סילון במזרח ובכרמי עמק שילה בדרום.',
+      'לאורך כל שש התקופות הדיוק ההיסטורי חודד: לבוש מותאם לתקופה מופיע בסצנות המשכן, שילה, בית עזרא וחנוכה; סיפור האתרוגים בסוכות מתרחש בבית שני לפני הרחבת הורדוס; בבית ראשון מוצגת בריכת השילוח הראשונה ללא הגשר הצפוני המאוחר; תחנות החיים בהר הבית תואמות רק לתקופות שבהן התקיימו; ויוני ירושלים מופיעות אך ורק בתקופות ירושלים.',
+    ],
+  },
+  {
     version: '1.6.1',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
