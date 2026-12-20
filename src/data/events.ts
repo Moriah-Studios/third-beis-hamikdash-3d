@@ -36,6 +36,10 @@ export type FestivalEventId =
   | 'chanukas_habayis'
   | 'tu_bav_eitzim'
   | 'chanukah_kislev'
+  | 'shalosh_regalim'
+  | 'pesach_sheni'
+  | 'shemini_atzeres'
+  | 'maamad_taanis'
 
 /** The set pieces. Each belongs to one event, and a stage shows the ones that it lists. */
 export type EventStagingKey =
@@ -125,6 +129,23 @@ export type EventStagingKey =
   | 'chanukah_cruse' // one sealed cruse, and the lampstand made of spits
   | 'chanukah_lamps' // the seven lamps and the Kohen who lights them
   | 'chanukah_hallel' // Levi'im and people who give thanks
+  // Shalosh Regalim
+  | 'regalim_pilgrims' // the people who come up for the festival, in the Azarah, at `meeting`
+  | 'regalim_reiyah_offerings' // their offerings, north of the altar, at `staves`
+  | 'regalim_shulchan_display' // Kohanim lift the Shulchan with its loaves before the doorway, at `blessing`
+  | 'regalim_keilim_immersion' // the vessels are immersed after the festival, at `basket`
+  // Pesach Sheni
+  | 'psheni_pilgrims' // a small group with its lambs, at `loaves`
+  | 'psheni_slaughter' // a short row of Kohanim with bowls, at the end of `bowlRow`
+  | 'psheni_hearth' // the roast lamb, matzah and maror, and those who eat, at `ox`
+  // Shemini Atzeres
+  | 'shatzeres_twentyfour_watches' // a man from each watch, in half a circle east of the altar
+  | 'shatzeres_single_bull' // one bull and one ram, where the offerings of the pilgrims stand
+  | 'shatzeres_geshem_assembly' // people at `meeting` and Kohanim at `blessing` who pray for rain
+  // The Ma'amad and the public fast
+  | 'maamad_delegates' // the men of the Ma'amad, at `meeting`
+  | 'maamad_fast_horn' // the shofar and the two trumpets of a fast, at `duchan`
+  | 'maamad_prayer_ark' // the Teivah with ashes on it, on the east, at `ox`
 
 /** The main sound of a stage. */
 export type FestivalAudioCue =
@@ -139,6 +160,7 @@ export type FestivalAudioCue =
   | 'night_fire' // torches and a hearth
   | 'pyre'
   | 'wind'
+  | 'fast_trumpets' // a public fast: the trumpets sound long and the shofar short
 
 /** What the sources say about this event in the chosen era. */
 export type FestivalPractice =
@@ -538,6 +560,7 @@ const BOOKS = {
   mSukkah: ['Mishnah Sukkah', 'משנה סוכה'],
   mRoshHashanah: ['Mishnah Rosh Hashanah', 'משנה ראש השנה'],
   mTaanis: ['Mishnah Taanis', 'משנה תענית'],
+  mChagigah: ['Mishnah Chagigah', 'משנה חגיגה'],
   mSotah: ['Mishnah Sotah', 'משנה סוטה'],
   mSanhedrin: ['Mishnah Sanhedrin', 'משנה סנהדרין'],
   mMenachos: ['Mishnah Menachos', 'משנה מנחות'],
@@ -575,6 +598,7 @@ const BOOKS = {
   temidin: ['Rambam, Hilchos Temidin UMusafin', 'רמב״ם הלכות תמידין ומוספין'],
   korbanPesach: ['Rambam, Hilchos Korban Pesach', 'רמב״ם הלכות קרבן פסח'],
   chagigah: ['Rambam, Hilchos Chagigah', 'רמב״ם הלכות חגיגה'],
+  taaniyos: ['Rambam, Hilchos Ta’aniyos', 'רמב״ם הלכות תעניות'],
   parah: ['Rambam, Hilchos Parah Adumah', 'רמב״ם הלכות פרה אדומה'],
   megillasTaanis: ['Megillas Taanis', 'מגילת תענית'],
   siddur: ['Siddur', 'סידור'],
@@ -3727,10 +3751,619 @@ const CHANUKAH: EventDraft = {
 }
 
 // ---------------------------------------------------------------------------
+// Shalosh Regalim: the pilgrims and their offerings
+// ---------------------------------------------------------------------------
+
+const atMeeting = (site: FestivalSite): Vec3 => site.meeting
+const atBlessing = (site: FestivalSite): Vec3 => site.blessing
+/** The end of the row of bowls, east of the altar. */
+const atBowls = (site: FestivalSite): Vec3 => site.bowlRow.to
+/** South-west of the altar, where the vessels are immersed. */
+const atBasket = (site: FestivalSite): Vec3 => site.basket
+
+const threeTimes = src('devarim', '16:16–17', 'טז, טז–יז', 'Three times a year, and not empty-handed. Each man gives as he is able.', '״שלוש פעמים בשנה... ולא יראה את פני ה׳ ריקם. איש כמתנת ידו״.')
+const belovedBefore = src('bChagigah', '26b', 'כו ע״ב', 'They lifted the Shulchan, showed the pilgrims Lechem HaPanim and said: “See how beloved you are before the Omnipresent.” The place is not given. The model shows it before the doorway, so that it can be seen.', 'מגביהים אותו ומראים בו לעולי רגלים לחם הפנים, ואומרים להם: ״ראו חיבתכם לפני המקום״. מקום ההגבהה לא נתפרש, ובמודל היא לפני הפתח כדי שתיראה.')
+
+const SHALOSH_REGALIM: EventDraft = {
+  id: 'shalosh_regalim',
+  title: ['Shalosh Regalim · Aliyah LaRegel', 'שלוש רגלים · עלייה לרגל'],
+  subtitle: ['All Israel comes up to be seen before Hashem', 'כל ישראל עולים להיראות לפני ה׳'],
+  badge: ['Pesach, Shavuos and Sukkos', 'פסח, שבועות וסוכות'],
+  overview: [
+    'Three times a year Israel comes up to the place that Hashem chose. The pilgrims bring Olas Re’iyah, Shalmei Chagigah and Shalmei Simchah. The Kohanim lift the golden Shulchan and show them the bread, still warm after a week. After the festival the vessels are immersed.',
+    'שלוש פעמים בשנה עולים ישראל אל המקום אשר בחר ה׳. העולים מביאים עולת ראייה, שלמי חגיגה ושלמי שמחה. הכהנים מגביהים את שולחן הזהב ומראים להם את הלחם, החם עדיין אחרי שבוע. לאחר הרגל מטבילים את הכלים.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The mitzvah was given here: “Three times in the year all your males shall appear before the Master, Hashem.” In the wilderness the whole camp lived round the Mishkan, and no book describes a pilgrimage. The details come from the Mishnah, which describes the Second Temple.',
+      'המצווה ניתנה כאן: ״שלש פעמים בשנה יראה כל זכורך אל פני האדון ה׳״. במדבר חנה כל המחנה סביב המשכן, ואין בכתובים תיאור של עלייה לרגל. הפרטים לקוחים מן המשנה, המתארת את הבית השני.',
+    ], src('shmos', '23:14–17', 'כג, יד–יז', 'The three festivals, and the command to appear before Hashem.', 'שלוש הרגלים, והמצווה להיראות לפני ה׳.')),
+    shiloh: note('recorded', [
+      'Elkanah went up from his city year by year to bow and to bring offerings to Hashem at Shiloh, and he took his whole family with him. How the Shulchan was shown to pilgrims there is not told.',
+      'אלקנה עלה מעירו מימים ימימה להשתחוות ולזבוח לה׳ בשילה, וכל ביתו עמו. אם הראו שם את השולחן לעולי הרגלים לא נתפרש.',
+    ], src('shmuel1', '1:3, 1:21', 'א, ג; א, כא', 'Elkanah goes up to Shiloh with his family.', 'אלקנה עולה לשילה עם כל ביתו.')),
+    bayis_rishon: note('recorded', [
+      'Three times a year Shlomo brought offerings on the altar that he had built. The Gemara says that when the pilgrims came up, the curtain was rolled back for them and they were shown the Keruvim.',
+      'שלוש פעמים בשנה העלה שלמה עולות ושלמים על המזבח אשר בנה. בגמרא נאמר שכאשר עלו ישראל לרגל, היו מגללים להם את הפרוכת ומראים להם את הכרובים.',
+    ],
+    src('melachim1', '9:25', 'ט, כה', 'The offerings of Shlomo three times a year.', '״והעלה שלמה שלש פעמים בשנה עלות ושלמים״.'),
+    src('bYoma', '54a', 'נד ע״א', 'The curtain is rolled back, and the pilgrims see the Keruvim.', 'מגללים להם את הפרוכת ומראים להם את הכרובים.')),
+    bayis_sheni_ezra: note('recorded', [
+      'Those who returned from Bavel built the altar before the House. From then on they brought the offerings of all the holy festivals of Hashem, and the freewill offerings of everyone who gave.',
+      'שבי הגולה בנו את המזבח עוד לפני הבית. מאז הקריבו את קרבנות ״כל מועדי ה׳ המקדשים״ ואת נדבתו של כל מתנדב.',
+    ], src('ezra', '3:4–5', 'ג, ד–ה', 'The offerings of the festivals are brought again.', 'קרבנות המועדים מתחדשים.')),
+    bayis_sheni: note('recorded', [
+      'Maseches Chagigah describes this era: who must come up, what each person brings, and how the Azarah was made pure again after the crowds had left.',
+      'מסכת חגיגה מתארת את התקופה הזאת: מי חייב לעלות, מה מביא כל אחד, וכיצד טיהרו את העזרה אחרי שהלך הקהל.',
+    ],
+    src('mChagigah', '1:1–2', 'א, א–ב', 'Who must come up, and the least that he may bring.', 'החייבים בראייה, ושיעור הקרבנות.'),
+    src('mChagigah', '3:7–8', 'ג, ז–ח', 'The Azarah is made pure after the festival.', 'מעבירים על טהרת העזרה אחרי הרגל.')),
+    bayis_shlishi: note('awaited', [
+      'Yechezkel describes how the people of the land will come before Hashem on the festivals: whoever enters by the northern gate leaves by the southern gate, and whoever enters by the southern gate leaves by the northern one. The order of the Mishnah is shown here.',
+      'יחזקאל מתאר את עם הארץ הבא לפני ה׳ במועדים: הבא דרך שער צפון יוצא דרך שער נגב, והבא דרך שער נגב יוצא דרך שער צפון. כאן מוצג הסדר שבמשנה.',
+    ], src('yechezkel', '46:9', 'מו, ט', 'How the people enter and leave on the festivals.', '״ובבוא עם הארץ לפני ה׳ במועדים״.')),
+  },
+  stages: [
+    {
+      id: 'regalim_aliya_reiyah', durationSec: 17, lighting: 'tamid_morning', audioCue: 'crowd',
+      props: ['regalim_pilgrims', 'regalim_reiyah_offerings'],
+      look: atMeeting, fixed: true, shot: [[-15.6, 12, 15.6], [0, 2, 0], 48],
+      shots: { tent: [[-26, 9, 15], [-10.6, 1.9, -4.4], 54], bayis_rishon: [[-18.1, 12, 15.6], [-2.5, 2, 0], 48], bayis_sheni: [[-16.2, 12, 3.7], [-3.5, 2, -9], 48] },
+      title: ['Coming up to be seen', 'לראות ולהיראות'],
+      subtitle: ['Olas Re’iyah, and no one comes empty-handed', 'עולת ראייה, ואין באים ריקם'],
+      badge: ['The first day of the festival', 'יום טוב הראשון'],
+      narration: [
+        'The pilgrims fill the Azarah. Each man brings an Olah, called Olas Re’iyah, and a peace offering, called Chagigah. Beis Hillel say that the Olah is worth at least one silver ma’ah and the Chagigah at least two. There is no upper measure, for the Torah says: “Each man as he is able to give.”',
+        'עולי הרגלים ממלאים את העזרה. כל אחד מביא עולה, היא עולת ראייה, ושלמים, הם שלמי חגיגה. בית הלל אומרים: הראייה מעה כסף והחגיגה שתי כסף. למעלה אין להם שיעור, שנאמר: ״איש כמתנת ידו״.',
+      ],
+      sources: [
+        src('shmos', '23:14–17', 'כג, יד–יז', '“They shall not appear before Me empty-handed.”', '״ולא יראו פני ריקם״.'),
+        threeTimes,
+        src('mChagigah', '1:1–2', 'א, א–ב', 'Who must come up. Beis Shammai say two silver ma’ah for the Olah and one for the Chagigah.', 'החייבים בראייה. בית שמאי אומרים: הראייה שתי כסף והחגיגה מעה כסף.'),
+        src('chagigah', '1:1–2', 'א, א–ב', 'Three mitzvos on each festival: to appear, to bring a Chagigah and to rejoice. The number of people is a choice of the model.', 'שלוש מצוות ברגל: הראייה, החגיגה והשמחה. מספר האנשים הוא בחירה של המודל.'),
+      ],
+      eras: {
+        mishkan: {
+          narration: [
+            '“Three times in the year all your males shall appear before the Master, Hashem.” Whoever comes does not come empty-handed. He brings an Olah and peace offerings, “each man as he is able to give”. The scene shows this mitzvah in the court of the Mishkan, for teaching.',
+            '״שלש פעמים בשנה יראה כל זכורך אל פני האדון ה׳״. הבא אינו בא בידיים ריקות, אלא מביא עולה ושלמים, ״איש כמתנת ידו״. המעמד מציג את המצווה הזאת בחצר המשכן, לשם לימוד.',
+          ],
+        },
+        shiloh: {
+          narration: [
+            'Elkanah goes up from his city to Shiloh year by year, to bow and to bring offerings to Hashem. The Torah commands every pilgrim to bring an Olah and peace offerings, “each man as he is able to give”. Chanah prayed here on such a visit, and Shmuel was born.',
+            'אלקנה עולה מעירו לשילה מימים ימימה, להשתחוות ולזבוח לה׳. התורה מצווה על כל עולה רגל להביא עולה ושלמים, ״איש כמתנת ידו״. באחת העליות האלה התפללה כאן חנה, ונולד שמואל.',
+          ],
+          more: [src('shmuel1', '1:3–20', 'א, ג–כ', 'Elkanah goes up to Shiloh, and Chanah prays.', 'אלקנה עולה לשילה, וחנה מתפללת.')],
+        },
+      },
+    },
+    {
+      id: 'regalim_chagigah_peace', durationSec: 16, lighting: 'midday', audioCue: 'levite_song',
+      props: ['regalim_reiyah_offerings', 'regalim_pilgrims'],
+      look: atStaves, fixed: true, shot: [[-7.1, 5.5, -2.1], [0.4, 2, 0.6], 48],
+      shots: { tent: [[-7.1, 4, -1.6], [0.5, 1.9, 1.1], 50] },
+      title: ['Chagigah and Simchah', 'שלמי חגיגה ושלמי שמחה'],
+      subtitle: ['Meat for the family and for all who are with them', 'בשר לכל הבית ולכל הנלווים אליו'],
+      badge: ['All the days of the festival', 'כל ימי הרגל'],
+      narration: [
+        'Most of an Olah goes up in the fire, but the meat of peace offerings is shared by the altar, the Kohanim and the owners. The Shalmei Simchah give the family meat for the joy of the festival. The Torah includes in that joy the Levi, the stranger, the orphan and the widow. Whoever did not bring his Chagigah on the first day may bring it on the other days.',
+        'העולה כולה לאישים, אבל השלמים נחלקים בין המזבח, הכהנים והבעלים. שלמי השמחה נותנים לבני הבית בשר לשמחת החג, והתורה כוללת בשמחה הזאת את הלוי, הגר, היתום והאלמנה. מי שלא חגג ביום טוב הראשון, חוגג והולך את כל הרגל.',
+      ],
+      sources: [
+        src('mChagigah', '1:3–4', 'א, ג–ד', 'Which animals may be used, and how the joy of the festival is fulfilled.', 'מאין מביאים את הקרבנות, ובמה יוצאים ידי חובת שמחה.'),
+        src('mChagigah', '1:6', 'א, ו', 'The Chagigah may be brought on the rest of the festival.', 'מי שלא חג ביום טוב הראשון, חוגג את כל הרגל.'),
+        src('devarim', '16:14', 'טז, יד', 'Everyone who shares the joy.', '״ושמחת בחגך אתה ובנך ובתך... והלוי והגר והיתום והאלמנה״.'),
+        src('bPesachim', '109a', 'קט ע״א', 'While the Temple stands, joy is with the meat of offerings.', 'בזמן שבית המקדש קיים, אין שמחה אלא בבשר.'),
+      ],
+    },
+    {
+      id: 'regalim_shulchan_lifted', durationSec: 18, lighting: 'midday', audioCue: 'trumpets',
+      props: ['regalim_shulchan_display', 'regalim_pilgrims'],
+      look: atBlessing, fixed: true, shot: [[6.6, 1.5, 4.6], [0, 3, 0], 48],
+      title: ['“See how beloved you are”', '״ראו חיבתכם לפני המקום״'],
+      subtitle: ['The Shulchan is lifted before the pilgrims', 'מגביהים את השולחן לעיני העולים'],
+      badge: ['During the festival', 'בימי הרגל'],
+      narration: [
+        'Kohanim lift the golden Shulchan and show the pilgrims Lechem HaPanim. They say: “See how beloved you are before the Omnipresent!” A great miracle was done with this bread: when it was taken away it was as fresh and warm as when it was laid down.',
+        'הכהנים מגביהים את שולחן הזהב ומראים לעולי הרגלים את לחם הפנים. הם אומרים להם: ״ראו חיבתכם לפני המקום!״. נס גדול נעשה בלחם הפנים: סילוקו כסידורו, שנאמר ״לשום לחם חם ביום הלקחו״.',
+      ],
+      sources: [
+        belovedBefore,
+        src('shmuel1', '21:7', 'כא, ז', '“To put hot bread on the day that it was taken away.”', '״לשום לחם חם ביום הלקחו״.'),
+        src('mChagigah', '3:8', 'ג, ח', 'The people were warned not to touch the Shulchan.', '״הזהרו שלא תגעו בשולחן״.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['Shown for teaching', 'מוצג לשם לימוד'],
+          narration: [
+            `The Gemara tells that the Kohanim in the Temple lifted the golden Shulchan and showed the pilgrims Lechem HaPanim. They said: “See how beloved you are before the Omnipresent!” The bread was as warm when it was taken away as when it was laid down. No source says that this was done ${here}.`,
+            `בגמרא מסופר שהכהנים במקדש הגביהו את שולחן הזהב והראו לעולי הרגלים את לחם הפנים. הם אמרו להם: ״ראו חיבתכם לפני המקום!״. הלחם היה חם בשעת סילוקו כבשעת סידורו. אין מקור שנעשה כך ${hereHe}.`,
+          ],
+        })),
+        bayis_rishon: {
+          narration: [
+            'Kohanim lift the golden Shulchan, show the pilgrims the warm bread and say: “See how beloved you are before the Omnipresent!” In this House the curtain was rolled back too, and the pilgrims were shown the Keruvim in an embrace. They were told: “See, your love before the Omnipresent is like the love of man and wife.”',
+            'הכהנים מגביהים את שולחן הזהב, מראים לעולי הרגלים את הלחם החם ואומרים: ״ראו חיבתכם לפני המקום!״. בבית הזה גם גללו להם את הפרוכת והראו להם את הכרובים שהיו מעורים זה בזה. אמרו להם: ״ראו חיבתכם לפני המקום כחיבת זכר ונקבה״.',
+          ],
+          more: [src('bYoma', '54a', 'נד ע״א', 'The curtain and the Keruvim, in the First Temple. The scene shows only the Shulchan.', 'הפרוכת והכרובים, בבית הראשון. במעמד מוצג השולחן בלבד.')],
+        },
+      },
+    },
+    {
+      id: 'regalim_simchas_chag', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'instruments',
+      props: ['regalim_pilgrims', 'regalim_shulchan_display'],
+      look: atMeeting, fixed: true, shot: [[1.3, 25, 41.4], [-33.5, 7.2, 0], 54],
+      shots: {
+        mishkan: [[20, 11, 0], [0, 1.9, 0], 48], shiloh: [[10.3, 16, 24.1], [-24.2, 2.9, 0], 54], bayis_rishon: [[-0.6, 20, 41.4], [-35.3, 2.9, 0], 54],
+        bayis_sheni: [[-5.5, 30, 27.8], [-36.4, 7.2, -9], 54], bayis_shlishi: [[26, 15, 0], [-38.9, 5.9, 0], 48],
+      },
+      title: ['The joy of the festival', 'שמחת החג'],
+      subtitle: ['Hallel, the flute and the whole people', 'הלל, חליל וכל העם'],
+      badge: ['The afternoon of the festival', 'אחר הצהריים של החג'],
+      narration: [
+        'Hallel is said on the festival, and the Levi’im play over the offerings of the community. On the first day of Pesach, on Shavuos and on all eight days of Sukkos, the flute plays before the altar. “You shall rejoice before Hashem”: parents, children, servants, Levi’im and strangers stand together in His courts.',
+        'בחג קוראים את ההלל, והלויים מנגנים על קרבנות הציבור. ביום טוב הראשון של פסח, בעצרת ובשמונת ימי החג מכה החליל לפני המזבח. ״ושמחת לפני ה׳״: הורים וילדים, עבדים, לויים וגרים עומדים יחד בחצרותיו.',
+      ],
+      sources: [
+        src('mArachin', '2:3', 'ב, ג', 'The twelve days on which the flute plays before the altar.', 'שנים עשר יום בשנה החליל מכה לפני המזבח.'),
+        src('bArachin', '10a', 'י ע״א', 'The days on which the whole Hallel is said.', 'הימים שגומרים בהם את ההלל.'),
+        src('devarim', '16:11, 16:14–15', 'טז, יא; טז, יד–טו', 'The joy of the festival before Hashem.', 'שמחת הרגל לפני ה׳.'),
+      ],
+      eras: tents(([here, hereHe]) => ({
+        narration: [
+          `The Torah commands: “You shall rejoice before Hashem”, parents, children, servants, Levi’im and strangers together. The Mishnah tells that in the Temple the flute played before the altar on the festivals. What was played ${here} is not told.`,
+          `התורה מצווה: ״ושמחת לפני ה׳״, הורים וילדים, עבדים, לויים וגרים יחד. במשנה נאמר שבמקדש היכה החליל לפני המזבח ברגלים. מה ניגנו ${hereHe} לא נתפרש.`,
+        ],
+      })),
+    },
+    {
+      id: 'regalim_tevilas_keilim', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'water',
+      props: ['regalim_keilim_immersion'],
+      look: atBasket, fixed: true, shot: [[4.2, 4, 7.8], [-1.4, 2, 2.1], 48],
+      shots: { bayis_shlishi: [[2.3, 4, 7.8], [-3.3, 1.9, 2.1], 48] },
+      title: ['The vessels are immersed', 'טבילת הכלים'],
+      subtitle: ['“They make the Azarah pure”', '״מעבירין על טהרת העזרה״'],
+      badge: ['After the festival', 'אחר הרגל'],
+      narration: [
+        'During the festival all Israel are trusted about purity, like one group of friends. When it has passed, the vessels that the crowds may have touched are immersed. The golden altar and the copper altar do not need it. The people had been warned not to touch the Shulchan, because its bread must stay before Hashem always. A Baraisa adds the Menorah.',
+        'ברגל כל ישראל נאמנים על הטהרה, ״כאיש אחד חברים״. עבר הרגל, מטבילים את הכלים שמא נגע בהם הקהל. מזבח הזהב ומזבח הנחושת אינם טעונים טבילה. על השולחן הזהירו את העם מראש שלא יגעו בו, כי נאמר בו ״לחם פנים לפני תמיד״. בברייתא הוסיפו גם את המנורה.',
+      ],
+      sources: [
+        src('mChagigah', '3:7–8', 'ג, ז–ח', 'The Azarah is made pure after the festival, but not on a Friday, for the honor of Shabbos. All the vessels are immersed except the two altars.', 'משעבר הרגל מעבירים על טהרת העזרה, ולא ביום שישי, מפני כבוד השבת. כל הכלים טעונים טבילה חוץ משני המזבחות.'),
+        src('bChagigah', '26a–b', 'כו ע״א–ע״ב', 'All Israel are friends on the festival. The warning about the Shulchan, and the Baraisa about the Menorah.', 'ברגל כל ישראל חברים. האזהרה על השולחן, והברייתא על המנורה.'),
+        src('shmos', '25:30', 'כה, ל', '“Lechem HaPanim before Me always.” The stone basin and its place are choices of the model.', '״לחם פנים לפני תמיד״. אגן האבן ומקומו הם בחירה של המודל.'),
+      ],
+      eras: tents(([here, hereHe]) => ({
+        subtitle: ['Shown for teaching', 'מוצג לשם לימוד'],
+        narration: [
+          `In the Second Temple the vessels that the crowds may have touched were immersed after the festival. The two altars did not need it. The people were warned not to touch the Shulchan, and a Baraisa adds the Menorah. No source describes this ${here}.`,
+          `בבית השני הטבילו אחרי הרגל את הכלים שמא נגע בהם הקהל. שני המזבחות לא היו טעונים טבילה. על השולחן הזהירו את העם שלא יגעו בו, ובברייתא הוסיפו גם את המנורה. אין מקור המתאר זאת ${hereHe}.`,
+        ],
+      })),
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Pesach Sheni
+// ---------------------------------------------------------------------------
+
+const whyKeptBack = src('bamidbar', '9:6–11', 'ט, ו–יא', '“Why should we be kept back?” Hashem answers with a second day, 14 Iyar.', '״למה נגרע״. ה׳ משיב להם ביום שני, י״ד באייר.')
+/** Mishnah Pesachim 9:3: Hallel is said when each of the two is offered, and only the first has Hallel when it is eaten. */
+const firstAndSecond = src('mPesachim', '9:3', 'ט, ג', 'Hallel is said when each of the two is offered. Only the first needs Hallel when it is eaten. With the second, chametz and matzah are both in the house.', 'זה וזה טעון הלל בעשייתן. הראשון טעון הלל באכילתו, והשני אינו טעון הלל באכילתו. בשני מצה וחמץ עמו בבית.')
+
+const PESACH_SHENI: EventDraft = {
+  id: 'pesach_sheni',
+  title: ['Pesach Sheni', 'פסח שני'],
+  subtitle: ['A second day for those who were kept back', 'יום שני למי שנדחה'],
+  badge: ['14 Iyar', 'י״ד באייר'],
+  overview: [
+    'Some people could not bring the Korban Pesach in Nissan because they were tamei or far away. A month later they bring it. It is offered with Hallel, as in Nissan, and eaten that night with matzah and maror. It lasts one night, and chametz may stay in the house.',
+    'מי שלא הקריב את הפסח בניסן, מפני שהיה טמא או בדרך רחוקה, מקריב אותו כעבור חודש. הוא קרב בהלל, כפסח ראשון, ונאכל באותו לילה על מצות ומרורים. זהו לילה אחד בלבד, והחמץ מותר בבית.',
+  ],
+  notes: {
+    mishkan: note('recorded', [
+      'It began here. In the second year, men who were tamei through a dead person came to Moshe and Aharon and asked: “Why should we be kept back?” Moshe said: “Stand, and I will hear what Hashem commands for you.” The Torah does not describe the day itself.',
+      'כאן התחיל הדבר. בשנה השנית באו לפני משה ואהרן אנשים שהיו טמאים לנפש אדם ושאלו: ״למה נגרע?״. אמר להם משה: ״עמדו ואשמעה מה יצוה ה׳ לכם״. היום עצמו לא תואר בתורה.',
+    ], whyKeptBack),
+    shiloh: note('commanded', [
+      'The mitzvah is for all generations: “you or your generations”. No book describes Pesach Sheni at Shiloh.',
+      'המצווה נוהגת לדורות: ״לכם או לדרתיכם״. אין בכתובים תיאור של פסח שני בשילה.',
+    ], src('bamidbar', '9:10–14', 'ט, י–יד', 'The law of Pesach Sheni for all generations.', 'דין פסח שני לדורות.')),
+    bayis_rishon: note('commanded', [
+      'No book describes a Pesach Sheni of single people in this House. Chizkiyahu held the Pesach of the whole nation in the second month, because not enough Kohanim had made themselves holy in time. That was a special decision, not the usual Pesach Sheni.',
+      'אין בכתובים תיאור של פסח שני של יחידים בבית הזה. חזקיהו עשה את הפסח של כל העם בחודש השני, כי הכהנים לא התקדשו למדי. זו הייתה הוראה מיוחדת, ולא פסח שני הרגיל.',
+    ],
+    src('bamidbar', '9:10–14', 'ט, י–יד', 'The law of Pesach Sheni.', 'דין פסח שני.'),
+    src('divrei2', '30:2–3', 'ל, ב–ג', 'The Pesach of Chizkiyahu in the second month.', 'הפסח שעשה חזקיהו בחודש השני.')),
+    bayis_sheni_ezra: note('commanded', [
+      'The book of Ezra describes the Pesach of Nissan, when the Kohanim and the Levi’im were all pure. It does not speak of Pesach Sheni. The details come from the Mishnah.',
+      'בספר עזרא מתואר פסח ניסן, כשהכהנים והלויים כולם טהורים. פסח שני לא נזכר בו. הפרטים לקוחים מן המשנה.',
+    ], src('ezra', '6:19–20', 'ו, יט–כ', 'The Pesach of those who returned.', 'הפסח שעשו בני הגולה.'), firstAndSecond),
+    bayis_sheni: note('recorded', [
+      'The ninth chapter of Pesachim gives the law: who brings the second Pesach, how far is “a distant way”, and how the two days differ.',
+      'הפרק התשיעי של מסכת פסחים מפרט את הדין: מי עושה פסח שני, איזו היא ״דרך רחוקה״, ומה בין הראשון לשני.',
+    ], src('mPesachim', '9:1–4', 'ט, א–ד', 'The laws of Pesach Sheni.', 'דיני פסח שני.')),
+    bayis_shlishi: note('awaited', [
+      'Yechezkel speaks of the Pesach of the first month. The law of Pesach Sheni was given for all generations, and the order of the Mishnah is shown here.',
+      'יחזקאל מדבר על הפסח שבחודש הראשון. דין פסח שני ניתן לדורות, וכאן מוצג הסדר שבמשנה.',
+    ],
+    src('yechezkel', '45:21', 'מה, כא', 'The Pesach in the future House.', 'הפסח בבית העתיד.'),
+    src('bamidbar', '9:10', 'ט, י', '“You or your generations.”', '״לכם או לדרתיכם״.')),
+  },
+  stages: [
+    {
+      id: 'psheni_lamah_nigara', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'crowd',
+      props: ['psheni_pilgrims'],
+      look: atLoaves, fixed: true, shot: [[-4, 4, 7.5], [-1.3, 2, 0], 48],
+      // The altar of the Second Temple leaves less room here.
+      shots: { bayis_sheni_ezra: [[-1.2, 4, 8], [-1.3, 2, 0], 48], bayis_sheni: [[-1.2, 4, 8], [-1.3, 2, 0], 48] },
+      title: ['“Why should we be kept back?”', '״למה נגרע?״'],
+      subtitle: ['A small group with its lambs', 'קבוצה קטנה ועמה כבשים'],
+      badge: ['14 Iyar, afternoon', 'י״ד באייר, אחר הצהריים'],
+      narration: [
+        'A month has passed since the three great groups of Nissan. Now a small group comes in: some were tamei then, and some were on a distant way. Whoever missed the first Pesach by mistake or could not help it brings the second one too. They take up the words first said in the wilderness: “Why should we be kept back?”',
+        'חודש עבר מאז שלוש הכיתות הגדולות של ניסן. עתה נכנסת קבוצה קטנה: מי שהיה אז טמא, ומי שהיה בדרך רחוקה. גם מי ששגג או נאנס ולא עשה את הראשון עושה את השני. בפיהם הדברים שנאמרו לראשונה במדבר: ״למה נגרע לבלתי הקריב את קרבן ה׳ במעדו?״.',
+      ],
+      sources: [
+        whyKeptBack,
+        src('mPesachim', '9:1–2', 'ט, א–ב', 'Who brings the second Pesach. Rabbi Akiva says that a distant way is from Modi’im and beyond.', 'מי עושה את השני. רבי עקיבא אומר: דרך רחוקה היא מן המודיעים ולחוץ.'),
+        src('korbanPesach', '5:1–2', 'ה, א–ב', 'The same law in the Rambam. The number of people is a choice of the model.', 'הדין להלכה. מספר האנשים הוא בחירה של המודל.'),
+      ],
+      eras: {
+        mishkan: {
+          badge: ['The second year', 'בשנה השנית'],
+          narration: [
+            'Men who were tamei through a dead person could not bring the Pesach on its day. They come to Moshe and Aharon and ask: “Why should we be kept back, so as not to bring the offering of Hashem in its time?” Hashem answers with a new mitzvah: on the fourteenth of the second month, in the afternoon, they shall bring it.',
+            'אנשים שהיו טמאים לנפש אדם לא יכלו לעשות את הפסח ביומו. הם קרבים לפני משה ואהרן ושואלים: ״למה נגרע לבלתי הקריב את קרבן ה׳ במעדו בתוך בני ישראל?״. ה׳ משיב במצווה חדשה: ״בחדש השני בארבעה עשר יום בין הערבים יעשו אתו״.',
+          ],
+        },
+      },
+    },
+    {
+      id: 'psheni_quiet_slaughter', durationSec: 16, lighting: 'tamid_afternoon', audioCue: 'flute',
+      props: ['psheni_pilgrims', 'psheni_slaughter'],
+      look: atBowls, fixed: true, shot: [[6.4, 4, 1.8], [0, 2, -4.6], 48],
+      shots: { tent: [[9, 4, -1.8], [0, 1.9, -1.8], 48] },
+      title: ['The second Pesach is offered', 'הקרבת הפסח השני'],
+      subtitle: ['A short row of bowls, and Hallel as in Nissan', 'שורה קצרה של מזרקים, והלל כבפסח ראשון'],
+      badge: ['After the afternoon Tamid', 'אחר תמיד של בין הערביים'],
+      narration: [
+        'A short row of Kohanim passes the bowls to the altar. The group is small, but the service is that of Nissan: Hallel is said over the second Pesach too when it is offered, and on this day the flute plays before the altar. One thing is missing. No Chagigah comes with the second Pesach.',
+        'שורה קצרה של כהנים מעבירה את המזרקים אל המזבח. הקבוצה קטנה, אבל העבודה היא כעבודת ניסן: גם הפסח השני טעון הלל בעשייתו, וביום הזה מכה החליל לפני המזבח. דבר אחד חסר: אין מביאים חגיגה עם הפסח השני.',
+      ],
+      sources: [
+        firstAndSecond,
+        src('mArachin', '2:3', 'ב, ג', 'The flute plays at the slaughter of the first Pesach and of the second.', 'החליל מכה בשחיטת פסח ראשון ובשחיטת פסח שני.'),
+        src('korbanPesach', '10:15', 'י, טו', 'How the second Pesach differs from the first. No Chagigah is brought with it.', 'מה בין פסח ראשון לפסח שני. אין מביאים עמו חגיגה.'),
+      ],
+      eras: tents(([here, hereHe]) => ({
+        narration: [
+          `The lambs are offered in the afternoon, “according to all the statute of the Pesach”. The Mishnah teaches that the second Pesach needs Hallel when it is offered, as the first does, and that no Chagigah comes with it. The row of bowls is known from the Second Temple and is shown ${here} for comparison.`,
+          `הכבשים קרבים אחר הצהריים, ״ככל חקת הפסח יעשו אתו״. במשנה שנינו שפסח שני טעון הלל בעשייתו, כפסח ראשון. אין מביאים עמו חגיגה. שורת המזרקים ידועה מן הבית השני, והיא מוצגת ${hereHe} לשם השוואה.`,
+        ],
+        more: [src('bamidbar', '9:12', 'ט, יב', '“According to all the statute of the Pesach.”', '״ככל חקת הפסח יעשו אתו״.')],
+      })),
+    },
+    {
+      id: 'psheni_matzah_maror', durationSec: 16, lighting: 'twilight', audioCue: 'night_fire',
+      props: ['psheni_pilgrims', 'psheni_hearth'],
+      look: atOx, fixed: true, shot: [[7.3, 4, 3.4], [0, 1.6, 0], 48],
+      title: ['One night with matzah and maror', 'לילה אחד על מצות ומרורים'],
+      subtitle: ['Chametz may stay in the house', 'מצה וחמץ עמו בבית'],
+      badge: ['The night of 15 Iyar', 'ליל ט״ו באייר'],
+      narration: [
+        'At night they eat the meat roasted on the fire, with matzah and maror, and leave none of it until morning. They do not break a bone. Unlike in Nissan, there is no Hallel with the meal, and no seven days of matzah follow. A person may have chametz in the house.',
+        'בלילה אוכלים את הבשר צלי אש על מצות ומרורים, ואין משאירים ממנו עד בוקר ואין שוברים בו עצם. שלא כבניסן, אין אומרים הלל על אכילתו, ואין אחריו שבעה ימים של מצות. מצה וחמץ עמו בבית.',
+      ],
+      sources: [
+        src('bamidbar', '9:11–12', 'ט, יא–יב', 'It is eaten with matzah and maror, and none is left until morning.', '״על מצות ומררים יאכלהו. לא ישאירו ממנו עד בקר״.'),
+        firstAndSecond,
+        src('korbanPesach', '10:15', 'י, טו', 'The same differences as law. The hearth stands outside the Azarah so that it can be seen. The meal itself was eaten in the city.', 'ההבדלים להלכה. המוקד מוצג מחוץ לעזרה כדי שייראה. האכילה עצמה הייתה בעיר.'),
+      ],
+      eras: tents(() => ({
+        more: [src('bamidbar', '9:14', 'ט, יד', 'One statute for the stranger and for the native.', '״חקה אחת יהיה לכם ולגר ולאזרח הארץ״.')],
+      })),
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Shemini Atzeres
+// ---------------------------------------------------------------------------
+
+const eighthDay = src('bamidbar', '29:35–38', 'כט, לה–לח', 'One bull, one ram, seven lambs and a goat. The bull and the ram are shown here.', 'פר אחד, איל אחד, שבעה כבשים ושעיר. כאן מוצגים הפר והאיל.')
+const smallMeal = src('bSukkah', '55b', 'נה ע״ב', 'Seventy bulls for the seventy nations, one bull for the one nation, and the parable of the small meal.', 'שבעים פרים כנגד שבעים אומות, פר יחידי כנגד אומה יחידה, והמשל על הסעודה הקטנה.')
+
+const SHEMINI_ATZERES: EventDraft = {
+  id: 'shemini_atzeres',
+  title: ['Shemini Atzeres', 'שמיני עצרת'],
+  subtitle: ['One bull, one nation and the prayer for rain', 'פר אחד, אומה אחת ותפילת הגשם'],
+  badge: ['22 Tishrei', 'כ״ב בתשרי'],
+  overview: [
+    'For seven days of Sukkos seventy bulls were brought for the seventy nations. On the eighth day Israel brings one bull. It is a festival of its own: the watches cast lots again, rain is mentioned in the prayer, and the pilgrims take their leave with a blessing.',
+    'בשבעת ימי החג הקריבו שבעים פרים כנגד שבעים האומות. ביום השמיני מקריבים ישראל פר אחד. זהו רגל בפני עצמו: המשמרות חוזרות להפיס, מזכירים גשמים בתפילה, והעולים נפרדים בברכה.',
+  ],
+  notes: {
+    mishkan: note('commanded', [
+      'The offering was commanded here: “On the eighth day you shall have an assembly.” No book describes the day in the wilderness. The lots of the twenty-four watches come from the Temple.',
+      'הקרבן נצטווה כאן: ״ביום השמיני עצרת תהיה לכם״. אין בכתובים תיאור של היום הזה במדבר. הפיס של עשרים וארבע המשמרות ידוע מן המקדש.',
+    ], eighthDay),
+    shiloh: note('commanded', [
+      'No book describes this day at Shiloh. The mitzvah of the eighth day is for all generations.',
+      'אין בכתובים תיאור של היום הזה בשילה. מצוות היום השמיני נוהגת לדורות.',
+    ], src('vayikra', '23:36, 23:41', 'כג, לו; כג, מא', 'The eighth day, and a statute for all generations.', 'היום השמיני, וחוקת עולם לדורות.'), eighthDay),
+    bayis_rishon: note('recorded', [
+      'At the dedication of this House the people kept an assembly on the eighth day. They blessed the king and went to their tents “joyful and glad of heart”.',
+      'בחנוכת הבית הזה עשו ישראל עצרת ביום השמיני. הם ברכו את המלך והלכו לאהליהם ״שמחים וטובי לב״.',
+    ],
+    src('melachim1', '8:65–66', 'ח, סה–סו', 'The eighth day, and the blessing.', 'היום השמיני והברכה.'),
+    src('divrei2', '7:9–10', 'ז, ט–י', 'The assembly on the eighth day. The people went home on 23 Tishrei.', 'העצרת ביום השמיני. העם הלך לאהליו בכ״ג בתשרי.')),
+    bayis_sheni_ezra: note('recorded', [
+      'In the days of Ezra and Nechemyah the people kept the festival for seven days, “and on the eighth day an assembly, according to the law”.',
+      'בימי עזרא ונחמיה חגגו את החג שבעה ימים, ״וביום השמיני עצרת כמשפט״.',
+    ], src('nechemyah', '8:18', 'ח, יח', 'The eighth day in the time of Ezra.', 'היום השמיני בימי עזרא.')),
+    bayis_sheni: note('recorded', [
+      'The Mishnah describes this era. On the seven days of Sukkos the watches served by a fixed order. On the eighth day they went back to the lot, as on the other festivals.',
+      'המשנה מתארת את התקופה הזאת. בשבעת ימי החג עבדו המשמרות לפי סדר קבוע. בשמיני חזרו לפיס כברגלים.',
+    ], src('mSukkah', '5:6', 'ה, ו', 'The order of the watches, and the lot on the eighth day.', 'סדר המשמרות, והפיס בשמיני.')),
+    bayis_shlishi: note('awaited', [
+      'Zecharyah says that the nations will come up for Sukkos, and that a family that does not come will have no rain. The order of the Mishnah is shown here for the eighth day.',
+      'זכריה מתנבא שהגויים יעלו לחוג את חג הסוכות, ומי שלא יעלה – ״ולא עליהם יהיה הגשם״. כאן מוצג ליום השמיני הסדר שבמשנה.',
+    ], src('zecharyah', '14:16–17', 'יד, טז–יז', 'The nations, Sukkos and the rain.', 'הגויים, חג הסוכות והגשם.')),
+  },
+  stages: [
+    {
+      id: 'shatzeres_seventy_to_one', durationSec: 17, lighting: 'tamid_morning', audioCue: 'trumpets',
+      props: ['shatzeres_twentyfour_watches', 'shatzeres_single_bull'],
+      look: atAltar, fixed: true, shot: [[12.5, 12, -62.7], [10.7, 2, -14.8], 48],
+      shots: { tent: [[22.5, 12, -14.4], [1.6, 1.9, -2.5], 48], bayis_rishon: [[12.5, 12, -64.2], [10.6, 2, -15.5], 48], bayis_sheni: [[2.5, 9, -53.7], [0.4, 2, -41.9], 54], bayis_shlishi: [[2.5, 6, -53.7], [0.5, 1.9, -41.9], 54] },
+      title: ['From seventy bulls to one', 'משבעים פרים לפר אחד'],
+      subtitle: ['“Make Me a small meal”', '״עשו לי סעודה קטנה״'],
+      badge: ['Morning', 'שחרית'],
+      narration: [
+        'Thirteen bulls on the first day of Sukkos, twelve on the second, down to seven on the last: seventy in all, for the seventy nations. Today there is one bull and one ram, for Israel alone. The Gemara compares it to a king who made a great feast, and on the last day said to the one he loves: “Make me a small meal, so that I may enjoy your company.”',
+        'שלושה עשר פרים ביום הראשון של החג, שנים עשר בשני, ועד שבעה בשביעי: שבעים בסך הכול, כנגד שבעים אומות. היום פר אחד ואיל אחד, כנגד ישראל לבדם. משל למלך שעשה סעודה גדולה, וליום אחרון אמר לאוהבו: ״עשה לי סעודה קטנה כדי שאהנה ממך״.',
+      ],
+      sources: [
+        eighthDay, smallMeal,
+        src('bamidbar', '29:12–34', 'כט, יב–לד', 'The seventy bulls of Sukkos.', 'שבעים הפרים של חג הסוכות.'),
+        src('temidin', '10:3–5', 'י, ג–ה', 'The Musaf of Sukkos and of the eighth day.', 'מוספי החג והיום השמיני.'),
+      ],
+    },
+    {
+      id: 'shatzeres_payis_watches', durationSec: 16, lighting: 'midday', audioCue: 'crowd',
+      props: ['shatzeres_twentyfour_watches'],
+      look: atAltar, fixed: true, shot: [[36.1, 19, 0], [20.1, 2, 0], 48],
+      shots: { tent: [[19.5, 15, 0], [7.5, 1.9, 0], 48] },
+      title: ['The lot of the twenty-four watches', 'הפיס של עשרים וארבע המשמרות'],
+      subtitle: ['A festival of its own', 'רגל בפני עצמו'],
+      badge: ['All the watches together', 'כל המשמרות יחד'],
+      narration: [
+        'On Sukkos there were so many offerings that the watches shared them by a fixed order. On the eighth day there is one bull, and all twenty-four watches cast lots for it, as on the other festivals. The Sages gave a sign for six things in which the day stands alone: the lot, the blessing of the season, the name of the festival, the offering, the song and the blessing.',
+        'בחג היו הקרבנות מרובים, והמשמרות חלקו בהם לפי סדר קבוע. בשמיני יש פר אחד, וכל עשרים וארבע המשמרות מפיסות עליו, כברגלים. חכמים נתנו סימן לשישה דברים שהיום הזה עומד בהם בפני עצמו, פז״ר קש״ב: פיס, זמן, רגל, קרבן, שירה, ברכה.',
+      ],
+      sources: [
+        src('mSukkah', '5:6–7', 'ה, ו–ז', 'On the eighth day they go back to the lot, as on the festivals. All watches have an equal share in the offerings of the festivals.', 'בשמיני חזרו לפיס כברגלים. בשלושה פרקים בשנה היו כל המשמרות שוות באימורי הרגלים.'),
+        src('bSukkah', '48a', 'מח ע״א', 'The sign for the six things.', 'שמיני רגל בפני עצמו לעניין פז״ר קש״ב.'),
+        src('bSukkah', '55b', 'נה ע״ב', 'The lot of the eighth day. The half circle and the silver markers are choices of the model.', 'הפיס של היום השמיני. חצי העיגול וסימני הכסף הם בחירה של המודל.'),
+      ],
+      eras: tents(([here, hereHe]) => ({
+        subtitle: ['Shown for teaching', 'מוצג לשם לימוד'],
+        narration: [
+          `In the Temple all twenty-four watches of Kohanim cast lots for the one bull of the eighth day. The Gemara says that Moshe made eight watches, and that they grew to twenty-four in the days of Shmuel and David. The twenty-four are shown ${here} for teaching.`,
+          `במקדש הפיסו כל עשרים וארבע משמרות הכהונה על הפר האחד של היום השמיני. בגמרא נאמר שמשה תיקן שמונה משמרות, ובימי שמואל ודוד נעשו עשרים וארבע. עשרים וארבעתן מוצגות ${hereHe} לשם לימוד.`,
+        ],
+        more: [twentyFourWatches],
+      })),
+    },
+    {
+      id: 'shatzeres_geshem_prayer', durationSec: 17, lighting: 'tamid_afternoon', audioCue: 'wind',
+      props: ['shatzeres_geshem_assembly', 'shatzeres_single_bull'],
+      look: atMeeting, fixed: true, shot: [[-9.4, 4, 3.4], [0, 2, 0], 48],
+      shots: { mishkan: [[14.1, 8, -5.1], [0, 1.9, 0], 50], shiloh: [[9.4, 6, -3.4], [0, 1.9, 0], 48] },
+      title: ['The mention of rain', 'הזכרת גשמים'],
+      subtitle: ['Gevuros Geshamim', 'גבורות גשמים'],
+      badge: ['The prayer of Musaf', 'תפילת המוספים'],
+      narration: [
+        'On Sukkos the world is judged for water. Yet rain during the seven days is not a good sign, because people still sit in the sukkah. Rabbi Yehoshua therefore says that the might of rain is first mentioned on the last day of the festival. He who leads Musaf begins it. This is praise. The request for rain comes later in the winter.',
+        'בחג נידונים על המים. אבל גשם בשבעת הימים אינו סימן ברכה, כי עדיין יושבים בסוכה. לכן אומר רבי יהושע שמזכירים גבורות גשמים מיום טוב האחרון של חג, והמתפלל מוסף הוא המתחיל להזכיר. זהו שבח בלבד, ואת השאלה על הגשמים שואלים מאוחר יותר.',
+      ],
+      sources: [
+        src('mTaanis', '1:1–3', 'א, א–ג', 'When rain is mentioned and when it is asked for. Rabbi Eliezer says that it is mentioned from the first day.', 'מאימתי מזכירים ומאימתי שואלים. רבי אליעזר אומר: מיום טוב הראשון של חג.'),
+        src('mRoshHashanah', '1:2', 'א, ב', 'On Sukkos the world is judged for water.', 'ובחג נידונים על המים.'),
+        src('tefillah', '2:15', 'ב, טו', 'It is mentioned from Musaf of the last day of the festival. The gathering in the Azarah is a choice of the model.', 'מזכירים מתפילת מוסף של יום טוב האחרון של חג. ההתכנסות בעזרה היא בחירה של המודל.'),
+      ],
+      eras: {
+        ...tents(([here, hereHe]) => ({
+          badge: ['Shown for teaching', 'לשם לימוד'],
+          narration: [
+            `The Torah promises: “I will give the rain of your land in its time.” The Sages later fixed the mention of rain in Musaf of the last day of the festival. How the people prayed for rain ${here} is not told.`,
+            `התורה מבטיחה: ״ונתתי מטר ארצכם בעתו״. חכמים קבעו לימים את הזכרת הגשמים במוסף של יום טוב האחרון של חג. כיצד התפללו על הגשם ${hereHe} לא נתפרש.`,
+          ],
+          more: [src('devarim', '11:14', 'יא, יד', 'Rain in its time.', '״ונתתי מטר ארצכם בעתו יורה ומלקוש״.')],
+        })),
+        bayis_rishon: {
+          narration: [
+            'When Shlomo dedicated this House he prayed about rain: when the heavens are shut and the people pray toward this place, “hear in heaven, and give rain upon Your land”. The Sages later fixed the mention of rain in Musaf of the last day of the festival.',
+            'כשחנך שלמה את הבית הזה התפלל גם על הגשם: בהעצר שמים, והתפללו אל המקום הזה, ״ואתה תשמע השמים... ונתתה מטר על ארצך״. חכמים קבעו לימים את הזכרת הגשמים במוסף של יום טוב האחרון של חג.',
+          ],
+          more: [src('melachim1', '8:35–36', 'ח, לה–לו', 'The prayer of Shlomo for rain.', 'תפילת שלמה על הגשם.')],
+        },
+      },
+    },
+    {
+      id: 'shatzeres_farewell_blessing', durationSec: 17, lighting: 'tamid_afternoon', audioCue: 'levite_song',
+      props: ['shatzeres_geshem_assembly', 'shatzeres_twentyfour_watches'],
+      look: atMeeting, fixed: true, shot: [[0.9, 32, 33.9], [-33, 6.2, 0], 54],
+      shots: {
+        mishkan: [[16.8, 14, 10.9], [-23.8, 1.9, 0], 48], shiloh: [[16.8, 27, 10.9], [-23.8, 1.9, 0], 54], bayis_rishon: [[0.2, 32, 33.9], [-33.7, 2, 0], 54],
+        bayis_sheni: [[-7.7, 28, -51], [-34.3, 6.2, -9], 54], bayis_shlishi: [[24.8, 18, 0], [-5.2, 1.9, 0], 54],
+      },
+      title: ['The pilgrims take their leave', 'ברכת הפרידה'],
+      subtitle: ['“Your parting is hard for Me”', '״קשה עלי פרידתכם״'],
+      badge: ['The end of the festival', 'מוצאי החג'],
+      narration: [
+        'The festival ends with a blessing, as on the eighth day of Shlomo: “They blessed the king and went to their tents joyful and glad of heart.” Rashi brings the words of the Midrash: like a king who asks his children to stay one more day, Hashem says to Israel: “Your parting is hard for Me.” The pilgrims stay in the city that night and go home in the morning.',
+        'החג מסתיים בברכה, כביום השמיני של שלמה: ״ויברכו את המלך וילכו לאהליהם שמחים וטובי לב״. רש״י מביא את דברי המדרש: כמלך המבקש מבניו להתעכב עוד יום אחד, אומר הקב״ה לישראל: ״קשה עלי פרידתכם״. העולים לנים בעיר בלילה ההוא ופונים לביתם בבוקר.',
+      ],
+      sources: [
+        src('melachim1', '8:66', 'ח, סו', 'The blessing on the eighth day.', 'הברכה ביום השמיני.'),
+        src('rashiVayikra', '23:36', 'כג, לו', 'The king who asks his children to stay one more day.', 'המלך המבקש מבניו להתעכב עמו עוד יום אחד.'),
+        smallMeal,
+        src('mSukkah', '4:8', 'ד, ח', 'Hallel and joy are for all eight days. The last day has the same honor.', 'ההלל והשמחה שמונה, וחייב אדם בכבוד יום טוב האחרון של חג.'),
+        src('devarim', '16:7', 'טז, ז', 'The pilgrim stays the night and leaves in the morning.', '״ופנית בבקר והלכת לאהליך״.'),
+      ],
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
+// Anshei Ma'amad and the public fast
+// ---------------------------------------------------------------------------
+
+const standOver = src('mTaanis', '4:2', 'ד, ב', 'How can a person’s offering be brought while he does not stand over it? The early prophets set twenty-four watches, and for each a Ma’amad of Kohanim, Levi’im and Israelites.', 'וכי היאך קרבנו של אדם קרב והוא אינו עומד על גביו? התקינו נביאים הראשונים עשרים וארבע משמרות, ועל כל משמר מעמד של כהנים, של לויים ושל ישראלים.')
+/** Mishnah Rosh Hashanah 3:4: on a fast the two trumpets stand in the middle. On Rosh Hashanah they stand at the sides (3:3). */
+const fastHorns = src('mRoshHashanah', '3:3–4', 'ג, ג–ד', 'On fasts the horns are bent, of rams, and their mouths are covered with silver. The Mishnah puts the two trumpets in the middle. On Rosh Hashanah they stand at the sides.', 'בתעניות – בשל זכרים כפופים, ופיהם מצופה כסף, ושתי חצוצרות באמצע. בראש השנה החצוצרות מן הצדדים.')
+const sixBlessings = src('mTaanis', '2:1–5', 'ב, א–ה', 'The Teivah, the ashes, the words of the elder and the six added blessings.', 'התיבה, האפר, דברי הכיבושים ושש הברכות הנוספות.')
+
+const MAAMAD_TAANIS: EventDraft = {
+  id: 'maamad_taanis',
+  title: ['Anshei Ma’amad · The Public Fast', 'אנשי מעמד · תענית ציבור'],
+  subtitle: ['Israel stands over the offering and calls to Hashem', 'ישראל עומדים על הקרבן וקוראים אל ה׳'],
+  badge: ['Each week, and in time of need', 'בכל שבוע, ובעת צרה'],
+  overview: [
+    'Each week men from all Israel stand over the daily Tamid in the name of the whole people. When rain does not come, the community fasts. Trumpets and shofar sound together, the Teivah is brought out with ashes on it, and six blessings are added to the prayer.',
+    'בכל שבוע עומדים אנשים מכל ישראל על קרבן התמיד בשם העם כולו. כשהגשמים נעצרים גוזרים תענית על הציבור. חצוצרות ושופר נשמעים יחד, מוציאים את התיבה ונותנים עליה אפר, ומוסיפים שש ברכות בתפילה.',
+  ],
+  notes: {
+    mishkan: note('not_practised', [
+      'The prophets set the Ma’amados later, but the Mishnah learns them from a command given in the wilderness: “My offering, My bread... you shall take care to bring to Me in its time.” The trumpets for a time of trouble were commanded here too.',
+      'את המעמדות התקינו הנביאים לימים, אבל המשנה לומדת אותם ממצווה שנאמרה במדבר: ״את קרבני לחמי לאשי... תשמרו להקריב לי במועדו״. גם מצוות החצוצרות בעת צרה נאמרה כאן.',
+    ],
+    src('bamidbar', '28:2', 'כח, ב', 'The command of the Tamid.', 'מצוות קרבן התמיד.'),
+    src('bamidbar', '10:9', 'י, ט', 'The trumpets in a time of trouble.', '״והרעתם בחצצרת ונזכרתם לפני ה׳״.')),
+    shiloh: note('not_practised', [
+      'The twenty-four watches date from Shmuel and David, after the days of Shiloh. Shmuel himself gathered Israel to fast at Mitzpah, where they poured out water before Hashem.',
+      'עשרים וארבע המשמרות הן מימי שמואל ודוד, אחרי ימי שילה. שמואל עצמו קיבץ את ישראל לצום במצפה, ושם שפכו מים לפני ה׳.',
+    ], twentyFourWatches, src('shmuel1', '7:5–6', 'ז, ה–ו', 'The fast at Mitzpah.', 'הצום במצפה.')),
+    bayis_rishon: note('recorded', [
+      'The early prophets set the Ma’amados. King Yehoshafat proclaimed a fast over all Yehudah, and stood to pray in the House of Hashem, before the new court. The details of the prayer come from the Mishnah.',
+      'הנביאים הראשונים התקינו את המעמדות. יהושפט המלך קרא צום על כל יהודה ועמד להתפלל בבית ה׳, לפני החצר החדשה. פרטי התפילה לקוחים מן המשנה.',
+    ], twentyFourWatches, src('divrei2', '20:3–13', 'כ, ג–יג', 'The fast of Yehoshafat.', 'הצום שקרא יהושפט.')),
+    bayis_sheni_ezra: note('recorded', [
+      'Four watches came back from Bavel, and the prophets among them made twenty-four of them again. On 24 Tishrei the people gathered “with fasting and with sackcloth, and earth upon them”.',
+      'ארבע משמרות עלו מן הגולה, ועמדו נביאים שביניהם וחילקו אותן לעשרים וארבע. בכ״ד בתשרי נאספו בני ישראל ״בצום ובשקים ואדמה עליהם״.',
+    ],
+    src('bTaanis', '27a–b', 'כז ע״א–ע״ב', 'The four watches that returned become twenty-four.', 'ארבע המשמרות שעלו נעשו עשרים וארבע.'),
+    src('nechemyah', '9:1–3', 'ט, א–ג', 'The fast in the days of Nechemyah.', 'הצום בימי נחמיה.')),
+    bayis_sheni: note('recorded', [
+      'Maseches Taanis describes both: the Ma’amad of each week, and the order of the fast for rain. It tells how Rabbi Chalafta and Rabbi Chananyah ben Teradyon followed the order of the Temple in their own towns. The Sages said that this was done only at the eastern gate and on Har HaBayis.',
+      'במסכת תענית מתוארים שניהם: המעמד של כל שבוע, וסדר התענית על הגשמים. מסופר בה שרבי חלפתא ורבי חנניה בן תרדיון נהגו בעריהם כסדר המקדש, ואמרו חכמים: ״לא היינו נוהגים כן אלא בשער מזרח ובהר הבית״.',
+    ], standOver, sixBlessings),
+    bayis_shlishi: note('awaited', [
+      'Zecharyah says that the fasts will become “joy and gladness and happy festivals”. The Ma’amad over the Tamid is shown as in the Mishnah. The fast is shown for teaching.',
+      'זכריה מתנבא שהצומות יהיו ״לששון ולשמחה ולמעדים טובים״. המעמד שעל קרבן התמיד מוצג כסדר המשנה. סדר התענית מוצג לשם לימוד.',
+    ], src('zecharyah', '8:19', 'ח, יט', 'The fasts become festivals.', 'הצומות נהפכים למועדים.')),
+  },
+  stages: [
+    {
+      id: 'maamad_nikanor_stand', durationSec: 17, lighting: 'tamid_morning', audioCue: 'reading',
+      props: ['maamad_delegates'],
+      look: atMeeting, fixed: true, shot: [[-7.4, 4, 4], [-0.5, 2, 0], 48],
+      title: ['Standing over the Tamid', 'עומדים על קרבן התמיד'],
+      subtitle: ['The delegates of all Israel', 'שלוחיהם של כל ישראל'],
+      badge: ['The morning Tamid', 'תמיד של שחר'],
+      narration: [
+        '“How can a person’s offering be brought while he does not stand over it?” The Tamid belongs to all Israel, so men of the Ma’amad stand here for everyone. At the same time the others of their group gather in their towns and read the story of Creation. From Monday to Thursday they fast.',
+        '״וכי היאך קרבנו של אדם קרב והוא אינו עומד על גביו?״ קרבן התמיד הוא של כל ישראל, ולכן עומדים כאן אנשי המעמד בשם כולם. באותה שעה מתכנסים חבריהם בעריהם וקוראים במעשה בראשית. מיום שני ועד יום חמישי הם מתענים.',
+      ],
+      sources: [
+        standOver,
+        src('mTaanis', '4:3', 'ד, ג', 'The fasts of the week and the portion of each day. The Mishnah speaks of the reading in the towns. The model shows it here too.', 'תעניות השבוע והקריאה של כל יום. המשנה מדברת בקריאה שבערים, ובמודל היא מוצגת גם כאן.'),
+        src('bamidbar', '28:2', 'כח, ב', 'The command of the Tamid.', 'מצוות קרבן התמיד.'),
+        src('keilim', '6:1–9', 'ו, א–ט', 'The laws of the Ma’amad.', 'הלכות אנשי מעמד.'),
+      ],
+      eras: tents(([here, hereHe]) => ({
+        badge: ['Shown for teaching', 'לשם לימוד'],
+        narration: [
+          `“How can a person’s offering be brought while he does not stand over it?” In the Temple men of the Ma’amad stood over the Tamid for all Israel, while the others gathered in their towns and read the story of Creation. This had not been set ${here}. It is shown for teaching.`,
+          `״וכי היאך קרבנו של אדם קרב והוא אינו עומד על גביו?״ במקדש עמדו אנשי המעמד על קרבן התמיד בשם כל ישראל, וחבריהם התכנסו בעריהם וקראו במעשה בראשית. ${hereHe} עוד לא הותקן הדבר, והוא מוצג לשם לימוד.`,
+        ],
+      })),
+    },
+    {
+      id: 'maamad_fast_trumpets', durationSec: 17, lighting: 'midday', audioCue: 'fast_trumpets',
+      props: ['maamad_delegates', 'maamad_fast_horn'],
+      look: atDuchan, fixed: true, shot: [[8.2, 3.4, 3.4], [0.9, 2.6, 0], 48],
+      shots: { tent: [[8.7, 3.4, 5.2], [3.4, 2.6, 0], 54], bayis_rishon: [[4.2, 3.4, 17.5], [0.2, 2.6, 10.6], 48], bayis_shlishi: [[7.5, 3.4, 13.1], [0.2, 2.7, 9.7], 48] },
+      title: ['The trumpets of the fast', 'חצוצרות התענית'],
+      subtitle: ['The trumpets sound long, the shofar short', 'החצוצרות מאריכות והשופר מקצר'],
+      badge: ['A fast for rain', 'תענית על הגשמים'],
+      narration: [
+        'On Rosh Hashanah the shofar sounds long and the trumpets short. On a public fast it is the other way round: the shofar sounds short and the trumpets long, because the mitzvah of the day is the trumpets. The horn is the bent horn of a ram, and its mouth is covered with silver.',
+        'בראש השנה השופר מאריך והחצוצרות מקצרות. בתענית ציבור הדבר הפוך: ״שופר מקצר וחצוצרות מאריכות, שמצות היום בחצוצרות״. השופר הוא קרן כפופה של איל, ופיו מצופה כסף.',
+      ],
+      sources: [
+        fastHorns,
+        src('mTaanis', '2:5', 'ב, ה', 'The trumpets sound after each blessing, at the eastern gate and on Har HaBayis.', 'תוקעים ומריעים על כל ברכה, בשער המזרח ובהר הבית.'),
+        src('bamidbar', '10:9', 'י, ט', 'The trumpets in a time of trouble.', '״והרעתם בחצצרת״.'),
+        src('taaniyos', '1:1–4', 'א, א–ד', 'It is a mitzvah to call out and to sound the trumpets in every trouble.', 'מצוות עשה לזעוק ולהריע בחצוצרות על כל צרה שתבוא על הציבור.'),
+      ],
+      eras: tents(() => ({ badge: ['Shown for teaching', 'לשם לימוד'] })),
+    },
+    {
+      id: 'maamad_six_blessings', durationSec: 18, lighting: 'tamid_afternoon', audioCue: 'reading',
+      props: ['maamad_fast_horn', 'maamad_prayer_ark'],
+      look: atOx, fixed: true, shot: [[12.7, 4, 9], [2, 1.8, 0], 48],
+      title: ['Six blessings before the Teivah', 'שש ברכות לפני התיבה'],
+      subtitle: ['“He Who answered Avraham, He will answer you”', '״מי שענה את אברהם הוא יענה אתכם״'],
+      badge: ['The last seven fasts', 'שבע תעניות אחרונות'],
+      narration: [
+        'The Teivah is brought out to the open place, and ashes are put on it and on the heads of the people. The eldest says: “My brothers, of the people of Nineveh it does not say that Hashem saw their sackcloth and their fast, but that He saw their deeds.” Then six blessings are added to the eighteen, and each ends with the words “He Who answered... He will answer you.”',
+        'מוציאים את התיבה לרחובה של עיר, ונותנים אפר על גבי התיבה ובראש כל אחד ואחד. הזקן שבהם אומר: ״אחינו, לא נאמר באנשי נינוה וירא את שקם ואת תעניתם, אלא וירא את מעשיהם״. אחר כך מוסיפים שש ברכות על שמונה עשרה, ובכל אחת אומרים: ״מי שענה... הוא יענה אתכם״.',
+      ],
+      sources: [
+        sixBlessings,
+        src('taaniyos', '4:1–17', 'ד, א–יז', 'The order of the prayer. In Jerusalem the people gathered on Har HaBayis, before the eastern gate. The model shows the Teivah on the east, outside the Azarah.', 'סדר התפילה. בירושלים היו מתכנסים בהר הבית כנגד שער המזרח. במודל מוצגת התיבה במזרח, מחוץ לעזרה.'),
+        src('bTaanis', '16a', 'טז ע״א', 'Why the Teivah is brought out and why ashes are put on it.', 'טעם הוצאת התיבה לרחוב וטעם האפר שעל גביה.'),
+      ],
+      eras: tents(([here, hereHe]) => ({
+        badge: ['Shown for teaching', 'לשם לימוד'],
+        narration: [
+          `The Mishnah describes the fast in the days of the Temple. The Teivah was brought out, and ashes were put on it and on the heads of the people. Six blessings were added to the prayer, and each ended with “He Who answered... He will answer you.” This order was not yet known ${here}.`,
+          `במשנה מתואר סדר התענית בימי המקדש. הוציאו את התיבה ונתנו אפר על גביה ובראש כל אחד ואחד. הוסיפו שש ברכות בתפילה, ובכל אחת אמרו: ״מי שענה... הוא יענה אתכם״. ${hereHe} עוד לא נקבע הסדר הזה.`,
+        ],
+      })),
+    },
+    {
+      id: 'maamad_neilah_hope', durationSec: 16, lighting: 'twilight', audioCue: 'fast_trumpets',
+      props: ['maamad_prayer_ark', 'maamad_delegates'],
+      look: atOx, fixed: true, shot: [[-11, 4.5, -7.5], [2, 1.8, 0], 48],
+      shots: { mishkan: [[-11, 6, -7.5], [2, 1.8, 0], 48], shiloh: [[-7.6, 4.5, -11.5], [2, 1.8, 0], 48] },
+      title: ['Ne’ilah at sunset', 'נעילה עם שקיעת החמה'],
+      subtitle: ['The fourth prayer of the day', 'התפילה הרביעית של היום'],
+      badge: ['The closing of the gates', 'נעילת שערים'],
+      narration: [
+        'On fasts, at the Ma’amados and on Yom Kippur the day has four prayers: Shacharis, Musaf, Minchah and Ne’ilah, the closing of the gates. At each of them the Kohanim may lift their hands to bless. The sun goes down, and the people still stand before Hashem in hope.',
+        'בשלושה פרקים בשנה כהנים נושאים את כפיהם ארבע פעמים ביום: בתעניות, במעמדות וביום הכיפורים. אלו הן התפילות: שחרית, מוסף, מנחה ונעילת שערים. השמש שוקעת, והעם עדיין עומד לפני ה׳ בתקווה.',
+      ],
+      sources: [
+        src('mTaanis', '4:1', 'ד, א', 'The four prayers and the blessing of the Kohanim.', 'ארבע התפילות ונשיאת הכפיים.'),
+        src('bTaanis', '26b', 'כו ע״ב', 'The opinions about the blessing of the Kohanim at Minchah and Ne’ilah of a fast.', 'המחלוקת על נשיאת כפיים במנחה ובנעילה של תענית.'),
+        src('keilim', '6:4', 'ו, ד', 'The four prayers of the Ma’amad.', 'ארבע התפילות של אנשי מעמד.'),
+      ],
+      eras: tents(() => ({ badge: ['Shown for teaching', 'לשם לימוד'] })),
+    },
+  ],
+}
+
+// ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
 
-const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH] as const
+const DRAFTS = [SUKKOS, PESACH, SHAVUOS, HAKHEL, YOVEL, ROSH_CHODESH, PARAH_ADUMAH, SHABBOS, KIDDUSH_HACHODESH, KORBAN_HAOMER, ROSH_HASHANAH, CHANUKAS_HABAYIS, TU_BAV, CHANUKAH, SHALOSH_REGALIM, PESACH_SHENI, SHEMINI_ATZERES, MAAMAD_TAANIS] as const
 
 const LANGUAGES = { en: 0, he: 1 } as const
 type Language = keyof typeof LANGUAGES

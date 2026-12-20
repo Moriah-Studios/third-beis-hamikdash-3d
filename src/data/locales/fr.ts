@@ -730,6 +730,10 @@ export const LOCALE_FR: LocalePack = {
     chanukas_habayis: '‘Hanoukat HaBayith · La dédicace du Sanctuaire',
     tu_bav_eitzim: 'Tou BeAv · Korban Etsim',
     chanukah_kislev: '‘Hanouka · L’autel et la Ménora rétablis',
+    shalosh_regalim: 'Chaloch Regalim · La montée des pèlerins',
+    pesach_sheni: 'Pessa’h Chéni · La seconde chance',
+    shemini_atzeres: 'Chemini Atséret · Le taureau unique et la prière pour la pluie',
+    maamad_taanis: 'Anché Maamad · Les délégués d’Israël et le jeûne public',
   },
   guidedTours: {
     first_visit: 'Première visite : du Har HaBayith au Dévir',

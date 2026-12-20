@@ -858,6 +858,10 @@ export const LOCALE_ES = {
     chanukas_habayis: 'Janukat HaBayit · La dedicación del Santuario',
     tu_bav_eitzim: 'Tu BeAv · Korbán Eitzim',
     chanukah_kislev: 'Jánuca · Restauración del altar y la Menorah',
+    shalosh_regalim: 'Shalosh Regalim · La subida de los peregrinos',
+    pesach_sheni: 'Pésaj Shení · La segunda oportunidad',
+    shemini_atzeres: 'Sheminí Atzéret · El toro único y la plegaria por la lluvia',
+    maamad_taanis: 'Anshei Maamad · Los delegados de Israel y el ayuno público',
   },
 
   guidedTours: {

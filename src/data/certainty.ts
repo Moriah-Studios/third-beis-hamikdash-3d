@@ -430,8 +430,8 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
     'Divrei HaYamim I 24, Taanis 27a, and Klei HaMikdash 4:3–22 explicitly define the 24 watches, daily Batei Avos, 8-tier priestly hierarchy, and hereditary succession.',
     'דברי הימים א׳, תענית והרמב״ם מגדירים במפורש את עשרים וארבע המשמרות, בתי האבות, שמונה דרגות הכהונה וירושת המשרות.'),
   maamados_delegations: badge('explicit',
-    'Mishnah Taanis 4:2–5 and Klei HaMikdash 6:1–11 explicitly specify the 24 lay delegations, Mon–Thu fasts, Genesis 1 readings, four prayers, and Korban HaEitzim link.',
-    'משנת תענית והרמב״ם מפרטים במפורש את עשרים וארבעה המעמדות, תעניות שני–חמישי, קריאות בראשית, ארבע התפילות וזיקת קרבן העצים.'),
+    'Mishnah Taanis 4:2–5, Klei HaMikdash 6:1–11, Mishnah Rosh Hashanah 3:4, and Mishnah Taanis 2:1–5 explicitly specify the 24 lay delegations, Mon–Thu fasts, Genesis 1 readings, Korban HaEitzim link, public fast-day Ark assembly, six blessings, and two long silver trumpets in the middle flanked by curved rams’ horns.',
+    'משנת תענית ב׳ וד׳, משנת ראש השנה ג׳, ד׳ והרמב״ם מפרטים במפורש את עשרים וארבעה המעמדות, תעניות שני–חמישי, קריאות בראשית, זיקת קרבן העצים, הוצאת התיבה לרחובה של עיר, שש הברכות ושתי החצוצרות באמצע בין שופרות כפופים.'),
   kohen_gadol_special_laws: badge('explicit',
     'Vayikra 21:10–15, Yoma 18a, Sanhedrin 18b–19a, and Klei HaMikdash 5:1–16 explicitly codify the Kohen Gadol’s distinct qualifications, mourning, marriage, testimony, and daily Chavitin.',
     'ויקרא, יומא, סנהדרין והרמב״ם פוסקים במפורש את מעלות הכהן הגדול, דיני אבלותו, נישואיו, עדותו וחביתין יומיות.'),
@@ -485,6 +485,17 @@ export const SOURCE_CERTAINTY: Readonly<Record<string, CertaintyInfo>> = {
   chinuch_mikdash_mitzvos: badge('explicit',
     'Sefer HaChinuch (#95–109, #132, #254, #388) and Semag (Positive #163–175) explicitly enumerate the Torah’s commandments governing the Mikdash, its vessels, and reverence.',
     'ספר החינוך וסמ״ג מונים במפורש את מצוות התורה בבניין המקדש, כליו ומוראו.'),
+
+  // Pass #113 Track 113D — Avodah Expansion Wave A
+  shalosh_regalim_reiyah: badge('explicit',
+    'Shemos 23:14–17, Devarim 16:16–17, Mishnah Chagigah 1:1–4 & 3:7–8, Bavli Chagigah 26b, Yoma 54a, and Rambam Hilchos Chagigah 1:1–2:14 explicitly state the pilgrimage offerings and festival display of the Shulchan.',
+    'שמות כ״ג, דברים ט״ז, משנת חגיגה, בבלי חגיגה כ״ו ע״ב, יומא נ״ד ע״א ורמב״ם הלכות חגיגה מפרטים במפורש את קרבנות הרגל ואת הגבהת השולחן לעולי הרגל.'),
+  pesach_sheni_rite: badge('explicit',
+    'Bamidbar 9:1–14, Mishnah Pesachim 9:1–4, Bavli Pesachim 95b, and Rambam Hilchos Korban Pesach 5:1–9, 10:15 explicitly define Pesach Sheni, its single-night observance, home chametz allowance, and Hallel recited during offering while omitted at eating.',
+    'במדבר ט׳, משנת פסחים ט׳, בבלי פסחים צ״ה ע״ב ורמב״ם הלכות קרבן פסח מפרטים במפורש את דיני פסח שני, לילה אחד, חמץ בבית והלל בעשייתו בלא הלל באכילתו.'),
+  shemini_atzeres_musaf: badge('explicit',
+    'Bamidbar 29:35–38, Mishnah Sukkah 4:8 & 5:6–7, Bavli Sukkah 55b, Mishnah Taanis 1:1, and Rambam Hilchos Temidin UMusafin 10:10–13 explicitly specify the single-bull Musaf, shared 24-watch Payis, PaZaR KeSheV distinctions, and Gevuros Geshamim.',
+    'במדבר כ״ט, משנת סוכה, בבלי סוכה נ״ה ע״ב, משנת תענית א׳, א׳ ורמב״ם הלכות תמידין ומוספין מפרטים במפורש את מוסף הפר האחד, פייס עשרים וארבע המשמרות, דיני פז״ר קש״ב והזכרת גבורות גשמים.'),
 
   siloam_first_temple_dam: badge('reconstruction',
     'Archaeological context: radiocarbon-dated monumental dam at the southern Tyropoeon. Primary Torah and Chazal sources govern the Sanctuary architecture.',

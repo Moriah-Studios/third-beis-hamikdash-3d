@@ -484,7 +484,7 @@ function createAmbientGraph(engine: AudioEngine): AmbientGraph {
 }
 
 // ---------------------------------------------------------------------------
-// Festival Synthesis (All 11 FestivalAudioCue types, enriched by festivalId & stageId)
+// Festival Synthesis (All 12 FestivalAudioCue types, enriched by festivalId & stageId)
 // ---------------------------------------------------------------------------
 
 interface NoteSpec {
@@ -519,6 +519,7 @@ const VERSE = [0, 0, 2, 2, 3, 2, 2, 0, null, null, 2, 3, 5, 3, 2, 2, 0, -2, 0, n
 const VOWELS = [[640, 1150], [430, 1850], [390, 820], [520, 1500]] as const
 
 function festivalBusForCue(cue: FestivalAudioCue): AudioBusName {
+  // 'fast_trumpets' (Mishnah Rosh Hashanah 3:3–4) is music like 'shofar' and 'trumpets', so it takes the courtyard reverb below.
   return cue === 'water' || cue === 'night_fire' || cue === 'pyre' || cue === 'wind' || cue === 'crowd'
     ? 'sfx'
     : 'music'
@@ -678,6 +679,10 @@ class FestivalScene {
       case 'flute':
         this.murmur(0.05)
         break
+      case 'fast_trumpets':
+        // The assembly of a public fast stands hushed in the court.
+        this.murmur(0.06)
+        break
     }
   }
 
@@ -804,6 +809,24 @@ class FestivalScene {
         }
         this.trumpets(at, step % 3 ? 2.7 : 1.85, 0.105)
         return step % 3 ? (isPesach ? 6.8 : 9.8) : 2.15
+      }
+      case 'fast_trumpets': {
+        // Mishnah Rosh Hashanah 3:3–4, the mirror image of Rosh HaShanah (see the block at the top of this method):
+        // there the shofar is held long and the two trumpets are cut short; on a public fast the two silver trumpets
+        // are held long, and the curved shofar of rams' horns sounds short inside them, because the mitzvah of the
+        // day is with the trumpets. Tekiah, Teruah, Tekiah.
+        const phase = step % 3
+        const held = phase === 0 ? 2.1 : phase === 1 ? 1.9 : 2.3
+        this.silverTrumpets(at, held, 0.1)
+        if (phase === 1) {
+          // Teruah: three crisp broken blasts in the middle of the held trumpets (about 0.8 s together).
+          const first = at + (held - 0.8) / 2
+          for (let i = 0; i < 3; i++) this.horn(first + i * 0.28, 0.24, 0.16, 0.03)
+        } else {
+          // Tekiah: one short curved-horn burst in the middle of the held trumpets.
+          this.horn(at + (held - 0.8) / 2, 0.8, 0.17, 0.05)
+        }
+        return held + 3.6
       }
       case 'instruments': {
         const beat = 0.22
@@ -932,6 +955,16 @@ class FestivalScene {
     for (const [semitones, loud] of [[12, 1], [19, 0.72]] as const) {
       this.note('trumpet', { hz: pitch(semitones), at, length, level: level * loud, attack, release: attack * 2 }, this.out)
     }
+  }
+
+  /** Two long silver trumpets, an octave and a fifth above the root, that swell slowly and are held. */
+  private silverTrumpets(at: number, length: number, level: number): void {
+    const attack = Math.min(0.55, length * 0.3)
+    const release = Math.min(0.4, length * 0.2)
+    for (const [semitones, loud, drift] of [[12, 1, 1], [19, 0.78, 1.003], [24, 0.4, 0.998]] as const) {
+      this.note('trumpet', { hz: pitch(semitones) * drift, at, length, level: level * loud, attack, release }, this.out)
+    }
+    this.burst(at, Math.min(0.3, length), level * 0.18, 'bandpass', 2600, true)
   }
 
   private reed(at: number, hz: number, length: number, level: number): void {

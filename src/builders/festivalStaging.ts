@@ -8981,6 +8981,296 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
 }
 
 // ---------------------------------------------------------------------------
+// Pilgrimage, Iyar, the eighth day and the weekly delegation.
+const besideSite = ([x, y, z]: Vec3, dx: number, dz: number, dy = 0): Vec3 => [x + dx, y + dy, z + dz];
+
+// The optional eastern court has its own paving. Stay in the central square, north of the stream.
+function easternSquare(era: TempleEraId, site: FestivalSite): Vec3 {
+  const [x, y, z] = site.ox;
+  return [x, era === 'bayis_shlishi' && shittos.ezrasNashim ? EZRAS_NASHIM_THIRD.floor : y, z];
+}
+
+function viewingLines(kit: Kit, at: Vec3, count: number, mood: 'joy' | 'quiet' | 'rain'): Part[] {
+  return range(count).map((i) => {
+    const raised = mood === 'joy' && i % 3 === 0;
+    const shape = kit.figure(`regel ${mood} ${i % 9}`, 'mid', { ...MAN, feet: true }, {
+      nod: mood === 'rain' ? -0.42 : raised ? -0.17 : 0.05, turn: Math.sin(i % 9) * 0.13,
+      right: raised ? [-0.62, 3.35, 0.47] : [-0.35, 2.03, 0.54], left: [0.39, 2.18, 0.52],
+    });
+    return { shape, color: dyeOf(i), turn: WEST, at: besideSite(at, i % 2 ? 0.96 : -0.96, (i - (count - 1) / 2) * 0.87) };
+  });
+}
+
+// The open working lane between the rings and the flaying posts.
+function northOfferings(kit: Kit, site: FestivalSite, bull: boolean): THREE.Mesh {
+  const at = besideSite(site.staves, -1.3, kit.era === 'shiloh' ? 1 : 0);
+  const main = bull ? kit.shape('bull', () => model((m) => drawOx(m, linear(0x6b4229), false)))
+    : kit.shape('regel lamb', () => model((m) => drawLamb(m, 'near')));
+  const ram = kit.shape('ram', () => model((m) => drawLamb(m, 'near', linear(0xcdbb9b), 'ram')));
+  const guide = kit.figure('regel guide', 'mid', KOHEN, { nod: 0.22, right: [-0.44, 1.72, 0.59], left: [0.36, 1.95, 0.48] });
+  return kit.still(bull ? 'one bull and one ram' : 'Olas Re’iyah and Shalmei Chagigah', 'mizbeach_haolah', [
+    { shape: main, at, turn: SOUTH }, { shape: ram, at: besideSite(at, 2.65, 0), turn: SOUTH, size: 1.18 },
+    { shape: guide, at: besideSite(at, 1.18, 3.25), turn: NORTH },
+    { shape: guide, at: besideSite(at, 3.55, 2.25), turn: NORTH + 0.4 },
+  ]);
+}
+
+// Soft glints of warm vapour or falling rain. One shared, unlit draw per piece.
+function festivalMist(kit: Kit, at: Vec3, rain: boolean) {
+  const material = kit.own(new THREE.MeshBasicMaterial({
+    color: rain ? 0xbde5ff : 0xffce76, transparent: true, depthWrite: false, opacity: rain ? 0.36 : 0.16,
+    blending: THREE.AdditiveBlending,
+  }));
+  const shape = kit.own(new THREE.SphereGeometry(1, 6, 4));
+  shape.scale(rain ? 0.035 : 0.13, rain ? 0.26 : 0.21, rain ? 0.035 : 0.13);
+  const mesh = kit.many(rain ? 'blessing of rain' : 'warmth of the bread', 'azarah', shape,
+    range(rain ? 56 : 24).map(() => ({ at })), { material, reach: new THREE.Box3().setFromCenterAndSize(toV3(at), v3(16, 24, 36)) });
+  return { mesh, update(t: number) {
+    for (let i = 0; i < mesh.count; i++) {
+      const phase = (i * 0.618 + t * (rain ? 0.27 : 0.39)) % 1;
+      const x = Math.sin(i * 4.7) * (rain ? 5 : 0.86) + Math.sin(t + i) * 0.18;
+      const z = Math.cos(i * 2.1) * (rain ? 14 : 0.38);
+      mesh.setMatrixAt(i, frameInto(_frameMatA, at[0] + x, at[1] + (rain ? 10 - phase * 6 : phase * 1.6),
+        at[2] + z, 0, 0, 0, Math.sin(Math.PI * phase)));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  } };
+}
+
+function buildShaloshRegalim(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  // West of the divided platforms in Rishon and the two Nikanor chambers in Sheni.
+  const line = era === 'bayis_rishon' ? besideSite(site.meeting, -2.5, 0)
+    : era === 'bayis_sheni' ? besideSite(site.meeting, -3.5, -9) : site.meeting;
+  const pilgrims = viewingLines(kit, line, isTent(era) ? 20 : era === 'bayis_sheni' ? 26 : 32, 'joy');
+  const display = site.blessing;
+  const bearer = kit.figure('Shulchan bearer', 'close', KOHEN, {
+    right: [-0.27, 3.18, 0.77], left: [0.27, 3.18, 0.77], nod: -0.17,
+  });
+  const bearers: Part[] = [];
+  const table = kit.shape('pilgrimage Shulchan', () => model((m) => {
+    m.inMetal(() => {
+      m.box(0, 1.44, 0, 2, 0.12, 1, GOLD);
+      for (const s of [-1, 1]) {
+        m.box(0, 1.53, s * 0.49, 2, 0.07, 0.04, GOLD);
+        m.box(s * 0.98, 1.53, 0, 0.04, 0.07, 1, GOLD);
+        m.limb([v3(-1.48, 1.29, s * 0.58), v3(1.48, 1.29, s * 0.58)], [0.054], 10, GOLD, true);
+        for (const d of [-1, 1]) {
+          m.box(s * 0.88, 0.7, d * 0.41, 0.12, 1.4, 0.12, GOLD);
+          m.box(s * 0.88, 1.29, d * 0.51, 0.15, 0.14, 0.24, GOLD);
+        }
+      }
+    });
+    for (const s of [-1, 1]) for (const i of range(6)) {
+      m.within(frame(s * 0.48, 1.51 + i * LOAF_RISE, 0), () => drawShowbread(m, 0.86, 1.18));
+    }
+  }));
+  for (const s of [-1, 1]) for (const d of [-1, 1]) {
+    bearers.push({ shape: bearer, at: besideSite(display, s * 0.79, d * 1.35), turn: d > 0 ? NORTH : SOUTH });
+  }
+  const lifted = kit.still('twelve loaves on the golden Shulchan', 'shulchan', [{ shape: table, at: besideSite(display, 0, 0, 1.89) }], false);
+  const steam = festivalMist(kit, besideSite(display, 0, 0, 5.44), false);
+
+  // Keep the basin west of the Kiyor stations and the ramp cheek.
+  const wash = besideSite(site.basket, era === 'bayis_shlishi' ? -3.5 : -1.6, 0);
+  const marble = linear(0xe5dfd1);
+  const basin = kit.shape('stone bath and marble draining board', () => model((m) => {
+    m.turned([[0, 0], [1.22, 0], [1.34, 1.13], [1.38, 1.22], [1.14, 1.22], [1, 0.14], [0, 0.14]], 32, { color: marble });
+    m.box(0, 1.32, 3, 1.6, 0.15, 2.6, marble);
+    for (const d of [-1, 1]) m.box(0, 0.63, 3 + d, 1.32, 1.26, 0.19, marble);
+    for (const d of [-1, 1]) m.within(frame(0, 1.4, 3 + d * 0.56), () => m.inMetal(() => {
+      m.turned([[0, 0], [0.19, 0], [0.38, 0.32], [0.32, 0.32], [0.16, 0.05], [0, 0.05]], 14, { color: d > 0 ? GOLD : SILVER });
+      if (d > 0) m.limb([v3(0.28, 0.24, 0), v3(1.03, 0.24, 0)], [0.055], 8, GOLD, true);
+    }));
+  }));
+  const attendant = kit.figure('washing vessels', 'mid', KOHEN, { lean: 0.49, nod: 0.47, right: [-0.18, 1.41, 1.19], left: [0.23, 1.41, 1.19] });
+  const water = kit.still('water of immersion', 'azarah', [{ at: wash, shape: kit.shape('bath water', () => model((m) => {
+    m.turned([[1.13, 1.02], [0.85, 1.04], [0.68, 1.02], [0.59, 1.04], [0, 1.02]], 32, { color: linear(0x69bfd0) });
+  })) }], false);
+  const bowl = kit.still('immersing the mizrak', 'avodah_mizrak', [
+    { shape: kit.shape('mizrak', mizrakShape), color: SILVER, at: besideSite(wash, 0.52, 0, 1.18) },
+  ], false);
+  return [
+    piece(['regalim_pilgrims'], [kit.still('Olei Regel', 'azarah', pilgrims)]),
+    piece(['regalim_reiyah_offerings'], [northOfferings(kit, site, false)]),
+    piece(['regalim_shulchan_display'], [kit.still('four bearers', 'shulchan', bearers), lifted, steam.mesh], {
+      update(t) {
+        lifted.position.y = 0.068 * Math.sin(t * 0.95) + 0.012 * Math.sin(t * 2.1);
+        steam.mesh.position.y = lifted.position.y;
+        steam.update(t);
+      },
+    }),
+    piece(['regalim_keilim_immersion'], [kit.still('Tevilas Keilim', 'azarah', [
+      { shape: basin, at: wash }, { shape: attendant, at: besideSite(wash, 1.76, 0), turn: WEST },
+      { shape: attendant, at: besideSite(wash, -1.45, 3), turn: EAST },
+    ]), water, bowl], {
+      hides: staticTrumpeters(era, wash[1]),
+      update(t) {
+        bowl.position.y = 0.37 * Math.cos(t * 1.45);
+        water.position.y = 0.022 * Math.sin(t * 3.2);
+      },
+    }),
+  ];
+}
+
+function buildPesachSheni(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const pilgrims = viewingLines(kit, site.loaves, 6, 'quiet');
+  const lamb = kit.shape('regel lamb', () => model((m) => drawLamb(m, 'near')));
+  for (const d of [-1, 1]) pilgrims.push({ shape: lamb, at: besideSite(site.loaves, -2.5, d * 2), turn: NORTH });
+
+  // Pesachim 9:3 requires Hallel during both offerings. This close view isolates the handoff.
+  const end = besideSite(site.bowlRow.to, era === 'bayis_shlishi' ? 1.8 : 0, 0);
+  const count = isTent(era) ? 3 : 6;
+  const chain: Living[] = [];
+  for (const row of range(isTent(era) ? 1 : 2)) for (const i of range(count)) {
+    chain.push({
+      role: 'kohen', action: 'pass_bowl', at: besideSite(end, row * 2.2, (i + 1 - count) * 1.82),
+      index: i, count, gap: 1.82 * AMAH, yaw: WEST, metal: row ? undefined : 'silverVessel',
+      seed: 113 + row * count + i, source: 'avodah_mizrak', detail: 0.04,
+    });
+  }
+  const passing = kit.living(chain);
+
+  const square = easternSquare(era, site);
+  const hearth = kit.shape('Iyar hearth and baskets', () => model((m) => {
+    const roast = linear(0x974321);
+    for (const i of range(16)) {
+      const a = i * TAU / 16;
+      m.ball(v3(Math.sin(a) * 1.42, 0.17, Math.cos(a) * 0.72), v3(0.32, 0.17, 0.25), TIN, 7, 3);
+      m.ball(v3(Math.sin(i) * 0.89, 0.12, Math.cos(i * 3) * 0.34), v3(0.24, 0.12, 0.18), linear(i % 2 ? 0xe85416 : 0x722109));
+    }
+    for (const d of [-1, 1]) {
+      m.box(d * 1.62, 0.64, 0, 0.1, 1.28, 0.12, DARK_WOOD);
+      m.ball(v3(d * 0.62, 1.19, 0), v3(0.38, 0.38, 0.31), roast, 10, 5);
+      for (const s of [-1, 1]) m.limb([v3(d * 0.64, 1.14, s * 0.22), v3(d * 0.82, 0.83, s * 0.29),
+        v3(d * 0.39, 0.82, s * 0.25)], [0.13, 0.1, 0.065], 7, roast, true);
+      m.within(frame(d * 0.78, 0, 1.76), () => {
+        m.turned([[0.37, 0], [0.43, 0.16], [0.49, 0.29], [0.51, 0.39], [0.46, 0.41]], 16, {
+          color: (i, a) => shade(STRAW, (Math.round(a * 16 / TAU) + i) % 2 ? 0.6 : 1),
+        });
+        if (d < 0) for (const i of range(6)) m.ball(v3(0, 0.29 + i * 0.055, 0), v3(0.44, 0.036, 0.43), CRUMB, 14, 3);
+        else for (const i of range(12)) m.within(frame(0, 0.26, 0, i * 2.4, 0.48 + i * 0.05),
+          () => m.ball(v3(0, 0.29, 0), v3(0.135, 0.35, 0.08), linear(i % 2 ? 0x709641 : 0x426735), 6, 3));
+      });
+    }
+    m.limb([v3(-2, 1.24, 0), v3(2, 1.24, 0)], [0.055], 8, DARK_WOOD, true);
+    m.ball(v3(0, 1.24, 0), v3(0.87, 0.33, 0.32), roast, 14, 6);
+    m.ball(v3(1.16, 1.25, 0), v3(0.29, 0.24, 0.21), roast, 9, 4);
+    for (const d of [-1, 1]) {
+      m.box(0, 0.89, d * 3.2, 4.4, 0.12, 0.65, DARK_WOOD);
+      for (const s of [-1, 1]) m.box(s * 1.87, 0.42, d * 3.2, 0.18, 0.84, 0.53, DARK_WOOD);
+    }
+  }));
+  const family: Part[] = [{ shape: hearth, at: square }];
+  const mother = kit.figure('Iyar guest', 'mid', { robe: 'dye', hat: 'veil', hatTint: LINEN, beard: 0 }, { seat: 0.95, right: [-0.25, 1.48, 0.66], left: [0.29, 1.45, 0.63], nod: 0.16 });
+  for (const d of [-1, 1]) for (const s of [-1, 1]) family.push({
+    shape: d === s ? mother : guestAtTable(kit), color: d === s ? womanDyeOf(d + 3) : dyeOf(s + 3),
+    at: besideSite(square, s * 0.89, d * 3.2), turn: d > 0 ? NORTH : SOUTH,
+  });
+  const flames = kit.flames(range(7).map((i) => ({ at: toV3(besideSite(square, (i - 3) * 0.29, 0, 0.19)), size: 0.46 })), 113);
+  return [
+    piece(['psheni_pilgrims'], [kit.still('Iyar pilgrims', 'azarah', pilgrims)]),
+    piece(['psheni_slaughter'], [passing.group], {
+      update(t) { passing.update(t * 0.82); },
+    }),
+    piece(['psheni_hearth'], [kit.still('one night in Iyar', 'azarah', family), flames.mesh]),
+  ];
+}
+
+function buildSheminiAtzeres(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const representative = kit.figure('Payis', 'mid', KOHEN, { right: [-0.46, 3.53, 0.49], left: [0.3, 2.01, 0.51], nod: -0.1 },
+    (m, { right }) => { m.inMetal(() => m.ball(right.clone().add(v3(0, 0.12, 0)), 0.105, SILVER, 9, 4)); });
+  // A broad half-ellipse on the narrow strip between the altar and the Duchan.
+  const tent = isTent(era);
+  const centre = tent ? besideSite(site.altar.center, 4.5, 0) : besideSite(site.altar.center, site.altar.foot + 1.6, 0);
+  const watches = range(24).map((i) => {
+    const u = i / 23 - 0.5;
+    const a = Math.PI * u - 0.23 * Math.sin(TAU * u);
+    const dx = (tent ? 6 : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? 5 : 7) * Math.cos(a);
+    const dz = (tent ? 12 : 15) * Math.sin(a);
+    return { at: besideSite(centre, dx, dz), turn: heading(-dx, -dz) };
+  });
+  const kohen = kit.figure('Geshem', 'mid', KOHEN, { nod: -0.29, right: [-0.46, 2.7, 0.57], left: [0.46, 2.7, 0.57] });
+  const assembly = viewingLines(kit, site.meeting, 8, 'rain');
+  for (const i of range(tent ? 4 : 8)) assembly.push({
+    shape: kohen, turn: EAST, at: besideSite(site.blessing, 0, (i - (tent ? 1.5 : 3.5)) * 1.82),
+  });
+  const rain = [site.meeting, site.blessing].map((at) => festivalMist(kit, at, true));
+  return [
+    piece(['shatzeres_twentyfour_watches'], [kit.many('twenty-four watches', 'azarah', representative, watches)], {
+      hides: staticTrumpeters(era, centre[1]),
+    }),
+    piece(['shatzeres_single_bull'], [northOfferings(kit, site, true)]),
+    piece(['shatzeres_geshem_assembly'], [kit.still('Tefillas Geshem', 'azarah', assembly), ...rain.map(({ mesh }) => mesh)], {
+      update(t) { for (const veil of rain) veil.update(t); },
+    }),
+  ];
+}
+
+function buildMaamadTaanis(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  const listeners = viewingLines(kit, besideSite(site.meeting, 0.72, 0), 8, 'quiet');
+  const desk = kit.shape('Maaseh Bereishis', () => model((m) => drawLectern(m, 1.97, 1.65)));
+  const reader = kit.figure('Maamad reader', 'close', MAN, { nod: 0.43, right: [-0.44, 2.15, 0.73], left: [0.48, 2.15, 0.74] });
+  listeners.push({ shape: desk, at: besideSite(site.meeting, -2.66, 0), turn: WEST },
+    { shape: reader, at: besideSite(site.meeting, -1.75, 0), turn: WEST, color: dyeOf(4) });
+
+  // In the first and third Temples the centre aisle has no platform. Use the southern wing.
+  const places = choirPlaces(era, site);
+  const middle = era === 'bayis_rishon' || era === 'bayis_shlishi'
+    ? places[3]! : besideSite(places[0]!, 0, -places[0]![2]);
+  const horn = kit.figure('fast day shofar', 'close', { ...MAN, hair: GREY_HAIR }, {
+    right: [-0.3, 2.86, 0.88], left: [0.16, 2.78, 0.44], nod: -0.1, curl: 1.25,
+  }, (m) => { drawShofar(m); return [HORN.getPointAt(1)]; });
+  const dir = v3(0, 0.28, 1).normalize();
+  const trumpet = kit.figure('fast day trumpet', 'close', KOHEN, {
+    right: [-0.09, 3.24, 0.82], left: [0.11, 3.12, 0.54], nod: -0.2,
+  }, (m, { mouth }) => {
+    drawTrumpet(m, mouth, dir, 'close', 1.94);
+    return [mouth.clone().addScaledVector(dir, 1.94)];
+  });
+  // Mishnah Rosh Hashanah 3:4: on public fasts, two long silver trumpets stand in the middle flanked by curved rams' horns (shofaros).
+  const blowers = [-1.5, -0.5, 0.5, 1.5].map((s, i) => ({
+    shape: i === 1 || i === 2 ? trumpet : horn,
+    at: besideSite(middle, 0, s * 1.9),
+    turn: EAST,
+  }));
+  const rings = soundRings(kit, blowers.map((man, i) => {
+    const isTrumpet = i === 1 || i === 2;
+    return {
+      from: tipsOf(man.shape)[0]!.clone().applyMatrix4(spotMatrix(man)),
+      to: dir.clone().applyAxisAngle(UP, EAST),
+      births: range(isTrumpet ? 11 : 4).map((n) => n * 0.06),
+      color: isTrumpet ? TRUMPET_SOUND : SHOFAR_SOUND,
+      size: isTrumpet ? 0.87 : 0.52,
+    };
+  }), 9, 3);
+
+  const square = easternSquare(era, site);
+  const ark = kit.shape('cedar Teivah', () => model((m) => {
+    const cedar = linear(0x935331);
+    for (const d of [-1, 1]) for (const s of [-1, 1]) m.box(d * 0.97, 0.2, s * 0.42, 0.19, 0.4, 0.19, DARK_WOOD);
+    m.box(0, 1.39, 0, 2.2, 2.13, 1, cedar);
+    for (const h of [0.39, 2.48]) m.box(0, h, 0, 2.37, 0.15, 1.15, DARK_WOOD);
+    for (const d of [-1, 1]) m.limb([v3(-1.94, 0.72, d * 0.55), v3(1.94, 0.72, d * 0.55)], [0.07], 8, cedar, true);
+    for (const i of range(15)) {
+      const x = (i - 7) * 0.125;
+      m.box(x, 1.46, 0.54 + Math.cos(i * 2) * 0.035, 0.128, 1.86, 0.09, shade(LINEN, i % 2 ? 0.86 : 1));
+    }
+    for (const i of range(20)) m.ball(v3(0.78 * Math.sin(i), 2.56, 0.29 * Math.cos(i * 4)),
+      v3(0.24, 0.041, 0.16), shade(TIN, 0.8 + (i % 4) * 0.09), 7, 3);
+  }));
+  const congregation = viewingLines(kit, besideSite(square, 4, 0), 18, 'quiet');
+  congregation.push({ shape: ark, at: square, turn: EAST });
+  for (const d of [-1, 1]) congregation.push({ shape: elderWithStaff(kit), color: dyeOf(d + 4), at: besideSite(square, 0.6, d * 2.65), turn: WEST });
+  return [
+    piece(['maamad_delegates'], [kit.still('Maaseh Bereishis', 'lebanon_cedar', listeners)]),
+    piece(['maamad_fast_horn'], [kit.still('the trumpets prolong their note', 'avodah_chatzotzros', blowers), rings], {
+      hides: staticTrumpeters(era, site.altar.center[1]),
+    }),
+    piece(['maamad_prayer_ark'], [kit.still('Teivah in the square', 'lebanon_cedar', congregation)]),
+  ];
+}
+
+// ---------------------------------------------------------------------------
 // The controller
 // ---------------------------------------------------------------------------
 
@@ -9001,6 +9291,10 @@ const BUILDERS: Record<FestivalEventId, Builder> = {
   chanukas_habayis: buildChanukasHabayis,
   tu_bav_eitzim: buildTuBav,
   chanukah_kislev: buildChanukah,
+  shalosh_regalim: buildShaloshRegalim,
+  pesach_sheni: buildPesachSheni,
+  shemini_atzeres: buildSheminiAtzeres,
+  maamad_taanis: buildMaamadTaanis,
 };
 
 interface EventSet {
@@ -9265,6 +9559,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     group,
     setStage(eventId, stageId, era) {
       const holyDay = eventId === 'shabbos_lechem' || eventId === 'rosh_hashanah' || eventId === 'shavuos'
+        || eventId === 'shalosh_regalim' || eventId === 'shemini_atzeres'
         || eventId === 'pesach' || eventId === 'sukkos' || eventId === 'yovel'
         || (eventId === 'rosh_chodesh' && inspectionOnShabbos());
       if (temples) setKohenGadolTefillinVisible(temples, !holyDay, 'festival');

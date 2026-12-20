@@ -7523,14 +7523,17 @@ function buildRishon(store: Store): BuiltEra {
           vk.slab(ulamGold, x - 0.65, x + 0.65, topY + 1.4, topY + 2.6, s < 0 ? -16.4 : 15.6, s < 0 ? -15.6 : 16.4);
         }
       }
-      // Upper roof slab sealing the tower crown.
-      vk.slab(ulamCedar, -67.8, -58.2, topY - 0.6, topY + 0.2, -15.8, 15.8);
+      // Upper dressed-stone roof deck sealing the optional tower crown.
+      vk.slab(ulamStone, -67.8, -58.2, topY - 0.6, topY + 0.2, -15.8, 15.8);
     });
   });
   w.about('lebanon_cedar', () => {
     w.roof((rk) => {
-      rk.slab(m.cedar, hx0 - 0.3, -57.7, H, H + 1, -16.3, 16.3);
-      rk.ring(m.cedar, hx0 + 0.2, -58.2, -15.8, 15.8, 0.7, H + 1, H + 2.2);
+      // Interior cedar roof beams (Melachim I 6:9) topped by stone terrace & stone Ma'akeh parapet (Beis HaBechirah 4:10; Devarim 22:8).
+      rk.slab(m.cedar, hx0 + 0.2, -58.2, H, H + 0.45, -15.8, 15.8);
+      rk.slab(m.limestone, hx0 - 0.25, -57.75, H + 0.45, H + 1.0, -16.25, 16.25);
+      rk.ring(m.limestone, hx0 + 0.2, -58.2, -15.8, 15.8, 0.7, H + 1.0, H + 2.2);
+      rk.ring(m.shish, hx0 + 0.14, -58.14, -15.86, 15.86, 0.82, H + 2.2, H + 2.45);
     });
   });
   // Dedicated warm-bounce gold clones for Shlomo's Heichal & windowless Devir (I Melachim 6:21–22),
@@ -9318,7 +9321,11 @@ function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0
   const jambHigh = Math.min(high, tall);
   for (const d of signs) jut(c + d * 2.35 - 0.35, c + d * 2.35 + 0.35, y0, y0 + jambHigh, 0.22);
   if (top !== 'cutaway') jut(c - 3, c + 3, y0 + high, y0 + high + 0.7, 0.3);
-  if (top === 'roof') k.slab(m.cedar, x0 - 0.3, x1 + 0.3, y0 + h, y0 + h + 0.8, z0 - 0.3, z1 + 0.3);
+  // Azarah chamber roofs are finished in dressed stone/plaster (ma'azivah), never exposed bare wood (Tamid 28b; Beis HaBechirah 1:9).
+  if (top === 'roof') {
+    k.slab(m.shish, x0 - 0.25, x1 + 0.25, y0 + h, y0 + h + 0.45, z0 - 0.25, z1 + 0.25);
+    k.slab(m.pave, x0 - 0.1, x1 + 0.1, y0 + h + 0.45, y0 + h + 0.8, z0 - 0.1, z1 + 0.1);
+  }
 }
 
 /**
@@ -13791,6 +13798,12 @@ function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
   const [bx0, bx1, bz0, bz1] = [x - 1.6, x + 4.2, z - 2.8, z + 2.8];
   k.ring(m.shish, bx0, bx1, bz0, bz1, 0.35, y, y + 1.5);
   k.add(w.water, new THREE.PlaneGeometry(bx1 - bx0, bz1 - bz0).rotateX(-Math.PI / 2).translate(mid(bx0, bx1), y + 1.2, z), false);
+  // Carved marble inlet spout on the SW corner where the Ein Eitam aqueduct (Amas HaMayim, Yoma 31a) feeds the mikveh.
+  k.slab(m.shish, x0 - 0.15, bx0 + 0.55, y + 1.38, y + 1.62, z + 1.65, z + 2.55);
+  for (const dz of [1.65, 2.40]) k.slab(m.shish, x0 - 0.15, bx0 + 0.55, y + 1.62, y + 1.98, z + dz, z + dz + 0.15);
+  k.add(w.water, new THREE.PlaneGeometry(bx0 + 0.50 - x0, 0.60).rotateX(-Math.PI / 2).translate(mid(x0, bx0 + 0.50), y + 1.72, z + 2.10), false);
+  // Shimmering vertical water cascade pouring from the marble spout into the mikveh pool (y + 1.72 -> y + 1.20).
+  k.add(w.water, new THREE.PlaneGeometry(0.46, 0.54).rotateY(Math.PI / 2).translate(bx0 + 0.52, y + 1.46, z + 2.10), false);
   fine(w, 'tevilah-linen', 45, (kit) => {
     // A sheet of linen hangs between him and the people. Yoma 3:4.
     kit.rod(m.cedar, [x - 2.6, y + 4.6, z0 + t], [x - 2.6, y + 4.6, z1 - t], 0.07);
@@ -13798,6 +13811,82 @@ function beisHaTevilah(w: Workshop, x: number, y: number, z: number): void {
     for (let i = 0; i < 3; i++) kit.slab(m.shish, x - 2.0 - i * 0.4, x - 1.95, y, y + 1.2 - i * 0.4, z - 2.6, z - 1);
     for (let i = 0; i < 3; i++) kit.slab(m.linen, x + 0.2 + i * 1.3, x + 1.1 + i * 1.3, y + 1.5, y + 1.75, bz1, bz1 + 0.35);
   });
+}
+
+/**
+ * Amas HaMayim — elevated stone aqueduct from Ein Eitam feeding Beis HaTevilah by pure gravity flow
+ * (Yoma 31a: "Ein Eitam stands 23 amos higher than the Azarah floor"). Spans from the western retaining wall
+ * across the western esplanade on dressed-limestone arches, then rides a corbeled stone conduit along the
+ * outer crest of the southern Azarah wall straight into Beis HaTevilah's marble inlet spout.
+ */
+function einEitamAqueduct(w: Workshop, westWallX: number, azarahWestX: number, tevilahWestX: number, southWallOuterZ: number, wallTop: number): void {
+  const { kit: k, m } = w;
+  const z0 = southWallOuterZ + 0.06;
+  const z1 = z0 + 1.72;
+  const zMid = mid(z0, z1);
+  const bedY = wallTop + 1.05;
+  const wallH = 1.45;
+  const topY = bedY + wallH;
+  const waterY = bedY + 1.08;
+  const parapetT = 0.38;
+
+  // 1. Corbeled stone water conduit running along the southern Azarah wall crest (azarahWestX -> tevilahWestX).
+  const conduitLen = tevilahWestX - azarahWestX;
+  k.slab(m.limestone, azarahWestX, tevilahWestX, bedY - 0.55, bedY, z0, z1);
+  k.slab(m.limestone, azarahWestX, tevilahWestX, bedY, topY, z0, z0 + parapetT);
+  k.slab(m.limestone, azarahWestX, tevilahWestX, bedY, topY, z1 - parapetT, z1);
+  k.slab(m.shish, azarahWestX - 0.1, tevilahWestX, topY, topY + 0.22, z0 - 0.08, z0 + parapetT + 0.06);
+  k.slab(m.shish, azarahWestX - 0.1, tevilahWestX, topY, topY + 0.22, z1 - parapetT - 0.06, z1 + 0.08);
+  // Moulded stone corbel brackets every ~8 amos seating the conduit cleanly onto the south Azarah wall.
+  const corbelCount = Math.max(2, Math.round(conduitLen / 8));
+  for (let i = 0; i <= corbelCount; i++) {
+    const cx = lerp(azarahWestX + 1.5, tevilahWestX - 1.5, i / corbelCount);
+    k.slab(m.limestone, cx - 0.45, cx + 0.45, bedY - 2.1, bedY - 0.55, z0 - 0.06, z1 - 0.25);
+    k.slab(m.shish, cx - 0.52, cx + 0.52, bedY - 0.85, bedY - 0.55, z0 - 0.06, z1 + 0.06);
+  }
+  // Flowing Ein Eitam spring water inside the open stone trough along the Azarah wall.
+  k.add(
+    w.water,
+    new THREE.PlaneGeometry(conduitLen, z1 - z0 - 2 * parapetT).rotateX(-Math.PI / 2).translate(mid(azarahWestX, tevilahWestX), waterY, zMid),
+    false,
+  );
+
+  // 2. Monumental elevated stone aqueduct arcade spanning from the western retaining wall across the western esplanade.
+  const arcadeSpan = azarahWestX - westWallX;
+  const bays = 8;
+  const bayW = arcadeSpan / bays;
+  const pierHalf = 1.35;
+  const archR = bayW / 2 - pierHalf;
+  const springY = bedY - archR - 1.35;
+  const zFace = new Face(k, [westWallX, 0, zMid], SOUTH);
+  const archList: Bay[] = [];
+  for (let i = 0; i < bays; i++) {
+    archList.push({ c: (i + 0.5) * bayW, r: archR, spring: springY });
+  }
+  // Continuous arched limestone arcade body from esplanade (y = 0) up to conduit bed (bedY).
+  zFace.cut(m.limestone, archedOutline(0, arcadeSpan, 0, bedY, archList), -0.92, 0.92, 12);
+  // Marble plinths, impost capitals, and archivolts on every pier & bay.
+  for (let i = 0; i <= bays; i++) {
+    const px = westWallX + i * bayW;
+    const xA = Math.max(westWallX, px - pierHalf - 0.22);
+    const xB = Math.min(azarahWestX, px + pierHalf + 0.22);
+    k.slab(m.shish, xA, xB, 0, 0.75, z0 - 0.16, z1 + 0.16);
+    k.slab(m.shish, xA, xB, springY - 0.55, springY + 0.12, z0 - 0.14, z1 + 0.14);
+  }
+  for (const bay of archList) {
+    zFace.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 0.55), -1.04, -0.88, 12);
+    zFace.cut(m.shish, archRing(bay.c, bay.spring, bay.r, bay.r + 0.55), 0.88, 1.04, 12);
+  }
+  // Upper water channel & coping riding continuously over the arcade into the Azarah wall conduit.
+  k.slab(m.limestone, westWallX, azarahWestX, bedY, topY, z0, z0 + parapetT);
+  k.slab(m.limestone, westWallX, azarahWestX, bedY, topY, z1 - parapetT, z1);
+  k.slab(m.shish, westWallX, azarahWestX, topY, topY + 0.22, z0 - 0.08, z0 + parapetT + 0.06);
+  k.slab(m.shish, westWallX, azarahWestX, topY, topY + 0.22, z1 - parapetT - 0.06, z1 + 0.08);
+  k.add(
+    w.water,
+    new THREE.PlaneGeometry(arcadeSpan, z1 - z0 - 2 * parapetT).rotateX(-Math.PI / 2).translate(mid(westWallX, azarahWestX), waterY + 0.06, zMid),
+    false,
+  );
 }
 
 /**
@@ -14525,6 +14614,15 @@ function buildSheni(store: Store): BuiltEra {
     w.m = chamberMats;
     try {
       beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2);
+    } finally {
+      w.m = prev;
+    }
+  });
+  w.about('eitam_lower_aqueduct', () => {
+    const prev = w.m;
+    w.m = exteriorMats;
+    try {
+      einEitamAqueduct(w, -335, az.x0 - T, -25.4, HALF + T, wallTop);
     } finally {
       w.m = prev;
     }

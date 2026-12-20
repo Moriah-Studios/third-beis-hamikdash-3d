@@ -93,6 +93,10 @@ export type LiveEventId =
   | 'chanukah_kislev'
   | 'rosh_chodesh'
   | 'shabbos_lechem'
+  | 'shalosh_regalim'
+  | 'pesach_sheni'
+  | 'shemini_atzeres'
+  | 'maamad_taanis'
 
 /** Events that are only mentioned beside the main one, in `LiveMikdashMoment.also`. */
 export type LiveRelatedEventId = LiveEventId | 'kiddush_hachodesh' | 'yovel'
@@ -230,6 +234,7 @@ export type LiveMikdashMoment = LiveEventMoment | LiveYomKippurMoment | LiveTami
 // ---------------------------------------------------------------------------
 
 const NISSAN = 1
+const IYAR = 2
 const SIVAN = 3
 const TAMMUZ = 4
 const AV = 5
@@ -1040,6 +1045,10 @@ const isSukkos = on(TISHREI, 15, 21)
 const isYomKippur = on(TISHREI, 10)
 const isErevPesach = on(NISSAN, 14)
 
+/** 13 Adar (Adar II in a leap year), or the Thursday before when 13 Adar is Shabbos. */
+const isTaanisEsther = ({ isLeapYear, month, day, isShabbos, dayOfWeek }: HebrewDate): boolean =>
+  month === (isLeapYear ? ADAR_II : ADAR) && ((day === 13 && !isShabbos) || (day === 11 && dayOfWeek === 4))
+
 /** Shabbos, and the days of Yom Tov on which the Torah forbids work: the first and the seventh of Pesach, Shavuos, Rosh HaShanah, Yom Kippur, the first of Sukkos and Shemini Atzeres. Vayikra 23. */
 export function isHolyDay(date: HebrewDate): boolean {
   const { month, day } = date
@@ -1488,6 +1497,56 @@ const OTHER_FESTIVALS: readonly { name: LiveText; falls: (hd: HebrewDate) => boo
   { name: text('Pesach', 'פסח'), falls: on(NISSAN, 15, 21) },
   { name: YOM_KIPPUR_HEADING, falls: isYomKippur },
   { name: text('Shemini Atzeres', 'שמיני עצרת'), falls: on(TISHREI, 22) },
+  { name: text('Pesach Sheni', 'פסח שני'), falls: on(IYAR, 14) },
+]
+
+/**
+ * Events that come beside the main one on their days. The player has no stages for them, so they are never the
+ * main event: `getLiveMikdashMoment` lists them in `also` (with no stage) at every hour of their days, and adds
+ * their `note`, which carries the sources. The daily service, or the festival of the hour, stays the main event.
+ */
+interface LiveRelatedRule {
+  eventId: LiveEventId
+  heading: LiveText
+  note: LiveText
+  falls: (hd: HebrewDate) => boolean
+}
+
+const RELATED_EVENT_RULES: readonly LiveRelatedRule[] = [
+  {
+    // 16 Nissan (Korban HaOmer), 15 and 17–21 Nissan, Shavuos and the first seven days of Sukkos.
+    eventId: 'shalosh_regalim', heading: text('Shalosh Regalim · Pilgrim offerings', 'שלוש רגלים · קרבנות העולים לרגל'),
+    note: text(
+      'On the three pilgrim festivals every man comes up to the Mikdash and does not come empty-handed: the Olas Re’iyah, the Chagigah and the Shalmei Simchah (Devarim 16:16–17; Mishnah Chagigah 1:1–2).',
+      'בשלוש הרגלים כל זכר עולה לרגל ואינו בא בידיים ריקות: עולת ראייה, חגיגה ושלמי שמחה (דברים טז, טז–יז; משנה חגיגה א, א–ב).',
+    ),
+    falls: hd => on(NISSAN, 15, 21)(hd) || on(SIVAN, 6)(hd) || isSukkos(hd),
+  },
+  {
+    eventId: 'pesach_sheni', heading: text('Pesach Sheni · 14 Iyar', 'פסח שני · י״ד באייר'),
+    note: text(
+      'Those who could not bring the Korban Pesach in Nissan, because they were impure or far away, slaughter it on the afternoon of 14 Iyar and eat it that night with matzah and maror. Chametz is not forbidden. Hallel is said when it is offered, but not when it is eaten (Bamidbar 9:1–14; Mishnah Pesachim 9:1–3).',
+      'מי שלא הקריב את הפסח בניסן מפני טומאה או דרך רחוקה שוחט אותו אחר הצהרים בארבעה עשר באייר ואוכלו באותו לילה על מצות ומרורים. החמץ אינו אסור בבית. אומרים הלל בשעת עשיית הקרבן, ואין אומרים אותו בשעת האכילה (במדבר ט, א–יד; משנה פסחים ט, א–ג).',
+    ),
+    falls: on(IYAR, 14),
+  },
+  {
+    eventId: 'shemini_atzeres', heading: text('Shemini Atzeres · A festival of its own', 'שמיני עצרת · רגל בפני עצמו'),
+    note: text(
+      'Shemini Atzeres has its own offering: one bull, one ram, seven lambs and one goat (Bamidbar 29:35–38). The seventy bulls of Sukkos are for the seventy nations, and the one bull is for Israel alone (Bavli Sukkah 55b). In the view of Rabbi Yehoshua, the mention of rain begins on this last festival of Sukkos (Mishnah Taanis 1:1).',
+      'לשמיני עצרת קרבן משלו: פר אחד, איל אחד, שבעה כבשים ושעיר חטאת אחד (במדבר כט, לה–לח). שבעים הפרים של חג הם כנגד שבעים האומות, והפר האחד כנגד ישראל לבדם (בבלי סוכה נה ע״ב). לדעת רבי יהושע, הזכרת הגשמים מתחילה ביום טוב האחרון של חג (משנה תענית א, א).',
+    ),
+    falls: on(TISHREI, 22),
+  },
+  {
+    // The four fasts of Zecharyah 8:19 (with their Shabbos postponement) and Ta’anis Esther.
+    eventId: 'maamad_taanis', heading: text('Public fast · Anshei Ma’amad and the fast-day trumpets', 'תענית ציבור · אנשי מעמד וחצוצרות התענית'),
+    note: text(
+      'In the days of the Mishnah, on a public fast the Anshei Ma’amad of the watch gather and fast, and the Kohanim lift their hands four times in the day (Mishnah Taanis 4:1–3). The curved shofar sounds short and the two silver trumpets sound long, the mirror image of Rosh HaShanah, because the mitzvah of the fast is with the trumpets (Mishnah Rosh Hashanah 3:3–4).',
+      'בימי המשנה, בתענית ציבור, אנשי המעמד של המשמר מתכנסים ומתענים, והכהנים נושאים את כפיהם ארבע פעמים ביום (משנה תענית ד, א–ג). שופר של זכרים כפופים נתקע קצר, ושתי החצוצרות נתקעות באמצע ומאריכות, כי מצוות היום בחצוצרות, בהיפוך מראש השנה (משנה ראש השנה ג, ג–ד).',
+    ),
+    falls: hd => fastDayForDate(hd) !== null || isTaanisEsther(hd),
+  },
 ]
 
 const KIDDUSH_HACHODESH: LiveRelatedEvent = {
@@ -1606,6 +1665,11 @@ export function getLiveMikdashMoment(
     .filter(candidate => candidate !== shown)
     .map(({ rule, stage }) => ({ eventId: rule.eventId, stageId: stage.stageId, title: rule.heading }))
 
+  for (const related of RELATED_EVENT_RULES) {
+    if (!related.falls(hebrewDate)) continue
+    also.push({ eventId: related.eventId, stageId: null, title: related.heading })
+    notes.push(related.note)
+  }
   if (hebrewDate.isRoshChodesh && lighting === 'twilight') also.push(KIDDUSH_HACHODESH)
   if (yomKippur && yovelYear) {
     also.push(YOVEL)

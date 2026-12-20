@@ -2497,12 +2497,14 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'maamados_delegations', category: 'avodah', titleEn: 'The Twenty-Four Ma’amados National Lay Delegations', titleHe: 'עשרים וארבעה מעמדות העם',
-    dimension: '24 lay delegations · Mon–Thu fasts · Ma’aseh Bereishis readings',
-    summary: 'Because a person’s offering cannot be brought while they do not stand beside it, the prophets established 24 national lay delegations (Ma’amados) corresponding to the 24 priestly and Levitical watches. Representatives stood in the Azarah during service while their hometown townsfolk gathered in local synagogues: they fasted Monday through Thursday (sparing Friday for Shabbos honor and Sunday for post-Shabbos frailty), read the daily portion of Ma’aseh Bereishis (Genesis 1), prayed four daily prayers including Ne’ilah, and refrained from haircuts and laundering during their week. Chapters 6:9–10 connect these rotations to the wood-offering families (Korban HaEitzim).',
+    dimension: '24 lay delegations · Mon–Thu fasts · Ma’aseh Bereishis · fast-day trumpets & Ark',
+    summary: 'Because a person’s offering cannot be brought while they do not stand beside it, the prophets established 24 national lay delegations (Ma’amados) corresponding to the 24 priestly and Levitical watches. Representatives stood in the Azarah during service while their hometown townsfolk gathered in local synagogues: they fasted Monday through Thursday (sparing Friday for Shabbos honor and Sunday for post-Shabbos frailty), read the daily portion of Ma’aseh Bereishis (Genesis 1), prayed four daily prayers including Ne’ilah, and refrained from haircuts and laundering during their week. Chapters 6:9–10 connect these rotations to the wood-offering families (Korban HaEitzim). On communal fast days decreed in times of drought or distress, the people brought the wooden Ark out to the open town square, placed ashes upon the Ark and the heads of the Nasi and Av Beis Din, recited six additional fast-day blessings answering “Mi she’anah…”, and sounded the acoustic mirror-image of Rosh Hashanah: two long silver trumpets in the middle flanked by curved rams’ horns (shofaros) on the sides (Mishnah Rosh Hashanah 3:4; Mishnah Taanis 2:1–5).',
     citations: [
       vessels('6:1–11', 'Codifies the 24 Ma’amados, Mon–Thu fasts, Genesis 1 Torah readings, four daily prayers including Ne’ilah, haircut and laundry restrictions, and the wood-offering (Korban HaEitzim) schedule (6:9–10).'),
       cite('Mishnah Taanis', '4:2–5', 'Records the weekly Ma’amad schedule, Genesis readings, daily fast intentions, and the nine fixed wood-offering dates.'),
       bavli('Taanis', '27b', 'Explains why the delegates refrain from fasting on Friday, Shabbos, and Sunday.'),
+      cite('Mishnah Rosh Hashanah', '3:4', 'Contrasts Rosh Hashanah with public fast days: on a fast day, the acoustic ensemble forms the mirror-image of Rosh Hashanah — two long silver trumpets in the middle flanked by curved rams’ horns (shofaros) on the sides, with the trumpets prolonging their blast because the primary mitzvah of the day is the trumpets.'),
+      cite('Mishnah Taanis', '2:1–5', 'Details the public fast-day assembly: bringing the wooden Ark into the open square covered in ashes, elder admonitions, six added fast-day blessings, and the “Mi she’anah” liturgical responses accompanied by priestly trumpet blasts.'),
       cite('Derech HaKodesh', '6:1–11', 'Clarifies the interplay between the local synagogue gatherings and the Azarah delegation.'),
       cite('Aruch HaShulchan Ha’Asid, Hilchos Klei HaMikdash', 'Siman 26', 'Summarizes the liturgical structure of the four daily Ma’amad prayers and the Korban HaEitzim link.'),
     ],
@@ -2735,8 +2737,45 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Aruch HaShulchan Ha’Asid, Hilchos Beis HaBechirah', 'Siman 1–9', 'Opens the halachic treatise on the Mikdash by uniting the 613 mitzvos of building, vessels, and Sanctuary layout.'),
     ],
   },
-]
   // Pass #85 Track 85C — end
+  // Pass #113 Track 113D — Avodah Expansion Wave A
+  {
+    id: 'shalosh_regalim_reiyah', category: 'avodah', titleEn: 'Shalosh Regalim · Re’iyah, Chagigah & Displaying the Shulchan', titleHe: 'שלוש רגלים · עולת ראייה, חגיגה והגבהת השולחן',
+    dimension: 'Pesach, Shavuos & Sukkos · Olas Re’iyah (1 ma’ah), Shalmei Chagigah (2 ma’os) & Simchah',
+    summary: 'Three times each year — on Pesach, Shavuos, and Sukkos — Israel ascended to Jerusalem to appear before Hashem in the Azarah, bringing the Olas Re’iyah (minimum one ma’ah of silver per Beis Hillel), Shalmei Chagigah (minimum two ma’os of silver), and Shalmei Simchah so none appeared empty-handed. On the pilgrimage festivals all twenty-four priestly watches shared the festival offerings and Lechem HaPanim equally, and the Kohanim lifted the golden Shulchan bearing the miraculously warm Lechem HaPanim before the assembled pilgrims, declaring: “Re’u chibaschem lifnei HaMakom!” (“Behold your love before the Omnipresent — its removal is as warm as its arrangement!”; Bavli Chagigah 26b; Yoma 54a also records rolling back the Paroches to show the intertwined Cheruvim).',
+    citations: [
+      ex('23:14–17', 'Commands the three annual pilgrimage festivals — Pesach, Shavuos, and Sukkos — when all Israelite males appear before Hashem and do not come empty-handed.'),
+      cite('Devarim', '16:16–17', 'Repeats the commandment of appearing in the chosen place on Pesach, Shavuos, and Sukkos, each bringing gifts according to the blessing Hashem has bestowed.'),
+      cite('Mishnah Chagigah', '1:1–4, 3:7–8', 'Defines eligibility for Re’iyah, the minimum silver values of Olas Re’iyah and Shalmei Chagigah (Beis Shammai vs. Beis Hillel), and how festival purity laws safeguarded the Azarah vessels — including warning pilgrims not to touch the Shulchan or Menorah.'),
+      bavli('Chagigah', '26b', 'Recounts that on the festivals the Kohanim lifted the golden Shulchan before the pilgrims and proclaimed: “Re’u chibaschem lifnei HaMakom!” — showing the Lechem HaPanim still as warm upon removal as when arranged.'),
+      bavli('Yoma', '54a', 'Records that during the pilgrimage festivals the Kohanim rolled back the Paroches to show the pilgrims the Cheruvim embracing above the Aron, proclaiming: “Behold your love before the Omnipresent.”'),
+      cite('Rambam, Hilchos Chagigah', '1:1–2:14', 'Codifies the three festival mitzvos of Re’iyah, Chagigah, and Simchah, their halachic minimums per Beis Hillel, the seven days of Tashlumin, and the order of offerings.'),
+    ],
+  },
+  {
+    id: 'pesach_sheni_rite', category: 'avodah', titleEn: 'Pesach Sheni · The Fourteenth of Iyar', titleHe: 'פסח שני · י״ד באייר',
+    dimension: '14 Iyar afternoon · 1 night only · chametz permitted at home · Hallel at offering, not at eating',
+    summary: 'When men who were ritually impure from a corpse cried out before Moshe and Aharon, “Lamah nigara!” (“Why should we be diminished from bringing Hashem’s offering in its season?”), the Torah revealed the mitzvah of Pesach Sheni on the fourteenth of Iyar for anyone who was impure or on a distant road on 14 Nisan. Unlike Pesach Rishon, Pesach Sheni lasts a single night, requires no Chagigah, permits chametz and matzah together in the home, and omits Hallel when eaten at night — while both Pesach Rishon and Pesach Sheni require Hallel during their afternoon offering in the Azarah (Mishnah Pesachim 9:3; Bavli Pesachim 95b).',
+    citations: [
+      cite('Bamidbar', '9:1–14', 'Records the plea “Lamah nigara!” of those impure for a corpse and establishes the 14 Iyar Pesach Sheni offering, eaten at night with matzah and maror without breaking any bone or leaving leftovers.'),
+      cite('Mishnah Pesachim', '9:1–4', 'Defines eligibility for Pesach Sheni (impurity, distant road, or inadvertent omission) and contrasts it with Pesach Rishon: one night only, chametz permitted in the home, and both Pesachim require Hallel during their offering while Pesach Sheni does not require Hallel when eaten.'),
+      bavli('Pesachim', '95b', 'Derives from Scripture why Pesach Sheni requires Hallel during its afternoon offering in the Azarah yet does not require Hallel during its nighttime eating.'),
+      cite('Rambam, Hilchos Korban Pesach', '5:1–9, 10:15', 'Codifies the laws of Pesach Sheni, who is obligated or deferred to 14 Iyar, the full list of differences from Pesach Rishon, and the rule that Hallel is recited during its offering but not when eaten.'),
+    ],
+  },
+  {
+    id: 'shemini_atzeres_musaf', category: 'avodah', titleEn: 'Shemini Atzeres · The Single Bull & Winter Rain Prayers', titleHe: 'שמיני עצרת · פר אחד ותפילת גשם',
+    dimension: '22 Tishrei · 1 bull, 1 ram, 7 lambs · PaZaR KeSheV · Payis of all 24 watches · Mashiv HaRuach',
+    summary: 'Shemini Atzeres stands as an independent festival (regel bifnei atzmo), summarized by the mnemonic PaZaR KeSheV (Payis lottery, Zeman Shehecheyanu, independent Regel, unique Korban, distinct Levitical Shirah, and Berachah). Instead of the seventy declining bulls offered over the seven days of Sukkos on behalf of the seventy nations, Shemini Atzeres brings just one bull, one ram, and seven lambs — like a King detaining His beloved children for one extra day of intimate banquet (Bavli Sukkah 55b). All twenty-four priestly watches cast lots (Payis) together for the single bull, and at the Musaf service Israel begins proclaiming Gevuros Geshamim (“Who causes the wind to blow and the rain to fall”).',
+    citations: [
+      cite('Bamidbar', '29:35–38', 'Prescribes the eighth-day solemn assembly (Atzeres) with its distinct Musaf offering of one bull, one ram, and seven yearling lambs with their meal-offerings and wine libations.'),
+      cite('Mishnah Sukkah', '4:8, 5:6–7', 'Establishes Shemini Atzeres as a separate festival with its own lottery (Payis) among all twenty-four priestly watches for the single bull, and its distinct Levitical song and blessing (PaZaR KeSheV).'),
+      bavli('Sukkah', '55b', 'Explains that the seventy bulls of Sukkos atone for the seventy nations of the world, while the solitary bull of Shemini Atzeres celebrates the singular bond between Hashem and Israel.'),
+      cite('Mishnah Taanis', '1:1', 'Records the Tannaitic rulings on initiating Gevuros Geshamim (mentioning the power of winter rains) on Shemini Atzeres, with the Halachah following the Musaf transition.'),
+      daily('10:10–13', 'Codifies the Musaf of Shemini Atzeres (one bull, one ram, seven lambs, and one he-goat), the shared Payis across all twenty-four watches, and its six independent festival distinctions.'),
+    ],
+  },
+]
 
 // ---------------------------------------------------------------------------
 // Entries with their own Hebrew

@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.13.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Four New Temple Ceremonies, the Ein Eitam Aqueduct & Stone Azarah Chamber Roofs',
+      he: 'ארבעה מעמדות מקדש חדשים, אמת המים מעין עיטם וגגות אבן ללשכות העזרה',
+    },
+    en: [
+      'Shalosh Regalim pilgrimage ceremony (5 stages across all six sanctuaries): ascend with Olas Re’iyah and Shalmei Chagigah, behold the Kohanim lifting the golden Shulchan with warm Lechem HaPanim (“Re’u chibaschem lifnei HaMakom!”), celebrate festival Hallel, and witness post-festival immersion of the vessels.',
+      'Pesach Sheni on 14 Iyar (3 stages), Shemini Atzeres (4 stages: from seventy bulls to one bull, the shared lottery of all twenty-four watches, and winter rain prayers), and Anshei Ma’amad & Public Fast-Day Avodah (4 stages with the Mishnah Rosh Hashanah 3:4 fast-day soundscape of two long silver trumpets in the middle flanked by short curved shofaros).',
+      'Ein Eitam Aqueduct (Amas HaMayim, Yoma 31a) in Bayis Sheni: an elevated stone-arched aqueduct now carries spring water from the western retaining wall across the esplanade and along the southern Azarah wall straight into Beis HaTevilah’s carved marble inlet spout by pure gravity flow.',
+      'Halachic stone chamber roofs in the Azarah: replaced exposed wooden chamber roofs across Bayis Sheni and Ezra with dressed stone terraces and white marble coping (Tamid 28b; Beis HaBechirah 1:9).',
+    ],
+    he: [
+      'מעמד שלוש הרגלים (חמישה שלבים בכל ששת המקדשים): עולת ראייה ושלמי חגיגה, הגבהת שולחן הזהב ולחם הפנים החם לעיני עולי הרגל (״ראו חיבתכם לפני המקום״), שירת ההלל וטבילת הכלים לאחר הרגל.',
+      'פסח שני בי״ד באייר (שלושה שלבים), שמיני עצרת (ארבעה שלבים: משבעים פרים לפר אחד, פייס עשרים וארבע המשמרות והזכרת גבורות גשמים) ומעמד אנשי המעמד ותעניות הציבור (ארבעה שלבים עם צליל שתי חצוצרות כסף ארוכות באמצע ושופרות קצרים מן הצדדים כמשנה ראש השנה ג׳, ד׳).',
+      'אמת המים מעין עיטם (יומא ל״א ע״א) בבית שני: אמת אבן על קשתות מוליכה מים חיים מן הכותל המערבי לאורך הכותל הדרומי של העזרה אל תוך בית הטבילה שמעל שער המים בזרימה טבעית.',
+      'גגות אבן כשרים ללשכות העזרה: הוחלפו גגות העץ החשופים בלשכות בית שני ובימי עזרא בריצוף אבן וגדר שיש לבן (תמיד כ״ח ע״ב; בית הבחירה א׳, ט׳).',
+    ],
+  },
+  {
     version: '1.12.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
