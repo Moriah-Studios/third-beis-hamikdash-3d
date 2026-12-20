@@ -2163,10 +2163,145 @@ function log(t: Troupe, at: Vec3, length: number, thick: number, turn: number, s
   t.tube([knot, knot.clone().add(v3(0, thick * 1.25, thick * 0.4))], (u) => thick * lerp(0.36, 0.28, u), 10, (u) => (u > 0.98 ? linear(0xc79a63) : BARK), {});
 }
 
-/** Tamid 1:3: night inspection uses handheld torches on weekdays (never freestanding floor pedestals in the Azarah). */
-function nightWatch(_p: Prop, _t: Troupe): void {
-  // Intentionally empty: weekday inspection torches are carried by hand in livingAvodah.ts;
-  // on Shabbos no handheld torches are carried.
+/** Unobstructed flat Azarah spot for the Erev Yom Kippur oath across all 6 eras (Mishnah Yoma 1:5). */
+function oathPlace(era: TempleEraId): { pos: Vec3; yaw: number } {
+  if (era === 'mishkan' || era === 'shiloh') return { pos: [-74, 0.04, -10], yaw: Math.PI / 2 };
+  if (era === 'bayis_rishon') return { pos: [-38, 0.06, -18], yaw: Math.PI / 2 };
+  if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') return { pos: [-38, 16.04, -22], yaw: Math.PI / 2 };
+  return { pos: [-35.5, 4, -22], yaw: Math.PI / 2 };
+}
+
+/**
+ * Four grey-bearded elders (two Ziknei Beis Din and two Ziknei Kehunah / Mishmar) in a respectful arc
+ * facing the Kohen Gadol, with a wide center aisle clear for the camera (Mishnah Yoma 1:5).
+ */
+function oathAssembly(t: Troupe, era: TempleEraId): void {
+  const beisDinLead = elder(pilgrimForEra(era, 2), 0.36);
+  const beisDinSide = elder(pilgrimForEra(era, 0), 0.34);
+  const kohenElderA = elder(KOHEN, 0.34);
+  const kohenElderB = elder(KOHEN, 0.32);
+
+  // Lead elder of Beis Din raises his right hand in solemn adjuration.
+  t.person(-1.25, 2.45, towards(-1.25, 2.45, 0, 0), beisDinLead, {
+    right: [-0.36, 2.78, 0.84],
+    left: [0.22, 1.88, 0.46],
+    palms: { right: [0, 0.4, 1] },
+    curl: 0.15,
+    nod: 0.04,
+  });
+  // Elder of the Kehunah (Mishmar) facing the Kohen Gadol attentively.
+  t.person(1.25, 2.45, towards(1.25, 2.45, 0, 0), kohenElderA, {
+    right: [-0.14, 1.96, 0.5],
+    left: [0.16, 1.98, 0.52],
+    nod: 0.12,
+  });
+  // Outer elders turn slightly aside with bowed heads ("hen porshin u'vochin").
+  t.person(-2.7, 1.05, towards(-2.7, 1.05, 0, 0) + 0.65, beisDinSide, {
+    right: [-0.16, 2.58, 0.54],
+    left: [0.28, 1.72, 0.4],
+    lean: 0.14,
+    nod: 0.34,
+  });
+  t.person(2.7, 1.05, towards(2.7, 1.05, 0, 0) - 0.65, kohenElderB, {
+    right: [-0.28, 1.72, 0.4],
+    left: [0.16, 2.58, 0.54],
+    lean: 0.14,
+    nod: 0.34,
+  });
+}
+
+/** Draw a wooden patrol torch angled forward with a warm shader flame and floor pool (0 extra PointLights). */
+function holdTorch(p: Prop, t: Troupe, hand: THREE.Vector3, leanX: number, leanZ: number): void {
+  const tip = v3(hand.x + leanX * 0.85, hand.y + 1.08, hand.z + leanZ * 0.85);
+  const butt = v3(hand.x - leanX * 0.22, hand.y - 0.32, hand.z - leanZ * 0.22);
+  t.tube([butt, hand, tip], (u) => lerp(0.045, u > 0.84 ? 0.085 : 0.055, u), 10, (u) => (u > 0.86 ? linear(0x281c14) : BARK));
+  p.flame(tip.x, tip.y + 0.04, tip.z, 0.46, 1.25, 0.92);
+  p.pool(tip.x, 0.03, tip.z, 3.4, 0.5);
+}
+
+/**
+ * Mishnah Middos 1:2:
+ * - On weekdays: the Ish Har HaBayis taps a sleeping Levite with his staff beside two torch-bearing attendants,
+ *   with a small warm singeing ember glow and thin smoke wisp at the hem of his cloak.
+ * - On Shabbos/Yom Tov: zero torches, zero ember glow, zero staff-strike — calm torchless Levite night guards.
+ */
+function nightWatch(p: Prop, t: Troupe, stock: RiteMaterials, holyDay: boolean): void {
+  const LEVI_ROBE = linear(0xdfd8c8);
+  const LEVI_SASH: readonly RGB[] = [linear(0x4a5b73), linear(0x8e8678)];
+  const leviGarb: Garb = { robe: LEVI_ROBE, sash: LEVI_SASH, hat: 'scarf', hatTint: linear(0x4a5b73), hair: BROWN_HAIR, beard: 0.14, barefoot: true };
+  const officerGarb: Garb = { robe: linear(0xd9ceb5), sash: [linear(0x6d2c28), linear(0xc29e5a)], mantle: linear(0x523929), hat: 'scarf', hatTint: linear(0x6d2c28), hair: GREY_HAIR, beard: 0.28, barefoot: true };
+
+  if (holyDay) {
+    // Calm, reverent torchless night guards on Shabbos / Yom Tov.
+    t.person(-0.95, 0.25, 0.35, leviGarb, { right: [-0.14, 1.85, 0.42], left: [0.16, 1.82, 0.44], nod: 0.06 });
+    t.person(1.05, -0.35, -0.45, { ...leviGarb, hair: BLACK_HAIR }, { right: [-0.12, 1.86, 0.44], left: [0.14, 1.8, 0.4], nod: 0.05 });
+    return;
+  }
+
+  // Sleepy Levite slumped / seated flush on the marble floor near his post (base y = 0, barefoot).
+  p.within(0.2, 0, 0.05, () => {
+    const robe = LEVI_ROBE;
+    // Seated draped tunic skirt resting flush on marble floor.
+    t.ball(0, 0.56, -0.05, [0.46, 0.56, 0.42], robe, 14);
+    // Tucked bent legs & knees reaching forward toward the cloak hem.
+    for (const s of [-1, 1]) {
+      t.tube([v3(s * 0.2, 0.46, 0.08), v3(s * 0.24, 0.52, 0.56), v3(s * 0.19, 0.12, 0.66)], (u) => lerp(0.19, 0.13, u), 10, tone(robe, 0.94));
+      t.ball(s * 0.19, 0.055, 0.78, [0.09, 0.055, 0.14], SKIN, 8);
+    }
+    // Forward-slumped torso, woven sash, bowed shoulders & head.
+    t.tube([v3(0, 0.78, -0.08), v3(0, 1.24, 0.06), v3(0, 1.62, 0.24)], (u) => lerp(0.35, 0.29, u), 12, robe);
+    t.tube([v3(-0.34, 0.94, 0.02), v3(0, 0.92, 0.26), v3(0.34, 0.94, 0.02)], () => 0.085, 8, LEVI_SASH[0]!);
+    t.ball(0, 1.88, 0.34, [0.165, 0.21, 0.185], SKIN, 12);
+    t.ball(0, 1.98, 0.31, [0.19, 0.12, 0.2], LEVI_SASH[0]!, 12);
+    t.ball(0, 1.73, 0.44, [0.11, 0.11, 0.09], BROWN_HAIR, 8);
+    // Slumped/startled arms shielding lap near the singeing hem.
+    t.tube([v3(-0.28, 1.5, 0.2), v3(-0.36, 1.12, 0.42), v3(-0.14, 0.84, 0.56)], (u) => lerp(0.085, 0.06, u), 8, tone(robe, 0.92));
+    t.tube([v3(0.28, 1.5, 0.2), v3(0.4, 1.06, 0.36), v3(0.28, 0.58, 0.46)], (u) => lerp(0.085, 0.06, u), 8, tone(robe, 0.92));
+    t.ball(0.28, 0.56, 0.47, 0.065, SKIN, 8);
+    // Draped hem edge resting near the ember glow.
+    t.ball(0.36, 0.08, 0.38, [0.22, 0.09, 0.18], tone(robe, 0.82), 10);
+  }, 0.25);
+
+  // Tiny warm singeing ember glow + dark scorched flecks + thin rising smoke wisp right by the cloak hem.
+  const coals = p.of(stock.ember);
+  const rand = seededRandom(120);
+  for (let i = 0; i < 4; i++) {
+    coal(coals, rand, 0.55 + (i - 1.5) * 0.04, 0.055 + 0.025 * (i % 2), 0.4 + (i % 2) * 0.04, 0.022, true);
+  }
+  p.flame(0.58, 0.09, 0.42, 0.24, 1.35, 0.72);
+  p.pool(0.58, 0.03, 0.42, 2.2, 0.45);
+  const wisp = p.of(stock.matter);
+  for (const [wx, wy, wz, wr] of [
+    [0.58, 0.34, 0.42, 0.048],
+    [0.62, 0.56, 0.4, 0.062],
+    [0.67, 0.82, 0.37, 0.075],
+  ] as const) {
+    wisp.blob(place(wx, wy, wz, wr * 0.85, wr * 1.35, wr * 0.85), 8, [0.68, 0.60, 0.50]);
+  }
+
+  // Ish Har HaBayis standing beside him with his wooden staff angled downward.
+  t.person(-1.25, 0.55, towards(-1.25, 0.55, 0.2, 0.05), officerGarb, {
+    right: [-0.28, 1.92, 0.74],
+    left: [0.3, 1.78, 0.42],
+    lean: 0.14,
+    nod: 0.22,
+  }, (right) => {
+    const tip = v3(right.x + 0.28, 0.62, right.z + 0.96);
+    const butt = v3(right.x - 0.16, right.y + 0.62, right.z - 0.32);
+    t.tube([butt, right, tip], (u) => lerp(0.052, 0.038, u), 10, BARK);
+  });
+
+  // Two weekday torch-bearing attendants flanking the officer.
+  for (const [tx, tz, lx, lz, hair] of [
+    [-2.15, -0.75, 0.18, 0.22, BLACK_HAIR],
+    [1.85, -0.85, -0.18, 0.24, BROWN_HAIR],
+  ] as const) {
+    t.person(tx, tz, towards(tx, tz, 0.1, 0.1), { ...leviGarb, hair }, {
+      right: [-0.34, 2.24, 0.62],
+      left: [0.22, 1.78, 0.38],
+      nod: 0.16,
+    }, (right) => holdTorch(p, t, right, lx, lz));
+  }
 }
 
 /** The coals that were poured on the heap still burn. Tamid 1:4. */
@@ -2326,6 +2461,15 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     return set;
   };
   switch (stage) {
+    case 'oath_of_kohen_gadol': {
+      const at = oathPlace(era);
+      const q = new Prop(stock);
+      q.within(0, 0, 0, () => oathAssembly(new Troupe(q, stock.cast), era), 0, AMAH);
+      const group = q.finish('shvuas_hakohen_gadol', 'avodah_guards');
+      group.position.set(...meters(at.pos));
+      group.rotation.y = at.yaw;
+      return group;
+    }
     case 'white_linen':
       immersionScreen(p, stock, era === 'bayis_sheni');
       return stand('immersion', p.finish('sadin_shel_butz', 'kohen_gadol'));
@@ -2358,7 +2502,8 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     case 'evening_lamps':
       return null;
     case 'daily_night_watch': {
-      people((t) => nightWatch(p, t));
+      const holyDay = isHolyDayNow();
+      people((t) => nightWatch(p, t, stock, holyDay));
       const watch = stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));
       // In Bayis Shlishi the Medurah burns inside Beis HaMoked, never as an open campfire on the Azarah marble floor.
       if (!tent) return watch;
@@ -2782,11 +2927,12 @@ const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
   daily_afternoon_tamid_menorah: ['ramp-'],
   daily_evening_neilah: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'ramp-'],
   daily_midday_korbanos: ['north-1'],
+  oath_of_kohen_gadol: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
   first_viduy: ['blessing--1', 'blessing-1'],
   azazel: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol', 'kohen_gadol_'],
-} satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'azazel' | 'first_viduy', readonly string[]>>;
+} satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'oath_of_kohen_gadol' | 'azazel' | 'first_viduy', readonly string[]>>;
 /** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); locked-Heichal stages hide lights, bread, and gadol (Middos 1:1–2; Tamid 1:1–4, 3:6); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations; Korbanos stages clear conflicting static Kohanim. */
 const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
   daily_night_watch: ['lights', 'bread', 'gadol', 'blessing--1', 'blessing-1', 'wash-east', 'wash-south', 'ramp-', 'north-', 'wood', 'embers', 'service-', 'court-', 'vessels-', 'silver-', 'music-'],
@@ -2796,9 +2942,10 @@ const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
   daily_morning_ketores_eivarim: ['gadol'],
   daily_birkas_kohanim_shir: ['blessing--1', 'blessing-1'],
   daily_evening_neilah: ['lights', 'bread', 'gadol'],
+  oath_of_kohen_gadol: ['blessing--1', 'blessing-1', 'wash-east', 'wash-south'],
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol'],
-} satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind, readonly string[]>>;
+} satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'oath_of_kohen_gadol', readonly string[]>>;
 
 /** The names of the models in ./templeEras.ts. */
 const MODELS: Readonly<Record<EarlierEra, string>> = {
@@ -2827,6 +2974,10 @@ const stageOf = ({ sequenceId, stageIndex }: SequenceSceneState, era: TempleEraI
 
 /** Where he stands when a stage has its vessels elsewhere than at the usual spot, in amos, with a pose of its own. */
 function stationFor(stage: string, spot: KohenGadolPoseSpot, era: TempleEraId): { pos: Vec3; yaw: number; pose: Pose } | null {
+  if (stage === 'oath_of_kohen_gadol') {
+    const at = oathPlace(era);
+    return { pos: at.pos, yaw: at.yaw, pose: 'hands_lowered' };
+  }
   if (stage === 'white_linen') {
     // Newly dressed, before the sheet of linen.
     const { pos: [x, y, z], yaw } = getEraRitePlaceAmos('immersion', era);
@@ -3071,7 +3222,7 @@ export function buildAvodahSequences(
     return {
       ritesFor: (state) => {
         const stage = stageOf(state, era);
-        const holyKey = stage === 'daily_midday_korbanos' ? `|${isHolyDayNow() ? 'holy' : 'week'}` : '';
+        const holyKey = (stage === 'daily_midday_korbanos' || stage === 'daily_night_watch') ? `|${isHolyDayNow() ? 'holy' : 'week'}` : '';
         const cacheKey = `${stage}${holyKey}`;
         let rite = built.get(cacheKey);
         if (rite === undefined) {

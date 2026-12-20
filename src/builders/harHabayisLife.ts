@@ -46,6 +46,8 @@ export interface HarHabayisLifeController {
   setSheniChambersOrder(order: ShittahOptions['sheniChambersOrder']): void;
   /** Temporarily suppress/restore an individual station (e.g. `har_sanhedrin_71` during `gazis_*` stories). */
   setStationHidden(id: HarHabayisStationId | string, hidden: boolean): void;
+  /** Optional listener fired once per weekday-night patrol cycle when the Ish Har HaBayis strikes the sleeping Levite (Middos 1:2). */
+  setStrikeListener(cb: ((worldPos: { x: number; y: number; z: number }) => void) | null): void;
   setVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
   /** Set everyone for one moment, in seconds. The same time always gives the same picture. */
@@ -3238,11 +3240,61 @@ function torahCircles(stage: Stage, { circles }: Plan): void {
 
 /** Where the Ish Har HaBayis is, for the guards who greet him. Set once for each frame. */
 const captain = { x: 1e6, z: 1e6 };
+/** Primary weekday-night sleeping Levite post index (Middos 1:2). East Gate pier [198.2, 0, -8.8] is 3.2 amos from the eastern patrol. */
+const SLEEPY_POST = 0;
+const SLEEPY_REACH = 4.4;
+const SLEEPY_COOLDOWN_SEC = 25;
+
+/** Pick SLEEPY_POST if the patrol passes within SLEEPY_REACH of it, else the closest Levite guard post (i < 21) to the round. */
+function chooseSleepyPost(posts: readonly Post[], round: readonly Point[]): number {
+  const distToRound = (px: number, pz: number): number => {
+    let best = Infinity;
+    for (let j = 0; j < round.length; j++) {
+      const a = round[j]!;
+      const b = round[(j + 1) % round.length]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const l2 = dx * dx + dz * dz;
+      const u = l2 > 0 ? clamp(((px - a.x) * dx + (pz - a.z) * dz) / l2, 0, 1) : 0;
+      const d = hypot(px - (a.x + u * dx), pz - (a.z + u * dz));
+      if (d < best) best = d;
+    }
+    return best;
+  };
+  const first = posts[SLEEPY_POST];
+  if (first && distToRound(first[0], first[2]) <= SLEEPY_REACH) return SLEEPY_POST;
+  let chosen = SLEEPY_POST;
+  let bestDist = Infinity;
+  const limit = min(21, posts.length);
+  for (let idx = 0; idx < limit; idx++) {
+    const p = posts[idx]!;
+    const d = distToRound(p[0], p[2]);
+    if (d < bestDist) {
+      bestDist = d;
+      chosen = idx;
+    }
+  }
+  return chosen;
+}
 
 /** 10. The watch of twenty-four posts, and the round of the Ish Har HaBayis at night. Middos 1:1–2. */
-function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolean, holyDay: boolean, m: Matrix): void {
+function watch(
+  stage: Stage,
+  { posts, round, bridges = [] }: Plan,
+  night: boolean,
+  holyDay: boolean,
+  m: Matrix,
+  onStrike?: (worldPos: { x: number; y: number; z: number }) => void,
+): void {
   const id = 'har_watch_24_posts';
   const torches = night && !holyDay;
+  // Track the sleeping Levite incident strictly on weekday nights (never on Shabbos/Yom Tov).
+  const sleepyIdx = torches && posts.length > 0 ? chooseSleepyPost(posts, round) : -1;
+  const sleepyPost = sleepyIdx >= 0 ? posts[sleepyIdx]! : null;
+  const sleepyPostPos = sleepyPost ? { x: sleepyPost[0], y: sleepyPost[1], z: sleepyPost[2] } : { x: 1e6, y: 0, z: 1e6 };
+  let lastStrikeT = -1e9;
+  let strikePhase = 0;
+  let sinceStrike = Infinity;
   if (night) {
     const points = round.flatMap((p, i): Point[] => {
       // The slab over the stream, where the round crosses it.
@@ -3254,7 +3306,25 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
     });
     const course = new Course(points, true, 4);
     const PACE = 1.75;
-    stage.acts.push((t) => { course.at(t * PACE); captain.x = trip.x; captain.z = trip.z; });
+    stage.acts.push((t) => {
+      course.at(t * PACE);
+      captain.x = trip.x;
+      captain.z = trip.z;
+      if (torches && sleepyPost) {
+        // Reset cleanly if elapsed time jumps backward (e.g. loop/seek).
+        if (t < lastStrikeT - 0.5) lastStrikeT = -1e9;
+        const farToSleepy = hypot(captain.x - sleepyPostPos.x, captain.z - sleepyPostPos.z);
+        if (farToSleepy <= SLEEPY_REACH && t - lastStrikeT >= SLEEPY_COOLDOWN_SEC) {
+          lastStrikeT = t;
+          onStrike?.({ x: sleepyPostPos.x * AMAH, y: sleepyPostPos.y * AMAH, z: sleepyPostPos.z * AMAH });
+        }
+        sinceStrike = lastStrikeT > -1e6 ? t - lastStrikeT : Infinity;
+        strikePhase = sinceStrike >= 0 && sinceStrike < 8.0 ? clamp(sinceStrike / 1.8, 0, 1) : 0;
+      } else {
+        sinceStrike = Infinity;
+        strikePhase = 0;
+      }
+    });
     // Two go before him with torches on weekdays only, and he follows with the staff with which he strikes a guard who sleeps. Middos 1:2.
     for (const [i, [ahead, off]] of ([[0, 0], [2.3, 0.8], [2.3, -0.8]] as const).entries()) {
       const hasTorch = Boolean(i) && torches;
@@ -3270,13 +3340,53 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
           walk();
           pose.x += cos(trip.yaw) * off; pose.z -= sin(trip.yaw) * off;
           // He looks from post to post.
-          if (!i) pose.twist += 0.55 * sin(t * 0.6);
-          if (hasTorch) right(-0.5, 2.36, 0.6); else if (!i) right(-0.52, 2.0, 0.42 + 0.12 * sin(trip.steps * TAU));
+          if (!i) {
+            pose.twist += 0.55 * sin(t * 0.6);
+            if (torches && sleepyPost) {
+              const farToSleepy = hypot(pose.x - sleepyPostPos.x, pose.z - sleepyPostPos.z);
+              const hitActive = sinceStrike >= 0 && sinceStrike < 1.4;
+              const kTurn = max(1 - smoothstep(farToSleepy, 3.6, SLEEPY_REACH), hitActive ? 1 - smoothstep(sinceStrike, 0.9, 1.4) : 0);
+              if (kTurn > 0) {
+                pose.yaw = turnTo(pose.yaw, atan2(sleepyPostPos.x - pose.x, sleepyPostPos.z - pose.z), kTurn * 0.92);
+                pose.lean += 0.14 * kTurn;
+              }
+              if (hitActive) {
+                // Crisp staff windup -> downward strike onto the sleeping guard's shoulder/cloak.
+                const swing = sinceStrike < 0.28
+                  ? lerp(0, -1, sinceStrike / 0.28)
+                  : sinceStrike < 0.52
+                    ? lerp(-1, 1, (sinceStrike - 0.28) / 0.24)
+                    : lerp(1, 0, smoothstep(sinceStrike, 0.52, 1.4));
+                if (swing < 0) {
+                  const w = -swing;
+                  right(lerp(-0.52, -0.56, w), lerp(2.0, 2.75, w), lerp(0.42, 0.35, w));
+                } else {
+                  right(lerp(-0.52, -0.34, swing), lerp(2.0, 1.66, swing), lerp(0.42, 0.86, swing));
+                }
+              } else {
+                right(-0.52, 2.0, 0.42 + 0.12 * sin(trip.steps * TAU));
+              }
+            } else {
+              right(-0.52, 2.0, 0.42 + 0.12 * sin(trip.steps * TAU));
+            }
+          } else if (hasTorch) {
+            right(-0.5, 2.36, 0.6);
+          }
         },
         then: !i || hasTorch ? (t) => {
           if (light) holdTorch(m, pole, light, t, i * 5);
           else {
-            ends(pose.rx - 0.04, 0.04, pose.rz + 0.12, pose.rx, 3.1, pose.rz + 0.02);
+            const strikeDown = torches && sinceStrike >= 0 && sinceStrike < 1.4
+              ? (sinceStrike < 0.28 ? 0 : sinceStrike < 0.52 ? (sinceStrike - 0.28) / 0.24 : 1 - smoothstep(sinceStrike, 0.52, 1.4))
+              : 0;
+            ends(
+              pose.rx - 0.04,
+              lerp(0.04, 1.12, strikeDown),
+              pose.rz + lerp(0.12, 0.72, strikeDown),
+              pose.rx,
+              lerp(3.1, 2.62, strikeDown),
+              pose.rz + lerp(0.02, 1.65, strikeDown),
+            );
             rod(m('rod'), pole, 0.05);
           }
         } : undefined,
@@ -3286,19 +3396,51 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
   }
   posts.forEach(([x, y, z, turn], i) => {
     const kohen = i >= 21;
+    const isSleepy = torches && i === sleepyIdx;
     const seed = chance(i * 11 + 5) * 10;
     const pole = torches ? stage.slot('rod', shade(CEDAR, 1.4)) : -1;
     const light = torches ? torch(stage, m) : null;
+    // Pooled garment-singe FX allocated ONLY for the sleeping Levite on weekday nights (zero extra draw calls / PointLights).
+    const singeFlame = isSleepy ? stage.slot('flame', WHITE) : -1;
+    const singeGlow = isSleepy ? stage.slot('glow', WHITE) : -1;
+    const singeSmoke = isSleepy ? stage.slot('steam', shade(linear(0x887d72), 0.78)) : -1;
     stage.person(id, { x, y, z, turn }, {
       dye: kohen ? LINEN : shade(LEVI, 0.94 + 0.1 * chance(i)), sacred: true, face: (kohen ? i === 21 : i % 8 === 3) ? 'elder' : 'man',
       act: (t) => {
         idle(t, seed);
         pose.side += 0.02 * sin(t * 0.23 + seed);
         if (night) {
+          const far = long(captain.x - x, 0, captain.z - z);
+          if (isSleepy) {
+            const startled = sinceStrike >= 0 && sinceStrike < 1.8;
+            const singeActive = sinceStrike >= 0 && sinceStrike < 8.0;
+            const awakeAfter = !startled && (singeActive || (lastStrikeT > -1e6 && far < 16));
+            if (startled) {
+              // Jolted startled awake as the Ish Har HaBayis strikes him (Middos 1:2).
+              const snap = clamp(sinceStrike / 0.18, 0, 1);
+              const recover = smoothstep(sinceStrike, 1.15, 1.8);
+              pose.yaw = turnTo(turn, atan2(captain.x - x, captain.z - z), snap * 0.92);
+              pose.nod = lerp(lerp(0.68, -0.18, snap), 0.04, recover);
+              pose.lean = lerp(lerp(0.34, -0.10, snap), 0, recover);
+              hands(-0.88, 2.38 + 0.16 * sin(t * 16), 0.56, 0.88, 2.34 + 0.16 * cos(t * 16), 0.54);
+            } else if (awakeAfter) {
+              // Stands stiffly alert with both hands up until the officer completes his circuit.
+              const kFace = 1 - smoothstep(far, 10, 16);
+              pose.yaw = turnTo(turn, atan2(captain.x - x, captain.z - z), 0.85 * kFace);
+              pose.nod = 0.04;
+              pose.lean = 0;
+              hands(-0.5, 2.48 + 0.06 * sin(t * 3.5), 0.56, 0.5, 2.48 + 0.06 * sin(t * 3.5), 0.56);
+            } else {
+              // Asleep on watch: slumped low, chin on chest, torch lowered beside him, no "Shalom alecha!" greeting.
+              pose.nod = 0.68 + 0.03 * sin(t * 1.1 + seed);
+              pose.lean = 0.34 + 0.02 * sin(t * 1.1 + seed);
+              hands(-0.48, 0.92, 0.24, 0.22, 0.98, 0.26);
+            }
+            return;
+          }
           if (torches) hands(-0.5, 2.34, 0.56, 0.3, 1.9, 0.36);
           else hands(-0.34, 1.96, 0.34, 0.12, 1.98, 0.4);
           // "Ish Har HaBayis, peace be upon you." A guard who did not say this was taken to be asleep.
-          const far = long(captain.x - x, 0, captain.z - z);
           const k = 1 - smoothstep(far, 9, 15);
           if (k > 0) {
             pose.yaw = turnTo(turn, atan2(captain.x - x, captain.z - z), k * 0.9);
@@ -3314,7 +3456,30 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
         left(1.02, 2.3 + 0.08 * sin(t * 1.8), 0.6, k);
         pose.twist += 0.6 * k;
       },
-      then: light ? (t) => holdTorch(m, pole, light, t, seed) : undefined,
+      then: light ? (t) => {
+        holdTorch(m, pole, light, t, seed);
+        if (!isSleepy) return;
+        const singeAge = sinceStrike - 0.15;
+        if (singeAge >= 0 && sinceStrike < 8.0 && strikePhase > 0) {
+          // Brief singeing ember glow + small flame lick + rising smoke puff at lower hem of outer cloak (y ≈ 0.55..1.6+ amos).
+          const flameLife = singeAge < 2.6 ? smoothstep(singeAge, 0, 0.12) * (1 - smoothstep(singeAge, 1.4, 2.6)) : 0;
+          const glowLife = singeAge < 3.8 ? smoothstep(singeAge, 0, 0.18) * (1 - smoothstep(singeAge, 1.8, 3.8)) : 0;
+          const smokeLife = singeAge < 6.2 ? smoothstep(singeAge, 0, 0.35) * (1 - smoothstep(singeAge, 3.4, 6.2)) : 0;
+          const smokeDrift = clamp(singeAge / 6.2, 0, 1);
+          toMount(0.22, 0.68 + 0.18 * sin(t * 8), 0.34);
+          flicker(m('flame'), singeFlame, out, t, seed + 17.3, 0.72 * flameLife);
+          toMount(0.18, 0.72, 0.32);
+          upright(m('glow'), singeGlow, out, seed + t * 0.5, 2.8 * glowLife, 2.2 * glowLife);
+          toMount(0.2 + 0.38 * sin(smokeDrift * 3.1 + seed), 0.78 + smokeDrift * 2.45, 0.32 + 0.25 * smokeDrift);
+          const smokeSize = (0.55 + smokeDrift * 1.45) * smokeLife;
+          upright(m('steam'), singeSmoke, out, pose.yaw + smokeDrift * 2.1, smokeSize, smokeSize * 1.25);
+        } else {
+          toMount(0, 0, 0);
+          flicker(m('flame'), singeFlame, out, t, seed, 0);
+          upright(m('glow'), singeGlow, out, 0, 0, 0);
+          upright(m('steam'), singeSmoke, out, 0, 0, 0);
+        }
+      } : undefined,
     });
   });
 }
@@ -3352,6 +3517,7 @@ function makeStage(
   gazisInNorth: boolean,
   m: Matrix,
   hiddenStations: ReadonlySet<string>,
+  onStrike?: (worldPos: { x: number; y: number; z: number }) => void,
 ): Stage {
   const stage = new Stage(era);
   const plan = era === 'bayis_shlishi' && ezrasNashim ? THIRD_EZRAS_NASHIM : era === 'bayis_sheni' && gazisInNorth ? SHENI_RAMBAM : PLANS[era];
@@ -3369,7 +3535,7 @@ function makeStage(
   if (here('har_metzora_nikanor')) metzora(stage, plan);
   if (here('har_sotah_kinnim')) offerings(stage, plan, m);
   if (here('har_torah_porticoes')) torahCircles(stage, plan);
-  if (here('har_watch_24_posts')) watch(stage, plan, night, holyDay, m);
+  if (here('har_watch_24_posts')) watch(stage, plan, night, holyDay, m, onStrike);
   return stage;
 }
 
@@ -3405,6 +3571,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const m: Matrix = (name) => matrices.get(name)!;
   let gazisInNorth = false;
   const hiddenStations = new Set<string>();
+  let strikeListener: ((worldPos: { x: number; y: number; z: number }) => void) | null = null;
+  let lastStrikeEmitMs = -Infinity;
+  const emitStrike = (worldPos: { x: number; y: number; z: number }): void => {
+    if (!strikeListener) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - lastStrikeEmitMs < SLEEPY_COOLDOWN_SEC * 1000) return;
+    lastStrikeEmitMs = nowMs;
+    strikeListener(worldPos);
+  };
   // Build stages lazily per (era, night, holyDay, reading of the plan, hiddenStations) instead of eagerly constructing all upfront.
   const stageKey = (id: TempleEraId, dark: boolean, holy: boolean, nashim: boolean): string =>
     `${id}:${dark}:${holy}:${(id === 'bayis_shlishi' && nashim) || (id === 'bayis_sheni' && gazisInNorth)}:${hiddenStations.size ? [...hiddenStations].sort().join(',') : ''}`;
@@ -3417,7 +3592,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       stages.delete(key);
       stages.set(key, built);
     } else {
-      built = makeStage(id, dark, holy, nashim, gazisInNorth, m, hiddenStations);
+      built = makeStage(id, dark, holy, nashim, gazisInNorth, m, hiddenStations, emitStrike);
       stages.set(key, built);
     }
     return { key, stage: built };
@@ -4582,6 +4757,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       else hiddenStations.delete(id);
       show();
     },
+    setStrikeListener(cb) {
+      strikeListener = cb;
+    },
     setVisible(visible) {
       if (visible === group.visible || disposed) return;
       group.visible = visible;
@@ -4613,6 +4791,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     dispose() {
       if (disposed) return;
       disposed = true;
+      strikeListener = null;
       group.removeFromParent();
       const geomsToDispose = new Set<THREE.BufferGeometry>(partGeomCache.values());
       for (const pair of parts) {

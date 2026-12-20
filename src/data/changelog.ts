@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.8.5',
+    released: '2026-12-19',
+    date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },
+    title: {
+      en: 'Night Watch Patrol Incident (Middos 1:2), Oath of the Elders & Mishmar (Yoma 1:5) & Mobile Keilim Studio Polish',
+      he: 'סיור איש הר הבית והלוי הישן (מדות א, ב), שבועת הכהן הגדול וזקני המשמר (יומא א, ה) ושדרוג כלי המקדש בנייד',
+    },
+    en: [
+      'Weekday Night Watch now shows and sounds the patrol of the Ish Har HaBayis catching a sleeping Levite — complete with staff tap, brief cloak-hem singe and smoke, and the Mishnah call-and-response in English and Hebrew (strictly omitted on Shabbos).',
+      'Added the Erev Yom Kippur Oath of the Elders of Beis Din and the Kehunah (Mishnah Yoma 1:5) as the opening 3D scene of the Yom Kippur Avodah, with dedicated solemn audio and full bilingual primary sources.',
+      'Enhanced the Shabbos Mishmar handover blessing (Berachos 12a; Sukkah 56b) with clearer staging of the departing and entering watches and antiphonal choral sound.',
+      'Improved Keilim Studio on mobile portrait: Exploded View now fits the entire Aron HaBris cleanly between the top bar and bottom controls, X-Ray reveals the glowing sapphire Luchos and Sefer Torah clearly, and Cutaway slices cleanly across the Ark.',
+    ],
+    he: [
+      'משמר הלילה בימות החול מציג ומשמיע כעת את סיור איש הר הבית הפוגש בן לוי שנרדם על משמרו — חבטה במקל, חריכה קלה ועשן בשולי הכסות, וקריאת המשנה בעברית ובאנגלית (ללא אבוקות וללא הבערה בשבת).',
+      'נוסף מעמד שבועת הכהן הגדול מפי זקני בית דין וזקני הכהונה בערב יום הכיפורים (משנה יומא א, ה) כמעמד הפתיחה בתלת־ממד של סדר עבודת יום הכיפורים, בליווי צליל מיוחד ומקורות ראשוניים.',
+      'שודרג מעמד ברכת המשמרות בשבת (ברכות יב ע״א; סוכה נו ע״ב) עם מסגור בהיר יותר של המשמר היוצא והמשמר הנכנס וצליל מענה דו־צדדי.',
+      'שופר חדר כלי המקדש במסכי נייד: תצוגה מפורקת ממסגרת כעת את כל ארון הברית בין הסרגל העליון לחלונית הבקרה, תצוגת השקיפות חושפת בבירור את לוחות הברית וספר התורה, ותצוגת החתך חוצה את הארון בצורה חדה.',
+    ],
+  },
+  {
     version: '1.8.4',
     released: '2026-12-19',
     date: { en: 'December 19, 2026', he: '19 בדצמבר 2026' },

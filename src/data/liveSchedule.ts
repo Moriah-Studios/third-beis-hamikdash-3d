@@ -931,76 +931,76 @@ const YOM_KIPPUR_NIGHT = [
   },
 ] as const
 
-/** `stageIndex` is the place of the stage in the twelve stages of the `yom_kippur` sequence. */
+/** `stageIndex` is the place of the stage in the thirteen stages of the `yom_kippur` sequence (index 0 is `oath_of_kohen_gadol`). */
 const YOM_KIPPUR_STAGES: readonly (TimedStage & { stageIndex: number })[] = [
   {
-    stageIndex: 0,
+    stageIndex: 1,
     ...at('04:30', '07:29', 'morning_tamid',
       text('The first immersion and the morning Tamid', 'הטבילה הראשונה ותמיד של שחר'),
       text('Mishnah Yoma 3:1–4', 'משנה יומא ג, א–ד')),
   },
   {
-    stageIndex: 1,
+    stageIndex: 2,
     ...at('07:30', '08:29', 'white_linen',
       text('The second immersion and the garments of white linen', 'הטבילה השנייה ובגדי הלבן'),
       text('Mishnah Yoma 3:6–7', 'משנה יומא ג, ו–ז')),
   },
   {
-    stageIndex: 2,
+    stageIndex: 3,
     ...at('08:30', '09:29', 'first_viduy',
       text('Viduy over the bull', 'הווידוי על הפר'),
       text('Mishnah Yoma 3:8', 'משנה יומא ג, ח')),
   },
   {
-    stageIndex: 3,
+    stageIndex: 4,
     ...at('09:30', '10:29', 'goat_lottery',
       text('The Goralos over the two goats', 'הגורלות על שני השעירים'),
       text('Mishnah Yoma 3:9, 4:1', 'משנה יומא ג, ט; ד, א')),
   },
   {
-    stageIndex: 4,
+    stageIndex: 5,
     ...at('10:30', '10:59', 'inner_ketores',
       text('Entry 1 of 4 · The Ketores in the Kodesh HaKodashim', 'כניסה ראשונה · הקטורת בקודש הקודשים'),
       text('Mishnah Yoma 5:1–2', 'משנה יומא ה, א–ב')),
   },
   {
-    stageIndex: 5,
+    stageIndex: 6,
     ...at('11:00', '11:29', 'short_prayer',
       text('Tefillah Ketzarah · The brief prayer in the outer Heichal', 'תפילה קצרה בהיכל החיצון'),
       text('Mishnah Yoma 5:1; Yoma 53b', 'משנה יומא ה, א; יומא נג ע״ב')),
   },
   {
-    stageIndex: 6,
+    stageIndex: 7,
     ...at('11:30', '11:59', 'hazaos_par',
       text('Entry 2 of 4 · Sprinkling the blood of the bull', 'כניסה שנייה · הזאות מדם הפר'),
       text('Mishnah Yoma 5:3', 'משנה יומא ה, ג')),
   },
   {
-    stageIndex: 7,
+    stageIndex: 8,
     ...at('12:00', '12:29', 'hazaos_sair',
       text('Entry 3 of 4 · Sprinkling the blood of the goat', 'כניסה שלישית · הזאות מדם השעיר'),
       text('Mishnah Yoma 5:4–6', 'משנה יומא ה, ד–ו')),
   },
   {
-    stageIndex: 8,
+    stageIndex: 9,
     ...at('12:30', '13:59', 'azazel',
       text('The goat is sent to Azazel', 'שילוח השעיר לעזאזל'),
       text('Mishnah Yoma 6:2–8', 'משנה יומא ו, ב–ח')),
   },
   {
-    stageIndex: 9,
+    stageIndex: 10,
     ...at('14:00', '15:29', 'torah_musaf',
       text('The Kohen Gadol reads the Torah, and the Musaf', 'קריאת הכהן הגדול וקרבנות המוסף'),
       text('Mishnah Yoma 7:1–3', 'משנה יומא ז, א–ג')),
   },
   {
-    stageIndex: 10,
+    stageIndex: 11,
     ...at('15:30', '16:29', 'retrieve_vessels',
       text('Entry 4 of 4 · Bringing out the Kaf and the Machtah', 'כניסה רביעית · הוצאת הכף והמחתה'),
       text('Mishnah Yoma 7:4', 'משנה יומא ז, ד')),
   },
   {
-    stageIndex: 11,
+    stageIndex: 12,
     ...at('16:30', '17:59', 'evening_lamps',
       text('The evening Ketores, the lamps and Ne’ilah', 'קטורת של בין הערביים, הדלקת הנרות ונעילה'),
       text('Mishnah Yoma 7:4; Mishnah Taanis 4:1', 'משנה יומא ז, ד; משנה תענית ד, א')),

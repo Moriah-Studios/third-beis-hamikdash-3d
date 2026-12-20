@@ -2405,28 +2405,29 @@ const SHABBOS: EventDraft = {
     {
       id: 'shabbos_entering_watch', durationSec: 16, lighting: 'tamid_morning', audioCue: 'crowd',
       props: ['shabbos_watches'],
-      look: (site) => site.loaves, shot: [[13.5, 4.4, 4.5], [-2.2, 2.2, 1.6], 46],
+      look: (site) => site.loaves, shot: [[13.5, 4.4, 2.4], [-1.0, 2.2, 0.2], 46],
       // In the House of Herod the leaf of the gate of Nikanor is beside the usual place of the eye.
-      shots: { tent: [[9.5, 4.2, 4.6], [-1, 1.8, -0.4], 48], bayis_sheni: [[11, 5.2, 3], [-2.2, 2, 0.4], 48] },
+      shots: { tent: [[9.5, 4.2, 3.2], [-0.8, 1.8, 0.0], 48], bayis_sheni: [[11, 5.2, 2.2], [-1.2, 2.0, 0.0], 48] },
       title: ['The blessing of the watches', 'ברכת המשמרות'],
-      subtitle: ['Love, brotherhood, peace and friendship', 'אהבה ואחוה ושלום וריעות'],
+      subtitle: ['Love, brotherhood, peace and friendship', 'אהבה ואחוה ושלום ורעות'],
       badge: ['Shabbos morning', 'שבת בבוקר'],
       narration: [
         'Twenty-four watches of Kohanim serve in turn, a week each, and they change on Shabbos. The watch that leaves brings the morning Tamid and the Musaf. The watch that comes brings the afternoon Tamid. Those who leave bless those who come: “May He Who caused His Name to dwell in this House cause love, brotherhood, peace and friendship to dwell among you.”',
-        'עשרים וארבע משמרות כהונה עובדות בזו אחר זו, שבוע לכל משמר, ומתחלפות בשבת. המשמר היוצא עושה תמיד של שחר ומוספים, והמשמר הנכנס עושה תמיד של בין הערביים. המשמר היוצא אומר למשמר הנכנס: ״מי ששכן את שמו בבית הזה הוא ישכין ביניכם אהבה ואחוה ושלום וריעות״.',
+        'עשרים וארבע משמרות כהונה עובדות בזו אחר זו, שבוע לכל משמר, ומתחלפות בשבת. המשמר היוצא עושה תמיד של שחר ומוספים, והמשמר הנכנס עושה תמיד של בין הערביים. המשמר היוצא אומר למשמר הנכנס: ״מי ששכן את שמו בבית הזה הוא ישכין ביניכם אהבה ואחוה ושלום ורעות״.',
       ],
       sources: [
-        src('bBerachos', '12a', 'יב ע״א', 'The words of the blessing.', 'נוסח הברכה.'),
+        src('bBerachos', '12a', 'יב ע״א', 'The words of the blessing: love, brotherhood, peace and friendship.', 'נוסח הברכה: אהבה ואחוה ושלום ורעות.'),
         src('mTamid', '5:1', 'ה, א', 'On Shabbos one blessing is added for the watch that leaves.', 'בשבת מוסיפים ברכה אחת למשמר היוצא.'),
-        src('bSukkah', '56b', 'נו ע״ב', 'Which watch brings which offerings.', 'המשמר היוצא והמשמר הנכנס, ומה כל אחד מקריב.'),
+        src('bSukkah', '56b', 'נו ע״ב', 'Which watch brings which offerings and how the watches change on Shabbos.', 'המשמר היוצא והמשמר הנכנס, חילופם בשבת ומה כל אחד מקריב.'),
         src('keilim', '4:3', 'ד, ג', 'Each watch serves for a week, and they change on Shabbos.', 'כל משמר עובד שבת אחת, ובשבת הם מתחלפים.'),
+        src('keilim', '4:10', 'ד, י', 'The leaving watch blesses the incoming watch on Shabbos.', 'ברכת המשמר היוצא למשמר הנכנס בשבת.'),
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
           badge: ['Shown for teaching', 'לשם לימוד'],
           narration: [
             `The Gemara says that Moshe made eight watches of Kohanim, and that they later grew to twenty-four. The blessing is known from the Temple: “May He Who caused His Name to dwell in this House cause love, brotherhood, peace and friendship to dwell among you.” No source describes the change of the watches ${here}.`,
-            `בגמרא נאמר שמשה תיקן שמונה משמרות כהונה, ולימים נעשו עשרים וארבע. הברכה ידועה מן המקדש: ״מי ששכן את שמו בבית הזה הוא ישכין ביניכם אהבה ואחוה ושלום וריעות״. אין מקור המתאר את חילוף המשמרות ${hereHe}.`,
+            `בגמרא נאמר שמשה תיקן שמונה משמרות כהונה, ולימים נעשו עשרים וארבע. הברכה ידועה מן המקדש: ״מי ששכן את שמו בבית הזה הוא ישכין ביניכם אהבה ואחוה ושלום ורעות״. אין מקור המתאר את חילוף המשמרות ${hereHe}.`,
           ],
           more: [twentyFourWatches],
         })),

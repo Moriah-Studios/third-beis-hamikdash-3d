@@ -238,9 +238,14 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   const applyBottomFraction = (fraction: number): void => {
     const clamped = fraction > 0.01 ? Math.max(0.2, Math.min(0.6, fraction)) : 0;
     if (Math.abs(clamped - lastBottomFraction) < 0.005) return;
+    const hadPrev = lastBottomFraction >= 0;
     lastBottomFraction = clamped;
     setKeilimStudioBottomFraction(clamped);
     options.onViewportBottomChange?.(clamped);
+    // Smoothly reframe the whole vessel when expanding/collapsing the mobile bottom sheet.
+    if (hadPrev && active && !selectedPartId) {
+      options.onSelectPart(null);
+    }
   };
 
   const syncDockBottomFraction = (): void => {
@@ -757,10 +762,20 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         options.onExplodeChange(explodeVal);
       } else if (preset === 'xray') {
         xrayOn = !xrayOn;
+        if (xrayOn && cutawayAxis !== 'off') {
+          cutawayAxis = 'off';
+          cutawayFlip = false;
+          options.onCutawayChange('off', cutawayPos, false);
+        }
         options.onXrayChange(xrayOn);
       } else if (preset === 'cutaway') {
         if (cutawayAxis === 'off') {
-          cutawayAxis = 'x';
+          if (xrayOn) {
+            xrayOn = false;
+            options.onXrayChange(false);
+          }
+          // Slice across the Ark's long axis (Z) to expose all three nested walls, Luchos, Sefer Torah & Kapores.
+          cutawayAxis = state?.kli.id === 'aron_habris' ? 'z' : 'x';
           cutawayPos = 0.5;
           cutawayFlip = false;
         } else {

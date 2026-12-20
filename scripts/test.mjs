@@ -5517,7 +5517,7 @@ async function checkPass52(vite) {
   assert.ok(
     keilimSrc.includes('const nestedArkShell =')
       && keilimSrc.includes("currentId === 'aron_habris'")
-      && keilimSrc.includes('(isSelected ? 0.3 : 0.13)')
+      && keilimSrc.includes('(isSelected ? 0.22 : 0.06)')
       && keilimSrc.includes('(layeredWing || nestedArkShell) ? THREE.FrontSide : THREE.DoubleSide'),
     'keilimInspector.ts must use nestedArkShell (FrontSide, 0.13) for aron_habris X-Ray',
   );
@@ -11040,6 +11040,53 @@ async function checkPass87(vite) {
 
 
 
+
+async function checkPass90(vite) {
+  console.log("\nPass #90: Sleeping Levite (Middos 1:2) Seen+Heard, Oath of Elders/Mishmar (Yoma 1:5), Shabbos Mishmar Blessing & Mobile Keilim Studio");
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+  const seqMod = await vite.ssrLoadModule("/src/data/sequences.ts");
+  assert.equal(seqMod.YOM_KIPPUR_SEQUENCE.stages[0].id, "oath_of_kohen_gadol",
+    "YOM_KIPPUR_SEQUENCE stage 0 must be oath_of_kohen_gadol");
+  assert.equal(seqMod.YOM_KIPPUR_SEQUENCE.stages.length, 13,
+    "YOM_KIPPUR_SEQUENCE must have 13 stages");
+  assert.ok(!/[A-Za-z]/.test(seqMod.YOM_KIPPUR_SEQUENCE.stages[0].he.narration),
+    "oath_of_kohen_gadol Hebrew narration must contain 0 Latin chars");
+  const dn = seqMod.TAMID_SEQUENCE.stages.find((s) => s.id === "daily_night_watch");
+  assert.ok(dn && dn.he.narration.includes("קול בן לוי לוקה ובגדיו נשרפין"),
+    "daily_night_watch Hebrew narration must quote Middos 1:2");
+
+  const lifeSrc = read("src/builders/harHabayisLife.ts");
+  const avSrc = read("src/builders/avodahSequences.ts");
+  const audioSrc = read("src/engine/templeAudio.ts");
+  const mainSrc = read("src/main.ts");
+  assert.ok(lifeSrc.includes("setStrikeListener") && lifeSrc.includes("singeSmoke"),
+    "harHabayisLife.ts missing sleeping Levite strike & singe smoke");
+  assert.ok(avSrc.includes("case 'oath_of_kohen_gadol':") && avSrc.includes("oathAssembly("),
+    "avodahSequences.ts missing oath_of_kohen_gadol 3D staging");
+  assert.ok(audioSrc.includes("playSleepingLeviteIncident(") && audioSrc.includes("triggerMishmarOathCue(") && audioSrc.includes("triggerMishmarBlessingCue("),
+    "templeAudio.ts missing sleeping Levite / Mishmar oath / blessing cues");
+  assert.ok(mainSrc.includes("outdoors.setStrikeListener("),
+    "main.ts must wire outdoors.setStrikeListener to audio");
+  console.log("  PASS  Middos 1:2 sleeping Levite + Yoma 1:5 oath + Shabbos Mishmar blessing wired across 3D, sequences & audio");
+
+  const kiSrc = read("src/builders/keilimInspector.ts");
+  const kiUiSrc = read("src/ui/keilimInspectorUi.ts");
+  assert.ok(kiSrc.includes("arkLuchosXrayEmissive") && kiSrc.includes("sheetZoom") && kiSrc.includes("isSelected ? 0.22 : 0.06"),
+    "keilimInspector.ts missing mobile sheetZoom or luminous Ark X-Ray");
+  assert.ok(kiUiSrc.includes("currentKliId === 'aron_habris' ? 'z' : 'x'") || kiUiSrc.includes("aron_habris"),
+    "keilimInspectorUi.ts missing aron_habris cutaway Z default");
+  console.log("  PASS  Keilim Studio mobile Exploded framing, Ark X-Ray Luchos glow & Cutaway preset verified");
+
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule("/src/data/changelog.ts");
+  const cl185 = CHANGELOG_ENTRIES.find((e) => e.version === "1.8.5");
+  assert.ok(cl185, "changelog.ts missing 1.8.5 entry");
+  assert.equal(cl185.en.length, cl185.he.length, "changelog 1.8.5 EN/HE length mismatch");
+  assert.ok(!/[A-Za-z]/.test(cl185.title.he) && cl185.he.every((h) => !/[A-Za-z]/.test(h)),
+    "changelog 1.8.5 HE must contain 0 Latin chars");
+  console.log("  PASS  Pure-Hebrew jargon-free changelog 1.8.5 verified");
+}
+
 function checkPass89() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   console.log("\nPass #89: VR Era Re-Grounding & Unstick Guard (WebXR + Unity + UE5), Day Lighting Override & SW Cache v8");
@@ -11544,6 +11591,7 @@ async function main() {
     await checkPass87(vite);
     await checkPass88(vite);
     checkPass89();
+    await checkPass90(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

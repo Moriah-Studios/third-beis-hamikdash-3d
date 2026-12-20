@@ -3,6 +3,7 @@ import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount'
 import { terrainHeightAt } from './scene'
 import { FESTIVAL_SITES, type FestivalAudioCue } from '../data/events'
+import { isHolyDayNow } from '../data/sequences'
 import type { AudioBusName, AudioEngine, ReverbPreset } from './audioEngine'
 import { templeAmosToWorldMeters, worldMetersToTempleAmos } from '../data/units'
 
@@ -1065,6 +1066,8 @@ export class TempleAudio {
   private nextNature = 0
   private nextStageAccent = 0
   private noteIndex = 0
+  private lastLeviteIncidentMs = -Infinity
+  private readonly pendingTimers = new Set<number>()
 
   constructor(engine: AudioEngine) {
     this.engine = engine
@@ -1249,9 +1252,13 @@ export class TempleAudio {
     this.era = era
     this.stage = stage
     this.festivalId = festivalId
-    if (stageChanged && stage && !cue && !wantStudioDuck) {
-      this.triggerAvodahStageEntry(stage, era, options.dayOfWeek)
-      this.nextStageAccent = now + 4.4 + Math.random() * 2.4
+    if (stageChanged && stage && !wantStudioDuck) {
+      if (stage === 'shabbos_entering_watch' || stage === 'shabbos_watches' || stage === 'mishmar_blessing') {
+        this.triggerMishmarBlessingCue(0.25)
+      } else if (!cue) {
+        this.triggerAvodahStageEntry(stage, era, options.dayOfWeek)
+        this.nextStageAccent = now + 4.4 + Math.random() * 2.4
+      }
     }
 
     // 2. Position 3D Spatial Emitters (in world meters)
@@ -1646,8 +1653,19 @@ export class TempleAudio {
         break
 
       // --- Daily Tamid ---
+      case 'oath_of_kohen_gadol':
+        this.triggerMishmarOathCue(0.3)
+        break
+      case 'shabbos_entering_watch':
+      case 'shabbos_watches':
+      case 'mishmar_blessing':
+        this.triggerMishmarBlessingCue(0.25)
+        break
       case 'daily_night_watch':
         this.triggerTorchCrackle()
+        if (!isHolyDayNow()) {
+          this.triggerSleepingLeviteIncident(2.2)
+        }
         break
       case 'daily_terumas_hadeshen':
         this.triggerMachtahScrape()
@@ -1687,6 +1705,10 @@ export class TempleAudio {
 
   /** Subtle periodic ceremonial accents while an Avodah stage stays active. */
   private triggerAvodahStageAccent(stage: string, dayOfWeek?: number): void {
+    if (stage === 'mishmar_blessing' || stage === 'shabbos_entering_watch' || stage === 'shabbos_watches') {
+      this.triggerMishmarBlessingCue(0.25)
+      return
+    }
     if (BIGDEI_ZAHAV_STAGES.has(stage)) {
       this.triggerPaamonimBells(0, 0.55)
       return
@@ -2017,6 +2039,321 @@ export class TempleAudio {
     }
   }
 
+  /** Play the weekday-night sleeping Levite incident cue (Middos 1:2). */
+  playSleepingLeviteIncident(lang?: 'en' | 'he'): void {
+    this.triggerSleepingLeviteIncident(0.15, lang)
+  }
+
+  /**
+   * Procedural audio for "קול בן לוי לוקה ובגדיו נשרפין על שישן לו על משמרו" (Mishnah Middos 1:2):
+   * wooden staff strike, startled courtyard cry, garment singe/ember hiss, and optional non-overlapping speech.
+   */
+  triggerSleepingLeviteIncident(delay = 0.8, speakLang?: 'en' | 'he'): void {
+    if (this.disposed || !this.engine.enabled || this.engine.ctx.state !== 'running') return
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (nowMs - this.lastLeviteIncidentMs < 25_000) return
+    this.lastLeviteIncidentMs = nowMs
+
+    const ctx = this.engine.ctx
+    const baseAt = ctx.currentTime + Math.max(0, delay)
+    const open = this.exteriorOpen
+
+    // 1. Wooden staff strike: sharp bandpass crack (~900 Hz) + hollow wooden body thud (~150 Hz).
+    const crackEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+    const crackWet = makeGain(ctx, this.engine.reverbs.courtyard, 0.35)
+    crackEnv.connect(crackWet)
+    crackEnv.gain.setValueAtTime(0.0001, baseAt)
+    crackEnv.gain.linearRampToValueAtTime(0.26 * open, baseAt + 0.004)
+    crackEnv.gain.exponentialRampToValueAtTime(0.0001, baseAt + 0.12)
+    const crackBp = makeFilter(ctx, crackEnv, 'bandpass', 900, 2.4)
+    const crackSrc = ctx.createBufferSource()
+    crackSrc.buffer = this.engine.whiteNoise
+    crackSrc.connect(crackBp)
+    if (this.engine.trackTransient(crackSrc, [crackSrc, crackBp, crackEnv, crackWet])) {
+      crackSrc.start(baseAt, Math.random() * 0.4, 0.14)
+    } else {
+      safeDisconnect([crackSrc, crackBp, crackEnv, crackWet])
+    }
+
+    const thudEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+    const thudWet = makeGain(ctx, this.engine.reverbs.courtyard, 0.32)
+    thudEnv.connect(thudWet)
+    thudEnv.gain.setValueAtTime(0.0001, baseAt)
+    thudEnv.gain.linearRampToValueAtTime(0.24 * open, baseAt + 0.006)
+    thudEnv.gain.exponentialRampToValueAtTime(0.0001, baseAt + 0.14)
+    const thudOsc = ctx.createOscillator()
+    thudOsc.type = 'triangle'
+    thudOsc.frequency.setValueAtTime(165, baseAt)
+    thudOsc.frequency.exponentialRampToValueAtTime(72, baseAt + 0.12)
+    thudOsc.connect(thudEnv)
+    if (this.engine.trackTransient(thudOsc, [thudOsc, thudEnv, thudWet])) {
+      thudOsc.start(baseAt)
+      thudOsc.stop(baseAt + 0.16)
+    } else {
+      safeDisconnect([thudOsc, thudEnv, thudWet])
+    }
+
+    // 2. Resonant distant courtyard startled exclamation echoing across the Azarah.
+    const cryAt = baseAt + 0.08
+    const cryOut = makeGain(ctx, this.engine.buses.sfx, 0)
+    const cryWet = makeGain(ctx, this.engine.reverbs.courtyard, 0.62)
+    cryOut.connect(cryWet)
+    cryOut.gain.setValueAtTime(0.0001, cryAt)
+    cryOut.gain.linearRampToValueAtTime(0.115 * open, cryAt + 0.045)
+    cryOut.gain.exponentialRampToValueAtTime(0.082 * open, cryAt + 0.24)
+    cryOut.gain.exponentialRampToValueAtTime(0.0001, cryAt + 0.68)
+    const f1 = makeFilter(ctx, cryOut, 'bandpass', 780, 4.8)
+    f1.frequency.exponentialRampToValueAtTime(610, cryAt + 0.62)
+    const f2 = makeFilter(ctx, cryOut, 'bandpass', 1280, 5.6)
+    f2.frequency.exponentialRampToValueAtTime(1090, cryAt + 0.62)
+    const cryOsc = ctx.createOscillator()
+    cryOsc.type = 'sawtooth'
+    cryOsc.frequency.setValueAtTime(285, cryAt)
+    cryOsc.frequency.exponentialRampToValueAtTime(415, cryAt + 0.075)
+    cryOsc.frequency.exponentialRampToValueAtTime(320, cryAt + 0.62)
+    cryOsc.connect(f1)
+    cryOsc.connect(f2)
+    if (this.engine.trackTransient(cryOsc, [cryOsc, f1, f2, cryOut, cryWet])) {
+      cryOsc.start(cryAt)
+      cryOsc.stop(cryAt + 0.72)
+    } else {
+      safeDisconnect([cryOsc, f1, f2, cryOut, cryWet])
+    }
+
+    // 3. Garment singe & ember hiss (high-pass crackle sizzle + warm flame whoosh over 1.4s).
+    const singeAt = baseAt + 0.18
+    const whooshEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+    const whooshWet = makeGain(ctx, this.engine.reverbs.courtyard, 0.28)
+    whooshEnv.connect(whooshWet)
+    whooshEnv.gain.setValueAtTime(0.0001, singeAt)
+    whooshEnv.gain.linearRampToValueAtTime(0.115 * open, singeAt + 0.14)
+    whooshEnv.gain.exponentialRampToValueAtTime(0.045 * open, singeAt + 0.8)
+    whooshEnv.gain.exponentialRampToValueAtTime(0.0001, singeAt + 1.42)
+    const whooshBp = makeFilter(ctx, whooshEnv, 'bandpass', 680, 1.1)
+    whooshBp.frequency.exponentialRampToValueAtTime(1450, singeAt + 0.35)
+    whooshBp.frequency.exponentialRampToValueAtTime(480, singeAt + 1.38)
+    const whooshSrc = ctx.createBufferSource()
+    whooshSrc.buffer = this.engine.pinkNoise
+    whooshSrc.connect(whooshBp)
+    if (this.engine.trackTransient(whooshSrc, [whooshSrc, whooshBp, whooshEnv, whooshWet])) {
+      whooshSrc.start(singeAt, Math.random() * 2.5, 1.48)
+    } else {
+      safeDisconnect([whooshSrc, whooshBp, whooshEnv, whooshWet])
+    }
+
+    const sizzleEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+    sizzleEnv.gain.setValueAtTime(0.0001, singeAt)
+    sizzleEnv.gain.linearRampToValueAtTime(0.068 * open, singeAt + 0.08)
+    sizzleEnv.gain.exponentialRampToValueAtTime(0.0001, singeAt + 1.35)
+    const sizzleHp = makeFilter(ctx, sizzleEnv, 'highpass', 3200, 0.9)
+    const sizzleSrc = ctx.createBufferSource()
+    sizzleSrc.buffer = this.engine.whiteNoise
+    sizzleSrc.connect(sizzleHp)
+    if (this.engine.trackTransient(sizzleSrc, [sizzleSrc, sizzleHp, sizzleEnv])) {
+      sizzleSrc.start(singeAt, Math.random() * 0.3, 1.4)
+    } else {
+      safeDisconnect([sizzleSrc, sizzleHp, sizzleEnv])
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const popAt = singeAt + 0.14 + i * 0.24 + Math.random() * 0.08
+      const pEnv = makeGain(ctx, this.engine.buses.sfx, 0)
+      pEnv.gain.setValueAtTime(0.0001, popAt)
+      pEnv.gain.linearRampToValueAtTime(0.08 * open, popAt + 0.005)
+      pEnv.gain.exponentialRampToValueAtTime(0.0001, popAt + 0.065)
+      const pHp = makeFilter(ctx, pEnv, 'highpass', 2800 + Math.random() * 1400, 1.2)
+      const pSrc = ctx.createBufferSource()
+      pSrc.buffer = this.engine.pinkNoise
+      pSrc.connect(pHp)
+      if (this.engine.trackTransient(pSrc, [pSrc, pHp, pEnv])) {
+        pSrc.start(popAt, Math.random() * 3, 0.08)
+      } else {
+        safeDisconnect([pSrc, pHp, pEnv])
+      }
+    }
+
+    // 4. Optional concise spoken call-and-response via speechSynthesis (non-overlapping, respects mute/volume).
+    if (
+      typeof window !== 'undefined'
+      && 'speechSynthesis' in window
+      && typeof SpeechSynthesisUtterance !== 'undefined'
+      && this.engine.enabled
+      && this.engine.state.master > 0.01
+      && !window.speechSynthesis.speaking
+    ) {
+      const resolvedLang: 'en' | 'he' = speakLang
+        ?? (typeof document !== 'undefined'
+          && (document.documentElement.lang?.startsWith('he') || document.documentElement.dir === 'rtl')
+          ? 'he'
+          : 'en')
+      const speechDelayMs = Math.max(0, Math.round((delay + 0.68) * 1000))
+      const timer = window.setTimeout(() => {
+        this.pendingTimers.delete(timer)
+        if (
+          this.disposed
+          || !this.engine.enabled
+          || this.engine.state.master <= 0.01
+          || window.speechSynthesis.speaking
+        ) return
+        try {
+          const utter = new SpeechSynthesisUtterance(
+            resolvedLang === 'he'
+              ? 'מה קול בעזרה? קול בן לוי לוקה ובגדיו נשרפין על שישן לו על משמרו!'
+              : 'What is that sound in the Courtyard? The voice of a Levite being struck and his garment singed because he fell asleep on his watch!',
+          )
+          utter.lang = resolvedLang === 'he' ? 'he-IL' : 'en-US'
+          utter.rate = resolvedLang === 'he' ? 0.96 : 0.98
+          utter.volume = clamp01(this.engine.state.master * 0.9)
+          window.speechSynthesis.speak(utter)
+        } catch {
+          // Speech synthesis may be unavailable in headless or restricted contexts.
+        }
+      }, speechDelayMs)
+      this.pendingTimers.add(timer)
+    }
+  }
+
+  /**
+   * Solemn elders' chant cadence for the Oath of the Kohen Gadol (Yoma 1:5):
+   * deep minor-mode male-register formant chord (zero bells) followed by a hushed descending cadence.
+   */
+  triggerMishmarOathCue(delay = 0.25): void {
+    if (this.disposed || !this.engine.enabled || this.engine.ctx.state !== 'running') return
+    const ctx = this.engine.ctx
+    const baseAt = ctx.currentTime + Math.max(0, delay)
+    const dest = this.graph ? this.graph.musicGain : this.engine.buses.music
+    // Minor liturgical chord: D2 foundation + D3, F3, A3 male-register formant voices.
+    const chord = [
+      { semi: -12, level: 0.036 },
+      { semi: 0, level: 0.048 },
+      { semi: 3, level: 0.04 },
+      { semi: 7, level: 0.036 },
+    ] as const
+    for (const voice of chord) {
+      const env = makeGain(ctx, dest, 0)
+      const wetC = makeGain(ctx, this.engine.reverbs.courtyard, 0.56)
+      const wetH = makeGain(ctx, this.engine.reverbs.heichal, 0.24)
+      env.connect(wetC)
+      env.connect(wetH)
+      env.gain.setValueAtTime(0.0001, baseAt)
+      env.gain.linearRampToValueAtTime(voice.level, baseAt + 0.65)
+      env.gain.linearRampToValueAtTime(voice.level * 0.82, baseAt + 2.25)
+      env.gain.exponentialRampToValueAtTime(0.0001, baseAt + 3.6)
+      const f1 = makeFilter(ctx, env, 'bandpass', 420, 3.6)
+      const f2 = makeFilter(ctx, env, 'bandpass', 920, 4.4)
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(pitch(voice.semi), baseAt)
+      osc.connect(f1)
+      osc.connect(f2)
+      if (this.engine.trackTransient(osc, [osc, f1, f2, env, wetC, wetH])) {
+        osc.start(baseAt)
+        osc.stop(baseAt + 3.68)
+      } else {
+        safeDisconnect([osc, f1, f2, env, wetC, wetH])
+      }
+    }
+    // Hushed descending cadence evoking "הוא פורש ובוכה והן פורשין ובוכין".
+    const descent = [3, 1, 0] as const
+    descent.forEach((semi, idx) => {
+      const t = baseAt + 2.15 + idx * 0.92
+      const env = makeGain(ctx, dest, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.6)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.032 - idx * 0.005, t + 0.18)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 1.15)
+      const f1 = makeFilter(ctx, env, 'bandpass', 390, 4.0)
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(pitch(semi), t)
+      osc.frequency.exponentialRampToValueAtTime(pitch(semi - 0.15), t + 1.05)
+      osc.connect(f1)
+      if (this.engine.trackTransient(osc, [osc, f1, env, wet])) {
+        osc.start(t)
+        osc.stop(t + 1.2)
+      } else {
+        safeDisconnect([osc, f1, env, wet])
+      }
+    })
+  }
+
+  /**
+   * Warm antiphonal two-choir Mishmar blessing cadence for Shabbos watch turnover (Berachos 12a / Tamid):
+   * departing watch phrase answered by incoming watch in warm fifth/octave harmony.
+   */
+  triggerMishmarBlessingCue(delay = 0.2): void {
+    if (this.disposed || !this.engine.enabled || this.engine.ctx.state !== 'running') return
+    const ctx = this.engine.ctx
+    const baseAt = ctx.currentTime + Math.max(0, delay)
+    const dest = this.graph ? this.graph.musicGain : this.engine.buses.music
+    const makePan = (panVal: number, output: AudioNode): { input: AudioNode; extra: AudioNode[] } => {
+      if (typeof ctx.createStereoPanner === 'function') {
+        const pan = ctx.createStereoPanner()
+        pan.pan.value = panVal
+        pan.connect(output)
+        return { input: pan, extra: [pan] }
+      }
+      return { input: output, extra: [] }
+    }
+
+    // Departing Mishmar phrase (gentle ascending D3 -> E3 -> F#3 -> A3, left side).
+    const departing = [0, 2, 4, 7] as const
+    departing.forEach((semi, idx) => {
+      const t = baseAt + idx * 0.34
+      const pan = makePan(-0.45, dest)
+      const env = makeGain(ctx, pan.input, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.52)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.044, t + 0.08)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.62)
+      const f1 = makeFilter(ctx, env, 'bandpass', 520, 3.5)
+      const f2 = makeFilter(ctx, env, 'bandpass', 1180, 4.2)
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(pitch(semi), t)
+      osc.connect(f1)
+      osc.connect(f2)
+      const nodes: AudioNode[] = [osc, f1, f2, env, wet, ...pan.extra]
+      if (this.engine.trackTransient(osc, nodes)) {
+        osc.start(t)
+        osc.stop(t + 0.66)
+      } else {
+        safeDisconnect(nodes)
+      }
+    })
+
+    // Incoming Mishmar responsive chord (warm fifth/octave A3 + D4 + F#4, right side).
+    const answering = [7, 12, 16] as const
+    const ansAt = baseAt + 1.55
+    answering.forEach((semi, idx) => {
+      const t = ansAt + idx * 0.07
+      const pan = makePan(0.45, dest)
+      const env = makeGain(ctx, pan.input, 0)
+      const wet = makeGain(ctx, this.engine.reverbs.courtyard, 0.62)
+      env.connect(wet)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.linearRampToValueAtTime(0.046, t + 0.35)
+      env.gain.linearRampToValueAtTime(0.036, t + 1.85)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 2.85)
+      const f1 = makeFilter(ctx, env, 'bandpass', 540, 3.4)
+      const f2 = makeFilter(ctx, env, 'bandpass', 1240, 4.0)
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(pitch(semi), t)
+      osc.connect(f1)
+      osc.connect(f2)
+      const nodes: AudioNode[] = [osc, f1, f2, env, wet, ...pan.extra]
+      if (this.engine.trackTransient(osc, nodes)) {
+        osc.start(t)
+        osc.stop(t + 2.92)
+      } else {
+        safeDisconnect(nodes)
+      }
+    })
+  }
+
   /** Silver Machtah scraping glowing coals on the Mizbeach (Terumas HaDeshen). */
   private triggerMachtahScrape(): void {
     const ctx = this.engine.ctx
@@ -2271,6 +2608,8 @@ export class TempleAudio {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    for (const timer of this.pendingTimers) window.clearTimeout(timer)
+    this.pendingTimers.clear()
     this.unsubscribeEngine()
     if (this.studioDucked) {
       this.studioDucked = false

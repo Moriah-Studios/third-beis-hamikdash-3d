@@ -1785,6 +1785,7 @@ async function boot(): Promise<Temple> {
     },
     (outdoors) => {
       life = outdoors;
+      outdoors.setStrikeListener(() => audio?.playSleepingLeviteIncident(baseLang(lang)));
       outdoors.setQuality(engine.quality);
       outdoors.setEra(era);
       outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');

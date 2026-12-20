@@ -6634,8 +6634,8 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       const face = side < 0 ? SOUTH : NORTH;
       parts.push({ shape: side < 0 ? answering : blessing, at: [x + (tent ? 0.5 : 1), y, z + side * (tent ? 1.3 : 1.55)], turn: face - side * 0.1 });
       const rows = tent ? [[2.2, -0.8], [1.2, -0.6]]
-        : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? [[2.3, 0, -2.1], [2.3, 0.6, -1.9]]
-        : [[3.6, -1.4, -3.5], [3.9, 2.1, 0, -2.4, -4.8]];
+        : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? [[2.8, 0, -2.1], [3.1, 0.6, -1.9]]
+        : [[4.3, -1.4, -3.5], [4.6, 2.2, 0, -2.4, -4.8]];
       rows.forEach((places, row) => places.forEach((dx, i) => {
         if (era === 'bayis_sheni_ezra' && row && Math.abs(x + dx - 6) < 1.5) return;
         parts.push({

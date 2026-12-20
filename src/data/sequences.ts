@@ -69,14 +69,29 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
   en: {
     title: 'Yom Kippur · Seder HaAvodah',
     subtitle: 'Five immersions, ten sanctifications & four inner entries',
-    overview: 'Follow the Kohen Gadol as he changes between gold and white. Twelve scenes trace the order in Yoma and the Rambam — including all four entries into the Kodesh HaKodashim and the brief prayer outside the veil — with the Ark shown as in the First Temple.',
+    overview: 'Follow the Kohen Gadol as he changes between gold and white. Thirteen scenes trace the order in Yoma and the Rambam — beginning with the Erev Yom Kippur Oath of the Elders and Mishmar, and including all four entries into the Kodesh HaKodashim and the brief prayer outside the veil — with the Ark shown as in the First Temple.',
   },
   he: {
     title: 'סדר עבודת יום הכיפורים',
     subtitle: 'חמש טבילות, עשרה קידושי ידיים ורגליים וארבע כניסות',
-    overview: 'בשנים עשר מעמדים נלווה את הכהן הגדול בחילופי בגדי הזהב והלבן, על פי מסכת יומא וסדר העבודה שברמב״ם — כולל ארבע הכניסות לקודש הקודשים והתפילה הקצרה בהיכל. הארון מוצג כבימי הבית הראשון.',
+    overview: 'בשלושה עשר מעמדים נלווה את הכהן הגדול בחילופי בגדי הזהב והלבן, על פי מסכת יומא וסדר העבודה שברמב״ם — פותחים בשבועת הכהן הגדול וזקני המשמר בערב יום הכיפורים, וכוללים את ארבע הכניסות לקודש הקודשים והתפילה הקצרה בהיכל. הארון מוצג כבימי הבית הראשון.',
   },
   stages: [
+    {
+      id: 'oath_of_kohen_gadol', durationSec: 12,
+      cameraAmos: camera([-26.8, 7.5, -20.6], [-35.0, 6.1, -22.0], 48),
+      sceneState: { ...ordinary, lighting: 'twilight', kohenGadolSpot: 'ulam_steps' },
+      en: {
+        title: 'The oath of the Elders and Mishmar', subtitle: 'Erev Yom Kippur · Elders of Beis Din and Kehunah', garmentBadge: 'Bigdei Zahav',
+        narration: 'The elders of the Beis Din hand the Kohen Gadol over to the elders of the Kehunah (the Mishmar) and adjure him: “My master the Kohen Gadol, we are emissaries of the Beis Din and you are our emissary and the emissary of the Beis Din; we adjure you by Him Who caused His Name to dwell in this House that you shall not alter anything of all that we have instructed you.” He turns aside and weeps, and they turn aside and weep.',
+        citations: [yoma('1:5', 'The oath administered by the elders of Beis Din and the Kehunah, and their weeping.'), cite('Rambam, Hilchos Avodas Yom HaKippurim', '1:7', 'Text of the oath and why both sides turn aside and weep.')],
+      },
+      he: {
+        title: 'שבועת הכהן הגדול וזקני המשמר', subtitle: 'ערב יום הכיפורים · זקני בית דין וזקני כהונה', garmentBadge: 'בגדי זהב',
+        narration: 'מסרוהו זקני בית דין לזקני כהונה והשביעוהו: ״אישי כהן גדול, אנו שלוחי בית דין ואתה שלוחנו ושלוח בית דין; משביעין אנו עליך במי ששכן שמו בבית הזה שלא תשנה דבר מכל מה שאמרנו לך״. הוא פורש ובוכה והן פורשין ובוכין.',
+        citations: [yomaHe('א, ה', 'שבועת הכהן הגדול מפי זקני בית דין וזקני כהונה ובכייתם.'), cite('רמב״ם הלכות עבודת יום הכיפורים', 'א, ז', 'נוסח השבועה וטעם הבכייה של שני הצדדים.')],
+      },
+    },
     {
       // The live overnight vigil uses the Tamid watch and ash removal before this stage.
       id: 'morning_tamid', durationSec: 10,
@@ -263,7 +278,7 @@ export const YOM_KIPPUR_SEQUENCE: AvodahSequence = {
 }
 
 type YomKippurStageId =
-  | 'morning_tamid' | 'white_linen' | 'first_viduy' | 'goat_lottery' | 'inner_ketores' | 'short_prayer'
+  | 'oath_of_kohen_gadol' | 'morning_tamid' | 'white_linen' | 'first_viduy' | 'goat_lottery' | 'inner_ketores' | 'short_prayer'
   | 'hazaos_par' | 'hazaos_sair' | 'azazel' | 'torah_musaf' | 'retrieve_vessels' | 'evening_lamps'
 type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>
 const { mishkan, bayis_rishon: first, bayis_sheni: second, sacredPoint } = ERA_LAYOUT
@@ -450,6 +465,11 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
   const reach = tent ? 6 : 11
   const innerTarget: Vec3 = sheni ? [foundationStone[0], dy + 2.0, foundationStone[2]] : [sacredPoint[0], dy + 2.0, 0]
   return {
+    oath_of_kohen_gadol: tent
+      ? camera([-66.0, 3.6, -8.5], [-73.1, 2.2, -10.0], 50)
+      : sheni
+        ? camera([-29.8, 19.6, -20.5], [-37.1, 18.2, -22.0], 50)
+        : camera([-29.8, 3.6, -16.5], [-37.1, 2.2, -18.0], 50),
     morning_tamid: camera([tx + reach, ty + 5, tz + 5], [tx, ty + 1.7, tz], 54),
     white_linen: era === 'bayis_sheni' ? camera([-9.0, 35.1, -53.2], [-4.3, 30.6, -60.6], 54) : immersionView(era),
     // In the Second Temple the bull stands 3 amos from the altar's west face, so the view comes from above the foot of the flight.
@@ -552,12 +572,12 @@ const DAILY_STAGES: Record<DailyAvodahSlotId, Omit<SequenceStage, 'id' | 'camera
     durationSec: 12, sceneState: { ...ordinary, lighting: 'twilight' },
     en: {
       title: 'The night watch', subtitle: 'Shemiras HaMikdash at twenty-four posts',
-      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge. Before dawn two groups inspect the Azarah. On weekdays they carry two torches. On Shabbos they use lamps lit in place before Shabbos. At the chamber of the Chavitin they say: “Shalom, hakol shalom.” All is at peace.',
+      narration: 'Kohanim keep watch at three posts and Levi’im at twenty-one. A fire warms the Beis HaMoked, where the elders of the Beis Av sleep with the keys of the Azarah in their charge. Before dawn two groups inspect the Azarah. On weekdays they carry two torches. On Shabbos they use lamps lit in place before Shabbos. At the chamber of the Chavitin they say: “Shalom, hakol shalom.” All is at peace. On weekdays the Ish Har HaBayis patrols all twenty-four posts with torches before him; if a Levite falls asleep on watch, he taps him with his staff and may singe his cloak, and people ask: “What is that sound in the Courtyard? The voice of a Levite being struck and his garment singed because he fell asleep on his watch!” (Skipped on Shabbos.)',
       citations: [cite('Mishnah Middos', '1:1–2', 'The twenty-four posts and the officer’s round.'), tamid('1:1', 'The three posts of the Kohanim, the fire and the keys.'), tamid('1:3', 'The two groups with torches, and their greeting.'), cite('Rambam, Hilchos Beis HaBechirah', '8:1–10', 'The laws of the watch.')],
     },
     he: {
       title: 'שמירת המקדש בלילה', subtitle: 'עשרים וארבעה מקומות שמירה',
-      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם. לפני עלות השחר בודקים הכהנים את העזרה בשתי כתות. בחול שתי אבוקות בידם ובשבת בודקים לאור נרות שהדליקו מערב שבת. כשהכתות נפגשות בלשכת עושי חביתין הן אומרות: ״שלום, הכל שלום״.',
+      narration: 'הכהנים שומרים בשלושה מקומות והלויים בעשרים ואחד. בבית המוקד דולקת מדורה, וזקני בית אב ישנים שם ומפתחות העזרה בידם. לפני עלות השחר בודקים הכהנים את העזרה בשתי כתות. בחול שתי אבוקות בידם ובשבת בודקים לאור נרות שהדליקו מערב שבת. כשהכתות נפגשות בלשכת עושי חביתין הן אומרות: ״שלום, הכל שלום״. בחול מחזר איש הר הבית על כל משמר ומשמר ואבוקות דולקות לפניו; מי שנמצא ישן על משמרו, חובטו במקלו ורשות בידו לשרוף את כסותו, והם אומרים: ״מה קול בעזרה? קול בן לוי לוקה ובגדיו נשרפין על שישן לו על משמרו״. בשבת אין אבוקות ואין הבערה.',
       citations: [cite('משנה מדות', 'א, א–ב', 'עשרים וארבע המשמרות וסיבובו של איש הר הבית.'), tamidHe('א, א', 'שלושת משמרות הכהנים, המדורה והמפתחות.'), tamidHe('א, ג', 'שתי הכתות באבוקות וברכת השלום.'), cite('רמב״ם הלכות בית הבחירה', 'ח, א–י', 'הלכות שמירת המקדש.')],
     },
   },
@@ -726,6 +746,16 @@ type Changes = Partial<Record<YomKippurStageId, StageChange>>
 // Do not project Second Temple installations or the later gold lots into the
 // earlier services. Keep the common order, with the source of each change.
 const earlierRites: Changes = {
+  oath_of_kohen_gadol: {
+    en: {
+      subtitle: 'Erev Yom Kippur · Shown here from Second Temple law',
+      narration: 'In Bayis Sheni, the elders of the Beis Din hand the Kohen Gadol over to the elders of the Kehunah (the Mishmar) and adjure him: “My master the Kohen Gadol, we are emissaries of the Beis Din and you are our emissary and the emissary of the Beis Din; we adjure you by Him Who caused His Name to dwell in this House that you shall not alter anything of all that we have instructed you.” He turns aside and weeps, and they turn aside and weep.',
+    },
+    he: {
+      subtitle: 'ערב יום הכיפורים · מוצג כאן מסדר בית שני',
+      narration: 'בבית שני מסרוהו זקני בית דין לזקני כהונה והשביעוהו: ״אישי כהן גדול, אנו שלוחי בית דין ואתה שלוחנו ושלוח בית דין; משביעין אנו עליך במי ששכן שמו בבית הזה שלא תשנה דבר מכל מה שאמרנו לך״. הוא פורש ובוכה והן פורשין ובוכין.',
+    },
+  },
   goat_lottery: {
     en: {
       narration: 'He casts lots over the two goats, one for Hashem and one for Azazel. He returns to his bull to confess for the priests.',

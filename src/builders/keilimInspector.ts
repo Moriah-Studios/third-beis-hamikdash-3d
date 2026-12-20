@@ -3823,6 +3823,8 @@ export function createKeilimInspector(
   const ndcVec = new THREE.Vector2();
 
   const highlightEmissive = new THREE.Color(0x735214);
+  const arkLuchosXrayEmissive = new THREE.Color(0x245eb8);
+  const arkScrollXrayEmissive = new THREE.Color(0x46361c);
 
   function clearCurrentVessel(): void {
     const effectObjs = activeEffectObjects;
@@ -3888,6 +3890,8 @@ export function createKeilimInspector(
       const nestedArkShell =
         currentId === 'aron_habris' &&
         (part.info.id === 'outer_gold' || part.info.id === 'acacia_core' || part.info.id === 'inner_gold');
+      const isArkLuchos = currentId === 'aron_habris' && part.info.id === 'luchos';
+      const isArkScroll = currentId === 'aron_habris' && part.info.id === 'sefer_torah';
       for (const rec of part.mats) {
         const mat = rec.material;
         mat.clippingPlanes = planes;
@@ -3899,7 +3903,7 @@ export function createKeilimInspector(
           mat.opacity = layeredWing
             ? (isSelected ? 0.14 : 0.07)
             : nestedArkShell
-              ? (isSelected ? 0.3 : 0.13)
+              ? (isSelected ? 0.22 : 0.06)
               : (isSelected ? 0.42 : 0.24);
           mat.depthWrite = false;
           mat.side = (layeredWing || nestedArkShell) ? THREE.FrontSide : THREE.DoubleSide;
@@ -3921,6 +3925,12 @@ export function createKeilimInspector(
           if (isSelected) {
             mat.emissive.copy(highlightEmissive);
             mat.emissiveIntensity = 0.46;
+          } else if (xrayOn && isArkLuchos && mat.metalness < 0.5) {
+            mat.emissive.copy(arkLuchosXrayEmissive);
+            mat.emissiveIntensity = 0.48;
+          } else if (xrayOn && isArkScroll && mat.metalness < 0.5) {
+            mat.emissive.copy(arkScrollXrayEmissive);
+            mat.emissiveIntensity = 0.3;
           } else if (rec.origEmissive) {
             mat.emissive.copy(rec.origEmissive);
             mat.emissiveIntensity = rec.origEmissiveIntensity ?? 0;
@@ -3932,11 +3942,22 @@ export function createKeilimInspector(
     }
   }
 
+  const CUTAWAY_COMPANION_IDS = new Set([
+    'tzintzenes_haman',
+    'mateh_aharon',
+    'argaz_plishtim',
+    'shemen_hamishchah_flask',
+  ]);
+
   function recomputeBounds(): void {
     vesselPivot.updateMatrixWorld(true);
     vesselBounds.makeEmpty();
     for (const part of parts) {
+      if (currentId === 'aron_habris' && CUTAWAY_COMPANION_IDS.has(part.info.id)) continue;
       vesselBounds.expandByObject(part.root);
+    }
+    if (vesselBounds.isEmpty()) {
+      for (const part of parts) vesselBounds.expandByObject(part.root);
     }
     if (vesselBounds.isEmpty()) {
       vesselBounds.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1.5, 1));
@@ -4059,6 +4080,23 @@ export function createKeilimInspector(
     contactAoMesh.scale.set(contactAoFootprint.w / plinthScale, 1, contactAoFootprint.d / plinthScale);
   }
 
+  function getViewportMetrics(): { vh: number; topFrac: number; openFrac: number } {
+    const vh = renderer.domElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 844);
+    const headerPx = vh < 500 ? STUDIO_LANDSCAPE_HEADER_PX : STUDIO_HEADER_PX;
+    const topFrac = THREE.MathUtils.clamp(headerPx / Math.max(1, vh), 0.12, 0.26);
+    const openFrac = THREE.MathUtils.clamp(1 - topFrac - viewportBottomFraction, 0.26, 1);
+    return { vh, topFrac, openFrac };
+  }
+
+  function getMaxExplodeUp(): number {
+    if (parts.length === 0) return 0.9;
+    let maxUp = 0;
+    for (const p of parts) {
+      maxUp = Math.max(maxUp, p.info.explodeOffset[1]);
+    }
+    return maxUp;
+  }
+
   function getCameraPreset(aspect?: number, explodeFactor?: number): KliCameraPreset {
     if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) {
       lastAspect = aspect;
@@ -4089,13 +4127,11 @@ export function createKeilimInspector(
       : 1;
 
     // Pull back and lift aim slightly as parts expand outward & upward during Exploded View.
-    let maxUp = 0.9;
+    const maxUp = getMaxExplodeUp();
     let maxHoriz = 0.45;
     if (parts.length > 0) {
-      maxUp = 0;
       maxHoriz = 0;
       for (const p of parts) {
-        maxUp = Math.max(maxUp, p.info.explodeOffset[1]);
         maxHoriz = Math.max(maxHoriz, Math.hypot(p.info.explodeOffset[0], p.info.explodeOffset[2]));
       }
     }
@@ -4113,12 +4149,16 @@ export function createKeilimInspector(
       : packed ? 1.08
       : 1;
     if (packed && !portrait) target.y += offset.length() * 0.056;
-    offset.multiplyScalar(aspectScale * explodeScale * clearance);
+
+    const { vh: canvasHeight, openFrac } = getViewportMetrics();
+    const sheetZoom = viewportBottomFraction > 0.05
+      ? THREE.MathUtils.clamp((0.76 + exp * 0.16) / openFrac, 1, 1.95)
+      : 1;
+    offset.multiplyScalar(aspectScale * explodeScale * clearance * sheetZoom);
     // On a short screen (a 1024 × 640 window, say) the Studio header covers about 190 px at the top of the canvas.
     // Stand back a little and aim above the vessel, so that it sits in the part below the header: the seven lamps of the
     // Menorah and the horns and hearth of the Golden Altar are then clear of it.
-    const canvasHeight = renderer.domElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0);
-    if (canvasHeight > 0 && canvasHeight < STUDIO_SHORT_SCREEN) {
+    if (viewportBottomFraction <= 0.05 && canvasHeight > 0 && canvasHeight < STUDIO_SHORT_SCREEN) {
       const isCompactLandscape = canvasHeight < 500;
       const topCovered = Math.min(0.42, (isCompactLandscape ? STUDIO_LANDSCAPE_HEADER_PX : STUDIO_HEADER_PX) / canvasHeight);
       const bottomCovered = isCompactLandscape ? Math.min(0.24, STUDIO_LANDSCAPE_DOCK_PX / canvasHeight) : 0;
@@ -4498,14 +4538,15 @@ export function createKeilimInspector(
     let nextLift = 0;
     if (viewportBottomFraction > 0.01 && baseCamera) {
       const cam = getCameraPreset(lastAspect, currentExplode);
-      const dist = cam.pos.distanceTo(cam.target);
-      const vh = renderer.domElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 844);
-      const headerPx = vh < 500 ? STUDIO_LANDSCAPE_HEADER_PX : STUDIO_HEADER_PX;
-      const topFrac = THREE.MathUtils.clamp(headerPx / Math.max(1, vh), 0.12, 0.26);
-      // Lift vessel/plinth into the center of the open strip above an expanded mobile dock sheet.
+      // Match OrbitControls maxDistance (18 m) so lift never overshoots into the top header pills.
+      const dist = Math.min(cam.pos.distanceTo(cam.target), 18);
+      const { topFrac } = getViewportMetrics();
+      // Lift vessel/plinth into the center of the open strip above an expanded mobile dock sheet,
+      // lowering slightly as Exploded View rises so the top of the stack clears the header pills.
       // At fov = 42 deg, frustum height at distance d is 2 * d * tan(21 deg) ~= 0.7677 * d.
       const shiftFrac = THREE.MathUtils.clamp((viewportBottomFraction - topFrac) * 0.5, 0, 0.24);
-      nextLift = shiftFrac * 0.7677 * dist;
+      const explodeCenterDrop = currentExplode > 0 ? 0.28 * getMaxExplodeUp() * currentExplode : 0;
+      nextLift = Math.max(0, shiftFrac * 0.7677 * dist - explodeCenterDrop);
     }
     if (Math.abs(stageLiftGroup.position.y - nextLift) > 1e-4) {
       stageLiftGroup.position.y = nextLift;
