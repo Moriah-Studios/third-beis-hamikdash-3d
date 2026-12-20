@@ -1090,6 +1090,13 @@ export function createTslSceneBridge(options: {
   // Replace ordinary exponential fog after lighting, keeping the scene's live density.
   const density = uniform(0).onRenderUpdate(({ scene }) =>
     scene?.fog instanceof THREE.FogExp2 ? scene.fog.density : 0);
+  const _liveFogColor = new THREE.Color(0, 0, 0);
+  const fogColorNode = convert(uniform(_liveFogColor).onRenderUpdate(({ scene }) => {
+    if (scene?.fog instanceof THREE.FogExp2 || scene?.fog instanceof THREE.Fog) {
+      _liveFogColor.copy(scene.fog.color);
+    }
+    return _liveFogColor;
+  }), 'vec3') as Node<'vec3'>;
   const useAerialHaze = (mat: MeshStandardNodeMaterial) => {
     mat.setupFog = (builder, color) => {
       if (!('fogNode' in builder && builder.fogNode)) return color;
@@ -1808,9 +1815,18 @@ export function createTslSceneBridge(options: {
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = -2;
     mat.polygonOffsetUnits = -4;
+    if (src.blending === THREE.CustomBlending) {
+      mat.blending = THREE.CustomBlending;
+      mat.blendEquation = src.blendEquation;
+      mat.blendSrc = src.blendSrc;
+      mat.blendDst = src.blendDst;
+      mat.blendSrcAlpha = THREE.OneFactor;
+      mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    }
     const sootTex = src.uniforms.uSoot?.value as THREE.Texture | undefined;
     // CircleGeometry UVs already cover the soot disk, with Z reversed by rotateX.
-    mat.colorNode = sootTex ? texture(sootTex, vec2(uv().x, float(1).sub(uv().y))) : vec4(0.04, 0.03, 0.025, 0.65);
+    const soot = sootTex ? texture(sootTex, vec2(uv().x, float(1).sub(uv().y))) : vec4(0.04, 0.03, 0.025, 0.65);
+    mat.colorNode = src.blending === THREE.CustomBlending ? vec4(soot.rgb.mul(soot.a), soot.a) : soot;
     bridgeShaderHandle(src, mat);
     return mat;
   };
@@ -1999,6 +2015,14 @@ export function createTslSceneBridge(options: {
     mat.name = 'altar-smoke-pillar [TSL]';
     mat.transparent = true;
     mat.depthWrite = false;
+    if (src.blending === THREE.CustomBlending) {
+      mat.blending = THREE.CustomBlending;
+      mat.blendEquation = src.blendEquation;
+      mat.blendSrc = src.blendSrc;
+      mat.blendDst = src.blendDst;
+      mat.blendSrcAlpha = THREE.OneFactor;
+      mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    }
 
     const u = src.uniforms;
     const uTime = bindUniform(u.uTime, 0);
@@ -2017,6 +2041,7 @@ export function createTslSceneBridge(options: {
     const radiance = bindUniform(u.uSunRadiance, new THREE.Color(1, 1, 1));
     const eye = cameraPosition.sub(modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz);
     const right = upright(eye);
+    const toCam = normalize(vec3(eye.x, 0, eye.z).add(vec3(0, 0, 1e-4)));
     mat.positionNode = Fn(() => {
       // Keep the pillar world-vertical, rotating only the width toward the camera.
       const width = right.mul(positionGeometry.x).mul(uHalfWidth).mul(2);
@@ -2024,23 +2049,62 @@ export function createTslSceneBridge(options: {
       return modelWorldMatrixInverse.mul(vec4(delta, 0)).xyz;
     })();
 
+    // Match Pass #33 rotated decorrelated 3-octave billowing smoke heap(q).
+    const heap = (q: Node<'vec3'>) => {
+      const q2 = vec3(
+        q.x.mul(1.73).sub(q.z.mul(1.29)),
+        q.y.mul(2.31).add(3.7),
+        q.z.mul(1.67).add(q.x.mul(1.13)),
+      ).add(vec3(5.1, 1.9, 8.3));
+      return sampleNoise3(q.mul(vec3(1.0, 0.86, 1.0))).mul(0.56)
+        .add(sampleNoise3(q2).mul(0.30))
+        .add(sampleNoise3(q.mul(vec3(3.47, 2.83, 3.19)).add(vec3(2.4, 7.1, 4.6))).mul(0.14));
+    };
+
     mat.colorNode = Fn(() => {
       const y = uv().y.mul(uHeight);
       const x = uv().x.mul(2).sub(1).mul(uHalfWidth);
       const radius = mix(r0, r1, pow(max(uv().y, 0), 0.65));
       const scroll = y.sub(uTime.mul(uRise));
-      const edge = sampleNoise3(vec3(x.mul(2), scroll.div(r1), uTime.mul(0.07)));
-      const nx = x.div(radius.mul(edge.mul(0.6).add(0.64)));
+      const side = select(x.lessThan(0), float(-7.3), float(7.3));
+      const edge = sampleNoise3(vec3(side, scroll.div(r1), uTime.mul(0.065))).mul(0.62)
+        .add(sampleNoise3(vec3(side.mul(1.91), scroll.div(r1.mul(0.37)).add(11.3), uTime.mul(0.117))).mul(0.38));
+      const nx = x.div(radius.mul(edge.mul(0.60).add(0.64)));
       const rim = max(float(1).sub(nx.mul(nx)), 0);
-      const q = vec3(x, scroll, sqrt(rim).mul(radius)).div(r1).mul(1.7);
-      const billow = sampleNoise3(q).mul(0.64).add(sampleNoise3(q.mul(2.07).add(5.1)).mul(0.36));
-      const normal = normalize(right.mul(nx).add(cross(right, vec3(0, 1, 0)).mul(sqrt(rim).add(0.2))));
-      const lit = smoothstep(-0.6, 1, dot(normal, sun)).mul(billow.mul(0.44).add(0.62));
-      const fire = uFireGlow.mul(exp(y.div(r0).mul(-0.25))).mul(uIntensity);
-      const light = uAmbient.mul(0.7).add(radiance.mul(lit).mul(0.166)).add(fire);
+      const nz = sqrt(rim);
+      const q = vec3(x, scroll, nz.mul(radius)).div(r1).mul(1.7).add(vec3(0, 0, uTime.mul(0.09)));
+      const big = heap(q);
+      const dx = heap(q.add(vec3(0.24, 0, 0))).sub(big);
+      const dy = heap(q.add(vec3(0, 0.24, 0))).sub(big);
+      const fine = sampleNoise3(q.mul(vec3(2.93, 2.67, 3.07)).add(big.mul(2.4)).add(vec3(1.7, 0, 3.1))).mul(0.62)
+        .add(sampleNoise3(q.mul(vec3(6.47, 5.83, 6.91)).add(big.mul(3.1)).sub(vec3(0, uTime.mul(0.183), 0))).mul(0.38));
+      const normal = normalize(right.mul(nx.sub(dx.mul(3.4))).add(toCam.mul(nz.add(0.20))).sub(vec3(0, dy.mul(3.4), 0)));
+      const open = mix(float(0.62), float(1.06), smoothstep(0.25, 0.72, big.mul(0.7).add(fine.mul(0.3))));
+      const lit = smoothstep(-0.60, 1.0, dot(normal, sun)).mul(open);
+      const viewDir = normalize(positionWorld.sub(cameraPosition).add(vec3(0, 0, 1e-6)));
+      const through = pow(max(dot(viewDir, sun), 0), 5.0).mul(float(1).sub(rim.mul(0.8)));
+      const ambLum = dot(uAmbient, vec3(0.2126, 0.7152, 0.0722));
+      const sunLum = dot(radiance, vec3(0.2126, 0.7152, 0.0722));
+      const nightPlume = float(1).sub(smoothstep(0.35, 1.15, ambLum.add(sunLum)));
+      const upperNightFade = mix(float(1), mix(float(1), float(0.34), smoothstep(0.18, 0.82, uv().y)), nightPlume);
+      const fire = uFireGlow.mul(exp(y.div(r0.mul(4.0)).negate())).mul(float(0.70).sub(normal.y.mul(0.50))).mul(uIntensity);
+      const light = uAmbient.mul(normal.y.mul(0.25).add(0.70)).mul(open)
+        .add(radiance.mul(0.3183).mul(lit.mul(0.52).add(through.mul(0.50))))
+        .mul(upperNightFade)
+        .add(fire);
       const ends = smoothstep(0, 1, y.div(r0.mul(7))).mul(float(1).sub(smoothstep(0.62, 1, uv().y)));
-      const body = smoothstep(0, 0.9, rim.mul(billow.mul(0.9).add(0.5))).mul(smoothstep(0.08, 0.6, billow));
-      return vec4(uTint.mul(light), clamp(body.mul(ends).mul(uDensity).mul(uIntensity), 0, 0.94));
+      const body = smoothstep(0, 0.90, rim.mul(fine.mul(0.90).add(0.50)))
+        .mul(smoothstep(0.08, 0.60, big.mul(0.62).add(fine.mul(0.46))));
+      const nightAlphaFade = mix(float(1), mix(float(1), float(0.65), smoothstep(0.28, 0.86, uv().y)), nightPlume);
+      const edgeMask = select(abs(nx).greaterThanEqual(1), float(0), float(1));
+      const alpha = clamp(
+        body.mul(ends).mul(uDensity).mul(mix(float(1), float(0.6), uv().y)).mul(nightAlphaFade).mul(min(uIntensity, 1)).mul(edgeMask),
+        0,
+        0.94,
+      );
+      return src.blending === THREE.CustomBlending
+        ? vec4(uTint.mul(light).mul(alpha), alpha)
+        : vec4(uTint.mul(light), alpha);
     })();
 
     bridgeShaderHandle(src, mat);
@@ -2370,6 +2434,49 @@ export function createTslSceneBridge(options: {
   const stripSide = (dir: Node<'vec3'>, eye: Node<'vec3'>) =>
     unit(cross(dir, eye), normalize(cross(dir, refAxis(dir))));
 
+  const createSacredGlowHaloMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
+    const mat = new MeshBasicNodeMaterial();
+    mat.name = 'sacred-glow-halo [TSL]';
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.fog = false;
+    mat.blending = THREE.AdditiveBlending;
+
+    const aCenter = attribute('aCenter', 'vec3');
+    const aColor = attribute('aColor', 'vec3');
+    const aSize = attribute('aSize', 'float');
+    const aAlpha = attribute('aAlpha', 'float');
+    mat.positionNode = billboard(aCenter, vec2(aSize));
+
+    const mapTex = (src.uniforms.uMap?.value ?? src.uniforms.uTex?.value ?? src.uniforms.uGlow?.value) as THREE.Texture | undefined;
+    const sampled = mapTex ? texture(mapTex, uv()) : vec4(1, 1, 1, 1);
+    mat.colorNode = aColor.mul(sampled.rgb);
+    mat.opacityNode = sampled.a.mul(aAlpha);
+
+    bridgeShaderHandle(src, mat);
+    return mat;
+  };
+
+  const createStoryFresnelGlowMaterial = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
+    const mat = new MeshBasicNodeMaterial();
+    mat.name = 'story-fresnel-glow [TSL]';
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.blending = src.blending;
+    mat.side = src.side;
+
+    const uColor = bindUniform(src.uniforms.uColor, new THREE.Color(0xffffff));
+    const uOpacity = bindUniform(src.uniforms.uOpacity, 1);
+    const uPower = bindUniform(src.uniforms.uPower, 2.6);
+    // View-space dot(N, V) preserves world-space dot(N, V) and handles InstancedMesh automatically.
+    const facing = max(dot(normalize(normalView), normalize(positionView.negate())), float(0));
+    mat.colorNode = uColor;
+    mat.opacityNode = pow(facing, uPower).mul(uOpacity);
+
+    bridgeShaderHandle(src, mat);
+    return mat;
+  };
+
   const createStageEffect = (src: THREE.ShaderMaterial): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
     const u = src.uniforms;
@@ -2609,23 +2716,74 @@ export function createTslSceneBridge(options: {
         const edge = min(a, vec2(1).sub(a));
         mat.colorNode = mix(texture(maps.uAerialWide.value, clamp(b, 0, 1)).rgb,
           texture(maps.uAerialNear.value, clamp(a, 0, 1)).rgb, smoothstep(0, 0.05, min(edge.x, edge.y)));
+        mat.setupFog = (builder, color) => {
+          if (!('fogNode' in builder && builder.fogNode)) return color;
+          const rgba = color as Node<'vec4'>;
+          const roofDist = length(positionWorld.sub(cameraPosition));
+          const tbFogLuma = dot(fogColorNode, vec3(0.2126, 0.7152, 0.0722));
+          const tbNight = float(1).sub(smoothstep(0.06, 0.28, tbFogLuma));
+          const tbDistMask = smoothstep(380.0, 1450.0, roofDist);
+          const preFog = rgba.rgb.mul(mix(float(1), float(0.16), tbNight.mul(tbDistMask)));
+          const optical = density.mul(roofDist);
+          const fogFactor = float(1).sub(exp(optical.mul(optical).negate()));
+          const fogged = mix(preFog, fogColorNode, fogFactor);
+          const clamped = mix(fogged, min(fogged, fogColorNode.mul(0.10)), tbNight.mul(tbDistMask).mul(0.96));
+          return vec4(clamped, rgba.a);
+        };
         break;
       }
       case 'modern-aerial-wall': {
         mat.vertexColors = false;
         const tower = geo.hasAttribute('aTowerMix') ? attribute('aTowerMix', 'float') : float(0);
-        const base = vertex.rgb.mul(mix(vec3(1), vec3(0.76, 0.84, 0.94), tower.mul(0.55)));
+        const baseTint = mix(vertex.rgb, vertex.rgb.mul(vec3(0.72, 0.79, 0.88)), tower.mul(0.65));
+        const macroPhase = fract(coords.y.div(6.8));
+        const macroBand = smoothstep(0.28, 0.40, macroPhase).mul(float(1).sub(smoothstep(0.68, 0.80, macroPhase)));
+        const subPhase = fract(coords.y.div(3.4));
+        const subBand = smoothstep(0.24, 0.34, subPhase).mul(float(1).sub(smoothstep(0.68, 0.78, subPhase)));
+        const heightAo = mix(float(0.80), float(1.0), smoothstep(0.0, 12.0, coords.y));
+        const base = baseTint
+          .mul(mix(float(1), mix(float(0.90), float(0.68), tower), macroBand.mul(0.75)))
+          .mul(mix(float(1), mix(float(0.95), float(0.84), tower), subBand.mul(0.45)))
+          .mul(heightAo);
         const row = coords.y.div(0.44), col = coords.x.add(floor(row).mul(0.48)).div(0.96);
         const mortar = max(step(fract(row), 0.08), step(fract(col), 0.05));
         const stone = base.mul(mortar.mul(-0.19 * 0.65).add(1.03));
         const story = fract(coords.y.div(3.4));
-        const pane = fract(coords.x.div(tower.mul(-0.3).add(2.5)));
+        const pane = fract(coords.x.div(mix(float(2.5), float(2.2), tower)));
         const mask = smoothstep(0.26, 0.3, story).mul(float(1).sub(smoothstep(0.72, 0.76, story)))
-          .mul(smoothstep(0.22, 0.26, pane.add(tower.mul(0.12))))
-          .mul(float(1).sub(smoothstep(0.74, 0.78, pane.sub(tower.mul(0.12)))))
-          .mul(smoothstep(1.2, 3, coords.y)).mul(tower.mul(0.1).add(0.78));
+          .mul(smoothstep(mix(float(0.22), float(0.10), tower), mix(float(0.26), float(0.14), tower), pane))
+          .mul(float(1).sub(smoothstep(mix(float(0.74), float(0.86), tower), mix(float(0.78), float(0.90), tower), pane)))
+          .mul(smoothstep(1.2, 3, coords.y)).mul(mix(float(0.78), float(0.88), tower));
         const glass = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), tower);
         mat.colorNode = mix(mix(stone, glass, mask), base, smoothstep(0.25, 1.4, max(length(dFdx(coords)), length(dFdy(coords)))));
+        mat.setupFog = (builder, color) => {
+          if (!('fogNode' in builder && builder.fogNode)) return color;
+          const rgba = color as Node<'vec4'>;
+          const wallDist = length(positionWorld.sub(cameraPosition));
+          const tbFogLuma = dot(fogColorNode, vec3(0.2126, 0.7152, 0.0722));
+          const tbNight = float(1).sub(smoothstep(0.06, 0.28, tbFogLuma));
+          const tbDistMask = smoothstep(380.0, 1450.0, wallDist);
+          const preFog = rgba.rgb.mul(mix(float(1), float(0.16), tbNight.mul(tbDistMask).mul(mix(float(0.70), float(1.0), tower))));
+          const optical = density.mul(wallDist);
+          const fogFactor = float(1).sub(exp(optical.mul(optical).negate()));
+          const fogged = mix(preFog, fogColorNode, fogFactor);
+          const clamped = mix(fogged, min(fogged, fogColorNode.mul(0.10)), tbNight.mul(tbDistMask).mul(0.96));
+          // Saturated warm-amber architectural window dots emitted AFTER the post-fog clamp.
+          const winScale = vec2(coords.x.div(mix(float(3.2), float(4.0), tower)), coords.y.div(3.4));
+          const winCell = floor(winScale);
+          const winF = fract(winScale);
+          const winHash = fract(sin(dot(winCell, vec2(127.1, 311.7))).mul(43758.5453));
+          const floorHash = fract(sin(winCell.y.mul(91.7).add(17.3)).mul(14375.3));
+          const lit = step(mix(float(0.87), float(0.80), tower), winHash).mul(step(0.22, floorHash));
+          const winDot = smoothstep(0.22, 0.34, winF.y).mul(float(1).sub(smoothstep(0.66, 0.78, winF.y)))
+            .mul(smoothstep(0.20, 0.32, winF.x)).mul(float(1).sub(smoothstep(0.68, 0.80, winF.x)));
+          const winDist = smoothstep(90.0, 260.0, wallDist).mul(float(1).sub(smoothstep(2400.0, 4600.0, wallDist)));
+          const winGain = tbNight.mul(smoothstep(2.5, 9.0, coords.y)).mul(winDist).mul(lit).mul(winDot);
+          const withWindows = clamped.add(
+            vec3(1.0, 0.58, 0.18).mul(winGain).mul(mix(float(0.65), float(1.15), tower)).mul(winHash.mul(0.35).add(0.65)),
+          );
+          return vec4(withWindows, rgba.a);
+        };
         break;
       }
       case 'era-judean-block': {
@@ -2925,6 +3083,10 @@ export function createTslSceneBridge(options: {
         nodeMat = createMenorahFlameMaterial(sm, mesh);
       } else if ('uFlicker' in u && 'uSize' in u) {
         nodeMat = createMenorahHaloMaterial(sm, mesh);
+      } else if (name === 'sacred-glow-halo' || (geometry.hasAttribute('aCenter') && geometry.hasAttribute('aSize') && geometry.hasAttribute('aAlpha') && ('uMap' in u || 'uTex' in u || 'uGlow' in u))) {
+        nodeMat = createSacredGlowHaloMaterial(sm);
+      } else if (kind === 'story-fresnel-glow' || ('uPower' in u && 'uColor' in u && 'uOpacity' in u)) {
+        nodeMat = createStoryFresnelGlowMaterial(sm);
       } else if (name === 'keilim-studio-dome') {
         nodeMat = createKeilimStudioDomeMaterial(sm);
       } else if (name === 'keilim-gallery-floor') {

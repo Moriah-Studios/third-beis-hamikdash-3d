@@ -321,9 +321,21 @@ function letsLightThrough(material: THREE.Material): boolean {
   );
 }
 
-/** Sunbeams, flames and smoke have no tag. They let the ray through to what stands behind them. */
+function isAdditiveLightEffect(material: THREE.Material): boolean {
+  return (
+    material.transparent &&
+    !material.depthWrite &&
+    material.blending === THREE.AdditiveBlending
+  );
+}
+
+/** Sunbeams, flames and smoke let the ray through to what stands behind them. */
 function isLightEffect(mesh: THREE.Mesh): boolean {
+  if (mesh.userData?.sunbeamMaterial) return true;
   const { material } = mesh;
-  const see = Array.isArray(material) ? material.some(letsLightThrough) : letsLightThrough(material);
-  return see && sourceIdOf(mesh) === null;
+  const mats = Array.isArray(material) ? material : [material];
+  const hasOwnSource = typeof mesh.userData?.sourceId === 'string';
+  // Volumetric additive light/ray effects without an explicit own sourceId must never inherit a parent room tag.
+  if (!hasOwnSource && mats.some(isAdditiveLightEffect)) return true;
+  return mats.some(letsLightThrough) && sourceIdOf(mesh) === null;
 }

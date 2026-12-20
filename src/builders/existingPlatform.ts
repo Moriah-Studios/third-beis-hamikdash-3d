@@ -49,6 +49,49 @@ function mergeAndDispose(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return merged;
 }
 
+interface SourceSpan { end: number; source: string }
+
+function mergeWithSpans(
+  parts: THREE.BufferGeometry[],
+  marks: readonly { start: number; source: string }[],
+  fallbackSource: string,
+): { geometry: THREE.BufferGeometry; spans: SourceSpan[] } {
+  const spans: SourceSpan[] = [];
+  let faces = 0;
+  let markIdx = 0;
+  let activeSource = fallbackSource;
+  for (let i = 0; i < parts.length; i++) {
+    while (markIdx < marks.length && marks[markIdx]!.start <= i) {
+      activeSource = marks[markIdx]!.source;
+      markIdx++;
+    }
+    const g = parts[i]!;
+    const tris = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+    faces += tris;
+    const prev = spans[spans.length - 1];
+    if (prev && prev.source === activeSource) prev.end = faces;
+    else spans.push({ end: faces, source: activeSource });
+  }
+  return { geometry: mergeAndDispose(parts), spans };
+}
+
+class SpanMesh extends THREE.Mesh {
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly spans: readonly SourceSpan[]) {
+    super(geometry, material);
+  }
+  override raycast(raycaster: THREE.Raycaster, hits: THREE.Intersection[]): void {
+    const first = hits.length;
+    super.raycast(raycaster, hits);
+    let nearest: THREE.Intersection | null = null;
+    for (let i = first; i < hits.length; i++) if (!nearest || hits[i]!.distance < nearest.distance) nearest = hits[i]!;
+    if (!nearest) return;
+    const face = nearest.faceIndex ?? 0;
+    const source = this.spans.find(({ end }) => face < end)?.source;
+    if (source) tagSource(this, source);
+    else delete this.userData.sourceId;
+  }
+}
+
 /**
  * Bake subtle grounded warm-bounced contact AO (0.72–1.0) into vertex colors on static
  * Herodian retaining walls, parapets, Kotel Plaza footings, and Huldah stair risers.
@@ -209,6 +252,13 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   const accentParts: THREE.BufferGeometry[] = [];
   const doorParts: THREE.BufferGeometry[] = [];
   const sconceParts: THREE.BufferGeometry[] = [];
+  const stoneMarks: { start: number; source: string }[] = [];
+  const paveMarks: { start: number; source: string }[] = [];
+  const markSource = (source: string) => {
+    stoneMarks.push({ start: stoneParts.length, source });
+    paveMarks.push({ start: paveParts.length, source });
+  };
+  markSource('herodian_retaining_enclosure');
 
   // Colored segment box helper (non-indexed + linear vertex color, no UV needed) for merged dark-cedar/iron/bronze doors.
   const tmpColor = new THREE.Color();
@@ -623,6 +673,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // 6. Only the exposed Wilson’s Arch at the north end of today's plaza.
+  markSource('wilsons_arch_excavations');
   const bridgeStartX = wilson[0] + 0.8;
   const bridgeEndX = wilson[0] - 20.5;
   const bridgeZ = wilson[1];
@@ -695,13 +746,28 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // 7. Davidson Park, in the same wall frame and metres as presentDayMount.
+  markSource('robinsons_arch_excavations');
   // u runs north from the springer, d west. The prayer terrace starts at u = 14.
   const stone = (u: number, d: number, y: number, width: number, depth: number, height: number) =>
     addSegmentBox(stoneParts, sw, bend, uRobinson + u - width / 2, uRobinson + u + width / 2,
       y, y + height, -d - depth / 2, -d + depth / 2);
+  // Coursed voussoir springer blocks with recessed mortar joints & wall-junction bed course.
   for (let i = 0; i < 4; i++) {
     const projection = 1 + 1.5 * i;
-    stone(0, projection / 2, ESPLANADE_Y - 12.5 + i * 1.1, 15.2, projection, 1.1);
+    const courseY = ESPLANADE_Y - 12.5 + i * 1.1;
+    // Slight recessed bed strip at wall junction reads as grounded masonry contact shadow.
+    stone(0, 0.14, courseY + 0.04, 15.26, 0.28, 0.14);
+    const cols = 7;
+    const blockW = 15.2 / cols;
+    const stagger = (i % 2) * (blockW * 0.25);
+    for (let c = 0; c < cols; c++) {
+      const x0 = -7.6 + c * blockW + (c === 0 ? 0 : stagger * 0.15);
+      const x1 = -7.6 + (c + 1) * blockW + (c === cols - 1 ? 0 : stagger * 0.15);
+      const w = Math.max(0.4, x1 - x0 - 0.07);
+      const cx = (x0 + x1) * 0.5;
+      const pride = ((i + c) % 2 === 0 ? 0.05 : -0.02);
+      stone(cx, (projection + pride) / 2, courseY + 0.02, w, projection + pride, 1.04);
+    }
   }
 
   // Great Herodian Street. Broken paving between raised walks, on a stepped foundation.
@@ -749,6 +815,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // Rock-cut mikva’os flanking the pier. Sink each bed below the low corner
+  markSource('western_wall_mikvaos');
   // of the slope and keep the divided descent above the highest terrain.
   for (const u of [-13, 10.8]) {
     let bed = -Infinity, footing = Infinity;
@@ -771,6 +838,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   }
 
   // 8. Existing Double & Triple Sha'arei Chuldah + Monumental Southern Steps + Continuous Navigable Vaulted Tunnels!
+  markSource('sheni_chuldah_gates');
   const addChuldahEntrance = (gate: Point2, bays: 2 | 3, stairWidth: number): void => {
     const u = proj(sw, se, gate);
     const baySpan = 4.4;
@@ -826,7 +894,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       mesh: (mesh) => {
         own(mesh.geometry);
         if (mesh instanceof THREE.InstancedMesh) own(mesh);
-        tagSource(mesh, 'herodian_retaining_enclosure');
+        tagSource(mesh, 'sheni_chuldah_gates');
       },
       flameParts: sconceParts,
     });
@@ -870,22 +938,28 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
 
   // Finalize into 4 clean merged draw calls (zero shadow-map overhead; crisp Herodian stone & pavement with baked contact AO).
   const aoFloors = [ESPLANADE_Y, kotelPlazaY, gateBotY, -0.02, -30.4];
-  const stoneGeo = own(mergeAndDispose(stoneParts));
+  const stoneMerged = mergeWithSpans(stoneParts, stoneMarks, 'herodian_retaining_enclosure');
+  const stoneGeo = own(stoneMerged.geometry);
   const stoneMat = own(cloneNoPointLights(materials.jerusalemLimestone, 'existing-platform-stone'));
   stoneMat.vertexColors = bakePlatformContactAO(stoneGeo, aoFloors, 1.8, 0.72);
 
-  const stoneMesh = new THREE.Mesh(stoneGeo, stoneMat);
+  const stoneMesh = new SpanMesh(stoneGeo, stoneMat, stoneMerged.spans);
   stoneMesh.name = 'existing-herodian-walls';
   stoneMesh.castShadow = false;
   stoneMesh.receiveShadow = true;
   tagSource(stoneMesh, 'herodian_retaining_enclosure');
   group.add(stoneMesh);
 
-  const paveGeo = own(mergeAndDispose(paveParts));
+  const paveMerged = mergeWithSpans(paveParts, paveMarks, 'herodian_retaining_enclosure');
+  const paveGeo = own(paveMerged.geometry);
   const paveMat = own(cloneNoPointLights(materials.courtyardPavement, 'existing-platform-pavement'));
-  paveMat.vertexColors = bakePlatformContactAO(paveGeo, aoFloors, 1.1, 0.78);
+  // Enrich plaza limestone contrast & joint legibility so Kotel Plaza & esplanade never wash out flat white.
+  paveMat.color.multiplyScalar(0.76);
+  paveMat.roughness = Math.max(paveMat.roughness, 0.94);
+  if (paveMat.normalScale) paveMat.normalScale.set(1.55, 1.55);
+  paveMat.vertexColors = bakePlatformContactAO(paveGeo, aoFloors, 1.1, 0.76);
 
-  const paveMesh = new THREE.Mesh(paveGeo, paveMat);
+  const paveMesh = new SpanMesh(paveGeo, paveMat, paveMerged.spans);
   paveMesh.name = 'existing-herodian-esplanade';
   paveMesh.castShadow = false;
   paveMesh.receiveShadow = true;

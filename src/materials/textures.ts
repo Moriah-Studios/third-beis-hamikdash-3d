@@ -1514,10 +1514,11 @@ function ephodPainter(): Painter {
 
 function shtiyahPainter(): Painter {
   const n = noiseBank();
-  const base = hex('#A89B86');
-  const ochre = hex('#8E7553');
-  const ash = hex('#CFC6B4');
-  const dark = hex('#4E463B');
+  // Warm Jerusalem limestone bedrock rather than dark wet slate.
+  const base = hex('#C4B396');
+  const ochre = hex('#AB8E64');
+  const ash = hex('#DDD2BD');
+  const dark = hex('#756651');
   return (u, v, t) => {
     const big = tap(n.low, u, v);
     const layer = tap(n.low2, u, v * 3);
@@ -1527,13 +1528,13 @@ function shtiyahPainter(): Painter {
     const crack2 = vein(n, u, v, 2, 60, 0.25, 0.67) * smooth(0.45, 0.7, big);
     const pit = smooth(0.68, 0.85, tap(n.mid, u * 4, v * 4));
     setColor(t, base);
-    mixColor(t, ochre, smooth(0.45, 0.85, layer) * 0.55);
-    mixColor(t, ash, smooth(0.5, 0.85, big) * 0.5);
+    mixColor(t, ochre, smooth(0.45, 0.85, layer) * 0.45);
+    mixColor(t, ash, smooth(0.5, 0.85, big) * 0.48);
     // Dark and pale mineral grains.
-    scaleColor(t, 0.90 + (fine - 0.5) * 0.34 + (mid - 0.5) * 0.30);
-    mixColor(t, dark, clamp(crack * 0.85 + crack2 * 0.7 + pit * 0.3));
-    t.h = 0.25 + big * 0.5 + (layer - 0.5) * 0.3 + (mid - 0.5) * 0.28 + (fine - 0.5) * 0.10 - crack * 0.34 - crack2 * 0.22 - pit * 0.10;
-    t.rough = 0.86 + (fine - 0.5) * 0.2 - smooth(0.6, 0.9, big) * 0.16;
+    scaleColor(t, 0.92 + (fine - 0.5) * 0.28 + (mid - 0.5) * 0.24);
+    mixColor(t, dark, clamp(crack * 0.62 + crack2 * 0.50 + pit * 0.22));
+    t.h = 0.25 + big * 0.5 + (layer - 0.5) * 0.3 + (mid - 0.5) * 0.28 + (fine - 0.5) * 0.10 - crack * 0.26 - crack2 * 0.18 - pit * 0.08;
+    t.rough = 0.88 + (fine - 0.5) * 0.16 - smooth(0.6, 0.9, big) * 0.10;
   };
 }
 
@@ -1582,10 +1583,10 @@ const RECIPES: Record<MaterialName, Recipe> = {
   altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5] },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {
-    size: 512, bump: 7, cavity: 0.2, macro: [0.06, 8],
-    // A deeper albedo and a broader highlight keep the beaten relief legible on boards that face the sun.
+    size: 512, bump: 3.2, cavity: 0.16, macro: [0.05, 8],
+    // Finer, softer hammered facets keep close-up vessels (kuz, Tzintzenes HaMan, Keruvim) smooth and luminous.
     painter: () => metalPainter(hex('#EABA57'), hex('#C98C30'), {
-      metal: 0.97, rough: 0.2, cells: 26, dent: 0.5, patinaAmount: 0.3, seed: 61,
+      metal: 0.97, rough: 0.2, cells: 38, dent: 0.2, patinaAmount: 0.28, seed: 61,
     }),
   },
   goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024) },

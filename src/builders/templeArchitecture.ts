@@ -84,9 +84,10 @@ function paintRoom(): THREE.DataTexture {
       // Panels and pilasters give the gold something to mirror: stronger dark bronze-amber recesses sharpen relief depth.
       const panel = 0.56 + 0.44 * Math.cos(u * Math.PI * 2 * 12) * Math.cos((v - 0.5) * Math.PI * 9);
       const wall = THREE.MathUtils.smoothstep(v, 0.22, 0.42) * (1 - THREE.MathUtils.smoothstep(v, 0.74, 0.9));
-      // Warm sunlit floor bounce below and deeper upper-corner ceiling contrast keep gilded reflections dramatic.
-      const floorBounce = lerp(0.24, 0.11, THREE.MathUtils.smoothstep(v, 0.0, 0.28));
-      const ceilingShade = lerp(1.0, 0.62, THREE.MathUtils.smoothstep(v, 0.74, 1.0));
+      // Warm sunlit floor bounce below and amber-warm ceiling bounce so flat +Y gold (Kapores) stays rich gold, not silver-grey.
+      const floorBounce = lerp(0.26, 0.13, THREE.MathUtils.smoothstep(v, 0.0, 0.28));
+      const ceilingShade = lerp(1.0, 0.72, THREE.MathUtils.smoothstep(v, 0.74, 1.0));
+      const zenith = THREE.MathUtils.smoothstep(v, 0.62, 1.0);
       let k = lerp(floorBounce, 0.74 * panel, wall) * ceilingShade;
       for (const [lu, lv, size, power] of lamps) {
         let du = Math.abs(u - lu);
@@ -94,9 +95,9 @@ function paintRoom(): THREE.DataTexture {
         const d = (du * du + (v - lv) * (v - lv)) / (size * size);
         k += power * Math.exp(-d * 2.2);
       }
-      data[o] = THREE.DataUtils.toHalfFloat(k);
-      data[o + 1] = THREE.DataUtils.toHalfFloat(k * 0.72);
-      data[o + 2] = THREE.DataUtils.toHalfFloat(k * 0.4);
+      data[o] = THREE.DataUtils.toHalfFloat(k * lerp(1.0, 1.08, zenith));
+      data[o + 1] = THREE.DataUtils.toHalfFloat(k * lerp(0.72, 0.68, zenith));
+      data[o + 2] = THREE.DataUtils.toHalfFloat(k * lerp(0.4, 0.22, zenith));
       data[o + 3] = THREE.DataUtils.toHalfFloat(1);
     }
   }
@@ -131,8 +132,8 @@ const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; tint?: P3 }>
   inGold: { rough: 0.46 },
   // Brushed, warmer old gold on the grounds of the walls and the hollows of the ceilings.
   inSatin: { shade: 0.9, rough: 0.85, tint: [1, 0.92, 0.78] },
-  // A quiet floor, so the vessels on it stand out.
-  inFloor: { shade: 0.78, rough: 1.7, tint: [1, 0.95, 0.86] },
+  // A quiet satin-gold floor, so the vessels on it stand out with gentle golden reflections (normalMap stays null).
+  inFloor: { shade: 0.84, rough: 0.68, tint: [1, 0.94, 0.82] },
   // The carved figures and the plaques have the highest polish.
   inCarved: { rough: 0.37 },
 };
@@ -159,6 +160,7 @@ function createPalette(library: MaterialLibrary): Palette {
     const { shade = 1, rough, tint } = FINISH[mat] ?? {};
     copy.map = source.map;
     copy.normalMap = mat === 'inFloor' ? null : source.normalMap;
+    if (mat === 'inGold' && copy.normalScale) copy.normalScale.set(0.55, 0.55);
     copy.aoMap = source.aoMap;
     copy.roughnessMap = source.roughnessMap;
     copy.metalnessMap = source.metalnessMap;
@@ -1871,7 +1873,10 @@ function vineLeafGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
       if (i < 5) out.push([fold[i]!, edge[to]!, fold[i + 1]!]);
     }
   }
-  return applyBoxUV(facets(out), 1.2);
+  const leafGeo = applyBoxUV(facets(out), 1.2);
+  // Soften faceted blade normals across shared crease positions for smooth golden vine highlights.
+  leafGeo.computeVertexNormals();
+  return leafGeo;
 }
 
 /** Bunch of grapes, about 1 wide and 1.5 high, hanging from its stalk. It has only the half that faces +Z. */
@@ -3860,9 +3865,7 @@ function carvedRegister(kit: Kit, axis: Axis, posts: readonly P2[], [y0, y1]: P2
 /** The carved register of both rooms, between the middles of its two borders. */
 const CARVED: P2 = [FLOOR + 6.3, FLOOR + 17.7];
 
-function buildHeichal(kit: Kit, beams: ReturnType<typeof createSunbeamShafts>): void {
-  beams.userData.shadowWidth = NO_SHADOW;
-  kit.group.add(beams);
+function buildHeichal(kit: Kit): void {
   const [x0, x1] = HEICHAL.interior.x;
   const rect: Rect = [x0, x1, -10, 10];
   goldFloor(kit, rect);
@@ -4472,37 +4475,43 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
     }
     for (const { ornamentName, groups } of remainingPlaced) {
-      const matrices = groups.flatMap((g) => g.matrices);
-      const primarySource = groups[0]!.source;
+      const tagged = groups.flatMap((g) => g.matrices.map((matrix) => ({ matrix, source: g.source })));
       const ornament = ornaments(ornamentName);
       const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
-      for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), INSTANCED_SECTOR)) {
-        const size = Math.max(...crowd.map((m) => m.getMaxScaleOnAxis()));
-        for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
-          const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
-          const version = (g: THREE.BufferGeometry, count = crowd.length): THREE.Mesh => {
-            const mesh = new THREE.InstancedMesh(g, palette.get(mat, distant), count);
-            for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
-            mesh.computeBoundingSphere();
-            mesh.name = ornamentName;
-            mesh.castShadow = width !== NO_SHADOW;
-            mesh.receiveShadow = true;
-            mesh.matrixAutoUpdate = false;
-            mesh.updateMatrix();
-            mesh.userData.shadowWidth = width;
-            tagSource(mesh, primarySource);
-            return mesh;
-          };
-          const versions = [version(geometry), ...coarse.map((c) => version(c.geometry))];
-          const errors = [0, ...coarse.map((c) => c.error * size * AMAH)];
-          const plainest = coarse.at(-1)?.geometry ?? geometry;
-          if (gone) {
-            const none = version(plainest, 0);
-            none.visible = false;
-            versions.push(none);
-            errors.push(gone * size * AMAH);
+      for (const crowd of sectors(tagged, () => weight, (item) => new THREE.Vector3().setFromMatrixPosition(item.matrix), INSTANCED_SECTOR)) {
+        const sources = new Set(crowd.map((item) => item.source));
+        // Preserve per-group sourceId when multiple sources share an ornament sector (single-source sectors stay one batch).
+        const subGroups = sources.size > 1
+          ? [...sources].map((source) => ({ source, matrices: crowd.filter((item) => item.source === source).map((item) => item.matrix) }))
+          : [{ source: crowd[0]!.source, matrices: crowd.map((item) => item.matrix) }];
+        for (const { source: groupSource, matrices: groupMatrices } of subGroups) {
+          const size = Math.max(...groupMatrices.map((m) => m.getMaxScaleOnAxis()));
+          for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
+            const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
+            const version = (g: THREE.BufferGeometry, count = groupMatrices.length): THREE.Mesh => {
+              const mesh = new THREE.InstancedMesh(g, palette.get(mat, distant), count);
+              for (let i = 0; i < count; i++) mesh.setMatrixAt(i, groupMatrices[i]!);
+              mesh.computeBoundingSphere();
+              mesh.name = ornamentName;
+              mesh.castShadow = width !== NO_SHADOW;
+              mesh.receiveShadow = true;
+              mesh.matrixAutoUpdate = false;
+              mesh.updateMatrix();
+              mesh.userData.shadowWidth = width;
+              tagSource(mesh, groupSource);
+              return mesh;
+            };
+            const versions = [version(geometry), ...coarse.map((c) => version(c.geometry))];
+            const errors = [0, ...coarse.map((c) => c.error * size * AMAH)];
+            const plainest = coarse.at(-1)?.geometry ?? geometry;
+            if (gone) {
+              const none = version(plainest, 0);
+              none.visible = false;
+              versions.push(none);
+              errors.push(gone * size * AMAH);
+            }
+            batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
           }
-          batch.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
         }
       }
     }
@@ -4547,7 +4556,10 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   });
   innerArea('Ulam', 'ulam', buildUlam, EXTERIOR_INNER_MATS);
   const beams = createSunbeamShafts();
-  innerArea('Heichal', 'heichal', (kit) => buildHeichal(kit, beams), EXTERIOR_INNER_MATS);
+  beams.userData.shadowWidth = NO_SHADOW;
+  // Kept outside Heichal's tagged group so transparent sunbeams never inherit sourceId = 'heichal'.
+  group.add(beams);
+  innerArea('Heichal', 'heichal', buildHeichal, EXTERIOR_INNER_MATS);
   area('Kodesh HaKodashim', 'kodesh_hakodashim', buildDevir);
   const updaters: Updater[] = [];
   innerArea('spring', 'prophetic_spring', (kit) => updaters.push(...buildStream(kit, group, make)), EXTERIOR_INNER_MATS);

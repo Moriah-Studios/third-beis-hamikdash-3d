@@ -397,15 +397,22 @@ function stoneMaterial(map: THREE.Texture) {
             pdStone = mix(pdStone, tone * vec3(1.2, 1.0, 0.72), 0.45) * 1.66 + vec3(0.095, 0.082, 0.058);
           }
           pdStone *= 1.0 - 0.7 * seam;
-          // Caper bushes root in the joints above the great courses.
+          // Caper bushes root in the joints above the great courses — irregular olive-sage tufts with root shadow.
           if (vCourse < 0.5 && h > 6.0 && h < 16.0) {
             vec2 plot = vec2(9.0, 3.3), cell = floor(vec2(pdP.x, h) / plot);
             vec2 root = (cell + 0.25 + 0.5 * vec2(pdHash(cell + 4.1), pdHash(cell + 8.3))) * plot;
-            vec2 away = (vec2(pdP.x, h) - root) / (vec2(0.95, 0.8) * mix(0.55, 1.5, pdHash(cell + 6.9)));
-            float leaf = tbNoise2(pdP * 5.0) * 0.6 + tbNoise2(pdP * 13.0) * 0.4;
-            float bush = step(0.66, pdHash(cell + 2.7)) * smoothstep(0.0, 0.12 + pdPixel, 1.0 - length(away) - (leaf - 0.35) * 1.1);
-            bush *= 1.0 - smoothstep(0.14, 0.36, pdPixel);
-            pdStone = mix(pdStone, vec3(0.16, 0.2, 0.075) * (0.35 + 1.4 * leaf), bush);
+            float sizeVar = mix(0.55, 1.45, pdHash(cell + 6.9));
+            vec2 away = (vec2(pdP.x, h) - root) / (vec2(1.05, 0.68) * sizeVar);
+            // Slightly droop tufts downward under gravity and break circular silhouettes with multi-frequency noise.
+            away.y -= 0.18 * away.x * away.x;
+            float leaf = tbNoise2(pdP * 6.5) * 0.52 + tbNoise2(pdP * 15.5 + 3.1) * 0.30 + tbNoise2(pdP * 29.0) * 0.18;
+            float exists = step(0.66, pdHash(cell + 2.7)) * (1.0 - smoothstep(0.14, 0.36, pdPixel));
+            float dropShadow = smoothstep(0.0, 0.35 + pdPixel, 1.15 - length(away - vec2(0.0, -0.22))) * exists;
+            pdStone *= mix(1.0, 0.72, dropShadow * 0.55);
+            float bush = exists * smoothstep(0.0, 0.16 + pdPixel, 0.94 - length(away) + (leaf - 0.44) * 0.92);
+            vec3 sageDark = vec3(0.11, 0.14, 0.065);
+            vec3 sageTip = vec3(0.27, 0.31, 0.145);
+            pdStone = mix(pdStone, mix(sageDark, sageTip, smoothstep(0.28, 0.78, leaf)), bush);
           }
         }
         diffuseColor.rgb *= pdStone;`)
@@ -679,7 +686,8 @@ function retainingWalls(stone: Masonry) {
       if (segLen <= 0.15) return
       const um = (u0 + u1) * 0.5
       stone.use(ASHLAR, LIMESTONE).box(um, esplanade - 0.3, 0.85, segLen, 1.8, 1.5)
-      stone.use(DRESSED, PALE).box(um, top, 0.7, segLen + 0.08, 0.28, 2)
+      // Weathered warm limestone coping (avoids overly clean synthetic white stripe at skyline).
+      stone.use(ASHLAR, 0xcabaa0).box(um, top, 0.7, segLen + 0.08, 0.28, 2)
     }
     let cursor = 0
     for (const [g0, g1] of sorted) {
@@ -689,7 +697,7 @@ function retainingWalls(stone: Masonry) {
     emit(cursor, length)
     for (let u = battlements[0] * length + 1; u < battlements[1] * length; u += 3.1) {
       if (sorted.some(([g0, g1]) => u + 0.8 > g0 && u - 0.8 < g1)) continue
-      stone.use(DRESSED, PALE).box(u, top + 0.28, 0.35, 1.6, 1, 0.7)
+      stone.use(ASHLAR, 0xd1c2a8).box(u, top + 0.28, 0.35, 1.6, 1, 0.7)
     }
   }
   wall(nw, ne, [0, 0])
@@ -794,7 +802,9 @@ function westernWall(stone: Masonry) {
   stone.box(0, plaza - 14, -15, 14, 23.5, 3).box(0, plaza + 9.4, -8, 14, 1.9, 17)
   stone.use(DRESSED, PALE).arch(0, plaza + 2.6, -6.8, 6.6, 14, Math.PI / 2, 6.9, 12)
   stone.box(0, plaza + 11.3, -8, 14.6, 0.4, 17.6).box(0.3, plaza - 12, -7, 13.4, 13.5, 14).box(0, plaza - 12, -7, 14.6, 12.75, 14)
-  stone.use(DRESSED, SHADE).box(6.6, plaza, -7, 0.4, 9.4, 13.6)
+  // Soften northern tunnel mouth interior so it reads as shaded vaulted masonry depth instead of pure #000.
+  stone.use(ASHLAR, 0x4e4439).box(6.6, plaza, -7, 0.4, 9.4, 13.6)
+  stone.use(DRESSED, 0x3b332b).box(6.3, plaza + 0.3, -7, 0.25, 7.6, 11.4)
   // Chain Gate (Shaar HaShalsheles) monumental stone gatehouse rising above Wilson's Arch bridgehead.
   stone.use(ASHLAR, LIMESTONE)
   for (const side of [-5.8, 5.8]) {
@@ -985,11 +995,11 @@ function westernWall(stone: Masonry) {
   // Solid continuous sloped timber deck + deep side stringers.
   stone.use(DRESSED, 0x9a7d56)
     .add(new THREE.BoxGeometry(2.5, 0.42, rampSlopeLen + 0.3).rotateX(rampPitch), 0, rampMidY - 0.21, rampMidZ)
-  // Continuous sloped enclosed timber side parapets & top handrails seated flush on the deck.
+  // Continuous sloped enclosed timber side parapets & weathered handrails seated flush on the deck.
   for (const edge of [-1.17, 1.17]) {
-    stone.use(DRESSED, 0x8a6d48)
+    stone.use(DRESSED, 0x765b3a)
       .add(new THREE.BoxGeometry(0.16, 1.15, rampSlopeLen + 0.25).rotateX(rampPitch), edge, rampMidY + 0.56, rampMidZ)
-    stone.use(DRESSED, 0xb09064)
+    stone.use(DRESSED, 0x8d6e46)
       .add(new THREE.BoxGeometry(0.24, 0.14, rampSlopeLen + 0.3).rotateX(rampPitch), edge, rampMidY + 1.18, rampMidZ)
   }
   // Five grounded trestle support bents extending cleanly from below the plaza grade up into the sloped deck.
@@ -1000,9 +1010,38 @@ function westernWall(stone: Masonry) {
     const colH = topY - (plaza - 1.0)
     stone.use(ASHLAR, 0x7e6d56)
     for (const px of [-0.9, 0.9]) stone.box(px, plaza - 1.0, bz, 0.42, colH, 0.48)
-    // Transverse cap beam & mid-height tie beam bracing each bent.
-    stone.use(DRESSED, 0x745c3d).box(0, topY - 0.36, bz, 2.3, 0.34, 0.52)
-    if (colH > 4.5) stone.box(0, plaza + colH * 0.42 - 1.0, bz, 2.1, 0.24, 0.34)
+    // Transverse cap beam, mid-height tie beam, and X-diagonal timber cross-braces stiffening each bent.
+    stone.use(DRESSED, 0x6c5336).box(0, topY - 0.36, bz, 2.3, 0.34, 0.52)
+    if (colH > 4.5) {
+      const midY = plaza + colH * 0.42 - 1.0
+      stone.box(0, midY, bz, 2.1, 0.24, 0.34)
+      const braceSpanY = topY - 0.52 - (midY + 0.12)
+      if (braceSpanY > 1.2) {
+        const braceLen = Math.hypot(1.8, braceSpanY)
+        const braceAng = Math.atan2(braceSpanY, 1.8)
+        for (const s of [-1, 1]) {
+          stone.add(
+            new THREE.BoxGeometry(braceLen, 0.16, 0.18).rotateZ(s * braceAng),
+            0,
+            (topY - 0.52 + midY + 0.12) * 0.5,
+            bz + s * 0.11,
+          )
+        }
+      }
+      const lowerSpanY = midY - (plaza + 0.35)
+      if (lowerSpanY > 1.2) {
+        const braceLen = Math.hypot(1.8, lowerSpanY)
+        const braceAng = Math.atan2(lowerSpanY, 1.8)
+        for (const s of [-1, 1]) {
+          stone.add(
+            new THREE.BoxGeometry(braceLen, 0.16, 0.18).rotateZ(s * braceAng),
+            0,
+            (midY + plaza + 0.35) * 0.5,
+            bz + s * 0.11,
+          )
+        }
+      }
+    }
     // Concrete footing plinth anchoring the bent solidly into the plaza.
     stone.use(ASHLAR, 0xb0a38e).box(0, plaza - 1.0, bz, 2.4, 1.35, 0.95)
   }
@@ -1012,10 +1051,27 @@ function westernWall(stone: Masonry) {
   stone.use(DRESSED, 0x8a6d48)
   for (const edge of [-1.17, 1.17]) stone.box(edge, rampEndY, rampEndZ - 1.1, 0.18, 1.15, 2.5)
   stone.box(0, rampEndY, rampEndZ - 2.3, 2.5, 1.15, 0.18)
-  // Robinson's Arch: the courses that still project near the southwest corner.
+  // Robinson's Arch: coursed ASHLAR voussoir blocks projecting near the southwest corner with mortar joints.
   const [rx, rz] = along(1885)
-  stone.orient(rx, rz, yaw).use(DRESSED, 0xdccba6)
-  for (let i = 0; i < 4; i++) stone.box(0, esplanade - 12.5 + i * 1.1, -(0.5 + i * 0.75), 15.2, 1.1, 1 + i * 1.5)
+  stone.orient(rx, rz, yaw)
+  for (let i = 0; i < 4; i++) {
+    const projD = 1 + i * 1.5
+    const courseY = esplanade - 12.5 + i * 1.1
+    // Recessed bed joint against the Western Wall grounds the springer cleanly.
+    stone.use(DRESSED, 0x7c6e58).box(0, courseY + 0.04, -0.14, 15.26, 0.14, 0.28)
+    const cols = 7
+    const blockW = 15.2 / cols
+    const stagger = (i % 2) * (blockW * 0.22)
+    for (let c = 0; c < cols; c++) {
+      const x0 = -7.6 + c * blockW + (c === 0 ? 0 : stagger * 0.15)
+      const x1 = -7.6 + (c + 1) * blockW + (c === cols - 1 ? 0 : stagger * 0.15)
+      const bw = Math.max(0.4, x1 - x0 - 0.07)
+      const bx = (x0 + x1) * 0.5
+      const proud = (i + c) % 2 === 0 ? 0.06 : -0.02
+      stone.use(ASHLAR, (i + c) % 2 === 0 ? 0xd7c5a2 : 0xcab692)
+        .box(bx, courseY + 0.02, -(projD + proud) * 0.5, bw, 1.04, projD + proud)
+    }
+  }
   davidsonPark(stone, rx, rz, yaw)
   // The divider of the prayer area.
   const [mx, mz] = along(1561)

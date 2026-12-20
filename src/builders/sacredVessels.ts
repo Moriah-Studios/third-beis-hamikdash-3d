@@ -1366,7 +1366,19 @@ function ark(w: Workshop) {
   poleRods(section('Aron poles', 'aron_habris', ARON.position), gold, poleY, Math.abs(pole.position[2]), pole.size[0], 0.05, pole.position[0] - ARON.position[0]);
   crown(g, gold, y - 0.06, x + 0.09, z + 0.09, 0.108);
   const lid = section('Kapores', 'aron_habris', ARON.kapores.position);
-  box(lid, gold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
+  // Warm satin-gold finish on the flat +Y lid using goldenRoom() so zenith reflection stays rich pure gold, not dark slate.
+  const lidGold = gold.clone();
+  lidGold.name = 'Kapores gold';
+  lidGold.onBeforeCompile = gold.onBeforeCompile;
+  lidGold.customProgramCacheKey = gold.customProgramCacheKey;
+  lidGold.envMap = goldenRoom();
+  lidGold.envMapIntensity = 0.95;
+  lidGold.roughness = 0.34;
+  lidGold.color = gold.color.clone().multiply(new THREE.Color(1.0, 0.93, 0.78));
+  lidGold.emissive = new THREE.Color(0x7a5112);
+  lidGold.emissiveIntensity = 0.28;
+  lidGold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
+  box(lid, lidGold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
   frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
   cheruvim(w);
 
@@ -1430,8 +1442,25 @@ function ark(w: Workshop) {
   // Drawn along +X and turned, so that it lies from north to south before the Aron with its blossoms towards the middle.
   const staff = at(section('Mateh Aharon', 'aron_habris', ARON.matehAharon.position), origin);
   staff.rotation.y = -Math.PI / 2;
-  const wood = finish(COLORS.olivewood),
-    pink = finish(0xffd9d4);
+  // Devir-appropriate warm bounce (zero extra PointLights; keeps TB_NO_POINT_LIGHTS) so olivewood & pink almond petals read clearly.
+  const wood = new THREE.MeshStandardMaterial({
+    name: 'Mateh Aharon olivewood',
+    color: 0xc89a60,
+    emissive: 0x4b3016,
+    emissiveIntensity: 0.48,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  wood.defines = { ...wood.defines, TB_NO_POINT_LIGHTS: '' };
+  const pink = new THREE.MeshStandardMaterial({
+    name: 'Mateh Aharon almond blossom',
+    color: 0xffe2da,
+    emissive: 0xffb8a6,
+    emissiveIntensity: 0.42,
+    roughness: 0.62,
+    metalness: 0.0,
+  });
+  pink.defines = { ...pink.defines, TB_NO_POINT_LIGHTS: '' };
   tube(
     staff,
     wood,
@@ -1866,14 +1895,15 @@ export function buildLampstand({ m, section, effect }: Workshop, path?: BranchPa
   // Batch all 7 flames into 2 InstancedMesh draw calls (bodies + halos). The warm fill around the Ner HaMa'aravi is a halo, not a light.
   const batchedFlames = createMenorahFlameBatch(lampSpecs, 3);
   effect(batchedFlames, lampSpecs[3]!.p, 5.6);
-  effect(glowHalo({ color: 0xffa14a, size: amah(5.2), opacity: 0.4, flicker: 0.1, seed: 9 }), [MENORAH.lamps[3]![0], lampSpecs[3]!.p[1] + 0.12, MENORAH.lamps[3]![2]], 0);
+  effect(glowHalo({ color: 0xffa14a, size: amah(6.0), opacity: 0.52, flicker: 0.1, seed: 9 }), [MENORAH.lamps[3]![0], lampSpecs[3]!.p[1] + 0.12, MENORAH.lamps[3]![2]], 0);
 }
 
 /** The stone with three steps in front of the Menorah, and the tools that rest on it. */
 function menorahSteps({ m, section }: Workshop) {
   const gold = chasedGold(m);
   const stairs = section('Even HaMa’alos', 'menorah');
-  MENORAH.evenHamaalos.forEach((step) => slab(stairs, m.avneiShish, step, 0.014));
+  // Continuous bevel & shared world-coordinate UV offset across all three steps (avoids sharp edges & seam breaks).
+  MENORAH.evenHamaalos.forEach((step) => slab(stairs, m.avneiShish, step, 0.024));
   const tongs = at(stairs, MENORAH.tongs.position);
   for (const s of sides) {
     tube(
@@ -2070,7 +2100,7 @@ export function loafGeometry([width, height, depth]: Vec3, seed: number, boat = 
   const uv = loaf.getAttribute('uv');
   const colors = new Float32Array(pos.count * 3);
   // Chosen in the orange lamplight of the Heichal and in the whiter light of the earlier eras, which borrow these loaves.
-  const [dough, crust, gilt, toast] = [0xfdeab2, 0xeec778, 0xe3a02c, 0x92581c].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color];
+  const [dough, crust, gilt, toast] = [0xfce3a0, 0xe8b962, 0xdd9422, 0x864c16].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color];
   const tint = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
@@ -2078,8 +2108,8 @@ export function loafGeometry([width, height, depth]: Vec3, seed: number, boat = 
     const within = y > floor + round && Math.abs(z) < b - wall + 0.4 * round && Math.abs(x) < width / 2 - round;
     const rim = ease(height - 0.07, height - 0.012, y);
     const heel = ease(0.09, 0.01, y) * ease(b - 0.2, b - 0.04, Math.abs(z)) + 0.6 * ease(width / 2 - 0.05, width / 2, Math.abs(x));
-    tint.lerpColors(dough, crust, clamp01((within ? 0.1 : 0.9) + 0.2 * blister)).lerp(gilt, rim);
-    tint.lerp(toast, clamp01((within ? 0 : 0.16) + 0.1 * blister + 0.3 * heel)).toArray(colors, i * 3);
+    tint.lerpColors(dough, crust, clamp01((within ? 0.14 : 0.92) + 0.2 * blister)).lerp(gilt, rim);
+    tint.lerp(toast, clamp01((within ? 0.04 : 0.20) + 0.12 * blister + 0.36 * heel)).toArray(colors, i * 3);
     uv.setXY(i, uv.getX(i) + seed, uv.getY(i) + seed * 0.39);
     pos.setY(i, y + 0.009 * blister * Math.sin((Math.PI * y) / height));
   }
@@ -3497,5 +3527,61 @@ export function buildSacredVessels(materials: MaterialLibrary): BuiltVessels {
   serviceAreas(workshop);
   serviceVessels(workshop);
   music(workshop);
-  return finish();
+  // Single batched contact-AO skirt mesh grounding the hero Sanctuary vessels onto inFloor (zero extra lights).
+  const floorY = MENORAH.position[1] + 0.008;
+  const aoSpots: Array<[x: number, z: number, rx: number, rz: number, a: number]> = [
+    [MENORAH.position[0], MENORAH.position[2], 0.98, 0.98, 0.42],
+    [-97.5, 7.5, 1.55, 2.05, 0.36],
+    [SHULCHAN.position[0], SHULCHAN.position[2], 1.48, 1.05, 0.38],
+    [MIZBEACH_HAZAHAV.position[0], MIZBEACH_HAZAHAV.position[2], 0.95, 0.95, 0.40],
+    [ARON.position[0], ARON.position[2], 1.65, 2.25, 0.40],
+  ];
+  const aoGeos: THREE.BufferGeometry[] = [];
+  for (const [ax, az, rx, rz, alpha] of aoSpots) {
+    const disc = new THREE.CircleGeometry(1, 24);
+    disc.rotateX(-Math.PI / 2);
+    disc.scale(rx, 1, rz);
+    disc.translate(ax, floorY, az);
+    const nonIdx = disc.toNonIndexed();
+    disc.dispose();
+    const pos = nonIdx.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const dx = (pos.getX(i) - ax) / rx;
+      const dz = (pos.getZ(i) - az) / rz;
+      const r = Math.min(1, Math.hypot(dx, dz));
+      // Fade softly from dark warm bronze-brown under center to pure white (no-op) at outer edge with MultiplyBlending.
+      const falloff = (1 - r * r) * (1 - r * r);
+      const k = 1 - alpha * falloff;
+      col[i * 3] = k;
+      col[i * 3 + 1] = k * (0.94 + 0.06 * (1 - falloff));
+      col[i * 3 + 2] = k * (0.86 + 0.14 * (1 - falloff));
+    }
+    nonIdx.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    aoGeos.push(nonIdx);
+  }
+  const built = finish();
+  const mergedAo = mergeGeometries(aoGeos, false);
+  for (const g of aoGeos) g.dispose();
+  if (mergedAo) {
+    mergedAo.scale(AMAH, AMAH, AMAH);
+    const aoMat = new THREE.MeshBasicMaterial({
+      name: 'hero-vessel-contact-ao',
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      blending: THREE.MultiplyBlending,
+      premultipliedAlpha: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const aoMesh = new THREE.Mesh(mergedAo, aoMat);
+    aoMesh.name = 'hero-vessel-contact-ao';
+    aoMesh.renderOrder = 1;
+    aoMesh.raycast = () => undefined;
+    built.group.add(aoMesh);
+  }
+  return built;
 }
