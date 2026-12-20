@@ -17,6 +17,8 @@ export type NarratorRate = 0.85 | 1 | 1.15;
 export const NARRATOR_RATES: readonly NarratorRate[] = [0.85, 1, 1.15];
 
 export interface NarratorOptions {
+  /** Optional recording for a whole narration. Return null to use the device voice. */
+  resolveAudioUrl?(trackId: string, lang: Lang): string | null;
   /** True while a voice is sounding, and held across the gaps between chunks. Use it to duck the music and ambience. */
   onSpeakingChange?(speaking: boolean): void;
   /** The chunk that is now being read. Also called in timer mode, and again when a chunk is repeated. */
@@ -27,12 +29,12 @@ export interface NarratorOptions {
 
 export interface Narrator {
   /** Replaces whatever is being read. The `onDone` of replaced or stopped text is never called. */
-  speak(text: string, lang: Lang, onDone?: () => void): void;
+  speak(text: string, lang: Lang, onDone?: () => void, trackId?: string): void;
   pause(): void;
-  /** Goes on from the start of the chunk that was interrupted. */
+  /** Resumes a recording in place or repeats the interrupted speech chunk. */
   resume(): void;
   stop(): void;
-  /** Muted text is paced by the reading timer, so captions and the tour still move on. */
+  /** Muted captions follow the current recording or the reading timer. */
   setMuted(muted: boolean): void;
   setRate(rate: NarratorRate): void;
   /** False when this device is known to have no voice for the language. */
@@ -73,11 +75,66 @@ export function estimateNarrationMs(text: string, lang: Lang, rate: number = 1):
   return splitNarration(text).reduce((sum, chunk) => sum + chunkMs(chunk, lang, rate), 0);
 }
 
+// Match once so that a pronunciation cannot itself trigger another substitution.
+const pronunciations: Record<string, string> = {
+  "g-d's": "Hashem's", 'g-d': 'Hashem',
+  'beis hamikdash': 'Bays hah-mik-dahsh', 'kodesh hakodashim': 'Koh-desh hah-koh-dah-sheem',
+  'kohen gadol': 'Koh-hen gah-dohl', 'lechem hapanim': 'Leh-khem hah-pah-neem',
+  'ezras nashim': 'Ez-rahs nah-sheem', 'har habayis': 'Hahr hah-bah-yis',
+  'lishkas hagazis': 'Lish-kahs hah-gah-zees', "sha'ar nikanor": 'Shah-ahr nee-kah-nohr',
+  'even hashtiyah': 'Eh-ven hah-shtee-yah', 'parah adumah': 'Pah-rah ah-doo-mah',
+  'birkas kohanim': 'Beer-kahs koh-hah-neem', "simchas beis hasho'evah": 'Sim-khas bays hah-shoh-eh-vah',
+  'terumas hadeshen': 'Teh-roo-mahs hah-deh-shen', 'terumas halishkah': 'Teh-roo-mahs hah-lish-kah',
+  'machatzis hashekel': 'Mah-khah-tzees hah-sheh-kel', 'shemen hamishchah': 'Sheh-men hah-mish-khah',
+  'minchas chinuch': 'Min-khas khee-nookh', 'urim vetumim': 'Oo-reem veh-too-meem',
+  'yom kippur': 'Yohm kee-poor', 'rosh hashanah': 'Rohsh hah-shah-nah',
+  'shemini atzeres': 'Sheh-mee-nee ah-tzeh-res', 'pesach sheni': 'Peh-sakh sheh-nee',
+  'shalosh regalim': 'Shah-lohsh reh-gah-leem', 'taharas hametzora': 'Tah-hah-rahs hah-meh-tzoh-rah',
+  'tiglachas hanazir': 'Teeg-lah-khas hah-nah-zeer', 'seder hasotah': 'Say-der hah-soh-tah',
+  'beis avtinas': 'Bays ahv-tee-nahs', 'beis garmu': 'Bays gahr-moo', 'beis hamoked': 'Bays hah-moh-ked',
+  'lishkas hanezirim': 'Lish-kahs hah-neh-zee-reem', "lishkas hametzora'im": 'Lish-kahs hah-meh-tzoh-rah-eem',
+  'lishkas osei chavitin': 'Lish-kahs oh-say khah-vee-teen', 'lishkas pinchas': 'Lish-kahs peen-khas',
+  'ein eitam': 'Ayn ay-tahm', 'maseches middos': 'Mah-seh-khes mee-dohs',
+  'mizbeach hazahav': 'Miz-bay-akh hah-zah-hahv', 'mizbeach haolah': 'Miz-bay-akh hah-oh-lah',
+  mikdash: 'Mik-dahsh', mishkan: 'Mish-kahn', shiloh: 'Shee-loh', rishon: 'Ree-shohn',
+  sheni: 'Sheh-nee', shlishi: 'Shlee-shee', azarah: 'Ah-zah-rah', heichal: 'Hay-khahl',
+  devir: 'Deh-veer', ulam: 'Oo-lahm', paroches: 'Pah-roh-khes', menorah: 'Meh-noh-rah',
+  shulchan: 'Shool-khahn', kiyor: 'Kee-yohr', mizbeach: 'Miz-bay-akh', kevesh: 'Keh-vesh',
+  sovev: 'Soh-vev', yesod: 'Yeh-sohd', soreg: 'Soh-reg', chel: 'Khayl', chuldah: 'Khool-dah',
+  nikanor: 'Nee-kah-nohr', ketores: 'Keh-toh-res', choshen: 'Khoh-shen', efod: 'Ay-fohd',
+  "me'il": 'Meh-eel', tzitz: 'Tzeets', avnet: 'Ahv-net', kohanim: 'Koh-hah-neem',
+  kohen: 'Koh-hen', "levi'im": 'Leh-vee-eem', levi: 'Leh-vee', duchan: 'Doo-khahn',
+  korbanos: 'Kohr-bah-nohs', korban: 'Kohr-bahn', olah: 'Oh-lah', chatas: 'Khah-tahs',
+  asham: 'Ah-shahm', shelamim: 'Sheh-lah-meem', minchah: 'Min-khah', todah: 'Toh-dah',
+  tamid: 'Tah-meed', musaf: 'Moo-sahf', hallel: 'Hah-lel', shofar: 'Shoh-fahr',
+  shofaros: 'Shoh-fah-rohs', amah: 'Ah-mah', amos: 'Ah-mohs', tefach: 'Teh-fakh',
+  tefachim: 'Teh-fah-kheem', yechezkel: 'Yeh-khez-kel', shlomo: 'Shloh-moh',
+  aharon: 'Ah-hah-rohn', moshe: 'Moh-sheh', rambam: 'Rahm-bahm', rashi: 'Rah-shee',
+  "ra'avad": 'Rah-ah-vahd', ramban: 'Rahm-bahn', ramchal: 'Rahm-khahl', chazal: 'Khah-zahl',
+  sotah: 'Soh-tah', metzora: 'Meh-tzoh-rah', nazir: 'Nah-zeer', shekalim: 'Sheh-kah-leem',
+  chavitin: 'Khah-vee-teen', bikkurim: 'Bee-koo-reem', sukkos: 'Soo-kohs', shavuos: 'Shah-voo-ohs',
+  pesach: 'Peh-sakh', hakhel: 'Hahk-hel', yovel: 'Yoh-vel', omer: 'Oh-mer', chanukah: 'Khah-noo-kah',
+};
+const terms = Object.keys(pronunciations).sort((a, b) => b.length - a.length)
+  .join('|').replaceAll("'", "['’‘]").replaceAll(' ', '\\s+');
+const englishTerms = new RegExp(`\\b(?:${terms})\\b`, 'gi');
+
+const expansions: Record<string, string> = {
+  'ה׳': 'השם', 'הקב״ה': 'הקדוש ברוך הוא', 'חז״ל': 'חכמינו זיכרונם לברכה', 'א־ל': 'אל',
+  'רמב״ם': 'רמבם', 'רש״י': 'רשי', 'ראב״ד': 'ראבד', 'רמב״ן': 'רמבן', 'רמח״ל': 'רמחל',
+  'רד״ק': 'רדק', 'גר״א': 'גרא', 'רי״ף': 'ריף', 'רא״ש': 'ראש',
+  'ט״ו': 'חמש עשרה', 'י״ב': 'שתים עשרה', 'י״ג': 'שלוש עשרה',
+  'כ״ד': 'עשרים וארבע', 'ל״ח': 'שלושים ושמונה', 'י״א': 'אחת עשרה',
+};
+const hebrewTerms = new RegExp(`(?<![א-ת])([ובלמשכה]*?)(${Object.keys(expansions).join('|')})(?![א-ת])`, 'g');
+
 /** What the voice should say. The caption keeps its own spelling. */
-function spoken(text: string, lang: Lang): string {
-  const clean = text.replace(/\s*·\s*/g, ', ');
-  // A voice spells ה׳ as a letter. Read it as השם, also after a prefix.
-  return lang === 'he' ? clean.replace(/(^|[^א-ת])([ובלמשכ]?)ה׳(?![א-ת])/g, '$1$2השם') : clean;
+export function formatSpokenText(text: string, lang: Lang): string {
+  const clean = text.replace(/\s*[·—]\s*/g, ', ');
+  if (lang === 'he') return clean.replace(hebrewTerms, (_, prefix, term) => prefix + expansions[term]);
+  if (lang === 'en') return clean.replace(englishTerms, word =>
+    pronunciations[word.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ')]);
+  return clean;
 }
 
 const tagOf = (voice: SpeechSynthesisVoice): string => voice.lang.replace('_', '-').toLowerCase();
@@ -117,6 +174,7 @@ interface Job {
   readonly chunks: readonly string[];
   readonly lang: Lang;
   readonly onDone: (() => void) | undefined;
+  trackId?: string;
   index: number;
 }
 
@@ -138,6 +196,7 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
   /** Changes with every chunk and every cancel. A callback that holds an older number is ignored. */
   let serial = 0;
   let timer = 0;
+  let recording: { audio: HTMLAudioElement; play(): void; release(): void } | null = null;
   /** Chrome may collect an utterance that nothing refers to, and then never fires `end`. */
   let current: SpeechSynthesisUtterance | null = null;
   let cancelledAt = -Infinity;
@@ -184,6 +243,8 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
   const silence = (): void => {
     serial++;
     window.clearTimeout(timer);
+    recording?.release();
+    recording = null;
     if (!current) return;
     current = null;
     cancelledAt = performance.now();
@@ -218,7 +279,7 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
 
   const runVoice = (engine: SpeechSynthesis, chunk: string, lang: Lang): void => {
     const own = serial;
-    const utterance = new SpeechSynthesisUtterance(spoken(chunk, lang));
+    const utterance = new SpeechSynthesisUtterance(formatSpokenText(chunk, lang));
     const voice = voiceFor(lang);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang.replace('_', '-') ?? DEFAULT_VOICE_LANG[lang];
@@ -287,6 +348,73 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
     else start();
   };
 
+  function runRecording(active: Job, url: string): void {
+    const audio = new Audio();
+    const { chunks } = active;
+    // Approximate cue points by reading time. The media clock tracks buffering and rate changes.
+    let duration = 0;
+    const ends = chunks.map(chunk => duration += chunkMs(chunk, active.lang, 1));
+    // A stalled request can leave play() pending without ever firing an error.
+    const watchProgress = (): void => {
+      window.clearTimeout(timer);
+      const own = serial;
+      timer = window.setTimeout(() => {
+        if (own === serial) fallback();
+      }, START_LIMIT_MS);
+    };
+    const sync = (): void => {
+      if (recording?.audio !== audio || paused || hidden) return;
+      watchProgress();
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const position = audio.currentTime / audio.duration * duration;
+      while (active.index + 1 < chunks.length && position >= ends[active.index]) {
+        const index = ++active.index;
+        options.onChunk?.(chunks[index], index, chunks.length);
+        if (recording?.audio !== audio || paused || hidden) return;
+      }
+    };
+    const ended = (): void => {
+      if (recording?.audio !== audio) return;
+      silence();
+      finish();
+    };
+    const fallback = (): void => {
+      if (recording?.audio !== audio) return;
+      silence();
+      runChunk(false);
+    };
+    const play = (): void => {
+      const own = ++serial;
+      setSpeaking(!muted);
+      if (own !== serial) return;
+      try {
+        watchProgress();
+        audio.play().catch(() => {
+          if (own === serial) fallback();
+        });
+      } catch {
+        fallback();
+      }
+    };
+    const release = (): void => {
+      audio.removeEventListener('timeupdate', sync);
+      audio.removeEventListener('ended', ended);
+      audio.removeEventListener('error', fallback);
+      audio.pause();
+      audio.src = '';
+      audio.load();
+    };
+    recording = { audio, play, release };
+    audio.addEventListener('timeupdate', sync);
+    audio.addEventListener('ended', ended);
+    audio.addEventListener('error', fallback);
+    audio.preload = 'auto';
+    audio.src = url;
+    if (recording?.audio !== audio) return;
+    audio.playbackRate = rate;
+    play();
+  }
+
   function runChunk(announce = true): void {
     if (!job) return;
     const { chunks, lang, index } = job;
@@ -300,6 +428,24 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
     if (paused || hidden) {
       setSpeaking(false);
       return;
+    }
+    if (job.trackId !== undefined) {
+      const id = job.trackId;
+      job.trackId = undefined;
+      try {
+        const url = !muted && options.resolveAudioUrl?.(id, lang);
+        if (own !== serial) return;
+        if (url) {
+          runRecording(job, url);
+          return;
+        }
+      } catch {
+        // Resolver or media setup failed. Continue with the original caption.
+        if (own !== serial) return;
+        silence();
+        runChunk(false);
+        return;
+      }
     }
     if (!synth || muted || refused) {
       runTimer(chunk, lang);
@@ -319,9 +465,22 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
     else runTimer(chunk, lang);
   }
 
+  const suspend = (): void => {
+    if (recording) {
+      serial++; // Ignore the interrupted play promise.
+      window.clearTimeout(timer);
+      recording.audio.pause();
+    } else silence();
+    setSpeaking(false);
+  };
+
   /** Start the present chunk again, after a change of rate, sound or visibility. */
   const rerun = (): void => {
     if (!job) return;
+    if (recording) {
+      if (!paused && !hidden) recording.play();
+      return;
+    }
     silence();
     runChunk(false);
   };
@@ -332,7 +491,7 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
     if (!voices.length) return;
     waitedForVoices = true;
     unavailable.clear();
-    if (waiting && job && !current) rerun();
+    if (waiting && job && !current && !recording) rerun();
     options.onVoicesChange?.();
   };
 
@@ -340,10 +499,8 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
   const setHidden = (next: boolean): void => {
     if (hidden === next) return;
     hidden = next;
-    if (next) {
-      silence();
-      setSpeaking(false);
-    } else rerun();
+    if (next) suspend();
+    else rerun();
   };
   const onVisibility = (): void => setHidden(document.hidden);
   const onPageHide = (): void => setHidden(true);
@@ -364,19 +521,18 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
   };
 
   return {
-    speak(text, lang, onDone) {
+    speak(text, lang, onDone, trackId) {
       if (disposed) return;
       silence();
       const chunks = splitNarration(text);
-      job = { chunks, lang, onDone, index: 0 };
+      job = { chunks, lang, onDone, trackId, index: 0 };
       if (chunks.length) runChunk();
       else finish();
     },
     pause() {
       if (paused) return;
       paused = true;
-      silence();
-      setSpeaking(false);
+      suspend();
     },
     resume() {
       refused = false;
@@ -389,12 +545,16 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
       if (muted === next) return;
       muted = next;
       refused = false;
-      if (!paused) rerun();
+      if (recording) {
+        recording.audio.muted = next;
+        setSpeaking(!next && !hidden && !paused);
+      } else if (!paused) rerun();
     },
     setRate(next) {
       if (rate === next) return;
       rate = next;
-      if (!paused) rerun();
+      if (recording) recording.audio.playbackRate = rate;
+      else if (!paused) rerun();
     },
     canSpeak,
     get speaking() { return speaking; },

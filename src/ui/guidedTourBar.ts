@@ -280,6 +280,8 @@ export function createGuidedTourController(
   let read = false;
   let dwell = 0;
   let enterToken = 0;
+  /** The scene of this stop is still loading, as when the tour moves to another era. Nothing is read until it is there. */
+  let entering = false;
 
   let pickerOpen = false;
   let resumeAfterPicker = false;
@@ -484,6 +486,7 @@ export function createGuidedTourController(
 
   /** Read the present stop from its beginning. While the tour is paused this only shows the first caption. */
   const narrate = (): void => {
+    if (entering) return;
     clearDwell();
     read = false;
     progress = 0;
@@ -499,11 +502,14 @@ export function createGuidedTourController(
   function enterStop(index: number, revealBar = false): void {
     if (!tour) return;
     const token = ++enterToken;
+    clearDwell();
+    entering = false;
     stopIdx = Math.max(0, Math.min(tour.stops.length - 1, index));
     shotIdx = -1;
     const finish = (): void => {
       // The app may have closed the tour or moved on to another stop while switching eras.
       if (token !== enterToken || !tour || disposed) return;
+      entering = false;
       if (revealBar) {
         document.body.classList.add('guided-tour-active');
         setShown(bar, true);
@@ -513,6 +519,13 @@ export function createGuidedTourController(
     };
     const pending = callbacks.onEnterStop(stopNow(), stopIdx, tour);
     if (pending && typeof pending.then === 'function') {
+      // Silence the stop before this one. Its last words would move the camera of this stop, and then skip it.
+      entering = true;
+      narrator.stop();
+      caption = '';
+      progress = 0;
+      read = false;
+      sync();
       void pending.then(finish, (error: unknown) => {
         console.error('Guided tour stop failed:', error);
         finish();
@@ -561,6 +574,7 @@ export function createGuidedTourController(
     closePicker();
     if (!tour) return;
     enterToken++;
+    entering = false;
     clearDwell();
     narrator.stop();
     tour = null;

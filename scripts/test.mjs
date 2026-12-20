@@ -12334,7 +12334,7 @@ async function checkPass112(vite) {
         `Developer jargon in 1.11.1 ${label}[${i}]: ${text}`);
     }
   }
-  assert.ok(/CACHE_NAME = 'mikdash-v3[0-9]'/.test(read('public/sw.js')), 'public/sw.js must be at mikdash-v30+');
+  assert.ok(Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0) >= 30, 'public/sw.js must be at mikdash-v30+');
   console.log('  PASS  Complete Eizehu Mekoman (10 stages), 3 new playthroughs (8 total, Levi role), Art. I §3 & changelog 1.11.1 verified');
 }
 
@@ -12764,6 +12764,7 @@ async function main() {
     await checkSafariMemoryFixes();
     await checkQuest2WebXrPhase1(vite);
     await checkPass115ImmersiveUi(vite);
+    await checkPass118ToursAndNarrator(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13243,6 +13244,49 @@ async function checkPass115ImmersiveUi(vite) {
   const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
   assert.ok(swVer >= 39, `public/sw.js must be >= mikdash-v39 (got ${swVer})`);
   console.log('  PASS  Pass #115 immersive UI, quiet entry, subtitle-first stories/tours, voice narration & changelog 1.17.1 verified');
+}
+
+async function checkPass118ToursAndNarrator(vite) {
+  console.log('\nPass #118: Three New Guided Tours (Middos, Yechezkel Reed, Six Eras) & Upgraded Phonetic Narrator');
+  const toursMod = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const narratorMod = await vite.ssrLoadModule('/src/engine/narrator.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  assert.equal(toursMod.GUIDED_TOURS.length, 6, `Expected 6 GUIDED_TOURS, got ${toursMod.GUIDED_TOURS.length}`);
+  const expectedStops = { maseches_middos: 7, yechezkel_reed: 7, six_eras_evolution: 6 };
+  for (const [id, count] of Object.entries(expectedStops)) {
+    const tour = toursMod.GUIDED_TOUR_MAP[id];
+    assert.ok(tour, `Missing guided tour ${id}`);
+    assert.equal(tour.stops.length, count, `Tour ${id} expected ${count} stops, got ${tour.stops.length}`);
+    assertPureHebrewValue(tour.title.he, `guidedTours.${id}.title.he`);
+    assertPureHebrewValue(tour.subtitle.he, `guidedTours.${id}.subtitle.he`);
+    for (const stop of tour.stops) {
+      assert.ok(SOURCE_MAP[stop.sourceId], `Tour ${id} stop ${stop.id} has unknown sourceId ${stop.sourceId}`);
+      assertPureHebrewValue(stop.title.he, `guidedTours.${id}.${stop.id}.title.he`);
+      assertPureHebrewValue(stop.full.he, `guidedTours.${id}.${stop.id}.full.he`);
+      assertPureHebrewValue(stop.simple.he, `guidedTours.${id}.${stop.id}.simple.he`);
+      assertPureHebrewValue(stop.citation.he, `guidedTours.${id}.${stop.id}.citation.he`);
+    }
+    assert.ok(LOCALE_FR.guidedTours[id], `fr.ts missing guidedTours.${id}`);
+    assert.ok(LOCALE_ES.guidedTours[id], `es.ts missing guidedTours.${id}`);
+    assert.ok(LOCALE_RU.guidedTours[id], `ru.ts missing guidedTours.${id}`);
+  }
+  const sixEras = new Set(toursMod.GUIDED_TOUR_MAP.six_eras_evolution.stops.map((s) => s.era));
+  assert.equal(sixEras.size, 6, `six_eras_evolution must span all 6 eras, got ${sixEras.size}`);
+  const spokenEn = narratorMod.formatSpokenText('G-d commanded the Kohen Gadol inside the Beis HaMikdash and Kodesh HaKodashim.', 'en');
+  assert.ok(!spokenEn.includes('G-d') && spokenEn.includes('Hashem'), `Expected G-d spoken cleanly as Hashem, got: ${spokenEn}`);
+  const spokenHe = narratorMod.formatSpokenText('הקב״ה ציווה על ט״ו מעלות לרמב״ם וחז״ל.', 'he');
+  assertPureHebrewValue(spokenHe, 'narrator.formatSpokenText(he)');
+  assert.ok(spokenHe.includes('הקדוש ברוך הוא') && spokenHe.includes('חמש עשרה'), `Hebrew expansion missing: ${spokenHe}`);
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.18.0');
+  assert.ok(cl, 'changelog.ts missing 1.18.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.18.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.18.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.18.0].title.he');
+  console.log('  PASS  Pass #118: 6 guided tours (20 new stops, all 6 eras), phonetic/Opus-ready narrator & changelog 1.18.0');
 }
 
 main().catch((err) => {

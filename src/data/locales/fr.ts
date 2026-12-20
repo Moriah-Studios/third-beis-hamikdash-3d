@@ -780,6 +780,9 @@ export const LOCALE_FR: LocalePack = {
     first_visit: 'Première visite : du Har HaBayith au Dévir',
     sacred_vessels: 'À la rencontre des ustensiles sacrés',
     day_in_mikdash: 'Une journée au Beith HaMikdach',
+    maseches_middos: 'Traité Midoth, chapitres 1–5 · Porte après porte',
+    yechezkel_reed: 'Ézéchiel 40–48 · Le roseau de mesure de six coudées',
+    six_eras_evolution: 'Six Sanctuaires à travers l’histoire · Du Michkan au Troisième Temple',
   },
 };
 

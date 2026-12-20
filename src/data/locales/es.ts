@@ -909,6 +909,9 @@ export const LOCALE_ES = {
     first_visit: 'Primera visita: de Har HaBayit al Devir',
     sacred_vessels: 'Conozca los recipientes sagrados',
     day_in_mikdash: 'Un día en el Beit HaMikdash',
+    maseches_middos: 'Tratado Middot, capítulos 1–5 · Puerta por puerta',
+    yechezkel_reed: 'Yejezkel 40–48 · La caña de medir de seis amot',
+    six_eras_evolution: 'Seis Santuarios a través de la historia · Del Mishkán al Tercer Templo',
   },
 } as const;
 

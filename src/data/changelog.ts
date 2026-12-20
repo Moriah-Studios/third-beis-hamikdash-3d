@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.18.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Three New Hands-Free Guided Tours & Upgraded Torah Pronunciation Narration',
+      he: 'שלושה סיורים מודרכים חדשים ושדרוג הגיית מונחי התורה והמקדש בקריינות',
+    },
+    en: [
+      'Maseches Middos Chapters 1–5 · Gate-by-Gate (7 stops in Bayis Sheni): walk step by step through the five gates of Har HaBayis, Beis HaMoked, the Soreg and Ezras Nashim’s four corner chambers, the fifteen semicircular steps of Sha’ar Nikanor, the Altar and rings, the Ulam and thirty-eight Ta’im, and Lishkas HaGazis.',
+      'Yechezkel 40–48 · The Six-Amah Measuring Reed (7 stops in Bayis Shlishi): follow the prophetic measurement from the eastern gatehouse and hewn-stone slaughter tables through the twelve Ulam steps, gold-overlaid incense altar, Lishkos HaKodesh, prophetic Altar, and the river flowing east to the Dead Sea.',
+      'Six Sanctuaries Across History · Mishkan to Bayis Shlishi (6 stops across every era): glide seamlessly from the desert Mishkan through Mishkan Shiloh, King Solomon’s First Temple, Ezra’s return from Bavel, Herod’s Second Temple, and Yechezkel’s Future Temple — each stop written in both full and Quick Read editions for children.',
+      'Upgraded Torah & Hebrew voice narration: over one hundred Temple and Torah terms (such as Beis HaMikdash, Kodesh HaKodashim, Kohen Gadol, Lechem HaPanim, Ketores, and Sha’ar Nikanor) plus Hebrew acronyms and numbers are now pronounced naturally during read-aloud narration without changing the written captions.',
+    ],
+    he: [
+      'מסכת מדות פרקים א׳–ה׳ · שער אחר שער (שבע תחנות בבית שני): סיור רציף בין חמשת שערי הר הבית, בית המוקד, הסורג וארבע לשכות עזרת הנשים, חמש־עשרה המעלות ושער ניקנור, המזבח והטבעות, האולם ושלושים ושמונה התאים, ולשכת הגזית.',
+      'חזון יחזקאל מ׳–מ״ח · קנה המידה (שבע תחנות בבית שלישי): מעקב אחר מדידת המקדש העתידי מן השער המזרחי ושולחנות אבני הגזית, דרך שתים־עשרה מעלות האולם, מזבח הקטורת המצופה זהב, לשכות הקודש, המזבח העתידי והמעיין הזורם מזרחה אל ים המלח.',
+      'שישה מקדשים לאורך הדורות · מהמשכן עד בית שלישי (שש תחנות בכל התקופות): מעבר חלק בין המשכן במדבר, משכן שילה, בית המקדש הראשון, בניין עזרא, בית שני ומקדש יחזקאל — כל תחנה בנוסח מלא ובנוסח קצר ומותאם לילדים.',
+      'שדרוג הקריינות הקולית למונחי התורה והמקדש: הרחבת הקריינות בעברית לקריאה שוטפת של ראשי תיבות ומספרים ושיפור הגיית מונחי המקדש באנגלית מבלי לשנות את הכתוביות המוצגות.',
+    ],
+  },
+  {
     version: '1.17.1',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
