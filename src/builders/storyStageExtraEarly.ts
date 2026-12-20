@@ -372,6 +372,19 @@ function buildSilverBasinKafProp(s: Stage, basin: boolean) {
 
 function gatherAtTent(s: Stage, count: number, radius: number, focus: number, walking = false) {
   const crowdPoses: readonly Pose[] = ['idle', 'daven', 'speak_joy'];
+  // Varied natural desert wool & unbleached linen dyes (warm ochre, cream, taupe, olive, sand, muted slate)
+  // so gathered elders read as distinct tribal leaders rather than identical blue-cloaked clones.
+  const elderWoolDyes = [0xe8dcc2, 0xcab087, 0xbfa992, 0x9aa384, 0xd9c6a3, 0x8d979f, 0xd6bfa0, 0xaba28b] as const;
+  const clothBank = walking ? getSharedHumanAssetBank() : null;
+  if (clothBank) s.own(clothBank);
+  const dyeMats = clothBank
+    ? elderWoolDyes.map((hex) => {
+        const mat = s.own(clothBank.clothMat.clone());
+        mat.color.setHex(hex);
+        mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+        return mat;
+      })
+    : null;
   for (let i = 0; i < count; i++) {
     const a = (i / (count - 1) - 0.5) * 2.72;
     const x = focus + radius * cos(a);
@@ -380,6 +393,14 @@ function gatherAtTent(s: Stage, count: number, radius: number, focus: number, wa
     const elder = s.actor('pilgrim_biblical', x + (walking ? 1.8 : 0), sand, z, focus, 0,
       pose, undefined, walking ? [x, z] : undefined, 3 + i * 0.19);
     if (walking) s.elder(elder, 'pilgrim_biblical', 'civilian_mishkan');
+    if (dyeMats && clothBank) {
+      const mat = dyeMats[i % dyeMats.length]!;
+      for (const child of elder.root.children) {
+        if (child instanceof THREE.SkinnedMesh && child.material === clothBank.clothMat) {
+          child.material = mat;
+        }
+      }
+    }
   }
 }
 
@@ -796,8 +817,11 @@ function aravnahScenes(s: Stage, id: string) {
         const wave = sin(elapsed * freq + phase);
         elder.torso.rotation.x = baseBow + (isDaven ? 0.032 : 0.012) * wave;
         elder.head.rotation.x = (isDaven ? 0.06 : 0.02) + 0.025 * sin(elapsed * freq + phase + 0.5);
-        elder.rightArm.rotation.x = -0.32 - 0.14 * (idx % 2) + 0.04 * wave;
-        elder.leftArm.rotation.x = -0.24 - 0.12 * ((idx + 1) % 2) - 0.03 * wave;
+        // Relax forearms slightly with gentle inward elbow bend instead of stiff straight palms.
+        elder.rightArm.rotation.x = -0.18 - 0.08 * (idx % 2) + 0.03 * wave;
+        elder.rightForearm.rotation.x = -0.28 + 0.04 * wave;
+        elder.leftArm.rotation.x = -0.16 - 0.08 * ((idx + 1) % 2) - 0.025 * wave;
+        elder.leftForearm.rotation.x = -0.24 - 0.03 * wave;
       });
     }
   }

@@ -4437,8 +4437,8 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       parts.push({ shape: bearer(kind, (i % 4) + 1), at: [px, y, pz], turn: WEST + Math.sin(i * 2.3) * 0.14, color: dyeOf(i), size: 0.95 + ((i * 0.29) % 1) * 0.08 });
     }
     parts.push(
-      { shape: woman, at: [x + 1.2, y, z - 3.6], turn: WEST + 0.15, color: dyeOf(3), size: 0.94 },
-      { shape: child, at: [x + 0.65, y, z - 3.85], turn: WEST, color: dyeOf(8), size: 0.62 },
+      { shape: woman, at: [x + 1.2, y, z - 4.65], turn: WEST + 0.15, color: dyeOf(3), size: 0.94 },
+      { shape: child, at: [x + 0.65, y, z - 4.95], turn: WEST, color: dyeOf(8), size: 0.62 },
       { shape: woman, at: [x + 5.4, y, z + 4], turn: WEST - 0.1, color: dyeOf(6), size: 0.93 },
       { shape: child, at: [x + 4.6, y, z + 4.4], turn: WEST, color: dyeOf(1), size: 0.55 },
     );
@@ -4459,7 +4459,7 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     for (let px = x + (tent ? 9 : 15.2); px < end; px += 1.72) {
       const width = third && shittos.ezrasNashim ? clamp(5 + (181 - px) * 0.7, 5, 13.5)
         : tent ? 4 : px > 223 ? 5.5 : 13.5;
-      for (let pz = -width; pz < (third ? 1 : width); pz += 1.62) {
+      for (let pz = -width; pz < (third ? -0.4 : width); pz += 1.62) {
         const i = trail.length;
         const tx = px + Math.sin(i * 1.72) * 0.16, tz = pz + Math.sin(i * 2.32) * 0.09;
         const at: Vec3 = [tx, ground.floor(tx, tz, ox[1]), tz];
@@ -6575,8 +6575,8 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const y = yBase + (era === 'bayis_shlishi' ? 0.08 : 0);
     /** How far from the middle of the table each of the two rows lies. */
     const lane = 0.56;
-    /** How far from it the men stand. */
-    const stand = 0.62 / AMAH;
+    /** How far from it the men stand (pulled slightly back so front fingers clear the lowest golden loaf). */
+    const stand = 0.68 / AMAH;
     const kohen = { role: 'kohen', source: 'lechem_hapanim' } as const;
     const men = kit.living([
       // Those who come in stand on the north, and those who leave on the south. The first two bring, and the other two take away. Menachos 11:7.
@@ -6584,8 +6584,8 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         ...kohen, action: 'swap_lechem', prop: 'lechem_row', index: i, count: 4, gap: 1 * AMAH, table: 1.5 * AMAH, at: [x + s * lane, y, z + (i < 2 ? -stand : stand)], yaw: i < 2 ? SOUTH : NORTH,
         seed: 61 + i, detail: 0.016, name: `the Kohen who ${i < 2 ? 'brings' : 'takes'} the loaves ${(i % 2) + 1}`,
       })),
-      // One with a bazich stands beside each of them, along the wall.
-      ...([[2.2, -1.5, SOUTH - 0.1], [-2.1, -1.5, SOUTH + 0.3], [-1.8, 2.75, NORTH - 0.35], [-3.1, 2.4, NORTH - 0.3]] as const).map(([dx, dz, yaw], i): Living => ({
+      // One with a bazich stands beside each of them, along the wall (eastmost north Kohen nudged west clear of Minimap edge).
+      ...([[1.45, -1.35, SOUTH - 0.1], [-2.1, -1.5, SOUTH + 0.3], [-1.8, 2.75, NORTH - 0.35], [-3.1, 2.4, NORTH - 0.3]] as const).map(([dx, dz, yaw], i): Living => ({
         ...kohen, action: 'stand', prop: 'bazich', at: [x + dx, y, z + dz], yaw, seed: 65 + i, detail: 0.03, name: `the Kohen with the bazich ${i + 1}`,
       })),
     ]);
@@ -8664,29 +8664,68 @@ function buildChanukah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] 
     // In the Heichal, between the Menorah and the door, and away from the lamps, which do not burn yet.
     const at = (dx: number, dz: number, dy = 0): Vec3 => (tent ? [x + 3.6 + dx * 0.62, y + dy, z - 3.4 + dz * 0.62] : [x + 12.6 + dx, y + dy, z - 7.4 + dz]);
     const finder = kit.figure('Kohen who found the cruse', 'near', { ...KOHEN, hair: GREY_HAIR, beard: 0.22 }, {
-      right: [-0.2, 2.46, 0.86], left: [0.2, 2.4, 0.86], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, palms: { right: [1, 0.2, 0], left: [-1, 0.2, 0] }, nod: 0.2, curl: 0.8,
-    }, (m) => { m.within(frame(0, 2.28, 0.98, 0.1), () => drawCruse(m)); });
-    const joy = kit.figure('Kohen who gives thanks', 'close', { ...KOHEN, hair: BROWN_HAIR }, { right: [-0.52, 3, 0.7], left: [0.52, 3, 0.7], nod: -0.08 });
+      right: [-0.22, 2.42, 0.90], left: [0.22, 2.38, 0.90], elbows: { right: [-1, -0.6, 0], left: [1, -0.6, 0] }, palms: { right: [1, 0.2, 0], left: [-1, 0.2, 0] }, nod: 0.2, curl: 0.8,
+    }, (m) => { m.within(frame(0, 2.28, 0.98, 0.1), () => drawCruse(m, true)); });
+    const joy = kit.figure('Kohen who gives thanks', 'close', { ...KOHEN, hair: BROWN_HAIR }, { right: [-0.62, 2.72, 0.78], left: [0.62, 2.72, 0.78], nod: -0.08 });
     const searching = kit.figure('Kohen who searches', 'close', KOHEN, { right: [-0.22, 1.5, 0.92], left: [0.36, 1.62, 0.9], lean: 0.36, nod: 0.4 });
-    const jar = kit.shape('jar in the Heichal', () => model((m) => drawJug(m, 'mid', CLAY, 1.9)));
-    /** A jar that was broken open: the lower half, with a rough edge, and its pieces. */
+    const warmClay = linear(0xc97d4f);
+    const jar = kit.shape('jar in the Heichal', () => model((m) => drawJug(m, 'mid', warmClay, 1.9)));
+    /** A jar that was broken open: the lower half with solid 3D terracotta shards around it (never single-sided dark sheets). */
     const broken = kit.shape('broken jar', () => model((m) => {
       m.take(WHITE);
-      m.turned([[0.19, 0], [0.38, 0.23], [0.44, 0.5], [0.4, 0.62], [0.36, 0.6], [0.38, 0.48], [0, 0.1]], 11, { color: (i) => shade(CLAY, i > 3 ? 0.55 : 0.95), ripple: (i, a) => (i === 3 || i === 4 ? 1 - 0.16 * Math.abs(Math.sin(a * 2.5)) : 1) });
+      m.turned([[0.19, 0], [0.38, 0.23], [0.44, 0.5], [0.4, 0.62], [0.36, 0.6], [0.38, 0.48], [0, 0.1]], 11, { color: (i) => shade(warmClay, i > 3 ? 0.76 : 1.0), ripple: (i, a) => (i === 3 || i === 4 ? 1 - 0.16 * Math.abs(Math.sin(a * 2.5)) : 1) });
       for (const k of range(5)) {
         const a = k * 1.3 + 0.4;
-        const c = v3(Math.sin(a) * (0.75 + (k % 2) * 0.3), 0.05, Math.cos(a) * (0.75 + (k % 2) * 0.3));
-        m.sheet(c.clone().add(v3(-0.16, 0, -0.1)), c.clone().add(v3(0.15, 0.05, -0.06)), c.clone().add(v3(0.1, 0.02, 0.15)), c.clone().add(v3(-0.1, 0.07, 0.1)), UP, shade(CLAY, 0.8 + (k % 3) * 0.12));
+        const dist = 0.78 + (k % 2) * 0.28;
+        const cx = Math.sin(a) * dist;
+        const cz = Math.cos(a) * dist;
+        const w = 0.22 + (k % 3) * 0.04;
+        const d = 0.18 + ((k + 1) % 2) * 0.05;
+        m.within(frame(cx, 0.025, cz, a + 0.5, (k % 2 ? 0.08 : -0.06), 0.05 * (k - 2)), () => {
+          m.box(0, 0, 0, w, 0.042, d, shade(warmClay, 0.88 + (k % 3) * 0.09));
+        });
       }
     }));
-    const parts: Part[] = [
+    const kohanimParts: Part[] = [
       { shape: finder, at: at(0, 0), turn: heading(-1, 0.55) },
-      { shape: joy, at: at(1.9, 1.6), turn: heading(-1, -0.5) }, { shape: searching, at: at(1.2, -2.6), turn: heading(1, -0.5) },
+      { shape: joy, at: at(1.9, 1.6), turn: heading(-1, -0.5) },
+      { shape: searching, at: at(1.2, -2.6), turn: heading(1, -0.5) },
+    ];
+    const jarParts: Part[] = [
       { shape: jar, at: at(3.1, -3.2) }, { shape: jar, at: at(3.9, -2.2), turn: 2 }, { shape: broken, at: at(2.2, -3.6), turn: 0.6 }, { shape: broken, at: at(-1.7, -1.9), turn: 2.2 },
       { shape: jar, at: at(-0.9, -3.1), matrix: frame(...at(-0.9, -3.1, 0.42), 0.9, 0, EAST - 0.12) },
     ];
     const size = tent ? 0.95 : 1;
-    pieces.push(piece(['chanukah_cruse'], [kit.still('the cruse is found', room, parts.map((part) => (part.matrix ? part : { ...part, size })))], {
+    const kohanimMesh = kit.still('the cruse is found', room, kohanimParts.map((part) => ({ ...part, size })));
+    const jarsMesh = kit.still('jars in the Heichal', room, jarParts.map((part) => (part.matrix ? part : { ...part, size })));
+    // Reuse the existing WebGPU-ported 'sukkos-warm-cloth' diffuse-modulated bounce so candlelight warms the 3 Kohanim
+    // and the golden-sealed oil cruse without flat emissive washout or adding extra point-light-skip defines.
+    if (kohanimMesh.material instanceof THREE.MeshStandardMaterial) {
+      const lifted = kit.own(kohanimMesh.material.clone());
+      const baseCompile = kohanimMesh.material.onBeforeCompile;
+      lifted.color.multiplyScalar(1.18);
+      lifted.onBeforeCompile = (shader, renderer) => {
+        baseCompile.call(lifted, shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `#include <emissivemap_fragment>
+            {
+              vec3 tbDN = normalize(vNormal);
+              float tbDRim = pow(1.0 - clamp(abs(dot(tbDN, normalize(vViewPosition))), 0.0, 1.0), 2.0);
+              float tbDUp = clamp(tbDN.y * 0.5 + 0.5, 0.0, 1.0);
+              totalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 0.56, 0.22) * (0.12 + 0.34 * tbDUp + 0.42 * tbDRim);
+            }`,
+        );
+      };
+      lifted.customProgramCacheKey = () => 'sukkos-warm-cloth';
+      lifted.userData.tsl = { kind: 'sukkos-warm-cloth' };
+      kohanimMesh.material = lifted;
+    }
+    pieces.push(piece(['chanukah_cruse'], [kohanimMesh, jarsMesh], {
+      hides: era === 'bayis_sheni' ? [
+        ...[-3.4, -6.5, -9.6].map((bz) => ({ name: 'blessing--1', near: [-50.5, 22, bz] as const })),
+        ...[3.4, 6.5, 9.6].map((bz) => ({ name: 'blessing-1', near: [-50.5, 22, bz] as const })),
+      ] : undefined,
       lamps: [{ at: toV3(at(-3.6, 2.4, 6)), color: 0xffd9a0, power: tent ? 5 : 9, seed: 2 }],
     }));
   }

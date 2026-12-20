@@ -2511,8 +2511,8 @@ function congregationMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
   return cloth;
 }
 
-// Festive whites and warm unbleached linen on Yom Kippur (Tur, Orach Chaim 610).
-const WHITES = [0xfffefa, 0xfffdf6, 0xf8f5ea, 0xfff6de, 0xf2eee2, 0xfffffd].map((c) => new THREE.Color(c));
+// Festive whites and warm unbleached linen on Yom Kippur (Tur, Orach Chaim 610), with varied natural ivory/cream spread.
+const WHITES = [0xfffdf8, 0xf6efde, 0xeae1cd, 0xfff5da, 0xe4d9c4, 0xfcf9f0, 0xefe6d2, 0xfbf4e4].map((c) => new THREE.Color(c));
 // Modern Klal Yisrael weekday/Yom Tov congregation palette: black/charcoal/navy/slate suits, golden Yerushalmi kaftans & crisp white/sky-blue Dati Leumi shirts.
 const WEEKDAY_MODERN = [0x16171d, 0x1c263d, 0x262f3d, 0xf2f0e8, 0xc89a40, 0x14151a, 0xd8e6f4, 0x383e49, 0x1e2230, 0xd6ae58].map((c) => new THREE.Color(c));
 // Second Temple Judean palette: unbleached linen, warm ivory, muted indigo/slate, deep wine/argaman, olive, sandstone.
@@ -2644,10 +2644,11 @@ function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows 
         const stagger = bowing ? pitch / 4 : 0.13;
         const z = j * pitch + (i & 1 ? stagger : -stagger) + (random() - 0.5) * (bowing ? 0.03 : daily ? 0.25 : 0.12);
         // For the blessing the same people turn in place toward the row on the Ulam steps.
-        const facing = WEST + (random() - 0.5) * 0.18;
+        const facing = WEST + (random() - 0.5) * 0.24;
         const turn = pose === 'blessing' ? towards(x, z, bx, bz) : bowing ? WEST : facing;
-        const size = 0.89 + random() * 0.15;
-        scale.set(0.9 + random() * 0.15, size, size);
+        const height = 0.95 + random() * 0.09;
+        const girth = 0.94 + random() * 0.11;
+        scale.set(girth, height, girth);
         at.set(x, plot === court.kohanim ? kohanimFloor : court.floor, z).multiplyScalar(AMAH);
         bounds.expandByPoint(at);
         matrix.makeRotationY(turn).scale(scale).setPosition(at);

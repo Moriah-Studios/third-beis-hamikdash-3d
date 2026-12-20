@@ -1346,11 +1346,11 @@ function buildDressSet(
       const tallitRgb = isSage || dress === 'civilian_sheni'
         ? LINEN
         : dress === 'civilian_mishkan'
-          ? TECHEILES
+          ? LINEN_WARM
           : dress === 'civilian_ezra'
             ? OCHRE
             : LINEN_WARM;
-      const stripeRgb = isSage || dress === 'civilian_sheni' ? TECHEILES : ARGAMAN;
+      const stripeRgb = isSage || dress === 'civilian_sheni' || dress === 'civilian_mishkan' ? TECHEILES : ARGAMAN;
       torsoClothParts.push(
         addClothWeave(
           plainSheet({

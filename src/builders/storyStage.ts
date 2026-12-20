@@ -144,7 +144,9 @@ interface StageMats {
   waterSpark: THREE.MeshBasicMaterial;
   dawnGlow: THREE.MeshBasicMaterial;
   contactShadow: THREE.MeshBasicMaterial;
+  amberPool: THREE.MeshBasicMaterial;
   all: THREE.Material[];
+  textures: THREE.Texture[];
 }
 
 function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6): THREE.ShaderMaterial {
@@ -233,7 +235,28 @@ function createStoryFireColumnMaterial(opacity = 0.84): THREE.ShaderMaterial {
 
 function createStageMats(): StageMats {
   const all: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
   const track = <T extends THREE.Material>(m: T): T => { all.push(m); return m; };
+  const makeAmberPoolTex = (): THREE.CanvasTexture | null => {
+    if (typeof document === 'undefined') return null;
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    g.addColorStop(0.0, 'rgba(255, 198, 102, 0.32)');
+    g.addColorStop(0.32, 'rgba(255, 158, 56, 0.19)');
+    g.addColorStop(0.68, 'rgba(232, 112, 24, 0.06)');
+    g.addColorStop(1.0, 'rgba(200, 84, 12, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    textures.push(tex);
+    return tex;
+  };
   const std = (color: number, roughness = 0.82, metalness = 0.04, vertexColors = false) => {
     const m = track(new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors }));
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
@@ -277,7 +300,17 @@ function createStageMats(): StageMats {
     waterSpark: track(new THREE.MeshBasicMaterial({ color: 0x8beeff, transparent: true, opacity: 0.85, depthWrite: false })),
     dawnGlow: track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.32, depthWrite: false })),
+    amberPool: track(new THREE.MeshBasicMaterial({
+      map: makeAmberPoolTex(),
+      color: 0xffb858,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
+    })),
     all,
+    textures,
   };
 }
 
@@ -378,10 +411,10 @@ const ROLE_TO_DRESS: Record<ActorRole, { dress: DetailedDress; elder?: boolean; 
   modern_frum: { dress: 'civilian_shlishi_frum', elder: false },
 };
 
-function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0, elder?: boolean): StoryActorRig {
+function buildStoryActor(humanBank: HumanAssetBank, role: ActorRole, action: ActorAction, phase = 0, elder?: boolean, dressOverride?: DetailedDress): StoryActorRig {
   const cfg = ROLE_TO_DRESS[role];
   const isElder = elder ?? cfg.elder;
-  const rig = buildDetailedHuman(humanBank, cfg.dress, {
+  const rig = buildDetailedHuman(humanBank, dressOverride ?? cfg.dress, {
     elder: isElder,
     beardShade: elder && !cfg.beardShade ? 'grey' : cfg.beardShade,
     seated: action === 'seated_watch' || action === 'seated_staff',
@@ -1150,6 +1183,15 @@ function buildSefalimPair(mats: StageMats, geo: GeoPool): THREE.Group {
   });
   const g = new THREE.Group();
   g.add(new THREE.Mesh(merged, mats.silver));
+  // Grounding contact AO discs beneath both silver Sefalim bowls (FrontSide, depthWrite: false)
+  const aoGeo = geo.circle(0.24, 14);
+  const dx = 2.2 * AMAH;
+  for (const bx of [0, dx]) {
+    const ao = new THREE.Mesh(aoGeo, mats.contactShadow);
+    ao.rotation.x = -Math.PI / 2;
+    ao.position.set(bx, 0.005, 0);
+    g.add(ao);
+  }
   return g;
 }
 
@@ -1243,59 +1285,104 @@ function buildYoashChestProp(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Tall golden Simchas Beis HaSho'evah lampstand with 4 bowls & cedar ladder (Sukkah 5:2). */
+/** Tall golden Simchas Beis HaSho'evah lampstand with 4 bowls, cedar ladder, curved flames & subtle amber floor pool (Sukkah 5:2). */
 function buildGoldenLampstandProp(mats: StageMats, geo: GeoPool, heightAmos = 16): { group: THREE.Group; flames: THREE.Object3D[] } {
   const g = new THREE.Group();
   const h = heightAmos * AMAH;
-  const base = new THREE.Mesh(geo.cyl(0.55, 0.92, 0.65, 10), mats.gold);
-  base.position.y = 0.32;
-  const shaft = new THREE.Mesh(geo.cyl(0.16, 0.24, h, 10), mats.gold);
-  shaft.position.y = h * 0.5 + 0.3;
-  const collar = new THREE.Mesh(geo.cyl(0.42, 0.24, 0.45, 10), mats.gold);
-  collar.position.y = h + 0.15;
-  g.add(base, shaft, collar);
 
-  const flames: THREE.Object3D[] = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const bx = Math.cos(a) * 0.95;
-    const bz = Math.sin(a) * 0.95;
-    const arm = new THREE.Mesh(geo.cyl(0.06, 0.06, 1.05, 8), mats.gold);
-    arm.position.set(bx * 0.5, h + 0.22, bz * 0.5);
-    arm.rotation.z = Math.PI / 2;
-    arm.rotation.y = -a;
-    const bowl = new THREE.Mesh(geo.cyl(0.42, 0.22, 0.36, 12), mats.gold);
-    bowl.position.set(bx, h + 0.42, bz);
-    const flameGroup = new THREE.Group();
-    flameGroup.position.set(bx, h + 0.64, bz);
-    const outer = new THREE.Mesh(geo.cone(0.32, 1.15, 8), mats.fireOuter);
-    outer.position.y = 0.52;
-    const core = new THREE.Mesh(geo.cone(0.18, 0.72, 8), mats.fireCore);
-    core.position.y = 0.34;
-    flameGroup.add(outer, core);
-    flames.push(flameGroup);
-    g.add(arm, bowl, flameGroup);
-  }
+  // 1. Batch all static golden stand parts (base, shaft, collar, 4 arms, 4 oil bowls) into ONE merged BufferGeometry.
+  const goldGeo = geo.get(`merged:story-lampstand-gold:${heightAmos}`, () => {
+    const parts: THREE.BufferGeometry[] = [
+      coloredPart(geo.cyl(0.55, 0.92, 0.65, 10), null, [0, 0.32, 0]),
+      coloredPart(geo.cyl(0.16, 0.24, h, 10), null, [0, h * 0.5 + 0.3, 0]),
+      coloredPart(geo.cyl(0.42, 0.24, 0.45, 10), null, [0, h + 0.15, 0]),
+    ];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const bx = Math.cos(a) * 0.95;
+      const bz = Math.sin(a) * 0.95;
+      parts.push(
+        coloredPart(geo.cyl(0.06, 0.06, 1.05, 8), null, [bx * 0.5, h + 0.22, bz * 0.5], [0, -a, Math.PI / 2]),
+        coloredPart(geo.cyl(0.42, 0.22, 0.36, 12), null, [bx, h + 0.42, bz]),
+      );
+    }
+    return mergeAndDispose(parts);
+  });
+  const standMesh = new THREE.Mesh(goldGeo, mats.gold);
+  standMesh.castShadow = true;
+  standMesh.receiveShadow = true;
+  g.add(standMesh);
 
-  // Leaning cedar ladder against the lampstand (Sukkah 5:2)
-  const ladder = new THREE.Group();
-  const railLen = h + 0.4;
-  for (const s of [-0.26, 0.26] as const) {
-    const rail = new THREE.Mesh(geo.cyl(0.032, 0.036, railLen, 6), mats.wood);
-    rail.position.set(s, railLen * 0.5, 0);
-    ladder.add(rail);
-  }
-  const rungs = 12;
-  for (let r = 1; r <= rungs; r++) {
-    const rung = new THREE.Mesh(geo.cyl(0.018, 0.018, 0.54, 6), mats.wood);
-    rung.rotation.z = Math.PI / 2;
-    rung.position.y = (r / (rungs + 1)) * railLen;
-    ladder.add(rung);
-  }
-  ladder.position.set(0, 0, 1.35);
-  ladder.rotation.x = -0.15;
-  g.add(ladder);
-  return { group: g, flames };
+  // 2. Batch cedar ladder rails + 12 rungs (baked at leaning transform) into ONE merged BufferGeometry.
+  const ladderGeo = geo.get(`merged:story-lampstand-ladder:${heightAmos}`, () => {
+    const railLen = h + 0.4;
+    const parts: THREE.BufferGeometry[] = [];
+    for (const s of [-0.26, 0.26] as const) {
+      parts.push(coloredPart(geo.cyl(0.032, 0.036, railLen, 6), null, [s, railLen * 0.5, 0]));
+    }
+    const rungs = 12;
+    for (let r = 1; r <= rungs; r++) {
+      parts.push(coloredPart(geo.cyl(0.018, 0.018, 0.54, 6), null, [0, (r / (rungs + 1)) * railLen, 0], [0, 0, Math.PI / 2]));
+    }
+    const merged = mergeAndDispose(parts);
+    merged.rotateX(-0.15);
+    merged.translate(0, 0, 1.35);
+    return merged;
+  });
+  const ladderMesh = new THREE.Mesh(ladderGeo, mats.wood);
+  ladderMesh.castShadow = true;
+  g.add(ladderMesh);
+
+  // 3. Sculpted curved teardrop LatheGeometry flames merged per lampstand (2 draw calls total instead of 8 cones!).
+  const outerGeo = geo.get(`merged:story-lampstand-flames-outer:${heightAmos}`, () => {
+    const profile = geo.lathe('story-lamp-flame-outer', [
+      [0.01, 0.0],
+      [0.24, 0.14],
+      [0.34, 0.36],
+      [0.28, 0.62],
+      [0.14, 0.90],
+      [0.03, 1.14],
+      [0.004, 1.24],
+    ], 10);
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      parts.push(coloredPart(profile, null, [Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95]));
+    }
+    return mergeAndDispose(parts);
+  });
+  const coreGeo = geo.get(`merged:story-lampstand-flames-core:${heightAmos}`, () => {
+    const profile = geo.lathe('story-lamp-flame-core', [
+      [0.008, 0.02],
+      [0.14, 0.12],
+      [0.19, 0.28],
+      [0.14, 0.50],
+      [0.06, 0.72],
+      [0.004, 0.86],
+    ], 10);
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      parts.push(coloredPart(profile, null, [Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95]));
+    }
+    return mergeAndDispose(parts);
+  });
+  const flameGroup = new THREE.Group();
+  flameGroup.position.y = h + 0.58;
+  const outerMesh = new THREE.Mesh(outerGeo, mats.fireOuter);
+  const coreMesh = new THREE.Mesh(coreGeo, mats.fireCore);
+  outerMesh.castShadow = coreMesh.castShadow = false;
+  flameGroup.add(outerMesh, coreMesh);
+  g.add(flameGroup);
+
+  // 4. Soft subtle warm amber courtyard floor pool (peak alpha 0.32, depthWrite: false, zero extra PointLights).
+  const pool = new THREE.Mesh(geo.circle(3.8, 20), mats.amberPool);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.025;
+  pool.castShadow = false;
+  g.add(pool);
+
+  return { group: g, flames: [flameGroup] };
 }
 
 /** Hand-held flaming torch for Simchas Beis HaSho'evah dancers (layered teardrop flame, brass collar, charred head, zero PointLights). */
@@ -1800,9 +1887,11 @@ export function createStoryStage(): StoryStageController {
         fixedY?: number;
         /** Override the role's default elder look (grey beard / hair). */
         elder?: boolean;
+        /** Override the role's default detailed dress (e.g., Shiloh olive/linen tunic vs Bayis Rishon crimson). */
+        dress?: DetailedDress;
       } = {},
     ): StoryActorRig => {
-      const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9, opts.elder);
+      const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9, opts.elder, opts.dress);
       const p0: Vec3 = opts.fixedY !== undefined ? [xA, opts.fixedY, zA] : standAt(xA, zA);
       rig.root.position.set(p0[0] * AMAH, p0[1] * AMAH, p0[2] * AMAH);
       rig.baseYaw = Math.atan2(lookX - xA, lookZ - zA);
@@ -1968,6 +2057,8 @@ export function createStoryStage(): StoryStageController {
     // STORY 1: CHANAH'S SILENT PRAYER AT SHILOH
     // =========================================================================
     if (sceneId === 'chanah_approach') {
+      // Quiet doorway ambient Kohanim so Elkanah & Chanah's ascent stays uncluttered.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
       // The Shiloh east wall and its gateposts close x -39.8..-36.7 at |z| 4.8..8.2, so the whole party goes through the
       // gate opening in separate lanes (|z| <= 3.5 from x = -35 to -41) and fans out only inside the court.
       place('woman_shiloh', -26, 6, -75, 0, 'walk', {
@@ -1981,8 +2072,9 @@ export function createStoryStage(): StoryStageController {
         via: [[-34, 3.3], [-41.5, 3.3]],
         walkTo: [-44.5, 6],
         walkDur: 10,
+        dress: 'civilian_shiloh',
       });
-      place('pilgrim_biblical', -19, 12, -75, 0, 'walk', { via: [[-34, 0.8], [-41.5, 0.8]], walkTo: [-44.5, 9], walkDur: 10 });
+      place('pilgrim_biblical', -19, 12, -75, 0, 'walk', { via: [[-34, 0.8], [-41.5, 0.8]], walkTo: [-44.5, 9], walkDur: 10, dress: 'civilian_shiloh' });
       place('woman_shiloh', -21, 14, -75, 0, 'walk', { via: [[-34, -0.8], [-41.5, -0.8]], walkTo: [-44.5, 12], walkDur: 10 });
       place('kohen_white', -56, -4, -30, 0, 'idle');
       return;
@@ -3023,11 +3115,14 @@ export function createStoryStage(): StoryStageController {
       // Two silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach
       const sefalim = buildSefalimPair(mats, geo);
       putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
+      const sefalimAnchor = new THREE.Object3D();
+      sefalimAnchor.position.set(-24.4 * AMAH, altarTopY * AMAH + 0.02, 13.0 * AMAH);
+      group.add(sefalimAnchor);
       labels.push({
         id: 'nisuch-sefalim',
         text: { en: 'Silver Sefalim (Water & Wine Bowls)', he: 'שני ספלי הכסף לניסוך' },
-        target: sefalim,
-        yOffsetM: 0.95,
+        target: sefalimAnchor,
+        yOffsetM: 0.48,
       });
 
       // The Sadducee Kohen Gadol deliberately pouring the Shiloach water DOWN onto his own feet!
@@ -3050,7 +3145,7 @@ export function createStoryStage(): StoryStageController {
       // Expanding water splash ring at his feet on the whitewashed Mizbeach top
       const puddle = new THREE.Mesh(geo.circle(0.42, 16), mats.waterSpark);
       puddle.rotation.x = -Math.PI / 2;
-      puddle.position.set(-24.65 * AMAH, (altarTopY + 0.04) * AMAH, 11.15 * AMAH);
+      puddle.position.set(-24.94 * AMAH, (altarTopY + 0.04) * AMAH, 11.48 * AMAH);
       group.add(puddle);
 
       // Shocked pilgrims below in the Azarah (y = 16.04) lifting hands in protest!
@@ -3072,15 +3167,17 @@ export function createStoryStage(): StoryStageController {
         sceneInstanced.push(esrogInst);
       }
 
-      const startM = new THREE.Vector3(-24.55 * AMAH, altarTopY * AMAH + 1.04, 11.02 * AMAH);
-      const endM = new THREE.Vector3(-24.65 * AMAH, altarTopY * AMAH + 0.06, 11.24 * AMAH);
+      // Arc outward along the Kohen Gadol's SW facing direction so water clears his chest/Choshen down toward his feet.
+      const startM = new THREE.Vector3(-24.78 * AMAH, altarTopY * AMAH + 1.06, 11.18 * AMAH);
+      const endM = new THREE.Vector3(-24.94 * AMAH, altarTopY * AMAH + 0.06, 11.48 * AMAH);
       fxUpdate = (elapsed) => {
         updateProps(elapsed);
         _partQuat.identity();
         for (let i = 0; i < dropCount; i++) {
           const u = (elapsed * 1.9 + i / dropCount) % 1;
-          const x = THREE.MathUtils.lerp(startM.x, endM.x, u) + Math.sin(elapsed * 9 + i) * 0.02;
-          const z = THREE.MathUtils.lerp(startM.z, endM.z, u) + Math.cos(elapsed * 8 + i) * 0.02;
+          const arcOut = Math.sin(u * Math.PI) * 0.085;
+          const x = THREE.MathUtils.lerp(startM.x, endM.x, u) - arcOut * 0.52 + Math.sin(elapsed * 9 + i) * 0.015;
+          const z = THREE.MathUtils.lerp(startM.z, endM.z, u) + arcOut * 0.85 + Math.cos(elapsed * 8 + i) * 0.015;
           const y = startM.y + (endM.y - startM.y) * (u * u);
           const sc = 0.75 + 0.45 * Math.sin(u * Math.PI);
           _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.85, sc * 1.35, sc * 0.85));
@@ -3401,6 +3498,8 @@ export function createStoryStage(): StoryStageController {
     // STORY 7: Crowning Seven-Year-Old King Yoash in the Azarah (Melachim II 11–12)
     // -----------------------------------------------------------------------
     if (sceneId === 'yoash_hidden') {
+      // Suppress ambient Ulam Kohanim between Yachin & Boaz (matches yoash_crowned).
+      replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'service-1', 'service--1', 'blessing-1', 'blessing--1');
       // Yehoyada HaKohen Gadol & Yehosheva quietly protecting young Yoash near the north side-chamber
       place('elder_kohen_gadol', -34.2, -9.2, -32.2, -8.4, 'bless', {
         label: { en: 'Yehoyada HaKohen Gadol', he: 'יהוידע הכהן הגדול' },
@@ -3414,12 +3513,12 @@ export function createStoryStage(): StoryStageController {
         label: { en: 'Young Yoash (Hidden 6 Years)', he: 'יואש הנער במחבוא' },
         fixedY: 0,
       });
-      // Two faithful Levi watchmen standing discreet guard at the chamber entrance
-      const g1 = place('levi_choir', -28.0, -11.4, -22.0, -12.0, 'hold_spear', { fixedY: 0 });
+      // Two faithful Levi watchmen flanking the entrance cleanly outside the camera-to-Yoash sightline
+      const g1 = place('levi_choir', -28.0, -14.2, -22.0, -14.0, 'hold_spear', { fixedY: 0 });
       const s1 = buildSpearProp(mats, geo);
       g1.handHold.add(s1);
       staffed.push({ rig: g1, staff: s1, footOffset: 0.375, minLift: -0.9 });
-      const g2 = place('levi_choir', -28.0, -5.8, -22.0, -6.0, 'hold_spear', { fixedY: 0 });
+      const g2 = place('levi_choir', -29.2, -4.6, -22.0, -5.0, 'hold_spear', { fixedY: 0 });
       const s2 = buildSpearProp(mats, geo);
       g2.handHold.add(s2);
       staffed.push({ rig: g2, staff: s2, footOffset: 0.375, minLift: -0.9 });
@@ -3603,7 +3702,8 @@ export function createStoryStage(): StoryStageController {
         }
         // Young Kohen tending oil pitcher at the foot of each ladder
         place('kohen_white', lx, lz + 4.4, lx, lz, 'hold_flask_high', {
-          label: idx === 1 ? { en: 'Young Kohanim with 120-Log Oil Pitchers', he: 'פרחי כהונה בכדי השמן' } : undefined,
+          label: idx === 2 ? { en: 'Young Kohanim with 120-Log Oil Pitchers', he: 'פרחי כהונה בכדי השמן' } : undefined,
+          labelYOffsetM: idx === 2 ? 1.85 : undefined,
           fixedY: 6.04,
         });
       });
@@ -4237,12 +4337,13 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.leftForearm.rotation.x = -0.6;
           break;
         case 'hold_spear':
-          // Upright ceremonial guard stance holding King David's spear & shield
+          // Upright ceremonial guard stance holding King David's spear & left forearm tucked across chest/shield strap
           a.rightArm.rotation.x = -0.78;
           a.rightForearm.rotation.x = -0.72;
-          a.leftArm.rotation.x = -0.45;
-          a.leftForearm.rotation.x = -0.85;
-          a.leftArm.rotation.z = 0.22;
+          a.leftArm.rotation.x = -0.32;
+          a.leftArm.rotation.z = -0.14;
+          a.leftForearm.rotation.x = -1.18;
+          a.leftForearm.rotation.z = 0.24;
           break;
         case 'juggle_torches': {
           // Rabban Shimon ben Gamliel tossing & catching 8 flaming torches in rhythm (Sukkah 53a)
@@ -4305,6 +4406,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
       geo.dispose();
       humanBank.dispose();
       for (const m of mats.all) m.dispose();
+      for (const tex of mats.textures) tex.dispose();
     },
   };
 }

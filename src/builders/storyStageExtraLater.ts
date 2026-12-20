@@ -1006,7 +1006,8 @@ function nikanorHoist(stage: Staging): void {
 
 function nikanorSages(stage: Staging): void {
   const floor = SHENI.levels.yisrael + 0.04;
-  for (const [x, z, aimX, aimZ] of [[17.3, -4, 22, -4.7], [17.9, 1.6, 23, 4.6], [16.9, 7.1, 18, 1.6], [16.5, -8.3, 18, -4]]) {
+  // Spread the sages slightly east of the narrow bronze door jamb threshold so their faces read clearly past the open leaves.
+  for (const [x, z, aimX, aimZ] of [[19.2, -3.2, 24.5, -1.6], [20.8, 1.4, 26.0, 2.2], [19.0, 5.2, 24.0, 1.8], [18.8, -6.2, 23.8, -2.6]]) {
     stage.actor('tanna_sage', [x, floor, z], [aimX, aimZ], 'speak_joy');
   }
   // A second pair is framed by the gilded southern gate on the higher court floor.
@@ -2246,8 +2247,8 @@ function tevesTamidEndures(stage: Staging): void {
   const ramp = (_: number, z: number) => THREE.MathUtils.clamp((40 - z) / 3, 0.06, 10.1);
   [[-3.0, 29, 14.5], [3.0, 31, 17.5]].forEach(([dx, from, to], i) => {
     const kohen = stage.walk('kohen_white', [ax + dx!, ramp(0, from!), from!], [ax + dx!, ramp(0, to!), to!], 12, ramp,
-      i ? { en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' } : undefined,
-      i ? 3.15 : undefined);
+      !i ? { en: 'Kohanim keep the altar fire', he: 'הכהנים שומרים על אש המזבח' } : undefined,
+      !i ? 1.65 : undefined);
     carryWood(stage, kohen);
   });
   for (const [x, z, action] of [[ax + 7.2, 7.4, 'tenufah'], [ax - 7, 7.6, 'idle']] as const) {
@@ -2263,12 +2264,13 @@ function tevesTamidEndures(stage: Staging): void {
   for (const z of [-19, -22.5, -26]) stage.actor('levi_choir', [12, 0.06, z], [ax, 0], 'daven');
 
   // Distant dark eastern siege smoke rising beyond the Eastern Wall — uniting Bavel's siege with the enduring Tamid.
+  // Higher lobe density & softer opacity keep the plumes blended smoothly below the upper sky edge.
   smoke(stage, [
-    { at: [295, 12, -32], height: 158, radius: 17 },
-    { at: [322, 10, -4], height: 178, radius: 19 },
-    { at: [308, 11, 28], height: 162, radius: 16 },
-    { at: [345, 8, 52], height: 152, radius: 18 },
-  ], 10, 0x423831, 0.48);
+    { at: [295, 12, -32], height: 112, radius: 22 },
+    { at: [322, 10, -4], height: 126, radius: 26 },
+    { at: [308, 11, 28], height: 116, radius: 23 },
+    { at: [345, 8, 52], height: 108, radius: 24 },
+  ], 22, 0x5c4f45, 0.26);
 }
 
 function waterJar(): THREE.Group {
