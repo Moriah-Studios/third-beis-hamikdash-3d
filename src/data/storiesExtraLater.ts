@@ -729,8 +729,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Yirmiyahu 52:6–7 · Taanis 28b · Yerushalmi Taanis 4:5', he: 'ירמיהו נ״ב, ו׳–ז׳ · תענית כ״ח ע״ב · ירושלמי תענית ד׳, ה׳' },
         sourceId: 'shivah_asar_betammuz_breach',
         glide: [
-          { t: 0, pos: [22, 13, -402], target: [52, 8, -480], fov: 56 },
-          { t: 12, pos: [34, 48, -428], target: [60, -2, -540], fov: 54 },
+          { t: 0, pos: [24, 44, -420], target: [60, 8, -562], fov: 56 },
+          { t: 12, pos: [44, 48, -448], target: [62, 2, -568], fov: 54 },
         ],
       },
       {
@@ -812,9 +812,9 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Taanis 29a · Avos deRabbi Nosson 4', he: 'תענית כ״ט ע״א · אבות דרבי נתן פרק ד׳' },
         sourceId: 'tishah_beav_churban',
         glide: [
-          { t: 0, pos: [-46, 124.5, 11], target: [-61, 115.2, -1], fov: 52 },
-          { t: 5, pos: [-47, 124.0, 8.5], target: [-61, 116.2, -1], fov: 52 },
-          { t: 13, pos: [-43, 125.0, 7], target: [-62, 123.5, 0], fov: 56 },
+          { t: 0, pos: [-43.5, 122.0, 13.5], target: [-60.5, 113.8, -0.5], fov: 54 },
+          { t: 5, pos: [-45.5, 123.0, 10.5], target: [-61.0, 115.6, -1.0], fov: 54 },
+          { t: 13, pos: [-43.0, 125.0, 7.5], target: [-62.0, 123.5, 0.0], fov: 56 },
         ],
       },
       {
@@ -831,8 +831,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Shemos Rabbah 2:2 · Rambam, Beis HaBechirah 6:16', he: 'שמות רבה ב׳, ב׳ · רמב״ם הלכות בית הבחירה ו׳, ט״ז' },
         sourceId: 'tishah_beav_churban',
         glide: [
-          { t: 0, pos: [-354.5, -35.5, 303], target: [-339, -42, 324], fov: 54 },
-          { t: 12, pos: [-351, -37, 312], target: [-339, -42, 332], fov: 54 },
+          { t: 0, pos: [-355.5, -34.0, 302.5], target: [-339, -46.5, 323], fov: 56 },
+          { t: 12, pos: [-352.0, -35.5, 311.5], target: [-339, -45.5, 331], fov: 56 },
         ],
       },
       {
@@ -898,8 +898,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Yirmiyahu 41:1–3 · Rosh Hashanah 18b · Rambam, Taaniyos 5:2', he: 'ירמיהו מ״א, א׳–ג׳ · ראש השנה י״ח ע״ב · רמב״ם הלכות תעניות ה׳, ב׳' },
         sourceId: 'tzom_gedalyah_remnant',
         glide: [
-          { t: 0, pos: [19, 7, 9], target: [6.5, 2.2, 0], fov: 50 },
-          { t: 12, pos: [15.5, 5.4, 6.5], target: [7, 1.8, -0.4], fov: 48 },
+          { t: 0, pos: [20.5, 8.2, 10.5], target: [6.5, 0.2, 0.0], fov: 54 },
+          { t: 12, pos: [16.5, 6.4, 7.8], target: [7.0, 0.4, -0.4], fov: 50 },
         ],
       },
       {

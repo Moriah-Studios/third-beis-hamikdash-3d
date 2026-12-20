@@ -721,16 +721,17 @@ function aravnahScenes(s: Stage, id: string) {
       const azOff = sign * (2.1 + i * 2.35 + 0.45 * cos(idx * 1.7));
       const elder = s.actor('pilgrim_biblical', axOff, court, azOff, ax, 0, poses[i]!);
       s.elder(elder, 'pilgrim_biblical');
-      // Stagger each attendant's bow/sway phase & posture so they read as distinct individuals.
-      const baseBow = 0.14 + (idx % 3) * 0.16;
-      const freq = 1.6 + (idx % 4) * 0.32;
+      // Stagger each attendant's upright posture & gentle sway/prayer rhythm without steep backward/rigid tilting.
+      const isDaven = poses[i] === 'daven';
+      const baseBow = isDaven ? 0.05 + (idx % 3) * 0.025 : 0.02;
+      const freq = 1.5 + (idx % 4) * 0.30;
       const phase = idx * 1.37;
       s.frames.push((elapsed) => {
         const wave = sin(elapsed * freq + phase);
-        elder.torso.rotation.x = baseBow + 0.08 * wave;
-        elder.head.rotation.x = 0.12 + 0.06 * sin(elapsed * freq + phase + 0.5);
-        elder.rightArm.rotation.x = -0.35 - 0.18 * (idx % 2) + 0.05 * wave;
-        elder.leftArm.rotation.x = -0.25 - 0.15 * ((idx + 1) % 2) - 0.04 * wave;
+        elder.torso.rotation.x = baseBow + (isDaven ? 0.032 : 0.012) * wave;
+        elder.head.rotation.x = (isDaven ? 0.06 : 0.02) + 0.025 * sin(elapsed * freq + phase + 0.5);
+        elder.rightArm.rotation.x = -0.32 - 0.14 * (idx % 2) + 0.04 * wave;
+        elder.leftArm.rotation.x = -0.24 - 0.12 * ((idx + 1) % 2) - 0.03 * wave;
       });
     }
   }

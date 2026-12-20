@@ -125,12 +125,18 @@ interface StageMats {
   satinGold: THREE.MeshStandardMaterial;
   bronze: THREE.MeshStandardMaterial;
   silver: THREE.MeshStandardMaterial;
+  tinIron: THREE.MeshStandardMaterial;
+  foxFur: THREE.MeshStandardMaterial;
+  ruinsStone: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
   charredWood: THREE.MeshStandardMaterial;
   esrog: THREE.MeshStandardMaterial;
   saltCrystal: THREE.MeshStandardMaterial;
   woolRibbon: THREE.MeshStandardMaterial; // dynamically transitions crimson -> snow white!
   cloudGlow: THREE.MeshBasicMaterial;
+  softCloudGlow: THREE.ShaderMaterial;
+  fireBaseGlow: THREE.ShaderMaterial;
+  flameHalo: THREE.ShaderMaterial;
   fireCore: THREE.MeshBasicMaterial;
   fireOuter: THREE.MeshBasicMaterial;
   flamePillar: THREE.MeshBasicMaterial;
@@ -140,11 +146,58 @@ interface StageMats {
   all: THREE.Material[];
 }
 
+function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(color) },
+      uOpacity: { value: opacity },
+      uPower: { value: power },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        vec4 localPos = vec4(position, 1.0);
+        vec3 localNormal = normal;
+        #ifdef USE_INSTANCING
+          localPos = instanceMatrix * localPos;
+          localNormal = mat3(instanceMatrix) * localNormal;
+        #endif
+        vec4 worldPos = modelMatrix * localPos;
+        vNormalW = normalize(mat3(modelMatrix) * localNormal);
+        vViewDirW = normalize(cameraPosition - worldPos.xyz);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uPower;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        float facing = max(dot(normalize(vNormalW), normalize(vViewDirW)), 0.0);
+        float a = pow(facing, uPower) * uOpacity;
+        gl_FragColor = vec4(uColor * a, a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+  });
+}
+
 function createStageMats(): StageMats {
   const all: THREE.Material[] = [];
   const track = <T extends THREE.Material>(m: T): T => { all.push(m); return m; };
   const std = (color: number, roughness = 0.82, metalness = 0.04, vertexColors = false) => {
     const m = track(new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors }));
+    m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+    return m;
+  };
+  const stdEmissive = (color: number, roughness: number, metalness: number, vertexColors: boolean, emissive: number, emissiveIntensity: number) => {
+    const m = track(new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors, emissive, emissiveIntensity }));
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
     return m;
   };
@@ -162,12 +215,18 @@ function createStageMats(): StageMats {
     satinGold: std(0xdcb04a, 0.36, 0.72),
     bronze: std(0x9f713a, 0.34, 0.76),
     silver: std(0xd8dde4, 0.22, 0.86),
+    tinIron: stdEmissive(0xeef2f6, 0.24, 0.54, false, 0x6a5334, 0.26),
+    foxFur: stdEmissive(0xffffff, 0.76, 0.02, true, 0x7c3410, 0.58),
+    ruinsStone: stdEmissive(0xffffff, 0.86, 0.03, true, 0x2c3c52, 0.44),
     wood: std(0x6e4729, 0.86),
     charredWood: std(0x1f140d, 0.96),
     esrog: std(0xf4cf24, 0.36, 0.04),
     saltCrystal: std(0xf4faff, 0.16, 0.08),
     woolRibbon,
     cloudGlow: track(new THREE.MeshBasicMaterial({ color: 0xfff8e2, transparent: true, opacity: 0.34, depthWrite: false })),
+    softCloudGlow: track(createFresnelGlowMaterial(0xfff4d4, 0.26, 2.8)),
+    fireBaseGlow: track(createFresnelGlowMaterial(0xffb85c, 0.42, 2.6)),
+    flameHalo: track(createFresnelGlowMaterial(0xffb84d, 0.36, 2.4)),
     fireCore: track(new THREE.MeshBasicMaterial({ color: 0xffcf6e, transparent: true, opacity: 0.86, depthWrite: false })),
     fireOuter: track(new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.54, depthWrite: false })),
     flamePillar: track(new THREE.MeshBasicMaterial({
@@ -620,10 +679,10 @@ interface StoryFoxRig {
  * Four hip/shoulder-pivoted legs, a turning head, and a fluffy white-tipped tail, all as pooled merged meshes.
  */
 function buildStoryFox(mats: StageMats, geo: GeoPool): StoryFoxRig {
-  const RED = 0xb8571f;
-  const DEEP = 0x8f3f16;
-  const CREAM = 0xf2eadb;
-  const SOCK = 0x2c1a10;
+  const RED = 0xd66b28;
+  const DEEP = 0xa84b18;
+  const CREAM = 0xfff4df;
+  const SOCK = 0x3a2214;
   const bodyGeo = geo.get('merged:fox-body', () => mergeAndDispose([
     coloredPart(geo.capsule(0.095, 0.30, 4, 10), RED, [0, 0.40, 0], [Math.PI / 2, 0, 0]),
     coloredPart(geo.sphere(0.102, 9, 7), RED, [0, 0.415, 0.15]),
@@ -666,18 +725,18 @@ function buildStoryFox(mats: StageMats, geo: GeoPool): StoryFoxRig {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.015;
   const body = new THREE.Group();
-  body.add(new THREE.Mesh(bodyGeo, mats.propVertexColor));
+  body.add(new THREE.Mesh(bodyGeo, mats.foxFur));
   const head = new THREE.Group();
   head.position.set(0, 0.46, 0.27);
-  head.add(new THREE.Mesh(headGeo, mats.propVertexColor));
+  head.add(new THREE.Mesh(headGeo, mats.foxFur));
   const tail = new THREE.Group();
   tail.position.set(0, 0.42, -0.22);
   tail.rotation.x = -0.22;
-  tail.add(new THREE.Mesh(tailGeo, mats.propVertexColor));
+  tail.add(new THREE.Mesh(tailGeo, mats.foxFur));
   const mkLeg = (x: number, z: number): THREE.Group => {
     const g = new THREE.Group();
     g.position.set(x, 0.37, z);
-    g.add(new THREE.Mesh(legGeo, mats.propVertexColor));
+    g.add(new THREE.Mesh(legGeo, mats.foxFur));
     return g;
   };
   const legFL = mkLeg(-0.07, 0.16);
@@ -740,6 +799,87 @@ function buildTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
   tube.rotation.x = Math.PI * 0.42;
   tube.position.set(0, 0.12, 0.28);
   g.add(tube);
+  return g;
+}
+
+/** Lip-aligned silver Chatzotzrah mounted on the trumpeter's head bone so the mouthpiece meets his lips. */
+function buildLipTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
+  const g = new THREE.Group();
+  const shaft = new THREE.Mesh(geo.cyl(0.024, 0.013, 0.50, 10), mats.silver);
+  shaft.rotation.x = Math.PI / 2;
+  shaft.position.set(0, 0, 0.25);
+  const bell = new THREE.Mesh(geo.cyl(0.082, 0.024, 0.15, 12), mats.silver);
+  bell.rotation.x = Math.PI / 2;
+  bell.position.set(0, 0, 0.57);
+  const rim = new THREE.Mesh(geo.torus(0.08, 0.008, 6, 14), mats.silver);
+  rim.position.set(0, 0, 0.645);
+  g.add(shaft, bell, rim);
+  g.position.set(0, 0.075, 0.13);
+  g.rotation.x = -0.10;
+  return g;
+}
+
+/** Sculpted royal crowning pillar (HaAmud, II Melachim 11:14): stepped plinth, fluted limestone shaft, bronze collars & capital. */
+function buildRoyalPillarProp(mats: StageMats, geo: GeoPool): THREE.Group {
+  const g = new THREE.Group();
+  const stoneGeo = geo.get('merged:yoash-royal-pillar-stone', () => {
+    const STONE = 0xd8cdb8;
+    const LIGHT = 0xe6dcc8;
+    const FLUTE = 0xb8aa92;
+    const parts: THREE.BufferGeometry[] = [
+      // Two-tier stepped plinth base
+      coloredPart(geo.box(1.56, 0.22, 1.56), LIGHT, [0, 0.11, 0]),
+      coloredPart(geo.box(1.24, 0.20, 1.24), STONE, [0, 0.32, 0]),
+      // Fluted limestone shaft
+      coloredPart(geo.cyl(0.41, 0.46, 2.52, 16), STONE, [0, 1.72, 0]),
+      // Sculpted flared capital & square abacus cap
+      coloredPart(geo.cyl(0.62, 0.42, 0.32, 16), LIGHT, [0, 3.16, 0]),
+      coloredPart(geo.box(1.30, 0.18, 1.30), LIGHT, [0, 3.41, 0]),
+    ];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      parts.push(coloredPart(geo.box(0.055, 2.38, 0.06), FLUTE, [Math.cos(a) * 0.425, 1.72, Math.sin(a) * 0.425], [0, -a, 0]));
+    }
+    return mergeAndDispose(parts);
+  });
+  const bronzeGeo = geo.get('merged:yoash-royal-pillar-bronze', () => mergeAndDispose([
+    coloredPart(geo.torus(0.48, 0.055, 8, 20), null, [0, 0.46, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.torus(0.44, 0.036, 8, 20), null, [0, 1.15, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.torus(0.415, 0.042, 8, 20), null, [0, 2.94, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.torus(0.435, 0.032, 8, 20), null, [0, 3.01, 0], [Math.PI / 2, 0, 0]),
+  ]));
+  g.add(new THREE.Mesh(stoneGeo, mats.propVertexColor), new THREE.Mesh(bronzeGeo, mats.bronze));
+  return g;
+}
+
+/** Upright rolled Sefer Torah (HaEidus, II Melachim 11:12) with parchment body, crimson tie & turned wooden/gold Atzei Chaim. */
+function buildSeferTorahProp(mats: StageMats, geo: GeoPool): THREE.Group {
+  const g = new THREE.Group();
+  const parchmentGeo = geo.get('merged:yoash-sefer-torah-parchment', () => mergeAndDispose([
+    coloredPart(geo.cyl(0.058, 0.058, 0.44, 12), 0xf3e8ce, [-0.052, 0.28, 0]),
+    coloredPart(geo.cyl(0.058, 0.058, 0.44, 12), 0xf3e8ce, [0.052, 0.28, 0]),
+    coloredPart(geo.box(0.11, 0.43, 0.042), 0xeadcb8, [0, 0.28, 0.036]),
+  ]));
+  const woodGeo = geo.get('merged:yoash-sefer-torah-wood', () => mergeAndDispose([
+    coloredPart(geo.cyl(0.014, 0.014, 0.62, 8), null, [-0.052, 0.27, 0]),
+    coloredPart(geo.cyl(0.014, 0.014, 0.62, 8), null, [0.052, 0.27, 0]),
+  ]));
+  const goldGeo = geo.get('merged:yoash-sefer-torah-gold', () => mergeAndDispose([
+    coloredPart(geo.cyl(0.068, 0.068, 0.016, 12), null, [-0.052, 0.50, 0]),
+    coloredPart(geo.cyl(0.068, 0.068, 0.016, 12), null, [0.052, 0.50, 0]),
+    coloredPart(geo.cyl(0.068, 0.068, 0.016, 12), null, [-0.052, 0.06, 0]),
+    coloredPart(geo.cyl(0.068, 0.068, 0.016, 12), null, [0.052, 0.06, 0]),
+    coloredPart(geo.sphere(0.024, 8, 6), null, [-0.052, 0.60, 0]),
+    coloredPart(geo.sphere(0.024, 8, 6), null, [0.052, 0.60, 0]),
+  ]));
+  const sash = new THREE.Mesh(geo.box(0.24, 0.055, 0.13), mats.woolRibbon);
+  sash.position.set(0, 0.27, 0);
+  g.add(
+    new THREE.Mesh(parchmentGeo, mats.propVertexColor),
+    new THREE.Mesh(woodGeo, mats.wood),
+    new THREE.Mesh(goldGeo, mats.gold),
+    sash,
+  );
   return g;
 }
 
@@ -1027,9 +1167,9 @@ function buildDefiledStonesProp(mats: StageMats, geo: GeoPool): THREE.Group {
 /** Seven-branched iron-spit Menorah overlaid with tin (Rosh Hashanah 24b, Menachos 28b). */
 function buildIronSpitMenorahProp(mats: StageMats, geo: GeoPool, lit: boolean): { group: THREE.Group; flames: THREE.Object3D[] } {
   const g = new THREE.Group();
-  const foot = new THREE.Mesh(geo.cyl(0.18, 0.34, 0.14, 6), mats.silver);
+  const foot = new THREE.Mesh(geo.cyl(0.18, 0.34, 0.14, 6), mats.tinIron);
   foot.position.y = 0.07;
-  const stem = new THREE.Mesh(geo.cyl(0.038, 0.046, 1.38, 8), mats.silver);
+  const stem = new THREE.Mesh(geo.cyl(0.038, 0.046, 1.38, 8), mats.tinIron);
   stem.position.y = 0.76;
   g.add(foot, stem);
 
@@ -1042,27 +1182,27 @@ function buildIronSpitMenorahProp(mats: StageMats, geo: GeoPool, lit: boolean): 
       const dx = 0;
       const dy = 1.44 - startY;
       const len = Math.hypot(dy, dist);
-      const rod = new THREE.Mesh(geo.cyl(0.024, 0.026, len, 6), mats.silver);
+      const rod = new THREE.Mesh(geo.cyl(0.024, 0.026, len, 6), mats.tinIron);
       rod.position.set(dx, (startY + 1.44) * 0.5, bz * 0.5);
       rod.rotation.x = Math.atan2(bz, dy);
       g.add(rod);
     }
-    const cup = new THREE.Mesh(geo.cyl(0.055, 0.034, 0.08, 8), mats.silver);
+    const cup = new THREE.Mesh(geo.cyl(0.055, 0.034, 0.08, 8), mats.tinIron);
     cup.position.set(0, 1.48, bz);
     g.add(cup);
     if (lit) {
       const f = new THREE.Group();
       f.position.set(0, 1.52, bz);
       const outerGeo = geo.lathe('oil-flame-outer', [
-        [0.0, 0.0], [0.042, 0.028], [0.054, 0.072], [0.044, 0.135], [0.022, 0.195], [0.002, 0.24],
-      ], 12);
+        [0.0, 0.0], [0.042, 0.028], [0.056, 0.076], [0.046, 0.145], [0.022, 0.21], [0.002, 0.265],
+      ], 14);
       const coreGeo = geo.lathe('oil-flame-core', [
-        [0.0, 0.0], [0.024, 0.02], [0.032, 0.052], [0.024, 0.095], [0.01, 0.135], [0.001, 0.158],
-      ], 10);
+        [0.0, 0.0], [0.026, 0.02], [0.034, 0.056], [0.026, 0.105], [0.011, 0.15], [0.001, 0.175],
+      ], 12);
       const outer = new THREE.Mesh(outerGeo, mats.fireOuter);
       const core = new THREE.Mesh(coreGeo, mats.fireCore);
-      const halo = new THREE.Mesh(geo.sphere(0.085, 8, 6), mats.dawnGlow);
-      halo.position.y = 0.085;
+      const halo = new THREE.Mesh(geo.sphere(0.14, 14, 10), mats.flameHalo);
+      halo.position.y = 0.10;
       f.add(outer, core, halo);
       flames.push(f);
       g.add(f);
@@ -1334,7 +1474,7 @@ function buildChurbanRuins(mats: StageMats, geo: GeoPool): THREE.Group {
     return mergeAndDispose(parts);
   });
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(merged, mats.propVertexColor));
+  g.add(new THREE.Mesh(merged, mats.ruinsStone));
   return g;
 }
 
@@ -1509,10 +1649,16 @@ export function createStoryStage(): StoryStageController {
     };
 
     // The fixed exhibits belong to the era. Restore only those visible on entry, even on an early exit.
+    // Tag matched exhibits with userData.storyHidden so era builders (e.g. applyShittah) keep them hidden.
     const replaceExhibits = (era: string, ...names: string[]) => {
-      const hidden = group.parent?.getObjectByName(era)?.children.filter(o => o.visible && names.includes(o.name)) ?? [];
+      const matched = group.parent?.getObjectByName(era)?.children.filter(o => names.includes(o.name)) ?? [];
+      const hidden = matched.filter(o => o.visible);
       for (const o of hidden) o.visible = false;
-      addCleanup(() => { for (const o of hidden) o.visible = true; });
+      for (const o of matched) o.userData.storyHidden = true;
+      addCleanup(() => {
+        for (const o of matched) delete o.userData.storyHidden;
+        for (const o of hidden) o.visible = true;
+      });
     };
 
     const onFrame = (update: NonNullable<typeof fxUpdate>) => { fxUpdate = update; };
@@ -1632,8 +1778,8 @@ export function createStoryStage(): StoryStageController {
       replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'copy: Luchos and Sefer Torah');
       const aronGroup = new THREE.Group();
       aronGroup.add(buildStoryAron(mats, geo));
-      // 4 carrying Kohanim attached to the Aron group so they march in perfect lockstep
-      const carrierSpots = [-1, 1].flatMap(side => [-1.35, 1.35].map(z => [side * (storyPoleX - 0.16), z] as const));
+      // 4 carrying Kohanim attached to the Aron group so they march in perfect lockstep; slightly wider & further along poles so the Aron stays clear in the sightline
+      const carrierSpots = [-1, 1].flatMap(side => [-1.48, 1.48].map(z => [side * (storyPoleX + 0.04), z] as const));
       const carriers: StoryActorRig[] = [];
       for (const [cx, cz] of carrierSpots) {
         const k = buildStoryActor(humanBank, 'kohen_white', 'walk', cx * 2);
@@ -1664,7 +1810,7 @@ export function createStoryStage(): StoryStageController {
         z: ((i % 2 ? 1 : -1) * 3.2) * AMAH,
         baseR: 1.8 + (i % 3) * 0.7,
       }));
-      const cloudInst = new THREE.InstancedMesh(geo.sphere(1, 10, 8), mats.cloudGlow, puffSpecs.length);
+      const cloudInst = new THREE.InstancedMesh(geo.sphere(1, 20, 14), mats.softCloudGlow, puffSpecs.length);
       cloudInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       group.add(cloudInst);
       sceneInstanced.push(cloudInst);
@@ -1736,7 +1882,7 @@ export function createStoryStage(): StoryStageController {
       const outerBeam = new THREE.Mesh(buildPillarLayer('shlomo-fire-outer', 3.4, 1.35, 38, 0x8a2c04, 0xff7014, 0x260800), mats.flamePillar);
       const midBeam = new THREE.Mesh(buildPillarLayer('shlomo-fire-mid', 2.05, 0.78, 36, 0xff8a1e, 0xffc24d, 0x4a1600), mats.flamePillar);
       const innerBeam = new THREE.Mesh(buildPillarLayer('shlomo-fire-inner', 1.0, 0.36, 33, 0xffe49c, 0xfff3c8, 0x803806), mats.flamePillar);
-      const baseGlow = new THREE.Mesh(geo.sphere(2.8, 12, 8), mats.cloudGlow);
+      const baseGlow = new THREE.Mesh(geo.sphere(2.8, 20, 14), mats.fireBaseGlow);
       baseGlow.scale.set(1.25, 0.42, 1.25);
       baseGlow.position.y = 0.5;
       fireColumn.add(outerBeam, midBeam, innerBeam, baseGlow);
@@ -2468,11 +2614,14 @@ export function createStoryStage(): StoryStageController {
 
       const chippedHorn = buildSwHornPatch(mats, geo, false);
       putObj(chippedHorn, -26.5, 13.5, 0, altarTopY);
+      const hornLabelAnchor = new THREE.Object3D();
+      hornLabelAnchor.position.set(-27.2 * AMAH, altarTopY * AMAH, 14.3 * AMAH);
+      group.add(hornLabelAnchor);
       labels.push({
         id: 'sw-horn-chipped',
         text: { en: 'SW Horn Chipped in the Storm (Sukkah 48b)', he: 'פגימת קרן המזבח ברגימת האתרוגים' },
-        target: chippedHorn,
-        yOffsetM: 1.05,
+        target: hornLabelAnchor,
+        yOffsetM: 0.55,
       });
 
       const droppedFlask = buildGoldenFlaskProp(mats, geo);
@@ -2581,11 +2730,11 @@ export function createStoryStage(): StoryStageController {
         };
       });
 
-      // Set static matrices for the 28 fallen esrogim once
+      // Set static matrices for the 28 fallen esrogim once (realistic citron scale ~55% smaller)
       for (let j = 0; j < fallenSpots.length; j++) {
         const [fx, fy, fz, rotY] = fallenOnGround[j]!;
         _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, rotY, 0.2));
-        _partMat.compose(_partPos.set(fx * AMAH, fy * AMAH, fz * AMAH), _partQuat, _partScale.set(1.05, 1.05, 1.05));
+        _partMat.compose(_partPos.set(fx * AMAH, (fy - 0.03) * AMAH, fz * AMAH), _partQuat, _partScale.set(0.48, 0.48, 0.48));
         esrogSwarm.setMatrixAt(flyingCount + j, _partMat);
       }
 
@@ -2602,7 +2751,7 @@ export function createStoryStage(): StoryStageController {
             // Held inside the thrower's right hand during wind-up & release stroke
             getForearmPalmWorldPos(tr.rightForearm, _partPos);
             _partQuat.setFromEuler(_partEuler.set(0.3, tr.baseYaw + 0.3, 0.15, 'YXZ'));
-            _partMat.compose(_partPos, _partQuat, _partScale.set(1.02, 1.02, 1.02));
+            _partMat.compose(_partPos, _partQuat, _partScale.set(0.46, 0.46, 0.46));
             esrogSwarm.setMatrixAt(idx, _partMat);
             continue;
           }
@@ -2617,7 +2766,7 @@ export function createStoryStage(): StoryStageController {
             const y = THREE.MathUtils.lerp(f.y0, f.y1, p) + 4 * f.apex * p * (1 - p);
             const spinT = elapsed + idx * 0.17;
             _partQuat.setFromEuler(_partEuler.set(spinT * f.spinX, spinT * 3.1, spinT * f.spinZ));
-            _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(1.16, 1.16, 1.16));
+            _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(0.52, 0.52, 0.52));
           } else if (age < TOTAL_AIR_SEC) {
             const b = (age - FLIGHT_SEC) / BOUNCE_SEC;
             const x = THREE.MathUtils.lerp(f.x1, f.bx, b);
@@ -2625,11 +2774,11 @@ export function createStoryStage(): StoryStageController {
             const y = THREE.MathUtils.lerp(f.y1, altarTopY + 0.08, b) + 1.45 * b * (1 - b);
             const spinT = elapsed + idx * 0.17;
             _partQuat.setFromEuler(_partEuler.set(spinT * f.spinX * 0.5, f.restRotY, spinT * f.spinZ * 0.5));
-            _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(1.12, 1.12, 1.12));
+            _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(0.50, 0.50, 0.50));
           } else {
             // Settled squarely on the Mizbeach stone surface before the thrower's next cycle
             _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, f.restRotY, 0.2));
-            _partMat.compose(_partPos.set(f.bx * AMAH, (altarTopY + 0.08) * AMAH, f.bz * AMAH), _partQuat, _partScale.set(1.05, 1.05, 1.05));
+            _partMat.compose(_partPos.set(f.bx * AMAH, (altarTopY + 0.05) * AMAH, f.bz * AMAH), _partQuat, _partScale.set(0.48, 0.48, 0.48));
           }
           esrogSwarm.setMatrixAt(idx, _partMat);
         }
@@ -2770,45 +2919,51 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'yoash_crowned') {
-      // Royal crowning pillar (HaAmud) beside seven-year-old Yoash in the Azarah
-      const pillar = new THREE.Mesh(geo.cyl(0.42, 0.48, 3.2, 12), mats.bronze);
-      pillar.position.y = 1.6;
-      const pillarGroup = new THREE.Group();
-      pillarGroup.add(pillar);
+      // Sculpted limestone & bronze-collared royal crowning pillar (HaAmud) beside seven-year-old Yoash in the Azarah
+      const pillarGroup = buildRoyalPillarProp(mats, geo);
       putObj(pillarGroup, 2.6, -1.6, 0, 0);
 
       const yoash = place('child_shmuel', 4.0, 0.0, 12.0, 0.0, 'idle', {
         label: { en: 'King Yoash (Age 7)', he: 'יואש המלך בן שבע' },
+        labelYOffsetM: 1.55,
         fixedY: 0,
       });
       const crownOnHead = buildRoyalCrownProp(mats, geo);
       crownOnHead.position.set(0, 0.24, 0);
       yoash.head.add(crownOnHead);
+      // The Sefer Torah (HaEidus, II Melachim 11:12) visibly held beside King Yoash
+      const seferTorah = buildSeferTorahProp(mats, geo);
+      seferTorah.position.set(0.18, 0.72, 0.28);
+      seferTorah.rotation.set(0.08, -0.35, 0.06);
+      yoash.root.add(seferTorah);
 
       place('elder_kohen_gadol', 2.4, 1.1, 4.0, 0.0, 'bless', {
         label: { en: 'Yehoyada Crowns & Anoints Yoash', he: 'יהוידע ממליך ומושח את יואש' },
+        labelYOffsetM: 2.52,
         fixedY: 0,
       });
 
-      // Two Kohanim sounding silver trumpets beside the new king
+      // Two Kohanim sounding silver trumpets aligned cleanly to their lips beside the new king
       for (const tz of [-3.6, 3.6] as const) {
         const trumpeter = place('kohen_white', 3.4, tz, 12.0, tz, 'blow_trumpet', {
           label: tz < 0 ? { en: 'Silver Trumpets: “Yechi HaMelech!”', he: 'חצוצרות: ״יחי המלך!״' } : undefined,
+          labelYOffsetM: 1.88,
           fixedY: 0,
         });
-        const tr = buildTrumpetProp(mats, geo);
-        tr.rotation.x = Math.PI * 0.45;
-        trumpeter.handHold.add(tr);
+        trumpeter.head.add(buildLipTrumpetProp(mats, geo));
       }
 
-      // Cheering Israelite crowd clapping & proclaiming "Yechi HaMelech!"
+      // Cheering Israelite crowd clapping & proclaiming "Yechi HaMelech!" with varied phases & gestures
       const crowd: readonly [number, number][] = [
         [10.2, -5.2], [11.5, -2.4], [11.8, 0.5], [11.2, 3.4], [10.0, 6.0],
         [14.0, -4.0], [14.6, -0.8], [14.2, 2.6],
       ];
-      for (const [cx, cz] of crowd) {
-        place('pilgrim_biblical', cx, cz, 4.0, 0.0, 'cheer', { fixedY: 0 });
-      }
+      crowd.forEach(([cx, cz], idx) => {
+        place('pilgrim_biblical', cx, cz, 4.0, 0.0, idx % 4 === 2 ? 'speak_joy' : 'cheer', {
+          fixedY: 0,
+          phase: idx * 1.37 + 0.4,
+        });
+      });
       return;
     }
 
@@ -2908,8 +3063,9 @@ export function createStoryStage(): StoryStageController {
       ];
       const staticFlames: THREE.Object3D[] = [...lampA.flames, ...lampB.flames];
       ringSpots.forEach(([rx, rz], idx) => {
-        const sage = place('tanna_sage', rx, rz, 78, 0, 'cheer', {
+        const sage = place('tanna_sage', rx, rz, 78, 0, idx % 3 === 1 ? 'speak_joy' : 'cheer', {
           label: idx === 0 ? { en: 'Chassidim & Men of Deeds', he: 'חסידים ואנשי מעשה מרקדים' } : undefined,
+          phase: idx * 1.63 + 0.35,
           fixedY: 6.04,
         });
         const tr = buildFlamingTorchProp(mats, geo);
@@ -2917,16 +3073,34 @@ export function createStoryStage(): StoryStageController {
         staticFlames.push(tr.flame);
       });
 
-      // 8 live flying torches in smooth non-colliding figure-eight parabolic juggling arcs (2 InstancedMeshes!)
+      // 8 live flying torches in smooth non-colliding figure-eight parabolic juggling arcs (shaft + outer amber teardrop + white-gold core)
       const torchCount = 8;
       const shaftInst = new THREE.InstancedMesh(geo.cyl(0.024, 0.018, 0.56, 7), mats.wood, torchCount);
-      const flameInst = new THREE.InstancedMesh(geo.cone(0.085, 0.28, 7), mats.fireOuter, torchCount);
+      const outerFlameGeo = geo.get('lathe:torch-flame-outer', () => new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 0.0),
+        new THREE.Vector2(0.052, 0.03),
+        new THREE.Vector2(0.072, 0.085),
+        new THREE.Vector2(0.058, 0.155),
+        new THREE.Vector2(0.028, 0.23),
+        new THREE.Vector2(0.002, 0.29),
+      ], 10));
+      const coreFlameGeo = geo.get('lathe:torch-flame-core', () => new THREE.LatheGeometry([
+        new THREE.Vector2(0.003, 0.005),
+        new THREE.Vector2(0.032, 0.025),
+        new THREE.Vector2(0.04, 0.065),
+        new THREE.Vector2(0.028, 0.115),
+        new THREE.Vector2(0.002, 0.175),
+      ], 10));
+      const flameInst = new THREE.InstancedMesh(outerFlameGeo, mats.fireOuter, torchCount);
+      const flameCoreInst = new THREE.InstancedMesh(coreFlameGeo, mats.fireCore, torchCount);
       shaftInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       flameInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      flameCoreInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       shaftInst.frustumCulled = false;
       flameInst.frustumCulled = false;
-      group.add(shaftInst, flameInst);
-      sceneInstanced.push(shaftInst, flameInst);
+      flameCoreInst.frustumCulled = false;
+      group.add(shaftInst, flameInst, flameCoreInst);
+      sceneInstanced.push(shaftInst, flameInst, flameCoreInst);
 
       const centerX = 78.4 * AMAH;
       const baseY = 6.04 * AMAH + 1.35;
@@ -2949,15 +3123,18 @@ export function createStoryStage(): StoryStageController {
           _partMat.compose(_partPos.set(arcX, arcY, centerZ + arcZ), _partQuat, _partScale.set(1, 1, 1));
           shaftInst.setMatrixAt(i, _partMat);
 
-          // Flame sits cleanly at the top tip of each spinning torch
-          const tipOffset = new THREE.Vector3(0, 0.31, 0).applyQuaternion(_partQuat);
-          const fScale = 0.88 + 0.28 * Math.sin(elapsed * 12 + i * 2.1);
+          // Sculpted teardrop flame (outer amber + inner white-gold core) sits cleanly at the top tip of each spinning torch
+          const tipOffset = new THREE.Vector3(0, 0.27, 0).applyQuaternion(_partQuat);
+          const fScale = 1.05 + 0.26 * Math.sin(elapsed * 12 + i * 2.1);
           _partQuat.identity();
-          _partMat.compose(_partPos.set(arcX + tipOffset.x, arcY + tipOffset.y, centerZ + arcZ + tipOffset.z), _partQuat, _partScale.set(fScale, fScale * 1.15, fScale));
+          _partMat.compose(_partPos.set(arcX + tipOffset.x, arcY + tipOffset.y, centerZ + arcZ + tipOffset.z), _partQuat, _partScale.set(fScale, fScale * 1.18, fScale));
           flameInst.setMatrixAt(i, _partMat);
+          _partMat.compose(_partPos.set(arcX + tipOffset.x, arcY + tipOffset.y + 0.015, centerZ + arcZ + tipOffset.z), _partQuat, _partScale.set(fScale * 0.92, fScale * 1.12, fScale * 0.92));
+          flameCoreInst.setMatrixAt(i, _partMat);
         }
         shaftInst.instanceMatrix.needsUpdate = true;
         flameInst.instanceMatrix.needsUpdate = true;
+        flameCoreInst.instanceMatrix.needsUpdate = true;
       };
       fxUpdate(0, 0);
       return;
@@ -3042,7 +3219,7 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanukah_cruse' || sceneId === 'chanukah_kindling') {
-      replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights');
+      replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'kohen_gadol_bigdei_zahav_incense_offering');
     }
     if (sceneId === 'chanukah_cruse') {
       // Unlit iron-and-tin Menorah inside the Heichal + Kohen discovering the single sealed oil cruse!
@@ -3074,7 +3251,7 @@ export function createStoryStage(): StoryStageController {
         id: 'chanukah-miracle-flames',
         text: { en: 'Eight Days of Miraculous Light', he: 'נס האור הדולק שמונה ימים' },
         target: litMenorah.group,
-        yOffsetM: 2.38,
+        yOffsetM: 1.95,
       });
 
       const kindler = place('kohen_white', -97.0, 4.6, -98.2, 5.6, 'tend_menorah', {
@@ -3276,11 +3453,25 @@ export function createStoryStage(): StoryStageController {
           a.rightArm.rotation.x = -2.65 + Math.sin(t * 2.2) * 0.08;
           a.leftArm.rotation.x = -0.65;
           break;
-        case 'cheer':
-          a.leftArm.rotation.x = -2.1 + Math.sin(t * 3.2) * 0.22;
-          a.rightArm.rotation.x = -2.1 + Math.cos(t * 3.2) * 0.22;
-          a.torso.position.y = 0.82 + Math.abs(Math.sin(t * 3.2)) * 0.03;
+        case 'cheer': {
+          const seed = a.phase;
+          const rate = 2.5 + (Math.sin(seed * 3.7) * 0.5 + 0.5) * 1.6;
+          const style = Math.abs(Math.sin(seed * 2.13));
+          const spread = 0.14 + style * 0.24;
+          const lBase = style < 0.35 ? -1.45 : style < 0.7 ? -2.05 : -2.32;
+          const rBase = style < 0.35 ? -2.18 : style < 0.7 ? -1.62 : -2.26;
+          const waveL = Math.sin(t * rate + seed) * 0.24;
+          const waveR = Math.cos(t * rate * 0.94 + seed * 1.4) * 0.24;
+          a.leftArm.rotation.x = lBase + waveL;
+          a.rightArm.rotation.x = rBase + waveR;
+          a.leftArm.rotation.z = spread;
+          a.rightArm.rotation.z = -spread;
+          a.leftForearm.rotation.x = -0.22 - style * 0.52;
+          a.rightForearm.rotation.x = -0.28 - (1 - style) * 0.45;
+          a.head.rotation.x = -0.06 - 0.06 * Math.sin(t * rate + seed);
+          a.torso.position.y = 0.82 + Math.abs(Math.sin(t * rate + seed * 0.8)) * (0.02 + style * 0.03);
           break;
+        }
         case 'weep':
           a.torso.rotation.x = 0.24;
           a.head.rotation.x = 0.34;
