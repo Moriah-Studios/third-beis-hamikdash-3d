@@ -216,11 +216,19 @@ patchChunk('shadowmap_pars_fragment', /vec2 texelSize = [\s\S]*?\) \* 0\.2;/, `v
         vec2 radius = ( shadowRadius * 1.15 ) * texelSize;
         float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
         shadow = 0.0;
-        for ( int sIdx = 0; sIdx < 12; sIdx ++ ) {
-          vec2 sOff = vogelDiskSample( sIdx, 12, phi ) * radius;
-          shadow += texture( shadowMap, vec3( shadowCoord.xy + sOff, shadowCoord.z ) );
-        }
-        shadow *= ( 1.0 / 12.0 );`);
+        if ( shadowMapSize.x <= 1024.5 || shadowRadius < 1.25 ) {
+          for ( int sIdx = 0; sIdx < 4; sIdx ++ ) {
+            vec2 sOff = vogelDiskSample( sIdx, 4, phi ) * radius;
+            shadow += texture( shadowMap, vec3( shadowCoord.xy + sOff, shadowCoord.z ) );
+          }
+          shadow *= 0.25;
+        } else {
+          for ( int sIdx = 0; sIdx < 12; sIdx ++ ) {
+            vec2 sOff = vogelDiskSample( sIdx, 12, phi ) * radius;
+            shadow += texture( shadowMap, vec3( shadowCoord.xy + sOff, shadowCoord.z ) );
+          }
+          shadow *= ( 1.0 / 12.0 );
+        }`);
 
 /**
  * Beaten sheets are never quite flat. Broad waves, longer than the hammer marks in the textures, bend what the
@@ -4641,6 +4649,7 @@ export class TempleEngine {
 
   private usesNearShadow(): boolean {
     return !this.webgpu
+      && !this.renderer.xr.isPresenting
       && QUALITY[this.qualityPreset].shadows
       && (this.qualityPreset === 'high' || this.qualityPreset === 'ultra');
   }
@@ -4830,6 +4839,35 @@ export class TempleEngine {
     for (const item of this.animated) if (item.updateForCamera || item.eraGroup) item.update(elapsed, viewer);
   }
 
+  private activeViewportHeight(stereo: boolean): number {
+    if (!stereo) return this.renderer.domElement.height;
+    const xrEye = this.renderer.xr.getCamera().cameras[0] as (THREE.PerspectiveCamera & { viewport?: THREE.Vector4 }) | undefined;
+    return xrEye?.viewport && xrEye.viewport.w > 0 ? xrEye.viewport.w : (this.renderer.domElement.height || 1440);
+  }
+
+  /** Pull the latest XR headset pose before audio, LOD, and crowd visibility work runs. */
+  syncXrCamera(): void {
+    if (this.disposed || !this.renderer.xr.isPresenting) return;
+    this.camera.near = 0.08;
+    this.renderer.xr.updateCamera(this.camera);
+  }
+
+  /** Tune shadow taps, drop dormant desktop render targets, and sync WebGPU post-processing for XR sessions. */
+  setVrPresenting(active: boolean): void {
+    this.sun.shadow.radius = active ? 1.2 : 1.6;
+    if (active) {
+      if (this.composer && this.composerActive) {
+        this.composer.setPixelRatio(1);
+        this.composer.setSize(16, 16);
+        this.composerActive = false;
+      }
+      this.disposeNearShadow();
+      this.syncWebgpuPost(true);
+    } else {
+      this.syncWebgpuPost(false);
+    }
+  }
+
   private animateVisible(elapsed: number): void {
     const { frustum } = this.visibility;
     const viewer = !isCapture() ? this.eye : undefined;
@@ -4840,8 +4878,12 @@ export class TempleEngine {
       if (item.updateForCamera || item.eraGroup || item.getEra?.() === 'bayis_shlishi') continue;
       const root = item.group ?? item.object;
       if (root && !animationVisible(root, frustum)) continue;
-      if (item.updateForView && !this.renderer.xr.isPresenting) {
-        item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height, viewer);
+      if (item.updateForView) {
+        if (this.renderer.xr.isPresenting) {
+          item.updateForView(elapsed, frustum, this.camera, this.activeViewportHeight(true), viewer);
+        } else {
+          item.updateForView(elapsed, frustum, this.camera, this.renderer.domElement.height, viewer);
+        }
       } else item.update(elapsed, viewer);
     }
     for (const { mesh } of this.beams) {
@@ -4876,7 +4918,7 @@ export class TempleEngine {
     const shadow = this.sun.shadow.camera;
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
     const visibilityShadows = this.visibility.update(
-      cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+      cam, this.skyUniforms.uSunDirection.value, texel, this.activeViewportHeight(stereo));
     const shadowsNeeded = QUALITY[this.qualityPreset].shadows && visibilityShadows;
     // WebGPURenderer reads the flags of the light. Never clear them here: three.js also asks for a new map by itself,
     // when it makes one, and takes the request back once the map is drawn.

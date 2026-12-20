@@ -106,14 +106,14 @@ export interface VRController {
   /** Fixed foveation: 0.5, 0.75 or 1 (the default). Lower values keep the edges of the view sharper and cost more. */
   readonly foveationLevel: VRFoveationLevel;
   setFoveationLevel(level: number): VRFoveationLevel;
-  /** The share of the render target in use now, between 0.75 and 1. Falls on a slow headset and recovers. */
+  /** The share of the render target in use now, between 0.65 and 1. Falls on a slow headset and recovers. */
   readonly renderScale: number;
   dispose(): void;
 }
 
 export type VRFoveationLevel = 0.5 | 0.75 | 1;
 const FOVEATION_LEVELS: readonly VRFoveationLevel[] = [0.5, 0.75, 1];
-const VR_SCALE_MIN = 0.75;
+const VR_SCALE_MIN = 0.65;
 const VR_SCALE_MAX = 1;
 /** Standalone headsets (Quest, Pico) start a little below full size; a PC headset starts at full size. */
 const standaloneHeadset = (): boolean =>
@@ -428,8 +428,14 @@ export function createVRController(options: VRControllerOptions): VRController {
   const panelCtx = panelCanvas.getContext('2d')!;
   const panelTex = new THREE.CanvasTexture(panelCanvas);
   panelTex.colorSpace = THREE.SRGBColorSpace;
-  panelTex.minFilter = THREE.LinearFilter;
   panelTex.magFilter = THREE.LinearFilter;
+  if (options.renderer.capabilities?.isWebGL2) {
+    panelTex.generateMipmaps = true;
+    panelTex.minFilter = THREE.LinearMipmapLinearFilter;
+    panelTex.anisotropy = Math.min(4, options.renderer.capabilities.getMaxAnisotropy?.() ?? 4);
+  } else {
+    panelTex.minFilter = THREE.LinearFilter;
+  }
   const panelGeo = new THREE.PlaneGeometry(1.28, 0.94);
   const panelMat = new THREE.MeshBasicMaterial({
     map: panelTex,
@@ -1756,28 +1762,47 @@ export function createVRController(options: VRControllerOptions): VRController {
         },
       });
 
+      const ow4 = (PANEL_W - 56 - 36) / 4;
       addButton({
         id: 'opt_quality',
         x: 28,
         y: 580,
-        w: ow,
+        w: ow4,
         h: 56,
         active: state.quality !== 'low',
         label: isHe
-          ? (state.quality === 'high' ? 'איכות: גבוהה' : state.quality === 'medium' ? 'איכות: בינונית' : state.quality === 'ultra' ? 'איכות: מירבית' : 'איכות: רגילה')
-          : `Quality: ${state.quality.toUpperCase()}`,
+          ? (state.quality === 'high' ? 'איכות: גבוהה' : state.quality === 'medium' ? 'איכות: בינונית' : state.quality === 'ultra' ? 'איכות: מירבית' : state.quality === 'ultra_low' ? 'איכות: קל במיוחד' : 'איכות: רגילה')
+          : (state.quality === 'ultra_low' ? 'Quality: FAST' : `Quality: ${state.quality.toUpperCase()}`),
         onClick: () => {
-          const order: readonly Quality[] = ['low', 'medium', 'high'];
+          const order: readonly Quality[] = standaloneHeadset()
+            ? ['ultra_low', 'low', 'medium']
+            : ['ultra_low', 'low', 'medium', 'high'];
           const next = order[(order.indexOf(state.quality) + 1) % order.length] ?? 'low';
           host?.setQuality(next);
           dirty = true;
         },
       });
       addButton({
-        id: 'opt_lang',
-        x: 28 + ow + 12,
+        id: 'opt_foveation',
+        x: 28 + ow4 + 12,
         y: 580,
-        w: ow,
+        w: ow4,
+        h: 56,
+        active: foveationLevel >= 0.9,
+        label: isHe
+          ? (foveationLevel >= 0.9 ? 'מיקוד: מרבי' : foveationLevel >= 0.7 ? 'מיקוד: בינוני' : 'מיקוד: חד')
+          : (foveationLevel >= 0.9 ? 'Edge Blur: Max' : foveationLevel >= 0.7 ? 'Edge Blur: Med' : 'Edge Blur: Low'),
+        onClick: () => {
+          const next = FOVEATION_LEVELS[(FOVEATION_LEVELS.indexOf(foveationLevel) + 1) % FOVEATION_LEVELS.length] ?? 1;
+          setFoveationLevel(next);
+          dirty = true;
+        },
+      });
+      addButton({
+        id: 'opt_lang',
+        x: 28 + 2 * (ow4 + 12),
+        y: 580,
+        w: ow4,
         h: 56,
         label: isHe ? 'Language: English' : 'Language: עברית',
         onClick: () => {
@@ -1787,9 +1812,9 @@ export function createVRController(options: VRControllerOptions): VRController {
       });
       addButton({
         id: 'opt_exit_vr',
-        x: 28 + 2 * (ow + 12),
+        x: 28 + 3 * (ow4 + 12),
         y: 580,
-        w: ow,
+        w: ow4,
         h: 56,
         accent: 'red',
         label: isHe ? 'יציאה ממציאות מדומה' : 'Exit VR',
@@ -2235,7 +2260,7 @@ export function createVRController(options: VRControllerOptions): VRController {
   }
 
   function resetRenderScale(): void {
-    renderScale = standaloneHeadset() ? 0.95 : VR_SCALE_MAX;
+    renderScale = standaloneHeadset() ? 0.85 : VR_SCALE_MAX;
     scaleSent = 0;
     govEma = govFrames = govCalmSince = govChangedAt = govNoRaiseUntil = govFast = govClock = 0;
     govRaisedAt = -Infinity;
@@ -2259,9 +2284,8 @@ export function createVRController(options: VRControllerOptions): VRController {
   }
 
   /**
-   * Keep the frame time of the headset in range. A frame time above 15.5 ms for a second and a half lowers the
-   * render scale by 0.05 (to 0.75 at the least); a calm frame time for 3 s raises it again. The refresh period of
-   * the display is the lowest frame time there can be, so "calm" means close to that period, and never below 11 ms.
+   * Keep the frame time of the headset in range. A frame time above 15.5 ms lowers the render scale
+   * (down to 0.65 at the least), stepping faster on a reprojection cliff; a calm frame time for 3 s raises it again.
    */
   function governRenderScale(dtSeconds: number): void {
     const ms = dtSeconds * 1000;
@@ -2274,7 +2298,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     govFast = govFast === 0 ? ms : govFast + (ms - govFast) * 0.25;
     if (govFrames > 30 && govFast < govMinPeriod) govMinPeriod = govFast;
     if ((govFrames === 1 || govFrames % 30 === 0) && scaleSent !== renderScale) sendRenderScale();
-    if (govFrames < 120) return;
+    if (govFrames < 45) return;
     const reported = session?.frameRate;
     const period = reported && reported > 0 ? 1000 / reported : govMinPeriod;
     // 15.5 ms is reachable at 72 Hz or 90 Hz. A slower display never delivers frames that fast, so allow it 12% over its period.
@@ -2282,14 +2306,15 @@ export function createVRController(options: VRControllerOptions): VRController {
     const calmBelow = Math.max(11, period * 1.04);
     const now = govClock;
     if (govEma > slowAbove) {
+      const severe = govEma > period * 1.45;
       govCalmSince = 0;
-      if (now - govChangedAt < 1500 || renderScale <= VR_SCALE_MIN + 1e-6) return;
+      if (now - govChangedAt < (severe ? 1000 : 1500) || renderScale <= VR_SCALE_MIN + 1e-6) return;
       // A drop soon after a rise means the higher scale is too heavy: wait longer before trying it again.
       if (now - govRaisedAt < 20_000) {
         govNoRaiseUntil = now + govHoldMs;
         govHoldMs = Math.min(govHoldMs * 2, 120_000);
       }
-      renderScale = Math.max(VR_SCALE_MIN, Math.round((renderScale - 0.05) * 100) / 100);
+      renderScale = Math.max(VR_SCALE_MIN, Math.round((renderScale - (severe ? 0.1 : 0.05)) * 100) / 100);
       govChangedAt = now;
       sendRenderScale();
     } else if (govEma < calmBelow) {
@@ -2508,7 +2533,7 @@ export function createVRController(options: VRControllerOptions): VRController {
       const s = currentSnapshot();
       const storySig = s.story ? `${s.story.signature}:${Math.floor(s.story.progress * 20)}` : '';
       const shittahSig = SHITTAH_CONTROLS.map((c) => s.shittah[c.key]).join(':');
-      const sig = `${panelView}|${s.era}|${s.lighting}|${s.today}:${s.todayOpacity.toFixed(2)}|${s.quality}|${s.sound}|${s.existingPlatform}|${s.matmoniyos}|${s.scaleRef}|${s.lang}|${s.sequence?.id ?? ''}:${s.sequence?.stage ?? 0}:${s.sequence?.playing ?? false}|${s.live}|${shittahSig}|${s.playthrough?.signature ?? ''}|${storySig}`;
+      const sig = `${panelView}|${s.era}|${s.lighting}|${s.today}:${s.todayOpacity.toFixed(2)}|${s.quality}|${foveationLevel}|${s.sound}|${s.existingPlatform}|${s.matmoniyos}|${s.scaleRef}|${s.lang}|${s.sequence?.id ?? ''}:${s.sequence?.stage ?? 0}:${s.sequence?.playing ?? false}|${s.live}|${shittahSig}|${s.playthrough?.signature ?? ''}|${storySig}`;
       if (sig !== lastStateSignature) {
         lastStateSignature = sig;
         dirty = true;
@@ -2624,7 +2649,7 @@ export function createVRController(options: VRControllerOptions): VRController {
     let requested: XRSession | undefined;
     try {
       requested = await navigator.xr!.requestSession('immersive-vr', {
-        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'],
       });
       let useFloor = true;
       try {
@@ -2641,7 +2666,8 @@ export function createVRController(options: VRControllerOptions): VRController {
       session = requested;
       xr.enabled = true;
       xr.setReferenceSpaceType(useFloor ? 'local-floor' : 'local');
-      xr.setFramebufferScaleFactor(1);
+      const supportsViewportScale = typeof XRView !== 'undefined' && 'requestViewportScale' in XRView.prototype;
+      xr.setFramebufferScaleFactor(!supportsViewportScale && standaloneHeadset() ? 0.85 : 1);
       xr.setFoveation?.(foveationLevel);
       resetRenderScale();
       requestFrameRate(requested);
@@ -2696,18 +2722,21 @@ export function createVRController(options: VRControllerOptions): VRController {
     return exiting;
   }
 
+  function setFoveationLevel(level: number): VRFoveationLevel {
+    // The nearest of the three levels.
+    let best: VRFoveationLevel = 1;
+    for (const candidate of FOVEATION_LEVELS) if (Math.abs(candidate - level) < Math.abs(best - level)) best = candidate;
+    foveationLevel = best;
+    if (presenting) xr.setFoveation?.(best);
+    dirty = true;
+    return best;
+  }
+
   return {
     rig,
     get isPresenting() { return presenting; },
     get foveationLevel() { return foveationLevel; },
-    setFoveationLevel(level: number): VRFoveationLevel {
-      // The nearest of the three levels.
-      let best: VRFoveationLevel = 1;
-      for (const candidate of FOVEATION_LEVELS) if (Math.abs(candidate - level) < Math.abs(best - level)) best = candidate;
-      foveationLevel = best;
-      if (presenting) xr.setFoveation?.(best);
-      return best;
-    },
+    setFoveationLevel,
     get renderScale() { return renderScale; },
     isSupported,
     enterVR,

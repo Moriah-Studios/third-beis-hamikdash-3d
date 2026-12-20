@@ -2631,6 +2631,7 @@ export class CinematicFlythrough {
   private readonly pose = poseBuffer();
   private readonly position = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
+  private readonly tunnelProbe = new THREE.Vector3();
   private readonly rotation = new THREE.Euler(0, 0, 0, 'YXZ');
   private isWalking = false;
   private perspective: WalkPerspective = 'first_person';
@@ -2803,11 +2804,17 @@ export class CinematicFlythrough {
     return out;
   }
   /** True while the camera is inside a subterranean Huldah Gate tunnel vault. */
-  isCameraInTunnel(): boolean {
-    const cam = this.engine.camera.position;
+  isCameraInTunnel(worldPos?: THREE.Vector3Like): boolean {
+    const cam = worldPos ?? (this.engine.renderer.xr.isPresenting
+      ? this.engine.camera.getWorldPosition(this.tunnelProbe)
+      : this.engine.camera.position);
     const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
     const info = this.tunnelInfo(cam.x, cam.z);
     return info !== null && (info.openShaft || cam.y < esplanadeY);
+  }
+  /** Sync Sanctuary interior lighting/exposure and indoor shadow focus for a world-space VR head pose. */
+  syncVrSurroundings(worldPos: THREE.Vector3Like): void {
+    this.applySurroundings(1, worldPos);
   }
   /** True while the walker's feet are inside a navigable Huldah Gate tunnel vault. */
   isWalkerInTunnel(): boolean {
@@ -3889,8 +3896,8 @@ export class CinematicFlythrough {
     this.bloomBase.threshold = this.engine.bloom.threshold;
   }
 
-  private applySurroundings(exposureFactor: number): void {
-    const interior = interiorAmount(this.modelMeters(this.engine.camera.position), this.era);
+  private applySurroundings(exposureFactor: number, worldPos: THREE.Vector3Like = this.engine.camera.position): void {
+    const interior = interiorAmount(this.modelMeters(worldPos), this.era);
     // `setInterior` rewrites the exposure, so the dip is applied after it.
     this.engine.setInterior(interior);
     // The grade. White marble clips in daylight, and the lamps and gold of the
