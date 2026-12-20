@@ -191,7 +191,7 @@ class Parts {
 }
 
 function createSoftGlowMaterial(color: number, opacity: number, power = 2.8): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  const mat = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(color) },
       uOpacity: { value: opacity },
@@ -230,6 +230,9 @@ function createSoftGlowMaterial(color: number, opacity: number, power = 2.8): TH
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
   });
+  mat.name = 'story-fresnel-glow';
+  mat.userData.tsl = { kind: 'story-fresnel-glow' };
+  return mat;
 }
 
 function buildCloudGlow(s: Stage, point: XYZ, size: XYZ, color = 0xffcf73, opacity = 0.105) {
@@ -722,15 +725,30 @@ function aravnahScenes(s: Stage, id: string) {
   s.put(planks.finish(s, 'Timber threshing floor'), ax, court, 0);
   const platform = court + 0.09 / AMAH;
   s.put(buildThreshingSledgeProp(s), ax, platform, 0);
+  // Distinct Biblical wool/linen tunic dye tints so attendants read cleanly apart from Aravnah.
+  const attendantDyes = [0xd8cbb2, 0xc4ceb4, 0xdfcda4, 0xbec7d4, 0xdec2ad, 0xcfc4ae] as const;
+  const clothBank = getSharedHumanAssetBank();
+  s.own(clothBank);
+  const dyeMats = attendantDyes.map((hex) => {
+    const mat = s.own(clothBank.clothMat.clone());
+    mat.color.setHex(hex);
+    mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+    return mat;
+  });
   for (const sign of sides) {
     s.put(s.host.buildStoryOx({ gildedHorns: false, garland: false }), ax - 11.5, court, sign * 1.55, east);
     const poses: readonly Pose[] = ['daven', 'idle', 'daven'];
     for (let i = 0; i < 3; i++) {
       const idx = i + (sign > 0 ? 3 : 0);
-      const axOff = ax + 8.6 + i * 1.15 + (sign > 0 ? 0.55 : -0.35) + 0.4 * sin(idx * 2.1);
-      const azOff = sign * (2.1 + i * 2.35 + 0.45 * cos(idx * 1.7));
+      const axOff = ax + 9.4 + i * 1.35 + (sign > 0 ? 0.95 : -0.25) + 0.4 * sin(idx * 2.1);
+      const azOff = sign * (2.85 + i * 2.55 + 0.45 * cos(idx * 1.7));
       const elder = s.actor('pilgrim_biblical', axOff, court, azOff, ax, 0, poses[i]!);
       s.elder(elder, 'pilgrim_biblical');
+      for (const child of elder.root.children) {
+        if (child instanceof THREE.SkinnedMesh && child.material === clothBank.clothMat) {
+          child.material = dyeMats[idx % dyeMats.length]!;
+        }
+      }
       // Stagger each attendant's upright posture & gentle sway/prayer rhythm without steep backward/rigid tilting.
       const isDaven = poses[i] === 'daven';
       const baseBow = isDaven ? 0.05 + (idx % 3) * 0.025 : 0.02;
@@ -831,16 +849,72 @@ function stepTop(i: number) {
   return devir + (steps - i) * rise;
 }
 
+function makeBlendedMasonryTexture(s: Stage, baseHex: string, lightHex: string, mortarHex: string): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = mortarHex;
+  ctx.fillRect(0, 0, size, size);
+  const rows = 6;
+  const rowH = size / rows;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * 32;
+    const cols = 4;
+    const colW = size / cols;
+    for (let c = -1; c <= cols; c++) {
+      const jitter = Math.sin(r * 17.3 + c * 31.1) * 0.5 + 0.5;
+      ctx.fillStyle = jitter > 0.52 ? lightHex : baseHex;
+      ctx.fillRect(c * colW + off + 2, r * rowH + 2, colW - 4, rowH - 4);
+      ctx.fillStyle = `rgba(255,244,218,${(0.08 + jitter * 0.10).toFixed(3)})`;
+      ctx.fillRect(c * colW + off + 3, r * rowH + 3, colW - 6, 3);
+      ctx.fillStyle = 'rgba(62,46,28,0.16)';
+      ctx.fillRect(c * colW + off + 3, r * rowH + rowH - 5, colW - 6, 3);
+    }
+  }
+  const tex = s.own(new THREE.CanvasTexture(canvas));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function applyHatchBoxUvs(geo: THREE.BufferGeometry, tileMeters = 1.6): void {
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = Math.abs(nrm.getX(i)), ny = Math.abs(nrm.getY(i)), nz = Math.abs(nrm.getZ(i));
+    if (ny >= nx && ny >= nz) { uvs[i * 2] = x / tileMeters; uvs[i * 2 + 1] = z / tileMeters; }
+    else if (nx >= nz) { uvs[i * 2] = z / tileMeters; uvs[i * 2 + 1] = y / tileMeters; }
+    else { uvs[i * 2] = x / tileMeters; uvs[i * 2 + 1] = y / tileMeters; }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
 function buildSubterraneanHatchProp(s: Stage) {
   const p = new Parts();
-  const stone = s.surface(0x8a755e);
-  const trim = s.surface(0xc3ab89);
+  const masonryTex = makeBlendedMasonryTexture(s, '#b99f78', '#d2bc96', '#7d6649');
+  const stone = s.surface(0x9b8361);
+  const trim = s.surface(0xcbb28b);
+  if (masonryTex) {
+    stone.map = masonryTex;
+    trim.map = masonryTex;
+    stone.roughness = 0.86;
+    trim.roughness = 0.78;
+  }
   const pit = s.surface(0x1b140f);
   const fullLen = steps * tread * AMAH;
-  // Dark subterranean shaft apron & stepped limestone curb framing the crypt entrance.
+  // Dark subterranean shaft apron & stepped warm limestone masonry curb blending flush into the Devir floor.
   p.box(pit, [fullLen + 0.18, 0.035, 2.52], [-fullLen / 2, 0.018, 0]);
-  p.box(trim, [0.42, 0.26, 3.42], [0.21, 0.13, 0]);
+  p.box(trim, [0.50, 0.16, 3.62], [0.25, 0.08, 0]);
+  p.box(trim, [0.36, 0.24, 3.38], [0.18, 0.12, 0]);
   for (const sign of sides) {
+    p.box(stone, [fullLen + 0.78, 0.10, 0.48], [-fullLen / 2 + 0.08, 0.05, sign * 1.56]);
     p.box(trim, [fullLen + 0.56, 0.22, 0.34], [-fullLen / 2 + 0.06, 0.11, sign * 1.48]);
   }
   // Open hinged carved stone floor-hatch lid resting beside the northern curb.
@@ -860,13 +934,23 @@ function buildSubterraneanHatchProp(s: Stage) {
       p.box(s.m.bronze, [0.026, 0.044, 1.11], [x - tread * AMAH / 2, h - 0.022, sign * 0.595]);
     }
   }
-  // Framed crypt doorway arch standing just east of Shlomo's Cheruvim bases (x = -126).
+  // Framed crypt doorway arch standing just east of Shlomo's Cheruvim bases (x = -126) with blended stepped lintel.
   const exit = -(steps - 1.2) * tread * AMAH;
   for (const sign of sides) {
     for (let j = 0; j < 6; j++) p.box(stone, [0.58, 0.42, 0.43], [exit, 0.21 + 0.43 * j, sign * 1.42]);
+    p.box(trim, [0.68, 0.16, 0.52], [exit, 2.58, sign * 1.42]);
   }
-  p.box(trim, [0.72, 0.34, 3.57], [exit, 2.75, 0]);
-  return p.finish(s, 'Matmoniyos stair cutaway');
+  p.box(trim, [0.74, 0.28, 3.60], [exit, 2.74, 0]);
+  p.box(stone, [0.80, 0.10, 3.74], [exit, 2.91, 0]);
+  const hatch = p.finish(s, 'Matmoniyos stair cutaway');
+  if (masonryTex) {
+    hatch.traverse((child) => {
+      if (child instanceof THREE.Mesh && (child.material === stone || child.material === trim)) {
+        applyHatchBoxUvs(child.geometry, 1.5);
+      }
+    });
+  }
+  return hatch;
 }
 
 function carryAron(s: Stage, descending: boolean) {
@@ -903,13 +987,18 @@ function carryAron(s: Stage, descending: boolean) {
     for (const { direction, side, rig, arm, forearm, palm, pos } of bearers) {
       const x = center + direction * 2.15 * tread;
       const floor = descending ? stepTop(stepAt(x)) : devir;
-      // Extra lateral clearance (+0.09 m) ensures the rear-right pole clears the bearer's ear cleanly.
-      rig.root.position.set(x * AMAH, floor * AMAH, side * (aronPoleX + Math.abs(arm.position.x) + 0.09));
+      // Keep clean pole clearance beside the inner shoulder so the forearm grips beneath the pole without clipping.
+      rig.root.position.set(x * AMAH, floor * AMAH, side * (aronPoleX + Math.abs(arm.position.x) + 0.055));
       // Crouch until the bottom (0.33 m below the poles) touches the stone.
       const crouch = 0.33 + AMAH * 3 / 24 - arm.position.y - forearm.position.y + 0.317;
       rig.torso.position.y = lerp(crouch, 0.82, lift);
-      arm.rotation.x = -1.08 * lift;
-      forearm.rotation.x = -1.02 * lift;
+      arm.rotation.x = -0.92 * lift;
+      arm.rotation.z = -side * 0.06 * lift;
+      forearm.rotation.x = -1.18 * lift;
+      const offArm = side > 0 ? rig.leftArm : rig.rightArm;
+      const offForearm = side > 0 ? rig.leftForearm : rig.rightForearm;
+      offArm.rotation.x = -0.18 * lift;
+      offForearm.rotation.x = -0.25 * lift;
       const stride = descending ? 0.26 * sin(u * 6 * PI) : -1.04 * (1 - lift);
       rig.leftLeg.rotation.x = stride;
       rig.rightLeg.rotation.x = descending ? -stride : stride;

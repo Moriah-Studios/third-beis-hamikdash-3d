@@ -308,8 +308,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Rambam, Beis HaBechirah 4:1 · Yoma 53b', he: 'רמב״ם בית הבחירה ד׳, א׳ · יומא נ״ג ע״ב' },
         sourceId: 'sheni_empty_devir',
         glide: [
-          { t: 0, pos: [-115.4, 9.4, 2.4], target: [-123, 3, 0], fov: 60 },
-          { t: 11, pos: [-116.8, 8, 1.6], target: [-127, 1.4, 0], fov: 60 },
+          { t: 0, pos: [-115.0, 12.6, 5.8], target: [-122.0, 1.6, 0], fov: 68 },
+          { t: 11, pos: [-116.4, 11.2, 4.8], target: [-125.0, 0.8, 0], fov: 65 },
         ],
       },
       {

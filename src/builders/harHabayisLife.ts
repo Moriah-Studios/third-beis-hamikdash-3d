@@ -1400,12 +1400,15 @@ function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false
     case 'coin': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
     // Use the same RGBA vertex layout as steam, so these share a shader program.
     case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build(() => 1);
+    // Soft feathered Gaussian torch pool (zero hard orange rim, gentler peak, smooth falloff to 0 before outer edge).
     case 'glow': return new Shape().loft([
       { y: 0, w: 1.0, c: [0, 0, 0] },
-      { y: 0, w: 0.82, c: [0.032, 0.012, 0.003] },
-      { y: 0, w: 0.56, c: [0.13, 0.052, 0.014] },
-      { y: 0, w: 0.28, c: [0.32, 0.13, 0.036] },
-    ], 16, { top: 0, color: [0.38, 0.16, 0.045], paint: (_ring, _side, c) => c }).build(() => 1);
+      { y: 0, w: 0.90, c: [0.004, 0.0017, 0.0005] },
+      { y: 0, w: 0.72, c: [0.024, 0.010, 0.003] },
+      { y: 0, w: 0.54, c: [0.068, 0.029, 0.008] },
+      { y: 0, w: 0.36, c: [0.132, 0.057, 0.017] },
+      { y: 0, w: 0.18, c: [0.192, 0.083, 0.024] },
+    ], 20, { top: 0, color: [0.22, 0.095, 0.028], paint: (_ring, _side, c) => c }).build(() => 1);
     case 'steam': {
       // Three upright discs through one axis. Those that one sees from the edge become a thin wisp.
       const puff = new Shape();
@@ -3259,20 +3262,29 @@ function watch(stage: Stage, { posts, round, bridges = [] }: Plan, night: boolea
   });
 }
 
-interface Torch { readonly flame: number; readonly glow: number }
-const torch = (stage: Stage, _m: Matrix): Torch => ({ flame: stage.slot('flame', WHITE), glow: stage.slot('glow', WHITE) });
+interface Torch { readonly flame: number; readonly glow: number; readonly cloak: number }
+const torch = (stage: Stage, _m: Matrix): Torch => ({
+  flame: stage.slot('flame', WHITE),
+  glow: stage.slot('glow', WHITE),
+  // Subtle warm lower-cloak bounce using existing soft NormalBlending steam puffs (zero extra PointLights/draw calls).
+  cloak: stage.slot('steam', shade(linear(0xe89a48), 0.72)),
+});
 
-/** A torch in the right hand, its flame, and the light that it throws on the ground. */
-function holdTorch(m: Matrix, pole: number, { flame, glow }: Torch, t: number, seed: number): void {
+/** A torch in the right hand, its flame, the soft feathered light pool on the ground, and subtle lower-cloak bounce. */
+function holdTorch(m: Matrix, pole: number, { flame, glow, cloak }: Torch, t: number, seed: number): void {
   const { rx, ry, rz } = pose;
   ends(rx + 0.04, ry - 0.62, rz - 0.1, rx - 0.05, ry + 0.92, rz + 0.16);
   rod(m('rod'), pole, 0.055);
   toMount(rx - 0.05, ry + 0.84, rz + 0.15);
   flicker(m('flame'), flame, out, t, seed, 1.15);
   toMount(rx * 0.6, 0, rz);
-  const size = 4.4 * (1 + 0.05 * sin(t * 7.9 + seed) + 0.04 * sin(t * 12.1 + seed * 2));
+  const jitter = 0.88 + 0.24 * (Math.abs(seed * 1.37) % 1);
+  const size = 5.8 * jitter * (1 + 0.04 * sin(t * 7.1 + seed) + 0.03 * sin(t * 11.3 + seed * 2));
   out[1] = pose.y + 0.075;
-  upright(m('glow'), glow, out, 0, size, 1);
+  upright(m('glow'), glow, out, seed, size, 1);
+  toMount(rx * 0.25, 1.15, rz * 0.25);
+  const bounce = 1.24 * (1 + 0.05 * sin(t * 6.4 + seed));
+  upright(m('steam'), cloak, out, pose.yaw + seed, bounce, bounce * 1.12);
 }
 
 function makeStage(

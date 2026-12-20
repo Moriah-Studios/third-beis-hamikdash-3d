@@ -59,6 +59,9 @@ const finishes = {
   endgrain: [0xb47946, 0.86, 0.02],
   cord: [0xbd9c6a, 0.98, 0],
   stone: [0xcdb99b, 0.87, 0],
+  stoneWarm: [0xbfaa8a, 0.90, 0],
+  stonePale: [0xd9cab0, 0.85, 0],
+  ash: [0xcfc9be, 0.98, 0],
   marble: [0xe4d7bf, 0.58, 0.02],
   parchment: [0xf0d8a4, 0.85, 0],
   ink: [0x574032, 0.93, 0],
@@ -66,6 +69,7 @@ const finishes = {
   hyssop: [0x536744, 0.97, 0],
   hide: [0x763722, 0.94, 0],
   muzzle: [0x592b1e, 0.90, 0],
+  hoofDark: [0x2b2019, 0.78, 0.05],
   horn: [0x8c7054, 0.82, 0],
   bread: [0xc28a44, 0.92, 0],
   shofar: [0x80603f, 0.62, 0],
@@ -326,9 +330,33 @@ export function buildParahPyreProp(): THREE.Group {
       p.rod('endgrain', b, cap, 0.091);
     }
   }
+  // Irregular seeded limestone ring boulders with varied scales, yaws, tints & flattened undersides flush to terrace.
+  const stoneTints: readonly Finish[] = ['stone', 'stoneWarm', 'stonePale'];
   for (let i = 0; i < 16; i++) {
-    const a = i * TAU / 16;
-    p.oval('stone', [0.26, 0.14, 0.24], [Math.cos(a) * 1.79, 0.12, Math.sin(a) * 1.64]);
+    const h1 = Math.sin(i * 12.9898 + 4.1414) * 43758.5453;
+    const h2 = Math.sin(i * 78.233 + 1.618) * 43758.5453;
+    const h3 = Math.sin(i * 39.425 + 7.213) * 43758.5453;
+    const r1 = h1 - Math.floor(h1);
+    const r2 = h2 - Math.floor(h2);
+    const r3 = h3 - Math.floor(h3);
+    const a = (i + (r1 - 0.5) * 0.24) * TAU / 16;
+    const rx = 0.21 + r1 * 0.14;
+    const ry = 0.10 + r2 * 0.075;
+    const rz = 0.19 + r3 * 0.12;
+    const radX = 1.72 + (r2 - 0.5) * 0.26;
+    const radZ = 1.58 + (r3 - 0.5) * 0.24;
+    const geo = new THREE.SphereGeometry(1, 9, 6);
+    geo.scale(rx, ry, rz);
+    const pos = geo.getAttribute('position');
+    for (let v = 0; v < pos.count; v++) {
+      // Flatten underside flush against the terrace floor so stones never float like eggs.
+      const vy = pos.getY(v);
+      if (vy < 0) pos.setY(v, Math.max(0, vy * 0.15));
+    }
+    geo.computeVertexNormals();
+    geo.rotateY(r1 * TAU);
+    geo.translate(Math.cos(a) * radX, 0.005, Math.sin(a) * radZ);
+    p.add(stoneTints[i % stoneTints.length]!, geo);
   }
   return p.finish('Cedarwood pyre');
 }
@@ -400,6 +428,43 @@ function applyBoxUvs(geo: THREE.BufferGeometry, tileMeters = 3.2): THREE.BufferG
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   return geo;
+}
+
+/** Build a broad courtyard limestone flagstone texture for horizontal terrace decks (distinct from vertical wall ashlar). */
+function makeFlagstoneTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const w = 256, h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#927f66';
+  ctx.fillRect(0, 0, w, h);
+  const cols = 3, rows = 3;
+  const cw = w / cols, rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const xShift = (r % 2) * (cw * 0.48);
+    for (let c = -1; c <= cols; c++) {
+      const seed = Math.sin((r * 21.7 + c * 37.3) * 1.07) * 0.5 + 0.5;
+      const lum = Math.round(188 + seed * 28);
+      const red = Math.min(234, lum + 10);
+      const grn = Math.min(220, lum - 1);
+      const blu = Math.min(192, lum - 22);
+      ctx.fillStyle = `rgb(${red},${grn},${blu})`;
+      ctx.fillRect(c * cw + xShift + 3, r * rh + 3, cw - 6, rh - 6);
+      ctx.fillStyle = 'rgba(255,248,230,0.12)';
+      ctx.fillRect(c * cw + xShift + 4, r * rh + 4, cw - 8, 4);
+      ctx.fillStyle = 'rgba(65,52,36,0.12)';
+      ctx.fillRect(c * cw + xShift + 4, r * rh + rh - 7, cw - 8, 4);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function applyAshlarFinish(group: THREE.Object3D, tileMeters = 3.2, colorMatch?: number): void {
@@ -1047,13 +1112,15 @@ function heiferBody(): { group: THREE.Group; head: THREE.Group; legs: THREE.Grou
   const group = p.finish('Red heifer');
 
   const h = new PropModel();
-  // Elongated bovine skull, brow ridge, broad muzzle & gentle swept ears
+  // Elongated bovine skull, brow ridge, broad muzzle, dual nostrils & gentle swept ears
   h.oval('hide', [0.175, 0.195, 0.28], [0, -0.08, 0.15]);
   h.oval('hide', [0.135, 0.125, 0.14], [0, -0.14, 0.31]);
   h.oval('muzzle', [0.118, 0.092, 0.11], [0, -0.18, 0.41]);
   for (const s of SIGNS) {
     h.oval('hide', [0.125, 0.038, 0.058], [s * 0.205, 0.012, 0.05]);
     h.oval('ink', [0.017, 0.022, 0.016], [s * 0.146, -0.06, 0.245]);
+    // Dual dark bovine nostrils
+    h.oval('ink', [0.018, 0.022, 0.014], [s * 0.044, -0.172, 0.506]);
     h.rod('horn', [s * 0.098, 0.052, 0.052], [s * 0.162, 0.138, 0.025], 0.028, 0.020);
     h.rod('horn', [s * 0.162, 0.138, 0.025], [s * 0.208, 0.195, 0.058], 0.019, 0.004);
   }
@@ -1061,14 +1128,23 @@ function heiferBody(): { group: THREE.Group; head: THREE.Group; legs: THREE.Grou
   head.position.set(0, 1.24, 0.64);
   group.add(head);
 
+  // Soft ground contact shadow disc beneath the heifer
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.86, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x160f0a, transparent: true, opacity: 0.30, depthWrite: false }),
+  );
+  shadow.scale.set(0.72, 1, 1.28);
+  shadow.position.set(0, 0.018, 0.02);
+  group.add(shadow);
+
   const legs: THREE.Group[] = [];
   for (const [x, z] of [[-0.225, 0.44], [0.225, 0.44], [-0.225, -0.44], [0.225, -0.44]]) {
     const l = new PropModel();
     const hind = z < 0;
-    // Upper muscular thigh/forearm tapering into hock/knee, cannon bone, and hoof (1 mesh per leg -> -4 draw calls)
+    // Upper muscular thigh/forearm tapering into hock/knee, cannon bone, and tapered dark hoof
     l.rod('hide', [0, 0.04, 0], [0, -0.34, hind ? -0.04 : 0.01], hind ? 0.105 : 0.092, 0.058);
-    l.rod('hide', [0, -0.34, hind ? -0.04 : 0.01], [0, -0.68, hind ? -0.01 : -0.015], 0.054, 0.046);
-    l.box('hide', [0.108, 0.088, 0.136], [0, -0.716, 0.004]);
+    l.rod('hide', [0, -0.34, hind ? -0.04 : 0.01], [0, -0.67, hind ? -0.01 : -0.015], 0.054, 0.042);
+    l.rod('hoofDark', [0, -0.66, hind ? -0.005 : -0.005], [0, -0.755, 0.012], 0.044, 0.062);
     const leg = l.finish('Heifer leg');
     leg.position.set(x, 0.76, z);
     group.add(leg);
@@ -1118,23 +1194,12 @@ function parahProcession(stage: Staging, crossing: ProcessionRoute, departure?: 
 
 function parahHeifer(stage: Staging): void {
   const shushan = HERODIAN_AMOS.shushan[0];
-  // Represent the stretch across Ezras Nashim with a cut after the animal
-  // reaches Nikanor's threshold. The escort uses the real treads.
+  // Start the Red Heifer, Kohen Gadol Lavan, and escort visibly emerging across the eastern esplanade
+  // toward Sha'ar Shushan from t = 0 so the hero subject is unmistakably framed immediately on open.
   parahProcession(stage,
     {
-      from: shushan - 23, to: shushan - 0.8, duration: 8.6,
+      from: shushan - 22, to: shushan - 0.8, duration: 10.6,
       floor: (x) => x < 250 ? PAVEMENT : x < shushan - 6.4 ? 0.015 : x > shushan + 0.7 ? 0.02 : 0,
-    },
-    {
-      from: 20.7, to: 26.3, duration: 2.0,
-      floor: (x, z) => {
-        if (x < 14) return SHENI.levels.kohanim - Math.max(0, Math.floor(x) - 10) * 0.5;
-        if (x <= SHENI.azarah.x1) return SHENI.levels.yisrael + 0.04;
-        if (x < SHENI.nashim.x0) return NIKANOR_SILL;
-        const radius = Math.hypot(x - SHENI.nashim.x0, z);
-        const tread = THREE.MathUtils.clamp(Math.floor((13.05 - radius) / 0.5) + 1, 0, 15);
-        return tread ? SHENI.levels.nashim + 0.5 * tread : NASHIM_FLOOR;
-      },
     });
 }
 
@@ -1155,6 +1220,15 @@ function mountTerrace(stage: Staging): void {
   }
   const terrace = p.finish('Har HaMishchah ritual terrace');
   applyAshlarFinish(terrace, 3.2, finishes.stone[0]);
+  // Separate horizontal courtyard flagstone cap slab so wall-course ashlar never runs across the terrace floor.
+  const deckGeo = new THREE.PlaneGeometry((east - west) * AMAH, 29.4 * AMAH).rotateX(-Math.PI / 2);
+  applyBoxUvs(deckGeo, 4.6);
+  const deckMat = standard(0xd8cab2, 0.86, 0);
+  const flagstoneTex = makeFlagstoneTexture();
+  if (flagstoneTex) deckMat.map = flagstoneTex;
+  const deck = new THREE.Mesh(deckGeo, deckMat);
+  deck.position.set(((west + east) / 2 - x) * AMAH, 0.008, AMAH);
+  terrace.add(deck);
   stage.put(terrace, [x, y, z]);
 }
 
@@ -1294,7 +1368,9 @@ function parahAshes(stage: Staging): void {
     kit.add('marble', new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.21, 0.10], [0.22, 0.24],
       [0.145, 0.43], [0.17, 0.49], [0.128, 0.49], [0.116, 0.35], [0.05, 0.13], [0, 0.13]]
       .map(([r, h]) => new THREE.Vector2(r, h)), 14).translate(px, 0, 0.37));
-    kit.oval('stone', [0.115, 0.025, 0.115], [px, 0.355, 0.37]);
+    // Pale grey-white sacred ash mound heaped softly inside the rim of each marble urn
+    kit.oval('ash', [0.118, 0.042, 0.118], [px, 0.435, 0.37]);
+    kit.oval('ash', [0.072, 0.028, 0.072], [px + (i - 1) * 0.015, 0.468, 0.368]);
   }
   for (let i = 0; i < 7; i++) {
     const dx = (i - 3) * 0.028;
@@ -1307,7 +1383,16 @@ function parahAshes(stage: Staging): void {
     kit.add('wool', new THREE.TorusGeometry(0.062, 0.008, 6, 12).rotateY(Math.PI / 2)
       .translate(0.035 * i, 0.055, -0.24));
   }
-  stage.put(kit.finish('Ash urns, cedar, hyssop and crimson wool'), [x + 6.5, y, z + 3.2], -0.27);
+  const urnGroup = kit.finish('Ash urns, cedar, hyssop and crimson wool');
+  // Soft contact AO shadow discs under each of the 3 ash urns so they ground cleanly onto the flagstones
+  const urnAoMat = new THREE.MeshBasicMaterial({ color: 0x16110d, transparent: true, opacity: 0.34, depthWrite: false });
+  const urnAoGeo = new THREE.CircleGeometry(0.24, 14).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 3; i++) {
+    const ao = new THREE.Mesh(urnAoGeo, urnAoMat);
+    ao.position.set((i - 1) * 0.64, 0.012, 0.37);
+    urnGroup.add(ao);
+  }
+  stage.put(urnGroup, [x + 6.5, y, z + 3.2], -0.27);
   stage.actor('kohen_white', [x + 6.8, y, z - 2.7], [x, z], 'speak_joy');
   stage.actor('tanna_sage', [x + 4.4, y, z + 6.9], [x, z], 'idle');
   stage.actor('tanna_sage', [x - 6.2, y, z + 4.3], [x, z], 'idle');
@@ -1317,11 +1402,33 @@ function parahAshes(stage: Staging): void {
   stage.animate((elapsed) => {
     for (let i = 0; i < 24; i++) {
       const age = (elapsed * (0.52 + (i % 3) * 0.14) + i * 0.618) % 1;
-      const x = Math.cos(i * 1.76) * (0.18 + (i % 4) * 0.20) * (1 - age * 0.51);
-      const z = Math.sin(i * 1.76) * (0.18 + (i % 4) * 0.17);
-      const alpha = Math.sin(age * Math.PI);
-      flame.set(i, x + 0.18 * age, 0.82 + age * 2.16, z, lerp(0.56, 0.26, age), 0.72 + 0.30 * alpha, 0.83 * alpha);
-      if (i < 12) core.set(i, x * 0.8, 0.91 + age * 1.16, z, 0.21, 0.52, 0.7 * alpha);
+      const sway = Math.sin(elapsed * 3.1 + i * 1.9) * age * 0.22;
+      const x = Math.cos(i * 1.76) * (0.18 + (i % 4) * 0.20) * (1 - age * 0.72);
+      const z = Math.sin(i * 1.76) * (0.18 + (i % 4) * 0.17) * (1 - age * 0.45);
+      // Taper upper flame radius & alpha smoothly (pow(1 - age, 1.4)) to avoid any flat top cutoff bar.
+      const riseIn = Math.sin(Math.min(age / 0.16, 1) * Math.PI * 0.5);
+      const alpha = riseIn * Math.pow(1 - age, 1.4);
+      const heightBoost = (i % 5) * 0.18;
+      flame.set(
+        i,
+        x + 0.18 * age + sway,
+        0.82 + age * (2.05 + heightBoost),
+        z,
+        lerp(0.58, 0.14, Math.pow(age, 0.85)),
+        lerp(0.76, 0.42, age) + 0.22 * alpha,
+        0.88 * alpha,
+      );
+      if (i < 12) {
+        core.set(
+          i,
+          x * 0.75 + sway * 0.5,
+          0.91 + age * 1.24,
+          z * 0.75,
+          lerp(0.24, 0.08, age),
+          lerp(0.54, 0.26, age),
+          0.74 * alpha,
+        );
+      }
     }
     for (let i = 0; i < 27; i++) {
       const age = (elapsed * 0.13 + i / 27) % 1;

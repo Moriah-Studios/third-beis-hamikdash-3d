@@ -186,6 +186,7 @@ function createFresnelGlowMaterial(color: number, opacity: number, power = 2.6):
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
   });
+  mat.name = 'story-fresnel-glow';
   mat.userData.tsl = { kind: 'story-fresnel-glow' };
   return mat;
 }
@@ -423,12 +424,32 @@ function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
       );
       for (const sz of [-1, 1]) {
         parts.push(
-          coloredPart(new THREE.TorusGeometry(0.056, 0.014, 7, 14), null, [sx, 1.12, sz * (d / 2 - 0.14)]),
+          coloredPart(geo.torus(0.056, 0.014, 7, 14), null, [sx, 1.12, sz * (d / 2 - 0.14)]),
           // Mounting collar bridging ring cleanly to Aron body
           coloredPart(geo.box(0.11, 0.04, 0.04), null, [Math.sign(sx) * (w / 2 + 0.03), 1.12, sz * (d / 2 - 0.14)]),
         );
       }
     }
+
+    // Smoothly curved sculpted golden wing airfoil (reused for both outstretched wings of each Keruv).
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.bezierCurveTo(0.06, 0.11, 0.13, 0.25, 0.24, 0.315);
+    wingShape.bezierCurveTo(0.30, 0.345, 0.35, 0.335, 0.39, 0.305);
+    // Gentle scalloped trailing-edge pinion contour (clean smooth silhouette, zero blocky steps)
+    wingShape.bezierCurveTo(0.33, 0.275, 0.28, 0.24, 0.235, 0.205);
+    wingShape.bezierCurveTo(0.19, 0.165, 0.145, 0.115, 0.105, 0.065);
+    wingShape.bezierCurveTo(0.07, 0.028, 0.038, -0.012, 0.0, -0.045);
+    wingShape.closePath();
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+      depth: 0.022,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.007,
+      bevelSegments: 2,
+      curveSegments: 16,
+    });
+    wingGeo.translate(0, 0, -0.011);
 
     // Sculpted Torah-faithful beaten-gold Keruvim facing each other across the Kapores (Sukkah 5b:
     // clean-shaven youthful ravyah figures, strictly two outstretched wings curving overhead, zero halos/pagan traits).
@@ -446,26 +467,38 @@ function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
         // Clean-shaven youthful head gently bowed inward toward the center of the Kapores
         coloredPart(geo.sphere(0.064, 12, 10), null, [cx - s * 0.015, base + 0.425, 0], [0, faceYaw, -s * 0.22], [0.92, 1.08, 0.96]),
       );
-      // Strictly two outstretched layered wings sweeping upward & sheltering inward toward x = 0
+      // Strictly two curved golden wings arching upward & forward sheltering the Kapores (tip inward toward x = 0).
       for (const wz of [-1, 1]) {
-        const wingPts: readonly (readonly [number, number, number, number, number, number, number])[] = [
-          // [dx, dy, dz, len, h, thick, tiltZ]
-          [cx - s * 0.04, base + 0.33, wz * 0.085, 0.16, 0.095, 0.032, -s * 0.62],
-          [cx - s * 0.11, base + 0.44, wz * 0.125, 0.20, 0.105, 0.028, -s * 0.38],
-          [cx - s * 0.16, base + 0.54, wz * 0.155, 0.22, 0.090, 0.022, -s * 0.16],
-          [cx - s * 0.19, base + 0.61, wz * 0.175, 0.18, 0.068, 0.018, s * 0.04],
-        ];
-        for (const [px, py, pz, len, wh, thick, rz] of wingPts) {
-          parts.push(
-            coloredPart(geo.box(len, wh, thick), null, [px, py, pz], [wz * 0.18, -s * wz * 0.26, rz]),
-          );
-        }
-        // Tapered outer wingtip pinion feather sweeping gracefully over the center
-        parts.push(
-          coloredPart(geo.box(0.14, 0.042, 0.014), null, [cx - s * 0.22, base + 0.635, wz * 0.18], [wz * 0.12, -s * wz * 0.15, s * 0.10]),
-        );
+      // Strictly two curved golden wings arching upward & forward sheltering the Kapores (tip inward toward x = 0).
+      // Use positive scale + Math.PI Y-rotation on the east Cheruv so FrontSide winding never inverts.
+      const wingRot: readonly [number, number, number] = [
+        -s * wz * 0.24,
+        (s > 0 ? Math.PI : 0) + s * wz * 0.32,
+        0,
+      ];
+      parts.push(
+        coloredPart(
+          wingGeo,
+          null,
+          [cx - s * 0.018, base + 0.31, wz * 0.052],
+          wingRot,
+        ),
+        // Smooth sculpted dorsal covert ridge lending delicate curved thickness near the shoulder joint
+        coloredPart(
+          geo.tube(`aron-wing-ridge-${s}-${wz}`, [
+            [0, 0.01, 0],
+            [0.09, 0.15, 0.008 * wz],
+            [0.21, 0.275, 0.006 * wz],
+            [0.34, 0.315, 0],
+          ], 0.012, 12, 6),
+          null,
+          [cx - s * 0.018, base + 0.31, wz * 0.052],
+          wingRot,
+        ),
+      );
       }
     }
+    wingGeo.dispose();
 
     function forCornerPilasters(): THREE.BufferGeometry[] {
       const list: THREE.BufferGeometry[] = [];
@@ -488,32 +521,68 @@ function buildStoryAron(mats: StageMats, geo: GeoPool): THREE.Group {
 
 function buildBikkurimBasketProp(mats: StageMats, geo: GeoPool, isGold: boolean): THREE.Group {
   const g = new THREE.Group();
+  const addFruit = (parts: THREE.BufferGeometry[]) => {
+    const pom = geo.sphere(0.056, 9, 7);
+    const crown = geo.cone(0.018, 0.028, 6);
+    const grape = geo.sphere(0.022, 6, 5);
+    // Two crowned pomegranates (Rimonim)
+    for (const [px, py, pz] of [[-0.085, 0.275, 0.06], [0.085, 0.28, -0.055]] as const) {
+      parts.push(
+        coloredPart(pom, 0x9b2228, [px, py, pz]),
+        coloredPart(crown, 0x7c1c20, [px, py + 0.056, pz]),
+      );
+    }
+    // Hanging cluster of dark purple grapes spilling over the rim
+    const cluster: readonly (readonly [number, number, number])[] = [
+      [0.095, 0.278, 0.065], [0.125, 0.268, 0.085], [0.075, 0.262, 0.092],
+      [0.105, 0.246, 0.115], [0.132, 0.236, 0.135], [0.092, 0.224, 0.148],
+      [0.114, 0.212, 0.168],
+    ];
+    for (const pt of cluster) parts.push(coloredPart(grape, 0x4d1d4d, pt));
+    // Figs & olives
+    parts.push(
+      coloredPart(geo.sphere(0.044, 7, 5), 0x526e37, [0.0, 0.295, -0.065], undefined, [1.0, 0.85, 1.0]),
+      coloredPart(geo.sphere(0.036, 7, 5), 0x5c3a50, [-0.01, 0.272, 0.015], undefined, [0.95, 1.15, 0.95]),
+      coloredPart(geo.sphere(0.034, 7, 5), 0xd4a442, [-0.06, 0.285, -0.06], undefined, [1.1, 0.82, 0.9]),
+      coloredPart(geo.sphere(0.028, 6, 5), 0x3b4d29, [0.035, 0.275, 0.08], undefined, [1.2, 0.78, 0.85]),
+    );
+  };
+  const addRibs = (parts: THREE.BufferGeometry[], col: number | null) => {
+    // Braided/rolled rim torus & horizontal woven bands + vertical basket ribs
+    parts.push(
+      coloredPart(geo.torus(0.238, 0.022, 7, 18), col, [0, 0.235, 0], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.torus(0.205, 0.012, 6, 16), col, [0, 0.14, 0], [Math.PI / 2, 0, 0]),
+      coloredPart(geo.torus(0.172, 0.012, 6, 16), col, [0, 0.055, 0], [Math.PI / 2, 0, 0]),
+    );
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      parts.push(coloredPart(geo.cyl(0.011, 0.010, 0.24, 5), col, [Math.cos(a) * 0.202, 0.12, Math.sin(a) * 0.202], [Math.sin(a) * 0.30, 0, -Math.cos(a) * 0.30]));
+    }
+  };
   if (isGold) {
-    const goldGeo = geo.get('merged:bikkurim-gold-shell', () => mergeAndDispose([
-      coloredPart(geo.cyl(0.24, 0.16, 0.24, 12), null, [0, 0.12, 0]),
-      coloredPart(geo.sphere(0.06, 7, 5), null, [-0.07, 0.27, -0.05]),
-    ]));
+    const goldGeo = geo.get('merged:bikkurim-gold-shell', () => {
+      const parts: THREE.BufferGeometry[] = [
+        coloredPart(geo.cyl(0.24, 0.16, 0.24, 14), null, [0, 0.12, 0]),
+      ];
+      addRibs(parts, null);
+      return mergeAndDispose(parts);
+    });
     const fruitGeo = geo.get('merged:bikkurim-gold-fruit', () => {
-      const sp = geo.sphere(0.06, 7, 5);
-      return mergeAndDispose([
-        coloredPart(sp, 0x9a262a, [-0.08, 0.27, 0.06]),
-        coloredPart(sp, 0x5b2050, [0.09, 0.28, 0.05]),
-        coloredPart(sp, 0x506e3a, [0, 0.30, -0.06]),
-        coloredPart(sp, 0x9a262a, [0.07, 0.28, -0.05]),
-      ]);
+      const parts: THREE.BufferGeometry[] = [
+        coloredPart(geo.sphere(0.052, 7, 5), 0xe6be4c, [-0.07, 0.265, -0.02]),
+      ];
+      addFruit(parts);
+      return mergeAndDispose(parts);
     });
     g.add(new THREE.Mesh(goldGeo, mats.gold), new THREE.Mesh(fruitGeo, mats.propVertexColor));
   } else {
     const wickerGeo = geo.get('merged:bikkurim-wicker', () => {
-      const sp = geo.sphere(0.06, 7, 5);
-      return mergeAndDispose([
-        coloredPart(geo.cyl(0.24, 0.16, 0.24, 12), 0xc29348, [0, 0.12, 0]),
-        coloredPart(sp, 0x9a262a, [-0.08, 0.27, 0.06]),
-        coloredPart(sp, 0x5b2050, [0.09, 0.28, 0.05]),
-        coloredPart(sp, 0x506e3a, [0, 0.30, -0.06]),
-        coloredPart(sp, 0xe6be4c, [-0.07, 0.27, -0.05]),
-        coloredPart(sp, 0x9a262a, [0.07, 0.28, -0.05]),
-      ]);
+      const parts: THREE.BufferGeometry[] = [
+        coloredPart(geo.cyl(0.24, 0.16, 0.24, 14), 0xb8863c, [0, 0.12, 0]),
+      ];
+      addRibs(parts, 0x996d2f);
+      addFruit(parts);
+      return mergeAndDispose(parts);
     });
     g.add(new THREE.Mesh(wickerGeo, mats.propVertexColor));
   }
@@ -645,23 +714,71 @@ function buildStoryOx(mats: StageMats, geo: GeoPool, options?: StoryOxOptions): 
   return g;
 }
 
-function buildStoryGoat(mats: StageMats, geo: GeoPool): THREE.Group {
-  const merged = geo.get('merged:story-goat', () => {
-    const horn = geo.cone(0.024, 0.22, 6);
-    const leg = geo.cyl(0.03, 0.024, 0.56, 6);
+/** Sculpted Yom Kippur goat (Se'ir) ported from playthroughWorld.ts: slender barrel, curved horns, goatee, eyes, hooves, tail & crimson wool ribbon (Yoma 4:2). */
+function buildStoryGoat(mats: StageMats, geo: GeoPool, ribbonAt: 'horns' | 'neck' = 'horns'): THREE.Group {
+  const WOOL_CREAM = 0xe8dec8;
+  const LINEN_WARM = 0xdac8aa;
+  const WOOL_BROWN = 0x6e4729;
+  const HORN_BONE = 0xc5b28f;
+  const HOOF_DARK = 0x261d17;
+  const CRIMSON = 0xa82026;
+  const EYE_DARK = 0x16100c;
+
+  const merged = geo.get(`merged:story-goat:${ribbonAt}`, () => {
     const parts: THREE.BufferGeometry[] = [
-      coloredPart(geo.capsule(0.18, 0.46, 4, 8), 0xded0b7, [0, 0.62, 0], [Math.PI / 2, 0, 0]),
-      coloredPart(geo.capsule(0.07, 0.15, 4, 8), 0xe5dac6, [0, 0.88, 0.48], [Math.PI * 0.55, 0, 0]),
-      coloredPart(geo.torus(0.09, 0.018, 6, 12), 0x9a262a, [0, 0.80, 0.36], [Math.PI / 2, 0, 0]),
+      // Slender sculpted barrel & shoulder/haunch contours
+      coloredPart(geo.capsule(0.185, 0.48, 5, 10), WOOL_CREAM, [0, 0.64, 0], [Math.PI / 2, 0, 0], [0.84, 1, 1.05]),
+      // Neck rising into sculpted head & muzzle (forward is +Z)
+      coloredPart(geo.capsule(0.08, 0.22, 4, 8), WOOL_CREAM, [0, 0.82, 0.42], [0.48, 0, 0]),
+      coloredPart(geo.capsule(0.072, 0.14, 4, 8), LINEN_WARM, [0, 0.94, 0.56], [Math.PI * 0.56, 0, 0]),
+      // Pointed goat chin goatee
+      coloredPart(geo.cone(0.036, 0.13, 6), WOOL_BROWN, [0, 0.83, 0.62], [Math.PI, 0, 0]),
+      // Crimson wool strip (Leshon Shel Zehoris — Yoma 4:2: horns for Azazel, neck for LaHashem)
+      coloredPart(
+        geo.torus(ribbonAt === 'horns' ? 0.08 : 0.095, 0.018, 6, 12),
+        CRIMSON,
+        [0, ribbonAt === 'horns' ? 1.06 : 0.82, ribbonAt === 'horns' ? 0.46 : 0.44],
+        [Math.PI / 2, 0, 0],
+      ),
+      coloredPart(
+        geo.box(0.03, 0.18, 0.012),
+        CRIMSON,
+        [0.06, ribbonAt === 'horns' ? 0.96 : 0.74, ribbonAt === 'horns' ? 0.46 : 0.49],
+      ),
+      // Uplifted stub goat tail
+      coloredPart(geo.cone(0.032, 0.14, 6), WOOL_CREAM, [0, 0.74, -0.44], [-0.65, 0, 0]),
     ];
-    for (const s of [-1, 1]) parts.push(coloredPart(horn, 0x6e4729, [s * 0.06, 1.02, 0.42], [-0.5, 0, 0]));
-    for (const [lx, lz] of [[-0.11, 0.28], [0.11, 0.28], [-0.11, -0.28], [0.11, -0.28]] as const) {
-      parts.push(coloredPart(leg, 0x6e4729, [lx, 0.28, lz]));
+    // Swept curved goat horns, ears, eyes & nostrils
+    for (const s of [-1, 1]) {
+      parts.push(
+        coloredPart(
+          geo.tube(`story-goat-horn-${s}`, [
+            [s * 0.04, 1.01, 0.51],
+            [s * 0.075, 1.13, 0.42],
+            [s * 0.11, 1.19, 0.30],
+          ], 0.022, 10, 6),
+          HORN_BONE,
+        ),
+        coloredPart(geo.capsule(0.022, 0.08, 3, 6), LINEN_WARM, [s * 0.09, 0.97, 0.49], [0, 0, s * -1.1]),
+        coloredPart(geo.sphere(0.012, 6, 5), EYE_DARK, [s * 0.056, 0.955, 0.585]),
+        coloredPart(geo.sphere(0.008, 5, 4), EYE_DARK, [s * 0.022, 0.905, 0.682]),
+      );
+    }
+    const legGeo = geo.cyl(0.032, 0.024, 0.56, 7);
+    const hoofGeo = geo.cyl(0.025, 0.029, 0.05, 6);
+    for (const [lx, lz] of [[-0.12, 0.30], [0.12, 0.30], [-0.12, -0.30], [0.12, -0.30]] as const) {
+      parts.push(
+        coloredPart(legGeo, WOOL_BROWN, [lx, 0.30, lz]),
+        coloredPart(hoofGeo, HOOF_DARK, [lx, 0.025, lz]),
+      );
     }
     return mergeAndDispose(parts);
   });
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(merged, mats.propVertexColor));
+  const sh = new THREE.Mesh(geo.circle(0.42, 14), mats.contactShadow);
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.015;
+  g.add(sh, new THREE.Mesh(merged, mats.propVertexColor));
   return g;
 }
 
@@ -786,21 +903,54 @@ function buildWalkingStaff(geo: GeoPool, mats: StageMats): THREE.Group {
   return g;
 }
 
+/** Crafted Levitical Kinnor (wooden resonator soundbox, curved twin arms, upper yoke crossbar & 7 fine strings). */
 function buildHarpProp(mats: StageMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
-  const frame = new THREE.Mesh(geo.torus(0.24, 0.025, 6, 14), mats.gold);
-  frame.scale.set(0.72, 1.1, 1);
-  frame.position.set(0, 0.16, 0.14);
-  g.add(frame);
+  const woodGeo = geo.get('merged:story-kinnor-wood', () => {
+    const parts: THREE.BufferGeometry[] = [
+      // Rounded trapezoidal resonator soundbox
+      coloredPart(geo.box(0.28, 0.17, 0.068), 0x7c4a26, [0, 0.04, 0.14]),
+      coloredPart(geo.cyl(0.036, 0.036, 0.28, 8), 0x6e3f1f, [0, -0.045, 0.14], [0, 0, Math.PI / 2]),
+      // Curved twin arms arching outward & upward from soundbox to yoke
+      coloredPart(geo.tube('kinnor-arm-l', [[-0.125, 0.10, 0.14], [-0.19, 0.24, 0.14], [-0.155, 0.40, 0.14]], 0.019, 10, 6), 0x8b572e),
+      coloredPart(geo.tube('kinnor-arm-r', [[0.125, 0.10, 0.14], [0.19, 0.24, 0.14], [0.155, 0.40, 0.14]], 0.019, 10, 6), 0x8b572e),
+      // Upper yoke crossbar
+      coloredPart(geo.cyl(0.018, 0.018, 0.36, 8), 0x6a3c1d, [0, 0.40, 0.14], [0, 0, Math.PI / 2]),
+    ];
+    return mergeAndDispose(parts);
+  });
+  const metalGeo = geo.get('merged:story-kinnor-gold', () => {
+    const parts: THREE.BufferGeometry[] = [
+      // Soundhole rim, bridge bar & yoke end-caps
+      coloredPart(geo.torus(0.036, 0.005, 6, 12), null, [0, 0.04, 0.176]),
+      coloredPart(geo.box(0.20, 0.016, 0.018), null, [0, -0.005, 0.176]),
+      coloredPart(geo.sphere(0.022, 6, 5), null, [-0.18, 0.40, 0.14]),
+      coloredPart(geo.sphere(0.022, 6, 5), null, [0.18, 0.40, 0.14]),
+    ];
+    // 7 fine vertical gold/gut strings (Kinnor shel shiv'ah minim)
+    for (let i = -3; i <= 3; i++) {
+      parts.push(coloredPart(geo.cyl(0.0024, 0.0024, 0.40, 4), null, [i * 0.032, 0.20, 0.170]));
+    }
+    return mergeAndDispose(parts);
+  });
+  g.add(new THREE.Mesh(woodGeo, mats.propVertexColor), new THREE.Mesh(metalGeo, mats.gold));
   return g;
 }
 
+/** Silver Chatzotzrah reusing the sculpted shaft, flared bell & torus rim geometry of buildLipTrumpetProp. */
 function buildTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
-  const tube = new THREE.Mesh(geo.cyl(0.015, 0.065, 0.58, 8), mats.silver);
-  tube.rotation.x = Math.PI * 0.42;
-  tube.position.set(0, 0.12, 0.28);
-  g.add(tube);
+  const shaft = new THREE.Mesh(geo.cyl(0.024, 0.013, 0.50, 10), mats.silver);
+  shaft.rotation.x = Math.PI / 2;
+  shaft.position.set(0, 0, 0.25);
+  const bell = new THREE.Mesh(geo.cyl(0.082, 0.024, 0.15, 12), mats.silver);
+  bell.rotation.x = Math.PI / 2;
+  bell.position.set(0, 0, 0.57);
+  const rim = new THREE.Mesh(geo.torus(0.08, 0.008, 6, 14), mats.silver);
+  rim.position.set(0, 0, 0.645);
+  g.add(shaft, bell, rim);
+  g.position.set(0, 0.10, 0.04);
+  g.rotation.x = -0.14;
   return g;
 }
 
@@ -1213,17 +1363,35 @@ function buildIronSpitMenorahProp(mats: StageMats, geo: GeoPool, lit: boolean): 
   return { group: g, flames };
 }
 
-/** Single intact cruse of pure olive oil bearing the golden signet seal of the Kohen Gadol (Shabbos 21b). */
+/** Single intact amphora cruse of pure olive oil with loop handle and embossed golden signet seal of the Kohen Gadol (Shabbos 21b). */
 function buildSealedCruseProp(mats: StageMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(geo.sphere(0.11, 10, 8), mats.bronze);
-  body.scale.set(0.92, 1.15, 0.92);
-  body.position.y = 0.12;
-  const neck = new THREE.Mesh(geo.cyl(0.042, 0.055, 0.10, 10), mats.bronze);
-  neck.position.y = 0.25;
-  const seal = new THREE.Mesh(geo.cyl(0.052, 0.048, 0.038, 10), mats.gold);
-  seal.position.y = 0.31;
-  g.add(body, neck, seal);
+  const bodyGeo = geo.get('merged:story-oil-cruse-body', () => mergeAndDispose([
+    coloredPart(
+      geo.lathe('oil-cruse-amphora', [
+        [0.0, 0.0], [0.056, 0.0], [0.066, 0.018], [0.048, 0.04],
+        [0.098, 0.10], [0.108, 0.155], [0.082, 0.205],
+        [0.042, 0.238], [0.036, 0.285], [0.054, 0.308], [0.046, 0.312], [0.028, 0.285],
+      ], 16),
+      null,
+    ),
+    coloredPart(
+      geo.tube('oil-cruse-handle', [
+        [0.038, 0.275, 0],
+        [0.102, 0.270, 0],
+        [0.120, 0.215, 0],
+        [0.092, 0.175, 0],
+      ], 0.012, 10, 6),
+      null,
+    ),
+  ]));
+  const sealGeo = geo.get('merged:story-oil-cruse-seal', () => mergeAndDispose([
+    coloredPart(geo.cyl(0.056, 0.050, 0.028, 12), null, [0, 0.322, 0]),
+    coloredPart(geo.torus(0.052, 0.008, 6, 14), null, [0, 0.308, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.torus(0.032, 0.006, 5, 12), null, [0, 0.336, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.cyl(0.022, 0.022, 0.008, 10), null, [0, 0.338, 0]),
+  ]));
+  g.add(new THREE.Mesh(bodyGeo, mats.bronze), new THREE.Mesh(sealGeo, mats.gold));
   return g;
 }
 const PALM_LOCAL = new THREE.Vector3(0, -0.317, 0.015);
@@ -2049,9 +2217,9 @@ export function createStoryStage(): StoryStageController {
         label: { en: 'Rosh Beis Av', he: 'ראש בית אב' },
         fixedY: 16,
       });
-      // The two Yom Kippur goats (Se'irim) standing facing west
-      putObj(buildStoryGoat(mats, geo), 3.5, -12.5, -Math.PI / 2, 16);
-      putObj(buildStoryGoat(mats, geo), 3.5, -17.5, -Math.PI / 2, 16);
+      // The two Yom Kippur goats (Se'irim) standing facing west (Yoma 4:2: crimson strip on horns vs neck).
+      putObj(buildStoryGoat(mats, geo, 'horns'), 3.5, -12.5, -Math.PI / 2, 16);
+      putObj(buildStoryGoat(mats, geo, 'neck'), 3.5, -17.5, -Math.PI / 2, 16);
       return;
     }
 

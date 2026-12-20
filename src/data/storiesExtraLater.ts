@@ -65,8 +65,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'sheni_nikanor_fifteen_steps',
         glide: [
-          { t: 0, pos: [64, 15.0, -16], target: [30, 23.0, 0], fov: 58 },
-          { t: 10, pos: [56, 18.0, -10], target: [28, 25.5, 0], fov: 56 },
+          { t: 0, pos: [69, 17.8, -19], target: [29, 19.6, 0], fov: 62 },
+          { t: 10, pos: [61, 19.8, -13], target: [28, 22.0, 0], fov: 60 },
         ],
       },
       {
@@ -261,8 +261,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'sheni_shushan_gate',
         glide: [
-          { t: 0, pos: [228, 7.2, 16], target: [262, 4.5, 0], fov: 50 },
-          { t: 10, pos: [244, 6.8, 11], target: [270, 5.8, 0], fov: 50 },
+          { t: 0, pos: [231, 7.0, 16.5], target: [257, 3.6, 0.2], fov: 52 },
+          { t: 10, pos: [246, 6.8, 12.5], target: [270, 5.0, 0], fov: 52 },
         ],
       },
       {
