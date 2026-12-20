@@ -2360,6 +2360,10 @@ const NON_CONTACT_NAMES: ReadonlySet<string> = new Set([
   'cypress-near',
   'cypress-far',
   'outcrops',
+  'era-courtyardPavement-far_ws',
+  'soreg-lattice',
+  'soreg-posts',
+  'Nanasim and Ankalios',
 ]);
 
 function isNonContactObject(object: THREE.Object3D): boolean {

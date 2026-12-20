@@ -1989,12 +1989,14 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanah_blessing') {
-      // Eli rises from his throne and lifts both hands in blessing
-      place('elder_kohen_gadol', -93.6, 2.8, -89.5, 1.2, 'bless', {
+      // Suppress the ambient Shiloh Birkas Kohanim pair so this private blessing stays focused.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
+      // Eli rises from his throne and lifts both hands in blessing, angled slightly for clean hand-to-veil separation.
+      place('elder_kohen_gadol', -93.9, 2.5, -89.2, 1.8, 'bless', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
         fixedY: 0.04,
       });
-      place('woman_shiloh', -89.5, 1.2, -93.6, 2.8, 'speak_joy', {
+      place('woman_shiloh', -89.2, 1.8, -93.9, 2.5, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
         fixedY: 0.04,
       });
@@ -2002,6 +2004,8 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanah_shmuel') {
+      // Quiet the ambient Shiloh Birkas Kohanim pair during Shmuel's dedication as well.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1');
       // Chanah & Elkanah dedicate young Shmuel HaNavi to Eli HaKohen!
       place('elder_kohen_gadol', -94.5, 0.6, -89.0, 1.4, 'bless', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
@@ -2128,6 +2132,8 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shlomo_fire') {
+      // Suppress static altar-top & ramp Kohanim during the heavenly fire climax (Divrei HaYamim II 7:2–3).
+      replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2');
       // Soft tapered translucent heavenly fire pillar grounded directly onto the Bronze Altar (-13, 0)!
       const fireColumn = new THREE.Group();
       const buildPillarLayer = (key: string, rBot: number, rTop: number, h: number, cBot: number, cMid: number, cTop: number) =>
@@ -2372,14 +2378,16 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'shimon_menorah') {
-      // Suppress the era Kohen Gadol copy so only Shimon HaTzaddik appears in the Heichal.
-      replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol');
+      // Suppress the era Kohen Gadol & static 'lights' Kohen so only Shimon HaTzaddik appears at the Menorah.
+      // Leave 'lamps' intact so the real golden Menorah flames keep burning.
+      replaceExhibits('Bayis Sheni before Herod', 'kohen_gadol_bigdei_zahav_incense_offering', 'gadol', 'lights');
       // Shimon HaTzaddik inside the Heichal tending the miraculous Western Lamp (Ner HaMa'aravi)!
-      const shimon = place('kohen_gadol_zahav', -96, 5.2, -100, 7.5, 'tend_menorah', {
+      const shimon = place('kohen_gadol_zahav', -97.5, 5.8, -100, 7.5, 'tend_menorah', {
         label: { en: 'Shimon HaTzaddik at the Menorah', he: 'שמעון הצדיק ליד המנורה' },
-        fixedY: 22,
+        fixedY: 22.08,
       });
-      const oilCruse = new THREE.Mesh(geo.cyl(0.06, 0.08, 0.22, 10), mats.gold);
+      const oilCruse = new THREE.Mesh(geo.cyl(0.052, 0.072, 0.22, 10), mats.gold);
+      oilCruse.rotation.x = 0.72;
       shimon.handHold.add(oilCruse);
 
       // Soft additive translucent halo so the Ner HaMa'aravi flame & Shimon's face shine clearly.
@@ -2399,27 +2407,62 @@ export function createStoryStage(): StoryStageController {
         blending: THREE.AdditiveBlending,
         side: THREE.FrontSide,
       });
+      const oilStreamMat = new THREE.MeshBasicMaterial({
+        color: 0xffd66b,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        side: THREE.FrontSide,
+      });
       addCleanup(() => {
         innerHaloMat.dispose();
         outerHaloMat.dispose();
+        oilStreamMat.dispose();
       });
       const halo = new THREE.Group();
-      halo.position.set(-100 * AMAH, 25.35 * AMAH, 7.5 * AMAH);
+      const lampTargetX = -100.28 * AMAH;
+      const lampTargetY = 25.45 * AMAH;
+      const lampTargetZ = 7.5 * AMAH;
+      halo.position.set(lampTargetX, lampTargetY, lampTargetZ);
       const innerHalo = new THREE.Mesh(geo.sphere(0.14, 12, 10), innerHaloMat);
       const outerHalo = new THREE.Mesh(geo.sphere(0.32, 14, 10), outerHaloMat);
       halo.add(innerHalo, outerHalo);
       group.add(halo);
+      const oilStream = new THREE.Mesh(geo.cyl(0.008, 0.011, 1, 6), oilStreamMat);
+      group.add(oilStream);
       labels.push({
         id: 'ner-maaravi',
         text: { en: 'Miraculous Western Lamp', he: 'נר מערבי דולק תמיד' },
         target: halo,
-        yOffsetM: 0.65,
+        yOffsetM: 0.72,
       });
+      const _spoutWorld = new THREE.Vector3();
+      const _lampWorld = new THREE.Vector3(-100.0 * AMAH, 25.25 * AMAH, 7.5 * AMAH);
+      const _streamDir = new THREE.Vector3();
+      const _streamUp = new THREE.Vector3(0, 1, 0);
       fxUpdate = (elapsed) => {
+        shimon.rightArm.rotation.x = -1.62 + Math.sin(elapsed * 1.8) * 0.08;
+        shimon.rightForearm.rotation.x = -0.34;
+        shimon.root.updateMatrixWorld(true);
+        _spoutWorld.set(0, 0.11, 0.08).applyMatrix4(oilCruse.matrixWorld);
+        group.worldToLocal(_spoutWorld);
+        const targetLocal = _vOff.copy(_lampWorld);
+        group.worldToLocal(targetLocal);
+        _streamDir.subVectors(targetLocal, _spoutWorld);
+        const dist = _streamDir.length();
+        if (dist > 0.02 && dist < 1.8) {
+          oilStream.visible = true;
+          oilStream.position.lerpVectors(_spoutWorld, targetLocal, 0.5);
+          oilStream.scale.set(1, dist, 1);
+          oilStream.quaternion.setFromUnitVectors(_streamUp, _streamDir.normalize());
+        } else {
+          oilStream.visible = false;
+        }
         const s = 0.92 + 0.16 * Math.sin(elapsed * 5.2);
         innerHalo.scale.setScalar(s);
         outerHalo.scale.setScalar(0.95 + 0.20 * Math.sin(elapsed * 3.6 + 0.7));
       };
+      fxUpdate(0, 0);
       return;
     }
 
@@ -3595,7 +3638,7 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanukah_cruse' || sceneId === 'chanukah_kindling') {
-      replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'kohen_gadol_bigdei_zahav_incense_offering');
+      replaceExhibits('Bayis Sheni before Herod', 'era_menorah_straight', 'era_menorah_curved', 'lamps', 'lights', 'bread', 'kohen_gadol_bigdei_zahav_incense_offering');
     }
     if (sceneId === 'chanukah_cruse') {
       // Unlit iron-and-tin Menorah inside the Heichal + Kohen discovering the single sealed oil cruse!
@@ -3646,10 +3689,54 @@ export function createStoryStage(): StoryStageController {
         labelYOffsetM: 1.72,
         fixedY: 22.08,
       });
-      kindler.handHold.add(buildSealedCruseProp(mats, geo));
-      place('kohen_white', -96.6, 2.5, -98.2, 5.6, 'daven', { fixedY: 22.08 });
+      const cruse = buildSealedCruseProp(mats, geo);
+      kindler.handHold.add(cruse);
+      const bystander = place('kohen_white', -96.6, 2.5, -98.2, 5.6, 'daven', { fixedY: 22.08 });
+
+      // Gentle warm golden fill bounce scaled by vertex/map color (zero extra PointLights,
+      // zero uniform emissive washout on vertexColors: true faces, beards, eyes, and sashes).
+      const clonedMats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+      const applyWarmBounce = (rig: StoryActorRig): void => {
+        rig.root.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.Sprite) return;
+          const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+          const next = list.map((mat) => {
+            if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+            let copy = clonedMats.get(mat);
+            if (!copy) {
+              copy = mat.clone();
+              copy.emissive.setHex(0x000000);
+              copy.emissiveIntensity = 0;
+              copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+              copy.customProgramCacheKey = () => 'chanukah-warm-bounce';
+              copy.onBeforeCompile = (shader) => {
+                shader.fragmentShader = shader.fragmentShader.replace(
+                  '#include <emissivemap_fragment>',
+                  `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
+                );
+              };
+              clonedMats.set(mat, copy);
+              addCleanup(() => copy!.dispose());
+            }
+            return copy;
+          });
+          obj.material = Array.isArray(obj.material) ? next : next[0]!;
+        });
+      };
+      applyWarmBounce(kindler);
+      applyWarmBounce(bystander);
+
+      const keepCruseUpright = (): void => {
+        kindler.rightArm.rotation.z = -0.24;
+        kindler.handHold.updateWorldMatrix(true, false);
+        kindler.handHold.getWorldQuaternion(_qHand);
+        cruse.quaternion.copy(_qHand).invert();
+        cruse.position.copy(_vOff.set(0, -0.02, 0.03).applyQuaternion(cruse.quaternion));
+      };
 
       fxUpdate = (elapsed) => {
+        keepCruseUpright();
         for (let i = 0; i < litMenorah.flames.length; i++) {
           const f = litMenorah.flames[i]!;
           const pulse = 0.90 + 0.25 * Math.sin(elapsed * 9.0 + i * 1.3);

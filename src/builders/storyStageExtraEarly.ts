@@ -952,9 +952,11 @@ function buildSubterraneanHatchProp(s: Stage) {
     }
   }
   // Framed crypt doorway arch standing just east of Shlomo's Cheruvim bases (x = -126) with blended stepped lintel.
+  // Seat both piers on a solid footing plinth overlapping the stepped shaft curb (y = 0..0.24) with zero gaps between courses.
   const exit = -(steps - 1.2) * tread * AMAH;
   for (const sign of sides) {
-    for (let j = 0; j < 6; j++) p.box(stone, [0.58, 0.42, 0.43], [exit, 0.21 + 0.43 * j, sign * 1.42]);
+    p.box(trim, [0.68, 0.24, 0.54], [exit, 0.12, sign * 1.42]);
+    for (let j = 0; j < 6; j++) p.box(stone, [0.58, 0.43, 0.43], [exit, 0.21 + 0.43 * j, sign * 1.42]);
     p.box(trim, [0.68, 0.16, 0.52], [exit, 2.58, sign * 1.42]);
   }
   p.box(trim, [0.74, 0.28, 3.60], [exit, 2.74, 0]);
@@ -1009,9 +1011,10 @@ function carryAron(s: Stage, descending: boolean) {
       // Crouch until the bottom (0.33 m below the poles) touches the stone.
       const crouch = 0.33 + AMAH * 3 / 24 - arm.position.y - forearm.position.y + 0.317;
       rig.torso.position.y = lerp(crouch, 0.82, lift);
-      arm.rotation.x = -0.92 * lift;
-      arm.rotation.z = -side * 0.06 * lift;
-      forearm.rotation.x = -1.18 * lift;
+      // Bend elbows naturally toward shoulder height (b'kasef yisa'u) rather than pushing straight overhead.
+      arm.rotation.x = -0.42 * lift;
+      arm.rotation.z = -side * 0.14 * lift;
+      forearm.rotation.x = -1.15 * lift;
       const offArm = side > 0 ? rig.leftArm : rig.rightArm;
       const offForearm = side > 0 ? rig.leftForearm : rig.rightForearm;
       offArm.rotation.x = -0.18 * lift;

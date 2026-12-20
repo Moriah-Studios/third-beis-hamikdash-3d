@@ -2777,7 +2777,7 @@ class Workshop {
   private readonly variants = new Map<string, { site: Site; roof: boolean }>();
   /** Where things are added now. */
   private site: Site;
-  readonly m: Mats;
+  m: Mats;
   kohenGadol: THREE.Group | null = null;
   private kohenGadolBuilt: { dispose?: () => void } | null = null;
   private lastShittah: ShittahOptions = DEFAULT_SHITTAH;
@@ -2871,6 +2871,23 @@ class Workshop {
   ownMaterial<T extends THREE.Material>(mat: T): T {
     this.ownedMaterials.push(mat);
     return mat;
+  }
+
+  /**
+   * Clone a MeshStandardMaterial with TB_NO_POINT_LIGHTS for strictly exterior geometry while
+   * preserving its name, tileMeters, ROOM_TILES entry, shader program cache key, and era disposal.
+   */
+  noPointLights<T extends THREE.Material>(src: T): T {
+    if (!(src instanceof THREE.MeshStandardMaterial)) return src;
+    if (src.defines && 'TB_NO_POINT_LIGHTS' in src.defines) return src;
+    const std: THREE.MeshStandardMaterial = src;
+    const copy = this.ownMaterial(copyProgram(std.clone(), std));
+    copy.name = std.name;
+    copy.userData = { ...std.userData };
+    copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+    const tile = ROOM_TILES.get(std);
+    if (tile) ROOM_TILES.set(copy, tile);
+    return copy as unknown as T;
   }
 
   /** Link everything that `build` adds to one entry of `data/sources.ts`. */
@@ -11912,6 +11929,18 @@ function taperedFlanks(kit: Kit, m: Mats, stage: 'lower' | 'upper', base: number
 
 function buildSheni(store: Store): BuiltEra {
   const w = new Workshop(store, 'Bayis Sheni');
+  const interiorMats = w.m;
+  const exteriorMats: Mats = {
+    ...interiorMats,
+    shish: w.noPointLights(interiorMats.shish),
+    limestone: w.noPointLights(interiorMats.limestone),
+    pave: w.noPointLights(interiorMats.pave),
+    bronze: w.noPointLights(interiorMats.bronze),
+    kachal: w.noPointLights(interiorMats.kachal),
+    marmora: w.noPointLights(interiorMats.marmora),
+    wave: w.noPointLights(interiorMats.wave),
+  };
+  w.m = exteriorMats;
   const { kit: k, m } = w;
   const { room } = store;
   const L = ERA_LAYOUT.bayis_sheni;
@@ -12151,7 +12180,16 @@ function buildSheni(store: Store): BuiltEra {
     nikanorDoors(w, az.x1, nz.x0, HALF + T, lv.nashim, lv.yisrael, eastTop);
   });
   w.about('sheni_nikanor_chambers', () => nikanorChambers(w, az.x1 - 8, az.x1, lv.yisrael));
-  w.about('sheni_beis_hamoked', () => beisHaMoked(w, wallTop, lv.kohanim));
+  w.about('sheni_beis_hamoked', () => {
+    // Keep hearth-lit Beis HaMoked walls, pavement, marble, and bronze on interior point-lit materials.
+    const prev = w.m;
+    w.m = interiorMats;
+    try {
+      beisHaMoked(w, wallTop, lv.kohanim);
+    } finally {
+      w.m = prev;
+    }
+  });
   w.about('sheni_beis_hatevilah', () => beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2));
 
   // Upper watch chambers (Middos 1:1, 1:5, Tamid 1:1). Gate positions and fittings are illustrative.
@@ -12552,6 +12590,7 @@ function buildSheni(store: Store): BuiltEra {
   });
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 10, 0], { at: [-124, floor, 0] });
 
+  w.m = interiorMats;
   const built = w.finish();
   const archaeology = buildSecondTempleArchaeology(store.library);
   built.survey = archaeology.group;

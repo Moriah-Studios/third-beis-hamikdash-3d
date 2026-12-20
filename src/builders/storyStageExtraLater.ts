@@ -583,6 +583,8 @@ class Staging {
 
   animate(tick: Tick): void { this.ticks.push(tick); }
 
+  cleanup(fn: () => void): void { this.cleaners.push(fn); }
+
   figure(dress: DetailedDress, at: Vec3, yaw: number): DetailedHumanRig {
     const bank = getSharedHumanAssetBank();
     const rig = buildDetailedHuman(bank, dress);
@@ -621,7 +623,11 @@ class Staging {
     const textures = new Set<THREE.Texture>();
     for (const m of materials) {
       if (m instanceof THREE.MeshBasicMaterial && m.alphaMap) textures.add(m.alphaMap);
-      if (m instanceof THREE.MeshStandardMaterial && m.map) textures.add(m.map);
+      if (m instanceof THREE.MeshStandardMaterial) {
+        if (m.map) textures.add(m.map);
+        if (m.normalMap) textures.add(m.normalMap);
+        if (m.bumpMap) textures.add(m.bumpMap);
+      }
       m.dispose();
     }
     for (const tex of textures) tex.dispose();
@@ -2502,16 +2508,6 @@ function tammuzLuchos(stage: Staging): void {
   });
 }
 
-function ashlarHeap(p: PropModel, count: number, wide: number, deep: number, size: number): void {
-  for (let i = 0; i < count; i++) {
-    const u = (i * 0.618034) % 1, v = (i * 0.414214 + 0.21) % 1;
-    const s = size * (0.72 + ((i * 7) % 5) * 0.13);
-    const lift = i % 4 === 3 ? s * 0.92 : 0;
-    p.add(i % 3 ? 'stone' : 'marble', new THREE.BoxGeometry(s * 1.75, s * 0.82, s)
-      .rotateZ(((i % 5) - 2) * 0.1).rotateY(i * 1.9).translate((u - 0.5) * wide, s * 0.4 + lift, (v - 0.5) * deep));
-  }
-}
-
 /** The line of the north wall of Har HaBayis, its outer face, at x. */
 const northWallZ = (x: number) => {
   const { nw, ne } = HERODIAN_AMOS;
@@ -2695,7 +2691,175 @@ const kotelStreet = (u: number, d: number): Vec3 => {
   return [x + u * Math.cos(yaw) + d * Math.sin(yaw), y, z - u * Math.sin(yaw) + d * Math.cos(yaw)];
 };
 
+function makeHerodianRubbleTextures(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const col = document.createElement('canvas');
+  col.width = col.height = size;
+  const ctx = col.getContext('2d');
+  const nrm = document.createElement('canvas');
+  nrm.width = nrm.height = size;
+  const nctx = nrm.getContext('2d');
+  if (!ctx || !nctx) return null;
+
+  // Dressed Herodian limestone base with warm golden-cream variation & drafted margin border.
+  ctx.fillStyle = '#c8b392';
+  ctx.fillRect(0, 0, size, size);
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, 'rgba(244, 226, 194, 0.28)');
+  grad.addColorStop(0.5, 'rgba(182, 156, 118, 0.14)');
+  grad.addColorStop(1, 'rgba(128, 106, 78, 0.24)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  // Subtle comb-chisel grain & limestone pitting
+  let seed = 7070;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 1 + rand() * 5;
+    const h = 1 + rand() * 3;
+    ctx.fillStyle = rand() > 0.5 ? `rgba(250, 236, 208, ${0.08 + rand() * 0.08})` : `rgba(98, 80, 58, ${0.07 + rand() * 0.09})`;
+    ctx.fillRect(x, y, w, h);
+  }
+  // Recessed drafted Herodian ashlar margin + subtle joint shadow
+  ctx.strokeStyle = 'rgba(110, 90, 64, 0.48)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, size - 10, size - 10);
+  ctx.strokeStyle = 'rgba(240, 224, 196, 0.42)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(20, 20, size - 40, size - 40);
+  ctx.strokeStyle = 'rgba(84, 68, 48, 0.36)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(14, 14, size - 28, size - 28);
+
+  // Matching tangent-space normal map accentuating the Herodian drafted border & dressed face
+  nctx.fillStyle = 'rgb(128,128,255)';
+  nctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const nx = Math.round(118 + rand() * 20);
+    const ny = Math.round(118 + rand() * 20);
+    nctx.fillStyle = `rgb(${nx},${ny},250)`;
+    nctx.fillRect(x, y, 3, 2);
+  }
+  // Beveled inner margin normals
+  nctx.fillStyle = 'rgb(128,76,232)';
+  nctx.fillRect(14, 14, size - 28, 12);
+  nctx.fillStyle = 'rgb(128,180,232)';
+  nctx.fillRect(14, size - 26, size - 28, 12);
+  nctx.fillStyle = 'rgb(76,128,232)';
+  nctx.fillRect(14, 14, 12, size - 28);
+  nctx.fillStyle = 'rgb(180,128,232)';
+  nctx.fillRect(size - 26, 14, 12, size - 28);
+
+  const map = new THREE.CanvasTexture(col);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const normalMap = new THREE.CanvasTexture(nrm);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  return { map, normalMap };
+}
+
+function buildHerodianRubblePile(count: number, wide: number, deep: number, size: number): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'Fallen Herodian stones';
+  const tex = makeHerodianRubbleTextures();
+  const makeMat = (color: number, roughness: number): THREE.MeshStandardMaterial => {
+    const mat = standard(color, roughness, 0);
+    if (tex) {
+      mat.map = tex.map;
+      mat.normalMap = tex.normalMap;
+      mat.normalScale.set(1.15, 1.15);
+    }
+    // Keep emissive subtle and modulated by the drafted Herodian stone texture so margins stay crisp.
+    mat.emissive.setHex(0x000000);
+    mat.emissiveIntensity = 0;
+    mat.customProgramCacheKey = () => 'herodian-rubble-warm';
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * vec3(0.14, 0.09, 0.04);`,
+      );
+    };
+    return mat;
+  };
+  const stoneMat = makeMat(0xcbb391, 0.86);
+  const paleMat = makeMat(0xdccbaf, 0.78);
+  const stoneGeos: THREE.BufferGeometry[] = [];
+  const paleGeos: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < count; i++) {
+    const u = (i * 0.618034) % 1, v = (i * 0.414214 + 0.21) % 1;
+    const s = size * (0.72 + ((i * 7) % 5) * 0.13);
+    const lift = i % 4 === 3 ? s * 0.86 : 0;
+    const w = s * 1.78, h = s * 0.84, d = s * 1.04;
+    const bevel = Math.min(0.08, s * 0.06);
+    const rx = ((i % 3) - 1) * 0.04;
+    const ry = i * 1.9;
+    const rz = ((i % 5) - 2) * 0.095;
+    const tx = (u - 0.5) * wide;
+    const ty = h * 0.45 + lift;
+    const tz = (v - 0.5) * deep;
+    const target = i % 3 ? stoneGeos : paleGeos;
+    // Chamfered core + raised Herodian dressed boss slab so each fallen block catches twilight highlights cleanly.
+    const core = new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(tx, ty, tz);
+    const coreOut = core.index ? core.toNonIndexed() : core;
+    if (coreOut !== core) core.dispose();
+    target.push(coreOut);
+    const boss = new THREE.BoxGeometry(w - bevel * 2.4, h - bevel * 2.1, d + bevel * 0.45).rotateX(rx).rotateY(ry).rotateZ(rz).translate(tx, ty, tz);
+    const bossOut = boss.index ? boss.toNonIndexed() : boss;
+    if (bossOut !== boss) boss.dispose();
+    target.push(bossOut);
+  }
+  if (stoneGeos.length) {
+    const m = mergeGeometries(stoneGeos, false)!;
+    for (const g of stoneGeos) g.dispose();
+    group.add(new THREE.Mesh(m, stoneMat));
+  }
+  if (paleGeos.length) {
+    const m = mergeGeometries(paleGeos, false)!;
+    for (const g of paleGeos) g.dispose();
+    group.add(new THREE.Mesh(m, paleMat));
+  }
+  return group;
+}
+
 function avKotelEndures(stage: Staging): void {
+  const warmSeen = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  stage.cleanup(() => {
+    for (const copy of warmSeen.values()) copy.dispose();
+    warmSeen.clear();
+  });
+  // Scale subtle twilight bounce by diffuseColor so vertex-colored faces, beards, and garments stay crisp.
+  const warmBounce = (root: THREE.Object3D): void => {
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.Sprite) return;
+      const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const next = list.map((mat) => {
+        if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+        let copy = warmSeen.get(mat);
+        if (!copy) {
+          copy = mat.clone();
+          copy.emissive.setHex(0x000000);
+          copy.emissiveIntensity = 0;
+          copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+          copy.customProgramCacheKey = () => 'kotel-warm-bounce';
+          copy.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.15, 0.07);`,
+            );
+          };
+          warmSeen.set(mat, copy);
+        }
+        return copy;
+      });
+      obj.material = Array.isArray(obj.material) ? next : next[0]!;
+    });
+  };
   const worshippers: readonly (readonly [Role, number, number, Action, number, number])[] = [
     ['pilgrim_herodian', -164.2, 2.0, 'daven', 0.96, 0.18],
     ['tanna_sage', -159.4, 2.9, 'weep', 1.03, 0.26],
@@ -2711,6 +2875,7 @@ function avKotelEndures(stage: Staging): void {
     const rig = stage.actor(role, kotelStreet(u, d), [wall[0], wall[2]], action,
       i === 1 ? { en: 'Prayer at the Western Wall', he: 'תפילה אל מול הכותל המערבי' } : undefined);
     rig.root.scale.setScalar(scale);
+    warmBounce(rig.root);
     const freq = 1.65 + (i % 4) * 0.38;
     const phase = i * 1.43;
     stage.animate((elapsed) => {
@@ -2734,9 +2899,7 @@ function avKotelEndures(stage: Staging): void {
   });
   crowd(stage, 'woman_sheni', women);
   // The great fallen stones of the year 70 still lie on the Herodian street farther south.
-  const heap = new PropModel();
-  ashlarHeap(heap, 22, 11, 4.6, 1.25);
-  stage.put(heap.finish('Fallen Herodian stones'), kotelStreet(-137, 16.5), HERODIAN_WALLS_AMOS.westLowerYaw);
+  stage.put(buildHerodianRubblePile(22, 11, 4.6, 1.25), kotelStreet(-137, 16.5), HERODIAN_WALLS_AMOS.westLowerYaw);
 }
 
 function avJoy(stage: Staging): void {

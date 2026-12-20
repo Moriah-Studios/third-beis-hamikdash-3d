@@ -197,8 +197,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Divrei HaYamim II 7:1–3 · Mo’ed Katan 9a', he: 'דברי הימים ב׳ ז׳, א׳–ג׳ · מועד קטן ט׳ ע״א' },
         sourceId: 'rishon_bronze_altar',
         glide: [
-          { t: 0, pos: [22, 11, 21], target: [-4, 6.5, 0], fov: 54 },
-          { t: 10, pos: [21, 15, 24], target: [-8, 10, 0], fov: 54 },
+          { t: 0, pos: [28, 12.5, 25], target: [-1, 3.6, 1.5], fov: 56 },
+          { t: 10, pos: [25, 14.5, 26], target: [-4, 5.4, 1.0], fov: 56 },
         ],
       },
     ],

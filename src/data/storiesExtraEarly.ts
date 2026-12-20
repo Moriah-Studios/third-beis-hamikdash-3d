@@ -308,8 +308,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Rambam, Beis HaBechirah 4:1 · Yoma 53b', he: 'רמב״ם בית הבחירה ד׳, א׳ · יומא נ״ג ע״ב' },
         sourceId: 'sheni_empty_devir',
         glide: [
-          { t: 0, pos: [-115.0, 12.6, 5.8], target: [-122.0, 1.6, 0], fov: 68 },
-          { t: 11, pos: [-116.4, 11.2, 4.8], target: [-125.0, 0.8, 0], fov: 65 },
+          { t: 0, pos: [-117.2, 9.6, 6.2], target: [-123.0, 1.8, 0], fov: 64 },
+          { t: 11, pos: [-118.4, 8.8, 5.2], target: [-125.2, 1.2, 0], fov: 62 },
         ],
       },
       {
@@ -388,9 +388,9 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Ezra 3:12–13', he: 'עזרא ג׳, י״ב–י״ג' },
         sourceId: 'ezra_foundation_tears_joy',
         glide: [
-          { t: 0, pos: [4.2, 23.2, -3.5], target: [19.5, 15.8, -10], fov: 58 },
-          { t: 6, pos: [3.9, 23.6, 0], target: [20, 15.8, 0], fov: 62 },
-          { t: 11, pos: [4.2, 23.2, 3.5], target: [19.5, 15.8, 10], fov: 58 },
+          { t: 0, pos: [2.6, 22.0, -2.2], target: [19.5, 15.0, -6.5], fov: 60 },
+          { t: 6, pos: [2.3, 22.4, 1.2], target: [20.0, 15.0, 2.5], fov: 64 },
+          { t: 11, pos: [2.6, 22.0, 4.6], target: [19.5, 15.0, 11.0], fov: 60 },
         ],
       },
       {
