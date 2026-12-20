@@ -3356,10 +3356,23 @@ function multitude(
     const lamb = model((m) => {
       m.alive = 1;
       const wool = shade(FLEECE, 0.76);
+      const darkWool = shade(FLEECE, 0.60);
+      const hoof = linear(0x4a3a2c);
       m.take(wool);
-      m.limb([v3(-0.46, 2.60, 0.20), v3(-0.30, 2.92, -0.16), v3(0.30, 2.92, -0.16), v3(0.46, 2.60, 0.18)], [0.10, 0.19, 0.19, 0.09], 5,
-        (i) => shade(wool, i === 1 || i === 2 ? 1.0 : 0.82), true);
-      m.ball(v3(-0.44, 2.72, 0.30), v3(0.11, 0.11, 0.16), shade(wool, 0.84), 4, 2);
+      // Naturally draped lamb silhouette curving down across the shoulders (not a stiff bolster bar).
+      m.limb([
+        v3(-0.43, 2.54, 0.22), v3(-0.30, 2.82, -0.02), v3(-0.10, 2.94, -0.18),
+        v3(0.12, 2.93, -0.17), v3(0.30, 2.78, -0.01), v3(0.42, 2.54, 0.18),
+      ], [0.095, 0.155, 0.175, 0.165, 0.145, 0.08], 5, (i) => shade(wool, i === 2 || i === 3 ? 1.02 : 0.84), true);
+      // Drooping head, tapered snout & ear peeking over the left shoulder.
+      m.limb([v3(-0.41, 2.68, 0.14), v3(-0.44, 2.63, 0.31), v3(-0.41, 2.52, 0.43)], [0.092, 0.078, 0.042], 4, shade(wool, 0.82), true);
+      m.limb([v3(-0.36, 2.68, 0.22), v3(-0.33, 2.57, 0.20)], [0.028, 0.016], 3, darkWool, true);
+      // Tucked fore & hind legs sloping down toward the chest.
+      for (const s of [-1, 1]) {
+        m.limb([v3(s * 0.33, 2.58, 0.14), v3(s * 0.25, 2.38, 0.30)], [0.056, 0.032], 3, (i) => (i === 1 ? hoof : darkWool), true);
+      }
+      // Short curled tail on the right rump.
+      m.limb([v3(0.40, 2.56, 0.12), v3(0.45, 2.44, 0.16)], [0.046, 0.028], 3, darkWool, true);
     });
     const merged = mergeGeometries([distant, lamb]);
     lamb.dispose();
@@ -3520,7 +3533,7 @@ function choirPlaces(era: TempleEraId, site: FestivalSite): (readonly [number, n
   if (isTent(era)) return range(6).map((i) => [x + 2.4, y, (i - 2.5) * 1.7] as const);
   // In the first Temple the platforms leave the way to the gate open.
   if (era === 'bayis_rishon') return range(10).map((i) => [x - 0.8, y, (i % 2 ? 1 : -1) * (8 + (i >> 1) * 2.6)] as const);
-  if (era === 'bayis_shlishi') return range(10).map((i) => [x - 2.4, y, (i % 2 ? 1 : -1) * (7.2 + (i >> 1) * 2.5)] as const);
+  if (era === 'bayis_shlishi') return range(10).map((i) => [x - 0.8, y, (i % 2 ? 1 : -1) * (7.2 + (i >> 1) * 2.5)] as const);
   return range(12).map((i) => [x - 0.1, y + 0.04, (i - 5.5) * 2.5] as const);
 }
 
@@ -3614,7 +3627,7 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       (_, z) => Math.abs(z) < (tent ? 3 : 5.5));
     pieces.push(piece(['pesach_crowd', 'pesach_maklos'], [
       ...multitude(kit, tent ? courtSource(era) : 'azarah', active, altar.center, 'lambs', 24, 'the people with their lambs'),
-      ...multitude(kit, courtSource(era), waiting, site.music, 'men', 0, 'the two waiting groups'),
+      ...multitude(kit, courtSource(era), waiting, site.music, 'men', 24, 'the two waiting groups'),
     ]));
   }
 
@@ -6079,9 +6092,9 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
 /** How high one loaf lies above the one below it, when the golden rods are out. */
 const LOAF_RISE = 0.345;
-const CRUST = linear(0xdba458);
-const TOAST = linear(0xa9672b);
-const CRUMB = linear(0xf6e3b6);
+const CRUST = linear(0xd49b54);
+const TOAST = linear(0x9a551c);
+const CRUMB = linear(0xe2b675);
 
 /** One loaf of the Lechem HaPanim "like an open chest", with both ends folded up. Menachos 94b. It is open to the sides. */
 function drawShowbread(m: Model, wide = 0.84, tone = 1): void {
@@ -6186,7 +6199,9 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   // --- The table ------------------------------------------------------------------
   {
-    const [x, y, z] = table;
+    const [x, yBase, z] = table;
+    // The gilded Heichal floor in bayis_shlishi sits at U + 0.08 (10.08), matching SHULCHAN in dimensions.ts.
+    const y = yBase + (era === 'bayis_shlishi' ? 0.08 : 0);
     /** How far from the middle of the table each of the two rows lies. */
     const lane = 0.56;
     /** How far from it the men stand. */
@@ -6203,6 +6218,20 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         ...kohen, action: 'stand', prop: 'bazich', at: [x + dx, y, z + dz], yaw, seed: 65 + i, detail: 0.03, name: `the Kohen with the bazich ${i + 1}`,
       })),
     ]);
+    // Warm the Lechem HaPanim loaves from pale cream-beige toward rich golden-baked wheat bread without mutating shared livingAvodah materials.
+    const bakedBreadMat = kit.own(new THREE.MeshStandardMaterial({
+      name: 'lechem-hapanim-baked',
+      color: 0xffd794,
+      vertexColors: true,
+      roughness: 0.8,
+      metalness: 0,
+    }));
+    bakedBreadMat.defines = { ...bakedBreadMat.defines, TB_NO_POINT_LIGHTS: '' };
+    men.group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj.name === 'lechem_row: stuff') {
+        (obj as THREE.Mesh).material = bakedBreadMat;
+      }
+    });
 
     const post = kit.shape('posts of the table', () => model((m) => {
       m.inMetal(() => {
@@ -6220,9 +6249,10 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         }
       });
     }));
-    pieces.push(piece(['lechem_exchange'], [men.group, kit.still('posts of the Shulchan', 'shulchan', [{ shape: post, at: table }], !tent)], {
+    // Advance swap_lechem phase by 4.8s so frame 0 shows both 6-loaf stacks seated flush on the Shulchan mid-exchange (zero floating/overhanging stack).
+    pieces.push(piece(['lechem_exchange'], [men.group, kit.still('posts of the Shulchan', 'shulchan', [{ shape: post, at: [x, y, z] }], !tent)], {
       hides: ['bread', 'Lechem HaPanim', 'Bazichei Levonah', 'Kanim', 'Senifim'].map((name) => ({ name, near: table })),
-      update: (t) => men.update(t),
+      update: (t) => men.update(t + 4.8),
     }));
   }
 

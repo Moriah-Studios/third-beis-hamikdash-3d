@@ -611,7 +611,7 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
     const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
     const stone = ERA_LAYOUT.bayis_sheni.levels.ulam + 0.08 + 3 / 24;
     for (const [era, y] of Object.entries({
-      mishkan: 0.04, shiloh: 0.06, bayis_rishon: 0.08, bayis_sheni_ezra: stone, bayis_sheni: stone, bayis_shlishi: 10,
+      mishkan: 0.04, shiloh: 0.06, bayis_rishon: 0.08, bayis_sheni_ezra: stone, bayis_sheni: stone, bayis_shlishi: 10.08,
     })) assert.equal(getEraRitePlaceAmos('pan', era).pos[1], y, era);
   });
 
@@ -1076,8 +1076,8 @@ async function checkFestivalSurfacesPass5(vite) {
   const code = staging.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(code, /new\s+(?:THREE\.)?PointLight\b/, 'festivalStaging.ts must not allocate a PointLight');
   assert.doesNotMatch(code, /new\s+(?:THREE\.)?(?:SpotLight|RectAreaLight|DirectionalLight)\b/, 'festivalStaging.ts must not allocate any light');
-  assert.equal((code.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 3, "'festival-paint', 'festival-card', and 'sukkosLampGold' must define TB_NO_POINT_LIGHTS");
-  console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint, festival-card, and sukkosLampGold');
+  assert.equal((code.match(/TB_NO_POINT_LIGHTS/g) ?? []).length, 4, "'festival-paint', 'festival-card', 'sukkosLampGold', and 'lechem-hapanim-baked' must define TB_NO_POINT_LIGHTS");
+  console.log('  PASS  festivalStaging.ts: zero PointLight allocations and TB_NO_POINT_LIGHTS on festival-paint, festival-card, sukkosLampGold, and lechem-hapanim-baked');
 }
 
 /**
@@ -1759,7 +1759,7 @@ async function checkYomKippurPass7(vite) {
 
   // 3. Builder: the Kaf and Machtah are staged for the retrieval, he steps clear of the handle at every entry, and each goat has its strip.
   const builder = read('src/builders/avodahSequences.ts');
-  assert.match(builder, /case 'retrieve_vessels':\s*return machtah\(p, true\)/, "buildRite must stage the Kaf and Machtah at 'retrieve_vessels' (Yoma 7:4)");
+  assert.match(builder, /case 'retrieve_vessels':\s*return machtah\(p, true(?:,\s*'smoldering')?\)/, "buildRite must stage the Kaf and Machtah at 'retrieve_vessels' (Yoma 7:4)");
   assert.match(builder, /stage === 'inner_ketores' \|\| stage === 'retrieve_vessels'/, "stationFor must move the Kohen Gadol clear of the Machtah handle at 'retrieve_vessels'");
   assert.match(builder, /stage === 'hazaos_par' \|\| stage === 'hazaos_sair'\) return \{ pos: clear/, 'stationFor must move the Kohen Gadol clear of the Machtah handle while he sprinkles');
   assert.match(builder, /stage === 'azazel'[\s\S]*?pose: 'viduy'/, "stationFor must put the Kohen Gadol beside the live goat at 'azazel' (Yoma 6:2)");
@@ -2673,6 +2673,125 @@ async function checkSafariMemoryFixes() {
     && keilimSrc.includes('const disposedMats = new Set<THREE.Material>();'),
     'keilimInspector must deduplicate display clones and safely dispose owned sets');
   console.log('  PASS  Keilim Studio clean disposal on close & deduped material cloning');
+}
+
+async function checkPass30(vite) {
+  console.log('\nPass #30 First Temple Ophel Earth Roofs, 10.08 Gilded Floors, Far Foliage Trim, Yom Kippur/Pesach/Lechem Staging & StudyNotes Parity');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 30A: jerusalemCity.ts — flat compacted-earth First Temple Ophel roofs
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  assert.ok(citySrc.includes("makeMergedMesh('ir-david-rishon-earth-roof'"),
+    'jerusalemCity.ts must merge First Temple Ophel roofs into ir-david-rishon-earth-roof');
+  assert.ok(citySrc.includes("rishonEarthRoofMat.name = 'ir-david-rishon-earth-roof'"),
+    'jerusalemCity.ts must define dedicated matte earth-roof material');
+  assert.ok(!citySrc.includes("makeMergedMesh('ir-david-rishon-shish'"),
+    'jerusalemCity.ts must not use bright white avneiShish slabs for First Temple Ophel roofs');
+  console.log('  PASS  First Temple Ophel compacted-earth roofs');
+
+  // 2. Track 30A: templeEras.ts — flush eastWay/southWay (249.5), stepped cheek walls & shifted Parvah bath
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('const eastWay: Area = [x1, 249.5, -8, 8];')
+    && erasSrc.includes('const southWay: Area = [-10, 10, z1, 249.5];'),
+    'templeEras.ts must end eastWay/southWay flush at 249.5');
+  assert.ok(erasSrc.includes('const gateOpts = { cheeks: true, jambMaterial: m.limestone } as const;')
+    && erasSrc.includes('options?: { cheeks?: boolean; jambMaterial?: THREE.Material }'),
+    'templeEras.ts gateSteps must build stepped cheek walls for all four gate openings');
+  assert.ok(erasSrc.includes('k.ring(m.shish, -6.5, -2.5, ...bath, 0.6, y + 12.8, y + 13.9);'),
+    'templeEras.ts must shift the built-in Parvah roof bath 0.5 amos east to clear the immersion screen');
+  console.log('  PASS  Flush 249.5 walkways, stepped gate cheek walls & shifted Parvah bath');
+
+  // 3. Track 30A: scene.ts — rishonMaterial swaps, olives-far (0.16), rockGeometry(1) & Safari 3e8c280 guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('riserMesh.userData.rishonMaterial = rishonRiserMat;')
+    && sceneSrc.includes('mesh.userData.rishonMaterial = rishonMat;'),
+    'scene.ts must attach rishonMaterial overrides for First Temple weathered limestone terrace & riser');
+  assert.ok(sceneSrc.includes("scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]]"),
+    'scene.ts must lower olives-far LOD switch to 0.16');
+  assert.ok(sceneSrc.includes("scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26]]")
+    && sceneSrc.includes('own(rockGeometry(1)), detailOpaque, 240'),
+    'scene.ts must cap outcrop and ledge rocks at rockGeometry(1)');
+  assert.ok(sceneSrc.includes('function createEnvironmentRig(')
+    && sceneSrc.includes('const isWebKit =')
+    && sceneSrc.includes('const SAFARI_PIXEL_RATIO_CAP:')
+    && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
+    'scene.ts must keep all Safari 3e8c280 memory guards intact');
+  console.log('  PASS  rishonMaterial overrides, far foliage/rock LOD trim & Safari 3e8c280 guards');
+
+  // 4. Track 30A: sequences.ts — 10.08 gilded ritePlaces & updated Yom Kippur Devir / azazel cameras
+  const seqMod = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const shlishiPlaces = seqMod.ritePlaces.bayis_shlishi;
+  for (const key of ['pan', 'blood', 'lamps', 'ketores', 'kindling']) {
+    assert.ok(Math.abs(shlishiPlaces[key].pos[1] - 10.08) < 1e-6,
+      `ritePlaces.bayis_shlishi.${key} must stand on gilded floor 10.08, got ${shlishiPlaces[key].pos[1]}`);
+  }
+  const seqSrc = read('src/data/sequences.ts');
+  assert.ok(seqSrc.includes('inner_ketores: camera([dx + (tent ? 1.8 : 5.2), dy + 3.9, tent ? 4.2 : 6.2], innerTarget, tent ? 67 : 64),')
+    && seqSrc.includes('retrieve_vessels: camera([dx + (tent ? 1.8 : 5.2), dy + 3.7, tent ? -4.4 : -6.2], innerTarget, tent ? 66 : 64),')
+    && seqSrc.includes('camera([-39.5, 21.0, 29.0], [-45.8, 22.0, 8.5], 60)'),
+    'sequences.ts must update Yom Kippur inner_ketores, retrieve_vessels & azazel cameras');
+  console.log('  PASS  10.08 gilded ritePlaces & updated Yom Kippur cameras');
+
+  // 5. Track 30B: avodahSequences.ts — builtInBath, smoldering firePan, hazaos_par blood Mizrak, flush tipped Mizrak, tightened azazel strip & widened ulamSteps.row
+  const avodahSrc = read('src/builders/avodahSequences.ts');
+  assert.ok(avodahSrc.includes('function immersionScreen(p: Prop, stock: RiteMaterials, builtInBath = false)')
+    && avodahSrc.includes("immersionScreen(p, stock, era === 'bayis_sheni');"),
+    'avodahSequences.ts must skip duplicate bath in Bayis Sheni via builtInBath');
+  assert.ok(avodahSrc.includes("load: 'incense' | 'smoldering' | 'embers'")
+    && avodahSrc.includes("return machtah(p, true, 'smoldering');"),
+    'avodahSequences.ts must support smoldering coals without open flame after inner_ketores');
+  assert.ok(avodahSrc.includes("case 'hazaos_par': {")
+    && avodahSrc.includes("p.finish('mizrak_par_yom_hakippurim', 'service_vessels_93')"),
+    'avodahSequences.ts hazaos_par must display the bull blood Mizrak on its golden stand');
+  assert.ok(avodahSrc.includes('p.within(0, top + 0.086, -0.39, () => p.leaning(1.25'),
+    'avodahSequences.ts must seat the tipped Mizrak flush on the marble slab');
+  assert.ok(avodahSrc.includes('thread: { jamb: 9.45, front: -50.32, hook: 34.6 }')
+    && avodahSrc.includes('jamb: ULAM.opening.z[1] - 0.45, front: ULAM.opening.x[1] + 0.82'),
+    'avodahSequences.ts must tighten the crimson azazel strip clear of Ulam jamb columns');
+  assert.ok(avodahSrc.includes('row: [-8.8, -5.8, -0.8, 2.0, 5.0, 8.0]'),
+    'avodahSequences.ts must widen ulamSteps.row for bayis_shlishi daily_birkas_kohanim_shir');
+  console.log('  PASS  Yom Kippur immersion/coals/Mizrak/azazel & Birkas Kohanim staging');
+
+  // 6. Track 30B: festivalStaging.ts — pesach_crowd full=24, draped distant lamb, choirPlaces x-0.8 & lechem_exchange 10.08 golden loaves
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(festSrc.includes("...multitude(kit, courtSource(era), waiting, site.music, 'men', 24, 'the two waiting groups'),"),
+    'festivalStaging.ts pesach_crowd waiting groups must use full: 24');
+  assert.ok(festSrc.includes('// Naturally draped lamb silhouette curving down across the shoulders')
+    && festSrc.includes('// Tucked fore & hind legs sloping down toward the chest.'),
+    'festivalStaging.ts must sculpt draped distant carried lambs');
+  assert.ok(festSrc.includes("if (era === 'bayis_shlishi') return range(10).map((i) => [x - 0.8, y, (i % 2 ? 1 : -1) * (7.2 + (i >> 1) * 2.5)] as const);"),
+    'festivalStaging.ts choirPlaces must align bayis_shlishi trumpeters at x - 0.8');
+  assert.ok(festSrc.includes("const y = yBase + (era === 'bayis_shlishi' ? 0.08 : 0);")
+    && festSrc.includes("name: 'lechem-hapanim-baked'")
+    && festSrc.includes('update: (t) => men.update(t + 4.8),'),
+    'festivalStaging.ts lechem_exchange must sit at 10.08 with golden baked-wheat loaves at t + 4.8');
+  console.log('  PASS  Pesach crowd/lambs, choirPlaces & golden 10.08 Lechem HaPanim');
+
+  // 7. Track 30B: storyStageExtraLater.ts — shifted brazier & carrier label
+  const storyLateSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(storyLateSrc.includes('stage.put(watchBrazier(false), [13.6, 0.03, 229.6]);')
+    && storyLateSrc.includes('i === 0 ? 1.05 : undefined);'),
+    'storyStageExtraLater.ts must shift watchBrazier & water carrier label in tevesWaterRation');
+  console.log('  PASS  tevesWaterRation brazier & carrier label offset');
+
+  // 8. Track 30B: StudyNotes.json parity (asarah_beteves = 6, pure Hebrew) & validateUnityStudyNotes
+  const studyNotes = JSON.parse(read('engines/unity/Runtime/Resources/ThirdBeisHaMikdash/StudyNotes.json'));
+  const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
+  const noteMap = studyNotes.commentaries ?? {};
+  assert.equal(Object.keys(noteMap).length, Object.keys(STORY_COMMENTARIES).length,
+    'StudyNotes.json story count must match STORY_COMMENTARIES');
+  assert.equal(noteMap.asarah_beteves?.length, 6,
+    'StudyNotes.json asarah_beteves must contain 6 commentaries');
+  for (const [id, list] of Object.entries(STORY_COMMENTARIES)) {
+    assert.equal(noteMap[id]?.length, list.length,
+      `StudyNotes.json commentary count drift for ${id}`);
+  }
+  checkAllHeFields(studyNotes, 'StudyNotes.json');
+  const validatorSrc = read('scripts/validate-engine-pack.mjs');
+  assert.ok(validatorSrc.includes('async function validateUnityStudyNotes(')
+    && validatorSrc.includes('await validateUnityStudyNotes(data.stories, check);'),
+    'validate-engine-pack.mjs must run validateUnityStudyNotes');
+  console.log('  PASS  Unity StudyNotes.json parity (6 asarah_beteves, 0 Latin in Hebrew) & validator hook');
 }
 
 async function checkPass21(vite) {
@@ -3804,6 +3923,7 @@ async function main() {
     await checkPass27(vite);
     await checkPass28(vite);
     await checkPass29(vite);
+    await checkPass30(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

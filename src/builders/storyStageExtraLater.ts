@@ -1929,8 +1929,8 @@ function tevesWaterRation(stage: Staging): void {
   // Cistern fed from Gichon clearly separated from both carriers (x ≤ 0.2) and rationing canopy (x ≥ 10.7).
   stage.put(chizkiyahuCistern(), [6.8, 0.03, 219.8], 0.32);
   stage.put(rationCanopy(), [13.8, 0.03, 226.2], Math.PI / 2);
-  stage.put(watchBrazier(false), [12.0, 0.03, 229.6]);
-  const rationGlow: { at: Vec3; radius: number }[] = [{ at: [12.0, 2.42, 229.6], radius: 2.3 }];
+  stage.put(watchBrazier(false), [13.6, 0.03, 229.6]);
+  const rationGlow: { at: Vec3; radius: number }[] = [{ at: [13.6, 2.42, 229.6], radius: 2.3 }];
 
   // Carriers cradle their clay water jars cleanly against the right hip/shoulder (no floating beside ear).
   const carriers: readonly (readonly [Role, number, number, number])[] = [
@@ -1939,7 +1939,7 @@ function tevesWaterRation(stage: Staging): void {
   carriers.forEach(([role, x, from, to], i) => {
     const rig = stage.walk(role, [x, 0.03, from], [x, 0.03, to], 13, undefined,
       i === 0 ? { en: 'Water for the besieged city', he: 'מים לעיר הנצורה' } : undefined,
-      i === 0 ? 0.72 : undefined);
+      i === 0 ? 1.05 : undefined);
     const jar = stage.grip(waterJar(), rig.torso);
     jar.position.set(0.24, 0.16, 0.16);
     jar.rotation.set(0.18, 0, -0.14);

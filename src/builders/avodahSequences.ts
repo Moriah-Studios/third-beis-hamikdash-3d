@@ -1748,7 +1748,7 @@ function coal(coals: Sculpt, rand: () => number, x: number, y: number, z: number
 }
 
 /** A fire-pan with a long handle towards +X. Its base is at the origin. The pan of Yom Kippur is of red gold and light. Yoma 4:4. */
-function firePan(p: Prop, stock: RiteMaterials, metal: THREE.Material, load: 'incense' | 'embers', seed: number): void {
+function firePan(p: Prop, stock: RiteMaterials, metal: THREE.Material, load: 'incense' | 'smoldering' | 'embers', seed: number): void {
   const pan = p.of(metal);
   pan.turned([[0.001, 0.012], [0.05, 0.012], [0.056, 0], [0.066, 0.002], [0.07, 0.014], [0.1, 0.024], [0.122, 0.05], [0.128, 0.076], [0.136, 0.082], [0.135, 0.09], [0.126, 0.09], [0.119, 0.078], [0.112, 0.052], [0.092, 0.032], [0.001, 0.028]], 48, UP);
   pan.tube(spline([v3(0.124, 0.066, 0), v3(0.2, 0.088, 0), v3(0.34, 0.092, 0), v3(0.47, 0.082, 0)], 26), (t, a) => (0.011 + 0.003 * Math.sin(t * Math.PI)) * (1 + 0.25 * Math.cos(a) ** 2), 12, { domeEnd: true });
@@ -1762,16 +1762,21 @@ function firePan(p: Prop, stock: RiteMaterials, metal: THREE.Material, load: 'in
     const [x, z] = spread(i, 46);
     const r = 0.1 * Math.hypot(x, z);
     const size = 0.013 + 0.009 * rand();
-    coal(coals, rand, x * 0.1, 0.056 + 0.03 * (1 - r * 9) + 0.008 * rand(), z * 0.1, size, load === 'incense' || i % 4 !== 0);
+    coal(coals, rand, x * 0.1, 0.056 + 0.03 * (1 - r * 9) + 0.008 * rand(), z * 0.1, size, load === 'incense' || (load === 'smoldering' ? i % 3 !== 0 : i % 4 !== 0));
   }
-  if (load !== 'incense') return;
-  // "He heaps the incense on the coals." Yoma 5:1. Warm shader glow accents the coals on the Even HaShtiyah without adding any PointLight.
-  p.pool(0, 0.015, 0, 1.45, 0.48);
-  p.flame(0, 0.085, 0, 0.16, 1.6, 0.65);
+  if (load === 'embers') return;
+  if (load === 'incense') {
+    // "He heaps the incense on the coals." Yoma 5:1. Warm shader glow accents the coals on the Even HaShtiyah without adding any PointLight.
+    p.pool(0, 0.015, 0, 1.45, 0.48);
+    p.flame(0, 0.085, 0, 0.16, 1.6, 0.65);
+  } else {
+    // After the Ketores is offered, the Machtah holds smoldering coals with a gentle ember glow and no open flame.
+    p.pool(0, 0.015, 0, 0.9, 0.24);
+  }
   for (let i = 0; i < 110; i++) {
     const [x, z] = spread(i, 110);
     const r = Math.hypot(x, z);
-    const tone = 0.75 + 0.5 * rand();
+    const tone = (load === 'incense' ? 0.75 : 0.48) + (load === 'incense' ? 0.5 : 0.3) * rand();
     dust.blob(place(x * 0.058, 0.094 + 0.018 * (1 - r), z * 0.058, 0.006, 0.0045, 0.006), 6, [0.3 * tone, 0.17 * tone, 0.075 * tone]);
   }
 }
@@ -1899,10 +1904,10 @@ function sideTable(p: Prop, stock: RiteMaterials, wood: boolean, [w, h, d]: Vec3
 }
 
 /** The sheet of fine linen between him and the people (Yoma 3:4), with the bath behind it, his clothes and the golden Kiton. */
-function immersionScreen(p: Prop, stock: RiteMaterials): void {
-  const [half, height] = [1.5, 2.3];
+function immersionScreen(p: Prop, stock: RiteMaterials, builtInBath = false): void {
+  const [half, back, height] = builtInBath ? [0.85, -1.3, 2.3] : [1.5, -1.5, 2.3];
   // Posts of cedar on marble feet, with golden knobs, and the rods between them.
-  for (const [x, z] of [[-half, 0], [0, 0], [half, 0], [-half, -1.5], [half, -1.5]] as const) {
+  for (const [x, z] of [[-half, 0], [0, 0], [half, 0], [-half, back], [half, back]] as const) {
     p.block(stock.marble, [0.24, 0.1, 0.24], [x, 0.05, z], MARBLE_TILE);
     p.of(stock.cedar).turned([[0.052, 0.1], [0.052, 0.16], [0.04, 0.19], [0.034, 1.2], [0.033, height - 0.08], [0.046, height - 0.05], [0.046, height], [0.001, height]], 20, place(x, 0, z));
     p.of(stock.gold).turned([[0.048, height - 0.004], [0.05, height + 0.02], [0.02, height + 0.03], [0.034, height + 0.055], [0.036, height + 0.075], [0.022, height + 0.1], [0.001, height + 0.11]], 20, place(x, 0, z));
@@ -1910,7 +1915,7 @@ function immersionScreen(p: Prop, stock: RiteMaterials): void {
   const rod = p.of(stock.cedar);
   const [level, front] = [height - 0.13, 0.05];
   rod.tube([v3(-half - 0.08, level, front), v3(half + 0.08, level, front)], () => 0.016, 10, { domeStart: true, domeEnd: true });
-  for (const s of signs) rod.tube([v3(s * (half + 0.05), level, 0.08), v3(s * (half + 0.05), level, -1.58)], () => 0.016, 10, { domeStart: true, domeEnd: true });
+  for (const s of signs) rod.tube([v3(s * (half + 0.05), level, 0.08), v3(s * (half + 0.05), level, back - 0.08)], () => 0.016, 10, { domeStart: true, domeEnd: true });
   const sheet = p.of(stock.linen);
   const rings = p.of(stock.gold);
   /** One breadth of cloth from `a` to `b`, gathered by `gather` into deeper folds. */
@@ -1934,24 +1939,27 @@ function immersionScreen(p: Prop, stock: RiteMaterials): void {
     }
   };
   // The front is drawn back at one end, where he came out.
-  hang(v3(-0.62, 0, front), v3(half, 0, front), v3(0, 0, 1), 11, 0.034, 0);
-  hang(v3(-half, 0, front), v3(-1.16, 0, front), v3(0, 0, 1), 3, 0.036, 1);
-  hang(v3(half + 0.05, 0, 0), v3(half + 0.05, 0, -1.5), v3(1, 0, 0), 8, 0.032, 2);
-  hang(v3(-half - 0.05, 0, 0), v3(-half - 0.05, 0, -1.5), v3(-1, 0, 0), 8, 0.032, 0.5);
-  // The bath: a kerb of marble around the water, with two steps.
-  const [w, d, rim] = [1.12, 0.62, 0.42];
-  for (const s of signs) {
-    p.block(stock.marble, [0.16, rim, 2 * d + 0.32], [s * (w + 0.08), rim / 2, -0.95], MARBLE_TILE);
-    p.block(stock.marble, [2 * w, rim, 0.16], [0, rim / 2, -0.95 + s * (d + 0.08)], MARBLE_TILE);
+  hang(v3(builtInBath ? -0.44 : -0.62, 0, front), v3(half, 0, front), v3(0, 0, 1), builtInBath ? 8 : 11, 0.034, 0);
+  hang(v3(-half, 0, front), v3(builtInBath ? -0.66 : -1.16, 0, front), v3(0, 0, 1), builtInBath ? 2 : 3, 0.036, 1);
+  hang(v3(half + 0.05, 0, 0), v3(half + 0.05, 0, back), v3(1, 0, 0), builtInBath ? 7 : 8, 0.032, 2);
+  hang(v3(-half - 0.05, 0, 0), v3(-half - 0.05, 0, back), v3(-1, 0, 0), builtInBath ? 7 : 8, 0.032, 0.5);
+  // In Bayis Sheni the permanent marble bath is already built on the roof of Lishkas HaParvah (templeEras.ts, Middos 5:3).
+  if (!builtInBath) {
+    // The bath: a kerb of marble around the water, with two steps.
+    const [w, d, rim] = [1.12, 0.62, 0.42];
+    for (const s of signs) {
+      p.block(stock.marble, [0.16, rim, 2 * d + 0.32], [s * (w + 0.08), rim / 2, -0.95], MARBLE_TILE);
+      p.block(stock.marble, [2 * w, rim, 0.16], [0, rim / 2, -0.95 + s * (d + 0.08)], MARBLE_TILE);
+    }
+    p.block(stock.blue, [0.9, 0.2, 0.2], [-0.95, 0.1, -0.16], MARBLE_TILE);
+    p.of(stock.liquid).grid(16, 24, (i, j, o) => {
+      o.x = -w + (2 * w * j) / 24; o.z = -0.95 - d + (2 * d * i) / 16;
+      o.y = rim - 0.08 + 0.003 * Math.sin(j * 1.1 + i * 0.6) * Math.cos(i * 0.9);
+      [o.r, o.g, o.b] = WATER;
+    }, { outward: v3(0, 1, 0) });
   }
-  p.block(stock.blue, [0.9, 0.2, 0.2], [-0.95, 0.1, -0.16], MARBLE_TILE);
-  p.of(stock.liquid).grid(16, 24, (i, j, o) => {
-    o.x = -w + (2 * w * j) / 24; o.z = -0.95 - d + (2 * d * i) / 16;
-    o.y = rim - 0.08 + 0.003 * Math.sin(j * 1.1 + i * 0.6) * Math.cos(i * 0.9);
-    [o.r, o.g, o.b] = WATER;
-  }, { outward: v3(0, 1, 0) });
   // A bench with folded linen.
-  p.within(1.12, 0, 0.82, () => {
+  p.within(1.12, 0, builtInBath ? 0.62 : 0.82, () => {
     const top = sideTable(p, stock, true, [0.72, 0.46, 0.36]);
     const folded = p.of(stock.linen);
     for (let k = 0; k < 4; k++) {
@@ -1972,13 +1980,13 @@ function immersionScreen(p: Prop, stock: RiteMaterials): void {
     for (let k = 0; k < 3; k++) folded.tube(Array.from({ length: 41 }, (_, i) => v3(0.22 + Math.cos((i / 40) * Math.PI * 2) * 0.066, top + 0.018 + k * 0.03, Math.sin((i / 40) * Math.PI * 2) * 0.066)), () => 0.0185, 10);
   });
   // The golden Kiton and its basin, for the hands and the feet. Yoma 4:5.
-  p.within(-1.05, 0, 0.95, () => {
+  p.within(-1.05, 0, builtInBath ? 0.42 : 0.95, () => {
     p.block(stock.marble, [0.62, 0.09, 0.62], [0, 0.045, 0], MARBLE_TILE);
     p.block(stock.blue, [0.46, 0.36, 0.46], [0, 0.27, 0], MARBLE_TILE);
     p.block(stock.marble, [0.58, 0.06, 0.58], [0, 0.48, 0], MARBLE_TILE);
     p.within(0, 0.51, 0, () => basin(p, stock));
   });
-  p.within(-0.5, 0, 1.08, () => {
+  p.within(-0.5, 0, builtInBath ? 0.58 : 1.08, () => {
     const top = sideTable(p, stock, false, [0.3, 0.5, 0.3]);
     p.within(0, top, 0, () => ewer(p, stock.gold), Math.PI, 1.15);
   });
@@ -2026,8 +2034,8 @@ function offeringTable(p: Prop, stock: RiteMaterials, tent: boolean): void {
     const top = sideTable(p, stock, tent, [0.5, 0.56, 1.05]);
     p.within(0, top, 0.3, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.12);
     p.within(0.02, top, -0.04, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.silver, null), 0, 1.12);
-    // A third one is turned on its side, so that its shape can be seen.
-    p.within(0, top + 0.118, -0.37, () => p.leaning(1.25, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null)), 0, 1);
+    // A third one is turned on its side, seated flush on the marble slab and clear of the middle bowl.
+    p.within(0, top + 0.086, -0.39, () => p.leaning(1.25, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null)), 0, 1);
   });
 }
 
@@ -2299,8 +2307,8 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
    * The golden Machtah of Yom Kippur with its Ketores, and the empty Kaf beside it (`kaf`): the Kohen Gadol pours the Ketores out of the
    * Kaf and leaves both in the Devir, and he comes back for them after the Minchah. Yoma 5:1, 7:4.
    */
-  const machtah = (q: Prop, kaf: boolean): THREE.Object3D => {
-    firePan(q, stock, stock.gold, 'incense', 502);
+  const machtah = (q: Prop, kaf: boolean, load: 'incense' | 'smoldering' = 'incense'): THREE.Object3D => {
+    firePan(q, stock, stock.gold, load, 502);
     // On the stone the handle points north and the Kaf lies on its west, so that nothing hangs over the edge of the stone.
     if (kaf) {
       if (onStone) q.within(-0.36, 0, 0, () => ladle(q, stock, false), 0);
@@ -2312,23 +2320,31 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
   };
   switch (stage) {
     case 'white_linen':
-      immersionScreen(p, stock);
+      immersionScreen(p, stock, era === 'bayis_sheni');
       return stand('immersion', p.finish('sadin_shel_butz', 'kohen_gadol'));
     case 'inner_ketores':
+      return machtah(p, true, 'incense');
     case 'short_prayer':
-    case 'hazaos_par':
     // Yoma 7:4: both vessels still lie in the Devir where he left them (the Machtah on the Even HaShtiyah, or between the Badim with
-    // the Aron), and he comes to take them out in the fourth entry.
+    // the Aron), and he comes to take them out in the fourth entry. After inner_ketores the coals smolder without open flame.
     case 'retrieve_vessels':
-      return machtah(p, true);
+      return machtah(p, true, 'smoldering');
+    case 'hazaos_par': {
+      // Yoma 5:3–4: the bull's blood Mizrak rests on its golden stand in the outer Heichal before the Paroches between entries,
+      // while the smoldering Machtah and the Kaf remain inside the Devir.
+      const top = goldenStand(p, stock);
+      p.within(0, top, 0, () => mizrakBowl(p, stock, stock.gold, BLOOD));
+      const parStand = stand('blood', p.finish('mizrak_par_yom_hakippurim', 'service_vessels_93'));
+      return together(parStand, machtah(new Prop(stock), true, 'smoldering'));
+    }
     case 'hazaos_sair': {
       // Two golden stands in the outer Heichal before the Paroches for the bull's and goat's blood (Yoma 5:4),
-      // while the glowing golden Machtah and the Kaf remain inside the Devir (Yoma 5:1–2, 7:4).
+      // while the smoldering golden Machtah and the Kaf remain inside the Devir (Yoma 5:1–2, 7:4).
       const top = goldenStand(p, stock);
       p.within(0, top, 0, () => mizrakBowl(p, stock, stock.gold, BLOOD));
       p.within(0.62, 0, 0, () => { p.within(0, goldenStand(p, stock), 0, () => mizrakBowl(p, stock, stock.gold, BLOOD)); });
       const stands = stand('blood', p.finish('mizrakim_yom_hakippurim', 'service_vessels_93'));
-      return together(stands, machtah(new Prop(stock), true));
+      return together(stands, machtah(new Prop(stock), true, 'smoldering'));
     }
     case 'azazel':
       return stand('goat', borrowed(beasts.goat()));
@@ -2710,8 +2726,8 @@ const SITES: Readonly<Record<EarlierEra, { room: HolyRoom; thread: ThreadPlace |
   shiloh: { room: { low: [-129, 0.04, -5], high: [-119, 9.6, 5] }, thread: null },
   bayis_rishon: { room: { low: [-133.8, 0.08, -9.8], high: [-114.5, 20, 9.8] }, thread: null },
   bayis_sheni_ezra: { room: { low: [-133.8, 22.08, -9.8], high: [-114, 42, 9.8] }, thread: null },
-  // The doorway of this Ulam is 20 wide and 40 high, and its floor is at 22. Middos 3:7.
-  bayis_sheni: { room: { low: [-133.8, 22.08, -9.8], high: [-114, 42, 9.8] }, thread: { jamb: 10.75, front: -50.18, hook: 34.6 } },
+  // The doorway of this Ulam is 20 wide and 40 high, and its floor is at 22. Middos 3:7. Keep strip & swallowtails inside ±10 jamb columns.
+  bayis_sheni: { room: { low: [-133.8, 22.08, -9.8], high: [-114, 42, 9.8] }, thread: { jamb: 9.45, front: -50.32, hook: 34.6 } },
 };
 /** In both phases of Bayis Sheni there was no Aron, so the pan stood on the bare stone. Yoma 5:2. */
 const WITHOUT_ARON: readonly EarlierEra[] = ['bayis_sheni_ezra', 'bayis_sheni'];
@@ -2999,7 +3015,7 @@ export function buildAvodahSequences(
   };
   const getThread = (): ReturnType<typeof buildCrimsonThread> => {
     if (!threadMaster) {
-      threadMaster = buildCrimsonThread(materials, { jamb: ULAM.opening.z[1] + 0.75, front: ULAM.opening.x[1] + 0.82, hook: 21.6 });
+      threadMaster = buildCrimsonThread(materials, { jamb: ULAM.opening.z[1] - 0.45, front: ULAM.opening.x[1] + 0.82, hook: 21.6 });
       threadMaster.group.visible = false;
       group.add(threadMaster.group);
       threadMaster.group.updateMatrixWorld(true);
@@ -3059,7 +3075,11 @@ export function buildAvodahSequences(
         const cacheKey = `${stage}|${holyDay ? 'holy' : 'week'}`;
         let cast = built.get(cacheKey);
         if (!cast) {
-          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, avodahAnchorsFor(era, era === 'bayis_shlishi' && eastKevesh), materials, holyDay, true);
+          const baseAnchors = avodahAnchorsFor(era, era === 'bayis_shlishi' && eastKevesh);
+          const anchors = stage === 'daily_birkas_kohanim_shir' && era === 'bayis_shlishi'
+            ? { ...baseAnchors, ulamSteps: { ...baseAnchors.ulamSteps, row: [-8.8, -5.8, -0.8, 2.0, 5.0, 8.0] } }
+            : baseAnchors;
+          cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, anchors, materials, holyDay, true);
           built.set(cacheKey, cast);
           applyQualityToSubtree(cast.group);
           root.add(cast.group);

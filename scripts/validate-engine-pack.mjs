@@ -498,8 +498,38 @@ function validateStudyData(data, manifest, check) {
   const text = value => typeof value === 'string' && value.trim().length > 0;
   const bilingual = v => text(v?.en) && text(v?.he);
   const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
-  const { sources, sequences, kedushah: k } = data;
+  const { sources, sequences, kedushah: k, stories } = data;
   const ids = new Set(sources.entries.map(s => s.id));
+  if (stories && typeof stories === 'object') {
+    hebrew(stories, 'stories');
+    const storyMap = stories.TANACH_STORIES;
+    check(storyMap && typeof storyMap === 'object' && !Array.isArray(storyMap), 'stories: missing TANACH_STORIES map');
+    const storyEntries = Object.entries(storyMap ?? {});
+    const storyCounts = manifest.data.stories?.counts;
+    let totalScenes = 0;
+    const sceneIds = new Set();
+    for (const [key, story] of storyEntries) {
+      check(story && story.id === key && bilingual(story.title) && bilingual(story.sourceBadge),
+        'stories: invalid story metadata for ' + key);
+      check(Array.isArray(story?.scenes) && story.scenes.length > 0, 'stories: missing scenes for ' + key);
+      for (const scene of story?.scenes ?? []) {
+        totalScenes += 1;
+        check(text(scene?.id) && !sceneIds.has(scene.id), 'stories: duplicate or missing scene id in ' + key);
+        sceneIds.add(scene?.id);
+        check(ALL_ERAS.includes(scene?.era) && scene?.durationSec > 0 &&
+          bilingual(scene?.title) && bilingual(scene?.narration) && bilingual(scene?.citation),
+          'stories: invalid scene fields for ' + key + '/' + (scene?.id ?? '(unnamed)'));
+        if (scene?.sourceId !== undefined && scene?.sourceId !== null && scene?.sourceId !== '') {
+          check(ids.has(scene.sourceId), 'stories: unknown sourceId ' + scene.sourceId + ' in ' + key + '/' + scene.id);
+        }
+      }
+    }
+    if (storyCounts) {
+      check(storyEntries.length === storyCounts.stories && totalScenes === storyCounts.scenes,
+        'stories: counts mismatch (expected ' + storyCounts.stories + '/' + storyCounts.scenes +
+          ', got ' + storyEntries.length + '/' + totalScenes + ')');
+    }
+  }
   const counts = manifest.data.sources.counts;
   if (counts?.archaeology !== undefined || k || sequences.byEra) {
     hebrew(sources, 'sources');
@@ -607,6 +637,50 @@ function validateStudyData(data, manifest, check) {
         p.areas.some(a => k.zones[a.zone].id === strip.zoneId), 'kedushah: invalid areas ' + era);
     }
     check(plans.length === variants.size && variants.size === (era === 'bayis_shlishi' ? 32 : 1), 'kedushah: missing variants ' + era);
+  }
+}
+
+async function validateUnityStudyNotes(stories, check) {
+  const studyNotesPath = path.join(ROOT, 'engines', 'unity', 'Runtime', 'Resources', 'ThirdBeisHaMikdash', 'StudyNotes.json');
+  const tsCommentariesPath = path.join(ROOT, 'src', 'data', 'storyCommentaries.ts');
+  if (!fs.existsSync(studyNotesPath) || !fs.existsSync(tsCommentariesPath)) return;
+  let studyNotes;
+  try {
+    studyNotes = JSON.parse(await fsp.readFile(studyNotesPath, 'utf8'));
+  } catch (err) {
+    check(false, 'StudyNotes.json: invalid JSON (' + (err instanceof Error ? err.message : err) + ')');
+    return;
+  }
+  const checkHebrew = (value, fieldPath, localized = false) => {
+    if (localized && typeof value === 'string') check(!/[A-Za-z]/.test(value), fieldPath + ': Latin in Hebrew');
+    if (value && typeof value === 'object') {
+      for (const [key, child] of Object.entries(value)) {
+        checkHebrew(child, fieldPath + '.' + key, localized || ['he', 'titleHe', 'hebrew'].includes(key));
+      }
+    }
+  };
+  checkHebrew(studyNotes, 'StudyNotes');
+  const { STORY_COMMENTARIES } = await import(new URL('../src/data/storyCommentaries.ts', import.meta.url).href);
+  const noteMap = studyNotes?.commentaries ?? {};
+  const tsIds = Object.keys(STORY_COMMENTARIES);
+  const noteIds = Object.keys(noteMap);
+  check(noteIds.length === tsIds.length,
+    'StudyNotes.json: story count drift (expected ' + tsIds.length + ', got ' + noteIds.length + ')');
+  for (const id of tsIds) {
+    const expected = STORY_COMMENTARIES[id]?.length ?? 0;
+    const actual = Array.isArray(noteMap[id]) ? noteMap[id].length : -1;
+    check(actual === expected,
+      'StudyNotes.json: commentary count drift for "' + id + '" (expected ' + expected + ', got ' + actual + ')');
+  }
+  for (const id of noteIds) {
+    check(Object.hasOwn(STORY_COMMENTARIES, id), 'StudyNotes.json: unexpected story "' + id + '"');
+  }
+  const storyMap = stories?.TANACH_STORIES;
+  if (storyMap && typeof storyMap === 'object') {
+    for (const id of Object.keys(storyMap)) {
+      check(Array.isArray(noteMap[id]) && noteMap[id].length > 0,
+        'StudyNotes.json: missing commentaries for story "' + id + '"');
+    }
   }
 }
 
@@ -726,6 +800,7 @@ async function main() {
 
   try {
     validateStudyData(data, manifest, check);
+    await validateUnityStudyNotes(data.stories, check);
   } catch (err) {
     errors.push('Invalid study data: ' + err.message);
   }
