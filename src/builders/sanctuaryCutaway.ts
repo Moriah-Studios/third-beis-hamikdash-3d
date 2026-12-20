@@ -23,7 +23,7 @@ import { evenHashtiyahDxFor } from '../data/sequencesMeta';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
 import { AMAH_TRAKSIN } from '../cinematic/flythrough';
-import type { Lang } from '../data/i18n';
+import { baseLang, type Lang } from '../data/i18n';
 
 export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack';
 
@@ -475,7 +475,7 @@ function stackPanel(lang: Lang, era: TempleEraId | null): string {
     return `<g>
       <rect x="${he ? 361 : 1}" y="${band * 2.34}" width="28" height="${layer.height * 2.34}" fill="${colors[layer.kind]}" stroke="#231e19" stroke-width=".5"/>
       <rect x="${he ? 0 : 35}" y="${y}" width="355" height="17" rx="2" fill="${gap ? '#153e4e' : '#241f19'}"/>
-      <text x="${he ? 348 : 42}" y="${y + 13}" fill="${color}" font-weight="${gap ? 700 : 500}">${layer[lang]}</text>
+      <text x="${he ? 348 : 42}" y="${y + 13}" fill="${color}" font-weight="${gap ? 700 : 500}">${layer[baseLang(lang)]}</text>
       <text x="${he ? 17 : 373}" y="${y + 13}" fill="${gap ? color : '#f3c96b'}" text-anchor="middle" font-weight="700">${layer.height}</text>
     </g>`;
   }).join('');
@@ -489,7 +489,7 @@ function stackPanel(lang: Lang, era: TempleEraId | null): string {
     ? 'יחזקאל אינו מפרט את גובה ההיכל. מאה האמות כאן הן לפי מידות ד, ו והלכות בית הבחירה ד, ג (ראו שם א, ד).'
     : 'Yechezkel does not specify the Sanctuary’s height. The 100 amos here follow Middos 4:6 and Hilchos Beis HaBechirah 4:3 (see 1:4).';
   return `<svg class="cutaway-svg" viewBox="0 0 390 234" role="img" font-size="12.5" direction="${he ? 'rtl' : 'ltr'}"
-    aria-label="${STACK.map(l => l[lang] + ' · ' + l.height).join(', ')}">${rows}</svg>
+    aria-label="${STACK.map(l => l[baseLang(lang)] + ' · ' + l.height).join(', ')}">${rows}</svg>
     <p class="cutaway-note">${explanation}</p>
     ${era === 'bayis_shlishi' ? `<p class="cutaway-note">${third}</p>` : ''}
     <p class="cutaway-note">${source}</p>`;

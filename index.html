@@ -8,16 +8,16 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Beis HaMikdash" />
-    <meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew." />
+    <meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, French, Russian, and Spanish." />
     <meta property="og:title" content="The Third Beis HaMikdash" />
-    <meta property="og:description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew." />
+    <meta property="og:description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, French, Russian, and Spanish." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://mikdash.app/" />
     <meta property="og:image" content="https://mikdash.app/icons/icon-512.png" />
     <meta property="og:image:alt" content="The Third Beis HaMikdash 3D emblem and sanctuary preview" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="The Third Beis HaMikdash" />
-    <meta name="twitter:description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English and Hebrew." />
+    <meta name="twitter:description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, French, Russian, and Spanish." />
     <meta name="twitter:image" content="https://mikdash.app/icons/icon-512.png" />
     <title>The Third Beis HaMikdash</title>
     <link rel="canonical" href="https://mikdash.app/" />
@@ -42,6 +42,10 @@
           <p id="loader-depth" class="loader-depth"></p>
           <p class="status" id="loader-status" role="status" aria-live="polite">Doing a mitzvah…</p>
           <div class="loader-progress" id="loader-progress" role="progressbar" aria-labelledby="loader-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><i id="loader-progress-fill" style="width:8%"></i></div>
+          <div id="loader-slow" class="loader-slow" hidden>
+            <p id="loader-slow-hint" class="loader-slow-hint"></p>
+            <button id="loader-ultra-low" class="loader-ultra-low-btn" type="button"></button>
+          </div>
         </div>
         <div id="loader-actions" class="loader-actions" hidden></div>
         <div id="loader-options" class="loader-options" hidden></div>

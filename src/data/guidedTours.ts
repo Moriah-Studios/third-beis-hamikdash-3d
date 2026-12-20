@@ -17,6 +17,7 @@ import type { InspectableKliId } from '../builders/keilimInspector';
 import { estimateNarrationMs } from '../engine/narrator';
 import type { TimeOfDay } from '../engine/scene';
 import { TEMPLE_ERA_MAP, type EraCamera, type TempleEraId } from './eras';
+import { baseLang } from './i18n';
 import type { Lang } from './i18n';
 import type { BilingualText } from './playthroughs';
 import { getSequenceForEra, type SequenceId } from './sequences';
@@ -593,7 +594,7 @@ export function guidedTourMs(
   amahStandard: AmahStandardId = 'rav_chaim_naeh',
 ): number {
   return tour.stops.reduce(
-    (sum, stop) => sum + estimateNarrationMs(formatGuidedTourText(stop[level][lang], lang, amahStandard), lang, rate) + TOUR_DWELL_MS,
+    (sum, stop) => sum + estimateNarrationMs(formatGuidedTourText(stop[level][baseLang(lang)], lang, amahStandard), lang, rate) + TOUR_DWELL_MS,
     0,
   );
 }

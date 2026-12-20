@@ -59,6 +59,9 @@ interface End {
 const formats: Record<Lang, Intl.NumberFormat> = {
   en: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }),
   he: new Intl.NumberFormat('he', { maximumFractionDigits: 2 }),
+  fr: new Intl.NumberFormat('fr', { maximumFractionDigits: 2 }),
+  ru: new Intl.NumberFormat('ru', { maximumFractionDigits: 2 }),
+  es: new Intl.NumberFormat('es', { maximumFractionDigits: 2 }),
 };
 
 /** Sunbeams, glow cards and invisible helpers are not surfaces. */

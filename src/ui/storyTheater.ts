@@ -8,6 +8,7 @@
  * Every `he` string is 100% pure Hebrew (zero Latin letters).
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
+import { baseLang, localizeStoryTitle } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
@@ -158,6 +159,7 @@ export function createStoryTheater(
   const commentaryTitle = (): string => lang === 'he' ? 'מפרשים' : 'Commentaries';
   const renderCommentary = (): void => {
     if (!spec) return;
+    const eff = baseLang(lang);
     commentary.lang = lang;
     commentary.dir = lang === 'he' ? 'rtl' : 'ltr';
     const closeLabel = lang === 'he' ? 'סגירת מפרשים' : 'Close commentaries';
@@ -169,9 +171,9 @@ export function createStoryTheater(
       <div class="st-commentary-body">
         ${STORY_COMMENTARIES[spec.id].map(({ commentator, work, explanation }) => `
           <article class="st-commentary-card">
-            <h4 class="st-commentary-name">${esc(commentator[lang])}</h4>
-            <span class="st-commentary-work">${esc(work[lang])}</span>
-            <p class="st-commentary-text">${esc(explanation[lang])}</p>
+            <h4 class="st-commentary-name">${esc(commentator[eff])}</h4>
+            <span class="st-commentary-work">${esc(work[eff])}</span>
+            <p class="st-commentary-text">${esc(explanation[eff])}</p>
           </article>
         `).join('')}
       </div>
@@ -202,6 +204,7 @@ export function createStoryTheater(
     labelLayer.hidden = false;
     syncBodyClasses(true);
     const isHe = lang === 'he';
+    const eff = baseLang(lang);
     const scene = spec.scenes[sceneIdx]!;
     const total = spec.scenes.length;
 
@@ -212,7 +215,7 @@ export function createStoryTheater(
       <div class="st-top">
         <div class="st-meta">
           <span class="st-badge">${esc(isHe ? 'סיפור בתלת־ממד' : '3D Story')}</span>
-          <span class="st-story-title">${esc(spec.title[lang])}</span>
+          <span class="st-story-title">${esc(localizeStoryTitle(lang, spec.id, spec.title[eff]))}</span>
           <span class="st-count" dir="ltr">${sceneIdx + 1}/${total}</span>
         </div>
         <div class="st-controls" dir="${isHe ? 'rtl' : 'ltr'}">
@@ -225,10 +228,10 @@ export function createStoryTheater(
         </div>
       </div>
       <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
-      <h3 class="st-scene-title" aria-live="polite">${esc(scene.title[lang])}</h3>
+      <h3 class="st-scene-title" aria-live="polite">${esc(scene.title[eff])}</h3>
       <div class="st-reading" data-st-reading tabindex="0">
-        <p class="st-narration" aria-live="polite">${esc(scene.narration[lang])}</p>
-        <span class="pt-cite">${esc(scene.citation[lang])}</span>
+        <p class="st-narration" aria-live="polite">${esc(scene.narration[eff])}</p>
+        <span class="pt-cite">${esc(scene.citation[eff])}</span>
       </div>
       <div class="st-foot">
         <button type="button" class="st-commentary-toggle" lang="${lang}" data-st-commentary aria-controls="${commentary.id}" aria-expanded="${!commentary.hidden}">${commentaryTitle()} <bdi dir="ltr">(${STORY_COMMENTARIES[spec.id].length})</bdi></button>
@@ -441,7 +444,7 @@ export function createStoryTheater(
     } else if (ev.code === 'ArrowRight' || ev.code === 'ArrowLeft') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      const dir = (ev.code === 'ArrowRight') === (lang === 'en') ? 1 : -1;
+      const dir = (ev.code === 'ArrowRight') === (lang !== 'he') ? 1 : -1;
       const next = sceneIdx + dir;
       if (next >= 0 && next < spec.scenes.length) enterScene(next);
     } else if (ev.code === 'Escape') {
@@ -518,7 +521,7 @@ export function createStoryTheater(
         el.hidden = true;
         continue;
       }
-      const txt = lbl.text[lang];
+      const txt = lbl.text[baseLang(lang)];
       const metric = labelMetrics[i]!;
       if (el.textContent !== txt) {
         el.textContent = txt;
@@ -606,18 +609,19 @@ export function createStoryTheater(
   const getVrView = (): VRStoryView | null => {
     if (!spec) return null;
     const isHe = lang === 'he';
+    const eff = baseLang(lang);
     const scene = spec.scenes[sceneIdx]!;
     const totalScenes = spec.scenes.length;
     const progress = Math.min(1, elapsed / scene.durationSec);
     return {
       id: spec.id,
-      storyTitle: spec.title[lang],
+      storyTitle: localizeStoryTitle(lang, spec.id, spec.title[eff]),
       sceneCountLabel: isHe ? `סצנה ${sceneIdx + 1}/${totalScenes}` : `Scene ${sceneIdx + 1}/${totalScenes}`,
       sceneIdx,
       totalScenes,
-      sceneTitle: scene.title[lang],
-      narration: scene.narration[lang],
-      citation: scene.citation[lang],
+      sceneTitle: scene.title[eff],
+      narration: scene.narration[eff],
+      citation: scene.citation[eff],
       progress,
       playing,
       soundOn,

@@ -14,6 +14,7 @@
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
+import { baseLang } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../data/units';
 import {
@@ -331,10 +332,11 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const prevPartsScroll = root.querySelector<HTMLElement>('.ki-parts-list')?.scrollTop ?? 0;
 
     const { kli, parts } = state;
+    const eff = baseLang(lang);
     const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
     const isArchaeology = category.id === 'archaeology';
-    const t = { ...LABELS[lang], ...(isArchaeology ? ARCHAEOLOGY_LABELS[lang] : {}) };
-    const isHe = lang === 'he';
+    const t = { ...LABELS[eff], ...(isArchaeology ? ARCHAEOLOGY_LABELS[eff] : {}) };
+    const isHe = eff === 'he';
     const explodePct = Math.round(explodeVal * 100);
     const slicePct = Math.round(cutawayPos * 100);
     const hasXrayParts = parts.some((p) => p.xrayShell);
@@ -355,13 +357,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const categoryHtml = KLI_CATEGORIES.map((group) => {
       const current = group === category;
       return `<button type="button" class="ki-category-btn${current ? ' is-active' : ''}" data-ki-category="${group.id}" aria-pressed="${current}">
-        ${esc(group.title[lang])}<span class="ki-category-count">${group.vessels.length}</span>
+        ${esc(group.title[eff])}<span class="ki-category-count">${group.vessels.length}</span>
       </button>`;
     }).join('');
     const vesselPillsHtml = category.vessels.map((id) => {
       const k = INSPECTABLE_KEILIM.find((item) => item.id === id)!;
       const isCurrent = k.id === kli.id;
-      return `<button type="button" class="ki-vessel-btn${isCurrent ? ' is-active' : ''}" data-ki-kli="${k.id}" aria-pressed="${isCurrent}">${esc(k.shortTitle[lang])}</button>`;
+      return `<button type="button" class="ki-vessel-btn${isCurrent ? ' is-active' : ''}" data-ki-kli="${k.id}" aria-pressed="${isCurrent}">${esc(k.shortTitle[eff])}</button>`;
     }).join('');
     const navRow = (name: string, label: string, buttons: string) => `
       <div class="ki-nav-row" dir="ltr">
@@ -389,7 +391,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         return `
           <div class="ki-part-card${isSel ? ' is-selected' : ''}" data-ki-part-card="${esc(part.id)}">
             <button type="button" class="ki-part-trigger" data-ki-part="${esc(part.id)}" aria-expanded="${isSel}">
-              <span class="ki-part-title">${esc(part.name[lang])}</span>
+              <span class="ki-part-title">${esc(part.name[eff])}</span>
               <span class="ki-part-meta">
                 ${part.xrayShell ? `<span class="ki-shell-tag">${esc(t.shellBadge)}</span>` : ''}
                 <span class="ki-part-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
@@ -400,12 +402,12 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
                 ? `<div class="ki-part-body">
                     <div class="ki-part-measure">
                       <span class="ki-part-label">${esc(t.measureLabel)}</span>
-                      <span>${formatMeasure(part.measure[lang], lang, amahStandard, isArchaeology)}</span>
+                      <span>${formatMeasure(part.measure[eff], eff, amahStandard, isArchaeology)}</span>
                     </div>
-                    <p class="ki-part-detail">${esc(part.detail[lang])}</p>
+                    <p class="ki-part-detail">${esc(part.detail[eff])}</p>
                     <div class="ki-part-cite">
                       <span class="ki-part-label">${esc(t.sourceLabel)}</span>
-                      <span>${esc(part.citation[lang])}</span>
+                      <span>${esc(part.citation[eff])}</span>
                     </div>
                   </div>`
                 : ''
@@ -416,13 +418,13 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     const selectedBannerHtml = selectedPart
       ? `
-        <div class="ki-part-banner" role="region" aria-label="${esc(selectedPart.name[lang])}">
+        <div class="ki-part-banner" role="region" aria-label="${esc(selectedPart.name[eff])}">
           <div class="ki-part-banner-info">
             <div class="ki-part-banner-head">
-              <strong class="ki-part-banner-name">${esc(selectedPart.name[lang])}</strong>
-              <span class="ki-part-banner-measure">${formatMeasure(selectedPart.measure[lang], lang, amahStandard, isArchaeology)}</span>
+              <strong class="ki-part-banner-name">${esc(selectedPart.name[eff])}</strong>
+              <span class="ki-part-banner-measure">${formatMeasure(selectedPart.measure[eff], eff, amahStandard, isArchaeology)}</span>
             </div>
-            <p class="ki-part-banner-note">${esc(selectedPart.detail[lang])}</p>
+            <p class="ki-part-banner-note">${esc(selectedPart.detail[eff])}</p>
           </div>
           <div class="ki-part-banner-actions">
             <button type="button" class="ki-banner-btn ki-banner-details" data-ki-banner-details>${esc(t.partDetails)}</button>
@@ -451,16 +453,16 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           <div class="ki-title-group">
             <div class="ki-title-row">
               <span class="ki-badge">${esc(t.studioBadge)}</span>
-              <span class="ki-measure-pill">${formatMeasure(kli.measure[lang], lang, amahStandard, isArchaeology, true)}</span>
+              <span class="ki-measure-pill">${formatMeasure(kli.measure[eff], eff, amahStandard, isArchaeology, true)}</span>
             </div>
             <h2 class="ki-title">
-              <span class="ki-title-main">${esc(kli.title[lang])}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
+              <span class="ki-title-main">${esc(kli.title[eff])}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
             </h2>
             <div class="ki-mobile-sub-row">
               <p class="ki-mobile-sub"${isHe ? '' : ' lang="he"'}>${esc(mobileSubtitle)}</p>
               ${amahPillHtml}
             </div>
-            <p class="ki-subtitle">${esc(kli.subtitle[lang])}</p>
+            <p class="ki-subtitle">${esc(kli.subtitle[eff])}</p>
           </div>
           <div class="ki-header-actions">
             <button type="button" class="ki-action-btn ki-desktop-only" data-ki-reset>${esc(t.resetView)}</button>
@@ -653,8 +655,8 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               ${partsHtml}
             </div>
             <div class="ki-parts-footer">
-              <p class="ki-kli-summary">${esc(kli.summary[lang])}</p>
-              <span class="ki-kli-cite">${esc(kli.citation[lang])}</span>
+              <p class="ki-kli-summary">${esc(kli.summary[eff])}</p>
+              <span class="ki-kli-cite">${esc(kli.citation[eff])}</span>
             </div>
           </aside>
         </div>
@@ -850,7 +852,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       for (const readout of root.querySelectorAll<HTMLElement>('[data-ki-explode-val]')) {
         readout.textContent = `${rounded}%`;
       }
-      const t = LABELS[lang];
+      const t = LABELS[baseLang(lang)];
       for (const toggleBtn of root.querySelectorAll<HTMLButtonElement>('[data-ki-explode-toggle]')) {
         toggleBtn.textContent = explodeVal > 0.5 ? t.assembleBtn : t.explodeBtn;
         toggleBtn.classList.toggle('is-active', explodeVal > 0.05);

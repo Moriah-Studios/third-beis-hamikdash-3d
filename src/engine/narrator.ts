@@ -49,7 +49,7 @@ const CHUNK_LIMIT = 140;
 const VOICE_WAIT_MS = 1200;
 const START_LIMIT_MS = 4000;
 /** Characters per second at rate 1. Hebrew is written without vowels, so it has fewer letters for the same speech. */
-const CHARS_PER_SECOND: Readonly<Record<Lang, number>> = { en: 14.5, he: 11 };
+const CHARS_PER_SECOND: Readonly<Record<Lang, number>> = { en: 14.5, he: 11, fr: 15, ru: 14, es: 15 };
 
 /** Split text at sentence ends, then join short sentences up to `limit` characters. A long sentence stays whole. */
 export function splitNarration(text: string, limit = CHUNK_LIMIT): string[] {
@@ -81,9 +81,22 @@ function spoken(text: string, lang: Lang): string {
 }
 
 const tagOf = (voice: SpeechSynthesisVoice): string => voice.lang.replace('_', '-').toLowerCase();
-const matches = (voice: SpeechSynthesisVoice, lang: Lang): boolean =>
+const VOICE_MATCH: Readonly<Record<Lang, RegExp>> = {
+  en: /^en(-|$)/,
   // `iw` is the old code for Hebrew, still used by Android.
-  (lang === 'he' ? /^(he|iw)(-|$)/ : /^en(-|$)/).test(tagOf(voice));
+  he: /^(he|iw)(-|$)/,
+  fr: /^fr(-|$)/,
+  ru: /^ru(-|$)/,
+  es: /^es(-|$)/,
+};
+const DEFAULT_VOICE_LANG: Readonly<Record<Lang, string>> = {
+  en: 'en-US',
+  he: 'he-IL',
+  fr: 'fr-FR',
+  ru: 'ru-RU',
+  es: 'es-ES',
+};
+const matches = (voice: SpeechSynthesisVoice, lang: Lang): boolean => VOICE_MATCH[lang].test(tagOf(voice));
 
 const CLEAR_VOICE = /natural|neural|premium|enhanced|google|samantha|daniel|aria|jenny|carmit/i;
 /** Sound-effect voices that macOS lists beside its real ones. */
@@ -208,7 +221,7 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
     const utterance = new SpeechSynthesisUtterance(spoken(chunk, lang));
     const voice = voiceFor(lang);
     if (voice) utterance.voice = voice;
-    utterance.lang = voice?.lang.replace('_', '-') ?? (lang === 'he' ? 'he-IL' : 'en-US');
+    utterance.lang = voice?.lang.replace('_', '-') ?? DEFAULT_VOICE_LANG[lang];
     utterance.rate = rate;
     current = utterance;
 

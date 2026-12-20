@@ -18,7 +18,7 @@
 import { recordPlaythroughCompleted } from '../data/progressStore';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { getLocalizedSource, type Lang } from '../data/i18n';
+import { baseLang, getLocalizedSource, type Lang } from '../data/i18n';
 import type { SourceEntry } from '../data/sources';
 import { AMAH_STANDARDS, formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { sceneKeysBlocked, type WalkPerspective } from '../cinematic/flythrough';
@@ -477,18 +477,19 @@ export function createPlaythroughOverlay(
     }
     compass.hidden = false;
     const isHe = lang === 'he';
+    const eff = baseLang(lang);
     const meta = PLAYTHROUGH_META[spec.id];
     const { step, interaction: interact } = current();
     const total = spec.steps.length;
     const dress = getDressNote(meta.role, era, props.has('bigdei_lavan'));
 
     const eraOptions = meta.availableEras.map((e) =>
-      `<option value="${e}"${e === era ? ' selected' : ''}>${esc(ERA_SHORT_LABELS[e][lang])}</option>`,
+      `<option value="${e}"${e === era ? ' selected' : ''}>${esc(ERA_SHORT_LABELS[e][eff])}</option>`,
     ).join('');
 
     const stepLabel = completed
       ? (isHe ? 'המסע הושלם!' : 'Journey Complete!')
-      : `${interact.actionVerb[lang]} — ${interact.actorName[lang]}`;
+      : `${interact.actionVerb[eff]} — ${interact.actorName[eff]}`;
 
     const modeBtn = (m: PlaythroughPlayMode, en: string, he: string) =>
       `<button type="button" class="pt-mode-btn${mode === m ? ' is-active' : ''}" data-pt-mode="${m}" aria-pressed="${mode === m}">${esc(isHe ? he : en)}</button>`;
@@ -496,7 +497,7 @@ export function createPlaythroughOverlay(
     compass.innerHTML = `
       <div class="pt-compass-row">
         <div class="pt-compass-left">
-          <span class="pt-role">${esc(spec.roleBadge[lang])}</span>
+          <span class="pt-role">${esc(spec.roleBadge[eff])}</span>
           <span class="pt-progress" dir="ltr">${stepIdx + 1}/${total}</span>
           <select class="pt-era-select" data-pt-era aria-label="${isHe ? 'בחר תקופה' : 'Choose Era'}">${eraOptions}</select>
         </div>
@@ -522,17 +523,18 @@ export function createPlaythroughOverlay(
         <button type="button" class="pt-mini-btn pt-compass-exit" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
       </div>
       <div class="pt-compass-sub">
-        <span class="pt-dress-note">${esc(dress[lang])}</span>
-        ${badges.length ? `<span class="pt-inv-inline">${badges.map((b) => `<i class="pt-badge">• ${esc(b[lang])}</i>`).join('')}</span>` : ''}
+        <span class="pt-dress-note">${esc(dress[eff])}</span>
+        ${badges.length ? `<span class="pt-inv-inline">${badges.map((b) => `<i class="pt-badge">• ${esc(b[eff])}</i>`).join('')}</span>` : ''}
       </div>
     `;
     compassDistEl = compass.querySelector('[data-pt-dist]');
     compassAutoBtn = compass.querySelector('[data-pt-autowalk]');
-    compass.setAttribute('aria-label', step.title[lang]);
+    compass.setAttribute('aria-label', step.title[eff]);
   };
 
   /** Render hands-on Sheep Inspection (Bedikas Mumim) mini-game for Pesach Step 1! */
   const renderSheepMiniGame = (isHe: boolean): string => {
+    const eff = isHe ? 'he' : 'en';
     const cand = SHEEP_CANDIDATES[sheepIdx]!;
     const checked = sheepChecked.get(cand.id) ?? new Set<string>();
     const allChecked = cand.checks.every((ch) => checked.has(ch.id));
@@ -542,7 +544,7 @@ export function createPlaythroughOverlay(
       <details class="pt-guide-box">
         <summary>${esc(isHe ? 'מדריך בדיקת מומים: מה מחפשים בכבש?' : 'Halachic Guide: What to Look For')}</summary>
         <ul class="pt-guide-list">
-          ${SHEEP_INSPECTION_GUIDE.map((g) => `<li>${esc(g[lang])}</li>`).join('')}
+          ${SHEEP_INSPECTION_GUIDE.map((g) => `<li>${esc(g[eff])}</li>`).join('')}
         </ul>
       </details>
       <div class="pt-cand-tabs">
@@ -551,23 +553,23 @@ export function createPlaythroughOverlay(
           const hasBad = st ? c.checks.some((ch) => st.has(ch.id) && !ch.ok) : false;
           const allGood = st ? c.checks.every((ch) => st.has(ch.id) && ch.ok) : false;
           const mark = hasBad ? ' ×' : allGood ? ` ${CHECK_SVG}` : '';
-          return `<button type="button" class="pt-cand-tab${idx === sheepIdx ? ' is-active' : ''}${hasBad ? ' is-bad' : ''}${allGood ? ' is-good' : ''}" data-pt-sheep-idx="${idx}">${esc(c.name[lang])}${mark}</button>`;
+          return `<button type="button" class="pt-cand-tab${idx === sheepIdx ? ' is-active' : ''}${hasBad ? ' is-bad' : ''}${allGood ? ' is-good' : ''}" data-pt-sheep-idx="${idx}">${esc(c.name[eff])}${mark}</button>`;
         }).join('')}
       </div>
       <div class="pt-cand-card">
-        <p class="pt-cand-sum">${esc(cand.summary[lang])}</p>
+        <p class="pt-cand-sum">${esc(cand.summary[eff])}</p>
         <div class="pt-check-grid">
           ${cand.checks.map((ch) => {
             const done = checked.has(ch.id);
             const cls = done ? (ch.ok ? ' is-ok' : ' is-bad') : '';
             const icon = done ? (ch.ok ? `${CHECK_SVG} ` : '× ') : '• ';
-            return `<button type="button" class="pt-check-btn${cls}" data-pt-sheep-check="${ch.id}">${icon}${esc(ch.label[lang])}</button>`;
+            return `<button type="button" class="pt-check-btn${cls}" data-pt-sheep-check="${ch.id}">${icon}${esc(ch.label[eff])}</button>`;
           }).join('')}
         </div>
         ${sheepMsg ? `
           <div class="pt-feedback ${sheepMsg.ok ? 'is-ok' : 'is-try'}">
-            <p class="pt-fb-text">${esc(sheepMsg.text[lang])}</p>
-            ${sheepMsg.citation ? `<div class="pt-fb-foot"><span class="pt-cite">${esc(sheepMsg.citation[lang])}</span></div>` : ''}
+            <p class="pt-fb-text">${esc(sheepMsg.text[eff])}</p>
+            ${sheepMsg.citation ? `<div class="pt-fb-foot"><span class="pt-cite">${esc(sheepMsg.citation[eff])}</span></div>` : ''}
           </div>
         ` : ''}
         <div class="pt-footer">
@@ -587,25 +589,28 @@ export function createPlaythroughOverlay(
 
   /** Render hands-on Seven-Species Bikkurim Basket Builder for Shavuos Step 1! */
   const renderBikkurimMiniGame = (isHe: boolean): string => {
+    const eff = isHe ? 'he' : 'en';
     const count = bikkurimPacked.size;
     return `
       <div class="pt-prompt">${esc(isHe ? `בחר 4 פירות משבעת המינים לטנא שלך (${count}/4):` : `Pack 4 valid Seven-Species fruits into your basket (${count}/4):`)}</div>
       <div class="pt-check-grid">
         ${BIKKURIM_ORCHARD_ITEMS.map((item) => {
           const chosen = bikkurimPacked.has(item.id);
-          return `<button type="button" class="pt-check-btn${chosen ? ' is-ok' : ''}" data-pt-fruit="${item.id}" ${chosen ? 'disabled' : ''}>${chosen ? `${CHECK_SVG} ` : '+ '}${esc(item.label[lang])}</button>`;
+          return `<button type="button" class="pt-check-btn${chosen ? ' is-ok' : ''}" data-pt-fruit="${item.id}" ${chosen ? 'disabled' : ''}>${chosen ? `${CHECK_SVG} ` : '+ '}${esc(item.label[eff])}</button>`;
         }).join('')}
       </div>
       ${bikkurimMsg ? `
         <div class="pt-feedback ${bikkurimMsg.ok ? 'is-ok' : 'is-try'}">
-          <p class="pt-fb-text">${esc(bikkurimMsg.text[lang])}</p>
+          <p class="pt-fb-text">${esc(bikkurimMsg.text[eff])}</p>
         </div>
       ` : ''}
     `;
   };
 
   /** Render hands-on Morning Payis Finger-Count Lottery for Kohen Step 2! */
-  const renderPayisMiniGame = (isHe: boolean): string => `
+  const renderPayisMiniGame = (isHe: boolean): string => {
+    const eff = isHe ? 'he' : 'en';
+    return `
     <div class="pt-prompt">${esc(isHe ? 'מעגל הפיס לתרומת הדשן — כיצד תשתתף במניין?' : 'Circle of Kohanim for Terumas HaDeshen — how do you join the count?')}</div>
     ${payisStage === 'ready' ? `
       <div class="pt-choices">
@@ -614,9 +619,9 @@ export function createPlaythroughOverlay(
       </div>
       ${payisWrongMsg ? `
         <div class="pt-feedback is-try">
-          <p class="pt-fb-text">${esc(payisWrongMsg.text[lang])}</p>
+          <p class="pt-fb-text">${esc(payisWrongMsg.text[eff])}</p>
           <div class="pt-fb-foot">
-            <span class="pt-cite">${esc(payisWrongMsg.citation[lang])}</span>
+            <span class="pt-cite">${esc(payisWrongMsg.citation[eff])}</span>
             ${payisWrongMsg.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${payisWrongMsg.sourceId}">${isHe ? 'למקורות' : 'Sources'}</button>` : ''}
           </div>
         </div>
@@ -630,6 +635,7 @@ export function createPlaythroughOverlay(
       </div>
     `}
   `;
+  };
 
   /** Render hands-on Yom Kippur Golden Kalpi Draw for Step 1! */
   const renderGoralMiniGame = (isHe: boolean): string => `
@@ -700,6 +706,7 @@ export function createPlaythroughOverlay(
       return;
     }
     const isHe = lang === 'he';
+    const eff = baseLang(lang);
 
     card.classList.toggle('is-collapsed', collapsed);
     const toggle = `<button type="button" class="pt-mini-btn" data-pt-toggle aria-expanded="${!collapsed}">${collapsed ? (isHe ? 'הרחב' : 'Expand') : (isHe ? 'מזער' : 'Hide')}</button>`;
@@ -712,7 +719,7 @@ export function createPlaythroughOverlay(
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
-            <span class="pt-role">${esc(spec.roleBadge[lang])}</span>
+            <span class="pt-role">${esc(spec.roleBadge[eff])}</span>
             <span class="pt-progress">${isHe ? 'הושלם' : 'Complete'}</span>
           </div>
           <div class="pt-head-btns">
@@ -720,12 +727,12 @@ export function createPlaythroughOverlay(
             <button type="button" class="pt-mini-btn" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
           </div>
         </div>
-        <h3 class="pt-title pt-done-title">${esc(current().completion.title[lang])}</h3>
-        <p class="pt-body">${esc(current().completion.summary[lang])}</p>
-        ${badges.length ? `<div class="pt-badges">${badges.map((b) => `<span class="pt-badge">• ${esc(b[lang])}</span>`).join('')}</div>` : ''}
+        <h3 class="pt-title pt-done-title">${esc(current().completion.title[eff])}</h3>
+        <p class="pt-body">${esc(current().completion.summary[eff])}</p>
+        ${badges.length ? `<div class="pt-badges">${badges.map((b) => `<span class="pt-badge">• ${esc(b[eff])}</span>`).join('')}</div>` : ''}
         <div class="pt-footer">
           <button type="button" class="pt-btn pt-btn-primary" data-pt-next-journey="${nextSummary.id}">
-            ${isHe ? 'המסלול הבא: ' : 'Next: '}${esc(nextSummary[lang].title)}
+            ${isHe ? 'המסלול הבא: ' : 'Next: '}${esc(nextSummary[eff].title)}
           </button>
           <button type="button" class="pt-btn" data-pt-replay>${isHe ? 'שחק שוב' : 'Replay'}</button>
         </div>
@@ -766,23 +773,23 @@ export function createPlaythroughOverlay(
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
-            <span class="pt-role">${esc(b.role[lang])}</span>
+            <span class="pt-role">${esc(b.role[eff])}</span>
           </div>
           <div class="pt-head-btns">
             ${toggle}
             <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>
           </div>
         </div>
-        <h3 class="pt-title">${esc(b.name[lang])}</h3>
-        <p class="pt-body">${esc(b.speech[lang])}</p>
+        <h3 class="pt-title">${esc(b.name[eff])}</h3>
+        <p class="pt-body">${esc(b.speech[eff])}</p>
         ${b.tactileAction ? (
           bystanderTactileDone
-            ? `<div class="pt-feedback is-ok"><p class="pt-fb-text">${esc(b.tactileAction.result[lang])}</p></div>`
-            : `<div class="pt-footer" style="margin-bottom:8px"><button type="button" class="pt-btn pt-btn-primary" data-pt-tactile>${esc(b.tactileAction.label[lang])}</button></div>`
+            ? `<div class="pt-feedback is-ok"><p class="pt-fb-text">${esc(b.tactileAction.result[eff])}</p></div>`
+            : `<div class="pt-footer" style="margin-bottom:8px"><button type="button" class="pt-btn pt-btn-primary" data-pt-tactile>${esc(b.tactileAction.label[eff])}</button></div>`
         ) : ''}
-        ${dir ? `<p class="pt-dir-box">${esc(dir[lang])}</p>` : ''}
+        ${dir ? `<p class="pt-dir-box">${esc(dir[eff])}</p>` : ''}
         <div class="pt-fb-foot">
-          <span class="pt-cite">${esc(b.citation[lang])}</span>
+          <span class="pt-cite">${esc(b.citation[eff])}</span>
           <div class="pt-head-btns">
             ${b.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${b.sourceId}">${isHe ? 'למקורות' : 'Sources'}</button>` : ''}
             ${dir ? `<button type="button" class="pt-btn pt-btn-primary pt-btn-sm" data-pt-follow-dir>${esc(isHe ? 'צעד לפי ההכוונה' : 'Follow Directions')}</button>` : ''}
@@ -818,7 +825,7 @@ export function createPlaythroughOverlay(
     card.innerHTML = `
       <div class="pt-head">
         <div class="pt-head-meta">
-          <span class="pt-role">${esc(interact.actorName[lang])}</span>
+          <span class="pt-role">${esc(interact.actorName[eff])}</span>
           <span class="pt-progress">${isHe ? `שלב ${stepIdx + 1} מתוך ${total}` : `Step ${stepIdx + 1} / ${total}`}</span>
         </div>
         <div class="pt-head-btns">
@@ -827,19 +834,19 @@ export function createPlaythroughOverlay(
         </div>
       </div>
       <div class="pt-bar"><i style="width:${((stepIdx + (canAdvance ? 1 : 0.2)) / total) * 100}%"></i></div>
-      ${collapsed ? `<div class="pt-collapsed-title">${esc(step.title[lang])}</div>` : `
-        <div class="pt-loc">${esc(`${step.location[lang]} · ${ERA_SHORT_LABELS[era][lang]}`)}</div>
-        <h3 class="pt-title">${esc(step.title[lang])}</h3>
-        <p class="pt-body">${esc(mode === 'story' ? step.narrative[lang] : interact.greeting[lang])}</p>
-        ${eraNote ? `<p class="pt-dir-box">${esc(eraNote[lang])}</p>` : ''}
+      ${collapsed ? `<div class="pt-collapsed-title">${esc(step.title[eff])}</div>` : `
+        <div class="pt-loc">${esc(`${step.location[eff]} · ${ERA_SHORT_LABELS[era][eff]}`)}</div>
+        <h3 class="pt-title">${esc(step.title[eff])}</h3>
+        <p class="pt-body">${esc(mode === 'story' ? step.narrative[eff] : interact.greeting[eff])}</p>
+        ${eraNote ? `<p class="pt-dir-box">${esc(eraNote[eff])}</p>` : ''}
         ${topics.length && !canAdvance ? `
           <div class="pt-convo-wrap">
-            ${topics.map((tp) => `<button type="button" class="pt-convo-btn" data-pt-topic="${tp.id}">• ${esc(tp.ask[lang])}</button>`).join('')}
+            ${topics.map((tp) => `<button type="button" class="pt-convo-btn" data-pt-topic="${tp.id}">• ${esc(tp.ask[eff])}</button>`).join('')}
           </div>
           ${activeTopicReply ? `
             <div class="pt-convo-reply">
-              <p>${esc(activeTopicReply.reply[lang])}</p>
-              ${activeTopicReply.citation ? `<span class="pt-cite">${esc(activeTopicReply.citation[lang])}</span>` : ''}
+              <p>${esc(activeTopicReply.reply[eff])}</p>
+              ${activeTopicReply.citation ? `<span class="pt-cite">${esc(activeTopicReply.citation[eff])}</span>` : ''}
             </div>
           ` : ''}
         ` : ''}
@@ -847,20 +854,20 @@ export function createPlaythroughOverlay(
           useBikkurimGame ? renderBikkurimMiniGame(isHe) :
             usePayisGame ? renderPayisMiniGame(isHe) :
               useGoralGame ? renderGoralMiniGame(isHe) : `
-          <div class="pt-prompt">${esc(step.prompt[lang])}</div>
+          <div class="pt-prompt">${esc(step.prompt[eff])}</div>
           <div class="pt-choices">
             ${step.choices.map((c) => {
               const isPicked = picked?.id === c.id;
               const cls = isPicked ? (c.correct ? ' is-correct' : ' is-wrong') : (canAdvance && c.correct ? ' is-correct' : '');
-              return `<button type="button" class="pt-choice${cls}" data-pt-choice="${c.id}" ${canAdvance && !isPicked ? 'disabled' : ''}>${esc(c.label[lang])}</button>`;
+              return `<button type="button" class="pt-choice${cls}" data-pt-choice="${c.id}" ${canAdvance && !isPicked ? 'disabled' : ''}>${esc(c.label[eff])}</button>`;
             }).join('')}
           </div>
         `}
         ${!hasMiniGame && picked ? `
           <div class="pt-feedback ${picked.correct ? 'is-ok' : 'is-try'}">
-            <p class="pt-fb-text">${esc(picked.feedback[lang])}</p>
+            <p class="pt-fb-text">${esc(picked.feedback[eff])}</p>
             <div class="pt-fb-foot">
-              <span class="pt-cite">${esc(picked.citation[lang])}</span>
+              <span class="pt-cite">${esc(picked.citation[eff])}</span>
               ${picked.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${picked.sourceId}">${isHe ? 'למקורות' : 'Sources'}</button>` : ''}
             </div>
           </div>
@@ -1193,10 +1200,11 @@ export function createPlaythroughOverlay(
       el.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) translate(-50%, -100%)`;
       el.style.opacity = c.opacity.toFixed(2);
       const station = c.id === 'station' ? current().interaction : null;
-      const txt = (station?.greeting ?? c.text)[lang];
+      const eff = baseLang(lang);
+      const txt = (station?.greeting ?? c.text)[eff];
       if (el.dataset.lastTxt !== txt) {
         el.dataset.lastTxt = txt;
-        el.innerHTML = `<span class="pt-callout-name">${esc((station?.actorName ?? c.speaker)[lang])}</span><span class="pt-callout-txt">${esc(txt)}</span>`;
+        el.innerHTML = `<span class="pt-callout-name">${esc((station?.actorName ?? c.speaker)[eff])}</span><span class="pt-callout-txt">${esc(txt)}</span>`;
       }
     }
 
@@ -1460,15 +1468,16 @@ export function createPlaythroughOverlay(
   const getVrView = (): VRPlaythroughView | null => {
     if (!spec) return null;
     const isHe = lang === 'he';
+    const eff = baseLang(lang);
     const meta = PLAYTHROUGH_META[spec.id];
     const { step, interaction: interactMeta } = current();
     const total = spec.steps.length;
-    const availableEras = meta.availableEras.map((e) => ({ id: e, label: ERA_SHORT_LABELS[e][lang] }));
+    const availableEras = meta.availableEras.map((e) => ({ id: e, label: ERA_SHORT_LABELS[e][eff] }));
     const distInfo = lastStationPos ? relativeArrow(lastFeet, 0, lastStationPos) : null;
     const distText = distInfo
       ? (distInfo.arrived || distInfo.distM <= 3 ? (isHe ? 'הגעת!' : 'Arrived!') : (isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`))
       : (isHe ? 'קרוב' : 'Nearby');
-    const title = current().title[lang];
+    const title = current().title[eff];
 
     let panelMode: VRPlaythroughView['panelMode'] = 'objective';
     let heading = '';
@@ -1479,13 +1488,13 @@ export function createPlaythroughOverlay(
 
     if (completed) {
       panelMode = 'completed';
-      heading = current().completion.title[lang];
-      body = current().completion.summary[lang];
-      if (badges.length) extraNote = badges.map((b) => b[lang]).join(' · ');
+      heading = current().completion.title[eff];
+      body = current().completion.summary[eff];
+      if (badges.length) extraNote = badges.map((b) => b[eff]).join(' · ');
       const nextIdx = (PLAYTHROUGH_SUMMARIES.findIndex((s) => s.id === spec!.id) + 1) % PLAYTHROUGH_SUMMARIES.length;
       const nextSummary = PLAYTHROUGH_SUMMARIES[nextIdx]!;
       buttons.push(
-        { action: `next_journey:${nextSummary.id}`, label: `${isHe ? 'המסלול הבא: ' : 'Next: '}${nextSummary[lang].title}`, accent: 'gold' },
+        { action: `next_journey:${nextSummary.id}`, label: `${isHe ? 'המסלול הבא: ' : 'Next: '}${nextSummary[eff].title}`, accent: 'gold' },
         { action: 'replay', label: isHe ? 'שחק שוב' : 'Replay', accent: 'green' },
         { action: 'close', label: isHe ? 'סיום' : 'Exit Journey', accent: 'red' },
       );
@@ -1493,14 +1502,14 @@ export function createPlaythroughOverlay(
       panelMode = 'bystander';
       const b = openBystander;
       const dir = getBystanderDirection(b, spec.id, stepIdx, era, lastFeet, lastStationPos, current().interaction);
-      heading = `${b.name[lang]} · ${b.role[lang]}`;
-      body = b.speech[lang];
-      extraNote = dir ? dir[lang] : b.citation[lang];
+      heading = `${b.name[eff]} · ${b.role[eff]}`;
+      body = b.speech[eff];
+      extraNote = dir ? dir[eff] : b.citation[eff];
       if (b.tactileAction && bystanderTactileDone) {
-        feedback = { ok: true, text: b.tactileAction.result[lang], citation: b.citation[lang] };
+        feedback = { ok: true, text: b.tactileAction.result[eff], citation: b.citation[eff] };
       }
       if (b.tactileAction && !bystanderTactileDone) {
-        buttons.push({ action: 'tactile', label: b.tactileAction.label[lang], accent: 'gold' });
+        buttons.push({ action: 'tactile', label: b.tactileAction.label[eff], accent: 'gold' });
       }
       if (dir) {
         buttons.push({ action: 'teleport_station', label: isHe ? 'השתגר ליעד הבא' : 'Teleport to Station', accent: 'green' });
@@ -1516,34 +1525,34 @@ export function createPlaythroughOverlay(
       const usePayisGame = !canAdvance && step.id === 'kohen_payis';
       const useGoralGame = !canAdvance && step.id === 'yk_goralos';
 
-      heading = `${interactMeta.actorName[lang]} — ${step.title[lang]}`;
-      body = mode === 'story' ? step.narrative[lang] : interactMeta.greeting[lang];
+      heading = `${interactMeta.actorName[eff]} — ${step.title[eff]}`;
+      body = mode === 'story' ? step.narrative[eff] : interactMeta.greeting[eff];
       if (activeTopicReply) {
-        extraNote = activeTopicReply.reply[lang];
+        extraNote = activeTopicReply.reply[eff];
       } else if (useSheepGame) {
         const cand = SHEEP_CANDIDATES[sheepIdx]!;
-        extraNote = `${cand.name[lang]}: ${cand.summary[lang]}`;
+        extraNote = `${cand.name[eff]}: ${cand.summary[eff]}`;
       } else if (useBikkurimGame) {
         extraNote = isHe
           ? `בחר 4 פירות משבעת המינים (${bikkurimPacked.size}/4 נבחרו)`
           : `Pack 4 Seven-Species fruits (${bikkurimPacked.size}/4 packed)`;
       } else if (eraNote) {
-        extraNote = eraNote[lang];
+        extraNote = eraNote[eff];
       }
 
       if (useSheepGame) {
-        if (sheepMsg) feedback = { ok: sheepMsg.ok, text: sheepMsg.text[lang], citation: sheepMsg.citation?.[lang] };
+        if (sheepMsg) feedback = { ok: sheepMsg.ok, text: sheepMsg.text[eff], citation: sheepMsg.citation?.[eff] };
         const cand = SHEEP_CANDIDATES[sheepIdx]!;
         const checked = sheepChecked.get(cand.id) ?? new Set<string>();
         const foundBlemish = cand.checks.some((ch) => checked.has(ch.id) && !ch.ok);
         SHEEP_CANDIDATES.forEach((c, idx) => {
-          buttons.push({ action: `sheep_idx:${idx}`, label: c.name[lang], active: idx === sheepIdx });
+          buttons.push({ action: `sheep_idx:${idx}`, label: c.name[eff], active: idx === sheepIdx });
         });
         cand.checks.forEach((ch) => {
           const done = checked.has(ch.id);
           buttons.push({
             action: `sheep_check:${ch.id}`,
-            label: ch.label[lang],
+            label: ch.label[eff],
             active: done,
             accent: done ? (ch.ok ? 'green' : 'red') : undefined,
           });
@@ -1557,12 +1566,12 @@ export function createPlaythroughOverlay(
           disabled: foundBlemish,
         });
       } else if (useBikkurimGame) {
-        if (bikkurimMsg) feedback = { ok: bikkurimMsg.ok, text: bikkurimMsg.text[lang] };
+        if (bikkurimMsg) feedback = { ok: bikkurimMsg.ok, text: bikkurimMsg.text[eff] };
         for (const item of BIKKURIM_ORCHARD_ITEMS) {
           const chosen = bikkurimPacked.has(item.id);
           buttons.push({
             action: `fruit:${item.id}`,
-            label: item.label[lang],
+            label: item.label[eff],
             active: chosen,
             accent: chosen ? 'green' : undefined,
             disabled: chosen,
@@ -1597,15 +1606,15 @@ export function createPlaythroughOverlay(
         }
       } else {
         if (picked) {
-          feedback = { ok: picked.correct, text: picked.feedback[lang], citation: picked.citation[lang] };
+          feedback = { ok: picked.correct, text: picked.feedback[eff], citation: picked.citation[eff] };
         } else {
-          extraNote = activeTopicReply ? activeTopicReply.reply[lang] : step.prompt[lang];
+          extraNote = activeTopicReply ? activeTopicReply.reply[eff] : step.prompt[eff];
         }
         for (const c of step.choices) {
           const isPicked = picked?.id === c.id;
           buttons.push({
             action: `choice:${c.id}`,
-            label: c.label[lang],
+            label: c.label[eff],
             active: isPicked,
             accent: isPicked ? (c.correct ? 'green' : 'red') : undefined,
             disabled: canAdvance && !isPicked,
@@ -1615,7 +1624,7 @@ export function createPlaythroughOverlay(
 
       if (!canAdvance) {
         for (const tp of topics.slice(0, 2)) {
-          buttons.push({ action: `topic:${tp.id}`, label: tp.ask[lang], active: activeTopicReply?.ask.en === tp.ask.en });
+          buttons.push({ action: `topic:${tp.id}`, label: tp.ask[eff], active: activeTopicReply?.ask.en === tp.ask.en });
         }
       }
       if (canAdvance) {
@@ -1628,11 +1637,11 @@ export function createPlaythroughOverlay(
       buttons.push({ action: 'dismiss', label: isHe ? 'חזור להליכה' : 'Keep Walking' });
     } else {
       panelMode = 'objective';
-      heading = `${interactMeta.actionVerb[lang]} — ${interactMeta.actorName[lang]}`;
-      body = step.title[lang];
+      heading = `${interactMeta.actionVerb[eff]} — ${interactMeta.actorName[eff]}`;
+      body = step.title[eff];
       extraNote = nearestTarget
-        ? `${isHe ? 'קרוב ליעד: ' : 'Nearby: '}${nearestTarget.info.name[lang]}`
-        : `${step.location[lang]} · ${distText}`;
+        ? `${isHe ? 'קרוב ליעד: ' : 'Nearby: '}${nearestTarget.info.name[eff]}`
+        : `${step.location[eff]} · ${distText}`;
       if (nearestTarget) {
         buttons.push({
           action: 'interact_nearest',
@@ -1673,13 +1682,13 @@ export function createPlaythroughOverlay(
     return {
       id: spec.id,
       title,
-      roleBadge: spec.roleBadge[lang],
+      roleBadge: spec.roleBadge[eff],
       stepLabel: isHe ? `שלב ${stepIdx + 1}/${total}` : `Step ${stepIdx + 1}/${total}`,
       era,
       availableEras,
       distText,
-      stationName: interactMeta.actorName[lang],
-      stationVerb: interactMeta.actionVerb[lang],
+      stationName: interactMeta.actorName[eff],
+      stationVerb: interactMeta.actionVerb[eff],
       panelMode,
       heading,
       body,

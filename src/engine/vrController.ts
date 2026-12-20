@@ -5,7 +5,7 @@ import { AMAH_STANDARDS, BASE_AMAH_METERS, templeAmosToWorldMeters } from '../da
 import { TEMPLE_ERAS } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_MENU, type AweMomentId, type PlaythroughMenuId, type StoryId } from '../data/grandeur';
-import type { Lang } from '../data/i18n';
+import { baseLang, type Lang } from '../data/i18n';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
 import type { ShittahOptions } from '../data/shittos';
 import type { GuideId, Quality } from '../ui/hud';
@@ -1271,7 +1271,7 @@ export function createVRController(options: VRControllerOptions): VRController {
           w: heightW,
           h: 48,
           active: comfort.heightMode === mode.id,
-          label: mode[state.lang],
+          label: mode[baseLang(state.lang)],
           onClick: () => {
             comfort.heightMode = mode.id;
             saveComfortSettings();
@@ -1436,7 +1436,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         });
 
         const summaryText = matchedPreset
-          ? matchedPreset[state.lang].summary
+          ? matchedPreset[baseLang(state.lang)].summary
           : (isHe ? `שילוב מותאם אישית של ${count} המחלוקות (נשמר אוטומטית בדפדפן).` : `Custom combination across all ${count} halachic disputes (saved automatically in browser).`);
         const tx = isHe ? PANEL_W - 34 : 34;
         ctx.textAlign = isHe ? 'right' : 'left';
@@ -1453,7 +1453,7 @@ export function createVRController(options: VRControllerOptions): VRController {
           const val = state.shittah[ctrl.key];
           const index = ctrl.values.findIndex((value) => value === val);
           const nextVal = ctrl.values[(index + 1) % ctrl.values.length];
-          const opt = shittahChoices(ctrl, state.lang)[index] ?? ctrl[state.lang].optionA;
+          const opt = shittahChoices(ctrl, state.lang)[index] ?? ctrl[baseLang(state.lang)].optionA;
           addButton({
             id: `ctrl_${ctrl.key}`,
             x: 28 + col * (cw + 14),
@@ -1461,7 +1461,7 @@ export function createVRController(options: VRControllerOptions): VRController {
             w: cw,
             h: rowHeight - 6,
             active: val !== DEFAULT_SHITTAH[ctrl.key],
-            label: `${ctrl[state.lang].title}: ${opt.label}`,
+            label: `${ctrl[baseLang(state.lang)].title}: ${opt.label}`,
             onClick: () => {
               host?.setShittah({ [ctrl.key]: nextVal });
               dirty = true;
@@ -1520,7 +1520,7 @@ export function createVRController(options: VRControllerOptions): VRController {
             h: 74,
             active: isCur,
             accent: isCur ? 'green' : undefined,
-            label: `${item[state.lang].title} · ${item[state.lang].badge}`,
+            label: `${item[baseLang(state.lang)].title} · ${item[baseLang(state.lang)].badge}`,
             onClick: () => {
               host?.startPlaythrough(item.id);
               panelView = 'playthrough';
@@ -1546,7 +1546,7 @@ export function createVRController(options: VRControllerOptions): VRController {
               h: 58,
               active: isCur,
               accent: isCur ? 'green' : undefined,
-              label: `${item[state.lang].title} · ${item[state.lang].badge}`,
+              label: `${item[baseLang(state.lang)].title} · ${item[baseLang(state.lang)].badge}`,
               onClick: () => {
                 host?.startStory(item.id, 0);
                 panelView = 'story';
@@ -1565,7 +1565,7 @@ export function createVRController(options: VRControllerOptions): VRController {
               y: 214 + row * 94,
               w: aw,
               h: 80,
-              label: `${moment[state.lang].title} · ${moment[state.lang].badge}`,
+              label: `${moment[baseLang(state.lang)].title} · ${moment[baseLang(state.lang)].badge}`,
               onClick: () => {
                 host?.playAweMoment(moment.id);
                 toggleMenu(false);

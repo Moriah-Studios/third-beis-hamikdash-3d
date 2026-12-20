@@ -1,9 +1,40 @@
 import { AMAH, HAR_HABAYIS, FLYTHROUGH_CHAPTERS, POI_LIST } from './dimensions'
 import type { FestivalEventId } from './events'
+import type { LocalePack } from './locales/fr'
 import { SOURCE_MAP } from './sources'
 import type { SourceCategory, TorahCitation } from './sources'
 
-export type Lang = 'en' | 'he'
+export type Lang = 'en' | 'he' | 'fr' | 'ru' | 'es'
+export type BaseLang = 'en' | 'he'
+export type { LocalePack }
+
+export const SUPPORTED_LANGS: readonly Lang[] = ['en', 'he', 'fr', 'ru', 'es']
+
+export const baseLang = (lang: Lang): BaseLang => (lang === 'he' ? 'he' : 'en')
+
+export const isLang = (value: string | null | undefined): value is Lang =>
+  value === 'en' || value === 'he' || value === 'fr' || value === 'ru' || value === 'es'
+
+export const LANG_LABELS: Readonly<Record<Lang, { readonly short: string; readonly native: string }>> = {
+  en: { short: 'EN', native: 'English' },
+  he: { short: 'עברית', native: 'עברית' },
+  fr: { short: 'FR', native: 'Français' },
+  ru: { short: 'RU', native: 'Русский' },
+  es: { short: 'ES', native: 'Español' },
+}
+
+export function detectBrowserLang(): Lang {
+  if (typeof navigator === 'undefined') return 'en'
+  const candidates = navigator.languages?.length ? navigator.languages : (navigator.language ? [navigator.language] : [])
+  for (const raw of candidates) {
+    const primary = raw.toLowerCase().split(/[-_]/)[0]
+    if (primary === 'he' || primary === 'iw') return 'he'
+    if (primary === 'fr') return 'fr'
+    if (primary === 'ru') return 'ru'
+    if (primary === 'es') return 'es'
+  }
+  return 'en'
+}
 
 export interface LocalizedChapter {
   title: string
@@ -155,6 +186,16 @@ const messages: Record<string, readonly [string, string]> = {
   title: ['The Third Beis HaMikdash', 'בית המקדש השלישי'],
   presentOnlyTitle: ['Har HaBayis Today', 'הר הבית היום'],
   brandHebrew: ['בֵּית הַמִּקְדָּשׁ הַשְּׁלִישִׁי', 'בֵּית הַמִּקְדָּשׁ הַשְּׁלִישִׁי'],
+  betaBadge: ['BETA', 'בטא'],
+  betaBadgeTitle: [
+    'Beta release — active architectural, halachic, and visual development',
+    'גרסת בטא — בפיתוח אדריכלי, הלכתי וחזותי שוטף',
+  ],
+  stagingBadge: ['STAGING', 'בדיקות'],
+  stagingBadgeTitle: [
+    'Staging preview build — pre-release testing environment',
+    'סביבת בדיקות — גרסת תצוגה מקדימה לפני פרסום',
+  ],
   appLabel: ['Three-dimensional view of the Beis HaMikdash', 'מראה בית המקדש בתלת־ממד'],
   description: ['A cinematic three-dimensional view of the Third Beis HaMikdash.', 'סיור מצולם בדגם תלת־ממדי של בית המקדש השלישי.'],
   scale: [`1 Amah = ${AMAH} m · ${side} × ${side} Amos`, `אמה אחת = ${AMAH} מ׳ · ${side} × ${side} אמות`],
@@ -206,7 +247,7 @@ const messages: Record<string, readonly [string, string]> = {
   inspector: ['Inspector', 'מדריך'], sources: ['Sources', 'מקורות'],
   shittos: ['Shittos', 'שיטות'], avodah: ['Avodah', 'עבודת המקדש'],
   export: ['Export .glb (GPL v3)', 'ייצוא הדגם (רישיון גנו 3)'], hud: ['HUD', 'תצוגה'],
-  language: ['Language', 'שפה'], english: ['English', 'אנגלית'], hebrew: ['עברית', 'עברית'],
+  language: ['Language', 'שפה'], langLabel: ['Language', 'שפה'], english: ['English', 'אנגלית'], hebrew: ['עברית', 'עברית'],
   inspectorHint: ['Tour and points of interest (I)', 'סיור ונקודות עניין (ן)'],
   sourcesHint: ['Torah sources for every detail (S in the film, / at any time)', 'מקורות לכל פרט (ד בסרט, מקש נקודה לחיפוש בכל עת)'],
   hudHint: ['Change display (H)', 'שינוי תצוגה (י)'],
@@ -285,6 +326,15 @@ const messages: Record<string, readonly [string, string]> = {
   loadingKohanim: ['The Kohanim take their places…', 'הכהנים נעמדים במקומותיהם…'],
   loadingLight: ['Kindling the morning light…', 'מאירים את אור השחר…'],
   loadingFailed: ['The view could not load', 'טעינת התצוגה נכשלה'],
+  qualityUltraLow: ['Ultra Low (Fast · No People)', 'קל במיוחד (מהיר · ללא דמויות)'],
+  showPeopleToggle: ['People in Scene', 'דמויות בסצנה'],
+  loaderSlowHint: ['Taking a while to load? Switch to Ultra-Low mode (faster, no people).', 'הטעינה אורכת זמן רב? עברו למצב קל במיוחד (מהיר יותר, ללא דמויות).'],
+  loaderSlowBtn: ['Switch to Ultra-Low', 'מעבר למצב קל במיוחד'],
+  shittahExpandAll: ['Expand all', 'פתיחת הכול'],
+  shittahCollapseAll: ['Collapse all', 'צמצום הכול'],
+  shittahPresetPrimary: ['Primary Blueprints', 'תבניות יסוד'],
+  shittahPresetCommentators: ['Commentators', 'מפרשי המקרא'],
+  shittahPresetComparisons: ['Study Comparisons', 'השוואות לעיון'],
   updateReady: ['New version ready — tap to refresh', 'גרסה חדשה מוכנה — לחצו לרענון'],
   refreshNow: ['Refresh', 'רענון'],
   rendererLabel: ['Renderer', 'מנוע תצוגה'],
@@ -351,7 +401,135 @@ const messages: Record<string, readonly [string, string]> = {
 }
 
 const strings = (index: 0 | 1) => Object.fromEntries(Object.entries(messages).map(([key, pair]) => [key, pair[index]]))
-export const UI_STRINGS: Record<Lang, Record<string, string>> = { en: strings(0), he: strings(1) }
+export const UI_STRINGS: Record<BaseLang, Record<string, string>> = { en: strings(0), he: strings(1) }
+
+type ExtraLang = Exclude<Lang, BaseLang>
+interface RuntimeLocalePack extends Omit<LocalePack, 'shittahControls'> {
+  readonly shittahControls: Readonly<Record<string, { readonly title: string; readonly options: readonly string[] | Readonly<Record<string, string>> }>>
+}
+const loadedLocales: Partial<Record<ExtraLang, RuntimeLocalePack>> = {}
+const localePromises: Partial<Record<ExtraLang, Promise<void>>> = {}
+
+export const isLocalePackLoaded = (lang: Lang): boolean =>
+  lang === 'en' || lang === 'he' || Boolean(loadedLocales[lang])
+
+export const getLoadedLocale = (lang: Lang): RuntimeLocalePack | null =>
+  lang === 'en' || lang === 'he' ? null : (loadedLocales[lang] ?? null)
+
+export async function ensureLocalePack(lang: Lang): Promise<void> {
+  if (lang === 'en' || lang === 'he' || loadedLocales[lang]) return
+  if (localePromises[lang]) return localePromises[lang]
+  const task = (
+    lang === 'fr'
+      ? import('./locales/fr').then((mod) => { loadedLocales.fr = mod.LOCALE_FR })
+      : lang === 'ru'
+        ? import('./locales/ru').then((mod) => { loadedLocales.ru = mod.LOCALE_RU })
+        : import('./locales/es').then((mod) => { loadedLocales.es = mod.LOCALE_ES })
+  ).finally(() => {
+    delete localePromises[lang]
+  })
+  localePromises[lang] = task
+  return task
+}
+
+export function t(lang: Lang, key: string, ...values: readonly (string | number)[]): string {
+  const localized = getLoadedLocale(lang)?.messages[key]
+  const text = localized ?? UI_STRINGS[baseLang(lang)][key]
+  if (text === undefined) throw new Error(`No interface text "${key}"`)
+  return values.reduce<string>((out, value, i) => out.replace(`{${i}}`, String(value)), text)
+}
+
+export function localizeSourceCategory(lang: Lang, cat: SourceCategory): string {
+  const localized = getLoadedLocale(lang)?.sourceCategories[cat]
+  if (localized) return localized
+  return lang === 'he' ? SOURCE_CATEGORY_HE[cat] : (UI_STRINGS.en[cat] ?? cat)
+}
+
+export function localizeEraName(
+  lang: Lang,
+  era: { readonly id: string; readonly en: { readonly name: string }; readonly he: { readonly name: string } },
+): string {
+  return getLoadedLocale(lang)?.eras[era.id]?.name ?? era[baseLang(lang)].name
+}
+
+export function localizeEraSubtitle(
+  lang: Lang,
+  era: { readonly id: string; readonly en: { readonly subtitle: string }; readonly he: { readonly subtitle: string } },
+): string {
+  return getLoadedLocale(lang)?.eras[era.id]?.subtitle ?? era[baseLang(lang)].subtitle
+}
+
+export function localizeShittahZone(
+  lang: Lang,
+  zone: {
+    readonly id: keyof LocalePack['shittahZones']
+    readonly en: { readonly title: string; readonly subtitle: string }
+    readonly he: { readonly title: string; readonly subtitle: string }
+  },
+): { readonly title: string; readonly subtitle: string } {
+  return getLoadedLocale(lang)?.shittahZones[zone.id] ?? zone[baseLang(lang)]
+}
+
+export function localizeShittahPreset(
+  lang: Lang,
+  preset: {
+    readonly id: string
+    readonly en: { readonly name: string; readonly summary: string; readonly citations: readonly string[] }
+    readonly he: { readonly name: string; readonly summary: string; readonly citations: readonly string[] }
+  },
+): { readonly name: string; readonly summary: string; readonly citations: readonly string[] } {
+  const fallback = preset[baseLang(lang)]
+  const pack = getLoadedLocale(lang)?.shittahPresets[preset.id]
+  if (!pack) return fallback
+  return { name: pack.name, summary: pack.summary, citations: fallback.citations }
+}
+
+interface ShittahChoiceLike {
+  readonly label: string
+  readonly description: string
+  readonly citation: string
+}
+
+export function localizeShittahControl(
+  lang: Lang,
+  control: {
+    readonly key: string
+    readonly values?: readonly (string | number | boolean)[]
+    readonly en: { readonly title: string; readonly optionA: ShittahChoiceLike; readonly optionB: ShittahChoiceLike; readonly optionC?: ShittahChoiceLike }
+    readonly he: { readonly title: string; readonly optionA: ShittahChoiceLike; readonly optionB: ShittahChoiceLike; readonly optionC?: ShittahChoiceLike }
+  },
+): { readonly title: string; readonly options: readonly ShittahChoiceLike[] } {
+  const base = control[baseLang(lang)]
+  const baseOptions = base.optionC ? [base.optionA, base.optionB, base.optionC] : [base.optionA, base.optionB]
+  const pack = getLoadedLocale(lang)?.shittahControls[control.key]
+  if (!pack) return { title: base.title, options: baseOptions }
+  return {
+    title: pack.title,
+    options: baseOptions.map((opt, idx) => {
+      const valueKey = control.values?.[idx] !== undefined ? String(control.values[idx]) : ''
+      const label = Array.isArray(pack.options)
+        ? pack.options[idx]
+        : (pack.options as Readonly<Record<string, string>>)[valueKey]
+      return {
+        label: label ?? opt.label,
+        description: opt.description,
+        citation: opt.citation,
+      }
+    }),
+  }
+}
+
+export function localizeStoryTitle(lang: Lang, id: string, fallback: string): string {
+  return getLoadedLocale(lang)?.stories[id] ?? fallback
+}
+
+export function localizeFestivalTitle(lang: Lang, id: string, fallback: string): string {
+  return getLoadedLocale(lang)?.festivals[id] ?? fallback
+}
+
+export function localizeGuidedTourTitle(lang: Lang, id: string, fallback: string): string {
+  return getLoadedLocale(lang)?.guidedTours[id] ?? fallback
+}
 
 const ltrTuple = (values: readonly number[]) => `\u2066${values.join('\u00A0×\u00A0')}\u2069`
 const size = (...amos: number[]) =>
@@ -416,9 +594,10 @@ export function ensureHebrewSources(): Promise<void> {
 
 export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry {
   if (!Object.hasOwn(SOURCE_MAP, id)) throw new RangeError('Unknown source ' + id)
-  if (lang === 'he' && heSources) return heSources[id]!
+  const effective = baseLang(lang)
+  if (effective === 'he' && heSources) return heSources[id]!
   const entry = SOURCE_MAP[id]!
-  if (lang === 'he') {
+  if (effective === 'he') {
     return {
       title: entry.titleHe,
       dimension: entry.dimension,

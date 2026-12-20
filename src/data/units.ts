@@ -1,4 +1,5 @@
-import type { Lang } from './i18n';
+import { baseLang } from './i18n';
+import type { BaseLang, Lang } from './i18n';
 
 export type HalachicUnit = 'amah' | 'amah_5' | 'kaneh' | 'tefach' | 'etzba' | 'zeres' | 'meter';
 export type Measure = number | { readonly v: number; readonly unit: HalachicUnit };
@@ -29,7 +30,7 @@ export function worldMetersToTempleAmos(wx: number, wy: number, wz: number, scal
 export const AMAH_STANDARDS = {
   rav_chaim_naeh: { meters: BASE_AMAH_METERS, label: { en: 'Rav Chaim Naeh (48 cm)', he: 'שיעור רבי חיים נאה (48 ס״מ)' } },
   chazon_ish: { meters: 0.576, label: { en: 'Chazon Ish (57.6 cm)', he: 'שיעור חזון איש (57.6 ס״מ)' } },
-} as const satisfies Record<AmahStandardId, { meters: number; label: Record<Lang, string> }>;
+} as const satisfies Record<AmahStandardId, { meters: number; label: Record<BaseLang, string> }>;
 
 const UNIT_AMOS = {
   amah: 1,
@@ -56,9 +57,12 @@ const DISPLAY_LABELS = {
   meters: { en: 'm', he: 'מ׳' },
   feet: { en: 'ft', he: 'רגל' },
 } as const;
-const numberFormat = {
+const numberFormat: Record<Lang, Intl.NumberFormat> = {
   en: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }),
   he: new Intl.NumberFormat('he', { maximumFractionDigits: 2 }),
+  fr: new Intl.NumberFormat('fr', { maximumFractionDigits: 2 }),
+  ru: new Intl.NumberFormat('ru', { maximumFractionDigits: 2 }),
+  es: new Intl.NumberFormat('es', { maximumFractionDigits: 2 }),
 };
 
 export function formatMeasure(
@@ -68,7 +72,7 @@ export function formatMeasure(
   if (!Number.isFinite(amos)) return '—';
   const meters = amos * AMAH_STANDARDS[amahStandard].meters;
   const value = displayUnit === 'amos' ? amos : displayUnit === 'meters' ? meters : meters * FEET_PER_METER;
-  return `${numberFormat[lang].format(value)} ${DISPLAY_LABELS[displayUnit][lang]}`;
+  return `${numberFormat[lang].format(value)} ${DISPLAY_LABELS[displayUnit][baseLang(lang)]}`;
 }
 
 export const HALACHIC_UNIT_RE = /(?:amos|amah|tefach|etzba|אמות|אמה|טפח|אצבע)/i;

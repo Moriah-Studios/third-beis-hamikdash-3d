@@ -1,4 +1,5 @@
 import type { Vec3 } from './dimensions'
+import { baseLang } from './i18n'
 import type { Lang } from './i18n'
 import type { AmahStandardId } from './units'
 
@@ -254,9 +255,57 @@ interface ControlText {
   optionC?: ChoiceText
 }
 
+export type ShittahZoneId =
+  | 'scale_mount'
+  | 'courts_gates'
+  | 'azarah_altar'
+  | 'sanctuary'
+  | 'vessels_garments'
+  | 'second_temple'
+
+export interface ShittahZone {
+  readonly id: ShittahZoneId
+  readonly en: { readonly title: string; readonly subtitle: string }
+  readonly he: { readonly title: string; readonly subtitle: string }
+}
+
+export const SHITTAH_ZONES: readonly ShittahZone[] = [
+  {
+    id: 'scale_mount',
+    en: { title: 'Halachic Scale & Har HaBayis', subtitle: 'Amah measure, Temple Mount boundary, and outer court plan' },
+    he: { title: 'שיעור האמה והר הבית', subtitle: 'מידת האמה, גבולות ההר ותבנית החצר החיצונה' },
+  },
+  {
+    id: 'courts_gates',
+    en: { title: 'Outer Courts, Gates & Galleries', subtitle: 'Ezras Nashim, Ritzpah, gate pillars, chambers, and western Binyan' },
+    he: { title: 'החצרות, השערים והלשכות', subtitle: 'עזרת נשים, הרצפה, עמודי השערים, הלשכות והבניין המערבי' },
+  },
+  {
+    id: 'azarah_altar',
+    en: { title: 'Azarah & Outer Altar', subtitle: 'Altar ramp direction and Yesod foundation layout' },
+    he: { title: 'העזרה והמזבח החיצון', subtitle: 'כיוון כבש המזבח וצורת יסוד המזבח' },
+  },
+  {
+    id: 'sanctuary',
+    en: { title: 'Sanctuary (Ulam, Heichal & Devir)', subtitle: 'Doors, Paroches curtains, Devir height, Even HaShtiyah, and Keruvim' },
+    he: { title: 'האולם, ההיכל וקודש הקודשים', subtitle: 'דלתות ההיכל, הפרוכת, גובה הדביר, אבן השתייה והכרובים' },
+  },
+  {
+    id: 'vessels_garments',
+    en: { title: 'Sacred Vessels & Bigdei Kehunah', subtitle: 'Menorah, Lechem HaPanim, incense altar, placement, Sefer Torah, and Me’il bells' },
+    he: { title: 'כלי המקדש ובגדי כהונה', subtitle: 'המנורה, לחם הפנים, מזבח הקטורת, כיוון הכלים, ספר התורה ופעמוני המעיל' },
+  },
+  {
+    id: 'second_temple',
+    en: { title: 'Bayis Sheni Architectural Plans', subtitle: 'Lion-shaped outline, Ta’im cells, Ulam Rovadin, and Azarah chambers' },
+    he: { title: 'תבנית בית שני', subtitle: 'צורת הארי, שלושים ושמונה התאים, הרובדים ושש הלשכות' },
+  },
+]
+
 export type ShittahControl = {
   [K in keyof ShittahOptions]: {
     key: K
+    readonly zone: ShittahZoneId
     /** The first is the default. `shittahChoices` gives the words of each, in the same order. */
     values: readonly [ShittahOptions[K], ShittahOptions[K], ...ShittahOptions[K][]]
     focusAmos: { pos: Vec3; target: Vec3; fov?: number }
@@ -284,27 +333,27 @@ export function resolveShittahValue<K extends keyof ShittahOptions>(key: K, text
 
 /** The words for each of `control.values`, in the same order. */
 export function shittahChoices(control: ShittahControl, lang: Lang): readonly ChoiceText[] {
-  const { optionA, optionB, optionC } = control[lang]
+  const { optionA, optionB, optionC } = control[baseLang(lang)]
   return optionC ? [optionA, optionB, optionC] : [optionA, optionB]
 }
 
 /** The words for the reading of this control that `options` holds. */
 export function shittahChoice(control: ShittahControl, lang: Lang, options: Readonly<ShittahOptions>): ChoiceText {
   const at = (control.values as readonly unknown[]).indexOf(options[control.key])
-  return shittahChoices(control, lang)[at] ?? control[lang].optionA
+  return shittahChoices(control, lang)[at] ?? control[baseLang(lang)].optionA
 }
 
 const choice = (label: string, description: string, citation: string): ChoiceText => ({ label, description, citation })
 
 export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   {
-    key: 'lechemShape', values: ['rambam_box', 'rashi_boat'],
+    key: 'lechemShape', zone: 'vessels_garments', values: ['rambam_box', 'rashi_boat'],
     focusAmos: { pos: [-98, 14, -5], target: [-103, 12, -4], fov: 45 },
     en: { title: 'Shape of the showbread', optionA: choice('Open box', 'An open rectangular box, according to Rambam.', 'Menachos 94b–97a · Rambam, Hilchos Temidim 5:9'), optionB: choice('Horned boat', 'A curved boat with raised ends, according to Rashi.', 'Menachos 94b · Rashi there') },
     he: { title: 'צורת לחם הפנים', optionA: choice('תיבה פרוצה', 'כמין תיבה פתוחה כדברי הרמב״ם.', 'מנחות צד ע״ב–צז ע״א · רמב״ם הלכות תמידין ומוספין ה, ט'), optionB: choice('ספינה רוקדת', 'כמין ספינה מעוגלת שקצותיה מורמים כדברי רש״י.', 'מנחות צד ע״ב · רש״י שם') },
   },
   {
-    key: 'menorahBranches', values: ['straight', 'curved'],
+    key: 'menorahBranches', zone: 'vessels_garments', values: ['straight', 'curved'],
     focusAmos: { pos: [-104.3, 12.4, 7.1], target: [-99, 11.8, 7.5], fov: 46 },
     en: {
       title: 'Menorah branches',
@@ -318,7 +367,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'keveshDirection', values: ['south', 'east'],
+    key: 'keveshDirection', zone: 'azarah_altar', values: ['south', 'east'],
     focusAmos: { pos: [47, 48, 47], target: [11, 8, 11], fov: 60 },
     en: {
       title: 'Altar ramp',
@@ -332,7 +381,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'incenseAltar', values: ['shmos_1x1x2', 'yechezkel_2x2x3'],
+    key: 'incenseAltar', zone: 'vessels_garments', values: ['shmos_1x1x2', 'yechezkel_2x2x3'],
     focusAmos: { pos: [-99.6, 13.1, -3.5], target: [-95, 11.6, 0], fov: 46 },
     en: {
       title: 'Incense altar',
@@ -346,7 +395,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'outerCourt', values: ['yechezkel_open', 'soreg_chel'],
+    key: 'outerCourt', zone: 'scale_mount', values: ['yechezkel_open', 'soreg_chel'],
     focusAmos: { pos: [161, 59, 73], target: [106, 4, 27], fov: 60 },
     en: {
       title: 'Outer court',
@@ -361,7 +410,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
   },
   {
     // The legacy value rashi_36 selects the count reported by Rabbi Dosa. Links may also name it r_dosa_36 (SHITTAH_VALUE_ALIASES).
-    key: 'meilBells', values: ['rambam_72', 'rashi_36'],
+    key: 'meilBells', zone: 'vessels_garments', values: ['rambam_72', 'rashi_36'],
     focusAmos: { pos: [-94.6, 11.1, 2.4], target: [-93.6, 11, 0], fov: 37 },
     en: {
       title: 'Bells on the Me’il',
@@ -375,7 +424,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'harHaBayisScale', values: ['amos_500', 'kanim_500'],
+    key: 'harHaBayisScale', zone: 'scale_mount', values: ['amos_500', 'kanim_500'],
     focusAmos: { pos: [1780, 2830, 810], target: [0, 18, 0], fov: 72 },
     en: {
       title: 'Boundary of Har HaBayis',
@@ -389,7 +438,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'altarYesod', values: ['partial', 'all_round'],
+    key: 'altarYesod', zone: 'azarah_altar', values: ['partial', 'all_round'],
     focusAmos: { pos: [31, 12, 27], target: [12, 5.4, 12], fov: 50 },
     en: {
       title: 'Base of the altar',
@@ -403,7 +452,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'ritzpah', values: ['on_ground', 'on_columns'],
+    key: 'ritzpah', zone: 'courts_gates', values: ['on_ground', 'on_columns'],
     focusAmos: { pos: [146, 27, 118], target: [207, 8, 168], fov: 58 },
     en: {
       title: 'Ritzpah before the chambers',
@@ -417,7 +466,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'cheruvimFacing', values: ['facing_each_other', 'facing_house'],
+    key: 'cheruvimFacing', zone: 'sanctuary', values: ['facing_each_other', 'facing_house'],
     focusAmos: { pos: [-120.6, 13.1, 0.5], target: [-124, 13.05, 0], fov: 40 },
     en: {
       title: 'Faces of the Keruvim on the Kapores',
@@ -431,7 +480,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'paroches', values: ['drawn', 'offset'],
+    key: 'paroches', zone: 'sanctuary', values: ['drawn', 'offset'],
     focusAmos: { pos: [-97.5, 15.5, 1.5], target: [-113, 17.5, 0], fov: 66 },
     en: {
       title: 'Entrance to the Kodesh HaKodashim',
@@ -445,7 +494,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'devirCeiling', values: ['amos_20', 'amos_40'],
+    key: 'devirCeiling', zone: 'sanctuary', values: ['amos_20', 'amos_40'],
     focusAmos: { pos: [-115.2, 13.5, -6.5], target: [-125.5, 31, 1.5], fov: 78 },
     en: {
       title: 'Height of the Kodesh HaKodashim',
@@ -459,7 +508,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'westernBuilding', values: ['binyan', 'open_yard'],
+    key: 'westernBuilding', zone: 'courts_gates', values: ['binyan', 'open_yard'],
     focusAmos: { pos: [-262, 92, 128], target: [-176, 8, 6], fov: 60 },
     en: {
       title: 'The Binyan in the west',
@@ -473,7 +522,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'ezrasNashim', values: ['omitted', 'included'],
+    key: 'ezrasNashim', zone: 'courts_gates', values: ['omitted', 'included'],
     focusAmos: { pos: [216, 44, 74], target: [136, 3, 0], fov: 56 },
     en: {
       title: 'Ezras Nashim (Women’s Court)',
@@ -503,7 +552,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'amahStandard', values: ['rav_chaim_naeh', 'chazon_ish'],
+    key: 'amahStandard', zone: 'scale_mount', values: ['rav_chaim_naeh', 'chazon_ish'],
     focusAmos: { pos: [150, 74, 112], target: [-30, 18, 0], fov: 60 },
     en: {
       title: 'Length of the amah',
@@ -517,7 +566,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'vesselOrientation', values: ['rambam_mixed', 'east_west', 'north_south'],
+    key: 'vesselOrientation', zone: 'vessels_garments', values: ['rambam_mixed', 'east_west', 'north_south'],
     focusAmos: { pos: [-111.2, 16.6, 0], target: [-98, 10.6, 0], fov: 66 },
     en: {
       title: 'Direction of the Menorah and the Shulchan',
@@ -533,7 +582,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'seferTorahPosition', values: ['inside_rmeir', 'outside_ryehudah'],
+    key: 'seferTorahPosition', zone: 'vessels_garments', values: ['inside_rmeir', 'outside_ryehudah'],
     focusAmos: { pos: [-119.7, 12.9, 1.9], target: [-123.1, 11, 0], fov: 44 },
     en: {
       title: 'Place of the Sefer Torah by the Aron',
@@ -547,7 +596,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'thirdTempleCheruvim', values: ['included', 'omitted'],
+    key: 'thirdTempleCheruvim', zone: 'sanctuary', values: ['included', 'omitted'],
     focusAmos: { pos: [-115.4, 14.4, 0.6], target: [-126, 15.2, 0], fov: 72 },
     en: {
       title: 'Standing Keruvim in the Kodesh HaKodashim',
@@ -561,7 +610,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'heichalDoors', values: ['tanna_kamma', 'rabbi_yehudah'],
+    key: 'heichalDoors', zone: 'sanctuary', values: ['tanna_kamma', 'rabbi_yehudah'],
     focusAmos: { pos: [-61, 15, -2.4], target: [-69.5, 14, 5], fov: 62 },
     en: {
       title: 'Doors of the Heichal',
@@ -575,7 +624,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'lionFootprint', values: ['stepped', 'rambam_taper'],
+    key: 'lionFootprint', zone: 'second_temple', values: ['stepped', 'rambam_taper'],
     focusAmos: { pos: [-1, 147, 144], target: [-96, 60, 0], fov: 55 },
     en: {
       title: 'Lion-shaped plan of the Second House',
@@ -589,7 +638,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'sheniChambersOrder', values: ['middos', 'rambam'],
+    key: 'sheniChambersOrder', zone: 'second_temple', values: ['middos', 'rambam'],
     focusAmos: { pos: [60, 150, 0], target: [-60, 20, 0], fov: 60 },
     en: {
       title: 'Six chambers of the Azarah in the Second House',
@@ -603,7 +652,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'ulamRovadin', values: ['stair_landings', 'rambam_wall_bands'],
+    key: 'ulamRovadin', zone: 'second_temple', values: ['stair_landings', 'rambam_wall_bands'],
     focusAmos: { pos: [-24, 46, 34], target: [-51, 34, 0], fov: 66 },
     en: {
       title: 'The Rovadin of the Ulam in the Second House',
@@ -617,7 +666,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'gateEilim', values: ['gatehouse', 'sixty_amos'],
+    key: 'gateEilim', zone: 'courts_gates', values: ['gatehouse', 'sixty_amos'],
     focusAmos: { pos: [150, 10, 22], target: [104, 26, 0], fov: 70 },
     en: {
       title: 'Pillars of the gates',
@@ -631,7 +680,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'lishkosHakodesh', values: ['two_rows', 'ramchal_pillars'],
+    key: 'lishkosHakodesh', zone: 'courts_gates', values: ['two_rows', 'ramchal_pillars'],
     focusAmos: { pos: [-18, 46, -152], target: [-100, 9, -80], fov: 56 },
     en: {
       title: 'Chambers beside the House',
@@ -645,7 +694,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'evenHashtiyah', values: ['center', 'rambam_west'],
+    key: 'evenHashtiyah', zone: 'sanctuary', values: ['center', 'rambam_west'],
     focusAmos: { pos: [-118.8, 13.6, 2.8], target: [-126.5, 11.4, 0], fov: 58 },
     en: {
       title: 'Place of the Even HaShtiyah and Aron',
@@ -659,7 +708,7 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'taimPlan', values: ['row_cells', 'rambam_nested'],
+    key: 'taimPlan', zone: 'second_temple', values: ['row_cells', 'rambam_nested'],
     focusAmos: { pos: [-78, 92, -62], target: [-106, 36, -24], fov: 56 },
     en: {
       title: 'Plan of the thirty-eight Ta’im in Bayis Sheni',

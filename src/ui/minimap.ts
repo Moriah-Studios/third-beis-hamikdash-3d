@@ -5,6 +5,7 @@ import {
 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { HERODIAN_AMOS, pointInPolygon } from '../data/herodianMount'
+import { baseLang } from '../data/i18n'
 import type { Lang } from '../data/i18n'
 import { worldMetersToTempleAmos } from '../data/units'
 
@@ -698,7 +699,7 @@ export class TempleMinimap {
     this.label.textContent = name
     this.toggleIcon.textContent = this.collapsed ? '+' : '−'
     // The badge has no words, so its name says where the viewer stands.
-    const place = this.current ? this.current[this.lang].name : ''
+    const place = this.current ? this.current[baseLang(this.lang)].name : ''
     const action = hebrew ? (this.collapsed ? 'לחצו להרחבה' : 'לחצו לכיווץ') : (this.collapsed ? 'tap to open' : 'tap to fold')
     this.toggle.setAttribute('aria-label', [name, place, action].filter(Boolean).join(' · '))
     this.toggle.title = this.toggle.getAttribute('aria-label')!
@@ -789,7 +790,7 @@ export class TempleMinimap {
     // The dot of the badge follows the viewer even while the map is folded.
     if (zone !== this.current) {
       this.current = zone
-      const display = zone[this.lang]
+      const display = zone[baseLang(this.lang)]
       this.pill.dataset.zone = zone.id
       this.pill.dataset.level = String(zone.level)
       this.element.style.setProperty('--zone-color', levelColors[zone.level] ?? levelColors[0]!)
@@ -869,7 +870,7 @@ export class TempleMinimap {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#f0cb88'
-    ctx.fillText(at[this.lang], center, top + 9, size - 8)
+    ctx.fillText(at[baseLang(this.lang)], center, top + 9, size - 8)
   }
 
   dispose() {

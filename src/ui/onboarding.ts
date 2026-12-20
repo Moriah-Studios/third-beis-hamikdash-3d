@@ -242,7 +242,7 @@ export class Walkthrough {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       // The steps run in the direction of writing. The last card ends with its button, not with an arrow.
-      const delta = (event.key === 'ArrowRight') === (this.lang === 'en') ? 1 : -1;
+      const delta = (event.key === 'ArrowRight') === (this.lang !== 'he') ? 1 : -1;
       if (this.step + delta < STEPS.length) this.go(delta);
     } else if (event.key === 'Enter' && target === this.card) {
       event.preventDefault();

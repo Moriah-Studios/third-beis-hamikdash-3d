@@ -24,7 +24,7 @@ import {
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV, createMaterialLibrary, getRendererMaxTextureSize } from '../materials/textures';
-import type { MaterialLibrary } from '../materials/textures';
+import type { MaterialLibrary, MaterialQuality } from '../materials/textures';
 import type {
   GroundAerialUniformRefs,
   TerrainClearUniformRefs,
@@ -2709,8 +2709,13 @@ class ContactShadePass extends GTAOPass {
 // Picture quality
 // ---------------------------------------------------------------------------
 
-export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra';
-export const QUALITY_PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high', 'ultra'];
+export type QualityPreset = 'ultra_low' | 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITY_PRESETS: readonly QualityPreset[] = ['ultra_low', 'low', 'medium', 'high', 'ultra'];
+/** Map engine quality presets to the 4-tier material library scale (`ultra_low` reuses `low`). */
+export const toMaterialQuality = (preset: QualityPreset): MaterialQuality => (preset === 'ultra_low' ? 'low' : preset);
+const isFastPreset = (preset: QualityPreset): boolean => preset === 'ultra_low' || preset === 'low';
+const skyDimensions = (preset: QualityPreset): readonly [number, number] =>
+  preset === 'ultra_low' ? [512, 256] : preset === 'low' ? [1024, 512] : [2048, 1024];
 
 /**
  * 'low' tone maps each material by itself, straight to the canvas. Flames, smoke and sunbeams give
@@ -2757,20 +2762,24 @@ interface Quality {
   /** Upper limit. A screen with fewer pixels, or a fixed ratio, stays below it. */
   pixelRatio: number;
   shadowMap: number;
+  shadows: boolean;
   bloom: boolean;
   /** Samples per pixel for contact shade. 0 turns it off. */
   contactSamples: number;
-  /** LOD screen-error multiplier (1 on high/ultra, higher on low/medium for leaner geometry). */
+  /** LOD screen-error multiplier (1 on high/ultra, higher on low/medium/ultra_low for leaner geometry). */
   detailScale: number;
-  /** Use stride-2 terrain grid (4× fewer ground tris, zero cracks) on low quality. */
+  /** Use stride-2 terrain grid (4× fewer ground tris, zero cracks) on low/ultra_low quality. */
   coarseTerrain: boolean;
+  /** Skip downloading photographic textures at boot (procedural maps remain). */
+  skipPhotoTextures: boolean;
 }
 
 const QUALITY: Record<QualityPreset, Quality> = {
-  low: { pixelRatio: 1.25, shadowMap: 1024, bloom: false, contactSamples: 0, detailScale: 2.5, coarseTerrain: true },
-  medium: { pixelRatio: 1.5, shadowMap: 2048, bloom: true, contactSamples: 0, detailScale: 1.5, coarseTerrain: false },
-  high: { pixelRatio: 1.5, shadowMap: 3072, bloom: true, contactSamples: 12, detailScale: 1.0, coarseTerrain: false },
-  ultra: { pixelRatio: 1.5, shadowMap: 4096, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false },
+  ultra_low: { pixelRatio: 0.85, shadowMap: 0, shadows: false, bloom: false, contactSamples: 0, detailScale: 4.0, coarseTerrain: true, skipPhotoTextures: true },
+  low: { pixelRatio: 1.25, shadowMap: 1024, shadows: true, bloom: false, contactSamples: 0, detailScale: 2.5, coarseTerrain: true, skipPhotoTextures: false },
+  medium: { pixelRatio: 1.5, shadowMap: 2048, shadows: true, bloom: true, contactSamples: 0, detailScale: 1.5, coarseTerrain: false, skipPhotoTextures: false },
+  high: { pixelRatio: 1.5, shadowMap: 3072, shadows: true, bloom: true, contactSamples: 12, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },
+  ultra: { pixelRatio: 1.5, shadowMap: 4096, shadows: true, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false, skipPhotoTextures: false },
 };
 
 /** Detect Safari / WebKit (excludes Chromium browsers) to guard ANGLE Metal MSAA/IOSurface retention. */
@@ -2780,6 +2789,7 @@ const isWebKit = typeof navigator !== 'undefined'
 
 /** Tighter DPR ceiling on Safari/WebKit Retina to cut RGBA16F composer & shadow VRAM ~50–70%. */
 const SAFARI_PIXEL_RATIO_CAP: Record<QualityPreset, number> = {
+  ultra_low: 0.85,
   low: 1.0,
   medium: 1.25,
   high: 1.5,
@@ -2802,9 +2812,10 @@ const GOVERNOR_FLOOR = 0.85;
 const GOVERNOR_FAST_MS = 18.5;
 const isCapture = (): boolean => new URLSearchParams(window.location.search).get('deterministic') === '1';
 
-/** The choice in the address, such as `?q=ultra`. */
+/** The choice in the address, such as `?quality=ultra_low` or `?q=ultra`. */
 function requestedQuality(): QualityPreset | undefined {
-  const q = new URLSearchParams(window.location.search).get('q');
+  const sp = new URLSearchParams(window.location.search);
+  const q = sp.get('quality') ?? sp.get('q');
   return QUALITY_PRESETS.find((name) => name === q);
 }
 
@@ -3077,11 +3088,12 @@ export class TempleEngine {
       this.renderer = new THREE.WebGLRenderer({
         // Canvas MSAA is immutable, and any preset can switch to direct rendering. WebXR also reads this flag
         // for its own framebuffer, so without it a headset that starts above 'low' would get no MSAA.
-        antialias: true,
+        // Disable on 'ultra_low' to minimize GPU bandwidth & VRAM on constrained devices.
+        antialias: initialQuality !== 'ultra_low',
         // Only preserve the drawing buffer during deterministic frame capture; keeping it on for
         // normal users doubles backbuffer memory and causes black frames/context loss on mobile Safari.
         preserveDrawingBuffer: isCapture(),
-        powerPreference: 'high-performance',
+        powerPreference: initialQuality === 'ultra_low' ? 'low-power' : 'high-performance',
       });
       targetFormat = targetOptions(this.renderer, samples);
       const { domElement } = this.renderer;
@@ -3106,7 +3118,7 @@ export class TempleEngine {
     // Update the headset pose before our visibility pass, once per stereo frame.
     this.renderer.xr.cameraAutoUpdate = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = QUALITY[initialQuality].shadows;
     // three r187 removed PCFSoftShadowMap. PCFShadowMap is now the soft filter.
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // `render` asks for a new map when the last one no longer holds (WebGLRenderer).
@@ -3130,18 +3142,22 @@ export class TempleEngine {
       this.pmrem = null;
     } else {
       const formatType = targetFormat!.type!;
-      this.skyBaker = createSkyBaker(formatType, initialQuality === 'low' ? 1024 : 2048, initialQuality === 'low' ? 512 : 1024);
-      this.envSkyBaker = createSkyBaker(formatType, 512, 256);
+      const [skyW, skyH] = skyDimensions(initialQuality);
+      this.skyBaker = createSkyBaker(formatType, skyW, skyH);
+      this.envSkyBaker = createSkyBaker(formatType, initialQuality === 'ultra_low' ? 256 : 512, initialQuality === 'ultra_low' ? 128 : 256);
       this.envRig = createEnvironmentRig(this.envSkyBaker);
       this.skyUniforms.uSkyMap.value = this.skyBaker.target.texture;
       this.skyUniforms.uSkyDecode.value = this.skyBaker.decode;
       this.pmrem = environmentGenerator(this.renderer, formatType);
     }
 
-    this.materials = createMaterialLibrary(this.renderer, initialQuality);
+    this.materials = createMaterialLibrary(this.renderer, toMaterialQuality(initialQuality));
     this.terrain = options.terrain === false
       ? null
-      : buildJerusalemTerrain(this.materials, this.skyUniforms, options.terrain);
+      : buildJerusalemTerrain(this.materials, this.skyUniforms, {
+          ...options.terrain,
+          vegetation: options.terrain?.vegetation ?? (initialQuality === 'ultra_low' ? 0.25 : 1),
+        });
 
     if (this.webgpu) {
       this.tslBridge = this.webgpu.createTslBridge({
@@ -3160,7 +3176,7 @@ export class TempleEngine {
     this.scene.add(this.sky);
 
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
-    this.sun.castShadow = true;
+    this.sun.castShadow = QUALITY[initialQuality].shadows;
     // `render` asks for a new map when the last one no longer holds (WebGPURenderer).
     if (this.webgpu) this.sun.shadow.autoUpdate = false;
     this.sun.shadow.bias = -0.00025;
@@ -3234,30 +3250,40 @@ export class TempleEngine {
 
   /** Trade picture quality for speed. Takes effect in the next frame and may be called at any time. */
   setQuality(preset: QualityPreset): void {
-    const resizeSky = (this.qualityPreset === 'low') !== (preset === 'low');
+    const prevSky = skyDimensions(this.qualityPreset);
+    const nextSky = skyDimensions(preset);
+    const resizeSky = prevSky[0] !== nextSky[0] || prevSky[1] !== nextSky[1]
+      || isFastPreset(this.qualityPreset) !== isFastPreset(preset);
     this.qualityPreset = preset;
     this.resetGovernor();
     if (resizeSky) {
-      this.skyBaker?.resize(preset === 'low' ? 1024 : 2048, preset === 'low' ? 512 : 1024);
+      this.skyBaker?.resize(nextSky[0], nextSky[1]);
       this.skyDirty = true;
       this.resetEnvironments();
       if (!this.visibility.exact) this.scene.traverse((part) => {
-        if (part instanceof THREE.Mesh && part.geometry.hasAttribute('aSlice')) setFireSlices(part, preset === 'low');
+        if (part instanceof THREE.Mesh && part.geometry.hasAttribute('aSlice')) setFireSlices(part, isFastPreset(preset));
       });
     }
     const q = QUALITY[preset];
+    this.sun.castShadow = q.shadows;
+    this.renderer.shadowMap.enabled = q.shadows;
     const { shadow } = this.sun;
-    const size = Math.min(q.shadowMap, getRendererMaxTextureSize(this.renderer));
-    if (shadow.mapSize.x !== size) {
-      shadow.mapSize.set(size, size);
-      // WebGPU's ShadowNode owns and resizes the same target on its next
-      // pass. Only WebGL needs a fresh allocation when the preset changes.
-      if (!this.webgpu) {
-        shadow.map?.dispose();
-        shadow.map = null;
+    if (q.shadows && q.shadowMap > 0) {
+      const size = Math.min(q.shadowMap, getRendererMaxTextureSize(this.renderer));
+      if (shadow.mapSize.x !== size) {
+        shadow.mapSize.set(size, size);
+        // WebGPU's ShadowNode owns and resizes the same target on its next
+        // pass. Only WebGL needs a fresh allocation when the preset changes.
+        if (!this.webgpu) {
+          shadow.map?.dispose();
+          shadow.map = null;
+        }
       }
+    } else if (!this.webgpu && shadow.map) {
+      shadow.map.dispose();
+      shadow.map = null;
     }
-    this.materials.setQuality(preset);
+    this.materials.setQuality(toMaterialQuality(preset));
     this.visibility.detailScale = q.detailScale;
     this.terrain?.setCoarse(q.coarseTerrain);
     this.visibility.invalidateShadows();
@@ -3277,7 +3303,7 @@ export class TempleEngine {
     const { contactSamples } = QUALITY[this.qualityPreset];
     this.webgpuPost?.setEffects({
       bloom: {
-        enabled: !stereo && this.qualityPreset !== 'low' && this.bloom.enabled,
+        enabled: !stereo && !isFastPreset(this.qualityPreset) && this.bloom.enabled,
         strength: this.bloom.strength,
         radius: this.bloom.radius,
         threshold: this.bloom.threshold,
@@ -3379,7 +3405,7 @@ export class TempleEngine {
       // Bake using the shared scratch uniforms and persistent rig. Cap envSize at 256 (128 on low).
       const sky = this.envSkyUniforms;
       this.setSky(sky, this.environmentLight);
-      const envSize = this.qualityPreset === 'low' ? 128 : 256;
+      const envSize = isFastPreset(this.qualityPreset) ? 128 : 256;
       env = this.webgpu && this.tslBridge
         ? this.webgpu.bakeEnvironment(sky, this.tslBridge, envSize)
         : bakeEnvironment(this.renderer, this.pmrem!, this.envSkyBaker!, this.envRig!, sky, envSize);
@@ -3508,7 +3534,7 @@ export class TempleEngine {
     if (material && !Array.isArray(material)) markLightLayer(material);
     this.contactPass?.trackObject(part);
     if (geometry?.hasAttribute('aSlice')) {
-      setFireSlices(part as THREE.Mesh, this.qualityPreset === 'low' && !this.visibility.exact);
+      setFireSlices(part as THREE.Mesh, isFastPreset(this.qualityPreset) && !this.visibility.exact);
     }
     if (geometry && !this.checked.has(geometry)) {
       this.checked.add(geometry);
@@ -3822,8 +3848,9 @@ export class TempleEngine {
     }
     const shadow = this.sun.shadow.camera;
     const texel = Math.max(shadow.right - shadow.left, shadow.top - shadow.bottom) / this.sun.shadow.mapSize.x;
-    const shadowsNeeded = this.visibility.update(
+    const visibilityShadows = this.visibility.update(
       cam, this.skyUniforms.uSunDirection.value, texel, this.renderer.domElement.height);
+    const shadowsNeeded = QUALITY[this.qualityPreset].shadows && visibilityShadows;
     // WebGPURenderer reads the flags of the light. Never clear them here: three.js also asks for a new map by itself,
     // when it makes one, and takes the request back once the map is drawn.
     if (!this.webgpu) this.renderer.shadowMap.needsUpdate = shadowsNeeded;
@@ -3836,10 +3863,10 @@ export class TempleEngine {
     this.animateVisible(this.skyUniforms.uTime.value);
     if (this.webgpu && this.tslBridge && this.webgpuPost) {
       this.tslBridge.syncFrame();
-      // Without effects, on 'low' and in a headset, this draws straight to the canvas.
+      // Without effects, on 'ultra_low'/'low' and in a headset, this draws straight to the canvas.
       this.syncWebgpuPost(stereo);
       this.webgpuPost.render();
-    } else if (stereo || this.qualityPreset === 'low') {
+    } else if (stereo || isFastPreset(this.qualityPreset)) {
       // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
       this.renderer.render(this.scene, cam);
     } else {
@@ -3910,7 +3937,7 @@ export class TempleEngine {
     this.renderer.setSize(w, h);
     // On 'low' quality or while paused we keep composer render targets dormant (16x16) to save VRAM.
     if (this.composer) {
-      if (this.qualityPreset !== 'low' && !this.gpuPaused) {
+      if (!isFastPreset(this.qualityPreset) && !this.gpuPaused) {
         this.composer.setPixelRatio(ratio);
         this.composer.setSize(w, h);
         this.composerActive = true;

@@ -11,15 +11,29 @@ import type { EraCamera, EraText, TempleEraId } from '../data/eras';
 import { AWE_MOMENTS, PLAYTHROUGH_MENU, STORY_GROUPS, STORY_MENU } from '../data/grandeur';
 import { HAR_HABAYIS_VIEWS } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
-import { POI_HE, UI_STRINGS, areHebrewSourcesLoaded, getLocalizedSource } from '../data/i18n';
-import type { Lang, LocalizedSourceEntry } from '../data/i18n';
+import {
+  POI_HE,
+  UI_STRINGS,
+  areHebrewSourcesLoaded,
+  baseLang,
+  getLoadedLocale,
+  getLocalizedSource,
+  localizeEraName,
+  localizeEraSubtitle,
+  localizeShittahControl,
+  localizeShittahPreset,
+  localizeShittahZone,
+  localizeSourceCategory,
+  localizeStoryTitle,
+} from '../data/i18n';
+import type { BaseLang, Lang, LocalizedSourceEntry } from '../data/i18n';
 import type { FeaturedStoryPromo } from '../data/liveSchedule';
 import { SEQUENCE_IDS, getEraKohenGadolSpotAmos } from '../data/sequencesMeta';
 import type { SequenceLibrary } from '../data/sequencesMeta';
 import type { SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
-import { SHITTAH_CONTROLS, SHITTAH_PRESETS, shittahChoices } from '../data/shittos';
-import type { ShittahOptions } from '../data/shittos';
+import { SHITTAH_CONTROLS, SHITTAH_PRESETS, SHITTAH_ZONES } from '../data/shittos';
+import type { ShittahOptions, ShittahPresetId } from '../data/shittos';
 import { formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { SOURCE_ADDENDA, SOURCE_LIBRARY, SOURCE_MAP, TORAH_SOURCE_CATEGORIES, isArchaeologySource } from '../data/sources';
 import type { SourceCategory, SourceEntry, TorahCitation } from '../data/sources';
@@ -34,17 +48,18 @@ export type EraScope = 'current' | 'all' | TempleEraId;
 
 /** An entry with its own Hebrew gives both languages itself. i18n.ts has the Hebrew of the others. The addenda come last. */
 function localise(e: SourceEntry, lang: Lang): LocalizedSourceEntry {
-  const text: LocalizedSourceEntry = !e.hebrew ? getLocalizedSource(e.id, lang)
-    : lang === 'he' ? { title: e.titleHe, ...e.hebrew } : { ...e, title: e.titleEn };
+  const eff = baseLang(lang);
+  const text: LocalizedSourceEntry = !e.hebrew ? getLocalizedSource(e.id, eff)
+    : eff === 'he' ? { title: e.titleHe, ...e.hebrew } : { ...e, title: e.titleEn };
   const more = SOURCE_ADDENDA[e.id];
-  return more ? { ...text, subDetails: [...(text.subDetails ?? []), ...more.map((d) => d[lang])] } : text;
+  return more ? { ...text, subDetails: [...(text.subDetails ?? []), ...more.map((d) => d[eff])] } : text;
 }
 const TEXTS_EN: ReadonlyMap<string, LocalizedSourceEntry> = new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'en')]));
 let textsHe: ReadonlyMap<string, LocalizedSourceEntry> | null = null;
 let textsHeLoaded = false;
 
 function getTexts(lang: Lang): ReadonlyMap<string, LocalizedSourceEntry> {
-  if (lang === 'en') return TEXTS_EN;
+  if (baseLang(lang) === 'en') return TEXTS_EN;
   const loaded = areHebrewSourcesLoaded();
   if (!textsHe || (loaded && !textsHeLoaded)) {
     textsHe = new Map(SOURCE_LIBRARY.map((e) => [e.id, localise(e, 'he')]));
@@ -319,6 +334,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   hideUi: ['Hide the interface', 'הסתרת הממשק'], showUi: ['Show the interface', 'הצגת הממשק'],
   expandPanel: ['Enlarge the panel', 'הגדלת החלונית'], shrinkPanel: ['Shrink the panel', 'הקטנת החלונית'],
   quality: ['Graphics quality', 'איכות התצוגה'],
+  ultra_low: ['Ultra Low (Fast · No People)', 'קל במיוחד (מהיר · ללא דמויות)'],
   low: ['Low', 'נמוכה'], medium: ['Medium', 'בינונית'], high: ['High', 'גבוהה'], ultra: ['Ultra', 'עילית'],
   soundOn: ['Sound On', 'שמע פעיל'], soundOff: ['Sound Off', 'שמע כבוי'],
   soundFailed: ['Sound is not available here', 'השמע אינו זמין במכשיר זה'],
@@ -366,7 +382,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   relatedProjectName: ['Nightfall in Yericho', 'לילה ביריחו'],
 };
 
-const WORDS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
+const WORDS: Readonly<Record<BaseLang, Readonly<Record<string, string>>>> = {
   en: { ...UI_STRINGS.en, ...Object.fromEntries(Object.entries(MORE_WORDS).map(([key, pair]) => [key, pair[0]])) },
   he: { ...UI_STRINGS.he, ...Object.fromEntries(Object.entries(MORE_WORDS).map(([key, pair]) => [key, pair[1]])) },
 };
@@ -376,7 +392,7 @@ for (const [key, [, hebrew]] of Object.entries(MORE_WORDS)) {
 
 /** A word or sentence of the interface. `{0}` and `{1}` take the values. An unknown key is a mistake in the code. */
 export function t(lang: Lang, key: string, ...values: readonly (string | number)[]): string {
-  const text = WORDS[lang][key];
+  const text = getLoadedLocale(lang)?.messages[key] ?? WORDS[baseLang(lang)][key];
   if (text === undefined) throw new Error(`No interface text "${key}"`);
   return values.reduce<string>((out, value, i) => out.replace(`{${i}}`, String(value)), text);
 }
@@ -509,22 +525,24 @@ export const scopePills = (lang: Lang, chosen: EraScope, era: TempleEraId, categ
   const counts = sourceLibraryCounts();
   const familyTotal = category === 'archaeology' ? counts.archaeology : counts.torah;
   return `
-  <button type="button" data-scope="current" aria-pressed="${chosen === 'current'}" title="${escapeHtml(TEMPLE_ERA_MAP[era][lang].name)}">${t(lang, 'scopeCurrent')} <span>${scopeSize('current', era, category)}</span></button>
+  <button type="button" data-scope="current" aria-pressed="${chosen === 'current'}" title="${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[era]))}">${t(lang, 'scopeCurrent')} <span>${scopeSize('current', era, category)}</span></button>
   <button type="button" data-scope="all" aria-pressed="${chosen === 'all'}">${t(lang, 'scopeAll', familyTotal)}</button>${ERA_PILLS.map(([id, word]) => `
-  <button type="button" data-scope="${id}" aria-pressed="${chosen === id}" title="${escapeHtml(TEMPLE_ERA_MAP[id][lang].name)}">${t(lang, word)} <span>${scopeSize(id, era, category)}</span></button>`).join('')}`;
+  <button type="button" data-scope="${id}" aria-pressed="${chosen === id}" title="${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[id]))}">${t(lang, word)} <span>${scopeSize(id, era, category)}</span></button>`).join('')}`;
 };
 
 /** The name of the era, beside a source that belongs to an earlier one. */
 const eraBadge = (e: SourceEntry, lang: Lang): string => (e.era
-  ? `<span class="src-era">${escapeHtml(TEMPLE_ERA_MAP[e.era][lang].name)}</span>`
+  ? `<span class="src-era">${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[e.era]))}</span>`
   : '');
 
 export const categoryPills = (lang: Lang, chosen: CategoryFilter, scope: EraScope, era: TempleEraId): string => {
   const entries = SOURCE_LIBRARY.filter(inScope(scope, era));
   const torah = entries.filter((e) => !isArchaeologySource(e));
   const archCount = entries.length - torah.length;
-  const pill = (id: CategoryFilter, count: number, word: string = id, extra = ''): string =>
-    `<button type="button" data-category="${id}"${extra} aria-pressed="${id === chosen}">${escapeHtml(t(lang, word))} <span>${count}</span></button>`;
+  const pill = (id: CategoryFilter, count: number, word: string = id, extra = ''): string => {
+    const label = word === 'allTorah' ? t(lang, word) : localizeSourceCategory(lang, word as SourceCategory);
+    return `<button type="button" data-category="${id}"${extra} aria-pressed="${id === chosen}">${escapeHtml(label)} <span>${count}</span></button>`;
+  };
   if (chosen === 'archaeology') {
     // Keep Archaeological Context cleanly separated from Torah category counts while offering a one-tap return.
     const backArrow = '<svg class="src-pill-back-icon" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M7.5 2.2L3.5 6l4 3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -543,7 +561,7 @@ const dot = (level: CertaintyLevel): string => `<i class="src-dot" style="--cert
 
 /** The meaning of the four coloured dots. */
 export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META) as CertaintyLevel[]).map((level) => {
-  const { label, description } = CERTAINTY_META[level][lang];
+  const { label, description } = CERTAINTY_META[level][baseLang(lang)];
   return `<li title="${escapeHtml(description)}">${dot(level)}${escapeHtml(label)}</li>`;
 }).join('');
 
@@ -556,14 +574,15 @@ export const sourcesScaleNote = (lang: Lang, amahStandard: AmahStandardId): stri
 /** The heading and the note above the archaeological context, in a list or after the Torah sources of a search. */
 const archaeologyHeading = (lang: Lang): string => `
     <li class="src-group-heading" data-kind="archaeology">
-      <h4>${escapeHtml(t(lang, 'archaeology'))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', 'archaeology')}</span>` : ''}</h4>
+      <h4>${escapeHtml(localizeSourceCategory(lang, 'archaeology'))}${lang !== 'he' ? ` <span lang="he" dir="rtl">${t('he', 'archaeology')}</span>` : ''}</h4>
       <p>${escapeHtml(t(lang, 'archaeologyNote'))}</p>
     </li>`;
 
 export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string {
+  const eff = baseLang(lang);
   let grouped = false;
   return entries.map((e) => {
-    const { level, [lang]: certainty } = certaintyOf(e);
+    const { level, [eff]: certainty } = certaintyOf(e);
     const details = getTexts(lang).get(e.id)!.subDetails?.length ?? 0;
     const archaeology = isArchaeologySource(e);
     const heading = archaeology && !grouped ? archaeologyHeading(lang) : '';
@@ -571,10 +590,10 @@ export function sourceRows(entries: readonly SourceEntry[], lang: Lang): string 
     return `${heading}
     <li${archaeology ? ' data-kind="archaeology"' : ''}>
       <button type="button" class="src-row" data-source="${e.id}"${archaeology ? ' data-kind="archaeology"' : ''}>
-        ${lang === 'en' ? `<span class="src-row-en">${mixed(e.titleEn)}</span>` : ''}
+        ${lang !== 'he' ? `<span class="src-row-en">${mixed(e.titleEn)}</span>` : ''}
         <span class="src-row-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
         <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certainty.reason)}">${dot(level)}${escapeHtml(certainty.label)}</span>
-          · ${escapeHtml(t(lang, e.category))} · ${counted(lang, e.citations.length, 'source', 'sourcePlural')}${
+          · ${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, e.citations.length, 'source', 'sourcePlural')}${
           details ? ` · ${counted(lang, details, 'detail', 'details')}` : ''}</span>
       </button>
     </li>`;
@@ -602,8 +621,9 @@ const INSPECTABLE_KLI_IDS = new Set([
 const OPEN_CARDS = 4;
 
 export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
+  const eff = baseLang(lang);
   const text = getTexts(lang).get(e.id)!;
-  const { level, [lang]: certainty } = certaintyOf(e);
+  const { level, [eff]: certainty } = certaintyOf(e);
   const details = text.subDetails ?? [];
   const isArch = isArchaeologySource(e);
   const fmtDim = (d: string): string => formatHalachicMetric(d, amahStandard, { isArchaeology: isArch });
@@ -612,7 +632,7 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
   const named = (i: number): string | undefined => (i < (e.subDetails?.length ?? 0) && !e.hebrew
     ? e.subDetails![i]!.hebrew : getTexts('he').get(e.id)!.subDetails![i]!.label);
   const subDetail = (d: (typeof details)[number], i: number): string => {
-    const hebrew = lang === 'en' ? named(i) : undefined;
+    const hebrew = eff === 'en' ? named(i) : undefined;
     return `
   <details class="src-sub"${details.length <= OPEN_CARDS ? ' open' : ''}>
     <summary>
@@ -626,14 +646,14 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
   const kind = isArch ? ' data-kind="archaeology"' : '';
   return `
     <div class="src-badge-row">
-      <p class="src-badge"${kind}>${escapeHtml(t(lang, e.category))}${lang === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}</p>${e.era ? `
+      <p class="src-badge"${kind}>${escapeHtml(localizeSourceCategory(lang, e.category))}${eff === 'en' ? ` <span lang="he" dir="rtl">${t('he', e.category)}</span>` : ''}</p>${e.era ? `
       ${eraBadge(e, lang)}` : ''}
     </div>
     <h3 class="src-title" tabindex="-1">
       <span class="src-title-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
-      ${lang === 'en' ? `<span class="src-title-en">${mixed(e.titleEn)}</span>` : ''}
+      ${eff === 'en' ? `<span class="src-title-en">${mixed(e.titleEn)}</span>` : ''}
     </h3>
-    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(CERTAINTY_META[level][lang].description)}">
+    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(CERTAINTY_META[level][eff].description)}">
       <strong>${escapeHtml(certainty.label)}</strong> ${say(lang, certainty.reason)}
     </p>
     ${text.dimension ? `<p class="src-dim"><span>${t(lang, 'dimensions')}</span> ${say(lang, fmtDim(text.dimension))}</p>` : ''}
@@ -683,19 +703,23 @@ export function bindReportLinks(
 const POI_SOURCE = new Map(SOURCE_LIBRARY.flatMap((e) => (e.poiId ? [[e.poiId, e.id] as const] : [])));
 
 /** The tour of an earlier era goes by its highlights. The empty `data-poi` gives the rows the look of the tour. */
-const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string => TEMPLE_ERA_MAP[era].highlights.map((h) => `
+const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string => {
+  const eff = baseLang(lang);
+  return TEMPLE_ERA_MAP[era].highlights.map((h) => `
       <li>
         <button type="button" data-poi="" data-highlight="${h.id}">
           <span class="hud-poi-he" lang="he" dir="rtl">${escapeHtml(h.he.label)}</span>
-          ${lang === 'en' ? `<span class="hud-poi-title">${escapeHtml(h.en.label)}</span>` : ''}
-          <span class="hud-poi-caption">${say(lang, formatHalachicMetric(h[lang].detail, amahStandard))}</span>
-          <span class="hud-poi-source">${say(lang, h[lang].citation)}</span>
+          ${eff === 'en' ? `<span class="hud-poi-title">${escapeHtml(h.en.label)}</span>` : ''}
+          <span class="hud-poi-caption">${say(lang, formatHalachicMetric(h[eff].detail, amahStandard))}</span>
+          <span class="hud-poi-source">${say(lang, h[eff].citation)}</span>
         </button>
         ${HIGHLIGHT_SOURCE[h.id] ? `<button type="button" class="src-more" data-source="${HIGHLIGHT_SOURCE[h.id]}">${t(lang, 'viewFullSources')}</button>` : ''}
       </li>`).join('');
+};
 
 /** Dedicated Playthroughs & Tanach/Gemara Stories drawer panel accessible in 1 click from the top toolbar. */
 export const playPanel = (lang: Lang, featuredStory?: FeaturedStoryPromo | null): string => {
+  const eff = baseLang(lang);
   const activeGroup = featuredStory?.group ?? STORY_GROUPS[0]!.id;
   return `
   <div class="panel-head">
@@ -706,10 +730,10 @@ export const playPanel = (lang: Lang, featuredStory?: FeaturedStoryPromo | null)
     ${PLAYTHROUGH_MENU.map((p) => `
       <button type="button" class="awe-card pt-menu-card" data-playthrough="${p.id}">
         <span class="awe-card-top">
-          <span class="awe-card-title">${escapeHtml(p[lang].title)}</span>
-          <span class="awe-badge pt-menu-badge">${escapeHtml(p[lang].badge)}</span>
+          <span class="awe-card-title">${escapeHtml(p[eff].title)}</span>
+          <span class="awe-badge pt-menu-badge">${escapeHtml(p[eff].badge)}</span>
         </span>
-        <span class="awe-card-sub">${escapeHtml(p[lang].subtitle)}</span>
+        <span class="awe-card-sub">${escapeHtml(p[eff].subtitle)}</span>
       </button>`).join('')}
   </div>
   <div class="panel-head" style="margin-top:16px">
@@ -719,7 +743,7 @@ export const playPanel = (lang: Lang, featuredStory?: FeaturedStoryPromo | null)
   <div class="src-pills story-groups" role="group" aria-label="${t(lang, 'storiesSectionTitle')}">
     ${STORY_GROUPS.map((group) => `
       <button type="button" data-story-group="${group.id}" aria-pressed="${group.id === activeGroup}">
-        ${escapeHtml(group[lang])} <span>(${STORY_MENU.filter(s => s.group === group.id).length})</span>
+        ${escapeHtml(group[eff])} <span>(${STORY_MENU.filter(s => s.group === group.id).length})</span>
       </button>`).join('')}
   </div>
   ${STORY_GROUPS.map((group) => `
@@ -729,11 +753,11 @@ export const playPanel = (lang: Lang, featuredStory?: FeaturedStoryPromo | null)
       return `
       <button type="button" class="awe-card story-menu-card${isFeatured ? ' is-featured-today' : ''}" data-story="${s.id}">
         <span class="awe-card-top">
-          ${isFeatured && featuredStory ? `<span class="story-featured-badge" data-featured-badge="${featuredStory.timing}">${escapeHtml(featuredStory.badge[lang])}</span>` : ''}
-          <span class="awe-card-title">${escapeHtml(s[lang].title)}</span>
-          <span class="awe-badge story-menu-badge">${escapeHtml(s[lang].badge)}</span>
+          ${isFeatured && featuredStory ? `<span class="story-featured-badge" data-featured-badge="${featuredStory.timing}">${escapeHtml(featuredStory.badge[eff])}</span>` : ''}
+          <span class="awe-card-title">${escapeHtml(localizeStoryTitle(lang, s.id, s[eff].title))}</span>
+          <span class="awe-badge story-menu-badge">${escapeHtml(s[eff].badge)}</span>
         </span>
-        <span class="awe-card-sub">${escapeHtml(s[lang].subtitle)}</span>
+        <span class="awe-card-sub">${escapeHtml(s[eff].subtitle)}</span>
       </button>`;
     }).join('')}
   </div>`).join('')}`;
@@ -768,14 +792,17 @@ const aweSection = (
       </div>
     </div>
     <div class="awe-grid">
-      ${AWE_MOMENTS.map((m) => `
+      ${AWE_MOMENTS.map((m) => {
+        const mt = m[baseLang(lang)];
+        return `
         <button type="button" class="awe-card" data-awe="${m.id}">
           <span class="awe-card-top">
-            <span class="awe-card-title">${escapeHtml(m[lang].title)}</span>
-            <span class="awe-badge">${escapeHtml(m[lang].badge)}</span>
+            <span class="awe-card-title">${escapeHtml(mt.title)}</span>
+            <span class="awe-badge">${escapeHtml(mt.badge)}</span>
           </span>
-          <span class="awe-card-sub">${escapeHtml(m[lang].subtitle)}</span>
-        </button>`).join('')}
+          <span class="awe-card-sub">${escapeHtml(mt.subtitle)}</span>
+        </button>`;
+      }).join('')}
     </div>
     <div class="awe-divider">${t(lang, 'tourStopsHeading')}</div>
   </li>`;
@@ -793,7 +820,7 @@ export const tourRows = (
       <li>
         <button type="button" data-poi="${p.id}">
           <span class="hud-poi-he" lang="he" dir="rtl">${lang === 'he' ? he.title : p.hebrew}</span>
-          ${lang === 'en' ? `<span class="hud-poi-title">${p.title}</span>` : ''}
+          ${lang !== 'he' ? `<span class="hud-poi-title">${p.title}</span>` : ''}
           <span class="hud-poi-dim">${lines.dim}</span>
           <span class="hud-poi-caption">${lines.caption}</span>
           <span class="hud-poi-source">${lines.source}</span>
@@ -815,12 +842,11 @@ function shownWhere(lang: Lang, key: keyof ShittahOptions): string {
 
 /** One control. A reading of another era names its eras beside the title, so it is clear where a choice leads. */
 function disputeCard(control: (typeof SHITTAH_CONTROLS)[number], lang: Lang, elsewhere: boolean): string {
-  const text = control[lang];
-  const choices = shittahChoices(control, lang);
+  const { title, options: choices } = localizeShittahControl(lang, control);
   return `
-  <section class="dispute" role="group" aria-label="${escapeHtml(text.title)}">
+  <section class="dispute" role="group" aria-label="${escapeHtml(title)}">
     <div class="src-section-head">
-      <h5>${say(lang, text.title)}</h5>
+      <h5>${say(lang, title)}</h5>
       <button type="button" class="hud-button hud-button-gold" data-shittah-view="${control.key}">${t(lang, 'viewIn3d')}</button>
     </div>${elsewhere ? `
     <p class="dispute-eras">${readingEras(control.key).map((era) => `<span>${escapeHtml(t(lang, `shittosEra_${era}`))}</span>`).join(' ')}</p>` : ''}
@@ -835,41 +861,91 @@ function disputeCard(control: (typeof SHITTAH_CONTROLS)[number], lang: Lang, els
   </section>`;
 }
 
-/** The presets. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
+const PRESET_GROUPS: readonly { readonly key: string; readonly ids: readonly ShittahPresetId[] }[] = [
+  { key: 'shittahPresetPrimary', ids: ['rambam_yechezkel', 'rambam_rebbe', 'rashi_middos', 'tosefos_yom_tov', 'ramchal_mishkanei_elyon'] },
+  { key: 'shittahPresetCommentators', ids: ['radak', 'metzudos', 'malbim'] },
+  { key: 'shittahPresetComparisons', ids: ['gra_chazon_ish'] },
+];
+
+/** The presets, grouped cleanly by role. hud.ts fills `shittahGroups` with `shittosGroups` for the era in view. */
 export const shittosPanel = (lang: Lang): string => `
   <header class="panel-head">
     <h3>${t(lang, 'shittosTitle')}</h3>
     <p>${t(lang, 'shittosNote')}</p>
   </header>
   <h4>${t(lang, 'presets')} <span class="panel-custom" data-ref="shittahCustom" hidden>${t(lang, 'custom')}</span></h4>
-  <div class="choice-list">${SHITTAH_PRESETS.map(({ id, [lang]: text }) => `
-    <button type="button" class="choice" data-preset="${id}" aria-pressed="false">
-      <strong>${say(lang, text.name)}</strong>
-      <span>${say(lang, text.summary)}</span>
-      <cite>${text.citations.map((c) => say(lang, c)).join(' · ')}</cite>
-    </button>`).join('')}
-  </div>
+  ${PRESET_GROUPS.map(({ key, ids }) => {
+    const items = SHITTAH_PRESETS.filter((p) => ids.includes(p.id));
+    if (!items.length) return '';
+    return `
+  <div class="shittah-preset-group">
+    <p class="shittah-preset-label">${escapeHtml(t(lang, key))}</p>
+    <div class="choice-list">${items.map((preset) => {
+      const text = localizeShittahPreset(lang, preset);
+      return `
+      <button type="button" class="choice" data-preset="${preset.id}" aria-pressed="false">
+        <strong>${say(lang, text.name)}</strong>
+        <span>${say(lang, text.summary)}</span>
+        <cite>${text.citations.map((c) => say(lang, c)).join(' · ')}</cite>
+      </button>`;
+    }).join('')}
+    </div>
+  </div>`;
+  }).join('')}
   <div data-ref="shittahGroups"></div>`;
 
-/** The controls that change the era in view, and below them, folded away, those of the other eras. The choice itself is marked by hud.ts, with aria-pressed. */
+/** The controls that change the era in view grouped into collapsible architectural zones, and below them, folded away, those of the other eras grouped by zone. The choice itself is marked by hud.ts, with aria-pressed. */
 export function shittosGroups(lang: Lang, era: TempleEraId, othersOpen: boolean): string {
-  // What belongs to this era alone comes before what every era shares.
+  // What belongs to this era alone comes before what every era shares within each zone.
   const here = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era))
     .sort((a, b) => readingEras(a.key).length - readingEras(b.key).length);
   const others = SHITTAH_CONTROLS.filter(({ key }) => !readingShownIn(key, era));
   const heading = t(lang, 'shittosRelevant', t(lang, `shittosFor_${era}`), here.length);
+  const zoneBranches = SHITTAH_ZONES.map((zone) => {
+    const controls = here.filter((c) => c.zone === zone.id);
+    if (!controls.length) return '';
+    const zText = localizeShittahZone(lang, zone);
+    return `
+    <details class="shittah-zone" data-shittah-zone="${zone.id}" open>
+      <summary>
+        <span class="shittah-zone-head">
+          <span class="shittah-zone-title">${escapeHtml(zText.title)}</span>
+          <span class="shittah-zone-sub">${escapeHtml(zText.subtitle)}</span>
+        </span>
+        <span class="shittah-zone-count" aria-label="${controls.length}">${controls.length}</span>
+      </summary>
+      <div class="shittah-zone-body">
+        ${controls.map((control) => disputeCard(control, lang, false)).join('')}
+      </div>
+    </details>`;
+  }).join('');
+  const otherZoneGroups = SHITTAH_ZONES.map((zone) => {
+    const controls = others.filter((c) => c.zone === zone.id);
+    if (!controls.length) return '';
+    return `
+      <div class="shittah-other-zone">
+        <h5 class="shittah-other-zone-title">
+          <span>${escapeHtml(localizeShittahZone(lang, zone).title)}</span>
+          <span class="shittah-zone-count">${controls.length}</span>
+        </h5>
+        ${controls.map((control) => disputeCard(control, lang, true)).join('')}
+      </div>`;
+  }).join('');
   return `
   <section class="shittos-here" data-era-group="${era}" aria-label="${escapeHtml(heading)}">
-    <div class="src-section-head">
+    <div class="src-section-head shittos-here-head">
       <h4>${escapeHtml(heading)}</h4>
-      <button type="button" class="src-expand" data-shittah-reset>${t(lang, 'resetDefaults')}</button>
+      <div class="shittos-here-actions">
+        <button type="button" class="src-expand" data-shittah-expand-all aria-expanded="true">${escapeHtml(t(lang, 'shittahCollapseAll'))}</button>
+        <button type="button" class="src-expand" data-shittah-reset>${t(lang, 'resetDefaults')}</button>
+      </div>
     </div>
-    ${here.map((control) => disputeCard(control, lang, false)).join('')}
+    ${zoneBranches}
   </section>${others.length ? `
   <details class="src-sub shittos-others" data-shittos-others${othersOpen ? ' open' : ''}>
     <summary><span class="src-sub-label">${escapeHtml(t(lang, 'shittosOthers', others.length))}</span></summary>
     <div class="shittos-others-body">
-      ${others.map((control) => disputeCard(control, lang, true)).join('')}
+      ${otherZoneGroups}
     </div>
   </details>` : ''}`;
 }
@@ -887,8 +963,8 @@ export const erasPanel = (lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_
   </header>
   <div class="era-cards">${TEMPLE_ERAS.map((era) => `
     <button type="button" class="choice" data-era="${era.id}" aria-pressed="false">
-      <strong>${say(lang, era[lang].name)}</strong>
-      <span>${say(lang, era[lang].subtitle)}</span>
+      <strong>${say(lang, localizeEraName(lang, era))}</strong>
+      <span>${say(lang, localizeEraSubtitle(lang, era))}</span>
     </button>`).join('')}
   </div>
   <div data-ref="eraDetail" data-amah="${amahStandard}"></div>
@@ -904,25 +980,29 @@ export const erasPanel = (lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_
  * The side-by-side table of the six eras. Its rows are in `erasProse.ts`, which the Sources drawer loads when the table is first shown,
  * so the table is drawn into the region of `erasPanel` and not as part of it.
  */
-export const comparisonTable = (lang: Lang, rows: readonly ComparisonRow[]): string => `
+export const comparisonTable = (lang: Lang, rows: readonly ComparisonRow[]): string => {
+  const eff = baseLang(lang);
+  return `
       <table>
-        <thead><tr><th scope="col">${t(lang, 'topic')}</th>${TEMPLE_ERAS.map((era) => `<th scope="col" data-column="${era.id}">${say(lang, era[lang].name)}</th>`).join('')}</tr></thead>
+        <thead><tr><th scope="col">${t(lang, 'topic')}</th>${TEMPLE_ERAS.map((era) => `<th scope="col" data-column="${era.id}">${say(lang, localizeEraName(lang, era))}</th>`).join('')}</tr></thead>
         <tbody>${rows.map((row) => `
           <tr>
-            <th scope="row">${say(lang, lang === 'he' ? row.heLabel : row.enLabel)}<small>${say(lang, row.source[lang])}</small></th>
-            ${TEMPLE_ERAS.map(({ id }) => `<td data-column="${id}">${say(lang, row.values[id][lang])}</td>`).join('')}
+            <th scope="row">${say(lang, eff === 'he' ? row.heLabel : row.enLabel)}<small>${say(lang, row.source[eff])}</small></th>
+            ${TEMPLE_ERAS.map(({ id }) => `<td data-column="${id}">${say(lang, row.values[id][eff])}</td>`).join('')}
           </tr>`).join('')}
         </tbody>
       </table>`;
+};
 
 export function eraDetail(id: TempleEraId, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
+  const eff = baseLang(lang);
   const era = TEMPLE_ERA_MAP[id];
-  const text = era[lang];
+  const text = era[eff];
   return `
     <p class="era-period">${say(lang, text.period)}</p>
     <p class="src-summary">${say(lang, text.summary)}</p>
     <h4>${t(lang, 'highlights')}</h4>
-    <div class="src-pills">${era.highlights.map((h) => `<button type="button" data-highlight="${h.id}" title="${escapeHtml(h[lang].detail)}">${say(lang, h[lang].label)}</button>`).join('')}</div>
+    <div class="src-pills">${era.highlights.map((h) => `<button type="button" data-highlight="${h.id}" title="${escapeHtml(h[eff].detail)}">${say(lang, h[eff].label)}</button>`).join('')}</div>
     <details class="src-sub">
       <summary><span class="src-sub-label">${t(lang, 'measures')}</span></summary>
       <dl class="era-facts">${ERA_FACTS.map((key) => `<dt>${t(lang, key)}</dt><dd>${say(lang, formatHalachicMetric(text[key] as string, amahStandard))}</dd>`).join('')}</dl>
@@ -938,14 +1018,16 @@ export function eraDetail(id: TempleEraId, lang: Lang, amahStandard: AmahStandar
 // ---------------------------------------------------------------------------
 
 /** Both sequences, as the service was in that era. */
-export const avodahPanel = (lang: Lang, era: TempleEraId, { getSequenceForEra }: SequenceLibrary): string => `
+export const avodahPanel = (lang: Lang, era: TempleEraId, { getSequenceForEra }: SequenceLibrary): string => {
+  const eff = baseLang(lang);
+  return `
   <header class="panel-head">
     <h3>${t(lang, 'avodahTitle')}</h3>
     <p>${t(lang, 'avodahNote')}</p>
   </header>
   ${SEQUENCE_IDS.map((id) => {
     const sequence = getSequenceForEra(id, era);
-    const text = sequence[lang];
+    const text = sequence[eff];
     return `
   <section class="sequence">
     <h4>${say(lang, text.title)}</h4>
@@ -953,14 +1035,15 @@ export const avodahPanel = (lang: Lang, era: TempleEraId, { getSequenceForEra }:
     <p class="src-summary">${say(lang, text.overview)}</p>
     <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="${id}">${t(lang, 'startSequence')}</button>
     <ol>${sequence.stages.map((stage, i) => `
-      <li><button type="button" data-sequence="${id}" data-stage="${i}"><span>${i + 1}</span>${say(lang, stage[lang].title)}</button></li>`).join('')}
+      <li><button type="button" data-sequence="${id}" data-stage="${i}"><span>${i + 1}</span>${say(lang, stage[eff].title)}</button></li>`).join('')}
     </ol>
   </section>`;
   }).join('')}`;
+};
 
 /** The words of one stage, for the card over the scene. */
 export function stageBody(stage: SequenceStage, lang: Lang): string {
-  const text = stage[lang];
+  const text = stage[baseLang(lang)];
   return `
     <h2 tabindex="-1">${say(lang, text.title)}</h2>
     <p class="stage-sub">${say(lang, text.subtitle)}${text.garmentBadge ? `

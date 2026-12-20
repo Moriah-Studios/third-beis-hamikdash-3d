@@ -24,7 +24,21 @@ import type { AweMomentId, PlaythroughMenuId, StoryId } from '../data/grandeur';
 import type { WeeklyParshaSpotlight } from '../data/parshaLinks';
 import { recordShittahExplored, recordSourceRead } from '../data/progressStore';
 import type { InspectableKliId } from '../builders/keilimInspector';
-import { CHAPTER_HE, FESTIVAL_IDS, POI_HE, areHebrewSourcesLoaded, ensureHebrewSources } from '../data/i18n';
+import {
+  CHAPTER_HE,
+  FESTIVAL_IDS,
+  LANG_LABELS,
+  POI_HE,
+  SUPPORTED_LANGS,
+  areHebrewSourcesLoaded,
+  baseLang,
+  ensureHebrewSources,
+  isLang,
+  localizeEraName,
+  localizeFestivalTitle,
+  localizeShittahControl,
+  localizeShittahPreset,
+} from '../data/i18n';
 import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import type { Lang } from '../data/i18n';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
@@ -51,8 +65,8 @@ import type { CategoryFilter, EraScope } from './sourcesView';
 
 export type HudMode = 'full' | 'cinema' | 'hidden';
 export const HUD_MODES: readonly HudMode[] = ['full', 'cinema', 'hidden'];
-export type Quality = 'low' | 'medium' | 'high' | 'ultra';
-export const QUALITIES: readonly Quality[] = ['low', 'medium', 'high', 'ultra'];
+export type Quality = 'ultra_low' | 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITIES: readonly Quality[] = ['ultra_low', 'low', 'medium', 'high', 'ultra'];
 
 /** The festivals, which load when they are first needed. */
 export type EventLibrary = typeof import('../data/events');
@@ -80,6 +94,7 @@ export interface SceneState {
   /** What the sources place at this hour. `following` is true while the scene shows it. Null until the calendar has loaded. */
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
+  readonly showPeople?: boolean;
   readonly renderer?: 'webgl' | 'webgpu';
   readonly webgpuSupported?: boolean;
   readonly sound: boolean;
@@ -147,6 +162,7 @@ export interface HudActions {
   playSequence(playing: boolean): void;
   exitSequence(): void;
   setQuality(quality: Quality): void;
+  setShowPeople?(on: boolean): void;
   setRenderer?(mode: 'webgl' | 'webgpu'): void;
   /** Resolves to true when sound plays. */
   toggleSound(): Promise<boolean>;
@@ -268,7 +284,7 @@ const korbanContext = (stage: SequenceStage, realism: AvodahRealismMode, lang: L
   return `<div class="korban-context" data-classification="${classification}" data-realism-mode="${realism}">
       <span class="korban-class-pill" title="${escapeHtml(t(lang, 'korbanClassLabel'))}">${escapeHtml(t(lang, classification))}</span>
       <span class="korban-mode-pill">${escapeHtml(t(lang, REALISM_KEYS[realism].label))}</span>
-      <p class="korban-note">${escapeHtml(getKorbanNote(kind, realism, lang))}</p>
+      <p class="korban-note">${escapeHtml(getKorbanNote(kind, realism, baseLang(lang)))}</p>
     </div>`;
 };
 /** The second list. Yom Kippur is a sequence of the Avodah, and stands in its place in the year. */
@@ -311,7 +327,7 @@ const ICONS = {
 /** The words of a chapter, which the films of the earlier eras keep in another form than that of Bayis Shlishi. */
 function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'> {
   if ('en' in chapter) {
-    const { [lang]: text, he } = chapter;
+    const { [baseLang(lang)]: text, he } = chapter;
     return { title: text.title, hebrew: he.title, dimension: text.dimension, caption: text.subtitle, source: text.citation };
   }
   const he = CHAPTER_HE[chapter.id]!;
@@ -320,9 +336,17 @@ function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'
     : { title: chapter.title, hebrew: chapter.hebrew, dimension: DIMENSIONS[chapter.id] ?? '', caption: chapter.caption, source: CHAPTER_SOURCES[chapter.id] ?? chapter.source };
 }
 
+const isStagingEnv = typeof window !== 'undefined' && (
+  window.location.hostname.startsWith('staging.') ||
+  new URLSearchParams(window.location.search).get('env') === 'staging'
+);
+
 /** What depends on the era is left empty here. `syncEra` fills it. */
 function template(lang: Lang): string {
   const w = (key: string): string => escapeHtml(t(lang, key));
+  const envKind = isStagingEnv ? 'staging' : 'beta';
+  const envLabel = isStagingEnv ? 'stagingBadge' : 'betaBadge';
+  const envTitle = isStagingEnv ? 'stagingBadgeTitle' : 'betaBadgeTitle';
   const [unit, precinct] = t(lang, 'scale').split(' · ');
   const options = (values: readonly string[]): string => values.map((v) => `<option value="${v}">${w(v)}</option>`).join('');
   // A trailing parenthetical, such as the licence in "Export .glb (GPL v3)", stays on one line, so a narrow
@@ -341,11 +365,14 @@ function template(lang: Lang): string {
 
 <header class="hud-top hud-panel">
   <div class="hud-brand">
-    <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
-    ${lang === 'en' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
+    <div class="hud-brand-row">
+      <span class="hud-brand-he" data-ref="brandHebrew" lang="he" dir="rtl"></span>
+      <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
+    </div>
+    ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
   </div>
   <span class="hud-scale"><span data-ref="unit">${unit}</span> <i>·</i> <span data-ref="precinct">${precinct}</span></span>
-  <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[lang])}" hidden>${lang === 'he' ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
+  <span class="hud-amah-badge" data-ref="amahBadge" role="status" title="${escapeHtml(AMAH_STANDARDS.chazon_ish.label[baseLang(lang)])}" hidden>${lang === 'he' ? `<span class="hud-amah-badge-prefix">חזון איש · </span><span dir="ltr">57.6</span> ס״מ` : escapeHtml(t(lang, 'chazonIshBadge'))}</span>
   <div class="hud-menu" data-ref="menu" id="hud-menu">
   <div class="hud-segment hud-modes" role="group" aria-label="${w('cameraMode')}">
     <button type="button" data-ref="modeFilm">${w('film')}</button>
@@ -362,12 +389,13 @@ function template(lang: Lang): string {
       <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
       <span class="hud-time-track">
         <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
-        <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[lang].label)}"></button>`).join('')}</span>
+        <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[baseLang(lang)].label)}"></button>`).join('')}</span>
       </span>
       <span class="hud-time-label" data-ref="timeLabel" dir="${lang === 'he' ? 'rtl' : 'ltr'}"></span>
       <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
     </div>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
+    <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
     <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
     ${iconButton('sound', 'soundOff')}
     <div class="hud-mixer" data-ref="audioMixer" role="group" aria-label="${w('audioMixerLabel')}" hidden>
@@ -395,9 +423,10 @@ function template(lang: Lang): string {
     ${iconButton('hud', 'hud', 'hudHint')}
     <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
   </div>
-  <div class="hud-segment hud-lang" role="group" aria-label="${w('language')}">
-    <button type="button" data-lang="he" lang="he" aria-pressed="${lang === 'he'}">${w('hebrew')}</button>
-    <button type="button" data-lang="en" lang="en" aria-pressed="${lang === 'en'}">${lang === 'he' ? 'English' : 'EN'}</button>
+  <div class="hud-lang" role="group" aria-label="${w('langLabel')}">
+    <select class="hud-select hud-lang-select" data-ref="langSelect" aria-label="${w('langLabel')}" title="${w('langLabel')}">
+      ${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${escapeHtml(code === 'he' ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`)}</option>`).join('')}
+    </select>
   </div>
   </div>
   <button type="button" class="hud-button hud-icon hud-quick" data-ref="feedbackQuick" title="${w('feedbackHint')}" aria-label="${w('feedback')}">${ICONS.feedback}</button>
@@ -582,13 +611,14 @@ function template(lang: Lang): string {
 }
 
 const practiceBadge = (event: FestivalEventSpec, events: EventLibrary, lang: Lang): string =>
-  `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(events.FESTIVAL_PRACTICE_LABELS[event.practice][lang])}</span>`;
+  `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(events.FESTIVAL_PRACTICE_LABELS[event.practice][baseLang(lang)])}</span>`;
 
 /** What the sources say about the event in the era in view, and which sources those are. */
 const eraNote = (event: FestivalEventSpec, lang: Lang): string => {
-  const { eraNote: note, citations } = event[lang];
+  const eff = baseLang(lang);
+  const { eraNote: note, citations } = event[eff];
   const sources = citations.map(({ work, ref }) => `${work} ${ref}`).join(' · ');
-  return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(TEMPLE_ERA_MAP[event.era][lang].name)}</b> ${escapeHtml(note)}${
+  return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[event.era]))}</b> ${escapeHtml(note)}${
     sources ? ` <cite>${escapeHtml(sources)}</cite>` : ''}</p>`;
 };
 
@@ -600,18 +630,19 @@ const panelHead = (lang: Lang, title: string, note: string): string => `
 
 const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): string => `
       <ol>${guide.stages.map((stage, i) => `
-        <li><button type="button" data-sequence="${guide.id}" data-stage="${i}"><span>${i + 1}</span>${escapeHtml(stage[lang].title)}</button></li>`).join('')}
+        <li><button type="button" data-sequence="${guide.id}" data-stage="${i}"><span>${i + 1}</span>${escapeHtml(stage[baseLang(lang)].title)}</button></li>`).join('')}
       </ol>`;
 
 /** The order of an ordinary day in the era in view, and beside it the Order of the Offerings. */
 const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | null): string => {
   if (!sequences) return `${panelHead(lang, 'listDaily', 'dailyNote')}
   <p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`;
+  const eff = baseLang(lang);
   const { getSequenceForEra } = sequences;
   const tamid = getSequenceForEra('tamid', era);
-  const text = tamid[lang];
+  const text = tamid[eff];
   const korbanos = getSequenceForEra('korbanos', era);
-  const order = korbanos[lang];
+  const order = korbanos[eff];
   return `${panelHead(lang, 'listDaily', 'dailyNote')}
   <section class="sequence">
     <h4>${escapeHtml(text.title)}</h4>
@@ -633,18 +664,21 @@ const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | n
 };
 
 /** Yom Kippur and the festivals in the era in view. All but Yom Kippur come with `events`, their names included. */
-const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | null, sequences: SequenceLibrary | null): string => `
+const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | null, sequences: SequenceLibrary | null): string => {
+  const eff = baseLang(lang);
+  return `
   ${panelHead(lang, 'festivalsTitle', 'festivalsNote')}
   ${events && sequences ? '' : `<p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`}
   ${GATHERINGS.map((id) => {
     const guide = isFestival(id) ? events?.getEventForEra(id, era) : sequences?.getSequenceForEra(id, era);
     if (!guide) return '';
-    const text = guide[lang];
+    const text = guide[eff];
+    const displayTitle = id === 'yom_kippur' ? t(lang, 'yom_kippur') : localizeFestivalTitle(lang, id, text.title);
     return `
   <section class="sequence">
-    <h4>${escapeHtml(text.title)}</h4>
+    <h4>${escapeHtml(displayTitle)}</h4>
     <p class="sequence-sub">${escapeHtml(text.subtitle)}</p>
-    ${'practice' in guide ? `<p class="event-facts">${practiceBadge(guide, events!, lang)} <span>${escapeHtml(guide[lang].badge)}</span></p>
+    ${'practice' in guide ? `<p class="event-facts">${practiceBadge(guide, events!, lang)} <span>${escapeHtml(guide[eff].badge)}</span></p>
     ${eraNote(guide, lang)}` : ''}
     <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="${id}">${escapeHtml(t(lang, 'startEvent'))}</button>
     <details data-festival="${id}">
@@ -653,25 +687,29 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
     </details>
   </section>`;
   }).join('')}`;
+};
 
 /** The date without its year, which has no room in the pill. */
-const shortDate = (moment: LiveMikdashMoment, lang: Lang): string => moment.hebrewDate.formatted[lang].replace(/ \S+$/, '');
+const shortDate = (moment: LiveMikdashMoment, lang: Lang): string => moment.hebrewDate.formatted[baseLang(lang)].replace(/ \S+$/, '');
 
-const shirOf = ({ shirShelYom: { day, psalm, psalmHe, title } }: LiveMikdashMoment, lang: Lang): string =>
-  t(lang, 'liveShir', day[lang], lang === 'he' ? psalmHe : psalm, title[lang]);
+const shirOf = ({ shirShelYom: { day, psalm, psalmHe, title } }: LiveMikdashMoment, lang: Lang): string => {
+  const eff = baseLang(lang);
+  return t(lang, 'liveShir', day[eff], eff === 'he' ? psalmHe : psalm, title[eff]);
+};
 
 /** What the pill of the present hour explains when it is pointed at. */
 const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang): string => {
+  const eff = baseLang(lang);
   const { heading, title, window: { start, end }, source, notes, observances, hebrewDate } = moment;
   // The heading is the name of the festival itself when the hour belongs to one.
-  const days = observances.map((one) => one[lang]).filter((name) => name !== heading[lang]);
+  const days = observances.map((one) => one[eff]).filter((name) => name !== heading[eff]);
   return `
-  <p class="live-day">${escapeHtml([hebrewDate.formatted[lang], ...days].join(' · '))}</p>
-  <h3>${escapeHtml(title[lang])}</h3>
-  <p>${escapeHtml(`${heading[lang]} · ${t(lang, 'liveHours', start, end)}`)}</p>
+  <p class="live-day">${escapeHtml([hebrewDate.formatted[eff], ...days].join(' · '))}</p>
+  <h3>${escapeHtml(title[eff])}</h3>
+  <p>${escapeHtml(`${heading[eff]} · ${t(lang, 'liveHours', start, end)}`)}</p>
   <p>${escapeHtml(shirOf(moment, lang))}</p>
-  ${notes.map((note) => `<p>${escapeHtml(note[lang])}</p>`).join('')}
-  <p><cite>${escapeHtml(source[lang])}</cite></p>
+  ${notes.map((note) => `<p>${escapeHtml(note[eff])}</p>`).join('')}
+  <p><cite>${escapeHtml(source[eff])}</cite></p>
   ${following ? '' : `<p class="live-return">${escapeHtml(t(lang, 'liveReturn'))}</p>`}`;
 };
 
@@ -864,6 +902,7 @@ class WhatsNewModal extends HudWindow {
 
   protected markup(w: (key: string) => string): string {
     const { lang } = this;
+    const eff = baseLang(lang);
     const version = (number: string): string => {
       const [before, after] = t(lang, 'whatsNewVersion').split('{0}');
       return `${escapeHtml(before!)}<bdi dir="ltr">${escapeHtml(number)}</bdi>${escapeHtml(after!)}`;
@@ -878,9 +917,9 @@ class WhatsNewModal extends HudWindow {
     <p class="apps-lede" id="whats-new-lede">${w('whatsNewLede')}</p>
     ${this.entries.map((entry) => `
     <article class="news-entry" data-version="${escapeHtml(entry.version)}">
-      <p class="news-meta"><b>${version(entry.version)}</b> <time datetime="${escapeHtml(entry.released)}">${escapeHtml(entry.date[lang])}</time></p>
-      <h3>${escapeHtml(entry.title[lang])}</h3>
-      <ul>${entry[lang].map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+      <p class="news-meta"><b>${version(entry.version)}</b> <time datetime="${escapeHtml(entry.released)}">${escapeHtml(entry.date[eff])}</time></p>
+      <h3>${escapeHtml(entry.title[eff])}</h3>
+      <ul>${entry[eff].map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
     </article>`).join('')}
   </div>
 </section>`;
@@ -1118,7 +1157,7 @@ export class TempleHUD {
     this.setWide(wide);
     this.setDrawer(this.drawerOpen);
     this.syncTabs();
-    this.feedback?.setLanguage(lang);
+    this.feedback?.setLanguage(baseLang(lang));
     this.sync();
   }
 
@@ -1239,7 +1278,7 @@ export class TempleHUD {
     tip.hidden = !entry || this.currentMode !== 'full';
     if (tip.hidden) return;
     this.write('tipHebrew', entry!.titleHe);
-    this.write('tipTitle', this.lang === 'en' ? entry!.titleEn : '');
+    this.write('tipTitle', this.lang !== 'he' ? entry!.titleEn : '');
     const { offsetWidth: w, offsetHeight: h } = tip;
     const left = x + 18 + w > window.innerWidth - 8 ? x - 14 - w : x + 18;
     const top = y + 20 + h > window.innerHeight - 8 ? y - 12 - h : y + 20;
@@ -1368,6 +1407,10 @@ export class TempleHUD {
       }
     }
     if (this.changed('quality', state.quality)) this.ref<HTMLSelectElement>('quality').value = state.quality;
+    const peopleOn = state.showPeople ?? state.quality !== 'ultra_low';
+    if (this.changed('showPeople', peopleOn)) {
+      this.ref('showPeople').setAttribute('aria-pressed', String(peopleOn));
+    }
     const rendererMode = state.renderer ?? 'webgl';
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
     if (this.changed('sound', state.sound)) {
@@ -1532,7 +1575,11 @@ export class TempleHUD {
     const third = era === 'bayis_shlishi';
     this.write('brandHebrew', presentOnly ? t('he', 'presentOnlyTitle') : third ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name);
     // The bar is one row, so a long name goes without its second part in brackets. The eras tab has it in full.
-    if (lang === 'en') this.write('brandTitle', presentOnly ? t('en', 'presentOnlyTitle') : third ? t(lang, 'title') : TEMPLE_ERA_MAP[era].en.name.split(' (')[0]!);
+    if (lang !== 'he') this.write('brandTitle', presentOnly ? t('en', 'presentOnlyTitle') : third ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]).split(' (')[0]!);
+    const envBadge = this.ref('envBadge');
+    envBadge.dataset.env = isStagingEnv ? 'staging' : 'beta';
+    envBadge.textContent = t(lang, isStagingEnv ? 'stagingBadge' : 'betaBadge');
+    envBadge.title = t(lang, isStagingEnv ? 'stagingBadgeTitle' : 'betaBadgeTitle');
   }
 
   private syncEra(): void {
@@ -1608,6 +1655,7 @@ export class TempleHUD {
   /** The clock, the window of the Avodah and the slider follow the sky. The slider is left alone while it is being dragged. */
   private syncTime(hour: number): void {
     const { lang } = this;
+    const eff = baseLang(lang);
     const win = avodahWindowForHour(hour);
     const clock = formatSolarHour(hour);
     const slider = this.ref<HTMLInputElement>('timeSlider');
@@ -1616,9 +1664,9 @@ export class TempleHUD {
     }
     this.write('timeClock', clock);
     if (this.changed('timeWindow', `${win.id}|${lang}`)) {
-      this.write('timeLabel', win[lang].label);
-      this.ref('timeBox').title = lang === 'he' ? win.he.active : `${win.en.active} · ${win.source}`;
-      slider.setAttribute('aria-valuetext', `${clock} · ${win[lang].label}`);
+      this.write('timeLabel', win[eff].label);
+      this.ref('timeBox').title = eff === 'he' ? win.he.active : `${win.en.active} · ${win.source}`;
+      slider.setAttribute('aria-valuetext', `${clock} · ${win[eff].label}`);
     }
   }
 
@@ -1656,8 +1704,8 @@ export class TempleHUD {
         spotlightBtn.onclick = null;
       } else {
         spotlightBtn.dataset.timing = promo.timing;
-        spotlightBtn.innerHTML = `<span class="hud-story-spotlight-badge">${escapeHtml(promo.badge[this.lang])}</span><span class="hud-story-spotlight-text">${escapeHtml(promo.cta[this.lang])}</span>`;
-        spotlightBtn.title = promo.loaderTitle[this.lang];
+        spotlightBtn.innerHTML = `<span class="hud-story-spotlight-badge">${escapeHtml(promo.badge[baseLang(this.lang)])}</span><span class="hud-story-spotlight-text">${escapeHtml(promo.cta[baseLang(this.lang)])}</span>`;
+        spotlightBtn.title = promo.loaderTitle[baseLang(this.lang)];
         spotlightBtn.onclick = () => {
           this.closeOverlays();
           this.actions.watchStory(promo.storyId);
@@ -1680,7 +1728,7 @@ export class TempleHUD {
           const badge = document.createElement('span');
           badge.className = 'story-featured-badge';
           badge.dataset.featuredBadge = promo.timing;
-          badge.textContent = promo.badge[this.lang];
+          badge.textContent = promo.badge[baseLang(this.lang)];
           top.prepend(badge);
         }
       }
@@ -1704,7 +1752,8 @@ export class TempleHUD {
     const { moment, following } = live;
     pill.classList.toggle('is-following', following);
     pill.setAttribute('aria-pressed', String(following));
-    this.write('liveWhat', `· ${shortDate(moment, lang)} · ${moment.title[lang]}`);
+    const eff = baseLang(lang);
+    this.write('liveWhat', `· ${shortDate(moment, lang)} · ${moment.title[eff]}`);
     this.write('liveSub', shirOf(moment, lang));
     this.ref('liveMore').innerHTML = liveDetail(moment, following, lang);
 
@@ -1719,8 +1768,8 @@ export class TempleHUD {
     this.element.classList.toggle('has-live-promo', showPromo);
     if (showPromo && promo) {
       promoEl.dataset.timing = promo.timing;
-      this.write('livePromoText', promo.cta[lang]);
-      this.ref('livePromoBtn').title = promo.loaderTitle[lang];
+      this.write('livePromoText', promo.cta[eff]);
+      this.ref('livePromoBtn').title = promo.loaderTitle[eff];
     }
     this.publishLiveRowHeight();
     this.syncFeaturedPlay();
@@ -1767,6 +1816,16 @@ export class TempleHUD {
   private syncShittosGroups(): void {
     this.ref('shittahGroups').innerHTML = shittosGroups(this.lang, this.actions.state.era, this.otherErasOpen);
     this.syncShittah();
+    this.syncShittahExpandBtn();
+  }
+
+  private syncShittahExpandBtn(): void {
+    const btn = this.ref('shittahGroups').querySelector<HTMLElement>('[data-shittah-expand-all]');
+    if (!btn) return;
+    const zones = Array.from(this.ref('shittahGroups').querySelectorAll<HTMLDetailsElement>('.shittah-zone'));
+    const allOpen = zones.length > 0 && zones.every((z) => z.open);
+    btn.setAttribute('aria-expanded', String(allOpen));
+    btn.textContent = t(this.lang, allOpen ? 'shittahCollapseAll' : 'shittahExpandAll');
   }
 
   /** Press a button of the Shittos. If that changes the era, the lists are written anew, so follow the button to its new place. */
@@ -1819,11 +1878,15 @@ export class TempleHUD {
       }
       if (sequence) {
         const guide = this.sequenceOf(sequence.id);
-        const { stages, [this.lang]: text } = guide;
+        const eff = baseLang(this.lang);
+        const { stages, [eff]: text } = guide;
         const currentStage = stages[sequence.stage]!;
+        const guideTitle = sequence.id === 'yom_kippur'
+          ? t(this.lang, 'yom_kippur')
+          : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title;
         // The number comes first, so that a long name never hides it. What is cut short can be read in the tooltip.
-        const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${text.title}`;
-        const { title } = currentStage[this.lang];
+        const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle}`;
+        const { title } = currentStage[eff];
         this.write('stageCount', count);
         this.write('stageTitle', title);
         this.ref('stageCount').title = count;
@@ -1837,7 +1900,7 @@ export class TempleHUD {
         }
         body.scrollTop = 0;
         this.ref('stageDots').innerHTML = stages.map((stage, i) => {
-          const name = escapeHtml(stage[this.lang].title);
+          const name = escapeHtml(stage[eff].title);
           const place = i < sequence.stage ? ' class="is-past"' : i === sequence.stage ? ' aria-current="step"' : '';
           return `<button type="button" data-dot="${i}" title="${name}" aria-label="${name}"${place}></button>`;
         }).join('');
@@ -1896,7 +1959,7 @@ export class TempleHUD {
     if (!this.changed('card', key) || !key) return;
     let content: Omit<CardContent, 'key'>;
     if (stage) {
-      const text = stage[lang];
+      const text = stage[baseLang(lang)];
       content = {
         title: text.title, hebrew: stage.he.title, dimension: text.subtitle, caption: text.narration,
         source: text.citations.map((c) => `${c.work} ${c.ref}`).join(' · '),
@@ -2029,8 +2092,14 @@ export class TempleHUD {
       const entered = await this.actions.enterVR().catch(() => false);
       if (!entered) this.toast(t(this.lang, 'vrUnavailable'), 5000);
     });
+    choose('langSelect', (value) => {
+      if (isLang(value)) this.actions.setLanguage(value);
+    });
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-lang]')) {
-      click(button, () => this.actions.setLanguage(button.dataset.lang as Lang));
+      click(button, () => {
+        const next = button.dataset.lang;
+        if (isLang(next)) this.actions.setLanguage(next);
+      });
     }
     const slider = this.ref<HTMLInputElement>('timeSlider');
     // Scrubbing moves the sky at once and rebuilds nothing. The loop idles, so each step asks for a frame.
@@ -2057,6 +2126,11 @@ export class TempleHUD {
       this.makeRoom();
     });
     choose('quality', (value) => this.actions.setQuality(value as Quality));
+    click(this.ref('showPeople'), () => {
+      const next = !(this.actions.state.showPeople ?? this.actions.state.quality !== 'ultra_low');
+      this.actions.setShowPeople?.(next);
+      this.actions.refresh();
+    });
     choose('renderer', (value) => {
       const next = value === 'webgpu' ? 'webgpu' : 'webgl';
       if (next === 'webgpu' && !this.actions.state.webgpuSupported) {
@@ -2136,9 +2210,11 @@ export class TempleHUD {
     }, { signal });
     // A `toggle` event does not bubble, so it is caught on the way down.
     this.ref('shittahGroups').addEventListener('toggle', (event) => {
-      const others = event.target as HTMLDetailsElement;
+      const details = event.target as HTMLDetailsElement;
       // A list that was replaced still reports its last change.
-      if (others.isConnected) this.otherErasOpen = others.open;
+      if (!details.isConnected) return;
+      if (details.matches('[data-shittos-others]')) this.otherErasOpen = details.open;
+      else if (details.matches('.shittah-zone')) this.syncShittahExpandBtn();
     }, { signal, capture: true });
     const search = this.ref<HTMLInputElement>('sourceSearch');
     search.addEventListener('input', () => this.listSources(), { signal });
@@ -2232,6 +2308,12 @@ export class TempleHUD {
       this.makeRoom();
     } else if (preset) {
       this.applyShittah(SHITTAH_PRESETS.find((p) => p.id === preset)!.options);
+    } else if ('shittahExpandAll' in button.dataset) {
+      const zones = Array.from(this.ref('shittahGroups').querySelectorAll<HTMLDetailsElement>('.shittah-zone'));
+      const openAll = zones.some((z) => !z.open);
+      for (const z of zones) z.open = openAll;
+      this.syncShittahExpandBtn();
+      return false;
     } else if ('shittahReset' in button.dataset) {
       this.applyShittah(DEFAULT_SHITTAH);
     } else if (shittah) {
@@ -2253,8 +2335,9 @@ export class TempleHUD {
       // An open sequence goes on in the new era, and its stage has a card of its own.
       if (!actions.state.sequence) {
         this.setFocus(`era:${era}`, (lang) => {
-          const { [lang]: text, he } = TEMPLE_ERA_MAP[era as TempleEraId];
-          return { title: text.name, hebrew: he.name, dimension: text.subtitle, caption: text.summary, source: text.period };
+          const entry = TEMPLE_ERA_MAP[era as TempleEraId];
+          const { [baseLang(lang)]: text, he } = entry;
+          return { title: localizeEraName(lang, entry), hebrew: he.name, dimension: text.subtitle, caption: text.summary, source: text.period };
         });
       }
       this.makeRoom();
@@ -2263,7 +2346,7 @@ export class TempleHUD {
       actions.playSequence(false);
       this.flyTo(view.cameraAmos);
       this.setFocus(`highlight:${highlight}`, (lang) => {
-        const { [lang]: text, he } = view;
+        const { [baseLang(lang)]: text, he } = view;
         return { title: text.label, hebrew: he.label, dimension: '', caption: text.detail, source: text.citation };
       });
       this.makeRoom();
@@ -2417,10 +2500,12 @@ export class TempleHUD {
     if (home !== era) this.enterEra(home);
     this.flyTo(sharedReadingView(key, home) ?? control.focusAmos);
     this.setFocus(`shittah:${key}:${this.actions.state.shittah[control.key]}`, (lang) => {
-      const option = (from: Lang) => shittahChoice(control, from, this.actions.state.shittah);
+      const localized = localizeShittahControl(lang, control);
+      const idx = (control.values as readonly unknown[]).indexOf(this.actions.state.shittah[control.key]);
+      const opt = localized.options[idx] ?? localized.options[0]!;
       return {
-        title: `${control[lang].title} · ${option(lang).label}`, hebrew: `${control.he.title} · ${option('he').label}`,
-        dimension: '', caption: option(lang).description, source: option(lang).citation,
+        title: `${localized.title} · ${opt.label}`, hebrew: `${control.he.title} · ${shittahChoice(control, 'he', this.actions.state.shittah).label}`,
+        dimension: '', caption: opt.description, source: opt.citation,
       };
     });
   }
@@ -2547,12 +2632,12 @@ export class TempleHUD {
       if (!card.isConnected || !button.isConnected) return;
       const israel = this.parshaIsrael ?? isDefaultIsraelTimezone();
       const week = getWeeklyParshaSpotlight(new Date(), { israel });
-      const { lang } = this;
-      const weekLabel = t(lang, 'thisWeek', week.parshaName[lang]);
+      const eff = baseLang(this.lang);
+      const weekLabel = t(this.lang, 'thisWeek', week.parshaName[eff]);
       eyebrow.textContent = weekLabel;
-      title.textContent = week.title[lang];
-      summary.textContent = week.summary[lang];
-      cite.textContent = week.citation[lang];
+      title.textContent = week.title[eff];
+      summary.textContent = week.summary[eff];
+      cite.textContent = week.citation[eff];
       card.dataset.differs = String(week.differsByLocation);
       diasporaBtn.setAttribute('aria-pressed', String(!israel));
       israelBtn.setAttribute('aria-pressed', String(israel));
@@ -2566,9 +2651,9 @@ export class TempleHUD {
         this.parshaIsrael = true;
         void this.loadSpotlight();
       };
-      button.innerHTML = `<span>${escapeHtml(week.actionLabel[lang])}</span><span class="hud-parsha-cta-icon">${ICONS.next}</span>`;
-      button.setAttribute('aria-label', `${weekLabel} — ${week.actionLabel[lang]}`);
-      button.title = `${week.title[lang]} · ${week.actionLabel[lang]}`;
+      button.innerHTML = `<span>${escapeHtml(week.actionLabel[eff])}</span><span class="hud-parsha-cta-icon">${ICONS.next}</span>`;
+      button.setAttribute('aria-label', `${weekLabel} — ${week.actionLabel[eff]}`);
+      button.title = `${week.title[eff]} · ${week.actionLabel[eff]}`;
       button.onclick = () => {
         this.closeOverlays();
         this.actions.openSpotlight(week);
@@ -2906,7 +2991,7 @@ export class TempleHUD {
       if (film.walking) return;
       event.preventDefault();
       // The film and the stages run in the direction of writing.
-      const on = (event.code === 'ArrowRight') === (this.lang === 'en') ? 1 : -1;
+      const on = (event.code === 'ArrowRight') === (this.lang !== 'he') ? 1 : -1;
       if (sequence) this.goToStage(on);
       else film.seek(film.time + on * 5);
     } else {
@@ -3008,24 +3093,30 @@ export class TempleHUD {
   /** What the reporter knows of the scene. Read when the window opens, and again when the language changes. */
   private feedbackContext(): FeedbackContext {
     const { lang } = this;
+    const eff = baseLang(lang);
     const { state } = this.actions;
     const preset = SHITTAH_PRESETS.find(({ options }) => SHITTAH_CONTROLS.every(({ key }) => options[key] === state.shittah[key]));
-    const shittahSummary = preset ? preset[lang].name : [t(lang, 'custom'), ...SHITTAH_CONTROLS
+    const shittahSummary = preset ? localizeShittahPreset(lang, preset).name : [t(lang, 'custom'), ...SHITTAH_CONTROLS
       .filter(({ key }) => state.shittah[key] !== DEFAULT_SHITTAH[key])
-      .map((control) => `${control[lang].title}: ${shittahChoice(control, lang, state.shittah).label}`)].join(' · ');
+      .map((control) => {
+        const localized = localizeShittahControl(lang, control);
+        const idx = (control.values as readonly unknown[]).indexOf(state.shittah[control.key]);
+        const opt = localized.options[idx] ?? localized.options[0]!;
+        return `${localized.title}: ${opt.label}`;
+      })].join(' · ');
     const { sequence } = state;
     const stage = sequence ? this.sequenceOf(sequence.id) : null;
     const reading = this.drawerOpen && this.ref('drawer').dataset.view === 'detail' ? this.shownSource : null;
     const entry = reading && Object.hasOwn(SOURCE_MAP, reading) ? SOURCE_MAP[reading]! : null;
     return {
       shareUrl: this.actions.shareUrl(),
-      era: TEMPLE_ERA_MAP[state.era][lang].name,
+      era: localizeEraName(lang, TEMPLE_ERA_MAP[state.era]),
       shittahSummary,
-      sequenceSummary: sequence && stage ? `${stage[lang].title} · ${t(lang, 'stageOf', sequence.stage + 1, stage.stages.length)}` : '',
+      sequenceSummary: sequence && stage ? `${stage[eff].title} · ${t(lang, 'stageOf', sequence.stage + 1, stage.stages.length)}` : '',
       quality: t(lang, state.quality),
-      lang,
+      lang: eff,
       sourceId: entry ? entry.id : null,
-      sourceTitle: entry ? (lang === 'he' ? entry.titleHe : entry.titleEn) : null,
+      sourceTitle: entry ? (eff === 'he' ? entry.titleHe : entry.titleEn) : null,
     };
   }
 
@@ -3039,7 +3130,7 @@ export class TempleHUD {
       if (this.listeners.signal.aborted || this.currentMode !== 'full' || this.feedback) return;
       this.closeModals();
       this.feedback = new FeedbackModal(() => this.feedbackContext());
-      this.feedback.setLanguage(this.lang);
+      this.feedback.setLanguage(baseLang(this.lang));
       this.element.appendChild(this.feedback.element);
       this.feedback.open(prefill);
     }).catch((error) => {

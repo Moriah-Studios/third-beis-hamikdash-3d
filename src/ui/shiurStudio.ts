@@ -13,7 +13,7 @@ import '../styles/shiur.css';
 import { topDialog } from '../cinematic/flythrough';
 import { STARTER_SHIURIM } from '../data/curricula';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
-import { ensureHebrewSources, getLocalizedSource, type Lang } from '../data/i18n';
+import { baseLang, ensureHebrewSources, getLocalizedSource, type Lang } from '../data/i18n';
 import { PASSPORT_CATALOG } from '../data/progressStore';
 import {
   SHIUR_ERA_IDS,
@@ -830,7 +830,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
     if (hasLatinInHebrew(draft)) { showHebrewError(); return null; }
     const candidate = lang === 'he' ? cloneShiurLesson(draft) : draft;
     if (lang === 'he') fillEnglishFromHebrew(candidate);
-    const issues = shiurIssues(candidate, lang);
+    const issues = shiurIssues(candidate, baseLang(lang));
     const first = issues[0];
     if (first) {
       if (first.stop !== null) {

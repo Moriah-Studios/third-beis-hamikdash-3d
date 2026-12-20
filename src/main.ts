@@ -8,7 +8,7 @@
  *   ?lighting=tamid_morning|midday|tamid_afternoon|twilight
  *   ?deterministic=1 (no animation loop; drive with seek() and renderFrame())
  *   ?letterbox=scope (2.35:1 bars in cinema mode)
- *   ?lang=en|he   ?q=low|medium|high|ultra   ?walk=1 (on foot, from the place in `at`)
+ *   ?lang=en|he|fr|ru|es   ?q=low|medium|high|ultra   ?walk=1 (on foot, from the place in `at`)
  *   ?era=mishkan|shiloh|bayis_rishon|bayis_sheni_ezra|bayis_sheni|bayis_shlishi (opens at its overview, or in its film with `t`)
  *   ?today=overlay|present_only   ?todayOpacity=0..1
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
@@ -73,7 +73,20 @@ import type { EraCamera, TempleEraId } from './data/eras';
 import { AWE_MOMENTS, STORY_MENU } from './data/grandeur';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
-import { FESTIVAL_IDS, areHebrewSourcesLoaded, ensureHebrewSources, getLocalizedSource } from './data/i18n';
+import {
+  FESTIVAL_IDS,
+  LANG_LABELS,
+  SUPPORTED_LANGS,
+  areHebrewSourcesLoaded,
+  baseLang,
+  detectBrowserLang,
+  ensureHebrewSources,
+  ensureLocalePack,
+  getLocalizedSource,
+  isLang,
+  isLocalePackLoaded,
+  localizeEraName,
+} from './data/i18n';
 import type { Lang } from './data/i18n';
 import type { FeaturedStoryPromo, LiveMikdashMoment } from './data/liveSchedule';
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
@@ -85,7 +98,7 @@ import type { SequenceStage } from './data/sequences';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue } from './data/shittos';
 import type { ShittahOptions, ShittahPresetId } from './data/shittos';
 import { SOURCE_MAP, type SourceCategory } from './data/sources';
-import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms } from './engine/scene';
+import { QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms, toMaterialQuality } from './engine/scene';
 import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
 import type { AudioBusName, AudioEngine, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
@@ -96,6 +109,7 @@ import type { QualityPreset, TimeOfDay } from './engine/scene';
 import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker&inline';
 import { loadPhotorealisticTextures } from './materials/photoTextures';
+import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
 import { setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
@@ -287,11 +301,20 @@ function storedValue(key: string): string | null {
 const storedLanguage = (): string | null => storedValue(LANGUAGE_KEY);
 const storedShittah = (): string | null => storedValue(SHITTAH_KEY);
 
-let lang: Lang = (params.get('lang') ?? storedLanguage()) === 'he' ? 'he' : 'en';
+function resolveInitialLang(): Lang {
+  const fromUrl = params.get('lang');
+  if (isLang(fromUrl)) return fromUrl;
+  const fromStorage = storedLanguage();
+  if (isLang(fromStorage)) return fromStorage;
+  if (deterministic) return 'en';
+  return detectBrowserLang();
+}
+
+let lang: Lang = resolveInitialLang();
 
 /** The name of the Beis HaMikdash in view. */
 const templeName = (era: TempleEraId, presentOnly = false): string =>
-  (presentOnly ? t(lang, 'presentOnlyTitle') : era === 'bayis_shlishi' ? t(lang, 'title') : TEMPLE_ERA_MAP[era][lang].name);
+  (presentOnly ? t(lang, 'presentOnlyTitle') : era === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]));
 
 /** The parts of index.html that show or speak words. */
 function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): void {
@@ -520,47 +543,49 @@ function renderLoaderOptions(): void {
   const actionsEl = document.getElementById('loader-actions');
   if (!box || !actionsEl || bypassLoaderPicker) return;
   const isHe = lang === 'he';
-  const other: Lang = isHe ? 'en' : 'he';
+  const eff = baseLang(lang);
   const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
   const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
     <button type="button" class="loader-opt ${className}" data-loader-opt="${id}" aria-pressed="false">
-      <span class="loader-opt-title">${LOADER_OPTIONS[id].title[lang]}</span>
-      <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[lang]}</span>
+      <span class="loader-opt-title">${LOADER_OPTIONS[id].title[eff]}</span>
+      <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[eff]}</span>
     </button>`;
   const featuredBtn = loaderFeaturedPromo ? `
     <button type="button" class="loader-featured-btn" data-loader-opt="featured_story" data-timing="${loaderFeaturedPromo.timing}" aria-pressed="false">
-      <span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i>${loaderFeaturedPromo.loaderTitle[lang]}</span>
-      <span class="loader-featured-sub">${loaderFeaturedPromo.loaderSub[lang]}</span>
+      <span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i>${loaderFeaturedPromo.loaderTitle[eff]}</span>
+      <span class="loader-featured-sub">${loaderFeaturedPromo.loaderSub[eff]}</span>
     </button>` : '';
   const play = LOADER_MENUS.play;
 
   const langEl = document.getElementById('loader-lang');
-  if (langEl) langEl.innerHTML = `<button type="button" class="loader-lang-btn" data-loader-lang="${other}" lang="${other}">${isHe ? 'English' : 'עברית'}</button>`;
+  if (langEl) {
+    langEl.innerHTML = `<select class="loader-lang-btn loader-lang-select" data-loader-lang-select aria-label="${t(lang, 'langLabel')}">${SUPPORTED_LANGS.map((code) => `<option value="${code}" lang="${code}"${code === lang ? ' selected' : ''}>${code === 'he' ? LANG_LABELS[code].native : `${LANG_LABELS[code].short} · ${LANG_LABELS[code].native}`}</option>`).join('')}</select>`;
+  }
   const depthEl = document.getElementById('loader-depth');
   if (depthEl) {
     depthEl.innerHTML = LOADER_DEPTH
-      .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[lang]}</span>`).join('<i> · </i>')}</span>`)
+      .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[eff]}</span>`).join('<i> · </i>')}</span>`)
       .join('<i class="loader-depth-break"> · </i>');
   }
-  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${LOADER_TEXT.enter[lang]}</span><small class="loader-enter-sub">${LOADER_TEXT.enterSub[lang]}</small></button>`;
+  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${LOADER_TEXT.enter[eff]}</span><small class="loader-enter-sub">${LOADER_TEXT.enterSub[eff]}</small></button>`;
   // On a narrow screen, what is-wide marks moves into the second menu, where is-narrow marks it.
   box.innerHTML = `
     <div class="loader-quick">
       ${option('live')}
       <button type="button" class="loader-opt is-wide" data-loader-menu="play" aria-expanded="false" aria-controls="loader-menu-play">
-        <span class="loader-opt-title">${play.title[lang]}${chevron}</span>
-        <span class="loader-opt-sub">${play.sub[lang]}</span>
+        <span class="loader-opt-title">${play.title[eff]}${chevron}</span>
+        <span class="loader-opt-sub">${play.sub[eff]}</span>
       </button>
       ${option('keilim_studio', 'is-wide')}
     </div>
-    <div id="loader-menu-play" class="loader-menu is-wide" role="group" aria-label="${play.title[lang]}" hidden>
+    <div id="loader-menu-play" class="loader-menu is-wide" role="group" aria-label="${play.title[eff]}" hidden>
       ${option('oleh_regel')}${option('kohen_payis')}
     </div>
     ${featuredBtn}
-    <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[lang]}${chevron}</button>
-    <div id="loader-menu-more" class="loader-menu" role="group" aria-label="${LOADER_MENUS.more.title[lang]}" hidden>
+    <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[eff]}${chevron}</button>
+    <div id="loader-menu-more" class="loader-menu" role="group" aria-label="${LOADER_MENUS.more.title[eff]}" hidden>
       <div class="loader-play-group is-narrow" role="group" aria-labelledby="loader-play-label">
-        <p id="loader-play-label" class="loader-play-label">${play.title[lang]}</p>
+        <p id="loader-play-label" class="loader-play-label">${play.title[eff]}</p>
         ${option('oleh_regel')}${option('kohen_payis')}
       </div>
       ${option('keilim_studio', 'is-narrow')}
@@ -581,11 +606,12 @@ function renderLoaderOptions(): void {
 function syncLoaderOptions(): void {
   const loader = document.getElementById('loader');
   if (!loader || bypassLoaderPicker) return;
+  const eff = baseLang(lang);
   const enter = loader.querySelector<HTMLElement>('[data-loader-enter]');
   if (enter) {
     const chosen = pendingStartOption === 'default';
     enter.setAttribute('aria-pressed', String(chosen));
-    enter.querySelector('[data-loader-enter-title]')!.textContent = LOADER_TEXT[chosen ? 'opensSoon' : 'enter'][lang];
+    enter.querySelector('[data-loader-enter-title]')!.textContent = LOADER_TEXT[chosen ? 'opensSoon' : 'enter'][eff];
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-opt]')) {
     const id = button.dataset.loaderOpt as LoaderOptionId;
@@ -593,11 +619,11 @@ function syncLoaderOptions(): void {
     button.setAttribute('aria-pressed', String(chosen));
     if (id === 'featured_story') {
       const sub = button.querySelector('.loader-featured-sub');
-      if (sub && loaderFeaturedPromo) sub.textContent = chosen ? LOADER_TEXT.opensSoon[lang] : loaderFeaturedPromo.loaderSub[lang];
+      if (sub && loaderFeaturedPromo) sub.textContent = chosen ? LOADER_TEXT.opensSoon[eff] : loaderFeaturedPromo.loaderSub[eff];
       continue;
     }
     const sub = button.querySelector('.loader-opt-sub');
-    if (sub) sub.textContent = chosen ? LOADER_TEXT.opensSoon[lang] : LOADER_OPTIONS[id].sub[lang];
+    if (sub) sub.textContent = chosen ? LOADER_TEXT.opensSoon[eff] : LOADER_OPTIONS[id].sub[eff];
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-menu]')) {
     const open = openLoaderMenu === button.dataset.loaderMenu;
@@ -626,22 +652,35 @@ function initLoaderPicker(): void {
     }
     pendingStartOption = choice;
     syncLoaderOptions();
-    status(LOADER_TEXT.chosen[lang]);
+    status(LOADER_TEXT.chosen[baseLang(lang)]);
   };
+  const applyLoaderLang = (next: Lang): void => {
+    lang = next;
+    try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
+    const finish = (): void => {
+      if (lang !== next) return;
+      labelPage();
+      syncLoaderLanguage?.(next);
+      renderLoaderOptions();
+      syncSlowLoaderText();
+      loader.querySelector<HTMLElement>('[data-loader-lang-select], [data-loader-lang]')?.focus({ preventScroll: true });
+      if (sceneLoadedForPicker) status(LOADER_TEXT.ready[baseLang(next)]);
+      else status(pendingStartOption ? LOADER_TEXT.chosen[baseLang(next)] : t(next, 'loading'));
+    };
+    if (next === 'he') void ensureHebrewSources();
+    if (!isLocalePackLoaded(next)) void ensureLocalePack(next).then(finish, finish);
+    else finish();
+  };
+  loader.addEventListener('change', (ev) => {
+    const sel = (ev.target as HTMLElement | null)?.closest<HTMLSelectElement>('[data-loader-lang-select]');
+    if (!sel || !isLang(sel.value)) return;
+    applyLoaderLang(sel.value);
+  });
   loader.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn) return;
-    if (btn.dataset.loaderLang) {
-      const next = btn.dataset.loaderLang as Lang;
-      lang = next;
-      if (next === 'he') void ensureHebrewSources();
-      labelPage();
-      try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
-      syncLoaderLanguage?.(next);
-      renderLoaderOptions();
-      loader.querySelector<HTMLElement>('[data-loader-lang]')?.focus({ preventScroll: true });
-      if (sceneLoadedForPicker) status(LOADER_TEXT.ready[next]);
-      else status(pendingStartOption ? LOADER_TEXT.chosen[next] : t(next, 'loading'));
+    if (btn.dataset.loaderLang && isLang(btn.dataset.loaderLang)) {
+      applyLoaderLang(btn.dataset.loaderLang);
       return;
     }
     if (btn.dataset.loaderMenu) {
@@ -983,15 +1022,115 @@ function addHeichalBeams(engine: TempleEngine, architecture: THREE.Object3D): TH
   return beams;
 }
 
+const QUALITY_STORAGE_KEY = 'tbhm_quality';
+let slowLoaderTimer: number | undefined;
+let slowLoaderBound = false;
+
+const syncSlowLoaderText = (): void => {
+  const hint = document.getElementById('loader-slow-hint');
+  const btn = document.getElementById('loader-ultra-low');
+  if (hint) hint.textContent = t(lang, 'loaderSlowHint');
+  if (btn) btn.textContent = t(lang, 'loaderSlowBtn');
+};
+
+const clearSlowLoaderPrompt = (): void => {
+  if (slowLoaderTimer !== undefined) {
+    window.clearTimeout(slowLoaderTimer);
+    slowLoaderTimer = undefined;
+  }
+  const box = document.getElementById('loader-slow');
+  if (box) box.hidden = true;
+};
+
+const readStoredQuality = (): QualityPreset | undefined => {
+  if (deterministic) return undefined;
+  try {
+    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    return QUALITY_PRESETS.find((name) => name === raw);
+  } catch {
+    return undefined;
+  }
+};
+
+const persistQuality = (quality: QualityPreset): void => {
+  if (deterministic) return;
+  try {
+    window.localStorage.setItem(QUALITY_STORAGE_KEY, quality);
+  } catch {
+    // Ignore storage restrictions.
+  }
+};
+
+const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
+  const pixel = new Uint8Array([210, 178, 146, 255]);
+  const tex = () => {
+    const t = new THREE.DataTexture(pixel, 1, 1, THREE.RGBAFormat);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const normalPixel = new Uint8Array([128, 128, 255, 255]);
+  return {
+    kohenGadolFace: tex(),
+    kohenFace: tex(),
+    kohenYoungFace: tex(),
+    choshenBreastplate: tex(),
+    tashbetzLinen: tex(),
+    avnetEmbroidery: tex(),
+    normalFromAlbedo: () => {
+      const n = new THREE.DataTexture(normalPixel, 1, 1, THREE.RGBAFormat);
+      n.needsUpdate = true;
+      return n;
+    },
+    loadCharacterPhotos: () => Promise.resolve(),
+  };
+};
+
 async function boot(): Promise<Temple> {
   document.body.classList.toggle('deterministic', deterministic);
+  if (!isLocalePackLoaded(lang)) {
+    await ensureLocalePack(lang).catch((error: unknown) => console.error(error));
+    labelPage();
+    renderLoaderOptions();
+    syncSlowLoaderText();
+  }
   const container = document.getElementById('app');
   const ui = document.getElementById('ui');
   if (!container || !ui) throw new Error('index.html must contain #app and #ui');
 
-  const initialQuality: QualityPreset = QUALITY_PRESETS.find((name) => name === params.get('q')) ?? 'low';
+  const explicitQuality = QUALITY_PRESETS.find((name) => name === (params.get('quality') ?? params.get('q')));
+  const storedQuality = readStoredQuality();
+  const saveDataPreferred = !deterministic
+    && !explicitQuality
+    && !storedQuality
+    && Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  const initialQuality: QualityPreset = explicitQuality ?? storedQuality ?? (saveDataPreferred ? 'ultra_low' : 'low');
+
+  // Slow-load boot watchdog: offer one-tap switch to ultra_low after 5.5 s.
+  if (initialQuality !== 'ultra_low' && !deterministic) {
+    syncSlowLoaderText();
+    const btn = document.getElementById('loader-ultra-low');
+    if (btn && !slowLoaderBound) {
+      slowLoaderBound = true;
+      btn.addEventListener('click', () => {
+        persistQuality('ultra_low');
+        const url = new URL(window.location.href);
+        url.searchParams.delete('q');
+        url.searchParams.set('quality', 'ultra_low');
+        window.location.assign(url.toString());
+      });
+    }
+    slowLoaderTimer = window.setTimeout(() => {
+      slowLoaderTimer = undefined;
+      if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+      syncSlowLoaderText();
+      const box = document.getElementById('loader-slow');
+      if (box) box.hidden = false;
+    }, 5500);
+  }
+
   // Paint while the browser fetches fonts, the calendar and photographs.
-  const attachMarbles = prepareMarbles(() => new MarbleWorker(), initialQuality);
+  const attachMarbles = prepareMarbles(() => new MarbleWorker(), toMaterialQuality(initialQuality));
   const fonts = Promise.allSettled([
     document.fonts.load('500 16px "Cinzel Variable"'),
     document.fonts.load('400 16px "Cormorant Garamond Variable"'),
@@ -1078,12 +1217,28 @@ async function boot(): Promise<Temple> {
   const materials = engine.materials;
 
   status(t(lang, 'loadingMaterials'), 34);
-  const kohanimModTask = import('./builders/kohanim');
+  let showPeople = initialQuality !== 'ultra_low';
+  const skipPhotosAtBoot = initialQuality === 'ultra_low';
+  const kohanimModTask = showPeople ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = lang === 'he' ? ensureHebrewSources() : Promise.resolve();
-  const photos = loadPhotorealisticTextures(materials, engine.renderer, {
-    quality: initialQuality,
-    deferCharacters: !deterministic,
-  });
+  let realSkinMaps: PhotorealisticSkinMaps | null = null;
+  let skinMaps!: PhotorealisticSkinMaps;
+  let skinMapsTask: Promise<PhotorealisticSkinMaps> | null = null;
+  const ensureSkinMaps = (): Promise<PhotorealisticSkinMaps> => {
+    if (realSkinMaps) return Promise.resolve(realSkinMaps);
+    if (!skinMapsTask) {
+      skinMapsTask = loadPhotorealisticTextures(materials, engine.renderer, {
+        quality: toMaterialQuality(engine.quality),
+        deferCharacters: !deterministic,
+      }).then((maps) => {
+        realSkinMaps = maps;
+        skinMaps = maps;
+        return maps;
+      });
+    }
+    return skinMapsTask;
+  };
+  const photos = skipPhotosAtBoot ? null : ensureSkinMaps();
   const marbles = attachMarbles(materials, engine.renderer);
   const [startEvent, startMoment] = await Promise.all([eventTask, momentTask, sequenceTask]);
   const asking: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
@@ -1093,7 +1248,7 @@ async function boot(): Promise<Temple> {
   const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
   engine.setTimeOfDay(firstLight);
-  const skinMaps = await photos;
+  skinMaps = photos ? await photos : createPlaceholderSkinMaps();
 
   status(t(lang, 'loadingHouse'), 54);
   const architecture = buildTempleArchitecture(materials);
@@ -1101,19 +1256,80 @@ async function boot(): Promise<Temple> {
   const vessels = buildSacredVessels(materials);
   setCheruvimFacing(vessels.group, DEFAULT_SHITTAH.cheruvimFacing);
   setLechemShape(vessels.group, DEFAULT_SHITTAH.lechemShape);
-  status(t(lang, 'loadingKohanim'), 84);
-  const { buildKohanim, MEIL_HEMS } = await kohanimModTask;
-  const kohanim = buildKohanim(materials, skinMaps);
-  kohanim.setQuality(engine.quality);
-  kohanim.onHydrated = (figure, tier) => {
-    // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
-    if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
-    engine.visibility.refreshObject(figure);
+  type KohanimCast = ReturnType<typeof import('./builders/kohanim').buildKohanim>;
+  const kohanimSlot = new THREE.Group();
+  kohanimSlot.name = 'Kohanim and Leviim slot';
+  let meilRashiName = 'meil_hem_rashi_36';
+  let kohanimLoaded = false;
+  let kohanimLoadTask: Promise<KohanimCast> | null = null;
+  const emptyKohanim: KohanimCast = {
+    group: new THREE.Group(),
+    update() {},
+    updateSubset() {},
+    setQuality() {},
+    hydrateStations() {},
+    hydrateAtCamera() {},
+    hydrateAll() {},
+    updateForCamera() {},
+    setAvodahSchedule() {},
   };
-  if (!deterministic && typeof Worker !== 'undefined') {
-    kohanim.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
+  emptyKohanim.group.name = 'Kohanim and Leviim';
+  let kohanim: KohanimCast = emptyKohanim;
+  const installKohanim = (built: KohanimCast): void => {
+    kohanim = built;
+    kohanimLoaded = true;
+    built.setQuality(engine.quality);
+    built.onHydrated = (figure, tier) => {
+      // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
+      if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
+      engine.visibility.refreshObject(figure);
+    };
+    if (!deterministic && typeof Worker !== 'undefined') {
+      built.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
+    }
+    bases.kohanim = built.group;
+    built.group.visible = showPeople;
+    kohanimSlot.clear();
+    kohanimSlot.add(built.group);
+    engine.addAnimated(built);
+    engine.visibility.add(built.group);
+    engine.visibility.refreshObject(kohanimSlot);
+    avodahSynced = false;
+    syncAvodahClock();
+  };
+  const ensurePeople = (): Promise<KohanimCast> => {
+    if (kohanimLoaded) return Promise.resolve(kohanim);
+    if (!kohanimLoadTask) {
+      kohanimLoadTask = (async () => {
+        const [maps, mod] = await Promise.all([ensureSkinMaps(), import('./builders/kohanim')]);
+        meilRashiName = mod.MEIL_HEMS.rashi_36;
+        const built = mod.buildKohanim(materials, maps);
+        installKohanim(built);
+        return built;
+      })();
+    }
+    return kohanimLoadTask;
+  };
+  if (kohanimModTask) {
+    status(t(lang, 'loadingKohanim'), 84);
+    const { buildKohanim, MEIL_HEMS } = await kohanimModTask;
+    meilRashiName = MEIL_HEMS.rashi_36;
+    kohanim = buildKohanim(materials, skinMaps);
+    kohanimLoaded = true;
+    kohanim.setQuality(engine.quality);
+    kohanim.onHydrated = (figure, tier) => {
+      // Faces and the Choshen only show at close range, so far figures keep the ~800 KB of photos off the first screen.
+      if (tier === undefined || tier <= 1) void skinMaps.loadCharacterPhotos();
+      engine.visibility.refreshObject(figure);
+    };
+    if (!deterministic && typeof Worker !== 'undefined') {
+      kohanim.createWorker = () => new Worker(new URL('./builders/kohanim.ts', import.meta.url), { type: 'module' });
+    }
+    kohanimSlot.add(kohanim.group);
+  } else {
+    status(t(lang, 'loadingLight'), 84);
   }
-  const modules = [architecture, vessels, kohanim];
+  const modules = kohanimLoaded ? [architecture, vessels, kohanim] : [architecture, vessels];
   // The era builders own visibility inside this group. Hiding their common
   // parent also covers eras and sequence figures loaded while it is hidden.
   const temples = new THREE.Group();
@@ -1158,6 +1374,10 @@ async function boot(): Promise<Temple> {
     engine.addAnimated(module);
     engine.visibility.add(module.group);
   }
+  if (!kohanimLoaded) {
+    temples.add(kohanimSlot);
+    engine.visibility.add(kohanimSlot);
+  }
   // Keep every shittah-controlled area, effect and figure live. Only the
   // workshop's solid vessels are fixed, its flames are siblings of the solids.
   freezeStaticTransforms(architecture.group, new Set([
@@ -1174,7 +1394,7 @@ async function boot(): Promise<Temple> {
 
   // Readings, guided sequences and earlier Temples. At their defaults nothing differs from the plain model.
   const bases = { architecture: architecture.group, vessels: vessels.group, kohanim: kohanim.group };
-  const thirdTemple = [...modules.map((module) => module.group), beams];
+  const thirdTemple = [architecture.group, vessels.group, kohanimLoaded ? kohanim.group : kohanimSlot, beams];
   const modelRoots: THREE.Object3D[] = [...thirdTemple, surveyed];
   const pickRoots = [temples, surveyed, ...(engine.terrain ? [engine.terrain.group] : [])];
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
@@ -1444,11 +1664,13 @@ async function boot(): Promise<Temple> {
   let earlier: TempleErasController | undefined;
   const syncEra = onDemand(
     async () => {
-      void skinMaps.loadCharacterPhotos();
+      const maps = await ensureSkinMaps();
+      void maps.loadCharacterPhotos();
+      if (showPeople) await ensurePeople();
       // Hydrate Sanctuary-interior stations (plus blessing pair) to HERO before copyFigure() snapshots them.
       kohanim.hydrateStations(['lights', 'bread', 'blessing--1', 'blessing-1'], 0);
       return attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
-        skinMaps, kohanimGroup: kohanim.group, surveyRoot: surveyed,
+        skinMaps: maps, kohanimGroup: kohanim.group, surveyRoot: surveyed,
       }), false);
     },
     (controller) => {
@@ -1517,7 +1739,7 @@ async function boot(): Promise<Temple> {
     const hd = moment ? moment.hebrewDate : schedule.gregorianToHebrew(liveNow());
     return Boolean(schedule.isHolyDay(hd));
   };
-  const lifeAllowed = (): boolean => !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
+  const lifeAllowed = (): boolean => showPeople && !openFestival() && openAvodah() !== 'yom_kippur' && today === 'off';
   const syncLifeVisibility = (): void => {
     if (!life) return;
     const holyDay = liveHolyDay();
@@ -1580,8 +1802,10 @@ async function boot(): Promise<Temple> {
   };
   const syncSequence = onDemand(
     async () => {
-      void skinMaps.loadCharacterPhotos();
-      const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, skinMaps, bases), true);
+      const maps = await ensureSkinMaps();
+      void maps.loadCharacterPhotos();
+      await ensurePeople();
+      const service = attach((await import('./builders/avodahSequences')).buildAvodahSequences(materials, maps, bases), true);
       avodah = service;
       service.setQuality(engine.quality);
       service.setRealismMode(realismMode);
@@ -1620,6 +1844,8 @@ async function boot(): Promise<Temple> {
   const syncFestival = onDemand(
     async () => {
       try {
+        void ensureSkinMaps();
+        void ensurePeople();
         festival = (await import('./builders/festivalStaging')).buildFestivalStaging(materials, temples);
       } catch (error) {
         // Not a reason to stop the rest of the app. The next festival that is opened tries again.
@@ -3438,13 +3664,42 @@ async function boot(): Promise<Temple> {
     jerusalemCity?.setQuality(quality);
     setHumanQuality?.(quality, materials);
     if (quality === 'high' || quality === 'ultra') {
-      void skinMaps.loadCharacterPhotos();
+      void ensureSkinMaps().then((maps) => maps.loadCharacterPhotos());
     }
     engine.visibility.invalidateShadows();
   };
 
+  const setShowPeople = (on: boolean): void => {
+    showPeople = on;
+    if (on) {
+      void ensurePeople().then(() => {
+        if (!showPeople) return;
+        kohanim.group.visible = true;
+        ambientRoot.visible = true;
+        syncLife(lifeAllowed());
+        syncAvodahClock();
+        engine.visibility.invalidateShadows();
+        refresh();
+      });
+    } else {
+      kohanim.group.visible = false;
+      ambientRoot.visible = false;
+      dropAmbientAvodah();
+      life?.setVisible(false);
+      engine.visibility.invalidateShadows();
+    }
+  };
+
   const setQuality = (quality: QualityPreset): void => {
     engine.setQuality(quality);
+    persistQuality(quality);
+    if (quality !== 'ultra_low') {
+      void ensureSkinMaps();
+      if (!kohanimLoaded && !showPeople) {
+        // Leaving ultra_low automatically brings people & photo textures back online.
+        setShowPeople(true);
+      }
+    }
     applyPeopleQuality(quality);
     film.refresh();
   };
@@ -3459,8 +3714,8 @@ async function boot(): Promise<Temple> {
     storyTheater?.setLanguage(next);
     guidedTour?.setLanguage(next);
     ruler?.setLanguage(next);
-    classroom?.setLanguage(next);
-    lens?.setLanguage(next);
+    classroom?.setLanguage(baseLang(next));
+    lens?.setLanguage(baseLang(next));
     walkthrough?.setLanguage(next);
     passportModal?.setLanguage(next);
     shiurStudio?.setLanguage(next);
@@ -3472,6 +3727,17 @@ async function boot(): Promise<Temple> {
         if (lang === 'he') hud.setLanguage('he');
       }).catch((error: unknown) => {
         console.error(error);
+      }).finally(() => pending.delete(task));
+      pending.add(task);
+    } else if (!isLocalePackLoaded(next)) {
+      const task = ensureLocalePack(next).then(() => {
+        if (lang === next) {
+          labelPage(era, today === 'present_only');
+          hud.setLanguage(next);
+        }
+      }).catch((error: unknown) => {
+        console.error(error);
+        if (lang === next) hud.setLanguage(next);
       }).finally(() => pending.delete(task));
       pending.add(task);
     } else hud.setLanguage(next);
@@ -3653,7 +3919,7 @@ async function boot(): Promise<Temple> {
   /** A key whose module or cast failed to load, so that it is not tried again in every frame. The next part of the day tries again. */
   let ambientFailedKey = '';
   const ambientWanted = (): { key: string; slot: AmbientAvodahSlotId; eastKevesh: boolean; holyDay: boolean } | null => {
-    if (avodahBypass() || cutawayOn || keilimUi?.active || storyHidingTemple || !temples.visible) return null;
+    if (!showPeople || avodahBypass() || cutawayOn || keilimUi?.active || storyHidingTemple || !temples.visible) return null;
     const holyDay = liveHolyDay();
     const sunset = liveHourOn || following ? liveSunsetHour() : undefined;
     const slot = dailyAvodahSlotForHour(film.solarHour, sunset, holyDay);
@@ -3902,7 +4168,7 @@ async function boot(): Promise<Temple> {
           node.name = lechemShape ? 'loaves_' + lechemShape : 'cheruv_pivot_' + (cheruvTurn > 0 ? 'north' : 'south');
           undo.push(() => { node.name = old; });
         }
-        if (!node.visible && (lechemShape || node.name === 'era_menorah_curved' || node.name === MEIL_HEMS.rashi_36)) {
+        if (!node.visible && (lechemShape || node.name === 'era_menorah_curved' || node.name === meilRashiName)) {
           node.visible = true;
           undo.push(() => { node.visible = false; });
         }
@@ -4058,7 +4324,7 @@ async function boot(): Promise<Temple> {
       });
       addOverlay(lens.group);
       lens.setEra(era, shittah);
-      lens.setLanguage(lang);
+      lens.setLanguage(baseLang(lang));
       return lens;
     },
     (controller) => controller.setEnabled(kedushahOn),
@@ -4112,7 +4378,7 @@ async function boot(): Promise<Temple> {
 
   const printSheet = async (): Promise<void> => {
     const { openPrintableSourceSheet } = await import('./ui/teacherSheet');
-    await openPrintableSourceSheet({ lang, era, shittah, shareUrl: shareUrl() });
+    await openPrintableSourceSheet({ lang: baseLang(lang), era, shittah, shareUrl: shareUrl() });
   };
   let landmarkEra: TempleEraId | undefined;
   let landmarkIndex = -1;
@@ -4149,7 +4415,7 @@ async function boot(): Promise<Temple> {
       hud.closeOverlays();
       film.pause();
       landmarkEra = undefined;
-      classroom?.setLanguage(lang);
+      classroom?.setLanguage(baseLang(lang));
       classroom?.setCutawayActive(cutawayOn);
       classroom?.setKedushahActive(kedushahOn);
     }
@@ -4270,6 +4536,7 @@ async function boot(): Promise<Temple> {
         return { id, stage, playing, progress: seconds / stageOf(sequence).durationSec };
       },
       get quality() { return engine.quality; },
+      get showPeople() { return showPeople; },
       get renderer() { return engine.activeBackend === 'webgpu' ? 'webgpu' : 'webgl'; },
       get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
       get events() { return library; },
@@ -4359,7 +4626,7 @@ async function boot(): Promise<Temple> {
       setShittah(options);
       persistShittah(shittah);
     },
-    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, shareUrl, viewUrl, setMeasure, templeMeters,
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, shareUrl, viewUrl, setMeasure, templeMeters,
     setRenderer(mode) {
       try {
         if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');
@@ -4614,6 +4881,7 @@ async function boot(): Promise<Temple> {
     if (!LOADER_ACTIVITIES.has(choice)) offerWalkthrough();
   };
   launchStartOption = enterExperience;
+  clearSlowLoaderPrompt();
   if (bypassLoaderPicker) {
     document.body.classList.add('is-ready');
     offerWalkthrough();
@@ -4622,9 +4890,9 @@ async function boot(): Promise<Temple> {
   } else {
     sceneLoadedForPicker = true;
     document.body.classList.add('is-loaded');
-    status(LOADER_TEXT.ready[lang], 100);
+    status(LOADER_TEXT.ready[baseLang(lang)], 100);
   }
-  if (!deterministic) requestAnimationFrame(() => syncCity(true));
+  if (!deterministic && initialQuality !== 'ultra_low') requestAnimationFrame(() => syncCity(true));
 
   if (!deterministic) {
     if (filmRequested && autoplay && !startClassroom && !startShiur && !keilimUi?.active && !storyTheater?.active && film.mode === 'cinematic') film.play();
@@ -4964,6 +5232,7 @@ const ready = boot().then(
     temple = app;
   },
   (error: unknown) => {
+    clearSlowLoaderPrompt();
     document.body.classList.add('is-failed');
     // The text of an error is in English, so the Hebrew page leaves it to the console.
     const reason = lang === 'en' ? `: ${error instanceof Error ? error.message : String(error)}` : '';

@@ -22,7 +22,8 @@ import {
   type GuidedTourStop,
   type TourTextLevel,
 } from '../data/guidedTours';
-import type { Lang } from '../data/i18n';
+import { baseLang, localizeGuidedTourTitle } from '../data/i18n';
+import type { BaseLang, Lang } from '../data/i18n';
 import type { AmahStandardId } from '../data/units';
 import { NARRATOR_RATES, createNarrator, type NarratorRate } from '../engine/narrator';
 
@@ -141,7 +142,7 @@ const LABELS = {
     minutes: 'דק׳',
     simpleHint: 'בקריאה קלה הכתוביות קצרות ומתאימות לגילאי 6 עד 11.',
   },
-} as const satisfies Record<Lang, Record<string, string>>;
+} as const satisfies Record<BaseLang, Record<string, string>>;
 
 const svg = (path: string): string =>
   `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="${path}"/></svg>`;
@@ -312,17 +313,19 @@ export function createGuidedTourController(
   }
 
   function syncLevels(root: HTMLElement): void {
+    const eff = baseLang(lang);
     for (const key of LEVELS) {
       const button = root.querySelector<HTMLButtonElement>(`[data-gt-level="${key}"]`)!;
-      setText(button, LABELS[lang][key]);
+      setText(button, LABELS[eff][key]);
       button.setAttribute('aria-pressed', String(level === key));
     }
-    root.setAttribute('aria-label', LABELS[lang].style);
+    root.setAttribute('aria-label', LABELS[eff].style);
   }
 
   function sync(): void {
     if (disposed) return;
-    const t = LABELS[lang];
+    const eff = baseLang(lang);
+    const t = LABELS[eff];
     const dir = lang === 'he' ? 'rtl' : 'ltr';
     for (const root of [bar, picker]) {
       root.lang = lang;
@@ -332,11 +335,11 @@ export function createGuidedTourController(
     if (!tour) return;
 
     const stop = stopNow();
-    bar.setAttribute('aria-label', `${t.region}: ${tour.title[lang]}`);
+    bar.setAttribute('aria-label', `${t.region}: ${localizeGuidedTourTitle(lang, tour.id, tour.title[eff])}`);
     setText(ui('done'), t.done);
     setShown(ui('done'), finished());
-    setText(ui('title'), stop.title[lang]);
-    setText(ui('cite'), stop.citation[lang]);
+    setText(ui('title'), stop.title[eff]);
+    setText(ui('cite'), stop.citation[eff]);
     setText(ui('source'), t.source);
     setText(ui('vessel'), t.vessel);
     setShown(ui('vessel'), Boolean(stop.vesselId && callbacks.onInspectVessel));
@@ -390,7 +393,7 @@ export function createGuidedTourController(
     }
     tour.stops.forEach((item, i) => {
       const dot = dots.children[i] as HTMLElement;
-      setName(dot, `${t.goTo} ${i + 1}: ${item.title[lang]}`);
+      setName(dot, `${t.goTo} ${i + 1}: ${item.title[baseLang(lang)]}`);
       dot.classList.toggle('is-past', i < stopIdx);
       if (i === stopIdx) dot.setAttribute('aria-current', 'step');
       else dot.removeAttribute('aria-current');
@@ -400,7 +403,8 @@ export function createGuidedTourController(
   }
 
   function syncPicker(): void {
-    const t = LABELS[lang];
+    const eff = baseLang(lang);
+    const t = LABELS[eff];
     setText(pick('pickTitle'), t.pickTitle);
     setText(pick('pickLead'), t.pickLead);
     setText(pick('pickClose'), t.close);
@@ -419,8 +423,8 @@ export function createGuidedTourController(
     GUIDED_TOURS.forEach((item, i) => {
       const [title, subtitle, facts, start] = cards.children[i]!.children as unknown as HTMLElement[];
       const minutes = Math.max(1, Math.round(guidedTourMs(item, lang, level, rate, amahStandard) / 60000));
-      setText(title!, item.title[lang]);
-      setText(subtitle!, item.subtitle[lang]);
+      setText(title!, localizeGuidedTourTitle(lang, item.id, item.title[baseLang(lang)]));
+      setText(subtitle!, item.subtitle[baseLang(lang)]);
       setText(facts!, `${item.stops.length} ${t.stopCount} · ${minutes} ${t.minutes}`);
       setText(start!, t.start);
     });
@@ -468,7 +472,7 @@ export function createGuidedTourController(
     progress = 0;
     if (playing) narrator.resume();
     else narrator.pause();
-    narrator.speak(formatGuidedTourText(stopNow()[level][lang], lang, amahStandard), lang, () => {
+    narrator.speak(formatGuidedTourText(stopNow()[level][baseLang(lang)], lang, amahStandard), lang, () => {
       read = true;
       syncProgress();
       rest();
@@ -717,10 +721,10 @@ export function createGuidedTourController(
       if (!tour) return null;
       const item = stopNow();
       return {
-        tourTitle: tour.title[lang],
-        stopTitle: item.title[lang],
+        tourTitle: localizeGuidedTourTitle(lang, tour.id, tour.title[baseLang(lang)]),
+        stopTitle: item.title[baseLang(lang)],
         caption,
-        citation: item.citation[lang],
+        citation: item.citation[baseLang(lang)],
         stopIdx,
         totalStops: tour.stops.length,
         playing,
