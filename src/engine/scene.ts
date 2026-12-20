@@ -1069,6 +1069,78 @@ export function modernPerimeter(aerial: boolean) {
   return routes[aerial ? 'photo' : 'model'] ??= perimeterRoute(aerial);
 }
 
+function applyRoadGrade(
+  grade: ReturnType<typeof modernPerimeter> | undefined,
+  x: number,
+  z: number,
+  h = terrainHeightAt(x, z),
+): number {
+  if (!grade || x < -1120 || x > 390 || z < -750 || z > 590) return h;
+  const road = grade.nearest(x, z, 64);
+  if (!road) return h;
+  const bed = 6 + Math.hypot(x, z) * 0.017;
+  return lerp(road.height, h, THREE.MathUtils.smoothstep(road.distance, bed, bed + 24));
+}
+
+const gradeListeners = new Set<() => void>();
+let activeTerrainGrade: ReturnType<typeof modernPerimeter> | undefined;
+
+const TERRAIN_AROUND = 192;
+const TERRAIN_RINGS = 96;
+const TERRAIN_INNER = 112;
+const TERRAIN_LOG_SPAN = Math.log(TERRAIN_RADIUS / TERRAIN_INNER);
+
+function polarGridHeight(
+  grade: ReturnType<typeof modernPerimeter> | undefined,
+  x: number,
+  z: number,
+  stride = 1,
+): number {
+  const rad = Math.hypot(x, z);
+  if (rad <= TERRAIN_INNER || rad >= TERRAIN_RADIUS) return applyRoadGrade(grade, x, z);
+  let ang = Math.atan2(z, x);
+  if (ang < 0) ang += Math.PI * 2;
+  const rf = (Math.log(rad / TERRAIN_INNER) / TERRAIN_LOG_SPAN) * TERRAIN_RINGS;
+  const af = (ang / (Math.PI * 2)) * TERRAIN_AROUND;
+  const r0 = Math.min(TERRAIN_RINGS - stride, Math.floor(rf / stride) * stride);
+  const a0 = (Math.floor(af / stride) * stride) % TERRAIN_AROUND;
+  const a1 = (a0 + stride) % TERRAIN_AROUND;
+  const pt = (r: number, a: number): [number, number, number] => {
+    const rr = TERRAIN_INNER * Math.pow(TERRAIN_RADIUS / TERRAIN_INNER, r / TERRAIN_RINGS);
+    const aa = (a / TERRAIN_AROUND) * Math.PI * 2;
+    const px = Math.cos(aa) * rr;
+    const pz = Math.sin(aa) * rr;
+    return [px, applyRoadGrade(grade, px, pz), pz];
+  };
+  const v00 = pt(r0, a0), v01 = pt(r0, a1), v10 = pt(r0 + stride, a0), v11 = pt(r0 + stride, a1);
+  // Matches the exact triangle split in buildJerusalemTerrain: (i0, i1, i2) and (i1, i3, i2) for both fine (1) and coarse (2) LODs.
+  const triY = (a: [number, number, number], b: [number, number, number], c: [number, number, number]): number | null => {
+    const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    if (Math.abs(det) < 1e-9) return null;
+    const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+    const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+    const w = 1 - u - v;
+    return u >= -1e-4 && v >= -1e-4 && w >= -1e-4 ? u * a[1] + v * b[1] + w * c[1] : null;
+  };
+  return triY(v00, v01, v10) ?? triY(v01, v11, v10) ?? applyRoadGrade(grade, x, z);
+}
+
+/** Ground height in metres including the active Modern Jerusalem perimeter road embankment and coarse stride-2 LOD envelope (or pass `aerial` explicitly). */
+export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): number {
+  const grade = aerial === undefined ? activeTerrainGrade : modernPerimeter(aerial);
+  return Math.max(
+    applyRoadGrade(grade, x, z),
+    polarGridHeight(grade, x, z, 1),
+    polarGridHeight(grade, x, z, 2),
+  );
+}
+
+/** Subscribe to Modern Jerusalem road-grade updates so terrain-hugging builders can re-seat cleanly. */
+export function onTerrainGradeChange(listener: () => void): () => void {
+  gradeListeners.add(listener);
+  return () => { gradeListeners.delete(listener); };
+}
+
 /** Height where the valley mist has the density of `uMist.w`, and how fast it thins upwards, in metres. */
 const MIST_FLOOR = -78;
 const MIST_DEPTH = 24;
@@ -1516,9 +1588,9 @@ export function buildJerusalemTerrain(
   // Polar grid: rings get wider with distance, so detail stays near the mount.
   // 192×96 saves 36,864 tris (low) / 73,728 tris (high) vs 288×128 (tileA=24, tileR=32 divide evenly: 8×3=24 tiles)
   // while keeping Shiloach water basin < -92.0 m and Struthion < -17.84 m.
-  const around = 192;
-  const rings = 96;
-  const inner = 112;
+  const around = TERRAIN_AROUND;
+  const rings = TERRAIN_RINGS;
+  const inner = TERRAIN_INNER;
   const positions = new Float32Array(around * (rings + 1) * 3);
   for (let r = 0, o = 0; r <= rings; r++) {
     const radius = inner * Math.pow(TERRAIN_RADIUS / inner, r / rings);
@@ -1626,18 +1698,15 @@ export function buildJerusalemTerrain(
   const natural = new Float32Array(positions.length / 3);
   for (let i = 0; i < natural.length; i++) natural[i] = positions[3 * i + 1]!;
   let grade: ReturnType<typeof modernPerimeter> | undefined;
-  const gradedHeight = (x: number, z: number, h = terrainHeightAt(x, z)) => {
-    if (!grade || x < -1120 || x > 390 || z < -750 || z > 590) return h;
-    const road = grade.nearest(x, z, 64);
-    if (!road) return h;
-    const bed = 6 + Math.hypot(x, z) * 0.017;
-    return lerp(road.height, h, THREE.MathUtils.smoothstep(road.distance, bed, bed + 24));
-  };
+  const gradedHeight = (x: number, z: number, h = terrainHeightAt(x, z)) =>
+    applyRoadGrade(grade, x, z, h);
   const reseat: (() => void)[] = [];
   const setGrade = (next: typeof grade) => {
     if (grade === next) return;
     grade = next;
+    activeTerrainGrade = next;
     for (const update of reseat) update();
+    for (const notify of gradeListeners) notify();
     for (let i = 0; i < natural.length; i++) {
       positions[3 * i + 1] = gradedHeight(positions[3 * i]!, positions[3 * i + 2]!, natural[i]);
     }
@@ -2265,7 +2334,7 @@ function isNonContactObject(object: THREE.Object3D): boolean {
 /**
  * Ground-truth ambient occlusion, fitted to this scene:
  *  - Fire, smoke, water, light shafts and the sky cast none. They are left out of the depth picture.
- *  - Distant city, hillside terrain/scatter, Herodian exterior walls, far figures, and subterranean sconces outside CONTACT_BOX are skipped too.
+ *  - Distant city, hillside terrain/scatter, far figures, and subterranean sconces outside CONTACT_BOX are skipped too.
  *  - The shade dims sky light, not the sun or a flame, so bright pixels keep more of their light.
  *  - The noise is seeded, so the same moment always gives the same picture.
  */

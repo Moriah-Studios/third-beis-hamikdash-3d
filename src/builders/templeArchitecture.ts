@@ -20,7 +20,7 @@ import {
   LEVELS, MIZBEACH_HAOLAH, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, ULAM, WATER_PATH, rampY,
 } from '../data/dimensions';
 import type { Bounds } from '../data/dimensions';
-import { terrainHeightAt } from '../engine/scene';
+import { gradedTerrainHeightAt, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
@@ -3512,6 +3512,9 @@ function buildUlam(kit: Kit): void {
   }
   // Raised marble stream bed keeps the Ulam prophetic channel legible as turquoise water rather than a dark trench.
   kit.box('inShish', x0, FACE, FLOOR - 0.55, FLOOR - 0.26, ...STAIR_SLOT);
+  // Cool blue-grey inner channel liner just above the cream bed prevents warm fill light from turning shallow water brown.
+  kit.quad('inKachal', [[x0, FLOOR - 0.24, STAIR_SLOT[0]], [FACE, FLOOR - 0.24, STAIR_SLOT[0]],
+    [FACE, FLOOR - 0.24, STAIR_SLOT[1]], [x0, FLOOR - 0.24, STAIR_SLOT[1]]], [x0 + 4, FLOOR + 2, 3]);
 
   const [doorA, doorY]: [P2, P2] = [[BEIS_HACHALIFOS[0]!.door.x[0], BEIS_HACHALIFOS[0]!.door.x[1]], [BEIS_HACHALIFOS[0]!.door.y[0], BEIS_HACHALIFOS[0]!.door.y[1]]];
   const chalifos: Opening[] = [{ a: doorA, y: doorY }];
@@ -4184,15 +4187,16 @@ function raisedChannel(kit: Kit, points: readonly Reach[], floor: number): void 
 
 function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updater[] {
   const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.14, clarity: 0.48, shallowColor: '#48b8b8', doubleSide: false, noPointLights: true, floorColor: '#1f5a60' });
+  const ulamWater = createPropheticWaterMaterial({ scale: [3.6, 2.2], flow: [0, 0.75], ripple: 0.30, foam: 0.26, clarity: 0.70, deepColor: '#14848e', shallowColor: '#7ce6e2', doubleSide: false, noPointLights: true, floorColor: '#2ea2a8' });
   const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8', doubleSide: true, noPointLights: true, floorColor: '#2a332f' });
   const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.56, doubleSide: false, noPointLights: true, floorColor: '#1d4d52' });
   // Reaches that flow alike are one sheet. The eye meets the water once, so one pass shows both of its sides.
-  const sheets = [['still', calm], ['falling', rapid], ['river', river]] as const;
+  const sheets = [['still', calm], ['ulam', ulamWater], ['falling', rapid], ['river', river]] as const;
   const laid = new Map<THREE.Material, THREE.BufferGeometry[]>(sheets.map(([, material]) => [material, []]));
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material) => laid.get(material)!.push(geometry);
 
   // Through the Ulam, down the steps, across the Azarah and through the inner gate.
-  lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.12))), calm);
+  lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.12))), ulamWater);
   lay(waterGeometry(rowsOf(reaches(-50, STAIR_FOOT, (x) => lerp(FLOOR - 0.12, 3.86, (x + 50) / (STAIR_FOOT + 50))))), rapid);
   lay(waterGeometry(rowsOf(reaches(STAIR_FOOT, 100, (_, y) => Math.min(y, 3.86)))), calm);
   lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
@@ -4284,8 +4288,28 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   const end = rows.at(-1)!;
   const sink = (x: number, z: number) => THREE.MathUtils.smoothstep(
     Math.hypot(x / AMAH - (end.north[0] + end.south[0]) / 2, z / AMAH - (end.north[1] + end.south[1]) / 2), 0, 40);
-  // Keep +0.24 m above terrainHeightAt (clearing max 0.12 m 192×96 polar chord error) while tucking the far southern tail (-0.45 m) cleanly underground.
-  lay(waterGeometry(rows, (x, z) => terrainHeightAt(x, z) + lerp(-0.45, 0.24, sink(x, z))), river);
+  const rowGroundY = (row: WaterRow): number => {
+    let top = -Infinity;
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const wx = AMAH * lerp(row.north[0], row.south[0], t);
+      const wz = AMAH * lerp(row.north[1], row.south[1], t);
+      top = Math.max(top, gradedTerrainHeightAt(wx, wz));
+    }
+    return top;
+  };
+  const riverRowHeights = new Float32Array(rows.length);
+  const refreshRowHeights = (): void => {
+    for (let j = 0; j < rows.length; j++) riverRowHeights[j] = rowGroundY(rows[j]!);
+  };
+  refreshRowHeights();
+  let riverRowCursor = 0;
+  // Keep +0.24 m above active gradedTerrainHeightAt (clearing max cross-section bank & polar chord error) while tucking the far southern tail (-0.45 m) cleanly underground.
+  const riverGeo = waterGeometry(rows, (x, z) => {
+    const j = Math.floor(riverRowCursor / 3);
+    riverRowCursor++;
+    return riverRowHeights[j]! + lerp(-0.45, 0.24, sink(x, z));
+  });
+  lay(riverGeo, river);
 
   // Subtle wet-stone plunge-pool & radial aerated foam disc at the waterfall landing (merged into `rapid`, zero extra draw calls/lights).
   {
@@ -4327,7 +4351,7 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
   // Boulders at the foot of the fall and along both banks.
   const rand = seededRandom(4712);
   const stone = (x: number, z: number, size: number) =>
-    kit.put('boulder', [x, terrainHeightAt(x * AMAH, z * AMAH) / AMAH + size * 0.1, z], { ry: rand() * 6.3, s: [size * (0.8 + rand() * 0.5), size, size * (0.8 + rand() * 0.5)] });
+    kit.put('boulder', [x, gradedTerrainHeightAt(x * AMAH, z * AMAH) / AMAH + size * 0.1, z], { ry: rand() * 6.3, s: [size * (0.8 + rand() * 0.5), size, size * (0.8 + rand() * 0.5)] });
   for (let i = 0; i < 22; i++) {
     const s = i % 2 ? 1 : -1;
     stone(landing + rand() * 7 - 1, zs + s * (half + 0.9 + rand() * 3.4), 0.7 + rand() * 1.3);
@@ -4344,6 +4368,7 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
       }
     });
   }
+  let riverMesh: THREE.Mesh | undefined;
   for (const [name, material] of sheets) {
     material.forceSinglePass = true;
     const geos = laid.get(material)!;
@@ -4355,8 +4380,41 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
     mesh.receiveShadow = true;
     mesh.userData.shadowWidth = NO_SHADOW;
     mesh.renderOrder = 5;
+    if (name === 'river') riverMesh = mesh;
     group.add(mesh);
   }
+  const boulderMat = new THREE.Matrix4();
+  const reseatOuterStream = (): void => {
+    refreshRowHeights();
+    if (riverMesh) {
+      const pos = riverMesh.geometry.getAttribute('position');
+      for (let j = 0; j < rows.length; j++) {
+        const baseY = riverRowHeights[j]!;
+        for (let i = 0; i <= 2; i++) {
+          const v = j * 3 + i;
+          const x = pos.getX(v);
+          const z = pos.getZ(v);
+          pos.setY(v, baseY + lerp(-0.45, 0.24, sink(x, z)));
+        }
+      }
+      pos.needsUpdate = true;
+      riverMesh.geometry.computeVertexNormals();
+      riverMesh.geometry.computeBoundingSphere();
+    }
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.InstancedMesh) || obj.name !== 'boulder') return;
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, boulderMat);
+        const e = boulderMat.elements;
+        const sy = Math.hypot(e[4]!, e[5]!, e[6]!);
+        e[13] = gradedTerrainHeightAt(e[12]!, e[14]!) + sy * 0.1;
+        obj.setMatrixAt(i, boulderMat);
+      }
+      obj.instanceMatrix.needsUpdate = true;
+      obj.computeBoundingSphere();
+    });
+  };
+  onTerrainGradeChange(reseatOuterStream);
   return sheets.map(([, material]) => (elapsed) => material.update(elapsed));
 }
 
@@ -4459,6 +4517,18 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
   rampMesh.visible = false;
   group.add(rampMesh);
 
+  // Mirrored upper-ramp fire-bounce disc for `kevesh_east` (width 11.6 amos, x ∈ [15.67, 47.67]); shares `mat`.
+  const eastRampGeo = makeGaussianDisc(22.0, (x) => rampY(x) + 0.14, 0, 6.2, 5.4, [0.22, 0.095, 0.024]);
+  const eastRampMesh = new THREE.Mesh(eastRampGeo, mat);
+  eastRampMesh.name = 'kevesh-east-night-fire-glow';
+  eastRampMesh.castShadow = false;
+  eastRampMesh.receiveShadow = false;
+  eastRampMesh.raycast = () => undefined;
+  eastRampMesh.userData.shadowWidth = NO_SHADOW;
+  eastRampMesh.renderOrder = 4;
+  eastRampMesh.visible = false;
+  group.add(eastRampMesh);
+
   let keveshSouth: THREE.Object3D | null | undefined;
   return {
     update(day: number) {
@@ -4469,7 +4539,9 @@ function buildAltarNightGlow(group: THREE.Group): { update(day: number): void } 
       if (active && keveshSouth === undefined && group.parent) {
         keveshSouth = (group.parent.parent ?? group.parent).getObjectByName('kevesh_south') ?? null;
       }
-      rampMesh.visible = active && (keveshSouth == null || keveshSouth.visible);
+      const southVisible = keveshSouth == null || keveshSouth.visible;
+      rampMesh.visible = active && southVisible;
+      eastRampMesh.visible = active && !southVisible;
     },
   };
 }

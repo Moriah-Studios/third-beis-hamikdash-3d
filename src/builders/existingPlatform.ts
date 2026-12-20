@@ -22,7 +22,7 @@ import {
   segmentBearing,
   type Point2,
 } from '../data/herodianMount';
-import { APPROACH_LEVEL, PLATFORM_HALF, terrainHeightAt } from '../engine/scene';
+import { APPROACH_LEVEL, PLATFORM_HALF, gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
 import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
@@ -323,6 +323,8 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       const j1 = s < 0 ? uGate - doorW : uGate + hw + 0.04;
       addSegmentBox(paveParts, a, b, j0, j1, baseY + 0.12, baseY + springH, -0.50, 1.92, 3.6);
     }
+    // Continuous dressed stone inner arch reveal liner transitioning flush from the vertical jamb reveals at springline.
+    addSegmentExtrusion(paveParts, a, b, vaultRibShape(hw, baseY + springH, rise, 0.12, 12), uGate, -0.50, 1.92, [3.6, 3.6]);
     // Recessed dark-cedar double leaves (centered at c = 0.70 so both -c west and +c east show deep ~1.1 m reveals)
     for (const s of [-1, 1] as const) {
       const u0 = s < 0 ? uGate - doorW + 0.02 : uGate + 0.03;
@@ -361,7 +363,12 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     }
     if (archCrown - transY > 0.95) {
       const midRailY = transY + (archCrown - transY) * 0.52;
-      const railHalf = Math.sqrt(Math.max(0, 1 - 0.52 * 0.52)) * doorW;
+      const dy = midRailY - (baseY + springH);
+      const archR = hw;
+      const ny = Math.min(1, Math.max(0, dy / Math.max(0.2, rise)));
+      const railHalf = rise === archR
+        ? Math.sqrt(Math.max(0, archR * archR - dy * dy))
+        : archR * Math.sqrt(Math.max(0, 1 - ny * ny));
       addColoredSegmentBox(doorParts, a, b, uGate - railHalf, uGate + railHalf, midRailY - 0.06, midRailY + 0.06, 0.64, 0.76, 0x3a291b);
     }
   };
@@ -448,7 +455,18 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       addSegmentBox(stoneParts, a, b, u0, u1, baseTop, Math.min(ESPLANADE_Y - 1.3, baseTop + 1.35), cOut0 * 0.52, cOut1 * 0.52, [7.2, 7.2]);
     }
   };
-  // East Wall (`seIn -> se`, outward is -c) and Southern Wall (`sw -> se`, outward is +c, skipping stair footprints).
+  // East Wall (`ne -> seIn` skipping Ezekiel's River waterfall slot, plus `seIn -> se`, outward is -c)
+  // and Southern Wall (`sw -> se`, outward is +c, skipping stair footprints).
+  const northEastLen = pointDist(ne, seIn);
+  const streamExit: Point2 = [269.85 * AMAH, 10.2 * AMAH];
+  const streamU = proj(ne, seIn, streamExit);
+  const streamHalfSlot = 2.6;
+  if (streamU - streamHalfSlot > 1) {
+    addTerrainFooting(ne, seIn, 0, streamU - streamHalfSlot, -0.55, 0.02, 12);
+  }
+  if (northEastLen > streamU + streamHalfSlot + 1) {
+    addTerrainFooting(ne, seIn, streamU + streamHalfSlot, northEastLen, -0.55, 0.02, 12);
+  }
   addTerrainFooting(seIn, se, 0, eastSkirtLen + 0.55, -0.55, 0.02, 8);
   const southFootingGaps = (
     [
@@ -917,13 +935,31 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const startC = landC;
     const runC = 26;
     const footY = Math.min(gateBotY - 11.5, terrainHeightAt(gate[0], gate[1] + startC + runC) - 2);
-    addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, footY - 6, gateBotY - 0.08, 0.1, landC + 0.12, 4.8);
+    // Sample minimum terrain elevation across the full stair width & run so no flank hovers over the descending Ophel slope.
+    let minTerrainY = Infinity;
+    const uMin = u - stairWidth * 0.5 - 2;
+    const uMax = u + stairWidth * 0.5 + 2;
+    const cMax = startC + runC + 2;
+    for (let su = uMin; su <= uMax; su += 4) {
+      for (let sc = startC; sc <= cMax; sc += 4) {
+        const wx = sw[0] + cosS * su + sinS * sc;
+        const wz = sw[1] - sinS * su + cosS * sc;
+        minTerrainY = Math.min(minTerrainY, terrainHeightAt(wx, wz), gradedTerrainHeightAt(wx, wz));
+      }
+    }
+    for (const su of [uMin, u, uMax]) {
+      const wx = sw[0] + cosS * su + sinS * cMax;
+      const wz = sw[1] - sinS * su + cosS * cMax;
+      minTerrainY = Math.min(minTerrainY, terrainHeightAt(wx, wz), gradedTerrainHeightAt(wx, wz));
+    }
+    const stairBaseY = Math.max(FOOTING_Y, Math.min(footY - 6, minTerrainY - 3));
+    addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, stairBaseY, gateBotY - 0.08, 0.1, landC + 0.12, 4.8);
     addSegmentBox(paveParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, gateBotY - 0.08, gateBotY + 0.02, 0.15, landC + 0.08, 3.6);
     // Landing cheek parapets
     for (const s of [-1, 1] as const) {
       const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
       const cx1 = cx0 + 1.3;
-      addSegmentBox(stoneParts, sw, se, cx0, cx1, footY - 6, gateBotY + 1.05, 0.1, landC + 0.12);
+      addSegmentBox(stoneParts, sw, se, cx0, cx1, stairBaseY, gateBotY + 1.05, 0.1, landC + 0.12);
     }
     // Monumental alternating broad/narrow Southern Pilgrim Steps descending into the Ophel plaza
     const steps = 24;
@@ -932,20 +968,22 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       const sy = gateBotY - t0 * (gateBotY - footY);
       const c0 = startC + t0 * runC;
       const c1 = startC + t1 * runC + 0.15;
-      addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, footY - 6, sy, c0, c1, 4.8);
+      addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, stairBaseY, sy, c0, c1, 4.8);
       for (const s of [-1, 1] as const) {
         const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
         const cx1 = cx0 + 1.3;
-        addSegmentBox(stoneParts, sw, se, cx0, cx1, footY - 6, sy + 1.05, c0, c1);
+        addSegmentBox(stoneParts, sw, se, cx0, cx1, stairBaseY, sy + 1.05, c0, c1);
         // Outward stepped footing plinth hugging each Huldah stair cheek base cleanly into the Ophel slope.
         const fx0 = s < 0 ? cx0 - 0.5 : cx1;
         const fx1 = s < 0 ? cx0 : cx1 + 0.5;
         const cm = (c0 + c1) * 0.5;
         const um = (fx0 + fx1) * 0.5;
-        const ty = terrainHeightAt(sw[0] + cosS * um + sinS * cm, sw[1] - sinS * um + cosS * cm);
+        const wx = sw[0] + cosS * um + sinS * cm;
+        const wz = sw[1] - sinS * um + cosS * cm;
+        const ty = Math.min(terrainHeightAt(wx, wz), gradedTerrainHeightAt(wx, wz));
         const fTop = Math.min(sy + 0.35, ty + 1.45);
-        if (fTop > footY - 5.5) {
-          addSegmentBox(stoneParts, sw, se, fx0, fx1, footY - 6, fTop, c0, c1, [7.2, 7.2]);
+        if (fTop > stairBaseY + 0.5) {
+          addSegmentBox(stoneParts, sw, se, fx0, fx1, stairBaseY, fTop, c0, c1, [7.2, 7.2]);
         }
       }
     }
