@@ -35,6 +35,14 @@ function zone(id: string, level: number, en: string, he: string, rule: string, h
 const outside = zone('outside', 0, 'Outside Har HaBayis', 'מחוץ להר הבית',
   'Beyond the Mount, its entry rules do not apply.', 'מחוץ להר אין חלים דיני הכניסה להר הבית.',
   'Keilim 1:6–8', 'כלים א, ו–ח')
+const presentInside = zone('present_har_habayis', 1, 'Har HaBayis Today', 'הר הבית היום',
+  'Inside the Herodian retaining wall — showing the 500 × 500 amah sacred boundary.',
+  'בתוך החומה ההרודיאנית — סימון גבול חמש מאות על חמש מאות אמה.',
+  'Middos 2:1', 'מידות ב, א')
+const presentOutside = zone('present_outside', 0, 'Outside Har HaBayis', 'מחוץ להר הבית',
+  'Beyond the Mount.',
+  'מחוץ לתחום הר הבית.',
+  'Middos 2:1', 'מידות ב, א')
 const herodianExpansion = zone('herodian_expansion', 0, 'Herodian Expansion', 'התוספת ההורדוסית',
   'Within Herod’s retaining enclosure (~488 × 280 m), outside the sacred 500 × 500 amah Har HaBayis boundary.',
   'בתוך כתלי התמך של הורדוס, מחוץ לגבול 500 על 500 אמה של הר הבית המקודש.',
@@ -172,8 +180,8 @@ const courtFrame: Frame = { x: -86, z: 0, scale: (size - 32) / 124 }
 /** From the western wall of the Azarah to the steps of Nikanor, for the Jerusalem eras: two and a half times as large. */
 const closeFrame: Frame = { x: -61, z: 0, scale: (size - 32) / 210 }
 const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh'
-const frameOf = (era: TempleEraId, close: boolean): Frame =>
-  isTent(era) ? courtFrame : close ? closeFrame : era === 'bayis_sheni' ? herodianFrame : mountFrame
+const frameOf = (era: TempleEraId, close: boolean, presentOnly = false): Frame =>
+  presentOnly ? herodianFrame : isTent(era) ? courtFrame : close ? closeFrame : era === 'bayis_sheni' ? herodianFrame : mountFrame
 
 /**
  * A place with a name on the map, in amos. A gate has an opening of `width` amos, which one passes along `along`.
@@ -264,8 +272,8 @@ const gold = '#e7bf75'
 const water = '#74c6cb'
 
 // Cache the static plan separately so the animation loop only paints the camera.
-function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, close: boolean, gazis: Place) {
-  const frame = frameOf(era, close)
+function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, close: boolean, gazis: Place, presentOnly = false) {
+  const frame = frameOf(era, close, presentOnly)
   // Anything of an amah or two is thinner than a pixel on the map of the whole mount.
   const detailed = frame !== mountFrame && frame !== herodianFrame
   const { scale } = frame
@@ -312,7 +320,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
     ctx.clip()
   }
   ctx.lineWidth = era === 'bayis_shlishi' ? HAR_HABAYIS.wallThickness * scale : 0.8
-  if (era === 'bayis_sheni') {
+  if (presentOnly || era === 'bayis_sheni') {
     // Draw Herod's full ~488 × 280 m retaining enclosure, with the sacred 500 × 500 amah square clearly delineated inside.
     ctx.beginPath()
     HERODIAN_AMOS.perimeter.forEach(([px, pz], i) => {
@@ -337,6 +345,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
   } else if (!isTent(era)) {
     rect(-half, half, -half, half, '#171616', '#9d8559')
   }
+  if (!presentOnly) {
   ctx.lineWidth = 0.85
   const sanctuary = '#82663c'
   if (era === 'mishkan') {
@@ -447,6 +456,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
     if (opening.along === 'x') mark(gx - depth, gx + depth, gz - w, gz + w, '#f3dfae', 2.2)
     else mark(gx - w, gx + w, gz - depth, gz + depth, '#f3dfae', 2.2)
   }
+  }
   ctx.restore()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -480,6 +490,7 @@ export class TempleMinimap {
   private readonly source = document.createElement('small')
   private lang: Lang = 'en'
   private era: TempleEraId = 'bayis_shlishi'
+  private presentOnly = false
   private gazis = gazisSouth
   private rambamChoice?: Element | null
   private collapsed = false
@@ -594,9 +605,10 @@ export class TempleMinimap {
   private locate(event: MouseEvent): { x: number; z: number; near?: Place } | undefined {
     const { clientWidth: width, clientHeight: height } = this.canvas
     if (!width || !height) return undefined
-    const { x: middleX, z: middleZ, scale } = frameOf(this.era, this.close)
+    const { x: middleX, z: middleZ, scale } = frameOf(this.era, this.close, this.presentOnly)
     const x = middleX + (event.offsetX * size / width - center) / scale
     const z = middleZ + (event.offsetY * size / height - center) / scale
+    if (this.presentOnly) return { x, z }
     let near: Place | undefined
     let least = snapPixels / scale
     for (const point of MAP_PLACES[this.era]) {
@@ -641,7 +653,9 @@ export class TempleMinimap {
 
   private caption() {
     const hebrew = this.lang === 'he'
-    const name = hebrew ? 'מפת המקדש' : 'Temple map'
+    const name = hebrew
+      ? (this.presentOnly ? 'הר הבית' : 'מפת המקדש')
+      : (this.presentOnly ? 'Har HaBayis' : 'Temple map')
     this.label.textContent = name + (this.collapsed ? '  +' : '  −')
     // The badge has no words, so its name says where the viewer stands.
     const place = this.current ? this.current[this.lang].name : ''
@@ -649,7 +663,7 @@ export class TempleMinimap {
     this.toggle.setAttribute('aria-label', [name, place, action].filter(Boolean).join(' · '))
     this.toggle.title = this.toggle.getAttribute('aria-label')!
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed))
-    this.zoom.hidden = this.collapsed || isTent(this.era)
+    this.zoom.hidden = this.collapsed || this.presentOnly || isTent(this.era)
     this.zoom.innerHTML = magnifier(this.close)
     this.zoom.title = this.close ? (hebrew ? 'הצגת כל הר הבית' : 'Show all of Har HaBayis') : (hebrew ? 'הצגת העזרה מקרוב' : 'Show the Azarah up close')
     this.zoom.setAttribute('aria-label', this.zoom.title)
@@ -669,6 +683,17 @@ export class TempleMinimap {
     if (this.era === era) return
     this.era = era
     this.named = undefined
+    this.plan.width = 0
+    this.caption()
+    this.paint()
+  }
+
+  /** Show only the present-day Herodian retaining enclosure and 500 × 500 amah sacred boundary. */
+  setPresentOnly(on: boolean) {
+    if (this.presentOnly === on) return
+    this.presentOnly = on
+    this.named = undefined
+    this.current = undefined
     this.plan.width = 0
     this.caption()
     this.paint()
@@ -704,7 +729,9 @@ export class TempleMinimap {
 
   private paint() {
     if (this.element.hidden) return
-    const zone = getKedushahZone(this.x, this.z, this.era)
+    const zone = this.presentOnly
+      ? (pointInPolygon(this.x, this.z, HERODIAN_AMOS.perimeter) ? presentInside : presentOutside)
+      : getKedushahZone(this.x, this.z, this.era)
     // The dot of the badge follows the viewer even while the map is folded.
     if (zone !== this.current) {
       this.current = zone
@@ -713,12 +740,14 @@ export class TempleMinimap {
       this.pill.dataset.level = String(zone.level)
       this.element.style.setProperty('--zone-color', levelColors[zone.level] ?? levelColors[0]!)
       this.name.textContent = display.name
-      this.rule.textContent = (this.lang === 'he' ? 'כניסה · ' : 'Entry · ') + display.entryRule
+      this.rule.textContent = this.presentOnly
+        ? display.entryRule
+        : (this.lang === 'he' ? 'כניסה · ' : 'Entry · ') + display.entryRule
       this.source.textContent = display.source
       this.caption()
     }
     if (this.collapsed) return
-    if (this.era === 'bayis_sheni') {
+    if (!this.presentOnly && this.era === 'bayis_sheni') {
       // The HUD replaces its choice buttons when the language changes.
       if (!this.rambamChoice?.isConnected) {
         this.rambamChoice = this.element.parentElement?.querySelector('[data-shittah="sheniChambersOrder"][data-option="1"]')
@@ -738,13 +767,13 @@ export class TempleMinimap {
       const plan = this.plan.getContext('2d')
       if (!plan) return
       plan.scale(pixels / size, pixels / size)
-      drawPlan(plan, this.era, this.lang, this.close, this.gazis)
+      drawPlan(plan, this.era, this.lang, this.close, this.gazis, this.presentOnly)
       ctx.scale(pixels / size, pixels / size)
     }
     ctx.clearRect(0, 0, size, size)
     ctx.drawImage(this.plan, 0, 0, size, size)
     ctx.save()
-    const frame = frameOf(this.era, this.close)
+    const frame = frameOf(this.era, this.close, this.presentOnly)
     const [x, z] = [this.x - frame.x, this.z - frame.z]
     const fit = Math.min(frame.scale, (center - 19) / Math.max(Math.abs(x), Math.abs(z), 1))
     ctx.translate(center + x * fit, center + z * fit)
@@ -767,8 +796,8 @@ export class TempleMinimap {
     ctx.strokeStyle = '#59370d'
     ctx.stroke()
     ctx.restore()
-    if (this.named && performance.now() > this.named.until) this.named = undefined
-    if (this.named) this.nameTag(ctx, this.named.at, frame)
+    if (!this.presentOnly && this.named && performance.now() > this.named.until) this.named = undefined
+    if (!this.presentOnly && this.named) this.nameTag(ctx, this.named.at, frame)
   }
 
   /** A ring round the place, and its name at the foot of the map, or at the head when the place is at the foot. */

@@ -654,8 +654,8 @@ const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang): 
 };
 
 const NARROW = 860;
-/** Phones and tablets: a narrow window, or a touch screen that is short because it lies on its side. main.css has the same query. */
-const COMPACT_QUERY = '(max-width: 820px), (max-height: 500px) and (pointer: coarse)';
+/** Phones and tablets: a narrow window, or a short landscape viewport. main.css has the same query. */
+const COMPACT_QUERY = '(max-width: 820px), (max-height: 500px)';
 /** A tap on the scene opens the card of a vessel in this time after the finger came down. */
 const TAP_WINDOW_MS = 1500;
 type SheetSize = 'peek' | 'normal' | 'tall';
@@ -1041,6 +1041,7 @@ export class TempleHUD {
     });
     // On a phone the map starts as a small badge, so that it does not cover the scene.
     this.minimap.setCompact(this.compact.matches);
+    this.minimap.setPresentOnly(this.actions.state.today === 'present_only');
     this.compact.addEventListener('change', this.onCompactChange);
     this.draw();
     this.syncSheet();
@@ -1216,6 +1217,7 @@ export class TempleHUD {
         button.setAttribute('aria-pressed', String(button.dataset.today === state.today));
       }
       this.ref('opacityRow').hidden = state.today !== 'overlay';
+      this.minimap.setPresentOnly(state.today === 'present_only');
       this.syncBrand();
     }
     const opacity = Math.round(state.todayOpacity * 100);

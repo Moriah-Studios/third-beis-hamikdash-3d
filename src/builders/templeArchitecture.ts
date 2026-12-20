@@ -2680,9 +2680,9 @@ function buildKitchen(kit: Kit, b: Bounds, index: number): void {
   for (const c of bays(2, 17, 3).concat(bays(23, 38, 3))) kit.pilaster('shish', 'z', Z(c), 1.1, [0.14, top - 0.9], X(0), -sx, 0.22);
 
   // Benches (mevashlos): a hearth niche below each cooking place.
-  const bench = (axis: Axis, a: P2, wall: number, out: number, n: number, seed: number) => {
+  const bench = (axis: Axis, a: P2, wall: number, out: number, n: number, seed: number, nicheSpan: P2 = a) => {
     const front = wall + out * 3.4;
-    const centres = bays(a[0], a[1], n);
+    const centres = bays(nicheSpan[0], nicheSpan[1], n);
     kit.slab('limestone', axis, a, [0.14, 3.2], [wall, front - out * 2]);
     kit.slab('limestone', axis, a, [2.7, 3.2], [front - out * 2, front - out * 0.7]);
     kit.wall('limestone', axis, a, [0.14, 3.2], [Math.min(front, front - out * 0.7), Math.max(front, front - out * 0.7)],
@@ -2697,7 +2697,7 @@ function buildKitchen(kit: Kit, b: Bounds, index: number): void {
       if (rand() < 0.75) kit.put('cauldron', p(c, 3.48, wall + out * 1.7), { s: 0.72 + rand() * 0.3 });
     }
   };
-  bench('z', span(Z, 2, 38), X(28), -sx, 10, 1);
+  bench('z', span(Z, 2, 38), X(28), -sx, 8, 1, span(Z, 5.6, 34.4));
   bench('x', span(X, 4, 24.4), Z(2), sz, 6, 2);
   bench('x', span(X, 4, 24.4), Z(38), -sz, 6, 3);
 }
@@ -3331,7 +3331,7 @@ function buildBody(kit: Kit): void {
       }
       const piers = [-145, ...range(10).map((i) => -136.5 + i * 8).filter((x) => x < east), -67.4];
       for (const x of piers) {
-        kit.box('limestone', x - 1.3, x + 1.3, FLOOR + 21, FLOOR + 41, ...side(s, 14, 20));
+        kit.box('limestone', x - 1.3, x + 1.3, FLOOR + 21, FLOOR + 40.4, ...side(s, 14, 20));
         kit.mould('shish', 'x', [x - 1.3, x + 1.3], s * 20, s, FLOOR + 21.1, plinth(1.4, 0.35));
         kit.mould('shish', 'x', [x - 1.5, x + 1.5], s * 20, s, spring - 0.8, cornice(0.8, 0.4));
         kit.pilaster('shish', 'x', x, 1.6, [FLOOR + 22.4, spring - 0.8], s * 20, s, 0.28);
@@ -3343,13 +3343,13 @@ function buildBody(kit: Kit): void {
         if (r < 0.6) continue;
         const c = (a + b) / 2;
         const base = Math.min(spring, FLOOR + 40.5 - r);
-        kit.plate('limestone', 'x', [...arc(c, base, r, Math.PI, 0, 16), [b, FLOOR + 41], [a, FLOOR + 41]], side(s, 16.5, 20));
+        kit.plate('limestone', 'x', [...arc(c, base, r, Math.PI, 0, 16), [b, FLOOR + 40.4], [a, FLOOR + 40.4]], side(s, 16.5, 20));
         kit.archivolt('shish', 'x', c, base, r, 0.4, s > 0 ? [19.95, 20.2] : [-20.2, -19.95], 'gold');
       }
       kit.box('cedar', -146, east, FLOOR + 40.4, FLOOR + 41, ...side(s, 14, 20));
     }
     kit.roof(() => kit.box('limestone', -146, -114, FLOOR + 20, FLOOR + 41, -10.3, 10.3));
-    kit.box('limestone', -146.2, -144, FLOOR + 21, FLOOR + 41, -20, 20);
+    kit.box('limestone', -146.2, -146, FLOOR + 21, FLOOR + 41, -20, 20);
     kit.pilaster('shish', 'z', 0, 2, [FLOOR + 22, FLOOR + 40], -146.2, -1, 0.3);
     for (const s of signs) kit.pilaster('shish', 'z', s * 10, 2, [FLOOR + 22, FLOOR + 40], -146.2, -1, 0.3);
   });

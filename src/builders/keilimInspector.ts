@@ -3640,6 +3640,9 @@ export function createKeilimInspector(
     for (const part of parts) {
       const isSelected = hasSelection && part.info.id === selectedPartId;
       const layeredWing = part.info.id === 'wing_south' || part.info.id === 'wing_north';
+      const nestedArkShell =
+        currentId === 'aron_habris' &&
+        (part.info.id === 'outer_gold' || part.info.id === 'acacia_core' || part.info.id === 'inner_gold');
       for (const rec of part.mats) {
         const mat = rec.material;
         mat.clippingPlanes = planes;
@@ -3647,10 +3650,14 @@ export function createKeilimInspector(
         const isXrayActive = xrayOn && rec.isXrayTarget;
         if (isXrayActive) {
           mat.transparent = true;
-          // Stacked feather faces accumulate opacity much faster than a single shell.
-          mat.opacity = layeredWing ? (isSelected ? 0.14 : 0.07) : (isSelected ? 0.42 : 0.24);
+          // Stacked feather faces and the triple-nested Ark shells accumulate opacity much faster than a single shell.
+          mat.opacity = layeredWing
+            ? (isSelected ? 0.14 : 0.07)
+            : nestedArkShell
+              ? (isSelected ? 0.3 : 0.13)
+              : (isSelected ? 0.42 : 0.24);
           mat.depthWrite = false;
-          mat.side = layeredWing ? THREE.FrontSide : THREE.DoubleSide;
+          mat.side = (layeredWing || nestedArkShell) ? THREE.FrontSide : THREE.DoubleSide;
         } else {
           mat.transparent = rec.origTransparent;
           mat.opacity = rec.origOpacity;
@@ -3691,6 +3698,20 @@ export function createKeilimInspector(
     }
   }
 
+  const fxWorldPos = new THREE.Vector3();
+
+  function syncEffectCutawayVisibility(): void {
+    if (cutawayAxis === 'off') {
+      for (const fx of effects) fx.object.visible = true;
+      return;
+    }
+    vesselPivot.updateMatrixWorld(true);
+    for (const fx of effects) {
+      fx.object.getWorldPosition(fxWorldPos);
+      fx.object.visible = clipPlane.distanceToPoint(fxWorldPos) >= -0.02;
+    }
+  }
+
   function syncCutawayPlane(): void {
     const active = cutawayAxis !== 'off';
     renderer.localClippingEnabled = active;
@@ -3702,7 +3723,10 @@ export function createKeilimInspector(
       clipShadows: true,
     });
     sliceGuideGroup.visible = active;
-    if (!active) return;
+    if (!active) {
+      syncEffectCutawayVisibility();
+      return;
+    }
 
     recomputeBounds();
     const pad = 0.04;
@@ -3731,6 +3755,8 @@ export function createKeilimInspector(
       sliceGuideGroup.rotation.set(0, 0, 0);
       sliceGuideGroup.scale.set(Math.max(0.6, size.x + 0.35), Math.max(0.6, size.y + 0.35), 1);
     }
+    // Custom shader flames/incense do not participate in Three.js clipping planes across WebGL+TSL parity.
+    syncEffectCutawayVisibility();
   }
 
   function updateContactAoFootprint(): void {
@@ -4166,6 +4192,7 @@ export function createKeilimInspector(
     renderer.localClippingEnabled = prevLocalClipping;
     (vesselPivot as unknown as { enabled?: boolean }).enabled = false;
     sliceGuideGroup.visible = false;
+    syncEffectCutawayVisibility();
     vesselPivot.rotation.set(0, 0, 0);
     applyExplodePositions(0);
     recomputeBounds();
@@ -4249,6 +4276,7 @@ export function createKeilimInspector(
     // Optional gentle studio turntable spin
     if (turntableOn) {
       vesselPivot.rotation.y += Math.min(dt, 0.1) * 0.28;
+      if (cutawayAxis !== 'off') syncEffectCutawayVisibility();
     }
 
     // Animate shader flames, incense smoke, and living water
