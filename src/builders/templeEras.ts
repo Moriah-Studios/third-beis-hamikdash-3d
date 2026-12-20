@@ -1150,6 +1150,30 @@ function coalesceStaticSolids(
       mesh.removeFromParent();
       if (!sharedSet.has(mesh)) mesh.geometry.dispose();
     }
+    const mergedTris = trianglesOf(merged);
+    const matName = (mat.name || '').toLowerCase();
+    // Perf Round 9: attach a far-overview LOD (>= 210 m) for heavy spanning static batches (e.g. bayis_sheni avneiShish/corinthianBronze).
+    if (spatial && zone === 'span' && mergedTris > 8000 && !matName.includes('pavement') && !matName.includes('floor') && !matName.includes('ground')) {
+      const cell = mergedTris > 60000 ? 1.4 : 1.0;
+      const coarseGeo = simplifyGeometry(merged, cell);
+      if (trianglesOf(coarseGeo) < mergedTris * 0.85 && coarseGeo.getAttribute('position')?.count) {
+        coarseGeo.computeBoundingBox();
+        coarseGeo.computeBoundingSphere();
+        const coarseMesh = new THREE.Mesh(coarseGeo, mat);
+        coarseMesh.name = `${out.name}-far`;
+        coarseMesh.receiveShadow = receive;
+        coarseMesh.castShadow = false;
+        if (firstSource) tagSource(coarseMesh, firstSource);
+        const lod = new THREE.LOD();
+        lod.name = out.name;
+        if (firstSource) tagSource(lod, firstSource);
+        lod.addLevel(out, 0);
+        lod.addLevel(coarseMesh, 210);
+        target.add(lod);
+        continue;
+      }
+      coarseGeo.dispose();
+    }
     target.add(out);
   }
 }
@@ -1547,7 +1571,7 @@ class Shade {
           continue;
         }
       }
-      emitBatch(parts, sheet);
+      emitBatch(parts, sheet, indoors ? (sheet ? 'sheet-interior' : 'interior') : (sheet ? 'sheet' : undefined));
     }
     this.parts.length = 0;
   }
@@ -2896,14 +2920,14 @@ class Workshop {
   syncAvodah(dormant: ReadonlySet<string>): void {
     let changed = false;
     for (const { station, group, body } of this.doubles) {
-      const away = dormant.has(station);
+      const away = dormant.has(station) || Boolean(group.userData.storyHidden);
       if (group.visible === !away) continue;
       group.visible = !away;
       body?.park(away);
       changed = true;
     }
     if (changed) this.crowd.rebuildBatch();
-    if (this.kohenGadol) this.kohenGadol.visible = !this.holdGadol && !dormant.has('gadol');
+    if (this.kohenGadol) this.kohenGadol.visible = !this.holdGadol && !dormant.has('gadol') && !this.kohenGadol.userData.storyHidden;
   }
 
   /** Another man, in a guided sequence, takes the place of the Kohen Gadol of the era. */
@@ -2945,8 +2969,8 @@ class Workshop {
       lighten(this.round, this.screens);
       if (this.screens) screenParts(this.round, this.screens);
     }
-    this.straight.visible = !curved;
-    if (this.round) this.round.visible = curved;
+    this.straight.visible = !curved && !this.straight.userData.storyHidden;
+    if (this.round) this.round.visible = curved && !this.round.userData.storyHidden;
     const worn: string = MEIL_HEMS[meilBells];
     const hems: readonly string[] = Object.values(MEIL_HEMS);
     this.kohenGadol?.traverse((o) => { if (hems.includes(o.name)) o.visible = o.name === worn; });

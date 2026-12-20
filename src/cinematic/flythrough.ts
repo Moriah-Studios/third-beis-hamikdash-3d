@@ -3335,6 +3335,20 @@ export class CinematicFlythrough {
     this.yaw = Math.atan2(-forward.x, -forward.z);
     this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)), -0.35, 0.35);
     this.walkView();
+    if (this.engine.camera.position.distanceTo(this.position) > 120) {
+      // Snap straight to eye level from far overview so entering Walk Mode never swoops through the Kidron Valley road plane over Yad Avshalom.
+      this.clearExploreWallClamp();
+      this.hasExplorePrevCam = false;
+      this.poiId = null;
+      this.serial++;
+      this.look = null;
+      this.flight = null;
+      this.inVault = false;
+      this.fixedFov = null;
+      this.place(this.position, this.target);
+      this.applyExplore(1);
+      return;
+    }
     this.startFlight(this.position.toArray(), this.target.toArray());
   }
 

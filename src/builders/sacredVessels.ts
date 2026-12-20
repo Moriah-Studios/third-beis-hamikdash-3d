@@ -2528,7 +2528,9 @@ function exteriorAltar(w: Workshop) {
   // Makom HaMa'arachah (BHB 2:8, Middos 3:1): the 24⅔ × 24⅔ for the fires, inside the 1-amah walk of the Kohanim and the horns.
   // A low kerb of the same whitewashed stone marks its edge, and the bed inside is darkened by the soot of the fires.
   const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
-  slab(tiers, sootBed(lime), { x: [fx0, fx1], y: [a.topY, a.topY + 0.012], z: [fz0, fz1] });
+  const sootSlab = at(tiers, origin);
+  slab(sootSlab, sootBed(lime), { x: [fx0, fx1], y: [a.topY, a.topY + 0.012], z: [fz0, fz1] });
+  sootSlab.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = false; });
   frame(tiers, lime, a.topY + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
   for (const { position, size } of a.karnos) {
     const horn = at(tiers, position);
@@ -2540,7 +2542,8 @@ function exteriorAltar(w: Workshop) {
   const mound = section('Tapuach', 'mizbeach_haolah', a.tapuach.position);
   const heap = new THREE.MeshStandardMaterial({ name: 'Tapuach ash', roughness: 0.97, vertexColors: true });
   heap.defines = { ...heap.defines, TB_NO_POINT_LIGHTS: '' };
-  mesh(mound, heap, ashHeapGeometry(a.tapuach.size[0] / 2, a.tapuach.size[1], 340));
+  const heapMesh = mesh(mound, heap, ashHeapGeometry(a.tapuach.size[0] / 2, a.tapuach.size[1], 340));
+  heapMesh.castShadow = false;
   const rng = seededRandom(340);
   const [crumbCol, flakeCol] = [new THREE.Color(0x211b18), new THREE.Color(0x8b837b)];
   for (let i = 0; i < 190; i++) {
@@ -2558,7 +2561,9 @@ function exteriorAltar(w: Workshop) {
       colors[k * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    mesh(mound, heap, g, [r * Math.cos(angle), y + size * 0.2, r * Math.sin(angle)]).rotation.set(rng() * 6, rng() * 6, 0);
+    const crumb = mesh(mound, heap, g, [r * Math.cos(angle), y + size * 0.2, r * Math.sin(angle)]);
+    crumb.rotation.set(rng() * 6, rng() * 6, 0);
+    crumb.castShadow = false;
   }
   const hearths: { mesh: THREE.Mesh; fire: AnimatedEffect }[] = [];
   const soots: THREE.Mesh[] = [];

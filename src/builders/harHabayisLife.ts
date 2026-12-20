@@ -4142,8 +4142,58 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
   };
 
-  const draw = (t: number, frustum?: THREE.Frustum, detailDepth = 0): void => {
+  const draw = (t: number, frustum?: THREE.Frustum, detailDepth = 0, camXAmos = 0, camYAmos = 999, camZAmos = 0): void => {
     const { acts, people } = stage;
+    // Perf Round 9: when viewing from strictly outside a solid Har HaBayis outer wall/gate/chamber belt
+    // (e.g. akiva_spring at x=372, y=16), cull people and low interior market stalls occluded behind the wall.
+    const checkOuterEastWall = era === 'bayis_shlishi' && camXAmos > 252 && camYAmos < 28;
+    const checkOuterWestWall = era === 'bayis_shlishi' && camXAmos < -252 && camYAmos < 28;
+    const checkOuterNorthWall = era === 'bayis_shlishi' && camZAmos < -252 && camYAmos < 28;
+    const checkOuterSouthWall = era === 'bayis_shlishi' && camZAmos > 252 && camYAmos < 28;
+    const wallOccludes = (px: number, py: number, pz: number): boolean => {
+      if (checkOuterEastWall && px < 245) {
+        const u = (250 - px) / (camXAmos - px);
+        const yAtWall = py + (camYAmos - py) * u;
+        const zAtWall = pz + (camZAmos - pz) * u;
+        const az = Math.abs(zAtWall);
+        // Open passage through the East Gate (|z| <= 5.5, y < 20).
+        if (az <= 5.5 && yAtWall < 20) return false;
+        const crest = az <= 12.5 ? 25 : (az >= 26 && az <= 196 ? 14 : 6);
+        if (yAtWall < crest) return true;
+      }
+      if (checkOuterWestWall && px > -245) {
+        const u = (-250 - px) / (camXAmos - px);
+        const yAtWall = py + (camYAmos - py) * u;
+        const zAtWall = pz + (camZAmos - pz) * u;
+        const az = Math.abs(zAtWall);
+        const crest = az >= 26 && az <= 196 ? 14 : 6;
+        if (yAtWall < crest) return true;
+      }
+      if (checkOuterNorthWall && pz > -245) {
+        const u = (-250 - pz) / (camZAmos - pz);
+        const yAtWall = py + (camYAmos - py) * u;
+        const xAtWall = px + (camXAmos - px) * u;
+        const ax = Math.abs(xAtWall);
+        if (ax <= 5.5 && yAtWall < 20) return false;
+        const crest = ax <= 12.5 ? 25 : (ax >= 26 && ax <= 196 ? 14 : 6);
+        if (yAtWall < crest) return true;
+      }
+      if (checkOuterSouthWall && pz < 245) {
+        const u = (250 - pz) / (camZAmos - pz);
+        const yAtWall = py + (camYAmos - py) * u;
+        const xAtWall = px + (camXAmos - px) * u;
+        const ax = Math.abs(xAtWall);
+        if (ax <= 5.5 && yAtWall < 20) return false;
+        const crest = ax <= 12.5 ? 25 : (ax >= 26 && ax <= 196 ? 14 : 6);
+        if (yAtWall < crest) return true;
+      }
+      return false;
+    };
+    const courtStallsOccluded =
+      (checkOuterEastWall && camYAmos < 24 && Math.abs(camZAmos) > 10)
+      || (checkOuterWestWall && camYAmos < 24)
+      || (checkOuterNorthWall && camYAmos < 24 && Math.abs(camXAmos) > 10)
+      || (checkOuterSouthWall && camYAmos < 24 && Math.abs(camXAmos) > 10);
     for (const pair of parts) {
       pair.near.count = 0;
       pair.far.count = 0;
@@ -4152,6 +4202,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;
+      if ((checkOuterEastWall || checkOuterWestWall || checkOuterNorthWall || checkOuterSouthWall)
+        && wallOccludes(p.x, p.y + 3.6 * p.size, p.z)) continue;
       // Pre-cull stationary people (~200+ seated judges, disciples, guards) BEFORE running pose math `p.act(t)`.
       let testedVisible = false;
       if (frustum && p.feet < 0) {
@@ -4184,7 +4236,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       mesh.visible = mesh.count > 0 && !(isFar && (MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'matte'));
     }
     farClothBatch.update(farClothSources);
-    farMatteBatch.update(farMatteSources, waresGeo);
+    farMatteBatch.update(farMatteSources, courtStallsOccluded ? null : waresGeo);
     // Upload prop matrices that are in use.
     for (let i = 0; i < movingProps.length; i++) {
       const { mesh, range } = movingProps[i]!;
@@ -4291,7 +4343,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       time = elapsed;
       if (!group.visible || disposed) return;
       // Use the full 8–14 sided figures for people who reach `nearPx` pixels; distant people stay on low-poly `far`.
-      draw(elapsed, frustum, height * camera.projectionMatrix.elements[5]! * (4 * AMAH) / (2 * nearPx));
+      draw(
+        elapsed,
+        frustum,
+        height * camera.projectionMatrix.elements[5]! * (4 * AMAH) / (2 * nearPx),
+        camera.position.x / AMAH,
+        camera.position.y / AMAH,
+        camera.position.z / AMAH,
+      );
     },
     dispose() {
       if (disposed) return;

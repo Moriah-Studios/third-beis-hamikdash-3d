@@ -1031,7 +1031,7 @@ export const CAMERA_KEYS: readonly CameraKey[] = [
   key(18, 132, 12, 1, 66, 13, 0),
   key(20, 96, 13, 0, 35, 11, 0),
   // Rise south-east of the altar and circle it, over the Kevesh, to the steps of the Ulam.
-  key(22.6, 53, 14, 1, 4, 14, 2),
+  key(22.6, 47, 15, 1, 4, 14, 2),
   key(25, 41, 22, 22, 0, 11, 6),
   key(27, 20, 31, 41, -1, 9, 8),
   key(28.6, -10, 33, 47.5, -5, 6.5, 9),

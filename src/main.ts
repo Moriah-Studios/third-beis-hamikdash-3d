@@ -1385,6 +1385,8 @@ async function boot(): Promise<Temple> {
 
   // A pending first import can span several clicks. Only roll back to an era that actually built.
   let builtEra: TempleEraId = era;
+  let deferredEraUi = false;
+  let syncHudAfterEra: (() => void) | undefined;
   let earlier: TempleErasController | undefined;
   const syncEra = onDemand(
     async () => {
@@ -1420,6 +1422,18 @@ async function boot(): Promise<Temple> {
       });
       if (builtEra !== era) recordEraVisited(era);
       builtEra = era;
+      if (deferredEraUi) {
+        deferredEraUi = false;
+        film.setEra(era);
+        labelPage(era, today === 'present_only');
+        syncMountMode();
+        life?.setEra(era);
+        syncHudAfterEra?.();
+      }
+      if (storyTheater?.active && storyTheater.currentSceneId && storyStage) {
+        const stage = storyStage;
+        overlayAtBase(stage.group, () => stage.setScene(storyTheater!.currentSceneId!, standAt));
+      }
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       trackAssets(controller.ready);
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
@@ -1584,6 +1598,7 @@ async function boot(): Promise<Temple> {
   let storyTheater: StoryTheaterController | undefined;
   let storyPrevBroadWall: boolean | null = null;
   let storyStage: StoryStageController | undefined;
+  const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser'] as const;
   let storyHidingTemple = false;
   let storyHoldingGadol = false;
   const storyHiddenDeckObjects = new Map<THREE.Object3D, boolean>();
@@ -1828,6 +1843,15 @@ async function boot(): Promise<Temple> {
     const useHerodianMount = era === 'bayis_sheni' || (era === 'bayis_shlishi' && existingPlatformOn);
     const mountMode = today === 'present_only' ? 'none' : useHerodianMount ? 'herodian' : 'square';
     engine.terrain?.setMountMode(mountMode);
+    if (storyHidingTemple) {
+      for (const name of STORY_HIDDEN_DECK_NAMES) {
+        const obj = engine.scene.getObjectByName(name);
+        if (obj) {
+          storyHiddenDeckObjects.set(obj, obj.visible);
+          obj.visible = false;
+        }
+      }
+    }
     engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
     engine.setMountShadowMode(mountMode);
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
@@ -1912,26 +1936,33 @@ async function boot(): Promise<Temple> {
       era = next;
       // The stone under the markers is gone.
       ruler?.clear();
+      const waitingForEra = inEarlierEra() && !earlier;
       try {
         syncEra(inEarlierEra());
       } catch (error) {
         era = prevEra;
+        deferredEraUi = false;
         if (openFestival()) syncFestival(false);
         console.error('Era build failed:', error);
         hud.notify('studyFailed');
         return;
       }
-      engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
-      syncMountMode();
-      life?.setEra(era);
+      if (waitingForEra && !earlier) {
+        deferredEraUi = true;
+      } else {
+        deferredEraUi = false;
+        engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
+        syncMountMode();
+        life?.setEra(era);
+        film.setEra(next);
+        labelPage(next, today === 'present_only');
+      }
       lens?.setEra(era, shittah);
       presentDay?.setEra(era);
       jerusalemCity?.setEra(era);
       if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
       scaleRef?.setEra(era);
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
-      film.setEra(next);
-      labelPage(next, today === 'present_only');
     }
     if (sequence && changed) {
       startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true);
@@ -2250,7 +2281,7 @@ async function boot(): Promise<Temple> {
     storyHidingTemple = hidden;
     temples.visible = surveyed.visible = !hidden;
     if (hidden) {
-      for (const name of ['approach-terrace', 'platform-deck']) {
+      for (const name of STORY_HIDDEN_DECK_NAMES) {
         const obj = engine.scene.getObjectByName(name);
         if (obj && !storyHiddenDeckObjects.has(obj)) {
           storyHiddenDeckObjects.set(obj, obj.visible);
@@ -3801,7 +3832,7 @@ async function boot(): Promise<Temple> {
 
   const actions: HudActions = {
     state: {
-      get era() { return era; },
+      get era() { return inEarlierEra() && !earlier ? builtEra : era; },
       get today() { return today; },
       get todayOpacity() { return todayOpacity; },
       get shittah() { return shittah; },
@@ -3964,6 +3995,7 @@ async function boot(): Promise<Temple> {
     lang,
     scope: params.get('letterbox') === 'scope',
   });
+  syncHudAfterEra = () => hud.sync();
 
   /** Free orbit, with the film stopped where it stands. */
   const openExplore = (): void => {

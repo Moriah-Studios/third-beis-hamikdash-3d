@@ -483,6 +483,12 @@ interface Item {
   devirOnly?: boolean;
   /** High-poly closed-interior Sanctuary trim/veil culled when viewed from afar outside the eastern doorway cone. */
   sanctuaryInterior?: boolean;
+  /** Tiny decorative vessels/spouts/incense culled beyond this camera distance in metres. */
+  farCullDist?: number;
+  /** Individual small/interior shadow casters dropped during far exterior overviews (> 220 m). */
+  farShadowCull?: boolean;
+  /** Sub-pixel interior/far-zone draws skipped on wide aerial overviews (> 260 m from mount center). */
+  farOverviewCull?: boolean;
 }
 
 const ON = 1;
@@ -1019,11 +1025,14 @@ export class VisibilitySet {
     const lastPortal = (earlier ? this.house : third).portals.at(-1);
     const devirOnly = !moving && inside && !!lastPortal && measure.max.x <= (toCanonical ? this.house.portals.at(-1)!.max.x : lastPortal.max.x) + amah(0.1);
     const sanctuaryInterior = !moving && !earlier && classifySanctuaryInterior(anchor);
+    const farCullDist = !moving ? classifyFarCullDist(anchor) : undefined;
+    const farShadowCull = !moving && classifyFarShadowCull(anchor);
+    const farOverviewCull = !moving && classifyFarOverviewCull(anchor, box);
     return {
       casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
       box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
       canonical, live: toCanonical && moving ? box : undefined,
-      subterranean, devirOnly, sanctuaryInterior,
+      subterranean, devirOnly, sanctuaryInterior, farCullDist, farShadowCull, farOverviewCull,
       inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, measure, toCanonical), shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
@@ -1274,14 +1283,27 @@ export class VisibilitySet {
     const cy = (door.min.y + door.max.y) * 0.5;
     const dist = Math.hypot(dx, eye.y - cy, eye.z);
     if (dist <= Math.min(55, 114.6 * this.amahScale)) return false;
+    // Beyond ~145 m (300+ amos) from the Ulam doorway — well outside the Outer East Gate — interior trim is occluded/sub-pixel.
+    if (dist > 145 * this.amahScale) return true;
     return dx < 0 || Math.abs(eye.z) > dx * 0.45 || eye.y > door.max.y + dx * 0.16;
+  }
+
+  private farHidden(item: Item): boolean {
+    if (this.cutaway) return false;
+    if (item.farCullDist !== undefined && item.box.distanceToPoint(this.eye) > item.farCullDist * this.amahScale) return true;
+    if (item.farOverviewCull && this.viewCount && this.views[0]!.room === 0 && this.eye.length() > 260 * this.amahScale) return true;
+    return false;
   }
 
   /** The detail level of an item in the shadow map, or NONE if its shadow stays out of sight. */
   private casterLevel(item: Item, sun: THREE.Vector3, pixel: number, texel: number, margin: number): number {
-    if (this.subterraneanHidden(item) || this.devirHidden(item) || this.sanctuaryInteriorHidden(item)) return NONE;
+    if (this.subterraneanHidden(item) || this.devirHidden(item) || this.sanctuaryInteriorHidden(item) || this.farHidden(item)) return NONE;
     const { box } = item;
-    const blur = Math.max(0, box.distanceToPoint(this.eye) - margin) * pixel;
+    const camDist = box.distanceToPoint(this.eye);
+    if (!this.cutaway && item.farShadowCull && camDist > 220 * this.amahScale) return NONE;
+    // Skip sub-texel moving figure shadows from extreme aerial overview distances (> 240 m).
+    if (!this.cutaway && item.moving && camDist > 240 * this.amahScale) return NONE;
+    const blur = Math.max(0, camDist - margin) * pixel;
     const minWidth = this.detailScale > 1 ? Math.max(blur, texel * 0.75) : blur;
     if (item.shadowWidth < minWidth) return NONE;
     // On wide low/medium shots, skip tiny casters whose entire bounding box is narrower than ~1.6 shadow texels (sub-pixel aliasing).
@@ -1396,7 +1418,7 @@ export class VisibilitySet {
       } else if (item.moving) item.inside = !box.isEmpty() && this.frame.inside.containsPoint(box.getCenter(movingCenter));
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
-      item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item)
+      item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item) && !this.farHidden(item)
         && this.seesBox(box, item.inside, item.rooms)
         ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel)) : NONE;
       item.needed = visible && item.casts ? this.casterLevel(item, sun, pixel, shadowTexel, 0) : NONE;
@@ -1533,6 +1555,80 @@ const SANCTUARY_VESSEL_SECTIONS = new Set([
   'Mizbeach HaZahav',
   'Karnos and hearth',
 ]);
+
+const FAR_SHADOW_NAMES = new Set([
+  'Ulam: inSatin',
+  'Ulam: inCarved',
+  'Ulam: limestone',
+  'ulam_steps_12: shish',
+  'Tapuach ash',
+  'Makom HaMa’arachah soot',
+]);
+
+const FAR_SHADOW_SECTIONS = new Set([
+  'ulam_steps_12',
+  'Yesod',
+  'Sovev and Makom HaMa’arachah',
+  'Kevesh',
+  'Kano',
+  'Kiyor',
+  'Tapuach',
+]);
+
+const FAR_OVERVIEW_NAMES = new Set([
+  'era-shadow-far_ws',
+  'era-shadow-far_es',
+  'era-shadow-far_wn',
+  'era-shadow-far_en',
+  'era-shadow-outer',
+  'era-shadow-south',
+  'era-shadow-span',
+  'era-shadow-interior',
+  'era-shadow-sheet-interior',
+  'era-pureGold',
+  'era-lebanonCedar-core',
+  'era-altar hearth-core',
+  'era-era-embers-core',
+]);
+
+const sizeScratch = new THREE.Vector3();
+
+/** Cull tiny sub-pixel spouts, incense, and small silver vessels beyond 160 m (333 amos). */
+function classifyFarCullDist(object: THREE.Object3D): number | undefined {
+  const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
+  if (matName.includes('ketores') || matName.includes('silverVessel')) return 160;
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    if (at.name === 'Dadim' || at.name === 'copy: Dadim' || at.name === 'ketores-coals' || at.name.startsWith('ketores')) return 160;
+    if (at.name.includes('Dadim')) return 160;
+  }
+  return undefined;
+}
+
+/** Skip individual small/interior shadow depth draws during distant exterior overviews (> 220 m). */
+function classifyFarShadowCull(object: THREE.Object3D): boolean {
+  const name = object.name;
+  if (FAR_SHADOW_NAMES.has(name)) return true;
+  const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
+  if (matName === 'altarWhitewash' || matName === 'Makom HaMa’arachah soot' || matName === 'Tapuach ash'
+    || matName === 'logs' || matName.includes('ketores') || matName.includes('silverVessel')) return true;
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    if (FAR_SHADOW_SECTIONS.has(at.name)) return true;
+  }
+  return false;
+}
+
+/** Skip occluded interior / far-bucket shadow / sub-pixel surface draws during wide aerial overviews (> 260 m from center). */
+function classifyFarOverviewCull(object: THREE.Object3D, box: THREE.Box3): boolean {
+  const name = object.name;
+  if (FAR_OVERVIEW_NAMES.has(name)) return true;
+  const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
+  if (matName.includes('soot') || matName.includes('flames') || name.includes('flames') || name === 'soot') return true;
+  if (name === 'era-surface' && !box.isEmpty()) {
+    box.getSize(sizeScratch);
+    if (Math.max(sizeScratch.x, sizeScratch.z) < 40) return true;
+  }
+  return false;
+}
 
 function classifySanctuaryInterior(object: THREE.Object3D): boolean {
   const name = object.name;

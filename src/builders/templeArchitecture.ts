@@ -1969,7 +1969,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
       coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.08 }],
       shadow: 0.6,
     }],
-    boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.06 }, { geometry: boulderGeometry(0), error: 0.18 }] }],
+    boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.04 }, { geometry: boulderGeometry(0), error: 0.08 }] }],
   };
   const made = new Map<string, OrnamentPart[]>();
   return (name) => {

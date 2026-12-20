@@ -2364,7 +2364,7 @@ async function checkPass19(vite) {
   const gazis = findStoryScene('gazis_ascent');
   assert.ok(gazis && gazis.glide[1].pos[0] <= 165, `gazis_ascent end pos x=${gazis?.glide[1].pos[0]} must clear outer wall`);
   const akiva = findStoryScene('akiva_spring');
-  assert.ok(akiva && Math.abs(akiva.glide[2].pos[2]) <= 6, `akiva_spring end pos z=${akiva?.glide[2].pos[2]} must align through gate`);
+  assert.ok(akiva && akiva.glide[2].pos[0] >= 296 && Math.abs(akiva.glide[2].pos[2]) <= 28 && Math.abs(akiva.glide[2].target[2]) <= 6, `akiva_spring end camera pos=${akiva?.glide[2].pos} target=${akiva?.glide[2].target} must frame river & gate`);
   const chanah = findStoryScene('chanah_approach');
   assert.ok(chanah && Math.abs(chanah.glide[1].pos[2]) <= 5.5, `chanah_approach end pos z=${chanah?.glide[1].pos[2]} must clear Shiloh doorway`);
   console.log('  PASS  All 8 fixed playthrough & story camera sightlines clear walls/altar');
@@ -3172,7 +3172,7 @@ async function checkPass34(vite) {
   assert.ok(hydrateIdx > 0 && buildErasIdx > hydrateIdx,
     'main.ts must call kohanim.hydrateStations before buildTempleEras');
   assert.ok(mainSrc.includes('const storyHiddenDeckObjects = new Map<THREE.Object3D, boolean>();')
-    && mainSrc.includes("for (const name of ['approach-terrace', 'platform-deck'])")
+    && mainSrc.includes("const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser'] as const;")
     && mainSrc.includes("setStationHidden?.('har_sanhedrin_71'")
     && mainSrc.includes('let storyHoldingGadol = false;')
     && mainSrc.includes('const createPreAudioContext = (): AudioContext | undefined =>'),
@@ -3333,6 +3333,92 @@ async function checkPass35(vite) {
   console.log('  PASS  Split N/S hakhelAudience, ashlar terrace, smooth Mount Moriah & TORAH_SPEC 10.08');
 
   // 6. Safari 3e8c280 guards intact in scene.ts
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  assert.ok(vite, 'vite server required');
+  console.log('  PASS  Safari 3e8c280 guards intact in scene.ts');
+}
+
+async function checkPass36(vite) {
+  console.log('\nPass #36 Story Stage Polish, platform-riser/Chanukah Lock, Film/Walk/Era-Sync, Perf Round 9 & Font Subset Trim');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 36A: storyStage.ts — Fresnel glow, Yoash royal pillar & Sefer Torah, storyHidden tags, tinIron Menorah, teardrop flames & russet foxFur
+  const stageSrc = read('src/builders/storyStage.ts');
+  for (const sym of [
+    'function createFresnelGlowMaterial(',
+    'function buildRoyalPillarProp(',
+    'function buildSeferTorahProp(',
+    'o.userData.storyHidden = true;',
+    'delete o.userData.storyHidden;',
+    'tinIron:',
+    'torch-flame-outer',
+    'foxFur:',
+  ]) {
+    assert.ok(stageSrc.includes(sym), `storyStage.ts missing Pass #36 symbol: ${sym}`);
+  }
+  console.log('  PASS  storyStage.ts Fresnel cloud, pillar, Sefer Torah, storyHidden, tinIron, flames & foxFur');
+
+  // 2. Track 36A: storyStageExtraLater.ts (x === 37 rampart label & 0.42 key scale) & storyStageExtraEarly.ts (upright attendants)
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(laterSrc.includes("x === 37 ? { en: 'Defenders on the northern rampart', he: 'המגינים על החומה הצפונית' } : undefined")
+    && laterSrc.includes('0.42 * (1 - ease((flight - 4.6) / 2.4))'),
+    'storyStageExtraLater.ts must tag x === 37 rampart defenders and scale lifted Av keys to 0.42');
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(earlySrc.includes('const isDaven = poses[i] === \'daven\';')
+    && earlySrc.includes('const baseBow = isDaven ? 0.05 + (idx % 3) * 0.025 : 0.02;')
+    && earlySrc.includes('elder.torso.rotation.x = baseBow + (isDaven ? 0.032 : 0.012) * wave;'),
+    'storyStageExtraEarly.ts must keep Aravnah right-hand attendants upright with gentle sway');
+  console.log('  PASS  storyStageExtraLater.ts rampart label/0.42 keys & storyStageExtraEarly.ts upright attendants');
+
+  // 3. Track 36B: main.ts STORY_HIDDEN_DECK_NAMES + deferredEraUi, templeEras.ts userData.storyHidden guards, dimensions.ts [47, 15, 1], flythrough.ts > 120 snap
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes("const STORY_HIDDEN_DECK_NAMES = ['approach-terrace', 'platform-deck', 'platform-riser'] as const;")
+    && mainSrc.includes('let deferredEraUi = false;')
+    && mainSrc.includes('deferredEraUi = true;'),
+    'main.ts must include platform-riser in STORY_HIDDEN_DECK_NAMES and defer era UI switch with deferredEraUi');
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('Boolean(group.userData.storyHidden)')
+    && erasSrc.includes('!this.kohenGadol.userData.storyHidden')
+    && erasSrc.includes('!this.straight.userData.storyHidden')
+    && erasSrc.includes('!this.round.userData.storyHidden'),
+    'templeEras.ts must honor userData.storyHidden on stations, Kohen Gadol, and Menorah exhibits');
+  const dimSrc = read('src/data/dimensions.ts');
+  assert.ok(dimSrc.includes('key(22.6, 47, 15, 1, 4, 14, 2)'),
+    'dimensions.ts must route key 22.6 through [47, 15, 1] for East Gate clearance');
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(flySrc.includes('if (this.engine.camera.position.distanceTo(this.position) > 120)'),
+    'flythrough.ts must snap Walk Mode directly to eye level when > 120 m away');
+  console.log('  PASS  main.ts platform-riser/deferredEraUi, templeEras.ts storyHidden, dimensions.ts [47,15,1] & flythrough.ts >120 snap');
+
+  // 4. Perf Round 9 & Font Subset Trim
+  const visSrc = read('src/engine/visibility.ts');
+  assert.ok(visSrc.includes('farOverviewCull')
+    && visSrc.includes('farShadowCull')
+    && visSrc.includes('farCullDist'),
+    'visibility.ts must include farOverviewCull, farShadowCull & farCullDist');
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes('boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.04 }, { geometry: boulderGeometry(0), error: 0.08 }]'),
+    'templeArchitecture.ts must attach coarse LOD levels to boulder');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(lifeSrc.includes('const wallOccludes = (px: number, py: number, pz: number): boolean =>')
+    && lifeSrc.includes('courtStallsOccluded'),
+    'harHabayisLife.ts must cull people & low interior market stalls behind outer Har HaBayis walls');
+  const baseCss = read('src/styles/base.css');
+  assert.ok(!baseCss.includes("@import '@fontsource-variable/inter';")
+    && !baseCss.includes("@import '@fontsource-variable/cormorant-garamond';")
+    && baseCss.includes('inter-latin-wght-normal.woff2')
+    && baseCss.includes('inter-latin-ext-wght-normal.woff2')
+    && baseCss.includes('cormorant-garamond-latin-wght-normal.woff2')
+    && baseCss.includes('cormorant-garamond-latin-ext-wght-normal.woff2')
+    && !/cyrillic|greek|vietnamese/i.test(baseCss.replace(/\/\*[\s\S]*?\*\//g, ''))
+    && baseCss.includes("@import '@fontsource-variable/frank-ruhl-libre';"),
+    'src/styles/base.css must import only latin/latin-ext woff2 subsets for Inter & Cormorant Garamond while keeping Frank Ruhl Libre intact');
+  console.log('  PASS  Perf Round 9 visibility/boulder/behind-wall culling & latin-only font imports');
+
+  // 5. Safari 3e8c280 guards intact in scene.ts
   const sceneSrc = read('src/engine/scene.ts');
   for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
     assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
@@ -4476,6 +4562,7 @@ async function main() {
     await checkPass33(vite);
     await checkPass34(vite);
     await checkPass35(vite);
+    await checkPass36(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
