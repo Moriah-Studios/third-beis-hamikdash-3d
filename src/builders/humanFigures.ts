@@ -134,6 +134,9 @@ const COMPLEXIONS: readonly Complexion[] = [
   { man: linear(0xa86f4c), light: linear(0xb98059), hair: linear(0x1c140f) },
   { man: linear(0xc28a64), light: linear(0xd09c7a), hair: linear(0x5e341f) },
   { man: linear(0xb88a62), light: linear(0xc89b76), hair: linear(0x6b645c) },
+  { man: linear(0xead0bc), light: linear(0xf2dccb), hair: linear(0x7c5030) }, // fair Ashkenazi rosy-olive + chestnut
+  { man: linear(0x986848), light: linear(0xa87654), hair: linear(0x19120e) }, // Teimani warm deep bronze
+  { man: linear(0x6c4835), light: linear(0x7d5640), hair: linear(0x140f0c) }, // Ethiopian Beta Israel rich warm brown
 ];
 /** The complexion that belongs to a seed, or 0 for a figure without one. The same seed always gives the same man. */
 const complexionOf = (seed: number | undefined): number =>
@@ -353,6 +356,10 @@ export type ModernStyle =
   | 'chazon_ish'
   | 'yerushalmi'
   | 'sefardi'
+  | 'sefardi_chacham'
+  | 'bukharian'
+  | 'teimani'
+  | 'ethiopian'
   | 'dati_leumi'
   | 'modox';
 
@@ -363,8 +370,12 @@ export const MODERN_STYLES: readonly ModernStyle[] = [
   'chassidish',
   'yerushalmi',
   'chazon_ish',
-  'dati_leumi',
   'sefardi',
+  'sefardi_chacham',
+  'bukharian',
+  'teimani',
+  'ethiopian',
+  'dati_leumi',
   'modox',
 ];
 let modernStyleCounter = 0;
@@ -492,23 +503,41 @@ function buildSpodikGeo(hair: RGB): THREE.BufferGeometry {
   return mergeParts(parts);
 }
 
-/** Build a modern kippah: Sefardi embroidered velvet, Dati Leumi knitted serugah, ModOx suede, or Chazon Ish black cloth. */
-function buildKippahGeo(kind: 'sefardi' | 'dati_leumi' | 'modox' | 'chazon_ish'): THREE.BufferGeometry {
+/** Build a modern kippah: Sefardi velvet, Dati Leumi serugah, ModOx suede, Chazon Ish black cloth, Bukharian pillbox, Teimani embroidered, or Ethiopian white ceremonial cap. */
+function buildKippahGeo(kind: 'sefardi' | 'dati_leumi' | 'modox' | 'chazon_ish' | 'bukharian' | 'teimani' | 'ethiopian'): THREE.BufferGeometry {
   const baseRgb: RGB = kind === 'dati_leumi'
     ? [0.08, 0.22, 0.56]
     : kind === 'chazon_ish'
       ? [0.016, 0.016, 0.020]
       : kind === 'sefardi'
         ? [0.025, 0.026, 0.042]
-        : [0.06, 0.08, 0.14];
+        : kind === 'bukharian'
+          ? [0.10, 0.22, 0.50]
+          : kind === 'teimani'
+            ? [0.12, 0.14, 0.22]
+            : kind === 'ethiopian'
+              ? [0.92, 0.90, 0.85]
+              : [0.06, 0.08, 0.14];
   const rimRgb: RGB = kind === 'dati_leumi'
     ? [0.88, 0.88, 0.86]
     : kind === 'chazon_ish'
       ? [0.022, 0.022, 0.028]
-      : kind === 'sefardi'
-        ? [0.68, 0.54, 0.24]
-        : [0.10, 0.13, 0.21];
-  const coverAngle = kind === 'chazon_ish' ? Math.PI * 0.50 : Math.PI * 0.45;
+      : kind === 'sefardi' || kind === 'bukharian'
+        ? [0.76, 0.58, 0.22]
+        : kind === 'teimani'
+          ? [0.68, 0.52, 0.26]
+          : kind === 'ethiopian'
+            ? [0.62, 0.16, 0.16]
+            : [0.10, 0.13, 0.21];
+  if (kind === 'bukharian') {
+    const cap = new THREE.CylinderGeometry(0.090, 0.099, 0.066, 20);
+    cap.translate(0, 0.082, -0.008);
+    const band = new THREE.TorusGeometry(0.096, 0.010, 6, 22);
+    band.rotateX(Math.PI / 2);
+    band.translate(0, 0.056, -0.008);
+    return mergeParts([normalizeGeo(cap, baseRgb), normalizeGeo(band, rimRgb)]);
+  }
+  const coverAngle = kind === 'chazon_ish' || kind === 'ethiopian' || kind === 'teimani' ? Math.PI * 0.50 : Math.PI * 0.45;
   const dome = new THREE.SphereGeometry(0.097, 16, 10, 0, TAU, 0, coverAngle);
   dome.translate(0, kind === 'chazon_ish' ? 0.032 : 0.036, -0.014);
   const rim = new THREE.TorusGeometry(kind === 'chazon_ish' ? 0.094 : 0.091, 0.0065, 6, 18);
@@ -864,21 +893,85 @@ const HUMAN_BOUNDS_BOX = new THREE.Box3(
   new THREE.Vector3(0.65, 2.05, 0.65),
 );
 const HUMAN_BOUNDS_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.35);
-const BONE_COUNT = 9;
-const IDENTITY_BIND_INVERSES: readonly THREE.Matrix4[] = Array.from({ length: BONE_COUNT }, () => new THREE.Matrix4());
+/** Rest-pose model-space joint positions matching `buildDetailedHuman`'s 9-bone hierarchy. */
+function restBonePositions(seated: boolean): readonly (readonly [number, number, number])[] {
+  const torsoY = seated ? SEATED_TORSO_Y : TORSO_PIVOT_Y;
+  const shoulderX = SHOULDER_X - 0.018;
+  const legX = seated ? 0.115 : 0.098;
+  return [
+    [0, 0, 0],
+    [0, torsoY, 0],
+    [0, torsoY + HEAD_PIVOT_Y, 0],
+    [shoulderX, torsoY + SHOULDER_Y, SHOULDER_Z],
+    [shoulderX, torsoY + SHOULDER_Y - MAN.upperArm, SHOULDER_Z],
+    [-shoulderX, torsoY + SHOULDER_Y, SHOULDER_Z],
+    [-shoulderX, torsoY + SHOULDER_Y - MAN.upperArm, SHOULDER_Z],
+    [legX, TORSO_PIVOT_Y, 0],
+    [-legX, TORSO_PIVOT_Y, 0],
+  ];
+}
+const STANDING_REST_POS = restBonePositions(false);
+const SEATED_REST_POS = restBonePositions(true);
+const STANDING_BIND_INVERSES: readonly THREE.Matrix4[] = STANDING_REST_POS.map(
+  ([x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z),
+);
+const SEATED_BIND_INVERSES: readonly THREE.Matrix4[] = SEATED_REST_POS.map(
+  ([x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z),
+);
 
-/** Merge bone-local part geometries into a single rigid-skinned BufferGeometry (1 draw call per material). */
-function mergeSkinnedParts(parts: readonly { geo: THREE.BufferGeometry; bone: number }[]): THREE.BufferGeometry {
+/** Shared time uniform driving cloth hem breeze & staggered blinking on DetailedHumanRig materials. */
+export const SHARED_HUMAN_TIME = { value: 0 };
+
+/**
+ * Merge bone-local part geometries into unified rest-pose model space with proper dual-bone weights
+ * across shoulder, elbow & neck seams (paired with `STANDING_BIND_INVERSES` / `SEATED_BIND_INVERSES`).
+ */
+function mergeSkinnedParts(
+  parts: readonly { geo: THREE.BufferGeometry; bone: number }[],
+  seated: boolean,
+  smooth = true,
+): THREE.BufferGeometry {
+  const restPos = seated ? SEATED_REST_POS : STANDING_REST_POS;
   const prepared: THREE.BufferGeometry[] = [];
   for (const { geo, bone } of parts) {
     const g = normalizeGeo(geo);
-    const count = g.getAttribute('position').count;
+    const pos = g.getAttribute('position');
+    const count = pos.count;
     const indices = new Uint16Array(count * 4);
     const weights = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      indices[i * 4] = bone;
-      weights[i * 4] = 1;
+      const y = pos.getY(i);
+      const b0 = bone;
+      let b1 = bone;
+      let w1 = 0;
+      if (smooth) {
+        if (bone === 2 && y < 0.035) {
+          // Neck seam blends smoothly between head (2) and torso (1).
+          b1 = 1;
+          w1 = THREE.MathUtils.clamp((0.035 - y) / 0.075, 0, 0.48);
+        } else if (bone === 3 || bone === 5) {
+          if (y > -0.065) {
+            // Shoulder root blends smoothly into torso (1).
+            b1 = 1;
+            w1 = THREE.MathUtils.clamp((y + 0.065) / 0.075, 0, 0.42);
+          } else if (y < -MAN.upperArm + 0.045) {
+            // Lower upper-arm blends smoothly into forearm (4/6).
+            b1 = bone + 1;
+            w1 = THREE.MathUtils.clamp((-MAN.upperArm + 0.045 - y) / 0.065, 0, 0.36);
+          }
+        } else if ((bone === 4 || bone === 6) && y > -0.045) {
+          // Forearm elbow seam blends smoothly back into upper arm (3/5).
+          b1 = bone - 1;
+          w1 = THREE.MathUtils.clamp((y + 0.045) / 0.065, 0, 0.38);
+        }
+      }
+      indices[i * 4] = b0;
+      indices[i * 4 + 1] = b1;
+      weights[i * 4] = 1 - w1;
+      weights[i * 4 + 1] = w1;
     }
+    const [rx, ry, rz] = restPos[bone]!;
+    g.translate(rx, ry, rz);
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     prepared.push(g);
@@ -888,6 +981,29 @@ function mergeSkinnedParts(parts: readonly { geo: THREE.BufferGeometry; bone: nu
   merged.boundingBox = HUMAN_BOUNDS_BOX.clone();
   merged.boundingSphere = HUMAN_BOUNDS_SPHERE.clone();
   return merged;
+}
+
+/**
+ * Apply subtle breathing lift, idle head micro-motion, and conversational speaking cadence
+ * to a DetailedHumanRig (safe additive micro-life over standing, seated, or walking poses).
+ */
+export function updateDetailedHumanMicroLife(
+  rig: Pick<DetailedHumanRig, 'torso' | 'head' | 'leftArm' | 'rightArm'>,
+  elapsed: number,
+  seed: number,
+  speaking = 0,
+): void {
+  const breathHz = 0.24 + 0.05 * Math.sin(seed * 2.13);
+  const breath = Math.sin(elapsed * breathHz * TAU + seed);
+  rig.torso.position.y += breath * 0.008;
+  rig.head.rotation.x += Math.sin(elapsed * 0.72 + seed * 1.9) * 0.014 - breath * 0.012;
+  rig.head.rotation.y += Math.sin(elapsed * 0.41 + seed * 3.1) * 0.025;
+  if (speaking > 0.01) {
+    const k = THREE.MathUtils.clamp(speaking, 0, 1);
+    rig.head.rotation.x += Math.sin(elapsed * 4.4 + seed) * 0.045 * k;
+    rig.head.rotation.z += Math.sin(elapsed * 2.8 + seed * 0.7) * 0.028 * k;
+    rig.rightArm.rotation.x -= (0.14 + 0.08 * Math.sin(elapsed * 3.2 + seed)) * k;
+  }
 }
 
 interface CachedDressSet {
@@ -952,10 +1068,33 @@ export class HumanAssetBank {
     this.clothMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTbFirePos = SHARED_FIRE_LIGHTS.uPos;
       shader.uniforms.uTbFireCol = SHARED_FIRE_LIGHTS.uCol;
+      shader.uniforms.uTbHumanTime = SHARED_HUMAN_TIME;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;')
-        // Folds run down a hang of cloth, so they stay off the head bone: turbans and hats are wound round it, not hung.
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;\nvTbHumanP = position;\n#ifdef USE_SKINNING\nvTbHumanK = abs( skinIndex.x - 2.0 ) < 0.5 ? 0.0 : 1.0;\n#else\nvTbHumanK = 1.0;\n#endif')
+        .replace('#include <common>', '#include <common>\nuniform float uTbHumanTime;\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;\nvarying float vTbBlink;')
+        // Folds run down a hang of cloth, so they stay off the head bone; lower garment hems carry gentle breeze sway.
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+vSurf = aSurf;
+vTbHumanP = position;
+#ifdef USE_SKINNING
+vTbHumanK = abs( skinIndex.x - 2.0 ) < 0.5 ? 0.0 : 1.0;
+if ( aSurf < 0.5 && position.y > 0.06 && position.y < 0.62 && abs( skinIndex.x - 1.0 ) < 0.5 ) {
+  float tbHem = smoothstep( 0.62, 0.14, position.y ) * smoothstep( 0.04, 0.12, position.y );
+  float tbPhase = uTbHumanTime * 1.65 + modelMatrix[3].x * 0.7 + modelMatrix[3].z * 0.9;
+  transformed.x += sin( tbPhase + position.y * 3.0 ) * 0.011 * tbHem;
+  transformed.z += cos( tbPhase * 0.8 + position.x * 4.0 ) * 0.008 * tbHem;
+}
+#else
+vTbHumanK = 1.0;
+if ( aSurf < 0.5 && position.y > 0.06 && position.y < 0.62 ) {
+  float tbHem = smoothstep( 0.62, 0.14, position.y ) * smoothstep( 0.04, 0.12, position.y );
+  float tbPhase = uTbHumanTime * 1.65 + modelMatrix[3].x * 0.7 + modelMatrix[3].z * 0.9;
+  transformed.x += sin( tbPhase + position.y * 3.0 ) * 0.011 * tbHem;
+  transformed.z += cos( tbPhase * 0.8 + position.x * 4.0 ) * 0.008 * tbHem;
+}
+#endif
+float tbSeed = fract( sin( dot( modelMatrix[3].xz, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+float tbCycle = mod( uTbHumanTime + tbSeed * 7.0, 3.6 + tbSeed * 2.4 );
+vTbBlink = smoothstep( 0.0, 0.05, tbCycle ) * ( 1.0 - smoothstep( 0.07, 0.14, tbCycle ) );`)
         .replace('#include <project_vertex>', `#include <project_vertex>\n{\n  vec4 tbHPos = vec4( transformed, 1.0 );\n  #ifdef USE_INSTANCING\n    tbHPos = instanceMatrix * tbHPos;\n  #endif\n  vTbHumanW = ( modelMatrix * tbHPos ).xyz;\n  vTbHumanN = normalize( mat3( modelMatrix ) * objectNormal );\n}`);
       const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
         'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
@@ -970,9 +1109,18 @@ export class HumanAssetBank {
         }`,
       );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;\n${GLSL_CLOTH_FOLDS}\n${GLSL_FIRE_LIGHTS}`)
+        .replace('#include <common>', `#include <common>\nvarying float vSurf;\nvarying vec3 vTbHumanW;\nvarying vec3 vTbHumanN;\nvarying vec3 vTbHumanP;\nvarying float vTbHumanK;\nvarying float vTbBlink;\n${GLSL_CLOTH_FOLDS}\n${GLSL_FIRE_LIGHTS}`)
+        .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+if ( vSurf > 0.9 && vTbBlink > 0.01 ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.25, 0.16 ), vTbBlink * 0.92 );
+if ( vSurf > 0.7 && vSurf < 0.9 ) {
+  float tbAng = atan( vTbHumanP.x, vTbHumanP.z );
+  float tbS1 = sin( tbAng * 165.0 + sin( vTbHumanP.y * 28.0 ) * 1.4 );
+  float tbS2 = sin( tbAng * 340.0 - vTbHumanP.y * 14.0 );
+  float tbStrandCrest = 0.5 + 0.5 * ( tbS1 * 0.70 + tbS2 * 0.30 );
+  diffuseColor.rgb *= 0.88 + 0.22 * tbStrandCrest;
+}`)
         .replace('#include <lights_physical_pars_fragment>', physChunk)
-        // Cloth, satin and velvet only: a bump of draped folds from derivatives of a procedural height. No texture fetch, no tangents.
+        // Cloth, satin and velvet only: a bump of draped folds; hair/beard/peyos get fine vertical combed strand grooves.
         .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
           if ( vSurf < 0.5 ) {
             float tbFoldFade = ( 1.0 - smoothstep( 0.6, 7.0, length( vViewPosition ) ) ) * vTbHumanK;
@@ -992,6 +1140,24 @@ export class HumanAssetBank {
               }
               // The hollows of a fold hold a little less light.
               diffuseColor.rgb *= 1.0 - 0.07 * ( 1.0 - smoothstep( -0.95, -0.2, tbH ) ) * tbFoldFade;
+            }
+          } else if ( vSurf > 0.7 && vSurf < 0.9 ) {
+            float tbHairFade = 1.0 - smoothstep( 0.8, 6.5, length( vViewPosition ) );
+            if ( tbHairFade > 0.01 ) {
+              float tbAng = atan( vTbHumanP.x, vTbHumanP.z );
+              float tbHH = sin( tbAng * 165.0 + sin( vTbHumanP.y * 28.0 ) * 1.4 ) * 0.70 + sin( tbAng * 340.0 - vTbHumanP.y * 14.0 ) * 0.30;
+              vec3 tbDpx = dFdx( - vViewPosition );
+              vec3 tbDpy = dFdy( - vViewPosition );
+              vec3 tbR1 = cross( tbDpy, normal );
+              vec3 tbR2 = cross( normal, tbDpx );
+              float tbDet = dot( tbDpx, tbR1 ) * faceDirection;
+              if ( abs( tbDet ) > 1e-12 ) {
+                vec3 tbGrad = sign( tbDet ) * ( dFdx( tbHH ) * tbR1 + dFdy( tbHH ) * tbR2 ) / abs( tbDet );
+                vec3 tbTilt = tbGrad * ( 0.008 * tbHairFade );
+                float tbTiltLen = length( tbTilt );
+                if ( tbTiltLen > 0.28 ) tbTilt *= 0.28 / tbTiltLen;
+                normal = normalize( normal - tbTilt );
+              }
             }
           }`)
         .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
@@ -1025,8 +1191,8 @@ export class HumanAssetBank {
             if ( vSurf > 0.9 ) {
               tbSheenStr = 0.0;
             } else if ( vSurf > 0.7 ) {
-              tbSheenStr = 0.06;
-              tbSheenTint = vec3( 0.85, 0.78, 0.70 );
+              tbSheenStr = 0.18;
+              tbSheenTint = vec3( 0.90, 0.80, 0.68 );
             } else if ( vSurf > 0.5 ) {
               tbSheenStr = 0.10;
               tbSheenTint = vec3( 1.0, 0.86, 0.76 );
@@ -1043,7 +1209,7 @@ export class HumanAssetBank {
           }`);
     };
     this.clothMat.customProgramCacheKey = () => 'tb-human-surface';
-    this.clothMat.userData.tsl = { isHumanSurface: true };
+    this.clothMat.userData.tsl = { isHumanSurface: true, uTbHumanTime: SHARED_HUMAN_TIME };
 
     this.goldMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -1247,31 +1413,43 @@ function buildDressSet(
   const isChazonIsh = isFrumModern && modernStyle === 'chazon_ish';
   const isYerushalmi = isFrumModern && modernStyle === 'yerushalmi';
   const isDatiLeumi = isFrumModern && modernStyle === 'dati_leumi';
-  const isSefardi = isFrumModern && modernStyle === 'sefardi';
+  const isSefardi = isFrumModern && (modernStyle === 'sefardi' || modernStyle === 'sefardi_chacham');
+  const isSefardiChacham = isFrumModern && modernStyle === 'sefardi_chacham';
+  const isBukharian = isFrumModern && modernStyle === 'bukharian';
+  const isTeimani = isFrumModern && modernStyle === 'teimani';
+  const isEthiopian = isFrumModern && modernStyle === 'ethiopian';
   const isModOx = isFrumModern && modernStyle === 'modox';
-  const isLongFrock = isBrisk || isChazonIsh || (isFlatHat && elder);
+  const isLongFrock = isBrisk || isChazonIsh || isSefardiChacham || (isFlatHat && elder);
   const isKapoteCoat = isChassidish || isYerushalmi;
-  const isNoTieShirt = isBrisk || isChazonIsh;
+  const isNoTieShirt = isBrisk || isChazonIsh || isSefardiChacham || isTeimani || isEthiopian;
   const yerushalmiGold: RGB = linear(0xc89a40);
   const yerushalmiCream: RGB = linear(0xebdcb4);
   const modernJacketRgb: RGB = isYerushalmi
     ? yerushalmiGold
-    : isSefardi
-      ? [0.024, 0.036, 0.072] // deep Yom Tov navy suit
-      : isModOx
-        ? [0.045, 0.056, 0.088] // slate/navy sport blazer
-        : isChassidish
-          ? [0.015, 0.015, 0.020] // silk bekishe / kapote
-          : isChazonIsh
-            ? [0.022, 0.024, 0.029] // modest charcoal-black scholarly jacket/frock
-            : SUIT_BLACK;
+    : isEthiopian
+      ? SHIRT_WHITE
+      : isSefardiChacham
+        ? [0.016, 0.022, 0.045] // deep navy-black rabbinic Glima frock
+        : isSefardi || isBukharian
+          ? [0.024, 0.036, 0.072] // deep Yom Tov navy suit
+          : isTeimani
+            ? [0.030, 0.042, 0.070]
+            : isModOx
+              ? [0.045, 0.056, 0.088] // slate/navy sport blazer
+              : isChassidish
+                ? [0.015, 0.015, 0.020] // silk bekishe / kapote
+                : isChazonIsh
+                  ? [0.022, 0.024, 0.029] // modest charcoal-black scholarly jacket/frock
+                  : SUIT_BLACK;
   const modernTrouserRgb: RGB = isDatiLeumi
     ? [0.042, 0.052, 0.084] // navy slacks
-    : isModOx
-      ? [0.072, 0.074, 0.082] // charcoal grey slacks
-      : isSefardi
-        ? [0.024, 0.036, 0.072]
-        : SUIT_BLACK;
+    : isEthiopian
+      ? SHIRT_WHITE
+      : isModOx
+        ? [0.072, 0.074, 0.082] // charcoal grey slacks
+        : isSefardi || isBukharian || isTeimani
+          ? [0.024, 0.036, 0.072]
+          : SUIT_BLACK;
   const modernShirtRgb: RGB = isModOx ? [0.76, 0.84, 0.94] : SHIRT_WHITE;
   const modernTieRgb: RGB = isSefardi
     ? [0.34, 0.06, 0.09]
@@ -1330,11 +1508,17 @@ function buildDressSet(
                 if (!isNoTieShirt && (isSefardi || isModOx || isFlatHat) && frontAngle < 0.085 && y > 1.18 && y < 1.44) return modernTieRgb;
                 return modernShirtRgb;
               }
-              const inLapel = !isYerushalmi
+              const inLapel = !isYerushalmi && !isEthiopian
                 && frontAngle >= (vWidth - 0.04) * THREE.MathUtils.clamp((y - vStart) / (1.46 - vStart), 0, 1)
                 && frontAngle < (vWidth + 0.24) * THREE.MathUtils.clamp((y - (vStart - 0.02)) / (1.46 - (vStart - 0.02)), 0, 1)
                 && y > vStart - 0.01;
-              if (inLapel) return SUIT_LAPEL;
+              if (inLapel) return isSefardiChacham ? linear(0xcfa442) : SUIT_LAPEL;
+              if (isEthiopian && y < coatBottom + 0.08) {
+                // Woven crimson-gold-indigo tibeb holiday border along Ethiopian netela hem.
+                if (y > coatBottom + 0.035 && y < coatBottom + 0.055) return linear(0x9e2a2b);
+                if (y > coatBottom + 0.055 && y < coatBottom + 0.068) return linear(0xcfa442);
+                return linear(0x1f3a6d);
+              }
               if (isYerushalmi) {
                 // Iconic Old Yishuv / Meah Shearim vertical golden-ochre & cream striped silk kaftan!
                 const stripe = Math.sin(theta * 14);
@@ -1791,8 +1975,21 @@ function buildDressSet(
       headClothParts.push(tagSurf(buildKippahGeo('chazon_ish'), SURF_CLOTH));
     } else if (modernStyle === 'chabad') {
       headClothParts.push(tagSurf(buildBorsalinoGeo(), SURF_VELVET));
+    } else if (isBukharian) {
+      headClothParts.push(tagSurf(buildKippahGeo('bukharian'), SURF_CLOTH));
+    } else if (isTeimani) {
+      headClothParts.push(tagSurf(buildKippahGeo('teimani'), SURF_CLOTH));
+      // Neat curled Teimani simanim (side peyos).
+      for (const s of [-1, 1]) {
+        const siman = new THREE.CylinderGeometry(0.011, 0.008, 0.135, 7);
+        siman.rotateZ(s * 0.10);
+        siman.translate(s * 0.090, -0.036, 0.026);
+        headClothParts.push(tagSurf(normalizeGeo(siman, hair), SURF_HAIR));
+      }
+    } else if (isEthiopian) {
+      headClothParts.push(tagSurf(buildKippahGeo('ethiopian'), SURF_CLOTH));
     } else {
-      const kippahStyle = modernStyle === 'sefardi' ? 'sefardi' : modernStyle === 'dati_leumi' ? 'dati_leumi' : 'modox';
+      const kippahStyle = isSefardi ? 'sefardi' : modernStyle === 'dati_leumi' ? 'dati_leumi' : 'modox';
       headClothParts.push(tagSurf(buildKippahGeo(kippahStyle), kippahStyle === 'sefardi' ? SURF_VELVET : SURF_CLOTH));
     }
   } else if (isKing) {
@@ -1918,8 +2115,8 @@ function buildDressSet(
   if (headGoldParts.length) goldSkinnedParts.push({ geo: mergeParts(headGoldParts), bone: 2 });
 
   return {
-    clothGeo: mergeSkinnedParts(clothSkinnedParts),
-    goldGeo: goldSkinnedParts.length ? mergeSkinnedParts(goldSkinnedParts) : null,
+    clothGeo: mergeSkinnedParts(clothSkinnedParts, seated, true),
+    goldGeo: goldSkinnedParts.length ? mergeSkinnedParts(goldSkinnedParts, seated, false) : null,
   };
 }
 
@@ -2021,7 +2218,7 @@ export function buildDetailedHuman(
   rootBone.add(rightLeg);
 
   const bones = [rootBone, torso, head, leftArm, leftForearm, rightArm, rightForearm, leftLeg, rightLeg];
-  const skeleton = new THREE.Skeleton(bones, IDENTITY_BIND_INVERSES as THREE.Matrix4[]);
+  const skeleton = new THREE.Skeleton(bones, (seated ? SEATED_BIND_INVERSES : STANDING_BIND_INVERSES) as THREE.Matrix4[]);
 
   const clothMesh = new THREE.SkinnedMesh(set.clothGeo, bank.clothMat);
   clothMesh.bind(skeleton, new THREE.Matrix4());

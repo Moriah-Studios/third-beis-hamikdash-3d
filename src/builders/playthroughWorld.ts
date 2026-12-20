@@ -26,7 +26,7 @@ import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { WalkGround, type WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
-import { buildDetailedHuman, getSharedHumanAssetBank, type DetailedDress, type HumanAssetBank } from './humanFigures';
+import { buildDetailedHuman, getSharedHumanAssetBank, SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
   getJourneyBystanders,
   PLAYTHROUGH_META,
@@ -2186,6 +2186,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     standAt: (xAmos: number, zAmos: number) => Vec3,
   ): void => {
     const safeDt = Math.max(dt, 0);
+    SHARED_HUMAN_TIME.value = elapsed;
     const px = walker.feetAmos[0] * AMAH;
     const py = walker.feetAmos[1] * AMAH;
     const pz = walker.feetAmos[2] * AMAH;
@@ -2202,6 +2203,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const bowAmt = playerBowTimer > 0 ? Math.sin((playerBowTimer / 1.15) * Math.PI) : 0;
       const greetAmt = playerGreetTimer > 0 ? Math.sin((playerGreetTimer / 1.2) * Math.PI) : 0;
       animateCharacterWalk(playerRig, walker.stridePhase, walker.speed, elapsed, bowAmt, greetAmt);
+      updateDetailedHumanMicroLife(playerRig, elapsed, 0.7);
     }
 
     if (followerLamb && followerLamb.visible) {

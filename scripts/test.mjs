@@ -2995,6 +2995,127 @@ async function checkPass97(vite) {
   console.log('  PASS  Pass #97 halachic, vessel, ritual, playthrough & Kodashim Simanim 1-32 accuracy checks verified');
 }
 
+async function checkPass111(vite) {
+  console.log('\nPass #111: Klal Yisrael Living People, Interactive Stories, 7 Heritage Face Scans, Realistic Beards & Sculpted Hero GLBs');
+  const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  for (const tok of [
+    'aHairMask', 'aTrimMask', 'aAltColor', 'har-habayis-head-dual', 'childHead',
+    'addDailyStoryArcs', 'getVisibleCallouts', 'interactWithPerson', 'getPersonWorldState',
+    'createNearHeroPool', 'addRealisticBeard', 'groupStyle % 12', 'klal_ethiopian_kes',
+    'klal_sefardi_chacham', 'klal_ashkenazi_litvish', 'klal_teimani_sofer', 'klal_bukharian_donor',
+    '4 distinct tapered fingers', '5 distinct graduated bare toes',
+  ]) {
+    assert.ok(lifeSrc.includes(tok), `harHabayisLife.ts missing Pass #111 token: ${tok}`);
+  }
+  const tslSrc = read('src/materials/tslShaders.ts');
+  assert.ok(tslSrc.includes("case 'har-habayis-head-dual':"), 'tslShaders.ts missing har-habayis-head-dual');
+  assert.ok(tslSrc.includes('aHairMask') && tslSrc.includes('aTrimMask') && tslSrc.includes('aAltColor'), 'tslShaders.ts missing multi-channel crowd attributes');
+  assert.ok(tslSrc.includes('uTbHumanTime'), 'tslShaders.ts missing uTbHumanTime parity');
+  const tslFallbacks = tslSrc.match(/tslFallback\s*=\s*true/g) ?? [];
+  assert.ok(tslFallbacks.length <= 3, `Expected only the 3 generic default tslFallback guards, got ${tslFallbacks.length}`);
+
+  const pilgSrc = read('src/builders/jerusalemPilgrims.ts');
+  for (const tok of ['MiniLoft', 'InstancedMesh', 'TB_NO_POINT_LIGHTS', 'tabernae-and-shulchanim', 'mikvaos', '-38']) {
+    assert.ok(pilgSrc.includes(tok), `jerusalemPilgrims.ts missing Pass #111 token: ${tok}`);
+  }
+  assert.ok(!pilgSrc.includes('new THREE.PointLight('), 'jerusalemPilgrims.ts must add 0 PointLights');
+
+  const { LIVING_PERSONAS } = await vite.ssrLoadModule('/src/data/livingPersonas.ts');
+  const { SOURCE_MAP } = await vite.ssrLoadModule('/src/data/sources.ts');
+  assert.ok(LIVING_PERSONAS.length >= 39, `Expected >= 39 living personas, got ${LIVING_PERSONAS.length}`);
+  for (const p of LIVING_PERSONAS) {
+    assert.ok(Object.hasOwn(SOURCE_MAP, p.sourceId), `Invalid sourceId on persona ${p.id}: ${p.sourceId}`);
+    checkAllHeFields(p, `PERSONA ${p.id}`);
+    const flat = JSON.stringify(p);
+    assert.ok(!/sefaria|septuagint|10[- ]step ulam/i.test(flat), `Forbidden reference in persona ${p.id}`);
+  }
+
+  const pickerSrc = read('src/engine/sourcePicker.ts');
+  assert.ok(pickerSrc.includes('pickHit') && pickerSrc.includes('pickRayHit') && pickerSrc.includes('personKey'), 'sourcePicker.ts missing pickHit/pickRayHit/personKey');
+
+  const cardSrc = read('src/ui/personCard.ts');
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(cardSrc.includes('inert') && cardSrc.includes('createNarrator'), 'personCard.ts missing inert/narrator');
+  assert.ok(cssSrc.includes('--z-overlay-bar') && cssSrc.includes('--z-hud-ambient') && cssSrc.includes('.person-card'), 'main.css missing person-card z-index tokens');
+
+  const newLocaleKeys = [
+    'overheardVoicesToggle', 'personArchetypeBadge', 'personFollow', 'personFollowing',
+    'personReadAloud', 'personStopReading', 'personFullSource', 'personClose', 'personDoingNow',
+  ];
+  for (const locPath of ['src/data/i18n.ts', 'src/data/locales/fr.ts', 'src/data/locales/ru.ts', 'src/data/locales/es.ts']) {
+    const locSrc = read(locPath);
+    for (const k of newLocaleKeys) assert.ok(locSrc.includes(k), `${locPath} missing locale key ${k}`);
+  }
+
+  const photoSrc = read('src/materials/photoTextures.ts');
+  const viteSrc = read('vite.config.ts');
+  const optSrc = read('scripts/optimize-textures.mjs');
+  for (const faceName of ['face-elder-sage', 'face-sephardi-man', 'face-woman-modest', 'face-ashkenazi-man', 'face-ethiopian-teimani-man']) {
+    assert.ok(fs.existsSync(path.join(ROOT, `public/textures/${faceName}.webp`)), `Missing ${faceName}.webp`);
+    assert.ok(photoSrc.includes(faceName), `photoTextures.ts missing ${faceName}`);
+    assert.ok(viteSrc.includes(faceName), `vite.config.ts missing ${faceName}`);
+    assert.ok(optSrc.includes(faceName), `optimize-textures.mjs missing ${faceName}`);
+  }
+  const tracked29 = [
+    'gold-cheruvim-relief-v3', 'paroches-lion-v4', 'choshen-breastplate',
+    'kohen-gadol-face-skin', 'kohen-face-skin', 'kohen-young-face-skin',
+    'face-elder-sage', 'face-sephardi-man', 'face-woman-modest', 'face-ashkenazi-man', 'face-ethiopian-teimani-man',
+    'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
+    'skin-micro-detail', 'woven-cloth-detail',
+    'jerusalem-marble-wave', 'jerusalem-limestone-ashlar', 'courtyard-pavement',
+    'altar-whitewash', 'lebanon-cedar', 'kotel-stones',
+    'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina',
+    'tashbetz-linen', 'avnet-embroidery',
+  ];
+  const totalBytes = tracked29.reduce((s, n) => s + fs.statSync(path.join(ROOT, `public/textures/${n}.webp`)).size, 0);
+  assert.ok(totalBytes < 13_500_000, `Tracked WebP payload ${totalBytes} exceeds 13.5 MB`);
+
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  for (const scan of ['gadol', 'kohen', 'young', 'elderSage', 'sephardi', 'ashkenazi', 'teimaniEthiopian']) {
+    assert.ok(kohanimSrc.includes(`${scan}: faceScan(`), `kohanim.ts missing scan ${scan}`);
+  }
+  assert.ok(kohanimSrc.includes('SKULL_SHAPES') && kohanimSrc.includes('patriarch:') && kohanimSrc.includes('fullRound:'), 'kohanim.ts missing SKULL_SHAPES or expanded BEARDS');
+
+  const hfSrc = read('src/builders/humanFigures.ts');
+  for (const tok of [
+    'STANDING_BIND_INVERSES', 'SEATED_BIND_INVERSES', 'SHARED_HUMAN_TIME',
+    'updateDetailedHumanMicroLife', 'sefardi_chacham', 'bukharian', 'teimani', 'ethiopian',
+  ]) {
+    assert.ok(hfSrc.includes(tok), `humanFigures.ts missing ${tok}`);
+  }
+
+  const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
+  assert.ok(loaderSrc.includes('loadHeroAsset') && loaderSrc.includes('disposeHeroAsset') && loaderSrc.includes('socket_beard'), 'sculptedHumanLoader.ts missing hero/beard hooks');
+  for (const tier of ['lite', 'hd']) {
+    for (const name of ['human_man_sculpt', 'human_elder_sculpt', 'human_woman_sculpt', 'human_child_sculpt']) {
+      const p = path.join(ROOT, `public/models/${tier}/${name}.glb`);
+      assert.ok(fs.existsSync(p) && fs.statSync(p).size > 5120, `Missing or tiny compiled hero GLB: ${p}`);
+    }
+  }
+
+  // Verify strictly 6 PointLight constructors across src/.
+  let plCount = 0;
+  const walkSrc = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkSrc(full);
+      else if (/\.(ts|js|mjs)$/.test(entry.name)) {
+        const m = fs.readFileSync(full, 'utf8').match(/new THREE\.PointLight\(/g);
+        if (m) plCount += m.length;
+      }
+    }
+  };
+  walkSrc(path.join(ROOT, 'src'));
+  assert.equal(plCount, 6, `Expected strictly 6 PointLight constructors, got ${plCount}`);
+
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const cl111 = CHANGELOG_ENTRIES.find((e) => e.version === '1.12.0');
+  assert.ok(cl111, 'Missing changelog entry 1.12.0');
+  checkAllHeFields(cl111, 'CHANGELOG 1.12.0');
+  console.log(`  PASS  Pass #111 Klal Yisrael (${LIVING_PERSONAS.length} personas, 7 face scans, 12+13 styles, realistic beards, 8 sculpted hero GLBs, ${totalBytes} B WebP, 6 PointLights) verified`);
+}
+
 async function checkPass110(vite) {
   console.log('\nPass #110: GRAND FINALE Wave 13 (Shmuel & David Blueprint, Ezra Water Gate, Nasi Yechezkel 46, Kibbutz Galuyos — 77 Stories / 308 Scenes, 52/52 100% Complete!)');
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -3956,7 +4077,7 @@ async function checkPass34(vite) {
     && archSrc.includes('EXTERIOR_INNER_MATS'),
     'templeArchitecture.ts must define bakeOrnamentIntoPool & poolAllow for exterior inner-court batching');
   const lifeSrc = read('src/builders/harHabayisLife.ts');
-  assert.ok(lifeSrc.includes("const MERGED_PROP_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>(['rod', 'cage', 'basket']);")
+  assert.ok(lifeSrc.includes("const MERGED_PROP_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>(['rod', 'cage', 'basket'")
     && lifeSrc.includes('setStationHidden(id, hidden)'),
     'harHabayisLife.ts must merge static prop layers and support setStationHidden');
   const pilgrimsSrc = read('src/builders/jerusalemPilgrims.ts');
@@ -8077,8 +8198,7 @@ async function checkPass60(vite) {
     'storyStage.ts missing shlomo_aron lateral shoulder offset (storyPoleX + 0.24)',
   );
   assert.ok(
-    pilgrimsSrc.includes('flare(linen, s * 0.155, waist + 0.31, 0.04, 0.135, 0.44, 0.26);')
-      && !pilgrimsSrc.includes('box(linen, s * 0.17, waist + 0.31, 0.04, 0.14, 0.48, 0.29);'),
+    pilgrimsSrc.includes('loft.drape(coat, linenC, stripeC)') && pilgrimsSrc.includes('Tapered draped shoulder mantle / tallit panel'),
     'jerusalemPilgrims.ts missing softened tapered tallit shoulder drape',
   );
   assert.ok(
@@ -12522,6 +12642,7 @@ async function main() {
     await checkPass108(vite);
     await checkPass109(vite);
     await checkPass110(vite);
+    await checkPass111(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

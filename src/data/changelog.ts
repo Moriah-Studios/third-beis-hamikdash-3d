@@ -21,6 +21,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.12.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Living Klal Yisrael Crowds, Interactive Stories, Heritage Portraits & Realistic Beards',
+      he: 'קהל חי מכל עדות ישראל, סיפורים אישיים לאינטראקציה, דיוקנאות מגוונים וזקנים טבעיים',
+    },
+    en: [
+      'Full Klal Yisrael diversity across Har HaBayis and the Pilgrimage Road: meet families, elders, scholars, and children representing Ashkenazi, Litvish, Chassidish, Chabad, Brisk, Chazon Ish, Yerushalmi, Sefardi, Sefardi Chacham, Bukharian, Teimani, Ethiopian Beta Israel, Dati Leumi, and Modern Orthodox communities, each with distinct complexions, builds, garments, trims, and headwear.',
+      'Interactive living stories & Overheard Voices: click any figure on Har HaBayis or in the Azarah to open their character card, learn their Torah and Chazal source, read their daily story aloud, greet or comfort them, and follow alongside them as they walk their daily errands across the Mount.',
+      'Sculpted pilgrims on the road to Jerusalem: moving visitors along the stepped Pilgrimage Road now walk with natural arm-and-leg stride, carrying tallit drapes and satchels in distinct family silhouettes.',
+      'Seven authentic portrait face scans, realistic layered beards & sculpted hands and bare feet: Kohanim, Levi’im, and close-up Har HaBayis figures feature expanded Ashkenazi, Sefardi, Elder Sage, Ethiopian, and Teimani portraits alongside finely shaped layered hair-strand beards, natural five-fingered hands and bare feet, gentle blinking, breathing, and cloth sway.',
+    ],
+    he: [
+      'מגוון מלא של כל ישראל בהר הבית וברחוב עולי הרגל: פגשו משפחות, זקנים, תלמידי חכמים וילדים מכל הקהילות — אשכנזים, ליטאים, חסידים, חב״ד, בריסק, חזון איש, ירושלמים, ספרדים, חכמי ספרד, בוכרים, תימנים, ביתא ישראל יוצאי אתיופיה, דתיים לאומיים ומסורתיים — בלבוש, גוני עור, כיסויי ראש ופרטי עיטור ייחודיים לכל קהילה.',
+      'סיפורים אישיים חיים וקולות מהקהל: לחצו על כל דמות בהר הבית או בעזרה כדי לפתוח את כרטיס הדמות שלה, לקרוא את מקור התורה וחז״ל, לשמוע את דבריה בקול, לברך או לנחם אותה, ולצעוד עמה במסלול הליכתה היומי ברחבי ההר.',
+      'עולי רגל מפוסלים בדרך אל ירושלים: ההולכים ברחוב המדורג נעים בצעידה טבעית עם תנועת ידיים ורגליים, עטופים בטליתות ונושאים צידה בדרכם אל השערים.',
+      'שבעה דיוקנאות פנים מגוונים, זקנים טבעיים וכפות ידיים ורגליים מפוסלות: הכהנים, הלוויים והדמויות הקרובות בהר הבית מופיעים בדיוקנאות אשכנזיים, ספרדיים, זקן חכם, אתיופיים ותימניים, עם זקנים מעוצבים בעלי מרקם שערות עדין, כפות ידיים בעלות חמש אצבעות וכפות רגליים יחפות מפוסלות, נשימה שקטה, מצמוץ ותנועת בד טבעית.',
+    ],
+  },
+  {
     version: '1.11.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

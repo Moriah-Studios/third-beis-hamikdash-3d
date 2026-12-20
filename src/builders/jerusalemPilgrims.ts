@@ -11,8 +11,293 @@ export interface PilgrimTread {
   mx: number; mz: number; yaw: number; len: number; y: number; start: number; end: number;
 }
 
+const TAU = Math.PI * 2;
 const linen = 0xf6eed9, cedar = 0x815032, stone = 0xdcc9ab, brass = 0xe5b350;
-const skin = 0xb77852, ink = 0x242330, wool = 0xfff7e4, reed = 0xc28a44;
+const ink = 0x242330, wool = 0xfff7e4, reed = 0xc28a44;
+
+const SKIN_PALETTE = [0xdcb08e, 0xcfa07b, 0xc48f6b, 0xb87e59, 0xaa6f4c, 0xc9966f, 0xd4a580, 0x9b6444] as const;
+const HAIR_PALETTE = [0x1b1410, 0x2c1d14, 0x4b311e, 0x664328, 0x7a4726, 0x8d867e] as const;
+const ANCIENT_COATS = [0x847158, 0x4d6b80, 0xa86042, 0x947948, 0xc5b48f, 0x6e3e4b, 0x5c7252, 0xdad0b8] as const;
+const MODERN_SUITS = [0x181b22, 0x1c2840, 0x28303e, 0x2e2420, 0x14151a, 0x333944, 0x1f2b42, 0x2a2422] as const;
+const MODERN_WOMEN = [0x1c2b48, 0x66273c, 0x234c3d, 0x4c284e, 0xd8ceb8, 0x344d68] as const;
+const YERUSHALMI_GOLD = 0xcda149;
+
+type RGB = readonly [number, number, number];
+const rgbOf = (hex: number): RGB => {
+  const c = new THREE.Color(hex);
+  return [c.r, c.g, c.b];
+};
+const shadeRgb = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+
+/** Lightweight loft helper producing smooth vertex-colored anatomical silhouettes for Pilgrimage Road crowds. */
+class MiniLoft {
+  readonly pos: number[] = [];
+  readonly col: number[] = [];
+  readonly dyes: number[] = [];
+  readonly idx: number[] = [];
+
+  loft(
+    rings: readonly { y: number; rx: number; rz?: number; z?: number; x?: number; c: RGB; wave?: number; dye?: number }[],
+    sides: number,
+    opts: { top?: number; topZ?: number; base?: boolean; topColor?: RGB; dye?: number } = {},
+  ): this {
+    const start = this.pos.length / 3;
+    for (let r = 0; r < rings.length; r++) {
+      const { y, rx, rz = rx, z = 0, x = 0, c, wave = 0, dye = opts.dye ?? 0 } = rings[r]!;
+      for (let s = 0; s < sides; s++) {
+        const a = (s / sides) * TAU;
+        const m = 1 + (wave ? wave * Math.cos(a * 6 + r * 0.35) : 0);
+        const foldK = s % 2 ? 0.94 : 1.0;
+        this.pos.push(x + Math.sin(a) * rx * m, y, z + Math.cos(a) * rz * m);
+        this.col.push(c[0] * foldK, c[1] * foldK, c[2] * foldK);
+        this.dyes.push(dye);
+      }
+    }
+    const at = (r: number, s: number) => start + r * sides + (s % sides);
+    for (let r = 0; r + 1 < rings.length; r++) {
+      for (let s = 0; s < sides; s++) {
+        this.idx.push(at(r, s), at(r, s + 1), at(r + 1, s + 1), at(r, s), at(r + 1, s + 1), at(r + 1, s));
+      }
+    }
+    if (opts.top !== undefined) {
+      const apex = this.pos.length / 3;
+      const last = rings[rings.length - 1]!;
+      const tc = opts.topColor ?? last.c;
+      this.pos.push(last.x ?? 0, opts.top, opts.topZ ?? last.z ?? 0);
+      this.col.push(tc[0], tc[1], tc[2]);
+      this.dyes.push(last.dye ?? opts.dye ?? 0);
+      for (let s = 0; s < sides; s++) {
+        this.idx.push(at(rings.length - 1, s), at(rings.length - 1, s + 1), apex);
+      }
+    }
+    if (opts.base) {
+      for (let s = 1; s + 1 < sides; s++) {
+        this.idx.push(at(0, 0), at(0, s + 1), at(0, s));
+      }
+    }
+    return this;
+  }
+
+  /** Tapered draped shoulder mantle / tallit panel wrapping across chest, shoulders & upper back. */
+  drape(coat: RGB, shawl: RGB, stripe: RGB): this {
+    const start = this.pos.length / 3;
+    const cols = 10;
+    const rows = [
+      { y: 1.44, rx: 0.145, rz: 0.105, c: shawl },
+      { y: 1.32, rx: 0.228, rz: 0.148, c: shawl },
+      { y: 1.12, rx: 0.214, rz: 0.156, c: shawl },
+      { y: 0.96, rx: 0.205, rz: 0.160, c: stripe },
+    ];
+    for (let r = 0; r < rows.length; r++) {
+      const { y, rx, rz, c } = rows[r]!;
+      for (let j = 0; j <= cols; j++) {
+        const u = j / cols;
+        const a = 0.42 + u * (TAU - 0.84);
+        const foldK = 0.92 + 0.08 * Math.cos(u * Math.PI * 4);
+        const drop = r === rows.length - 1 ? 0.06 * Math.sin(u * Math.PI) : 0;
+        const col = r === 0 ? shadeRgb(coat, 0.95) : shadeRgb(c, foldK);
+        this.pos.push(Math.sin(a) * rx, y - drop, Math.cos(a) * rz);
+        this.col.push(col[0], col[1], col[2]);
+        this.dyes.push(0);
+      }
+    }
+    const w = cols + 1;
+    for (let r = 0; r + 1 < rows.length; r++) {
+      for (let j = 0; j < cols; j++) {
+        const a = start + r * w + j;
+        this.idx.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
+      }
+    }
+    return this;
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aDye', new THREE.Float32BufferAttribute(this.dyes, 1));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((this.pos.length / 3) * 2), 2));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+/** Build a sculpted anatomical torso + head + draped garment geometry in local metres (origin at feet y = 0). */
+function buildSculptedTorsoHead(
+  coatHex: number,
+  skinHex: number,
+  hairHex: number,
+  opts: { modern: boolean; dress: boolean; seated: boolean; child: boolean; hatKind: number; tzitzis?: boolean },
+): THREE.BufferGeometry {
+  const loft = new MiniLoft();
+  const coat = rgbOf(coatHex);
+  const skin = rgbOf(skinHex);
+  const hair = rgbOf(hairHex);
+  const linenC = rgbOf(linen);
+  const inkC = rgbOf(ink);
+  const stripeC = rgbOf(0x1f497d);
+  const sashC = opts.modern ? rgbOf(0x14151a) : rgbOf(0x7c412b);
+  const waist = opts.seated ? 0.50 : 0.88;
+
+  // Contoured torso + shoulders (or skirt down to ankles when wearing robe/dress)
+  const coatDye = opts.tzitzis === undefined ? 0 : 1;
+  if (!opts.seated && (!opts.modern || opts.dress)) {
+    loft.loft([
+      { y: 0.14, rx: 0.23, rz: 0.19, c: shadeRgb(coat, 0.78), wave: 0.045 },
+      { y: 0.52, rx: 0.20, rz: 0.165, c: shadeRgb(coat, 0.88), wave: 0.03 },
+      { y: waist, rx: 0.175, rz: 0.14, c: shadeRgb(coat, 0.92) },
+    ], 10, { dye: coatDye });
+  }
+  if (opts.modern && !opts.dress) {
+    // Waist belt + tailored suit jacket / kapote / shirt silhouette
+    const isLong = opts.hatKind === 2 || opts.hatKind === 3;
+    if (isLong && !opts.seated) {
+      loft.loft([
+        { y: 0.44, rx: 0.21, rz: 0.17, c: shadeRgb(coat, 0.82), wave: 0.03 },
+        { y: waist, rx: 0.175, rz: 0.14, c: shadeRgb(coat, 0.94) },
+      ], 10, { dye: coatDye });
+    }
+    loft.loft([
+      { y: waist - 0.03, rx: 0.178, rz: 0.142, c: sashC },
+      { y: waist + 0.04, rx: 0.178, rz: 0.142, c: sashC },
+    ], 10);
+    loft.loft([
+      { y: waist + 0.03, rx: 0.174, rz: 0.136, c: shadeRgb(coat, 0.92) },
+      { y: waist + 0.34, rx: 0.205, rz: 0.148, c: shadeRgb(coat, 0.98) },
+      { y: waist + 0.50, rx: 0.216, rz: 0.132, c: coat },
+      { y: waist + 0.58, rx: 0.118, rz: 0.095, c: shadeRgb(coat, 0.95) },
+    ], 10, { top: waist + 0.62, topColor: linenC, dye: coatDye });
+    // Crisp white shirt front V / collar
+    loft.loft([
+      { y: waist + 0.36, rx: 0.056, rz: 0.025, z: 0.128, c: rgbOf(wool) },
+      { y: waist + 0.56, rx: 0.068, rz: 0.030, z: 0.105, c: rgbOf(wool) },
+    ], 6);
+  } else {
+    // Ancient Judean tunic / modest dress + woven sash + tapered tallit shoulder drape
+    loft.loft([
+      { y: waist - 0.03, rx: 0.178, rz: 0.145, c: shadeRgb(sashC, 0.9) },
+      { y: waist + 0.04, rx: 0.180, rz: 0.146, c: sashC },
+    ], 10);
+    loft.loft([
+      { y: waist + 0.03, rx: 0.175, rz: 0.136, c: shadeRgb(coat, 0.92) },
+      { y: waist + 0.34, rx: 0.202, rz: 0.146, c: shadeRgb(coat, 0.98) },
+      { y: waist + 0.50, rx: 0.212, rz: 0.130, c: coat },
+      { y: waist + 0.58, rx: 0.118, rz: 0.094, c: shadeRgb(coat, 0.95) },
+    ], 10, { top: waist + 0.62, topColor: shadeRgb(coat, 0.9), dye: coatDye });
+    if (!opts.modern && !opts.dress) {
+      loft.drape(coat, linenC, stripeC);
+    }
+  }
+
+  // Sculpted neck + contoured anatomical head (jaw, cheek, brow, nose bridge, hair/beard & era headwear)
+  const headBase = waist + 0.58;
+  loft.loft([
+    { y: headBase, rx: 0.068, rz: 0.068, c: shadeRgb(skin, 0.85) },
+    { y: headBase + 0.08, rx: 0.064, rz: 0.064, c: shadeRgb(skin, 0.92) },
+  ], 8);
+  const hy = headBase + 0.11;
+  loft.loft([
+    { y: hy - 0.02, rx: 0.072, rz: 0.084, z: 0.012, c: shadeRgb(skin, 0.92) },
+    { y: hy + 0.06, rx: 0.088, rz: 0.096, z: 0.014, c: skin },
+    { y: hy + 0.14, rx: 0.092, rz: 0.098, z: 0.010, c: shadeRgb(skin, 0.96) },
+    { y: hy + 0.21, rx: 0.078, rz: 0.084, z: -0.004, c: hair },
+  ], 10, { top: hy + 0.25, topZ: -0.008, topColor: hair });
+  // Sculpted nose silhouette on +Z
+  loft.loft([
+    { y: hy + 0.06, rx: 0.018, rz: 0.022, z: 0.104, c: shadeRgb(skin, 1.04) },
+    { y: hy + 0.12, rx: 0.013, rz: 0.015, z: 0.096, c: shadeRgb(skin, 1.02) },
+  ], 5, { top: hy + 0.13 });
+  // Beard for adult men
+  if (!opts.dress && !opts.child) {
+    loft.loft([
+      { y: hy - 0.055, rx: 0.056, rz: 0.052, z: 0.058, c: shadeRgb(hair, 0.92) },
+      { y: hy + 0.015, rx: 0.082, rz: 0.072, z: 0.044, c: hair },
+      { y: hy + 0.05, rx: 0.086, rz: 0.052, z: 0.038, c: hair },
+    ], 8, { base: true });
+  }
+
+  // Period-appropriate headwear
+  if (!opts.modern) {
+    if (opts.dress) {
+      loft.loft([
+        { y: hy + 0.14, rx: 0.104, rz: 0.112, z: -0.004, c: linenC },
+        { y: hy + 0.22, rx: 0.100, rz: 0.106, z: -0.012, c: shadeRgb(linenC, 0.96) },
+      ], 10, { top: hy + 0.26, topZ: -0.014, topColor: linenC });
+    } else {
+      loft.loft([
+        { y: hy + 0.135, rx: 0.114, rz: 0.120, z: 0.002, c: shadeRgb(linenC, 0.90) },
+        { y: hy + 0.195, rx: 0.122, rz: 0.128, z: -0.004, c: linenC },
+        { y: hy + 0.245, rx: 0.094, rz: 0.100, z: -0.008, c: shadeRgb(linenC, 0.94) },
+      ], 10, { top: hy + 0.275, topZ: -0.01, topColor: linenC });
+    }
+  } else if (opts.dress) {
+    const hatCol = rgbOf(MODERN_WOMEN[(opts.hatKind + 2) % MODERN_WOMEN.length]!);
+    loft.loft([
+      { y: hy + 0.15, rx: 0.100, rz: 0.106, z: -0.008, c: hatCol },
+      { y: hy + 0.22, rx: 0.092, rz: 0.098, z: -0.018, c: shadeRgb(hatCol, 1.06) },
+    ], 10, { top: hy + 0.25, topZ: -0.02, topColor: hatCol });
+  } else if (opts.hatKind === 2) {
+    // Fur shtreimel
+    const fur = rgbOf(0x3a2315);
+    loft.loft([
+      { y: hy + 0.13, rx: 0.140, rz: 0.146, z: 0, c: shadeRgb(fur, 0.85) },
+      { y: hy + 0.20, rx: 0.154, rz: 0.158, z: -0.004, c: fur },
+      { y: hy + 0.25, rx: 0.120, rz: 0.124, z: -0.006, c: inkC },
+    ], 10, { base: true, top: hy + 0.265, topColor: inkC });
+  } else if (opts.hatKind === 0 || opts.hatKind === 3) {
+    // Pinched Borsalino fedora / Homburg flat hat
+    loft.loft([
+      { y: hy + 0.14, rx: 0.148, rz: 0.168, z: 0.008, c: shadeRgb(inkC, 0.9) },
+      { y: hy + 0.155, rx: 0.100, rz: 0.114, z: 0, c: inkC },
+      { y: hy + 0.245, rx: 0.088, rz: 0.102, z: -0.004, c: shadeRgb(inkC, 1.08) },
+    ], 10, { base: true, top: hy + 0.255, topColor: inkC });
+  } else {
+    // Kippah / kippah serugah
+    const kCol = opts.hatKind === 1 ? rgbOf(0x284e8a) : inkC;
+    loft.loft([
+      { y: hy + 0.185, rx: 0.078, rz: 0.084, z: -0.015, c: kCol },
+      { y: hy + 0.228, rx: 0.052, rz: 0.058, z: -0.016, c: shadeRgb(kCol, 1.1) },
+    ], 10, { top: hy + 0.248, topZ: -0.015, topColor: kCol });
+  }
+
+  return loft.build();
+}
+
+/** Build a sculpted tapered arm (shoulder origin at y = 0, hanging down to wrist/hand at y = -0.58). */
+function buildSculptedArm(sleeveHex: number, skinHex: number, dyeSleeve = false): THREE.BufferGeometry {
+  const sleeve = rgbOf(sleeveHex);
+  const skin = rgbOf(skinHex);
+  return new MiniLoft()
+    .loft([
+      { y: -0.49, rx: 0.052, rz: 0.056, c: shadeRgb(sleeve, 0.88) },
+      { y: -0.26, rx: 0.058, rz: 0.062, c: shadeRgb(sleeve, 0.96) },
+      { y: 0.01, rx: 0.066, rz: 0.070, c: sleeve },
+    ], 8, { top: 0.035, base: true, dye: dyeSleeve ? 1 : 0 })
+    .loft([
+      { y: -0.60, rx: 0.036, rz: 0.044, z: 0.01, c: shadeRgb(skin, 0.96) },
+      { y: -0.48, rx: 0.040, rz: 0.042, z: 0.005, c: skin },
+    ], 6, { base: true, dye: 0 })
+    .build();
+}
+
+/** Build a sculpted articulated leg + ankle + foot (hip pivot at y = 0, sole at y = -0.88). */
+function buildSculptedLeg(legHex: number, footHex: number, dyeLeg = false): THREE.BufferGeometry {
+  const leg = rgbOf(legHex);
+  const foot = rgbOf(footHex);
+  return new MiniLoft()
+    .loft([
+      { y: -0.82, rx: 0.058, rz: 0.064, c: shadeRgb(leg, 0.84) },
+      { y: -0.42, rx: 0.072, rz: 0.078, c: shadeRgb(leg, 0.92) },
+      { y: 0.02, rx: 0.088, rz: 0.094, c: leg },
+    ], 8, { top: 0.04, base: true, dye: dyeLeg ? 1 : 0 })
+    .loft([
+      { y: -0.88, rx: 0.056, rz: 0.118, z: 0.042, c: shadeRgb(foot, 0.90) },
+      { y: -0.81, rx: 0.052, rz: 0.096, z: 0.032, c: foot },
+    ], 8, { base: true, top: -0.78, dye: 0 })
+    .build();
+}
+
 type Part = { frame: THREE.Matrix4; local: THREE.Matrix4; color: number };
 type Batch = { mesh: THREE.InstancedMesh; parts: Part[] };
 
@@ -37,18 +322,39 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
     return { t, end: length, cos: Math.cos(t.yaw), sin: Math.sin(t.yaw) };
   });
   const scale = new THREE.Vector3();
-  return { frame, move(time: number) {
-    const distance = (offset + time * 0.78) % (length - 6) + 3;
-    const at = reverse ? length - distance : distance;
-    let i = 0;
-    while (path[i].end < at) i++;
-    const { t, end, cos, sin } = path[i];
-    const x = at - end + t.len / 2 + lane * t.end;
-    // A small compression through the stride keeps the soles on the tread.
-    frame.makeRotationY(t.yaw + (reverse ? -1 : 1) * Math.PI / 2)
-      .scale(scale.set(size, size * (1 + 0.009 * Math.sin(time * 9 + offset)), size))
-      .setPosition(t.mx + x * cos + lane * sin, t.y, t.mz - x * sin + lane * cos);
-  } };
+  const state = { frame, size, offset, yaw: 0, phase: 0, x: 0, y: 0, z: 0 };
+  return {
+    ...state,
+    move(time: number) {
+      const speed = 0.78;
+      const distance = (offset + time * speed) % (length - 6) + 3;
+      const at = reverse ? length - distance : distance;
+      let i = 0;
+      while (path[i].end < at) i++;
+      const { t, end, cos, sin } = path[i];
+      const lx = at - end + t.len / 2 + lane * t.end;
+      const yaw = t.yaw + (reverse ? -1 : 1) * Math.PI / 2;
+      const phase = (distance / (0.68 * size)) * Math.PI + offset * 0.7;
+      const bob = Math.abs(Math.sin(phase)) * 0.024 * size;
+      this.yaw = yaw;
+      this.phase = phase;
+      this.x = t.mx + lx * cos + lane * sin;
+      this.y = t.y + bob;
+      this.z = t.mz - lx * sin + lane * cos;
+      frame.makeRotationY(yaw).scale(scale.set(size, size, size)).setPosition(this.x, this.y, this.z);
+    },
+  };
+}
+
+type WalkerArchetype = 'man' | 'woman' | 'child' | 'elder';
+interface InstancedWalkerSlot {
+  readonly w: ReturnType<typeof walker>;
+  readonly archetype: WalkerArchetype;
+  readonly bodyIdx: number;
+  readonly leftArmIdx: number;
+  readonly rightArmIdx: number;
+  readonly leftLegIdx: number;
+  readonly rightLegIdx: number;
 }
 
 export function buildJerusalemPilgrims(
@@ -63,6 +369,23 @@ export function buildJerusalemPilgrims(
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   const staticMaterial = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.FrontSide, vertexColors: true });
   staticMaterial.defines = { ...staticMaterial.defines, TB_NO_POINT_LIGHTS: '' };
+  const walkerNightBounce = { value: new THREE.Vector3(0, 0, 0) };
+  const walkerMaterial = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.FrontSide, vertexColors: true });
+  walkerMaterial.defines = { ...walkerMaterial.defines, TB_NO_POINT_LIGHTS: '' };
+  walkerMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightBounce = walkerNightBounce;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aDye;')
+      .replace(
+        '#include <color_vertex>',
+        THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, aDye);'),
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
+  };
+  walkerMaterial.customProgramCacheKey = () => 'har-habayis-cloth-dye';
+  walkerMaterial.userData.tsl = { uNightBounce: walkerNightBounce };
   const shapes = [
     new THREE.BoxGeometry(),
     new THREE.CylinderGeometry(0.5, 0.5, 1, 6),
@@ -72,17 +395,33 @@ export function buildJerusalemPilgrims(
   const staticShapes = shapes.map((s) => (s.index ? s.toNonIndexed() : s.clone()));
   const batches: Batch[] = [];
   const staticGeos: THREE.BufferGeometry[] = [];
+  const walkerGeos: THREE.BufferGeometry[] = [];
+  const walkerInstMeshes: THREE.InstancedMesh[] = [];
+  const walkerBodyMeshes = new Map<WalkerArchetype, THREE.InstancedMesh>();
+  let walkerArmMesh: THREE.InstancedMesh | null = null;
+  let walkerLegMesh: THREE.InstancedMesh | null = null;
+  const walkerSlots: InstancedWalkerSlot[] = [];
   const walkers: ReturnType<typeof walker>[] = [];
   const scratch = new THREE.Matrix4();
+  const scratchLocal = new THREE.Matrix4();
+  const scratchPos = new THREE.Vector3();
+  const scratchQuat = new THREE.Quaternion();
+  const scratchScale = new THREE.Vector3(1, 1, 1);
+  const scratchEuler = new THREE.Euler(0, 0, 0, 'XYZ');
   let era: TempleEraId | undefined;
   let aerial = false;
   let disposed = false;
 
   function clear() {
     for (const { mesh } of batches) mesh.dispose();
+    for (const mesh of walkerInstMeshes) mesh.dispose();
     for (const g of staticGeos) g.dispose();
+    for (const g of walkerGeos) g.dispose();
     group.clear();
-    batches.length = staticGeos.length = walkers.length = 0;
+    batches.length = staticGeos.length = walkerGeos.length = walkers.length = walkerSlots.length = walkerInstMeshes.length = 0;
+    walkerBodyMeshes.clear();
+    walkerArmMesh = null;
+    walkerLegMesh = null;
   }
 
   function upload({ mesh, parts }: Batch) {
@@ -93,28 +432,95 @@ export function buildJerusalemPilgrims(
     mesh.instanceMatrix.needsUpdate = true;
   }
 
+  function writeLimb(mesh: THREE.InstancedMesh, idx: number, baseFrame: THREE.Matrix4, px: number, py: number, pz: number, swingX: number) {
+    scratchEuler.set(swingX, 0, 0);
+    scratchQuat.setFromEuler(scratchEuler);
+    scratchPos.set(px, py, pz);
+    scratchLocal.compose(scratchPos, scratchQuat, scratchScale);
+    mesh.setMatrixAt(idx, scratch.multiplyMatrices(baseFrame, scratchLocal));
+  }
+
   function update(time: number) {
     if (!group.visible) return;
-    for (const w of walkers) w.move(time);
+    for (let i = 0; i < walkers.length; i++) walkers[i]!.move(time);
+    for (let i = 0; i < walkerSlots.length; i++) {
+      const s = walkerSlots[i]!;
+      const bodyMesh = walkerBodyMeshes.get(s.archetype);
+      const base = s.w.frame;
+      if (bodyMesh) bodyMesh.setMatrixAt(s.bodyIdx, base);
+      const swing = Math.sin(s.w.phase) * 0.42;
+      if (walkerArmMesh) {
+        writeLimb(walkerArmMesh, s.leftArmIdx, base, 0.22, 1.38, 0, -swing * 0.72);
+        writeLimb(walkerArmMesh, s.rightArmIdx, base, -0.22, 1.38, 0, swing * 0.72);
+      }
+      if (walkerLegMesh) {
+        writeLimb(walkerLegMesh, s.leftLegIdx, base, 0.095, 0.88, 0, swing);
+        writeLimb(walkerLegMesh, s.rightLegIdx, base, -0.095, 0.88, 0, -swing);
+      }
+    }
+    for (const mesh of walkerInstMeshes) mesh.instanceMatrix.needsUpdate = true;
     for (const batch of batches) if (batch.mesh.instanceMatrix.usage === THREE.DynamicDrawUsage) upload(batch);
+  }
+
+  function addStaticPerson(targetList: THREE.BufferGeometry[], frameMat: THREE.Matrix4, i: number, modern: boolean, barefoot: boolean, seated: boolean) {
+    const dress = !seated && i % 4 === 1;
+    const styleIdx = i % 9;
+    const coat = modern
+      ? (dress ? MODERN_WOMEN[(i >> 2) % MODERN_WOMEN.length]! : styleIdx === 6 ? YERUSHALMI_GOLD : MODERN_SUITS[i % MODERN_SUITS.length]!)
+      : ANCIENT_COATS[i % ANCIENT_COATS.length]!;
+    const skinHex = SKIN_PALETTE[i % SKIN_PALETTE.length]!;
+    const hairHex = HAIR_PALETTE[(i * 3) % HAIR_PALETTE.length]!;
+    const torso = buildSculptedTorsoHead(coat, skinHex, hairHex, {
+      modern, dress, seated, child: false, hatKind: styleIdx % 5,
+    });
+    const waist = seated ? 0.50 : 0.88;
+    const armGeo = buildSculptedArm(modern && !dress && styleIdx === 1 ? wool : coat, skinHex);
+    const lArm = armGeo.clone();
+    lArm.rotateX(seated ? -0.55 : -0.14);
+    lArm.translate(0.22, waist + 0.50, 0);
+    const rArm = armGeo.clone();
+    rArm.rotateX(seated ? -0.55 : -0.14);
+    rArm.translate(-0.22, waist + 0.50, 0);
+    armGeo.dispose();
+
+    const footHex = barefoot ? skinHex : 0x3b2a1e;
+    const legHex = modern && !dress ? ink : skinHex;
+    const legGeo = buildSculptedLeg(legHex, footHex);
+    const lLeg = legGeo.clone();
+    if (seated) { lLeg.rotateX(-1.35); lLeg.translate(0.095, waist, 0.04); }
+    else lLeg.translate(0.095, waist, 0);
+    const rLeg = legGeo.clone();
+    if (seated) { rLeg.rotateX(-1.35); rLeg.translate(-0.095, waist, 0.04); }
+    else rLeg.translate(-0.095, waist, 0);
+    legGeo.dispose();
+
+    for (const part of [torso, lArm, rArm, lLeg, rLeg]) {
+      const ni = part.index ? part.toNonIndexed() : part;
+      if (ni !== part) part.dispose();
+      ni.deleteAttribute('aDye');
+      if (!ni.getAttribute('uv')) ni.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(ni.getAttribute('position').count * 2), 2));
+      ni.applyMatrix4(frameMat);
+      targetList.push(ni);
+    }
   }
 
   function build(road: PilgrimTread[]) {
     const modern = era === 'bayis_shlishi';
     const ezra = era === 'bayis_sheni_ezra';
     const parts: Part[][] = shapes.map(() => []);
+    const staticPeopleGeos: THREE.BufferGeometry[] = [];
     let frame = new THREE.Matrix4();
     const shape = (index: number) => (color: number, x: number, y: number, z: number,
       width: number, height: number, depth: number) => {
       const local = new THREE.Matrix4().makeScale(width, height, depth).setPosition(x, y, z);
       parts[index].push({ frame, local, color });
     };
-    const box = shape(0), drum = shape(1), oval = shape(2), flare = shape(3);
+    const box = shape(0), drum = shape(1), oval = shape(2);
     function flush(name: string, moving = false, maxDistance = 0) {
       const created: THREE.Object3D[] = [];
       if (!moving) {
-        // Coalesce static shape InstancedMeshes sharing the same material into 1 vertex-colored Mesh (-3 calls per group).
-        const mergedParts: THREE.BufferGeometry[] = [];
+        const mergedParts: THREE.BufferGeometry[] = [...staticPeopleGeos];
+        staticPeopleGeos.length = 0;
         const tmpColor = new THREE.Color();
         parts.forEach((list, index) => {
           if (!list.length) return;
@@ -131,6 +537,7 @@ export function buildJerusalemPilgrims(
               cols[v * 3 + 2] = tmpColor.b;
             }
             g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+            if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(vCount * 2), 2));
             mergedParts.push(g);
           }
           parts[index] = [];
@@ -158,7 +565,6 @@ export function buildJerusalemPilgrims(
           const color = new THREE.Color();
           list.forEach((p, i) => mesh.setColorAt(i, color.setHex(p.color)));
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          // Conservative bounds cover the full 1-to-1 600 m Pilgrimage Road & Shiloach Pool.
           mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-95, -58, 545), 385);
           batches.push(batch);
           created.push(mesh);
@@ -195,42 +601,6 @@ export function buildJerusalemPilgrims(
       }
     }
 
-    function person(i: number, barefoot = false, seated = false) {
-      const dress = !seated && i % 4 === 1;
-      const coat = modern ? (dress ? [0x66354a, 0x294e50][(i >> 2) % 2] : [ink, 0x22304a, linen, 0x343740][i % 4])
-        : [0x847158, 0x547383, 0xa86042, 0x947948, 0xc5b48f][i % 5];
-      const waist = seated ? 0.48 : 0.9;
-      for (const s of [-1, 1]) {
-        const x = s * 0.105, z = seated ? 0.32 : s * 0.055;
-        oval(barefoot ? skin : 0x38291f, x, 0.055, z + 0.04, 0.14, 0.11, 0.255);
-        drum(modern && !dress ? ink : skin, x, (waist + 0.05) / 2, z, 0.143, waist - 0.05, 0.16);
-        if (seated) box(coat, x, waist, 0.15, 0.21, 0.18, 0.45);
-        oval(coat, s * 0.237, waist + 0.27, 0.035, 0.15, 0.55, 0.19);
-        oval(skin, s * 0.237, waist + 0.015, 0.08, 0.11, 0.17, 0.115);
-      }
-      if (!seated && (!modern || dress)) flare(coat, 0, 0.58, 0, 0.59, 0.84, 0.46);
-      drum(coat, 0, waist + 0.22, 0, 0.45, 0.59, 0.32);
-      drum(skin, 0, waist + 0.54, 0, 0.14, 0.16, 0.14);
-      oval(skin, 0, waist + 0.71, 0.02, 0.274, 0.35, 0.29);
-      oval(skin, 0, waist + 0.69, 0.159, 0.054, 0.074, 0.059);
-      oval(dress ? coat : cedar, 0, waist + 0.75, -0.039, 0.295, 0.32, 0.25);
-      if (!modern) {
-        drum(cedar, 0, waist + 0.035, 0, 0.46, 0.07, 0.34);
-        flare(linen, 0, waist + 0.30, -0.135, 0.39, 0.42, 0.06);
-        for (const s of [-1, 1]) {
-          flare(linen, s * 0.155, waist + 0.31, 0.04, 0.135, 0.44, 0.26);
-          box(ink, s * 0.155, waist + 0.14, 0.168, 0.118, 0.024, 0.01);
-        }
-        drum(linen, 0, waist + 0.852, 0, 0.316, 0.115, 0.316);
-      } else if (!dress) {
-        box(wool, 0, 1.26, 0.16, 0.103, 0.28, 0.02);
-        if (i % 3 === 0) {
-          drum(ink, 0, 1.738, 0, 0.45, 0.026, 0.45);
-          flare(ink, 0, 1.81, 0, 0.31, 0.145, 0.32);
-        } else oval(ink, 0, 1.764, -0.025, 0.26, 0.118, 0.26);
-      } else oval(coat, 0, 1.733, -0.04, 0.33, 0.19, 0.32);
-    }
-
     function basket(x: number, y: number, z: number) {
       drum(reed, x, y + 0.12, z, 0.38, 0.24, 0.38);
       for (let j = 0; j < 4; j++) drum(cedar, x, y + 0.035 + j * 0.065, z, 0.395, 0.015, 0.395);
@@ -238,16 +608,31 @@ export function buildJerusalemPilgrims(
         x + 0.113 * Math.sin(j), y + 0.253, z + 0.113 * Math.cos(j), 0.115, 0.12, 0.115);
     }
 
-    // Bikkurim 3:2–4. Walk in small family groups with space between parties.
+    const pendingWalkers: { w: ReturnType<typeof walker>; archetype: WalkerArchetype; coat: number; legHex: number; sleeveHex: number }[] = [];
+    function queueWalker(w: ReturnType<typeof walker>, idx: number, child: boolean, groupStyle: number) {
+      const dress = !child && idx % 4 === 1;
+      const elder = !child && !dress && idx % 5 === 2;
+      const archetype: WalkerArchetype = child ? 'child' : dress ? 'woman' : elder ? 'elder' : 'man';
+      const coat = modern
+        ? (dress ? MODERN_WOMEN[(idx >> 2) % MODERN_WOMEN.length]! : groupStyle === 6 ? YERUSHALMI_GOLD : MODERN_SUITS[(groupStyle + idx) % MODERN_SUITS.length]!)
+        : ANCIENT_COATS[(groupStyle + idx) % ANCIENT_COATS.length]!;
+      const sleeveHex = modern && !dress && groupStyle === 1 ? wool : coat;
+      const legHex = modern && !dress ? ink : SKIN_PALETTE[idx % SKIN_PALETTE.length]!;
+      pendingWalkers.push({ w, archetype, coat, legHex, sleeveHex });
+    }
+
+    // Bikkurim 3:2–4. Walk in small family groups with coherent community styles, children & GPU-instanced articulated stride (<= 6 draw calls).
     const run = road.reduce((sum, t) => sum + t.len, 0) - 6;
     for (let i = 0; i < 28; i++) {
-      // Keep to the western half past the junction with the Ophel spur.
+      const party = Math.floor(i / 4);
       const lane = ezra ? (i % 4 - 1.5) * 1.12 : -3.32 + (i % 4) * 0.89;
-      const offset = Math.floor(i / 4) * run / 7 + [1, 2.7, 0, 1.8][i % 4];
-      const w = walker(road, lane, offset, ezra, i % 7 === 3 ? 0.73 : 0.96 + i % 3 * 0.035);
+      const offset = party * run / 7 + [1, 2.7, 0, 1.8][i % 4];
+      const child = i % 7 === 3;
+      const size = child ? 0.68 : 0.94 + (i % 5) * 0.032;
+      const w = walker(road, lane, offset, ezra, size);
       walkers.push(w);
+      queueWalker(w, i, child, party % 9);
       frame = w.frame;
-      person(i);
       if (i % 3 === 0) basket(0.404, 0.66, 0.127);
       if (i % 3 === 1) {
         oval(linen, -0.343, 0.76, 0.084, 0.31, 0.31, 0.43);
@@ -267,15 +652,79 @@ export function buildJerusalemPilgrims(
       }
     }
     if (!ezra) {
-      // Beyond the intersecting curbs, follow the spur towards Chuldah.
-      // Stop before it turns across the excavated Ophel plaza.
       const spur = roads.spur.filter(t => t.mx > -136 && t.mx < -68);
       if (spur.length) for (let i = 0; i < 4; i++) {
-        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 1);
+        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 0.98 + (i % 2) * 0.04);
         walkers.push(w);
-        frame = w.frame;
-        person(28 + i);
+        queueWalker(w, 28 + i, false, i % 4);
       }
+    }
+    if (pendingWalkers.length) {
+      const boundSphere = new THREE.Sphere(new THREE.Vector3(-95, -58, 545), 385);
+      const tmpColor = new THREE.Color();
+      const byArchetype: Record<WalkerArchetype, typeof pendingWalkers> = { man: [], woman: [], child: [], elder: [] };
+      for (const pw of pendingWalkers) byArchetype[pw.archetype].push(pw);
+      const makeArchetypeGeo = (arch: WalkerArchetype): THREE.BufferGeometry =>
+        buildSculptedTorsoHead(0xffffff, 0xc99672, arch === 'elder' ? 0xd4cfc4 : 0x3b2618, {
+          modern,
+          dress: arch === 'woman',
+          seated: false,
+          child: arch === 'child',
+          hatKind: arch === 'elder' ? 2 : arch === 'child' ? 1 : 0,
+          tzitzis: true,
+        });
+      for (const arch of ['man', 'woman', 'child', 'elder'] as const) {
+        const list = byArchetype[arch];
+        if (!list.length) continue;
+        const geo = makeArchetypeGeo(arch);
+        walkerGeos.push(geo);
+        const mesh = new THREE.InstancedMesh(geo, walkerMaterial, list.length);
+        mesh.name = `aliyah-laregel-${arch}`;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.boundingSphere = boundSphere.clone();
+        walkerBodyMeshes.set(arch, mesh);
+        walkerInstMeshes.push(mesh);
+        group.add(mesh);
+      }
+      const armGeo = buildSculptedArm(0xffffff, 0xc99672, true);
+      const legGeo = buildSculptedLeg(0xffffff, 0x3a281d, true);
+      walkerGeos.push(armGeo, legGeo);
+      const armInst = new THREE.InstancedMesh(armGeo, walkerMaterial, pendingWalkers.length * 2);
+      armInst.name = 'aliyah-laregel-arms';
+      armInst.castShadow = armInst.receiveShadow = false;
+      armInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      armInst.boundingSphere = boundSphere.clone();
+      const legInst = new THREE.InstancedMesh(legGeo, walkerMaterial, pendingWalkers.length * 2);
+      legInst.name = 'aliyah-laregel-legs';
+      legInst.castShadow = legInst.receiveShadow = false;
+      legInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      legInst.boundingSphere = boundSphere.clone();
+      walkerArmMesh = armInst;
+      walkerLegMesh = legInst;
+      walkerInstMeshes.push(armInst, legInst);
+      group.add(armInst, legInst);
+
+      const archCounters: Record<WalkerArchetype, number> = { man: 0, woman: 0, child: 0, elder: 0 };
+      pendingWalkers.forEach((pw, i) => {
+        const bodyIdx = archCounters[pw.archetype]++;
+        walkerBodyMeshes.get(pw.archetype)!.setColorAt(bodyIdx, tmpColor.setHex(pw.coat));
+        armInst.setColorAt(i * 2, tmpColor.setHex(pw.sleeveHex));
+        armInst.setColorAt(i * 2 + 1, tmpColor.setHex(pw.sleeveHex));
+        legInst.setColorAt(i * 2, tmpColor.setHex(pw.legHex));
+        legInst.setColorAt(i * 2 + 1, tmpColor.setHex(pw.legHex));
+        walkerSlots.push({
+          w: pw.w,
+          archetype: pw.archetype,
+          bodyIdx,
+          leftArmIdx: i * 2,
+          rightArmIdx: i * 2 + 1,
+          leftLegIdx: i * 2,
+          rightLegIdx: i * 2 + 1,
+        });
+      });
+      for (const m of walkerInstMeshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     flush('aliyah-laregel', true);
     if (ezra) return;
@@ -292,7 +741,6 @@ export function buildJerusalemPilgrims(
     }
 
     if (modern) {
-      // First two dry treads north of the water, on opposite sides of the divider.
       [-50, -33, -16, 4, 20, 32].forEach((x, i) => {
         frame = place(x, -46.2, 289.35);
         bench();
@@ -300,11 +748,10 @@ export function buildJerusalemPilgrims(
           const step = side < 0 ? 0 : 1;
           frame = place(x + side * 1.48, -46.2 + 0.55 - 0.28 - step * 0.2,
             290.96 + step * 1.15 + 0.61, step * Math.PI);
-          person(2 * i + step);
+          addStaticPerson(staticPeopleGeos, frame, 2 * i + step, modern, false, false);
         }
       });
     } else {
-      // Match the 11 × 13 survey grid and terrace lip in templeEras.buildMikveh.
       function bath(anchor: readonly number[], yaw: number, u: number, d: number, width: number, depth: number) {
         const base = face(anchor, yaw, u, 0, d);
         const p = new THREE.Vector3();
@@ -316,18 +763,14 @@ export function buildJerusalemPilgrims(
             (row / 6 - 1) * (depth / 2 + 1.75) * AMAH).applyMatrix4(base);
           high = Math.max(high, terrain(p.x, p.z));
         }
-        // Keep the stone bench flush on the outer terrace lip matching templeEras.buildMikveh.
         frame = base.clone().multiply(place(1.85 * AMAH, high + 3.6 * AMAH, (depth / 2 + 0.94) * AMAH));
         bench();
-        // Seat bathers down on submerged inner steps (indices 3 & 4) of the mikveh pit and clamp
-        // against parapet/slope outliers so they wade naturally inside the curb rather than
-        // towering above the eastern Southern Steps wall.
         const pitHigh = Math.min(high, centerY + 1.35 * AMAH);
         for (const [k, stepIdx] of ([3, 4] as const).entries()) {
           frame = base.clone().multiply(place(k ? 0.69 : -0.69,
             pitHigh + (3.55 - (stepIdx + 1) * 2.95 / 6) * AMAH,
             depth * (0.5 - (stepIdx + 0.5) * 0.11) * AMAH, k ? 0 : Math.PI));
-          person(Math.abs(u) + k);
+          addStaticPerson(staticPeopleGeos, frame, Math.abs(u) + k, modern, true, false);
         }
       }
       bath(doubleGate, southYaw, -38, 48, 6.2, 9.2);
@@ -338,16 +781,13 @@ export function buildJerusalemPilgrims(
     flush('mikvaos');
     if (modern) return;
 
-    // The four existing limestone counters in robinsonsArch end at y=shopFloor+1.95.
-    // Kerisos 1:7 and Shekalim 5:3–4 inspire the wares. Bay assignments are illustrative.
     [-31, -17, 25, 39].forEach((u, i) => {
       frame = face(robinson, west, u - 1, -62.6, 4.23);
-      person(i);
+      addStaticPerson(staticPeopleGeos, frame, i, modern, false, false);
       frame = face(robinson, west, u, -63, 10.45).multiply(place(0, 0, 0, Math.PI));
-      person(i + 4);
+      addStaticPerson(staticPeopleGeos, frame, i + 4, modern, false, false);
       frame = face(robinson, west, u, -62.6, 8.05);
       for (const side of [-1, 1]) box(cedar, side * 1.48, 1.18, 0, 0.075, 2.36, 0.075);
-      // Merged awning canopy & valance (avoids 18 sub-pixel stripe boxes per stall).
       box(linen, 0, 2.36, 0.71, 3.24, 0.055, 1.47);
       box(0xd49a45, 0, 2.28, 1.43, 3.24, 0.16, 0.049);
       frame = face(robinson, west, u - 1.17, -62.6 + 1.95, 6.3);
@@ -363,8 +803,6 @@ export function buildJerusalemPilgrims(
         for (const s of [-1, 1]) oval(0xb96438, x + s * 0.095, 0.379, 0, 0.076, 0.172, 0.06);
       }
       if (i % 3 === 0) {
-        // Turned chalkstone cups and bowls (Kelim 10:1). Recessed lips
-        // distinguish these from the red clay amphorae.
         for (const x of [-0.39, -0.12, 0.17]) {
           const h = x < 0 ? 0.19 : 0.115;
           drum(0xfdf8e9, x, h / 2, 0, 0.225, h, 0.225);
@@ -377,7 +815,6 @@ export function buildJerusalemPilgrims(
       } else {
         for (const y of [0.025, 0.422]) box(cedar, -0.08, y, 0, 0.81, 0.05, 0.45);
         for (const s of [-1, 1]) {
-          // Single slatted reed panel per side instead of 9 sub-pixel vertical bars.
           box(reed, -0.08, 0.22, s * 0.21, 0.78, 0.38, 0.018);
           box(reed, -0.08 + s * 0.38, 0.22, 0, 0.018, 0.4, 0.41);
           oval(wool, -0.08 + s * 0.17, 0.146, 0, 0.18, 0.192, 0.285);
@@ -386,8 +823,6 @@ export function buildJerusalemPilgrims(
       }
     }
 
-    // Keep static vendors in the counter batches. Local +Z faces the
-    // customer and the nearest edge of the linen stays behind the curb.
     roads.markets.forEach(({ frame: bay }, i) => {
       frame = bay;
       const band = [0x9d5238, 0xc49856, 0x557983, 0x917444][i % 4];
@@ -395,11 +830,9 @@ export function buildJerusalemPilgrims(
       box(cedar, 0, 2.43, 1.51, 3.86, 0.105, 0.105);
       box(cedar, 0, 2.85, -0.61, 3.86, 0.105, 0.105);
       const tilt = bay.clone().multiply(place(0, 2.7, 0.49)).multiply(new THREE.Matrix4().makeRotationX(0.18));
-      // Collapsed canopy & valance (avoids 22 sub-pixel stripe boxes per market bay).
       box(band, 0, 2.4, 1.61, 3.96, 0.21, 0.055);
       frame = tilt;
       box(linen, 0, 0, 0, 3.96, 0.045, 2.3);
-      frame = bay;
       frame = bay.clone().multiply(place(0, 0.89, 0));
       stock(i);
       for (const side of [-1, 1]) {
@@ -409,23 +842,20 @@ export function buildJerusalemPilgrims(
         oval(side === 1 ? 0xf4dfbb : 0xe1b354, x, 0.27, 0, 0.415, 0.145, 0.415);
       }
       frame = bay.clone().multiply(place(i % 2 ? -0.64 : 0.65, 0, -0.93, i % 2 ? 0.24 : -0.32));
-      person(i);
+      addStaticPerson(staticPeopleGeos, frame, i, modern, false, false);
       if (i % 3 !== 1) {
         frame = bay.clone().multiply(place(-0.23, 0, 1.13, Math.PI + (i % 2 ? 0.28 : -0.46)));
-        person(i + 3);
+        addStaticPerson(staticPeopleGeos, frame, i + 3, modern, false, false);
       }
     });
-    // Standing pilgrims on the dry coping of the 1-to-1 open-air Shiloach Pool (y = -86.2 m),
-    // clear of the north road landing (x=-96.4) and NE Gihon outlet (x=-66).
+
     for (const [i, [x, z, yaw]] of [[-108, 811.2, 0.2], [-106.5, 811.2, -0.7], [-82, 811.2, 0],
       [-56.0, 835, -1.4], [-56.0, 836.5, -2.1], [-114.0, 848, 1.5]].entries()) {
       frame = place(x, -86.2, z, yaw);
-      person(i);
+      addStaticPerson(staticPeopleGeos, frame, i, modern, false, false);
       if (i % 2) basket(0.4, 0, 0.14);
     }
 
-    // Shekalim 1:3. Illustrative Adar tables on the opus sectile centre aisle,
-    // midway between column axes (u multiples of eight, d=18 and 28).
     for (const u of [148, 156, 164, 172]) {
       const aisle = face(southMid, southYaw + Math.PI, u, 0.05 + 0.015 / AMAH, 6.2 + 23);
       frame = aisle;
@@ -443,13 +873,12 @@ export function buildJerusalemPilgrims(
       }
       frame = aisle.clone().multiply(place(0, 0, -0.78));
       drum(cedar, 0, 0.2, 0, 0.399, 0.4, 0.399);
-      person(u, true, true);
+      addStaticPerson(staticPeopleGeos, frame, u, modern, true, true);
       for (const z of [0.72, 1.43]) {
         frame = aisle.clone().multiply(place(0, 0, z, Math.PI));
-        person(z < 1 ? 1 : 3, true);
+        addStaticPerson(staticPeopleGeos, frame, z < 1 ? 1 : 3, modern, true, false);
       }
     }
-    // Gate tabernae & shulchanim out beyond 220 m so overview renders incur zero sub-pixel draw calls.
     flush('tabernae-and-shulchanim', false, 220);
   }
 
@@ -457,7 +886,7 @@ export function buildJerusalemPilgrims(
     const road = era === 'bayis_sheni_ezra' ? roads.ezra :
       era === 'bayis_sheni' || era === 'bayis_shlishi' ? roads.herodian : undefined;
     group.visible = !disposed && !aerial && !!road?.length;
-    if (group.visible && road && !batches.length) {
+    if (group.visible && road && !batches.length && !walkerSlots.length) {
       build(road);
       update(0);
     }
@@ -483,6 +912,7 @@ export function buildJerusalemPilgrims(
       for (const shape of staticShapes) shape.dispose();
       material.dispose();
       staticMaterial.dispose();
+      walkerMaterial.dispose();
       group.removeFromParent();
     },
   };

@@ -2902,8 +2902,14 @@ export function createTslSceneBridge(options: {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
     if (mesh instanceof THREE.InstancedMesh && mesh.instanceColor && mesh.geometry.hasAttribute('aDye')) {
+      const hasTrim = mesh.geometry.hasAttribute('aTrimMask') && mesh.geometry.hasAttribute('aAltColor');
       mat.positionNode = Fn(() => {
-        instanceColor.assign(mix(vec3(1), instanceColor, attribute('aDye', 'float')));
+        const baseTint = mix(vec3(1), instanceColor, attribute('aDye', 'float'));
+        instanceColor.assign(
+          hasTrim
+            ? mix(baseTint, attribute('aAltColor', 'vec3'), attribute('aTrimMask', 'float'))
+            : baseTint,
+        );
         return positionLocal;
       })();
     }
@@ -3649,13 +3655,34 @@ export function createTslSceneBridge(options: {
       }
       case 'tb-human-surface': {
         const surf = geo.hasAttribute('aSurf') ? attribute('aSurf', 'float') : float(0);
+        const humanTime = bindUniform(
+          (meta as { uTbHumanTime?: Ref } | undefined)?.uTbHumanTime,
+          0,
+        );
         const isEye = surf.greaterThan(0.9);
         const isHair = surf.greaterThan(0.7).and(surf.lessThanEqual(0.9));
         const isSkin = surf.greaterThan(0.5).and(surf.lessThanEqual(0.7));
         const isVelvet = surf.greaterThan(0.3).and(surf.lessThanEqual(0.5));
         const isSilk = surf.greaterThan(0.1).and(surf.lessThanEqual(0.3));
+        const rootWorld = modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz;
+        mat.positionNode = Fn(() => {
+          const isCloth = surf.lessThan(0.5);
+          const isLower = positionGeometry.y.greaterThan(0.06).and(positionGeometry.y.lessThan(0.62));
+          const hemAmt = smoothstep(float(0.62), float(0.14), positionGeometry.y).mul(smoothstep(float(0.04), float(0.12), positionGeometry.y));
+          const phase = humanTime.mul(1.65).add(rootWorld.x.mul(0.7)).add(rootWorld.z.mul(0.9));
+          const sx = sin(phase.add(positionGeometry.y.mul(3.0))).mul(0.011).mul(hemAmt);
+          const sz = cos(phase.mul(0.8).add(positionGeometry.x.mul(4.0))).mul(0.008).mul(hemAmt);
+          return positionLocal.add(select(isCloth.and(isLower), vec3(sx, 0, sz), vec3(0)));
+        })();
         const skinGrain = sin(positionWorld.x.mul(420.0)).mul(cos(positionWorld.y.mul(420.0).add(positionWorld.z.mul(380.0)))).mul(0.025);
         const weaveGrain = sin(positionWorld.x.mul(160.0).add(positionWorld.y.mul(120.0))).mul(0.03);
+        const blinkSeed = fract(sin(dot(rootWorld.xz, vec2(12.9898, 78.233))).mul(43758.5453));
+        const blinkCycle = mod(humanTime.add(blinkSeed.mul(7.0)), float(3.6).add(blinkSeed.mul(2.4)));
+        const blink = smoothstep(float(0), float(0.05), blinkCycle).mul(float(1).sub(smoothstep(float(0.07), float(0.14), blinkCycle)));
+        const hAng = atan(positionGeometry.x, positionGeometry.z);
+        const hStrand = float(0.5).add(sin(hAng.mul(165.0).add(sin(positionGeometry.y.mul(28.0)).mul(1.4))).mul(0.35)).add(sin(hAng.mul(340.0).sub(positionGeometry.y.mul(14.0))).mul(0.15));
+        const eyeCol = mix(diffuseColor.rgb, vec3(0.42, 0.25, 0.16), blink.mul(0.92));
+        mat.colorNode = select(isEye, eyeCol, select(isHair, diffuseColor.rgb.mul(float(0.88).add(hStrand.mul(0.22))), diffuseColor.rgb));
         mat.roughnessNode = select(
           isEye, float(0.09),
           select(isHair, float(0.86),
@@ -3665,13 +3692,13 @@ export function createTslSceneBridge(options: {
         );
         const sheenStr = select(
           isEye, float(0.0),
-          select(isHair, float(0.06),
+          select(isHair, float(0.18),
             select(isSkin, float(0.10),
               select(isVelvet, float(0.38),
                 select(isSilk, float(0.34), float(0.18))))),
         );
         const sheenTint = select(
-          isHair, vec3(0.85, 0.78, 0.70),
+          isHair, vec3(0.90, 0.80, 0.68),
           select(isSkin, vec3(1.0, 0.86, 0.76),
             select(isVelvet, vec3(0.78, 0.80, 0.88),
               select(isSilk, vec3(0.88, 0.90, 0.96), vec3(0.94, 0.91, 0.86)))),
@@ -3690,6 +3717,10 @@ export function createTslSceneBridge(options: {
             const foldH = foldCrease.mul(0.72).add(foldFine).mul(foldHang);
             const foldMask = select(isGarment, float(1.0).sub(smoothstep(float(1.38), float(1.48), fp.y)), float(0.0));
             const foldFade = float(1.0).sub(smoothstep(float(2.2), float(7.5), camDist)).mul(foldMask);
+            const hairH = sin(hAng.mul(165.0).add(sin(fp.y.mul(28.0)).mul(1.4))).mul(0.70).add(sin(hAng.mul(340.0).sub(fp.y.mul(14.0))).mul(0.30));
+            const hairFade = select(isHair, float(1.0).sub(smoothstep(float(0.8), float(6.5), camDist)), float(0.0));
+            const heightField = select(isHair, hairH, foldH);
+            const strength = select(isHair, float(0.008).mul(hairFade), float(0.011).mul(foldFade));
             const geoN = normalize(normalViewGeometry);
             const dpx = dFdx(positionView);
             const dpy = dFdy(positionView);
@@ -3699,8 +3730,8 @@ export function createTslSceneBridge(options: {
             const safeDet = max(abs(det), float(1e-6));
             const sgn = sign(det);
             const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
-            const surfGrad = r1.mul(dFdx(foldH)).add(r2.mul(dFdy(foldH))).mul(sgn).div(safeDet);
-            return normalize(baseN.sub(surfGrad.mul(float(0.011).mul(foldFade).mul(detOk))));
+            const surfGrad = r1.mul(dFdx(heightField)).add(r2.mul(dFdy(heightField))).mul(sgn).div(safeDet);
+            return normalize(baseN.sub(surfGrad.mul(strength.mul(detOk))));
           })();
         }
         break;
@@ -3719,6 +3750,32 @@ export function createTslSceneBridge(options: {
         const moon = bindUniform(meta?.uNightMoon, new THREE.Vector3(0, 0, 0));
         const warm = bindUniform(meta?.uNightWarm, new THREE.Vector3(0, 0, 0));
         mat.emissiveNode = diffuseColor.rgb.mul(max(moon, warm.mul(0.45)));
+        break;
+      }
+      case 'har-habayis-head-dual': {
+        const hasHairMask = geo.hasAttribute('aHairMask');
+        const hairMask = hasHairMask ? attribute('aHairMask', 'float') : float(0);
+        if (mesh instanceof THREE.InstancedMesh && mesh.instanceColor && geo.hasAttribute('aDye')) {
+          const hasHair = hasHairMask && geo.hasAttribute('aAltColor');
+          mat.positionNode = Fn(() => {
+            const baseTint = mix(vec3(1), instanceColor, attribute('aDye', 'float'));
+            instanceColor.assign(
+              hasHair
+                ? mix(baseTint, attribute('aAltColor', 'vec3'), hairMask)
+                : baseTint,
+            );
+            return positionLocal;
+          })();
+        }
+        const hAng = atan(positionGeometry.x, positionGeometry.z);
+        const hStrand = float(0.5).add(sin(hAng.mul(95.0).add(sin(positionGeometry.y.mul(18.0)).mul(1.1))).mul(0.36)).add(sin(hAng.mul(190.0).sub(positionGeometry.y.mul(9.0))).mul(0.14));
+        mat.colorNode = select(hairMask.greaterThan(0.5), diffuseColor.rgb.mul(float(0.86).add(hStrand.mul(0.24))), diffuseColor.rgb);
+        const dc = diffuseColor.rgb;
+        const isSkin = step(dc.g.mul(1.06), dc.r).mul(step(dc.b.mul(1.05), dc.g)).mul(smoothstep(0.08, 0.24, dc.r)).mul(float(1).sub(hairMask));
+        attachSkinSSSModel(mat, 'har-habayis-head-dual', 0.36, 0.20, 0.26, isSkin);
+        attachClothSheenModel(mat, 'har-habayis-head-dual-hair', vec3(0.88, 0.78, 0.66), hairMask.mul(0.14));
+        const bounce = bindUniform(meta?.uNightBounce, new THREE.Vector3(0, 0, 0));
+        mat.emissiveNode = diffuseColor.rgb.mul(bounce);
         break;
       }
       case 'har-habayis-props-night': {
@@ -3937,7 +3994,7 @@ export function createTslSceneBridge(options: {
     if (!noColor && (isNode || (!isShader && !custom))) return src;
 
     // Keep variants independent when one material is shared across different LOD geometries.
-    const layout = ['color', 'aSway', 'course', 'aStone', 'aTowerMix', 'aWallTop', 'aLeaf', 'aDye', 'aShore', 'uv', 'normal', 'aSlice', 'aIsSpark', 'aKind', 'aGrain', 'aLog', 'aTilt', 'aSeed', 'aShape', 'aOffset'];
+    const layout = ['color', 'aSway', 'course', 'aStone', 'aTowerMix', 'aWallTop', 'aLeaf', 'aDye', 'aHairMask', 'aTrimMask', 'aAltColor', 'aShore', 'uv', 'normal', 'aSlice', 'aIsSpark', 'aKind', 'aGrain', 'aLog', 'aTilt', 'aSeed', 'aShape', 'aOffset'];
     const key = [noColor, mesh instanceof THREE.InstancedMesh,
       mesh instanceof THREE.InstancedMesh && !!mesh.instanceColor,
       ...layout.map(name => geometry.getAttribute(name)?.itemSize ?? 0)].join('/');

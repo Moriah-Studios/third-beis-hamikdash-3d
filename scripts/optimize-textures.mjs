@@ -11,6 +11,8 @@ const groups = [
   { size: 1024, quality: 84, names: [
     'gold-cheruvim-relief', 'paroches-tapestry', 'choshen-breastplate',
     'kohen-gadol-face-skin', 'kohen-face-skin', 'kohen-young-face-skin',
+    'face-elder-sage', 'face-sephardi-man', 'face-woman-modest',
+    'face-ashkenazi-man', 'face-ethiopian-teimani-man',
     'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
     'skin-micro-detail', 'woven-cloth-detail',
   ] },

@@ -105,6 +105,11 @@ interface CachedBox {
   instanceCount: number;
 }
 
+export interface PickHit {
+  readonly sourceId: string;
+  readonly personKey?: string;
+}
+
 export class SourcePicker {
   private readonly raycaster = new THREE.Raycaster();
   /** Cached world boxes, invalidated on matrixWorld or InstancedMesh changes. */
@@ -138,26 +143,37 @@ export class SourcePicker {
 
   /** `x` and `y` run from -1 to 1, with +y up. Returns null over sky, hills and trees. */
   pick(x: number, y: number): string | null {
+    return this.pickHit(x, y)?.sourceId ?? null;
+  }
+
+  /** Like `pick`, but also returns `personKey` when an individual person or Kohen was hit. */
+  pickHit(x: number, y: number): PickHit | null {
     this.raycaster.setFromCamera(this.pointer.set(x, y), this.camera);
     this.raycaster.near = this.camera.near;
     this.raycaster.far = this.camera.far;
-    return this.pickCurrent();
+    return this.pickCurrentHit();
   }
 
   /** Test an arbitrary world-space ray (for WebXR controllers). Returns null over sky, hills and trees. */
   pickRay(origin: THREE.Vector3, direction: THREE.Vector3): string | null {
+    return this.pickRayHit(origin, direction)?.sourceId ?? null;
+  }
+
+  /** Like `pickRay`, returning `personKey` when a person was hit. */
+  pickRayHit(origin: THREE.Vector3, direction: THREE.Vector3): PickHit | null {
     this.raycaster.set(origin, direction);
     this.raycaster.near = 0.05;
     this.raycaster.far = 2000;
-    return this.pickCurrent();
+    return this.pickCurrentHit();
   }
 
-  private pickCurrent(): string | null {
+  private pickCurrentHit(): PickHit | null {
     const { raycaster, candidates, hits } = this;
     try {
       for (const root of this.roots) this.collect(root, null);
       candidates.sort(nearest);
       let found: THREE.Mesh | null = null;
+      let bestInstanceId = -1;
       for (const { mesh, near } of candidates) {
         if (near > raycaster.far) break;
         hits.length = 0;
@@ -166,9 +182,24 @@ export class SourcePicker {
           if (hit.distance > raycaster.far) continue;
           raycaster.far = hit.distance;
           found = mesh;
+          bestInstanceId = typeof hit.instanceId === 'number' ? hit.instanceId : -1;
         }
       }
-      return sourceIdOf(found);
+      const sourceId = sourceIdOf(found);
+      if (!sourceId || !found) return null;
+      const resolver = found.userData.resolvePerson as ((i: number) => string | null) | undefined;
+      let personKey: string | undefined = typeof resolver === 'function' && bestInstanceId >= 0
+        ? (resolver(bestInstanceId) ?? undefined)
+        : undefined;
+      if (!personKey) {
+        for (let node: THREE.Object3D | null = found; node; node = node.parent) {
+          if (typeof node.userData.personKey === 'string') {
+            personKey = node.userData.personKey;
+            break;
+          }
+        }
+      }
+      return personKey ? { sourceId, personKey } : { sourceId };
     } finally {
       // A pick may be the last one before an entire era is removed.
       for (const candidate of candidates) candidate.mesh = null;
