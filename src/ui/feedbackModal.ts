@@ -279,8 +279,7 @@ export class FeedbackModal {
     this.render();
     if (!this.opened) {
       const active = document.activeElement;
-      // After a pointer click the HUD gives the keys back to the film, so the focus is not returned then.
-      this.returnFocus = active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible') ? active : null;
+      this.returnFocus = active instanceof HTMLElement && active !== document.body && active.isConnected ? active : null;
     }
     this.opened = true;
     this.element.hidden = false;
@@ -298,9 +297,24 @@ export class FeedbackModal {
     this.element.classList.remove('is-open');
     this.element.hidden = true;
     this.element.inert = true;
+    const isVisible = (el: HTMLElement | null): el is HTMLElement =>
+      !!el && el.isConnected && el !== document.body && el.getClientRects().length > 0
+      && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
     const back = this.returnFocus;
     this.returnFocus = null;
-    if (back?.isConnected) back.focus({ preventScroll: true });
+    if (isVisible(back)) {
+      back.focus({ preventScroll: true });
+    } else {
+      for (const fallback of [
+        document.querySelector<HTMLElement>('[data-ref="feedbackQuick"]'),
+        document.querySelector<HTMLElement>('[data-ref="more"]'),
+      ]) {
+        if (isVisible(fallback)) {
+          fallback.focus({ preventScroll: true });
+          break;
+        }
+      }
+    }
   }
 
   isOpen(): boolean {

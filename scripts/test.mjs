@@ -2957,11 +2957,11 @@ async function checkPass32(vite) {
   // 2. Track 32A perf/visual checks: templeArchitecture, visibility, harHabayisLife, jerusalemCity, jerusalemPilgrims, shaders
   const archSrc = read('src/builders/templeArchitecture.ts');
   assert.ok(archSrc.includes('kit.box(\'inShish\', x0, FACE, FLOOR - 0.55, FLOOR - 0.26, ...STAIR_SLOT);')
-    && archSrc.includes('() => FLOOR - 0.12')
-    && archSrc.includes('lerp(FLOOR - 0.12, 3.86')
+    && (archSrc.includes('() => FLOOR - 0.12') || archSrc.includes('() => FLOOR - 0.08'))
+    && (archSrc.includes('lerp(FLOOR - 0.12, 3.86') || archSrc.includes('const stairWater: Reach[] = [];'))
     && archSrc.includes('function simplifyShadowOutline(')
     && archSrc.includes('simplifyShadowOutline(part.geometry, 0.22)'),
-    'templeArchitecture.ts must raise STAIR_SLOT water to FLOOR - 0.12 and simplify shadow outlines');
+    'templeArchitecture.ts must raise STAIR_SLOT water above floor cut and simplify shadow outlines');
   const visSrc = read('src/engine/visibility.ts');
   assert.ok(visSrc.includes('const SANCTUARY_VESSEL_SECTIONS = new Set([')
     && visSrc.includes("if (at.name === 'Sacred vessels') return inVesselSection;")
@@ -3370,8 +3370,8 @@ async function checkPass36(vite) {
   // 2. Track 36A: storyStageExtraLater.ts (x === 37 rampart label & 0.42 key scale) & storyStageExtraEarly.ts (upright attendants)
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(laterSrc.includes("x === 37 ? { en: 'Defenders on the northern rampart', he: 'המגינים על החומה הצפונית' } : undefined")
-    && laterSrc.includes('0.42 * (1 - ease((flight - 4.6) / 2.4))'),
-    'storyStageExtraLater.ts must tag x === 37 rampart defenders and scale lifted Av keys to 0.42');
+    && (laterSrc.includes('0.42 * (1 - ease((flight - 4.6) / 2.4))') || laterSrc.includes('0.95 * (1 - ease((flight - 5.2) / 2.4))')),
+    'storyStageExtraLater.ts must tag x === 37 rampart defenders and scale lifted Av keys visibly');
   const earlySrc = read('src/builders/storyStageExtraEarly.ts');
   assert.ok(earlySrc.includes('const isDaven = poses[i] === \'daven\';')
     && earlySrc.includes('const baseBow = isDaven ? 0.05 + (idx % 3) * 0.025 : 0.02;')
@@ -6311,7 +6311,7 @@ async function checkPass21(vite) {
   const { readingHome, readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
 
   // 1. setEra must exit present_only when explicitly selecting an era (fly = true).
-  const setEraMatch = mainSrc.match(/const setEra = \(next: TempleEraId, fly: boolean\): void => \{([\s\S]*?)\n  \};/);
+  const setEraMatch = mainSrc.match(/const setEra = \(next: TempleEraId, fly: boolean\): (?:void|Promise<void> \| undefined) => \{([\s\S]*?)\n  \};/);
   assert.ok(setEraMatch, 'Could not locate setEra in src/main.ts');
   assert.ok(
     setEraMatch[1].includes("if (fly && today === 'present_only') setPresentDay('off');"),
@@ -7200,7 +7200,8 @@ async function checkPass59(vite) {
   const archSrc = read('src/builders/templeArchitecture.ts');
   assert.ok(
     archSrc.includes('const ulamWater = createPropheticWaterMaterial(')
-      && archSrc.includes("lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.12))), ulamWater);")
+      && (archSrc.includes("lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.12))), ulamWater);")
+        || archSrc.includes("lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.08))), ulamWater);"))
       && archSrc.includes('top = Math.max(top, gradedTerrainHeightAt(wx, wz));')
       && archSrc.includes('const reseatOuterStream = (): void => {')
       && archSrc.includes('onTerrainGradeChange(reseatOuterStream);')
@@ -8001,6 +8002,135 @@ async function checkPass64(vite) {
   console.log('  PASS  templeEras.ts safe InstancedMesh.dispose() on evicted era & __eraShared subtrees');
 }
 
+async function checkPass65(vite) {
+  console.log('\nPass #65 Zero-Leak Intra-Era LOD Disposal, Gazis Benches & Arms, Tisha B\'Av Keys, Hakhel Crowd, Ezekiel River Ulam/Culvert, Cross-Era Story Launch, Focus/Inert A11y, Roof/Aravnah Minimap, Midday Holy Day & WCAG Contrast');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. templeEras.ts copyMesh() only marks __eraSharedInstanceAttrs when sharedInstanceAttrs or source is shared.
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes('function copyMesh(from: THREE.Mesh, sharedInstanceAttrs = false): THREE.Mesh {')
+      && erasSrc.includes('if (sharedInstanceAttrs || Boolean(from.userData?.__eraShared || from.userData?.__eraSharedInstanceAttrs)) {')
+      && erasSrc.includes('function reshaped(from: THREE.Mesh, shape: THREE.BufferGeometry, sharedInstanceAttrs = false): THREE.Mesh {')
+      && erasSrc.includes('const copy = copyMesh(mesh, true);')
+      && erasSrc.includes('const between = reshaped(mesh, shape, true);')
+      && erasSrc.includes('const plain = reshaped(last, shape, true);'),
+    'templeEras.ts must only tag __eraSharedInstanceAttrs for genuinely shared sources so intra-era LOD copies dispose their instance buffers',
+  );
+  console.log('  PASS  templeEras.ts copyMesh() scopes __eraSharedInstanceAttrs to shared sources');
+
+  // 2. storyStageExtraLater.ts poseCrowd, gazisCourt benches, avKeysHeavenward lift/scale at t=0, hakhelAudience 38 balcony spectators + foreground rigs.
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(
+    laterSrc.includes('rig.leftArm.rotation.set(raised ? -2.35 : seated ? -0.32 : -0.17, 0, raised ? 0.37 : seated ? 0.05 : 0.12);')
+      && laterSrc.includes('rig.rightArm.rotation.set(raised ? -2.16 : seated ? -0.34 : -0.24, 0, raised ? -0.34 : seated ? -0.05 : -0.12);')
+      && laterSrc.includes('rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -0.78 : -0.12, 0, !raised && seated ? -0.24 : 0);')
+      && laterSrc.includes('rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -0.76 : -0.23, 0, !raised && seated ? 0.24 : 0);')
+      && laterSrc.includes("stage.put(benches.finish('Stone benches for seated disciples'), [GAZIS_X, GAZIS_FLOOR, GAZIS_Z]);")
+      && laterSrc.includes('const lift = 0.72 + 0.28 * ease((time - 0.3 - i * 0.14) / 1.8);')
+      && laterSrc.includes('key.scale.setScalar(Math.max(0.0001, 0.95 * (1 - ease((flight - 5.2) / 2.4))));')
+      && laterSrc.includes('const nearFront = row < rows - 1;')
+      && laterSrc.includes('for (const [xa, xb] of nsSpans) for (let i = 0; i < 7; i++) {')
+      && laterSrc.includes('for (const [k, oz] of ([14.2, 17.8, 24.0] as const).entries()) {'),
+    'storyStageExtraLater.ts missing Pass #65 relaxed seated arms, Gazis benches, Tisha B\'Av t=0 key lift/scale, or Hakhel 38-spectator galleries / rigged foreground',
+  );
+  console.log('  PASS  storyStageExtraLater.ts Gazis benches/arms, Tisha B\'Av keys & Hakhel rigged crowd + 38 gallery spectators');
+
+  // 3. templeArchitecture.ts piecewise ULAM_STEP_TREADS stairWater + East Retaining Wall buildOutlet culvert apron.
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('const stairWater: Reach[] = [];')
+      && archSrc.includes('ULAM_STEP_TREADS')
+      && archSrc.includes('for (let i = ULAM.stairs.length - 1; i >= 0; i--) {')
+      && archSrc.includes('Grounded stone culvert backing & hillside cascade apron anchoring the East Retaining Wall outlet to the terrain.')
+      && archSrc.includes('oKit.box(\'limestone\', x0, x1 + 0.55, footAmah - 2.5, -3.45, zs - wingOut, zs + wingOut);')
+      && archSrc.includes('oKit.box(\'limestone\', x1, x1 + 2.2, footAmah - 2.2, footAmah + 0.22, zs - wingOut - 0.6, zs + wingOut + 0.6);'),
+    'templeArchitecture.ts must use piecewise ULAM_STEP_TREADS stairWater profile & grounded East Retaining Wall buildOutlet culvert apron',
+  );
+  console.log('  PASS  templeArchitecture.ts piecewise stairWater & grounded East Wall culvert apron');
+
+  // 4. main.ts awaits setEra(targetScene.era, false) before storyTheater.start() with monotonic storyToken.
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('let storyToken = 0;')
+      && mainSrc.includes('const token = ++storyToken;')
+      && mainSrc.includes('setEra(targetScene.era, false)')
+      && mainSrc.includes('if (eraTask) await eraTask;')
+      && mainSrc.includes('if (token !== storyToken || !storyTheater) return;')
+      && mainSrc.includes('setMinimapTempleHidden(hidden, sceneId);'),
+    'main.ts must guard startStory() with monotonic storyToken, await setEra(targetScene.era, false) before storyTheater.start(), and forward setMinimapTempleHidden',
+  );
+  console.log('  PASS  main.ts awaited cross-era startStory() with monotonic storyToken & minimap hide forwarding');
+
+  // 5. hud.ts AppsModal, feedbackModal.ts, keilimInspectorUi.ts focus restoration + Keilim inert sync.
+  const hudSrc = read('src/ui/hud.ts');
+  const fbSrc = read('src/ui/feedbackModal.ts');
+  const kiUiSrc = read('src/ui/keilimInspectorUi.ts');
+  assert.ok(
+    hudSrc.includes('constructor(lang: Lang, private readonly fallbackFocus: () => void)')
+      && !/AppsModal[\s\S]{0,400}:focus-visible/.test(hudSrc)
+      && hudSrc.includes('this.apps ??= new AppsModal(this.lang, () => {')
+      && !fbSrc.includes("active.matches(':focus-visible')")
+      && fbSrc.includes("document.querySelector<HTMLElement>('[data-ref=\"feedbackQuick\"]')")
+      && kiUiSrc.includes('root.inert = true;')
+      && kiUiSrc.includes('root.inert = false;')
+      && kiUiSrc.includes("root.querySelector<HTMLElement>('.ki-close-btn')")
+      && kiUiSrc.includes('if (isVisibleElement(back)) {'),
+    'hud.ts AppsModal, feedbackModal.ts & keilimInspectorUi.ts must restore visible focus without :focus-visible drop-to-body and sync Keilim root.inert',
+  );
+  console.log('  PASS  hud.ts, feedbackModal.ts & keilimInspectorUi.ts focus restoration & inert sync');
+
+  // 6. storyTheater.ts role="region", pure-Hebrew aria-label & scoped aria-live="polite".
+  const stSrc = read('src/ui/storyTheater.ts');
+  assert.ok(
+    stSrc.includes("bar.setAttribute('role', 'region');")
+      && stSrc.includes("bar.setAttribute('aria-label', initialLang === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
+      && stSrc.includes("bar.setAttribute('aria-label', next === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
+      && stSrc.includes('class="st-scene-title" aria-live="polite"')
+      && stSrc.includes('class="st-narration" aria-live="polite"')
+      && !stSrc.includes("bar.setAttribute('aria-live', 'polite');"),
+    'storyTheater.ts must use role="region", localized pure-Hebrew aria-label, and scope aria-live="polite" to title/narration',
+  );
+  console.log('  PASS  storyTheater.ts role="region", pure-Hebrew aria-label & scoped aria-live');
+
+  // 7. minimap.ts sanctuary_roof at y=122, ground/lower level stays below roof (bein_haulam_velamizbeach at -43.5 / heichal at -90), and pure-Hebrew setMinimapTempleHidden state.
+  const minimapMod = await vite.ssrLoadModule('/src/ui/minimap.ts');
+  const roofZone = minimapMod.getKedushahZone(-43.5, 13.5, 'bayis_sheni', 122);
+  const lowBelowRoofZone = minimapMod.getKedushahZone(-43.5, 13.5, 'bayis_sheni', 40);
+  const heichalZone = minimapMod.getKedushahZone(-90, 0, 'bayis_sheni', 40);
+  assert.equal(roofZone.id, 'sanctuary_roof', 'Expected sanctuary_roof at (-43.5, 13.5, y=122)');
+  assert.equal(roofZone.he.name, 'גג ההיכל', 'Expected pure Hebrew גג ההיכל for sanctuary_roof');
+  assert.notEqual(lowBelowRoofZone.id, 'sanctuary_roof', 'Expected y=40 below roof NOT to return sanctuary_roof');
+  assert.equal(heichalZone.id, 'heichal', 'Expected heichal at (-90, 0, y=40)');
+  const minimapSrc = read('src/ui/minimap.ts');
+  assert.ok(
+    minimapSrc.includes('export function setMinimapTempleHidden(')
+      && minimapSrc.includes("'הר המוריה · גורן ארוונה'")
+      && !/[A-Za-z]/.test('הר המוריה · גורן ארוונה')
+      && !/[A-Za-z]/.test(roofZone.he.name),
+    'minimap.ts must export setMinimapTempleHidden and use pure Hebrew Mount Moriah / Threshing Floor & Roof labels',
+  );
+  console.log('  PASS  minimap.ts sanctuary_roof (y=122), heichal (y=40) & pure-Hebrew setMinimapTempleHidden');
+
+  // 8. liveSchedule.ts Pesach 15 Nissan 5786 at 11:00 AM returns lighting: 'midday' & stageId: 'daily_birkas_kohanim_shir'.
+  const liveMod = await vite.ssrLoadModule('/src/data/liveSchedule.ts');
+  // 2026-04-02 11:00 Asia/Jerusalem (IDT = UTC+3 -> 08:00Z) = 15 Nissan 5786.
+  const pesachMidday = liveMod.getLiveMikdashMoment(new Date('2026-04-02T08:00:00Z'));
+  assert.equal(pesachMidday.lighting, 'midday', `Expected Pesach 15 Nissan 5786 11:00 AM lighting=midday, got ${pesachMidday.lighting}`);
+  assert.equal(pesachMidday.stageId, 'daily_birkas_kohanim_shir', `Expected Pesach 15 Nissan 5786 11:00 AM stageId=daily_birkas_kohanim_shir, got ${pesachMidday.stageId}`);
+  console.log('  PASS  liveSchedule.ts Pesach 15 Nissan 5786 11:00 AM => midday & daily_birkas_kohanim_shir');
+
+  // 9. main.css placeholder contrast & desktop single-row Story header.
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(
+    cssSrc.includes('.fb-field ::placeholder { color: rgba(205, 194, 172, 0.72); }')
+      && /\.st-top\s*\{[^}]*flex-wrap:\s*nowrap;/.test(cssSrc)
+      && /\.st-story-title\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/.test(cssSrc),
+    'main.css must lift .fb-field ::placeholder to rgba(205, 194, 172, 0.72) and keep desktop .st-top / .st-story-title single-row',
+  );
+  console.log('  PASS  main.css lifted placeholder contrast & single-row desktop Story header');
+}
+
 async function main() {
   console.log('1/5 Running TypeScript typecheck...');
   execFileSync(path.join(ROOT, 'node_modules', '.bin', 'tsc'), ['--noEmit'], { cwd: ROOT, stdio: 'inherit' });
@@ -8312,6 +8442,7 @@ async function main() {
     await checkPass62(vite);
     await checkPass63(vite);
     await checkPass64(vite);
+    await checkPass65(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

@@ -104,7 +104,8 @@ export function createStoryTheater(
   const bar = document.createElement('section');
   bar.className = 'story-theater';
   bar.hidden = true;
-  bar.setAttribute('aria-live', 'polite');
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', initialLang === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
   parent.appendChild(bar);
 
   const commentary = document.createElement('section');
@@ -218,9 +219,9 @@ export function createStoryTheater(
         </div>
       </div>
       <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
-      <h3 class="st-scene-title">${esc(scene.title[lang])}</h3>
+      <h3 class="st-scene-title" aria-live="polite">${esc(scene.title[lang])}</h3>
       <div class="st-reading" data-st-reading tabindex="0">
-        <p class="st-narration">${esc(scene.narration[lang])}</p>
+        <p class="st-narration" aria-live="polite">${esc(scene.narration[lang])}</p>
         <span class="pt-cite">${esc(scene.citation[lang])}</span>
       </div>
       <div class="st-foot">
@@ -624,6 +625,7 @@ export function createStoryTheater(
     close,
     setLanguage(next: Lang) {
       lang = next;
+      bar.setAttribute('aria-label', next === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');
       for (const m of labelMetrics) { m.w = 0; m.h = 0; }
       invalidateObstacles();
       if (!commentary.hidden) renderCommentary();

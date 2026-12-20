@@ -211,6 +211,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'false');
   root.hidden = true;
+  root.inert = true;
   hostParent.appendChild(root);
 
   let lang: Lang = options.initialLang ?? 'en';
@@ -228,6 +229,10 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   let mobileDock: MobileDockMode = 'quick';
   let lastBottomFraction = -1;
   let bottomSyncRaf = 0;
+  let returnFocus: HTMLElement | null = null;
+  const isVisibleElement = (el: HTMLElement | null): el is HTMLElement =>
+    !!el && el.isConnected && el !== document.body && el.getClientRects().length > 0
+    && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
 
   const applyBottomFraction = (fraction: number): void => {
     const clamped = fraction > 0.01 ? Math.max(0.2, Math.min(0.6, fraction)) : 0;
@@ -313,6 +318,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     railObserver.disconnect();
     if (!active || !state) {
       root.hidden = true;
+      root.inert = true;
       root.innerHTML = '';
       delete root.dataset.mobileDock;
       delete root.dataset.partsCollapsed;
@@ -339,6 +345,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const isCutaway = cutawayAxis !== 'off';
 
     root.hidden = false;
+    root.inert = false;
     root.dir = isHe ? 'rtl' : 'ltr';
     root.dataset.mobileDock = mobileDock;
     root.dataset.partsCollapsed = partsCollapsed ? 'true' : 'false';
@@ -936,6 +943,12 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
   return {
     open(nextState, initialExplode = 0) {
+      if (!active) {
+        const current = document.activeElement;
+        returnFocus = current instanceof HTMLElement && isVisibleElement(current)
+          ? current
+          : document.querySelector<HTMLElement>('.hud-more');
+      }
       active = true;
       state = nextState;
       resetControlState();
@@ -943,6 +956,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       explodeVal = Math.max(0, Math.min(1, initialExplode));
       render();
       scrollActiveVesselIntoView();
+      (root.querySelector<HTMLElement>('.ki-close-btn') ?? root.querySelector<HTMLElement>('.ki-vessel-btn.is-active'))?.focus({ preventScroll: true });
     },
     setKli(nextState) {
       state = nextState;
@@ -983,6 +997,14 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       turntableOn = false;
       mobileDock = 'quick';
       render();
+      const back = returnFocus;
+      returnFocus = null;
+      if (isVisibleElement(back)) {
+        back.focus({ preventScroll: true });
+      } else {
+        const fallback = document.querySelector<HTMLElement>('.hud-more');
+        if (isVisibleElement(fallback)) fallback.focus({ preventScroll: true });
+      }
     },
     get active() {
       return active;

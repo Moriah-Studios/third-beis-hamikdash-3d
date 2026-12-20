@@ -809,17 +809,21 @@ abstract class HudWindow {
 class AppsModal extends HudWindow {
   private returnFocus: HTMLElement | null = null;
 
-  constructor(lang: Lang) { super(lang, 'apps-native'); }
+  constructor(lang: Lang, private readonly fallbackFocus: () => void) { super(lang, 'apps-native'); }
 
   protected override noteOpener(): void {
     const active = document.activeElement;
-    this.returnFocus = active instanceof HTMLElement && active !== document.body && active.matches(':focus-visible') ? active : null;
+    this.returnFocus = active instanceof HTMLElement && active !== document.body && active.isConnected ? active : null;
   }
 
   protected giveFocusBack(): void {
     const back = this.returnFocus;
     this.returnFocus = null;
-    if (back?.isConnected) back.focus({ preventScroll: true });
+    if (back?.isConnected && back.getClientRects().length > 0 && !back.closest('[hidden], [inert]') && getComputedStyle(back).visibility !== 'hidden') {
+      back.focus({ preventScroll: true });
+    } else {
+      this.fallbackFocus();
+    }
   }
 
   protected markup(w: (key: string) => string): string {
@@ -2909,7 +2913,10 @@ export class TempleHUD {
     this.showTip(null, 0, 0);
     // The ruler and the window both take the Escape key. Only one of them holds it.
     if (this.measuring) this.actions.setMeasure(false);
-    this.apps ??= new AppsModal(this.lang);
+    this.apps ??= new AppsModal(this.lang, () => {
+      const button = this.ref('appsOpen');
+      this.focusVisibleOpener(button);
+    });
     this.apps.setLanguage(this.lang);
     if (!this.apps.element.isConnected) this.element.appendChild(this.apps.element);
     this.apps.open();

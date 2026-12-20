@@ -11,11 +11,20 @@ import { worldMetersToTempleAmos } from '../data/units'
 /** Live maps, so that the owner of the amah standard can reach a map that another UI part holds. */
 const liveMaps = new Set<TempleMinimap>()
 let sharedAmahScale = 1
+let sharedStoryHidden = false
+let sharedStorySceneId: string | null = null
 
 /** Set the length of the amah (as `temples.scale`) for every map now open and every map made later. */
 export function setMinimapAmahScale(scale: number): void {
   sharedAmahScale = scale
   for (const map of liveMaps) map.setAmahScale(scale)
+}
+
+/** Update minimap zone readout when a story hides the standing Temple (e.g. Aravnah's threshing floor or Churban). */
+export function setMinimapTempleHidden(hidden: boolean, sceneId: string | null = null): void {
+  sharedStoryHidden = hidden
+  sharedStorySceneId = hidden ? sceneId : null
+  for (const map of liveMaps) map.setStoryTempleHidden(hidden, sharedStorySceneId)
 }
 
 export interface KedushahZone {
@@ -79,6 +88,18 @@ const heichal = zone('heichal', 6, 'Heichal', 'היכל',
 const devir = zone('kodesh_hakodashim', 7, 'Kodesh HaKodashim', 'קודש הקדשים',
   'Only the Kohen Gadol during the Yom Kippur service.', 'הכהן הגדול בלבד ביום הכיפורים בשעת העבודה.',
   'Keilim 1:9 · Rambam BHB 7:22', 'כלים א, ט · בית הבחירה ז, כב')
+const roof = zone('sanctuary_roof', 6, 'Sanctuary Roof', 'גג ההיכל',
+  'Elevated above the Sanctuary courts; entered only for essential repair and upkeep.',
+  'מעל ההיכל והאולם; נכנסים אליו לצורך בדק הבית בלבד.',
+  'Middos 4:5–6', 'מידות ד, ה–ו')
+const preTempleFloor = zone('pre_temple_threshing_floor', 1, 'Mount Moriah · Threshing Floor', 'הר המוריה · גורן ארוונה',
+  'Before the Temple stood, David bought the threshing floor of Aravnah to build the altar.',
+  'קודם בניית הבית קנה דוד את גורן ארוונה להקים שם מזבח.',
+  'Shmuel II 24:18–25 · Zevachim 116b', 'שמואל ב כד, יח–כה · זבחים קטז ע״ב')
+const templeRuins = zone('temple_ruins', 1, 'Har HaBayis · Site of the Temple', 'הר הבית · מקום המקדש',
+  'The sanctity of the sacred ground endures even when the House does not stand.',
+  'קדושת מקום המקדש קיימת גם בשעה שאין הבית עומד.',
+  'Rambam BHB 6:16 · Makkos 24b', 'בית הבחירה ו, טז · מכות כד ע״ב')
 const camp = zone('camp', 0, 'Outside the Mishkan', 'מחוץ למשכן',
   'The courtyard begins at the entrance to the enclosure.', 'מחנה שכינה מתחיל בפתח חצר אוהל מועד.',
   'Rambam 7:11', 'בית הבחירה ז, יא')
@@ -113,9 +134,13 @@ type NikanorPlan = Pick<typeof second, 'azarah' | 'nashim'>
 /** The gateway of Nikanor was left without the sanctity of the Azarah, for the sake of the metzora'im. Pesachim 85b. */
 const inNikanor = (plan: NikanorPlan, x: number, z: number): boolean => x > plan.azarah.x1 && x < plan.nashim.x0 && z <= plan.nashim.halfWidth
 
-export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId = 'bayis_shlishi'): KedushahZone {
+export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId = 'bayis_shlishi', yAmos = 0): KedushahZone {
   const x = xAmos
   const z = Math.abs(zAmos)
+  if ((era === 'bayis_sheni' || era === 'bayis_shlishi') && yAmos >= (era === 'bayis_sheni' ? 102 : 95)
+    && x >= -151 && x <= (era === 'bayis_sheni' ? second.altar[0] - altarHalf : -altarHalf) && z <= 50) {
+    return roof
+  }
   if (era === 'mishkan') {
     if (contains(mishkan.tent, x, z)) return x <= mishkan.parochesX ? devir : tent
     return contains(mishkan.courtyard, x, zAmos) ? courtyard : camp
@@ -491,6 +516,8 @@ export class TempleMinimap {
   private lang: Lang = 'en'
   private era: TempleEraId = 'bayis_shlishi'
   private presentOnly = false
+  private storyHidden = sharedStoryHidden
+  private storySceneId: string | null = sharedStorySceneId
   private gazis = gazisSouth
   private rambamChoice?: Element | null
   private collapsed = false
@@ -499,10 +526,12 @@ export class TempleMinimap {
   private named?: { at: Place; until: number }
   private current?: KedushahZone
   private x = 0
+  private y = 0
   private z = 0
   private yaw = 0
   /** The viewer in world metres, kept so that a new amah standard moves the dot of a viewer who stands still. */
   private worldX = 0
+  private worldY = 0
   private worldZ = 0
   /** `temples.scale`: 1 at 48 cm, 1.2 at 57.6 cm. */
   private amahScale = sharedAmahScale
@@ -704,9 +733,20 @@ export class TempleMinimap {
     if (visible) this.paint()
   }
 
+  /** Reflect a story that temporarily hides the standing Temple (e.g. Aravnah's threshing floor or Churban). */
+  setStoryTempleHidden(hidden: boolean, sceneId: string | null = null) {
+    if (this.storyHidden === hidden && this.storySceneId === sceneId) return
+    this.storyHidden = hidden
+    this.storySceneId = hidden ? sceneId : null
+    this.current = undefined
+    this.caption()
+    this.paint()
+  }
+
   /** Three.js camera yaw about +Y, with zero facing north (−Z). */
   update(cameraMeters: { x: number; y: number; z: number }, yawRad: number) {
     this.worldX = cameraMeters.x
+    this.worldY = cameraMeters.y
     this.worldZ = cameraMeters.z
     this.yaw = yawRad
     this.place()
@@ -722,16 +762,19 @@ export class TempleMinimap {
   }
 
   private place() {
-    const [x, , z] = worldMetersToTempleAmos(this.worldX, 0, this.worldZ, this.amahScale)
+    const [x, y, z] = worldMetersToTempleAmos(this.worldX, this.worldY, this.worldZ, this.amahScale)
     this.x = x
+    this.y = y
     this.z = z
   }
 
   private paint() {
     if (this.element.hidden) return
-    const zone = this.presentOnly
-      ? (pointInPolygon(this.x, this.z, HERODIAN_AMOS.perimeter) ? presentInside : presentOutside)
-      : getKedushahZone(this.x, this.z, this.era)
+    const zone = this.storyHidden
+      ? (this.storySceneId?.startsWith('aravnah_') ? preTempleFloor : templeRuins)
+      : this.presentOnly
+        ? (pointInPolygon(this.x, this.z, HERODIAN_AMOS.perimeter) ? presentInside : presentOutside)
+        : getKedushahZone(this.x, this.z, this.era, this.y)
     // The dot of the badge follows the viewer even while the map is folded.
     if (zone !== this.current) {
       this.current = zone

@@ -97,7 +97,7 @@ import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker&inline';
 import { loadPhotorealisticTextures } from './materials/photoTextures';
 import { HUD_MODES, TempleHUD } from './ui/hud';
-import { setMinimapAmahScale } from './ui/minimap';
+import { setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import { Walkthrough, offersWalkthrough } from './ui/onboarding';
 import { SceneInspector } from './ui/sceneInspector';
@@ -1360,9 +1360,13 @@ async function boot(): Promise<Temple> {
       // A controller can change casters outside the visibility set, too.
       engine.visibility.invalidateShadows();
     };
-    return (needed: boolean): void => {
-      if (controller) return show(controller);
-      if (!needed || loading) return;
+    return (needed: boolean): Promise<void> | undefined => {
+      if (controller) {
+        show(controller);
+        return undefined;
+      }
+      if (!needed) return undefined;
+      if (loading) return loading;
       const task = load().then((loaded) => {
         controller = loaded;
         show(loaded);
@@ -1375,6 +1379,7 @@ async function boot(): Promise<Temple> {
       });
       loading = task;
       pending.add(task);
+      return task;
     };
   }
 
@@ -1471,6 +1476,7 @@ async function boot(): Promise<Temple> {
       builtEra = era;
       if (deferredEraUi) {
         deferredEraUi = false;
+        engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
         film.setEra(era);
         labelPage(era, today === 'present_only');
         syncMountMode();
@@ -1824,6 +1830,7 @@ async function boot(): Promise<Temple> {
   // Lazy-loaded Sanctuary Cutaway (roof-off Heichal/Devir, glowing Amah Traksin Z-path & architectural schematics).
   let cutawayPrevCam: { pos: Vec3; target: Vec3; fov: number } | null = null;
   let storyReturnFocus: HTMLElement | null = null;
+  let storyToken = 0;
   let studioReturnFocus: HTMLElement | null = null;
   const captureReturnFocus = (): HTMLElement | null => {
     const active = document.activeElement;
@@ -1989,9 +1996,10 @@ async function boot(): Promise<Temple> {
   };
 
   /** A sequence that is open goes on in the new era, at the same stage. */
-  const setEra = (next: TempleEraId, fly: boolean): void => {
+  const setEra = (next: TempleEraId, fly: boolean): Promise<void> | undefined => {
     const prevEra = era;
     const changed = next !== era;
+    let eraLoad: Promise<void> | undefined;
     // Explicitly selecting an era (fly = true) exits "Today only" so the chosen Temple is visible.
     if (fly && today === 'present_only') setPresentDay('off');
     // The vault closes first, so that the new era opens at the view from before it and not under the ground.
@@ -2011,14 +2019,14 @@ async function boot(): Promise<Temple> {
       ruler?.clear();
       const waitingForEra = inEarlierEra() && !earlier;
       try {
-        syncEra(inEarlierEra());
+        eraLoad = syncEra(inEarlierEra());
       } catch (error) {
         era = prevEra;
         deferredEraUi = false;
         if (openFestival()) syncFestival(false);
         console.error('Era build failed:', error);
         hud.notify('studyFailed');
-        return;
+        return undefined;
       }
       if (waitingForEra && !earlier) {
         deferredEraUi = true;
@@ -2051,6 +2059,7 @@ async function boot(): Promise<Temple> {
       if (!vr?.isPresenting) film.flyTo(templeMeters(pos), templeMeters(target), fov);
     }
     syncAddress();
+    return eraLoad;
   };
 
   // One transform for the whole app: units.ts, the same as `temples.position` and `temples.scale` below.
@@ -2357,7 +2366,8 @@ async function boot(): Promise<Temple> {
     );
   };
 
-  const setStoryTempleHidden = (hidden: boolean): void => {
+  const setStoryTempleHidden = (hidden: boolean, sceneId: string | null = null): void => {
+    setMinimapTempleHidden(hidden, sceneId);
     if (storyHidingTemple === hidden) return;
     storyHidingTemple = hidden;
     temples.visible = surveyed.visible = !hidden;
@@ -2412,7 +2422,8 @@ async function boot(): Promise<Temple> {
   };
 
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
-  const startStory = (id: StoryId, sceneIdx = 0): void => {
+  const startStory = (id: StoryId, sceneIdx = 0): Promise<void> => {
+    const token = ++storyToken;
     const preCtx = !deterministic && !userMutedAudio ? createPreAudioContext() : undefined;
     storyReturnFocus = captureReturnFocus();
     guidedTour?.stop();
@@ -2420,116 +2431,135 @@ async function boot(): Promise<Temple> {
     hud.closeOverlays();
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {
-      if (!storyTheater || !storyStage || !playthroughSfx) {
-        const [{ createStoryTheater }, { createStoryStage }] = await Promise.all([
-          import('./ui/storyTheater'),
-          import('./builders/storyStage'),
-          ensureSfx(preCtx),
-        ]);
-        if (!storyStage) {
-          await syncHumanQuality(engine.quality);
-          storyStage = createStoryStage();
-          addOverlay(storyStage.group);
-        }
-        if (!storyTheater) {
-          storyTheater = createStoryTheater(ui, {
-            applyScene(_spec, scene) {
-              // Neither "Today only" nor the translucent overlay may stand in a story's Temple scene.
-              if (today !== 'off') setPresentDay('off');
-              if (era !== scene.era) setEra(scene.era, false);
-              if (scene.id === 'teves_broad_wall_watch') {
-                if (storyPrevBroadWall === null) storyPrevBroadWall = rishonBroadWall;
-                if (!rishonBroadWall) setRishonBroadWall(true);
-              } else if (storyPrevBroadWall !== null) {
-                const prev = storyPrevBroadWall;
-                storyPrevBroadWall = null;
-                if (rishonBroadWall !== prev) setRishonBroadWall(prev);
-              }
-              if (scene.sequence) {
-                startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting, true);
-              } else {
-                leaveSequence();
-              }
-              setStoryTempleHidden(Boolean(scene.hideTemple));
-              setStorySanhedrinHidden(scene.id.startsWith('gazis_'));
-              setStoryHoldGadol(scene.id === 'shimon_menorah');
-              film.pause();
-              film.setWalking(false);
-              film.setLighting(scene.lighting);
-              const stage = storyStage;
-              if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
-              if (audioEngine?.enabled && !userMutedAudio && (storyTheater ? storyTheater.playing : true)) {
-                playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
-              } else {
-                playthroughSfx?.stopStoryAmbience();
-              }
-              if (vr?.isPresenting) {
-                if (scene.glide.length >= 1) {
-                  const w = scene.glide[0]!;
-                  teleportVrToAmos(w.pos, w.target, false);
-                }
-              } else if (scene.glide.length >= 2) {
-                film.playGlide(scene.glide.map((w) => ({
-                  t: w.t,
-                  pos: templeMeters(w.pos),
-                  target: templeMeters(w.target),
-                  fov: w.fov,
-                })));
-              } else if (scene.glide.length === 1) {
-                const w = scene.glide[0]!;
-                film.flyTo(templeMeters(w.pos), templeMeters(w.target), w.fov);
-              }
-              syncStoryFrame();
-              hud.sync();
-            },
-            openSource(sourceId) {
-              hud.openSource(sourceId);
-            },
-            playStoryCue(cue, sceneId) {
-              if (sceneId) playthroughSfx?.startStoryScene(sceneId, cue);
-              else playthroughSfx?.playStoryCue(cue);
-            },
-            stopStoryAmbience() {
-              playthroughSfx?.stopStoryAmbience();
-            },
-            setSfxEnabled(on) {
-              void setUnifiedSound(on);
-            },
-            onExit() {
-              playthroughSfx?.stopStoryAmbience();
-              setStoryTempleHidden(false);
-              setStorySanhedrinHidden(false);
-              setStoryHoldGadol(false);
-              if (storyPrevBroadWall !== null) {
-                const prev = storyPrevBroadWall;
-                storyPrevBroadWall = null;
-                if (rishonBroadWall !== prev) setRishonBroadWall(prev);
-              }
-              if (storyStage) {
-                overlays.delete(storyStage.group);
-                storyStage.dispose();
-                storyStage = undefined;
-              }
-              leaveSequence();
-              hud.sync();
-              const back = storyReturnFocus;
-              storyReturnFocus = null;
-              restoreVisibleFocus(back);
-            },
-          }, lang);
-        }
-      }
+      const [{ TANACH_STORIES }] = await Promise.all([
+        import('./data/stories'),
+        !storyTheater || !storyStage || !playthroughSfx
+          ? Promise.all([
+            import('./ui/storyTheater'),
+            import('./builders/storyStage'),
+            ensureSfx(preCtx),
+          ]).then(async ([{ createStoryTheater }, { createStoryStage }]) => {
+            if (token !== storyToken) return;
+            if (!storyStage) {
+              await syncHumanQuality(engine.quality);
+              if (token !== storyToken) return;
+              storyStage = createStoryStage();
+              addOverlay(storyStage.group);
+            }
+            if (!storyTheater) {
+              storyTheater = createStoryTheater(ui, {
+                applyScene(_spec, scene) {
+                  // Neither "Today only" nor the translucent overlay may stand in a story's Temple scene.
+                  if (today !== 'off') setPresentDay('off');
+                  if (era !== scene.era) void setEra(scene.era, false);
+                  if (scene.id === 'teves_broad_wall_watch') {
+                    if (storyPrevBroadWall === null) storyPrevBroadWall = rishonBroadWall;
+                    if (!rishonBroadWall) setRishonBroadWall(true);
+                  } else if (storyPrevBroadWall !== null) {
+                    const prev = storyPrevBroadWall;
+                    storyPrevBroadWall = null;
+                    if (rishonBroadWall !== prev) setRishonBroadWall(prev);
+                  }
+                  if (scene.sequence) {
+                    startSequence(scene.sequence.id, scene.sequence.stage, false, scene.lighting, true);
+                  } else {
+                    leaveSequence();
+                  }
+                  setStoryTempleHidden(Boolean(scene.hideTemple), scene.id);
+                  setStorySanhedrinHidden(scene.id.startsWith('gazis_'));
+                  setStoryHoldGadol(scene.id === 'shimon_menorah');
+                  film.pause();
+                  film.setWalking(false);
+                  film.setLighting(scene.lighting);
+                  const stage = storyStage;
+                  if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
+                  if (audioEngine?.enabled && !userMutedAudio && (storyTheater ? storyTheater.playing : true)) {
+                    playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
+                  } else {
+                    playthroughSfx?.stopStoryAmbience();
+                  }
+                  if (vr?.isPresenting) {
+                    if (scene.glide.length >= 1) {
+                      const w = scene.glide[0]!;
+                      teleportVrToAmos(w.pos, w.target, false);
+                    }
+                  } else if (scene.glide.length >= 2) {
+                    film.playGlide(scene.glide.map((w) => ({
+                      t: w.t,
+                      pos: templeMeters(w.pos),
+                      target: templeMeters(w.target),
+                      fov: w.fov,
+                    })));
+                  } else if (scene.glide.length === 1) {
+                    const w = scene.glide[0]!;
+                    film.flyTo(templeMeters(w.pos), templeMeters(w.target), w.fov);
+                  }
+                  syncStoryFrame();
+                  hud.sync();
+                },
+                openSource(sourceId) {
+                  hud.openSource(sourceId);
+                },
+                playStoryCue(cue, sceneId) {
+                  if (sceneId) playthroughSfx?.startStoryScene(sceneId, cue);
+                  else playthroughSfx?.playStoryCue(cue);
+                },
+                stopStoryAmbience() {
+                  playthroughSfx?.stopStoryAmbience();
+                },
+                setSfxEnabled(on) {
+                  void setUnifiedSound(on);
+                },
+                onExit() {
+                  storyToken++;
+                  playthroughSfx?.stopStoryAmbience();
+                  setStoryTempleHidden(false);
+                  setStorySanhedrinHidden(false);
+                  setStoryHoldGadol(false);
+                  if (storyPrevBroadWall !== null) {
+                    const prev = storyPrevBroadWall;
+                    storyPrevBroadWall = null;
+                    if (rishonBroadWall !== prev) setRishonBroadWall(prev);
+                  }
+                  if (storyStage) {
+                    overlays.delete(storyStage.group);
+                    storyStage.dispose();
+                    storyStage = undefined;
+                  }
+                  leaveSequence();
+                  hud.sync();
+                  const back = storyReturnFocus;
+                  storyReturnFocus = null;
+                  restoreVisibleFocus(back);
+                },
+              }, lang);
+            }
+          })
+          : Promise.resolve(),
+      ]);
+      if (token !== storyToken || !storyTheater) return;
+      const spec = TANACH_STORIES[id];
+      const clampedIdx = Math.max(0, Math.min(spec.scenes.length - 1, sceneIdx));
+      const targetScene = spec.scenes[clampedIdx] ?? spec.scenes[0]!;
+      // Finish switching eras BEFORE revealing Story Theater chrome or floating actor labels.
+      if (today !== 'off') setPresentDay('off');
+      const eraTask = era !== targetScene.era
+        ? setEra(targetScene.era, false)
+        : (inEarlierEra() && !earlier ? syncEra(true) : undefined);
+      if (eraTask) await eraTask;
+      if (token !== storyToken || !storyTheater) return;
       const soundReady = Boolean(audioEngine?.enabled) && !userMutedAudio;
       storyTheater.start(id, soundReady);
       storyTheater.syncSound(soundReady);
       recordStoryWatched(id);
-      if (sceneIdx > 0) storyTheater.jumpScene(sceneIdx);
+      if (clampedIdx > 0) storyTheater.jumpScene(clampedIdx);
       if (vr?.isPresenting) vr.openPanel('activity');
     };
     const task = run().catch((error: unknown) => {
       console.error(error);
     }).finally(() => pending.delete(task));
     pending.add(task);
+    return task;
   };
 
   /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
@@ -2539,6 +2569,7 @@ async function boot(): Promise<Temple> {
     shiurStudio?.close();
     hud.closeOverlays();
     playthroughSfx?.stopStoryAmbience();
+    storyToken++;
     storyTheater?.close();
     const run = async (): Promise<void> => {
       if (!playthroughCtrl || !playthroughWorld || !playthroughSfx) {
@@ -4657,8 +4688,7 @@ async function boot(): Promise<Temple> {
       settle();
     },
     startStory(id, sceneIdx) {
-      startStory(id, sceneIdx);
-      return settleScene();
+      return startStory(id, sceneIdx).then(() => settleScene());
     },
     openKeilimStudio(id, explode = 0) {
       openKeilimStudio(id ?? 'aron_habris', explode);

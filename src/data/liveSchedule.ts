@@ -1412,6 +1412,7 @@ export function getLiveMikdashMoment(
     }
   }
 
+  let remappedHolyDay = false
   let slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate =>
     earlyTamid ? candidate.id === 'daily_afternoon_tamid_menorah' : contains(candidate, minute))
   if (isAfterSunset) {
@@ -1423,6 +1424,7 @@ export function getLiveMikdashMoment(
   } else if (holyDay && DAILY_AVODAH_SLOTS[slotIndex]?.id === 'daily_midday_korbanos') {
     // Beitzah 19a / Shabbos 132b: no private Korban Yachid or Semichah on Shabbos or Yom Tov (e.g. 15/21 Nissan, 22 Tishrei).
     slotIndex = DAILY_AVODAH_SLOTS.findIndex(candidate => candidate.id === 'daily_birkas_kohanim_shir')
+    remappedHolyDay = true
     notes.push(HOLY_DAY_NO_PRIVATE_OFFERING_NOTE)
   }
 
@@ -1436,7 +1438,7 @@ export function getLiveMikdashMoment(
 
   return {
     ...base, kind: 'sequence', sequenceId: 'tamid', dailySlotId: slot.id, description: earlyTamid ? pesachTamid.description : slot.description,
-    lighting: isNight ? 'twilight' : slot.lighting,
+    lighting: isNight ? 'twilight' : remappedHolyDay ? lighting : slot.lighting,
     stageId: slot.id, stageIndex: slotIndex >= 0 ? slotIndex : 0,
     window: windowOf(rawWindow), heading: text('The daily Avodah', 'עבודת היום במקדש'), title: slot.title, source: slot.source,
   }
