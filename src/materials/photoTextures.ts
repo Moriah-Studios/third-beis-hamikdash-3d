@@ -534,21 +534,72 @@ export interface EraPhotoTarget {
   tint?: readonly [number, number, number];
 }
 
+/** Track era-only photo textures and derived maps so `disposeEraTextures()` can free them on return to `bayis_shlishi`. */
+let eraLoadToken = 0;
+const eraLoadedTextures = new Set<THREE.Texture>();
+const eraLoadedMaterials = new Set<THREE.MeshStandardMaterial>();
+
+function recordEraTextureGraph(photo: THREE.Texture): void {
+  eraLoadedTextures.add(photo);
+  const entry = derived.get(photo);
+  if (!entry) return;
+  if (entry.surface) eraLoadedTextures.add(entry.surface);
+  for (const normal of entry.normals.values()) eraLoadedTextures.add(normal);
+}
+
+/**
+ * Release all era-only photo textures (and their derived normal/ORM maps) created by `loadEraTextures()`.
+ * Cancels any in-flight `loadEraTextures()` calls so stale decodes dispose immediately without attaching to freed materials.
+ * Only clears map slots pointing to textures owned by `eraLoadedTextures` so shared library textures stay intact.
+ */
+export function disposeEraTextures(): void {
+  eraLoadToken += 1;
+  if (eraLoadedTextures.size === 0 && eraLoadedMaterials.size === 0) return;
+  const slots = ['map', 'normalMap', 'aoMap', 'roughnessMap', 'metalnessMap'] as const;
+  for (const material of eraLoadedMaterials) {
+    for (const slot of slots) {
+      const current = material[slot];
+      if (current && eraLoadedTextures.has(current)) {
+        material[slot] = null;
+      }
+    }
+  }
+  eraLoadedMaterials.clear();
+  for (const texture of eraLoadedTextures) {
+    derived.delete(texture);
+    texture.dispose();
+  }
+  eraLoadedTextures.clear();
+}
+
 /**
  * Fetch the photographs of the earlier eras and put each on its materials as soon as it is there. Until then, and
  * where one does not load, a material keeps the maps that it has. They may belong to the library and stay intact.
  */
 export async function loadEraTextures(targets: readonly EraPhotoTarget[], anisotropy: number): Promise<void> {
+  const token = ++eraLoadToken;
   const quality = textureQuality();
   const { color, orm: ormAnisotropy } = anisotropyFor(quality, anisotropy);
   await Promise.all((Object.keys(ERA_FILES) as EraPhotoName[]).map(async (name) => {
     const url = `./textures/${ERA_FILES[name]}.webp`;
     try {
       const photo = prepare(await loadCappedPhoto(url, quality), ERA_FILES[name], color);
+      if (token !== eraLoadToken) {
+        photo.dispose();
+        return;
+      }
+      let attached = false;
       for (const { material, photo: wanted, tint } of targets) {
         if (wanted === name) {
           upgrade(material, photo, { ...ERA_LOOKS[name], size: ERA_DERIVED_SIZE, ormAnisotropy, tint }, true);
+          eraLoadedMaterials.add(material);
+          attached = true;
         }
+      }
+      if (attached) {
+        recordEraTextureGraph(photo);
+      } else {
+        photo.dispose();
       }
     } catch {
       console.warn(`Texture ${url} did not load. The plainer surface stays in use.`);

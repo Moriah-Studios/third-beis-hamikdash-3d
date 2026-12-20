@@ -2349,7 +2349,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     case 'azazel':
       return stand('goat', borrowed(beasts.goat()));
     case 'evening_lamps':
-      return stand('ketores', ketoresOnTheFloor());
+      return null;
     case 'daily_night_watch': {
       people((t) => nightWatch(p, t));
       const watch = stand('watch', p.finish('shemiras_hamikdash', 'avodah_guards'));

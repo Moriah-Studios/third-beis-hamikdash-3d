@@ -37,8 +37,8 @@ import { AMAH_TRAKSIN, parochesEdgeAt } from '../cinematic/flythrough';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { indexGeometry, simplifyGeometry } from '../engine/visibility';
-import { loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
-import { addMacroVariation, applyBoxUV } from '../materials/textures';
+import { disposeEraTextures, loadEraTextures, type EraPhotoTarget } from '../materials/photoTextures';
+import { addMacroVariation, applyBoxUV, disposeMaps } from '../materials/textures';
 import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
 import { buildSecondTempleArchaeology } from './secondTempleArchaeology';
 import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
@@ -130,6 +130,7 @@ interface Hole { a: number; b: number; y0: number; y1: number }
 interface Mats {
   readonly shared: ReadonlySet<THREE.Material>;
   readonly ready: Promise<void>;
+  readonly dispose: () => void;
   gold: THREE.Material;
   relief: THREE.Material;
   bronze: THREE.Material;
@@ -840,6 +841,11 @@ function makeMats(lib: MaterialLibrary): Mats {
   // Enumerating Mats during eviction bookkeeping used to run every getter on
   // the first switch. Record shared surfaces as they are actually painted.
   const shared = new Set<THREE.Material>(Object.values(fixed));
+  // Materials cloned by makeMats itself (never library references or lib.tiled() cached entries).
+  const ownedClones: THREE.MeshStandardMaterial[] = [
+    yerios, bronzeRelief, nikanor, fixed.brightBronze, fixed.darkBronze, judean, judeanBlock, old,
+  ];
+  const paintedMats: THREE.MeshStandardMaterial[] = [];
   // These are painted when the first era that has them is built.
   const [earth, sand, cliff, goat, ram, tachash, fieldstone, drystone, soil, leaves, tiles, coffer, warning, lime] = [
     () => beatenEarth('era-earth', [0.69, 0.575, 0.43]), desertSand, cliffs, goatHair, ramSkins, tachashSkins, fieldStones, dryStones,
@@ -847,10 +853,25 @@ function makeMats(lib: MaterialLibrary): Mats {
   ].map((paint) => once(() => {
     const material = paint();
     shared.add(material);
+    paintedMats.push(material);
     return material;
   }));
+  const dispose = (): void => {
+    disposeEraTextures();
+    for (const mat of ownedClones) {
+      shared.delete(mat);
+      mat.dispose();
+    }
+    ownedClones.length = 0;
+    for (const mat of paintedMats) {
+      shared.delete(mat);
+      disposeMaps(mat);
+      mat.dispose();
+    }
+    paintedMats.length = 0;
+  };
   return {
-    ready, shared, ...fixed,
+    ready, shared, dispose, ...fixed,
     get earth() { return earth!(); },
     get sand() { return sand!(); },
     get cliff() { return cliff!(); },
@@ -938,6 +959,13 @@ function getSatinGoldFloorMaps(): { map: THREE.DataTexture; roughnessMap: THREE.
     roughnessMap: make(rgh, THREE.NoColorSpace),
   };
   return satinGoldFloorCache;
+}
+
+function disposeSatinGoldFloorCache(): void {
+  if (!satinGoldFloorCache) return;
+  satinGoldFloorCache.map.dispose();
+  satinGoldFloorCache.roughnessMap.dispose();
+  satinGoldFloorCache = null;
 }
 
 /** Lean ~2.7k-tri hearth geometry (ash dome + coals + stacked charred logs) matching shaders.ts hearth attributes. */
@@ -1823,14 +1851,19 @@ function versionsOf(parts: Version['parts'], count: number, unit: number, cells:
 const mid3 = (a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 => a.clone().add(b).multiplyScalar(0.5);
 const trianglesOf = ({ index, attributes }: THREE.BufferGeometry): number => (index ?? attributes.position!).count / 3;
 
-const plainerShapes = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
+let plainerShapes = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
+const eraCachedGeos = new Set<THREE.BufferGeometry>();
 
 /** A plainer copy of a shape of the Third model, whose corners merge in cells of that size. Copies of the same thing share it. */
 function plainer(shape: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
   let known = plainerShapes.get(shape);
   if (!known) plainerShapes.set(shape, known = new Map());
   let copy = known.get(cell);
-  if (!copy) known.set(cell, copy = simplifyGeometry(shape, cell));
+  if (!copy) {
+    copy = simplifyGeometry(shape, cell);
+    eraCachedGeos.add(copy);
+    known.set(cell, copy);
+  }
   return copy;
 }
 
@@ -1982,6 +2015,7 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
       const shape = new THREE.OctahedronGeometry(0.58).scale(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z);
       if (trianglesOf(shape) < trianglesOf(last.geometry)) {
         const plain = reshaped(last, shape);
+        plain.userData.__eraOwnedGeo = true;
         plain.position.copy(centre).negate();
         lod.addLevel(plain, Math.max(50, (detailErrors.at(-1)! * scale) / PIXEL + 1));
       }
@@ -2015,9 +2049,16 @@ function settleCaster(mesh: THREE.Mesh): void {
 
 /** Beyond these distances in metres a man is less than 40, 26 and 18 pixels tall, and the corners of his body merge in these cells. */
 const DISTANT_MEN = [{ from: 48, cell: 0.025 }, { from: 76, cell: 0.05 }, { from: 112, cell: 0.1 }] as const;
-const distantMen = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
+let distantMen = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
 /** What throws the shadow of a man from afar: a robe, shoulders and a head, 1.75 m high. */
 const MAN_SHADOW = new THREE.LatheGeometry([[0.27, 0], [0.2, 1.0], [0.25, 1.36], [0.1, 1.5], [0.11, 1.72], [0, 1.75]].map(([r, h]) => new THREE.Vector2(r, h)), 6);
+
+function disposeEraCachedGeos(): void {
+  for (const geo of eraCachedGeos) geo.dispose();
+  eraCachedGeos.clear();
+  plainerShapes = new WeakMap();
+  distantMen = new WeakMap();
+}
 
 /** The body of a man for a great distance. The pointer finds one garment on all of it. */
 function distantMan(geometry: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
@@ -2026,6 +2067,7 @@ function distantMan(geometry: THREE.BufferGeometry, cell: number): THREE.BufferG
   let shape = known.get(cell);
   if (shape) return shape;
   shape = simplifyGeometry(geometry, cell);
+  eraCachedGeos.add(shape);
   // simplifyGeometry() already preserves typed-array storage (e.g. Uint8Array/Uint16Array) and `normalized`,
   // so never divide normalized integer skin weights in-place or they truncate to 0.
   type Range = { end: number; source?: string };
@@ -2162,6 +2204,12 @@ class Crowd {
       if (cloned !== src) cloned.dispose();
     }
     this.washAvnetGeos.clear();
+    this.entries.length = 0;
+    this.places.length = 0;
+    this.batchSpans = [];
+    this.batchMat = null;
+    this.caster = null;
+    this.batchMesh = null;
   }
 
   /** He stands in his place now. Returns his number. */
@@ -2352,12 +2400,14 @@ class Crowd {
 /** The body of one man of the crowd, with its versions for each distance. */
 class Man extends THREE.LOD {
   private own = false;
+  private parked = false;
   place = -1;
   hasBatch = false;
   batched = false;
 
   /** A man whose Avodah is not at this hour leaves the crowd shadow and distant batch too. */
   park(away: boolean): void {
+    this.parked = away;
     if (this.place >= 0) this.crowd.release(this.place, away || this.own);
     if (this.hasBatch) this.crowd.markBatchDirty();
   }
@@ -2370,7 +2420,7 @@ class Man extends THREE.LOD {
     const own = dist < OWN_SHADOW;
     if (own !== this.own && this.place >= 0) {
       this.own = own;
-      this.crowd.release(this.place, own);
+      this.crowd.release(this.place, this.parked || own);
     }
     if (!this.hasBatch) return;
     const isFar = dist >= BATCH_FROM;
@@ -2539,6 +2589,22 @@ class Store {
       group.traverse((o) => { if (marksOf(o).sourceId) this.bent!.push(o); });
     }
     return this.bent;
+  }
+
+  dispose(): void {
+    if (this.bent) {
+      const geos = new Set<THREE.BufferGeometry>();
+      for (const obj of this.bent) {
+        obj.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.geometry) geos.add(mesh.geometry);
+        });
+      }
+      for (const geo of geos) geo.dispose();
+      this.bent = null;
+    }
+    this.rooms = null;
+    this.m.dispose();
   }
 }
 
@@ -2856,16 +2922,16 @@ class Workshop {
       gold.normalMap = gold.aoMap = gold.metalnessMap = null;
       gold.map = map;
       gold.roughnessMap = roughnessMap;
-      gold.color.copy(source.color).multiply(new THREE.Color('#f0c262')).multiplyScalar(shade);
-      gold.metalness = 0.62;
+      gold.color.copy(source.color).multiply(new THREE.Color('#f5ca68')).multiplyScalar(shade);
+      gold.metalness = 0.64;
       gold.roughness = roughness;
-      gold.envMapIntensity = 0.62;
-      gold.emissive.setHex(0xb6812c);
-      gold.emissiveIntensity = 0.10;
+      gold.envMapIntensity = 0.72;
+      gold.emissive.setHex(0xbc862e);
+      gold.emissiveIntensity = 0.12;
       gold.defines = { ...gold.defines, TB_NO_POINT_LIGHTS: '' };
       return gold;
     };
-    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.58), seam: even('era-floor-seam', 0.82, 0.66) });
+    return (this.floorMats = { plate: even('era-floor-plate', 1, 0.52), seam: even('era-floor-seam', 0.82, 0.60) });
   }
 
   /** Continuous seamless gold-plated cedar floor (I Melachim 6:30 · Middos 4:1). */
@@ -2980,7 +3046,16 @@ class Workshop {
    * error of at most `error` metres. They stand in a closed room and throw no shadows. Broad things, such as tables, keep
    * their outline when their corners merge, so with `broad` they have plainer versions than the Third model.
    */
-  row(parts: readonly THREE.Object3D[], anchor: V3, spots: readonly Spot[], error: number, source: string, into = this.group, broad = false): void {
+  row(
+    parts: readonly THREE.Object3D[],
+    anchor: V3,
+    spots: readonly Spot[],
+    error: number,
+    source: string,
+    into = this.group,
+    broad = false,
+    overrideMaterial?: (material: THREE.Material, mesh: THREE.Mesh) => THREE.Material,
+  ): void {
     const toOrigin = new THREE.Matrix4().makeTranslation(-anchor[0] * AMAH, -anchor[1] * AMAH, -anchor[2] * AMAH);
     const places = spots.map(({ at, yaw = 0 }) => mx([at[0] * AMAH, at[1] * AMAH, at[2] * AMAH], [0, yaw, 0]));
     for (const part of parts) part.updateWorldMatrix(true, true);
@@ -2993,7 +3068,8 @@ class Workshop {
         for (let i = 0; i < (many.isInstancedMesh ? many.count : 1); i++) {
           const place = new THREE.Matrix4();
           if (many.isInstancedMesh) many.getMatrixAt(i, place);
-          const material = mesh.material as THREE.Material;
+          const rawMaterial = mesh.material as THREE.Material;
+          const material = overrideMaterial ? overrideMaterial(rawMaterial, mesh) : rawMaterial;
           const shape = new THREE.BufferGeometry();
           for (const key of ['position', 'normal', 'uv', ...(material.vertexColors ? ['color'] : [])]) shape.setAttribute(key, mesh.geometry.getAttribute(key).clone());
           shape.setIndex(mesh.geometry.index ?? range(mesh.geometry.getAttribute('position').count));
@@ -3395,9 +3471,21 @@ class Workshop {
           }
           for (const child of o.children) walk(child, inEffect);
         };
+        const collectOwnedInShared = (o: THREE.Object3D): void => {
+          for (const child of o.children) {
+            if (child.userData?.__eraOwnedGeo) {
+              const mesh = child as THREE.Mesh;
+              if (mesh.geometry) geos.add(mesh.geometry);
+            }
+            collectOwnedInShared(child);
+          }
+        };
         const effectRoots = new Set<THREE.Object3D>(this.ownedEffects);
         const visit = (o: THREE.Object3D): void => {
-          if (o.userData?.__eraShared) return;
+          if (o.userData?.__eraShared) {
+            collectOwnedInShared(o);
+            return;
+          }
           if (effectRoots.has(o)) {
             walk(o, true);
             return;
@@ -3431,6 +3519,14 @@ class Workshop {
         this.ownedMaterials.length = 0;
         for (const texture of this.ownedTextures) texture.dispose();
         this.ownedTextures.length = 0;
+        for (const effect of this.effects) effect.dispose?.();
+        this.effects.length = 0;
+        this.ownedEffects.length = 0;
+        this.doubles.length = 0;
+        this.kohenGadol = null;
+        this.joints.length = 0;
+        this.updates.length = 0;
+        this.hearthSolids.length = 0;
         this.group.removeFromParent();
         this.group.clear();
       },
@@ -3525,31 +3621,49 @@ function aron(w: Workshop, at: V3, inTent = false): void {
 
 const SHULCHAN_PARTS = ['Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'] as const;
 
+function isLechemLoafMesh(obj: THREE.Object3D): boolean {
+  for (let cur: THREE.Object3D | null = obj; cur; cur = cur.parent) {
+    if (cur.name === 'Lechem HaPanim') return true;
+  }
+  return false;
+}
+
+/** Shared golden-wheat baked tint for copied Lechem HaPanim across both single shulchan() and batched w.row() tables. */
+function bakeLechemMaterial(
+  w: Workshop,
+  orig: THREE.MeshStandardMaterial,
+  geo: THREE.BufferGeometry,
+  bakedClones: Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>,
+): THREE.MeshStandardMaterial {
+  let baked = bakedClones.get(orig);
+  if (!baked) {
+    baked = w.ownMaterial(copyProgram(orig.clone(), orig));
+    baked.name = 'lechem-hapanim-baked';
+    baked.color.setHex(0xffe1a8);
+    // Keep warm golden crust bounce (matching crustMaterial) so loaves stay luminous inside windowless Heichal rooms with TB_NO_POINT_LIGHTS.
+    baked.emissive.setHex(0xd4923a);
+    baked.emissiveIntensity = 0.30;
+    baked.roughness = Math.max(baked.roughness, 0.78);
+    baked.metalness = 0;
+    if (baked.vertexColors && !geo.getAttribute('color')) baked.vertexColors = false;
+    baked.defines = { ...baked.defines, TB_NO_POINT_LIGHTS: '' };
+    bakedClones.set(orig, baked);
+  }
+  return baked;
+}
+
 /** The table with its frames, tubes, twelve loaves and two bowls of Levonah. The long side runs along X. */
-function shulchan(w: Workshop, at: V3): void {
+function shulchan(
+  w: Workshop,
+  at: V3,
+  bakedClones = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>(),
+): void {
   const stand = w.exhibit(w.store.parts(...SHULCHAN_PARTS), SHULCHAN.position, { at });
-  // Match bayis_shlishi's golden-baked wheat tint on copied Lechem HaPanim without mutating shared materials.
-  const bakedClones = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   stand.traverse((obj) => {
-    if (!isMesh(obj)) return;
-    let isLoaf = false;
-    for (let cur: THREE.Object3D | null = obj; cur; cur = cur.parent) {
-      if (cur.name === 'Lechem HaPanim') { isLoaf = true; break; }
-    }
-    if (!isLoaf || !(obj.material instanceof THREE.MeshStandardMaterial)) return;
-    const orig = obj.material;
-    let baked = bakedClones.get(orig);
-    if (!baked) {
-      baked = w.ownMaterial(copyProgram(orig.clone(), orig));
-      baked.name = 'lechem-hapanim-baked';
-      baked.color.setHex(0xffd794);
-      baked.roughness = Math.max(baked.roughness, 0.8);
-      baked.metalness = 0;
-      if (baked.vertexColors && !obj.geometry.getAttribute('color')) baked.vertexColors = false;
-      baked.defines = { ...baked.defines, TB_NO_POINT_LIGHTS: '' };
-      bakedClones.set(orig, baked);
-    }
-    obj.material = baked;
+    if (!isMesh(obj) || !isLechemLoafMesh(obj) || !(obj.material instanceof THREE.MeshStandardMaterial)) return;
+    obj.material = bakeLechemMaterial(w, obj.material, obj.geometry, bakedClones);
+    // Match batched w.row() loaves (castShadow=false) so upper stacked loaves never blacken Moshe's lower loaves.
+    obj.castShadow = false;
   });
 }
 
@@ -6226,6 +6340,9 @@ function yachinBoaz(w: Workshop, places: readonly V3[]): void {
     const turned = (mat: THREE.Material, pts: Profile): void => add(mat, new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), of([12, 24, 40])));
     // One picture goes round the shaft, so its bands are 1.7 amos high and 3 amos apart.
     add(m.bronzeRelief, reliefLathe([[R, 0], [R * 1.012, 6], [R, 11], [R * 0.95, 15], [R * 0.9, H - 0.68]], of([12, 24, 40]), 1, 0));
+    // Low cast-bronze base torus collar & plinth foot seating the shaft cleanly onto the pavement (total height stays 18 + 5 amos).
+    add(m.darkBronze, new THREE.CylinderGeometry(R + 0.24, R + 0.30, 0.16, of([12, 24, 40])).translate(0, 0.08, 0));
+    add(m.brightBronze, new THREE.TorusGeometry(R + 0.10, 0.12, of([4, 6, 8]), of([12, 24, 40])).rotateX(Math.PI / 2).translate(0, 0.22, 0));
     turned(m.bronze, fine ? [[R * 0.9, H - 0.7], [1.9, H - 0.6], [1.98, H - 0.46], [1.9, H - 0.32], [1.78, H - 0.28], [1.78, H - 0.18], [1.88, H - 0.1], [1.72, H]] : [[R * 0.9, H - 0.7], [1.95, H - 0.4], [1.72, H]]);
     turned(m.darkBronze, fine === 2 ? bowl : bowl.filter((_, i) => i % 2 === 0 || i === bowl.length - 1));
     // Net (Sevachah): chains crossed over the bowl, between two cords.
@@ -6556,19 +6673,21 @@ function buildRishon(store: Store): BuiltEra {
     env: number,
     emissiveIntensity: number,
     tag: string,
-    opts?: { maxMetalness?: number; maxRoughness?: number; minRoughness?: number; normalScale?: number; aoMapIntensity?: number },
+    opts?: { maxMetalness?: number; maxRoughness?: number; minRoughness?: number; normalScale?: number; aoMapIntensity?: number; flat?: boolean },
   ): THREE.Material => {
     const src = base as THREE.MeshStandardMaterial;
-    const copy = w.ownMaterial(src.clone());
+    const copy = w.ownMaterial(copyProgram(src.clone(), src));
     copy.name = `${src.name} (${tag})`;
-    copy.onBeforeCompile = src.onBeforeCompile;
-    copy.customProgramCacheKey = src.customProgramCacheKey;
     copy.envMap = src.envMap;
     copy.envMapIntensity = env;
     if (opts?.maxMetalness !== undefined) copy.metalness = Math.min(copy.metalness, opts.maxMetalness);
     if (opts?.maxRoughness !== undefined) copy.roughness = Math.min(copy.roughness, opts.maxRoughness);
     if (opts?.minRoughness !== undefined) copy.roughness = Math.max(copy.roughness, opts.minRoughness);
-    if (opts?.normalScale !== undefined && copy.normalScale) {
+    if (opts?.flat) {
+      // Remove crumpled-foil hammered normalMap ripples on broad flat gold wall slabs while preserving warm satin gold sheen.
+      copy.normalMap = null;
+      if (copy.normalScale) copy.normalScale = new THREE.Vector2(0, 0);
+    } else if (opts?.normalScale !== undefined && copy.normalScale) {
       copy.normalScale = new THREE.Vector2(opts.normalScale, opts.normalScale);
     }
     if (opts?.aoMapIntensity !== undefined) copy.aoMapIntensity = opts.aoMapIntensity;
@@ -6579,7 +6698,7 @@ function buildRishon(store: Store): BuiltEra {
     if (tile) ROOM_TILES.set(copy, tile);
     return copy;
   };
-  const heichalGold = cloneWarmGold(room.gold, 1.55, 0.20, 'rishon-heichal', { maxMetalness: 0.72, maxRoughness: 0.54 });
+  const heichalGold = cloneWarmGold(room.gold, 1.55, 0.20, 'rishon-heichal', { maxMetalness: 0.72, maxRoughness: 0.54, flat: true });
   const heichalRelief = cloneWarmGold(room.relief, 1.65, 0.30, 'rishon-heichal', {
     maxMetalness: 0.48,
     minRoughness: 0.46,
@@ -6621,9 +6740,9 @@ function buildRishon(store: Store): BuiltEra {
       panel(-74.01, s * 7.5, -Math.PI / 2, 5, floor, 20, 4);
     }
     k.wall(heichalGold, 'z', -10, 10, -74, -73.82, floor, H, [{ a: -5, b: 5, y0: 0, y1: 20 }]);
-    k.slab(heichalGold, -114.5, -113.5, 20, H + 0.2, -10, 10);
+    k.slab(heichalGold, -114.5, -113.54, 20, H + 0.2, -10, 10);
     panel(-74.01, 0, -Math.PI / 2, 19.6, 20, H - 1.4, 2);
-    panel(-113.49, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);
+    panel(-113.42, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);
     // Golden mouldings along all four walls, sealing the upper soffit seam above the Devir wall cleanly.
     for (const s of signs) for (const [lo, hi] of [[floor, 1.2], [11.7, 12.3], [H - 1.4, H - 0.2]] as const) k.slab(heichalGold, -113.5, -74, lo, hi, s < 0 ? -9.82 : 9.6, s < 0 ? -9.6 : 9.82);
     k.slab(heichalGold, -113.5, -113.28, H - 1.4, H + 0.05, -10, 10);
@@ -6631,7 +6750,7 @@ function buildRishon(store: Store): BuiltEra {
     coffers(-113.5, -74, H - 0.2, 9.82, heichalGold);
   });
   w.about('kodesh_hakodashim', () => {
-    const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54 });
+    const devirGold = cloneWarmGold(room.gold, 1.55, 0.22, 'rishon-devir', { maxMetalness: 0.72, maxRoughness: 0.54, flat: true });
     const devirRelief = cloneWarmGold(room.relief, 1.65, 0.32, 'rishon-devir', {
       maxMetalness: 0.48,
       minRoughness: 0.46,
@@ -6677,8 +6796,12 @@ function buildRishon(store: Store): BuiltEra {
   // The doors of the Heichal are 20 high, as in the Third model. The wall there is at x = -66.
   gildedDoors(w, [hx1, 0, 0], { gold: true });
   w.about('paroches', () => {
-    drape(w, m.tapestry, -113.1, floor, 10.2, 4.6, 2.1, { depth: 0.28 });
+    // Draw the parted Paroches closely beside the Aron's Badim (|z| = 1.32) for clean framing.
+    drape(w, m.tapestry, -113.1, floor, 10.2, 4.6, 1.38, { depth: 0.28 });
     k.rod(m.gold, [-113.1, 10.35, -5], [-113.1, 10.35, 5], 0.09, 10);
+    for (const s of signs) {
+      k.add(m.gold, new THREE.SphereGeometry(0.14, 10, 8).translate(-113.1, 10.35, s * 5.04), false);
+    }
     // "He drew chains of gold across before the Devir." I Melachim 6:21.
     for (const [y, sag] of [[11.2, 0.7], [11.9, 1.0]] as const) {
       const links = range(57).map((i) => {
@@ -6686,6 +6809,13 @@ function buildRishon(store: Store): BuiltEra {
         return mx([-113.2, y - sag * (1 - u * u), u * 7.6], [i % 2 ? Math.PI / 2 : 0, Math.PI / 2, u * sag * 0.26]);
       });
       batch(w, m.gold, new THREE.TorusGeometry(0.13, 0.035, 5, 12).scale(1.35, 1, 1), links, 'devir-chains');
+      // Cast-gold wall anchor escutcheons & rings seating both chain ends into the west Heichal wall (z = ±7.6).
+      for (const s of signs) {
+        const az = s * 7.6;
+        k.add(m.gold, new THREE.CylinderGeometry(0.24, 0.28, 0.09, 14).rotateZ(Math.PI / 2).translate(-113.455, y, az), false);
+        k.rod(m.gold, [-113.45, y, az], [-113.22, y, az], 0.055, 8);
+        k.add(m.gold, new THREE.TorusGeometry(0.14, 0.04, 6, 12).rotateY(Math.PI / 2).translate(-113.2, y, az), false);
+      }
     }
   });
 
@@ -6694,23 +6824,86 @@ function buildRishon(store: Store): BuiltEra {
   for (const s of signs) w.person(`blessing-${s}`, [-60.4, 0.12, s * 3.4], EAST);
 
   // --- Devir: the Aron on the Even HaShtiyah, under the Cheruvim of Shlomo --------------------
-  w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 10, 0], { at: [-124, floor, 0] });
+  const evenStand = w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 10, 0], { at: [-124, floor, 0] });
   aron(w, [-124, floor + 0.125, 0]);
   // The Luchos and the Sefer Torah are in the Aron (above). Only the other relics stand beside it.
   w.exhibit(store.parts('Tzintzenes HaMan', 'Mateh Aharon'), [-124, 10, 0], { at: [-124, floor, 0] });
   // Each Cheruv is ten amos from wing tip to wing tip and five from the middle. Together they span the 20 amos of the Devir, and the tips meet at z = 0.
-  w.exhibit(store.parts('Olivewood cheruv'), [-126, 10, 0], { at: [-126, floor, 0] });
+  const cheruvStand = w.exhibit(store.parts('Olivewood cheruv'), [-126, 10, 0], { at: [-126, floor, 0] });
+  // Soft radial contact AO decals under Solomon's two Cheruvim feet (z = ±5) and Aron/Even HaShtiyah (zero extra PointLights).
+  {
+    const aoSize = 64;
+    const aoPixels = new Uint8Array(aoSize * aoSize * 4);
+    for (let y = 0; y < aoSize; y++) {
+      for (let x = 0; x < aoSize; x++) {
+        const dx = ((x + 0.5) / aoSize) * 2 - 1;
+        const dy = ((y + 0.5) / aoSize) * 2 - 1;
+        const d = Math.min(1, Math.hypot(dx, dy));
+        const falloff = 1 - d * d;
+        const o = (y * aoSize + x) * 4;
+        aoPixels[o] = 36;
+        aoPixels[o + 1] = 22;
+        aoPixels[o + 2] = 6;
+        aoPixels[o + 3] = Math.round(falloff * falloff * 0.48 * 255);
+      }
+    }
+    const aoTex = new THREE.DataTexture(aoPixels, aoSize, aoSize, THREE.RGBAFormat);
+    aoTex.colorSpace = THREE.SRGBColorSpace;
+    aoTex.needsUpdate = true;
+    w.ownedTextures.push(aoTex);
+    const aoMat = w.ownMaterial(eraSurface({
+      name: 'rishon-devir-contact-ao',
+      color: 0xffffff,
+      map: aoTex,
+      roughness: 1,
+      metalness: 0,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }));
+    const addAoPad = (parent: THREE.Object3D, tag: string, sx: number, sz: number, ox: number, oz: number): void => {
+      const geo = new THREE.PlaneGeometry(sx * AMAH, sz * AMAH).rotateX(-Math.PI / 2);
+      const decal = new THREE.Mesh(geo, aoMat);
+      decal.name = `${tag} contact AO`;
+      decal.userData.devirContactAo = tag;
+      decal.userData.noHit = true;
+      decal.userData.__eraOwnedGeo = true;
+      decal.castShadow = false;
+      decal.receiveShadow = false;
+      decal.renderOrder = 1;
+      decal.position.set(ox * AMAH, 0.014 * AMAH, oz * AMAH);
+      parent.add(decal);
+    };
+    for (const s of signs) addAoPad(cheruvStand, 'cheruv-ao', 2.05, 2.45, 0.22, s * 5);
+    addAoPad(evenStand, 'aron-ao', 2.25, 3.25, 0, 0);
+  }
 
   // --- Heichal: ten Menoros and that of Moshe between them, and so the tables ---------------
   // All lamps stand in the south and all tables in the north, with those of Moshe in the middle
   // and five on each side of them. Menachos 98b–99a.
-  w.screens = { x0: hx0, x1: hx1, half: 10.5, top: H, gaps: [{ x: -113.1, open: 2.1, top: 10.4 }, { x: -71, open: 5, top: 20 }], windows: true };
+  w.screens = { x0: hx0, x1: hx1, half: 10.5, top: H, gaps: [{ x: -113.1, open: 1.38, top: 10.4 }, { x: -71, open: 5, top: 20 }], windows: true };
   const rows = (side: number): Spot[] => L.rowsZ.flatMap(z =>
     L.rowsX.map((x): Spot => ({ at: [x, floor, side * z] })));
   w.menorahs([{ at: [L.vesselsX, floor, L.vesselsZ] }], 'menorah', [0]);
   w.menorahs(rows(1), 'rishon_ten_menoros_shulchanos', [1, 8]);
-  shulchan(w, [L.vesselsX, floor, -L.vesselsZ]);
-  w.row(store.parts(...SHULCHAN_PARTS), SHULCHAN.position, rows(-1), 0.009, 'rishon_ten_menoros_shulchanos', undefined, true);
+  const bakedLechemClones = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+  shulchan(w, [L.vesselsX, floor, -L.vesselsZ], bakedLechemClones);
+  w.row(
+    store.parts(...SHULCHAN_PARTS),
+    SHULCHAN.position,
+    rows(-1),
+    0.009,
+    'rishon_ten_menoros_shulchanos',
+    undefined,
+    true,
+    (mat, mesh) => (isLechemLoafMesh(mesh) && mat instanceof THREE.MeshStandardMaterial
+      ? bakeLechemMaterial(w, mat, mesh.geometry, bakedLechemClones)
+      : mat),
+  );
   incenseAltar(w, [L.incenseX, floor, 0], 6);
   w.fill('Heichal east', [-83, 18], 28, 14.5);
   w.fill('Heichal west', [-103, 18], 26, 14.5);
@@ -6728,10 +6921,8 @@ function buildRishon(store: Store): BuiltEra {
     // beneath the Ari fire at night (zero extra dynamic PointLights).
     const cloneAltarBronze = (base: THREE.Material, emissiveIntensity: number): THREE.Material => {
       const src = base as THREE.MeshStandardMaterial;
-      const copy = w.ownMaterial(src.clone());
+      const copy = w.ownMaterial(copyProgram(src.clone(), src));
       copy.name = `${src.name} (rishon-altar)`;
-      copy.onBeforeCompile = src.onBeforeCompile;
-      copy.customProgramCacheKey = src.customProgramCacheKey;
       copy.envMapIntensity = Math.max(src.envMapIntensity, 1.15);
       copy.emissive.setHex(0x54290c);
       copy.emissiveIntensity = emissiveIntensity;
@@ -10168,10 +10359,8 @@ function nikanorDoors(w: Workshop, x0: number, x1: number, half: number, nashim:
   const r = (b - a) / 2;
   nikanorWall(new Face(k, [x0, 0, 0], EAST), m.limestone, half, top, thick, nashim, yisrael);
   const leviteLampGlows: THREE.BufferGeometry[] = [];
-  const leviteWallMat = (m.limestone as THREE.MeshStandardMaterial).clone();
+  const leviteWallMat = copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial);
   leviteWallMat.name = 'levite-vault-warm-stone';
-  leviteWallMat.onBeforeCompile = (m.limestone as THREE.MeshStandardMaterial).onBeforeCompile;
-  leviteWallMat.customProgramCacheKey = (m.limestone as THREE.MeshStandardMaterial).customProgramCacheKey;
   leviteWallMat.vertexColors = true;
   leviteWallMat.emissive = new THREE.Color('#6c4422');
   leviteWallMat.emissiveIntensity = 0.36;
@@ -10649,10 +10838,8 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
       geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       return geo;
     };
-    const wallMat = (m.limestone as THREE.MeshStandardMaterial).clone();
+    const wallMat = copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial);
     wallMat.name = 'moked-tunnel-warm-stone';
-    wallMat.onBeforeCompile = (m.limestone as THREE.MeshStandardMaterial).onBeforeCompile;
-    wallMat.customProgramCacheKey = (m.limestone as THREE.MeshStandardMaterial).customProgramCacheKey;
     wallMat.vertexColors = true;
     wallMat.emissive = new THREE.Color('#784b26');
     wallMat.emissiveIntensity = 0.42;
@@ -11760,7 +11947,7 @@ function buildSheni(store: Store): BuiltEra {
   w.about('inner_gates', () => {
     // Three gates in the north and three in the south, with gilded doors in two leaves. Middos 2:3, 2:6.
     // Dedicated door-leaf material skips PCF self-shadowing to prevent diagonal shadow-acne moiré on the broad flat gold leaves.
-    const goldGate = w.ownMaterial((m.gold as THREE.MeshStandardMaterial).clone());
+    const goldGate = w.ownMaterial(copyProgram((m.gold as THREE.MeshStandardMaterial).clone(), m.gold as THREE.MeshStandardMaterial));
     goldGate.name = 'azarah-gold-gate';
     goldGate.defines = { ...goldGate.defines, TB_NO_POINT_LIGHTS: '' };
     // Smooth out the fine hammered normal map on broad flat gate leaves to eliminate diagonal ripple/moiré interference.
@@ -12122,22 +12309,26 @@ function buildSheni(store: Store): BuiltEra {
     for (const mat4 of links) k.add(m.gold, linkGeo.clone().applyMatrix4(mat4), false);
     linkGeo.dispose();
   });
-    // Warm burnished gold clone for Heichal upper cornice mouldings so undersides never reflect dark floor bands.
-  const heichalCorniceGold = (() => {
+    // Smooth burnished gold clones for Bayis Sheni Heichal & Devir flat walls/cornices (zero crumpled-foil normalMap ripples).
+  const makeSheniFlatGold = (name: string, env: number, emissiveIntensity: number): THREE.MeshStandardMaterial => {
     const src = room.gold as THREE.MeshStandardMaterial;
     const copy = w.ownMaterial(copyProgram(src.clone(), src));
-    copy.name = `${src.name} (sheni-heichal-cornice)`;
+    copy.name = `${src.name} (${name})`;
     copy.envMap = src.envMap;
-    copy.envMapIntensity = 1.55;
+    copy.envMapIntensity = env;
     copy.metalness = Math.min(copy.metalness, 0.72);
     copy.roughness = Math.min(copy.roughness, 0.54);
+    copy.normalMap = null;
+    if (copy.normalScale) copy.normalScale = new THREE.Vector2(0, 0);
     copy.emissive.setHex(0xd9a13b);
-    copy.emissiveIntensity = 0.22;
+    copy.emissiveIntensity = emissiveIntensity;
     copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
     const tile = ROOM_TILES.get(room.gold);
     if (tile) ROOM_TILES.set(copy, tile);
     return copy;
-  })();
+  };
+  const heichalWallGold = makeSheniFlatGold('sheni-heichal-wall', 1.45, 0.14);
+  const heichalCorniceGold = makeSheniFlatGold('sheni-heichal-cornice', 1.55, 0.22);
   // Gold within: floor, walls and ceiling of the Heichal and the Kodesh HaKodashim.
   const gilded = (x0: number, x1: number): void => {
     w.goldFloor(x0, x1, U - 0.35, floor, 10);
@@ -12147,23 +12338,23 @@ function buildSheni(store: Store): BuiltEra {
     for (const s of signs) {
       const northDoor = s < 0 && x1 === -73;
       const holes = northDoor ? [westPishpesh, wicket] : [];
-      k.wall(room.gold, 'x', x0, x1, s < 0 ? -10 : 9.8, s < 0 ? -9.8 : 10, floor, lowerTop, holes);
+      k.wall(heichalWallGold, 'x', x0, x1, s < 0 ? -10 : 9.8, s < 0 ? -9.8 : 10, floor, lowerTop, holes);
       if (northDoor) {
         // Keep the x = -100 pishpesh visually gilded in row_cells, and open in rambam_nested.
-        w.variant('sheni-taim-row', true, () => k.slab(room.gold, westPishpesh.a, westPishpesh.b, floor, U + 6, -10, -9.62));
+        w.variant('sheni-taim-row', true, () => k.slab(heichalWallGold, westPishpesh.a, westPishpesh.b, floor, U + 6, -10, -9.62));
       }
       for (const [lo, hi] of [[floor, floor + 0.7], [U + 19, U + 19.6], [lowerTop - 1.2, lowerTop - 0.2]] as const) {
         const gap = northDoor && lo === floor ? holes.map((g) => ({ ...g, y1: hi })) : [];
-        const corniceMat = lo === floor ? room.gold : heichalCorniceGold;
+        const corniceMat = lo === floor ? heichalWallGold : heichalCorniceGold;
         k.wall(corniceMat, 'x', x0, x1, s < 0 ? -9.8 : 9.62, s < 0 ? -9.62 : 9.8, lo, hi, gap);
       }
     }
     // The Devir ceiling and its openings are built with the Aliyah.
-    if (x1 === -73) w.roof((rk) => rk.slab(room.gold, -114, x1, lowerTop - 0.2, lowerTop, -10, 10));
+    if (x1 === -73) w.roof((rk) => rk.slab(heichalWallGold, -114, x1, lowerTop - 0.2, lowerTop, -10, 10));
   };
   w.about('heichal', () => {
     gilded(-113, -73);
-    k.wall(room.gold, 'z', -10, 10, -73, -72.8, floor, lowerTop, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
+    k.wall(heichalWallGold, 'z', -10, 10, -73, -72.8, floor, lowerTop, [{ a: -5, b: 5, y0: U, y1: U + 20 }]);
   });
   gildedDoors(w, [-67, U, 0]);
   // Two tables stood in the Ulam, of marble and of gold, for the Lechem HaPanim on its way in and out. Shekalim 6:4, Menachos 11:7.
@@ -12211,7 +12402,7 @@ function buildSheni(store: Store): BuiltEra {
   // --- The Devir is empty. Only the Even HaShtiyah stands there, three etzba'os high. Yoma 5:2 ---
   w.about('sheni_empty_devir', () => {
     gilded(-134, -113);
-    k.slab(room.gold, -134, -133.8, floor, lowerTop, -10, 10);
+    k.slab(heichalWallGold, -134, -133.8, floor, lowerTop, -10, 10);
   });
   w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 10, 0], { at: [-124, floor, 0] });
 
@@ -12271,8 +12462,8 @@ export function buildTempleEras(
       && matchMedia('(pointer: coarse)').matches;
     return memory <= 4 || touch;
   };
-  // Lower desktop resident era cap from 5 → 2 so cycling all 6 eras disposes stale VRAM & shader programs promptly.
-  const MAX_RESIDENT_ERAS = lowMemory() ? 2 : 2;
+  // Keep at most 1 alternate era resident when cycling, and flush everything on return to bayis_shlishi.
+  const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;
   /** Whether an era shows its own country now. The hills of Yerushalayim are not drawn then. */
   let abroad = false;
   let cachedWorld: THREE.Object3D | null = null;
@@ -12343,6 +12534,16 @@ export function buildTempleEras(
     abroad = away;
   };
 
+  const releaseEraStore = (): void => {
+    if (built.size !== 0) return;
+    if (store) {
+      store.dispose();
+      store = null;
+    }
+    disposeSatinGoldFloorCache();
+    disposeEraCachedGeos();
+  };
+
   const evictLRU = (keep: AlternateEra): void => {
     while (built.size > MAX_RESIDENT_ERAS) {
       let oldest: AlternateEra | null = null;
@@ -12409,6 +12610,11 @@ export function buildTempleEras(
       }
       if (options.kohanimGroup) {
         options.kohanimGroup.userData.neededStations = activeEra ? activeEra.borrowedStations : undefined;
+      }
+      if (third && (built.size > 0 || store !== null)) {
+        for (const stale of built.values()) stale.dispose();
+        built.clear();
+        releaseEraStore();
       }
       settle();
     },
