@@ -160,9 +160,9 @@ const TICHEL_PLUM = linear(0x522a48);
 const TICHEL_CREAM = linear(0xded2bc);
 const SHEITEL_BROWN = linear(0x4a3121);
 
-/** Modern Bayis Shlishi Yom Tov suit/trouser palette: charcoal black, midnight navy, deep slate, dark espresso, oxford grey. */
+/** Modern Bayis Shlishi Yom Tov suit/trouser palette: lifted charcoal, midnight navy, slate blue, warm espresso, oxford grey, steel. */
 const DYES_MODERN: readonly RGB[] = [
-  0x17181e, 0x1b263d, 0x27303e, 0x2e2420, 0x3a404b, 0x1c1f29, 0x14151a, 0x222c42, 0x2c343f, 0x332b29, 0x242933, 0x1f2836,
+  0x2e323c, 0x263554, 0x3a4961, 0x43352f, 0x4c5360, 0x2c3447, 0x353944, 0x2f3e5c, 0x404d5c, 0x4a3f3a, 0x384152, 0x2b3a4f,
 ].map(linear);
 /** Modern Bayis Shlishi modest Yom Tov dress palette for women: deep navy, burgundy, forest green, plum, warm cream, slate blue, olive. */
 const DYES_WOMAN_MODERN: readonly RGB[] = [
@@ -2756,41 +2756,48 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The libation ---------------------------------------------------------
   {
     const middle = (water.x + wine.x) / 2;
-    // In the tents the Kohen stands on the ramp, because the fire fills the top of the small altar.
-    const at: Vec3 = tent ? [ax - 1.1, 2.62, az + 3.75] : [middle, top, water.z - 1.85];
-    const turn = tent ? heading(water.x - at[0], water.z - at[2]) : SOUTH;
+    // In the tents one Kohen stands on the ramp (the small altar top is filled by the fire).
+    // In the stone temples two Kohanim pour right-handedly into the western (water) and eastern (wine) Sefalim (Zevachim 2:1, Sukkah 48b).
+    const waterAt: Vec3 = tent ? [ax - 1.1, 2.62, az + 3.75] : [water.x - 0.55, top, water.z - 1.85];
+    const wineAt: Vec3 = [wine.x + 0.65, top, wine.z - 1.85];
+    const waterTurn = tent ? heading(water.x - waterAt[0], water.z - waterAt[2]) : heading(water.x - waterAt[0], water.z - waterAt[2]);
+    const wineTurn = heading(wine.x - wineAt[0], wine.z - wineAt[2]);
     const size = tent ? 0.95 : 1;
-    const back = spotMatrix({ at, turn, size }).invert();
-    const local = (p: V3): V3 => p.clone().applyMatrix4(back);
-    const overWater = local(water.clone().add(v3(0, SEFEL.height * bowlSize, 0)));
-    const overWine = local(wine.clone().add(v3(0, SEFEL.height * bowlSize, 0)));
-    const right: Vec3 = tent ? [overWater.x - 0.1, 3.25, Math.min(1.05, overWater.z - 0.6)] : [-0.92, 3.42, 0.95];
-    const left: Vec3 = tent ? [0.5, 1.9, 0.4] : [0.86, 2.3, 1.02];
-    const tilt = { water: v3(0, -0.36, 1), wine: v3(0, 1, 0) };
-    const kohen = kit.figure(tent ? 'libation in a tent' : 'libation', 'near', KOHEN, {
-      right, left, nod: 0.42, turn: -0.28, lean: 0.06, curl: 1.1, elbows: { right: [-1, -0.3, 0], left: [1, -0.5, -0.2] },
+    const toLocal = (origin: Vec3, turn: number, p: V3): V3 => p.clone().applyMatrix4(spotMatrix({ at: origin, turn, size }).invert());
+    const overWater = toLocal(waterAt, waterTurn, water.clone().add(v3(0, SEFEL.height * bowlSize, 0)));
+    const overWine = toLocal(wineAt, wineTurn, wine.clone().add(v3(0, SEFEL.height * bowlSize, 0)));
+    const rightWater: Vec3 = tent ? [overWater.x - 0.1, 3.25, Math.min(1.05, overWater.z - 0.6)] : [-0.46, 3.38, 0.98];
+    const rightWine: Vec3 = [-0.42, 3.34, 0.96];
+    const leftRest: Vec3 = tent ? [0.5, 1.9, 0.4] : [0.48, 2.0, 0.42];
+    const tilt = { water: v3(0, -0.36, 1), wine: v3(0, -0.36, 1) };
+    const kohenWater = kit.figure(tent ? 'libation in a tent' : 'libation water', 'near', KOHEN, {
+      right: rightWater, left: leftRest, nod: 0.42, turn: -0.22, lean: 0.06, curl: 1.1, elbows: { right: [-1, -0.3, 0], left: [1, -0.5, -0.2] },
       palms: { right: [1, 0.2, 0], left: [-1, 0.1, 0] },
     }, (m, grip) => {
       const hand = grip.right.clone().add(v3(0.1, 0.02, 0));
       m.within(along(hand, tilt.water), () => drawFlask(m));
-      const tips = [hand.clone().addScaledVector(tilt.water.clone().normalize(), 0.36)];
-      if (!tent) {
-        // Hold the silver wine jug upright in the left hand — left-handed pouring is invalid (Zevachim 2:1).
-        const cup = grip.left.clone().add(v3(-0.1, 0.02, 0));
-        m.within(along(cup, tilt.wine), () => m.inMetal(() => m.turned([
-          [0, -0.3], [0.17, -0.26], [0.23, -0.06], [0.15, 0.08], [0.11, 0.2], [0.16, 0.3], [0.13, 0.28],
-        ], 12, { color: SILVER })));
-      }
-      return tips;
+      return [hand.clone().addScaledVector(tilt.water.clone().normalize(), 0.36)];
     });
-    const place = { shape: kohen, at, turn, size };
-    const [waterTip, wineTip] = tipsOf(kohen);
+    const kohenWine = tent ? null : kit.figure('libation wine', 'near', KOHEN, {
+      right: rightWine, left: leftRest, nod: 0.42, turn: -0.18, lean: 0.06, curl: 1.1, elbows: { right: [-1, -0.3, 0], left: [1, -0.5, -0.2] },
+      palms: { right: [1, 0.2, 0], left: [-1, 0.1, 0] },
+    }, (m, grip) => {
+      const hand = grip.right.clone().add(v3(0.1, 0.02, 0));
+      m.within(along(hand, tilt.wine), () => m.inMetal(() => m.turned([
+        [0, -0.3], [0.17, -0.26], [0.23, -0.06], [0.15, 0.08], [0.11, 0.2], [0.16, 0.3], [0.13, 0.28],
+      ], 12, { color: SILVER })));
+      return [hand.clone().addScaledVector(tilt.wine.clone().normalize(), 0.36)];
+    });
+    const places: Part[] = [{ shape: kohenWater, at: waterAt, turn: waterTurn, size }];
+    if (kohenWine) places.push({ shape: kohenWine, at: wineAt, turn: wineTurn, size });
+    const [waterTip] = tipsOf(kohenWater);
+    const wineTip = kohenWine ? tipsOf(kohenWine)[0] : undefined;
     /** A stream from a vessel into a bowl, in the place of the Kohen. */
-    const pour = (from: V3, to: V3, thick: number): THREE.BufferGeometry => {
+    const pour = (origin: Vec3, turn: number, from: V3, to: V3, thick: number): THREE.BufferGeometry => {
       const drop = to.clone();
       drop.y -= (SEFEL.height - SEFEL.surface) * bowlSize;
       const fall = Math.sqrt(Math.max(0.01, from.y - drop.y) / 5);
-      return streamShape(from, v3((drop.x - from.x) / fall, 0, (drop.z - from.z) / fall), drop.y, thick).applyMatrix4(spotMatrix({ at, turn, size }));
+      return streamShape(from, v3((drop.x - from.x) / fall, 0, (drop.z - from.z) / fall), drop.y, thick).applyMatrix4(spotMatrix({ at: origin, turn, size }));
     };
     /** What runs out through the spout at the foot of the bowl, and the surface inside it. */
     const bowlOf = (c: V3, thick: number): THREE.BufferGeometry[] => [
@@ -2806,10 +2813,11 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       mesh.renderOrder = 4;
       return tagSource(mesh, 'mizbeach_haolah');
     };
+    void middle;
     pieces.push(piece(['sukkos_libation'], [
-      kit.still('the Kohen who pours', 'mizbeach_haolah', [place]),
-      join([pour(waterTip!, overWater, 0.055), ...bowlOf(water, 0.04)], clear, 'water'),
-      join([...(wineTip ? [pour(wineTip, overWine, 0.05)] : []), ...bowlOf(wine, 0.065)], red, 'wine'),
+      kit.still('the Kohanim who pour', 'mizbeach_haolah', places),
+      join([pour(waterAt, waterTurn, waterTip!, overWater, 0.055), ...bowlOf(water, 0.04)], clear, 'water'),
+      join([...(wineTip ? [pour(wineAt, wineTurn, wineTip, overWine, 0.055)] : []), ...bowlOf(wine, 0.065)], red, 'wine'),
     ]));
   }
 
@@ -3099,9 +3107,9 @@ function people(kit: Kit): Record<
         // Chabad / Sefardi / ModOx / Chazon Ish distant figure: dark suit jacket + crisp white shirt V + dark fedora!
         const suit = m.take('dye');
         m.loft([{ y: 0.06, w: 0.36, d: 0.28 }, { y: 1.65, w: 0.36, d: 0.27 }, { y: 2.64, w: 0.44, d: 0.29 }, { y: 2.96, w: 0.16, d: 0.15 }], 5, (i, a, o) => {
-          const shirtV = i >= 2 && Math.cos(a) > 0.9;
+          const shirtV = i >= 2 && Math.cos(a) > 0.72;
           if (shirtV) { o.u = 0; [o.r, o.g, o.b] = SHIRT_WHITE; return; }
-          [o.r, o.g, o.b] = shade(suit, i === 0 ? 0.74 : i === 1 ? 0.88 : 1);
+          [o.r, o.g, o.b] = shade(suit, i === 0 ? 0.84 : i === 1 ? 0.94 : 1.08);
         });
         m.take(HAT_DARK);
         m.loft([{ y: 2.9, z: 0.01, w: 0.18, d: 0.18 }, { y: 3.24, z: 0.01, w: 0.27, d: 0.3 }, { y: 3.48, w: 0.16, d: 0.19 }, { y: 3.52, w: 0 }], 5, (i, a, o) => {
@@ -3341,7 +3349,7 @@ type CrowdStyle = 'men' | 'families' | 'women' | 'lambs';
 /** Only the closest faces enter the shadow map. The rest share shapes, with phase and dye per instance. */
 function multitude(
   kit: Kit, source: string, places: readonly Vec3[], focus: Vec3,
-  style: CrowdStyle = 'men', full = 20, name = 'worshipers',
+  style: CrowdStyle = 'men', full = 20, name = 'worshipers', sortFrom?: Vec3,
 ): THREE.Mesh[] {
   if (!places.length) return [];
   const modern = kit.era === 'bayis_shlishi';
@@ -3349,38 +3357,37 @@ function multitude(
   const modernMen = [chabad, brisk, flatHat, datiLeumi, chassidish, chazonIsh, yerushalmi, spodik, sefardi, modox] as const;
   const modernWomen = [womanTichel, womanSheitel, womanHat] as const;
   const modernWomenFar = [veiledTichel, veiledSheitel, veiled] as const;
-  const bearer = style === 'lambs' ? kit.figure('lamb bearer', 'far', {
-    ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN,
-  }, { right: [-0.24, 2.32, 0.42], left: [0.24, 2.32, 0.42] }, drawCarriedLamb) : null;
-  const flock = bearer && kit.shape(`distant lamb bearer${modern ? ':modern' : ''}`, () => {
-    const lamb = model((m) => {
-      m.alive = 1;
-      const wool = shade(FLEECE, 0.76);
-      const darkWool = shade(FLEECE, 0.60);
-      const hoof = linear(0x4a3a2c);
-      m.take(wool);
-      // Naturally draped lamb silhouette curving down across the shoulders (not a stiff bolster bar).
-      m.limb([
-        v3(-0.43, 2.54, 0.22), v3(-0.30, 2.82, -0.02), v3(-0.10, 2.94, -0.18),
-        v3(0.12, 2.93, -0.17), v3(0.30, 2.78, -0.01), v3(0.42, 2.54, 0.18),
-      ], [0.095, 0.155, 0.175, 0.165, 0.145, 0.08], 5, (i) => shade(wool, i === 2 || i === 3 ? 1.02 : 0.84), true);
-      // Drooping head, tapered snout & ear peeking over the left shoulder.
-      m.limb([v3(-0.41, 2.68, 0.14), v3(-0.44, 2.63, 0.31), v3(-0.41, 2.52, 0.43)], [0.092, 0.078, 0.042], 4, shade(wool, 0.82), true);
-      m.limb([v3(-0.36, 2.68, 0.22), v3(-0.33, 2.57, 0.20)], [0.028, 0.016], 3, darkWool, true);
-      // Tucked fore & hind legs sloping down toward the chest.
-      for (const s of [-1, 1]) {
-        m.limb([v3(s * 0.33, 2.58, 0.14), v3(s * 0.25, 2.38, 0.30)], [0.056, 0.032], 3, (i) => (i === 1 ? hoof : darkWool), true);
-      }
-      // Short curled tail on the right rump.
-      m.limb([v3(0.40, 2.56, 0.12), v3(0.45, 2.44, 0.16)], [0.046, 0.028], 3, darkWool, true);
-    });
-    const merged = mergeGeometries([distant, lamb]);
-    lamb.dispose();
+  const lambArms = { right: [-0.24, 2.32, 0.42] as Vec3, left: [0.24, 2.32, 0.42] as Vec3 };
+  const bearers = style === 'lambs'
+    ? modern
+      ? [
+          kit.figure('lamb bearer chabad', 'mid', { robe: 'dye', modern: 'chabad', shirt: SHIRT_WHITE, hat: 'fedora', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.26, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
+          kit.figure('lamb bearer dati', 'mid', { robe: 'dye', modern: 'dati_leumi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: SERUGAH_BLUE, hair: BROWN_HAIR, beard: 0.16, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
+          kit.figure('lamb bearer chassid', 'mid', { robe: 'dye', modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.32, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
+          kit.figure('lamb bearer sefardi', 'mid', { robe: 'dye', modern: 'sefardi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: KIPPAH_DARK, hair: DARK_HAIR, beard: 0.2, sleeve: 0.095, feet: true }, lambArms, drawCarriedLamb),
+        ]
+      : [kit.figure('lamb bearer', 'mid', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, lambArms, drawCarriedLamb)]
+    : null;
+  const lambOnly = style === 'lambs' ? kit.shape('carried lamb mesh', () => model((m) => {
+    m.alive = 1;
+    drawCarriedLamb(m);
+  })) : null;
+  const makeFlock = (base: THREE.BufferGeometry, tag: string): THREE.BufferGeometry => kit.shape(`distant lamb bearer:${tag}${modern ? ':modern' : ''}`, () => {
+    const merged = mergeGeometries([base, lambOnly!]);
     return merged;
   });
+  const flocks = lambOnly
+    ? modern
+      ? [makeFlock(distant, 'suit'), makeFlock(hooded, 'dati'), makeFlock(flatHatFar, 'flat'), makeFlock(yerushalmiFar, 'yeru')]
+      : [makeFlock(distant, 'anc'), makeFlock(hooded, 'ancHood')]
+    : null;
   const front: Part[] = [];
   const groups = new Map<THREE.BufferGeometry, Spot[]>();
-  const ordered = places.map((at) => ({ at, distance: kit.viewDistance(at) }))
+  const rank = (at: Vec3): number => {
+    if (sortFrom) return (at[0] - sortFrom[0]) ** 2 + (at[1] - sortFrom[1]) ** 2 + (at[2] - sortFrom[2]) ** 2;
+    return kit.viewDistance(at);
+  };
+  const ordered = places.map((at) => ({ at, distance: rank(at) }))
     .filter(({ distance }) => distance > 0).sort((a, b) => a.distance - b.distance);
   ordered.forEach(({ at, distance }, i) => {
     const small = style === 'families' && i % 7 === 3;
@@ -3390,7 +3397,7 @@ function multitude(
       size: small ? 0.56 + (i * 0.31) % 0.18 : (mother ? 0.9 : 0.95) + (i * 0.37) % 0.1,
     };
     if (i < full) {
-      const shape = bearer ?? (small
+      const shape = bearers ? bearers[i % bearers.length]! : (small
         ? child
         : mother
           ? (modern ? modernWomen[i % modernWomen.length]! : woman)
@@ -3403,7 +3410,7 @@ function multitude(
                 : man);
       front.push({ ...spot, shape });
     } else {
-      const shape = flock ?? (small
+      const shape = flocks ? flocks[i % flocks.length]! : (small
         ? (modern ? hooded : distant)
         : mother
           ? (modern ? modernWomenFar[i % modernWomenFar.length]! : veiled)
@@ -3625,8 +3632,15 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     }
     const waiting = fill(tent ? camp : outerCourt(era), 29, tent ? 116 : era === 'bayis_shlishi' ? 1850 : 1520, 1.52,
       (_, z) => Math.abs(z) < (tent ? 3 : 5.5));
+    const pesachCam: Vec3 = tent
+      ? [altar.center[0] - 3, altar.center[1] + 8, altar.center[2] - 20]
+      : era === 'bayis_shlishi'
+        ? [altar.center[0] + 47, altar.center[1] + 7, altar.center[2] - 20]
+        : era === 'bayis_rishon'
+          ? [altar.center[0] + 31, altar.center[1] + 8, altar.center[2] - 22.5]
+          : [altar.center[0] + 36, altar.center[1] + 7.5, altar.center[2] - 27.5];
     pieces.push(piece(['pesach_crowd', 'pesach_maklos'], [
-      ...multitude(kit, tent ? courtSource(era) : 'azarah', active, altar.center, 'lambs', 24, 'the people with their lambs'),
+      ...multitude(kit, tent ? courtSource(era) : 'azarah', active, altar.center, 'lambs', 24, 'the people with their lambs', pesachCam),
       ...multitude(kit, courtSource(era), waiting, site.music, 'men', 24, 'the two waiting groups'),
     ]));
   }
@@ -3859,7 +3873,7 @@ function drawOx(m: Model, hide: RGB, dressed: boolean, stance: 'walking' | 'lyin
     { y: 2.04, z: 1.22, w: 0.46, d: 0.84, pitch: up * 0.97 }, { y: 2.16, z: 1.6, w: 0.31, d: 0.63, pitch: up * 0.86 },
     { y: 2.4, z: 1.98, w: 0.24, d: 0.45, pitch: up * 0.76 }, { y: 2.56, z: 2.24, w: 0.2, d: 0.33, pitch: up * 0.76 },
   ];
-  m.loft(rings, 12, (i, a, o) => {
+  m.loft(rings, 18, (i, a, o) => {
     // Flanks fall in behind the ribs, and the belly lies in shade.
     const side = Math.abs(Math.sin(a));
     if (i === 2 || i === 3) o.x *= 1 - 0.05 * side * (1 - Math.abs(Math.cos(a)));
@@ -4097,7 +4111,7 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const beast = kit.shape('ox', () => model((m) => drawOx(m, linear(0x8a5a3a), true)));
     const parts: Part[] = [
       { shape: beast, at: [x, y, z], turn: WEST },
-      { shape: flute, at: [x - 4.6, y, z + 1.7], turn: WEST - 0.1 },
+      { shape: flute, at: [x - 5.6, y, z + 1.9], turn: WEST - 0.1 },
     ];
     // They walk in twos and threes behind the ox and beside it.
     const crowd = tent ? 6 : 12;
@@ -4932,6 +4946,10 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const listening = kit.figure('elder at rest', 'far', { ...cloak, robe: linear(0xe0d5bf), hatTint: 'dye' }, { seat: 1.1 });
     const sitting = kit.figure('elder in a cloak', 'far', cloak, { seat: 1.1, nod: 0.06 });
     const speaking = kit.figure('elder who speaks', 'far', cloak, { seat: 1.1, right: [-0.5, 2.1, 0.78], left: [0.22, 1.5, 0.62], lean: 0.08 });
+    // Front semicircular tier sits ~6 m from the camera — sculpt faces, eyes, and beards at 'mid' detail.
+    const listeningNear = kit.figure('elder at rest near', 'mid', { ...cloak, robe: linear(0xe0d5bf), hatTint: 'dye' }, { seat: 1.1 });
+    const sittingNear = kit.figure('elder in a cloak near', 'mid', cloak, { seat: 1.1, nod: 0.06 });
+    const speakingNear = kit.figure('elder who speaks near', 'mid', cloak, { seat: 1.1, right: [-0.5, 2.1, 0.78], left: [0.22, 1.5, 0.62], lean: 0.08 });
     const parts: Part[] = [];
     const judges = new Map<THREE.BufferGeometry, Spot[]>();
     // The benches of Lishkas HaGazis leave a way of 4 amos to the outer door. Only the Nasi, who has a chair there, sits in it.
@@ -4947,7 +4965,9 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         const a = !aisle ? ((i + 0.5) / count) * Math.PI : nasi ? Math.PI / 2 : i < wing ? near : Math.PI - near;
         const at = nasi ? r - 0.45 : r;
         const n = row * 31 + i;
-        const shape = nasi || n % 6 === 2 ? speaking : n % 3 === 1 ? listening : sitting;
+        const shape = !row
+          ? (nasi || n % 6 === 2 ? speakingNear : n % 3 === 1 ? listeningNear : sittingNear)
+          : (nasi || n % 6 === 2 ? speaking : n % 3 === 1 ? listening : sitting);
         const size = full * (0.97 + ((n * 0.37) % 1) * 0.06);
         const seatSpot: Spot = {
           at: [x + Math.cos(a) * at, y + seat - 1.1 * full + (nasi ? 0.15 : 0), z + Math.sin(a) * at],
@@ -6242,10 +6262,17 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
             for (const k of range(5)) m.limb([v3(0, 1.72 + k * 0.4, -0.13), v3(0, 1.64 + k * 0.4, 0), v3(0, 1.72 + k * 0.4, 0.13)], [0.016], 3, GOLD);
           });
         }
-        // The rods were taken out from between the loaves on Friday and laid along the table. Menachos 11:6.
+        // The 28 removed gold rods rest on a lit golden side cradle along the Shulchan frame shelf (Menachos 11:6), never buried in floor shadow.
+        const rackY = 1.02;
+        for (const sx of [-0.62, 0.62]) {
+          m.limb([v3(sx, 0, -0.44), v3(sx, rackY + 0.08, -0.44)], [0.028, 0.026], 6, shade(GOLD, 1.05));
+          m.limb([v3(sx, rackY - 0.04, -0.46), v3(sx, rackY - 0.04, 0.46)], [0.024, 0.024], 6, GOLD);
+          m.limb([v3(sx, 0, 0.44), v3(sx, rackY + 0.08, 0.44)], [0.028, 0.026], 6, shade(GOLD, 1.05));
+        }
         for (const i of range(28)) {
           const row = i % 14;
-          m.limb([v3(-0.62, 0.05 + (i > 13 ? 0.07 : 0), (row - 6.5) * 0.062), v3(0.62, 0.05 + (i > 13 ? 0.07 : 0), (row - 6.5) * 0.062)], [0.03], 3, shade(GOLD, 0.86 + (row % 3) * 0.08));
+          const tier = i > 13 ? 0.075 : 0;
+          m.limb([v3(-0.68, rackY + tier, (row - 6.5) * 0.064), v3(0.68, rackY + tier, (row - 6.5) * 0.064)], [0.032], 5, shade(GOLD, 0.96 + (row % 3) * 0.07));
         }
       });
     }));

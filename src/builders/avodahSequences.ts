@@ -1031,20 +1031,20 @@ function flameMaterial({ uTime }: Clock): THREE.ShaderMaterial {
           x += (tbNoise2(vec2(x * 5.3 - seed, y * 5.1 - t * 2.6)) - 0.5) * 0.13 * smoothstep(0.15, 0.9, y);
           float tall = 0.80 + 0.24 * tbNoise2(vec2(seed + 9.0, t * 1.1));
           float v = y / tall;
-          // Smooth teardrop silhouette with soft tip taper (no hard flat cutoff or diamond peak).
-          float profile = pow(sin(3.1416 * clamp(v, 0.0, 1.0)), 0.85) * (1.0 - 0.42 * v);
-          float wide = vFlame.y * 0.26 * profile + 1e-4;
-          float inside = 1.0 - abs(x) / wide;
-          float tipFade = 1.0 - smoothstep(0.68, 1.02, v);
-          float body = smoothstep(0.0, 0.55, inside) * tipFade * smoothstep(-0.02, 0.08, vPlace.y);
-          float heat = clamp(inside * 1.05, 0.0, 1.0) * (1.0 - 0.65 * v);
-          vec3 light = mix(vec3(0.95, 0.14, 0.01), vec3(1.0, 0.34, 0.03), smoothstep(0.04, 0.48, heat));
-          light = mix(light, vec3(1.0, 0.64, 0.18), smoothstep(0.45, 0.96, heat));
-          light *= body * mix(0.80, 1.25, heat);
+          // Smooth curved teardrop silhouette with soft tip taper (no white diamond clip or sharp cusp).
+          float profile = pow(sin(3.1416 * clamp(v, 0.0, 1.0)), 0.78) * (1.0 - 0.38 * v);
+          float wide = vFlame.y * 0.28 * profile + 1e-4;
+          float inside = 1.0 - pow(min(abs(x) / wide, 1.0), 1.45);
+          float tipFade = 1.0 - smoothstep(0.64, 1.0, v);
+          float body = smoothstep(0.0, 0.58, inside) * tipFade * smoothstep(-0.02, 0.08, vPlace.y);
+          float heat = clamp(inside * 0.92, 0.0, 1.0) * (1.0 - 0.7 * v);
+          vec3 light = mix(vec3(0.92, 0.14, 0.01), vec3(1.0, 0.36, 0.04), smoothstep(0.05, 0.50, heat));
+          light = mix(light, vec3(1.0, 0.62, 0.14), smoothstep(0.50, 0.98, heat));
+          light *= body * mix(0.68, 0.96, heat);
           float r = length(vec2(vPlace.x, vPlace.y - 0.42));
-          float halo = (exp(-3.4 * r * r) * 0.22 + exp(-2.8 * r) * 0.10) * (1.0 - smoothstep(0.95, 1.85, r));
-          light += vec3(1.0, 0.48, 0.12) * halo * beat * vFlame.z;
-          gl_FragColor = vec4(light, body * 0.82);
+          float halo = (exp(-3.6 * r * r) * 0.16 + exp(-3.0 * r) * 0.07) * (1.0 - smoothstep(0.95, 1.85, r));
+          light += vec3(0.98, 0.44, 0.09) * halo * beat * vFlame.z;
+          gl_FragColor = vec4(min(light, vec3(0.98, 0.76, 0.36)), body * 0.80);
         }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -2376,6 +2376,8 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return stand('lamb', set);
     }
     case 'daily_menorah_dishun':
+      // In Bayis Sheni the living Kohanim already carry the kuz and teni to Even HaMa'alos; omit the duplicate floor pair.
+      if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') return null;
       teniBasket(p, stock);
       p.within(0.42, 0, 0.08, () => ewer(p, stock.gold), 0.6, 0.92);
       return stand('lamps', p.finish('teni_vekuz', 'menorah'));

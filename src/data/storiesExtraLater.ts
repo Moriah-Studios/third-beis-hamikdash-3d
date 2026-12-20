@@ -151,7 +151,7 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'har_courts_23',
         glide: [
-          { t: 0, pos: [196, 9.2, -38], target: [211, 2.2, -22], fov: 50 },
+          { t: 0, pos: [193, 10.6, -41.5], target: [211, 1.2, -22], fov: 54 },
           { t: 10, pos: [160, 12.0, -24], target: [132, 10.5, -6], fov: 52 },
         ],
       },
@@ -175,8 +175,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'har_sanhedrin_71',
         glide: [
-          { t: 0, pos: [8, 23.2, 60.5], target: [13, 17.8, 70.5], fov: 62 },
-          { t: 11, pos: [18, 22.8, 60.5], target: [13, 17.8, 71.0], fov: 60 },
+          { t: 0, pos: [8, 24.4, 60.2], target: [13, 16.8, 70.5], fov: 64 },
+          { t: 11, pos: [18, 23.4, 60.2], target: [13, 17.0, 71.0], fov: 62 },
         ],
       },
       {

@@ -722,15 +722,15 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
   lechem_row: {
     stuff: (s) => {
       const [wide, deep, high] = [0.84 * AMAH, AMAH, AMAH / 3];
-      const [crust, toast, crumb] = [linear(0xdba458), linear(0xa9672b), linear(0xf6e3b6)];
-      // The folded dough: down one wall, under the loaf, up the other wall, and back through the inside.
+      const [crust, toast, crumb, base] = [linear(0xe2b164), linear(0xc88d48), linear(0xf8e6bc), linear(0xe8c47e)];
+      // The folded dough: thicker bevelled upper lip and warm wheat-bounce underside (vertex color floor >= 0.72).
       const outline: readonly (readonly [z: number, y: number, color: RGB])[] = [
-        [0.49, 0.94, toast], [0.5, 0.5, crust], [0.47, 0.12, toast], [0.36, 0, shade(toast, 0.7)], [-0.36, 0, shade(toast, 0.7)], [-0.47, 0.12, toast],
-        [-0.5, 0.5, crust], [-0.49, 0.94, toast], [-0.45, 1, toast], [-0.415, 0.45, crumb], [-0.34, 0.22, crumb], [0.34, 0.22, crumb], [0.415, 0.45, crumb], [0.45, 1, toast],
+        [0.495, 0.90, crust], [0.5, 0.5, crust], [0.47, 0.12, crust], [0.36, 0, base], [-0.36, 0, base], [-0.47, 0.12, crust],
+        [-0.5, 0.5, crust], [-0.495, 0.90, crust], [-0.465, 1.0, toast], [-0.42, 0.97, crust], [-0.39, 0.48, crumb], [-0.33, 0.24, crumb], [0.33, 0.24, crumb], [0.39, 0.48, crumb], [0.42, 0.97, crust], [0.465, 1.0, toast],
       ];
       const n = outline.length;
       for (let k = 0; k < 6; k++) {
-        const [x, y, tone] = [0.006 * Math.sin(k * 2.3), k * 0.345 * AMAH, 0.94 + 0.1 * ((k * 0.618) % 1)];
+        const [x, y, tone] = [0.006 * Math.sin(k * 2.3), k * 0.345 * AMAH, 0.96 + 0.08 * ((k * 0.618) % 1)];
         const put = (o: { x: number; y: number; z: number; r: number; g: number; b: number }, side: number, [z, up, color]: readonly [number, number, RGB], dim = 1): void => {
           o.x = x + side * wide / 2; o.y = y + up * high; o.z = z * deep;
           [o.r, o.g, o.b] = shade(color, tone * dim);
@@ -738,11 +738,11 @@ const THINGS: Readonly<Record<Exclude<LivingProp, 'none'> | 'taper' | 'esrog' | 
         s.grid(1, n, (i, j, o) => put(o, i * 2 - 1, outline[j % n]!), { closed: true });
         // The sides, where it is open: the thickness of the dough.
         for (const side of SIDES) {
-          s.grid(1, 6, (i, j, o) => put(o, side, outline[i ? [13, 12, 11, 10, 10, 9, 8][j]! : [0, 1, 3, 3, 4, 6, 7][j]!]!, 0.92), { outward: v3(side, 0, 0) });
+          s.grid(1, 7, (i, j, o) => put(o, side, outline[i ? [15, 14, 13, 12, 11, 10, 9, 8][j]! : [0, 1, 2, 3, 4, 5, 6, 7][j]!]!, 0.94), { outward: v3(side, 0, 0) });
         }
       }
     },
-    ...cradle(0.43 * AMAH, 0.05, -0.15), hands: ['support', 'support'],
+    ...cradle(0.43 * AMAH, 0.032, -0.15), hands: ['support', 'support'],
   },
   /** One of the two golden bowls of frankincense. */
   bazich: {
@@ -2369,8 +2369,8 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
       }
       const push = Math.sin(shut * Math.PI) ** 0.5;
       const pick = smoothstep(part(c, 10.2, 11.4), 0, 1) * (1 - raise);
-      p.bow += 0.28 * push * (1 - over) + 0.75 * pick;
-      p.crouch += 0.06 * push * (1 - over) + 0.3 * pick;
+      p.bow += 0.22 * push * (1 - over) + 0.58 * pick;
+      p.crouch += 0.03 * push * (1 - over) + 0.16 * pick;
       p.pitch += -0.12 * push * (1 - over) + 0.05;
       p.yaw *= 0.4;
       settle();

@@ -2708,7 +2708,7 @@ async function checkPass30(vite) {
     'scene.ts must attach rishonMaterial overrides for First Temple weathered limestone terrace & riser');
   assert.ok(sceneSrc.includes("scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]]"),
     'scene.ts must lower olives-far LOD switch to 0.16');
-  assert.ok(sceneSrc.includes("scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26]]")
+  assert.ok(sceneSrc.includes("scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26]")
     && sceneSrc.includes('own(rockGeometry(1)), detailOpaque, 240'),
     'scene.ts must cap outcrop and ledge rocks at rockGeometry(1)');
   assert.ok(sceneSrc.includes('function createEnvironmentRig(')
@@ -2756,9 +2756,10 @@ async function checkPass30(vite) {
   const festSrc = read('src/builders/festivalStaging.ts');
   assert.ok(festSrc.includes("...multitude(kit, courtSource(era), waiting, site.music, 'men', 24, 'the two waiting groups'),"),
     'festivalStaging.ts pesach_crowd waiting groups must use full: 24');
-  assert.ok(festSrc.includes('// Naturally draped lamb silhouette curving down across the shoulders')
-    && festSrc.includes('// Tucked fore & hind legs sloping down toward the chest.'),
-    'festivalStaging.ts must sculpt draped distant carried lambs');
+  assert.ok(festSrc.includes("const lambOnly = style === 'lambs' ? kit.shape('carried lamb mesh', () => model((m) => {")
+    && festSrc.includes('drawCarriedLamb(m);')
+    && festSrc.includes('const makeFlock = (base: THREE.BufferGeometry, tag: string): THREE.BufferGeometry => kit.shape('),
+    'festivalStaging.ts must sculpt draped distant carried lambs via drawCarriedLamb');
   assert.ok(festSrc.includes("if (era === 'bayis_shlishi') return range(10).map((i) => [x - 0.8, y, (i % 2 ? 1 : -1) * (7.2 + (i >> 1) * 2.5)] as const);"),
     'festivalStaging.ts choirPlaces must align bayis_shlishi trumpeters at x - 0.8');
   assert.ok(festSrc.includes("const y = yBase + (era === 'bayis_shlishi' ? 0.08 : 0);")
@@ -2792,6 +2793,127 @@ async function checkPass30(vite) {
     && validatorSrc.includes('await validateUnityStudyNotes(data.stories, check);'),
     'validate-engine-pack.mjs must run validateUnityStudyNotes');
   console.log('  PASS  Unity StudyNotes.json parity (6 asarah_beteves, 0 Latin in Hebrew) & validator hook');
+}
+
+async function checkPass31(vite) {
+  console.log('\nPass #31 <1M Triangle Culling, Devir Warm Gold, Bikkurim Spawn, Shelamim Feet/Dress, Pesach/Lechem/Yovel/Sukkos Staging & Cameras');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 31A: templeArchitecture.ts — joinOuterLOD & distant throwsShadow trim culling
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(archSrc.includes('function joinOuterLOD(')
+    && archSrc.includes('const simplified = joinOuterLOD(entries, cell, mat);')
+    && archSrc.includes('function throwsShadow(position: Float32Array, distant = false): boolean')
+    && archSrc.includes('const minDim = distant ? 0.25 : THIN;')
+    && archSrc.includes('const minRadius = distant ? 0.85 : TINY;')
+    && archSrc.includes('throwsShadow(shapes.at(-1)!.position, this.distant)'),
+    'templeArchitecture.ts must synthesize joinOuterLOD levels and cull distant trim shadows');
+  console.log('  PASS  templeArchitecture.ts joinOuterLOD & distant throwsShadow');
+
+  // 2. Track 31A: visibility.ts — MIN_CASTER = 0.85 & sanctuaryInteriorHidden
+  const visSrc = read('src/engine/visibility.ts');
+  assert.ok(visSrc.includes('const MIN_CASTER = 0.85;')
+    && visSrc.includes('private sanctuaryInteriorHidden(item: Item): boolean')
+    && visSrc.includes('function classifySanctuaryInterior(object: THREE.Object3D): boolean')
+    && visSrc.includes('this.sanctuaryInteriorHidden(item)')
+    && visSrc.includes("if (part.name === 'Ulam: shadow')")
+    && visSrc.includes('const { itemSize, array, normalized } = source.getAttribute(key);')
+    && visSrc.includes('new THREE.BufferAttribute(out, itemSize, normalized)'),
+    'visibility.ts must enforce MIN_CASTER = 0.85, sanctuaryInteriorHidden, exclude Ulam: shadow proxy, and preserve attribute array types/normalized flags in simplifyGeometry');
+  console.log('  PASS  visibility.ts MIN_CASTER = 0.85 & sanctuaryInteriorHidden');
+
+  // 3. Track 31A: harHabayisLife.ts — farClothMat FrontSide & skipFarLimbs
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(/farClothMat\s*=\s*new THREE\.MeshStandardMaterial\([\s\S]*?side:\s*THREE\.FrontSide/.test(lifeSrc)
+    && lifeSrc.includes('const skipFarLimbs = useFar && viewDist > 160;')
+    && lifeSrc.includes('if (p.arms >= 0 && !skipFarLimbs)')
+    && lifeSrc.includes('if (p.feet >= 0 && !skipFarLimbs)'),
+    'harHabayisLife.ts must set farClothMat.side = FrontSide and skipFarLimbs past 160');
+  console.log('  PASS  harHabayisLife.ts farClothMat FrontSide & skipFarLimbs');
+
+  // 4. Track 31A: kohanim.ts — distantBatchMesh.castShadow = false
+  const kohanimSrc = read('src/builders/kohanim.ts');
+  assert.ok(kohanimSrc.includes('distantBatchMesh.castShadow = false;'),
+    'kohanim.ts must disable shadow casting on distantBatchMesh');
+  console.log('  PASS  kohanim.ts distantBatchMesh.castShadow = false');
+
+  // 5. Track 31A: scene.ts — OctahedronGeometry far olives/rocks + Safari 3e8c280 guards intact
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(/function farOliveGeometry\(\)[\s\S]*?new THREE\.OctahedronGeometry\(2\.35,\s*0\)/.test(sceneSrc)
+    && /function farRockGeometry\(\)[\s\S]*?new THREE\.OctahedronGeometry\(1,\s*0\)/.test(sceneSrc)
+    && sceneSrc.includes("scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26], [farRockGeometry(), 0.42]]")
+    && sceneSrc.includes('function createEnvironmentRig(')
+    && sceneSrc.includes('const isWebKit =')
+    && sceneSrc.includes('const SAFARI_PIXEL_RATIO_CAP:')
+    && sceneSrc.includes('const MAX_CACHED_ENVIRONMENTS = 4;'),
+    'scene.ts must use OctahedronGeometry for far olives/rocks and preserve Safari 3e8c280 guards');
+  console.log('  PASS  scene.ts OctahedronGeometry far olives/rocks & Safari 3e8c280 guards');
+
+  // 6. Track 31A: templeEras.ts — Bayis Rishon Devir warm gold clone & night bronze altar bounce (TB_NO_POINT_LIGHTS)
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('const cloneWarmGold = (base: THREE.Material, env: number, emissiveIntensity: number): THREE.Material =>')
+    && erasSrc.includes("copy.name = `${src.name} (rishon-devir)`;")
+    && erasSrc.includes('const devirGold = cloneWarmGold(room.gold, 1.35, 0.42);')
+    && erasSrc.includes('const devirRelief = cloneWarmGold(room.relief, 1.45, 0.48);')
+    && erasSrc.includes('const cloneAltarBronze = (base: THREE.Material, emissiveIntensity: number): THREE.Material =>')
+    && erasSrc.includes("copy.name = `${src.name} (rishon-altar)`;")
+    && erasSrc.includes('const altarBronze = cloneAltarBronze(m.bronze, 0.34);')
+    && erasSrc.includes('const altarBrightBronze = cloneAltarBronze(m.brightBronze, 0.40);')
+    && (erasSrc.match(/copy\.defines = \{ \.\.\.copy\.defines, TB_NO_POINT_LIGHTS: '' \};/g) ?? []).length >= 2,
+    'templeEras.ts must clone warm gold for First Temple Devir and warm bronze bounce for altar with TB_NO_POINT_LIGHTS');
+  console.log('  PASS  templeEras.ts First Temple Devir warm gold & bronze altar bounce');
+
+  // 7. Track 31B: playthroughWorldData.ts — bikkurim_shavuos open plaza spawn
+  const worldMod = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const bikkurim0 = worldMod.resolveStepLayout('bikkurim_shavuos', 0, 'bayis_sheni');
+  const bikkurim1 = worldMod.resolveStepLayout('bikkurim_shavuos', 1, 'bayis_sheni');
+  assert.ok(bikkurim0.spawnAmos[1] > bikkurim0.stationAmos[1] + 10
+    && bikkurim0.spawnAmos[0] === bikkurim0.stationAmos[0]
+    && bikkurim0.storyCamera.pos[0] === bikkurim0.spawnAmos[0]
+    && bikkurim1.spawnAmos[0] === bikkurim0.stationAmos[0]
+    && bikkurim1.spawnAmos[1] === bikkurim0.stationAmos[1],
+    'playthroughWorldData.ts bikkurim_shavuos stage 0/1 must align on the open plaza corridor');
+  console.log('  PASS  playthroughWorldData.ts bikkurim_shavuos open plaza spawn');
+
+  // 8. Track 31B: korbanosStage.ts — lower legs/ankles, modern Bayis Shlishi owner suit/hat & borderOnly wall frame
+  const korbSrc = read('src/builders/korbanosStage.ts');
+  assert.ok(korbSrc.includes("suit: std({ name: 'korban modern suit'")
+    && korbSrc.includes("trouser: std({ name: 'korban modern trousers'")
+    && korbSrc.includes("hat: std({ name: 'korban modern fedora'")
+    && korbSrc.includes("hatBand: std({ name: 'korban fedora band'")
+    && korbSrc.includes("const modernOwner = !o.kohen && c.s.era === 'bayis_shlishi'")
+    && korbSrc.includes('// Bare ankle cuff + full-length dark Yom Tov trouser leg.')
+    && korbSrc.includes('// Lower legs / calves bridging the tunic hem (y=0.14) cleanly down to the bare feet.')
+    && korbSrc.includes('function frame(c: Ctx, b: Bake, centre: THREE.Matrix4, w: number, h: number, borderOnly = false): void')
+    && korbSrc.includes('if (!borderOnly) b.put(M.glowSoft, G.quad, centre)'),
+    'korbanosStage.ts must add lower legs/ankles, contemporary bayis_shlishi owner suit/hat, and borderOnly wall frames');
+  console.log('  PASS  korbanosStage.ts legs/ankles, modern owner dress & borderOnly frame');
+
+  // 9. Track 31B: festivalStaging.ts — 'mid' pesach lamb bearers, raised rackY Kanim, row-0 'mid' judges, two right-handed Sukkos Kohanim
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(festSrc.includes("kit.figure('lamb bearer chabad', 'mid'")
+    && festSrc.includes("kit.figure('lamb bearer', 'mid'")
+    && festSrc.includes('sortFrom?: Vec3')
+    && festSrc.includes("'the people with their lambs', pesachCam)")
+    && festSrc.includes('const rackY = 1.02;')
+    && festSrc.includes("kit.figure('elder at rest near', 'mid'")
+    && festSrc.includes("kit.figure('elder in a cloak near', 'mid'")
+    && festSrc.includes("kit.figure('elder who speaks near', 'mid'")
+    && festSrc.includes("const kohenWater = kit.figure(tent ? 'libation in a tent' : 'libation water', 'near'")
+    && festSrc.includes("const kohenWine = tent ? null : kit.figure('libation wine', 'near'")
+    && festSrc.includes('pour(wineAt, wineTurn, wineTip, overWine, 0.055)'),
+    'festivalStaging.ts must use mid lamb bearers sorted by pesachCam, raised rackY Kanim, row-0 mid judges, and two right-handed Sukkos Kohanim with wine stream');
+  console.log('  PASS  festivalStaging.ts Pesach/Kanim/Yovel/Sukkos staging');
+
+  // 10. Track 31B: sequences.ts — updated white_linen & 4-era daily_menorah_dishun cameras
+  const seqSrc = read('src/data/sequences.ts');
+  assert.ok(seqSrc.includes("white_linen: era === 'bayis_sheni' ? camera([-9.5, 34.5, -53], [-4.5, 30, -60.5], 52) : immersionView(era),")
+    && seqSrc.includes('camera([-105.6, 14.4, 1.4], [-98.8, 12.2, 6.2], 54)')
+    && seqSrc.includes('camera([mx + 6.8, hy + 4.1, -3.0], [mx - 0.6, lampsY + 0.2, mz - 0.2], 56)')
+    && seqSrc.includes('camera([mx + 6.4, hy + 4.3, 1.2], [mx - 0.6, lampsY + 0.55, mz], 58)')
+    && seqSrc.includes('camera([mx + 6.0, hy + 4.3, 2.2], [mx - 0.5, lampsY + 0.3, mz], 58)'),
+    'sequences.ts must update Bayis Sheni white_linen and all 4 daily_menorah_dishun cameras');
+  console.log('  PASS  sequences.ts white_linen & 4-era daily_menorah_dishun cameras');
 }
 
 async function checkPass21(vite) {
@@ -3924,6 +4046,7 @@ async function main() {
     await checkPass28(vite);
     await checkPass29(vite);
     await checkPass30(vite);
+    await checkPass31(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

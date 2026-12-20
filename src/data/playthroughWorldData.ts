@@ -740,20 +740,22 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       return steps[stepIdx] ?? steps[0]!;
     }
     // Default: bayis_sheni
+    // Clear plaza corridor between the Ophel rock-cut mikva'os at u = -10 (width 6.6) and u = +18 (width 6.2),
+    // south of the Southern Steps foot (d ≈ 39.9), so spawn eye height has an unobstructed view of bikkurim_stand.
     const steps: StepWorldLayout[] = [
       {
-        spawnAmos: [DG[0] - 13, DG[1] + 52],
-        stationAmos: [DG[0] - 8, DG[1] + 44],
-        autoWalkVia: [[DG[0] - 8, DG[1] + 44]],
+        spawnAmos: [DG[0] + 2, DG[1] + 62],
+        stationAmos: [DG[0] + 2, DG[1] + 46],
+        autoWalkVia: [[DG[0] + 2, DG[1] + 46]],
         interactRadius: 12,
-        storyCamera: { pos: [DG[0] - 20, -50, DG[1] + 62], target: [DG[0] - 8, -44, DG[1] + 44], fov: 58 },
+        storyCamera: { pos: [DG[0] + 2, -46, DG[1] + 68], target: [DG[0] + 2, -43, DG[1] + 44], fov: 58 },
       },
       {
-        spawnAmos: [DG[0] - 8, DG[1] + 44],
+        spawnAmos: [DG[0] + 2, DG[1] + 46],
         stationAmos: [DG[0], DG[1] + 18],
-        autoWalkVia: [[DG[0], DG[1] + 30], [DG[0], DG[1] + 18]],
+        autoWalkVia: [[DG[0], DG[1] + 32], [DG[0], DG[1] + 18]],
         interactRadius: 10,
-        storyCamera: { pos: [DG[0] - 6, -32, DG[1] + 34], target: [DG[0], -22, DG[1] + 16], fov: 58 },
+        storyCamera: { pos: [DG[0] - 4, -32, DG[1] + 34], target: [DG[0], -22, DG[1] + 16], fov: 58 },
       },
       {
         spawnAmos: [66, 8],

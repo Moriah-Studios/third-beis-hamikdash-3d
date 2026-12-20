@@ -655,15 +655,16 @@ const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_olah_semichah: view([-14.6, 8.5, -17.2], [-7.4, 5.4, -23.5], 50),
   // From the south-west, west of the Kevesh tables and south of the Kiyor.
   korban_olah_zerikah: view([-22.68, 9.9, 22.68], [-15, 6.2, 15], 50),
-  // From the south-east, above the east side ramp, onto the south-eastern horn.
-  korban_chatas_karnos: view([20.86, 17.65, 20.86], [13.5, 12.4, 13.5], 50),
+  // From the south-east, pulled back slightly so the background Kohen's mitznefes clears the top HUD bar.
+  korban_chatas_karnos: view([22.2, 18.2, 22.2], [13.5, 13.0, 13.5], 52),
   // In the Heichal, east of the golden altar (x -95), toward the Paroches.
   korban_chatas_pnimis: view([-88, 14.6, -3.4], [-104, 12, 0], 54),
   // Above the rings, toward the pillars and the eight tables at z -34.
   korban_hefsheit_tables: view([4, 10.5, -22], [-1, 5.6, -34], 52),
   // `daily_midday_korbanos`.
   korban_shelamim_todah: view([17.13, 8.6, -44.61], [4.9, 5.7, -43.28], 48),
-  korban_menachos: view([-22, 9.4, 23.5], [-15.4, 5.2, 15.4], 48),
+  // ~45° SE of the SW corner (clear west of the Kevesh ramp) so the Kohen's Kli Shareis, SW corner, and remnant vessel show in 3/4 view.
+  korban_menachos: view([-11.5, 8.8, 25.5], [-16.8, 5.6, 16.5], 48),
   korban_haof: view([22.1, 14.5, 19.6], [14.5, 11.8, 14.5], 50),
 }
 

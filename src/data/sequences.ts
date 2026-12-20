@@ -451,7 +451,7 @@ function yomKippurCameras(era: EarlierEra): Record<YomKippurStageId, SequenceSta
   const innerTarget: Vec3 = sheni ? [foundationStone[0], dy + 2.0, foundationStone[2]] : [sacredPoint[0], dy + 2.0, 0]
   return {
     morning_tamid: camera([tx + reach, ty + 5, tz + 5], [tx, ty + 1.7, tz], 54),
-    white_linen: era === 'bayis_sheni' ? camera([-1, 35, -52], [-6, 30, -61.5], 52) : immersionView(era),
+    white_linen: era === 'bayis_sheni' ? camera([-9.5, 34.5, -53], [-4.5, 30, -60.5], 52) : immersionView(era),
     // In the Second Temple the bull stands 3 amos from the altar's west face, so the view comes from above the foot of the flight.
     first_viduy: sheni
       ? camera([bx - 3.6, by + 4.8, bz + 8], [bx - 1.2, by + 1.5, bz - 0.5], 55)
@@ -514,8 +514,12 @@ function dailyCameras(era: TempleEraId): Record<DailyAvodahSlotId, SequenceStage
           : camera([-36, 15.5, 22.5], [-21, 8.6, 6.8], 48),
     daily_morning_tamid_slaughter: viewOf('lamb', era, [5.6, 4.1, 5.8], [-0.2, 1.4, -0.4], 48),
     daily_menorah_dishun: third
-      ? camera([-105, 14.7, 3.9], [-97.6, 11.9, 4], 64)
-      : camera([mx + 5, hy + 4, tent ? -1 : 3], [mx, lampsY, mz], tent ? 54 : 58),
+      ? camera([-105.6, 14.4, 1.4], [-98.8, 12.2, 6.2], 54)
+      : tent
+        ? camera([mx + 6.8, hy + 4.1, -3.0], [mx - 0.6, lampsY + 0.2, mz - 0.2], 56)
+        : sheni
+          ? camera([mx + 6.4, hy + 4.3, 1.2], [mx - 0.6, lampsY + 0.55, mz], 58)
+          : camera([mx + 6.0, hy + 4.3, 2.2], [mx - 0.5, lampsY + 0.3, mz], 58),
     daily_shema_ketores_payis: viewOf('payis', era, [-1.2, 5.2, 8.9], [0.1, 2.0, -0.6], 46),
     daily_morning_ketores_eivarim: third
       ? camera([-99, 13.8, -3.4], [-94.6, 12.3, 0], 48)

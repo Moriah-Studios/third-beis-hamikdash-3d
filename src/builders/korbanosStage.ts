@@ -527,8 +527,8 @@ function makeMats(lib: MaterialLibrary) {
     bloodFree: std({ name: 'korban blood, in the air', color: 0xc4101f, roughness: 0.3, emissive: 0x380505 }),
     /** An irregular splatter and its drips, and the finger-dab of the Chatas, cut out by an alpha mask (no rectangle shows). */
     splat: std({ name: 'korban blood splatter', color: 0xffffff, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.3, emissive: 0x240303, ...decal }),
-    glow: basic({ name: 'halachic mark', color: 0xc98818, opacity: 0.62, ...glow }),
-    glowSoft: basic({ name: 'halachic field', color: 0xd9a134, opacity: 0.2, ...glow }),
+    glow: basic({ name: 'halachic mark', color: 0xc98818, opacity: 0.72, ...glow }),
+    glowSoft: basic({ name: 'halachic field', color: 0xd9a134, opacity: 0.1, ...glow }),
     glowTarget: basic({ name: 'halachic target', color: 0xb85c18, opacity: 0.56, ...glow }),
     skin: std({ name: 'korban skin', color: 0xc48c62, roughness: 0.72 }),
     hair: std({ name: 'korban hair', color: 0x2b1e16, roughness: 0.9 }),
@@ -538,6 +538,11 @@ function makeMats(lib: MaterialLibrary) {
     sash: std({ name: 'korban sash', color: 0xffffff, map: avnetTexture, roughness: 0.78 }),
     tunic: std({ name: 'korban tunic', color: 0xb69057, map: lib.tashbetzLinen.map, normalMap: lib.tashbetzLinen.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9 }),
     mantle: std({ name: 'korban mantle', color: 0x76573b, roughness: 0.93 }),
+    suit: std({ name: 'korban modern suit', color: 0x1e2433, roughness: 0.86 }),
+    trouser: std({ name: 'korban modern trousers', color: 0x181c28, roughness: 0.9 }),
+    shirt: std({ name: 'korban modern shirt', color: 0xf4f2ec, roughness: 0.82 }),
+    hat: std({ name: 'korban modern fedora', color: 0x16171d, roughness: 0.92 }),
+    hatBand: std({ name: 'korban fedora band', color: 0x0b0c10, roughness: 0.75 }),
     steel: std({ name: 'korban chalaf', color: 0xc9ced4, roughness: 0.2, metalness: 0.9 }),
     flesh: std({ name: 'eivarim', color: 0x8f3b2f, roughness: 0.5 }),
     fat: std({ name: 'emurim', color: 0xeadfc2, roughness: 0.45 }),
@@ -581,8 +586,10 @@ function makeGeos() {
     icos: new THREE.IcosahedronGeometry(1, 0),
     /** The kesones: from the hem at the ankle, in at the waist, out at the chest, up to the collar. A man 1.7 m tall; the width is in the scale. */
     robe: lathe([[0.2, 0.07], [0.235, 0.07], [0.225, 0.4], [0.2, 0.78], [0.165, 1.0], [0.152, 1.06], [0.17, 1.2], [0.19, 1.33], [0.17, 1.42], [0.09, 1.47], [0.065, 1.48]], 18),
-    /** The tunic of the Israelite: shorter at the foot, wider at the chest. */
-    tunic: lathe([[0.19, 0.2], [0.215, 0.2], [0.21, 0.55], [0.185, 0.85], [0.155, 1.03], [0.17, 1.2], [0.2, 1.33], [0.17, 1.42], [0.09, 1.47], [0.065, 1.48]], 18),
+    /** The tunic of the Israelite: calf-length hem meeting tapered lower legs above the bare feet. */
+    tunic: lathe([[0.19, 0.14], [0.215, 0.14], [0.21, 0.5], [0.185, 0.85], [0.155, 1.03], [0.17, 1.2], [0.2, 1.33], [0.17, 1.42], [0.09, 1.47], [0.065, 1.48]], 18),
+    /** Contemporary Yom Tov suit jacket torso (hip hem to collar). */
+    jacket: lathe([[0.21, 0.78], [0.22, 0.78], [0.195, 0.98], [0.178, 1.12], [0.205, 1.32], [0.175, 1.42], [0.095, 1.47], [0.068, 1.48]], 18),
     /** Sculpted draped mantle wrap for the Israelite owner (continuous shoulders + pleated back). */
     mantle: sculptedMantleGeo(),
     /** Four equal tiles of the blood atlas, as quads that show one tile each. */
@@ -914,24 +921,41 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   group.rotation.set(o.lean ?? 0, o.yaw, 0, 'YXZ')
   group.updateMatrixWorld(true)
   const inv = group.matrixWorld.clone().invert()
-  const robe = o.kohen ? M.robe : M.tunic
+  const modernOwner = !o.kohen && c.s.era === 'bayis_shlishi'
+  const sleeveMat = o.kohen ? M.robe : modernOwner ? M.suit : M.tunic
   const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z)
   const put = (mat: THREE.Material, g: THREE.BufferGeometry, p: P3, s: number | P3 = 1, rot: P3 = [0, 0, 0]): void => { b.put(mat, g, xf(v(...p), s, rot)) }
   // Soft radial ground contact shadow disc beneath feet.
   put(M.contactShadow, G.disc, [0, 0.008, 0.02], [0.34, 1, 0.28])
-  // Feet on the floor, with the toes.
+  // Bare feet on Har HaBayis (Berachos 9:5), with ankles connecting cleanly to legs/trousers (zero air gap).
   for (const sx of [-1, 1]) {
     put(M.skin, G.sphere, [sx * 0.095, 0.03, 0.055], [0.04, 0.03, 0.11])
     put(M.skin, G.sphere, [sx * 0.095, 0.022, 0.15], [0.035, 0.02, 0.04])
+    if (modernOwner) {
+      // Bare ankle cuff + full-length dark Yom Tov trouser leg.
+      put(M.skin, G.cyl, [sx * 0.095, 0.065, 0.02], [0.034, 0.09, 0.036])
+      put(M.trouser, G.cyl, [sx * 0.095, 0.48, 0.015], [0.072, 0.78, 0.074])
+    } else if (!o.kohen) {
+      // Lower legs / calves bridging the tunic hem (y=0.14) cleanly down to the bare feet.
+      put(M.skin, G.cyl, [sx * 0.095, 0.14, 0.022], [0.042, 0.24, 0.044])
+    }
   }
-  // The long robe, wider at the shoulders than it is deep.
-  b.put(robe, o.kohen ? G.robe : G.tunic, xf(v(0, 0, 0), [1.16, 1, 0.84]))
   if (o.kohen) {
+    // The long white kesones, wider at the shoulders than it is deep.
+    b.put(M.robe, G.robe, xf(v(0, 0, 0), [1.16, 1, 0.84]))
     // The avnet: wound twice at the waist, with the end hanging down in front.
     put(M.sash, G.ring, [0, 1.02, 0], [0.185, 0.42, 0.14])
     put(M.sash, G.ring, [0, 1.09, 0], [0.19, 0.36, 0.142])
     put(M.sash, G.box, [0.05, 0.8, 0.152], [0.065, 0.46, 0.014], [0, 0, 0.04])
+  } else if (modernOwner) {
+    // Contemporary Yom Tov dark suit jacket, crisp white shirt V, collar & belt.
+    b.put(M.suit, G.jacket, xf(v(0, 0, 0), [1.16, 1, 0.84]))
+    put(M.trouser, G.box, [0, 0.84, 0.01], [0.28, 0.14, 0.17])
+    put(M.shirt, G.box, [0, 1.32, 0.132], [0.088, 0.26, 0.032])
+    put(M.shirt, G.ring, [0, 1.465, 0.01], [0.082, 0.24, 0.072])
+    put(M.hatBand, G.ring, [0, 0.90, 0.005], [0.165, 0.22, 0.13])
   } else {
+    b.put(M.tunic, G.tunic, xf(v(0, 0, 0), [1.16, 1, 0.84]))
     put(M.mantle, G.ring, [0, 1.03, 0], [0.185, 0.3, 0.14])
     // Sculpted draped mantle sweeping cleanly over both shoulders and down the back.
     put(M.mantle, G.mantle, [0, 0, 0], 1)
@@ -954,6 +978,12 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
     // The mitznefes: a white cloth wound about the head in a low turban, with a flat crown.
     put(M.turban, G.dome, [0, 1.69, 0.0], [0.118, 0.09, 0.12])
     for (const [y, r, t] of [[1.69, 0.123, 0.36], [1.712, 0.116, 0.36], [1.734, 0.104, 0.36]] as const) put(M.turban, G.ring, [0, y, 0.0], [r, t, r * 1.02])
+  } else if (modernOwner) {
+    // Dark contemporary Yom Tov fedora with brim, crown, and ribbon band.
+    put(M.hat, G.cyl, [0, 1.695, 0.0], [0.175, 0.012, 0.195])
+    put(M.hat, G.cyl, [0, 1.745, -0.002], [0.105, 0.105, 0.118])
+    put(M.hat, G.dome, [0, 1.79, -0.002], [0.103, 0.038, 0.116])
+    put(M.hatBand, G.cyl, [0, 1.71, -0.002], [0.108, 0.024, 0.121])
   } else {
     // A cloth for the head, bound with a cord.
     put(M.mantle, G.dome, [0, 1.66, -0.004], [0.115, 0.085, 0.118])
@@ -973,7 +1003,7 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
     const dir = hand.clone().sub(elbow).normalize()
     const wrist = hand.clone().addScaledVector(dir, -0.12)
     const sleeveGeo = sculptedSleeveGeo(shoulder, elbow, wrist, sx)
-    b.put(robe, sleeveGeo, new THREE.Matrix4())
+    b.put(sleeveMat, sleeveGeo, new THREE.Matrix4())
     c.f.extra.push(() => sleeveGeo.dispose())
     b.put(M.skin, G.cyl, between(wrist.clone().addScaledVector(dir, -0.012), wrist.clone().addScaledVector(dir, 0.02), 0.028))
     handAt(b, M, G, wrist, hand, sx)
@@ -1049,11 +1079,11 @@ const cornerHit = (s: Site, corner: Corner): THREE.Vector3 => {
 /** Where a Kohen stands on the floor outside a corner to throw at it. */
 const throwerAt = (s: Site, corner: Corner, out = 2.3): P3 => { const [sx, sz] = SIGN[corner]; return [s.ax + sx * (s.yesodHalf + out), s.base, sz * (s.yesodHalf + out)] }
 
-/** A halachic frame on a wall: four thin bars and a faint field. `centre` is the quad of the wall in metres, `w` and `h` its size in amos. */
-function frame(c: Ctx, b: Bake, centre: THREE.Matrix4, w: number, h: number): void {
+/** A halachic frame on a wall: four thin bars and an optional faint field. `centre` is the quad of the wall in metres, `w` and `h` its size in amos. */
+function frame(c: Ctx, b: Bake, centre: THREE.Matrix4, w: number, h: number, borderOnly = false): void {
   const { M, G } = c
-  b.put(M.glowSoft, G.quad, centre)
-  const bar = 0.03
+  if (!borderOnly) b.put(M.glowSoft, G.quad, centre)
+  const bar = borderOnly ? 0.022 : 0.03
   const [wm, hm] = [w * A, h * A]
   const at = (x: number, y: number, sw: number, sh: number): void => {
     b.put(M.glow, G.quad, centre.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, 0.004), new THREE.Quaternion(), new THREE.Vector3(sw, sh, 1))))
@@ -1267,12 +1297,12 @@ function buildKarnos(c: Ctx): void {
     const hx = s.ax + sx * s.hornC
     const hz = sz * s.hornC
     const halo = new THREE.Mesh(G.ring, M.glow)
-    halo.position.copy(m3([hx, s.topY + s.hornH + 0.35, hz]))
-    halo.scale.set(0.9 * A, 1, 0.9 * A)
+    halo.position.copy(m3([hx, s.topY + s.hornH + 0.1, hz]))
+    halo.scale.set(0.86 * A, 1, 0.86 * A)
     halo.name = `keren-${corner}-halo`
     f.classroom.g.add(halo)
-    for (let i = 0; i <= k; i++) f.classroom.b.put(M.glow, G.sphere, xf(m3([hx, s.topY + s.hornH + 1.0 + i * 0.4, hz]), 0.12 * A))
-    f.ticks.push((t) => { const p = 1 + 0.38 * Math.max(0, Math.sin((t * 0.9 - k * 0.7) * Math.PI)) ** 2; halo.scale.set(0.9 * A * p, 1, 0.9 * A * p) })
+    for (let i = 0; i <= k; i++) f.classroom.b.put(M.glow, G.sphere, xf(m3([hx, s.topY + s.hornH + 0.24 + i * 0.28, hz]), 0.11 * A))
+    f.ticks.push((t) => { const p = 1 + 0.34 * Math.max(0, Math.sin((t * 0.9 - k * 0.7) * Math.PI)) ** 2; halo.scale.set(0.86 * A * p, 1, 0.86 * A * p) })
     for (const face of ['x', 'z'] as const) frame(c, f.classroom.b, hornFace(s, corner, face, hornY, 1.0, s.hornH * 0.9 + 0.1), 1.0, s.hornH * 0.9 + 0.1)
   })
   // The way of the Kohen: arrows along the Sovev, turning to the right (derech yamin). Each is 0.5 amos wide and 1.6 long, the width of
@@ -1621,10 +1651,11 @@ function buildTodah(c: Ctx): void {
     person(c, { at: p, yaw, kohen: isKohen, noArms: true }, f.crew.g)
     const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw))
     const toward = p.clone().sub(centre).setY(0).normalize().multiplyScalar(0.13)
+    const armCloth = isKohen ? M.robe : c.s.era === 'bayis_shlishi' ? M.suit : M.tunic
     for (const side of [1, -1]) {
       const mk = (mat: THREE.Material, geo: THREE.BufferGeometry): THREE.Mesh => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; f.crew.g.add(m); return m }
       arms.push({
-        upper: mk(isKohen ? M.robe : M.tunic, G.cyl), fore: mk(isKohen ? M.robe : M.tunic, G.cyl), hand: mk(M.skin, G.sphere), side,
+        upper: mk(armCloth, G.cyl), fore: mk(armCloth, G.cyl), hand: mk(M.skin, G.sphere), side,
         shoulder: p.clone().add(new THREE.Vector3(0, 1.36, 0)).addScaledVector(right, side * 0.2),
         grip: toward.clone().addScaledVector(right, side * 0.15).add(new THREE.Vector3(0, -0.02, 0)),
       })
@@ -1674,18 +1705,29 @@ function buildMenachos(c: Ctx): void {
     at: stand, yaw, kohen: true, handR: pan.clone().add(fwd.clone().cross(_u).multiplyScalar(0.1)), handL: pan.clone().sub(fwd.clone().cross(_u).multiplyScalar(0.1)),
     carry: (b) => flourAt(b, pan.clone().sub(stand).applyAxisAngle(_u, -yaw)),
   }, f.crew.g)
-  // Classroom: the Kometz and the Levonah are marked in colour.
+  // Classroom: the Kometz, Levonah, and Yesod-top Hagashah corner mark (seated strictly above Yesod top to avoid z-fighting).
   f.classroom.b.put(M.glow, G.ring, xf(pan.clone().add(new THREE.Vector3(0, 0.07, 0)), [0.2, 0.2, 0.2]))
   f.classroom.b.put(M.glowSoft, G.sphere, xf(pan.clone().add(new THREE.Vector3(0.03, 0.09, 0.02)), [0.06, 0.04, 0.06]))
   f.classroom.b.put(M.glow, G.sphere, xf(pan.clone().add(new THREE.Vector3(-0.1, 0.12, 0.04)), 0.014))
-  f.classroom.b.put(M.glow, G.cone, xf(corner.clone().add(new THREE.Vector3(sx * 0.25, 0.92, sz * 0.25)), [0.07, 0.2, 0.07], [Math.PI, 0, 0]))
-  // The remnant rests in a covered silver vessel beside him.
+  const yesodCornerTop = m3([s.ax + sx * s.yesodHalf, s.yesodTop + 0.035, sz * s.yesodHalf])
+  f.classroom.b.put(M.glow, G.ring, xf(yesodCornerTop.clone().add(new THREE.Vector3(sx * 0.12, 0, sz * 0.12)), [0.32 * A, 1, 0.32 * A]))
+  f.classroom.b.put(M.glow, G.cone, xf(yesodCornerTop.clone().add(new THREE.Vector3(sx * 0.16, 0.38, sz * 0.16)), [0.065, 0.18, 0.065], [Math.PI, 0, 0]))
+  // The remnant rests in a banded silver vessel on a turned cedar-and-bronze pedestal beside him.
   const vessel = stand.clone().add(new THREE.Vector3(sx * 0.9, 0, 0.0))
-  f.base.b.put(M.cedar, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.3, 0)), [0.2, 0.6, 0.2]))
-  f.realistic.b.put(M.silver, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.66, 0)), [0.17, 0.1, 0.17]))
-  f.realistic.b.put(M.silver, G.dome, xf(vessel.clone().add(new THREE.Vector3(0, 0.71, 0)), [0.18, 0.12, 0.18]))
-  f.classroom.b.put(M.silver, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.66, 0)), [0.17, 0.1, 0.17]))
-  f.classroom.b.put(M.flour, G.sphere, xf(vessel.clone().add(new THREE.Vector3(0, 0.72, 0)), [0.14, 0.04, 0.14]))
+  f.base.b.put(M.cedar, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.04, 0)), [0.25, 0.08, 0.25]))
+  f.base.b.put(M.bronze, G.ring, xf(vessel.clone().add(new THREE.Vector3(0, 0.08, 0)), [0.21, 0.2, 0.21]))
+  f.base.b.put(M.cedar, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.33, 0)), [0.16, 0.5, 0.16]))
+  for (const bandY of [0.2, 0.42]) f.base.b.put(M.bronze, G.ring, xf(vessel.clone().add(new THREE.Vector3(0, bandY, 0)), [0.168, 0.16, 0.168]))
+  f.base.b.put(M.cedar, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.59, 0)), [0.23, 0.055, 0.23]))
+  f.base.b.put(M.silver, G.ring, xf(vessel.clone().add(new THREE.Vector3(0, 0.62, 0)), [0.18, 0.2, 0.18]))
+  f.realistic.b.put(M.silver, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.675, 0)), [0.175, 0.11, 0.175]))
+  f.realistic.b.put(M.bronze, G.ring, xf(vessel.clone().add(new THREE.Vector3(0, 0.72, 0)), [0.18, 0.16, 0.18]))
+  f.realistic.b.put(M.silver, G.dome, xf(vessel.clone().add(new THREE.Vector3(0, 0.725, 0)), [0.182, 0.11, 0.182]))
+  f.realistic.b.put(M.gold, G.sphere, xf(vessel.clone().add(new THREE.Vector3(0, 0.84, 0)), [0.025, 0.022, 0.025]))
+  for (const hs of [-1, 1]) f.realistic.b.put(M.silver, G.ring, xf(vessel.clone().add(new THREE.Vector3(hs * 0.19, 0.68, 0)), [0.036, 0.35, 0.026], [0, 0, Math.PI / 2]))
+  f.classroom.b.put(M.silver, G.cyl, xf(vessel.clone().add(new THREE.Vector3(0, 0.675, 0)), [0.175, 0.11, 0.175]))
+  f.classroom.b.put(M.bronze, G.ring, xf(vessel.clone().add(new THREE.Vector3(0, 0.72, 0)), [0.18, 0.16, 0.18]))
+  f.classroom.b.put(M.flour, G.sphere, xf(vessel.clone().add(new THREE.Vector3(0, 0.735, 0)), [0.145, 0.048, 0.145]))
   // Realistic: the Kometz rises in the three middle fingers, and a golden curl of smoke goes up from the pyre.
   const kometz = new THREE.Mesh(G.sphere, M.flour)
   kometz.scale.set(0.036, 0.026, 0.036)
@@ -1710,26 +1752,31 @@ function buildHaof(c: Ctx): void {
    */
   const dove = (b: Bake, p: THREE.Vector3, yaw: number): void => {
     const at = (x: number, y: number, z: number): THREE.Vector3 => p.clone().add(new THREE.Vector3(x, y, z).applyAxisAngle(_u, yaw))
-    b.put(M.dove, G.sphere, xf(at(0, 0, 0), [0.058, 0.055, 0.1], [0.18, yaw, 0]))
-    b.put(M.dove, G.sphere, xf(at(0, 0.0, 0.07), [0.05, 0.05, 0.05], [0, yaw, 0]))
-    b.put(M.dove, G.sphere, xf(at(0, 0.075, 0.12), 0.034))
-    b.put(M.bronze, G.cone, xf(at(0, 0.07, 0.165), [0.009, 0.03, 0.009], [Math.PI / 2, yaw, 0]))
+    // Tapered body curving smoothly from rounded breast to slender tail base.
+    b.put(M.dove, G.sphere, xf(at(0, 0.022, 0.0), [0.056, 0.048, 0.105], [0.22, yaw, 0]))
+    b.put(M.dove, G.sphere, xf(at(0, 0.036, 0.068), [0.046, 0.046, 0.048], [0.08, yaw, 0]))
+    // Slender neck bridge into small rounded head and crisp tapered beak.
+    b.put(M.dove, G.cyl, xf(at(0, 0.064, 0.098), [0.026, 0.05, 0.028], [0.35, yaw, 0]))
+    b.put(M.dove, G.sphere, xf(at(0, 0.096, 0.118), [0.029, 0.028, 0.034], [0, yaw, 0]))
+    b.put(M.bronze, G.cone, xf(at(0, 0.092, 0.16), [0.007, 0.028, 0.007], [Math.PI / 2 + 0.08, yaw, 0]))
     for (const sx of [-1, 1]) {
-      b.put(M.doveEye, G.sphere, xf(at(sx * 0.024, 0.085, 0.14), 0.007))
-      b.put(M.doveWing, G.sphere, xf(at(sx * 0.052, 0.012, -0.012), [0.014, 0.05, 0.1], [-0.1, yaw, sx * 0.14]))
-      b.put(M.doveWing, G.sphere, xf(at(sx * 0.02, -0.002, -0.1), [0.02, 0.012, 0.06], [-0.12, yaw, sx * 0.1]))
-      b.put(M.bronze, G.cyl, xf(at(sx * 0.025, -0.06, 0.01), [0.004, 0.025, 0.004], [0, yaw, 0]))
+      b.put(M.doveEye, G.sphere, xf(at(sx * 0.022, 0.102, 0.132), 0.0055))
+      // Layered folded wings hugging the flanks and tapering backward into crossed primaries.
+      b.put(M.doveWing, G.sphere, xf(at(sx * 0.048, 0.03, -0.015), [0.013, 0.042, 0.098], [-0.14, yaw - sx * 0.08, sx * 0.18]))
+      b.put(M.doveWing, G.cone, xf(at(sx * 0.028, 0.016, -0.105), [0.016, 0.082, 0.01], [-Math.PI / 2 - 0.18, yaw + sx * 0.18, 0]))
+      b.put(M.bronze, G.cyl, xf(at(sx * 0.024, -0.022, 0.012), [0.0038, 0.026, 0.0038], [0, yaw, 0]))
     }
-    for (const a of [-0.22, 0, 0.22]) b.put(M.dove, G.cone, xf(at(Math.sin(a) * 0.04, 0.0, -0.17), [0.02, 0.1, 0.006], [-Math.PI / 2 - 0.16, yaw + a, 0]))
+    // Gently fanned layered tail feathers extending back past the primary tips.
+    for (const a of [-0.26, -0.13, 0, 0.13, 0.26]) b.put(M.dove, G.cone, xf(at(Math.sin(a) * 0.038, 0.008, -0.165), [0.016, 0.098, 0.0045], [-Math.PI / 2 - 0.15, yaw + a, 0]))
   }
   // Olas HaOf: above the red line, at the south-eastern corner, from the Sovev. Chatas HaOf: below, at the south-western corner, from the floor.
-  // Each Kohen holds the bird up in both hands before him, at the height of his chest.
+  // Each Kohen holds the bird snugly between both palms before him, at chest height.
   const se = m3(walkAt(s, 'SE'))
   const seYawW = -Math.PI / 2
   const seHand = se.clone().add(new THREE.Vector3(-0.4, 1.38, 0.0))
   person(c, {
-    at: se, yaw: seYawW, kohen: true, handR: seHand.clone().add(new THREE.Vector3(0, 0, -0.07)), handL: seHand.clone().add(new THREE.Vector3(0, -0.01, 0.07)),
-    carry: (b) => dove(b, seHand.clone().sub(se).applyAxisAngle(_u, -seYawW).add(new THREE.Vector3(0, 0.1, 0)), 0.5),
+    at: se, yaw: seYawW, kohen: true, handR: seHand.clone().add(new THREE.Vector3(0, 0, -0.055)), handL: seHand.clone().add(new THREE.Vector3(0, -0.008, 0.055)),
+    carry: (b) => dove(b, seHand.clone().sub(se).applyAxisAngle(_u, -seYawW).add(new THREE.Vector3(0, 0.025, 0)), 0.5),
   }, f.crew.g)
   const sw = m3(throwerAt(s, 'SW', 1.7))
   const swFace = m3([s.ax - s.half, (s.lowBand[0] + s.lowBand[1]) / 2, s.half - 0.4])
@@ -1738,15 +1785,15 @@ function buildHaof(c: Ctx): void {
   const swHand = sw.clone().add(swFwd.clone().multiplyScalar(0.42)).add(new THREE.Vector3(0, 1.36, 0))
   const swSide = new THREE.Vector3(Math.cos(swYaw), 0, -Math.sin(swYaw))
   person(c, {
-    at: sw, yaw: swYaw, kohen: true, handR: swHand.clone().addScaledVector(swSide, -0.07), handL: swHand.clone().addScaledVector(swSide, 0.07),
-    carry: (b) => dove(b, swHand.clone().sub(sw).applyAxisAngle(_u, -swYaw).add(new THREE.Vector3(0, 0.1, 0)), 0),
+    at: sw, yaw: swYaw, kohen: true, handR: swHand.clone().addScaledVector(swSide, -0.055), handL: swHand.clone().addScaledVector(swSide, 0.055),
+    carry: (b) => dove(b, swHand.clone().sub(sw).applyAxisAngle(_u, -swYaw).add(new THREE.Vector3(0, 0.025, 0)), 0),
   }, f.crew.g)
-  // Classroom: a marker on the upper wall at the south-east, one on the lower wall at the south-west, and one at Beis HaDeshen.
+  // Classroom: crisp thin outline frames (no matte yellow slab) on the SE upper and SW lower walls, and marker at Beis HaDeshen.
   const upperY = (s.sovevY ?? s.topY - 2) + 1.4
   const seWall = s.stone ? m3([s.ax + s.upperHalf + 0.02, upperY, s.upperHalf - 1.0]) : m3([s.ax + s.half + 0.02, s.topY - 0.6, s.half - 0.4])
-  frame(c, f.classroom.b, onWall(seWall, 'E', 2.0 * A, 2.2 * A), 2.0, 2.2)
+  frame(c, f.classroom.b, onWall(seWall, 'E', 2.0 * A, 2.2 * A), 2.0, 2.2, true)
   const lowY = (s.lowBand[0] + s.lowBand[1]) / 2
-  frame(c, f.classroom.b, lowerWall(s, 'SW', 'x', 1.4, lowY, 2.4, s.lowBand[1] - s.lowBand[0]), 2.4, s.lowBand[1] - s.lowBand[0])
+  frame(c, f.classroom.b, lowerWall(s, 'SW', 'x', 1.4, lowY, 2.4, s.lowBand[1] - s.lowBand[0]), 2.4, s.lowBand[1] - s.lowBand[0], true)
   const ash = m3(s.ashes)
   f.classroom.b.put(M.glow, G.ring, xf(ash.clone().add(new THREE.Vector3(0, 0.04, 0)), [1.9 * A, 1.9 * A, 1.9 * A]))
   f.classroom.b.put(M.glowSoft, G.disc, xf(ash.clone().add(new THREE.Vector3(0, 0.03, 0)), [1.8 * A, 1, 1.8 * A]))
