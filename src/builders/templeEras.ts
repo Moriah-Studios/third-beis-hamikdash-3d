@@ -1444,15 +1444,19 @@ function disposeInstancedMesh(inst: THREE.InstancedMesh): void {
   inst.dispose();
 }
 
-/** The same mesh in another place. Geometry, material and instance matrices are shared. */
-function copyMesh(from: THREE.Mesh): THREE.Mesh {
+/** The same mesh in another place. Geometry, material and instance matrices are shared.
+ * Only tag `__eraSharedInstanceAttrs` for genuinely cross-era shared sources so intra-era
+ * `Detail` LOD copies still release their own uploaded instance buffers on disposal. */
+function copyMesh(from: THREE.Mesh, sharedInstanceAttrs = false): THREE.Mesh {
   const many = from as THREE.InstancedMesh;
   let to: THREE.Mesh;
   if (many.isInstancedMesh) {
     const copy = new THREE.InstancedMesh(from.geometry, from.material, 0);
     copy.instanceMatrix = many.instanceMatrix;
     copy.instanceColor = many.instanceColor;
-    copy.userData.__eraSharedInstanceAttrs = true;
+    if (sharedInstanceAttrs || Boolean(from.userData?.__eraShared || from.userData?.__eraSharedInstanceAttrs)) {
+      copy.userData.__eraSharedInstanceAttrs = true;
+    }
     copy.count = many.count;
     copy.computeBoundingSphere();
     to = copy;
@@ -1881,8 +1885,8 @@ function plainer(shape: THREE.BufferGeometry, cell: number): THREE.BufferGeometr
 }
 
 /** The same mesh in the same place, in another shape. */
-function reshaped(from: THREE.Mesh, shape: THREE.BufferGeometry): THREE.Mesh {
-  const to = copyMesh(from);
+function reshaped(from: THREE.Mesh, shape: THREE.BufferGeometry, sharedInstanceAttrs = false): THREE.Mesh {
+  const to = copyMesh(from, sharedInstanceAttrs);
   to.geometry = shape;
   if ((to as THREE.InstancedMesh).isInstancedMesh) (to as THREE.InstancedMesh).computeBoundingSphere();
   to.position.copy(from.position);
@@ -1996,7 +2000,7 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
     const unit = scale * Math.max(stretch.x, stretch.y, stretch.z);
     from.children.forEach((version, i) => {
       const mesh = version as THREE.Mesh;
-      const copy = copyMesh(mesh);
+      const copy = copyMesh(mesh, true);
       copy.position.copy(centre).negate();
       lod.addLevel(copy, (detailErrors[i]! * scale) / PIXEL);
       // A large statue has its next level far away. Plainer copies fill the gap.
@@ -2008,7 +2012,7 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
         const shape = plainer(mesh.geometry, cell / unit);
         if (trianglesOf(shape) > last * 0.66) continue;
         last = trianglesOf(shape);
-        const between = reshaped(mesh, shape);
+        const between = reshaped(mesh, shape, true);
         between.position.copy(centre).negate();
         lod.addLevel(between, (cell * STRAY) / PIXEL);
       }
@@ -2027,7 +2031,7 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
       const [middle, size] = [mid3(min, max), max.clone().sub(min)];
       const shape = new THREE.OctahedronGeometry(0.58).scale(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z);
       if (trianglesOf(shape) < trianglesOf(last.geometry)) {
-        const plain = reshaped(last, shape);
+        const plain = reshaped(last, shape, true);
         plain.userData.__eraOwnedGeo = true;
         plain.position.copy(centre).negate();
         lod.addLevel(plain, Math.max(50, (detailErrors.at(-1)! * scale) / PIXEL + 1));
@@ -2035,7 +2039,7 @@ function copyPart(from: THREE.Object3D, scale: number): THREE.Object3D | null {
     }
     to = lod;
   } else {
-    to = isMesh(from) ? copyMesh(from) : new THREE.Group();
+    to = isMesh(from) ? copyMesh(from, true) : new THREE.Group();
     to.position.copy(from.position);
     to.quaternion.copy(from.quaternion);
     to.scale.copy(from.scale);

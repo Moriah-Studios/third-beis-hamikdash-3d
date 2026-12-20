@@ -431,8 +431,11 @@ function eighthDay(s: Stage, id: string) {
       const z = -14 + 4 * Math.floor(i / 2) + (i % 2);
       fallBeforeFire(s, s.actor('pilgrim_biblical', x, sand, z, mx, 0), (i % 5) * 0.1);
     }
-    for (const sign of sides) fallBeforeFire(s, s.actor(sign < 0 ? 'pilgrim_biblical' : 'kohen_gadol_zahav',
-      -66, sand, sign * 6, mx, 0, 'idle', sign < 0 ? moshe : aharon), 0.35);
+    for (const sign of sides) {
+      const isMoshe = sign < 0;
+      fallBeforeFire(s, s.actor(isMoshe ? 'pilgrim_biblical' : 'kohen_gadol_zahav',
+        isMoshe ? -67.2 : -66, sand, isMoshe ? -7.2 : 6, mx, 0, 'idle', isMoshe ? moshe : aharon), 0.35);
+    }
     return;
   }
   const blessing = id === 'eighth_blessing';

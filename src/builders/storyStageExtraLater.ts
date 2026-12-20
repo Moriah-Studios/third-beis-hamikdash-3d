@@ -669,12 +669,12 @@ function bakePose(mesh: THREE.SkinnedMesh): { position: THREE.BufferAttribute; n
 }
 
 function poseCrowd(rig: DetailedHumanRig, seated: boolean, raised: boolean): void {
-  rig.torso.rotation.x = seated ? 0.04 : 0;
+  rig.torso.rotation.x = seated ? 0.06 : 0;
   rig.head.rotation.x = seated ? 0.08 : 0.024;
-  rig.leftArm.rotation.set(raised ? -2.35 : -0.17, 0, raised ? 0.37 : 0.12);
-  rig.rightArm.rotation.set(raised ? -2.16 : -0.24, 0, raised ? -0.34 : -0.12);
-  rig.leftForearm.rotation.x = raised ? -0.25 : seated ? -1.2 : -0.12;
-  rig.rightForearm.rotation.x = raised ? -0.42 : seated ? -1.25 : -0.23;
+  rig.leftArm.rotation.set(raised ? -2.35 : seated ? -0.32 : -0.17, 0, raised ? 0.37 : seated ? 0.05 : 0.12);
+  rig.rightArm.rotation.set(raised ? -2.16 : seated ? -0.34 : -0.24, 0, raised ? -0.34 : seated ? -0.05 : -0.12);
+  rig.leftForearm.rotation.set(raised ? -0.25 : seated ? -0.78 : -0.12, 0, !raised && seated ? -0.24 : 0);
+  rig.rightForearm.rotation.set(raised ? -0.42 : seated ? -0.76 : -0.23, 0, !raised && seated ? 0.24 : 0);
   rig.root.updateMatrixWorld(true);
 }
 
@@ -1035,6 +1035,23 @@ function gazisCourt(stage: Staging, approval: boolean): void {
       const z = GAZIS_Z - 4.6 - row * 2.48;
       disciples.push({ at: [x, GAZIS_FLOOR, z], yaw: facing(x, z, GAZIS_X, GAZIS_Z), scale: 0.87 });
     }
+  }
+  // Grounded stone-and-marble benches seated on GAZIS_FLOOR underneath all 3 disciple rows (split around the central aisle).
+  {
+    const benches = new PropModel();
+    const benchTopM = 0.45; // Matches scaled (0.87) seated disciple thigh underside (~0.458 m).
+    const baseH = 0.37;
+    const capH = benchTopM - baseH;
+    const wingLen = (3 * 1.56 + 1.15) * AMAH;
+    for (let row = 0; row < 3; row++) {
+      const zOff = (-4.6 - row * 2.48) * AMAH + 0.08;
+      for (const s of SIGNS) {
+        const cx = s * 2.5 * 1.56 * AMAH;
+        benches.box('stone', [wingLen, baseH, 0.54], [cx, baseH / 2, zOff]);
+        benches.box('marble', [wingLen + 0.08, capH, 0.64], [cx, baseH + capH / 2, zOff]);
+      }
+    }
+    stage.put(benches.finish('Stone benches for seated disciples'), [GAZIS_X, GAZIS_FLOOR, GAZIS_Z]);
   }
   crowd(stage, 'herodian', disciples, true);
   if (approval) {
@@ -1462,11 +1479,11 @@ function buildLowPolyHakhelCrowd(stage: Staging, spots: readonly CrowdSpot[]): v
     parts.push(g);
   };
   // Robed tunic skirt, shoulders/tallit mantle, neck, head, and wrapped Judean headcloth.
-  addPart(new THREE.CylinderGeometry(0.18, 0.25, 0.92, 7), 0.46, 0xe8dfd0);
-  addPart(new THREE.CylinderGeometry(0.22, 0.19, 0.48, 7), 1.14, 0xf2ece1);
-  addPart(new THREE.BoxGeometry(0.38, 0.12, 0.22), 1.38, 0xddd4c4);
-  addPart(new THREE.SphereGeometry(0.115, 7, 5), 1.56, 0xc79a74);
-  addPart(new THREE.CylinderGeometry(0.115, 0.135, 0.11, 7), 1.66, 0xeae1d0);
+  addPart(new THREE.CylinderGeometry(0.18, 0.25, 0.94, 8), 0.47, 0xe8dfd0);
+  addPart(new THREE.CylinderGeometry(0.22, 0.19, 0.46, 8), 1.15, 0xf2ece1);
+  addPart(new THREE.CylinderGeometry(0.17, 0.25, 0.14, 8).scale(1.08, 1, 0.72), 1.40, 0xddd4c4);
+  addPart(new THREE.SphereGeometry(0.112, 8, 6), 1.56, 0xc79a74);
+  addPart(new THREE.CylinderGeometry(0.118, 0.132, 0.10, 8), 1.65, 0xeae1d0);
   const merged = mergeGeometries(parts)!;
   for (const part of parts) part.dispose();
   merged.computeBoundingSphere();
@@ -1496,7 +1513,7 @@ function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void
   const people: Record<'herodian' | 'woman_sheni' | 'child_sheni', CrowdSpot[]> = { herodian: [], woman_sheni: [], child_sheni: [] };
   const farCrowd: CrowdSpot[] = [];
   // Split floor blocks leave the Temple axis and the Bimah's eastern stair clear.
-  // Front rows use full detailed rigs; rear rows use lightweight instanced robed silhouettes so total tris stay well below 900k.
+  // Foreground and mid-range rows use detailed instanced Second Temple rigs; only the rear-most edge row uses lightweight silhouettes.
   const rows = dense ? 6 : 5;
   const cols = dense ? 13 : 11;
   for (const s of SIGNS) for (let row = 0; row < rows; row++) {
@@ -1504,11 +1521,11 @@ function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void
       const i = row * cols + col;
       const x = BIMAH_X - 30 + col * 5.0 + Math.sin(i * 2.4) * 0.9;
       const z = s * (7.7 + row * 3.5 + Math.cos(i * 1.3) * 0.7);
-      const nearFront = row < 2 && col >= 2 && col < (dense ? 5 : 4);
+      const nearFront = row < rows - 1;
       const spot: CrowdSpot = {
         at: [x, NASHIM_FLOOR, z], yaw: facing(x, z, BIMAH_X, 0),
         scale: (i % 7 === 5 ? 0.68 : 0.92 + (i % 5) * 0.028),
-        variant: i % 2,
+        variant: i % 4,
       };
       if (nearFront) {
         const kind = i % 7 === 5 ? 'child_sheni' : i % 3 === 0 ? 'woman_sheni' : 'herodian';
@@ -1531,13 +1548,13 @@ function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void
   ];
   for (const s of SIGNS) {
     let idx = 0;
-    for (const [xa, xb] of nsSpans) for (let i = 0; i < 3; i++) {
-      const x = lerp(xa, xb, i / 2);
+    for (const [xa, xb] of nsSpans) for (let i = 0; i < 7; i++) {
+      const x = lerp(xa, xb, i / 6);
       const z = s * gallery;
-      const depth = idx % 2 === 0 ? 0 : 1.7;
+      const depth = idx % 2 === 0 ? 0 : 1.6;
       const stand = z + s * depth;
       const floor = boards + (depth ? 0.60 : 0);
-      people.woman_sheni.push({ at: [x, floor, stand], yaw: facing(x, stand, BIMAH_X, 0), variant: idx % 2 });
+      people.woman_sheni.push({ at: [x, floor, stand], yaw: facing(x, stand, BIMAH_X, 0), variant: idx % 4 });
       idx++;
     }
   }
@@ -1546,6 +1563,15 @@ function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void
   for (const s of SIGNS) for (const oz of [11.0, 21.5]) {
     const z = s * oz;
     people.woman_sheni.push({ at: [eastX, boards, z], yaw: facing(eastX, z, BIMAH_X, 0), variant: oz > 15 ? 1 : 0 });
+  }
+  for (const s of SIGNS) {
+    for (const [k, oz] of ([14.2, 17.8, 24.0] as const).entries()) {
+      const z = s * oz;
+      const depth = k % 2 === 0 ? 1.5 : 0;
+      const standX = eastX + depth;
+      const floor = boards + (depth ? 0.60 : 0);
+      people.woman_sheni.push({ at: [standX, floor, z], yaw: facing(standX, z, BIMAH_X, 0), variant: (k + 2) % 4 });
+    }
   }
   crowd(stage, 'herodian', people.herodian, false, cheering);
   crowd(stage, 'woman_sheni', people.woman_sheni, false, cheering);
@@ -2656,19 +2682,19 @@ function sanctuaryKey(): THREE.Group {
 const SHENI_ROOF = 112.06; // `top100` in `buildSheni()`, with its lime plaster.
 
 function avKeysHeavenward(stage: Staging): void {
-  const spots: readonly (readonly [number, number])[] = [[-57, 0], [-58.5, 4.4], [-58.5, -4.4], [-61.5, 8], [-61.5, -8], [-63, 2.4], [-63, -2.4]];
+  const spots: readonly (readonly [number, number])[] = [[-57, 0], [-58.8, 5.2], [-58.8, -5.2], [-61.5, 9.6], [-61.5, -9.6], [-64.2, 3.2], [-64.2, -3.2]];
   const keys = spots.map(([x, z], i) => {
     const kohen = stage.actor('kohen_white', [x, SHENI_ROOF, z], [-30, z * 0.6], 'idle',
       i === 0 ? { en: 'Young Kohanim return the keys', he: 'פרחי כהונה משיבים את המפתחות' } : undefined,
       i === 0 ? 2.85 : undefined);
     stage.animate((elapsed, time) => {
-      const lift = 0.28 + 0.72 * ease((time - 1.0 - i * 0.22) / 2.4);
+      const lift = 0.72 + 0.28 * ease((time - 0.3 - i * 0.14) / 1.8);
       kohen.leftArm.rotation.set(-2.5 * lift, 0, 0.28 * lift);
       kohen.rightArm.rotation.set(-2.6 * lift, 0, -0.24 * lift);
       kohen.leftForearm.rotation.x = kohen.rightForearm.rotation.x = lerp(-0.7, -0.16, lift);
       kohen.head.rotation.x = -0.36 * lift + 0.02 * Math.sin(elapsed + i);
     });
-    return { kohen, key: stage.put(sanctuaryKey(), [x, SHENI_ROOF + 3, z]), x, z, start: 3.6 + i * 0.28 };
+    return { kohen, key: stage.put(sanctuaryKey(), [x, SHENI_ROOF + 3, z]), x, z, start: 1.2 + i * 0.22 };
   });
   const palm = new THREE.Vector3();
   stage.animate((elapsed, time) => {
@@ -2677,18 +2703,18 @@ function avKeysHeavenward(stage: Staging): void {
       setWorldPosition(key, kohen.handHold.getWorldPosition(palm));
       const flight = Math.max(0, time - start);
       // They rise and pass from sight. The Gemara's account of what received them stays in the text.
-      key.position.y += 0.14 + 1.05 * flight + 0.16 * flight * flight;
+      key.position.y += 0.24 + 1.05 * flight + 0.16 * flight * flight;
       key.position.x += 0.1 * Math.sin(i * 2.2) * flight;
       key.rotation.set(-0.35 + 0.55 * Math.min(1, flight), elapsed * 0.4 + i + flight * 0.9, 0.12);
-      key.scale.setScalar(Math.max(0.0001, 0.42 * (1 - ease((flight - 4.6) / 2.4))));
+      key.scale.setScalar(Math.max(0.0001, 0.95 * (1 - ease((flight - 5.2) / 2.4))));
     });
   });
   const rising = veil(stage, 'Light about the rising keys', keys.length * 2, 0xffd27a, THREE.AdditiveBlending, [0, 0, 0]);
   stage.animate((elapsed, time) => {
     keys.forEach(({ key, start }, i) => {
-      const bright = ease((time - start) / 1.4) * (1 - ease((time - start - 4.6) / 2.4));
+      const bright = (0.35 + 0.65 * ease((time - start + 0.4) / 1.2)) * (1 - ease((time - start - 5.2) / 2.4));
       for (let j = 0; j < 2; j++) {
-        const r = (0.34 + j * 0.3) * (0.92 + 0.08 * Math.sin(elapsed * 2 + i));
+        const r = (0.48 + j * 0.36) * (0.92 + 0.08 * Math.sin(elapsed * 2 + i));
         rising.set(i * 2 + j, key.position.x, key.position.y + 0.16, key.position.z, r, r, (0.5 - j * 0.25) * bright);
       }
     });

@@ -1654,8 +1654,8 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
   for (const i of range(count)) {
     const lean = ((i / (count - 1)) * 2 - 1) * 2;
     const long = 3 - Math.abs(lean) * 0.22;
-    // The middle fronds lie in front. All of them bow out from the wall and back to it.
-    const front = 0.2 - Math.abs(lean) * 0.045;
+    // Layer the center fronds slightly forward of outer fronds with slimmer leaflets to prevent close-up facet intersection.
+    const front = 0.24 - Math.abs(lean) * 0.075;
     const rib = (t: number): P3 => {
       const a = lean * (0.55 + 0.55 * t);
       return [Math.sin(a) * long * t * 0.8, 6.7 + Math.cos(a) * long * t * 1.02, front + 0.16 * Math.sin(Math.PI * (0.15 + t * 0.85))];
@@ -1665,9 +1665,9 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
       const q = rib(t + 0.05);
       const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const at = rib(t);
-      return [at[0] + ((q[1] - p[1]) / l) * reach, at[1] - ((q[0] - p[0]) / l) * reach, at[2] - 0.13];
+      return [at[0] + ((q[1] - p[1]) / l) * reach, at[1] - ((q[0] - p[0]) / l) * reach, at[2] - 0.095];
     };
-    const width = (t: number) => 0.44 * Math.pow(Math.sin(Math.PI * (0.14 + 0.82 * t)), 0.75);
+    const width = (t: number) => 0.39 * Math.pow(Math.sin(Math.PI * (0.14 + 0.82 * t)), 0.75);
     const steps = [5, 3, 2][detail]!;
     for (const k of range(steps)) {
       const t0 = 0.1 + (0.9 * k) / steps;
@@ -1676,7 +1676,7 @@ function palmGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
         if (detail === 0) {
           // A crisp two-triangle arched leaflet that swells off the rib and droops to its tip.
           const [b0, b1] = [rib(t0), rib(t1)];
-          const reach = width(lerp(t0, t1, 0.6)) * 1.08;
+          const reach = width(lerp(t0, t1, 0.6)) * 0.96;
           const [tx, ty, tz] = edge(Math.min(1.05, t1 + 0.1), s * reach);
           const tip: P3 = [tx, ty - reach * 0.22, tz];
           const [cx, cy, cz] = edge(lerp(t0, t1, 0.5) + 0.04, s * reach * 0.5);
@@ -2022,7 +2022,7 @@ interface Reach { x: number; y: number; z: number; half: number }
 
 /** Half width of the stream in amos. It grows on the way east (Yechezkel 47:3–5). */
 function streamHalfWidth(x: number): number {
-  const table: P2[] = [[-70, 0.3], [25, 0.3], [50, 0.55], [108, 0.55], [200, 1.05], [257, 1.1], [276, 1.3], [300, 2.6], [425, 6.4], [600, 7.5]];
+  const table: P2[] = [[-70, 0.41], [25, 0.41], [50, 0.55], [108, 0.55], [200, 1.05], [257, 1.1], [276, 1.3], [300, 2.6], [425, 6.4], [600, 7.5]];
   for (let i = 1; i < table.length; i++) {
     const [x1, w1] = table[i]!;
     const [x0, w0] = table[i - 1]!;
@@ -2035,7 +2035,7 @@ function streamHalfWidth(x: number): number {
 const STAIR_FOOT = ULAM.stairs[0]!.x[1];
 const FLOOR_CUT = 0.5;
 /** The slot through the stairs and through the inner gate: constant, along z = 3. */
-const STAIR_SLOT: P2 = [3 - 0.3, 3 + 0.3];
+const STAIR_SLOT: P2 = [3 - 0.46, 3 + 0.46];
 const GATE_SLOT: P2 = [3 - 0.55, 3 + 0.55];
 /** Gap between the water and its stone banks: 15 mm, so the two surfaces never share an edge. */
 const CLEARANCE = 0.015 / AMAH;
@@ -3081,7 +3081,7 @@ function buildPlinthAndStairs(kit: Kit): void {
     const string: P2[] = [[head.x[0], FLOOR - 1], [head.x[0], FLOOR + 0.1], ...nosings.slice(0, -1), [foot.x[1] + 0.1, foot.y[1] + 0.03], [foot.x[1] + 0.1, foot.y[0] - 0.8]];
     kit.prism('shish', string, STAIR_SLOT[0] - STRING_WIDTH, STAIR_SLOT[0], (a, b, t) => [a, b, t]);
     kit.prism('shish', string, STAIR_SLOT[1], STAIR_SLOT[1] + STRING_WIDTH, (a, b, t) => [a, b, t]);
-    kit.prism('shish', [[head.x[0], foot.y[0]], [head.x[0], FLOOR - 0.65], [foot.x[1], foot.y[0] - 0.5], [foot.x[1], foot.y[0] - 1]], ...STAIR_SLOT, (a, b, t) => [a, b, t]);
+    kit.prism('kachal', [[head.x[0], foot.y[0]], [head.x[0], FLOOR - 0.65], [foot.x[1], foot.y[0] - 0.5], [foot.x[1], foot.y[0] - 1]], ...STAIR_SLOT, (a, b, t) => [a, b, t]);
     // Cheek walls in three stages, each 1.1 amah over the highest step beside it (the landings make the stages uneven).
     const over = (x0: number, x1: number): number =>
       Math.max(...ULAM.stairs.filter(({ x }) => x[0] < x1 && x[1] > x0).map(({ y }) => y[1])) + 1.1;
@@ -4187,17 +4187,29 @@ function raisedChannel(kit: Kit, points: readonly Reach[], floor: number): void 
 
 function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updater[] {
   const calm = createPropheticWaterMaterial({ scale: [3.4, 2.4], flow: [0, 0.55], ripple: 0.26, foam: 0.14, clarity: 0.48, shallowColor: '#48b8b8', doubleSide: false, noPointLights: true, floorColor: '#1f5a60' });
-  const ulamWater = createPropheticWaterMaterial({ scale: [3.6, 2.2], flow: [0, 0.75], ripple: 0.30, foam: 0.26, clarity: 0.70, deepColor: '#14848e', shallowColor: '#7ce6e2', doubleSide: false, noPointLights: true, floorColor: '#2ea2a8' });
-  const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.75, clarity: 0.62, shallowColor: '#b5ece8', doubleSide: true, noPointLights: true, floorColor: '#2a332f' });
+  const ulamWater = createPropheticWaterMaterial({ scale: [3.6, 2.2], flow: [0, 0.85], ripple: 0.32, foam: 0.36, clarity: 0.50, deepColor: '#0e8e9e', shallowColor: '#5cf0ea', doubleSide: false, noPointLights: true, floorColor: '#1b6d78' });
+  const rapid = createPropheticWaterMaterial({ scale: [5, 1.5], flow: [0, 1.9], ripple: 0.42, foam: 0.80, clarity: 0.68, deepColor: '#1c9aa8', shallowColor: '#c4f8f4', doubleSide: true, noPointLights: true, floorColor: '#267882' });
   const river = createPropheticWaterMaterial({ scale: [1.1, 0.6], flow: [0, 1.5], ripple: 0.34, foam: 0.35, clarity: 0.56, doubleSide: false, noPointLights: true, floorColor: '#1d4d52' });
   // Reaches that flow alike are one sheet. The eye meets the water once, so one pass shows both of its sides.
   const sheets = [['still', calm], ['ulam', ulamWater], ['falling', rapid], ['river', river]] as const;
   const laid = new Map<THREE.Material, THREE.BufferGeometry[]>(sheets.map(([, material]) => [material, []]));
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material) => laid.get(material)!.push(geometry);
 
-  // Through the Ulam, down the steps, across the Azarah and through the inner gate.
-  lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.12))), ulamWater);
-  lay(waterGeometry(rowsOf(reaches(-50, STAIR_FOOT, (x) => lerp(FLOOR - 0.12, 3.86, (x + 50) / (STAIR_FOOT + 50))))), rapid);
+  // Through the Ulam, stepping cleanly down the piecewise ULAM_STEP_TREADS profile, across the Azarah and through the inner gate.
+  lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.08))), ulamWater);
+  const stairWater: Reach[] = [];
+  for (let i = ULAM.stairs.length - 1; i >= 0; i--) {
+    const stepBox = ULAM.stairs[i]!;
+    const top = Math.min(FLOOR - 0.08, stepBox.y[1] - 0.06);
+    stairWater.push({ x: stepBox.x[0], y: top, z: 3, half: streamHalfWidth(stepBox.x[0]) });
+    stairWater.push({ x: stepBox.x[1] - 0.12, y: top - 0.03, z: 3, half: streamHalfWidth(stepBox.x[1] - 0.12) });
+    if (i > 0) {
+      const next = ULAM.stairs[i - 1]!.y[1] - 0.06;
+      stairWater.push({ x: stepBox.x[1] + 0.04, y: next + 0.03, z: 3, half: streamHalfWidth(stepBox.x[1] + 0.04) });
+    }
+  }
+  stairWater.push({ x: STAIR_FOOT, y: 3.86, z: 3, half: streamHalfWidth(STAIR_FOOT) });
+  lay(waterGeometry(rowsOf(stairWater)), ulamWater);
   lay(waterGeometry(rowsOf(reaches(STAIR_FOOT, 100, (_, y) => Math.min(y, 3.86)))), calm);
   lay(waterGeometry(rowsOf(reaches(100, 108, (x) => lerp(3.8, COURT_WATER, (x - 100) / 8)))), rapid);
 
@@ -4234,10 +4246,20 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder): Updat
       return { north: [x, zs - half * (1 + Math.max(0, drop) * 0.012)], south: [x, zs + half * (1 + Math.max(0, drop) * 0.012)], y };
     });
 
+    const footAmah = foot / AMAH;
     const outlet = makeArea(name, 'prophetic_spring', (oKit) => {
       raisedChannel(oKit, terrace, -3.5);
       oKit.box('limestone', x0, x1, -4, 0.4, zs - half - 1.2, zs + half + 1.2);
       oKit.ring('shish', [x0, x1, zs - half - 1.2, zs + half + 1.2], -0.3, cornice(0.8, 0.35));
+      // Grounded stone culvert backing & hillside cascade apron anchoring the East Retaining Wall outlet to the terrain.
+      const wingIn = half * 1.35 + 0.6;
+      const wingOut = half * 1.35 + 2.4;
+      oKit.box('limestone', x0, x1 + 0.55, footAmah - 2.5, -3.45, zs - wingOut, zs + wingOut);
+      oKit.box('limestone', x1, x1 + 2.2, footAmah - 2.2, footAmah + 0.22, zs - wingOut - 0.6, zs + wingOut + 0.6);
+      for (const s of signs) {
+        const [wz0, wz1] = side(s, wingIn, wingOut);
+        oKit.box('limestone', x1, x1 + 1.5, footAmah - 1.8, -3.5, wz0 + zs, wz1 + zs);
+      }
       for (const [x, out] of [[x0, -1], [x1, 1]] as const) {
         const at = (z: number, y: number): P3 => [x + out * 0.03, y, z];
         // Shaded wet blue-grey limestone culvert backing instead of a pitch-black void.
