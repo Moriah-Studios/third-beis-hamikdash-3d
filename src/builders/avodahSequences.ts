@@ -835,7 +835,7 @@ void main() {
   float density = body * body * smoothstep(0.12, 0.7, n + 0.14);
   float near = smoothstep(0.5, 2.1, length(vWorld - cameraPosition));
   vec3 room = smoothstep(vec3(0.0), vec3(0.55), vWorld - uLow) * smoothstep(vec3(0.0), vec3(0.55), uHigh - vWorld);
-  float alpha = 0.44 * density * vFade * near * room.x * room.y * room.z;
+  float alpha = 0.38 * density * vFade * near * room.x * room.y * room.z;
   if (alpha < 0.002) discard;
   // Rolls of the cloud catch the light above, while the lower pillar catches warm fireglow from the Machtah coals.
   float light = 0.72 + 0.68 * smoothstep(0.32, 0.78, n) + 0.24 * vUv.y + 0.45 * vWarm;

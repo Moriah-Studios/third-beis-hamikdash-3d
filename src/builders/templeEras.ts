@@ -2418,6 +2418,7 @@ class Crowd {
 class Man extends THREE.LOD {
   private own = false;
   private parked = false;
+  get isParked(): boolean { return this.parked; }
   place = -1;
   hasBatch = false;
   batched = false;
@@ -3209,7 +3210,7 @@ class Workshop {
       const avodahActive = !dormant.has(station);
       group.userData.avodahActive = avodahActive;
       const away = !avodahActive || Boolean(group.userData.storyHidden) || Boolean(group.userData.festivalHidden);
-      if (group.visible === !away) continue;
+      if (group.visible === !away && (!body || body.isParked === away)) continue;
       group.visible = !away;
       body?.park(away);
       changed = true;
@@ -8529,8 +8530,7 @@ function chamber(w: Workshop, x0: number, x1: number, z0: number, z1: number, y0
  * Two leaves of a gate, each `half` wide and `h` high, opened against the passage behind the wall. They are 0.3 thick.
  * With `relief`, their plates carry bands of Peka'im and lilies, one in the middle of each panel and one between two panels.
  */
-function openLeaves(w: Workshop, mat: THREE.Material, x: number, y: number, half: number, h: number, relief?: THREE.Material): void {
-  const { kit: k } = w;
+function openLeaves(w: Workshop, mat: THREE.Material, x: number, y: number, half: number, h: number, relief?: THREE.Material, k: Kit = w.kit): void {
   const studs: THREE.Matrix4[] = [];
   const rows = Math.round(h / 4);
   for (const s of signs) {
@@ -12212,7 +12212,13 @@ function buildSheni(store: Store): BuiltEra {
     }
     for (const [x0, x1] of [[az.x1 - 0.4, az.x1], [nz.x0, nz.x0 + 0.5]] as const) k.add(m.nikanor, onRelief(block(x1 - x0, 1.5, 13.6, mid(x0, x1), y + 20.75, 0), 8, [0, y + 20.75, 0]), false);
     k.slab(m.bronze, nz.x0, nz.x0 + 0.95, y + 21.5, y + 22, -7.3, 7.3);
-    openLeaves(w, m.bronze, az.x1 - 0.4, y, 5, 20, m.nikanor);
+    const leavesGroup = new THREE.Group();
+    leavesGroup.name = 'sheni_nikanor_open_leaves';
+    const leavesKit = new Kit(leavesGroup);
+    leavesKit.about('sheni_nikanor_doors', () => openLeaves(w, m.bronze, az.x1 - 0.4, y, 5, 20, m.nikanor, leavesKit));
+    leavesKit.flush(null, null);
+    leavesGroup.traverse((o) => { if (isMesh(o)) o.castShadow = true; });
+    w.solids.add(leavesGroup);
   });
   w.about('sheni_nikanor_doors', () => {
     k.wall(m.shish, 'z', -HALF - T, HALF + T, az.x1 - 0.3, nz.x0 + 0.3, eastTop, eastTop + 0.8, []);

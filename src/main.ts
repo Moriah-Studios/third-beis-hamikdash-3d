@@ -1541,7 +1541,9 @@ async function boot(): Promise<Temple> {
       outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');
       outdoors.setSheniChambersOrder(shittah.sheniChambersOrder);
       const hideSanhedrin = Boolean(storyTheater?.active && storyTheater.currentSceneId?.startsWith('gazis_'));
+      const hideWatch = Boolean(storyTheater?.active && storyTheater.currentSceneId === 'teves_siege_rings');
       (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_sanhedrin_71', hideSanhedrin);
+      (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_watch_24_posts', hideWatch);
       syncLifeVisibility();
     },
   );
@@ -2427,6 +2429,9 @@ async function boot(): Promise<Temple> {
   const setStorySanhedrinHidden = (hidden: boolean): void => {
     (life as ({ setStationHidden?: (id: string, hidden: boolean) => void } | undefined))?.setStationHidden?.('har_sanhedrin_71', hidden);
   };
+  const setStoryWatchHidden = (hidden: boolean): void => {
+    (life as ({ setStationHidden?: (id: string, hidden: boolean) => void } | undefined))?.setStationHidden?.('har_watch_24_posts', hidden);
+  };
 
   let solitaryHeichal = false;
   const setStoryHoldGadol = (hold: boolean): void => {
@@ -2503,12 +2508,14 @@ async function boot(): Promise<Temple> {
                     }
                     setStoryTempleHidden(Boolean(scene.hideTemple), scene.id);
                     setStorySanhedrinHidden(scene.id.startsWith('gazis_'));
-                    setStoryHoldGadol(scene.id === 'shimon_menorah');
+                    setStoryWatchHidden(scene.id === 'teves_siege_rings');
+                    setStoryHoldGadol(scene.id === 'shimon_menorah' || scene.id === 'nesiim_voice');
                     film.pause();
                     film.setWalking(false);
                     film.setLighting(scene.lighting);
                     const stage = storyStage;
                     if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
+                    earlier?.syncAvodahVisibility();
                     activeStoryCue = { cue: scene.audioCue, sceneId: scene.id };
                     if (audioEngine?.enabled && !userMutedAudio && (storyTheater ? storyTheater.playing : true)) {
                       playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
@@ -2578,6 +2585,7 @@ async function boot(): Promise<Temple> {
                   playthroughSfx?.stopStoryAmbience();
                   setStoryTempleHidden(false);
                   setStorySanhedrinHidden(false);
+                  setStoryWatchHidden(false);
                   setStoryHoldGadol(false);
                   if (storyPrevBroadWall !== null) {
                     const prev = storyPrevBroadWall;
@@ -2588,6 +2596,7 @@ async function boot(): Promise<Temple> {
                     overlays.delete(storyStage.group);
                     storyStage.dispose();
                     storyStage = undefined;
+                    earlier?.syncAvodahVisibility();
                   }
                   leaveSequence();
                   hud.sync();

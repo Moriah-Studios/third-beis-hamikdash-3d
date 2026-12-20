@@ -1490,7 +1490,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
     const sleeveTint: Tint = modern === 'dati_leumi' || modern === 'child' ? (garb.shirt ?? SHIRT_WHITE) : modern === 'yerushalmi' ? YERUSHALMI_GOLD : robe;
     const color = m.take(sleeveTint);
     const cuff = wrist.clone().addScaledVector(dir, -0.07);
-    const sleeveW = modern ? 0.095 : sleeve;
+    const sleeveW = modern ? Math.min(sleeve, 0.095) : sleeve;
     const wide = (k: number): number => lerp(modern ? 0.135 : 0.15, sleeveW, k);
     if (near) {
       const points = [
@@ -3094,10 +3094,10 @@ function drawCarriedLamb(m: Model): void {
     [1, 0.30, 0.03],
     [1, 0.41, -0.02],
   ] as const) {
-    const handX = side * 0.23 + (Math.abs(xOff) > 0.36 ? side * 0.05 : -side * 0.03);
+    const handX = side * 0.24 + (Math.abs(xOff) > 0.36 ? side * 0.05 : -side * 0.03);
     const handZ = zOff + 0.28;
     m.limb(
-      [v3(xOff, 2.78, zOff), v3((xOff + handX) * 0.5, 2.53, zOff + 0.14), v3(handX, 2.30, handZ + 0.10)],
+      [v3(xOff, 2.78, zOff), v3((xOff + handX) * 0.5, 2.48, zOff + 0.14), v3(handX, 2.18, handZ + 0.09)],
       [0.052, 0.034, 0.028],
       5,
       (i) => (i === 2 ? hoof : i === 1 ? shade(hoof, 1.35) : shade(darkWool, 0.90)),
@@ -3488,18 +3488,18 @@ function multitude(
   const modernWomen = [womanTichel, womanSheitel, womanHat] as const;
   const modernWomenFar = [veiledTichel, veiledSheitel, veiled] as const;
   const lambArms = [
-    { right: [-0.26, 2.28, 0.40] as Vec3, left: [0.22, 2.36, 0.42] as Vec3 },
-    { right: [-0.21, 2.20, 0.38] as Vec3, left: [0.27, 2.26, 0.40] as Vec3 },
-    { right: [-0.28, 2.34, 0.42] as Vec3, left: [0.20, 2.24, 0.39] as Vec3 },
-    { right: [-0.22, 2.26, 0.40] as Vec3, left: [0.26, 2.32, 0.41] as Vec3 },
+    { right: [-0.26, 2.14, 0.36] as Vec3, left: [0.22, 2.22, 0.42] as Vec3, elbows: { right: [-0.95, -0.78, -0.14] as Vec3, left: [0.92, -0.74, -0.10] as Vec3 } },
+    { right: [-0.22, 2.04, 0.34] as Vec3, left: [0.27, 2.12, 0.40] as Vec3, elbows: { right: [-0.92, -0.82, -0.10] as Vec3, left: [0.96, -0.76, -0.14] as Vec3 } },
+    { right: [-0.28, 2.20, 0.41] as Vec3, left: [0.20, 2.10, 0.35] as Vec3, elbows: { right: [-0.96, -0.72, -0.12] as Vec3, left: [0.90, -0.80, -0.12] as Vec3 } },
+    { right: [-0.23, 2.08, 0.35] as Vec3, left: [0.25, 2.18, 0.44] as Vec3, elbows: { right: [-0.90, -0.80, -0.14] as Vec3, left: [0.95, -0.75, -0.10] as Vec3 } },
   ] as const;
   const bearers = style === 'lambs'
     ? modern
       ? [
-          kit.figure('lamb bearer chabad', 'mid', { robe: 'dye', modern: 'chabad', shirt: SHIRT_WHITE, hat: 'fedora', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.26, sleeve: 0.095, feet: true }, lambArms[0], drawCarriedLamb),
-          kit.figure('lamb bearer dati', 'mid', { robe: 'dye', modern: 'dati_leumi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: SERUGAH_BLUE, hair: BROWN_HAIR, beard: 0.16, sleeve: 0.095, feet: true }, lambArms[1], drawCarriedLamb),
-          kit.figure('lamb bearer chassid', 'mid', { robe: 'dye', modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.32, sleeve: 0.095, feet: true }, lambArms[2], drawCarriedLamb),
-          kit.figure('lamb bearer sefardi', 'mid', { robe: 'dye', modern: 'sefardi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: KIPPAH_DARK, hair: DARK_HAIR, beard: 0.2, sleeve: 0.095, feet: true }, lambArms[3], drawCarriedLamb),
+          kit.figure('lamb bearer chabad', 'mid', { robe: linear(0x1f222a), modern: 'chabad', shirt: SHIRT_WHITE, hat: 'fedora', hatTint: HAT_DARK, hair: DARK_HAIR, beard: 0.26, sleeve: 0.075, feet: true }, lambArms[0], drawCarriedLamb),
+          kit.figure('lamb bearer dati', 'mid', { robe: 'dye', modern: 'dati_leumi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: SERUGAH_BLUE, hair: BROWN_HAIR, beard: 0.16, sleeve: 0.075, feet: true }, lambArms[1], drawCarriedLamb),
+          kit.figure('lamb bearer chassid', 'mid', { robe: linear(0x1b1c22), modern: 'chassidish', shirt: SHIRT_WHITE, hat: 'shtreimel', hair: DARK_HAIR, beard: 0.32, sleeve: 0.075, feet: true }, lambArms[2], drawCarriedLamb),
+          kit.figure('lamb bearer sefardi', 'mid', { robe: linear(0x253042), modern: 'sefardi', shirt: SHIRT_WHITE, hat: 'kippah', hatTint: KIPPAH_DARK, hair: DARK_HAIR, beard: 0.2, sleeve: 0.075, feet: true }, lambArms[3], drawCarriedLamb),
         ]
       : [kit.figure('lamb bearer', 'mid', { ...MAN, robe: 'dye', mantle: undefined, sash: LEATHER, hatTint: LINEN }, lambArms[0], drawCarriedLamb)]
     : null;
@@ -3804,10 +3804,11 @@ function buildPesach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   // --- The crowd ------------------------------------------------------------
   {
     // The active kat stands on the flanks, clear of the whole service lane from the
-    // staves to the altar and clear of the Kohanim mizrak-passing chain.
+    // staves to the altar, the Kohanim mizrak-passing chain, and the backs of the Levi'im choir.
     const active = fill(innerCourt(era), 11, tent ? 82 : era === 'bayis_shlishi' ? 370 : era === 'bayis_rishon' ? 250 : 195, 1.4,
       (x, z) => (tent && z < 0 && x > -72 && x < -56)
-        || (!tent && Math.abs(x - from.x) < 4.5 && z > from.z - 2 && z < to.z + 2));
+        || (!tent && Math.abs(x - from.x) < 4.5 && z > from.z - 2 && z < to.z + 2)
+        || (era === 'bayis_sheni' && x < 16.4 && Math.abs(z) < 16.5));
     if (!tent) {
       const flanks: readonly Plot[] = era === 'bayis_shlishi'
         ? [[-38, -20, -39, -14], [13, 22, 25, 46]]
@@ -4420,7 +4421,14 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const others: Part[] = [];
     for (const i of range(tent ? 2 : 3)) {
       const d = 2.5 + i * 1.25;
-      others.push({ shape: set(kinds[i]!, i + 1), at: [x + (tent ? 1.5 : 2.4) - i * 0.18, y, z - (tent ? 0.8 : 1.4) - d + 1.2], turn: i * 1.7 });
+      // Place golden Bikkurim baskets south/west clear of the left marble table's 4-leg footprint.
+      others.push({
+        shape: set(kinds[i]!, i + 1),
+        at: tent
+          ? [x + 1.5 - i * 0.18, y, z - 0.8 - d + 1.2]
+          : [x - 2.6 - i * 0.45, y, z + 2.1 + i * 1.15],
+        turn: i * 1.7,
+      });
     }
     const next = (tier: Tier, kind: BasketKind): THREE.BufferGeometry => kit.figure(`next pilgrim ${kind}`, tier, {
       ...MAN, robe: WOOL, mantle: 'dye', hatTint: LINEN, hair: GREY_HAIR, beard: 0.2,
@@ -4776,7 +4784,7 @@ function buildHakhel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const stairs = half + height * 1.05 + 1.2;
     const places = fill(outerCourt(era), 23, tent ? 184 : era === 'bayis_shlishi' ? 2510 : 2040, 1.42, (x, z) => {
       const dx = Math.abs(x - cx), dz = Math.abs(z - cz);
-      return (dx < half + 3.4 && dz < half + 3.5) || (dx < 3.2 && dz < stairs);
+      return (dx < half + 3.6 && dz < half + 3.7) || (dx < 4.0 && dz < stairs);
     });
     // Two Kohanim with trumpets call the people together.
     const blower = kit.figure('gathering trumpet', 'mid', KOHEN, { right: [-0.1, 3, 0.9], left: [0.12, 2.94, 0.62], nod: -0.2 }, (m, { mouth }) => {
@@ -4789,7 +4797,7 @@ function buildHakhel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const court = courtSource(era);
     pieces.push(piece(['hakhel_people'], [
       kit.still('the Kohanim calling the people', court, parts),
-      ...multitude(kit, court, places, reader.toArray(), 'families', 30, 'the people who gather'),
+      ...multitude(kit, court, places, reader.toArray(), 'families', 70, 'the people who gather'),
       ...galleries(kit, era, reader.toArray()),
     ]));
   }
@@ -7491,7 +7499,7 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
     const places = fill(tent ? camp : outerCourt(era), 83, tent ? 164 : era === 'bayis_shlishi' ? 1780 : 1480, 1.52,
       (x, z) => Math.abs(x - gx) < 9 && Math.abs(z - gz) < 6);
     if (!tent) places.push(...fill(innerCourt(era), 84, 145, 1.5));
-    pieces.push(piece(['rh_people', 'rh_blowers', 'rh_musaf'], multitude(kit, gate, places, site.gateSteps, 'men', 24)));
+    pieces.push(piece(['rh_people', 'rh_blowers', 'rh_musaf'], multitude(kit, gate, places, site.gateSteps, 'men', 64)));
   }
   return pieces;
 }
@@ -8154,10 +8162,21 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
 const BARKS = [0x8b6a48, 0x6f5238, 0xa08a66, 0x7d5c3c].map(linear);
 const CUT_WOOD = linear(0xdcbd8c);
 
-/** One cut log along Z, with pale ends. */
+/** One cut log along Z, with textured bark shading and concentric growth-ring heartwood ends. */
 function drawLog(m: Model, x: number, y: number, z: number, half: number, r: number, kind: number, sides = 6): void {
   const bark = BARKS[((kind % 4) + 4) % 4]!;
-  m.limb([v3(x, y, z - half - 0.01), v3(x, y, z - half), v3(x, y, z + half), v3(x, y, z + half + 0.01)], [0, r, r * 0.92, 0], sides, (i) => (i === 0 || i === 3 ? CUT_WOOD : bark));
+  const heart = shade(CUT_WOOD, 0.72);
+  const rim = shade(bark, 0.78);
+  m.limb(
+    [
+      v3(x, y, z - half - 0.015), v3(x, y, z - half - 0.012), v3(x, y, z - half - 0.006), v3(x, y, z - half),
+      v3(x, y, z + half),
+      v3(x, y, z + half + 0.006), v3(x, y, z + half + 0.012), v3(x, y, z + half + 0.015),
+    ],
+    [0, r * 0.42, r * 0.78, r, r * 0.92, r * 0.72, r * 0.39, 0],
+    sides,
+    (i) => (i === 0 || i === 1 || i === 6 || i === 7 ? heart : i === 2 || i === 5 ? CUT_WOOD : i === 3 || i === 4 ? bark : rim),
+  );
 }
 
 /** Logs or branches along Z, tied together with two ropes. The middle is at the origin. */
@@ -8348,7 +8367,17 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       { shape: table, at: at(-2, -3.5), turn: 0.04 }, { shape: table, at: at(5.8, -3.5), turn: -0.05 },
       ...(tent ? [-1.4] : [-5.6, 0, 5.6]).map((dx): Part => ({ shape: good, at: at(dx, -7.6), turn: 0.02 * dx })),
     );
-    pieces.push(piece(['wood_chamber'], [kit.still('Kohanim who check the wood', era === 'bayis_sheni' ? 'sheni_ezras_nashim' : 'lebanon_cedar', parts)]));
+    // Soft grounding AO contact disc underneath the rejected wood pile (`FrontSide`, disposed cleanly via kit).
+    const refusedAoMat = kit.own(new THREE.MeshBasicMaterial({
+      color: 0x16110d, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.FrontSide,
+    }));
+    const refusedAoGeo = kit.own(new THREE.CircleGeometry(1.15, 20).rotateX(-Math.PI / 2));
+    const refusedAo = new THREE.Mesh(refusedAoGeo, refusedAoMat);
+    refusedAo.name = 'refused wood grounding shadow';
+    refusedAo.position.set(x + 2.9, y + 0.025, z + 0.4);
+    refusedAo.castShadow = false;
+    refusedAo.receiveShadow = false;
+    pieces.push(piece(['wood_chamber'], [kit.still('Kohanim who check the wood', era === 'bayis_sheni' ? 'sheni_ezras_nashim' : 'lebanon_cedar', parts), refusedAo]));
   }
 
   // --- The wood on the altar -----------------------------------------------------------

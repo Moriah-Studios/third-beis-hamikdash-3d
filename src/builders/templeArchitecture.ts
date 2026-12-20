@@ -3066,16 +3066,22 @@ export function buildGateEilim(kit: Kit): void {
       const [cx, cz] = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2];
       const roofTop = gate.roof.y[1];
       kit.box('limestone', ...x, y0, y1 - 1.2, ...z);
-      kit.ring('shish', foot, y0, plinth(1.6, 0.3));
+      // Wider stepped stone plinth & subtle lower shaft fullness so the 60-amah pillars read monumentally.
+      kit.ring('shish', foot, y0, plinth(2.2, 0.42));
+      kit.box('limestone', x[0] - 0.32, x[1] + 0.32, y0 + 2.1, y0 + 13.5, z[0] - 0.32, z[1] + 0.32);
+      kit.ring('shish', [x[0] - 0.32, x[1] + 0.32, z[0] - 0.32, z[1] + 0.32], y0 + 13.3, fillet(0.72, 0.24));
+      kit.box('limestone', x[0] - 0.16, x[1] + 0.16, y0 + 13.7, roofTop + 1.0, z[0] - 0.16, z[1] + 0.16);
       // Dedicated masonry pier collar enclosing the gatehouse parapet/merlon line (y = 22.2..25.0)
       // so zero crenellations slice through bare pillar shafts.
-      const collar: Rect = [x[0] - 0.58, x[1] + 0.58, z[0] - 0.58, z[1] + 0.58];
-      kit.box('limestone', collar[0], collar[1], roofTop - 0.35, roofTop + 3.05, collar[2], collar[3]);
-      kit.ring('shish', collar, roofTop - 0.55, fillet(0.75, 0.25));
-      kit.ring('shish', collar, roofTop + 2.65, cornice(0.95, 0.42));
-      kit.box('shish', collar[0] - 0.14, collar[1] + 0.14, roofTop + 3.55, roofTop + 3.85, collar[2] - 0.14, collar[3] + 0.14);
-      // Horizontal shaft fillets clear of the roofline collar.
-      for (const y of [15, 31.0, 45.2]) kit.ring('shish', foot, y, fillet(0.7, 0.22));
+      const collar: Rect = [x[0] - 0.72, x[1] + 0.72, z[0] - 0.72, z[1] + 0.72];
+      kit.box('limestone', collar[0], collar[1], roofTop - 0.35, roofTop + 3.25, collar[2], collar[3]);
+      kit.ring('shish', collar, roofTop - 0.55, fillet(0.85, 0.28));
+      kit.ring('shish', collar, roofTop + 2.85, cornice(1.05, 0.46));
+      kit.box('shish', collar[0] - 0.16, collar[1] + 0.16, roofTop + 3.75, roofTop + 4.10, collar[2] - 0.16, collar[3] + 0.16);
+      // Subtle mid-height shaft fullness above the roofline collar + horizontal fillets.
+      kit.box('limestone', x[0] - 0.16, x[1] + 0.16, roofTop + 4.10, 39.0, z[0] - 0.16, z[1] + 0.16);
+      kit.ring('shish', [x[0] - 0.16, x[1] + 0.16, z[0] - 0.16, z[1] + 0.16], 38.8, fillet(0.75, 0.24));
+      for (const y of [15, 31.0, 45.2]) kit.ring('shish', foot, y, fillet(0.76, 0.24));
       // Monumental tapered lotus/palmette crowning capital flare & abacus slab (y = 55.2..60.0).
       kit.ring('shish', foot, y1 - 4.8, fillet(0.65, 0.24));
       kit.ring('gold', foot, y1 - 4.15, fillet(0.28, 0.14));

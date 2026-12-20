@@ -993,22 +993,26 @@ function buildLipTrumpetProp(mats: StageMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
-/** Sculpted royal crowning pillar (HaAmud, II Melachim 11:14): stepped plinth, fluted limestone shaft, bronze collars & capital. */
+/** Sculpted royal crowning pillar (HaAmud, II Melachim 11:14): stepped plinth, fluted limestone shaft, gilded/bronze collars & stepped abacus molding. */
 function buildRoyalPillarProp(mats: StageMats, geo: GeoPool): THREE.Group {
   const g = new THREE.Group();
   const stoneGeo = geo.get('merged:yoash-royal-pillar-stone', () => {
     const STONE = 0xd8cdb8;
     const LIGHT = 0xe6dcc8;
     const FLUTE = 0xb8aa92;
+    const WARM_TRIM = 0xcbb892;
     const parts: THREE.BufferGeometry[] = [
       // Two-tier stepped plinth base
       coloredPart(geo.box(1.56, 0.22, 1.56), LIGHT, [0, 0.11, 0]),
       coloredPart(geo.box(1.24, 0.20, 1.24), STONE, [0, 0.32, 0]),
       // Fluted limestone shaft
       coloredPart(geo.cyl(0.41, 0.46, 2.52, 16), STONE, [0, 1.72, 0]),
-      // Sculpted flared capital & square abacus cap
-      coloredPart(geo.cyl(0.62, 0.42, 0.32, 16), LIGHT, [0, 3.16, 0]),
-      coloredPart(geo.box(1.30, 0.18, 1.30), LIGHT, [0, 3.41, 0]),
+      // Sculpted flared echinus capital, carved necking, & stepped abacus molding
+      coloredPart(geo.cyl(0.50, 0.41, 0.12, 16), WARM_TRIM, [0, 3.04, 0]),
+      coloredPart(geo.cyl(0.64, 0.44, 0.28, 16), LIGHT, [0, 3.20, 0]),
+      coloredPart(geo.box(1.18, 0.08, 1.18), WARM_TRIM, [0, 3.36, 0]),
+      coloredPart(geo.box(1.34, 0.11, 1.34), LIGHT, [0, 3.455, 0]),
+      coloredPart(geo.box(1.22, 0.05, 1.22), WARM_TRIM, [0, 3.535, 0]),
     ];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
@@ -1020,9 +1024,26 @@ function buildRoyalPillarProp(mats: StageMats, geo: GeoPool): THREE.Group {
     coloredPart(geo.torus(0.48, 0.055, 8, 20), null, [0, 0.46, 0], [Math.PI / 2, 0, 0]),
     coloredPart(geo.torus(0.44, 0.036, 8, 20), null, [0, 1.15, 0], [Math.PI / 2, 0, 0]),
     coloredPart(geo.torus(0.415, 0.042, 8, 20), null, [0, 2.94, 0], [Math.PI / 2, 0, 0]),
-    coloredPart(geo.torus(0.435, 0.032, 8, 20), null, [0, 3.01, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.torus(0.455, 0.034, 8, 20), null, [0, 3.01, 0], [Math.PI / 2, 0, 0]),
+    // Stepped bronze capital collar & abacus frame bands matching the gilded wall
+    coloredPart(geo.torus(0.56, 0.032, 8, 20), null, [0, 3.29, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.box(1.37, 0.045, 0.055), null, [0, 3.41, 0.66]),
+    coloredPart(geo.box(1.37, 0.045, 0.055), null, [0, 3.41, -0.66]),
+    coloredPart(geo.box(0.055, 0.045, 1.37), null, [0.66, 3.41, 0]),
+    coloredPart(geo.box(0.055, 0.045, 1.37), null, [-0.66, 3.41, 0]),
   ]));
-  g.add(new THREE.Mesh(stoneGeo, mats.propVertexColor), new THREE.Mesh(bronzeGeo, mats.bronze));
+  const goldTrimGeo = geo.get('merged:yoash-royal-pillar-gold-trim', () => mergeAndDispose([
+    coloredPart(geo.torus(0.435, 0.022, 6, 20), null, [0, 2.98, 0], [Math.PI / 2, 0, 0]),
+    coloredPart(geo.box(1.26, 0.035, 0.035), null, [0, 3.515, 0.62]),
+    coloredPart(geo.box(1.26, 0.035, 0.035), null, [0, 3.515, -0.62]),
+    coloredPart(geo.box(0.035, 0.035, 1.26), null, [0.62, 3.515, 0]),
+    coloredPart(geo.box(0.035, 0.035, 1.26), null, [-0.62, 3.515, 0]),
+  ]));
+  g.add(
+    new THREE.Mesh(stoneGeo, mats.propVertexColor),
+    new THREE.Mesh(bronzeGeo, mats.bronze),
+    new THREE.Mesh(goldTrimGeo, mats.gold),
+  );
   return g;
 }
 
@@ -1929,6 +1950,18 @@ export function createStoryStage(): StoryStageController {
     if (setupLaterExtraScene(sceneId, {
       place, putObj, onFrame,
       onDispose(dispose) { addCleanup(dispose); },
+      replaceFixed: replaceExhibits,
+      hideByName(name: string) {
+        const target = group.parent?.getObjectByName(name);
+        if (!target || target.userData.storyHidden) return;
+        const wasVisible = target.visible;
+        target.userData.storyHidden = true;
+        target.visible = false;
+        addCleanup(() => {
+          delete target.userData.storyHidden;
+          target.visible = wasVisible;
+        });
+      },
     })) return;
 
     // =========================================================================
@@ -3412,6 +3445,9 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'yoash_crowned') {
+      // Suppress ambient altar Kohanim so none peeks behind the golden wall during the crowning.
+      replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'service-1', 'service--1');
+
       // Sculpted limestone & bronze-collared royal crowning pillar (HaAmud) beside seven-year-old Yoash in the Azarah
       const pillarGroup = buildRoyalPillarProp(mats, geo);
       putObj(pillarGroup, 2.6, -1.6, 0, 0);
@@ -3424,15 +3460,23 @@ export function createStoryStage(): StoryStageController {
       const crownOnHead = buildRoyalCrownProp(mats, geo);
       crownOnHead.position.set(0, 0.24, 0);
       yoash.head.add(crownOnHead);
-      // The Sefer Torah (HaEidus, II Melachim 11:12) visibly held beside King Yoash
+      // The Sefer Torah (HaEidus, II Melachim 11:12) cradled directly against Yoash's chest in both hands
       const seferTorah = buildSeferTorahProp(mats, geo);
-      seferTorah.position.set(0.18, 0.72, 0.28);
-      seferTorah.rotation.set(0.08, -0.35, 0.06);
-      yoash.root.add(seferTorah);
+      seferTorah.scale.setScalar(0.84);
+      seferTorah.position.set(0, -0.02, 0.23);
+      seferTorah.rotation.set(-0.18, 0, 0);
+      yoash.torso.add(seferTorah);
+      fxUpdate = (t) => {
+        const breath = Math.sin(t * 2.1) * 0.025;
+        yoash.leftArm.rotation.set(-0.62 + breath, 0, -0.26);
+        yoash.rightArm.rotation.set(-0.62 + breath, 0, 0.26);
+        yoash.leftForearm.rotation.set(-0.92, 0, -0.28);
+        yoash.rightForearm.rotation.set(-0.92, 0, 0.28);
+      };
 
       place('elder_kohen_gadol', 2.4, 1.1, 4.0, 0.0, 'bless', {
         label: { en: 'Yehoyada Crowns & Anoints Yoash', he: 'יהוידע ממליך ומושח את יואש' },
-        labelYOffsetM: 2.52,
+        labelYOffsetM: 2.14,
         fixedY: 0,
       });
 
@@ -3446,16 +3490,58 @@ export function createStoryStage(): StoryStageController {
         trumpeter.head.add(buildLipTrumpetProp(mats, geo));
       }
 
-      // Cheering Israelite crowd clapping & proclaiming "Yechi HaMelech!" with varied phases & gestures
+      // Cheering Israelite crowd with Biblical robe/turban dye variation, varied gestures & staggered phases
+      const BIBLICAL_DYES: readonly (readonly [number, number, number])[] = [
+        [0.92, 0.86, 0.72], // natural fleece cream
+        [0.44, 0.58, 0.78], // muted techeiles blue
+        [0.78, 0.62, 0.36], // warm ochre wool
+        [0.54, 0.60, 0.44], // desert olive sage
+        [0.74, 0.48, 0.38], // terracotta clay
+        [0.62, 0.48, 0.36], // cedar brown
+        [0.84, 0.76, 0.58], // sandstone linen
+        [0.56, 0.40, 0.50], // muted wine-plum
+      ];
+      const yoashDyedGeos = new Map<string, THREE.BufferGeometry>();
+      const applyYoashCrowdDye = (rig: StoryActorRig, idx: number): void => {
+        const tint = BIBLICAL_DYES[idx % BIBLICAL_DYES.length]!;
+        rig.root.traverse((obj) => {
+          if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== humanBank.clothMat) return;
+          const srcGeo = obj.geometry;
+          const colorAttr = srcGeo.getAttribute('color');
+          if (!colorAttr) return;
+          const key = `${srcGeo.uuid}:${idx % BIBLICAL_DYES.length}`;
+          let dyed = yoashDyedGeos.get(key);
+          if (!dyed) {
+            const cloned = srcGeo.clone();
+            const c = cloned.getAttribute('color') as THREE.BufferAttribute;
+            for (let k = 0; k < c.count; k++) {
+              const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
+              // Recolor garment/turban cloth while keeping skin tones warm and natural.
+              const isRobe = r > 0.25 && (r - g > 0.14 || (r > 0.50 && g > 0.46 && b > 0.36));
+              if (isRobe) {
+                const lum = Math.max(0.45, Math.min(1.05, 0.30 * r + 0.58 * g + 0.12 * b));
+                c.setXYZ(k, lum * tint[0] * 1.15, lum * tint[1] * 1.15, lum * tint[2] * 1.15);
+              }
+            }
+            c.needsUpdate = true;
+            yoashDyedGeos.set(key, cloned);
+            addCleanup(() => cloned.dispose());
+            dyed = cloned;
+          }
+          obj.geometry = dyed;
+        });
+      };
       const crowd: readonly [number, number][] = [
         [10.2, -5.2], [11.5, -2.4], [11.8, 0.5], [11.2, 3.4], [10.0, 6.0],
         [14.0, -4.0], [14.6, -0.8], [14.2, 2.6],
       ];
+      const crowdActions: readonly ActorAction[] = ['cheer', 'speak_joy', 'cheer', 'pray_arms_up'];
       crowd.forEach(([cx, cz], idx) => {
-        place('pilgrim_biblical', cx, cz, 4.0, 0.0, idx % 4 === 2 ? 'speak_joy' : 'cheer', {
+        const rig = place('pilgrim_biblical', cx, cz, 4.0, 0.0, crowdActions[idx % crowdActions.length]!, {
           fixedY: 0,
-          phase: idx * 1.37 + 0.4,
+          phase: idx * 1.73 + 0.4,
         });
+        applyYoashCrowdDye(rig, idx);
       });
       return;
     }
@@ -3686,15 +3772,36 @@ export function createStoryStage(): StoryStageController {
     if (sceneId === 'shohevah_dawn') {
       // Two Kohanim at the East Gate turning back west toward the Heichal ("Our eyes are unto Hashem!")
       for (const kz of [-2.4, 2.4] as const) {
-        const k = place('kohen_white', 100, kz, 40, 0, 'blow_trumpet', {
-          label: kz < 0 ? { en: 'Dawn Trumpets: “Our Eyes Are Unto Hashem!”', he: 'תקיעות השחר: ״אנו ליה וליה עינינו!״' } : undefined,
-          fixedY: 6.04,
-        });
+        const k = place('kohen_white', 100, kz, 40, 0, 'blow_trumpet', { fixedY: 6.04 });
         k.head.add(buildLipTrumpetProp(mats, geo));
       }
-      for (const [px, pz] of [[92, -6], [90, -2], [90, 2], [92, 6]] as const) {
-        place('pilgrim_herodian', px, pz, 40, 0, 'pray_arms_up', { fixedY: 6.04 });
-      }
+      const dawnAnchor = new THREE.Object3D();
+      dawnAnchor.position.set(100 * AMAH, 6.04 * AMAH, 0);
+      group.add(dawnAnchor);
+      labels.push({
+        id: 'shohevah-dawn-label',
+        text: { en: 'Dawn Trumpets: “Our Eyes Are Unto Hashem!”', he: 'תקיעות השחר: ״אנו ליה וליה עינינו!״' },
+        target: dawnAnchor,
+        yOffsetM: 1.92,
+      });
+      const dawnSpots: readonly (readonly [number, number, ActorAction, number])[] = [
+        [92, -6, 'cheer', 0.4],
+        [90, -2, 'pray_arms_up', 1.85],
+        [90, 2, 'speak_joy', 3.1],
+        [92, 6, 'cheer', 4.65],
+      ];
+      dawnSpots.forEach(([px, pz, action, phase]) => {
+        const rig = place('pilgrim_herodian', px, pz, 40, 0, action, { fixedY: 6.04, phase });
+        // Slight per-actor torso/arm variation so silhouettes never look cloned.
+        if (action === 'pray_arms_up') {
+          fxUpdate = (t) => {
+            rig.leftArm.rotation.x = -2.05 + Math.sin(t * 1.5 + phase) * 0.12;
+            rig.rightArm.rotation.x = -2.28 + Math.cos(t * 1.3 + phase) * 0.10;
+            rig.leftForearm.rotation.x = -0.35;
+            rig.rightForearm.rotation.x = -0.22;
+          };
+        }
+      });
       return;
     }
 

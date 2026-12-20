@@ -437,7 +437,8 @@ function eighthDay(s: Stage, id: string) {
     for (const sign of sides) {
       const isMoshe = sign < 0;
       fallBeforeFire(s, s.actor(isMoshe ? 'pilgrim_biblical' : 'kohen_gadol_zahav',
-        isMoshe ? -67.2 : -66, sand, isMoshe ? -7.2 : 6, mx, 0, 'idle', isMoshe ? moshe : aharon), 0.35);
+        isMoshe ? -69.2 : -66, sand, isMoshe ? -9.6 : 6, mx, 0, 'idle', isMoshe ? moshe : aharon,
+        undefined, undefined, isMoshe ? 3.25 : 2.15), 0.35);
     }
     return;
   }
@@ -581,7 +582,24 @@ function nesiim(s: Stage, id: string) {
   if (voice) {
     s.replaceFixed('Mishkan', 'lights', 'bread');
     buildCloudGlow(s, [mishkan.aron[0], 3.4, 0], [0.64, 0.48, 0.55], 0xffdfab);
-    s.actor('pilgrim_biblical', door - 5, sand, -0.9, mishkan.aron[0], 0, 'daven', moshe);
+    const mosheRig = s.actor('pilgrim_biblical', door - 5, sand, -0.9, mishkan.aron[0], 0, 'daven', moshe);
+    // Gently brighten Moshe's garment to a warmer medium slate-ochre inside the shadowed Ohel Moed (zero flat emissive).
+    mosheRig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.SkinnedMesh)) return;
+      const srcGeo = obj.geometry;
+      const cAttr = srcGeo.getAttribute('color');
+      if (!cAttr) return;
+      const cloned = s.own(srcGeo.clone());
+      const c = cloned.getAttribute('color') as THREE.BufferAttribute;
+      for (let k = 0; k < c.count; k++) {
+        const r = c.getX(k), g = c.getY(k), b = c.getZ(k);
+        if (Math.max(r, g, b) < 0.72) {
+          c.setXYZ(k, Math.min(0.82, r * 1.42 + 0.08), Math.min(0.80, g * 1.38 + 0.08), Math.min(0.84, b * 1.46 + 0.10));
+        }
+      }
+      c.needsUpdate = true;
+      obj.geometry = cloned;
+    });
   } else {
     const leader = s.actor('pilgrim_biblical', door + 12, sand, 0, door, 0, 'tenufah',
       label('Nachshon ben Aminadav', 'נחשון בן עמינדב'), [door + 4.7, 0], 6.2);

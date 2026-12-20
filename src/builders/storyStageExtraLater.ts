@@ -29,6 +29,10 @@ export interface StoryStageLaterHost {
   onDispose(dispose: () => void): void;
   /** Set when the active festival sequence already draws the Kidron crossing and its landing. */
   readonly existingParahCauseway?: boolean;
+  /** Temporarily hide fixed objects belonging to an era group (restored automatically on cleanup). */
+  replaceFixed?(era: string, ...names: string[]): void;
+  /** Temporarily hide a named object anywhere under the scene root (restored automatically on cleanup). */
+  hideByName?(name: string): void;
 }
 
 const SHENI = ERA_LAYOUT.bayis_sheni;
@@ -723,14 +727,19 @@ function crowd(stage: Staging, dress: CrowdDress, spots: CrowdSpot[], seated = f
         const transform = new THREE.Object3D();
         // One shared pose per crowd section, distributed by row as a wave of raised arms.
         const pose = new THREE.Mesh(geometry, material);
+        const womanHues = dress === 'woman_modern'
+          ? [0xc6d1df, 0xd8d0c2, 0xbec9b8, 0xd4bfd0, 0xbbc9cf, 0xc3ccdb].map((h) => new THREE.Color(h))
+          : null;
         batch.forEach(({ at, yaw, scale = 1, width = 1 }, i) => {
           transform.position.copy(world(at));
           transform.rotation.y = yaw;
           transform.scale.set(scale * width, scale, scale);
           transform.updateMatrix();
           inst.setMatrixAt(i, transform.matrix);
+          if (womanHues) inst.setColorAt(i, womanHues[(i + variant) % womanHues.length]!);
           if (wave) inst.setMorphAt(i, pose);
         });
+        if (womanHues && inst.instanceColor) inst.instanceColor.needsUpdate = true;
         stage.put(inst, [0, 0, 0]);
         if (wave) {
           stage.animate((elapsed, time) => {
@@ -909,6 +918,8 @@ function tintActorGarment(stage: Staging, rig: DetailedHumanRig, tintHex: number
 }
 
 function nikanorHoist(stage: Staging): void {
+  // Hide static open gold Nikanor door leaves while the timber gantry hoists the animated leaves.
+  stage.host.hideByName?.('sheni_nikanor_open_leaves');
   // Nudge gantry +0.6 amos east so the right beam clears the top-step Levi'im.
   const x = SHENI.nashim.x0 + 3.15;
   const hoist = stage.put(buildTimberHoistProp(), [x, SHENI.levels.yisrael, 0]);
@@ -2658,13 +2669,17 @@ function wickerBasket(): THREE.Group {
 }
 
 function tammuzTamidCeases(stage: Staging): void {
-  // Two ropes run over a beam on the crest of the north wall of the Azarah. The baskets hang open and empty.
-  const beam = 46, face = -64.4;
-  [[7.5, 27], [13, 30.5]].forEach(([x, y], i) => {
+  // Suppress live ambient trumpeters & slaughter attendants so the Kohanim truly bow in silence.
+  stage.host.replaceFixed?.('Bayis Sheni', 'silver-1', 'silver--1', 'service-1', 'service--1', 'north-1', 'north--1');
+  // Two ropes run over visible timber cantilever beams anchored inside the north wall crest so ropes terminate cleanly in-frame.
+  const beam = 34.5, face = -64.4;
+  [[7.5, 20.5], [13, 23.0]].forEach(([x, y], i) => {
     const gear = new PropModel();
-    gear.rod('cedar', [0, beam * AMAH, -1.9], [0, (beam + 0.6) * AMAH, 0.16], 0.12);
-    gear.rod('cord', [0, y! * AMAH + 1.58, 0], [0, (beam + 0.5) * AMAH, 0], 0.024);
-    gear.rod('cord', [0.1, AZARAH_FLOOR * AMAH + 1.2, 0.2], [0.1, (beam + 0.5) * AMAH, 0.08], 0.02);
+    // Timber wall beam + angled support corbel bracket visibly anchored to the north wall face
+    gear.rod('cedar', [0, beam * AMAH, -2.1], [0, (beam + 0.5) * AMAH, 0.25], 0.14);
+    gear.rod('cedar', [0, (beam - 1.8) * AMAH, -1.6], [0, beam * AMAH, -0.15], 0.09);
+    gear.rod('cord', [0, y! * AMAH + 1.58, 0], [0, (beam + 0.42) * AMAH, 0.06], 0.024);
+    gear.rod('cord', [0.1, AZARAH_FLOOR * AMAH + 1.2, 0.2], [0.1, (beam + 0.42) * AMAH, 0.14], 0.02);
     stage.put(gear.finish('Beam and ropes'), [x!, 0, face]);
     const basket = stage.put(wickerBasket(), [x!, y!, face], i);
     stage.animate((elapsed) => {
@@ -2674,7 +2689,9 @@ function tammuzTamidCeases(stage: Staging): void {
   });
   const basketAoMat = new THREE.MeshBasicMaterial({ color: 0x16110d, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.FrontSide });
   const basketAoGeo = new THREE.CircleGeometry(0.56, 18).rotateX(-Math.PI / 2);
-  for (const [x, z, yaw] of [[8.4, -22, 0.2], [11.2, -24.6, 1.4]] as const) {
+  stage.host.onDispose(() => { basketAoMat.dispose(); basketAoGeo.dispose(); });
+  // Set empty baskets slightly aside so they never crowd the kneeling mourners' arms.
+  for (const [x, z, yaw] of [[11.8, -21.2, 0.2], [14.2, -23.8, 1.4]] as const) {
     const basket = wickerBasket();
     const ao = new THREE.Mesh(basketAoGeo, basketAoMat);
     ao.position.set(0, 0.012, 0);
@@ -2684,9 +2701,21 @@ function tammuzTamidCeases(stage: Staging): void {
     stage.put(basket, [x, AZARAH_FLOOR, z], yaw);
   }
   const mourners: readonly (readonly [number, number])[] = [[6.5, -12], [8.6, -15.4], [6.6, -18.6], [9.4, -9.2], [4.8, -21.6]];
-  mourners.forEach(([x, z], i) => {
+  const mournerRigs = mourners.map(([x, z], i) =>
     stage.actor('kohen_white', [x, AZARAH_FLOOR, z], [-13, z * 0.5], i % 2 ? 'daven' : 'weep',
-      i === 1 ? { en: 'The Tamid has ceased', he: 'בטל התמיד' } : undefined);
+      i === 1 ? { en: 'The Tamid has ceased', he: 'בטל התמיד' } : undefined),
+  );
+  // Soften mourner postures into quiet bowed stillness toward the Mizbeach (hands low, clear of foreground baskets).
+  stage.animate((elapsed) => {
+    mournerRigs.forEach((rig, i) => {
+      const sway = Math.sin(elapsed * 1.15 + i * 0.9) * 0.03;
+      rig.torso.rotation.x = 0.26 + sway;
+      rig.head.rotation.x = 0.30 + sway * 0.8;
+      rig.leftArm.rotation.set(-0.32, 0, -0.14);
+      rig.rightArm.rotation.set(-0.34, 0, 0.14);
+      rig.leftForearm.rotation.set(-0.62, 0, 0);
+      rig.rightForearm.rotation.set(-0.62, 0, 0);
+    });
   });
   stage.actor('kohen_white', [7.4, AZARAH_FLOOR, -4.6], [-13, -4.6], 'prostrate');
 }
