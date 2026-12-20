@@ -2278,8 +2278,12 @@ async function checkPass19(vite) {
       assert.ok(clear >= 0.25, `Lower Plaza clearance at f=${f.toFixed(2)}, dx=${dx} must be >= +0.25 m (got ${clear.toFixed(2)} m)`);
     }
   }
-  // Verify two-tier wall helpers & source tag exist
-  assert.ok(jerusalemSrc.includes("{ parts: [ancientOuterWallGeometry()], source: 'jerusalem_city_walls_circuit' }"), 'Excavated city walls missing source span in MergedCityMesh');
+  // Verify two-tier wall helpers & source tag exist (split south/west zones since Pass #35)
+  assert.ok(
+    jerusalemSrc.includes("{ parts: [outerWalls.south], source: 'jerusalem_city_walls_circuit' }")
+      && jerusalemSrc.includes("{ parts: [outerWalls.west], source: 'jerusalem_city_walls_circuit' }"),
+    'Excavated city walls missing source span in MergedCityMesh',
+  );
   assert.ok(jerusalemSrc.includes("tagSource(estCityWalls, 'jerusalem_city_walls_circuit')"), 'Estimated city walls missing source tag');
   console.log('  PASS  Pilgrimage Road & Lower Plaza full-width clearance >= +0.25 m & two-tier city wall tagging');
 
@@ -3219,8 +3223,8 @@ async function checkPass34(vite) {
   // 4. Track 34B: night skyline clamp + window dots, MergedCityMesh, Ezra seam, split East balcony, Perf Round 8
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(citySrc.includes('class MergedCityMesh extends THREE.Mesh')
-    && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.45), tbPostMask * 0.85);')
-    && citySrc.includes('vec3(1.0, 0.72, 0.36) * tbWinGain'),
+    && citySrc.includes('gl_FragColor.rgb = mix(gl_FragColor.rgb, min(gl_FragColor.rgb, fogColor * 0.10), tbPostMask * 0.96);')
+    && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain'),
     'jerusalemCity.ts must include MergedCityMesh, post-fog night skyline clamp & warm window dots');
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('face(w.floorGold.seam, x0, x1, floor + 2.58, floor + 2.86, 0.36);')
@@ -3255,6 +3259,86 @@ async function checkPass34(vite) {
   }
   assert.ok(vite, 'vite server required');
   console.log('  PASS  Safari 3e8c280 guards intact in scene.ts & main.ts');
+}
+
+async function checkPass35(vite) {
+  console.log('\nPass #35 Spatial-Bucket Coalescing, Dark Night Skyline, HUD Row Overlap, Split N/S Balconies & Ashlar Terrace');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. Track 35A: templeEras.ts spatialZoneOf in coalesceStaticSolids & Shade.finish, split N/S nsSeg, simplified jars
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(erasSrc.includes('function spatialZoneOf(box: THREE.Box3): string')
+    && erasSrc.includes('const z = spatialZoneOf(p.box);')
+    && erasSrc.includes('const nsSeg = span / 2 - gateHalf;')
+    && erasSrc.includes('const sides: Array<{ length: number; at: (u: number, d: number) => V3; yaw: number }> = [')
+    && erasSrc.includes('new THREE.TorusGeometry(0.42, 0.09, 3, 5, Math.PI)')
+    && erasSrc.includes('Math.hypot(sz.x, sz.z) > 220'),
+    'templeEras.ts must use spatialZoneOf in coalesceStaticSolids & Shade.finish, split N/S nsSeg galleries, and simplify Beis Shemaniya jars');
+  console.log('  PASS  templeEras.ts spatialZoneOf, split N/S nsSeg galleries & simplified Beis Shemaniya jars');
+
+  // 2. Track 35A: sacredVessels.ts lean hearth, batchGlowHalos, coalesceStaticVessels / MergedVesselMesh
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  assert.ok(vesselsSrc.includes('lean: true, light: false, seed: 81 + i')
+    && vesselsSrc.includes('function batchGlowHalos(root: THREE.Group)')
+    && vesselsSrc.includes('class MergedVesselMesh extends THREE.Mesh')
+    && vesselsSrc.includes('function coalesceStaticVessels(solids: THREE.Group): void')
+    && vesselsSrc.includes('coalesceStaticVessels(solids);')
+    && vesselsSrc.includes('const haloBatch = batchGlowHalos(group);'),
+    'sacredVessels.ts must use lean: true hearths, batchGlowHalos, and coalesceStaticVessels / MergedVesselMesh');
+  console.log('  PASS  sacredVessels.ts lean hearth, batchGlowHalos & coalesceStaticVessels / MergedVesselMesh');
+
+  // 3. Track 35A: jerusalemCity.ts 3-zone herodian-stone-south/west/east, fogColor * 0.10 post-fog clamp on walls & roofs, warm amber window dots
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  for (const zone of ['herodian-stone-south', 'herodian-stone-west', 'herodian-stone-east']) {
+    assert.ok(citySrc.includes(`emitStoneZone('${zone}'`), `jerusalemCity.ts must emit ${zone}`);
+  }
+  assert.ok(!citySrc.includes("combined.name = 'herodian-stone';"), 'jerusalemCity.ts must split monolithic herodian-stone into 3 zones');
+  assert.ok(citySrc.includes('min(gl_FragColor.rgb, fogColor * 0.10), tbNight * tbDistMask * 0.96')
+    && citySrc.includes('min(gl_FragColor.rgb, fogColor * 0.10), tbPostMask * 0.96')
+    && citySrc.includes('vec3(1.0, 0.58, 0.18) * tbWinGain * mix(0.65, 1.15, vTowerMix)'),
+    'jerusalemCity.ts must clamp both aerial roofs & walls to fogColor * 0.10 at night and emit warm amber window dots');
+  console.log('  PASS  jerusalemCity.ts 3-zone stone, fogColor * 0.10 wall/roof clamp & amber window dots');
+
+  // 4. Track 35B: hud.ts liveRowResizeObserver / --hud-live-row-h & main.css selectors
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(hudSrc.includes('private liveRowResizeObserver?: ResizeObserver;')
+    && hudSrc.includes('private observeLiveRowHeight(): void')
+    && hudSrc.includes('this.element.style.setProperty(\'--hud-live-row-h\'')
+    && hudSrc.includes('this.liveRowResizeObserver?.disconnect();'),
+    'hud.ts must observe liveRow height and publish --hud-live-row-h with cleanup in dispose()');
+  const cssSrc = read('src/styles/main.css');
+  assert.ok(cssSrc.includes('.hud:is(.has-live, .has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 30px) + 6px); }')
+    && cssSrc.includes('.hud.has-live:is(.has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 66px) + 6px); }')
+    && cssSrc.includes('--hud-live-row-h'),
+    'main.css must push .hud-help & .hud-stage below live/promo/night row via --hud-live-row-h');
+  console.log('  PASS  hud.ts liveRowResizeObserver & main.css --hud-live-row-h overlap guards');
+
+  // 5. Track 35B: split N/S hakhelAudience, applyAshlarFinish on Har HaMishchah terrace, smooth Mount Moriah, TORAH_SPEC 10.08
+  const laterSrc = read('src/builders/storyStageExtraLater.ts');
+  assert.ok(laterSrc.includes('const gateCenterX = (SHENI.nashim.x0 + SHENI.nashim.x1) / 2;')
+    && laterSrc.includes('[nsX0, gateCenterX - 7.5]')
+    && laterSrc.includes('[gateCenterX + 7.5, nsX1]')
+    && laterSrc.includes('function applyAshlarFinish(')
+    && laterSrc.includes("const terrace = p.finish('Har HaMishchah ritual terrace');")
+    && laterSrc.includes('applyAshlarFinish(terrace, 3.2, finishes.stone[0]);'),
+    'storyStageExtraLater.ts must split N/S hakhelAudience clear of gateCenterX and applyAshlarFinish on Har HaMishchah ritual terrace');
+  const earlySrc = read('src/builders/storyStageExtraEarly.ts');
+  assert.ok(earlySrc.includes('earth.vertexColors = true;')
+    && earlySrc.includes('const summitProfile: [number, number][] = [')
+    && earlySrc.includes("earthGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));"),
+    'storyStageExtraEarly.ts must build smooth vertex-shaded Mount Moriah summit');
+  const torahSpec = read('docs/TORAH_SPEC.md');
+  assert.ok(torahSpec.includes('`10.08` a in Bayis Shlishi'),
+    'docs/TORAH_SPEC.md must document the 10.08 gilded interior floor datum');
+  console.log('  PASS  Split N/S hakhelAudience, ashlar terrace, smooth Mount Moriah & TORAH_SPEC 10.08');
+
+  // 6. Safari 3e8c280 guards intact in scene.ts
+  const sceneSrc = read('src/engine/scene.ts');
+  for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
+    assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
+  }
+  assert.ok(vite, 'vite server required');
+  console.log('  PASS  Safari 3e8c280 guards intact in scene.ts');
 }
 
 async function checkPass21(vite) {
@@ -3385,7 +3469,7 @@ function checkPass22() {
   assert.ok(citySrc.includes('0xdfd1b1') && citySrc.includes('0xebe3d2') && citySrc.includes('0xd4bc92') && citySrc.includes('0xc4ad88') && citySrc.includes('0xd2b18d'),
     'jerusalemCity.ts must preserve the 5-stop Judean limestone palette');
   assert.ok(citySrc.includes('function terraceUnitGeometry()'), 'jerusalemCity.ts must define terraceUnitGeometry()');
-  for (const batchName of ['herodian-stone', 'herodian-city-water', 'herodian-recesses']) {
+  for (const batchName of ['herodian-stone-south', 'herodian-stone-west', 'herodian-stone-east', 'herodian-city-water', 'herodian-recesses']) {
     assert.ok(citySrc.includes(`'${batchName}'`), `jerusalemCity.ts must coalesce ${batchName}`);
   }
   console.log('  PASS  Jerusalem 5-stop limestone palette, terraceUnitGeometry & coalesced Herodian batches');
@@ -4391,6 +4475,7 @@ async function main() {
     await checkPass32(vite);
     await checkPass33(vite);
     await checkPass34(vite);
+    await checkPass35(vite);
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');

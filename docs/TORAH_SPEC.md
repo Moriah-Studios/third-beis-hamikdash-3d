@@ -93,7 +93,7 @@ Tosefos Yom Tov on Shekalim 6:3 discusses integrating the vision with Middos and
 | Rear cell | −140 → −144 | 4 / 1.92 | ±10 / ±4.8 |
 | Rear foundation | −144 → −150 | 6 / 2.88 | above ground 5 / 2.4 thick |
 
-**5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,10,0) a = (−59.52,4.80,0) m is the floor datum of the Even HaShtiyah. Its three-etzba projection is 3/24 amah / 0.06 m (Yoma 5:2, 53b). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
+**5 + 11 + 6 + 40 + 2 + 20 + 6 + 4 + 6 = 100 a / 48 m.** The exposed west wall ends at −149 a, one amah inside its footing. The Devir centre at (−124,10,0) a = (−59.52,4.80,0) m marks the structural Sanctuary datum `U`; the gilded interior floor slab sits at `U + 0.08` a (`10.08` a in Bayis Shlishi, matching `templeEras.ts`, `sequences.ts`, Unity, and Unreal), which is the floor datum of the Even HaShtiyah. Its three-etzba projection is 3/24 amah / 0.06 m (Yoma 5:2, 53b). The exact centre follows the commission. The stone’s historical location and footprint cannot be recovered from that Mishnah alone.
 
 The monumental face is 100 a / 48 m wide and rises 100 a / 48 m above the floor to Y 110 a / 52.80 m. This adapts the overall Middos envelope. The Kodesh ceiling is Y 50 a / 24 m. The Devir ceiling at Y 30 a / 14.4 m completes the 20 a / 9.6 m cube of I Melachim 6:20. The clerestory is Y 38–46 a / 18.24–22.08 m. Cut the windows through the upper side walls. The outer mass in the collision model reserves the wings and upper storeys. It is not a prescription to bury the windows.
 

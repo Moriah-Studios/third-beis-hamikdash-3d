@@ -613,9 +613,39 @@ function buildUnhewnStoneAltarProp(s: Stage) {
 function buildSummit(s: Stage) {
   // With the temple hidden the Jerusalem terrain is several metres below the court datum.
   const hill = new Parts();
-  const earth = s.surface(0xb99b72);
+  const earth = s.surface(0xffffff);
+  earth.vertexColors = true;
   const outcrop = s.surface(0xcbb494);
-  hill.turn(earth, [[58, -28], [44, -16], [32, -7], [22, -1.7], [13, 0], [0, 0]]);
+  const summitProfile: [number, number][] = [
+    [58, -28], [51, -21.6], [44, -15.8], [38, -10.8], [32, -6.8],
+    [27, -3.9], [22, -1.75], [18, -0.68], [15, -0.18], [12.5, 0], [0, 0],
+  ];
+  const earthGeo = new THREE.LatheGeometry(
+    summitProfile.map(([r, h]) => new THREE.Vector2(r, h)),
+    32,
+  );
+  earthGeo.computeVertexNormals();
+  const pos = earthGeo.getAttribute('position');
+  const nrm = earthGeo.getAttribute('normal');
+  const colors = new Float32Array(pos.count * 3);
+  const ridgeColor = new THREE.Color(0xc5a77e);
+  const midSlopeColor = new THREE.Color(0xb29166);
+  const lowerSlopeColor = new THREE.Color(0x8d7a58);
+  const shade = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+    const tHeight = THREE.MathUtils.clamp(-vy / 28, 0, 1);
+    const slopeTilt = THREE.MathUtils.clamp(1 - nrm.getY(i), 0, 1);
+    if (tHeight < 0.35) shade.lerpColors(ridgeColor, midSlopeColor, tHeight / 0.35);
+    else shade.lerpColors(midSlopeColor, lowerSlopeColor, (tHeight - 0.35) / 0.65);
+    const organic = 1 + 0.032 * sin(vx * 0.17 + vz * 0.13) + 0.022 * cos(vx * 0.29 - vz * 0.23);
+    const factor = organic * (1 - slopeTilt * 0.11);
+    colors[i * 3] = Math.min(1, shade.r * factor);
+    colors[i * 3 + 1] = Math.min(1, shade.g * factor);
+    colors[i * 3 + 2] = Math.min(1, shade.b * factor);
+  }
+  earthGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  hill.add(earth, earthGeo);
   // Irregular organic Mount Moriah limestone ledges & scattered fieldstones (no uniform ring).
   for (let i = 0; i < 38; i++) {
     const a = i * 2.39996 + 0.55 * sin(i * 3.1);

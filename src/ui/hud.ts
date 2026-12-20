@@ -924,6 +924,7 @@ export class TempleHUD {
   private readonly compact = window.matchMedia(COMPACT_QUERY);
   private readonly landscapeShort = window.matchMedia('(max-height: 500px) and (pointer: coarse), (max-width: 820px) and (max-height: 500px)');
   private stageResizeObserver?: ResizeObserver;
+  private liveRowResizeObserver?: ResizeObserver;
   private sheet: SheetSize = 'normal';
   private dock: SheetDock = 'bottom';
   private drawerOpener: HTMLElement | null = null;
@@ -1268,6 +1269,7 @@ export class TempleHUD {
   dispose(): void {
     this.listeners.abort();
     this.stageResizeObserver?.disconnect();
+    this.liveRowResizeObserver?.disconnect();
     this.compact.removeEventListener('change', this.onCompactChange);
     window.clearTimeout(this.toastTimer);
     this.minimap.dispose();
@@ -1303,7 +1305,25 @@ export class TempleHUD {
     this.syncMeasuring();
     this.bind();
     this.observeStageHeight();
+    this.observeLiveRowHeight();
     this.showGuideList(this.guideList);
+  }
+
+  private publishLiveRowHeight(): void {
+    const h = Math.ceil(this.ref('liveRow').getBoundingClientRect().height);
+    if (h > 0) this.element.style.setProperty('--hud-live-row-h', `${h}px`);
+    else this.element.style.removeProperty('--hud-live-row-h');
+  }
+
+  private observeLiveRowHeight(): void {
+    this.liveRowResizeObserver?.disconnect();
+    const row = this.ref('liveRow');
+    const publish = (): void => this.publishLiveRowHeight();
+    publish();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.liveRowResizeObserver = new ResizeObserver(publish);
+      this.liveRowResizeObserver.observe(row);
+    }
   }
 
   private observeStageHeight(): void {
@@ -1491,6 +1511,7 @@ export class TempleHUD {
     if (!live) {
       promoEl.hidden = true;
       this.element.classList.remove('has-live-promo');
+      this.publishLiveRowHeight();
       this.syncFeaturedPlay();
       return;
     }
@@ -1515,6 +1536,7 @@ export class TempleHUD {
       this.write('livePromoText', promo.cta[lang]);
       this.ref('livePromoBtn').title = promo.loaderTitle[lang];
     }
+    this.publishLiveRowHeight();
     this.syncFeaturedPlay();
   }
 
@@ -1532,6 +1554,7 @@ export class TempleHUD {
       button.title = tip;
       button.setAttribute('aria-label', tip);
     }
+    this.publishLiveRowHeight();
   }
 
   private syncFestivals(): void {
@@ -1748,6 +1771,7 @@ export class TempleHUD {
       }
       this.ref('livePromo').hidden = true;
       this.element.classList.remove('has-live-promo');
+      this.publishLiveRowHeight();
     });
     click(this.ref('liveDay'), () => {
       // Switch to warm sunlit late morning (10:30) and leave live-night follow cleanly.

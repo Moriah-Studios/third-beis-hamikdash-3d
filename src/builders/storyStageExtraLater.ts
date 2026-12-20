@@ -402,6 +402,23 @@ function applyBoxUvs(geo: THREE.BufferGeometry, tileMeters = 3.2): THREE.BufferG
   return geo;
 }
 
+function applyAshlarFinish(group: THREE.Object3D, tileMeters = 3.2, colorMatch?: number): void {
+  const ashlarTex = makeAshlarTexture();
+  if (!ashlarTex) return;
+  let used = false;
+  group.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const mat = child.material;
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+    if (colorMatch !== undefined && mat.color.getHex() !== colorMatch) return;
+    applyBoxUvs(child.geometry, tileMeters);
+    mat.map = ashlarTex;
+    mat.needsUpdate = true;
+    used = true;
+  });
+  if (!used) ashlarTex.dispose();
+}
+
 /** Hollow two-tier bridge with coursed ashlar limestone, parapet coping bevels, and staggered upper openings. */
 export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group {
   const p = new PropModel();
@@ -463,18 +480,7 @@ export function buildCausewayArchProp(bridge: Causeway = BRIDGE): THREE.Group {
     }
   }
   const group = p.finish('Kidron arches upon arches');
-  const ashlarTex = makeAshlarTexture();
-  if (ashlarTex) {
-    group.traverse((child) => {
-      if (!(child instanceof THREE.Mesh)) return;
-      applyBoxUvs(child.geometry, 3.2);
-      const mat = child.material;
-      if (mat instanceof THREE.MeshStandardMaterial) {
-        mat.map = ashlarTex;
-        mat.needsUpdate = true;
-      }
-    });
-  }
+  applyAshlarFinish(group, 3.2);
   return group;
 }
 
@@ -1147,7 +1153,9 @@ function mountTerrace(stage: Staging): void {
   for (const side of SIGNS) {
     p.box('marble', [(east - west) * AMAH, 0.32, 0.34], [((west + east) / 2 - x) * AMAH, 0.16, (1 + side * 14.8) * AMAH]);
   }
-  stage.put(p.finish('Har HaMishchah ritual terrace'), [x, y, z]);
+  const terrace = p.finish('Har HaMishchah ritual terrace');
+  applyAshlarFinish(terrace, 3.2, finishes.stone[0]);
+  stage.put(terrace, [x, y, z]);
 }
 
 function parahCauseway(stage: Staging): void {
@@ -1379,19 +1387,27 @@ function hakhelAudience(stage: Staging, cheering: boolean, dense: boolean): void
     }
   }
   // Exact cedar floorboards inside templeEras.galleries(): exclude all four 40-amah unroofed corner Lishkos
-  // AND the East Gate doorway opening (|z| < 7 amos).
+  // AND the 10-amah North, South, and East Gate doorway openings.
   const boards = SHENI.levels.nashim + 12.45;
   const gallery = SHENI.nashim.halfWidth - 5.4;
   const nsX0 = SHENI.nashim.x0 + 42.5;
   const nsX1 = SHENI.nashim.x1 - 42.5;
-  const nsCount = 7;
-  for (const s of SIGNS) for (let i = 0; i < nsCount; i++) {
-    const x = lerp(nsX0, nsX1, i / (nsCount - 1));
-    const z = s * gallery;
-    const depth = i % 2 === 0 ? 0 : 1.7;
-    const stand = z + s * depth;
-    const floor = boards + (depth ? 0.60 : 0);
-    people.woman_sheni.push({ at: [x, floor, stand], yaw: facing(x, stand, BIMAH_X, 0), variant: i % 2 });
+  const gateCenterX = (SHENI.nashim.x0 + SHENI.nashim.x1) / 2;
+  const nsSpans: readonly [number, number][] = [
+    [nsX0, gateCenterX - 7.5],
+    [gateCenterX + 7.5, nsX1],
+  ];
+  for (const s of SIGNS) {
+    let idx = 0;
+    for (const [xa, xb] of nsSpans) for (let i = 0; i < 3; i++) {
+      const x = lerp(xa, xb, i / 2);
+      const z = s * gallery;
+      const depth = idx % 2 === 0 ? 0 : 1.7;
+      const stand = z + s * depth;
+      const floor = boards + (depth ? 0.60 : 0);
+      people.woman_sheni.push({ at: [x, floor, stand], yaw: facing(x, stand, BIMAH_X, 0), variant: idx % 2 });
+      idx++;
+    }
   }
   // East gallery split north and south of the East Gate opening (valid span: |z| ∈ [9.5, 25.0]).
   const eastX = SHENI.nashim.x1 - 5.4;

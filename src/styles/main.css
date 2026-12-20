@@ -451,10 +451,12 @@ html[lang='he'] {
   from { box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.75), 0 0 0 2px rgba(79, 208, 138, 0.6); }
   to { box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.75), 0 0 0 10px rgba(79, 208, 138, 0); }
 }
-.hud.has-live .hud-help { top: 104px; }
-/* A long card ends below the pill. */
+/* Push keyboard hint and stage card below the live/promo/night row, including wrapped 2-row states (EN & HE RTL). */
+.hud:is(.has-live, .has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 30px) + 6px); }
+.hud.has-live:is(.has-live-promo, .has-night-hint) .hud-help { top: calc(68px + var(--hud-live-row-h, 66px) + 6px); }
 @media (min-width: 860px) {
-  .hud.has-live .hud-stage { max-height: min(50vh, calc(100vh - 106px - var(--hud-base))); }
+  .hud:is(.has-live, .has-live-promo, .has-night-hint) .hud-stage { max-height: min(50vh, calc(100vh - 76px - var(--hud-live-row-h, 30px) - var(--hud-base))); }
+  .hud.has-live:is(.has-live-promo, .has-night-hint) .hud-stage { max-height: min(50vh, calc(100vh - 76px - var(--hud-live-row-h, 66px) - var(--hud-base))); }
 }
 
 /* It opens over the card of the stage while the pointer or the keyboard is on the pill. */
