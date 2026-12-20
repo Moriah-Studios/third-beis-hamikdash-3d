@@ -2,7 +2,7 @@
  * Pointer input on the scene: a hover label, and a click that opens the sources
  * of what it hits. It never stops an event, so orbit and zoom work as before.
  */
-import type { SourcePicker } from '../engine/sourcePicker';
+import type { PickHit, SourcePicker } from '../engine/sourcePicker';
 
 /** A press that moves further than this, in CSS pixels, is a drag. Fingers wander more than a mouse. */
 const CLICK_SLOP = { mouse: 5, touch: 10 } as const;
@@ -14,8 +14,8 @@ export interface SceneInspectorOptions {
   picker: SourcePicker;
   /** False while nothing may be inspected: other HUD modes and camera flights. */
   active(): boolean;
-  hover(id: string | null, x: number, y: number): void;
-  open(id: string): void;
+  hover(id: string | null, x: number, y: number, personKey?: string): void;
+  open(id: string, personKey?: string): void;
 }
 
 export class SceneInspector {
@@ -76,8 +76,8 @@ export class SceneInspector {
     if (!press || event.pointerId !== press.id) return;
     this.press = null;
     if (press.moved || !this.options.active()) return;
-    const id = this.search(event.clientX, event.clientY);
-    if (id) this.options.open(id);
+    const hit = this.search(event.clientX, event.clientY);
+    if (hit) this.options.open(hit.sourceId, hit.personKey);
   }
 
   private schedule(): void {
@@ -90,19 +90,19 @@ export class SceneInspector {
     if (!this.inside || this.press || !this.options.active()) return this.clear();
     const { x, y } = this.pointer;
     const start = performance.now();
-    const id = this.search(x, y);
+    const hit = this.search(x, y);
     const end = performance.now();
     // On a slow machine, spend no more than a quarter of the time on hover.
     this.nextSearch = end + Math.max(HOVER_INTERVAL, (end - start) * 3);
-    this.hovered = id !== null;
-    this.options.canvas.style.cursor = id ? 'pointer' : '';
-    this.options.hover(id, x, y);
+    this.hovered = hit !== null;
+    this.options.canvas.style.cursor = hit ? 'pointer' : '';
+    this.options.hover(hit?.sourceId ?? null, x, y, hit?.personKey);
   };
 
-  private search(x: number, y: number): string | null {
+  private search(x: number, y: number): PickHit | null {
     const box = this.options.canvas.getBoundingClientRect();
     if (!box.width || !box.height) return null;
-    return this.options.picker.pick(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
+    return this.options.picker.pickHit(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2);
   }
 
   private clear(): void {

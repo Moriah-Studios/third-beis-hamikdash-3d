@@ -28,6 +28,28 @@ import type { QualityPreset, TimeOfDay } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
+import { createNearHeroPool } from './sculptedHumanLoader';
+
+export interface RawWorldCallout {
+  readonly personKey: string;
+  readonly personaId: string;
+  readonly stationId: HarHabayisStationId;
+  readonly x: number;
+  readonly y: number;
+  readonly opacity: number;
+  readonly isReply: boolean;
+}
+
+export interface PersonWorldState {
+  readonly personKey: string;
+  readonly personaId: string;
+  readonly stationId: HarHabayisStationId;
+  readonly phaseKey: string;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+}
 
 export interface HarHabayisLifeController {
   readonly group: THREE.Group;
@@ -48,6 +70,12 @@ export interface HarHabayisLifeController {
   setStationHidden(id: HarHabayisStationId | string, hidden: boolean): void;
   /** Optional listener fired once per weekday-night patrol cycle when the Ish Har HaBayis strikes the sleeping Levite (Middos 1:2). */
   setStrikeListener(cb: ((worldPos: { x: number; y: number; z: number }) => void) | null): void;
+  /** Trigger a short physical reaction (turn toward viewer, lift head, nod) for an interactive character card. */
+  interactWithPerson(personKey: string): boolean;
+  /** World-space position & live arc phase of one person (in metres), for Follow Camera & Character Cards. */
+  getPersonWorldState(personKey: string): PersonWorldState | null;
+  /** Projected screen positions of nearby overheard voices (zero GC scratch vectors, max 2 callouts). */
+  getVisibleCallouts(camera: THREE.Camera, width: number, height: number, viewerWorldPos?: THREE.Vector3): RawWorldCallout[];
   setVisible(visible: boolean): void;
   setQuality(quality: QualityPreset): void;
   /**
@@ -132,7 +160,7 @@ const DYES_SHENI = [0xe4dcc8, 0x4d627d, 0x6e3645, 0xd9ceb5, 0x6d7754, 0xc4a87e, 
 /** Biblical wool/linen earth palette: natural fleece cream, ochre, terracotta, cedar brown, desert sage, techeiles trim. */
 const DYES_BIBLICAL = [0xa8553a, 0x3c5f8a, 0xc29346, 0x7b563c, 0xe2d5ba, 0x75825b, 0x945238, 0x664935, 0xd2be94, 0xb27e48, 0x4b6a88].map(linear);
 /** Modern Bayis Shlishi modest Yom Tov women's dress palette: deep navy, burgundy/wine, forest emerald, plum/aubergine, warm cream/champagne, slate blue, charcoal-plum, olive-teal. */
-const DYES_WOMEN_MODERN = [0x1c2b48, 0x6b2234, 0x1f4b3c, 0x4b2848, 0xd8cdb8, 0x3b5370, 0x382b3b, 0x2a5452].map(linear);
+const DYES_WOMEN_MODERN = [0x1c2b48, 0x6b2234, 0x1f4b3c, 0x4b2848, 0xd8cdb8, 0x3b5370, 0x382b3b, 0x2a5452, 0xf0ebe0, 0xe6dfd0].map(linear);
 /** Second Temple Judean women's natural wool/linen dyes: terracotta rose, indigo, ochre-gold, sage, madder crimson, warm ivory, dusty plum. */
 const DYES_WOMEN_SHENI = [0xb36454, 0x38527a, 0xc49545, 0x6e8262, 0x8d3540, 0xe4dac4, 0x6e4a60].map(linear);
 /** Biblical women's woven wool/linen dyes: warm cream, indigo, crimson, ochre, olive, russet. */
@@ -144,6 +172,56 @@ const TICHEL_GOLD = linear(0xd6bf8a);
 const WOMAN_HAT_PLUM = linear(0x2d2236);
 const WOMAN_HAT_BAND = linear(0x6e3a4b);
 const DYES = DYES_BIBLICAL;
+/** Independent skin-tone multipliers across Klal Yisrael heritage (11 tones: fair Ashkenazi through Ethiopian deep bronze-brown). */
+const SKIN_RANGE: readonly RGB[] = [
+  [1.14, 1.07, 1.02], // 0: fair Ashkenazi rosy-olive
+  [1.08, 1.02, 0.96], // 1: fair warm peach-olive
+  [1.04, 0.99, 0.92], // 2: light olive
+  [1.01, 0.96, 0.88], // 3: light golden olive
+  [0.94, 0.86, 0.76], // 4: sun-warmed Mediterranean tan
+  [0.99, 0.91, 0.74], // 5: golden ochre
+  [0.86, 0.75, 0.62], // 6: warm olive-tan (Sefardi / Mizrachi)
+  [0.80, 0.67, 0.54], // 7: warm bronze (Teimani / Mizrachi)
+  [0.72, 0.58, 0.46], // 8: deep warm bronze-olive (Teimani)
+  [0.54, 0.40, 0.31], // 9: rich warm brown (Ethiopian Beta Israel)
+  [0.46, 0.34, 0.26], // 10: deep warm mahogany-brown (Ethiopian Beta Israel)
+];
+/** Independent hair/beard/peyos tones (9 tones — decoupled from skin tint via aHairMask & aAltColor). */
+const HAIR_RANGE: readonly RGB[] = [
+  linear(0x161210), // 0: jet black
+  linear(0x281b13), // 1: deep espresso
+  linear(0x472f1d), // 2: warm dark brown
+  linear(0x634025), // 3: chestnut
+  linear(0x7c4324), // 4: warm auburn
+  linear(0x8c6d46), // 5: light sandy-brown (Ashkenazi)
+  linear(0x9c4622), // 6: red-auburn / gingi (Ashkenazi)
+  linear(0x746d66), // 7: salt-and-pepper
+  linear(0xd8d3c9), // 8: silver-white
+];
+/** Independent garment trim / sash / shawl accent palettes per era. */
+const TRIM_ANCIENT: readonly RGB[] = [
+  linear(0x1f497d), // techeiles indigo
+  linear(0x6b2248), // argaman wine
+  linear(0x9a3228), // madder crimson
+  linear(0x3a6450), // olive-sage
+  linear(0xaa7b36), // ochre-gold
+  linear(0x523724), // cedar-brown
+];
+const TRIM_MODERN: readonly RGB[] = [
+  linear(0x10131b), // black silk
+  linear(0x1b2d52), // midnight navy
+  linear(0x5b1824), // burgundy tie/accent
+  linear(0x263240), // slate charcoal
+  linear(0x333b4a), // pewter grey
+  linear(0xcfa442), // Sefardi rabbinic gold brocade
+  linear(0x9e2a2b), // Ethiopian tibeb crimson-gold
+  linear(0x264b8a), // Bukharian royal blue-gold
+  linear(0x3a2a1e), // dark espresso silk
+];
+
+export type Heritage = 'ashkenazi' | 'sefardi' | 'mizrachi' | 'teimani' | 'ethiopian' | 'levantine';
+const trimsForEra = (era: TempleEraId): readonly RGB[] =>
+  era === 'bayis_shlishi' ? TRIM_MODERN : TRIM_ANCIENT;
 
 function dyesForEra(era: TempleEraId): readonly RGB[] {
   if (era === 'bayis_shlishi') return DYES_MODERN;
@@ -189,6 +267,10 @@ interface LoftOptions {
   readonly paint?: (ring: number, side: number, color: RGB) => RGB;
   /** Per-vertex dye mask (1 = tinted by instanceColor, 0 = fixed vertex color such as white shirt/tzitzis). */
   readonly dye?: number | ((ring: number, side: number) => number);
+  /** Per-vertex hair/beard/peyos mask (1 = tinted by aAltColor on head meshes). */
+  readonly hairMask?: number | ((ring: number, side: number) => number);
+  /** Per-vertex trim/sash/border mask (1 = tinted by aAltColor on cloth meshes). */
+  readonly trimMask?: number | ((ring: number, side: number) => number);
   /** Radial multiplier by ring index and azimuth angle (0 = front +Z). */
   readonly ripple?: (ring: number, angle: number) => number;
   readonly at?: THREE.Matrix4;
@@ -206,12 +288,22 @@ class Shape {
   private readonly normals: number[] = [];
   private readonly colors: number[] = [];
   private readonly dyes: number[] = [];
+  private readonly hairMasks: number[] = [];
+  private readonly trimMasks: number[] = [];
   private readonly index: number[] = [];
 
   get empty(): boolean { return this.index.length === 0; }
 
   /** Add corners and triangles. The normals follow from the triangles that share a corner. */
-  private patch(points: readonly P3[], triangles: readonly number[], color: (i: number) => RGB, at?: THREE.Matrix4, dye: (i: number) => number = () => 1): void {
+  private patch(
+    points: readonly P3[],
+    triangles: readonly number[],
+    color: (i: number) => RGB,
+    at?: THREE.Matrix4,
+    dye: (i: number) => number = () => 1,
+    hairMask: (i: number) => number = () => 0,
+    trimMask: (i: number) => number = () => 0,
+  ): void {
     const first = this.positions.length / 3;
     const placed = points.map((p) => {
       corner.set(...p);
@@ -237,11 +329,13 @@ class Shape {
       this.normals.push(...(l > 1e-9 ? [x / l, y / l, z / l] : [0, 1, 0]));
       this.colors.push(...color(i));
       this.dyes.push(dye(i));
+      this.hairMasks.push(hairMask(i));
+      this.trimMasks.push(trimMask(i));
     });
   }
 
   /** A skin over rings, from the lowest to the highest. */
-  loft(rings: readonly Ring[], sides: number, { top, topAt = 0, color = WHITE, paint, dye, ripple, at, base = false }: LoftOptions = {}): this {
+  loft(rings: readonly Ring[], sides: number, { top, topAt = 0, color = WHITE, paint, dye, hairMask, trimMask, ripple, at, base = false }: LoftOptions = {}): this {
     const points: P3[] = [];
     const triangles: number[] = [];
     rings.forEach(({ y, w, d = w, z = 0 }, j) => {
@@ -276,18 +370,34 @@ class Shape {
         : typeof dye === 'function'
           ? (i) => dye(floor(i / sides), i % sides)
           : () => dye,
+      hairMask === undefined
+        ? undefined
+        : typeof hairMask === 'function'
+          ? (i) => hairMask(floor(i / sides), i % sides)
+          : () => hairMask,
+      trimMask === undefined
+        ? undefined
+        : typeof trimMask === 'function'
+          ? (i) => trimMask(floor(i / sides), i % sides)
+          : () => trimMask,
     );
     return this;
   }
 
   /** Flat triangles, three corners each, that share nothing. */
-  facets(corners: readonly P3[], color: RGB, at?: THREE.Matrix4, dye = 1): this {
-    this.patch(corners, range(corners.length), () => color, at, () => dye);
+  facets(corners: readonly P3[], color: RGB, at?: THREE.Matrix4, dye = 1, hairMask = 0): this {
+    this.patch(corners, range(corners.length), () => color, at, () => dye, () => hairMask);
     return this;
   }
 
   /** A cloth over rows of points, from the left to the right of the one who wears it, and from the top down. */
-  sheet(rows: readonly (readonly P3[])[], color: (row: number, i: number) => RGB, dye: number | ((row: number, i: number) => number) = 1): this {
+  sheet(
+    rows: readonly (readonly P3[])[],
+    color: (row: number, i: number) => RGB,
+    dye: number | ((row: number, i: number) => number) = 1,
+    hairMask: number | ((row: number, i: number) => number) = 0,
+    trimMask: number | ((row: number, i: number) => number) = 0,
+  ): this {
     const n = rows[0]!.length;
     const triangles = range(rows.length - 1).flatMap((j) => range(n - 1).flatMap((i) => {
       const a = j * n + i;
@@ -299,6 +409,8 @@ class Shape {
       (i) => color(floor(i / n), i % n),
       undefined,
       typeof dye === 'function' ? (i) => dye(floor(i / n), i % n) : () => dye,
+      typeof hairMask === 'function' ? (i) => hairMask(floor(i / n), i % n) : () => hairMask,
+      typeof trimMask === 'function' ? (i) => trimMask(floor(i / n), i % n) : () => trimMask,
     );
     return this;
   }
@@ -359,6 +471,8 @@ class Shape {
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, alpha ? 4 : 3));
     if (!alpha) {
       g.setAttribute('aDye', new THREE.Float32BufferAttribute(this.dyes, 1));
+      g.setAttribute('aHairMask', new THREE.Float32BufferAttribute(this.hairMasks, 1));
+      g.setAttribute('aTrimMask', new THREE.Float32BufferAttribute(this.trimMasks, 1));
       const uvs = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
         const px = this.positions[i * 3]!;
@@ -391,33 +505,31 @@ const detailSides = (d: MeshDetail, far: number, near: number, hi: number): numb
 
 /** A robe with a knotted sash, neckline collar hem & crisp Techeiles/indigo Tallis border stripes, from hem to neck. */
 function robeShape(detail: MeshDetail): THREE.BufferGeometry {
-  const sash: RGB = [0.5, 0.27, 0.25];
-  const borderBlue: RGB = linear(0x1f497d);
-  const collarTrim: RGB = linear(0x284b78);
   const sides = detailSides(detail, 8, 14, 22);
   const skirtRipple = (ring: number, a: number): number => 1 + (0.042 * max(0, 1 - ring / 7.2)) * cos(7 * a + ring * 0.25);
   const chestRipple = (ring: number, a: number): number => 1 + (ring === 1 || ring === 2 ? 0.024 * cos(5 * a) : 0);
   const shape = new Shape()
     .loft([
       { y: 0.03, w: 0.48, d: 0.435, c: shade(WHITE, 0.72) },
-      { y: 0.16, w: 0.468, d: 0.424, c: shade(borderBlue, 0.88) },
-      { y: 0.26, w: 0.458, d: 0.415, c: borderBlue },
+      { y: 0.16, w: 0.468, d: 0.424, c: shade(WHITE, 0.88) },
+      { y: 0.26, w: 0.458, d: 0.415, c: WHITE },
       { y: 0.35, w: 0.449, d: 0.406, c: shade(WHITE, 0.82) },
-      { y: 0.41, w: 0.443, d: 0.400, c: shade(borderBlue, 0.94) },
+      { y: 0.41, w: 0.443, d: 0.400, c: shade(WHITE, 0.94) },
       { y: 0.56, w: 0.43, d: 0.385, c: shade(WHITE, 0.84) },
       { y: 1.08, w: 0.385, d: 0.335, c: shade(WHITE, 0.91) },
       { y: 1.54, w: 0.355, d: 0.29, c: shade(WHITE, 0.89) },
       { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) },
     ], sides, {
       paint: folds(0.14),
-      dye: (ring) => (ring === 1 || ring === 2 || ring === 4 ? 0.24 : 1),
+      dye: (ring) => (ring === 1 || ring === 2 || ring === 4 ? 0 : 1),
+      trimMask: (ring) => (ring === 1 || ring === 2 || ring === 4 ? 0.92 : 0),
       ripple: skirtRipple,
     })
     .loft([
-      { y: 1.88, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
-      { y: 1.98, w: 0.356, d: 0.282, c: sash },
-      { y: 2.08, w: 0.35, d: 0.275, c: shade(sash, 0.94) },
-    ], sides, { color: sash, dye: 0.22 })
+      { y: 1.88, w: 0.35, d: 0.275, c: shade(WHITE, 0.94) },
+      { y: 1.98, w: 0.356, d: 0.282, c: WHITE },
+      { y: 2.08, w: 0.35, d: 0.275, c: shade(WHITE, 0.94) },
+    ], sides, { color: WHITE, dye: 0, trimMask: 0.95 })
     .loft([
       { y: 2.06, w: 0.335, d: 0.265, c: shade(WHITE, 0.92) },
       { y: 2.42, w: 0.395, d: 0.275, c: shade(WHITE, 0.96) },
@@ -426,23 +538,23 @@ function robeShape(detail: MeshDetail): THREE.BufferGeometry {
     ], sides, { paint: folds(0.07), ripple: chestRipple, top: 3.06 })
     // Clean woven neckline collar hem
     .loft([
-      { y: 2.84, w: 0.262, d: 0.194, c: shade(collarTrim, 0.84) },
-      { y: 2.91, w: 0.236, d: 0.178, c: collarTrim },
-    ], detailSides(detail, 6, 10, 16), { color: collarTrim, dye: 0.35 });
+      { y: 2.84, w: 0.262, d: 0.194, c: shade(WHITE, 0.84) },
+      { y: 2.91, w: 0.236, d: 0.178, c: WHITE },
+    ], detailSides(detail, 6, 10, 16), { color: WHITE, dye: 0, trimMask: 0.85 });
   if (detail !== 'far') {
     // Waist-sash knot & asymmetric hanging woven sash ends on the front-left hip
     const kSides = detail === 'hi' ? 8 : 6;
     shape.loft([
-      { y: 1.91, w: 0.056, d: 0.046, c: shade(sash, 0.84) },
-      { y: 1.98, w: 0.070, d: 0.056, c: shade(sash, 1.06) },
-      { y: 2.05, w: 0.054, d: 0.044, c: shade(sash, 0.90) },
-    ], kSides, { color: sash, dye: 0.18, base: true, top: 2.07, at: spot(0.11, 0, 0.278) });
+      { y: 1.91, w: 0.056, d: 0.046, c: shade(WHITE, 0.84) },
+      { y: 1.98, w: 0.070, d: 0.056, c: shade(WHITE, 1.06) },
+      { y: 2.05, w: 0.054, d: 0.044, c: shade(WHITE, 0.90) },
+    ], kSides, { color: WHITE, dye: 0, trimMask: 0.95, base: true, top: 2.07, at: spot(0.11, 0, 0.278) });
     for (const [dx, yEnd, dz, k] of [[-0.028, 1.32, 0.014, 0.92], [0.032, 1.20, 0.008, 1.04]] as const) {
       shape.loft([
-        { y: yEnd, w: 0.036, d: 0.020, c: shade(sash, k * 0.86) },
-        { y: lerp(yEnd, 1.95, 0.5), w: 0.032, d: 0.018, c: shade(sash, k) },
-        { y: 1.96, w: 0.028, d: 0.018, c: shade(sash, k * 0.94) },
-      ], 6, { color: sash, dye: 0.18, base: true, at: spot(0.11 + dx, 0, 0.286 + dz) });
+        { y: yEnd, w: 0.036, d: 0.020, c: shade(WHITE, k * 0.86) },
+        { y: lerp(yEnd, 1.95, 0.5), w: 0.032, d: 0.018, c: shade(WHITE, k) },
+        { y: 1.96, w: 0.028, d: 0.018, c: shade(WHITE, k * 0.94) },
+      ], 6, { color: WHITE, dye: 0, trimMask: 0.95, base: true, at: spot(0.11 + dx, 0, 0.286 + dz) });
     }
   }
   return shape.build();
@@ -506,11 +618,10 @@ function seatedShape(detail: MeshDetail): THREE.BufferGeometry {
 
 /** One who sits on the ground with his legs crossed below the robe, with indigo Tallis hem border & collar hem. */
 function groundedShape(detail: MeshDetail): THREE.BufferGeometry {
-  const borderBlue: RGB = linear(0x1f497d);
   return new Shape()
     .loft([
       { y: 0.03, w: 0.74, d: 0.62, z: 0.14, c: shade(WHITE, 0.7) },
-      { y: 0.16, w: 0.72, d: 0.59, z: 0.134, c: borderBlue },
+      { y: 0.16, w: 0.72, d: 0.59, z: 0.134, c: WHITE },
       { y: 0.25, w: 0.695, d: 0.56, z: 0.125, c: shade(WHITE, 0.84) },
       { y: 0.36, w: 0.64, d: 0.50, z: 0.10, c: shade(WHITE, 0.92) },
       { y: 0.56, w: 0.46, d: 0.36, z: 0.02, c: shade(WHITE, 0.78) },
@@ -518,15 +629,16 @@ function groundedShape(detail: MeshDetail): THREE.BufferGeometry {
       { y: 1.38, w: 0.40, d: 0.24, z: -0.035 },
     ], detailSides(detail, 8, 12, 20), {
       paint: folds(0.08),
-      dye: (ring) => (ring === 1 ? 0.24 : 1),
+      dye: (ring) => (ring === 1 ? 0 : 1),
+      trimMask: (ring) => (ring === 1 ? 0.92 : 0),
       ripple: (ring, a) => 1 + (ring < 4 ? 0.035 * cos(4 * a) : 0.02 * cos(6 * a)),
       top: 1.74,
       topAt: -0.03,
     })
     .loft([
-      { y: 1.48, w: 0.245, d: 0.185, z: -0.03, c: shade(borderBlue, 0.88) },
-      { y: 1.56, w: 0.215, d: 0.165, z: -0.03, c: borderBlue },
-    ], detailSides(detail, 6, 10, 16), { color: borderBlue, dye: 0.35 })
+      { y: 1.48, w: 0.245, d: 0.185, z: -0.03, c: shade(WHITE, 0.88) },
+      { y: 1.56, w: 0.215, d: 0.165, z: -0.03, c: WHITE },
+    ], detailSides(detail, 6, 10, 16), { color: WHITE, dye: 0, trimMask: 0.88 })
     .build();
 }
 
@@ -541,7 +653,7 @@ const LIP_TONE = linear(0xb0755c);
 /** High/Ultra sculpted facial features: brows, eyes, sculpted ears, optional lips & peyos. */
 function addFaceSculpt(
   shape: Shape,
-  hair: RGB,
+  _hair: RGB,
   { woman = false, hasBeard = false, peyos = false }: { woman?: boolean; hasBeard?: boolean; peyos?: boolean },
 ): void {
   const earX = woman ? 0.162 : 0.178;
@@ -549,7 +661,6 @@ function addFaceSculpt(
   const eyeY = woman ? 0.262 : 0.272;
   const eyeZ = woman ? 0.186 : 0.202;
   const browY = woman ? 0.302 : 0.312;
-  const browColor = shade(hair, woman ? 0.82 : 0.72);
   const flush = (k: number): RGB => [SKIN[0] * k * 1.07, SKIN[1] * k * 0.95, SKIN[2] * k * 0.93];
   for (const s of signs) {
     // Sculpted ear shell on each side of the head
@@ -563,18 +674,18 @@ function addFaceSculpt(
     shape.loft([
       { y: eyeY - 0.015, w: 0.022, d: 0.014, c: EYE_DARK },
       { y: eyeY + 0.015, w: 0.022, d: 0.014, c: EYE_DARK },
-    ], 6, { color: EYE_DARK, top: eyeY + 0.019, base: true, at: spot(s * eyeX, 0, eyeZ) });
+    ], 6, { color: EYE_DARK, dye: 0, hairMask: 0, top: eyeY + 0.019, base: true, at: spot(s * eyeX, 0, eyeZ) });
     shape.loft([
-      { y: browY - 0.009, w: 0.038, d: 0.013, c: browColor },
-      { y: browY + 0.009, w: 0.036, d: 0.012, c: browColor },
-    ], 6, { color: browColor, top: browY + 0.012, base: true, at: spot(s * (eyeX + 0.004), 0, eyeZ + 0.006) });
+      { y: browY - 0.009, w: 0.038, d: 0.013, c: WHITE },
+      { y: browY + 0.009, w: 0.036, d: 0.012, c: WHITE },
+    ], 6, { color: WHITE, dye: 0, hairMask: 1, top: browY + 0.012, base: true, at: spot(s * (eyeX + 0.004), 0, eyeZ + 0.006) });
     // Sculpted Chassidish peyos framing the cheeks when wearing shtreimel/spodik
     if (peyos) {
       shape.loft([
-        { y: 0.02, w: 0.022, d: 0.022, z: 0.01, c: shade(hair, 0.86) },
-        { y: 0.14, w: 0.028, d: 0.028, z: 0.006, c: hair },
-        { y: 0.28, w: 0.032, d: 0.030, z: 0.002, c: shade(hair, 0.95) },
-      ], 6, { color: hair, base: true, at: spot(s * 0.168, 0, 0.055) });
+        { y: 0.02, w: 0.022, d: 0.022, z: 0.01, c: shade(WHITE, 0.86) },
+        { y: 0.14, w: 0.028, d: 0.028, z: 0.006, c: WHITE },
+        { y: 0.28, w: 0.032, d: 0.030, z: 0.002, c: shade(WHITE, 0.95) },
+      ], 6, { color: WHITE, dye: 0, hairMask: 1, base: true, at: spot(s * 0.168, 0, 0.055) });
     }
   }
   if (!hasBeard) {
@@ -607,6 +718,71 @@ function addSuitLapels(shape: Shape, topY: number, waistY: number, chestZ: numbe
   }
 }
 
+/** Volumetric cheek-to-chin layered beard with sculpted arched mustache & feathered serrated lock tips. */
+function addRealisticBeard(shape: Shape, detail: MeshDetail, beard: number): void {
+  if (beard <= 0) return;
+  const hi = detail === 'hi';
+  // 1. Darkened inner depth core beneath the jaw so side profiles show genuine beard fullness.
+  const bCols = detailSides(detail, 6, 10, 14);
+  const bRows = detailSides(detail, 3, 5, 7);
+  if (detail !== 'far') {
+    const coreCols = max(4, Math.floor(bCols * 0.7));
+    const coreRows = max(2, bRows - 1);
+    const coreGrid: P3[][] = range(coreRows + 1).map((r) => {
+      const f = r / coreRows;
+      return range(coreCols + 1).map((j) => {
+        const u = (j / coreCols) * 2 - 1;
+        const a = u * 1.24;
+        const hang = (1 - u * u * 0.74) * beard * 0.90;
+        const y = lerp(0.168 - u * u * 0.036, 0.056 - hang, f);
+        const radW = lerp(0.168, 0.104, f * 0.82);
+        const radD = lerp(0.194, 0.214, f * 0.72);
+        return [sin(a) * radW, y, 0.020 + cos(a) * radD];
+      });
+    });
+    shape.sheet(coreGrid, (r) => shade(WHITE, 0.62 - 0.10 * (r / coreRows)), 0, 1);
+  }
+  // 2. Sculpted outer cheek-to-chin locks with clustered vertical ridges & feathered serrated lower tips.
+  const beardGrid: P3[][] = range(bRows + 1).map((r) => {
+    const f = r / bRows;
+    return range(bCols + 1).map((j) => {
+      const u = (j / bCols) * 2 - 1;
+      const a = u * 1.34;
+      const tipFeather = (0.12 * sin(u * 18.0 + 0.4) + 0.07 * sin(u * 29.0 - 0.8)) * smoothstep(f, 0.55, 1);
+      const hang = (1 - u * u * 0.70) * beard * (1 + tipFeather);
+      const y = lerp(0.184 - u * u * 0.042, 0.050 - hang, f);
+      const lockWave = (0.010 * sin(u * 16.0 + f * 2.1) + 0.006 * sin(u * 27.0 - f * 1.4)) * smoothstep(f, 0.1, 0.75);
+      const radW = lerp(0.180, 0.114, f * 0.78) + lockWave;
+      const radD = lerp(0.208, 0.244, f * 0.74) * (1 - 0.10 * f * f) + lockWave * 0.85;
+      return [sin(a) * radW, y, 0.024 + cos(a) * radD];
+    });
+  });
+  shape.sheet(beardGrid, (r, j) => {
+    const u = (j / bCols) * 2 - 1;
+    const f = r / bRows;
+    const crest = 0.5 + 0.5 * sin(u * 22.0 + sin(f * 5.0) * 0.7);
+    const fine = hi ? 0.5 + 0.5 * sin(u * 40.0 - f * 6.0) : 0.5;
+    const tone = lerp(0.76, 1.12, crest * 0.72 + fine * 0.28) * (0.94 + 0.08 * (1 - abs(u)) - 0.08 * f);
+    return shade(WHITE, tone);
+  }, 0, 1);
+  // 3. Arched upper-lip mustache curving down to mouth corners while leaving the lower lip clear.
+  if (beard >= 0.08) {
+    const mCols = detailSides(detail, 4, 6, 8);
+    const mGrid: P3[][] = [0, 1].map((r) =>
+      range(mCols + 1).map((j) => {
+        const u = (j / mCols) * 2 - 1;
+        const archY = 0.146 - 0.024 * abs(u) ** 1.45 - r * (0.024 + 0.012 * (1 - abs(u)));
+        const zOff = 0.228 + 0.018 * (1 - u * u * 0.85) + (r === 0 ? 0.004 : 0.008);
+        return [u * 0.095, archY, zOff - abs(u) * 0.024];
+      }),
+    );
+    shape.sheet(mGrid, (_r, j) => {
+      const u = (j / mCols) * 2 - 1;
+      return shade(WHITE, 0.84 + 0.24 * (0.5 + 0.5 * sin(u * 20.0)));
+    }, 0, 1);
+  }
+}
+
 /** A head on its neck. The origin is the pit of the neck. */
 function headShape(detail: MeshDetail, hair: RGB, { beard, turban }: { beard: number; turban: boolean }): THREE.BufferGeometry {
   const shape = new Shape();
@@ -620,9 +796,17 @@ function headShape(detail: MeshDetail, hair: RGB, { beard, turban }: { beard: nu
     shape.loft(faceRings, sides, {
       paint: (ring, side) => {
         const r = hi && ring >= 1 ? ring - 1 : ring;
-        if (r >= 2 && back(side)) return hair;
+        if (r >= 2 && back(side)) return WHITE;
         const browShade = r === 3 ? 0.72 : r === 2 ? 0.95 : r === 1 ? 0.9 : 0.82;
         return shade(SKIN, browShade);
+      },
+      dye: (ring, side) => {
+        const r = hi && ring >= 1 ? ring - 1 : ring;
+        return r >= 2 && back(side) ? 0 : 1;
+      },
+      hairMask: (ring, side) => {
+        const r = hi && ring >= 1 ? ring - 1 : ring;
+        return r >= 2 && back(side) ? 1 : 0;
       },
     })
       .loft([
@@ -658,27 +842,50 @@ function headShape(detail: MeshDetail, hair: RGB, { beard, turban }: { beard: nu
     [0, 0.148, 0.270], [0, 0.125, 0.216], [0.038, 0.15, 0.202],
   ], shade(SKIN, 1.04));
   if (hi) addFaceSculpt(shape, hair, { hasBeard: beard > 0 });
-  if (beard) {
-    // Sculpted multi-row curved beard wrapping around cheeks & jaw down to rounded tip
-    const bCols = detailSides(detail, 4, 6, 10);
-    const bRows = detailSides(detail, 2, 4, 6);
-    const beardGrid: P3[][] = range(bRows + 1).map((r) => {
-      const f = r / bRows;
-      return range(bCols + 1).map((j) => {
-        const u = (j / bCols) * 2 - 1;
-        const a = u * 1.32;
-        const hang = (1 - u * u * 0.72) * beard;
-        const y = lerp(0.18 - u * u * 0.04, 0.055 - hang, f);
-        const radW = lerp(0.178, 0.115, f * 0.8);
-        const radD = lerp(0.205, 0.238, f * 0.75);
-        return [sin(a) * radW, y, 0.025 + cos(a) * radD];
-      });
-    });
-    shape.sheet(beardGrid, (r, j) => {
-      const u = (j / bCols) * 2 - 1;
-      const strand = hi ? (j % 2 ? -0.04 : 0.03) : 0;
-      return shade(hair, 0.90 + 0.10 * (1 - abs(u)) - 0.08 * (r / bRows) + strand);
-    });
+  addRealisticBeard(shape, detail, beard);
+  return shape.build();
+}
+
+/** Youthful beardless child head: clean face with optional modest kippah / ancient headcloth. */
+function childHeadShape(detail: MeshDetail, modern: boolean): THREE.BufferGeometry {
+  const shape = new Shape();
+  const sides = detailSides(detail, 8, 12, 18);
+  const back = (side: number): boolean => cos((side / sides) * TAU) < -0.10;
+  shape.loft([
+    { y: -0.06, w: 0.125, d: 0.135, z: 0.01 },
+    { y: 0.08, w: 0.165, d: 0.185, z: 0.025 },
+    { y: 0.22, w: 0.186, d: 0.198, z: 0.022 },
+    { y: 0.35, w: 0.195, d: 0.205, z: 0.016 },
+    { y: 0.49, w: 0.155, d: 0.168, z: -0.008 },
+  ], sides, {
+    paint: (ring, side) => {
+      if (ring >= 4 || (ring >= 2 && back(side))) return WHITE;
+      return shade(SKIN, ring === 3 ? 0.88 : ring === 2 ? 0.99 : ring === 1 ? 0.94 : 0.85);
+    },
+    dye: (ring, side) => (ring >= 4 || (ring >= 2 && back(side)) ? 0 : 1),
+    hairMask: (ring, side) => (ring >= 4 || (ring >= 2 && back(side)) ? 1 : 0),
+    top: 0.56,
+    topAt: -0.015,
+  });
+  shape.facets([
+    [-0.028, 0.16, 0.196], [0, 0.156, 0.244], [0, 0.275, 0.208],
+    [0, 0.156, 0.244], [0.028, 0.16, 0.196], [0, 0.275, 0.208],
+    [-0.028, 0.16, 0.196], [0, 0.138, 0.205], [0, 0.156, 0.244],
+    [0, 0.156, 0.244], [0, 0.138, 0.205], [0.028, 0.16, 0.196],
+  ], shade(SKIN, 1.03));
+  if (detail === 'hi') addFaceSculpt(shape, DARK_HAIR, { woman: true, hasBeard: false });
+  if (modern) {
+    shape.loft([
+      { y: 0.425, w: 0.158, d: 0.172, z: -0.026, c: KIPPAH_DARK },
+      { y: 0.495, w: 0.136, d: 0.148, z: -0.028, c: KIPPAH_DARK },
+      { y: 0.548, w: 0.078, d: 0.088, z: -0.026, c: shade(KIPPAH_DARK, 1.15) },
+    ], sides, { color: KIPPAH_DARK, dye: 0, hairMask: 0, top: 0.578, topAt: -0.024 });
+  } else {
+    shape.loft([
+      { y: 0.36, w: 0.204, d: 0.214, z: 0.002, c: shade(TURBAN, 0.88) },
+      { y: 0.46, w: 0.198, d: 0.208, z: -0.008, c: TURBAN },
+      { y: 0.54, w: 0.142, d: 0.150, z: -0.014, c: shade(TURBAN, 0.96) },
+    ], sides, { color: TURBAN, dye: 0, hairMask: 0, top: 0.59, topAt: -0.016 });
   }
   return shape.build();
 }
@@ -706,18 +913,31 @@ const sleeveShape = (detail: MeshDetail): THREE.BufferGeometry =>
 const handShape = (detail: MeshDetail = 'near'): THREE.BufferGeometry => {
   const s = new Shape()
     .loft([
-      { y: 0.78, w: 0.058, d: 0.044, c: shade(SKIN, 0.92) },
-      { y: 0.93, w: 0.084, d: 0.044, c: SKIN },
-      { y: 1.09, w: 0.084, d: 0.038, c: shade(SKIN, 1.02) },
-      { y: 1.23, w: 0.062, d: 0.026, c: shade(SKIN, 0.98) },
-    ], detail === 'hi' ? 14 : 8, { color: SKIN, top: 1.3 });
-  if (detail === 'hi') {
-    // Sculpted thumb silhouette on inner palm edge
+      { y: 0.78, w: 0.056, d: 0.044, c: shade(SKIN, 0.92) },
+      { y: 0.93, w: 0.084, d: 0.046, c: SKIN },
+      { y: 1.07, w: 0.088, d: 0.036, c: shade(SKIN, 1.03) },
+    ], detail === 'hi' ? 12 : 8, { color: SKIN, top: 1.11 });
+  if (detail === 'hi' || detail === 'near') {
+    const fSides = detail === 'hi' ? 6 : 5;
+    // 4 distinct tapered fingers (index, middle, ring, pinky) + opposing angled thumb
+    const fingers: readonly (readonly [number, number, number])[] = [
+      [-0.062, 0.20, 0.017],
+      [-0.021, 0.225, 0.018],
+      [0.022, 0.208, 0.017],
+      [0.061, 0.165, 0.015],
+    ];
+    for (const [fx, fLen, fR] of fingers) {
+      s.loft([
+        { y: 1.06, w: fR * 1.05, d: fR * 0.95, c: shade(SKIN, 0.97) },
+        { y: 1.06 + fLen * 0.55, w: fR * 0.92, d: fR * 0.85, z: 0.006, c: SKIN },
+        { y: 1.06 + fLen, w: fR * 0.68, d: fR * 0.60, z: 0.014, c: shade(SKIN, 1.05) },
+      ], fSides, { color: shade(SKIN, 1.03), top: 1.07 + fLen, topAt: 0.014, at: spot(fx, 0, 0) });
+    }
     s.loft([
-      { y: 0.92, w: 0.026, d: 0.024, c: shade(SKIN, 0.94) },
-      { y: 1.06, w: 0.024, d: 0.022, c: SKIN },
-      { y: 1.15, w: 0.018, d: 0.017, c: shade(SKIN, 1.02) },
-    ], 8, { color: SKIN, top: 1.18, at: spot(0.082, 0, 0.022) });
+      { y: 0.91, w: 0.026, d: 0.024, c: shade(SKIN, 0.94) },
+      { y: 1.04, w: 0.022, d: 0.020, z: 0.010, c: SKIN },
+      { y: 1.14, w: 0.016, d: 0.015, z: 0.018, c: shade(SKIN, 1.04) },
+    ], fSides, { color: SKIN, top: 1.16, topAt: 0.018, at: spot(0.088, 0, 0.018) });
   }
   return s.build();
 };
@@ -728,22 +948,41 @@ const FOOT = { heel: 0.13, toes: 0.36 } as const;
 function footShape(detail: MeshDetail): THREE.BufferGeometry {
   // A loft that lies on its back: it runs from the heel to the toes, and what is -z for a ring is up for the foot.
   const ring = (y: number, w: number, high: number, c: RGB): Ring => ({ y, w, d: high / 2, z: -high / 2, c });
-  return new Shape()
+  const s = new Shape()
     .loft([
       ring(-0.1, 0.065, 0.12, shade(SKIN, 0.88)),
       ring(0.04, 0.082, 0.148, SKIN),
-      ring(0.15, 0.094, 0.118, SKIN),
-      ring(0.24, 0.105, 0.085, SKIN),
-      ring(0.325, 0.085, 0.058, shade(SKIN, 1.04)),
+      ring(0.14, 0.092, 0.118, SKIN),
+      ring(0.24, 0.106, 0.082, SKIN),
     ], detailSides(detail, 8, 10, 16), {
-      color: shade(SKIN, 1.06), base: true, top: FOOT.toes, topAt: -0.035, at: spot(0, 0, 0, 0, PI / 2),
+      color: shade(SKIN, 1.04), base: true, top: 0.27, topAt: -0.032, at: spot(0, 0, 0, 0, PI / 2),
     })
     .loft([
-      { y: 0.07, w: 0.075, d: 0.085, z: -0.03 },
-      { y: 0.21, w: 0.072, d: 0.076, z: -0.04 },
-      { y: 0.36, w: 0.07, d: 0.07, z: -0.05 },
-    ], detailSides(detail, 6, 8, 14), { color: shade(SKIN, 0.9) })
-    .build();
+      { y: 0.07, w: 0.078, d: 0.086, z: -0.03 },
+      { y: 0.19, w: 0.082, d: 0.078, z: -0.038 }, // subtle ankle malleoli bulge
+      { y: 0.36, w: 0.070, d: 0.070, z: -0.05 },
+    ], detailSides(detail, 6, 8, 14), { color: shade(SKIN, 0.9) });
+  if (detail === 'hi' || detail === 'near') {
+    const tSides = detail === 'hi' ? 6 : 5;
+    // 5 distinct graduated bare toes extending cleanly forward along +Z, resting flush on y = 0
+    const toes: readonly (readonly [number, number, number])[] = [
+      [-0.064, 0.115, 0.029],
+      [-0.020, 0.106, 0.021],
+      [0.019, 0.092, 0.019],
+      [0.054, 0.076, 0.017],
+      [0.085, 0.060, 0.015],
+    ];
+    for (const [tx, tLen, tR] of toes) {
+      s.loft([
+        ring(0.23, tR * 1.04, tR * 1.9, SKIN),
+        ring(0.23 + tLen * 0.65, tR * 0.92, tR * 1.7, shade(SKIN, 1.03)),
+        ring(0.23 + tLen, tR * 0.72, tR * 1.35, shade(SKIN, 1.06)),
+      ], tSides, {
+        color: shade(SKIN, 1.05), base: true, top: 0.24 + tLen, topAt: -tR * 0.65, at: spot(tx, 0, 0, 0, PI / 2),
+      });
+    }
+  }
+  return s.build();
 }
 
 const frontAngle = (side: number, sides: number): number => {
@@ -1015,9 +1254,17 @@ function modernHeadShape(
   shape.loft(headRings, sides, {
     paint: (ring, side) => {
       const r = hi && ring >= 1 ? ring - 1 : ring;
-      if (r >= 4 || (r >= 2 && back(side))) return hair;
+      if (r >= 4 || (r >= 2 && back(side))) return WHITE;
       const browShade = r === 3 ? 0.84 : r === 2 ? 0.96 : r === 1 ? 0.9 : 0.82;
       return shade(SKIN, browShade);
+    },
+    dye: (ring, side) => {
+      const r = hi && ring >= 1 ? ring - 1 : ring;
+      return r >= 4 || (r >= 2 && back(side)) ? 0 : 1;
+    },
+    hairMask: (ring, side) => {
+      const r = hi && ring >= 1 ? ring - 1 : ring;
+      return r >= 4 || (r >= 2 && back(side)) ? 1 : 0;
     },
     top: 0.56,
     topAt: -0.02,
@@ -1029,27 +1276,7 @@ function modernHeadShape(
     [0, 0.148, 0.270], [0, 0.125, 0.216], [0.038, 0.15, 0.202],
   ], shade(SKIN, 1.04));
   if (hi) addFaceSculpt(shape, hair, { hasBeard: beard > 0, peyos: hat === 'shtreimel' || hat === 'spodik' });
-  if (beard) {
-    const bCols = detailSides(detail, 4, 6, 10);
-    const bRows = detailSides(detail, 2, 4, 6);
-    const beardGrid: P3[][] = range(bRows + 1).map((r) => {
-      const f = r / bRows;
-      return range(bCols + 1).map((j) => {
-        const u = (j / bCols) * 2 - 1;
-        const a = u * 1.32;
-        const hang = (1 - u * u * 0.72) * beard;
-        const y = lerp(0.18 - u * u * 0.04, 0.055 - hang, f);
-        const radW = lerp(0.178, 0.115, f * 0.8);
-        const radD = lerp(0.205, 0.238, f * 0.75);
-        return [sin(a) * radW, y, 0.025 + cos(a) * radD];
-      });
-    });
-    shape.sheet(beardGrid, (r, j) => {
-      const u = (j / bCols) * 2 - 1;
-      const strand = hi ? (j % 2 ? -0.04 : 0.03) : 0;
-      return shade(hair, 0.90 + 0.10 * (1 - abs(u)) - 0.08 * (r / bRows) + strand);
-    });
-  }
+  addRealisticBeard(shape, detail, beard);
   const hatSides = detailSides(detail, 8, 12, 22);
   if (hat === 'fedora') {
     shape.loft([
@@ -1061,6 +1288,7 @@ function modernHeadShape(
       { y: 0.552, w: 0.132, d: 0.175, z: -0.006, c: shade(HAT_DARK, 0.92) },
     ], hatSides, {
       color: HAT_DARK,
+      dye: 0,
       base: true,
       ripple: (r, a) => (r >= 4 ? 1 - 0.07 * abs(sin(a)) * smoothstep(cos(a), 0.1, 0.9) : 1),
       top: 0.545,
@@ -1077,6 +1305,7 @@ function modernHeadShape(
       { y: 0.530, w: 0.172, d: 0.194, z: 0.002, c: shade(HAT_DARK, 0.94) },
     ], hatSides, {
       color: HAT_DARK,
+      dye: 0,
       base: true,
       top: 0.528,
       topAt: 0.002,
@@ -1091,6 +1320,7 @@ function modernHeadShape(
       { y: 0.646, w: 0.165, d: 0.174, z: -0.008, c: SHTREIMEL_TOP },
     ], hatSides, {
       color: SHTREIMEL_TOP,
+      dye: 0,
       base: true,
       paint: (r, s, c) => (r < 4 ? shade(c, s % 2 ? 0.86 : 1.12) : c),
       ripple: (r, a) => (r > 0 && r < 4 ? 1 + 0.028 * sin(a * 9 + r * 1.5) : 1),
@@ -1106,6 +1336,7 @@ function modernHeadShape(
       { y: 0.548, w: 0.185, d: 0.195, z: -0.01, c: SHTREIMEL_TOP },
     ], hatSides, {
       color: SHTREIMEL_TOP,
+      dye: 0,
       base: true,
       paint: (r, s, c) => (r < 4 ? shade(c, s % 2 ? 0.86 : 1.08) : c),
       ripple: (r, a) => (r > 0 && r < 4 ? 1 + 0.032 * sin(a * 9 + r * 1.7) : 1),
@@ -1117,7 +1348,7 @@ function modernHeadShape(
       { y: 0.425, w: 0.156, d: 0.168, z: -0.032, c: shade(KIPPAH_DARK, 0.9) },
       { y: 0.495, w: 0.132, d: 0.145, z: -0.035, c: KIPPAH_DARK },
       { y: 0.548, w: 0.075, d: 0.085, z: -0.032, c: shade(KIPPAH_DARK, 1.15) },
-    ], hatSides, { color: KIPPAH_DARK, top: 0.576, topAt: -0.028 });
+    ], hatSides, { color: KIPPAH_DARK, dye: 0, top: 0.576, topAt: -0.028 });
   } else {
     shape.loft([
       { y: 0.395, w: 0.175, d: 0.188, z: -0.02, c: SERUGAH_BLUE },
@@ -1126,6 +1357,7 @@ function modernHeadShape(
       { y: 0.562, w: 0.075, d: 0.084, z: -0.02, c: shade(SERUGAH_BLUE, 1.16) },
     ], hatSides, {
       color: SERUGAH_BLUE,
+      dye: 0,
       paint: (r, s, c) => (r === 0 ? (s % 2 === 0 ? SHIRT_WHITE : SERUGAH_GOLD) : r === 1 && s % 3 === 0 ? shade(SHIRT_WHITE, 0.92) : c),
       top: 0.585,
       topAt: -0.018,
@@ -1174,18 +1406,17 @@ function modernWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
       { y: 2.66, w: 0.372, d: 0.232, z: 0.005 },
       { y: 2.86, w: 0.218, d: 0.168, z: 0.01, c: shade(WHITE, 0.95) },
     ], sides, { paint: folds(0.05), top: 3.03, topAt: 0.01 })
-    // Modest jewel/round neckline collar trim
+    // Modest jewel/round neckline collar trim (clears sloped bodice cone without z-fighting)
     .loft([
-      { y: 2.84, w: 0.222, d: 0.172, z: 0.012, c: shade(SHIRT_WHITE, 0.92) },
-      { y: 2.91, w: 0.194, d: 0.156, z: 0.012, c: shade(SHIRT_WHITE, 0.97) },
-    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0 });
+      { y: 2.84, w: 0.232, d: 0.180, z: 0.012, c: shade(SHIRT_WHITE, 0.92) },
+      { y: 2.91, w: 0.208, d: 0.164, z: 0.012, c: shade(SHIRT_WHITE, 0.97) },
+    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 2.93, topAt: 0.012 });
   return shape.build();
 }
 
 /** Biblical & Second Temple women's attire: full-length pleated tunic, knotted woven sash, neckline collar hem & softly draped outer shawl/mantle (radid / himation) with indigo border stripe. */
 function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
-  const shawlTrim: RGB = linear(0x224878);
   const skirtRipple = (ring: number, a: number): number => 1 + (0.048 * (1 - ring / 4.2)) * cos(9 * a + ring * 0.28);
   const shape = new Shape()
     .loft([
@@ -1251,8 +1482,8 @@ function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   );
   shape.sheet(shawlGrid, (r, j) => {
     const shadeK = 0.98 - r * 0.04 - (j % 2 ? 0.05 : 0);
-    return r >= shawlRings.length - 2 ? shade(shawlTrim, shadeK) : shade(TURBAN, shadeK);
-  }, (r) => (r >= shawlRings.length - 2 ? 0.20 : 0.22));
+    return r >= shawlRings.length - 2 ? shade(WHITE, shadeK) : shade(TURBAN, shadeK);
+  }, (r) => (r >= shawlRings.length - 2 ? 0 : 0.22), 0, (r) => (r >= shawlRings.length - 2 ? 0.92 : 0));
   return shape.build();
 }
 
@@ -1268,10 +1499,12 @@ function addWomanFace(shape: Shape, detail: MeshDetail, sides: number, crownHair
     : [W_NECK, W_JAW, W_CHEEK, W_BROW];
   shape.loft(rings, sides, {
     paint: (ring, side) => {
-      if (crownHair && (ring >= 4 || (ring >= 2 && back(side)))) return crownHair;
+      if (crownHair && (ring >= 4 || (ring >= 2 && back(side)))) return WHITE;
       const browShade = ring === 3 ? 0.86 : ring === 2 ? 0.97 : ring === 1 ? 0.93 : 0.85;
       return shade(SKIN, browShade);
     },
+    dye: (ring, side) => (crownHair && (ring >= 4 || (ring >= 2 && back(side))) ? 0 : 1),
+    hairMask: (ring, side) => (crownHair && (ring >= 4 || (ring >= 2 && back(side))) ? 1 : 0),
     ...(crownHair ? { top: 0.545, topAt: -0.015 } : {}),
   });
   // Softer, delicate sculpted nasal bridge on +Z (zero beard)
@@ -1298,6 +1531,8 @@ function womanVeilShape(detail: MeshDetail, modern: boolean): THREE.BufferGeomet
       { y: 0.535, w: 0.168, d: 0.215, z: -0.042, c: shade(TICHEL_NAVY, 1.08) },
     ], sides, {
       color: TICHEL_NAVY,
+      dye: 0,
+      hairMask: 0,
       paint: (r, s, c) => (r <= 1 ? shade(TICHEL_GOLD, s % 2 ? 0.9 : 1.04) : shade(c, s % 2 ? 0.92 : 1.04)),
       ripple: (r, a) => 1 + (r >= 1 ? 0.028 * sin(a * 4 + r * 1.1) : 0),
       top: 0.578,
@@ -1316,7 +1551,7 @@ function womanVeilShape(detail: MeshDetail, modern: boolean): THREE.BufferGeomet
         return [w * sin(a), y, zOff + d * cos(a)];
       }),
     );
-    shape.sheet(grid, (r, j) => shade(TICHEL_NAVY, 0.96 - r * 0.07 - (j % 2 ? 0.05 : 0)));
+    shape.sheet(grid, (r, j) => shade(TICHEL_NAVY, 0.96 - r * 0.07 - (j % 2 ? 0.05 : 0)), 0, 0);
   } else {
     // Ancient / Biblical woven head-veil (mitpachat) framing the face and falling softly to the shoulders
     shape.loft([
@@ -1359,7 +1594,7 @@ function womanSheitelShape(detail: MeshDetail): THREE.BufferGeometry {
   shape.loft([
     { y: 0.345, w: 0.184, d: 0.198, z: 0.010, c: HEADBAND_DARK },
     { y: 0.405, w: 0.182, d: 0.196, z: 0.005, c: shade(HEADBAND_DARK, 1.15) },
-  ], sides, { color: HEADBAND_DARK });
+  ], sides, { color: HEADBAND_DARK, dye: 0, hairMask: 0 });
   // Sculpted shoulder-length hair curtain framing the cheeks and falling softly to the shoulders
   const cols = detailSides(detail, 6, 10, 16);
   const rows: readonly (readonly [number, number, number, number])[] = [
@@ -1375,7 +1610,7 @@ function womanSheitelShape(detail: MeshDetail): THREE.BufferGeometry {
       return [w * wave * sin(a), y, zOff + d * wave * cos(a)];
     }),
   );
-  shape.sheet(grid, (r, j) => shade(SHEITEL_HAIR, 1.06 - r * 0.06 - (j % 2 ? 0.07 : 0)));
+  shape.sheet(grid, (r, j) => shade(WHITE, 1.06 - r * 0.06 - (j % 2 ? 0.07 : 0)), 0, 1);
   return shape.build();
 }
 
@@ -1397,7 +1632,7 @@ function womanHatShape(detail: MeshDetail): THREE.BufferGeometry {
       return [w * sin(a), y, zOff + d * cos(a)];
     }),
   );
-  shape.sheet(hairGrid, (r, j) => shade(SHEITEL_HAIR, 1.02 - r * 0.06 - (j % 2 ? 0.06 : 0)));
+  shape.sheet(hairGrid, (r, j) => shade(WHITE, 1.02 - r * 0.06 - (j % 2 ? 0.06 : 0)), 0, 1);
   // Modest Yom Tov beret / pillbox hat with satin ribbon trim
   shape.loft([
     { y: 0.345, w: 0.204, d: 0.214, z: 0.002, c: WOMAN_HAT_BAND },
@@ -1407,6 +1642,8 @@ function womanHatShape(detail: MeshDetail): THREE.BufferGeometry {
     { y: 0.562, w: 0.145, d: 0.152, z: -0.018, c: shade(WOMAN_HAT_PLUM, 1.05) },
   ], sides, {
     color: WOMAN_HAT_PLUM,
+    dye: 0,
+    hairMask: 0,
     base: true,
     paint: (r, s, c) => (r <= 1 ? WOMAN_HAT_BAND : shade(c, s % 2 ? 0.93 : 1.04)),
     top: 0.575,
@@ -1421,14 +1658,14 @@ function womanHatShape(detail: MeshDetail): THREE.BufferGeometry {
 
 const FIGURE_PARTS = [
   'robe', 'seated', 'grounded', 'kapote', 'shirt', 'sacredRobe', 'sacredSeated', 'womanDress',
-  'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead', 'shorn', 'bare',
+  'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead', 'shorn', 'bare', 'childHead',
   'womanVeil', 'womanSheitel', 'womanHat', 'arm', 'sleeve', 'foot',
 ] as const;
 type FigurePart = (typeof FIGURE_PARTS)[number];
-const SWAPPABLE_PARTS = ['robe', 'seated', 'grounded', 'womanDress', 'man', 'elder', 'womanVeil', 'sleeve'] as const;
+const SWAPPABLE_PARTS = ['robe', 'seated', 'grounded', 'womanDress', 'man', 'elder', 'childHead', 'womanVeil', 'sleeve'] as const;
 const LAYERS = [
   ...FIGURE_PARTS, 'hand', 'patch',
-  'rod', 'cage', 'basket', 'coin', 'flame', 'glow', 'steam',
+  'rod', 'cage', 'basket', 'scroll', 'satchel', 'coin', 'flame', 'glow', 'steam',
 ] as const;
 type LayerName = (typeof LAYERS)[number];
 /** These follow another layer, instance by instance, and read the same matrices. */
@@ -1451,6 +1688,32 @@ function loavesShape(): THREE.BufferGeometry {
   const spots: readonly P3[] = [[0, 0.16, 0], [0.24, 0.08, 0.1], [-0.2, 0.08, 0.18], [0.06, 0.08, -0.25], [-0.24, 0.08, -0.12]];
   spots.forEach(([x, y, z], i) => shape.loft([{ y: -0.06, w: 0.17, c: shade(BREAD, 0.7) }, { y: 0.05, w: 0.18 }], 5, { color: shade(BREAD, 0.9 + 0.06 * i), top: 0.13, at: spot(x, y, z, i) }));
   return shape.build();
+}
+
+/** A rolled Torah scroll / sefer on wooden atzei chaim rollers. */
+function scrollShape(): THREE.BufferGeometry {
+  const s = new Shape();
+  s.loft([{ y: -0.32, w: 0.065, c: shade(PARCHMENT, 0.92) }, { y: 0.32, w: 0.065, c: PARCHMENT }], 8, { color: PARCHMENT, base: true, top: 0.34, dye: 0 });
+  for (const x of [-0.075, 0.075]) {
+    s.log([x, -0.38, 0], [x, 0.38, 0], 0.022, CEDAR, 6);
+  }
+  s.loft([{ y: -0.05, w: 0.078, c: linear(0x284e8a) }, { y: 0.05, w: 0.078, c: linear(0x284e8a) }], 8, { color: linear(0x284e8a), dye: 0 });
+  return s.build();
+}
+
+/** A modest woven pilgrim satchel carried over the side hip (zero staff inside Har HaBayis). */
+function satchelShape(): THREE.BufferGeometry {
+  return new Shape()
+    .loft([
+      { y: -0.22, w: 0.16, d: 0.09, c: shade(WICKER, 0.78) },
+      { y: 0.02, w: 0.21, d: 0.11, c: WICKER },
+      { y: 0.22, w: 0.18, d: 0.09, c: shade(WICKER, 0.92) },
+    ], 8, { color: WICKER, dye: 0, base: true, top: 0.25 })
+    .loft([
+      { y: 0.16, w: 0.19, d: 0.098, c: shade(CEDAR, 0.9) },
+      { y: 0.24, w: 0.185, d: 0.096, c: CEDAR },
+    ], 8, { color: CEDAR, dye: 0 })
+    .build();
 }
 
 /** A round of triangles that is strong in the middle and gone at the rim. */
@@ -1477,6 +1740,7 @@ function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false
     case 'sacredHead': return headShape(detail, DARK_HAIR, { beard: 0.24, turban: true });
     case 'shorn': return headShape(detail, DARK_HAIR, { beard: 0.2, turban: false });
     case 'bare': return headShape(detail, SKIN, { beard: 0, turban: false });
+    case 'childHead': return childHeadShape(detail, modern);
     case 'womanVeil': return womanVeilShape(detail, modern);
     case 'womanSheitel': return womanSheitelShape(detail);
     case 'womanHat': return womanHatShape(detail);
@@ -1489,6 +1753,8 @@ function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false
     case 'rod': return new Shape().log([0, 0, 0], [0, 1, 0], 1, shade(WHITE, 0.62), 6).build();
     case 'cage': return cageShape();
     case 'basket': return loavesShape();
+    case 'scroll': return scrollShape();
+    case 'satchel': return satchelShape();
     case 'coin': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
     // Use the same RGBA vertex layout as steam, so these share a shader program.
     case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build(() => 1);
@@ -1515,7 +1781,7 @@ const glowing = (name: string, blending: THREE.Blending, more: THREE.MeshBasicMa
   new THREE.MeshBasicMaterial({ name, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending, ...more });
 
 /** Stock materials only, so that no shader is compiled which the engine does not have already. */
-function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' | 'matte' | 'metal' | 'patch' | 'fire' | 'steam', THREE.Material> {
+function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' | 'head' | 'matte' | 'metal' | 'patch' | 'fire' | 'steam', THREE.Material> {
   // Two sides in one pass. A second pass for each would double its draw calls.
   const flat = { side: THREE.DoubleSide, forceSinglePass: true } as const;
   const cloth = new THREE.MeshStandardMaterial({
@@ -1529,8 +1795,14 @@ function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' |
   cloth.onBeforeCompile = (shader) => {
     shader.uniforms.uNightBounce = uNightBounce;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aDye;')
-      .replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('instanceColor.rgb', 'mix(vec3(1.0), instanceColor.rgb, aDye)'));
+      .replace('#include <common>', '#include <common>\nattribute float aDye;\nattribute float aTrimMask;\nattribute vec3 aAltColor;')
+      .replace(
+        '#include <color_vertex>',
+        THREE.ShaderChunk.color_vertex.replace(
+          'vColor.rgb *= instanceColor.rgb;',
+          'vColor.rgb *= mix(mix(vec3(1.0), instanceColor.rgb, aDye), aAltColor, aTrimMask);',
+        ),
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;')
       .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
@@ -1548,6 +1820,54 @@ function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' |
   };
   cloth.customProgramCacheKey = () => 'har-habayis-cloth-dye';
   cloth.userData.tsl = { uNightBounce };
+  const head = new THREE.MeshStandardMaterial({ name: 'har-habayis-head', vertexColors: true, roughness: 0.78, metalness: 0 });
+  head.defines = { ...head.defines, TB_NO_POINT_LIGHTS: '' };
+  head.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightBounce = uNightBounce;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aDye;\nattribute float aHairMask;\nattribute vec3 aAltColor;\nvarying float vHairMask;\nvarying vec3 vHeadPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHairMask = aHairMask;\nvHeadPos = position;')
+      .replace(
+        '#include <color_vertex>',
+        THREE.ShaderChunk.color_vertex.replace(
+          'vColor.rgb *= instanceColor.rgb;',
+          'vColor.rgb *= mix(mix(vec3(1.0), instanceColor.rgb, aDye), aAltColor, aHairMask);',
+        ),
+      );
+    const physChunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
+      /* glsl */ `reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
+      {
+        vec3 tbDc = material.diffuseColor;
+        float tbIsSkin = step( tbDc.g * 1.06, tbDc.r ) * step( tbDc.b * 1.05, tbDc.g ) * smoothstep( 0.08, 0.24, tbDc.r ) * ( 1.0 - vHairMask );
+        if ( tbIsSkin > 0.5 ) {
+          float tbRawNL = dot( geometryNormal, directLight.direction );
+          float tbWrap = max( 0.0, ( tbRawNL + 0.36 ) / 1.36 );
+          float tbBand = smoothstep( -0.26, 0.05, tbRawNL ) * ( 1.0 - smoothstep( 0.05, 0.36, tbRawNL ) );
+          float tbExtra = max( 0.0, tbWrap - dotNL );
+          reflectedLight.directDiffuse += directLight.color * material.diffuseContribution * ( vec3( 0.92, 0.36, 0.20 ) * ( tbBand * 0.20 + tbExtra * 0.26 ) ) * ( 1.0 - F ) * RECIPROCAL_PI;
+        }
+      }`,
+    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNightBounce;\nvarying float vHairMask;\nvarying vec3 vHeadPos;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        if ( vHairMask > 0.5 ) {
+          float tbHAng = atan( vHeadPos.x, vHeadPos.z );
+          float tbStrand = 0.5 + 0.5 * ( sin( tbHAng * 95.0 + sin( vHeadPos.y * 18.0 ) * 1.1 ) * 0.72 + sin( tbHAng * 190.0 - vHeadPos.y * 9.0 ) * 0.28 );
+          diffuseColor.rgb *= 0.86 + 0.24 * tbStrand;
+        }`)
+      .replace('#include <lights_physical_pars_fragment>', physChunk)
+      .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+        if ( vHairMask > 0.5 ) {
+          float tbHNdotV = saturate( dot( normal, normalize( vViewPosition ) ) );
+          float tbHRim = pow( 1.0 - tbHNdotV, 2.6 );
+          reflectedLight.indirectSpecular += vec3( 0.88, 0.78, 0.66 ) * tbHRim * 0.14;
+        }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNightBounce;');
+  };
+  head.customProgramCacheKey = () => 'har-habayis-head-dual';
+  head.userData.tsl = { uNightBounce };
   const matte = new THREE.MeshStandardMaterial({ name: 'har-habayis-props', vertexColors: true, roughness: 0.82, metalness: 0 });
   matte.defines = { ...matte.defines, TB_NO_POINT_LIGHTS: '' };
   matte.onBeforeCompile = (shader) => {
@@ -1578,6 +1898,7 @@ function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' |
   metal.defines = { ...metal.defines, TB_NO_POINT_LIGHTS: '' };
   return {
     cloth,
+    head,
     matte,
     metal,
     patch: glowing('har-habayis-patch', THREE.NormalBlending, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -1588,9 +1909,9 @@ function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' |
 
 const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
   robe: 'cloth', seated: 'cloth', grounded: 'cloth', kapote: 'cloth', shirt: 'cloth', sacredRobe: 'cloth', sacredSeated: 'cloth', womanDress: 'cloth',
-  man: 'matte', elder: 'matte', flatHat: 'matte', spodik: 'matte', kippah: 'matte', serugah: 'matte', sacredHead: 'matte', shorn: 'matte', bare: 'matte',
-  womanVeil: 'matte', womanSheitel: 'matte', womanHat: 'matte', arm: 'cloth', sleeve: 'cloth',
-  hand: 'matte', foot: 'matte', patch: 'patch', rod: 'matte', cage: 'matte', basket: 'matte', coin: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
+  man: 'head', elder: 'head', flatHat: 'head', spodik: 'head', kippah: 'head', serugah: 'head', sacredHead: 'head', shorn: 'head', bare: 'head', childHead: 'head',
+  womanVeil: 'head', womanSheitel: 'head', womanHat: 'head', arm: 'cloth', sleeve: 'cloth',
+  hand: 'matte', foot: 'matte', patch: 'patch', rod: 'matte', cage: 'matte', basket: 'matte', scroll: 'matte', satchel: 'matte', coin: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
 };
 
 // ---------------------------------------------------------------------------
@@ -1598,7 +1919,7 @@ const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
 // ---------------------------------------------------------------------------
 
 type Body = 'robe' | 'seated' | 'grounded' | 'kapote' | 'shirt' | 'sacredRobe' | 'sacredSeated' | 'womanDress';
-type Head = 'man' | 'elder' | 'flatHat' | 'spodik' | 'kippah' | 'serugah' | 'sacredHead' | 'shorn' | 'bare' | 'womanVeil' | 'womanSheitel' | 'womanHat';
+type Head = 'man' | 'elder' | 'flatHat' | 'spodik' | 'kippah' | 'serugah' | 'sacredHead' | 'shorn' | 'bare' | 'childHead' | 'womanVeil' | 'womanSheitel' | 'womanHat';
 
 const pose = {
   x: 0, y: 0, z: 0, yaw: 0,
@@ -2236,18 +2557,6 @@ const PLANS: Record<TempleEraId, Plan> = {
 
 type Act = (t: number) => void;
 
-/**
- * Skin tones of the people of Har HaBayis, as multipliers over the skin of the figures: warm fair olive, sun-warmed Mediterranean tan,
- * golden ochre, rich bronze, and olive. Their mean is near the 0.95 that the figures had before.
- */
-const SKIN_RANGE: readonly RGB[] = [
-  [1.04, 1.0, 0.95],
-  [0.93, 0.86, 0.76],
-  [1.0, 0.93, 0.74],
-  [0.8, 0.66, 0.52],
-  [0.98, 0.93, 0.88],
-];
-
 class Person {
   x = 0; y = 0; z = 0; yaw = 0;
   /** How far his head has turned to the viewer (yaw, pitch, share), and the moment it was set. See `glance`. */
@@ -2257,31 +2566,62 @@ class Person {
   readonly arms: number;
   readonly feet: number;
   readonly boundR: number;
+  /** Independent horizontal build factor (0.88–1.12) & subtle age stoop lean. */
+  readonly widthScale: number;
+  readonly stoop: number;
+  readonly ageGroup: 'child' | 'youth' | 'adult' | 'elder';
+  readonly personKey: string;
+  readonly personaId: string;
+  phaseKey = 'default';
+  reactUntil = -1e9;
+  readonly altColor: RGB;
+  readonly headAltColor: RGB;
+  /** Optional hero promotion override: skips instanced slots on this frame when rendered by a sculpted near-camera rig. */
+  promoted = false;
+  readonly dye: RGB;
+  readonly skin: RGB;
+  readonly hairRgb: RGB;
+  readonly groupStyle: number;
+  readonly heritage: Heritage;
+  readonly isWoman: boolean;
+  readonly isSacred: boolean;
 
   constructor(stage: Stage, readonly station: HarHabayisStationId, readonly home: Place, readonly kind: Body, readonly face: Head,
-    readonly size: number, dye: RGB, armed: boolean, walks: boolean, readonly act: Act, readonly then: Act | null) {
+    readonly size: number, dye: RGB, altColor: RGB, armed: boolean, walks: boolean, readonly act: Act, readonly then: Act | null,
+    meta: { widthScale: number; stoop: number; ageGroup: 'child' | 'youth' | 'adult' | 'elder'; personaId: string; personKey: string; groupStyle: number; heritage: Heritage; isWoman: boolean; isSacred: boolean; hairRgb: RGB }) {
     this.x = home.x;
     this.y = home.y;
     this.z = home.z;
     this.yaw = home.turn;
+    this.widthScale = meta.widthScale;
+    this.stoop = meta.stoop;
+    this.ageGroup = meta.ageGroup;
+    this.personKey = meta.personKey;
+    this.personaId = meta.personaId;
+    this.altColor = altColor;
+    this.headAltColor = meta.hairRgb;
+    this.dye = dye;
+    this.hairRgb = meta.hairRgb;
+    this.groupStyle = meta.groupStyle;
+    this.heritage = meta.heritage;
+    this.isWoman = meta.isWoman;
+    this.isSacred = meta.isSacred;
     this.boundR = (then ? 4.2 : 3.2) * size * AMAH;
     const n = stage.people.length;
     const tone = 0.94 + 0.12 * chance(n * 3 + 1);
-    this.body = stage.slot(kind, dye);
-    // The colour of an instance multiplies the whole head, beard included, so a white-haired elder takes only a share of it.
-    const range = SKIN_RANGE[Math.floor(chance(n * 7 + 3) * SKIN_RANGE.length)]!;
-    const share = face === 'elder' ? 0.35 : 1;
-    const warm = (k: number): number => lerp(1, tone * k, share);
-    const skin: RGB = [warm(range[0]), warm(range[1]) * (0.985 + 0.03 * chance(n)), warm(range[2])];
-    this.head = stage.slot(face, skin);
-    this.arms = armed ? stage.slot('arm', dye) : -1;
+    this.body = stage.slot(kind, dye, altColor);
+    const range = skinRangeForHeritage(meta.heritage, n);
+    const skin: RGB = [clamp(tone * range[0], 0.36, 1.20), clamp(tone * range[1] * (0.985 + 0.03 * chance(n)), 0.28, 1.15), clamp(tone * range[2], 0.22, 1.12)];
+    this.skin = skin;
+    this.head = stage.slot(face, skin, meta.hairRgb);
+    this.arms = armed ? stage.slot('arm', dye, altColor) : -1;
     if (armed) {
-      stage.slot('arm', dye);
-      stage.slot('sleeve', dye);
-      stage.slot('sleeve', dye);
+      stage.slot('arm', dye, altColor);
+      stage.slot('sleeve', dye, altColor);
+      stage.slot('sleeve', dye, altColor);
     }
-    this.feet = walks ? stage.slot('foot', skin) : -1;
-    if (walks) stage.slot('foot', skin);
+    this.feet = walks ? stage.slot('foot', skin, skin) : -1;
+    if (walks) stage.slot('foot', skin, skin);
   }
 }
 
@@ -2289,7 +2629,16 @@ interface PersonOptions {
   readonly kind?: Body;
   readonly face?: Head;
   readonly size?: number;
+  readonly widthScale?: number;
+  readonly stoop?: number;
+  readonly ageGroup?: 'child' | 'youth' | 'adult' | 'elder';
+  readonly groupStyle?: number;
+  readonly personaId?: string;
+  readonly personKey?: string;
+  readonly child?: boolean;
   readonly dye?: RGB;
+  readonly altColor?: RGB;
+  readonly hairColor?: RGB;
   /** Sacred Halachic garments (Kohanim, Levi'im, Metzora) that remain unchanged across every era. */
   readonly sacred?: boolean;
   /** Mourner garment palette. */
@@ -2318,16 +2667,20 @@ class Stage {
   /** Fires, steam and things that nobody holds. */
   readonly acts: Act[] = [];
   readonly colors = new Map<LayerName, RGB[]>();
+  readonly altColors = new Map<LayerName, RGB[]>();
   readonly targets = new Map<HarHabayisStationId, Target[]>();
   readonly draws: ((solids: Solids) => void)[] = [];
   private geometries: (THREE.BufferGeometry | null)[] | null = null;
 
   constructor(readonly era: TempleEraId) {}
 
-  /** Take the next copy of a part, in a colour. */
-  slot(layer: LayerName, color: RGB): number {
+  /** Take the next copy of a part, in a primary & independent secondary colour. */
+  slot(layer: LayerName, color: RGB, alt: RGB = WHITE): number {
     let list = this.colors.get(layer);
     if (!list) this.colors.set(layer, (list = []));
+    let alts = this.altColors.get(layer);
+    if (!alts) this.altColors.set(layer, (alts = []));
+    alts.push(alt);
     return list.push(color) - 1;
   }
 
@@ -2337,7 +2690,7 @@ class Stage {
     const idx = this.people.length;
     const {
       woman = false,
-      size = woman ? 0.91 + 0.06 * chance(idx + 0.5) : 0.96 + 0.08 * chance(idx + 0.5),
+      child = false,
       arms = true,
       walks = false,
       act = () => undefined,
@@ -2347,24 +2700,46 @@ class Stage {
       elderMantle = false,
     } = options;
     let kind: Body = options.kind ?? 'robe';
-    let face: Head = options.face ?? 'man';
+    let face: Head = options.face ?? (child ? 'childHead' : 'man');
+    const isElder = face === 'elder' || options.ageGroup === 'elder';
+    const ageGroup: 'child' | 'youth' | 'adult' | 'elder' = options.ageGroup ?? (child ? 'child' : isElder ? 'elder' : chance(idx * 17 + 3) < 0.2 ? 'youth' : 'adult');
+    const size = options.size ?? (child
+      ? 0.58 + 0.12 * chance(idx * 5 + 0.7)
+      : woman
+        ? 0.90 + 0.09 * chance(idx + 0.5)
+        : 0.93 + 0.14 * chance(idx + 0.5));
+    const widthScale = options.widthScale ?? (child ? 0.94 : 0.89 + 0.22 * chance(idx * 19 + 4.1));
+    const stoop = options.stoop ?? (ageGroup === 'elder' && !child && kind !== 'grounded' ? 0.04 + 0.04 * chance(idx * 23 + 1.9) : 0);
+    const groupStyle = options.groupStyle ?? (idx % 12);
+    const heritage: Heritage = heritageForStyle(this.era, groupStyle, idx, sacred);
     const eraDyes = dyesForEra(this.era);
     const eraMantles = mantlesForEra(this.era);
     const eraMourning = mourningForEra(this.era);
+    const eraTrims = trimsForEra(this.era);
     let dye: RGB = options.dye ?? (mourner
       ? eraMourning[idx % eraMourning.length]!
       : elderMantle
         ? eraMantles[idx % eraMantles.length]!
         : eraDyes[idx % eraDyes.length]!);
+    let altColor: RGB = options.altColor ?? (sacred ? linear(0x1f497d) : eraTrims[(idx * 3 + groupStyle) % eraTrims.length]!);
+    const hairRgb: RGB = options.hairColor ?? hairRangeForHeritage(heritage, ageGroup, idx);
 
-    if (woman) {
+    if (child) {
+      face = 'childHead';
+      kind = this.era === 'bayis_shlishi' && !woman ? (groupStyle % 2 === 0 ? 'shirt' : 'robe') : 'robe';
+      if (this.era === 'bayis_shlishi') {
+        dye = woman ? DYES_WOMEN_MODERN[idx % DYES_WOMEN_MODERN.length]! : (kind === 'shirt' ? DYES_SHIRTS[idx % DYES_SHIRTS.length]! : DYES_MODERN[idx % DYES_MODERN.length]!);
+      } else {
+        dye = woman ? womanDyesForEra(this.era)[idx % womanDyesForEra(this.era).length]! : eraDyes[(groupStyle + idx) % eraDyes.length]!;
+      }
+    } else if (woman) {
       kind = 'womanDress';
       const eraWomanDyes = womanDyesForEra(this.era);
       dye = mourner
         ? eraMourning[idx % eraMourning.length]!
-        : eraWomanDyes[idx % eraWomanDyes.length]!;
+        : eraWomanDyes[(groupStyle + idx) % eraWomanDyes.length]!;
       face = this.era === 'bayis_shlishi'
-        ? (['womanVeil', 'womanSheitel', 'womanHat'] as const)[idx % 3]!
+        ? (['womanVeil', 'womanSheitel', 'womanHat'] as const)[(groupStyle + idx) % 3]!
         : 'womanVeil';
     } else if (this.era === 'bayis_shlishi') {
       if (sacred) {
@@ -2373,70 +2748,88 @@ class Stage {
         else if (kind === 'seated') kind = 'sacredSeated';
         if (face === 'man' || face === 'elder') face = 'sacredHead';
       } else {
-        // Rich variety of modern Klal Yisrael Yom Tov dress: Chassidish, Yerushalmi, Chabad, Brisk, Litvish Flat Hat, Chazon Ish, Sefardi, ModOx, Dati Leumi.
+        // Coherent community styles across Klal Yisrael: Chassidish, Yerushalmi, Chabad, Brisk, Litvish Flat Hat, Chazon Ish, Sefardi, ModOx, Dati Leumi.
         const keepSpecialHead = face === 'shorn' || face === 'bare';
         if (mourner) {
           kind = 'robe';
           if (!keepSpecialHead) face = idx % 2 === 0 ? 'man' : 'kippah';
           dye = MOURNING_MODERN[idx % MOURNING_MODERN.length]!;
         } else if (kind === 'seated') {
-          // Sanhedrin elders, court judges & Torah sages: dignified modern rabbinic dress across Klal Yisrael
-          if (!keepSpecialHead) face = (['elder', 'flatHat', 'spodik', 'man', 'kippah'] as const)[idx % 5]!;
-          dye = idx % 7 === 3 ? DYES_YERUSHALMI[idx % DYES_YERUSHALMI.length]! : MANTLES_MODERN[idx % MANTLES_MODERN.length]!;
+          if (!keepSpecialHead) face = (['elder', 'flatHat', 'spodik', 'man', 'kippah'] as const)[groupStyle % 5]!;
+          dye = groupStyle === 6 ? DYES_YERUSHALMI[idx % DYES_YERUSHALMI.length]! : MANTLES_MODERN[idx % MANTLES_MODERN.length]!;
         } else if (kind === 'grounded') {
-          // Disciples seated on the floor: mix of modern suits & Yom Tov shirts with fedoras, flat hats, spodiks, kippot & kippot serugot
           if (!keepSpecialHead) {
-            face = face === 'elder' ? 'elder' : (['flatHat', 'kippah', 'serugah', 'man', 'kippah', 'spodik'] as const)[idx % 6]!;
+            face = face === 'elder' ? 'elder' : (['flatHat', 'kippah', 'serugah', 'man', 'kippah', 'spodik'] as const)[(groupStyle + idx) % 6]!;
           }
-          dye = idx % 6 === 2 ? DYES_SHIRTS[idx % DYES_SHIRTS.length]! : DYES_MODERN[idx % DYES_MODERN.length]!;
+          dye = (groupStyle === 1 || idx % 6 === 2) ? DYES_SHIRTS[idx % DYES_SHIRTS.length]! : DYES_MODERN[idx % DYES_MODERN.length]!;
         } else {
-          // Standing civilians (pilgrims, donors, scribes, offering bringers, Nezirim): all 9 authentic Klal Yisrael styles!
-          const styleIdx = idx % 9;
+          // 12 coherent Klal Yisrael styles: Litvish, Dati Leumi, Chassidish, Chabad, Brisk/Flat Hat, Chazon Ish,
+          // Yerushalmi/Old Yishuv, Sefardi Classic, Sefardi Chacham (Glima), Bukharian, Teimani, Ethiopian & ModOx.
+          const styleIdx = groupStyle % 12;
           if (styleIdx === 0) {
-            // Chabad: tailored black suit + crisp white shirt V + pinched Borsalino fedora + tzitzis
             kind = 'robe';
             if (!keepSpecialHead) face = 'man';
             dye = DYES_MODERN[(idx * 3) % DYES_MODERN.length]!;
           } else if (styleIdx === 1) {
-            // Dati Leumi: crisp white/sky-blue Shabbat button-down shirt + navy slacks + kippah serugah + tzitzis
             kind = 'shirt';
             if (!keepSpecialHead) face = 'serugah';
             dye = DYES_SHIRTS[idx % DYES_SHIRTS.length]!;
           } else if (styleIdx === 2) {
-            // Chassidish (shtreimel & Polish/Gerer spodik): long dark kapote/bekishe + silk gartel + fur shtreimel / tall spodik
             kind = 'kapote';
             if (!keepSpecialHead) face = idx % 2 === 0 ? 'elder' : 'spodik';
             dye = DYES_CHASSIDISH[idx % DYES_CHASSIDISH.length]!;
           } else if (styleIdx === 3) {
-            // Brisker: long black frock coat + buttoned crisp white shirt + prominent long wool tzitzis + upturned/flat scholarly black hat
-            kind = 'kapote';
+            kind = 'robe';
+            if (!keepSpecialHead) face = 'man';
+            dye = DYES_CHASSIDISH[(idx + 2) % DYES_CHASSIDISH.length]!;
+          } else if (styleIdx === 4) {
+            kind = idx % 2 === 0 ? 'kapote' : 'robe';
             if (!keepSpecialHead) face = 'flatHat';
             dye = DYES_CHASSIDISH[idx % DYES_CHASSIDISH.length]!;
-          } else if (styleIdx === 4) {
-            // Yeshivish / Litvish Flat Hat (Homburg): tailored charcoal/black suit + crisp white shirt + curled-edge flat Homburg hat
-            kind = 'robe';
-            if (!keepSpecialHead) face = 'flatHat';
-            dye = DYES_MODERN[(idx * 2 + 1) % DYES_MODERN.length]!;
           } else if (styleIdx === 5) {
-            // Chazon Ish / Bnei Brak: modest charcoal/black jacket or long frock + pure-white wool tzitzis + classic black cloth kippah
             kind = idx % 2 === 0 ? 'kapote' : 'robe';
             if (!keepSpecialHead) face = 'kippah';
             dye = DYES_CHASSIDISH[(idx + 1) % DYES_CHASSIDISH.length]!;
           } else if (styleIdx === 6) {
-            // Old Yishuv / Yerushalmi: iconic golden-ochre & cream striped silk kaftan + gartel + fur shtreimel
             kind = 'kapote';
             if (!keepSpecialHead) face = 'elder';
             dye = DYES_YERUSHALMI[idx % DYES_YERUSHALMI.length]!;
           } else if (styleIdx === 7) {
-            // Sefardi: smart navy/charcoal Yom Tov suit + white shirt + velvet kippah
+            // Sefardi Classic (Moroccan / Syrian / Iraqi / Persian)
             kind = 'robe';
             if (!keepSpecialHead) face = face === 'elder' ? 'elder' : 'kippah';
             dye = DYES_MODERN[(idx * 5 + 1) % DYES_MODERN.length]!;
-          } else {
-            // Modern Orthodox (ModOx): smart blazer/suit + dress shirt + suede/knitted kippah
+            if (options.altColor === undefined) altColor = linear(0x5b1824);
+          } else if (styleIdx === 8) {
+            // Sefardi Chacham / Rabbinic Glima with gold brocade trim
+            kind = 'kapote';
+            if (!keepSpecialHead) face = idx % 2 === 0 ? 'kippah' : 'man';
+            dye = idx % 2 === 0 ? linear(0x182236) : DYES_CHASSIDISH[0]!;
+            if (options.altColor === undefined) altColor = linear(0xcfa442);
+          } else if (styleIdx === 9) {
+            // Bukharian / Central Asian Sefardi
             kind = 'robe';
+            if (!keepSpecialHead) face = 'serugah';
+            dye = DYES_MODERN[(idx * 2 + 6) % DYES_MODERN.length]!;
+            if (options.altColor === undefined) altColor = linear(0x264b8a);
+          } else if (styleIdx === 10) {
+            // Teimani (Yemenite)
+            kind = idx % 2 === 0 ? 'shirt' : 'robe';
             if (!keepSpecialHead) face = idx % 2 === 0 ? 'kippah' : 'serugah';
-            dye = DYES_MODERN[(idx * 7 + 2) % DYES_MODERN.length]!;
+            dye = idx % 2 === 0 ? DYES_SHIRTS[(idx + 2) % DYES_SHIRTS.length]! : linear(0x1c2840);
+            if (options.altColor === undefined) altColor = linear(0xcfa442);
+          } else {
+            // Ethiopian (Beta Israel) white netela + tibeb crimson-gold border & Global ModOx
+            if (idx % 2 === 0) {
+              kind = 'shirt';
+              if (!keepSpecialHead) face = 'serugah';
+              dye = DYES_SHIRTS[0]!;
+              if (options.altColor === undefined) altColor = linear(0x9e2a2b);
+            } else {
+              kind = 'robe';
+              if (!keepSpecialHead) face = idx % 4 === 1 ? 'kippah' : 'serugah';
+              dye = DYES_MODERN[(idx * 7 + 2) % DYES_MODERN.length]!;
+            }
           }
         }
       }
@@ -2445,9 +2838,13 @@ class Stage {
         ? eraMourning[idx % eraMourning.length]!
         : elderMantle
           ? eraMantles[idx % eraMantles.length]!
-          : eraDyes[idx % eraDyes.length]!;
+          : eraDyes[(groupStyle + idx) % eraDyes.length]!;
     }
-    const person = new Person(this, station, home, kind, face, size, dye, arms, walks, act, then);
+    const personKey = options.personKey ?? `${station}:${idx}`;
+    const personaId = options.personaId ?? defaultPersonaForStation(station, { mourner, sacred, woman, child, elder: isElder, era: this.era, groupStyle, idx });
+    const person = new Person(this, station, home, kind, face, size, dye, altColor, arms, walks, act, then, {
+      widthScale, stoop, ageGroup, personaId, personKey, groupStyle, heritage, isWoman: woman, isSacred: sacred, hairRgb,
+    });
     this.people.push(person);
     return person;
   }
@@ -2468,6 +2865,8 @@ class Stage {
       const g = shape.build();
       g.deleteAttribute('color');
       g.deleteAttribute('aDye');
+      g.deleteAttribute('aHairMask');
+      g.deleteAttribute('aTrimMask');
       const [u, v] = library[name].userData.tileMeters as readonly [number, number];
       return applyBoxUV(g, [u / AMAH, v / AMAH]);
     };
@@ -2477,6 +2876,93 @@ class Stage {
   dispose(): void {
     for (const g of this.geometries ?? []) g?.dispose();
     this.geometries = null;
+  }
+}
+
+function heritageForStyle(era: TempleEraId, groupStyle: number, idx: number, sacred: boolean): Heritage {
+  if (era !== 'bayis_shlishi') {
+    if (sacred) return idx % 5 === 0 ? 'ashkenazi' : idx % 3 === 0 ? 'sefardi' : 'levantine';
+    const roll = chance(idx * 29 + 11.3);
+    if (roll < 0.22) return 'ashkenazi';
+    if (roll < 0.56) return 'levantine';
+    if (roll < 0.80) return 'sefardi';
+    if (roll < 0.92) return 'teimani';
+    return 'ethiopian';
+  }
+  switch (groupStyle % 12) {
+    case 0: case 2: case 3: case 4: case 5: case 6: return 'ashkenazi';
+    case 1: return idx % 3 === 0 ? 'sefardi' : 'ashkenazi';
+    case 7: case 8: return 'sefardi';
+    case 9: return 'mizrachi';
+    case 10: return 'teimani';
+    case 11: return idx % 2 === 0 ? 'ethiopian' : (idx % 4 === 1 ? 'ashkenazi' : 'sefardi');
+    default: return 'levantine';
+  }
+}
+
+function skinRangeForHeritage(heritage: Heritage, n: number): RGB {
+  const pick = (indices: readonly number[]): RGB => SKIN_RANGE[indices[Math.floor(chance(n * 7 + 3.1) * indices.length)]!]!;
+  switch (heritage) {
+    case 'ashkenazi': return pick([0, 1, 2, 3]);
+    case 'sefardi': return pick([2, 3, 4, 5, 6]);
+    case 'mizrachi': return pick([3, 4, 5, 6, 7]);
+    case 'teimani': return pick([6, 7, 8]);
+    case 'ethiopian': return pick([8, 9, 10]);
+    default: return pick([1, 2, 3, 4, 5, 6, 7]);
+  }
+}
+
+function hairRangeForHeritage(heritage: Heritage, ageGroup: 'child' | 'youth' | 'adult' | 'elder', idx: number): RGB {
+  if (ageGroup === 'elder') return chance(idx * 13 + 2) < 0.65 ? HAIR_RANGE[8]! : HAIR_RANGE[7]!;
+  const pick = (indices: readonly number[]): RGB => HAIR_RANGE[indices[Math.floor(chance(idx * 11 + 7.3) * indices.length)]!]!;
+  switch (heritage) {
+    case 'ashkenazi': return pick([1, 2, 3, 4, 5, 6]);
+    case 'ethiopian': case 'teimani': return pick([0, 1]);
+    default: return pick([0, 1, 2, 3]);
+  }
+}
+
+/** Deterministic fallback persona ID mapped from station + role + Bayis Shlishi community heritage. */
+function defaultPersonaForStation(
+  station: HarHabayisStationId,
+  flags: { mourner: boolean; sacred: boolean; woman: boolean; child: boolean; elder: boolean; era: TempleEraId; groupStyle: number; idx: number },
+): string {
+  if (flags.era === 'bayis_shlishi' && !flags.sacred && !flags.mourner && !flags.child) {
+    const s = flags.groupStyle % 12;
+    if (station === 'har_hakafah_pilgrims') {
+      if (s === 2 || s === 6) return 'klal_chassidish_pilgrim';
+      if (s === 7) return 'klal_moroccan_family';
+      if (s === 11 && flags.idx % 2 === 0) return 'klal_ethiopian_kes';
+      if (s === 1) return 'klal_dati_leumi_youth';
+    } else if (station === 'har_torah_porticoes') {
+      if (s === 0 || s === 4 || s === 5) return 'klal_ashkenazi_litvish';
+      if (s === 8 || s === 7) return 'klal_sefardi_chacham';
+      if (s === 10) return 'klal_teimani_sofer';
+    } else if (station === 'har_thirteen_shofaros' && s === 9) {
+      return 'klal_bukharian_donor';
+    }
+  }
+  switch (station) {
+    case 'har_hakafah_pilgrims':
+      return flags.mourner ? 'hakafah_mourner' : flags.child ? 'hakafah_child' : 'hakafah_pilgrim';
+    case 'har_sanhedrin_71':
+      return flags.elder ? 'sanhedrin_elder' : 'sanhedrin_scribe';
+    case 'har_courts_23':
+      return flags.elder ? 'court_judge_23' : 'court_petitioner';
+    case 'har_thirteen_shofaros':
+      return flags.elder || flags.sacred ? 'chosamos_treasurer' : 'shofar_donor';
+    case 'har_wood_chamber':
+      return 'wood_inspector_kohen';
+    case 'har_nazir_chamber':
+      return 'nazir_completing';
+    case 'har_metzora_nikanor':
+      return flags.sacred ? 'metzora_kohen' : 'healed_metzora';
+    case 'har_sotah_kinnim':
+      return flags.sacred ? 'sotah_kohen' : flags.woman ? 'kinnim_pilgrim' : 'todah_pilgrim';
+    case 'har_torah_porticoes':
+      return flags.elder ? 'portico_sage' : 'portico_disciple';
+    case 'har_watch_24_posts':
+      return flags.elder ? 'ish_har_habayis' : 'watch_levi';
   }
 }
 
@@ -2585,7 +3071,7 @@ function rod(m: Matrices, slot: number, r: number): void {
 }
 
 /** 1. The pilgrims go round to the right, and the mourners meet them from the other side. Middos 2:2. */
-function hakafah(stage: Stage, { circuit, bridges = [] }: Plan): void {
+function hakafah(stage: Stage, { circuit, bridges = [] }: Plan, m: Matrix): void {
   if (!circuit) return;
   const id = 'har_hakafah_pilgrims';
   const { x0, x1, z0, z1, y } = circuit;
@@ -2623,10 +3109,16 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan): void {
     const seed = chance(n * 7 + 3);
     const elder = n % 9 === 4;
     const isWoman = n % 5 === 1 || n % 5 === 3;
+    const pairStyle = pair % 9;
+    const hasSatchel = !isWoman && pair % 3 === 1 && outer;
+    const satchelSlot = hasSatchel ? stage.slot('satchel', WHITE) : -1;
     stage.person(id, { x: 0, y, z: 0, turn: 0 }, {
-      walks: true, face: elder ? 'elder' : 'man', woman: isWoman,
+      walks: true,
+      face: elder ? 'elder' : 'man',
+      woman: isWoman,
+      groupStyle: pairStyle,
+      personaId: elder ? 'hakafah_elder' : 'hakafah_pilgrim',
       act: (t) => {
-        // Seconds since the middle of the last stop of this pair.
         const own = t - kind * beat;
         const laps = floor((own + STAY / 2) / round);
         const since = own - laps * round;
@@ -2645,12 +3137,48 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan): void {
         pose.nod += 0.14 * meet * (0.6 + 0.4 * sin(t * 2.2 + n));
         if (outer) right(-0.12, 2.3, 0.3, meet); else right(-0.3, 2.42 + 0.14 * sin(t * 2.4), 0.86, meet);
       },
+      then: hasSatchel ? () => {
+        toMount(-0.42, 1.56, -0.04);
+        upright(m('satchel'), satchelSlot, out, pose.yaw + 0.2, 0.92);
+      } : undefined,
     });
+    // ~40% of Hakafah families walk with a child right alongside them (same community style).
+    if (!outer && pair % 5 < 2) {
+      const childOff = 0.04;
+      const childAhead = -0.35;
+      stage.person(id, { x: 0, y, z: 0, turn: 0 }, {
+        walks: true,
+        child: true,
+        woman: pair % 2 === 1,
+        groupStyle: pairStyle,
+        personaId: 'hakafah_child',
+        act: (t) => {
+          const own = t - kind * beat;
+          const laps = floor((own + STAY / 2) / round);
+          const since = own - laps * round;
+          const walking = since - STAY / 2;
+          const s = start + laps * pairLeg + paced(walking, round - STAY, PACE) + childAhead;
+          course.at(s);
+          trip.go = walking < 0 ? 0 : paceAt(walking, round - STAY);
+          trip.steps = (s / PAIR) * 1.35 + seed;
+          walk();
+          aside(childOff);
+          const meet = during(since < round - STAY / 2 ? since : since - round, -STAY / 2 + 0.2, STAY / 2 - 0.2, 1);
+          if (meet > 0) pose.nod += 0.16 * meet;
+          else pose.twist += 0.35 * sin(t * 0.7 + seed * 11);
+        },
+      });
+    }
   }
   for (let n = 0; n < MOURNERS; n++) {
     const start = n * turns * between;
+    const isMenudeh = n % 2 === 1;
     stage.person(id, { x: 0, y, z: 0, turn: 0 }, {
-      walks: true, mourner: true, woman: n % 3 === 1, dye: mourningForEra(stage.era)[n % 4]!,
+      walks: true,
+      mourner: true,
+      woman: n % 3 === 1,
+      personaId: isMenudeh ? 'hakafah_menudeh' : 'hakafah_mourner',
+      dye: mourningForEra(stage.era)[n % 4]!,
       act: (t) => {
         const laps = floor((t + STAY / 2) / beat);
         const since = t - laps * beat;
@@ -3306,21 +3834,28 @@ function offerings(stage: Stage, { offerings: { way, kohen }, sotah: at }: Plan,
 }
 
 /** 9. A sage expounds, and his disciples sit round him. Pesachim 26a. */
-function torahCircles(stage: Stage, { circles }: Plan): void {
+function torahCircles(stage: Stage, { circles }: Plan, m: Matrix): void {
   const id = 'har_torah_porticoes';
   const DISCIPLES = 9;
   circles.forEach((at, n) => {
     const seed = n * 4.3;
+    const circleStyle = (n * 2) % 9;
     const pauseOf = (t: number): number => during(euclideanModulo(t + seed * 3, 23), 15, 21.5, 1.2);
+    const sageScroll = stage.slot('scroll', WHITE);
     stage.person(id, at, {
-      kind: 'seated', face: 'elder', elderMantle: true, dye: mantlesForEra(stage.era)[n * 2]!, size: 1.02,
+      kind: 'seated', face: 'elder', elderMantle: true, groupStyle: circleStyle,
+      personaId: n === 1 ? 'portico_scribe' : 'portico_sage',
+      dye: mantlesForEra(stage.era)[n * 2]!, size: 1.02,
       act: (t) => {
-        // He looks from one to the other. When a disciple asks he is silent and turns to him.
         const asked = pauseOf(t);
         pose.twist += lerp(0.8 * sin(t * 0.33 + seed), 0.62, asked);
         speak(t, seed, 1 - asked, 1.95);
         left(0.2, 2.2, 0.34, asked);
         pose.nod += 0.12 * asked;
+      },
+      then: () => {
+        toMount(0.22, 1.15, 0.56);
+        upright(m('scroll'), sageScroll, out, pose.yaw + 1.2, 0.82);
       },
     });
     for (let i = 0; i < DISCIPLES; i++) {
@@ -3329,19 +3864,30 @@ function torahCircles(stage: Stage, { circles }: Plan): void {
       const own = chance(i + n * 13);
       const asks = i === 6;
       const learns = own > 0.62;
+      const hasScroll = i === 1 || i === 5;
+      const dScroll = hasScroll ? stage.slot('scroll', WHITE) : -1;
       stage.person(id, home, {
-        kind: 'grounded', arms: asks, face: i === 2 ? 'elder' : 'man', dye: dyesForEra(stage.era)[(i * 3 + n * 5) % DYES.length]!,
+        kind: 'grounded',
+        arms: asks || hasScroll,
+        face: i === 2 ? 'elder' : 'man',
+        groupStyle: i < 5 ? circleStyle : (circleStyle + 3) % 9,
+        personaId: asks ? 'portico_questioner' : 'portico_disciple',
+        dye: dyesForEra(stage.era)[(i * 3 + n * 5) % DYES.length]!,
         act: (t) => {
-          // Some rock to and fro as they learn, and all of them nod at their own time.
           pose.lean += learns ? 0.085 * sin(t * 2.3 + own * 9) : 0.02 * sin(t * 0.6 + own * 7);
           pose.nod += 0.1 + 0.16 * max(0, sin(t * 1.5 + own * 30)) * max(0, sin(t * 0.27 + own * 12));
           pose.twist += 0.16 * sin(t * 0.4 + own * 15);
+          pose.watch = asks ? 0 : 0.45;
           if (!asks) return;
           hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
           const k = pauseOf(t);
           right(-0.42, 1.85 + 0.12 * sin(t * 2.2), 0.62, k);
           pose.lean += 0.08 * k;
         },
+        then: hasScroll ? () => {
+          toMount(-0.18, 0.92, 0.52);
+          upright(m('scroll'), dScroll, out, pose.yaw + 0.4, 0.68);
+        } : undefined,
       });
     }
     stage.draws.push(({ wares }) => wares.block(-0.5, 0.5, 0, 0.98, -0.46, 0.36, TABLE, matrixOf(at)));
@@ -3621,6 +4167,224 @@ function holdTorch(m: Matrix, pole: number, { flame, glow, cloak }: Torch, t: nu
   upright(m('steam'), cloak, out, pose.yaw + seed, bounce, bounce * 1.12);
 }
 
+/** Three live multi-stage traversing stories across Har HaBayis (Sanhedrin 11:2, Shekalim 6:5/Kinnim 1:1, Middos 5:4). */
+function addDailyStoryArcs(
+  stage: Stage,
+  plan: Plan,
+  era: TempleEraId,
+  night: boolean,
+  holyDay: boolean,
+  ezrasNashim: boolean,
+  m: Matrix,
+): void {
+  if (night) return;
+  const isThird = era === 'bayis_shlishi';
+  const isSheni = era === 'bayis_sheni' || era === 'bayis_sheni_ezra';
+  if (!isThird && !isSheni) return;
+
+  // 1. arc_halachic_ascent (Sanhedrin 11:2): town judge walks from outer gate court -> Azarah court -> Lishkas HaGazis.
+  if (!holyDay && plan.courts && plan.courts.length >= 2 && plan.sanhedrin) {
+    const ascentWay: readonly Stop[] = isThird && ezrasNashim
+      ? [
+        thirdCourt(196, -28, { stay: 6, face: EAST }),
+        thirdCourt(196, -74),
+        thirdCourt(62, -74),
+        thirdCourt(62, 66),
+        thirdCourt(48, 66, { stay: 7, face: WEST }),
+        thirdCourt(62, 66),
+        thirdCourt(62, -74),
+        thirdCourt(196, -74),
+      ]
+      : isThird
+        ? [
+          thirdCourt(197, -28, { stay: 6, face: EAST }),
+          thirdCourt(160, -31),
+          thirdCourt(114, -31, { stay: 6, face: WEST }),
+          thirdCourt(108, 62),
+          thirdCourt(52, 66, { stay: 7, face: WEST }),
+          thirdCourt(108, 62),
+          thirdCourt(108, -31),
+          thirdCourt(160, -31),
+        ]
+        : era === 'bayis_sheni'
+          ? [
+            level(0.035)(204, -22, { stay: 6, face: EAST }),
+            level(0.035)(182, -22),
+            level(0.05)(172, 0),
+            SHENI_NASHIM(166, 0, { steps: 12 }),
+            SHENI_NASHIM(66, 16, { stay: 6, face: WEST }),
+            SHENI_NASHIM(66, 56, { stay: 7, face: WEST }),
+            SHENI_NASHIM(166, 0),
+            level(0.05)(172, 0, { steps: 12 }),
+            level(0.035)(182, -22),
+          ]
+          : [
+            level(0.04)(212, -22, { stay: 6, face: EAST }),
+            level(0.05)(190, -22),
+            SHENI_NASHIM(140, -20),
+            SHENI_NASHIM(84, -28, { stay: 6, face: WEST }),
+            SHENI_NASHIM(76, 30, { stay: 7, face: SOUTH }),
+            SHENI_NASHIM(140, -20),
+            level(0.05)(190, -22),
+          ];
+    const judgeErrand = new Errand(ascentWay, 1.25);
+    const judgeScroll = stage.slot('scroll', WHITE);
+    let jPerson: Person | null = null;
+    jPerson = stage.person('har_courts_23', { x: ascentWay[0]!.x, y: ascentWay[0]!.y, z: ascentWay[0]!.z, turn: EAST }, {
+      walks: true,
+      face: 'elder',
+      elderMantle: true,
+      groupStyle: 4,
+      personKey: 'persona:arc_ascending_judge:0',
+      personaId: 'arc_ascending_judge',
+      act: (t) => {
+        const tm = euclideanModulo(t, judgeErrand.period);
+        judgeErrand.at(tm);
+        walk();
+        if (jPerson) {
+          const t1 = judgeOrStopTime(judgeErrand, 1);
+          const t2 = judgeOrStopTime(judgeErrand, 2);
+          jPerson.phaseKey = tm < 6.5 ? 'court_gate'
+            : tm < t1 ? 'walking_azarah'
+              : tm < t1 + 6.5 ? 'court_azarah'
+                : tm < t2 ? 'walking_gazis'
+                  : tm < t2 + 7.5 ? 'presenting_sanhedrin'
+                    : 'walking_azarah';
+        }
+        right(-0.22, 1.96, 0.44);
+        left(0.18, 2.04, 0.48);
+      },
+      then: () => {
+        toMount(0.18, 2.06, 0.56);
+        upright(m('scroll'), judgeScroll, out, pose.yaw + 0.5, 0.85);
+      },
+    });
+  }
+
+  // 2. arc_pilgrim_errand (Shekalim 6:5, Kinnim 1:1, Pesachim 26a): Shofaros -> Azarah approach -> Torah circle.
+  if (!holyDay && plan.chests && plan.circles.length > 0) {
+    const errandWay: readonly Stop[] = isThird && ezrasNashim
+      ? [
+        level(0.07)(160, -24, { stay: 6, face: EAST }),
+        level(0.07)(150, -24),
+        level(0.07)(124, -10, { stay: 5, face: WEST }),
+        level(0.07)(148, -24),
+        level(0.07)(180, -6),
+        level(0.1)(204, -6),
+        level(0.1)(204, -100, { stay: 8, face: EAST }),
+        level(0.1)(204, -6),
+        level(0.07)(180, -6),
+      ]
+      : isThird
+        ? [
+          thirdCourt(156, -34, { stay: 6, face: NORTH }),
+          thirdCourt(118, -14, { stay: 5, face: WEST }),
+          thirdCourt(196, -14),
+          thirdCourt(206, -98, { stay: 8, face: EAST }),
+          thirdCourt(196, -14),
+        ]
+        : [
+          SHENI_NASHIM(96, -46, { stay: 6, face: NORTH }),
+          SHENI_NASHIM(104, -8, { stay: 5, face: WEST }),
+          SHENI_NASHIM(140, -10),
+          SHENI_NASHIM(138, 12, { stay: 8, face: SOUTH }),
+          SHENI_NASHIM(138, -32),
+        ];
+    const pErrand = new Errand(errandWay, 1.3);
+    const pBasket = stage.slot('basket', WHITE);
+    let ePerson: Person | null = null;
+    ePerson = stage.person('har_thirteen_shofaros', { x: errandWay[0]!.x, y: errandWay[0]!.y, z: errandWay[0]!.z, turn: NORTH }, {
+      walks: true,
+      groupStyle: 1,
+      personKey: 'persona:arc_pilgrim_errand:0',
+      personaId: 'arc_pilgrim_errand',
+      act: (t) => {
+        const tm = euclideanModulo(t, pErrand.period);
+        pErrand.at(tm);
+        walk();
+        if (ePerson) {
+          const azT = judgeOrStopTime(pErrand, 1);
+          const torT = judgeOrStopTime(pErrand, 2);
+          ePerson.phaseKey = tm < 6.5 ? 'at_shofaros'
+            : tm < azT ? 'carrying_offering'
+              : tm < azT + 5.5 ? 'at_azarah_steps'
+                : tm >= torT && tm < torT + 8.5 ? 'studying_portico'
+                  : 'carrying_offering';
+        }
+        right(-0.34, 1.88, 0.62);
+        left(0.34, 1.88, 0.62);
+      },
+      then: () => {
+        toMount(0, 1.94, 0.68);
+        upright(m('basket'), pBasket, out, pose.yaw, 0.9);
+      },
+    });
+  }
+
+  // 3. arc_lineage_joy (Middos 5:4): Newly confirmed Kohen in white linen + two rejoicing brothers.
+  if (plan.sanhedrin) {
+    const joyWay: readonly Stop[] = isThird && ezrasNashim
+      ? [
+        thirdCourt(48, 72, { stay: 5, face: SOUTH }),
+        thirdCourt(62, 72, { stay: 6, face: EAST }),
+        thirdCourt(86, 20),
+        thirdCourt(96, 12, { stay: 5, face: WEST }),
+        thirdCourt(86, 20),
+        thirdCourt(62, 72),
+      ]
+      : isThird
+        ? [
+          thirdCourt(48, 66, { stay: 5, face: SOUTH }),
+          thirdCourt(68, 66, { stay: 6, face: EAST }),
+          thirdCourt(94, 18),
+          thirdCourt(96, 8, { stay: 5, face: WEST }),
+          thirdCourt(94, 18),
+          thirdCourt(68, 66),
+        ]
+        : [
+          SHENI_NASHIM(62, 34, { stay: 5, face: SOUTH }),
+          SHENI_NASHIM(76, 30, { stay: 6, face: EAST }),
+          SHENI_NASHIM(52, 8, { stay: 5, face: WEST }),
+          SHENI_NASHIM(76, 30),
+        ];
+    const jErrand = new Errand(joyWay, 1.2);
+    for (let k = 0; k < 3; k++) {
+      const isCenter = k === 0;
+      const sideOff = k === 0 ? 0 : k === 1 ? 1.15 : -1.15;
+      let kPerson: Person | null = null;
+      kPerson = stage.person('har_sanhedrin_71', { x: joyWay[0]!.x, y: joyWay[0]!.y, z: joyWay[0]!.z, turn: EAST }, {
+        walks: true,
+        sacred: true,
+        dye: LINEN,
+        personKey: isCenter ? 'persona:arc_lineage_kohen:0' : `persona:arc_lineage_friend:${k}`,
+        personaId: isCenter ? 'arc_lineage_kohen' : 'arc_lineage_friend',
+        act: (t) => {
+          const tm = euclideanModulo(t, jErrand.period);
+          jErrand.at(tm);
+          walk();
+          pose.x += cos(trip.yaw) * sideOff;
+          pose.z -= sin(trip.yaw) * sideOff;
+          const phase = tm < 5.5 ? 'exiting_gazis' : tm < 18 ? 'rejoicing' : 'entering_service';
+          if (kPerson) kPerson.phaseKey = phase;
+          if (phase === 'rejoicing') {
+            pose.nod += 0.1 * sin(t * 2.6 + k);
+            if (isCenter) {
+              right(-0.32, 2.38 + 0.14 * sin(t * 3.1), 0.72);
+              left(0.32, 2.38 + 0.14 * cos(t * 3.1), 0.72);
+            } else {
+              right(-0.28, 2.26 + 0.12 * sin(t * 2.8 + k), 0.65);
+            }
+          }
+        },
+      });
+    }
+  }
+}
+
+const judgeOrStopTime = (errand: Errand, idx: number): number => {
+  try { return errand.arrival(idx); } catch { return 0; }
+};
+
 function makeStage(
   era: TempleEraId,
   night: boolean,
@@ -3638,7 +4402,7 @@ function makeStage(
     const { eras, schedule, weekdayOnly } = HAR_HABAYIS_STATIONS.find((s) => s.id === id)!;
     return eras.includes(era) && (!night || schedule === 'always') && !(holyDay && weekdayOnly);
   };
-  if (here('har_hakafah_pilgrims')) hakafah(stage, plan);
+  if (here('har_hakafah_pilgrims')) hakafah(stage, plan, m);
   if (here('har_sanhedrin_71')) sanhedrin(stage, plan);
   if (here('har_courts_23')) courts(stage, plan);
   if (here('har_thirteen_shofaros')) donations(stage, plan, m);
@@ -3646,8 +4410,9 @@ function makeStage(
   if (here('har_nazir_chamber')) nazirChamber(stage, plan, m);
   if (here('har_metzora_nikanor')) metzora(stage, plan);
   if (here('har_sotah_kinnim')) offerings(stage, plan, m);
-  if (here('har_torah_porticoes')) torahCircles(stage, plan);
+  if (here('har_torah_porticoes')) torahCircles(stage, plan, m);
   if (here('har_watch_24_posts')) watch(stage, plan, night, holyDay, m, onStrike);
+  addDailyStoryArcs(stage, plan, era, night, holyDay, ezrasNashim, m);
   return stage;
 }
 
@@ -3734,6 +4499,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   let era: TempleEraId = 'bayis_shlishi';
   let currentModern = era === 'bayis_shlishi';
+  const nearHeroPool = createNearHeroPool(group);
   let night = false;
   let holyDay = false;
   let ezrasNashim = false;
@@ -3752,7 +4518,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   };
   const BODY_HEAD_SHADOW_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>([
     'robe', 'kapote', 'shirt', 'seated', 'grounded', 'sacredRobe', 'sacredSeated', 'womanDress',
-    'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead',
+    'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead', 'childHead',
     'womanVeil', 'womanSheitel', 'womanHat',
   ]);
   const ULTRA_EXTRA_SHADOW_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>([
@@ -3826,17 +4592,53 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     if (addToGroup) group.add(mesh);
   };
 
-  const MERGED_PROP_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>(['rod', 'cage', 'basket']);
+  const MERGED_PROP_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>(['rod', 'cage', 'basket', 'scroll', 'satchel']);
+
+  const wrappedGeoms: THREE.BufferGeometry[] = [];
+  const wrapWithAltColor = (base: THREE.BufferGeometry, attr: THREE.InstancedBufferAttribute): THREE.BufferGeometry => {
+    const g = new THREE.BufferGeometry();
+    for (const [k, v] of Object.entries(base.attributes)) g.setAttribute(k, v);
+    if (base.index) g.setIndex(base.index);
+    g.setAttribute('aAltColor', attr);
+    if (base.boundingBox) g.boundingBox = base.boundingBox.clone();
+    if (base.boundingSphere) g.boundingSphere = base.boundingSphere.clone();
+    wrappedGeoms.push(g);
+    return g;
+  };
+  const syncWrappedBase = (target: THREE.BufferGeometry, base: THREE.BufferGeometry): void => {
+    const alt = target.getAttribute('aAltColor');
+    for (const k of Object.keys(target.attributes)) {
+      if (k !== 'aAltColor') target.deleteAttribute(k);
+    }
+    for (const [k, v] of Object.entries(base.attributes)) target.setAttribute(k, v);
+    if (alt) target.setAttribute('aAltColor', alt);
+    if (base.index) target.setIndex(base.index);
+    else target.setIndex(null);
+    target.boundingBox = base.boundingBox ? base.boundingBox.clone() : null;
+    target.boundingSphere = base.boundingSphere ? base.boundingSphere.clone() : null;
+  };
+  const altAttrs = new Map<LayerName, THREE.InstancedBufferAttribute>();
+  const farAltAttrs = new Map<LayerName, THREE.InstancedBufferAttribute>();
+  const tinyAltAttrs = new Map<FigurePart, THREE.InstancedBufferAttribute>();
 
   for (const name of LAYERS) {
     const room = max(1, stage.countOf(name));
     capacities.set(name, room);
-    const geom = figurePartSet.has(name)
+    const baseGeom = figurePartSet.has(name)
       ? getPartGeom(name as FigurePart | 'hand', currentHi ? 'hi' : 'near', currentModern)
       : layerShape(name, 'near', false);
+    const leader = FOLLOWS[name];
+    const usesAlt = MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'head';
+    let altAttr: THREE.InstancedBufferAttribute | null = null;
+    if (usesAlt) {
+      altAttr = name === 'sleeve'
+        ? altAttrs.get('arm')!
+        : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
+      altAttrs.set(name, altAttr);
+    }
+    const geom = altAttr ? wrapWithAltColor(baseGeom, altAttr) : baseGeom;
     const mesh = new THREE.InstancedMesh(geom, own[MATERIAL_OF[name]], room);
     mesh.name = `har-habayis: ${name}`;
-    const leader = FOLLOWS[name];
     if (leader) mesh.instanceMatrix = layers.get(leader)!.instanceMatrix;
     else {
       // The constructor makes unit matrices, and `column` leaves their fourth numbers as they are.
@@ -3873,7 +4675,16 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const nearMesh = layers.get(name)!;
     const room = capacities.get(name)!;
     const farGeomOwned = name !== 'arm';
-    const farGeom = farGeomOwned ? getPartGeom(name, 'far', currentModern) : nearMesh.geometry;
+    const farBaseGeom = farGeomOwned ? getPartGeom(name, 'far', currentModern) : getPartGeom('arm', 'near', false);
+    const usesAlt = MATERIAL_OF[name] === 'cloth' || MATERIAL_OF[name] === 'head';
+    let farAlt: THREE.InstancedBufferAttribute | null = null;
+    if (usesAlt) {
+      farAlt = name === 'sleeve'
+        ? farAltAttrs.get('arm')!
+        : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
+      farAltAttrs.set(name, farAlt);
+    }
+    const farGeom = farAlt ? wrapWithAltColor(farBaseGeom, farAlt) : farBaseGeom;
     const farMesh = new THREE.InstancedMesh(farGeom, own[MATERIAL_OF[name]], room);
     farMesh.name = `har-habayis-far: ${name}`;
     farMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3882,8 +4693,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       : new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
     farMesh.count = 0;
     farMesh.visible = false;
-    // Cloth & matte far parts are coalesced into `farClothBatch` / `farMatteBatch` (2 draws total instead of ~24).
-    configureLayerMesh(farMesh, name, MATERIAL_OF[name] !== 'cloth' && MATERIAL_OF[name] !== 'matte');
+    // Cloth, head & matte far parts are coalesced into `farClothBatch` / `farMatteBatch` (2 draws total instead of ~26).
+    configureLayerMesh(farMesh, name, MATERIAL_OF[name] !== 'cloth' && MATERIAL_OF[name] !== 'head' && MATERIAL_OF[name] !== 'matte');
     farMeshes.set(name, farMesh);
     return {
       name,
@@ -4094,6 +4905,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         const nAttr = g.getAttribute('normal');
         const cAttr = g.getAttribute('color');
         const dyeAttr = this.useDye ? g.getAttribute('aDye') : undefined;
+        const trimAttr = this.useDye ? g.getAttribute('aTrimMask') : undefined;
+        const hairAttr = !this.useDye ? g.getAttribute('aHairMask') : undefined;
+        const altAttr = g.getAttribute('aAltColor');
         const gIdx = g.index;
         if (!pAttr || !nAttr) continue;
         const gV = pAttr.count;
@@ -4103,6 +4917,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         const cArr = cAttr ? (cAttr.array as Float32Array) : null;
         const cItemSize = cAttr ? cAttr.itemSize : 0;
         const dArr = dyeAttr ? (dyeAttr.array as Float32Array) : null;
+        const tArr = trimAttr ? (trimAttr.array as Float32Array) : null;
+        const hArr = hairAttr ? (hairAttr.array as Float32Array) : null;
+        const aArr = altAttr ? (altAttr.array as Float32Array) : null;
         const mats = inst.instanceMatrix.array as Float32Array;
         const ic = inst.instanceColor ? (inst.instanceColor.array as Float32Array) : null;
         for (let k = 0; k < count; k++) {
@@ -4114,6 +4931,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
           const ir = ic ? ic[k * 3]! : 1;
           const ig = ic ? ic[k * 3 + 1]! : 1;
           const ib = ic ? ic[k * 3 + 2]! : 1;
+          const ar = aArr ? aArr[k * 3]! : 1;
+          const ag = aArr ? aArr[k * 3 + 1]! : 1;
+          const ab = aArr ? aArr[k * 3 + 2]! : 1;
           const vo = vOff * 3;
           for (let j = 0; j < gV; j++) {
             const j3 = j * 3;
@@ -4148,9 +4968,22 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
             }
             if (dArr) {
               const d = dArr[j]!;
-              outC[o3] = br * (1 + (ir - 1) * d);
-              outC[o3 + 1] = bg * (1 + (ig - 1) * d);
-              outC[o3 + 2] = bb * (1 + (ib - 1) * d);
+              const tm = tArr ? tArr[j]! : 0;
+              const tr = (1 + (ir - 1) * d) * (1 - tm) + ar * tm;
+              const tg = (1 + (ig - 1) * d) * (1 - tm) + ag * tm;
+              const tb = (1 + (ib - 1) * d) * (1 - tm) + ab * tm;
+              outC[o3] = br * tr;
+              outC[o3 + 1] = bg * tg;
+              outC[o3 + 2] = bb * tb;
+            } else if (hArr && aArr) {
+              const d = g.getAttribute('aDye') ? (g.getAttribute('aDye').array as Float32Array)[j]! : 1;
+              const hm = hArr[j]!;
+              const tr = (1 + (ir - 1) * d) * (1 - hm) + ar * hm;
+              const tg = (1 + (ig - 1) * d) * (1 - hm) + ag * hm;
+              const tb = (1 + (ib - 1) * d) * (1 - hm) + ab * hm;
+              outC[o3] = br * tr;
+              outC[o3 + 1] = bg * tg;
+              outC[o3 + 2] = bb * tb;
             } else {
               outC[o3] = br * ir;
               outC[o3 + 1] = bg * ig;
@@ -4274,7 +5107,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   };
   for (const name of BODY_PARTS) {
     const room = capacities.get(name)!;
-    const mesh = new THREE.InstancedMesh(getTinyGeom(name, currentModern), farClothMat, room);
+    const tAlt = new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
+    tinyAltAttrs.set(name, tAlt);
+    const mesh = new THREE.InstancedMesh(wrapWithAltColor(getTinyGeom(name, currentModern), tAlt), farClothMat, room);
     mesh.name = `har-habayis-tiny: ${name}`;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3).fill(1), 3);
@@ -4295,7 +5130,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const farMatteSources: THREE.InstancedMesh[] = [];
   for (const [name, farMesh] of farMeshes) {
     if (MATERIAL_OF[name] === 'cloth') farClothSources.push(farMesh);
-    else if (MATERIAL_OF[name] === 'matte') farMatteSources.push(farMesh);
+    else if (MATERIAL_OF[name] === 'matte' || MATERIAL_OF[name] === 'head') farMatteSources.push(farMesh);
   }
   for (const tinyMesh of tinyMeshes.values()) farClothSources.push(tinyMesh);
   for (const propName of MERGED_PROP_LAYERS) farMatteSources.push(layers.get(propName)!);
@@ -4325,24 +5160,31 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const pickRay = new THREE.Ray();
   const pickInverse = new THREE.Matrix4();
   const center = new THREE.Vector3();
+  const calloutVec = new THREE.Vector3();
   const targets = HAR_HABAYIS_STATIONS.map(({ id }) => {
     const initCap = max(1, targetsIn(stage, id));
     const mesh = new THREE.InstancedMesh(cube, unseen, initCap);
     mesh.name = `har-habayis target: ${id}`;
     mesh.boundingBox = REACH.clone();
     mesh.boundingSphere = ball.clone();
-    const state = { id, mesh, people: [] as Person[], capacity: initCap, blocks: mesh.instanceMatrix.array as Matrices };
+    const state = {
+      id, mesh, people: [] as Person[], hitPeople: [] as Person[], hitPeopleCount: 0, capacity: initCap, blocks: mesh.instanceMatrix.array as Matrices,
+    };
+    mesh.userData.resolvePerson = (instanceId: number): string | null =>
+      instanceId >= 0 && instanceId < state.hitPeopleCount ? state.hitPeople[instanceId]?.personKey ?? null : null;
     mesh.raycast = (raycaster, hits) => {
       // Conservative sphere first. The original oriented boxes decide every hit.
       pickRay.copy(raycaster.ray).applyMatrix4(pickInverse.copy(mesh.matrixWorld).invert());
       const blocks = state.blocks;
       let n = 0;
       for (const p of state.people) {
-        const w = 1.15 * p.size;
+        const w = 1.15 * p.size * p.widthScale;
         const h = JOINTS[p.kind].tall * p.size;
         if (pickRay.distanceSqToPoint(center.set(p.x, p.y + h * 0.5, p.z)) > (2 * w * w + h * h) * 0.25) continue;
+        state.hitPeople[n] = p;
         upright(blocks, n++, spotAt(p.x, p.y, p.z), p.yaw, w, h);
       }
+      state.hitPeopleCount = n;
       const fixed = stage.targets.get(id);
       if (fixed) for (const t of fixed) {
         if (pickRay.distanceSqToPoint(center.set(t.x, t.y + t.h * 0.5, t.z)) > (t.w * t.w + t.h * t.h + t.d * t.d) * 0.25) continue;
@@ -4377,8 +5219,17 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         matrices.set(name, nextMat.array as Matrices);
         if (name === 'sleeve') {
           mesh.instanceColor = layers.get('arm')!.instanceColor;
+          if (altAttrs.has('arm')) {
+            mesh.geometry.setAttribute('aAltColor', altAttrs.get('arm')!);
+            altAttrs.set(name, altAttrs.get('arm')!);
+          }
         } else {
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+          if (altAttrs.has(name)) {
+            const nextAlt = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+            altAttrs.set(name, nextAlt);
+            mesh.geometry.setAttribute('aAltColor', nextAlt);
+          }
         }
         const pair = partByName[name as FigurePart];
         if (pair) {
@@ -4390,8 +5241,17 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
           pair.far.sources = new Int32Array(needed).fill(-1);
           if (name === 'sleeve') {
             pair.far.mesh.instanceColor = partByName.arm.far.mesh.instanceColor;
+            if (farAltAttrs.has('arm')) {
+              pair.far.mesh.geometry.setAttribute('aAltColor', farAltAttrs.get('arm')!);
+              farAltAttrs.set(name, farAltAttrs.get('arm')!);
+            }
           } else {
             pair.far.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+            if (farAltAttrs.has(name)) {
+              const nextFarAlt = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+              farAltAttrs.set(name, nextFarAlt);
+              pair.far.mesh.geometry.setAttribute('aAltColor', nextFarAlt);
+            }
           }
           const tiny = tinyBuckets.get(name as FigurePart);
           if (tiny) {
@@ -4400,6 +5260,9 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
             tiny.matrices = nextTinyMat.array as Matrices;
             tiny.sources = new Int32Array(needed).fill(-1);
             tiny.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+            const nextTinyAlt = new THREE.InstancedBufferAttribute(new Float32Array(needed * 3).fill(1), 3);
+            tinyAltAttrs.set(name as FigurePart, nextTinyAlt);
+            tiny.mesh.geometry.setAttribute('aAltColor', nextTinyAlt);
           }
         }
       }
@@ -4430,14 +5293,20 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const syncFigureGeometries = (modern: boolean, hi: boolean): void => {
     const nearDetail: MeshDetail = hi ? 'hi' : 'near';
     for (const pair of parts) {
-      pair.near.mesh.geometry = getPartGeom(pair.name, nearDetail, modern);
+      const nextNear = getPartGeom(pair.name, nearDetail, modern);
+      if (altAttrs.has(pair.name)) syncWrappedBase(pair.near.mesh.geometry, nextNear);
+      else pair.near.mesh.geometry = nextNear;
       if (pair.farGeomOwned && swappableSet.has(pair.name)) {
-        pair.far.mesh.geometry = getPartGeom(pair.name, 'far', modern);
+        const nextFar = getPartGeom(pair.name, 'far', modern);
+        if (farAltAttrs.has(pair.name)) syncWrappedBase(pair.far.mesh.geometry, nextFar);
+        else pair.far.mesh.geometry = nextFar;
       } else if (!pair.farGeomOwned) {
-        pair.far.mesh.geometry = getPartGeom(pair.name, 'near', modern);
+        const nextFar = getPartGeom(pair.name, 'near', modern);
+        if (farAltAttrs.has(pair.name)) syncWrappedBase(pair.far.mesh.geometry, nextFar);
+        else pair.far.mesh.geometry = nextFar;
       }
       const tiny = tinyBuckets.get(pair.name);
-      if (tiny) tiny.mesh.geometry = getTinyGeom(pair.name, modern);
+      if (tiny) syncWrappedBase(tiny.mesh.geometry, getTinyGeom(pair.name, modern));
     }
     layers.get('hand')!.geometry = getPartGeom('hand', nearDetail, modern);
   };
@@ -4445,6 +5314,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const show = (): void => {
     syncNightBounce();
     const wantModern = era === 'bayis_shlishi';
+    nearHeroPool.setModern(wantModern);
     if (wantModern !== currentModern) {
       currentModern = wantModern;
       syncFigureGeometries(currentModern, currentHi);
@@ -4510,6 +5380,12 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       const attr = bucket.mesh.instanceColor!;
       attr.setXYZ(i, color[0], color[1], color[2]);
       if (count === 2) attr.setXYZ(i + 1, color[0], color[1], color[2]);
+      const altAttr = bucket.mesh.geometry.getAttribute('aAltColor') as THREE.InstancedBufferAttribute | undefined;
+      if (altAttr) {
+        const alt = stage.altColors.get(bucket.name)?.[source] ?? WHITE;
+        altAttr.setXYZ(i, alt[0], alt[1], alt[2]);
+        if (count === 2) altAttr.setXYZ(i + 1, alt[0], alt[1], alt[2]);
+      }
       bucket.dirty = true;
     }
     return i;
@@ -4571,7 +5447,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       }
     }
     const f = frame;
-    const { size } = p;
+    const { size, widthScale } = p;
     const joints = JOINTS[p.kind];
     const c = cos(pose.yaw);
     const s = sin(pose.yaw);
@@ -4591,15 +5467,26 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       viewDist = frustum.planes[5]!.distanceToPoint(bounds.center);
       useFar = viewDist >= detailDepth + bounds.radius;
     }
+    // Grounded contact AO disc 0.015 m above active ground elevation for EVERY standing, seated, walking, and promoted figure.
+    if (aoCount < contactShadowCap) {
+      const ao = aoCount++ * 16;
+      const aoW = (p.kind === 'seated' || p.kind === 'grounded' || p.kind === 'sacredSeated' ? 1.18 : 0.92) * size * widthScale;
+      const aoD = (p.kind === 'seated' || p.kind === 'grounded' || p.kind === 'sacredSeated' ? 1.18 : 0.78) * size * widthScale;
+      column(aoMatrices, ao, c * aoW, 0, -s * aoW);
+      column(aoMatrices, ao + 4, 0, 1, 0);
+      column(aoMatrices, ao + 8, s * aoD, 0, c * aoD);
+      column(aoMatrices, ao + 12, f.x, f.y + 0.015 / AMAH, f.z);
+    }
+    if (p.promoted) return;
     const skipFarLimbs = useFar && viewDist > 160;
     const skipFarProps = useFar && viewDist > 160;
     const tinyBucket = skipFarLimbs ? tinyBuckets.get(p.kind) : undefined;
     const bodyBucket = tinyBucket ?? (useFar ? partByName[p.kind].far : partByName[p.kind].near);
     const body = bodyBucket.matrices;
     let o = slot(bodyBucket, p.body) * 16;
-    // One who goes down to the ground is shorter, and his robe spreads a little.
+    // One who goes down to the ground is shorter, and his robe spreads a little. Width scales independently of height.
     const tall = 1 - pose.low;
-    const wide = (1 + 0.25 * pose.low) * size;
+    const wide = (1 + 0.25 * pose.low) * size * widthScale;
     column(body, o, c * wide, 0, -s * wide);
     column(body, o + 4, f.yx * tall * size, f.yy * tall * (1 + rise * 0.3) * size, f.yz * tall * size);
     column(body, o + 8, s * wide, 0, c * wide);
@@ -4612,17 +5499,6 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       hem = geometry.boundingBox!.min.y * body[o + 5]!;
     }
     column(body, o + 12, f.x, f.y - hem, f.z);
-
-    // Grounded contact AO disc 0.015 m above active ground elevation for EVERY standing, seated, and walking figure.
-    if (aoCount < contactShadowCap) {
-      const ao = aoCount++ * 16;
-      const aoW = (p.kind === 'seated' || p.kind === 'grounded' || p.kind === 'sacredSeated' ? 1.18 : 0.92) * size;
-      const aoD = (p.kind === 'seated' || p.kind === 'grounded' || p.kind === 'sacredSeated' ? 1.18 : 0.78) * size;
-      column(aoMatrices, ao, c * aoW, 0, -s * aoW);
-      column(aoMatrices, ao + 4, 0, 1, 0);
-      column(aoMatrices, ao + 8, s * aoD, 0, c * aoD);
-      column(aoMatrices, ao + 12, f.x, f.y + 0.015 / AMAH, f.z);
-    }
 
     out[0] = 0; out[1] = joints.neck * tall + rise; out[2] = joints.neckAt;
     lift(out);
@@ -4711,6 +5587,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     bucket.mesh.visible = bucket.count > 0;
     if (bucket.dirty) {
       bucket.mesh.instanceColor!.needsUpdate = true;
+      const altAttr = bucket.mesh.geometry.getAttribute('aAltColor') as THREE.InstancedBufferAttribute | undefined;
+      if (altAttr) altAttr.needsUpdate = true;
       bucket.dirty = false;
     }
     if (bucket.count > 0) {
@@ -4780,6 +5658,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     for (const tiny of tinyBuckets.values()) tiny.count = 0;
     aoCount = 0;
+    nearHeroPool.beginFrame(t, currentModern);
     for (let i = 0; i < acts.length; i++) acts[i]!(t);
     for (let i = 0; i < people.length; i++) {
       const p = people[i]!;
@@ -4802,11 +5681,62 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
       else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
       p.act(t);
+      if (p.stoop) {
+        pose.lean += p.stoop;
+        pose.nod -= p.stoop * 0.45;
+      }
+      // Player-responsive social awareness (strictly gated on viewer.on so deterministic renders are 100% pure).
+      if (viewer.on) {
+        // Gentle personal-space yield for walking Hakafah pilgrims approaching directly ahead of the viewer.
+        if (p.station === 'har_hakafah_pilgrims' && pose.go > 0.2) {
+          const vdx = viewer.x - pose.x;
+          const vdz = viewer.z - pose.z;
+          const vDist = hypot(vdx, vdz);
+          if (vDist < 3.0 && vDist > 0.2) {
+            const fwd = vdx * sin(pose.yaw) + vdz * cos(pose.yaw);
+            if (fwd > 0.15) {
+              const sideDot = vdx * cos(pose.yaw) - vdz * sin(pose.yaw);
+              const push = (1 - smoothstep(vDist, 1.4, 3.0)) * 0.72 * (sideDot >= 0 ? -1 : 1);
+              pose.x += cos(pose.yaw) * push;
+              pose.z -= sin(pose.yaw) * push;
+            }
+          }
+        }
+        // Active Character Card reaction: turn gently toward viewer, lift head, nod in appreciation.
+        if (p.reactUntil > t) {
+          const kReact = during(p.reactUntil - t, 0, 6.5, 0.75);
+          const toViewer = atan2(viewer.x - pose.x, viewer.z - pose.z);
+          pose.yaw = turnTo(pose.yaw, toViewer, kReact * 0.85);
+          if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') {
+            pose.nod = lerp(pose.nod, 0.06 + 0.1 * sin(t * 2.4), kReact);
+            pose.lean = lerp(pose.lean, 0.01, kReact);
+          } else {
+            pose.nod += 0.12 * kReact * (0.5 + 0.5 * sin(t * 2.6));
+          }
+          pose.watch = 1;
+        }
+      }
       // Only a person who has been set to watch, or whose head has not yet come back, is touched. Everyone else is as he always was.
       if (pose.watch > 0 || p.lookWeight > 1e-4 || p.lookYaw !== 0 || p.lookPitch !== 0) glance(p, t);
+      const refX = frustum ? camXAmos : viewer.x;
+      const refY = frustum ? camYAmos : 3;
+      const refZ = frustum ? camZAmos : viewer.z;
+      const viewDistM = frustum || viewer.on
+        ? Math.hypot(pose.x - refX, pose.y + 1.8 * p.size - refY, pose.z - refZ) * AMAH
+        : 999;
+      let heroVis = testedVisible;
+      if (!heroVis && frustum) {
+        bounds.center.set(pose.x * AMAH, (pose.y + 1.8 * p.size) * AMAH, pose.z * AMAH);
+        bounds.radius = 3.2 * p.size * AMAH;
+        heroVis = frustum.intersectsSphere(bounds);
+      } else if (!frustum) {
+        heroVis = viewer.on;
+      }
+      p.promoted = nearHeroPool.updateCandidate(p, pose, viewDistM, heroVis);
       place(p, frustum, detailDepth, testedVisible);
-      if (p.then) p.then(t);
+      if (p.then && !p.promoted) p.then(t);
     }
+    nearHeroPool.endFrame();
     // Sleeves use the same dye and the same order as upper arms.
     partByName.sleeve.near.count = partByName.arm.near.count;
     partByName.sleeve.far.count = partByName.arm.far.count;
@@ -4846,6 +5776,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
 
   const applyQuality = (next: QualityPreset): void => {
     quality = next;
+    nearHeroPool.setQuality(next);
     nearPx = NEAR_PX_BY_QUALITY[next];
     const castBodyHead = next === 'high' || next === 'ultra';
     const castUltraArms = next === 'ultra';
@@ -4921,6 +5852,63 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     setStrikeListener(cb) {
       strikeListener = cb;
     },
+    interactWithPerson(personKey) {
+      const p = stage.people.find((one) => one.personKey === personKey);
+      if (!p || disposed) return false;
+      p.reactUntil = time + 6.5;
+      if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') p.phaseKey = 'comforted';
+      return true;
+    },
+    getPersonWorldState(personKey) {
+      const p = stage.people.find((one) => one.personKey === personKey);
+      if (!p || disposed) return null;
+      return {
+        personKey: p.personKey,
+        personaId: p.personaId,
+        stationId: p.station,
+        phaseKey: p.reactUntil > time && (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') ? 'comforted' : p.phaseKey,
+        x: p.x * AMAH,
+        y: p.y * AMAH,
+        z: p.z * AMAH,
+        yaw: p.yaw,
+      };
+    },
+    getVisibleCallouts(camera, width, height, viewerWorldPos) {
+      const outList: RawWorldCallout[] = [];
+      if (!group.visible || disposed || width <= 0 || height <= 0) return outList;
+      const vx = viewerWorldPos ? viewerWorldPos.x : camera.position.x;
+      const vy = viewerWorldPos ? viewerWorldPos.y : camera.position.y;
+      const vz = viewerWorldPos ? viewerWorldPos.z : camera.position.z;
+      const seenPersonas = new Set<string>();
+      const scored: { dist: number; callout: RawWorldCallout }[] = [];
+      for (let i = 0; i < stage.people.length; i++) {
+        const p = stage.people[i]!;
+        const isReply = p.reactUntil > time;
+        const wx = p.x * AMAH;
+        const wy = (p.y + (JOINTS[p.kind].tall + 0.55) * p.size) * AMAH;
+        const wz = p.z * AMAH;
+        const dist = hypot(wx - vx, wy - vy, wz - vz);
+        if (!isReply && (dist < 1.8 || dist > 10.5)) continue;
+        if (!isReply && seenPersonas.has(p.personaId)) continue;
+        calloutVec.set(wx, wy, wz).project(camera);
+        if (calloutVec.z < -1 || calloutVec.z > 1) continue;
+        const sx = (calloutVec.x * 0.5 + 0.5) * width;
+        const sy = (-calloutVec.y * 0.5 + 0.5) * height;
+        if (sx < 40 || sx > width - 40 || sy < 48 || sy > height - 96) continue;
+        const opacity = isReply
+          ? clamp((p.reactUntil - time) / 1.2, 0, 1)
+          : (1 - smoothstep(dist, 7.5, 10.5)) * smoothstep(dist, 1.8, 2.8);
+        if (opacity < 0.05) continue;
+        if (!isReply) seenPersonas.add(p.personaId);
+        scored.push({
+          dist: isReply ? -1 : dist,
+          callout: { personKey: p.personKey, personaId: p.personaId, stationId: p.station, x: sx, y: sy, opacity, isReply },
+        });
+      }
+      scored.sort((a, b) => a.dist - b.dist);
+      for (let i = 0; i < min(2, scored.length); i++) outList.push(scored[i]!.callout);
+      return outList;
+    },
     setVisible(visible) {
       if (visible === group.visible || disposed) return;
       group.visible = visible;
@@ -4969,6 +5957,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         mesh.dispose();
       }
       for (const g of tinyGeomCache.values()) geomsToDispose.add(g);
+      for (const g of wrappedGeoms) g.dispose();
       for (const tiny of tinyBuckets.values()) tiny.mesh.dispose();
       for (const g of geomsToDispose) g.dispose();
       for (const { mesh } of targets) mesh.dispose();
@@ -4977,6 +5966,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       stages.clear();
       farClothBatch.dispose();
       farMatteBatch.dispose();
+      nearHeroPool.dispose();
       contactShadowGeo.dispose();
       contactShadowMat.dispose();
       contactShadowTex.dispose();

@@ -39,6 +39,7 @@ export interface BuiltKohanim {
    * their heads a little towards a viewer who is 1.8–7.5 m in front of them. Without it every figure is a pure function of `elapsed`.
    */
   update: (elapsed: number, onlyStations?: ReadonlySet<string> | THREE.Vector3, viewerWorldPos?: THREE.Vector3) => void;
+  getStationWorldPos?: (stationId: string, out: THREE.Vector3) => boolean;
   dispose?: () => void;
 }
 
@@ -684,8 +685,20 @@ const SCANS = {
   gadol: faceScan(110, 402, 455, 612, 688, 0.0052, [0.36, 0.35, 0.37]),
   kohen: faceScan(105, 385, 433, 588, 660, 0.0034, [0.3, 0.26, 0.26]),
   young: faceScan(99.5, 397, 446, 586, 657, 0.003, [0.27, 0.24, 0.24]),
+  elderSage: faceScan(111, 386, 440, 600, 680, 0.0038, [0.42, 0.40, 0.39]),
+  sephardi: faceScan(115, 368, 422, 578, 675, 0.0036, [0.24, 0.20, 0.19]),
+  ashkenazi: faceScan(105, 385, 433, 588, 660, 0.0036, [0.44, 0.34, 0.27]),
+  teimaniEthiopian: faceScan(105, 385, 433, 588, 660, 0.0034, [0.18, 0.14, 0.12]),
 } as const;
 type ScanName = keyof typeof SCANS;
+
+/** Subtle deterministic skull proportion presets: [jawWidthScale, noseProminenceScale, cheekWidthScale]. */
+const SKULL_SHAPES: readonly (readonly [number, number, number])[] = [
+  [1.0, 1.0, 1.0],
+  [0.96, 1.05, 0.98],
+  [1.04, 0.95, 1.03],
+  [0.98, 1.03, 1.02],
+];
 
 const HEAD_TOP = 0.118;
 const CHIN = -0.118;
@@ -802,7 +815,13 @@ const hairline = curve([[0.95, 0.09], [1.06, 0.06], [1.16, 0.036], [1.28, 0.014]
  * One continuous sculpted head with ears. The UVs are measured from `scan`, so
  * the pupils, nostrils, lips and ears of the photograph sit on their relief.
  */
-function createSculptedHeadGeometry(scan: FaceScan, detail: Detail, skin: SkinTint): THREE.BufferGeometry {
+function createSculptedHeadGeometry(
+  scan: FaceScan,
+  detail: Detail,
+  skin: SkinTint,
+  skullShape: readonly [number, number, number] = SKULL_SHAPES[0]!,
+): THREE.BufferGeometry {
+  const [jawScale, noseScale, cheekScale] = skullShape;
   const sculpt = new Sculpt();
   const rows = headRows(detail.headRows);
   const cols = detail.headCols;
@@ -821,7 +840,13 @@ function createSculptedHeadGeometry(scan: FaceScan, detail: Detail, skin: SkinTi
       p.z = lerp(-0.012 + (p.z + 0.012) * 0.45, p.z, k);
       p.y += 0.016 * Math.sin((tuck * Math.PI) / 2) - 0.007 * Math.sin(tuck * Math.PI) * (1 - front);
     }
-    o.x = p.x; o.y = p.y; o.z = p.z;
+    // Subtle deterministic jaw/cheek/nose proportion tweaks keeping eye sockets and UVs locked.
+    const jawMask = (1 - smoothstep(h, -0.055, -0.032)) * (1 - tuck * 0.5);
+    const cheekMask = smoothstep(Math.abs(p.x), 0.028, 0.055) * smoothstep(h, -0.055, -0.03) * (1 - smoothstep(h, -0.012, 0.006));
+    const noseMask = Math.exp(-(((p.x / 0.018) ** 2))) * smoothstep(h, -0.056, -0.044) * (1 - smoothstep(h, -0.008, 0.016)) * smoothstep(front, 0.55, 0.9);
+    o.x = p.x * (1 + (jawScale - 1) * jawMask + (cheekScale - 1) * cheekMask);
+    o.y = p.y;
+    o.z = p.z + (noseScale - 1) * 0.024 * noseMask;
     o.v = scan.v(h) - tuck * 0.06;
     // Contact shade: inner eye corners, under the nose, under the jaw, below the turban.
     const a = Math.abs(p.x);
@@ -925,10 +950,13 @@ interface BeardStyle {
   readonly silver?: boolean;
 }
 const BEARDS: Readonly<Record<string, BeardStyle>> = {
-  gadol: { length: 0.047, fullness: 1, seed: 5, silver: true },
-  full: { length: 0.028, fullness: 0.8, seed: 17 },
-  medium: { length: 0.021, fullness: 0.65, seed: 29 },
-  short: { length: 0.015, fullness: 0.5, seed: 41 },
+  gadol: { length: 0.052, fullness: 1, seed: 5, silver: true },
+  patriarch: { length: 0.068, fullness: 1.05, seed: 11, silver: true },
+  fullRound: { length: 0.040, fullness: 0.92, seed: 13 },
+  full: { length: 0.032, fullness: 0.84, seed: 17 },
+  medium: { length: 0.023, fullness: 0.68, seed: 29 },
+  short: { length: 0.015, fullness: 0.54, seed: 41 },
+  trimmed: { length: 0.009, fullness: 0.42, seed: 53 },
 };
 
 /** Hairline of the photographed beard, from below the lip to the sideburn. */
@@ -4748,7 +4776,15 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   const standard = (p: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial =>
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...p });
 
-  const faces: Readonly<Record<ScanName, THREE.Texture>> = { gadol: maps.kohenGadolFace, kohen: maps.kohenFace, young: maps.kohenYoungFace };
+  const faces: Readonly<Record<ScanName, THREE.Texture>> = {
+    gadol: maps.kohenGadolFace,
+    kohen: maps.kohenFace,
+    young: maps.kohenYoungFace,
+    elderSage: maps.elderSageFace,
+    sephardi: maps.sephardiManFace,
+    ashkenazi: maps.ashkenaziManFace,
+    teimaniEthiopian: maps.ethiopianTeimaniFace,
+  };
   // Multipliers over the photographed skin, not skin colours. The first of each scan is the scan as it was lit.
   // After them: warm fair olive, sun-warmed Mediterranean tan, golden ochre and rich bronze, as Levantine men are.
   // `warm` is how rosy the sheen is on the ears and the cheeks, which catch the light at a grazing angle.
@@ -4761,6 +4797,22 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
     young: [
       { color: 0xffeee0, warm: 0.3 }, { color: 0xe9cdb6, warm: 0.5 }, { color: 0xfff8f0, warm: 0.2 },
       { color: 0xf7dfb8, warm: 0.4 }, { color: 0xdfbd9a, warm: 0.6 }, { color: 0xfbe9d8, warm: 0.35 },
+    ],
+    elderSage: [
+      { color: 0xfff3e8, warm: 0.28 }, { color: 0xf2dcc8, warm: 0.4 }, { color: 0xfae7d4, warm: 0.22 },
+      { color: 0xe8cab0, warm: 0.48 },
+    ],
+    sephardi: [
+      { color: 0xfff2e4, warm: 0.32 }, { color: 0xebd0b4, warm: 0.52 }, { color: 0xf8e2ca, warm: 0.28 },
+      { color: 0xdcb896, warm: 0.58 }, { color: 0xf2d8bc, warm: 0.4 },
+    ],
+    ashkenazi: [
+      { color: 0xfff8f2, warm: 0.26 }, { color: 0xfaece2, warm: 0.32 }, { color: 0xfff4ea, warm: 0.24 },
+      { color: 0xf4dfd0, warm: 0.38 },
+    ],
+    teimaniEthiopian: [
+      { color: 0xfff2e6, warm: 0.36 }, { color: 0xf0d8c4, warm: 0.42 }, { color: 0xdcbca4, warm: 0.46 },
+      { color: 0xe8ccb8, warm: 0.38 },
     ],
   };
   // The scans were lit by warm lamps. Under the warm film light their skin would turn brick red.
@@ -4821,6 +4873,16 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
       ], 0xb8a894, 0xf8eee4),
       kohen: hairSet('kohen', '#150f0c', [['#221914', 34], ['#30231b', 34], ['#3d2c22', 24], ['#543d2d', 8]], 0x8a6a50),
       young: hairSet('young', '#130e0b', [['#1f1712', 38], ['#2b1f18', 34], ['#3a2a20', 22], ['#4c3728', 6]], 0x846650),
+      elderSage: hairSet('elderSage', '#28221e', [
+        ['#3c342e', 18], ['#655c54', 22], ['#8f8980', 24], ['#aaa59c', 20], ['#c2bdb4', 16],
+      ], 0xc2b29e, 0xfbf4ec),
+      sephardi: hairSet('sephardi', '#110c09', [['#18110d', 42], ['#241a13', 36], ['#33241b', 22]], 0x7a5c46),
+      ashkenazi: hairSet('ashkenazi', '#2d1e14', [
+        ['#3d281a', 26], ['#573b24', 34], ['#704c2e', 24], ['#8a5f38', 16],
+      ], 0xa07a56),
+      teimaniEthiopian: hairSet('teimaniEthiopian', '#0c0908', [
+        ['#120e0c', 52], ['#1c1613', 34], ['#261e1a', 14],
+      ], 0x5c4638),
     };
     // Another colour of the same strands: the fibre map, normal map and alpha maps are shared, and only a tint differs.
     makeHair = ({ name, palette, tint }, scan) => {
@@ -4864,7 +4926,15 @@ function createWardrobe(materials: MaterialLibrary, maps: PhotorealisticSkinMaps
   gold.vertexColors = true;
   return {
     skin,
-    tone: { gadol: measureSkin(faces.gadol), kohen: measureSkin(faces.kohen), young: measureSkin(faces.young) },
+    tone: {
+      gadol: measureSkin(faces.gadol),
+      kohen: measureSkin(faces.kohen),
+      young: measureSkin(faces.young),
+      elderSage: measureSkin(faces.elderSage),
+      sephardi: measureSkin(faces.sephardi),
+      ashkenazi: measureSkin(faces.ashkenazi),
+      teimaniEthiopian: measureSkin(faces.teimaniEthiopian),
+    },
     eye,
     // Tones measured on the photographed beards (built lazily on first close hydration).
     get hair(): Readonly<Record<ScanName, HairSet>> {
@@ -5280,12 +5350,20 @@ const HAIR_CHOICES: Readonly<Record<ScanName, readonly number[]>> = {
   gadol: [0],
   kohen: [0, 1, 2, 3, 4, 5, 0, 2],
   young: [0, 1, 2, 3, 4, 0, 1, 3],
+  elderSage: [0, 5, 0, 5],
+  sephardi: [0, 1, 2, 1, 0, 2],
+  ashkenazi: [0, 2, 3, 4, 0, 3],
+  teimaniEthiopian: [0, 1, 0, 1],
 };
 
 const DISTANT_HAIR_COLOR: Readonly<Record<ScanName, THREE.Color>> = {
   gadol: new THREE.Color('#5a4f46'),
   kohen: new THREE.Color('#2d211a'),
   young: new THREE.Color('#281e17'),
+  elderSage: new THREE.Color('#777068'),
+  sephardi: new THREE.Color('#1c1410'),
+  ashkenazi: new THREE.Color('#543a24'),
+  teimaniEthiopian: new THREE.Color('#16110f'),
 };
 const DISTANT_HAIR_TONES: readonly (THREE.Color | undefined)[] = HAIR_TONES.map(({ distant }) => (distant ? new THREE.Color(distant) : undefined));
 const DISTANT_TZITZ_COLOR = new THREE.Color('#d6aa44');
@@ -5730,7 +5808,8 @@ class Sculptor {
     const pivot = posture.apply(v3(0, NECK_PIVOT_Y, 0));
     const scan = SCANS[job.scan];
     const limb = tone(...skinUV(0.5, 0.5));
-    add('skull', 'Face', this.make(`face|${job.scan}|${tier}`, () => createSculptedHeadGeometry(scan, detail, tone)), 'skin');
+    const skullBin = job.scan === 'gadol' ? 0 : Math.abs(job.variant) % SKULL_SHAPES.length;
+    add('skull', 'Face', this.make(`face|${job.scan}|${tier}|${skullBin}`, () => createSculptedHeadGeometry(scan, detail, tone, SKULL_SHAPES[skullBin]!)), 'skin');
     // The gloss of an eye needs its own material. Across a court the same photograph on the skin is enough.
     if (tier < 3) add('eyes', 'Eyes', this.make(`eyes|${job.scan}|${tier}`, () => createEyeGeometry(scan, detail)), tier < 2 ? 'eye' : 'skin');
     const hair = (part: keyof BeardLayers): THREE.BufferGeometry => {
@@ -5950,15 +6029,56 @@ export function plainHead(look: PlainHead): THREE.BufferGeometry[] {
     rest.blob(place(side * EYE_X, -0.0004, EYE_Z - 0.0136, 0.0137, 0.0137, 0.0137), 8, [0.5, 0.47, 0.43]);
     rest.blob(place(side * EYE_X, -0.0002, EYE_Z - 0.0035, 0.0056, 0.0056, 0.0042), 8, [0.03, 0.018, 0.012]);
   }
-  const style: BeardStyle = { length: look.beard, fullness: 0.75, seed: 5 };
+  const style: BeardStyle = { length: look.beard, fullness: 0.85, seed: 5 };
   const p = new THREE.Vector3();
-  rest.grid(6, 16, (i, j, o) => {
-    const phi = lerp(-1.38, 1.38, j / 16);
-    beardPoint(style, swell, phi, i / 6, 0.4 + 0.6 * Math.sin((i / 6) * Math.PI), p);
-    o.x = p.x; o.y = p.y; o.z = p.z;
-    const k = 0.8 + 0.3 * Math.sin(j * 2.4 + 0.9 * Math.sin(i * 1.7)) * Math.sin(i * 0.9 + 1);
+  const silverStreak = hair[0] > 0.35 && hair[2] > 0.30;
+  // Darkened inner depth core behind/under the jaw so side profiles have real volumetric beard mass.
+  rest.grid(6, 18, (i, j, o) => {
+    const phi = lerp(-1.34, 1.34, j / 18);
+    const s = i / 6;
+    beardPoint(style, swell, phi, s * 0.92, 0.25, p);
+    o.x = p.x; o.y = p.y; o.z = p.z - 0.004 * s;
+    const k = 0.56 + 0.14 * Math.sin(phi * 11 + s * 2.1);
     o.r = hair[0] * k; o.g = hair[1] * k; o.b = hair[2] * k;
   }, { outward: v3(0, -0.4, 1) });
+  // Sculpted volumetric multi-lock outer beard (12x28) with feathered serrated tips & organic lock ridges.
+  rest.grid(12, 28, (i, j, o) => {
+    const s = i / 12;
+    const phi = lerp(-1.38, 1.38, j / 28);
+    const tip = 1 + (0.14 * Math.sin(phi * 19 + 0.5) + 0.08 * Math.sin(phi * 31 - 0.9)) * smoothstep(s, 0.55, 1);
+    const sFeathered = s * tip;
+    const lockWave = (Math.sin(phi * 17 + s * 2.8) * 0.0022 + Math.sin(phi * 29 - s * 1.9) * 0.0014 + Math.sin(phi * 43 + s * 4.1) * 0.0007) * smoothstep(s, 0.08, 0.65);
+    const depth = 0.45 + 0.55 * Math.sin(Math.min(1, s) * Math.PI * 0.82);
+    beardPoint(style, swell, phi, sFeathered, depth, p);
+    const l = Math.hypot(p.x, p.z) || 1;
+    o.x = p.x + (p.x / l) * lockWave;
+    o.y = p.y;
+    o.z = p.z + (p.z / l) * lockWave;
+    const crest = 0.5 + 0.5 * Math.sin(phi * 29 + 0.9 * Math.sin(s * 6.5));
+    const micro = 0.5 + 0.5 * Math.sin(phi * 53 - s * 9.0);
+    const k = lerp(0.72, 1.14, crest * 0.7 + micro * 0.3) * lerp(0.84, 1.0, smoothstep(s, 0, 0.35));
+    const streak = silverStreak && crest > 0.76 ? 1.12 : 1;
+    o.r = clamp(hair[0] * k * streak, 0, 1);
+    o.g = clamp(hair[1] * k * streak, 0, 1);
+    o.b = clamp(hair[2] * k * streak, 0, 1);
+  }, { outward: v3(0, -0.35, 1) });
+  // Sculpted arched upper-lip mustache blending outward to mouth corners while keeping the lower lip clearly visible.
+  if (look.beard > 0.008) {
+    rest.grid(4, 14, (i, j, o) => {
+      const u = (j / 14) * 2 - 1;
+      const v = i / 4;
+      const x = u * 0.036;
+      const arch = -0.052 - 0.011 * Math.abs(u) ** 1.45 - v * (0.009 + 0.004 * (1 - Math.abs(u)));
+      const puff = 0.0045 * Math.sin(v * Math.PI) * (1 - 0.45 * u * u) + 0.0012 * Math.sin(u * 24);
+      o.x = x;
+      o.y = arch;
+      o.z = headFront(arch) + 0.008 + puff - Math.abs(u) * 0.006;
+      const strand = 0.80 + 0.28 * (0.5 + 0.5 * Math.sin(u * 34 + v * 4));
+      o.r = clamp(hair[0] * strand, 0, 1);
+      o.g = clamp(hair[1] * strand, 0, 1);
+      o.b = clamp(hair[2] * strand, 0, 1);
+    }, { outward: v3(0, 0, 1) });
+  }
   const neck = new Sculpt();
   neck.tint = skin;
   // Wider than deep like the hero neck (0.054 m across, 0.045 m front to back). Its rear edge sits 12 mm inside the robe collar
@@ -7068,7 +7188,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
   const { wardrobe, workshop } = workshopFor(materials, skinMaps);
   const figures: StationFigure[] = [];
   const seen = new Map<Activity, number>();
-  const beards = ['full', 'medium', 'short', 'medium', 'full'] as const;
+  const beards = ['full', 'medium', 'fullRound', 'short', 'patriarch', 'medium', 'trimmed'] as const;
 
   // Reuse the common faces and garments within the FAR pass, then let all
   // intermediate parts go. Neither the workshop nor the cast retains this batch.
@@ -7079,16 +7199,19 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     const variant = seen.get(station.activity) ?? 0;
     seen.set(station.activity, variant + 1);
     const gadol = station.garment === 'kohen_gadol';
-    const scan: ScanName = gadol ? 'gadol' : index % 2 ? 'kohen' : 'young';
+    const scanPool: readonly ScanName[] = ['kohen', 'young', 'sephardi', 'ashkenazi', 'elderSage', 'teimaniEthiopian'];
+    const isSenior = station.activity === 'birchas_kohanim' || station.activity === 'incense_offering' || (station.activity === 'altar_fire' && index % 3 === 2);
+    const scan: ScanName = gadol ? 'gadol' : isSenior ? 'elderSage' : scanPool[index % scanPool.length]!;
     const tones = wardrobe.skin[scan];
     const trait = randomFrom(index * 31 + 7);
     // Each man has his own skin and hair, fixed by his station alone. Stepping by 5 over 6 tones never gives neighbours the same one.
     const hairs = HAIR_CHOICES[scan];
+    const chosenBeard = isSenior ? (index % 2 === 0 ? 'patriarch' : 'fullRound') : beards[index % beards.length]!;
     const look: Look = gadol ? gadolLook(wardrobe) : {
       scan,
       skin: tones[(Math.floor(index / 2) * 5 + (index >> 3)) % tones.length]!,
       hair: hairs[Math.floor(randomFrom(index * 43 + 19)() * hairs.length)]!,
-      beard: beards[index % beards.length]!,
+      beard: chosenBeard,
       build: station.activity === 'trumpet_blowing' ? [1, 1, 1] : [0.955 + 0.09 * trait(), 0.975 + 0.055 * trait(), 0.97 + 0.07 * trait()],
     };
 
@@ -7098,7 +7221,7 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
     figures.push(built);
     const { figure } = built;
     figure.name = station.id;
-    figure.userData = { station: station.id, activity: station.activity, garment: station.garment };
+    figure.userData = { station: station.id, activity: station.activity, garment: station.garment, personKey: `kohen:${station.id}` };
     tagSource(figure, gadol ? 'kohen_gadol' : FIGURE_SOURCES[station.activity] ?? (station.garment === 'levi' ? 'leviim_choir' : 'kohen_hedyot'));
     figure.position.set(...meters(station.position));
     figure.rotation.y = station.facing;
@@ -7711,6 +7834,12 @@ export function buildKohanim(materials: MaterialLibrary, skinMaps: Photorealisti
       }
       // Cached templates, and one level per frame where workers are unavailable.
       install(nearest, detail.tier);
+    },
+    getStationWorldPos(stationId: string, out: THREE.Vector3): boolean {
+      const station = figures.find((f) => f.figure.name === stationId);
+      if (!station || !station.figure.visible) return false;
+      station.figure.getWorldPosition(out);
+      return true;
     },
     dispose() {
       stop();

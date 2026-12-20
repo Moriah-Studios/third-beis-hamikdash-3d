@@ -95,6 +95,7 @@ export interface SceneState {
   readonly live: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
   readonly quality: Quality;
   readonly showPeople?: boolean;
+  readonly overheardVoices?: boolean;
   readonly renderer?: 'webgl' | 'webgpu';
   readonly webgpuSupported?: boolean;
   readonly sound: boolean;
@@ -163,6 +164,7 @@ export interface HudActions {
   exitSequence(): void;
   setQuality(quality: Quality): void;
   setShowPeople?(on: boolean): void;
+  setOverheardVoices?(on: boolean): void;
   setRenderer?(mode: 'webgl' | 'webgpu'): void;
   /** Resolves to true when sound plays. */
   toggleSound(): Promise<boolean>;
@@ -412,6 +414,7 @@ function template(lang: Lang): string {
     </div>
     <select class="hud-select hud-quality" data-ref="quality" aria-label="${w('quality')}" title="${w('quality')}">${options(QUALITIES)}</select>
     <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
+    <button type="button" class="hud-button" data-ref="overheardVoices" aria-pressed="true">${w('overheardVoicesToggle')}</button>
     <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
     ${iconButton('sound', 'soundOff')}
     <details class="hud-sound-dropdown" data-ref="audioDropdown" hidden>
@@ -1499,6 +1502,10 @@ export class TempleHUD {
     if (this.changed('showPeople', peopleOn)) {
       this.ref('showPeople').setAttribute('aria-pressed', String(peopleOn));
     }
+    const voicesOn = state.overheardVoices ?? false;
+    if (this.changed('overheardVoices', voicesOn)) {
+      this.ref('overheardVoices').setAttribute('aria-pressed', String(voicesOn));
+    }
     const rendererMode = state.renderer ?? 'webgl';
     if (this.changed('renderer', rendererMode)) this.ref<HTMLSelectElement>('renderer').value = rendererMode;
     if (this.changed('sound', state.sound)) {
@@ -2254,6 +2261,11 @@ export class TempleHUD {
     click(this.ref('showPeople'), () => {
       const next = !(this.actions.state.showPeople ?? this.actions.state.quality !== 'ultra_low');
       this.actions.setShowPeople?.(next);
+      this.actions.refresh();
+    });
+    click(this.ref('overheardVoices'), () => {
+      const next = !(this.actions.state.overheardVoices ?? false);
+      this.actions.setOverheardVoices?.(next);
       this.actions.refresh();
     });
     choose('renderer', (value) => {

@@ -1087,6 +1087,11 @@ const createPlaceholderSkinMaps = (): PhotorealisticSkinMaps => {
     kohenGadolFace: tex(),
     kohenFace: tex(),
     kohenYoungFace: tex(),
+    elderSageFace: tex(),
+    sephardiManFace: tex(),
+    womanModestFace: tex(),
+    ashkenaziManFace: tex(),
+    ethiopianTeimaniFace: tex(),
     choshenBreastplate: tex(),
     tashbetzLinen: tex(),
     avnetEmbroidery: tex(),
@@ -2285,7 +2290,10 @@ async function boot(): Promise<Temple> {
     const prevTargetAmos: Vec3 = [(prevView.target.x - temples.position.x) / unit, prevView.target.y / unit, prevView.target.z / unit];
     if (changed) {
       era = next;
-      // The stone under the markers is gone.
+      // The stone under the markers is gone, and tracked people belong to the old era.
+      followPersonKey = null;
+      personCardCtrl?.close();
+      personCardCtrl?.updateCallouts([], lang);
       ruler?.clear();
       const waitingForEra = inEarlierEra() && !earlier;
       try {
@@ -3794,6 +3802,71 @@ async function boot(): Promise<Temple> {
     engine.visibility.invalidateShadows();
   };
 
+  let overheardVoices = !deterministic;
+  let followPersonKey: string | null = null;
+  let personCardCtrl: import('./ui/personCard').PersonCardController | undefined;
+  let livingPersonasMod: typeof import('./data/livingPersonas') | undefined;
+  let personCardLoad: Promise<void> | null = null;
+  const followTargetTmp = new THREE.Vector3();
+  const followCamGoal = new THREE.Vector3();
+  const followLookGoal = new THREE.Vector3();
+  const calloutScratch: import('./data/livingPersonas').LiveWorldCallout[] = [];
+  const ensurePersonCard = (): Promise<void> => {
+    if (personCardCtrl && livingPersonasMod) return Promise.resolve();
+    personCardLoad ??= Promise.all([
+      import('./ui/personCard'),
+      import('./data/livingPersonas'),
+    ]).then(([cardMod, dataMod]) => {
+      livingPersonasMod = dataMod;
+      personCardCtrl ??= cardMod.createPersonCardController(ui, lang, {
+        onInteract(pk) {
+          if (pk.startsWith('kohen:')) return;
+          life?.interactWithPerson(pk);
+        },
+        onToggleFollow(pk) {
+          followPersonKey = followPersonKey === pk ? null : pk;
+          if (personCardCtrl?.openKey === pk) {
+            const st = life?.getPersonWorldState(pk);
+            personCardCtrl.updateLive(st?.phaseKey ?? 'default', followPersonKey === pk);
+          }
+        },
+        onOpenSource(sourceId) { openSource(sourceId); },
+        onClose() { followPersonKey = null; },
+        onSelectCallout(pk, sourceId) { void openPersonCard(pk, sourceId); },
+        onSpeakingChange(speaking) {
+          audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
+          audioEngine?.setDuck('music', speaking ? 0.18 : 1);
+        },
+        isDrawerOrModalOpen: () => hud.overlayOpen || actions.state.studyModalOpen,
+      });
+    }).catch((err: unknown) => {
+      personCardLoad = null;
+      console.error('Person card load failed:', err);
+    });
+    return personCardLoad;
+  };
+  const openPersonCard = async (personKey: string, fallbackSourceId: string): Promise<void> => {
+    await ensurePersonCard();
+    if (!personCardCtrl || !livingPersonasMod) {
+      openSource(fallbackSourceId);
+      return;
+    }
+    const state = personKey.startsWith('kohen:') ? null : life?.getPersonWorldState(personKey) ?? null;
+    const persona = state
+      ? (livingPersonasMod.getPersona(state.personaId) ?? livingPersonasMod.resolvePersonaForKey(personKey, state.stationId))
+      : livingPersonasMod.resolvePersonaForKey(personKey, fallbackSourceId);
+    guidedTour?.pause();
+    film.pause();
+    playSequence(false);
+    personCardCtrl.show(personKey, persona, state?.phaseKey ?? 'default', followPersonKey === personKey);
+    refresh();
+  };
+  const setOverheardVoices = (on: boolean): void => {
+    overheardVoices = on;
+    if (!on) personCardCtrl?.updateCallouts([], lang);
+    hud.sync();
+  };
+
   const setShowPeople = (on: boolean): void => {
     showPeople = on;
     if (on) {
@@ -3807,6 +3880,9 @@ async function boot(): Promise<Temple> {
         refresh();
       });
     } else {
+      followPersonKey = null;
+      personCardCtrl?.close();
+      personCardCtrl?.updateCallouts([], lang);
       kohanim.group.visible = false;
       ambientRoot.visible = false;
       dropAmbientAvodah();
@@ -3846,6 +3922,7 @@ async function boot(): Promise<Temple> {
     walkthrough?.setLanguage(next);
     passportModal?.setLanguage(next);
     shiurStudio?.setLanguage(next);
+    personCardCtrl?.setLanguage(next);
     syncStoryFrame();
     // Rebuild the drawer once its translations are available. Rendering it
     // earlier leaves an open source card cached with the English fallback.
@@ -4455,6 +4532,9 @@ async function boot(): Promise<Temple> {
     hud.openSource(id);
   };
   const prepareStudy = (): void => {
+    followPersonKey = null;
+    personCardCtrl?.close();
+    personCardCtrl?.updateCallouts([], lang);
     guidedTour?.stop();
     shiurStudio?.close();
     storyTheater?.close();
@@ -4688,6 +4768,7 @@ async function boot(): Promise<Temple> {
       },
       get quality() { return engine.quality; },
       get showPeople() { return showPeople; },
+      get overheardVoices() { return overheardVoices; },
       get renderer() { return engine.activeBackend === 'webgpu' ? 'webgpu' : 'webgl'; },
       get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
       get events() { return library; },
@@ -4785,7 +4866,7 @@ async function boot(): Promise<Temple> {
       setShittah(options);
       persistShittah(shittah);
     },
-    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, shareUrl, viewUrl, setMeasure, templeMeters,
+    startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, shareUrl, viewUrl, setMeasure, templeMeters,
     setRenderer(mode) {
       try {
         if (mode === 'webgpu') window.localStorage.setItem('mikdash-renderer', 'webgpu');
@@ -4809,6 +4890,11 @@ async function boot(): Promise<Temple> {
     },
     onHudModeChange(mode) {
       cutaway?.setHudHidden?.(mode === 'hidden');
+      if (mode !== 'full') {
+        followPersonKey = null;
+        personCardCtrl?.close();
+        personCardCtrl?.updateCallouts([], lang);
+      }
     },
     openKeilimStudio(id) {
       openKeilimStudio(id ?? 'aron_habris');
@@ -4899,9 +4985,26 @@ async function boot(): Promise<Temple> {
     canvas: engine.renderer.domElement,
     picker,
     active: () => !ruler?.active && !actions.state.studyModalOpen && !vr?.isPresenting && !keilimUi?.active && hud.mode === 'full' && !film.flying && exporting === null && (!playthroughCtrl?.active || playthroughCtrl.currentMode === 'story'),
-    hover: (id, x, y) => hud.showTip(id ? SOURCE_INDEX_MAP[id]! : null, x, y),
-    open: (id) => {
+    hover: (id, x, y, personKey) => {
+      if (id && personKey && livingPersonasMod) {
+        const st = personKey.startsWith('kohen:') ? null : life?.getPersonWorldState(personKey) ?? null;
+        const p = st
+          ? (livingPersonasMod.getPersona(st.personaId) ?? livingPersonasMod.resolvePersonaForKey(personKey, st.stationId))
+          : livingPersonasMod.resolvePersonaForKey(personKey, id);
+        const base = SOURCE_INDEX_MAP[id];
+        if (base) {
+          hud.showTip({ ...base, titleEn: p.name.en, titleHe: p.name.he }, x, y);
+          return;
+        }
+      }
+      hud.showTip(id ? SOURCE_INDEX_MAP[id]! : null, x, y);
+    },
+    open: (id, personKey) => {
       if (shiurStudio?.active && shiurStudio.handleSourcePick(id)) return;
+      if (personKey && showPeople && (!playthroughCtrl?.active)) {
+        void openPersonCard(personKey, id);
+        return;
+      }
       guidedTour?.pause();
       film.pause();
       playSequence(false);
@@ -5082,6 +5185,19 @@ async function boot(): Promise<Temple> {
         window.addEventListener(type, noteInput, { capture: true, passive: true });
       }
     }
+    const cancelFollowOnUserInput = (ev: Event): void => {
+      if (!followPersonKey) return;
+      if (ev.type === 'pointerdown' && (ev.target as HTMLElement | null)?.closest?.('.person-card, .overheard-pill')) return;
+      if (ev.type === 'keydown' && !/^(Key[WASD]|Arrow|Escape)/.test((ev as KeyboardEvent).code)) return;
+      followPersonKey = null;
+      if (personCardCtrl?.openKey) {
+        const st = life?.getPersonWorldState(personCardCtrl.openKey);
+        personCardCtrl.updateLive(st?.phaseKey ?? 'default', false);
+      }
+    };
+    engine.renderer.domElement.addEventListener('pointerdown', cancelFollowOnUserInput, { passive: true });
+    engine.renderer.domElement.addEventListener('wheel', cancelFollowOnUserInput, { passive: true });
+    window.addEventListener('keydown', cancelFollowOnUserInput);
     const sound: NonNullable<Parameters<TempleAudio['update']>[1]> = {};
     const loopFrame = (now: number): void => {
       if ((document.hidden || !document.body.classList.contains('is-ready')) && !vr?.isPresenting) {
@@ -5183,6 +5299,70 @@ async function boot(): Promise<Temple> {
         audio.update(vr?.isPresenting ? engine.camera.getWorldPosition(ahead) : engine.camera.position, sound);
       }
       draw();
+      // Live Character Card phase tracking, Follow Camera & Overheard Voices callouts (strictly non-deterministic explore).
+      if (personCardCtrl?.openKey) {
+        const st = personCardCtrl.openKey.startsWith('kohen:') ? null : life?.getPersonWorldState(personCardCtrl.openKey) ?? null;
+        personCardCtrl.updateLive(st?.phaseKey ?? 'default', followPersonKey === personCardCtrl.openKey);
+      }
+      if (followPersonKey && !vr?.isPresenting) {
+        let validFollow = false;
+        let yaw = 0;
+        if (followPersonKey.startsWith('kohen:')) {
+          const stationId = followPersonKey.slice('kohen:'.length);
+          validFollow = Boolean(kohanim.getStationWorldPos?.(stationId, followTargetTmp));
+        } else {
+          const st = life?.getPersonWorldState(followPersonKey);
+          if (st) {
+            followTargetTmp.set(st.x, st.y, st.z);
+            yaw = st.yaw;
+            validFollow = true;
+          }
+        }
+        if (validFollow) {
+          followCamGoal.set(
+            followTargetTmp.x - Math.sin(yaw) * 3.1 + Math.cos(yaw) * 0.9,
+            followTargetTmp.y + 1.9,
+            followTargetTmp.z - Math.cos(yaw) * 3.1 - Math.sin(yaw) * 0.9,
+          );
+          followLookGoal.set(followTargetTmp.x, followTargetTmp.y + 1.25, followTargetTmp.z);
+          const alpha = 1 - Math.exp(-5 * Math.max(dt, 0.016));
+          const cur = film.view;
+          cur.position.lerp(followCamGoal, alpha);
+          cur.target.lerp(followLookGoal, alpha);
+          film.setCamera([cur.position.x, cur.position.y, cur.position.z], [cur.target.x, cur.target.y, cur.target.z]);
+        }
+      }
+      if (
+        overheardVoices && !deterministic && showPeople && life && hud.mode === 'full'
+        && !storyTheater?.active && !playthroughCtrl?.active && !keilimUi?.active && !vr?.isPresenting
+        && life.group.visible
+      ) {
+        const raw = life.getVisibleCallouts(engine.camera, engine.renderer.domElement.clientWidth, engine.renderer.domElement.clientHeight, engine.camera.position);
+        if (raw.length > 0 && (!personCardCtrl || !livingPersonasMod)) {
+          void ensurePersonCard();
+        } else if (personCardCtrl && livingPersonasMod) {
+          calloutScratch.length = 0;
+          for (let i = 0; i < raw.length; i++) {
+            const rc = raw[i]!;
+            const persona = livingPersonasMod.getPersona(rc.personaId) ?? livingPersonasMod.resolvePersonaForKey(rc.personKey, rc.stationId);
+            calloutScratch.push({
+              personKey: rc.personKey,
+              personaId: rc.personaId,
+              sourceId: persona.sourceId,
+              x: rc.x,
+              y: rc.y,
+              speaker: persona.name,
+              text: rc.isReply ? persona.interaction.reply : persona.ambientLine,
+              opacity: rc.opacity,
+              isReply: rc.isReply,
+            });
+          }
+          personCardCtrl.updateCallouts(calloutScratch, lang);
+        }
+      } else if (personCardCtrl) {
+        calloutScratch.length = 0;
+        personCardCtrl.updateCallouts(calloutScratch, lang);
+      }
       if (cameraMoved) {
         lastView.copy(engine.camera.matrixWorld);
         inspector.viewMoved();

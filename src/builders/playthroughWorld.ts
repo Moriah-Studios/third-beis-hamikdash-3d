@@ -26,7 +26,7 @@ import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { WalkGround, type WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
-import { buildDetailedHuman, getSharedHumanAssetBank, type DetailedDress, type HumanAssetBank } from './humanFigures';
+import { buildDetailedHuman, getSharedHumanAssetBank, SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
   getJourneyBystanders,
   PLAYTHROUGH_META,
@@ -228,7 +228,7 @@ function createMaterials(): WorldMats {
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
     crumbGold: track(new THREE.MeshBasicMaterial({ color: 0xf2cf62, transparent: true, opacity: 0.64, side: THREE.DoubleSide, depthWrite: false })),
-    rippleMat: track(new THREE.MeshBasicMaterial({ color: 0xf0c954, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })),
+    rippleMat: track(new THREE.MeshBasicMaterial({ color: 0xf0c954, transparent: true, opacity: 0.75, depthWrite: false })),
     contactShadow: track(new THREE.MeshBasicMaterial({ color: 0x090705, transparent: true, opacity: 0.3, depthWrite: false })),
     mantleOchre: std(0xb98d45, 0.86),
     flameGlow: track(new THREE.MeshBasicMaterial({ color: 0xffb338 })),
@@ -250,7 +250,7 @@ function createMaterials(): WorldMats {
       depthWrite: false,
     })),
     dropletTex,
-    waveRing: track(new THREE.MeshBasicMaterial({ color: 0xf6d878, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })),
+    waveRing: track(new THREE.MeshBasicMaterial({ color: 0xf6d878, transparent: true, opacity: 0.65, depthWrite: false })),
     invisibleHit: track(new THREE.MeshBasicMaterial({ visible: false })),
     humanBank: getSharedHumanAssetBank(),
     all,
@@ -2190,6 +2190,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     standAt: (xAmos: number, zAmos: number) => Vec3,
   ): void => {
     const safeDt = Math.max(dt, 0);
+    SHARED_HUMAN_TIME.value = elapsed;
     const px = walker.feetAmos[0] * AMAH;
     const py = walker.feetAmos[1] * AMAH;
     const pz = walker.feetAmos[2] * AMAH;
@@ -2206,6 +2207,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const bowAmt = playerBowTimer > 0 ? Math.sin((playerBowTimer / 1.15) * Math.PI) : 0;
       const greetAmt = playerGreetTimer > 0 ? Math.sin((playerGreetTimer / 1.2) * Math.PI) : 0;
       animateCharacterWalk(playerRig, walker.stridePhase, walker.speed, elapsed, bowAmt, greetAmt);
+      updateDetailedHumanMicroLife(playerRig, elapsed, 0.7);
     }
 
     if (followerLamb && followerLamb.visible) {

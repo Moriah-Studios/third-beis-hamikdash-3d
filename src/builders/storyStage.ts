@@ -16,7 +16,8 @@ import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { terrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
 import {
-  applyProstrationPose, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y, type DetailedDress, type HumanAssetBank,
+  applyProstrationPose, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y,
+  SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank,
 } from './humanFigures';
 import { setupEarlyExtraScene } from './storyStageExtraEarly';
 import { setupLaterExtraScene } from './storyStageExtraLater';
@@ -4079,6 +4080,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
   };
 
   const update = (elapsed: number, sceneElapsed: number): void => {
+    SHARED_HUMAN_TIME.value = elapsed;
     if (!currentScene) return;
 
     for (const a of actors) {
@@ -4375,6 +4377,10 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
             a.torso.position.y = 0.82 + Math.sin(t * 1.8) * 0.012;
           }
           break;
+      }
+      if (a.action !== 'prostrate' && a.action !== 'shield_recoil' && a.action !== 'juggle_torches') {
+        const speaking = (a.action === 'consoling' || a.action === 'hold_flask_high') ? 0.55 : 0;
+        updateDetailedHumanMicroLife(a, elapsed, a.phase, speaking);
       }
       a.root.updateMatrixWorld(true);
     }

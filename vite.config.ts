@@ -14,7 +14,7 @@ const MOBILE_TEXTURES: readonly { label: string; size: number; names: readonly s
       'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
     ],
   },
-  { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin'] },
+  { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin', 'face-elder-sage', 'face-sephardi-man', 'face-woman-modest', 'face-ashkenazi-man', 'face-ethiopian-teimani-man'] },
   { label: 'aerials', size: 1024, names: ['jerusalem-aerial-near', 'jerusalem-aerial-wide'] },
 ];
 

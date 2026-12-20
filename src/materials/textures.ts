@@ -685,13 +685,12 @@ function dataTexture(
   h: number,
   srgb: boolean,
   aniso: number,
-  forceRgba = false,
+  _forceRgba = false,
 ): THREE.DataTexture {
-  // Albedo needs sRGB + alpha. Linear maps use 3-channel RGB8 on WebGL2 and RGBA8 on WebGPU (which forbids RGB8).
-  const useRgba = srgb || forceRgba;
-  const payload = !srgb && forceRgba && data ? rgbToRgba(data) : data;
-  const t = new THREE.DataTexture(payload, w, h, useRgba ? THREE.RGBAFormat : THREE.RGBFormat, THREE.UnsignedByteType);
-  if (!useRgba) t.internalFormat = 'RGB8';
+  // Always upload 4-channel RGBA8: WebGL2/GLES 3.0 forbids gl.generateMipmap() on non-color-renderable RGB8
+  // (causing black/incomplete maps on Android Adreno/Mali), and WebGPU forbids RGB8 altogether.
+  const payload = !srgb && data ? rgbToRgba(data) : data;
+  const t = new THREE.DataTexture(payload, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -791,7 +790,7 @@ function fillMaps({ map, normalMap, orm }: MapSet, pixels: MapPixels, w: number,
   [map, normalMap, orm].forEach((texture, i) => {
     if (forceRgba && (texture.image.width !== w || texture.image.height !== h)) texture.dispose();
     const raw = pixels[i]!;
-    texture.image.data = forceRgba && i > 0 ? rgbToRgba(raw) : raw;
+    texture.image.data = i > 0 ? rgbToRgba(raw) : raw;
     texture.image.width = w;
     texture.image.height = h;
     texture.needsUpdate = true;

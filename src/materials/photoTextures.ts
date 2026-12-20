@@ -34,6 +34,11 @@ export interface PhotorealisticSkinMaps {
   kohenGadolFace: THREE.Texture;
   kohenFace: THREE.Texture;
   kohenYoungFace: THREE.Texture;
+  elderSageFace: THREE.Texture;
+  sephardiManFace: THREE.Texture;
+  womanModestFace: THREE.Texture;
+  ashkenaziManFace: THREE.Texture;
+  ethiopianTeimaniFace: THREE.Texture;
   choshenBreastplate: THREE.Texture;
   tashbetzLinen: THREE.Texture;
   avnetEmbroidery: THREE.Texture;
@@ -59,6 +64,11 @@ const FILES = {
   kohenFace: 'kohen-face-skin',
   kohenGadolFace: 'kohen-gadol-face-skin',
   kohenYoungFace: 'kohen-young-face-skin',
+  elderSageFace: 'face-elder-sage',
+  sephardiManFace: 'face-sephardi-man',
+  womanModestFace: 'face-woman-modest',
+  ashkenaziManFace: 'face-ashkenazi-man',
+  ethiopianTeimaniFace: 'face-ethiopian-teimani-man',
   tashbetz: 'tashbetz-linen',
   avnet: 'avnet-embroidery',
   cedar: 'lebanon-cedar',
@@ -69,7 +79,11 @@ const FILES = {
   bronze: 'corinthian-bronze-patina',
 } as const;
 type PhotoName = keyof typeof FILES;
-const CHARACTER_PHOTOS = new Set<PhotoName>(['choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
+const CHARACTER_PHOTOS = new Set<PhotoName>([
+  'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace',
+  'elderSageFace', 'sephardiManFace', 'womanModestFace',
+  'ashkenaziManFace', 'ethiopianTeimaniFace',
+]);
 
 /**
  * Smaller copies that `npm run build` writes beside the originals (`mobileTextures` in `vite.config.ts`). Keep both lists
@@ -81,6 +95,8 @@ const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'kotel-stones', 'stone-micro-detail', 'beaten-gold-detail', 'judean-rock-detail', 'fire-turbulence-detail',
   'avnei-shish-marble', 'avnei-kachal-marble', 'avnei-marmora-marble', 'corinthian-bronze-patina', 'skin-micro-detail', 'woven-cloth-detail',
   'choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin',
+  'face-elder-sage', 'face-sephardi-man', 'face-woman-modest',
+  'face-ashkenazi-man', 'face-ethiopian-teimani-man',
 ]);
 const MOBILE_1024_KEYS: ReadonlySet<string> = new Set(['jerusalem-aerial-near', 'jerusalem-aerial-wide']);
 
@@ -243,10 +259,10 @@ function boxBlur(src: Uint8ClampedArray, w: number, h: number, radius: number, w
 // Derived maps
 // ---------------------------------------------------------------------------
 
-/** True while driving WebGPURenderer (which forbids 3-channel RGB8 textures). */
+/** True while driving WebGPURenderer (whose GPUTextures have immutable dimensions and must be disposed on resize). */
 let preferRgbaLinear = false;
 
-/** Wrap 3-channel RGB bytes in a linear DataTexture that samples like `source`, without retaining a Canvas bitmap. */
+/** Wrap 3-channel RGB bytes in a 4-channel RGBA8 linear DataTexture so gl.generateMipmap() is valid on WebGL2/GLES 3.0 mobile GPUs and WebGPU. */
 function linearTexture(
   data: Uint8Array<ArrayBuffer>,
   w: number,
@@ -254,10 +270,7 @@ function linearTexture(
   source: THREE.Texture,
   anisotropy = source.anisotropy,
 ): THREE.DataTexture {
-  const t = preferRgbaLinear
-    ? new THREE.DataTexture(rgbToRgba(data), w, h, THREE.RGBAFormat, THREE.UnsignedByteType)
-    : new THREE.DataTexture(data, w, h, THREE.RGBFormat, THREE.UnsignedByteType);
-  if (!preferRgbaLinear) t.internalFormat = 'RGB8';
+  const t = new THREE.DataTexture(rgbToRgba(data), w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.unpackAlignment = 1;
   t.colorSpace = THREE.NoColorSpace;
   t.wrapS = source.wrapS;
@@ -527,7 +540,7 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture): vo
     const built = buildNormalData(target, strength, existing.size);
     if (!built) continue;
     if (preferRgbaLinear) normalTex.dispose();
-    normalTex.image.data = preferRgbaLinear ? rgbToRgba(built.data) : built.data;
+    normalTex.image.data = rgbToRgba(built.data);
     normalTex.image.width = built.width;
     normalTex.image.height = built.height;
     normalTex.anisotropy = target.anisotropy;
@@ -688,7 +701,11 @@ export async function loadPhotorealisticTextures(
   const derivedSize = derivedSizeFor(activeQuality);
   const deferCharacters = options?.deferCharacters ?? false;
   /** Whole pictures. Everything else is a tile and repeats. */
-  const pictures = new Set<PhotoName>(['paroches', 'parochesBack', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace']);
+  const pictures = new Set<PhotoName>([
+    'paroches', 'parochesBack', 'choshen', 'kohenFace', 'kohenGadolFace', 'kohenYoungFace',
+    'elderSageFace', 'sephardiManFace', 'womanModestFace',
+    'ashkenaziManFace', 'ethiopianTeimaniFace',
+  ]);
 
   const load = async (name: PhotoName): Promise<[PhotoName, THREE.Texture | null]> => {
     const url = `./textures/${FILES[name]}.webp`;
@@ -825,6 +842,11 @@ export async function loadPhotorealisticTextures(
   const kohenGadolFace = photos.kohenGadolFace ?? plainTexture('#b98a68');
   const kohenFace = photos.kohenFace ?? plainTexture('#b98a68');
   const kohenYoungFace = photos.kohenYoungFace ?? plainTexture('#c4977a');
+  const elderSageFace = photos.elderSageFace ?? plainTexture('#c49678');
+  const sephardiManFace = photos.sephardiManFace ?? plainTexture('#b58260');
+  const womanModestFace = photos.womanModestFace ?? plainTexture('#c89c80');
+  const ashkenaziManFace = photos.ashkenaziManFace ?? plainTexture('#d8b096');
+  const ethiopianTeimaniFace = photos.ethiopianTeimaniFace ?? plainTexture('#7c523c');
   const choshenBreastplate = deferCharacters
     ? plainTexture('#b8923c')
     : (photos.choshen ?? materials.ephodFabric.map ?? plainTexture('#b8923c'));
@@ -837,6 +859,11 @@ export async function loadPhotorealisticTextures(
       ['kohenGadolFace', kohenGadolFace],
       ['kohenFace', kohenFace],
       ['kohenYoungFace', kohenYoungFace],
+      ['elderSageFace', elderSageFace],
+      ['sephardiManFace', sephardiManFace],
+      ['womanModestFace', womanModestFace],
+      ['ashkenaziManFace', ashkenaziManFace],
+      ['ethiopianTeimaniFace', ethiopianTeimaniFace],
       ['choshen', choshenBreastplate],
     ];
     characterTask = Promise.all(targets.map(async ([name, placeholder]) => {
@@ -852,6 +879,11 @@ export async function loadPhotorealisticTextures(
     kohenGadolFace,
     kohenFace,
     kohenYoungFace,
+    elderSageFace,
+    sephardiManFace,
+    womanModestFace,
+    ashkenaziManFace,
+    ethiopianTeimaniFace,
     choshenBreastplate,
     tashbetzLinen: photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6'),
     avnetEmbroidery,
