@@ -586,6 +586,19 @@ export function localizeGuidedTourTitle(lang: Lang, id: string, fallback: string
   return getLoadedLocale(lang)?.guidedTours[id] ?? fallback
 }
 
+export function localizePlaythrough<T extends { readonly title: string; readonly subtitle: string }>(
+  lang: Lang,
+  id: string,
+  fallback: T,
+): T {
+  const pack = getLoadedLocale(lang)?.playthroughs[id]
+  return pack ? { ...fallback, title: pack.title, subtitle: pack.subtitle } : fallback
+}
+
+export function localizeKorbanStageTitle(lang: Lang, id: string, fallback: string): string {
+  return getLoadedLocale(lang)?.korbanos[id] ?? fallback
+}
+
 const ltrTuple = (values: readonly number[]) => `\u2066${values.join('\u00A0×\u00A0')}\u2069`
 const size = (...amos: number[]) =>
   `${ltrTuple(amos)}\u00A0אמות · ${ltrTuple(amos.map(n => Number((n * AMAH).toFixed(4))))}\u00A0מ׳`

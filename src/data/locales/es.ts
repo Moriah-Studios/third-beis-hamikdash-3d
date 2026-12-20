@@ -920,6 +920,54 @@ export const LOCALE_ES = {
     yechezkel_reed: 'Yejezkel 40–48 · La caña de medir de seis amot',
     six_eras_evolution: 'Seis Santuarios a través de la historia · Del Mishkán al Tercer Templo',
   },
+
+  playthroughs: {
+    oleh_regel_pesach: {
+      title: 'Olé Réguel en víspera de Pésaj',
+      subtitle: 'Elija un cordero, estudie los sellos de Nesajim y presente el Pésaj con su grupo',
+    },
+    kohen_morning_payis: {
+      title: 'Kohén de guardia: el Payis matutino',
+      subtitle: 'Eche el primer Payis, santifique manos y pies y ofrezca el Ketóret',
+    },
+    bikkurim_shavuos: {
+      title: 'Llevar Bikurim en Shavuot',
+      subtitle: 'Seleccione las Siete Especies, marche tras el buey dorado y recite Arami Oved Avi ante el Mizbéaj',
+    },
+    yom_kippur_kohen_gadol: {
+      title: 'Yom Kipur: tras los pasos del Kohén Gadol',
+      subtitle: 'Vístase de lino blanco, eche las suertes y observe la señal del hilo carmesí',
+    },
+    sukkos_simchas_beis_hashoevah: {
+      title: 'Sukot: extracción del agua y danza de antorchas',
+      subtitle: 'Siga el frasco de oro desde el Shiloaj y celebre la alegría del agua',
+    },
+    levi_duchan_watch: {
+      title: 'Leví en el Duján y guardia nocturna',
+      subtitle: 'Cumpla la guardia nocturna, tome su instrumento, espere el címbalo y cante el salmo del día',
+    },
+    shabbos_watch_lechem: {
+      title: 'Relevo de Shabat y Léjem HaPanim',
+      subtitle: 'Reciba la bendición de la guardia saliente, cambie el pan sin pausa y comparta los panes cálidos',
+    },
+    parah_adumah_kohen: {
+      title: 'El Kohén de la Pará Adumá',
+      subtitle: 'Permanezca apartado siete días, conduzca la vaca roja por la calzada, rocíe siete veces y divida las cenizas',
+    },
+  },
+
+  korbanos: {
+    korban_olah_semichah: 'Olá · Semijá y degüello en el norte',
+    korban_olah_zerikah: 'Olá y Shelamim · dos aspersiones que equivalen a cuatro',
+    korban_chatas_karnos: 'Jatat exterior · cuatro cuernos sobre la línea roja',
+    korban_chatas_pnimis: 'Jatat interior · dentro del Heijal',
+    korban_hefsheit_tables: 'Desollado, corte y salado',
+    korban_shelamim_todah: 'Shelamim y Todá · mecido y los cuarenta panes',
+    korban_menachos: 'Menajot · acercamiento y puñado',
+    korban_haof: 'Ofrendas de aves · Meliká y escurrido',
+    korban_asham: 'Asham: ofrenda de culpa',
+    korban_bechor_maaser: 'Bejor y Maaser Behemá: una sola aspersión',
+  },
 } as const;
 
 export default LOCALE_ES;

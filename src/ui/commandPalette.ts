@@ -128,16 +128,20 @@ function localizeItems(items: readonly SearchItem[], lang: Lang): readonly Searc
   return items.map((item) => {
     const { action } = item;
     const era = action.kind === 'era' ? pack.eras[action.id] : undefined;
+    const pt = action.kind === 'playthrough' ? pack.playthroughs[action.id] : undefined;
     const title = action.kind === 'story' ? pack.stories[action.id]
       : action.kind === 'ceremony' ? pack.festivals[action.id]
         : action.kind === 'shittah' ? pack.shittahPresets[action.id]?.name
-          : era?.name;
+          : action.kind === 'korban' ? pack.korbanos[item.id.slice(7)]
+            : pt ? pt.title
+              : era?.name;
     if (!title) return item;
+    const subtitle = pt?.subtitle ?? era?.subtitle ?? item.subtitleEn;
     return {
       ...item,
       titleEn: title,
-      subtitleEn: era?.subtitle ?? item.subtitleEn,
-      keywords: normalizeSearchQuery(`${item.titleEn} ${item.subtitleEn} ${item.keywords}`),
+      subtitleEn: subtitle,
+      keywords: normalizeSearchQuery(`${title} ${subtitle} ${item.titleEn} ${item.subtitleEn} ${item.keywords}`),
     };
   });
 }

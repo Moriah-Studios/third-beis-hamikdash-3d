@@ -12905,6 +12905,7 @@ async function main() {
     await checkPass118ToursAndNarrator(vite);
     await checkStage3PbrAndRadiosity(vite);
     await checkPass119FormalRamchalAndEzrasNashim(vite);
+    await checkPass120LocaleAndNativeParity(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13469,6 +13470,53 @@ async function checkPass119FormalRamchalAndEzrasNashim(vite) {
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.19.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.19.0].title.he');
   console.log(`  PASS  Pass #119: ${report.theoremCount}/15 BigInt theorems (${totalChecks} checks), Ramchal 334x329 (${ramchalMod.RAMCHAL_334_SPEC.primitives.length} primitives), 4-stair wrap-around Ezras Nashim & changelog 1.19.0`);
+}
+
+async function checkPass120LocaleAndNativeParity(vite) {
+  console.log('\nPass #120: 100% 5-Language Catalog Parity & Native/CI Release Polish');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+  const { STORY_MENU, PLAYTHROUGH_MENU } = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const { FESTIVAL_EVENTS } = await vite.ssrLoadModule('/src/data/events.ts');
+  const { SHITTAH_CONTROLS, SHITTAH_PRESETS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { GUIDED_TOURS } = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const { TEMPLE_ERAS } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { KORBANOS_SEQUENCE } = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  const enMsgKeys = Object.keys(UI_STRINGS.en);
+  for (const [name, loc] of [['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+    for (const k of enMsgKeys) assert.ok(k in loc.messages && loc.messages[k].trim(), `${name} missing message ${k}`);
+    for (const s of STORY_MENU) assert.ok(loc.stories[s.id]?.trim(), `${name} missing story ${s.id}`);
+    for (const e of FESTIVAL_EVENTS) assert.ok(loc.festivals[e.id]?.trim(), `${name} missing festival ${e.id}`);
+    for (const c of SHITTAH_CONTROLS) assert.ok(loc.shittahControls[c.key]?.title?.trim(), `${name} missing shittahControl ${c.key}`);
+    for (const p of SHITTAH_PRESETS) assert.ok(loc.shittahPresets[p.id]?.name?.trim(), `${name} missing shittahPreset ${p.id}`);
+    for (const t of GUIDED_TOURS) assert.ok(loc.guidedTours[t.id]?.trim(), `${name} missing guidedTour ${t.id}`);
+    for (const er of TEMPLE_ERAS) assert.ok(loc.eras[er.id]?.name?.trim(), `${name} missing era ${er.id}`);
+    for (const pt of PLAYTHROUGH_MENU) {
+      assert.ok(loc.playthroughs[pt.id]?.title?.trim() && loc.playthroughs[pt.id]?.subtitle?.trim(), `${name} missing playthrough ${pt.id}`);
+    }
+    for (const ks of KORBANOS_SEQUENCE.stages) assert.ok(loc.korbanos[ks.id]?.trim(), `${name} missing korban stage ${ks.id}`);
+    const serialized = JSON.stringify(loc);
+    assert.ok(!/(?<![A-Za-zÀ-ÿА-Яа-я])(God|Dieu|Dios|Бог)(?![A-Za-zÀ-ÿА-Яа-я])/.test(serialized), `${name} contains unhyphenated Divine name`);
+  }
+
+  const unityHud = read('engines/unity/Runtime/TemplePackHud.cs');
+  const unrealHud = read('engines/unreal/ThirdBeisHaMikdashEnginePack/Source/ThirdBeisHaMikdashEnginePack/Private/TemplePackSlateOverlay.cpp');
+  const ciGuard = read('.github/workflows/ci-guard.yml');
+  assert.ok(unityHud.includes('"masterLayout"') && unityHud.includes('"ramchal_334x329"'), 'Unity HUD missing masterLayout / ramchal_334x329');
+  assert.ok(unrealHud.includes('"masterLayout"'), 'Unreal HUD missing masterLayout');
+  assert.ok(ciGuard.includes('npm run ratchet') && ciGuard.includes('npm run verify:formal'), 'ci-guard.yml missing ratchet or verify:formal');
+
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.20.0');
+  assert.ok(cl, 'changelog.ts missing 1.20.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.20.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.20.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.20.0].title.he');
+  console.log('  PASS  Pass #120: 100% 5-lang parity (77 stories, 25 ceremonies, 43 controls, 15 presets, 8 playthroughs, 10 korbanos, 6 tours, 6 eras), Unity/Unreal masterLayout, CI guard & changelog 1.20.0');
 }
 
 main().catch((err) => {

@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.20.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Full Five-Language Catalog Parity & Cross-Engine Release Polish',
+      he: 'השלמת תרגום מלא בחמש שפות וסנכרון מהדורות המנועים',
+    },
+    en: [
+      'Complete five-language coverage (English, Hebrew, French, Spanish, and Russian) across every interactive Playthrough role and all ten Seder HaKorbanos stages — also searchable directly in your chosen language from the Quick Search bar.',
+      'Native Unity and Unreal Engine companion builds synced with all 43 scholarly Shittah controls, including the new Ramchal 334 × 329 Third Temple master layout.',
+      'Automated continuous verification now guards every architectural invariant, performance ceiling, and all fifteen exact-rational geometric proofs on every release.',
+    ],
+    he: [
+      'השלמת כיסוי מלא בחמש שפות (עברית, אנגלית, צרפתית, ספרדית ורוסית) לכל שמונת מסלולי החוויה בגוף ראשון ולכל עשרת שלבי סדר הקרבנות — כולל חיפוש מיידי בשפה שנבחרה.',
+      'סנכרון מלא של מהדורות המנועים העצמאיות עם כל 43 אפשרויות השיטות, כולל מתאר־העל של הרמח״ל (334 × 329 אמות) לבית השלישי.',
+      'הרחבת מערך הבקרה האוטומטי כך שכל גרסה תאמת באופן שוטף את מידות המקדש, תקרות הביצועים וחמישה־עשר משפטי ההוכחה הגאומטריים.',
+    ],
+  },
+  {
     version: '1.19.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

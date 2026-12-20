@@ -38,6 +38,7 @@ import {
   isLang,
   localizeEraName,
   localizeFestivalTitle,
+  localizeKorbanStageTitle,
   localizeShittahControl,
   localizeShittahPreset,
 } from '../data/i18n';
@@ -678,8 +679,13 @@ const panelHead = (lang: Lang, title: string, note: string): string => `
   </header>`;
 
 const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): string => `
-      <ol>${guide.stages.map((stage, i) => `
-        <li><button type="button" data-sequence="${guide.id}" data-stage="${i}"><span>${i + 1}</span>${escapeHtml(stage[baseLang(lang)].title)}</button></li>`).join('')}
+      <ol>${guide.stages.map((stage, i) => {
+        const title = guide.id === 'korbanos'
+          ? localizeKorbanStageTitle(lang, stage.id, stage[baseLang(lang)].title)
+          : stage[baseLang(lang)].title;
+        return `
+        <li><button type="button" data-sequence="${guide.id}" data-stage="${i}"><span>${i + 1}</span>${escapeHtml(title)}</button></li>`;
+      }).join('')}
       </ol>`;
 
 /** The order of an ordinary day in the era in view, and beside it the Order of the Offerings. */

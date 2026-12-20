@@ -20,6 +20,7 @@ import {
   getLocalizedSource,
   localizeEraName,
   localizeEraSubtitle,
+  localizePlaythrough,
   localizeShittahControl,
   localizeShittahPreset,
   localizeShittahZone,
@@ -805,14 +806,17 @@ export const playPanel = (lang: Lang, featuredStory?: FeaturedStoryPromo | null)
     <p>${t(lang, 'playPanelIntro')}</p>
   </div>
   <div class="awe-grid pt-menu-grid">
-    ${PLAYTHROUGH_MENU.map((p) => `
+    ${PLAYTHROUGH_MENU.map((p) => {
+      const text = localizePlaythrough(lang, p.id, p[eff]);
+      return `
       <button type="button" class="awe-card pt-menu-card" data-playthrough="${p.id}">
         <span class="awe-card-top">
-          <span class="awe-card-title">${escapeHtml(p[eff].title)}</span>
-          <span class="awe-badge pt-menu-badge">${escapeHtml(p[eff].badge)}</span>
+          <span class="awe-card-title">${escapeHtml(text.title)}</span>
+          <span class="awe-badge pt-menu-badge">${escapeHtml(text.badge)}</span>
         </span>
-        <span class="awe-card-sub">${escapeHtml(p[eff].subtitle)}</span>
-      </button>`).join('')}
+        <span class="awe-card-sub">${escapeHtml(text.subtitle)}</span>
+      </button>`;
+    }).join('')}
   </div>
   <div class="panel-head" style="margin-top:16px">
     <h3>${t(lang, 'storiesSectionTitle')}</h3>
