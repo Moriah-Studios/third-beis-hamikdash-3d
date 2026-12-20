@@ -111,6 +111,22 @@
 /* ------------------------------------------------------------ controls */
 
 .shiur-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (min-width: 600px) {
+  .shiur-share-row,
+  .shiur-row:has(> input.shiur-input[type='url']) {
+    flex-wrap: nowrap;
+  }
+  .shiur-share-row > .shiur-input,
+  .shiur-row:has(> input.shiur-input[type='url']) > input.shiur-input[type='url'] {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .shiur-share-row > .shiur-btn,
+  .shiur-row:has(> input.shiur-input[type='url']) > .shiur-btn {
+    flex: none;
+    white-space: nowrap;
+  }
+}
 .shiur-btn {
   min-height: 40px;
   padding: 8px 14px;
@@ -422,7 +438,7 @@ body.shiur-active.keilim-studio-active:not(.is-classroom) .shiur-player.is-summa
     max-height: 68dvh;
   }
 }
-@media (max-width: 740px), (pointer: coarse) {
+@media (max-width: 820px), (pointer: coarse) {
   .shiur-icon-btn {
     width: 44px;
     height: 44px;

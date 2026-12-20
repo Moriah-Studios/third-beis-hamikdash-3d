@@ -246,6 +246,7 @@ export function createNarrator(options: NarratorOptions = {}): Narrator {
     utterance.onend = () => advance(own);
     utterance.onerror = (event) => {
       if (own !== serial) return;
+      if (event.error === 'canceled' || event.error === 'interrupted') return;
       if (event.error === 'not-allowed') refused = true;
       else if (event.error === 'language-unavailable' || event.error === 'voice-unavailable') {
         unavailable.add(lang);

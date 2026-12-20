@@ -1613,8 +1613,8 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     --hud-edge: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
     --hud-top-y: max(6px, env(safe-area-inset-top));
     --hud-bottom-y: max(8px, env(safe-area-inset-bottom));
-    --hud-bar-h: 46px;
-    --hud-tl-h: 44px;
+    --hud-bar-h: 48px;
+    --hud-tl-h: 48px;
     --hud-base: calc(var(--hud-bottom-y) + var(--hud-tl-h) + 8px);
     --hud-drawer: auto;
   }
@@ -1642,10 +1642,10 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud .hud-more, .hud .hud-quick {
     display: inline-flex;
     flex: none;
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    min-height: 40px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
     padding: 0;
     border-radius: 10px;
   }
@@ -1783,7 +1783,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   }
   .hud-transport { flex: 1; min-width: 0; gap: 8px; }
   .hud-chapters { display: none; }
-  .hud .hud-transport .hud-play { order: 0; width: 38px; height: 38px; }
+  .hud .hud-transport .hud-play { order: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .hud-chapter-label {
     order: 1;
     display: block;
@@ -1797,7 +1797,9 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     color: var(--hud-gold);
   }
   .hud:lang(he) .hud-chapter-label { font-size: 0.86rem; }
-  .hud-scrub { order: 2; flex: 1 1 56px; min-width: 56px; }
+  .hud-scrub { order: 2; flex: 1 1 56px; min-width: 56px; height: 44px; min-height: 44px; display: flex; align-items: center; }
+  .hud-scrub i { top: 18px; }
+  .hud-scrub input { height: 44px; min-height: 44px; }
   .hud-time { order: 3; min-width: 2.3em; text-align: end; }
   .hud-time[data-ref='end'] { order: 4; display: none; }
   .hud:lang(he) .hud-time { font-size: 0.8rem; }
@@ -1908,7 +1910,8 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
     flex: none;
     position: relative;
     width: 100%;
-    height: 36px;
+    height: 44px;
+    min-height: 44px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -1917,7 +1920,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .hud-sheet-handle::before {
     content: '';
     position: absolute;
-    top: 16px;
+    top: 20px;
     left: calc(50% - 22px);
     width: 44px;
     height: 4px;
@@ -1967,7 +1970,7 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   .src-filter { padding: 8px 12px 6px; }
   .src-filter input { height: 42px; font-size: 16px; }
   .src-pills { flex-wrap: nowrap; gap: 6px; margin-top: 7px; padding-bottom: 2px; overflow-x: auto; scrollbar-width: none; }
-  .src-pills button { flex: none; min-height: 38px; padding: 6px 12px; }
+  .src-pills button { flex: none; min-height: 44px; padding: 6px 12px; }
   .src-key { display: none; }
   .src-count { margin-top: 6px; }
   .src-detail article { padding: 10px 14px 0; }
@@ -2119,7 +2122,9 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
 @media (max-height: 500px) {
   .hud { --hud-bar-h: 40px; --hud-tl-h: 38px; }
   .hud .hud-more, .hud .hud-quick { width: 36px; min-width: 36px; height: 34px; min-height: 34px; }
-  .hud .hud-transport .hud-play { width: 30px; height: 30px; }
+  .hud .hud-transport .hud-play { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }
+  .hud-scrub, .hud-scrub input { height: 36px; min-height: 36px; }
+  .hud-scrub i { top: 14px; }
   /* Neither bar needs the whole width, so most of the scene stays clear. */
   .hud-top { right: auto; width: min(520px, calc(100vw - 2 * var(--hud-edge))); }
   .hud-timeline { right: auto; width: min(600px, calc(100vw - 2 * var(--hud-edge))); }
@@ -3662,8 +3667,8 @@ body.has-story-theater .hud-live-day {
     max-width: calc(100vw - 16px);
     padding: 7px 10px;
   }
-  .cutaway-close, .cutaway-min { width: 40px; height: 40px; }
-  .cutaway-tab { min-height: 40px; padding: 6px 8px; }
+  .cutaway-close, .cutaway-min { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .cutaway-tab { min-height: 44px; padding: 6px 8px; }
 }
 
 /* Source Card action row & Empty State reset */
@@ -5611,4 +5616,62 @@ body.has-walkthrough .hud-help,
   .hud.has-stage .onb-card.is-docked { bottom: max(8px, env(safe-area-inset-bottom)); }
   .onb-foot { margin-top: 8px; }
   .hud .onb-card .hud-button { min-height: 44px; }
+}
+
+/* Tablet & coarse-pointer >= 44×44 px touch targets (excludes max-height: 500px mobile landscape). */
+@media (pointer: coarse) and (min-height: 501px), (max-width: 820px) and (min-height: 501px) {
+  .hud .hud-quick,
+  .hud .hud-more,
+  .hud .hud-transport .hud-play {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hud .hud-time-range,
+  .hud-scrub,
+  .hud-scrub input {
+    min-height: 44px;
+    height: 44px;
+  }
+  .hud-scrub { display: flex; align-items: center; }
+  .hud-scrub i { top: 18px; }
+  .hud > .temple-minimap[data-compact='true'] .mm-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hud > .temple-minimap[data-compact='true'][data-collapsed='true'] {
+    width: 46px;
+    height: 46px;
+  }
+  .hud > .temple-minimap[data-compact='true'][data-collapsed='true'] button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hud .hud-sheet-handle { min-height: 44px; }
+  .src-pills button { min-height: 44px; }
+  .hud .src-pills-cue {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline-end: 6px;
+  }
+  .cutaway-min,
+  .cutaway-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cutaway-tab { min-height: 44px; }
+  .ki-action-btn,
+  .ki-nav-row [data-ki-scroll] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ki-nav-row [data-ki-scroll] {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
 }

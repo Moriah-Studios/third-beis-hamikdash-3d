@@ -50,7 +50,7 @@ import type { PlaythroughWorld, PlaythroughWorldState } from './builders/playthr
 import type { OverheadAnglePreset, PlaythroughController, PlaythroughPlayMode } from './ui/playthroughOverlay';
 import type { StoryTheaterController } from './ui/storyTheater';
 import type { StoryStageController } from './builders/storyStage';
-import type { PlaythroughSfx } from './engine/playthroughSfx';
+import type { PlaythroughSfx, StoryAudioCue } from './engine/playthroughSfx';
 import type { GuidedTourController } from './ui/guidedTourBar';
 import type { PassportModalController } from './ui/passportModal';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
@@ -1255,9 +1255,11 @@ async function boot(): Promise<Temple> {
       }
       return false;
     }
+    const prevEnabled = eng.enabled;
     await audio.setEnabled(on);
     playthroughCtrl?.syncSound(eng.enabled);
     storyTheater?.syncSound(eng.enabled);
+    if (started && eng.enabled === prevEnabled) hud.sync();
     return eng.enabled;
   };
 
@@ -2302,8 +2304,10 @@ async function boot(): Promise<Temple> {
     const dlgOpen = playthroughCtrl.dialogueOpen;
     if (dlgOpen !== lastDialogueOpen) {
       lastDialogueOpen = dlgOpen;
-      playthroughSfx?.setDialogueDuck(dlgOpen);
-      if (dlgOpen) playthroughSfx?.play('dialogue');
+      if (audioEngine?.enabled && !userMutedAudio) {
+        playthroughSfx?.setDialogueDuck(dlgOpen);
+        if (dlgOpen) playthroughSfx?.play('dialogue');
+      }
     }
     proximity.callouts = playthroughWorld.getVisibleCallouts(
       engine.camera,
@@ -2409,22 +2413,25 @@ async function boot(): Promise<Temple> {
     syncAvodahClock();
   };
 
-  const ensureSfx = async (preCtx?: AudioContext): Promise<PlaythroughSfx> => {
-    const eng = await ensureAudioRig(preCtx);
+  const ensureSfx = async (preCtx?: AudioContext, explicitUserGesture = false): Promise<PlaythroughSfx> => {
+    const wantAudio = Boolean(audioEngine?.enabled) || explicitUserGesture;
+    const eng = wantAudio ? await ensureAudioRig(preCtx) : (audioEngine ?? null);
     if (!playthroughSfx) {
       const { createPlaythroughSfx } = await import('./engine/playthroughSfx');
       playthroughSfx = createPlaythroughSfx(eng ?? !deterministic);
     }
-    if (!deterministic && !userMutedAudio && eng && !eng.enabled) {
+    if (!deterministic && explicitUserGesture && !userMutedAudio && eng && !eng.enabled) {
       await setUnifiedSound(true);
     }
     return playthroughSfx;
   };
 
+  let activeStoryCue: { cue: StoryAudioCue; sceneId?: string } | null = null;
+
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
   const startStory = (id: StoryId, sceneIdx = 0): Promise<void> => {
     const token = ++storyToken;
-    const preCtx = !deterministic && !userMutedAudio ? createPreAudioContext() : undefined;
+    const preCtx = !deterministic && audioEngine?.enabled && !userMutedAudio ? createPreAudioContext() : undefined;
     storyReturnFocus = captureReturnFocus();
     guidedTour?.stop();
     shiurStudio?.close();
@@ -2473,6 +2480,7 @@ async function boot(): Promise<Temple> {
                   film.setLighting(scene.lighting);
                   const stage = storyStage;
                   if (stage) overlayAtBase(stage.group, () => stage.setScene(scene.id, standAt));
+                  activeStoryCue = { cue: scene.audioCue, sceneId: scene.id };
                   if (audioEngine?.enabled && !userMutedAudio && (storyTheater ? storyTheater.playing : true)) {
                     playthroughSfx?.startStoryScene(scene.id, scene.audioCue);
                   } else {
@@ -2501,17 +2509,30 @@ async function boot(): Promise<Temple> {
                   hud.openSource(sourceId);
                 },
                 playStoryCue(cue, sceneId) {
-                  if (sceneId) playthroughSfx?.startStoryScene(sceneId, cue);
-                  else playthroughSfx?.playStoryCue(cue);
+                  activeStoryCue = { cue, sceneId };
+                  if (audioEngine?.enabled && !userMutedAudio) {
+                    if (sceneId) playthroughSfx?.startStoryScene(sceneId, cue);
+                    else playthroughSfx?.playStoryCue(cue);
+                  }
                 },
                 stopStoryAmbience() {
                   playthroughSfx?.stopStoryAmbience();
                 },
                 setSfxEnabled(on) {
-                  void setUnifiedSound(on);
+                  const wasEnabled = Boolean(audioEngine?.enabled);
+                  void setUnifiedSound(on).then((enabled) => {
+                    if (!wasEnabled && enabled && storyTheater?.playing && activeStoryCue && !userMutedAudio) {
+                      if (activeStoryCue.sceneId) {
+                        playthroughSfx?.startStoryScene(activeStoryCue.sceneId, activeStoryCue.cue);
+                      } else {
+                        playthroughSfx?.playStoryCue(activeStoryCue.cue);
+                      }
+                    }
+                  });
                 },
                 onExit() {
                   storyToken++;
+                  activeStoryCue = null;
                   playthroughSfx?.stopStoryAmbience();
                   setStoryTempleHidden(false);
                   setStorySanhedrinHidden(false);
@@ -2548,6 +2569,14 @@ async function boot(): Promise<Temple> {
         : (inEarlierEra() && !earlier ? syncEra(true) : undefined);
       if (eraTask) await eraTask;
       if (token !== storyToken || !storyTheater) return;
+      if (eraTask && !exporting) {
+        settle();
+        ruler?.update();
+        if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
+        if (temples.visible) kohanim.updateForCamera(engine.camera, exactDetail);
+        engine.renderer.info.reset();
+        engine.render();
+      }
       const soundReady = Boolean(audioEngine?.enabled) && !userMutedAudio;
       storyTheater.start(id, soundReady);
       storyTheater.syncSound(soundReady);
@@ -2564,7 +2593,7 @@ async function boot(): Promise<Temple> {
 
   /** Launch a lazy-loaded interactive living-world mini playthrough ("Walk in Their Footsteps"). */
   const startPlaythrough = (id: PlaythroughMenuId, eraOverride?: TempleEraId): void => {
-    const preCtx = !deterministic && !userMutedAudio ? createPreAudioContext() : undefined;
+    const preCtx = !deterministic && audioEngine?.enabled && !userMutedAudio ? createPreAudioContext() : undefined;
     guidedTour?.stop();
     shiurStudio?.close();
     hud.closeOverlays();
@@ -2669,7 +2698,7 @@ async function boot(): Promise<Temple> {
               playthroughWorld?.triggerPlayerGesture(gesture, vr?.isPresenting ? vrFeetAmos : film.getWalkerState().feetAmos);
             },
             playSfx(kind) {
-              playthroughSfx?.play(kind);
+              if (audioEngine?.enabled && !userMutedAudio) playthroughSfx?.play(kind);
             },
             setSfxEnabled(on) {
               void setUnifiedSound(on);

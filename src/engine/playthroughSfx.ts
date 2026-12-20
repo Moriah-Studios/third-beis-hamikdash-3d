@@ -1072,12 +1072,12 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
 
   const startRafLoop = (): void => {
     stopScheduler();
-    if (typeof requestAnimationFrame === 'undefined') return;
+    if (externalElapsedDriven || typeof requestAnimationFrame === 'undefined') return;
     const tick = (): void => {
       rafId = null;
-      if (disposed || !activeStoryGain) return;
+      if (disposed || !activeStoryGain || externalElapsedDriven) return;
       pumpScheduler();
-      if (activeStoryGain && !disposed) {
+      if (activeStoryGain && !disposed && !externalElapsedDriven) {
         rafId = requestAnimationFrame(tick);
       }
     };
@@ -1316,12 +1316,16 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
       lastSceneElapsed = -1;
     }
     externalElapsedDriven = true;
+    stopScheduler();
     pumpScheduler(sceneElapsed);
   };
 
   const update = (sceneElapsed?: number): void => {
     if (disposed || !activeStoryGain) return;
-    if (sceneElapsed !== undefined) externalElapsedDriven = true;
+    if (sceneElapsed !== undefined) {
+      externalElapsedDriven = true;
+      stopScheduler();
+    }
     pumpScheduler(sceneElapsed);
   };
 

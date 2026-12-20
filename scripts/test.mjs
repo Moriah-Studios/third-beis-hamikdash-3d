@@ -8445,7 +8445,7 @@ async function checkPass68(vite) {
   const shiurCss = read('src/styles/shiur.css');
   const deskIdx = shiurCss.indexOf('@media (min-width: 900px) and (min-height: 521px)');
   const deskBlock = deskIdx >= 0 ? shiurCss.slice(deskIdx, deskIdx + 800) : '';
-  const touchIdx = shiurCss.indexOf('@media (max-width: 740px), (pointer: coarse)');
+  const touchIdx = shiurCss.indexOf('@media (max-width: 820px), (pointer: coarse)');
   const touchBlock = touchIdx >= 0 ? shiurCss.slice(touchIdx, touchIdx + 950) : '';
   const mob480Idx = shiurCss.indexOf('@media (max-width: 480px)');
   const mob480Block = mob480Idx >= 0 ? shiurCss.slice(mob480Idx, mob480Idx + 350) : '';
@@ -8494,6 +8494,118 @@ async function checkPass68(vite) {
   const unityPkg = JSON.parse(read('engines/unity/package.json'));
   assert.equal(unityPkg.version, '1.4.0', `engines/unity/package.json version expected 1.4.0, got ${unityPkg.version}`);
   console.log('  PASS  Synced docs & Unity counts (145/38/183 sources, 23/94 stories, 32 artifacts, Unity 1.4.0)');
+}
+
+async function checkPass69() {
+  console.log('\nPass #69 6-PointLight Shader Suite, Bayis Shlishi Batching/LOD, DPR Cap, Sheni Chamber Polish, Muted Story Audio & Tablet 44px Targets');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  // 1. scene.ts: QUALITY.ultra.pixelRatio capped at 1.5
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(
+    sceneSrc.includes('ultra: { pixelRatio: 1.5, shadowMap: 4096, bloom: true, contactSamples: 16, detailScale: 1.0, coarseTerrain: false },'),
+    'scene.ts QUALITY.ultra.pixelRatio must be capped at 1.5',
+  );
+  console.log('  PASS  scene.ts QUALITY.ultra.pixelRatio capped at 1.5');
+
+  // 2. templeArchitecture.ts: ornament bake caps 16000, Ulam: shadow simplification 0.16, 6th shader-pad PointLight slot
+  const archSrc = read('src/builders/templeArchitecture.ts');
+  assert.ok(
+    archSrc.includes('bakeOrnamentIntoPool(targetBucket.byMat, ornament, [{ source, matrices }], 16000)')
+      && archSrc.includes('bakeOrnamentIntoPool(pool, ornament, groups, 16000)')
+      && archSrc.includes("part.name === 'Ulam: shadow'")
+      && archSrc.includes('simplifyShadowOutline(part.geometry, 0.16)')
+      && archSrc.includes("['shader pad', -121, FLOOR + 13.5, 0, 0.01, 2],"),
+    'templeArchitecture.ts missing Pass #69 bake cap 16000, Ulam shadow simplify 0.16, or 6th shader-pad PointLight',
+  );
+  console.log('  PASS  templeArchitecture.ts 16000 bake caps, Ulam shadow 0.16 & shader-pad PointLight');
+
+  // 3. templeEras.ts: mishkan & shiloh shader pads, menorahs flame/halo disposal, noteSkeleton(o), Beis HaMoked/Avtinas/Nitzotz/Gazis/Golah polish
+  const erasSrc = read('src/builders/templeEras.ts');
+  assert.ok(
+    erasSrc.includes("w.fill('shader pad 1', [-123, 7.4], 0, 0.01, 2);")
+      && erasSrc.includes("w.fill('shader pad 1', [-123, 7.2], 0, 0.01, 2);")
+      && erasSrc.includes("w.fill('shader pad 2', [-123, 7.2], 0, 0.01, 2);")
+      && erasSrc.includes('if (child === effect.light) continue;')
+      && erasSrc.includes('mesh.geometry?.dispose();')
+      && /const collectOwnedInShared = \(o: THREE\.Object3D\): void => \{\s*noteSkeleton\(o\);/.test(erasSrc)
+      && erasSrc.includes('const [keyX, keyZ, pit] = [-84, -68.8, floor - 1.25];')
+      && erasSrc.includes('embedded inside the east open cedar leaf along Z (facing inward -X)')
+      && erasSrc.includes('Bronze hinge bar and twin leaf straps grounding the lifted key stone')
+      && erasSrc.includes('Continuous marble sill beam & masonry end piers seating the north Beis HaTevilah brackets')
+      && erasSrc.includes('watch(1, -25.6, -14.4, 0.9, 7, 1.15);')
+      && erasSrc.includes('k.lathe(m.shish, gate - 3.55, table, z - 0.55,')
+      && erasSrc.includes("Crisp marble lintel cap over Sha'ar HaNitzotz's gold gate leaves")
+      && erasSrc.includes('Subtle marble corner return caps closing the bare cutaway parapet ends beside the Sanhedrin elders')
+      && erasSrc.includes('Clean marble corner return caps terminating the bare west/east cutaway wall ends of Lishkas HaGolah'),
+    'templeEras.ts missing one or more Pass #69 shader-pad, disposal, or chamber invariants',
+  );
+  console.log('  PASS  templeEras.ts shader pads, flame/halo & skeleton disposal, Moked/Avtinas/Nitzotz/Gazis/Golah polish');
+
+  // 4. sacredVessels.ts, shittahVisuals.ts, existingPlatform.ts
+  const vesselsSrc = read('src/builders/sacredVessels.ts');
+  assert.ok(
+    vesselsSrc.includes("const thin = full.name === 'Beaten gold' ? 1.1 : 0.6;"),
+    'sacredVessels.ts Beaten gold thin threshold must be 1.1',
+  );
+  const shittahSrc = read('src/builders/shittahVisuals.ts');
+  assert.ok(
+    shittahSrc.includes('const [ze0, ze1] = s < 0 ? [-42.5, -8.6] : [8.6, 42.5];')
+      && shittahSrc.includes('for (const sx of [sideGate.x[0] - 0.32, sideGate.x[1] + 0.32]) {'),
+    'shittahVisuals.ts missing ±8.6 east balcony clearance or side-gate jamb pilasters',
+  );
+  const platSrc = read('src/builders/existingPlatform.ts');
+  assert.ok(
+    platSrc.includes('addSegmentBox(paveParts, sw, se, px0 - 0.14, px1 + 0.14, ESPLANADE_Y + 1.05, ESPLANADE_Y + 1.24, -88.36, -77.16, 3.2);')
+      && platSrc.includes('addSegmentBox(paveParts, sw, se, u - outerHalf - 0.62, u + outerHalf + 0.62, ESPLANADE_Y, ESPLANADE_Y + 0.16, -66.9, -66.28, 3.2);'),
+    'existingPlatform.ts missing Huldah stairhead curb/coping trim',
+  );
+  console.log('  PASS  sacredVessels.ts thin=1.1, shittahVisuals.ts ±8.6 & jamb pilasters, existingPlatform.ts Huldah curb/coping');
+
+  // 5. main.ts, narrator.ts, playthroughSfx.ts
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('const ensureSfx = async (preCtx?: AudioContext, explicitUserGesture = false): Promise<PlaythroughSfx> => {')
+      && mainSrc.includes('if (!deterministic && explicitUserGesture && !userMutedAudio && eng && !eng.enabled) {')
+      && /playStoryCue\(cue, sceneId\) \{\s*activeStoryCue = \{ cue, sceneId \};\s*if \(audioEngine\?\.enabled && !userMutedAudio\) \{/.test(mainSrc)
+      && mainSrc.includes('if (started && eng.enabled === prevEnabled) hud.sync();')
+      && /if \(eraTask && !exporting\) \{\s*settle\(\);\s*ruler\?\.update\(\);/.test(mainSrc),
+    'main.ts missing Pass #69 explicitUserGesture, muted playStoryCue guard, hud.sync() in setUnifiedSound, or synchronous eraTask frame flush',
+  );
+  const narratorSrc = read('src/engine/narrator.ts');
+  assert.ok(
+    narratorSrc.includes("if (event.error === 'canceled' || event.error === 'interrupted') return;"),
+    "narrator.ts missing 'canceled' || 'interrupted' early return",
+  );
+  const sfxSrc = read('src/engine/playthroughSfx.ts');
+  assert.ok(
+    sfxSrc.includes("if (externalElapsedDriven || typeof requestAnimationFrame === 'undefined') return;")
+      && sfxSrc.includes('if (disposed || !activeStoryGain || externalElapsedDriven) return;'),
+    'playthroughSfx.ts missing externalElapsedDriven RAF guard',
+  );
+  console.log('  PASS  main.ts audio/flush guards, narrator.ts cancel guard & playthroughSfx.ts RAF guard');
+
+  // 6. main.css & shiur.css tablet touch targets & inline share row
+  const mainCss = read('src/styles/main.css');
+  const tabletIdx = mainCss.indexOf('@media (pointer: coarse) and (min-height: 501px), (max-width: 820px) and (min-height: 501px)');
+  const tabletBlock = tabletIdx >= 0 ? mainCss.slice(tabletIdx, tabletIdx + 1200) : '';
+  assert.ok(
+    tabletBlock.includes('min-width: 44px;')
+      && tabletBlock.includes('min-height: 44px;')
+      && tabletBlock.includes('.cutaway-tab')
+      && tabletBlock.includes('.src-pills button'),
+    'main.css missing >= 44px tablet/coarse touch-target block',
+  );
+  const shiurCss = read('src/styles/shiur.css');
+  const shareIdx = shiurCss.indexOf('@media (min-width: 600px)');
+  const shareBlock = shareIdx >= 0 ? shiurCss.slice(shareIdx, shareIdx + 500) : '';
+  assert.ok(
+    shiurCss.includes('@media (max-width: 820px), (pointer: coarse)')
+      && shareBlock.includes('.shiur-share-row')
+      && shareBlock.includes('flex-wrap: nowrap;'),
+    'shiur.css missing 820px breakpoint or @media (min-width: 600px) inline share-link row',
+  );
+  console.log('  PASS  main.css 44px tablet touch targets & shiur.css 820px/600px inline share-link row');
 }
 
 async function main() {
@@ -8811,6 +8923,7 @@ async function main() {
     await checkPass66(vite);
     await checkPass67(vite);
     await checkPass68(vite);
+    await checkPass69();
     await checkSafariMemoryFixes();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
