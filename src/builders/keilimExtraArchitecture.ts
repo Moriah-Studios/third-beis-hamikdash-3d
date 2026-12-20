@@ -286,7 +286,7 @@ function buildMechonah(studio: ArchitectureBuild): void {
   const wheels = studio.part(part('wheels', label('Wheels & Axles', 'אופנים וסרנים'),
     label('Four wheels · 1½ amos each', 'ארבעה אופנים · אמה וחצי כל אחד'),
     label('The cast bronze hubs, spokes and rims follow the form of a chariot wheel.', 'החישוקים, החישורים והחבורים יצוקים מנחושת כתבנית אופן המרכבה.'),
-    mechonahText, [0, 0, 1.42]));
+    mechonahText, [0, 0, 1.06]));
   const spokes: THREE.Matrix4[] = [];
   for (const z of [-1.29, 1.29]) {
     rod(wheels, patina, [-2.37, 0.75, z], [2.37, 0.75, z], 0.105, 0.105, 20);
@@ -310,7 +310,7 @@ function buildMechonah(studio: ArchitectureBuild): void {
   const frameGroup = studio.part(part('frame', label('Corner Struts & Frame', 'כתפות ושלדת המכונה'),
     label('4 × 4 × 3 amos', 'ארבע על ארבע ברום שלוש אמות'),
     label('Four cast shoulders support the laver above the square stand.', 'ארבע כתפות יצוקות תומכות בכיור מעל המכונה המרובעת.'),
-    mechonahText, [-1.56, 0, -0.62]));
+    mechonahText, [-1.17, 0, -0.46]));
   frame(frameGroup, bronze, 0.94, 4, 4, 0.21, 0.25);
   frame(frameGroup, edge, 2.47, 4, 4, 0.18, 0.24);
   shellSlab(frameGroup, bronze, [0, 2.50, 0], 3.98, 3.98, 0.07, [[0, 0, 0.78]]);
@@ -327,7 +327,7 @@ function buildMechonah(studio: ArchitectureBuild): void {
   const panels = studio.part(part('panels', label('Framed Bronze Panels', 'מסגרות הנחושת'),
     label('Four relief panels', 'ארבע מסגרות מעוטרות'),
     label('The cast reliefs show lions, oxen and Cheruvim above hanging garlands. The relief composition is illustrative.', 'בתבליטים נראים אריות, בקר וכרובים מעל לויות. סידור התבליטים להמחשה.'),
-    mechonahText, [1.66, 0.27, -0.64], true));
+    mechonahText, [1.24, 0.27, -0.48], true));
   for (const i of range(4)) {
     const face = at(panels, origin);
     face.rotation.y = i * Math.PI / 2;
@@ -409,7 +409,7 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
   const plating = studio.part(part('copper_plating', label('Outer Copper Plating', 'ציפוי הנחושת החיצוני'),
     label('Five-amah square casing', 'מעטפת מרובעת של חמש אמות'),
     label('Hammered copper sheets cover the acacia walls. The seams and fasteners are illustrative.', 'לוחות נחושת מרוקעת מצפים את עצי השיטים. התפרים והחיבורים להמחשה.'),
-    altarText, [1.79, 0.29, 0.06], true));
+    altarText, [1.34, 0.29, 0.05], true));
   for (const i of range(4)) {
     const face = at(plating, origin);
     face.rotation.y = i * Math.PI / 2;
@@ -428,7 +428,7 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
   const planks = studio.part(part('acacia_frame', label('Inner Acacia Plank Frame', 'לוחות עצי השיטים'),
     label('Nevuv luchos · hollow between its walls', 'נבוב לוחות · חלול בין הדפנות'),
     label('The four acacia walls form the hollow portable frame. Their joinery is reconstructed for the exhibit.', 'ארבע דפנות מעצי שיטים יוצרות מסגרת חלולה הניתנת לנשיאה. פרטי החיבורים משוחזרים להמחשה.'),
-    altarText, [-1.81, 0.37, 0], true));
+    altarText, [-1.36, 0.37, 0], true));
   for (const i of range(4)) {
     const face = at(planks, origin);
     face.rotation.y = i * Math.PI / 2;
@@ -441,7 +441,7 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
   const earth = studio.part(part('earth_core', label('Packed Earth Core', 'מילוי אדמה מהודקת'),
     label('Earth added when encamped', 'עפר שמילאו בשעת החנייה'),
     label('Rashbam explains that the empty frame was filled with earth when the Mishkan was set up. The layered section and stone inclusions are illustrative.', 'הרשב״ם מבאר שמילאו את המסגרת בעפר בשעת החנייה. שכבות העפר והאבנים בחתך להמחשה.'),
-    label('Shemos 20:21, 27:8 · Rashbam to 27:8', 'שמות כ׳, כ״א וכ״ז, ח׳ · רשב״ם לשמות כ״ז, ח׳'), [0, 0.18, -1.7]));
+    label('Shemos 20:21, 27:8 · Rashbam to 27:8', 'שמות כ׳, כ״א וכ״ז, ח׳ · רשב״ם לשמות כ״ז, ח׳'), [0, 0.18, -1.28]));
   const earthColors = [0x594033, 0x6d4d37, 0x806044, 0x684932, 0x886950, 0x554437];
   for (const [index, color] of earthColors.entries()) {
     const soil = studio.metal(color, 0.99, 0);
@@ -464,7 +464,7 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
   const net = studio.part(part('michbar', label('Michbar Grating & Carrying Poles', 'מכבר הנחושת ובדי הנשיאה'),
     label('Halfway up · four rings · two poles', 'עד חצי המזבח · ארבע טבעות · שני בדים'),
     label('The copper net rises to the midpoint below the ledge. Two copper-sheathed acacia poles pass through its four rings.', 'רשת הנחושת מגיעה עד חצי המזבח מתחת לכרכוב. שני בדי עצי שיטים מצופים נחושת עוברים בארבע הטבעות.'),
-    altarText, [0, 0, 1.82]));
+    altarText, [0, 0, 1.36]));
   const wireZ = 2.565;
   const low = 0.31;
   const high = 1.5;
@@ -863,7 +863,7 @@ function buildParoches(studio: ArchitectureBuild): void {
   const route = studio.part(part('corridor', label('Amah Traksin Corridor Floor', 'רצפת מעבר אמה טרקסין'),
     label('One clear amah between the curtains', 'אמה פנויה בין הפרוכות'),
     label('The inlaid line follows the route west through the south opening, north between the curtains and west again through the north opening.', 'הקו המשובץ מסמן את ההליכה מערבה בפתח הדרומי, צפונה בין הפרוכות ושוב מערבה בפתח הצפוני.'),
-    label('Yoma 5:1 · Beis HaBechirah 4:2', 'יומא ה׳, א׳ · הלכות בית הבחירה ד׳, ב׳'), [1.15, 0, -0.36]));
+    label('Yoma 5:1 · Beis HaBechirah 4:2', 'יומא ה׳, א׳ · הלכות בית הבחירה ד׳, ב׳'), [0.86, 0, -0.27]));
   const floorMaterial = studio.metal(0x8b7050, 0.73, 0.29);
   const pathMaterial = studio.metal(0xd5a54f, 0.43);
   box(route, floorMaterial, [0, parochesFloor / 2, 0], [8.6, parochesFloor, 20.95], 0.025);

@@ -823,7 +823,7 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
     label('Drafted margins · weathered arrises', 'שוליים מסותתים · פינות בלויות'),
     label('A block of local limestone with a smoothed face for the text. The drafted margin and the chipped edges are illustrative; the published measurements of the stone were not used here.',
       'גוש אבן גיר מקומית ובו משטח מוחלק לכתובת. השוליים המסותתים והפינות השבורות להמחשה; מידות האבן שפורסמו לא שימשו כאן.'),
-    soregCitation, [0, 0, -0.32]));
+    soregCitation, [0, 0.08, -0.32]));
   mesh(stele, limestone, ashlar([SOREG.w, SOREG.h, SOREG.d], 0.03, 0.012, 5), [0, y0 + SOREG.h / 2, 0]);
   mesh(stele, limestone, ashlar([SOREG.w - 2 * SOREG.draft, SOREG.h - 2 * SOREG.draft, SOREG.boss * 2], 0.006, 0, 0, 2), [0, y0 + SOREG.h / 2, front]);
 
@@ -832,7 +832,7 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
     label('Red paint in the letters', 'צבע אדום באותיות'),
     label('No foreigner may enter within the balustrade and enclosure around the Sanctuary; whoever is caught bears the blame for the death that follows. The Mishnah says the Chel is holier than the Temple Mount, for non-Jews may not enter it. Josephus names stones in Latin letters too; none has been found.',
       'לא ייכנס נכרי פנימה מן הגדר והסורג שסביב המקדש; מי שייתפס — דמו בראשו על המוות שיבוא אחריו. המשנה אומרת שהחיל מקודש מהר הבית, שאין נכרים נכנסים לשם. יוסף בן מתתיהו מזכיר גם אבנים בכתב רומי; אף אחת מהן לא נמצאה.'),
-    label('Keilim 1:8 · Middos 2:3 · Josephus, Wars 5.5.2', 'כלים א׳, ח׳ · מדות ב׳, ג׳ · מלחמות היהודים ה׳, ה׳, ב׳'), [0, 0.04, 0.3]));
+    label('Keilim 1:8 · Middos 2:3 · Josephus, Wars 5.5.2', 'כלים א׳, ח׳ · מדות ב׳, ג׳ · מלחמות היהודים ה׳, ה׳, ב׳'), [0, 0.1, 0.3]));
   const fieldW = SOREG.w - 2 * SOREG.draft - 0.024;
   mesh(text, inscribed, face(fieldW, fieldW * (carving.h / carving.w)), [0, y0 + SOREG.h / 2, front + SOREG.boss + 0.0015]);
 
@@ -937,7 +937,7 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
     label('Display Plinth', 'כן תצוגה'),
     label('Studio mount', 'מעמד הסטודיו'),
     label('A dark plinth for the studio. It is not part of the find.', 'כן כהה לסטודיו. אינו חלק מן הממצא.'),
-    displayAid, [0, -0.12, 0]));
+    displayAid, [0, 0, 0]));
   mesh(plinth, plinthStone, ashlar([1.72, SOREG.plinth, 0.7], 0.012, 0, 0, 2), [0.24, SOREG.plinth / 2, 0.04]);
 
   return { radius: 1.05, height: 0.8, camera: [0.62, 0.95, 2.55], target: [0.2, 0.38, 0] };
@@ -1001,7 +1001,7 @@ function buildShiloach(b: ArchaeologyBuild): Layout {
     label('Dressed Display Frame', 'מסגרת תצוגה מסותתת'),
     label('Museum mount', 'מעמד מוזיאוני'),
     label('A dressed stone frame and base for the studio. They are not part of the find.', 'מסגרת אבן מסותתת ובסיס לסטודיו. אינם חלק מן הממצא.'),
-    displayAid, [0, -0.08, 0.06]));
+    displayAid, [0, 0, 0.14]));
   {
     const fw = WALL.w + 0.16;
     const fh = WALL.h + 0.1;
@@ -1096,7 +1096,7 @@ function buildBeqa(b: ArchaeologyBuild): Layout {
     label('Museum Mount', 'מעמד תצוגה'),
     label('Studio base', 'בסיס הסטודיו'),
     label('A dark round mount for the studio. It is not part of the find.', 'מעמד עגול כהה לסטודיו. אינו חלק מן הממצא.'),
-    displayAid, [0, -0.08, 0]));
+    displayAid, [0, 0, 0]));
   mesh(base, mount, new THREE.CylinderGeometry(0.27, 0.29, MOUNT_TOP, 96), [0, MOUNT_TOP / 2, 0]);
 
   const sieve = b.part(partInfo('wet_sifting_screen',

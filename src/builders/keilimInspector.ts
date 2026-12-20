@@ -977,7 +977,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'מניין החוטים השזורים (יומא ע״א ע״ב–ע״ב ע״א; רמב״ם כלי המקדש ח׳–ט׳): שש כפול ששה (כתונת, מכנסיים, מצנפת ובגדי לבן); תכלת כפול שנים עשר (מעיל); עשרים וארבעה חוטים מארבעת המינים ללא זהב (אבנט ופרוכת); עשרים ושמונה חוטים עם פתיל זהב בכל מין (חושן ואפוד). בקעריות שמתחת: חילזון, ארגמן, תולעת שני, פשתן וריקוע זהב.',
       },
       citation: { en: 'Shemos 28:6–39 · Yoma 71b–72a · Klei HaMikdash 8:15–19, 9:3–5', he: 'שמות כ״ח, ו׳–ל״ט · יומא ע״א ע״ב–ע״ב ע״א · כלי המקדש ח׳, ט״ו–י״ט וט׳, ג׳–ה׳' },
-      explodeOffset: [0.85, 0.08, 0.25],
+      explodeOffset: [0.45, 0.08, 0.25],
     },
   ],
   chatzotzros_instruments: [
@@ -1149,8 +1149,33 @@ function studioShittah(): StudioShittah {
 }
 
 /** The Studio header takes about this many pixels from the top of the canvas, and a canvas shorter than the second number needs room for it. */
-const STUDIO_HEADER_PX = 190;
+const STUDIO_HEADER_PX = 196;
+const STUDIO_LANDSCAPE_HEADER_PX = 82;
+const STUDIO_LANDSCAPE_DOCK_PX = 50;
 const STUDIO_SHORT_SCREEN = 760;
+
+function createContactAoTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const half = size * 0.5;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  // Normalized radial falloff (1.0 -> 0.52 -> 0.0) so material.opacity sets peak darkness directly:
+  // exhibit decal 0.46 -> 0.24 -> 0.0, rotunda column AO 0.34 -> 0.18 -> 0.0.
+  grad.addColorStop(0, 'rgba(5, 3, 1, 1)');
+  grad.addColorStop(0.55, 'rgba(5, 3, 1, 0.52)');
+  grad.addColorStop(1, 'rgba(5, 3, 1, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 const hand = TEFACH / AMAH;
 const sides = [-1, 1] as const;
@@ -3395,6 +3420,40 @@ export function createKeilimInspector(
   const goldCornice = new THREE.Mesh(goldCorniceGeo, plinthTrimMat);
   goldCornice.position.y = 12.08;
   colonnadeGroup.add(goldCornice);
+
+  // Soft procedural radial contact-AO texture shared by the turntable decal and 12 rotunda column bases.
+  const contactAoTex = createContactAoTexture();
+  const contactAoGeo = new THREE.PlaneGeometry(1, 1);
+  contactAoGeo.rotateX(-Math.PI / 2);
+
+  const colAoMat = new THREE.MeshBasicMaterial({
+    map: contactAoTex ?? undefined,
+    color: contactAoTex ? 0xffffff : 0x050301,
+    transparent: true,
+    opacity: 0.34,
+    blending: THREE.NormalBlending,
+    depthWrite: false,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    side: THREE.FrontSide,
+  });
+  const colAoInst = new THREE.InstancedMesh(contactAoGeo, colAoMat, 12);
+  colAoInst.name = 'keilim-column-ao';
+  colAoInst.renderOrder = 1;
+  colAoInst.visible = Boolean(contactAoTex);
+  const colAoDiameter = 1.15 * 2;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    colDummy.position.set(Math.cos(a) * 24, -0.124, Math.sin(a) * 24);
+    colDummy.rotation.set(0, 0, 0);
+    colDummy.scale.set(colAoDiameter, 1, colAoDiameter);
+    colDummy.updateMatrix();
+    colAoInst.setMatrixAt(i, colDummy.matrix);
+  }
+  colAoInst.instanceMatrix.needsUpdate = true;
+  colonnadeGroup.add(colAoInst);
   group.add(colonnadeGroup);
 
   // Subtle Warm Jerusalem-Limestone Studio Plinth (not clipped by cutaway!)
@@ -3437,6 +3496,26 @@ export function createKeilimInspector(
     rMesh.position.y = 0.002;
     plinthGroup.add(rMesh);
   }
+
+  const contactAoMat = new THREE.MeshBasicMaterial({
+    map: contactAoTex ?? undefined,
+    color: contactAoTex ? 0xffffff : 0x050301,
+    transparent: true,
+    opacity: 0.46,
+    blending: THREE.NormalBlending,
+    depthWrite: false,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    side: THREE.FrontSide,
+  });
+  const contactAoMesh = new THREE.Mesh(contactAoGeo, contactAoMat);
+  contactAoMesh.name = 'keilim-contact-ao';
+  contactAoMesh.position.y = 0.003;
+  contactAoMesh.renderOrder = 1;
+  contactAoMesh.visible = Boolean(contactAoTex);
+  plinthGroup.add(contactAoMesh);
 
   // Golden Cutaway Section-Frame Guide
   const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10);
@@ -3492,6 +3571,8 @@ export function createKeilimInspector(
   let selectedPartId: string | null = null;
   let baseCamera: KliCameraPreset | null = null;
   let lastAspect: number | undefined;
+  let basePlinthRadius = 1.1;
+  const contactAoFootprint = { cx: 0, cz: 0, w: 1.0, d: 1.0 };
   const vesselBounds = new THREE.Box3();
   const raycaster = new THREE.Raycaster();
   const ndcVec = new THREE.Vector2();
@@ -3652,11 +3733,55 @@ export function createKeilimInspector(
     }
   }
 
+  function updateContactAoFootprint(): void {
+    vesselPivot.updateMatrixWorld(true);
+    const groundBox = new THREE.Box3();
+    const meshBox = new THREE.Box3();
+    vesselPivot.traverse((node) => {
+      if (!(node instanceof THREE.Mesh) || !node.visible || activeEffectObjects.has(node)) return;
+      meshBox.setFromObject(node);
+      if (meshBox.isEmpty()) return;
+      if (meshBox.min.y <= 0.25) {
+        groundBox.union(meshBox);
+      }
+    });
+    let minX: number;
+    let maxX: number;
+    let minZ: number;
+    let maxZ: number;
+    if (!groundBox.isEmpty()) {
+      minX = groundBox.min.x;
+      maxX = groundBox.max.x;
+      minZ = groundBox.min.z;
+      maxZ = groundBox.max.z;
+    } else {
+      const cx = (vesselBounds.min.x + vesselBounds.max.x) * 0.5;
+      const cz = (vesselBounds.min.z + vesselBounds.max.z) * 0.5;
+      const hx = (vesselBounds.max.x - vesselBounds.min.x) * 0.5 * 0.95;
+      const hz = (vesselBounds.max.z - vesselBounds.min.z) * 0.5 * 0.95;
+      minX = cx - hx;
+      maxX = cx + hx;
+      minZ = cz - hz;
+      maxZ = cz + hz;
+    }
+    const maxSpan = basePlinthRadius * 1.92;
+    const minSpan = Math.max(0.28, basePlinthRadius * 0.22);
+    contactAoFootprint.w = THREE.MathUtils.clamp((maxX - minX) * 1.28, minSpan, maxSpan);
+    contactAoFootprint.d = THREE.MathUtils.clamp((maxZ - minZ) * 1.28, minSpan, maxSpan);
+    contactAoFootprint.cx = THREE.MathUtils.clamp((minX + maxX) * 0.5, -basePlinthRadius * 0.45, basePlinthRadius * 0.45);
+    contactAoFootprint.cz = THREE.MathUtils.clamp((minZ + maxZ) * 0.5, -basePlinthRadius * 0.45, basePlinthRadius * 0.45);
+  }
+
   function applyExplodePositions(factor: number): void {
     for (const part of parts) {
       const [dx, dy, dz] = part.info.explodeOffset;
       part.root.position.set(dx * factor, dy * factor, dz * factor);
     }
+    const plinthScale = basePlinthRadius * (1 + factor * 0.22);
+    plinthGroup.scale.set(plinthScale, 1, plinthScale);
+    contactAoMat.opacity = 0.46 * (1 - 0.58 * factor);
+    contactAoMesh.position.set(contactAoFootprint.cx / plinthScale, 0.003, contactAoFootprint.cz / plinthScale);
+    contactAoMesh.scale.set(contactAoFootprint.w / plinthScale, 1, contactAoFootprint.d / plinthScale);
   }
 
   function getCameraPreset(aspect?: number, explodeFactor?: number): KliCameraPreset {
@@ -3717,10 +3842,12 @@ export function createKeilimInspector(
     // Menorah and the horns and hearth of the Golden Altar are then clear of it.
     const canvasHeight = renderer.domElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0);
     if (canvasHeight > 0 && canvasHeight < STUDIO_SHORT_SCREEN) {
-      const covered = Math.min(0.42, STUDIO_HEADER_PX / canvasHeight);
-      offset.multiplyScalar(1 + 0.55 * covered);
-      // The view is 42 degrees tall, so the canvas shows 2 tan 21° = 0.77 of the distance. Half of the header's share moves the centre down.
-      target.y += 0.5 * covered * 0.77 * offset.length();
+      const isCompactLandscape = canvasHeight < 500;
+      const topCovered = Math.min(0.42, (isCompactLandscape ? STUDIO_LANDSCAPE_HEADER_PX : STUDIO_HEADER_PX) / canvasHeight);
+      const bottomCovered = isCompactLandscape ? Math.min(0.24, STUDIO_LANDSCAPE_DOCK_PX / canvasHeight) : 0;
+      offset.multiplyScalar(1 + 0.55 * (topCovered + bottomCovered));
+      // The view is 42 degrees tall, so the canvas shows 2 tan 21° = 0.77 of the distance. Shift aim to centre the vessel between header and dock.
+      target.y += 0.5 * (topCovered - bottomCovered) * 0.77 * offset.length();
     }
     if (exp > 0) {
       target.y += exp * maxUp * 0.34;
@@ -4006,11 +4133,13 @@ export function createKeilimInspector(
     }
 
     // Scale studio plinth gracefully to vessel footprint
-    const plinthRadius = Math.max(1.1, rawCamera.radius * 0.96);
-    plinthGroup.scale.set(plinthRadius, 1, plinthRadius);
+    basePlinthRadius = Math.max(1.1, rawCamera.radius * 0.96);
+    plinthGroup.scale.set(basePlinthRadius, 1, basePlinthRadius);
 
     applyExplodePositions(0);
     recomputeBounds();
+    updateContactAoFootprint();
+    applyExplodePositions(0);
     applyMaterialStates();
 
     const camera = getCameraPreset(aspect, 0);
@@ -4150,6 +4279,12 @@ export function createKeilimInspector(
     plinthMat.dispose();
     plinthTrimMat.dispose();
     plinthGridMat.dispose();
+
+    colAoInst.dispose();
+    contactAoGeo.dispose();
+    contactAoMat.dispose();
+    colAoMat.dispose();
+    contactAoTex?.dispose();
 
     sliceFrameGeo.dispose();
     sliceFrameMat.dispose();

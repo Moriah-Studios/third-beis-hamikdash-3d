@@ -356,7 +356,7 @@ export const EXTRA_SERVICE_PARTS: Readonly<Record<ExtraServiceKliId, readonly Kl
         he: 'ארבעה סולמות היו לכל מנורה. הגמרא משבחת את פרחי הכהונה שנשאו כדים כבדים בסולמות זקופים. חומר הסולמות לא פורש, ובדגם הם של זהב.',
       },
       citation: { en: 'Sukkah 5:2, 52b', he: 'סוכה ה׳, ב׳; נ״ב ע״ב' },
-      explodeOffset: [-1.35, 0, 0],
+      explodeOffset: [-0.92, 0, 0],
     },
     {
       id: 'shohevah_bowls',
@@ -451,7 +451,7 @@ export const EXTRA_SERVICE_PARTS: Readonly<Record<ExtraServiceKliId, readonly Kl
         he: 'משטח שיש ישר שומר על כל כלי מאוזן בשעת המילוי. השולחן הוא סידור של הדגם ואינו כלי הנזכר במקורות.',
       },
       citation: { en: 'Display stand', he: 'מעמד לתצוגה' },
-      explodeOffset: [0, -0.02, 0],
+      explodeOffset: [0, 0, 0],
     },
   ],
 };
