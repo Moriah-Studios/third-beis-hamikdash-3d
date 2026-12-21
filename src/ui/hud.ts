@@ -2080,9 +2080,13 @@ export class TempleHUD {
   }
 
   private wakeChrome(): void {
-    window.clearTimeout(this.chromeIdleTimer);
-    this.chromeIdleTimer = 0;
-    this.element.classList.remove('is-chrome-quiet');
+    if (this.chromeIdleTimer) {
+      window.clearTimeout(this.chromeIdleTimer);
+      this.chromeIdleTimer = 0;
+    }
+    if (this.element.classList.contains('is-chrome-quiet')) {
+      this.element.classList.remove('is-chrome-quiet');
+    }
   }
 
   private onSceneNavigate(): void {
@@ -3060,9 +3064,9 @@ export class TempleHUD {
         }
         return;
       }
-      const target = e.target as Element | null;
-      if (e.buttons === 0 && target?.closest?.(CHROME_SEL)) {
-        this.wakeChrome();
+      if (e.buttons === 0 && this.element.classList.contains('is-chrome-quiet')) {
+        const target = e.target as Element | null;
+        if (target?.closest?.(CHROME_SEL)) this.wakeChrome();
       }
     }, { signal, passive: true });
     for (const type of ['pointerup', 'pointercancel'] as const) {

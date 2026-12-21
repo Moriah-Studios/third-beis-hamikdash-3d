@@ -114,7 +114,8 @@ async function matchAppShell(cache) {
 async function handleAppNavigation(request, event) {
   const cache = await caches.open(CACHE_NAME);
   try {
-    const response = await fetchWithTimeout(request, NAV_TIMEOUT_MS);
+    const freshReq = new Request(request.url, { cache: 'no-cache' });
+    const response = await fetchWithTimeout(freshReq, NAV_TIMEOUT_MS);
     // Keep '/' fresh so offline launches (including query-param shortcuts) get the latest HTML.
     event.waitUntil(storeAppShell(cache, response.clone()).catch(() => false));
     return response;
@@ -153,7 +154,7 @@ async function handleCacheFirst(request, event, revalidateInBackground) {
 async function precache() {
   const cache = await caches.open(CACHE_NAME);
   // Without the real app page there is nothing to open offline. Fail, and let the browser try again later.
-  if (!(await storeAppShell(cache, await fetch(APP_SHELL_URL)))) throw new Error('The app page could not be verified.');
+  if (!(await storeAppShell(cache, await fetch(new Request(APP_SHELL_URL, { cache: 'no-cache' }))))) throw new Error('The app page could not be verified.');
   await Promise.all(
     PRECACHE_ASSET_URLS.map(async (url) => {
       try {
@@ -165,6 +166,12 @@ async function precache() {
     }),
   );
 }
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener('install', (event) => {
   // The old origin redirects the app shell, so skip precaching there.

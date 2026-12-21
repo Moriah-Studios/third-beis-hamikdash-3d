@@ -6636,20 +6636,57 @@ window.__TEMPLE_APP__ = {
 };
 
 if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  let activeSwReg: ServiceWorkerRegistration | null = null;
+  let reloadingForUpdate = false;
+  const triggerAppReload = (): void => {
+    if (reloadingForUpdate) return;
+    reloadingForUpdate = true;
+    const reloadNow = (): void => { window.location.reload(); };
+    const finishWithWaiting = (waiting: ServiceWorker | null | undefined): void => {
+      if (!waiting) {
+        reloadNow();
+        return;
+      }
+      let done = false;
+      const go = (): void => {
+        if (done) return;
+        done = true;
+        reloadNow();
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', go, { once: true });
+      try { waiting.postMessage({ type: 'SKIP_WAITING' }); } catch { /* ignore */ }
+      window.setTimeout(go, 350);
+    };
+    if (activeSwReg?.waiting) {
+      finishWithWaiting(activeSwReg.waiting);
+      return;
+    }
+    void navigator.serviceWorker.getRegistration()
+      .then((reg) => finishWithWaiting(reg?.waiting))
+      .catch(reloadNow);
+  };
   const showUpdateBanner = (): void => {
     if (document.getElementById('sw-update-banner')) return;
     const activeLang = isLang(document.documentElement.lang) ? document.documentElement.lang : 'en';
     const banner = document.createElement('button');
     banner.id = 'sw-update-banner';
     banner.type = 'button';
-    banner.className = 'sw-update-banner hud-panel';
+    banner.className = 'sw-update-banner hud-panel notranslate';
+    banner.setAttribute('translate', 'no');
     banner.setAttribute('role', 'status');
     banner.setAttribute('aria-live', 'polite');
     banner.textContent = t(activeLang, 'updateReady');
-    banner.addEventListener('click', () => window.location.reload());
+    banner.addEventListener('pointerdown', (e) => e.stopPropagation());
+    banner.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      banner.disabled = true;
+      banner.style.opacity = '0.72';
+      triggerAppReload();
+    });
     document.body.appendChild(banner);
   };
-  window.addEventListener('load', () => {
+  const registerSw = (): void => {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let prompted = false;
     const notifyUpdate = (): void => {
@@ -6658,9 +6695,11 @@ if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
       showUpdateBanner();
     };
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) notifyUpdate();
+      if (hadController && !reloadingForUpdate) notifyUpdate();
     });
-    void navigator.serviceWorker.register('/sw.js').then((reg) => {
+    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+      activeSwReg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) notifyUpdate();
       reg.addEventListener('updatefound', () => {
         const next = reg.installing;
         if (!next) return;
@@ -6669,5 +6708,7 @@ if (!deterministic && import.meta.env.PROD && 'serviceWorker' in navigator) {
         });
       });
     }).catch(() => {});
-  });
+  };
+  if (document.readyState === 'complete') registerSw();
+  else window.addEventListener('load', registerSw, { once: true });
 }
