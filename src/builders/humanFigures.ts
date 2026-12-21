@@ -31,6 +31,7 @@ import {
   plainHead,
   plainSheet,
   plainSleeve,
+  treadAt,
 } from './kohanim';
 import { GLSL_FIRE_LIGHTS, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS } from '../materials/shaders';
 
@@ -65,6 +66,8 @@ export interface DetailedHumanRig {
   rightForearm: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  leftShin: THREE.Object3D;
+  rightShin: THREE.Object3D;
   handHold: THREE.Group;
   leftHandHold: THREE.Group;
   shoulderHold: THREE.Group;
@@ -76,6 +79,8 @@ const TAU = Math.PI * 2;
 const TORSO_PIVOT_Y = 0.82; // Matches existing walk/idle animation pivot in playthroughWorld & storyStage
 /** Height of the hip joints above the soles of a standing figure. Walk and idle poses keep the legs here. */
 export const HIP_PIVOT_Y = TORSO_PIVOT_Y;
+/** Vertical drop from hip joint to knee joint in meters (knee sits at y = 0.41 m). */
+const KNEE_DROP = 0.41;
 /** Bells plus pomegranates on the Me'il hem: 36 of each, alternating. */
 const ME_IL_HEM_COUNT = 72;
 const SEATED_TORSO_Y = 0.54; // Seated hip/torso pivot above plinth so shoulders & elbows match Shiloh throne
@@ -902,11 +907,12 @@ const HUMAN_BOUNDS_BOX = new THREE.Box3(
   new THREE.Vector3(0.65, 2.05, 0.65),
 );
 const HUMAN_BOUNDS_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.35);
-/** Rest-pose model-space joint positions matching `buildDetailedHuman`'s 9-bone hierarchy. */
+/** Rest-pose model-space joint positions matching `buildDetailedHuman`'s 11-bone hierarchy (indices 0..8 preserved). */
 function restBonePositions(seated: boolean): readonly (readonly [number, number, number])[] {
   const torsoY = seated ? SEATED_TORSO_Y : TORSO_PIVOT_Y;
   const shoulderX = SHOULDER_X - 0.018;
   const legX = seated ? 0.115 : 0.098;
+  const kneeY = TORSO_PIVOT_Y - KNEE_DROP;
   return [
     [0, 0, 0],
     [0, torsoY, 0],
@@ -917,6 +923,8 @@ function restBonePositions(seated: boolean): readonly (readonly [number, number,
     [-shoulderX, torsoY + SHOULDER_Y - MAN.upperArm, SHOULDER_Z],
     [legX, TORSO_PIVOT_Y, 0],
     [-legX, TORSO_PIVOT_Y, 0],
+    [legX, kneeY, 0],
+    [-legX, kneeY, 0],
   ];
 }
 const STANDING_REST_POS = restBonePositions(false);
@@ -972,6 +980,10 @@ function mergeSkinnedParts(
           // Forearm elbow seam blends smoothly back into upper arm (3/5).
           b1 = bone - 1;
           w1 = THREE.MathUtils.clamp((y + 0.045) / 0.065, 0, 0.38);
+        } else if (!seated && (bone === 7 || bone === 8)) {
+          // Trouser leg bends smoothly across the knee joint (y = -KNEE_DROP) into leftShin (9) / rightShin (10).
+          b1 = bone + 2;
+          w1 = THREE.MathUtils.clamp((-KNEE_DROP + 0.055 - y) / 0.11, 0, 1);
         }
       }
       indices[i * 4] = b0;
@@ -1012,6 +1024,93 @@ export function updateDetailedHumanMicroLife(
     rig.head.rotation.x += Math.sin(elapsed * 4.4 + seed) * 0.045 * k;
     rig.head.rotation.z += Math.sin(elapsed * 2.8 + seed * 0.7) * 0.028 * k;
     rig.rightArm.rotation.x -= (0.14 + 0.08 * Math.sin(elapsed * 3.2 + seed)) * k;
+  }
+}
+
+export interface DetailedWalkOpts {
+  bowAmount?: number;
+  greetAmount?: number;
+  grade?: number;
+  bank?: number;
+  sprint?: number;
+  upperBodyOverride?: boolean;
+}
+
+/**
+ * Shared 60%-stance grounded gait for 11-bone `DetailedHumanRig` figures (playthrough avatar,
+ * roaming pilgrims, and story actors). Uses `kohanim.ts`'s `treadAt()` waveform with knee
+ * articulation, early-stance loading-response bend, pelvis bob/counter-twist, grade lean,
+ * turn banking, and smooth walk→jog scaling.
+ */
+export function applyDetailedWalkGait(
+  rig: Pick<DetailedHumanRig, 'torso' | 'head' | 'leftArm' | 'rightArm' | 'leftForearm' | 'rightForearm' | 'leftLeg' | 'rightLeg' | 'leftShin' | 'rightShin'>,
+  strideCycles: number,
+  speedMps: number,
+  elapsed: number,
+  opts: DetailedWalkOpts = {},
+): void {
+  const {
+    bowAmount = 0,
+    greetAmount = 0,
+    grade = 0,
+    bank = 0,
+    upperBodyOverride = false,
+  } = opts;
+  const gaitBlend = THREE.MathUtils.clamp(speedMps / 0.28, 0, 1);
+  const blend = THREE.MathUtils.clamp(speedMps / 1.4, 0, 1);
+  const sprint = opts.sprint ?? THREE.MathUtils.clamp((speedMps - 4.0) / 4.5, 0, 1);
+  const reach = THREE.MathUtils.lerp(0.336, 0.52, sprint) * gaitBlend;
+
+  const tL = treadAt(strideCycles);
+  const fL = strideCycles - Math.floor(strideCycles);
+  const fwdL = tL.forward;
+  const upL = tL.up;
+
+  const tR = treadAt(strideCycles + 0.5);
+  const fR = (strideCycles + 0.5) - Math.floor(strideCycles + 0.5);
+  const fwdR = tR.forward;
+  const upR = tR.up;
+
+  const swingKneeL = upL * (0.58 + 0.34 * sprint) * gaitBlend;
+  const swingKneeR = upR * (0.58 + 0.34 * sprint) * gaitBlend;
+  const loadKneeL = fL < 0.22 ? Math.sin((fL / 0.22) * Math.PI) * (0.14 + 0.08 * sprint) * gaitBlend : 0;
+  const loadKneeR = fR < 0.22 ? Math.sin((fR / 0.22) * Math.PI) * (0.14 + 0.08 * sprint) * gaitBlend : 0;
+  const kneeL = Math.min(1.15, swingKneeL + loadKneeL);
+  const kneeR = Math.min(1.15, swingKneeR + loadKneeR);
+  const hipL = -Math.asin(THREE.MathUtils.clamp((fwdL * reach) / 0.82, -0.72, 0.72)) - kneeL * 0.44;
+  const hipR = -Math.asin(THREE.MathUtils.clamp((fwdR * reach) / 0.82, -0.72, 0.72)) - kneeR * 0.44;
+
+  rig.leftLeg.rotation.x = hipL;
+  rig.rightLeg.rotation.x = hipR;
+  rig.leftShin.rotation.x = kneeL;
+  rig.rightShin.rotation.x = kneeR;
+
+  const phaseRad = strideCycles * TAU;
+  const bob = Math.abs(Math.sin(phaseRad)) * (0.028 + 0.036 * sprint) * blend
+    + Math.sin(elapsed * 2.1) * 0.01 * (1 - blend);
+  const clampedGrade = THREE.MathUtils.clamp(grade, -0.4, 0.4);
+  const clampedBank = THREE.MathUtils.clamp(bank, -0.14, 0.14);
+
+  if (!upperBodyOverride) {
+    const armSwingAmp = THREE.MathUtils.lerp(0.46, 0.76, sprint) * blend;
+    const lSwing = -fwdL * armSwingAmp;
+    const rSwing = -fwdR * armSwingAmp;
+    const baseElbow = THREE.MathUtils.lerp(-0.18, -1.05, sprint * blend);
+    rig.leftArm.rotation.x = lSwing - 0.08;
+    rig.leftForearm.rotation.x = baseElbow - Math.max(0, -lSwing) * 0.36;
+    rig.leftArm.rotation.z = 0;
+    rig.rightArm.rotation.x = greetAmount > 0.01
+      ? THREE.MathUtils.lerp(rSwing - 0.08, -1.65 + Math.sin(elapsed * 10) * 0.14, greetAmount)
+      : rSwing - 0.08;
+    rig.rightForearm.rotation.x = greetAmount > 0.01
+      ? THREE.MathUtils.lerp(baseElbow - Math.max(0, -rSwing) * 0.36, -0.78 + Math.sin(elapsed * 12) * 0.22, greetAmount)
+      : baseElbow - Math.max(0, -rSwing) * 0.36;
+    rig.rightArm.rotation.z = greetAmount > 0.01 ? -0.32 * greetAmount : 0;
+
+    rig.torso.rotation.x = (0.04 + 0.14 * sprint + 0.22 * Math.max(0, clampedGrade)) * blend + bowAmount * 0.72;
+    rig.torso.rotation.y = (fwdL - fwdR) * 0.065 * blend;
+    rig.torso.rotation.z = Math.cos(phaseRad) * 0.022 * blend + clampedBank;
+    rig.torso.position.y = TORSO_PIVOT_Y + bob;
   }
 }
 
@@ -2115,17 +2214,17 @@ function buildDressSet(
   rightHand.rotateX(Math.PI / 2);
   rightHand.translate(0, -MAN.foreArm, 0);
 
-  // `plainFoot` has sole at y = 0; translate by -TORSO_PIVOT_Y so sole touches ground from leg pivot at y = 0.82!
+  // `plainFoot` has sole at y = 0; translate relative to knee joint (y = TORSO_PIVOT_Y - KNEE_DROP) and bind to shin bones 9/10.
   const leftFoot = tagSurf(plainFoot(true, skin), SURF_SKIN);
   const rightFoot = tagSurf(plainFoot(false, skin), SURF_SKIN);
   if (seated) {
     leftFoot.rotateY(0.12);
-    leftFoot.translate(0, -TORSO_PIVOT_Y, 0.48);
+    leftFoot.translate(0, -(TORSO_PIVOT_Y - KNEE_DROP), 0.48);
     rightFoot.rotateY(-0.12);
-    rightFoot.translate(0, -TORSO_PIVOT_Y, 0.48);
+    rightFoot.translate(0, -(TORSO_PIVOT_Y - KNEE_DROP), 0.48);
   } else {
-    leftFoot.translate(0, -TORSO_PIVOT_Y, 0);
-    rightFoot.translate(0, -TORSO_PIVOT_Y, 0);
+    leftFoot.translate(0, -(TORSO_PIVOT_Y - KNEE_DROP), 0);
+    rightFoot.translate(0, -(TORSO_PIVOT_Y - KNEE_DROP), 0);
   }
 
   const trouserLeg = !seated && (isFrumModern || dress === 'child_modern') ? buildTrouserLegGeo(isFrumModern ? modernTrouserRgb : SUIT_BLACK) : null;
@@ -2134,7 +2233,7 @@ function buildDressSet(
   const torsoMerged = tagSurf(mergeParts(torsoClothParts), torsoSurf);
   tagSurf(upperArm, torsoSurf);
   tagSurf(forearm, torsoSurf);
-  // Bone indices: 0=root, 1=torso, 2=head, 3=leftArm, 4=leftForearm, 5=rightArm, 6=rightForearm, 7=leftLeg, 8=rightLeg
+  // Bone indices: 0=root, 1=torso, 2=head, 3=leftArm, 4=leftForearm, 5=rightArm, 6=rightForearm, 7=leftLeg, 8=rightLeg, 9=leftShin, 10=rightShin
   const clothSkinnedParts: { geo: THREE.BufferGeometry; bone: number }[] = [
     { geo: torsoMerged, bone: 1 },
     { geo: mergeParts(headClothParts), bone: 2 },
@@ -2144,8 +2243,8 @@ function buildDressSet(
     { geo: forearm.clone(), bone: 6 },
     { geo: leftHand, bone: 4 },
     { geo: rightHand, bone: 6 },
-    { geo: leftFoot, bone: 7 },
-    { geo: rightFoot, bone: 8 },
+    { geo: leftFoot, bone: 9 },
+    { geo: rightFoot, bone: 10 },
   ];
   if (trouserLeg) {
     clothSkinnedParts.push(
@@ -2173,7 +2272,8 @@ function buildDressSet(
  * this also moves the leg joints down to the hips' new height.
  */
 export function applyProstrationPose(
-  rig: Pick<DetailedHumanRig, 'torso' | 'head' | 'leftArm' | 'rightArm' | 'leftForearm' | 'rightForearm' | 'leftLeg' | 'rightLeg'>,
+  rig: Pick<DetailedHumanRig, 'torso' | 'head' | 'leftArm' | 'rightArm' | 'leftForearm' | 'rightForearm' | 'leftLeg' | 'rightLeg'>
+    & Partial<Pick<DetailedHumanRig, 'leftShin' | 'rightShin'>>,
   amount: number,
 ): void {
   const k = THREE.MathUtils.clamp(amount, 0, 1);
@@ -2196,6 +2296,8 @@ export function applyProstrationPose(
     leg.position.y = 0.18 + (HIP_PIVOT_Y - 0.18) * lift;
     leg.rotation.x = mix(0, 1.64, k);
   }
+  if (rig.leftShin) rig.leftShin.rotation.x = 0;
+  if (rig.rightShin) rig.rightShin.rotation.x = 0;
 }
 
 export function buildDetailedHuman(
@@ -2229,7 +2331,7 @@ export function buildDetailedHuman(
   if (isChild) shadow.scale.setScalar(0.68);
   root.add(shadow);
 
-  // 9-bone skeleton matching the exact anatomical limb pivots
+  // 11-bone skeleton matching the exact anatomical limb + knee pivots (indices 0..8 preserved)
   const rootBone = new THREE.Bone();
   const torso = new THREE.Bone();
   torso.position.y = seated ? SEATED_TORSO_Y : TORSO_PIVOT_Y;
@@ -2256,12 +2358,18 @@ export function buildDetailedHuman(
   const leftLeg = new THREE.Bone();
   leftLeg.position.set(seated ? 0.115 : 0.098, TORSO_PIVOT_Y, 0);
   rootBone.add(leftLeg);
+  const leftShin = new THREE.Bone();
+  leftShin.position.set(0, -KNEE_DROP, 0);
+  leftLeg.add(leftShin);
 
   const rightLeg = new THREE.Bone();
   rightLeg.position.set(seated ? -0.115 : -0.098, TORSO_PIVOT_Y, 0);
   rootBone.add(rightLeg);
+  const rightShin = new THREE.Bone();
+  rightShin.position.set(0, -KNEE_DROP, 0);
+  rightLeg.add(rightShin);
 
-  const bones = [rootBone, torso, head, leftArm, leftForearm, rightArm, rightForearm, leftLeg, rightLeg];
+  const bones = [rootBone, torso, head, leftArm, leftForearm, rightArm, rightForearm, leftLeg, rightLeg, leftShin, rightShin];
   const skeleton = new THREE.Skeleton(bones, (seated ? SEATED_BIND_INVERSES : STANDING_BIND_INVERSES) as THREE.Matrix4[]);
 
   const clothMesh = new THREE.SkinnedMesh(set.clothGeo, bank.clothMat);
@@ -2312,6 +2420,8 @@ export function buildDetailedHuman(
     rightForearm,
     leftLeg,
     rightLeg,
+    leftShin,
+    rightShin,
     handHold,
     leftHandHold,
     shoulderHold,

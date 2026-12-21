@@ -4303,7 +4303,10 @@ export class CinematicFlythrough {
     const instSpeed = dt > 1e-4 ? movedDist / dt : 0;
     this.walkSpeed = THREE.MathUtils.damp(this.walkSpeed, instSpeed, 10, dt);
     if (this.walkSpeed > 0.15) {
-      this.stridePhase += this.walkSpeed * dt * 1.85;
+      const cadenceScale = this.walkSpeed > WALK_SPEED_METERS_PER_SEC
+        ? Math.pow(WALK_SPEED_METERS_PER_SEC / this.walkSpeed, 0.38)
+        : 1;
+      this.stridePhase += this.walkSpeed * cadenceScale * dt * 1.85;
     }
     const desiredEye = this.feet[1] + this.ground.eyeHeightAmos;
     const rising = desiredEye > this.eyeHeight;

@@ -13020,6 +13020,7 @@ async function main() {
     await checkPass124UnifiedSideRail(vite);
     await checkPass122StoryAccuracyInvariants(vite);
     await checkPass130IndividualKorbanSequences(vite);
+    await checkWalkingBiomechanics();
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -15684,6 +15685,110 @@ async function checkPass130IndividualKorbanSequences(vite) {
   }
   assert.equal(totalStages, 28, `Expected 28 stages across 10 dedicated Korban sequences, got ${totalStages}`);
   console.log(`  PASS  Pass #130: 10 dedicated Korban sequences (${totalStages} stages × 6 eras = ${totalStages * 6} era-stages), pure HE/YI, AvodahGuide & 6-lang parity verified`);
+}
+
+async function checkWalkingBiomechanics() {
+  console.log('\nWalking Biomechanics Overhaul (Passes 1–3)');
+  const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+  // 1. sculptedHumanLoader.ts: 60%-stance kinematics, stair tread fields, active hand target solver
+  const loaderSrc = read('src/builders/sculptedHumanLoader.ts');
+  assert.ok(
+    loaderSrc.includes('heroFootKinematics')
+      && loaderSrc.includes('heroArmTarget')
+      && loaderSrc.includes('readonly rightUp?: number;')
+      && loaderSrc.includes('readonly leftUp?: number;')
+      && loaderSrc.includes('readonly stairs?: number;')
+      && loaderSrc.includes('readonly hasProp?: boolean;'),
+    'sculptedHumanLoader.ts missing 60%-stance kinematics, stair support, or active hand pose solver',
+  );
+  assert.ok(
+    !loaderSrc.includes('pose.ly < 2.2') && !loaderSrc.includes('pose.ry < 2.2'),
+    'sculptedHumanLoader.ts must not lock standing/walking arms with always-true pose.ly/ry < 2.2 check',
+  );
+
+  // 2. harHabayisLife.ts: stateful damped avoidance/talk pause gated on viewer.on, preserved props, size-normalized stride
+  const lifeSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(
+    lifeSrc.includes('avoidOff = 0')
+      && lifeSrc.includes('talkBlend = 0')
+      && lifeSrc.includes('timeLag = 0')
+      && lifeSrc.includes('const heroOwnsProp =')
+      && lifeSrc.includes('pose.steps /= max(0.55, p.size) * cadence')
+      && lifeSrc.includes('pose.stairs = trip.stairs;'),
+    'harHabayisLife.ts missing stateful viewer avoidance, talk pause, prop preservation, stair flag, or size-normalized steps',
+  );
+  assert.ok(
+    lifeSrc.includes('if (!viewer.on) {\n        p.avoidOff = 0;\n        p.avoidSide = 1;\n        p.avoidT = -1e9;\n        p.talkBlend = 0;\n        p.timeLag = 0;\n        p.talkT = -1e9;\n        p.lookYaw = 0;\n        p.lookPitch = 0;\n        p.lookWeight = 0;\n        p.lookT = -1e9;')
+      && lifeSrc.includes("const canSteer = p.feet >= 0 && p.station !== 'har_metzora_nikanor';")
+      && lifeSrc.includes("const canTalkHalt = canSteer && p.station !== 'har_watch_24_posts';")
+      && lifeSrc.includes("trip.steps = s / (PAIR * (0.5 / 0.56));"),
+    'harHabayisLife.ts must strictly zero avoidance/talk/look state when viewer.on is false, exclude metzora/watch from talk-halt, and match watch stride length',
+  );
+  assert.ok(
+    lifeSrc.includes('const [PAIRS, MOURNERS, PACE, SLOW, STAY] = [12, 4, 1.85, 1.05, 6];'),
+    'harHabayisLife.ts Hakafah pace must stay naturalized (1.85 / 1.05 amos/s)',
+  );
+
+  // 3. humanFigures.ts: 11-bone knee articulation (indices 0..8 preserved) & shared applyDetailedWalkGait()
+  const hfSrc = read('src/builders/humanFigures.ts');
+  assert.ok(
+    hfSrc.includes('leftShin: THREE.Object3D;')
+      && hfSrc.includes('rightShin: THREE.Object3D;')
+      && hfSrc.includes('const KNEE_DROP = 0.41;')
+      && hfSrc.includes('export function applyDetailedWalkGait(')
+      && hfSrc.includes('treadAt(strideCycles)')
+      && hfSrc.includes('{ geo: leftFoot, bone: 9 }')
+      && hfSrc.includes('{ geo: rightFoot, bone: 10 }')
+      && hfSrc.includes('if (rig.leftShin) rig.leftShin.rotation.x = 0;'),
+    'humanFigures.ts missing 11-bone knee articulation, foot shin binding, or shared applyDetailedWalkGait()',
+  );
+
+  // 4. storyStage.ts, playthroughWorld.ts & flythrough.ts: eased filleted walks, 4-phase roamers, sublinear sprint cadence
+  const storySrc = read('src/builders/storyStage.ts');
+  assert.ok(
+    storySrc.includes('function filletRoute(')
+      && storySrc.includes('applyDetailedWalkGait(')
+      && storySrc.includes('a.leftShin.rotation.set(0, 0, 0);'),
+    'storyStage.ts missing filleted route turns, shin reset, or applyDetailedWalkGait()',
+  );
+  const ptSrc = read('src/builders/playthroughWorld.ts');
+  assert.ok(
+    ptSrc.includes('applyDetailedWalkGait(rig,')
+      && ptSrc.includes('pauseDur')
+      && ptSrc.includes('playerGrade')
+      && ptSrc.includes('playerBank')
+      && ptSrc.includes('playerGaitCycles'),
+    'playthroughWorld.ts missing applyDetailedWalkGait(), 4-phase roamer pauses/turns, player grade/bank, or distance-locked playerGaitCycles',
+  );
+  const flySrc = read('src/cinematic/flythrough.ts');
+  assert.ok(
+    flySrc.includes('cadenceScale') && flySrc.includes('Math.pow(WALK_SPEED_METERS_PER_SEC / this.walkSpeed, 0.38)'),
+    'flythrough.ts missing sublinear sprint cadence scaling',
+  );
+
+  // 5. jerusalemPilgrims.ts & festivalStaging.ts: lookahead yaw, grade lean, fade, treadAt & articulated walking feet
+  const pilgSrc = read('src/builders/jerusalemPilgrims.ts');
+  assert.ok(
+    pilgSrc.includes('treadAt(s.w.steps).forward')
+      && pilgSrc.includes('distance / (1.25 * size)')
+      && pilgSrc.includes('const fade = THREE.MathUtils.smoothstep(distance, 3.0, 6.2)')
+      && pilgSrc.includes('const partySpeed = 0.70 + (party % 5) * 0.055;'),
+    'jerusalemPilgrims.ts missing treadAt grounded stride (1.25*size), end-of-road fade, or per-party speed variation',
+  );
+  assert.ok(!pilgSrc.includes('new THREE.PointLight('), 'jerusalemPilgrims.ts must allocate 0 PointLights');
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(
+    festSrc.includes('function walkingFootShape(')
+      && festSrc.includes('function writeWalkFeet(')
+      && festSrc.includes('lerpYaw(EAST, baseTurn, smoothstep(distance, 3.6, 5.4))')
+      && festSrc.includes('treadAt(steps + side * 0.5)'),
+    'festivalStaging.ts missing articulated walking feet, treadAt stride, or smooth night_inspection corner turn',
+  );
+  assert.equal((festSrc.match(/TB_NO_POINT_LIGHTS/g) || []).length, 6, 'festivalStaging.ts must keep strictly 6 TB_NO_POINT_LIGHTS');
+  assert.doesNotMatch(festSrc, /new\s+(?:THREE\.)?PointLight\b/, 'festivalStaging.ts must allocate 0 PointLights');
+
+  console.log('  PASS  Walking biomechanics overhaul: 60%-stance heroes, damped crowd steering, 11-bone knees, filleted stories, 4-phase roamers, pilgrims & articulated festival feet');
 }
 
 main().catch((err) => {

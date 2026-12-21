@@ -16,7 +16,7 @@ import { ERA_LAYOUT } from '../data/eras';
 import { gradedTerrainHeightAt } from '../engine/scene';
 import type { BilingualText } from '../data/playthroughs';
 import {
-  applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y,
+  applyDetailedWalkGait, applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y,
   SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank,
 } from './humanFigures';
 import { setupEarlyExtraScene } from './storyStageExtraEarly';
@@ -101,6 +101,8 @@ interface StoryActorRig {
   rightForearm: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  leftShin: THREE.Object3D;
+  rightShin: THREE.Object3D;
   handHold: THREE.Group;
   leftHandHold: THREE.Group;
   shoulderHold: THREE.Group;
@@ -1863,19 +1865,58 @@ function buildChurbanRuins(mats: StageMats, geo: GeoPool): THREE.Group {
 // ---------------------------------------------------------------------------
 
 const WALK_GROUND_SAMPLES = 32;
-/** Point and heading at fraction `u` (0..1) of the polyline `xz` whose running lengths are `cum`. */
+/** Fillet interior corners of a multi-segment walk route with quadratic Bezier arcs for smooth gate turns. */
+function filletRoute(raw: readonly (readonly [number, number])[]): (readonly [number, number])[] {
+  if (raw.length < 3) return [...raw];
+  const out: (readonly [number, number])[] = [raw[0]!];
+  for (let i = 1; i < raw.length - 1; i++) {
+    const a = raw[i - 1]!;
+    const b = raw[i]!;
+    const c = raw[i + 1]!;
+    const lenPrev = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const lenNext = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const r = Math.min(1.2, lenPrev * 0.35, lenNext * 0.35);
+    if (r < 0.05 || lenPrev < 1e-4 || lenNext < 1e-4) {
+      out.push(b);
+      continue;
+    }
+    const p: readonly [number, number] = [b[0] - ((b[0] - a[0]) / lenPrev) * r, b[1] - ((b[1] - a[1]) / lenPrev) * r];
+    const q: readonly [number, number] = [b[0] + ((c[0] - b[0]) / lenNext) * r, b[1] + ((c[1] - b[1]) / lenNext) * r];
+    for (let j = 0; j <= 6; j++) {
+      const t = j / 6;
+      const omt = 1 - t;
+      out.push([
+        omt * omt * p[0] + 2 * omt * t * b[0] + t * t * q[0],
+        omt * omt * p[1] + 2 * omt * t * b[1] + t * t * q[1],
+      ]);
+    }
+  }
+  out.push(raw[raw.length - 1]!);
+  return out;
+}
+function sampleRouteXZ(
+  xz: readonly (readonly [number, number])[], cum: readonly number[], d: number,
+): readonly [number, number] {
+  const clamped = THREE.MathUtils.clamp(d, 0, cum[cum.length - 1]!);
+  let i = 1;
+  while (i < xz.length - 1 && cum[i]! < clamped) i++;
+  const [x0, z0] = xz[i - 1]!;
+  const [x1, z1] = xz[i]!;
+  const seg = cum[i]! - cum[i - 1]!;
+  const f = seg > 1e-9 ? (clamped - cum[i - 1]!) / seg : 1;
+  return [x0 + (x1 - x0) * f, z0 + (z1 - z0) * f];
+}
+/** Point and smooth lookahead heading at fraction `u` (0..1) of the polyline `xz` whose running lengths are `cum`. */
 function pointAlongRoute(
   xz: readonly (readonly [number, number])[], cum: readonly number[], u: number,
 ): [number, number, number] {
   const total = cum[cum.length - 1]!;
   const d = THREE.MathUtils.clamp(u, 0, 1) * total;
-  let i = 1;
-  while (i < xz.length - 1 && cum[i]! < d) i++;
-  const [x0, z0] = xz[i - 1]!;
-  const [x1, z1] = xz[i]!;
-  const seg = cum[i]! - cum[i - 1]!;
-  const f = seg > 1e-9 ? (d - cum[i - 1]!) / seg : 1;
-  return [x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, Math.atan2(x1 - x0, z1 - z0)];
+  const [px, pz] = sampleRouteXZ(xz, cum, d);
+  const look = Math.min(0.45, total * 0.25);
+  const [bx, bz] = sampleRouteXZ(xz, cum, d - look);
+  const [ax, az] = sampleRouteXZ(xz, cum, d + look);
+  return [px, pz, Math.atan2(ax - bx, az - bz)];
 }
 /** Linear read of evenly spaced ground heights at path fraction `u` (0..1). */
 function sampleHeights(heights: readonly number[], u: number): number {
@@ -1986,7 +2027,8 @@ export function createStoryStage(): StoryStageController {
           : standAt(opts.walkTo[0], opts.walkTo[1]);
         // With no fixed height the walker follows the real ground along the whole path, not a straight
         // line between the two end heights (which floats or buries him over slopes and steps).
-        const xz: (readonly [number, number])[] = [[xA, zA], ...(opts.via ?? []), [opts.walkTo[0], opts.walkTo[1]]];
+        const rawXz: (readonly [number, number])[] = [[xA, zA], ...(opts.via ?? []), [opts.walkTo[0], opts.walkTo[1]]];
+        const xz = opts.via?.length ? filletRoute(rawXz) : rawXz;
         const cum: number[] = [0];
         for (let i = 1; i < xz.length; i++) cum.push(cum[i - 1]! + Math.hypot(xz[i]![0] - xz[i - 1]![0], xz[i]![1] - xz[i - 1]![1]));
         const route = opts.via?.length ? { xz, cum } : undefined;
@@ -4308,10 +4350,36 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
 
     for (const a of actors) {
       let walking = false;
+      let walkDistM = 0;
+      let walkSpeedMps = 0;
+      let walkGrade = 0;
       if (a.walkPath) {
-        const u = Math.min(1, sceneElapsed / a.walkPath.dur);
-        walking = u < 1;
         const wp = a.walkPath;
+        const totalM = wp.route
+          ? wp.route.cum[wp.route.cum.length - 1]! * AMAH
+          : Math.hypot(wp.to[0] - wp.from[0], wp.to[2] - wp.from[2]) * AMAH;
+        const soft = Math.min(0.65, wp.dur * 0.22);
+        const vMax = wp.dur > soft ? 1 / (wp.dur - soft) : 1 / Math.max(0.01, wp.dur);
+        const tCl = Math.max(0, Math.min(wp.dur, sceneElapsed));
+        let u = 0;
+        let uRate = 0;
+        if (soft <= 1e-4) {
+          u = tCl / Math.max(0.01, wp.dur);
+          uRate = sceneElapsed < wp.dur ? 1 / Math.max(0.01, wp.dur) : 0;
+        } else if (tCl < soft) {
+          u = (0.5 * vMax * tCl * tCl) / soft;
+          uRate = vMax * (tCl / soft);
+        } else if (tCl > wp.dur - soft) {
+          const rem = wp.dur - tCl;
+          u = 1 - (0.5 * vMax * rem * rem) / soft;
+          uRate = vMax * (rem / soft);
+        } else {
+          u = vMax * (tCl - soft * 0.5);
+          uRate = vMax;
+        }
+        walking = sceneElapsed < wp.dur && uRate > 0.002;
+        walkDistM = u * totalM;
+        walkSpeedMps = uRate * totalM;
         let wx = THREE.MathUtils.lerp(wp.from[0], wp.to[0], u);
         let wz = THREE.MathUtils.lerp(wp.from[2], wp.to[2], u);
         if (wp.route) {
@@ -4320,15 +4388,22 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           wz = rz;
           a.root.rotation.y = yaw;
         }
-        a.root.position.set(
-          wx * AMAH,
-          (currentScene === 'shimon_fire'
-            ? sheniRampY(wz)
+        const curY = currentScene === 'shimon_fire'
+          ? sheniRampY(wz)
+          : wp.heights
+            ? sampleHeights(wp.heights, u)
+            : THREE.MathUtils.lerp(wp.from[1], wp.to[1], u);
+        if (totalM > 0.1) {
+          const uNext = Math.min(1, u + 0.04);
+          const uPrev = Math.max(0, u - 0.04);
+          const yAtU = (uf: number) => currentScene === 'shimon_fire'
+            ? sheniRampY(wp.route ? pointAlongRoute(wp.route.xz, wp.route.cum, uf)[1] : THREE.MathUtils.lerp(wp.from[2], wp.to[2], uf))
             : wp.heights
-              ? sampleHeights(wp.heights, u)
-              : THREE.MathUtils.lerp(wp.from[1], wp.to[1], u)) * AMAH,
-          wz * AMAH,
-        );
+              ? sampleHeights(wp.heights, uf)
+              : THREE.MathUtils.lerp(wp.from[1], wp.to[1], uf);
+          walkGrade = THREE.MathUtils.clamp(((yAtU(uNext) - yAtU(uPrev)) * AMAH) / Math.max(0.1, (uNext - uPrev) * totalM), -0.4, 0.4);
+        }
+        a.root.position.set(wx * AMAH, curY * AMAH, wz * AMAH);
       }
 
       const t = elapsed + a.phase;
@@ -4338,6 +4413,8 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
       a.head.rotation.set(0, 0, 0);
       a.leftLeg.rotation.set(0, 0, 0);
       a.rightLeg.rotation.set(0, 0, 0);
+      a.leftShin.rotation.set(0, 0, 0);
+      a.rightShin.rotation.set(0, 0, 0);
       a.leftLeg.position.y = HIP_PIVOT_Y;
       a.rightLeg.position.y = HIP_PIVOT_Y;
       a.leftArm.rotation.set(0, 0, 0);
@@ -4346,12 +4423,13 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
       a.rightForearm.rotation.set(-0.18, 0, 0);
 
       if (walking) {
-        const sw = Math.sin(t * 5.2) * 0.38;
-        a.leftLeg.rotation.x = sw;
-        a.rightLeg.rotation.x = -sw;
-        a.leftArm.rotation.x = -sw * 0.7;
-        a.rightArm.rotation.x = sw * 0.7;
-        a.torso.position.y = 0.82 + Math.abs(Math.sin(t * 5.2)) * 0.03;
+        applyDetailedWalkGait(
+          a,
+          walkDistM / (1.12 * Math.max(0.55, a.root.scale.y)) + a.phase * 0.15,
+          walkSpeedMps,
+          elapsed,
+          { grade: walkGrade, upperBodyOverride: a.action !== 'walk' && a.action !== 'idle' },
+        );
       }
 
       switch (a.action) {

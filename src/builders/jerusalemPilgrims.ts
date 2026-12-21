@@ -5,6 +5,7 @@ import type { TempleEraId } from '../data/eras';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { MarketBay } from './secondTempleArchaeology';
 import type { MaterialLibrary } from '../materials/textures';
+import { treadAt } from './kohanim';
 
 /** Exact top and mitred ends of one addRoadStrip paving course, in metres. */
 export interface PilgrimTread {
@@ -313,35 +314,67 @@ function face(anchor: readonly number[], yaw: number, u: number, y: number, d: n
 
 // Lane endpoints share the same miter as the stone. Each lane has its own
 // cumulative distance so walkers never cut a corner or interpolate the grade.
-function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number) {
+function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number, speed = 0.78) {
   const frame = new THREE.Matrix4();
+  const bodyFrame = new THREE.Matrix4();
   let length = 0;
   const path = road.map(t => {
     const start = -t.len / 2 + lane * t.start;
     length += t.len / 2 + lane * t.end - start;
     return { t, end: length, cos: Math.cos(t.yaw), sin: Math.sin(t.yaw) };
   });
+  const sampleAt = (at: number, out: { x: number; y: number; z: number; yaw: number }): void => {
+    const clamped = THREE.MathUtils.clamp(at, 0, length);
+    let i = 0;
+    while (i < path.length - 1 && path[i]!.end < clamped) i++;
+    const { t, end, cos, sin } = path[i]!;
+    const lx = clamped - end + t.len / 2 + lane * t.end;
+    out.x = t.mx + lx * cos + lane * sin;
+    out.y = t.y;
+    out.z = t.mz - lx * sin + lane * cos;
+    out.yaw = t.yaw + (reverse ? -1 : 1) * Math.PI / 2;
+  };
+  const backPt = { x: 0, y: 0, z: 0, yaw: 0 };
+  const fwdPt = { x: 0, y: 0, z: 0, yaw: 0 };
+  const curPt = { x: 0, y: 0, z: 0, yaw: 0 };
+  const pos = new THREE.Vector3();
   const scale = new THREE.Vector3();
-  const state = { frame, size, offset, yaw: 0, phase: 0, x: 0, y: 0, z: 0 };
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const state = { frame, bodyFrame, size, offset, yaw: 0, phase: 0, steps: 0, grade: 0, fade: 1, x: 0, y: 0, z: 0 };
   return {
     ...state,
     move(time: number) {
-      const speed = 0.78;
-      const distance = (offset + time * speed) % (length - 6) + 3;
+      const span = Math.max(1, length - 6);
+      const distance = ((offset + time * speed) % span) + 3;
       const at = reverse ? length - distance : distance;
-      let i = 0;
-      while (path[i].end < at) i++;
-      const { t, end, cos, sin } = path[i];
-      const lx = at - end + t.len / 2 + lane * t.end;
-      const yaw = t.yaw + (reverse ? -1 : 1) * Math.PI / 2;
-      const phase = (distance / (0.68 * size)) * Math.PI + offset * 0.7;
-      const bob = Math.abs(Math.sin(phase)) * 0.024 * size;
+      sampleAt(at, curPt);
+      sampleAt(at + (reverse ? 0.55 : -0.55), backPt);
+      sampleAt(at + (reverse ? -0.55 : 0.55), fwdPt);
+      const dx = fwdPt.x - backPt.x;
+      const dz = fwdPt.z - backPt.z;
+      const dHoriz = Math.hypot(dx, dz);
+      const yaw = dHoriz > 1e-4 ? Math.atan2(dx, dz) : curPt.yaw;
+      const grade = dHoriz > 0.05 ? THREE.MathUtils.clamp((fwdPt.y - backPt.y) / dHoriz, -0.45, 0.45) : 0;
+      const fade = THREE.MathUtils.smoothstep(distance, 3.0, 6.2) * (1 - THREE.MathUtils.smoothstep(distance, length - 6.2, length - 3.0));
+      const steps = distance / (1.25 * size) + offset * 0.3;
+      const phase = steps * TAU;
+      const bob = Math.abs(Math.sin(phase)) * 0.016 * size;
+      const sc = Math.max(0.001, size * fade);
       this.yaw = yaw;
+      this.steps = steps;
       this.phase = phase;
-      this.x = t.mx + lx * cos + lane * sin;
-      this.y = t.y + bob;
-      this.z = t.mz - lx * sin + lane * cos;
-      frame.makeRotationY(yaw).scale(scale.set(size, size, size)).setPosition(this.x, this.y, this.z);
+      this.grade = grade;
+      this.fade = fade;
+      this.x = curPt.x;
+      this.y = curPt.y + bob;
+      this.z = curPt.z;
+      pos.set(this.x, this.y, this.z);
+      scale.set(sc, sc, sc);
+      euler.set(0, yaw, 0);
+      frame.compose(pos, quat.setFromEuler(euler), scale);
+      euler.set(Math.max(0, grade) * 0.18, yaw, Math.sin(phase) * 0.022);
+      bodyFrame.compose(pos, quat.setFromEuler(euler), scale);
     },
   };
 }
@@ -446,16 +479,21 @@ export function buildJerusalemPilgrims(
     for (let i = 0; i < walkerSlots.length; i++) {
       const s = walkerSlots[i]!;
       const bodyMesh = walkerBodyMeshes.get(s.archetype);
-      const base = s.w.frame;
+      const base = s.w.bodyFrame;
       if (bodyMesh) bodyMesh.setMatrixAt(s.bodyIdx, base);
-      const swing = Math.sin(s.w.phase) * 0.42;
+      const fL = treadAt(s.w.steps).forward;
+      const fR = treadAt(s.w.steps + 0.5).forward;
+      const legL = -fL * 0.44;
+      const legR = -fR * 0.44;
+      const armL = -fR * 0.34;
+      const armR = -fL * 0.34;
       if (walkerArmMesh) {
-        writeLimb(walkerArmMesh, s.leftArmIdx, base, 0.22, 1.38, 0, -swing * 0.72);
-        writeLimb(walkerArmMesh, s.rightArmIdx, base, -0.22, 1.38, 0, swing * 0.72);
+        writeLimb(walkerArmMesh, s.leftArmIdx, base, 0.22, 1.38, 0, armL);
+        writeLimb(walkerArmMesh, s.rightArmIdx, base, -0.22, 1.38, 0, armR);
       }
       if (walkerLegMesh) {
-        writeLimb(walkerLegMesh, s.leftLegIdx, base, 0.095, 0.88, 0, swing);
-        writeLimb(walkerLegMesh, s.rightLegIdx, base, -0.095, 0.88, 0, -swing);
+        writeLimb(walkerLegMesh, s.leftLegIdx, base, 0.095, 0.88, 0, legL);
+        writeLimb(walkerLegMesh, s.rightLegIdx, base, -0.095, 0.88, 0, legR);
       }
     }
     for (const mesh of walkerInstMeshes) mesh.instanceMatrix.needsUpdate = true;
@@ -625,11 +663,12 @@ export function buildJerusalemPilgrims(
     const run = road.reduce((sum, t) => sum + t.len, 0) - 6;
     for (let i = 0; i < 28; i++) {
       const party = Math.floor(i / 4);
+      const partySpeed = 0.70 + (party % 5) * 0.055;
       const lane = ezra ? (i % 4 - 1.5) * 1.12 : -3.32 + (i % 4) * 0.89;
       const offset = party * run / 7 + [1, 2.7, 0, 1.8][i % 4];
       const child = i % 7 === 3;
       const size = child ? 0.68 : 0.94 + (i % 5) * 0.032;
-      const w = walker(road, lane, offset, ezra, size);
+      const w = walker(road, lane, offset, ezra, size, partySpeed);
       walkers.push(w);
       queueWalker(w, i, child, party % 9);
       frame = w.frame;
@@ -639,7 +678,7 @@ export function buildJerusalemPilgrims(
         drum(cedar, -0.343, 0.882, 0.084, 0.19, 0.032, 0.19);
       }
       if (i % 4 === 2) {
-        const lamb = walker(road, lane, offset + 1.16, ezra, 1);
+        const lamb = walker(road, lane, offset + 1.16, ezra, 1, partySpeed);
         walkers.push(lamb);
         frame = lamb.frame;
         oval(wool, 0, 0.425, 0, 0.4, 0.426, 0.71);
@@ -654,7 +693,7 @@ export function buildJerusalemPilgrims(
     if (!ezra) {
       const spur = roads.spur.filter(t => t.mx > -136 && t.mx < -68);
       if (spur.length) for (let i = 0; i < 4; i++) {
-        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 0.98 + (i % 2) * 0.04);
+        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 0.98 + (i % 2) * 0.04, 0.76 + (i % 2) * 0.08);
         walkers.push(w);
         queueWalker(w, 28 + i, false, i % 4);
       }

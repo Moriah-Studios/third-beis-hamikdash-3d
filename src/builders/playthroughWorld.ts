@@ -26,7 +26,7 @@ import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { WalkGround, type WalkerState } from '../cinematic/flythrough';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
-import { buildDetailedHuman, getSharedHumanAssetBank, SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank } from './humanFigures';
+import { applyDetailedWalkGait, buildDetailedHuman, getSharedHumanAssetBank, SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank } from './humanFigures';
 import {
   getJourneyBystanders,
   PLAYTHROUGH_META,
@@ -374,6 +374,8 @@ interface CharacterRig {
   root: THREE.Group;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  leftShin: THREE.Object3D;
+  rightShin: THREE.Object3D;
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
   leftForearm: THREE.Object3D;
@@ -429,22 +431,17 @@ function animateCharacterWalk(
   elapsed: number,
   bowAmount = 0,
   greetAmount = 0,
+  grade = 0,
+  bank = 0,
+  sprint?: number,
 ): void {
-  const blend = THREE.MathUtils.clamp(speed / 2.6, 0, 1);
-  const swing = Math.sin(stridePhase) * 0.52 * blend;
-  rig.leftLeg.rotation.x = swing;
-  rig.rightLeg.rotation.x = -swing;
-  rig.leftArm.rotation.x = -swing * 0.68 - 0.08;
-  rig.leftForearm.rotation.x = -0.18 - Math.max(0, -swing) * 0.32;
-  rig.rightArm.rotation.x = greetAmount > 0.01
-    ? THREE.MathUtils.lerp(swing * 0.68, -1.65 + Math.sin(elapsed * 10) * 0.14, greetAmount)
-    : swing * 0.68 - 0.08;
-  rig.rightForearm.rotation.x = greetAmount > 0.01
-    ? THREE.MathUtils.lerp(-0.18, -0.78 + Math.sin(elapsed * 12) * 0.22, greetAmount)
-    : -0.18 - Math.max(0, swing) * 0.32;
-  rig.rightArm.rotation.z = greetAmount > 0.01 ? -0.32 * greetAmount : 0;
-  rig.torso.rotation.x = bowAmount * 0.72;
-  rig.torso.position.y = 0.82 + Math.sin(elapsed * 2.1) * 0.01 * (1 - blend) + Math.abs(Math.sin(stridePhase)) * 0.03 * blend;
+  applyDetailedWalkGait(rig, stridePhase / (Math.PI * 2), speed, elapsed, {
+    bowAmount,
+    greetAmount,
+    grade,
+    bank,
+    sprint,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1771,7 +1768,15 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     readonly p1: readonly [number, number];
     readonly y0: number;
     readonly y1: number;
+    readonly lengthM: number;
+    readonly walkSpeedMps: number;
+    readonly walkDur: number;
+    readonly pauseDur: number;
+    readonly yawFwd: number;
     phase: number;
+    distM: number;
+    prevX: number;
+    prevZ: number;
     speed: number;
     greetTimer: number;
   }
@@ -1789,6 +1794,13 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   let playerPropKey = '';
   let playerBowTimer = 0;
   let playerGreetTimer = 0;
+  let prevPlayerX = NaN;
+  let prevPlayerY = NaN;
+  let prevPlayerZ = NaN;
+  let prevPlayerYaw = NaN;
+  let playerGrade = 0;
+  let playerBank = 0;
+  let playerGaitCycles = 0;
   let followerLamb: THREE.Group | null = null;
   let lambHopBoost = 0;
   const lambWorldPos = new THREE.Vector3();
@@ -2169,13 +2181,26 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         const rig = buildCharacter(mats, geo, i === 1 && meta.role === 'pilgrim' ? 'levi' : roamerDress, i === 2);
         rig.root.position.set(s0[0] * AMAH, s0[1] * AMAH, s0[2] * AMAH);
         roamGroup.add(rig.root);
+        const lengthM = Math.max(0.5, Math.hypot(s1[0] - s0[0], s1[2] - s0[2]) * AMAH);
+        const walkSpeedMps = THREE.MathUtils.clamp(spd * 6.5, 0.72, 1.05);
+        const walkDur = lengthM / walkSpeedMps + 0.7;
+        const pauseDur = 1.4;
+        const yawFwd = Math.atan2(s1[0] - s0[0], s1[2] - s0[2]);
         roamers.push({
           rig,
           p0: [s0[0], s0[2]],
           p1: [s1[0], s1[2]],
           y0: s0[1] * AMAH,
           y1: s1[1] * AMAH,
-          phase: i * 1.9,
+          lengthM,
+          walkSpeedMps,
+          walkDur,
+          pauseDur,
+          yawFwd,
+          phase: i * 2.7,
+          distM: 0,
+          prevX: NaN,
+          prevZ: NaN,
           speed: spd,
           greetTimer: 0,
         });
@@ -2204,9 +2229,33 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     if (playerRig) {
       playerGroup.position.set(px, py, pz);
       playerGroup.rotation.y = walker.yaw + Math.PI;
+      const sprint = THREE.MathUtils.clamp((walker.speed - 2.6) / 3.8, 0, 1);
+      if (Number.isNaN(prevPlayerX) || Math.hypot(px - prevPlayerX, pz - prevPlayerZ) > 5) {
+        prevPlayerX = px;
+        prevPlayerY = py;
+        prevPlayerZ = pz;
+        prevPlayerYaw = walker.yaw;
+        playerGrade = 0;
+        playerBank = 0;
+      } else if (safeDt > 1e-4) {
+        const stepH = Math.hypot(px - prevPlayerX, pz - prevPlayerZ);
+        const pairLen = THREE.MathUtils.lerp(1.12, 1.733, sprint);
+        playerGaitCycles += stepH / pairLen;
+        const rawGrade = stepH > 0.01 ? THREE.MathUtils.clamp((py - prevPlayerY) / stepH, -0.4, 0.4) : 0;
+        const dYaw = THREE.MathUtils.euclideanModulo(walker.yaw - prevPlayerYaw + Math.PI, Math.PI * 2) - Math.PI;
+        const yawRate = dYaw / safeDt;
+        const rawBank = THREE.MathUtils.clamp(-yawRate * 0.06 * Math.min(1, walker.speed / 3.0), -0.12, 0.12);
+        const damp = 1 - Math.exp(-8.0 * safeDt);
+        playerGrade += (rawGrade - playerGrade) * damp;
+        playerBank += (rawBank - playerBank) * damp;
+        prevPlayerX = px;
+        prevPlayerY = py;
+        prevPlayerZ = pz;
+        prevPlayerYaw = walker.yaw;
+      }
       const bowAmt = playerBowTimer > 0 ? Math.sin((playerBowTimer / 1.15) * Math.PI) : 0;
       const greetAmt = playerGreetTimer > 0 ? Math.sin((playerGreetTimer / 1.2) * Math.PI) : 0;
-      animateCharacterWalk(playerRig, walker.stridePhase, walker.speed, elapsed, bowAmt, greetAmt);
+      animateCharacterWalk(playerRig, playerGaitCycles * Math.PI * 2, walker.speed, elapsed, bowAmt, greetAmt, playerGrade, playerBank, sprint);
       updateDetailedHumanMicroLife(playerRig, elapsed, 0.7);
     }
 
@@ -2269,22 +2318,60 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       }
     }
 
-    // Gently strolling ambient Temple pilgrims / Kohanim
+    // Gently strolling ambient Temple pilgrims / Kohanim (4-phase eased walk + pause & smooth turn-in-place)
     for (let i = 0; i < roamers.length; i++) {
       const r = roamers[i]!;
       if (r.greetTimer > 0) r.greetTimer = Math.max(0, r.greetTimer - safeDt);
-      r.phase += safeDt * r.speed;
-      const u = 0.5 - 0.5 * Math.cos(r.phase);
-      const rx = THREE.MathUtils.lerp(r.p0[0], r.p1[0], u);
-      const rz = THREE.MathUtils.lerp(r.p0[1], r.p1[1], u);
-      const dirSign = Math.sin(r.phase) >= 0 ? 1 : -1;
-      const tx = (r.p1[0] - r.p0[0]) * dirSign;
-      const tz = (r.p1[1] - r.p0[1]) * dirSign;
+      r.phase += safeDt;
+      const halfPeriod = r.walkDur + r.pauseDur;
+      const cycleT = THREE.MathUtils.euclideanModulo(r.phase, halfPeriod * 2);
+      const soft = Math.min(0.7, r.walkDur * 0.25);
+      const vMax = r.walkDur > soft ? r.lengthM / (r.walkDur - soft) : r.walkSpeedMps;
+      let u = 0;
+      let yaw = r.yawFwd;
+      let speedMps = 0;
+      let turning = 0;
+      if (cycleT < r.walkDur) {
+        const t = cycleT;
+        if (t < soft) { u = (0.5 * vMax * t * t) / (soft * r.lengthM); speedMps = vMax * (t / soft); }
+        else if (t > r.walkDur - soft) { const rem = r.walkDur - t; u = 1 - (0.5 * vMax * rem * rem) / (soft * r.lengthM); speedMps = vMax * (rem / soft); }
+        else { u = (vMax * (t - soft * 0.5)) / r.lengthM; speedMps = vMax; }
+        yaw = r.yawFwd;
+      } else if (cycleT < halfPeriod) {
+        const p = THREE.MathUtils.clamp((cycleT - r.walkDur) / r.pauseDur, 0, 1);
+        const turnK = THREE.MathUtils.smoothstep(p, 0.15, 0.85);
+        u = 1;
+        yaw = r.yawFwd + Math.PI * turnK;
+        turning = Math.sin(turnK * Math.PI);
+      } else if (cycleT < halfPeriod + r.walkDur) {
+        const t = cycleT - halfPeriod;
+        let back = 0;
+        if (t < soft) { back = (0.5 * vMax * t * t) / (soft * r.lengthM); speedMps = vMax * (t / soft); }
+        else if (t > r.walkDur - soft) { const rem = r.walkDur - t; back = 1 - (0.5 * vMax * rem * rem) / (soft * r.lengthM); speedMps = vMax * (rem / soft); }
+        else { back = (vMax * (t - soft * 0.5)) / r.lengthM; speedMps = vMax; }
+        u = 1 - back;
+        yaw = r.yawFwd + Math.PI;
+      } else {
+        const p = THREE.MathUtils.clamp((cycleT - halfPeriod - r.walkDur) / r.pauseDur, 0, 1);
+        const turnK = THREE.MathUtils.smoothstep(p, 0.15, 0.85);
+        u = 0;
+        yaw = r.yawFwd + Math.PI + Math.PI * turnK;
+        turning = Math.sin(turnK * Math.PI);
+      }
+      const rx = THREE.MathUtils.lerp(r.p0[0], r.p1[0], u) * AMAH;
+      const rz = THREE.MathUtils.lerp(r.p0[1], r.p1[1], u) * AMAH;
+      const stepDist = Number.isNaN(r.prevX) ? 0 : Math.hypot(rx - r.prevX, rz - r.prevZ);
+      if (stepDist < 4.0) r.distM += stepDist;
+      r.prevX = rx;
+      r.prevZ = rz;
       const groundY = THREE.MathUtils.lerp(r.y0, r.y1, u);
-      r.rig.root.position.set(rx * AMAH, groundY, rz * AMAH);
-      r.rig.root.rotation.y = Math.atan2(tx, tz);
-      const strideSpd = Math.abs(Math.sin(r.phase)) * 2.4;
-      animateCharacterWalk(r.rig, elapsed * 4.5 + i * 2, strideSpd, elapsed, 0, r.greetTimer > 0 ? 0.85 : 0);
+      const isWalkingPhase = cycleT < r.walkDur || (cycleT >= halfPeriod && cycleT < halfPeriod + r.walkDur);
+      const grade = isWalkingPhase ? ((r.y1 - r.y0) / r.lengthM) * (cycleT < r.walkDur ? 1 : -1) : 0;
+      r.rig.root.position.set(rx, groundY, rz);
+      r.rig.root.rotation.y = yaw;
+      const stridePhase = (r.distM / 1.12) * Math.PI * 2 + (turning > 0.05 ? Math.sin(r.phase * 6) * 0.15 * turning : 0);
+      const effSpeed = Math.max(speedMps, turning * 0.35);
+      animateCharacterWalk(r.rig, stridePhase, effSpeed, elapsed, 0, r.greetTimer > 0 ? 0.85 : 0, grade);
     }
 
     // Update instanced tactile particles (zero allocations, 0 draws when idle!)

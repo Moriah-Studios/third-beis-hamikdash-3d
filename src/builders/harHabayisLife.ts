@@ -1956,13 +1956,15 @@ const pose = {
   /** Places of the right and the left hand, in the space of the person. */
   rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, lz: 0,
   /** Share of the full pace, number of double steps, and how far a foot goes ahead. */
-  go: 0, steps: 0, reach: 0.42,
-  /** How high the right and the left foot stand above `y`, for one who is on stairs. */
-  rightUp: 0, leftUp: 0,
+  go: 0, steps: 0, reach: 0.56,
+  /** How high the right and the left foot stand above `y`, for one who is on stairs, plus stair blend (0–1). */
+  rightUp: 0, leftUp: 0, stairs: 0,
   /** Subtle deterministic breathing lift in amos (~0.014 m / AMAH). */
   breath: 0,
   /** 0 to 1: how far he may turn his head to a viewer. Only an idle, standing person with nothing to do sets it. */
   watch: 0,
+  /** True when the person carries an instanced prop (`p.then`) so promoted heroes keep it visible. */
+  hasProp: false,
 };
 /** How far a foot goes ahead on stairs. A stair of half an amah has room for no more. */
 const STAIR_REACH = 0.12;
@@ -1972,8 +1974,8 @@ function footAhead(foot: number, a = euclideanModulo(pose.steps + foot * 0.5, 1)
   return lerp(0.14, pose.reach * (a < 0.6 ? 1 - a / 0.3 : -1 + 2 * smoothstep((a - 0.6) / 0.4, 0, 1)), pose.go);
 }
 
-/** Ground that a walker covers with a step of each foot, for a reach of 0.42 amah. A foot is on the ground for 0.6 of that. */
-const PAIR = (2 * 0.42) / 0.6;
+/** Ground that a walker covers with a step of each foot, for a reach of 0.56 amah. A foot is on the ground for 0.6 of that. */
+const PAIR = (2 * 0.56) / 0.6;
 
 /** Joints of each kind of body: half the breadth of the shoulders, their height and depth, and the pit of the neck. */
 const STANDING_JOINTS = { wide: 0.35, shoulder: 2.66, back: 0, neck: 2.96, neckAt: 0.02, tall: 3.65 } as const;
@@ -2585,6 +2587,10 @@ class Person {
   x = 0; y = 0; z = 0; yaw = 0;
   /** How far his head has turned to the viewer (yaw, pitch, share), and the moment it was set. See `glance`. */
   lookYaw = 0; lookPitch = 0; lookWeight = 0; lookT = -1e9;
+  /** Damped lateral viewer-avoidance state (strictly zeroed when `viewer.on === false`). */
+  avoidOff = 0; avoidSide: -1 | 1 = 1; avoidT = -1e9;
+  /** Smooth click-to-talk halt & lag catch-up state for walkers (strictly zeroed when `viewer.on === false`). */
+  talkBlend = 0; timeLag = 0; talkT = -1e9;
   readonly body: number;
   readonly head: number;
   readonly arms: number;
@@ -2986,7 +2992,7 @@ function defaultPersonaForStation(
     case 'har_torah_porticoes':
       return flags.elder ? 'portico_sage' : 'portico_disciple';
     case 'har_watch_24_posts':
-      return flags.elder ? 'ish_har_habayis' : 'watch_levi';
+      return 'watch_levi';
   }
 }
 
@@ -3023,6 +3029,7 @@ function idle(t: number, seed: number): void {
 /** Take over the place and the pace of `trip`. The arms swing against the feet. `way` is -1 for one who goes back along the course. */
 function walk(way: 1 | -1 = 1): void {
   pose.x = trip.x; pose.y = trip.y; pose.z = trip.z; pose.yaw = trip.yaw;
+  pose.stairs = trip.stairs;
   stride(trip.go, trip.steps);
   if (trip.stairs <= 0) return;
   // On stairs he takes short steps, and each foot stands on a stair of its own. The feet go up quickly, and the body slowly.
@@ -3112,7 +3119,7 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan, m: Matrix): void
 
   // Twelve pairs go one way and four mourners the other way. Every `beat` seconds each mourner meets a pair, and both
   // stand still. A pair meets a mourner at every third beat. `beat` follows from the length of the circuit.
-  const [PAIRS, MOURNERS, PACE, SLOW, STAY] = [12, 4, 1.35, 0.85, 6];
+  const [PAIRS, MOURNERS, PACE, SLOW, STAY] = [12, 4, 1.85, 1.05, 6];
   const turns = PAIRS / MOURNERS;
   const soft = 0.7;
   const between = course.length / PAIRS;
@@ -3131,6 +3138,8 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan, m: Matrix): void
     const outer = n % 2 === 1;
     const [off, ahead] = outer ? [-0.75, -0.5 - 0.2 * chance(n)] : [0.6, 0.5 + 0.2 * chance(n + 9)];
     const seed = chance(n * 7 + 3);
+    const pairSeed = chance(pair * 13 + 5);
+    const pairShift = (pairSeed - 0.5) * 0.7;
     const elder = n % 9 === 4;
     const isWoman = n % 5 === 1 || n % 5 === 3;
     const pairStyle = pair % 9;
@@ -3143,7 +3152,7 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan, m: Matrix): void
       groupStyle: pairStyle,
       personaId: elder ? 'hakafah_elder' : 'hakafah_pilgrim',
       act: (t) => {
-        const own = t - kind * beat;
+        const own = t - kind * beat + pairShift;
         const laps = floor((own + STAY / 2) / round);
         const since = own - laps * round;
         const walking = since - STAY / 2;
@@ -3152,9 +3161,14 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan, m: Matrix): void
         trip.go = walking < 0 ? 0 : paceAt(walking, round - STAY);
         trip.steps = s / PAIR + seed;
         walk();
-        aside(off);
         const meet = during(since < round - STAY / 2 ? since : since - round, -STAY / 2 + 0.2, STAY / 2 - 0.2, 1);
-        if (meet <= 0) { pose.twist += 0.25 * sin(t * 0.4 + seed * 9) * sin(t * 0.13 + n); return; }
+        const wander = 0.24 * sin(s * 0.045 + pairSeed * TAU) * (1 - trip.stairs) * (1 - meet);
+        aside(off + wander);
+        if (meet <= 0) {
+          const partnerLook = (outer ? -0.22 : 0.22) * max(0, sin(t * 0.34 + pairSeed * 11.3));
+          pose.twist += partnerLook + 0.2 * sin(t * 0.4 + seed * 9) * sin(t * 0.13 + n);
+          return;
+        }
         // The mourner stands on the inner lane, to the left. The pair turns and blesses him.
         pose.yaw += meet * (atan2(INNER - off, -ahead) * 0.82);
         pose.lean += 0.05 * meet;
@@ -3177,17 +3191,18 @@ function hakafah(stage: Stage, { circuit, bridges = [] }: Plan, m: Matrix): void
         groupStyle: pairStyle,
         personaId: 'hakafah_child',
         act: (t) => {
-          const own = t - kind * beat;
+          const own = t - kind * beat + pairShift;
           const laps = floor((own + STAY / 2) / round);
           const since = own - laps * round;
           const walking = since - STAY / 2;
           const s = start + laps * pairLeg + paced(walking, round - STAY, PACE) + childAhead;
           course.at(s);
           trip.go = walking < 0 ? 0 : paceAt(walking, round - STAY);
-          trip.steps = (s / PAIR) * 1.35 + seed;
+          trip.steps = s / PAIR + seed;
           walk();
-          aside(childOff);
           const meet = during(since < round - STAY / 2 ? since : since - round, -STAY / 2 + 0.2, STAY / 2 - 0.2, 1);
+          const wander = 0.24 * sin(s * 0.045 + pairSeed * TAU) * (1 - trip.stairs) * (1 - meet);
+          aside(childOff + wander);
           if (meet > 0) pose.nod += 0.16 * meet;
           else pose.twist += 0.35 * sin(t * 0.7 + seed * 11);
         },
@@ -4012,10 +4027,11 @@ function watch(
       const light = hasTorch ? torch(stage, m) : null;
       stage.person(id, { x: 0, y: 0, z: 0, turn: 0 }, {
         walks: true, face: i ? 'man' : 'elder', dye: i ? LEVI : linear(0x39507a), sacred: true, size: i ? 0.98 : 1.05,
+        personaId: i === 0 ? 'ish_har_habayis' : 'watch_levi',
         act: (t) => {
           const s = t * PACE + ahead;
           course.at(s);
-          trip.go = 1; trip.steps = s / (PAIR * 1.2);
+          trip.go = 1; trip.steps = s / (PAIR * (0.5 / 0.56));
           pose.reach = 0.5;
           walk();
           pose.x += cos(trip.yaw) * off; pose.z -= sin(trip.yaw) * off;
@@ -5562,7 +5578,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         const a = euclideanModulo(pose.steps + i * 0.5, 1);
         const swing = a < 0.6 ? 0 : (a - 0.6) / 0.4;
         // The heel comes up first, and the toes do not go into the ground. A foot that takes a short step tilts less.
-        const pitch = swing ? 0.55 * min(1, pose.reach / 0.42) * sin(TAU * swing) * pose.go : 0;
+        const pitch = swing ? 0.55 * min(1, pose.reach / 0.56) * sin(TAU * swing) * pose.go : 0;
         const high = max(0.15 * sin(PI * swing) * pose.go, FOOT.toes * sin(pitch)) * size + (i ? pose.leftUp : pose.rightUp);
         const z = footAhead(i, a) * size;
         const x = (i ? 0.17 : -0.17) * size;
@@ -5704,36 +5720,100 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       }
       const { home } = p;
       pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
-      pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = pose.breath = 0;
-      pose.reach = 0.42;
+      pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = pose.stairs = pose.breath = 0;
+      pose.reach = 0.56;
       pose.watch = 0;
+      pose.hasProp = p.then !== null;
       if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
       else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
       else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
-      p.act(t);
+      // Smooth click-to-talk halt & lag catch-up for walking people (strictly gated on viewer.on).
+      const canSteer = p.feet >= 0 && p.station !== 'har_metzora_nikanor';
+      const canTalkHalt = canSteer && p.station !== 'har_watch_24_posts';
+      let actT = t;
+      if (!viewer.on) {
+        p.avoidOff = 0;
+        p.avoidSide = 1;
+        p.avoidT = -1e9;
+        p.talkBlend = 0;
+        p.timeLag = 0;
+        p.talkT = -1e9;
+        p.lookYaw = 0;
+        p.lookPitch = 0;
+        p.lookWeight = 0;
+        p.lookT = -1e9;
+      } else if (canTalkHalt) {
+        if (t < p.talkT) { p.talkBlend = 0; p.timeLag = 0; }
+        const dtTalk = p.talkT < -1e6 ? 0 : clamp(t - p.talkT, 0, 0.1);
+        p.talkT = t;
+        const wantTalk = p.reactUntil > t ? 1 : 0;
+        p.talkBlend += (wantTalk - p.talkBlend) * (1 - Math.exp(-5.5 * dtTalk));
+        if (p.talkBlend < 1e-3 && wantTalk === 0) p.talkBlend = 0;
+        if (p.talkBlend > 1e-3) p.timeLag = min(12, p.timeLag + dtTalk * p.talkBlend);
+        else if (p.timeLag > 0) p.timeLag = max(0, p.timeLag - dtTalk * 0.16);
+        actT = t - p.timeLag;
+      }
+      p.act(actT);
+      // Size- and age-normalized stride steps kept continuous across flat ground and stairs (zero phase jump).
+      if (p.feet >= 0 && pose.go > 0.02 && p.station !== 'har_metzora_nikanor') {
+        const cadence = p.ageGroup === 'elder' ? 0.90 : p.ageGroup === 'youth' ? 1.04 : 1.0;
+        pose.reach *= lerp(cadence, 1, pose.stairs);
+        pose.steps /= max(0.55, p.size) * cadence;
+      }
       if (p.stoop) {
         pose.lean += p.stoop;
         pose.nod -= p.stoop * 0.45;
       }
       // Player-responsive social awareness (strictly gated on viewer.on so deterministic renders are 100% pure).
       if (viewer.on) {
-        // Gentle personal-space yield for walking Hakafah pilgrims approaching directly ahead of the viewer.
-        if (p.station === 'har_hakafah_pilgrims' && pose.go > 0.2) {
-          const vdx = viewer.x - pose.x;
-          const vdz = viewer.z - pose.z;
-          const vDist = hypot(vdx, vdz);
-          if (vDist < 3.0 && vDist > 0.2) {
-            const fwd = vdx * sin(pose.yaw) + vdz * cos(pose.yaw);
-            if (fwd > 0.15) {
-              const sideDot = vdx * cos(pose.yaw) - vdz * sin(pose.yaw);
-              const push = (1 - smoothstep(vDist, 1.4, 3.0)) * 0.72 * (sideDot >= 0 ? -1 : 1);
-              pose.x += cos(pose.yaw) * push;
-              pose.z -= sin(pose.yaw) * push;
+        if (canSteer) {
+          const walkYaw = pose.yaw;
+          // Smooth pause/turn during Character Card reaction (skip watch patrol so captain stays synced with watch posts).
+          if (canTalkHalt && p.talkBlend > 1e-3) {
+            pose.go *= 1 - p.talkBlend;
+            const toViewer = atan2(viewer.x - pose.x, viewer.z - pose.z);
+            pose.yaw = turnTo(pose.yaw, toViewer, p.talkBlend * 0.88);
+            if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') {
+              pose.nod = lerp(pose.nod, 0.06 + 0.1 * sin(t * 2.4), p.talkBlend);
+              pose.lean = lerp(pose.lean, 0.01, p.talkBlend);
+            } else {
+              pose.nod += 0.12 * p.talkBlend * (0.5 + 0.5 * sin(t * 2.6));
             }
+            pose.watch = 1;
+          } else if (!canTalkHalt && p.reactUntil > t) {
+            const kReact = during(p.reactUntil - t, 0, 6.5, 0.75);
+            pose.nod += 0.12 * kReact * (0.5 + 0.5 * sin(t * 2.6));
+            pose.watch = 1;
           }
-        }
-        // Active Character Card reaction: turn gently toward viewer, lift head, nod in appreciation.
-        if (p.reactUntil > t) {
+          // Damped lateral personal-space steering across all moving stations (zero teleport/flip-flop, bridge-clamped).
+          if (t < p.avoidT) p.avoidOff = 0;
+          const dtAvoid = p.avoidT < -1e6 ? 0 : clamp(t - p.avoidT, 0, 0.1);
+          p.avoidT = t;
+          let desired = 0;
+          if (pose.go > 0.15) {
+            const vdx = viewer.x - pose.x;
+            const vdz = viewer.z - pose.z;
+            const fwd = vdx * sin(walkYaw) + vdz * cos(walkYaw);
+            const lat = vdx * cos(walkYaw) - vdz * sin(walkYaw);
+            if (abs(p.avoidOff) < 0.08) p.avoidSide = lat >= 0 ? -1 : 1;
+            const aheadEnv = smoothstep(fwd, -1.6, 0.4) * (1 - smoothstep(fwd, 3.8, 6.2));
+            const latEnv = 1 - smoothstep(abs(lat), 0.9, 2.5);
+            const maxClear = p.station === 'har_hakafah_pilgrims' ? 0.95 : 0.55;
+            desired = aheadEnv * latEnv * maxClear * (1 - pose.stairs) * p.avoidSide;
+          }
+          const prevOff = p.avoidOff;
+          const dampRate = pose.stairs > 0.05 ? 12.0 : 5.0;
+          p.avoidOff += (desired - p.avoidOff) * (1 - Math.exp(-dampRate * dtAvoid));
+          if (desired === 0 && abs(p.avoidOff) < 1e-4) p.avoidOff = 0;
+          if (p.avoidOff !== 0) {
+            const latVel = dtAvoid > 1e-4 ? (p.avoidOff - prevOff) / dtAvoid : 0;
+            pose.x += cos(walkYaw) * p.avoidOff;
+            pose.z -= sin(walkYaw) * p.avoidOff;
+            const moveEnv = smoothstep(pose.go, 0.05, 0.25);
+            pose.yaw += clamp(atan2(latVel, max(0.9, 1.8 * pose.go)), -0.34, 0.34) * moveEnv;
+          }
+        } else if (p.reactUntil > t) {
+          // Active Character Card reaction for stationary figures: turn gently toward viewer, lift head, nod.
           const kReact = during(p.reactUntil - t, 0, 6.5, 0.75);
           const toViewer = atan2(viewer.x - pose.x, viewer.z - pose.z);
           pose.yaw = turnTo(pose.yaw, toViewer, kReact * 0.85);
@@ -5764,7 +5844,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       }
       p.promoted = nearHeroPool.updateCandidate(p, pose, viewDistM, heroVis);
       place(p, frustum, detailDepth, testedVisible);
-      if (p.then && !p.promoted) p.then(t);
+      const heroOwnsProp = p.promoted && (p.personaId === 'ish_har_habayis' || p.kind === 'seated' || p.kind === 'sacredSeated');
+      if (p.then && !heroOwnsProp) p.then(actT);
     }
     nearHeroPool.endFrame();
     // Sleeves use the same dye and the same order as upper arms.

@@ -121,6 +121,10 @@ export interface NearHeroPose {
   readonly go: number;
   readonly steps: number;
   readonly reach: number;
+  readonly rightUp?: number;
+  readonly leftUp?: number;
+  readonly stairs?: number;
+  readonly hasProp?: boolean;
   readonly lx: number;
   readonly ly: number;
   readonly lz: number;
@@ -1282,27 +1286,105 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
     slot.personKey = p.personKey;
   };
 
+  /** Exact 60%-stance ground-locked leg kinematics matching harHabayisLife footAhead() + stair treads. */
+  const heroFootKinematics = (
+    a: number,
+    reachAmos: number,
+    go: number,
+    footUpAmos: number,
+    stairAmt: number,
+    scaleY: number,
+    archHeightM: number,
+  ): { zNorm: number; hip: number; knee: number; ankle: number } => {
+    const isSwing = a >= 0.6;
+    const swing = isSwing ? (a - 0.6) / 0.4 : 0;
+    const zNorm = !isSwing
+      ? 1 - a / 0.3
+      : -1 + 2 * THREE.MathUtils.smoothstep(swing, 0, 1);
+    const zLocal = (zNorm * reachAmos * go * archHeightM) / 3.65;
+    const legLen = 0.50 * archHeightM;
+    const hipBase = -Math.asin(THREE.MathUtils.clamp(zLocal / legLen, -0.72, 0.72));
+    // Swing knee flexion + early-stance loading-response shock absorption (a ∈ [0, 0.24], NOT push-off!)
+    const kneeSwing = swing > 0 ? Math.sin(swing * Math.PI) ** 0.85 * (0.64 + 0.34 * stairAmt) * go : 0;
+    const kneeLoad = a < 0.24 ? Math.sin((a / 0.24) * Math.PI) * 0.14 * go : 0;
+    const upLocal = (footUpAmos * AMAH) / Math.max(0.01, scaleY);
+    const stairLift = Math.max(0, upLocal) * (go > 0.02 ? 1 : 0.6);
+    const kneeStair = Math.min(0.65, stairLift * 2.2);
+    const hipStair = -Math.min(0.45, stairLift * 1.4);
+    const knee = Math.min(1.18, kneeSwing + kneeLoad + kneeStair);
+    const hip = hipBase - knee * 0.46 + hipStair;
+    let ankle = 0;
+    const flat = -(hip + knee);
+    if (go > 0.02) {
+      const swingAnkle = -0.08 * go;
+      const strikeAnkle = -0.18 * go;
+      if (a < 0.12) ankle = THREE.MathUtils.lerp(strikeAnkle, flat, THREE.MathUtils.smoothstep(a, 0, 0.12));
+      else if (a < 0.46) ankle = flat;
+      else if (a < 0.60) ankle = flat + 0.24 * Math.sin(((a - 0.46) / 0.14) * Math.PI * 0.5) * go;
+      else if (a < 0.72) ankle = THREE.MathUtils.lerp(flat + 0.24 * go, swingAnkle, THREE.MathUtils.smoothstep(a, 0.60, 0.72));
+      else if (a < 0.90) ankle = swingAnkle;
+      else ankle = THREE.MathUtils.lerp(swingAnkle, strikeAnkle, THREE.MathUtils.smoothstep(a, 0.90, 1.0));
+    } else if (stairLift > 0.005) {
+      ankle = flat;
+    }
+    return { zNorm, hip, knee, ankle };
+  };
+
+  /** Solve shoulder pitch/roll + elbow bend from harHabayisLife hand targets relative to shoulder. */
+  const heroArmTarget = (
+    hx: number,
+    hy: number,
+    hz: number,
+    sideSign: -1 | 1,
+  ): { pitch: number; yaw: number; roll: number; elbow: number } => {
+    const sx = sideSign * 0.35;
+    const sy = 2.66;
+    const dx = hx - sx;
+    const dy = hy - sy;
+    const dz = hz;
+    const horiz = Math.hypot(dx, dz);
+    const dist = Math.hypot(dx, dy, dz);
+    // Negative pitch swings downward arm forward (+Z); elbow bends forward with negative rx.
+    const pitch = -Math.atan2(dz, Math.max(0.08, -dy));
+    const clampedPitch = THREE.MathUtils.clamp(pitch, -2.35, 0.75);
+    const roll = THREE.MathUtils.clamp(sideSign * Math.atan2(Math.abs(dx) * (dx * sideSign > 0 ? 1 : -0.35), Math.max(0.18, Math.hypot(dy, dz))), -0.95, 0.95);
+    const yaw = THREE.MathUtils.clamp(dx * 0.45, -0.55, 0.55);
+    const bend = THREE.MathUtils.clamp(1.0 - (dist - 0.35) / 1.05, 0.08, 1.35);
+    return {
+      pitch: clampedPitch + bend * 0.22,
+      yaw,
+      roll: horiz > 0.05 ? roll * 0.65 : 0,
+      elbow: -bend,
+    };
+  };
+
   /** Multi-harmonic 15-bone human locomotion + seated debate gestures + micro-saccades + double-blinks. */
   const syncSlotPose = (slot: PoolSlot, p: NearHeroPersonInfo, pose: NearHeroPose): void => {
     const isSeatedHero = slot.archetype === 'human_seated_sculpt';
     const isGroundedHero = slot.archetype === 'human_grounded_sculpt';
     const isLowPosture = isSeatedHero || isGroundedHero;
+    const archH = ARCHETYPE_HEIGHT_M[slot.archetype];
     // Match exact 1-amah bench/ground scale (`0.48 m`) on both seated & cross-legged heroes across amah standards.
     const scaleY = isLowPosture
       ? p.size * (AMAH / 0.48)
-      : (p.size * 3.65 * AMAH) / ARCHETYPE_HEIGHT_M[slot.archetype];
+      : (p.size * 3.65 * AMAH) / archH;
     const scaleXZ = scaleY * p.widthScale;
     const seed = slot.blinkSeed;
     const go = isLowPosture ? 0 : pose.go;
+    const stairAmt = pose.stairs ?? 0;
+    const aR = THREE.MathUtils.euclideanModulo(pose.steps, 1);
+    const aL = THREE.MathUtils.euclideanModulo(pose.steps + 0.5, 1);
     const phase = pose.steps * TAU;
-    const sSin = go > 0.02 ? Math.sin(phase) : 0;
     const cCos = go > 0.02 ? Math.cos(phase) : 0;
-    const sSin2 = go > 0.02 ? Math.sin(phase * 2) : 0;
-    const cCos2 = go > 0.02 ? Math.cos(phase * 2) : 0;
-    const stride = go > 0.02 ? (sSin * 1.08 + 0.12 * sSin2) * pose.reach * go : 0;
-    // Double-bounce vertical pelvis arc (lowest at heel-strike double support, highest at mid-stance)
-    const bob = go > 0.02 ? (0.016 - 0.014 * cCos2) * go : 0;
-    const swayX = go > 0.02 ? cCos * 0.016 * go : Math.sin(elapsedTime * 0.42 + seed * TAU) * (isLowPosture ? 0.002 : 0.006);
+    // Double-bounce vertical pelvis arc aligned to stance mid-point peaks (a = 0.3 / 0.8) and double-support lows (a = 0 / 0.5).
+    const stanceArc = Math.max(
+      aR < 0.6 ? Math.sin((aR / 0.6) * Math.PI) : 0,
+      aL < 0.6 ? Math.sin((aL / 0.6) * Math.PI) : 0,
+    );
+    const bob = go > 0.02 ? (stanceArc * 0.028 - 0.010) * go * scaleY : 0;
+    const swayX = go > 0.02
+      ? Math.sin(phase + 0.35) * 0.016 * go
+      : Math.sin(elapsedTime * 0.42 + seed * TAU) * (isLowPosture ? 0.002 : 0.006);
     const breathWave = Math.sin(elapsedTime * (1.35 + seed * 0.25) + seed * TAU);
 
     const worldX = pose.x * AMAH;
@@ -1347,7 +1429,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       tmpDeltaQ.setFromEuler(tmpEuler.set(rx, ry, rz));
       bone.quaternion.copy(rest.parentWorldInv).multiply(tmpDeltaQ).multiply(rest.parentWorld).multiply(rest.local);
     };
-    const hipYaw = go > 0.02 ? (sSin * 0.082 + 0.012 * sSin2) * go : 0;
+    const hipYaw = go > 0.02 ? (-cCos * 0.082 - Math.sin(phase * 2) * 0.012) * go : 0;
     const hipRoll = go > 0.02 ? cCos * 0.032 * go : 0;
     const weightShift = go < 0.05 && !isLowPosture ? Math.sin(elapsedTime * 0.38 + seed * TAU) * 0.016 : 0;
     // Dignified subtle shuckling / learning sway for seated scholars & cross-legged courtyard learners
@@ -1387,25 +1469,41 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       setBoneDelta('forearmL', forearmL, 0, 0, 0);
       setBoneDelta('forearmR', forearmR, 0, 0, 0);
     } else {
-      // Multi-harmonic heel-strike / loading-response / toe-off leg & foot kinematics around exact MakeHuman rest pose
-      setBoneDelta('legL', legL, stride, 0, 0);
-      setBoneDelta('legR', legR, -stride, 0, 0);
-      const kneeLoadL = go > 0.02 ? Math.max(0, sSin) * 0.16 : 0;
-      const kneeLoadR = go > 0.02 ? Math.max(0, -sSin) * 0.16 : 0;
-      const kneeL = go > 0.02 ? Math.max(0.04, Math.max(0, -cCos) * 0.72 + kneeLoadL) * go : 0;
-      const kneeR = go > 0.02 ? Math.max(0.04, Math.max(0, cCos) * 0.72 + kneeLoadR) * go : 0;
-      setBoneDelta('shinL', shinL, kneeL, 0, 0);
-      setBoneDelta('shinR', shinR, kneeR, 0, 0);
-      setBoneDelta('footL', footL, go > 0.02 ? (-stride * 0.36 - kneeL * 0.28 + 0.08 * cCos) : 0, 0, 0);
-      setBoneDelta('footR', footR, go > 0.02 ? (stride * 0.36 - kneeR * 0.28 - 0.08 * cCos) : 0, 0, 0);
+      // Ground-locked 60%-stance leg kinematics + loading-response knee bend + stair tread stepping.
+      const kL = heroFootKinematics(aL, pose.reach, go, pose.leftUp ?? 0, stairAmt, scaleY, archH);
+      const kR = heroFootKinematics(aR, pose.reach, go, pose.rightUp ?? 0, stairAmt, scaleY, archH);
+      setBoneDelta('legL', legL, kL.hip, 0, 0);
+      setBoneDelta('legR', legR, kR.hip, 0, 0);
+      setBoneDelta('shinL', shinL, kL.knee, 0, 0);
+      setBoneDelta('shinR', shinR, kR.knee, 0, 0);
+      setBoneDelta('footL', footL, kL.ankle, 0, 0);
+      setBoneDelta('footR', footR, kR.ankle, 0, 0);
 
-      // Phase-lagged arm counter-swing + gentle conversational idle gesturing (standing arms already lowered in rest pose!)
-      const idleGest = go < 0.05 && (pose.ly < 2.2 || pose.ry < 2.2) ? (0.06 + 0.08 * Math.max(0, talkWave)) : 0;
-      const sLag = go > 0.02 ? Math.sin(phase - 0.22) * pose.reach * go * 1.1 : 0;
-      setBoneDelta('armL', armL, -sLag * 0.72 + (pose.ly < 2.2 ? -0.24 - idleGest : 0), 0, 0);
-      setBoneDelta('armR', armR, sLag * 0.72 + (pose.ry < 2.2 ? -0.24 - idleGest * 0.6 : 0), 0, 0);
-      setBoneDelta('forearmL', forearmL, -0.08 - Math.max(0, sLag * 0.35) - idleGest * 0.5, 0, 0);
-      setBoneDelta('forearmR', forearmR, -0.08 - Math.max(0, -sLag * 0.35) - idleGest * 0.3, 0, 0);
+      // Active hand target detection relative to stride-adjusted neutral hands (±0.45, 1.42, 0.16 ∓ 0.30*go*cos(phase))
+      const neutralRz = 0.16 - 0.30 * go * cCos;
+      const neutralLz = 0.16 + 0.30 * go * cCos;
+      const rightDev = Math.hypot(pose.rx + 0.45, pose.ry - 1.42, pose.rz - neutralRz);
+      const leftDev = Math.hypot(pose.lx - 0.45, pose.ly - 1.42, pose.lz - neutralLz);
+      const swingR = go > 0.02 ? -kR.zNorm * 0.34 * go : 0;
+      const swingL = go > 0.02 ? -kL.zNorm * 0.34 * go : 0;
+      if (rightDev > 0.14) {
+        const tR = heroArmTarget(pose.rx, pose.ry, pose.rz, -1);
+        const wR = THREE.MathUtils.clamp((rightDev - 0.14) / 0.25, 0, 1);
+        setBoneDelta('armR', armR, THREE.MathUtils.lerp(swingL, tR.pitch, wR), tR.yaw * wR, tR.roll * wR);
+        setBoneDelta('forearmR', forearmR, THREE.MathUtils.lerp(-0.08 - Math.max(0, -swingL) * 0.45, tR.elbow, wR), 0, 0);
+      } else {
+        setBoneDelta('armR', armR, swingL, 0, 0);
+        setBoneDelta('forearmR', forearmR, -0.08 - Math.max(0, -swingL) * 0.45, 0, 0);
+      }
+      if (leftDev > 0.14) {
+        const tL = heroArmTarget(pose.lx, pose.ly, pose.lz, 1);
+        const wL = THREE.MathUtils.clamp((leftDev - 0.14) / 0.25, 0, 1);
+        setBoneDelta('armL', armL, THREE.MathUtils.lerp(swingR, tL.pitch, wL), tL.yaw * wL, tL.roll * wL);
+        setBoneDelta('forearmL', forearmL, THREE.MathUtils.lerp(-0.08 - Math.max(0, -swingR) * 0.45, tL.elbow, wL), 0, 0);
+      } else {
+        setBoneDelta('armL', armL, swingR, 0, 0);
+        setBoneDelta('forearmL', forearmL, -0.08 - Math.max(0, -swingR) * 0.45, 0, 0);
+      }
     }
 
     // Deterministic staggered 3D eyelid blink with occasional natural double-blink

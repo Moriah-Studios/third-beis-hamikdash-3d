@@ -34,7 +34,7 @@ import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import type { ChoshenUrimModeOption } from './kohanim';
-import { Sculpt, curve, randomFrom, setKohenGadolTefillinVisible } from './kohanim';
+import { Sculpt, curve, randomFrom, setKohenGadolTefillinVisible, treadAt } from './kohanim';
 import { PASS_SECONDS, buildFestivalActors } from './livingAvodah';
 import type { LivingActorSpec, LivingCast } from './livingAvodah';
 
@@ -129,6 +129,53 @@ const frame = (x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, sc
 /** Fill `out` with a place turned about Y, then X, then Z — zero heap allocations for per-frame loops. */
 const frameInto = (out: THREE.Matrix4, x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, scale = 1): THREE.Matrix4 =>
   out.compose(_framePos.set(x, y, z), _frameQuat.setFromEuler(_frameEuler.set(pitch, yaw, roll, 'YXZ')), _frameScale.set(scale, scale, scale));
+
+const WALK_FOOT_REACH_AMAH = 0.44;
+const WALK_PAIR_AMAH = (2 * WALK_FOOT_REACH_AMAH) / 0.6;
+const _walkFootMat = new THREE.Matrix4();
+
+/** Shared bare-foot + lower-ankle mesh (amos, sole at y = 0, facing +Z) reused by marching festival processions. */
+function walkingFootShape(kit: Kit): THREE.BufferGeometry {
+  return kit.shape('walking-foot', () => model((m) => {
+    m.alive = 0;
+    m.take(SKIN);
+    m.loft([
+      { y: 0.0, z: 0.06, w: 0.088, d: 0.21, color: shade(SKIN, 0.90) },
+      { y: 0.06, z: 0.04, w: 0.084, d: 0.19, color: SKIN },
+      { y: 0.12, z: -0.02, w: 0.068, d: 0.11, color: SKIN },
+      { y: 0.24, z: -0.03, w: 0.062, d: 0.072, color: shade(SKIN, 0.96) },
+    ], 8);
+  }));
+}
+
+/** Update left & right instanced feet (`idx * 2`, `idx * 2 + 1`) using `treadAt()` 60%-stance grounded stride. */
+function writeWalkFeet(
+  feet: THREE.InstancedMesh,
+  idx: number,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  steps: number,
+  gait: number,
+  size = 1,
+): void {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  for (let side = 0; side < 2; side++) {
+    const tr = treadAt(steps + side * 0.5);
+    const lx = (side === 0 ? 0.16 : -0.16) * size;
+    const fwd = tr.forward * WALK_FOOT_REACH_AMAH * gait * size;
+    const fy = y + (0.14 * tr.up + Math.max(0, 0.24 * Math.sin(tr.pitch))) * gait * size;
+    const fx = x + c * lx + s * fwd;
+    const fz = z - s * lx + c * fwd;
+    feet.setMatrixAt(idx * 2 + side, frameInto(_walkFootMat, fx, fy, fz, yaw, tr.pitch * gait, 0, size));
+  }
+}
+
+/** Shortest-angle interpolation between two yaws (radians). */
+const lerpYaw = (a: number, b: number, k: number): number =>
+  a + ((((b - a) + Math.PI) % TAU + TAU) % TAU - Math.PI) * k;
 
 /** A frame whose Y axis points along `dir`. */
 const along = (origin: V3, dir: V3): THREE.Matrix4 =>
@@ -2968,19 +3015,25 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     });
     const reach = way.bounds(6);
     const walkers = kit.many('Kohanim with lulavim', 'mizbeach_haolah', walker, range(count).map(() => ({ at: center })), { reach });
+    const walkerFeet = kit.many('Kohanim circuit feet', 'mizbeach_haolah', walkingFootShape(kit), range(count * 2).map(() => ({ at: center })), { reach, shadow: false });
     const at = new THREE.Vector3();
     const gap = tent ? way.length / count : 4.6;
-    pieces.push(piece(['sukkos_circuit'], [walkers, kit.patches(walkers)], {
+    pieces.push(piece(['sukkos_circuit'], [walkers, kit.patches(walkers), walkerFeet], {
       update: (t) => {
         for (let i = 0; i < count; i++) {
           // Two walk side by side.
           const d = t * 1.5 + (way.length * 0.64) - (tent ? i : i >> 1) * gap * (tent ? 1 : 1.5);
           const turn = way.at(d, at);
           const side = tent ? 0 : (i % 2 ? 0.72 : -0.72);
-          const step = t * 4.2 + i * 1.9;
-          walkers.setMatrixAt(i, frameInto(_frameMatA, at.x + Math.cos(turn) * side, at.y + 0.05 * Math.abs(Math.sin(step)), at.z - Math.sin(turn) * side, turn, 0, 0.022 * Math.sin(step)));
+          const steps = d / WALK_PAIR_AMAH + i * 0.37;
+          const phase = steps * TAU;
+          const px = at.x + Math.cos(turn) * side;
+          const pz = at.z - Math.sin(turn) * side;
+          walkers.setMatrixAt(i, frameInto(_frameMatA, px, at.y + 0.032 * Math.abs(Math.sin(phase)), pz, turn, 0.025, 0.02 * Math.sin(phase)));
+          writeWalkFeet(walkerFeet, i, px, at.y, pz, turn, steps, 1, 1);
         }
         walkers.instanceMatrix.needsUpdate = true;
+        walkerFeet.instanceMatrix.needsUpdate = true;
       },
     }));
   }
@@ -5761,28 +5814,41 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     const reach = new THREE.Box3(v3(x - 19, y, z - 2.5), v3(x + 1, y + 6, z + 2.5));
     const bearers = bearer && kit.many('torch bearers', 'avodah_guards', bearer, marks.map(() => ({ at: site.officer, color: LINEN })), { reach });
     const man = kit.many('officer of Har HaBayis', 'avodah_guards', officer, [{ at: site.officer }], { reach });
+    const officerFeet = kit.many('officer walking feet', 'avodah_guards', walkingFootShape(kit), range(2).map(() => ({ at: site.officer })), { reach, shadow: false });
+    const bearerFeet = bearer ? kit.many('torch bearer feet', 'avodah_guards', walkingFootShape(kit), range(marks.length * 2).map(() => ({ at: site.officer })), { reach, shadow: false }) : null;
     const tip = bearer && tipsOf(bearer)[0]!;
     const fire = bearer && kit.flames(marks.map(() => ({ at: toV3(site.officer), size: 1.05 })), 11, reach);
     const glow = v3(x - 1.5, y + 4.6, z);
     const m4 = new THREE.Matrix4();
     const at = new THREE.Vector3();
     // On Shabbos the fixed lamps at the watch posts illuminate his route (Beis HaBechirah 8:10–12).
-    pieces.push(piece(['night_officer'], [man, kit.patches(man), ...(bearers && fire ? [bearers, kit.patches(bearers), fire.mesh] : [])], {
+    pieces.push(piece(['night_officer'], [man, kit.patches(man), officerFeet, ...(bearers && bearerFeet && fire ? [bearers, kit.patches(bearers), bearerFeet, fire.mesh] : [])], {
       lamps: shabbos ? [] : [fireLight(glow, 10, 3)],
       update: (_, since) => {
         const left = 11 * (1 - smoothstep(since, -1.5, 8.5));
-        const gait = Math.min(1, left);
-        man.setMatrixAt(0, frameInto(m4, x - 3.4 - left, y + gait * 0.06 * Math.abs(Math.sin(since * 4.4 + 7 * 1.7)), z, EAST));
+        const walked = 11 - left;
+        const gait = clamp(Math.min(left, walked) * 1.1, 0, 1);
+        const oSteps = walked / WALK_PAIR_AMAH;
+        const oPhase = oSteps * TAU;
+        const ox = x - 3.4 - left;
+        man.setMatrixAt(0, frameInto(m4, ox, y + gait * 0.032 * Math.abs(Math.sin(oPhase)), z, EAST, 0.025 * gait, gait * 0.018 * Math.sin(oPhase)));
+        writeWalkFeet(officerFeet, 0, ox, y, z, EAST, oSteps, gait, 1);
         man.instanceMatrix.needsUpdate = true;
-        if (!bearers || !fire || !tip) return;
+        officerFeet.instanceMatrix.needsUpdate = true;
+        if (!bearers || !bearerFeet || !fire || !tip) return;
         for (let i = 0; i < marks.length; i++) {
           const [dx, dz] = marks[i]!;
-          const phase = since * 4.4 + i * 1.7;
-          frameInto(m4, x + dx - left, y + gait * 0.06 * Math.abs(Math.sin(phase)), z + dz, EAST, 0, gait * 0.02 * Math.sin(phase));
+          const bSteps = walked / WALK_PAIR_AMAH + i * 0.27;
+          const bPhase = bSteps * TAU;
+          const bx = x + dx - left;
+          const bz = z + dz;
+          frameInto(m4, bx, y + gait * 0.032 * Math.abs(Math.sin(bPhase)), bz, EAST, 0.025 * gait, gait * 0.018 * Math.sin(bPhase));
           bearers.setMatrixAt(i, m4);
+          writeWalkFeet(bearerFeet, i, bx, y, bz, EAST, bSteps, gait, 1);
           fire.move(i, at.copy(tip).applyMatrix4(m4), 1.05);
         }
         bearers.instanceMatrix.needsUpdate = true;
+        bearerFeet.instanceMatrix.needsUpdate = true;
         glow.x = x - 1.5 - left;
       },
     }));
@@ -5808,6 +5874,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     const reach = new THREE.Box3(v3(x - 6, y, z - way - 14), v3(x + 4, y + 6, z + way + 14));
     const leaders = kit.many(shabbos ? 'leaders by lamplight' : 'leaders with torches', 'avodah_guards', leader, [{ at: site.meeting }, { at: site.meeting }], { reach });
     const others = kit.many('Kohanim on the round', 'avodah_guards', follower, range((count - 1) * 2).map(() => ({ at: site.meeting })), { reach });
+    const roundFeet = kit.many('inspection Kohanim feet', 'avodah_guards', walkingFootShape(kit), range(count * 4).map(() => ({ at: site.meeting })), { reach, shadow: false });
     // Tamid 1:3, Beis HaBechirah 8:10. The two lamps lit before Shabbos stay on their stands.
     const tip = shabbos ? null : tipsOf(leader)[0]!;
     const fixed: Part[] = [];
@@ -5820,16 +5887,19 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     const fire = kit.flames(glow.map((p) => ({ at: p.clone(), size: 1.25, broad: 1.2 })), 17, reach);
     const m4 = new THREE.Matrix4();
     const at = new THREE.Vector3();
-    pieces.push(piece(['night_inspection'], [leaders, others, kit.patches(leaders), kit.patches(others), fire.mesh,
+    pieces.push(piece(['night_inspection'], [leaders, others, kit.patches(leaders), kit.patches(others), roundFeet, fire.mesh,
       ...(fixed.length ? [kit.still('pre-lit inspection lamps', 'avodah_guards', fixed)] : [])], {
       lamps: glow.map((p, i) => fireLight(p, tent ? 7 : 11, 5 + i)),
       update: (_, since) => {
         const left = way * (1 - smoothstep(since, -2, 10));
-        const gait = Math.min(1, left);
+        const walked = way - left;
+        const gait = clamp(Math.min(left, walked) * 1.1, 0, 1);
         for (let g = 0; g < 2; g++) {
           const s = g ? 1 : -1;
           for (let k = 0; k < count; k++) {
-            const walk = gait * Math.sin(since * 4.6 + k * 1.3 + g);
+            const steps = walked / (WALK_PAIR_AMAH * size) + k * 0.31 + g * 0.5;
+            const phase = steps * TAU;
+            const walk = gait * Math.sin(phase);
             const distance = 1.55 + k * gap + left;
             // Final approach to the north door. Pass west of the room at x=15.5, then turn east.
             const bend = byChavitin && s > 0;
@@ -5837,8 +5907,12 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
             const dx = bend ? -Math.min(distance, 4.5)
               : byChavitin ? -1.8 * smoothstep(distance, 1.55, 3.5) : (k % 2 ? 0.28 : -0.12) * s;
             const dz = bend ? Math.max(0, distance - 4.5) : s * distance;
-            const turn = bend && distance < 4.5 ? EAST : s < 0 ? SOUTH : NORTH;
-            frameInto(m4, x + dx, y + 0.05 * Math.abs(walk), z + dz, turn, 0, 0.018 * walk, size);
+            const baseTurn = s < 0 ? SOUTH : NORTH;
+            const turn = bend ? lerpYaw(EAST, baseTurn, smoothstep(distance, 3.6, 5.4)) : baseTurn;
+            const px = x + dx;
+            const pz = z + dz;
+            frameInto(m4, px, y + 0.03 * Math.abs(walk), pz, turn, 0.022 * gait, 0.018 * walk, size);
+            writeWalkFeet(roundFeet, g * count + k, px, y, pz, turn, steps, gait, size);
             if (k) others.setMatrixAt(g * (count - 1) + k - 1, m4);
             else {
               leaders.setMatrixAt(g, m4);
@@ -5849,7 +5923,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
             }
           }
         }
-        leaders.instanceMatrix.needsUpdate = others.instanceMatrix.needsUpdate = true;
+        leaders.instanceMatrix.needsUpdate = others.instanceMatrix.needsUpdate = roundFeet.instanceMatrix.needsUpdate = true;
       },
     }));
   }
