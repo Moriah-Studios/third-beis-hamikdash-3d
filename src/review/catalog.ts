@@ -98,8 +98,11 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       yiMod,
       yiContentMod,
       frMod,
+      frContentMod,
       ruMod,
+      ruContentMod,
       esMod,
+      esContentMod,
       storiesMod,
       eventsMod,
       toursMod,
@@ -109,8 +112,11 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
       import('../data/locales/yi'),
       import('../data/locales/yiContent'),
       import('../data/locales/fr'),
+      import('../data/locales/frContent'),
       import('../data/locales/ru'),
+      import('../data/locales/ruContent'),
       import('../data/locales/es'),
+      import('../data/locales/esContent'),
       import('../data/stories'),
       import('../data/events'),
       import('../data/guidedTours'),
@@ -122,8 +128,14 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
     const yiPois = yiContentMod.YI_POIS;
     const yiChapters = yiContentMod.YI_CHAPTERS;
     const fr = frMod.LOCALE_FR as GenericLocalePack;
+    const frPois = frContentMod.LOCALE_CONTENT.pois;
+    const frChapters = frContentMod.LOCALE_CONTENT.chapters;
     const ru = ruMod.LOCALE_RU as GenericLocalePack;
+    const ruPois = ruContentMod.LOCALE_CONTENT.pois;
+    const ruChapters = ruContentMod.LOCALE_CONTENT.chapters;
     const es = esMod.LOCALE_ES as GenericLocalePack;
+    const esPois = esContentMod.LOCALE_CONTENT.pois;
+    const esChapters = esContentMod.LOCALE_CONTENT.chapters;
 
     const entries: CatalogEntry[] = [];
 
@@ -342,17 +354,17 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
         en: poi.title,
         he: hePoi?.title ?? poi.hebrew,
         yi: yiPoi?.title ?? '',
-        fr: '',
-        ru: '',
-        es: '',
+        fr: frPois[poi.id]?.title ?? '',
+        ru: ruPois[poi.id]?.title ?? '',
+        es: esPois[poi.id]?.title ?? '',
       }));
       entries.push(makeEntry('pois', `${poi.id}.caption`, `${poi.title} · Caption`, {
         en: poi.caption,
         he: hePoi?.subtitle ?? '',
         yi: yiPoi?.caption ?? '',
-        fr: '',
-        ru: '',
-        es: '',
+        fr: frPois[poi.id]?.caption ?? '',
+        ru: ruPois[poi.id]?.caption ?? '',
+        es: esPois[poi.id]?.caption ?? '',
       }));
     }
 
@@ -364,17 +376,17 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
         en: ch.title,
         he: heCh?.title ?? ch.hebrew,
         yi: yiCh?.title ?? '',
-        fr: '',
-        ru: '',
-        es: '',
+        fr: frChapters[ch.id]?.title ?? '',
+        ru: ruChapters[ch.id]?.title ?? '',
+        es: esChapters[ch.id]?.title ?? '',
       }));
       entries.push(makeEntry('chapters', `${ch.id}.caption`, `${ch.title} · Caption`, {
         en: ch.caption,
         he: heCh?.subtitle ?? '',
         yi: yiCh?.caption ?? '',
-        fr: '',
-        ru: '',
-        es: '',
+        fr: frChapters[ch.id]?.caption ?? '',
+        ru: ruChapters[ch.id]?.caption ?? '',
+        es: esChapters[ch.id]?.caption ?? '',
       }));
     }
 
@@ -391,42 +403,68 @@ export function loadSourcesCatalog(): Promise<readonly CatalogEntry[]> {
   if (sourcesCache) return Promise.resolve(sourcesCache);
   if (sourcesPromise) return sourcesPromise;
   sourcesPromise = (async () => {
-    const [srcMod, srcHeMod, yiContentMod, yiSourcesMod] = await Promise.all([
+    const [
+      srcMod,
+      srcHeMod,
+      yiContentMod,
+      yiSourcesMod,
+      frContentMod,
+      frSourcesMod,
+      ruContentMod,
+      ruSourcesMod,
+      esContentMod,
+      esSourcesMod,
+    ] = await Promise.all([
       import('../data/sources'),
       import('../data/sourcesHe'),
       import('../data/locales/yiContent'),
       import('../data/locales/yiSources'),
+      import('../data/locales/frContent'),
+      import('../data/locales/frSources'),
+      import('../data/locales/ruContent'),
+      import('../data/locales/ruSources'),
+      import('../data/locales/esContent'),
+      import('../data/locales/esSources'),
     ]);
     const yiTitles = yiContentMod.YI_SOURCE_TITLES;
     const yiSources = yiSourcesMod.YI_SOURCES;
+    const frTitles = frContentMod.LOCALE_CONTENT.sourceTitles;
+    const frSources = frSourcesMod.LOCALE_SOURCES;
+    const ruTitles = ruContentMod.LOCALE_CONTENT.sourceTitles;
+    const ruSources = ruSourcesMod.LOCALE_SOURCES;
+    const esTitles = esContentMod.LOCALE_CONTENT.sourceTitles;
+    const esSources = esSourcesMod.LOCALE_SOURCES;
     const entries: CatalogEntry[] = [];
     for (const src of srcMod.SOURCE_ENTRIES) {
       const heEntry = srcHeMod.SOURCE_ENTRIES_HE[src.id];
       const yiEntry = yiSources[src.id];
+      const frEntry = frSources[src.id];
+      const ruEntry = ruSources[src.id];
+      const esEntry = esSources[src.id];
       entries.push(makeEntry('sources', `${src.id}.title`, `${src.titleEn} · Title`, {
         en: src.titleEn,
         he: heEntry?.title ?? src.titleHe,
         yi: yiTitles[src.id] ?? '',
-        fr: '',
-        ru: '',
-        es: '',
+        fr: frEntry?.title ?? frTitles[src.id] ?? '',
+        ru: ruEntry?.title ?? ruTitles[src.id] ?? '',
+        es: esEntry?.title ?? esTitles[src.id] ?? '',
       }, 'tab=sources'));
       entries.push(makeEntry('sources', `${src.id}.summary`, `${src.titleEn} · Summary`, {
         en: src.summary,
         he: heEntry?.summary ?? '',
         yi: yiEntry?.summary ?? '',
-        fr: '',
-        ru: '',
-        es: '',
+        fr: frEntry?.summary ?? '',
+        ru: ruEntry?.summary ?? '',
+        es: esEntry?.summary ?? '',
       }, 'tab=sources'));
       if (src.reconciliation) {
         entries.push(makeEntry('sources', `${src.id}.reconciliation`, `${src.titleEn} · Reconciliation`, {
           en: src.reconciliation,
           he: heEntry?.reconciliation ?? '',
           yi: yiEntry?.reconciliation ?? '',
-          fr: '',
-          ru: '',
-          es: '',
+          fr: frEntry?.reconciliation ?? '',
+          ru: ruEntry?.reconciliation ?? '',
+          es: esEntry?.reconciliation ?? '',
         }, 'tab=sources'));
       }
     }

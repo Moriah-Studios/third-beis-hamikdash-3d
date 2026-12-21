@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
-import { baseLang, getYiContent, type Lang } from '../data/i18n';
+import { baseLang, getLocaleContent, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
 
 export interface ContextPinsCallbacks {
@@ -1700,7 +1700,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
       pinCard.hidden = true;
       return;
     }
-    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    const yi = getLocaleContent(rawLang)?.contextPins;
     const pinKey = pin.id.replaceAll('-', '_');
     cardTitle.textContent = yi?.[`pin_${pinKey}_title`] ?? pin.title[currentLang];
     cardNote.textContent = yi?.[`pin_${pinKey}_note`] ?? pin.note[currentLang];
@@ -1715,7 +1715,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
 
   function syncPinsForEraAndLang(): void {
     const pins = ERA_PINS[currentEra];
-    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    const yi = getLocaleContent(rawLang)?.contextPins;
     for (let i = 0; i < MAX_PIN_POOL; i++) {
       const slot = pinSlots[i]!;
       const p = pins[i] ?? null;
@@ -1735,7 +1735,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   }
 
   function syncCompassLabels(): void {
-    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    const yi = getLocaleContent(rawLang)?.contextPins;
     for (const node of cardinalNodes) {
       node.labelEl.textContent = yi?.[`cardinal_${node.key}`] ?? UI_TEXT.cardinals[node.key][currentLang];
     }
@@ -1757,7 +1757,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   }
 
   function syncStratLabels(): void {
-    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    const yi = getLocaleContent(rawLang)?.contextPins;
     stratTitle.textContent = yi?.stratTitle ?? UI_TEXT.stratTitle[currentLang];
     stratPreItem.textEl.textContent = yi?.stratPreHerodian ?? UI_TEXT.stratPreHerodian[currentLang];
     stratHeroItem.textEl.textContent = yi?.stratHerodian ?? UI_TEXT.stratHerodian[currentLang];
@@ -1765,7 +1765,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   }
 
   function syncJourneyContent(): void {
-    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    const yi = getLocaleContent(rawLang)?.contextPins;
     journeyTitle.textContent = yi?.journeyTitle ?? UI_TEXT.journeyTitle[currentLang];
     journeyClose.setAttribute('aria-label', yi?.close ?? UI_TEXT.close[currentLang]);
     journeyJumpBtn.textContent = yi?.journeyJump ?? UI_TEXT.journeyJump[currentLang];
@@ -1789,7 +1789,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
 
   function syncDirectionAndLang(): void {
     const dir = baseLang(currentLang) === 'he' ? 'rtl' : 'ltr';
-    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    const yi = getLocaleContent(rawLang)?.contextPins;
     for (const el of [pinsLayer, compassEl, stratLegend, journeyStrip]) {
       el.setAttribute('lang', rawLang);
       el.setAttribute('dir', dir);

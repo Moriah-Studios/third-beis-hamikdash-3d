@@ -9,3 +9,8 @@ export const YI_AVODAH_GUIDES: Readonly<Record<string, Readonly<Record<string, Y
   ...YI_AVODAH_GUIDES_A,
   ...YI_AVODAH_GUIDES_B,
 };
+
+export const LOCALE_AVODAH = {
+  sequences: YI_AVODAH_SEQUENCES,
+  guides: YI_AVODAH_GUIDES,
+};

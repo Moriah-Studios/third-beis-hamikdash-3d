@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.34.0',
+    released: '2026-12-21',
+    date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },
+    title: {
+      en: 'Full French, Spanish & Russian Translations Across the Entire App',
+      he: 'תרגום מלא לצרפתית, ספרדית ורוסית בכל חלקי היישום',
+    },
+    en: [
+      'Completed full French, Spanish, and Russian localization across every menu, setting, modal, map, search index, cutaway diagram, Keilim 3D Studio control, and study tool.',
+      'Added on-demand content packs in French, Spanish, and Russian covering all 201 Torah source entries, 304 source titles, 55 Shittah explanations, 6 historical eras, 6 guided tours, 8 interactive walkthroughs, daily and Yom Kippur Avodah guides, 77 animated stories, 28 festival events, and 72 Torah-portion spotlights.',
+      'Wired every French, Spanish, and Russian landmark, chapter, and source entry into the Translate Workbench so all six languages load lazily and show complete coverage.',
+    ],
+    he: [
+      'השלמת תרגום מלא לצרפתית, ספרדית ורוסית בכל התפריטים, ההגדרות, החלוניות, המפה, החיפוש, תרשימי החתך, סטודיו כלי המקדש וכלי הלימוד.',
+      'נוספו חבילות תוכן נטענות לפי דרישה בצרפתית, ספרדית ורוסית עבור 201 מקורות התורה, 304 כותרות מקור, 55 הסברי שיטות, 6 תקופות, 6 סיורים מודרכים, 8 מסלולי חוויה, סדרי העבודה היומיים ושל יום הכיפורים, 77 סיפורים מונפשים, 28 אירועי חגים ו־72 הארות פרשה.',
+      'חיבור כל נקודות העניין, הפרקים והמקורות בצרפתית, ספרדית ורוסית לסדנת התרגום, כך שכל שש השפות נטענות לפי דרישה ומציגות כיסוי מלא.',
+    ],
+  },
+  {
     version: '1.33.0',
     released: '2026-12-21',
     date: { en: 'December 21, 2026', he: '21 בדצמבר 2026' },

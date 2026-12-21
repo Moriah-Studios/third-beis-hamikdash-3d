@@ -8,7 +8,7 @@
  * Every `he` string is 100% pure Hebrew (zero Latin letters).
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
-import { baseLang, getYiMisc, getYiStories, localizeStoryTitle } from '../data/i18n';
+import { baseLang, getLocaleMisc, getLocaleStories, localizeStoryTitle, t } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { StoryId } from '../data/grandeur';
 import type { StoryLabelProjection } from '../builders/storyStage';
@@ -165,9 +165,9 @@ export function createStoryTheater(
   barObserver.observe(bar);
   window.addEventListener('resize', onResize);
 
-  const stText = (en: string, he: string, yiKey?: keyof NonNullable<ReturnType<typeof getYiMisc>>): string => {
-    const misc = getYiMisc(lang);
-    const val = yiKey && misc ? misc[yiKey] : undefined;
+  const stText = (en: string, he: string, miscKey?: keyof NonNullable<ReturnType<typeof getLocaleMisc>>): string => {
+    const misc = getLocaleMisc(lang);
+    const val = miscKey && misc ? misc[miscKey] : undefined;
     if (typeof val === 'string') return val;
     return baseLang(lang) === 'he' ? he : en;
   };
@@ -207,7 +207,7 @@ export function createStoryTheater(
 
   const sceneOverlay = (s: TanachStorySpec, idx: number) => {
     const sc = s.scenes[idx]!;
-    return getYiStories(lang)?.[s.id]?.scenes[sc.id];
+    return getLocaleStories(lang)?.[s.id]?.scenes[sc.id];
   };
   const syncSubtitleLine = (): void => {
     const el = bar.querySelector<HTMLElement>('[data-st-subtitle]');
@@ -269,44 +269,52 @@ export function createStoryTheater(
     const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
     const scene = spec.scenes[sceneIdx]!;
-    const yiStory = getYiStories(lang)?.[spec.id];
-    const yiScene = yiStory?.scenes[scene.id];
-    const sceneTitleText = yiScene?.title ?? scene.title[eff];
-    const sceneNarrText = yiScene?.narration ?? scene.narration[eff];
+    const locStory = getLocaleStories(lang)?.[spec.id];
+    const locScene = locStory?.scenes[scene.id];
+    const sceneTitleText = locScene?.title ?? scene.title[eff];
+    const sceneNarrText = locScene?.narration ?? scene.narration[eff];
     const total = spec.scenes.length;
 
     const active = document.activeElement;
     const control = active && bar.contains(active) ? active.getAttributeNames().find(name => name.startsWith('data-st-')) : null;
     const jump = active?.getAttribute('data-st-jump');
-    const isYi = lang === 'yi';
-    const toggleLabel = subtitleMode ? (isYi ? (getYiMisc(lang)?.read ?? 'לייענען') : isHe ? 'קרא' : 'Read') : (isYi ? 'סובטיטלן' : isHe ? 'כתוביות' : 'Subtitles');
-    const voiceLabel = voiceOn ? (isYi ? 'פאָרלייענען' : isHe ? 'קריינות' : 'Voice') : (isYi ? 'אָן שטים' : isHe ? 'ללא קול' : 'Voice Off');
+    const misc = getLocaleMisc(lang);
+    const toggleLabel = subtitleMode
+      ? (misc?.read ?? (isHe ? 'קרא' : 'Read'))
+      : (misc?.subtitles ?? (isHe ? 'כתוביות' : 'Subtitles'));
+    const voiceLabel = voiceOn
+      ? (misc?.voice ?? (isHe ? 'קריינות' : 'Voice'))
+      : (misc?.voiceOff ?? (isHe ? 'ללא קול' : 'Voice Off'));
     const labelsText = labelsMode === 'brief'
-      ? (isYi ? 'קורצע צייכנס' : isHe ? 'תוויות קצרות' : 'Labels')
+      ? (misc?.labels ?? (isHe ? 'תוויות קצרות' : 'Labels'))
       : labelsMode === 'on'
-        ? (isYi ? 'צייכנס אָן' : isHe ? 'תוויות קבועות' : 'Labels On')
-        : (isYi ? 'אָן צייכנס' : isHe ? 'ללא תוויות' : 'Labels Off');
+        ? (misc?.labelsOn ?? (isHe ? 'תוויות קבועות' : 'Labels On'))
+        : (misc?.labelsOff ?? (isHe ? 'ללא תוויות' : 'Labels Off'));
     const subtitleText = currentChunk || firstSentence(sceneNarrText);
+    const soundLabel = soundOn
+      ? (misc ? t(lang, 'soundOn') : (isHe ? 'צליל' : 'Sound On'))
+      : (misc ? t(lang, 'soundOff') : (isHe ? 'מושתק' : 'Muted'));
+    const storyBadgeText = misc ? t(lang, 'searchCatStories') : (isHe ? 'סיפור בתלת־ממד' : '3D Story');
     bar.innerHTML = `
       <p class="st-subtitle-line" data-st-subtitle aria-live="polite">${esc(subtitleText)}</p>
       <div class="st-top">
         <div class="st-meta">
-          <span class="st-badge">${esc(isYi ? '3־די מעשה' : isHe ? 'סיפור בתלת־ממד' : '3D Story')}</span>
-          <span class="st-story-title">${esc(yiStory?.title ?? localizeStoryTitle(lang, spec.id, spec.title[eff]))}</span>
+          <span class="st-badge">${esc(storyBadgeText)}</span>
+          <span class="st-story-title">${esc(locStory?.title ?? localizeStoryTitle(lang, spec.id, spec.title[eff]))}</span>
           <span class="st-count" dir="ltr">${sceneIdx + 1}/${total}</span>
         </div>
         <div class="st-controls" dir="${isHe ? 'rtl' : 'ltr'}">
-          <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.prev}</span><span class="st-label">${esc(isYi ? 'פריער' : isHe ? 'הקודם' : 'Prev')}</span></button>
-          <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? (isYi ? 'שטעל אָפּ' : isHe ? 'השהה' : 'Pause') : (isYi ? 'שפּיל' : isHe ? 'נגן' : 'Play'))}</button>
-          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(isYi ? 'קלאַנגען און אַטמאָספער' : isHe ? 'צלילים ואווירה' : 'Toggle story soundscape')}"><span class="st-symbol" aria-hidden="true">${soundOn ? ST_ICONS.soundOn : ST_ICONS.soundOff}</span><span class="st-label">${esc(soundOn ? (isYi ? 'קלאַנג' : isHe ? 'צליל' : 'Sound On') : (isYi ? 'שטיל' : isHe ? 'מושתק' : 'Muted'))}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-prev ${sceneIdx === 0 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.prev}</span><span class="st-label">${esc(t(lang, 'prev'))}</span></button>
+          <button type="button" class="pt-mini-btn pt-auto-btn" data-st-play>${esc(playing ? t(lang, 'pause') : t(lang, 'play'))}</button>
+          <button type="button" class="pt-mini-btn${soundOn ? ' is-sfx-on' : ''}" data-st-sound aria-pressed="${soundOn}" title="${esc(soundLabel)}"><span class="st-symbol" aria-hidden="true">${soundOn ? ST_ICONS.soundOn : ST_ICONS.soundOff}</span><span class="st-label">${esc(soundLabel)}</span></button>
           <button type="button" class="pt-mini-btn${voiceOn ? ' is-sfx-on' : ''}" data-st-voice aria-pressed="${voiceOn}">${esc(voiceLabel)}</button>
           <button type="button" class="pt-mini-btn" data-st-labels aria-pressed="${labelsMode !== 'off'}">${esc(labelsText)}</button>
-          <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.next}</span><span class="st-label">${esc(isYi ? 'ווייטער' : isHe ? 'הבא' : 'Next')}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-next ${sceneIdx >= total - 1 ? 'disabled' : ''}><span class="st-symbol" aria-hidden="true">${ST_ICONS.next}</span><span class="st-label">${esc(t(lang, 'next'))}</span></button>
           <button type="button" class="pt-mini-btn" data-st-toggle aria-expanded="${!subtitleMode}">${esc(toggleLabel)}</button>
-          <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">${ST_ICONS.close}</span><span class="st-label">${esc(isYi ? (getYiMisc(lang)?.exit ?? 'אַרויס') : isHe ? 'סיום' : 'Exit')}</span></button>
+          <button type="button" class="pt-mini-btn" data-st-close><span class="st-symbol" aria-hidden="true">${ST_ICONS.close}</span><span class="st-label">${esc(misc?.exit ?? (isHe ? 'סיום' : 'Exit'))}</span></button>
         </div>
       </div>
-      <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(isYi ? 'ווי ווייט אין דער סצענע' : isHe ? 'התקדמות הסצנה' : 'Scene progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
+      <div class="pt-bar st-scrub" data-st-scrub role="slider" tabindex="0" aria-label="${esc(t(lang, 'filmTime'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, (elapsed / scene.durationSec) * 100))}"><i data-st-fill style="width:${Math.min(100, (elapsed / scene.durationSec) * 100).toFixed(1)}%"></i></div>
       <h3 class="st-scene-title" aria-live="polite">${esc(sceneTitleText)}</h3>
       <div class="st-reading" data-st-reading tabindex="0">
         <p class="st-narration" aria-live="polite">${esc(sceneNarrText)}</p>
@@ -317,7 +325,7 @@ export function createStoryTheater(
         <div class="st-dots">
           ${spec.scenes.map((_, i) => `<button type="button" class="st-dot${i === sceneIdx ? ' is-on' : ''}" data-st-jump="${i}" aria-label="${i + 1}"></button>`).join('')}
         </div>
-        ${scene.sourceId ? `<button type="button" class="pt-src-link" data-st-src="${scene.sourceId}">${esc(isYi ? 'מקורות' : isHe ? 'למקורות' : 'Sources')}</button>` : '<span></span>'}
+        ${scene.sourceId ? `<button type="button" class="pt-src-link" data-st-src="${scene.sourceId}">${esc(t(lang, 'sources'))}</button>` : '<span></span>'}
       </div>
     `;
     if (sameScene && scrollTop) {
@@ -727,14 +735,17 @@ export function createStoryTheater(
     const isHe = baseLang(lang) === 'he';
     const eff = baseLang(lang);
     const scene = spec.scenes[sceneIdx]!;
-    const yiStory = getYiStories(lang)?.[spec.id];
+    const yiStory = getLocaleStories(lang)?.[spec.id];
     const yiScene = yiStory?.scenes[scene.id];
     const totalScenes = spec.scenes.length;
     const progress = Math.min(1, elapsed / scene.durationSec);
+    const sceneCountTpl = getLocaleMisc(lang)?.sceneCount;
     return {
       id: spec.id,
       storyTitle: yiStory?.title ?? localizeStoryTitle(lang, spec.id, spec.title[eff]),
-      sceneCountLabel: lang === 'yi' ? `סצענע ${sceneIdx + 1}/${totalScenes}` : isHe ? `סצנה ${sceneIdx + 1}/${totalScenes}` : `Scene ${sceneIdx + 1}/${totalScenes}`,
+      sceneCountLabel: sceneCountTpl
+        ? sceneCountTpl.replace('{0}', String(sceneIdx + 1)).replace('{1}', String(totalScenes))
+        : isHe ? `סצנה ${sceneIdx + 1}/${totalScenes}` : `Scene ${sceneIdx + 1}/${totalScenes}`,
       sceneIdx,
       totalScenes,
       sceneTitle: yiScene?.title ?? scene.title[eff],
@@ -762,7 +773,7 @@ export function createStoryTheater(
     close,
     setLanguage(next: Lang) {
       lang = next;
-      bar.setAttribute('aria-label', getYiMisc(next)?.storyTheaterLabel ?? (baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater'));
+      bar.setAttribute('aria-label', getLocaleMisc(next)?.storyTheaterLabel ?? (baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater'));
       for (const m of labelMetrics) { m.w = 0; m.h = 0; }
       invalidateObstacles();
       currentChunk = '';

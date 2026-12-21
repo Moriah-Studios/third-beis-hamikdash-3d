@@ -254,3 +254,5 @@ export const YI_TOURS: Readonly<Record<string, YiTourOverlay>> = {
     },
   },
 };
+
+export const LOCALE_TOURS = YI_TOURS;

@@ -519,3 +519,5 @@ export const YI_PARSHA: Readonly<Record<string, YiParshaOverlay>> = {
     actionLabel: 'קוקט אויפן ארון הברית אין 3־די',
   },
 };
+
+export const LOCALE_PARSHA = YI_PARSHA;

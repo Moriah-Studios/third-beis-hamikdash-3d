@@ -13,7 +13,7 @@ import '../styles/passport.css';
 import { topDialog } from '../cinematic/flythrough';
 import type { TempleEraId } from '../data/eras';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
-import { baseLang, getYiContent } from '../data/i18n';
+import { baseLang, getLocaleContent } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { ShittahOptions } from '../data/shittos';
 import type { InspectableKliId } from '../builders/keilimInspector';
@@ -240,7 +240,7 @@ function esc(text: string): string {
 }
 
 function w(lang: Lang, key: WordKey): string {
-  return getYiContent(lang)?.YI_PASSPORT_WORDS[key] ?? WORDS[key][baseLang(lang) === 'he' ? 1 : 0];
+  return getLocaleContent(lang)?.passportWords[key] ?? WORDS[key][baseLang(lang) === 'he' ? 1 : 0];
 }
 
 function formatRatio(completed: number, total: number, bare = false): string {

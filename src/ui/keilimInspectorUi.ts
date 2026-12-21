@@ -14,7 +14,7 @@
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
-import { baseLang, getYiContent, localizeShittahControl } from '../data/i18n';
+import { baseLang, getLocaleContent, localizeShittahControl } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../data/units';
@@ -215,6 +215,10 @@ function formatMeasure(
   const formatted = esc(text).replace(/[\d½⅓⅔¼¾⅛.,]+(?:\s*×\s*[\d½⅓⅔¼¾⅛.,]+)+/g, (tuple) => `<span dir="ltr">${tuple}</span>`);
   if (appendScaleTag && didScale && amahStandard === 'chazon_ish') {
     const amahCm = String(Math.round(AMAH_STANDARDS[amahStandard].meters * 1000) / 10);
+    const locTag = getLocaleContent(lang)?.miscUi.chazonIshScaleTag;
+    if (locTag) {
+      return locTag.replace('{0}', formatted).replace('{1}', `<span dir="ltr">${amahCm}</span>`);
+    }
     return baseLang(lang) === 'he'
       ? `${formatted} · חזון איש <span dir="ltr">${amahCm}</span> ס״מ`
       : `${formatted} · Chazon Ish ${amahCm} cm`;
@@ -363,7 +367,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     const { kli, parts } = state;
     const eff = baseLang(lang);
-    const yi = getYiContent(lang)?.YI_KEILIM_UI;
+    const yi = getLocaleContent(lang)?.keilimUi;
     const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
     const isArchaeology = category.id === 'archaeology';
     const baseT = { ...LABELS[eff], ...(isArchaeology ? ARCHAEOLOGY_LABELS[eff] : {}) };
@@ -972,7 +976,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       for (const readout of root.querySelectorAll<HTMLElement>('[data-ki-explode-val]')) {
         readout.textContent = `${rounded}%`;
       }
-      const yi2 = getYiContent(lang)?.YI_KEILIM_UI;
+      const yi2 = getLocaleContent(lang)?.keilimUi;
       const base2 = LABELS[baseLang(lang)];
       const t = yi2 ? { ...base2, assembleBtn: yi2.assembleBtn ?? base2.assembleBtn, explodeBtn: yi2.explodeBtn ?? base2.explodeBtn } : base2;
       for (const toggleBtn of root.querySelectorAll<HTMLButtonElement>('[data-ki-explode-toggle]')) {

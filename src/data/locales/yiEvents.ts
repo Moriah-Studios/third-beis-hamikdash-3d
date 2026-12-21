@@ -8,4 +8,6 @@ export const YI_EVENTS: Readonly<Record<string, YiEventOverlay>> = {
   ...YI_EVENTS_B,
 };
 
+export const LOCALE_EVENTS = YI_EVENTS;
+
 export default YI_EVENTS;

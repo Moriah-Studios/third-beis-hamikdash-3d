@@ -23,7 +23,7 @@ import { evenHashtiyahDxFor } from '../data/sequencesMeta';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
 import { AMAH_TRAKSIN } from '../cinematic/flythrough';
-import { baseLang, getYiContent, type Lang } from '../data/i18n';
+import { baseLang, getLocaleContent, type Lang } from '../data/i18n';
 
 export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack';
 
@@ -280,7 +280,7 @@ const fmtYi = (tpl: string, ...args: readonly (string | number)[]): string =>
 
 function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = baseLang(lang) === 'he';
-  const yi = getYiContent(lang)?.YI_CUTAWAY;
+  const yi = getLocaleContent(lang)?.cutaway;
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   const etzba3Cm = fmtCm((AMAH_STANDARDS[amahStandard].meters * 100 * 3) / 24);
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${yi?.traksinAria ?? (isHe ? 'תרשים אמה טרקסין מול פרוכת אחת' : 'Amah Traksin plan comparison')}">
@@ -329,7 +329,7 @@ function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
 
 function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = baseLang(lang) === 'he';
-  const yi = getYiContent(lang)?.YI_CUTAWAY;
+  const yi = getLocaleContent(lang)?.cutaway;
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${yi?.rishonAria ?? (isHe ? 'תרשים בית ראשון · קיר אמה טרקסין, ארון וכרובים' : 'First Temple plan · solid Amah Traksin wall, Aron and Cheruvim')}">
     <defs>
@@ -367,7 +367,7 @@ function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
 
 function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = baseLang(lang) === 'he';
-  const yi = getYiContent(lang)?.YI_CUTAWAY;
+  const yi = getLocaleContent(lang)?.cutaway;
   const isShiloh = era === 'shiloh';
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   const title = isShiloh
@@ -409,7 +409,7 @@ function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: Ama
 
 function svgHuldahSection(lang: Lang): string {
   const isHe = baseLang(lang) === 'he';
-  const yi = getYiContent(lang)?.YI_CUTAWAY;
+  const yi = getLocaleContent(lang)?.cutaway;
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${yi
     ? fmtYi(yi.huldahAria, HULDAH_RISE_EXISTING_M, HULDAH_RISE_RECONSTRUCTED_M)
     : isHe ? `חתך סכמטי של מנהרות שערי חולדה · עלייה אנכית מודלית של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מטר` : `Schematic Huldah Gates tunnel section, ${HULDAH_RISE_EXISTING_M} to ${HULDAH_RISE_RECONSTRUCTED_M} m modeled vertical rise`}">
@@ -482,7 +482,7 @@ const STACK_YI_KEYS = [
 
 function stackPanel(lang: Lang, era: TempleEraId | null): string {
   const he = baseLang(lang) === 'he';
-  const yi = getYiContent(lang)?.YI_CUTAWAY;
+  const yi = getLocaleContent(lang)?.cutaway;
   // A true-scale elevation beside expanded rows keeps the one-amah details legible.
   const colors = {
     blade: '#aab4c1', parapet: '#dbc9a8', lime: '#fff3d8', beams: '#bc7855', void: '#72d9fa',
@@ -770,7 +770,7 @@ export function createSanctuaryCutaway(
 
   const renderCard = (): void => {
     const isHe = baseLang(currentLang) === 'he';
-    const yi = getYiContent(currentLang)?.YI_CUTAWAY;
+    const yi = getLocaleContent(currentLang)?.cutaway;
     const isFirstTemple = builtEra === 'bayis_rishon';
     const isMishkan = builtEra === 'mishkan';
     const isShiloh = builtEra === 'shiloh';

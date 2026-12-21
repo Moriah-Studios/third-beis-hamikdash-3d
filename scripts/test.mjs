@@ -9017,7 +9017,7 @@ async function checkPass65(vite) {
   assert.ok(
     stSrc.includes("bar.setAttribute('role', 'region');")
       && stSrc.includes("bar.setAttribute('aria-label', baseLang(initialLang) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
-      && stSrc.includes("bar.setAttribute('aria-label', getYiMisc(next)?.storyTheaterLabel ?? (baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater'));")
+      && stSrc.includes("bar.setAttribute('aria-label', getLocaleMisc(next)?.storyTheaterLabel ?? (baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater'));")
       && stSrc.includes('class="st-scene-title" aria-live="polite"')
       && stSrc.includes('class="st-narration" aria-live="polite"')
       && !stSrc.includes("bar.setAttribute('aria-live', 'polite');"),
@@ -13027,6 +13027,7 @@ async function main() {
     await checkKeilimStudioEnvironment(vite);
     await checkTopBarScrollLock(vite);
     await checkPass126ShaderStabilityAndFoleyBank(vite);
+    await checkPass126FullFrEsRuTranslationCoverage(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16526,6 +16527,228 @@ async function checkPass126ShaderStabilityAndFoleyBank(vite) {
   );
 
   console.log(`  PASS  Pass #126: ${ids.length} CC0 Foley clips (${(totalBytes / 1024).toFixed(1)} KB), sw mikdash-v${swVer}, gadolGlow locked to group & personHalo fix verified`);
+}
+
+async function checkPass126FullFrEsRuTranslationCoverage(vite) {
+  console.log('\nPass #126: Full French, Spanish & Russian Coverage, Lazy Loading, Guardrails, /translate Parity & v1.32.0');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const i18nMod = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const sourcesIdxMod = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const erasMod = await vite.ssrLoadModule('/src/data/eras.ts');
+  const grandeurMod = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const toursMod = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const ptMod = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const storiesMod = await vite.ssrLoadModule('/src/data/stories.ts');
+  const eventsMod = await vite.ssrLoadModule('/src/data/events.ts');
+  const parshaMod = await vite.ssrLoadModule('/src/data/parshaLinks.ts');
+  const changelogMod = await vite.ssrLoadModule('/src/data/changelog.ts');
+  const catMod = await vite.ssrLoadModule('/src/review/catalog.ts');
+  const yi = await vite.ssrLoadModule('/src/data/locales/yi.ts');
+  const yiContent = await vite.ssrLoadModule('/src/data/locales/yiContent.ts');
+  const yiSources = await vite.ssrLoadModule('/src/data/locales/yiSources.ts');
+  const yiTours = await vite.ssrLoadModule('/src/data/locales/yiTours.ts');
+  const yiPt = await vite.ssrLoadModule('/src/data/locales/yiPlaythroughs.ts');
+  const yiAv = await vite.ssrLoadModule('/src/data/locales/yiAvodah.ts');
+  const yiSt = await vite.ssrLoadModule('/src/data/locales/yiStories.ts');
+  const yiEv = await vite.ssrLoadModule('/src/data/locales/yiEvents.ts');
+  const yiPar = await vite.ssrLoadModule('/src/data/locales/yiParsha.ts');
+
+  // 1. Zero static value imports of locales/{fr,es,ru,yi}* across core runtime modules
+  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
+    const src = read(rel);
+    assert.doesNotMatch(
+      src,
+      /^\s*import\s+(?!type\b)(?:[^;']|\n(?!\s*import\b))*?from\s+['"][^'"]*locales\/(?:fr|es|ru|yi)/m,
+      `${rel} must not statically import locales/{fr,es,ru,yi}*`,
+    );
+  }
+
+  const forbiddenRe = /sefaria|septuagint|septante|septuaginta|септуагинта|10[\s-]+steps?[^.!?]{0,24}\bulam\b|mikdash\.farbreng\.org/i;
+  const divineRe = {
+    fr: /(?<![A-Za-zÀ-ÿ])(God|Dieu)(?![A-Za-zÀ-ÿ])/i,
+    es: /(?<![A-Za-zÀ-ÿ])(God|Dios)(?![A-Za-zÀ-ÿ])/i,
+    ru: /(?<![A-Za-zА-Яа-яЁё])(God|Бог(?:а|у|ом|е)?)(?![A-Za-zА-Яа-яЁё])/i,
+  };
+  const placeholdersOf = (s) => [...s.matchAll(/\{(\d+)\}/g)].map((m) => m[0]).sort().join(',');
+
+  const assertSchema = (label, actual, tmpl, allowOptional = new Set()) => {
+    if (typeof tmpl === 'string') {
+      assert.equal(typeof actual, 'string', `${label} must be a string`);
+      return;
+    }
+    if (typeof tmpl === 'function') {
+      assert.equal(typeof actual, 'function', `${label} must be a function`);
+      return;
+    }
+    if (Array.isArray(tmpl)) {
+      assert.ok(Array.isArray(actual), `${label} must be an array`);
+      assert.equal(actual.length, tmpl.length, `${label} array length mismatch (${actual.length} vs ${tmpl.length})`);
+      tmpl.forEach((item, i) => assertSchema(`${label}[${i}]`, actual[i], item, allowOptional));
+      return;
+    }
+    if (tmpl && typeof tmpl === 'object') {
+      assert.ok(actual && typeof actual === 'object' && !Array.isArray(actual), `${label} must be an object`);
+      for (const k of Object.keys(tmpl)) {
+        assert.ok(Object.hasOwn(actual, k), `${label} missing key "${k}"`);
+        assertSchema(`${label}.${k}`, actual[k], tmpl[k], allowOptional);
+      }
+      for (const k of Object.keys(actual)) {
+        if (!allowOptional.has(k)) {
+          assert.ok(Object.hasOwn(tmpl, k), `${label} has unexpected extra key "${k}"`);
+        }
+      }
+    }
+  };
+
+  let totalStrings = 0;
+  const auditStrings = (lang, label, val) => {
+    if (typeof val === 'string') {
+      totalStrings++;
+      assert.ok(val.trim().length > 0, `Pass #126 empty string in ${label}`);
+      assert.ok(!divineRe[lang].test(val), `Pass #126 non-reverent Divine name in ${label}: ${val.slice(0, 100)}`);
+      assert.ok(!forbiddenRe.test(val), `Pass #126 forbidden ref in ${label}: ${val.slice(0, 100)}`);
+      if (lang === 'ru' && val.length >= 12 && !label.endsWith('.brandHebrew')) {
+        const hasLetter = /[A-Za-zА-Яа-яЁё]/.test(val);
+        const hebrewOnly = /^[\u0590-\u05ff\s\d.,;:!?()[\]«»"'׳״־—–-]+$/.test(val);
+        if (hasLetter && !hebrewOnly) {
+          assert.ok(/[А-Яа-яЁё]/.test(val), `Pass #126 Russian prose missing Cyrillic in ${label}: ${val.slice(0, 100)}`);
+        }
+      }
+    } else if (Array.isArray(val)) {
+      val.forEach((v, i) => auditStrings(lang, `${label}[${i}]`, v));
+    } else if (val && typeof val === 'object') {
+      for (const [k, v] of Object.entries(val)) auditStrings(lang, `${label}.${k}`, v);
+    }
+  };
+
+  const sampleCtrl = shittosMod.SHITTAH_CONTROLS[0];
+  await sourcesIdxMod.ensureFullSources();
+  const hhEn = i18nMod.getLocalizedSource('har_habayis', 'en');
+  const yiMsgKeys = Object.keys(yi.LOCALE_YI.messages);
+  assert.ok(yiMsgKeys.length >= 510, `Expected >= 510 baseline messages keys in yi.ts, got ${yiMsgKeys.length}`);
+
+  const specs = [
+    ['fr', 'LOCALE_FR'],
+    ['es', 'LOCALE_ES'],
+    ['ru', 'LOCALE_RU'],
+  ];
+  const changelogsByLang = {};
+  for (const [lang, exportName] of specs) {
+    const baseMod = await vite.ssrLoadModule(`/src/data/locales/${lang}.ts`);
+    const basePack = baseMod[exportName];
+    const contentMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Content.ts`);
+    const srcMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Sources.ts`);
+    const tourMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Tours.ts`);
+    const ptLocMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Playthroughs.ts`);
+    const avMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Avodah.ts`);
+    const stMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Stories.ts`);
+    const evMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Events.ts`);
+    const parMod = await vite.ssrLoadModule(`/src/data/locales/${lang}Parsha.ts`);
+
+    const lc = contentMod.LOCALE_CONTENT;
+    const ls = srcMod.LOCALE_SOURCES;
+    const lt = tourMod.LOCALE_TOURS;
+    const lp = ptLocMod.LOCALE_PLAYTHROUGHS;
+    const la = avMod.LOCALE_AVODAH;
+    const lst = stMod.LOCALE_STORIES;
+    const lev = evMod.LOCALE_EVENTS;
+    const lpar = parMod.LOCALE_PARSHA;
+    changelogsByLang[lang] = lc.changelog;
+
+    // 2. Base pack parity (510 messages, placeholders, all 11 sections)
+    assert.deepEqual(Object.keys(basePack.messages).sort(), [...yiMsgKeys].sort(), `${lang}.messages keys mismatch vs yi.ts`);
+    for (const k of yiMsgKeys) {
+      assert.equal(placeholdersOf(basePack.messages[k]), placeholdersOf(yi.LOCALE_YI.messages[k]), `${lang}.messages.${k} placeholder mismatch`);
+    }
+    for (const sec of ['sourceCategories', 'eras', 'shittahZones', 'shittahPresets', 'shittahControls', 'stories', 'festivals', 'guidedTours', 'playthroughs', 'korbanos']) {
+      assert.deepEqual(Object.keys(basePack[sec]).sort(), Object.keys(yi.LOCALE_YI[sec]).sort(), `${lang}.${sec} keys mismatch vs yi.ts`);
+    }
+
+    // 3. Deep content parity against yi* schema templates & live catalogs
+    assertSchema(`${lang}.CONTENT`, lc, yiContent.LOCALE_CONTENT);
+    assertSchema(`${lang}.SOURCES`, ls, yiSources.LOCALE_SOURCES);
+    assertSchema(`${lang}.TOURS`, lt, yiTours.LOCALE_TOURS);
+    assertSchema(`${lang}.PLAYTHROUGHS`, lp, yiPt.LOCALE_PLAYTHROUGHS, new Set(['pressEToPrefix']));
+    assertSchema(`${lang}.AVODAH`, la, yiAv.LOCALE_AVODAH);
+    assertSchema(`${lang}.STORIES`, lst, yiSt.LOCALE_STORIES);
+    assertSchema(`${lang}.EVENTS`, lev, yiEv.LOCALE_EVENTS);
+    assertSchema(`${lang}.PARSHA`, lpar, yiPar.LOCALE_PARSHA);
+
+    for (const ch of Object.keys(i18nMod.CHAPTER_HE)) assert.ok(lc.chapters[ch], `${lang} missing chapter ${ch}`);
+    for (const p of Object.keys(i18nMod.POI_HE)) assert.ok(lc.pois[p], `${lang} missing poi ${p}`);
+    for (const e of sourcesMod.SOURCE_ENTRIES) assert.ok(ls[e.id], `${lang} missing source ${e.id}`);
+    for (const e of sourcesMod.SOURCE_LIBRARY) assert.ok(lc.sourceTitles[e.id], `${lang} missing sourceTitle ${e.id}`);
+    for (const c of shittosMod.SHITTAH_CONTROLS) {
+      assert.equal(lc.shittahSummaries[c.key]?.length, c.values.length, `${lang} shittahSummaries.${c.key} length mismatch`);
+    }
+    for (const era of erasMod.TEMPLE_ERAS) assert.ok(lc.eras[era.id], `${lang} missing era ${era.id}`);
+    for (const awe of grandeurMod.AWE_MOMENTS) assert.ok(lc.aweMoments[awe.id], `${lang} missing aweMoment ${awe.id}`);
+    for (const tr of toursMod.GUIDED_TOURS) assert.ok(lt[tr.id], `${lang} missing tour ${tr.id}`);
+    for (const pid of Object.keys(ptMod.PLAYTHROUGHS)) assert.ok(lp.playthroughs[pid], `${lang} missing playthrough ${pid}`);
+    for (const sid of Object.keys(storiesMod.TANACH_STORIES)) assert.ok(lst[sid], `${lang} missing story ${sid}`);
+    for (const ev of eventsMod.FESTIVAL_EVENTS) assert.ok(lev[ev.id], `${lang} missing event ${ev.id}`);
+    for (const pid of Object.keys(parshaMod.PARSHA_SPOTLIGHTS)) assert.ok(lpar[pid], `${lang} missing parsha ${pid}`);
+
+    // 4. Recursive string audit (including runtime-returned scaleRef & ptUi function strings)
+    auditStrings(lang, `${lang}.base`, basePack);
+    auditStrings(lang, `${lang}.content`, lc);
+    auditStrings(lang, `${lang}.content.scaleRefFn`, [
+      lc.scaleRef.sanctuaryLabel(100, '48.0', 16),
+      lc.scaleRef.towerBenchLabel(8, '24.0'),
+      lc.scaleRef.fieldMount(240),
+    ]);
+    auditStrings(lang, `${lang}.sources`, ls);
+    auditStrings(lang, `${lang}.tours`, lt);
+    auditStrings(lang, `${lang}.playthroughs`, lp);
+    auditStrings(lang, `${lang}.playthroughs.ptUiFn`, [
+      lp.ptUi.bikkurimPrompt(3),
+      lp.ptUi.stepOf(2, 5),
+      lp.ptUi.stepShort(2, 5),
+      lp.ptUi.toastDist(42),
+      lp.ptUi.toastNext('Kiyor', lp.ptUi.dirAhead),
+      lp.ptUi.vrDist(18),
+    ]);
+    auditStrings(lang, `${lang}.avodah`, la);
+    auditStrings(lang, `${lang}.stories`, lst);
+    auditStrings(lang, `${lang}.events`, lev);
+    auditStrings(lang, `${lang}.parsha`, lpar);
+
+    // 5. Runtime overlay checks
+    await i18nMod.ensureLocalePack(lang);
+    await i18nMod.ensureLocaleSources(lang);
+    const hhLoc = i18nMod.getLocalizedSource('har_habayis', lang);
+    assert.notEqual(hhLoc.summary, hhEn.summary, `getLocalizedSource(har_habayis, ${lang}) must differ from English`);
+    const ctrlLoc = i18nMod.localizeShittahControl(lang, sampleCtrl);
+    assert.notEqual(ctrlLoc.options[0].description, sampleCtrl.en.optionA.description, `localizeShittahControl(${lang}) description must differ from English`);
+  }
+
+  // 6. /translate catalog parity across all 6 languages
+  const coreEntries = await catMod.loadCoreCatalog();
+  const srcEntries = await catMod.loadSourcesCatalog();
+  const allCatalog = [...coreEntries, ...srcEntries];
+  for (const entry of allCatalog) {
+    for (const lg of ['en', 'he', 'yi', 'fr', 'ru', 'es']) {
+      assert.ok(entry.values[lg]?.trim().length > 0, `Catalog ${entry.id} untranslated in ${lg}`);
+    }
+  }
+
+  // 7. Changelog 1.34.0 & sw.js >= mikdash-v71
+  const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 71, `public/sw.js CACHE_NAME must be >= mikdash-v71 (got ${swVer})`);
+  const cl = changelogMod.CHANGELOG_ENTRIES.find((e) => e.version === '1.34.0');
+  assert.ok(cl, 'changelog.ts missing 1.34.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.34.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.34.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.34.0].title.he');
+  assert.doesNotMatch(cl.en.join(' '), /\bPass\s*#?\d+|\.ts\b|\.mjs\b/i, 'changelog 1.34.0 must stay plain-language');
+  assert.equal(yiContent.YI_CHANGELOG['1.34.0']?.items.length, cl.en.length, 'YI_CHANGELOG[1.34.0] length mismatch');
+  for (const lg of ['fr', 'es', 'ru']) {
+    assert.equal(changelogsByLang[lg]['1.34.0']?.items.length, cl.en.length, `${lg} CHANGELOG[1.34.0] length mismatch`);
+  }
+
+  console.log(`  PASS  Pass #126: ${totalStrings} FR/ES/RU strings, 100% parity across all 6 langs (${allCatalog.length} /translate entries), lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.34.0`);
 }
 
 main().catch((err) => {

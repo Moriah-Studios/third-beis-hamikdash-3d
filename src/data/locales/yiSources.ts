@@ -8,4 +8,6 @@ export const YI_SOURCES: Readonly<Record<string, YiSourceEntry>> = {
   ...YI_SOURCES_B,
 };
 
+export const LOCALE_SOURCES = YI_SOURCES;
+
 export default YI_SOURCES;

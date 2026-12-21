@@ -5,7 +5,7 @@
  * Loaded on demand. It never touches the scene: `ShittahCompareBarHost` does. Its styles are the `.cmp-*` rules in main.css.
  */
 import type { TempleEraId } from '../data/eras';
-import { baseLang, getYiContent, localizeShittahControl, localizeShittahPreset, t } from '../data/i18n';
+import { baseLang, getLocaleContent, localizeShittahControl, localizeShittahPreset, t } from '../data/i18n';
 import type { BaseLang, Lang } from '../data/i18n';
 import { diffShittahPresets } from '../data/shittahDiff';
 import type { ShittahDiffRow, ShittahDiffSummary, ShittahFocusCamera } from '../data/shittahDiff';
@@ -70,7 +70,7 @@ function word(lang: Lang, key: Word): string {
   try {
     return t(lang, key);
   } catch {
-    return getYiContent(lang)?.YI_COMPARE_BAR_WORDS[key] ?? FALLBACK[baseLang(lang)][key];
+    return getLocaleContent(lang)?.compareBarWords[key] ?? FALLBACK[baseLang(lang)][key];
   }
 }
 

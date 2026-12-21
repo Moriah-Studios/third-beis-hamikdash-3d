@@ -35,18 +35,18 @@ import {
   areHebrewSourcesLoaded,
   baseLang,
   ensureHebrewSources,
-  ensureYiParsha,
-  getYiAvodah,
-  getYiChapter,
-  getYiChangelog,
-  getYiContent,
-  getYiEra,
-  getYiEvents,
-  getYiMisc,
-  getYiParsha,
-  getYiPoi,
-  getYiPracticeLabel,
-  getYiSourceTitle,
+  ensureLocaleParsha,
+  getLocaleAvodah,
+  getLocaleChapter,
+  getLocaleChangelog,
+  getLocaleContent,
+  getLocaleEra,
+  getLocaleEvents,
+  getLocaleMisc,
+  getLocaleParsha,
+  getLocalePoi,
+  getLocalePracticeLabel,
+  getLocaleSourceTitle,
   isLang,
   isRtlLang,
   localizeEraName,
@@ -404,9 +404,15 @@ function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'
     const { [baseLang(lang)]: text, he } = chapter;
     return { title: text.title, hebrew: he.title, dimension: text.dimension, caption: text.subtitle, source: text.citation };
   }
-  const yiCh = getYiChapter(lang, chapter.id);
-  if (yiCh) {
-    return { title: yiCh.title, hebrew: yiCh.title, dimension: yiCh.dimension, caption: yiCh.caption, source: CHAPTER_HE[chapter.id]!.citation };
+  const locCh = getLocaleChapter(lang, chapter.id);
+  if (locCh) {
+    return {
+      title: locCh.title,
+      hebrew: isRtlLang(lang) ? locCh.title : chapter.hebrew,
+      dimension: locCh.dimension,
+      caption: locCh.caption,
+      source: isRtlLang(lang) ? CHAPTER_HE[chapter.id]!.citation : (CHAPTER_SOURCES[chapter.id] ?? chapter.source),
+    };
   }
   const he = CHAPTER_HE[chapter.id]!;
   return baseLang(lang) === 'he'
@@ -446,7 +452,7 @@ function template(lang: Lang): string {
 
 <header class="hud-top hud-panel">
   <div class="hud-brand">
-    <button type="button" class="hud-brand-trigger" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${lang === 'yi' ? 'בייטן תקופה / בית המקדש' : lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'}">
+    <button type="button" class="hud-brand-trigger" data-ref="eraTrigger" aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(getLocaleMisc(lang)?.eraTrigger ?? (lang === 'he' ? 'החלף תקופה / מקדש' : 'Switch Era / Beis HaMikdash'))}">
       <span class="hud-brand-row">
         <span class="hud-brand-he notranslate" data-ref="brandHebrew" lang="he" dir="rtl" translate="no"></span>
         <span class="hud-env-badge" data-ref="envBadge" data-env="${envKind}" title="${w(envTitle)}">${w(envLabel)}</span>
@@ -454,7 +460,7 @@ function template(lang: Lang): string {
       </span>
       ${lang !== 'he' ? '<span class="hud-brand-en" data-ref="brandTitle"></span>' : ''}
     </button>
-    <div class="hud-era-menu" data-ref="eraMenu" role="menu" aria-label="${lang === 'yi' ? 'קלייבט אַ תקופה אָדער בית המקדש' : lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'}" hidden>
+    <div class="hud-era-menu" data-ref="eraMenu" role="menu" aria-label="${escapeHtml(getLocaleMisc(lang)?.eraMenu ?? (lang === 'he' ? 'בחר תקופה או מקדש' : 'Choose Temple Era'))}" hidden>
       ${TEMPLE_ERAS.map((e) => {
         const heName = e.id === 'bayis_shlishi' ? t(lang, 'brandHebrew') : e.he.name;
         const enName = e.id === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, e).split(' (')[0]!;
@@ -561,7 +567,7 @@ function template(lang: Lang): string {
 
 <div class="hud-pad" data-ref="pad" role="application" aria-label="${w('movePad')}"><i data-ref="padKnob"></i></div>
 <button type="button" class="hud-walk-exit" data-ref="walkExit" hidden>${ICONS.exitWalk}<span>${w('exitWalk')}</span></button>
-<button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${lang === 'yi' ? 'אַרויסגיין פון היינטיגער שיכט' : lang === 'he' ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'}"><span data-ref="todayPillLabel">${lang === 'yi' ? 'היינטיגע שיכט · אַרויס' : lang === 'he' ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'}</span>${ICONS.close}</button>
+<button type="button" class="hud-today-pill" data-ref="todayPill" hidden aria-label="${escapeHtml(getLocaleMisc(lang)?.todayPillAria ?? (lang === 'he' ? 'יציאה משכבת ימינו' : 'Exit present-day overlay'))}"><span data-ref="todayPillLabel">${escapeHtml(getLocaleMisc(lang)?.todayPillLabel ?? (lang === 'he' ? 'שכבת ימינו · יציאה' : 'Present-Day Overlay · Exit'))}</span>${ICONS.close}</button>
 
 <footer class="hud-timeline hud-panel">
   <div class="hud-now-playing" data-ref="nowPlaying" role="status" aria-live="polite" hidden>
@@ -598,9 +604,9 @@ function template(lang: Lang): string {
       <article class="hud-parsha-card" data-ref="parshaCard" hidden>
         <div class="hud-parsha-head">
           <p class="hud-parsha-eyebrow" data-ref="parshaEyebrow"></p>
-          <div class="hud-parsha-loc" role="group" aria-label="${escapeHtml(isRtlLang(lang) ? 'לוח הקריאה' : 'Reading schedule')}">
-            <button type="button" data-ref="parshaDiaspora" aria-pressed="true">${isRtlLang(lang) ? 'חו״ל' : 'Diaspora'}</button>
-            <button type="button" data-ref="parshaIsrael" aria-pressed="false">${isRtlLang(lang) ? 'ארץ ישראל' : 'Israel'}</button>
+          <div class="hud-parsha-loc" role="group" aria-label="${escapeHtml(getLocaleMisc(lang)?.readingSchedule ?? (isRtlLang(lang) ? 'לוח הקריאה' : 'Reading schedule'))}">
+            <button type="button" data-ref="parshaDiaspora" aria-pressed="true">${escapeHtml(getLocaleMisc(lang)?.diaspora ?? (isRtlLang(lang) ? 'חו״ל' : 'Diaspora'))}</button>
+            <button type="button" data-ref="parshaIsrael" aria-pressed="false">${escapeHtml(getLocaleMisc(lang)?.israel ?? (isRtlLang(lang) ? 'ארץ ישראל' : 'Israel'))}</button>
           </div>
         </div>
         <h4 class="hud-parsha-title" data-ref="parshaTitle"></h4>
@@ -768,15 +774,15 @@ function template(lang: Lang): string {
 }
 
 const practiceBadge = (event: FestivalEventSpec, events: EventLibrary, lang: Lang): string =>
-  `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(getYiPracticeLabel(lang, event.practice) ?? events.FESTIVAL_PRACTICE_LABELS[event.practice][baseLang(lang)])}</span>`;
+  `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(getLocalePracticeLabel(lang, event.practice) ?? events.FESTIVAL_PRACTICE_LABELS[event.practice][baseLang(lang)])}</span>`;
 
 /** What the sources say about the event in the era in view, and which sources those are. */
 const eraNote = (event: FestivalEventSpec, lang: Lang): string => {
   const eff = baseLang(lang);
   const { eraNote: note, citations } = event[eff];
-  const yiNote = getYiEvents(lang)?.[event.id]?.eraNote;
+  const locNote = getLocaleEvents(lang)?.[event.id]?.eraNote;
   const sources = citations.map(({ work, ref }) => `${work} ${ref}`).join(' · ');
-  return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[event.era]))}</b> ${escapeHtml(yiNote ?? note)}${
+  return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[event.era]))}</b> ${escapeHtml(locNote ?? note)}${
     sources ? ` <cite>${escapeHtml(sources)}</cite>` : ''}</p>`;
 };
 
@@ -787,13 +793,13 @@ const panelHead = (lang: Lang, title: string, note: string): string => `
   </header>`;
 
 const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): string => {
-  const yiAv = getYiAvodah(lang);
-  const yiEv = getYiEvents(lang);
+  const locAv = getLocaleAvodah(lang);
+  const locEv = getLocaleEvents(lang);
   return `
       <ol>${guide.stages.map((stage, i) => {
-        const yiTitle = (yiAv?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string }>> }>> | undefined)?.[guide.id]?.stages[stage.id]?.title
-          ?? yiEv?.[guide.id]?.stages[stage.id]?.title;
-        const title = yiTitle ?? (guide.id === 'korbanos'
+        const locTitle = locAv?.sequences[guide.id]?.stages[stage.id]?.title
+          ?? locEv?.[guide.id]?.stages[stage.id]?.title;
+        const title = locTitle ?? (guide.id === 'korbanos'
           ? localizeKorbanStageTitle(lang, stage.id, stage[baseLang(lang)].title)
           : stage[baseLang(lang)].title);
         return `
@@ -809,15 +815,15 @@ const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | n
   const eff = baseLang(lang);
   const { getSequenceForEra, INDIVIDUAL_KORBAN_CLASSIFICATION } = sequences;
   const tamid = getSequenceForEra('tamid', era);
-  const yiSeqs = getYiAvodah(lang)?.YI_AVODAH_SEQUENCES;
+  const locSeqs = getLocaleAvodah(lang)?.sequences;
   const text = tamid[eff];
-  const tamidTitle = yiSeqs?.tamid.title ?? text.title;
-  const tamidSub = yiSeqs?.tamid.subtitle ?? text.subtitle;
-  const tamidOver = yiSeqs?.tamid.overview ?? text.overview;
+  const tamidTitle = locSeqs?.tamid?.title ?? text.title;
+  const tamidSub = locSeqs?.tamid?.subtitle ?? text.subtitle;
+  const tamidOver = locSeqs?.tamid?.overview ?? text.overview;
   const korbanos = getSequenceForEra('korbanos', era);
   const order = korbanos[eff];
-  const korbSub = yiSeqs?.korbanos.subtitle ?? order.subtitle;
-  const korbOver = yiSeqs?.korbanos.overview ?? order.overview;
+  const korbSub = locSeqs?.korbanos?.subtitle ?? order.subtitle;
+  const korbOver = locSeqs?.korbanos?.overview ?? order.overview;
   const individualCards = INDIVIDUAL_KORBAN_SEQUENCE_IDS.map((id) => {
     const seq = getSequenceForEra(id, era);
     const seqText = seq[eff];
@@ -885,12 +891,12 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
     const guide = isFestival(id) ? events?.getEventForEra(id, era) : sequences?.getSequenceForEra(id, era);
     if (!guide) return '';
     const text = guide[eff];
-    const yiEv = getYiEvents(lang)?.[id];
-    const yiSeq = id === 'yom_kippur' ? getYiAvodah(lang)?.YI_AVODAH_SEQUENCES.yom_kippur : undefined;
-    const displayTitle = id === 'yom_kippur' ? t(lang, 'yom_kippur') : (yiEv?.title ?? localizeFestivalTitle(lang, id, text.title));
-    const displaySub = yiEv?.subtitle ?? yiSeq?.subtitle ?? text.subtitle;
-    const displayBadge = 'practice' in guide ? (yiEv?.badge ?? guide[eff].badge) : '';
-    const displayOver = yiEv?.overview ?? yiSeq?.overview ?? text.overview;
+    const locEv = getLocaleEvents(lang)?.[id];
+    const locSeq = id === 'yom_kippur' ? getLocaleAvodah(lang)?.sequences.yom_kippur : undefined;
+    const displayTitle = id === 'yom_kippur' ? t(lang, 'yom_kippur') : (locEv?.title ?? localizeFestivalTitle(lang, id, text.title));
+    const displaySub = locEv?.subtitle ?? locSeq?.subtitle ?? text.subtitle;
+    const displayBadge = 'practice' in guide ? (locEv?.badge ?? guide[eff].badge) : '';
+    const displayOver = locEv?.overview ?? locSeq?.overview ?? text.overview;
     return `
   <section class="sequence">
     <h4>${escapeHtml(displayTitle)}</h4>
@@ -922,33 +928,27 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
 /** The date without its year, which has no room in the pill. */
 const shortDate = (moment: LiveMikdashMoment, lang: Lang): string => moment.hebrewDate.formatted[baseLang(lang)].replace(/ \S+$/, '');
 
-const YI_AVODAH_WINDOWS: Readonly<Record<string, { readonly label: string; readonly active: string }>> = {
-  night_watch: { label: 'די נאַכט־שמירה', active: '24 וואַך־פּלעצער · פייער־קוילן אַ גאַנצע נאַכט' },
-  tamid_morning: { label: 'תמיד של שחר', active: 'תמיד · קטורת · מנורה · ברכת כהנים · שיר של יום' },
-  midday_korbanos: { label: 'קרבנות פון מיטאָג', active: 'נדרים און נדבות · מזבח · כיור · שולחן' },
-  tamid_afternoon: { label: 'תמיד של בין הערביים', active: 'תמיד · קטורת · שיר של יום' },
-  evening_lamps: { label: 'אָנצינדן די מנורה', active: 'הטבת און אָנצינדן די מנורה · אברים · פאַרשליסן טויערן' },
-};
 const avodahWinLabel = (win: ReturnType<typeof avodahWindowForHour>, lang: Lang): string =>
-  (lang === 'yi' ? YI_AVODAH_WINDOWS[win.id]?.label : undefined) ?? win[baseLang(lang)].label;
+  getLocaleMisc(lang)?.avodahWindows[win.id]?.label ?? win[baseLang(lang)].label;
 
 const shirOf = ({ shirShelYom: { day, psalm, psalmHe, title } }: LiveMikdashMoment, lang: Lang): string => {
   const eff = baseLang(lang);
-  const yiShir = getYiContent(lang)?.YI_SHIR_SHEL_YOM[psalm];
-  return t(lang, 'liveShir', yiShir?.dayName ?? day[eff], eff === 'he' ? psalmHe : psalm, yiShir?.opening ?? title[eff]);
+  const locShir = getLocaleContent(lang)?.shirShelYom[psalm];
+  return t(lang, 'liveShir', locShir?.dayName ?? day[eff], eff === 'he' ? psalmHe : psalm, locShir?.opening ?? title[eff]);
 };
 
 const liveMomentTitle = (moment: LiveMikdashMoment, lang: Lang): string => {
-  if (lang === 'yi') {
+  const locContent = getLocaleContent(lang);
+  if (locContent) {
     const slotTitle = moment.kind === 'sequence' && 'dailySlotId' in moment
-      ? getYiContent(lang)?.YI_DAILY_AVODAH_SLOTS[moment.dailySlotId]?.title
+      ? locContent.dailyAvodahSlots[moment.dailySlotId]?.title
       : undefined;
     if (slotTitle) return slotTitle;
     if (moment.kind === 'sequence') {
-      const seqStage = (getYiAvodah(lang)?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string }>> }>> | undefined)?.[moment.sequenceId]?.stages[moment.stageId]?.title;
+      const seqStage = getLocaleAvodah(lang)?.sequences[moment.sequenceId]?.stages[moment.stageId]?.title;
       if (seqStage) return seqStage;
     } else if (moment.kind === 'event') {
-      const evStage = getYiEvents(lang)?.[moment.eventId]?.stages[moment.stageId]?.title;
+      const evStage = getLocaleEvents(lang)?.[moment.eventId]?.stages[moment.stageId]?.title;
       if (evStage) return evStage;
     }
   }
@@ -956,12 +956,13 @@ const liveMomentTitle = (moment: LiveMikdashMoment, lang: Lang): string => {
 };
 
 const yiFastStoryText = (storyId: string, timing: 'today' | 'upcoming', lang: Lang): { badge: string; cta: string; title: string } | null => {
-  const fast = getYiContent(lang)?.YI_FAST_DAYS[storyId];
-  if (!fast) return null;
-  const badge = timing === 'today' ? 'היינט' : 'באַלד';
+  const fast = getLocaleContent(lang)?.fastDays[storyId];
+  const misc = getLocaleMisc(lang);
+  if (!fast || !misc) return null;
+  const badge = timing === 'today' ? misc.fastTodayBadge : misc.fastUpcomingBadge;
   return {
     badge,
-    cta: `${fast.title} · קוקט דעם סיפור`,
+    cta: `${fast.title} · ${misc.fastWatchSuffix}`,
     title: fast.note,
   };
 };
@@ -978,12 +979,13 @@ const isHiddenNightMoment = (moment: LiveMikdashMoment, isNight: boolean): boole
 const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang, hideNightLabel = false): string => {
   const eff = baseLang(lang);
   const { heading, window: { start, end }, source, notes, observances, hebrewDate } = moment;
-  const headingText = lang === 'yi'
+  const locMisc = getLocaleMisc(lang);
+  const headingText = locMisc
     ? (moment.kind === 'sequence' && moment.sequenceId === 'yom_kippur'
-      ? (getYiAvodah(lang)?.YI_AVODAH_SEQUENCES.yom_kippur.title ?? heading[eff])
+      ? (getLocaleAvodah(lang)?.sequences.yom_kippur?.title ?? heading[eff])
       : moment.kind === 'event'
-        ? (getYiEvents(lang)?.[moment.eventId]?.title ?? heading[eff])
-        : 'די טעגליכע עבודה')
+        ? (getLocaleEvents(lang)?.[moment.eventId]?.title ?? heading[eff])
+        : locMisc.dailyAvodahHeading)
     : heading[eff];
   // The heading is the name of the festival itself when the hour belongs to one.
   const days = observances.map((one) => one[eff]).filter((name) => hideNightLabel || name !== heading[eff]);
@@ -993,15 +995,15 @@ const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang, h
   <p>${escapeHtml(shirOf(moment, lang))}</p>
   ${following ? '' : `<p class="live-return">${escapeHtml(t(lang, 'liveReturn'))}</p>`}`;
   }
-  const yiSlotDetail = lang === 'yi' && moment.kind === 'sequence' && 'dailySlotId' in moment
-    ? getYiContent(lang)?.YI_DAILY_AVODAH_SLOTS[moment.dailySlotId]?.detail
+  const locSlotDetail = moment.kind === 'sequence' && 'dailySlotId' in moment
+    ? getLocaleContent(lang)?.dailyAvodahSlots[moment.dailySlotId]?.detail
     : undefined;
   return `
   <p class="live-day">${escapeHtml([hebrewDate.formatted[eff], ...days].join(' · '))}</p>
   <h3>${escapeHtml(liveMomentTitle(moment, lang))}</h3>
   <p>${escapeHtml(`${headingText} · ${t(lang, 'liveHours', start, end)}`)}</p>
   <p>${escapeHtml(shirOf(moment, lang))}</p>
-  ${yiSlotDetail ? `<p>${escapeHtml(yiSlotDetail)}</p>` : notes.map((note) => `<p>${escapeHtml(note[eff])}</p>`).join('')}
+  ${locSlotDetail ? `<p>${escapeHtml(locSlotDetail)}</p>` : notes.map((note) => `<p>${escapeHtml(note[eff])}</p>`).join('')}` + `
   <p><cite>${escapeHtml(source[eff])}</cite></p>
   ${following ? '' : `<p class="live-return">${escapeHtml(t(lang, 'liveReturn'))}</p>`}`;
 };
@@ -1209,10 +1211,10 @@ class WhatsNewModal extends HudWindow {
   <div class="apps-body" tabindex="0" role="region" aria-labelledby="whats-new-title">
     <p class="apps-lede" id="whats-new-lede">${w('whatsNewLede')}</p>
     ${this.entries.map((entry) => {
-      const yiCl = getYiChangelog(lang, entry.version);
-      const clDate = yiCl?.date ?? entry.date[eff];
-      const clTitle = yiCl?.title ?? entry.title[eff];
-      const clItems = yiCl?.items ?? entry[eff];
+      const locCl = getLocaleChangelog(lang, entry.version);
+      const clDate = locCl?.date ?? entry.date[eff];
+      const clTitle = locCl?.title ?? entry.title[eff];
+      const clItems = locCl?.items ?? entry[eff];
       return `
     <article class="news-entry" data-version="${escapeHtml(entry.version)}">
       <p class="news-meta"><b>${version(entry.version)}</b> <time datetime="${escapeHtml(entry.released)}">${escapeHtml(clDate)}</time></p>
@@ -1519,9 +1521,10 @@ export class TempleHUD {
     const deg = (((-this.viewerYaw * 180) / Math.PI) % 360 + 360) % 360;
     const dirIdx = Math.round(deg / 45) % 8;
     const COMPASS_EN = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'] as const;
-    const COMPASS_HE = getYiMisc(this.lang)?.compass ?? ['צפונה', 'צפון־מזרחה', 'מזרחה', 'דרום־מזרחה', 'דרומה', 'דרום־מערבה', 'מערבה', 'צפון־מערבה'] as const;
+    const COMPASS_HE = ['צפונה', 'צפון־מזרחה', 'מזרחה', 'דרום־מזרחה', 'דרומה', 'דרום־מערבה', 'מערבה', 'צפון־מערבה'] as const;
     const eff = baseLang(this.lang);
-    const facing = eff === 'he' ? COMPASS_HE[dirIdx]! : COMPASS_EN[dirIdx]!;
+    const compassArr = getLocaleMisc(this.lang)?.compass ?? (eff === 'he' ? COMPASS_HE : COMPASS_EN);
+    const facing = compassArr[dirIdx]!;
     const modeWord = this.film.mode === 'cinematic'
       ? t(this.lang, 'tourModeFilm')
       : t(this.lang, this.film.walking ? 'tourModeWalking' : 'tourModeAerial');
@@ -1536,7 +1539,7 @@ export class TempleHUD {
         if (d < bestDist) {
           bestDist = d;
           nearestKey = `poi:${poi.id}`;
-          nearestLabel = getYiPoi(this.lang, poi.id)?.title ?? (eff === 'he' ? (POI_HE[poi.id]?.title ?? poi.hebrew) : poi.title);
+          nearestLabel = getLocalePoi(this.lang, poi.id)?.title ?? (eff === 'he' ? (POI_HE[poi.id]?.title ?? poi.hebrew) : poi.title);
         }
       }
     } else {
@@ -1546,7 +1549,7 @@ export class TempleHUD {
         if (d < bestDist) {
           bestDist = d;
           nearestKey = `hl:${h.id}`;
-          nearestLabel = getYiEra(this.lang, era)?.highlights[h.id]?.label ?? h[eff].label;
+          nearestLabel = getLocaleEra(this.lang, era)?.highlights[h.id]?.label ?? h[eff].label;
         }
       }
     }
@@ -1555,8 +1558,8 @@ export class TempleHUD {
     if (sig === this.lastTourLocSig) return;
     this.lastTourLocSig = sig;
     const eraName = localizeEraName(this.lang, TEMPLE_ERA_MAP[era]);
-    const yiZone = getYiContent(this.lang)?.YI_MINIMAP_ZONES[zone.id];
-    const zoneText = yiZone ? { ...zone[eff], name: yiZone.name, entryRule: yiZone.entryRule } : zone[eff];
+    const locZone = getLocaleContent(this.lang)?.minimapZones[zone.id];
+    const zoneText = locZone ? { ...zone[eff], name: locZone.name, entryRule: locZone.entryRule } : zone[eff];
     box.innerHTML = `
       <div class="tour-here-top">
         <span class="tour-here-eyebrow">${escapeHtml(t(this.lang, 'tourYouAreHere'))}</span>
@@ -1788,18 +1791,19 @@ export class TempleHUD {
       todayPill.hidden = !todayActive;
       if (todayActive) {
         const isOnly = state.today === 'present_only';
+        const misc = getLocaleMisc(lang);
         this.write(
           'todayPillLabel',
-          lang === 'yi'
-            ? (isOnly ? 'היינטיגער אָרט · אַרויס' : 'היינטיגע שיכט · אַרויס')
+          misc
+            ? (isOnly ? misc.todayPillPresentLabel : misc.todayPillLabel)
             : lang === 'he'
               ? (isOnly ? 'המקום בימינו · יציאה' : 'שכבת ימינו · יציאה')
               : (isOnly ? 'Present-Day Site · Exit' : 'Present-Day Overlay · Exit'),
         );
         todayPill.setAttribute(
           'aria-label',
-          lang === 'yi'
-            ? (isOnly ? 'אַרויסגיין פון היינטיגער אַנזיכט' : 'אַרויסגיין פון היינטיגער שיכט')
+          misc
+            ? (isOnly ? misc.todayPillPresentAria : misc.todayPillAria)
             : lang === 'he'
               ? (isOnly ? 'יציאה מתצוגת ימינו' : 'יציאה משכבת ימינו')
               : (isOnly ? 'Exit present-day site' : 'Exit present-day overlay'),
@@ -2260,9 +2264,8 @@ export class TempleHUD {
     if (this.changed('timeWindow', `${win.id}|${lang}`)) {
       const wLabel = avodahWinLabel(win, lang);
       this.write('timeLabel', wLabel);
-      this.ref('timeBox').title = lang === 'yi'
-        ? (YI_AVODAH_WINDOWS[win.id]?.active ?? win.he.active)
-        : (eff === 'he' ? win.he.active : `${win.en.active} · ${win.source}`);
+      this.ref('timeBox').title = getLocaleMisc(lang)?.avodahWindows[win.id]?.active
+        ?? (eff === 'he' ? win.he.active : `${win.en.active} · ${win.source}`);
       slider.setAttribute('aria-valuetext', `${clock} · ${wLabel}`);
     }
   }
@@ -2507,12 +2510,12 @@ export class TempleHUD {
     const eff = baseLang(this.lang);
     const currentStage = guide.stages[sequence.stage];
     if (!currentStage) return;
-    const yiAv = getYiAvodah(this.lang);
-    const yiEv = getYiEvents(this.lang);
-    const yiStage = (yiAv?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string; readonly narration: string }>> }>> | undefined)?.[sequence.id]?.stages[currentStage.id]
-      ?? yiEv?.[sequence.id]?.stages[currentStage.id];
-    const headline = yiAv?.YI_AVODAH_GUIDES[sequence.id]?.[currentStage.id]?.headline ?? this.activeStageGuide?.headline[eff] ?? '';
-    const spoken = [yiStage?.title ?? currentStage[eff].title, headline, yiStage?.narration ?? currentStage[eff].narration].filter(Boolean).join('. ');
+    const locAv = getLocaleAvodah(this.lang);
+    const locEv = getLocaleEvents(this.lang);
+    const locStage = locAv?.sequences[sequence.id]?.stages[currentStage.id]
+      ?? locEv?.[sequence.id]?.stages[currentStage.id];
+    const headline = locAv?.guides[sequence.id]?.[currentStage.id]?.headline ?? this.activeStageGuide?.headline[eff] ?? '';
+    const spoken = [locStage?.title ?? currentStage[eff].title, headline, locStage?.narration ?? currentStage[eff].narration].filter(Boolean).join('. ');
     void this.ensureStageNarrator().then((narrator) => {
       if (!narrator || !this.stageVoiceOn || !this.actions.state.sequence) return;
       narrator.speak(spoken, this.lang, () => {
@@ -2580,8 +2583,8 @@ export class TempleHUD {
       el.hidden = false;
       el.dataset.accent = spec.accent ?? 'gold';
       const span = el.querySelector('span');
-      const yiCallout = sequence ? getYiAvodah(this.lang)?.YI_AVODAH_GUIDES[sequence.id]?.[stageSpec.id]?.callouts[spec.id] : undefined;
-      const label = yiCallout ?? spec[eff];
+      const locCallout = sequence ? getLocaleAvodah(this.lang)?.guides[sequence.id]?.[stageSpec.id]?.callouts[spec.id] : undefined;
+      const label = locCallout ?? spec[eff];
       if (span && span.textContent !== label) span.textContent = label;
       el.style.left = `${clampedX.toFixed(1)}px`;
       el.style.top = `${clampedY.toFixed(1)}px`;
@@ -2625,24 +2628,26 @@ export class TempleHUD {
         const currentStage = stages[sequence.stage]!;
         const stageGuide = avodahGuide?.getAvodahStageGuide(sequence.id, currentStage.id, currentStage, era, shittah) ?? null;
         this.activeStageGuide = stageGuide;
-        const yiAv = getYiAvodah(this.lang);
-        const yiEv = getYiEvents(this.lang);
-        const yiSeqs = yiAv?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly title: string; readonly stages: Readonly<Record<string, { readonly title: string; readonly subtitle: string; readonly narration: string; readonly rashiAlt?: { readonly title: string; readonly subtitle: string; readonly narration: string } }>> }>> | undefined;
+        const locAv = getLocaleAvodah(this.lang);
+        const locEv = getLocaleEvents(this.lang);
+        const locSeqs = locAv?.sequences;
         const guideTitle = sequence.id === 'yom_kippur'
           ? t(this.lang, 'yom_kippur')
-          : yiSeqs?.[sequence.id]?.title
-            ?? yiEv?.[sequence.id]?.title
+          : locSeqs?.[sequence.id]?.title
+            ?? locEv?.[sequence.id]?.title
             ?? (isIndividualKorbanSequenceId(sequence.id)
               ? localizeKorbanStageTitle(this.lang, sequence.id, text.title)
               : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title);
         // The number comes first, so that a long name never hides it. What is cut short can be read in the tooltip.
         const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle}`;
-        const yiStage = yiSeqs?.[sequence.id]?.stages[currentStage.id]
-          ?? yiEv?.[sequence.id]?.stages[currentStage.id];
-        const yiRashi = sequence.id === 'yom_kippur' && shittah.yomKippurMusafOrder === 'r_eliezer_afternoon' && yiStage && 'rashiAlt' in yiStage && yiStage.rashiAlt;
-        const yiG = yiAv?.YI_AVODAH_GUIDES[sequence.id]?.[currentStage.id];
-        const title = yiRashi ? yiStage.rashiAlt!.title : (yiStage?.title ?? currentStage[eff].title);
-        const headline = yiG?.headline ?? stageGuide?.headline[eff] ?? (yiStage?.subtitle ?? currentStage[eff].subtitle);
+        const locStage = locSeqs?.[sequence.id]?.stages[currentStage.id]
+          ?? locEv?.[sequence.id]?.stages[currentStage.id];
+        const locRashiAlt = sequence.id === 'yom_kippur' && shittah.yomKippurMusafOrder === 'r_eliezer_afternoon'
+          ? locSeqs?.yom_kippur?.stages[currentStage.id]?.rashiAlt
+          : undefined;
+        const locG = locAv?.guides[sequence.id]?.[currentStage.id];
+        const title = locRashiAlt?.title ?? locStage?.title ?? currentStage[eff].title;
+        const headline = locG?.headline ?? stageGuide?.headline[eff] ?? (locStage?.subtitle ?? currentStage[eff].subtitle);
         this.write('stageCount', count);
         this.write('stageTitle', title);
         this.write('stageHeadline', headline);
@@ -2730,25 +2735,30 @@ export class TempleHUD {
     if (stage) {
       const text = stage[baseLang(lang)];
       const seqId = this.actions.state.sequence?.id;
-      const yiStage = seqId
-        ? ((getYiAvodah(lang)?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string; readonly subtitle: string; readonly narration: string }>> }>> | undefined)?.[seqId]?.stages[stage.id]
-          ?? getYiEvents(lang)?.[seqId]?.stages[stage.id])
+      const locStage = seqId
+        ? (getLocaleAvodah(lang)?.sequences[seqId]?.stages[stage.id] ?? getLocaleEvents(lang)?.[seqId]?.stages[stage.id])
         : undefined;
       content = {
-        title: yiStage?.title ?? text.title,
-        hebrew: yiStage?.title ?? stage.he.title,
-        dimension: yiStage?.subtitle ?? text.subtitle,
-        caption: yiStage?.narration ?? text.narration,
+        title: locStage?.title ?? text.title,
+        hebrew: isRtlLang(lang) ? (locStage?.title ?? stage.he.title) : stage.he.title,
+        dimension: locStage?.subtitle ?? text.subtitle,
+        caption: locStage?.narration ?? text.narration,
         source: text.citations.map((c) => `${c.work} ${c.ref}`).join(' · '),
       };
     } else if (cinematic) content = chapterWords(chapter, lang);
     else if (typeof place === 'string') {
       const poi = POI_LIST.find((p) => p.id === place);
       if (!poi) return;
-      const yiPoi = getYiPoi(lang, poi.id);
+      const locPoi = getLocalePoi(lang, poi.id);
       const he = POI_HE[poi.id]!;
-      content = yiPoi
-        ? { title: yiPoi.title, hebrew: yiPoi.title, dimension: yiPoi.dimension, caption: yiPoi.caption, source: he.citation }
+      content = locPoi
+        ? {
+            title: locPoi.title,
+            hebrew: isRtlLang(lang) ? locPoi.title : poi.hebrew,
+            dimension: locPoi.dimension,
+            caption: locPoi.caption,
+            source: isRtlLang(lang) ? he.citation : poi.source,
+          }
         : isRtlLang(lang)
           ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle, source: he.citation }
           : { title: poi.title, hebrew: poi.hebrew, dimension: DIMENSIONS[poi.id] ?? '', caption: poi.caption, source: poi.source };
@@ -3194,14 +3204,14 @@ export class TempleHUD {
       if (!actions.state.sequence) {
         this.setFocus(`era:${era}`, (lang) => {
           const entry = TEMPLE_ERA_MAP[era as TempleEraId];
-          const yiEra = getYiEra(lang, era);
+          const locEra = getLocaleEra(lang, era);
           const { [baseLang(lang)]: text, he } = entry;
           return {
             title: localizeEraName(lang, entry),
-            hebrew: yiEra?.name ?? he.name,
-            dimension: yiEra?.subtitle ?? text.subtitle,
-            caption: yiEra?.summary ?? text.summary,
-            source: yiEra?.period ?? text.period,
+            hebrew: locEra?.name ?? he.name,
+            dimension: locEra?.subtitle ?? text.subtitle,
+            caption: locEra?.summary ?? text.summary,
+            source: locEra?.period ?? text.period,
           };
         });
       }
@@ -3211,13 +3221,13 @@ export class TempleHUD {
       actions.playSequence(false);
       this.flyTo(view.cameraAmos);
       this.setFocus(`highlight:${highlight}`, (lang) => {
-        const yiHl = getYiEra(lang, actions.state.era)?.highlights[highlight];
+        const locHl = getLocaleEra(lang, actions.state.era)?.highlights[highlight];
         const { [baseLang(lang)]: text, he } = view;
         return {
-          title: yiHl?.label ?? text.label,
-          hebrew: yiHl?.label ?? he.label,
+          title: locHl?.label ?? text.label,
+          hebrew: locHl?.label ?? he.label,
           dimension: '',
-          caption: yiHl?.detail ?? text.detail,
+          caption: locHl?.detail ?? text.detail,
           source: text.citation,
         };
       });
@@ -3547,17 +3557,17 @@ export class TempleHUD {
     try {
       const [{ getWeeklyParshaSpotlight, isDefaultIsraelTimezone }] = await Promise.all([
         import('../data/parshaLinks'),
-        this.lang === 'yi' ? ensureYiParsha().catch(() => {}) : Promise.resolve(),
+        getLocaleParsha(this.lang) ? Promise.resolve() : ensureLocaleParsha(this.lang).catch(() => {}),
       ]);
       if (!card.isConnected || !button.isConnected) return;
       const israel = this.parshaIsrael ?? isDefaultIsraelTimezone();
       const week = getWeeklyParshaSpotlight(new Date(), { israel });
       const eff = baseLang(this.lang);
-      const yiP = getYiParsha(this.lang)?.[week.id];
-      const weekLabel = t(this.lang, 'thisWeek', yiP?.parshaName ?? week.parshaName[eff]);
+      const locP = getLocaleParsha(this.lang)?.[week.id];
+      const weekLabel = t(this.lang, 'thisWeek', locP?.parshaName ?? week.parshaName[eff]);
       eyebrow.textContent = weekLabel;
-      title.textContent = yiP?.title ?? week.title[eff];
-      summary.textContent = yiP?.summary ?? week.summary[eff];
+      title.textContent = locP?.title ?? week.title[eff];
+      summary.textContent = locP?.summary ?? week.summary[eff];
       cite.textContent = week.citation[eff];
       card.dataset.differs = String(week.differsByLocation);
       diasporaBtn.setAttribute('aria-pressed', String(!israel));
@@ -3572,10 +3582,10 @@ export class TempleHUD {
         this.parshaIsrael = true;
         void this.loadSpotlight();
       };
-      const actionLbl = yiP?.actionLabel ?? week.actionLabel[eff];
+      const actionLbl = locP?.actionLabel ?? week.actionLabel[eff];
       button.innerHTML = `<span>${escapeHtml(actionLbl)}</span><span class="hud-parsha-cta-icon">${ICONS.next}</span>`;
       button.setAttribute('aria-label', `${weekLabel} — ${actionLbl}`);
-      button.title = `${yiP?.title ?? week.title[eff]} · ${actionLbl}`;
+      button.title = `${locP?.title ?? week.title[eff]} · ${actionLbl}`;
       button.onclick = () => {
         this.closeOverlays();
         this.actions.openSpotlight(week);
@@ -3877,12 +3887,16 @@ export class TempleHUD {
       const eraName = lang === 'he'
         ? (era === 'bayis_shlishi' ? t(lang, 'brandHebrew') : TEMPLE_ERA_MAP[era].he.name)
         : (era === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]).split(' (')[0]!);
-      const filmSuffix = lang === 'yi' ? `פילם: ${eraName}` : lang === 'he' ? `סרט ${eraName}` : `${eraName} Film`;
+      const misc = getLocaleMisc(lang);
+      const filmSuffix = misc
+        ? misc.filmSuffix.replace('{0}', eraName)
+        : lang === 'he' ? `סרט ${eraName}` : `${eraName} Film`;
       const chapterTitle = 'en' in chapter ? chapterWords(chapter, lang).title : t(lang, chapter.id);
       title = chapterTitle ? `${filmSuffix} · ${chapterTitle}` : filmSuffix;
     }
-    const label = lang === 'yi'
-      ? (isPlaying ? 'שפּילט יעצט' : 'אָפּגעשטעלט')
+    const miscNow = getLocaleMisc(lang);
+    const label = miscNow
+      ? (isPlaying ? miscNow.nowPlaying : miscNow.paused)
       : lang === 'he'
         ? (isPlaying ? 'מנגן כעת' : 'מושהה')
         : (isPlaying ? 'Now Playing' : 'Paused');
@@ -4129,7 +4143,7 @@ export class TempleHUD {
       renderer: state.rendererSummary ?? (state.renderer === 'webgpu' ? 'WebGPU' : 'WebGL2'),
       lang,
       sourceId: entry ? entry.id : null,
-      sourceTitle: entry ? (getYiSourceTitle(lang, entry.id) ?? (eff === 'he' ? entry.titleHe : entry.titleEn)) : null,
+      sourceTitle: entry ? (getLocaleSourceTitle(lang, entry.id) ?? (eff === 'he' ? entry.titleHe : entry.titleEn)) : null,
       ...diag,
     };
   }

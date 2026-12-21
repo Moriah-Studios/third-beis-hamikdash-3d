@@ -1,16 +1,29 @@
 import { AMAH, HAR_HABAYIS, FLYTHROUGH_CHAPTERS, POI_LIST } from './dimensions'
 import type { FestivalEventId } from './events'
 import type { LocalePack } from './locales/fr'
+import type {
+  LocaleAvodahPack,
+  LocaleContentPack,
+  LocaleEventOverlay,
+  LocaleParshaOverlay,
+  LocalePlaythroughPack,
+  LocaleSourceEntry,
+  LocaleStoryOverlay,
+  LocaleTourOverlay,
+} from './locales/types'
 import { SOURCE_INDEX_MAP, getLoadedSources } from './sourcesIndex'
 import type { SourceCategory, TorahCitation } from './sourcesIndex'
 
 export type Lang = 'en' | 'he' | 'yi' | 'fr' | 'ru' | 'es'
 export type BaseLang = 'en' | 'he'
+export type ExtraLang = Exclude<Lang, BaseLang>
 export type { LocalePack }
 
 export const SUPPORTED_LANGS: readonly Lang[] = ['en', 'he', 'yi', 'fr', 'ru', 'es']
 
 export const isRtlLang = (lang: Lang): boolean => lang === 'he' || lang === 'yi'
+
+export const isExtraLang = (lang: Lang): lang is ExtraLang => lang !== 'en' && lang !== 'he'
 
 export const baseLang = (lang: Lang): BaseLang => (isRtlLang(lang) ? 'he' : 'en')
 
@@ -521,126 +534,234 @@ const messages: Record<string, readonly [string, string]> = {
 const strings = (index: 0 | 1) => Object.fromEntries(Object.entries(messages).map(([key, pair]) => [key, pair[index]]))
 export const UI_STRINGS: Record<BaseLang, Record<string, string>> = { en: strings(0), he: strings(1) }
 
-type ExtraLang = Exclude<Lang, BaseLang>
 interface RuntimeLocalePack extends Omit<LocalePack, 'shittahControls'> {
   readonly shittahControls: Readonly<Record<string, { readonly title: string; readonly options: readonly string[] | Readonly<Record<string, string>> }>>
 }
 const loadedLocales: Partial<Record<ExtraLang, RuntimeLocalePack>> = {}
 const localePromises: Partial<Record<ExtraLang, Promise<void>>> = {}
 
-type YiContentPack = typeof import('./locales/yiContent')
-type YiSourcesMap = typeof import('./locales/yiSources').YI_SOURCES
-type YiToursMap = typeof import('./locales/yiTours').YI_TOURS
-type YiPlaythroughPack = typeof import('./locales/yiPlaythroughs')
-type YiAvodahPack = typeof import('./locales/yiAvodah')
-type YiStoriesMap = typeof import('./locales/yiStories').YI_STORIES
-type YiEventsMap = typeof import('./locales/yiEvents').YI_EVENTS
-type YiParshaMap = typeof import('./locales/yiParsha').YI_PARSHA
+type LocaleSourcesMap = Readonly<Record<string, LocaleSourceEntry>>
+type LocaleToursMap = Readonly<Record<string, LocaleTourOverlay>>
+type LocaleStoriesMap = Readonly<Record<string, LocaleStoryOverlay>>
+type LocaleEventsMap = Readonly<Record<string, LocaleEventOverlay>>
+type LocaleParshaMap = Readonly<Record<string, LocaleParshaOverlay>>
 
-let yiContent: YiContentPack | null = null
-let yiSources: YiSourcesMap | null = null
-let yiTours: YiToursMap | null = null
-let yiPlaythroughs: YiPlaythroughPack | null = null
-let yiAvodah: YiAvodahPack | null = null
-let yiStories: YiStoriesMap | null = null
-let yiEvents: YiEventsMap | null = null
-let yiParsha: YiParshaMap | null = null
+const localeContents: Partial<Record<ExtraLang, LocaleContentPack>> = {}
+const localeSources: Partial<Record<ExtraLang, LocaleSourcesMap>> = {}
+const localeTours: Partial<Record<ExtraLang, LocaleToursMap>> = {}
+const localePlaythroughs: Partial<Record<ExtraLang, LocalePlaythroughPack>> = {}
+const localeAvodah: Partial<Record<ExtraLang, LocaleAvodahPack>> = {}
+const localeStories: Partial<Record<ExtraLang, LocaleStoriesMap>> = {}
+const localeEvents: Partial<Record<ExtraLang, LocaleEventsMap>> = {}
+const localeParsha: Partial<Record<ExtraLang, LocaleParshaMap>> = {}
 
-let yiSourcesPromise: Promise<void> | null = null
-let yiToursPromise: Promise<void> | null = null
-let yiPlaythroughsPromise: Promise<void> | null = null
-let yiAvodahPromise: Promise<void> | null = null
-let yiStoriesPromise: Promise<void> | null = null
-let yiEventsPromise: Promise<void> | null = null
-let yiParshaPromise: Promise<void> | null = null
+const localeSourcesPromises: Partial<Record<ExtraLang, Promise<void>>> = {}
+const localeToursPromises: Partial<Record<ExtraLang, Promise<void>>> = {}
+const localePlaythroughsPromises: Partial<Record<ExtraLang, Promise<void>>> = {}
+const localeAvodahPromises: Partial<Record<ExtraLang, Promise<void>>> = {}
+const localeStoriesPromises: Partial<Record<ExtraLang, Promise<void>>> = {}
+const localeEventsPromises: Partial<Record<ExtraLang, Promise<void>>> = {}
+const localeParshaPromises: Partial<Record<ExtraLang, Promise<void>>> = {}
 
-export const areYiSourcesLoaded = (): boolean => yiSources !== null
-export const getYiContent = (lang: Lang): YiContentPack | null => (lang === 'yi' ? yiContent : null)
-export const getYiChapter = (lang: Lang, id: string) => (lang === 'yi' ? yiContent?.YI_CHAPTERS[id] : undefined)
-export const getYiPoi = (lang: Lang, id: string) => (lang === 'yi' ? yiContent?.YI_POIS[id] : undefined)
-export const getYiEra = (lang: Lang, id: string) => (lang === 'yi' ? yiContent?.YI_ERAS[id] : undefined)
-export const getYiCertainty = (lang: Lang, level: string) => (lang === 'yi' ? yiContent?.YI_CERTAINTY_META[level] : undefined)
-export const getYiKedushahLevel = (lang: Lang, id: string) => (lang === 'yi' ? yiContent?.YI_KEDUSHAH_LEVELS[id] : undefined)
-export const getYiKedushahRole = (lang: Lang, role: string) => (lang === 'yi' ? yiContent?.YI_KEDUSHAH_ROLES[role] : undefined)
-export const getYiPracticeLabel = (lang: Lang, practice: string) => (lang === 'yi' ? yiContent?.YI_PRACTICE_LABELS[practice] : undefined)
-export const getYiSourceTitle = (lang: Lang, id: string) => (lang === 'yi' ? yiContent?.YI_SOURCE_TITLES[id] : undefined)
-export const getYiChangelog = (lang: Lang, version: string) => (lang === 'yi' ? yiContent?.YI_CHANGELOG[version] : undefined)
-export const getYiMisc = (lang: Lang) => (lang === 'yi' ? yiContent?.YI_MISC_UI : undefined)
-export const getYiTours = (lang: Lang): YiToursMap | null => (lang === 'yi' ? yiTours : null)
-export const getYiPlaythroughs = (lang: Lang): YiPlaythroughPack | null => (lang === 'yi' ? yiPlaythroughs : null)
-export const getYiAvodah = (lang: Lang): YiAvodahPack | null => (lang === 'yi' ? yiAvodah : null)
-export const getYiStories = (lang: Lang): YiStoriesMap | null => (lang === 'yi' ? yiStories : null)
-export const getYiEvents = (lang: Lang): YiEventsMap | null => (lang === 'yi' ? yiEvents : null)
-export const getYiParsha = (lang: Lang): YiParshaMap | null => (lang === 'yi' ? yiParsha : null)
+const extraOf = (lang: Lang): ExtraLang | null => (isExtraLang(lang) ? lang : null)
 
-export function ensureYiSources(): Promise<void> {
-  if (yiSources) return Promise.resolve()
-  return (yiSourcesPromise ??= import('./locales/yiSources')
-    .then((mod) => { yiSources = mod.YI_SOURCES })
-    .catch((err: unknown) => { yiSourcesPromise = null; throw err }))
+export const areLocaleSourcesLoaded = (lang: Lang): boolean => {
+  const extra = extraOf(lang)
+  return extra !== null && Boolean(localeSources[extra])
 }
-export function ensureYiTours(): Promise<void> {
-  if (yiTours) return Promise.resolve()
-  return (yiToursPromise ??= import('./locales/yiTours')
-    .then((mod) => { yiTours = mod.YI_TOURS })
-    .catch((err: unknown) => { yiToursPromise = null; throw err }))
+export const getLocaleContent = (lang: Lang): LocaleContentPack | null => {
+  const extra = extraOf(lang)
+  return extra ? (localeContents[extra] ?? null) : null
 }
-export function ensureYiPlaythroughs(): Promise<void> {
-  if (yiPlaythroughs) return Promise.resolve()
-  return (yiPlaythroughsPromise ??= import('./locales/yiPlaythroughs')
-    .then((mod) => { yiPlaythroughs = mod })
-    .catch((err: unknown) => { yiPlaythroughsPromise = null; throw err }))
+export const getLocaleChapter = (lang: Lang, id: string) => getLocaleContent(lang)?.chapters[id]
+export const getLocalePoi = (lang: Lang, id: string) => getLocaleContent(lang)?.pois[id]
+export const getLocaleEra = (lang: Lang, id: string) => getLocaleContent(lang)?.eras[id]
+export const getLocaleCertainty = (lang: Lang, level: string) => getLocaleContent(lang)?.certaintyMeta[level]
+export const getLocaleKedushahLevel = (lang: Lang, id: string) => getLocaleContent(lang)?.kedushahLevels[id]
+export const getLocaleKedushahRole = (lang: Lang, role: string) => getLocaleContent(lang)?.kedushahRoles[role]
+export const getLocalePracticeLabel = (lang: Lang, practice: string) => getLocaleContent(lang)?.practiceLabels[practice]
+export const getLocaleSourceTitle = (lang: Lang, id: string) => getLocaleContent(lang)?.sourceTitles[id]
+export const getLocaleChangelog = (lang: Lang, version: string) => getLocaleContent(lang)?.changelog[version]
+export const getLocaleMisc = (lang: Lang) => getLocaleContent(lang)?.miscUi
+export const getLocaleSources = (lang: Lang): LocaleSourcesMap | null => {
+  const extra = extraOf(lang)
+  return extra ? (localeSources[extra] ?? null) : null
 }
-export function ensureYiAvodah(): Promise<void> {
-  if (yiAvodah) return Promise.resolve()
-  return (yiAvodahPromise ??= import('./locales/yiAvodah')
-    .then((mod) => { yiAvodah = mod })
-    .catch((err: unknown) => { yiAvodahPromise = null; throw err }))
+export const getLocaleTours = (lang: Lang): LocaleToursMap | null => {
+  const extra = extraOf(lang)
+  return extra ? (localeTours[extra] ?? null) : null
 }
-export function ensureYiStories(): Promise<void> {
-  if (yiStories) return Promise.resolve()
-  return (yiStoriesPromise ??= import('./locales/yiStories')
-    .then((mod) => { yiStories = mod.YI_STORIES })
-    .catch((err: unknown) => { yiStoriesPromise = null; throw err }))
+export const getLocalePlaythroughs = (lang: Lang): LocalePlaythroughPack | null => {
+  const extra = extraOf(lang)
+  return extra ? (localePlaythroughs[extra] ?? null) : null
 }
-export function ensureYiEvents(): Promise<void> {
-  if (yiEvents) return Promise.resolve()
-  return (yiEventsPromise ??= import('./locales/yiEvents')
-    .then((mod) => { yiEvents = mod.YI_EVENTS })
-    .catch((err: unknown) => { yiEventsPromise = null; throw err }))
+export const getLocaleAvodah = (lang: Lang): LocaleAvodahPack | null => {
+  const extra = extraOf(lang)
+  return extra ? (localeAvodah[extra] ?? null) : null
 }
-export function ensureYiParsha(): Promise<void> {
-  if (yiParsha) return Promise.resolve()
-  return (yiParshaPromise ??= import('./locales/yiParsha')
-    .then((mod) => { yiParsha = mod.YI_PARSHA })
-    .catch((err: unknown) => { yiParshaPromise = null; throw err }))
+export const getLocaleStories = (lang: Lang): LocaleStoriesMap | null => {
+  const extra = extraOf(lang)
+  return extra ? (localeStories[extra] ?? null) : null
 }
+export const getLocaleEvents = (lang: Lang): LocaleEventsMap | null => {
+  const extra = extraOf(lang)
+  return extra ? (localeEvents[extra] ?? null) : null
+}
+export const getLocaleParsha = (lang: Lang): LocaleParshaMap | null => {
+  const extra = extraOf(lang)
+  return extra ? (localeParsha[extra] ?? null) : null
+}
+
+function loadByExtraLang<T>(
+  lang: Lang,
+  cache: Partial<Record<ExtraLang, T>>,
+  promises: Partial<Record<ExtraLang, Promise<void>>>,
+  loader: (extra: ExtraLang) => Promise<T>,
+): Promise<void> {
+  const extra = extraOf(lang)
+  if (!extra || cache[extra]) return Promise.resolve()
+  const existing = promises[extra]
+  if (existing) return existing
+  const task = loader(extra)
+    .then((mod) => { cache[extra] = mod })
+    .catch((err: unknown) => {
+      delete promises[extra]
+      throw err
+    })
+  promises[extra] = task
+  return task
+}
+
+export const ensureLocaleSources = (lang: Lang): Promise<void> =>
+  loadByExtraLang(lang, localeSources, localeSourcesPromises, (extra) => {
+    switch (extra) {
+      case 'yi': return import('./locales/yiSources').then((m) => m.LOCALE_SOURCES)
+      case 'fr': return import('./locales/frSources').then((m) => m.LOCALE_SOURCES)
+      case 'ru': return import('./locales/ruSources').then((m) => m.LOCALE_SOURCES)
+      case 'es': return import('./locales/esSources').then((m) => m.LOCALE_SOURCES)
+    }
+  })
+
+export const ensureLocaleTours = (lang: Lang): Promise<void> =>
+  loadByExtraLang(lang, localeTours, localeToursPromises, (extra) => {
+    switch (extra) {
+      case 'yi': return import('./locales/yiTours').then((m) => m.LOCALE_TOURS)
+      case 'fr': return import('./locales/frTours').then((m) => m.LOCALE_TOURS)
+      case 'ru': return import('./locales/ruTours').then((m) => m.LOCALE_TOURS)
+      case 'es': return import('./locales/esTours').then((m) => m.LOCALE_TOURS)
+    }
+  })
+
+export const ensureLocalePlaythroughs = (lang: Lang): Promise<void> =>
+  loadByExtraLang(lang, localePlaythroughs, localePlaythroughsPromises, (extra) => {
+    switch (extra) {
+      case 'yi': return import('./locales/yiPlaythroughs').then((m) => m.LOCALE_PLAYTHROUGHS)
+      case 'fr': return import('./locales/frPlaythroughs').then((m) => m.LOCALE_PLAYTHROUGHS)
+      case 'ru': return import('./locales/ruPlaythroughs').then((m) => m.LOCALE_PLAYTHROUGHS)
+      case 'es': return import('./locales/esPlaythroughs').then((m) => m.LOCALE_PLAYTHROUGHS)
+    }
+  })
+
+export const ensureLocaleAvodah = (lang: Lang): Promise<void> =>
+  loadByExtraLang(lang, localeAvodah, localeAvodahPromises, (extra) => {
+    switch (extra) {
+      case 'yi': return import('./locales/yiAvodah').then((m) => m.LOCALE_AVODAH)
+      case 'fr': return import('./locales/frAvodah').then((m) => m.LOCALE_AVODAH)
+      case 'ru': return import('./locales/ruAvodah').then((m) => m.LOCALE_AVODAH)
+      case 'es': return import('./locales/esAvodah').then((m) => m.LOCALE_AVODAH)
+    }
+  })
+
+export const ensureLocaleStories = (lang: Lang): Promise<void> =>
+  loadByExtraLang(lang, localeStories, localeStoriesPromises, (extra) => {
+    switch (extra) {
+      case 'yi': return import('./locales/yiStories').then((m) => m.LOCALE_STORIES)
+      case 'fr': return import('./locales/frStories').then((m) => m.LOCALE_STORIES)
+      case 'ru': return import('./locales/ruStories').then((m) => m.LOCALE_STORIES)
+      case 'es': return import('./locales/esStories').then((m) => m.LOCALE_STORIES)
+    }
+  })
+
+export const ensureLocaleEvents = (lang: Lang): Promise<void> =>
+  loadByExtraLang(lang, localeEvents, localeEventsPromises, (extra) => {
+    switch (extra) {
+      case 'yi': return import('./locales/yiEvents').then((m) => m.LOCALE_EVENTS)
+      case 'fr': return import('./locales/frEvents').then((m) => m.LOCALE_EVENTS)
+      case 'ru': return import('./locales/ruEvents').then((m) => m.LOCALE_EVENTS)
+      case 'es': return import('./locales/esEvents').then((m) => m.LOCALE_EVENTS)
+    }
+  })
+
+export const ensureLocaleParsha = (lang: Lang): Promise<void> =>
+  loadByExtraLang(lang, localeParsha, localeParshaPromises, (extra) => {
+    switch (extra) {
+      case 'yi': return import('./locales/yiParsha').then((m) => m.LOCALE_PARSHA)
+      case 'fr': return import('./locales/frParsha').then((m) => m.LOCALE_PARSHA)
+      case 'ru': return import('./locales/ruParsha').then((m) => m.LOCALE_PARSHA)
+      case 'es': return import('./locales/esParsha').then((m) => m.LOCALE_PARSHA)
+    }
+  })
+
+// Backwards-compatible Yiddish aliases for existing callers and Pass #125 tests
+export const areYiSourcesLoaded = (): boolean => areLocaleSourcesLoaded('yi')
+export const getYiContent = (lang: Lang): LocaleContentPack | null => (lang === 'yi' ? (localeContents.yi ?? null) : null)
+export const getYiChapter = (lang: Lang, id: string) => (lang === 'yi' ? getLocaleChapter('yi', id) : undefined)
+export const getYiPoi = (lang: Lang, id: string) => (lang === 'yi' ? getLocalePoi('yi', id) : undefined)
+export const getYiEra = (lang: Lang, id: string) => (lang === 'yi' ? getLocaleEra('yi', id) : undefined)
+export const getYiCertainty = (lang: Lang, level: string) => (lang === 'yi' ? getLocaleCertainty('yi', level) : undefined)
+export const getYiKedushahLevel = (lang: Lang, id: string) => (lang === 'yi' ? getLocaleKedushahLevel('yi', id) : undefined)
+export const getYiKedushahRole = (lang: Lang, role: string) => (lang === 'yi' ? getLocaleKedushahRole('yi', role) : undefined)
+export const getYiPracticeLabel = (lang: Lang, practice: string) => (lang === 'yi' ? getLocalePracticeLabel('yi', practice) : undefined)
+export const getYiSourceTitle = (lang: Lang, id: string) => (lang === 'yi' ? getLocaleSourceTitle('yi', id) : undefined)
+export const getYiChangelog = (lang: Lang, version: string) => (lang === 'yi' ? getLocaleChangelog('yi', version) : undefined)
+export const getYiMisc = (lang: Lang) => (lang === 'yi' ? getLocaleMisc('yi') : undefined)
+export const getYiTours = (lang: Lang): LocaleToursMap | null => (lang === 'yi' ? getLocaleTours('yi') : null)
+export const getYiPlaythroughs = (lang: Lang): LocalePlaythroughPack | null => (lang === 'yi' ? getLocalePlaythroughs('yi') : null)
+export const getYiAvodah = (lang: Lang): LocaleAvodahPack | null => (lang === 'yi' ? getLocaleAvodah('yi') : null)
+export const getYiStories = (lang: Lang): LocaleStoriesMap | null => (lang === 'yi' ? getLocaleStories('yi') : null)
+export const getYiEvents = (lang: Lang): LocaleEventsMap | null => (lang === 'yi' ? getLocaleEvents('yi') : null)
+export const getYiParsha = (lang: Lang): LocaleParshaMap | null => (lang === 'yi' ? getLocaleParsha('yi') : null)
+export const ensureYiSources = (): Promise<void> => ensureLocaleSources('yi')
+export const ensureYiTours = (): Promise<void> => ensureLocaleTours('yi')
+export const ensureYiPlaythroughs = (): Promise<void> => ensureLocalePlaythroughs('yi')
+export const ensureYiAvodah = (): Promise<void> => ensureLocaleAvodah('yi')
+export const ensureYiStories = (): Promise<void> => ensureLocaleStories('yi')
+export const ensureYiEvents = (): Promise<void> => ensureLocaleEvents('yi')
+export const ensureYiParsha = (): Promise<void> => ensureLocaleParsha('yi')
 
 export const isLocalePackLoaded = (lang: Lang): boolean =>
-  lang === 'en' || lang === 'he' || (lang === 'yi' ? Boolean(loadedLocales.yi && yiContent) : Boolean(loadedLocales[lang]))
+  lang === 'en' || lang === 'he' || Boolean(loadedLocales[lang] && localeContents[lang])
 
 export const getLoadedLocale = (lang: Lang): RuntimeLocalePack | null =>
   lang === 'en' || lang === 'he' ? null : (loadedLocales[lang] ?? null)
 
 export async function ensureLocalePack(lang: Lang): Promise<void> {
   if (lang === 'en' || lang === 'he') return
-  if (lang === 'yi' ? (loadedLocales.yi && yiContent) : loadedLocales[lang]) return
+  if (loadedLocales[lang] && localeContents[lang]) return
   if (localePromises[lang]) return localePromises[lang]
-  const task = (
-    lang === 'yi'
-      ? Promise.all([
-          loadedLocales.yi ? Promise.resolve(null) : import('./locales/yi'),
-          yiContent ? Promise.resolve(null) : import('./locales/yiContent'),
-        ]).then(([packMod, contentMod]) => {
-          if (packMod) loadedLocales.yi = packMod.LOCALE_YI
-          if (contentMod) yiContent = contentMod
-        })
-      : lang === 'fr'
-        ? import('./locales/fr').then((mod) => { loadedLocales.fr = mod.LOCALE_FR })
-        : lang === 'ru'
-          ? import('./locales/ru').then((mod) => { loadedLocales.ru = mod.LOCALE_RU })
-          : import('./locales/es').then((mod) => { loadedLocales.es = mod.LOCALE_ES })
-  ).finally(() => {
+  const loadPack = (): Promise<RuntimeLocalePack> => {
+    switch (lang) {
+      case 'yi': return import('./locales/yi').then((m) => m.LOCALE_YI)
+      case 'fr': return import('./locales/fr').then((m) => m.LOCALE_FR)
+      case 'ru': return import('./locales/ru').then((m) => m.LOCALE_RU)
+      case 'es': return import('./locales/es').then((m) => m.LOCALE_ES)
+    }
+  }
+  const loadContent = (): Promise<LocaleContentPack> => {
+    switch (lang) {
+      case 'yi': return import('./locales/yiContent').then((m) => m.LOCALE_CONTENT)
+      case 'fr': return import('./locales/frContent').then((m) => m.LOCALE_CONTENT)
+      case 'ru': return import('./locales/ruContent').then((m) => m.LOCALE_CONTENT)
+      case 'es': return import('./locales/esContent').then((m) => m.LOCALE_CONTENT)
+    }
+  }
+  const task = Promise.all([
+    loadedLocales[lang] ? Promise.resolve(null) : loadPack(),
+    localeContents[lang] ? Promise.resolve(null) : loadContent(),
+  ]).then(([packMod, contentMod]) => {
+    if (packMod) loadedLocales[lang] = packMod
+    if (contentMod) localeContents[lang] = contentMod
+  }).finally(() => {
     delete localePromises[lang]
   })
   localePromises[lang] = task
@@ -717,8 +838,8 @@ export function localizeShittahControl(
   const base = control[baseLang(lang)]
   const baseOptions = base.optionC ? [base.optionA, base.optionB, base.optionC] : [base.optionA, base.optionB]
   const pack = getLoadedLocale(lang)?.shittahControls[control.key]
-  const yiSummaries = lang === 'yi' ? yiContent?.YI_SHITTAH_SUMMARIES[control.key] : undefined
-  if (!pack && !yiSummaries) return { title: base.title, options: baseOptions }
+  const locSummaries = getLocaleContent(lang)?.shittahSummaries[control.key]
+  if (!pack && !locSummaries) return { title: base.title, options: baseOptions }
   return {
     title: pack?.title ?? base.title,
     options: baseOptions.map((opt, idx) => {
@@ -730,7 +851,7 @@ export function localizeShittahControl(
         : undefined
       return {
         label: label ?? opt.label,
-        description: yiSummaries?.[idx] ?? opt.description,
+        description: locSummaries?.[idx] ?? opt.description,
         citation: opt.citation,
       }
     }),
@@ -831,36 +952,40 @@ export function ensureHebrewSources(): Promise<void> {
 export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry {
   if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) throw new RangeError('Unknown source ' + id)
   const effective = baseLang(lang)
+  const loc = getLocaleSources(lang)?.[id]
+  const locTitle = getLocaleSourceTitle(lang, id)
   if (effective === 'he' && heSources && Object.hasOwn(heSources, id)) {
     const heEntry = heSources[id]!
-    if (lang === 'yi') {
-      const yi = yiSources?.[id]
-      if (yi) {
-        return {
-          title: yi.title,
-          dimension: yi.dimension ?? heEntry.dimension,
-          summary: yi.summary,
-          citations: heEntry.citations,
-          subDetails: heEntry.subDetails && yi.subDetails
-            ? heEntry.subDetails.map((sd, i) => ({
-                ...sd,
-                label: yi.subDetails![i]?.label ?? sd.label,
-                dimension: yi.subDetails![i]?.dimension ?? sd.dimension,
-              }))
-            : heEntry.subDetails,
-          reconciliation: yi.reconciliation ?? heEntry.reconciliation,
-        }
+    if (loc) {
+      return {
+        title: loc.title,
+        dimension: loc.dimension ?? heEntry.dimension,
+        summary: loc.summary,
+        citations: heEntry.citations,
+        subDetails: heEntry.subDetails && loc.subDetails
+          ? heEntry.subDetails.map((sd, i) => ({
+              ...sd,
+              label: loc.subDetails![i]?.label ?? sd.label,
+              dimension: loc.subDetails![i]?.dimension ?? sd.dimension,
+            }))
+          : heEntry.subDetails,
+        reconciliation: loc.reconciliation ?? heEntry.reconciliation,
       }
-      const yiTitle = yiContent?.YI_SOURCE_TITLES[id]
-      if (yiTitle) return { ...heEntry, title: yiTitle }
     }
+    if (locTitle) return { ...heEntry, title: locTitle }
     return heEntry
   }
   const entry = getLoadedSources()?.SOURCE_MAP[id]
   if (entry) {
     if (effective === 'he') {
+      if (entry.hebrew) {
+        return {
+          title: locTitle ?? entry.titleHe,
+          ...entry.hebrew,
+        }
+      }
       return {
-        title: (lang === 'yi' ? yiContent?.YI_SOURCE_TITLES[id] : undefined) ?? entry.titleHe,
+        title: locTitle ?? entry.titleHe,
         dimension: entry.dimension,
         summary: entry.summary,
         citations: entry.citations,
@@ -868,12 +993,28 @@ export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry
         reconciliation: entry.reconciliation,
       }
     }
-    const { titleEn: title, dimension, summary, citations, subDetails, reconciliation } = entry
-    return { title, dimension, summary, citations, subDetails, reconciliation }
+    if (loc) {
+      return {
+        title: loc.title,
+        dimension: loc.dimension ?? entry.dimension,
+        summary: loc.summary,
+        citations: entry.citations,
+        subDetails: entry.subDetails && loc.subDetails
+          ? entry.subDetails.map((sd, i) => ({
+              ...sd,
+              label: loc.subDetails![i]?.label ?? sd.label,
+              dimension: loc.subDetails![i]?.dimension ?? sd.dimension,
+            }))
+          : entry.subDetails,
+        reconciliation: loc.reconciliation ?? entry.reconciliation,
+      }
+    }
+    const { titleEn, dimension, summary, citations, subDetails, reconciliation } = entry
+    return { title: locTitle ?? titleEn, dimension, summary, citations, subDetails, reconciliation }
   }
   const meta = SOURCE_INDEX_MAP[id]!
   return {
-    title: lang === 'yi' ? (yiContent?.YI_SOURCE_TITLES[id] ?? meta.titleHe) : (effective === 'he' ? meta.titleHe : meta.titleEn),
+    title: locTitle ?? (effective === 'he' ? meta.titleHe : meta.titleEn),
     summary: '',
     citations: [],
   }

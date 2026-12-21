@@ -13,7 +13,7 @@ import '../styles/shiur.css';
 import { topDialog } from '../cinematic/flythrough';
 import { STARTER_SHIURIM } from '../data/curricula';
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
-import { baseLang, ensureHebrewSources, getLocalizedSource, getYiContent, getYiEra, getYiSourceTitle, type Lang } from '../data/i18n';
+import { baseLang, ensureHebrewSources, getLocaleContent, getLocaleEra, getLocaleSourceTitle, getLocalizedSource, type Lang } from '../data/i18n';
 import { PASSPORT_CATALOG } from '../data/progressStore';
 import {
   SHIUR_ERA_IDS,
@@ -347,7 +347,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   let returnFocus: HTMLElement | null = null;
 
   const t = (key: StringKey, ...args: (string | number)[]): string =>
-    fmt(getYiContent(lang)?.YI_SHIUR_WORDS[key] ?? S[key][baseLang(lang) === 'he' ? 1 : 0], ...args);
+    fmt(getLocaleContent(lang)?.shiurWords[key] ?? S[key][baseLang(lang) === 'he' ? 1 : 0], ...args);
 
   /** A bilingual element. The element carries its own language, so English text in a Hebrew page reads left to right. */
   const bi = <K extends keyof HTMLElementTagNameMap>(tag: K, text: ShiurText, cls = ''): HTMLElementTagNameMap[K] => {
@@ -598,7 +598,8 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
   const sourceLabel = (id: string): string => {
     const entry = SOURCE_MAP[id];
     if (!entry) return id;
-    if (lang === 'yi') return getYiSourceTitle(lang, id) ?? entry.titleHe;
+    const locTitle = getLocaleSourceTitle(lang, id);
+    if (locTitle) return locTitle;
     return baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn;
   };
 
@@ -677,7 +678,7 @@ export function createShiurStudio(container: HTMLElement, callbacks: ShiurStudio
 
   function renderStopEditor(stop: ShiurStop, i: number): HTMLElement {
     const asRecord = stop as unknown as Record<string, unknown>;
-    const eraOptions = SHIUR_ERA_IDS.map((id) => ({ value: id, label: getYiEra(lang, id)?.name ?? (baseLang(lang) === 'he' ? TEMPLE_ERA_MAP[id].he.name : TEMPLE_ERA_MAP[id].en.name) }));
+    const eraOptions = SHIUR_ERA_IDS.map((id) => ({ value: id, label: getLocaleEra(lang, id)?.name ?? (baseLang(lang) === 'he' ? TEMPLE_ERA_MAP[id].he.name : TEMPLE_ERA_MAP[id].en.name) }));
     const keliOptions = [{ value: '', label: t('none') }, ...SHIUR_KEILIM_IDS.map((id) => ({ value: id, label: keliLabel(id) }))];
     const cam = stop.cameraAmos;
     const shittahCount = stop.shittah ? Object.keys(stop.shittah).length : 0;

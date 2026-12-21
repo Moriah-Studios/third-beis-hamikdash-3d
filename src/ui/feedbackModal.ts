@@ -15,7 +15,7 @@
  * string and the technical id of a source.
  */
 
-import { getYiContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
+import { getLocaleContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
 import { scrollIntoLocalScrollParent } from './scrollGuard';
 
 export type FeedbackCategory = 'torah' | 'visual' | 'bug' | 'suggestion';
@@ -196,7 +196,7 @@ for (const [key, pair] of Object.entries(WORDS)) {
 }
 
 const word = (lang: Lang, key: Key): string =>
-  getYiContent(lang)?.YI_FEEDBACK_WORDS[key] ?? WORDS[key][isRtlLang(lang) ? 1 : 0];
+  getLocaleContent(lang)?.feedbackWords[key] ?? WORDS[key][isRtlLang(lang) ? 1 : 0];
 
 const CATEGORIES: readonly { id: FeedbackCategory; label: Key; hint: Key; tag: Key }[] = [
   { id: 'torah', label: 'torah', hint: 'torahHint', tag: 'tagTorah' },

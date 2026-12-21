@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sourceIdOf } from '../engine/sourceTags';
 import { getSourceCertainty } from '../data/certainty';
 import { SOURCE_INDEX_MAP, isArchaeologySource } from '../data/sourcesIndex';
-import { baseLang, getYiContent, type Lang } from '../data/i18n';
+import { baseLang, getLocaleContent, type Lang } from '../data/i18n';
 
 export type EpistemicBucket = 'explicit' | 'derived' | 'locked' | 'reconstruction' | 'archaeology';
 
@@ -420,7 +420,7 @@ export function createCertaintyLens(): CertaintyLensController {
   function renderLegend(): void {
     if (!legend || !titleEl || !resetBtn || !hintEl) return;
     const isHe = baseLang(lang) === 'he';
-    const yi = getYiContent(lang)?.YI_CERTAINTY_LENS;
+    const yi = getLocaleContent(lang)?.certaintyLens;
     const copy = isHe ? COPY.he : COPY.en;
     legend.lang = lang;
     legend.dir = isHe ? 'rtl' : 'ltr';

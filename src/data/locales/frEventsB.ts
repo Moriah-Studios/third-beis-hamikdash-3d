@@ -1,0 +1,517 @@
+/**
+ * French (`fr`) overlay for the 14 additional festivals, purification rites,
+ * and Sanctuary orders (part B).
+ * Translated directly from canonical English `FESTIVAL_EVENTS` (`bayis_shlishi`
+ * default era) in `src/data/events.ts`, mirroring the exact structure of
+ * `yiEventsB.ts`. Formal *vous*, typographic `’`, French guillemets `« … »`,
+ * reverent Divine names only (`Hachem`, `D.ieu`, `l’Éternel`).
+ */
+
+import type { LocaleEventOverlay } from './types';
+
+export const FR_EVENTS_B: Readonly<Record<string, LocaleEventOverlay>> = {
+  shalosh_regalim: {
+    title: 'Chaloch Régalim · Aliya LaRéguel',
+    subtitle: 'Tout Israël monte paraître devant Hachem',
+    badge: 'Pessa’h, Chavouoth et Soukkoth',
+    overview: 'Trois fois par an, Israël monte vers le lieu qu’Hachem a choisi. Les pèlerins apportent l’Olat Réiya, les Chalmé ‘Haguiga et les Chalmé Sim’ha. Les Kohanim élèvent le Choul’han d’or et leur montrent le pain, encore chaud après une semaine. Après la fête, les ustensiles sont immergés.',
+    eraNote: 'Ézéchiel décrit la manière dont le peuple du pays se présentera devant Hachem lors des fêtes : quiconque entre par la porte nord sortira par la porte sud, et quiconque entre par la porte sud sortira par la porte nord. L’ordre de la Michna est présenté ici.',
+    stages: {
+      regalim_aliya_reiyah: {
+        title: 'Monter pour être vu',
+        subtitle: 'Olat Réiya : personne ne vient les mains vides',
+        garmentBadge: 'Premier jour de la fête',
+        narration: 'Les pèlerins remplissent l’Azara. Chaque homme apporte une Ola, appelée Olat Réiya, et une offrande de paix, appelée ‘Haguiga. Beith Hillel enseignent que la Ola vaut au moins une méa d’argent et la ‘Haguiga au moins deux. Il n’y a pas de limite supérieure, car la Torah déclare : « Chacun selon ce qu’il est en mesure de donner. »',
+      },
+      regalim_chagigah_peace: {
+        title: '‘Haguiga et Sim’ha',
+        subtitle: 'De la viande pour la famille et pour tous ceux qui l’accompagnent',
+        garmentBadge: 'Tous les jours de la fête',
+        narration: 'La plus grande partie d’une Ola monte dans le feu, mais la viande des offrandes de paix est partagée entre l’autel, les Kohanim et les propriétaires. Les Chalmé Sim’ha fournissent à la famille la viande nécessaire à la joie de la fête. La Torah associe à cette joie le Lévi, l’étranger, l’orphelin et la veuve. Quiconque n’a pas apporté sa ‘Haguiga le premier jour peut l’apporter les autres jours.',
+      },
+      regalim_shulchan_lifted: {
+        title: '« Voyez combien vous êtes aimés »',
+        subtitle: 'Le Choul’han est élevé devant les pèlerins',
+        garmentBadge: 'Pendant la fête',
+        narration: 'Les Kohanim élèvent le Choul’han d’or et montrent aux pèlerins le Lé’hem HaPanim. Ils leur disent : « Voyez combien vous êtes aimés devant l’Omniprésent ! » Un grand miracle s’accomplissait avec ce pain : lorsqu’on le retirait, il était aussi frais et chaud qu’au jour où on l’avait disposé.',
+      },
+      regalim_simchas_chag: {
+        title: 'La joie de la fête',
+        subtitle: 'Le Hallel, la flûte et tout le peuple',
+        garmentBadge: 'L’après-midi de la fête',
+        narration: 'On récite le Hallel pendant la fête, et les Léviim jouent sur les offrandes de la communauté. Le premier jour de Pessa’h, à Chavouoth et durant les huit jours de Soukkoth, la flûte retentit devant l’autel. « Vous vous réjouirez devant Hachem » : parents, enfants, serviteurs, Léviim et étrangers se tiennent ensemble dans Ses parvis.',
+      },
+      regalim_tevilas_keilim: {
+        title: 'L’immersion des ustensiles',
+        subtitle: '« On purifie l’Azara »',
+        garmentBadge: 'Après la fête',
+        narration: 'Pendant la fête, tout Israël est jugé digne de confiance en matière de pureté, comme un seul groupe d’amis. Une fois la fête passée, les ustensiles que la foule a pu toucher sont immergés. L’autel d’or et l’autel de cuivre n’en ont pas besoin. Le peuple avait été averti de ne pas toucher le Choul’han, car son pain doit demeurer constamment devant Hachem. Une Baraïta ajoute la Ménora.',
+      },
+    },
+  },
+  pesach_sheni: {
+    title: 'Pessa’h Chéni',
+    subtitle: 'Un second jour pour ceux qui ont été empêchés',
+    badge: '14 Iyar',
+    overview: 'Certaines personnes ne pouvaient pas apporter le Korban Pessa’h en Nissan parce qu’elles étaient tamé ou en voyage lointain. Un mois plus tard, elles l’apportent. Il est offert avec le Hallel, comme en Nissan, et consommé cette nuit-là avec de la matsa et du maror. Cela ne dure qu’une nuit, et le ‘hamets peut rester dans la maison.',
+    eraNote: 'Ézéchiel parle du Pessa’h du premier mois. La loi de Pessa’h Chéni a été donnée pour toutes les générations, et l’ordre de la Michna est présenté ici.',
+    stages: {
+      psheni_lamah_nigara: {
+        title: '« Pourquoi serions-nous tenus à l’écart ? »',
+        subtitle: 'Un petit groupe avec ses agneaux',
+        garmentBadge: '14 Iyar, après-midi',
+        narration: 'Un mois s’est écoulé depuis les trois grands groupes de Nissan. Voici qu’un petit groupe entre : certains étaient alors tamé, et d’autres se trouvaient sur un chemin lointain. Quiconque a manqué le premier Pessa’h par erreur ou par cas de force majeure apporte également le second. Ils reprennent les paroles prononcées jadis dans le désert : « Pourquoi serions-nous tenus à l’écart ? »',
+      },
+      psheni_quiet_slaughter: {
+        title: 'L’offrande du second Pessa’h',
+        subtitle: 'Une courte rangée de bassins, et le Hallel comme en Nissan',
+        garmentBadge: 'Après le Tamid de l’après-midi',
+        narration: 'Une courte rangée de Kohanim se passe les bassins vers l’autel. Le groupe est restreint, mais le service est identique à celui de Nissan : on récite aussi le Hallel lors de l’offrande du second Pessa’h, et en ce jour la flûte joue devant l’autel. Une seule chose manque : aucune ‘Haguiga n’accompagne le second Pessa’h.',
+      },
+      psheni_matzah_maror: {
+        title: 'Une nuit avec matsa et maror',
+        subtitle: 'Le ‘hamets peut rester dans la maison',
+        garmentBadge: 'La nuit du 15 Iyar',
+        narration: 'La nuit, ils mangent la viande rôtie au feu, avec de la matsa et du maror, et n’en laissent rien jusqu’au matin. Ils ne brisent aucun os. Contrairement à Nissan, on ne récite pas le Hallel pendant le repas, et sept jours de matsoth ne suivent pas. Chacun peut garder du ‘hamets dans sa maison.',
+      },
+    },
+  },
+  shemini_atzeres: {
+    title: 'Chémini Atséreth',
+    subtitle: 'Un seul taureau, une seule nation et la prière pour la pluie',
+    badge: '22 Tichri',
+    overview: 'Pendant les sept jours de Soukkoth, soixante-dix taureaux ont été offerts pour les soixante-dix nations. Le huitième jour, Israël apporte un seul taureau. C’est une fête à part entière : les gardes tirent de nouveau au sort, la pluie est mentionnée dans la prière, et les pèlerins prennent congé avec une bénédiction.',
+    eraNote: 'Zekharia annonce que les nations monteront pour Soukkoth, et que toute famille qui ne viendra pas sera privée de pluie. L’ordre de la Michna est présenté ici pour le huitième jour.',
+    stages: {
+      shatzeres_seventy_to_one: {
+        title: 'De soixante-dix taureaux à un seul',
+        subtitle: '« Prépare-Moi un petit repas »',
+        garmentBadge: 'Matin',
+        narration: 'Treize taureaux le premier jour de Soukkoth, douze le deuxième, jusqu’à sept le dernier : soixante-dix en tout, pour les soixante-dix nations. Aujourd’hui, il y a un taureau et un bélier, pour Israël seul. La Guemara compare cela à un roi qui donna un grand festin et qui, le dernier jour, dit à son bien-aimé : « Prépare-moi un petit repas, afin que je jouisse de ta compagnie. »',
+      },
+      shatzeres_payis_watches: {
+        title: 'Le tirage au sort des vingt-quatre gardes',
+        subtitle: 'Une fête à part entière',
+        garmentBadge: 'Toutes les gardes réunies',
+        narration: 'À Soukkoth, les offrandes étaient si nombreuses que les gardes se les répartissaient selon un ordre fixe. Le huitième jour, il n’y a qu’un seul taureau, et les vingt-quatre gardes tirent au sort pour lui, comme lors des autres fêtes. Les Sages ont donné un moyen mnémotechnique pour les six points par lesquels ce jour se distingue : le tirage au sort, la bénédiction du moment, le nom de la fête, l’offrande, le cantique et la bénédiction.',
+      },
+      shatzeres_geshem_prayer: {
+        title: 'La mention de la pluie',
+        subtitle: 'Guévouroth Guéchamim',
+        garmentBadge: 'La prière de Moussaf',
+        narration: 'À Soukkoth, le monde est jugé pour l’eau. Pourtant, la pluie durant les sept jours n’est pas un bon signe, car l’on réside encore dans la soukka. Rabbi Yéhochoua enseigne donc que la puissance de la pluie est mentionnée pour la première fois le dernier jour de la fête. Celui qui dirige Moussaf commence à l’évoquer. C’est une louange : la demande expresse de la pluie intervient plus tard en hiver.',
+      },
+      shatzeres_farewell_blessing: {
+        title: 'Les pèlerins prennent congé',
+        subtitle: '« Votre départ M’est pénible »',
+        garmentBadge: 'Fin de la fête',
+        narration: 'La fête s’achève par une bénédiction, comme au huitième jour de Chlomo : « Ils bénirent le roi et retournèrent à leurs tentes, joyeux et le cœur content. » Rachi rapporte les paroles du Midrach : tel un roi qui prie ses enfants de demeurer un jour de plus, Hachem dit à Israël : « Votre départ M’est pénible. » Les pèlerins passent cette nuit-là dans la ville et rentrent chez eux le matin.',
+      },
+    },
+  },
+  maamad_taanis: {
+    title: 'Anché Maamad · Le jeûne public',
+    subtitle: 'Israël se tient près de l’offrande et invoque Hachem',
+    badge: 'Chaque semaine et en temps de détresse',
+    overview: 'Chaque semaine, des hommes venus de tout Israël se tiennent près du Tamid quotidien au nom du peuple entier. Lorsque la pluie tarde à venir, la communauté jeûne. Les trompettes et le chofar retentissent ensemble, la Téiva est sortie recouverte de cendres, et six bénédictions sont ajoutées à la prière.',
+    eraNote: 'Zekharia annonce que les jeûnes deviendront « joie, allégresse et fêtes heureuses ». Le Maamad auprès du Tamid est montré selon la Michna. Le jeûne est présenté à titre d’étude.',
+    stages: {
+      maamad_nikanor_stand: {
+        title: 'Se tenir près du Tamid',
+        subtitle: 'Les délégués de tout Israël',
+        garmentBadge: 'Tamid du matin',
+        narration: '« Comment l’offrande d’un homme peut-elle être présentée sans qu’il se tienne près d’elle ? » Le Tamid appartient à tout Israël ; c’est pourquoi les hommes du Maamad se tiennent ici au nom de tous. Au même moment, les autres membres de leur groupe se réunissent dans leurs villes et lisent le récit de la Création. Du lundi au jeudi, ils jeûnent.',
+      },
+      maamad_fast_trumpets: {
+        title: 'Les trompettes du jeûne',
+        subtitle: 'Les trompettes sonnent longuement, le chofar brièvement',
+        garmentBadge: 'Un jeûne pour la pluie',
+        narration: 'À Roch Hachana, le chofar sonne longuement et les trompettes brièvement. Lors d’un jeûne public, c’est l’inverse : le chofar sonne brièvement et les trompettes longuement, car la mitsva du jour réside dans les trompettes. Le chofar est la corne recourbée d’un bélier, et son embouchure est recouverte d’argent.',
+      },
+      maamad_six_blessings: {
+        title: 'Six bénédictions devant la Téiva',
+        subtitle: '« Celui qui a répondu à Avraham vous répondra »',
+        garmentBadge: 'Les sept derniers jeûnes',
+        narration: 'On sort la Téiva sur la place publique, et l’on place de la cendre dessus ainsi que sur la tête de chacun. Le plus ancien déclare : « Mes frères, à propos des habitants de Ninive, il n’est pas dit qu’Hachem vit leur sac et leur jeûne, mais qu’Il vit leurs actes. » Puis on ajoute six bénédictions aux dix-huit, chacune s’achevant par les mots : « Celui qui a répondu… Il vous répondra. »',
+      },
+      maamad_neilah_hope: {
+        title: 'La Néila au coucher du soleil',
+        subtitle: 'La quatrième prière du jour',
+        garmentBadge: 'La fermeture des portes',
+        narration: 'Les jours de jeûne, lors des Maamadoth et à Yom Kippour, la journée comporte quatre prières : Cha’harith, Moussaf, Min’ha et Néila, la fermeture des portes. À chacune d’elles, les Kohanim peuvent lever les mains pour bénir. Le soleil décline, et le peuple se tient toujours devant Hachem dans l’espérance.',
+      },
+    },
+  },
+  taharas_hametzora: {
+    title: 'Taharat HaMétsora',
+    subtitle: 'De l’extérieur du camp jusqu’aux parvis d’Hachem',
+    badge: 'Huit jours, à tout moment de l’année',
+    overview: 'Un métsora vivait isolé, hors du camp. Lorsque l’affliction est guérie, un Kohen sort à sa rencontre. Pendant huit jours, il est purifié étape par étape : deux oiseaux et de l’eau de source, deux rasages, l’immersion et les offrandes à la porte de l’Azara. Au terme de ce parcours, il retrouve son peuple et les parvis d’Hachem.',
+    eraNote: 'Lorsque le Beith HaMikdach sera rebâti, toutes les lois reviendront telles qu’elles étaient, et les offrandes seront de nouveau apportées. L’ordre de la Michna est présenté ici à la porte orientale du parvis intérieur.',
+    stages: {
+      metzora_tzipporim: {
+        title: 'Deux oiseaux et de l’eau de source',
+        subtitle: 'L’oiseau vivant s’envole librement au-dessus du champ',
+        garmentBadge: 'Jour 1, hors de la ville',
+        narration: 'Le Kohen sort vers la personne guérie. L’un des deux oiseaux purs est abattu au-dessus d’une eau de source recueillie dans un vase d’argile neuf. Il lie du bois de cèdre et de l’hysope avec de la laine écarlate, maintient l’oiseau vivant avec eux, les trempe et asperge sept fois le dos de la main de la personne guérie. Puis il relâche l’oiseau vivant au-dessus du champ ouvert. Viennent ensuite le premier rasage et l’immersion, et la personne peut entrer dans la ville.',
+      },
+      metzora_shaving_seven: {
+        title: 'Le second rasage et l’immersion',
+        subtitle: 'Les quatre parvis d’angle d’Ézéchiel',
+        garmentBadge: 'Jours 7 et 8',
+        narration: 'Il compte sept jours à l’intérieur du camp ou de la ville, mais pas encore dans sa propre maison. Le septième jour, il est rasé une seconde fois, lave ses vêtements et s’immerge. Au Second Temple, il s’immergeait une nouvelle fois le huitième jour, dans une chambre de l’Ezrat Nachim. La Michna enseigne que les chambres d’angle seront ainsi à l’avenir également.',
+      },
+      metzora_asham_tenufah: {
+        title: 'L’Acham et le log d’huile',
+        subtitle: 'Un agneau vivant est balancé devant Hachem',
+        garmentBadge: 'Jour 8, matin',
+        narration: 'Il apporte trois animaux : une ‘Hatath, un Acham et une Ola. Une personne pauvre apporte des oiseaux pour la ‘Hatath et la Ola, mais l’agneau de l’Acham est identique pour tous. Tandis que l’agneau est encore vivant, on le balance avec un log d’huile : d’avant en arrière, de haut en bas. Toute Ténoufa se fait à l’est. Le propriétaire lui-même attend encore hors de la porte.',
+      },
+      metzora_nikanor_behonos: {
+        title: 'À la porte orientale',
+        subtitle: 'Oreille, pouce et gros orteil',
+        garmentBadge: 'Jour 8, le sang de l’Acham',
+        narration: 'Il est guéri, mais l’expiation lui manque encore, de sorte qu’il ne peut pas entrer dans l’Azara. Il se tient dans la porte et le Kohen se tient à l’intérieur. Il avance la tête, et le Kohen applique du sang de l’Acham sur le lobe de son oreille droite. Puis il avance la main droite, pour le pouce, et le pied droit, pour le gros orteil. La porte elle-même fut laissée dépourvue de la sainteté de l’Azara, pour les personnes dans son cas.',
+      },
+      metzora_seven_oil: {
+        title: 'Sept aspersions d’huile',
+        subtitle: 'En direction du Kodesh HaKodachim',
+        garmentBadge: 'Jour 8, le log d’huile',
+        narration: 'De l’huile du log est versée dans la paume gauche d’un Kohen. Il y trempe son index droit et asperge sept fois en direction du Kodesh HaKodachim, en retrempant son doigt à chaque fois. Puis il retourne à la porte. Il place de l’huile sur l’oreille, le pouce et le gros orteil, aux endroits mêmes où le sang fut appliqué. L’huile qui reste dans sa paume est posée sur la tête de la personne, pour faire expiation pour elle devant Hachem.',
+      },
+      metzora_restored_entry: {
+        title: 'De retour parmi son peuple',
+        subtitle: 'Il entre dans les parvis d’Hachem',
+        garmentBadge: 'Jour 8, la purification est achevée',
+        narration: 'La ‘Hatath et la Ola sont offertes, et son expiation est complète. Celui qui demeurait seul hors du camp peut désormais entrer dans l’Azara et manger des offrandes saintes, comme tout Israël. Sa famille et son peuple l’accueillent avec joie.',
+      },
+    },
+  },
+  tiglachas_hanazir: {
+    title: 'Tigla’hat HaNazir',
+    subtitle: 'Un vœu de sainteté arrive à son terme',
+    badge: 'Lorsque les jours du vœu sont accomplis',
+    overview: 'Un homme ou une femme qui fait le vœu d’être Nazir ne boit pas de vin, ne se coupe pas les cheveux et ne se rend pas impur au contact d’un mort. Tous ces jours durant, le Nazir est saint pour Hachem. Lorsque le terme est accompli, le Nazir vient au Beith HaMikdach avec trois offrandes et une corbeille de pains. Les cheveux sont rasés et déposés dans le feu sous l’offrande de paix.',
+    eraNote: 'Lorsque le Beith HaMikdach sera rebâti, les offrandes reprendront, et celles du Nazir parmi elles. L’ordre de la Michna est présenté ici.',
+    stages: {
+      nazir_three_offerings: {
+        title: 'Trois offrandes et une corbeille de pains',
+        subtitle: 'Dix ‘Halloth et dix Rékikim',
+        garmentBadge: 'Le jour où le vœu s’achève',
+        narration: 'Un Nazir pur (Nazir Tahor) apporte une brebis pour une ‘Hatath, un agneau mâle pour une Ola et un bélier pour des Chélamim, accompagnés d’une corbeille de vingt pains sans levain (dix ‘Halloth et dix Rékikim), d’offrandes de farine et de vin — d’abord la ‘Hatath, puis la Ola, puis les Chélamim. En revanche, un Nazir devenu impur par un mort (Nazir Tamé, Bamidbar 6:9–12) apporte deux oiseaux (‘Hatath et Ola) et un agneau d’un an pour un Acham avant de recommencer son décompte.',
+      },
+      nazir_shelamim_cauldron: {
+        title: 'La cuisson des Chélamim',
+        subtitle: 'Les quatre parvis d’angle d’Ézéchiel',
+        garmentBadge: 'Après les offrandes',
+        narration: 'La viande du bélier est mise à cuire. Ézéchiel vit un parvis à chaque angle du parvis extérieur, où l’on cuit les offrandes du peuple. La Michna leur compare les chambres de l’Ezrat Nachim, et Lichkat HaNézirim est l’une d’elles. Une épaule avant sera prélevée de la marmite une fois cuite, comme don réservé au Kohen.',
+      },
+      nazir_hair_beneath_pot: {
+        title: 'Les cheveux sous la marmite',
+        subtitle: 'Ce qui a poussé dans la sainteté va au feu',
+        garmentBadge: 'Le rasage',
+        narration: 'Après l’abattage des Chélamim, on rase les cheveux du Nazir. On verse dessus du bouillon des Chélamim, et ils sont jetés dans le feu sous la marmite. Les Sages (Michna Nazir 6:8) réservent cela au Nazir pur qui se rase au Beith HaMikdach, tandis que Rabbi Méir tranche que tout Nazir jette ses cheveux sous la marmite, sauf un Nazir impur qui se rase hors du Sanctuaire.',
+      },
+      nazir_zeroa_tenufah: {
+        title: 'Mains sous mains',
+        subtitle: 'La Ténoufa de l’épaule cuite',
+        garmentBadge: 'Après le rasage',
+        narration: 'Le Kohen prend l’épaule cuite du bélier, une ‘Halla et un Rékik de la corbeille. Il les pose sur les paumes du Nazir et place ses propres mains au-dessous. Ensemble, ils les balancent devant Hachem, d’avant en arrière, de haut en bas. L’épaule et les deux pains reviennent ensuite au Kohen.',
+      },
+      nazir_wine_permitted: {
+        title: '« Après cela, le Nazir pourra boire du vin »',
+        subtitle: 'Le vœu a été accompli',
+        garmentBadge: 'Le vœu est achevé',
+        narration: 'Les jours consacrés à Hachem sont achevés. La Torah continue d’appeler cette personne Nazir, et lui permet désormais le vin. Il retourne chez lui à la vie ordinaire en emportant ce qu’il a appris pendant ces jours de sainteté.',
+      },
+    },
+  },
+  seder_hasotah: {
+    title: 'Sédèr HaSota',
+    subtitle: 'Le Nom est effacé pour la paix',
+    badge: 'Lorsque la confiance entre époux est brisée',
+    overview: 'Un mari a averti son épouse devant témoins de ne pas s’isoler avec un homme déterminé, et elle est demeurée seule avec lui. Personne ne sait ce qui s’est passé, et tous deux ne peuvent vivre ensemble tant que subsiste le doute. La Torah n’abandonne pas l’affaire à la jalousie du mari. Elle les amène tous deux devant Hachem, qui seul sait, afin que l’épouse innocente soit innocentée et que la paix revienne au foyer.',
+    eraNote: 'Ce rite avait déjà cessé à la fin du Second Temple. Le Rambam écrit qu’aux jours du Machia’h toutes les lois reviendront telles qu’elles étaient. L’ordre de la Michna est présenté ici à titre d’étude.',
+    stages: {
+      sotah_sanhedrin_counsel: {
+        title: 'Devant le Grand Sanhédrin',
+        subtitle: '« Ma fille, le vin fait beaucoup »',
+        garmentBadge: 'Avant le rite',
+        narration: 'Seul le Grand Tribunal de Jérusalem peut connaître de cette affaire. Les juges la pressent avec des paroles graves de dire la vérité, en l’appelant « ma fille ». Ils lui rappellent que le vin, le rire, la jeunesse et les mauvais voisins égarent bien des gens. Ils disent : « Agis pour le grand Nom écrit dans la sainteté, afin qu’il ne soit pas effacé dans l’eau. » Si elle avoue ou refuse de boire, elle se retire et le rite n’a pas lieu.',
+      },
+      sotah_nikanor_stand: {
+        title: 'Devant Hachem, à la porte orientale',
+        subtitle: 'La porte orientale du parvis intérieur',
+        garmentBadge: 'Elle déclare : « Je suis pure »',
+        narration: 'Si elle déclare « Je suis pure », on l’amène à la porte orientale, à l’entrée de Chaar Nikanor. Elle fait face au Kodesh HaKodachim, et elle se tient ainsi « devant Hachem ». Le Kohen lui fait prêter serment dans une langue qu’elle comprend, et elle répond : « Amen, amen. » La Michna rapporte des démarches rigoureuses destinées à faire jaillir la vérité. La scène ne les montre pas, et la laisse debout avec dignité.',
+      },
+      sotah_kiyor_and_earth: {
+        title: 'Eau du Kiyor et terre du Sanctuaire',
+        subtitle: 'Un vase d’argile neuf',
+        garmentBadge: 'Un demi-log d’eau',
+        narration: 'Un Kohen prend un vase d’argile neuf et puise un demi-log d’eau au Kiyor. Il entre dans le Héikhal et tourne à sa droite. Là, dans le sol, se trouve une dalle de marbre d’une coudée sur une coudée munie d’un anneau. Il soulève la dalle, prélève de la terre au-dessous et la dépose sur l’eau de manière qu’elle reste visible.',
+      },
+      sotah_megillah_erased: {
+        title: 'Le Nom est effacé pour la paix',
+        subtitle: '« Pour faire la paix entre un homme et son épouse »',
+        garmentBadge: 'Le parchemin',
+        narration: 'Un Kohen écrit les paroles du serment sur un parchemin, avec le Nom d’Hachem tel qu’il s’écrit. Il emploie une encre simple, sans gomme ni vitriol, afin qu’elle puisse s’effacer. Puis il efface l’écriture dans l’eau jusqu’à ce qu’aucune trace ne demeure. La Torah interdit d’effacer le Nom d’Hachem. Ici, elle l’ordonne : pour la paix entre un homme et son épouse, Hachem accepte que Son Nom soit effacé.',
+      },
+      sotah_barley_minchah: {
+        title: 'Min’hat Kénaoth',
+        subtitle: 'Farine d’orge, sans huile ni encens',
+        garmentBadge: 'L’offrande de la Sota',
+        narration: 'Son offrande consiste en simple farine d’orge, sans huile ni encens. Son mari l’apporte dans un panier en feuilles de palmier, une Kéfifa Mitsrith. Elle boit l’eau. Puis la farine est transférée dans un ustensile sacré et posée sur ses mains. Le Kohen place sa main au-dessous, et ils la balancent. Il l’approche de l’angle sud-ouest de l’autel et en brûle une poignée sur le feu. Selon l’avis de Rabbi Chimone, l’offrande précède l’absorption de l’eau.',
+      },
+      sotah_shalom_bayis: {
+        title: 'La paix revient au foyer',
+        subtitle: '« Elle sera innocentée et enfantera une descendance »',
+        garmentBadge: 'Elle est reconnue innocente',
+        narration: 'Si elle a été fidèle, l’eau ne lui cause aucun mal et la disculpe aux yeux de tous. La Torah lui promet une bénédiction : « Elle sera innocentée et enfantera une descendance. » Elle rentre chez son mari, et le doute s’est dissipé. Les Sages en apprennent combien la paix est grande : pour la paix entre un homme et son épouse, le Nom écrit dans la sainteté a été effacé dans l’eau.',
+      },
+    },
+  },
+  shekalim_lishkah: {
+    title: 'Ma’hatsith HaChékel · Téroumat HaLichka',
+    subtitle: 'Chaque Juif possède une part égale dans les offrandes',
+    badge: 'À partir du 1er Adar',
+    overview: 'Chaque année, tout homme donne un demi-chékel. Le riche ne donne pas davantage et le pauvre ne donne pas moins. Les pièces sont recueillies dans une chambre du Beith HaMikdach, et trois fois par an on en remplit des corbeilles. Elles servent à acheter le Tamid et les autres offrandes de toute la nation.',
+    eraNote: 'La Michna enseigne que le demi-chékel n’est donné que lorsque le Beith HaMikdach est debout. Nous en gardons aujourd’hui la mémoire par Parachat Chékalim. Lorsque la Maison sera rebâtie, la mitsva reprendra. L’ordre de la Michna est présenté ici.',
+    stages: {
+      shekalim_adar: {
+        title: 'L’appel au demi-chékel',
+        subtitle: '« Le 1er Adar, on proclame les Chékalim »',
+        garmentBadge: '1er Adar',
+        narration: 'Le premier Adar, le Beith Din adresse un appel à tout Israël : préparez votre demi-chékel. La nouvelle année des offrandes commence le premier Nissan, et dès lors le Tamid est acquis avec des pièces nouvelles. L’appel part un mois à l’avance afin que chaque ville ait le temps de se préparer.',
+      },
+      shekalim_tables: {
+        title: 'Les tables des changeurs',
+        subtitle: 'D’abord dans les villes, puis au Beith HaMikdach',
+        garmentBadge: '15 et 25 Adar',
+        narration: 'Le quinze Adar, les changeurs s’assoient à leurs tables dans les villes. Le vingt-cinq, ils s’assoient au Beith HaMikdach. Chaque homme apporte un demi-chékel, et ceux qui viennent avec d’autres monnaies les changent ici. Le riche comme le pauvre déposent la même pièce.',
+      },
+      shekalim_vault: {
+        title: 'Quitte devant Hachem et devant Israël',
+        subtitle: 'Ni poche, ni ourlet replié, ni chaussure',
+        garmentBadge: 'Trois fois par an',
+        narration: 'Trois fois par an, on prélève dans la chambre : avant Pessa’h, avant Chavouoth et avant Soukkoth. Celui qui y entre ne porte ni manteau à ourlet replié, ni chaussures ni sandales, ni téfiline ni amulette. S’il venait à s’enrichir, les gens pourraient prétendre qu’il a puisé dans la chambre. Chacun doit être irréprochable aux yeux des hommes tout autant que devant Hachem.',
+      },
+      shekalim_baskets: {
+        title: 'Alef, Beith, Guimel',
+        subtitle: '« Dois-je prélever ? » « Prélève, prélève, prélève ! »',
+        garmentBadge: 'Trois corbeilles de trois séa',
+        narration: 'Il remplit trois corbeilles de trois séa chacune, marquées Alef, Beith et Guimel, afin que l’on sache laquelle a été remplie en premier et qu’on l’utilise en premier. Il demande : « Dois-je prélever ? », et ils répondent trois fois : « Prélève ! » Il prélève au nom de tout Israël, ceux qui sont proches comme ceux qui sont loin. Après avoir prélevé, il recouvre les pièces restantes de tapis de cuir, afin de ne pas prélever une seconde fois sur les mêmes pièces.',
+      },
+      shekalim_shofaros: {
+        title: 'Les treize Chofaroth',
+        subtitle: 'Étroits à l’ouverture et larges à la base',
+        garmentBadge: 'Toute l’année',
+        narration: 'Treize coffres en forme de chofar se dressent dans le Beith HaMikdach. Ils sont étroits à l’embouchure et larges en bas, afin que personne ne puisse y introduire la main. Deux sont destinés aux chékalim de l’année en cours et de l’année précédente. Les autres servent aux offrandes d’oiseaux, aux jeunes oiseaux pour une Ola, au bois, à l’encens et à l’or destiné au Kapporeth. Les six derniers recueillent les dons volontaires.',
+      },
+    },
+  },
+  sacred_craftsmen: {
+    title: 'Les artisans du Beith HaMikdach',
+    subtitle: 'Kétoreth, pain, ‘Havitin et vêtements sacrés',
+    badge: 'L’œuvre qui soutient le service',
+    overview: 'Avant qu’une offrande n’atteigne l’autel, bien des mains la préparent. Certains mélangent les aromates de la Kétoreth, d’autres cuisent le Lé’hem HaPanim. D’autres confectionnent les ‘Havitin quotidiens du Kohen Gadol ou veillent sur les vêtements. La Michna conserve les noms des familles qui accomplissaient ce travail.',
+    eraNote: 'Ézéchiel vit des chambres où les Kohanim cuisent l’offrande de farine et d’autres où ils revêtent et retirent les vêtements sacrés. Le Rambam écrit qu’aux jours du Machia’h les offrandes reprendront. L’ordre de la Michna est présenté ici.',
+    stages: {
+      crafts_spices: {
+        title: 'Les onze aromates',
+        subtitle: '368 mané pour une année',
+        garmentBadge: 'Beith Avtinas',
+        narration: 'Beith Avtinas pèsent onze aromates pour la Kétoreth, parmi lesquels le baume, l’onyxa, le galbanum et l’encens. La quantité annuelle est de 368 mané : un mané pour chacun des 365 jours de l’année solaire, moitié le matin et moitié l’après-midi. Des trois restants, le Kohen Gadol remplit ses poignées à Yom Kippour.',
+      },
+      crafts_mortar: {
+        title: '« Broie-le finement »',
+        subtitle: 'La voix est favorable aux aromates',
+        garmentBadge: 'Le mortier de bronze',
+        narration: 'Les aromates sont pilés dans un mortier de bronze. Tandis qu’un homme broie, un autre scande en rythme : « Broie-le finement, finement broie-le ! », car la voix est favorable aux aromates. Beith Avtinas ajoutent également une herbe nommée maalé achan, « qui fait monter la fumée ». Grâce à elle, la fumée de la Kétoreth s’élève droite comme un bâton.',
+      },
+      crafts_garmu: {
+        title: 'Le pain de Beith Garmou',
+        subtitle: 'Douze pains et trois moules',
+        garmentBadge: 'Vendredi',
+        narration: 'Le vendredi, Beith Garmou cuisent les douze pains du Lé’hem HaPanim. Chaque pain possède des bords relevés, comme un coffre sans couvercle ou, selon un autre avis, comme une barque qui tangue. Pour maintenir cette forme, ils emploient trois moules : un pour la pâte, un dans le four et un en or pour le pain à sa sortie. D’autres savaient le cuire, mais seuls Beith Garmou savaient le retirer entier du four.',
+      },
+      crafts_chavitin: {
+        title: 'Les ‘Havitin du Kohen Gadol',
+        subtitle: 'Près de la porte orientale',
+        garmentBadge: 'Chaque jour',
+        narration: 'Chaque jour, le Kohen Gadol apporte une offrande de farine qui lui est propre : un issaron de farine fine avec trois log d’huile. On en façonne douze galettes. La pâte est échaudée dans l’eau bouillante, légèrement cuite au four, puis frite sur une poêle plate, la Ma’havath. La moitié est offerte avec le Tamid du matin et l’autre moitié avec le Tamid de l’après-midi.',
+      },
+      crafts_pinchas: {
+        title: 'Le gardien des vêtements',
+        subtitle: 'Quatre-vingt-seize casiers pour les vêtements sacrés',
+        garmentBadge: 'Avant le service',
+        narration: 'Pin’has est préposé aux vêtements des Kohanim. Il existe quatre-vingt-seize casiers pour eux, quatre pour chacune des vingt-quatre gardes : un chacun pour les tuniques, les pantalons, les ceintures et les turbans. Le nom du vêtement est inscrit sur chaque casier, et ils restent clos jusqu’à la semaine de cette garde. Les vêtements d’or du Kohen Gadol sont présentés dans un coffre distinct.',
+      },
+    },
+  },
+  kohen_gadol_investiture: {
+    title: 'Un nouveau Kohen Gadol',
+    subtitle: 'Sept jours d’intronisation',
+    badge: 'Lorsqu’un Kohen Gadol est nommé',
+    overview: 'Lorsqu’un Kohen Gadol décède, un autre prend sa place. Il revêt les huit vêtements pendant sept jours et apporte une offrande de farine personnelle. Tant que le Chémen HaMich’ha existait, il en était également oint. Une fois l’huile dissimulée, les vêtements seuls l’investissaient.',
+    eraNote: 'La Guemara enseigne que tout le Chémen HaMich’ha préparé par Moché demeure intact pour les temps à venir. Alors un Kohen Gadol sera de nouveau oint, comme aux jours d’Aharon.',
+    stages: {
+      kg_vestments: {
+        title: 'Les huit vêtements',
+        subtitle: '« Pour honneur et pour splendeur »',
+        garmentBadge: 'Le premier jour',
+        narration: 'Le nouveau Kohen Gadol revêt les vêtements d’or. Un Kohen ordinaire en porte quatre : une tunique, un pantalon, une ceinture et un turban. Le Kohen Gadol y ajoute le Méïl avec ses clochettes, l’Éfod, le ‘Hochen avec ses douze pierres et le Tsits d’or sur le front. Les noms des tribus reposent sur son cœur lorsqu’il se présente devant Hachem.',
+      },
+      kg_anointing: {
+        title: 'Chémen HaMich’ha',
+        subtitle: 'De l’huile sur sa tête et entre ses paupières',
+        garmentBadge: 'Sept jours',
+        narration: 'Le Chémen HaMich’ha que Moché prépara fut dissimulé aux jours du roi Yochiyahou. La Guemara enseigne qu’il demeure intégralement pour les temps à venir. Il sera alors de nouveau versé sur la tête du Kohen Gadol et appliqué entre ses paupières, en une forme pareille à la lettre grecque chi, et il portera les huit vêtements pendant sept jours.',
+      },
+      kg_chinuch: {
+        title: 'Min’hat ‘Hinoukh',
+        subtitle: '« Elle sera entièrement consumée »',
+        garmentBadge: 'Son premier service',
+        narration: 'Tout Kohen apporte une offrande de farine le premier jour de son service : un dixième d’épha de farine fine. Le Kohen Gadol en apporte une lors de son intronisation, puis il apporte les ‘Havitin chaque jour. Elle est approchée de l’angle sud-ouest de l’autel. Personne ne mange de l’offrande de farine d’un Kohen : elle est entièrement consumée pour Hachem.',
+      },
+      kg_blessing: {
+        title: 'Le nouveau Kohen Gadol bénit Israël',
+        subtitle: '« Pour bénir Son peuple Israël avec amour »',
+        garmentBadge: 'Birkat Kohanim',
+        narration: 'Le Kohen Gadol se tient avec ses frères et bénit le peuple. Les autres Kohanim lèvent les mains au-dessus de leur tête, tandis que lui ne les élève pas plus haut que le Tsits. Un taureau au nord de l’autel rappelle les Milouim, les sept jours durant lesquels Moché offrit un taureau et deux béliers pour investir Aharon et ses fils. Il est montré à titre d’étude. Ce que chaque nouveau Kohen Gadol apporte réellement est l’offrande de farine.',
+      },
+    },
+  },
+  sanhedrin_urim: {
+    title: 'Le Sanhédrin et les Ourim VéToumim',
+    subtitle: 'Qui peut servir et comment Israël consulte',
+    badge: 'Jugement et direction',
+    overview: 'Le Grand Sanhédrin examine la généalogie de chaque Kohen avant son service, et un jour où aucun défaut n’est trouvé est un jour de fête. Jusqu’à la fin du Premier Temple, les Ourim VéToumim donnaient une réponse à la nation dans ses grandes décisions. Au Second Temple, le ‘Hochen était porté, mais il ne répondait plus.',
+    eraNote: 'Nous prions pour que nos juges soient rétablis comme autrefois. Le Rambam écrit que le Machia’h clarifiera la généalogie d’Israël par l’esprit saint, en commençant par les fils de Lévi. Les paroles d’Ezra tournent aussi le regard vers le jour où « un Kohen se tiendra avec les Ourim VéToumim ».',
+    stages: {
+      sanhedrin_lineage: {
+        title: 'Le tribunal examine les Kohanim',
+        subtitle: 'Soixante-et-onze anciens en demi-cercle',
+        garmentBadge: 'Avant son premier service',
+        narration: 'Les soixante-et-onze anciens du Grand Sanhédrin siègent en demi-cercle, afin de pouvoir se voir les uns les autres. Les Kohanim qui souhaitent servir se présentent devant eux. Le tribunal vérifie la généalogie de chacun et s’assure qu’il est exempt de tout défaut physique. Ils siègent dans la moitié de Lichkat HaGazith qui n’est pas consacrée, car seul un roi de la maison de David peut s’asseoir dans l’Azara.',
+      },
+      sanhedrin_feast: {
+        title: 'Vêtu de blanc',
+        subtitle: '« Et ils faisaient un jour de fête »',
+        garmentBadge: 'Aucun défaut trouvé',
+        narration: 'Un Kohen chez qui un défaut est constaté s’habille de noir, s’enveloppe de noir et se retire en silence. Celui chez qui aucun défaut n’est trouvé s’habille de blanc, s’enveloppe de blanc et entre servir avec ses frères. On fait un jour de fête lorsqu’aucun défaut n’est trouvé dans la famille d’Aharon. Ils proclament : « Béni soit Celui qui a choisi Aharon et ses fils pour se tenir et servir devant Hachem. »',
+      },
+      urim_question: {
+        title: 'Le roi interroge',
+        subtitle: 'Une seule question, à voix basse',
+        garmentBadge: 'Une affaire de toute la nation',
+        narration: 'Une question n’est présentée que pour un roi, pour un Beith Din ou pour celui dont la communauté a besoin. Le Kohen Gadol se tient dans ses huit vêtements, tourné vers la Chékhina. Celui qui interroge se tient derrière lui, face à lui. Il ne crie pas, et il ne se contente pas de penser la question. Il parle à voix basse, comme ‘Hanna dans sa prière. Il ne pose qu’une seule question à la fois.',
+      },
+      urim_letters: {
+        title: 'Les lettres du ‘Hochen',
+        subtitle: 'Les vingt-deux lettres sur douze pierres',
+        garmentBadge: 'La réponse',
+        narration: 'Les noms des tribus ne contiennent pas toutes les lettres. C’est pourquoi les noms d’Avraham, Yits’hak et Yaakov ainsi que les mots « Chivté Yéchouroun » y sont également gravés, si bien que les vingt-deux lettres s’y trouvent toutes. Les lettres de la réponse ressortent en relief sur les pierres, et le Ramban écrit qu’elles resplendissent. Le Kohen Gadol les assemble en mots par l’esprit saint.',
+      },
+    },
+  },
+  mechusrei_kapparah: {
+    title: 'Mé’housré Kappara et Olé VéYored',
+    subtitle: 'Yolédeth, Zav, Zava, Kinnim et expiation progressive',
+    badge: 'Purification et expiation',
+    overview: 'Aux côtés du Métsora, trois autres personnes précédemment tamé — la Yolédeth (jeune accouchée), le Zav et la Zava — apportent leurs offrandes à la porte orientale pour entrer de nouveau dans le Sanctuaire et consommer les Kodachim. Par ailleurs, le Korban Olé VéYored adapte l’expiation de la faute aux ressources de chacun : animal, deux oiseaux ou farine simple sans huile ni encens.',
+    eraNote: 'Avec la restauration du Sanctuaire et des offrandes, les rites de purification de la Yolédeth, du Zav, de la Zava et le Korban Olé VéYored progressif reprendront selon la loi de la Torah.',
+    stages: {
+      mk_yoledes: {
+        title: 'Yolédeth · Offrande de naissance',
+        subtitle: 'Quarante jours pour un fils, quatre-vingts pour une fille',
+        garmentBadge: 'Mé’housré Kappara',
+        narration: 'Après quarante jours pour un fils ou quatre-vingts jours pour une fille, la jeune mère se présente à la porte orientale (Chaar Nikanor). Elle apporte un agneau d’un an pour une Ola et une tourterelle ou un jeune pigeon pour une ‘Hatath — ou deux oiseaux si elle n’a pas les moyens d’offrir un agneau. Une fois que le Kohen les a offerts, elle peut entrer dans le Sanctuaire et manger des Kodachim.',
+      },
+      mk_zav_zavah: {
+        title: 'Zav et Zava · Deux oiseaux',
+        subtitle: '‘Hatath en bas, Ola en haut',
+        garmentBadge: 'Huitième jour',
+        narration: 'Après avoir compté sept jours de pureté et s’être immergés (dans une eau de source vive pour le Zav), le Zav et la Zava apportent chacun deux tourterelles ou deux jeunes pigeons à la porte. Le Kohen offre l’un en ‘Hatat HaOf sous la ligne rouge à l’angle sud-ouest, et le second en Olat HaOf au-dessus de la ligne rouge à l’angle sud-est.',
+      },
+      mk_oleh_veyored: {
+        title: 'Korban Olé VéYored · Trois degrés',
+        subtitle: 'Animal, deux oiseaux ou farine sans huile',
+        garmentBadge: 'Selon ses moyens',
+        narration: 'Pour Toumat Mikdach VéKodachav, Chévouat HaÉdouth ou Chévouat Bitouy, la Torah adapte l’expiation aux ressources de chacun. Une personne aisée apporte une brebis ou une chèvre ; une personne de ressources modestes apporte deux oiseaux ; et le déshérité apporte une Min’hat ‘Hoté — un dixième d’épha de farine fine sans huile d’olive ni encens.',
+      },
+      mk_kinnim_chests: {
+        title: 'Kinnim et les coffres à oiseaux',
+        subtitle: 'Chofaroth n° 3 et n° 4 supervisés par Péta’hya',
+        garmentBadge: 'Paires d’oiseaux dédiées',
+        narration: 'Les personnes tenues d’apporter des offrandes d’oiseaux déposent la somme exacte dans le Chofar n° 3 (Kinnim — paire de ‘Hatath et de Ola) ou dans le Chofar n° 4 (Gozlé Ola — oiseaux volontaires en holocauste), et les Kohanim les vident chaque jour afin qu’aucune offrande ne soit retardée. Péta’hya supervisait les Kinnim, veillant au respect des lois halakhiques séparant les oiseaux de ‘Hatath (en bas) des oiseaux de Ola (en haut).',
+      },
+    },
+  },
+  nesachim_chosamos: {
+    title: 'Néssakhim, ‘Hossamoth et soin de l’autel',
+    subtitle: 'Sceaux de libations, mesures étalonnées, vin et évacuation du Tapoua’h',
+    badge: 'Soutien quotidien de l’autel',
+    overview: 'Chaque Ola et chaque Chélamim d’animal s’accompagnent de farine, d’huile d’olive et de vin mesurés, acquis au moyen de sceaux estampillés (‘Hossamoth) dans la Lichkat HaChémanim. Sur l’autel même, les cendres accumulées au Tapoua’h central sont emportées hors de Jérusalem en vêtements de lin sacrés usagés, et deux fois par an les pierres sont blanchies à la chaux avec un linge — jamais avec du fer.',
+    eraNote: 'Ézéchiel consigne des proportions précises de farine et d’huile pour les offrandes futures ; l’étalonnage et la discipline de soin de l’autel selon la Michna sont présentés ici.',
+    stages: {
+      nc_chosamos: {
+        title: 'Les quatre sceaux ‘Hossamoth',
+        subtitle: 'Éguel, Zakhar, Guédi et ‘Hoté',
+        garmentBadge: 'Yo’hanan · Mémouné al Ha’Hossamoth',
+        narration: 'Un pèlerin souhaitant fournir la farine, l’huile et le vin de son offrande paie Yo’hanan, qui lui remet un jeton estampillé : Éguel (taureau), Zakhar (bélier), Guédi (agneau) ou ‘Hoté (l’huile du Métsora). Ben Azaï compte cinq sceaux — distinguant le Métsora pauvre du Métsora riche — et chaque soir la recette est vérifiée face aux sceaux restants.',
+      },
+      nc_lishkas_shemanim: {
+        title: 'Mesures sèches et liquides étalonnées',
+        subtitle: 'Taureau 3/½ · Bélier 2/⅓ · Agneau 1/¼ Hin',
+        garmentBadge: 'A’hiya · Lichkat HaChémanim',
+        narration: 'En présentant son sceau à A’hiya dans la Lichkat HaChémanim, le pèlerin reçoit les portions exactes : trois issaron de farine et un demi-hin d’huile et de vin pour un taureau ; deux issaron et un tiers de hin pour un bélier ; un issaron et un quart de hin pour un agneau. La Michna rapporte la controverse des Tannaïm (Chitta) pour savoir si les mesures de farine sèche étaient combles (Gadouch) ou arasées (Ma’houk).',
+      },
+      nc_minchas_nesachim: {
+        title: 'Min’hat Néssakhim et libation du vin',
+        subtitle: 'Dans le Séfel d’argent oriental et jusqu’au Chitine',
+        garmentBadge: 'Accompagne Ola et Chélamim',
+        narration: 'La farine fine mêlée d’huile est entièrement consumée sur le feu de l’autel, tandis que le Kohen verse le vin dans la coupe d’argent orientale (Séfel) à la corne sud-ouest. Le vin descend par son fin conduit vers les cavités souterraines du Chitine sous l’autel.',
+      },
+      nc_hotzaas_hadeshen: {
+        title: 'Hotsaat HaDéchen et blanchiment',
+        subtitle: 'Enlèvement des cendres du Tapoua’h et linge de lin — jamais de fer',
+        garmentBadge: 'Pureté et renouveau de l’autel',
+        narration: 'Lorsque le monticule central de cendres (Tapoua’h) est plein, les Kohanim revêtent des vêtements de lin sacrés usagés et le transportent hors de Jérusalem jusqu’au Beith HaDéchen (Rachi et le Rambam discutent pour savoir s’il s’agit de vêtements sacerdotaux moindres ou de lin profane usagé). Deux fois par an, avant Pessa’h et avant Soukkoth, l’autel est blanchi avec un linge de lin — jamais avec une truelle de fer, qui abrège la vie.',
+      },
+    },
+  },
+  arachin_bedek_habayis: {
+    title: 'Arakhin, Hekdech et Bédek HaBayith',
+    subtitle: 'Vœux fixés, estimation par dix juges, charité secrète et Téivoth de réparation',
+    badge: 'Vœux et intendance',
+    overview: 'Le trésor du Sanctuaire gérait non seulement le demi-chékel, mais aussi les vœux d’Arakhin fixés selon l’âge, les biens consacrés (Hekdech) estimés par trois ou dix juges, la charité anonyme de la Lichkat ‘Hachaïm et les réparations délicates de Bédek HaBayith effectuées à l’aide de caissons clos descendus par le plafond du Kodesh HaKodachim.',
+    eraNote: 'Les lois d’Arakhin, l’intendance du Hekdech et l’entretien digne du Sanctuaire se poursuivent conformément à la loi de la Torah.',
+    stages: {
+      ab_arachin_vow: {
+        title: 'Arakhin · Évaluations fixes',
+        subtitle: 'Vœux en chékels selon l’âge et Hésseg Yad',
+        garmentBadge: 'Estimation du Kohen',
+        narration: 'Lorsqu’une personne prononce un vœu d’Érekh (« mon estimation m’incombe »), la Torah fixe un montant déterminé en chékels selon l’âge et le sexe, indépendamment de la valeur marchande. Si l’auteur du vœu est trop pauvre pour acquitter cette somme fixe, le Kohen évalue ses moyens réels (Hésseg Yad) et lui laisse de quoi vivre.',
+      },
+      ab_hekdesh_court: {
+        title: 'Estimation et rachat du Hekdech',
+        subtitle: 'Trois juges pour les biens meubles, dix pour les terres',
+        garmentBadge: 'Cinquième ajouté (‘Homech)',
+        narration: 'Trois juges estiment les biens meubles consacrés, tandis que dix juges — dont au moins un Kohen — estiment les terres consacrées ou les vœux portant sur des personnes. Lorsqu’un propriétaire rachète son propre champ ou objet consacré, il ajoute un cinquième (‘Homech) à sa valeur de rachat.',
+      },
+      ab_chashaim_keilim: {
+        title: 'Lichkat ‘Hachaïm et HaKélim',
+        subtitle: 'Charité secrète et tri des ustensiles tous les trente jours',
+        garmentBadge: 'Dignité et intendance',
+        narration: 'Dans la Lichkat ‘Hachaïm, des donateurs pieux déposent discrètement leur charité tandis que des familles appauvries d’honorable lignée y puisent avec retenue — ni les uns ni les autres ne se connaissent. Dans la Lichkat HaKélim, les ustensiles offerts sont examinés tous les trente jours par les Guizbarim : ceux qui conviennent entrent au service du Temple, et les autres sont vendus pour Bédek HaBayith.',
+      },
+      ab_bedek_teivos: {
+        title: 'Bédek HaBayith · Caissons Téivoth clos',
+        subtitle: 'Réparer le Dévir sans regard inutile',
+        garmentBadge: 'Middoth 4:5',
+        narration: 'Lorsque les parois du Kodesh HaKodachim nécessitaient une réparation, les artisans étaient descendus depuis les ouvertures supérieures du toit (Louline) à l’intérieur de caissons en bois (Téivoth) fermés sur trois côtés et ouverts uniquement vers le mur à réparer, afin que leurs yeux ne s’attardent pas inutilement sur le Sanctuaire le plus saint.',
+      },
+    },
+  },
+};

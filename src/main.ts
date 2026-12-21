@@ -90,19 +90,21 @@ import {
   LANG_LABELS,
   SUPPORTED_LANGS,
   areHebrewSourcesLoaded,
-  areYiSourcesLoaded,
   baseLang,
   detectBrowserLang,
   ensureHebrewSources,
+  ensureLocaleAvodah,
+  ensureLocaleEvents,
   ensureLocalePack,
-  ensureYiAvodah,
-  ensureYiEvents,
-  ensureYiParsha,
-  ensureYiPlaythroughs,
-  ensureYiSources,
-  ensureYiStories,
-  ensureYiTours,
+  ensureLocaleParsha,
+  ensureLocalePlaythroughs,
+  ensureLocaleSources,
+  ensureLocaleStories,
+  ensureLocaleTours,
+  areLocaleSourcesLoaded,
+  getLocaleMisc,
   getLocalizedSource,
+  isExtraLang,
   isLang,
   isLocalePackLoaded,
   isRtlLang,
@@ -533,6 +535,24 @@ const LOADER_TEXT = {
   opensSoon: { en: 'Opens as soon as it is ready', he: 'ייפתח מיד עם סיום הטעינה' },
 } as const satisfies Record<string, LoaderText>;
 
+const loaderTextOf = (
+  key: 'loadingBadge' | 'loadingEnter' | 'enter' | 'ready' | 'chosen' | 'opensSoon',
+  targetLang: Lang = lang,
+): string => {
+  const misc = getLocaleMisc(targetLang);
+  if (misc) {
+    switch (key) {
+      case 'loadingBadge': return misc.loaderLoadingBadge;
+      case 'loadingEnter': return misc.loaderLoadingEnter;
+      case 'enter': return misc.loaderEnter;
+      case 'ready': return misc.loaderReady;
+      case 'chosen': return misc.loaderChosen;
+      case 'opensSoon': return misc.loaderOpensSoon;
+    }
+  }
+  return LOADER_TEXT[key][baseLang(targetLang)];
+};
+
 let pendingStartOption: LoaderChoice | null = null;
 let openLoaderMenu: LoaderMenuId | null = null;
 let sceneLoadedForPicker = false;
@@ -608,7 +628,7 @@ function renderLoaderOptions(): void {
       .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[eff]}</span>`).join('<i> · </i>')}</span>`)
       .join('<i class="loader-depth-break"> · </i>');
   }
-  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${LOADER_TEXT.enter[eff]}</span></button>`;
+  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${loaderTextOf('enter')}</span></button>`;
   // Collapse secondary launch options behind one quiet toggle so the sunlit 3D Sanctuary stays center stage.
   box.innerHTML = `
     <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[eff]}${chevron}</button>
@@ -643,7 +663,7 @@ function syncLoaderOptions(): void {
     const chosen = pendingStartOption === 'default';
     enter.setAttribute('aria-pressed', String(chosen));
     const titleKey = chosen ? 'opensSoon' : (sceneLoadedForPicker ? 'enter' : 'loadingEnter');
-    enter.querySelector('[data-loader-enter-title]')!.textContent = LOADER_TEXT[titleKey][eff];
+    enter.querySelector('[data-loader-enter-title]')!.textContent = loaderTextOf(titleKey);
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-opt]')) {
     const id = button.dataset.loaderOpt as LoaderOptionId;
@@ -651,11 +671,11 @@ function syncLoaderOptions(): void {
     button.setAttribute('aria-pressed', String(chosen));
     if (id === 'featured_story') {
       const sub = button.querySelector('.loader-featured-sub');
-      if (sub && loaderFeaturedPromo) sub.textContent = chosen ? LOADER_TEXT.opensSoon[eff] : loaderFeaturedPromo.loaderSub[eff];
+      if (sub && loaderFeaturedPromo) sub.textContent = chosen ? loaderTextOf('opensSoon') : loaderFeaturedPromo.loaderSub[eff];
       continue;
     }
     const sub = button.querySelector('.loader-opt-sub');
-    if (sub) sub.textContent = chosen ? LOADER_TEXT.opensSoon[eff] : LOADER_OPTIONS[id].sub[eff];
+    if (sub) sub.textContent = chosen ? loaderTextOf('opensSoon') : LOADER_OPTIONS[id].sub[eff];
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-menu]')) {
     const open = openLoaderMenu === button.dataset.loaderMenu;
@@ -684,7 +704,7 @@ function initLoaderPicker(): void {
     }
     pendingStartOption = choice;
     syncLoaderOptions();
-    status(LOADER_TEXT.chosen[baseLang(lang)]);
+    status(loaderTextOf('chosen'));
   };
   const applyLoaderLang = (next: Lang): void => {
     lang = next;
@@ -696,12 +716,12 @@ function initLoaderPicker(): void {
       renderLoaderOptions();
       syncSlowLoaderText();
       loader.querySelector<HTMLElement>('[data-loader-lang-select], [data-loader-lang]')?.focus({ preventScroll: true });
-      if (sceneLoadedForPicker) status(LOADER_TEXT.ready[baseLang(next)]);
-      else status(pendingStartOption ? LOADER_TEXT.chosen[baseLang(next)] : t(next, 'loading'));
+      if (sceneLoadedForPicker) status(loaderTextOf('ready', next));
+      else status(pendingStartOption ? loaderTextOf('chosen', next) : t(next, 'loading'));
     };
     const tasks: Promise<unknown>[] = [];
     if (baseLang(next) === 'he' && !areHebrewSourcesLoaded()) tasks.push(ensureHebrewSources().catch(() => {}));
-    if (next === 'yi' && !areYiSourcesLoaded()) tasks.push(ensureYiSources().catch(() => {}));
+    if (isExtraLang(next) && !areLocaleSourcesLoaded(next)) tasks.push(ensureLocaleSources(next).catch(() => {}));
     if (!isLocalePackLoaded(next)) tasks.push(ensureLocalePack(next).catch(() => {}));
     if (tasks.length) void Promise.all(tasks).then(finish, finish);
     else finish();
@@ -763,8 +783,7 @@ function status(message: string, progressPct?: number): void {
   }
   const badge = document.getElementById('loader-state-badge');
   if (badge) {
-    const eff = baseLang(lang);
-    badge.textContent = `${LOADER_TEXT.loadingBadge[eff]} ${lastProgressPct}%`;
+    badge.textContent = `${loaderTextOf('loadingBadge')} ${lastProgressPct}%`;
   }
 }
 
@@ -1228,7 +1247,7 @@ async function boot(): Promise<Temple> {
   const loadAvodahGuide = async () => {
     const [mod] = await Promise.all([
       avodahGuideLib ?? import('./data/avodahGuide'),
-      lang === 'yi' ? ensureYiAvodah().catch(() => {}) : Promise.resolve(),
+      isExtraLang(lang) ? ensureLocaleAvodah(lang).catch(() => {}) : Promise.resolve(),
     ]);
     return (avodahGuideLib ??= mod);
   };
@@ -1236,7 +1255,7 @@ async function boot(): Promise<Temple> {
     const [mod] = await Promise.all([
       library ?? import('./data/events'),
       loadAvodahGuide().catch(() => null),
-      lang === 'yi' ? ensureYiEvents().catch(() => {}) : Promise.resolve(),
+      isExtraLang(lang) ? ensureLocaleEvents(lang).catch(() => {}) : Promise.resolve(),
     ]);
     return (library ??= mod);
   };
@@ -1324,10 +1343,12 @@ async function boot(): Promise<Temple> {
   await yieldPaint();
   const kohanimModTask = showPeople && !fastBoot ? import('./builders/kohanim') : null;
   const hebrewSourcesTask = baseLang(lang) === 'he'
-    ? (lang === 'yi'
-        ? Promise.all([ensureHebrewSources(), ensureYiSources().catch(() => {}), ensureYiParsha().catch(() => {})]).then(() => {})
+    ? (isExtraLang(lang)
+        ? Promise.all([ensureHebrewSources(), ensureLocaleSources(lang).catch(() => {}), ensureLocaleParsha(lang).catch(() => {})]).then(() => {})
         : ensureHebrewSources())
-    : Promise.resolve();
+    : (isExtraLang(lang)
+        ? Promise.all([ensureLocaleSources(lang).catch(() => {}), ensureLocaleParsha(lang).catch(() => {})]).then(() => {})
+        : Promise.resolve());
   const deferInterior = !deterministic && !initialCutaway.on && !startClassroom && !startShiur && !point('at');
   let realSkinMaps: PhotorealisticSkinMaps | null = null;
   let skinMaps!: PhotorealisticSkinMaps;
@@ -2991,7 +3012,7 @@ async function boot(): Promise<Temple> {
     const run = async (): Promise<void> => {
       const [{ TANACH_STORIES }] = await Promise.all([
         import('./data/stories'),
-        lang === 'yi' ? ensureYiStories().catch(() => {}) : Promise.resolve(),
+        isExtraLang(lang) ? ensureLocaleStories(lang).catch(() => {}) : Promise.resolve(),
         !storyTheater || !storyStage || !playthroughSfx
           ? Promise.all([
             import('./ui/storyTheater'),
@@ -3205,7 +3226,7 @@ async function boot(): Promise<Temple> {
       void ensureFullSources().catch(() => {});
       const [{ PLAYTHROUGH_META }] = await Promise.all([
         import('./data/playthroughWorldData'),
-        lang === 'yi' ? ensureYiPlaythroughs().catch(() => {}) : Promise.resolve(),
+        isExtraLang(lang) ? ensureLocalePlaythroughs(lang).catch(() => {}) : Promise.resolve(),
         !playthroughCtrl || !playthroughWorld || !playthroughSfx
           ? Promise.all([
             import('./ui/playthroughOverlay'),
@@ -4248,7 +4269,7 @@ async function boot(): Promise<Temple> {
     storyTheater?.setLanguage(next);
     guidedTour?.setLanguage(next);
     ruler?.setLanguage(next);
-    classroom?.setLanguage(baseLang(next));
+    classroom?.setLanguage(next);
     lens?.setLanguage(baseLang(next));
     subterraneanXray?.setLanguage(next);
     certaintyLens?.setLanguage(next);
@@ -4263,21 +4284,21 @@ async function boot(): Promise<Temple> {
     // Rebuild the drawer once its translations are available. Rendering it
     // earlier leaves an open source card cached with the fallback language.
     const needsHeSources = baseLang(next) === 'he' && !areHebrewSourcesLoaded();
-    const needsYiSources = next === 'yi' && !areYiSourcesLoaded();
+    const needsLocaleSources = isExtraLang(next) && !areLocaleSourcesLoaded(next);
     const needsLocalePack = !isLocalePackLoaded(next);
-    const extraYi: Promise<unknown>[] = [];
-    if (next === 'yi') {
-      extraYi.push(ensureYiParsha().catch(() => {}));
-      if (library) extraYi.push(ensureYiEvents().catch(() => {}));
-      if (sequenceLib || avodahGuideLib) extraYi.push(ensureYiAvodah().catch(() => {}));
-      if (storyTheater) extraYi.push(ensureYiStories().catch(() => {}));
-      if (playthroughCtrl) extraYi.push(ensureYiPlaythroughs().catch(() => {}));
-      if (guidedTour) extraYi.push(ensureYiTours().catch(() => {}));
+    const extraLoads: Promise<unknown>[] = [];
+    if (isExtraLang(next)) {
+      extraLoads.push(ensureLocaleParsha(next).catch(() => {}));
+      if (library) extraLoads.push(ensureLocaleEvents(next).catch(() => {}));
+      if (sequenceLib || avodahGuideLib) extraLoads.push(ensureLocaleAvodah(next).catch(() => {}));
+      if (storyTheater) extraLoads.push(ensureLocaleStories(next).catch(() => {}));
+      if (playthroughCtrl) extraLoads.push(ensureLocalePlaythroughs(next).catch(() => {}));
+      if (guidedTour) extraLoads.push(ensureLocaleTours(next).catch(() => {}));
     }
-    if (needsHeSources || needsYiSources || needsLocalePack || extraYi.length) {
-      const loaders: Promise<unknown>[] = [...extraYi];
+    if (needsHeSources || needsLocaleSources || needsLocalePack || extraLoads.length) {
+      const loaders: Promise<unknown>[] = [...extraLoads];
       if (needsHeSources) loaders.push(ensureHebrewSources());
-      if (needsYiSources) loaders.push(ensureYiSources().catch(() => {}));
+      if (needsLocaleSources) loaders.push(ensureLocaleSources(next).catch(() => {}));
       if (needsLocalePack) loaders.push(ensureLocalePack(next));
       const task = Promise.all(loaders).then(() => {
         if (lang === next) {
@@ -4293,6 +4314,7 @@ async function boot(): Promise<Temple> {
           contextPins?.setLanguage(next);
           passportModal?.setLanguage(next);
           shiurStudio?.setLanguage(next);
+          classroom?.setLanguage(next);
           palette?.setLang(next);
           compareBar?.setLang(next);
         }
@@ -5213,7 +5235,7 @@ async function boot(): Promise<Temple> {
   const openGuidedTour = async (): Promise<void> => {
     const [{ createGuidedTourController }] = await Promise.all([
       import('./ui/guidedTourBar'),
-      lang === 'yi' ? ensureYiTours().catch(() => {}) : Promise.resolve(),
+      isExtraLang(lang) ? ensureLocaleTours(lang).catch(() => {}) : Promise.resolve(),
     ]);
     guidedTour ??= createGuidedTourController(ui, {
       onEnterStop(stop) {
@@ -5288,7 +5310,7 @@ async function boot(): Promise<Temple> {
       hud.closeOverlays();
       film.pause();
       landmarkEra = undefined;
-      classroom?.setLanguage(baseLang(lang));
+      classroom?.setLanguage(lang);
       classroom?.setCutawayActive(cutawayOn);
       classroom?.setKedushahActive(kedushahOn);
     }
@@ -6054,7 +6076,7 @@ async function boot(): Promise<Temple> {
     sceneLoadedForPicker = true;
     document.body.classList.add('is-loaded');
     syncLoaderOptions();
-    status(LOADER_TEXT.ready[baseLang(lang)], 100);
+    status(loaderTextOf('ready'), 100);
   }
 
   if (!deterministic) {

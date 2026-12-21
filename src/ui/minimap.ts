@@ -5,7 +5,7 @@ import {
 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { HERODIAN_AMOS, pointInPolygon } from '../data/herodianMount'
-import { baseLang, getYiContent } from '../data/i18n'
+import { baseLang, getLocaleContent } from '../data/i18n'
 import type { Lang } from '../data/i18n'
 import { worldMetersToTempleAmos } from '../data/units'
 
@@ -531,7 +531,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
   ctx.textBaseline = 'middle'
   ctx.font = '600 10px system-ui'
   ctx.fillStyle = gold
-  const yiUi = getYiContent(lang)?.YI_MINIMAP_UI
+  const yiUi = getLocaleContent(lang)?.minimapUi
   const [n, e, s, w] = yiUi
     ? [yiUi.compassN ?? 'צ', yiUi.compassE ?? 'מז', yiUi.compassS ?? 'ד', yiUi.compassW ?? 'מע']
     : baseLang(lang) === 'he' ? ['צ', 'מז', 'ד', 'מע'] : ['N', 'E', 'S', 'W']
@@ -739,7 +739,7 @@ export class TempleMinimap {
 
   private caption() {
     const hebrew = baseLang(this.lang) === 'he'
-    const yi = getYiContent(this.lang)?.YI_MINIMAP_UI
+    const yi = getLocaleContent(this.lang)?.minimapUi
     const name = yi
       ? (this.presentOnly ? yi.presentMapName : yi.mapName)
       : hebrew
@@ -748,7 +748,7 @@ export class TempleMinimap {
     this.label.textContent = name
     this.toggleIcon.textContent = this.collapsed ? '+' : '−'
     // The badge has no words, so its name says where the viewer stands.
-    const yiZone = this.current ? getYiContent(this.lang)?.YI_MINIMAP_ZONES[this.current.id] : undefined
+    const yiZone = this.current ? getLocaleContent(this.lang)?.minimapZones[this.current.id] : undefined
     const place = yiZone?.name ?? (this.current ? this.current[baseLang(this.lang)].name : '')
     const action = yi
       ? (this.collapsed ? yi.tapOpen : yi.tapFold)
@@ -845,8 +845,8 @@ export class TempleMinimap {
     if (zone !== this.current) {
       this.current = zone
       const display = zone[baseLang(this.lang)]
-      const yiZone = getYiContent(this.lang)?.YI_MINIMAP_ZONES[zone.id]
-      const yiEntry = getYiContent(this.lang)?.YI_MINIMAP_UI.entryPrefix
+      const yiZone = getLocaleContent(this.lang)?.minimapZones[zone.id]
+      const yiEntry = getLocaleContent(this.lang)?.minimapUi.entryPrefix
       this.pill.dataset.zone = zone.id
       this.pill.dataset.level = String(zone.level)
       this.element.style.setProperty('--zone-color', levelColors[zone.level] ?? levelColors[0]!)
@@ -928,7 +928,7 @@ export class TempleMinimap {
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#f0cb88'
     const yiKey = YI_PLACE_KEY[at.en]
-    const label = (yiKey ? getYiContent(this.lang)?.YI_MINIMAP_UI[yiKey] : undefined) ?? at[baseLang(this.lang)]
+    const label = (yiKey ? getLocaleContent(this.lang)?.minimapUi[yiKey] : undefined) ?? at[baseLang(this.lang)]
     ctx.fillText(label, center, top + 9, size - 8)
   }
 

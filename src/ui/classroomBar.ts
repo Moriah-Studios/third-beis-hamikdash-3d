@@ -1,9 +1,11 @@
+import { baseLang, getLocaleMisc, type Lang } from '../data/i18n'
+
 export interface ClassroomCallbacks {
   previous: () => void
   next: () => void
   setCutaway: (active: boolean) => void
   setKedushah: (active: boolean) => void
-  setLanguage: (lang: 'en' | 'he') => void
+  setLanguage: (lang: Lang) => void
   print: () => void
   exit?: () => void
 }
@@ -34,7 +36,7 @@ export function createClassroomController(container: HTMLElement, callbacks: Cla
   bar.setAttribute('aria-label', 'Classroom controls')
   bar.hidden = true; bar.inert = true
   container.append(bar)
-  let enabled = false, lang: 'en' | 'he' = 'en', cutaway = false, kedushah = false
+  let enabled = false, lang: Lang = 'en', lastLtrLang: Lang = 'en', cutaway = false, kedushah = false
   const buttons = Array.from({ length: 7 }, () => document.createElement('button'))
   buttons.forEach((button, i) => {
     button.type = 'button'
@@ -42,28 +44,32 @@ export function createClassroomController(container: HTMLElement, callbacks: Cla
     bar.append(button)
   })
   const render = () => {
-    const he = lang === 'he'
-    const labels = he
-      ? ['הקודם', 'הבא', 'חתך', 'קדושה', 'English', 'הדפסת מראי מקומות', 'יציאה ממצב שיעור']
-      : ['Prev', 'Next', 'Cutaway', 'Kedushah', 'עברית', 'Print Marei Mekomos', 'Exit Shiur Mode']
+    const he = baseLang(lang) === 'he'
+    const loc = getLocaleMisc(lang)?.classroomLabels
+    const labels = loc
+      ? [loc.prev, loc.next, loc.cutaway, loc.kedushah, loc.toggleLang, loc.print, loc.exit]
+      : he
+        ? ['הקודם', 'הבא', 'חתך', 'קדושה', 'English', 'הדפסת מראי מקומות', 'יציאה ממצב שיעור']
+        : ['Prev', 'Next', 'Cutaway', 'Kedushah', 'עברית', 'Print Marei Mekomos', 'Exit Shiur Mode']
     buttons[0]!.replaceChildren(chevronIcon(he ? 'right' : 'left'), labels[0]!)
     buttons[1]!.replaceChildren(labels[1]!, chevronIcon(he ? 'left' : 'right'))
     for (let i = 2; i < buttons.length; i++) buttons[i]!.textContent = labels[i]!
     buttons[2]!.setAttribute('aria-pressed', String(cutaway)); buttons[3]!.setAttribute('aria-pressed', String(kedushah))
     bar.dir = he ? 'rtl' : 'ltr'
-    bar.setAttribute('aria-label', he ? 'בקרת שיעור' : 'Classroom controls')
+    bar.lang = lang
+    bar.setAttribute('aria-label', loc?.ariaLabel ?? (he ? 'בקרת שיעור' : 'Classroom controls'))
   }
   const setEnabled = (on: boolean) => { enabled = on; document.body.classList.toggle('is-classroom', on); bar.hidden = !on; bar.inert = !on }
   buttons[0]!.onclick = callbacks.previous; buttons[1]!.onclick = callbacks.next
   buttons[2]!.onclick = () => callbacks.setCutaway(!cutaway)
   buttons[3]!.onclick = () => callbacks.setKedushah(!kedushah)
-  buttons[4]!.onclick = () => callbacks.setLanguage(lang === 'en' ? 'he' : 'en')
+  buttons[4]!.onclick = () => callbacks.setLanguage(lang === 'he' ? lastLtrLang : 'he')
   buttons[5]!.onclick = callbacks.print
   buttons[6]!.onclick = () => { setEnabled(false); callbacks.exit?.() }
   render()
   return {
     get enabled() { return enabled }, setEnabled,
-    setLanguage(value: 'en' | 'he') { lang = value; render() },
+    setLanguage(value: Lang) { lang = value; if (value !== 'he') lastLtrLang = value; render() },
     setCutawayActive(value: boolean) { cutaway = value; render() },
     setKedushahActive(value: boolean) { kedushah = value; render() },
     dispose() { setEnabled(false); bar.remove() },
