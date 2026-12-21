@@ -832,12 +832,14 @@ export function localizeShittahControl(
   control: {
     readonly key: string
     readonly values?: readonly (string | number | boolean)[]
-    readonly en: { readonly title: string; readonly optionA: ShittahChoiceLike; readonly optionB: ShittahChoiceLike; readonly optionC?: ShittahChoiceLike }
-    readonly he: { readonly title: string; readonly optionA: ShittahChoiceLike; readonly optionB: ShittahChoiceLike; readonly optionC?: ShittahChoiceLike }
+    readonly en: { readonly title: string; readonly optionA: ShittahChoiceLike; readonly optionB: ShittahChoiceLike; readonly optionC?: ShittahChoiceLike; readonly optionD?: ShittahChoiceLike }
+    readonly he: { readonly title: string; readonly optionA: ShittahChoiceLike; readonly optionB: ShittahChoiceLike; readonly optionC?: ShittahChoiceLike; readonly optionD?: ShittahChoiceLike }
   },
 ): { readonly title: string; readonly options: readonly ShittahChoiceLike[] } {
   const base = control[baseLang(lang)]
-  const baseOptions = base.optionC ? [base.optionA, base.optionB, base.optionC] : [base.optionA, base.optionB]
+  const baseOptions: ShittahChoiceLike[] = [base.optionA, base.optionB]
+  if (base.optionC) baseOptions.push(base.optionC)
+  if (base.optionD) baseOptions.push(base.optionD)
   const pack = getLoadedLocale(lang)?.shittahControls[control.key]
   const locSummaries = getLocaleContent(lang)?.shittahSummaries[control.key]
   if (!pack && !locSummaries) return { title: base.title, options: baseOptions }

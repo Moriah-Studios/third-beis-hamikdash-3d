@@ -176,10 +176,10 @@ async function checkRambamPass(vite) {
       walk.setShittah({ heichalDoors });
       assert.equal(walk.blocked(-73.5, 7, 22.08), heichalDoors === 'tanna_kamma');
     }
-    for (const [ulamRovadin, run] of [['stair_landings', 19], ['rambam_wall_bands', 12]]) {
+    for (const [ulamRovadin, run] of [['stair_landings', 19], ['rambam_wall_bands', 12], ['tyt_four_flights', 21], ['r_yehudah_five', 22]]) {
       walk.setShittah({ ulamRovadin });
       near(groundElevationAt(-51 + run - 0.2, 0, house, true, walk.activeReading), 16.5);
-      near(groundElevationAt(-51 + run + 0.2, 0, house, true, walk.activeReading), 16.04);
+      if (run < 22) near(groundElevationAt(-51 + run + 0.2, 0, house, true, walk.activeReading), 16.04);
     }
   }
   walk.setEra(era);

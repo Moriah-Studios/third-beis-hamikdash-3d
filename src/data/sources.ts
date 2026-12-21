@@ -830,7 +830,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Rashi on Yechezkel', '40:49', 'Supplies twelve steps in his explanation of the ascent.'),
       cite('Likkutei Sichos', '29', 'Explains the ascending levels of Mount Moriah in Hilchos Beis HaBechirah (Parshas Re’eh) as rising concentric degrees of holiness.'),
     ],
-    reconciliation: 'In Bayis Shlishi, twelve half-amah rises reach the six-amah foundation of Yechezkel 41:8. Nine one-amah treads and three full-size rovadim of 3, 3 and 4 amos give a 19-amah run (Middos 3:6). The Kiyor stands to the south between the Mizbeach and the foot of the stairs.',
+    reconciliation: 'In Bayis Sheni, twelve half-amah rises span the 22-amah Bein HaUlam LaMizbeach (Middos 3:6); the Ulam Rovadin Shittah switches between three flights of 19 amos (Bartenura & Rosh: 3, 3, and 4), Rambam’s twelve equal 1-amah treads with projecting Ulam wall bands (12 amos), Tosefos Yom Tov & Tiferes Yisrael’s four flights (21 amos: 3, 3, 3, and 4), and R’ Yehudah’s 5-amah top landing (full 22 amos). In Bayis Shlishi, twelve half-amah rises ascend the six-amah foundation of Yechezkel 41:8. The Kiyor stands south between the Mizbeach and the foot of the stairs.',
   },
   {
     id: 'sanctuary_facade', category: 'architecture', titleEn: 'Sanctuary façade and five lintels', titleHe: 'חזית האולם והאמלתראות',

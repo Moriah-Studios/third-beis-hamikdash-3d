@@ -382,7 +382,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'Doce amplios peldaños, cada uno de media amá de altura, elevan el suelo de la Casa 6 amot sobre la Azará y continúan el ascenso gradual a lo largo del monte Moriá. La Mishná los agrupa en tramos con descansos de 3, 3 y 4 amot.',
     reconciliation:
-      'En Bayit Shlishí, doce elevaciones de media amá alcanzan el basamento de seis amot de Yejezkel 41:8. Nueve huellas de una amá y tres rovadim completos de 3, 3 y 4 amot suman un desarrollo de 19 amot (Middot 3:6). El Kiyor se sitúa al sur entre el Mizbéaj y el pie de la escalinata.',
+      'En Bayit Shení, doce elevaciones de media amá salvan el espacio de 22 amot entre el Ulam y el Mizbéaj (Middot 3:6); el selector de Rovadín del Ulam alterna entre tres tramos de 19 amot (Bartenura y Rosh: 3, 3 y 4), doce peldaños iguales de una amá con franjas murales según el Rambam (12 amot), cuatro tramos según Tosefot Yom Tov y Tiféret Israel (21 amot: 3, 3, 3 y 4) y el descanso superior de 5 amot según Rabí Yehudá (22 amot completas). En Bayit Shlishí, doce elevaciones de media amá suben al basamento de seis amot de Yejezkel 41:8. El Kiyor se sitúa al sur entre el Mizbéaj y el pie de la escalinata.',
   },
   sanctuary_facade: {
     title: 'Fachada del Santuario y cinco dinteles',

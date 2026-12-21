@@ -22,7 +22,7 @@ import {
   WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../data/dimensions';
-import { ERA_FILMS, ERA_LAYOUT, SECOND_TEMPLE_TREADS, classifyEraZone, walkSpotForEraZone } from '../data/eras';
+import { ERA_FILMS, ERA_LAYOUT, classifyEraZone, secondTempleUlamTreads, walkSpotForEraZone } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import {
   HERODIAN_AMOS,
@@ -1483,8 +1483,8 @@ function nikanorSteps(east: number, floor: number): Solid {
 
 function ulamFlights(front: number, base: number, reading: ShittahOptions): Solid[] {
   let west = front;
-  return SECOND_TEMPLE_TREADS.map((depth, i) => {
-    const east = west + (reading.ulamRovadin === 'rambam_wall_bands' ? 1 : depth);
+  return secondTempleUlamTreads(reading.ulamRovadin).map((depth, i) => {
+    const east = west + depth;
     const tread = slab(west, east, -12, 12, base + (12 - i) / 2);
     west = east;
     return tread;

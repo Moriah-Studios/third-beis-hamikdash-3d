@@ -111,8 +111,21 @@ const mishkanPlan = {
 } as const
 
 // Use the later court measurements as a scale reference for the early reconstruction.
-/** Middos 3:6, measured eastward from the Ulam. Shared by both Second Temple models and their walk surfaces. */
+/** Middos 3:6, measured eastward from the Ulam (3 flights of 1, 1, 1, landing: 19 amos). Shared by both Second Temple models and their walk surfaces. */
 export const SECOND_TEMPLE_TREADS = [4, 1, 1, 1, 3, 1, 1, 1, 3, 1, 1, 1] as const
+/** Rambam (Beis HaBechirah 6:4; Commentary to Middos 3:6): twelve uniform 1-amah treads (12 amos). */
+export const SECOND_TEMPLE_TREADS_EVEN = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] as const
+/** Tosefos Yom Tov & Tiferes Yisrael (Middos 3:6): four flights of two 1-amah treads + landing (3, 3, 3, 4 = 21 amos). */
+export const SECOND_TEMPLE_TREADS_FOUR_FLIGHTS = [4, 1, 1, 3, 1, 1, 3, 1, 1, 3, 1, 1] as const
+/** R' Yehudah (Middos 3:6): four flights with a 5-amah top landing (3, 3, 3, 5 = 22 amos, filling Bein HaUlam LaMizbeach). */
+export const SECOND_TEMPLE_TREADS_R_YEHUDAH = [5, 1, 1, 3, 1, 1, 3, 1, 1, 3, 1, 1] as const
+export type UlamRovadinReading = 'stair_landings' | 'rambam_wall_bands' | 'tyt_four_flights' | 'r_yehudah_five'
+export function secondTempleUlamTreads(reading: UlamRovadinReading = 'stair_landings'): readonly number[] {
+  if (reading === 'rambam_wall_bands') return SECOND_TEMPLE_TREADS_EVEN
+  if (reading === 'tyt_four_flights') return SECOND_TEMPLE_TREADS_FOUR_FLIGHTS
+  if (reading === 'r_yehudah_five') return SECOND_TEMPLE_TREADS_R_YEHUDAH
+  return SECOND_TEMPLE_TREADS
+}
 /** Women's gallery of the Second Temple Ezras Nashim (Middos 2:5): four unroofed 40-amah corner chambers, 7 deep, 12 above the court. */
 export const SECOND_TEMPLE_GALLERY = { corner: 40, deep: 7, rise: 12 } as const
 /** Front of the Second Temple Ulam flight (`ulamFlights(front = -51, base = 16)` in `templeEras.ts`). */
@@ -120,11 +133,11 @@ const SECOND_TEMPLE_ULAM_FRONT = -51
 const SECOND_TEMPLE_ULAM_BASE = 16
 /**
  * Walking surface of the Second Temple Ulam stair at x in amos, or null off the flight. It matches `ulamFlights()`:
- * twelve treads of `SECOND_TEMPLE_TREADS` eastward from x = -51, the top tread at base + 6 and each next ½ amah lower.
+ * twelve treads eastward from x = -51, the top tread at base + 6 and each next ½ amah lower.
  */
-export function secondTempleUlamTopAt(x: number): number | null {
+export function secondTempleUlamTopAt(x: number, reading: UlamRovadinReading = 'stair_landings'): number | null {
   let west = SECOND_TEMPLE_ULAM_FRONT
-  for (const [i, depth] of SECOND_TEMPLE_TREADS.entries()) {
+  for (const [i, depth] of secondTempleUlamTreads(reading).entries()) {
     const east = west + depth
     if (x >= west && x <= east) return SECOND_TEMPLE_ULAM_BASE + (12 - i) * 0.5
     west = east

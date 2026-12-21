@@ -178,8 +178,10 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     rambam: { en: 'Lishkas HaGazis in the north', he: 'לשכת הגזית בצפון', to: { en: 'all 6 chambers change sides', he: 'כל 6 הלשכות מחליפות צד' } },
   },
   ulamRovadin: {
-    stair_landings: { en: 'Landings of 3, 3 and 4 amos in a 19-amah flight', he: 'רובדים של 3, 3 ו־4 אמות במעלות שאורכן 19 אמה' },
-    rambam_wall_bands: { en: '12 equal steps of 1 amah, with bands on the Ulam walls', he: '12 מעלות שוות בנות אמה, ורובדים בכותלי האולם' },
+    stair_landings: { en: '3 flights with landings of 3, 3 and 4 amos (19-amah run)', he: '3 שורות עם רובדים של 3, 3 ו־4 אמות (אורך 19 אמה)' },
+    rambam_wall_bands: { en: '12 equal 1-amah steps (12 amos) with bands on the Ulam walls', he: '12 מעלות שוות בנות אמה (12 אמה) ורובדים בכותלי האולם' },
+    tyt_four_flights: { en: '4 flights with landings of 3, 3, 3 and 4 amos (21-amah run)', he: '4 שורות עם רובדים של 3, 3, 3 ו־4 אמות (אורך 21 אמה)' },
+    r_yehudah_five: { en: 'R’ Yehudah: 4 flights with 5-amah top landing (full 22-amah run)', he: 'רבי יהודה: 4 שורות ורובד עליון של 5 אמות (מלוא 22 אמה)' },
   },
   gateEilim: {
     gatehouse: { en: 'Pillars within the 25-amah gatehouse', he: 'אילים בתוך בית השער שגובהו 25 אמה' },

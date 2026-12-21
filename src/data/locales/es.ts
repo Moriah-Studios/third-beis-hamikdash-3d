@@ -806,10 +806,12 @@ export const LOCALE_ES = {
       },
     },
     ulamRovadin: {
-      title: 'Los Rovadín del Ulam en el Segundo Templo',
+      title: 'Los Rovadín y peldaños del Ulam en el Segundo Templo',
       options: {
-        stair_landings: 'Descansos en la escalera',
-        rambam_wall_bands: 'Rambam · franjas en los muros',
+        stair_landings: 'Bartenura y Rosh · 3 tramos (19 amot)',
+        rambam_wall_bands: 'Rambam · peldaños iguales y franjas murales (12 amot)',
+        tyt_four_flights: 'Tosefot Yom Tov y Tiféret Israel · 4 tramos (21 amot)',
+        r_yehudah_five: 'Rabí Yehudá · descanso superior de 5 amot (22 amot)',
       },
     },
     gateEilim: {

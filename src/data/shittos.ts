@@ -42,7 +42,7 @@ export interface ShittahOptions {
   heichalDoors: 'tanna_kamma' | 'rabbi_yehudah'
   lionFootprint: 'stepped' | 'rambam_taper'
   sheniChambersOrder: 'middos' | 'rambam'
-  ulamRovadin: 'stair_landings' | 'rambam_wall_bands'
+  ulamRovadin: 'stair_landings' | 'rambam_wall_bands' | 'tyt_four_flights' | 'r_yehudah_five'
   gateEilim: 'gatehouse' | 'sixty_amos'
   lishkosHakodesh: 'two_rows' | 'ramchal_pillars'
   evenHashtiyah: 'center' | 'rambam_west'
@@ -255,7 +255,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'tosefos_yom_tov',
     parent: 'rashi_middos',
-    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', paroches: 'offset', devirCeiling: 'amos_40', sheniAzarahGates: 'abba_yosi_13' },
+    options: { ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', ezrasNashim: 'included', paroches: 'offset', devirCeiling: 'amos_40', sheniAzarahGates: 'abba_yosi_13', ulamRovadin: 'tyt_four_flights' },
     en: {
       name: 'Tosefos Yom Tov · Middos',
       summary: 'The measures of Middos in the prophetic plan. The doubt about the Amah Traksin leads to two curtains, and the ceiling stands forty amos high. The Yesod stays partial on the east and south. The Second House has the thirteen Azarah gates of Abba Yosi ben Chanan.',
@@ -487,8 +487,10 @@ interface ControlText {
   title: string
   optionA: ChoiceText
   optionB: ChoiceText
-  /** Only where three opinions are shown. */
+  /** Only where three or more opinions are shown. */
   optionC?: ChoiceText
+  /** Only where four opinions are shown. */
+  optionD?: ChoiceText
 }
 
 export type ShittahZoneId =
@@ -575,8 +577,11 @@ export function resolveShittahValue<K extends keyof ShittahOptions>(key: K, text
 
 /** The words for each of `control.values`, in the same order. */
 export function shittahChoices(control: ShittahControl, lang: Lang): readonly ChoiceText[] {
-  const { optionA, optionB, optionC } = control[baseLang(lang)]
-  return optionC ? [optionA, optionB, optionC] : [optionA, optionB]
+  const { optionA, optionB, optionC, optionD } = control[baseLang(lang)]
+  const list = [optionA, optionB]
+  if (optionC) list.push(optionC)
+  if (optionD) list.push(optionD)
+  return list
 }
 
 /** The words for the reading of this control that `options` holds. */
@@ -894,17 +899,21 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'ulamRovadin', zone: 'second_temple', values: ['stair_landings', 'rambam_wall_bands'],
+    key: 'ulamRovadin', zone: 'second_temple', values: ['stair_landings', 'rambam_wall_bands', 'tyt_four_flights', 'r_yehudah_five'],
     focusAmos: { pos: [-24, 46, 34], target: [-51, 34, 0], fov: 66 },
     en: {
       title: 'The Rovadin of the Ulam in the Second House',
-      optionA: choice('Landings in the stair', 'The twelve steps have three broad landings of three, three and four amos, and the whole flight runs nineteen amos.', 'Mishnah Middos 3:6'),
-      optionB: choice('Rambam · bands on the walls', 'The twelve steps are all alike, half an amah high with a tread of one amah. The Rovadin are bands that project from the walls of the Ulam: one plain amah and a band of three, by turns to the top, where the last band is four. How far they project is reconstructed.', 'Rambam, Commentary to Middos 3:6 · Rambam, Hilchos Beis HaBechirah 4:9, 6:4'),
+      optionA: choice('Bartenura & Rosh · 3 flights (19 amos)', 'Nine one-amah treads and three broad landings of 3, 3 and 4 amos run nineteen amos across the 22-amah Bein HaUlam LaMizbeach.', 'Mishnah Middos 3:6 · Bartenura · Rosh'),
+      optionB: choice('Rambam · uniform steps & wall bands (12 amos)', 'All twelve steps are one amah deep (12-amah run). The Rovadin are horizontal bands projecting from the Ulam walls: one plain amah and a band of three, by turns to the top band of four. Projection depth is reconstructed.', 'Rambam, Commentary to Middos 3:6 · Rambam, Hilchos Beis HaBechirah 4:9, 6:4'),
+      optionC: choice('Tosefos Yom Tov & Tiferes Yisrael · 4 flights (21 amos)', 'Reads "amah, amah, and a 3-amah landing" strictly as two narrow treads plus one landing across four flights (3, 3, 3 and 4 amos), running 21 amos and leaving one amah before the Mizbeach.', 'Tosefos Yom Tov & Tiferes Yisrael on Middos 3:6'),
+      optionD: choice('R’ Yehudah · 5-amah top landing (22 amos)', 'R’ Yehudah holds the uppermost landing is five amos wide instead of four, giving four flights of 3, 3, 3 and 5 amos that fill the full 22 amos between the Mizbeach and the Ulam.', 'Mishnah Middos 3:6 (R’ Yehudah)'),
     },
     he: {
-      title: 'הרובדים של האולם בבית שני',
-      optionA: choice('רובדים במעלות', 'בשתים עשרה המעלות שלושה רובדים רחבים של שלוש, שלוש וארבע אמות, ואורך המעלות כולן תשע עשרה אמה.', 'משנה מדות ג, ו'),
-      optionB: choice('רמב״ם · רובדים בכותלי האולם', 'שתים עשרה המעלות שוות, רום כל אחת חצי אמה ושלחה אמה. הרובדים הם פסים הבולטים מכותלי האולם: אמה חלקה ורובד של שלוש אמות, וחוזר חלילה עד למעלה, והרובד העליון ארבע אמות. שיעור הבליטה הוא שחזור.', 'רמב״ם פירוש המשנה למדות ג, ו · רמב״ם הלכות בית הבחירה ד, ט; ו, ד'),
+      title: 'הרובדים ומעלות האולם בבית שני',
+      optionA: choice('ברטנורא ורא״ש · שלוש שורות (19 אמה)', 'תשעה שלחים בני אמה ושלושה רובדים רחבים של שלוש, שלוש וארבע אמות — סך הכול תשע עשרה אמה בתוך עשרים ושתיים האמות שבין האולם למזבח.', 'משנה מדות ג, ו · ברטנורא · רא״ש'),
+      optionB: choice('רמב״ם · מעלות שוות ורובדים בכותל (12 אמה)', 'שתים עשרה המעלות שוות, רום כל אחת חצי אמה ושלחה אמה. הרובדים הם פסים הבולטים מכותלי האולם: אמה חלקה ורובד של שלוש אמות, וחוזר חלילה עד למעלה, והרובד העליון ארבע אמות. שיעור הבליטה הוא שחזור.', 'רמב״ם פירוש המשנה למדות ג, ו · רמב״ם הלכות בית הבחירה ד, ט; ו, ד'),
+      optionC: choice('תוספות יום טוב ותפארת ישראל · ארבע שורות (21 אמה)', 'מפרשים «אמה ואמה ורובד שלוש» כפשוטו: שתי מעלות של אמה ורובד בכל שורה בארבע שורות (שלוש, שלוש, שלוש וארבע אמות) — סך הכול עשרים ואחת אמה, ונותרת אמה אחת לפני המזבח.', 'תוספות יום טוב ותפארת ישראל על מדות ג, ו'),
+      optionD: choice('רבי יהודה · רובד עליון של חמש אמות (22 אמה)', 'רבי יהודה אומר שהעליונה «אמה ואמה ורובד חמש» — ארבע שורות עם רובדים של שלוש, שלוש, שלוש וחמש אמות הממלאות את כל עשרים ושתיים האמות שבין האולם למזבח.', 'משנה מדות ג, ו (רבי יהודה)'),
     },
   },
   {

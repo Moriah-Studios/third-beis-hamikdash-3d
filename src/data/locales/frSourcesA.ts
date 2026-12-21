@@ -382,7 +382,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'Douze larges marches, chacune haute d’une demi-coudée, élèvent le sol de la Maison à 6 coudées au-dessus de l’Azara et prolongent l’ascension progressive sur le mont Moria. La Michna les répartit en volées séparées par des paliers de 3, 3 et 4 coudées.',
     reconciliation:
-      'Dans le Troisième Temple (Bayith Chlichi), douze hauteurs d’une demi-coudée atteignent le soubassement de six coudées décrit en Yechezkel 41:8. Neuf girons d’une coudée et trois paliers complets (rovadim) de 3, 3 et 4 coudées forment un emmarchement de 19 coudées (Midoth 3:6). Le Kiyor se tient au sud, entre le Mizbéa’h et le pied des marches.',
+      'Au Second Temple (Bayith Chéni), douze marches d’une demi-coudée couvrent l’espace de 22 coudées entre l’Oulam et le Mizbéa’h (Midoth 3:6) ; l’option Rovadim de l’Oulam bascule entre trois volées de 19 coudées (Bartenoura et Roch : 3, 3 et 4), les douze marches égales d’une coudée avec bandeaux muraux selon le Rambam (12 coudées), les quatre volées de Tossefoth Yom Tov et Tiféreth Israël (21 coudées : 3, 3, 3 et 4) et le palier supérieur de 5 coudées selon Rabbi Yéhouda (22 coudées complètes). Au Troisième Temple, douze marches d’une demi-coudée montent au soubassement de six coudées de Yechezkel 41:8. Le Kiyor se tient au sud entre le Mizbéa’h et le pied des marches.',
   },
   sanctuary_facade: {
     title: 'Façade du Sanctuaire et cinq linteaux',

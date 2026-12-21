@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KIYOR, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, SHULCHAN, rampY } from '../data/dimensions';
-import { ERA_LAYOUT, SECOND_TEMPLE_TREADS } from '../data/eras';
+import { ERA_LAYOUT, SECOND_TEMPLE_TREADS, SECOND_TEMPLE_TREADS_EVEN, SECOND_TEMPLE_TREADS_FOUR_FLIGHTS, SECOND_TEMPLE_TREADS_R_YEHUDAH } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import {
   HERODIAN_AMOS,
@@ -8818,7 +8818,7 @@ function ulamFlights(k: Kit, stone: THREE.Material, landing: THREE.Material, fro
 }
 
 /** The twelve steps of the Ulam as the Rambam counts them, each an amah deep. Beis HaBechirah 6:4. */
-const EVEN_TREADS: readonly number[] = range(12).map(() => 1);
+const EVEN_TREADS: readonly number[] = SECOND_TEMPLE_TREADS_EVEN;
 
 /** The way from Ezras Yisrael up to Ezras Kohanim: a step of an amah, and three of half an amah with treads of half an amah. */
 function duchanSteps(k: Kit, stone: THREE.Material, foot: number, half: number): void {
@@ -9202,9 +9202,11 @@ function buildEzra(store: Store): BuiltEra {
     k.slab(m.cedar, -56, H.x1 - t, door.top, door.top + 1.5, -door.half - 1.5, door.half + 1.5);
   });
   w.about('ezra_sixty_sanctuary', () => {
-    // The same choice as in Herod's House. No bands are told of the walls of this one.
-    w.variant('sheni-ulam-landings', true, () => ulamFlights(w.kit, m.ashlar, m.old, H.x1, lv.kohanim));
-    w.variant('sheni-ulam-wall-bands', false, () => ulamFlights(w.kit, m.ashlar, m.ashlar, H.x1, lv.kohanim, EVEN_TREADS));
+    // The same four Middos 3:6 step readings as in Herod's House. No wall bands are told of Ezra's Ulam.
+    w.variant('sheni-ulam-steps-landings', true, () => ulamFlights(w.kit, m.ashlar, m.old, H.x1, lv.kohanim));
+    w.variant('sheni-ulam-steps-rambam', false, () => ulamFlights(w.kit, m.ashlar, m.ashlar, H.x1, lv.kohanim, EVEN_TREADS));
+    w.variant('sheni-ulam-steps-tyt', false, () => ulamFlights(w.kit, m.ashlar, m.old, H.x1, lv.kohanim, SECOND_TEMPLE_TREADS_FOUR_FLIGHTS));
+    w.variant('sheni-ulam-steps-ryehudah', false, () => ulamFlights(w.kit, m.ashlar, m.old, H.x1, lv.kohanim, SECOND_TEMPLE_TREADS_R_YEHUDAH));
   });
   for (const z of [3.4, 6.5, 9.6]) for (const s of signs) w.person(`blessing-${s}`, [-50.5, lv.ulam, s * z], EAST);
 
@@ -15737,8 +15739,10 @@ function buildSheni(store: Store): BuiltEra {
   w.person('wash-east', [kx, court, kz - 3.1], SOUTH);
   w.person('wash-south', [kx, court, kz + 3.1], NORTH);
   w.about('ulam_steps', () => {
-    w.variant('sheni-ulam-landings', true, () => ulamFlights(w.kit, m.shish, m.marmora, L.heichalEast, lv.kohanim));
-    w.variant('sheni-ulam-wall-bands', false, () => ulamFlights(w.kit, m.shish, m.shish, L.heichalEast, lv.kohanim, EVEN_TREADS));
+    w.variant('sheni-ulam-steps-landings', true, () => ulamFlights(w.kit, m.shish, m.marmora, L.heichalEast, lv.kohanim));
+    w.variant('sheni-ulam-steps-rambam', false, () => ulamFlights(w.kit, m.shish, m.shish, L.heichalEast, lv.kohanim, EVEN_TREADS));
+    w.variant('sheni-ulam-steps-tyt', false, () => ulamFlights(w.kit, m.shish, m.marmora, L.heichalEast, lv.kohanim, SECOND_TEMPLE_TREADS_FOUR_FLIGHTS));
+    w.variant('sheni-ulam-steps-ryehudah', false, () => ulamFlights(w.kit, m.shish, m.marmora, L.heichalEast, lv.kohanim, SECOND_TEMPLE_TREADS_R_YEHUDAH));
   });
   // The Kohanim bless the people from the steps of the Ulam. Tamid 7:2. The highest tread reaches x = -50 in both readings.
   for (const z of [3.4, 6.5, 9.6]) for (const s of signs) w.person(`blessing-${s}`, [-50.5, lv.ulam, s * z], EAST);

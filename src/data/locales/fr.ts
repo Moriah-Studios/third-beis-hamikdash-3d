@@ -744,8 +744,13 @@ export const LOCALE_FR: LocalePack = {
       options: ['Midoth · HaGazith au sud', 'Rambam · HaGazith au nord'],
     },
     ulamRovadin: {
-      title: 'Les Rovadim de l’Oulam au Second Temple',
-      options: ['Paliers dans l’escalier', 'Rambam · bandeaux muraux'],
+      title: 'Les Rovadim et marches de l’Oulam au Second Temple',
+      options: [
+        'Bartenoura et Roch · 3 volées (19 coudées)',
+        'Rambam · marches égales et bandeaux muraux (12 coudées)',
+        'Tossefoth Yom Tov et Tiféreth Israël · 4 volées (21 coudées)',
+        'Rabbi Yéhouda · palier supérieur de 5 coudées (22 coudées)',
+      ],
     },
     gateEilim: {
       title: 'Piliers des portes',

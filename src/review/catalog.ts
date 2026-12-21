@@ -238,12 +238,8 @@ export function loadCoreCatalog(): Promise<readonly CatalogEntry[]> {
         es: es.shittahControls?.[control.key]?.title ?? '',
       }, 'tab=shittos'));
 
-      const enOpts = control.en.optionC
-        ? [control.en.optionA, control.en.optionB, control.en.optionC]
-        : [control.en.optionA, control.en.optionB];
-      const heOpts = control.he.optionC
-        ? [control.he.optionA, control.he.optionB, control.he.optionC]
-        : [control.he.optionA, control.he.optionB];
+      const enOpts = [control.en.optionA, control.en.optionB, ...(control.en.optionC ? [control.en.optionC] : []), ...(control.en.optionD ? [control.en.optionD] : [])];
+      const heOpts = [control.he.optionA, control.he.optionB, ...(control.he.optionC ? [control.he.optionC] : []), ...(control.he.optionD ? [control.he.optionD] : [])];
 
       enOpts.forEach((opt, idx) => {
         const valueKey = control.values[idx] !== undefined ? String(control.values[idx]) : String(idx);

@@ -93,8 +93,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'El Rambam invierte los lados: HaGazit, HaGolá y HaEtz están en el norte hacia el este, y HaMelaj, HaParvá y HaMedijín en el sur. El Sanhedrín se sienta en la mitad occidental de HaGazit, que no está consagrada.',
   ],
   ulamRovadin: [
-    'Los doce peldaños tienen tres descansos amplios de tres, tres y cuatro amot, y todo el tramo se extiende diecinueve amot.',
-    'Los doce peldaños son todos iguales, de media amá de alto por una amá de huella. Los Rovadín son franjas que sobresalen de los muros del Ulam: una amá lisa y una franja de tres, alternándose hasta arriba, donde la última franja mide cuatro. Cuánto sobresalen es una reconstrucción.',
+    'Nueve huellas de una amá y tres amplios descansos de 3, 3 y 4 amot recorren diecinueve amot dentro del espacio de veintidós amot entre el Ulam y el Mizbéaj.',
+    'Los doce peldaños son todos iguales, de media amá de alto por una amá de huella (12 amot). Los Rovadín son franjas que sobresalen de los muros del Ulam: una amá lisa y una franja de tres, alternándose hasta arriba, donde la última franja mide cuatro. Cuánto sobresalen es una reconstrucción.',
+    'Tosefot Yom Tov y Tiféret Israel (Middot 3:6) leen «una amá, una amá y un descanso de tres» en cuatro tramos (3, 3, 3 y 4 amot), sumando 21 amot y dejando una amá ante el Mizbéaj.',
+    'Rabí Yehudá (Middot 3:6) enseña que el descanso superior mide cinco amot en lugar de cuatro, formando cuatro tramos de 3, 3, 3 y 5 amot que llenan las 22 amot entre el Mizbéaj y el Ulam.',
   ],
   gateEilim: [
     'Siguiendo a Rashi, el Radak y Metzudat David sobre Yejezkel 40:14, los postes (eilim) de cada puerta son jambas o pilastras estructurales integradas en la casa de la puerta hasta su techo de 25 amot, mientras que las sesenta amot del versículo miden el tramo de patio o muro adyacente y no pilares independientes de 60 amot.',

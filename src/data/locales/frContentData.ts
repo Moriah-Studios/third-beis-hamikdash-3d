@@ -87,8 +87,10 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Le Rambam inverse les côtés : HaGazith, HaGola et HaÉts se trouvent au nord vers l’est, et HaMéla’h, HaParva et HaMédi’hin au sud. Le Sanhédrin siège dans la moitié occidentale de HaGazith, qui est profane.',
   ],
   ulamRovadin: [
-    'Les douze marches comportent trois larges paliers de trois, trois et quatre coudées, et l’ensemble de l’escalier s’étend sur dix-neuf coudées.',
-    'Les douze marches sont toutes identiques, d’une demi-coudée de haut et d’une coudée de profondeur. Les Rovadin sont des bandeaux en saillie sur les murs de l’Oulam : une coudée lisse puis un bandeau de trois coudées, en alternance jusqu’en haut où le dernier bandeau fait quatre coudées. L’importance de leur saillie est reconstituée.',
+    'Neuf girons d’une coudée et trois larges paliers de 3, 3 et 4 coudées s’étendent sur dix-neuf coudées dans l’espace de vingt-deux coudées entre l’Oulam et le Mizbéa’h.',
+    'Les douze marches sont toutes identiques, d’une demi-coudée de haut et d’une coudée de profondeur (12 coudées). Les Rovadim sont des bandeaux en saillie sur les murs de l’Oulam : une coudée lisse puis un bandeau de trois coudées, en alternance jusqu’en haut où le dernier bandeau fait quatre coudées. La saillie est reconstituée.',
+    'Tossefoth Yom Tov et Tiféreth Israël (Midoth 3:6) lisent « une coudée, une coudée et un palier de trois » en quatre volées (3, 3, 3 et 4 coudées), soit 21 coudées en laissant une coudée devant le Mizbéa’h.',
+    'Rabbi Yéhouda (Midoth 3:6) enseigne que le palier supérieur mesure cinq coudées au lieu de quatre, formant quatre volées de 3, 3, 3 et 5 coudées qui emplissent les 22 coudées entre le Mizbéa’h et l’Oulam.',
   ],
   gateEilim: [
     'Selon Rachi, le Radak et le Metsoudat David sur Ézéchiel 40:14, les montants (Éilim) de chaque porte sont des jambages ou pilastres intégrés au corps de garde jusqu’à son toit à 25 coudées, tandis que les soixante coudées du verset mesurent la portée du parvis ou du mur attenant et non des piliers autonomes de 60 coudées.',
