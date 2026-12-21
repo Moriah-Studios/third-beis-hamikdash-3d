@@ -15,7 +15,7 @@
  * string and the technical id of a source.
  */
 
-import { getLocaleContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
+import { getLoadedLocale, getLocaleContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
 import { scrollIntoLocalScrollParent } from './scrollGuard';
 
 export type FeedbackCategory = 'torah' | 'visual' | 'bug' | 'suggestion';
@@ -579,7 +579,7 @@ export class FeedbackModal {
 
     <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
     <textarea class="fb-copy-fallback" data-fb="fallback" readonly hidden aria-label="${w('copy')}"></textarea>
-    <p class="fb-privacy" role="note">${w('privacyNotice')}</p>
+    <p class="fb-privacy" role="note">${w('privacyNotice')} <span class="fb-legal-links"><a href="/privacy" target="_blank" rel="noopener">${escapeHtml(getLoadedLocale(this.lang)?.messages.privacyPolicy ?? (this.lang === 'he' ? 'מדיניות פרטיות' : 'Privacy Policy'))}</a> · <a href="/terms" target="_blank" rel="noopener">${escapeHtml(getLoadedLocale(this.lang)?.messages.termsOfService ?? (this.lang === 'he' ? 'תנאי שימוש' : 'Terms of Service'))}</a></span></p>
     <div class="fb-actions">
       <button type="submit" class="fb-button fb-primary" data-fb="submit"></button>
       <button type="button" class="fb-button fb-secondary" data-fb="copy">${w('copy')}</button>

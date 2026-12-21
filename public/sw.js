@@ -2,14 +2,14 @@
 // Zero-dependency, Cloudflare-deploy-safe caching:
 //   - Never intercepts non-GET, cross-origin, or /api/* requests.
 //   - Navigations to the app ('/' or '/index.html'): network-first (with timeout) -> offline
-//     fallback to cached '/'. Other pages (such as /LICENSE) go straight to the network.
+//     fallback to cached '/'. Other pages (such as /LICENSE, /terms, /privacy) go straight to the network.
 //   - Hashed /assets/* and versioned /textures/*, /models/*, /data/*: cache-first without
 //     background revalidation (CACHE_NAME version bumps purge stale caches on activate).
 //   - /manifest.webmanifest: cache-first with background refresh.
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v96';
+const CACHE_NAME = 'mikdash-v97';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates until its own version bumps.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';

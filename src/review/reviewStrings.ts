@@ -16,6 +16,8 @@ export const REVIEW_WORDS = {
     'עיינו בתרגומים בשש השפות והציעו שיפורים ודיוקים.',
   ],
   backToApp: ['Back to 3D Temple', 'חזרה למקדש בתלת־ממד'],
+  termsOfService: ['Terms of Service', 'תנאי שימוש'],
+  privacyPolicy: ['Privacy Policy', 'מדיניות פרטיות'],
   uiLangLabel: ['Interface language', 'שפת הממשק'],
   targetLangLabel: ['Language being reviewed', 'השפה הנבדקת'],
   signedInAs: ['Signed in as', 'מחובר בתור'],

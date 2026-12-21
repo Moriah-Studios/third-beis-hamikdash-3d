@@ -527,6 +527,8 @@ export const LOCALE_ES = {
     exportHint: 'Descargar modelo 3D (.glb) — bajo licencia GNU GPL v3.0',
     gplLicense: 'Licenciado bajo GNU GPL v3.0',
     gplLicenseShort: 'Licencia GNU GPL v3.0',
+    termsOfService: 'Términos de servicio',
+    privacyPolicy: 'Política de privacidad',
     relatedProjectPrompt: '¿Le está gustando? Quizá también disfrute de',
     relatedProjectName: 'Anochecer en Yerijó',
   },

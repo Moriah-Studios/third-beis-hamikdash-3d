@@ -534,6 +534,8 @@ export const LOCALE_FR: LocalePack = {
     exportHint: 'Télécharger le modèle 3D (.glb) — sous licence GNU GPL v3.0',
     gplLicense: 'Sous licence GNU GPL v3.0',
     gplLicenseShort: 'Licence GNU GPL v3.0',
+    termsOfService: 'Conditions d’utilisation',
+    privacyPolicy: 'Politique de confidentialité',
     relatedProjectPrompt: 'Vous appréciez cette visite ? Vous aimerez peut-être aussi',
     relatedProjectName: 'Tombée de la nuit à Jéricho',
   },

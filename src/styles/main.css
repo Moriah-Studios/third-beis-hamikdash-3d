@@ -2141,6 +2141,35 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   background: rgba(212, 175, 55, 0.2);
   color: var(--hud-gold);
 }
+.hud-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(224, 190, 90, 0.16);
+  grid-column: 1 / -1;
+}
+.hud-legal-links .hud-license-link {
+  border-top: 0;
+  padding: 4px 4px;
+}
+.hud-legal-sep {
+  color: var(--hud-dim);
+  opacity: 0.55;
+  font-size: 0.72rem;
+}
+.fb-legal-links {
+  display: inline-block;
+  margin-inline-start: 6px;
+  white-space: nowrap;
+}
+.fb-legal-links a {
+  color: var(--hud-gold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .hud-license-link {
   display: inline-flex;
   align-items: center;
@@ -8312,12 +8341,17 @@ body:has(.hud[data-mode='hidden']) .ir-pill {
   background: #16130e;
   color: var(--hud-ivory);
 }
+.hud [data-panel='settings'] .hud-legal-links {
+  justify-content: flex-start;
+  padding-top: 6px;
+  border-top: 1px solid rgba(224, 190, 90, 0.14);
+}
 .hud [data-panel='settings'] .hud-license-link {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
-  padding: 6px 2px 2px;
-  border-top: 1px solid rgba(224, 190, 90, 0.14);
+  padding: 4px 2px 2px;
+  border-top: 0;
   font-size: 0.74rem;
   color: var(--hud-dim);
 }

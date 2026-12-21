@@ -528,6 +528,8 @@ export const LOCALE_YI: LocalePack = {
     exportHint: 'אַראָפּלאָדן דעם 3־די מאָדעל אונטער דער פרייער גנו 3 ליצענץ',
     gplLicense: 'פאַרשפּרייט אונטער דער פרייער גנו 3 ליצענץ',
     gplLicenseShort: 'גנו 3 ליצענץ',
+    termsOfService: 'באַדינגונגען פון באַניץ',
+    privacyPolicy: 'פּריוואַטקייט־פּאָליסי',
     relatedProjectPrompt: 'האָט איר הנאה געהאַט? אפשר וועט אייך אויך געפעלן',
     relatedProjectName: 'נאַכט אין יריחו',
   },

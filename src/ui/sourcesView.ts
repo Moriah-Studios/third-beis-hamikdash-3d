@@ -822,6 +822,8 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   exportHint: ['Download 3D model (.glb) — licensed under GNU GPL v3.0', 'הורדת דגם תלת־ממד תחת רישיון ציבורי כללי גנו גירסה 3'],
   gplLicense: ['Licensed under GNU GPL v3.0', 'מופץ תחת רישיון ציבורי כללי גנו גירסה 3'],
   gplLicenseShort: ['GNU GPL v3.0 License', 'רישיון ציבורי כללי גנו גירסה 3'],
+  termsOfService: ['Terms of Service', 'תנאי שימוש'],
+  privacyPolicy: ['Privacy Policy', 'מדיניות פרטיות'],
   relatedProjectPrompt: ['Enjoying this? You might enjoy', 'נהנים מהסיור? אולי תאהבו גם את'],
   relatedProjectName: ['Nightfall in Yericho', 'לילה ביריחו'],
 };

@@ -767,7 +767,13 @@ function template(lang: Lang): string {
         <button type="button" class="hud-button hud-text-button" data-ref="whatsNew" aria-haspopup="dialog" title="${w('whatsNewHint')}">${ICONS.news}<span>${w('whatsNew')}</span></button>
         <button type="button" class="hud-button hud-text-button hud-shortcuts-btn" data-ref="shortcutsOpen" aria-haspopup="dialog" title="${w('shortcutsHint')}">${ICONS.keyboard}<span>${w('shortcutsTitle')}</span></button>
         ${iconButton('feedback', 'feedback', 'feedbackHint')}
-        <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
+        <div class="hud-legal-links">
+          <a class="hud-license-link" href="/terms" target="_blank" rel="noopener">${w('termsOfService')}</a>
+          <span class="hud-legal-sep" aria-hidden="true">·</span>
+          <a class="hud-license-link" href="/privacy" target="_blank" rel="noopener">${w('privacyPolicy')}</a>
+          <span class="hud-legal-sep" aria-hidden="true">·</span>
+          <a class="hud-license-link" href="/LICENSE" target="_blank" rel="noopener">${w('gplLicenseShort')}</a>
+        </div>
       </div>
     </div>
   </div>

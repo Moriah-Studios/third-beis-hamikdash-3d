@@ -18601,7 +18601,29 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     'sacredVessels.ts must model standing semicircular half-ring Taba’os and Mishmar Bilgah’s permanently locked ring (#15)',
   );
 
-  console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release, linked city mats, auto-clone tracking, X-Ray water picking, Settings sync & 6-lang recovery UI verified');
+  // 10. Legal pages (Terms of Service & Privacy Policy): CSP-safe static HTML, routing & UI links
+  const termsHtml = read('public/terms.html');
+  const privacyHtml = read('public/privacy.html');
+  const wranglerCfg = read('wrangler.jsonc');
+  const fbSrc = read('src/ui/feedbackModal.ts');
+  const revMainSrc = read('src/review/main.ts');
+  assert.ok(
+    termsHtml.includes('<h1>Terms of Service</h1>')
+      && privacyHtml.includes('<h1>Privacy Policy</h1>')
+      && !/<script\b/i.test(termsHtml)
+      && !/<script\b/i.test(privacyHtml)
+      && wranglerCfg.includes('"/terms"')
+      && wranglerCfg.includes('"/privacy"')
+      && hudSrc.includes('href="/terms"')
+      && hudSrc.includes('href="/privacy"')
+      && fbSrc.includes('href="/terms"')
+      && fbSrc.includes('href="/privacy"')
+      && revMainSrc.includes('href="/terms"')
+      && revMainSrc.includes('href="/privacy"'),
+    'Terms of Service and Privacy Policy must be CSP-safe static HTML pages routed in wrangler.jsonc and linked in Settings, Feedback, and /translate',
+  );
+
+  console.log('  PASS  WebGL2 Context Resilience & texStorage2D Resize: fillMaps/upgradeTextureInPlace dispose, WebGL/WebGPU failover, pagehide release, linked city mats, auto-clone tracking, X-Ray water picking, Settings sync, Terms/Privacy & 6-lang recovery UI verified');
 }
 
 function checkPass142PerfGuardrails() {

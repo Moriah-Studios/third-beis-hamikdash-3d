@@ -200,6 +200,16 @@ function reviewDevRoute(): Plugin {
           next();
           return;
         }
+        if (parsed.pathname === '/terms' || parsed.pathname === '/terms/') {
+          req.url = `/terms.html${parsed.search}`;
+          next();
+          return;
+        }
+        if (parsed.pathname === '/privacy' || parsed.pathname === '/privacy/') {
+          req.url = `/privacy.html${parsed.search}`;
+          next();
+          return;
+        }
         const envObj = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
         const devEmail = envObj?.REVIEW_DEV_EMAIL?.trim();
         if (!devEmail && parsed.pathname === '/auth/me' && req.method === 'GET') {

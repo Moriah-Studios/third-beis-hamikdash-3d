@@ -2081,6 +2081,13 @@ class LanguageReviewApp {
 
       <div class="rv-banner" data-rv="banner" role="status" aria-live="polite"${this.banner ? ` data-kind="${this.banner.kind}"` : ' hidden'}>${this.banner ? escapeHtml(this.banner.text) : ''}</div>
       ${mainContent}
+      <footer class="rv-footer" aria-label="Legal">
+        <a class="rv-link" href="/terms" target="_blank" rel="noopener">${escapeHtml(reviewText(u, 'termsOfService'))}</a>
+        <span aria-hidden="true">·</span>
+        <a class="rv-link" href="/privacy" target="_blank" rel="noopener">${escapeHtml(reviewText(u, 'privacyPolicy'))}</a>
+        <span aria-hidden="true">·</span>
+        <a class="rv-link" href="/LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a>
+      </footer>
     </div>
 
     <div class="rv-sticky-bar" data-rv="sticky"${showSticky ? '' : ' hidden inert'}>

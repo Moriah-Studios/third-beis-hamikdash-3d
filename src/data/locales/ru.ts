@@ -528,6 +528,8 @@ export const LOCALE_RU = {
     exportHint: 'Скачать 3D-модель (.glb) — лицензия GNU GPL v3.0',
     gplLicense: 'Распространяется под лицензией GNU GPL v3.0',
     gplLicenseShort: 'Лицензия GNU GPL v3.0',
+    termsOfService: 'Условия использования',
+    privacyPolicy: 'Политика конфиденциальности',
     relatedProjectPrompt: 'Понравилось? Возможно, Вас также заинтересует',
     relatedProjectName: '«Ночь в Иерихоне»',
   },
