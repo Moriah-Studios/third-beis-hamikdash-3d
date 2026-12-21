@@ -44,6 +44,7 @@ export function detectBrowserLang(): Lang {
   const candidates = navigator.languages?.length ? navigator.languages : (navigator.language ? [navigator.language] : [])
   for (const raw of candidates) {
     const primary = raw.toLowerCase().split(/[-_]/)[0]
+    if (primary === 'en') return 'en'
     if (primary === 'he' || primary === 'iw') return 'he'
     if (primary === 'yi' || primary === 'ji') return 'yi'
     if (primary === 'fr') return 'fr'

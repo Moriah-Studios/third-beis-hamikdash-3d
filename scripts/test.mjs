@@ -15270,6 +15270,14 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
     assert.equal(i18nMod.detectBrowserLang(), 'yi');
     Object.defineProperty(globalThis, 'navigator', { value: { languages: ['ji'] }, configurable: true });
     assert.equal(i18nMod.detectBrowserLang(), 'yi');
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['en-US', 'he-IL'] }, configurable: true });
+    assert.equal(i18nMod.detectBrowserLang(), 'en');
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['he-IL', 'en-US'] }, configurable: true });
+    assert.equal(i18nMod.detectBrowserLang(), 'he');
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['de-DE', 'fr-FR', 'en-US'] }, configurable: true });
+    assert.equal(i18nMod.detectBrowserLang(), 'fr');
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['de-DE', 'en-GB', 'es-ES'] }, configurable: true });
+    assert.equal(i18nMod.detectBrowserLang(), 'en');
   } finally {
     if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
   }
