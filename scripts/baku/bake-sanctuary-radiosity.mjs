@@ -14,15 +14,18 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT_TS = path.join(ROOT, 'src/data/sanctuaryRadiosity.ts');
-const TMP_DIR = '/tmp/baku-radiosity';
+/** Scratch folder of this run. `run()` makes it and removes it. */
+let TMP_DIR = '';
 const SESSION = 'bake-radiosity';
-const BA_BIN = process.env.BA_BIN || '/home/ml/.local/bin/ba';
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 const BA_ENV = { ...process.env, BAKU_RUNTIME_DIR: process.env.BAKU_RUNTIME_DIR || '/tmp/baku' };
 
 const W = 128;
@@ -550,8 +553,6 @@ function integrateSH(floats, w, h, dcTarget) {
 }
 
 async function main() {
-  await fs.rm(TMP_DIR, { recursive: true, force: true });
-  await fs.mkdir(TMP_DIR, { recursive: true });
   const scriptPath = path.join(TMP_DIR, 'bake-radiosity.js');
   await fs.writeFile(scriptPath, buildBlenderScript());
 
@@ -604,11 +605,19 @@ export const SANCTUARY_RADIOSITY_SH: SanctuaryRadiositySet = ERA_SANCTUARY_RADIO
     } catch {
       // ignore if already stopped
     }
-    await fs.rm(TMP_DIR, { recursive: true, force: true }).catch(() => {});
   }
 }
 
-main().catch((err) => {
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
+  try {
+    await main();
+  } finally {
+    fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });

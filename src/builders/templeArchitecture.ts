@@ -436,11 +436,16 @@ const LENT: ReadonlySet<string> = new Set(['heichal_doors', 'golden_vine', 'even
 /** Sources that must stay in their own Mesh/group (copied by earlier Temples or toggled independently by Shittah). */
 const UNMERGED: ReadonlySet<string> = new Set(['heichal_doors', 'golden_vine', 'even_hashtiyah', 'paroches']);
 /**
- * High-instance sculpted ornaments kept localized per wing/area instead of pooled across the entire mount or court.
- * Keeping tight per-gate / per-facade bounds preserves frustum culling and prevents distant ceiling coffers from
- * locking onto close-up sculpted LOD-0 when the camera is inside a giant merged AABB.
+ * Sculpted ornaments that stay in one batch per wing, instead of joining the pool of the whole mount or court.
+ * One detail level serves a whole batch, by the distance from the eye to its box. In a pooled box the eye is always
+ * at distance 0, so every far instance would keep the close-up sculpted LOD-0 and nothing would be frustum-culled.
+ *
+ * `rosette`, `palm` and `palmGold` are of pooled materials, so they need this entry. `palmIn` and `grapes` are carved
+ * room gold (`inCarved`), which the pools already leave out; they are listed so that a change there cannot pool them.
+ * `rosetteIn` (`inGold`) and `pomegranate` (`inBronze`) are left out too, and never reach beyond one room or the two
+ * pillars of the Ulam.
  */
-const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette']);
+const LOCALIZED_ORNAMENTS: ReadonlySet<string> = new Set(['rosette', 'palm', 'palmGold', 'palmIn', 'grapes']);
 
 interface Span { end: number; source: string }
 interface SourceParts { source: string; parts: Part[] }
@@ -1370,7 +1375,8 @@ export class Kit {
         const name = sep >= 0 ? bucketKey.slice(0, sep) : bucketKey;
         const ornament = this.ornaments(name);
         const allowOrnPool = !this.poolAllow || ornament.every((p) => this.poolAllow!.has(p.mat));
-        if (this.placedPool && allowOrnPool && !LOCALIZED_ORNAMENTS.has(name) && !isRoof && variant.length === 0 && !UNMERGED.has(source)) {
+        const poolable = !!this.placedPool && allowOrnPool && !isRoof && variant.length === 0 && !UNMERGED.has(source);
+        if (this.placedPool && poolable && !LOCALIZED_ORNAMENTS.has(name)) {
           // Preserve per-instance shadow outlines inside this area's own shadow caster.
           for (const { shadow } of ornament) {
             if (shadow instanceof THREE.BufferGeometry) {
@@ -1400,12 +1406,14 @@ export class Kit {
           }
         }
         const weight = ornament.reduce((n, { geometry }) => n + triangles(geometry), 0);
+        // A localized batch looks like the pooled masonry that it sits on, which no lamp lights (see `flushPool`).
+        const unlit = this.distant || this.noPointLights || poolable;
         for (const crowd of sectors(matrices, () => weight, (m) => new THREE.Vector3().setFromMatrixPosition(m), INSTANCED_SECTOR)) {
           const size = Math.max(...crowd.map((m) => m.getMaxScaleOnAxis()));
           for (const { mat, geometry, coarse = [], gone, shadow } of ornament) {
             const width = typeof shadow === 'number' ? shadow * AMAH : NO_SHADOW;
             const version = (g: THREE.BufferGeometry, count = crowd.length): THREE.Mesh => {
-              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat, this.distant || this.noPointLights), count);
+              const mesh = new THREE.InstancedMesh(g, this.palette.get(mat, unlit), count);
               for (let i = 0; i < count; i++) mesh.setMatrixAt(i, crowd[i]!);
               mesh.computeBoundingSphere();
               // Lent sections share their complete buffer with earlier eras.
@@ -2455,8 +2463,9 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     mat,
     geometry: palms[0]!.clone(),
     coarse: [
-      { geometry: palms[0]!.clone(), error: 0.045 },
-      { geometry: palms[1]!.clone(), error: 0.09 },
+      // LOD-0 (413 tris) swaps to `temple_palm_relief_sculpt` on high/ultra. The 235-tri palm keeps every frond and date
+      // cluster, so it is the bridge to the 119-tri silhouette on every tier, and full detail stays close up.
+      { geometry: palms[1]!.clone(), error: 0.055 },
       { geometry: palms[2]!.clone(), error: 0.14 },
     ],
   });
@@ -2489,9 +2498,8 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
     palmIn: () => carved(
       0.35,
       applyBoxUV(palms[0]!.clone(), GOLD_TILE),
-      [applyBoxUV(palms[0]!.clone(), GOLD_TILE), 0.045],
-      [palms[1]!.clone(), 0.16],
-      [palms[2]!.clone(), 0.25],
+      [applyBoxUV(palms[1]!.clone(), GOLD_TILE), 0.055],
+      [applyBoxUV(palms[2]!.clone(), GOLD_TILE), 0.25],
     ),
     baluster: () => [{
       mat: 'shish',
@@ -3384,7 +3392,7 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
   for (const s of signs) kit.floor('pave', -50, ULAM.stairs[0]!.x[1], ...side(s, 12, 50), y);
 
   // Walls: arcaded inside and outside, with battlements.
-  for (const b of INNER_WALLS) {
+  for (const [index, b] of INNER_WALLS.entries()) {
     kit.bounds('limestone', b);
     const axis: Axis = b.x[1] - b.x[0] > b.z[1] - b.z[0] ? 'x' : 'z';
     const run = axis === 'x' ? b.x : b.z;
@@ -3406,7 +3414,9 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
         kit.archivolt('shish', axis, c, spring, 2, 0.42, band);
         kit.slab('kachal', axis, [c - 2, c + 2], [y0 + 1.5, spring], [face, face + out * 0.06]);
         kit.plate('kachal', axis, arc(c, spring, 2, 0, Math.PI), out > 0 ? [face, face + 0.06] : [face - 0.06, face]);
-        kit.put('palm', axis === 'x' ? [c, y0 + 1.6, face + out * 0.05] : [face + out * 0.05, y0 + 1.6, c], { ry: look(axis, out), s: [0.78, exterior ? 0.98 : 0.72, 1] });
+        // One batch for each wall. A single batch would span the whole court, with the visitor always inside its box.
+        kit.wing(`wall ${index}`, () => kit.put('palm', axis === 'x' ? [c, y0 + 1.6, face + out * 0.05] : [face + out * 0.05, y0 + 1.6, c],
+          { ry: look(axis, out), s: [0.78, exterior ? 0.98 : 0.72, 1] }));
       }
     }
     const centre = (t[0] + t[1]) / 2;

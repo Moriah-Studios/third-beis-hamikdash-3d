@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Process studio-generated Nano Banana textile/fur sources in `/tmp/aaa-tex-src/`
+ * Process studio-generated Nano Banana textile/fur sources in `<tmpdir>/aaa-tex-src/`
  * through Baku (`ba texture delight --pbr`) into seamless 512x512 WebP PBR maps
  * in `public/textures/`:
  *   aaa-{sable-fur,suit-wool,silk-kapote,judean-wool,bukharian-fabric}-{albedo,normal}.webp
@@ -10,16 +10,19 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const SRC_DIR = '/tmp/aaa-tex-src';
+const SRC_DIR = path.join(os.tmpdir(), 'aaa-tex-src');
 const TEX_DIR = path.join(ROOT, 'public/textures');
-const TMP_DIR = '/tmp/aaa-pbr-work';
-const QA_DIR = '/tmp/aaa-pbr-qa';
-const BA_BIN = process.env.BA_BIN || '/home/ml/.local/bin/ba';
+/** Scratch folder of this run. `run()` makes it and removes it. */
+let TMP_DIR = '';
+const QA_DIR = path.join(os.tmpdir(), 'aaa-pbr-qa');
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 const BA_ENV = { ...process.env, BAKU_RUNTIME_DIR: process.env.BAKU_RUNTIME_DIR || '/tmp/baku' };
 
 const SPECS = [
@@ -111,32 +114,36 @@ async function processOne(spec) {
 }
 
 async function main() {
-  await fs.mkdir(TMP_DIR, { recursive: true });
   await fs.mkdir(QA_DIR, { recursive: true });
+  const tiles = [];
+  for (const spec of SPECS) {
+    const { aBuf, nBuf } = await processOne(spec);
+    const aTile = await sharp(aBuf, { raw: { width: 512, height: 512, channels: 3 } }).resize(256, 256).png().toBuffer();
+    const nTile = await sharp(nBuf, { raw: { width: 512, height: 512, channels: 3 } }).resize(256, 256).png().toBuffer();
+    tiles.push(aTile, nTile);
+  }
+  const comp = tiles.map((input, i) => ({
+    input,
+    left: Math.floor(i / 2) * 256,
+    top: (i % 2) * 256,
+  }));
+  await sharp({ create: { width: SPECS.length * 256, height: 512, channels: 4, background: { r: 16, g: 16, b: 20, alpha: 1 } } })
+    .composite(comp)
+    .png()
+    .toFile(path.join(QA_DIR, 'aaa-people-pbr-qa.png'));
+  console.log(`QA sheet: ${path.join(QA_DIR, 'aaa-people-pbr-qa.png')}`);
+}
+
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
   try {
-    const tiles = [];
-    for (const spec of SPECS) {
-      const { aBuf, nBuf } = await processOne(spec);
-      const aTile = await sharp(aBuf, { raw: { width: 512, height: 512, channels: 3 } }).resize(256, 256).png().toBuffer();
-      const nTile = await sharp(nBuf, { raw: { width: 512, height: 512, channels: 3 } }).resize(256, 256).png().toBuffer();
-      tiles.push(aTile, nTile);
-    }
-    const comp = tiles.map((input, i) => ({
-      input,
-      left: Math.floor(i / 2) * 256,
-      top: (i % 2) * 256,
-    }));
-    await sharp({ create: { width: SPECS.length * 256, height: 512, channels: 4, background: { r: 16, g: 16, b: 20, alpha: 1 } } })
-      .composite(comp)
-      .png()
-      .toFile(path.join(QA_DIR, 'aaa-people-pbr-qa.png'));
-    console.log(`QA sheet: ${path.join(QA_DIR, 'aaa-people-pbr-qa.png')}`);
+    await main();
   } finally {
-    await fs.rm(TMP_DIR, { recursive: true, force: true }).catch(() => {});
+    fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
   }
 }
 
-main().catch((err) => {
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });

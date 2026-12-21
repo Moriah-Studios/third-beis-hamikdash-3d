@@ -13,13 +13,15 @@
  *   public/textures/jerusalem-limestone-ashlar-ormh.webp
  *   public/textures/courtyard-pavement-normal.webp
  *   public/textures/courtyard-pavement-ormh.webp
- *   /tmp/baku-qa/ (2x2 contact sheets, alignment overlays, Cycles raking previews)
+ *   <tmpdir>/baku-qa/ (2x2 contact sheets, alignment overlays, Cycles raking previews)
  *
  * Usage:
  *   node scripts/baku/bake-masonry-pbr.mjs [--only=limestone|pavement] [--size=1024] [--keep-tmp]
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -28,10 +30,11 @@ import sharp from 'sharp';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const GRIDS_PATH = path.join(ROOT, 'scripts/baku/masonry-grids.json');
 const TEX_DIR = path.join(ROOT, 'public/textures');
-const TMP_DIR = '/tmp/baku-bake-raw';
-const QA_DIR = '/tmp/baku-qa';
+/** Scratch folder of this run. `run()` makes it and removes it. */
+let TMP_DIR = '';
+const QA_DIR = path.join(os.tmpdir(), 'baku-qa');
 const SESSION = 'bake-masonry';
-const BA_BIN = process.env.BA_BIN || '/home/ml/.local/bin/ba';
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 
 const { values: opts } = parseArgs({
   options: {
@@ -803,7 +806,6 @@ return { preview: '${previewTmp}' };
 
 async function main() {
   const grids = JSON.parse(await fs.readFile(GRIDS_PATH, 'utf8'));
-  await fs.mkdir(TMP_DIR, { recursive: true });
   await fs.mkdir(QA_DIR, { recursive: true });
   await fs.mkdir(TEX_DIR, { recursive: true });
 
@@ -822,14 +824,21 @@ async function main() {
     } catch {
       // session may already be closed
     }
-    if (!opts['keep-tmp']) {
-      await fs.rm(TMP_DIR, { recursive: true, force: true });
-    }
   }
   console.log('\nDone. QA previews in', QA_DIR);
 }
 
-main().catch((err) => {
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
+  try {
+    await main();
+  } finally {
+    if (opts['keep-tmp']) console.log(`Kept the work files in ${TMP_DIR}`);
+    else fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });

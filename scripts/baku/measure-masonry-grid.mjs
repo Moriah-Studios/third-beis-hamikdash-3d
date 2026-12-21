@@ -5,10 +5,11 @@
  *
  * Outputs:
  *   scripts/baku/masonry-grids.json
- *   /tmp/baku-qa/grid-overlay-limestone.png  (with --qa or default)
- *   /tmp/baku-qa/grid-overlay-pavement.png
+ *   <tmpdir>/baku-qa/grid-overlay-limestone.png  (with --qa or default)
+ *   <tmpdir>/baku-qa/grid-overlay-pavement.png
  */
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -16,7 +17,7 @@ import sharp from 'sharp';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TEX_DIR = path.join(ROOT, 'public/textures');
 const OUT_JSON = path.join(ROOT, 'scripts/baku/masonry-grids.json');
-const QA_DIR = '/tmp/baku-qa';
+const QA_DIR = path.join(os.tmpdir(), 'baku-qa');
 
 function rgbToLum(data, i, c) {
   return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];

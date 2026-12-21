@@ -4,12 +4,13 @@
 //   - Navigations to the app ('/' or '/index.html'): network-first (with timeout) -> offline
 //     fallback to cached '/'. Other pages (such as /LICENSE, /terms, /privacy) go straight to the network.
 //   - Hashed /assets/* and versioned /textures/*, /models/*, /data/*: cache-first without
-//     background revalidation (CACHE_NAME version bumps purge stale caches on activate).
+//     background revalidation (CACHE_NAME version bumps purge stale caches on activate). A miss for
+//     /textures/* or /models/* skips the browser's HTTP cache, which may hold a replaced file for 7 days.
 //   - /manifest.webmanifest: cache-first with background refresh.
 //   - A response is stored only when it is what was asked for. The block page of a school
 //     filter or a captive portal (a redirect, or HTML in place of an asset) is never stored.
 
-const CACHE_NAME = 'mikdash-v98';
+const CACHE_NAME = 'mikdash-v99';
 const IS_LEGACY_HOST = self.location.hostname === 'mikdash.farbreng.org';
 // Keep in sync with engine/offlineCache.ts. The classroom pack survives shell updates until its own version bumps.
 const OFFLINE_CACHE_NAME = 'mikdash-classroom-offline-v2';
@@ -54,6 +55,11 @@ function isStaticResource(pathname) {
 /** Version-pinned by CACHE_NAME; skip background revalidation to avoid 50+ redundant repeat-visit fetches. */
 function shouldRevalidateStaticResource(pathname) {
   return pathname === '/manifest.webmanifest';
+}
+
+/** Files that keep their name when they are replaced, and that `_headers` lets the browser keep for 7 days. */
+function mayBeStaleInHttpCache(pathname) {
+  return pathname.startsWith('/textures/') || pathname.startsWith('/models/');
 }
 
 function isAppShellPath(pathname) {
@@ -139,6 +145,20 @@ async function handleAppNavigation(request, event) {
   }
 }
 
+/**
+ * Fetch an asset that this version's cache does not hold yet. A copy in the browser's HTTP cache may be from before the
+ * version bump, so it is bypassed once; later requests hit the versioned cache. If the network fails, that copy is still
+ * better than nothing, but it is marked not to be stored: it would then stay until the next version.
+ */
+async function fetchMissing(request) {
+  if (!mayBeStaleInHttpCache(new URL(request.url).pathname)) return { response: await fetch(request), store: true };
+  try {
+    return { response: await fetch(new Request(request, { cache: 'reload' })), store: true };
+  } catch {
+    return { response: await fetch(request), store: false };
+  }
+}
+
 async function handleCacheFirst(request, event, revalidateInBackground) {
   const cache = await caches.open(CACHE_NAME);
   const forceNetwork = request.cache === 'no-cache' || request.cache === 'reload';
@@ -182,8 +202,8 @@ async function handleCacheFirst(request, event, revalidateInBackground) {
     return cached;
   }
 
-  const response = await fetch(request);
-  if (isCacheableAsset(request.url, response)) {
+  const { response, store } = await fetchMissing(request);
+  if (store && isCacheableAsset(request.url, response)) {
     event.waitUntil(cache.put(request, response.clone()).catch(() => undefined));
   }
   return response;

@@ -12,17 +12,18 @@
  *   Blender 5.3 CPU Cycles runs 100% headless with zero display server, and 4D Clifford-torus UV projection
  *   `(r*cos(2pi*u), r*sin(2pi*u), r*cos(2pi*v), W=r*sin(2pi*v))` produces exact mathematically periodic tiling.
  *
- * Materials synthesized (pilot output -> /tmp/pbr-pilot-out/):
+ * Materials synthesized (pilot output -> <tmpdir>/pbr-pilot-out/):
  *   - corinthian-bronze-patina (Nechoshes Mutz'hav: burnished golden-bronze ridges, dark oxidized bronze crevices)
  *   - beaten-sanctuary-gold    (Zahav Tahor: hand-beaten planishing hammer dimples + fine brushed sheen)
  *   - copper-kiyor-patina      (Mar'os HaTzov'os: warm mirror-burnished rose-copper bronze + subtle hammered basin ripples)
  *
  * Usage:
- *   node scripts/baku/pilot-procedural-pbr.mjs [--only=<comma-list>] [--size=1024] [--out=/tmp/pbr-pilot-out] [--qa-dir=/tmp/pbr-pilot-qa] [--skip-qa]
+ *   node scripts/baku/pilot-procedural-pbr.mjs [--only=<comma-list>] [--size=1024] [--out=<tmpdir>/pbr-pilot-out] [--qa-dir=<tmpdir>/pbr-pilot-qa] [--skip-qa]
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -30,9 +31,10 @@ import sharp from 'sharp';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TEX_DIR = path.join(ROOT, 'public/textures');
-const TMP_DIR = '/tmp/pbr-pilot-raw';
+/** Scratch folder of this run. `run()` makes it and removes it. */
+let TMP_DIR = '';
 const SESSION = 'pbr-pilot';
-const BA_BIN = process.env.BA_BIN || '/home/ml/.local/bin/ba';
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 const BA_ENV = { ...process.env, BAKU_RUNTIME_DIR: process.env.BAKU_RUNTIME_DIR || '/tmp/baku' };
 
 const ALL_MATERIALS = [
@@ -66,8 +68,8 @@ const { values: opts } = parseArgs({
   options: {
     only: { type: 'string' },
     size: { type: 'string', default: '1024' },
-    out: { type: 'string', default: '/tmp/pbr-pilot-out' },
-    'qa-dir': { type: 'string', default: '/tmp/pbr-pilot-qa' },
+    out: { type: 'string', default: path.join(os.tmpdir(), 'pbr-pilot-out') },
+    'qa-dir': { type: 'string', default: path.join(os.tmpdir(), 'pbr-pilot-qa') },
     'skip-qa': { type: 'boolean', default: false },
   },
   strict: false,
@@ -525,7 +527,6 @@ return { tiles: views.length };
 }
 
 async function main() {
-  await fs.mkdir(TMP_DIR, { recursive: true });
   await fs.mkdir(OUT_DIR, { recursive: true });
   await fs.mkdir(QA_DIR, { recursive: true });
 
@@ -595,7 +596,16 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
+  try {
+    await main();
+  } finally {
+    fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });

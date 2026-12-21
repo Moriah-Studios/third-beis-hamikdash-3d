@@ -18,6 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -27,12 +28,14 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune } from '@gltf-transform/functions';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const MH_DIR = process.env.MH_CC0_DIR || '/tmp/mh-cc0';
+const MH_DIR = process.env.MH_CC0_DIR || path.join(os.tmpdir(), 'mh-cc0');
 const TEX_DIR = path.join(ROOT, 'public/textures');
 const OUT_DIR = path.join(ROOT, 'assets-src/models');
-const TMP_DIR = '/tmp/baku-sacred-heads-work';
-const QA_DIR = '/tmp/baku-sacred-heads-qa';
+/** Scratch folder of this run. `run()` makes it and removes it. */
+let TMP_DIR = '';
+const QA_DIR = path.join(os.tmpdir(), 'baku-sacred-heads-qa');
 const SESSION = 'author-sacred-heads';
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 const TAU = Math.PI * 2;
 
 const { values: opts } = parseArgs({
@@ -58,7 +61,7 @@ const norm3 = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 function runBa(args, timeoutMs = 240000) {
-  const out = execFileSync('ba', ['--session', SESSION, ...args], {
+  const out = execFileSync(BA_BIN, ['--session', SESSION, ...args], {
     encoding: 'utf8',
     timeout: timeoutMs,
     maxBuffer: 16 * 1024 * 1024,
@@ -631,7 +634,6 @@ function buildSacredHeadwearObjs() {
 }
 
 async function main() {
-  await fs.mkdir(TMP_DIR, { recursive: true });
   await fs.mkdir(QA_DIR, { recursive: true });
 
   console.log('1) Baking mh-skin-kohen.webp & mh-skin-gadol.webp onto repacked MakeHuman UVs...');
@@ -810,7 +812,16 @@ return { ok: true };
   }
 }
 
-main().catch((err) => {
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
+  try {
+    await main();
+  } finally {
+    fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });

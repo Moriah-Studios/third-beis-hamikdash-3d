@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /**
  * Download official MakeHuman / MPFB2 CC0 1.0 Universal anatomical human base assets
- * into `/tmp/mh-cc0/` (kept outside git to keep repository clones lean).
+ * into `<tmpdir>/mh-cc0/` or `MH_CC0_DIR` (kept outside git to keep repository clones lean).
  *
  * License: CC0 1.0 Universal (Public Domain Dedication) — MakeHuman Team, Sept 2020.
  * https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.assets.md
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const CACHE_DIR = process.env.MH_CC0_DIR || '/tmp/mh-cc0';
+const CACHE_DIR = process.env.MH_CC0_DIR || path.join(os.tmpdir(), 'mh-cc0');
 
 const MPFB_COMMIT = '30c159e4632ce72a6c0c6ec9650987cf432608cc';
 const MH_COMMIT = 'a8bc2d54ff0ac92e78ff71431b1023eda42bf482';

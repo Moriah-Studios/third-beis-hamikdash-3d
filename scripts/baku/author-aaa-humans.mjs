@@ -4,7 +4,7 @@
  * 8 skin-locked ethnicity-matched sculpted beard masters, 8 fitted headwear masters,
  * and 5 reusable 512x512 MakeHuman-UV heritage skin maps (`public/textures/mh-skin-*.webp`).
  *
- * Source anatomical base assets (cached by `scripts/baku/fetch-makehuman-cc0.mjs` in `/tmp/mh-cc0/`):
+ * Source anatomical base assets (cached by `scripts/baku/fetch-makehuman-cc0.mjs` in `<tmpdir>/mh-cc0/` or `MH_CC0_DIR`):
  *   MakeHuman / MPFB2 community base mesh, macro targets, eye mesh, eyelid closure targets, and
  *   game_engine rig/weights — explicitly released under CC0 1.0 Universal (Public Domain Dedication),
  *   fully compatible with GNU GPL v3.0.
@@ -18,6 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -26,12 +27,13 @@ import sharp from 'sharp';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT_DIR = path.join(ROOT, 'assets-src/models');
 const TEX_DIR = path.join(ROOT, 'public/textures');
-const MH_DIR = '/tmp/mh-cc0';
-const SRC_TEX_DIR = '/tmp/aaa-tex-src';
-const QA_DIR = '/tmp/baku-humans-qa';
-const TMP_DIR = '/tmp/baku-humans-work';
+const MH_DIR = process.env.MH_CC0_DIR || path.join(os.tmpdir(), 'mh-cc0');
+const SRC_TEX_DIR = path.join(os.tmpdir(), 'aaa-tex-src');
+const QA_DIR = path.join(os.tmpdir(), 'baku-humans-qa');
+/** Scratch folder of this run. `run()` makes it and removes it. */
+let TMP_DIR = '';
 const SESSION = 'author-humans';
-const BA_BIN = process.env.BA_BIN || '/home/ml/.local/bin/ba';
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 const BA_ENV = { ...process.env, BAKU_RUNTIME_DIR: process.env.BAKU_RUNTIME_DIR || '/tmp/baku' };
 
 const { values: opts } = parseArgs({
@@ -44,7 +46,7 @@ const { values: opts } = parseArgs({
   strict: true,
 });
 
-// Measured normalized landmarks (0..1, top-down y) from `/tmp/mh-cc0/grid-portrait-*.png`.
+// Measured normalized landmarks (0..1, top-down y) from `<tmpdir>/mh-cc0/grid-portrait-*.png`.
 const PORTRAIT_LANDMARKS = {
   man: { file: 'portrait-man.png', lx: 0.390, rx: 0.608, ey: 0.418, cy: 0.805, cheekRGB: [194, 152, 126], hairRGB: [38, 28, 22] },
   elder: { file: 'portrait-elder.png', lx: 0.383, rx: 0.615, ey: 0.435, cy: 0.850, cheekRGB: [186, 146, 120], hairRGB: [132, 128, 122] },
@@ -3080,8 +3082,11 @@ async function bakeHeritageHeadSkins(mh, headUvs) {
     const st = await fs.stat(outWebp);
     console.log(`   Baked ${spec.outFile} from ${spec.srcFile}: ${(st.size / 1024).toFixed(1)} kB`);
   }
+  await bakeHeadRoughness(mh, headUvs);
+}
 
-  // Shared 512x512 linear zone-roughness map aligned to repacked head UVs
+/** Shared 512x512 linear zone-roughness map aligned to repacked head UVs. It is a scratch file, so every run makes it. */
+async function bakeHeadRoughness(mh, headUvs) {
   const SR = 512;
   const rMorph = applyMacroTarget(mh, 'target_male_young.target', []);
   const rj = rMorph.joints;
@@ -3148,7 +3153,7 @@ async function writeBeardTexturePair(albPath, nrmPath, heightFn, normalScale = 5
   ]);
 }
 
-/** Convert PBR WebPs -> PNGs in `/tmp/baku-humans-work`, normalizing dark suit/kapote weaves to dyeable high-key grey! */
+/** Convert PBR WebPs -> PNGs in `TMP_DIR`, normalizing dark suit/kapote weaves to dyeable high-key grey! */
 async function preparePbrTextures() {
   const highKeyWeave = async (src, dst) => {
     await sharp(src).resize(512, 512).greyscale().normalise().linear(0.28, 182).png().toFile(dst);
@@ -3554,7 +3559,6 @@ async function normalizeGlbSockets(glbPath, boneHeads, socketLocalOffsets, eyeLo
 async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   await fs.mkdir(QA_DIR, { recursive: true });
-  await fs.mkdir(TMP_DIR, { recursive: true });
 
   console.log('1) Loading MakeHuman CC0 base assets & preparing PBR textures...');
   const mh = loadMakeHumanBase();
@@ -3940,9 +3944,8 @@ async function main() {
         const w = path.join(TEX_DIR, `${f}.webp`);
         if (fsSync.existsSync(w)) await sharp(w).png().toFile(path.join(TMP_DIR, `${f}.png`));
       }
-      if (!fsSync.existsSync(path.join(TMP_DIR, 'mh_head_roughness.png'))) {
-        await bakeHeritageHeadSkins(mh, headUvs);
-      }
+      // A partial run uses the skin maps in `public/textures/` as they are.
+      await bakeHeadRoughness(mh, headUvs);
     }
 
     // 3) Export 8 rigged MakeHuman CC0 character masters via Blender 5.3!
@@ -4469,13 +4472,20 @@ return { ok: true };
     } catch {
       // session already closed
     }
-    if (!opts['keep-tmp']) {
-      await fs.rm(TMP_DIR, { recursive: true, force: true }).catch(() => {});
-    }
   }
 }
 
-main().catch((err) => {
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
+  try {
+    await main();
+  } finally {
+    if (opts['keep-tmp']) console.log(`Kept the work files in ${TMP_DIR}`);
+    else fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });

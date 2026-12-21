@@ -19,8 +19,8 @@
  *
  * Every master is exported to a staging folder first. The real filter of
  * `scripts/compile-hero-assets.mjs` (a `--dry-run` over the staging folder) then decides which
- * masters may enter `assets-src/models`: a master it rejects stays in staging, so it can never
- * stop the compile of the others. (The filter rejects any name holding an architecture word such
+ * masters may enter `assets-src/models`: a master it rejects goes to `<tmpdir>/baku-landscape-qa/rejected`,
+ * so it can never stop the compile of the others. (The filter rejects any name holding an architecture word such
  * as "terrace", which is why the grass is a "tussock".)
  *
  * Usage:
@@ -28,16 +28,21 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const QA_DIR = '/tmp/baku-landscape-qa';
-const TMP_DIR = '/tmp/baku-landscape-work';
-const STAGE_DIR = path.join(TMP_DIR, 'masters');
+const QA_DIR = path.join(os.tmpdir(), 'baku-landscape-qa');
+/** Scratch folder of this run, and the staging folder in it. `run()` makes them and removes them. */
+let TMP_DIR = '';
+let STAGE_DIR = '';
+/** Masters that the compiler rejects are kept here. */
+const REJECTED_DIR = path.join(QA_DIR, 'rejected');
 const SESSION = 'author-judean-landscape';
-const BA_BIN = process.env.BA_BIN || '/home/ml/.local/bin/ba';
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 const BA_ENV = { ...process.env, BAKU_RUNTIME_DIR: process.env.BAKU_RUNTIME_DIR || '/tmp/baku' };
 
 const { values: cli } = parseArgs({
@@ -904,7 +909,6 @@ function rejectedByCompiler() {
 async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   await fs.mkdir(QA_DIR, { recursive: true });
-  await fs.rm(STAGE_DIR, { recursive: true, force: true });
   await fs.mkdir(STAGE_DIR, { recursive: true });
   const scriptPath = path.join(TMP_DIR, 'author-judean-landscape.js');
   await fs.writeFile(scriptPath, makeBlenderScript(), 'utf8');
@@ -929,7 +933,9 @@ async function main() {
   for (const name of NAMES) {
     const file = `${name}.glb`;
     if (rejected[file]) {
-      console.warn(`Kept out of ${path.relative(ROOT, OUT_DIR)}: ${file}: ${rejected[file]} (staged at ${path.join(STAGE_DIR, file)})`);
+      await fs.mkdir(REJECTED_DIR, { recursive: true });
+      await fs.copyFile(path.join(STAGE_DIR, file), path.join(REJECTED_DIR, file));
+      console.warn(`Kept out of ${path.relative(ROOT, OUT_DIR)}: ${file}: ${rejected[file]} (kept at ${path.join(REJECTED_DIR, file)})`);
       continue;
     }
     await fs.copyFile(path.join(STAGE_DIR, file), path.join(OUT_DIR, file));
@@ -938,7 +944,17 @@ async function main() {
   console.log(`Contact sheet: ${path.join(QA_DIR, 'landscape-sheet.png')}`);
 }
 
-main().catch((err) => {
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
+  STAGE_DIR = path.join(TMP_DIR, 'masters');
+  try {
+    await main();
+  } finally {
+    fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });

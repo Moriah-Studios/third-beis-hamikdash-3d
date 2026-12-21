@@ -13,13 +13,17 @@
  *   - Composites labeled 9x6 Contact Sheet `<out>/keilim-51-contact-sheet.png` via `sharp`.
  *   - Renders 6 high-resolution (1024x768, 40 samples) Core Sacred Keilim hero stills into `<out>/heroes/`.
  *   - Optional `--raw-compare`: renders Raw Undenoised vs OIDN 2.5.0 Denoised on `menorah` & `aron_habris`.
+ *     "Raw" means without the denoiser. Both sides use the same repaired GLB as every other render.
+ *   - Normal repair: every render (sheet, heroes, `--raw-compare`) reads its GLB through `glbForBlender()`, which
+ *     replaces non-finite and zero-length NORMALs with +Y in a scratch copy and logs the count. The pack is not changed.
  *
  * Usage:
- *   node scripts/baku/render-keilim-cycles.mjs [--pack-dir=/tmp/keilim-pack] [--out=/tmp/keilim-cycles-studio] [--keilim=all|core|id1,id2] [--samples=20] [--raw-compare] [--reexport]
+ *   node scripts/baku/render-keilim-cycles.mjs [--pack-dir=<tmpdir>/keilim-pack] [--out=<tmpdir>/keilim-cycles-studio] [--keilim=all|core|id1,id2] [--samples=20] [--raw-compare] [--reexport]
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -30,13 +34,13 @@ import sharp from 'sharp';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CORE_KEILIM = ['aron_habris', 'menorah', 'shulchan', 'mizbeach_hazahav', 'kiyor', 'mizbeach_haolah'];
 const SESSION = 'keilim-cycles-studio';
-const BA_BIN = process.env.BA_BIN || '/home/ml/.local/bin/ba';
+const BA_BIN = process.env.BA_BIN || (fsSync.existsSync('/home/ml/.local/bin/ba') ? '/home/ml/.local/bin/ba' : 'ba');
 const BA_ENV = { ...process.env, BAKU_RUNTIME_DIR: process.env.BAKU_RUNTIME_DIR || '/tmp/baku' };
 
 const { values: opts } = parseArgs({
   options: {
-    'pack-dir': { type: 'string', default: '/tmp/keilim-pack' },
-    out: { type: 'string', default: '/tmp/keilim-cycles-studio' },
+    'pack-dir': { type: 'string', default: path.join(os.tmpdir(), 'keilim-pack') },
+    out: { type: 'string', default: path.join(os.tmpdir(), 'keilim-cycles-studio') },
     keilim: { type: 'string', default: 'all' },
     samples: { type: 'string', default: '20' },
     'hero-samples': { type: 'string', default: '40' },
@@ -55,7 +59,8 @@ const KEILIM_DIR = path.join(PACK_DIR, 'models/keilim');
 const OUT_DIR = path.resolve(opts.out);
 const RENDERS_DIR = path.join(OUT_DIR, 'renders');
 const HEROES_DIR = path.join(OUT_DIR, 'heroes');
-const TMP_DIR = '/tmp/keilim-cycles-work';
+/** Scratch folder of this run. `run()` makes it and removes it. */
+let TMP_DIR = '';
 
 const BATCH_SAMPLES = Math.max(4, Number(opts.samples));
 const HERO_SAMPLES = Math.max(8, Number(opts['hero-samples']));
@@ -73,7 +78,7 @@ function runBa(args, timeoutMs = 420000) {
   }).trim();
 }
 
-/** Sanitize any pre-existing non-finite NORMAL values into a temp GLB so Blender's glTF importer succeeds cleanly. */
+/** Write a scratch copy with non-finite and zero-length NORMALs set to +Y, so that Blender's glTF importer accepts it. Without any, the source is used. */
 const gltfIo = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 async function prepareGlbForBlender(id, srcPath) {
   const doc = await gltfIo.read(srcPath);
@@ -82,25 +87,30 @@ async function prepareGlbForBlender(id, srcPath) {
     for (const p of m.listPrimitives()) {
       const n = p.getAttribute('NORMAL');
       if (!n) continue;
-      const arr = n.getArray();
-      if (!arr) continue;
-      let dirty = false;
-      for (let i = 0; i < arr.length; i += 3) {
-        const x = arr[i], y = arr[i + 1], z = arr[i + 2];
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || Math.hypot(x, y, z) < 1e-6) {
-          arr[i] = 0; arr[i + 1] = 1; arr[i + 2] = 0;
-          dirty = true;
-          fixed++;
-        }
+      // `getElement` and `setElement` also decode and encode quantized normals.
+      const v = [0, 0, 0];
+      for (let i = 0; i < n.getCount(); i++) {
+        n.getElement(i, v);
+        const length = Math.hypot(...v);
+        if (Number.isFinite(length) && length >= 1e-6) continue;
+        n.setElement(i, [0, 1, 0]);
+        fixed++;
       }
-      if (dirty) n.setArray(arr);
     }
   }
   if (!fixed) return srcPath;
   const cleanPath = path.join(TMP_DIR, `clean_${id}.glb`);
   await gltfIo.write(cleanPath, doc);
-  console.log(`   [sanitize] Replaced ${fixed} non-finite NORMAL(s) in ${id}.glb -> ${cleanPath}`);
+  console.log(`   [sanitize] Replaced ${fixed} non-finite or zero-length NORMAL(s) in ${id}.glb -> ${cleanPath}`);
   return cleanPath;
+}
+
+const preparedGlbs = new Map();
+/** The GLB that every render of vessel `id` must use. It is checked and repaired once for each run. */
+function glbForBlender(id) {
+  let glb = preparedGlbs.get(id);
+  if (!glb) preparedGlbs.set(id, (glb = prepareGlbForBlender(id, path.join(KEILIM_DIR, `${id}.glb`))));
+  return glb;
 }
 
 function makeBatchRenderScript(jobs) {
@@ -321,7 +331,6 @@ async function composeRawCompare(pairs, outPath) {
 async function main() {
   await fs.mkdir(RENDERS_DIR, { recursive: true });
   await fs.mkdir(HEROES_DIR, { recursive: true });
-  await fs.mkdir(TMP_DIR, { recursive: true });
 
   const hasPack = fsSync.existsSync(KEILIM_DIR) && fsSync.readdirSync(KEILIM_DIR).some((f) => f.endsWith('.glb'));
   if (!hasPack || opts.reexport) {
@@ -344,24 +353,21 @@ async function main() {
   if (!selectedIds.length) throw new Error(`No matching Keilim found for --keilim=${opts.keilim}`);
 
   console.log(`Rendering ${selectedIds.length} Keilim via Blender 5.3 CPU Cycles + OIDN 2.5.0 (${WIDTH}x${HEIGHT}, ${BATCH_SAMPLES} spp)...`);
-  const resolvedGlbs = new Map();
-  for (const id of selectedIds) {
-    resolvedGlbs.set(id, await prepareGlbForBlender(id, path.join(KEILIM_DIR, `${id}.glb`)));
-  }
   try {
     const rendered = [];
     const CHUNK = 17;
     for (let i = 0; i < selectedIds.length; i += CHUNK) {
       const slice = selectedIds.slice(i, i + CHUNK);
-      const jobs = slice.map((id) => ({
+      const jobs = [];
+      for (const id of slice) jobs.push({
         id,
-        glb: resolvedGlbs.get(id),
+        glb: await glbForBlender(id),
         out: path.join(RENDERS_DIR, `${id}.png`),
         width: WIDTH,
         height: HEIGHT,
         samples: BATCH_SAMPLES,
         denoise: true,
-      }));
+      });
       const jsPath = path.join(TMP_DIR, `batch_${i}.js`);
       fsSync.writeFileSync(jsPath, makeBatchRenderScript(jobs));
       runBa(['session.reset']);
@@ -373,15 +379,16 @@ async function main() {
     const coreToHero = CORE_KEILIM.filter((id) => selectedIds.includes(id));
     if (coreToHero.length) {
       console.log(`Rendering ${coreToHero.length} high-res Core Sacred Keilim hero stills (${HERO_W}x${HERO_H}, ${HERO_SAMPLES} spp)...`);
-      const heroJobs = coreToHero.map((id) => ({
+      const heroJobs = [];
+      for (const id of coreToHero) heroJobs.push({
         id,
-        glb: resolvedGlbs.get(id),
+        glb: await glbForBlender(id),
         out: path.join(HEROES_DIR, `${id}.png`),
         width: HERO_W,
         height: HERO_H,
         samples: HERO_SAMPLES,
         denoise: true,
-      }));
+      });
       const heroJs = path.join(TMP_DIR, 'heroes.js');
       fsSync.writeFileSync(heroJs, makeBatchRenderScript(heroJobs));
       runBa(['session.reset']);
@@ -394,8 +401,9 @@ async function main() {
       const cmpIds = ['menorah', 'aron_habris'].filter((id) => allIds.includes(id));
       const cmpJobs = [];
       for (const id of cmpIds) {
-        cmpJobs.push({ id, glb: path.join(KEILIM_DIR, `${id}.glb`), out: path.join(TMP_DIR, `cmp_${id}_raw.png`), width: 640, height: 480, samples: 16, denoise: false });
-        cmpJobs.push({ id, glb: path.join(KEILIM_DIR, `${id}.glb`), out: path.join(TMP_DIR, `cmp_${id}_oidn.png`), width: 640, height: 480, samples: 16, denoise: true });
+        const glb = await glbForBlender(id);
+        cmpJobs.push({ id, glb, out: path.join(TMP_DIR, `cmp_${id}_raw.png`), width: 640, height: 480, samples: 16, denoise: false });
+        cmpJobs.push({ id, glb, out: path.join(TMP_DIR, `cmp_${id}_oidn.png`), width: 640, height: 480, samples: 16, denoise: true });
       }
       const cmpJs = path.join(TMP_DIR, 'raw_compare.js');
       fsSync.writeFileSync(cmpJs, makeBatchRenderScript(cmpJobs));
@@ -421,7 +429,16 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+async function run() {
+  TMP_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mikdash-baku-'));
+  try {
+    await main();
+  } finally {
+    fsSync.rmSync(TMP_DIR, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });
