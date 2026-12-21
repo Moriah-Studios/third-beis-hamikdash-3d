@@ -764,7 +764,11 @@ export const LOCALE_FR: LocalePack = {
     },
     lishkosHakodesh: {
       title: 'Chambres le long du Sanctuaire',
-      options: ['Deux rangées et un passage', 'Ram’hal · un bloc sur piliers'],
+      options: [
+        'Deux rangées et un passage',
+        'Ram’hal · un bloc sur piliers',
+        'Malbim / Gra · trois étages en retrait graduel sans piliers (Ézéchiel 42:1–6)',
+      ],
     },
     evenHashtiyah: {
       title: 'Emplacement d’Even HaChtiya et de l’Aron',
@@ -808,7 +812,11 @@ export const LOCALE_FR: LocalePack = {
     },
     menorahEmergency: {
       title: 'Matériau et ornements de la Ménora',
-      options: ['Or battu (mikcha) · Ornements complets', 'Urgence sans or · Creuse et unie'],
+      options: [
+        'Or battu (mikcha) · Ornements complets',
+        'Urgence sans or · Creuse et unie',
+        'R’ Yossé ben R’ Yéhouda · Ménora de bois en temps d’urgence (Roch Hachana 24b)',
+      ],
     },
     mishkanKerashim: {
       title: 'Épaisseur des planches du Michkan (Kérachim)',
@@ -1370,6 +1378,98 @@ export const LOCALE_FR: LocalePack = {
       options: [
         'Tiféreth Israël · Chambres d’angle ouvertes munies d’un seul portail',
         'Ezrat Cohanim · Chambres à double portail divisées par des cloisons intérieures en pierre',
+      ],
+    },
+    chalilPlayersIdentity: {
+      title: 'Identité des joueurs de flûte (‘Halil) au Sanctuaire (Arakhin 2:4)',
+      options: [
+        'R’ Yossé · Israëlim de lignage distingué (Beith HaPégarim et Beith Tsiporya)',
+        'R’ Méïr · Serviteurs des Cohanim (Avdéi Cohanim) jouant du ‘Halil',
+        'R’ ‘Hanina ben Antigonos · Léviim jouant du ‘Halil festif',
+      ],
+    },
+    kedushahGradesUlamAltar: {
+      title: 'Degrés de sainteté entre l’Oulam et l’Autel (Kélim 1:9)',
+      options: [
+        'Tanna Kamma · Dix degrés de sainteté',
+        'R’ Yossé · Onzième degré interdisant l’accès aux Cohanim aux mains et pieds non lavés',
+      ],
+    },
+    pesachShabbosFlaying: {
+      title: 'Dépouillement du Korban Pessa’h le Chabbat (Pessa’him 5:9)',
+      options: [
+        'Sages · Bâtons de bois lisses posés sur les épaules le Chabbat',
+        'R’ Éliézer · Sans bâtons, bras posés sur les épaules du compagnon',
+      ],
+    },
+    shofarosBirdChests: {
+      title: 'Troncs à offrandes d’oiseaux : Kinim et Gozléi Ola (Chékalim 6:5)',
+      options: [
+        'Sages · Kinim pour les paires obligatoires et Gozléi Ola pour les holocaustes volontaires',
+        'R’ Yéhouda · Les deux troncs réservés uniquement aux holocaustes volontaires',
+      ],
+    },
+    sukkosChantFormulas: {
+      title: 'Formule chantée lors des circuits de l’Autel à Soukkoth (Soukka 4:5, 5:4)',
+      options: [
+        'Tanna Kamma · « Ana Hachem hochi’a na, Ana Hachem hatsli’ha na »',
+        'R’ Yéhouda · « Ani VaHo hochi’a na » autour de l’Autel',
+      ],
+    },
+    metzoraExtraImmersion: {
+      title: 'Immersion supplémentaire du Métsora le huitième jour (Négaïm 14:8)',
+      options: [
+        'Tanna Kamma · Immersion diurne supplémentaire dans Lichkath HaMétsoraïm',
+        'R’ Yéhouda · Aucune immersion supplémentaire requise',
+      ],
+    },
+    bikkurimBasketTiming: {
+      title: 'Moment d’abaisser la corbeille des Bikkourim (Bikkourim 3:6)',
+      options: [
+        'Tanna Kamma · Corbeille gardée sur l’épaule durant la récitation',
+        'R’ Yéhouda · Abaissée dès « Arami oved avi » pour le balancement (Ténoufa)',
+      ],
+    },
+    altarFirewoodSpecies: {
+      title: 'Essences de bois interdites pour le bûcher de l’Autel (Tamid 29a–b)',
+      options: [
+        'Tanna Kamma · Seuls l’olivier et la vigne sont écartés du bûcher',
+        'R’ Éliézer · Sept essences de bois interdites sur les bûchers de l’Autel',
+      ],
+    },
+    ikkarShirahFocus: {
+      title: 'Essence du chant des Léviim sur le Doukhan (Arakhin 11a)',
+      options: [
+        'Principalement vocal (bapé) · Le chœur vocal est essentiel',
+        'Principalement instrumental (bikli) · L’orchestre d’instruments est essentiel',
+      ],
+    },
+    outerAltarFootprintStudy: {
+      title: 'Étude d’emprise au sol de l’Autel extérieur (Zéva’him 61b–62a)',
+      options: [
+        'Emprise standard · 28×28 coudées au Premier Temple et 32×32 au Second',
+        'Étude comparative · 20×20 en bronze (II Chroniques 4:1) et extension 60×60 selon Rav Yossef',
+      ],
+    },
+    pesachDoorsClosing: {
+      title: 'Fermeture des portes de l’Azara lors du Pessa’h (Pessa’him 64b)',
+      options: [
+        'Abayé · « Nin’alou » — fermeture miraculeuse d’elles-mêmes',
+        'Rava · « No’alin » — fermeture manuelle par les préposés',
+      ],
+    },
+    yomKippurMatzlifArc: {
+      title: 'Arc d’aspersion « kéMatslif » à Yom Kippour (Yoma 53b / 5:3)',
+      options: [
+        '‘Hiddouchéi HaGriz · Mouvement de fouet uniforme vers le bas pour les huit aspersions',
+        'Tiféreth Israël · Premier jet élevé vers le haut suivi de sept jets inférieurs',
+      ],
+    },
+    tamidMenorahInterleave: {
+      title: 'Entrelacement des lampes de la Ménora, du Tamid et de la Kétoreth (Tamid 3:9, 6:1–3)',
+      options: [
+        'Tiféreth Israël · Cinq lampes, pause pour l’aspersion du sang, puis deux lampes',
+        '‘Hiddouchéi HaGriz · Relais étroitement imbriqué avec l’offrande de la Kétoreth',
       ],
     },
   },

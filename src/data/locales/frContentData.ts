@@ -101,6 +101,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   lishkosHakodesh: [
     'Une rangée de cent coudées et une rangée de cinquante se dressent de part et d’autre d’une allée de dix coudées. Les étages supérieurs se retirent en retrait derrière des galeries ouvertes.',
     'Un seul bloc de 100 × 50 coudées de chaque côté, sur trois étages, à cinq coudées de Beith Ha’Halifoth. Trois piliers se tiennent dans l’épaisseur de chaque long mur — un à chaque extrémité et un au milieu — et soutiennent l’étage supérieur plus étroit. Le Ram’hal nomme ces piliers Atikim. La cuisine des Kohanim se trouve uniquement au nord. Les hauteurs, le retrait et la dimension des piliers sont reconstitués.',
+    'Selon le Malbim et le Gra sur Ézéchiel 42:1–6, les trois étages des chambres saintes s’élèvent sans piliers de cour : chaque niveau supérieur recule en retrait graduel en s’appuyant directement sur le toit de l’étage inférieur.',
   ],
   evenHashtiyah: [
     'Place l’Even HaChtiya, l’Aron, la fiole de manne et le bâton d’Aharon au centre du Dvir de vingt coudées.',
@@ -145,6 +146,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   menorahEmergency: [
     'Façonnée d’un seul talent massif d’or battu avec 22 coupes, 11 boutons et 9 fleurs, comme prescrit pour la Ménora idéale du Mikdach.',
     'Lorsque l’or fait défaut (comme à l’époque des ‘Hachmonaïm), une Ménora valide peut être creuse et réalisée en étain ou en un autre métal, sans coupes, boutons ni fleurs.',
+    'Selon R’ Yossé ben R’ Yéhouda (Roch Hachana 24b ; Ména’hoth 28b), en situation d’urgence comme à l’époque des ‘Hachmonaïm, une Ménora valide pouvait même être confectionnée en bois (comme des broches de bois recouvertes d’étain).',
   ],
   mishkanKerashim: [
     'Chaque planche verticale conserve une épaisseur uniforme d’une coudée de la base au sommet, formant un mur extérieur vertical et plat.',
@@ -518,6 +520,59 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ezrasNashimInterior: [
     'Selon Tiféreth Israël sur Middoth 2:5, les quatre chambres d’angle d’Ezrat Nachim formaient des enceintes ouvertes pourvues chacune d’un unique portail.',
     'Selon Ezrat Cohanim sur Middoth 2:5, chaque chambre d’angle possédait deux portails et des cloisons intérieures en pierre la partageant en travées.',
+  ],
+  chalilPlayersIdentity: [
+    'Selon R’ Yossé (Arakhin 2:4), les joueurs de flûte (‘Halil) au Sanctuaire étaient des Israëlim de familles distinguées (Beith HaPégarim et Beith Tsiporya) alliées par mariage aux Cohanim.',
+    'Selon R’ Méïr (Arakhin 2:4), ceux qui jouaient du ‘Halil lors des jours de fête étaient des serviteurs des Cohanim (Avdéi Cohanim).',
+    'Selon R’ ‘Hanina ben Antigonos (Arakhin 2:4), les joueurs de ‘Halil étaient des Léviim, comme les autres musiciens du Sanctuaire.',
+  ],
+  kedushahGradesUlamAltar: [
+    'Selon le Tanna Kamma (Kélim 1:6–9), on compte dix degrés de sainteté, l’espace entre l’Oulam et l’Autel excluant les Cohanim porteurs d’un défaut physique ou à la chevelure non taillée.',
+    'Selon R’ Yossé (Kélim 1:9), l’espace entre l’Oulam et l’Autel forme un onzième degré distinct en interdisant également l’accès aux Cohanim dont les mains et les pieds n’ont pas été lavés.',
+  ],
+  pesachShabbosFlaying: [
+    'Selon les Sages (Pessa’him 5:9), faute de crochets disponibles, on posait de fins bâtons de bois lisses sur les épaules pour suspendre et dépouiller le Korban Pessa’h, même le Chabbat.',
+    'Selon R’ Éliézer (Pessa’him 5:9), on n’utilisait pas de bâtons le Chabbat : chacun posait la main sur l’épaule de son compagnon pour suspendre et dépouiller l’agneau pascal.',
+  ],
+  shofarosBirdChests: [
+    'Selon les Sages (Chékalim 6:5), le tronc « Kinim » recevait les fonds des paires d’oiseaux obligatoires (moitié ‘Hatath, moitié Ola) et le tronc « Gozléi Ola » ceux des holocaustes volontaires.',
+    'Selon R’ Yéhouda (Chékalim 6:5), les deux troncs — Kinim et Gozléi Ola — étaient destinés uniquement aux holocaustes volontaires afin de ne pas mêler d’argent de ‘Hatath.',
+  ],
+  sukkosChantFormulas: [
+    'Selon le Tanna Kamma (Soukka 4:5), en faisant le tour de l’Autel à Soukkoth, les Cohanim proclamaient : « Ana Hachem hochi’a na, Ana Hachem hatsli’ha na ».',
+    'Selon R’ Yéhouda (Soukka 4:5, 5:4), ils prononçaient durant le circuit autour de l’Autel la formule particulière : « Ani VaHo hochi’a na ».',
+  ],
+  metzoraExtraImmersion: [
+    'Selon le Tanna Kamma (Négaïm 14:8), le Métsora devait effectuer une immersion diurne supplémentaire le huitième jour dans Lichkath HaMétsoraïm, bien qu’il se fût déjà immergé la veille au soir.',
+    'Selon R’ Yéhouda (Négaïm 14:8), aucune immersion supplémentaire n’était requise le huitième jour, celle du soir précédent étant suffisante.',
+  ],
+  bikkurimBasketTiming: [
+    'Selon le Tanna Kamma (Bikkourim 3:6), le fidèle gardait la corbeille de prémices sur son épaule pendant toute la récitation de la déclaration avant de l’abaisser pour la Ténoufa.',
+    'Selon R’ Yéhouda (Bikkourim 3:6), il abaissait la corbeille dès les mots « Arami oved avi », la tenant par les bords tandis que le Cohen plaçait les mains dessous pour la Ténoufa.',
+  ],
+  altarFirewoodSpecies: [
+    'Selon le Tanna Kamma (Tamid 29a–b ; Michna 2:3), toutes les essences de bois conviennent au bûcher de l’Autel, à l’exception de l’olivier et de la vigne.',
+    'Selon R’ Éliézer (Tamid 29a–b), cinq autres essences s’ajoutent à l’interdiction (micocoulier, chêne, palmier, caroubier et sycomore), portant à sept le nombre d’espèces exclues des bûchers de l’Autel.',
+  ],
+  ikkarShirahFocus: [
+    'Selon l’avis que l’essence du chant est vocale (Ikkar Chira bapé, Arakhin 11a), le chœur vocal des Léviim sur le Doukhan constitue le service essentiel, les instruments venant l’embellir.',
+    'Selon l’avis que l’essence du chant est instrumentale (Ikkar Chira bikli, Arakhin 11a), le jeu des instruments de l’orchestre des Léviim sur le Doukhan forme le cœur même du service.',
+  ],
+  outerAltarFootprintStudy: [
+    'Emprise en pierre standard de l’Autel extérieur (Zéva’him 61b–62a) : 28 × 28 coudées au Premier Temple et 32 × 32 coudées au Second et au Troisième Temple.',
+    'Étude comparative selon II Chroniques 4:1 (l’autel de bronze de 20 × 20 coudées du Premier Temple) et l’enseignement de Rav Yossef (Zéva’him 61b) admettant un espace d’autel allant jusqu’à 60 × 60 coudées au Troisième Temple.',
+  ],
+  pesachDoorsClosing: [
+    'Selon Abayé (Pessa’him 64b), la Michna se lit « nin’alou » : dès que l’Azara était pleine pour un groupe de Pessa’h, les portes se fermaient miraculeusement d’elles-mêmes.',
+    'Selon Rava (Pessa’him 64b), la Michna se lit « no’alin » : les préposés refermaient manuellement les portes de l’Azara une fois chaque groupe entré.',
+  ],
+  yomKippurMatzlifArc: [
+    'Selon ‘Hiddouchéi HaGriz (Yoma 53b / 5:3), le Cohen Gadol exécutait un mouvement de fouet uniforme vers le bas (kéMatslif) pour l’ensemble des huit aspersions.',
+    'Selon Tiféreth Israël (Yoma 5:3), le Cohen Gadol projetait d’abord un jet élevé vers le haut (« une en haut ») suivi de sept jets plus bas dirigés vers le sol (« sept en bas »).',
+  ],
+  tamidMenorahInterleave: [
+    'Selon Tiféreth Israël (Tamid 3:9, 6:1–3 ; Yoma 33a–b), le Cohen nettoyait cinq lampes de la Ménora, marquait une pause pour l’aspersion du sang du Tamid, puis revenait achever les deux dernières lampes.',
+    'Selon ‘Hiddouchéi HaGriz (Yoma 33a–b), l’achèvement des deux lampes et la remise de l’encens (Kétoreth) s’enchaînaient dans un relais étroitement imbriqué au sein du Héikhal.',
   ],
 };
 

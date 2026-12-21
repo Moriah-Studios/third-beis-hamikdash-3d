@@ -44,7 +44,7 @@ export interface ShittahOptions {
   sheniChambersOrder: 'middos' | 'rambam'
   ulamRovadin: 'stair_landings' | 'rambam_wall_bands' | 'tyt_four_flights' | 'r_yehudah_five'
   gateEilim: 'gatehouse' | 'sixty_amos'
-  lishkosHakodesh: 'two_rows' | 'ramchal_pillars'
+  lishkosHakodesh: 'two_rows' | 'ramchal_pillars' | 'malbim_stepped_setbacks'
   evenHashtiyah: 'center' | 'rambam_west'
   taimPlan: 'row_cells' | 'rambam_nested'
   kohenHedyotAvnet: 'rambam_shaatnez' | 'rashi_linen'
@@ -55,7 +55,7 @@ export interface ShittahOptions {
   heichalVesselDepth: 'rambam_third' | 'raavad_half'
   argamanHue: 'rambam_crimson' | 'raavad_purple'
   choshenUrimMode: 'rambam_yah_bulging' | 'rashi_yeshurun_glow'
-  menorahEmergency: 'gold_mikshah' | 'non_gold_hollow'
+  menorahEmergency: 'gold_mikshah' | 'non_gold_hollow' | 'wood_r_yose'
   mishkanKerashim: 'rashi_uniform' | 'ramban_tapered'
   mishkanRoof: 'rashi_flat' | 'ibn_ezra_pitched'
   mishkanCourtyardMasach: 'baraisa_offset' | 'inline_rolled'
@@ -147,6 +147,19 @@ export interface ShittahOptions {
   thirteenVsFourteenProstrations: 'thirteen_standard' | 'fourteen_dir_haetzim'
   kodsheiKodashimAltarTop: 'floor_north_only' | 'whole_altar_top' | 'north_half_altar_top'
   ezrasNashimInterior: 'tiferes_single_portal' | 'ezras_kohanim_dual_bays'
+  chalilPlayersIdentity: 'r_yose_yisraelim' | 'r_meir_avdei_kohanim' | 'r_chanina_leviim'
+  kedushahGradesUlamAltar: 'ten_grades_tanna_kamma' | 'eleven_grades_r_yose'
+  pesachShabbosFlaying: 'chachamim_staves' | 'r_eliezer_shoulders'
+  shofarosBirdChests: 'chachamim_kinim_gozlei' | 'r_yehudah_both_voluntary'
+  sukkosChantFormulas: 'tanna_kamma_ana_hashem' | 'r_yehudah_ani_vaho'
+  metzoraExtraImmersion: 'tanna_kamma_extra_tevilah' | 'r_yehudah_no_extra'
+  bikkurimBasketTiming: 'tanna_kamma_on_shoulder' | 'r_yehudah_lowered_arami'
+  altarFirewoodSpecies: 'tanna_kamma_olive_vine' | 'r_eliezer_seven_banned'
+  ikkarShirahFocus: 'bapeh_vocal_primary' | 'bichli_instrumental_primary'
+  outerAltarFootprintStudy: 'standard_footprint' | 'rav_yosef_alt_footprint'
+  pesachDoorsClosing: 'abaye_miraculous_ninalu' | 'rava_manual_noalin'
+  yomKippurMatzlifArc: 'griz_uniform_whip' | 'tiferes_high_then_seven'
+  tamidMenorahInterleave: 'tiferes_five_pause_two' | 'griz_tight_ketores_handoff'
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -278,6 +291,19 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   thirteenVsFourteenProstrations: 'thirteen_standard',
   kodsheiKodashimAltarTop: 'floor_north_only',
   ezrasNashimInterior: 'tiferes_single_portal',
+  chalilPlayersIdentity: 'r_yose_yisraelim',
+  kedushahGradesUlamAltar: 'ten_grades_tanna_kamma',
+  pesachShabbosFlaying: 'chachamim_staves',
+  shofarosBirdChests: 'chachamim_kinim_gozlei',
+  sukkosChantFormulas: 'tanna_kamma_ana_hashem',
+  metzoraExtraImmersion: 'tanna_kamma_extra_tevilah',
+  bikkurimBasketTiming: 'tanna_kamma_on_shoulder',
+  altarFirewoodSpecies: 'tanna_kamma_olive_vine',
+  ikkarShirahFocus: 'bapeh_vocal_primary',
+  outerAltarFootprintStudy: 'standard_footprint',
+  pesachDoorsClosing: 'abaye_miraculous_ninalu',
+  yomKippurMatzlifArc: 'griz_uniform_whip',
+  tamidMenorahInterleave: 'tiferes_five_pause_two',
 }
 
 interface PresetText {
@@ -1093,17 +1119,19 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'lishkosHakodesh', zone: 'courts_gates', values: ['two_rows', 'ramchal_pillars'],
+    key: 'lishkosHakodesh', zone: 'courts_gates', values: ['two_rows', 'ramchal_pillars', 'malbim_stepped_setbacks'],
     focusAmos: { pos: [-18, 46, -152], target: [-100, 9, -80], fov: 56 },
     en: {
       title: 'Chambers beside the House',
       optionA: choice('Two rows and a walk', 'A row of a hundred amos and a row of fifty stand on each side of a ten-amah walk. The upper storeys step back behind open galleries.', 'Yechezkel 42:1–8'),
       optionB: choice('Ramchal · one block on pillars', 'One block of 100 × 50 amos on each side, three storeys high, five amos from Beis HaChalifos. Three pillars stand in the thickness of each long wall, one at each end and one in the middle, and carry the narrower top storey. He calls these pillars Atikim. The cooking place of the Kohanim is in the north only. The heights, the setback and the size of the pillars are reconstructed.', 'Yechezkel 42:3, 5–6 · Ramchal, Mishkanei Elyon 1:8–10'),
+      optionC: choice('Malbim & Gra · Pillarless stepped setbacks', 'Malbim and the Vilna Gaon read Yechezkel 42:1–6 as three-storey pillarless stepped setbacks cantilevered atop the lower chamber roofs without outer colonnade pillars (contrasting with Metzudas David’s terraced rows and Ramchal’s Atikim pillars).', 'Yechezkel 42:1–6 · Malbim on Yechezkel 42:1–6 · Bi’ur HaGra on Yechezkel 42:5–6'),
     },
     he: {
       title: 'הלשכות שבצדי הבית',
       optionA: choice('שתי שורות ומהלך', 'שורה של מאה אמה ושורה של חמישים משני צדי מהלך של עשר אמות. הקומות העליונות נסוגות וגזוזטראות פתוחות לפניהן.', 'יחזקאל מב, א–ח'),
       optionB: choice('רמח״ל · בניין אחד על עמודים', 'בכל צד בניין אחד של מאה על חמישים אמה, בן שלוש קומות, במרחק חמש אמות מבית החליפות. בעובי כל כותל ארוך שלושה עמודים, אחד בכל קצה ואחד באמצע, ועליהם נסמכת הקומה העליונה הצרה. אלה האתיקים לדבריו. מקום הבישול לכהנים בצפון בלבד. הגבהים, שיעור הנסיגה ומידת העמודים הם שחזור.', 'יחזקאל מב, ג; מב, ה–ו · רמח״ל, משכני עליון א, ח–י'),
+      optionC: choice('מלבי״ם והגר״א · שלוש קומות נסוגות בלא עמודים', 'המלבי״ם וביאור הגר״א מפרשים ביחזקאל מב, א–ו שלוש קומות נסוגות זו על גבי גגות התחתונות בלא עמודי חוץ (שלא כטורי מצודת דוד ושלא כעמודי האתיקים של הרמח״ל).', 'יחזקאל מב, א–ו · מלבי״ם על יחזקאל מב, א–ו · ביאור הגר״א ליחזקאל מב, ה–ו'),
     },
   },
   {
@@ -1248,17 +1276,19 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'menorahEmergency', zone: 'vessels_garments', values: ['gold_mikshah', 'non_gold_hollow'],
+    key: 'menorahEmergency', zone: 'vessels_garments', values: ['gold_mikshah', 'non_gold_hollow', 'wood_r_yose'],
     focusAmos: { pos: [-104.3, 12.4, 6.1], target: [-99, 11.8, 6.5], fov: 46 },
     en: {
       title: 'Menorah material & ornamentation',
       optionA: choice('Beaten gold (mikshah) · Full ornaments', 'Made of one solid talent of beaten gold with 22 goblets, 11 knops, and 9 flowers as commanded for the ideal Mikdash Menorah.', 'Rambam, Hilchos Beis HaBechirah 3:4–5 · Shemos 25:31–36'),
       optionB: choice('Emergency non-gold · Hollow & plain', 'When gold is unavailable (as in the Chashmonaim era), a valid Menorah may be hollow and crafted of tin or other metal without goblets, knops, or flowers.', 'Rambam, Hilchos Beis HaBechirah 3:4–5 · Menachos 28b · Rosh HaShanah 24b'),
+      optionC: choice('R’ Yose b’R’ Yehudah · Wooden Menorah in emergency', 'R’ Yose b’R’ Yehudah permits even a Hasmonean emergency wooden Menorah when metal is unavailable — disputed by the Chachamim, who rule metal only (tin-plated iron spits).', 'Bavli Rosh HaShanah 24b · Bavli Menachos 28b (R’ Yose b’R’ Yehudah)'),
     },
     he: {
       title: 'חומר המנורה ועיטוריה',
       optionA: choice('זהב מקשה · בעיטורי גביעים כפתורים ופרחים', 'מנורת זהב טהור עשויה כמקשה אחת ובה עשרים ושנים גביעים, אחד עשר כפתורים ותשעה פרחים.', 'רמב״ם הלכות בית הבחירה ג, ד–ה · שמות כה, לא–לו'),
       optionB: choice('שעת הדחק · מתכת אחרת, חלולה וחלקה', 'כשאין זהב (כבימי החשמונאים) מותר לעשות מנורה חלולה משאר מתכות בלא גביעים, כפתורים ופרחים.', 'רמב״ם הלכות בית הבחירה ג, ד–ה · בבלי מנחות כח ע״ב · בבלי ראש השנה כד ע״ב'),
+      optionC: choice('רבי יוסי ברבי יהודה · מנורת עץ בשעת הדחק', 'רבי יוסי ברבי יהודה מכשיר בשעת הדחק אף מנורת עץ של בית חשמונאי כשאין מתכת בנמצא — וחולקים עליו חכמים המצריכים מתכת דווקא (שפודי ברזל מחופים בבדיל).', 'בבלי ראש השנה כד ע״ב · בבלי מנחות כח ע״ב (רבי יוסי ברבי יהודה)'),
     },
   },
   {
@@ -2551,6 +2581,190 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'חלוקה פנימית של ארבע לשכות עזרת הנשים',
       optionA: choice('תפארת ישראל · לשכות פתוחות בעלות פתח אחד וחלל אחיד', 'כל אחת מארבע לשכות הפינה נפתחת בפתח רחב אחד אל עזרת הנשים, וחללה הפנימי פתוח ואחיד לכירות הבישול, לכדי השמן או לשולחנות תילוע העצים.', 'משנה מדות ב, ה · תפארת ישראל על מדות ב, ה'),
       optionB: choice('עזרת כהנים · לשכות כפולות־פתחים מחולקות לתאי אבן פנימיים', 'לפי פירוש עזרת כהנים על מדות ב, ה כוללת כל לשכת פינה שני פתחים ומחיצות אבן מסותתות המחלקות את פנים הלשכה לתאי עבודה ואחסון נפרדים.', 'משנה מדות ב, ה · עזרת כהנים על מדות ב, ה'),
+    },
+  },
+  {
+    key: 'chalilPlayersIdentity', zone: 'avodah_rites', values: ['r_yose_yisraelim', 'r_meir_avdei_kohanim', 'r_chanina_leviim'],
+    focusAmos: { pos: [4.2, 20.4, 8], target: [10.5, 17.8, 14.5], fov: 50 },
+    en: {
+      title: 'Identity of the Festive Chalil (Flute) Players',
+      optionA: choice('R’ Yose · Distinguished Yisraelim (Beis HaPegarim & Beis Tziparyah)', 'R’ Yose teaches that the festive Chalil flutes sounded before the Altar on the twelve annual festival days were played by distinguished Yisraelim families — Beis HaPegarim and Beis Tziparyah from Emmaus — who intermarried with the priesthood.', 'Mishnah Arachin 2:4 (R’ Yose) · Bavli Arachin 10a · Rambam, Hilchos Klei HaMikdash 3:3'),
+      optionB: choice('R’ Meir · Avdei Kohanim (Servants of the Kohanim)', 'R’ Meir holds that the festive Chalil players standing before the Altar were Avdei Kohanim (household servants of the priestly families).', 'Mishnah Arachin 2:4 (R’ Meir) · Bavli Arachin 10a'),
+      optionC: choice('R’ Chanina ben Antigonus · Levi’im Musicians', 'R’ Chanina ben Antigonus maintains that the festive Chalil flutes before the Altar were played exclusively by Levi’im.', 'Mishnah Arachin 2:4 (R’ Chanina ben Antigonus) · Bavli Arachin 10a'),
+    },
+    he: {
+      title: 'זהות מנגני החליל לפני המזבח במועדים',
+      optionA: choice('רבי יוסי · ישראלים מיוחסים (בית הפגרים ובית ציפריא)', 'לדעת רבי יוסי מנגני החליל לפני המזבח בשנים עשר ימים בשנה היו משפחות ישראל מיוחסות — בית הפגרים ובית ציפריא מאמאוס — שהיו משיאין לכהונה.', 'משנה ערכין ב, ד (רבי יוסי) · בבלי ערכין י ע״א · רמב״ם הלכות כלי המקדש ג, ג'),
+      optionB: choice('רבי מאיר · עבדי כהנים', 'לדעת רבי מאיר מנגני החליל לפני המזבח היו עבדי כהנים.', 'משנה ערכין ב, ד (רבי מאיר) · בבלי ערכין י ע״א'),
+      optionC: choice('רבי חנינא בן אנטיגנוס · לויים משוררים', 'לדעת רבי חנינא בן אנטיגנוס מנגני החליל לפני המזבח היו לויים דווקא.', 'משנה ערכין ב, ד (רבי חנינא בן אנטיגנוס) · בבלי ערכין י ע״א'),
+    },
+  },
+  {
+    key: 'kedushahGradesUlamAltar', zone: 'azarah_altar', values: ['ten_grades_tanna_kamma', 'eleven_grades_r_yose'],
+    focusAmos: { pos: [-22, 16, 22], target: [-36, 7, 0], fov: 56 },
+    en: {
+      title: 'Sanctity Grades of Bein HaUlam LaMizbeach (10 vs. 11)',
+      optionA: choice('Tanna Kamma · Ten Grades of Sanctity', 'Counts ten grades of sanctity in Eretz Yisrael: unwashed or unkempt Kohanim are barred beyond Bein HaUlam LaMizbeach strictly for Heichal entry.', 'Mishnah Keilim 1:6–9 (Tanna Kamma) · Rambam, Hilchos Beis HaBechirah 7:12–23'),
+      optionB: choice('R’ Yose · Eleven Grades & Distinct Ulam–Altar Zone', 'R’ Yose distinguishes an eleventh grade barring unwashed or bareheaded Kohanim from the entire Bein HaUlam LaMizbeach zone and widening the Ketores pullback.', 'Mishnah Keilim 1:9 (R’ Yose) · Tosefta Keilim Bava Kamma 1:12 · Mishnah Tamid 6:3'),
+    },
+    he: {
+      title: 'מעלות הקדושה שבין האולם ולמזבח (עשר מול אחת עשרה)',
+      optionA: choice('תנא קמא · עשר קדושות', 'מונה עשר קדושות בארץ ישראל, וכהנים שלא רחצו ידיהם ורגליהם או פרועי ראש מנועים מבין האולם ולמזבח לכניסה להיכל.', 'משנה כלים א, ו–ט (תנא קמא) · רמב״ם הלכות בית הבחירה ז, יב–כג'),
+      optionB: choice('רבי יוסי · אחת עשרה קדושות ותחום מובדל בין האולם למזבח', 'רבי יוסי מבדיל מעלת קדושה אחת עשרה האוסרת על כהנים שלא רחצו או פרועי ראש את כל שטח בין האולם ולמזבח ומרחיבה את הפרישה בשעת הקטורת.', 'משנה כלים א, ט (רבי יוסי) · תוספתא כלים בבא קמא א, יב · משנה תמיד ו, ג'),
+    },
+  },
+  {
+    key: 'pesachShabbosFlaying', zone: 'avodah_rites', values: ['chachamim_staves', 'r_eliezer_shoulders'],
+    focusAmos: { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 },
+    en: {
+      title: 'Hanging & Flaying the Korban Pesach on Shabbos',
+      optionA: choice('Chachamim · Smooth Peeled Staves Across Shoulders', 'When the iron hooks in Beis HaMitbachayim ran out on Erev Pesach falling on Shabbos, pilgrims rested smooth peeled wooden staves across one another’s shoulders to hang and flay the Korban Pesach.', 'Mishnah Pesachim 5:9 (Chachamim) · Bavli Pesachim 64a · Rambam, Hilchos Korban Pesach 1:19'),
+      optionB: choice('R’ Eliezer · Bare Hands Linked on Shoulders (No Staves)', 'R’ Eliezer forbids carrying staves on Shabbos: instead, pairs of pilgrims linked bare hands on each other’s shoulders to hang and flay the Korban Pesach.', 'Mishnah Pesachim 5:9 (R’ Eliezer) · Bavli Pesachim 64a'),
+    },
+    he: {
+      title: 'תלייה והפשטת קרבן פסח בשבת כשאין אונקליות',
+      optionA: choice('חכמים · מקלות דקים וחלקים על הכתפיים', 'כשלא היה מקום באונקליות בבית המטבחיים בערב פסח שחל בשבת, הניחו מקלות עץ דקים וחלקים על כתפיהם ותלו והפשיטו את קרבן הפסח.', 'משנה פסחים ה, ט (חכמים) · בבלי פסחים סד ע״א · רמב״ם הלכות קרבן פסח א, יט'),
+      optionB: choice('רבי אליעזר · ידיים על כתפי חברו בלא מקלות', 'רבי אליעזר אוסר לטלטל מקלות בשבת: זוגות הניחו ידיהם על כתפי חבריהם ותלו והפשיטו את קרבן הפסח על זרועותיהם.', 'משנה פסחים ה, ט (רבי אליעזר) · בבלי פסחים סד ע״א'),
+    },
+  },
+  {
+    key: 'shofarosBirdChests', zone: 'second_temple', values: ['chachamim_kinim_gozlei', 'r_yehudah_both_voluntary'],
+    focusAmos: { pos: [121, 14, -37], target: [108, 7, -54], fov: 56 },
+    en: {
+      title: 'Inscriptions on Shofaros Bird-Offering Chests 3 & 4',
+      optionA: choice('Chachamim · Chest 3 “Kinim” & Chest 4 “Gozlei Olah”', 'Chest 3 is inscribed Kinim (obligatory bird pairs — Chatas & Olah) and Chest 4 Gozlei Olah (voluntary burnt-offering pigeons).', 'Mishnah Shekalim 6:5 (Chachamim) · Rambam, Hilchos Shekalim 2:2'),
+      optionB: choice('R’ Yehudah · Both Chests Dedicated to Voluntary Olos', 'R’ Yehudah labels both Chest 3 and Chest 4 strictly for voluntary burnt-offering birds (Olos) so mixed funds can never invalidate a Chatas.', 'Mishnah Shekalim 6:5 (R’ Yehudah) · Bavli Menachos 107b · Yerushalmi Shekalim 6:5'),
+    },
+    he: {
+      title: 'כתובות שופרות העופות השלישי והרביעי במקדש',
+      optionA: choice('חכמים · שופר ג׳ ״קינים״ ושופר ד׳ ״גוזלי עולה״', 'על השופר השלישי כתוב ״קינים״ (זוגות עופות של חובה) ועל השופר הרביעי כתוב ״גוזלי עולה״ (עופות עולת נדבה).', 'משנה שקלים ו, ה (חכמים) · רמב״ם הלכות שקלים ב, ב'),
+      optionB: choice('רבי יהודה · שני השופרות לעולות נדבה בלבד', 'רבי יהודה מייחד את שני השופרות לעולות נדבה בלבד כדי שערבוב מעות לא יפסול חטאת שמתו בעליה.', 'משנה שקלים ו, ה (רבי יהודה) · בבלי מנחות קז ע״ב · ירושלמי שקלים ו, ה'),
+    },
+  },
+  {
+    key: 'sukkosChantFormulas', zone: 'avodah_rites', values: ['tanna_kamma_ana_hashem', 'r_yehudah_ani_vaho'],
+    focusAmos: { pos: [37, 26, 29], target: [0, 10, 0], fov: 56 },
+    en: {
+      title: 'Sukkos Aravah Circuit & East Gate Chant Formulas',
+      optionA: choice('Tanna Kamma · “Ana Hashem Hoshiah Na”', 'During the Sukkos Aravah circuits around the Outer Altar (seven times on Hoshana Rabbah), the Kohanim chant “Ana Hashem hoshiah na”.', 'Mishnah Sukkah 4:5 (Tanna Kamma) · Tehillim 118:25 · Rambam, Hilchos Lulav 7:23'),
+      optionB: choice('R’ Yehudah · “Ani VaHo Hoshiah Na” & “Anu l’Yah”', 'R’ Yehudah records chanting “Ani VaHo hoshiah na” during the altar circuits alongside the East Gate dawn declaration “Anu l’Yah u’l’Yah eineinu”.', 'Mishnah Sukkah 4:5, 5:4 (R’ Yehudah) · Bavli Sukkah 45a, 51b'),
+    },
+    he: {
+      title: 'נוסח קריאות הקפת המזבח ושער המזרח בסוכות',
+      optionA: choice('תנא קמא · ״אנא ה׳ הושיעה נא״', 'בהקפות הערבה סביב המזבח בסוכות (ושבע פעמים בהושענא רבה) קוראים הכהנים ״אנא ה׳ הושיעה נא״.', 'משנה סוכה ד, ה (תנא קמא) · תהלים קיח, כה · רמב״ם הלכות לולב ז, כג'),
+      optionB: choice('רבי יהודה · ״אני והו הושיעה נא״ ו״אנו לי־ה ולי־ה עינינו״', 'לדעת רבי יהודה קראו בהקפות המזבח ״אני והו הושיעה נא״, בצד ההכרזה בשער המזרח ״אנו לי־ה ולי־ה עינינו״.', 'משנה סוכה ד, ה; ה, ד (רבי יהודה) · בבלי סוכה מה ע״א, נא ע״ב'),
+    },
+  },
+  {
+    key: 'metzoraExtraImmersion', zone: 'avodah_rites', values: ['tanna_kamma_extra_tevilah', 'r_yehudah_no_extra'],
+    focusAmos: { pos: [74, 24, -22], target: [46, 9, -42], fov: 56 },
+    en: {
+      title: 'Eighth-Day Metzora Immersion in Lishkas HaMetzora’im',
+      optionA: choice('Tanna Kamma & Rambam · Additional Daytime Immersion in NW Chamber', 'The purified Metzora performs an additional daytime immersion in Lishkas HaMetzora’im (NW Ezras Nashim) before standing at Sha’ar Nikanor for the Asham blood and oil applications.', 'Mishnah Negaim 14:8 (Tanna Kamma) · Mishnah Middos 2:5 · Rambam, Hilchos Mechusrei Kapparah 4:2'),
+      optionB: choice('R’ Yehudah · No Extra Immersion Beyond Day Seven', 'R’ Yehudah requires no extra eighth-day immersion in Lishkas HaMetzora’im beyond the seventh-day purification immersion.', 'Mishnah Negaim 14:8 (R’ Yehudah) · Tosefta Negaim 8:8'),
+    },
+    he: {
+      title: 'טבילה נוספת למצורע ביום השמיני בלשכת המצורעים',
+      optionA: choice('תנא קמא ורמב״ם · טבילה נוספת ביום בלשכת המצורעים', 'המצורע הטהור טובל טבילה נוספת ביום בלשכת המצורעים (בצפון־מערב עזרת הנשים) קודם עמידתו בשער ניקנור.', 'משנה נגעים יד, ח (תנא קמא) · משנה מדות ב, ה · רמב״ם הלכות מחוסרי כפרה ד, ב'),
+      optionB: choice('רבי יהודה · אין צורך בטבילה נוספת מעבר ליום השביעי', 'רבי יהודה אינו מצריך טבילה נוספת ביום השמיני מעבר לטבילת היום השביעי.', 'משנה נגעים יד, ח (רבי יהודה) · תוספתא נגעים ח, ח'),
+    },
+  },
+  {
+    key: 'bikkurimBasketTiming', zone: 'avodah_rites', values: ['tanna_kamma_on_shoulder', 'r_yehudah_lowered_arami'],
+    focusAmos: { pos: [-35, 29.2, 22], target: [-26.5, 22, 13.5], fov: 50 },
+    en: {
+      title: 'Timing of Lowering the Bikkurim Basket for Tenufah',
+      optionA: choice('Tanna Kamma & Rambam · Kept on Shoulder Until “Arami Oved Avi”', 'The pilgrim keeps the Bikkurim basket on his shoulder until reaching “Arami oved avi”, then lowers it and holds the rim with the Kohen for Tenufah waving.', 'Mishnah Bikkurim 3:6 (Tanna Kamma) · Devarim 26:3–5 · Rambam, Hilchos Bikkurim 3:12'),
+      optionB: choice('R’ Yehudah · Lowered Earlier at Start of Declaration', 'R’ Yehudah holds the pilgrim lowers the Bikkurim basket from his shoulder earlier at the very start of the Mikra Bikkurim declaration.', 'Mishnah Bikkurim 3:6 (R’ Yehudah) · Yerushalmi Bikkurim 3:5'),
+    },
+    he: {
+      title: 'זמן הורדת סל הביכורים מן הכתף לתנופה',
+      optionA: choice('תנא קמא ורמב״ם · על הכתף עד ״ארמי אובד אבי״', 'עולה הרגל משאיר את סל הביכורים על כתפו עד שמגיע ל״ארמי אובד אבי״, ואז מורידו ואוחז בשפתיו עם הכהן לתנופה.', 'משנה ביכורים ג, ו (תנא קמא) · דברים כו, ג–ה · רמב״ם הלכות ביכורים ג, יב'),
+      optionB: choice('רבי יהודה · מורידו מוקדם יותר בתחילת המקרא', 'רבי יהודה סובר שמוריד את סל הביכורים מכתפו מוקדם יותר כבר בתחילת מקרא ביכורים.', 'משנה ביכורים ג, ו (רבי יהודה) · ירושלמי ביכורים ג, ה'),
+    },
+  },
+  {
+    key: 'altarFirewoodSpecies', zone: 'azarah_altar', values: ['tanna_kamma_olive_vine', 'r_eliezer_seven_banned'],
+    focusAmos: { pos: [17, 25, 16], target: [1, 14, 2], fov: 56 },
+    en: {
+      title: 'Permitted & Disqualified Firewood Species on the Outer Altar',
+      optionA: choice('Tanna Kamma & Rambam · Only Olivewood & Grapevine Banned', 'Only olivewood and grapevine are disqualified from the Outer Altar pyres, favoring clean-burning fig, nut, and oil-pine logs.', 'Mishnah Tamid 2:3 · Bavli Tamid 29a–b (Tanna Kamma) · Rambam, Hilchos Issurei Mizbeach 7:3'),
+      optionB: choice('R’ Eliezer · Five Additional Smokier Species Also Barred', 'R’ Eliezer also bars five additional species — oak, palm, carob, sycamore, and hackberry — for burning smokily or slowly.', 'Bavli Tamid 29b (R’ Eliezer) · Mishnah Tamid 2:3'),
+    },
+    he: {
+      title: 'מיני עצי המערכה הכשרים והפסולים למזבח החיצון',
+      optionA: choice('תנא קמא ורמב״ם · זית וגפן בלבד פסולים', 'עץ זית וגפן בלבד פסולים למערכות המזבח החיצון, ומעדיפים מורביות של תאנה, אגוז ועץ שמן.', 'משנה תמיד ב, ג · בבלי תמיד כט ע״א–ע״ב (תנא קמא) · רמב״ם הלכות איסורי מזבח ז, ג'),
+      optionB: choice('רבי אליעזר · פוסל חמישה מיני עצים נוספים', 'רבי אליעזר פוסל גם חמישה מינים נוספים — אלון, דקל, חרוב, שקמה ומיש — מפני שהם מעלים עשן או בוערים לאט.', 'בבלי תמיד כט ע״ב (רבי אליעזר) · משנה תמיד ב, ג'),
+    },
+  },
+  {
+    key: 'ikkarShirahFocus', zone: 'avodah_rites', values: ['bapeh_vocal_primary', 'bichli_instrumental_primary'],
+    focusAmos: { pos: [17, 12, -25], target: [35, 6, -13], fov: 50 },
+    en: {
+      title: 'Primary Essence of Levitical Song (Vocal vs. Instrumental)',
+      optionA: choice('Chachamim & Rambam · Vocal Choir Primary (Ikkar Shirah BaPeh)', 'The essential Levitical song is vocal (Ikkar shirah bapeh), foregrounding the choir of at least twelve singing Levi’im on the Duchan.', 'Bavli Arachin 11a · Bavli Sukkah 50b–51a · Rambam, Hilchos Klei HaMikdash 3:3'),
+      optionB: choice('R’ Yose · Instrumental Orchestra Primary (Ikkar Shirah BiChli)', 'The essential Levitical song is instrumental (Ikkar shirah bichli), foregrounding the harp, lyre, and cymbal orchestra on the Duchan.', 'Bavli Arachin 11a · Bavli Sukkah 50b–51a (R’ Yose)'),
+    },
+    he: {
+      title: 'עיקר שירת הלויים על הדוכן (בפה מול בכלי)',
+      optionA: choice('חכמים ורמב״ם · עיקר שירה בפה (מקהלת הלויים בראש)', 'עיקר שירת הלויים הוא בפה, ומקהלת שנים עשר לויים משוררים ומעלה עומדת בקדמת הדוכן.', 'בבלי ערכין יא ע״א · בבלי סוכה נ ע״ב–נא ע״א · רמב״ם הלכות כלי המקדש ג, ג'),
+      optionB: choice('רבי יוסי · עיקר שירה בכלי (תזמורת הכלים בראש)', 'עיקר שירת הלויים הוא בכלי, ותזמורת הנבלים, הכינורות והצלצל עומדת בקדמת הדוכן.', 'בבלי ערכין יא ע״א · בבלי סוכה נ ע״ב–נא ע״א (רבי יוסי)'),
+    },
+  },
+  {
+    key: 'outerAltarFootprintStudy', zone: 'azarah_altar', values: ['standard_footprint', 'rav_yosef_alt_footprint'],
+    focusAmos: { pos: [54, 48, 48], target: [0, 8, 0], fov: 58 },
+    en: {
+      title: 'Outer Altar Footprint Study (20×20 Bronze / 60×60 Allowance)',
+      optionA: choice('Standard Stone Footprint · 28×28 (Rishon) / 32×32 (Shlishi)', 'Shows the canonical stone Outer Altar footprints: 28 × 28 amos in Bayis Rishon and 32 × 32 amos in Bayis Shlishi.', 'Bavli Zevachim 61b–62a · Mishnah Middos 3:1 · Rambam, Hilchos Beis HaBechirah 2:5'),
+      optionB: choice('Alternate Footprint Overlay · 20×20 (Divrei HaYamim) & Rav Yosef 60×60', 'Overlays the II Divrei HaYamim 20 × 20 bronze footprint in Bayis Rishon and Rav Yosef’s theoretical up-to-60 × 60 expansion outline in Bayis Shlishi.', 'Bavli Zevachim 61b–62a (Rav Yosef) · II Divrei HaYamim 4:1'),
+    },
+    he: {
+      title: 'עיון במתאר שטח המזבח החיצון (20×20 ושיעור 60×60)',
+      optionA: choice('מתאר המזבח המקובל · 28×28 (ראשון) ו־32×32 (שלישי)', 'מציג את מתאר בסיס מזבח האבנים המקובל: 28 על 28 אמות בבית ראשון ו־32 על 32 אמות בבית שלישי.', 'בבלי זבחים סא ע״ב–סב ע״א · משנה מדות ג, א · רמב״ם הלכות בית הבחירה ב, ה'),
+      optionB: choice('מתאר עיוני · 20×20 (דברי הימים) והרחבת 60×60 לרב יוסף', 'מציג קו מתאר של 20 על 20 אמות מדברי הימים ב ד, א בבית ראשון ואת גבול ההרחבה העיונית עד 60 על 60 אמות לדעת רב יוסף בבית שלישי.', 'בבלי זבחים סא ע״ב–סב ע״א (רב יוסף) · דברי הימים ב ד, א'),
+    },
+  },
+  {
+    key: 'pesachDoorsClosing', zone: 'avodah_rites', values: ['abaye_miraculous_ninalu', 'rava_manual_noalin'],
+    focusAmos: { pos: [55, 19, 9], target: [28, 19, 0], fov: 56 },
+    en: {
+      title: 'Closing the Azarah Doors for Each Korban Pesach Group',
+      optionA: choice('Abaye · Miraculous Self-Closing Doors (Nin’alu)', 'Once the Azarah filled with each Korban Pesach group, the Azarah gates miraculously swung shut on their own (nin’alu).', 'Bavli Pesachim 64b (Abaye) · Mishnah Pesachim 5:5'),
+      optionB: choice('Rava · Kohanim & Levi’im Manually Shut the Doors (No’alin)', 'Reading no’alin, Rava holds that Kohanim and Levi’im manually pushed the Azarah doors closed for each Korban Pesach group.', 'Bavli Pesachim 64b (Rava) · Mishnah Pesachim 5:5 · Rambam, Hilchos Korban Pesach 1:10'),
+    },
+    he: {
+      title: 'נעילת דלתות העזרה לכל כת בקרבן פסח',
+      optionA: choice('אביי · ״ננעלו״ — נסגרו מאליהן בנס', 'משנתמלאה העזרה בכל כת של קרבן פסח, נסגרו דלתות העזרה מאליהן דרך נס (״ננעלו״).', 'בבלי פסחים סד ע״ב (אביי) · משנה פסחים ה, ה'),
+      optionB: choice('רבא · ״נועלין״ — הכהנים והלויים סגרו בידיהם', 'רבא גורס ״נועלין״ — הכהנים והלויים סגרו את דלתות העזרה בידיהם לכל כת.', 'בבלי פסחים סד ע״ב (רבא) · משנה פסחים ה, ה · רמב״ם הלכות קרבן פסח א, י'),
+    },
+  },
+  {
+    key: 'yomKippurMatzlifArc', zone: 'avodah_rites', values: ['griz_uniform_whip', 'tiferes_high_then_seven'],
+    focusAmos: { pos: [-116, 13.8, 3.2], target: [-123.5, 11.4, 0], fov: 54 },
+    en: {
+      title: 'Yom Kippur Devir Sprinkling Arc (K’Matzlif)',
+      optionA: choice('Griz & Minchas Chinuch · Uniform Downward Whip Arc (All 8)', 'Reads k’matzlif (like one cracking a whip) as a uniform downward arc for all eight Yom Kippur Devir sprinklings.', 'Bavli Yoma 53b · Mishnah Yoma 5:3 · Chidushei HaGriz on Yoma 53b · Minchas Chinuch 185'),
+      optionB: choice('Tiferes Yisrael · High Initial Flick & 7 Progressively Lower Sprays', 'Depicts a high initial upward flick followed by seven progressively lower sprays stepping along the Devir.', 'Mishnah Yoma 5:3 · Tiferes Yisrael (Yachin) on Yoma 5:3'),
+    },
+    he: {
+      title: 'קשת ההזאות כמצליף בקודש הקודשים ביום הכיפורים',
+      optionA: choice('חידושי הגרי״ז ומנחת חינוך · תנועת מצליף אחידה לכל השמונה', 'מפרשים ״כמצליף״ כתנועת הצלפה אחידה כלפי מטה לכל שמונה ההזאות בקודש הקודשים ביום הכיפורים.', 'בבלי יומא נג ע״ב · משנה יומא ה, ג · חידושי הגרי״ז על יומא נג ע״ב · מנחת חינוך מצווה קפה'),
+      optionB: choice('תפארת ישראל · הזאה ראשונה גבוהה ואחריה שבע מדורגות', 'מתאר הזאה ראשונה גבוהה כלפי מעלה ואחריה שבע הזאות נמוכות ההולכות ומתקדמות במדורג.', 'משנה יומא ה, ג · תפארת ישראל (יכין) על יומא ה, ג'),
+    },
+  },
+  {
+    key: 'tamidMenorahInterleave', zone: 'avodah_rites', values: ['tiferes_five_pause_two', 'griz_tight_ketores_handoff'],
+    focusAmos: { pos: [-90.5, 14.5, 4.5], target: [-97, 11.8, 3.2], fov: 56 },
+    en: {
+      title: 'Morning Hatavas HaNeiros Split & Ketores Interleaving',
+      optionA: choice('Tiferes Yisrael · Clean 5 Lamps, Pause for Tamid Blood, Then 2', 'Morning cleaning of five Menorah lamps pauses for the Tamid blood-dashing before tending the final two lamps (Hatavas HaNeiros split).', 'Mishnah Tamid 3:9, 6:1–3 · Tiferes Yisrael on Tamid 3:9, 6:1 · Bavli Yoma 33a–b'),
+      optionB: choice('Chidushei HaGriz · Tightly Interleaved Ketores Coal-Pan Handoff', 'Following Chidushei HaGriz, the final two lamps are tightly interleaved with the Ketores incense-coal handoff sequence inside the Heichal.', 'Chidushei HaGriz on Yoma 33a–b · Bavli Yoma 33a–b · Rambam, Hilchos Temidin 3:12'),
+    },
+    he: {
+      title: 'שילוב הטבת חמש ושתי נרות המנורה עם הקטורת בשחר',
+      optionA: choice('תפארת ישראל · הטבת חמש נרות, הפסקה לזריקת התמיד, ואז שתי נרות', 'הטבת חמש נרות בשחר מפסיקה לזריקת דם התמיד לפני הטבת שתי הנרות הנותרות.', 'משנה תמיד ג, ט; ו, א–ג · תפארת ישראל על תמיד ג, ט ופרק ו, א · בבלי יומא לג ע״א–ע״ב'),
+      optionB: choice('חידושי הגרי״ז · שילוב הדוק עם הכנסת הגחלים והקטורת בהיכל', 'לפי חידושי הגרי״ז משתלבת הטבת שתי הנרות האחרונות ברצף הדוק עם הכנסת הגחלים והקטורת בהיכל.', 'חידושי הגרי״ז על יומא לג ע״א–ע״ב · בבלי יומא לג ע״א–ע״ב · רמב״ם הלכות תמידין ומוספין ג, יב'),
     },
   },
 ]

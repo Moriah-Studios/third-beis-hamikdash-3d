@@ -107,6 +107,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   lishkosHakodesh: [
     'Una hilera de cien amot y otra de cincuenta se alzan a cada lado de un corredor de diez amot. Los pisos superiores retroceden detrás de galerías abiertas.',
     'Un solo bloque de 100 × 50 amot por lado, de tres pisos, a cinco amot de Beit HaJalifot. Tres pilares se hallan en el grosor de cada muro largo —uno en cada extremo y uno en el centro— y sostienen el piso superior más estrecho; el Ramjal los llama Atikim. El lugar de cocción de los Kohanim está únicamente en el norte. Las alturas, el retranqueo y el tamaño de los pilares son una reconstrucción.',
+    'Según el Malbim y el Gra sobre Ezequiel 42:1–6, los tres pisos de las cámaras santas carecen de pilares de patio: cada nivel superior retrocede en escalonamiento apoyándose directamente sobre el techo del piso inferior.',
   ],
   evenHashtiyah: [
     'Sitúa la Even HaShtiyah, el Arón, la vasija de maná y la vara de Aharón en el centro del Devir de veinte amot.',
@@ -151,6 +152,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   menorahEmergency: [
     'Hecha de un solo talento macizo de oro batido, con 22 copas, 11 perillas y 9 flores, según se ordena para la Menorah ideal del Mikdash.',
     'Cuando no se dispone de oro (como en la época de los Jashmonaim), una Menorah válida puede ser hueca y elaborada en estaño u otro metal, sin copas, perillas ni flores.',
+    'Según R. Yosé ben R. Yehudá (Rosh Hashaná 24b; Menajot 28b), en tiempo de apremio como en la época de los Jashmonaim, una Menorah válida podía incluso hacerse de madera (como varillas de madera revestidas de estaño).',
   ],
   mishkanKerashim: [
     'Cada tabla vertical mantiene un grosor uniforme de una amá desde la base hasta la cima, formando una pared exterior plana y vertical.',
@@ -524,6 +526,59 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ezrasNashimInterior: [
     'Según Tiféret Israel sobre Middot 2:5, las cuatro cámaras esquineras de Ezrat Nashim eran recintos abiertos dotados cada uno de un solo portal.',
     'Según Ezrat Cohanim sobre Middot 2:5, cada cámara esquinera contaba con dos portales y tabiques interiores de piedra que la dividían en compartimentos.',
+  ],
+  chalilPlayersIdentity: [
+    'Según R. Yosé (Arajín 2:4), quienes tocaban la flauta (Jalil) en el Templo eran Israelim de linaje distinguido (Beit HaPegarim y Beit Tziporya) emparentados con familias sacerdotales.',
+    'Según R. Meir (Arajín 2:4), los músicos que tocaban el Jalil en las festividades eran siervos de los Cohanim (Avdei Cohanim).',
+    'Según R. Janiná ben Antígonos (Arajín 2:4), los flautistas del Jalil eran Leviim, al igual que los demás músicos del Santuario.',
+  ],
+  kedushahGradesUlamAltar: [
+    'Según el Tanna Kamma (Keilim 1:6–9), existen diez grados de santidad y el espacio entre el Ulam y el Altar excluye a los Cohanim con defecto físico o cabellera sin cortar.',
+    'Según R. Yosé (Keilim 1:9), el espacio entre el Ulam y el Altar conforma un undécimo grado al vedar también la entrada a los Cohanim que no se hayan lavado manos y pies.',
+  ],
+  pesachShabbosFlaying: [
+    'Según los Sabios (Pesajim 5:9), cuando no quedaban ganchos disponibles, se apoyaban finas varas lisas de madera sobre los hombros para colgar y desollar el Korbán Pésaj incluso en Shabat.',
+    'Según R. Eliézer (Pesajim 5:9), no se usaban varas en Shabat: cada uno apoyaba la mano en el hombro de su compañero para colgar y desollar el cordero pascual sobre sus brazos.',
+  ],
+  shofarosBirdChests: [
+    'Según los Sabios (Shekalim 6:5), el arca «Kinim» reunía fondos para pares obligatorios de aves (mitad Jatat, mitad Olá) y el arca «Gozlei Olá» solo para holocaustos voluntarios.',
+    'Según R. Yehudá (Shekalim 6:5), ambas arcas —Kinim y Gozlei Olá— se destinaban únicamente a holocaustos voluntarios para no mezclar dinero de ofrendas Jatat.',
+  ],
+  sukkosChantFormulas: [
+    'Según el Tanna Kamma (Sucá 4:5), al rodear el Altar en Sucot los Cohanim proclamaban: «Ana Hashem hoshía na, Ana Hashem hatzlija na».',
+    'Según R. Yehudá (Sucá 4:5, 5:4), durante el circuito en torno al Altar recitaban la fórmula especial: «Aní VaHo hoshía na».',
+  ],
+  metzoraExtraImmersion: [
+    'Según el Tanna Kamma (Negaim 14:8), el Metzorá debía realizar una inmersión diurna adicional en el octavo día en Lishkat HaMetzoraim, aunque ya se hubiera sumergido la víspera al anochecer.',
+    'Según R. Yehudá (Negaim 14:8), no se requería inmersión adicional en el octavo día, pues bastaba con la inmersión de la tarde anterior.',
+  ],
+  bikkurimBasketTiming: [
+    'Según el Tanna Kamma (Bikurim 3:6), el oferente mantenía la cesta de primicias sobre su hombro durante toda la declaración antes de bajarla para la Tenufá.',
+    'Según R. Yehudá (Bikurim 3:6), bajaba la cesta del hombro al llegar a «Aramí oved aví», sosteniéndola por los bordes mientras el Cohén colocaba las manos debajo para mecerla (Tenufá).',
+  ],
+  altarFirewoodSpecies: [
+    'Según el Tanna Kamma (Tamid 29a–b; Mishná 2:3), toda madera es apta para la pira del Altar excepto la madera de olivo y la de vid.',
+    'Según R. Eliézer (Tamid 29a–b), se añaden otras cinco especies (almez, roble, palmera, algarrobo y sicómoro), sumando siete especies de madera vedadas en las piras del Altar.',
+  ],
+  ikkarShirahFocus: [
+    'Según la postura de que lo esencial del canto es vocal (Ikar Shirá bapé, Arajín 11a), el coro vocal de los Leviim en el Duján constituye el servicio principal y los instrumentos lo acompañan.',
+    'Según la postura de que lo esencial es instrumental (Ikar Shirá bijlí, Arajín 11a), la interpretación de los instrumentos de la orquesta levítica en el Duján es el núcleo del servicio.',
+  ],
+  outerAltarFootprintStudy: [
+    'Planta estándar de piedra del Altar exterior (Zevajim 61b–62a): 28 × 28 amot en el Primer Templo y 32 × 32 amot en el Segundo y el Tercer Templo.',
+    'Estudio comparativo según II Crónicas 4:1 (el altar de bronce de 20 × 20 amot del Primer Templo) y la enseñanza de Rav Yosef (Zevajim 61b) que permite ampliar el área del altar hasta 60 × 60 amot en el Tercer Templo.',
+  ],
+  pesachDoorsClosing: [
+    'Según Abayé (Pesajim 64b), la Mishná se lee «nin’alú»: al llenarse la Azará con cada grupo de Pésaj, las puertas se cerraban milagrosamente por sí solas.',
+    'Según Rava (Pesajim 64b), la Mishná se lee «noalín»: los encargados cerraban manualmente las puertas de la Azará una vez completado el ingreso.',
+  ],
+  yomKippurMatzlifArc: [
+    'Según Jidushei HaGriz (Yomá 53b / 5:3), el Cohén Gadol trazaba un movimiento de látigo uniforme hacia abajo (keMatzlif) en las ocho aspersiones.',
+    'Según Tiféret Israel (Yomá 5:3), el Cohén Gadol lanzaba una primera aspersión elevada hacia arriba («una arriba») seguida de siete aspersiones más bajas hacia el suelo («siete abajo»).',
+  ],
+  tamidMenorahInterleave: [
+    'Según Tiféret Israel (Tamid 3:9, 6:1–3; Yomá 33a–b), el Cohén limpiaba cinco lámparas de la Menorah, hacía una pausa para la aspersión de la sangre del Tamid y regresaba luego a las dos lámparas restantes.',
+    'Según Jidushei HaGriz (Yomá 33a–b), la atención de las dos últimas lámparas y el relevo del incienso (Ketóret) se entrelazaban en una secuencia continua dentro del Heijal.',
   ],
 };
 

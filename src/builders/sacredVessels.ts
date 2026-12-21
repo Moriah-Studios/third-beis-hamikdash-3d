@@ -105,6 +105,8 @@ const NO_SHADOW_SECTIONS: ReadonlySet<string> = new Set([
   'Shitin Vault',
   'Lishkas HaKeilim',
   'Golden altar sprinkling stance',
+  'Devir matzlif arc',
+  'Tamid ketores handoff',
   'Altar top kodshei whole',
   'Altar top kodshei north',
 ]);
@@ -2085,8 +2087,250 @@ export type KodsheiAltarTopOption = 'floor_north_only' | 'whole_altar_top' | 'no
 export function setKodsheiAltarTop(root: THREE.Object3D, mode: KodsheiAltarTopOption): void {
   root.userData.kodsheiAltarTop = mode;
   root.traverse((part) => {
+    if (part === root) return;
     if (part.userData.kodsheiAltarTop) {
       part.visible = part.userData.kodsheiAltarTop === mode;
+    }
+  });
+}
+
+export type MenorahEmergencyOption = 'gold_mikshah' | 'non_gold_hollow' | 'wood_r_yose';
+
+/**
+ * Apply the Menorah emergency material Shittah (Beis HaBechirah 3:4–5; Menachos 28b; Rosh HaShanah 24b; Avodah Zarah 43a):
+ * - 'gold_mikshah': restores pure gold on standard Menorah meshes and default sheen on emergency stands.
+ * - 'non_gold_hollow': tin-plated iron finish (0xc2c6cc, metalness 0.88, roughness 0.34).
+ * - 'wood_r_yose': R' Yose b'R' Yehudah's warm carved cedar/olivewood (0x8e6238, metalness 0.06, roughness 0.78).
+ */
+export function setMenorahEmergencyWood(root: THREE.Object3D, mode: MenorahEmergencyOption): void {
+  root.userData.menorahEmergency = mode;
+  const applyTone = (mat: THREE.MeshStandardMaterial, target: MenorahEmergencyOption): void => {
+    if (target === 'wood_r_yose') {
+      mat.color.setHex(0x8e6238);
+      mat.metalness = 0.06;
+      mat.roughness = 0.78;
+      mat.envMapIntensity = 0.25;
+    } else if (target === 'non_gold_hollow') {
+      mat.color.setHex(0xc2c6cc);
+      mat.metalness = 0.88;
+      mat.roughness = 0.34;
+      mat.envMapIntensity = 0.80;
+    } else {
+      mat.color.setHex(0xe5bd52);
+      mat.metalness = 0.94;
+      mat.roughness = 0.22;
+      mat.envMapIntensity = 0.88;
+    }
+    mat.needsUpdate = true;
+  };
+  const cloneCache = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+  const retiredClones = new Set<THREE.MeshStandardMaterial>();
+  const seenEmergencyMats = new Set<THREE.MeshStandardMaterial>();
+
+  const visit = (node: THREE.Object3D, inMenorah: boolean): void => {
+    const inside =
+      inMenorah
+      || MENORAH_VARIANT_CONTAINERS.has(node.name)
+      || node.name === 'Menorah'
+      || node.name === 'copy: Menorah'
+      || node.name === 'row: Menorah'
+      || node.userData?.menorahEmergencyTarget === true;
+
+    if (node instanceof THREE.Mesh) {
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      let replaced = false;
+      const nextMats = mats.map((mat, idx) => {
+        if (!(mat instanceof THREE.MeshStandardMaterial) || mat.transparent) return mat;
+        if (mat.name === 'Lamp oil' || mat.name === 'Lamp wick') return mat;
+        const isEmergencyMat = mat.name === 'Emergency non-gold Menorah' || mat.userData?.menorahEmergencyMat === true;
+        if (isEmergencyMat) {
+          if (!seenEmergencyMats.has(mat)) {
+            seenEmergencyMats.add(mat);
+            applyTone(mat, mode);
+          }
+          return mat;
+        }
+        if (!inside) return mat;
+        const origKey = `menorahGoldOrigMat_${idx}`;
+        const origMat = (node.userData[origKey] as THREE.MeshStandardMaterial | undefined) ?? mat;
+        if (mode === 'gold_mikshah') {
+          if (node.userData[origKey]) {
+            if (mat !== origMat && mat.userData?.menorahEmergencyClone === true) {
+              retiredClones.add(mat);
+            }
+            delete node.userData[origKey];
+            replaced = true;
+            return origMat;
+          }
+          return mat;
+        }
+        node.userData[origKey] = origMat;
+        if (mat !== origMat && mat.userData?.menorahEmergencyClone === true) {
+          if (!seenEmergencyMats.has(mat)) {
+            seenEmergencyMats.add(mat);
+            applyTone(mat, mode);
+          }
+          return mat;
+        }
+        let copy = cloneCache.get(origMat);
+        if (!copy) {
+          copy = origMat.clone();
+          copy.name = 'Emergency Menorah variant';
+          copy.side = THREE.FrontSide;
+          copy.onBeforeCompile = origMat.onBeforeCompile;
+          copy.customProgramCacheKey = origMat.customProgramCacheKey;
+          copy.userData = { ...origMat.userData, menorahEmergencyClone: true };
+          applyTone(copy, mode);
+          cloneCache.set(origMat, copy);
+        }
+        replaced = true;
+        return copy;
+      });
+      if (replaced) {
+        node.material = Array.isArray(node.material) ? nextMats : nextMats[0]!;
+      }
+    }
+    for (const child of node.children) visit(child, inside);
+  };
+  visit(root, false);
+  for (const stale of retiredClones) stale.dispose();
+}
+
+export type AltarFirewoodSpeciesOption = 'tanna_kamma_olive_vine' | 'r_eliezer_seven_banned';
+
+interface FirewoodUniformRefs {
+  uBark?: { value: THREE.Color };
+  uDryBark?: { value: THREE.Color };
+  uWood?: { value: THREE.Color };
+}
+
+function applyFirewoodToneToMaterial(mat: THREE.MeshStandardMaterial, mode: AltarFirewoodSpeciesOption): void {
+  const pale = mode === 'r_eliezer_seven_banned';
+  mat.userData.altarFirewoodSpecies = mode;
+  mat.color.setHex(pale ? 0x7c5b3b : 0x5a3b22);
+  mat.roughness = pale ? 0.86 : 0.92;
+  const refs = mat.userData.firewoodUniforms as FirewoodUniformRefs | undefined;
+  if (refs) {
+    refs.uBark?.value.set(pale ? '#3f2d1e' : '#231912');
+    refs.uDryBark?.value.set(pale ? '#7c634b' : '#54443a');
+    refs.uWood?.value.set(pale ? '#a47f56' : '#7a5636');
+  }
+  mat.needsUpdate = true;
+}
+
+function hookFirewoodSpeciesMaterial(mat: THREE.MeshStandardMaterial): void {
+  if (mat.userData.firewoodSpeciesHooked) return;
+  const prevCompile = mat.onBeforeCompile;
+  const refs: FirewoodUniformRefs = {};
+  mat.userData.firewoodUniforms = refs;
+  mat.userData.firewoodSpeciesHooked = true;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (typeof prevCompile === 'function') prevCompile.call(mat, shader, renderer);
+    if (shader.uniforms?.uBark) refs.uBark = shader.uniforms.uBark as { value: THREE.Color };
+    if (shader.uniforms?.uDryBark) refs.uDryBark = shader.uniforms.uDryBark as { value: THREE.Color };
+    if (shader.uniforms?.uWood) refs.uWood = shader.uniforms.uWood as { value: THREE.Color };
+    const mode = (mat.userData.altarFirewoodSpecies as AltarFirewoodSpeciesOption | undefined) ?? 'tanna_kamma_olive_vine';
+    const pale = mode === 'r_eliezer_seven_banned';
+    refs.uBark?.value.set(pale ? '#3f2d1e' : '#231912');
+    refs.uDryBark?.value.set(pale ? '#7c634b' : '#54443a');
+    refs.uWood?.value.set(pale ? '#a47f56' : '#7a5636');
+  };
+}
+
+/**
+ * Toggle the Outer Altar firewood log bark/wood tone (Tamid 2:3, 29b):
+ * - 'tanna_kamma_olive_vine': default rich warm fig/nut/oil-pine bark (0x5a3b22; only olive & grapevine excluded).
+ * - 'r_eliezer_seven_banned': R' Eliezer's curated pale clean-split fig & nut logs (0x7c5b3b; 7 smoky/soft woods excluded).
+ */
+export function setAltarFirewoodSpecies(root: THREE.Object3D, mode: AltarFirewoodSpeciesOption): void {
+  root.userData.altarFirewoodSpecies = mode;
+  const seen = new Set<THREE.MeshStandardMaterial>();
+  const clonedShared = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+
+  const visit = (node: THREE.Object3D, inAltarFire: boolean): void => {
+    const inside =
+      inAltarFire
+      || node.name.startsWith('altar-maarachah-')
+      || node.name === 'altar-fire'
+      || typeof node.userData?.altarMaarachahIndex === 'number';
+
+    if (node instanceof THREE.Mesh) {
+      const isLogMesh =
+        node.name === 'logs'
+        || node.userData?.altarFirewoodLog === true
+        || (inside && !Array.isArray(node.material) && !node.material.transparent && node.material instanceof THREE.MeshStandardMaterial);
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      let replaced = false;
+      const nextMats = mats.map((mat) => {
+        if (!(mat instanceof THREE.MeshStandardMaterial) || mat.transparent) return mat;
+        const isHearthMat =
+          mat.userData?.altarFirewoodOwned === true
+          || mat.name === 'altar hearth'
+          || mat.name === 'burning wood';
+        if (!isLogMesh && !isHearthMat) return mat;
+        if (mat.userData?.altarFirewoodOwned === true) {
+          if (!seen.has(mat)) {
+            seen.add(mat);
+            hookFirewoodSpeciesMaterial(mat);
+            applyFirewoodToneToMaterial(mat, mode);
+          }
+          return mat;
+        }
+        let copy = clonedShared.get(mat);
+        if (!copy) {
+          copy = mat.clone();
+          copy.name = mat.name || 'altar hearth';
+          copy.side = THREE.FrontSide;
+          copy.onBeforeCompile = mat.onBeforeCompile;
+          copy.customProgramCacheKey = mat.customProgramCacheKey;
+          copy.userData = { ...mat.userData, altarFirewoodOwned: true };
+          hookFirewoodSpeciesMaterial(copy);
+          applyFirewoodToneToMaterial(copy, mode);
+          clonedShared.set(mat, copy);
+          seen.add(copy);
+        }
+        replaced = true;
+        return copy;
+      });
+      if (replaced) {
+        node.material = Array.isArray(node.material) ? nextMats : nextMats[0]!;
+      }
+    }
+    for (const child of node.children) visit(child, inside);
+  };
+  visit(root, false);
+}
+
+export type YomKippurMatzlifArcOption = 'griz_uniform_whip' | 'tiferes_high_then_seven';
+
+/**
+ * Toggle the Yom Kippur Devir blood-sprinkling elevation arc cue (Yoma 5:3, 55a):
+ * - 'griz_uniform_whip': GRIZ uniform downward whip motion (default — marker hidden, Devir stays pristine).
+ * - 'tiferes_high_then_seven': Tiferes Yisrael 1-high + 7-stepped descending liturgical arc markers before the Aron / Even HaShtiyah.
+ */
+export function setYomKippurMatzlifArc(root: THREE.Object3D, mode: YomKippurMatzlifArcOption): void {
+  root.userData.yomKippurMatzlifArc = mode;
+  root.traverse((part) => {
+    if (part === root) return;
+    if (part.userData.yomKippurMatzlifArc) {
+      part.visible = part.userData.yomKippurMatzlifArc === mode;
+    }
+  });
+}
+
+export type TamidMenorahInterleaveOption = 'tiferes_five_pause_two' | 'griz_tight_ketores_handoff';
+
+/**
+ * Toggle the morning Tamid Menorah-to-Ketores interleave cue (Tamid 3:9, 6:1; Yoma 33a):
+ * - 'tiferes_five_pause_two': Tiferes Yisrael 5-lamps pause then 2-lamps (default — floor trace hidden).
+ * - 'griz_tight_ketores_handoff': GRIZ tight Menorah-to-Golden-Altar Ketores handoff golden floor-link trace.
+ */
+export function setTamidMenorahInterleave(root: THREE.Object3D, mode: TamidMenorahInterleaveOption): void {
+  root.userData.tamidMenorahInterleave = mode;
+  root.traverse((part) => {
+    if (part === root) return;
+    if (part.userData.tamidMenorahInterleave) {
+      part.visible = part.userData.tamidMenorahInterleave === mode;
     }
   });
 }
@@ -2388,6 +2632,49 @@ function ark(w: Workshop) {
     const bloom = at(sprig, [0.23, 0.136, b]);
     around(bloom, 5, (petal) => oval(petal, pink, [0, 0, 0.046], [0.034, 0.015, 0.051]).rotateX(-0.4));
     oval(bloom, gold, origin, [0.022, 0.023, 0.022]);
+  }
+
+  // Yom Kippur Devir matzlif sprinkling elevation markers (Yoma 5:3, 55a — Tiferes Yisrael 1-high + 7-stepped descending):
+  // hidden by default ('griz_uniform_whip') so the Devir floor & Aron sightline remain pristine.
+  {
+    const devirFloorY = KODESH_HAKODASHIM.evenHashtiyah.y[0];
+    const arc = section('Devir matzlif arc', 'aron_habris', [ARON.position[0] + 1.45, devirFloorY, 0]);
+    arc.userData.yomKippurMatzlifArc = 'tiferes_high_then_seven';
+    arc.visible = false;
+    const brass = finish(0xc99c42, 0.36, false, true);
+    const crimson = finish(0x9a1e20, 0.44, false, true);
+    // Low brass ground sight-rail seated cleanly between the poles (|z| < 1.32) east of Even HaShtiyah.
+    box(arc, brass, [0.95, 0.012, 0], [1.86, 0.014, 0.28], 0.004);
+    box(arc, crimson, [0.95, 0.018, 0], [1.74, 0.008, 0.08], 0.002);
+    // 1-high upward arc rising from the Kohen Gadol's stance (x = 1.74, y = 1.16) toward the upper Kapores face (x = 0.08, y = 1.72).
+    tube(
+      arc,
+      brass,
+      [
+        [1.74, 1.16, 0],
+        [1.26, 1.78, 0],
+        [0.64, 1.94, 0],
+        [0.08, 1.72, 0],
+      ],
+      0.016,
+      12,
+    );
+    oval(arc, crimson, [0.08, 1.72, 0], [0.044, 0.052, 0.044], 8);
+    ring(arc, brass, [0.08, 1.72, 0], 0.068, 0.012, 'x', 5, 14);
+    // 7 stepped descending sprinkling markers (from x = 0.26, y = 1.32 stepping down eastward to x = 1.52, y = 0.16).
+    const descPath: Vec3[] = [];
+    for (let i = 0; i < 7; i++) {
+      const f = i / 6;
+      const mx = 0.26 + f * 1.26;
+      const my = 1.32 - f * 1.16;
+      descPath.push([mx, my, 0]);
+      oval(arc, crimson, [mx, my, 0], [0.030, 0.036, 0.030], 8);
+      ring(arc, brass, [mx, my, 0], 0.046, 0.008, 'x', 5, 12);
+      // Fine vertical plumb tick anchoring each descending step to the ground sight-rail.
+      box(arc, brass, [mx, 0.028, 0], [0.022, 0.024, 0.22], 0.003);
+    }
+    tube(arc, brass, [[1.74, 1.16, 0], [1.10, 1.34, 0], descPath[0]!], 0.011, 10);
+    tube(arc, brass, descPath, 0.010, 12);
   }
 }
 
@@ -2895,6 +3182,7 @@ export function buildLampstand(
   nerMaaravi.userData.nerMaaravi = true;
   nerMaaravi.userData.menorahLampIdx = 3;
   nerMaaravi.userData.menorahLampBakedYaw = -Math.PI / 2;
+  nerMaaravi.userData.tamidInterleaveMarker = true;
   const centerLamp = at(nerMaaravi, origin);
   centerLamp.rotation.y = -Math.PI / 2;
   buildLampUnit(centerLamp);
@@ -2919,6 +3207,7 @@ export function buildLampstand(
   });
   const outerLamps = section('Menorah', 'menorah');
   outerLamps.userData.menorahOuterLamps = { indices: outerIndices, positions: outerPositions };
+  outerLamps.userData.tamidInterleaveMarker = true;
   crowd(outerLamps, outerPlaces, (one) => buildLampUnit(one));
   bowl.dispose();
   // Batch all 7 flames into 2 InstancedMesh draw calls (bodies + halos). The warm fill around the Ner HaMa'aravi is a halo, not a light.
@@ -3015,6 +3304,46 @@ function menorahSteps({ m, section }: Workshop) {
     ],
     0.035,
   );
+
+  // GRIZ tight Tamid Menorah-to-Ketores handoff floor trace (Tamid 3:9, 6:1; Yoma 33a):
+  // hidden by default ('tiferes_five_pause_two') so the Heichal floor remains pristine.
+  {
+    const handoff = section('Tamid ketores handoff', 'menorah', [MENORAH.position[0], MENORAH.position[1], MENORAH.position[2]]);
+    handoff.userData.tamidMenorahInterleave = 'griz_tight_ketores_handoff';
+    handoff.visible = false;
+    const linkGold = finish(0xd8a842, 0.34, false, true);
+    const incenseAmber = finish(0x9a4b1f, 0.44, false, true);
+    // Relative vector from Menorah [-99, F, 6.5] to Golden Altar [-95, F, 0] is (+4, 0, -6.5).
+    const dxAltar = MIZBEACH_HAZAHAV.position[0] - MENORAH.position[0];
+    const dzAltar = MIZBEACH_HAZAHAV.position[2] - MENORAH.position[2];
+    const traceCurve: Vec3[] = [
+      [1.35, 0.015, -0.25],
+      [2.55, 0.015, -1.65],
+      [3.45, 0.015, -3.55],
+      [dxAltar - 0.12, 0.015, dzAltar + 1.10],
+    ];
+    tube(handoff, linkGold, traceCurve, 0.026, 16);
+    // 5 eastern-lamp node medallions along the Menorah approach + 2 western-lamp handoff medallions arriving at the Golden Altar.
+    for (let i = 0; i < 5; i++) {
+      const lz = -0.60 + i * 0.30;
+      box(handoff, linkGold, [0.85, 0.012, lz], [0.14, 0.012, 0.14], 0.003);
+      box(handoff, incenseAmber, [0.85, 0.016, lz], [0.06, 0.008, 0.06], 0.002);
+    }
+    for (let i = 0; i < 2; i++) {
+      const f = i === 0 ? 0 : 1;
+      const hx = dxAltar - 0.25 + f * 0.22;
+      const hz = dzAltar + 1.28 - f * 0.34;
+      box(handoff, incenseAmber, [hx, 0.013, hz], [0.16, 0.014, 0.16], 0.003);
+      ring(handoff, linkGold, [hx, 0.018, hz], 0.11, 0.014, 'y', 5, 14);
+    }
+    // Directional gilded handoff chevron pointing north into the Golden Altar hearth stance.
+    const chev = at(handoff, [dxAltar - 0.02, 0.015, dzAltar + 0.78]);
+    for (const s of sides) {
+      const wing = at(chev, [s * 0.11, 0, 0.08]);
+      wing.rotation.y = -s * 0.58;
+      box(wing, linkGold, [0, 0, 0], [0.055, 0.012, 0.28], 0.003);
+    }
+  }
 }
 
 /**
@@ -4070,8 +4399,13 @@ function exteriorAltar(w: Workshop) {
     haloFx.object.visible = initiallyVisible;
   });
   // Share hearth material from fire 0 across pyres 1..3 while keeping each pyre independently toggleable (zero extra shadow casters).
-  if (hearths.length >= 2) {
+  if (hearths.length >= 1) {
     const primaryMat = hearths[0]!.mesh.material;
+    if (primaryMat instanceof THREE.MeshStandardMaterial) {
+      primaryMat.userData.altarFirewoodOwned = true;
+      hookFirewoodSpeciesMaterial(primaryMat);
+      applyFirewoodToneToMaterial(primaryMat, 'tanna_kamma_olive_vine');
+    }
     for (let i = 1; i < hearths.length; i++) {
       const { mesh: h } = hearths[i]!;
       if (h.material !== primaryMat) {
@@ -5312,6 +5646,7 @@ const SANCTUARY_VESSEL_SECTIONS: ReadonlySet<string> = new Set([
   'Tzintzenes HaMan', 'Mateh Aharon', 'Menorah', 'Even HaMa’alos',
   'Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah',
   'Mizbeach HaZahav', 'Karnos and hearth', 'Golden altar sprinkling stance',
+  'Devir matzlif arc', 'Tamid ketores handoff',
 ]);
 
 /** Sections borrowed into earlier eras via templeEras.ts Store.parts(); hide originals rather than removing them. */

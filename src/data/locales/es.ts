@@ -830,6 +830,7 @@ export const LOCALE_ES = {
       options: {
         two_rows: 'Dos hileras y un corredor',
         ramchal_pillars: 'Ramjal · un bloque sobre pilares',
+        malbim_stepped_setbacks: 'Malbim / Gra · tres pisos escalonados sin pilares (Ezequiel 42:1–6)',
       },
     },
     evenHashtiyah: {
@@ -907,6 +908,7 @@ export const LOCALE_ES = {
       options: {
         gold_mikshah: 'Oro batido (mikshá) · Ornamentos completos',
         non_gold_hollow: 'Emergencia sin oro · Hueca y lisa',
+        wood_r_yose: 'R. Yosé b. R. Yehudá · Menorah de madera en emergencia (Rosh Hashaná 24b)',
       },
     },
     mishkanKerashim: {
@@ -1553,6 +1555,98 @@ export const LOCALE_ES = {
       options: {
         tiferes_single_portal: 'Tiféret Israel · Cámaras esquineras abiertas con un solo portal de acceso',
         ezras_kohanim_dual_bays: 'Ezrat Cohanim · Cámaras de doble portal divididas por tabiques interiores de piedra',
+      },
+    },
+    chalilPlayersIdentity: {
+      title: 'Identidad de los flautistas del Jalil en el Templo (Arajín 2:4)',
+      options: {
+        r_yose_yisraelim: 'R. Yosé · Israelim distinguidos de Beit HaPegarim y Beit Tziporya',
+        r_meir_avdei_kohanim: 'R. Meir · Siervos de los Cohanim (Avdei Cohanim) tocando el Jalil',
+        r_chanina_leviim: 'R. Janiná ben Antígonos · Leviim tocando la flauta festiva (Jalil)',
+      },
+    },
+    kedushahGradesUlamAltar: {
+      title: 'Grados de santidad entre el Ulam y el Altar (Keilim 1:9)',
+      options: {
+        ten_grades_tanna_kamma: 'Tanna Kamma · Diez grados de santidad',
+        eleven_grades_r_yose: 'R. Yosé · Undécimo grado que veda el paso a Cohanim sin lavarse manos y pies',
+      },
+    },
+    pesachShabbosFlaying: {
+      title: 'Desollado del Korbán Pésaj en Shabat (Pesajim 5:9)',
+      options: {
+        chachamim_staves: 'Sabios · Varas lisas de madera sobre los hombros en Shabat',
+        r_eliezer_shoulders: 'R. Eliézer · Sin varas, manos apoyadas sobre los hombros del compañero',
+      },
+    },
+    shofarosBirdChests: {
+      title: 'Arcas de ofrendas de aves: Kinim y Gozlei Olá (Shekalim 6:5)',
+      options: {
+        chachamim_kinim_gozlei: 'Sabios · Kinim para pares obligatorios y Gozlei Olá para holocaustos voluntarios',
+        r_yehudah_both_voluntary: 'R. Yehudá · Ambas arcas destinadas únicamente a holocaustos voluntarios',
+      },
+    },
+    sukkosChantFormulas: {
+      title: 'Fórmula cantada en los circuitos del Altar en Sucot (Sucá 4:5, 5:4)',
+      options: {
+        tanna_kamma_ana_hashem: 'Tanna Kamma · «Ana Hashem hoshía na, Ana Hashem hatzlija na»',
+        r_yehudah_ani_vaho: 'R. Yehudá · «Aní VaHo hoshía na» al rodear el Altar',
+      },
+    },
+    metzoraExtraImmersion: {
+      title: 'Inmersión adicional del Metzorá en el octavo día (Negaim 14:8)',
+      options: {
+        tanna_kamma_extra_tevilah: 'Tanna Kamma · Inmersión diurna adicional en Lishkat HaMetzoraim',
+        r_yehudah_no_extra: 'R. Yehudá · No requiere inmersión adicional',
+      },
+    },
+    bikkurimBasketTiming: {
+      title: 'Momento de bajar la cesta de Bikurim del hombro (Bikurim 3:6)',
+      options: {
+        tanna_kamma_on_shoulder: 'Tanna Kamma · Cesta sobre el hombro durante la recitación',
+        r_yehudah_lowered_arami: 'R. Yehudá · Se baja al llegar a «Aramí oved aví» para la Tenufá',
+      },
+    },
+    altarFirewoodSpecies: {
+      title: 'Especies de madera vedadas para la pira del Altar (Tamid 29a–b)',
+      options: {
+        tanna_kamma_olive_vine: 'Tanna Kamma · Solo olivo y vid están vedados para la pira',
+        r_eliezer_seven_banned: 'R. Eliézer · Siete especies de madera vedadas en las piras del Altar',
+      },
+    },
+    ikkarShirahFocus: {
+      title: 'Esencia del canto de los Leviim en el Duján (Arajín 11a)',
+      options: {
+        bapeh_vocal_primary: 'Principalmente vocal (bapé) · El coro vocal es lo esencial',
+        bichli_instrumental_primary: 'Principalmente instrumental (bijlí) · La orquesta instrumental es lo esencial',
+      },
+    },
+    outerAltarFootprintStudy: {
+      title: 'Estudio de planta del Altar exterior (Zevajim 61b–62a)',
+      options: {
+        standard_footprint: 'Planta estándar · 28×28 amot en el Primer Templo y 32×32 en el Segundo',
+        rav_yosef_alt_footprint: 'Estudio comparativo · 20×20 de bronce (II Crónicas 4:1) y margen de 60×60 de Rav Yosef',
+      },
+    },
+    pesachDoorsClosing: {
+      title: 'Cierre de las puertas de la Azará en Pésaj (Pesajim 64b)',
+      options: {
+        abaye_miraculous_ninalu: 'Abayé · «Nin’alú» — cierre milagroso por sí solas',
+        rava_manual_noalin: 'Rava · «Noalín» — cierre manual por los encargados',
+      },
+    },
+    yomKippurMatzlifArc: {
+      title: 'Arco de aspersión «keMatzlif» en Yom Kipur (Yomá 53b / 5:3)',
+      options: {
+        griz_uniform_whip: 'Jidushei HaGriz · Movimiento uniforme de látigo hacia abajo para las ocho aspersiones',
+        tiferes_high_then_seven: 'Tiféret Israel · Primer impulso alto seguido de siete aspersiones más bajas',
+      },
+    },
+    tamidMenorahInterleave: {
+      title: 'Secuencia de las lámparas de la Menorah, Tamid y Ketóret (Tamid 3:9, 6:1–3)',
+      options: {
+        tiferes_five_pause_two: 'Tiféret Israel · Cinco lámparas, pausa para la sangre del Tamid y luego dos lámparas',
+        griz_tight_ketores_handoff: 'Jidushei HaGriz · Relevo estrechamente entrelazado con la ofrenda del Ketóret',
       },
     },
   },

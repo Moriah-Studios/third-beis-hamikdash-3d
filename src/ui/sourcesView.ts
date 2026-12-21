@@ -269,6 +269,20 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   thirteenVsFourteenProstrations: HEROD_ONLY,
   kodsheiKodashimAltarTop: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   ezrasNashimInterior: ['bayis_sheni', 'bayis_shlishi'],
+  // Wave 7 Shittos expansion (Final Sweep).
+  chalilPlayersIdentity: SECOND_HOUSE,
+  kedushahGradesUlamAltar: ['bayis_sheni', 'bayis_shlishi'],
+  pesachShabbosFlaying: SECOND_HOUSE,
+  shofarosBirdChests: HEROD_ONLY,
+  sukkosChantFormulas: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  metzoraExtraImmersion: HEROD_ONLY,
+  bikkurimBasketTiming: SECOND_HOUSE,
+  altarFirewoodSpecies: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  ikkarShirahFocus: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  outerAltarFootprintStudy: ['bayis_rishon', 'bayis_shlishi'],
+  pesachDoorsClosing: SECOND_HOUSE,
+  yomKippurMatzlifArc: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  tamidMenorahInterleave: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -406,6 +420,19 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   thirteenVsFourteenProstrations: ['sheni_ezras_nashim', 'aron_habris'],
   kodsheiKodashimAltarTop: ['mizbeach_haolah', 'beis_hamitbachayim'],
   ezrasNashimInterior: ['sheni_ezras_nashim'],
+  chalilPlayersIdentity: ['musical_instruments', 'leviim_choir'],
+  kedushahGradesUlamAltar: ['ulam', 'mizbeach_haolah', 'kedushah_rishonah_eternal'],
+  pesachShabbosFlaying: ['pesach_sheni_rite', 'beis_hamitbachayim'],
+  shofarosBirdChests: ['shekalim_terumas_halishkah', 'thirteen_azarah_gates'],
+  sukkosChantFormulas: ['mizbeach_haolah', 'sheni_nikanor_doors'],
+  metzoraExtraImmersion: ['taharas_hametzora_rite', 'sheni_ezras_nashim'],
+  bikkurimBasketTiming: ['azarah', 'mizbeach_haolah'],
+  altarFirewoodSpecies: ['mizbeach_haolah', 'lebanon_cedar'],
+  ikkarShirahFocus: ['leviim_choir', 'duchan', 'musical_instruments'],
+  outerAltarFootprintStudy: ['mizbeach_haolah', 'rishon_bronze_altar'],
+  pesachDoorsClosing: ['thirteen_azarah_gates', 'sheni_nikanor_doors'],
+  yomKippurMatzlifArc: ['aron_habris', 'even_hashtiyah', 'paroches'],
+  tamidMenorahInterleave: ['avodah_menorah', 'avodah_ketores'],
 };
 
 const SHITTAH_BY_SOURCE = new Map<string, ShittahControl[]>();
@@ -561,6 +588,19 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'thirteenVsFourteenProstrations': return { pos: [118, 28, -22], target: [143, 6.5, -47], fov: 54 };
     case 'kodsheiKodashimAltarTop': return { pos: [21, 40, -24], target: [-13, 24, -8], fov: 56 };
     case 'ezrasNashimInterior': return { pos: [108, 30, -18], target: [142, 10, -47], fov: 54 };
+    case 'chalilPlayersIdentity': return { pos: [4.2, 20.4, 8], target: [10.5, 17.8, 14.5], fov: 50 };
+    case 'kedushahGradesUlamAltar': return { pos: [-22, 28, 22], target: [-36, 19, 0], fov: 56 };
+    case 'pesachShabbosFlaying': return { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 };
+    case 'shofarosBirdChests': return { pos: [121, 14, -37], target: [108, 7, -54], fov: 56 };
+    case 'sukkosChantFormulas': return { pos: [24, 38, 29], target: [-13, 22, 0], fov: 56 };
+    case 'metzoraExtraImmersion': return { pos: [74, 24, -22], target: [46, 9, -42], fov: 56 };
+    case 'bikkurimBasketTiming': return { pos: [-35, 29.2, 22], target: [-26.5, 22, 13.5], fov: 50 };
+    case 'altarFirewoodSpecies': return { pos: [4, 37, 16], target: [-12, 26, 2], fov: 56 };
+    case 'ikkarShirahFocus': return { pos: [4.2, 20.4, 8], target: [10.5, 17.8, 14.5], fov: 50 };
+    case 'outerAltarFootprintStudy': return { pos: [26, 30, 36], target: [-13, 6, 0], fov: 56 };
+    case 'pesachDoorsClosing': return { pos: [55, 19, 9], target: [28, 19, 0], fov: 56 };
+    case 'yomKippurMatzlifArc': return { pos: [-116, 25.8, 3.2], target: [-123.5, 23.4, 0], fov: 54 };
+    case 'tamidMenorahInterleave': return { pos: [-90.5, 26.5, 4.5], target: [-97, 23.8, 3.2], fov: 56 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;

@@ -192,6 +192,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   lishkosHakodesh: {
     two_rows: { en: 'Rows of 100 and 50 amos beside a 10-amah walk', he: 'שורות של 100 ו־50 אמה ומהלך של 10 אמות' },
     ramchal_pillars: { en: 'One block of 100 × 50 amos on pillars', he: `בניין אחד של ${ltr('100 × 50')} אמה על עמודים` },
+    malbim_stepped_setbacks: { en: 'Pillarless three-storey stepped setbacks cantilevered atop lower roofs (Malbim & Gra)', he: 'שלוש קומות נסוגות בלא עמודים הנשענות על גגות התחתונות (מלבי״ם והגר״א)' },
   },
   evenHashtiyah: {
     center: { en: 'Stone and Aron at the center of the Devir', he: 'האבן והארון במרכז הדביר', to: { en: '5 amos east in the model', he: '5 אמות מזרחה בדגם' } },
@@ -243,6 +244,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   menorahEmergency: {
     gold_mikshah: { en: 'Beaten gold with 22 goblets, 11 knops and 9 flowers', he: 'זהב מקשה עם 22 גביעים, 11 כפתורים ו־9 פרחים' },
     non_gold_hollow: { en: 'Another metal, hollow, without these ornaments', he: 'מתכת אחרת, חלולה ובלא עיטורים אלו' },
+    wood_r_yose: { en: 'Emergency wooden Menorah when metal is unavailable (R’ Yose b’R’ Yehudah)', he: 'מנורת עץ בשעת הדחק כשאין מתכת בנמצא (רבי יוסי ברבי יהודה)' },
   },
   mishkanKerashim: {
     rashi_uniform: { en: 'Planks 1 amah thick from base to top', he: 'קרשים בעובי אמה אחת מלמטה ועד למעלה' },
@@ -640,6 +642,59 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     tiferes_single_portal: { en: 'Open single-doorway corner chambers with undivided interior hearths and tables (Tiferes Yisrael)', he: 'לשכות פינה פתוחות בעלות פתח אחד וחלל אחיד לכירות ולשולחנות (תפארת ישראל)' },
     ezras_kohanim_dual_bays: { en: 'Dual-portal corner chambers divided internally by carved stone bay partitions (Ezras Kohanim)', he: 'לשכות פינה כפולות־פתחים המחולקות מבפנים במחיצות אבן מסותתות לתאים (עזרת כהנים)' },
   },
+  chalilPlayersIdentity: {
+    r_yose_yisraelim: { en: 'Distinguished Yisraelim families (Beis HaPegarim & Beis Tziparyah) playing the festive Chalil (R’ Yose)', he: 'משפחות ישראל מיוחסות (בית הפגרים ובית ציפריא) מנגנות בחליל (רבי יוסי)' },
+    r_meir_avdei_kohanim: { en: 'Avdei Kohanim playing the festive Chalil before the Altar (R’ Meir)', he: 'עבדי כהנים מנגנים בחליל לפני המזבח (רבי מאיר)' },
+    r_chanina_leviim: { en: 'Levi’im playing the festive Chalil before the Altar (R’ Chanina ben Antigonus)', he: 'לויים מנגנים בחליל לפני המזבח (רבי חנינא בן אנטיגנוס)' },
+  },
+  kedushahGradesUlamAltar: {
+    ten_grades_tanna_kamma: { en: '10 grades of sanctity — unwashed Kohanim barred beyond Bein HaUlam LaMizbeach for Heichal entry (Tanna Kamma)', he: '10 קדושות — מניעת כניסה להיכל מבין האולם ולמזבח (תנא קמא)' },
+    eleven_grades_r_yose: { en: '11th distinct sanctity grade barring unwashed Kohanim from all of Bein HaUlam LaMizbeach & widening Ketores pullback (R’ Yose)', he: 'מעלת קדושה 11 האוסרת את כל בין האולם ולמזבח ומרחיבה את פרישת הקטורת (רבי יוסי)' },
+  },
+  pesachShabbosFlaying: {
+    chachamim_staves: { en: 'Smooth peeled wooden staves rested across shoulders to hang & flay Korban Pesach on Shabbos (Chachamim)', he: 'מקלות עץ דקים וחלקים על הכתפיים לתלייה והפשטת הפסח בשבת (חכמים)' },
+    r_eliezer_shoulders: { en: 'Pairs link bare hands on each other’s shoulders without staves on Shabbos (R’ Eliezer)', he: 'זוגות מניחים ידיהם על כתפי חבריהם בלא מקלות בשבת (רבי אליעזר)' },
+  },
+  shofarosBirdChests: {
+    chachamim_kinim_gozlei: { en: 'Chest 3 inscribed Kinim (obligatory bird pairs) & Chest 4 Gozlei Olah (Chachamim)', he: 'שופר 3 כתוב עליו קינים (חובה) ושופר 4 גוזלי עולה (חכמים)' },
+    r_yehudah_both_voluntary: { en: 'Both Chests 3 & 4 labeled strictly for voluntary Olos so mixed funds never invalidate a Chatas (R’ Yehudah)', he: 'שני השופרות 3 ו־4 לעולות נדבה בלבד שלא יתערבו דמי חטאת פסולים (רבי יהודה)' },
+  },
+  sukkosChantFormulas: {
+    tanna_kamma_ana_hashem: { en: 'Altar circuits chanting “Ana Hashem hoshiah na” (Tanna Kamma)', he: 'הקפות המזבח בקריאת ״אנא ה׳ הושיעה נא״ (תנא קמא)' },
+    r_yehudah_ani_vaho: { en: 'Altar circuits chanting “Ani VaHo hoshiah na” alongside East Gate declaration “Anu l’Yah u’l’Yah eineinu” (R’ Yehudah)', he: 'הקפות המזבח בקריאת ״אני והו הושיעה נא״ והכרזת ״אנו לי־ה ולי־ה עינינו״ בשער המזרח (רבי יהודה)' },
+  },
+  metzoraExtraImmersion: {
+    tanna_kamma_extra_tevilah: { en: 'Additional daytime immersion in Lishkas HaMetzora’im (NW Ezras Nashim) before standing at Sha’ar Nikanor (Tanna Kamma)', he: 'טבילה נוספת ביום בלשכת המצורעים (צפון־מערב עזרת הנשים) לפני שער ניקנור (תנא קמא)' },
+    r_yehudah_no_extra: { en: 'No extra immersion beyond the 7th-day immersion (R’ Yehudah)', he: 'בלא טבילה נוספת מעבר לטבילת היום השביעי (רבי יהודה)' },
+  },
+  bikkurimBasketTiming: {
+    tanna_kamma_on_shoulder: { en: 'Bikkurim basket stays on shoulder until “Arami oved avi”, then held by rim with Kohen for Tenufah (Tanna Kamma)', he: 'סל הביכורים על הכתף עד ״ארמי אובד אבי״ ואז יורד לתנופה עם הכהן (תנא קמא)' },
+    r_yehudah_lowered_arami: { en: 'Bikkurim basket lowered from shoulder earlier at the start of the declaration (R’ Yehudah)', he: 'סל הביכורים יורד מן הכתף מוקדם יותר בתחילת מקרא ביכורים (רבי יהודה)' },
+  },
+  altarFirewoodSpecies: {
+    tanna_kamma_olive_vine: { en: 'Only olivewood & grapevine disqualified from Outer Altar pyres — favoring fig, nut & oil-pine logs (Tanna Kamma)', he: 'זית וגפן בלבד פסולים למערכה — עדיפות לתאנה, אגוז ועץ שמן (תנא קמא)' },
+    r_eliezer_seven_banned: { en: '5 additional species also barred: oak, palm, carob, sycamore & hackberry (R’ Eliezer)', he: '5 מיני עצים נוספים פסולים: אלון, דקל, חרוב, שקמה ומיש (רבי אליעזר)' },
+  },
+  ikkarShirahFocus: {
+    bapeh_vocal_primary: { en: 'Essential Levitical song is vocal — choir of ≥12 Levi’im foregrounded on the Duchan (Chachamim)', he: 'עיקר שירה בפה — מקהלת 12 לויים ומעלה בקדמת הדוכן (חכמים)' },
+    bichli_instrumental_primary: { en: 'Essential Levitical song is instrumental — harp, lyre & cymbal orchestra foregrounded on the Duchan (R’ Yose)', he: 'עיקר שירה בכלי — תזמורת נבלים, כינורות וצלצל בקדמת הדוכן (רבי יוסי)' },
+  },
+  outerAltarFootprintStudy: {
+    standard_footprint: { en: 'Standard stone altar footprints: 28 × 28 (Bayis Rishon) and 32 × 32 amos (Bayis Shlishi)', he: `מתאר בסיס מזבח מקובל: ${ltr('28 × 28')} (בית ראשון) ו־${ltr('32 × 32')} אמות (בית שלישי)` },
+    rav_yosef_alt_footprint: { en: '20 × 20 bronze footprint overlay in Bayis Rishon (II Divrei HaYamim 4:1) & Rav Yosef’s up-to-60 × 60 allowance outline in Bayis Shlishi', he: `מתאר עיוני של ${ltr('20 × 20')} בבית ראשון (דברי הימים ב ד, א) וגבול הרחבה עד ${ltr('60 × 60')} לרב יוסף בבית שלישי` },
+  },
+  pesachDoorsClosing: {
+    abaye_miraculous_ninalu: { en: 'Azarah gates miraculously swung shut on their own once each Pesach group filled the court — nin’alu (Abaye)', he: 'דלתות העזרה ננעלו מאליהן בנס משנתמלאה העזרה בכל כת — ״ננעלו״ (אביי)' },
+    rava_manual_noalin: { en: 'Kohanim & Levi’im manually shut the Azarah doors for each Pesach group — no’alin (Rava)', he: 'הכהנים והלויים סגרו את דלתות העזרה בידיהם לכל כת — ״נועלין״ (רבא)' },
+  },
+  yomKippurMatzlifArc: {
+    griz_uniform_whip: { en: 'Uniform K’Matzlif downward whip arc for all 8 Yom Kippur Devir sprinklings (Chidushei HaGriz & Minchas Chinuch)', he: 'תנועת ״כמצליף״ אחידה כלפי מטה לכל 8 ההזאות בדביר ביום הכיפורים (חידושי הגרי״ז ומנחת חינוך)' },
+    tiferes_high_then_seven: { en: 'High initial upward flick followed by 7 progressively lower sprays (Tiferes Yisrael)', he: 'הזאה ראשונה גבוהה ואחריה 7 הזאות נמוכות ומדורגות (תפארת ישראל)' },
+  },
+  tamidMenorahInterleave: {
+    tiferes_five_pause_two: { en: 'Morning cleaning of 5 Menorah lamps paused for Tamid blood-dashing before tending final 2 lamps (Tiferes Yisrael)', he: 'הטבת 5 נרות בשחר, הפסקה לזריקת דם התמיד, ואז 2 הנרות האחרונות (תפארת ישראל)' },
+    griz_tight_ketores_handoff: { en: 'Final 2 lamps tightly interleaved with Ketores incense-coal handoff inside the Heichal (Chidushei HaGriz)', he: 'שילוב הדוק של 2 הנרות האחרונות עם הכנסת הגחלים והקטורת בהיכל (חידושי הגרי״ז)' },
+  },
 };
 
 /**
@@ -687,6 +742,12 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   beisHaMokedLambsCorner: 'bayis_sheni',
   heichalGreatGatePassage: 'bayis_sheni',
   thirteenVsFourteenProstrations: 'bayis_sheni',
+  chalilPlayersIdentity: 'bayis_sheni',
+  pesachShabbosFlaying: 'bayis_sheni',
+  shofarosBirdChests: 'bayis_sheni',
+  metzoraExtraImmersion: 'bayis_sheni',
+  bikkurimBasketTiming: 'bayis_sheni',
+  pesachDoorsClosing: 'bayis_sheni',
   soregMaterial: 'bayis_sheni',
   aronFateCutaway: 'bayis_sheni',
   sheniParochesCount: { era: 'bayis_sheni', pos: [-96, 28, 3], target: [-113, 30, 0] },

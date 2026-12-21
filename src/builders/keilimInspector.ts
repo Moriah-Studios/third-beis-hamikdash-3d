@@ -86,6 +86,7 @@ import {
   type KiyorPedestalOption,
   type KodsheiAltarTopOption,
   type MagrefahFormOption,
+  type MenorahEmergencyOption,
   type MenorahGobletsOption,
   type NerMaaraviWicksOption,
   type SacredLiquidMeasuresOption,
@@ -1219,6 +1220,7 @@ interface VesselBuildContext {
 type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
   aronPoles: 'rashi_long' | 'ramban_short';
   menorahBase: 'rambam_tripod' | 'rashi_box';
+  menorahEmergency?: MenorahEmergencyOption;
   menorahGoblets: MenorahGobletsOption;
   nerMaaraviWicks: NerMaaraviWicksOption;
   shulchanMisgeres: 'rambam_below' | 'rashi_above';
@@ -1290,6 +1292,7 @@ function studioShittah(): StudioShittah {
     meilBells: chosen?.meilBells ?? DEFAULT_SHITTAH.meilBells,
     aronPoles: ext?.aronPoles ?? 'rashi_long',
     menorahBase: ext?.menorahBase ?? 'rambam_tripod',
+    menorahEmergency: ext?.menorahEmergency ?? DEFAULT_SHITTAH.menorahEmergency,
     menorahGoblets: ext?.menorahGoblets ?? 'inverted_rambam',
     nerMaaraviWicks: ext?.nerMaaraviWicks ?? 'middle_inward',
     shulchanMisgeres: ext?.shulchanMisgeres ?? 'rambam_below',
@@ -1903,6 +1906,28 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
 function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   const { materials: m } = ctx;
   const gold = chasedGold(m);
+  const shittah = studioShittah();
+  const menorahEmergencyMode: MenorahEmergencyOption = shittah.menorahEmergency ?? 'gold_mikshah';
+  const isEmergencyWood = menorahEmergencyMode === 'wood_r_yose';
+  const isEmergencyMetal = menorahEmergencyMode === 'non_gold_hollow';
+  const isEmergencyPlain = isEmergencyWood || isEmergencyMetal;
+  const menorahMat: THREE.Material = isEmergencyWood
+    ? ctx.finish({
+      name: 'Emergency wood Menorah',
+      color: 0x8e6238,
+      metalness: 0.06,
+      roughness: 0.78,
+      side: THREE.FrontSide,
+    })
+    : isEmergencyMetal
+      ? ctx.finish({
+        name: 'Emergency non-gold Menorah',
+        color: 0xc2c6cc,
+        metalness: 0.88,
+        roughness: 0.34,
+        side: THREE.FrontSide,
+      })
+      : gold;
   const partsInfo = PARTS_BY_KLI.menorah;
   const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
   const [ox, oy, oz] = MENORAH.position;
@@ -2001,20 +2026,20 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   // 2. Menorah Base (Rambam 3-legged tripod vs Rashi stepped box pedestal + ribbed bell & flower)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_base'));
-    const menorahBaseMode = studioShittah().menorahBase;
+    const menorahBaseMode = shittah.menorahBase;
     if (menorahBaseMode === 'rambam_tripod') {
       const baseTripod = at(g, origin, 'menorah_base_tripod');
       baseTripod.userData.menorahBase = 'rambam_tripod';
-      menorahFeet(baseTripod, gold);
+      menorahFeet(baseTripod, menorahMat);
     } else {
       const baseBox = at(g, origin, 'menorah_base_box');
       baseBox.userData.menorahBase = 'rashi_box';
-      menorahBoxBase(baseBox, gold);
+      menorahBoxBase(baseBox, menorahMat);
     }
     setMenorahBase(g, menorahBaseMode);
     mesh(
       g,
-      gold,
+      menorahMat,
       chased(
         [
           [0, 0.14, 0],
@@ -2033,40 +2058,44 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
         (angle, r, y) => [r * (1 + 0.06 * ease(0.25, 0.3, y) * ease(0.45, 0.34, y) * Math.cos(12 * angle)), y],
       ),
     );
-    const baseFlower = at(g, rel(MENORAH.flowers[0]!));
-    baseFlower.scale.setScalar(1.54);
-    mesh(baseFlower, gold, perach.clone());
+    if (!isEmergencyPlain) {
+      const baseFlower = at(g, rel(MENORAH.flowers[0]!));
+      baseFlower.scale.setScalar(1.54);
+      mesh(baseFlower, menorahMat, perach.clone());
+    }
   }
 
-  // 3. Central Shaft + its 4 goblets, 5 knops & 2 upper flowers
+  // 3. Central Shaft + its 4 goblets, 5 knops & 2 upper flowers (omitted in plain emergency Menorah per Beis HaBechirah 3:4–5)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_shaft'));
-    rod(g, gold, [0, baseH, 0], [0, MENORAH.height, 0], 0.043, 0.033, 20);
-    for (let i = 0; i < 4; i++) {
-      const cup = at(g, rel(MENORAH.goblets[i]!));
-      if (i === 0) cup.scale.y = 0.53;
-      mesh(cup, gold, gevia.clone());
-    }
-    const shaftKnopScale = [0.39, 1, 1, 1, 0.56];
-    for (let i = 0; i < 5; i++) {
-      const knob = at(g, rel(MENORAH.knops[i]!));
-      knob.scale.y = shaftKnopScale[i]!;
-      mesh(knob, gold, kaftor.clone());
-    }
-    for (let i = 1; i <= 2; i++) {
-      const calyx = at(g, rel(MENORAH.flowers[i]!));
-      if (i === 1) calyx.scale.y = 0.4;
-      mesh(calyx, gold, perach.clone());
+    rod(g, menorahMat, [0, baseH, 0], [0, MENORAH.height, 0], 0.043, 0.033, 20);
+    if (!isEmergencyPlain) {
+      for (let i = 0; i < 4; i++) {
+        const cup = at(g, rel(MENORAH.goblets[i]!));
+        if (i === 0) cup.scale.y = 0.53;
+        mesh(cup, menorahMat, gevia.clone());
+      }
+      const shaftKnopScale = [0.39, 1, 1, 1, 0.56];
+      for (let i = 0; i < 5; i++) {
+        const knob = at(g, rel(MENORAH.knops[i]!));
+        knob.scale.y = shaftKnopScale[i]!;
+        mesh(knob, menorahMat, kaftor.clone());
+      }
+      for (let i = 1; i <= 2; i++) {
+        const calyx = at(g, rel(MENORAH.flowers[i]!));
+        if (i === 1) calyx.scale.y = 0.4;
+        mesh(calyx, menorahMat, perach.clone());
+      }
     }
   }
 
-  // 4. Six Straight Diagonal Branches + their 18 goblets, 6 knops & 6 flowers
+  // 4. Six Straight Diagonal Branches + their 18 goblets, 6 knops & 6 flowers (omitted in plain emergency Menorah)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_branches'));
     for (const arm of MENORAH.branches) {
       const a = rel(arm.start);
       const b = rel(arm.end);
-      const stem = rod(g, gold, a, b, 0.033, 0.026, 16);
+      const stem = rod(g, menorahMat, a, b, 0.033, 0.026, 16);
       const pos = stem.geometry.getAttribute('position');
       const angle = Math.atan2(b[2] - a[2], b[1] - a[1]);
       for (let i = 0; i < pos.count; i++) {
@@ -2074,36 +2103,38 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       }
       stem.geometry.computeVertexNormals();
     }
-    const orientOnBranch = (seat: THREE.Group, branchIdx: number) => {
-      const arm = MENORAH.branches[branchIdx]!;
-      const dir = new THREE.Vector3(
-        arm.end[0] - arm.start[0],
-        arm.end[1] - arm.start[1],
-        arm.end[2] - arm.start[2],
-      ).normalize();
-      seat.quaternion.setFromUnitVectors(upVec, dir);
-    };
-    const nBranches = MENORAH.branches.length;
-    for (let i = 4; i < MENORAH.goblets.length; i++) {
-      const seat = at(g, rel(MENORAH.goblets[i]!));
-      orientOnBranch(seat, (i - 4) % nBranches);
-      seat.scale.setScalar(0.8);
-      mesh(seat, gold, gevia.clone());
-    }
-    for (let i = 5; i < MENORAH.knops.length; i++) {
-      const seat = at(g, rel(MENORAH.knops[i]!));
-      orientOnBranch(seat, (i - 5) % nBranches);
-      seat.scale.setScalar(0.66);
-      mesh(seat, gold, kaftor.clone());
-    }
-    for (let i = 3; i < MENORAH.flowers.length; i++) {
-      const seat = at(g, rel(MENORAH.flowers[i]!));
-      orientOnBranch(seat, (i - 3) % nBranches);
-      seat.scale.setScalar(0.85);
-      mesh(seat, gold, perach.clone());
-      const reach = new THREE.Box3().setFromObject(seat, true).max.y - seat.position.y;
-      const clearance = MENORAH.height - seat.position.y;
-      if (reach > 1e-4) seat.scale.setScalar(Math.min(0.85, (0.85 * clearance) / reach));
+    if (!isEmergencyPlain) {
+      const orientOnBranch = (seat: THREE.Group, branchIdx: number) => {
+        const arm = MENORAH.branches[branchIdx]!;
+        const dir = new THREE.Vector3(
+          arm.end[0] - arm.start[0],
+          arm.end[1] - arm.start[1],
+          arm.end[2] - arm.start[2],
+        ).normalize();
+        seat.quaternion.setFromUnitVectors(upVec, dir);
+      };
+      const nBranches = MENORAH.branches.length;
+      for (let i = 4; i < MENORAH.goblets.length; i++) {
+        const seat = at(g, rel(MENORAH.goblets[i]!));
+        orientOnBranch(seat, (i - 4) % nBranches);
+        seat.scale.setScalar(0.8);
+        mesh(seat, menorahMat, gevia.clone());
+      }
+      for (let i = 5; i < MENORAH.knops.length; i++) {
+        const seat = at(g, rel(MENORAH.knops[i]!));
+        orientOnBranch(seat, (i - 5) % nBranches);
+        seat.scale.setScalar(0.66);
+        mesh(seat, menorahMat, kaftor.clone());
+      }
+      for (let i = 3; i < MENORAH.flowers.length; i++) {
+        const seat = at(g, rel(MENORAH.flowers[i]!));
+        orientOnBranch(seat, (i - 3) % nBranches);
+        seat.scale.setScalar(0.85);
+        mesh(seat, menorahMat, perach.clone());
+        const reach = new THREE.Box3().setFromObject(seat, true).max.y - seat.position.y;
+        const clearance = MENORAH.height - seat.position.y;
+        if (reach > 1e-4) seat.scale.setScalar(Math.min(0.85, (0.85 * clearance) / reach));
+      }
     }
   }
 
@@ -2149,7 +2180,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       const dz = isPerpetual ? 0 : Math.sign(perpetualIdx - i);
       const dx = isPerpetual ? -1 : 0;
       lamp.rotation.y = Math.atan2(dx, dz);
-      mesh(lamp, gold, bowl.clone());
+      mesh(lamp, menorahMat, bowl.clone());
       const surface = new THREE.CircleGeometry(0.1335, 30, Math.PI / 2).rotateX(-Math.PI / 2);
       const pos = surface.getAttribute('position');
       for (let k = 1; k < pos.count; k++) {
