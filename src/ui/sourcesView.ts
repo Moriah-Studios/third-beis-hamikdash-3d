@@ -15,9 +15,16 @@ import {
   POI_HE,
   UI_STRINGS,
   areHebrewSourcesLoaded,
+  areYiSourcesLoaded,
   baseLang,
   getLoadedLocale,
   getLocalizedSource,
+  getYiAvodah,
+  getYiCertainty,
+  getYiContent,
+  getYiEra,
+  getYiEvents,
+  getYiSourceTitle,
   isRtlLang,
   localizeEraName,
   localizeEraSubtitle,
@@ -71,6 +78,10 @@ let textsEnFull = false;
 let textsHe: ReadonlyMap<string, LocalizedSourceEntry> | null = null;
 let textsHeLoaded = false;
 let textsHeFull = false;
+let textsYi: ReadonlyMap<string, LocalizedSourceEntry> | null = null;
+let textsYiLoaded = false;
+let textsYiSourcesLoaded = false;
+let textsYiFull = false;
 
 function getTexts(lang: Lang): ReadonlyMap<string, LocalizedSourceEntry> {
   const full = getLoadedSources();
@@ -83,6 +94,19 @@ function getTexts(lang: Lang): ReadonlyMap<string, LocalizedSourceEntry> {
       textsEnFull = fullLoaded;
     }
     return textsEn;
+  }
+  if (lang === 'yi') {
+    const heLoaded = areHebrewSourcesLoaded();
+    const yiLoaded = areYiSourcesLoaded();
+    if (!textsYi || (heLoaded && !textsYiLoaded) || (yiLoaded && !textsYiSourcesLoaded) || (fullLoaded && !textsYiFull)) {
+      textsYi = full
+        ? new Map(full.SOURCE_LIBRARY.map((e) => [e.id, getLocalizedSource(e.id, 'yi')]))
+        : new Map(SOURCE_INDEX.map((e) => [e.id, getLocalizedSource(e.id, 'yi')]));
+      textsYiLoaded = heLoaded;
+      textsYiSourcesLoaded = yiLoaded;
+      textsYiFull = fullLoaded;
+    }
+    return textsYi;
   }
   const heLoaded = areHebrewSourcesLoaded();
   if (!textsHe || (heLoaded && !textsHeLoaded) || (fullLoaded && !textsHeFull)) {
@@ -710,7 +734,8 @@ const dot = (level: CertaintyLevel): string => `<i class="src-dot" style="--cert
 
 /** The meaning of the four coloured dots. */
 export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META) as CertaintyLevel[]).map((level) => {
-  const { label, description } = CERTAINTY_META[level][baseLang(lang)];
+  const yi = getYiCertainty(lang, level);
+  const { label, description } = yi ?? CERTAINTY_META[level][baseLang(lang)];
   return `<li title="${escapeHtml(description)}">${dot(level)}${escapeHtml(label)}</li>`;
 }).join('');
 
@@ -734,6 +759,10 @@ export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
   let grouped = false;
   return entries.map((e) => {
     const { level, [eff]: certainty } = certaintyOf(e);
+    const yiCert = getYiCertainty(lang, level);
+    const certLabel = yiCert?.label ?? certainty.label;
+    const certTitle = yiCert?.description ?? certainty.reason;
+    const rowTitleHe = (lang === 'yi' ? getYiSourceTitle(lang, e.id) : undefined) ?? e.titleHe;
     const details = texts?.get(e.id)?.subDetails?.length ?? ('subDetailCount' in e ? e.subDetailCount : (e.subDetails?.length ?? 0));
     const citationCount = 'citations' in e ? e.citations.length : e.citationCount;
     const shittahCount = shittahControlsForSource(e.id).length;
@@ -744,8 +773,8 @@ export function sourceRows(entries: readonly SourceLike[], lang: Lang): string {
     <li${archaeology ? ' data-kind="archaeology"' : ''}>
       <button type="button" class="src-row" data-source="${e.id}"${archaeology ? ' data-kind="archaeology"' : ''}>
         ${!isRtlLang(lang) ? `<span class="src-row-en">${mixed(e.titleEn)}</span>` : ''}
-        <span class="src-row-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
-        <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certainty.reason)}">${dot(level)}${escapeHtml(certainty.label)}</span>
+        <span class="src-row-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml(rowTitleHe)}</span>
+        <span class="src-row-meta">${e.era ? `${eraBadge(e, lang)} · ` : ''}<span class="src-row-certainty" title="${escapeHtml(certTitle)}">${dot(level)}${escapeHtml(certLabel)}</span>
           · ${escapeHtml(localizeSourceCategory(lang, e.category))} · ${counted(lang, citationCount, 'source', 'sourcePlural')}${
           details ? ` · ${counted(lang, details, 'detail', 'details')}` : ''}${
           shittahCount ? ` · <span class="src-row-shittos">${escapeHtml(countedShittos(lang, shittahCount))}</span>` : ''}</span>
@@ -814,11 +843,11 @@ export function sourceDetailPreview(e: SourceIndexEntry, lang: Lang, era: Temple
       ${eraBadge(e, lang)}` : ''}
     </div>
     <h3 class="src-title" tabindex="-1">
-      <span class="src-title-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
+      <span class="src-title-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml((lang === 'yi' ? getYiSourceTitle(lang, e.id) : undefined) ?? e.titleHe)}</span>
       ${eff === 'en' ? `<span class="src-title-en">${mixed(e.titleEn)}</span>` : ''}
     </h3>
-    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(CERTAINTY_META[level][eff].description)}">
-      <strong>${escapeHtml(certainty.label)}</strong> ${say(lang, certainty.reason)}
+    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(getYiCertainty(lang, level)?.description ?? CERTAINTY_META[level][eff].description)}">
+      <strong>${escapeHtml(getYiCertainty(lang, level)?.label ?? certainty.label)}</strong> ${say(lang, certainty.reason)}
     </p>
     <p class="src-summary">${escapeHtml(t(lang, 'loadingSources'))}</p>
     ${(e.focusAmos || e.poiId || INSPECTABLE_KLI_IDS.has(e.id)) ? `<div class="src-actions-row">
@@ -859,11 +888,11 @@ export function sourceDetail(e: SourceEntry, lang: Lang, amahStandard: AmahStand
       ${eraBadge(e, lang)}` : ''}
     </div>
     <h3 class="src-title" tabindex="-1">
-      <span class="src-title-he" lang="he" dir="rtl">${escapeHtml(e.titleHe)}</span>
+      <span class="src-title-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml((lang === 'yi' ? getYiSourceTitle(lang, e.id) : undefined) ?? e.titleHe)}</span>
       ${eff === 'en' ? `<span class="src-title-en">${mixed(e.titleEn)}</span>` : ''}
     </h3>
-    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(CERTAINTY_META[level][eff].description)}">
-      <strong>${escapeHtml(certainty.label)}</strong> ${say(lang, certainty.reason)}
+    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(getYiCertainty(lang, level)?.description ?? CERTAINTY_META[level][eff].description)}">
+      <strong>${escapeHtml(getYiCertainty(lang, level)?.label ?? certainty.label)}</strong> ${say(lang, certainty.reason)}
     </p>
     ${text.dimension ? `<p class="src-dim"><span>${t(lang, 'dimensions')}</span> ${say(lang, fmtDim(text.dimension))}</p>` : ''}
     ${scaleNoteHtml ? `<p class="src-scale-note src-detail-scale-note" role="note">${scaleNoteHtml}</p>` : ''}
@@ -905,7 +934,8 @@ export function bindReportLinks(
     const id = button?.dataset.report;
     if (!onReportDetail || !id || !Object.hasOwn(SOURCE_INDEX_MAP, id)) return;
     const entry = SOURCE_INDEX_MAP[id]!;
-    onReportDetail(id, isRtlLang(getLang()) ? entry.titleHe : entry.titleEn);
+    const curLang = getLang();
+    onReportDetail(id, curLang === 'yi' ? (getYiSourceTitle(curLang, id) ?? entry.titleHe) : (isRtlLang(curLang) ? entry.titleHe : entry.titleEn));
   }, { signal });
 }
 
@@ -918,12 +948,15 @@ const highlightRows = (lang: Lang, era: EarlierEra, amahStandard: AmahStandardId
   return TEMPLE_ERA_MAP[era].highlights.map((h) => {
     const srcId = HIGHLIGHT_SOURCE[h.id];
     const shittahCount = srcId ? shittahControlsForSource(srcId).length : 0;
+    const yiHl = getYiEra(lang, era)?.highlights[h.id];
+    const hlLabel = yiHl?.label ?? h[eff].label;
+    const hlDetail = yiHl?.detail ?? h[eff].detail;
     return `
       <li>
         <button type="button" data-poi="" data-highlight="${h.id}">
-          <span class="hud-poi-he" lang="he" dir="rtl">${escapeHtml(h.he.label)}</span>
-          ${eff === 'en' ? `<span class="hud-poi-title">${escapeHtml(h.en.label)}</span>` : ''}
-          <span class="hud-poi-caption">${say(lang, formatHalachicMetric(h[eff].detail, amahStandard))}</span>
+          <span class="hud-poi-he" lang="${lang === 'yi' ? 'yi' : 'he'}" dir="rtl">${escapeHtml(yiHl?.label ?? h.he.label)}</span>
+          ${eff === 'en' ? `<span class="hud-poi-title">${escapeHtml(hlLabel)}</span>` : ''}
+          <span class="hud-poi-caption">${say(lang, formatHalachicMetric(hlDetail, amahStandard))}</span>
           <span class="hud-poi-source">${say(lang, h[eff].citation)}${shittahCount ? ` · <span class="src-row-shittos">${escapeHtml(countedShittos(lang, shittahCount))}</span>` : ''}</span>
         </button>
         ${srcId ? `<button type="button" class="src-more" data-source="${srcId}">${t(lang, 'viewFullSources')}</button>` : ''}
@@ -1015,7 +1048,7 @@ const aweSection = (lang: Lang): string => `
     </div>
     <div class="awe-grid">
       ${AWE_MOMENTS.map((m) => {
-        const mt = m[baseLang(lang)];
+        const mt = getYiContent(lang)?.YI_AWE_MOMENTS[m.id] ?? m[baseLang(lang)];
         return `
         <button type="button" class="awe-card" data-awe="${m.id}">
           <span class="awe-card-top">
@@ -1262,14 +1295,18 @@ export const erasPanel = (lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_
  */
 export const comparisonTable = (lang: Lang, rows: readonly ComparisonRow[]): string => {
   const eff = baseLang(lang);
+  const yiRows = getYiContent(lang)?.YI_ERA_COMPARISON;
   return `
       <table>
         <thead><tr><th scope="col">${t(lang, 'topic')}</th>${TEMPLE_ERAS.map((era) => `<th scope="col" data-column="${era.id}">${say(lang, localizeEraName(lang, era))}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map((row) => `
+        <tbody>${rows.map((row) => {
+          const yiRow = yiRows?.[row.key];
+          return `
           <tr>
-            <th scope="row">${say(lang, eff === 'he' ? row.heLabel : row.enLabel)}<small>${say(lang, row.source[eff])}</small></th>
-            ${TEMPLE_ERAS.map(({ id }) => `<td data-column="${id}">${say(lang, row.values[id][eff])}</td>`).join('')}
-          </tr>`).join('')}
+            <th scope="row">${say(lang, yiRow?.label ?? (eff === 'he' ? row.heLabel : row.enLabel))}<small>${say(lang, yiRow?.source ?? row.source[eff])}</small></th>
+            ${TEMPLE_ERAS.map(({ id }) => `<td data-column="${id}">${say(lang, yiRow?.values[id] ?? row.values[id][eff])}</td>`).join('')}
+          </tr>`;
+        }).join('')}
         </tbody>
       </table>`;
 };
@@ -1277,19 +1314,24 @@ export const comparisonTable = (lang: Lang, rows: readonly ComparisonRow[]): str
 export function eraDetail(id: TempleEraId, lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const eff = baseLang(lang);
   const era = TEMPLE_ERA_MAP[id];
-  const text = era[eff];
+  const baseText = era[eff];
+  const yiEra = getYiEra(lang, id);
+  const text = yiEra ? { ...baseText, ...yiEra } : baseText;
   return `
     <p class="era-period">${say(lang, text.period)}</p>
     <p class="src-summary">${say(lang, text.summary)}</p>
     <h4>${t(lang, 'highlights')}</h4>
-    <div class="src-pills">${era.highlights.map((h) => `<button type="button" data-highlight="${h.id}" title="${escapeHtml(h[eff].detail)}">${say(lang, h[eff].label)}</button>`).join('')}</div>
+    <div class="src-pills">${era.highlights.map((h) => {
+      const yiHl = yiEra?.highlights[h.id];
+      return `<button type="button" data-highlight="${h.id}" title="${escapeHtml(yiHl?.detail ?? h[eff].detail)}">${say(lang, yiHl?.label ?? h[eff].label)}</button>`;
+    }).join('')}</div>
     <details class="src-sub">
       <summary><span class="src-sub-label">${t(lang, 'measures')}</span></summary>
       <dl class="era-facts">${ERA_FACTS.map((key) => `<dt>${t(lang, key)}</dt><dd>${say(lang, formatHalachicMetric(text[key] as string, amahStandard))}</dd>`).join('')}</dl>
     </details>
     <details class="src-sub">
       <summary><span class="src-sub-label">${t(lang, 'primarySources')}</span></summary>
-      ${citations(text.citations, lang)}
+      ${citations(baseText.citations, lang)}
     </details>`;
 }
 
@@ -1327,35 +1369,56 @@ export function stageBody(
   lang: Lang,
   guide?: AvodahStageGuide | null,
   shittah?: Readonly<ShittahOptions>,
+  guideId?: string,
 ): string {
   const eff = baseLang(lang);
-  const text = stage[eff];
+  const baseText = stage[eff];
+  const yiAv = getYiAvodah(lang);
+  const yiEv = getYiEvents(lang);
+  const yiStage = guideId
+    ? (yiAv?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string; readonly subtitle: string; readonly garmentBadge?: string; readonly narration: string; readonly rashiAlt?: { readonly title: string; readonly subtitle: string; readonly narration: string } }>> }>> | undefined)?.[guideId]?.stages[stage.id]
+      ?? yiEv?.[guideId]?.stages[stage.id]
+    : undefined;
+  const yiRashiAlt: { readonly title: string; readonly subtitle: string; readonly narration: string } | undefined =
+    yiStage && 'rashiAlt' in yiStage ? (yiStage.rashiAlt as { readonly title: string; readonly subtitle: string; readonly narration: string } | undefined) : undefined;
+  const yiUseRashi = guideId === 'yom_kippur' && shittah?.yomKippurMusafOrder === 'rashi_morning' && Boolean(yiRashiAlt);
+  const text = yiStage
+    ? {
+        ...baseText,
+        title: (yiUseRashi && yiRashiAlt ? yiRashiAlt.title : yiStage.title),
+        subtitle: (yiUseRashi && yiRashiAlt ? yiRashiAlt.subtitle : yiStage.subtitle),
+        garmentBadge: yiStage.garmentBadge ?? baseText.garmentBadge,
+        narration: (yiUseRashi && yiRashiAlt ? yiRashiAlt.narration : yiStage.narration),
+      }
+    : baseText;
+  const yiGuide = guideId ? yiAv?.YI_AVODAH_GUIDES[guideId]?.[stage.id] : undefined;
   const factsHtml = guide ? `
     <dl class="stage-facts">
-      <div><dt>${escapeHtml(t(lang, 'stageFactsWho'))}</dt><dd>${escapeHtml(guide.facts.who[eff])}</dd></div>
-      <div><dt>${escapeHtml(t(lang, 'stageFactsWhere'))}</dt><dd>${escapeHtml(guide.facts.where[eff])}</dd></div>
-      <div><dt>${escapeHtml(t(lang, 'stageFactsRule'))}</dt><dd>${escapeHtml(guide.facts.rule[eff])}</dd></div>
+      <div><dt>${escapeHtml(t(lang, 'stageFactsWho'))}</dt><dd>${escapeHtml(yiGuide?.facts.who ?? guide.facts.who[eff])}</dd></div>
+      <div><dt>${escapeHtml(t(lang, 'stageFactsWhere'))}</dt><dd>${escapeHtml(yiGuide?.facts.where ?? guide.facts.where[eff])}</dd></div>
+      <div><dt>${escapeHtml(t(lang, 'stageFactsRule'))}</dt><dd>${escapeHtml(yiGuide?.facts.rule ?? guide.facts.rule[eff])}</dd></div>
     </dl>` : '';
   const stepsHtml = guide && guide.steps.length ? `
     <div class="stage-steps">
       <h3>${escapeHtml(t(lang, 'stageStepsTitle'))}</h3>
-      <ol>${guide.steps.map((s) => `<li>${escapeHtml(s[eff])}</li>`).join('')}</ol>
+      <ol>${guide.steps.map((s, idx) => `<li>${escapeHtml(yiGuide?.steps[idx] ?? s[eff])}</li>`).join('')}</ol>
     </div>` : '';
   const shittosHtml = guide?.shittos?.length ? `
     <div class="stage-shittos">
       <h3>${escapeHtml(t(lang, 'stageShittosTitle'))}</h3>
-      ${guide.shittos.map((note) => {
+      ${guide.shittos.map((note, idx) => {
+        const noteText = yiGuide?.shittos?.[idx] ?? note[eff];
         const ctrl = note.shittahKey ? SHITTAH_CONTROLS.find((c) => c.key === note.shittahKey) : undefined;
-        if (!ctrl || !shittah) return `<p class="stage-shittah-note">${escapeHtml(note[eff])}</p>`;
+        if (!ctrl || !shittah) return `<p class="stage-shittah-note">${escapeHtml(noteText)}</p>`;
         const loc = localizeShittahControl(lang, ctrl);
         return `
         <div class="stage-shittah-row">
-          <p class="stage-shittah-note">${escapeHtml(note[eff])}</p>
+          <p class="stage-shittah-note">${escapeHtml(noteText)}</p>
           <div class="stage-shittah-pills" role="group" aria-label="${escapeHtml(loc.title)}">
-            ${ctrl.values.map((val, idx) => {
-              const label = loc.options[idx]?.label ?? String(val);
+            ${ctrl.values.map((val, oIdx) => {
+              const label = loc.options[oIdx]?.label ?? String(val);
               const active = shittah[ctrl.key] === val;
-              return `<button type="button" data-stage-shittah="${ctrl.key}" data-stage-option="${idx}" aria-pressed="${active}">${escapeHtml(label)}</button>`;
+              return `<button type="button" data-stage-shittah="${ctrl.key}" data-stage-option="${oIdx}" aria-pressed="${active}">${escapeHtml(label)}</button>`;
             }).join('')}
           </div>
         </div>`;
@@ -1366,7 +1429,7 @@ export function stageBody(
     <p class="stage-sub">${say(lang, text.subtitle)}${text.garmentBadge ? `
       <span class="stage-garment" data-garments="${stage.sceneState.kohenGadolGarments}">${say(lang, text.garmentBadge)}</span>` : ''}</p>${factsHtml}${stepsHtml}
     <p class="stage-narration">${say(lang, text.narration)}</p>${shittosHtml}
-    <ul class="stage-citations">${text.citations.map((c) => `
+    <ul class="stage-citations">${baseText.citations.map((c) => `
       <li><b>${say(lang, c.work)}</b> <span class="src-ref">${reference(lang, c.ref)}</span> <span>${say(lang, c.note)}</span></li>`).join('')}
     </ul>`;
 }

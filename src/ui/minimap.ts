@@ -5,7 +5,7 @@ import {
 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { HERODIAN_AMOS, pointInPolygon } from '../data/herodianMount'
-import { baseLang } from '../data/i18n'
+import { baseLang, getYiContent } from '../data/i18n'
 import type { Lang } from '../data/i18n'
 import { worldMetersToTempleAmos } from '../data/units'
 
@@ -235,6 +235,49 @@ const moked = { x0: -92, x1: -68, z0: -79.4, z1: -57 }
 
 const gazisSouth = place('Lishkas HaGazis', 'לשכת הגזית', 13, second.azarah.halfWidth)
 const gazisNorth = { ...gazisSouth, z: -gazisSouth.z }
+const YI_PLACE_KEY: Readonly<Record<string, string>> = {
+  'Outer east gate': 'gateOuterEast',
+  'Outer north gate': 'gateOuterNorth',
+  'Outer south gate': 'gateOuterSouth',
+  'Inner east gate': 'gateInnerEast',
+  'Inner north gate': 'gateInnerNorth',
+  'Inner south gate': 'gateInnerSouth',
+  Mizbeach: 'placeMizbeach',
+  Kiyor: 'placeKiyor',
+  'Gate of the courtyard': 'gateCourtyard',
+  'Entrance of the Ohel Moed': 'gateOhelMoed',
+  'Doorway of the House': 'gateShilohDoorway',
+  'Gate of the great court': 'gateGreatCourt',
+  'Gate of the inner court': 'gateInnerCourt',
+  'Yam Shel Shlomo': 'placeYamShelShlomo',
+  Yachin: 'placeYachin',
+  Boaz: 'placeBoaz',
+  'Mechonos · north': 'placeMechonosNorth',
+  'Mechonos · south': 'placeMechonosSouth',
+  'East gate of the Azarah': 'gateEzraAzarahEast',
+  'East gate of Ezras Nashim': 'gateNashimEast',
+  'North gate of the Azarah': 'gateAzarahNorth',
+  'South gate of the Azarah': 'gateAzarahSouth',
+  'Sha’arei Chuldah · Double Gate': 'gateDouble',
+  'Sha’arei Chuldah · Triple Gate': 'gateTriple',
+  'Robinson’s Arch': 'placeRobinson',
+  'Sha’ar Kiponus · Wilson’s Arch': 'gateWilson',
+  'Sha’ar Tadi': 'gateTadi',
+  'Sha’ar Shushan': 'gateShushan',
+  'Antonia Fortress': 'placeAntonia',
+  'North gate of Ezras Nashim': 'gateNashimNorth',
+  'South gate of Ezras Nashim': 'gateNashimSouth',
+  'Sha’ar Nikanor': 'gateNikanor',
+  'Sha’ar HaNitzotz': 'gateNitzotz',
+  'Sha’ar HaKorban': 'gateKorban',
+  'Sha’ar HaMayim': 'gateMayim',
+  'Sha’ar HaBechoros': 'gateBechoros',
+  'Sha’ar HaDelek': 'gateDelek',
+  'Beis HaMoked': 'placeBeisHaMoked',
+  'Lishkas HaGazis': 'placeLishkasHaGazis',
+  'Lishkas Pinchas HaMalbish': 'placeLishkasPinchas',
+  'Lishkas Osei Chavitin': 'placeLishkasOseiChavitin',
+}
 export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
   mishkan: [
     gate('Gate of the courtyard', 'שער החצר', 'x', mishkan.courtyard.x1, 0, 20),
@@ -488,7 +531,10 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
   ctx.textBaseline = 'middle'
   ctx.font = '600 10px system-ui'
   ctx.fillStyle = gold
-  const [n, e, s, w] = baseLang(lang) === 'he' ? ['צ', 'מז', 'ד', 'מע'] : ['N', 'E', 'S', 'W']
+  const yiUi = getYiContent(lang)?.YI_MINIMAP_UI
+  const [n, e, s, w] = yiUi
+    ? [yiUi.compassN ?? 'צ', yiUi.compassE ?? 'מז', yiUi.compassS ?? 'ד', yiUi.compassW ?? 'מע']
+    : baseLang(lang) === 'he' ? ['צ', 'מז', 'ד', 'מע'] : ['N', 'E', 'S', 'W']
   ctx.fillText(n, center, 7)
   ctx.fillText(e, size - 7, center, 12)
   ctx.fillText(s, center, size - 7)
@@ -693,22 +739,30 @@ export class TempleMinimap {
 
   private caption() {
     const hebrew = baseLang(this.lang) === 'he'
-    const name = hebrew
-      ? (this.presentOnly ? 'הר הבית' : 'מפת המקדש')
-      : (this.presentOnly ? 'Har HaBayis' : 'Temple map')
+    const yi = getYiContent(this.lang)?.YI_MINIMAP_UI
+    const name = yi
+      ? (this.presentOnly ? yi.presentMapName : yi.mapName)
+      : hebrew
+        ? (this.presentOnly ? 'הר הבית' : 'מפת המקדש')
+        : (this.presentOnly ? 'Har HaBayis' : 'Temple map')
     this.label.textContent = name
     this.toggleIcon.textContent = this.collapsed ? '+' : '−'
     // The badge has no words, so its name says where the viewer stands.
-    const place = this.current ? this.current[baseLang(this.lang)].name : ''
-    const action = hebrew ? (this.collapsed ? 'לחצו להרחבה' : 'לחצו לכיווץ') : (this.collapsed ? 'tap to open' : 'tap to fold')
+    const yiZone = this.current ? getYiContent(this.lang)?.YI_MINIMAP_ZONES[this.current.id] : undefined
+    const place = yiZone?.name ?? (this.current ? this.current[baseLang(this.lang)].name : '')
+    const action = yi
+      ? (this.collapsed ? yi.tapOpen : yi.tapFold)
+      : hebrew ? (this.collapsed ? 'לחצו להרחבה' : 'לחצו לכיווץ') : (this.collapsed ? 'tap to open' : 'tap to fold')
     this.toggle.setAttribute('aria-label', [name, place, action].filter(Boolean).join(' · '))
     this.toggle.title = this.toggle.getAttribute('aria-label')!
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed))
     this.zoom.hidden = this.collapsed || this.presentOnly || isTent(this.era)
     this.zoom.innerHTML = magnifier(this.close)
-    this.zoom.title = this.close ? (hebrew ? 'הצגת כל הר הבית' : 'Show all of Har HaBayis') : (hebrew ? 'הצגת העזרה מקרוב' : 'Show the Azarah up close')
+    this.zoom.title = this.close
+      ? (yi?.zoomOut ?? (hebrew ? 'הצגת כל הר הבית' : 'Show all of Har HaBayis'))
+      : (yi?.zoomIn ?? (hebrew ? 'הצגת העזרה מקרוב' : 'Show the Azarah up close'))
     this.zoom.setAttribute('aria-label', this.zoom.title)
-    this.canvas.setAttribute('aria-label', hebrew ? 'לחצו במפה או השתמשו בחצים כדי לנוע' : 'Click the map or use arrow keys to travel')
+    this.canvas.setAttribute('aria-label', yi?.canvasAria ?? (hebrew ? 'לחצו במפה או השתמשו בחצים כדי לנוע' : 'Click the map or use arrow keys to travel'))
   }
 
   setLanguage(lang: Lang) {
@@ -791,13 +845,16 @@ export class TempleMinimap {
     if (zone !== this.current) {
       this.current = zone
       const display = zone[baseLang(this.lang)]
+      const yiZone = getYiContent(this.lang)?.YI_MINIMAP_ZONES[zone.id]
+      const yiEntry = getYiContent(this.lang)?.YI_MINIMAP_UI.entryPrefix
       this.pill.dataset.zone = zone.id
       this.pill.dataset.level = String(zone.level)
       this.element.style.setProperty('--zone-color', levelColors[zone.level] ?? levelColors[0]!)
-      this.name.textContent = display.name
+      this.name.textContent = yiZone?.name ?? display.name
+      const ruleText = yiZone?.entryRule ?? display.entryRule
       this.rule.textContent = this.presentOnly
-        ? display.entryRule
-        : (baseLang(this.lang) === 'he' ? 'כניסה · ' : 'Entry · ') + display.entryRule
+        ? ruleText
+        : (yiEntry ?? (baseLang(this.lang) === 'he' ? 'כניסה · ' : 'Entry · ')) + ruleText
       this.source.textContent = display.source
       this.caption()
     }
@@ -870,7 +927,9 @@ export class TempleMinimap {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#f0cb88'
-    ctx.fillText(at[baseLang(this.lang)], center, top + 9, size - 8)
+    const yiKey = YI_PLACE_KEY[at.en]
+    const label = (yiKey ? getYiContent(this.lang)?.YI_MINIMAP_UI[yiKey] : undefined) ?? at[baseLang(this.lang)]
+    ctx.fillText(label, center, top + 9, size - 8)
   }
 
   dispose() {

@@ -9017,7 +9017,7 @@ async function checkPass65(vite) {
   assert.ok(
     stSrc.includes("bar.setAttribute('role', 'region');")
       && stSrc.includes("bar.setAttribute('aria-label', baseLang(initialLang) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
-      && stSrc.includes("bar.setAttribute('aria-label', baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater');")
+      && stSrc.includes("bar.setAttribute('aria-label', getYiMisc(next)?.storyTheaterLabel ?? (baseLang(next) === 'he' ? 'תיאטרון סיפור בתלת־ממד' : '3D Story Theater'));")
       && stSrc.includes('class="st-scene-title" aria-live="polite"')
       && stSrc.includes('class="st-narration" aria-live="polite"')
       && !stSrc.includes("bar.setAttribute('aria-live', 'polite');"),
@@ -9139,8 +9139,8 @@ async function checkPass66(vite) {
       && cutSrc.includes("function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {")
       && cutSrc.includes('const isEarlyEra = isFirstTemple || isMishkan || isShiloh;')
       && cutSrc.includes("const effectiveTab: CutawayTab = isEarlyEra && (currentTab === 'huldah' || currentTab === 'stack') ? 'traksin' : currentTab;")
-      && cutSrc.includes("${isEarlyEra ? '' : `${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה')}")
-      && cutSrc.includes("${tabBtn('stack', '100 Amos', 'מאה אמה')}`}"),
+      && cutSrc.includes("${isEarlyEra ? '' : `${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה', yi?.tabHuldah)}")
+      && cutSrc.includes("${tabBtn('stack', '100 Amos', 'מאה אמה', yi?.tabStack)}`}"),
     'sanctuaryCutaway.ts must render era-accurate First Temple / Mishkan / Shiloh cutaways and hide Huldah / 100 Amos tabs on early eras',
   );
   const newCutawaySlice = cutSrc.slice(cutSrc.indexOf('function svgBayisRishon('), cutSrc.indexOf('function svgHuldahSection('));
@@ -9862,8 +9862,8 @@ async function checkPass72(vite) {
   assert.ok(
     fbSrc.includes('private inputDir(')
       && fbSrc.includes('target.dir = this.inputDir(target.name);')
-      && fbSrc.includes("return hasValue ? 'ltr' : (this.lang === 'he' ? 'rtl' : 'ltr');")
-      && fbSrc.includes("return hasValue ? 'auto' : (this.lang === 'he' ? 'rtl' : 'ltr');"),
+      && fbSrc.includes("return hasValue ? 'ltr' : (isRtlLang(this.lang) ? 'rtl' : 'ltr');")
+      && fbSrc.includes("return hasValue ? 'auto' : (isRtlLang(this.lang) ? 'rtl' : 'ltr');"),
     'feedbackModal.ts missing HE RTL empty placeholder inputDir handling',
   );
   const shiurSrc = read('src/ui/shiurStudio.ts');
@@ -10403,7 +10403,7 @@ function checkPass76() {
   const thSrc = read('src/ui/storyTheater.ts');
   assert.ok(
     thSrc.includes('class="st-commentary-close"')
-      && thSrc.includes("const closeLabel = baseLang(lang) === 'he' ? 'סגירת מפרשים' : 'Close commentaries';")
+      && thSrc.includes("const closeLabel = stText('Close commentaries', 'סגירת מפרשים', 'closeCommentaries');")
       && !/[A-Za-z]/.test('סגירת מפרשים')
       && thSrc.includes("bar.querySelector<HTMLButtonElement>('[data-st-commentary]')?.focus({ preventScroll: true });"),
     'storyTheater.ts missing .st-commentary-close, pure HE label סגירת מפרשים, or focus return to [data-st-commentary]',
@@ -11218,7 +11218,7 @@ async function checkPass83(vite) {
   const ruSrc = read('src/data/locales/ru.ts');
   const esSrc = read('src/data/locales/es.ts');
   assert.ok(
-    yiSrc.includes("soundSettings: 'קלאַנג איינשטעלונגען'")
+    yiSrc.includes("soundSettings: 'קלאַנג סעטינגס'")
       && frSrc.includes("soundSettings: 'Paramètres audio'")
       && ruSrc.includes("soundSettings: 'Настройки звука'")
       && esSrc.includes("soundSettings: 'Ajustes de sonido'"),
@@ -13021,6 +13021,7 @@ async function main() {
     await checkPass122StoryAccuracyInvariants(vite);
     await checkPass130IndividualKorbanSequences(vite);
     await checkWalkingBiomechanics();
+    await checkPass125SpokenChabadYiddishFullCoverage(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -15789,6 +15790,158 @@ async function checkWalkingBiomechanics() {
   assert.doesNotMatch(festSrc, /new\s+(?:THREE\.)?PointLight\b/, 'festivalStaging.ts must allocate 0 PointLights');
 
   console.log('  PASS  Walking biomechanics overhaul: 60%-stance heroes, damped crowd steering, 11-bone knees, filleted stories, 4-phase roamers, pilgrims & articulated festival feet');
+}
+
+async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
+  console.log('\nPass #125: Full Spoken Chabad Yiddish Coverage, Lazy Loading, Dialect Guardrails & v1.29.0');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const i18nMod = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const yi = await vite.ssrLoadModule('/src/data/locales/yi.ts');
+  const yc = await vite.ssrLoadModule('/src/data/locales/yiContent.ts');
+  const ys = await vite.ssrLoadModule('/src/data/locales/yiSources.ts');
+  const yt = await vite.ssrLoadModule('/src/data/locales/yiTours.ts');
+  const yp = await vite.ssrLoadModule('/src/data/locales/yiPlaythroughs.ts');
+  const ya = await vite.ssrLoadModule('/src/data/locales/yiAvodah.ts');
+  const ypar = await vite.ssrLoadModule('/src/data/locales/yiParsha.ts');
+  const yst = await vite.ssrLoadModule('/src/data/locales/yiStories.ts');
+  const yev = await vite.ssrLoadModule('/src/data/locales/yiEvents.ts');
+
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const erasMod = await vite.ssrLoadModule('/src/data/eras.ts');
+  const grandeurMod = await vite.ssrLoadModule('/src/data/grandeur.ts');
+  const toursMod = await vite.ssrLoadModule('/src/data/guidedTours.ts');
+  const ptMod = await vite.ssrLoadModule('/src/data/playthroughs.ts');
+  const storiesMod = await vite.ssrLoadModule('/src/data/stories.ts');
+  const eventsMod = await vite.ssrLoadModule('/src/data/events.ts');
+  const parshaMod = await vite.ssrLoadModule('/src/data/parshaLinks.ts');
+  const changelogMod = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  // 1. Zero static imports of locales/yi* outside dynamic import() in src/data/i18n.ts
+  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /^\s*import\s+(?!type\b)[\s\S]*?from\s+['"][^'"]*locales\/yi/m, `${rel} must not statically import locales/yi*`);
+  }
+
+  // 2. Dialect, purity, reverent Divine names & forbidden refs across ALL Yiddish packs
+  const nonRevYiRe = /(?<![\u0591-\u05f4])\u05d2\u05d0\u05b8?\u05d8\u05e1?(?![\u0591-\u05f4])|\u05de\u05d9\u05d4\u05d5\u05d4|\u05d0\u05dc\u05d5\u05d4|\u05d0\u05dc\u05d4\u05d9\u05dd|\u05dc\u05d0\u05d3\u05e0\u05d9\u05e0\u05d5|\u05d0\u05dc\u05e7(?!\u05e0\u05d4)/;
+  const forbiddenRe = /sefaria|septuagint|10[\s-]+steps?[^.!?]{0,24}\bulam\b|mikdash\.farbreng\.org/i;
+  const bannedIvritRe = /(?<![\u0591-\u05f4])(סיור(?:ים|ן)?|מדריך(?:ים)?|דגם(?:ים)?|הקראה|משוב|אולפן|הדרכה|ממצאים|שחזור|תצפית|בשידור חי|אַנזיכט(?:ן)?|אונטערזוכונג|סקירה|מרחק|תחנות|תחומים|רקע|ביטול|אַריינטרעטן|ליידיג־קלאַפּיש|אויער־הערערס|פּערזאָנען|כתלי התמך)(?![\u0591-\u05f4])/;
+  const bannedMaamadosRe = /(?<![\u0591-\u05f4])מעמדות(?![\u0591-\u05f4])/;
+  let checkedStrings = 0;
+  const walk = (label, val, strictMaamados = false) => {
+    if (typeof val === 'string') {
+      checkedStrings++;
+      assert.ok(val.trim().length > 0, `Pass #125 empty Yiddish string: ${label}`);
+      assert.ok(!/[A-Za-z]/.test(val), `Pass #125 Latin char in ${label}: ${val}`);
+      assert.ok(!nonRevYiRe.test(val), `Pass #125 non-reverent Divine name in ${label}: ${val}`);
+      assert.ok(!forbiddenRe.test(val), `Pass #125 forbidden ref in ${label}`);
+      const bm = val.match(bannedIvritRe);
+      assert.ok(!bm, `Pass #125 banned Ivrit/Germanism (${bm?.[0]}) in ${label}: ${val.slice(0, 80)}`);
+      if (strictMaamados) {
+        assert.ok(!bannedMaamadosRe.test(val), `Pass #125 banned מעמדות in ${label}: ${val.slice(0, 80)}`);
+      }
+    } else if (Array.isArray(val)) {
+      val.forEach((v, i) => walk(`${label}[${i}]`, v, strictMaamados));
+    } else if (val && typeof val === 'object') {
+      for (const [k, v] of Object.entries(val)) walk(`${label}.${k}`, v, strictMaamados);
+    }
+  };
+
+  walk('LOCALE_YI', yi.LOCALE_YI, true);
+  walk('YI_CHAPTERS', yc.YI_CHAPTERS, true);
+  walk('YI_POIS', yc.YI_POIS, true);
+  walk('YI_CERTAINTY_META', yc.YI_CERTAINTY_META, true);
+  walk('YI_KEDUSHAH_LEVELS', yc.YI_KEDUSHAH_LEVELS, true);
+  walk('YI_KEDUSHAH_ROLES', yc.YI_KEDUSHAH_ROLES, true);
+  walk('YI_PRACTICE_LABELS', yc.YI_PRACTICE_LABELS, true);
+  walk('YI_DAILY_AVODAH_SLOTS', yc.YI_DAILY_AVODAH_SLOTS, true);
+  walk('YI_SHIR_SHEL_YOM', yc.YI_SHIR_SHEL_YOM, true);
+  walk('YI_FAST_DAYS', yc.YI_FAST_DAYS, true);
+  walk('YI_AWE_MOMENTS', yc.YI_AWE_MOMENTS, true);
+  walk('YI_CHANGELOG', yc.YI_CHANGELOG, true);
+  walk('YI_FEEDBACK_WORDS', yc.YI_FEEDBACK_WORDS, true);
+  walk('YI_PASSPORT_WORDS', yc.YI_PASSPORT_WORDS, true);
+  walk('YI_TOUR_BAR_LABELS', yc.YI_TOUR_BAR_LABELS, true);
+  walk('YI_COMPARE_BAR_WORDS', yc.YI_COMPARE_BAR_WORDS, true);
+  walk('YI_COMMAND_PALETTE_WORDS', yc.YI_COMMAND_PALETTE_WORDS, true);
+  walk('YI_SHIUR_WORDS', yc.YI_SHIUR_WORDS, true);
+  walk('YI_MISC_UI', yc.YI_MISC_UI, true);
+  walk('YI_SHITTAH_SUMMARIES', yc.YI_SHITTAH_SUMMARIES, true);
+  walk('YI_ERAS', yc.YI_ERAS, true);
+  walk('YI_SOURCE_TITLES', yc.YI_SOURCE_TITLES, false);
+  walk('YI_KEILIM_UI', yc.YI_KEILIM_UI, true);
+  walk('YI_MINIMAP_ZONES', yc.YI_MINIMAP_ZONES, true);
+  walk('YI_MINIMAP_UI', yc.YI_MINIMAP_UI, true);
+  walk('YI_CERTAINTY_LENS', yc.YI_CERTAINTY_LENS, true);
+  walk('YI_CONTEXT_PINS', yc.YI_CONTEXT_PINS, true);
+  walk('YI_CUTAWAY', yc.YI_CUTAWAY, true);
+  walk('YI_ERA_COMPARISON', yc.YI_ERA_COMPARISON, true);
+  walk('YI_SCALE_REF', [
+    yc.YI_SCALE_REF.sanctuaryLabel(100, '48.0', 16),
+    yc.YI_SCALE_REF.tower15Label,
+    yc.YI_SCALE_REF.towerBenchLabel(8, '24.0'),
+    yc.YI_SCALE_REF.humanLabel,
+    yc.YI_SCALE_REF.fieldHerodian,
+    yc.YI_SCALE_REF.fieldMount(240),
+    yc.YI_SCALE_REF.stoneLabel,
+  ], true);
+  walk('YI_SOURCES', ys.YI_SOURCES, false);
+  walk('YI_TOURS', yt.YI_TOURS, true);
+  walk('YI_PLAYTHROUGHS', yp.YI_PLAYTHROUGHS, true);
+  walk('YI_ERA_SHORT_LABELS', yp.YI_ERA_SHORT_LABELS, true);
+  walk('YI_SHEEP_GUIDE', yp.YI_SHEEP_GUIDE, true);
+  walk('YI_SHEEP_CANDIDATES', yp.YI_SHEEP_CANDIDATES, true);
+  walk('YI_BIKKURIM_ITEMS', yp.YI_BIKKURIM_ITEMS, true);
+  walk('YI_STEP_INTERACTIONS', yp.YI_STEP_INTERACTIONS, true);
+  walk('YI_AVODAH_SEQUENCES', ya.YI_AVODAH_SEQUENCES, true);
+  walk('YI_AVODAH_GUIDES', ya.YI_AVODAH_GUIDES, false);
+  walk('YI_PARSHA', ypar.YI_PARSHA, true);
+  walk('YI_STORIES', yst.YI_STORIES, true);
+  walk('YI_EVENTS', yev.YI_EVENTS, false);
+
+  // 3. 100% key coverage against live source catalogs
+  for (const ch of Object.keys(i18nMod.CHAPTER_HE)) assert.ok(yc.YI_CHAPTERS[ch], `Missing YI_CHAPTERS.${ch}`);
+  for (const p of Object.keys(i18nMod.POI_HE)) assert.ok(yc.YI_POIS[p], `Missing YI_POIS.${p}`);
+  for (const e of sourcesMod.SOURCE_ENTRIES) assert.ok(ys.YI_SOURCES[e.id], `Missing YI_SOURCES.${e.id}`);
+  for (const e of sourcesMod.SOURCE_LIBRARY) assert.ok(yc.YI_SOURCE_TITLES[e.id], `Missing YI_SOURCE_TITLES.${e.id}`);
+  for (const c of shittosMod.SHITTAH_CONTROLS) {
+    assert.ok(yc.YI_SHITTAH_SUMMARIES[c.key]?.length === c.values.length, `Missing/mismatched YI_SHITTAH_SUMMARIES.${c.key}`);
+  }
+  for (const era of erasMod.TEMPLE_ERAS) assert.ok(yc.YI_ERAS[era.id], `Missing YI_ERAS.${era.id}`);
+  for (const awe of grandeurMod.AWE_MOMENTS) assert.ok(yc.YI_AWE_MOMENTS[awe.id], `Missing YI_AWE_MOMENTS.${awe.id}`);
+  for (const tr of toursMod.GUIDED_TOURS) assert.ok(yt.YI_TOURS[tr.id], `Missing YI_TOURS.${tr.id}`);
+  for (const pid of Object.keys(ptMod.PLAYTHROUGHS)) assert.ok(yp.YI_PLAYTHROUGHS[pid], `Missing YI_PLAYTHROUGHS.${pid}`);
+  for (const sid of Object.keys(storiesMod.TANACH_STORIES)) assert.ok(yst.YI_STORIES[sid], `Missing YI_STORIES.${sid}`);
+  for (const ev of eventsMod.FESTIVAL_EVENTS) assert.ok(yev.YI_EVENTS[ev.id], `Missing YI_EVENTS.${ev.id}`);
+  for (const pid of Object.keys(parshaMod.PARSHA_SPOTLIGHTS)) assert.ok(ypar.YI_PARSHA[pid], `Missing YI_PARSHA.${pid}`);
+
+  // 4. Runtime loader overlay verification (Yiddish distinct from Hebrew)
+  await i18nMod.ensureLocalePack('yi');
+  await i18nMod.ensureHebrewSources();
+  await i18nMod.ensureYiSources();
+  const hhHe = i18nMod.getLocalizedSource('har_habayis', 'he');
+  const hhYi = i18nMod.getLocalizedSource('har_habayis', 'yi');
+  assert.notEqual(hhYi.summary, hhHe.summary, 'getLocalizedSource(har_habayis, yi) must differ from Hebrew');
+  assert.ok(!/[A-Za-z]/.test(hhYi.summary), 'har_habayis yi summary must have zero Latin');
+  const sampleCtrl = shittosMod.SHITTAH_CONTROLS[0];
+  const locCtrlHe = i18nMod.localizeShittahControl('he', sampleCtrl);
+  const locCtrlYi = i18nMod.localizeShittahControl('yi', sampleCtrl);
+  assert.notEqual(locCtrlYi.options[0].description, locCtrlHe.options[0].description, 'localizeShittahControl(yi) description must differ from Hebrew');
+
+  // 5. Inline YI_PT_UI & changelog 1.30.1 & SW >= mikdash-v64
+  const swVer = Number(read('public/sw.js').match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
+  assert.ok(swVer >= 64, `public/sw.js CACHE_NAME must be >= mikdash-v64 (got ${swVer})`);
+  const cl = changelogMod.CHANGELOG_ENTRIES.find((e) => e.version === '1.30.1');
+  assert.ok(cl, 'changelog.ts missing 1.30.1');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.30.1 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.30.1].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.30.1].title.he');
+  assert.doesNotMatch(cl.en.join(' '), /\bPass\s*#?\d+|\.ts\b|\.mjs\b/i, 'changelog 1.30.1 must stay plain-language');
+  assert.ok(yc.YI_CHANGELOG['1.30.1'], 'YI_CHANGELOG missing 1.30.1');
+  assert.equal(yc.YI_CHANGELOG['1.30.1'].items.length, cl.en.length, 'YI_CHANGELOG[1.30.1] length mismatch');
+
+  console.log(`  PASS  Pass #125: ${checkedStrings} spoken Chabad Yiddish strings, 100% catalog parity, lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.30.1`);
 }
 
 main().catch((err) => {

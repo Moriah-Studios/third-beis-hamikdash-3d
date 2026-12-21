@@ -22,7 +22,7 @@ import {
   type GuidedTourStop,
   type TourTextLevel,
 } from '../data/guidedTours';
-import { baseLang, localizeEraName, localizeGuidedTourTitle } from '../data/i18n';
+import { baseLang, getYiContent, getYiKedushahLevel, getYiMisc, getYiTours, localizeEraName, localizeGuidedTourTitle } from '../data/i18n';
 import type { BaseLang, Lang } from '../data/i18n';
 import { worldMetersToTempleAmos, type AmahStandardId } from '../data/units';
 import { NARRATOR_RATES, createNarrator, type NarratorRate } from '../engine/narrator';
@@ -330,20 +330,25 @@ export function createGuidedTourController(
     current?.style.setProperty('--gt-progress', `${Math.round((read ? 1 : progress) * 100)}%`);
   }
 
+  function tourLabels(): Record<keyof (typeof LABELS)['en'], string> {
+    const base = LABELS[baseLang(lang)];
+    const yi = getYiContent(lang)?.YI_TOUR_BAR_LABELS;
+    return yi ? ({ ...base, ...yi } as Record<keyof (typeof LABELS)['en'], string>) : base;
+  }
   function syncLevels(root: HTMLElement): void {
-    const eff = baseLang(lang);
+    const t = tourLabels();
     for (const key of LEVELS) {
       const button = root.querySelector<HTMLButtonElement>(`[data-gt-level="${key}"]`)!;
-      setText(button, LABELS[eff][key]);
+      setText(button, t[key]);
       button.setAttribute('aria-pressed', String(level === key));
     }
-    root.setAttribute('aria-label', LABELS[eff].style);
+    root.setAttribute('aria-label', t.style);
   }
 
   function sync(): void {
     if (disposed) return;
     const eff = baseLang(lang);
-    const t = LABELS[eff];
+    const t = tourLabels();
     const dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
     for (const root of [bar, picker]) {
       root.lang = lang;
@@ -353,10 +358,12 @@ export function createGuidedTourController(
     if (!tour) return;
 
     const stop = stopNow();
-    bar.setAttribute('aria-label', `${t.region}: ${localizeGuidedTourTitle(lang, tour.id, tour.title[eff])}`);
+    const yiTour = getYiTours(lang)?.[tour.id];
+    const yiStop = yiTour?.stops[stop.id];
+    bar.setAttribute('aria-label', `${t.region}: ${yiTour?.title ?? localizeGuidedTourTitle(lang, tour.id, tour.title[eff])}`);
     setText(ui('done'), t.done);
     setShown(ui('done'), finished());
-    setText(ui('title'), stop.title[eff]);
+    setText(ui('title'), yiStop?.title ?? stop.title[eff]);
     setText(ui('cite'), stop.citation[eff]);
     setText(ui('source'), t.source);
     setText(ui('vessel'), t.vessel);
@@ -366,7 +373,7 @@ export function createGuidedTourController(
     bar.classList.toggle('is-subtitle', subtitleMode && !compact);
     const hideCaptions = !showCaptions && readAloud && narrator.canSpeak(lang);
     bar.classList.toggle('is-captions-off', hideCaptions);
-    setText(ui('toggle'), compact ? (baseLang(lang) === 'he' ? 'קרא' : 'Read') : (subtitleMode ? t.details : t.subtitles));
+    setText(ui('toggle'), compact ? (getYiMisc(lang)?.read ?? (baseLang(lang) === 'he' ? 'קרא' : 'Read')) : (subtitleMode ? t.details : t.subtitles));
     ui('toggle').setAttribute('aria-expanded', String(!compact && !subtitleMode));
     const exitButton = ui('exit');
     const exitMode = compact ? 'icon' : 'text';
@@ -417,7 +424,7 @@ export function createGuidedTourController(
     }
     tour.stops.forEach((item, i) => {
       const dot = dots.children[i] as HTMLElement;
-      setName(dot, `${t.goTo} ${i + 1}: ${item.title[baseLang(lang)]}`);
+      setName(dot, `${t.goTo} ${i + 1}: ${yiTour?.stops[item.id]?.title ?? item.title[baseLang(lang)]}`);
       dot.classList.toggle('is-past', i < stopIdx);
       if (i === stopIdx) dot.setAttribute('aria-current', 'step');
       else dot.removeAttribute('aria-current');
@@ -427,8 +434,7 @@ export function createGuidedTourController(
   }
 
   function syncPicker(): void {
-    const eff = baseLang(lang);
-    const t = LABELS[eff];
+    const t = tourLabels();
     setText(pick('pickTitle'), t.pickTitle);
     setText(pick('pickLead'), t.pickLead);
     setText(pick('pickClose'), t.close);
@@ -447,8 +453,9 @@ export function createGuidedTourController(
     GUIDED_TOURS.forEach((item, i) => {
       const [title, subtitle, facts, start] = cards.children[i]!.children as unknown as HTMLElement[];
       const minutes = Math.max(1, Math.round(guidedTourMs(item, lang, level, rate, amahStandard) / 60000));
-      setText(title!, localizeGuidedTourTitle(lang, item.id, item.title[baseLang(lang)]));
-      setText(subtitle!, item.subtitle[baseLang(lang)]);
+      const yiItem = getYiTours(lang)?.[item.id];
+      setText(title!, yiItem?.title ?? localizeGuidedTourTitle(lang, item.id, item.title[baseLang(lang)]));
+      setText(subtitle!, yiItem?.subtitle ?? item.subtitle[baseLang(lang)]);
       setText(facts!, `${item.stops.length} ${t.stopCount} · ${minutes} ${t.minutes}`);
       setText(start!, t.start);
     });
@@ -497,7 +504,10 @@ export function createGuidedTourController(
     progress = 0;
     if (playing) narrator.resume();
     else narrator.pause();
-    narrator.speak(formatGuidedTourText(stopNow()[level][baseLang(lang)], lang, amahStandard), lang, () => {
+    const curStop = stopNow();
+    const yiStop = getYiTours(lang)?.[tour?.id ?? '']?.stops[curStop.id];
+    const stopText = (level === 'full' ? yiStop?.full : yiStop?.concise) ?? curStop[level][baseLang(lang)];
+    narrator.speak(formatGuidedTourText(stopText, lang, amahStandard), lang, () => {
       read = true;
       syncProgress();
       rest();
@@ -768,26 +778,30 @@ export function createGuidedTourController(
       const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
       const dirIdx = Math.round(deg / 45) % 8;
       const COMPASS_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
-      const COMPASS_HE = ['צפון', 'צפון־מזרח', 'מזרח', 'דרום־מזרח', 'דרום', 'דרום־מערב', 'מערב', 'צפון־מערב'] as const;
+      const yiMisc = getYiMisc(lang);
+      const COMPASS_HE = yiMisc?.compass ?? ['צפון', 'צפון־מזרח', 'מזרח', 'דרום־מזרח', 'דרום', 'דרום־מערב', 'מערב', 'צפון־מערב'] as const;
       const sig = `${lang}|${era}|${zone.id}|${dirIdx}`;
       if (sig === lastLocSig) return;
       lastLocSig = sig;
       const eff = baseLang(lang);
       const eraName = localizeEraName(lang, TEMPLE_ERA_MAP[era]);
       const dir = eff === 'he' ? COMPASS_HE[dirIdx]! : COMPASS_EN[dirIdx]!;
+      const yiZone = getYiKedushahLevel(lang, zone.id);
+      const zoneName = yiZone?.name ?? zone[eff].name;
       const label = eff === 'he'
-        ? `${zone.he.name} · ${eraName} · מבט ${dir}`
-        : `${zone.en.name} · ${eraName} · Facing ${dir}`;
+        ? `${zoneName} · ${eraName} · ${yiMisc?.facing ?? 'מבט'} ${dir}`
+        : `${zoneName} · ${eraName} · Facing ${dir}`;
       setText(locBadge, label);
-      locBadge.title = zone[eff].entryRule;
+      locBadge.title = yiZone?.rule ?? zone[eff].entryRule;
       locBadge.hidden = false;
     },
     getVrView() {
       if (!tour) return null;
       const item = stopNow();
+      const yiTour = getYiTours(lang)?.[tour.id];
       return {
-        tourTitle: localizeGuidedTourTitle(lang, tour.id, tour.title[baseLang(lang)]),
-        stopTitle: item.title[baseLang(lang)],
+        tourTitle: yiTour?.title ?? localizeGuidedTourTitle(lang, tour.id, tour.title[baseLang(lang)]),
+        stopTitle: yiTour?.stops[item.id]?.title ?? item.title[baseLang(lang)],
         caption,
         citation: item.citation[baseLang(lang)],
         stopIdx,

@@ -14,7 +14,7 @@
  * `dir` awareness, Escape-to-close keyboard handling, and 100% pure Hebrew in `he`.
  */
 import { sceneKeysBlocked } from '../cinematic/flythrough';
-import { baseLang, localizeShittahControl } from '../data/i18n';
+import { baseLang, getYiContent, localizeShittahControl } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../data/units';
@@ -362,9 +362,26 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     const { kli, parts } = state;
     const eff = baseLang(lang);
+    const yi = getYiContent(lang)?.YI_KEILIM_UI;
     const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
     const isArchaeology = category.id === 'archaeology';
-    const t = { ...LABELS[eff], ...(isArchaeology ? ARCHAEOLOGY_LABELS[eff] : {}) };
+    const baseT = { ...LABELS[eff], ...(isArchaeology ? ARCHAEOLOGY_LABELS[eff] : {}) };
+    const t = yi
+      ? {
+          ...baseT,
+          ...yi,
+          partsCount: (n: number) => (yi.partsCount ?? '{0}').replace('{0}', String(n)),
+          tabParts: (n: number) => (yi.tabParts ?? '({0})').replace('{0}', String(n)),
+          shittosCount: (n: number) => (n === 1 ? (yi.shittosCountOne ?? baseT.shittosCount(1)) : (yi.shittosCount ?? '{0}').replace('{0}', String(n))),
+          ...(isArchaeology
+            ? {
+                fullSource: yi.archFullSource ?? baseT.fullSource,
+                partsHeading: yi.archPartsHeading ?? baseT.partsHeading,
+                sourceLabel: yi.archSourceLabel ?? baseT.sourceLabel,
+              }
+            : {}),
+        }
+      : baseT;
     const isHe = eff === 'he';
     const explodePct = Math.round(explodeVal * 100);
     const slicePct = Math.round(cutawayPos * 100);
@@ -405,9 +422,9 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     }).join('');
     const navRow = (name: string, label: string, buttons: string) => `
       <div class="ki-nav-row" dir="ltr">
-        <button type="button" class="ki-action-btn" data-ki-scroll="-1" aria-label="${isHe ? 'גלילה שמאלה' : 'Scroll left'}">‹</button>
+        <button type="button" class="ki-action-btn" data-ki-scroll="-1" aria-label="${esc(yi?.scrollLeft ?? (isHe ? 'גלילה שמאלה' : 'Scroll left'))}">‹</button>
         <nav class="ki-${name}-tabs" dir="${isHe ? 'rtl' : 'ltr'}" aria-label="${esc(label)}">${buttons}</nav>
-        <button type="button" class="ki-action-btn" data-ki-scroll="1" aria-label="${isHe ? 'גלילה ימינה' : 'Scroll right'}">›</button>
+        <button type="button" class="ki-action-btn" data-ki-scroll="1" aria-label="${esc(yi?.scrollRight ?? (isHe ? 'גלילה ימינה' : 'Scroll right'))}">›</button>
       </div>`;
 
     const axisButtons: readonly [CutawayAxis, string][] = [
@@ -504,9 +521,11 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const mobileSubtitle = isHe ? kli.subtitle.he : kli.title.he;
     const amahCm = String(Math.round(AMAH_STANDARDS[amahStandard].meters * 1000) / 10);
     const amahUnit = isHe ? 'ס״מ' : 'cm';
-    const amahAria = isHe
-      ? `מידת האמה הפעילה: ${amahCm} ס״מ`
-      : `Active amah standard: ${amahCm} cm`;
+    const amahAria = yi?.amahAria
+      ? yi.amahAria.replace('{0}', amahCm)
+      : isHe
+        ? `מידת האמה הפעילה: ${amahCm} ס״מ`
+        : `Active amah standard: ${amahCm} cm`;
     const amahPillHtml = isArchaeology
       ? ''
       : `<span class="ki-amah-pill${amahStandard === 'chazon_ish' ? ' is-chazon-ish' : ''}" aria-label="${esc(amahAria)}"><span dir="ltr">${amahCm}</span> ${amahUnit}</span>`;
@@ -952,7 +971,9 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       for (const readout of root.querySelectorAll<HTMLElement>('[data-ki-explode-val]')) {
         readout.textContent = `${rounded}%`;
       }
-      const t = LABELS[baseLang(lang)];
+      const yi2 = getYiContent(lang)?.YI_KEILIM_UI;
+      const base2 = LABELS[baseLang(lang)];
+      const t = yi2 ? { ...base2, assembleBtn: yi2.assembleBtn ?? base2.assembleBtn, explodeBtn: yi2.explodeBtn ?? base2.explodeBtn } : base2;
       for (const toggleBtn of root.querySelectorAll<HTMLButtonElement>('[data-ki-explode-toggle]')) {
         toggleBtn.textContent = explodeVal > 0.5 ? t.assembleBtn : t.explodeBtn;
         toggleBtn.classList.toggle('is-active', explodeVal > 0.05);

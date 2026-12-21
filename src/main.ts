@@ -89,10 +89,18 @@ import {
   LANG_LABELS,
   SUPPORTED_LANGS,
   areHebrewSourcesLoaded,
+  areYiSourcesLoaded,
   baseLang,
   detectBrowserLang,
   ensureHebrewSources,
   ensureLocalePack,
+  ensureYiAvodah,
+  ensureYiEvents,
+  ensureYiParsha,
+  ensureYiPlaythroughs,
+  ensureYiSources,
+  ensureYiStories,
+  ensureYiTours,
   getLocalizedSource,
   isLang,
   isLocalePackLoaded,
@@ -690,6 +698,7 @@ function initLoaderPicker(): void {
     };
     const tasks: Promise<unknown>[] = [];
     if (baseLang(next) === 'he' && !areHebrewSourcesLoaded()) tasks.push(ensureHebrewSources().catch(() => {}));
+    if (next === 'yi' && !areYiSourcesLoaded()) tasks.push(ensureYiSources().catch(() => {}));
     if (!isLocalePackLoaded(next)) tasks.push(ensureLocalePack(next).catch(() => {}));
     if (tasks.length) void Promise.all(tasks).then(finish, finish);
     else finish();
@@ -1213,9 +1222,19 @@ async function boot(): Promise<Temple> {
   // The festivals stay out of the start. An address that names one is the only case that waits for them here.
   let library: EventLibrary | null = null;
   let avodahGuideLib: import('./ui/hud').AvodahGuideLibrary | null = null;
-  const loadAvodahGuide = async () => (avodahGuideLib ??= await import('./data/avodahGuide'));
+  const loadAvodahGuide = async () => {
+    const [mod] = await Promise.all([
+      avodahGuideLib ?? import('./data/avodahGuide'),
+      lang === 'yi' ? ensureYiAvodah().catch(() => {}) : Promise.resolve(),
+    ]);
+    return (avodahGuideLib ??= mod);
+  };
   const loadEvents = async (): Promise<EventLibrary> => {
-    const [mod] = await Promise.all([library ?? import('./data/events'), loadAvodahGuide().catch(() => null)]);
+    const [mod] = await Promise.all([
+      library ?? import('./data/events'),
+      loadAvodahGuide().catch(() => null),
+      lang === 'yi' ? ensureYiEvents().catch(() => {}) : Promise.resolve(),
+    ]);
     return (library ??= mod);
   };
   // So are the stages of the daily service and of Yom Kippur: their words are not part of the first download either.
@@ -1301,7 +1320,11 @@ async function boot(): Promise<Temple> {
   status(t(lang, 'loadingMaterials'), 34);
   await yieldPaint();
   const kohanimModTask = showPeople && !fastBoot ? import('./builders/kohanim') : null;
-  const hebrewSourcesTask = baseLang(lang) === 'he' ? ensureHebrewSources() : Promise.resolve();
+  const hebrewSourcesTask = baseLang(lang) === 'he'
+    ? (lang === 'yi'
+        ? Promise.all([ensureHebrewSources(), ensureYiSources().catch(() => {}), ensureYiParsha().catch(() => {})]).then(() => {})
+        : ensureHebrewSources())
+    : Promise.resolve();
   const deferInterior = !deterministic && !initialCutaway.on && !startClassroom && !startShiur && !point('at');
   let realSkinMaps: PhotorealisticSkinMaps | null = null;
   let skinMaps!: PhotorealisticSkinMaps;
@@ -2965,6 +2988,7 @@ async function boot(): Promise<Temple> {
     const run = async (): Promise<void> => {
       const [{ TANACH_STORIES }] = await Promise.all([
         import('./data/stories'),
+        lang === 'yi' ? ensureYiStories().catch(() => {}) : Promise.resolve(),
         !storyTheater || !storyStage || !playthroughSfx
           ? Promise.all([
             import('./ui/storyTheater'),
@@ -3178,6 +3202,7 @@ async function boot(): Promise<Temple> {
       void ensureFullSources().catch(() => {});
       const [{ PLAYTHROUGH_META }] = await Promise.all([
         import('./data/playthroughWorldData'),
+        lang === 'yi' ? ensureYiPlaythroughs().catch(() => {}) : Promise.resolve(),
         !playthroughCtrl || !playthroughWorld || !playthroughSfx
           ? Promise.all([
             import('./ui/playthroughOverlay'),
@@ -4233,15 +4258,38 @@ async function boot(): Promise<Temple> {
     // Rebuild the drawer once its translations are available. Rendering it
     // earlier leaves an open source card cached with the fallback language.
     const needsHeSources = baseLang(next) === 'he' && !areHebrewSourcesLoaded();
+    const needsYiSources = next === 'yi' && !areYiSourcesLoaded();
     const needsLocalePack = !isLocalePackLoaded(next);
-    if (needsHeSources || needsLocalePack) {
-      const loaders: Promise<void>[] = [];
+    const extraYi: Promise<unknown>[] = [];
+    if (next === 'yi') {
+      extraYi.push(ensureYiParsha().catch(() => {}));
+      if (library) extraYi.push(ensureYiEvents().catch(() => {}));
+      if (sequenceLib || avodahGuideLib) extraYi.push(ensureYiAvodah().catch(() => {}));
+      if (storyTheater) extraYi.push(ensureYiStories().catch(() => {}));
+      if (playthroughCtrl) extraYi.push(ensureYiPlaythroughs().catch(() => {}));
+      if (guidedTour) extraYi.push(ensureYiTours().catch(() => {}));
+    }
+    if (needsHeSources || needsYiSources || needsLocalePack || extraYi.length) {
+      const loaders: Promise<unknown>[] = [...extraYi];
       if (needsHeSources) loaders.push(ensureHebrewSources());
+      if (needsYiSources) loaders.push(ensureYiSources().catch(() => {}));
       if (needsLocalePack) loaders.push(ensureLocalePack(next));
       const task = Promise.all(loaders).then(() => {
         if (lang === next) {
           labelPage(era, today === 'present_only');
           hud.setLanguage(next);
+          storyTheater?.setLanguage(next);
+          playthroughCtrl?.setLanguage(next);
+          guidedTour?.setLanguage(next);
+          scaleRef?.setLanguage(next);
+          cutaway?.setLanguage(next);
+          keilimUi?.setLanguage(next);
+          certaintyLens?.setLanguage(next);
+          contextPins?.setLanguage(next);
+          passportModal?.setLanguage(next);
+          shiurStudio?.setLanguage(next);
+          palette?.setLang(next);
+          compareBar?.setLang(next);
         }
       }).catch((error: unknown) => {
         console.error(error);
@@ -5082,7 +5130,10 @@ async function boot(): Promise<Temple> {
   };
 
   const openGuidedTour = async (): Promise<void> => {
-    const { createGuidedTourController } = await import('./ui/guidedTourBar');
+    const [{ createGuidedTourController }] = await Promise.all([
+      import('./ui/guidedTourBar'),
+      lang === 'yi' ? ensureYiTours().catch(() => {}) : Promise.resolve(),
+    ]);
     guidedTour ??= createGuidedTourController(ui, {
       onEnterStop(stop) {
         const token = ++tourEnterToken;

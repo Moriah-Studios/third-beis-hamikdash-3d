@@ -21,6 +21,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.30.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Full Spoken Chabad Yiddish Translation Across the Entire App',
+      he: 'תרגום מלא לאידיש חב״דית מדוברת בכל חלקי היישום',
+    },
+    en: [
+      'Translated the entire application into everyday spoken Chabad Yiddish using standard Lubavitch orthography across menus, navigation, settings, maps, search, tours, walkthroughs, and study tools.',
+      'Localized every content catalog and overlay: 201 source essays and 304 source titles, 47 halachic option controls with full explanations, 6 historical eras, 6 guided tours, 8 interactive walkthroughs, all daily and Yom Kippur Avodah guides, 77 animated stories, 28 festival events, 72 Torah-portion spotlights, and 3D cutaway schematics.',
+      'Yiddish translation packs load on demand when Yiddish is selected, keeping startup size unchanged for visitors in other languages.',
+    ],
+    he: [
+      'כל היישום תורגם לאידיש חב״דית יומיומית ומדוברת בכתיב ליובאוויטש התקני: תפריטים, ניווט, הגדרות, מפה, חיפוש, סיורים, מסלולי הליכה אינטראקטיביים וכלי לימוד.',
+      'כל קטלוג התוכן והשכבות הותאם לאידיש: 201 מקורות ו־304 כותרות מקור, 47 בקרות שיטות והסבריהן, 6 תקופות, 6 סיורים מודרכים, 8 מסלולי חוויה, כל סדרי העבודה היומיים ושל יום הכיפורים, 77 סיפורים מונפשים, 28 אירועי חגים, 72 הארות פרשה ותצוגות חתך תלת־ממדיות.',
+      'חבילות השפה באידיש נטענות רק בעת בחירת השפה, כך שגודל הטעינה הראשוני לשפות האחרות נותר ללא שינוי.',
+    ],
+  },
+  {
     version: '1.30.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

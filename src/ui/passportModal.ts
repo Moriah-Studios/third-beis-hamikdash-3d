@@ -13,7 +13,7 @@ import '../styles/passport.css';
 import { topDialog } from '../cinematic/flythrough';
 import type { TempleEraId } from '../data/eras';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
-import { baseLang } from '../data/i18n';
+import { baseLang, getYiContent } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import type { ShittahOptions } from '../data/shittos';
 import type { InspectableKliId } from '../builders/keilimInspector';
@@ -239,7 +239,7 @@ function esc(text: string): string {
 }
 
 function w(lang: Lang, key: WordKey): string {
-  return WORDS[key][baseLang(lang) === 'he' ? 1 : 0];
+  return getYiContent(lang)?.YI_PASSPORT_WORDS[key] ?? WORDS[key][baseLang(lang) === 'he' ? 1 : 0];
 }
 
 function formatRatio(completed: number, total: number, bare = false): string {
@@ -291,12 +291,12 @@ function formatShortDate(iso: string, lang: Lang): string {
 
 function formatAssetLabel(url: string, lang: Lang): string {
   if (baseLang(lang) === 'he') {
-    if (url.includes('/textures/')) return w('he', 'assetTexture');
-    if (url.includes('/icons/')) return w('he', 'assetIcon');
-    if (url.includes('/data/')) return w('he', 'assetData');
-    if (/\.(?:woff2?|ttf|otf)(?:\?|$)/i.test(url)) return w('he', 'assetFont');
-    if (/\.(?:js|mjs|css)(?:\?|$)/i.test(url)) return w('he', 'assetScript');
-    return w('he', 'assetShell');
+    if (url.includes('/textures/')) return w(lang, 'assetTexture');
+    if (url.includes('/icons/')) return w(lang, 'assetIcon');
+    if (url.includes('/data/')) return w(lang, 'assetData');
+    if (/\.(?:woff2?|ttf|otf)(?:\?|$)/i.test(url)) return w(lang, 'assetFont');
+    if (/\.(?:js|mjs|css)(?:\?|$)/i.test(url)) return w(lang, 'assetScript');
+    return w(lang, 'assetShell');
   }
   try {
     const parsed = new URL(url);

@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
-import { baseLang } from '../data/i18n';
+import { baseLang, getYiContent } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, templeAmosToWorldMeters, type AmahStandardId } from '../data/units';
 
@@ -37,6 +37,7 @@ interface LabelSpec {
   readonly pos: readonly [number, number, number]; // world metres
   readonly en: string;
   readonly he: string;
+  readonly yi?: string;
   readonly color: string;
   readonly scale?: number;
 }
@@ -128,6 +129,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
     for (const x of [x0, x1]) for (const z of [z0, z1]) seg([x, y0, z], [x, y1, z], hex);
   };
 
+  const yiScale = getYiContent(lang)?.YI_SCALE_REF;
   const labels: LabelSpec[] = [];
   const tent = era === 'mishkan' || era === 'shiloh';
 
@@ -174,6 +176,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
     pos: [tent ? rulerX : rulerX - 14.5, tent ? heichalTopY + 1.8 : heichalTopY - 2.6, rulerZ],
     en: `${sanctuaryHAmos} amos · ${fmtM(totalHM)} m (~${stories} stories)`,
     he: `${sanctuaryHAmos} אמה · ${fmtM(totalHM)} מ׳ (כ־${stories} קומות)`,
+    yi: yiScale?.sanctuaryLabel(sanctuaryHAmos, fmtM(totalHM), stories),
     color: '#ffcf6b',
     scale: tent ? 0.56 : 1.12,
   });
@@ -208,6 +211,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
       pos: [(bx0 + bx1) / 2, rulerFloorY + benchH * 0.56, bz1 + 3.5],
       en: totalHM >= 46 ? '15-story tower · 46 m' : `${benchStories}-story tower · ${fmtM(benchH)} m`,
       he: totalHM >= 46 ? 'מגדל 15 קומות · 46 מ׳' : `מגדל ${benchStories} קומות · ${fmtM(benchH)} מ׳`,
+      yi: totalHM >= 46 ? yiScale?.tower15Label : yiScale?.towerBenchLabel(benchStories, fmtM(benchH)),
       color: '#5ce1e6',
       scale: 1.02,
     });
@@ -240,6 +244,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
     pos: [doorX, tent ? doorFloorY + 2.85 : doorFloorY + 3.65, doorZ + 1.2],
     en: 'Human · 1.75 m',
     he: 'גובה אדם · 1.75 מ׳',
+    yi: yiScale?.humanLabel,
     color: '#5ce1e6',
     scale: tent ? 0.52 : 0.92,
   });
@@ -280,6 +285,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
       he: era === 'bayis_sheni'
         ? 'מגרש כדורגל (100×50 מ׳) · מתחם הורדוס 488 מ׳'
         : `מגרש כדורגל (100×50 מ׳) · הר הבית ${mountM}×${mountM} מ׳`,
+      yi: era === 'bayis_sheni' ? yiScale?.fieldHerodian : yiScale?.fieldMount(mountM),
       color: '#5ce1e6',
       scale: 1.65,
     });
@@ -300,6 +306,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
       pos: [wx - 4, wy + 5.2, wz],
       en: 'Single Herodian Stone · 13.6 m (~570 tons)',
       he: 'אבן הורדוסית אחת · 13.6 מ׳ (כ־570 טון)',
+      yi: yiScale?.stoneLabel,
       color: '#ffcf6b',
       scale: 0.95,
     });
@@ -322,7 +329,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
   disposables.push(lineGeo, lineMat);
 
   for (const spec of labels) {
-    const sprite = makeSpriteLabel(baseLang(lang) === 'he' ? spec.he : spec.en, spec.color, spec.scale ?? 1);
+    const sprite = makeSpriteLabel((lang === 'yi' && spec.yi) ? spec.yi : (baseLang(lang) === 'he' ? spec.he : spec.en), spec.color, spec.scale ?? 1);
     sprite.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
     root.add(sprite);
     disposables.push(sprite.material.map!, sprite.material);

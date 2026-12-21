@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
-import { baseLang, type Lang } from '../data/i18n';
+import { baseLang, getYiContent, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
 
 export interface ContextPinsCallbacks {
@@ -1698,26 +1698,30 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
       pinCard.hidden = true;
       return;
     }
-    cardTitle.textContent = pin.title[currentLang];
-    cardNote.textContent = pin.note[currentLang];
-    cardClose.setAttribute('aria-label', UI_TEXT.close[currentLang]);
-    cardFlyBtn.textContent = UI_TEXT.flyTo[currentLang];
-    cardSrcBtn.textContent = UI_TEXT.source[currentLang];
+    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    const pinKey = pin.id.replaceAll('-', '_');
+    cardTitle.textContent = yi?.[`pin_${pinKey}_title`] ?? pin.title[currentLang];
+    cardNote.textContent = yi?.[`pin_${pinKey}_note`] ?? pin.note[currentLang];
+    cardClose.setAttribute('aria-label', yi?.close ?? UI_TEXT.close[currentLang]);
+    cardFlyBtn.textContent = yi?.flyTo ?? UI_TEXT.flyTo[currentLang];
+    cardSrcBtn.textContent = yi?.source ?? UI_TEXT.source[currentLang];
     const hasKli = Boolean(pin.kliId && cb.onOpenKeilim);
     cardKliBtn.hidden = !hasKli;
-    if (hasKli) cardKliBtn.textContent = UI_TEXT.studio[currentLang];
+    if (hasKli) cardKliBtn.textContent = yi?.studio ?? UI_TEXT.studio[currentLang];
     pinCard.hidden = false;
   }
 
   function syncPinsForEraAndLang(): void {
     const pins = ERA_PINS[currentEra];
+    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
     for (let i = 0; i < MAX_PIN_POOL; i++) {
       const slot = pinSlots[i]!;
       const p = pins[i] ?? null;
       slot.pin = p;
       if (p) {
-        slot.labelEl.textContent = p.title[currentLang];
-        slot.btn.setAttribute('aria-label', p.title[currentLang]);
+        const pTitle = yi?.[`pin_${p.id.replaceAll('-', '_')}_title`] ?? p.title[currentLang];
+        slot.labelEl.textContent = pTitle;
+        slot.btn.setAttribute('aria-label', pTitle);
       } else {
         slot.btn.hidden = true;
       }
@@ -1729,17 +1733,19 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   }
 
   function syncCompassLabels(): void {
+    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
     for (const node of cardinalNodes) {
-      node.labelEl.textContent = UI_TEXT.cardinals[node.key][currentLang];
+      node.labelEl.textContent = yi?.[`cardinal_${node.key}`] ?? UI_TEXT.cardinals[node.key][currentLang];
     }
     const marks = landmarksForEra(currentEra);
+    const markGroup = currentEra === 'mishkan' ? 'mishkan' : currentEra === 'shiloh' ? 'shiloh' : 'jerusalem';
     for (let i = 0; i < MAX_LANDMARK_POOL; i++) {
       const node = landmarkNodes[i]!;
       const m = marks[i];
       if (m) {
         node.active = true;
         node.bearingDeg = m.bearingDeg;
-        node.labelEl.textContent = m.label[currentLang];
+        node.labelEl.textContent = yi?.[`landmark_${markGroup}_${m.bearingDeg}`] ?? m.label[currentLang];
       } else {
         node.active = false;
         node.el.hidden = true;
@@ -1749,43 +1755,47 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
   }
 
   function syncStratLabels(): void {
-    stratTitle.textContent = UI_TEXT.stratTitle[currentLang];
-    stratPreItem.textEl.textContent = UI_TEXT.stratPreHerodian[currentLang];
-    stratHeroItem.textEl.textContent = UI_TEXT.stratHerodian[currentLang];
-    stratOphelItem.textEl.textContent = UI_TEXT.stratOphel[currentLang];
+    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    stratTitle.textContent = yi?.stratTitle ?? UI_TEXT.stratTitle[currentLang];
+    stratPreItem.textEl.textContent = yi?.stratPreHerodian ?? UI_TEXT.stratPreHerodian[currentLang];
+    stratHeroItem.textEl.textContent = yi?.stratHerodian ?? UI_TEXT.stratHerodian[currentLang];
+    stratOphelItem.textEl.textContent = yi?.stratOphel ?? UI_TEXT.stratOphel[currentLang];
   }
 
   function syncJourneyContent(): void {
-    journeyTitle.textContent = UI_TEXT.journeyTitle[currentLang];
-    journeyClose.setAttribute('aria-label', UI_TEXT.close[currentLang]);
-    journeyJumpBtn.textContent = UI_TEXT.journeyJump[currentLang];
-    journeySrcBtn.textContent = UI_TEXT.journeyPrimary[currentLang];
-    journeySecBtn.textContent = UI_TEXT.journeyContext[currentLang];
+    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
+    journeyTitle.textContent = yi?.journeyTitle ?? UI_TEXT.journeyTitle[currentLang];
+    journeyClose.setAttribute('aria-label', yi?.close ?? UI_TEXT.close[currentLang]);
+    journeyJumpBtn.textContent = yi?.journeyJump ?? UI_TEXT.journeyJump[currentLang];
+    journeySrcBtn.textContent = yi?.journeyPrimary ?? UI_TEXT.journeyPrimary[currentLang];
+    journeySecBtn.textContent = yi?.journeyContext ?? UI_TEXT.journeyContext[currentLang];
 
     stepNodes.forEach(({ btn, nameEl, durEl, station }, idx) => {
-      nameEl.textContent = station.label[currentLang];
-      durEl.textContent = station.duration[currentLang];
+      const stKey = station.id.replaceAll('-', '_');
+      nameEl.textContent = yi?.[`station_${stKey}_label`] ?? station.label[currentLang];
+      durEl.textContent = yi?.[`station_${stKey}_duration`] ?? station.duration[currentLang];
       btn.classList.toggle('is-selected', idx === selectedStationIdx);
       btn.setAttribute('aria-pressed', idx === selectedStationIdx ? 'true' : 'false');
     });
 
     const active = JOURNEY_STATIONS[selectedStationIdx];
     if (active) {
-      journeyNote.textContent = active.detail[currentLang];
+      journeyNote.textContent = yi?.[`station_${active.id.replaceAll('-', '_')}_detail`] ?? active.detail[currentLang];
       journeySecBtn.hidden = !active.secondarySourceId;
     }
   }
 
   function syncDirectionAndLang(): void {
     const dir = baseLang(currentLang) === 'he' ? 'rtl' : 'ltr';
+    const yi = getYiContent(rawLang)?.YI_CONTEXT_PINS;
     for (const el of [pinsLayer, compassEl, stratLegend, journeyStrip]) {
       el.setAttribute('lang', rawLang);
       el.setAttribute('dir', dir);
     }
-    pinsLayer.setAttribute('aria-label', UI_TEXT.pinsAria[currentLang]);
-    compassEl.setAttribute('aria-label', UI_TEXT.compassAria[currentLang]);
-    stratLegend.setAttribute('aria-label', UI_TEXT.stratTitle[currentLang]);
-    journeyStrip.setAttribute('aria-label', UI_TEXT.journeyTitle[currentLang]);
+    pinsLayer.setAttribute('aria-label', yi?.pinsAria ?? UI_TEXT.pinsAria[currentLang]);
+    compassEl.setAttribute('aria-label', yi?.compassAria ?? UI_TEXT.compassAria[currentLang]);
+    stratLegend.setAttribute('aria-label', yi?.stratTitle ?? UI_TEXT.stratTitle[currentLang]);
+    journeyStrip.setAttribute('aria-label', yi?.journeyTitle ?? UI_TEXT.journeyTitle[currentLang]);
     // Keep compass azimuth tape LTR spatially even in Hebrew so +90° East sits right of 0° North.
     compassMask.setAttribute('dir', 'ltr');
   }

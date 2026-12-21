@@ -15,6 +15,8 @@
  * string and the technical id of a source.
  */
 
+import { getYiContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
+
 export type FeedbackCategory = 'torah' | 'visual' | 'bug' | 'suggestion';
 
 export interface FeedbackContext {
@@ -26,7 +28,7 @@ export interface FeedbackContext {
   quality: string;
   renderer?: string;
   appVersion?: string;
-  lang: 'en' | 'he';
+  lang: AppLang;
   sourceId?: string | null;
   sourceTitle?: string | null;
 }
@@ -162,7 +164,8 @@ for (const [key, pair] of Object.entries(WORDS)) {
   if (/\p{Script=Latin}/u.test(pair[1])) throw new Error(`Latin letters in the Hebrew text of "${key}"`);
 }
 
-const word = (lang: Lang, key: Key): string => WORDS[key][lang === 'he' ? 1 : 0];
+const word = (lang: Lang, key: Key): string =>
+  getYiContent(lang)?.YI_FEEDBACK_WORDS[key] ?? WORDS[key][isRtlLang(lang) ? 1 : 0];
 
 const CATEGORIES: readonly { id: FeedbackCategory; label: Key; hint: Key; tag: Key }[] = [
   { id: 'torah', label: 'torah', hint: 'torahHint', tag: 'tagTorah' },
@@ -444,7 +447,7 @@ export class FeedbackModal {
     const w = (key: Key): string => escapeHtml(word(lang, key));
     const featured = SOURCE_FEATURED.includes(this.category);
     this.element.lang = lang;
-    this.element.dir = lang === 'he' ? 'rtl' : 'ltr';
+    this.element.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
     const head = `
   <header class="fb-head">
     <div>
@@ -603,8 +606,8 @@ export class FeedbackModal {
   /** Use RTL/LTR for empty placeholders so Hebrew hints do not fall back to LTR under dir="auto". */
   private inputDir(name: 'title' | 'details' | 'source' | 'name' | 'email'): 'auto' | 'rtl' | 'ltr' {
     const hasValue = this.values[name].trim().length > 0;
-    if (name === 'email') return hasValue ? 'ltr' : (this.lang === 'he' ? 'rtl' : 'ltr');
-    return hasValue ? 'auto' : (this.lang === 'he' ? 'rtl' : 'ltr');
+    if (name === 'email') return hasValue ? 'ltr' : (isRtlLang(this.lang) ? 'rtl' : 'ltr');
+    return hasValue ? 'auto' : (isRtlLang(this.lang) ? 'rtl' : 'ltr');
   }
 
   private field(name: string): HTMLInputElement {
@@ -639,7 +642,7 @@ export class FeedbackModal {
     if (!subject) return null;
     const title = snapshot?.sourceId === subject.id && snapshot.sourceTitle ? snapshot.sourceTitle : subject.title;
     // A title in the wrong language would put Latin letters on a Hebrew page.
-    return { id: subject.id, title: this.lang === 'he' && /\p{Script=Latin}/u.test(title) ? '' : title };
+    return { id: subject.id, title: isRtlLang(this.lang) && /\p{Script=Latin}/u.test(title) ? '' : title };
   }
 
   private syncSubject(): void {

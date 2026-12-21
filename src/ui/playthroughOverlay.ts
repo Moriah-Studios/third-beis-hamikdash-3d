@@ -18,7 +18,7 @@
 import { recordPlaythroughCompleted } from '../data/progressStore';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { baseLang, getLocalizedSource, type Lang } from '../data/i18n';
+import { baseLang, getLocalizedSource, getYiPlaythroughs, getYiSourceTitle, type Lang } from '../data/i18n';
 import type { SourceEntry } from '../data/sources';
 import { AMAH_STANDARDS, formatHalachicMetric, type AmahStandardId } from '../data/units';
 import { sceneKeysBlocked, type WalkPerspective } from '../cinematic/flythrough';
@@ -159,13 +159,97 @@ function esc(s: string): string {
   return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-const dirWord = (angleDeg: number, isHe: boolean): string => {
+const dirWord = (angleDeg: number, isHe: boolean, isYi = false): string => {
   const a = ((angleDeg % 360) + 540) % 360 - 180;
-  if (Math.abs(a) < 30) return isHe ? 'ישר לפנים' : 'ahead';
-  if (Math.abs(a) > 150) return isHe ? 'מאחור' : 'behind';
-  if (a > 0) return a < 110 ? (isHe ? 'מימין' : 'to the right') : (isHe ? 'אחורנית לימין' : 'back right');
-  return a > -110 ? (isHe ? 'משמאל' : 'to the left') : (isHe ? 'אחורנית לשמאל' : 'back left');
+  if (Math.abs(a) < 30) return isYi ? 'גלייך פאָרויס' : isHe ? 'ישר לפנים' : 'ahead';
+  if (Math.abs(a) > 150) return isYi ? 'הינטן' : isHe ? 'מאחור' : 'behind';
+  if (a > 0) return a < 110 ? (isYi ? 'אויף רעכטס' : isHe ? 'מימין' : 'to the right') : (isYi ? 'הינטן אויף רעכטס' : isHe ? 'אחורנית לימין' : 'back right');
+  return a > -110 ? (isYi ? 'אויף לינקס' : isHe ? 'משמאל' : 'to the left') : (isYi ? 'הינטן אויף לינקס' : isHe ? 'אחורנית לשמאל' : 'back left');
 };
+
+const YI_PT_UI = {
+  listen: 'צוהערן',
+  stop: 'שטעלן אָפּ',
+  walkThere: 'גיי אַהין',
+  hintOhTouch: 'ניצט דעם קנעפּל צו גיין · ציט צו דרייען · דריקט אויפן דיל צו גיין אָדער אויף מענטשן צו רעדן',
+  hintOhDesk: 'פייל־קנעפּלעך צו גיין · שלעפּט צו דרייען · סקראָלט צו זומען · קליקט אויפן דיל צו גיין · שיפט+קליק צו קוקן אויף געביידעס',
+  hintFpTouch: 'ניצט דעם קנעפּל צו גיין · ציט זיך אַרומצוקוקן · דריקט אויף מענטשן, חיות אָדער געביידעס',
+  hintFpDesk: 'פייל־קנעפּלעך צו גיין · שלעפּט זיך אַרומצוקוקן · קליקט אויף מענטשן, זאַכן אָדער געביידעס אינעם מקדש',
+  petLamb: 'גלעט דאָס שעפסל',
+  liftBasket: 'הייב דעם קאָרב',
+  raiseFlask: 'הייב די פלעשל',
+  liftShovel: 'הייב די מחתה',
+  greet: 'גיב שלום',
+  bow: 'בוק זיך',
+  askWay: 'פרעג דעם וועג',
+  rotLeft: 'דריי קוק לינקס',
+  rotRight: 'דריי קוק רעכטס',
+  shoulder: 'נידעריג',
+  angled: 'מיטן',
+  topdown: 'פון אויבן',
+  chooseEra: 'קלייבט אויס אַ תקופה',
+  completeBanner: 'די רייזע איז פאַרטיג!',
+  playMode: 'קוק־מאָדע',
+  modeFp: 'פערזענליך',
+  modeOh: 'פון אויבן',
+  modeStory: 'סיפור',
+  sfx: 'קלאַנג',
+  muted: 'שטיל',
+  sfxTitle: 'קלאַנגען פון גיין און רעדן',
+  detailsTitle: 'קליידער און הלכה',
+  exit: 'אַרויס',
+  nearby: 'נאָענט',
+  arrived: 'אָנגעקומען!',
+  sheepGuideTitle: 'הלכה־ווייזער: וואָס מען זוכט אין אַ שעפסל?',
+  sheepBlemishFound: 'אַ מום געפונען — קוקט אָן אַן אַנדער שעפסל',
+  sheepPickReady: 'קלייבט אויס דאָס שעפסל פאַרן קרבן פסח!',
+  sheepPickPending: 'קלייבט אויס דאָס שעפסל (בודק זייט אַלע 4 סימנים)',
+  sheepCheckAll: 'זייט פלייסיג! בודק זייט אַלע 4 ערטער (עלטער, אויגן, אויערן, פיס) איידער איר באַשטעטיגט דאָס שעפסל פאַרן מזבח!',
+  bikkurimPrompt: (n: number) => `לייגט אַריין 4 פירות פון שבעת המינים אין אייער קאָרב (${n}/4):`,
+  payisPrompt: 'קרייז פונעם פיס פאַר תרומת הדשן — ווי אַזוי גייט איר אַריין אינעם ציילן?',
+  payisOne: 'שטעלט אויס איין פינגער (מען ציילט ניט אידן גלייך)',
+  payisTwo: 'שטעלט אויס צוויי פינגער צו טאָפּלען דעם שאַנס',
+  payisWrong: 'אַ געזונטער כהן שטעלט אויס נאָר איין פינגער — צוויי פינגער מעג נאָר אַ שוואַכער און עס ציילט זיך ניט טאָפּל (יומא כ״ג ע״א). פּרואווט אויסשטעלן איין פינגער!',
+  payisWon: 'דער ממונה רופט אויס ״זיבן און זיבעציג!״ און הייבט אָן צו ציילן אַרום קרייז: 1... 24... 58... 77 — אייער פינגער האָט געוואונען דעם פיס!',
+  payisClaim: 'נעמט די זילבערנע מחתה פאַר תרומת הדשן',
+  goralPrompt: 'ציען די צוויי גורלות פונעם קלפי:',
+  goralShake: 'מישט אויס דעם קלפי מיט ביידע הענט',
+  goralShaken: 'די גורלות זיינען אויסגעמישט אינעם קלפי. לייגט אַריין ביידע הענט אויף איין מאָל און ציט זיי אַרויס!',
+  goralDraw: 'ציט אַרויס ביידע גורלות!',
+  goralDrawn: 'דער גורל ״לה׳״ איז אַרויף אין אייער רעכטער האַנט! דער סגן רופט מיט שמחה: ״אישי כהן גדול, הייבט הויך אייער רעכטע האַנט!״',
+  expand: 'עפענען',
+  hide: 'באַהאַלטן',
+  complete: 'פאַרטיג',
+  nextPrefix: 'ווייטער: ',
+  replay: 'שפּילט נאָכאַמאָל',
+  templeSurroundings: 'אַרום דעם בית המקדש',
+  close: 'פאַרמאַכן',
+  fullSources: 'אַלע מקורות',
+  keepWalking: 'גייט ווייטער',
+  followDir: 'גייט נאָכדער אָנווייזונג',
+  sources: 'מקורות',
+  stepOf: (a: number, b: number) => `שטאַפּל ${a} פון ${b}`,
+  stepShort: (a: number, b: number) => `שטאַפּל ${a}/${b}`,
+  continueStory: 'גייט ווייטער',
+  continueWalk: 'גייט ווייטער צום נעקסטן שטאַפּל',
+  completeJourney: 'ענדיגן די רייזע',
+  toastGreet: 'איר האָט אָפּגעגעבן שלום צו די עולי רגל און כהנים לעבן אייך!',
+  toastBow: 'איר האָט זיך געבוקט מיט יראת המקדש (מדות ב׳, ג׳)',
+  toastLamb: 'אייער תמימ׳דיג שעפסל שפּרינגט פרייליך לעבן אייך!',
+  toastItem: 'איר האָט אויפגעהויבן אייער קרבן־כלי!',
+  toastHere: 'דאָ',
+  toastDist: (m: number) => `אַרום ${m} מ׳`,
+  toastNext: (name: string, dir: string) => `נעקסטע סטאַנציע: ${name} (${dir}) — דריקט ״גיי אַהין״!`,
+  vrDist: (m: number) => `${m} מ׳ פונעם אָרט`,
+  vrNearby: 'נאָענט: ',
+  vrTeleport: 'שפּרינגט צו דער סטאַנציע',
+  vrOpenStation: 'רעדט מיט דעם מענטש',
+  vrNextStep: 'נעקסטער שטאַפּל',
+  vrPayisOne: 'שטעלט אויס איין פינגער',
+  vrPayisWon: 'דער ממונה האָט אויסגערופן ״זיבן און זיבעציג!״ — אייער פינגער האָט געוואונען דעם פיס!',
+  vrGoralDraw: 'ציט אַרויס ביידע גורלות',
+  vrSheepCert: 'באַשטעטיגט דאָס שעפסל פאַרן פסח',
+} as const;
 
 function relativeArrow(
   playerAmos: Vec3,
@@ -357,31 +441,76 @@ export function createPlaythroughOverlay(
     hintTimer = window.setTimeout(dismissHint, ms);
   };
 
+  const yiPt = () => getYiPlaythroughs(lang);
+  const yiSpec = () => (spec ? yiPt()?.YI_PLAYTHROUGHS[spec.id] : undefined);
+  const yiStep = (stepId: string) => yiSpec()?.steps[stepId];
+  const yiInter = (idx = stepIdx) => (spec ? yiPt()?.YI_STEP_INTERACTIONS[spec.id]?.[idx] : undefined);
+  const eraLabel = (e: TempleEraId): string => yiPt()?.YI_ERA_SHORT_LABELS[e] ?? ERA_SHORT_LABELS[e][baseLang(lang)];
+  const roleBadgeText = (): string => yiSpec()?.roleBadge ?? spec!.roleBadge[baseLang(lang)];
+  const completionTitleText = (): string => yiSpec()?.completionTitle ?? current().completion.title[baseLang(lang)];
+  const completionSummaryText = (): string => yiSpec()?.completionSummary ?? current().completion.summary[baseLang(lang)];
+  const stepText = (step: PlaythroughStep) => {
+    const eff = baseLang(lang);
+    const ov = yiStep(step.id);
+    return {
+      location: ov?.location ?? step.location[eff],
+      title: ov?.title ?? step.title[eff],
+      narrative: ov?.narrative ?? step.narrative[eff],
+      prompt: ov?.prompt ?? step.prompt[eff],
+    };
+  };
+  const choiceText = (stepId: string, c: PlaythroughChoice) => {
+    const eff = baseLang(lang);
+    const ov = yiStep(stepId)?.choices[c.id];
+    return {
+      label: ov?.label ?? c.label[eff],
+      feedback: ov?.feedback ?? c.feedback[eff],
+      badge: ov?.badge ?? c.badge?.[eff],
+    };
+  };
+  const badgeText = (b: BilingualText): string => {
+    if (lang === 'yi' && spec) {
+      for (const s of spec.steps) {
+        const res = resolvePlaythroughStep(spec.id, s.id, era, reading);
+        const found = res.step.choices.find((c) => c.badge?.en === b.en);
+        const ovBadge = found ? yiStep(s.id)?.choices[found.id]?.badge : undefined;
+        if (ovBadge) return ovBadge;
+      }
+    }
+    return b[baseLang(lang)];
+  };
+  const actorNameText = (): string => yiInter()?.actorName ?? current().interaction.actorName[baseLang(lang)];
+  const actionVerbText = (): string => yiInter()?.actionVerb ?? current().interaction.actionVerb[baseLang(lang)];
+  const greetingText = (): string => yiInter()?.greeting ?? current().interaction.greeting[baseLang(lang)];
+  const landmarkTitleText = (entry: SourceEntry): string =>
+    (lang === 'yi' ? getYiSourceTitle(lang, entry.id) : undefined) ?? (baseLang(lang) === 'he' ? entry.titleHe : entry.titleEn);
+
   const currentSpokenText = (): string => {
     if (!spec) return '';
     const eff = baseLang(lang);
     if (completed) {
-      return `${current().completion.title[eff]}. ${current().completion.summary[eff]}`;
+      return `${completionTitleText()}. ${completionSummaryText()}`;
     }
     if (inspectedLandmark && !stationOpen && !openBystander && mode !== 'story') {
       const loc = getLocalizedSource(inspectedLandmark.id, lang);
-      const title = baseLang(lang) === 'he' ? inspectedLandmark.titleHe : inspectedLandmark.titleEn;
-      return `${title}. ${loc.summary}`;
+      return `${landmarkTitleText(inspectedLandmark)}. ${loc.summary}`;
     }
     if (openBystander && !stationOpen && mode !== 'story') {
       return `${openBystander.name[eff]}. ${openBystander.speech[eff]}`;
     }
     if (mode === 'story' || stationOpen) {
-      const { step, interaction: interactMeta } = current();
-      return `${step.title[eff]}. ${mode === 'story' ? step.narrative[eff] : interactMeta.greeting[eff]}`;
+      const { step } = current();
+      const st = stepText(step);
+      return `${st.title}. ${mode === 'story' ? st.narrative : greetingText()}`;
     }
     return '';
   };
 
   const speakBtnHtml = (): string => {
     const isHe = baseLang(lang) === 'he';
+    const isYi = lang === 'yi';
     const speaking = Boolean(narrator?.speaking);
-    return `<button type="button" class="pt-mini-btn${speaking ? ' is-sfx-on' : ''}" data-pt-speak aria-pressed="${speaking}">${esc(speaking ? (isHe ? 'עצור' : 'Stop') : (isHe ? 'האזנה' : 'Listen'))}</button>`;
+    return `<button type="button" class="pt-mini-btn${speaking ? ' is-sfx-on' : ''}" data-pt-speak aria-pressed="${speaking}">${esc(speaking ? (isYi ? YI_PT_UI.stop : isHe ? 'עצור' : 'Stop') : (isYi ? YI_PT_UI.listen : isHe ? 'האזנה' : 'Listen'))}</button>`;
   };
 
   const toggleSpeak = (): void => {
@@ -491,21 +620,26 @@ export function createPlaythroughOverlay(
     controlsHint.classList.toggle('is-dismissed', hintDismissed);
     const touch = isTouchDevice();
     if (!hintDismissed) scheduleHintDismiss(5000);
-    controlsHint.textContent = baseLang(lang) === 'he'
+    const isYi = lang === 'yi';
+    controlsHint.textContent = isYi
       ? (mode === 'overhead'
-        ? (touch
-          ? 'השתמש בכפתור התנועה להליכה · גרור לסיבוב הזווית · הקש על רצפה להליכה או על אנשים לשיחה'
-          : 'חיצים להליכה · גרירה לסיבוב זווית · גלילה לזום · לחיצה על רצפה להליכה · מקש ההיסט+לחיצה לבדיקת מבנים')
-        : (touch
-          ? 'השתמש בכפתור התנועה להליכה · גרור למבט סביב · הקש על אנשים, חיות או מבנים במקדש'
-          : 'חיצים להליכה · גרירה למבט סביב · לחיצה על אנשים, חפצים או מבנים במקדש'))
-      : (mode === 'overhead'
-        ? (touch
-          ? 'Use thumbstick to walk · Drag to rotate view · Tap ground to walk or people to talk'
-          : 'WASD walk · Drag to orbit · Scroll zoom · Click ground to walk · Shift-click landmarks to inspect')
-        : (touch
-          ? 'Use thumbstick to walk · Drag to look around · Tap people, animals, or landmarks'
-          : 'WASD walk · Drag to look around · Press E or Click people, animals, or Temple landmarks'));
+        ? (touch ? YI_PT_UI.hintOhTouch : YI_PT_UI.hintOhDesk)
+        : (touch ? YI_PT_UI.hintFpTouch : YI_PT_UI.hintFpDesk))
+      : baseLang(lang) === 'he'
+        ? (mode === 'overhead'
+          ? (touch
+            ? 'השתמש בכפתור התנועה להליכה · גרור לסיבוב הזווית · הקש על רצפה להליכה או על אנשים לשיחה'
+            : 'חיצים להליכה · גרירה לסיבוב זווית · גלילה לזום · לחיצה על רצפה להליכה · מקש ההיסט+לחיצה לבדיקת מבנים')
+          : (touch
+            ? 'השתמש בכפתור התנועה להליכה · גרור למבט סביב · הקש על אנשים, חיות או מבנים במקדש'
+            : 'חיצים להליכה · גרירה למבט סביב · לחיצה על אנשים, חפצים או מבנים במקדש'))
+        : (mode === 'overhead'
+          ? (touch
+            ? 'Use thumbstick to walk · Drag to rotate view · Tap ground to walk or people to talk'
+            : 'WASD walk · Drag to orbit · Scroll zoom · Click ground to walk · Shift-click landmarks to inspect')
+          : (touch
+            ? 'Use thumbstick to walk · Drag to look around · Tap people, animals, or landmarks'
+            : 'WASD walk · Drag to look around · Press E or Click people, animals, or Temple landmarks'));
   };
 
   const renderActionBar = (): void => {
@@ -516,30 +650,31 @@ export function createPlaythroughOverlay(
     }
     actionBar.hidden = false;
     const isHe = baseLang(lang) === 'he';
+    const isYi = lang === 'yi';
     const touch = isTouchDevice();
     const hasUsableProp = props.has('lamb') || props.has('bikkurim_basket') || props.has('shiloach_flask') || props.has('machtah');
     const propLabel = props.has('lamb')
-      ? (isHe ? 'לטף את השה' : 'Pet Lamb')
+      ? (isYi ? YI_PT_UI.petLamb : isHe ? 'לטף את השה' : 'Pet Lamb')
       : props.has('bikkurim_basket')
-        ? (isHe ? 'הנף הטנא' : 'Lift Basket')
+        ? (isYi ? YI_PT_UI.liftBasket : isHe ? 'הנף הטנא' : 'Lift Basket')
         : props.has('shiloach_flask')
-          ? (isHe ? 'הגבה הצלוחית' : 'Raise Flask')
-          : (isHe ? 'הרם מחתה' : 'Lift Shovel');
+          ? (isYi ? YI_PT_UI.raiseFlask : isHe ? 'הגבה הצלוחית' : 'Raise Flask')
+          : (isYi ? YI_PT_UI.liftShovel : isHe ? 'הרם מחתה' : 'Lift Shovel');
 
     actionBar.innerHTML = `
-      <button type="button" class="pt-act-btn" data-pt-act="greet">${esc(isHe ? 'ברך לשלום' : (touch ? 'Greet' : 'Greet (G)'))}</button>
-      <button type="button" class="pt-act-btn" data-pt-act="bow">${esc(isHe ? 'השתחווה' : (touch ? 'Bow' : 'Bow (B)'))}</button>
-      <button type="button" class="pt-act-btn" data-pt-act="ask_dir">${esc(isHe ? 'שאל לדרך' : (touch ? 'Ask Way' : 'Ask Way (H)'))}</button>
+      <button type="button" class="pt-act-btn" data-pt-act="greet">${esc(isYi ? YI_PT_UI.greet : isHe ? 'ברך לשלום' : (touch ? 'Greet' : 'Greet (G)'))}</button>
+      <button type="button" class="pt-act-btn" data-pt-act="bow">${esc(isYi ? YI_PT_UI.bow : isHe ? 'השתחווה' : (touch ? 'Bow' : 'Bow (B)'))}</button>
+      <button type="button" class="pt-act-btn" data-pt-act="ask_dir">${esc(isYi ? YI_PT_UI.askWay : isHe ? 'שאל לדרך' : (touch ? 'Ask Way' : 'Ask Way (H)'))}</button>
       ${hasUsableProp ? `<button type="button" class="pt-act-btn pt-act-gold" data-pt-act="use_item">${esc(propLabel)}</button>` : ''}
       <span class="pt-act-sep" aria-hidden="true"></span>
       <span class="pt-rot-pair" dir="ltr">
-        <button type="button" class="pt-act-btn" data-pt-rot="left" title="${isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}" aria-label="${isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}">${ROT_LEFT_SVG}</button>
-        <button type="button" class="pt-act-btn" data-pt-rot="right" title="${isHe ? 'סובב מבט ימינה' : 'Rotate view right'}" aria-label="${isHe ? 'סובב מבט ימינה' : 'Rotate view right'}">${ROT_RIGHT_SVG}</button>
+        <button type="button" class="pt-act-btn" data-pt-rot="left" title="${isYi ? YI_PT_UI.rotLeft : isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}" aria-label="${isYi ? YI_PT_UI.rotLeft : isHe ? 'סובב מבט שמאלה' : 'Rotate view left'}">${ROT_LEFT_SVG}</button>
+        <button type="button" class="pt-act-btn" data-pt-rot="right" title="${isYi ? YI_PT_UI.rotRight : isHe ? 'סובב מבט ימינה' : 'Rotate view right'}" aria-label="${isYi ? YI_PT_UI.rotRight : isHe ? 'סובב מבט ימינה' : 'Rotate view right'}">${ROT_RIGHT_SVG}</button>
       </span>
       ${mode === 'overhead' ? `
-        <button type="button" class="pt-act-btn${overheadPreset === 'shoulder' ? ' is-on' : ''}" data-pt-angle="shoulder">${esc(isHe ? 'כתף' : 'Low')}</button>
-        <button type="button" class="pt-act-btn${overheadPreset === 'angled' ? ' is-on' : ''}" data-pt-angle="angled">${esc(isHe ? 'אלכסוני' : 'Mid')}</button>
-        <button type="button" class="pt-act-btn${overheadPreset === 'topdown' ? ' is-on' : ''}" data-pt-angle="topdown">${esc(isHe ? 'ממעוף' : 'Top')}</button>
+        <button type="button" class="pt-act-btn${overheadPreset === 'shoulder' ? ' is-on' : ''}" data-pt-angle="shoulder">${esc(isYi ? YI_PT_UI.shoulder : isHe ? 'כתף' : 'Low')}</button>
+        <button type="button" class="pt-act-btn${overheadPreset === 'angled' ? ' is-on' : ''}" data-pt-angle="angled">${esc(isYi ? YI_PT_UI.angled : isHe ? 'אלכסוני' : 'Mid')}</button>
+        <button type="button" class="pt-act-btn${overheadPreset === 'topdown' ? ' is-on' : ''}" data-pt-angle="topdown">${esc(isYi ? YI_PT_UI.topdown : isHe ? 'ממעוף' : 'Top')}</button>
       ` : ''}
     `;
   };
@@ -554,76 +689,80 @@ export function createPlaythroughOverlay(
     }
     compass.hidden = false;
     const isHe = baseLang(lang) === 'he';
+    const isYi = lang === 'yi';
     const eff = baseLang(lang);
     const meta = PLAYTHROUGH_META[spec.id];
-    const { step, interaction: interact } = current();
+    const { step } = current();
     const total = spec.steps.length;
     const dress = getDressNote(meta.role, era, props.has('bigdei_lavan'));
 
     const eraOptions = meta.availableEras.map((e) =>
-      `<option value="${e}"${e === era ? ' selected' : ''}>${esc(ERA_SHORT_LABELS[e][eff])}</option>`,
+      `<option value="${e}"${e === era ? ' selected' : ''}>${esc(eraLabel(e))}</option>`,
     ).join('');
 
     const stepLabel = completed
-      ? (isHe ? 'המסע הושלם!' : 'Journey Complete!')
-      : `${interact.actionVerb[eff]} — ${interact.actorName[eff]}`;
+      ? (isYi ? YI_PT_UI.completeBanner : isHe ? 'המסע הושלם!' : 'Journey Complete!')
+      : `${actionVerbText()} — ${actorNameText()}`;
 
-    const modeBtn = (m: PlaythroughPlayMode, en: string, he: string) =>
-      `<button type="button" class="pt-mode-btn${mode === m ? ' is-active' : ''}" data-pt-mode="${m}" aria-pressed="${mode === m}">${esc(isHe ? he : en)}</button>`;
+    const modeBtn = (m: PlaythroughPlayMode, en: string, he: string, yiTxt: string) =>
+      `<button type="button" class="pt-mode-btn${mode === m ? ' is-active' : ''}" data-pt-mode="${m}" aria-pressed="${mode === m}">${esc(isYi ? yiTxt : isHe ? he : en)}</button>`;
 
     compass.innerHTML = `
       <div class="pt-compass-row">
         <div class="pt-compass-left">
-          <span class="pt-role">${esc(spec.roleBadge[eff])}</span>
+          <span class="pt-role">${esc(roleBadgeText())}</span>
           <span class="pt-progress" dir="ltr">${stepIdx + 1}/${total}</span>
-          <select class="pt-era-select" data-pt-era aria-label="${isHe ? 'בחר תקופה' : 'Choose Era'}">${eraOptions}</select>
+          <select class="pt-era-select" data-pt-era aria-label="${isYi ? YI_PT_UI.chooseEra : isHe ? 'בחר תקופה' : 'Choose Era'}">${eraOptions}</select>
         </div>
         <div class="pt-compass-mid">
-          ${mode !== 'story' ? `<span class="pt-compass-dist" data-pt-dist>${lastDistHtml || `${TARGET_DOT_SVG}<span>${esc(isHe ? 'קרוב' : 'Nearby')}</span>`}</span>` : ''}
+          ${mode !== 'story' ? `<span class="pt-compass-dist" data-pt-dist>${lastDistHtml || `${TARGET_DOT_SVG}<span>${esc(isYi ? YI_PT_UI.nearby : isHe ? 'קרוב' : 'Nearby')}</span>`}</span>` : ''}
           <span class="pt-compass-obj" title="${esc(stepLabel)}">${esc(stepLabel)}</span>
         </div>
         <div class="pt-compass-right">
-          <div class="pt-mode-group" role="group" aria-label="${isHe ? 'מצב תצוגה' : 'Play Mode'}">
-            ${modeBtn('first_person', '1st Person', 'גוף ראשון')}
-            ${modeBtn('overhead', 'Overhead', 'מבט על')}
-            ${modeBtn('story', 'Story', 'סיפור')}
+          <div class="pt-mode-group" role="group" aria-label="${isYi ? YI_PT_UI.playMode : isHe ? 'מצב תצוגה' : 'Play Mode'}">
+            ${modeBtn('first_person', '1st Person', 'גוף ראשון', YI_PT_UI.modeFp)}
+            ${modeBtn('overhead', 'Overhead', 'מבט על', YI_PT_UI.modeOh)}
+            ${modeBtn('story', 'Story', 'סיפור', YI_PT_UI.modeStory)}
           </div>
           ${mode !== 'story' && !completed ? `
             <button type="button" class="pt-mini-btn pt-auto-btn${isAutoWalking ? ' is-walking' : ''}" data-pt-autowalk>
-              ${esc(isAutoWalking ? (isHe ? 'עצור' : 'Stop') : (isHe ? 'הלך ליעד' : 'Walk There'))}
+              ${esc(isAutoWalking ? (isYi ? YI_PT_UI.stop : isHe ? 'עצור' : 'Stop') : (isYi ? YI_PT_UI.walkThere : isHe ? 'הלך ליעד' : 'Walk There'))}
             </button>
           ` : ''}
-          <button type="button" class="pt-mini-btn${sfxOn ? ' is-sfx-on' : ''}" data-pt-sfx aria-pressed="${sfxOn}" title="${isHe ? 'צלילי הליכה ואינטראקציה' : 'Toggle walkthrough sounds'}">
-            ${esc(sfxOn ? (isHe ? 'צליל' : 'SFX') : (isHe ? 'מושתק' : 'Muted'))}
+          <button type="button" class="pt-mini-btn${sfxOn ? ' is-sfx-on' : ''}" data-pt-sfx aria-pressed="${sfxOn}" title="${isYi ? YI_PT_UI.sfxTitle : isHe ? 'צלילי הליכה ואינטראקציה' : 'Toggle walkthrough sounds'}">
+            ${esc(sfxOn ? (isYi ? YI_PT_UI.sfx : isHe ? 'צליל' : 'SFX') : (isYi ? YI_PT_UI.muted : isHe ? 'מושתק' : 'Muted'))}
           </button>
-          <button type="button" class="pt-mini-btn" data-pt-details aria-expanded="${showCompassDetails}" aria-label="${esc(isHe ? 'לבוש והלכה' : 'Attire & Halachah')}" title="${esc(isHe ? 'לבוש והלכה' : 'Attire & Halachah')}">${INFO_SVG}</button>
+          <button type="button" class="pt-mini-btn" data-pt-details aria-expanded="${showCompassDetails}" aria-label="${esc(isYi ? YI_PT_UI.detailsTitle : isHe ? 'לבוש והלכה' : 'Attire & Halachah')}" title="${esc(isYi ? YI_PT_UI.detailsTitle : isHe ? 'לבוש והלכה' : 'Attire & Halachah')}">${INFO_SVG}</button>
         </div>
-        <button type="button" class="pt-mini-btn pt-compass-exit" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
+        <button type="button" class="pt-mini-btn pt-compass-exit" data-pt-close>${esc(isYi ? YI_PT_UI.exit : isHe ? 'סיום' : 'Exit')}</button>
       </div>
       <div class="pt-compass-sub">
         <span class="pt-dress-note">${esc(dress[eff])}</span>
-        ${badges.length ? `<span class="pt-inv-inline">${badges.map((b) => `<i class="pt-badge">• ${esc(b[eff])}</i>`).join('')}</span>` : ''}
+        ${badges.length ? `<span class="pt-inv-inline">${badges.map((b) => `<i class="pt-badge">• ${esc(badgeText(b))}</i>`).join('')}</span>` : ''}
       </div>
     `;
     compass.classList.toggle('show-details', showCompassDetails);
     compassDistEl = compass.querySelector('[data-pt-dist]');
     compassAutoBtn = compass.querySelector('[data-pt-autowalk]');
-    compass.setAttribute('aria-label', step.title[eff]);
+    compass.setAttribute('aria-label', stepText(step).title);
   };
 
   /** Render hands-on Sheep Inspection (Bedikas Mumim) mini-game for Pesach Step 1! */
   const renderSheepMiniGame = (isHe: boolean): string => {
+    const isYi = lang === 'yi';
     const eff = isHe ? 'he' : 'en';
     const cand = SHEEP_CANDIDATES[sheepIdx]!;
+    const ovCand = (cId: string) => yiPt()?.YI_SHEEP_CANDIDATES[cId];
     const checked = sheepChecked.get(cand.id) ?? new Set<string>();
     const allChecked = cand.checks.every((ch) => checked.has(ch.id));
     const foundBlemish = cand.checks.some((ch) => checked.has(ch.id) && !ch.ok);
+    const guideItems = isYi && yiPt() ? yiPt()!.YI_SHEEP_GUIDE : SHEEP_INSPECTION_GUIDE.map((g) => g[eff]);
 
     return `
       <details class="pt-guide-box">
-        <summary>${esc(isHe ? 'מדריך בדיקת מומים: מה מחפשים בכבש?' : 'Halachic Guide: What to Look For')}</summary>
+        <summary>${esc(isYi ? YI_PT_UI.sheepGuideTitle : isHe ? 'מדריך בדיקת מומים: מה מחפשים בכבש?' : 'Halachic Guide: What to Look For')}</summary>
         <ul class="pt-guide-list">
-          ${SHEEP_INSPECTION_GUIDE.map((g) => `<li>${esc(g[eff])}</li>`).join('')}
+          ${guideItems.map((g) => `<li>${esc(g)}</li>`).join('')}
         </ul>
       </details>
       <div class="pt-cand-tabs">
@@ -632,17 +771,17 @@ export function createPlaythroughOverlay(
           const hasBad = st ? c.checks.some((ch) => st.has(ch.id) && !ch.ok) : false;
           const allGood = st ? c.checks.every((ch) => st.has(ch.id) && ch.ok) : false;
           const mark = hasBad ? ' ×' : allGood ? ` ${CHECK_SVG}` : '';
-          return `<button type="button" class="pt-cand-tab${idx === sheepIdx ? ' is-active' : ''}${hasBad ? ' is-bad' : ''}${allGood ? ' is-good' : ''}" data-pt-sheep-idx="${idx}">${esc(c.name[eff])}${mark}</button>`;
+          return `<button type="button" class="pt-cand-tab${idx === sheepIdx ? ' is-active' : ''}${hasBad ? ' is-bad' : ''}${allGood ? ' is-good' : ''}" data-pt-sheep-idx="${idx}">${esc(ovCand(c.id)?.name ?? c.name[eff])}${mark}</button>`;
         }).join('')}
       </div>
       <div class="pt-cand-card">
-        <p class="pt-cand-sum">${esc(cand.summary[eff])}</p>
+        <p class="pt-cand-sum">${esc(ovCand(cand.id)?.summary ?? cand.summary[eff])}</p>
         <div class="pt-check-grid">
           ${cand.checks.map((ch) => {
             const done = checked.has(ch.id);
             const cls = done ? (ch.ok ? ' is-ok' : ' is-bad') : '';
             const icon = done ? (ch.ok ? `${CHECK_SVG} ` : '× ') : '• ';
-            return `<button type="button" class="pt-check-btn${cls}" data-pt-sheep-check="${ch.id}">${icon}${esc(ch.label[eff])}</button>`;
+            return `<button type="button" class="pt-check-btn${cls}" data-pt-sheep-check="${ch.id}">${icon}${esc(ovCand(cand.id)?.checks[ch.id]?.label ?? ch.label[eff])}</button>`;
           }).join('')}
         </div>
         ${sheepMsg ? `
@@ -655,10 +794,10 @@ export function createPlaythroughOverlay(
           <button type="button" class="pt-btn pt-btn-primary" data-pt-sheep-pick ${foundBlemish ? 'disabled' : ''}>
             ${esc(
               foundBlemish
-                ? (isHe ? 'נמצא פסול — בדוק כבש אחר' : 'Blemish Found — Inspect Another')
+                ? (isYi ? YI_PT_UI.sheepBlemishFound : isHe ? 'נמצא פסול — בדוק כבש אחר' : 'Blemish Found — Inspect Another')
                 : allChecked
-                  ? (isHe ? 'בחר כבש זה לקרבן פסח!' : 'Choose This Lamb for Pesach!')
-                  : (isHe ? 'בחר כבש זה (בדוק כל 4 הסימנים)' : 'Select This Lamb (Check all 4 first)'),
+                  ? (isYi ? YI_PT_UI.sheepPickReady : isHe ? 'בחר כבש זה לקרבן פסח!' : 'Choose This Lamb for Pesach!')
+                  : (isYi ? YI_PT_UI.sheepPickPending : isHe ? 'בחר כבש זה (בדוק כל 4 הסימנים)' : 'Select This Lamb (Check all 4 first)'),
             )}
           </button>
         </div>
@@ -668,14 +807,16 @@ export function createPlaythroughOverlay(
 
   /** Render hands-on Seven-Species Bikkurim Basket Builder for Shavuos Step 1! */
   const renderBikkurimMiniGame = (isHe: boolean): string => {
+    const isYi = lang === 'yi';
     const eff = isHe ? 'he' : 'en';
     const count = bikkurimPacked.size;
     return `
-      <div class="pt-prompt">${esc(isHe ? `בחר 4 פירות משבעת המינים לטנא שלך (${count}/4):` : `Pack 4 valid Seven-Species fruits into your basket (${count}/4):`)}</div>
+      <div class="pt-prompt">${esc(isYi ? YI_PT_UI.bikkurimPrompt(count) : isHe ? `בחר 4 פירות משבעת המינים לטנא שלך (${count}/4):` : `Pack 4 valid Seven-Species fruits into your basket (${count}/4):`)}</div>
       <div class="pt-check-grid">
         ${BIKKURIM_ORCHARD_ITEMS.map((item) => {
           const chosen = bikkurimPacked.has(item.id);
-          return `<button type="button" class="pt-check-btn${chosen ? ' is-ok' : ''}" data-pt-fruit="${item.id}" ${chosen ? 'disabled' : ''}>${chosen ? `${CHECK_SVG} ` : '+ '}${esc(item.label[eff])}</button>`;
+          const lbl = yiPt()?.YI_BIKKURIM_ITEMS[item.id]?.label ?? item.label[eff];
+          return `<button type="button" class="pt-check-btn${chosen ? ' is-ok' : ''}" data-pt-fruit="${item.id}" ${chosen ? 'disabled' : ''}>${chosen ? `${CHECK_SVG} ` : '+ '}${esc(lbl)}</button>`;
         }).join('')}
       </div>
       ${bikkurimMsg ? `
@@ -688,54 +829,58 @@ export function createPlaythroughOverlay(
 
   /** Render hands-on Morning Payis Finger-Count Lottery for Kohen Step 2! */
   const renderPayisMiniGame = (isHe: boolean): string => {
+    const isYi = lang === 'yi';
     const eff = isHe ? 'he' : 'en';
     return `
-    <div class="pt-prompt">${esc(isHe ? 'מעגל הפיס לתרומת הדשן — כיצד תשתתף במניין?' : 'Circle of Kohanim for Terumas HaDeshen — how do you join the count?')}</div>
+    <div class="pt-prompt">${esc(isYi ? YI_PT_UI.payisPrompt : isHe ? 'מעגל הפיס לתרומת הדשן — כיצד תשתתף במניין?' : 'Circle of Kohanim for Terumas HaDeshen — how do you join the count?')}</div>
     ${payisStage === 'ready' ? `
       <div class="pt-choices">
-        <button type="button" class="pt-choice" data-pt-payis="one">${esc(isHe ? 'הושט אצבע אחת (אין מונין את ישראל לגולגולתם)' : 'Extend 1 Finger (never counting people directly)')}</button>
-        <button type="button" class="pt-choice${payisWrongMsg ? ' is-wrong' : ''}" data-pt-payis="two">${esc(isHe ? 'הושט שתי אצבעות להכפיל את הסיכוי' : 'Extend 2 Fingers to double your chances')}</button>
+        <button type="button" class="pt-choice" data-pt-payis="one">${esc(isYi ? YI_PT_UI.payisOne : isHe ? 'הושט אצבע אחת (אין מונין את ישראל לגולגולתם)' : 'Extend 1 Finger (never counting people directly)')}</button>
+        <button type="button" class="pt-choice${payisWrongMsg ? ' is-wrong' : ''}" data-pt-payis="two">${esc(isYi ? YI_PT_UI.payisTwo : isHe ? 'הושט שתי אצבעות להכפיל את הסיכוי' : 'Extend 2 Fingers to double your chances')}</button>
       </div>
       ${payisWrongMsg ? `
         <div class="pt-feedback is-try">
           <p class="pt-fb-text">${esc(payisWrongMsg.text[eff])}</p>
           <div class="pt-fb-foot">
             <span class="pt-cite">${esc(payisWrongMsg.citation[eff])}</span>
-            ${payisWrongMsg.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${payisWrongMsg.sourceId}">${isHe ? 'למקורות' : 'Sources'}</button>` : ''}
+            ${payisWrongMsg.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${payisWrongMsg.sourceId}">${isYi ? YI_PT_UI.sources : isHe ? 'למקורות' : 'Sources'}</button>` : ''}
           </div>
         </div>
       ` : ''}
     ` : `
       <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(isHe ? 'הממונה מכריז ״שבעים ושבע!״ ומתחיל לספור סביב המעגל: 1... 24... 58... 77 — אצבעך זכתה בפיס!' : 'The Memuneh calls “77!” and counts around the circle: 1… 24… 58… 77 — your finger wins the Payis!')}</p>
+        <p class="pt-fb-text">${esc(isYi ? YI_PT_UI.payisWon : isHe ? 'הממונה מכריז ״שבעים ושבע!״ ומתחיל לספור סביב המעגל: 1... 24... 58... 77 — אצבעך זכתה בפיס!' : 'The Memuneh calls “77!” and counts around the circle: 1… 24… 58… 77 — your finger wins the Payis!')}</p>
       </div>
       <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-payis="claim">${esc(isHe ? 'קח את מחתת הכסף לתרומת הדשן' : 'Take the Silver Machtah Shovel')}</button>
+        <button type="button" class="pt-btn pt-btn-primary" data-pt-payis="claim">${esc(isYi ? YI_PT_UI.payisClaim : isHe ? 'קח את מחתת הכסף לתרומת הדשן' : 'Take the Silver Machtah Shovel')}</button>
       </div>
     `}
   `;
   };
 
   /** Render hands-on Yom Kippur Golden Kalpi Draw for Step 1! */
-  const renderGoralMiniGame = (isHe: boolean): string => `
-    <div class="pt-prompt">${esc(isHe ? 'הגרלת שני השעירים לפני הקלפי:' : 'Drawing the Two Lots from the Kalpi:')}</div>
+  const renderGoralMiniGame = (isHe: boolean): string => {
+    const isYi = lang === 'yi';
+    return `
+    <div class="pt-prompt">${esc(isYi ? YI_PT_UI.goralPrompt : isHe ? 'הגרלת שני השעירים לפני הקלפי:' : 'Drawing the Two Lots from the Kalpi:')}</div>
     ${goralStage === 'ready' ? `
       <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="shake">${esc(isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi')}</button>
+        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="shake">${esc(isYi ? YI_PT_UI.goralShake : isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi')}</button>
       </div>
     ` : goralStage === 'shaken' ? `
       <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(isHe ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את שני הגורלות!' : 'The lots are mixed inside the urn. Plunge both hands in at once to draw!')}</p>
+        <p class="pt-fb-text">${esc(isYi ? YI_PT_UI.goralShaken : isHe ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את שני הגורלות!' : 'The lots are mixed inside the urn. Plunge both hands in at once to draw!')}</p>
       </div>
       <div class="pt-footer">
-        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="draw">${esc(isHe ? 'העלה את שני הגורלות בשתי ידיך!' : 'Draw Both Lots!')}</button>
+        <button type="button" class="pt-btn pt-btn-primary" data-pt-goral="draw">${esc(isYi ? YI_PT_UI.goralDraw : isHe ? 'העלה את שני הגורלות בשתי ידיך!' : 'Draw Both Lots!')}</button>
       </div>
     ` : `
       <div class="pt-feedback is-ok">
-        <p class="pt-fb-text">${esc(isHe ? 'גורל ״לה׳״ עלה בימינך! הסגן קורא בשמחה: ״אישי כהן גדול, הגבה ימינך!״' : 'The lot “LaHashem” rose in your right hand! The Segan cries joyfully: “My master Kohen Gadol, raise your right hand high!”')}</p>
+        <p class="pt-fb-text">${esc(isYi ? YI_PT_UI.goralDrawn : isHe ? 'גורל ״לה׳״ עלה בימינך! הסגן קורא בשמחה: ״אישי כהן גדול, הגבה ימינך!״' : 'The lot “LaHashem” rose in your right hand! The Segan cries joyfully: “My master Kohen Gadol, raise your right hand high!”')}</p>
       </div>
     `}
   `;
+  };
 
   const focusAction = (): void => {
     if (card.hidden || sceneKeysBlocked()) return;
@@ -785,36 +930,38 @@ export function createPlaythroughOverlay(
       return;
     }
     const isHe = baseLang(lang) === 'he';
+    const isYi = lang === 'yi';
     const eff = baseLang(lang);
 
     card.classList.toggle('is-collapsed', collapsed);
-    const toggle = `<button type="button" class="pt-mini-btn" data-pt-toggle aria-expanded="${!collapsed}">${collapsed ? (isHe ? 'הרחב' : 'Expand') : (isHe ? 'מזער' : 'Hide')}</button>`;
+    const toggle = `<button type="button" class="pt-mini-btn" data-pt-toggle aria-expanded="${!collapsed}">${collapsed ? (isYi ? YI_PT_UI.expand : isHe ? 'הרחב' : 'Expand') : (isYi ? YI_PT_UI.hide : isHe ? 'מזער' : 'Hide')}</button>`;
 
     // Completion card
     if (completed) {
       card.hidden = false;
       const nextIdx = (PLAYTHROUGH_SUMMARIES.findIndex((s) => s.id === spec!.id) + 1) % PLAYTHROUGH_SUMMARIES.length;
       const nextSummary = PLAYTHROUGH_SUMMARIES[nextIdx]!;
+      const nextTitle = yiPt()?.YI_PLAYTHROUGHS[nextSummary.id]?.title ?? nextSummary[eff].title;
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
-            <span class="pt-role">${esc(spec.roleBadge[eff])}</span>
-            <span class="pt-progress">${isHe ? 'הושלם' : 'Complete'}</span>
+            <span class="pt-role">${esc(roleBadgeText())}</span>
+            <span class="pt-progress">${isYi ? YI_PT_UI.complete : isHe ? 'הושלם' : 'Complete'}</span>
           </div>
           <div class="pt-head-btns">
             ${speakBtnHtml()}
             ${toggle}
-            <button type="button" class="pt-mini-btn" data-pt-close>${esc(isHe ? 'סיום' : 'Exit')}</button>
+            <button type="button" class="pt-mini-btn" data-pt-close>${esc(isYi ? YI_PT_UI.exit : isHe ? 'סיום' : 'Exit')}</button>
           </div>
         </div>
-        <h3 class="pt-title pt-done-title">${esc(current().completion.title[eff])}</h3>
-        <p class="pt-body">${esc(current().completion.summary[eff])}</p>
-        ${badges.length ? `<div class="pt-badges">${badges.map((b) => `<span class="pt-badge">• ${esc(b[eff])}</span>`).join('')}</div>` : ''}
+        <h3 class="pt-title pt-done-title">${esc(completionTitleText())}</h3>
+        <p class="pt-body">${esc(completionSummaryText())}</p>
+        ${badges.length ? `<div class="pt-badges">${badges.map((b) => `<span class="pt-badge">• ${esc(badgeText(b))}</span>`).join('')}</div>` : ''}
         <div class="pt-footer">
           <button type="button" class="pt-btn pt-btn-primary" data-pt-next-journey="${nextSummary.id}">
-            ${isHe ? 'המסלול הבא: ' : 'Next: '}${esc(nextSummary[eff].title)}
+            ${isYi ? YI_PT_UI.nextPrefix : isHe ? 'המסלול הבא: ' : 'Next: '}${esc(nextTitle)}
           </button>
-          <button type="button" class="pt-btn" data-pt-replay>${isHe ? 'שחק שוב' : 'Replay'}</button>
+          <button type="button" class="pt-btn" data-pt-replay>${isYi ? YI_PT_UI.replay : isHe ? 'שחק שוב' : 'Replay'}</button>
         </div>
       `;
       return;
@@ -828,19 +975,19 @@ export function createPlaythroughOverlay(
       card.innerHTML = `
         <div class="pt-head">
           <div class="pt-head-meta">
-            <span class="pt-role">${esc(isHe ? 'סביבת המקדש' : 'Temple Surroundings')}</span>
+            <span class="pt-role">${esc(isYi ? YI_PT_UI.templeSurroundings : isHe ? 'סביבת המקדש' : 'Temple Surroundings')}</span>
           </div>
           <div class="pt-head-btns">
             ${speakBtnHtml()}
             ${toggle}
-            <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'סגור' : 'Close')}</button>
+            <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isYi ? YI_PT_UI.close : isHe ? 'סגור' : 'Close')}</button>
           </div>
         </div>
-        <h3 class="pt-title">${esc(isHe ? entry.titleHe : entry.titleEn)}</h3>
+        <h3 class="pt-title">${esc(landmarkTitleText(entry))}</h3>
         <p class="pt-body">${esc(loc.summary)}</p>
         <div class="pt-fb-foot">
           <span class="pt-cite">${esc(loc.dimension ? formatHalachicMetric(loc.dimension, reading.amahStandard, { isArchaeology: entry.category === 'archaeology' }) : '')}</span>
-          <button type="button" class="pt-src-link" data-pt-src="${entry.id}">${isHe ? 'פתח מקורות מלאים' : 'Full Sources'}</button>
+          <button type="button" class="pt-src-link" data-pt-src="${entry.id}">${isYi ? YI_PT_UI.fullSources : isHe ? 'פתח מקורות מלאים' : 'Full Sources'}</button>
         </div>
       `;
       return;
@@ -859,7 +1006,7 @@ export function createPlaythroughOverlay(
           <div class="pt-head-btns">
             ${speakBtnHtml()}
             ${toggle}
-            <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>
+            <button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isYi ? YI_PT_UI.keepWalking : isHe ? 'חזור להליכה' : 'Keep Walking')}</button>
           </div>
         </div>
         <h3 class="pt-title">${esc(b.name[eff])}</h3>
@@ -873,8 +1020,8 @@ export function createPlaythroughOverlay(
         <div class="pt-fb-foot">
           <span class="pt-cite">${esc(b.citation[eff])}</span>
           <div class="pt-head-btns">
-            ${b.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${b.sourceId}">${isHe ? 'למקורות' : 'Sources'}</button>` : ''}
-            ${dir ? `<button type="button" class="pt-btn pt-btn-primary pt-btn-sm" data-pt-follow-dir>${esc(isHe ? 'צעד לפי ההכוונה' : 'Follow Directions')}</button>` : ''}
+            ${b.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${b.sourceId}">${isYi ? YI_PT_UI.sources : isHe ? 'למקורות' : 'Sources'}</button>` : ''}
+            ${dir ? `<button type="button" class="pt-btn pt-btn-primary pt-btn-sm" data-pt-follow-dir>${esc(isYi ? YI_PT_UI.followDir : isHe ? 'צעד לפי ההכוונה' : 'Follow Directions')}</button>` : ''}
           </div>
         </div>
       `;
@@ -889,13 +1036,14 @@ export function createPlaythroughOverlay(
 
     card.hidden = false;
     const { step, interaction: interact } = current();
+    const st = stepText(step);
     const eraNote = step.note;
     const topics = interact.topics;
     const total = spec.steps.length;
     const canAdvance = picked?.correct === true;
     const nextBtnLabel = stepIdx + 1 < total
-      ? (mode === 'story' ? (isHe ? 'המשך לשלב הבא' : 'Continue') : (isHe ? 'המשך ללכת לשלב הבא' : 'Continue Walking'))
-      : (isHe ? 'סיום המסע' : 'Complete Journey');
+      ? (mode === 'story' ? (isYi ? YI_PT_UI.continueStory : isHe ? 'המשך לשלב הבא' : 'Continue') : (isYi ? YI_PT_UI.continueWalk : isHe ? 'המשך ללכת לשלב הבא' : 'Continue Walking'))
+      : (isYi ? YI_PT_UI.completeJourney : isHe ? 'סיום המסע' : 'Complete Journey');
 
     // Interactive hands-on mini-games in 1st-Person / Overhead mode before step is solved!
     const useSheepGame = mode !== 'story' && !canAdvance && step.id === 'pesach_acquire';
@@ -907,20 +1055,20 @@ export function createPlaythroughOverlay(
     card.innerHTML = `
       <div class="pt-head">
         <div class="pt-head-meta">
-          <span class="pt-role">${esc(interact.actorName[eff])}</span>
-          <span class="pt-progress">${isHe ? `שלב ${stepIdx + 1} מתוך ${total}` : `Step ${stepIdx + 1} / ${total}`}</span>
+          <span class="pt-role">${esc(actorNameText())}</span>
+          <span class="pt-progress">${isYi ? YI_PT_UI.stepOf(stepIdx + 1, total) : isHe ? `שלב ${stepIdx + 1} מתוך ${total}` : `Step ${stepIdx + 1} / ${total}`}</span>
         </div>
         <div class="pt-head-btns">
           ${speakBtnHtml()}
           ${toggle}
-          ${mode === 'story' ? '' : `<button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isHe ? 'חזור להליכה' : 'Keep Walking')}</button>`}
+          ${mode === 'story' ? '' : `<button type="button" class="pt-mini-btn" data-pt-dismiss>${esc(isYi ? YI_PT_UI.keepWalking : isHe ? 'חזור להליכה' : 'Keep Walking')}</button>`}
         </div>
       </div>
       <div class="pt-bar"><i style="width:${((stepIdx + (canAdvance ? 1 : 0.2)) / total) * 100}%"></i></div>
-      ${collapsed ? `<div class="pt-collapsed-title">${esc(step.title[eff])}</div>` : `
-        <div class="pt-loc">${esc(`${step.location[eff]} · ${ERA_SHORT_LABELS[era][eff]}`)}</div>
-        <h3 class="pt-title">${esc(step.title[eff])}</h3>
-        <p class="pt-body">${esc(mode === 'story' ? step.narrative[eff] : interact.greeting[eff])}</p>
+      ${collapsed ? `<div class="pt-collapsed-title">${esc(st.title)}</div>` : `
+        <div class="pt-loc">${esc(`${st.location} · ${eraLabel(era)}`)}</div>
+        <h3 class="pt-title">${esc(st.title)}</h3>
+        <p class="pt-body">${esc(mode === 'story' ? st.narrative : greetingText())}</p>
         ${eraNote ? `<p class="pt-dir-box">${esc(eraNote[eff])}</p>` : ''}
         ${topics.length && !canAdvance ? `
           <div class="pt-convo-wrap">
@@ -937,21 +1085,21 @@ export function createPlaythroughOverlay(
           useBikkurimGame ? renderBikkurimMiniGame(isHe) :
             usePayisGame ? renderPayisMiniGame(isHe) :
               useGoralGame ? renderGoralMiniGame(isHe) : `
-          <div class="pt-prompt">${esc(step.prompt[eff])}</div>
+          <div class="pt-prompt">${esc(st.prompt)}</div>
           <div class="pt-choices">
             ${step.choices.map((c) => {
               const isPicked = picked?.id === c.id;
               const cls = isPicked ? (c.correct ? ' is-correct' : ' is-wrong') : (canAdvance && c.correct ? ' is-correct' : '');
-              return `<button type="button" class="pt-choice${cls}" data-pt-choice="${c.id}" ${canAdvance && !isPicked ? 'disabled' : ''}>${esc(c.label[eff])}</button>`;
+              return `<button type="button" class="pt-choice${cls}" data-pt-choice="${c.id}" ${canAdvance && !isPicked ? 'disabled' : ''}>${esc(choiceText(step.id, c).label)}</button>`;
             }).join('')}
           </div>
         `}
         ${!hasMiniGame && picked ? `
           <div class="pt-feedback ${picked.correct ? 'is-ok' : 'is-try'}">
-            <p class="pt-fb-text">${esc(picked.feedback[eff])}</p>
+            <p class="pt-fb-text">${esc(choiceText(step.id, picked).feedback)}</p>
             <div class="pt-fb-foot">
               <span class="pt-cite">${esc(picked.citation[eff])}</span>
-              ${picked.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${picked.sourceId}">${isHe ? 'למקורות' : 'Sources'}</button>` : ''}
+              ${picked.sourceId ? `<button type="button" class="pt-src-link" data-pt-src="${picked.sourceId}">${isYi ? YI_PT_UI.sources : isHe ? 'למקורות' : 'Sources'}</button>` : ''}
             </div>
           </div>
         ` : ''}
@@ -1189,32 +1337,34 @@ export function createPlaythroughOverlay(
   const runQuickAction = (act: string): void => {
     if (!spec || completed) return;
     const isHe = baseLang(lang) === 'he';
+    const isYi = lang === 'yi';
     if (act === 'greet') {
       host.playSfx('greet');
       host.triggerGesture('greet');
-      showToast(isHe ? 'ברכת לשלום את הסובבים אותך!' : 'You greeted nearby pilgrims & Kohanim!');
+      showToast(isYi ? YI_PT_UI.toastGreet : isHe ? 'ברכת לשלום את הסובבים אותך!' : 'You greeted nearby pilgrims & Kohanim!');
     } else if (act === 'bow') {
       host.playSfx('bow');
       host.triggerGesture('bow');
-      showToast(isHe ? 'השתחוויה במורא מקדש (מידות ב׳, ג׳)' : 'You bowed in reverence facing the Sanctuary (Middos 2:3)');
+      showToast(isYi ? YI_PT_UI.toastBow : isHe ? 'השתחוויה במורא מקדש (מידות ב׳, ג׳)' : 'You bowed in reverence facing the Sanctuary (Middos 2:3)');
     } else if (act === 'use_item') {
       host.playSfx(props.has('shiloach_flask') ? 'water' : 'greet');
       host.triggerGesture('use_item');
       showToast(
         props.has('lamb')
-          ? (isHe ? 'השה התמים שלך מקפץ לצדך בשמחה!' : 'Your unblemished Pesach lamb hops happily beside you!')
-          : (isHe ? 'הנפת את כלי המצווה שבידך!' : 'You raised your carried offering!'),
+          ? (isYi ? YI_PT_UI.toastLamb : isHe ? 'השה התמים שלך מקפץ לצדך בשמחה!' : 'Your unblemished Pesach lamb hops happily beside you!')
+          : (isYi ? YI_PT_UI.toastItem : isHe ? 'הנפת את כלי המצווה שבידך!' : 'You raised your carried offering!'),
       );
     } else if (act === 'ask_dir') {
       host.playSfx('interact');
-      const interactMeta = current().interaction;
       const st = lastStationPos;
       if (st) {
         const { arrived, angleDeg, distM } = relativeArrow(lastFeet, lastYaw, st, reading.amahStandard);
-        const dir = arrived ? (isHe ? 'כאן' : 'right here') : `${dirWord(angleDeg, isHe)}, ${isHe ? `כ־${distM} מ׳` : `~${distM} m away`}`;
-        showToast(isHe
-          ? `היעד הבא: ${interactMeta.actorName.he} (${dir}) — לחץ ״הלך ליעד״ להובלה!`
-          : `Next stop: ${interactMeta.actorName.en} (${dir}) — follow the golden dots or click Walk There!`);
+        const dir = arrived ? (isYi ? YI_PT_UI.toastHere : isHe ? 'כאן' : 'right here') : `${dirWord(angleDeg, isHe, isYi)}, ${isYi ? YI_PT_UI.toastDist(distM) : isHe ? `כ־${distM} מ׳` : `~${distM} m away`}`;
+        showToast(isYi
+          ? YI_PT_UI.toastNext(actorNameText(), dir)
+          : isHe
+            ? `היעד הבא: ${current().interaction.actorName.he} (${dir}) — לחץ ״הלך ליעד״ להובלה!`
+            : `Next stop: ${current().interaction.actorName.en} (${dir}) — follow the golden dots or click Walk There!`);
       }
     }
   };
@@ -1248,8 +1398,8 @@ export function createPlaythroughOverlay(
       if (compassAutoBtn) {
         compassAutoBtn.classList.toggle('is-walking', isAutoWalking);
         compassAutoBtn.textContent = isAutoWalking
-          ? (baseLang(lang) === 'he' ? 'עצור' : 'Stop')
-          : (baseLang(lang) === 'he' ? 'הלך ליעד' : 'Walk There');
+          ? (lang === 'yi' ? YI_PT_UI.stop : baseLang(lang) === 'he' ? 'עצור' : 'Stop')
+          : (lang === 'yi' ? YI_PT_UI.walkThere : baseLang(lang) === 'he' ? 'הלך ליעד' : 'Walk There');
       }
     }
 
@@ -1260,7 +1410,7 @@ export function createPlaythroughOverlay(
       if (distKey !== lastDistKey) {
         lastDistKey = distKey;
         const html = isArrived
-          ? `${TARGET_DOT_SVG}<span>${esc(baseLang(lang) === 'he' ? 'הגעת!' : 'Arrived!')}</span>`
+          ? `${TARGET_DOT_SVG}<span>${esc(lang === 'yi' ? YI_PT_UI.arrived : baseLang(lang) === 'he' ? 'הגעת!' : 'Arrived!')}</span>`
           : `${navArrowSvg(angleDeg)}<span>${esc(baseLang(lang) === 'he' ? `${distM} מ׳` : `${distM} m`)}</span>`;
         lastDistHtml = html;
         compassDistEl.innerHTML = html;
@@ -1271,9 +1421,13 @@ export function createPlaythroughOverlay(
     interactBtn.hidden = !showPill;
     if (showPill && nearest) {
       const { info } = nearest;
-      const pillText = baseLang(lang) === 'he'
-        ? `• ${formatInteractHe(info.verb.he, info.name.he)}`
-        : (isTouchDevice() ? `• ${info.verb.en} — ${info.name.en}` : `[E] ${info.verb.en} — ${info.name.en}`);
+      const pillVerb = info.kind === 'station' ? actionVerbText() : info.verb[baseLang(lang)];
+      const pillName = info.kind === 'station' ? actorNameText() : info.name[baseLang(lang)];
+      const pillText = lang === 'yi'
+        ? `• ${pillVerb} — ${pillName}`
+        : baseLang(lang) === 'he'
+          ? `• ${formatInteractHe(info.verb.he, info.name.he)}`
+          : (isTouchDevice() ? `• ${info.verb.en} — ${info.name.en}` : `[E] ${info.verb.en} — ${info.name.en}`);
       if (pillText !== lastPillText) {
         lastPillText = pillText;
         interactBtn.textContent = pillText;
@@ -1293,12 +1447,13 @@ export function createPlaythroughOverlay(
       el.hidden = false;
       el.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) translate(-50%, -100%)`;
       el.style.opacity = c.opacity.toFixed(2);
-      const station = c.id === 'station' ? current().interaction : null;
+      const station = c.id === 'station';
       const eff = baseLang(lang);
-      const txt = (station?.greeting ?? c.text)[eff];
+      const txt = station ? greetingText() : c.text[eff];
+      const spk = station ? actorNameText() : c.speaker[eff];
       if (el.dataset.lastTxt !== txt) {
         el.dataset.lastTxt = txt;
-        el.innerHTML = `<span class="pt-callout-name">${esc((station?.actorName ?? c.speaker)[eff])}</span><span class="pt-callout-txt">${esc(txt)}</span>`;
+        el.innerHTML = `<span class="pt-callout-name">${esc(spk)}</span><span class="pt-callout-txt">${esc(txt)}</span>`;
       }
     }
 
@@ -1343,7 +1498,12 @@ export function createPlaythroughOverlay(
     if (!set) { set = new Set(); sheepChecked.set(cand.id, set); }
     set.add(area.id);
     host.playSfx(area.ok ? 'interact' : 'try_again');
-    sheepMsg = { ok: area.ok, text: area.finding, citation: area.ok ? undefined : cand.citation };
+    const ovFinding = yiPt()?.YI_SHEEP_CANDIDATES[cand.id]?.checks[area.id]?.finding;
+    sheepMsg = {
+      ok: area.ok,
+      text: ovFinding ? { en: area.finding.en, he: ovFinding } : area.finding,
+      citation: area.ok ? undefined : cand.citation,
+    };
     renderCard();
   };
 
@@ -1352,7 +1512,12 @@ export function createPlaythroughOverlay(
     const set = sheepChecked.get(cand.id) ?? new Set<string>();
     if (!cand.valid) {
       host.playSfx('try_again');
-      sheepMsg = { ok: false, text: cand.rejectReason, citation: cand.citation };
+      const ovReject = yiPt()?.YI_SHEEP_CANDIDATES[cand.id]?.rejectReason;
+      sheepMsg = {
+        ok: false,
+        text: ovReject ? { en: cand.rejectReason.en, he: ovReject } : cand.rejectReason,
+        citation: cand.citation,
+      };
       renderCard();
       return;
     }
@@ -1362,7 +1527,9 @@ export function createPlaythroughOverlay(
         ok: false,
         text: {
           en: 'Be thorough! Inspect all 4 areas (Age, Eyes, Ears, Legs) before certifying this lamb for the Altar!',
-          he: 'הקפד בבדיקה! בדוק את כל 4 הסימנים (גיל, עיניים, אוזניים, רגליים) לפני שתאשר את השה למזבח!',
+          he: lang === 'yi'
+            ? YI_PT_UI.sheepCheckAll
+            : 'הקפד בבדיקה! בדוק את כל 4 הסימנים (גיל, עיניים, אוזניים, רגליים) לפני שתאשר את השה למזבח!',
         },
       };
       renderCard();
@@ -1374,15 +1541,17 @@ export function createPlaythroughOverlay(
   const packBikkurimFruit = (fruitId: string): void => {
     const item = BIKKURIM_ORCHARD_ITEMS.find((f) => f.id === fruitId);
     if (!item) return;
+    const ovNote = yiPt()?.YI_BIKKURIM_ITEMS[item.id]?.note;
+    const noteText = ovNote ? { en: item.note.en, he: ovNote } : item.note;
     if (!item.valid) {
       host.playSfx('try_again');
-      bikkurimMsg = { ok: false, text: item.note };
+      bikkurimMsg = { ok: false, text: noteText };
       renderCard();
       return;
     }
     bikkurimPacked.add(item.id);
     host.playSfx('interact');
-    bikkurimMsg = { ok: true, text: item.note };
+    bikkurimMsg = { ok: true, text: noteText };
     if (bikkurimPacked.size >= 4) solveCurrentStep('seven_species');
     else renderCard();
   };
@@ -1392,11 +1561,17 @@ export function createPlaythroughOverlay(
       if (!spec) return;
       const wrong = current().step.choices.find((c) => c.id === 'two_fingers');
       payisWrongMsg = wrong
-        ? { text: wrong.feedback, citation: wrong.citation, sourceId: wrong.sourceId }
+        ? {
+            text: { en: wrong.feedback.en, he: choiceText(current().step.id, wrong).feedback },
+            citation: wrong.citation,
+            sourceId: wrong.sourceId,
+          }
         : {
           text: {
             en: 'A healthy Kohen extends only one finger — extending two counts as one or is reserved only for the infirm (Yoma 23a). Try extending one finger!',
-            he: 'כהן בריא מוציא אצבע אחת בלבד — הוצאת שתי אצבעות מותרת רק לחולה ואינה נספרת כפליים (יומא כ״ג ע״א). נסה להושיט אצבע אחת!',
+            he: lang === 'yi'
+              ? YI_PT_UI.payisWrong
+              : 'כהן בריא מוציא אצבע אחת בלבד — הוצאת שתי אצבעות מותרת רק לחולה ואינה נספרת כפליים (יומא כ״ג ע״א). נסה להושיט אצבע אחת!',
           },
           citation: { en: 'Yoma 23a', he: 'יומא כ״ג ע״א' },
         };
@@ -1578,16 +1753,18 @@ export function createPlaythroughOverlay(
   const getVrView = (): VRPlaythroughView | null => {
     if (!spec) return null;
     const isHe = baseLang(lang) === 'he';
+    const isYi = lang === 'yi';
     const eff = baseLang(lang);
     const meta = PLAYTHROUGH_META[spec.id];
     const { step, interaction: interactMeta } = current();
+    const st = stepText(step);
     const total = spec.steps.length;
-    const availableEras = meta.availableEras.map((e) => ({ id: e, label: ERA_SHORT_LABELS[e][eff] }));
+    const availableEras = meta.availableEras.map((e) => ({ id: e, label: eraLabel(e) }));
     const distInfo = lastStationPos ? relativeArrow(lastFeet, 0, lastStationPos) : null;
     const distText = distInfo
-      ? (distInfo.arrived || distInfo.distM <= 3 ? (isHe ? 'הגעת!' : 'Arrived!') : (isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`))
-      : (isHe ? 'קרוב' : 'Nearby');
-    const title = current().title[eff];
+      ? (distInfo.arrived || distInfo.distM <= 3 ? (isYi ? YI_PT_UI.arrived : isHe ? 'הגעת!' : 'Arrived!') : (isYi ? YI_PT_UI.vrDist(distInfo.distM) : isHe ? `${distInfo.distM} מ׳ מהיעד` : `${distInfo.distM} m away`))
+      : (isYi ? YI_PT_UI.nearby : isHe ? 'קרוב' : 'Nearby');
+    const title = yiSpec()?.title ?? current().title[eff];
 
     let panelMode: VRPlaythroughView['panelMode'] = 'objective';
     let heading = '';
@@ -1598,15 +1775,16 @@ export function createPlaythroughOverlay(
 
     if (completed) {
       panelMode = 'completed';
-      heading = current().completion.title[eff];
-      body = current().completion.summary[eff];
-      if (badges.length) extraNote = badges.map((b) => b[eff]).join(' · ');
+      heading = completionTitleText();
+      body = completionSummaryText();
+      if (badges.length) extraNote = badges.map((b) => badgeText(b)).join(' · ');
       const nextIdx = (PLAYTHROUGH_SUMMARIES.findIndex((s) => s.id === spec!.id) + 1) % PLAYTHROUGH_SUMMARIES.length;
       const nextSummary = PLAYTHROUGH_SUMMARIES[nextIdx]!;
+      const nextTitle = yiPt()?.YI_PLAYTHROUGHS[nextSummary.id]?.title ?? nextSummary[eff].title;
       buttons.push(
-        { action: `next_journey:${nextSummary.id}`, label: `${isHe ? 'המסלול הבא: ' : 'Next: '}${nextSummary[eff].title}`, accent: 'gold' },
-        { action: 'replay', label: isHe ? 'שחק שוב' : 'Replay', accent: 'green' },
-        { action: 'close', label: isHe ? 'סיום' : 'Exit Journey', accent: 'red' },
+        { action: `next_journey:${nextSummary.id}`, label: `${isYi ? YI_PT_UI.nextPrefix : isHe ? 'המסלול הבא: ' : 'Next: '}${nextTitle}`, accent: 'gold' },
+        { action: 'replay', label: isYi ? YI_PT_UI.replay : isHe ? 'שחק שוב' : 'Replay', accent: 'green' },
+        { action: 'close', label: isYi ? YI_PT_UI.exit : isHe ? 'סיום' : 'Exit Journey', accent: 'red' },
       );
     } else if (openBystander && !stationOpen) {
       panelMode = 'bystander';
@@ -1622,9 +1800,9 @@ export function createPlaythroughOverlay(
         buttons.push({ action: 'tactile', label: b.tactileAction.label[eff], accent: 'gold' });
       }
       if (dir) {
-        buttons.push({ action: 'teleport_station', label: isHe ? 'השתגר ליעד הבא' : 'Teleport to Station', accent: 'green' });
+        buttons.push({ action: 'teleport_station', label: isYi ? YI_PT_UI.vrTeleport : isHe ? 'השתגר ליעד הבא' : 'Teleport to Station', accent: 'green' });
       }
-      buttons.push({ action: 'dismiss', label: isHe ? 'חזור להליכה' : 'Keep Walking' });
+      buttons.push({ action: 'dismiss', label: isYi ? YI_PT_UI.keepWalking : isHe ? 'חזור להליכה' : 'Keep Walking' });
     } else if (stationOpen) {
       panelMode = 'station';
       const eraNote = step.note;
@@ -1635,17 +1813,20 @@ export function createPlaythroughOverlay(
       const usePayisGame = !canAdvance && step.id === 'kohen_payis';
       const useGoralGame = !canAdvance && step.id === 'yk_goralos';
 
-      heading = `${interactMeta.actorName[eff]} — ${step.title[eff]}`;
-      body = mode === 'story' ? step.narrative[eff] : interactMeta.greeting[eff];
+      heading = `${actorNameText()} — ${st.title}`;
+      body = mode === 'story' ? st.narrative : greetingText();
       if (activeTopicReply) {
         extraNote = activeTopicReply.reply[eff];
       } else if (useSheepGame) {
         const cand = SHEEP_CANDIDATES[sheepIdx]!;
-        extraNote = `${cand.name[eff]}: ${cand.summary[eff]}`;
+        const ovCand = yiPt()?.YI_SHEEP_CANDIDATES[cand.id];
+        extraNote = `${ovCand?.name ?? cand.name[eff]}: ${ovCand?.summary ?? cand.summary[eff]}`;
       } else if (useBikkurimGame) {
-        extraNote = isHe
-          ? `בחר 4 פירות משבעת המינים (${bikkurimPacked.size}/4 נבחרו)`
-          : `Pack 4 Seven-Species fruits (${bikkurimPacked.size}/4 packed)`;
+        extraNote = isYi
+          ? YI_PT_UI.bikkurimPrompt(bikkurimPacked.size)
+          : isHe
+            ? `בחר 4 פירות משבעת המינים (${bikkurimPacked.size}/4 נבחרו)`
+            : `Pack 4 Seven-Species fruits (${bikkurimPacked.size}/4 packed)`;
       } else if (eraNote) {
         extraNote = eraNote[eff];
       }
@@ -1653,16 +1834,17 @@ export function createPlaythroughOverlay(
       if (useSheepGame) {
         if (sheepMsg) feedback = { ok: sheepMsg.ok, text: sheepMsg.text[eff], citation: sheepMsg.citation?.[eff] };
         const cand = SHEEP_CANDIDATES[sheepIdx]!;
+        const ovCand = yiPt()?.YI_SHEEP_CANDIDATES[cand.id];
         const checked = sheepChecked.get(cand.id) ?? new Set<string>();
         const foundBlemish = cand.checks.some((ch) => checked.has(ch.id) && !ch.ok);
         SHEEP_CANDIDATES.forEach((c, idx) => {
-          buttons.push({ action: `sheep_idx:${idx}`, label: c.name[eff], active: idx === sheepIdx });
+          buttons.push({ action: `sheep_idx:${idx}`, label: yiPt()?.YI_SHEEP_CANDIDATES[c.id]?.name ?? c.name[eff], active: idx === sheepIdx });
         });
         cand.checks.forEach((ch) => {
           const done = checked.has(ch.id);
           buttons.push({
             action: `sheep_check:${ch.id}`,
-            label: ch.label[eff],
+            label: ovCand?.checks[ch.id]?.label ?? ch.label[eff],
             active: done,
             accent: done ? (ch.ok ? 'green' : 'red') : undefined,
           });
@@ -1670,8 +1852,8 @@ export function createPlaythroughOverlay(
         buttons.push({
           action: 'sheep_pick',
           label: foundBlemish
-            ? (isHe ? 'נמצא מום — בדוק כבש אחר' : 'Blemish Found')
-            : (isHe ? 'אשר כבש זה לקרבן פסח' : 'Certify This Lamb'),
+            ? (isYi ? YI_PT_UI.sheepBlemishFound : isHe ? 'נמצא מום — בדוק כבש אחר' : 'Blemish Found')
+            : (isYi ? YI_PT_UI.vrSheepCert : isHe ? 'אשר כבש זה לקרבן פסח' : 'Certify This Lamb'),
           accent: 'gold',
           disabled: foundBlemish,
         });
@@ -1681,7 +1863,7 @@ export function createPlaythroughOverlay(
           const chosen = bikkurimPacked.has(item.id);
           buttons.push({
             action: `fruit:${item.id}`,
-            label: item.label[eff],
+            label: yiPt()?.YI_BIKKURIM_ITEMS[item.id]?.label ?? item.label[eff],
             active: chosen,
             accent: chosen ? 'green' : undefined,
             disabled: chosen,
@@ -1690,41 +1872,45 @@ export function createPlaythroughOverlay(
       } else if (usePayisGame) {
         if (payisStage === 'ready') {
           buttons.push(
-            { action: 'payis:one', label: isHe ? 'הושט אצבע אחת (כהלכה)' : 'Extend 1 Finger', accent: 'gold' },
-            { action: 'payis:two', label: isHe ? 'הושט שתי אצבעות' : 'Extend 2 Fingers' },
+            { action: 'payis:one', label: isYi ? YI_PT_UI.vrPayisOne : isHe ? 'הושט אצבע אחת (כהלכה)' : 'Extend 1 Finger', accent: 'gold' },
+            { action: 'payis:two', label: isYi ? YI_PT_UI.payisTwo : isHe ? 'הושט שתי אצבעות' : 'Extend 2 Fingers' },
           );
         } else {
           feedback = {
             ok: true,
-            text: isHe
-              ? 'הממונה הכריז ״שבעים ושבע!״ ואצבעך זכתה בפיס לתרומת הדשן!'
-              : 'The Memuneh called “77!” and your finger won the Payis lottery!',
+            text: isYi
+              ? YI_PT_UI.vrPayisWon
+              : isHe
+                ? 'הממונה הכריז ״שבעים ושבע!״ ואצבעך זכתה בפיס לתרומת הדשן!'
+                : 'The Memuneh called “77!” and your finger won the Payis lottery!',
           };
-          buttons.push({ action: 'payis:claim', label: isHe ? 'קח את מחתת הכסף' : 'Take Silver Machtah', accent: 'gold' });
+          buttons.push({ action: 'payis:claim', label: isYi ? YI_PT_UI.payisClaim : isHe ? 'קח את מחתת הכסף' : 'Take Silver Machtah', accent: 'gold' });
         }
       } else if (useGoralGame) {
         if (goralStage === 'ready') {
-          buttons.push({ action: 'goral:shake', label: isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi', accent: 'gold' });
+          buttons.push({ action: 'goral:shake', label: isYi ? YI_PT_UI.goralShake : isHe ? 'טרוף בקלפי והכן שתי ידיך' : 'Shake the Kalpi', accent: 'gold' });
         } else {
           feedback = {
             ok: true,
-            text: isHe
-              ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את גורל לה׳!'
-              : 'Lots mixed in the urn. Plunge both hands at once to draw!',
+            text: isYi
+              ? YI_PT_UI.goralShaken
+              : isHe
+                ? 'הגורלות מעורבבים בקלפי. שלח שתי ידיך כאחת והעלה את גורל לה׳!'
+                : 'Lots mixed in the urn. Plunge both hands at once to draw!',
           };
-          buttons.push({ action: 'goral:draw', label: isHe ? 'העלה את שני הגורלות' : 'Draw Both Lots', accent: 'gold' });
+          buttons.push({ action: 'goral:draw', label: isYi ? YI_PT_UI.vrGoralDraw : isHe ? 'העלה את שני הגורלות' : 'Draw Both Lots', accent: 'gold' });
         }
       } else {
         if (picked) {
-          feedback = { ok: picked.correct, text: picked.feedback[eff], citation: picked.citation[eff] };
+          feedback = { ok: picked.correct, text: choiceText(step.id, picked).feedback, citation: picked.citation[eff] };
         } else {
-          extraNote = activeTopicReply ? activeTopicReply.reply[eff] : step.prompt[eff];
+          extraNote = activeTopicReply ? activeTopicReply.reply[eff] : st.prompt;
         }
         for (const c of step.choices) {
           const isPicked = picked?.id === c.id;
           buttons.push({
             action: `choice:${c.id}`,
-            label: c.label[eff],
+            label: choiceText(step.id, c).label,
             active: isPicked,
             accent: isPicked ? (c.correct ? 'green' : 'red') : undefined,
             disabled: canAdvance && !isPicked,
@@ -1740,33 +1926,35 @@ export function createPlaythroughOverlay(
       if (canAdvance) {
         buttons.push({
           action: 'advance',
-          label: stepIdx + 1 < total ? (isHe ? 'המשך לשלב הבא' : 'Next Step') : (isHe ? 'סיום המסע' : 'Complete Journey'),
+          label: stepIdx + 1 < total ? (isYi ? YI_PT_UI.vrNextStep : isHe ? 'המשך לשלב הבא' : 'Next Step') : (isYi ? YI_PT_UI.completeJourney : isHe ? 'סיום המסע' : 'Complete Journey'),
           accent: 'gold',
         });
       }
-      buttons.push({ action: 'dismiss', label: isHe ? 'חזור להליכה' : 'Keep Walking' });
+      buttons.push({ action: 'dismiss', label: isYi ? YI_PT_UI.keepWalking : isHe ? 'חזור להליכה' : 'Keep Walking' });
     } else {
       panelMode = 'objective';
-      heading = `${interactMeta.actionVerb[eff]} — ${interactMeta.actorName[eff]}`;
-      body = step.title[eff];
+      heading = `${actionVerbText()} — ${actorNameText()}`;
+      body = st.title;
       extraNote = nearestTarget
-        ? `${isHe ? 'קרוב ליעד: ' : 'Nearby: '}${nearestTarget.info.name[eff]}`
-        : `${step.location[eff]} · ${distText}`;
+        ? `${isYi ? YI_PT_UI.vrNearby : isHe ? 'קרוב ליעד: ' : 'Nearby: '}${nearestTarget.info.kind === 'station' ? actorNameText() : nearestTarget.info.name[eff]}`
+        : `${st.location} · ${distText}`;
       if (nearestTarget) {
         buttons.push({
           action: 'interact_nearest',
-          label: isHe
-            ? formatInteractHe(nearestTarget.info.verb.he, nearestTarget.info.name.he)
-            : `${nearestTarget.info.verb.en} — ${nearestTarget.info.name.en}`,
+          label: isYi
+            ? `${nearestTarget.info.kind === 'station' ? actionVerbText() : nearestTarget.info.verb[eff]} — ${nearestTarget.info.kind === 'station' ? actorNameText() : nearestTarget.info.name[eff]}`
+            : isHe
+              ? formatInteractHe(nearestTarget.info.verb.he, nearestTarget.info.name.he)
+              : `${nearestTarget.info.verb.en} — ${nearestTarget.info.name.en}`,
           accent: 'gold',
         });
       }
       buttons.push(
-        { action: 'open_station', label: isHe ? 'דבר עם דמות השלב' : 'Open Station Dialogue', accent: nearestTarget ? undefined : 'gold' },
-        { action: 'teleport_station', label: isHe ? 'השתגר אל מול היעד' : 'Teleport to Station', accent: 'green' },
-        { action: 'gesture:greet', label: isHe ? 'ברך לשלום' : 'Greet' },
-        { action: 'gesture:bow', label: isHe ? 'השתחווה' : 'Bow' },
-        { action: 'close', label: isHe ? 'סיום המסע' : 'Exit Journey', accent: 'red' },
+        { action: 'open_station', label: isYi ? YI_PT_UI.vrOpenStation : isHe ? 'דבר עם דמות השלב' : 'Open Station Dialogue', accent: nearestTarget ? undefined : 'gold' },
+        { action: 'teleport_station', label: isYi ? YI_PT_UI.vrTeleport : isHe ? 'השתגר אל מול היעד' : 'Teleport to Station', accent: 'green' },
+        { action: 'gesture:greet', label: isYi ? YI_PT_UI.greet : isHe ? 'ברך לשלום' : 'Greet' },
+        { action: 'gesture:bow', label: isYi ? YI_PT_UI.bow : isHe ? 'השתחווה' : 'Bow' },
+        { action: 'close', label: isYi ? YI_PT_UI.completeJourney : isHe ? 'סיום המסע' : 'Exit Journey', accent: 'red' },
       );
     }
 
@@ -1792,13 +1980,13 @@ export function createPlaythroughOverlay(
     return {
       id: spec.id,
       title,
-      roleBadge: spec.roleBadge[eff],
-      stepLabel: isHe ? `שלב ${stepIdx + 1}/${total}` : `Step ${stepIdx + 1}/${total}`,
+      roleBadge: roleBadgeText(),
+      stepLabel: isYi ? YI_PT_UI.stepShort(stepIdx + 1, total) : isHe ? `שלב ${stepIdx + 1}/${total}` : `Step ${stepIdx + 1}/${total}`,
       era,
       availableEras,
       distText,
-      stationName: interactMeta.actorName[eff],
-      stationVerb: interactMeta.actionVerb[eff],
+      stationName: actorNameText(),
+      stationVerb: actionVerbText(),
       panelMode,
       heading,
       body,

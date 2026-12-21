@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sourceIdOf } from '../engine/sourceTags';
 import { getSourceCertainty } from '../data/certainty';
 import { SOURCE_INDEX_MAP, isArchaeologySource } from '../data/sourcesIndex';
-import { baseLang, type Lang } from '../data/i18n';
+import { baseLang, getYiContent, type Lang } from '../data/i18n';
 
 export type EpistemicBucket = 'explicit' | 'derived' | 'locked' | 'reconstruction' | 'archaeology';
 
@@ -420,19 +420,20 @@ export function createCertaintyLens(): CertaintyLensController {
   function renderLegend(): void {
     if (!legend || !titleEl || !resetBtn || !hintEl) return;
     const isHe = baseLang(lang) === 'he';
+    const yi = getYiContent(lang)?.YI_CERTAINTY_LENS;
     const copy = isHe ? COPY.he : COPY.en;
-    legend.lang = isHe ? 'he' : 'en';
+    legend.lang = lang;
     legend.dir = isHe ? 'rtl' : 'ltr';
-    legend.setAttribute('aria-label', copy.legendLabel);
-    titleEl.textContent = copy.title;
-    resetBtn.textContent = copy.showAll;
+    legend.setAttribute('aria-label', yi?.legendLabel ?? copy.legendLabel);
+    titleEl.textContent = yi?.title ?? copy.title;
+    resetBtn.textContent = yi?.showAll ?? copy.showAll;
     resetBtn.hidden = selectedBucket === null;
 
     if (selectedBucket !== null) {
       const spec = BUCKET_SPECS[selectedBucket];
-      hintEl.textContent = `${copy.hintFiltered} ${isHe ? spec.he : spec.en}`;
+      hintEl.textContent = `${yi?.hintFiltered ?? copy.hintFiltered} ${yi?.[selectedBucket] ?? (isHe ? spec.he : spec.en)}`;
     } else {
-      hintEl.textContent = copy.hintIdle;
+      hintEl.textContent = yi?.hintIdle ?? copy.hintIdle;
     }
 
     for (const bucket of BUCKET_ORDER) {
@@ -441,7 +442,7 @@ export function createCertaintyLens(): CertaintyLensController {
       const spec = BUCKET_SPECS[bucket];
       const isSelected = selectedBucket === bucket;
       const isDimmed = selectedBucket !== null && !isSelected;
-      entry.label.textContent = isHe ? spec.he : spec.en;
+      entry.label.textContent = yi?.[bucket] ?? (isHe ? spec.he : spec.en);
       entry.count.textContent = String(counts[bucket]);
       entry.button.setAttribute('aria-pressed', String(isSelected));
       entry.button.classList.toggle('is-dimmed', isDimmed);

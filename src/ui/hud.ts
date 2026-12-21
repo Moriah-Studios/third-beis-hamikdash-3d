@@ -35,6 +35,18 @@ import {
   areHebrewSourcesLoaded,
   baseLang,
   ensureHebrewSources,
+  ensureYiParsha,
+  getYiAvodah,
+  getYiChapter,
+  getYiChangelog,
+  getYiContent,
+  getYiEra,
+  getYiEvents,
+  getYiMisc,
+  getYiParsha,
+  getYiPoi,
+  getYiPracticeLabel,
+  getYiSourceTitle,
   isLang,
   isRtlLang,
   localizeEraName,
@@ -389,6 +401,10 @@ function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'
     const { [baseLang(lang)]: text, he } = chapter;
     return { title: text.title, hebrew: he.title, dimension: text.dimension, caption: text.subtitle, source: text.citation };
   }
+  const yiCh = getYiChapter(lang, chapter.id);
+  if (yiCh) {
+    return { title: yiCh.title, hebrew: yiCh.title, dimension: yiCh.dimension, caption: yiCh.caption, source: CHAPTER_HE[chapter.id]!.citation };
+  }
   const he = CHAPTER_HE[chapter.id]!;
   return baseLang(lang) === 'he'
     ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle ?? '', source: he.citation }
@@ -674,7 +690,11 @@ function template(lang: Lang): string {
           <output class="hud-time-clock" data-ref="timeClock" dir="ltr">06:30</output>
           <span class="hud-time-track">
             <input type="range" class="hud-time-range" data-ref="timeSlider" min="0" max="${TIME_MAX}" step="0.25" value="6.5" aria-label="${w('timeOfDay')}" />
-            <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(avodahWindowForHour(h)[baseLang(lang)].label)}"></button>`).join('')}</span>
+            <span class="hud-time-stops" role="presentation">${TIME_STOPS.map((h) => {
+              const win = avodahWindowForHour(h);
+              const winLabel = avodahWinLabel(win, lang);
+              return `<button type="button" class="hud-time-stop" data-hour="${h}" style="--f:${(h / TIME_MAX).toFixed(4)}" tabindex="-1" aria-label="${formatSolarHour(h)}" title="${formatSolarHour(h)} · ${escapeHtml(winLabel)}"></button>`;
+            }).join('')}</span>
           </span>
           <span class="hud-time-label" data-ref="timeLabel" dir="${isRtlLang(lang) ? 'rtl' : 'ltr'}"></span>
           <button type="button" class="hud-button hud-time-live" data-ref="timeLive" aria-pressed="false" title="${w('timeLiveHint')}">${w('timeLive')}</button>
@@ -744,14 +764,15 @@ function template(lang: Lang): string {
 }
 
 const practiceBadge = (event: FestivalEventSpec, events: EventLibrary, lang: Lang): string =>
-  `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(events.FESTIVAL_PRACTICE_LABELS[event.practice][baseLang(lang)])}</span>`;
+  `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(getYiPracticeLabel(lang, event.practice) ?? events.FESTIVAL_PRACTICE_LABELS[event.practice][baseLang(lang)])}</span>`;
 
 /** What the sources say about the event in the era in view, and which sources those are. */
 const eraNote = (event: FestivalEventSpec, lang: Lang): string => {
   const eff = baseLang(lang);
   const { eraNote: note, citations } = event[eff];
+  const yiNote = getYiEvents(lang)?.[event.id]?.eraNote;
   const sources = citations.map(({ work, ref }) => `${work} ${ref}`).join(' · ');
-  return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[event.era]))}</b> ${escapeHtml(note)}${
+  return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[event.era]))}</b> ${escapeHtml(yiNote ?? note)}${
     sources ? ` <cite>${escapeHtml(sources)}</cite>` : ''}</p>`;
 };
 
@@ -761,15 +782,21 @@ const panelHead = (lang: Lang, title: string, note: string): string => `
     <p>${escapeHtml(t(lang, note))}</p>
   </header>`;
 
-const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): string => `
+const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): string => {
+  const yiAv = getYiAvodah(lang);
+  const yiEv = getYiEvents(lang);
+  return `
       <ol>${guide.stages.map((stage, i) => {
-        const title = guide.id === 'korbanos'
+        const yiTitle = (yiAv?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string }>> }>> | undefined)?.[guide.id]?.stages[stage.id]?.title
+          ?? yiEv?.[guide.id]?.stages[stage.id]?.title;
+        const title = yiTitle ?? (guide.id === 'korbanos'
           ? localizeKorbanStageTitle(lang, stage.id, stage[baseLang(lang)].title)
-          : stage[baseLang(lang)].title;
+          : stage[baseLang(lang)].title);
         return `
         <li><button type="button" data-sequence="${guide.id}" data-stage="${i}"><span>${i + 1}</span>${escapeHtml(title)}</button></li>`;
       }).join('')}
       </ol>`;
+};
 
 /** The order of an ordinary day in the era in view, each dedicated Korban sequence, and the combined Order of the Offerings. */
 const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | null): string => {
@@ -778,9 +805,15 @@ const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | n
   const eff = baseLang(lang);
   const { getSequenceForEra, INDIVIDUAL_KORBAN_CLASSIFICATION } = sequences;
   const tamid = getSequenceForEra('tamid', era);
+  const yiSeqs = getYiAvodah(lang)?.YI_AVODAH_SEQUENCES;
   const text = tamid[eff];
+  const tamidTitle = yiSeqs?.tamid.title ?? text.title;
+  const tamidSub = yiSeqs?.tamid.subtitle ?? text.subtitle;
+  const tamidOver = yiSeqs?.tamid.overview ?? text.overview;
   const korbanos = getSequenceForEra('korbanos', era);
   const order = korbanos[eff];
+  const korbSub = yiSeqs?.korbanos.subtitle ?? order.subtitle;
+  const korbOver = yiSeqs?.korbanos.overview ?? order.overview;
   const individualCards = INDIVIDUAL_KORBAN_SEQUENCE_IDS.map((id) => {
     const seq = getSequenceForEra(id, era);
     const seqText = seq[eff];
@@ -799,20 +832,20 @@ const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | n
   }).join('');
   return `${panelHead(lang, 'listDaily', 'dailyNote')}
   <section class="sequence">
-    <h4>${escapeHtml(text.title)}</h4>
-    <p class="sequence-sub">${escapeHtml(text.subtitle)}</p>
-    <p class="src-summary">${escapeHtml(text.overview)}</p>
+    <h4>${escapeHtml(tamidTitle)}</h4>
+    <p class="sequence-sub">${escapeHtml(tamidSub)}</p>
+    <p class="src-summary">${escapeHtml(tamidOver)}</p>
     <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="tamid">${escapeHtml(t(lang, 'startSequence'))}</button>
     ${stageList(tamid, lang)}
   </section>
   <section class="sequence sequence-korbanos">
     <h4>${escapeHtml(t(lang, 'korbanos'))}</h4>
-    <p class="sequence-sub">${escapeHtml(order.subtitle)}</p>
+    <p class="sequence-sub">${escapeHtml(korbSub)}</p>
     <p class="src-summary">${escapeHtml(t(lang, 'korbanosListNote'))}</p>
     <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="korbanos">${escapeHtml(t(lang, 'startSequence'))}</button>
     <details data-sequence-list="korbanos">
       <summary>${escapeHtml(t(lang, 'eventStages', korbanos.stages.length))}</summary>
-      <p class="src-summary">${escapeHtml(order.overview)}</p>${stageList(korbanos, lang)}
+      <p class="src-summary">${escapeHtml(korbOver)}</p>${stageList(korbanos, lang)}
     </details>
   </section>
   <div class="festival-group korban-individual-group">
@@ -848,17 +881,22 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
     const guide = isFestival(id) ? events?.getEventForEra(id, era) : sequences?.getSequenceForEra(id, era);
     if (!guide) return '';
     const text = guide[eff];
-    const displayTitle = id === 'yom_kippur' ? t(lang, 'yom_kippur') : localizeFestivalTitle(lang, id, text.title);
+    const yiEv = getYiEvents(lang)?.[id];
+    const yiSeq = id === 'yom_kippur' ? getYiAvodah(lang)?.YI_AVODAH_SEQUENCES.yom_kippur : undefined;
+    const displayTitle = id === 'yom_kippur' ? t(lang, 'yom_kippur') : (yiEv?.title ?? localizeFestivalTitle(lang, id, text.title));
+    const displaySub = yiEv?.subtitle ?? yiSeq?.subtitle ?? text.subtitle;
+    const displayBadge = 'practice' in guide ? (yiEv?.badge ?? guide[eff].badge) : '';
+    const displayOver = yiEv?.overview ?? yiSeq?.overview ?? text.overview;
     return `
   <section class="sequence">
     <h4>${escapeHtml(displayTitle)}</h4>
-    <p class="sequence-sub">${escapeHtml(text.subtitle)}</p>
-    ${'practice' in guide ? `<p class="event-facts">${practiceBadge(guide, events!, lang)} <span>${escapeHtml(guide[eff].badge)}</span></p>
+    <p class="sequence-sub">${escapeHtml(displaySub)}</p>
+    ${'practice' in guide ? `<p class="event-facts">${practiceBadge(guide, events!, lang)} <span>${escapeHtml(displayBadge)}</span></p>
     ${eraNote(guide, lang)}` : ''}
     <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="${id}">${escapeHtml(t(lang, 'startEvent'))}</button>
     <details data-festival="${id}">
       <summary>${escapeHtml(t(lang, 'eventStages', guide.stages.length))}</summary>
-      <p class="src-summary">${escapeHtml(text.overview)}</p>${stageList(guide, lang)}
+      <p class="src-summary">${escapeHtml(displayOver)}</p>${stageList(guide, lang)}
     </details>
   </section>`;
   };
@@ -880,9 +918,48 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
 /** The date without its year, which has no room in the pill. */
 const shortDate = (moment: LiveMikdashMoment, lang: Lang): string => moment.hebrewDate.formatted[baseLang(lang)].replace(/ \S+$/, '');
 
+const YI_AVODAH_WINDOWS: Readonly<Record<string, { readonly label: string; readonly active: string }>> = {
+  night_watch: { label: 'די נאַכט־שמירה', active: '24 וואַך־פּלעצער · פייער־קוילן אַ גאַנצע נאַכט' },
+  tamid_morning: { label: 'תמיד של שחר', active: 'תמיד · קטורת · מנורה · ברכת כהנים · שיר של יום' },
+  midday_korbanos: { label: 'קרבנות פון מיטאָג', active: 'נדרים און נדבות · מזבח · כיור · שולחן' },
+  tamid_afternoon: { label: 'תמיד של בין הערביים', active: 'תמיד · קטורת · שיר של יום' },
+  evening_lamps: { label: 'אָנצינדן די מנורה', active: 'הטבת און אָנצינדן די מנורה · אברים · פאַרשליסן טויערן' },
+};
+const avodahWinLabel = (win: ReturnType<typeof avodahWindowForHour>, lang: Lang): string =>
+  (lang === 'yi' ? YI_AVODAH_WINDOWS[win.id]?.label : undefined) ?? win[baseLang(lang)].label;
+
 const shirOf = ({ shirShelYom: { day, psalm, psalmHe, title } }: LiveMikdashMoment, lang: Lang): string => {
   const eff = baseLang(lang);
-  return t(lang, 'liveShir', day[eff], eff === 'he' ? psalmHe : psalm, title[eff]);
+  const yiShir = getYiContent(lang)?.YI_SHIR_SHEL_YOM[psalm];
+  return t(lang, 'liveShir', yiShir?.dayName ?? day[eff], eff === 'he' ? psalmHe : psalm, yiShir?.opening ?? title[eff]);
+};
+
+const liveMomentTitle = (moment: LiveMikdashMoment, lang: Lang): string => {
+  if (lang === 'yi') {
+    const slotTitle = moment.kind === 'sequence' && 'dailySlotId' in moment
+      ? getYiContent(lang)?.YI_DAILY_AVODAH_SLOTS[moment.dailySlotId]?.title
+      : undefined;
+    if (slotTitle) return slotTitle;
+    if (moment.kind === 'sequence') {
+      const seqStage = (getYiAvodah(lang)?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string }>> }>> | undefined)?.[moment.sequenceId]?.stages[moment.stageId]?.title;
+      if (seqStage) return seqStage;
+    } else if (moment.kind === 'event') {
+      const evStage = getYiEvents(lang)?.[moment.eventId]?.stages[moment.stageId]?.title;
+      if (evStage) return evStage;
+    }
+  }
+  return moment.title[baseLang(lang)];
+};
+
+const yiFastStoryText = (storyId: string, timing: 'today' | 'upcoming', lang: Lang): { badge: string; cta: string; title: string } | null => {
+  const fast = getYiContent(lang)?.YI_FAST_DAYS[storyId];
+  if (!fast) return null;
+  const badge = timing === 'today' ? 'היינט' : 'באַלד';
+  return {
+    badge,
+    cta: `${fast.title} · קוקט דעם סיפור`,
+    title: fast.note,
+  };
 };
 
 /** True when a night-watch or twilight moment should be omitted because Day view is active. */
@@ -896,7 +973,14 @@ const isHiddenNightMoment = (moment: LiveMikdashMoment, isNight: boolean): boole
 /** What the pill of the present hour explains when it is pointed at. */
 const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang, hideNightLabel = false): string => {
   const eff = baseLang(lang);
-  const { heading, title, window: { start, end }, source, notes, observances, hebrewDate } = moment;
+  const { heading, window: { start, end }, source, notes, observances, hebrewDate } = moment;
+  const headingText = lang === 'yi'
+    ? (moment.kind === 'sequence' && moment.sequenceId === 'yom_kippur'
+      ? (getYiAvodah(lang)?.YI_AVODAH_SEQUENCES.yom_kippur.title ?? heading[eff])
+      : moment.kind === 'event'
+        ? (getYiEvents(lang)?.[moment.eventId]?.title ?? heading[eff])
+        : 'די טעגליכע עבודה')
+    : heading[eff];
   // The heading is the name of the festival itself when the hour belongs to one.
   const days = observances.map((one) => one[eff]).filter((name) => hideNightLabel || name !== heading[eff]);
   if (hideNightLabel) {
@@ -905,12 +989,15 @@ const liveDetail = (moment: LiveMikdashMoment, following: boolean, lang: Lang, h
   <p>${escapeHtml(shirOf(moment, lang))}</p>
   ${following ? '' : `<p class="live-return">${escapeHtml(t(lang, 'liveReturn'))}</p>`}`;
   }
+  const yiSlotDetail = lang === 'yi' && moment.kind === 'sequence' && 'dailySlotId' in moment
+    ? getYiContent(lang)?.YI_DAILY_AVODAH_SLOTS[moment.dailySlotId]?.detail
+    : undefined;
   return `
   <p class="live-day">${escapeHtml([hebrewDate.formatted[eff], ...days].join(' · '))}</p>
-  <h3>${escapeHtml(title[eff])}</h3>
-  <p>${escapeHtml(`${heading[eff]} · ${t(lang, 'liveHours', start, end)}`)}</p>
+  <h3>${escapeHtml(liveMomentTitle(moment, lang))}</h3>
+  <p>${escapeHtml(`${headingText} · ${t(lang, 'liveHours', start, end)}`)}</p>
   <p>${escapeHtml(shirOf(moment, lang))}</p>
-  ${notes.map((note) => `<p>${escapeHtml(note[eff])}</p>`).join('')}
+  ${yiSlotDetail ? `<p>${escapeHtml(yiSlotDetail)}</p>` : notes.map((note) => `<p>${escapeHtml(note[eff])}</p>`).join('')}
   <p><cite>${escapeHtml(source[eff])}</cite></p>
   ${following ? '' : `<p class="live-return">${escapeHtml(t(lang, 'liveReturn'))}</p>`}`;
 };
@@ -1117,12 +1204,18 @@ class WhatsNewModal extends HudWindow {
   </header>
   <div class="apps-body" tabindex="0" role="region" aria-labelledby="whats-new-title">
     <p class="apps-lede" id="whats-new-lede">${w('whatsNewLede')}</p>
-    ${this.entries.map((entry) => `
+    ${this.entries.map((entry) => {
+      const yiCl = getYiChangelog(lang, entry.version);
+      const clDate = yiCl?.date ?? entry.date[eff];
+      const clTitle = yiCl?.title ?? entry.title[eff];
+      const clItems = yiCl?.items ?? entry[eff];
+      return `
     <article class="news-entry" data-version="${escapeHtml(entry.version)}">
-      <p class="news-meta"><b>${version(entry.version)}</b> <time datetime="${escapeHtml(entry.released)}">${escapeHtml(entry.date[eff])}</time></p>
-      <h3>${escapeHtml(entry.title[eff])}</h3>
-      <ul>${entry[eff].map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
-    </article>`).join('')}
+      <p class="news-meta"><b>${version(entry.version)}</b> <time datetime="${escapeHtml(entry.released)}">${escapeHtml(clDate)}</time></p>
+      <h3>${escapeHtml(clTitle)}</h3>
+      <ul>${clItems.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+    </article>`;
+    }).join('')}
   </div>
 </section>`;
   }
@@ -1374,7 +1467,7 @@ export class TempleHUD {
     this.setWide(wide);
     this.setDrawer(this.drawerOpen);
     this.syncTabs();
-    this.feedback?.setLanguage(baseLang(lang));
+    this.feedback?.setLanguage(lang);
     this.sync();
   }
 
@@ -1419,7 +1512,7 @@ export class TempleHUD {
     const deg = (((-this.viewerYaw * 180) / Math.PI) % 360 + 360) % 360;
     const dirIdx = Math.round(deg / 45) % 8;
     const COMPASS_EN = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'] as const;
-    const COMPASS_HE = ['צפונה', 'צפון־מזרחה', 'מזרחה', 'דרום־מזרחה', 'דרומה', 'דרום־מערבה', 'מערבה', 'צפון־מערבה'] as const;
+    const COMPASS_HE = getYiMisc(this.lang)?.compass ?? ['צפונה', 'צפון־מזרחה', 'מזרחה', 'דרום־מזרחה', 'דרומה', 'דרום־מערבה', 'מערבה', 'צפון־מערבה'] as const;
     const eff = baseLang(this.lang);
     const facing = eff === 'he' ? COMPASS_HE[dirIdx]! : COMPASS_EN[dirIdx]!;
     const modeWord = this.film.mode === 'cinematic'
@@ -1436,7 +1529,7 @@ export class TempleHUD {
         if (d < bestDist) {
           bestDist = d;
           nearestKey = `poi:${poi.id}`;
-          nearestLabel = eff === 'he' ? (POI_HE[poi.id]?.title ?? poi.hebrew) : poi.title;
+          nearestLabel = getYiPoi(this.lang, poi.id)?.title ?? (eff === 'he' ? (POI_HE[poi.id]?.title ?? poi.hebrew) : poi.title);
         }
       }
     } else {
@@ -1446,7 +1539,7 @@ export class TempleHUD {
         if (d < bestDist) {
           bestDist = d;
           nearestKey = `hl:${h.id}`;
-          nearestLabel = h[eff].label;
+          nearestLabel = getYiEra(this.lang, era)?.highlights[h.id]?.label ?? h[eff].label;
         }
       }
     }
@@ -1455,7 +1548,8 @@ export class TempleHUD {
     if (sig === this.lastTourLocSig) return;
     this.lastTourLocSig = sig;
     const eraName = localizeEraName(this.lang, TEMPLE_ERA_MAP[era]);
-    const zoneText = zone[eff];
+    const yiZone = getYiContent(this.lang)?.YI_MINIMAP_ZONES[zone.id];
+    const zoneText = yiZone ? { ...zone[eff], name: yiZone.name, entryRule: yiZone.entryRule } : zone[eff];
     box.innerHTML = `
       <div class="tour-here-top">
         <span class="tour-here-eyebrow">${escapeHtml(t(this.lang, 'tourYouAreHere'))}</span>
@@ -2153,9 +2247,12 @@ export class TempleHUD {
     }
     this.write('timeClock', clock);
     if (this.changed('timeWindow', `${win.id}|${lang}`)) {
-      this.write('timeLabel', win[eff].label);
-      this.ref('timeBox').title = eff === 'he' ? win.he.active : `${win.en.active} · ${win.source}`;
-      slider.setAttribute('aria-valuetext', `${clock} · ${win[eff].label}`);
+      const wLabel = avodahWinLabel(win, lang);
+      this.write('timeLabel', wLabel);
+      this.ref('timeBox').title = lang === 'yi'
+        ? (YI_AVODAH_WINDOWS[win.id]?.active ?? win.he.active)
+        : (eff === 'he' ? win.he.active : `${win.en.active} · ${win.source}`);
+      slider.setAttribute('aria-valuetext', `${clock} · ${wLabel}`);
     }
   }
 
@@ -2192,9 +2289,10 @@ export class TempleHUD {
         spotlightBtn.hidden = true;
         spotlightBtn.onclick = null;
       } else {
+        const yiFast = yiFastStoryText(promo.storyId, promo.timing, this.lang);
         spotlightBtn.dataset.timing = promo.timing;
-        spotlightBtn.innerHTML = `<span class="hud-story-spotlight-badge">${escapeHtml(promo.badge[baseLang(this.lang)])}</span><span class="hud-story-spotlight-text">${escapeHtml(promo.cta[baseLang(this.lang)])}</span>`;
-        spotlightBtn.title = promo.loaderTitle[baseLang(this.lang)];
+        spotlightBtn.innerHTML = `<span class="hud-story-spotlight-badge">${escapeHtml(yiFast?.badge ?? promo.badge[baseLang(this.lang)])}</span><span class="hud-story-spotlight-text">${escapeHtml(yiFast?.cta ?? promo.cta[baseLang(this.lang)])}</span>`;
+        spotlightBtn.title = yiFast?.title ?? promo.loaderTitle[baseLang(this.lang)];
         spotlightBtn.onclick = () => {
           this.closeOverlays();
           this.actions.watchStory(promo.storyId);
@@ -2217,7 +2315,8 @@ export class TempleHUD {
           const badge = document.createElement('span');
           badge.className = 'story-featured-badge';
           badge.dataset.featuredBadge = promo.timing;
-          badge.textContent = promo.badge[baseLang(this.lang)];
+          const yiFast = yiFastStoryText(promo.storyId, promo.timing, this.lang);
+          badge.textContent = yiFast?.badge ?? promo.badge[baseLang(this.lang)];
           top.prepend(badge);
         }
       }
@@ -2244,7 +2343,7 @@ export class TempleHUD {
     pill.setAttribute('aria-pressed', String(following));
     const eff = baseLang(lang);
     const dateText = shortDate(moment, lang);
-    this.write('liveWhat', hideNightLabel ? `· ${dateText}` : `· ${dateText} · ${moment.title[eff]}`);
+    this.write('liveWhat', hideNightLabel ? `· ${dateText}` : `· ${dateText} · ${liveMomentTitle(moment, lang)}`);
     this.write('liveSub', shirOf(moment, lang));
     this.ref('liveMore').innerHTML = liveDetail(moment, following, lang, hideNightLabel);
 
@@ -2258,9 +2357,10 @@ export class TempleHUD {
     promoEl.hidden = !showPromo;
     this.element.classList.toggle('has-live-promo', showPromo);
     if (showPromo && promo) {
+      const yiFast = yiFastStoryText(promo.storyId, promo.timing, lang);
       promoEl.dataset.timing = promo.timing;
-      this.write('livePromoText', promo.cta[eff]);
-      this.ref('livePromoBtn').title = promo.loaderTitle[eff];
+      this.write('livePromoText', yiFast?.cta ?? promo.cta[eff]);
+      this.ref('livePromoBtn').title = yiFast?.title ?? promo.loaderTitle[eff];
     }
     this.publishLiveRowHeight();
     this.syncFeaturedPlay();
@@ -2396,8 +2496,12 @@ export class TempleHUD {
     const eff = baseLang(this.lang);
     const currentStage = guide.stages[sequence.stage];
     if (!currentStage) return;
-    const headline = this.activeStageGuide?.headline[eff] ?? '';
-    const spoken = [currentStage[eff].title, headline, currentStage[eff].narration].filter(Boolean).join('. ');
+    const yiAv = getYiAvodah(this.lang);
+    const yiEv = getYiEvents(this.lang);
+    const yiStage = (yiAv?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string; readonly narration: string }>> }>> | undefined)?.[sequence.id]?.stages[currentStage.id]
+      ?? yiEv?.[sequence.id]?.stages[currentStage.id];
+    const headline = yiAv?.YI_AVODAH_GUIDES[sequence.id]?.[currentStage.id]?.headline ?? this.activeStageGuide?.headline[eff] ?? '';
+    const spoken = [yiStage?.title ?? currentStage[eff].title, headline, yiStage?.narration ?? currentStage[eff].narration].filter(Boolean).join('. ');
     void this.ensureStageNarrator().then((narrator) => {
       if (!narrator || !this.stageVoiceOn || !this.actions.state.sequence) return;
       narrator.speak(spoken, this.lang, () => {
@@ -2465,7 +2569,8 @@ export class TempleHUD {
       el.hidden = false;
       el.dataset.accent = spec.accent ?? 'gold';
       const span = el.querySelector('span');
-      const label = spec[eff];
+      const yiCallout = sequence ? getYiAvodah(this.lang)?.YI_AVODAH_GUIDES[sequence.id]?.[stageSpec.id]?.callouts[spec.id] : undefined;
+      const label = yiCallout ?? spec[eff];
       if (span && span.textContent !== label) span.textContent = label;
       el.style.left = `${clampedX.toFixed(1)}px`;
       el.style.top = `${clampedY.toFixed(1)}px`;
@@ -2509,15 +2614,24 @@ export class TempleHUD {
         const currentStage = stages[sequence.stage]!;
         const stageGuide = avodahGuide?.getAvodahStageGuide(sequence.id, currentStage.id, currentStage, era, shittah) ?? null;
         this.activeStageGuide = stageGuide;
+        const yiAv = getYiAvodah(this.lang);
+        const yiEv = getYiEvents(this.lang);
+        const yiSeqs = yiAv?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly title: string; readonly stages: Readonly<Record<string, { readonly title: string; readonly subtitle: string; readonly narration: string; readonly rashiAlt?: { readonly title: string; readonly subtitle: string; readonly narration: string } }>> }>> | undefined;
         const guideTitle = sequence.id === 'yom_kippur'
           ? t(this.lang, 'yom_kippur')
-          : isIndividualKorbanSequenceId(sequence.id)
-            ? localizeKorbanStageTitle(this.lang, sequence.id, text.title)
-            : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title;
+          : yiSeqs?.[sequence.id]?.title
+            ?? yiEv?.[sequence.id]?.title
+            ?? (isIndividualKorbanSequenceId(sequence.id)
+              ? localizeKorbanStageTitle(this.lang, sequence.id, text.title)
+              : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title);
         // The number comes first, so that a long name never hides it. What is cut short can be read in the tooltip.
         const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle}`;
-        const { title } = currentStage[eff];
-        const headline = stageGuide?.headline[eff] ?? currentStage[eff].subtitle;
+        const yiStage = yiSeqs?.[sequence.id]?.stages[currentStage.id]
+          ?? yiEv?.[sequence.id]?.stages[currentStage.id];
+        const yiRashi = sequence.id === 'yom_kippur' && shittah.yomKippurMusafOrder === 'rashi_morning' && yiStage && 'rashiAlt' in yiStage && yiStage.rashiAlt;
+        const yiG = yiAv?.YI_AVODAH_GUIDES[sequence.id]?.[currentStage.id];
+        const title = yiRashi ? yiStage.rashiAlt!.title : (yiStage?.title ?? currentStage[eff].title);
+        const headline = yiG?.headline ?? stageGuide?.headline[eff] ?? (yiStage?.subtitle ?? currentStage[eff].subtitle);
         this.write('stageCount', count);
         this.write('stageTitle', title);
         this.write('stageHeadline', headline);
@@ -2525,7 +2639,7 @@ export class TempleHUD {
         this.ref('stageTitle').title = title;
         this.ref('stageHeadline').title = headline;
         const body = this.ref('stageBody');
-        body.innerHTML = stageBody(currentStage, this.lang, stageGuide, shittah);
+        body.innerHTML = stageBody(currentStage, this.lang, stageGuide, shittah, sequence.id);
         if (isKorbanSequenceId(sequence.id)) body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang, this.actions.state.sequences!));
         if ('practice' in guide) {
           body.querySelector('.stage-sub')!.insertAdjacentHTML('beforeend', practiceBadge(guide, this.actions.state.events!, this.lang));
@@ -2597,18 +2711,29 @@ export class TempleHUD {
     let content: Omit<CardContent, 'key'>;
     if (stage) {
       const text = stage[baseLang(lang)];
+      const seqId = this.actions.state.sequence?.id;
+      const yiStage = seqId
+        ? ((getYiAvodah(lang)?.YI_AVODAH_SEQUENCES as Readonly<Record<string, { readonly stages: Readonly<Record<string, { readonly title: string; readonly subtitle: string; readonly narration: string }>> }>> | undefined)?.[seqId]?.stages[stage.id]
+          ?? getYiEvents(lang)?.[seqId]?.stages[stage.id])
+        : undefined;
       content = {
-        title: text.title, hebrew: stage.he.title, dimension: text.subtitle, caption: text.narration,
+        title: yiStage?.title ?? text.title,
+        hebrew: yiStage?.title ?? stage.he.title,
+        dimension: yiStage?.subtitle ?? text.subtitle,
+        caption: yiStage?.narration ?? text.narration,
         source: text.citations.map((c) => `${c.work} ${c.ref}`).join(' · '),
       };
     } else if (cinematic) content = chapterWords(chapter, lang);
     else if (typeof place === 'string') {
       const poi = POI_LIST.find((p) => p.id === place);
       if (!poi) return;
+      const yiPoi = getYiPoi(lang, poi.id);
       const he = POI_HE[poi.id]!;
-      content = isRtlLang(lang)
-        ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle, source: he.citation }
-        : { title: poi.title, hebrew: poi.hebrew, dimension: DIMENSIONS[poi.id] ?? '', caption: poi.caption, source: poi.source };
+      content = yiPoi
+        ? { title: yiPoi.title, hebrew: yiPoi.title, dimension: yiPoi.dimension, caption: yiPoi.caption, source: he.citation }
+        : isRtlLang(lang)
+          ? { title: he.title, hebrew: he.title, dimension: he.dimension, caption: he.subtitle, source: he.citation }
+          : { title: poi.title, hebrew: poi.hebrew, dimension: DIMENSIONS[poi.id] ?? '', caption: poi.caption, source: poi.source };
     } else if (place) content = place.content(lang);
     else return;
     this.write('cardHebrew', content.hebrew);
@@ -3051,8 +3176,15 @@ export class TempleHUD {
       if (!actions.state.sequence) {
         this.setFocus(`era:${era}`, (lang) => {
           const entry = TEMPLE_ERA_MAP[era as TempleEraId];
+          const yiEra = getYiEra(lang, era);
           const { [baseLang(lang)]: text, he } = entry;
-          return { title: localizeEraName(lang, entry), hebrew: he.name, dimension: text.subtitle, caption: text.summary, source: text.period };
+          return {
+            title: localizeEraName(lang, entry),
+            hebrew: yiEra?.name ?? he.name,
+            dimension: yiEra?.subtitle ?? text.subtitle,
+            caption: yiEra?.summary ?? text.summary,
+            source: yiEra?.period ?? text.period,
+          };
         });
       }
       this.makeRoom();
@@ -3061,8 +3193,15 @@ export class TempleHUD {
       actions.playSequence(false);
       this.flyTo(view.cameraAmos);
       this.setFocus(`highlight:${highlight}`, (lang) => {
+        const yiHl = getYiEra(lang, actions.state.era)?.highlights[highlight];
         const { [baseLang(lang)]: text, he } = view;
-        return { title: text.label, hebrew: he.label, dimension: '', caption: text.detail, source: text.citation };
+        return {
+          title: yiHl?.label ?? text.label,
+          hebrew: yiHl?.label ?? he.label,
+          dimension: '',
+          caption: yiHl?.detail ?? text.detail,
+          source: text.citation,
+        };
       });
       this.makeRoom();
     } else if (sequence) {
@@ -3375,15 +3514,19 @@ export class TempleHUD {
     const israelBtn = this.ref<HTMLButtonElement>('parshaIsrael');
     const button = this.ref<HTMLButtonElement>('spotlight');
     try {
-      const { getWeeklyParshaSpotlight, isDefaultIsraelTimezone } = await import('../data/parshaLinks');
+      const [{ getWeeklyParshaSpotlight, isDefaultIsraelTimezone }] = await Promise.all([
+        import('../data/parshaLinks'),
+        this.lang === 'yi' ? ensureYiParsha().catch(() => {}) : Promise.resolve(),
+      ]);
       if (!card.isConnected || !button.isConnected) return;
       const israel = this.parshaIsrael ?? isDefaultIsraelTimezone();
       const week = getWeeklyParshaSpotlight(new Date(), { israel });
       const eff = baseLang(this.lang);
-      const weekLabel = t(this.lang, 'thisWeek', week.parshaName[eff]);
+      const yiP = getYiParsha(this.lang)?.[week.id];
+      const weekLabel = t(this.lang, 'thisWeek', yiP?.parshaName ?? week.parshaName[eff]);
       eyebrow.textContent = weekLabel;
-      title.textContent = week.title[eff];
-      summary.textContent = week.summary[eff];
+      title.textContent = yiP?.title ?? week.title[eff];
+      summary.textContent = yiP?.summary ?? week.summary[eff];
       cite.textContent = week.citation[eff];
       card.dataset.differs = String(week.differsByLocation);
       diasporaBtn.setAttribute('aria-pressed', String(!israel));
@@ -3398,9 +3541,10 @@ export class TempleHUD {
         this.parshaIsrael = true;
         void this.loadSpotlight();
       };
-      button.innerHTML = `<span>${escapeHtml(week.actionLabel[eff])}</span><span class="hud-parsha-cta-icon">${ICONS.next}</span>`;
-      button.setAttribute('aria-label', `${weekLabel} — ${week.actionLabel[eff]}`);
-      button.title = `${week.title[eff]} · ${week.actionLabel[eff]}`;
+      const actionLbl = yiP?.actionLabel ?? week.actionLabel[eff];
+      button.innerHTML = `<span>${escapeHtml(actionLbl)}</span><span class="hud-parsha-cta-icon">${ICONS.next}</span>`;
+      button.setAttribute('aria-label', `${weekLabel} — ${actionLbl}`);
+      button.title = `${yiP?.title ?? week.title[eff]} · ${actionLbl}`;
       button.onclick = () => {
         this.closeOverlays();
         this.actions.openSpotlight(week);
@@ -3950,9 +4094,9 @@ export class TempleHUD {
       sequenceSummary: sequence && stage ? `${stage[eff].title} · ${t(lang, 'stageOf', sequence.stage + 1, stage.stages.length)}` : '',
       quality: t(lang, state.quality),
       renderer: state.rendererSummary ?? (state.renderer === 'webgpu' ? 'WebGPU' : 'WebGL2'),
-      lang: eff,
+      lang,
       sourceId: entry ? entry.id : null,
-      sourceTitle: entry ? (eff === 'he' ? entry.titleHe : entry.titleEn) : null,
+      sourceTitle: entry ? (getYiSourceTitle(lang, entry.id) ?? (eff === 'he' ? entry.titleHe : entry.titleEn)) : null,
     };
   }
 
@@ -3966,7 +4110,7 @@ export class TempleHUD {
       if (this.listeners.signal.aborted || this.currentMode !== 'full' || this.feedback) return;
       this.closeModals();
       this.feedback = new FeedbackModal(() => this.feedbackContext());
-      this.feedback.setLanguage(baseLang(this.lang));
+      this.feedback.setLanguage(this.lang);
       this.element.appendChild(this.feedback.element);
       this.feedback.open(prefill);
     }).catch((error) => {

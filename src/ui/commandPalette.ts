@@ -7,6 +7,8 @@
 import {
   baseLang,
   ensureLocalePack,
+  getYiContent,
+  getYiSourceTitle,
   getLoadedLocale,
   isLocalePackLoaded,
   t,
@@ -67,7 +69,7 @@ function word(lang: Lang, key: WordKey): string {
   try {
     return t(lang, key);
   } catch {
-    return FALLBACK[key][baseLang(lang) === 'he' ? 1 : 0];
+    return getYiContent(lang)?.YI_COMMAND_PALETTE_WORDS[key] ?? FALLBACK[key][baseLang(lang) === 'he' ? 1 : 0];
   }
 }
 
@@ -134,8 +136,9 @@ function localizeItems(items: readonly SearchItem[], lang: Lang): readonly Searc
       : action.kind === 'ceremony' ? pack.festivals[action.id]
         : action.kind === 'shittah' ? pack.shittahPresets[action.id]?.name
           : action.kind === 'korban' ? pack.korbanos[item.id.slice(7)]
-            : pt ? pt.title
-              : era?.name;
+            : action.kind === 'source' ? getYiSourceTitle(lang, action.id)
+              : pt ? pt.title
+                : era?.name;
     if (!title) return item;
     if (rtl) {
       const subtitle = pt?.subtitle ?? era?.subtitle ?? item.subtitleHe;

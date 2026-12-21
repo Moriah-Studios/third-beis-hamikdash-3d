@@ -23,7 +23,7 @@ import { evenHashtiyahDxFor } from '../data/sequencesMeta';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
 import { AMAH_TRAKSIN } from '../cinematic/flythrough';
-import { baseLang, type Lang } from '../data/i18n';
+import { baseLang, getYiContent, type Lang } from '../data/i18n';
 
 export type CutawayTab = 'traksin' | 'entries' | 'huldah' | 'stack';
 
@@ -275,12 +275,15 @@ const ENTRIES: readonly {
 ];
 
 const fmtCm = (v: number): string => String(Math.round(v * 10) / 10);
+const fmtYi = (tpl: string, ...args: readonly (string | number)[]): string =>
+  tpl.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? ''));
 
 function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = baseLang(lang) === 'he';
+  const yi = getYiContent(lang)?.YI_CUTAWAY;
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   const etzba3Cm = fmtCm((AMAH_STANDARDS[amahStandard].meters * 100 * 3) / 24);
-  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? 'תרשים אמה טרקסין מול פרוכת אחת' : 'Amah Traksin plan comparison'}">
+  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${yi?.traksinAria ?? (isHe ? 'תרשים אמה טרקסין מול פרוכת אחת' : 'Amah Traksin plan comparison')}">
     <defs>
       <marker id="tbGoldArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
         <path d="M0,1 L7,4 L0,7 Z" fill="#f3c96b"/>
@@ -288,17 +291,17 @@ function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
     </defs>
     <!-- Left panel: Josephus Single Veil -->
     <rect x="6" y="8" width="178" height="168" rx="8" fill="rgba(22,19,16,0.75)" stroke="rgba(214,179,106,0.28)"/>
-    <text x="95" y="25" text-anchor="middle" fill="#e8d7b2" font-size="10.5" font-weight="600">${isHe ? 'פרוכת אחת (יוספוס)' : 'Single Veil (Josephus)'}</text>
+    <text x="95" y="25" text-anchor="middle" fill="#e8d7b2" font-size="10.5" font-weight="600">${yi?.singleVeilTitle ?? (isHe ? 'פרוכת אחת (יוספוס)' : 'Single Veil (Josephus)')}</text>
     <rect x="20" y="38" width="150" height="114" fill="rgba(214,179,106,0.08)" stroke="#9a835a" stroke-width="1.5"/>
     <line x1="95" y1="38" x2="95" y2="152" stroke="#5378b5" stroke-width="3.5" stroke-dasharray="6 3"/>
     <circle cx="52" cy="95" r="7" fill="rgba(228,195,120,0.35)" stroke="#f3c96b" stroke-width="1.2"/>
-    <text x="52" y="114" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'קודש הקודשים' : 'Holy of Holies'}</text>
-    <text x="135" y="98" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'היכל' : 'Heichal'}</text>
-    <text x="95" y="168" text-anchor="middle" fill="#c9bca4" font-size="9.5">${isHe ? 'מחיצה אחת (מלחמות ה, ה)' : 'Single curtain (War 5.5.5)'}</text>
+    <text x="52" y="114" text-anchor="middle" fill="#e6dac2" font-size="10">${yi?.holyOfHolies ?? (isHe ? 'קודש הקודשים' : 'Holy of Holies')}</text>
+    <text x="135" y="98" text-anchor="middle" fill="#e6dac2" font-size="10">${yi?.heichal ?? (isHe ? 'היכל' : 'Heichal')}</text>
+    <text x="95" y="168" text-anchor="middle" fill="#c9bca4" font-size="9.5">${yi?.singleVeilSub ?? (isHe ? 'מחיצה אחת (מלחמות ה, ה)' : 'Single curtain (War 5.5.5)')}</text>
 
     <!-- Right panel: Mishnah Yoma 5:1 Two Offset Curtains -->
     <rect x="194" y="8" width="220" height="168" rx="8" fill="rgba(28,22,15,0.88)" stroke="rgba(243,201,107,0.55)"/>
-    <text x="304" y="25" text-anchor="middle" fill="#f3c96b" font-size="9.6" font-weight="600">${isHe ? 'אמה טרקסין · שתי פרוכות (יומא ה, א)' : 'Amah Traksin · 2 Curtains (Yoma 5:1)'}</text>
+    <text x="304" y="25" text-anchor="middle" fill="#f3c96b" font-size="9.6" font-weight="600">${yi?.amahTraksinTitle ?? (isHe ? 'אמה טרקסין · שתי פרוכות (יומא ה, א)' : 'Amah Traksin · 2 Curtains (Yoma 5:1)')}</text>
     <rect x="208" y="38" width="192" height="114" fill="rgba(243,201,107,0.09)" stroke="#c7a562" stroke-width="1.5"/>
     <!-- 1-amah corridor shading -->
     <rect x="292" y="39" width="24" height="112" fill="rgba(243,201,107,0.14)"/>
@@ -312,25 +315,30 @@ function svgAmahTraksin(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
     <rect x="236" y="84" width="20" height="22" rx="4" fill="rgba(220,204,175,0.42)" stroke="#f3c96b" stroke-width="1.3"/>
     <!-- Glowing Z-Path -->
     <path d="M 384 95 L 334 136 L 304 136 L 304 54 L 274 54 L 258 88" fill="none" stroke="#f3c96b" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#tbGoldArr)"/>
-    <text x="246" y="120" text-anchor="middle" fill="#f0e4cc" font-size="9.2">${isHe
-      ? `<tspan x="246" dy="0">אבן השתייה</tspan><tspan x="246" dy="11.5">(<tspan direction="ltr">${etzba3Cm}</tspan> ס״מ)</tspan>`
-      : `<tspan x="246" dy="0">Even HaShtiyah</tspan><tspan x="246" dy="11.5">(${etzba3Cm} cm)</tspan>`}</text>
-    <text x="364" y="68" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'היכל' : 'Heichal'}</text>
-    <text x="304" y="168" text-anchor="middle" fill="#f3c96b" font-size="9.5">${isHe ? `דרום ← אמה (<tspan direction="ltr">${amahCm}</tspan> ס״מ) ← צפון` : `South → 1 amah (${amahCm} cm) → North`}</text>
+    <text x="246" y="120" text-anchor="middle" fill="#f0e4cc" font-size="9.2">${yi
+      ? `<tspan x="246" dy="0">${yi.evenHaShtiyah}</tspan><tspan x="246" dy="11.5">${fmtYi(yi.evenHaShtiyahCm, `<tspan direction="ltr">${etzba3Cm}</tspan>`)}</tspan>`
+      : isHe
+        ? `<tspan x="246" dy="0">אבן השתייה</tspan><tspan x="246" dy="11.5">(<tspan direction="ltr">${etzba3Cm}</tspan> ס״מ)</tspan>`
+        : `<tspan x="246" dy="0">Even HaShtiyah</tspan><tspan x="246" dy="11.5">(${etzba3Cm} cm)</tspan>`}</text>
+    <text x="364" y="68" text-anchor="middle" fill="#e6dac2" font-size="10">${yi?.heichal ?? (isHe ? 'היכל' : 'Heichal')}</text>
+    <text x="304" y="168" text-anchor="middle" fill="#f3c96b" font-size="9.5">${yi
+      ? fmtYi(yi.traksinFooter, `<tspan direction="ltr">${amahCm}</tspan>`)
+      : isHe ? `דרום ← אמה (<tspan direction="ltr">${amahCm}</tspan> ס״מ) ← צפון` : `South → 1 amah (${amahCm} cm) → North`}</text>
   </svg>`;
 }
 
 function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = baseLang(lang) === 'he';
+  const yi = getYiContent(lang)?.YI_CUTAWAY;
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
-  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? 'תרשים בית ראשון · קיר אמה טרקסין, ארון וכרובים' : 'First Temple plan · solid Amah Traksin wall, Aron and Cheruvim'}">
+  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${yi?.rishonAria ?? (isHe ? 'תרשים בית ראשון · קיר אמה טרקסין, ארון וכרובים' : 'First Temple plan · solid Amah Traksin wall, Aron and Cheruvim')}">
     <defs>
       <marker id="tbRishonArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
         <path d="M0,1 L7,4 L0,7 Z" fill="#f3c96b"/>
       </marker>
     </defs>
     <rect x="6" y="8" width="408" height="168" rx="8" fill="rgba(26,21,15,0.86)" stroke="rgba(243,201,107,0.48)"/>
-    <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.4" font-weight="600">${isHe ? 'בית ראשון · קיר אמה טרקסין וגובה שלושים אמה (מלכים א ו, ב–טז)' : 'First Temple · Solid 1-Amah Partition Wall · 30 Amos Tall (Melachim I 6:2–16)'}</text>
+    <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.4" font-weight="600">${yi?.rishonTitle ?? (isHe ? 'בית ראשון · קיר אמה טרקסין וגובה שלושים אמה (מלכים א ו, ב–טז)' : 'First Temple · Solid 1-Amah Partition Wall · 30 Amos Tall (Melachim I 6:2–16)')}</text>
     <!-- Sanctuary shell: Devir (20×20) west, Heichal (40×20) east -->
     <rect x="34" y="42" width="352" height="106" fill="rgba(243,201,107,0.08)" stroke="#c7a562" stroke-width="2"/>
     <!-- Solid 1-amah cedar-and-gold partition wall (Amah Traksin) with central folding doorway -->
@@ -342,29 +350,32 @@ function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
     <rect x="60" y="126" width="66" height="10" rx="3" fill="rgba(222,184,92,0.52)" stroke="#f3c96b" stroke-width="1"/>
     <!-- Aron HaBris centered in the Devir -->
     <rect x="78" y="80" width="30" height="30" rx="2" fill="rgba(243,201,107,0.45)" stroke="#f3c96b" stroke-width="1.6"/>
-    <text x="93" y="98" text-anchor="middle" fill="#fff2cf" font-size="8.6" font-weight="600">${isHe ? 'ארון' : 'Aron'}</text>
-    <text x="93" y="73" text-anchor="middle" fill="#e8d7b2" font-size="8.6">${isHe ? 'כרובים מעץ שמן' : 'Olivewood Cheruvim'}</text>
-    <text x="93" y="144" text-anchor="middle" fill="#e6dac2" font-size="8.8">${isHe ? 'דביר · כ׳ × כ׳ אמה' : 'Devir · 20 × 20 amos'}</text>
+    <text x="93" y="98" text-anchor="middle" fill="#fff2cf" font-size="8.6" font-weight="600">${yi?.aron ?? (isHe ? 'ארון' : 'Aron')}</text>
+    <text x="93" y="73" text-anchor="middle" fill="#e8d7b2" font-size="8.6">${yi?.olivewoodCheruvim ?? (isHe ? 'כרובים מעץ שמן' : 'Olivewood Cheruvim')}</text>
+    <text x="93" y="144" text-anchor="middle" fill="#e6dac2" font-size="8.8">${yi?.devirSize ?? (isHe ? 'דביר · כ׳ × כ׳ אמה' : 'Devir · 20 × 20 amos')}</text>
     <!-- Golden path entering straight along the central axis -->
     <path d="M 358 95 L 120 95" fill="none" stroke="#f3c96b" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#tbRishonArr)"/>
     <!-- Golden Altar in the Heichal -->
     <rect x="242" y="88" width="14" height="14" rx="2" fill="rgba(214,179,106,0.42)" stroke="#f3c96b" stroke-width="1"/>
-    <text x="275" y="72" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'היכל · מ׳ × כ׳ אמה' : 'Heichal · 40 × 20 amos'}</text>
-    <text x="249" y="118" text-anchor="middle" fill="#d8c8a8" font-size="8.5">${isHe ? 'מזבח הזהב' : 'Incense Altar'}</text>
-    <text x="210" y="166" text-anchor="middle" fill="#f3c96b" font-size="9.4">${isHe ? `קיר ארז מצופה זהב בעובי אמה אחת (<tspan direction="ltr">${amahCm}</tspan> ס״מ) · דלתות דביר במרכז` : `Cedar & gold partition wall, 1 amah (${amahCm} cm) thick · central Devir doorway`}</text>
+    <text x="275" y="72" text-anchor="middle" fill="#e6dac2" font-size="10">${yi?.heichalSize ?? (isHe ? 'היכל · מ׳ × כ׳ אמה' : 'Heichal · 40 × 20 amos')}</text>
+    <text x="249" y="118" text-anchor="middle" fill="#d8c8a8" font-size="8.5">${yi?.incenseAltar ?? (isHe ? 'מזבח הזהב' : 'Incense Altar')}</text>
+    <text x="210" y="166" text-anchor="middle" fill="#f3c96b" font-size="9.4">${yi
+      ? fmtYi(yi.rishonFooter, `<tspan direction="ltr">${amahCm}</tspan>`)
+      : isHe ? `קיר ארז מצופה זהב בעובי אמה אחת (<tspan direction="ltr">${amahCm}</tspan> ס״מ) · דלתות דביר במרכז` : `Cedar & gold partition wall, 1 amah (${amahCm} cm) thick · central Devir doorway`}</text>
   </svg>`;
 }
 
 function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = baseLang(lang) === 'he';
+  const yi = getYiContent(lang)?.YI_CUTAWAY;
   const isShiloh = era === 'shiloh';
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
   const title = isShiloh
-    ? (isHe ? 'משכן שילה · בית אבנים ויריעות · פרוכת אחת' : 'Shiloh · Stone Enclosure & Woven Roof · Single Paroches')
-    : (isHe ? 'המשכן · קרשי שיטים ופרוכת אחת (שמות כו)' : 'Mishkan · Acacia Kerashim & Single Paroches (Shemos 26)');
+    ? (yi?.shilohSvgTitle ?? (isHe ? 'משכן שילה · בית אבנים ויריעות · פרוכת אחת' : 'Shiloh · Stone Enclosure & Woven Roof · Single Paroches'))
+    : (yi?.mishkanSvgTitle ?? (isHe ? 'המשכן · קרשי שיטים ופרוכת אחת (שמות כו)' : 'Mishkan · Acacia Kerashim & Single Paroches (Shemos 26)'));
   const footer = isShiloh
-    ? (isHe ? `קיר אבנים נמוך ללא תקרה קשיחה · יריעות מלמעלה · אמה = <tspan direction="ltr">${amahCm}</tspan> ס״מ` : `Low stone walls covered by woven Yerios · 1 amah = ${amahCm} cm`)
-    : (isHe ? `קרשי שיטים מצופי זהב בגובה עשר אמות · פרוכת אחת · אמה = <tspan direction="ltr">${amahCm}</tspan> ס״מ` : `Gold-overlaid acacia Kerashim, 10 amos high · single Paroches · 1 amah = ${amahCm} cm`);
+    ? (yi ? fmtYi(yi.shilohSvgFooter, `<tspan direction="ltr">${amahCm}</tspan>`) : isHe ? `קיר אבנים נמוך ללא תקרה קשיחה · יריעות מלמעלה · אמה = <tspan direction="ltr">${amahCm}</tspan> ס״מ` : `Low stone walls covered by woven Yerios · 1 amah = ${amahCm} cm`)
+    : (yi ? fmtYi(yi.mishkanSvgFooter, `<tspan direction="ltr">${amahCm}</tspan>`) : isHe ? `קרשי שיטים מצופי זהב בגובה עשר אמות · פרוכת אחת · אמה = <tspan direction="ltr">${amahCm}</tspan> ס״מ` : `Gold-overlaid acacia Kerashim, 10 amos high · single Paroches · 1 amah = ${amahCm} cm`);
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${title}">
     <defs>
       <marker id="tbTentArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
@@ -384,35 +395,40 @@ function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: Ama
       : [56, 75.5, 95, 114.5, 134].map((cy) => `<circle cx="380" cy="${cy}" r="3.1" fill="#d6b36a"/>`).join('')}
     <!-- Aron HaBris + Kapores -->
     <rect x="78" y="80" width="34" height="30" rx="2" fill="rgba(243,201,107,0.44)" stroke="#f3c96b" stroke-width="1.6"/>
-    <text x="95" y="98" text-anchor="middle" fill="#fff2cf" font-size="8.6" font-weight="600">${isHe ? 'ארון' : 'Aron'}</text>
-    <text x="95" y="128" text-anchor="middle" fill="#e6dac2" font-size="8.6">${isHe ? 'קודש הקודשים' : 'Kodesh HaKodashim'}</text>
-    <text x="95" y="69" text-anchor="middle" fill="#d8c8a8" font-size="8.4">${isHe ? 'כפורת וכרובים' : 'Kapores & Cheruvim'}</text>
+    <text x="95" y="98" text-anchor="middle" fill="#fff2cf" font-size="8.6" font-weight="600">${yi?.aron ?? (isHe ? 'ארון' : 'Aron')}</text>
+    <text x="95" y="128" text-anchor="middle" fill="#e6dac2" font-size="8.6">${yi?.holyOfHolies ?? (isHe ? 'קודש הקודשים' : 'Kodesh HaKodashim')}</text>
+    <text x="95" y="69" text-anchor="middle" fill="#d8c8a8" font-size="8.4">${yi?.kaporesCheruvim ?? (isHe ? 'כפורת וכרובים' : 'Kapores & Cheruvim')}</text>
     <!-- Golden route passing straight around Incense Altar -->
     <path d="M 358 84 L 250 84 L 122 95" fill="none" stroke="#f3c96b" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#tbTentArr)"/>
     <rect x="242" y="96" width="14" height="14" rx="2" fill="rgba(214,179,106,0.42)" stroke="#f3c96b" stroke-width="1"/>
-    <text x="275" y="69" text-anchor="middle" fill="#e6dac2" font-size="10">${isHe ? 'קודש · כ׳ × י׳ אמה' : 'Kodesh · 20 × 10 amos'}</text>
-    <text x="249" y="124" text-anchor="middle" fill="#d8c8a8" font-size="8.5">${isHe ? 'מזבח הזהב' : 'Incense Altar'}</text>
+    <text x="275" y="69" text-anchor="middle" fill="#e6dac2" font-size="10">${yi?.kodeshSize ?? (isHe ? 'קודש · כ׳ × י׳ אמה' : 'Kodesh · 20 × 10 amos')}</text>
+    <text x="249" y="124" text-anchor="middle" fill="#d8c8a8" font-size="8.5">${yi?.incenseAltar ?? (isHe ? 'מזבח הזהב' : 'Incense Altar')}</text>
     <text x="210" y="166" text-anchor="middle" fill="#f3c96b" font-size="9.2">${footer}</text>
   </svg>`;
 }
 
 function svgHuldahSection(lang: Lang): string {
   const isHe = baseLang(lang) === 'he';
-  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${isHe ? `חתך סכמטי של מנהרות שערי חולדה · עלייה אנכית מודלית של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מטר` : `Schematic Huldah Gates tunnel section, ${HULDAH_RISE_EXISTING_M} to ${HULDAH_RISE_RECONSTRUCTED_M} m modeled vertical rise`}">
+  const yi = getYiContent(lang)?.YI_CUTAWAY;
+  return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${yi
+    ? fmtYi(yi.huldahAria, HULDAH_RISE_EXISTING_M, HULDAH_RISE_RECONSTRUCTED_M)
+    : isHe ? `חתך סכמטי של מנהרות שערי חולדה · עלייה אנכית מודלית של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מטר` : `Schematic Huldah Gates tunnel section, ${HULDAH_RISE_EXISTING_M} to ${HULDAH_RISE_RECONSTRUCTED_M} m modeled vertical rise`}">
     <defs>
       <marker id="tbClimbArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
         <path d="M0,1 L7,4 L0,7 Z" fill="#f3c96b"/>
       </marker>
     </defs>
     <rect x="6" y="8" width="408" height="168" rx="8" fill="rgba(22,19,16,0.82)" stroke="rgba(214,179,106,0.35)"/>
-    <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${isHe ? `חתך שערי חולדה · עלייה של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מ׳ תחת הסטיו המלכותי` : `Huldah Gates Tunnel Section · ${HULDAH_RISE_EXISTING_M}–${HULDAH_RISE_RECONSTRUCTED_M} m Rise Beneath the Royal Stoa`}</text>
+    <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${yi
+      ? fmtYi(yi.huldahTitle, HULDAH_RISE_EXISTING_M, HULDAH_RISE_RECONSTRUCTED_M)
+      : isHe ? `חתך שערי חולדה · עלייה של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מ׳ תחת הסטיו המלכותי` : `Huldah Gates Tunnel Section · ${HULDAH_RISE_EXISTING_M}–${HULDAH_RISE_RECONSTRUCTED_M} m Rise Beneath the Royal Stoa`}</text>
     <!-- Royal Stoa columns on top of Southern Wall -->
     <rect x="132" y="38" width="128" height="22" fill="rgba(214,179,106,0.18)" stroke="#c7a562" stroke-width="1.2"/>
     <line x1="150" y1="38" x2="150" y2="60" stroke="#c7a562" stroke-width="2"/>
     <line x1="176" y1="38" x2="176" y2="60" stroke="#c7a562" stroke-width="2"/>
     <line x1="202" y1="38" x2="202" y2="60" stroke="#c7a562" stroke-width="2"/>
     <line x1="228" y1="38" x2="228" y2="60" stroke="#c7a562" stroke-width="2"/>
-    <text x="196" y="53" text-anchor="middle" fill="#f5e9ce" font-size="10">${isHe ? 'הסטיו המלכותי' : 'Royal Stoa'}</text>
+    <text x="196" y="53" text-anchor="middle" fill="#f5e9ce" font-size="10">${yi?.royalStoa ?? (isHe ? 'הסטיו המלכותי' : 'Royal Stoa')}</text>
     <!-- Herodian retaining platform fill -->
     <path d="M 132 60 L 360 60 L 360 152 L 132 152 Z" fill="rgba(166,143,108,0.22)" stroke="#9a835a" stroke-width="1.3"/>
     <!-- Vaulted ascending subterranean tunnel carved through platform -->
@@ -425,14 +441,14 @@ function svgHuldahSection(lang: Lang): string {
     <!-- Dimension callout: vertical rise (not tunnel length), existing and reconstructed -->
     <line x1="366" y1="60" x2="366" y2="146" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
     <text x="390" y="88" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `${HULDAH_RISE_EXISTING_M} מ׳` : `${HULDAH_RISE_EXISTING_M} m`}</text>
-    <text x="390" y="99" text-anchor="middle" fill="#e6dac2" font-size="8.2">${isHe ? 'קיים' : 'existing'}</text>
+    <text x="390" y="99" text-anchor="middle" fill="#e6dac2" font-size="8.2">${yi?.existingLabel ?? (isHe ? 'קיים' : 'existing')}</text>
     <text x="390" y="116" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `כ־${HULDAH_RISE_RECONSTRUCTED_M} מ׳` : `≈${HULDAH_RISE_RECONSTRUCTED_M} m`}</text>
-    <text x="390" y="127" text-anchor="middle" fill="#e6dac2" font-size="8">${isHe ? 'משוחזר' : 'reconstructed'}</text>
-    <text x="390" y="139" text-anchor="middle" fill="#c9bca4" font-size="7.8">${isHe ? 'גובה אנכי' : 'vertical rise'}</text>
-    <text x="58" y="128" text-anchor="middle" fill="#e6dac2" font-size="9.5">${isHe ? 'מקוואות ומעלות' : 'Mikva’os & Steps'}</text>
-    <text x="236" y="147" text-anchor="middle" fill="#f0e4cc" font-size="9">${isHe ? 'מנהרה מקומרת' : 'Vaulted Tunnel'}</text>
-    <text x="338" y="53" text-anchor="middle" fill="#f0e4cc" font-size="10">${isHe ? 'רחבת הר הבית' : 'Temple Plaza'}</text>
-    <text x="210" y="169" text-anchor="middle" fill="#c9bca4" font-size="9.5">${isHe ? 'מקוואות ← שער חולדה ← מנהרה עולה ← רחבת הר הבית (סכמטי)' : 'Mikva’os → Huldah Gate → rising tunnel → Temple Plaza (schematic)'}</text>
+    <text x="390" y="127" text-anchor="middle" fill="#e6dac2" font-size="8">${yi?.reconstructedLabel ?? (isHe ? 'משוחזר' : 'reconstructed')}</text>
+    <text x="390" y="139" text-anchor="middle" fill="#c9bca4" font-size="7.8">${yi?.verticalRiseLabel ?? (isHe ? 'גובה אנכי' : 'vertical rise')}</text>
+    <text x="58" y="128" text-anchor="middle" fill="#e6dac2" font-size="9.5">${yi?.mikvaosAndSteps ?? (isHe ? 'מקוואות ומעלות' : 'Mikva’os & Steps')}</text>
+    <text x="236" y="147" text-anchor="middle" fill="#f0e4cc" font-size="9">${yi?.vaultedTunnel ?? (isHe ? 'מנהרה מקומרת' : 'Vaulted Tunnel')}</text>
+    <text x="338" y="53" text-anchor="middle" fill="#f0e4cc" font-size="10">${yi?.templePlaza ?? (isHe ? 'רחבת הר הבית' : 'Temple Plaza')}</text>
+    <text x="210" y="169" text-anchor="middle" fill="#c9bca4" font-size="9.5">${yi?.huldahFooter ?? (isHe ? 'מקוואות ← שער חולדה ← מנהרה עולה ← רחבת הר הבית (סכמטי)' : 'Mikva’os → Huldah Gate → rising tunnel → Temple Plaza (schematic)')}</text>
   </svg>`;
 }
 
@@ -458,8 +474,15 @@ const STACK = [
 const STACK_BASE = ERA_LAYOUT.bayis_sheni.levels.kohanim;
 const STACK_HEIGHT = STACK.reduce((total, layer) => total + layer.height, 0);
 
+const STACK_YI_KEYS = [
+  'stack_blade', 'stack_parapet', 'stack_lime_roof', 'stack_beams', 'stack_void',
+  'stack_cornice_upper', 'stack_upper', 'stack_lime_upper', 'stack_beams', 'stack_void',
+  'stack_cornice_lower', 'stack_hall', 'stack_base',
+] as const;
+
 function stackPanel(lang: Lang, era: TempleEraId | null): string {
   const he = baseLang(lang) === 'he';
+  const yi = getYiContent(lang)?.YI_CUTAWAY;
   // A true-scale elevation beside expanded rows keeps the one-amah details legible.
   const colors = {
     blade: '#aab4c1', parapet: '#dbc9a8', lime: '#fff3d8', beams: '#bc7855', void: '#72d9fa',
@@ -472,24 +495,25 @@ function stackPanel(lang: Lang, era: TempleEraId | null): string {
     const color = gap ? colors.void : '#f0e4cc';
     const band = top;
     top += layer.height;
+    const text = yi?.[STACK_YI_KEYS[i]!] ?? layer[baseLang(lang)];
     return `<g>
       <rect x="${he ? 361 : 1}" y="${band * 2.34}" width="28" height="${layer.height * 2.34}" fill="${colors[layer.kind]}" stroke="#231e19" stroke-width=".5"/>
       <rect x="${he ? 0 : 35}" y="${y}" width="355" height="17" rx="2" fill="${gap ? '#153e4e' : '#241f19'}"/>
-      <text x="${he ? 348 : 42}" y="${y + 13}" fill="${color}" font-weight="${gap ? 700 : 500}">${layer[baseLang(lang)]}</text>
+      <text x="${he ? 348 : 42}" y="${y + 13}" fill="${color}" font-weight="${gap ? 700 : 500}">${text}</text>
       <text x="${he ? 17 : 373}" y="${y + 13}" fill="${gap ? color : '#f3c96b'}" text-anchor="middle" font-weight="700">${layer.height}</text>
     </g>`;
   }).join('');
-  const source = he
+  const source = yi?.stackSource ?? (he
     ? 'מידות ד, ו · פירוש המשנה לרמב״ם שם · הלכות בית הבחירה ד, ג'
-    : 'Middos 4:6 · Rambam, Peirush HaMishnah (294r) · Hilchos Beis HaBechirah 4:3';
-  const explanation = he
+    : 'Middos 4:6 · Rambam, Peirush HaMishnah (294r) · Hilchos Beis HaBechirah 4:3');
+  const explanation = yi?.stackExplanation ?? (he
     ? 'בכל קומה הותירו בין שתי התקרות חלל בגובה שתי אמות. מי גשמים שחדרו מלמעלה נאספו בבית דלפה כדי שלא יטפטפו להיכל.'
-    : 'Each two-amah gap between ceilings caught rainwater seeping through from above, keeping it from dripping into the Sanctuary.';
-  const third = he
+    : 'Each two-amah gap between ceilings caught rainwater seeping through from above, keeping it from dripping into the Sanctuary.');
+  const third = yi?.stackThirdNote ?? (he
     ? 'יחזקאל אינו מפרט את גובה ההיכל. מאה האמות כאן הן לפי מידות ד, ו והלכות בית הבחירה ד, ג (ראו שם א, ד).'
-    : 'Yechezkel does not specify the Sanctuary’s height. The 100 amos here follow Middos 4:6 and Hilchos Beis HaBechirah 4:3 (see 1:4).';
+    : 'Yechezkel does not specify the Sanctuary’s height. The 100 amos here follow Middos 4:6 and Hilchos Beis HaBechirah 4:3 (see 1:4).');
   return `<svg class="cutaway-svg" viewBox="0 0 390 234" role="img" font-size="12.5" direction="${he ? 'rtl' : 'ltr'}"
-    aria-label="${STACK.map(l => l[baseLang(lang)] + ' · ' + l.height).join(', ')}">${rows}</svg>
+    aria-label="${STACK.map((l, i) => (yi?.[STACK_YI_KEYS[i]!] ?? l[baseLang(lang)]) + ' · ' + l.height).join(', ')}">${rows}</svg>
     <p class="cutaway-note">${explanation}</p>
     ${era === 'bayis_shlishi' ? `<p class="cutaway-note">${third}</p>` : ''}
     <p class="cutaway-note">${source}</p>`;
@@ -746,6 +770,7 @@ export function createSanctuaryCutaway(
 
   const renderCard = (): void => {
     const isHe = baseLang(currentLang) === 'he';
+    const yi = getYiContent(currentLang)?.YI_CUTAWAY;
     const isFirstTemple = builtEra === 'bayis_rishon';
     const isMishkan = builtEra === 'mishkan';
     const isShiloh = builtEra === 'shiloh';
@@ -755,10 +780,11 @@ export function createSanctuaryCutaway(
     card.style.maxHeight = stack && builtEra === 'bayis_sheni' && window.innerWidth < 960
       ? 'min(36dvh, 430px)' : '';
     card.dir = isHe ? 'rtl' : 'ltr';
+    card.lang = currentLang;
     card.classList.toggle('is-minimized', minimized);
     document.body.classList.toggle('has-cutaway-expanded', active && !minimized && !hudHidden);
-    const tabBtn = (id: CutawayTab, en: string, he: string) =>
-      `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${effectiveTab === id}">${isHe ? he : en}</button>`;
+    const tabBtn = (id: CutawayTab, en: string, he: string, yiText?: string) =>
+      `<button type="button" class="cutaway-tab" role="tab" data-cutaway-tab="${id}" aria-selected="${effectiveTab === id}">${yiText ?? (isHe ? he : en)}</button>`;
     let body = '';
     if (currentTab === 'traksin' || effectiveTab === 'traksin') {
       const amahCm = fmtCm(AMAH_STANDARDS[currentAmah].meters * 100);
@@ -766,27 +792,35 @@ export function createSanctuaryCutaway(
       if (!isEarlyEra) {
         body = `
           ${svgAmahTraksin(currentLang, currentAmah)}
-          <p class="cutaway-note">${isHe
-            ? `בבית שני עמדו שתי פרוכות במרחק אמה אחת (<span dir="ltr">${amahCm}</span> ס״מ — אמה טרקסין): החיצונה פרופה בדרום והפנימית בצפון. הכהן הגדול צעד ביניהן צפונה עד אבן השתייה (<span dir="ltr">3</span> אצבעות — <span dir="ltr">${etzba3Cm}</span> ס״מ).`
-            : `In Bayis Sheni, two curtains stood 1 amah (${amahCm} cm — Amah Traksin) apart: the outer folded back at the south and the inner at the north. The Kohen Gadol walked north along the narrow stone corridor to the 3-etzba (${etzba3Cm} cm) Even HaShtiyah.`}</p>`;
+          <p class="cutaway-note">${yi
+            ? fmtYi(yi.noteTraksin, `<span dir="ltr">${amahCm}</span>`, `<span dir="ltr">${etzba3Cm}</span>`)
+            : isHe
+              ? `בבית שני עמדו שתי פרוכות במרחק אמה אחת (<span dir="ltr">${amahCm}</span> ס״מ — אמה טרקסין): החיצונה פרופה בדרום והפנימית בצפון. הכהן הגדול צעד ביניהן צפונה עד אבן השתייה (<span dir="ltr">3</span> אצבעות — <span dir="ltr">${etzba3Cm}</span> ס״מ).`
+              : `In Bayis Sheni, two curtains stood 1 amah (${amahCm} cm — Amah Traksin) apart: the outer folded back at the south and the inner at the north. The Kohen Gadol walked north along the narrow stone corridor to the 3-etzba (${etzba3Cm} cm) Even HaShtiyah.`}</p>`;
       } else if (isFirstTemple) {
         body = `
           ${svgBayisRishon(currentLang, currentAmah)}
-          <p class="cutaway-note">${isHe
-            ? `בבית ראשון הפרידה מחיצת ארז מצופה זהב בעובי אמה אחת (<span dir="ltr">${amahCm}</span> ס״מ — אמה טרקסין, בבא בתרא ג׳ ע״א; מלכים א ו, טז) בין ההיכל לדביר, בגובה שלושים אמה. בדביר עמד ארון הברית בין שני כרובים מעץ שמן שכנפיהם פרושות עשרים אמה (מלכים א ו, כג–כח).`
-            : `In the First Temple, a solid 1-amah (${amahCm} cm) cedar-and-gold partition wall (Amah Traksin — Bava Basra 3a; Melachim I 6:16) separated the 30-amah-tall Heichal from the Devir, where the Aron stood beneath two olivewood Cheruvim whose wings spanned the room (Melachim I 6:23–28).`}</p>`;
+          <p class="cutaway-note">${yi
+            ? fmtYi(yi.noteRishon, `<span dir="ltr">${amahCm}</span>`)
+            : isHe
+              ? `בבית ראשון הפרידה מחיצת ארז מצופה זהב בעובי אמה אחת (<span dir="ltr">${amahCm}</span> ס״מ — אמה טרקסין, בבא בתרא ג׳ ע״א; מלכים א ו, טז) בין ההיכל לדביר, בגובה שלושים אמה. בדביר עמד ארון הברית בין שני כרובים מעץ שמן שכנפיהם פרושות עשרים אמה (מלכים א ו, כג–כח).`
+              : `In the First Temple, a solid 1-amah (${amahCm} cm) cedar-and-gold partition wall (Amah Traksin — Bava Basra 3a; Melachim I 6:16) separated the 30-amah-tall Heichal from the Devir, where the Aron stood beneath two olivewood Cheruvim whose wings spanned the room (Melachim I 6:23–28).`}</p>`;
       } else if (isShiloh) {
         body = `
           ${svgTentCutaway(currentLang, 'shiloh', currentAmah)}
-          <p class="cutaway-note">${isHe
-            ? `במשכן שילה נבנה בית אבנים למטה ללא תקרה קשיחה, ומעליו נפרסו היריעות (זבחים קי״ח ע״א). פרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).`
-            : `At Shiloh, low stone walls supported woven Yerios roof coverings above (Zevachim 118a). A single woven Paroches of four yarns without gold thread (Shemos 26:31) divided the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores (scaled at ${amahCm} cm per amah).`}</p>`;
+          <p class="cutaway-note">${yi
+            ? fmtYi(yi.noteShiloh, `<span dir="ltr">${amahCm}</span>`)
+            : isHe
+              ? `במשכן שילה נבנה בית אבנים למטה ללא תקרה קשיחה, ומעליו נפרסו היריעות (זבחים קי״ח ע״א). פרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).`
+              : `At Shiloh, low stone walls supported woven Yerios roof coverings above (Zevachim 118a). A single woven Paroches of four yarns without gold thread (Shemos 26:31) divided the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores (scaled at ${amahCm} cm per amah).`}</p>`;
       } else {
         body = `
           ${svgTentCutaway(currentLang, 'mishkan', currentAmah)}
-          <p class="cutaway-note">${isHe
-            ? `במשכן הקיפו קרשי שיטים מצופי זהב בגובה עשר אמות (שמות כו, טו–כט), ופרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).`
-            : `In the Mishkan, gold-overlaid acacia Kerashim stood 10 amos high (Shemos 26:15–29), and a single woven Paroches of four yarns without gold thread (Shemos 26:31) separated the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores (scaled at ${amahCm} cm per amah).`}</p>`;
+          <p class="cutaway-note">${yi
+            ? fmtYi(yi.noteMishkan, `<span dir="ltr">${amahCm}</span>`)
+            : isHe
+              ? `במשכן הקיפו קרשי שיטים מצופי זהב בגובה עשר אמות (שמות כו, טו–כט), ופרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).`
+              : `In the Mishkan, gold-overlaid acacia Kerashim stood 10 amos high (Shemos 26:15–29), and a single woven Paroches of four yarns without gold thread (Shemos 26:31) separated the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores (scaled at ${amahCm} cm per amah).`}</p>`;
       }
     } else if (effectiveTab === 'entries') {
       body = `<div class="cutaway-entries">
@@ -794,8 +828,8 @@ export function createSanctuaryCutaway(
           <button type="button" class="cutaway-entry" data-yk-stage="${e.stageId}">
             <span class="cutaway-entry-num" dir="ltr">${e.num}</span>
             <span class="cutaway-entry-text">
-              <strong>${isHe ? e.heTitle : e.enTitle}</strong>
-              <small>${isHe ? e.heSub : e.enSub}</small>
+              <strong>${yi?.[`entry_${e.stageId}_title`] ?? (isHe ? e.heTitle : e.enTitle)}</strong>
+              <small>${yi?.[`entry_${e.stageId}_sub`] ?? (isHe ? e.heSub : e.enSub)}</small>
             </span>
           </button>`).join('')}
       </div>`;
@@ -804,30 +838,41 @@ export function createSanctuaryCutaway(
     } else {
       body = `
         ${svgHuldahSection(currentLang)}
-        <p class="cutaway-note">${isHe
-          ? `עולי הרגל טבלו במקוואות החצובים לרגלי המדרגות הדרומיות, נכנסו בשערי חולדה הכפול והמשולש, ועלו במנהרות מקומרות מתחת לסטיו המלכותי אל רחבת הר הבית. במודל העלייה האנכית מרצפת האולם עד היציאה היא <span dir="ltr">${HULDAH_RISE_EXISTING_M}</span> מ׳ בכניסות הקיימות וכ־<span dir="ltr">${HULDAH_RISE_RECONSTRUCTED_M}</span> מ׳ בשער הכפול ובשער המשולש המשוחזרים. זו עלייה אנכית ולא אורך המנהרה: אורכה במבט מלמעלה כ־<span dir="ltr">${HULDAH_RUN_EXISTING_M}</span> מ׳ בקיימות וכ־<span dir="ltr">${HULDAH_RUN_RECONSTRUCTED_M}</span> מ׳ במשוחזרות.`
-          : `Pilgrims immersed in the rock-cut mikva’os with central stair dividers beneath the Southern Steps, entered the Double and Triple Huldah Gates, and climbed through vaulted tunnels beneath the Royal Stoa onto the Temple Mount plaza. In this model the vertical rise from the hall floor to the exit is ${HULDAH_RISE_EXISTING_M} m at the existing entrances and about ${HULDAH_RISE_RECONSTRUCTED_M} m at the reconstructed Double and Triple Gates. That is rise, not tunnel length: the plan length is about ${HULDAH_RUN_EXISTING_M} m existing and ${HULDAH_RUN_RECONSTRUCTED_M} m reconstructed.`}</p>`;
+        <p class="cutaway-note">${yi
+          ? fmtYi(
+              yi.noteHuldah,
+              `<span dir="ltr">${HULDAH_RISE_EXISTING_M}</span>`,
+              `<span dir="ltr">${HULDAH_RISE_RECONSTRUCTED_M}</span>`,
+              `<span dir="ltr">${HULDAH_RUN_EXISTING_M}</span>`,
+              `<span dir="ltr">${HULDAH_RUN_RECONSTRUCTED_M}</span>`,
+            )
+          : isHe
+            ? `עולי הרגל טבלו במקוואות החצובים לרגלי המדרגות הדרומיות, נכנסו בשערי חולדה הכפול והמשולש, ועלו במנהרות מקומרות מתחת לסטיו המלכותי אל רחבת הר הבית. במודל העלייה האנכית מרצפת האולם עד היציאה היא <span dir="ltr">${HULDAH_RISE_EXISTING_M}</span> מ׳ בכניסות הקיימות וכ־<span dir="ltr">${HULDAH_RISE_RECONSTRUCTED_M}</span> מ׳ בשער הכפול ובשער המשולש המשוחזרים. זו עלייה אנכית ולא אורך המנהרה: אורכה במבט מלמעלה כ־<span dir="ltr">${HULDAH_RUN_EXISTING_M}</span> מ׳ בקיימות וכ־<span dir="ltr">${HULDAH_RUN_RECONSTRUCTED_M}</span> מ׳ במשוחזרות.`
+            : `Pilgrims immersed in the rock-cut mikva’os with central stair dividers beneath the Southern Steps, entered the Double and Triple Huldah Gates, and climbed through vaulted tunnels beneath the Royal Stoa onto the Temple Mount plaza. In this model the vertical rise from the hall floor to the exit is ${HULDAH_RISE_EXISTING_M} m at the existing entrances and about ${HULDAH_RISE_RECONSTRUCTED_M} m at the reconstructed Double and Triple Gates. That is rise, not tunnel length: the plan length is about ${HULDAH_RUN_EXISTING_M} m existing and ${HULDAH_RUN_RECONSTRUCTED_M} m reconstructed.`}</p>`;
     }
     const kicker = isFirstTemple
-      ? (isHe ? 'חתך אדריכלי · בית ראשון' : 'Architectural Cutaway · First Temple')
+      ? (yi?.kickerRishon ?? (isHe ? 'חתך אדריכלי · בית ראשון' : 'Architectural Cutaway · First Temple'))
       : isShiloh
-        ? (isHe ? 'חתך אדריכלי · משכן שילה' : 'Architectural Cutaway · Shiloh')
+        ? (yi?.kickerShiloh ?? (isHe ? 'חתך אדריכלי · משכן שילה' : 'Architectural Cutaway · Shiloh'))
         : isMishkan
-          ? (isHe ? 'חתך אדריכלי · המשכן' : 'Architectural Cutaway · Mishkan')
-          : (isHe ? 'חתך אדריכלי · בית המקדש' : 'Architectural Cutaway & Schematic');
+          ? (yi?.kickerMishkan ?? (isHe ? 'חתך אדריכלי · המשכן' : 'Architectural Cutaway · Mishkan'))
+          : (yi?.kickerDefault ?? (isHe ? 'חתך אדריכלי · בית המקדש' : 'Architectural Cutaway & Schematic'));
     const heading = isFirstTemple
-      ? (isHe ? 'קיר אמה טרקסין · גובה שלושים אמה · ארון וכרובים' : 'Solid Partition Wall · 30 Amos · Aron & Cheruvim')
+      ? (yi?.headingRishon ?? (isHe ? 'קיר אמה טרקסין · גובה שלושים אמה · ארון וכרובים' : 'Solid Partition Wall · 30 Amos · Aron & Cheruvim'))
       : isShiloh
-        ? (isHe ? 'משכן שילה · בית אבנים ויריעות · פרוכת אחת' : 'Shiloh · Stone Enclosure & Woven Roof · Single Paroches')
+        ? (yi?.headingShiloh ?? (isHe ? 'משכן שילה · בית אבנים ויריעות · פרוכת אחת' : 'Shiloh · Stone Enclosure & Woven Roof · Single Paroches'))
         : isMishkan
-          ? (isHe ? 'המשכן · קרשים בגובה עשר אמות · פרוכת אחת' : 'Mishkan · 10-Amah Kerashim · Single Paroches')
+          ? (yi?.headingMishkan ?? (isHe ? 'המשכן · קרשים בגובה עשר אמות · פרוכת אחת' : 'Mishkan · 10-Amah Kerashim · Single Paroches'))
           : stack
             ? (builtEra === 'bayis_shlishi'
-              ? (isHe ? 'גובה ההיכל בבית שלישי · מאה אמה' : `Bayis Shlishi · ${STACK_HEIGHT} amos in height`)
-              : (isHe ? 'גובה ההיכל בבית שני · מאה אמה' : `Bayis Sheni · ${STACK_HEIGHT} amos in height`))
-            : (isHe ? 'אמה טרקסין · 4 כניסות · שערי חולדה' : 'Amah Traksin · 4 Entries · Huldah Section');
+              ? (yi?.headingStackShlishi ?? (isHe ? 'גובה ההיכל בבית שלישי · מאה אמה' : `Bayis Shlishi · ${STACK_HEIGHT} amos in height`))
+              : (yi?.headingStackSheni ?? (isHe ? 'גובה ההיכל בבית שני · מאה אמה' : `Bayis Sheni · ${STACK_HEIGHT} amos in height`)))
+            : (yi?.headingDefault ?? (isHe ? 'אמה טרקסין · 4 כניסות · שערי חולדה' : 'Amah Traksin · 4 Entries · Huldah Section'));
     const firstTabEn = isFirstTemple ? 'Amah Traksin Wall' : isShiloh ? 'Paroches & Enclosure' : isMishkan ? 'Single Paroches' : 'Amah Traksin';
     const firstTabHe = isFirstTemple ? 'קיר אמה טרקסין' : isShiloh ? 'פרוכת ובית אבנים' : isMishkan ? 'פרוכת אחת' : 'אמה טרקסין';
+    const firstTabYi = yi ? (isFirstTemple ? yi.tabRishon : isShiloh ? yi.tabShiloh : isMishkan ? yi.tabMishkan : yi.tabTraksin) : undefined;
+    const minLabel = yi ? (minimized ? yi.expand : yi.minimize) : (isHe ? (minimized ? 'הרחב' : 'מזער') : (minimized ? 'Expand' : 'Minimize'));
+    const closeLabel = yi?.close ?? (isHe ? 'סגירה' : 'Close');
     card.innerHTML = `
       <div class="cutaway-head">
         <div>
@@ -835,16 +880,16 @@ export function createSanctuaryCutaway(
           <h4>${heading}</h4>
         </div>
         <div class="cutaway-head-actions">
-          <button type="button" class="cutaway-min" data-cutaway-min aria-expanded="${!minimized}" aria-label="${isHe ? (minimized ? 'הרחב' : 'מזער') : (minimized ? 'Expand' : 'Minimize')}">${minimized ? '+' : '−'}</button>
-          <button type="button" class="cutaway-close" data-cutaway-close aria-label="${isHe ? 'סגירה' : 'Close'}">×</button>
+          <button type="button" class="cutaway-min" data-cutaway-min aria-expanded="${!minimized}" aria-label="${minLabel}">${minimized ? '+' : '−'}</button>
+          <button type="button" class="cutaway-close" data-cutaway-close aria-label="${closeLabel}">×</button>
         </div>
       </div>
       ${minimized ? '' : `
       <div class="cutaway-tabs" role="tablist">
-        ${tabBtn('traksin', firstTabEn, firstTabHe)}
-        ${tabBtn('entries', '4 Entries', '4 כניסות')}
-        ${isEarlyEra ? '' : `${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה')}
-        ${tabBtn('stack', '100 Amos', 'מאה אמה')}`}
+        ${tabBtn('traksin', firstTabEn, firstTabHe, firstTabYi)}
+        ${tabBtn('entries', '4 Entries', '4 כניסות', yi?.tabEntries)}
+        ${isEarlyEra ? '' : `${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה', yi?.tabHuldah)}
+        ${tabBtn('stack', '100 Amos', 'מאה אמה', yi?.tabStack)}`}
       </div>
       <div class="cutaway-body">${body}</div>`}
     `;
