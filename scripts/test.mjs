@@ -15637,6 +15637,34 @@ async function checkPass122StoryAccuracyInvariants(vite) {
   assert.equal(heichalToMishkan.focal, 'heichal');
   assert.ok(heichalToMishkan.pos[0] >= -118 && heichalToMishkan.pos[0] <= -100 && Math.abs(heichalToMishkan.pos[2]) <= 4, 'Heichal->Mishkan must stay inside Kodesh');
 
+  // 8. Frame sync & frame-rate-independent damping invariants
+  const ptWorldSyncSrc = read('src/builders/playthroughWorld.ts');
+  const mainSyncSrc = read('src/main.ts');
+  const flySyncSrc = read('src/cinematic/flythrough.ts');
+  const lifeSyncSrc = read('src/builders/harHabayisLife.ts');
+  assert.ok(!ptWorldSyncSrc.includes('Math.max(dt, 0.016)'), 'playthroughWorld.ts must not clamp dt up to 0.016');
+  assert.ok(!mainSyncSrc.includes('Math.max(dt, 0.016)'), 'main.ts must not clamp dt up to 0.016');
+  assert.ok(
+    flySyncSrc.includes('this.engine.camera.updateMatrixWorld()')
+      && flySyncSrc.includes('1 - Math.exp(-6.5 * dt)')
+      && flySyncSrc.includes('1 - Math.exp(-10 * dt)')
+      && !flySyncSrc.includes('Math.min(1, dt * 6.5)')
+      && !flySyncSrc.includes('Math.min(1, dt * 10)'),
+    'flythrough.ts must refresh camera.matrixWorld and use exponential yaw damping',
+  );
+  assert.ok(
+    mainSyncSrc.includes('engine.update(deterministic ? 0 : dt, film.elapsed)')
+      && mainSyncSrc.indexOf('if (followPersonKey && !vr?.isPresenting)') < mainSyncSrc.indexOf('draw();', mainSyncSrc.indexOf('const loopFrame ='))
+      && mainSyncSrc.indexOf('syncSelectedPersonHighlight(film.elapsed, st);') < mainSyncSrc.indexOf('draw();', mainSyncSrc.indexOf('const loopFrame ='))
+      && mainSyncSrc.indexOf('contextPins.update(', mainSyncSrc.indexOf('const draw =')) > mainSyncSrc.indexOf('engine.render();', mainSyncSrc.indexOf('const draw =')),
+    'main.ts must pass live dt to engine.update, update follow/halo before draw(), and project contextPins after engine.render()',
+  );
+  assert.ok(
+    lifeSyncSrc.includes('const evaluatePersonPose =')
+      && lifeSyncSrc.includes('getPersonWorldState(personKey, elapsed'),
+    'harHabayisLife.ts must expose evaluatePersonPose and elapsed-aware getPersonWorldState',
+  );
+
   console.log('  PASS  Pass #122: chronology, Hasmonean eras, handedness, Kohanim trumpets, halachic locations, safe helpers, SKILL.md gate, remapCameraAcrossEras & changelog 1.28.0');
 }
 

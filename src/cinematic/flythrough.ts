@@ -2903,6 +2903,8 @@ export class CinematicFlythrough {
     return huldahTunnelInfo(x, worldZ / unit, this.era, this.existingPlatformOn);
   }
 
+  private readonly ORBIT_DAMPING_60HZ = 0.08;
+
   constructor(engine: TempleEngine, options: FlythroughOptions = {}) {
     this.engine = engine;
     this.deterministic = options.deterministic ?? false;
@@ -2911,7 +2913,7 @@ export class CinematicFlythrough {
     this.controls = new OrbitControls(engine.camera, engine.renderer.domElement);
     this.controls.enabled = false;
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
+    this.controls.dampingFactor = this.ORBIT_DAMPING_60HZ;
     this.controls.rotateSpeed = 0.6;
     this.controls.minDistance = 0.05;
     this.controls.maxDistance = 3200;
@@ -3135,6 +3137,7 @@ export class CinematicFlythrough {
     const pose = samplePose(this.pose, this.currentTime, false, this.era);
     this.controls.target.set(...pose.target);
     this.controls.enabled = true;
+    this.controls.dampingFactor = this.ORBIT_DAMPING_60HZ;
     this.controls.update();
     this.applyExplore(1);
   }
@@ -3697,6 +3700,7 @@ export class CinematicFlythrough {
         this.engine.camera.updateProjectionMatrix();
       }
       this.controls.enabled = this.currentMode === 'explore';
+      this.controls.dampingFactor = this.ORBIT_DAMPING_60HZ;
       this.controls.update();
       this.applyExplore(1);
       return true;
@@ -3960,7 +3964,8 @@ export class CinematicFlythrough {
         }
       }
       this.moveByKeys(dt);
-      this.controls.update();
+      this.controls.dampingFactor = dt > 0 ? 1 - Math.pow(1 - this.ORBIT_DAMPING_60HZ, dt * 60) : this.ORBIT_DAMPING_60HZ;
+      this.controls.update(dt);
       if (this.inVault) {
         this.clampToVault();
       } else {
@@ -3970,6 +3975,7 @@ export class CinematicFlythrough {
       this.explorePrevCam.copy(cam);
       this.hasExplorePrevCam = true;
     }
+    this.engine.camera.updateMatrixWorld();
     this.applyExplore(1);
   }
 
@@ -4045,6 +4051,7 @@ export class CinematicFlythrough {
     this.engine.camera.position.copy(position);
     this.controls.target.copy(target);
     this.engine.camera.lookAt(target);
+    this.engine.camera.updateMatrixWorld();
     this.explorePrevCam.copy(position);
     this.hasExplorePrevCam = true;
   }
@@ -4054,6 +4061,7 @@ export class CinematicFlythrough {
     const camera = this.engine.camera;
     this.modelToWorld(camera.position.set(...pose.position));
     camera.lookAt(this.modelToWorld(this.target.set(...pose.target)));
+    camera.updateMatrixWorld();
     this.setFov(pose.fov);
     const dusk = this.manualLighting || this.era !== 'bayis_shlishi' ? 0 : duskAt(this.currentTime);
     if (dusk > 0 && dusk < 1) this.useDusk(dusk);
@@ -4240,7 +4248,7 @@ export class CinematicFlythrough {
       } else {
         const desiredYaw = Math.atan2(-dxGoal, -dzGoal);
         const diff = THREE.MathUtils.euclideanModulo(desiredYaw - this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-        this.yaw += diff * Math.min(1, dt * 6.5);
+        this.yaw += diff * (1 - Math.exp(-6.5 * dt));
         // Slightly brisk stride during auto-walk so crossing the 500-amah Mount feels lively and smooth.
         const autoSpeed = distGoal > 35 ? 11.5 : 6.4;
         const way = Math.min(distGoal, (autoSpeed * dt) / this.ground.activeAmahMeters);
@@ -4286,7 +4294,7 @@ export class CinematicFlythrough {
         const moveYaw = moveBasisYaw - turn;
         if (this.perspective === 'overhead') {
           const diff = THREE.MathUtils.euclideanModulo(moveYaw - this.yaw + Math.PI, Math.PI * 2) - Math.PI;
-          this.yaw += diff * Math.min(1, dt * 10);
+          this.yaw += diff * (1 - Math.exp(-10 * dt));
         }
         const way = ((this.hurried ? RUN_SPEED_METERS_PER_SEC : WALK_SPEED_METERS_PER_SEC) * manualEffort * dt) / this.ground.activeAmahMeters;
         // Small steps, so that a slow frame cannot carry him through a wall.

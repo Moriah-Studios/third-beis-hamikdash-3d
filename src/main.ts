@@ -36,7 +36,7 @@ import type { ShittahCompareOverlay } from './builders/shittahCompareOverlay';
 import type { ShittahCompareBarController } from './ui/shittahCompareBar';
 import type { ShittahController } from './builders/shittahVisuals';
 import type { TempleErasController } from './builders/templeEras';
-import type { HarHabayisLifeController } from './builders/harHabayisLife';
+import type { HarHabayisLifeController, PersonWorldState } from './builders/harHabayisLife';
 import type { AvodahSequenceController } from './builders/avodahSequences';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { MatmoniyosController } from './builders/matmoniyosCutaway';
@@ -4078,7 +4078,7 @@ async function boot(): Promise<Temple> {
     const hour = film.solarHour ?? hourForTimeOfDay(engine.timeOfDay);
     return avodahWindowForHour(hour, liveSunsetHour()).id;
   };
-  const syncSelectedPersonHighlight = (elapsedSec = 0): void => {
+  const syncSelectedPersonHighlight = (elapsedSec = 0, precomputed?: PersonWorldState | null): void => {
     const pk = personCardCtrl?.openKey;
     if (!pk || !showPeople || storyTheater?.active || playthroughCtrl?.active || keilimUi?.active) {
       personHaloMesh.visible = false;
@@ -4088,7 +4088,9 @@ async function boot(): Promise<Temple> {
     if (pk.startsWith('kohen:')) {
       found = getKohenWorldPos(pk.slice('kohen:'.length), selectedPersonPos);
     } else {
-      const st = life?.getPersonWorldState(pk);
+      const st = precomputed !== undefined
+        ? precomputed
+        : life?.getPersonWorldState(pk, elapsedSec, deterministic ? undefined : engine.camera.position);
       if (st) {
         selectedPersonPos.set(st.x, st.y, st.z);
         found = true;
@@ -4590,7 +4592,7 @@ async function boot(): Promise<Temple> {
     syncAvodahClock();
     // Every film shows an ordinary day, whichever way it was started.
     if (film.mode === 'cinematic') exitSequence();
-    engine.update(0, film.elapsed);
+    engine.update(deterministic ? 0 : dt, film.elapsed);
     animateFestival(film.elapsed);
     ambientAvodah?.cast.update(film.elapsed);
     syncPlaythroughFrame(dt);
@@ -4630,11 +4632,11 @@ async function boot(): Promise<Temple> {
     // In frame capture the time may jump, and with it the fires and hands of the earlier eras.
     if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
     if (temples.visible) kohanim.updateForCamera(engine.camera, immediate ? exactDetail : liveDetail);
+    engine.renderer.info.reset();
+    engine.render();
     if (contextPins && (contextPins.pinsActive || contextPins.compassActive)) {
       contextPins.update(engine.camera, engine.renderer.domElement.clientWidth, engine.renderer.domElement.clientHeight);
     }
-    engine.renderer.info.reset();
-    engine.render();
   };
   const settleScene = async (): Promise<void> => {
     await waitForScene();
@@ -6057,7 +6059,12 @@ async function boot(): Promise<Temple> {
             studioCamGoal = null;
           }
         }
-        keilimControls?.update();
+        const STUDIO_DAMPING_60HZ = 0.08;
+        if (keilimControls) {
+          keilimControls.dampingFactor = dt > 0 ? 1 - Math.pow(1 - STUDIO_DAMPING_60HZ, dt * 60) : STUDIO_DAMPING_60HZ;
+          keilimControls.update(dt);
+          engine.camera.updateMatrixWorld();
+        }
         keilimStage.update(dt, studioElapsed);
         if (audio && audioEngine?.enabled) {
           audioEngine.syncListener(engine.camera);
@@ -6074,8 +6081,42 @@ async function boot(): Promise<Temple> {
           stepWalkFootstep(w.feetAmos, w.speed, w.stridePhase, film.isWalkerInTunnel());
         }
         advanceSequence(dt);
+        if (followPersonKey && !vr?.isPresenting) {
+          let validFollow = false;
+          let yaw = 0;
+          if (followPersonKey.startsWith('kohen:')) {
+            const stationId = followPersonKey.slice('kohen:'.length);
+            validFollow = getKohenWorldPos(stationId, followTargetTmp);
+          } else {
+            const st = life?.getPersonWorldState(
+              followPersonKey,
+              film.elapsed,
+              deterministic ? undefined : engine.camera.position,
+            );
+            if (st) {
+              followTargetTmp.set(st.x, st.y, st.z);
+              yaw = st.yaw;
+              validFollow = true;
+            }
+          }
+          if (validFollow) {
+            followCamGoal.set(
+              followTargetTmp.x - Math.sin(yaw) * 3.1 + Math.cos(yaw) * 0.9,
+              followTargetTmp.y + 1.9,
+              followTargetTmp.z - Math.cos(yaw) * 3.1 - Math.sin(yaw) * 0.9,
+            );
+            followLookGoal.set(followTargetTmp.x, followTargetTmp.y + 1.25, followTargetTmp.z);
+            const alpha = dt > 0 ? 1 - Math.exp(-5 * dt) : 0;
+            if (alpha > 0) {
+              const cur = film.view;
+              cur.position.lerp(followCamGoal, alpha);
+              cur.target.lerp(followLookGoal, alpha);
+              film.setCamera([cur.position.x, cur.position.y, cur.position.z], [cur.target.x, cur.target.y, cur.target.z]);
+            }
+          }
+        }
         const cameraMovedPre = !lastView.equals(engine.camera.matrixWorld);
-        const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
+        const activePre = cameraMovedPre || film.playing || film.flying || film.autoWalking || Boolean(followPersonKey) || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
         // After 8 s without input on a static touch view the decorative effects redraw at about 16 fps.
         const deepIdle = coarsePointer && now - lastInput > 8000 && !playthroughCtrl?.active && exporting === null;
         const idleInterval = deepIdle ? 60 : engine.quality === 'low' ? 38 : 33;
@@ -6090,7 +6131,7 @@ async function boot(): Promise<Temple> {
         settle(dt);
       }
       const cameraMoved = !vr?.isPresenting && !lastView.equals(engine.camera.matrixWorld);
-      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
+      const activeMotion = vr?.isPresenting || cameraMoved || film.playing || film.flying || film.autoWalking || Boolean(followPersonKey) || Boolean(sequence?.playing) || Boolean(storyTheater?.playing) || Boolean(guidedTour?.playing);
       if (activeMotion) idleSince = now;
       lastDraw = now;
       // Only frames of a moving view tell the resolution governor how fast drawing is.
@@ -6111,44 +6152,20 @@ async function boot(): Promise<Temple> {
         sound.studioActive = false;
         audio.update(vr?.isPresenting ? vrHeadPos : engine.camera.position, sound);
       }
-      draw();
-      // Live Character Card phase tracking, 3D selection highlight, Follow Camera & Overheard Voices callouts.
+      // Live Character Card phase tracking & 3D selection highlight updated before draw() for zero 1-frame lag.
       if (personCardCtrl?.openKey) {
         const pk = personCardCtrl.openKey;
-        const phaseKey = pk.startsWith('kohen:') ? resolveKohenPhaseKey(pk) : (life?.getPersonWorldState(pk)?.phaseKey ?? 'default');
+        const st = pk.startsWith('kohen:')
+          ? null
+          : (life?.getPersonWorldState(pk, film.elapsed, deterministic ? undefined : engine.camera.position) ?? null);
+        const phaseKey = pk.startsWith('kohen:') ? resolveKohenPhaseKey(pk) : (st?.phaseKey ?? 'default');
         personCardCtrl.updateLive(phaseKey, followPersonKey === pk);
-        syncSelectedPersonHighlight(film.elapsed);
+        syncSelectedPersonHighlight(film.elapsed, st);
       } else if (personHaloMesh.visible) {
         personHaloMesh.visible = false;
       }
-      if (followPersonKey && !vr?.isPresenting) {
-        let validFollow = false;
-        let yaw = 0;
-        if (followPersonKey.startsWith('kohen:')) {
-          const stationId = followPersonKey.slice('kohen:'.length);
-          validFollow = getKohenWorldPos(stationId, followTargetTmp);
-        } else {
-          const st = life?.getPersonWorldState(followPersonKey);
-          if (st) {
-            followTargetTmp.set(st.x, st.y, st.z);
-            yaw = st.yaw;
-            validFollow = true;
-          }
-        }
-        if (validFollow) {
-          followCamGoal.set(
-            followTargetTmp.x - Math.sin(yaw) * 3.1 + Math.cos(yaw) * 0.9,
-            followTargetTmp.y + 1.9,
-            followTargetTmp.z - Math.cos(yaw) * 3.1 - Math.sin(yaw) * 0.9,
-          );
-          followLookGoal.set(followTargetTmp.x, followTargetTmp.y + 1.25, followTargetTmp.z);
-          const alpha = 1 - Math.exp(-5 * Math.max(dt, 0.016));
-          const cur = film.view;
-          cur.position.lerp(followCamGoal, alpha);
-          cur.target.lerp(followLookGoal, alpha);
-          film.setCamera([cur.position.x, cur.position.y, cur.position.z], [cur.target.x, cur.target.y, cur.target.z]);
-        }
-      }
+      draw();
+      // Overheard Voices callouts project after draw() using frame N's final crowd poses and camera matrixWorldInverse.
       if (
         overheardVoices && !deterministic && showPeople && life && hud.mode === 'full'
         && !storyTheater?.active && !playthroughCtrl?.active && !keilimUi?.active && !vr?.isPresenting

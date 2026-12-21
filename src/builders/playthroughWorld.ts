@@ -2271,7 +2271,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         lambWorldPos.copy(lambGoalScratch);
         lambInitialized = true;
       } else {
-        const k = Math.min(1, Math.max(dt, 0.016) * 5.2);
+        const k = safeDt > 0 ? 1 - Math.exp(-5.2 * safeDt) : 0;
         lambWorldPos.x = THREE.MathUtils.lerp(lambWorldPos.x, goalX, k);
         lambWorldPos.z = THREE.MathUtils.lerp(lambWorldPos.z, goalZ, k);
         lambWorldPos.y = THREE.MathUtils.lerp(lambWorldPos.y, py, k);
@@ -2302,7 +2302,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       if (!isObject && d2 < 225 && d2 > 0.25 && n.info.kind !== 'station') {
         const targetYaw = Math.atan2(dx, dz);
         const diff = THREE.MathUtils.euclideanModulo(targetYaw - n.root.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
-        n.root.rotation.y += diff * Math.min(1, Math.max(dt, 0.016) * 4.0);
+        if (safeDt > 0) n.root.rotation.y += diff * (1 - Math.exp(-4.0 * safeDt));
       }
       if (n.rig) {
         const nearWave = d2 < 36 ? 0.35 : 0;
@@ -2377,7 +2377,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     // Update instanced tactile particles (zero allocations, 0 draws when idle!)
     let dotCount = 0;
     let ringCount = 0;
-    const stepDt = Math.max(dt, 0.016);
+    const stepDt = Math.min(safeDt, 0.1);
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i]!;
       if (!p.active) continue;
@@ -2476,7 +2476,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
     }
 
     if (rippleAge < 0.75) {
-      rippleAge += Math.max(dt, 0.016);
+      rippleAge += Math.min(safeDt, 0.1);
       const u = rippleAge / 0.75;
       const s = 0.6 + u * 2.2;
       rippleMesh.scale.set(s, s, 1);

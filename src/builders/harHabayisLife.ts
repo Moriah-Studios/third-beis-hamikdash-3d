@@ -73,7 +73,7 @@ export interface HarHabayisLifeController {
   /** Trigger a short physical reaction (turn toward viewer, lift head, nod) for an interactive character card. */
   interactWithPerson(personKey: string): boolean;
   /** World-space position & live arc phase of one person (in metres), for Follow Camera & Character Cards. */
-  getPersonWorldState(personKey: string): PersonWorldState | null;
+  getPersonWorldState(personKey: string, elapsed?: number, viewerWorldPos?: THREE.Vector3): PersonWorldState | null;
   /** Projected screen positions of nearby overheard voices (zero GC scratch vectors, max 2 callouts). */
   getVisibleCallouts(camera: THREE.Camera, width: number, height: number, viewerWorldPos?: THREE.Vector3): RawWorldCallout[];
   setVisible(visible: boolean): void;
@@ -5476,8 +5476,114 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       viewer.z = at.z / AMAH;
     }
   };
-  /** Set the parts of one person from `pose`. */
-  const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number, alreadyTestedVisible: boolean): void => {
+  /** Evaluate one person's base pose at time `t`. Set `mutateState = false` for read-only mid-frame queries. */
+  const evaluatePersonPose = (p: Person, t: number, mutateState = true): number => {
+    const { home } = p;
+    pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
+    pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = pose.stairs = pose.breath = 0;
+    pose.reach = 0.56;
+    pose.watch = 0;
+    pose.hasProp = p.then !== null;
+    if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
+    else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
+    else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
+    const canSteer = p.feet >= 0 && p.station !== 'har_metzora_nikanor';
+    const canTalkHalt = canSteer && p.station !== 'har_watch_24_posts';
+    let talkBlend = viewer.on ? (t < p.talkT ? 0 : p.talkBlend) : 0;
+    let timeLag = viewer.on ? (t < p.talkT ? 0 : p.timeLag) : 0;
+    let actT = t;
+    if (viewer.on && canTalkHalt) {
+      const dtTalk = p.talkT < -1e6 ? 0 : clamp(t - p.talkT, 0, 0.1);
+      const wantTalk = p.reactUntil > t ? 1 : 0;
+      talkBlend += (wantTalk - talkBlend) * (1 - Math.exp(-5.5 * dtTalk));
+      if (talkBlend < 1e-3 && wantTalk === 0) talkBlend = 0;
+      if (talkBlend > 1e-3) timeLag = min(12, timeLag + dtTalk * talkBlend);
+      else if (timeLag > 0) timeLag = max(0, timeLag - dtTalk * 0.16);
+      actT = t - timeLag;
+      if (mutateState) {
+        p.talkT = t;
+        p.talkBlend = talkBlend;
+        p.timeLag = timeLag;
+      }
+    }
+    p.act(actT);
+    // Size- and age-normalized stride steps kept continuous across flat ground and stairs (zero phase jump).
+    if (p.feet >= 0 && pose.go > 0.02 && p.station !== 'har_metzora_nikanor') {
+      const cadence = p.ageGroup === 'elder' ? 0.90 : p.ageGroup === 'youth' ? 1.04 : 1.0;
+      pose.reach *= lerp(cadence, 1, pose.stairs);
+      pose.steps /= max(0.55, p.size) * cadence;
+    }
+    if (p.stoop) {
+      pose.lean += p.stoop;
+      pose.nod -= p.stoop * 0.45;
+    }
+    // Player-responsive social awareness (strictly gated on viewer.on so deterministic renders are 100% pure).
+    if (viewer.on) {
+      if (canSteer) {
+        const walkYaw = pose.yaw;
+        // Smooth pause/turn during Character Card reaction (skip watch patrol so captain stays synced with watch posts).
+        if (canTalkHalt && talkBlend > 1e-3) {
+          pose.go *= 1 - talkBlend;
+          const toViewer = atan2(viewer.x - pose.x, viewer.z - pose.z);
+          pose.yaw = turnTo(pose.yaw, toViewer, talkBlend * 0.88);
+          if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') {
+            pose.nod = lerp(pose.nod, 0.06 + 0.1 * sin(t * 2.4), talkBlend);
+            pose.lean = lerp(pose.lean, 0.01, talkBlend);
+          } else {
+            pose.nod += 0.12 * talkBlend * (0.5 + 0.5 * sin(t * 2.6));
+          }
+          pose.watch = 1;
+        } else if (!canTalkHalt && p.reactUntil > t) {
+          const kReact = during(p.reactUntil - t, 0, 6.5, 0.75);
+          pose.nod += 0.12 * kReact * (0.5 + 0.5 * sin(t * 2.6));
+          pose.watch = 1;
+        }
+        // Damped lateral personal-space steering across all moving stations (zero teleport/flip-flop, bridge-clamped).
+        let avoidOff = t < p.avoidT ? 0 : p.avoidOff;
+        let avoidSide = p.avoidSide;
+        const dtAvoid = p.avoidT < -1e6 ? 0 : clamp(t - p.avoidT, 0, 0.1);
+        let desired = 0;
+        if (pose.go > 0.15) {
+          const vdx = viewer.x - pose.x;
+          const vdz = viewer.z - pose.z;
+          const fwd = vdx * sin(walkYaw) + vdz * cos(walkYaw);
+          const lat = vdx * cos(walkYaw) - vdz * sin(walkYaw);
+          if (abs(avoidOff) < 0.08) avoidSide = lat >= 0 ? -1 : 1;
+          const aheadEnv = smoothstep(fwd, -1.6, 0.4) * (1 - smoothstep(fwd, 3.8, 6.2));
+          const latEnv = 1 - smoothstep(abs(lat), 0.9, 2.5);
+          const maxClear = p.station === 'har_hakafah_pilgrims' ? 0.95 : 0.55;
+          desired = aheadEnv * latEnv * maxClear * (1 - pose.stairs) * avoidSide;
+        }
+        const prevOff = avoidOff;
+        const dampRate = pose.stairs > 0.05 ? 12.0 : 5.0;
+        avoidOff += (desired - avoidOff) * (1 - Math.exp(-dampRate * dtAvoid));
+        if (desired === 0 && abs(avoidOff) < 1e-4) avoidOff = 0;
+        if (mutateState) {
+          p.avoidT = t;
+          p.avoidOff = avoidOff;
+          p.avoidSide = avoidSide;
+        }
+        if (avoidOff !== 0) {
+          const latVel = dtAvoid > 1e-4 ? (avoidOff - prevOff) / dtAvoid : 0;
+          pose.x += cos(walkYaw) * avoidOff;
+          pose.z -= sin(walkYaw) * avoidOff;
+          const moveEnv = smoothstep(pose.go, 0.05, 0.25);
+          pose.yaw += clamp(atan2(latVel, max(0.9, 1.8 * pose.go)), -0.34, 0.34) * moveEnv;
+        }
+      } else if (p.reactUntil > t) {
+        // Active Character Card reaction for stationary figures: turn gently toward viewer, lift head, nod.
+        const kReact = during(p.reactUntil - t, 0, 6.5, 0.75);
+        const toViewer = atan2(viewer.x - pose.x, viewer.z - pose.z);
+        pose.yaw = turnTo(pose.yaw, toViewer, kReact * 0.85);
+        if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') {
+          pose.nod = lerp(pose.nod, 0.06 + 0.1 * sin(t * 2.4), kReact);
+          pose.lean = lerp(pose.lean, 0.01, kReact);
+        } else {
+          pose.nod += 0.12 * kReact * (0.5 + 0.5 * sin(t * 2.6));
+        }
+        pose.watch = 1;
+      }
+    }
     // Only lift figures standing on the 15 semicircular steps (outside the straight gate-stair notch |z| >= NASHIM_STEPS.notch).
     if (ezrasNashim && era === 'bayis_shlishi' && pose.x >= 100 && pose.x <= 121.2 && abs(pose.z) >= NASHIM_STEPS.notch && abs(pose.z) <= 21.2 && pose.y < 4.02) {
       const r = hypot(pose.x - 100, pose.z);
@@ -5487,6 +5593,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         pose.y = max(pose.y, 4.02 - (stepIdx * (4.02 - 0.30)) / 15);
       }
     }
+    return actT;
+  };
+  /** Set the parts of one person from `pose`. */
+  const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number, alreadyTestedVisible: boolean): void => {
     const f = frame;
     const { size, widthScale } = p;
     const joints = JOINTS[p.kind];
@@ -5718,19 +5828,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         if (!frustum.intersectsSphere(bounds)) continue;
         testedVisible = true;
       }
-      const { home } = p;
-      pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
-      pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = pose.stairs = pose.breath = 0;
-      pose.reach = 0.56;
-      pose.watch = 0;
-      pose.hasProp = p.then !== null;
-      if (p.kind === 'robe' || p.kind === 'kapote' || p.kind === 'shirt' || p.kind === 'sacredRobe' || p.kind === 'womanDress') hands(-0.45, 1.42, 0.16, 0.45, 1.42, 0.16);
-      else if (p.kind === 'seated' || p.kind === 'sacredSeated') hands(-0.24, 1.36, 0.48, 0.24, 1.34, 0.46);
-      else hands(-0.24, 0.72, 0.5, 0.24, 0.7, 0.5);
       // Smooth click-to-talk halt & lag catch-up for walking people (strictly gated on viewer.on).
-      const canSteer = p.feet >= 0 && p.station !== 'har_metzora_nikanor';
-      const canTalkHalt = canSteer && p.station !== 'har_watch_24_posts';
-      let actT = t;
       if (!viewer.on) {
         p.avoidOff = 0;
         p.avoidSide = 1;
@@ -5742,90 +5840,8 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         p.lookPitch = 0;
         p.lookWeight = 0;
         p.lookT = -1e9;
-      } else if (canTalkHalt) {
-        if (t < p.talkT) { p.talkBlend = 0; p.timeLag = 0; }
-        const dtTalk = p.talkT < -1e6 ? 0 : clamp(t - p.talkT, 0, 0.1);
-        p.talkT = t;
-        const wantTalk = p.reactUntil > t ? 1 : 0;
-        p.talkBlend += (wantTalk - p.talkBlend) * (1 - Math.exp(-5.5 * dtTalk));
-        if (p.talkBlend < 1e-3 && wantTalk === 0) p.talkBlend = 0;
-        if (p.talkBlend > 1e-3) p.timeLag = min(12, p.timeLag + dtTalk * p.talkBlend);
-        else if (p.timeLag > 0) p.timeLag = max(0, p.timeLag - dtTalk * 0.16);
-        actT = t - p.timeLag;
       }
-      p.act(actT);
-      // Size- and age-normalized stride steps kept continuous across flat ground and stairs (zero phase jump).
-      if (p.feet >= 0 && pose.go > 0.02 && p.station !== 'har_metzora_nikanor') {
-        const cadence = p.ageGroup === 'elder' ? 0.90 : p.ageGroup === 'youth' ? 1.04 : 1.0;
-        pose.reach *= lerp(cadence, 1, pose.stairs);
-        pose.steps /= max(0.55, p.size) * cadence;
-      }
-      if (p.stoop) {
-        pose.lean += p.stoop;
-        pose.nod -= p.stoop * 0.45;
-      }
-      // Player-responsive social awareness (strictly gated on viewer.on so deterministic renders are 100% pure).
-      if (viewer.on) {
-        if (canSteer) {
-          const walkYaw = pose.yaw;
-          // Smooth pause/turn during Character Card reaction (skip watch patrol so captain stays synced with watch posts).
-          if (canTalkHalt && p.talkBlend > 1e-3) {
-            pose.go *= 1 - p.talkBlend;
-            const toViewer = atan2(viewer.x - pose.x, viewer.z - pose.z);
-            pose.yaw = turnTo(pose.yaw, toViewer, p.talkBlend * 0.88);
-            if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') {
-              pose.nod = lerp(pose.nod, 0.06 + 0.1 * sin(t * 2.4), p.talkBlend);
-              pose.lean = lerp(pose.lean, 0.01, p.talkBlend);
-            } else {
-              pose.nod += 0.12 * p.talkBlend * (0.5 + 0.5 * sin(t * 2.6));
-            }
-            pose.watch = 1;
-          } else if (!canTalkHalt && p.reactUntil > t) {
-            const kReact = during(p.reactUntil - t, 0, 6.5, 0.75);
-            pose.nod += 0.12 * kReact * (0.5 + 0.5 * sin(t * 2.6));
-            pose.watch = 1;
-          }
-          // Damped lateral personal-space steering across all moving stations (zero teleport/flip-flop, bridge-clamped).
-          if (t < p.avoidT) p.avoidOff = 0;
-          const dtAvoid = p.avoidT < -1e6 ? 0 : clamp(t - p.avoidT, 0, 0.1);
-          p.avoidT = t;
-          let desired = 0;
-          if (pose.go > 0.15) {
-            const vdx = viewer.x - pose.x;
-            const vdz = viewer.z - pose.z;
-            const fwd = vdx * sin(walkYaw) + vdz * cos(walkYaw);
-            const lat = vdx * cos(walkYaw) - vdz * sin(walkYaw);
-            if (abs(p.avoidOff) < 0.08) p.avoidSide = lat >= 0 ? -1 : 1;
-            const aheadEnv = smoothstep(fwd, -1.6, 0.4) * (1 - smoothstep(fwd, 3.8, 6.2));
-            const latEnv = 1 - smoothstep(abs(lat), 0.9, 2.5);
-            const maxClear = p.station === 'har_hakafah_pilgrims' ? 0.95 : 0.55;
-            desired = aheadEnv * latEnv * maxClear * (1 - pose.stairs) * p.avoidSide;
-          }
-          const prevOff = p.avoidOff;
-          const dampRate = pose.stairs > 0.05 ? 12.0 : 5.0;
-          p.avoidOff += (desired - p.avoidOff) * (1 - Math.exp(-dampRate * dtAvoid));
-          if (desired === 0 && abs(p.avoidOff) < 1e-4) p.avoidOff = 0;
-          if (p.avoidOff !== 0) {
-            const latVel = dtAvoid > 1e-4 ? (p.avoidOff - prevOff) / dtAvoid : 0;
-            pose.x += cos(walkYaw) * p.avoidOff;
-            pose.z -= sin(walkYaw) * p.avoidOff;
-            const moveEnv = smoothstep(pose.go, 0.05, 0.25);
-            pose.yaw += clamp(atan2(latVel, max(0.9, 1.8 * pose.go)), -0.34, 0.34) * moveEnv;
-          }
-        } else if (p.reactUntil > t) {
-          // Active Character Card reaction for stationary figures: turn gently toward viewer, lift head, nod.
-          const kReact = during(p.reactUntil - t, 0, 6.5, 0.75);
-          const toViewer = atan2(viewer.x - pose.x, viewer.z - pose.z);
-          pose.yaw = turnTo(pose.yaw, toViewer, kReact * 0.85);
-          if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') {
-            pose.nod = lerp(pose.nod, 0.06 + 0.1 * sin(t * 2.4), kReact);
-            pose.lean = lerp(pose.lean, 0.01, kReact);
-          } else {
-            pose.nod += 0.12 * kReact * (0.5 + 0.5 * sin(t * 2.6));
-          }
-          pose.watch = 1;
-        }
-      }
+      const actT = evaluatePersonPose(p, t, true);
       // Only a person who has been set to watch, or whose head has not yet come back, is touched. Everyone else is as he always was.
       if (pose.watch > 0 || p.lookWeight > 1e-4 || p.lookYaw !== 0 || p.lookPitch !== 0) glance(p, t);
       const refX = frustum ? camXAmos : viewer.x;
@@ -5970,9 +5986,35 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') p.phaseKey = 'comforted';
       return true;
     },
-    getPersonWorldState(personKey) {
+    getPersonWorldState(personKey, elapsed, viewerWorldPos) {
       const p = stage.people.find((one) => one.personKey === personKey);
       if (!p || disposed) return null;
+      if (elapsed !== undefined && group.visible) {
+        const prevOn = viewer.on;
+        const prevX = viewer.x;
+        const prevY = viewer.y;
+        const prevZ = viewer.z;
+        try {
+          if (viewerWorldPos !== undefined) setViewer(viewerWorldPos);
+          evaluatePersonPose(p, elapsed, false);
+          const phaseKey = p.reactUntil > elapsed && (p.personaId === 'hakafah_mourner' || p.personaId === 'hakafah_menudeh') ? 'comforted' : p.phaseKey;
+          return {
+            personKey: p.personKey,
+            personaId: p.personaId,
+            stationId: p.station,
+            phaseKey,
+            x: pose.x * AMAH,
+            y: pose.y * AMAH,
+            z: pose.z * AMAH,
+            yaw: pose.yaw,
+          };
+        } finally {
+          viewer.on = prevOn;
+          viewer.x = prevX;
+          viewer.y = prevY;
+          viewer.z = prevZ;
+        }
+      }
       return {
         personKey: p.personKey,
         personaId: p.personaId,
