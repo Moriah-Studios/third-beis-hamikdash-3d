@@ -28,12 +28,18 @@ import type { AnimatedEffect } from '../materials/shaders';
 import type { MaterialLibrary } from '../materials/textures';
 import type { BilingualText, InspectableKliMeta, KliPartInfo } from './keilimInspector';
 import { at, mesh, ring, rod, tube } from './sacredVessels';
+import {
+  MORE_ARCHAEOLOGY_KEILIM_IDS,
+  MORE_ARCHAEOLOGY_KEILIM_META,
+  buildMoreArchaeologyArtifact,
+  type MoreArchaeologyKliId,
+} from './keilimExtraArchaeologyMore';
 
 // ---------------------------------------------------------------------------
 // Public contract
 // ---------------------------------------------------------------------------
 
-export const ARCHAEOLOGY_KEILIM_IDS = [
+export const BASE_ARCHAEOLOGY_KEILIM_IDS = [
   'soreg_warning_stone',
   'shiloach_inscription',
   'beqa_weight',
@@ -44,11 +50,17 @@ export const ARCHAEOLOGY_KEILIM_IDS = [
   'ketef_hinnom_scrolls',
 ] as const;
 
+export const ARCHAEOLOGY_KEILIM_IDS = [
+  ...BASE_ARCHAEOLOGY_KEILIM_IDS,
+  ...MORE_ARCHAEOLOGY_KEILIM_IDS,
+] as const;
+
+export type BaseArchaeologyKliId = typeof BASE_ARCHAEOLOGY_KEILIM_IDS[number];
 export type ArchaeologyKliId = typeof ARCHAEOLOGY_KEILIM_IDS[number];
 
 export type ArchaeologyKliMeta = Omit<InspectableKliMeta, 'id'> & { readonly id: ArchaeologyKliId };
 
-const label = (en: string, he: string): BilingualText => ({ en, he });
+export const label = (en: string, he: string): BilingualText => ({ en, he });
 
 const soregCitation = label('Middos 2:3 · Keilim 1:8 · Josephus, Wars 5.5.2', 'מדות ב׳, ג׳ · כלים א׳, ח׳ · מלחמות היהודים ה׳, ה׳, ב׳');
 const shiloachCitation = label('Melachim II 20:20 · Divrei HaYamim II 32:30', 'מלכים ב׳ כ׳, כ׳ · דברי הימים ב׳ ל״ב, ל׳');
@@ -57,9 +69,9 @@ const bellCitation = label('Shemos 28:33–35', 'שמות כ״ח, ל״ג–ל״�
 const trumpetCitation = label('Shabbos 35b · Sukkah 53b', 'שבת ל״ה ע״ב · סוכה נ״ג ע״ב');
 const menorahGraffitoCitation = label('Rambam, Beis HaBechirah 3:1–10 · Rashi, Shemos 25:32 · Menachos 28b', 'רמב״ם, בית הבחירה ג׳, א׳–י׳ · רש״י, שמות כ״ה, ל״ב · מנחות כ״ח ע״ב');
 const ketefHinnomCitation = label('Bamidbar 6:24–26 · Sotah 7:6 · Rambam, Nesias Kapayim 14:1–2', 'במדבר ו׳, כ״ד–כ״ו · סוטה ז׳, ו׳ · רמב״ם, נשיאת כפיים י״ד, א׳–ב׳');
-const displayAid = label('Display aid', 'עזר תצוגה');
+export const displayAid = label('Display aid', 'עזר תצוגה');
 
-export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMeta> = {
+export const BASE_ARCHAEOLOGY_KEILIM_META: Record<BaseArchaeologyKliId, ArchaeologyKliMeta> = {
   soreg_warning_stone: {
     id: 'soreg_warning_stone', sourceId: 'soreg_warning_stone',
     title: label('Soreg Warning Stone · Greek Inscription', 'אבן האזהרה של הסורג · כתובת יוונית'),
@@ -158,6 +170,11 @@ export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMet
   },
 };
 
+export const ARCHAEOLOGY_KEILIM_META: Record<ArchaeologyKliId, ArchaeologyKliMeta> = {
+  ...BASE_ARCHAEOLOGY_KEILIM_META,
+  ...MORE_ARCHAEOLOGY_KEILIM_META,
+};
+
 type RegisterPart = (info: KliPartInfo, object: THREE.Object3D) => void;
 
 export function buildArchaeologyArtifact(
@@ -185,6 +202,7 @@ export function buildArchaeologyArtifact(
     case 'trumpeting_stone_studio': layout = buildTrumpetingStone(build); break;
     case 'upper_city_menorah_graffito': layout = buildMenorahGraffito(build); break;
     case 'ketef_hinnom_scrolls': layout = buildKetefHinnomScrolls(build); break;
+    default: layout = buildMoreArchaeologyArtifact(id as MoreArchaeologyKliId, build); break;
   }
   build.register(registerPart);
   return {
@@ -201,7 +219,7 @@ export function buildArchaeologyArtifact(
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-interface Layout {
+export interface Layout {
   readonly radius: number;
   readonly height: number;
   readonly camera: readonly [number, number, number];
@@ -209,18 +227,18 @@ interface Layout {
 }
 
 type Mat = THREE.Material;
-type RGB = readonly [number, number, number];
+export type RGB = readonly [number, number, number];
 
-const tau = 2 * Math.PI;
-const origin: Vec3 = [0, 0, 0];
-const range = (count: number) => Array.from({ length: count }, (_, index) => index);
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+export const tau = 2 * Math.PI;
+export const origin: Vec3 = [0, 0, 0];
+export const range = (count: number) => Array.from({ length: count }, (_, index) => index);
+export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const smooth = (edge0: number, edge1: number, x: number) => {
   const t = clamp01((x - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);
 };
 
-function partInfo(
+export function partInfo(
   id: string, name: BilingualText, measure: BilingualText, detail: BilingualText, citation: BilingualText,
   explodeOffset: readonly [number, number, number], xrayShell = false,
 ): KliPartInfo {
@@ -261,7 +279,7 @@ function lattice2(): Float32Array {
   return lattice;
 }
 /** Smooth value noise in [-1, 1] from the table; `seed` shifts to an unrelated region. */
-function noise2(x: number, y: number, seed: number): number {
+export function noise2(x: number, y: number, seed: number): number {
   const t = lattice2();
   x += seed * 37.1;
   y += seed * 17.3;
@@ -277,12 +295,12 @@ function noise2(x: number, y: number, seed: number): number {
   const b = t[y1 + x0]! + (t[y1 + x1]! - t[y1 + x0]!) * ux;
   return a + (b - a) * uy;
 }
-function fbm2(x: number, y: number, seed: number): number {
+export function fbm2(x: number, y: number, seed: number): number {
   return 0.6 * noise2(x, y, seed) + 0.3 * noise2(x * 2.1, y * 2.1, seed + 3) + 0.1 * noise2(x * 4.3, y * 4.3, seed + 7);
 }
 
 /** A slow field sampled on a coarse grid over u, v in 0..1 and read back bilinearly: a texture bake calls it per texel. */
-function gridded(n: number, field: (u: number, v: number) => number): (u: number, v: number) => number {
+export function gridded(n: number, field: (u: number, v: number) => number): (u: number, v: number) => number {
   const grid = new Float32Array((n + 1) * (n + 1));
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) grid[j * (n + 1) + i] = field(i / n, j / n);
   return (u, v) => {
@@ -302,7 +320,7 @@ function gridded(n: number, field: (u: number, v: number) => number): (u: number
  * Move every vertex by a smooth function of its position, so duplicated seam vertices stay joined.
  * `keep` returns 0 where the surface must stay put (for example under an inscription) and 1 elsewhere.
  */
-function weather(
+export function weather(
   geometry: THREE.BufferGeometry, amplitude: number, frequency: number, seed: number,
   keep: (x: number, y: number, z: number) => number = () => 1,
 ): THREE.BufferGeometry {
@@ -323,7 +341,7 @@ function weather(
 }
 
 /** A dressed block with softened arrises, chipped only along its edges. */
-function ashlar(size: Vec3, bevel: number, chip: number, seed: number, segments = 4): THREE.BufferGeometry {
+export function ashlar(size: Vec3, bevel: number, chip: number, seed: number, segments = 4): THREE.BufferGeometry {
   const geometry = new RoundedBoxGeometry(size[0], size[1], size[2], segments, bevel);
   if (chip <= 0) return geometry;
   const [hx, hy, hz] = size.map((s) => s / 2) as [number, number, number];
@@ -370,7 +388,7 @@ function batched(group: THREE.Group): void {
   }
 }
 
-function instanced(
+export function instanced(
   group: THREE.Group, material: Mat, geometry: THREE.BufferGeometry, transforms: readonly THREE.Matrix4[],
 ): THREE.InstancedMesh {
   const batch = new THREE.InstancedMesh(geometry, material, transforms.length);
@@ -382,7 +400,7 @@ function instanced(
   return batch;
 }
 
-function place(p: Vec3, rotation: Vec3 = origin, scale: Vec3 = [1, 1, 1]): THREE.Matrix4 {
+export function place(p: Vec3, rotation: Vec3 = origin, scale: Vec3 = [1, 1, 1]): THREE.Matrix4 {
   return new THREE.Matrix4().compose(
     new THREE.Vector3(...p),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)),
@@ -390,7 +408,7 @@ function place(p: Vec3, rotation: Vec3 = origin, scale: Vec3 = [1, 1, 1]): THREE
   );
 }
 
-class ArchaeologyBuild {
+export class ArchaeologyBuild {
   readonly root = new THREE.Group();
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly ownedTextures: THREE.Texture[] = [];
@@ -474,10 +492,10 @@ class ArchaeologyBuild {
  * Letters as a mason cuts them: strokes on a field 4 wide and 6 high (y up), joined by spaces
  * between points and by `|` between strokes. Tails may run below 0 and heads above 6.
  */
-type GlyphTable = Readonly<Record<string, string>>;
+export type GlyphTable = Readonly<Record<string, string>>;
 
 /** Greek capitals, copied from the Soreg stone texture in templeEras.ts. */
-const GREEK: GlyphTable = {
+export const GREEK: GlyphTable = {
   Α: '0 0 2 6 4 0|.7 2 3.3 2', Β: '0 0 0 6 2.6 6 3.4 5.2 3.4 3.8 2.6 3 0 3|2.6 3 3.8 2.2 3.8 .8 2.8 0 0 0', Γ: '0 0 0 6 3.6 6', Δ: '0 0 2 6 4 0 0 0', Ε: '3.6 0 0 0 0 6 3.6 6|0 3 3 3',
   Η: '0 0 0 6|4 0 4 6|0 3 4 3', Θ: '1.2 0 0 1.4 0 4.6 1.2 6 2.8 6 4 4.6 4 1.4 2.8 0 1.2 0|1.2 3 2.8 3', Ι: '2 0 2 6', Κ: '0 0 0 6|3.8 6 0 2.6|1.3 3.7 4 0', Λ: '0 0 2 6 4 0', Μ: '0 0 .4 6 2 2.4 3.6 6 4 0',
   Ν: '0 0 0 6 4 0 4 6', Ξ: '0 6 4 6|.6 3 3.4 3|0 0 4 0', Ο: '1.2 0 0 1.4 0 4.6 1.2 6 2.8 6 4 4.6 4 1.4 2.8 0 1.2 0', Π: '0 0 0 6 4 6 4 0', Ρ: '0 0 0 6 2.8 6 3.8 5.2 3.8 3.7 2.8 2.9 0 2.9', Σ: '3.8 6 .2 6 2.2 3 .2 0 3.8 0',
@@ -488,7 +506,7 @@ const GREEK: GlyphTable = {
 const GREEK_WARNING_LINES: readonly string[] = ['ΜΗΘΕΝΑΑΛΛΟΓΕΝΗΕΙΣΠΟ', 'ΡΕΥΕΣΘΑΙΕΝΤΟΣΤΟΥΠΕ', 'ΡΙΤΟΙΕΡΟΝΤΡΥΦΑΚΤΟΥΚΑΙ', 'ΠΕΡΙΒΟΛΟΥΟΣΔΑΝΛΗ', 'ΦΘΗΕΑΥΤΩΙΑΙΤΙΟΣΕΣ', 'ΤΑΙΔΙΑΤΟΕΞΑΚΟΛΟΥ', 'ΘΕΙΝΘΑΝΑΤΟΝ'];
 
 /** Ktav Ivri letters in the forms of the eighth- and seventh-century Judean inscriptions, facing left. */
-const KTAV_IVRI: GlyphTable = {
+export const KTAV_IVRI: GlyphTable = {
   א: '1.2 -0.4 2.9 6.2|4 5.4 0.3 3.9 4 2.4',
   ב: '3.4 6 0.8 5 3.4 3.8 3.4 6|3.4 3.8 3.2 0.6 1.4 -1',
   ג: '0.4 -0.6 2.6 6 3.6 3.2',
@@ -513,19 +531,33 @@ const KTAV_IVRI: GlyphTable = {
 };
 
 /** Square Hebrew letters as on the Herodian stone, x-height 0 to 5, with the lamed rising higher. */
-const SQUARE_HEBREW: GlyphTable = {
-  ל: '0.4 7 0.4 5.4|0.4 5.4 3.4 5 3.2 3 1.2 0',
+export const SQUARE_HEBREW: GlyphTable = {
+  א: '0.4 5 3.6 0|3.4 5 2 2.4|1.8 2.4 0.4 0',
   ב: '0.4 5 3.2 5 3.2 0.6|0.2 0.6 3.8 0.6',
-  י: '1.4 5 2.4 5 2.4 3.4',
-  ת: '0.2 5 3.4 5 3.4 0|1 5 1 0.2 0.4 0',
+  ג: '0.8 5 2.8 5 2.8 0|2.8 1.8 0.6 0',
+  ד: '0.2 5 3.6 5|2.8 5 2.8 0',
   ה: '0.2 5 3.6 5 3.6 0|0.9 3.4 0.9 0',
-  ק: '0.2 5 3.6 5 3.6 2.2|0.9 3.6 0.9 -1.6',
-  ע: '3.6 5 2.6 0.6 0.4 0.4|0.6 5 2.2 2',
+  ו: '1.2 5 2.4 5 2.4 0',
+  ז: '0.6 5 3.4 5|2.2 5 2 0',
+  ח: '0.4 0 0.4 5 3.6 5 3.6 0',
+  ט: '0.6 5 0.6 0.8 1.4 0 2.8 0 3.6 0.8 3.6 4.6 2.8 5 2.2 4.2',
+  י: '1.4 5 2.4 5 2.4 3.4',
   כ: '0.2 5 3.2 5 3.6 4.2 3.6 1 3.2 0.4 0.2 0.4',
+  ל: '0.4 7 0.4 5.4|0.4 5.4 3.4 5 3.2 3 1.2 0',
+  מ: '0.4 0.4 0.4 4.6 1.4 5 3.4 5 3.6 4 3.6 0|0.4 0.4 2.2 0.4',
+  נ: '1 5 2.8 5 2.8 0.6 0.6 0.6',
+  ס: '1.2 5 3 5 3.6 3.6 3.6 1.4 2.8 0 1.2 0 0.4 1.4 0.4 3.6 1.2 5',
+  ע: '3.6 5 2.6 0.6 0.4 0.4|0.6 5 2.2 2',
+  פ: '0.4 2.6 0.4 4.6 1.2 5 3.4 5 3.6 4.2 3.6 0.4 0.4 0.4',
+  צ: '3.2 5 2.4 2.6|0.6 5 2.8 1.2 3.6 0.4 0.4 0.4',
+  ק: '0.2 5 3.6 5 3.6 2.2|0.9 3.6 0.9 -1.6',
+  ר: '0.4 5 3.4 5 3.4 0',
+  ש: '0.4 5 0.4 0.6 1.2 0 3 0 3.6 0.8 3.6 5|2 5 2 2.2 1.2 1.6',
+  ת: '0.2 5 3.4 5 3.4 0|1 5 1 0.2 0.4 0',
 };
 
 /** Paleo-Hebrew has no final forms. */
-const FINALS: Readonly<Record<string, string>> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
+export const FINALS: Readonly<Record<string, string>> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
 
 /**
  * The six lines of the Shiloach inscription after the transcription on Hebrew Wikisource
@@ -549,7 +581,7 @@ const SHILOACH_LINES: readonly string[] = [
   'ת.אמה.היה.גבה.הצר.על.ראש.החצב',
 ];
 
-interface Look {
+export interface Look {
   /** Stone colour at a texel (u, v in 0..1) before shading, written into `out`. */
   readonly tone: (u: number, v: number, out: [number, number, number]) => void;
   /** Colour left in the bottom of the cuts (paint, grime), mixed by depth. */
@@ -582,7 +614,7 @@ interface TextOptions {
 }
 
 /** A field of chisel cuts and spalls that becomes a colour map and a bump map. */
-class Carving {
+export class Carving {
   readonly cut: Float32Array;
   readonly loss: Float32Array;
 
@@ -783,7 +815,7 @@ class Carving {
 }
 
 /** Warm Jerusalem limestone with soft clouding and the faint tooling of a claw chisel. */
-function limestoneTone(base: RGB, seed: number, claw = 0): Look['tone'] {
+export function limestoneTone(base: RGB, seed: number, claw = 0): Look['tone'] {
   const clouds = gridded(96, (u, v) => fbm2(u * 5, v * 5, seed));
   const wobble = gridded(128, (u, v) => noise2(u * 9, v * 9, seed));
   return (u, v, out) => {
@@ -797,12 +829,12 @@ function limestoneTone(base: RGB, seed: number, claw = 0): Look['tone'] {
 }
 
 /** A plane facing +z whose UVs map the whole carving. */
-function face(width: number, height: number): THREE.PlaneGeometry {
+export function face(width: number, height: number): THREE.PlaneGeometry {
   return new THREE.PlaneGeometry(width, height, 1, 1);
 }
 
 /** A domed lathe whose UVs project straight down, so a top inscription is not stretched. */
-function domeProfileGeometry(profile: readonly (readonly [number, number])[], segments: number, span: number): THREE.LatheGeometry {
+export function domeProfileGeometry(profile: readonly (readonly [number, number])[], segments: number, span: number): THREE.LatheGeometry {
   const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments);
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');

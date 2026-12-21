@@ -1,6 +1,7 @@
 import type { CertaintyLevel } from './certainty'
 import type { TempleEraId } from './eras'
 import { HAR_HABAYIS_SOURCE_ENTRIES } from './harHabayisLife'
+import { ARCHAEOLOGY_EXPANSION_ENTRIES } from './archaeologyExpansion'
 import {
   ARCHAEOLOGY_CATEGORY,
   CHAPTER_SOURCES,
@@ -107,7 +108,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     titleEn: 'First Temple Siloam Dam · Archaeological Context',
     titleHe: 'סכר השילוח מימי הבית הראשון · רקע ארכיאולוגי',
     dimension: 'About 12 m high, over 8 m thick, at least 21 m exposed',
-    summary: 'A monumental masonry dam impounded water at the southern end of the Tyropoeon Valley. Radiocarbon analysis places construction around 805–795 BCE, in the time of Yoash or Amatzyah. The dam collected runoff and redirected spring water. The Givati channel may have fed this reservoir.',
+    summary: 'A monumental masonry dam impounded water at the southern end of the Tyropoeon Valley. Radiocarbon analysis places construction around 805–795 BCE, in the time of Yoash or Amatzyah. The dam collected runoff and redirected spring water. The Givati channel may have fed this reservoir. In Bayis Rishon the 3D scene displays both this excavated lower Siloam Dam at the southern valley mouth and an inner walled City of David reservoir (Berechah HaElyonah / HaYeshanah, Yeshayahu 22:9–11) higher up the ridge.',
     citations: [
       cite('Regev et al., Proceedings of the National Academy of Sciences', '2025', 'Article e2510396122. Radiocarbon dates derive from short-lived plant material embedded in construction mortar.'),
       cite('Yeshayahu', '22:9–11', 'The lower pool and a reservoir between two walls provide thematic context for Jerusalem’s waterworks.'),
@@ -316,9 +317,10 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'jerusalem_stone_vessels', era: 'bayis_sheni', category: 'archaeology',
     certainty: archaeologicalContext,
     titleEn: 'Chalk Vessels of Jerusalem · Archaeological Context', titleHe: 'כלי אבן הקירטון בירושלים · רקע ארכיאולוגי',
-    summary: 'From the first century BCE through 70 CE, workshops around Jerusalem, including Mount Scopus and Hizma, produced chalk vessels. The abundance of these kelei even in homes suggests widespread observance of the laws of taharah.',
+    summary: 'From the first century BCE through 70 CE, workshops around Jerusalem, including Mount Scopus and Hizma, produced chalk vessels. In February 2026 the Israel Antiquities Authority documented a massive 4,000–5,000 m² pillared underground chalk vessel and ossuary workshop cave at Ras Tamim on Mount Scopus along the Jericho pilgrimage road. The abundance of these kelei even in homes suggests widespread observance of the laws of taharah.',
     citations: [
       cite('Yitzhak Magen, The Stone Vessel Industry', '2002', 'Workshops near Jerusalem supplied locally worked chalk vessels.'),
+      cite('Israel Antiquities Authority, Mount Scopus Ras Tamim Survey', '2026', 'Documents the 4,000–5,000 m² underground chalk vessel and unfinished ossuary workshop cave along the ancient eastern pilgrimage route.'),
       cite('Mishnah Keilim', '10:1', 'Stone vessels with a tight seal protect their contents from impurity in a tent with a corpse.'),
       cite('Rambam, Hilchos Keilim', '1:6', 'Stone vessels themselves do not contract ritual impurity.'),
     ],
@@ -397,7 +399,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'area_g_house_of_bullae', category: 'archaeology', era: 'bayis_rishon',
     titleEn: 'City of David · House of Bullae · Archaeological Context',
     titleHe: 'בית הבולות בעיר דוד · רקע ארכיאולוגי',
-    summary: 'Area G includes the House of Ahiel, the Burnt Room and the House of Bullae. Among 51 clay seal impressions, one bears the name Gemaryahu son of Shaphan.',
+    focusAmos: view([225, -80, 835], [156, -112, 780], 48),
+    summary: 'Area G includes the House of Ahiel, the Burnt Room and the House of Bullae, whose terraced stone-pillar houses and Stepped Stone retaining slope sit immediately south/southeast of the Givati defensive moat overlooking the Gihon Spring. Among 51 clay seal impressions, one bears the name Gemaryahu son of Shaphan.',
     citations: [
       cite('Yirmiyahu', '36:10', 'Baruch read the scroll in the chamber of Gemaryahu son of Shaphan.'),
       cite('City of David', 'Area G, 1982', 'The seal impressions shed light on royal administration.'),
@@ -571,7 +574,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'wilsons_arch_excavations', category: 'archaeology', era: 'bayis_sheni',
     titleEn: 'Wilson’s Arch, Great Causeway & Western Wall Tunnels · Archaeological Context', titleHe: 'קשת וילסון, הגשר הגדול ומנהרות הכותל · רקע ארכיאולוגי',
     focusAmos: view([-388, 6, 158], [-354, -12, 217], 54),
-    summary: 'The Great Causeway crossed the Tyropoeon Valley from the Upper City to a western entrance of Har HaBayis. Its easternmost stone arch, about 13 metres across, was built in stages beginning in Herod’s time. Excavators date the small unfinished theater-like structure beneath it to the Roman period after the destruction.',
+    summary: 'The Great Causeway crossed the Tyropoeon Valley from the Upper City to a western entrance of Har HaBayis. Its easternmost stone arch, about 13 metres across, was built in stages beginning in Herod’s time. Radiocarbon, pottery, and Legio X Fretensis stamped roof tiles date the small unfinished theatre-like odeon beneath it (2017 excavation) squarely to the 2nd century CE Hadrianic period after the destruction, so it is intentionally excluded from the pre-70 CE Bayis Sheni 3D scene.',
     citations: [
       cite('Charles Wilson, Ordnance Survey of Jerusalem', '1864–1865', 'Wilson documented the arch that now bears his name.'),
       cite('Dan Bahat, The Jerusalem Western Wall Tunnel', '2013', 'Excavations traced the courses of Herodian masonry northward along the wall and recorded an ancient aqueduct.'),
@@ -3592,8 +3595,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       ]),
     ],
     reconciliation: [
-      'The Solomonic view centres on the eastern ridge. The later First Temple view adds the Western Hill.',
-      'המראה מימי שלמה מתמקד בשלוחה המזרחית. במראה משלהי בית ראשון מתווספת הגבעה המערבית.',
+      'The Solomonic view centres on the eastern ridge. The later First Temple view adds the Western Hill. The inner walled reservoir and the excavated lower Siloam Dam illustrate Jerusalem’s dual First Temple waterworks alongside the Ophel royal quarter and Area G terraces.',
+      'המראה מימי שלמה מתמקד בשלוחה המזרחית. במראה משלהי בית ראשון מתווספת הגבעה המערבית. המאגר הפנימי התחום בחומה וסכר השילוח התחתון שנחשף ממחישים יחד את מפעלי המים הכפולים של ירושלים בימי בית ראשון, לצד הרובע המלכותי בעופל וטרסות שטח ג׳.',
     ],
     certainty: ['reconstruction', 'The buildings reconstruct several phases of occupation.', 'המבנים משחזרים כמה שלבים בתולדות היישוב.'],
     focusAmos: view([120, 40, 1020], [-250, -135, 1260], 50),
@@ -3603,8 +3606,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     title: ['Shiloach Pool, Stepped Pilgrimage Road & Ophel Mikva’os · Archaeological Context', 'בריכת השילוח, דרך עולי הרגל ומקוואות העופל · רקע ארכיאולוגי'],
     dimension: ['Open-air 3×5-step pool · true 1-to-1 ~600 m stepped road · Lower Plaza & Podium', 'בריכה מדורגת פתוחה · דרך עולי הרגל באורך מלא (~600 מ׳) · רחבה תחתונה ובימה'],
     summary: [
-      'Mishnah Sukkah describes drawing water from Shiloach for Nisuch HaMayim. The model lays out the true 1-to-1 ~600 m Stepped Pilgrimage Road descending from Robinson’s Arch past the Conical Measuring Table, Stepped Podium, and Lower Plaza to the open-air 3×5-step Shiloach Pool, alongside public immersion pools on the Ophel.',
-      'משנה סוכה מתארת את שאיבת מי השילוח לניסוך המים. הדגם מציג ביחס אמת של אחד לאחד את דרך עולי הרגל המדורגת באורך כ־600 מטר, היורדת מקשת רובינסון על פני שולחן המידות החרוטי, הבימה המדורגת והרחבה התחתונה אל בריכת השילוח הפתוחה בת שלושה גרמי חמש מדרגות, לצד מקוואות הטהרה בעופל.',
+      'Mishnah Sukkah describes drawing water from Shiloach for Nisuch HaMayim. The model lays out the true 1-to-1 ~600 m Stepped Pilgrimage Road descending from Robinson’s Arch past the Conical Measuring Table, Stepped Podium, and Lower Plaza to the open-air 3×5-step Shiloach Pool, alongside public immersion pools on the Ophel. Multi-year excavations launched in 2023–2025 are progressively exposing the full monumental multi-sided stepped flights of the ~5-dunam Herodian reservoir.',
+      'משנה סוכה מתארת את שאיבת מי השילוח לניסוך המים. הדגם מציג ביחס אמת של אחד לאחד את דרך עולי הרגל המדורגת באורך כ־600 מטר, היורדת מקשת רובינסון על פני שולחן המידות החרוטי, הבימה המדורגת והרחבה התחתונה אל בריכת השילוח הפתוחה בת שלושה גרמי חמש מדרגות, לצד מקוואות הטהרה בעופל. חפירות נרחבות בשנים 2023–2025 חושפות בהדרגה את מלוא מדרגות האבן הרב־כיווניות של המאגר ההורדוסי ששטחו כחמישה דונם.',
     ],
     passages: [
       sefer('Mishnah Sukkah', 'משנה סוכה')('4:9', 'A golden flask was filled at Shiloach and brought through the Water Gate.', 'מילאו צלוחית זהב מן השילוח והביאוה דרך שער המים.'),
@@ -3707,7 +3710,7 @@ export const SOURCE_ADDENDA: Readonly<Record<string, readonly TwoDetail[]>> = {
 }
 
 /** Every source of the drawer: the entries with their Hebrew in i18n.ts, and those that carry it themselves. */
-export const SOURCE_LIBRARY: readonly SourceEntry[] = [...SOURCE_ENTRIES, ...BILINGUAL_ENTRIES, ...HAR_HABAYIS_SOURCE_ENTRIES]
+export const SOURCE_LIBRARY: readonly SourceEntry[] = [...SOURCE_ENTRIES, ...BILINGUAL_ENTRIES, ...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES]
 
 export const SOURCE_MAP: Readonly<Record<string, SourceEntry>> =
   Object.fromEntries(SOURCE_LIBRARY.map(entry => [entry.id, entry]))

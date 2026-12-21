@@ -968,9 +968,36 @@ export const playPanel = (lang: Lang, featuredStory?: FeaturedStoryPromo | null)
   </div>`).join('')}`;
 };
 
+export interface VisualContextLensState {
+  readonly subterranean?: boolean;
+  readonly certainty?: boolean;
+  readonly sightlines?: boolean;
+  readonly eraGhost?: boolean;
+  readonly findPins?: boolean;
+  readonly horizonCompass?: boolean;
+  readonly stratigraphy?: boolean;
+  readonly stationsJourney?: boolean;
+}
+
+export const VISUAL_CONTEXT_LENSES: readonly {
+  readonly key: keyof VisualContextLensState;
+  readonly labelKey: string;
+  readonly hintKey: string;
+}[] = [
+  { key: 'subterranean', labelKey: 'lensSubterranean', hintKey: 'lensSubterraneanHint' },
+  { key: 'certainty', labelKey: 'lensCertainty', hintKey: 'lensCertaintyHint' },
+  { key: 'sightlines', labelKey: 'lensSightlines', hintKey: 'lensSightlinesHint' },
+  { key: 'eraGhost', labelKey: 'lensEraGhost', hintKey: 'lensEraGhostHint' },
+  { key: 'findPins', labelKey: 'lensFindPins', hintKey: 'lensFindPinsHint' },
+  { key: 'horizonCompass', labelKey: 'lensHorizonCompass', hintKey: 'lensHorizonCompassHint' },
+  { key: 'stratigraphy', labelKey: 'lensStratigraphy', hintKey: 'lensStratigraphyHint' },
+  { key: 'stationsJourney', labelKey: 'lensStationsJourney', hintKey: 'lensStationsJourneyHint' },
+];
+
 /** Curated Awe & Grandeur moments, Existing Platform, Matmoniyos & Scale toggles, plus Interactive Mini Playthroughs at the top of the Tour tab. */
 const aweSection = (
   lang: Lang, scaleOn: boolean, existingPlatformOn: boolean, matmoniyosOn: boolean, cutawayOn: boolean, todayOn: boolean,
+  lenses: VisualContextLensState = {},
 ): string => `
   <li class="awe-block">
     <div class="awe-head">
@@ -996,6 +1023,15 @@ const aweSection = (
         </button>
       </div>
     </div>
+    <details class="awe-lenses-details">
+      <summary class="awe-lenses-summary">${escapeHtml(t(lang, 'visualContextHeading'))}</summary>
+      <div class="awe-lenses-grid">
+        ${VISUAL_CONTEXT_LENSES.map((item) => `
+        <button type="button" class="awe-scale-btn awe-lens-btn" data-lens="${item.key}" aria-pressed="${Boolean(lenses[item.key])}" title="${escapeHtml(t(lang, item.hintKey))}">
+          <span class="awe-scale-dot" aria-hidden="true"></span>${escapeHtml(t(lang, item.labelKey))}
+        </button>`).join('')}
+      </div>
+    </details>
     <div class="awe-grid">
       ${AWE_MOMENTS.map((m) => {
         const mt = m[baseLang(lang)];
@@ -1015,7 +1051,8 @@ const aweSection = (
 /** The tour. `dimensions` holds the English measures by point of interest of Bayis Shlishi. */
 export const tourRows = (
   lang: Lang, dimensions: Readonly<Record<string, string>>, era: TempleEraId, scaleOn = false, existingPlatformOn = false, matmoniyosOn = false, cutawayOn = false, todayOn = false, amahStandard: AmahStandardId = 'rav_chaim_naeh',
-): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn, todayOn) + (era !== 'bayis_shlishi' ? highlightRows(lang, era, amahStandard) : POI_LIST.map((p) => {
+  lenses: VisualContextLensState = {},
+): string => aweSection(lang, scaleOn, existingPlatformOn, matmoniyosOn, cutawayOn, todayOn, lenses) + (era !== 'bayis_shlishi' ? highlightRows(lang, era, amahStandard) : POI_LIST.map((p) => {
   const he = POI_HE[p.id]!;
   const more = POI_SOURCE.get(p.id);
   const shittahCount = more ? shittahControlsForSource(more).length : 0;

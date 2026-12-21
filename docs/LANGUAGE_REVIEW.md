@@ -16,6 +16,8 @@ npx wrangler d1 create mikdash-db
 npx wrangler d1 migrations apply mikdash-db --remote
 ```
 
+Cloudflare Worker Previews (`wrangler preview` on pull requests) use a separate isolated D1 database (`mikdash-db-preview`) configured under `previews.d1_databases` in `wrangler.jsonc`, so preview deployments never read or write production `mikdash-db`.
+
 Set the three required Worker secrets:
 
 ```sh

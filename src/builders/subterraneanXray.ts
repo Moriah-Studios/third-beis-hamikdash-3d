@@ -1,0 +1,1150 @@
+/**
+ * Subterranean X-Ray overlay mounted directly in real-world metres (`engine.scene`).
+ *
+ * Ghosts surface platform/deck materials softly (`opacity = 0.28`) while revealing
+ * tagged archaeological & prophetic subterranean strata anchored to `HERODIAN_SURVEY`:
+ *   1. Mount Moriah bedrock contour rings (`mount_moriah_bedrock_contours`)
+ *   2. Cave beneath Even HaShtiyah (`even_hashtiyah_cave`)
+ *   3. Wilson/Warren subterranean cistern network (`temple_mount_subterranean_cisterns`,
+ *      with Cistern #8 "The Great Sea" tagged `cistern_8_great_sea`)
+ *   4. Golden Gate lower buried double arch (`golden_gate_lower_arch`)
+ *   5. Ritmeyer 500-amah NW pre-Herodian bedrock step (`ritmeyer_500_amah_step`)
+ *   6. Era-specific hydrology flow ribbons (`warrens_shaft_gihon`,
+ *      `eitam_lower_aqueduct` + `pools_of_bethesda_aqueducts`, `prophetic_spring`)
+ *
+ * Every mesh uses `THREE.FrontSide` and `TB_NO_POINT_LIGHTS` on standard materials,
+ * with zero dynamic lights, zero custom shaders, and zero per-frame allocations.
+ */
+import * as THREE from 'three';
+import { AMAH } from '../data/dimensions';
+import type { TempleEraId } from '../data/eras';
+import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
+import { baseLang, type Lang } from '../data/i18n';
+import { tagSource } from '../engine/sourceTags';
+
+export interface SubterraneanXrayController {
+  readonly group: THREE.Group;
+  readonly active: boolean;
+  setVisible(on: boolean, era: TempleEraId, deckRoots?: readonly THREE.Object3D[]): void;
+  setLanguage(lang: Lang): void;
+  update(elapsed: number): void;
+  dispose(): void;
+}
+
+interface SavedMaterialState {
+  readonly transparent: boolean;
+  readonly opacity: number;
+  readonly depthWrite: boolean;
+}
+
+interface PulseRibbon {
+  readonly curve: THREE.CatmullRomCurve3;
+  readonly beads: THREE.InstancedMesh;
+  readonly beadCount: number;
+  readonly speed: number;
+  readonly baseEmissive: number;
+  readonly baseOpacity: number;
+  readonly mat: THREE.MeshStandardMaterial;
+  readonly edgeMat: THREE.LineBasicMaterial;
+  readonly baseEdgeOpacity: number;
+}
+
+const TAU = Math.PI * 2;
+const DECK_GHOST_OPACITY = 0.28;
+const DECK_NAME_RE =
+  /deck|floor|paving|pave|esplanade|terrace|platform|slab|flagstone|courtyard|court|plaza|apron|azara|har_?habayis|ground/i;
+const SKIP_NAME_RE =
+  /flame|fire|smoke|water|pool|steam|incense|dust|halo|glow|beam|ray|spark|cloud|tree|leaf|foliage|canopy|figure|person|kohen|levi|vessel|aron|menorah|altar|mizbeach/i;
+
+const NOOP_RAYCAST = () => undefined;
+
+const LEGEND_COPY = {
+  en: {
+    title: 'Subterranean Bedrock & Water',
+    bedrock: 'Bedrock Contours (743.7 m)',
+    cave: 'Cave & Golden Lower Arch',
+    cisterns: 'Cisterns (incl. #8 Great Sea)',
+    step: 'Ritmeyer NW Bedrock Step',
+    hydro: {
+      bayis_rishon: 'Gihon → Siloam Tunnel',
+      bayis_sheni: 'Lower Aqueduct & Bethesda',
+      bayis_shlishi: 'Threshold Spring (Yechezkel 47)',
+    },
+  },
+  he: {
+    title: 'סלע האם ומאגרי המים התת־קרקעיים',
+    bedrock: 'קווי סלע האם (743.7 מ׳)',
+    cave: 'מערת אבן השתייה והקשת התחתונה',
+    cisterns: 'בורות מים (כולל בור 8)',
+    step: 'המדרגה הצפון־מערבית',
+    hydro: {
+      bayis_rishon: 'הגיחון ונקבת השילוח',
+      bayis_sheni: 'האמה התחתונה ובית חסדא',
+      bayis_shlishi: 'מעיין מפתן הבית (יחזקאל מ״ז)',
+    },
+  },
+} as const;
+
+const SWATCH_COLORS = {
+  bedrock: '#e09a42',
+  cave: '#d99b38',
+  cisterns: '#29c7f0',
+  step: '#f2c94c',
+  hydroRishon: '#1ec8ff',
+  hydroSheni: '#36e0d2',
+  hydroShlishi: '#5be8ff',
+} as const;
+
+function applyNoPointLights(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  return mat;
+}
+
+function disableRaycast<T extends THREE.Object3D>(obj: T): T {
+  obj.raycast = NOOP_RAYCAST;
+  return obj;
+}
+
+function eraHydroKey(era: TempleEraId): 'bayis_rishon' | 'bayis_sheni' | 'bayis_shlishi' | null {
+  if (era === 'bayis_rishon' || era === 'bayis_sheni' || era === 'bayis_shlishi') return era;
+  return null;
+}
+
+export function buildSubterraneanXray(): SubterraneanXrayController {
+  const originX = HERODIAN_SURVEY.originX;
+  const group = new THREE.Group();
+  group.name = 'Subterranean X-Ray';
+  group.visible = false;
+
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const savedMaterials = new Map<THREE.Material, SavedMaterialState>();
+  const pulseRibbons: PulseRibbon[] = [];
+
+  // Pre-allocated scratch math objects for zero-allocation update()
+  const tmpPos = new THREE.Vector3();
+  const tmpTan = new THREE.Vector3();
+  const tmpScale = new THREE.Vector3(1, 1, 1);
+  const tmpQuat = new THREE.Quaternion();
+  const tmpMat = new THREE.Matrix4();
+  const upAxis = new THREE.Vector3(0, 1, 0);
+
+  let active = false;
+  let disposed = false;
+  let currentEra: TempleEraId = 'bayis_shlishi';
+  let currentLang: Lang = 'en';
+
+  const trackGeo = <T extends THREE.BufferGeometry>(geo: T): T => {
+    geometries.push(geo);
+    return geo;
+  };
+  const trackMat = <T extends THREE.Material>(mat: T): T => {
+    materials.push(mat);
+    return mat;
+  };
+
+  const makeStdMat = (
+    name: string,
+    color: number,
+    emissive: number,
+    emissiveIntensity: number,
+    opacity: number,
+    roughness = 0.48,
+    metalness = 0.08,
+  ): THREE.MeshStandardMaterial =>
+    trackMat(
+      applyNoPointLights(
+        new THREE.MeshStandardMaterial({
+          name,
+          color,
+          emissive,
+          emissiveIntensity,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          roughness,
+          metalness,
+          side: THREE.FrontSide,
+        }),
+      ),
+    );
+
+  const makeLineMat = (name: string, color: number, opacity: number): THREE.LineBasicMaterial =>
+    trackMat(
+      new THREE.LineBasicMaterial({
+        name,
+        color,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      }),
+    );
+
+  const addEdgeOutline = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    mat: THREE.LineBasicMaterial,
+    x: number,
+    y: number,
+    z: number,
+    ry = 0,
+    order = 3,
+  ): THREE.LineSegments => {
+    const edges = trackGeo(new THREE.EdgesGeometry(geo));
+    const lines = disableRaycast(new THREE.LineSegments(edges, mat));
+    lines.position.set(x, y, z);
+    lines.rotation.y = ry;
+    lines.renderOrder = order;
+    parent.add(lines);
+    return lines;
+  };
+
+  const addBoxChamber = (
+    parent: THREE.Object3D,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    bodyMat: THREE.MeshStandardMaterial,
+    edgeMat: THREE.LineBasicMaterial,
+    name: string,
+    ry = 0,
+  ): THREE.Mesh => {
+    const geo = trackGeo(new THREE.BoxGeometry(w, h, d));
+    const mesh = disableRaycast(new THREE.Mesh(geo, bodyMat));
+    mesh.name = name;
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    mesh.renderOrder = 2;
+    parent.add(mesh);
+    addEdgeOutline(parent, geo, edgeMat, x, y, z, ry, 3);
+    return mesh;
+  };
+
+  const addConduit = (
+    parent: THREE.Object3D,
+    pts: readonly (readonly [number, number, number])[],
+    radius: number,
+    tubularSegments: number,
+    mat: THREE.MeshStandardMaterial,
+    name: string,
+  ): THREE.CatmullRomCurve3 => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    const geo = trackGeo(new THREE.TubeGeometry(curve, tubularSegments, radius, 8, false));
+    const mesh = disableRaycast(new THREE.Mesh(geo, mat));
+    mesh.name = name;
+    mesh.renderOrder = 2;
+    parent.add(mesh);
+    return curve;
+  };
+
+  // =========================================================================
+  // 1. Mount Moriah Bedrock Contours (9 rings peaking at +743.7 m at Even HaShtiyah)
+  // =========================================================================
+  const contoursGroup = new THREE.Group();
+  contoursGroup.name = 'Mount Moriah Bedrock Contours';
+  tagSource(contoursGroup, 'mount_moriah_bedrock_contours');
+
+  const contourElevations = [2.2, -1.2, -4.8, -8.5, -12.2, -16.0, -19.9, -23.9, -28.0] as const;
+  const contourColors = [
+    0xf4cb6d, 0xebb657, 0xe09a42, 0xd48336, 0xc46e2f, 0xb25c2b, 0x9c4c29, 0x863f26, 0x703424,
+  ] as const;
+  const contourSegments = 64;
+
+  for (let i = 0; i < contourElevations.length; i++) {
+    const t = i / (contourElevations.length - 1);
+    const y = contourElevations[i]!;
+    const hex = contourColors[i]!;
+
+    // Elongated N-S ridge; steeper west into Tyropoeon, wider southeast toward Kidron.
+    const rxWest = 12 + t * 88;
+    const rxEast = 14 + t * 146;
+    const rzNorth = 18 + t * 168;
+    const rzSouth = 22 + t * 195;
+    const centerX = originX + t * 14;
+    const centerZ = t * 18;
+
+    const ringPts: THREE.Vector3[] = [];
+    for (let s = 0; s < contourSegments; s++) {
+      const a = (s / contourSegments) * TAU;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const wobble =
+        1 +
+        0.075 * Math.sin(a * 2 + 0.4 + t * 0.8) +
+        0.045 * Math.cos(a * 3 - 0.7) +
+        0.032 * Math.sin(a * 5 + 1.1);
+      const rx = ca < 0 ? rxWest : rxEast;
+      const rz = sa < 0 ? rzNorth : rzSouth;
+      ringPts.push(new THREE.Vector3(centerX + ca * rx * wobble, y, centerZ + sa * rz * wobble));
+    }
+
+    const curve = new THREE.CatmullRomCurve3(ringPts, true, 'catmullrom', 0.45);
+    const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, contourSegments, 0.34 + t * 0.14, 6, true));
+    const tubeMat = makeStdMat(
+      `BedrockContourBand_${i}`,
+      hex,
+      hex,
+      0.56 - t * 0.18,
+      0.66 - t * 0.2,
+      0.62,
+      0.04,
+    );
+    const tubeMesh = disableRaycast(new THREE.Mesh(tubeGeo, tubeMat));
+    tubeMesh.name = `BedrockContour_${i}`;
+    tubeMesh.renderOrder = 1;
+    contoursGroup.add(tubeMesh);
+
+    const lineGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(ringPts));
+    const lineMat = makeLineMat(`BedrockContourLine_${i}`, hex, 0.92 - t * 0.26);
+    const loop = disableRaycast(new THREE.LineLoop(lineGeo, lineMat));
+    loop.name = `BedrockContourLine_${i}`;
+    loop.renderOrder = 2;
+    contoursGroup.add(loop);
+  }
+
+  // Summit datum cap at 743.7 m beneath Even HaShtiyah
+  const summitCapGeo = trackGeo(new THREE.CylinderGeometry(3.2, 5.2, 1.1, 16));
+  const summitCapMat = makeStdMat('BedrockSummitCap', 0xf6d57c, 0xdca032, 0.62, 0.56, 0.5, 0.1);
+  const summitCap = disableRaycast(new THREE.Mesh(summitCapGeo, summitCapMat));
+  summitCap.name = 'MoriahSummit743_7m';
+  summitCap.position.set(originX, 2.2, 0);
+  summitCap.renderOrder = 2;
+  contoursGroup.add(summitCap);
+  group.add(contoursGroup);
+
+  // =========================================================================
+  // 2. Cave beneath Even HaShtiyah (y = -1.2 to -7.5 m)
+  // =========================================================================
+  const caveGroup = new THREE.Group();
+  caveGroup.name = 'Even HaShtiyah Cave';
+  tagSource(caveGroup, 'even_hashtiyah_cave');
+
+  const caveMat = makeStdMat('EvenHaShtiyahCaveMat', 0xd99b38, 0xc27b1e, 0.72, 0.52, 0.45, 0.08);
+  const caveEdgeMat = makeLineMat('EvenHaShtiyahCaveEdge', 0xffcf70, 0.92);
+  const caveSpan = 13.4 * AMAH; // ~6.43 m matching ~6 x 6 m surveyed chamber
+  const caveHeight = 5.0; // -7.5 to -2.5 m
+  addBoxChamber(
+    caveGroup,
+    caveSpan,
+    caveHeight,
+    caveSpan,
+    originX,
+    -5.0,
+    0,
+    caveMat,
+    caveEdgeMat,
+    'EvenHaShtiyahChamber',
+  );
+
+  // Upper rock-cut ceiling collar (-2.5 to -2.0 m) and vertical shaft (-2.5 to -1.2 m)
+  const collarGeo = trackGeo(new THREE.CylinderGeometry(1.1, 2.1, 0.6, 12));
+  const collar = disableRaycast(new THREE.Mesh(collarGeo, caveMat));
+  collar.name = 'EvenHaShtiyahCollar';
+  collar.position.set(originX, -2.35, 0);
+  collar.renderOrder = 2;
+  caveGroup.add(collar);
+
+  const shaftGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 1.35, 16));
+  const shaftMat = makeStdMat('EvenHaShtiyahShaftMat', 0xf2b850, 0xd88e22, 0.85, 0.72, 0.35, 0.12);
+  const shaft = disableRaycast(new THREE.Mesh(shaftGeo, shaftMat));
+  shaft.name = 'EvenHaShtiyahShaft';
+  shaft.position.set(originX, -1.875, 0); // bottom -2.55, top -1.20
+  shaft.renderOrder = 2;
+  caveGroup.add(shaft);
+
+  const throatRingGeo = trackGeo(new THREE.TorusGeometry(0.62, 0.09, 8, 24));
+  const throatRing = disableRaycast(new THREE.Mesh(throatRingGeo, shaftMat));
+  throatRing.name = 'EvenHaShtiyahShaftRim';
+  throatRing.rotation.x = Math.PI / 2;
+  throatRing.position.set(originX, -1.2, 0);
+  throatRing.renderOrder = 3;
+  caveGroup.add(throatRing);
+
+  const floorRingGeo = trackGeo(new THREE.TorusGeometry(2.6, 0.11, 8, 24));
+  const floorRing = disableRaycast(new THREE.Mesh(floorRingGeo, shaftMat));
+  floorRing.name = 'EvenHaShtiyahFloorRing';
+  floorRing.rotation.x = Math.PI / 2;
+  floorRing.position.set(originX, -7.45, 0);
+  floorRing.renderOrder = 3;
+  caveGroup.add(floorRing);
+  group.add(caveGroup);
+
+  // =========================================================================
+  // 3. Wilson/Warren Subterranean Cisterns (#1, #3, #5, #8, #11, #19, #28, #30, #36)
+  // =========================================================================
+  const cisternsGroup = new THREE.Group();
+  cisternsGroup.name = 'Temple Mount Subterranean Cisterns';
+  tagSource(cisternsGroup, 'temple_mount_subterranean_cisterns');
+
+  const cisternMat = makeStdMat('SubterraneanCisternMat', 0x26b7e8, 0x107fb8, 0.62, 0.46, 0.34, 0.12);
+  const cisternEdgeMat = makeLineMat('SubterraneanCisternEdge', 0x76e7ff, 0.9);
+  const conduitMat = makeStdMat('CisternConduitMat', 0x1da2cf, 0x0d74a8, 0.48, 0.62, 0.35, 0.1);
+  const conduitRadius = 1.1 * AMAH; // ~0.53 m
+
+  // #1: Upper court bell cistern (12.2 m deep)
+  const c1Geo = trackGeo(new THREE.CylinderGeometry(3.8, 5.0, 7.0, 12));
+  const c1 = disableRaycast(new THREE.Mesh(c1Geo, cisternMat));
+  c1.name = 'Cistern_1';
+  c1.position.set(originX + 44, -12.5, 18); // y: -16..-9
+  c1.renderOrder = 2;
+  cisternsGroup.add(c1);
+  addEdgeOutline(cisternsGroup, c1Geo, cisternEdgeMat, originX + 44, -12.5, 18);
+
+  // #3: NW zone twin-bay gallery
+  addBoxChamber(cisternsGroup, 18, 6.2, 6.5, originX - 28, -12.6, -56, cisternMat, cisternEdgeMat, 'Cistern_3');
+
+  // #5: Curved rock-cut gallery (~54 m Bor HaGolah candidate)
+  const c5Curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(originX + 50, -13.4, 24),
+    new THREE.Vector3(originX + 66, -13.7, 36),
+    new THREE.Vector3(originX + 74, -14.0, 56),
+    new THREE.Vector3(originX + 64, -14.2, 74),
+  ]);
+  const c5Geo = trackGeo(new THREE.TubeGeometry(c5Curve, 24, 3.0, 8, false));
+  const c5 = disableRaycast(new THREE.Mesh(c5Geo, cisternMat));
+  c5.name = 'Cistern_5';
+  c5.renderOrder = 2;
+  cisternsGroup.add(c5);
+  addEdgeOutline(cisternsGroup, c5Geo, cisternEdgeMat, 0, 0, 0);
+
+  // #11: E-shaped basin (~3,200 m³)
+  addBoxChamber(cisternsGroup, 6.0, 6.8, 22.0, originX + 12, -14.0, 140, cisternMat, cisternEdgeMat, 'Cistern_11_Spine');
+  addBoxChamber(cisternsGroup, 13.0, 6.6, 4.6, originX + 20, -14.0, 131.3, cisternMat, cisternEdgeMat, 'Cistern_11_N');
+  addBoxChamber(cisternsGroup, 13.0, 6.6, 4.6, originX + 20, -14.0, 140, cisternMat, cisternEdgeMat, 'Cistern_11_M');
+  addBoxChamber(cisternsGroup, 13.0, 6.6, 4.6, originX + 20, -14.0, 148.7, cisternMat, cisternEdgeMat, 'Cistern_11_S');
+
+  // #19: Behind Barclay's Gate
+  addBoxChamber(cisternsGroup, 14.0, 6.4, 9.6, originX - 82, -14.6, 168, cisternMat, cisternEdgeMat, 'Cistern_19');
+
+  // #28: Northern alignment of proposed 500 x 500 square
+  addBoxChamber(cisternsGroup, 24.0, 6.4, 7.0, originX + 22, -13.0, -118, cisternMat, cisternEdgeMat, 'Cistern_28');
+
+  // #30: 25.6 x 5.5 m behind Warren's Gate
+  addBoxChamber(cisternsGroup, 25.6, 6.5, 5.5, originX - 80, -13.5, 58, cisternMat, cisternEdgeMat, 'Cistern_30');
+
+  // #36: T-shaped basin
+  addBoxChamber(cisternsGroup, 18.0, 6.4, 5.8, originX + 76, -13.5, -106, cisternMat, cisternEdgeMat, 'Cistern_36_Bar');
+  addBoxChamber(cisternsGroup, 6.0, 6.4, 12.0, originX + 76, -13.5, -97.5, cisternMat, cisternEdgeMat, 'Cistern_36_Stem');
+
+  // #8: "The Great Sea" — cruciform rock-cut chamber (separately tagged)
+  const cistern8Group = new THREE.Group();
+  cistern8Group.name = 'Cistern 8 Great Sea';
+  tagSource(cistern8Group, 'cistern_8_great_sea');
+
+  const c8Mat = makeStdMat('Cistern8GreatSeaMat', 0x35d6ff, 0x169ce0, 0.82, 0.56, 0.28, 0.14);
+  const c8EdgeMat = makeLineMat('Cistern8GreatSeaEdge', 0xa6f3ff, 0.96);
+  const c8X = -11.0; // aligns with sourcesIndex focusAmos [-23, -14, 392]
+  const c8Z = 186.0;
+  const c8Y = -14.75; // spans y = -19.0 .. -10.5 m
+  addBoxChamber(cistern8Group, 14.0, 8.5, 34.0, c8X, c8Y, c8Z, c8Mat, c8EdgeMat, 'Cistern_8_NS_Arm');
+  addBoxChamber(cistern8Group, 30.0, 8.5, 14.0, c8X, c8Y, c8Z, c8Mat, c8EdgeMat, 'Cistern_8_EW_Arm');
+  // Subtle corner vault shoulders accentuating the cruciform rock-cut plan
+  const c8ShoulderGeo = trackGeo(new THREE.CylinderGeometry(2.2, 2.6, 8.5, 8));
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const pier = disableRaycast(new THREE.Mesh(c8ShoulderGeo, c8Mat));
+      pier.name = 'Cistern_8_CornerPier';
+      pier.position.set(c8X + sx * 7.6, c8Y, c8Z + sz * 7.6);
+      pier.renderOrder = 2;
+      cistern8Group.add(pier);
+    }
+  }
+  cisternsGroup.add(cistern8Group);
+
+  // Connecting aqueduct conduits between cisterns
+  const [wilsonDx, wilsonDz] = HERODIAN_OFFSETS.wilson;
+  const wilsonX = originX + wilsonDx;
+  const wilsonZ = wilsonDz;
+
+  addConduit(
+    cisternsGroup,
+    [
+      [wilsonX + 2, -13.0, wilsonZ],
+      [originX - 80, -13.4, 58], // #30
+      [originX - 28, -12.8, -56], // #3
+      [originX + 22, -13.0, -118], // #28
+      [originX + 76, -13.5, -106], // #36
+    ],
+    conduitRadius,
+    40,
+    conduitMat,
+    'Conduit_West_North',
+  );
+  addConduit(
+    cisternsGroup,
+    [
+      [originX - 80, -13.4, 58], // #30
+      [originX + 44, -12.6, 18], // #1
+      [originX + 50, -13.4, 24], // #5 start
+    ],
+    conduitRadius,
+    28,
+    conduitMat,
+    'Conduit_Central',
+  );
+  addConduit(
+    cisternsGroup,
+    [
+      [originX + 64, -14.2, 74], // #5 end
+      [originX + 52, -14.5, 130],
+      [c8X, -14.8, c8Z], // #8 Great Sea
+    ],
+    conduitRadius,
+    28,
+    conduitMat,
+    'Conduit_East_GreatSea',
+  );
+  addConduit(
+    cisternsGroup,
+    [
+      [originX + 44, -12.8, 18], // #1
+      [originX + 20, -13.6, 90],
+      [originX + 12, -14.0, 140], // #11
+      [c8X, -14.6, c8Z], // #8
+    ],
+    conduitRadius,
+    30,
+    conduitMat,
+    'Conduit_Central_GreatSea',
+  );
+  addConduit(
+    cisternsGroup,
+    [
+      [originX - 82, -14.6, 168], // #19
+      [originX - 35, -14.3, 154],
+      [originX + 12, -14.0, 140], // #11
+    ],
+    conduitRadius,
+    20,
+    conduitMat,
+    'Conduit_Barclay_11',
+  );
+  group.add(cisternsGroup);
+
+  // =========================================================================
+  // 4. Golden Gate Lower Buried Arch (beneath HERODIAN_OFFSETS.goldenGate)
+  // =========================================================================
+  const goldenArchGroup = new THREE.Group();
+  goldenArchGroup.name = 'Golden Gate Lower Arch';
+  tagSource(goldenArchGroup, 'golden_gate_lower_arch');
+
+  const [ggDx, ggDz] = HERODIAN_OFFSETS.goldenGate;
+  const eastWallDx = HERODIAN_OFFSETS.se[0] - HERODIAN_OFFSETS.ne[0];
+  const eastWallDz = HERODIAN_OFFSETS.se[1] - HERODIAN_OFFSETS.ne[1];
+  const eastWallYaw = Math.atan2(eastWallDx, eastWallDz); // local +Z along wall N->S, +X east outward
+  goldenArchGroup.position.set(originX + ggDx, -11.0, ggDz);
+  goldenArchGroup.rotation.y = eastWallYaw;
+
+  const archMat = makeStdMat('GoldenGateLowerArchMat', 0xe8a43a, 0xc97b16, 0.78, 0.62, 0.42, 0.14);
+  const voussoirMat = makeStdMat('GoldenGateVoussoirMat', 0xf6c563, 0xd48e22, 0.9, 0.76, 0.36, 0.18);
+  const archEdgeMat = makeLineMat('GoldenGateArchEdge', 0xffdb8a, 0.95);
+
+  const archOffsetsZ = [-3.1, 3.1] as const;
+  const archRadius = 2.35;
+  const archSpringY = -1.6; // crown rises to y = +0.75 local (-10.25 world), base centered near -11 m
+  const archDepth = 4.6;
+
+  // Recessed flanking piers and center divider
+  for (const pierZ of [-6.0, 0.0, 6.0]) {
+    addBoxChamber(
+      goldenArchGroup,
+      archDepth,
+      4.6,
+      1.2,
+      -archDepth * 0.5,
+      -3.3,
+      pierZ,
+      archMat,
+      archEdgeMat,
+      'GoldenGateLowerPier',
+    );
+  }
+  // Recessed stone lintel/spandrel frame
+  addBoxChamber(
+    goldenArchGroup,
+    0.75,
+    6.4,
+    13.2,
+    -archDepth + 0.38,
+    -2.4,
+    0,
+    archMat,
+    archEdgeMat,
+    'GoldenGateRecessBack',
+  );
+
+  // Double semicircular arch ribs + 5 crown ashlar voussoirs per bay
+  for (const cz of archOffsetsZ) {
+    const arcPts: THREE.Vector3[] = [];
+    const arcSteps = 18;
+    for (let k = 0; k <= arcSteps; k++) {
+      const a = (k / arcSteps) * Math.PI;
+      arcPts.push(new THREE.Vector3(-0.35, archSpringY + Math.sin(a) * archRadius, cz + Math.cos(a) * archRadius));
+    }
+    const arcCurve = new THREE.CatmullRomCurve3(arcPts);
+    const arcTubeGeo = trackGeo(new THREE.TubeGeometry(arcCurve, 22, 0.34, 8, false));
+    const arcFront = disableRaycast(new THREE.Mesh(arcTubeGeo, voussoirMat));
+    arcFront.name = 'GoldenGateLowerArchRingFront';
+    arcFront.renderOrder = 3;
+    goldenArchGroup.add(arcFront);
+
+    const arcBack = disableRaycast(new THREE.Mesh(arcTubeGeo, archMat));
+    arcBack.name = 'GoldenGateLowerArchRingBack';
+    arcBack.position.x = -archDepth + 0.7;
+    arcBack.renderOrder = 2;
+    goldenArchGroup.add(arcBack);
+
+    const outlineGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(arcPts));
+    const outline = disableRaycast(new THREE.Line(outlineGeo, archEdgeMat));
+    outline.position.x = 0.08;
+    outline.renderOrder = 3;
+    goldenArchGroup.add(outline);
+
+    // 5 prominent massive ashlar voussoirs echoing Fleming's 1969 crown documentation
+    const vGeo = trackGeo(new THREE.BoxGeometry(1.15, 0.92, 0.74));
+    for (let v = 0; v < 5; v++) {
+      const a = Math.PI * (0.3 + v * 0.1);
+      const block = disableRaycast(new THREE.Mesh(vGeo, voussoirMat));
+      block.name = `GoldenGateVoussoir_${v}`;
+      block.position.set(
+        -0.55,
+        archSpringY + Math.sin(a) * (archRadius + 0.16),
+        cz + Math.cos(a) * (archRadius + 0.16),
+      );
+      block.rotation.x = -(a - Math.PI * 0.5);
+      block.renderOrder = 3;
+      goldenArchGroup.add(block);
+    }
+  }
+  group.add(goldenArchGroup);
+
+  // =========================================================================
+  // 5. Ritmeyer 500-Amah NW Bedrock Step (x ≈ originX - 88..+10, z ≈ -120)
+  // =========================================================================
+  const ritmeyerGroup = new THREE.Group();
+  ritmeyerGroup.name = 'Ritmeyer 500-Amah NW Bedrock Step';
+  tagSource(ritmeyerGroup, 'ritmeyer_500_amah_step');
+
+  const stepX0 = originX - 88;
+  const stepX1 = 10;
+  const stepZ = -120;
+  const stepLen = stepX1 - stepX0;
+  const stepMidX = (stepX0 + stepX1) * 0.5;
+  const stepMat = makeStdMat('RitmeyerStepMat', 0xf2c94c, 0xd9a11e, 0.88, 0.74, 0.34, 0.22);
+  const stepEdgeMat = makeLineMat('RitmeyerStepEdge', 0xffe894, 0.98);
+
+  // Crisp horizontal ledge and rock-cut step riser
+  addBoxChamber(
+    ritmeyerGroup,
+    stepLen,
+    0.58,
+    3.0 * AMAH,
+    stepMidX,
+    -0.88,
+    stepZ,
+    stepMat,
+    stepEdgeMat,
+    'RitmeyerStepCrest',
+  );
+  addBoxChamber(
+    ritmeyerGroup,
+    stepLen,
+    2.4,
+    0.95 * AMAH,
+    stepMidX,
+    -2.25,
+    stepZ - 0.52,
+    stepMat,
+    stepEdgeMat,
+    'RitmeyerStepRiser',
+  );
+  // Short NW corner return along the western platform edge
+  addBoxChamber(
+    ritmeyerGroup,
+    2.4 * AMAH,
+    0.58,
+    24.0,
+    stepX0 + 0.58,
+    -0.88,
+    stepZ + 12.0,
+    stepMat,
+    stepEdgeMat,
+    'RitmeyerStepWestReturn',
+  );
+
+  const stepCreaseGeo = trackGeo(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(stepX0, -0.5, stepZ + 24.0),
+      new THREE.Vector3(stepX0, -0.5, stepZ),
+      new THREE.Vector3(stepX1, -0.5, stepZ),
+    ]),
+  );
+  const stepCrease = disableRaycast(new THREE.Line(stepCreaseGeo, stepEdgeMat));
+  stepCrease.name = 'RitmeyerStepCreaseLine';
+  stepCrease.renderOrder = 3;
+  ritmeyerGroup.add(stepCrease);
+  group.add(ritmeyerGroup);
+
+  // =========================================================================
+  // 6. Era Hydrology Flow Ribbons (pulsed gently in update(elapsed))
+  // =========================================================================
+  const createHydroRibbon = (
+    parent: THREE.Object3D,
+    name: string,
+    pts: readonly (readonly [number, number, number])[],
+    color: number,
+    emissive: number,
+    radius: number,
+    beadCount: number,
+    speed: number,
+    baseOpacity = 0.72,
+    baseEmissive = 0.85,
+  ): PulseRibbon => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 56, radius, 10, false));
+    const mat = makeStdMat(`${name}Mat`, color, emissive, baseEmissive, baseOpacity, 0.25, 0.16);
+    const tube = disableRaycast(new THREE.Mesh(tubeGeo, mat));
+    tube.name = name;
+    tube.renderOrder = 3;
+    parent.add(tube);
+
+    const edgePts = curve.getPoints(64);
+    const edgeGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(edgePts));
+    const edgeMat = makeLineMat(`${name}Core`, 0xd8faff, 0.92);
+    const edgeLine = disableRaycast(new THREE.Line(edgeGeo, edgeMat));
+    edgeLine.name = `${name}CoreLine`;
+    edgeLine.renderOrder = 4;
+    parent.add(edgeLine);
+
+    const beadGeo = trackGeo(new THREE.ConeGeometry(radius * 1.45, radius * 3.1, 8));
+    const beadMat = makeStdMat(`${name}BeadMat`, 0xdcfaff, color, 1.15, 0.88, 0.2, 0.1);
+    const beads = disableRaycast(new THREE.InstancedMesh(beadGeo, beadMat, beadCount));
+    beads.name = `${name}FlowPulses`;
+    beads.renderOrder = 4;
+    parent.add(beads);
+
+    const ribbon: PulseRibbon = {
+      curve,
+      beads,
+      beadCount,
+      speed,
+      baseEmissive,
+      baseOpacity,
+      mat,
+      edgeMat,
+      baseEdgeOpacity: 0.92,
+    };
+    pulseRibbons.push(ribbon);
+    return ribbon;
+  };
+
+  // 6a. Bayis Rishon: Gihon Spring -> Siloam Tunnel -> Siloam Pool
+  const rishonHydroGroup = new THREE.Group();
+  rishonHydroGroup.name = 'Hydrology Bayis Rishon';
+  tagSource(rishonHydroGroup, 'warrens_shaft_gihon');
+  createHydroRibbon(
+    rishonHydroGroup,
+    'GihonSiloamTunnelRibbon',
+    [
+      [34, -58, 495],
+      [10, -64, 560],
+      [-24, -69, 625],
+      [14, -74, 700],
+      [-18, -79, 765],
+      [-85, -83, 832],
+    ],
+    0x1ec8ff,
+    0x0e9be6,
+    1.55,
+    12,
+    0.16,
+  );
+  // Spring & Pool marker rings aligned with First Temple Siloam basin (-112..-58, z=827..849)
+  const gihonRingGeo = trackGeo(new THREE.TorusGeometry(6.5, 0.7, 8, 28));
+  const markerMat = makeStdMat('RishonHydroMarkerMat', 0x3ed8ff, 0x16a2e8, 0.92, 0.78, 0.25, 0.12);
+  const gihonRing = disableRaycast(new THREE.Mesh(gihonRingGeo, markerMat));
+  gihonRing.name = 'GihonSpringMarker';
+  gihonRing.rotation.x = Math.PI / 2;
+  gihonRing.position.set(34, -58, 495);
+  gihonRing.renderOrder = 3;
+  rishonHydroGroup.add(gihonRing);
+
+  const siloamRingGeo = trackGeo(new THREE.TorusGeometry(14.0, 0.85, 8, 32));
+  const siloamRing = disableRaycast(new THREE.Mesh(siloamRingGeo, markerMat));
+  siloamRing.name = 'SiloamPoolMarker';
+  siloamRing.rotation.x = Math.PI / 2;
+  siloamRing.position.set(-85, -83, 832);
+  siloamRing.renderOrder = 3;
+  rishonHydroGroup.add(siloamRing);
+  group.add(rishonHydroGroup);
+
+  // 6b. Bayis Sheni: Lower Aqueduct (Wilson's Arch -> Azarah cisterns) + Bethesda feed
+  const sheniHydroGroup = new THREE.Group();
+  sheniHydroGroup.name = 'Hydrology Bayis Sheni';
+  tagSource(sheniHydroGroup, 'eitam_lower_aqueduct');
+  createHydroRibbon(
+    sheniHydroGroup,
+    'LowerAqueductWilsonRibbon',
+    [
+      [-295, -14.2, 175],
+      [-230, -13.1, 132],
+      [wilsonX - 22, -12.3, wilsonZ + 6],
+      [wilsonX + 2, -12.0, wilsonZ],
+      [originX - 80, -12.8, 58], // #30
+      [originX + 20, -12.8, 26], // Azarah cisterns
+      [originX + 44, -12.8, 18], // #1
+      [originX + 66, -13.5, 36], // #5
+      [c8X, -14.4, c8Z], // #8 Great Sea
+    ],
+    0x28b8f5,
+    0x168fd6,
+    1.15,
+    14,
+    0.18,
+  );
+
+  const bethesdaGroup = new THREE.Group();
+  bethesdaGroup.name = 'Bethesda Feed Branch';
+  tagSource(bethesdaGroup, 'pools_of_bethesda_aqueducts');
+  const bethesdaMat = makeStdMat('BethesdaBasinMat', 0x36e0d2, 0x16a89c, 0.72, 0.45, 0.28, 0.12);
+  const bethesdaEdgeMat = makeLineMat('BethesdaBasinEdge', 0x99fff4, 0.9);
+  addBoxChamber(bethesdaGroup, 40, 4.5, 24, 68, -12.2, -262, bethesdaMat, bethesdaEdgeMat, 'BethesdaNorthBasin');
+  addBoxChamber(bethesdaGroup, 46, 4.5, 22, 68, -12.2, -236, bethesdaMat, bethesdaEdgeMat, 'BethesdaSouthBasin');
+  createHydroRibbon(
+    bethesdaGroup,
+    'BethesdaAqueductFeedRibbon',
+    [
+      [68, -12.5, -225],
+      [56, -12.9, -172],
+      [originX + 76, -13.4, -106], // #36
+      [originX + 22, -13.0, -118], // #28
+    ],
+    0x36e0d2,
+    0x15a69b,
+    0.95,
+    8,
+    0.2,
+  );
+  sheniHydroGroup.add(bethesdaGroup);
+  group.add(sheniHydroGroup);
+
+  // 6c. Bayis Shlishi: Yechezkel 47 threshold spring flowing east (+X) toward Kidron
+  const shlishiHydroGroup = new THREE.Group();
+  shlishiHydroGroup.name = 'Hydrology Bayis Shlishi';
+  tagSource(shlishiHydroGroup, 'prophetic_spring');
+  createHydroRibbon(
+    shlishiHydroGroup,
+    'Yechezkel47ThresholdSpringRibbon',
+    [
+      [originX, -1.6, 0],
+      [originX + 36, -1.8, 12],
+      [originX + 58, -1.9, 18],
+      [115, -2.0, 12],
+      [245, -14.0, 14],
+      [365, -48.0, 16],
+    ],
+    0x5be8ff,
+    0x1fb3e8,
+    1.35,
+    14,
+    0.22,
+    0.78,
+    0.95,
+  );
+  group.add(shlishiHydroGroup);
+
+  const eraGroups: Record<'bayis_rishon' | 'bayis_sheni' | 'bayis_shlishi', THREE.Group> = {
+    bayis_rishon: rishonHydroGroup,
+    bayis_sheni: sheniHydroGroup,
+    bayis_shlishi: shlishiHydroGroup,
+  };
+
+  // Make every subterranean contour, cistern, cave, arch, step & hydrology ribbon
+  // unmistakably legible through the ghosted Temple Mount deck.
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Line || obj instanceof THREE.LineSegments || obj instanceof THREE.LineLoop) {
+      obj.renderOrder = 12;
+      const mat = obj.material;
+      if (mat instanceof THREE.Material) {
+        mat.depthTest = false;
+        mat.transparent = true;
+        if ('opacity' in mat && typeof mat.opacity === 'number') {
+          mat.opacity = Math.max(mat.opacity, 0.72);
+        }
+      }
+    } else if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+      obj.renderOrder = 11;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m instanceof THREE.Material) {
+          m.depthTest = false;
+          m.transparent = true;
+          if ('depthWrite' in m) m.depthWrite = false;
+          if ('opacity' in m && typeof m.opacity === 'number') {
+            m.opacity = Math.min(0.68, Math.max(m.opacity, 0.42));
+          }
+        }
+      }
+    }
+  });
+
+  // =========================================================================
+  // Floating Legend Pill (`div.vc-legend.vc-subterranean`)
+  // =========================================================================
+  const legend: HTMLDivElement | null =
+    typeof document !== 'undefined' ? document.createElement('div') : null;
+  if (legend) {
+    legend.className = 'vc-legend vc-subterranean';
+    legend.setAttribute('role', 'status');
+    legend.setAttribute('aria-live', 'polite');
+    legend.hidden = true;
+    legend.inert = true;
+    legend.style.cssText = [
+      'position:fixed',
+      'left:50%',
+      'bottom:max(14px,env(safe-area-inset-bottom))',
+      'transform:translateX(-50%)',
+      'z-index:var(--z-kedushah)',
+      'display:none',
+      'flex-wrap:wrap',
+      'align-items:center',
+      'justify-content:center',
+      'gap:5px 12px',
+      'max-width:min(640px,calc(100vw - 400px))',
+      'padding:7px 14px',
+      'border-radius:999px',
+      'border:1px solid var(--hud-hair,rgba(224,190,90,0.42))',
+      'background:var(--hud-glass,rgba(13,11,8,0.88))',
+      'backdrop-filter:blur(10px)',
+      'color:var(--hud-ivory,#f6efe0)',
+      'font-size:11.5px',
+      'line-height:1.3',
+      'pointer-events:none',
+      'box-shadow:0 8px 28px rgba(0,0,0,0.45)',
+    ].join(';');
+    const host = document.getElementById('ui') ?? document.body;
+    host?.appendChild(legend);
+  }
+
+  const makeLegendItem = (swatchHex: string, label: string): HTMLSpanElement => {
+    const item = document.createElement('span');
+    item.style.cssText = 'display:inline-flex;align-items:center;gap:6px;white-space:nowrap;';
+    const swatch = document.createElement('span');
+    swatch.setAttribute('aria-hidden', 'true');
+    swatch.style.cssText = `display:inline-block;width:9px;height:9px;border-radius:50%;background:${swatchHex};box-shadow:0 0 8px ${swatchHex};`;
+    const text = document.createElement('span');
+    text.textContent = label;
+    item.append(swatch, text);
+    return item;
+  };
+
+  const renderLegend = (): void => {
+    if (!legend) return;
+    const eff = baseLang(currentLang);
+    const copy = LEGEND_COPY[eff];
+    legend.dir = eff === 'he' ? 'rtl' : 'ltr';
+    legend.lang = eff;
+
+    const title = document.createElement('strong');
+    title.textContent = copy.title;
+    title.style.cssText = 'color:var(--hud-gold,#e0be5a);font-weight:600;white-space:nowrap;';
+
+    const children: HTMLElement[] = [
+      title,
+      makeLegendItem(SWATCH_COLORS.bedrock, copy.bedrock),
+      makeLegendItem(SWATCH_COLORS.cave, copy.cave),
+      makeLegendItem(SWATCH_COLORS.cisterns, copy.cisterns),
+      makeLegendItem(SWATCH_COLORS.step, copy.step),
+    ];
+
+    const hKey = eraHydroKey(currentEra);
+    if (hKey) {
+      const hSwatch =
+        hKey === 'bayis_rishon'
+          ? SWATCH_COLORS.hydroRishon
+          : hKey === 'bayis_sheni'
+            ? SWATCH_COLORS.hydroSheni
+            : SWATCH_COLORS.hydroShlishi;
+      children.push(makeLegendItem(hSwatch, copy.hydro[hKey]));
+    }
+    legend.replaceChildren(...children);
+  };
+
+  const syncEraRibbons = (): void => {
+    const hKey = eraHydroKey(currentEra);
+    rishonHydroGroup.visible = hKey === 'bayis_rishon';
+    sheniHydroGroup.visible = hKey === 'bayis_sheni';
+    shlishiHydroGroup.visible = hKey === 'bayis_shlishi';
+  };
+
+  // =========================================================================
+  // Deck / Platform Ghosting & Exact Restoration
+  // =========================================================================
+  const restoreGhostedMaterials = (): void => {
+    savedMaterials.forEach((saved, mat) => {
+      mat.transparent = saved.transparent;
+      mat.opacity = saved.opacity;
+      mat.depthWrite = saved.depthWrite;
+      mat.needsUpdate = true;
+    });
+    savedMaterials.clear();
+  };
+
+  const ghostSingleMaterial = (mat: THREE.Material, meshName: string, inDeckBranch: boolean): void => {
+    if (savedMaterials.has(mat)) return;
+    if (
+      mat instanceof THREE.LineBasicMaterial ||
+      mat instanceof THREE.LineDashedMaterial ||
+      mat instanceof THREE.PointsMaterial ||
+      mat instanceof THREE.SpriteMaterial
+    ) {
+      return;
+    }
+    if (SKIP_NAME_RE.test(mat.name) || SKIP_NAME_RE.test(meshName)) return;
+    if (mat.transparent && mat.opacity < 0.99) return;
+    if (mat.alphaTest > 0) return;
+    if (!inDeckBranch && !DECK_NAME_RE.test(mat.name) && !DECK_NAME_RE.test(meshName)) return;
+
+    savedMaterials.set(mat, {
+      transparent: mat.transparent,
+      opacity: mat.opacity,
+      depthWrite: mat.depthWrite,
+    });
+    mat.transparent = true;
+    mat.opacity = DECK_GHOST_OPACITY;
+    mat.depthWrite = false;
+    mat.needsUpdate = true;
+  };
+
+  const visitDeckNode = (node: THREE.Object3D, inheritedDeckBranch: boolean): void => {
+    if (node === group) return;
+    const isDeckBranch = inheritedDeckBranch || DECK_NAME_RE.test(node.name);
+    if (node instanceof THREE.Mesh) {
+      const mat = node.material;
+      if (Array.isArray(mat)) {
+        for (let i = 0; i < mat.length; i++) {
+          const entry = mat[i];
+          if (entry) ghostSingleMaterial(entry, node.name, isDeckBranch);
+        }
+      } else if (mat) {
+        ghostSingleMaterial(mat, node.name, isDeckBranch);
+      }
+    }
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i];
+      if (child) visitDeckNode(child, isDeckBranch);
+    }
+  };
+
+  const updateLegendVisibility = (): void => {
+    if (!legend) return;
+    legend.hidden = !active;
+    legend.inert = !active;
+    legend.style.display = active ? 'flex' : 'none';
+  };
+
+  syncEraRibbons();
+  renderLegend();
+
+  const update = (elapsed: number): void => {
+    if (disposed || !active) return;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
+    const hKey = eraHydroKey(currentEra);
+
+    // Subtle breathing glow on Even HaShtiyah cave & Golden Gate lower arch
+    caveMat.emissiveIntensity = 0.68 + 0.16 * Math.sin(elapsed * 1.4);
+    archMat.emissiveIntensity = 0.72 + 0.14 * Math.sin(elapsed * 1.6 + 1.1);
+    c8Mat.emissiveIntensity = 0.76 + 0.18 * Math.sin(elapsed * 1.8 + 0.5);
+
+    if (!hKey) return;
+    const activeGroup = eraGroups[hKey];
+    for (let r = 0; r < pulseRibbons.length; r++) {
+      const ribbon = pulseRibbons[r]!;
+      if (ribbon.beads.parent !== activeGroup && ribbon.beads.parent?.parent !== activeGroup) continue;
+
+      ribbon.mat.emissiveIntensity = ribbon.baseEmissive + 0.38 * pulse;
+      ribbon.mat.opacity = ribbon.baseOpacity + 0.16 * pulse;
+      ribbon.edgeMat.opacity = ribbon.baseEdgeOpacity - 0.18 * (1 - pulse);
+
+      for (let i = 0; i < ribbon.beadCount; i++) {
+        const u = (((i / ribbon.beadCount) + elapsed * ribbon.speed) % 1 + 1) % 1;
+        ribbon.curve.getPointAt(u, tmpPos);
+        ribbon.curve.getTangentAt(u, tmpTan);
+        tmpQuat.setFromUnitVectors(upAxis, tmpTan.normalize());
+        const s = 0.85 + 0.32 * Math.sin(u * Math.PI);
+        tmpScale.setScalar(s);
+        tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+        ribbon.beads.setMatrixAt(i, tmpMat);
+      }
+      ribbon.beads.instanceMatrix.needsUpdate = true;
+    }
+  };
+
+  // Run one initial pulse placement so instanced flow markers start aligned along curves
+  const initBeads = (): void => {
+    for (let r = 0; r < pulseRibbons.length; r++) {
+      const ribbon = pulseRibbons[r]!;
+      for (let i = 0; i < ribbon.beadCount; i++) {
+        const u = i / ribbon.beadCount;
+        ribbon.curve.getPointAt(u, tmpPos);
+        ribbon.curve.getTangentAt(u, tmpTan);
+        tmpQuat.setFromUnitVectors(upAxis, tmpTan.normalize());
+        tmpScale.setScalar(0.95);
+        tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+        ribbon.beads.setMatrixAt(i, tmpMat);
+      }
+      ribbon.beads.instanceMatrix.needsUpdate = true;
+    }
+  };
+  initBeads();
+
+  return {
+    group,
+    get active(): boolean {
+      return active;
+    },
+    setVisible(on: boolean, era: TempleEraId, deckRoots?: readonly THREE.Object3D[]): void {
+      if (disposed) return;
+      restoreGhostedMaterials();
+      currentEra = era;
+      active = on;
+      group.visible = on;
+      syncEraRibbons();
+      renderLegend();
+      updateLegendVisibility();
+
+      if (on && deckRoots) {
+        for (let i = 0; i < deckRoots.length; i++) {
+          const root = deckRoots[i];
+          if (root) visitDeckNode(root, false);
+        }
+      }
+    },
+    setLanguage(lang: Lang): void {
+      if (disposed) return;
+      currentLang = lang;
+      renderLegend();
+    },
+    update,
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      active = false;
+      group.visible = false;
+      restoreGhostedMaterials();
+      group.removeFromParent();
+      legend?.remove();
+      for (let i = 0; i < geometries.length; i++) {
+        geometries[i]?.dispose();
+      }
+      for (let i = 0; i < materials.length; i++) {
+        materials[i]?.dispose();
+      }
+      geometries.length = 0;
+      materials.length = 0;
+    },
+  };
+}

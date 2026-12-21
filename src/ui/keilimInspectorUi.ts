@@ -21,6 +21,7 @@ import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../dat
 import { shittahControlsForSource } from './sourcesView';
 import {
   INSPECTABLE_KEILIM,
+  KEILIM_ARCHAEOLOGY_PAIRS,
   KLI_CATEGORIES,
   setKeilimStudioBottomFraction,
   type CutawayAxis,
@@ -45,6 +46,7 @@ export interface KeilimInspectorUiOptions {
   onCutawayChange(axis: CutawayAxis, pos: number, flip: boolean): void;
   onXrayChange(on: boolean): void;
   onTurntableChange?(on: boolean): void;
+  onCompareChange?(secondaryId: InspectableKliId | null): void;
   onSelectPart(partId: string | null): void;
   onResetView(): void;
   onOpenSource(sourceId: string): void;
@@ -56,6 +58,7 @@ export interface KeilimInspectorUi {
   open(state: KliInspectionState, initialExplode?: number): void;
   setKli(state: KliInspectionState): void;
   setSelectedPart(partId: string | null): void;
+  setCompareId?(id: InspectableKliId | null): void;
   setLanguage(lang: Lang): void;
   setAmahStandard(id: AmahStandardId): void;
   setShittah?(shittah: Readonly<ShittahOptions>): void;
@@ -80,6 +83,10 @@ const LABELS = {
     presetExploded: 'Exploded',
     presetXray: 'X-Ray',
     presetCutaway: 'Cutaway',
+    compareBtn: 'Compare Side-by-Side',
+    compareOffBtn: 'Exit Compare',
+    comparePrimary: 'Primary Torah Source',
+    compareArch: 'Archaeological Context',
     explodeTitle: 'Exploded View',
     explodeBtn: 'Explode',
     assembleBtn: 'Assemble',
@@ -124,6 +131,10 @@ const LABELS = {
     presetExploded: 'מפורק',
     presetXray: 'שקיפות',
     presetCutaway: 'חתך',
+    compareBtn: 'השוואה צד לצד',
+    compareOffBtn: 'סיום השוואה',
+    comparePrimary: 'מקור תורה וחז״ל',
+    compareArch: 'הקשר ארכאולוגי',
     explodeTitle: 'תצוגה מפורקת',
     explodeBtn: 'פירוק',
     assembleBtn: 'הרכבה',
@@ -236,6 +247,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   let cutawayFlip = false;
   let xrayOn = false;
   let turntableOn = false;
+  let compareId: InspectableKliId | null = null;
   let selectedPartId: string | null = null;
   let partsCollapsed = false;
   let mobileDock: MobileDockMode = 'quick';
@@ -302,6 +314,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     cutawayPos = 0.5;
     cutawayFlip = false;
     xrayOn = false;
+    compareId = null;
     selectedPartId = null;
   };
 
@@ -361,6 +374,15 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const isAssembled = explodeVal <= 0.05 && !xrayOn && cutawayAxis === 'off';
     const isExploded = explodeVal >= 0.85;
     const isCutaway = cutawayAxis !== 'off';
+    const pairedId = KEILIM_ARCHAEOLOGY_PAIRS[kli.id] ?? null;
+    const pairedKli = pairedId ? INSPECTABLE_KEILIM.find((item) => item.id === pairedId) ?? null : null;
+    const compareActive = Boolean(compareId && pairedId && compareId === pairedId);
+    const compareLegendHtml = compareActive && pairedKli
+      ? `<div class="ki-compare-legend" role="status" aria-live="polite">
+          <span class="ki-compare-pill is-primary">${esc(isArchaeology ? t.compareArch : t.comparePrimary)}: ${esc(kli.shortTitle[eff])}</span>
+          <span class="ki-compare-pill is-secondary">${esc(isArchaeology ? t.comparePrimary : t.compareArch)}: ${esc(pairedKli.shortTitle[eff])}</span>
+        </div>`
+      : '';
 
     root.hidden = false;
     root.inert = false;
@@ -508,6 +530,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           </div>
           <div class="ki-header-actions">
             <button type="button" class="ki-action-btn ki-desktop-only" data-ki-reset>${esc(t.resetView)}</button>
+            ${pairedKli ? `<button type="button" class="ki-action-btn ki-desktop-only${compareActive ? ' is-active' : ''}" data-ki-compare aria-pressed="${compareActive}">${esc(compareActive ? t.compareOffBtn : t.compareBtn)}</button>` : ''}
             <button type="button" class="ki-action-btn ki-action-gold ki-desktop-only" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             <button type="button" class="ki-close-btn" data-ki-close aria-label="${esc(t.exitStudio)}" title="${esc(t.exitStudio)}">
               <span class="ki-close-label">${esc(t.exitStudio)}</span>
@@ -517,6 +540,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         </div>
         ${navRow('category', t.categorySwitcher, categoryHtml)}
         ${navRow('vessel', t.vesselSwitcher, vesselPillsHtml)}
+        ${compareLegendHtml}
       </header>
 
       <div class="ki-dock-stack">
@@ -590,6 +614,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <button type="button" class="ki-preset-chip${isExploded ? ' is-active' : ''}" data-ki-preset="exploded" aria-pressed="${isExploded}">${esc(t.presetExploded)}</button>
               <button type="button" class="ki-preset-chip${xrayOn ? ' is-active' : ''}" data-ki-preset="xray" aria-pressed="${xrayOn}"${hasXrayParts ? '' : ' disabled'}>${esc(t.presetXray)}</button>
               <button type="button" class="ki-preset-chip${isCutaway ? ' is-active' : ''}" data-ki-preset="cutaway" aria-pressed="${isCutaway}">${esc(t.presetCutaway)}</button>
+              ${pairedKli ? `<button type="button" class="ki-preset-chip ki-compare-chip${compareActive ? ' is-active' : ''}" data-ki-compare aria-pressed="${compareActive}">${esc(compareActive ? t.compareOffBtn : t.compareBtn)}</button>` : ''}
             </div>
 
             <div class="ki-control-group">
@@ -749,9 +774,21 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     if (btn.hasAttribute('data-ki-reset')) {
       selectedPartId = null;
+      compareId = null;
+      options.onCompareChange?.(null);
       options.onSelectPart(null);
       options.onResetView();
       render();
+      return;
+    }
+
+    if (btn.hasAttribute('data-ki-compare') && state) {
+      const pair = KEILIM_ARCHAEOLOGY_PAIRS[state.kli.id] ?? null;
+      if (pair) {
+        compareId = compareId === pair ? null : pair;
+        options.onCompareChange?.(compareId);
+        render();
+      }
       return;
     }
 
@@ -1037,6 +1074,10 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
         render();
         if (partId) scrollSelectedPartIntoView();
       }
+    },
+    setCompareId(id) {
+      compareId = id;
+      if (active) render();
     },
     setLanguage(nextLang) {
       if (lang === nextLang) return;

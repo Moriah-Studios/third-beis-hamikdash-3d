@@ -58,6 +58,12 @@ import type { StoryStageController } from './builders/storyStage';
 import type { PlaythroughSfx, StoryAudioCue } from './engine/playthroughSfx';
 import type { GuidedTourController } from './ui/guidedTourBar';
 import type { PassportModalController } from './ui/passportModal';
+import type { VisualContextLensState } from './ui/sourcesView';
+import type { SubterraneanXrayController } from './builders/subterraneanXray';
+import type { CertaintyLensController } from './builders/certaintyLens';
+import type { SightlinesOverlayController } from './builders/sightlinesOverlay';
+import type { EraGhostOverlayController } from './builders/eraGhostOverlay';
+import type { ContextPinsController } from './builders/contextPinsAndHorizon';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
 import type { KedushahController } from './builders/kedushahOverlay';
 import {
@@ -195,6 +201,8 @@ export interface TempleAppApi {
   setMatmoniyos(on: boolean): Promise<void>;
   /** Toggle roof-off Sanctuary cutaway, Amah Traksin Z-path & interactive architectural schematic. */
   setSanctuaryCutaway(on: boolean): Promise<void>;
+  /** Toggle one of the lazy-loaded 3D Visual Context & Lenses overlays. */
+  setVisualContextLens(lens: keyof VisualContextLensState, on: boolean): Promise<void>;
   /** Launch one of the curated Awe & Grandeur moments (e.g. 'pilgrims_ascent', 'southern_wall_scale'). */
   playAweMoment(id: AweMomentId): Promise<void>;
   /** Start an interactive live-walkthrough mini playthrough (e.g. 'oleh_regel_pesach', 'kohen_morning_payis'). */
@@ -2041,6 +2049,7 @@ async function boot(): Promise<Temple> {
       engine.visibility.add(jerusalemCity.quarters);
       pickRoots.push(jerusalemCity.pickable);
       engine.addAnimated(jerusalemCity);
+      jerusalemCityGroupRef = jerusalemCity.group;
       return jerusalemCity;
     },
     (city) => {
@@ -2351,6 +2360,11 @@ async function boot(): Promise<Temple> {
     const prevTargetAmos: Vec3 = [(prevView.target.x - temples.position.x) / unit, prevView.target.y / unit, prevView.target.z / unit];
     if (changed) {
       era = next;
+      subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
+      sightlinesOverlay?.setVisible(sightlinesOn, era);
+      eraGhostOverlay?.setCurrentEra(era);
+      contextPins?.setEra(era);
+      if (certaintyOn && certaintyLens) certaintyLens.refresh(certaintyRootsForLenses());
       // The stone under the markers is gone, and tracked people belong to the old era.
       followPersonKey = null;
       personCardCtrl?.close();
@@ -3493,6 +3507,11 @@ async function boot(): Promise<Temple> {
       keilimControls = undefined;
     }
     if (studioSaved) {
+      subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
+      certaintyLens?.setActive(certaintyOn, certaintyRootsForLenses());
+      sightlinesOverlay?.setVisible(sightlinesOn, era);
+      eraGhostOverlay?.setActive(eraGhostOn, era);
+      contextPins?.setSuppressed(hud.mode !== 'full');
       for (const obj of studioSaved.hiddenObjs) obj.visible = true;
       engine.setTimeOfDay(studioSaved.wasTimeOfDay);
       engine.scene.background = studioSaved.background;
@@ -3659,6 +3678,11 @@ async function boot(): Promise<Temple> {
         keilimStageMadeFor = keilimStageKey();
       }
       keilimStage.group.visible = true;
+      contextPins?.setSuppressed(true);
+      subterraneanXray?.setVisible(false, era, deckRootsForLenses());
+      certaintyLens?.setActive(false, certaintyRootsForLenses());
+      sightlinesOverlay?.setVisible(false, era);
+      eraGhostOverlay?.setActive(false, era);
       if (keilimStage.group.parent !== engine.scene) engine.scene.add(keilimStage.group);
       if (!keilimControls) {
         keilimControls = new OrbitControlsCtor(engine.camera, engine.renderer.domElement);
@@ -3731,6 +3755,13 @@ async function boot(): Promise<Temple> {
           onTurntableChange(on) {
             keilimStage?.setTurntable(on);
             audioEngine?.playStudioFoley('tick');
+            if (deterministic) draw(true);
+          },
+          onCompareChange(secondaryId) {
+            if (!keilimStage) return;
+            const cam = keilimStage.setCompare(secondaryId, studioAspect());
+            audioEngine?.playStudioFoley('tick');
+            if (cam) frameStudioCamera(cam.pos, cam.target, deterministic, true);
             if (deterministic) draw(true);
           },
           onSelectPart(partId) {
@@ -4052,6 +4083,11 @@ async function boot(): Promise<Temple> {
     ruler?.setLanguage(next);
     classroom?.setLanguage(baseLang(next));
     lens?.setLanguage(baseLang(next));
+    subterraneanXray?.setLanguage(next);
+    certaintyLens?.setLanguage(next);
+    sightlinesOverlay?.setLanguage(next);
+    eraGhostOverlay?.setLanguage(next);
+    contextPins?.setLanguage(next);
     walkthrough?.setLanguage(next);
     passportModal?.setLanguage(next);
     shiurStudio?.setLanguage(next);
@@ -4409,6 +4445,9 @@ async function boot(): Promise<Temple> {
     // In frame capture the time may jump, and with it the fires and hands of the earlier eras.
     if (deterministic && inEarlierEra()) engine.visibility.invalidateShadows();
     if (temples.visible) kohanim.updateForCamera(engine.camera, immediate ? exactDetail : liveDetail);
+    if (contextPins && (contextPins.pinsActive || contextPins.compassActive)) {
+      contextPins.update(engine.camera, engine.renderer.domElement.clientWidth, engine.renderer.domElement.clientHeight);
+    }
     engine.renderer.info.reset();
     engine.render();
   };
@@ -4781,6 +4820,130 @@ async function boot(): Promise<Temple> {
     hud.sync();
   };
 
+  // --- Visual Context & Lenses (5 lazy-loaded overlay modules, 0 startup cost) ---
+  let subterraneanOn = false;
+  let certaintyOn = false;
+  let sightlinesOn = false;
+  let eraGhostOn = false;
+  let findPinsOn = false;
+  let horizonCompassOn = false;
+  let stratigraphyOn = false;
+  let stationsJourneyOn = false;
+  let subterraneanXray: SubterraneanXrayController | undefined;
+  let certaintyLens: CertaintyLensController | undefined;
+  let sightlinesOverlay: SightlinesOverlayController | undefined;
+  let eraGhostOverlay: EraGhostOverlayController | undefined;
+  let contextPins: ContextPinsController | undefined;
+  let jerusalemCityGroupRef: THREE.Group | undefined;
+
+  const deckRootsForLenses = (): THREE.Object3D[] => [
+    ...modelRoots,
+    ...(existingPlatform ? [existingPlatform.group] : []),
+  ];
+  const certaintyRootsForLenses = (): THREE.Object3D[] => [
+    ...modelRoots,
+    ...(jerusalemCityGroupRef ? [jerusalemCityGroupRef] : []),
+    ...(existingPlatform ? [existingPlatform.group] : []),
+  ];
+  const syncSubterranean = onDemand(
+    async () => {
+      const { buildSubterraneanXray } = await import('./builders/subterraneanXray');
+      subterraneanXray = buildSubterraneanXray();
+      subterraneanXray.setLanguage(lang);
+      engine.scene.add(subterraneanXray.group);
+      engine.addAnimated(subterraneanXray);
+      return subterraneanXray;
+    },
+    (ctrl) => {
+      ctrl.setLanguage(lang);
+      ctrl.setVisible(subterraneanOn && !keilimUi?.active, era, deckRootsForLenses());
+    },
+  );
+  const syncCertainty = onDemand(
+    async () => {
+      const { createCertaintyLens } = await import('./builders/certaintyLens');
+      certaintyLens = createCertaintyLens();
+      certaintyLens.setLanguage(lang);
+      return certaintyLens;
+    },
+    (ctrl) => {
+      ctrl.setLanguage(lang);
+      ctrl.setActive(certaintyOn && !keilimUi?.active, certaintyRootsForLenses());
+    },
+  );
+  const syncSightlines = onDemand(
+    async () => {
+      const { buildSightlinesOverlay } = await import('./builders/sightlinesOverlay');
+      sightlinesOverlay = buildSightlinesOverlay();
+      sightlinesOverlay.setLanguage(lang);
+      engine.scene.add(sightlinesOverlay.group);
+      return sightlinesOverlay;
+    },
+    (ctrl) => {
+      ctrl.setLanguage(lang);
+      ctrl.setVisible(sightlinesOn && !keilimUi?.active, era);
+    },
+  );
+  const syncEraGhost = onDemand(
+    async () => {
+      const { createEraGhostOverlay } = await import('./builders/eraGhostOverlay');
+      eraGhostOverlay = createEraGhostOverlay(() => setVisualContextLens('eraGhost', false));
+      eraGhostOverlay.setLanguage(lang);
+      addOverlay(eraGhostOverlay.group);
+      return eraGhostOverlay;
+    },
+    (ctrl) => {
+      ctrl.setLanguage(lang);
+      ctrl.setActive(eraGhostOn && !keilimUi?.active, era);
+    },
+  );
+  const syncContextPins = onDemand(
+    async () => {
+      const { createContextPinsController } = await import('./builders/contextPinsAndHorizon');
+      contextPins = createContextPinsController({
+        onFlyTo(posM, targetM, fov) {
+          film.pause();
+          film.setWalking(false);
+          if (deterministic) film.setCamera([...posM], [...targetM], fov);
+          else film.flyTo([...posM], [...targetM], fov);
+        },
+        onOpenSource: openSource,
+        onOpenKeilim: (kliId) => openKeilimStudio(kliId as InspectableKliId),
+        onSelectEra: (nextEra) => { setEra(nextEra, true); },
+      });
+      contextPins.setEra(era);
+      contextPins.setLanguage(lang);
+      engine.scene.add(contextPins.group);
+      return contextPins;
+    },
+    (ctrl) => {
+      ctrl.setEra(era);
+      ctrl.setLanguage(lang);
+      ctrl.setPinsActive(findPinsOn);
+      ctrl.setCompassActive(horizonCompassOn);
+      ctrl.setStratigraphyActive(stratigraphyOn);
+      ctrl.setJourneyActive(stationsJourneyOn);
+      ctrl.setSuppressed(hud.mode !== 'full' || Boolean(keilimUi?.active));
+      if (findPinsOn || horizonCompassOn) {
+        ctrl.update(engine.camera, engine.renderer.domElement.clientWidth, engine.renderer.domElement.clientHeight);
+      }
+    },
+  );
+  const setVisualContextLens = (lensKey: keyof VisualContextLensState, on: boolean): void => {
+    switch (lensKey) {
+      case 'subterranean': subterraneanOn = on; syncSubterranean(on); break;
+      case 'certainty': certaintyOn = on; syncCertainty(on); break;
+      case 'sightlines': sightlinesOn = on; syncSightlines(on); break;
+      case 'eraGhost': eraGhostOn = on; syncEraGhost(on); break;
+      case 'findPins': findPinsOn = on; syncContextPins(on); break;
+      case 'horizonCompass': horizonCompassOn = on; syncContextPins(on); break;
+      case 'stratigraphy': stratigraphyOn = on; syncContextPins(on); break;
+      case 'stationsJourney': stationsJourneyOn = on; syncContextPins(on); break;
+    }
+    hud.sync();
+    if (deterministic && !exporting) refresh();
+  };
+
   const openGuidedTour = async (): Promise<void> => {
     const { createGuidedTourController } = await import('./ui/guidedTourBar');
     guidedTour ??= createGuidedTourController(ui, {
@@ -5032,6 +5195,18 @@ async function boot(): Promise<Temple> {
       get sanctuaryCutaway() { return cutawayOn; },
       get classroom() { return classroom?.enabled ?? false; },
       get kedushah() { return kedushahOn; },
+      get visualContext(): VisualContextLensState {
+        return {
+          subterranean: subterraneanOn,
+          certainty: certaintyOn,
+          sightlines: sightlinesOn,
+          eraGhost: eraGhostOn,
+          findPins: findPinsOn,
+          horizonCompass: horizonCompassOn,
+          stratigraphy: stratigraphyOn,
+          stationsJourney: stationsJourneyOn,
+        };
+      },
       get rishonBroadWall() { return rishonBroadWall; },
       get realism() { return realismMode; },
       get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen || palette?.isOpen()); },
@@ -5071,6 +5246,7 @@ async function boot(): Promise<Temple> {
     },
     setClassroom(on) { void setClassroom(on).catch(studyError); },
     setKedushah,
+    setVisualContextLens,
     setRishonBroadWall(on) {
       setRishonBroadWall(on);
       hud.sync();
@@ -5151,6 +5327,7 @@ async function boot(): Promise<Temple> {
         compareBar?.close();
       }
       cutaway?.setHudHidden?.(mode === 'hidden');
+      contextPins?.setSuppressed(mode !== 'full' || Boolean(keilimUi?.active));
       if (mode !== 'full') {
         followPersonKey = null;
         personCardCtrl?.close();
@@ -5338,6 +5515,18 @@ async function boot(): Promise<Temple> {
   if (existingPlatformOn) syncExistingPlatform(true);
   if (matmoniyosOn) syncMatmoniyos(true);
   if (cutawayOn) setSanctuaryCutaway(true, initialCutaway.tab ?? undefined);
+  const lensParam = params.get('lens')?.trim();
+  if (lensParam) {
+    const allowed: readonly (keyof VisualContextLensState)[] = [
+      'subterranean', 'certainty', 'sightlines', 'eraGhost',
+      'findPins', 'horizonCompass', 'stratigraphy', 'stationsJourney',
+    ];
+    for (const part of lensParam.split(',').map((s) => s.trim())) {
+      if ((allowed as readonly string[]).includes(part)) {
+        setVisualContextLens(part as keyof VisualContextLensState, true);
+      }
+    }
+  }
   const initialToday = params.get('today');
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
@@ -5800,6 +5989,7 @@ async function boot(): Promise<Temple> {
     setHudMode(mode) {
       hud.setMode(mode);
       cutaway?.setHudHidden?.(mode === 'hidden');
+      contextPins?.setSuppressed(mode !== 'full' || Boolean(keilimUi?.active));
     },
     renderFrame: () => redraw(true),
     getStats: () => {
@@ -5841,6 +6031,10 @@ async function boot(): Promise<Temple> {
     },
     setSanctuaryCutaway(on) {
       setSanctuaryCutaway(on);
+      return settleScene();
+    },
+    setVisualContextLens(lensKey, on) {
+      setVisualContextLens(lensKey, on);
       return settleScene();
     },
     playAweMoment(id) {
@@ -6021,6 +6215,7 @@ window.__TEMPLE_APP__ = {
   setExistingPlatform: (on) => built().setExistingPlatform(on),
   setMatmoniyos: (on) => built().setMatmoniyos(on),
   setSanctuaryCutaway: (on) => built().setSanctuaryCutaway(on),
+  setVisualContextLens: (lensKey, on) => built().setVisualContextLens(lensKey, on),
   playAweMoment: (id) => built().playAweMoment(id),
   startPlaythrough: (id, era) => built().startPlaythrough(id, era),
   setPlaythroughMode: (mode) => built().setPlaythroughMode(mode),

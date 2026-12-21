@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import type { Point2 } from '../data/herodianMount';
+import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV } from '../materials/textures';
 
 type GateBays = 2 | 3;
@@ -615,6 +616,7 @@ export function buildHuldahInterior(
       bakeVaultVertexAO(domeGeo, layout);
       const ceiling = attach(new THREE.Mesh(domeGeo, mat));
       ceiling.name = `Huldah saucer domes (${pattern})`;
+      tagSource(ceiling, 'double_gate_herodian_domes');
       for (const geo of pair) geo.dispose();
     }
     for (const [d0, d1] of [[hallEnd, middle], [middle, start]] as const) {

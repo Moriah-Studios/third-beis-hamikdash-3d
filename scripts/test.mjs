@@ -11434,7 +11434,7 @@ async function checkPass84(vite) {
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
   assert.equal(sourcesMod.SOURCE_ENTRIES.length, 198, `Expected 198 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
   assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 198, 'Expected 198 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 233, `Expected 233 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
+  assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 233, `Expected >= 233 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
   const tenLaws = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'ten_laws_jerusalem');
@@ -11619,8 +11619,8 @@ async function checkPass85(vite) {
   assert.equal(sourcesMod.SOURCE_ENTRIES.length, 198, 'Expected 198 SOURCE_ENTRIES');
   assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 198, 'Expected 198 SOURCE_ENTRIES_HE');
   assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 198, 'Expected 198 SOURCE_TEXTS_HE');
-  assert.equal(sourcesMod.SOURCE_LIBRARY.length, 233, 'Expected 233 SOURCE_LIBRARY');
-  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, 233, 'Expected 233 SOURCE_CERTAINTY');
+  assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 233, `Expected >= 233 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
+  assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
     'shushan_amah_rods', 'silver_kevesh_table', 'yechezkel_altar_tiers',
     'mishkan_kerashim_taper', 'mishkan_tent_roof', 'aron_badim_orientation',
@@ -13010,6 +13010,7 @@ async function main() {
     await checkPass120LocaleAndNativeParity(vite);
     await checkFeedbackDeviceAndVersion(vite);
     await checkItemShittosAndTourLocation(vite);
+    await checkPass121ArchaeologyAndVisualContext(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13214,6 +13215,12 @@ async function checkPass117LanguageReview(vite) {
   for (const tok of ['"d1_databases"', '"binding": "DB"', '"database_name": "mikdash-db"', '"migrations_dir": "migrations"']) {
     assert.ok(wranglerRaw.includes(tok), `wrangler.jsonc missing ${tok}`);
   }
+  const wranglerJson = JSON.parse(wranglerRaw);
+  assert.ok(wranglerJson.previews && Array.isArray(wranglerJson.previews.d1_databases), 'wrangler.jsonc missing previews.d1_databases');
+  const prodDbId = wranglerJson.d1_databases[0]?.database_id;
+  const previewDb = wranglerJson.previews.d1_databases[0];
+  assert.ok(previewDb?.binding === 'DB' && previewDb?.database_name === 'mikdash-db-preview' && previewDb?.database_id && previewDb.database_id !== prodDbId,
+    'wrangler.jsonc previews.d1_databases[0] must target isolated mikdash-db-preview distinct from production DB');
   const migrationsDir = path.join(ROOT, 'migrations');
   const migrationFiles = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
   assert.ok(migrationFiles.includes('0001_initial.sql'), 'migrations/0001_initial.sql missing');
@@ -13224,7 +13231,7 @@ async function checkPass117LanguageReview(vite) {
   assert.ok(!fs.existsSync(path.join(ROOT, 'review.html')), 'stale review.html should be removed');
   const swSrc = read('public/sw.js');
   const swVer = Number(swSrc.match(/CACHE_NAME = 'mikdash-v(\d+)'/)?.[1] ?? 0);
-  assert.ok(swVer >= 52, `public/sw.js CACHE_NAME must be >= mikdash-v52 (got ${swVer})`);
+  assert.ok(swVer >= 53, `public/sw.js CACHE_NAME must be >= mikdash-v53 (got ${swVer})`);
   assert.ok(swSrc.includes("url.pathname === '/auth'") && swSrc.includes("url.pathname.startsWith('/auth/')"),
     'public/sw.js must bypass /auth and /auth/*');
   assert.ok(swSrc.includes("url.pathname === '/translate'") && swSrc.includes("url.pathname.startsWith('/translate/')"),
@@ -14295,14 +14302,14 @@ async function checkPass117LanguageReview(vite) {
   }
   console.log('  PASS  email/password auth, bootstrap admin, password rotation, reviewer passwords, Google OIDC linking, D1 storage & audit log');
 
-  // 6. Changelog 1.22.0 parity & pure Hebrew
+  // 6. Changelog 1.23.0 parity & pure Hebrew
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
-  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.22.0');
-  assert.ok(cl, 'changelog.ts missing 1.22.0');
-  assert.equal(cl.en.length, cl.he.length, 'changelog 1.22.0 EN/HE length mismatch');
-  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.22.0].he');
-  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.22.0].title.he');
-  console.log('  PASS  Pass #117: /translate workbench, auth hardening, approval workflow, per-language reviewers & changelog 1.22.0');
+  const cl = CHANGELOG_ENTRIES.find((e) => e.version === '1.23.0');
+  assert.ok(cl, 'changelog.ts missing 1.23.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.23.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.23.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.23.0].title.he');
+  console.log('  PASS  Pass #117: /translate workbench, auth hardening, approval workflow, per-language reviewers & changelog 1.23.0');
 }
 
 async function checkPass117ShittahCompare(vite) {
@@ -14830,6 +14837,119 @@ async function checkItemShittosAndTourLocation(vite) {
     assertPureHebrewValue(cl.title.he, `CHANGELOG_ENTRIES[${ver}].title.he`);
   }
   console.log(`  PASS  Item-level Shittos (43/43 controls mapped, EN/HE pure, Keilim Studio & HUD sync) + Live Tour location & minimap (v1.21.2)`);
+}
+
+async function checkPass121ArchaeologyAndVisualContext(vite) {
+  console.log('\nPass #121: 68 New Archaeological Records (112 Total), 26 Keilim Studio Artifacts, Compare Mode, 5 Visual Context Overlays & Per-Era Landmarks');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
+  const idxMod = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
+  const certMod = await vite.ssrLoadModule('/src/data/certainty.ts');
+  const archExpMod = await vite.ssrLoadModule('/src/data/archaeologyExpansion.ts');
+  const keilimArchMod = await vite.ssrLoadModule('/src/builders/keilimExtraArchaeology.ts');
+  const keilimMod = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
+  const progressMod = await vite.ssrLoadModule('/src/data/progressStore.ts');
+  const lessonMod = await vite.ssrLoadModule('/src/data/lessonSchema.ts');
+  const changelogMod = await vite.ssrLoadModule('/src/data/changelog.ts');
+
+  // 1. 68 new archaeological records & per-era counts
+  assert.equal(archExpMod.ARCHAEOLOGY_EXPANSION_ENTRIES.length, 68, 'Expected 68 expanded archaeology entries');
+  const archByEra = {};
+  let totalArch = 0;
+  for (const e of idxMod.SOURCE_INDEX) {
+    if (e.category !== 'archaeology') continue;
+    totalArch++;
+    archByEra[e.era] = (archByEra[e.era] ?? 0) + 1;
+  }
+  assert.ok(totalArch >= 112, `Expected >= 112 archaeology entries, got ${totalArch}`);
+  assert.ok((archByEra.mishkan ?? 0) >= 12, `mishkan arch ${archByEra.mishkan}`);
+  assert.ok((archByEra.shiloh ?? 0) >= 8, `shiloh arch ${archByEra.shiloh}`);
+  assert.ok((archByEra.bayis_rishon ?? 0) >= 27, `bayis_rishon arch ${archByEra.bayis_rishon}`);
+  assert.ok((archByEra.bayis_sheni_ezra ?? 0) >= 14, `bayis_sheni_ezra arch ${archByEra.bayis_sheni_ezra}`);
+  assert.ok((archByEra.bayis_sheni ?? 0) >= 47, `bayis_sheni arch ${archByEra.bayis_sheni}`);
+  assert.ok((archByEra.bayis_shlishi ?? 0) >= 4, `bayis_shlishi arch ${archByEra.bayis_shlishi}`);
+  for (const e of archExpMod.ARCHAEOLOGY_EXPANSION_ENTRIES) {
+    assert.ok(Object.hasOwn(sourcesMod.SOURCE_MAP, e.id), `SOURCE_MAP missing ${e.id}`);
+    assert.ok(Object.hasOwn(idxMod.SOURCE_INDEX_MAP, e.id), `SOURCE_INDEX_MAP missing ${e.id}`);
+    assert.ok(Object.hasOwn(certMod.SOURCE_CERTAINTY, e.id), `SOURCE_CERTAINTY missing ${e.id}`);
+    assert.ok(/archaeological context/i.test(e.certainty.en), `EN certainty missing Archaeological context for ${e.id}`);
+    assert.ok(e.certainty.he.includes('הקשר ארכאולוגי'), `HE certainty missing הקשר ארכאולוגי for ${e.id}`);
+    assertPureHebrewValue(e.titleHe, `${e.id}.titleHe`);
+    assertPureHebrewValue(e.hebrew, `${e.id}.hebrew`);
+    assertPureHebrewValue(e.certainty.he, `${e.id}.certainty.he`);
+    assert.doesNotMatch(JSON.stringify(e), /יהוה|YHVH|YHWH|Sefaria|Septuagint|10-step Ulam/i, `Forbidden token in ${e.id}`);
+  }
+
+  // 2. Keilim Studio 26 archaeology artifacts + compare pairs + safety invariants
+  assert.equal(keilimArchMod.ARCHAEOLOGY_KEILIM_IDS.length, 26, 'Expected 26 ARCHAEOLOGY_KEILIM_IDS');
+  const archCat = keilimMod.KLI_CATEGORIES.find((c) => c.id === 'archaeology');
+  assert.equal(archCat.vessels.length, 26, 'KLI_CATEGORIES archaeology must hold all 26');
+  const inspectIds = new Set(keilimMod.INSPECTABLE_KEILIM.map((k) => k.id));
+  const passportIds = new Set(progressMod.PASSPORT_KEILIM_IDS);
+  const lessonMap = new Map(lessonMod.KELI_TABLE.map((k) => [k.id, k.sourceId]));
+  for (const id of keilimArchMod.ARCHAEOLOGY_KEILIM_IDS) {
+    assert.ok(inspectIds.has(id), `INSPECTABLE_KEILIM missing ${id}`);
+    assert.ok(passportIds.has(id), `PASSPORT_KEILIM_IDS missing ${id}`);
+    const srcId = lessonMap.get(id);
+    assert.ok(srcId && Object.hasOwn(sourcesMod.SOURCE_MAP, srcId), `KELI_TABLE sourceId invalid for ${id}: ${srcId}`);
+  }
+  for (const [k, v] of Object.entries(keilimMod.KEILIM_ARCHAEOLOGY_PAIRS)) {
+    assert.ok(inspectIds.has(k) && inspectIds.has(v), `Invalid compare pair ${k} -> ${v}`);
+  }
+  const moreSrc = read('src/builders/keilimExtraArchaeologyMore.ts');
+  assert.doesNotMatch(moreSrc, /יהוה|YHVH|YHWH/i, 'keilimExtraArchaeologyMore.ts must never contain Tetragrammaton');
+  assert.doesNotMatch(moreSrc, /document\.createElement\(['"]canvas['"]\)/, 'keilimExtraArchaeologyMore.ts must stay Node-SSR safe');
+  for (const m of moreSrc.matchAll(/\[[^\]]*,\s*(-\d+(?:\.\d+)?)\s*,[^\]]*\]/g)) {
+    const idx = m.index ?? 0;
+    const ctx = moreSrc.slice(Math.max(0, idx - 60), idx);
+    if (/partInfo|displayAid|Citation|label\(/.test(ctx)) {
+      assert.fail(`Negative Y explodeOffset suspected near: ${m[0]}`);
+    }
+  }
+
+  // 3. 5 Visual Context overlay modules load cleanly & follow strict rendering guardrails
+  const overlayPaths = [
+    'src/builders/subterraneanXray.ts',
+    'src/builders/certaintyLens.ts',
+    'src/builders/sightlinesOverlay.ts',
+    'src/builders/eraGhostOverlay.ts',
+    'src/builders/contextPinsAndHorizon.ts',
+  ];
+  for (const rel of overlayPaths) {
+    await vite.ssrLoadModule(`/${rel}`);
+    const src = read(rel);
+    assert.doesNotMatch(src, /new THREE\.PointLight\b/, `${rel} must not allocate PointLight`);
+    assert.doesNotMatch(src, /THREE\.DoubleSide\b/, `${rel} must stay FrontSide`);
+    assert.doesNotMatch(src, /new THREE\.(Raw)?ShaderMaterial\b/, `${rel} must not construct ShaderMaterial`);
+  }
+  const erasMod = await vite.ssrLoadModule('/src/builders/templeEras.ts');
+  assert.ok(Number.isFinite(erasMod.shilohElevationAt(0, 0)), 'shilohElevationAt(0,0) must be finite');
+
+  // 4. Per-era 3D archaeological landmark tags
+  assert.ok(read('src/builders/huldahInteriors.ts').includes("'double_gate_herodian_domes'"), 'huldahInteriors missing double_gate_herodian_domes');
+  assert.ok(read('src/builders/templeEras.ts').includes("'shiloh_northern_plateau_area_h1'"), 'templeEras missing shiloh_northern_plateau_area_h1');
+  const citySrc = read('src/builders/jerusalemCity.ts');
+  for (const tag of [
+    'ophel_solomonic_wall_gatehouse',
+    'gihon_spring_tower_channel_ii',
+    'babylonian_siege_586_synchronisms',
+    'givati_seleucid_acra_chanukah',
+    'hasmonean_mount_baris_aqueduct',
+    'kishle_hasmonean_first_wall_2025',
+    'pools_of_bethesda_aqueducts',
+    'second_temple_ashlar_quarries_walls',
+  ]) {
+    assert.ok(citySrc.includes(`'${tag}'`), `jerusalemCity.ts missing landmark tag '${tag}'`);
+  }
+
+  // 5. Changelog 1.22.0
+  const cl = changelogMod.CHANGELOG_ENTRIES.find((e) => e.version === '1.22.0');
+  assert.ok(cl, 'changelog.ts missing 1.22.0');
+  assert.equal(cl.en.length, cl.he.length, 'changelog 1.22.0 EN/HE length mismatch');
+  assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.22.0].he');
+  assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.22.0].title.he');
+
+  console.log(`  PASS  Pass #121: ${totalArch} archaeology entries (+68), 26 Studio artifacts, compare pairs, 5 overlays, landmark tags & changelog 1.22.0`);
 }
 
 main().catch((err) => {

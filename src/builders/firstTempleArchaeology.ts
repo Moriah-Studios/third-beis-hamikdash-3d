@@ -69,6 +69,14 @@ export function buildFirstTempleArchaeology(
   const quarryLedge = material(mats.jerusalemLimestone, 0xd8cbb6);
   const darkBedrock = material(mats.jerusalemLimestone, 0x5c5246);
   darkBedrock.roughness = 0.95;
+  const hillsideShoulder = new THREE.MeshStandardMaterial({
+    color: 0x8f836e,
+    roughness: 0.97,
+    metalness: 0,
+    side: THREE.FrontSide,
+  });
+  hillsideShoulder.defines = { ...hillsideShoulder.defines, TB_NO_POINT_LIGHTS: '' };
+  disposables.push(hillsideShoulder);
   const damStone = mats.jerusalemLimestone;
   const floor = material(mats.altarWhitewash, 0x9e886d);
   const lining = material(mats.altarWhitewash, 0x695f50);
@@ -352,21 +360,43 @@ export function buildFirstTempleArchaeology(
     box(stone, ov0, ov1, southLedgeTop, southCrest, mzToAmah(355.4), mzToAmah(moatZ1M));
     box(quarryLedge, ov0, ov1, southCrest - mToAmah(0.5), southCrest + mToAmah(0.14), mzToAmah(355.6), mzToAmah(358.6));
 
-    // Flush sloped natural limestone rim collars sharing corner heights across bays and tucking -0.85 m under outer terrain.
+    // Narrow 2.5 m quarried bedrock cliff brow + un-tiled natural hillside-blended outer shoulder (tucked -0.85 m under terrain).
     const xL = mToAmah(bx0M);
     const xR = mToAmah(bx1M);
     const nEdgeL = Math.max(terrainY(xL, mzToAmah(324.5)), terrainY(xL, mzToAmah(326.5))) + mToAmah(0.22);
     const nEdgeR = Math.max(terrainY(xR, mzToAmah(324.5)), terrainY(xR, mzToAmah(326.5))) + mToAmah(0.22);
     const sEdgeL = Math.max(terrainY(xL, mzToAmah(357.5)), terrainY(xL, mzToAmah(359.5))) + mToAmah(0.18);
     const sEdgeR = Math.max(terrainY(xR, mzToAmah(357.5)), terrainY(xR, mzToAmah(359.5))) + mToAmah(0.18);
+    const nBrowL = terrainY(xL, mzToAmah(323.5)) + mToAmah(0.08);
+    const nBrowR = terrainY(xR, mzToAmah(323.5)) + mToAmah(0.08);
+    const sBrowL = terrainY(xL, mzToAmah(360.5)) + mToAmah(0.08);
+    const sBrowR = terrainY(xR, mzToAmah(360.5)) + mToAmah(0.08);
     const nOutL = terrainY(xL, mzToAmah(315)) - mToAmah(0.85);
     const nOutR = terrainY(xR, mzToAmah(315)) - mToAmah(0.85);
     const sOutL = terrainY(xL, mzToAmah(372)) - mToAmah(0.85);
     const sOutR = terrainY(xR, mzToAmah(372)) - mToAmah(0.85);
-    slopedCollar(quarryLedge, ov0, ov1, mzToAmah(315), mzToAmah(moatZ0M), nOutL, nOutR, nEdgeL, nEdgeR, bayMin);
-    slopedCollar(quarryLedge, ov0, ov1, mzToAmah(moatZ1M), mzToAmah(372), sEdgeL, sEdgeR, sOutL, sOutR, bayMin);
+    slopedCollar(hillsideShoulder, ov0, ov1, mzToAmah(315), mzToAmah(323.5), nOutL, nOutR, nBrowL, nBrowR, bayMin);
+    slopedCollar(quarryLedge, ov0, ov1, mzToAmah(323.5), mzToAmah(moatZ0M), nBrowL, nBrowR, nEdgeL, nEdgeR, bayMin);
+    slopedCollar(quarryLedge, ov0, ov1, mzToAmah(moatZ1M), mzToAmah(360.5), sEdgeL, sEdgeR, sBrowL, sBrowR, bayMin);
+    slopedCollar(hillsideShoulder, ov0, ov1, mzToAmah(360.5), mzToAmah(372), sBrowL, sBrowR, sOutL, sOutR, bayMin);
 
-    // Low northern acropolis defensive parapet along the upper cliff rim, split cleanly around the gatehouse.
+    // Staggered irregular quarried bedrock outcrop ledges breaking up both cliff brows (clear of bridge/gatehouse).
+    for (let o = 0; o < 2; o++) {
+      const ocM = bx0M + 2.6 + o * (bayWidthM * 0.5) + ((b * 3 + o * 5) % 3) * 0.7;
+      if (ocM > -9.5 && ocM < 3.5) continue;
+      const halfW = 1.1 + ((b + o) % 3) * 0.45;
+      const ox0 = mToAmah(Math.max(bx0M + 0.3, ocM - halfW));
+      const ox1 = mToAmah(Math.min(bx1M - 0.3, ocM + halfW));
+      const hOut = mToAmah(0.18 + ((b * 5 + o * 2) % 3) * 0.1);
+      const tX = Math.max(0, Math.min(1, (ocM - bx0M) / bayWidthM));
+      const nY = nBrowL + (nBrowR - nBrowL) * tX;
+      const sY = sBrowL + (sBrowR - sBrowL) * tX;
+      const mat = (b + o) % 2 === 0 ? quarryLedge : stone;
+      box(mat, ox0, ox1, nY - mToAmah(0.25), nY + hOut, mzToAmah(323.1 + (o % 2) * 0.4), mzToAmah(324.6 + (o % 2) * 0.4));
+      box(mat, ox0, ox1, sY - mToAmah(0.25), sY + hOut, mzToAmah(359.0 + ((b + o) % 2) * 0.5), mzToAmah(360.6 + ((b + o) % 2) * 0.5));
+    }
+
+    // Low northern acropolis defensive parapet & rear sentry patrol walkway, split cleanly around the gatehouse.
     const parapetSpans: readonly [number, number][] = [
       [bx0M, Math.min(bx1M, gateOpenX0M)],
       [Math.max(bx0M, gateOpenX1M), bx1M],
@@ -375,6 +405,7 @@ export function buildFirstTempleArchaeology(
       if (pb - pa <= 0.1) continue;
       box(stone, mToAmah(pa), mToAmah(pb), northCrest - mToAmah(0.1), northCrest + mToAmah(1.15), mzToAmah(325.1), mzToAmah(326.0));
       box(quarryLedge, mToAmah(pa), mToAmah(pb), northCrest + mToAmah(1.15), northCrest + mToAmah(1.32), mzToAmah(325.0), mzToAmah(326.1));
+      box(stone, mToAmah(pa), mToAmah(pb), northCrest - mToAmah(0.15), northCrest + mToAmah(0.35), mzToAmah(323.8), mzToAmah(325.2));
     }
 
     // Tool-cut vertical bedrock pilasters/channels breaking each bay into quarry strata.
@@ -398,20 +429,20 @@ export function buildFirstTempleArchaeology(
     for (let s = 0; s < 4; s++) {
       const xA = mToAmah(-59.5 - (s + 1) * 2.5);
       const xB = mToAmah(-59.5 - s * 2.5);
-      const stepTop = wFloor + mToAmah(Math.max(0.2, 2.2 - s * 0.6));
+      const stepTop = wFloor + mToAmah(Math.max(-0.45, 0.08 - s * 0.16));
       box(s % 2 === 0 ? quarryLedge : darkBedrock, xA, xB, wMin, stepTop, mzToAmah(326), mzToAmah(358));
     }
-    const wxL = mToAmah(-73);
+    const wxL = mToAmah(-72.0);
     const wxR = mToAmah(-59.5);
     slopedCollar(
-      quarryLedge, wxL, wxR, mzToAmah(315), mzToAmah(326),
-      terrainY(wxL, mzToAmah(315)) - mToAmah(0.85), terrainY(wxR, mzToAmah(315)) - mToAmah(0.85),
-      terrainY(wxL, mzToAmah(326)) - mToAmah(0.4), wNorth + mToAmah(0.15), wMin,
+      hillsideShoulder, wxL, wxR, mzToAmah(315), mzToAmah(325.5),
+      terrainY(wxL, mzToAmah(315)) - mToAmah(1.1), terrainY(wxR, mzToAmah(315)) - mToAmah(1.0),
+      terrainY(wxL, mzToAmah(325.5)) - mToAmah(1.4), wNorth - mToAmah(0.15), wMin,
     );
     slopedCollar(
-      quarryLedge, wxL, wxR, mzToAmah(358), mzToAmah(372),
-      terrainY(wxL, mzToAmah(358)) - mToAmah(0.4), wSouth + mToAmah(0.15),
-      terrainY(wxL, mzToAmah(372)) - mToAmah(0.85), terrainY(wxR, mzToAmah(372)) - mToAmah(0.85), wMin,
+      hillsideShoulder, wxL, wxR, mzToAmah(358.5), mzToAmah(372),
+      terrainY(wxL, mzToAmah(358.5)) - mToAmah(1.4), wSouth - mToAmah(0.15),
+      terrainY(wxL, mzToAmah(372)) - mToAmah(1.1), terrainY(wxR, mzToAmah(372)) - mToAmah(1.0), wMin,
     );
     // Low eastern abutment bedrock floor closing the seam between HaMillo (z=340) and SE curtain wall (z=354).
     const eSouth = terrainY(mToAmah(58), mzToAmah(358.5));
@@ -421,13 +452,13 @@ export function buildFirstTempleArchaeology(
     const exL = mToAmah(58.0);
     const exR = mToAmah(70.0);
     slopedCollar(
-      quarryLedge, exL, exR, mzToAmah(315), mzToAmah(326),
+      hillsideShoulder, exL, exR, mzToAmah(315), mzToAmah(325.5),
       terrainY(exL, mzToAmah(315)) - mToAmah(0.85), terrainY(exR, mzToAmah(315)) - mToAmah(0.85),
-      terrainY(exL, mzToAmah(326)) + mToAmah(0.15), terrainY(exR, mzToAmah(326)) - mToAmah(0.4), eMin,
+      terrainY(exL, mzToAmah(325.5)) + mToAmah(0.12), terrainY(exR, mzToAmah(325.5)) - mToAmah(0.4), eMin,
     );
     slopedCollar(
-      quarryLedge, exL, exR, mzToAmah(358), mzToAmah(372),
-      eSouth + mToAmah(0.15), terrainY(exR, mzToAmah(358)) - mToAmah(0.4),
+      hillsideShoulder, exL, exR, mzToAmah(358.5), mzToAmah(372),
+      eSouth + mToAmah(0.12), terrainY(exR, mzToAmah(358.5)) - mToAmah(0.4),
       terrainY(exL, mzToAmah(372)) - mToAmah(0.85), terrainY(exR, mzToAmah(372)) - mToAmah(0.85), eMin,
     );
   }
@@ -463,8 +494,18 @@ export function buildFirstTempleArchaeology(
       box(quarryLedge, tx0 - mToAmah(0.08), tx1 + mToAmah(0.08), towerTop + mToAmah(0.85), towerTop + mToAmah(1.0), gZ0 - mToAmah(0.08), gZ0 + mToAmah(0.56));
       box(quarryLedge, tx0 - mToAmah(0.08), tx1 + mToAmah(0.08), towerTop + mToAmah(0.85), towerTop + mToAmah(1.0), gZ1 - mToAmah(0.56), gZ1 + mToAmah(0.08));
     }
-    // Grounded gate passage sill + heavy cedar lintel beams & upper stone gallery parapet.
+    // Grounded gate passage sill + twin pinned-open cedar gate leaves, heavy lintel beams & upper stone gallery parapet.
     box(stone, bx0, bx1, pierFoot, deckN - mToAmah(0.08), gZ0, gZ1);
+    for (const side of [-1, 1] as const) {
+      const lx0 = side < 0 ? bx0 + mToAmah(0.05) : bx1 - mToAmah(0.35);
+      const lx1 = side < 0 ? bx0 + mToAmah(0.35) : bx1 - mToAmah(0.05);
+      box(timber, lx0, lx1, deckN, deckN + mToAmah(3.95), mzToAmah(320.6), mzToAmah(324.4));
+      const bxB0 = side < 0 ? lx1 : lx0 - mToAmah(0.12);
+      const bxB1 = side < 0 ? lx1 + mToAmah(0.12) : lx0;
+      for (const bOff of [0.8, 2.0, 3.2]) {
+        box(darkBedrock, bxB0, bxB1, deckN + mToAmah(bOff), deckN + mToAmah(bOff + 0.18), mzToAmah(320.7), mzToAmah(324.3));
+      }
+    }
     for (let li = 0; li < 4; li++) {
       const lz = 319.9 + li * 1.65;
       box(timber, bx0 - mToAmah(0.2), bx1 + mToAmah(0.2), deckN + mToAmah(4.2), deckN + mToAmah(4.75), mzToAmah(lz), mzToAmah(lz + 0.85));
@@ -472,6 +513,15 @@ export function buildFirstTempleArchaeology(
     box(stone, bx0, bx1, deckN + mToAmah(4.75), deckN + mToAmah(6.1), mzToAmah(319.8), mzToAmah(325.9));
     box(stone, bx0, bx1, deckN + mToAmah(6.1), deckN + mToAmah(7.0), mzToAmah(319.8), mzToAmah(320.35));
     box(stone, bx0, bx1, deckN + mToAmah(6.1), deckN + mToAmah(7.0), mzToAmah(325.35), mzToAmah(325.9));
+
+    // Projecting stone corbel beam-bearing brackets on the north cliff face under the four cedar stringers.
+    const stringerXs = [-2.2, -0.75, 0.75, 2.2];
+    for (const sx of stringerXs) {
+      const cx0 = mToAmah(xCenterM + sx - 0.24);
+      const cx1 = mToAmah(xCenterM + sx + 0.24);
+      box(stone, cx0, cx1, deckN - mToAmah(0.95), deckN - mToAmah(0.58), mzToAmah(326.0), mzToAmah(327.0));
+      box(quarryLedge, cx0, cx1, deckN - mToAmah(1.3), deckN - mToAmah(0.95), mzToAmah(326.0), mzToAmah(326.62));
+    }
 
     // Two heavy dressed-limestone central bridge piers (NO semicircular arches) + battered plinth collars.
     const pierZs: readonly [number, number][] = [[335.5, 338.8], [346.2, 349.5]];
@@ -489,7 +539,6 @@ export function buildFirstTempleArchaeology(
 
     // Longitudinal cedar stringer beams + angled corbel knee-braces across the three open bays.
     const spans: readonly [number, number][] = [[325.9, 335.8], [338.5, 346.5], [349.2, 357.5]];
-    const stringerXs = [-2.2, -0.75, 0.75, 2.2];
     for (const [sz0, sz1] of spans) {
       const y0 = deckAt(sz0) - mToAmah(0.14);
       const y1 = deckAt(sz1) - mToAmah(0.14);

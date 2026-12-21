@@ -18,5 +18,19 @@
       "database_id": "cc1ebfe1-51c8-432b-862f-c6389ce2e1b0",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "previews": {
+    "vars": {
+      "GITHUB_REPO": "shliachtx/third-beis-hamikdash-3d",
+      "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private"
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "mikdash-db-preview",
+        "database_id": "e95a7b19-2a73-4fae-83b1-f0c0ac3262dd",
+        "migrations_dir": "migrations"
+      }
+    ]
+  }
 }

@@ -140,9 +140,57 @@ export const KLI_CATEGORIES = [
   {
     // Finds from excavations, shown as Archaeological Context beside the Torah sources, never in their place.
     id: 'archaeology', title: { en: 'Archaeological Context', he: 'הקשר ארכאולוגי' },
-    vessels: ['soreg_warning_stone', 'shiloach_inscription', 'beqa_weight', 'tyropoeon_gold_bell', 'trumpeting_stone_studio', 'magdala_stone_studio', 'upper_city_menorah_graffito', 'ketef_hinnom_scrolls'],
+    vessels: [...ARCHAEOLOGY_KEILIM_IDS],
   },
 ] as const satisfies readonly { id: string; title: BilingualText; vessels: readonly InspectableKliId[] }[];
+
+/**
+ * Bidirectional side-by-side comparison pairs linking Torah/Chazal sanctuary vessels
+ * with relevant excavated Archaeological Context artifacts (always framed side-by-side,
+ * never conflating an archaeological witness with a halachic ruling).
+ */
+export const KEILIM_ARCHAEOLOGY_PAIRS: Readonly<Partial<Record<InspectableKliId, InspectableKliId>>> = {
+  // Primary Torah vessel -> Archaeological Context
+  menorah: 'mattityahu_antigonus_coin',
+  shulchan: 'mattityahu_antigonus_coin',
+  bigdei_kehunah: 'tyropoeon_gold_bell',
+  sacred_measures: 'first_temple_weights_set',
+  mishkan_bronze_altar: 'shiloh_limestone_altar_horn',
+  mizbeach_haolah: 'shiloh_limestone_altar_horn',
+  kiyor: 'lb_copper_mirror',
+  double_paroches: 'mishkan_yarns_specimen_tray',
+  thirteen_shofaros: 'great_revolt_shekel_set',
+  ketores_machtah: 'daka_leyah_seal',
+  yachin_boaz: 'armon_hanatziv_capital',
+  chavitin_pans: 'kelei_even_studio',
+  // Archaeological Context -> Primary Torah vessel
+  mattityahu_antigonus_coin: 'menorah',
+  upper_city_menorah_graffito: 'menorah',
+  magdala_stone_studio: 'menorah',
+  tyropoeon_gold_bell: 'bigdei_kehunah',
+  first_temple_weights_set: 'sacred_measures',
+  beqa_weight: 'sacred_measures',
+  shiloh_limestone_altar_horn: 'mishkan_bronze_altar',
+  lb_copper_mirror: 'kiyor',
+  mishkan_yarns_specimen_tray: 'double_paroches',
+  great_revolt_shekel_set: 'thirteen_shofaros',
+  daka_leyah_seal: 'ketores_machtah',
+  armon_hanatziv_capital: 'yachin_boaz',
+  kelei_even_studio: 'chavitin_pans',
+  soreg_warning_stone: 'double_paroches',
+  trumpeting_stone_studio: 'chatzotzros_instruments',
+  shiloach_inscription: 'kiyor',
+  ketef_hinnom_scrolls: 'aron_habris',
+  qorban_chalk_vessel: 'mizbeach_haolah',
+  nikanor_ossuary: 'yachin_boaz',
+  qeiyafa_limestone_shrine: 'aron_habris',
+  shiloh_ceramic_pomegranate: 'bigdei_kehunah',
+  shiloh_collared_rim_pithos: 'sacred_measures',
+  tmsp_immer_yedayah_bullae: 'bigdei_kehunah',
+  givati_ivory_plaque: 'shulchan',
+  yehud_yrslm_stamp_handles: 'sacred_measures',
+  ophel_herodian_sundial: 'chatzotzros_instruments',
+};
 
 export type KliCategoryId = (typeof KLI_CATEGORIES)[number]['id'];
 
@@ -197,7 +245,9 @@ export interface KliInspectionState {
 export interface KeilimInspectorStage {
   readonly group: THREE.Group;
   readonly currentId: InspectableKliId | null;
+  readonly compareId: InspectableKliId | null;
   load(id: InspectableKliId, aspect?: number): KliInspectionState;
+  setCompare(secondaryId: InspectableKliId | null, aspect?: number): KliCameraPreset | null;
   /**
    * Put the loaded vessel back to its resting state (assembled, no cutaway, no x-ray, nothing selected) without
    * rebuilding it, so a parked Studio can open again with no new buffers or programs. Returns null while no vessel is loaded.
@@ -3425,6 +3475,12 @@ export function createKeilimInspector(
   vesselPivot.name = 'KeilimStudioPivot';
   stageLiftGroup.add(vesselPivot);
 
+  // Side-by-side comparison slot (keeps cutaway clipping & part picking isolated to primary vessel)
+  const comparePivot = new THREE.Group();
+  comparePivot.name = 'KeilimComparePivot';
+  comparePivot.visible = false;
+  stageLiftGroup.add(comparePivot);
+
   // Museum-Grade Sanctuary Rotunda Studio Backdrop (0 dynamic PointLights, 3 lightweight draw calls)
   const studioDomeGeo = new THREE.SphereGeometry(62, 32, 20);
   const studioDomeMat = new THREE.ShaderMaterial({
@@ -3727,6 +3783,16 @@ export function createKeilimInspector(
 
   // Live Runtime State
   let currentId: InspectableKliId | null = null;
+  let compareId: InspectableKliId | null = null;
+  let primaryOffsetX = 0;
+  let compareRadiusExtra = 0;
+  let compareDisplayRef: THREE.Group | null = null;
+  let compareDisposers: (() => void)[] = [];
+  let compareEffects: AnimatedEffect[] = [];
+  let compareAnimatedMats: { update(elapsed: number): void }[] = [];
+  let compareOwnedGeos: THREE.BufferGeometry[] = [];
+  let compareOwnedMats: THREE.Material[] = [];
+  let compareOwnedTex: THREE.Texture[] = [];
   let disposeVesselExtras: (() => void) | undefined;
   let parts: PartRuntime[] = [];
   let effects: AnimatedEffect[] = [];
@@ -3757,7 +3823,46 @@ export function createKeilimInspector(
   const arkLuchosXrayEmissive = new THREE.Color(0x245eb8);
   const arkScrollXrayEmissive = new THREE.Color(0x46361c);
 
+  function clearCompare(): void {
+    compareId = null;
+    primaryOffsetX = 0;
+    compareRadiusExtra = 0;
+    for (const fx of compareEffects) fx.dispose();
+    compareEffects = [];
+    compareAnimatedMats = [];
+    const disposedG = new Set<THREE.BufferGeometry>();
+    for (const g of compareOwnedGeos) {
+      if (!disposedG.has(g)) { disposedG.add(g); g.dispose(); }
+    }
+    compareOwnedGeos = [];
+    const disposedM = new Set<THREE.Material>();
+    for (const m of compareOwnedMats) {
+      if (!disposedM.has(m)) { disposedM.add(m); m.dispose(); }
+    }
+    compareOwnedMats = [];
+    const disposedT = new Set<THREE.Texture>();
+    for (const t of compareOwnedTex) {
+      if (!disposedT.has(t)) { disposedT.add(t); t.dispose(); }
+    }
+    compareOwnedTex = [];
+    comparePivot.traverse((node) => {
+      if ((node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points) && node.geometry) {
+        const g = node.geometry as THREE.BufferGeometry;
+        if (!disposedG.has(g)) { disposedG.add(g); g.dispose(); }
+      }
+    });
+    for (const fn of compareDisposers) fn();
+    compareDisposers = [];
+    comparePivot.clear();
+    comparePivot.position.set(0, 0, 0);
+    comparePivot.scale.setScalar(1);
+    comparePivot.rotation.set(0, 0, 0);
+    comparePivot.visible = false;
+  }
+
   function clearCurrentVessel(): void {
+    clearCompare();
+    compareDisplayRef = null;
     const effectObjs = activeEffectObjects;
     activeEffectObjects = new WeakSet<THREE.Object3D>();
     for (const fx of effects) fx.dispose();
@@ -4002,11 +4107,12 @@ export function createKeilimInspector(
   function applyExplodePositions(factor: number): void {
     for (const part of parts) {
       const [dx, dy, dz] = part.info.explodeOffset;
-      part.root.position.set(dx * factor, dy * factor, dz * factor);
+      part.root.position.set(primaryOffsetX + dx * factor, dy * factor, dz * factor);
     }
-    const plinthScale = basePlinthRadius * (1 + factor * 0.22);
+    if (compareDisplayRef) compareDisplayRef.position.x = primaryOffsetX;
+    const plinthScale = (basePlinthRadius + compareRadiusExtra) * (1 + factor * 0.22);
     plinthGroup.scale.set(plinthScale, 1, plinthScale);
-    contactAoMat.opacity = 0.46 * (1 - 0.58 * factor);
+    contactAoMat.opacity = compareId ? 0.28 : 0.46 * (1 - 0.58 * factor);
     contactAoMesh.position.set(contactAoFootprint.cx / plinthScale, 0.003, contactAoFootprint.cz / plinthScale);
     contactAoMesh.scale.set(contactAoFootprint.w / plinthScale, 1, contactAoFootprint.d / plinthScale);
   }
@@ -4101,11 +4207,15 @@ export function createKeilimInspector(
       target.y += exp * maxUp * 0.34;
       offset.y += exp * maxUp * 0.12;
     }
+    if (compareId) {
+      offset.multiplyScalar(1.45);
+      target.x = 0;
+    }
 
     return {
       pos: target.clone().add(offset),
       target,
-      radius: base.radius * explodeScale,
+      radius: (base.radius + compareRadiusExtra) * explodeScale,
     };
   }
 
@@ -4339,6 +4449,7 @@ export function createKeilimInspector(
         }
       });
       vesselPivot.add(display);
+      compareDisplayRef = display;
     }
     baseCamera = {
       pos: rawCamera.pos.clone(),
@@ -4419,10 +4530,143 @@ export function createKeilimInspector(
     };
   }
 
+  function setCompare(rawSecondaryId: InspectableKliId | null, aspect?: number): KliCameraPreset | null {
+    if (!currentId) return null;
+    if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) lastAspect = aspect;
+    if (!rawSecondaryId) {
+      clearCompare();
+      applyExplodePositions(currentExplode);
+      recomputeBounds();
+      return getCameraPreset(aspect, currentExplode);
+    }
+    const secId = resolveInspectableKliId(rawSecondaryId);
+    if (secId === currentId) {
+      clearCompare();
+      applyExplodePositions(currentExplode);
+      return getCameraPreset(aspect, currentExplode);
+    }
+    clearCompare();
+    // Temporarily reset primary offset so bounds measure the centered primary vessel.
+    primaryOffsetX = 0;
+    applyExplodePositions(0);
+    recomputeBounds();
+    const priSize = vesselBounds.getSize(new THREE.Vector3());
+    const priHeight = Math.max(0.25, priSize.y);
+    const priWidth = Math.max(0.25, priSize.x);
+    const priMinY = Number.isFinite(vesselBounds.min.y) ? vesselBounds.min.y : 0;
+
+    // Build secondary specimen inside comparePivot with isolated disposal tracking.
+    const secWrap = new THREE.Group();
+    const secUnitScale =
+      secId === 'mizbeach_haolah' ? AMAH * 0.145
+      : secId === 'yam_shel_shlomo' ? AMAH * 0.42
+      : secId === 'solomon_cheruvim' ? AMAH * 0.22
+      : AMAH;
+    const secDisplay = new THREE.Group();
+    secDisplay.scale.setScalar(secUnitScale);
+    const secParts: PartRuntime[] = [];
+    const secCtx: VesselBuildContext = {
+      display: secDisplay,
+      finish(params) {
+        const material = makeNoPointLightStd(params);
+        compareOwnedMats.push(material);
+        return material;
+      },
+      materials,
+      unitScale: secUnitScale,
+      parts: secParts,
+      effects: compareEffects,
+      animatedMats: compareAnimatedMats,
+      ownedTextures: compareOwnedTex,
+      addPart(info) {
+        const root = new THREE.Group();
+        const amosGroup = new THREE.Group();
+        amosGroup.scale.setScalar(secUnitScale);
+        root.add(amosGroup);
+        secWrap.add(root);
+        secParts.push({ info, root, amosGroup, mats: [] });
+        return { root, amosGroup };
+      },
+      ownTexture(tex) {
+        compareOwnedTex.push(tex);
+        return tex;
+      },
+    };
+    const isCore = (
+      secId === 'yam_shel_shlomo' || secId === 'bigdei_kehunah' || secId === 'chatzotzros_instruments'
+      || secId === 'ketores_machtah' || secId === 'aron_habris' || secId === 'solomon_cheruvim'
+      || secId === 'menorah' || secId === 'shulchan' || secId === 'mizbeach_hazahav'
+      || secId === 'kiyor' || secId === 'mizbeach_haolah'
+    );
+    if (isCore) {
+      switch (secId) {
+        case 'yam_shel_shlomo': buildYamShelShlomo(secCtx); break;
+        case 'bigdei_kehunah': buildBigdeiKehunah(secCtx); break;
+        case 'chatzotzros_instruments': buildInstruments(secCtx); break;
+        case 'ketores_machtah': buildKetoresTools(secCtx); break;
+        case 'aron_habris': buildAronHaBris(secCtx); break;
+        case 'solomon_cheruvim': buildSolomonCheruv(secCtx); break;
+        case 'menorah': buildMenorah(secCtx); break;
+        case 'shulchan': buildShulchan(secCtx); break;
+        case 'mizbeach_hazahav': buildMizbeachHaZahav(secCtx); break;
+        case 'kiyor': buildKiyor(secCtx); break;
+        case 'mizbeach_haolah': buildMizbeachHaOlah(secCtx); break;
+      }
+      if (secDisplay.children.length) secWrap.add(secDisplay);
+    } else {
+      const reg = (_info: KliPartInfo, obj: THREE.Object3D) => secWrap.add(obj);
+      const addFx = (fx: AnimatedEffect) => compareEffects.push(fx);
+      const built = inPack(EXTRA_ARCH_KEILIM_IDS, secId)
+        ? buildExtraArchVessel(secId, materials, reg, addFx)
+        : inPack(EXTRA_SERVICE_KEILIM_IDS, secId)
+          ? buildExtraServiceVessel(secId, materials, reg, addFx)
+          : inPack(EXTRA_SPECIALIST_KEILIM_IDS, secId)
+            ? buildExtraSpecialistVessel(secId, materials, reg, addFx, { lechemShape: studioShittah().lechemShape })
+            : buildArchaeologyArtifact(secId, materials, reg, addFx);
+      if (built) {
+        secWrap.add(built.root);
+        if (built.disposeExtras) compareDisposers.push(built.disposeExtras);
+      }
+    }
+    secWrap.traverse((node) => {
+      if (node instanceof THREE.Mesh) {
+        node.castShadow = false;
+        compareOwnedGeos.push(node.geometry);
+      }
+    });
+    secWrap.updateMatrixWorld(true);
+    const secBox = new THREE.Box3().setFromObject(secWrap);
+    const secSize = secBox.getSize(new THREE.Vector3());
+    const secHeight = Math.max(0.08, secSize.y);
+    // Normalize secondary height to 0.85x primary height (clamped for extreme scale ratios).
+    const normScale = THREE.MathUtils.clamp((priHeight * 0.85) / secHeight, 0.25, 4.0);
+    secWrap.scale.setScalar(normScale);
+    secWrap.updateMatrixWorld(true);
+    const scaledBox = new THREE.Box3().setFromObject(secWrap);
+    const scaledWidth = Math.max(0.25, scaledBox.getSize(new THREE.Vector3()).x);
+    const gap = Math.max(0.62, Math.min(priWidth, scaledWidth) * 0.42);
+    const totalHalfSpan = (priWidth + gap + scaledWidth) * 0.5;
+    primaryOffsetX = -(totalHalfSpan - priWidth * 0.5);
+    const secCenterOffset = scaledBox.getCenter(new THREE.Vector3()).x;
+    const secTargetX = totalHalfSpan - scaledWidth * 0.5;
+    secWrap.position.set(secTargetX - secCenterOffset, priMinY - scaledBox.min.y, 0);
+
+    comparePivot.add(secWrap);
+    comparePivot.rotation.y = vesselPivot.rotation.y;
+    comparePivot.visible = true;
+    compareId = secId;
+    compareRadiusExtra = Math.max(0.45, totalHalfSpan * 0.65);
+
+    applyExplodePositions(currentExplode);
+    recomputeBounds();
+    return getCameraPreset(aspect, currentExplode);
+  }
+
   function reset(aspect?: number): KliInspectionState | null {
     if (!currentId) return null;
     if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) lastAspect = aspect;
-    const dirty = xrayOn || selectedPartId !== null || cutawayAxis !== 'off';
+    const dirty = xrayOn || selectedPartId !== null || cutawayAxis !== 'off' || compareId !== null;
+    clearCompare();
     targetExplode = 0;
     currentExplode = 0;
     cutawayAxis = 'off';
@@ -4545,12 +4789,15 @@ export function createKeilimInspector(
     // Optional gentle studio turntable spin
     if (turntableOn) {
       vesselPivot.rotation.y += Math.min(dt, 0.1) * 0.28;
+      comparePivot.rotation.y = vesselPivot.rotation.y;
       if (cutawayAxis !== 'off') syncEffectCutawayVisibility();
     }
 
     // Animate shader flames, incense smoke, and living water
     for (const fx of effects) fx.update(elapsed);
     for (const mat of animatedMats) mat.update(elapsed);
+    for (const fx of compareEffects) fx.update(elapsed);
+    for (const mat of compareAnimatedMats) mat.update(elapsed);
   }
 
   function dispose(): void {
@@ -4601,7 +4848,11 @@ export function createKeilimInspector(
     get currentId() {
       return currentId;
     },
+    get compareId() {
+      return compareId;
+    },
     load,
+    setCompare,
     reset,
     getCameraPreset,
     pickPart,
