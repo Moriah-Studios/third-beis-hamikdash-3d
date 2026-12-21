@@ -196,6 +196,10 @@ html:lang(he) #loader .status, html:lang(yi) #loader .status { font-family: var(
   transition: width 260ms ease;
 }
 body.is-loaded .loader-progress { opacity: 0; }
+body.is-static-preview .loader-progress { display: none; transition: none; }
+body.is-static-preview #loader {
+  background: radial-gradient(circle at 50% 26%, rgba(72, 54, 24, 0.48), var(--obsidian) 70%);
+}
 body.is-loaded:not(.is-static-preview) .loader-depth { display: none; }
 body.is-loaded .loader-status-row {
   opacity: 0;

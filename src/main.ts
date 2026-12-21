@@ -6983,7 +6983,10 @@ const built = (): Temple => {
 
 const isVerificationBot = !deterministic
   && !bypassLoaderPicker
-  && /Googlebot|Google-InspectionTool|GoogleOther|APIs-Google|AdsBot-Google|Mediapartners-Google|Storebot-Google|Google-Cloud-Verification|bingbot|DuckDuckBot|Applebot|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|WhatsApp/i.test(navigator.userAgent);
+  && !params.has('q')
+  && !params.has('quality')
+  && (/GoogleAgent|Google-Safety|Google-Site-Verification|Google-Read-Aloud|Googlebot|Google-InspectionTool|GoogleOther|APIs-Google|AdsBot-Google|Mediapartners-Google|Storebot-Google|Google-Cloud-Verification|Chrome-Lighthouse|HeadlessChrome|bingbot|DuckDuckBot|Applebot|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|WhatsApp/i.test(navigator.userAgent)
+    || Boolean((navigator as Navigator & { webdriver?: boolean }).webdriver));
 
 let bootPromise: Promise<void> | null = null;
 const startBoot = (): Promise<void> => {
