@@ -20,7 +20,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AMAH, BEIS_HAMITBACHAYIM, KEVESH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, rampY } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { isKorbanStageKind, type KorbanStageKind } from '../data/korbanos'
-import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra, type AvodahRealismMode, type SequenceSceneState } from '../data/sequences'
+import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra, isKorbanSequenceId, type AvodahRealismMode, type SequenceSceneState } from '../data/sequences'
 import type { MaterialLibrary } from '../materials/textures'
 
 type P3 = readonly [number, number, number]
@@ -2003,7 +2003,7 @@ export function buildKorbanosStage(materials: MaterialLibrary, beasts: KorbanBea
     shown: () => [...visible].map(([id, mode]) => ({ id, mode })),
     apply(state, nextEra, realism) {
       const want = new Map<KorbanosFeatureId, 'stage' | 'overlay'>()
-      if (state.active && state.sequenceId === 'korbanos' && state.korbanStage && isKorbanStageKind(state.korbanStage)) {
+      if (state.active && isKorbanSequenceId(state.sequenceId) && state.korbanStage && isKorbanStageKind(state.korbanStage)) {
         want.set(STAGE_FEATURE[state.korbanStage], 'stage')
       } else if (state.active && realism === 'realistic' && (state.sequenceId === 'tamid' || state.sequenceId === 'yom_kippur')) {
         const stage = getSequenceForEra(state.sequenceId, nextEra).stages[state.stageIndex]?.id ?? ''

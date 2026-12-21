@@ -1,8 +1,13 @@
 import { KIYOR, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from './eras'
 import { gregorianToHebrew, isHolyDay, type DailyAvodahSlotId } from './liveSchedule'
-import { getKorbanosSequenceForEra, KORBANOS_SEQUENCE } from './korbanos'
-import { evenHashtiyahDxFor, ORDINARY_SCENE_STATE as ordinary, east, gadol, mishkanSpots, priestSpots, secondTempleSpots, standing } from './sequencesMeta'
+import {
+  getIndividualKorbanSequenceForEra,
+  getKorbanosSequenceForEra,
+  INDIVIDUAL_KORBAN_SEQUENCES,
+  KORBANOS_SEQUENCE,
+} from './korbanos'
+import { evenHashtiyahDxFor, isIndividualKorbanSequenceId, ORDINARY_SCENE_STATE as ordinary, east, gadol, mishkanSpots, priestSpots, secondTempleSpots, standing } from './sequencesMeta'
 import type { PriestSpot, SequenceId, SequenceSceneState } from './sequencesMeta'
 import type { ShittahOptions } from './shittos'
 import type { TorahCitation } from './sources'
@@ -11,7 +16,7 @@ import type { TorahCitation } from './sources'
 export * from './sequencesMeta'
 export type { KorbanStageKind } from './korbanos'
 // The sequence of the Order of the Offerings is the only reader of these in the interface, and has this module loaded already.
-export { getKorbanNote, KORBAN_STAGE_INFO } from './korbanos'
+export { getKorbanNote, INDIVIDUAL_KORBAN_CLASSIFICATION, INDIVIDUAL_KORBAN_SEQUENCES, KORBAN_STAGE_INFO } from './korbanos'
 
 
 // Honour the same Jerusalem clock and optional liveDate/now preview as the live schedule in main.ts.
@@ -755,6 +760,7 @@ export const AVODAH_SEQUENCES: Readonly<Record<SequenceId, AvodahSequence>> = {
   yom_kippur: YOM_KIPPUR_SEQUENCE,
   tamid: TAMID_SEQUENCE,
   korbanos: KORBANOS_SEQUENCE,
+  ...INDIVIDUAL_KORBAN_SEQUENCES,
 }
 
 type StageChange = {
@@ -1308,7 +1314,7 @@ const dailyChangesByEra: Record<EarlierEra, DailyChanges> = {
   bayis_sheni: {},
 }
 
-function adaptSequence(sequenceId: Exclude<SequenceId, 'korbanos'>, era: EarlierEra): AvodahSequence {
+function adaptSequence(sequenceId: 'yom_kippur' | 'tamid', era: EarlierEra): AvodahSequence {
   const sequence = AVODAH_SEQUENCES[sequenceId]
   const temple = TEMPLE_ERA_MAP[era]
   const yomKippur = sequenceId === 'yom_kippur'
@@ -1370,8 +1376,9 @@ export function getSequenceForEra(
   evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
   yomKippurMusafOrder: ShittahOptions['yomKippurMusafOrder'] = 'rambam_afternoon',
 ): AvodahSequence {
-  // Seder HaKorbanos carries its own views and era text for all six eras.
+  // Seder HaKorbanos & all 10 dedicated single-Korban sequences carry their own views and era text for all six eras.
   if (sequenceId === 'korbanos') return getKorbanosSequenceForEra(era)
+  if (isIndividualKorbanSequenceId(sequenceId)) return getIndividualKorbanSequenceForEra(sequenceId, era)
   const applyMusafOrder = (seq: AvodahSequence): AvodahSequence => {
     if (sequenceId !== 'yom_kippur' || yomKippurMusafOrder !== 'rashi_morning') return seq
     return {

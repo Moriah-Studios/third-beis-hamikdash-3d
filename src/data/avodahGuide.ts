@@ -1560,7 +1560,19 @@ export function getAvodahStageGuide(
   _era: TempleEraId,
   _shittah?: Readonly<ShittahOptions>,
 ): AvodahStageGuide {
-  return STAGE_GUIDES[stageId] ?? fallbackGuideForStage(guideId, stage);
+  const direct = STAGE_GUIDES[stageId];
+  if (direct) return direct;
+  const korbanKind = 'sceneState' in stage ? stage.sceneState.korbanStage : undefined;
+  const korbanBase = korbanKind ? STAGE_GUIDES[korbanKind] : undefined;
+  if (korbanBase) {
+    const fallback = fallbackGuideForStage(guideId, stage);
+    return {
+      ...korbanBase,
+      headline: fallback.headline,
+      steps: fallback.steps,
+    };
+  }
+  return fallbackGuideForStage(guideId, stage);
 }
 
 /** Resolve any callout anchor to a finite world-space coordinate in Temple amos. */

@@ -9,6 +9,7 @@ import type { InspectableKliId } from '../builders/keilimInspector'
 import type { TempleEraId } from './eras'
 import type { FestivalEventId } from './events'
 import type { PlaythroughMenuId, StoryId } from './grandeur'
+import type { IndividualKorbanSequenceId } from './sequencesMeta'
 import type { ShittahPresetId } from './shittos'
 
 export type SearchCategory =
@@ -28,6 +29,7 @@ export type SearchAction =
   | { kind: 'kli'; id: InspectableKliId }
   | { kind: 'shittah'; id: ShittahPresetId }
   | { kind: 'korban'; stage: number }
+  | { kind: 'korban_seq'; id: IndividualKorbanSequenceId }
   | { kind: 'playthrough'; id: PlaythroughMenuId }
   | { kind: 'era'; id: TempleEraId }
   | { kind: 'source'; id: string }
@@ -241,6 +243,13 @@ async function loadIndex(): Promise<readonly SearchItem[]> {
       action: { kind: 'shittah', id },
       en: [en.name, en.summary],
       he: [he.name, he.summary],
+    })),
+    ...Object.values(korbanos.INDIVIDUAL_KORBAN_SEQUENCES).map(({ id, en, he }): Draft => ({
+      key: id,
+      category: 'korbanos',
+      action: { kind: 'korban_seq', id: id as IndividualKorbanSequenceId },
+      en: [en.title, en.subtitle],
+      he: [he.title, he.subtitle],
     })),
     ...korbanos.KORBANOS_SEQUENCE.stages.map(({ id, en, he }, stage): Draft => ({
       key: id,

@@ -24,7 +24,7 @@ import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
 import type { KorbanStageKind } from '../data/korbanos';
 import type { ShittahOptions } from '../data/shittos';
-import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getLeviteWatchPostAmos, getSequenceForEra, isHolyDayNow } from '../data/sequences';
+import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getLeviteWatchPostAmos, getSequenceForEra, isHolyDayNow, isKorbanSequenceId } from '../data/sequences';
 import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
@@ -3616,7 +3616,7 @@ export function buildAvodahSequences(
 
   /** Show the stage of the Korbanos, or the realistic blood that the Tamid and Yom Kippur add, in the view that is chosen. */
   const syncKorban = (state: SequenceSceneState, era: TempleEraId): void => {
-    const wanted = state.active && (state.sequenceId === 'korbanos'
+    const wanted = state.active && (isKorbanSequenceId(state.sequenceId)
       || (realismMode === 'realistic' && (state.sequenceId === 'tamid' || state.sequenceId === 'yom_kippur')));
     if (!korban && !wanted) return;
     korban ??= buildKorbanosStage(materials, korbanBeasts);

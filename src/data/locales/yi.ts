@@ -354,6 +354,8 @@ export const LOCALE_YI: LocalePack = {
     tamid: 'קרבן תמיד',
     korbanos: 'סדר הקרבנות',
     korbanosListNote: 'צען מעמדים פון די קרבנות: וואו יעדער קרבן ווערט געשחטן, ווי אַזוי זיין בלוט ווערט געגעבן און ווער עס עסט אים.',
+    korbanIndividualTitle: 'סדר פאַר יעדן קרבן באַזונדער',
+    korbanIndividualNote: 'אַ פולער סדר שריט נאָך שריט פאַר יעדן מין קרבן — פון סמיכה און שחיטה ביז זריקת הדם, הקטרה און אכילה.',
     realismLabel: 'פירוט אין דער עבודה',
     realismClassroom: 'שיעור־מאָדע',
     realismClassroomHint: 'ריינע הלכה׳דיגע סימנים און כלים',
@@ -995,6 +997,12 @@ export const LOCALE_YI: LocalePack = {
     korban_haof: 'פויגל־קרבנות · מליקה און מיצוי',
     korban_asham: 'אשם · קדשי קדשים',
     korban_bechor_maaser: 'בכור און מעשר בהמה · מתנה אחת',
+    korban_olah: 'קרבן עולה',
+    korban_chatas: 'חטאת חיצונה',
+    korban_shelamim: 'קרבן שלמים',
+    korban_todah: 'קרבן תודה · פערציג חלות',
+    korban_olas_haof: 'עולת העוף',
+    korban_chatas_haof: 'חטאת העוף',
   },
 };
 

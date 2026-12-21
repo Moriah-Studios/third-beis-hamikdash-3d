@@ -13,7 +13,43 @@ import type { ShittahOptions } from './shittos'
 /** The whole of `sequences.ts`, as a loaded module is handed around. The app has it only after `import('./sequences')` has resolved. */
 export type SequenceLibrary = typeof import('./sequences')
 
-export type SequenceId = 'yom_kippur' | 'tamid' | 'korbanos'
+export type IndividualKorbanSequenceId =
+  | 'korban_olah'
+  | 'korban_chatas'
+  | 'korban_chatas_pnimis'
+  | 'korban_asham'
+  | 'korban_shelamim'
+  | 'korban_todah'
+  | 'korban_menachos'
+  | 'korban_olas_haof'
+  | 'korban_chatas_haof'
+  | 'korban_bechor_maaser'
+
+export type SequenceId = 'yom_kippur' | 'tamid' | 'korbanos' | IndividualKorbanSequenceId
+
+/** Every dedicated single-korban sequence, in halachic order (Zevachim Ch. 5 & Menachos). */
+export const INDIVIDUAL_KORBAN_SEQUENCE_IDS: readonly IndividualKorbanSequenceId[] = [
+  'korban_olah',
+  'korban_chatas',
+  'korban_chatas_pnimis',
+  'korban_asham',
+  'korban_shelamim',
+  'korban_todah',
+  'korban_menachos',
+  'korban_olas_haof',
+  'korban_chatas_haof',
+  'korban_bechor_maaser',
+]
+
+export const isIndividualKorbanSequenceId = (
+  id: string | null | undefined,
+): id is IndividualKorbanSequenceId =>
+  (INDIVIDUAL_KORBAN_SEQUENCE_IDS as readonly string[]).includes(id ?? '')
+
+export const isKorbanSequenceId = (
+  id: string | null | undefined,
+): id is 'korbanos' | IndividualKorbanSequenceId =>
+  id === 'korbanos' || isIndividualKorbanSequenceId(id)
 
 /**
  * How the rites are drawn. `classroom` shows clean, schematic motions and marks; `realistic` shows the halachic mechanics as they
@@ -66,7 +102,12 @@ export const DEFAULT_SEQUENCE_STATE: SequenceSceneState = {
 }
 
 /** Every sequence, in the order of the lists. */
-export const SEQUENCE_IDS: readonly SequenceId[] = ['yom_kippur', 'tamid', 'korbanos']
+export const SEQUENCE_IDS: readonly SequenceId[] = [
+  'yom_kippur',
+  'tamid',
+  'korbanos',
+  ...INDIVIDUAL_KORBAN_SEQUENCE_IDS,
+]
 
 export type PriestSpot = { pos: Vec3; yaw: number }
 export const west = -Math.PI / 2

@@ -353,6 +353,8 @@ export const LOCALE_ES = {
     tamid: 'Korbán Tamid',
     korbanos: 'Orden de las ofrendas',
     korbanosListNote: 'Diez escenas de las ofrendas: dónde se faena cada una, cómo se aplica su sangre y quién la come.',
+    korbanIndividualTitle: 'Cada ofrenda paso a paso',
+    korbanIndividualNote: 'Secuencia dedicada para cada familia de ofrenda: desde la Semijá y la faena hasta la aspersión, la quema y el consumo.',
     realismLabel: 'Detalle de la Avodá',
     realismClassroom: 'Aula',
     realismClassroomHint: 'Marcadores halájicos limpios y recipientes',
@@ -1048,6 +1050,12 @@ export const LOCALE_ES = {
     korban_haof: 'Ofrendas de aves · Meliká y escurrido',
     korban_asham: 'Asham: ofrenda de culpa',
     korban_bechor_maaser: 'Bejor y Maaser Behemá: una sola aspersión',
+    korban_olah: 'Korbán Olá · Holocausto',
+    korban_chatas: 'Jatat exterior · Ofrenda de expiación',
+    korban_shelamim: 'Korbán Shelamim · Ofrenda de paz',
+    korban_todah: 'Korbán Todá · Acción de gracias y 40 panes',
+    korban_olas_haof: 'Olat HaOf · Holocausto de ave',
+    korban_chatas_haof: 'Jatat HaOf · Expiatoria de ave',
   },
 } as const;
 

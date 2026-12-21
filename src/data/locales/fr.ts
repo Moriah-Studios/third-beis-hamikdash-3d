@@ -361,6 +361,8 @@ export const LOCALE_FR: LocalePack = {
     tamid: 'Korban Tamid',
     korbanos: 'Ordre des offrandes',
     korbanosListNote: 'Dix scènes consacrées aux offrandes : où chacune est abattue, comment son sang est appliqué et qui la consomme.',
+    korbanIndividualTitle: 'Chaque offrande étape par étape',
+    korbanIndividualNote: 'Une séquence dédiée à chaque famille d’offrande — de la Sémikha et l’abattage jusqu’à l’aspersion, la combustion et la consommation.',
     realismLabel: 'Détail de l’Avoda',
     realismClassroom: 'Pédagogique',
     realismClassroomHint: 'Repères halachiques épurés et ustensiles',
@@ -904,6 +906,12 @@ export const LOCALE_FR: LocalePack = {
     korban_haof: 'Offrandes d’oiseaux · Mélika et pression du sang',
     korban_asham: 'Acham : sacrifice de culpabilité',
     korban_bechor_maaser: 'Békhor et Maasser Béhéma : une seule aspersion',
+    korban_olah: 'Korban Ola · Holocauste',
+    korban_chatas: 'Hatat extérieure · Offrande expiatoire',
+    korban_shelamim: 'Korban Chélamim · Offrande de paix',
+    korban_todah: 'Korban Toda · Action de grâce et 40 pains',
+    korban_olas_haof: 'Olat HaOf · Holocauste d’oiseau',
+    korban_chatas_haof: 'Hatat HaOf · Expiatoire d’oiseau',
   },
 };
 

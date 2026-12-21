@@ -48,7 +48,7 @@ import type { Lang } from '../data/i18n';
 import type { AvodahStageGuide } from '../data/avodahGuide';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
 import type { Narrator } from '../engine/narrator';
-import { AVODAH_REALISM_MODES } from '../data/sequencesMeta';
+import { AVODAH_REALISM_MODES, INDIVIDUAL_KORBAN_SEQUENCE_IDS, isIndividualKorbanSequenceId, isKorbanSequenceId } from '../data/sequencesMeta';
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from '../data/sequencesMeta';
 import type { AvodahSequence, SequenceStage } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
@@ -296,10 +296,10 @@ const DRAWER_TITLE_KEYS: Readonly<Record<DrawerTab | 'detail', string>> = {
 type GuideList = 'daily' | 'festivals';
 
 const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
-/** The sequences of the daily list. The Order of the Offerings stands beside the Tamid, not among the festivals. */
-const DAILY_GUIDES: readonly GuideId[] = ['tamid', 'korbanos'];
+/** The sequences of the daily list. The Order of the Offerings and each dedicated Korban sequence stand beside the Tamid, not among the festivals. */
+const DAILY_GUIDES: readonly GuideId[] = ['tamid', 'korbanos', ...INDIVIDUAL_KORBAN_SEQUENCE_IDS];
 /** The sequences whose rites have a classroom and a realistic view. */
-const REALISM_GUIDES: readonly GuideId[] = ['korbanos', 'tamid', 'yom_kippur'];
+const REALISM_GUIDES: readonly GuideId[] = ['korbanos', ...INDIVIDUAL_KORBAN_SEQUENCE_IDS, 'tamid', 'yom_kippur'];
 const REALISM_KEYS: Readonly<Record<AvodahRealismMode, { label: string; hint: string }>> = {
   classroom: { label: 'realismClassroom', hint: 'realismClassroomHint' },
   realistic: { label: 'realismRealistic', hint: 'realismRealisticHint' },
@@ -771,16 +771,32 @@ const stageList = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): strin
       }).join('')}
       </ol>`;
 
-/** The order of an ordinary day in the era in view, and beside it the Order of the Offerings. */
+/** The order of an ordinary day in the era in view, each dedicated Korban sequence, and the combined Order of the Offerings. */
 const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | null): string => {
   if (!sequences) return `${panelHead(lang, 'listDaily', 'dailyNote')}
   <p class="src-summary" role="status">${escapeHtml(t(lang, 'loadingEvents'))}</p>`;
   const eff = baseLang(lang);
-  const { getSequenceForEra } = sequences;
+  const { getSequenceForEra, INDIVIDUAL_KORBAN_CLASSIFICATION } = sequences;
   const tamid = getSequenceForEra('tamid', era);
   const text = tamid[eff];
   const korbanos = getSequenceForEra('korbanos', era);
   const order = korbanos[eff];
+  const individualCards = INDIVIDUAL_KORBAN_SEQUENCE_IDS.map((id) => {
+    const seq = getSequenceForEra(id, era);
+    const seqText = seq[eff];
+    const displayTitle = localizeKorbanStageTitle(lang, id, seqText.title);
+    const cls = INDIVIDUAL_KORBAN_CLASSIFICATION[id];
+    return `
+  <section class="sequence sequence-korban-item">
+    <h4>${escapeHtml(displayTitle)} <span class="korban-class-pill" data-classification="${cls}">${escapeHtml(t(lang, cls))}</span></h4>
+    <p class="sequence-sub">${escapeHtml(seqText.subtitle)}</p>
+    <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="${id}">${escapeHtml(t(lang, 'startSequence'))}</button>
+    <details data-sequence-list="${id}">
+      <summary>${escapeHtml(t(lang, 'eventStages', seq.stages.length))}</summary>
+      <p class="src-summary">${escapeHtml(seqText.overview)}</p>${stageList(seq, lang)}
+    </details>
+  </section>`;
+  }).join('');
   return `${panelHead(lang, 'listDaily', 'dailyNote')}
   <section class="sequence">
     <h4>${escapeHtml(text.title)}</h4>
@@ -798,7 +814,12 @@ const dailyPanel = (lang: Lang, era: TempleEraId, sequences: SequenceLibrary | n
       <summary>${escapeHtml(t(lang, 'eventStages', korbanos.stages.length))}</summary>
       <p class="src-summary">${escapeHtml(order.overview)}</p>${stageList(korbanos, lang)}
     </details>
-  </section>`;
+  </section>
+  <div class="festival-group korban-individual-group">
+    <h3 class="festival-group-head">${escapeHtml(t(lang, 'korbanIndividualTitle'))}</h3>
+    <p class="src-summary">${escapeHtml(t(lang, 'korbanIndividualNote'))}</p>
+    ${individualCards}
+  </div>`;
 };
 
 const FESTIVAL_GROUPS: readonly { readonly headingKey: string; readonly ids: readonly GuideId[] }[] = [
@@ -2471,7 +2492,7 @@ export class TempleHUD {
     const { realism, era, shittah, avodahGuide } = this.actions.state;
     const realismChanged = this.changed('stageRealism', realism);
     const stageChanged = this.changed('stage', sequence?.stage ?? null);
-    if (stageChanged || listed || idChanged || (realismChanged && sequence?.id === 'korbanos')) {
+    if (stageChanged || listed || idChanged || (realismChanged && isKorbanSequenceId(sequence?.id))) {
       panel.hidden = !sequence;
       this.ref('stageRealism').hidden = !sequence || !REALISM_GUIDES.includes(sequence.id);
       this.ref('stageLabels').setAttribute('aria-pressed', String(this.stageLabelsOn));
@@ -2490,7 +2511,9 @@ export class TempleHUD {
         this.activeStageGuide = stageGuide;
         const guideTitle = sequence.id === 'yom_kippur'
           ? t(this.lang, 'yom_kippur')
-          : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title;
+          : isIndividualKorbanSequenceId(sequence.id)
+            ? localizeKorbanStageTitle(this.lang, sequence.id, text.title)
+            : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title;
         // The number comes first, so that a long name never hides it. What is cut short can be read in the tooltip.
         const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle}`;
         const { title } = currentStage[eff];
@@ -2503,7 +2526,7 @@ export class TempleHUD {
         this.ref('stageHeadline').title = headline;
         const body = this.ref('stageBody');
         body.innerHTML = stageBody(currentStage, this.lang, stageGuide, shittah);
-        if (sequence.id === 'korbanos') body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang, this.actions.state.sequences!));
+        if (isKorbanSequenceId(sequence.id)) body.querySelector('.stage-sub')!.insertAdjacentHTML('afterend', korbanContext(currentStage as SequenceStage, realism, this.lang, this.actions.state.sequences!));
         if ('practice' in guide) {
           body.querySelector('.stage-sub')!.insertAdjacentHTML('beforeend', practiceBadge(guide, this.actions.state.events!, this.lang));
           body.querySelector('.stage-narration')!.insertAdjacentHTML('afterend', eraNote(guide, this.lang));

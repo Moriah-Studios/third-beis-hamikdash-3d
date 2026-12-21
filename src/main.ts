@@ -5280,6 +5280,7 @@ async function boot(): Promise<Temple> {
         break;
       }
       case 'korban': startSequence('korbanos', action.stage, true); break;
+      case 'korban_seq': startSequence(action.id, 0, true); break;
       case 'playthrough': startPlaythrough(action.id); break;
       case 'era': void setEra(action.id, true); break;
       case 'source': openSource(action.id); break;

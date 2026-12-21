@@ -21,6 +21,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.30.0',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Dedicated Step-by-Step Sequence for Every Korban',
+      he: 'סדר מודרך שלב אחר שלב לכל קרבן בפני עצמו',
+    },
+    en: [
+      'Every Korban family now has its own dedicated multi-stage 3D sequence across all six Temple eras: Olah (4 stages), Outer Chatas (3), Inner Chatas (3), Asham (3), Shelamim (3), Todah with 40 loaves (3), Menachos (3), Olas HaOf (2), Chatas HaOf (2), and Bechor & Ma’aser Beheimah (2).',
+      'Open the Avodah & Events drawer or press Search to jump straight into any individual Korban sequence, toggle between Classroom and Realistic views, and follow each step from Semichah and slaughter to blood application, burning, and eating.',
+    ],
+    he: [
+      'לכל מין קרבן נוסף כעת סדר מודרך מלא משלו בתלת־ממד בכל שש תקופות המקדש: עולה (4 שלבים), חטאת חיצונה (3), חטאת פנימית (3), אשם (3), שלמים (3), תודה וארבעים הלחמים (3), מנחה (3), עולת העוף (2), חטאת העוף (2), ובכור ומעשר בהמה (2).',
+      'אפשר לפתוח כל קרבן ישירות מלשונית עבודה ומועדים או מן החיפוש, להחליף בין תצוגת כיתה לתצוגה מציאותית, ולעקוב אחר כל שלב מסמיכה ושחיטה ועד זריקת הדם, הקטרה ואכילה.',
+    ],
+  },
+  {
     version: '1.29.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

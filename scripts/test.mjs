@@ -1438,10 +1438,10 @@ async function checkKorbanosPass9(vite) {
     assert.equal(UI_STRINGS.en.korbanos, 'Order of the Offerings');
     assert.equal(UI_STRINGS.he.korbanos, 'סדר הקרבנות');
     const hud = read('src/ui/hud.ts');
-    assert.ok(/const DAILY_GUIDES: readonly GuideId\[\] = \['tamid', 'korbanos'\]/.test(hud), "hud.ts: 'korbanos' must be listed beside the Tamid");
+    assert.ok(/const DAILY_GUIDES: readonly GuideId\[\] = \['tamid', 'korbanos'(, \.\.\.INDIVIDUAL_KORBAN_SEQUENCE_IDS)?\]/.test(hud), "hud.ts: 'korbanos' must be listed beside the Tamid");
     assert.ok(/showGuideList\(DAILY_GUIDES\.includes\(sequence\.id\)/.test(hud), "hud.ts: an open 'korbanos' must show the daily list, not the festivals");
     assert.ok(!/GATHERINGS[^\n]*korbanos/.test(hud), "hud.ts: 'korbanos' must not join the festivals");
-    assert.ok(/REALISM_GUIDES: readonly GuideId\[\] = \['korbanos', 'tamid', 'yom_kippur'\]/.test(hud), 'hud.ts: the stage-player toggle shows for korbanos, tamid and yom_kippur');
+    assert.ok(/REALISM_GUIDES: readonly GuideId\[\] = \['korbanos'(, \.\.\.INDIVIDUAL_KORBAN_SEQUENCE_IDS)?, 'tamid', 'yom_kippur'\]/.test(hud), 'hud.ts: the stage-player toggle shows for korbanos, individual korban sequences, tamid and yom_kippur');
     assert.equal((hud.match(/realismToggle\(lang, '(settings|stage)'\)/g) ?? []).length, 2, 'hud.ts: the toggle must stand in the settings menu and in the stage player');
     const main = read('src/main.ts');
     for (const needle of ["params.get('realism')", 'storedValue(REALISM_KEY)', "'beis-hamikdash:realism'", 'service.setRealismMode(realismMode)',
@@ -2651,8 +2651,8 @@ async function checkExposureAndSequenceExitGuard() {
   assert.ok(/const y = lerp\(0\.045,\s*0\.1[0-8],\s*f\);/.test(kohanimSrc), 'kohanim.ts sculptFoot inner shin height must stay <= 0.18 m');
 
   const valSrc = read('scripts/validate-engine-pack.mjs');
-  assert.ok(valSrc.includes('yom_kippur: 13') && valSrc.includes('korbanos: 10') && valSrc.includes('totals.stages === 34'),
-    'validate-engine-pack.mjs must expect 13 Yom Kippur + 10 Korbanos stages (34 total)');
+  assert.ok(valSrc.includes('yom_kippur: 13') && valSrc.includes('korbanos: 10') && valSrc.includes('korban_olah: 4'),
+    'validate-engine-pack.mjs must expect 13 Yom Kippur, 10 Korbanos overview, and all 10 individual Korban sequences');
   console.log('  PASS  Live exposure decay guard (180 frames), non-blocking applyPreset, zero shin-clipping & engine-pack stage count verified');
 }
 
@@ -13019,6 +13019,7 @@ async function main() {
     await checkPass123YiddishInlineReviewAndFirstSignIn(vite);
     await checkPass124UnifiedSideRail(vite);
     await checkPass122StoryAccuracyInvariants(vite);
+    await checkPass130IndividualKorbanSequences(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -13190,7 +13191,7 @@ async function checkPass116SearchAndNav(vite) {
   assert.equal(byCat.ceremonies, 28, `Expected 28 indexed ceremonies, got ${byCat.ceremonies}`);
   assert.ok(byCat.keilim >= 33, `Expected >=33 indexed keilim, got ${byCat.keilim}`);
   assert.equal(byCat.shittos, 15, `Expected 15 indexed shittos, got ${byCat.shittos}`);
-  assert.equal(byCat.korbanos, 10, `Expected 10 indexed korbanos, got ${byCat.korbanos}`);
+  assert.equal(byCat.korbanos, 20, `Expected 20 indexed korbanos (10 dedicated sequences + 10 overview stages), got ${byCat.korbanos}`);
   assert.equal(byCat.playthroughs, 8, `Expected 8 indexed playthroughs, got ${byCat.playthroughs}`);
   assert.equal(byCat.eras, 6, `Expected 6 indexed eras, got ${byCat.eras}`);
   assert.ok(byCat.sources >= 197, `Expected >=197 indexed sources, got ${byCat.sources}`);
@@ -15635,6 +15636,54 @@ async function checkPass122StoryAccuracyInvariants(vite) {
   assert.ok(heichalToMishkan.pos[0] >= -118 && heichalToMishkan.pos[0] <= -100 && Math.abs(heichalToMishkan.pos[2]) <= 4, 'Heichal->Mishkan must stay inside Kodesh');
 
   console.log('  PASS  Pass #122: chronology, Hasmonean eras, handedness, Kohanim trumpets, halachic locations, safe helpers, SKILL.md gate, remapCameraAcrossEras & changelog 1.28.0');
+}
+
+async function checkPass130IndividualKorbanSequences(vite) {
+  console.log('\nPass #130: Dedicated Multi-Stage Sequences for Every Korban Family (10 Sequences / 28 Stages × 6 Eras)');
+  const seqMod = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const korbanMod = await vite.ssrLoadModule('/src/data/korbanos.ts');
+  const { TEMPLE_ERAS } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { getAvodahStageGuide } = await vite.ssrLoadModule('/src/data/avodahGuide.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+
+  const ids = seqMod.INDIVIDUAL_KORBAN_SEQUENCE_IDS;
+  assert.equal(ids.length, 10, `Expected 10 individual Korban sequences, got ${ids.length}`);
+  assert.equal(seqMod.SEQUENCE_IDS.length, 13, `Expected 13 total sequences, got ${seqMod.SEQUENCE_IDS.length}`);
+
+  let totalStages = 0;
+  for (const id of ids) {
+    assert.ok(seqMod.isKorbanSequenceId(id), `${id} must satisfy isKorbanSequenceId`);
+    assert.ok(seqMod.isIndividualKorbanSequenceId(id), `${id} must satisfy isIndividualKorbanSequenceId`);
+    assert.ok(seqMod.AVODAH_SEQUENCES[id], `AVODAH_SEQUENCES missing ${id}`);
+    assert.ok(['kodshei_kodashim', 'kodashim_kalim'].includes(korbanMod.INDIVIDUAL_KORBAN_CLASSIFICATION[id]), `${id} missing classification`);
+    for (const [locName, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+      assert.ok(loc.korbanos[id]?.trim(), `${locName}.korbanos missing ${id}`);
+    }
+    assert.doesNotMatch(LOCALE_YI.korbanos[id], /[A-Za-z]/, `yi.korbanos.${id} must contain 0 Latin letters`);
+    const base = seqMod.getSequenceForEra(id, 'bayis_shlishi');
+    assert.ok(base.stages.length >= 2, `${id} must have >=2 stages`);
+    totalStages += base.stages.length;
+    for (const { id: era } of TEMPLE_ERAS) {
+      const seq = seqMod.getSequenceForEra(id, era);
+      assert.equal(seq.id, id);
+      assert.equal(seq.stages.length, base.stages.length);
+      assertPureHebrewValue(seq.he, `${id}[${era}].he`);
+      for (const stage of seq.stages) {
+        assert.ok(korbanMod.isKorbanStageKind(stage.sceneState.korbanStage), `${id}/${stage.id} invalid korbanStage`);
+        assert.equal(stage.en.citations.length, stage.he.citations.length, `${id}/${stage.id} citation parity`);
+        assert.ok(stage.en.citations.length >= 2, `${id}/${stage.id} needs >=2 primary citations`);
+        assertPureHebrewValue(stage.he, `${id}[${era}].${stage.id}.he`);
+        const guide = getAvodahStageGuide(id, stage.id, stage, era);
+        assert.ok(guide.headline.en && guide.headline.he && guide.steps.length >= 2 && guide.callouts.length >= 2, `${id}/${stage.id} invalid avodahGuide`);
+        assertPureHebrewValue(guide.headline.he, `${id}/${stage.id} guide.headline.he`);
+      }
+    }
+  }
+  assert.equal(totalStages, 28, `Expected 28 stages across 10 dedicated Korban sequences, got ${totalStages}`);
+  console.log(`  PASS  Pass #130: 10 dedicated Korban sequences (${totalStages} stages × 6 eras = ${totalStages * 6} era-stages), pure HE/YI, AvodahGuide & 6-lang parity verified`);
 }
 
 main().catch((err) => {

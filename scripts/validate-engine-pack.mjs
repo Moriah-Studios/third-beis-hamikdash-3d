@@ -554,14 +554,31 @@ function validateStudyData(data, manifest, check) {
           play.id + ': unknown sequence stage ' + sequence.id + '/' + sequence.stage);
       }
     }
+    const EXPECTED_SEQUENCES = {
+      yom_kippur: 13,
+      tamid: 11,
+      korbanos: 10,
+      korban_olah: 4,
+      korban_chatas: 3,
+      korban_chatas_pnimis: 3,
+      korban_asham: 3,
+      korban_shelamim: 3,
+      korban_todah: 3,
+      korban_menachos: 3,
+      korban_olas_haof: 2,
+      korban_chatas_haof: 2,
+      korban_bechor_maaser: 2,
+    };
+    const expectedCount = Object.keys(EXPECTED_SEQUENCES).length;
+    const expectedStages = Object.values(EXPECTED_SEQUENCES).reduce((a, b) => a + b, 0);
     const totals = manifest.data.sequences.counts;
-    check(totals.sequences === 3 && totals.stages === 34 && totals.eras === ALL_ERAS.length &&
+    check(totals.sequences === expectedCount && totals.stages === expectedStages && totals.eras === ALL_ERAS.length &&
       Object.keys(sequences.byEra).length === ALL_ERAS.length,
       'sequences: incorrect totals');
     for (const era of ['base', ...ALL_ERAS]) {
       const catalog = era === 'base' ? base : sequences.byEra[era];
-      check(Object.keys(catalog).length === 3, era + ': unexpected sequence count');
-      for (const [id, length] of Object.entries({ yom_kippur: 13, tamid: 11, korbanos: 10 })) {
+      check(Object.keys(catalog).length === expectedCount, era + ': unexpected sequence count');
+      for (const [id, length] of Object.entries(EXPECTED_SEQUENCES)) {
         const seq = catalog[id];
         check(seq.id === id && seq.stages.length === length && new Set(seq.stages.map(s => s.id)).size === length,
           era + ': invalid stages in ' + id);
@@ -569,6 +586,7 @@ function validateStudyData(data, manifest, check) {
           const camera = s.cameraAmos;
           check(text(s.id) && s.id === base[id].stages[i]?.id && s.durationSec > 0 &&
             (id !== 'korbanos' || s.sceneState.korbanStage === s.id) &&
+            (!id.startsWith('korban_') || Boolean(s.sceneState.korbanStage)) &&
             vector(camera.pos) && vector(camera.target) && camera.fov > 0 && camera.fov < 180 &&
             [s.en, s.he].every(t => text(t.title) && text(t.narration) && t.citations.length &&
               t.citations.every(c => text(c.work) && text(c.ref))), era + ': invalid stage ' + s.id);
