@@ -13,6 +13,7 @@ import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
+import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
 
 export type { GroundAerialUniformRefs, SkyUniformRefs, TerrainClearUniformRefs, TslSceneBridge } from '../materials/tslShaders';
@@ -47,6 +48,8 @@ export interface WebGpuRuntimeHandle {
   };
   /** The caller owns the returned target, including its texture. */
   bakeEnvironment(skyUniforms: SkyUniformRefs, bridge: TslSceneBridge, size: number): ReturnType<PMREMGenerator['fromScene']>;
+  /** Bake the warm Sanctuary-rotunda / softbox PMREM used by Keilim 3D Studio. */
+  bakeStudioEnvironment(size: number): ReturnType<PMREMGenerator['fromScene']>;
   /** Bake live Heichal and optional Devir HDR PMREM reflection probes via WebGPU CubeCamera. */
   bakeInteriorProbes(
     scene: THREE.Scene,
@@ -448,6 +451,14 @@ export async function initWebGpuRuntime(_options: {
           else copySkyUniforms(envRig.sky, sky);
           bridge.syncFrame();
           return pmrem.fromScene(envRig.scene, 0.015, 0.1, 1000, { size });
+        },
+        bakeStudioEnvironment: (size) => {
+          const rig = createStudioEnvironmentScene();
+          try {
+            return pmrem.fromScene(rig.scene, 0.02, 0.1, 100, { size });
+          } finally {
+            rig.dispose();
+          }
         },
         bakeInteriorProbes: (scene, heichalPos, devirPos) => {
           if (!interiorCubeTarget || !interiorCubeCamera) {

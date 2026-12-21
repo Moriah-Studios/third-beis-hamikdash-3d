@@ -3605,6 +3605,7 @@ async function boot(): Promise<Temple> {
       keilimControls.dispose();
       keilimControls = undefined;
     }
+    engine.setStudioEnvironment(false);
     if (studioSaved) {
       subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
       certaintyLens?.setActive(certaintyOn, certaintyRootsForLenses());
@@ -3762,6 +3763,7 @@ async function boot(): Promise<Temple> {
           camTarget: camTarget.clone(),
         };
         engine.setTimeOfDay('midday');
+        engine.setStudioEnvironment(true);
         engine.scene.background = STUDIO_BG;
         if (engine.scene.fog && 'density' in engine.scene.fog) {
           (engine.scene.fog as THREE.FogExp2).density = 0;

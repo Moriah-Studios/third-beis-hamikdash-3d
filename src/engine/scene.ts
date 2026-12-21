@@ -36,6 +36,13 @@ import type {
   WebGpuRuntimeHandle,
 } from './webgpuRuntime';
 import { tagSource } from './sourceTags';
+import {
+  STUDIO_ENVIRONMENT_INTENSITY,
+  STUDIO_HEMISPHERE_GROUND,
+  STUDIO_HEMISPHERE_INTENSITY,
+  STUDIO_HEMISPHERE_SKY,
+  createStudioEnvironmentScene,
+} from './studioEnvironment';
 import { SANCTUARY_RADIOSITY_SH } from '../data/sanctuaryRadiosity';
 import { createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette } from '../builders/sculptedOrnamentLoader';
 import { VisibilitySet, registerPatches, simplifyGeometry, indexGeometry } from './visibility';
@@ -928,6 +935,18 @@ function bakeEnvironment(
   u.uSkyDecode.value = envSkyBaker.decode;
   envSkyBaker.bake(renderer, u);
   return pmrem.fromScene(rig.scene, 0.015, 0.1, 1000, { size });
+}
+
+/**
+ * Bake the warm Sanctuary-rotunda / softbox PMREM used by Keilim 3D Studio.
+ */
+function bakeStudioEnvironment(pmrem: THREE.PMREMGenerator, size: number): THREE.WebGLRenderTarget {
+  const rig = createStudioEnvironmentScene();
+  try {
+    return pmrem.fromScene(rig.scene, 0.02, 0.1, 100, { size });
+  } finally {
+    rig.dispose();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3712,6 +3731,8 @@ export class TempleEngine {
   private currentExposure = 0.74 * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
   private exposureSnapped = false;
   private readonly environments = new Map<SolarKey | number, { texture: THREE.Texture; dispose(): void }>();
+  private studioEnvironmentActive = false;
+  private studioEnvTarget: { texture: THREE.Texture; dispose(): void } | null = null;
   private environmentKey: SolarKey | number = 'tamid_morning';
   private environmentLight = PRESETS.tamid_morning;
   private readonly stepLight = structuredClone(PRESETS.tamid_morning);
@@ -4217,7 +4238,46 @@ export class TempleEngine {
     this.applyPreset(mixPresets(fromPreset, toPreset, amount, this.mixedLight), key, light);
   }
 
+  private disposeStudioEnvironment(): void {
+    if (!this.studioEnvTarget) return;
+    if (this.scene.environment === this.studioEnvTarget.texture) this.scene.environment = null;
+    this.studioEnvTarget.dispose();
+    this.studioEnvTarget = null;
+  }
+
+  private applyStudioLightingOverrides(): void {
+    this.scene.environmentIntensity = STUDIO_ENVIRONMENT_INTENSITY;
+    this.hemisphere.color.setRGB(...STUDIO_HEMISPHERE_SKY);
+    this.hemisphere.groundColor.setRGB(...STUDIO_HEMISPHERE_GROUND);
+    this.hemisphere.intensity = STUDIO_HEMISPHERE_INTENSITY;
+    this.interiorRadiosity.intensity = 0;
+  }
+
+  /** Switch between the outdoor solar PMREM and the warm Sanctuary-rotunda PMREM for Keilim 3D Studio. */
+  setStudioEnvironment(active: boolean): void {
+    if (this.disposed) return;
+    if (active === this.studioEnvironmentActive) {
+      if (active && !this.studioEnvTarget && !this.contextLost) this.selectEnvironment();
+      return;
+    }
+    this.studioEnvironmentActive = active;
+    if (active) {
+      this.selectEnvironment();
+      this.applyStudioLightingOverrides();
+      this.targetExposure = this.light.exposure * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+      if (!this.exposureSnapped || isCapture()) {
+        this.currentExposure = this.targetExposure;
+        this.exposureSnapped = true;
+      }
+      this.renderer.toneMappingExposure = this.currentExposure;
+    } else {
+      this.disposeStudioEnvironment();
+      this.applyPreset(this.light, this.environmentKey, this.environmentLight);
+    }
+  }
+
   private resetEnvironments(): void {
+    this.disposeStudioEnvironment();
     this.scene.environment = null;
     for (const env of this.environments.values()) env.dispose();
     this.environments.clear();
@@ -4226,6 +4286,16 @@ export class TempleEngine {
 
   private selectEnvironment(): void {
     if (this.contextLost) return;
+    if (this.studioEnvironmentActive) {
+      if (!this.studioEnvTarget) {
+        const studioSize = isFastPreset(this.qualityPreset) ? 128 : 256;
+        this.studioEnvTarget = this.webgpu
+          ? this.webgpu.bakeStudioEnvironment(studioSize)
+          : bakeStudioEnvironment(this.pmrem!, studioSize);
+      }
+      this.scene.environment = this.studioEnvTarget.texture;
+      return;
+    }
     const key = this.environmentKey;
     let env = this.environments.get(key);
     if (env) {
@@ -4326,6 +4396,7 @@ export class TempleEngine {
     this.pruneRoomLights();
     for (const light of this.roomLights.keys()) this.lightRoom(light);
     this.setInterior(this.interior);
+    if (this.studioEnvironmentActive) this.applyStudioLightingOverrides();
     this.contactPass?.setSunDirection(u.uSunDirection.value, p.moon);
     const grStrength = p.moon > 0.5 ? 0 : (0.14 + 0.16 * p.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value);
     this.godrays?.setSun(u.uSunDirection.value, this.sun.color, grStrength);
@@ -4490,6 +4561,16 @@ export class TempleEngine {
    */
   setInterior(amount: number): void {
     this.interior = THREE.MathUtils.clamp(amount, 0, 1);
+    if (this.studioEnvironmentActive) {
+      this.applyStudioLightingOverrides();
+      this.targetExposure = this.light.exposure * (USE_AGX ? AGX_EXPOSURE_SCALE : 1);
+      if (!this.exposureSnapped || isCapture()) {
+        this.currentExposure = this.targetExposure;
+        this.exposureSnapped = true;
+      }
+      this.renderer.toneMappingExposure = this.currentExposure;
+      return;
+    }
     const p = this.light;
     const dim = lerp(1, 0.34, this.interior);
     this.scene.environmentIntensity = p.environment * dim;
@@ -4989,7 +5070,7 @@ export class TempleEngine {
       this.skyDirty = true;
     }
     // Lazily refresh Sanctuary interior probes after solar scrubbing once the camera enters the House.
-    if (this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
+    if (!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
       && (this.visibility.exact || Math.abs(elapsed - this.lastInteriorBakeTime) >= 1.5)) {
       this.bakeInteriorReflection();
     }
@@ -5061,7 +5142,7 @@ export class TempleEngine {
     } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
-    if (this.interior > 0.001) this.updateInteriorRadiosity(eye.x);
+    if (!this.studioEnvironmentActive && this.interior > 0.001) this.updateInteriorRadiosity(eye.x);
     // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(
       Math.abs(eye.x) - PLATFORM_HALF, Math.abs(eye.z) - PLATFORM_HALF, eye.y - 109 * AMAH, 0);
@@ -5287,6 +5368,7 @@ export class TempleEngine {
     this.floraSwapper?.dispose();
     this.terrain?.dispose();
     this.materials.dispose();
+    this.disposeStudioEnvironment();
     for (const env of this.environments.values()) env.dispose();
     this.environments.clear();
     this.pmrem?.dispose();

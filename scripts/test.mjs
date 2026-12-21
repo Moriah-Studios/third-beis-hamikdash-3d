@@ -13023,6 +13023,7 @@ async function main() {
     await checkWalkingBiomechanics();
     await checkPass125SpokenChabadYiddishFullCoverage(vite);
     await checkPass131KorbanosActionDetail(vite);
+    await checkKeilimStudioEnvironment(vite);
 
     console.log('\nPass #6 Playthrough Camera & East Gate');
     const { FESTIVAL_SITES } = await vite.ssrLoadModule('/src/data/events.ts');
@@ -16010,7 +16011,7 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
     assert.ok(workerSrc.includes(field), `worker/index.ts must parse & render ${field}`);
   }
 
-  console.log(`  PASS  Pass #125: ${checkedStrings} spoken Chabad Yiddish strings, 100% catalog parity, lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.32.0`);
+  console.log(`  PASS  Pass #125: ${checkedStrings} spoken Chabad Yiddish strings, 100% catalog parity, lazy imports, runtime overlays, sw mikdash-v${swVer} & changelog 1.33.0`);
 }
 
 async function checkPass131KorbanosActionDetail(vite) {
@@ -16202,6 +16203,54 @@ async function checkPass131KorbanosActionDetail(vite) {
   assert.ok(swVer >= 67, `public/sw.js CACHE_NAME must be >= mikdash-v67 (got ${swVer})`);
 
   console.log(`  PASS  Pass #131: animated Shechitah/Kabbalah/Hefsheit/Nituach/Melichah/Ma'arachah, 36 sub-views, 6-era runtime checks, Tamid overlay safety, MAKE_WAY, 6 locales, sw mikdash-v${swVer} & changelog 1.32.0`);
+}
+
+async function checkKeilimStudioEnvironment(vite) {
+  console.log('\nKeilim 3D Studio Dedicated Warm Rotunda PMREM Environment');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const studioMod = await vite.ssrLoadModule('/src/engine/studioEnvironment.ts');
+  const rig = studioMod.createStudioEnvironmentScene();
+  let meshCount = 0;
+  rig.scene.traverse((obj) => {
+    assert.ok(!obj.isPointLight && !obj.isLight, 'studioEnvironment must contain zero lights');
+    if (obj.isMesh) {
+      meshCount++;
+      assert.ok(obj.material?.isMeshBasicMaterial && !obj.material?.isShaderMaterial,
+        `studioEnvironment mesh ${obj.name} must use MeshBasicMaterial (zero ShaderMaterial)`);
+      assert.equal(obj.material.toneMapped, false, `studioEnvironment mesh ${obj.name} must set toneMapped: false`);
+    }
+  });
+  assert.ok(meshCount >= 15, `Expected >= 15 meshes in studio environment scene, got ${meshCount}`);
+  rig.dispose();
+
+  const sceneSrc = read('src/engine/scene.ts');
+  assert.ok(sceneSrc.includes('setStudioEnvironment(active: boolean): void'), 'scene.ts must define setStudioEnvironment');
+  assert.ok(sceneSrc.includes('function bakeStudioEnvironment('), 'scene.ts must define bakeStudioEnvironment');
+  assert.ok(sceneSrc.includes('private disposeStudioEnvironment(): void'), 'scene.ts must define disposeStudioEnvironment');
+  const resetFn = sceneSrc.match(/private resetEnvironments\(\): void \{[\s\S]*?\n  \}/);
+  assert.ok(resetFn && resetFn[0].includes('this.disposeStudioEnvironment();'), 'resetEnvironments must call disposeStudioEnvironment()');
+  const disposeFn = sceneSrc.match(/dispose\(\): void \{\s*if \(this\.disposed\) return;[\s\S]*?\n  \}/);
+  assert.ok(disposeFn && disposeFn[0].includes('this.disposeStudioEnvironment();'), 'TempleEngine.dispose must call disposeStudioEnvironment()');
+  assert.ok(sceneSrc.includes('!this.studioEnvironmentActive && this.interior > 0.001) this.updateInteriorRadiosity'),
+    'render() must guard updateInteriorRadiosity with !this.studioEnvironmentActive');
+  assert.ok(sceneSrc.includes('!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05'),
+    'update() must guard bakeInteriorReflection with !this.studioEnvironmentActive');
+
+  const webgpuSrc = read('src/engine/webgpuRuntime.ts');
+  assert.ok(webgpuSrc.includes('bakeStudioEnvironment(') && webgpuSrc.includes('bakeStudioEnvironment: (size) =>'),
+    'webgpuRuntime.ts must define bakeStudioEnvironment');
+
+  const keilimSrc = read('src/builders/keilimInspector.ts');
+  const cloneFn = keilimSrc.match(/function cloneIsolatedMaterial\([\s\S]*?\n\}/);
+  assert.ok(cloneFn && cloneFn[0].includes('if (cloned.envMap) cloned.envMap = null;'),
+    'cloneIsolatedMaterial must clear inherited cloned.envMap so vessels share the studio PMREM');
+
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('engine.setStudioEnvironment(true);') && mainSrc.includes('engine.setStudioEnvironment(false);'),
+    'main.ts must toggle engine.setStudioEnvironment(true/false) on Studio open/close');
+
+  console.log(`  PASS  Studio PMREM rig (${meshCount} MeshBasicMaterial meshes, 0 lights, 0 shaders), WebGL2+WebGPU bakers, envMap clear & lifecycle guards verified`);
 }
 
 main().catch((err) => {

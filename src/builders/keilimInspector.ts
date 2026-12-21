@@ -1367,6 +1367,7 @@ function cloneIsolatedMaterial(src: THREE.Material, isXrayTarget: boolean, hasVe
   if (src.customProgramCacheKey) cloned.customProgramCacheKey = src.customProgramCacheKey;
   if (isStandard(cloned)) {
     cloned.defines = { ...cloned.defines, TB_NO_POINT_LIGHTS: '' };
+    if (cloned.envMap) cloned.envMap = null;
     // Guard against vertexColors:true on geometries that lack a vertex color attribute (prevents black gold!).
     if (cloned.vertexColors && !hasVertexColor) {
       cloned.vertexColors = false;
