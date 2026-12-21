@@ -112,7 +112,7 @@ const [huldahX, huldahZ] = HERODIAN_WORLD_METERS.doubleGate;
 // at z=809.6 m to Tyropoeon landing below Robinson's Arch; ~598 m from Shiloach Pool center to SW corner).
 const PILGRIMAGE_PATH: readonly [number, number][] = [
   [-96.4, 809.6], // 0: outer face of Shiloach Pool north coping (pool north steps at z=812.6)
-  [-96.4, 806.1], // 1: flat 3.5 m north landing before stepped climb
+  [-96.4, 806.1], // 1: 3.5 m stepped approach rising from Shiloach north coping onto lower Tyropoeon grade
   [-102.0, 760.0], // 2: lower Tyropoeon stepped climb (drainage channel directly beneath)
   [-108.0, 710.0], // 3
   [-114.5, 658.0], // 4
@@ -997,11 +997,12 @@ function addRoadStrip(
       curbParts.push(applyBoxUV(footing, TILE_METERS.jerusalemLimestone));
       footing.dispose();
       if (curbHeight > 0) {
+        const curbSkirt = Math.min(skirtDepth, 6.0);
         for (const side of [-1, 1] as const) {
           const opening = pts === PILGRIMAGE_PATH && openCurb(mz, side);
           const lip = opening ? 0.08 : curbHeight;
-          const curbRaw = treadBox(lip + 2.5, 0.9, side * (half + 0.45))
-            .translate(mx, gy + lip * 0.5 - 1.25, mz);
+          const curbRaw = treadBox(lip + curbSkirt, 0.9, side * (half + 0.45))
+            .translate(mx, gy + (lip - curbSkirt) * 0.5, mz);
           const curb = curbRaw.toNonIndexed();
           curbRaw.dispose();
           curbParts.push(applyBoxUV(curb, curbTile));
@@ -1622,8 +1623,18 @@ function buildArchaeologicalLandmarks(
     }
     const plazaSouthY = plazaSouthSample + pClear + plazaLift;
     const plazaNorthY = plazaNorthSample + pClear + plazaLift;
+    const [s1x, s1z] = PILGRIMAGE_PATH[1]!;
+    const [s2x, s2z] = PILGRIMAGE_PATH[2]!;
+    const s1Yaw = Math.atan2(s1z - s2z, s2x - s1x);
+    const s1Nx = Math.sin(s1Yaw);
+    const s1Nz = Math.cos(s1Yaw);
+    const shiloachLandingY = Math.max(
+      terrainHeightAt(s1x, s1z),
+      terrainHeightAt(s1x + s1Nx * 5.2, s1z + s1Nz * 5.2),
+      terrainHeightAt(s1x - s1Nx * 5.2, s1z - s1Nz * 5.2),
+    ) + pClear;
     addRoadStrip(pave, stone, PILGRIMAGE_PATH, 8.6, paveTile, shishTile, 2.5, pClear, 0.78, 15,
-      { 0: rimY, 5: plazaSouthY, 6: plazaNorthY, 15: -70 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
+      { 0: rimY, 1: shiloachLandingY, 5: plazaSouthY, 6: plazaNorthY, 15: -70 * AMAH }, roads.herodian, { plaza: plazaParts, covers });
     const lids = own(new THREE.InstancedMesh(own(drainCoverGeometry()), mats.shish, covers.length));
     lids.name = 'pilgrimage-two-hole-covers';
     covers.forEach((matrix, i) => {

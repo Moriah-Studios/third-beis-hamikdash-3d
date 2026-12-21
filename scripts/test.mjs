@@ -2302,6 +2302,81 @@ async function checkPass19(vite) {
       assert.ok(clear >= 0.25, `Lower Plaza clearance at f=${f.toFixed(2)}, dx=${dx} must be >= +0.25 m (got ${clear.toFixed(2)} m)`);
     }
   }
+  // Verify Pilgrimage Road Shiloach north junction is pinned to prevent excavated-endpoint overshoot
+  assert.ok(
+    jerusalemSrc.includes('{ 0: rimY, 1: shiloachLandingY, 5: plazaSouthY, 6: plazaNorthY, 15: -70 * AMAH }'),
+    'Pilgrimage Road must pin index 1 (shiloachLandingY) so the excavated Shiloach rim cannot overshoot tread height',
+  );
+  {
+    const shiloachRim = -86.2;
+    const pClear = 0.55;
+    const minClear = 0.45;
+    const half = 8.6 / 2;
+    const sampleHalf = half + 0.9;
+    const [s1x, s1z] = roadPts[1];
+    const [s2x, s2z] = roadPts[2];
+    const s1Yaw = Math.atan2(s1z - s2z, s2x - s1x);
+    const s1Nx = Math.sin(s1Yaw), s1Nz = Math.cos(s1Yaw);
+    const shiloachLandingY = Math.max(
+      terrainHeightAt(s1x, s1z),
+      terrainHeightAt(s1x + s1Nx * sampleHalf, s1z + s1Nz * sampleHalf),
+      terrainHeightAt(s1x - s1Nx * sampleHalf, s1z - s1Nz * sampleHalf),
+    ) + pClear;
+    const fixed = { 0: shiloachRim, 1: shiloachLandingY };
+    let prevGy = null;
+    for (const s of [0, 1]) {
+      const [ax, az] = roadPts[s];
+      const [bx, bz] = roadPts[s + 1];
+      const dist = Math.hypot(bx - ax, bz - az);
+      const rise = Math.abs(fixed[s + 1] - fixed[s]);
+      const n = Math.max(1, Math.round(dist / 2.5), Number.isFinite(rise) ? Math.ceil(rise / 0.19) : 0);
+      const yaw = Math.atan2(az - bz, bx - ax);
+      const len = dist / n;
+      const nx = Math.sin(yaw), nz = Math.cos(yaw);
+      const tx = Math.cos(yaw), tz = -Math.sin(yaw);
+      const endpointMax = (ex, ez) => Math.max(
+        terrainHeightAt(ex, ez),
+        terrainHeightAt(ex + nx * sampleHalf, ez + nz * sampleHalf),
+        terrainHeightAt(ex - nx * sampleHalf, ez - nz * sampleHalf),
+      );
+      for (let i = 0; i < n; i++) {
+        const mx = ax + ((bx - ax) * (i + 0.5)) / n;
+        const mz = az + ((bz - az) * (i + 0.5)) / n;
+        const t = (i + 0.5) / n;
+        let treadTerrainMax = -Infinity;
+        for (const ds of [-len * 0.5, 0, len * 0.5]) {
+          for (const dw of [-sampleHalf, -half * 0.5, 0, half * 0.5, sampleHalf]) {
+            treadTerrainMax = Math.max(treadTerrainMax, terrainHeightAt(mx + tx * ds + nx * dw, mz + tz * ds + nz * dw));
+          }
+        }
+        const grade = treadTerrainMax + pClear;
+        const start = fixed[s], end = fixed[s + 1];
+        const rawGy = start !== undefined && end !== undefined
+          ? start + (end - start) * t
+          : grade + (start === undefined ? 0 : (start - endpointMax(ax, az) - pClear) * (1 - t))
+            + (end === undefined ? 0 : (end - endpointMax(bx, bz) - pClear) * t);
+        const gy = Math.max(rawGy, treadTerrainMax + minClear);
+        if (s === 0 && i === 0) {
+          assert.ok(
+            gy >= shiloachRim && gy <= shiloachRim + 0.25,
+            `First Pilgrimage Road tread off Shiloach coping must be in [${shiloachRim}, ${shiloachRim + 0.25}] m (got ${gy.toFixed(3)} m)`,
+          );
+        }
+        if (prevGy !== null) {
+          const dy = gy - prevGy;
+          assert.ok(
+            dy >= -0.01 && dy <= 0.45,
+            `Pilgrimage Road step at s=${s} i=${i} must rise smoothly in [-0.01, 0.45] m (got dy=${dy.toFixed(3)} m, ${prevGy.toFixed(3)} -> ${gy.toFixed(3)})`,
+          );
+        }
+        assert.ok(
+          gy - treadTerrainMax >= minClear - 1e-6,
+          `Pilgrimage Road clearance at s=${s} i=${i} must be >= ${minClear} m (got ${(gy - treadTerrainMax).toFixed(3)} m)`,
+        );
+        prevGy = gy;
+      }
+    }
+  }
   // Verify two-tier wall helpers & source tag exist (split south/west zones since Pass #35)
   assert.ok(
     jerusalemSrc.includes("{ parts: [outerWalls.south], source: 'jerusalem_city_walls_circuit' }")
