@@ -21,6 +21,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.28.1',
+    released: '2026-12-20',
+    date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },
+    title: {
+      en: 'Movable & Dismissible In-App Translation Review Controls',
+      he: 'הזזה וסגירה של סרגל וחלונית סקירת התרגומים בתוך היישום',
+    },
+    en: [
+      'Translators can now dismiss the floating in-app review bar with one click or drag it anywhere on screen (persisting its position for the session), with improved default placement clear of the side rail and mobile bottom dock.',
+      'The in-app translation suggestion dialog can now be dragged by its header to inspect the 3D scene and underlying controls while editing.',
+    ],
+    he: [
+      'סוקרי התרגומים יכולים כעת לסגור את סרגל הסקירה הצף בלחיצה אחת או לגרור אותו לכל מקום במסך (תוך שמירת מיקומו במשך ההפעלה), עם מיקום ברירת מחדל נקי שאינו מכסה את סרגל הצד או הסרגל התחתון בנייד.',
+      'ניתן כעת לגרור את חלונית הצעת התרגום דרך הכותרת שלה כדי לצפות בסצנה התלת־ממדית ובפקדים שמאחוריה תוך כדי עריכה.',
+    ],
+  },
+  {
     version: '1.28.0',
     released: '2026-12-20',
     date: { en: 'December 20, 2026', he: '20 בדצמבר 2026' },

@@ -199,6 +199,8 @@ const LABELS = {
   },
   pwRequiredAction: { en: 'Update password', he: 'עדכון סיסמה', yi: 'בייטן פּאַסוואָרד' },
   dismiss: { en: 'Dismiss', he: 'סגירה', yi: 'פאַרמאַכן' },
+  dragMove: { en: 'Drag to move', he: 'גרירה להזזה', yi: 'שלעפּן צו רוקן' },
+  hideBar: { en: 'Hide review bar', he: 'הסתרת סרגל הסקירה', yi: 'באַהאַלטן סקירה־פּאַס' },
   modalTitle: { en: 'Suggest Translation', he: 'הצעת שיפור לתרגום', yi: 'פאָרלייגן אַן איבערזעצונג' },
   matchedEntry: { en: 'Matched text entry', he: 'ערך תואם במאגר', yi: 'פּאַסיגער ווערט' },
   customEntry: { en: 'Custom in-app text (manual review)', he: 'טקסט חופשי ביישום (סקירה ידנית)', yi: 'אַלגעמיינער טעקסט אינעם אַפּ' },
@@ -268,6 +270,138 @@ function captureFromSelection(root: HTMLElement): CapturedSelection | null {
   };
 }
 
+const PILL_POS_STORAGE_KEY = 'mikdash-ir-pill-pos';
+const DRAG_MARGIN = 8;
+const GRIP_SVG = '<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">'
+  + '<circle cx="2.5" cy="2.5" r="1.25"/><circle cx="7.5" cy="2.5" r="1.25"/>'
+  + '<circle cx="2.5" cy="7" r="1.25"/><circle cx="7.5" cy="7" r="1.25"/>'
+  + '<circle cx="2.5" cy="11.5" r="1.25"/><circle cx="7.5" cy="11.5" r="1.25"/>'
+  + '</svg>';
+
+function clampElementPos(el: HTMLElement, left: number, top: number): { left: number; top: number } {
+  const rect = el.getBoundingClientRect();
+  const w = Math.max(48, rect.width || el.offsetWidth || 160);
+  const h = Math.max(36, rect.height || el.offsetHeight || 44);
+  const maxLeft = Math.max(DRAG_MARGIN, window.innerWidth - w - DRAG_MARGIN);
+  const maxTop = Math.max(DRAG_MARGIN, window.innerHeight - h - DRAG_MARGIN);
+  return {
+    left: Math.round(Math.max(DRAG_MARGIN, Math.min(maxLeft, left))),
+    top: Math.round(Math.max(DRAG_MARGIN, Math.min(maxTop, top))),
+  };
+}
+
+interface DraggableHandle {
+  applyPosition(left: number, top: number): void;
+  reclamp(): void;
+  reset(): void;
+}
+
+function attachElementDrag(
+  el: HTMLElement,
+  opts: {
+    readonly signal: AbortSignal;
+    readonly isHandle: (target: Element | null) => boolean;
+    readonly storageKey?: string;
+  },
+): DraggableHandle {
+  let moved = false;
+  let dragging = false;
+  let activePointerId = -1;
+  let startX = 0;
+  let startY = 0;
+  let originLeft = 0;
+  let originTop = 0;
+  let curLeft = 0;
+  let curTop = 0;
+
+  const applyPosition = (left: number, top: number): void => {
+    const clamped = clampElementPos(el, left, top);
+    curLeft = clamped.left;
+    curTop = clamped.top;
+    moved = true;
+    el.classList.add('is-moved');
+    el.style.left = `${curLeft}px`;
+    el.style.top = `${curTop}px`;
+  };
+
+  const persist = (): void => {
+    if (!opts.storageKey || !moved) return;
+    try {
+      sessionStorage.setItem(opts.storageKey, JSON.stringify({ left: curLeft, top: curTop }));
+    } catch {
+      // Ignore storage quota/privacy mode errors.
+    }
+  };
+
+  if (opts.storageKey) {
+    try {
+      const raw = sessionStorage.getItem(opts.storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { left?: unknown; top?: unknown } | null;
+        if (parsed && typeof parsed.left === 'number' && typeof parsed.top === 'number'
+          && Number.isFinite(parsed.left) && Number.isFinite(parsed.top)) {
+          requestAnimationFrame(() => {
+            if (!opts.signal.aborted && el.isConnected) applyPosition(parsed.left as number, parsed.top as number);
+          });
+        }
+      }
+    } catch {
+      // Ignore invalid stored position.
+    }
+  }
+
+  el.addEventListener('pointerdown', (ev: PointerEvent) => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    const target = ev.target instanceof Element ? ev.target : null;
+    if (!opts.isHandle(target)) return;
+    const rect = el.getBoundingClientRect();
+    dragging = true;
+    activePointerId = ev.pointerId;
+    startX = ev.clientX;
+    startY = ev.clientY;
+    originLeft = rect.left;
+    originTop = rect.top;
+    el.classList.add('is-dragging');
+    try { el.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+    ev.preventDefault();
+  }, { signal: opts.signal });
+
+  el.addEventListener('pointermove', (ev: PointerEvent) => {
+    if (!dragging || ev.pointerId !== activePointerId) return;
+    const dx = ev.clientX - startX;
+    const dy = ev.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) < 3) return;
+    applyPosition(originLeft + dx, originTop + dy);
+  }, { signal: opts.signal });
+
+  const endDrag = (ev: PointerEvent): void => {
+    if (!dragging || ev.pointerId !== activePointerId) return;
+    dragging = false;
+    activePointerId = -1;
+    el.classList.remove('is-dragging');
+    try { if (el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+    persist();
+  };
+
+  el.addEventListener('pointerup', endDrag, { signal: opts.signal });
+  el.addEventListener('pointercancel', endDrag, { signal: opts.signal });
+
+  return {
+    applyPosition,
+    reclamp() {
+      if (moved && el.isConnected && !el.hidden) applyPosition(curLeft, curTop);
+    },
+    reset() {
+      moved = false;
+      dragging = false;
+      activePointerId = -1;
+      el.classList.remove('is-moved', 'is-dragging');
+      el.style.left = '';
+      el.style.top = '';
+    },
+  };
+}
+
 export function createInlineReviewer(options: InlineReviewerOptions): InlineReviewerController {
   const { reviewer, mustChangePassword, getLang, getEra } = options;
   const listeners = new AbortController();
@@ -275,6 +409,7 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
 
   let currentLang: Lang = getLang();
   let paused = false;
+  let pillDismissed = false;
   let modalOpen = false;
   let disposed = false;
   let selectionTimer = 0;
@@ -303,15 +438,22 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
       const lang = currentLang;
       notice.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
       notice.lang = lang;
-      notice.innerHTML = `<span class="ir-pill-text">${escapeHtml(tr(lang, 'pwRequiredTitle'))}</span>`
+      notice.innerHTML = `<span class="ir-grip" data-ir="drag-handle" title="${escapeHtml(tr(lang, 'dragMove'))}" aria-label="${escapeHtml(tr(lang, 'dragMove'))}">${GRIP_SVG}</span>`
+        + `<span class="ir-pill-text">${escapeHtml(tr(lang, 'pwRequiredTitle'))}</span>`
         + `<a class="ir-pill-link" href="/translate?lang=${encodeURIComponent(lang)}">${escapeHtml(tr(lang, 'pwRequiredAction'))}</a>`
-        + `<button type="button" class="ir-pill-btn" data-ir="dismiss-warn" aria-label="${escapeHtml(tr(lang, 'dismiss'))}">×</button>`;
+        + `<button type="button" class="ir-pill-close" data-ir="dismiss-warn" aria-label="${escapeHtml(tr(lang, 'dismiss'))}" title="${escapeHtml(tr(lang, 'dismiss'))}">×</button>`;
     };
     notice.addEventListener('click', (ev) => {
       if ((ev.target as Element | null)?.closest('[data-ir="dismiss-warn"]')) {
         notice.remove();
       }
     }, { signal });
+    const noticeDrag = attachElementDrag(notice, {
+      signal,
+      storageKey: PILL_POS_STORAGE_KEY,
+      isHandle: (target) => Boolean(target && (!target.closest('button, a') || target.closest('[data-ir="drag-handle"]'))),
+    });
+    window.addEventListener('resize', () => noticeDrag.reclamp(), { signal });
     renderNotice();
     root.appendChild(notice);
     return {
@@ -361,7 +503,7 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   root.append(pill, floatBtn, backdrop);
 
   const syncReviewerBodyClass = (): void => {
-    document.body.classList.toggle('is-reviewer-active', !disposed && !paused && canReviewLang(currentLang));
+    document.body.classList.toggle('is-reviewer-active', !disposed && !paused && !pillDismissed && canReviewLang(currentLang));
   };
 
   const hideFloat = (): void => {
@@ -369,18 +511,40 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
     floatBtn.inert = true;
   };
 
+  const pillDrag = attachElementDrag(pill, {
+    signal,
+    storageKey: PILL_POS_STORAGE_KEY,
+    isHandle: (target) => Boolean(target && (!target.closest('button, a') || target.closest('[data-ir="drag-handle"]'))),
+  });
+
+  const modalDrag = attachElementDrag(modal, {
+    signal,
+    isHandle: (target) => Boolean(target && target.closest('.ir-head') && !target.closest('button, a')),
+  });
+
   const renderPill = (): void => {
+    if (pillDismissed) {
+      pill.hidden = true;
+      pill.inert = true;
+      syncReviewerBodyClass();
+      return;
+    }
     const lang = currentLang;
     const badge = LANG_BADGE[lang];
     const allowed = canReviewLang(lang);
+    pill.hidden = false;
+    pill.inert = false;
     pill.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
     pill.lang = lang;
     pill.classList.toggle('is-paused', paused || !allowed);
-    pill.innerHTML = `<span class="ir-pill-badge" dir="ltr">${badge.short}</span>`
+    pill.innerHTML = `<span class="ir-grip" data-ir="drag-handle" title="${escapeHtml(tr(lang, 'dragMove'))}" aria-label="${escapeHtml(tr(lang, 'dragMove'))}">${GRIP_SVG}</span>`
+      + `<span class="ir-pill-badge" dir="ltr">${badge.short}</span>`
       + `<button type="button" class="ir-pill-btn" data-ir="toggle-pause" aria-pressed="${paused}" title="${escapeHtml(tr(lang, paused ? 'resume' : 'pause'))}">`
       + `${escapeHtml(tr(lang, paused ? 'resume' : 'pause'))}</button>`
-      + `<a class="ir-pill-link" href="/translate?lang=${encodeURIComponent(lang)}">${escapeHtml(tr(lang, 'workbench'))}</a>`;
+      + `<a class="ir-pill-link" href="/translate?lang=${encodeURIComponent(lang)}">${escapeHtml(tr(lang, 'workbench'))}</a>`
+      + `<button type="button" class="ir-pill-close" data-ir="dismiss-pill" aria-label="${escapeHtml(tr(lang, 'hideBar'))}" title="${escapeHtml(tr(lang, 'hideBar'))}">×</button>`;
     syncReviewerBodyClass();
+    pillDrag.reclamp();
   };
 
   const positionFloat = (rect: DOMRect): void => {
@@ -402,7 +566,7 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   };
 
   const checkSelection = (): void => {
-    if (disposed || paused || modalOpen || !canReviewLang(currentLang)) {
+    if (disposed || paused || pillDismissed || modalOpen || !canReviewLang(currentLang)) {
       hideFloat();
       return;
     }
@@ -512,8 +676,9 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
       }</div>`
       : (!options.dbConfigured ? `<div class="ir-status" data-kind="error" role="status">${escapeHtml(tr(lang, 'errDb'))}</div>` : '');
 
-    modal.innerHTML = `<header class="ir-head">
+    modal.innerHTML = `<header class="ir-head is-draggable" title="${escapeHtml(tr(lang, 'dragMove'))}">
         <div class="ir-head-title">
+          <span class="ir-grip" data-ir="drag-handle" aria-hidden="true">${GRIP_SVG}</span>
           <h2>${escapeHtml(tr(lang, 'modalTitle'))}</h2>
           <span class="ir-pill-badge" dir="ltr">${badge.short}</span>
         </div>
@@ -553,6 +718,7 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   const closeModal = (): void => {
     if (!modalOpen) return;
     modalOpen = false;
+    modalDrag.reset();
     backdrop.hidden = true;
     backdrop.inert = true;
     document.body.classList.remove('has-inline-review');
@@ -688,7 +854,15 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   }, { signal });
 
   pill.addEventListener('click', (ev) => {
-    if ((ev.target as Element | null)?.closest('[data-ir="toggle-pause"]')) {
+    const target = ev.target as Element | null;
+    if (target?.closest('[data-ir="dismiss-pill"]')) {
+      pillDismissed = true;
+      paused = true;
+      hideFloat();
+      renderPill();
+      return;
+    }
+    if (target?.closest('[data-ir="toggle-pause"]')) {
       paused = !paused;
       if (paused) hideFloat();
       renderPill();
@@ -740,6 +914,8 @@ export function createInlineReviewer(options: InlineReviewerOptions): InlineRevi
   }, { capture: true, signal });
   window.addEventListener('resize', () => {
     if (!floatBtn.hidden) hideFloat();
+    pillDrag.reclamp();
+    if (modalOpen) modalDrag.reclamp();
   }, { signal });
 
   renderPill();
