@@ -18577,6 +18577,7 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     xray.setVisible(true, 'bayis_sheni');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(-820, 80, 620), dir), 'eitam_lower_aqueduct', 'Extended Lower Aqueduct ribbon outside SW wall must return eitam_lower_aqueduct');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(-920, 80, 410), dir), 'eitam_lower_aqueduct', 'Extended Beis HaTevilah siphon ribbon outside SW wall must return eitam_lower_aqueduct');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(-78.43, 80, 34.13), dir), 'eitam_lower_aqueduct', 'Razor-vertical SW Azarah wall siphon riser must stay strictly aligned at (-78.43, 34.13)');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(84, 80, 24), dir), 'azarah_amah_channel', 'Middos 3:2 Azarah Amas HaMayim -> Kidron outflow ribbon must return azarah_amah_channel');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(58, 80, -580), dir), 'pools_of_bethesda_aqueducts', 'Extended Bethesda northern watershed ribbon outside Second Wall must return pools_of_bethesda_aqueducts');
     xray.setVisible(true, 'bayis_rishon');

@@ -40,7 +40,7 @@ interface SavedMaterialState {
 }
 
 interface PulseRibbon {
-  readonly curve: THREE.CatmullRomCurve3;
+  readonly curve: THREE.Curve<THREE.Vector3>;
   readonly beads: THREE.InstancedMesh;
   readonly beadCount: number;
   readonly speed: number;
@@ -705,6 +705,154 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   shlishiPickGroup.name = 'PickHydroBayisShlishi';
   pickable.add(rishonPickGroup, sheniPickGroup, shlishiPickGroup);
 
+  /**
+   * Build an exact masonry polyline `CurvePath` with straight `LineCurve3` runs joined by tight
+   * `QuadraticBezierCurve3` elbows (`cornerRadius` in metres, clamped to 45% of each adjacent run)
+   * so aqueducts and conduits make crisp 90° bends right at walls without Catmull-Rom overshoot.
+   */
+  const buildFilletedPath = (
+    rawPts: readonly (readonly [number, number, number])[],
+    cornerRadius: number,
+  ): { path: THREE.CurvePath<THREE.Vector3>; sampled: THREE.Vector3[] } => {
+    const pts = rawPts.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const path = new THREE.CurvePath<THREE.Vector3>();
+    const sampled: THREE.Vector3[] = [];
+    const pushUnique = (v: THREE.Vector3): void => {
+      if (sampled.length === 0 || sampled[sampled.length - 1]!.distanceToSquared(v) > 1e-6) {
+        sampled.push(v.clone());
+      }
+    };
+    if (pts.length <= 2) {
+      if (pts.length === 2) {
+        path.add(new THREE.LineCurve3(pts[0]!, pts[1]!));
+        pushUnique(pts[0]!);
+        pushUnique(pts[1]!);
+      }
+      return { path, sampled };
+    }
+    let cursor = pts[0]!.clone();
+    pushUnique(cursor);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = pts[i - 1]!;
+      const curr = pts[i]!;
+      const next = pts[i + 1]!;
+      const dIn = prev.distanceTo(curr);
+      const dOut = curr.distanceTo(next);
+      const r = Math.min(cornerRadius, dIn * 0.45, dOut * 0.45);
+      if (r < 0.05) {
+        if (cursor.distanceToSquared(curr) > 1e-6) {
+          path.add(new THREE.LineCurve3(cursor, curr.clone()));
+          pushUnique(curr);
+          cursor = curr.clone();
+        }
+        continue;
+      }
+      const pBefore = curr.clone().lerp(prev, r / dIn);
+      const pAfter = curr.clone().lerp(next, r / dOut);
+      if (cursor.distanceToSquared(pBefore) > 1e-6) {
+        path.add(new THREE.LineCurve3(cursor, pBefore.clone()));
+        pushUnique(pBefore);
+      }
+      const elbow = new THREE.QuadraticBezierCurve3(pBefore, curr.clone(), pAfter);
+      path.add(elbow);
+      const elbowPts = elbow.getPoints(6);
+      for (let k = 1; k < elbowPts.length; k++) pushUnique(elbowPts[k]!);
+      cursor = pAfter;
+    }
+    const end = pts[pts.length - 1]!;
+    if (cursor.distanceToSquared(end) > 1e-6) {
+      path.add(new THREE.LineCurve3(cursor, end.clone()));
+      pushUnique(end);
+    }
+    return { path, sampled };
+  };
+
+  /**
+   * Build an indexed, parallel-transported tube directly along `pts` so straight runs stay razor-straight
+   * and tight masonry corners never twist or cut across walls.
+   */
+  const buildPolylineTube = (
+    pts: readonly THREE.Vector3[],
+    radius: number,
+    radialSegments: number,
+  ): THREE.BufferGeometry => {
+    const n = pts.length;
+    const positions = new Float32Array(n * radialSegments * 3);
+    const normals = new Float32Array(n * radialSegments * 3);
+    const indices: number[] = [];
+
+    const tangents: THREE.Vector3[] = [];
+    for (let i = 0; i < n; i++) {
+      const prev = pts[Math.max(0, i - 1)]!;
+      const curr = pts[i]!;
+      const next = pts[Math.min(n - 1, i + 1)]!;
+      const t = new THREE.Vector3();
+      if (i === 0) t.subVectors(next, curr).normalize();
+      else if (i === n - 1) t.subVectors(curr, prev).normalize();
+      else {
+        const d1 = new THREE.Vector3().subVectors(curr, prev).normalize();
+        const d2 = new THREE.Vector3().subVectors(next, curr).normalize();
+        t.addVectors(d1, d2);
+        if (t.lengthSq() < 1e-6) t.copy(d2);
+        else t.normalize();
+      }
+      tangents.push(t);
+    }
+
+    const t0 = tangents[0]!;
+    const refUp = Math.abs(t0.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const normal = new THREE.Vector3().crossVectors(refUp, t0).normalize();
+    const binormal = new THREE.Vector3().crossVectors(t0, normal).normalize();
+    const rotQ = new THREE.Quaternion();
+    const dir = new THREE.Vector3();
+
+    for (let i = 0; i < n; i++) {
+      const ti = tangents[i]!;
+      if (i > 0) {
+        rotQ.setFromUnitVectors(tangents[i - 1]!, ti);
+        normal.applyQuaternion(rotQ).normalize();
+        binormal.crossVectors(ti, normal).normalize();
+        normal.crossVectors(binormal, ti).normalize();
+      }
+      const p = pts[i]!;
+      for (let j = 0; j < radialSegments; j++) {
+        const a = (j / radialSegments) * TAU;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        dir.set(
+          ca * normal.x + sa * binormal.x,
+          ca * normal.y + sa * binormal.y,
+          ca * normal.z + sa * binormal.z,
+        ).normalize();
+        const idx = (i * radialSegments + j) * 3;
+        positions[idx] = p.x + dir.x * radius;
+        positions[idx + 1] = p.y + dir.y * radius;
+        positions[idx + 2] = p.z + dir.z * radius;
+        normals[idx] = dir.x;
+        normals[idx + 1] = dir.y;
+        normals[idx + 2] = dir.z;
+      }
+    }
+
+    for (let i = 0; i < n - 1; i++) {
+      const r0 = i * radialSegments;
+      const r1 = (i + 1) * radialSegments;
+      for (let j = 0; j < radialSegments; j++) {
+        const jNext = (j + 1) % radialSegments;
+        // Outward CCW winding: (v1 - v0) x (v2 - v0) = d(dir)/da x T = +dir
+        indices.push(r0 + j, r0 + jNext, r1 + j);
+        indices.push(r0 + jNext, r1 + jNext, r1 + j);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geo.setIndex(indices);
+    geo.computeBoundingSphere();
+    return geo;
+  };
+
   const createHydroRibbon = (
     parent: THREE.Object3D,
     name: string,
@@ -717,24 +865,39 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     baseOpacity = 0.72,
     baseEmissive = 0.85,
     pick?: { parent: THREE.Object3D; sourceId: string },
+    cornerRadius?: number,
   ): PulseRibbon => {
-    const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-    const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 84, radius, 10, false));
+    let curve: THREE.Curve<THREE.Vector3>;
+    let tubeGeo: THREE.BufferGeometry;
+    let edgePts: THREE.Vector3[];
+    let hitGeo: THREE.BufferGeometry | null = null;
+
+    if (cornerRadius !== undefined) {
+      const built = buildFilletedPath(pts, cornerRadius);
+      curve = built.path;
+      edgePts = built.sampled;
+      tubeGeo = trackGeo(buildPolylineTube(built.sampled, radius, 10));
+      if (pick) hitGeo = trackGeo(buildPolylineTube(built.sampled, Math.max(radius * 2.5, 2.4), 6));
+    } else {
+      curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+      tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 84, radius, 10, false));
+      edgePts = curve.getPoints(96);
+      if (pick) hitGeo = trackGeo(new THREE.TubeGeometry(curve, 56, Math.max(radius * 2.5, 2.4), 6, false));
+    }
+
     const mat = makeStdMat(`${name}Mat`, color, emissive, baseEmissive, baseOpacity, 0.25, 0.16);
     const tube = disableRaycast(new THREE.Mesh(tubeGeo, mat));
     tube.name = name;
     tube.renderOrder = 3;
     parent.add(tube);
 
-    if (pick) {
-      const hitGeo = trackGeo(new THREE.TubeGeometry(curve, 56, Math.max(radius * 2.5, 2.4), 6, false));
+    if (pick && hitGeo) {
       const hitMesh = new THREE.Mesh(hitGeo, pickHitMat);
       hitMesh.name = `${name}PickHitbox`;
       tagSource(hitMesh, pick.sourceId);
       pick.parent.add(hitMesh);
     }
 
-    const edgePts = curve.getPoints(96);
     const edgeGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(edgePts));
     const edgeMat = makeLineMat(`${name}Core`, 0xd8faff, 0.92);
     const edgeLine = disableRaycast(new THREE.Line(edgeGeo, edgeMat));
@@ -841,6 +1004,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.72,
     0.85,
     { parent: sheniPickGroup, sourceId: 'eitam_lower_aqueduct' },
+    2.4,
   );
   createHydroRibbon(
     sheniHydroGroup,
@@ -860,11 +1024,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       [-90.2, -2.4, 97.5], // Subterranean esplanade elbow
       [-90.2, -2.4, 34.13], // Subterranean approach beneath Soreg/Chel
       [-78.43, -2.4, 34.13], // Base of SW Azarah Siphon Riser Tower
-      [-78.43, 1.5, 34.13], // Anchor keeping vertical rise crisp
-      [-78.43, 12.0, 34.13], // Mid-rise inside stone siphon shaft
-      [-78.43, 21.5, 34.13], // Anchor near crest headbox
-      [-78.43, 23.47, 34.13], // Crest headbox at y = 48.90 amos
-      [-75.5, 23.47, 34.13], // Anchor exiting east weir notch
+      [-78.43, 23.47, 34.13], // Crest headbox at y = 48.90 amos (razor-vertical climb inside stone shaft)
       [-45.0, 23.40, 34.13], // South Azarah wall conduit
       [-12.19, 23.34, 34.13], // Beis HaTevilah marble inlet spout
       [-9.6, 23.20, 33.12], // Beis HaTevilah mikveh pool
@@ -877,6 +1037,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.72,
     0.85,
     { parent: sheniPickGroup, sourceId: 'eitam_lower_aqueduct' },
+    1.2,
   );
   // Middos 3:2 & Tiferes Yisrael: Shitin SW altar blood-drains -> Azarah Amas HaMayim -> Nachal Kidron outflow
   createHydroRibbon(
@@ -903,6 +1064,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.72,
     0.85,
     { parent: sheniPickGroup, sourceId: 'azarah_amah_channel' },
+    1.2,
   );
 
   const bethesdaGroup = new THREE.Group();
@@ -933,6 +1095,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     0.72,
     0.85,
     { parent: sheniPickGroup, sourceId: 'pools_of_bethesda_aqueducts' },
+    2.4,
   );
   sheniHydroGroup.add(bethesdaGroup);
   group.add(sheniHydroGroup);
